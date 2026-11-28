@@ -107,7 +107,7 @@ An ordinary new password (Change password, `zonewiki user passwd`) leaves them, 
 
 **Not yet**: Client ID Metadata Documents, CORS for clients that run in a browser.
 A client that doesn't call `/oauth/revoke` when its user disconnects it (Claude's connector doesn't) leaves its connection in Zonewiki: End ends it.
-Tested against real clients so far: Claude's connector and ChatGPT (What the clients send, below).
+Tested against real clients so far: Claude's connector, Claude Code and ChatGPT (What the clients send, below).
 
 #### What the clients send
 
@@ -126,6 +126,11 @@ No refresh came twice, so Zonewiki's one-use rule ended no connection; ChatGPT a
 | MCP | `server/discover` with `MCP-Protocol-Version: 2026-07-28` once after the token, then `initialize` (2025-11-25), `notifications/initialized`, `tools/list`; `User-Agent: openai-mcp/1.0.0`. Each chat turn then begins with a new `initialize`, without `server/discover` | `server/discover` (2026-07-28) before each `initialize`, from each of Claude's clients (`clientInfo` `Anthropic/Toolbox`, `Anthropic/ClaudeAI`, `claude-code`); `User-Agent: Claude-User` | `400` "begin with initialize" (Protocol, under How it works), then as for any client; neither asked for `resources/list` |
 | Refresh | `refresh_token` with `client_id`, the refresh token and `resource`, once, at the first use after the hour (`User-Agent: openai-connectors-oauth/1.0`); its next calls came with the new token and without a new `initialize` | the same, `refresh_token` with `client_id`, the refresh token and `resource` (`User-Agent: python-httpx`), seen on 2026-11-28 when the user reconnected after more than an hour | A new pair |
 | Disconnect | not tried | no `/oauth/revoke`, twice: a disconnect leaves the connection in Zonewiki, and a reconnect registers again and asks the user again | — |
+
+Claude Code (2.1.296, `claude mcp add --transport http`, then Authenticate in `/mcp`), connected on 2026-11-28 at the first try, signs in by itself rather than through claude.ai, as a native app:
+its first call (`server/discover`, 2026-07-28, `User-Agent: claude-code/2.1.296 (cli)`) got the `401`; the metadata and registration came from `User-Agent: Bun/1.4.3`, with `client_name: Claude Code (<server name>)`, `application_type: native`, `scope: mcp`, `token_endpoint_auth_method: none` and a redirect URI of `http://localhost:<port>/callback` (a port of its own each time, registered as such: `http` on `localhost` is allowed, below);
+the question opened in the user's own browser, with `resource=https://<wiki>/mcp`, S256 (a 43-byte verifier) and no `ui_locales`; the token request was the connector's.
+Then `server/discover` (`400`), `initialize` (2025-11-25), `notifications/initialized`, a `GET /mcp` for a stream (`405`, which it accepted) and `tools/list`.
 
 No call had an `Origin` but the browser's own `POST /oauth/authorize` (the wiki's), so the Origin check refused nothing.
 OpenAI's help article names only Business, Enterprise/Edu (writing tools) and Pro (reading only); on the free plan ChatGPT added the server and wrote all the same (Changes: "through ChatGPT").
