@@ -445,10 +445,17 @@ func apiUpload(w http.ResponseWriter, r *http.Request) {
 	if originalName == "" {
 		originalName = "upload" + uploadExt(fileType)
 	}
-	page := r.FormValue("page")
+	page, task, requested, unique := r.FormValue("page"), r.FormValue("task"), strings.TrimSpace(r.FormValue("filename")), r.FormValue("unique") == "1"
+	// With an upload ticket, what is uploaded and where is the ticket's:
+	// it was given for that file alone (mcpfiles.go). The place is asked
+	// again here, for the asker as they are now.
+	ticket, ticketed := ticketOf(r)
+	if ticketed {
+		page, task, requested, unique = ticket.page, ticket.task, ticket.name, false
+	}
 	owner, ours := uploadPlace(userOf(r), page)
 	// task: the file is for a task (its id; the dialog's, for a new one).
-	if id := r.FormValue("task"); id != "" {
+	if id := task; id != "" {
 		var ok bool
 		if owner, ok = taskUploadPlace(userOf(r), id); !ok {
 			http.Error(w, "No such task", http.StatusNotFound)
@@ -463,7 +470,7 @@ func apiUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// unique=1: a random file name (clipboard screenshots).
-	if r.FormValue("unique") == "1" {
+	if unique {
 		ext := strings.ToLower(suffix(originalName))
 		if ext == "" {
 			ext = uploadExt(fileType)
@@ -479,7 +486,7 @@ func apiUpload(w http.ResponseWriter, r *http.Request) {
 	}
 	// The client may ask for a name (after the conflict dialog).
 	filename := originalName
-	if requested := strings.TrimSpace(r.FormValue("filename")); requested != "" {
+	if requested != "" {
 		filename = baseName(requested)
 	}
 	if filename = uploadName(filename); filename == "" {
@@ -503,7 +510,12 @@ func apiUpload(w http.ResponseWriter, r *http.Request) {
 	if !saveUpload(w, r, f, owner, filename) {
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"url": uploadURL(owner, filename)})
+	answer := map[string]string{"url": uploadURL(owner, filename)}
+	if ticketed {
+		// The assistant links it next: the markdown, as upload_file answers.
+		answer["markdown"] = uploadMarkdown(owner, filename)
+	}
+	writeJSON(w, http.StatusOK, answer)
 }
 
 // uploadMu keeps two uploads from writing one file at once.

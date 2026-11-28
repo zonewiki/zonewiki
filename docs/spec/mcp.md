@@ -396,7 +396,7 @@ The token `/mcp` requires (Auth) guards writes as it guards reads, and git keeps
 |------|------|
 | `write_page(slug, content, overwrite=false, base_hash, note, summary, source)` | Creates a page, or with `overwrite` replaces one (merged with changes since `base_hash`); `note=true` makes a note. |
 | `file_note(slug, name, folder, keep_date, page, heading, summary)` | Moves a note into the wiki (`name`) or appends it to a page (`page`), as the note's ⋯ actions do. |
-| `upload_file(filename, text, content_base64, page)` | A file into the uploads, from its text or its bytes as base64 (Files, below); the answer is the markdown that links it. |
+| `upload_file(filename, text, content_base64, page)` | A file into the uploads, from its text or its bytes as base64, or with neither a ticket to send it from disk (Files, below); the answer is the markdown that links it. |
 | `edit_page(slug, old_string, new_string, replace_all=false, edits, summary, source)` | Exact text replacement, one or a list (`edits`), in one commit. |
 | `replace_in_pages(find, replace, regex=false, ignore_case=false, include_code=false, under, dry_run=true, max_pages=50, limit=50, summary)` | Find and replace across pages, in one commit; a dry run by default. |
 | `append_to_page(slug, content, under_heading, summary, source)` | Adds at the end of the page, or of the section under a heading. |
@@ -637,7 +637,7 @@ A page the user doesn't see, or one that isn't there, is refused alike ("No page
 
 ### Files
 
-Uploads (`_assets/`, File paste and drag & drop in `docs/spec/editor.md`) are read and added by assistants too (`go/mcpfiles.go`), in two ways, since a file that passes through a tool call is in the model's context whole: the tools for small files, and the routes over HTTP with the token for any size.
+Uploads (`_assets/`, File paste and drag & drop in `docs/spec/editor.md`) are read and added by assistants too (`go/mcpfiles.go`), in two ways, since a file that passes through a tool call is in the model's context whole: the tools for small files, and the routes over HTTP for any size (to send one, with a ticket from `upload_file`; to fetch one, with the token).
 
 #### `read_file`
 
@@ -651,7 +651,8 @@ Only uploads are read: a shared one, or with users one of the user's own private
 
 #### `upload_file`
 
-`upload_file(filename, text | content_base64, page)`: a text file from `text`, any other from `content_base64` (line breaks and missing padding are fine), one of the two; at most 1 MB (`toolUploadMax`, or `upload-max` if that is less), and a bigger one is refused with how to send it over HTTP.
+`upload_file(filename, text | content_base64, page)`: a text file from `text`, any other from `content_base64` (line breaks and missing padding are fine), never both; at most 1 MB (`toolUploadMax`, or `upload-max` if that is less), and a bigger one is refused with how to send it over HTTP.
+With neither, nothing is uploaded yet: the answer is a ticket for the file on the assistant's disk (Upload tickets, below).
 The name is the last part of `filename` (no dot files); **a taken name gets a number** (`deck-2.pdf`, `freeUploadName`), so nothing is ever replaced: there is nobody to ask.
 
 Where it goes, by `page`:
@@ -667,14 +668,37 @@ The task's id may be the 8-character short id the tools show (or more of it), a 
 The answer is the markdown that links it (`![name](url)` for an image, `[name](url)` otherwise, the URL percent-encoded), since an upload shows nowhere until a page or task links it.
 It is saved as the browser's upload is (`storeUpload`: `storage-max`, a commit "Upload <name> (MCP)" by the user, with the trailer every assistant's write carries: Which assistant), and a viewer doesn't have the tool.
 
+#### Upload tickets
+
+For an assistant with a shell and a file on its disk, of any size up to `upload-max`: `upload_file(filename, page)` without content answers with a `curl` command that sends the file, and the assistant runs it with the file's path:
+
+```
+curl -H 'Authorization: Bearer upload-…' -F file=@PATH https://wiki.example.org/api/upload
+```
+
+The answer is `{"url": …, "markdown": …}`, the markdown being what `upload_file` gives: the assistant puts it on the page or in the task.
+
+A tool call carries a file only as text the model writes out, and the token routes (below) want the MCP token, which an assistant connected over OAuth never holds: the ticket is the door for it, and far less than a token (`uploadTicket` in `go/mcpfiles.go`):
+
+- **One upload**: it is spent when `POST /api/upload` takes it, whatever becomes of the upload; a second use is 401 and says to ask for a new one.
+- **Five minutes** (`ticketLifetime`).
+- **That file, to that place**: the name and the place are the ones the call gave (`filename`, `page`), and the form's `page`, `task`, `filename`, `unique` and `overwrite` count for nothing; a taken name gets a number when the file arrives.
+- **That route alone**: it fetches no file and is no token for `/mcp` or any other route.
+- **As who asked**: the upload runs as the asker the call came from, so through a connection given less it reaches no more than the connection does, and its commit names that connection.
+  What they may do is asked twice: when the ticket is made (a viewer or a read-only connection has no `upload_file`; a place that isn't theirs is refused as ever) and again when it is used, as the browser's upload asks (`apiUpload`), so a user made a viewer or taken out of the group since uploads nothing, and one removed or disabled since has no ticket (401).
+- **Counted like a token**: a wrong, used or expired one is a wrong bearer token (`mcpThrottle`).
+
+Tickets are kept in memory by their hash, as authorization codes are, so a restart drops the few that are open, and a user's assistants hold at most 20 at once (`ticketsPerUser`: one more ends the oldest).
+A ticket outlives the end of the connection that asked for it by at most its five minutes.
+
 #### Over HTTP with the token
 
-For an assistant with a shell and a file of any size: `POST /api/upload` (multipart, the field `file`, optionally `page`; the answer is `{"url": …}`) and `GET /_assets/<file>`, `/private/<user>/_assets/<file>`, `/groups/<group>/_assets/<file>` or `/_tasks/files/<id>/_assets/<file>` take the MCP token (or a connection's access token) as `Authorization: Bearer …` in place of a session (`tokenForFiles`, `tokenRequest` in the request checks).
+For an assistant that holds its MCP token: `POST /api/upload` (multipart, the field `file`, optionally `page`; the answer is `{"url": …}`) and `GET /_assets/<file>`, `/private/<user>/_assets/<file>`, `/groups/<group>/_assets/<file>` or `/_tasks/files/<id>/_assets/<file>` take the MCP token (or a connection's access token) as `Authorization: Bearer …` in place of a session (`tokenForFiles`, `tokenRequest` in the request checks).
 The token is checked as `/mcp` checks it: a wrong one is 401 and counts against the client (`mcpThrottle`); the request then runs as the token's user, so a viewer's upload is refused (403) and a private upload is its owner's.
 Its commit is an assistant's, as `upload_file`'s is (`saveUpload`: "Upload <name> (MCP)" and the `Assistant` trailer).
 An upload sent this way takes a free name like the tool's, whatever `overwrite` says (`byToken`).
 The token opens these routes only: a page, the task API or any other route with a bearer token and no session goes to the login as ever.
-Both tools' refusals name the two `curl` commands (`fileRoutesHint`).
+`read_file` names the `curl` command that fetches a file it can't show (`fileRoutesHint`); `upload_file` points a file too big for it to a ticket (`ticketHint`).
 
 ## What every write does
 

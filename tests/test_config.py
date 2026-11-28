@@ -209,3 +209,32 @@ def test_a_new_wikis_first_commit_has_no_secret_key(client, wiki_dir, monkeypatc
     client.get("/page/index", headers=HOST)
     files = git(wiki_dir, "ls-files")
     assert "index.md" in files and ".zone/" not in files
+
+
+def test_an_upload_ticket_has_no_more_than_its_user_has_now(client, config, wiki_dir):
+    """A ticket from upload_file (docs/spec/mcp.md, Upload tickets) is asked
+    again when it is used: its user made a viewer since uploads nothing, and
+    one disabled since has no ticket."""
+    from io import BytesIO
+
+    def ticket():
+        resp = client.post("/mcp", headers={**HOST, "Authorization": "Bearer alice-token"}, json={
+            "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+            "params": {"name": "upload_file", "arguments": {"filename": "plan.txt", "page": "private/alice/diary"}}})
+        text = resp.get_json()["result"]["content"][0]["text"]
+        assert "only alice can open it" in text
+        return text.split("Bearer ")[1].split("'")[0]
+
+    def send(ticket):
+        return client.post("/api/upload", data={"file": (BytesIO(b"hers"), "x.txt")}, content_type="multipart/form-data",
+                           headers={**HOST, "Authorization": f"Bearer {ticket}"})
+
+    first, second, third = ticket(), ticket(), ticket()
+    assert send(first).get_json()["url"] == "/private/alice/_assets/plan.txt"
+    write(config, user("alice", "alice-pw", "alice-token") + "role = viewer\n" + user("bob", "bob-pw") + "role = admin\n")
+    assert until(lambda: mcp(client, "alice-token").status_code == 200)
+    assert send(second).status_code == 403
+    write(config, user("alice", "alice-pw", "alice-token") + "disabled = true\n" + user("bob", "bob-pw") + "role = admin\n")
+    assert until(lambda: mcp(client, "alice-token").status_code == 401)
+    assert send(third).status_code == 401
+    assert sorted(p.name for p in (wiki_dir / "private/alice/_assets").iterdir()) == ["plan.txt"]

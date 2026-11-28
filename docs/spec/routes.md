@@ -125,7 +125,7 @@ Version history is in `docs/spec/rendering.md`.
 - `unique=1`: a random name (a pasted screenshot);
 - `filename`: the name to keep it under; a name already taken answers 409 `{ conflict: true, filename }` unless `overwrite=1` (an MCP token's upload gets a free name instead); a name starting with `.` or holding a control character or a backslash is refused (400).
 
-`POST /api/upload` and the four file routes also take an MCP token as a bearer token in place of a session (Files in `docs/spec/mcp.md`).
+`POST /api/upload` and the four file routes also take an MCP token as a bearer token in place of a session, and `POST /api/upload` an upload ticket from `upload_file`, which says the file's name and place itself (Files in `docs/spec/mcp.md`).
 
 ### Importing pages
 

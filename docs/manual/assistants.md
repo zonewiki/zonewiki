@@ -179,7 +179,7 @@ An assistant has a set of tools, which it picks by itself from what you ask.
 | Write pages | Create a page, edit or append to one, find and replace across pages (showing a preview first), rename or move a page or folder with links following, delete a page. |
 | Tasks | Find tasks by tag, list, person or status; add a task; change one (dates, tags, list, assignee, done, a comment); put tasks in order; make and rename lists and tags. |
 | Notes | Write a note, find notes, file a note into the wiki or onto a page. |
-| Files | Look at an uploaded image or text file, upload a file. |
+| Files | Look at an uploaded image or text file, upload a file (one on its own disk too, if it can run commands). |
 | History | See recent changes or a page's versions, restore an old version or a deleted page, undo changes. |
 | Watching | Watch a page or a folder for you, and tell you what changed on the pages you watch. |
 | Guides | Read [your guides](wiki-guide.md) before it writes, so it follows how your wiki is kept. |

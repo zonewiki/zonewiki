@@ -648,7 +648,7 @@
  {
   "name": "upload_file",
   "title": "Upload a file",
-  "description": "Add a file to the wiki's uploads (at most 1 MB here; the refusal of a bigger one says how to send it) and get the markdown that links it, to put on a page or in a task. A taken name gets a number; nothing is replaced.",
+  "description": "Add a file to the uploads and get the markdown that links it, for a page or task. A file on disk: give no content and get a curl command to send it. Else text or base64, at most 1 MB. A taken name gets a number; nothing is replaced.",
   "inputSchema": {
    "type": "object",
    "properties": {
@@ -662,7 +662,7 @@
     },
     "content_base64": {
      "type": "string",
-     "description": "Any other file's bytes, base64. Give this or text."
+     "description": "Any other file's bytes, base64."
     },
     "page": {
      "type": "string",

@@ -1131,7 +1131,7 @@ class TestUploadFile:
         assert (wiki_dir / "_assets/dot-2.png").read_bytes() == PNG and (wiki_dir / "_assets/dot.png").read_bytes() == PNG
 
     def test_what_is_refused(self, client, wiki_dir):
-        for args in ({"filename": "a.txt"}, {"filename": "a.txt", "text": "x", "content_base64": "eA=="},
+        for args in ({"filename": "a.txt", "text": "x", "content_base64": "eA=="},
                      {"filename": "a.txt", "text": ""}, {"filename": "a.txt", "content_base64": "not base64!"},
                      {"filename": "..", "text": "x"}, {"filename": ".env", "text": "x"}, {"text": "x"}):
             assert call(client, "upload_file", **args)[1], args
@@ -1140,7 +1140,7 @@ class TestUploadFile:
         assert sorted(p.name for p in (wiki_dir / "_assets").iterdir()) == ["passwd"]
         # Too big for a tool call: told how to send it instead.
         text, err = call(client, "upload_file", filename="big.bin", content_base64=base64.b64encode(b"x" * (1 << 20) + b"y").decode())
-        assert err and "at most 1 MB" in text and "/api/upload" in text and "Authorization: Bearer" in text
+        assert err and "at most 1 MB" in text and "call upload_file with the filename (and page) alone" in text
         assert not (wiki_dir / "_assets/big.bin").exists()
 
     def test_a_full_wiki_takes_no_file(self, client, wiki_dir, monkeypatch):
@@ -1148,6 +1148,86 @@ class TestUploadFile:
         (wiki_dir / "_assets" / "big.bin").write_bytes(b"x" * 20_000)
         text, err = call(client, "upload_file", filename="more.txt", text="x")
         assert err and "The wiki is full" in text and not (wiki_dir / "_assets/more.txt").exists()
+
+
+class TestUploadTicket:
+    """upload_file without content: a ticket for one upload over HTTP, for an
+    assistant that has the file on disk and no token (docs/spec/mcp.md,
+    Upload tickets)."""
+
+    @pytest.fixture(autouse=True)
+    def login(self, monkeypatch):
+        monkeypatch.setattr(settings, "PASSWORD", "pw")
+
+    def ticket(self, client, **args):
+        text, err = call(client, "upload_file", **args)
+        assert not err and text.startswith("Nothing uploaded yet."), text
+        found = re.search(r"^curl -H 'Authorization: Bearer (upload-[0-9a-f]{64})' -F file=@PATH http://localhost:5000/api/upload$", text, re.M)
+        assert found, text
+        return found[1]
+
+    def send(self, client, ticket, data, name="IMG_0001.PNG", **form):
+        return client.post("/api/upload", data={"file": (io.BytesIO(data), name), **form},
+                           content_type="multipart/form-data", headers={**HOST, "Authorization": f"Bearer {ticket}"})
+
+    def test_it_sends_a_file_from_disk(self, client, git_wiki_dir):
+        ticket = self.ticket(client, filename="loaf.png")
+        assert not (git_wiki_dir / "_assets/loaf.png").exists()
+        big = PNG + b"x" * (1 << 20)                       # more than a tool call takes
+        resp = self.send(client, ticket, big)
+        assert resp.get_json() == {"url": "/_assets/loaf.png", "markdown": "![loaf.png](/_assets/loaf.png)"}
+        assert (git_wiki_dir / "_assets/loaf.png").read_bytes() == big
+        # An assistant's upload, as the tool's is.
+        assert self_log(git_wiki_dir)[0] == "Upload loaf.png (MCP)"
+
+    def test_the_answer_says_what_it_is_for(self, client, wiki_dir):
+        text, _ = call(client, "upload_file", filename="deck.pdf")
+        assert "within 5 minutes" in text and "works once" in text and "saved as deck.pdf" in text
+        assert "everyone who uses the wiki can open it" in text and "at most 100 MB" in text
+
+    def test_it_works_once(self, client, wiki_dir):
+        ticket = self.ticket(client, filename="a.txt")
+        assert self.send(client, ticket, b"one").status_code == 200
+        resp = self.send(client, ticket, b"two")
+        assert resp.status_code == 401 and "used or ran out" in resp.get_json()["error"]
+        assert "invalid_token" in resp.headers["WWW-Authenticate"]
+        assert sorted(p.name for p in (wiki_dir / "_assets").iterdir()) == ["a.txt"]
+        made_up = self.send(client, "upload-" + "0" * 64, b"x")
+        assert made_up.status_code == 401 and "used or ran out" in made_up.get_json()["error"]
+
+    def test_the_file_and_place_are_the_tickets(self, client, wiki_dir):
+        """Nothing in the form names another file or place, or replaces one."""
+        (wiki_dir / "_assets/a.txt").write_text("kept")
+        ticket = self.ticket(client, filename="a.txt")
+        resp = self.send(client, ticket, b"new", name="other.bin", filename="evil.txt", overwrite="1",
+                         unique="1", page="private/alice/diary", task="0" * 8)
+        assert resp.get_json()["url"] == "/_assets/a-2.txt"   # a taken name gets a number, when it is sent
+        assert (wiki_dir / "_assets/a.txt").read_text() == "kept"
+        assert sorted(p.name for p in (wiki_dir / "_assets").iterdir()) == ["a-2.txt", "a.txt"]
+
+    def test_it_opens_nothing_else(self, client, wiki_dir):
+        (wiki_dir / "_assets/a.txt").write_text("x")
+        ticket = self.ticket(client, filename="b.txt")
+        bearer = {**HOST, "Authorization": f"Bearer {ticket}"}
+        assert client.get("/_assets/a.txt", headers=bearer).status_code == 401
+        assert rpc(client, "tools/list", headers=bearer).status_code == 401
+        for method, path in (("GET", "/page/index"), ("POST", "/api/tasks"), ("POST", "/api/save/index")):
+            resp = client.open(path, method=method, headers=bearer, json={"title": "x"} if method == "POST" else None)
+            assert resp.status_code == 302 and "/login" in resp.headers["Location"], path
+        # None of that spent it.
+        assert self.send(client, ticket, b"x").status_code == 200
+
+    def test_what_gets_no_ticket(self, client, wiki_dir):
+        for args in ({"filename": ".."}, {"filename": ".env"}, {}):
+            assert call(client, "upload_file", **args)[1], args
+
+    def test_a_file_over_the_wikis_limit_is_refused(self, client, wiki_dir, monkeypatch):
+        monkeypatch.setattr(settings, "CONFIG_FILE", "upload-max = 10KB\n")
+        ticket = self.ticket(client, filename="big.bin")
+        assert self.send(client, ticket, b"x" * 20_000).status_code == 413
+        assert not (wiki_dir / "_assets/big.bin").exists()
+        # Refused by its size, before the ticket was looked at: a smaller file still goes.
+        assert self.send(client, ticket, b"x").status_code == 200
 
 
 class TestReadFile:

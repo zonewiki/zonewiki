@@ -2,6 +2,8 @@ package main
 
 import (
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -334,5 +336,64 @@ func TestMCPKnowsWhatItAnswers(t *testing.T) {
 		if notFound == mcpKnows(method) {
 			t.Errorf("%s: method not found %v, mcpKnows %v", method, notFound, mcpKnows(method))
 		}
+	}
+}
+
+// An upload ticket (upload_file without content): one POST /api/upload
+// within its five minutes, and no user's assistants hold more than
+// ticketsPerUser at once.
+func TestUploadTickets(t *testing.T) {
+	testWiki(t, nil)
+	at := clock(t, time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC))
+	t.Cleanup(func() { uploadTickets.byHash = map[string]uploadTicket{} })
+	with := func(method, path, bearer string) *http.Request {
+		r := httptest.NewRequest(method, path, nil)
+		r.Header.Set("Authorization", "Bearer "+bearer)
+		return r
+	}
+	ticket := newUploadTicket(uploadTicket{name: "a.png", page: "plans"})
+	if !strings.HasPrefix(ticket, ticketPrefix) {
+		t.Fatalf("ticket %q", ticket)
+	}
+	// Only the upload route takes it, and asking elsewhere doesn't spend it.
+	for _, r := range []*http.Request{with("GET", "/api/upload", ticket), with("POST", "/mcp", ticket), with("GET", "/_assets/a.png", ticket)} {
+		if _, ok := takeUploadTicket(r); ok {
+			t.Errorf("%s %s takes a ticket", r.Method, r.URL.Path)
+		}
+	}
+	if got, ok := takeUploadTicket(with("POST", "/api/upload", ticket)); !ok || got.name != "a.png" || got.page != "plans" {
+		t.Fatalf("takeUploadTicket = %+v, %v", got, ok)
+	}
+	if _, ok := takeUploadTicket(with("POST", "/api/upload", ticket)); ok {
+		t.Error("a ticket works twice")
+	}
+	late := newUploadTicket(uploadTicket{name: "b.png"})
+	*at = at.Add(ticketLifetime)
+	if _, ok := takeUploadTicket(with("POST", "/api/upload", late)); ok {
+		t.Error("a ticket works after its five minutes")
+	}
+	if _, ok := takeUploadTicket(with("POST", "/api/upload", ticketPrefix)); ok {
+		t.Error("no ticket is a ticket")
+	}
+	// One more than a user may hold ends their oldest, nobody else's; those
+	// that ran out are forgotten.
+	theirs := newUploadTicket(uploadTicket{user: asUser("bob"), name: "bobs.png"})
+	var mine []string
+	for range ticketsPerUser + 1 {
+		*at = at.Add(time.Second)
+		mine = append(mine, newUploadTicket(uploadTicket{name: "c.png"}))
+	}
+	if len(uploadTickets.byHash) != ticketsPerUser+1 {
+		t.Errorf("%d tickets held", len(uploadTickets.byHash))
+	}
+	if _, ok := takeUploadTicket(with("POST", "/api/upload", mine[0])); ok {
+		t.Error("the oldest ticket outlived one too many")
+	}
+	if _, ok := takeUploadTicket(with("POST", "/api/upload", mine[1])); !ok {
+		t.Error("a ticket within the limit is gone")
+	}
+	// bob isn't a user of this wiki (it has none): his ticket is none.
+	if _, ok := takeUploadTicket(with("POST", "/api/upload", theirs)); ok {
+		t.Error("a ticket of a user who is no more works")
 	}
 }

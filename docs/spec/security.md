@@ -486,6 +486,10 @@ Don't make it open again (Auth in `docs/spec/mcp.md`).
 **Files**: the same token, sent as a bearer token, also uploads and downloads files, as its user and throttled like `/mcp`: `POST /api/upload`, and `GET` of the `_assets/` paths (Zonewiki's own folders are not served, above).
 It does nothing else: every other route still wants a session (Files in `docs/spec/mcp.md`).
 
+**Upload tickets**: an assistant that has a file on disk and no token to send (one connected over OAuth) asks `upload_file` for a ticket, a bearer token for `POST /api/upload` alone:
+one upload, within five minutes, of the file and to the place the tool call named, as the asker that call came from and with what they may do when it is used.
+It is kept in memory as its hash, counted like a token when wrong, and reads nothing (Upload tickets in `docs/spec/mcp.md`).
+
 **Made** on the host (`zonewiki config token`, `zonewiki user token`), or in the browser on `/assistant` by whoever is signed in, for themselves only and with their password again, so a stolen session alone makes none (Connect an assistant in `docs/spec/mcp.md`).
 
 ### OAuth for `/mcp`
@@ -874,7 +878,7 @@ Each with the same numbers (`newThrottle`):
 | Count | What it counts |
 |-------|----------------|
 | The password's (`loginThrottle`) | The login page, Change password, a token made on Connect an assistant, Allow on OAuth's consent page |
-| The token's (`mcpThrottle`) | `/mcp`, the file routes with a token, OAuth's `/oauth/token` |
+| The token's (`mcpThrottle`) | `/mcp`, the file routes with a token or an upload ticket, OAuth's `/oauth/token` |
 | The welcome links' (`welcomeThrottle`) | A link that doesn't work (`/welcome/<token>`); a user name the sign-up link's form refuses, counted under that link |
 
 So an assistant's mistakes don't lock its user's browser out.

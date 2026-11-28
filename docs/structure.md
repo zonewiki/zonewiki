@@ -122,7 +122,7 @@ What each file and folder of the repository is for.
 │   ├── embed.go            # Optional semantic search: section embeddings, the index and its cache, Related pages
 │   ├── embed_model.go      # The model's embedder: its tokenizer and internal/encoder, the vectors pooled
 │   ├── mcp.go              # MCP protocol (JSON-RPC) for /mcp; mcp_tools.json the tool definitions
-│   ├── mcpfiles.go         # Uploads for assistants: read_file, upload_file, and the file routes taking the MCP token
+│   ├── mcpfiles.go         # Uploads for assistants: read_file, upload_file with its upload tickets, and the file routes taking the MCP token
 │   ├── mcptools.go         # The MCP tools that read, and the table of all tools with their dispatch (mcpToolTable); mcpwrite.go and mcpreplace.go those that write pages, mcptasks.go the task tools, mcpguides.go the guides, mcpargs.go what they share
 │   ├── manual.go           # Zonewiki's own docs (the manual, README, docs/spec) searched by section, for the MCP tool zone_help
 │   ├── help.go             # Help: the manual and the spec in the browser (/help), and zonewiki manual DIR (them as HTML for a website)
