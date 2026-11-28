@@ -106,33 +106,29 @@ An ordinary new password (Change password, `zonewiki user passwd`) leaves them, 
 #### What OAuth doesn't offer yet
 
 **Not yet**: Client ID Metadata Documents, CORS for clients that run in a browser.
-A client that doesn't call `/oauth/revoke` when its user disconnects it leaves its connection in Zonewiki: End ends it.
-Tested against real clients so far: Claude.
+A client that doesn't call `/oauth/revoke` when its user disconnects it (Claude's connector doesn't) leaves its connection in Zonewiki: End ends it.
+Tested against real clients so far: Claude's connector and ChatGPT (What the clients send, below).
 
-#### What ChatGPT is expected to send
+#### What the clients send
 
-**Expected, not yet observed**: ChatGPT (a custom MCP server in developer mode, on the web) has not been connected to Zonewiki yet.
-This is what OpenAI's documentation and others' reports say it sends, as read on 2026-11-27 (OpenAI's Apps SDK page Authentication, its help article Developer mode and MCP apps in ChatGPT, the MCP spec 2026-07-28, issues of other MCP servers).
-The first connect with the OAuth log on (below) confirms or corrects each row; this section is then rewritten as observed.
+Observed on 2026-11-28 with the OAuth log on (below), on a hosted wiki over https: ChatGPT on the web (a custom MCP server, added on the free plan) and Claude's custom connector, each connected, then used for a search and a write.
+Both connected at the first try and fell back from MCP 2026-07-28 to 2025-11-25.
+No refresh came twice, so Zonewiki's one-use rule ended no connection; ChatGPT asked for no `offline_access` and got its refresh token all the same.
 
-| Step | Expected from ChatGPT | Zonewiki's answer |
-|------|-----------------------|-------------------|
-| Who can | Custom MCP servers on the web, created by an admin or owner on Business; writing tools on Business and Enterprise/Edu, reading only on Pro | — |
-| First call | `POST /mcp` without a token, `User-Agent: openai-mcp/1.0.0`, no `Origin` | `401`, `WWW-Authenticate: Bearer resource_metadata="…/.well-known/oauth-protected-resource/mcp", scope="mcp"` |
-| Metadata | `GET` (perhaps `HEAD` first) of the resource metadata, then `/.well-known/oauth-authorization-server`; perhaps `/.well-known/openid-configuration` or `/.well-known/oauth-authorization-server/mcp` | the two documents (`HEAD` too); `404` for the others |
-| Registration | Dynamic client registration, since Zonewiki offers no CIMD (which ChatGPT prefers where offered); a public client, perhaps with `application_type` | `201`, a client id holding the name and redirect URIs, no secret |
-| Redirect URI | `https://chatgpt.com/connector_platform_oauth_redirect`, as Zonewiki sends `iss` in every authorization response and says so (`authorization_response_iss_parameter_supported`); else `https://chatgpt.com/connector/oauth/<callback id>` | either is https: registered, and taken |
-| Authorize | `response_type=code`, `code_challenge_method=S256`, `state`, `resource=https://<wiki>/mcp`, `scope=mcp` (taken from the 401) | The question; after Allow, `code`, `state` and `iss` |
-| Token | `authorization_code` with `code_verifier`, `redirect_uri`, `resource` and `client_id`, no secret; `User-Agent: openai-connectors-oauth/1.0` reported | An access token for an hour and a refresh token |
-| MCP | With the token: `server/discover` with `MCP-Protocol-Version: 2026-07-28`; on a 400, `initialize` with 2025-11-25, then `tools/list`, perhaps `resources/list` | `400` "begin with initialize" (Protocol, under How it works), then as for any client; `resources/list` is a `-32601` |
-| Refresh | `refresh_token` after the hour, perhaps without `resource` | A new pair |
+| Step | ChatGPT | Claude's connector | Zonewiki's answer |
+|------|---------|--------------------|-------------------|
+| First call | `POST /mcp` without a token, `User-Agent: Python/3.14 aiohttp/3.14.4`, no `Origin` | `initialize` without a token, `User-Agent: python-httpx/0.28.1`, no `Origin` | `401`, `WWW-Authenticate: Bearer resource_metadata="…/.well-known/oauth-protected-resource/mcp", scope="mcp"` |
+| Metadata | `GET` of the resource metadata, `/.well-known/oauth-authorization-server`, then `/.well-known/openid-configuration`; the round from the first call on three times within two seconds | the two documents, no OpenID probe | the two documents; `404` for `openid-configuration` |
+| Registration | `client_name: ChatGPT`, `token_endpoint_auth_method: none`, `grant_types: [authorization_code, refresh_token]`, `response_types: [code]`; no `application_type`, no `scope` | `client_name: Claude`, the same, with `application_type: web` and `scope: mcp` | `201`, a client id holding the name and redirect URIs, no secret |
+| Redirect URI | `https://chatgpt.com/connector_platform_oauth_redirect` | `https://claude.ai/api/mcp/auth_callback` | registered, and taken |
+| Authorize | `response_type=code`, S256 (a 43-byte verifier), `state`, `resource=https://<wiki>/mcp`, `scope=mcp`, `ui_locales` | the same without `ui_locales` (a 128-byte verifier) | The question; after Allow, `code`, `state` and `iss` |
+| Token | `authorization_code` with `code_verifier`, `redirect_uri`, `resource` and `client_id`, no secret; `User-Agent: openai-connectors-oauth/1.0` | the same; `User-Agent: python-httpx/0.28.1` | An access token for an hour and a refresh token |
+| MCP | `server/discover` with `MCP-Protocol-Version: 2026-07-28` once after the token, then `initialize` (2025-11-25), `notifications/initialized`, `tools/list`; `User-Agent: openai-mcp/1.0.0`. Each chat turn then begins with a new `initialize`, without `server/discover` | `server/discover` (2026-07-28) before each `initialize`, from each of Claude's clients (`clientInfo` `Anthropic/Toolbox`, `Anthropic/ClaudeAI`, `claude-code`); `User-Agent: Claude-User` | `400` "begin with initialize" (Protocol, under How it works), then as for any client; neither asked for `resources/list` |
+| Refresh | `refresh_token` with `client_id`, the refresh token and `resource`, once, at the first use after the hour (`User-Agent: openai-connectors-oauth/1.0`); its next calls came with the new token and without a new `initialize` | not seen (not used past the hour) | A new pair |
+| Disconnect | not tried | no `/oauth/revoke`: a disconnect leaves the connection in Zonewiki | — |
 
-Open points the log answers:
-
-- **The refresh.** OpenAI's help asks a provider to advertise `offline_access` for refresh tokens; Zonewiki doesn't, and gives every connection a refresh token all the same (others report ChatGPT doesn't ask for it).
-  If ChatGPT asks to sign in again after an hour, look for a `refresh_token` call in the log.
-- **A refresh token used twice.** Others report ChatGPT refreshing twice at once, or retrying a refresh whose answer it lost; Zonewiki ends the connection then (a refresh token works once), and the log shows two `refresh_token` calls a moment apart, the second answered `invalid_grant`.
-- **An `Origin` on a server-side call** would be refused (403, the Origin check); none is expected.
+No call had an `Origin` but the browser's own `POST /oauth/authorize` (the wiki's), so the Origin check refused nothing.
+OpenAI's help article names only Business, Enterprise/Edu (writing tools) and Pro (reading only); on the free plan ChatGPT added the server and wrote all the same (Changes: "through ChatGPT").
 
 #### The OAuth log
 
@@ -790,7 +786,7 @@ tools in `go/mcp*.go` (those that read in `mcptools.go`, that write pages in `mc
 each with what it writes in one table (`mcpToolTable`: nothing, tasks, or pages, which puts it under `pagesMu`; a tool that writes is refused to a viewer and to a connection that only reads; a test holds the table against each definition's `readOnlyHint`, so a new writing tool can't be left out).
 MCP's Streamable HTTP transport, reduced to what tools need: each POST carries one message (or a batch) and is answered with plain JSON; notifications get 202; no event stream (GET → 405), no sessions.
 A request whose `MCP-Protocol-Version` header names a version Zonewiki doesn't speak (not in `protocolVersions`), for a method it doesn't answer (`mcpKnows`), is a **400** with the JSON-RPC error `-32000` "Bad Request: this server speaks MCP 2025-11-25, …, not 2026-07-28: begin with initialize" (`laterVersion`).
-That is the probe of a client of MCP 2026-07-28, which has no `initialize`: it calls `server/discover` first, and a 400 whose error is none of 2026-07-28's has it fall back to `initialize` (that version's backward compatibility, which ChatGPT's client is reported to follow).
+That is the probe of a client of MCP 2026-07-28, which has no `initialize`: it calls `server/discover` first, and a 400 whose error is none of 2026-07-28's has it fall back to `initialize` (that version's backward compatibility, which ChatGPT and Claude's connector follow: What the clients send).
 A method Zonewiki answers is answered whatever the header says, since it needs no session, and `initialize` takes its version from its body; without the header an unknown method is a `-32601` as ever.
 A batch holds at most 20 messages (`mcpBatchMost`; more is a 400, `-32600`): its calls run one after another in one request, a grep for up to its timeout and a write holding the page lock, so one POST can't queue thousands of them.
 

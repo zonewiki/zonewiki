@@ -54,15 +54,28 @@ Your browser opens the same **Connect an assistant?** page; click **Allow** and 
 A wiki without a login has nothing to sign in to, and Claude Code can't connect this way: `claude mcp list` shows it as needing authentication, or says that client registration was rejected.
 There, connect it with a token (below): **Connect an assistant** shows the whole command.
 
-### ChatGPT and other MCP clients
+### ChatGPT
+
+On chatgpt.com (not in its apps):
+
+1. Open **Plugins**, click **+** and **Add custom MCP server**.
+   On a Business workspace only admins and owners can do this.
+2. Give it a name, your wiki's assistant address (`https://wiki.example.com/mcp`) and **OAuth**, without a client ID or secret.
+3. Tick the acknowledgment and click **Create**.
+   ChatGPT opens the same **Connect an assistant?** page; sign in and click **Allow**.
+
+Then ask it something that needs the wiki, such as "search my wiki for the roadmap".
+OpenAI says writing tools are for its Business, Enterprise and Edu plans and reading for Pro; when Zonewiki was tested, on 28 November 2026, the free plan could connect and write too.
+
+### Other MCP clients
 
 Any assistant that supports remote MCP servers can connect.
-Look in its settings for adding an MCP server or connector (in ChatGPT, connectors you add yourself are in developer mode).
+Look in its settings for adding an MCP server or connector.
 Give it the assistant address, with the HTTP transport where it asks.
 If it signs in through the browser, you allow it as above.
 If it doesn't, use a token.
 
-Zonewiki has been tested with Claude's apps and Claude Code.
+Zonewiki has been tested with Claude's apps, Claude Code and ChatGPT.
 Other clients follow the same standard, but how each one sets up a server is up to its maker: see its own help.
 
 ### A token for any client
