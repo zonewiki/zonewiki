@@ -77,6 +77,7 @@ func readPage(args jsonObj, base string, user asker) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	whole := content
 	// The whole page's hash, whatever part is read: write_page's base_hash.
 	head := "slug: " + slug + "\n" + pageInfo(slug, base) + "\nhash: " + keepGivenBase(content) + "\n"
 	heading, err := strArg(args, "heading", false)
@@ -95,7 +96,7 @@ func readPage(args jsonObj, base string, user asker) (string, error) {
 	} else {
 		head += guideIDLine(slug, content, user)
 	}
-	return head + "\n" + content + mcpTaskRefs(content, base, user) + mcpPageLinks(slug, content, user), nil
+	return head + "\n" + content + mcpTaskRefs(content, base, user) + mcpLinkedTasks(slug, whole, base, user) + mcpPageLinks(slug, content, user), nil
 }
 
 // isOrphan: no other page links to it. The home page and notes are reached

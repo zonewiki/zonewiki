@@ -253,6 +253,7 @@ Prefer an API test when the behaviour shows through a route, a Go test when it d
 | `tests/test_task_assignee.py` | tasks.md | A task's assignee through API and MCP, My tasks per user, a shared task kept in a list |
 | `tests/test_task_follow.py` | tasks.md | Following a task and what a follower is told |
 | `tests/test_watch.py` | navigation.md | Watching a page and a folder: what is news, looking, the count, a rename followed, what a watch tells of pages not seen, the tool `watch_page` |
+| `tests/test_page_discuss.py` | tasks.md | Discussing a page: who has Discuss… in the page menu, a linked task's comments and its dialog's id, a point seen by its list's readers only, `read_page`'s open tasks |
 | `tests/test_task_notify.py` | tasks.md | The mail about a task given to someone, the news' `seen` |
 | `tests/test_task_order.py` | tasks.md | The manual order by moves: a list's and My tasks' own; one order for every owner's tasks (the top above all, room made among tasks of others) |
 | `tests/test_task_refs.py` | rendering.md, tasks.md | `[[task:…]]` references |
@@ -275,6 +276,7 @@ Prefer an API test when the behaviour shows through a route, a Go test when it d
 | `test_settings.py` | navigation.md, users.md | The settings pages: one look, the tabs on a phone, a group's line, the folded address form |
 | `test_changes.py` | rendering.md | Changes found, filtered, leading to a diff, on a phone |
 | `test_watch.py` | navigation.md | Watch in the page menu, the dot and the count, a change marked new and read |
+| `test_discuss.py` | tasks.md | Discuss… from the page menu and a heading's bubble, the quote, the list asked for, the page's linked tasks without a reload and in their dialog |
 | `test_editor.py` | editor.md | Auto-save, Done, preview, list continuation, the Task list dialog, slow saves |
 | `test_figures.py` | rendering.md | Math and Mermaid from the vendored copies |
 | `test_fold.py` | rendering.md | Folding sections |

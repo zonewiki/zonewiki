@@ -83,6 +83,16 @@ export function openTasksEdit(taskId, opts) {
   return openEdit?.(taskId, opts);
 }
 
+// The edit modal of a task, in the task app of the page that holds it (a
+// page's Linked tasks open theirs where they are: js/discuss.js). False
+// when none does.
+export function openTaskIn(taskId) {
+  const inst = tasksInstances.find(i => i.has(taskId));
+  if (!inst) return false;
+  inst.openEdit(taskId);
+  return true;
+}
+
 // Start every task list app on the page that hasn't started yet (marked
 // data-ready once it has). Returns how many it started.
 export function initTaskApps() {
@@ -684,6 +694,7 @@ function refreshIfIdle() {
 // tasks), and they are many (what a long list is: LAZY_FROM in
 // js/taskdata.js); loadedAt: when it last asked for its tasks.
 tasksInstances.push({ id: instanceId, refresh, refreshIfIdle, syncSelBar, openEdit: openEditModal,
+  has: id => st.tasks.some(t => t.id === id),
   holdsEvery: () => !scopeQuery() && st.tasks.length > 150, loadedAt: () => st.loadedAt || 0 });
 
 openEdit = openEditModal;

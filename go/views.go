@@ -602,8 +602,14 @@ func pageLinks(pages []PageRef) []pageLink {
 
 // pageLink: a link in a page's link sections: to a page, or (Linked tasks)
 // to a task, with the section of the page it links to (Section as written,
-// Anchor its heading's id).
-type pageLink struct{ Href, Title, Section, Anchor string }
+// Anchor its heading's id), how many comments it has, and its id where the
+// reader opens its dialog on the page (Task: js/discuss.js; "" for who
+// changes no task, whose link leads to the tasks).
+type pageLink struct {
+	Href, Title, Section, Anchor string
+	Task                         string
+	Comments                     int
+}
 
 // linkSection: Backlinks, Linked tasks or Related: a heading over links
 // (the link_section template).
@@ -621,14 +627,39 @@ func linkSections(rq *Req, backlinks []PageRef, tasks []TaskLink) []linkSection 
 	}
 	if len(tasks) > 0 {
 		lists := rq.taskLists()
+		opens := opensTasksHere(rq)
 		var links []pageLink
 		for _, t := range tasks {
-			links = append(links, pageLink{Href: taskHref(t.ID, "open", taskList(taskLinkObj(t), lists), ""),
-				Title: mdtext.PlainTaskTitle(t.Title), Section: t.Section, Anchor: t.Anchor})
+			l := pageLink{Href: taskHref(t.ID, "open", taskList(taskLinkObj(t), lists), ""),
+				Title: mdtext.PlainTaskTitle(t.Title), Section: t.Section, Anchor: t.Anchor, Comments: t.Comments}
+			if opens {
+				l.Task = t.ID
+			}
+			links = append(links, l)
 		}
 		sections = append(sections, linkSection{ID: "task-backlinks", Heading: "Linked tasks", Links: links})
 	}
 	return sections
+}
+
+// opensTasksHere: a page's linked tasks open in their dialog on the page
+// (data-task on their links, js/discuss.js) for who may change tasks; for
+// anyone else, and in sharing mode, a link leads to the tasks.
+func opensTasksHere(rq *Req) bool {
+	return rq != nil && !rq.sharing && mayWriteTasks(rq.who()) == nil
+}
+
+// commentsNote: " 💬 N" after a linked task that has comments ("" with
+// none), as HTML.
+func commentsNote(n int) string {
+	if n == 0 {
+		return ""
+	}
+	s := "s"
+	if n == 1 {
+		s = ""
+	}
+	return fmt.Sprintf(` <span class="task-bl-comments" title="%d comment%s">💬 %d</span>`, n, s, n)
 }
 
 // Big screens show a page in three columns: the table of contents on the
@@ -787,6 +818,8 @@ type pageMenuView struct {
 	Watches                 bool   // Watch or Unwatch: the reader can watch pages
 	Watching                bool   // and watches this one
 	WatchedBy               string // the watched folder it is in, "" for none
+	Discuss                 bool   // Discuss…: a task about the page, for who reads it (mayDiscuss)
+	Group                   string // the group whose page it is, "" for everyone's: what Discuss… says of a list more people see
 	RenameError, RenameName string
 	RenameAsk               string        // a rename to other readers, asked first: what it would do (the form then confirms RenameName)
 	SharedTarget            string        // Make shared…: where the private page would go ("": not offered, or there are several places)
@@ -811,6 +844,7 @@ func pageMenu(rq *Req, slug, title, renameError, promoteError, appendError, rena
 		_, m.Watching = w.Watch[slug]
 		m.WatchedBy = w.folderOf(slug)
 	}
+	m.Discuss, m.Group = mayDiscuss(rq, slug), placeOf(slug).group()
 	// A private page with nowhere to go but to everyone keeps the plain
 	// Make shared…; with groups to go to, or from a group's folder, Share….
 	if targets := shareTargets(rq.who(), slug); len(targets) == 1 && targets[0].Group == "" && placeOf(slug).kind == ofUser {
@@ -839,6 +873,17 @@ func pageMenu(rq *Req, slug, title, renameError, promoteError, appendError, rena
 		m.WikiPages = wiki
 	}
 	return m
+}
+
+// mayDiscuss: the page's ⋯ menu has Discuss… (a task that links to the
+// page or one of its sections, made in a list others see: js/pagemenu.js).
+// With users, for who may make tasks, on a page others read too: a private
+// page and a note have nobody to discuss with, and neither has a wiki
+// without users. Not in sharing mode, which shows no names.
+func mayDiscuss(rq *Req, slug string) bool {
+	user := rq.who()
+	return settings().Users != nil && user.Name != "" && mayWriteTasks(user) == nil && !rq.sharing &&
+		!isQuicknote(slug) && placeOf(slug).kind != ofUser
 }
 
 // lastChanged: for the page's meta row, when it last changed,

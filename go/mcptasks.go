@@ -163,6 +163,45 @@ func mcpTaskRefs(content, base string, user asker) string {
 	return "\n\n---\nTasks referenced on this page ([[task:…]]):\n" + strings.Join(lines, "\n")
 }
 
+// mcpLinkedTasks: for read_page, the open tasks that link to the page or
+// to one of its sections, as the page view's Linked tasks has them (those
+// user sees, without the ones the page shows inline, which mcpTaskRefs
+// lists): what was raised on the page and isn't settled, so the model
+// knows a section is in question before it relies on it or rewrites it.
+// The whole page's, whatever section is read: each says its own.
+func mcpLinkedTasks(slug, content, base string, user asker) string {
+	inline := pageTaskRefs(user, content)
+	names := map[string]string{}
+	for _, h := range pageHeadings(content) {
+		if h.startsSection() {
+			names[sectionAnchor(h.text)] = mdtext.PlainHeading(h.text)
+		}
+	}
+	lists := taskLists(user)
+	var lines []string
+	for _, t := range findTaskBacklinks(taskFiles.Open(user), slug) {
+		if inline[t.ID] {
+			continue
+		}
+		facts := []string{"open"}
+		if name, ok := names[t.Anchor]; ok && t.Anchor != "" {
+			facts = append(facts, "on the section "+strconv.Quote(name))
+		}
+		switch {
+		case t.Comments == 1:
+			facts = append(facts, "1 comment")
+		case t.Comments > 1:
+			facts = append(facts, fmt.Sprintf("%d comments", t.Comments))
+		}
+		lines = append(lines, "- [[task:"+shortID(t.ID)+"]]: "+mdtext.PlainTaskTitle(t.Title)+" ("+strings.Join(facts, ", ")+") "+
+			base+taskLink(taskLinkObj(t), taskList(taskLinkObj(t), lists)))
+	}
+	if len(lines) == 0 {
+		return ""
+	}
+	return "\n\n---\nOpen tasks that link to this page (points raised on it, not settled yet):\n" + strings.Join(lines, "\n")
+}
+
 func searchTasks(args jsonObj, base string, user asker) (string, error) {
 	query, err1 := strArg(args, "query", false)
 	tag, err2 := strArg(args, "tag", false)

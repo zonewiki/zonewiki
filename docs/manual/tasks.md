@@ -363,6 +363,7 @@ Type `[[task:` in the editor and pick the task by its title: Zonewiki fills in i
 A repeating task's chip always shows the current occurrence.
 
 The other way round, a `[[wikilink]]` in a task's title or description lists the task under the page's **Linked tasks**.
+With users, **Discuss…** in a page's menu makes such a task from the page, to raise a point on it (see [Discussing a page](pages.md#discussing-a-page)).
 
 ## Renaming a tag
 

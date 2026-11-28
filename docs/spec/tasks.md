@@ -92,6 +92,43 @@ A task links to a page with a `[[wikilink]]` (or `/page/` link) in its title or 
 The other way round, a page shows one task inline with `[[task:<id>]]` (Task references in `docs/spec/rendering.md`).
 There is no `page` field: `page` in embeds or API bodies is ignored.
 
+### Discussing a page
+
+A point on a page ("is this still right?") is a task that links to the page: there are no comments on pages, and nothing is written into the page.
+So a discussion has what a task has: comments, `@name`, an assignee, followers, news and mail, a list that says who sees it, and an end, when it is done.
+
+| To | Do |
+|---|---|
+| raise a point on a page | **Discuss…** in the page's ⋯ menu |
+| raise one on a section | the speech bubble by its `##` or `###` heading (shown when the heading is hovered) |
+| quote a passage | select it on the page first: it goes into the description as a quote, and from the menu the point is on the section the selection starts in |
+| see what is raised | the page's **Linked tasks**, and the `☑ N` at a section's heading; 💬 N says how many comments a task has |
+| answer | click the task there: its dialog opens on the page, with its comments |
+| settle it | complete the task: it leaves the page |
+
+Discuss… opens the dialog of a new task, with the link to the page (`[[garden]]`, `[[garden#Beds]]`) and the quote in its description, and the title for the point.
+The task has no start date: it is planned by whoever takes it.
+**A point is for the page's readers**, so the List field asks for a list others see, as a task for someone else does (Where a new task goes):
+"A point on a page is for its readers: choose a list in List.", the Inbox and your private lists off ("Only you see it: a point on a page is for its readers"), and Save without one says so.
+Nothing is chosen for you.
+Who sees the point is who sees its list, not who sees the page: a point on everyone's page in your group's list is your group's.
+On a group's page, a list that others see says so under the title: "Adds to the list team: everyone sees it. That is more people than see the page (the group dev)."
+(another group's list: "Not the same people as see the page (the group dev).").
+Nobody is told by a point alone: name who should answer in **Assignee**, or with `@name` in the text (Mentions), or let them follow the list (Following a list).
+
+Discuss… is there with users, for who may make tasks, on a page others read (`mayDiscuss` in `go/views.go`):
+not on a private page or a note (a task of your own that links to it is made as any task is), not for a viewer, not in sharing mode, and not in a wiki without users, where there is nobody to discuss with.
+A link to a page in any task does the same, however the task was made: an assistant raises a point with `create_task` and the link in `description`, and reads the points on a page with `read_page` (`docs/spec/mcp.md`).
+
+How: `js/discuss.js`.
+The menu's entry carries the page's slug, title and group (`data-page`, `data-title`, `data-group`); the headings' buttons (`.heading-discuss`) are added there.
+A section is linked by its text where that names the heading (`[[page#Section]]`: `headingId` of the text, in `js/mdtext.js`, is the heading's id), else by a markdown link to `/page/<slug>#<id>` (a second heading of one name, a name with a bracket).
+The dialog is the task app's (`openNewTask` in `js/actions.js`: the page's task app, or the hidden one), opened with `about` (the page's title and group), which makes `js/taskmodal.js` ask for the list (`discussing`, in `syncTarget`, `askForList` and the save).
+A quote is at most 600 characters.
+After the save the page asks for itself again and takes from the answer its Linked tasks (at its end and in the right column) and its sections' `☑ N` (`refreshLinked`);
+from then on it does so whenever a write changed the tasks (`zone:counts` with another `data-tasks-word`), so what the dialog of a linked task changed shows too.
+Tests: `tests/test_page_discuss.py`, `tests/e2e/test_discuss.py`.
+
 ## Dates
 
 A task has two independent dates; changing one never moves the other.

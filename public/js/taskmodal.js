@@ -287,6 +287,12 @@ function editAssignee() {
 // in a private list the user chose, @name stays text. Choosing a list
 // oneself ends it.
 let autoInbox = false;
+// A point on a page (the page's Discuss…: openEditModal's `about`, the page's
+// title and the group whose page it is) is for the page's readers, so with
+// users it asks for a list others see as a task for someone else does, and
+// says so when more people see that list than see the page.
+let aboutPage = null;
+const discussing = () => !!aboutPage && document.body.dataset.users === '1';
 let autoSetting = false;   // the List field set by the dialog (the title's #list): no choice of the user's
 app.listSelect?.addEventListener('change', () => { if (!autoSetting) autoInbox = false; });
 // Someone else is named on the task: the chip, a name being typed, the
@@ -604,7 +610,7 @@ function openNewList() {
       <input type="text" id="task-new-list-name" autocomplete="off" spellcheck="false" required
              aria-label="The list's name" placeholder="Its name, e.g. shop">
       ${canPrivate ? `<label class="promote-check"${shared ? ' title="A shared task stays shared"' : ''}>` +
-        `<input type="checkbox" id="task-new-list-private"${shared ? ' disabled' : app.editPrivate() && !assignedNow() ? ' checked' : ''}> Private: only you see it and its tasks</label>` : ''}
+        `<input type="checkbox" id="task-new-list-private"${shared ? ' disabled' : app.editPrivate() && !assignedNow() && !discussing() ? ' checked' : ''}> Private: only you see it and its tasks</label>` : ''}
       <p class="rename-error" hidden></p>
       <div class="modal-actions">
         <button type="submit" class="btn btn-primary" id="task-new-list-create">Create</button>
@@ -723,15 +729,21 @@ function syncTarget() {
   // A task for someone, still in the Inbox nobody chose: it needs a shared
   // list. (In the Inbox the user chose, as in a private list, there is no
   // assignee.)
-  const needsList = app.isPrivateList(ref) && assignedNow();
+  const needsList = app.isPrivateList(ref) && (assignedNow() || discussing());
   targetEl.classList.toggle('task-edit-target-warn', needsList);
   if (needsList) targetEl.textContent = needsListText();
+  // A point on a group's page in a list others see too: the quote goes with it.
+  else if (discussing() && aboutPage.group && app.listGroup(ref) !== aboutPage.group) {
+    targetEl.textContent += app.listGroup(ref) ? ` Not the same people as see the page (the group ${aboutPage.group}).`
+      : ` That is more people than see the page (the group ${aboutPage.group}).`;
+  }
   askForList(needsList);
 }
 // What the line says while the task needs a shared list: for whom, when
 // the name is a user's (a name half typed is "someone else").
 function needsListText() {
   const who = namedNow();
+  if (!who && discussing()) return 'A point on a page is for its readers: choose a list in List.';
   return `A task for ${people.users?.has(who) ? who : 'someone else'} needs a shared list: choose one in List.`;
 }
 // The List field asks for a shared list (on), or no longer does: it is
@@ -747,7 +759,8 @@ function askForList(on) {
   const who = namedNow(), user = people.users?.has(who);
   for (const o of sel.options) {
     if (o.value === NEW_LIST || o.dataset.off) continue;
-    const why = !on ? '' : app.isPrivateList(o.value) ? 'Only you see it: a task for someone else needs a shared list'
+    const why = !on ? '' : app.isPrivateList(o.value)
+      ? (who || !discussing() ? 'Only you see it: a task for someone else needs a shared list' : 'Only you see it: a point on a page is for its readers')
       : user && !app.assignableIn(o.value).has(who) ? `${who} isn’t in the group ${app.listGroup(o.value)}, whose list it is` : '';
     o.disabled = !!why;
     o.title = why;
@@ -979,6 +992,7 @@ commentList.addEventListener('click', async e => {
 let onCreated = null;
 function openEditModal(taskId, opts) {
   const task = taskId ? st.tasks.find(t => t.id === taskId) : null;
+  aboutPage = !task && opts?.about || null;
   followed = {};
   const defaultTags = opts?.tags || '';
   const givenTags = !!opts && 'tags' in opts;
@@ -1000,7 +1014,7 @@ function openEditModal(taskId, opts) {
   renderFollow(task);
   closeCommentBox();
   renderComments(task);
-  app.titleInput.placeholder = task ? '' : 'e.g. Call Bob tomorrow #work due:fri';
+  app.titleInput.placeholder = task ? '' : opts?.placeholder || 'e.g. Call Bob tomorrow #work due:fri';
   syncQuickPreview();
   importanceSelect.value = task?.importance || '';
   app.keepCb.checked = task ? !!task.keep : opts && 'keep' in opts ? !!opts.keep : app.initKeep;
@@ -1283,6 +1297,13 @@ app.form.addEventListener('submit', async e => {
   if (data.assignee && app.listSelect && app.isPrivateList(data.list || '')) {
     showField('list', true);
     app.listSelect.setCustomValidity('A task for someone else needs a shared list');
+    app.listSelect.reportValidity();
+    return;
+  }
+  // A point on a page, still in the user's Inbox: nobody else would see it.
+  if (!id && discussing() && app.listSelect && app.isPrivateList(data.list || '')) {
+    showField('list', true);
+    app.listSelect.setCustomValidity('Choose a list the page’s readers see');
     app.listSelect.reportValidity();
     return;
   }

@@ -239,7 +239,7 @@ Annotated `readOnlyHint`.
 |------|------|
 | `search_wiki(query, limit=8, under, notes)` | The most relevant **sections** of pages, full text, best first, and matching tasks; `under` a folder, `notes` only notes. |
 | `search_tasks(tag, list, assignee, status="open", query, order="deadline", limit=50)` | Tasks filtered by tag, list, assignee and status, ranked by a query or listed by deadline or the manual order. |
-| `read_page(slug, heading)` | A page's raw markdown with its facts (URL, file, hash), its task references and its place in the link graph; `heading` one section. |
+| `read_page(slug, heading)` | A page's raw markdown with its facts (URL, file, hash), its task references, the open tasks that link to it and its place in the link graph; `heading` one section. |
 | `grep_wiki(pattern, ignore_case=false, under, limit=50)` | Every line of every page matching a regex. |
 | `list_pages(limit=100, under, orphans=false, notes=false)` | Pages, most recently edited first, with how many link to each; one folder, orphans or notes only. |
 | `list_tags()` | Tags in use on pages and tasks, with counts, then the task lists the user sees. |
@@ -291,6 +291,10 @@ A page's header, then its raw markdown, frontmatter included:
 - its slug, URL and host file (`file:`);
 - its hash (`hash:`, the whole file's, also when reading a section; kept as a base for merges, `keepBase`, for write_page's `base_hash`);
 - after the text, a list of the tasks its `[[task:…]]` references stand for;
+- then the open tasks that link to the page or to one of its sections (`mcpLinkedTasks`: the page view's Linked tasks, those the asker sees, without the ones referenced inline),
+  under `Open tasks that link to this page (points raised on it, not settled yet):`, each with its `[[task:<id>]]`, its title, the section it is on, how many comments it has and its URL:
+  what people raised on the page (Discussing a page in `tasks.md`), so the model knows a section is in question before it relies on it or rewrites it;
+  the whole page's, also when one section is read;
 - then its place in the link graph (`pageLinks`):
   `Linked from (N): …`, the pages linking to it (`findBacklinks`, the page's Backlinks; the first 50 named, then "… and N more"),
   `Broken links (no such page): …` when it has any (`missingLinks`),

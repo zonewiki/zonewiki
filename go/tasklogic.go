@@ -889,6 +889,7 @@ type TaskLink struct {
 	ID, Title       string
 	List, Owner     string // the list the task is in, and whose private task it is (Task.List, Task.Owner)
 	Section, Anchor string
+	Comments        int // how many comments it has: what was said on it
 }
 
 // findTaskBacklinks: those of the open tasks (a user's: rq.openTasks)
@@ -919,7 +920,7 @@ func findTaskBacklinks(open []*Task, slug string) []TaskLink {
 			}
 		}
 		if found {
-			out = append(out, TaskLink{ID: t.ID, Title: t.Title, List: t.List, Owner: t.Owner, Section: section, Anchor: anchor})
+			out = append(out, TaskLink{ID: t.ID, Title: t.Title, List: t.List, Owner: t.Owner, Section: section, Anchor: anchor, Comments: len(t.Comments)})
 		}
 	}
 	return out

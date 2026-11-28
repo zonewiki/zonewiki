@@ -336,13 +336,18 @@ func sectionTaskChips(rq *Req, tasks []TaskLink) map[string]string {
 		return chips
 	}
 	lists := rq.taskLists()
+	opens := opensTasksHere(rq)
 	for _, anchor := range order {
 		ts := byAnchor[anchor]
 		var items strings.Builder
 		for _, t := range ts {
-			fmt.Fprintf(&items, `<li><a href="%s">%s</a></li>`,
-				html.EscapeString(taskHref(t.ID, "open", taskList(taskLinkObj(t), lists), "")),
-				html.EscapeString(mdtext.PlainTaskTitle(t.Title)))
+			here := ""
+			if opens {
+				here = ` data-task="` + html.EscapeString(t.ID) + `"`
+			}
+			fmt.Fprintf(&items, `<li><a href="%s"%s>%s</a>%s</li>`,
+				html.EscapeString(taskHref(t.ID, "open", taskList(taskLinkObj(t), lists), "")), here,
+				html.EscapeString(mdtext.PlainTaskTitle(t.Title)), commentsNote(t.Comments))
 		}
 		s := ""
 		if len(ts) > 1 {

@@ -56,6 +56,8 @@
 {{- /* Watch: the reader is told when someone else changes the page (watch.go). A page in a watched folder is watched with it: the entry says so, and leads to where the folder is unwatched. */ -}}
 {{- if and .Watches .WatchedBy (not .Watching)}}<a role="menuitem" class="menu-watch" href="/changes?watched=1" title="You watch the folder {{.WatchedBy}}/, and this page with it">Watched with {{.WatchedBy}}/</a>
 {{- else if .Watches}}<form method="post" action="/watch" class="page-menu-form menu-watch"><input type="hidden" name="page" value="{{.Slug}}"><input type="hidden" name="on" value="{{if .Watching}}0{{else}}1{{end}}"><button type="submit" role="menuitem">{{if .Watching}}Unwatch{{else}}Watch{{end}}</button></form>{{end}}
+{{- /* Discuss…: a task that links to the page, in a list its readers see (mayDiscuss; js/pagemenu.js). */ -}}
+{{- if .Discuss}}<button type="button" role="menuitem" data-action="discuss" data-page="{{.Slug}}" data-title="{{.Title}}" data-group="{{.Group}}">Discuss…</button>{{end}}
 {{- if .Quicknote}}<button type="button" role="menuitem" data-action="promote">Move to wiki…</button><button type="button" role="menuitem" data-action="append">Append to page…</button>{{end}}
 {{- if .SharedTarget}}<button type="button" role="menuitem" data-action="privacy">Make shared…</button>{{end -}}
 {{- if .ShareTargets}}<button type="button" role="menuitem" data-action="privacy">Share…</button>{{end -}}
@@ -93,10 +95,11 @@
 
 {{- /* Backlinks and Linked tasks (id on the originals at the page's end; the
     right column's copy has data-id, the anchors belong to the originals). A
-    task linking to a section names it (§ Section). */}}
+    task linking to a section names it (§ Section), one with comments says
+    how many (💬 N), and data-task opens it in its dialog here (js/discuss.js). */}}
 {{define "link_section" -}}
 <section class="backlinks" {{if .copy}}data-id{{else}}id{{end}}="{{.id}}"><h3>{{.heading}}</h3><ul>
-{{- range .links}}<li><a href="{{.Href}}">{{.Title}}</a>{{if .Section}} <a class="task-bl-section" href="#{{.Anchor}}">§ {{.Section}}</a>{{end}}</li>{{end -}}
+{{- range .links}}<li><a href="{{.Href}}"{{with .Task}} data-task="{{.}}"{{end}}>{{.Title}}</a>{{if .Section}} <a class="task-bl-section" href="#{{.Anchor}}">§ {{.Section}}</a>{{end}}{{with .Comments}} <span class="task-bl-comments" title="{{.}} comment{{if ne . 1}}s{{end}}">💬 {{.}}</span>{{end}}</li>{{end -}}
 </ul></section>
 {{- end}}
 

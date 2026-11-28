@@ -318,6 +318,8 @@ main {
 }
 .page-content .section-tasks li { margin: 0; padding: .15rem 0; font-size: .85rem; }
 .task-bl-section { font-size: .75rem; color: var(--muted) !important; white-space: nowrap; }
+/* How many comments a linked task has: what was said on the point. */
+.task-bl-comments { font-size: .75rem; color: var(--muted); white-space: nowrap; }
 .rail-context .backlinks li a.task-bl-section { font-size: .72rem; color: var(--muted); }
 .rail-top {
   display: inline-block; margin-top: 1rem; padding: .2rem 0;
@@ -644,8 +646,10 @@ main {
 }
 
 /* The copy-link icon by the page title and each heading (js/page.js),
-   after its text. Sized in em, so it scales with the heading, and centred on the first line. */
-:is(.page-header, .page-content) .heading-link {
+   after its text. Sized in em, so it scales with the heading, and centred on the first line.
+   After it, by a ## or ###, the speech bubble that opens Discuss… for the section (js/discuss.js). */
+.page-content .heading-discuss { border: 0; background: none; font: inherit; cursor: pointer; }
+:is(.page-header, .page-content) :is(.heading-link, .heading-discuss) {
   display: inline-flex;
   vertical-align: middle;
   margin-left: .3em;
@@ -655,11 +659,11 @@ main {
   opacity: 0;
   transition: opacity .15s, background .15s, color .15s;
 }
-.heading-link svg { width: max(.875rem, .6em); height: max(.875rem, .6em); }
-:is(h1, h2, h3):hover > .heading-link { opacity: .7; }
-:is(.page-header, .page-content) .heading-link:is(:hover, :focus-visible, .copied) { opacity: 1; background: var(--btn-bg); color: var(--fg); }
+:is(.heading-link, .heading-discuss) svg { width: max(.875rem, .6em); height: max(.875rem, .6em); }
+:is(h1, h2, h3):hover > :is(.heading-link, .heading-discuss) { opacity: .7; }
+:is(.page-header, .page-content) :is(.heading-link, .heading-discuss):is(:hover, :focus-visible, .copied) { opacity: 1; background: var(--btn-bg); color: var(--fg); }
 :is(.page-header, .page-content) .heading-link.copied { color: var(--green-text, var(--btn-primary)); }
-.slide-body .heading-link { display: none; }
+.slide-body :is(.heading-link, .heading-discuss) { display: none; }
 
 /* The chevron that folds a section (js/fold.js): after the heading on
    narrow screens, always shown; in the margin left of it from 800px,

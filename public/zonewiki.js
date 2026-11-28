@@ -14,6 +14,7 @@ import './js/listsrow.js';    // the Tasks page's row of lists: More, its filter
 import './js/shortcuts.js';   // keyboard shortcuts
 import './js/editor.js';      // the editor
 import './js/page.js';        // the page view: checkboxes, task chips, tables, lightbox
+import './js/discuss.js';     // Discuss…: a task about the page or a section; a page's linked tasks in their dialog
 import './js/fold.js';        // folding sections
 import './js/present.js';     // presentation mode
 import './js/admin.js';       // the admin page: the Remove dialog, Save shown once a field is edited

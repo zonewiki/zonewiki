@@ -420,6 +420,11 @@ Each entry is a single link to that task in the tasks (`/tasks?task=<id>&view=op
 A task linking to a section (`[[Page#Section]]`, or `/page/<slug>#anchor`; `findTaskBacklinks` returns its `section` and `anchor`) names it after its title (`§ Section`, linking to the heading, named as the page's heading says),
 and that heading gets a `☑ N` chip (`RenderOpts.SectionTasks`, a `<details>` after the heading, no JS) listing the section's tasks.
 
+A task with comments says how many, in the section and in a heading's chip (`💬 2`, `.task-bl-comments`, `commentsNote`): what was said on a point raised on the page (Discussing a page in `docs/spec/tasks.md`).
+For who may change tasks an entry carries the task's id (`data-task`, `opensTasksHere`), and a click opens the task's dialog on the page (`openTaskHere` in `js/actions.js`):
+in the page's task app when it holds the task, else in the hidden one once it has its tasks; on a page whose lists hold other tasks the link is followed.
+A click with a modifier key, a viewer's and one in sharing mode follow the link.
+
 ## Side columns
 
 From 1320px wide a page view uses the room beside the text: the page's contents on the left, its connections on the right, the text in the middle, both sides sticky.

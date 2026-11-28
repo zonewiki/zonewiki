@@ -1,4 +1,4 @@
-import { initTaskApps, openTasksEdit } from '../tasks.js';
+import { initTaskApps, openTaskIn, openTasksEdit } from '../tasks.js';
 import { closeOnBackdropClick, localDate, showToast } from './util.js';
 import { openSearchModal } from './search.js';
 
@@ -28,6 +28,32 @@ export async function openDefaultTask() {
     };
   }
   openTasksEdit(null, opts);
+}
+
+// A new task with what `opts` gives (openEditModal's arguments), in the
+// page's task app or the hidden one: the page's Discuss… (js/discuss.js).
+// False when there is no dialog to open.
+export async function openNewTask(opts) {
+  if (!document.querySelector('.tasks-app[data-ready]')) {
+    try { await loadHeadlessTasks(); } catch (err) { return false; }
+  }
+  openTasksEdit(null, opts);
+  return true;
+}
+
+// A task's dialog where the reader is (a page's Linked tasks): in the task
+// app of the page that holds the task, else in the hidden one, once it has
+// its tasks. False when no app here holds it (a page whose lists show
+// other tasks has no room for the hidden app): its link leads to it then.
+export async function openTaskHere(id) {
+  if (openTaskIn(id)) return true;
+  if (document.querySelector('.tasks-app:not([data-headless])')) return false;
+  try {
+    await loadHeadlessTasks();
+    const app = document.querySelector('.tasks-app[data-headless]');
+    for (let i = 0; i < 200 && !app.dataset.loaded; i++) await new Promise(r => setTimeout(r, 40));
+  } catch (err) { return false; }
+  return openTaskIn(id);
 }
 
 // The hidden task app (/api/tasks/headless), added to the page and started.

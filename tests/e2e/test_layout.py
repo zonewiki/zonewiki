@@ -808,8 +808,13 @@ def test_section_task_chip_opens_its_tasks(page, wiki):
     chip.locator("summary").click()
     link = chip.locator("ul a")
     expect(link).to_have_text("Weed Garden › Beds")
+    # The link leads to the task in the tasks; a click opens its dialog on the page (js/discuss.js).
+    expect(link).to_have_attribute("href", re.compile(r"^/tasks\?task="))
     link.click()
-    page.wait_for_url(re.compile(r"/tasks\?task="))
+    modal = page.locator("#task-edit-modal")
+    expect(modal).to_be_visible()
+    expect(modal.locator("#task-edit-title")).to_have_value("Weed [[Garden#Beds]]")
+    assert page.url.endswith("/page/garden")
 
 
 @pytest.mark.parametrize("width", [1920, 1000])

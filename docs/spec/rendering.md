@@ -33,6 +33,7 @@ The ⋯ button (`.page-menu-btn`) opens the menu `#page-menu` (`page_menu` in `t
 | **Present** | only on a page with headings | presentation mode (`#present-btn`, `p`) |
 | **History** | git only | the page's history (Version history) |
 | **Print…** | always | the browser's print dialog (see Print and PDF) |
+| **Discuss…** | with users, on a page others read, for who may make tasks | a new task that links to the page (Discussing a page in `docs/spec/tasks.md`) |
 | **Move to wiki…**, **Append to page…** | notes only | see Notes in `docs/spec/navigation.md` |
 | **Rename…** | not for `index` | a dialog, `#page-rename-dialog` (see Rename in `docs/spec/editor.md`) |
 | **Delete…** | not for `index` | the `#page-delete-dialog` confirmation, also Ctrl+Delete |
@@ -57,6 +58,7 @@ It sits after the heading's text.
 A click copies the page's URL (title) or the section's URL with its `#anchor` (heading, which also puts the anchor in the address bar), confirmed by a "Link copied" toast and a ✓ in the icon's place for a moment.
 The icon is sized in `em`, so it scales with the heading (at least 14px), and centred on the heading's first line.
 Presentation mode hides it.
+After it, by a `##` or `###` of a page that has Discuss… in its menu, a speech bubble (`.heading-discuss`, `js/discuss.js`) raises a point on that section (Discussing a page in `docs/spec/tasks.md`); it looks and hides as the link icon does.
 
 ### Folding sections
 
@@ -711,9 +713,10 @@ They share code by `import`, not through `window`:
 | `js/chrome.js` | Around the page: navigation trail, backlinks chip, side columns, the Tasks links' counts (`refreshDueBadge`), the menu at the top right (the user menu with users) |
 | `js/git.js` | Uncommitted badge, Commit buttons, forms that confirm first (`data-confirm`) |
 | `js/search.js` | Search modal and its preview, Notes filter, highlights on a page opened from search |
-| `js/actions.js` | New note / page / task (`openDefaultTask`, loading a hidden tasks when the page has none), action bar, sharing mode |
+| `js/actions.js` | New note / page / task (`openDefaultTask`, loading a hidden tasks when the page has none; `openNewTask` and `openTaskHere`, a task's dialog on a page), action bar, sharing mode |
 | `js/tasklist.js` | The editor's Task list button (`taskListDialog`): the list settings dialog (`js/tasksettings.js`) writing or changing a `[[tasks: …]]` in the text |
 | `js/pagemenu.js` | The page's ⋯ menu and its dialogs (rename, move to wiki, append, delete) |
+| `js/discuss.js` | Discuss…: a task that links to the page or a section, with the selection as a quote; a page's linked tasks in their dialog on the page, and its Linked tasks kept current |
 | `js/listsrow.js` | The Tasks page's lists, the row and on big screens the left column: More (closing, its filter), the column's filter, lists new to this browser, and dragging the pins into another order; draws both again when a list is made on the page (`zone:list-made`) |
 | `js/shortcuts.js` | Keyboard shortcuts |
 | `js/mdedit.js` | `markdownEditor`: the markdown helpers of the editor and the task app's task description (formatting bar, completion, snippets, lists, uploads) |

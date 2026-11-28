@@ -34,6 +34,7 @@ At the top of every page are its title, an **Edit** button (or press `e`) and a 
 | **History** | every saved version of the page (see [History and undo](history.md)) |
 | **Print…** | the browser's print dialog, where you can also save a PDF |
 | **Watch** | tells you when someone else changes the page (with users; see [Watching pages](history.md#watching-pages)) |
+| **Discuss…** | raises a point on the page for its other readers, without changing it (with users; see [Discussing a page](#discussing-a-page)) |
 | **Share…** or **Make shared…** | moves one of your private or group pages to more readers (below) |
 | **Rename…** | gives the page a new name or folder (below) |
 | **Delete…** | deletes the page after asking (also Ctrl+Delete) |
@@ -68,6 +69,27 @@ Hover it (or tap it on a phone) to see them.
   "No pages link here." when there are none.
 - **Linked tasks** lists the open tasks whose title or description links to this page.
   A task that links to one section also puts a `☑ 1` chip on that section's heading, listing its tasks.
+  A task with comments shows 💬 and how many; click a task to open it right on the page.
+
+### Discussing a page
+
+With users, you can raise a point on a page without changing it: "is this still right?", "who decided this?".
+
+1. Open the page menu and choose **Discuss…**, or hover a section's heading and click the speech bubble beside it.
+   Select a passage first, and it is quoted.
+2. A dialog for a new task opens, with the link to the page or section already in its description.
+   Type your point as the title.
+3. Choose a **List** that the people you mean can see.
+   Your Inbox won't do: only you see it.
+4. To tell someone, put their name in **Assignee**, or write `@name` in the description.
+5. **Save**.
+
+The point now shows under the page's **Linked tasks**, and at its section's heading.
+Click it to read it and to answer with a comment, without leaving the page.
+When it is settled, complete the task, and it leaves the page.
+
+A point is an ordinary task, so everything in [Tasks](tasks.md) holds for it: it has comments and an assignee, it can be followed, and who sees it is who sees its list, not who sees the page.
+The full rules are in [Discussing a page](../spec/tasks.md#discussing-a-page).
 
 ### Files
 
