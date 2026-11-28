@@ -766,13 +766,15 @@ class TestNewsCases:
         got = run_core(f"{json.dumps(said)}.map(c => TasksCore.newsText(TasksCore.newsAll(c.task, 'anna')))")
         wrong = [(c["name"], g) for c, g in zip(said, got) if g != c["text"]]
         assert not wrong and len(said) >= 8
-        # The last of them is the news, and a comment comes with its text.
+        # The last of them is the news (a due date or description changed
+        # after the task was given leaves it given), and a comment comes with its text.
         every = run_core(f"{json.dumps(self.CASES)}.map(c => (TasksCore.newsAll(c.task, 'anna').pop() || {{}}).kind || '')")
-        assert every == [c["want"] for c in self.CASES]
+        headline = lambda c, last: "given" if c["want"] == "given" and last in ("due", "described") else last
+        assert [headline(c, k) for c, k in zip(self.CASES, every)] == [c["want"] for c in self.CASES]
         task = next(c["task"] for c in said if c["text"] == "bob commented twice · carl commented")
         assert run_core(f"TasksCore.newsAll({json.dumps(task)}, 'anna').map(n => n.text)") == ["x", "y", "z"]
         # To an assistant the user is "the user", and the parts stand in a sentence.
-        assert run_core(f"TasksCore.newsText(TasksCore.newsAll({json.dumps(said[0]['task'])}, 'anna'), 'the user', ', ')") == "bob gave it to the user"
+        assert run_core(f"TasksCore.newsText(TasksCore.newsAll({json.dumps(next(c['task'] for c in said if c['text'] == 'bob gave it to you'))}, 'anna'), 'the user', ', ')") == "bob gave it to the user"
 
 
 class TestGivenToMe:

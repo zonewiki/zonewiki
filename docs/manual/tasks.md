@@ -283,9 +283,10 @@ The full rules are in [Assigning tasks](../spec/users.md#assigning-tasks).
 
 ### News about your tasks
 
-You are told what happens on a task you are assigned, made, or follow: someone gave it to you, commented, mentioned you, closed or reopened it, or gave it to someone else.
+You are told what happens on a task you are assigned, made, or follow: someone gave it to you, commented, mentioned you, closed or reopened it, changed its due date or its description, or gave it to someone else.
+A start date, tags, the title or the order changed are not news.
 
-- **On the card** a mark says what happened: **new**, **anna commented**, **ben closed it**, in every list.
+- **On the card** a mark says what happened: **new**, **anna commented**, **ben closed it**, **ben moved the date**, in every list.
   Opening the task takes the mark away.
 - **Updates**, the page behind the **bell** at the top right ([Updates](navigation.md#updates)), holds every task with news, the latest first, also the ones that aren't yours to do.
   The bell's number is how many things are new; **Updates** in the row of lists leads to the same page.

@@ -219,7 +219,7 @@ func createTask(user asker, data jsonObj, message string) (*Task, error) {
 // applyTaskFields applies the field changes in data (not completion); fresh:
 // t is a task being created, the only time it may go into a private list.
 func applyTaskFields(user asker, t *Task, data jsonObj, fresh bool) error {
-	oldDue, oldStart, oldRec := t.DueDate, t.StartDate, t.Recurrence
+	oldDue, oldStart, oldRec, oldDesc := t.DueDate, t.StartDate, t.Recurrence, t.Description
 	if oldRec == nil {
 		oldRec = &Recurrence{}
 	}
@@ -245,7 +245,25 @@ func applyTaskFields(user asker, t *Task, data jsonObj, fresh bool) error {
 	if t.Keep {
 		t.Recurrence = nil
 	}
+	logDescribed(user, t, oldDesc)
 	return nil
+}
+
+// logDescribed logs "described" when a write changed a shared task's
+// description, with users: news for who has to do with the task (newsFor).
+// Several in a row by one user are one entry, at the latest: a description
+// reworked in three saves is one change to tell. A new task's history
+// starts after its fields (createTask), so its first description is none.
+func logDescribed(user asker, t *Task, old string) {
+	if t.Description == old || settings().Users == nil || t.Private() {
+		return
+	}
+	if l := len(t.History) - 1; l >= 0 && t.History[l].Event == "described" && t.History[l].By == user.Name {
+		t.History = slices.Clone(t.History)
+		t.History[l].At = now().Format("2006-01-02T15:04")
+		return
+	}
+	logEvent(t, user.Name, "described", "", "")
 }
 
 // applyText: a write's title, description, tags and comments.

@@ -185,15 +185,18 @@ const givenHref = "/tasks?view=open&group=person&from=me&assignee=-me,-none"
 type News struct{ Kind, By, At string }
 
 // The kinds of news: a task given to the user (its card says "new"), a
-// comment, a mention of them, the task closed or reopened, and for who made
-// it that it was given to someone else.
+// comment, a mention of them, the task closed or reopened, its due date or
+// its description changed, and for who made it that it was given to
+// someone else.
 const (
-	newsGiven    = "given"
-	newsComment  = "comment"
-	newsMention  = "mention"
-	newsClosed   = "closed"
-	newsReopened = "reopened"
-	newsHandedOn = "handed"
+	newsGiven     = "given"
+	newsComment   = "comment"
+	newsMention   = "mention"
+	newsClosed    = "closed"
+	newsReopened  = "reopened"
+	newsHandedOn  = "handed"
+	newsDue       = "due"
+	newsDescribed = "described"
 )
 
 // newsFor: what a shared task has for user that they haven't seen (Updates
@@ -211,9 +214,13 @@ const (
 //   - a mention of them ("mentioned", logged with the comment or the
 //     description that names them);
 //   - it was closed, or reopened;
+//   - its due date was set, moved or taken away ("due"), or its
+//     description changed ("described"); not when it came with giving the
+//     task to them (one write, one minute): that is the task given, and
+//     after it given stays the news (headline);
 //   - for who made it or follows it: it was given to someone else.
 //
-// Not a date, a tag, the title or the order. No time takes news away: a
+// Not the start date, a tag, the title or the order. No time takes news away: a
 // task given a week ago and not looked at is the one that needs the mark.
 // The latest of them is the news. History entries are in order, comments
 // are, and between the two the minute decides: within one minute a comment
@@ -239,6 +246,20 @@ func newsIn(t *Task, history []HistoryEntry, user asker) News {
 	if len(all) == 0 {
 		return News{}
 	}
+	return headline(all)
+}
+
+// headline: the news of all, the latest, except that a due date or a
+// description changed after the task was given to the user leaves it given:
+// its card still says "new" (TasksCore.newsFor, the shared cases).
+func headline(all []News) News {
+	i := len(all) - 1
+	for i >= 0 && (all[i].Kind == newsDue || all[i].Kind == newsDescribed) {
+		i--
+	}
+	if i >= 0 && all[i].Kind == newsGiven {
+		return all[i]
+	}
 	return all[len(all)-1]
 }
 
@@ -261,7 +282,8 @@ func newsAll(t *Task, user asker) []News {
 // called; sep: what stands between two things.
 func newsText(all []News, you, sep string) string {
 	words := map[string]string{newsGiven: "gave it to YOU", newsComment: "commented", newsMention: "mentioned YOU",
-		newsClosed: "closed it", newsReopened: "reopened it", newsHandedOn: "gave it to someone else"}
+		newsClosed: "closed it", newsReopened: "reopened it", newsHandedOn: "gave it to someone else",
+		newsDue: "changed the due date", newsDescribed: "changed the description"}
 	type said struct {
 		kind, by string
 		n        int
@@ -345,8 +367,27 @@ func newsAllIn(t *Task, history []HistoryEntry, user asker) []News {
 			if to == user.Name {
 				take(newsMention, e.By, at)
 			}
+		case "due":
+			if has || made {
+				take(newsDue, e.By, at)
+			}
+		case "described":
+			if has || made {
+				take(newsDescribed, e.By, at)
+			}
 		}
 	}
+	// A date or description that came with giving the task to the user (by
+	// the same person, in the same minute) is part of the task given.
+	given := map[News]bool{}
+	for _, n := range all {
+		if n.Kind == newsGiven {
+			given[News{"", n.By, n.At}] = true
+		}
+	}
+	all = slices.DeleteFunc(all, func(n News) bool {
+		return (n.Kind == newsDue || n.Kind == newsDescribed) && given[News{"", n.By, n.At}]
+	})
 	if has || made {
 		// after: the look named the last comment it saw, and the task still
 		// has it (or had none then): what comes after it is news.
@@ -572,7 +613,7 @@ func daysBetween(a, b time.Time) int {
 // sends the old history back with the old fields, so an undone change
 // leaves no trace.
 var historyEvents = map[string]bool{"created": true, "start": true, "due": true, "done": true,
-	"reopened": true, "wontdo": true, "skipped": true, "repeat": true, "private": true, "shared": true, "assigned": true, "seen": true, "mentioned": true}
+	"reopened": true, "wontdo": true, "skipped": true, "repeat": true, "private": true, "shared": true, "assigned": true, "seen": true, "mentioned": true, "described": true}
 
 const historyLimit = 30
 

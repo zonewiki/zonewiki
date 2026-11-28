@@ -1,7 +1,8 @@
 """Following a task (docs/spec/tasks.md, News on your tasks): a third
 way to have to do with a shared task, beside having it and having made it.
 Who follows is told what who made it is told (a comment, closed, reopened,
-given on), in the app and by mail, without the task being
+its due date or description changed, given on), in the app and by mail
+(what is mailed), without the task being
 theirs to do. Kept in the task (followers); only oneself; only who sees it.
 The rule's cases are in go/testdata/news_cases.json, run through the server
 and the browser."""
@@ -83,11 +84,16 @@ def test_who_follows_is_told_what_its_maker_is_told(alice, smtp):
         assert count(alice) == 1
         assert put(alice, task, seen=True).status_code == 200
         assert count(alice) == 0
-    # A date is no news; given to someone else is.
+    # A tag is no news; a due date moved is, and given to someone else is.
+    login(alice, "bob")
+    assert put(alice, task, tags=["acme"]).status_code == 200
+    login(alice, "dan")
+    assert count(alice) == 0
     login(alice, "bob")
     assert put(alice, task, due_date="2030-01-01").status_code == 200
     login(alice, "dan")
-    assert count(alice) == 0
+    assert count(alice) == 1
+    assert put(alice, task, seen=True).status_code == 200
     login(alice, "bob")
     assert put(alice, task, assignee="alice").status_code == 200
     login(alice, "dan")
@@ -223,3 +229,37 @@ def test_an_assistant_is_told_all_that_happened_since_its_user_looked(alice, smt
     login(alice, "alice")
     assert put(alice, task, seen=True).status_code == 200
     assert "update:" not in call("alice", "search_tasks", status="updated")
+
+
+def test_a_changed_date_or_description_is_news_and_several_saves_are_one(alice, wiki_dir, smtp):
+    """Not only a comment: someone else setting, moving or taking away the
+    due date, or changing the description, is news for who has the task,
+    made it or follows it. A description saved three times in a row is one
+    "described" in the history; what came with giving the task is that."""
+    task = new(alice, title="Offer for Acme", assignee="bob", due_date="2026-12-01", description="First")
+    login(alice, "bob")
+    assert put(alice, task, seen=True).status_code == 200
+    assert count(alice) == 0
+    login(alice, "alice")
+    for text in ("Second", "Third", "Fourth"):
+        assert put(alice, task, description=text).status_code == 200
+    kept = next(t for t in json.loads((wiki_dir / "_tasks/lists/team/tasks.json").read_text()) if t["id"] == task["id"])
+    assert [e["event"] for e in kept["history"]].count("described") == 1
+    login(alice, "bob")
+    assert count(alice) == 1
+    assert put(alice, task, seen=True).status_code == 200
+    # His own change of the description is none of his news, and none for alice either
+    # unless she has to do with it: she made it, so she is told.
+    assert put(alice, task, description="Bob's take").status_code == 200
+    assert count(alice) == 0
+    login(alice, "alice")
+    assert count(alice) == 1
+    assert put(alice, task, seen=True).status_code == 200
+    # The date: moved by alice, news for bob; the start date is not.
+    assert put(alice, task, start_date="2026-11-30").status_code == 200
+    login(alice, "bob")
+    assert count(alice) == 0
+    login(alice, "alice")
+    assert put(alice, task, due_date="2026-12-08").status_code == 200
+    login(alice, "bob")
+    assert count(alice) == 1

@@ -212,8 +212,12 @@ function inMine(t, out, who) {
 // when they open the task: markSeen in js/taskdata.js; or a comment of
 // theirs): it was given to them ('given': its card says "new"), a comment
 // ('comment'), a mention of them ('mention'), it was closed or reopened
-// ('closed', 'reopened'), and for who made it or follows it that it was
-// given to someone else ('handed'). Not a date, a tag, the title or the order; no time takes
+// ('closed', 'reopened'), its due date set, moved or taken away ('due') or
+// its description changed ('described'), not when it came with giving the
+// task to them (one write, one minute), nor the news after it was given
+// (it stays 'given'), and for who made it or follows it
+// that it was given to someone else ('handed'). Not the start date, a tag,
+// the title or the order; no time takes
 // it away. The latest is the news. History entries are in order, comments
 // are, and between the two the minute decides: within one minute a comment
 // of the user's own, or their look at the task ("seen"), counts as the
@@ -223,7 +227,12 @@ function inMine(t, out, who) {
 function newsFor(t, me) {
   const all = newsAll(t, me);
   if (!all.length) return null;
-  const { kind, by, at } = all[all.length - 1];
+  // The latest, except that a due date or description changed after the
+  // task was given leaves it given: its card still says "new" (headline in
+  // go/tasklogic.go).
+  let i = all.length - 1;
+  while (i >= 0 && (all[i].kind === 'due' || all[i].kind === 'described')) i--;
+  const { kind, by, at } = i >= 0 && all[i].kind === 'given' ? all[i] : all[all.length - 1];
   return { kind, by, at };
 }
 
@@ -262,7 +271,15 @@ function newsAll(t, me) {
       if ((has || made) && open) take('reopened', e.by, at);
     } else if (e.event === 'mentioned') {
       if (to === me) take('mention', e.by, at);
+    } else if (e.event === 'due' || e.event === 'described') {
+      if (has || made) take(e.event, e.by, at);
     }
+  }
+  // A date or description that came with giving the task to the user (by
+  // the same person, in the same minute) is part of the task given.
+  const given = new Set(all.filter(n => n.kind === 'given').map(n => `${n.by}|${n.at}`));
+  for (let i = all.length - 1; i >= 0; i--) {
+    if ((all[i].kind === 'due' || all[i].kind === 'described') && given.has(`${all[i].by}|${all[i].at}`)) all.splice(i, 1);
   }
   if (has || made) {
     let from = myComment + 1, after = sawComment === '-';
@@ -285,7 +302,7 @@ function newsAll(t, me) {
 // you: how the user is called ("you" on their card, "the user" to their
 // assistant); sep: what stands between two things.
 const NEWS_WORDS = { given: 'gave it to YOU', comment: 'commented', mention: 'mentioned YOU', closed: 'closed it',
-  reopened: 'reopened it', handed: 'gave it to someone else' };
+  reopened: 'reopened it', handed: 'gave it to someone else', due: 'changed the due date', described: 'changed the description' };
 function newsText(all, you = 'you', sep = ' · ') {
   const said = [];
   for (const n of all || []) {

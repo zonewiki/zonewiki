@@ -1177,6 +1177,7 @@ Only these events; title, tag or order edits are not logged.
 | `repeat` | on a series' next occurrence, as the one before it is completed or skipped ("Repeats: next Oct 3") | whoever completed (or skipped) the occurrence before it | `to`: the next occurrence's date (its due date, else its start) |
 | `assigned` | with users, the assignee changed (`applyAssignee`), also when a task you share is given to you (`sharedBy`) | who assigned it | the users, `null` no one |
 | `mentioned` | with users, a comment or the description names a user with `@name`, on a shared task: a name the text didn't have before, not oneself, only one who sees the task's list (`logMentions`; Mentions) | who wrote the text | `to`: who was named |
+| `described` | with users, a write changed a shared task's description (not when it is made); several in a row by one user are one entry, at the latest (`logDescribed`) | who changed it | — |
 | `shared` | with users, a private task made shared: moved out of a private list, or its list made shared (`sharedBy`) | whoever did it | |
 | `private` | never now: older tasks may show it from when tasks could move the other way | | |
 | `seen` | with users, a user opened the task while it had news for them: one a user, the latest; kept beside the tasks, in `.zone/seen/`, not in the task's file, and answered as part of the history (What you have seen) | who looked | `to`: the last comment the look saw (a comment's id, `-` for a task without one) |
@@ -1277,16 +1278,21 @@ A task has news for you when the latest of these is someone else's and after the
 | A comment | who has to do with it |
 | A mention of you | who is named |
 | It was closed or reopened | who has to do with it |
+| Its due date was set, moved or taken away (`due`) | who has to do with it |
+| Its description changed (`described`) | who has to do with it |
 | It was given to someone else | who made it or follows it |
 
-Not a date, a tag, the title or the order: they are noise.
+A due date or a description that came with giving you the task (by the same person, in the same minute) is part of that: the task given, not three things.
+One changed after it was given to you and before you opened it is told in Updates ("bob gave it to you · bob changed the due date"), but the card still says **new** (`headline`).
+Not the start date, a tag, the title or the order: the start date is when someone plans to begin, the rest is noise.
+A due date moved is when you have to act, and a description rewritten is what you have to do: both change the task under you.
 History entries are in order and comments are; between the two the minute decides, and within one minute a comment of your own or your look at the task counts as the later one.
 A look names the last comment it saw (`look.Comment`; the `seen` entry's `to` in the API's answers: a comment's id, `-` for a task without one), and every comment after that one is news, whatever the minute: one written a moment after you looked is not lost.
 A look that names no comment (an older one), or one whose comment is gone, goes by the minute.
 
 ### Following a task
 
-**Follow** in a shared task's ⋯ menu and in its dialog (**Unfollow** the other way; a toast with Undo) makes you one of its followers (`applyFollow` in `go/tasks.go`, `Task.Followers`), and from then on you are told what its maker is told: a comment, closed, reopened, given to someone else.
+**Follow** in a shared task's ⋯ menu and in its dialog (**Unfollow** the other way; a toast with Undo) makes you one of its followers (`applyFollow` in `go/tasks.go`, `Task.Followers`), and from then on you are told what its maker is told: a comment, closed, reopened, its due date or description changed, given to someone else.
 It is not yours to do for that: it is in no My tasks, and with news it is in Updates, as what you gave away is.
 At a team's size most of what matters to you is neither assigned to you nor made by you: a task your work waits for, one of your team's.
 The dialog names the followers above History ("👁 Followed by you, bob"; `renderFollow` in `js/taskmodal.js`), and the button there is saved at once as a comment is (`setFollow` in `js/taskdata.js`).
