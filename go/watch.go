@@ -39,6 +39,37 @@ type watched struct {
 	// Mentions: the pages that name the user since they last opened them
 	// (mentions.go), by slug.
 	Mentions map[string]pageMention `json:"mentions,omitempty"`
+	// Read: what the user marked read on Updates without opening it, for
+	// Mark unread and Undo there (readBack).
+	Read *readBack `json:"read,omitempty"`
+}
+
+// readBack: what Mark read on Updates took, so that it can be put back:
+// the mentions as they were, and of a watched page what the user had seen
+// of it before (the zero seenAt for nothing). Kept for readBackKept after
+// the last of them, At.
+type readBack struct {
+	At       int64                  `json:"at"`
+	Mentions map[string]pageMention `json:"mentions,omitempty"`
+	Seen     map[string]seenAt      `json:"seen,omitempty"`
+}
+
+// readBackKept: how long what was marked read can be marked unread again.
+const readBackKept = 24 * time.Hour
+
+// keep: the readBack to note something in, made when there is none.
+func (w *watched) keep() *readBack {
+	if w.Read == nil {
+		w.Read = &readBack{}
+	}
+	if w.Read.Mentions == nil {
+		w.Read.Mentions = map[string]pageMention{}
+	}
+	if w.Read.Seen == nil {
+		w.Read.Seen = map[string]seenAt{}
+	}
+	w.Read.At = now().Unix()
+	return w.Read
 }
 
 // seenAt: a commit a user has seen a page up to: its time (unix seconds)
@@ -99,7 +130,9 @@ func loadWatches() {
 }
 
 // empty: the file holds nothing: no watch, no mail turned on, no mention.
-func (w watched) empty() bool { return len(w.Watch) == 0 && len(w.Mail) == 0 && len(w.Mentions) == 0 }
+func (w watched) empty() bool {
+	return len(w.Watch) == 0 && len(w.Mail) == 0 && len(w.Mentions) == 0 && w.Read == nil
+}
 
 func (w watched) clone() watched {
 	out := watched{Watch: make(map[string]int64, len(w.Watch)), Seen: make(map[string]seenAt, len(w.Seen)), Mail: slices.Clone(w.Mail),
@@ -109,6 +142,9 @@ func (w watched) clone() watched {
 	}
 	for k, v := range w.Seen {
 		out.Seen[k] = v
+	}
+	if w.Read != nil {
+		out.Read = &readBack{At: w.Read.At, Mentions: maps.Clone(w.Read.Mentions), Seen: maps.Clone(w.Read.Seen)}
 	}
 	return out
 }
@@ -162,6 +198,10 @@ func changeWatches(user string, change func(w *watched) bool) {
 	}
 	if !change(w) {
 		return
+	}
+	// What was marked read long ago, or is all put back, is kept no longer.
+	if r := w.Read; r != nil && (len(r.Mentions)+len(r.Seen) == 0 || now().Unix()-r.At > int64(readBackKept/time.Second)) {
+		w.Read = nil
 	}
 	for slug := range w.Seen { // a look at what is no longer watched says nothing
 		if _, ok := w.covers(slug); !ok {
@@ -306,20 +346,36 @@ func (c lastCommit) changedBy(name string) string {
 	return by
 }
 
-// shownWatched: a watched page with news, as Updates shows it: the page,
-// who changed it last and when, and what that change did (its diff).
+// shownWatched: a watched page with news, as Updates shows it: the page
+// (its title, and Folder, the folder it is in with a "/" after it), who
+// changed it since the user last looked (By: "bob", "bob and carol") and
+// when the last time, how often (Changes), and what that did: the diff of
+// all of it, or of the last change where one alone is known.
 type shownWatched struct {
-	Slug, Title, By, Href, DiffHref string
-	At                              time.Time
+	Slug, Title, Folder, By, Href, DiffHref string
+	Changes                                 int
+	At                                      time.Time
 }
 
+// Ago: when it changed, as a row says it ("2 hours ago").
+func (s shownWatched) Ago() string { return relativeTime(s.At) }
+
+// watchedShownMost: how many watched pages with news Updates lists (the
+// rest is a number and the link to Changes); watchedLogMost: how far back
+// a page's history is read for what happened since the user looked.
+const (
+	watchedShownMost = 30
+	watchedLogMost   = 50
+)
+
 // watchedShown: the watched pages with news for the request's user, the
-// latest change first.
-func watchedShown(rq *Req) []shownWatched {
-	var out []shownWatched
+// latest change first: at most watchedShownMost, and how many more.
+func watchedShown(rq *Req) (out []shownWatched, more int) {
+	user := rq.who()
+	w := watchesOf(user.Name)
 	for slug, c := range watchNews(rq) {
-		out = append(out, shownWatched{Slug: slug, Title: mdtext.SlugDisplayName(slug), By: c.changedBy(rq.who().Name),
-			Href: pathURL("page", slug), DiffHref: pathURL("diff", slug) + "/" + runePrefix(c.sha, 7), At: time.Unix(c.at, 0)})
+		out = append(out, shownWatched{Slug: slug, By: c.changedBy(user.Name), Changes: 1, Href: pathURL("page", slug),
+			DiffHref: pathURL("diff", slug) + "/" + runePrefix(c.sha, 7), At: time.Unix(c.at, 0).In(zone())})
 	}
 	sort.Slice(out, func(i, j int) bool {
 		if !out[i].At.Equal(out[j].At) {
@@ -327,7 +383,86 @@ func watchedShown(rq *Req) []shownWatched {
 		}
 		return out[i].Slug < out[j].Slug
 	})
-	return out
+	if len(out) > watchedShownMost {
+		out, more = out[:watchedShownMost], len(out)-watchedShownMost
+	}
+	for i := range out {
+		s := &out[i]
+		s.Title, s.Folder = shownTitle(s.Slug)
+		n, by, base := w.changesSince(user, s.Slug)
+		if n > 1 {
+			s.Changes, s.By = n, by
+			if base != "" {
+				s.DiffHref += "?since=" + runePrefix(base, 7)
+			}
+		}
+	}
+	return out, more
+}
+
+// shownTitle: a page as a row of Updates names it: its title (its
+// heading, else its name) and the folder it is in ("minutes/"; "" at the
+// wiki's root), which tells two pages of one name apart.
+func shownTitle(slug string) (title, folder string) {
+	title = mdtext.SlugDisplayName(slug)
+	if text, ok := pageTextNow(slug + ".md"); ok {
+		title = mdtext.PageTitle(text, slug)
+	}
+	if i := strings.LastIndex(slug, "/"); i >= 0 {
+		folder = slug[:i+1]
+	}
+	return title, folder
+}
+
+// changesSince: what happened on the watched page slug since user last
+// looked, from its history (the latest watchedLogMost commits): how many
+// changes others made, who ("bob", "bob and carol", "bob, carol and 2
+// others"), and base, the commit before all of them (what the user saw:
+// the diff from there is what changed since), "" when the history doesn't
+// reach it or the page is as new as the news.
+func (w watched) changesSince(user asker, slug string) (n int, by, base string) {
+	path := safePath(slug)
+	if path == "" {
+		return 0, "", ""
+	}
+	since, _ := w.covers(slug)
+	seen := w.Seen[slug]
+	var names []string
+	for _, e := range gitLog(path, watchedLogMost) {
+		if !canSeePath(user, e.Path) {
+			break
+		}
+		// The commit seen, or one from before the watch (a log's time is
+		// to the minute: a change within the watch's minute is told).
+		at, err := time.ParseInLocation("2006-01-02 15:04", e.Time, zone())
+		if (seen.Sha != "" && e.Sha == seen.Sha) || (err == nil && at.Unix()+59 < max(since, seen.At)) {
+			base = e.Sha
+			break
+		}
+		if ownChange(user, e.Author, e.Assistant) {
+			continue
+		}
+		n++
+		if name := (lastCommit{author: e.Author, assistant: e.Assistant}).changedBy(user.Name); name != "" && !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
+	return n, joinNames(names), base
+}
+
+// joinNames: "bob", "bob and carol", "bob, carol and dan", "bob, carol and
+// 2 others".
+func joinNames(names []string) string {
+	switch n := len(names); {
+	case n == 0:
+		return ""
+	case n == 1:
+		return names[0]
+	case n <= 3:
+		return strings.Join(names[:n-1], ", ") + " and " + names[n-1]
+	default:
+		return names[0] + ", " + names[1] + " and " + strconv.Itoa(n-2) + " others"
+	}
 }
 
 // watchNews: the watched pages with news for the request's user, by slug,
@@ -435,7 +570,7 @@ func setWatch(user asker, key string, on bool) {
 // diff of its last change): its news is read. Nothing is written for a
 // page without news for them.
 func lookedAt(rq *Req, slug string) {
-	readMention(rq.who().Name, slug, false) // and what named them there
+	readMention(rq.who().Name, slug) // and what named them there
 	c, ok := watchNews(rq)[slug]
 	if !ok {
 		return
@@ -456,19 +591,59 @@ func lastCommitIs(slug, sha string) bool {
 	return ok && c.sha != "" && strings.HasPrefix(c.sha, sha) && len(sha) >= 7
 }
 
-// readAllWatched: every watched page's news is read by the request's
-// user (Mark all read).
-func readAllWatched(rq *Req) {
+// readWatched: the news of the watched pages slugs is read by the
+// request's user, of all of them with none named (Mark read and Mark all
+// read on Updates). What they had seen of each before is kept (readBack),
+// for unreadWatched.
+func readWatched(rq *Req, slugs ...string) {
 	news := watchNews(rq)
+	if len(slugs) > 0 {
+		only := map[string]lastCommit{}
+		for _, slug := range slugs {
+			if c, ok := news[slug]; ok {
+				only[slug] = c
+			}
+		}
+		news = only
+	}
 	if len(news) == 0 {
 		return
 	}
 	rq.watchNews = nil
 	changeWatches(rq.who().Name, func(w *watched) bool {
+		back := w.keep()
 		for slug, c := range news {
+			back.Seen[slug] = w.Seen[slug]
 			w.Seen[slug] = seenAt{c.at, c.sha}
 		}
 		return true
+	})
+}
+
+// unreadWatched: the watched pages slugs that the request's user marked
+// read without opening them have their news again: what they had seen of
+// each before is put back.
+func unreadWatched(rq *Req, slugs ...string) {
+	rq.watchNews = nil
+	changeWatches(rq.who().Name, func(w *watched) bool {
+		if w.Read == nil {
+			return false
+		}
+		changed := false
+		for _, slug := range slugs {
+			was, ok := w.Read.Seen[slug]
+			if !ok {
+				continue
+			}
+			if was == (seenAt{}) {
+				delete(w.Seen, slug)
+			} else {
+				w.Seen[slug] = was
+			}
+			delete(w.Read.Seen, slug)
+			changed = true
+		}
+		return changed
 	})
 }
 
@@ -490,6 +665,10 @@ func watchesMoved(moves map[string]string, folder, newFolder string) {
 		changeWatches(user, func(w *watched) bool {
 			changed := false
 			changed = moveKeys(w.Watch, to)
+			if w.Read != nil {
+				changed = moveKeys(w.Read.Mentions, to) || changed
+				changed = moveKeys(w.Read.Seen, to) || changed
+			}
 			return moveKeys(w.Seen, to) || changed
 		})
 	}
@@ -566,7 +745,7 @@ func watchReadRoute(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	readAllWatched(rq)
+	readWatched(rq)
 	http.Redirect(w, r, watchBack(r, ""), http.StatusSeeOther)
 }
 

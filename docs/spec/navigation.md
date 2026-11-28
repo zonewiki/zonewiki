@@ -358,18 +358,32 @@ With users such a view has no Sign out: it is in the menu of the page one comes 
 |---|---|
 | The bell | in the top bar, beside the search, on every page and on a phone: `.top-updates`, a link to `/updates` |
 | Its number | how many things are new for you (`updatesCount`), on the bell's corner (`.top-updates-count`); no number when there is nothing, and the bell stays |
-| The page | a section a kind of news, each with a line that says what it holds |
-| **Mentions on pages** | the pages that name you since you last opened them, the latest first: the page, who wrote it, when. A row leads to the page, at the name (Mentions on pages, below) |
-| **Pages you watch** | the watched pages someone else changed since you last looked, the latest change first: the page, who changed it (an assistant's change says so), when, and **What changed**, the change's diff. Under them **Every change to what you watch**, the watched changes in Changes. Who watches nothing is told how to (Watching pages, below); without git there is no such section |
+| The page | a section a kind of news, **only the kinds that have some**, each heading with how many of its rows are unread (`.updates-count`); the numbers add up to the bell's |
+| **Mentions on pages** | the pages that name you since you last opened them, the latest first: the page's title (its heading) and the folder it is in, who wrote it, how long ago (the exact time when you point at it), and under them **what the text says where it names you**, a line or two. The row leads to the page, at the name (Mentions on pages, below) |
+| **Pages you watch** | the watched pages others changed since you last looked, the latest change first: the page and its folder, who changed it and how often ("bob and carol changed it · 3 changes"; an assistant's change says so), how long ago, and **What changed**: everything since you last looked as one diff, from the version you saw (A diff in `docs/spec/rendering.md`). At most 30 pages are listed, then how many more, with the link to all of them. Without git there is no such section (Watching pages, below) |
 | **Tasks** | the tasks with news for you: the task app in its Updates mode, embedded as a page embeds a task list, so a card is opened, commented and ticked off as anywhere (Updates in `docs/spec/tasks.md`: what a card says, reading one, a task read) |
-| **Mark all read** | beside the heading, while there is news: everything read at once, the mentions, the watched pages and the tasks' news. What was read stays where it was, dimmed, until you leave the page |
+| A row | all of it leads to its page, not the title alone (**What changed** and **Mark read** stay their own) |
+| Reading one | opening it (the page, what changed, the task), or **Mark read** at its right end, which reads it without opening it. What was read stays where it was, dimmed, until you leave the page |
+| **Mark unread** | on what you read there, in the place of **Mark read**: it is news again, as it was. A mention or a watched page can be made unread for a day after **Mark read**, and only what **Mark read** read: what you opened is read |
+| **Mark all read** | beside the heading, while there is news: everything read at once, the mentions, the watched pages and the tasks' news. It then says **Undo**, which puts back what it just read, and only that, until something else is unread or you leave the page |
+| Nothing new | one line, **You're all caught up.**, and no empty section |
+| Under everything | what Updates lists, said once, and for who can watch pages how many pages and folders they watch, with the link to **Every change to what you watch** (who watches nothing is told how to) |
+| It stays true | while the page is open, a mention or a watched page's change that comes in shows without a reload, when the bell's number is asked again (every minute, and after a write); coming back to it with the browser's Back, it is loaded again, so what you opened from it is gone |
+| **g u** | goes to Updates from any page (Keyboard Shortcuts, below) |
 | Who has it | with users, whoever is signed in, a viewer too; not in sharing mode (what others wrote to you isn't shown), not a visitor. Without it `/updates` goes to the home page and there is no bell |
 
 It is grouped by kind, not one list by time: a kind is read as a whole, as in the morning's mail.
 The list switcher of Tasks keeps its **Updates** entry, which leads here, and `/tasks?updates=1` redirects here.
 
-How: `go/updates.go` (`updatesPage`, `updatesCount`: the tasks with news, the mentions and the watched pages with news together; `POST /updates/read` reads the mentions and the watched pages, `js/updates.js`), `templates/updates.html`; the bell is the page shell's (`pageShell.Updates`, `partials/top_actions.html`), and its number comes with the Tasks counts every minute and after a write (`updates` in `GET /api/tasks/due-count`, `refreshDueBadge` in `js/chrome.js`).
-Tests: `test_updates_is_a_page_with_the_tasks_that_have_news` in `tests/test_task_notify.py`, `tests/e2e/test_task_assignee.py`.
+How: `go/updates.go` (`updatesPage`, `updatesCount`: the tasks with news, the mentions and the watched pages with news together), `templates/updates.html`; the bell is the page shell's (`pageShell.Updates`, `partials/top_actions.html`), and its number comes with the Tasks counts every minute and after a write (`updates` in `GET /api/tasks/due-count`, `refreshDueBadge` in `js/chrome.js`).
+**The rows** are `mentionsShown` (`go/mentions.go`: `shownTitle` reads the page's heading, `mentionSaid` the line that names the user, as plain text, at most 240 characters around the name) and `watchedShown` (`go/watch.go`: `changesSince` reads the page's latest 50 commits back to the one seen, for who changed it, how often, and the version the diff starts from).
+**Reading**: `POST /updates/read` reads the mentions (`mention`, once a page) and the watched pages (`watched`) it names, all of them with none named; what it took is kept in the user's watch file under `read` (`readBack`: the mentions as they were, and what the user had seen of each page before), for a day after the last of them, and `POST /updates/unread` puts back from there what it names (`markMentionsRead`, `unreadMentions`, `readWatched`, `unreadWatched`).
+A page opened is read for good: nothing of it is kept.
+The tasks' news the task app reads itself (Updates in `docs/spec/tasks.md`).
+**In the browser** `js/updates.js` keeps the page: the sections shown, their counts, the line for nothing new, the heading's button (**Mark all read**, or **Undo** with what it read: the rows' slugs and the tasks' ids);
+the task app says how many cards it shows and how many are unread (`zone:updates-tasks`), and reads or puts back its tasks when asked (`zone:updates-read`, `zone:updates-unread`, each answered with the tasks' ids).
+`refreshDueBadge` says the counts it got (`zone:counts`), and when the bell's number without the tasks' is not the number of unread rows, the rows are asked for again (`GET /updates?rows=1`: the template `updates_rows` alone) and put in the place of those shown, a row read here kept after them.
+Tests: `test_updates_is_a_page_with_the_tasks_that_have_news` in `tests/test_task_notify.py`, `test_a_row_says_the_page_its_folder_and_what_was_written` and `test_a_mention_is_marked_read_and_unread_again` in `tests/test_page_mentions.py`, `test_updates_says_everything_since_you_looked` and `test_a_watched_page_is_marked_read_and_unread_again` in `tests/test_watch.py`, `test_updates_rows_are_read_unread_and_undone` in `tests/e2e/test_task_assignee.py`.
 
 ## Mentions on pages
 
@@ -383,7 +397,7 @@ The row and the mail lead to the page, at the name: the browser scrolls there an
 | What is a name | `@` and a user's name, at the start of a word; not in code, not the `@` of a mail address (as in a task: Mentions in `docs/spec/tasks.md`) |
 | When it is told | when the page is committed with the name in it: the editor's **Done**, a section's edit, an assistant's write (told as its user's writing). Typing alone tells nobody: an auto-save isn't committed |
 | Once | a name the page had before tells nobody again, however the page changes; taken out and written again, it does |
-| Read | by opening the page, or **Mark all read** on Updates. An assistant reading the page for you is no look of yours |
+| Read | by opening the page, or **Mark read** on its row and **Mark all read** on Updates (which **Mark unread** and **Undo** there take back: Updates, above). An assistant reading the page for you is no look of yours |
 | What tells nobody | an import of notes (its text was written elsewhere), a file changed on disk or pushed with git (Zonewiki didn't make the commit), a change of more than 20 pages at once (a folder moved, a tag renamed, a text replaced in many pages), a page that only moves |
 | A page deleted, moved or narrowed since | its mention shows nowhere |
 
@@ -431,7 +445,7 @@ A watched page has news for you when its last change is someone else's, made sin
 | A page you no longer see | none: not its changes, not that it moved there (`canSee`) |
 | Sharing mode | no count and no marks, as Updates isn't shown |
 
-**Looking reads it**: opening the page, opening what its last change did (its diff, where Changes' rows lead), or **Mark all read** on the watched changes.
+**Looking reads it**: opening the page, opening what its last change did (its diff, where Changes' rows lead, and Updates' **What changed**, which is that diff or the one of everything since you looked), **Mark read** on its row on Updates, or **Mark all read** there and on the watched changes.
 What an assistant reads for you is no look of yours.
 
 ### Where the news shows
@@ -454,6 +468,7 @@ What you watch is yours, not the page's (`go/watch.go`): `.zone/watch/<user>.jso
 
 `watch` names a page by its slug and a folder by its path with a `/` after it, each with when the watch began (unix seconds);
 `seen` names, for a watched page, the commit that was its last when you last looked (or began to watch it): its time and its hash, since the history's times are whole seconds.
+Beside them `read` keeps, for a day, what **Mark read** on Updates took (the mentions, and what you had seen of a page before), so that it can be unread again (Updates, above).
 A watch makes no commit and changes no page, so nobody's page loads again because someone watches it, and no reader is a commit's author.
 Lost with Zonewiki's folder, nobody watches anything, and nothing else happens.
 
@@ -621,6 +636,7 @@ Bare-key shortcuts are suppressed when focus is inside an `input`, `textarea`, `
 | **g** then **a** | anywhere | Navigate: all tasks (`/tasks`) |
 | **g** then **t** | anywhere | Navigate: Tasks (its home) |
 | **g** then **c** | anywhere | Navigate: Changes (with git; the user menu's **Changes**) |
+| **g** then **u** | anywhere | Navigate: Updates (with users; the top bar's bell) |
 | **g** then **p** | anywhere | Navigate: your private home (with users) |
 | **g** then **g** | anywhere | Navigate: your group's home, or the list of your groups (in a group) |
 | **c** then **n** | anywhere | Create: note |
@@ -652,7 +668,7 @@ The current one is the last heading scrolled past, as the side TOC marks it; `[`
 
 A `<dialog id="shortcuts-modal">` (`templates/partials/shortcuts.html`), opened with `?` (or **Ctrl/⌘+/**), is a cheat sheet of every key Zonewiki answers:
 the table above, the presentation's keys, the editor's (Formatting bar and Smart helpers in `docs/spec/editor.md`), the snippets, the task app's and its dialog's (Keyboard shortcuts in `docs/spec/tasks.md`) and the search syntax.
-It lists nothing the code doesn't answer, and leaves out what a wiki doesn't have: without users **g p**, **g g**, the tasks' **a** and **@**; for a viewer the Create group.
+It lists nothing the code doesn't answer, and leaves out what a wiki doesn't have: without users **g p**, **g g**, **g u**, the tasks' **a** and **@**; for a viewer the Create group.
 `tests/e2e/test_shortcuts.py` checks that every key the keydown handlers compare with is on a key cap in it.
 
 Its groups (Anywhere, Go to, Create, Page, Editor, Snippets, Presentation, Tasks: select, Tasks: act, Tasks: view, Tasks: plan, A task's dialog, Search) are short: key caps on the left, a few words on the right.

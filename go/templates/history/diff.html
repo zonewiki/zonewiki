@@ -1,5 +1,7 @@
-{{- /* What one save changed in a page. No Restore: a diff shows a change,
-    not a version ("View this version" has it). */ -}}
+{{- /* What one save changed in a page; with ?since=, what all the saves
+    from that version on did, as one diff (Updates' What changed for a
+    watched page). No Restore: a diff shows a change, not a version ("View
+    this version" has it). */ -}}
 {{define "body"}}
 {{.BreadcrumbHTML}}
 <div class="sheet">
@@ -8,9 +10,13 @@
   <div class="page-header-actions">{{template "hist_back" (dict "slug" .Slug "page_exists" .PageExists)}}</div>
 </header>
 <div class="version-bar">
+  {{- if .Saves}}
+  <p class="version-where">What the {{.Saves}} saves after the version of {{.Since}} changed together, up to the one of {{.When}}: <span class="hist-del">red</span> was taken out, <span class="hist-add">green</span> put in. Each save is in the page's history.</p>
+  {{- else}}
   <p class="version-where">What the save of {{.When}} changed{{with .What}} ({{lowerFirst .}}){{end}}: <span class="hist-del">red</span> was taken out, <span class="hist-add">green</span> put in.</p>
+  {{- end}}
   <div class="version-actions">{{if .HasI}}<a href="{{url "revision" .Slug}}/{{.Sha}}" class="version-link">View this version</a>{{end}}</div>
-  {{- if .HasI}}{{template "version_nav" (dict "slug" .Slug "entries" .Entries "i" .I "current" false "kind" "diff")}}{{end}}
+  {{- if and .HasI (not .Saves)}}{{template "version_nav" (dict "slug" .Slug "entries" .Entries "i" .I "current" false "kind" "diff")}}{{end}}
 </div>
 <pre class="diff-view">{{template "diff" .DiffLines}}</pre>
 </div>

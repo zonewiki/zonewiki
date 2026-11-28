@@ -125,8 +125,12 @@ type diffPageView struct {
 	Entries                          []GitEntry
 	I                                int
 	HasI                             bool
-	DiffLines                        []diffLine
-	BreadcrumbHTML                   template.HTML
+	// Saves, Since: with ?since=, how many saves the diff is of, and when
+	// the version they started from was saved (0: one save's diff).
+	Saves          int
+	Since          string
+	DiffLines      []diffLine
+	BreadcrumbHTML template.HTML
 }
 
 // uncommittedListView: the files changed since their commit (history/uncommitted.html).
@@ -262,6 +266,17 @@ func diffView(w http.ResponseWriter, r *http.Request) {
 	entries := pageLog(rq.user, path)
 	i := versionIndex(entries, sha)
 	diff, found := versionDiff(path, entries, sha)
+	// ?since=<sha>: everything from that version of the page to this one
+	// (Updates: what changed on a watched page since the user looked). A
+	// version that is none of the page's before this one: the one save.
+	saves, since := 0, ""
+	if base := r.URL.Query().Get("since"); base != "" && shaRE.MatchString(base) && i >= 0 {
+		if j := versionIndex(entries, base); j > i+1 {
+			if d, ok := gitDiffRange(entries[j].Sha, entries[i].Sha, versionPath(path, entries, base), versionPath(path, entries, sha)); ok {
+				diff, found, saves, since = d, true, j-i, entries[j].Time
+			}
+		}
+	}
 	if !found {
 		http.NotFound(w, r)
 		return
@@ -282,7 +297,7 @@ func diffView(w http.ResponseWriter, r *http.Request) {
 	}
 	page(w, rq, http.StatusOK, "history/diff.html", "Changes "+when+" — "+title, shell{}, &diffPageView{Slug: slug, Sha: sha,
 		PageTitle: title, PageExists: pageExists, Entries: entries, I: max(i, 0), HasI: i >= 0,
-		When: when, What: what, DiffLines: diffLines(diff), BreadcrumbHTML: bc})
+		When: when, What: what, DiffLines: diffLines(diff), BreadcrumbHTML: bc, Saves: saves, Since: since})
 }
 
 func restoreRevision(w http.ResponseWriter, r *http.Request) {

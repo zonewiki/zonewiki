@@ -305,13 +305,19 @@ function markSeen(id) {
 }
 // The tasks with news for the user among those this list holds, and all of
 // them seen at once (Updates' Mark all read): each as the server answers
-// it, in the place of the one held, so its card stays, read.
+// it, in the place of the one held, so its card stays, read. Answers the
+// ids of the tasks read. markUnseen takes such looks back (Mark unread on
+// a card, Undo after Mark all read): the tasks have their news again.
 const updatesNow = () => st.tasks.filter(t => TasksCore.newsFor(t, people.me));
-async function markAllSeen() {
-  const ids = updatesNow().map(t => t.id);
-  if (!ids.length) return;
+const markAllSeen = () => setSeen(updatesNow().map(t => t.id), true);
+function markUnseen(ids) {
+  for (const key of [...seenSent]) if (ids.includes(key.split('|')[0])) seenSent.delete(key);
+  return setSeen(ids, false);
+}
+async function setSeen(ids, on) {
+  if (!ids.length) return [];
   const seen = await Promise.all(ids.map(id => fetch(`/api/tasks/${id}`, {
-    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ seen: true }) })
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ seen: on }) })
     .then(res => res.ok ? res.json() : null).catch(() => null)));
   for (const t of seen) {
     const i = t ? st.tasks.findIndex(o => o.id === t.id) : -1;
@@ -321,6 +327,7 @@ async function markAllSeen() {
   app.render();
   refreshDueBadge();
   app.refreshOtherInstances(app.instanceId);
+  return seen.filter(Boolean).map(t => t.id);
 }
 
 async function updateTask(id, data) {
@@ -608,5 +615,5 @@ async function wontDoMany(ids) {
   showUndo(`${open.length} tasks marked won't do`, () => completeTasks(open, false));
 }
 
-return { dismissUndo, showUndo, triggerUndo, fetchTasks, refresh, fetchClosed, setClosedYear, createTask, updateTask, setFollow, markSeen, updatesNow, markAllSeen, closedStale, leftViewMessage, tickTask, untickTask, shownTasks, tickedHere, holdTicked, holdClosed, keepSnapshot, completeTasks, afterBatchWrite, oldHistory, markWontDo, wontDoMany, skipOccurrence, setStart };
+return { dismissUndo, showUndo, triggerUndo, fetchTasks, refresh, fetchClosed, setClosedYear, createTask, updateTask, setFollow, markSeen, markUnseen, updatesNow, markAllSeen, closedStale, leftViewMessage, tickTask, untickTask, shownTasks, tickedHere, holdTicked, holdClosed, keepSnapshot, completeTasks, afterBatchWrite, oldHistory, markWontDo, wontDoMany, skipOccurrence, setStart };
 }

@@ -9,6 +9,7 @@
 package main
 
 import (
+	"bytes"
 	"html/template"
 	"net/http"
 )
@@ -19,6 +20,7 @@ const updatesHref = "/updates"
 func updatesRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /updates", updatesPage)
 	mux.HandleFunc("POST /updates/read", updatesReadRoute)
+	mux.HandleFunc("POST /updates/unread", updatesUnreadRoute)
 	mux.HandleFunc("GET /api/mentionable", mentionableRoute)
 }
 
@@ -28,18 +30,25 @@ type updatesView struct {
 	BreadcrumbHTML template.HTML
 	// Mentions: the pages that mention the user, the latest first.
 	Mentions []shownMention
-	// Watches: they can watch pages (mayWatch, with git): the section is
-	// there; Watching: how many pages and folders they watch; Watched: the
-	// watched pages with news, the latest change first.
-	Watches  bool
-	Watching int
-	Watched  []shownWatched
+	// Watches: they can watch pages (mayWatch, with git); Watching: how many
+	// pages and folders they watch; Watched: the watched pages with news,
+	// the latest change first, and WatchedMore: how many more there are.
+	Watches     bool
+	Watching    int
+	Watched     []shownWatched
+	WatchedMore int
+	// TaskNews: how many tasks have news for them (the Tasks section is
+	// there from the first paint; the task app says how many it shows).
+	TaskNews int
 	// Unread: something of the page's own rows is unread (a mention, a
 	// watched page): Mark all read shows from the first paint.
 	Unread bool
 	// Tasks: the task app in its Updates mode.
 	TasksHTML template.HTML
 }
+
+// Any: there is something to show: not the line that says there is nothing.
+func (v *updatesView) Any() bool { return v.Unread || v.TaskNews > 0 }
 
 // updatesCount: how many things are new for the request's user: what the
 // top bar's bell says, and Updates shows.
@@ -50,23 +59,49 @@ func (rq *Req) updatesCount() int {
 	return rq.taskCounts().New + len(mentionsFor(rq.who())) + rq.watchCount()
 }
 
-// updatesReadRoute: POST /updates/read: every mention on a page and every
-// watched page's news is read (Mark all read; the tasks' news the task app
-// reads itself). The user's
-// own, and nothing of the wiki: no commit.
+// updatesReadRoute: POST /updates/read: the mentions on the pages named
+// (mention, once a page) and the news of the watched pages named (watched)
+// are read, without the pages opened: Mark read on a row. With none named,
+// every mention and every watched page's news: Mark all read (the tasks'
+// news the task app reads itself). The user's own, and nothing of the
+// wiki: no commit. What was read is kept for a day, for /updates/unread.
 func updatesReadRoute(w http.ResponseWriter, r *http.Request) {
 	rq := newReq(r)
-	if !rq.hasUpdates() {
+	if !rq.hasUpdates() || r.ParseForm() != nil {
 		http.NotFound(w, r)
 		return
 	}
-	readMention(rq.who().Name, "", true)
-	readAllWatched(rq)
+	mentions, watched := r.PostForm["mention"], r.PostForm["watched"]
+	all := len(mentions)+len(watched) == 0
+	if all || len(mentions) > 0 {
+		markMentionsRead(rq.who().Name, mentions...)
+	}
+	if all || len(watched) > 0 {
+		readWatched(rq, watched...)
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// updatesUnreadRoute: POST /updates/unread: the mentions (mention) and the
+// watched pages' news (watched) that the user marked read on Updates are
+// unread again: Mark unread on a row, and Undo after Mark all read. Only
+// what /updates/read took, within a day; anything else is left as it is.
+func updatesUnreadRoute(w http.ResponseWriter, r *http.Request) {
+	rq := newReq(r)
+	if !rq.hasUpdates() || r.ParseForm() != nil {
+		http.NotFound(w, r)
+		return
+	}
+	unreadMentions(rq.who().Name, r.PostForm["mention"]...)
+	unreadWatched(rq, r.PostForm["watched"]...)
 	w.WriteHeader(http.StatusNoContent)
 }
 
 // updatesPage: GET /updates. Who has nothing to be told (without users, in
 // sharing mode, a visitor) is sent to where they came from: the home page.
+// With rows=1 only the page's own rows (the mentions and the watched
+// pages, the template updates_rows): what an open page asks for when the
+// bell's number says they changed (js/updates.js).
 func updatesPage(w http.ResponseWriter, r *http.Request) {
 	rq := newReq(r)
 	if !rq.hasUpdates() {
@@ -74,14 +109,27 @@ func updatesPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v := &updatesView{
-		Mentions:       mentionsFor(rq.who()),
-		Watches:        mayWatch(rq.who()) && cfg.GitEnabled,
-		Watched:        watchedShown(rq),
-		Watching:       len(watchesOf(rq.who().Name).Watch),
-		TasksHTML:      htmlOf(buildTasksEmbed(rq, updatesParams, 0, false, "", tasksInitial(rq, updatesScope))),
-		BreadcrumbHTML: breadcrumb(rq, []crumb{{"Updates", ""}}, updatesHref, true, "Updates", ""),
+		Mentions: mentionsShown(rq.who()),
+		Watches:  mayWatch(rq.who()) && cfg.GitEnabled,
+		Watching: len(watchesOf(rq.who().Name).Watch),
 	}
+	v.Watched, v.WatchedMore = watchedShown(rq)
 	v.Unread = len(v.Mentions)+len(v.Watched) > 0
+	if r.URL.Query().Get("rows") != "" {
+		var b bytes.Buffer
+		if err := views["updates.html"].ExecuteTemplate(&b, "updates_rows", v); err != nil {
+			logf("rendering the rows of Updates: %v", err)
+			http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
+		w.Write(b.Bytes())
+		return
+	}
+	v.TaskNews = rq.taskCounts().New
+	v.TasksHTML = htmlOf(buildTasksEmbed(rq, updatesParams, 0, false, "", tasksInitial(rq, updatesScope)))
+	v.BreadcrumbHTML = breadcrumb(rq, []crumb{{"Updates", ""}}, updatesHref, true, "Updates", "")
 	page(w, rq, http.StatusOK, "updates.html", "Updates", shell{wide: true}, v)
 }
 

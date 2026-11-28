@@ -49,6 +49,10 @@ type look struct {
 	At      string `json:"at"`
 	After   string `json:"after,omitempty"`
 	Comment string `json:"comment,omitempty"`
+	// Before: the look this one took the place of (an empty one: there
+	// was none), without its own Before: what Mark unread puts back
+	// (unseeTask). nil: nothing to put back.
+	Before *look `json:"before,omitempty"`
 }
 
 // noComment: what a look names as the last comment of a task without one.
@@ -123,12 +127,8 @@ func seenVersion(user string) int64 {
 var seenWrite sync.Mutex
 
 // markSeen: user looked at the task t now. Their file is written; no task
-// is.
+// is. The look they had before is kept in the new one (look.Before).
 func markSeen(user string, t *Task) {
-	path := seenPath(user)
-	if path == "" {
-		return
-	}
 	at := look{At: now().Format("2006-01-02T15:04")}
 	if n := len(t.History); n > 0 {
 		at.After = lookAfter(t.ID, t.History[n-1])
@@ -137,7 +137,34 @@ func markSeen(user string, t *Task) {
 	if n := len(t.Comments); n > 0 && t.Comments[n-1].ID != "" {
 		at.Comment = t.Comments[n-1].ID
 	}
-	ids := []string{t.ID}
+	setLook(user, t.ID, func(had look, _ bool) (look, bool) {
+		had.Before = nil
+		at.Before = &had
+		return at, true
+	})
+}
+
+// unseeTask: user's last look at the task id is taken back (Mark unread
+// and Undo on Updates): the look they had before it is theirs again, or
+// none, so the task has the news it had. Nothing for a look that took no
+// other's place (one put back already).
+func unseeTask(user, id string) {
+	setLook(user, id, func(had look, ok bool) (look, bool) {
+		if !ok || had.Before == nil {
+			return had, ok
+		}
+		return *had.Before, had.Before.At != ""
+	})
+}
+
+// setLook changes user's look at the task id: change is given the look
+// they have (ok: they have one) and answers the one they have from now on
+// (keep false: none). Their file is written.
+func setLook(user, id string, change func(had look, ok bool) (at look, keep bool)) {
+	path := seenPath(user)
+	if path == "" {
+		return
+	}
 	seenWrite.Lock()
 	defer seenWrite.Unlock()
 	seenStore.Lock()
@@ -145,9 +172,13 @@ func markSeen(user string, t *Task) {
 	if seenStore.by[user] == nil {
 		seenStore.by[user] = map[string]look{}
 	}
-	for _, id := range ids {
+	had, ok := seenStore.by[user][id]
+	if at, keep := change(had, ok); keep {
 		seenStore.by[user][id] = at
 		noteSeen(id, user, at)
+	} else {
+		delete(seenStore.by[user], id)
+		delete(seenStore.byTask[id], user)
 	}
 	seenStore.version[user]++
 	many := len(seenStore.by[user]) > seenKept

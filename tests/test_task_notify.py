@@ -337,7 +337,7 @@ def test_updates_is_a_page_with_the_tasks_that_have_news(alice, wiki_dir, smtp):
     assert resp.status_code == 302 and resp.headers["Location"] == "/updates"
     html = page("/updates")
     assert 'data-init-updates="1"' in html and "<h1>Updates</h1>" in html and "<title>Updates" in html
-    assert '<h2 id="updates-tasks-h">Tasks</h2>' in html and 'id="updates-read-btn"' in html
+    assert '<h2 id="updates-tasks-h">Tasks <span class="updates-count" hidden>0</span></h2>' in html and 'id="updates-read-btn"' in html
     assert 'class="top-updates" href="/updates"' in html and 'aria-current="page">' in html.split('class="top-updates"')[1][:200]
     assert 'data-place="updates"' not in html and 'class="module-link" data-module="tasks" title="Tasks" aria-current' not in html
     # No settings, no menu of the list's, no tasks of anyone's in the page.
@@ -430,3 +430,28 @@ def test_the_history_keeps_who_made_a_task_and_who_has_it(alice, smtp):
     history = alice.get("/api/tasks", headers=HOST).get_json()[0]["history"]
     assert [e["event"] for e in history[:2]] == ["created", "assigned"] and len(history) == 32
     assert alice.get("/api/tasks", headers=HOST).get_json()[0]["created_by"] == "alice"
+
+
+def test_a_look_at_a_task_is_taken_back(alice, smtp):
+    """seen false in a PUT takes the user's last look back (Mark unread
+    and Undo on Updates): the task has the news it had, and the look
+    before is theirs again; a second time changes nothing more."""
+    given = new(alice, title="Check the invoice", assignee="bob")
+    url = f"/api/tasks/{given['id']}"
+    count = lambda: alice.get("/api/tasks/due-count", headers=HOST).get_json().get("new", 0)
+    looks = lambda t: [e["by"] for e in t["history"] if e["event"] == "seen"]
+    login(alice, "bob")
+    assert count() == 1
+    assert looks(alice.put(url, json={"seen": True}, headers=HOST).get_json()) == ["bob"] and count() == 0
+    assert looks(alice.put(url, json={"seen": False}, headers=HOST).get_json()) == [] and count() == 1
+    # Read again, then news again (alice comments), read, and unread: the comment is news, the giving is not.
+    assert alice.put(url, json={"seen": True}, headers=HOST).status_code == 200 and count() == 0
+    login(alice, "alice")
+    assert alice.post(f"{url}/comments", json={"text": "Today, please"}, headers=HOST).status_code in (200, 201)
+    login(alice, "bob")
+    assert count() == 1
+    assert alice.put(url, json={"seen": True}, headers=HOST).status_code == 200 and count() == 0
+    back = alice.put(url, json={"seen": False}, headers=HOST).get_json()
+    assert looks(back) == ["bob"] and count() == 1
+    again = alice.put(url, json={"seen": False}, headers=HOST).get_json()      # nothing more to take back
+    assert looks(again) == ["bob"] and count() == 1

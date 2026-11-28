@@ -765,6 +765,11 @@ func updateTaskLocked(user asker, id string, data jsonObj, suffix string) (*Task
 		// writes no task and commits nothing.
 		markSeen(user.Name, t)
 	}
+	// seen false: that look taken back (Mark unread and Undo on Updates):
+	// the task has the news again that it had before it.
+	if !seen && data.Has("seen") && user.Name != "" {
+		unseeTask(user.Name, t.ID)
+	}
 	named, err := changeTaskFields(user, t, data)
 	if err != nil {
 		return nil, err

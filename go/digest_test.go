@@ -136,7 +136,7 @@ func TestTheMorningsMail(t *testing.T) {
 	// The next morning nothing is new: the update and the page were told
 	// (she has looked at the page since), and what was due is only overdue
 	// now. No mail.
-	readAllWatched(&Req{user: asUser("alice")})
+	readWatched(&Req{user: asUser("alice")})
 	next := morning.AddDate(0, 0, 1)
 	sendDigests(next.Add(30 * time.Minute))
 	if n, mail := smtp.mailsSent(); n != 1 {
@@ -401,9 +401,32 @@ func TestTheMorningsMailHasTheMentions(t *testing.T) {
 		t.Errorf("a mention from before sends a mail, or isn't counted: %+v", d)
 	}
 	// Read: gone.
-	readMention("alice", "roadmap", false)
+	readMention("alice", "roadmap")
 	if d := digestFor("alice", since, morning.Add(time.Minute)); d.worthSending() || d.OlderMentions != 0 {
 		t.Errorf("a mention read is in the mail: %+v", d)
 	}
 	_ = smtp
+}
+
+// What a row of Updates says of a mention and of who changed a page.
+func TestWhatARowOfUpdatesSays(t *testing.T) {
+	for _, c := range []struct{ text, want string }{
+		{"# Plan\n\n- Ask @bob about the **budget** for [[roadmap|next year]].\n", "Ask @bob about the budget for next year."},
+		{"`@bob` in code\n\n> and @Bob here\n", "and @Bob here"},
+		{"Mail bob@example.org, or @bobby.\n", ""},
+	} {
+		if got := mentionSaid(c.text, "bob"); got != c.want {
+			t.Errorf("mentionSaid(%q) = %q, want %q", c.text, got, c.want)
+		}
+	}
+	long := mentionSaid(strings.Repeat("word ", 100)+"then @bob at last "+strings.Repeat("more ", 100), "bob")
+	if n := len([]rune(long)); n > mentionSaidMost+2 || !strings.Contains(long, "@bob") || !strings.HasPrefix(long, "…") || !strings.HasSuffix(long, "…") {
+		t.Errorf("a long line is cut around the name: %d runes, %q", n, long)
+	}
+	for want, names := range map[string][]string{"": nil, "bob": {"bob"}, "bob and carol": {"bob", "carol"},
+		"bob, carol and dan": {"bob", "carol", "dan"}, "bob, carol and 2 others": {"bob", "carol", "dan", "eve"}} {
+		if got := joinNames(names); got != want {
+			t.Errorf("joinNames(%v) = %q, want %q", names, got, want)
+		}
+	}
 }

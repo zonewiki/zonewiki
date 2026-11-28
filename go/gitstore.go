@@ -1330,6 +1330,23 @@ func gitDiff(sha string, paths ...string) (string, bool) {
 	return strings.TrimSpace(r.Stdout), r.Code == 0
 }
 
+// gitDiffRange: what changed in a page from the commit from to the commit
+// to, as one patch: its file then (fromPath) against its file now
+// (toPath), which a rename in between makes two names.
+func gitDiffRange(from, to, fromPath, toPath string) (string, bool) {
+	a, ok := wikiRel(fromPath)
+	b, ok2 := wikiRel(toPath)
+	if !ok || !ok2 {
+		return "", false
+	}
+	args := []string{"diff", "-M", from, to, "--", a}
+	if b != a {
+		args = append(args, b)
+	}
+	r := runGit(args...)
+	return strings.TrimSpace(r.Stdout), r.Code == 0
+}
+
 // uncommittedEntries: the uncommitted files, a page's with its slug and title.
 func uncommittedEntries() []UncommittedFile {
 	files := gitUncommittedFiles()

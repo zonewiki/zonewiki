@@ -175,6 +175,65 @@ func mentionHref(slug, name string) string {
 type shownMention struct {
 	Slug, Title, By, Href string
 	At                    time.Time
+	// On Updates (mentionsShown): the page's title in the place of its
+	// name, the folder it is in, and what the text says where it names the
+	// user.
+	Folder, Said string
+}
+
+// Ago: when it was written, as a row says it ("2 hours ago").
+func (m shownMention) Ago() string { return relativeTime(m.At) }
+
+// mentionsShown: user's mentions as Updates lists them: each with the
+// page's title and folder, and the passage that names them.
+func mentionsShown(user asker) []shownMention {
+	out := mentionsFor(user)
+	for i := range out {
+		m := &out[i]
+		m.Title, m.Folder = shownTitle(m.Slug)
+		m.At = m.At.In(zone())
+		if text, ok := pageTextNow(m.Slug + ".md"); ok {
+			m.Said = mentionSaid(text, user.Name)
+		}
+	}
+	return out
+}
+
+// mentionSaidMost: how long the passage of a mention is, in characters.
+const mentionSaidMost = 240
+
+// mentionSaid: what text says where it names name with @name: that line
+// as plain text (no list mark, no heading's #, links as their text), cut
+// to mentionSaidMost around the name. "" when it names them nowhere.
+func mentionSaid(text, name string) string {
+	masked, stash := mdtext.MaskCode(text)
+	for _, line := range strings.Split(masked, "\n") {
+		named := false
+		for _, m := range mentionRE.FindAllStringSubmatch(strings.ToLower(line), -1) {
+			named = named || m[1] == name
+		}
+		if !named {
+			continue
+		}
+		said := mdtext.PlainHeading(strings.TrimLeft(mdtext.UnmaskCode(line, stash), "#>-*+ \t"))
+		runes := []rune(strings.Join(strings.Fields(said), " "))
+		if len(runes) <= mentionSaidMost {
+			return string(runes)
+		}
+		// Around the name: it is what the reader looks for.
+		at := max(0, strings.Index(strings.ToLower(string(runes)), "@"+name))
+		from := max(0, len([]rune(string(runes)[:at]))-mentionSaidMost/2)
+		to := min(len(runes), from+mentionSaidMost)
+		out := strings.TrimSpace(string(runes[from:to]))
+		if from > 0 {
+			out = "…" + out
+		}
+		if to < len(runes) {
+			out += "…"
+		}
+		return out
+	}
+	return ""
 }
 
 // mentionsFor: the mentions of user on pages they haven't opened since,
@@ -202,22 +261,66 @@ func mentionsFor(user asker) []shownMention {
 }
 
 // readMention: user opened the page slug: its mention of them is read.
-// all: every mention is (Mark all read).
-func readMention(user, slug string, all bool) {
-	if len(watchesOf(user).Mentions) == 0 {
+func readMention(user, slug string) {
+	if _, has := watchesOf(user).Mentions[slug]; !has {
 		return
 	}
 	changeWatches(user, func(w *watched) bool {
-		if all {
-			had := len(w.Mentions) > 0
-			w.Mentions = nil
-			return had
-		}
 		if _, has := w.Mentions[slug]; !has {
 			return false
 		}
 		delete(w.Mentions, slug)
 		return true
+	})
+}
+
+// markMentionsRead: user's mentions on the pages slugs are read, all of
+// theirs with none named, without the pages opened (Mark read and Mark all
+// read on Updates). They are kept (readBack), for unreadMentions.
+func markMentionsRead(user string, slugs ...string) {
+	if len(watchesOf(user).Mentions) == 0 {
+		return
+	}
+	changeWatches(user, func(w *watched) bool {
+		if len(slugs) == 0 {
+			slugs = sortedKeys(w.Mentions)
+		}
+		changed := false
+		for _, slug := range slugs {
+			if m, has := w.Mentions[slug]; has {
+				w.keep().Mentions[slug] = m
+				delete(w.Mentions, slug)
+				changed = true
+			}
+		}
+		return changed
+	})
+}
+
+// unreadMentions: the mentions on the pages slugs that user marked read
+// without opening the pages are unread again; not one whose page has
+// named them anew since.
+func unreadMentions(user string, slugs ...string) {
+	changeWatches(user, func(w *watched) bool {
+		if w.Read == nil {
+			return false
+		}
+		changed := false
+		for _, slug := range slugs {
+			m, ok := w.Read.Mentions[slug]
+			if !ok {
+				continue
+			}
+			if _, anew := w.Mentions[slug]; !anew {
+				if w.Mentions == nil {
+					w.Mentions = map[string]pageMention{}
+				}
+				w.Mentions[slug] = m
+			}
+			delete(w.Read.Mentions, slug)
+			changed = true
+		}
+		return changed
 	})
 }
 

@@ -308,6 +308,9 @@ export async function refreshDueBadge(poll = false) {
     });
     // What is new for the user, of every kind: the top bar's bell (Updates).
     document.querySelectorAll('.top-updates-count').forEach(el => showCount(el, c.updates || 0));
+    // The counts as they are now, for a page that shows what they count
+    // (Updates asks for its rows again: js/updates.js).
+    document.dispatchEvent(new CustomEvent('zone:counts', { detail: c }));
     places.forEach(a => {
       const p = c.places?.[a.dataset.place];
       showCount(a.querySelector('.module-due'), p ? p.count : 0);

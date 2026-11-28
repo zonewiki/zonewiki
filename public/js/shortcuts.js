@@ -86,7 +86,7 @@ document.addEventListener('keydown', e => {
   // g-prefix navigation: gh=home, gn=Notes, ga=all tasks, gt=where the
   // Tasks link goes (My tasks, or the view /tasks showed last)
   // (/tasks in a wiki without lists), gp=your private home (with users: the Private
-  // pill), gc=Changes.
+  // pill), gc=Changes, gu=Updates (with users: the bell).
   if (keyPrefix.key === 'g') {
     resetPrefix();
     const dest = { h: '/page/index', n: '/notes', a: '/tasks', t: tasksLinkHref() };
@@ -96,6 +96,8 @@ document.addEventListener('keydown', e => {
     if (groups) dest.g = groups.getAttribute('href');
     // gc=Changes: where the menu has it (git keeps the history).
     if (document.querySelector('.menu-changes')) dest.c = '/changes';
+    // gu=Updates: where the top bar has its bell.
+    if (document.querySelector('.top-updates')) dest.u = '/updates';
     if (dest[e.key]) { e.preventDefault(); window.location.href = dest[e.key]; }
     return;
   }

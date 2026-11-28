@@ -35,7 +35,8 @@ def rows(client):
     """Updates' mentions: (the page's title, who, where it leads)."""
     html = client.get("/updates", headers=HOST).get_data(as_text=True)
     return [(title, by, href) for href, title, by in re.findall(
-        r'<li class="updates-row updates-mention"><a class="updates-row-page" href="([^"]*)">([^<]*)</a> '
+        r'<li class="updates-row updates-mention"[^>]*><a class="updates-row-page" href="([^"]*)">([^<]*)</a>'
+        r'(?: <span class="updates-row-folder"[^>]*>[^<]*</span>)? '
         r'<span class="updates-row-what"><strong>([^<]*)</strong> mentioned you</span>', html)]
 
 
@@ -72,7 +73,9 @@ def test_a_name_on_a_page_tells_that_user_once(alice, smtp, wiki_dir):
     login(alice, "bob")
     assert alice.get("/page/roadmap", headers=HOST).status_code == 200
     assert bell(alice) == 0 and rows(alice) == [] and kept(wiki_dir, "bob") == {}
-    assert "Nobody mentioned you on a page since you last looked." in alice.get("/updates", headers=HOST).get_data(as_text=True)
+    html = alice.get("/updates", headers=HOST).get_data(as_text=True)
+    assert '<p class="updates-clear" id="updates-clear">You\'re all caught up.</p>' in html      # nothing new: one line
+    assert re.search(r'<section class="updates-section updates-mentions"[^>]* hidden>', html)   # and no empty section
     # Named anew after the name was taken out: told again.
     as_user(alice, "alice", "roadmap", "# Roadmap\n")
     as_user(alice, "alice", "roadmap", "# Roadmap\n\n@bob, once more.\n")
@@ -88,7 +91,8 @@ def test_no_commit_and_no_page_is_changed_by_being_told(alice, smtp, wiki_dir):
     assert alice.post("/updates/read", headers=HOST).status_code == 204       # Mark all read
     assert bell(alice) == 0 and kept(wiki_dir, "bob") == {}
     assert commit_messages(wiki_dir) == before
-    assert "mentions" not in (wiki_dir / ".zone/watch/bob.json").read_text()  # his file keeps the mail he turned on, alone
+    # His file keeps what he marked read, for a day, so that it can be unread again.
+    assert list(json.loads((wiki_dir / ".zone/watch/bob.json").read_text())["read"]["mentions"]) == ["plan"]
     mails(smtp, 0)                                                          # he didn't turn the mail on
 
 
@@ -250,3 +254,48 @@ def test_the_completion_offers_who_reads_the_page(alice, smtp, wiki_dir):
     alice.post("/logout", headers=HOST)
     resp = alice.get("/api/mentionable?page=roadmap", headers=HOST)
     assert resp.status_code in (302, 401, 403) or resp.get_json()["names"] == []
+
+
+def test_a_row_says_the_page_its_folder_and_what_was_written(alice, smtp, wiki_dir):
+    """A mention's row on Updates has the page's title (its heading, not
+    its address), the folder it is in, and the line that names you, as
+    plain text, a long one cut around the name."""
+    save(alice, "minutes/2026-11-27", "# Weekly minutes\n\n- Budget: ask @bob about the **numbers** for [[roadmap|next year]].\n")
+    save(alice, "plan", "Not `@bob` here.\n\n" + "word " * 80 + "then @bob at last " + "more " * 80 + "\n")
+    login(alice, "bob")
+    html = alice.get("/updates", headers=HOST).get_data(as_text=True)
+    assert sorted(title for title, _, _ in rows(alice)) == ["Plan", "Weekly minutes"]
+    assert '>Weekly minutes</a> <span class="updates-row-folder" title="The folder it is in">minutes/</span>' in html
+    assert '<p class="updates-row-said">Budget: ask @bob about the numbers for next year.</p>' in html
+    said = next(text for text in re.findall(r'<p class="updates-row-said">([^<]*)</p>', html) if "at last" in text)
+    assert said.startswith("…") and said.endswith("…") and "then @bob at last" in said and len(said) < 260
+    assert '<h2 id="updates-mentions-h">Mentions on pages <span class="updates-count">2</span></h2>' in html
+
+
+def test_a_mention_is_marked_read_and_unread_again(alice, smtp, wiki_dir):
+    """Mark read on a row reads that mention alone, without the page
+    opened; Mark unread, and Undo after Mark all read, put back what was
+    read there, and nothing else; a mention read by opening its page stays
+    read."""
+    for slug in ("one", "two", "three"):
+        save(alice, slug, f"# {slug}\n\n@bob\n")
+    login(alice, "bob")
+    read = lambda path, *slugs: alice.post(path, data={"mention": list(slugs)}, headers=HOST).status_code
+    assert read("/updates/read", "one") == 204
+    assert bell(alice) == 2 and sorted(kept(wiki_dir, "bob")) == ["three", "two"]
+    assert read("/updates/unread", "one") == 204
+    assert bell(alice) == 3 and sorted(kept(wiki_dir, "bob")) == ["one", "three", "two"]
+    # Mark all read, and its Undo for two of them.
+    assert alice.post("/updates/read", headers=HOST).status_code == 204 and bell(alice) == 0
+    assert read("/updates/unread", "one", "two") == 204 and sorted(kept(wiki_dir, "bob")) == ["one", "two"]
+    # What was never marked read there can't be made unread: a page opened is read.
+    assert alice.get("/page/one", headers=HOST).status_code == 200 and bell(alice) == 1
+    assert read("/updates/unread", "one", "nothing/there") == 204 and bell(alice) == 1
+    # The rows alone, for an open page that asks again: no page around them.
+    part = alice.get("/updates?rows=1", headers=HOST).get_data(as_text=True)
+    assert "<html" not in part and 'data-kind="mention" data-slug="two"' in part and 'data-slug="one"' not in part
+    # Nobody else's: alice has no Updates of bob's to unread.
+    login(alice, "alice")
+    assert read("/updates/unread", "three") == 204
+    login(alice, "bob")
+    assert sorted(kept(wiki_dir, "bob")) == ["two"]

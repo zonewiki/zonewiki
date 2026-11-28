@@ -65,6 +65,20 @@ export function isDueNow(t, today) {
   return !!t.due_date && t.due_date <= today;
 }
 
+// How long ago a time was ("2024-05-01T09:30", the minute a task's history
+// keeps), as Updates' rows say it: "just now", "5 minutes ago", "2 hours
+// ago", "3 days ago" (relativeTime in go/gitstore.go has the same words).
+export function ago(at) {
+  const seconds = Math.floor((Date.now() - new Date(at).getTime()) / 1000);
+  const unit = (n, name) => `${n} ${name}${n === 1 ? '' : 's'} ago`;
+  if (!(seconds >= 60)) return 'just now';
+  if (seconds < 3600) return unit(Math.floor(seconds / 60), 'minute');
+  if (seconds < 86400) return unit(Math.floor(seconds / 3600), 'hour');
+  if (seconds < 2592000) return unit(Math.floor(seconds / 86400), 'day');
+  if (seconds < 31536000) return unit(Math.floor(seconds / 2592000), 'month');
+  return unit(Math.floor(seconds / 31536000), 'year');
+}
+
 // A day as a card, a toast and the dialog say it: Today, Tomorrow,
 // Yesterday, else as the locale writes dates (shortDate), never ISO: a card
 // said "since Sep 21" beside "2026-11-20" once.

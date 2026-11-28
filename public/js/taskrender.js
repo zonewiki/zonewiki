@@ -6,7 +6,7 @@
 import TasksCore from '../tasks-core.js';
 import { renderFigures } from './figures.js';
 import { openDatePicker } from './datepicker.js';
-import { commentCardHtml, commentStamp, importanceMark, subtaskCounts, dueDateClass, esc, formatDate, linkifyTitle, people, plainTitle, shortDate, startsAfterDeadline, todayStr, urgencyClass } from './taskutil.js';
+import { ago, commentCardHtml, commentStamp, importanceMark, subtaskCounts, dueDateClass, esc, formatDate, linkifyTitle, people, plainTitle, shortDate, startsAfterDeadline, todayStr, urgencyClass } from './taskutil.js';
 import { highlightIn, plainHtml, renderedHtml, renderTexts } from './tasktexts.js';
 
 const { byOpenOrder, SORTS } = TasksCore;
@@ -162,18 +162,21 @@ function taskHTML(task, draggable = !!app.ORDERED[st.activeView], extraClass = '
   // them says, so most news is read without opening the task. Plain text,
   // a line or two (the task's dialog has the comment as written).
   const inUpdates = st.activeView === 'updates';
+  // Mark read on a card not read yet, Mark unread on one read (its look
+  // taken back), at the end of the line that says what happened.
+  const readBtn = inUpdates && news && app.appEl.dataset.writes === '1'
+    ? `<button type="button" class="task-read-btn" data-id="${esc(task.id)}" data-read="${unread ? '' : '1'}" title="${
+      unread ? 'Mark as read, without opening it' : 'Mark as unread again'}">${unread ? 'Mark read' : 'Mark unread'}</button>` : '';
   const said = inUpdates && news ? (news.all || []).filter(n => n.kind === 'comment' && (n.text || '').trim()).pop() : null;
   const newsHtml = inUpdates && news
     ? `<div class="task-news${readCls}"><span class="task-news-what">${esc(TasksCore.newsText(news.all || [news]))}</span>` +
-      `<span class="task-news-when">${esc(`${shortDate(news.at.slice(0, 10))} ${news.at.slice(11)}`)}</span>` +
+      `<span class="task-news-when" title="${esc(`${shortDate(news.at.slice(0, 10))} ${news.at.slice(11)}`)}">${esc(ago(news.at))}</span>${readBtn}` +
       (said ? `<div class="task-news-comment" title="${esc(`${said.by}'s comment`)}">${esc(said.text.trim().replace(/\s+/g, ' ').slice(0, 400))}</div>` : '') + '</div>'
     : '';
   const newDisplay = !news || inUpdates ? ''
     : news.kind === 'given'
       ? `<span class="task-new${readCls}" title="${esc(`${news.by} gave you this task on ${shortDate(news.at.slice(0, 10))}`)}">new</span>`
       : `<span class="task-new task-update-mark${readCls}" title="${esc(`${shortDate(news.at.slice(0, 10))} ${news.at.slice(11)}${unread ? ': open the task to mark it read' : ''}`)}">${esc(news.by)} ${NEWS[news.kind]}</span>`;
-  const readBtn = st.activeView === 'updates' && unread && app.appEl.dataset.writes === '1'
-    ? `<button type="button" class="task-read-btn" data-id="${esc(task.id)}" title="Mark as read, without opening it">Mark read</button>` : '';
   // By person the section says who has it (not of a former assignee, whose
   // task is under Unassigned).
   const sectionSays = st.activeView === 'plan' && st.cut === 'person' && !formerAssignee;
@@ -183,7 +186,7 @@ function taskHTML(task, draggable = !!app.ORDERED[st.activeView], extraClass = '
         esc(leftList ? `Assigned to ${assignee}, who doesn’t see this list anymore: it counts as no one’s`
           : formerAssignee ? `Was assigned to ${assignee}, who can no longer be given tasks`
           : assignee === people.me ? 'Assigned to you' : `Assigned to ${assignee}`)}">@${esc(assignee)}</span>`;
-  const tagsRight = tags || assigneeDisplay || readBtn ? `<span class="task-tags-right">${tags}${assigneeDisplay}${readBtn}</span>` : '';
+  const tagsRight = tags || assigneeDisplay ? `<span class="task-tags-right">${tags}${assigneeDisplay}</span>` : '';
   const privateDisplay = task.private
     ? '<span class="task-private" title="Private: only you see it" aria-label="Private">🔒</span>' : '';
   const hasRealMeta = !!(tags || assigneeDisplay || task.due_date || task.start_date || task.recurrence ||
@@ -441,7 +444,11 @@ function wireListHandlers() {
 
   // Updates' Mark read: the task's news seen, its card stays.
   app.listEl.querySelectorAll('.task-read-btn').forEach(btn => {
-    btn.addEventListener('click', e => { e.stopPropagation(); app.markSeen(btn.dataset.id); });
+    btn.addEventListener('click', e => {
+      e.stopPropagation();
+      if (btn.dataset.read) app.markUnseen([btn.dataset.id]);
+      else app.markSeen(btn.dataset.id);
+    });
   });
 
   app.listEl.querySelectorAll('.task-skip-btn').forEach(btn => {
@@ -525,7 +532,7 @@ function render() {
   app.closedStale();   // the Closed view: another filter by now, asked for again
   app.applyGroup();   // who can be assigned may have arrived since
   app.syncClosedLink();
-  syncReadAll();
+  tellUpdates();
   app.syncFilterShown();   // a phone shows the filter field while it filters
   let filtered = app.filterTasks();
   // Today as a board: the tasks to do now in their sections.
@@ -542,16 +549,20 @@ function render() {
   wireListHandlers();
 }
 
-// Updates' Mark all read, beside the page's heading (templates/updates.html):
-// there while a task has news, for who may write tasks, or a row of the
-// page's own is unread (a mention, a watched page: js/updates.js reads
-// those, and says when it did).
-const readAllBtn = app.initUpdates && app.appEl.dataset.writes === '1' ? document.getElementById('updates-read-btn') : null;
-readAllBtn?.addEventListener('click', () => app.markAllSeen());
-function syncReadAll() {
-  if (readAllBtn) readAllBtn.hidden = !app.updatesNow().length && !document.querySelector('.updates-row:not(.updates-read)');
+// On Updates (templates/updates.html) the page keeps its heading's button,
+// its sections and their counts (js/updates.js): it is told how many cards
+// there are (whatever the filter shows of them) and how many are unread,
+// and asks for all the tasks' news to be read (Mark all read) or put back
+// (Undo), for who may write tasks; each answers the ids of its tasks.
+const readsHere = app.initUpdates && app.appEl.dataset.writes === '1';
+function tellUpdates() {
+  if (!app.initUpdates) return;
+  document.dispatchEvent(new CustomEvent('zone:updates-tasks', { detail: { shown: st.tasks.length, unread: app.updatesNow().length } }));
 }
-if (readAllBtn) document.addEventListener('zone:updates-read', syncReadAll);
+if (readsHere) {
+  document.addEventListener('zone:updates-read', e => e.detail.wait.push(app.markAllSeen()));
+  document.addEventListener('zone:updates-unread', e => e.detail.wait.push(app.markUnseen(e.detail.tasks || [])));
+}
 
 return { htmlOf, render };
 }

@@ -1428,7 +1428,7 @@ EXEMPT = {
     "POST /admin/users/{name}/email",
     # the caller's own news: its tasks are the task app's, asked of /api/tasks?updates=1 (above); a mention is told
     # only to who reads the page (test_page_mentions.py: test_only_who_reads_the_page_is_told)
-    "GET /updates", "POST /updates/read",
+    "GET /updates", "POST /updates/read", "POST /updates/unread",
     "GET /usage",                   # counts of the wiki's use, for admins: numbers and user names, no page (test_usage.py)
     # OAuth: the caller's own connections, no page (test_oauth.py)
     "GET /.well-known/oauth-protected-resource", "GET /.well-known/oauth-protected-resource/mcp",

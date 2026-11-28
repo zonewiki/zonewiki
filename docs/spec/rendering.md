@@ -535,6 +535,9 @@ The breadcrumb names the version by its time, not its hash.
 
 **`/diff/<slug>/<sha>`** ("Changes") shows what that save changed, red taken out and green put in, without git's file headers (`diffLines` leaves out everything before a file's first `@@`; a hunk header becomes `⋯`), with **View this version** and the same ← Older / Newer →.
 No Restore there: a diff shows a change, not a version.
+**With `?since=<sha>`**, an older version of the page, it shows what all the saves after that version changed together, as one diff, and says how many saves that is ("What the 3 saves after the version of … changed together"); no ← Older / Newer → there, each save being in the page's history.
+Updates' **What changed** leads there for a watched page that changed several times since you looked (Updates in `docs/spec/navigation.md`); it is `gitDiffRange`, the page's file then against its file now, which a rename in between makes two names.
+A `since` that is no older version of the page is left out of account: the one save's diff.
 
 ### Renames in the history
 

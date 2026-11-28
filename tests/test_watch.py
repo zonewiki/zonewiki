@@ -38,8 +38,9 @@ def updates_rows(client):
     """Updates' Pages you watch: (the page's title, who changed it, where it leads)."""
     html = client.get("/updates", headers=HOST).get_data(as_text=True)
     return [(title, by, href) for href, title, by in re.findall(
-        r'<li class="updates-row updates-watch"><a class="updates-row-page" href="([^"]*)">([^<]*)</a> '
-        r'<span class="updates-row-what"><strong>([^<]*)</strong> changed it</span>', html)]
+        r'<li class="updates-row updates-watch"[^>]*><a class="updates-row-page" href="([^"]*)">([^<]*)</a>'
+        r'(?: <span class="updates-row-folder"[^>]*>[^<]*</span>)? '
+        r'<span class="updates-row-what"><strong>([^<]*)</strong> changed it', html)]
 
 
 def watched_rows(client, **query):
@@ -132,7 +133,7 @@ def test_someone_elses_change_is_news_until_you_look(alice, wiki_dir):
     home = alice.get("/page/index", headers=HOST).get_data(as_text=True)
     assert '<span class="top-updates-count menu-count" hidden></span>' in home
     assert updates_rows(alice) == [] and bell(alice) == 0
-    assert "Nothing you watch changed since you last looked." in alice.get("/updates", headers=HOST).get_data(as_text=True)
+    assert "You're all caught up." in alice.get("/updates", headers=HOST).get_data(as_text=True)
     # Changed again, twice: one page with news; her own change after it takes the news away.
     as_user(alice, "bob", "roadmap", "# Roadmap\n\nQ1 to Q4.\n")
     as_user(alice, "bob", "roadmap", "# Roadmap\n\nQ1 to Q5.\n")
@@ -311,12 +312,13 @@ def test_updates_lists_the_watched_pages_and_mark_all_read_reads_them(alice, wik
     each with what the change did; Mark all read reads them, and who watches
     nothing is told how to."""
     page = lambda: alice.get("/updates", headers=HOST).get_data(as_text=True)
-    assert '<h2 id="updates-watched-h">Pages you watch</h2>' in page() and "You watch no page." in page()
+    assert "You watch no page yet:" in page() and "You're all caught up." in page()
+    assert re.search(r'<section class="updates-section updates-watched"[^>]* hidden>', page())    # no section without news
     save(alice, "roadmap", "# Roadmap\n")
     save(alice, "projects/plan", "# Plan\n")
     watch(alice, page="roadmap")
     watch(alice, folder="projects")
-    assert "Nothing you watch changed since you last looked." in page()
+    assert "You watch 2 pages and folders:" in page() and '<li class="updates-row' not in page()
     as_user(alice, "bob", "roadmap", "# Roadmap\n\nQ1.\n")
     as_user(alice, "bob", "projects/plan", "# Plan\n\nStep 1.\n")
     assert sorted(updates_rows(alice)) == [("Plan", "bob", "/page/projects/plan"), ("Roadmap", "bob", "/page/roadmap")]
@@ -325,6 +327,8 @@ def test_updates_lists_the_watched_pages_and_mark_all_read_reads_them(alice, wik
     assert re.search(r'<a class="updates-row-diff" href="/diff/roadmap/[0-9a-f]{7}">What changed</a>', html)
     assert '<a href="/changes?watched=1">Every change to what you watch</a>' in html
     assert 'id="updates-read-btn" title="Mark every update as read">' in html          # shown from the first paint
+    assert '<h2 id="updates-watched-h">Pages you watch <span class="updates-count">2</span></h2>' in html
+    assert '>Plan</a> <span class="updates-row-folder" title="The folder it is in">projects/</span>' in html
     # bob, who watches nothing and made the changes, has none of it.
     login(alice, "bob")
     assert updates_rows(alice) == [] and bell(alice) == 0
@@ -334,3 +338,52 @@ def test_updates_lists_the_watched_pages_and_mark_all_read_reads_them(alice, wik
     assert updates_rows(alice) == [] and bell(alice) == 0 and count(alice) == 0
     assert commit_messages(wiki_dir) == before
     assert list(kept(wiki_dir, "alice")["seen"]) == ["projects/plan", "roadmap"]
+
+
+def test_updates_says_everything_since_you_looked(alice, wiki_dir):
+    """A watched page several people changed since you looked is one row:
+    who, how often, and What changed is all of it as one diff, from the
+    version you saw; looking at that diff reads the page."""
+    save(alice, "roadmap", "# Roadmap\n\nQ1.\n")
+    watch(alice, page="roadmap")
+    as_user(alice, "bob", "roadmap", "# Roadmap\n\nQ1, Q2.\n")
+    as_user(alice, "dan", "roadmap", "# The plan\n\nQ1, Q2.\n")
+    as_user(alice, "bob", "roadmap", "# The plan\n\nQ1, Q2, Q3.\n")
+    html = alice.get("/updates", headers=HOST).get_data(as_text=True)
+    assert '>The plan</a> <span class="updates-row-what"><strong>bob and dan</strong> changed it · 3 changes</span>' in html
+    href, = re.findall(r'<a class="updates-row-diff" href="(/diff/roadmap/[0-9a-f]{7}\?since=[0-9a-f]{7})"', html)
+    assert bell(alice) == 1
+    diff = alice.get(href, headers=HOST).get_data(as_text=True)
+    assert "What the 3 saves after the version of" in diff
+    assert "-# Roadmap" in diff and "+# The plan" in diff and "-Q1." in diff and "+Q1, Q2, Q3." in diff and "Q1, Q2.\n" not in diff
+    assert bell(alice) == 0                                           # a look at the page as it is
+    # A version that is not an older one of the page: the last save's diff, as without it.
+    last = href.split("?")[0]
+    plain = alice.get(last + "?since=" + last.rsplit("/", 1)[1], headers=HOST).get_data(as_text=True)
+    assert "What the save of" in plain and "+Q1, Q2, Q3." in plain and "-# Roadmap" not in plain
+    assert alice.get(last + "?since=zzzz", headers=HOST).status_code == 200
+    # One change alone: its row says no number, and its diff is the save's.
+    as_user(alice, "bob", "roadmap", "# The plan\n\nQ4.\n")
+    html = alice.get("/updates", headers=HOST).get_data(as_text=True)
+    assert "<strong>bob</strong> changed it</span>" in html and "?since=" not in html
+
+
+def test_a_watched_page_is_marked_read_and_unread_again(alice, wiki_dir):
+    """Mark read on a row reads that page's news without opening it; Mark
+    unread puts back what you had seen of it, so it is news again, the
+    same news."""
+    for slug in ("a", "b"):
+        save(alice, slug, f"# {slug}\n")
+        watch(alice, page=slug)
+        as_user(alice, "bob", slug, f"# {slug}\n\nOne.\n")
+    seen = dict(kept(wiki_dir, "alice")["seen"])
+    post = lambda path, *slugs: alice.post(path, data={"watched": list(slugs)}, headers=HOST).status_code
+    assert post("/updates/read", "a") == 204
+    assert bell(alice) == 1 and [title for title, _, _ in updates_rows(alice)] == ["b"]
+    assert post("/updates/unread", "a") == 204
+    assert bell(alice) == 2 and kept(wiki_dir, "alice")["seen"] == seen and "read" not in kept(wiki_dir, "alice")
+    # All of them, and back; a page read by opening it is not made unread.
+    assert alice.post("/updates/read", headers=HOST).status_code == 204 and bell(alice) == 0
+    assert post("/updates/unread", "a", "b") == 204 and bell(alice) == 2
+    assert alice.get("/page/a", headers=HOST).status_code == 200 and bell(alice) == 1
+    assert post("/updates/unread", "a") == 204 and bell(alice) == 1

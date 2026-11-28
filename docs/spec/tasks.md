@@ -1317,14 +1317,16 @@ What you see and do there:
 | | |
 |---|---|
 | The cards | the latest news first; the cards are the tasks' own, so a task is opened, commented, ticked off as anywhere |
-| What happened | on a line of its own under the card's: **all of it since you last looked**, the oldest first, and when the latest was: "bob commented twice · anna closed it  Nov 24 09:05" |
+| What happened | on a line of its own under the card's: **all of it since you last looked**, the oldest first, and how long ago the latest was (the exact time when you point at it): "bob commented twice · anna closed it  2 hours ago" |
 | What was said | under that line, the latest comment among the news, as plain text, two lines at most: most news is a comment, and it is read without opening the task |
-| Reading one | opening the task (its dialog or its details) marks it read, as everywhere; **Mark read** on its card does so without opening it |
-| **Mark all read** | beside the heading, while a task has news: all of them read at once |
+| Reading one | opening the task (its dialog or its details) marks it read, as everywhere; **Mark read**, at the right end of the line that says what happened, does so without opening it |
+| **Mark unread** | on a card you read, in the place of **Mark read**: your look is taken back, and the task has the news it had |
+| **Mark all read** | beside the page's heading, while there is news: all of them read at once, with the page's other news; it then says **Undo**, which puts them back (Updates in `docs/spec/navigation.md`) |
 | A task read | stays where it was, dimmed, its mark quiet, **until you leave the page**: nothing goes away while you look, and what you just read can be opened again |
-| Nothing there | "No updates. A task someone gives you, a comment on one of yours or a mention shows here." |
+| Nothing there | no Tasks section: the page shows the kinds of news that have some, and one line when there is none at all |
+| The filter field | from eight cards on; fewer need none |
 
-It has **no tabs, no order of your own and no new task**: nothing is dragged or ranked there, no Closed link, no settings, export or import; the filter field is there.
+It has **no tabs, no order of your own and no new task**: nothing is dragged or ranked there, no Closed link, no settings, export or import.
 A task given to you is also in My tasks, as before, where it is ranked; Updates only says that it came.
 
 **The line says everything, not only the latest**, so several things on one task need no sorting into kinds: a task is one card, and its line is as long as what happened.
@@ -1343,7 +1345,8 @@ No embed shows it (`[[tasks: updates=1]]` is All tasks).
 It is a scope of its own, as My tasks is (`updatesScope` in `go/tasklists.go`; `paramsScope`, `queryScope`): `GET /api/tasks?updates=1` and the page's data block answer the open tasks with news and the closed ones of this month and the last (`viewTasks`, `recentUpdates`), each only where you see the task.
 The task app shows them as one view (`data-init-updates`; `st.activeView` is `updates`, which no tab names, `initUpdates` in `tasks.js`; the tabs, the grouping, the order, + New and the Closed link aren't shown: `tasks.css`), sorted by the time of the news (`inViewOrder`).
 What a task had when it came is kept while the page is open (`st.news`, `app.newsOf`): a task read since has no news by the rule, and is still in the view (`inScope`), drawn with the news it had (`.task-read`, `.task-news-read`); a reload of the list (another tab's write, the minute's check) keeps those cards as they are held (`fetchTasks`).
-**Mark read** is `markSeen`, **Mark all read** `markAllSeen` (`#updates-read-btn`), each a `seen` in `PUT /api/tasks/<id>`, for who may write tasks (`data-writes`).
+**Mark read** is `markSeen`, **Mark all read** `markAllSeen`, each a `seen` in `PUT /api/tasks/<id>`, for who may write tasks (`data-writes`); **Mark unread** and **Undo** are `markUnseen`, a `seen` that is false, which takes the user's last look back (What you have seen).
+The page's button is the page's (`js/updates.js`): it asks the task app to read or put back its tasks (`zone:updates-read`, `zone:updates-unread`), and the task app says after every draw how many cards it holds and how many are unread (`zone:updates-tasks`, `tellUpdates` in `js/taskrender.js`), which the Tasks section's heading and the filter field go by.
 The line is `TasksCore.newsText` of `TasksCore.newsAll` (`.task-news`, with `.task-news-what`, `.task-news-when` and `.task-news-comment`, a row `news` of the card's grid in `tasks.css`): `newsAll` is the rule of the news (The marks and the counts) keeping everything it counts, by the minute, where `newsFor` keeps the last; a comment comes with its text.
 The server has both too (`newsAll`, `newsText` in `go/tasklogic.go`), for what `search_tasks` says of a task, and `go/testdata/news_cases.json` runs through both, the words included.
 
@@ -1354,7 +1357,7 @@ On its card a task with news says the latest of it (before your name), in every 
 Opening the task takes it away (`markSeen` in `js/taskdata.js`; `seen` in `PUT /api/tasks/<id>`, `updateTaskLocked`): when you open its dialog or its details, the browser says so and Zonewiki notes your look.
 So the mark goes when you have looked, and whoever gave you the task reads in its History that it arrived ("Seen · anna").
 For a task that has no news for whoever opens it, `seen` notes nothing.
-**Mark read** and **Mark all read** in Updates see a task without opening it (Updates).
+**Mark read** and **Mark all read** in Updates see a task without opening it, and **Mark unread** and **Undo** there take that look back (Updates).
 No time takes it away: a task given to you weeks ago and never opened is the one that needs the mark.
 
 The Tasks links say how many (`TaskCounts.New`, `updatesFor`): the notifications badge of the tasks, a filled count in the accent beside the due and Today counts (`.module-new`), with "2 updates for you" in the link's tooltip, on every page: every task with news for you, wherever it is, and also one closed this month or last (`Store.RecentClosed`: the current closed files and last month's archives, which a page view may read; an older archive is never read for it, so news on a task closed longer ago isn't told).
@@ -1431,6 +1434,7 @@ A mail that fails is in Zonewiki's log, and not sent again.
 ### What you have seen
 
 What you have seen is yours, not the task's (`go/taskseen.go`): a look is kept in Zonewiki's folder, `.zone/seen/<user>.json` (`{"<task id>": {"at": "2026-11-15T09:30", "after": "…", "comment": "…"}}`: when, which entry of the task's history was its last then, since a history's times are to the minute and what happens after a look within its minute is news, and the last comment it saw), out of git, one look a user and task.
+A look keeps the one it took the place of (`before`; an empty one where there was none), which is what taking it back restores (`unseeTask`, the `seen` that is false: Mark unread and Undo on Updates); a look taken back can't be taken back again.
 It writes no task file, makes no commit and changes no list's word: nobody's list loads again because someone looked, and no reader is a commit's author.
 The news' rule reads the looks with the task's history (`historyWithSeen`), and the API answers them there as `seen` entries, so the browser's rule and the History are as they were; a history a client sends back (an undo) is kept without them (`sentHistory`).
 A file names at most 300 tasks before those that can have no news anymore go (gone, or closed for two months: `canHaveNews`).

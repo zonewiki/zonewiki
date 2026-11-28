@@ -715,7 +715,7 @@ def test_a_task_given_to_you_is_in_updates_and_stays_there_when_read(alice, new_
     expect(alice).to_have_url(re.compile(r"/updates$"))
     expect(alice.locator(".page-header h1")).to_have_text("Updates")
     expect(alice.locator(".top-updates")).to_have_attribute("aria-current", "page")
-    expect(alice.locator(".updates-tasks h2")).to_have_text("Tasks")
+    expect(alice.locator(".updates-tasks h2")).to_have_text("Tasks 1")       # the heading says how many are unread
     expect(alice.locator(".tasks-places")).to_have_count(0)        # no switcher: it is not a view of Tasks
     for gone in ("#tasks-tabs", "#task-add-btn", "#task-closed-link", "#task-cut"):
         expect(alice.locator(gone)).to_be_hidden()
@@ -730,10 +730,12 @@ def test_a_task_given_to_you_is_in_updates_and_stays_there_when_read(alice, new_
     expect(pill).to_be_hidden()
     expect(alice.locator(".task-item.task-update.task-read .task-title")).to_have_text(["From bob"])
     expect(card(alice, "From bob").locator(".task-news.task-news-read .task-news-what")).to_have_text("bob gave it to you")
-    expect(card(alice, "From bob").locator(".task-read-btn")).to_have_count(0)
-    # Left and come back to: nothing is new.
+    expect(card(alice, "From bob").locator(".task-read-btn")).to_have_text("Mark unread")
+    expect(alice.locator(".updates-tasks h2")).to_have_text("Tasks")
+    # Left and come back to: nothing is new, which the page says in a line, with no empty section.
     alice.reload()
-    expect(alice.locator(".tasks-empty")).to_contain_text("No updates.")
+    expect(alice.locator("#updates-clear")).to_have_text("You're all caught up.")
+    expect(alice.locator(".updates-section:visible")).to_have_count(0)
     # It is hers to do: in My tasks, and without a date on Open.
     alice.goto("/tasks?mine=1&view=open&group=none")
     expect(card(alice, "From bob")).to_be_visible()
@@ -854,12 +856,24 @@ def test_updates_show_what_happened_on_your_tasks(alice, new_page):
     expect(alice.locator(".task-item.task-read .task-title")).to_have_text(["For bob"])
     expect(dot).to_have_text("1")
     assert [e["event"] for e in task(alice, "For bob")["history"]][-1] == "seen"
-    # Mark all read, beside the heading: the rest, and the button goes.
+    # Mark unread on that card takes the look back: news again.
+    card(alice, "For bob").locator(".task-read-btn").click()
+    expect(alice.locator(".task-item.task-read")).to_have_count(0)
+    expect(dot).to_have_text("2")
+    assert [e["event"] for e in task(alice, "For bob")["history"]][-1] != "seen"
+    card(alice, "For bob").locator(".task-read-btn").click()
+    expect(dot).to_have_text("1")
+    # Mark all read, beside the heading: the rest, and the button is Undo.
     button = alice.locator("#updates-read-btn")
     button.click()
     expect(alice.locator(".task-item.task-read")).to_have_count(2)
-    expect(button).to_be_hidden()
+    expect(button).to_have_text("Undo")
     expect(dot).to_be_hidden()
+    # Undo puts back what Mark all read read, not what was read before it.
+    button.click()
+    expect(alice.locator(".task-item.task-read .task-title")).to_have_text(["For bob"])
+    expect(button).to_have_text("Mark all read")
+    expect(dot).to_have_text("1")
 
 
 def test_the_closed_view_shows_a_page_and_asks_for_more(alice):
@@ -1393,7 +1407,7 @@ def test_updates_has_the_pages_that_mention_you(alice, new_page):
     alice.goto("/")
     expect(alice.locator(".top-updates-count")).to_have_text("3")          # two pages and a task
     alice.locator(".top-updates").click()
-    expect(alice.locator(".updates-section h2")).to_have_text(["Mentions on pages", "Pages you watch", "Tasks"])
+    expect(alice.locator(".updates-section:visible h2")).to_have_text(["Mentions on pages 2", "Tasks 1"])   # no section without news
     rows = alice.locator(".updates-mention")
     expect(rows.locator(".updates-row-page")).to_have_text(["Minutes", "Roadmap"], use_inner_text=True)   # the latest first
     expect(rows.first.locator(".updates-row-what")).to_have_text("bob mentioned you")
@@ -1411,11 +1425,83 @@ def test_updates_has_the_pages_that_mention_you(alice, new_page):
     button.click()
     expect(alice.locator(".updates-mention.updates-read")).to_have_count(1)
     expect(alice.locator(".task-item.task-read")).to_have_count(1)
-    expect(button).to_be_hidden()
+    expect(button).to_have_text("Undo")
     expect(alice.locator(".top-updates-count")).to_be_hidden()
     alice.reload()
     expect(alice.locator(".updates-mention")).to_have_count(0)
-    expect(alice.locator(".updates-mentions .updates-none")).to_contain_text("Nobody mentioned you on a page since you last looked.")
+    expect(alice.locator("#updates-clear")).to_have_text("You're all caught up.")
+    expect(button).to_be_hidden()
+
+
+def test_updates_rows_are_read_unread_and_undone(alice, new_page, wiki):
+    """A row of Updates says enough to decide (the page's title and folder,
+    what was written, how much changed), all of it leads to the page, and
+    Mark read on it reads that one alone; Mark unread takes it back, and
+    Undo after Mark all read puts everything back as it was. News that
+    comes while the page is open shows without a reload, and g u leads
+    here from anywhere."""
+    for slug in ("roadmap", "minutes/monday"):
+        assert alice.request.post(f"/edit/{slug}", form={"content": "# Old\n"}).ok
+    alice.goto("/page/roadmap")
+    alice.locator(".page-menu-btn").first.click()
+    alice.get_by_role("menuitem", name="Watch", exact=True).click()
+    alice.wait_for_url("**/page/roadmap")
+    bob = new_page()
+    bob.request.post("/login", form={"username": "bob", "password": "pw"})
+    assert bob.request.post("/edit/roadmap", form={"content": "# The roadmap\n\nQ1.\n"}).ok
+    assert bob.request.post("/edit/roadmap", form={"content": "# The roadmap\n\nQ1, Q2.\n"}).ok
+    assert bob.request.post("/edit/minutes/monday", form={"content": "# Monday\n\n- Ask @alice about the *budget*.\n"}).ok
+    alice.locator("body").press("g")
+    alice.locator("body").press("u")
+    alice.wait_for_url("**/updates")
+    bell = alice.locator(".top-updates-count")
+    mention, watched = alice.locator(".updates-mention"), alice.locator(".updates-watch")
+    expect(mention.locator(".updates-row-page")).to_have_text("Monday")
+    expect(mention.locator(".updates-row-folder")).to_have_text("minutes/")
+    expect(mention.locator(".updates-row-said")).to_have_text("Ask @alice about the budget.")
+    expect(watched.locator(".updates-row-what")).to_have_text("bob changed it · 2 changes")
+    expect(alice.locator(".updates-section:visible h2")).to_have_text(["Mentions on pages 1", "Pages you watch 1"])
+    expect(alice.locator(".updates-tasks")).to_be_hidden()                # no task has news: no section
+    expect(alice.locator("#updates-clear")).to_be_hidden()
+    expect(bell).to_have_text("2")
+    # Mark read on a row: that one, dimmed and still there; Mark unread takes it back.
+    mention.locator(".updates-row-read").click()
+    expect(mention).to_have_class(re.compile("updates-read"))
+    expect(mention.locator(".updates-row-read")).to_have_text("Mark unread")
+    expect(alice.locator(".updates-mentions h2")).to_have_text("Mentions on pages")
+    expect(bell).to_have_text("1")
+    mention.locator(".updates-row-read").click()
+    expect(mention).not_to_have_class(re.compile("updates-read"))
+    expect(bell).to_have_text("2")
+    # Mark all read, then Undo: both are news again, on the server too.
+    button = alice.locator("#updates-read-btn")
+    button.click()
+    expect(alice.locator(".updates-row.updates-read")).to_have_count(2)
+    expect(bell).to_be_hidden()
+    expect(button).to_have_text("Undo")
+    button.click()
+    expect(alice.locator(".updates-row.updates-read")).to_have_count(0)
+    expect(button).to_have_text("Mark all read")
+    expect(bell).to_have_text("2")
+    alice.reload()
+    expect(alice.locator(".updates-row")).to_have_count(2)
+    # News that comes while the page is open: its row is there when the counts are asked again.
+    assert bob.request.post("/edit/handbook", form={"content": "# Handbook\n\n@alice, see this.\n"}).ok
+    alice.evaluate("import('/public/js/chrome.js').then(m => m.refreshDueBadge())")
+    expect(mention.locator(".updates-row-page")).to_have_text(["Handbook", "Monday"])
+    expect(alice.locator(".updates-mentions h2")).to_have_text("Mentions on pages 2")
+    # What changed is everything since she looked, and looking at it reads the page.
+    expect(watched.locator(".updates-row-diff")).to_have_attribute("href", re.compile(r"^/diff/roadmap/[0-9a-f]{7}\?since=[0-9a-f]{7}$"))
+    watched.locator(".updates-row-diff").click()
+    expect(alice.locator(".version-where")).to_contain_text("What the 2 saves after the version of")
+    expect(bell).to_have_text("2")
+    # Back with the browser's button: the page is as it is now, without the row just read.
+    alice.go_back()
+    expect(alice.locator(".updates-watch")).to_have_count(0)
+    # The whole row leads to the page, not its title alone.
+    box = box_of(mention.first)
+    alice.mouse.click(box["x"] + box["width"] / 2, box["y"] + 8)
+    alice.wait_for_url(re.compile(r"/page/handbook"))
 
 
 def test_a_viewer_reads_the_mentions_of_them(alice, new_page):
@@ -1429,8 +1515,11 @@ def test_a_viewer_reads_the_mentions_of_them(alice, new_page):
     expect(carol.locator(".top-updates-count")).to_have_text("1")
     carol.locator("#updates-read-btn").click()
     expect(carol.locator(".updates-mention.updates-read")).to_have_count(1)
-    expect(carol.locator("#updates-read-btn")).to_be_hidden()
+    expect(carol.locator("#updates-read-btn")).to_have_text("Undo")
     expect(carol.locator(".top-updates-count")).to_be_hidden()
+    carol.locator("#updates-read-btn").click()                     # and hers to take back
+    expect(carol.locator(".updates-mention.updates-read")).to_have_count(0)
+    expect(carol.locator(".top-updates-count")).to_have_text("1")
 
 
 def test_the_editor_completes_a_name_and_the_page_shows_it_as_a_chip(alice, wiki):

@@ -99,11 +99,11 @@ In a wiki with users you can watch a page, and Zonewiki tells you when someone e
 - **Watch a folder**: open **Changes**, click **Filter**, type the folder into **In the folder**, click **Show**, then **Watch this folder**.
   You are then told about every page in it, including pages made later.
 
-When someone else changes a page you watch, the **bell** at the top right counts it, and **Updates** lists it under **Pages you watch**, with who changed it and a link to **What changed** ([Updates](navigation.md#updates)).
+When someone else changes a page you watch, the **bell** at the top right counts it, and **Updates** lists it under **Pages you watch**, with who changed it, how often, and a link to **What changed**: everything since you last looked, in one view ([Updates](navigation.md#updates)).
 For every change to what you watch, open the round button with your initial and choose **Watched pages**: the changes, newest first, and each change you haven't looked at is marked **new**.
 Click the page's name in a row to see what the change did.
 
-A change is read once you open the page, or open what its latest change did.
+A change is read once you open the page, open what its latest change did, or click **Mark read** on its row in Updates.
 **Mark all read** at the top reads them all at once.
 Your own changes are never news; what your assistant changed for you is, so you see what it did.
 

@@ -93,7 +93,7 @@ A name in another place (who sees the page changes) comes back with `rename_ask`
 |--------|-----------------------|-------------------------------------------------|
 | GET    | `/history/<slug>`     | A page's saved versions, newest first (only when git is enabled; see Version history) |
 | GET    | `/revision/<slug>/<sha>` | A page as one save left it (read-only), with ← Older / Newer → and Restore |
-| GET    | `/diff/<slug>/<sha>`  | What one save changed in a page |
+| GET    | `/diff/<slug>/<sha>`  | What one save changed in a page; with `?since=<sha>`, an older version of the page, what all the saves after that version changed together, as one diff (Updates' **What changed** for a watched page that changed several times); a `since` that is no older version of the page is left out of account |
 | POST   | `/restore/<slug>/<sha>` | Restore a page to a prior version; creates a new commit |
 | GET    | `/changes`            | Changes: the wiki's commits, newest first, each as its reader may see it; `?user=`, `?assistant=1`, `?under=`, `?since=`, `?watched=1`, `?n=` (git only; see Version history) |
 | POST   | `/changes/undo`       | Undo changes: `sha` (one, or several: an assistant's run of work), `back` (the list's address); see below |
@@ -232,8 +232,9 @@ A change users see updates its manual page in the same commit, as it updates the
 
 | Method | Path                  | Description                                     |
 |--------|-----------------------|-------------------------------------------------|
-| GET    | `/updates`            | Updates: what is new for you, a section a kind: the pages that mention you, the pages you watch that changed, and its Tasks section, which is the task app with the tasks that have news (Updates in `docs/spec/navigation.md`); without users, in sharing mode and for a visitor a redirect to `/` |
-| POST   | `/updates/read`       | Every mention of you on a page and every watched page's news is read (Mark all read on Updates; Mentions on pages in `docs/spec/navigation.md`): your own, no commit; 204, or 404 for who has no Updates |
+| GET    | `/updates`            | Updates: what is new for you, a section a kind: the pages that mention you, the pages you watch that changed, and its Tasks section, which is the task app with the tasks that have news (Updates in `docs/spec/navigation.md`); without users, in sharing mode and for a visitor a redirect to `/`. With `?rows=1` the mentions' and the watched pages' sections alone, as HTML without the page around them (an open Updates asks for them again) |
+| POST   | `/updates/read`       | The mentions of you on the pages named (`mention`, once a page) and the news of the watched pages named (`watched`) are read, without the pages opened (Mark read on Updates); with none named, every mention and every watched page's news (Mark all read). Your own, no commit; 204, or 404 for who has no Updates |
+| POST   | `/updates/unread`     | The mentions (`mention`) and watched pages (`watched`) named are news again, as they were (Mark unread and Undo on Updates): only what `/updates/read` read, within a day; anything else is left as it is. 204, or 404 for who has no Updates |
 | GET    | `/tasks`              | The built-in tasks page (`tasksPage()`): every open task, or a list, the Inbox or My tasks; see The tasks page, below |
 | POST   | `/tasks/rename`       | Rename a task tag (fields `tag`, `new_name`, `merge`; the Rename tag… dialog of `/tasks?tag=<tag>`, Renaming a tag in `docs/spec/tasks.md`); see below |
 | POST   | `/tasks/new-list`     | Make a task list, pinned for who makes it (fields `name`, `for`: empty for everyone, `group:<g>` for a group of theirs, `private`; `pin`: `0` leaves it unpinned); see below |

@@ -1,55 +1,67 @@
 {{- /* /updates: Updates (updates.go; Updates in docs/spec/navigation.md):
-    what is new for whoever is signed in, a section a kind. Mentions on
-    pages: a row a page that names the user since they last opened it
-    (mentions.go), which leads to the place. Pages you watch: a row a
-    watched page someone else changed since they last looked (watch.go),
-    which leads to the page, and to what the change did. Tasks: the task app
-    in its Updates mode, as a page embeds it (the cards, what happened on
-    each, Mark read). Mark all read is the page's, beside its heading, for
-    all three: js/updates.js reads the rows, js/taskrender.js the tasks'
-    news, and it shows while any has some. */ -}}
+    what is new for whoever is signed in, a section a kind, and only the
+    kinds that have something. Mentions on pages: a row a page that names
+    the user since they last opened it (mentions.go), with what the text
+    says there. Pages you watch: a row a watched page others changed since
+    they last looked (watch.go), with who and how often, and what all of it
+    did. Tasks: the task app in its Updates mode, as a page embeds it (the
+    cards, what happened on each). A row or a card is read by opening it,
+    or by its Mark read, which Mark unread takes back; Mark all read is the
+    page's, beside its heading, for all three, and becomes Undo. With
+    nothing new the page says so in a line. js/updates.js keeps all of it
+    (the counts, which sections show, the button) and asks for the rows
+    again (the template updates_rows, GET /updates?rows=1) when the bell's
+    number says they changed. */ -}}
 {{define "body"}}
 {{.BreadcrumbHTML}}
-<div class="sheet updates-page">
+<div class="sheet updates-page" data-task-news="{{.TaskNews}}">
 <header class="page-header"><h1>Updates</h1>
 <div class="page-header-actions"><button type="button" class="btn" id="updates-read-btn" title="Mark every update as read"{{if not .Unread}} hidden{{end}}>Mark all read</button></div>
 </header>
 <article class="page-content">
-<p class="tasks-list-home tasks-updates-line">What is new for you. Opening something marks it read.</p>
-<section class="updates-section updates-mentions" aria-labelledby="updates-mentions-h">
-<h2 id="updates-mentions-h">Mentions on pages</h2>
-{{- if .Mentions}}
-<ul class="updates-list">
-{{- range .Mentions}}
-<li class="updates-row updates-mention"><a class="updates-row-page" href="{{.Href}}">{{.Title}}</a> <span class="updates-row-what"><strong>{{.By}}</strong> mentioned you</span> <time class="updates-row-when" datetime="{{.At.Format "2006-01-02T15:04:05Z07:00"}}">{{.At.Format "Jan 2 15:04"}}</time></li>
-{{- end}}
-</ul>
-{{- else}}
-<p class="updates-section-line updates-none">Nobody mentioned you on a page since you last looked. Write @name on a page to tell someone.</p>
-{{- end}}
-</section>
-{{- if .Watches}}
-<section class="updates-section updates-watched" aria-labelledby="updates-watched-h">
-<h2 id="updates-watched-h">Pages you watch</h2>
-{{- if .Watched}}
-<ul class="updates-list">
-{{- range .Watched}}
-<li class="updates-row updates-watch"><a class="updates-row-page" href="{{.Href}}">{{.Title}}</a> <span class="updates-row-what">{{if .By}}<strong>{{.By}}</strong> changed it{{else}}changed{{end}}</span> <time class="updates-row-when" datetime="{{.At.Format "2006-01-02T15:04:05Z07:00"}}">{{.At.Format "Jan 2 15:04"}}</time> <a class="updates-row-diff" href="{{.DiffHref}}">What changed</a></li>
-{{- end}}
-</ul>
-<p class="updates-section-line updates-more"><a href="/changes?watched=1">Every change to what you watch</a></p>
-{{- else if .Watching}}
-<p class="updates-section-line updates-none">Nothing you watch changed since you last looked. <a href="/changes?watched=1">Every change to what you watch</a></p>
-{{- else}}
-<p class="updates-section-line updates-none">You watch no page. <strong>Watch</strong> in a page's menu tells you here when someone else changes it.</p>
-{{- end}}
-</section>
-{{- end}}
-<section class="updates-section updates-tasks" aria-labelledby="updates-tasks-h">
-<h2 id="updates-tasks-h">Tasks</h2>
-<p class="updates-section-line">What others did on your tasks: one given to you, a comment, a mention, one closed.</p>
+<p class="updates-clear" id="updates-clear"{{if .Any}} hidden{{end}}>You're all caught up.</p>
+<div id="updates-rows">{{template "updates_rows" .}}</div>
+<section class="updates-section updates-tasks" data-kind="tasks" aria-labelledby="updates-tasks-h"{{if not .TaskNews}} hidden{{end}}>
+<h2 id="updates-tasks-h">Tasks <span class="updates-count"{{if not .TaskNews}} hidden{{end}}>{{.TaskNews}}</span></h2>
 {{.TasksHTML}}
 </section>
+<footer class="updates-about">
+<p>Here is what is new for you: a page that names you (someone wrote <strong>@{{.Shell.User}}</strong>){{if .Watches}}, a page you watch that someone else changed,{{end}} and what others did on your tasks (one given to you, a comment, a mention, one closed). Opening something marks it read.</p>
+{{- if .Watches}}
+{{- if .Watching}}
+<p>You watch {{.Watching}} {{if eq .Watching 1}}page or folder{{else}}pages and folders{{end}}: <a href="/changes?watched=1">Every change to what you watch</a></p>
+{{- else}}
+<p>You watch no page yet: <strong>Watch</strong> in a page's menu tells you here when someone else changes it.</p>
+{{- end}}
+{{- end}}
+</footer>
 </article>
 </div>
+{{end}}
+
+{{- /* The page's own rows: the mentions and the watched pages, a section
+    each, hidden while it has no row. A row: the page (the whole row leads
+    there), its folder, what happened, when, Mark read, and under it what
+    was written. */ -}}
+{{define "updates_rows"}}
+<section class="updates-section updates-mentions" data-kind="mention" aria-labelledby="updates-mentions-h"{{if not .Mentions}} hidden{{end}}>
+<h2 id="updates-mentions-h">Mentions on pages <span class="updates-count"{{if not .Mentions}} hidden{{end}}>{{len .Mentions}}</span></h2>
+<ul class="updates-list">
+{{- range .Mentions}}
+<li class="updates-row updates-mention" data-kind="mention" data-slug="{{.Slug}}"><a class="updates-row-page" href="{{.Href}}">{{.Title}}</a>{{with .Folder}} <span class="updates-row-folder" title="The folder it is in">{{.}}</span>{{end}} <span class="updates-row-what"><strong>{{.By}}</strong> mentioned you</span> <time class="updates-row-when" datetime="{{.At.Format "2006-01-02T15:04:05Z07:00"}}" title="{{.At.Format "Jan 2, 2006 15:04"}}">{{.Ago}}</time> <span class="updates-row-actions"><button type="button" class="updates-row-read" title="Mark as read, without opening the page">Mark read</button></span>
+{{- with .Said}}<p class="updates-row-said">{{.}}</p>{{end}}</li>
+{{- end}}
+</ul>
+</section>
+{{- if .Watches}}
+<section class="updates-section updates-watched" data-kind="watched" aria-labelledby="updates-watched-h"{{if not .Watched}} hidden{{end}}>
+<h2 id="updates-watched-h">Pages you watch <span class="updates-count"{{if not .Watched}} hidden{{end}}>{{len .Watched}}</span></h2>
+<ul class="updates-list">
+{{- range .Watched}}
+<li class="updates-row updates-watch" data-kind="watched" data-slug="{{.Slug}}"><a class="updates-row-page" href="{{.Href}}">{{.Title}}</a>{{with .Folder}} <span class="updates-row-folder" title="The folder it is in">{{.}}</span>{{end}} <span class="updates-row-what">{{if .By}}<strong>{{.By}}</strong> changed it{{else}}changed{{end}}{{if gt .Changes 1}} · {{.Changes}} changes{{end}}</span> <time class="updates-row-when" datetime="{{.At.Format "2006-01-02T15:04:05Z07:00"}}" title="{{.At.Format "Jan 2, 2006 15:04"}}">{{.Ago}}</time> <span class="updates-row-actions"><a class="updates-row-diff" href="{{.DiffHref}}"{{if gt .Changes 1}} title="Everything that changed since you last looked"{{end}}>What changed</a> <button type="button" class="updates-row-read" title="Mark as read, without opening the page">Mark read</button></span></li>
+{{- end}}
+</ul>
+<p class="updates-section-line updates-more" data-more="{{.WatchedMore}}"{{if not .WatchedMore}} hidden{{end}}>{{if .WatchedMore}}And {{.WatchedMore}} more: <a href="/changes?watched=1">every change to what you watch</a>{{end}}</p>
+</section>
+{{- end}}
 {{end}}

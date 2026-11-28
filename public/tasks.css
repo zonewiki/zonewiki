@@ -1197,10 +1197,17 @@ body:has(.tasks-selbar:not([hidden])) .raw-toast { bottom: 5.5rem; }
 .tasks-app[data-init-updates] [id^="task-add-btn"], .tasks-app[data-init-updates] .tasks-footer { display: none; }
 #updates-read-btn[hidden] { display: none; }
 .task-item.task-update.task-closed { opacity: 1; }   /* news that a task was closed is as loud as any */
-.task-item.task-update.task-read { opacity: .6; }
+.task-item.task-update.task-read > :not(.task-news) { opacity: .6; }
+.task-item.task-update.task-read .task-news > :not(.task-read-btn) { opacity: .6; }
 .task-new.task-news-read { background: none; color: var(--muted); box-shadow: inset 0 0 0 1px var(--border); }
-.task-read-btn { font: inherit; font-size: .72rem; padding: .05rem .4rem; border: 1px solid var(--border); border-radius: 3px; background: none; color: var(--muted); cursor: pointer; white-space: nowrap; }
-.task-read-btn:hover { color: var(--fg); border-color: var(--muted); }
+/* Mark read, Mark unread: at the right end of the line that says what
+   happened (the button's look is the rows': style.css). */
+.task-news .task-read-btn { margin-left: auto; }
+/* A few cards need no filter (js/updates.js: data-few), and Updates has
+   nothing else in the band above the cards; the cards are a section of
+   the page, with no rule under them. */
+.updates-tasks[data-few] .tasks-header { display: none; }
+.updates-tasks .tasks-app .tasks-list { border-bottom: 0; padding-bottom: 0; margin-top: .4rem; }
 /* What happened, on a line of its own under the card's line: all of it
    since you last looked, when the latest was, and what the latest comment
    says (two lines at most; the task has it whole). A row of the card's grid
@@ -1212,11 +1219,11 @@ body:has(.tasks-selbar:not([hidden])) .raw-toast { bottom: 5.5rem; }
   grid-template-areas: "check title tags . dates actions" ". news news news news news";
   padding-bottom: .35rem;
 }
-.task-news { grid-area: news; min-width: 0; font-size: .82rem; line-height: 1.4; }
+.task-news { grid-area: news; min-width: 0; font-size: .82rem; line-height: 1.4; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .5rem; }
 .task-news-what { color: var(--link); font-weight: 600; }
-.task-news-when { color: var(--muted); margin-left: .5rem; white-space: nowrap; }
+.task-news-when { color: var(--muted); white-space: nowrap; }
 .task-news-comment {
-  margin-top: .1rem; padding-left: .5rem; color: var(--fg);
+  flex: 1 0 100%; margin-top: .1rem; padding-left: .5rem; color: var(--fg);
   border-left: 2px solid color-mix(in srgb, var(--link) 45%, var(--border));
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
   overflow-wrap: anywhere;

@@ -75,13 +75,17 @@ Nothing shows when there's nothing to say.
 ## Updates
 
 In a wiki with users, the **bell** at the top right, beside the search, says how many things are new for you, on every page.
-Click it to open **Updates**, the page that lists them:
+Click it, or press `g` then `u`, to open **Updates**, the page that lists them.
+It shows only the kinds of news there are, each heading with how many are unread:
 
-- **Mentions on pages**: the pages where someone wrote your name ([Mentioning someone](writing.md#mentioning-someone)). Click one to go to the place.
-- **Pages you watch**: the pages you watch that someone else changed ([Watching pages](history.md#watching-pages)), each with **What changed**.
+- **Mentions on pages**: the pages where someone wrote your name ([Mentioning someone](writing.md#mentioning-someone)), each with the line that names you. Click a row to go to the place.
+- **Pages you watch**: the pages you watch that others changed ([Watching pages](history.md#watching-pages)), each with who changed it and how often. **What changed** shows everything since you last looked, in one view.
 - **Tasks**: every task with news, such as one given to you, a comment or a mention ([News about your tasks](tasks.md#news-about-your-tasks)).
 
-Opening something marks it read, and **Mark all read** beside the heading clears everything.
+Opening something marks it read.
+**Mark read** at the right of a row or card reads it without opening it; it stays where it was, dimmed, until you leave the page, and **Mark unread** makes it news again.
+**Mark all read** beside the heading clears everything, and then says **Undo**, which brings it all back.
+When nothing is new, the page says **You're all caught up.**
 
 The Tasks pill goes to **My tasks**: your own tasks, and the shared ones assigned to you.
 Once you open another list on the Tasks page, the pill brings you back to that list instead, until you close the browser.
@@ -105,6 +109,7 @@ Where it says `g` then `h`, press the two keys one after the other.
 | `g` then `n` | Go to Notes |
 | `g` then `t` | Go to Tasks (My tasks, or the list you were on last) |
 | `g` then `a` | Go to All tasks |
+| `g` then `u` | Go to Updates (with users) |
 | `g` then `p` | Go to your private home (with users) |
 | `g` then `g` | Go to your group's home (with users, in a group) |
 | `c` then `n` | New note |
