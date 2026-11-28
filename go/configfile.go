@@ -603,6 +603,10 @@ var (
 	waiting    *Settings // a change waiting for the requests running; the newest
 	waits      int       // the waits begun (betweenRequests): which one is current
 	drainWait  = 10 * time.Second
+	// draining: the waits running, each until it put its change in effect
+	// (or another did): a test's wiki is put back only after them, since
+	// what a change does besides (tookSettings) reads cfg.
+	draining sync.WaitGroup
 )
 
 func beginRequest() {
@@ -655,7 +659,9 @@ func betweenRequests(s *Settings) {
 	if already {
 		return
 	}
+	draining.Add(1)
 	go func() {
+		defer draining.Done()
 		timer := time.AfterFunc(drainWait, func() {
 			flightMu.Lock()
 			flightDone.Broadcast()

@@ -48,7 +48,7 @@ func testWiki(t testing.TB, pages map[string]string) {
 	current.Store(s)
 	// A pack a commit of the test started (packSoon) ends in this wiki, not
 	// in whatever cfg names next, and before the folder goes.
-	t.Cleanup(func() { packed(10 * time.Second); cfg = old; current.Store(oldSettings) })
+	t.Cleanup(func() { packed(10 * time.Second); draining.Wait(); cfg = old; current.Store(oldSettings) })
 }
 func TestWikilinks(t *testing.T) {
 	testWiki(t, nil)
