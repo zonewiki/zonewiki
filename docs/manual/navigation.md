@@ -78,7 +78,7 @@ In a wiki with users, the **bell** at the top right, beside the search, says how
 Click it, or press `g` then `u`, to open **Updates**, the page that lists them.
 It shows only the kinds of news there are, each heading with how many are unread:
 
-- **Mentions on pages**: the pages where someone wrote your name ([Mentioning someone](writing.md#mentioning-someone)), each with the line that names you. Click a row to go to the place.
+- **Mentions on pages**: the pages where someone wrote your name ([Mentioning someone](writing.md#mentioning-someone)), each with the line that names you, and the pages someone wants you to see ([Telling someone about a page](writing.md#telling-someone-about-a-page)), with the line they wrote. Click a row to go to the place.
 - **Pages you watch**: the pages you watch that others changed ([Watching pages](history.md#watching-pages)), each with who changed it and how often. **What changed** shows everything since you last looked, in one view.
 - **Tasks**: every task with news, such as one given to you, a comment or a mention ([News about your tasks](tasks.md#news-about-your-tasks)).
 

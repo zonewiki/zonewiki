@@ -812,14 +812,16 @@ func buildDeleteDialog(slug, title string) template.HTML {
 // Append to page.
 type pageMenuView struct {
 	Slug, Title             string
-	Git                     bool   // History
-	Quicknote               bool   // a note: Move to wiki…, Append to page…
-	Renamable               bool   // Rename…, Delete…
-	Watches                 bool   // Watch or Unwatch: the reader can watch pages
-	Watching                bool   // and watches this one
-	WatchedBy               string // the watched folder it is in, "" for none
-	Discuss                 bool   // Discuss…: a task about the page, for who reads it (mayDiscuss)
-	Group                   string // the group whose page it is, "" for everyone's: what Discuss… says of a list more people see
+	Git                     bool        // History
+	Quicknote               bool        // a note: Move to wiki…, Append to page…
+	Renamable               bool        // Rename…, Delete…
+	Watches                 bool        // Watch or Unwatch: the reader can watch pages
+	Watching                bool        // and watches this one
+	WatchedBy               string      // the watched folder it is in, "" for none
+	Discuss                 bool        // Discuss…: a task about the page, for who reads it (mayDiscuss)
+	Group                   string      // the group whose page it is, "" for everyone's: what Discuss… says of a list more people see
+	TellNames               []string    // Tell…: who else reads the page and can be told of it (tell.go)
+	TellGroups              []tellGroup // and the reader's groups with some of them in
 	RenameError, RenameName string
 	RenameAsk               string        // a rename to other readers, asked first: what it would do (the form then confirms RenameName)
 	SharedTarget            string        // Make shared…: where the private page would go ("": not offered, or there are several places)
@@ -845,6 +847,9 @@ func pageMenu(rq *Req, slug, title, renameError, promoteError, appendError, rena
 		m.WatchedBy = w.folderOf(slug)
 	}
 	m.Discuss, m.Group = mayDiscuss(rq, slug), placeOf(slug).group()
+	if !rq.sharing && !isQuicknote(slug) {
+		m.TellNames, m.TellGroups = tellables(rq.who(), slug)
+	}
 	// A private page with nowhere to go but to everyone keeps the plain
 	// Make shared…; with groups to go to, or from a group's folder, Share….
 	if targets := shareTargets(rq.who(), slug); len(targets) == 1 && targets[0].Group == "" && placeOf(slug).kind == ofUser {

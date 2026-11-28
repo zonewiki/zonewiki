@@ -22,6 +22,7 @@ func updatesRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /updates/read", updatesReadRoute)
 	mux.HandleFunc("POST /updates/unread", updatesUnreadRoute)
 	mux.HandleFunc("GET /api/mentionable", mentionableRoute)
+	mux.HandleFunc("POST /tell/{slug...}", tellRoute)
 }
 
 // updatesView: the page (updates.html).

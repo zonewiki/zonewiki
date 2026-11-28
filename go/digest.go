@@ -391,7 +391,14 @@ func (d digest) mail(s *Settings) (subject, body string) {
 				fmt.Fprintf(&b, "\n  and %d more\n", len(d.Mentions)-i)
 				break
 			}
-			b.WriteString("\n  " + oneLine(m.Title) + "\n  " + m.By + " mentioned you\n")
+			if m.Told {
+				b.WriteString("\n  " + oneLine(m.Title) + "\n  " + m.By + " wants you to see this\n")
+				if m.Note != "" {
+					b.WriteString("  “" + m.Note + "”\n")
+				}
+			} else {
+				b.WriteString("\n  " + oneLine(m.Title) + "\n  " + m.By + " mentioned you\n")
+			}
 			link(m.Href)
 		}
 		if d.OlderMentions > 0 {

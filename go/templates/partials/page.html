@@ -58,6 +58,8 @@
 {{- else if .Watches}}<form method="post" action="/watch" class="page-menu-form menu-watch"><input type="hidden" name="page" value="{{.Slug}}"><input type="hidden" name="on" value="{{if .Watching}}0{{else}}1{{end}}"><button type="submit" role="menuitem">{{if .Watching}}Unwatch{{else}}Watch{{end}}</button></form>{{end}}
 {{- /* Discuss…: a task that links to the page, in a list its readers see (mayDiscuss; js/pagemenu.js). */ -}}
 {{- if .Discuss}}<button type="button" role="menuitem" data-action="discuss" data-page="{{.Slug}}" data-title="{{.Title}}" data-group="{{.Group}}">Discuss…</button>{{end}}
+{{- /* Tell…: others who read the page are told that the reader wants them to see it (tell.go). */ -}}
+{{- if .TellNames}}<button type="button" role="menuitem" data-action="tell">Tell…</button>{{end}}
 {{- if .Quicknote}}<button type="button" role="menuitem" data-action="promote">Move to wiki…</button><button type="button" role="menuitem" data-action="append">Append to page…</button>{{end}}
 {{- if .SharedTarget}}<button type="button" role="menuitem" data-action="privacy">Make shared…</button>{{end -}}
 {{- if .ShareTargets}}<button type="button" role="menuitem" data-action="privacy">Share…</button>{{end -}}
@@ -67,6 +69,24 @@
 <datalist id="wiki-pages">{{range .WikiPages}}<option value="{{.Slug}}">{{.Title}}</option>{{end}}</datalist>
 {{- template "promote_dialog" .}}
 {{- template "append_dialog" .}}
+{{- end}}
+{{- if .TellNames}}
+{{- /* Tell…: who of those who read the page, and which of the reader's
+    groups (each member who reads it), with a line to them. Posts to
+    /tell/<slug>; the page then says who was told (js/pagemenu.js). The
+    fields are pills (js/namepick.js), without JavaScript text. */}}
+<dialog id="page-tell-dialog" class="modal"><p class="modal-label">Tell someone</p>
+<p class="modal-desc">They see on their Updates that you want them to see “{{.Title}}”, and get a mail if they asked for one. Nothing is written into the page.</p>
+<form method="post" action="{{url "tell" .Slug}}" class="tell-form">
+<datalist id="tell-people">{{range .TellNames}}<option value="{{.}}">{{end}}</datalist>
+<label class="promote-field">People<input type="text" name="user" id="tell-people-field" list="tell-people" data-pick="users" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="anna, bo"></label>
+{{- if .TellGroups}}
+<datalist id="tell-groups">{{range .TellGroups}}<option value="{{.Name}}">{{range $j, $w := .Who}}{{if $j}}, {{end}}{{$w}}{{end}}</option>{{end}}</datalist>
+<label class="promote-field">Groups<input type="text" name="group" list="tell-groups" data-pick="groups" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="everyone in it who reads the page"></label>
+{{- end}}
+<label class="promote-field">A line to them<textarea name="note" rows="2" maxlength="500" placeholder="(optional)"></textarea></label>
+<p class="rename-error tell-error" role="alert" hidden>Name someone to tell.</p>
+<div class="modal-actions"><button type="submit" class="btn btn-primary">Tell</button><button type="button" class="btn" id="page-tell-cancel">Cancel</button></div></form></dialog>
 {{- end}}
 {{- if .SharedTarget}}
 <dialog id="page-privacy-dialog" class="modal"><p class="modal-label">Make shared</p>

@@ -1605,3 +1605,55 @@ def test_follow_list_tells_of_every_task_and_one_can_be_unfollowed(alice):
     expect(modal.locator("#task-edit-follow-btn")).to_have_text("Follow")
     modal.locator("#task-edit-follow-btn").click()
     expect(modal.locator("#task-edit-followers")).to_have_text("👁 Followed by you (with #team)")
+
+
+def test_tell_tells_someone_of_a_page(alice, new_page):
+    """Tell… in a page's menu: bob picked as a pill, a line to him; the page
+    says who was told, and bob's Updates says alice wants him to see it."""
+    assert alice.request.post("/edit/roadmap", form={"content": "# Roadmap\n\nQ1.\n"}).ok
+    alice.goto("/page/roadmap")
+    alice.locator(".page-header .page-menu-btn").click()
+    alice.get_by_role("menuitem", name="Tell…").click()
+    dialog = alice.locator("#page-tell-dialog")
+    expect(dialog).to_be_visible()
+    # Nobody named: not sent.
+    dialog.get_by_role("button", name="Tell", exact=True).click()
+    expect(dialog.locator(".tell-error")).to_be_visible()
+    dialog.locator(".pick-input").fill("bo")
+    dialog.locator(".pick-input").press("Enter")
+    expect(dialog.locator(".pick-pills")).to_contain_text("bob")
+    dialog.locator("textarea[name=note]").fill("Have a look")
+    dialog.get_by_role("button", name="Tell", exact=True).click()
+    expect(alice.locator(".task-undo-toast")).to_have_text(re.compile("Told bob"))
+    expect(alice).to_have_url(re.compile(r"/page/roadmap$"))
+    bob = new_page()
+    bob.request.post("/login", form={"username": "bob", "password": "pw"})
+    bob.goto("/updates")
+    row = bob.locator(".updates-mention")
+    expect(row.locator(".updates-row-what")).to_have_text("alice wants you to see this")
+    expect(row.locator(".updates-row-said")).to_have_text("Have a look")
+
+
+def test_tell_on_a_task_starts_a_comment_naming_someone(alice):
+    """Tell… in a shared task's menu opens its comment field with @ typed:
+    the names are offered, and the comment that names bob tells him."""
+    new(alice, "Shared work")
+    alice.goto("/tasks?view=open&group=none")
+    card(alice, "Shared work").locator(".task-title").click(button="right")
+    alice.get_by_role("menuitem", name="Tell…").click()
+    field = alice.locator("#task-edit-comment")
+    expect(field).to_be_focused()
+    expect(field).to_have_value("@")
+    items = alice.locator(".wikilink-ac-item")
+    expect(items.first).to_be_visible()
+    alice.keyboard.type("bo")
+    expect(items).to_have_text(["@bob"])
+    alice.keyboard.press("Enter")
+    alice.keyboard.type("have a look")
+    alice.locator("#task-edit-comment-add").click()
+    wait_until(alice, lambda: any("@bob have a look" in c["text"] for c in task(alice, "Shared work").get("comments", [])))
+    # A private task names nobody: no Tell….
+    new(alice, "Mine alone", list=None)
+    alice.goto("/tasks?mine=1&view=open&group=none")
+    card(alice, "Mine alone").locator(".task-title").click(button="right")
+    expect(alice.get_by_role("menuitem", name="Tell…")).to_have_count(0)

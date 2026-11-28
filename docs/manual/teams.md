@@ -33,7 +33,7 @@ Zonewiki mails you only what you ask for, and only at an address you confirmed.
 Where your wiki sends mail, open the user menu, **Settings**, then the **Notifications** tab.
 Under **Mail me when**, tick what you want and click **Save**:
 
-- **Mentions**: someone mentions me (@name), on a page or in a task ([Mentioning someone](writing.md#mentioning-someone)).
+- **Mentions**: someone mentions me (@name), on a page or in a task ([Mentioning someone](writing.md#mentioning-someone)), or wants me to see a page ([Telling someone about a page](writing.md#telling-someone-about-a-page)).
 - **Tasks**: a task is given to me, someone comments on a task I have, gave or follow ([News about your tasks](tasks.md#news-about-your-tasks)).
 - **Each morning**: one mail when the day starts, with what is new on your tasks, which pages mention you, which of [the pages you watch](history.md#watching-pages) changed, and what is due today.
   A morning with nothing new sends nothing.

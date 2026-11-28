@@ -34,6 +34,7 @@ The ⋯ button (`.page-menu-btn`) opens the menu `#page-menu` (`page_menu` in `t
 | **History** | git only | the page's history (Version history) |
 | **Print…** | always | the browser's print dialog (see Print and PDF) |
 | **Discuss…** | with users, on a page others read, for who may make tasks | a new task that links to the page (Discussing a page in `docs/spec/tasks.md`) |
+| **Tell…** | with users, on a page someone else reads | the `#page-tell-dialog`: tell them you want them to see it (Telling someone about a page in `docs/spec/navigation.md`) |
 | **Move to wiki…**, **Append to page…** | notes only | see Notes in `docs/spec/navigation.md` |
 | **Rename…** | not for `index` | a dialog, `#page-rename-dialog` (see Rename in `docs/spec/editor.md`) |
 | **Delete…** | not for `index` | the `#page-delete-dialog` confirmation, also Ctrl+Delete |

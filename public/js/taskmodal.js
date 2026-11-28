@@ -1046,7 +1046,11 @@ function openEditModal(taskId, opts) {
     if (seen && app.modal.open && document.getElementById('task-edit-id' + app.sfx).value === seen.id) renderHistory(seen);
   });
   fitNotes();
-  if (task && opts?.focusComment) openCommentBox();
+  if (task && opts?.tell) {
+    // Tell…: a comment that starts with @, the names offered at once.
+    openCommentBox(null, '@');
+    commentInput.dispatchEvent(new Event('input', { bubbles: true }));
+  } else if (task && opts?.focusComment) openCommentBox();
   else (batchTitles ? editTagsInput : app.titleInput).focus();
 }
 

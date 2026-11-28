@@ -182,6 +182,7 @@ func importedWatch(raw []byte) string {
 		if out.Mentions == nil {
 			out.Mentions = map[string]pageMention{}
 		}
+		m.Note = tellNote(m.Note)
 		out.Mentions[slug] = m
 	}
 	if out.empty() {

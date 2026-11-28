@@ -39,7 +39,7 @@
 <h2 id="updates-mentions-h">Mentions on pages <span class="updates-count"{{if not .Mentions}} hidden{{end}}>{{len .Mentions}}</span></h2>
 <ul class="updates-list">
 {{- range .Mentions}}
-<li class="updates-row updates-mention" data-kind="mention" data-slug="{{.Slug}}"><a class="updates-row-page" href="{{.Href}}">{{.Title}}</a>{{with .Folder}} <span class="updates-row-folder" title="The folder it is in">{{.}}</span>{{end}} <span class="updates-row-what"><strong>{{.By}}</strong> mentioned you</span> <time class="updates-row-when" datetime="{{.At.Format "2006-01-02T15:04:05Z07:00"}}" title="{{.At.Format "Jan 2, 2006 15:04"}}">{{.Ago}}</time> <span class="updates-row-actions"><button type="button" class="updates-row-read" title="Mark as read, without opening the page">Mark read</button></span>
+<li class="updates-row updates-mention" data-kind="mention" data-slug="{{.Slug}}"><a class="updates-row-page" href="{{.Href}}">{{.Title}}</a>{{with .Folder}} <span class="updates-row-folder" title="The folder it is in">{{.}}</span>{{end}} <span class="updates-row-what"><strong>{{.By}}</strong> {{if .Told}}wants you to see this{{else}}mentioned you{{end}}</span> <time class="updates-row-when" datetime="{{.At.Format "2006-01-02T15:04:05Z07:00"}}" title="{{.At.Format "Jan 2, 2006 15:04"}}">{{.Ago}}</time> <span class="updates-row-actions"><button type="button" class="updates-row-read" title="Mark as read, without opening the page">Mark read</button></span>
 {{- with .Said}}<p class="updates-row-said">{{.}}</p>{{end}}</li>
 {{- end}}
 </ul>

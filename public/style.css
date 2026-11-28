@@ -933,6 +933,7 @@ main > .sheet > h2 { font-family: var(--serif); font-size: 1.45rem; font-weight:
 #modal-filter,
 .modal input[type="text"],
 .modal select,
+.modal textarea,
 .login-form input {
   padding: .5rem .75rem;
   border: 1px solid var(--border);
@@ -948,6 +949,7 @@ main > .sheet > h2 { font-family: var(--serif); font-size: 1.45rem; font-weight:
 #modal-filter:focus,
 .modal input[type="text"]:focus,
 .modal select:focus,
+.modal textarea:focus,
 .login-form input:focus { border-color: var(--link); }
 
 /* ── New page form ─────────────────────────────────────────────────────────── */
@@ -2425,6 +2427,12 @@ body.editor-page main {
 /* Move to wiki (a note's ⋯ menu) */
 .promote-field { display: flex; flex-direction: column; gap: .25rem; font-size: .8rem; color: var(--muted); }
 .promote-check { display: flex; align-items: center; gap: .4rem; font-size: .875rem; }
+/* Tell… (a page's ⋯ menu): who, and a line to them. */
+.tell-form { display: flex; flex-direction: column; gap: .6rem; }
+.tell-form textarea { font: inherit; font-size: .95rem; resize: vertical; }
+/* A name field in a dialog: the box is the field, its input has no frame of its own. */
+.modal .pick { padding: .35rem .5rem; }
+.modal .pick .pick-input { border: 0; padding: .1rem .2rem; font-size: .95rem; }
 /* New list…, Make shared…: who sees a list (a select beside its word, For). */
 .list-for-field { display: flex; align-items: center; gap: .5rem; font-size: .875rem; margin-top: .5rem; }
 .list-for-field > select { flex: 1; min-width: 0; }

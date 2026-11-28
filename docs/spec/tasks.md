@@ -886,7 +886,8 @@ Its rows are in groups with a line between them, the same groups in the same ord
 | What ends it | Won't do | an open task | Won't do and Skip |
 | | Reopen | a closed task | Opens it again |
 | | Delete for good… | a closed task you may delete | Deleting a task for good |
-| Its link | Copy link | every task | A task's link |
+| Its link | Tell… | with users, a shared task, not a viewer | The task's dialog, its comment field open with `@` typed: who the comment names is told (Mentions) |
+| | Copy link | every task | A task's link |
 
 **Start** is one row: the word, then its dates as small buttons side by side (named Start today, Start tomorrow, Pick start date… and Unplan for a screen reader and in their tooltips).
 **Due date…** is one row and no such row of buttons: a deadline is set far less often than a start, and a card without one shows its ⏰ only under the pointer, so the menu is where it is always found.

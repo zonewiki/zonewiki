@@ -48,6 +48,11 @@ function openTaskMenu(id, anchor, at) {
   // followed with it.
   const follow = document.body.dataset.users === '1' && !task.private && !!people.me &&
     ((task.followers || []).includes(people.me) || people.listSince(task) ? ['unfollow', 'Unfollow'] : ['follow', 'Follow']);
+  // Tell…: a shared task's comment field, opened with @ typed, so that who
+  // is named there is told (Mentions in docs/spec/tasks.md). Not a viewer's:
+  // a viewer writes no comment.
+  const tell = document.body.dataset.users === '1' && !task.private && !!people.me && !document.body.dataset.viewer &&
+    ['tell', 'Tell…'];
   const mayDelete = document.body.dataset.users !== '1' || document.body.dataset.admin === '1' ||
     task.private || !task.created_by || task.created_by === people.me;
   // Groups, the same ones in the same order on every task, so a row is
@@ -82,7 +87,7 @@ function openTaskMenu(id, anchor, at) {
       ['reopen', 'Reopen'],
       mayDelete && ['delete', 'Delete for good…'],
     ],
-    [['copylink', 'Copy link']],
+    [tell, ['copylink', 'Copy link']],
   ]);
   showMenu(plainTitle(task.title), items, action => runTaskAction(task, action, anchor), anchor, at);
 }
@@ -177,6 +182,7 @@ function runTaskAction(task, action, anchor) {
   const id = task.id;
   switch (action) {
     case 'edit':     app.openEditModal(id); break;
+    case 'tell':     app.openEditModal(id, { tell: true }); break;
     case 'today':    app.startOn([id], dateOffset(0)); break;
     case 'tomorrow': app.startOn([id], dateOffset(1)); break;
     case 'unplan':   app.startOn([id], null); break;

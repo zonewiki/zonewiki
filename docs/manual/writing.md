@@ -203,6 +203,17 @@ The link takes her to the place where her name is.
 - You can mention a viewer too.
 - Importing notes tells nobody, even where the notes hold names.
 
+### Telling someone about a page
+
+To let people know of a page without writing their names into it, such as a page you just made, open the page's **⋯** menu and choose **Tell…**.
+Type names under **People**, or a group of yours under **Groups**, add a line if you like, and click **Tell**.
+They see on their **Updates** that you want them to see the page, with your line, and get a mail if they asked for mentions ([Notifications](teams.md#notifications)).
+
+- Only people who can read the page are offered; it doesn't share the page with anyone (that is **Share…**: [Moving a page to more or fewer readers](teams.md#moving-a-page-to-more-or-fewer-readers)).
+- A group tells each of its members who can read the page.
+- Nothing is written into the page.
+- On a task, **Tell…** in its **⋯** menu starts a comment with `@`, so you pick who to tell.
+
 ### Callouts
 
 A quote that starts with a marker becomes a coloured box:

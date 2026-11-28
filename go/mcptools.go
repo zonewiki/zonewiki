@@ -805,6 +805,7 @@ var mcpToolTable = map[string]mcpTool{
 	"create_task":      {run: createTaskTool, writes: toolWritesTasks},
 	"update_task":      {run: updateTaskTool, writes: toolWritesTasks},
 	"watch_page":       {run: watchPageTool, writes: toolWritesOwn},
+	"tell":             {run: tellTool, writes: toolWritesOwn}, // what others are told: their watch files, no page
 }
 
 // writeTool: the tool changes the wiki (pages, notes, tasks).

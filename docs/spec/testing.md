@@ -252,6 +252,7 @@ Prefer an API test when the behaviour shows through a route, a Go test when it d
 | `tests/test_task_app_wiring.py` | rendering.md | Guard (above) |
 | `tests/test_task_assignee.py` | tasks.md | A task's assignee through API and MCP, My tasks per user, a shared task kept in a list |
 | `tests/test_task_follow.py` | tasks.md | Following a task and what a follower is told |
+| `tests/test_tell.py` | navigation.md | Telling someone about a page: who is told, a group, no commit, the mail, Updates, refusals, the menu, the tool `tell` |
 | `tests/test_watch.py` | navigation.md | Watching a page and a folder: what is news, looking, the count, a rename followed, what a watch tells of pages not seen, the tool `watch_page` |
 | `tests/test_page_discuss.py` | tasks.md | Discussing a page: who has Discuss… in the page menu, a linked task's comments and its dialog's id, a point seen by its list's readers only, `read_page`'s open tasks |
 | `tests/test_task_notify.py` | tasks.md | The mail about a task given to someone, the news' `seen` |

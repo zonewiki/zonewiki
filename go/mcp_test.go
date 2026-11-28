@@ -116,7 +116,7 @@ func TestMCPToolDefinitions(t *testing.T) {
 			t.Errorf("%s: readOnlyHint %v, but mcpToolTable says it writes %d", name, readOnly, row.writes)
 		}
 	}
-	if len(names) != len(mcpToolTable) || names[0] != "search_wiki" || names[len(names)-1] != "watch_page" {
+	if len(names) != len(mcpToolTable) || names[0] != "search_wiki" || names[len(names)-1] != "tell" {
 		t.Errorf("tools: %q", names)
 	}
 	// Raised from 34000 for rename_page's narrow (2026-11): a move that takes
@@ -134,8 +134,10 @@ func TestMCPToolDefinitions(t *testing.T) {
 	// person watches in the browser, their assistant watches for them.
 	// From 38000 for is: and in: in search_wiki's and search_tasks' query
 	// (2026-11): the search modal's filters by kind and place, at both doors.
+	// From 38100 for tell (2026-11): what a person tells others of a page in
+	// the browser, their assistant tells for them.
 	// tests/test_mcp.py caps what is served (the same list, compact).
-	if len(mcpToolsJSON) > 38100 {
+	if len(mcpToolsJSON) > 39100 {
 		t.Errorf("the definitions grew to %d bytes: every session loads them", len(mcpToolsJSON))
 	}
 }

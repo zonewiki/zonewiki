@@ -30,6 +30,10 @@ type pageMention struct {
 	At  int64  `json:"at"`
 	By  string `json:"by"`
 	Sha string `json:"sha,omitempty"`
+	// Told: By told them of the page with Tell… (tell.go), not by naming
+	// them in its text; Note: the line they wrote with it.
+	Told bool   `json:"told,omitempty"`
+	Note string `json:"note,omitempty"`
 }
 
 // namesIn: the users text names with @name, each once, in the text's
@@ -177,8 +181,12 @@ type shownMention struct {
 	At                    time.Time
 	// On Updates (mentionsShown): the page's title in the place of its
 	// name, the folder it is in, and what the text says where it names the
-	// user.
+	// user (for a page they were told of, the line the teller wrote).
 	Folder, Said string
+	// Told: the teller wants them to see the page (Tell…, tell.go); Note:
+	// the line they wrote with it.
+	Told bool
+	Note string
 }
 
 // Ago: when it was written, as a row says it ("2 hours ago").
@@ -192,7 +200,9 @@ func mentionsShown(user asker) []shownMention {
 		m := &out[i]
 		m.Title, m.Folder = shownTitle(m.Slug)
 		m.At = m.At.In(zone())
-		if text, ok := pageTextNow(m.Slug + ".md"); ok {
+		if m.Told {
+			m.Said = m.Note
+		} else if text, ok := pageTextNow(m.Slug + ".md"); ok {
 			m.Said = mentionSaid(text, user.Name)
 		}
 	}
@@ -248,8 +258,12 @@ func mentionsFor(user asker) []shownMention {
 		if !canSee(user, slug) || !exists(filepath.Join(cfg.Data, filepath.FromSlash(slug+".md"))) {
 			continue
 		}
+		href := mentionHref(slug, user.Name)
+		if m.Told { // the page, not a place in it
+			href = pathURL("page", slug)
+		}
 		out = append(out, shownMention{Slug: slug, Title: mdtext.SlugDisplayName(slug), By: m.By,
-			Href: mentionHref(slug, user.Name), At: time.Unix(m.At, 0)})
+			Href: href, At: time.Unix(m.At, 0), Told: m.Told, Note: m.Note})
 	}
 	sort.Slice(out, func(i, j int) bool {
 		if !out[i].At.Equal(out[j].At) {

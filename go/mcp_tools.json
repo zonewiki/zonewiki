@@ -1236,5 +1236,46 @@
    "idempotentHint": true,
    "openWorldHint": false
   }
+ },
+ {
+  "name": "tell",
+  "title": "Tell someone about a page",
+  "description": "Tell other users, or a group the user is in, that the user wants them to see a page: on their Updates, and by mail if they asked. Only who reads the page; nothing is written into it. Only when the user asks.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "slug": {
+     "type": "string",
+     "description": "The page's slug."
+    },
+    "to": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "User names."
+    },
+    "groups": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "Groups the user is in: each member who reads the page."
+    },
+    "note": {
+     "type": "string",
+     "description": "A line to them, shown with it."
+    }
+   },
+   "required": [
+    "slug"
+   ]
+  },
+  "annotations": {
+   "readOnlyHint": false,
+   "destructiveHint": false,
+   "idempotentHint": false,
+   "openWorldHint": false
+  }
  }
 ]

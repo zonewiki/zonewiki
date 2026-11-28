@@ -39,7 +39,7 @@ modal-content-matches modal-filter modal-page-list modal-preview
 modal-sort modal-unlinked modal-where new new-note-cancel new-note-form
 new-note-title notes-filter notes-filter-count of-groups others
 page-append-cancel page-append-dialog page-delete-cancel
-page-delete-dialog page-for page-menu page-name page-privacy-cancel
+page-delete-dialog page-for page-menu page-name page-privacy-cancel page-tell-cancel page-tell-dialog
 page-privacy-dialog page-promote-cancel page-promote-dialog
 page-rename-cancel page-rename-dialog page-rename-input pick-menu
 present-btn promote-copied promote-folder promote-folders
@@ -48,7 +48,7 @@ rename-cancel rename-input rename-toggle same-name-banner same-name-new
 save-dot search-modal search-mode section-end-char section-file-hash
 section-heading section-idx section-start-char shared-new-banner
 shared-new-keep shared-new-there shortcuts-modal shortcuts-title
-tag-rename-btn tag-rename-cancel tag-rename-dialog tag-rename-input
+tell-groups tell-people tell-people-field tag-rename-btn tag-rename-cancel tag-rename-dialog tag-rename-input
 tag-rename-submit task-add-btn task-closed-link task-cut
 task-deadline-cancel task-deadline-confirm task-deadline-modal
 task-deadline-text task-edit-assignee task-edit-assignee-field

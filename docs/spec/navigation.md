@@ -364,7 +364,7 @@ With users such a view has no Sign out: it is in the menu of the page one comes 
 | The bell | in the top bar, beside the search, on every page and on a phone: `.top-updates`, a link to `/updates` |
 | Its number | how many things are new for you (`updatesCount`), on the bell's corner (`.top-updates-count`); no number when there is nothing, and the bell stays |
 | The page | a section a kind of news, **only the kinds that have some**, each heading with how many of its rows are unread (`.updates-count`); the numbers add up to the bell's |
-| **Mentions on pages** | the pages that name you since you last opened them, the latest first: the page's title (its heading) and the folder it is in, who wrote it, how long ago (the exact time when you point at it), and under them **what the text says where it names you**, a line or two. The row leads to the page, at the name (Mentions on pages, below) |
+| **Mentions on pages** | the pages that name you since you last opened them, the latest first: the page's title (its heading) and the folder it is in, who wrote it, how long ago (the exact time when you point at it), and under them **what the text says where it names you**, a line or two. The row leads to the page, at the name (Mentions on pages, below). A page someone told you of is a row here too: "**anna** wants you to see this", and under it the line she wrote; it leads to the page (Telling someone about a page, below) |
 | **Pages you watch** | the watched pages others changed since you last looked, the latest change first: the page and its folder, who changed it and how often ("bob and carol changed it · 3 changes"; an assistant's change says so), how long ago, and **What changed**: everything since you last looked as one diff, from the version you saw (A diff in `docs/spec/rendering.md`). At most 30 pages are listed, then how many more, with the link to all of them. Without git there is no such section (Watching pages, below) |
 | **Tasks** | the tasks with news for you: the task app in its Updates mode, embedded as a page embeds a task list, so a card is opened, commented and ticked off as anywhere (Updates in `docs/spec/tasks.md`: what a card says, reading one, a task read) |
 | A row | all of it leads to its page, not the title alone (**What changed** and **Mark read** stay their own) |
@@ -418,6 +418,32 @@ Most commits read nothing more for it: only a page whose text has an `@` is comp
 `mentionsFor` is what every door shows: the mentions of pages that are there and that the user sees.
 `mentionableOn` says who a text on a page can name, as its asker may know them: who sees the page (`placeSeers`) and can be told; the chips (`mentionChips`) and the editor's list (`GET /api/mentionable`) ask it.
 Tests: `tests/test_page_mentions.py`, `TestTheMorningsMailHasTheMentions` in `go/digest_test.go`, `test_updates_has_the_pages_that_mention_you` in `tests/e2e/test_task_assignee.py`.
+
+## Telling someone about a page
+
+**Tell…** in a page's ⋯ menu tells other people that you want them to see the page, without writing their names into it: you made a page and want them to know of it.
+Pick people in **People**, and groups of yours in **Groups**, as pills; **A line to them** is optional; **Tell** sends it, and the page says who was told.
+
+| | |
+|---|---|
+| Who can be told | who reads the page and can be told, as for a mention (`mentionableOn`: a viewer too; not one who is disabled or waiting, never yourself). The menu offers only them |
+| A group | a group you are in (`groupsFor`) with someone in it who reads the page: each such member is told. The menu shows who that is |
+| What they are told | as a mention on a page: a row on their Updates ("**anna** wants you to see this", the line under it), a number on their bell, a mail for who ticked **someone mentions me (@name)**, the morning's mail's **Mentions** part ("anna wants you to see this", the line in quotes). The row and the mail lead to the page |
+| Read | as a mention: opening the page, **Mark read**, **Mark all read** (Updates, above) |
+| Nothing of the page | no commit, nothing in its text or its history; told again, the latest telling (or a mention) is what they see, once |
+| The line | on one line, at most 500 characters |
+| Who may | whoever is signed in and reads the page, a viewer too (it changes nothing of the wiki: `viewerWrites`); not in sharing mode, not a visitor, not without users. Your private page, or a note, has nobody else to tell: no **Tell…** |
+| Refused | a name or group that can't be told about the page: nobody is told, and the page says which; a page you don't see, or that isn't there, is not found |
+
+It doesn't give anyone the page: who reads a page is its place's (Private pages and Group pages in `docs/spec/users.md`); to give it to more people, **Share…** moves it.
+To tell someone who is no user, **Copy link**.
+On a task, **Tell…** in its ⋯ menu opens its comment field with `@` typed: a comment that names someone tells them (Mentions in `docs/spec/tasks.md`), and its history keeps it.
+An assistant tells for its user with `tell` (`docs/spec/mcp.md`).
+
+How: `go/tell.go`.
+`POST /tell/{slug...}` (fields `user` and `group`, each one name or several separated by commas, and `note`) asks `tellPage`, which checks each name and group against `tellables` and notes in each one's watch file a mention with `told` and `note` (`pageMention`), and mails it (`tellMail`), as `tellMentions` does for a name written on a page; back on the page `?told=` or `?tell_error=` is shown as a toast and dropped from the address (`js/pagemenu.js`).
+The dialog is `#page-tell-dialog` in `templates/partials/page.html`, its fields name pickers (`js/namepick.js`).
+Tests: `tests/test_tell.py`, `TestTheMorningsMailHasThePagesYouWereToldOf` in `go/digest_test.go`, `test_tell_tells_someone_of_a_page` and `test_tell_on_a_task_starts_a_comment_naming_someone` in `tests/e2e/test_task_assignee.py`.
 
 ## Watching pages
 

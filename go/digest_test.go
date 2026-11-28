@@ -430,3 +430,28 @@ func TestWhatARowOfUpdatesSays(t *testing.T) {
 		}
 	}
 }
+
+// A page someone told you of (Tell…, tell.go) is in the morning's mail
+// with the mentions: who wants you to see it, and the line they wrote.
+func TestTheMorningsMailHasThePagesYouWereToldOf(t *testing.T) {
+	_, morning := digestWiki(t)
+	t.Cleanup(func() {
+		watchStore.Lock()
+		watchStore.by = nil
+		watchStore.Unlock()
+	})
+	if err := gitCommit("bob", "Save roadmap", writePageSaying(t, "roadmap.md", "Q1 and Q2.")); err != nil {
+		t.Fatal(err)
+	}
+	if told, err := tellPage(asUser("bob"), "roadmap", []string{"alice"}, nil, "Look at  Q1\nfirst"); err != nil || len(told) != 1 {
+		t.Fatalf("told %v: %v", told, err)
+	}
+	d := digestFor("alice", morning.Add(-24*time.Hour), morning.Add(time.Minute))
+	if len(d.Mentions) != 1 || !d.worthSending() {
+		t.Fatalf("alice's mail: %+v", d)
+	}
+	_, body := d.mail(settings())
+	if want := "MENTIONS\n\n  Roadmap\n  bob wants you to see this\n  “Look at Q1 first”\n  https://wiki.example.org/page/roadmap\n"; !strings.Contains(body, want) {
+		t.Errorf("the mail lacks %q:\n%s", want, body)
+	}
+}

@@ -1,4 +1,4 @@
-import { closeOnBackdropClick, copyText } from './util.js';
+import { closeOnBackdropClick, copyText, showToast } from './util.js';
 import { toSlug } from './mdtext.js';
 import { diagramsForPaper } from './figures.js';
 
@@ -110,6 +110,7 @@ function promotedSlug(folder, name, date) {
     if (item.dataset.action === 'delete') document.getElementById('page-delete-dialog')?.showModal();
     else if (item.dataset.action === 'rename') openRename();
     else if (item.dataset.action === 'privacy') document.getElementById('page-privacy-dialog')?.showModal();
+    else if (item.dataset.action === 'tell') openTell();
     else if (item.dataset.action === 'promote') openPromote();
     else if (item.dataset.action === 'append') openAppend();
     else if (item.dataset.action === 'print') printPage();
@@ -185,6 +186,38 @@ function promotedSlug(folder, name, date) {
     const url = new URL(location.href);
     url.searchParams.delete(param);
     history.replaceState(null, '', url);
+  }
+
+  // Tell…: who to tell, and a line to them. Not sent with nobody named.
+  const tell = document.getElementById('page-tell-dialog');
+  function openTell() {
+    if (!tell) return;
+    tell.showModal();
+    tell.querySelector('.pick-input, #tell-people-field')?.focus();
+  }
+  if (tell) {
+    const form = tell.querySelector('form');
+    const error = tell.querySelector('.tell-error');
+    document.getElementById('page-tell-cancel').addEventListener('click', () => tell.close());
+    closeOnBackdropClick(tell);
+    form.addEventListener('submit', e => {
+      const named = [...form.querySelectorAll('input[name="user"], input[name="group"]')].some(f => f.value.trim());
+      error.hidden = named;
+      if (!named) e.preventDefault();
+    });
+    form.addEventListener('input', () => { error.hidden = true; });
+  }
+  // Back from Tell…: who was told, or why nobody was; then gone from the URL.
+  {
+    const url = new URL(location.href);
+    const told = url.searchParams.get('told'), refused = url.searchParams.get('tell_error');
+    if (told !== null || refused !== null) {
+      if (refused) showToast(refused);
+      else if (told) showToast('Told ' + told.split(',').join(', '));
+      url.searchParams.delete('told');
+      url.searchParams.delete('tell_error');
+      history.replaceState(null, '', url);
+    }
   }
 
   // Make private / Make shared: the confirmation (a rename into or out of the folder).
