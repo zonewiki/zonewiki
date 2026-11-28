@@ -491,7 +491,7 @@ def test_my_tasks_holds_what_is_mine(alice, wiki):
     expect(alice.locator(".task-item .task-title")).to_have_count(5)        # it opens on Open now
 
 
-def test_a_task_someone_gave_you_is_marked_new(alice):
+def test_a_task_someone_gave_you_is_marked_new(alice, wiki):
     # bob gives alice a task: its card says "new" until she does something
     # with it. What she took herself isn't new.
     alice.request.post("/login", form={"username": "bob", "password": "pw"})
@@ -503,6 +503,16 @@ def test_a_task_someone_gave_you_is_marked_new(alice):
     expect(mark).to_have_text("new")
     expect(mark).to_have_attribute("title", re.compile(r"^bob gave you this task on "))
     expect(card(alice, "Her own").locator(".task-new")).to_have_count(0)
+    # bob sets its date afterwards: news too, but the card still says "new" (headline).
+    # (It was given earlier, in its file: a date in the minute it was given
+    # is part of giving it, and the API takes no made-up history.)
+    path = wiki.root / "_tasks/lists/team/tasks.json"
+    path.write_text(path.read_text().replace(f'"{task(alice, "From bob")["history"][0]["at"]}"', '"2026-01-05T09:00"'))
+    alice.request.post("/login", form={"username": "bob", "password": "pw"})
+    alice.request.put(f"/api/tasks/{task(alice, 'From bob')['id']}", data={"due_date": "2029-12-01"})
+    alice.request.post("/login", form={"username": "alice", "password": "pw"})
+    alice.reload()
+    expect(card(alice, "From bob").locator(".task-new")).to_have_text("new")
     # A date she sets is hers: the mark goes.
     alice.request.put(f"/api/tasks/{task(alice, 'From bob')['id']}", data={"due_date": "2030-01-01"})
     alice.reload()
