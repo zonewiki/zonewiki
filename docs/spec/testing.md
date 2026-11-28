@@ -271,7 +271,8 @@ Prefer an API test when the behaviour shows through a route, a Go test when it d
 
 | Module | Spec | Covers |
 |--------|------|--------|
-| `test_admin.py` | users.md | The Users tab's dialogs and buttons |
+| `test_admin.py` | users.md | The Users tab: the list fits its sheet, a row's ⋯ menu, its dialogs and buttons |
+| `test_settings.py` | navigation.md, users.md | The settings pages: one look, the tabs on a phone, a group's line, the folded address form |
 | `test_changes.py` | rendering.md | Changes found, filtered, leading to a diff, on a phone |
 | `test_watch.py` | navigation.md | Watch in the page menu, the dot and the count, a change marked new and read |
 | `test_editor.py` | editor.md | Auto-save, Done, preview, list continuation, the Task list dialog, slow saves |

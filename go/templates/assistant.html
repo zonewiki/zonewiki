@@ -9,10 +9,10 @@
 {{define "copy"}}<button type="button" class="btn btn-sm copy-btn" hidden>Copy</button>{{end}}
 {{define "body"}}
 {{.BreadcrumbHTML}}
-<div class="sheet assistant">
+<div class="sheet settings assistant">
 {{- template "settings_tabs" .Shell}}
 <h1>Connect an assistant</h1>
-<p class="assistant-lead">An AI assistant (any MCP client) can search, read and write this wiki and its tasks{{if .User}} as you, <strong>{{.User}}</strong>: it sees and changes what you do, no more{{end}}.{{if .Viewer}} You are a viewer: your assistant reads, and changes nothing.{{end}}{{with .Changes}} What it changed is in the history, where you can take it back: <a href="{{.}}">{{if $.User}}your assistants' changes{{else}}assistants' changes{{end}}</a>.{{end}}</p>
+<p>An AI assistant (any MCP client) can search, read and write this wiki and its tasks{{if .User}} as you, <strong>{{.User}}</strong>: it sees and changes what you do, no more{{end}}.{{if .Viewer}} You are a viewer: your assistant reads, and changes nothing.{{end}}{{with .Changes}} What it changed is in the history, where you can take it back: <a href="{{.}}">{{if $.User}}your assistants' changes{{else}}assistants' changes{{end}}</a>.{{end}}</p>
 <div class="assistant-address">
   <span class="assistant-label" id="assistant-address-label">It connects to</span>
   <div class="copy-line" role="group" aria-labelledby="assistant-address-label"><code>{{.URL}}</code>{{template "copy"}}</div>
@@ -84,7 +84,7 @@
   </tbody>
 </table>
 <dialog id="connection-change-dialog" class="modal assistant-change-dialog" aria-labelledby="connection-change-label"><p class="modal-label" id="connection-change-label">Change</p></dialog>
-<p class="users-help">Change… sets what an assistant may do and see, with the choices you had on Allow, from its next call on: taking something away needs no password, giving it more takes yours again. An assistant whose connection is ended is refused from then on; it can ask again, and you allow it again.</p>
+<p class="users-help">Change… sets what an assistant may do and see, from its next call on. An ended connection is refused; the assistant can ask again.</p>
 {{- else}}
 <p class="assistant-none">{{if .User}}No assistant is connected as you this way{{else}}No assistant is connected this way{{end}}.</p>
 {{- end}}
@@ -98,7 +98,7 @@
     <div>
       {{- if .Has}}
       <p><span class="assistant-state assistant-state-on">Set</span> {{if .User}}You have a token{{else}}The wiki has a token{{end}}: an assistant that was given it can connect.</p>
-      <p class="users-help">{{.Shell.AppName}} can't show it again; lost, make a new one. A new token replaces the old one, which stops working: an assistant using it has to be given the new one.</p>
+      <p class="users-help">{{.Shell.AppName}} can't show it again. A new token replaces it: the old one stops working.</p>
       {{- else}}
       <p><span class="assistant-state">None</span> {{if .User}}You have no token{{else}}The wiki has no token{{end}}: no assistant can connect{{if .User}} as you{{end}}{{if .OAuth}} with one{{end}}.</p>
       {{- end}}

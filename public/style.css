@@ -68,6 +68,9 @@
 /* ── Reset ─────────────────────────────────────────────────────────────────── */
 
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+/* A button or a field is set in the page's font, not the browser's own for
+   controls (its size stays each rule's). */
+button, input, select, textarea { font-family: inherit; }
 
 /* ── Base ──────────────────────────────────────────────────────────────────── */
 
@@ -1731,54 +1734,85 @@ kbd {
 
 /* ── The admin page (admins; users.html, its Users tab) ──────────────────────── */
 
-.admin-tabs { display: flex; gap: .25rem; border-bottom: 1px solid var(--border); margin: .5rem 0 1rem; }
-.admin-tabs a { padding: .4rem .8rem; color: var(--muted); text-decoration: none; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+/* More tabs than a phone is wide scroll sideways, the open one in sight (js/admin.js). */
+.admin-tabs { display: flex; gap: .25rem; box-shadow: inset 0 -1px var(--border); margin: .5rem 0 1rem; overflow-x: auto; scrollbar-width: none; }
+.admin-tabs::-webkit-scrollbar { display: none; }
+.admin-tabs a { flex: none; padding: .4rem .8rem; color: var(--muted); text-decoration: none; border-bottom: 2px solid transparent; white-space: nowrap; }
 .admin-tabs a:hover { color: var(--fg); }
 .admin-tabs a[aria-current="page"] { color: var(--fg); border-bottom-color: var(--link); font-weight: 500; }
 /* The settings pages' tabs (partials/settings_tabs.html): the same row,
    above the page's heading. */
 .settings-tabs { margin: 0 0 1.25rem; }
+/* The settings and admin pages (.sheet.settings): one look for all of them.
+   Three sizes of text: the page's (1rem), help and what stands beside
+   (.85rem, .users-help), labels and table heads (.8rem). The heading, then
+   what the page is for, then its parts; links in the link colour, code in
+   the mono face at the size of help. Zero specificity (:where), so a
+   part's own rule wins. */
+:where(.sheet.settings) a { color: var(--link); }
+:where(.sheet.settings) code { font-family: var(--mono); font-size: .9em; }
+.sheet.settings > h1 { margin: 0 0 .5rem; }
+:where(.sheet.settings) > p { margin: .6rem 0; }
+:where(.sheet.settings) > h2 + p { margin-top: 0; }
+:where(.sheet.settings) > :is(.users-done, .users-error) { margin: .75rem 0; }
 
 .users-table { width: 100%; border-collapse: collapse; margin: 1rem 0; }
 .users-table th, .users-table td { text-align: left; padding: .45rem .5rem; border-bottom: 1px solid var(--border); vertical-align: top; }
 .users-table th { font-size: .8rem; font-weight: 500; color: var(--muted); }
 .users-table form { display: inline-flex; gap: .3rem; align-items: center; margin: 0; }
 .user-name { font-weight: 500; }
+@media (min-width: 641px) {
+  /* No width in percent: a table grows past its box to keep one. */
+  .users-list .user-does { width: 1px; }
+  .users-list td.user-name { width: 12rem; }
+  .users-list td { vertical-align: middle; }
+}
+.users-list .user-groups form { display: flex; }
+/* Not active: said beside the name ("Active" isn't, as most are). */
+.user-status { display: inline-block; padding: 0 .45rem; border: 1px solid var(--border); border-radius: 999px; font-size: .75rem; font-weight: 500; color: var(--muted); white-space: nowrap; vertical-align: .08em; }
+.user-status-waiting { border-color: transparent; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
+.users-table select, .users-invite select { font-size: .85rem; padding: .25rem .3rem; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--fg); }
 .user-you, .users-help { color: var(--muted); font-weight: normal; }
 .groups-list { list-style: none; padding: 0; margin: 1rem 0 0; }
-.groups-list > li { display: grid; grid-template-columns: minmax(8rem, 1fr) 2fr 7rem; gap: .25rem 1rem; align-items: baseline; padding: .6rem 0; border-top: 1px solid var(--border); }
+/* A group, a line: its name, who is in it, its pages, then what to do with
+   it at the right end. Manage… and Leave… unfold under the line, the
+   button that opened one staying where it was (Manage… is the last: held
+   at the line's end, its room kept by ::after). */
+.groups-list > li { position: relative; display: flex; flex-wrap: wrap; gap: .25rem 1rem; align-items: center; padding: .6rem 0; border-top: 1px solid var(--border); }
+.groups-list > li > :first-child { flex: 0 0 11rem; min-width: 0; overflow-wrap: anywhere; }
+.groups-list .group-who { flex: 1 1 12rem; min-width: 0; }
+.groups-list > li > details[open] { order: 2; flex-basis: 100%; }
+.groups-list > li > .group-manage:not(.group-leave)[open] > summary { position: absolute; top: .6rem; right: 0; }
+.groups-list > li:has(> .group-manage:not(.group-leave)[open])::after { content: ""; order: 1; width: 5.5rem; }
 .groups-list a { color: var(--accent); text-decoration: none; }
 .groups-list a:hover { text-decoration: underline; }
 .groups-list .group-name { font-weight: 600; }
 .groups-list + p, h1 + .users-help { margin-top: .5rem; }
-.groups-list .group-who, .groups-list .group-pages { color: var(--muted); font-size: .9rem; }
+.groups-list .group-who, .groups-list .group-pages { color: var(--muted); font-size: .85rem; }
 /* Who manages a group (its owners): its people, owners and name, folded. */
-.group-manage { grid-column: 1 / -1; }
-.group-manage > summary { display: inline-block; font-size: .8rem; cursor: pointer; list-style: none; }
+.group-manage > summary { display: inline-block; cursor: pointer; list-style: none; }
 .group-manage > summary::-webkit-details-marker { display: none; }
 .group-form { display: flex; flex-wrap: wrap; gap: .5rem .75rem; align-items: center; margin: .6rem 0 0; }
 .group-form label { display: flex; align-items: center; gap: .4rem; font-size: .85rem; color: var(--muted); flex: 1 1 14rem; }
 .group-form input { flex: 1; min-width: 8rem; font: inherit; font-size: .9rem; padding: .3rem .5rem; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--fg); }
 .group-form .users-help { flex-basis: 100%; margin: 0; }
-.groups-list .group-pages { text-align: right; }
+.groups-list .group-pages { text-align: right; white-space: nowrap; }
+.groups-new + .users-help { margin-top: .6rem; }
 .groups-page :is(.users-done, .users-error) { margin: .75rem 0; font-size: .95rem; }
-.group-manage { margin-top: .25rem; }
 .groups-none { color: var(--muted); }
 @media (max-width: 640px) {
-  .groups-list > li { grid-template-columns: 1fr auto; }
-  .groups-list .group-who { grid-column: 1 / -1; grid-row: 2; }
-  .groups-list .group-pages { grid-column: 2; grid-row: 1; }
-  .group-manage { grid-row: 3; }
+  /* The name and its pages, who is in it under them, then the buttons. */
+  .groups-list > li > :first-child { flex: 1 1 8rem; }
+  .groups-list .group-who { order: 1; flex-basis: 100%; }
+  .groups-list :is(.group-new, .group-manage) { order: 1; }
+  .groups-list > li > .group-manage:not(.group-leave)[open] > summary { position: static; }
+  .groups-list > li:has(> .group-manage:not(.group-leave)[open])::after { content: none; }
   .group-form input { font-size: 16px; }
 }
 .group-mark { text-decoration: none; white-space: nowrap; }
 .group-mark-name { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-size: .6em; font-weight: 600; color: var(--muted); vertical-align: middle; }
 .group-mark:hover .group-mark-name { color: var(--accent); }
-@media (max-width: 640px) { .groups-list > li { grid-template-columns: 1fr; } }
-/* New list of a group: a row of its own, small as Manage… is. */
-.group-new { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: .4rem; }
-.group-new .btn { font-size: .8rem; }
-@media (max-width: 640px) { .group-new { grid-row: 3; } .groups-list .group-manage { grid-row: 4; } }
+.group-new { display: flex; }
 /* Remove, at the foot of Manage…: set apart, its two answers a line each. */
 .group-remove { margin-top: .9rem; padding-top: .2rem; border-top: 1px dashed var(--border); }
 .group-remove .group-form { display: block; }
@@ -1822,27 +1856,29 @@ kbd {
 .pick-option:hover, .pick-option[aria-selected="true"] { background: var(--code-bg); }
 .pick-none { padding: .3rem .7rem; color: var(--muted); }
 .group-form .pick { flex: 1; }
-.users-table .pick { width: 15rem; max-width: 100%; }
-.users-table .pick .pick-input { min-width: 2rem; flex-basis: 2rem; }
+.users-table .pick { flex: 1; width: auto; min-width: 9rem; }
+/* A width of its own: a field's default one (twenty characters) would be
+   the least the column can be, and the table wider than the sheet. */
+.users-table .pick .pick-input { width: 2rem; min-width: 2rem; flex-basis: 2rem; }
 .users-help a { color: var(--link); }
+.users-help { margin: .5rem 0; }
 @media (max-width: 640px) { .pick .pick-input { font-size: 16px; } }
 /* The admin page's Save: there once the field beside it is edited (js/admin.js). */
 .saves-when-edited:not(.edited) [type=submit] { visibility: hidden; }
 .user-also { display: block; color: var(--muted); font-size: .8rem; margin-top: .15rem; }
 .groups-new { margin-top: .75rem; }
 .user-fact { font-size: .7rem; padding: 0 .3rem; border: 1px solid var(--border); border-radius: 4px; color: var(--muted); font-weight: normal; }
-.user-email { font-size: .8rem; color: var(--muted); font-weight: normal; }
+.user-email { display: block; font-size: .8rem; color: var(--muted); font-weight: normal; overflow-wrap: anywhere; }
 /* A user's mail address under their name: a field as quiet as the text it
    replaces, its Save below it and taking no room until it is edited. */
-.user-email-form { display: flex; flex-direction: column; align-items: flex-start; gap: .25rem; margin-top: .25rem; }
+.users-table .user-email-form { display: flex; flex-direction: column; align-items: flex-start; gap: .25rem; margin-top: .25rem; width: 100%; }
 .user-email-form input {
-  font: inherit; font-size: .8rem; color: var(--muted); width: 8.5rem; max-width: 100%; padding: .15rem .35rem;
+  font: inherit; font-size: .8rem; color: var(--muted); width: 100%; max-width: 11rem; padding: .15rem .35rem;
   border: 1px solid var(--border); border-radius: 6px; background: var(--bg);
 }
 .user-email-form input:focus { color: var(--fg); }
 .user-email-form.saves-when-edited:not(.edited) [type=submit] { display: none; }
 /* Settings, Notifications (templates/email.html): the address and its state. */
-.email-page a { color: var(--link); }
 .email-page :is(.users-done, .users-error) { margin: 1rem 0; }
 .email-state { margin: 1rem 0; }
 .email-pending { padding: .5rem .75rem; border-radius: 6px; background: var(--code-bg); }
@@ -1853,27 +1889,55 @@ kbd {
 .notify-form { display: flex; flex-direction: column; gap: .7rem; align-items: flex-start; margin: 1rem 0; }
 .notify-form fieldset { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: .4rem; }
 .notify-form legend { padding: 0; margin-bottom: .4rem; font-size: .8rem; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
-.notify-check { display: flex; align-items: baseline; gap: .5rem; font-size: .95rem; }
+.notify-check { display: flex; align-items: baseline; gap: .5rem; }
+/* A new address, folded while there is one (email.html). */
+.email-change > summary { list-style: none; display: inline-block; }
+.email-change > summary::-webkit-details-marker { display: none; }
+.email-change[open] > summary { display: none; }
 .notify-check input { flex: none; margin: 0; }
 .notify-hint { margin: 0; font-size: .85rem; color: var(--muted); }
 /* The Wiki tab's offer of the browser's timezone (admin_wiki.html): gone once it is taken. */
 .timezone-form .btn[hidden] { display: none; }
-.user-disabled .user-name { color: var(--muted); text-decoration: line-through; }
-.user-tasks { font-size: .85rem; white-space: nowrap; }
-.user-actions { display: flex; flex-wrap: wrap; gap: .3rem; align-items: flex-start; }
-.user-remove > summary { list-style: none; display: inline-block; line-height: normal; } /* as tall as the buttons beside it */
+.user-disabled .user-id { color: var(--muted); }
+.user-tasks { display: block; font-size: .8rem; font-weight: normal; }
+.user-actions { display: flex; gap: .3rem; align-items: center; justify-content: flex-end; }
+/* A row's ⋯ menu: what is done to a user now and then, out of the list's
+   way. A <details>, so it opens without JavaScript; js/admin.js closes it
+   on a click elsewhere, Escape, or another row's. */
+.user-more { position: relative; }
+.user-more > summary { list-style: none; padding-inline: .55rem; letter-spacing: .05em; }
+.user-more > summary::-webkit-details-marker { display: none; }
+.user-more[open] > summary { border-color: var(--accent); color: var(--accent); }
+.user-more-menu {
+  position: absolute; top: calc(100% + 4px); right: 0; z-index: 40; min-width: 10.5rem; padding: .25rem;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 6px 24px rgba(30,30,20,.14);
+}
+.user-more-menu form { display: block; }
+.user-more-item {
+  display: block; width: 100%; padding: .4rem .6rem; border: 0; border-radius: 4px; background: none;
+  color: var(--fg); font: inherit; font-size: .85rem; font-weight: normal; text-align: left; white-space: nowrap; cursor: pointer;
+}
+.user-more-item:hover, .user-more-item:focus-visible { background: var(--code-bg); outline: none; }
+.user-more-danger { color: var(--link-missing); }
+.user-remove > summary { list-style: none; }
 .user-remove > summary::-webkit-details-marker { display: none; }
+.user-remove-body { padding: 0 .6rem .4rem; width: 18rem; max-width: 70vw; font-weight: normal; }
+/* The roles, a line each. */
+.users-roles { margin: .5rem 0; }
+.users-roles > div { display: flex; gap: .75rem; padding: .15rem 0; }
+.users-roles dt { flex: none; width: 4rem; font-weight: 600; }
+.users-roles dd { color: var(--muted); }
+.users-done .copy-line { margin-top: .4rem; background: var(--surface); }
 .groups-list .group-via { font-weight: 600; }
-.user-remove-body { margin-top: .4rem; max-width: 22rem; font-size: .9rem; }
+.user-remove-body { margin-top: .4rem; font-size: .85rem; }
 .users-done, .users-error { padding: .5rem .75rem; border-radius: 6px; }
 .users-done { background: var(--code-bg); }
 .users-error { background: #fbeeee; color: #a33232; }   /* Zonewiki CP's danger colours */
 @media screen and (prefers-color-scheme: dark) { .users-error { background: #2f1c1c; color: #ec9a9a; } }
 .users-help { font-size: .85rem; }
-.users-link { display: block; padding: .5rem; background: var(--code-bg); border-radius: 6px; word-break: break-all; user-select: all; }
 /* Change password (password.html): the three fields, one under the other. */
 .password-form { display: flex; flex-direction: column; gap: .7rem; align-items: flex-start; margin: 1rem 0; }
-.password-form label { display: flex; flex-direction: column; gap: .2rem; font-size: .9rem; color: var(--muted); width: 100%; max-width: 22rem; }
+.password-form label { display: flex; flex-direction: column; gap: .2rem; font-size: .85rem; color: var(--muted); width: 100%; max-width: 22rem; }
 .password-form input { font: inherit; font-size: .9rem; padding: .35rem .5rem; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--fg); }
 
 /* An assistant asks to connect (oauth.html): the login's form, with two answers. */
@@ -1892,11 +1956,8 @@ kbd {
 /* Connect an assistant (assistant.html). Its text has a page's rhythm:
    paragraphs apart, a section's heading well clear of the one before. */
 .assistant p { margin: .6rem 0; }
-.assistant h1 { margin-bottom: .75rem; }
-.assistant h2 { margin: 2.25rem 0 .5rem; padding-top: 1.5rem; border-top: 1px solid var(--border); }
 .assistant .users-help { margin: .35rem 0; line-height: 1.5; }
 .assistant :is(.users-done, .users-error) { margin: 1rem 0; }
-.assistant-lead { font-size: 1.05rem; }
 /* The address a client is given: the one thing every way in needs. */
 .assistant-address { margin: 1rem 0 0; }
 .assistant-label { display: block; font-size: .8rem; font-weight: 500; color: var(--muted); margin-bottom: .25rem; }
@@ -1941,11 +2002,12 @@ kbd {
 .assistant-change-password[hidden] { display: none; }
 .assistant-change-password input { font: inherit; font-size: .9rem; padding: .4rem .6rem; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--fg); }
 .assistant-change-password input:focus { border-color: var(--link); outline: none; }
-/* The token: what there is and what to do about it, a row each, the action on the right. */
+/* The token: what there is and what to do about it, a row each: what it
+   says, then its form under it. */
 .assistant-rows { margin: 1rem 0 0; border: 1px solid var(--border); border-radius: 10px; }
-.assistant-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1.5rem; padding: .75rem 1rem; }
+.assistant-row { display: flex; flex-direction: column; align-items: flex-start; gap: .6rem; padding: .75rem 1rem; }
 .assistant-row + .assistant-row { border-top: 1px solid var(--border); }
-.assistant-row > :first-child { flex: 1 1 16rem; margin: 0; }
+.assistant-row > :first-child { margin: 0; }
 .assistant-row p { margin: 0; }
 .assistant-row p + p { margin-top: .3rem; }
 .assistant-state { display: inline-block; margin-right: .25rem; padding: 0 .45rem; border: 1px solid var(--border); border-radius: 999px; font-size: .75rem; font-weight: 500; color: var(--muted); vertical-align: .08em; }
@@ -1973,11 +2035,10 @@ kbd {
 .usage-hint { display: block; font-size: .8rem; font-weight: 400; color: var(--muted); }
 .usage-none { color: var(--muted); }
 .usage-scroll { overflow-x: auto; }
-.usage-days { font-size: .9rem; }
+.usage-days { font-size: .85rem; }
 .usage-days tbody th, .usage-days td { white-space: nowrap; }
 .users-invite { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .5rem 0 0; }
 .users-invite input { font: inherit; font-size: .9rem; padding: .3rem .5rem; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--fg); min-width: 12rem; }
-.users-table select, .users-invite select { font: inherit; font-size: .85rem; padding: .2rem; }
 @media (max-width: 640px) {
   .users-table thead { display: none; }
   .users-table, .users-table tbody, .users-table tr, .users-table td { display: block; width: 100%; }
@@ -1988,16 +2049,16 @@ kbd {
      Save takes its place only once there is something to save. */
   .users-list tr, .users-links tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem .75rem; align-items: center; padding: .75rem 0; }
   :is(.users-list, .users-links) td { width: auto; min-width: 0; padding: 0; }
-  .users-list :is(.user-status, .user-groups, .user-does), .users-links :is(.link-what, .link-until) { grid-column: 1 / -1; }
+  .users-list tr { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .users-list .user-groups, .users-links :is(.link-what, .link-until) { grid-column: 1 / -1; }
   .users-list .user-name { overflow-wrap: anywhere; }
-  .users-list .user-status { order: 1; font-size: .85rem; color: var(--muted); margin-top: -.3rem; }
-  .users-list .user-status-active { display: none; }
   .users-list .user-groups { order: 2; display: flex; flex-wrap: wrap; align-items: center; gap: .15rem .6rem; }
   .users-list .user-groups::before { content: "Groups"; font-size: .85rem; color: var(--muted); }
   .users-list .user-groups form { flex: 1; min-width: 0; }
   .users-list .user-groups :is(.pick, input[type="text"]) { flex: 1; width: auto; min-width: 0; }
   .users-list .user-also { flex-basis: 100%; margin: 0; }
-  .users-list .user-does { order: 3; }
+  .user-more > summary { padding: .45rem .8rem; }
+  .user-more-item { padding: .6rem .7rem; }
   .users-list .saves-when-edited:not(.edited) [type=submit] { display: none; }
   /* An open link: who it is for and Revoke, then what it is and until when. */
   .users-links :is(.link-what, .link-until) { order: 1; font-size: .85rem; color: var(--muted); }

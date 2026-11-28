@@ -653,6 +653,8 @@ without JavaScript it is a text field, and the server refuses a name that is no 
 
 ### A group's owners
 
+On `/groups` a group is a line: its name, who is in it, how many pages it has, and at the line's end **New list**, **Leave…** and **Manage…** as far as they are yours;
+Manage… and Leave… unfold under the line, the buttons staying where they are.
 Its owners say who is in it (`Settings.Owners`, `ownerOf`, `managesGroup`): on `/groups` a group you own has **Manage…**, with **People** (the users named on it, `directMembers`; who is in it by way of a group it includes isn't listed and isn't this field's), **Owners**, and **Save** (`POST /groups/<group>/people`, `groupPeopleOp`).
 An owner's change touches that one name on the users and the group's `owners`, nothing else of the settings file.
 Taking someone out is a narrowing, as an admin's is: they no longer see the group's pages and lists at their next request, and the page says who that was.
@@ -769,17 +771,28 @@ It has section tabs (`adminTabs`): **Users** (`/admin/users`, `users.html`), whi
 
 ### The Users tab
 
-The top row is every view's: the module switcher and `Admin › Users` (`breadcrumb`, not in the navigation trail), then the heading and the tabs.
-Then the list: each user's name, "(you)", "MCP" if they have a token, their address, their role, and Active or Disabled (with "2 open tasks to hand on" under a disabled user or a viewer who has any: Handing on someone's tasks, below).
-Then the invite form, the open links (Invite and reset links, below) and what the roles mean.
+The top row is every view's: the module switcher and `Admin › Users` (`breadcrumb`, not in the navigation trail), then the tabs and the tab's heading, as on the settings pages (The settings pages in `docs/spec/navigation.md`).
+Then the list, a line a user: their name, "(you)", "MCP" if they have a token, and under the name their address;
+their role; their groups; and at the row's end what to do with them.
+"Active" isn't said, as most users are: **Disabled** and **Waiting for approval** stand beside the name as a badge,
+and "2 open tasks to hand on" under the name of a disabled user or a viewer who has any (Handing on someone's tasks, below).
+Then the invite form, the open links (Invite and reset links, below) and what the roles mean, a line a role.
+
+**A row's ⋯ menu** holds what is done to a user now and then: **Disable**, **Reset password** and **Remove…**.
+**Approve** (a pending sign-up) and **Enable** (a disabled user) stand beside it, as they are what such a row waits for.
+The menu is a `<details>` (`.user-more`), so it opens without JavaScript;
+`js/admin.js` keeps one open at a time and closes it on a click elsewhere and on Escape, which gives the focus back to its button.
+
+**The list fits its sheet**: the Groups field takes the room the other columns leave,
+and no column has a width in percent (a table grows past its box to keep one; `.users-list` in `style.css`).
+The Groups box's text field has a width of its own, as a field's default one (twenty characters) would be the least the column can be.
 
 **On a phone** (up to 640px) the table is a short card per user, not a line per column:
-the name with the role's select at its right, the groups on one line under them (after the word "Groups", the table's head being gone), then the row's buttons.
-"Active" isn't said there, as most users are: "Disabled", "Waiting for approval" and the tasks to hand on stand under the name.
+the name with the role's select and the ⋯ menu at its right, the groups on one line under them (after the word "Groups", the table's head being gone).
 A Save takes no room until its field is edited.
 An open link is who it is for with **Revoke** beside it, then what it is and "Works until …" (`.users-list`, `.users-links` in `style.css`).
 
-Below the users a line says that a user's Groups field takes the groups there are, and that groups are made, renamed and made of other groups on **Groups** (`/groups`), where an admin manages every group (An admin on Groups, above).
+Below the users a line says that groups are made and managed on **Groups** (`/groups`), where an admin manages every group (An admin on Groups, above).
 The "Seen by no one" note here names the folders in `private/` of a user who is gone (`strayPrivate`), by their paths alone; those in `groups/` are on Groups.
 
 ### What an admin changes on a user
@@ -789,9 +802,10 @@ The "Seen by no one" note here names the folders in `private/` of a user who is 
 | Role | a select and Save |
 | **Groups** | pills of the groups there are, as on Groups (`js/namepick.js`), and **Save**; none takes them out of every group; below the field, "also in product" names the groups they are in by way of those (`userRow.Also`) |
 | Mail address | where the wiki sends mail: a field under the name and **Save**; empty takes it out. The address waits, "not confirmed yet", until its owner confirmed it (Mail addresses, below); the admin's own too |
-| **Disable** / **Enable** | Disabled users, above; a pending sign-up has **Approve** instead (Sign-up, below) |
-| **Reset password** | makes a link (Invite and reset links, below) |
-| **Remove…** | a dialog that says what happens, as deleting a page does, then **Remove NAME** |
+| **Enable** | Disabled users, above; a pending sign-up has **Approve** instead (Sign-up, below) |
+| ⋯, **Disable** | Disabled users, above |
+| ⋯, **Reset password** | makes a link, shown once as a line to copy with a **Copy** button (Invite and reset links, below) |
+| ⋯, **Remove…** | a dialog that says what happens, as deleting a page does, then **Remove NAME** |
 
 There is no field to type another user's password: the admin never knows it.
 
@@ -810,14 +824,14 @@ an open link of theirs goes too, and their assistants' connections end (`revokeG
 
 ### Not yourself
 
-The admin's own row ("(you)") has no Disable or Remove…, and a POST that disables or removes the admin themselves is refused ("you can't … yourself here. Another admin can.").
+The admin's own row ("(you)") has no Disable or Remove… in its menu, and a POST that disables or removes the admin themselves is refused ("you can't … yourself here. Another admin can.").
 A slip there would lock them out of the wiki, and it would only be allowed with another admin left, who can do it.
 They can still change their own role, to step down while another admin remains.
 As the last user is always the admin themselves, this is also why the last user can't be removed here: without users the wiki has no login, which is for the host (`zonewiki user remove NAME --password` or `--open`).
 
 ### How the admin page saves
 
-Each change is a POST (behind the Origin check, like every write), and the page works without JavaScript, which opens the Remove dialog and keeps the list quiet:
+Each change is a POST (behind the Origin check, like every write), and the page works without JavaScript, which opens the Remove dialog, closes the ⋯ menus and keeps the list quiet:
 a row's Save buttons show once the field beside them is edited (`js/admin.js`, `.saves-when-edited`; hidden, not gone, so nothing moves; on a phone gone, so the field has the line), and hide again when the edit is taken back (a pill picked or taken out counts).
 Picking a role saves nothing by itself; Enter in a field saves as its button does (in the Groups box, Enter with nothing typed).
 Without JavaScript the buttons are there all along.
@@ -1087,7 +1101,7 @@ so changing a password is how to sign out a stolen session.
 ### Notifications
 
 What Zonewiki tells you by mail is chosen in one place, whatever it is about: the user menu's **Settings**, then the **Notifications** tab (`/notifications`), where the wiki sends mail and has users.
-The page has your mail address at the top (Mail addresses, below) and under it **Mail me when**, a box a kind of mail, **none ticked until you tick it**:
+The page has your mail address at the top (Mail addresses, below; with an address there, the form for another is folded behind **Change…**, open again when the form comes back with an error) and under it **Mail me when**, a box a kind of mail, **none ticked until you tick it**:
 
 | Under | Box | The mail |
 |-------|-----|----------|
@@ -1710,7 +1724,7 @@ Cancel there changes nothing, the shared tasks neither.
 
 ### Handing on someone's tasks
 
-The tasks of someone who can no longer be given any: the admin page's Users tab says under a disabled user's (or a viewer's) status how many open tasks they still have, "2 open tasks to hand on", linked to `/tasks?view=open&assignee=<name>`; select them there and Assign….
+The tasks of someone who can no longer be given any: the admin page's Users tab says under a disabled user's (or a viewer's) name how many open tasks they still have, "2 open tasks to hand on", linked to `/tasks?view=open&assignee=<name>`; select them there and Assign….
 `zonewiki user disable` and `user remove` say the count too (`handOnNote`).
 Until then they show under `@none`.
 A removed user's open link (an invite not taken, a reset) goes with them, by the command as by the admin page's Remove (`revokeLink`): whoever is added by that name later doesn't get in by it.

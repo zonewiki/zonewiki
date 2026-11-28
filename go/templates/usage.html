@@ -4,7 +4,7 @@
     was last active. It only shows. */ -}}
 {{define "body"}}
 {{.BreadcrumbHTML}}
-<div class="sheet">
+<div class="sheet settings">
 {{- template "settings_tabs" .Shell}}
 <h1>Usage</h1>
 <p>How much this wiki is used, as numbers a day. Zonewiki counts no page, no task and no search's words, only how many.</p>
@@ -44,6 +44,6 @@
 <p class="usage-none">Nothing counted yet.</p>
 {{- end}}
 <h2>What is kept</h2>
-<p>The counts are kept for {{.Weeks}} weeks, in the wiki's folder <code>.zone/usage/</code>, outside its history: <code>counts.json</code> holds the numbers on this page and no name, <code>users.json</code> the day each user was last active. Whoever runs the server this wiki is on can read the first to see how much it is used. <a href="/help/teams#usage">More in the manual</a>.</p>
+<p>Only these numbers and the day each user was last active, for {{.Weeks}} weeks, outside the wiki's history. <a href="/help/teams#usage">More in the manual</a>.</p>
 </div>
 {{end}}

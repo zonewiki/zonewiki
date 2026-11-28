@@ -7,7 +7,7 @@
     link doesn't work. */ -}}
 {{define "body"}}
 {{.BreadcrumbHTML}}
-<div class="sheet email-page">
+<div class="sheet settings email-page">
 {{- if or .Confirm .Dead}}
 <h1>Confirm your mail address</h1>
 {{- with .Error}}
@@ -46,6 +46,8 @@
 {{- else}}
 <p class="email-state">You have no mail address here: Zonewiki sends you no mail.</p>
 {{- end}}
+{{- /* With an address, the form for another is folded: Change… */}}
+{{- if or .Email .Pending}}<details class="email-change"{{if .Error}} open{{end}}><summary class="btn">Change…</summary>{{end}}
 <form method="post" action="/email" class="password-form">
   <input type="text" name="username" value="{{.User}}" autocomplete="username" hidden>
   <label>{{if or .Email .Pending}}A new mail address{{else}}Mail address{{end}}
@@ -59,6 +61,7 @@
     {{- end}}
   </div>
 </form>
+{{- if or .Email .Pending}}</details>{{end}}
 {{- end}}
 {{- if .Choices}}
 <h2>Mail me when</h2>

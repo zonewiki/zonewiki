@@ -6,6 +6,32 @@
 
 import { closeOnBackdropClick } from './util.js';
 
+// The settings and admin pages' tabs scroll sideways where a phone is too
+// narrow for them: the open one is brought into sight.
+document.querySelector('.admin-tabs [aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+
+// A row's ⋯ menu is a <details>: one open at a time, closed by a click
+// elsewhere and by Escape, which gives the focus back to its button.
+const menus = [...document.querySelectorAll('.user-more')];
+for (const menu of menus) {
+  menu.addEventListener('toggle', () => {
+    if (menu.open) for (const other of menus) if (other !== menu) other.open = false;
+  });
+}
+if (menus.length) {
+  document.addEventListener('click', e => {
+    for (const menu of menus) if (menu.open && !menu.contains(e.target)) menu.open = false;
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    for (const menu of menus) {
+      if (!menu.open) continue;
+      menu.open = false;
+      menu.querySelector('summary').focus();
+    }
+  });
+}
+
 const dialog = document.getElementById('user-remove-dialog');
 if (dialog) {
   const desc = dialog.querySelector('.modal-desc');
@@ -18,6 +44,8 @@ if (dialog) {
       desc.replaceChildren(...details.querySelector('p').cloneNode(true).childNodes);
       form.action = rowForm.action;
       confirm.textContent = rowForm.querySelector('button').textContent;
+      const menu = details.closest('.user-more');
+      if (menu) menu.open = false;
       dialog.showModal();
     });
   }

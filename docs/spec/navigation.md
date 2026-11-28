@@ -202,7 +202,7 @@ The menu is one template (`module_menu` in `templates/partials/modules.html`) an
 
 ### The settings pages
 
-**Settings** in the menu opens the pages about you (without users, about the wiki), which show each other as a row of tabs above their heading:
+**Settings** in the menu opens the pages about you (without users, about the wiki), which show each other as a row of tabs above their heading (on a phone the row scrolls sideways, the open tab in sight):
 
 | Tab | Page | Who has it |
 |-----|------|------------|
@@ -220,7 +220,12 @@ How it works: each tab is a page of its own at the address it always had, so a l
 `settingsTabs` in `go/views.go` says which pages who asks has; the page shell carries them (`Settings`) for the menu, and the view that is one of them says which (`shell{settings: …}`, `SettingsTab`), for the row (`settings_tabs` in `templates/partials/settings_tabs.html`, the admin page's `.admin-tabs`).
 With fewer than two pages there is no row and no Settings: the menu names the one page.
 A wiki without a login is that case: its Usage page has no tab, and is reached by its address and from the shortcuts dialog.
-Tests: `tests/test_settings_pages.py`, and from the menu in a browser in `tests/e2e/test_private.py`.
+**One look**: the settings pages and the admin page's tabs are `.sheet.settings` (`style.css`):
+the tabs, the page's heading, a line on what the page is for, then its parts;
+three sizes of text (the page's, help and what stands beside at .85rem, labels and table heads at .8rem), links in the link colour, code in the mono face,
+and buttons and fields in the page's font, not the browser's own for controls.
+Help under a form is a sentence or two; the manual has the rest, linked where there is more to say.
+Tests: `tests/test_settings_pages.py`, in a browser `tests/e2e/test_settings.py`, and from the menu `tests/e2e/test_private.py`.
 
 ### Current module
 

@@ -52,7 +52,7 @@ class TestWhoSeesIt:
 
     def test_only_admins_see_it_and_their_menu_offers_it(self, admin):
         body = admin.get("/admin/users", headers=HOST).data.decode()
-        assert "<h1>Admin</h1>" in body and "bob" in body and "carol" in body
+        assert "<h1>Users</h1>" in body and "bob" in body and "carol" in body
         assert '<a href="/admin/users" aria-current="page">Users</a>' in body
         assert 'class="breadcrumb"' in body   # the module switcher, as on every view
         assert not re.search(r'class="module-link"[^>]*aria-current', body)   # in no module
@@ -365,7 +365,7 @@ class TestLinks:
         # Zonewiki sends no mail: the admin holds the link, and it sets the
         # password for whoever opens it. The page doesn't claim otherwise.
         help_text = admin.get("/admin/users", headers=HOST).data.decode()
-        assert "whoever opens that link signs in as them" in help_text
+        assert "whoever opens a reset link signs in as that user" in help_text
         link = make_link(admin, "/admin/users/bob/reset")
         client.post("/logout", headers=HOST)
         post(client, link, password="the admin's own", again="the admin's own")

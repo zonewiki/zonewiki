@@ -45,11 +45,11 @@ Every mail's last line leads back to this page, where you turn it off.
 
 Your address is at the top of the same tab.
 
-1. Type your address and your password, and click **Save and send the link**.
+1. Type your address and your password, and click **Save and send the link** (with an address already there, click **Change…** first).
 2. Open the link in the mail Zonewiki sent you, signed in as yourself, and click **Confirm**.
    The link works for a day; **Send the link again** sends a new one.
 
-**Remove my address**, with your password, stops all mail.
+**Remove my address**, under **Change…** and with your password, stops all mail.
 A new address replaces the old one at once, and waits for its own confirmation.
 The full rules: [Mail addresses](../spec/users.md#mail-addresses).
 
@@ -246,14 +246,15 @@ No one, an admin neither, sees another user's private pages, notes or tasks, or 
 ### The Admin page
 
 **Admin** in the user menu opens the Admin page, which only admins see.
-Its **Users** tab lists every user with their role, groups and status (Active, Disabled, or Waiting for approval).
-"MCP" beside a name means they have an assistant token.
+Its **Users** tab lists every user with their role and groups.
+"MCP" beside a name means they have an assistant token, **Disabled** or **Waiting for approval** that they can't sign in.
 
 In each row you can:
 
 - change the **Role** and click **Save**;
 - set their **Groups** (only groups there are; new groups are made on Groups) and click **Save**;
-- **Disable** or **Enable** them, **Reset password**, or **Remove…** them.
+- open the **⋯** menu at the row's end to **Disable** them, **Reset password**, or **Remove…** them;
+- **Enable** a disabled user, or **Approve** someone who signed up, with the button beside the menu.
 
 You can't disable or remove yourself here, so you can't lock yourself out; another admin can.
 You can change your own role, as long as another admin remains: a wiki always keeps one admin.
@@ -313,7 +314,7 @@ To turn someone down, remove them.
 ### Reset links
 
 Zonewiki has no "forgot password" mail.
-Click **Reset password** beside a user, and send them the link; it works once, within 24 hours.
+Click **Reset password** in a user's **⋯** menu, **Copy** the link and send it to them; it works once, within 24 hours.
 Setting a new password with it signs them out everywhere and ends the connections of the assistants they allowed.
 
 > [!NOTE]
@@ -322,14 +323,14 @@ Setting a new password with it signs them out everywhere and ends the connection
 
 ### Disabling and removing users
 
-**Disable** stops someone signing in and stops their assistant's token; their pages and tasks stay as they are.
+**Disable**, in a user's **⋯** menu, stops someone signing in and stops their assistant's token; their pages and tasks stay as they are.
 **Enable** undoes it.
 
 **Remove…** asks first, then removes the account.
 Their private pages, notes and tasks stay in `private/<name>/`, seen by no one; someone added again under that name gets them back.
 Their open invite or reset link goes too.
 
-Tasks still assigned to a disabled user or a viewer show under their status as "2 open tasks to hand on", linked to the list where you select them and **Assign…** them to someone else.
+Tasks still assigned to a disabled user or a viewer show under their name as "2 open tasks to hand on", linked to the list where you select them and **Assign…** them to someone else.
 
 ### A shared account
 

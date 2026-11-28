@@ -1,5 +1,6 @@
 """The admin page in the browser (docs/spec/users.md, Managing users):
-Remove… asks in a dialog, and your own row offers no Disable or Remove."""
+a row's ⋯ menu, Remove… asks in a dialog, your own row offers no Disable or
+Remove, and the list fits its sheet."""
 
 import re
 
@@ -19,17 +20,73 @@ def admin(page, wiki, monkeypatch):
     return page
 
 
+def more(row):
+    """Open a row's ⋯ menu."""
+    row.locator(".user-more > summary").click()
+    return row.locator(".user-more-menu")
+
+
+def test_the_list_fits_its_sheet(new_page, wiki, monkeypatch):
+    """The users' table is no wider than the sheet it is on, at a desktop's
+    widths, with long names, groups and every kind of row: the last column
+    stuck out of it once."""
+    names = ["alice", "bob", "carol-anne-fitzgerald", "dave", "erin"]
+    monkeypatch.setattr(settings, "USERS", {n: ("pw", "") for n in names})
+    monkeypatch.setattr(settings, "USER_SETTINGS", {
+        "alice": {"role": "admin", "email": "alice@example.com"},
+        "carol-anne-fitzgerald": {"role": "viewer"},
+        "dave": {"disabled": "yes"}, "erin": {"disabled": "yes", "pending": "yes"}})
+    for width in (700, 1000, 1280, 1600):
+        page = new_page(viewport={"width": width, "height": 800})
+        page.request.post("/login", form={"username": "alice", "password": "pw"})
+        for group in ("design", "dev", "hiring"):
+            page.request.post("/groups", form={"name": group, "people": "carol-anne-fitzgerald"})
+        page.goto("/admin/users")
+        expect(page.locator(".users-list .pick").first).to_be_visible()
+        sheet, table = box_of(page.locator(".sheet")), box_of(page.locator(".users-list"))
+        assert table["x"] >= sheet["x"] and table["x"] + table["width"] <= sheet["x"] + sheet["width"], width
+        for button in page.locator(".users-list .user-actions > *").all():
+            box = box_of(button)
+            assert box["x"] + box["width"] <= sheet["x"] + sheet["width"], width
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
+        page.context.close()
+
+
+def test_a_rows_menu_holds_what_is_done_now_and_then(admin, wiki):
+    """Disable, Reset password and Remove… are in the row's ⋯ menu: one menu
+    open at a time, closed by Escape and by a click elsewhere."""
+    bob, own = admin.locator("tr", has_text="bob"), admin.locator("tr", has_text="(you)")
+    expect(bob.get_by_role("button", name="Reset password")).to_be_hidden()
+    menu = more(bob)
+    expect(menu.locator(".user-more-item")).to_have_text(["Disable", "Reset password", "Remove…"])
+    more(own)
+    expect(menu).to_be_hidden()                                # the other row's closed it
+    expect(own.locator(".user-more-menu")).to_be_visible()
+    admin.keyboard.press("Escape")
+    expect(own.locator(".user-more-menu")).to_be_hidden()
+    expect(own.locator(".user-more > summary")).to_be_focused()
+    more(bob)
+    admin.locator("h1").click()
+    expect(menu).to_be_hidden()
+    more(bob).get_by_role("button", name="Reset password").click()
+    # The link is a line to copy.
+    link = admin.locator(".copy-line", has=admin.locator(".users-link"))
+    expect(link.locator("code")).to_contain_text("/welcome/")
+    expect(link.get_by_role("button", name="Copy")).to_be_visible()
+
+
 def test_remove_asks_in_a_dialog(admin, wiki):
     dialog = admin.locator("#user-remove-dialog")
-    admin.locator("tr", has_text="bob").locator("summary").click()
+    more(admin.locator("tr", has_text="bob")).locator(".user-remove > summary").click()
     assert dialog.is_visible()
     assert "Remove bob from this wiki?" in dialog.inner_text()
-    assert admin.locator("tr", has_text="bob").locator("details").evaluate("d => d.open") is False
+    assert admin.locator("tr", has_text="bob").locator(".user-remove").evaluate("d => d.open") is False
+    assert admin.locator("tr", has_text="bob").locator(".user-more").evaluate("d => d.open") is False
     dialog.locator("#user-remove-cancel").click()
     assert not dialog.is_visible()
     assert "[user bob]" in (wiki.root / ".zone" / "config").read_text()
 
-    admin.locator("tr", has_text="bob").locator("summary").click()
+    more(admin.locator("tr", has_text="bob")).locator(".user-remove > summary").click()
     dialog.get_by_role("button", name="Remove bob").click()
     admin.wait_for_url("**/admin/users?done=remove**")
     assert "Removed bob." in admin.inner_text("main")
@@ -38,8 +95,7 @@ def test_remove_asks_in_a_dialog(admin, wiki):
 
 def test_your_own_row_has_no_disable_or_remove(admin):
     own = admin.locator("tr", has_text="(you)")
-    assert own.get_by_role("button", name="Reset password").is_visible()
-    assert own.get_by_role("button", name="Disable").count() == 0 and own.locator("summary").count() == 0
+    expect(more(own).locator(".user-more-item")).to_have_text(["Reset password"])
 
 
 def test_a_reset_link_works_in_a_browser(admin, wiki):
@@ -104,8 +160,8 @@ def test_save_shows_once_a_field_is_edited(admin, wiki):
 
 def test_a_phone_shows_a_user_in_a_few_lines(new_page, wiki, monkeypatch):
     """On a phone a user is a short card (docs/spec/users.md, The Users tab):
-    the role beside the name, the groups on one line under it, no "Active",
-    and a Save only once there is something to save."""
+    the role and the ⋯ menu beside the name, the groups on one line under
+    them, no "Active", and a Save only once there is something to save."""
     monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "t1"), "bob": ("pw", "t2"), "dave": ("pw", "")})
     monkeypatch.setattr(settings, "USER_SETTINGS", {"alice": {"role": "admin"}, "dave": {"disabled": "yes"}})
     phone = new_page(**TOUCH_PHONE)
@@ -117,11 +173,14 @@ def test_a_phone_shows_a_user_in_a_few_lines(new_page, wiki, monkeypatch):
     name, role, groups = box_of(row.locator(".user-name")), box_of(row.locator("select")), box_of(row.locator(".pick"))
     actions = box_of(row.locator(".user-actions"))
     assert role["y"] < name["y"] + name["height"] and name["y"] < role["y"] + role["height"]   # one line
-    assert role["x"] + role["width"] > PHONE["width"] - 30                                      # the role at its right end
+    assert actions["x"] + actions["width"] > PHONE["width"] - 30                                # the ⋯ menu at the right end
+    assert role["x"] + role["width"] <= actions["x"] and actions["y"] < name["y"] + name["height"]   # the role before it, on the line
     assert groups["y"] >= role["y"] + role["height"] and groups["width"] > 250                  # the groups under them, wide
-    assert actions["y"] >= groups["y"] + groups["height"]
-    assert actions["y"] + actions["height"] - name["y"] < 150                                   # three lines, not five
-    expect(row.locator(".user-status")).to_be_hidden()                                          # Active isn't said
+    assert groups["y"] + groups["height"] - name["y"] < 110                                     # two lines, not five
+    expect(row.locator(".user-status")).to_have_count(0)                                        # Active isn't said
+    menu = more(row)
+    assert box_of(menu)["x"] >= 0 and box_of(menu)["x"] + box_of(menu)["width"] <= PHONE["width"]
+    phone.keyboard.press("Escape")
     off = phone.locator(".users-list tr", has_text="dave").locator(".user-status")
     expect(off).to_have_text("Disabled")
     expect(off).to_be_visible()
