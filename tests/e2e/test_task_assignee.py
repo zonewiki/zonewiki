@@ -365,7 +365,7 @@ def test_whoever_sees_a_list_exports_it(alice, wiki):
     sign_in(alice, "bob")
     alice.goto("/tasks?list=team")
     more_menu(alice)
-    expect(alice.locator("#page-menu [role=menuitem]:visible")).to_have_text(["New list…", "Pin", "Export tasks", "Import tasks…"])
+    expect(alice.locator("#page-menu [role=menuitem]:visible")).to_have_text(["New list…", "Pin", "Follow list", "Export tasks", "Import tasks…"])
     alice.keyboard.press("Escape")
     sign_in(alice, "carol")
     alice.goto("/tasks?list=team")
@@ -1574,3 +1574,34 @@ def test_the_editor_completes_a_name_and_the_page_shows_it_as_a_chip(alice, wiki
     alice.keyboard.type("Dear @")
     alice.wait_for_timeout(300)
     expect(items).to_have_count(0)
+
+
+def test_follow_list_tells_of_every_task_and_one_can_be_unfollowed(alice):
+    # bob follows #team from its menu: a task alice adds is news to him, its
+    # card says so; he unfollows that task alone from its own menu.
+    sign_in(alice, "bob")
+    alice.goto("/tasks?list=team")
+    more_menu(alice)
+    with alice.expect_navigation():
+        alice.get_by_role("menuitem", name="Follow list").click()
+    more_menu(alice)
+    expect(alice.get_by_role("menuitem", name="Unfollow list")).to_be_visible()
+    alice.keyboard.press("Escape")
+    sign_in(alice, "alice")
+    new(alice, "Added by alice")
+    sign_in(alice, "bob")
+    alice.goto("/tasks?list=team&view=open&group=none")
+    mark = card(alice, "Added by alice").locator(".task-update-mark")
+    expect(mark).to_have_text("alice added it")
+    # The dialog says he follows it with the list.
+    card(alice, "Added by alice").locator(".task-title").click(button="right")
+    expect(alice.get_by_role("menuitem", name="Unfollow")).to_be_visible()
+    alice.get_by_role("menuitem", name="Unfollow").click()
+    expect(mark).to_have_count(0)
+    alice.reload()
+    expect(card(alice, "Added by alice")).to_be_visible()
+    expect(card(alice, "Added by alice").locator(".task-update-mark")).to_have_count(0)
+    modal = open_edit(alice, "Added by alice")
+    expect(modal.locator("#task-edit-follow-btn")).to_have_text("Follow")
+    modal.locator("#task-edit-follow-btn").click()
+    expect(modal.locator("#task-edit-followers")).to_have_text("👁 Followed by you (with #team)")

@@ -546,6 +546,15 @@ func applyFollow(user asker, t *Task, data jsonObj) error {
 		return err
 	}
 	has := slices.Contains(t.Followers, user.Name)
+	// A task in a list the user follows is followed with it: Unfollow is of
+	// the task alone (setTaskUnfollowed, in their watch file), and Follow
+	// takes that back; the task's followers don't change for it.
+	if followsListOf(t, user.Name) {
+		setTaskUnfollowed(user.Name, t, !follow)
+		if follow {
+			return nil
+		}
+	}
 	switch {
 	case follow == has:
 	case !follow:

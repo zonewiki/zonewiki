@@ -458,7 +458,7 @@ What an assistant reads for you is no look of yours.
 
 ### How watching works
 
-What you watch is yours, not the page's (`go/watch.go`): `.zone/watch/<user>.json` (with the kinds of mail you turned on, Notifications in `docs/spec/users.md`, and the pages that mention you, Mentions on pages above), out of git, written owner-only, gone with the last watch.
+What you watch is yours, not the page's (`go/watch.go`): `.zone/watch/<user>.json` (with the kinds of mail you turned on, Notifications in `docs/spec/users.md`, the pages that mention you, Mentions on pages above, and the task lists you follow, Following a list in `docs/spec/tasks.md`), out of git, written owner-only, gone with the last watch.
 
 ```json
 {"watch": {"roadmap": 1764061200, "projects/": 1764061260},

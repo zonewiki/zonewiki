@@ -1281,6 +1281,7 @@ A task has news for you when the latest of these is someone else's and after the
 | Its due date was set, moved or taken away (`due`) | who has to do with it |
 | Its description changed (`described`) | who has to do with it |
 | It was given to someone else | who made it or follows it |
+| Someone added it to a list you follow (`added`) | who follows the list (Following a list) |
 
 A due date or a description that came with giving you the task (by the same person, in the same minute) is part of that: the task given, not three things.
 One changed after it was given to you and before you opened it is told in Updates ("bob gave it to you · bob changed the due date"), but the card still says **new** (`headline`).
@@ -1309,6 +1310,28 @@ Who follows is kept in the task (`"followers": ["dan", "alice"]`, in the order t
 | Nothing in the history | That someone follows is news to no one |
 | Nothing follows by itself | Not who commented, not a former assignee; a mention reaches whoever is named anyway |
 | Only who sees a task is told | A follower who is none of its list's members anymore (a list narrowed, a group left) stays in the file, is not among the names the API answers (`followersSeen`), and has no news, count or mail of it; among them again, they follow as before |
+
+### Following a list
+
+**Follow list** in a shared or group's list's ⋯ menu on the Tasks page (**Unfollow list** the other way) makes you follow every task in it, those added later too: you are told what who follows a task is told (a comment, closed, reopened, its due date or description changed, given to someone else), and also that someone else **added** a task to it ("bob added it").
+It is opt-in: being one of a list's members follows nothing, since most of a team's list is someone else's work, and a badge that counts all of it stops meaning "something needs you".
+What happened in the list before you followed it is no news: following starts then, it reads nothing for you.
+A task you follow with its list says so in its dialog ("👁 Followed by you (with #team)"), and its **Unfollow** (in its ⋯ menu or dialog) is of that task alone: the rest of the list stays followed, and **Follow** takes it back.
+`is:following` lists those tasks too, and an assistant's `search_tasks` says "the user follows it with its list".
+An assistant follows a list for its user with `watch_page` and `#team` (`docs/spec/mcp.md`).
+
+How: what you follow is yours, as what you watch is (Watching pages in `docs/spec/navigation.md`): your watch file, `.zone/watch/<user>.json`, has `lists` (each by its place and name, `"#team"`, `"@sales#leads"`, with the minute you began, as a history entry writes it) and `unfollowed` (the ids of the tasks you unfollowed in them); no commit, nothing in the list's registry or its tasks (`go/listfollow.go`).
+The news rule is given that minute for the task's list (`listSince`; in the browser the list's `following` in `data-lists` and the ids in `data-unfollowed`, `people.listSince`), and counts what came from then on (`newsAllIn`, `TasksCore.newsAll`; the shared cases have it as `list_since`).
+The server keeps an index of who follows which list, made again when a watch file changes (`listFollowsLocked`), so the rule asks no file per task.
+A comment's mail goes to who follows the list as to who follows the task (`tellComment`, `listFollowers`); there is no mail of its own for a task added: the morning's mail has it with the rest.
+
+| Rule | |
+|------|---|
+| Only a shared or group's list, with users | A private list has nobody else's news: refused, and its menu has no Follow list; without users nobody follows |
+| By who may change tasks | As a task is followed: a viewer (to whom no task is given) doesn't (`MayWrite`), and their menu has none |
+| Only who sees it | A list you don't see is no list to follow ("No list #…", as one that isn't there); one moved to a group you aren't in tells you nothing, the rule asks the task |
+| The list renamed or moved | Who followed it follows it by its new name and place (`listFollowsMoved`); deleted, nobody follows it |
+| Following again | Keeps nothing of before: it starts anew, and forgets the tasks unfollowed in it |
 
 ### Updates
 
@@ -1620,6 +1643,7 @@ A private list is its user's.
 | Move it to everyone or a group | a shared list's owners and admins in that group | Who sees it… | `POST /tasks/list-for` | `create_task_list` with `group`, as it is made |
 | Make it shared | a private list's user | Make shared… (everyone, or a group of theirs) | `POST /tasks/share-list` | — |
 | Pin or unpin it, for yourself | whoever sees it and may write tasks | Pin, Unpin | `POST /tasks/pin-list` (`pin`: `1`, `first`, `0`) | — (`create_task_list` pins the list it makes) |
+| Follow it, for yourself (a shared or group's list) | whoever sees it and may write tasks | Follow list, Unfollow list | `POST /tasks/follow-list` (`follow`: `1`, `0`) | `watch_page` with `#name` |
 | Reorder the pins | whoever may write tasks | dragging the pills | `POST /tasks/pin-order` | — |
 | Change its tasks | whoever sees it and may write tasks (`canWriteList`) | the task app | `/api/tasks…` | `create_task`, `update_task` |
 

@@ -243,6 +243,7 @@ A change users see updates its manual page in the same commit, as it updates the
 | POST   | `/tasks/share-list`   | Make a private list shared, its tasks with it (fields `list`, `for`: empty for everyone, `group:<g>` for a group of theirs; its Make shared… dialog); a refusal back to the dialog (`&share_error=…`) |
 | POST   | `/tasks/list-for`     | Move a shared list to everyone or to a group (fields `list`, `for`; its Who sees it… dialog, its owners'; A group's lists in `docs/spec/tasks.md`); see below |
 | POST   | `/tasks/pin-list`     | Pin a list for the user (last), put its pill first, or unpin it (fields `list`, `pin`: `1`, `first`, `0`); see below |
+| POST   | `/tasks/follow-list`  | Follow a shared or group's list, or no longer (fields `list`, `follow`: `1`, `0`; Following a list in `docs/spec/tasks.md`); redirects to the list |
 | POST   | `/tasks/pin-order`    | The user's pinned lists in another order (the list switcher's pills, dragged); 204 |
 
 #### The tasks page

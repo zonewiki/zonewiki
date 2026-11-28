@@ -224,8 +224,8 @@ function inMine(t, out, who) {
 // later one. A look says which comment was the last one then (its `to`: a
 // comment's id, '-' for none), and every comment after that one is news,
 // whatever the minute; a look whose comment is gone goes by the minute.
-function newsFor(t, me) {
-  const all = newsAll(t, me);
+function newsFor(t, me, since = '') {
+  const all = newsAll(t, me, since);
   if (!all.length) return null;
   // The latest, except that a due date or description changed after the
   // task was given leaves it given: its card still says "new" (headline in
@@ -240,13 +240,18 @@ function newsFor(t, me) {
 // first (newsAll in go/tasklogic.go; the same cases): newsFor's rule, which
 // keeps the last of them. Each is { kind, by, at }, a comment with its text.
 // What Updates says on a card: all that happened since the user last looked.
-function newsAll(t, me) {
+// since: the minute the user began to follow the task's list ('' not, or
+// they unfollowed the task; listSince in go/listfollow.go): they are told
+// what who follows the task is told, and that someone else added it
+// ('added'), of what came from then on.
+function newsAll(t, me, since = '') {
   if (!me || !t || t.private) return [];
   const minute = at => String(at || '').slice(0, 16);
   const history = t.history || [], comments = t.comments || [];
   const open = !t.closed_at;
   const has = (t.assignee || '').toLowerCase() === me;
   const made = (t.created_by || '') === me || (t.followers || []).includes(me);
+  const told = at => has || made || (!!since && at >= since);
   let mine = -1, myAct = '', sawIt = false, sawComment = '', lastAssigned = -1;
   history.forEach((e, i) => {
     if (e.by === me) { mine = i; myAct = minute(e.at); sawIt = e.event === 'seen'; sawComment = sawIt ? e.to || '' : ''; }
@@ -262,17 +267,18 @@ function newsAll(t, me) {
     const to = (e.to || '').toLowerCase();
     if (e.event === 'assigned') {
       if (has && to === me && i === lastAssigned && open) take('given', e.by, at);
-      else if (made && to && to !== me) take('handed', e.by, at);
+      else if ((made || (since && at >= since)) && to && to !== me) take('handed', e.by, at);
     } else if (e.event === 'created') {
       if (has && lastAssigned < 0 && open) take('given', e.by, at);
+      else if (since && at >= since) take('added', e.by, at);
     } else if (e.event === 'done' || e.event === 'wontdo') {
-      if ((has || made) && !open) take('closed', e.by, at);
+      if (told(at) && !open) take('closed', e.by, at);
     } else if (e.event === 'reopened') {
-      if ((has || made) && open) take('reopened', e.by, at);
+      if (told(at) && open) take('reopened', e.by, at);
     } else if (e.event === 'mentioned') {
       if (to === me) take('mention', e.by, at);
     } else if (e.event === 'due' || e.event === 'described') {
-      if (has || made) take(e.event, e.by, at);
+      if (told(at)) take(e.event, e.by, at);
     }
   }
   // A date or description that came with giving the task to the user (by
@@ -281,13 +287,13 @@ function newsAll(t, me) {
   for (let i = all.length - 1; i >= 0; i--) {
     if ((all[i].kind === 'due' || all[i].kind === 'described') && given.has(`${all[i].by}|${all[i].at}`)) all.splice(i, 1);
   }
-  if (has || made) {
+  if (has || made || since) {
     let from = myComment + 1, after = sawComment === '-';
     const saw = sawComment ? comments.findIndex(c => c.id && c.id === sawComment) : -1;
     if (saw >= 0) { from = Math.max(from, saw + 1); after = true; }
     for (const c of comments.slice(from)) {
       const at = minute(c.at);
-      if (c.by && c.by !== me && (after || !myAct || at > myAct || (at === myAct && !sawIt))) take('comment', c.by, at, c.text || '');
+      if (c.by && c.by !== me && told(at) && (after || !myAct || at > myAct || (at === myAct && !sawIt))) take('comment', c.by, at, c.text || '');
     }
   }
   // By the minute; within one, the history's before the comments, each in
@@ -302,7 +308,8 @@ function newsAll(t, me) {
 // you: how the user is called ("you" on their card, "the user" to their
 // assistant); sep: what stands between two things.
 const NEWS_WORDS = { given: 'gave it to YOU', comment: 'commented', mention: 'mentioned YOU', closed: 'closed it',
-  reopened: 'reopened it', handed: 'gave it to someone else', due: 'changed the due date', described: 'changed the description' };
+  reopened: 'reopened it', handed: 'gave it to someone else', due: 'changed the due date', described: 'changed the description',
+  added: 'added it' };
 function newsText(all, you = 'you', sep = ' · ') {
   const said = [];
   for (const n of all || []) {
@@ -332,8 +339,8 @@ function importanceWord(w) {
 
 function matchesFilter(t, f) {
   if (f.importance && (t.importance || '') !== f.importance) return false;
-  if (f.updated && !newsFor(t, f.people?.me)) return false;
-  if (f.following && !(f.people?.me && (t.followers || []).includes(f.people.me))) return false;
+  if (f.updated && !newsFor(t, f.people?.me, f.people?.listSince?.(t))) return false;
+  if (f.following && !(f.people?.me && ((t.followers || []).includes(f.people.me) || f.people.listSince?.(t)))) return false;
   if (f.text && !(t.title || '').toLowerCase().includes(f.text) &&
       !(t.description || '').toLowerCase().includes(f.text)) return false;
   const tags = (t.tags || []).map(tg => tg.toLowerCase());

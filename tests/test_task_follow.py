@@ -263,3 +263,94 @@ def test_a_changed_date_or_description_is_news_and_several_saves_are_one(alice, 
     assert put(alice, task, due_date="2026-12-08").status_code == 200
     login(alice, "bob")
     assert count(alice) == 1
+
+
+def follow_list(client, ref, on=True):
+    return client.post("/tasks/follow-list", data={"list": ref, "follow": "1" if on else "0"}, headers=HOST)
+
+
+def watch_file(wiki_dir, name):
+    path = wiki_dir / ".zone" / "watch" / f"{name}.json"
+    return json.loads(path.read_text()) if path.exists() else {}
+
+
+def test_who_follows_a_list_is_told_of_every_task_in_it(alice, wiki_dir, smtp):
+    """Following a list (Following a list in docs/spec/tasks.md): opt-in, the
+    user's own (their watch file, no commit), and from then on what who
+    follows a task is told, of every task in the list, plus a task someone
+    else adds. What came before is no news; a task can be unfollowed alone."""
+    before = new(alice, title="Old one", assignee="bob")
+    login(alice, "bob")
+    comment(alice, before, "Said before dan followed")
+    login(alice, "dan")
+    head = alice.get("/tasks?list=team", headers=HOST).get_data(as_text=True)
+    assert 'id="list-follow-btn"' in head and 'id="list-unfollow-btn"' not in head
+    assert follow_list(alice, "team").status_code == 302
+    assert "#team" in watch_file(wiki_dir, "dan")["lists"]
+    assert 'id="list-unfollow-btn"' in alice.get("/tasks?list=team", headers=HOST).get_data(as_text=True)
+    assert count(alice) == 0                                                         # what was before is no news
+    # bob adds a task, and comments on the old one: both are news to dan.
+    login(alice, "bob")
+    added = new(alice, title="New one")
+    comment(alice, before, "Said after")
+    login(alice, "dan")
+    assert set(updates(alice)) == {added["id"], before["id"]}
+    # He unfollows the old one alone: its news goes, the list's stays; Follow takes it back.
+    assert put(alice, before, follow=False).status_code == 200
+    assert watch_file(wiki_dir, "dan")["unfollowed"] == [before["id"]]
+    assert set(updates(alice)) == {added["id"]}
+    assert put(alice, before, follow=True).status_code == 200
+    assert "unfollowed" not in watch_file(wiki_dir, "dan")
+    assert "followers" not in put(alice, before, seen=True).get_json()             # the task's own followers don't change
+    # A comment is mailed to who follows the list and asked for it.
+    mail_on(alice, "bob", "comments")
+    login(alice, "bob")
+    assert put(alice, before, seen=True).status_code == 200
+    assert follow_list(alice, "team").status_code == 302
+    login(alice, "alice")
+    comment(alice, added, "On the new one")
+    assert [to for to, _ in mails(smtp, 1)] == ["bob@example.org"]
+    # Renamed, the list is still followed; unfollowed, nothing more is told.
+    assert alice.post("/tasks/rename-list", data={"list": "team", "new_name": "crew"}, headers=HOST).status_code == 302
+    assert list(watch_file(wiki_dir, "dan")["lists"]) == ["#crew"]
+    login(alice, "dan")
+    assert put(alice, added, seen=True).status_code == 200
+    assert follow_list(alice, "crew", on=False).status_code == 302
+    assert watch_file(wiki_dir, "dan") == {}
+    login(alice, "bob")
+    comment(alice, added, "Nobody follows the list for dan now")
+    login(alice, "dan")
+    assert count(alice) == 0
+
+
+def test_only_a_shared_list_by_who_may_change_tasks(alice, wiki_dir, smtp):
+    assert alice.post("/tasks/new-list", data={"name": "mine", "private": "1", "pin": "0"}, headers=HOST).status_code == 302
+    follow_list(alice, "mine")
+    assert "lists" not in watch_file(wiki_dir, "alice")
+    assert 'id="list-follow-btn"' not in alice.get("/tasks?list=mine", headers=HOST).get_data(as_text=True)
+    login(alice, "carol")                                                            # a viewer
+    follow_list(alice, "team")
+    assert "lists" not in watch_file(wiki_dir, "carol")
+    assert 'id="list-follow-btn"' not in alice.get("/tasks?list=team", headers=HOST).get_data(as_text=True)
+
+
+def test_an_assistant_follows_a_list_for_its_user(alice, wiki_dir, smtp):
+    """watch_page with '#name' is Follow list, at the MCP door."""
+    def call(**args):
+        resp = alice.post("/mcp", headers={**HOST, "Authorization": "Bearer dan-token"}, json={
+            "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "watch_page", "arguments": args}}).get_json()
+        return resp["result"]["content"][0]["text"], resp["result"].get("isError", False)
+    text, err = call(slug="#team")
+    assert not err and "follows the task list #team" in text
+    assert "#team" in watch_file(wiki_dir, "dan")["lists"]
+    task = new(alice, title="Added by alice")
+    login(alice, "dan")
+    found = alice.post("/mcp", headers={**HOST, "Authorization": "Bearer dan-token"}, json={
+        "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "search_tasks", "arguments": {"query": "Added by alice"}}}).get_json()
+    said = found["result"]["content"][0]["text"]
+    assert "alice added it" in said and "the user follows it with its list" in said
+    text, err = call(slug="#team", watch=False)
+    assert not err and watch_file(wiki_dir, "dan") == {}
+    text, err = call(slug="#nosuch")
+    assert err and "No list" in text
+    assert task["id"]

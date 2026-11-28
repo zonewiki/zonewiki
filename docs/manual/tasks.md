@@ -294,6 +294,9 @@ A start date, tags, the title or the order changed are not news.
 - **Reading one**: open the task, or click **Mark read** on its card in Updates; **Mark all read** beside the heading clears them all.
   A task you have read stays in Updates, dimmed, until you leave the page: **Mark unread** on its card makes it news again, and **Undo** beside the heading takes **Mark all read** back.
 - **Follow** in a shared task's ⋯ menu or dialog tells you its news without making it yours to do.
+- **Follow list** in a shared list's ⋯ menu (beside its heading) tells you the news of every task in it, and of each task someone adds to it, from then on.
+  Nobody follows a list until they choose to.
+  **Unfollow** on one of its tasks stops that task's news alone; **Unfollow list** stops the rest.
 - **Mentions**: `@name` in a comment or description tells that person, even on a task they have nothing else to do with.
 - **Mail**: Zonewiki mails you about your tasks if you ask it to: a task given to you, a mention, a comment on a task you have, gave or follow.
   You choose in **Settings**, **Notifications** ([Notifications](teams.md#notifications)); none is on until you tick it.

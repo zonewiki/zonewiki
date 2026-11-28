@@ -1027,6 +1027,9 @@ func renameListOp(user asker, ref, newName, suffix string, check ...func(pages [
 	if len(written) > 0 {
 		failed = errors.Join(failed, notCommitted(gitCommit(user.Name, "Rename list #"+l.Name+" to #"+name+suffix, written...)))
 	}
+	if failed == nil {
+		listFollowsMoved(l.Owner, l.Name, l.Owner, name) // who followed it follows it by its new name
+	}
 	if ul := taskLists(user); failed == nil {
 		for r, x := range ul {
 			if x.Name == name && x.Owner == l.Owner {
@@ -1176,7 +1179,11 @@ func deleteListOp(user asker, ref, to string, share, wontDo, confirmed bool, suf
 		}
 		paths = append(paths, path...)
 	}
-	return n, taskFiles.WriteBothLocked(user, active, closed, "Delete list #"+l.Name+suffix, nonEmpty(paths)...)
+	if err := taskFiles.WriteBothLocked(user, active, closed, "Delete list #"+l.Name+suffix, nonEmpty(paths)...); err != nil {
+		return n, err
+	}
+	listFollowsMoved(l.Owner, l.Name, "", "") // nobody follows what is gone
+	return n, nil
 }
 
 // shareListOp makes user's private list ref a shared one, its tasks with
@@ -1402,7 +1409,11 @@ func setListPlaceOp(user asker, ref, group string, confirmed bool) error {
 		}
 		paths = append(paths, path...)
 	}
-	return taskFiles.WriteBothLocked(user, active, closed, "Move list #"+l.Name+" to "+placeWords(to), paths...)
+	if err := taskFiles.WriteBothLocked(user, active, closed, "Move list #"+l.Name+" to "+placeWords(to), paths...); err != nil {
+		return err
+	}
+	listFollowsMoved(l.Owner, l.Name, to, l.Name) // followed there too, by who sees it there (listSince asks the task)
+	return nil
 }
 
 // assignedOutside: of tasks, how many are open and given to someone who

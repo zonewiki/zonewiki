@@ -186,8 +186,8 @@ type News struct{ Kind, By, At string }
 
 // The kinds of news: a task given to the user (its card says "new"), a
 // comment, a mention of them, the task closed or reopened, its due date or
-// its description changed, and for who made it that it was given to
-// someone else.
+// its description changed, for who made it that it was given to someone
+// else, and for who follows its list that someone added it.
 const (
 	newsGiven     = "given"
 	newsComment   = "comment"
@@ -197,6 +197,7 @@ const (
 	newsHandedOn  = "handed"
 	newsDue       = "due"
 	newsDescribed = "described"
+	newsAdded     = "added"
 )
 
 // newsFor: what a shared task has for user that they haven't seen (Updates
@@ -220,6 +221,11 @@ const (
 //     after it given stays the news (headline);
 //   - for who made it or follows it: it was given to someone else.
 //
+// Who follows the task's list (listfollow.go) is told what who follows the
+// task is told, and that someone else added it to the list ("added"), of
+// what came after they began to follow it (listSince), unless they
+// unfollowed the task.
+//
 // Not the start date, a tag, the title or the order. No time takes news away: a
 // task given a week ago and not looked at is the one that needs the mark.
 // The latest of them is the news. History entries are in order, comments
@@ -235,14 +241,16 @@ func newsFor(t *Task, user asker) News {
 	if user.Name == "" || t.Private() {
 		return News{}
 	}
-	// With who looked at it (taskseen.go): a look is the user's, not the task's.
-	return newsIn(t, historyWithSeen(t), user)
+	// With who looked at it (taskseen.go): a look is the user's, not the
+	// task's; and so is following its list (listfollow.go).
+	return newsIn(t, historyWithSeen(t), user, listSince(t, user.Name))
 }
 
 // newsIn: newsFor over a history that has the looks in it, as the API
-// answers it (and the shared cases write it).
-func newsIn(t *Task, history []HistoryEntry, user asker) News {
-	all := newsAllIn(t, history, user)
+// answers it (and the shared cases write it), for a user who follows the
+// task's list since the minute since ("" not).
+func newsIn(t *Task, history []HistoryEntry, user asker, since string) News {
+	all := newsAllIn(t, history, user, since)
 	if len(all) == 0 {
 		return News{}
 	}
@@ -272,7 +280,7 @@ func newsAll(t *Task, user asker) []News {
 	if user.Name == "" || t.Private() {
 		return nil
 	}
-	return newsAllIn(t, historyWithSeen(t), user)
+	return newsAllIn(t, historyWithSeen(t), user, listSince(t, user.Name))
 }
 
 // newsText: what all says, in words: "bob commented twice, anna closed it"
@@ -283,7 +291,7 @@ func newsAll(t *Task, user asker) []News {
 func newsText(all []News, you, sep string) string {
 	words := map[string]string{newsGiven: "gave it to YOU", newsComment: "commented", newsMention: "mentioned YOU",
 		newsClosed: "closed it", newsReopened: "reopened it", newsHandedOn: "gave it to someone else",
-		newsDue: "changed the due date", newsDescribed: "changed the description"}
+		newsDue: "changed the due date", newsDescribed: "changed the description", newsAdded: "added it"}
 	type said struct {
 		kind, by string
 		n        int
@@ -312,10 +320,16 @@ func newsText(all []News, you, sep string) string {
 	return strings.Join(parts, sep)
 }
 
-// newsAllIn: newsAll over a history that has the looks in it.
-func newsAllIn(t *Task, history []HistoryEntry, user asker) []News {
+// newsAllIn: newsAll over a history that has the looks in it, for a user
+// who follows the task's list since the minute since ("" not, or they
+// unfollowed the task): they are told what who follows the task is told,
+// and that someone else added it, of what came from then on.
+func newsAllIn(t *Task, history []HistoryEntry, user asker, since string) []News {
 	minute := func(at string) string { return runePrefix(at, 16) }
 	has, made := t.Assignee == user.Name, t.CreatedBy == user.Name || slices.Contains(t.Followers, user.Name)
+	// told: what happened at is told to who made it or follows it, to this
+	// user, who has it, made it, follows it, or follows its list since then.
+	told := func(at string) bool { return has || made || since != "" && at >= since }
 	mine, myAct, sawIt, sawComment := -1, "", false, ""
 	lastAssigned := -1
 	for i, e := range history {
@@ -348,19 +362,21 @@ func newsAllIn(t *Task, history []HistoryEntry, user asker) []News {
 		case "assigned":
 			if has && to == user.Name && i == lastAssigned && t.IsOpen() {
 				take(newsGiven, e.By, at)
-			} else if made && to != "" && to != user.Name {
+			} else if (made || since != "" && at >= since) && to != "" && to != user.Name {
 				take(newsHandedOn, e.By, at)
 			}
 		case "created":
 			if has && lastAssigned < 0 && t.IsOpen() {
 				take(newsGiven, e.By, at)
+			} else if since != "" && at >= since {
+				take(newsAdded, e.By, at)
 			}
 		case "done", "wontdo":
-			if (has || made) && !t.IsOpen() {
+			if told(at) && !t.IsOpen() {
 				take(newsClosed, e.By, at)
 			}
 		case "reopened":
-			if (has || made) && t.IsOpen() {
+			if told(at) && t.IsOpen() {
 				take(newsReopened, e.By, at)
 			}
 		case "mentioned":
@@ -368,11 +384,11 @@ func newsAllIn(t *Task, history []HistoryEntry, user asker) []News {
 				take(newsMention, e.By, at)
 			}
 		case "due":
-			if has || made {
+			if told(at) {
 				take(newsDue, e.By, at)
 			}
 		case "described":
-			if has || made {
+			if told(at) {
 				take(newsDescribed, e.By, at)
 			}
 		}
@@ -388,7 +404,7 @@ func newsAllIn(t *Task, history []HistoryEntry, user asker) []News {
 	all = slices.DeleteFunc(all, func(n News) bool {
 		return (n.Kind == newsDue || n.Kind == newsDescribed) && given[News{"", n.By, n.At}]
 	})
-	if has || made {
+	if has || made || since != "" {
 		// after: the look named the last comment it saw, and the task still
 		// has it (or had none then): what comes after it is news.
 		from, after := myComment+1, sawComment == noComment
@@ -396,7 +412,7 @@ func newsAllIn(t *Task, history []HistoryEntry, user asker) []News {
 			from, after = max(from, i+1), true
 		}
 		for _, c := range t.Comments[from:] {
-			if at := minute(c.At); c.By != "" && c.By != user.Name && (after || myAct == "" || at > myAct || at == myAct && !sawIt) {
+			if at := minute(c.At); c.By != "" && c.By != user.Name && told(at) && (after || myAct == "" || at > myAct || at == myAct && !sawIt) {
 				take(newsComment, c.By, at)
 			}
 		}

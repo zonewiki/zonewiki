@@ -753,7 +753,7 @@ class TestNewsCases:
     CASES = json.loads((CORE.parent.parent / "go" / "testdata" / "news_cases.json").read_text(encoding="utf-8"))
 
     def test_the_cases_the_server_has(self):
-        got = run_core(f"{json.dumps(self.CASES)}.map(c => (TasksCore.newsFor(c.task, 'anna') || {{}}).kind || '')")
+        got = run_core(f"{json.dumps(self.CASES)}.map(c => (TasksCore.newsFor(c.task, 'anna', c.list_since) || {{}}).kind || '')")
         wrong = [(c["name"], g) for c, g in zip(self.CASES, got) if g != c["want"]]
         assert not wrong and len(got) > 30
         given = run_core(f"{json.dumps(self.CASES)}.map(c => !!TasksCore.givenToMe(c.task, 'anna'))")
@@ -763,12 +763,12 @@ class TestNewsCases:
         """newsAll and newsText: everything since the user last looked, the
         oldest first, as its card in Updates says it; the cases with a text."""
         said = [c for c in self.CASES if "text" in c]
-        got = run_core(f"{json.dumps(said)}.map(c => TasksCore.newsText(TasksCore.newsAll(c.task, 'anna')))")
+        got = run_core(f"{json.dumps(said)}.map(c => TasksCore.newsText(TasksCore.newsAll(c.task, 'anna', c.list_since)))")
         wrong = [(c["name"], g) for c, g in zip(said, got) if g != c["text"]]
         assert not wrong and len(said) >= 8
         # The last of them is the news (a due date or description changed
         # after the task was given leaves it given), and a comment comes with its text.
-        every = run_core(f"{json.dumps(self.CASES)}.map(c => (TasksCore.newsAll(c.task, 'anna').pop() || {{}}).kind || '')")
+        every = run_core(f"{json.dumps(self.CASES)}.map(c => (TasksCore.newsAll(c.task, 'anna', c.list_since).pop() || {{}}).kind || '')")
         headline = lambda c, last: "given" if c["want"] == "given" and last in ("due", "described") else last
         assert [headline(c, k) for c, k in zip(self.CASES, every)] == [c["want"] for c in self.CASES]
         task = next(c["task"] for c in said if c["text"] == "bob commented twice · carl commented")

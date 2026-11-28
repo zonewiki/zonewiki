@@ -409,7 +409,7 @@ The token `/mcp` requires (Auth) guards writes as it guards reads, and git keeps
 | `rename_task_list(list, new_name, summary)` | A task list's name, on its tasks, in pins and on pages. |
 | `create_task(title, description, tags, list, assignee, importance, due, start, repeat, repeat_every, repeat_from, keep, position, after, before, summary, source)` | A task, as `POST /api/tasks` makes it, where it goes in the manual order. |
 | `update_task(id, …same fields…, share, follow, add_tags, remove_tags, comment, status, ids, summary, source)` | Every change to existing tasks: fields, tags, a comment, status, its place in the manual order, several tasks' tags and order at once. |
-| `watch_page(slug, watch=true)` | The user watches a page, or a folder with a `/` after it; `watch=false` stops. |
+| `watch_page(slug, watch=true)` | The user watches a page, or a folder with a `/` after it, or follows a task list (`#team`); `watch=false` stops. |
 
 #### `write_page`
 
@@ -633,6 +633,7 @@ The answer says what is watched now and where its news shows (`/changes?watched=
 It writes nothing of the wiki, no page and no commit, only what the user watches (`.zone/watch/`), but it is a tool that writes (`toolWritesOwn`): a viewer's assistant and a connection that only reads don't change what their user watches either, and a viewer watches in the browser.
 What the assistant then writes on a watched page is news to its user, and its reading a page is no look of theirs.
 A page the user doesn't see, or one that isn't there, is refused alike ("No page …"); without users there is nothing to watch.
+`slug` `#team` follows the task list, as **Follow list** in its menu does (Following a list in `docs/spec/tasks.md`; `followListTool`): a shared or group's list the user sees, not a private one.
 
 ### Files
 

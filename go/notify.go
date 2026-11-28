@@ -138,7 +138,7 @@ func tellComment(by string, t *Task, text string, named []string) {
 	}
 	tellMentioned(by, t, named, text)
 	var told []string
-	for _, name := range append([]string{t.Assignee, t.CreatedBy}, t.Followers...) {
+	for _, name := range slices.Concat([]string{t.Assignee, t.CreatedBy}, t.Followers, listFollowers(t)) {
 		// (Who made it or has it may be none of its list's members by now: a
 		// list narrowed since. They don't see the task, so no mail tells them.)
 		if name == "" || name == by || slices.Contains(named, name) || slices.Contains(told, name) || !mails(s, name, "comments") ||

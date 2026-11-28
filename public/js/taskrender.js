@@ -153,8 +153,8 @@ function taskHTML(task, draggable = !!app.ORDERED[st.activeView], extraClass = '
   // In Updates a task read since keeps its mark, quiet (app.newsOf), and one
   // not read yet has Mark read: the news seen without opening the task.
   const news = app.newsOf(task);
-  const unread = !!news && !!TasksCore.newsFor(task, people.me);
-  const NEWS = { comment: 'commented', mention: 'mentioned you', closed: 'closed it', reopened: 'reopened it', handed: 'gave it on', due: 'moved the date', described: 'changed it' };
+  const unread = !!news && !!TasksCore.newsFor(task, people.me, people.listSince(task));
+  const NEWS = { comment: 'commented', mention: 'mentioned you', closed: 'closed it', reopened: 'reopened it', handed: 'gave it on', due: 'moved the date', described: 'changed it', added: 'added it' };
   const readCls = news && !unread ? ' task-news-read' : '';
   // In Updates the card says it all on a line of its own: everything since
   // you last looked, the oldest first ("bob commented twice · anna closed
@@ -355,7 +355,7 @@ function listHTML(orderedTasks) {
   // task read since is dimmed (task-read).
   else if (st.activeView === 'updates') {
     const [shown, more] = windowed('updates', displayTasks);
-    html += shown.map(t => taskHTML(t, false, 'task-update' + (TasksCore.newsFor(t, people.me) ? '' : ' task-read'))).join('') + more;
+    html += shown.map(t => taskHTML(t, false, 'task-update' + (TasksCore.newsFor(t, people.me, people.listSince(t)) ? '' : ' task-read'))).join('') + more;
     displayTasks = [];
   }
   html += displayTasks.map(t => taskHTML(t)).join('');

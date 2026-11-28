@@ -40,7 +40,8 @@ type tasksEmbedView struct {
 	CanAssign     bool             // with users: the modal has the Assignee field
 	Assignee      string           // assignee=, with users: whose tasks it shows
 	PrivateFolder string           // the user's private folder: where a private task's pasted files go
-	ListsJSON     string           // the lists the user sees, [{ref, private}], as JSON: the List field's choices
+	ListsJSON     string           // the lists the user sees, [{ref, private}], as JSON: the List field's choices, and which the user follows
+	Unfollowed    string           // the tasks of lists the user follows that they unfollowed, ids with commas (listfollow.go)
 	InboxPrivate  bool             // with users: a task without a list is in the user's Inbox, private
 	Settings      *embedSettingsAt // where the settings dialog writes; nil: no dialog (List settings… in the ⋯ menu)
 	Menu          bool             // the ⋯ menu: Export tasks for whoever sees them, the rest as Writes and Settings say
@@ -173,11 +174,15 @@ func buildTasksEmbed(rq *Req, params TasksParams, instance int, headless bool, p
 		// given to.
 		Group   string   `json:"group,omitempty"`
 		Members []string `json:"members,omitempty"`
+		// Following: the minute the user began to follow the list
+		// (listfollow.go), what the browser's news rule reads; none: not.
+		Following string `json:"following,omitempty"`
 	}
 	choices := []listChoice{}
+	follows := followsList(user, lists)
 	for _, ref := range sortedKeys(lists) {
 		l := lists[ref]
-		choices = append(choices, listChoice{Ref: ref, Private: l.Private(), Group: l.Group(), Members: listMembers(l)})
+		choices = append(choices, listChoice{Ref: ref, Private: l.Private(), Group: l.Group(), Members: listMembers(l), Following: follows[ref]})
 	}
 	scope := paramsScope(params)
 	sfx := ""
@@ -197,6 +202,7 @@ func buildTasksEmbed(rq *Req, params TasksParams, instance int, headless bool, p
 		Assignee:      assigneeParam(params),
 		PrivateFolder: privateFolder(user),
 		ListsJSON:     jsonobj.Text(choices),
+		Unfollowed:    strings.Join(watchesOf(user.Name).Unfollowed, ","),
 		InboxPrivate:  inboxOwner(user) != "",
 		Data:          template.HTML(data),
 		// The ⋯ menu where there are settings, or where the tasks are shown

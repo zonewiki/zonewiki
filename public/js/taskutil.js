@@ -249,7 +249,7 @@ export function hashWordAtCaret(input, sigil = '#') {
 // users (then '@' is no syntax). A page view with a task list brings them
 // along with its tasks (setPeople, from js/taskdata.js initialTasks); any
 // other page asks once (GET /api/tasks/assignable).
-export const people = { me: '', users: null };
+export const people = { me: '', users: null, unfollowed: new Set(), listSince: () => '' };
 let peopleLoading = null;
 export function setPeople(d) {
   people.me = d.me || '';

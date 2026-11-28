@@ -800,9 +800,11 @@ function renderFollow(task) {
   const shows = !!task && !task.private && document.body.dataset.users === '1' && !!people.me;
   followLine.hidden = !shows;
   if (!shows) return;
-  const names = task.followers || [], mine = names.includes(people.me);
+  // In a list the user follows, the task is followed with it (listSince).
+  const names = task.followers || [], byList = !!people.listSince(task);
+  const mine = names.includes(people.me) || byList;
   const others = names.filter(n => n !== people.me);
-  const who = [...(mine ? ['you'] : []), ...others];
+  const who = [...(mine ? [byList && !names.includes(people.me) ? `you (with #${app.listName(app.taskList(task))})` : 'you'] : []), ...others];
   document.getElementById('task-edit-followers' + app.sfx).textContent =
     who.length ? `👁 Followed by ${who.join(', ')}` : '';
   followBtn.textContent = mine ? 'Unfollow' : 'Follow';

@@ -135,7 +135,7 @@ async function fetchTasks() {
       // came with (st.news); and those shown before that have none anymore
       // (read since: the server no longer answers them), as they are held, so
       // a card stays until the page is left.
-      fetched = all.filter(t => TasksCore.newsFor(t, people.me));
+      fetched = all.filter(t => TasksCore.newsFor(t, people.me, people.listSince(t)));
       for (const t of fetched) st.news.set(t.id, app.newsOf(t));
       const have = new Set(fetched.map(t => t.id));
       fetched.push(...st.tasks.filter(t => st.news.has(t.id) && !have.has(t.id)));
@@ -296,9 +296,9 @@ async function createTask(data) {
 const seenSent = new Set();
 function markSeen(id) {
   const task = st.tasks.find(t => t.id === id);
-  if (!task || !TasksCore.newsFor(task, people.me)) return null;
+  if (!task || !TasksCore.newsFor(task, people.me, people.listSince(task))) return null;
   // Once for one piece of news: a second look at the same news says nothing.
-  const news = TasksCore.newsFor(task, people.me), key = [id, news.kind, news.by, news.at].join('|');
+  const news = TasksCore.newsFor(task, people.me, people.listSince(task)), key = [id, news.kind, news.by, news.at].join('|');
   if (seenSent.has(key)) return null;
   seenSent.add(key);
   return updateTask(id, { seen: true });   // the task as it is now, for who shows its history
@@ -308,7 +308,7 @@ function markSeen(id) {
 // it, in the place of the one held, so its card stays, read. Answers the
 // ids of the tasks read. markUnseen takes such looks back (Mark unread on
 // a card, Undo after Mark all read): the tasks have their news again.
-const updatesNow = () => st.tasks.filter(t => TasksCore.newsFor(t, people.me));
+const updatesNow = () => st.tasks.filter(t => TasksCore.newsFor(t, people.me, people.listSince(t)));
 const markAllSeen = () => setSeen(updatesNow().map(t => t.id), true);
 function markUnseen(ids) {
   for (const key of [...seenSent]) if (ids.includes(key.split('|')[0])) seenSent.delete(key);
@@ -367,11 +367,25 @@ async function updateTask(id, data) {
 // (a comment, closed, reopened, given on) without it being theirs to do.
 // Saved at once, with an undo; the task as it is then, or null.
 async function setFollow(id, follow) {
-  const updated = await updateTask(id, { follow });
+  const updated = await writeFollow(id, follow);
   if (updated) {
     showUndo(follow ? `You follow “${plainTitle(updated.title)}”: its news is under Updates` : `You no longer follow “${plainTitle(updated.title)}”`,
-      () => updateTask(id, { follow: !follow }));
+      () => writeFollow(id, !follow));
   }
+  return updated;
+}
+// In a list the user follows, the server keeps the task's Unfollow as
+// theirs (setTaskUnfollowed in go/listfollow.go): so does the page, before
+// the write, so that the card it draws has the news as it is then; put back
+// when the write fails.
+async function writeFollow(id, follow) {
+  const before = st.tasks.find(t => t.id === id);
+  const byList = !!before && !!app.listChoices.find(l => l.ref === app.taskList(before))?.following;
+  const had = people.unfollowed.has(id);
+  const mark = on => { if (on) people.unfollowed.add(id); else people.unfollowed.delete(id); };
+  if (byList) mark(!follow);
+  const updated = await updateTask(id, { follow });
+  if (!updated && byList) mark(had);
   return updated;
 }
 

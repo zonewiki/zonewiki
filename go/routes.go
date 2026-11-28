@@ -64,6 +64,7 @@ func pageRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /tasks/share-list", writesPages(shareListRoute))
 	mux.HandleFunc("POST /tasks/list-for", listForRoute)
 	mux.HandleFunc("POST /tasks/pin-list", writesPages(pinListRoute))
+	mux.HandleFunc("POST /tasks/follow-list", followListRoute)
 	mux.HandleFunc("POST /tasks/pin-order", writesPages(pinOrderRoute))
 	mux.HandleFunc("GET /api/search", apiSearch)
 	mux.HandleFunc("GET /search", searchPage)
@@ -1063,6 +1064,12 @@ func tasksPage(w http.ResponseWriter, r *http.Request) {
 		if v.DeleteError != "" {
 			v.DeleteTo = q.Get("delete_to") // the list the dialog asks about: Delete again goes on
 		}
+		if settings().Users != nil && !list.Private() && rq.who().Name != "" && rq.who().Name != visitor {
+			v.Follow = -1
+			if watchesOf(rq.who().Name).Lists[listFollowKey(list.Owner, list.Name)] != "" {
+				v.Follow = 1
+			}
+		}
 		for i, p := range rq.pinnedLists() {
 			if p.Ref == list.Ref {
 				v.Pin = map[bool]string{true: "first", false: "1"}[i == 0]
@@ -1292,6 +1299,17 @@ func shareListRoute(w http.ResponseWriter, r *http.Request) {
 
 // pinListRoute: a list's Pin and Unpin, in its ⋯ menu: pin is 1, first
 // (its pill first) or 0. Back to the list.
+// followListRoute: POST /tasks/follow-list: who asks follows the list
+// (list), or with follow=0 no longer (followListOp); back to the list.
+func followListRoute(w http.ResponseWriter, r *http.Request) {
+	ref := cleanList(r.PostFormValue("list"))
+	if _, err := followListOp(userOf(r), ref, r.PostFormValue("follow") != "0"); err != nil {
+		pageFailed(w, r, err)
+		return
+	}
+	http.Redirect(w, r, listHref(ref), http.StatusFound)
+}
+
 func pinListRoute(w http.ResponseWriter, r *http.Request) {
 	ref := cleanList(r.PostFormValue("list"))
 	if err := pinListOp(userOf(r), ref, r.PostFormValue("pin")); err != nil {
@@ -1315,7 +1333,7 @@ func pinListRoute(w http.ResponseWriter, r *http.Request) {
 // columns). Menu: the ⋯ menu (Export tasks; with Write, for who may change
 // tasks, New list…, a list's pin, Make shared…, a tag's Rename tag…, the
 // pills' order; with Manage a list's Rename…, Delete…); Users: with users, so New list… has its Private box. Pin: how the
-// user pinned List ("", "1", "first": their first pinned list); MoveTo: where its tasks can go
+// user pinned List ("", "1", "first": their first pinned list); Follow: whether they follow it; MoveTo: where its tasks can go
 // when it is deleted. The …Name and …Error fields: a dialog back from a
 // refusal.
 type tasksPageView struct {
@@ -1323,6 +1341,7 @@ type tasksPageView struct {
 	Heading, Missing, Tag           string
 	List                            *ListInfo
 	Pin                             string
+	Follow                          int // with users, a shared or group's list: 1 the user follows it, -1 not; 0 no Follow in the menu
 	MoveTo                          []ListInfo
 	OpenInList                      int // the list's open tasks (Delete…'s "Close its open tasks")
 	RenameName, RenameError         string

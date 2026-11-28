@@ -44,9 +44,10 @@ function openTaskMenu(id, anchor, at) {
   // A closed task can be deleted for good by who made it, or an admin (a
   // task of one's own, and without users any: mayDeleteTask in go/tasks.go).
   // With users, a shared task: follow it, to be told of its news without it
-  // being yours (applyFollow in go/tasks.go).
+  // being yours (applyFollow in go/tasks.go); in a list they follow, it is
+  // followed with it.
   const follow = document.body.dataset.users === '1' && !task.private && !!people.me &&
-    ((task.followers || []).includes(people.me) ? ['unfollow', 'Unfollow'] : ['follow', 'Follow']);
+    ((task.followers || []).includes(people.me) || people.listSince(task) ? ['unfollow', 'Unfollow'] : ['follow', 'Follow']);
   const mayDelete = document.body.dataset.users !== '1' || document.body.dataset.admin === '1' ||
     task.private || !task.created_by || task.created_by === people.me;
   // Groups, the same ones in the same order on every task, so a row is

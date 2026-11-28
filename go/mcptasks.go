@@ -61,6 +61,8 @@ func mcpTaskText(t *Task, base string, user asker) string {
 	}
 	if settings().Users != nil && slices.Contains(t.Followers, user.Name) {
 		facts = append(facts, "the user follows it")
+	} else if listSince(t, user.Name) != "" {
+		facts = append(facts, "the user follows it with its list")
 	}
 	if maker := t.CreatedBy; maker != "" && maker != t.Assignee && settings().Users != nil {
 		if maker == user.Name {

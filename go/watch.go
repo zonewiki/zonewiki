@@ -42,6 +42,13 @@ type watched struct {
 	// Read: what the user marked read on Updates without opening it, for
 	// Mark unread and Undo there (readBack).
 	Read *readBack `json:"read,omitempty"`
+	// Lists: the task lists the user follows (listfollow.go), by
+	// listFollowKey, each with the minute they began (as a history entry
+	// has it, "2006-01-02T15:04"): what was
+	// there before is no news. Unfollowed: the tasks in a list they follow
+	// that they no longer follow, by id.
+	Lists      map[string]string `json:"lists,omitempty"`
+	Unfollowed []string          `json:"unfollowed,omitempty"`
 }
 
 // readBack: what Mark read on Updates took, so that it can be put back:
@@ -92,6 +99,9 @@ var watchStore = struct {
 	sync.Mutex
 	dir string
 	by  map[string]*watched
+	// follows: who follows which list, built from by when asked
+	// (listFollowsLocked) and dropped when by changes.
+	follows *listFollowIndex
 }{}
 
 func watchDir() string { return statePath("watch") }
@@ -111,7 +121,7 @@ func loadWatches() {
 	if watchStore.by != nil && watchStore.dir == dir {
 		return
 	}
-	watchStore.dir, watchStore.by = dir, map[string]*watched{}
+	watchStore.dir, watchStore.by, watchStore.follows = dir, map[string]*watched{}, nil
 	entries, _ := os.ReadDir(dir)
 	for _, e := range entries {
 		user, isJSON := strings.CutSuffix(e.Name(), ".json")
@@ -131,12 +141,12 @@ func loadWatches() {
 
 // empty: the file holds nothing: no watch, no mail turned on, no mention.
 func (w watched) empty() bool {
-	return len(w.Watch) == 0 && len(w.Mail) == 0 && len(w.Mentions) == 0 && w.Read == nil
+	return len(w.Watch) == 0 && len(w.Mail) == 0 && len(w.Mentions) == 0 && w.Read == nil && len(w.Lists) == 0 && len(w.Unfollowed) == 0
 }
 
 func (w watched) clone() watched {
 	out := watched{Watch: make(map[string]int64, len(w.Watch)), Seen: make(map[string]seenAt, len(w.Seen)), Mail: slices.Clone(w.Mail),
-		Mentions: maps.Clone(w.Mentions)}
+		Mentions: maps.Clone(w.Mentions), Lists: maps.Clone(w.Lists), Unfollowed: slices.Clone(w.Unfollowed)}
 	for k, v := range w.Watch {
 		out.Watch[k] = v
 	}
@@ -208,6 +218,7 @@ func changeWatches(user string, change func(w *watched) bool) {
 			delete(w.Seen, slug)
 		}
 	}
+	watchStore.follows = nil
 	var err error
 	if w.empty() {
 		delete(watchStore.by, user)
@@ -772,6 +783,19 @@ func watchedItems(user asker) []watchedItem {
 	return items
 }
 
+// followListTool: watch_page with '#name': the user follows the task list
+// (followListOp), or no longer.
+func followListTool(user asker, ref string, on bool) (string, error) {
+	l, err := followListOp(user, cleanList(ref), on)
+	if err != nil {
+		return "", toolErr(err.Error() + ". search_tasks lists the lists by their names.")
+	}
+	if !on {
+		return "The user no longer follows the task list #" + l.Name + ".", nil
+	}
+	return "The user follows the task list #" + l.Name + " now: what someone else does on any task in it, and a task someone adds to it, is news to them (search_tasks with updated).", nil
+}
+
 // noWatchMsg: what a tool answers where nobody can watch.
 const noWatchMsg = "This wiki has no users, so there is nobody else whose change would be news: nothing is watched here."
 
@@ -794,6 +818,9 @@ func watchPageTool(args jsonObj, base string, user asker) (string, error) {
 		}
 	}
 	raw = strings.TrimSpace(raw)
+	if list, isList := strings.CutPrefix(raw, "#"); isList {
+		return followListTool(user, list, on)
+	}
 	key := ""
 	if strings.HasSuffix(raw, "/") {
 		key = watchKey(user, "", raw)

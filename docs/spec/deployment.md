@@ -858,7 +858,7 @@ Zonewiki's own state, none of it in git (`.git/info/exclude` has `/.zone/*`, `ex
 - `config.lock`, `links.lock`, `grants.lock`, `removed-users.lock` — empty files the writers of those four lock (`lockFile`, flock), so two writers take turns
 - `usage/counts.json`, `usage/users.json` — how much the wiki is used, as counts a day for 8 weeks, and the day each user was last active (Usage in `docs/spec/users.md`); `counts.json` holds no name and is the one file here a host may read
 - `seen/<user>.json` — what each user has seen of the tasks' news (What you have seen, under News on your tasks in `docs/spec/tasks.md`)
-- `watch/<user>.json` — the pages and folders each user watches, what they have seen of them (Watching pages in `docs/spec/navigation.md`), the kinds of mail they turned on (Notifications in `docs/spec/users.md`), the pages that mention them (Mentions on pages in `docs/spec/navigation.md`) and, for a day, what they marked read on Updates (so that it can be unread again)
+- `watch/<user>.json` — the pages and folders each user watches, what they have seen of them (Watching pages in `docs/spec/navigation.md`), the kinds of mail they turned on (Notifications in `docs/spec/users.md`), the pages that mention them (Mentions on pages in `docs/spec/navigation.md`), the task lists they follow and the tasks of them they unfollowed (Following a list in `docs/spec/tasks.md`) and, for a day, what they marked read on Updates (so that it can be unread again)
 - `digest.json` — the last morning each user's mail was looked into, and up to when they were told what is new (The morning's mail in `docs/spec/tasks.md`)
 - `wake` — the next moment Zonewiki wants to be started for the morning's mail, one line in UTC; no file when nobody wants it (When to be started, above)
 - `unsaved-files.json` — who pasted the first file for a task not made yet (a new task's dialog before its first Save), whose those files are until then (A task's files in `docs/spec/tasks.md`)
@@ -978,7 +978,7 @@ Two folders of `.zone/` hold a file a user, with what is theirs alone and not in
 
 | In the file | Holds | |
 |---|---|---|
-| `.zone/watch/<user>.json` | the pages and folders they watch, what they have seen of them, the kinds of mail they turned on, the pages that mention them | Watching pages and Mentions on pages in `docs/spec/navigation.md`, Notifications in `docs/spec/users.md` |
+| `.zone/watch/<user>.json` | the pages and folders they watch, what they have seen of them, the kinds of mail they turned on, the pages that mention them, the task lists they follow | Watching pages and Mentions on pages in `docs/spec/navigation.md`, Notifications in `docs/spec/users.md`, Following a list in `docs/spec/tasks.md` |
 | `.zone/seen/<user>.json` | the tasks whose news they have read | News on your tasks in `docs/spec/tasks.md` |
 
 So after a move a user watches what they watched, old news is not new again, and the mail they ticked is still ticked (it goes out once the address is confirmed where the wiki now is, if the import was made with `--users-only`).

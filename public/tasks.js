@@ -429,8 +429,9 @@ st.news = new Map();
 // all of it since the user last looked (all: TasksCore.newsAll), which its
 // card in Updates says.
 function newsOf(t) {
-  const all = TasksCore.newsAll(t, people.me);
-  if (all.length) return { ...TasksCore.newsFor(t, people.me), all };
+  const since = people.listSince(t);
+  const all = TasksCore.newsAll(t, people.me, since);
+  if (all.length) return { ...TasksCore.newsFor(t, people.me, since), all };
   return (initUpdates && st.news.get(t.id)) || null;
 }
 // My tasks has a manual order of its own, the user's (mineOrder in
@@ -456,6 +457,17 @@ const listSet = new Set(listChoices.map(l => l.ref));
 // (TasksCore.assigneeGone): the page's lists are every task app's.
 people.members = { ...people.members, ...Object.fromEntries(listChoices.filter(l => l.members).map(l => [l.ref, l.members])) };
 const privateLists = new Set(listChoices.filter(l => l.private).map(l => l.ref));
+// The lists the user follows, since when (listChoices' following), and the
+// tasks of them they unfollowed (data-unfollowed): when a task's news
+// starts for them by its list (people.listSince, which the rules ask:
+// TasksCore.newsFor; listSince in go/listfollow.go). The page's lists are
+// every task app's.
+for (const id of (appEl?.dataset.unfollowed || '').split(',')) if (id) people.unfollowed.add(id);
+people.listSince = t => {
+  if (!t || t.private || people.unfollowed.has(t.id)) return '';
+  const ref = taskList(t);
+  return (ref && listChoices.find(l => l.ref === ref)?.following) || '';
+};
 // A list made while the page is open (New list… in the dialog that moves
 // tasks to a list, js/taskselect.js, which says so to every task app of the
 // page): one more list the user sees, in the List field and the dialogs.

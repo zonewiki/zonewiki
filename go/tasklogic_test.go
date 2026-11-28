@@ -408,6 +408,8 @@ func TestNewsCases(t *testing.T) {
 		Want string
 		// Text: what newsText says of all the task has (the cases that have it).
 		Text *string
+		// ListSince: anna follows the task's list since this minute.
+		ListSince string `json:"list_since"`
 	}
 	if err := json.Unmarshal(raw, &cases); err != nil || len(cases) < 30 {
 		t.Fatalf("the cases: %v", err)
@@ -421,14 +423,14 @@ func TestNewsCases(t *testing.T) {
 		}
 		news := newsFor(task, asUser("anna"))
 		if !task.Private() {
-			news = newsIn(task, task.History, asUser("anna")) // the looks are in the case's history
+			news = newsIn(task, task.History, asUser("anna"), c.ListSince) // the looks are in the case's history
 		}
 		if got := news.Kind; got != c.Want {
 			t.Errorf("%s: %q, want %q", c.Name, got, c.Want)
 		}
 		if c.Text != nil && !task.Private() {
 			texts++
-			if got := newsText(newsAllIn(task, task.History, asUser("anna")), "you", " · "); got != *c.Text {
+			if got := newsText(newsAllIn(task, task.History, asUser("anna"), c.ListSince), "you", " · "); got != *c.Text {
 				t.Errorf("%s: says %q, want %q", c.Name, got, *c.Text)
 			}
 		}
