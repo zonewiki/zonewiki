@@ -312,20 +312,20 @@ def test_updates_lists_the_watched_pages_and_mark_all_read_reads_them(alice, wik
     each with what the change did; Mark all read reads them, and who watches
     nothing is told how to."""
     page = lambda: alice.get("/updates", headers=HOST).get_data(as_text=True)
-    assert "You watch no page yet:" in page() and "You're all caught up." in page()
+    assert "You're all caught up." in page()
     assert re.search(r'<section class="updates-section updates-watched"[^>]* hidden>', page())    # no section without news
     save(alice, "roadmap", "# Roadmap\n")
     save(alice, "projects/plan", "# Plan\n")
     watch(alice, page="roadmap")
     watch(alice, folder="projects")
-    assert "You watch 2 pages and folders:" in page() and '<li class="updates-row' not in page()
+    assert '<li class="updates-row' not in page()
     as_user(alice, "bob", "roadmap", "# Roadmap\n\nQ1.\n")
     as_user(alice, "bob", "projects/plan", "# Plan\n\nStep 1.\n")
     assert sorted(updates_rows(alice)) == [("Plan", "bob", "/page/projects/plan"), ("Roadmap", "bob", "/page/roadmap")]
     assert bell(alice) == 2 and count(alice) == 2
     html = page()
     assert re.search(r'<a class="updates-row-diff" href="/diff/roadmap/[0-9a-f]{7}">What changed</a>', html)
-    assert '<a href="/changes?watched=1">Every change to what you watch</a>' in html
+    assert "updates-about" not in html                # no explanation on the page: the rows say it
     assert 'id="updates-read-btn" title="Mark every update as read">' in html          # shown from the first paint
     assert '<h2 id="updates-watched-h">Pages you watch <span class="updates-count">2</span></h2>' in html
     assert '>Plan</a> <span class="updates-row-folder" title="The folder it is in">projects/</span>' in html

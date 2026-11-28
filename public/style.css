@@ -3019,25 +3019,6 @@ a.external-image::before { content: "🖼 "; }
 .updates-row.updates-read .updates-row-what { color: var(--muted); }
 .updates-row.updates-read .updates-row-said { border-left-color: var(--border); }
 .updates-page .updates-more { margin-top: .5rem; }
-/* What Updates is, said once: behind a small ? in the heading's row, shown
-   while it is pointed at, focused or tapped (no script). */
-.updates-page .page-header { position: relative; }
-.updates-about { display: inline-flex; }
-.updates-about-btn {
-  width: 1.5rem; height: 1.5rem; padding: 0; border: 1px solid var(--border); border-radius: 50%;
-  background: none; color: var(--muted); font: 600 .8rem/1 var(--sans); cursor: help;
-}
-.updates-about-btn:hover, .updates-about:focus-within .updates-about-btn { color: var(--fg); border-color: var(--muted); }
-.updates-about-text {
-  display: none; position: absolute; z-index: 5; top: calc(100% + .25rem); right: 0; width: min(22rem, 100%);
-  padding: .6rem .75rem; border: 1px solid var(--border); border-radius: 6px; background: var(--bg);
-  box-shadow: 0 4px 14px rgb(0 0 0 / .12); font: .85rem/1.45 var(--sans); color: var(--fg); text-align: left;
-}
-/* The gap between the ? and its text is the text's too, so the pointer gets to the link;
-   the button beside the ? stays above it. */
-.updates-about-text::before { content: ""; position: absolute; left: 0; right: 0; top: -1rem; height: 1rem; }
-#updates-read-btn { position: relative; z-index: 6; }
-.updates-about:hover .updates-about-text, .updates-about:focus-within .updates-about-text { display: block; }
 
 /* A mention (@name of a user who is told by it; go/markdown.go mention):
    a quiet chip in the text, the reader's own name filled. */

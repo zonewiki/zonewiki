@@ -30,11 +30,10 @@ type updatesView struct {
 	BreadcrumbHTML template.HTML
 	// Mentions: the pages that mention the user, the latest first.
 	Mentions []shownMention
-	// Watches: they can watch pages (mayWatch, with git); Watching: how many
-	// pages and folders they watch; Watched: the watched pages with news,
-	// the latest change first, and WatchedMore: how many more there are.
+	// Watches: they can watch pages (mayWatch, with git); Watched: the
+	// watched pages with news, the latest change first, and WatchedMore:
+	// how many more there are.
 	Watches     bool
-	Watching    int
 	Watched     []shownWatched
 	WatchedMore int
 	// TaskNews: how many tasks have news for them (the Tasks section is
@@ -111,7 +110,6 @@ func updatesPage(w http.ResponseWriter, r *http.Request) {
 	v := &updatesView{
 		Mentions: mentionsShown(rq.who()),
 		Watches:  mayWatch(rq.who()) && cfg.GitEnabled,
-		Watching: len(watchesOf(rq.who().Name).Watch),
 	}
 	v.Watched, v.WatchedMore = watchedShown(rq)
 	v.Unread = len(v.Mentions)+len(v.Watched) > 0

@@ -1464,14 +1464,7 @@ def test_updates_rows_are_read_unread_and_undone(alice, new_page, wiki):
     expect(alice.locator(".updates-tasks")).to_be_hidden()                # no task has news: no section
     expect(alice.locator("#updates-clear")).to_be_hidden()
     expect(bell).to_have_text("2")
-    # No explanation on the page: what Updates lists is behind the ?, shown while it is pointed at.
-    about = alice.locator(".updates-about-text")
-    expect(about).to_be_hidden()
-    alice.locator(".updates-about-btn").hover()
-    expect(about).to_contain_text("What is new for you")
-    expect(about.get_by_role("link", name="Every change to what you watch")).to_be_visible()
-    alice.locator(".page-header h1").hover()
-    expect(about).to_be_hidden()
+    expect(alice.locator(".updates-page")).not_to_contain_text("What is new for you")   # the page explains nothing
     # Mark read on a row: that one, dimmed and still there; Mark unread takes it back.
     mention.locator(".updates-row-read").click()
     expect(mention).to_have_class(re.compile("updates-read"))
