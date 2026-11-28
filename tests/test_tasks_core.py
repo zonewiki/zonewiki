@@ -769,7 +769,7 @@ class TestNewsCases:
         # The last of them is the news (a due date or description changed
         # after the task was given leaves it given), and a comment comes with its text.
         every = run_core(f"{json.dumps(self.CASES)}.map(c => (TasksCore.newsAll(c.task, 'anna', c.list_since).pop() || {{}}).kind || '')")
-        headline = lambda c, last: "given" if c["want"] == "given" and last in ("due", "described") else last
+        headline = lambda c, last: "given" if c["want"] == "given" and last in ("due", "described", "start") else last
         assert [headline(c, k) for c, k in zip(self.CASES, every)] == [c["want"] for c in self.CASES]
         task = next(c["task"] for c in said if c["text"] == "bob commented twice · carl commented")
         assert run_core(f"TasksCore.newsAll({json.dumps(task)}, 'anna').map(n => n.text)") == ["x", "y", "z"]

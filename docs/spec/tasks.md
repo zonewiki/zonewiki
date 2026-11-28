@@ -1280,12 +1280,15 @@ A task has news for you when the latest of these is someone else's and after the
 | It was closed or reopened | who has to do with it |
 | Its due date was set, moved or taken away (`due`) | who has to do with it |
 | Its description changed (`described`) | who has to do with it |
+| Its start date was set, moved or taken away (`start`) | its assignee alone |
 | It was given to someone else | who made it or follows it |
 | Someone added it to a list you follow (`added`) | who follows the list (Following a list) |
 
 A due date or a description that came with giving you the task (by the same person, in the same minute) is part of that: the task given, not three things.
+A start date is folded and kept below **new** as they are.
 One changed after it was given to you and before you opened it is told in Updates ("bob gave it to you · bob changed the due date"), but the card still says **new** (`headline`).
-Not the start date, a tag, the title or the order: the start date is when someone plans to begin, the rest is noise.
+Not a tag, the title or the order: they are noise.
+A start date is when its assignee plans to begin: news to them when someone else changes it, since it moves the task in or out of their Today, and to nobody else, since their own planning is theirs.
 A due date moved is when you have to act, and a description rewritten is what you have to do: both change the task under you.
 History entries are in order and comments are; between the two the minute decides, and within one minute a comment of your own or your look at the task counts as the later one.
 A look names the last comment it saw (`look.Comment`; the `seen` entry's `to` in the API's answers: a comment's id, `-` for a task without one), and every comment after that one is news, whatever the minute: one written a moment after you looked is not lost.

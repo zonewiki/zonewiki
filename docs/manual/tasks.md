@@ -284,7 +284,8 @@ The full rules are in [Assigning tasks](../spec/users.md#assigning-tasks).
 ### News about your tasks
 
 You are told what happens on a task you are assigned, made, or follow: someone gave it to you, commented, mentioned you, closed or reopened it, changed its due date or its description, or gave it to someone else.
-A start date, tags, the title or the order changed are not news.
+If someone else changes the start date of a task you are assigned, that is news to you (it moves the task in or out of your **Today**); to its maker and followers it is not.
+Tags, the title or the order changed are not news.
 
 - **On the card** a mark says what happened: **new**, **anna commented**, **ben closed it**, **ben moved the date**, in every list.
   Opening the task takes the mark away.

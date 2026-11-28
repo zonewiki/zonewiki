@@ -213,10 +213,11 @@ function inMine(t, out, who) {
 // theirs): it was given to them ('given': its card says "new"), a comment
 // ('comment'), a mention of them ('mention'), it was closed or reopened
 // ('closed', 'reopened'), its due date set, moved or taken away ('due') or
-// its description changed ('described'), not when it came with giving the
+// its description changed ('described'), for its assignee its start date
+// changed ('start'), not when it came with giving the
 // task to them (one write, one minute), nor the news after it was given
 // (it stays 'given'), and for who made it or follows it
-// that it was given to someone else ('handed'). Not the start date, a tag,
+// that it was given to someone else ('handed'). Not a tag, nor the start date to anyone but the assignee,
 // the title or the order; no time takes
 // it away. The latest is the news. History entries are in order, comments
 // are, and between the two the minute decides: within one minute a comment
@@ -224,6 +225,9 @@ function inMine(t, out, who) {
 // later one. A look says which comment was the last one then (its `to`: a
 // comment's id, '-' for none), and every comment after that one is news,
 // whatever the minute; a look whose comment is gone goes by the minute.
+// A change of the task's dates or description: comes with giving it, and
+// doesn't take the place of 'given' (lesserNews in go/tasklogic.go).
+const LESSER = new Set(['due', 'described', 'start']);
 function newsFor(t, me, since = '') {
   const all = newsAll(t, me, since);
   if (!all.length) return null;
@@ -231,7 +235,7 @@ function newsFor(t, me, since = '') {
   // task was given leaves it given: its card still says "new" (headline in
   // go/tasklogic.go).
   let i = all.length - 1;
-  while (i >= 0 && (all[i].kind === 'due' || all[i].kind === 'described')) i--;
+  while (i >= 0 && LESSER.has(all[i].kind)) i--;
   const { kind, by, at } = i >= 0 && all[i].kind === 'given' ? all[i] : all[all.length - 1];
   return { kind, by, at };
 }
@@ -279,13 +283,15 @@ function newsAll(t, me, since = '') {
       if (to === me) take('mention', e.by, at);
     } else if (e.event === 'due' || e.event === 'described') {
       if (told(at)) take(e.event, e.by, at);
+    } else if (e.event === 'start') {
+      if (has) take('start', e.by, at);   // the assignee's alone: someone else planned it for them
     }
   }
   // A date or description that came with giving the task to the user (by
   // the same person, in the same minute) is part of the task given.
   const given = new Set(all.filter(n => n.kind === 'given').map(n => `${n.by}|${n.at}`));
   for (let i = all.length - 1; i >= 0; i--) {
-    if ((all[i].kind === 'due' || all[i].kind === 'described') && given.has(`${all[i].by}|${all[i].at}`)) all.splice(i, 1);
+    if (LESSER.has(all[i].kind) && given.has(`${all[i].by}|${all[i].at}`)) all.splice(i, 1);
   }
   if (has || made || since) {
     let from = myComment + 1, after = sawComment === '-';
@@ -309,7 +315,7 @@ function newsAll(t, me, since = '') {
 // assistant); sep: what stands between two things.
 const NEWS_WORDS = { given: 'gave it to YOU', comment: 'commented', mention: 'mentioned YOU', closed: 'closed it',
   reopened: 'reopened it', handed: 'gave it to someone else', due: 'changed the due date', described: 'changed the description',
-  added: 'added it' };
+  added: 'added it', start: 'moved the start' };
 function newsText(all, you = 'you', sep = ' · ') {
   const said = [];
   for (const n of all || []) {

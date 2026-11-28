@@ -234,7 +234,7 @@ def test_an_assistant_is_told_all_that_happened_since_its_user_looked(alice, smt
 def test_a_changed_date_or_description_is_news_and_several_saves_are_one(alice, wiki_dir, smtp):
     """Not only a comment: someone else setting, moving or taking away the
     due date, or changing the description, is news for who has the task,
-    made it or follows it. A description saved three times in a row is one
+    made it or follows it; the start date for who has it alone. A description saved three times in a row is one
     "described" in the history; what came with giving the task is that."""
     task = new(alice, title="Offer for Acme", assignee="bob", due_date="2026-12-01", description="First")
     login(alice, "bob")
@@ -255,10 +255,16 @@ def test_a_changed_date_or_description_is_news_and_several_saves_are_one(alice, 
     login(alice, "alice")
     assert count(alice) == 1
     assert put(alice, task, seen=True).status_code == 200
-    # The date: moved by alice, news for bob; the start date is not.
+    # The start date: bob's own planning is no news to alice, who made it;
+    # alice's of his task is news to him, who has it (his Today moves).
+    login(alice, "bob")
+    assert put(alice, task, start_date="2026-11-29").status_code == 200
+    login(alice, "alice")
+    assert count(alice) == 0
     assert put(alice, task, start_date="2026-11-30").status_code == 200
     login(alice, "bob")
-    assert count(alice) == 0
+    assert count(alice) == 1
+    assert put(alice, task, seen=True).status_code == 200
     login(alice, "alice")
     assert put(alice, task, due_date="2026-12-08").status_code == 200
     login(alice, "bob")

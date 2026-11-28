@@ -197,6 +197,7 @@ const (
 	newsHandedOn  = "handed"
 	newsDue       = "due"
 	newsDescribed = "described"
+	newsStart     = "start"
 	newsAdded     = "added"
 )
 
@@ -219,6 +220,9 @@ const (
 //     description changed ("described"); not when it came with giving the
 //     task to them (one write, one minute): that is the task given, and
 //     after it given stays the news (headline);
+//   - for its assignee: its start date was set, moved or taken away
+//     ("start"), by someone else (their Today moves), folded and kept
+//     below "given" as the due date is;
 //   - for who made it or follows it: it was given to someone else.
 //
 // Who follows the task's list (listfollow.go) is told what who follows the
@@ -226,7 +230,8 @@ const (
 // what came after they began to follow it (listSince), unless they
 // unfollowed the task.
 //
-// Not the start date, a tag, the title or the order. No time takes news away: a
+// Not a tag, the title or the order, nor the start date to anyone but the
+// assignee. No time takes news away: a
 // task given a week ago and not looked at is the one that needs the mark.
 // The latest of them is the news. History entries are in order, comments
 // are, and between the two the minute decides: within one minute a comment
@@ -257,12 +262,18 @@ func newsIn(t *Task, history []HistoryEntry, user asker, since string) News {
 	return headline(all)
 }
 
+// lesserNews: a change of the task's dates or description, which comes
+// with giving it and doesn't take the place of "given" (headline).
+func lesserNews(kind string) bool {
+	return kind == newsDue || kind == newsDescribed || kind == newsStart
+}
+
 // headline: the news of all, the latest, except that a due date or a
 // description changed after the task was given to the user leaves it given:
 // its card still says "new" (TasksCore.newsFor, the shared cases).
 func headline(all []News) News {
 	i := len(all) - 1
-	for i >= 0 && (all[i].Kind == newsDue || all[i].Kind == newsDescribed) {
+	for i >= 0 && lesserNews(all[i].Kind) {
 		i--
 	}
 	if i >= 0 && all[i].Kind == newsGiven {
@@ -291,7 +302,8 @@ func newsAll(t *Task, user asker) []News {
 func newsText(all []News, you, sep string) string {
 	words := map[string]string{newsGiven: "gave it to YOU", newsComment: "commented", newsMention: "mentioned YOU",
 		newsClosed: "closed it", newsReopened: "reopened it", newsHandedOn: "gave it to someone else",
-		newsDue: "changed the due date", newsDescribed: "changed the description", newsAdded: "added it"}
+		newsDue: "changed the due date", newsDescribed: "changed the description", newsAdded: "added it",
+		newsStart: "moved the start"}
 	type said struct {
 		kind, by string
 		n        int
@@ -391,6 +403,13 @@ func newsAllIn(t *Task, history []HistoryEntry, user asker, since string) []News
 			if told(at) {
 				take(newsDescribed, e.By, at)
 			}
+		case "start":
+			// When someone else plans a task they have (their Today moves),
+			// not for who made it or follows it: a start is the assignee's
+			// planning.
+			if has {
+				take(newsStart, e.By, at)
+			}
 		}
 	}
 	// A date or description that came with giving the task to the user (by
@@ -402,7 +421,7 @@ func newsAllIn(t *Task, history []HistoryEntry, user asker, since string) []News
 		}
 	}
 	all = slices.DeleteFunc(all, func(n News) bool {
-		return (n.Kind == newsDue || n.Kind == newsDescribed) && given[News{"", n.By, n.At}]
+		return lesserNews(n.Kind) && given[News{"", n.By, n.At}]
 	})
 	if has || made || since != "" {
 		// after: the look named the last comment it saw, and the task still
