@@ -201,6 +201,7 @@ function promotedSlug(folder, name, date) {
     document.getElementById('page-tell-cancel').addEventListener('click', () => tell.close());
     closeOnBackdropClick(tell);
     form.addEventListener('submit', e => {
+      if (e.defaultPrevented) return;   // a name typed that is none: its box says so (js/namepick.js)
       const named = [...form.querySelectorAll('input[name="user"], input[name="group"]')].some(f => f.value.trim());
       error.hidden = named;
       if (!named) e.preventDefault();

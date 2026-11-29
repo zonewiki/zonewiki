@@ -647,7 +647,8 @@ So `memberOf`, a group made of groups and the Users tab's Groups field hold for 
 Names are chosen, not typed blind (`js/namepick.js`): **People**, **Owners**, **Who else is in it** and an admin's group fields are pills, one per name, with × to take one out.
 Typing offers the users (or groups) there are that start with what is typed, then those that hold it;
 Enter, Tab, a comma or a click picks the one marked, ↑/↓ move, Backspace in an empty box takes the last pill out, and a pasted list becomes pills.
-What names nobody stays in the box, marked ("No user called x"), and the form isn't sent with it.
+What names nobody stays in the box, marked, and the form isn't sent with it: a line in the box says why ("No user called x: choose one of the names offered.", `.pick-wrong`), since the browser stops such a form itself and not every phone's shows a reason.
+A name still in the box when the form is sent (a phone's button takes no focus, so the box wasn't left) is taken first, before the form's other handlers read the field.
 The field itself is hidden and holds the names (`anna, bo`), so the form sends what it always did;
 without JavaScript it is a text field, and the server refuses a name that is no user's or no group's either (`usersNamed`, `groupsNamed`, against `knownGroups`).
 

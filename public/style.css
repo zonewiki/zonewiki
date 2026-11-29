@@ -1861,6 +1861,7 @@ kbd {
 .pick-option { padding: .3rem .7rem; cursor: pointer; color: var(--fg); }
 .pick-option:hover, .pick-option[aria-selected="true"] { background: var(--code-bg); }
 .pick-none { padding: .3rem .7rem; color: var(--muted); }
+.pick-wrong { flex-basis: 100%; padding: 0 .2rem; font-size: .8rem; color: var(--link-missing); }
 .group-form .pick { flex: 1; }
 .users-table .pick { flex: 1; width: auto; min-width: 9rem; }
 /* A width of its own: a field's default one (twenty characters) would be

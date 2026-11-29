@@ -50,7 +50,11 @@ function setup(field) {
   const hadFocus = document.activeElement === field;   // focused before this ran: the box takes it
   field.type = 'hidden';
   field.removeAttribute('list');
-  box.append(pills, input, menu);
+  const wrong = document.createElement('span');
+  wrong.className = 'pick-wrong';
+  wrong.setAttribute('role', 'alert');
+  wrong.hidden = true;
+  box.append(pills, input, menu, wrong);
   field.after(box);
   box.addEventListener('click', e => { if (e.target === box || e.target === pills) input.focus(); });
 
@@ -143,10 +147,15 @@ function setup(field) {
     else input.removeAttribute('aria-activedescendant');
   }
 
-  // Typed text that names nobody is marked, and keeps the form from going.
+  // Typed text that names nobody is marked, and keeps the form from going;
+  // a line in the box says so, since the browser stops such a form before
+  // any handler hears of it and not every phone's shows why.
   function mark(bad) {
     input.toggleAttribute('aria-invalid', bad);
     input.setCustomValidity(bad ? (groups ? 'Choose a group there is' : 'Choose a user of this wiki') : '');
+    const typed = input.value.trim();
+    wrong.textContent = bad ? (groups ? 'No group called ' : 'No user called ') + typed + ': choose one of the names offered.' : '';
+    wrong.hidden = !bad;
   }
 
   // What is typed becomes a pill when it names one exactly, or the marked
@@ -218,14 +227,18 @@ function setup(field) {
     input.setAttribute('aria-expanded', 'false');
     if (input.value.trim() && !take(false)) mark(true);
   });
-  // Sent with a name typed that is none: not sent, and the box says why.
+  // Sent with a name still in the box (a phone's button takes no focus, so
+  // the box wasn't left): one that names somebody is taken first, and what
+  // is none isn't sent, and the box says why. Before the form's other
+  // handlers (capture), which read the field: Tell… looks whether anybody
+  // is named.
   field.form?.addEventListener('submit', e => {
     if (input.value.trim() && !take(false)) {
       mark(true);
       e.preventDefault();
       input.reportValidity();
     }
-  });
+  }, true);
 
   draw();
   if (hadFocus) input.focus();

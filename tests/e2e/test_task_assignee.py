@@ -1634,6 +1634,34 @@ def test_tell_tells_someone_of_a_page(alice, new_page):
     expect(row.locator(".updates-row-said")).to_have_text("Have a look")
 
 
+def test_tell_takes_a_name_still_in_the_box(alice):
+    """Tell tapped with a name typed and the box not left (a phone's button
+    takes no focus): the name is taken and told at once; one that is nobody's
+    isn't sent, and the box says why."""
+    assert alice.request.post("/edit/roadmap", form={"content": "# Roadmap\n\nQ1.\n"}).ok
+    alice.goto("/page/roadmap")
+    alice.locator(".page-header .page-menu-btn").click()
+    alice.get_by_role("menuitem", name="Tell…").click()
+    dialog = alice.locator("#page-tell-dialog")
+    box = dialog.locator(".pick-input")
+    send = "f => f.requestSubmit(f.querySelector('button[type=submit]'))"   # a click here would leave the box first
+    box.fill("bo")
+    dialog.locator("form").evaluate(send)
+    expect(dialog.locator(".pick-wrong")).to_have_text("No user called bo: choose one of the names offered.")
+    expect(dialog.locator(".tell-error")).to_be_hidden()
+    expect(dialog).to_be_visible()
+    # The same when the box was left: the browser stops the form, the line is there.
+    dialog.locator("textarea[name=note]").click()
+    dialog.get_by_role("button", name="Tell", exact=True).click()
+    expect(dialog.locator(".pick-wrong")).to_be_visible()
+    expect(dialog).to_be_visible()
+    box.fill("bob")
+    expect(dialog.locator(".pick-wrong")).to_be_hidden()
+    box.focus()
+    dialog.locator("form").evaluate(send)
+    expect(alice.locator(".task-undo-toast")).to_have_text(re.compile("Told bob"))
+
+
 def test_tell_on_a_task_starts_a_comment_naming_someone(alice):
     """Tell… in a shared task's menu opens its comment field with @ typed:
     the names are offered, and the comment that names bob tells him."""
