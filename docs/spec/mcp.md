@@ -107,7 +107,7 @@ An ordinary new password (Change password, `zonewiki user passwd`) leaves them, 
 
 **Not yet**: Client ID Metadata Documents, CORS for clients that run in a browser.
 A client that doesn't call `/oauth/revoke` when its user disconnects it (Claude's connector doesn't) leaves its connection in Zonewiki: End ends it.
-Tested against real clients so far: Claude's connector, Claude Code and ChatGPT (What the clients send, below).
+Tested against real clients so far: Claude's connector, Claude Code, ChatGPT and opencode (What the clients send, below).
 
 #### What the clients send
 
@@ -131,6 +131,12 @@ Claude Code (2.1.296, `claude mcp add --transport http`, then Authenticate in `/
 its first call (`server/discover`, 2026-07-28, `User-Agent: claude-code/2.1.296 (cli)`) got the `401`; the metadata and registration came from `User-Agent: Bun/1.4.3`, with `client_name: Claude Code (<server name>)`, `application_type: native`, `scope: mcp`, `token_endpoint_auth_method: none` and a redirect URI of `http://localhost:<port>/callback` (a port of its own each time, registered as such: `http` on `localhost` is allowed, below);
 the question opened in the user's own browser, with `resource=https://<wiki>/mcp`, S256 (a 43-byte verifier) and no `ui_locales`; the token request was the connector's.
 Then `server/discover` (`400`), `initialize` (2025-11-25), `notifications/initialized`, a `GET /mcp` for a stream (`405`, which it accepted) and `tools/list`.
+
+opencode (1.19.6, a `remote` server in `opencode.json`, then `opencode mcp auth <name>`), connected on 2026-11-29 at the first try, also as a program on the user's computer, everything but the question with `User-Agent: opencode/1.19.6`:
+its first call was `initialize` (2025-11-25, no `server/discover`), which got the `401`; then the two documents (no OpenID probe) and a registration with `client_name: OpenCode`, `client_uri: https://opencode.ai`, `scope: mcp`, `token_endpoint_auth_method: none`, no `application_type`, and the fixed redirect URI `http://127.0.0.1:19876/mcp/oauth/callback`;
+the question in the user's own browser, with `resource=https://<wiki>/mcp`, `scope=mcp`, S256 (a 43-byte verifier) and no `ui_locales`; the token request was the connector's.
+Then `initialize`, `notifications/initialized`, a `GET /mcp` for a stream (`405`, which it accepted) and `tools/list`.
+Allowed to only read, it was offered only the reading tools, and a `write_page` with its token was refused.
 
 No call had an `Origin` but the browser's own `POST /oauth/authorize` (the wiki's), so the Origin check refused nothing.
 OpenAI's help article names only Business, Enterprise/Edu (writing tools) and Pro (reading only); on the free plan ChatGPT added the server and wrote all the same (Changes: "through ChatGPT").

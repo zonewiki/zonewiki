@@ -75,7 +75,8 @@ Give it the assistant address, with the HTTP transport where it asks.
 If it signs in through the browser, you allow it as above.
 If it doesn't, use a token.
 
-Zonewiki has been tested with Claude's apps, Claude Code and ChatGPT.
+Zonewiki has been tested with Claude's apps, Claude Code, ChatGPT and opencode.
+In opencode, add the wiki under `mcp` in `opencode.json` as `{"type": "remote", "url": "<address>"}`, then run `opencode mcp auth <name>`: it opens the same page in your browser.
 Other clients follow the same standard, but how each one sets up a server is up to its maker: see its own help.
 
 ### A token for any client
