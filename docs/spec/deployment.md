@@ -817,6 +817,7 @@ or a `.zone/secret_key`, which only a start writes: a wiki an older Zonewiki ser
 or a `.zone/imported`, which `zonewiki import` leaves: a wiki of that age moved here (Moving a wiki, below).
 A folder with a `.zone-import/` holds an import that didn't finish, and Zonewiki doesn't start there (`unfinishedImport`).
 A start on one that isn't makes it one: a home page, `_assets/`, `.zone/`, `.zone-format`, and, with git, a repository whose first commit holds its files as they are.
+The home page is just `# Home`, and while it stays so its view shows the Getting started panel (`docs/spec/routes.md`).
 An empty folder (or one with only `.zone/`, which the commands write before a first start, `_assets/`, and an empty repository's `.git`) is made a wiki without asking.
 A folder that holds files is made one only with `--init` or `ZONE_INIT=1` (`newWikiError`):
 otherwise Zonewiki doesn't start, leaves the folder as it was, and names the first files it found, how to go on (`--init`, `ZONE_INIT=1` in `.env` for the container), and that ZONE_DATA may name another folder.

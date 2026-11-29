@@ -30,6 +30,7 @@
 <article class="page-content" data-task-keys="{{.TaskKeys}}" data-rendered>
   {{.ArticleHTML}}
 </article>
+{{- with .Start}}{{template "getting_started" (dict "start" . "slug" $.Slug)}}{{end}}
 <div class="page-foot">{{template "link_sections" (dict "sections" .LinkSections)}}{{template "files_section" (dict "files" .Files)}}</div>
 </div>
 <aside class="rail rail-context" aria-label="Links">
@@ -39,4 +40,47 @@
 </aside>
 </div>
 {{- with .Menu}}{{template "page_menu" .}}{{end}}
+{{end}}
+
+{{- /* Getting started: an empty home page's ways in (gettingstarted.go),
+    shown, never written into the page; gone once the page says anything. */ -}}
+{{define "getting_started"}}
+<section class="getting-started" aria-labelledby="getting-started-title">
+  <h2 id="getting-started-title">Getting started</h2>
+  <p class="getting-started-lead">This wiki is new. Here are a few ways in; this box goes once the home page has something on it.</p>
+  <ul class="getting-started-steps">
+    <li><a class="btn btn-primary" href="{{url "edit" .slug}}">Write your home page</a>
+      <span>Link the pages you'll write: <code>[[Garden shed]]</code> makes that page when you click it.</span></li>
+    <li><a class="btn" href="/import">Import notes</a>
+      <span>A folder of Markdown files or an Obsidian vault, zipped.</span></li>
+    {{- if .start.Examples}}
+    <li><form method="post" action="/example-pages"><button type="submit" class="btn">Add example pages</button></form>
+      <span>A short tour in the folder <code>tour</code>, to try things out; one <strong>Undo</strong> on Changes takes it away.</span></li>
+    {{- end}}
+    <li><a class="btn" href="/assistant">Connect an assistant</a>
+      <span>Claude, ChatGPT and others read and write the wiki for you; what they do can be undone.</span></li>
+    {{- if .start.Invite}}
+    <li><a class="btn" href="/admin/users">Invite people</a>
+      <span>Send someone a link to choose their password.</span></li>
+    {{- end}}
+    <li><a class="btn" href="/help/getting-started">Read the manual</a>
+      <span>Getting started takes ten minutes.</span></li>
+  </ul>
+  <details class="getting-started-markdown">
+    <summary>Markdown in a minute</summary>
+    <table>
+      <tbody>
+        <tr><td><code># Title</code>, <code>## Section</code></td><td>the page's title, a section</td></tr>
+        <tr><td><code>**bold**</code>, <code>_italic_</code>, <code>`code`</code></td><td><strong>bold</strong>, <em>italic</em>, <code>code</code></td></tr>
+        <tr><td><code>- item</code>, <code>1. item</code></td><td>lists</td></tr>
+        <tr><td><code>- [ ] to do</code></td><td>a checkbox you tick on the page</td></tr>
+        <tr><td><code>[[Page name]]</code></td><td>a link to a page, written or not yet</td></tr>
+        <tr><td><code>[text](https://…)</code></td><td>a link to a website</td></tr>
+        <tr><td><code>[[tasks: list=shop]]</code></td><td>a task list in the page</td></tr>
+        <tr><td><code>&gt; [!TIP]</code></td><td>a callout box</td></tr>
+      </tbody>
+    </table>
+    <p><a href="/help/writing">All of Zonewiki's Markdown</a></p>
+  </details>
+</section>
 {{end}}

@@ -206,6 +206,7 @@ The home page can't be deleted.
 Your wiki's home page is the page `index`, the file `index.md`.
 The logo and **Wiki** at the top left lead to it, and so does `g` then `h`.
 It's an ordinary page: put on it whatever helps you find your way, such as links to your main pages.
+While it has nothing on it but its title, it shows a **Getting started** box ([A new wiki](getting-started.md#a-new-wiki)).
 It can't be renamed or deleted.
 
 With several users, your private home (`private/<you>/index`) and each group's home (`groups/<name>/index`) work the same way.

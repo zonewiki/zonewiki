@@ -1441,6 +1441,7 @@ EXEMPT = {
     "POST /assistant/connections/{id}/change",
     "GET /setup", "POST /setup",    # the first-run page: only while the wiki has no login (test_setup.py)
     "GET /help", "GET /help/{name...}",   # Zonewiki's manual and spec, from docs/: nothing of the wiki's (test_help.py)
+    "POST /example-pages",          # shared example pages and the home page's line to them: nothing of alice's (test_getting_started.py)
 }
 
 

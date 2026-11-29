@@ -392,7 +392,7 @@ main {
   }
   .rail { display: block; }
   .page-col { min-width: 0; container-type: inline-size; }
-  .page-col > :is(.tasks-places, .page-header, .page-meta-wrapper, .page-tldr, .page-content) {
+  .page-col > :is(.tasks-places, .page-header, .page-meta-wrapper, .page-tldr, .page-content, .getting-started) {
     max-width: 46rem; margin-inline: auto;
   }
   .page-foot { display: none; }
@@ -965,6 +965,34 @@ main > .sheet > h2 { font-family: var(--serif); font-size: 1.45rem; font-weight:
 }
 .new-page-form .promote-check { display: block; margin-bottom: 1rem; }
 .new-page-actions, .import-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+
+/* ── Getting started (an empty home page; gettingstarted.go) ─────────────────── */
+
+.getting-started {
+  margin: .5rem 0 1.5rem; padding: 1.25rem 1.5rem;
+  border: 1px solid var(--border); border-radius: 8px; background: var(--surface);
+}
+.getting-started h2 { margin: 0 0 .25rem; font-size: 1.15rem; }
+.getting-started-lead { margin: 0 0 1rem; color: var(--muted); }
+.getting-started-steps { display: grid; gap: .75rem; margin: 0; padding: 0; list-style: none; }
+.getting-started-steps li { display: grid; grid-template-columns: 12rem 1fr; gap: 1rem; align-items: center; }
+.getting-started-steps form { margin: 0; }
+.getting-started-steps .btn {
+  display: flex; align-items: center; justify-content: center; width: 100%; min-height: 2.4rem;
+  box-sizing: border-box; text-align: center;
+}
+.getting-started a:not(.btn) { color: var(--link); }
+.getting-started-steps span { font-size: .9rem; color: var(--muted); }
+@media (max-width: 560px) {
+  .getting-started { padding: 1rem; }
+  .getting-started-steps li { grid-template-columns: 1fr; gap: .3rem; }
+}
+.getting-started-markdown { margin-top: 1.25rem; }
+.getting-started-markdown summary { cursor: pointer; font-weight: 600; }
+.getting-started-markdown table { margin: .75rem 0 .5rem; border-collapse: collapse; font-size: .9rem; }
+.getting-started-markdown td { padding: .3rem 1rem .3rem 0; border-bottom: 1px solid var(--border); vertical-align: top; }
+.getting-started-markdown p { margin: .5rem 0 0; font-size: .9rem; }
+@media print { .getting-started { display: none; } }
 
 /* ── Import pages (/import) ────────────────────────────────────────────────── */
 

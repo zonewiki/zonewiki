@@ -27,7 +27,7 @@ Read the file for the area you are working on before changing it:
 
 | File | Covers |
 |------|--------|
-| `docs/spec/routes.md` | Every route by area, the task API, what a page view shows (breadcrumb, backlinks, related, linked tasks), side columns on big screens |
+| `docs/spec/routes.md` | Every route by area, the task API, what a page view shows (breadcrumb, backlinks, related, linked tasks, the Getting started panel and its example pages), side columns on big screens |
 | `docs/spec/rendering.md` | The page view (header, menu, copy link, folding sections, print), Zonewiki's markdown (raw HTML, autolinks, callouts, image sizing), wikilinks, `[[task:…]]` references, frontmatter, math and Mermaid diagrams, sortable tables, version history (history, revisions, diffs, Changes, undo), how a page write is made (operations, locks, commits); how a page is rendered (templates), client code |
 | `docs/spec/editor.md` | The in-browser editor: opening it, saving (auto-save, Done), formatting bar, smart helpers (completion, emoji, snippets, the task list dialog, checkboxes), section editing, rename, file paste, importing pages (a folder of notes, an Obsidian vault: paths, links, files, Obsidian's syntax, the report), the mobile editor, several editors (merge on save, conflicts); how it works |
 | `docs/spec/navigation.md` | Search modal (page list), deleted pages, modules (the module switcher, top actions, the phones' tab bar, the Tasks counts, status badges), watching pages, sharing mode, notes, keyboard shortcuts, presentation mode |

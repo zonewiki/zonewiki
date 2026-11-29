@@ -657,6 +657,7 @@ func newHandler() http.Handler {
 	usageRoutes(mux)
 	oauthRoutes(mux)
 	importRoutes(mux)
+	gettingStartedRoutes(mux)
 	return noStalls(oauthLog(checks(visitorGate(mux, usageGate(mux, gzipTasks(viewerGate(mux)))))))
 }
 

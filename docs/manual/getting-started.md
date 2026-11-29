@@ -26,6 +26,17 @@ In a wiki with several users there are two more:
 With users, your notes are private too: only you see them until you move one into the wiki.
 [Teams](teams.md) explains who sees what.
 
+## A new wiki
+
+A new wiki's home page is empty, and while it is, it shows a **Getting started** box with the ways in:
+**Write your home page**, **Import notes** (a folder of Markdown files or an Obsidian vault: [Importing notes](importing.md)), **Add example pages**, **Connect an assistant** ([Assistants](assistants.md)), **Invite people** (for an admin of a wiki with users) and **Read the manual**.
+**Markdown in a minute** under them shows the few lines of syntax a first page needs.
+The box is never part of the page, and it goes as soon as the home page has anything on it.
+
+**Add example pages** makes a short tour in the folder `tour`: a page on writing, one on links, one on tasks on a page, and a link to the tour on the home page.
+Try things out on them.
+They come in as one change, so the **Undo** on the change "Add the example pages" in **Changes** takes all of them away again ([Undoing a change](history.md#undoing-a-change)).
+
 ## Edit your first page
 
 The home page is a page like any other.

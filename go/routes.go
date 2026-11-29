@@ -230,6 +230,7 @@ func viewPage(w http.ResponseWriter, r *http.Request) {
 	fromUncommitted := r.URL.Query().Get("from") == "uncommitted" && cfg.GitEnabled && rq.user.Name != visitor
 	var bc, metaRow, article template.HTML
 	var menu *pageMenuView
+	var start *gettingStartedView
 	var toc []tocEntry
 	var links []string
 	if fromUncommitted {
@@ -245,6 +246,7 @@ func viewPage(w http.ResponseWriter, r *http.Request) {
 		// The page is before them: its news is read (before the menu and
 		// the shell count it).
 		lookedAt(rq, slug)
+		start = gettingStarted(rq, slug, content)
 		menu = pageMenu(rq, slug, title, q.Get("rename_error"), q.Get("promote_error"), q.Get("append_error"), q.Get("rename_name"), q.Get("rename_ask"))
 		changed, commit := lastChanged(slug, path, title)
 		if rq.user.Name == visitor {
@@ -259,7 +261,7 @@ func viewPage(w http.ResponseWriter, r *http.Request) {
 	page(w, rq, http.StatusOK, "view.html", title, shell{wide: true}, &pageView{Title: title, Slug: slug,
 		FromUncommitted: fromUncommitted, Private: placeOf(slug).user() != "", Group: placeOf(slug).group(), GroupTitle: groupTitle(slug), ReadOnly: readOnly(rq.user, slug), TaskKeys: strings.Join(taskLineKeys(content), ","),
 		BreadcrumbHTML: bc, DeleteDialogHTML: buildDeleteDialog(slug, title), RailTocHTML: railToc(toc),
-		MetaRowHTML: metaRow, ArticleHTML: article, LinkSections: sections, Outlinks: outlinks(rq, slug, path), Files: pageFiles(rq, links), Menu: menu})
+		MetaRowHTML: metaRow, ArticleHTML: article, LinkSections: sections, Outlinks: outlinks(rq, slug, path), Files: pageFiles(rq, links), Menu: menu, Start: start})
 }
 
 // pageView: a page's view (view.html).
@@ -272,10 +274,11 @@ type pageView struct {
 	ReadOnly                                                                bool   // a viewer's view of a shared page: no Edit, ✎ or ticks
 	TaskKeys                                                                string // a key per checkbox (taskLineKeys), comma-separated
 	BreadcrumbHTML, DeleteDialogHTML, RailTocHTML, MetaRowHTML, ArticleHTML template.HTML
-	LinkSections                                                            []linkSection // Backlinks, Linked tasks, Related (linkSections)
-	Outlinks                                                                []pageLink    // the right column's Links to
-	Files                                                                   []shownFile   // Files: the uploads the page links to or shows (pageFiles)
-	Menu                                                                    *pageMenuView // the ⋯ menu (pageMenu); nil from the uncommitted list
+	LinkSections                                                            []linkSection       // Backlinks, Linked tasks, Related (linkSections)
+	Outlinks                                                                []pageLink          // the right column's Links to
+	Files                                                                   []shownFile         // Files: the uploads the page links to or shows (pageFiles)
+	Menu                                                                    *pageMenuView       // the ⋯ menu (pageMenu); nil from the uncommitted list
+	Start                                                                   *gettingStartedView // the Getting started panel of an empty home page (gettingStarted); nil elsewhere
 }
 
 // deletedPageView: a page deleted in git history, Sha the commit before

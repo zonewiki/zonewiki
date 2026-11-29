@@ -219,6 +219,7 @@ Prefer an API test when the behaviour shows through a route, a Go test when it d
 | `tests/test_env_example.py` | deployment.md | Guard (above) |
 | `tests/test_e2e_harness.py` | testing.md | Guard (above) |
 | `tests/test_git.py` | rendering.md | Every git path: commit on write, history, diffs, restore, deleted pages, uncommitted, no git |
+| `tests/test_getting_started.py` | routes.md | Getting started: the panel on an empty home page only, to whom, not in sharing mode; the example pages in one commit, a second click, one undo taking them back |
 | `tests/test_group_pages.py` | users.md | A group's pages: the privacy probes, members, moves, Share…, its home |
 | `tests/test_groups_own.py` | users.md | Groups made in the browser: names, owners, leaving, ending, renaming |
 | `tests/test_image.py` | deployment.md, security.md | Guard (above) |

@@ -32,6 +32,7 @@ A file name starting with `_` (`_notes`, `a/_notes`) is still a page.
 | GET    | `/new`                | A form for a new page's name and, with users, whom it is for (`for=group:<name>` or `for=private`: where For starts); no page links to it: a page is made from a link to it, and this is the way without JavaScript |
 | POST   | `/new`                | Create `<slug>.md` and redirect to it; `private=1` or `for=private` (with users): in your private folder; `for=group:<name>`: in the folder of a group you are in |
 | POST   | `/link-new`           | A new page a link on a private page or a group's asks for, made in that folder instead of shared (`linkNewOp`); see below |
+| POST   | `/example-pages`      | Add example pages, from the Getting started panel: the tour's pages and the home page's line to them in one commit, then the tour (Getting started, below) |
 | POST   | `/relink`             | A missing page's link pointed at a page of its name elsewhere, the editor's Did you mean (`relinkOp`); see below |
 | POST   | `/rename/<slug>`      | Rename a page: moves the file, redirects to new slug; a name in another place is asked first (below) |
 | POST   | `/delete/<slug>`      | Delete a page file; redirects to the page visited before it (`next`, from the trail), or home. Forbidden for `index`. |
@@ -424,6 +425,36 @@ A task with comments says how many, in the section and in a heading's chip (`ðŸ’
 For who may change tasks an entry carries the task's id (`data-task`, `opensTasksHere`), and a click opens the task's dialog on the page (`openTaskHere` in `js/actions.js`):
 in the page's task app when it holds the task, else in the hidden one once it has its tasks; on a page whose lists hold other tasks the link is followed.
 A click with a modifier key, a viewer's and one in sharing mode follow the link.
+
+### Getting started
+
+The wiki's home page (`index`) with nothing below its title shows a **Getting started** panel under the page (`gettingStarted`, `go/gettingstarted.go`; the `getting_started` template in `view.html`).
+A new wiki's home page is just `# Home` (`ensureHomePage`, A new wiki in `docs/spec/deployment.md`), so this is what a new wiki opens on.
+Empty means nothing but whitespace once the frontmatter and the title are taken off: a tag in the frontmatter still shows the panel, a line of text doesn't.
+
+The panel is shown, never written: the page's file stays `# Home`, so search, history and an assistant reading the page see what the user wrote, and nothing is left to delete.
+It goes as soon as the page says anything, with no setting and nothing remembered.
+It is shown only to who may change the home page (not a viewer, a visitor or another user without write access to it), and never in sharing mode or from the uncommitted list.
+
+| Item | Leads to | Shown |
+|------|----------|-------|
+| **Write your home page** | the editor of `index` | always |
+| **Import notes** | `/import` (Importing pages in `docs/spec/editor.md`) | always |
+| **Add example pages** | `POST /example-pages` (below) | while `tour/index` isn't there and the user may write it |
+| **Connect an assistant** | `/assistant` | always |
+| **Invite people** | `/admin/users` | to an admin of a wiki with users |
+| **Read the manual** | `/help/getting-started` | always |
+
+Under them, **Markdown in a minute** (a `<details>`, closed) lists the syntax a first page needs and links the manual's Writing.
+
+#### Example pages
+
+**Add example pages** writes the pages in `go/examples/tour/` (built into the binary) into the folder `tour/`:
+`tour/index` (what the tour is, what to do next, how to remove it), `tour/writing` (the Markdown, a table, callouts, code, a diagram, math, frontmatter), `tour/linking` (wikilinks, a link to a page not written yet, a section, backlinks) and `tour/tasks` (an embed of `tag=tour`, checkboxes).
+With them it adds the line `- [[tour/index|A tour of Zonewiki]]` to the home page (`withLine`), so the tour is linked from somewhere and the panel goes.
+All of it is one commit, "Add the example pages" (`examplePagesOp`, through `writePagesOp`: one page there already or not the user's to write refuses all of it), so the **Undo** on its row in Changes takes the pages and the line back, and the panel shows again.
+The route answers with the tour; when `tour/index` is there already (a second click, another tab) it writes nothing and opens it as it is.
+Only who may write reaches it (403 for a viewer, the login page for a visitor).
 
 ## Side columns
 
