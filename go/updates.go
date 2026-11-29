@@ -129,7 +129,7 @@ func updatesPage(w http.ResponseWriter, r *http.Request) {
 	v.TaskNews = rq.taskCounts().New
 	v.TasksHTML = htmlOf(buildTasksEmbed(rq, updatesParams, 0, false, "", tasksInitial(rq, updatesScope)))
 	v.BreadcrumbHTML = breadcrumb(rq, []crumb{{"Updates", ""}}, updatesHref, true, "Updates", "")
-	page(w, rq, http.StatusOK, "updates.html", "Updates", shell{wide: true}, v)
+	page(w, rq, http.StatusOK, "updates.html", "Updates", shell{}, v)
 }
 
 // mentionableRoute: GET /api/mentionable?page=<slug>: the users a text on

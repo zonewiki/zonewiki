@@ -1443,6 +1443,17 @@ def test_updates_has_the_pages_that_mention_you(alice, new_page):
     expect(button).to_be_hidden()
 
 
+def test_updates_sheet_is_as_wide_as_other_views(alice):
+    """Regression: Updates was a wide view without side columns, so on a
+    big screen its sheet ran from one edge of the window to the other."""
+    alice.set_viewport_size({"width": 1920, "height": 1000})
+    alice.goto("/notes")
+    notes = box_of(alice.locator(".sheet"))
+    alice.goto("/updates")
+    updates = box_of(alice.locator(".sheet"))
+    assert abs(updates["width"] - notes["width"]) < 1 and abs(updates["x"] - notes["x"]) < 1
+
+
 def test_updates_rows_are_read_unread_and_undone(alice, new_page, wiki):
     """A row of Updates says enough to decide (the page's title and folder,
     what was written, how much changed), all of it leads to the page, and
