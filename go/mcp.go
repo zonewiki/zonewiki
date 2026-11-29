@@ -254,8 +254,10 @@ func handleMCP(message json.RawMessage, user asker, callTool func(name string, a
 // token is set: open, it would let anything that reaches the port change
 // the wiki, password or not. user: who asks with the token: its user, with
 // what the connection it is of was given less (an MCP token is of none:
-// the user with all they may). via: that connection's name, for what it
-// writes (commitTrailers). The one place a token becomes an asker.
+// the user with all they may; their token that only reads, mcp-read-token:
+// the user, read-only as a connection told to only read is). via: that
+// connection's name, for what it writes (commitTrailers). The one place a
+// token becomes an asker.
 func mcpAuthorized(r *http.Request) (user asker, via string, ok bool) {
 	auth := r.Header.Get("Authorization")
 	if !strings.HasPrefix(auth, "Bearer ") {
@@ -267,11 +269,20 @@ func mcpAuthorized(r *http.Request) (user asker, via string, ok bool) {
 		if tokenMatches(given, s.MCPToken) {
 			return asker{}, "", true
 		}
+		if tokenMatches(given, s.MCPReadToken) {
+			return less{ReadOnly: true}.asker(""), "", true
+		}
 		return connectionUser(s, given)
 	}
 	for _, u := range s.Users {
-		if !u.Disabled && tokenMatches(given, u.MCPToken) {
+		if u.Disabled {
+			continue
+		}
+		if tokenMatches(given, u.MCPToken) {
 			return asUser(u.Name), "", true
+		}
+		if tokenMatches(given, u.MCPReadToken) {
+			return less{ReadOnly: true}.asker(u.Name), "", true
 		}
 	}
 	return connectionUser(s, given)
@@ -295,10 +306,10 @@ func connectionUser(s *Settings, given string) (user asker, via string, ok bool)
 func mcpOn() bool {
 	s := settings()
 	if s.Users == nil {
-		return s.MCPToken != ""
+		return s.MCPToken != "" || s.MCPReadToken != ""
 	}
 	for _, u := range s.Users {
-		if u.MCPToken != "" && !u.Disabled {
+		if (u.MCPToken != "" || u.MCPReadToken != "") && !u.Disabled {
 			return true
 		}
 	}

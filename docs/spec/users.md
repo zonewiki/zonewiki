@@ -51,6 +51,7 @@ noshare = #noshare, people/
 [user alice]
 password = pbkdf2-sha256:600000:<salt>:<hash>
 mcp-token = sha256:<the token's SHA-256, hex>
+mcp-read-token = sha256:<the same of their token that only reads>
 role = admin
 
 [user bob]
@@ -75,6 +76,7 @@ Edit it by hand or with the commands (Commands, below); a running Zonewiki takes
 |-----|------|--------|---------|
 | `password` | The login gate without users: a hash (`zonewiki config passwd`) | `pbkdf2-sha256:<iterations>:<salt>:<hash>` | no login |
 | `mcp-token` | Turns on `/mcp` without users: the token's hash (`zonewiki config token`) | `sha256:` and 64 lowercase hex digits | `/mcp` off |
+| `mcp-read-token` | A second token, which only reads (`zonewiki config token --read`; A token that only reads in `docs/spec/mcp.md`); turns on `/mcp` too | the same, and not the `mcp-token`'s | none |
 | `hosts` | Names Zonewiki may be reached by besides localhost (The Host check in `docs/spec/security.md`) | host names, comma-separated | localhost only |
 | `base-url` | Zonewiki's address as the browser knows it, for links handed to AI clients (`docs/spec/mcp.md`) and links in mail | a URL (`https://wiki.example.org`) | the address the request came in on |
 | `git-remote` | A remote for the wiki's repository; `origin` is set to it (`setGitRemote`) | a git remote's URL | none |
@@ -145,6 +147,7 @@ A user's section, `[user NAME]` (the name: lowercase letters, digits and inner h
 |-----|------|--------|---------|
 | `password` | Their password, as its hash (`zonewiki user passwd`, a reset link, Change password) | `pbkdf2-sha256:<iterations>:<salt>:<hash>`; required | none: an error |
 | `mcp-token` | Their MCP token, as its hash (`zonewiki user token`, Connect an assistant) | `sha256:` and 64 lowercase hex digits, no other user's | no MCP token |
+| `mcp-read-token` | Their token that only reads, as its hash (`zonewiki user token NAME --read`, Connect an assistant) | the same, and no other token's, their own `mcp-token` included | none |
 | `role` | What they may do (Roles, below; `zonewiki user role`, the Users tab) | `admin`, `editor` or `viewer`, any case | `editor` |
 | `groups` | The groups they are in (Groups, below; `zonewiki user group`, the Users tab, Groups) | group names, by commas or spaces, a leading `@` allowed | none |
 | `disabled` | They can't sign in, their token is refused (`zonewiki user disable`, the Users tab) | `yes`/`no`, `true`/`false`, `1`/`0` | no |
@@ -197,7 +200,7 @@ a user's key outside a section or the wiki's inside one,
 a group that includes itself,
 a key or a section given twice,
 a line that isn't `key = value`,
-`password` or `mcp-token` of the wiki together with users (each has their own; a shared one would make the user unknown).
+`password`, `mcp-token` or `mcp-read-token` of the wiki together with users (each has their own; a shared one would make the user unknown).
 Messages never repeat a password or token.
 A running Zonewiki keeps its settings when a changed file has an error (Reloading, below).
 
@@ -276,7 +279,7 @@ With `run.sh` they are `./run.sh user …`, `./run.sh group …` and `./run.sh c
 |---------|------|
 | `user add NAME [--mcp-token] [--role ROLE]` | Adds a user, asking for their password twice; `--mcp-token` also makes them an MCP token, shown once; `--role`: `admin`, `editor` (the default) or `viewer`, and the first user is an admin |
 | `user passwd NAME` | A new password, asked twice |
-| `user token NAME` | A new MCP token, shown once; the old one stops working at once |
+| `user token NAME [--read]` | A new MCP token, shown once; the old one stops working at once. `--read`: their token that only reads, which replaces only that one |
 | `user role NAME ROLE` | Changes a role |
 | `user email NAME ADDRESS` | Sets their mail address, for task mails, confirmed; `--remove` instead of the address takes it out; NAME alone says it (A user's mail address, above) |
 | `user group NAME [+G] [-G]` | Puts them in a group (`+dev`) or takes them out (`-hiring`); alone: their groups |
@@ -291,9 +294,9 @@ With `run.sh` they are `./run.sh user …`, `./run.sh group …` and `./run.sh c
 | `group list` | The groups: what each includes, its owners, and who is in it |
 | `config check` | What's wrong, or each setting in effect and where it comes from |
 | `config set KEY VALUE` | Sets any other key of the wiki's table; a value is one line |
-| `config unset KEY` | Back to its default; `password`: no login (a running Zonewiki takes it only at a restart), `mcp-token`: `/mcp` off |
+| `config unset KEY` | Back to its default; `password`: no login (a running Zonewiki takes it only at a restart), `mcp-token`, `mcp-read-token`: that token ends (`/mcp` off when none is left) |
 | `config passwd` | Without users: the wiki's password, asked twice |
-| `config token` | Without users: the wiki's MCP token, shown once |
+| `config token [--read]` | Without users: the wiki's MCP token, shown once; `--read`: its token that only reads |
 
 ```bash
 ./run.sh user add alice                # asks for her password twice; the first user is an admin
@@ -330,7 +333,7 @@ a value that doesn't check (or isn't one line),
 
 #### Between a password and users
 
-The first `user add` replaces the wiki's `password` and `mcp-token` (with users each has their own) and says so.
+The first `user add` replaces the wiki's `password`, `mcp-token` and `mcp-read-token` (with users each has their own) and says so.
 The last user goes only with `user remove NAME --password` (asks for the wiki's password, set in the same write) or `--open` (no login: it writes `no-login = yes`, so the wiki shows no first-run page), else it is refused:
 without users private/ is an ordinary folder everyone sees, and without a password the wiki has no login.
 
@@ -479,7 +482,7 @@ What it can't do is what would lock the others out, since each of them knows the
 |----------------|------------------|
 | **Change password** | No **Password** tab on the settings pages and no link in the shortcuts dialog; `/password` says "… is an account several people sign in to: its password is set by whoever runs this wiki, not here." and has no form; a `POST` is 403 and changes nothing |
 | **Notifications**: the address | `/notifications` says the address "is set by whoever runs this wiki, not here." and has no form; a `POST /email` is 403 before the password is looked at (`zonewiki user email` sets it) |
-| **Connect an assistant**: the token | No **Make a token** and no **Revoke**; both `POST`s are 403. A token set with `zonewiki user token` goes on working |
+| **Connect an assistant**: the token | No **Make a token** and no **Revoke**, for the token that only reads either; both `POST`s are 403. A token set with `zonewiki user token` goes on working |
 | **Connect an assistant**: connections | As for anyone: each assistant that signs in is its own connection, to be changed or ended on the page, by whoever is signed in |
 | The Users tab | A **shared** mark beside the name |
 
@@ -1209,6 +1212,7 @@ The request checks (`checks` in `go/server.go`) put the session's user into the 
 ## MCP
 
 With users, `/mcp` takes any user's token (`mcp-token` in their section) and the tools run as that user (`mcpAuthorized` returns the user, `callMCPTool` passes it to every tool).
+Their token that only reads (`mcp-read-token`) is taken the same way, and its tools change nothing (A token that only reads in `docs/spec/mcp.md`).
 A user's assistant can also sign in through the browser (OAuth): the user allows it, and it gets a connection of its own, listed on Connect an assistant (Connecting with OAuth in `docs/spec/mcp.md`).
 A call without a token is a 401 that says where to sign in (with `mcp-oauth = no`: `/mcp` is off, 403, while no user has a token); a wrong token is a 401 and throttled as before (`docs/spec/mcp.md`).
 A user makes and revokes their own token in the browser, on **Connect an assistant**, which the user menu's **Settings** opens (`/assistant`, with their password; `docs/spec/mcp.md`); `zonewiki user token NAME` does it on the host, for any user.

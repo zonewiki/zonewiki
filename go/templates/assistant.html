@@ -1,6 +1,7 @@
 {{- /* /assistant: Connect an assistant (assistant.go, docs/spec/mcp.md).
-    Whoever is signed in makes or revokes their MCP token, and changes or
-    ends their assistants' connections. Plain forms: each change is a POST;
+    Whoever is signed in makes or revokes their MCP token and their token
+    that only reads (the same forms with kind=read), and changes or ends
+    their assistants' connections. Plain forms: each change is a POST;
     a new token is shown once, in the answer to the POST. A connection's
     Change… is a <details> holding its form (partials/reach.html), which
     js/assistant.js opens in the dialog instead. A .copy-line is a line to
@@ -25,7 +26,7 @@
 {{- end}}
 {{- with .Token}}
 <div class="assistant-token" role="status">
-  <p><strong>{{if $.User}}Your new token{{else}}The wiki's new token{{end}}</strong>, shown only now: copy it into your assistant's settings. {{$.Shell.AppName}} keeps only its hash.</p>
+  <p><strong>{{if $.TokenReads}}{{if $.User}}Your new token that only reads{{else}}The wiki's new token that only reads{{end}}{{else}}{{if $.User}}Your new token{{else}}The wiki's new token{{end}}{{end}}</strong>, shown only now: copy it into your assistant's settings. {{$.Shell.AppName}} keeps only its hash.</p>
   <div class="copy-line"><code id="assistant-token">{{.}}</code>{{template "copy"}}</div>
   <p>Claude Code, in a terminal:</p>
   <div class="copy-line"><code>claude mcp add --transport http zone {{$.URL}} --header "Authorization: Bearer {{.}}"</code>{{template "copy"}}</div>
@@ -122,6 +123,39 @@
     <p class="users-help">Revoked, the token stops working: an assistant using it is refused from then on.</p>
     <form method="post" action="/assistant/revoke" class="assistant-form">
       <button type="submit" class="btn btn-danger">Revoke the token</button>
+    </form>
+  </div>
+  {{- end}}
+</div>
+<h2>A token that only reads</h2>
+<p>For an assistant or a script that should search and read {{if .User}}as you{{else}}this wiki{{end}} and change nothing: a second token, beside the one above.</p>
+<div class="assistant-rows">
+  <div class="assistant-row">
+    <div>
+      {{- if .HasRead}}
+      <p><span class="assistant-state assistant-state-on">Set</span> {{if .User}}You have a token that only reads{{else}}The wiki has a token that only reads{{end}}: an assistant that was given it can read, and its changes are refused.</p>
+      <p class="users-help">{{.Shell.AppName}} can't show it again. A new one replaces it: the old one stops working.</p>
+      {{- else}}
+      <p><span class="assistant-state">None</span> {{if .User}}You have no read-only token{{else}}The wiki has no read-only token{{end}}.</p>
+      {{- end}}
+    </div>
+    {{- if not .Shared}}
+    <form method="post" action="/assistant/token" class="assistant-form">
+      <input type="hidden" name="kind" value="read">
+      {{- if .AskPassword}}
+      {{- with .User}}<input type="text" name="username" value="{{.}}" autocomplete="username" hidden>{{end}}
+      <input type="password" name="password" placeholder="{{if .User}}Your password{{else}}The wiki's password{{end}}" autocomplete="current-password" required aria-label="Password, for the read-only token">
+      {{- end}}
+      <button type="submit" class="btn btn-primary">{{if .HasRead}}Make a new read-only token{{else}}Make a read-only token{{end}}</button>
+    </form>
+    {{- end}}
+  </div>
+  {{- if and .HasRead (not .Shared)}}
+  <div class="assistant-row">
+    <p class="users-help">Revoked, it stops working: an assistant using it is refused from then on.</p>
+    <form method="post" action="/assistant/revoke" class="assistant-form">
+      <input type="hidden" name="kind" value="read">
+      <button type="submit" class="btn btn-danger">Revoke the read-only token</button>
     </form>
   </div>
   {{- end}}

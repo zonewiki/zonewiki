@@ -476,6 +476,7 @@ Nothing throttles saves (each Done is a commit): put a rate limit in the reverse
 `/mcp` requires a token, one of:
 
 - an MCP token, `mcp-token` in the settings file: a bearer token, kept there as its hash; with users, a user's own, and the tools act as that user;
+- a token that only reads, `mcp-read-token`: the same, but the permission model refuses whoever asks with it every write (A token that only reads in `docs/spec/mcp.md`);
 - the access token of a connection a signed-in user allowed (OAuth for `/mcp`, below).
 
 Without a login and without a token it is off (403), because its tools write pages and tasks.
@@ -490,7 +491,7 @@ It does nothing else: every other route still wants a session (Files in `docs/sp
 one upload, within five minutes, of the file and to the place the tool call named, as the asker that call came from and with what they may do when it is used.
 It is kept in memory as its hash, counted like a token when wrong, and reads nothing (Upload tickets in `docs/spec/mcp.md`).
 
-**Made** on the host (`zonewiki config token`, `zonewiki user token`), or in the browser on `/assistant` by whoever is signed in, for themselves only and with their password again, so a stolen session alone makes none (Connect an assistant in `docs/spec/mcp.md`).
+**Made** on the host (`zonewiki config token`, `zonewiki user token`; `--read` for the one that only reads), or in the browser on `/assistant` by whoever is signed in, for themselves only and with their password again, so a stolen session alone makes none (Connect an assistant in `docs/spec/mcp.md`).
 
 ### OAuth for `/mcp`
 

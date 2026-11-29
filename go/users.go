@@ -31,6 +31,7 @@ import (
 // role and whether they are disabled (role, disabled in their section).
 type User struct {
 	Name, PasswordHash, MCPToken string
+	MCPReadToken                 string   // their token that only reads, as kept; "": none
 	Role                         string   // roleAdmin, roleEditor or roleViewer
 	Disabled                     bool     // can't sign in; sessions and token refused
 	Pending                      bool     // made by sign-up, waiting for an admin's approval (Disabled too)

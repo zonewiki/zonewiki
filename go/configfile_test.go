@@ -64,6 +64,13 @@ func TestLoadSettingsFromFile(t *testing.T) {
 		"[user a]\nmcp-token = " + tok: "line 1: [user a] has no password",
 		"[user a]\npassword = x":       "line 2: a's password isn't a password hash",
 		"[user a]\npassword = " + hash + "\nmcp-token = " + tok + "\n[user b]\npassword = " + hash + "\nmcp-token = " + tok: "line 6: b's mcp-token is a's too",
+		// The token that only reads: a hash, the wiki's only without users, and no other token's value.
+		"mcp-read-token = " + tok + "\n[user a]\npassword = " + hash: "line 1: mcp-read-token is the wiki's, but there are users",
+		"mcp-read-token = tok":                                                                                                   "line 1: mcp-read-token = … isn't a token's hash",
+		"mcp-token = " + tok + "\nmcp-read-token = " + tok:                                                                       "line 2: mcp-read-token = … is the mcp-token too",
+		"[user a]\npassword = " + hash + "\nmcp-read-token = tok":                                                                "line 3: a's mcp-read-token isn't a token's hash",
+		"[user a]\npassword = " + hash + "\nmcp-token = " + tok + "\nmcp-read-token = " + tok:                                    "line 4: a's mcp-read-token is a token of a's too",
+		"[user a]\npassword = " + hash + "\nmcp-read-token = " + tok + "\n[user b]\npassword = " + hash + "\nmcp-token = " + tok: "line 6: b's mcp-token is a's too",
 	} {
 		if _, err := load(text); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%q: %v, want %q", text, err, want)
@@ -316,11 +323,24 @@ func TestUserCommands(t *testing.T) {
 		read().User("bob").Values["mcp-token"].Value != hashToken(lastWord(out)) {
 		t.Errorf("token: %d %q", code, out)
 	}
+	// token NAME --read: their token that only reads, beside the other.
+	full := read().User("bob").Values["mcp-token"].Value
+	code, out, _ = run("", "token", "bob", "--read")
+	if got := read().User("bob").Values; code != 0 || got["mcp-read-token"].Value != hashToken(lastWord(out)) ||
+		got["mcp-token"].Value != full || !strings.Contains(out, "only reads") {
+		t.Errorf("token --read: %d %q", code, out)
+	}
+	if code, out, _ = run("", "list"); code != 0 || !strings.Contains(out, "bob (MCP token, read-only MCP token)") {
+		t.Errorf("list with a read-only token: %q", out)
+	}
+	if code, _, errs = run("", "disable", "bob", "--read"); code != 2 || !strings.Contains(errs, "Usage") {
+		t.Errorf("--read on another command: %d %q", code, errs)
+	}
 	if code, _, _ = run("new-password\nnew-password\n", "passwd", "alice"); code != 0 ||
 		!checkPassword("new-password", read().User("alice").Values["password"].Value) {
 		t.Error("passwd")
 	}
-	if code, out, _ = run("", "list"); code != 0 || out != "  alice (admin)\n  bob (MCP token)\n" {
+	if code, out, _ = run("", "list"); code != 0 || out != "  alice (admin)\n  bob (MCP token, read-only MCP token)\n" {
 		t.Errorf("list: %q", out)
 	}
 	_ = os.MkdirAll(filepath.Join(wiki, "private", "bob"), 0o777)
@@ -1000,6 +1020,22 @@ func TestConfigCommands(t *testing.T) {
 	if code != 0 || !checkPassword("new-password", f.Top["password"].Value) || f.Top["mcp-token"].Value != hashToken(lastWord(out)) {
 		t.Errorf("passwd, token: %q %s", out, f.Text())
 	}
+	// token --read: the wiki's token that only reads, beside the other.
+	code, out, _ = run("", "token", "--read")
+	f, _ = readConfigFile(filepath.Join(wiki2, ".zone", "config"))
+	if code != 0 || f.Top["mcp-read-token"].Value != hashToken(lastWord(out)) || f.Top["mcp-token"].Value == "" ||
+		f.Top["mcp-read-token"].Value == f.Top["mcp-token"].Value || !strings.Contains(out, "only reads") {
+		t.Errorf("token --read: %q %s", out, f.Text())
+	}
+	if code, out, _ := run("", "check"); code != 0 || !strings.Contains(out, "mcp-read-token     (set)") || strings.Contains(out, "sha256") {
+		t.Errorf("check with a read-only token:\n%s", out)
+	}
+	if code, _, errs := run("", "unset", "mcp-read-token"); code != 0 {
+		t.Fatal(errs)
+	}
+	if f, _ = readConfigFile(filepath.Join(wiki2, ".zone", "config")); f.Top["mcp-read-token"].Line != 0 || f.Top["mcp-token"].Line == 0 {
+		t.Errorf("unset mcp-read-token: %s", f.Text())
+	}
 	if code, _, errs := run("", "set", "hosts", "nas.local,", "wiki.example.org"); code != 0 {
 		t.Fatal(errs)
 	}
@@ -1018,7 +1054,7 @@ func TestConfigCommands(t *testing.T) {
 		t.Errorf("unset: %s", f.Text())
 	}
 	for _, c := range [][]string{{"set", "locale", "de_AT"}, {"set", "pasword", "x"}, {"set", "password", "x"},
-		{"set", "mcp-token", "x"}, {"set", "base-url", "http://x\n[user eve]\npassword = x"}} {
+		{"set", "mcp-token", "x"}, {"set", "mcp-read-token", "x"}, {"set", "base-url", "http://x\n[user eve]\npassword = x"}} {
 		if code, _, errs := run("", c...); code != 1 || errs == "" {
 			t.Errorf("%v: %d", c, code)
 		}

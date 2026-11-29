@@ -28,6 +28,7 @@ So the wiki keeps up with what the user looks up, without the model writing on i
 With a login, a client is given only the address, `http://localhost:5080/mcp`: it opens the wiki in its user's browser, they sign in and allow it, and it gets tokens of its own (Connecting with OAuth, below).
 Or a client registers the address with the HTTP transport and the header `Authorization: Bearer <token>`, a token that doesn't change, from the page **Connect an assistant** (below) or from `./run.sh config token` (with users, `./run.sh user token NAME`): for a client that can't open a browser, a script, or a wiki without a login.
 Either way the assistant acts as the user whose token it is.
+A second token of the same owner only reads (A token that only reads, below).
 
 ### Connect an assistant
 
@@ -58,6 +59,22 @@ A wrong password is a 403 ("Incorrect password: no token was made."), and counts
 #### Revoke the token
 
 **Revoke the token** (`POST /assistant/revoke`, no password: it only ends access): the token is taken out of the settings file, the page says so (`?done=revoke`, said only when there is none), and `/mcp` answers 401 for it (403, off, when no token is left and OAuth is off).
+
+#### A token that only reads
+
+A second token beside the first, for an assistant or a script that should search and read and change nothing: a local model, a nightly job (`mcp-read-token` in the settings file, the user's own with users and the wiki's without; `Settings.MCPReadToken`, `User.MCPReadToken`).
+Whoever asks with it is its user as a read-only connection is (`mcpAuthorized` makes the asker with `ReadOnly`; Read-only connections, below): it sees what its user sees, their private pages too, `tools/list` gives it the tools that write nothing, a writing tool is refused before it runs ("This connection only reads: …") and an upload with it is 403.
+
+- **Its own section on the page**, "A token that only reads", with the same two rows: "Set" or "None", **Make a read-only token** (**Make a new read-only token**) and **Revoke the read-only token**.
+  They are the token's routes with `kind=read` in the form: `POST /assistant/token` (the password again, shown once: "Your new token that only reads"), `POST /assistant/revoke` (`?done=revoke-read`).
+- **On the host**: `zonewiki user token NAME --read`, without users `zonewiki config token --read`; `config unset mcp-read-token` ends the wiki's.
+- **The two are apart**: a new one of either kind replaces only its own kind, and revoking one leaves the other.
+  The settings file is refused when a read-only token's hash is any other token's, its own user's included, since which of the two a call came with must be certain.
+- **Either turns `/mcp` on** (`mcpOn`).
+- A shared account makes and revokes neither in the browser; a viewer's tokens both only read; with the first user the wiki's own gives way, as its `mcp-token` does.
+
+It writes nothing, so no commit names it (Which assistant).
+Less to see than its user (Connections given less to see) is a connection's alone: a token has no places to choose.
 
 #### Connections
 
@@ -183,7 +200,7 @@ and an upload with its token is 403.
 It stays read-only through every refresh of its tokens, until its user lets it read and change again with Change…, with their password (a viewer's can't be: Change what a connection may do and see).
 The same user's other connections, and their MCP token, are as they were.
 A connection kept from before there was a choice reads and changes, as it did.
-Not yet: a token that only reads.
+A token can only read too: a second one beside the user's (A token that only reads, under Connect an assistant).
 
 ### Connections given less to see
 
@@ -204,7 +221,7 @@ Connect an assistant says what such a connection sees ("Sees only: the shared wi
 
 Not offered: a connection without the shared wiki, or with one folder or list of it.
 A shared folder is no place: commit messages, links and counts name shared pages to everyone who sees any; a folder or list for an assistant alone is made a group's.
-The static token is one per user and stays so: several assistants are several connections.
+The static tokens are two per user, one that reads and changes and one that only reads, and stay so: several assistants are several connections.
 
 ### Change what a connection may do and see
 

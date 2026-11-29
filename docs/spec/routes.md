@@ -188,7 +188,7 @@ To anyone else such a link says nothing, not even that there is such a group (`g
 | Method | Path                  | Description                                     |
 |--------|-----------------------|-------------------------------------------------|
 | POST   | `/mcp`                | MCP server for LLM clients (`docs/spec/mcp.md`). GET/DELETE → 405. |
-| GET    | `/assistant`          | Connect an assistant: the MCP token of whoever is signed in (without users, the wiki's), made and revoked in the browser (`docs/spec/mcp.md`) |
+| GET    | `/assistant`          | Connect an assistant: the MCP token of whoever is signed in (without users, the wiki's) and their token that only reads, made and revoked in the browser (`docs/spec/mcp.md`) |
 | POST   | `/assistant/token`, `/assistant/revoke` | Make a new token (with the password again; shown once) or take it away |
 | POST   | `/assistant/connections/<id>/revoke` | End one of your assistants' connections (OAuth) |
 | POST   | `/assistant/connections/<id>/change` | Change what one of them may do and see (Allow's choices): less without the password, more only with it |

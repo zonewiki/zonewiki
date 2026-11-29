@@ -96,6 +96,14 @@ You have one token.
 **Make a new token** replaces it, and the old one stops working; **Revoke the token** ends it.
 Signing out or changing your password doesn't end a token, so keep it like a password.
 
+### A token that only reads
+
+For an assistant or a script that should search and read but never change anything, such as a local model or a nightly job, make the second token on the same page, under **A token that only reads**: **Make a read-only token**.
+It is given to the client the same way.
+An assistant with it sees what you see and is refused anything that would write.
+You can have both tokens at once; each is replaced and revoked on its own.
+On the machine Zonewiki runs on: `./zonewiki user token NAME --read` (without users, `./zonewiki config token --read`).
+
 ### When an assistant doesn't connect
 
 Whoever runs the wiki can see each step of a connect in Zonewiki's log: what the assistant asked and what the wiki answered.

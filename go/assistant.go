@@ -5,6 +5,8 @@
 // MCP client; Zonewiki keeps its hash. Making one asks for the password again
 // (where there is one): a token outlasts the session it was made in, so a
 // session someone else got hold of mustn't be enough to make one.
+// Beside it there is a second token of the same owner that only reads
+// (mcp-read-token; the forms' kind=read), made and revoked the same way.
 //
 // With OAuth (oauth.go) an assistant needs no token copied: it is given
 // the address and its user allows it in the browser. The page lists those
@@ -35,10 +37,12 @@ type assistantView struct {
 	URL            string // /mcp's address, as a client is given it
 	User           string // whose token it is; "": the wiki's (no users)
 	Has            bool   // a token is set
+	HasRead        bool   // a token that only reads is set
 	Shared         bool   // a shared account's token: not made or revoked here (sharedAccount)
 	AskPassword    bool   // making one asks for the password (there is a login)
 	Viewer         bool   // their assistant reads, and changes nothing
 	Token          string // a token just made, shown once
+	TokenReads     bool   // it is the one that only reads
 	Done, Error    string // what the last change did, or why it wasn't made
 	OAuth          bool   // assistants can sign in through the browser (oauth.go)
 	Connections    []grantRow
@@ -65,20 +69,29 @@ func siteURL(base string, r *http.Request, path string) string {
 // have them: the user signed in, or with no users the wiki ("", s's own
 // token). ok false: the user is no longer there.
 func tokenOwner(r *http.Request) (s *Settings, name, kept string, ok bool) {
+	s, name, kept, _, ok = tokensOwner(r)
+	return s, name, kept, ok
+}
+
+// tokensOwner: tokenOwner, with the owner's token that only reads too.
+func tokensOwner(r *http.Request) (s *Settings, name, kept, keptRead string, ok bool) {
 	s = latestSettings()
 	if s.Users == nil {
-		return s, "", s.MCPToken, true
+		return s, "", s.MCPToken, s.MCPReadToken, true
 	}
 	u := s.Users[userOf(r).Name]
 	if u == nil {
-		return s, "", "", false
+		return s, "", "", "", false
 	}
-	return s, u.Name, u.MCPToken, true
+	return s, u.Name, u.MCPToken, u.MCPReadToken, true
 }
 
+// readKind: the form is about the token that only reads (kind=read).
+func readKind(r *http.Request) bool { return r.PostFormValue("kind") == "read" }
+
 func assistantData(r *http.Request) *assistantView {
-	s, name, kept, _ := tokenOwner(r)
-	v := &assistantView{URL: siteURL(s.BaseURL, r, "/mcp"), User: name, Has: kept != "",
+	s, name, kept, keptRead, _ := tokensOwner(r)
+	v := &assistantView{URL: siteURL(s.BaseURL, r, "/mcp"), User: name, Has: kept != "", HasRead: keptRead != "",
 		Shared:      s.sharedAccount(name),
 		AskPassword: s.authOn(), Viewer: s.isViewer(name), OAuth: oauthOn(s), Connections: grantsOf(name),
 		BreadcrumbHTML: breadcrumb(newReq(r), settingsCrumb(newReq(r), "Assistant"), "", false, "", "")}
@@ -102,7 +115,7 @@ func showAssistant(w http.ResponseWriter, r *http.Request, status int, v *assist
 	page(w, newReq(r), status, "assistant.html", "Connect an assistant", shell{settings: "assistant"}, v)
 }
 
-// assistantPage: GET /assistant. ?done=revoke says so, from a fixed set
+// assistantPage: GET /assistant. ?done=revoke (revoke-read) says so, from a fixed set
 // (a link can't make the page say anything else).
 func assistantPage(w http.ResponseWriter, r *http.Request) {
 	if _, _, _, ok := tokenOwner(r); !ok {
@@ -113,6 +126,8 @@ func assistantPage(w http.ResponseWriter, r *http.Request) {
 	switch done := r.URL.Query().Get("done"); {
 	case done == "revoke" && !v.Has:
 		v.Done = "Revoked the token: an assistant using it is refused from now on."
+	case done == "revoke-read" && !v.HasRead:
+		v.Done = "Revoked the token that only reads: an assistant using it is refused from now on."
 	case done == "disconnect":
 		v.Done = "Ended the connection: that assistant is refused from now on."
 	case done == "change":
@@ -158,23 +173,25 @@ func refusedShared(w http.ResponseWriter, r *http.Request, s *Settings, name str
 	return true
 }
 
-// setToken writes the owner's token (hash; "": none) to the settings file.
-func setToken(r *http.Request, name, hash string) error {
+// setToken writes the owner's token (hash; "": none) to the settings
+// file: the one that reads and changes, or (read) the one that only reads.
+func setToken(r *http.Request, name, hash string, read bool) error {
 	return changeSettings(userOf(r).Name, func(f *settingsfile.File) error {
 		if name != "" && f.User(name) != nil && truthy(f.User(name).Values["shared"].Value) {
 			return errors.New(sharedTokenMsg(name)) // made shared meanwhile
 		}
 		if hash == "" {
-			f.Unset(name, "mcp-token")
+			f.Unset(name, tokenKey(read))
 		} else {
-			f.Set(name, "mcp-token", hash)
+			f.Set(name, tokenKey(read), hash)
 		}
 		return nil
 	})
 }
 
 // assistantTokenRoute: POST /assistant/token makes a new token, replacing
-// the one before, and shows it, once. With a login it takes the password
+// the one before, and shows it, once; with kind=read the token that only
+// reads, replacing that one. With a login it takes the password
 // again; a wrong one counts against the client like a wrong login, so the
 // page guesses a password no faster than the login page does.
 func assistantTokenRoute(w http.ResponseWriter, r *http.Request) {
@@ -199,19 +216,19 @@ func assistantTokenRoute(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	token := newToken()
-	if err := setToken(r, name, hashToken(token)); err != nil {
+	if err := setToken(r, name, hashToken(token), readKind(r)); err != nil {
 		v := assistantData(r)
 		v.Error = err.Error()
 		showAssistant(w, r, http.StatusConflict, v)
 		return
 	}
 	v := assistantData(r)
-	v.Token = token
+	v.Token, v.TokenReads = token, readKind(r)
 	showAssistant(w, r, http.StatusOK, v)
 }
 
-// assistantRevokeRoute: POST /assistant/revoke takes the token away. No
-// password: it only ends access.
+// assistantRevokeRoute: POST /assistant/revoke takes the token away (with
+// kind=read the one that only reads). No password: it only ends access.
 func assistantRevokeRoute(w http.ResponseWriter, r *http.Request) {
 	s, name, _, ok := tokenOwner(r)
 	if !ok {
@@ -221,10 +238,14 @@ func assistantRevokeRoute(w http.ResponseWriter, r *http.Request) {
 	if refusedShared(w, r, s, name) {
 		return
 	}
-	if err := setToken(r, name, ""); err != nil {
+	if err := setToken(r, name, "", readKind(r)); err != nil {
 		v := assistantData(r)
 		v.Error = err.Error()
 		showAssistant(w, r, http.StatusConflict, v)
+		return
+	}
+	if readKind(r) {
+		http.Redirect(w, r, "/assistant?done=revoke-read", http.StatusSeeOther)
 		return
 	}
 	http.Redirect(w, r, "/assistant?done=revoke", http.StatusSeeOther)

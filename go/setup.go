@@ -98,7 +98,7 @@ func setupRoute(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/", http.StatusFound)
 		return
 	}
-	v := &setupView{ConfigName: configName(), Asked: needsSetup(), HasToken: settings().MCPToken != ""}
+	v := &setupView{ConfigName: configName(), Asked: needsSetup(), HasToken: settings().MCPToken != "" || settings().MCPReadToken != ""}
 	if r.Method == http.MethodPost {
 		name := strings.ToLower(strings.TrimSpace(r.PostFormValue("username")))
 		password := r.PostFormValue("password")
@@ -126,6 +126,7 @@ func setupRoute(w http.ResponseWriter, r *http.Request) {
 				f.Set(name, "password", hash)
 				f.Set(name, "role", roleAdmin) // the first user manages the others
 				f.Unset("", "mcp-token")       // with users each has their own
+				f.Unset("", "mcp-read-token")
 				return nil
 			})
 			if errors.Is(err, errHasLogin) {

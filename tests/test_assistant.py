@@ -3,6 +3,7 @@ in makes and revokes their MCP token in the browser, as zonewiki user token
 (or config token, without users) does on the host."""
 
 import hashlib
+import io
 import re
 
 import pytest
@@ -241,3 +242,100 @@ class TestASharedAccount:
             assert make(demo, "wrong")[0].status_code == 403
         demo.post("/logout", headers=HOST)
         assert demo.post("/login", data={"username": "demo", "password": "demo-pw"}, headers=HOST).status_code == 302
+
+
+def kept_read(token):
+    return "mcp-read-token = sha256:" + hashlib.sha256(token.encode()).hexdigest()
+
+
+def make_read(client, password=None):
+    """POST /assistant/token with kind=read: the response and the token it shows."""
+    data = {"kind": "read", **({} if password is None else {"password": password})}
+    resp = client.post("/assistant/token", data=data, headers=HOST)
+    m = TOKEN.search(resp.data.decode())
+    return resp, m.group(1) if m else None
+
+
+def tools(client, token):
+    resp = client.post("/mcp", headers={**HOST, "Authorization": f"Bearer {token}"},
+                       json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+    return [t["name"] for t in resp.get_json()["result"]["tools"]]
+
+
+class TestATokenThatOnlyReads:
+    """A second token beside the user's (mcp-read-token): an assistant with
+    it reads as its user and changes nothing."""
+
+    def test_the_page_offers_it_beside_the_token(self, bob):
+        body = bob.get("/assistant", headers=HOST).data.decode()
+        assert "<h2>A token that only reads</h2>" in body and "You have no read-only token" in body
+        assert "Make a read-only token" in body and '<input type="hidden" name="kind" value="read">' in body
+
+    def test_it_reads_as_its_user_and_changes_nothing(self, bob, wiki_dir):
+        (wiki_dir / "private/bob").mkdir(parents=True)
+        (wiki_dir / "private/bob/diary.md").write_text("Bob's own\n")
+        resp, token = make_read(bob, "bob-pw")
+        assert resp.status_code == 200 and token and "Your new token that only reads" in resp.data.decode()
+        assert kept_read(token) in section(wiki_dir, "bob") and "mcp-token" not in section(wiki_dir, "bob")
+        # It sees what bob sees, his private pages too, and is offered no writing tool.
+        status, text = mcp(bob, token, "read_page", slug="private/bob/diary")
+        assert status == 200 and "Bob's own" in text
+        names = tools(bob, token)
+        assert "search_wiki" in names and "write_page" not in names and "create_task" not in names
+        # A writing tool called all the same is refused, and nothing is written.
+        _, text = mcp(bob, token, "write_page", slug="from-the-reader", content="No\n")
+        assert "This connection only reads" in text and not (wiki_dir / "from-the-reader.md").exists()
+        _, text = mcp(bob, token, "create_task", title="No")
+        assert "This connection only reads" in text
+        # An upload with it is refused too.
+        resp = bob.post("/api/upload", data={"file": (io.BytesIO(b"x"), "x.txt")},
+                        headers={**HOST, "Authorization": f"Bearer {token}"})
+        assert resp.status_code == 403
+        body = bob.get("/assistant", headers=HOST).data.decode()
+        assert "You have a token that only reads" in body and token not in body and "Revoke the read-only token" in body
+
+    def test_the_two_tokens_are_apart(self, bob, wiki_dir):
+        _, full = make(bob, "bob-pw")
+        _, read = make_read(bob, "bob-pw")
+        assert full != read and kept(full) in section(wiki_dir, "bob") and kept_read(read) in section(wiki_dir, "bob")
+        assert "write_page" in tools(bob, full) and "write_page" not in tools(bob, read)
+        # A new one of either kind replaces only its own.
+        _, read2 = make_read(bob, "bob-pw")
+        assert mcp(bob, read)[0] == 401 and mcp(bob, read2)[0] == 200 and mcp(bob, full)[0] == 200
+        # Revoking the one leaves the other.
+        resp = bob.post("/assistant/revoke", data={"kind": "read"}, headers=HOST)
+        assert resp.status_code == 303 and resp.headers["Location"].endswith("/assistant?done=revoke-read")
+        assert "Revoked the token that only reads" in bob.get("/assistant?done=revoke-read", headers=HOST).data.decode()
+        assert mcp(bob, read2)[0] == 401 and mcp(bob, full)[0] == 200
+        assert "mcp-read-token" not in section(wiki_dir, "bob") and kept(full) in section(wiki_dir, "bob")
+        _, read3 = make_read(bob, "bob-pw")
+        assert bob.post("/assistant/revoke", headers=HOST).status_code == 303
+        assert mcp(bob, full)[0] == 401 and mcp(bob, read3)[0] == 200
+
+    def test_making_one_takes_the_password(self, bob, wiki_dir):
+        before = config(wiki_dir)
+        for password in ("wrong", None):
+            resp, token = make_read(bob, password)
+            assert resp.status_code == 403 and token is None
+        assert config(wiki_dir) == before
+
+    def test_alone_it_turns_mcp_on(self, client, wiki_dir):
+        """Without users or a login: the wiki's own, and /mcp answers for it."""
+        assert mcp(client, "anything")[0] == 403         # off: no token of either kind
+        resp, token = make_read(client)
+        assert resp.status_code == 200 and "The wiki's new token that only reads" in resp.data.decode()
+        assert kept_read(token) in config(wiki_dir) and "mcp-token" not in config(wiki_dir)
+        assert mcp(client, token)[0] == 200 and "write_page" not in tools(client, token)
+        _, text = mcp(client, token, "write_page", slug="from-the-reader", content="No\n")
+        assert "This connection only reads" in text and not (wiki_dir / "from-the-reader.md").exists()
+        assert client.post("/assistant/revoke", data={"kind": "read"}, headers=HOST).status_code == 303
+        assert mcp(client, token)[0] == 403
+
+    def test_a_shared_account_makes_none(self, client, monkeypatch, wiki_dir):
+        monkeypatch.setattr(settings, "USERS", {**USERS, "demo": ("demo-pw", "")})
+        monkeypatch.setattr(settings, "USER_SETTINGS", {"alice": {"role": "admin"}, "demo": {"shared": "yes"}})
+        client.post("/logout", headers=HOST)
+        assert client.post("/login", data={"username": "demo", "password": "demo-pw"}, headers=HOST).status_code == 302
+        resp, token = make_read(client, "demo-pw")
+        assert resp.status_code == 403 and token is None and "mcp-read-token" not in section(wiki_dir, "demo")
+        assert client.post("/assistant/revoke", data={"kind": "read"}, headers=HOST).status_code == 403

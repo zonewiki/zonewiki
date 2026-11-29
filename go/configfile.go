@@ -10,6 +10,7 @@
 //	[user alice]
 //	password = pbkdf2-sha256:600000:<salt>:<hash>
 //	mcp-token = sha256:<the token's hash>
+//	mcp-read-token = sha256:<the hash of their token that only reads>
 //
 // The environment (.env) holds only what the deployment needs (ZONE_DATA,
 // ZONE_ALLOW_REMOTE …: Config, config.go). The file is in .zone/, out of
@@ -75,7 +76,7 @@ func loadZone(name string) (*time.Location, error) {
 
 // configKeys: the keys outside a [user …] section, in the order `zonewiki
 // config check` shows them.
-var configKeys = []string{"password", "mcp-token", "hosts", "base-url", "git-remote", "noshare", "locale",
+var configKeys = []string{"password", "mcp-token", "mcp-read-token", "hosts", "base-url", "git-remote", "noshare", "locale",
 	"date-format", "timezone", "query-log", "semantic-min-score", "trusted-proxies", "upload-max", "storage-max",
 	"external-content", "notice", "imprint", "privacy", "no-login", "mcp-oauth", "oauth-log", "signup-domains", "signup-role",
 	"signup-approval"}
@@ -94,7 +95,20 @@ var hostKeys = []string{"hosts", "base-url", "git-remote", "trusted-proxies", "s
 var usersOnlyKeys = []string{"noshare", "locale", "date-format", "timezone"}
 
 // userKeys: the keys of a [user …] section.
-var userKeys = []string{"password", "mcp-token", "role", "disabled", "email", "email-pending", "pending", "groups", "shared"}
+var userKeys = []string{"password", "mcp-token", "mcp-read-token", "role", "disabled", "email", "email-pending", "pending", "groups", "shared"}
+
+// wikisOwnKeys: the wiki's own login and tokens, which it has only without
+// users: with them each user has their own, and the first user ends these.
+var wikisOwnKeys = []string{"password", "mcp-token", "mcp-read-token"}
+
+// tokenKey: the settings key of an MCP token: the one that reads and
+// changes, or (read) the one that only reads.
+func tokenKey(read bool) string {
+	if read {
+		return "mcp-read-token"
+	}
+	return "mcp-token"
+}
 
 func knownKey(key string) bool { return slices.Contains(configKeys, key) }
 
@@ -148,7 +162,8 @@ func warnReadable(path string) {
 // the current one.
 type Settings struct {
 	PasswordHash     string              // the login gate without users
-	MCPToken         string              // /mcp's token without users, as kept (tokenMatches); "": /mcp is off
+	MCPToken         string              // /mcp's token without users, as kept (tokenMatches); "": none
+	MCPReadToken     string              // the token that only reads, without users, as kept; "": none
 	Users            map[string]*User    // users.go; nil: no users
 	Includes         map[string][]string // the groups made of groups ([group product] includes = dev, design): what each includes, A–Z
 	partOf           map[string][]string // a group, and every group it is in by way of those (joinGroups; groupIn)
@@ -210,6 +225,14 @@ func loadSettings(f *settingsfile.File) (*Settings, error) {
 	if s.MCPToken, where, set = get("mcp-token"); set && !isTokenHash(s.MCPToken) {
 		return nil, fmt.Errorf("%s… isn't a token's hash (sha256:<64 hex digits>). Make a token with: "+
 			"zonewiki config token", where)
+	}
+	if s.MCPReadToken, where, set = get("mcp-read-token"); set && !isTokenHash(s.MCPReadToken) {
+		return nil, fmt.Errorf("%s… isn't a token's hash (sha256:<64 hex digits>). Make a token with: "+
+			"zonewiki config token --read", where)
+	}
+	if s.MCPReadToken != "" && s.MCPReadToken == s.MCPToken {
+		return nil, fmt.Errorf("%s… is the mcp-token too: the token that only reads would read and change. "+
+			"Make a new one with: zonewiki config token --read", where)
 	}
 	baseURL, _, _ := get("base-url")
 	s.BaseURL = strings.TrimRight(baseURL, "/")
@@ -360,7 +383,7 @@ func loadSettings(f *settingsfile.File) (*Settings, error) {
 	if s.Users != nil {
 		// With users each has their own password and token: a shared one
 		// would make the user unknown.
-		for _, key := range []string{"password", "mcp-token"} {
+		for _, key := range wikisOwnKeys {
 			if v, ok := f.Top[key]; ok {
 				return nil, lineError(v.Line, "%s is the wiki's, but there are users: each has their own. "+
 					"Remove this line.", key)
@@ -403,6 +426,18 @@ func fileUsers(f *settingsfile.File) (map[string]*User, error) {
 				"own: zonewiki user token %s", u.Name, other, u.Name)
 		}
 		tokens[token.Value] = u.Name
+		// The token that only reads is no user's other token either, their
+		// own included: which of the two a call came with must be certain.
+		readToken, hasReadToken := u.Values["mcp-read-token"]
+		if hasReadToken && !isTokenHash(readToken.Value) {
+			return nil, lineError(readToken.Line, "%s's mcp-read-token isn't a token's hash (sha256:<64 hex digits>). "+
+				"Make a token with: zonewiki user token %s --read", u.Name, u.Name)
+		}
+		if other, taken := tokens[readToken.Value]; taken && readToken.Value != "" {
+			return nil, lineError(readToken.Line, "%s's mcp-read-token is a token of %s's too. Give each token a value of its "+
+				"own: zonewiki user token %s --read", u.Name, other, u.Name)
+		}
+		tokens[readToken.Value] = u.Name
 		role := roleEditor
 		if v, ok := u.Values["role"]; ok {
 			if role = strings.ToLower(v.Value); !slices.Contains(roles, role) {
@@ -441,7 +476,7 @@ func fileUsers(f *settingsfile.File) (map[string]*User, error) {
 		}
 		// Waiting for approval, a user is disabled too: every check that
 		// keeps a disabled user out keeps them out.
-		users[u.Name] = &User{Name: u.Name, PasswordHash: hash.Value, MCPToken: token.Value, Role: role,
+		users[u.Name] = &User{Name: u.Name, PasswordHash: hash.Value, MCPToken: token.Value, MCPReadToken: readToken.Value, Role: role,
 			Disabled: truthy(disabled.Value) || truthy(pending.Value), Pending: truthy(pending.Value),
 			Email: strings.ToLower(email.Value), EmailPending: strings.ToLower(waiting.Value), Groups: groups, Shared: truthy(shared.Value)}
 	}
@@ -783,6 +818,9 @@ func settingsChange(old, s *Settings) string {
 		if was != nil && was.MCPToken != now.MCPToken {
 			changes = append(changes, name+"'s MCP token")
 		}
+		if was != nil && was.MCPReadToken != now.MCPReadToken {
+			changes = append(changes, name+"'s read-only MCP token")
+		}
 		if was != nil && was.Role != now.Role {
 			changes = append(changes, name+"'s role")
 		}
@@ -836,7 +874,7 @@ func settingsChange(old, s *Settings) string {
 		changed bool
 	}{
 		{"password", old.PasswordHash != s.PasswordHash},
-		{"mcp-token", old.MCPToken != s.MCPToken},
+		{"mcp-token", old.MCPToken != s.MCPToken}, {"mcp-read-token", old.MCPReadToken != s.MCPReadToken},
 		{"hosts", !maps.Equal(old.Hosts, s.Hosts)}, {"base-url", old.BaseURL != s.BaseURL},
 		{"git-remote", old.GitRemote != s.GitRemote},
 		{"noshare", !maps.Equal(old.NoshareTags, s.NoshareTags) || !slices.Equal(old.NoshareFolder, s.NoshareFolder)},

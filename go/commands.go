@@ -27,7 +27,8 @@ const userUsage = `Usage: zonewiki user COMMAND
     [--role ROLE]         admin, editor (the default) or viewer; the first user is an admin.
                           The first replaces the wiki's password and MCP token
   passwd NAME             set a user's password (asks for it)
-  token NAME              give a user a new MCP token (the old one stops working)
+  token NAME [--read]     give a user a new MCP token (the old one stops working); --read: their
+                          token that only reads, beside it
   role NAME ROLE          change a user's role: admin, editor or viewer
   email NAME ADDRESS      set a user's mail address, for task mails; --remove takes it out;
                           alone: their address
@@ -40,7 +41,7 @@ const userUsage = `Usage: zonewiki user COMMAND
   reset NAME              a link for a user to set a new password, for 24 hours (shown once)
   remove NAME             remove a user (their private pages and tasks stay); the last one only
     [--password|--open]   with the wiki's password instead (asks for it), or with no login
-  list                    the users, their roles, and whether each has an MCP token`
+  list                    the users, their roles, and which MCP tokens each has`
 
 const groupUsage = `Usage: zonewiki group COMMAND
   includes NAME [+G] [-G]  make the group NAME of other groups: who is in G is in NAME too (+dev),
@@ -54,9 +55,10 @@ A group is renamed in the browser (Groups): its pages and lists follow.`
 const configUsage = `Usage: zonewiki config COMMAND
   check            check the settings and show those in effect
   set KEY VALUE    set one of the wiki's settings (hosts, locale, noshare …)
-  unset KEY        back to its default (password: no login; mcp-token: /mcp off)
+  unset KEY        back to its default (password: no login; mcp-token, mcp-read-token: that token ends)
   passwd           set the wiki's password, without users (asks for it)
-  token            give the wiki a new MCP token, without users (the old one stops working)`
+  token [--read]   give the wiki a new MCP token, without users (the old one stops working);
+                   --read: its token that only reads, beside it`
 
 // newToken: an MCP token, 32 random bytes as hex.
 func newToken() string {
@@ -203,6 +205,7 @@ type userCommand struct {
 	groupArgs    []string // group NAME's +GROUP and -GROUP words
 	roleFlag     bool
 	tokenFlag    bool // --mcp-token (add)
+	readFlag     bool // --read (token): the token that only reads
 	passwordFlag bool // --password (remove)
 	openFlag     bool // --open (remove)
 	removeFlag   bool // --remove (email)
@@ -236,7 +239,7 @@ func (c *userCommand) parse(cmd string, args []string) bool {
 		return found
 	}
 	c.tokenFlag, c.passwordFlag, c.openFlag = flag("--mcp-token"), flag("--password"), flag("--open")
-	c.removeFlag = flag("--remove")
+	c.removeFlag, c.readFlag = flag("--remove"), flag("--read")
 	if i := slices.IndexFunc(args, func(a string) bool { return a == "--role" || a == "-role" }); i >= 0 && i+1 < len(args) {
 		c.role, c.roleFlag = strings.ToLower(args[i+1]), true
 		args = slices.Delete(args, i, i+2)
@@ -254,7 +257,7 @@ func (c *userCommand) parse(cmd string, args []string) bool {
 	}
 	if !slices.Contains([]string{"add", "passwd", "token", "role", "email", "group", "disable", "enable", "shared", "invite",
 		"reset", "remove", "list"}, cmd) ||
-		len(args) != wantArgs || c.removeFlag && cmd != "email" && cmd != "shared" || c.tokenFlag && cmd != "add" || c.roleFlag && cmd != "add" && cmd != "invite" ||
+		len(args) != wantArgs || c.removeFlag && cmd != "email" && cmd != "shared" || c.tokenFlag && cmd != "add" || c.readFlag && cmd != "token" || c.roleFlag && cmd != "add" && cmd != "invite" ||
 		(c.passwordFlag || c.openFlag) && cmd != "remove" || c.passwordFlag && c.openFlag ||
 		slices.ContainsFunc(args, func(a string) bool { return strings.HasPrefix(a, "-") }) {
 		return false
@@ -337,10 +340,10 @@ func (c *userCommand) setPassword() int {
 	if add && role != "" && role != roleEditor {
 		c.f.Set(c.name, "role", role)
 	}
-	// The first user: the wiki's own password and token give way (with
+	// The first user: the wiki's own password and tokens give way (with
 	// users each has their own).
 	var replaced []string
-	for _, key := range []string{"password", "mcp-token"} {
+	for _, key := range wikisOwnKeys {
 		if _, ok := c.f.Top[key]; ok && add {
 			c.f.Unset("", key)
 			replaced = append(replaced, key)
@@ -371,14 +374,22 @@ func (c *userCommand) setPassword() int {
 		fmt.Fprintf(c.stdout, "The wiki's MCP token no longer works: each user has their own "+
 			"(zonewiki user token %s).\n", c.name)
 	}
+	if slices.Contains(replaced, "mcp-read-token") {
+		fmt.Fprintf(c.stdout, "The wiki's read-only MCP token no longer works: each user has their own "+
+			"(zonewiki user token %s --read).\n", c.name)
+	}
 	return 0
 }
 
 func (c *userCommand) newToken() int {
 	token := newToken()
-	c.f.Set(c.name, "mcp-token", hashToken(token))
+	c.f.Set(c.name, tokenKey(c.readFlag), hashToken(token))
 	if !c.save() {
 		return 1
+	}
+	if c.readFlag {
+		fmt.Fprintf(c.stdout, "%s's new MCP token that only reads (shown only now; an old one of that kind no longer works): %s\n", c.name, token)
+		return 0
 	}
 	fmt.Fprintf(c.stdout, "%s's new MCP token (shown only now; the old one no longer works): %s\n", c.name, token)
 	return 0
@@ -764,6 +775,9 @@ func userLine(u *User) string {
 	if u.MCPToken != "" {
 		facts = append(facts, "MCP token")
 	}
+	if u.MCPReadToken != "" {
+		facts = append(facts, "read-only MCP token")
+	}
 	if len(u.In) > 0 {
 		facts = append(facts, "in "+strings.Join(u.In, ", "))
 	}
@@ -800,6 +814,13 @@ func configMain(args []string, getenv func(string) string, stdin io.Reader, stdo
 		fmt.Fprintln(stdout, configUsage)
 		return 0
 	}
+	// token --read: the token that only reads (-read too, as Go's flags take it).
+	read := false
+	if firstOf(args) == "token" {
+		isRead := func(a string) bool { return a == "--read" || a == "-read" }
+		read = slices.ContainsFunc(args, isRead)
+		args = slices.DeleteFunc(slices.Clone(args), isRead)
+	}
 	wantArgs := map[string]int{"check": 0, "passwd": 0, "token": 0, "set": 2, "unset": 1}
 	if n, ok := wantArgs[firstOf(args)]; !ok || len(args)-1 < n || n < 2 && len(args)-1 != n {
 		fmt.Fprintln(stderr, configUsage)
@@ -827,6 +848,8 @@ func configMain(args []string, getenv func(string) string, stdin io.Reader, stdo
 			return fail("the password is set with: zonewiki config passwd")
 		case key == "mcp-token" && args[0] == "set":
 			return fail("the MCP token is made with: zonewiki config token")
+		case key == "mcp-read-token" && args[0] == "set":
+			return fail("the MCP token that only reads is made with: zonewiki config token --read")
 		case !knownKey(key):
 			return fail("%q isn't a setting Zonewiki knows.", key)
 		}
@@ -863,9 +886,13 @@ func configMain(args []string, getenv func(string) string, stdin io.Reader, stdo
 			return 0
 		}
 		token := newToken()
-		f.Set("", "mcp-token", hashToken(token))
+		f.Set("", tokenKey(read), hashToken(token))
 		if err := saveConfig(f); err != nil {
 			return fail("%v", err)
+		}
+		if read {
+			fmt.Fprintf(stdout, "The wiki's new MCP token that only reads (shown only now; an old one of that kind no longer works): %s\n", token)
+			return 0
 		}
 		fmt.Fprintf(stdout, "The wiki's new MCP token (shown only now; an old one no longer works): %s\n", token)
 	}
@@ -894,7 +921,7 @@ func showSettings(w io.Writer, f *settingsfile.File, s *Settings) {
 			value = "#noshare"
 		case value == "":
 			value = "(none)"
-		case k == "password" || k == "mcp-token":
+		case slices.Contains(wikisOwnKeys, k):
 			value = "(set)"
 		}
 		fmt.Fprintf(w, "  %-18s %s  [%s]\n", k, value, from)
