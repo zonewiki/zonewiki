@@ -1,0 +1,50 @@
+package main
+
+import (
+	"go/ast"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// What is done to a place's folder (placefolders.go) is the Groups page's
+// to call (groups.go: a group renamed, its folder moved; a group ended,
+// its pages moved or deleted), never the other way round: the folder's
+// operations take the folder and the words for what is done. The test
+// holds one part of that: placefolders.go names nothing groups.go
+// declares, no function, type, constant, variable, field or method of
+// it. Read with go/types
+// (readSource), so a name is told by what it denotes, not by how it is
+// spelled: a field or method selected, a struct literal's key and a name
+// used as a value count as well as a call. It doesn't see what is never
+// named in placefolders.go: a value of a groups.go type, a method called
+// through an interface, a field reached through an imported generic, a
+// function groups.go hands it (homeAnew), anything reached through a
+// third file, a string or a comment. Nor what another file declares
+// about groups (users.go's isGroup, managesGroup): that placefolders.go
+// asks none of it is kept by reading.
+func TestAPlacesFolderNeedsNoGroupsPage(t *testing.T) {
+	const people, folders = "groups.go", "placefolders.go"
+	s := readSource(t)
+	if s.files[people] == nil || s.files[folders] == nil {
+		t.Fatalf("%s or %s isn't there: the test names the two files", people, folders)
+	}
+	var found []string
+	ast.Inspect(s.files[folders], func(n ast.Node) bool {
+		id, ok := n.(*ast.Ident)
+		if !ok {
+			return true
+		}
+		if obj := s.info.Uses[id]; obj != nil && obj.Pos().IsValid() && s.fset.Position(obj.Pos()).Filename == people {
+			at := s.fset.Position(id.Pos())
+			found = append(found, id.Name+" ("+at.Filename+":"+itoa(at.Line)+")")
+		}
+		return true
+	})
+	slices.Sort(found)
+	if len(found) > 0 {
+		t.Errorf("%s uses what %s declares: %s.\n"+
+			"A place's folder knows nothing of the Groups page: hand the function what it needs (the folder, the words for what is done) "+
+			"from %s, or move what both need out of %s.", folders, people, strings.Join(found, ", "), people, people)
+	}
+}

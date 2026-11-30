@@ -7,19 +7,21 @@
 // is still said in one place, on the users (groups in their sections): an
 // owner's change writes it there, for their group alone, as an admin's
 // does for any. A rename takes the group's folder, the lists that are for
-// it and the settings along (renameGroupOp).
+// it and the settings along (renameGroupOp). A group's name is never
+// reused for another while a folder of it is there or has a history
+// (groupNameTaken). What is done to the group's folder (moved with all
+// that is in it, its pages moved to the wiki or deleted) is
+// placefolders.go's, which this file calls and which uses nothing of it.
 package main
 
 import (
 	"html/template"
-	"io/fs"
 	"net/http"
 	"net/url"
 	"os"
 	"path"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/settingsfile"
@@ -319,7 +321,7 @@ func groupNameTaken(s *Settings, name, as string) bool {
 	if as != "" && slices.Contains(s.Was[as], name) {
 		return false
 	}
-	return cfg.GitEnabled && strings.TrimSpace(runGit("log", "-1", "--format=%H", "--", groupFolder(name)).Stdout) != ""
+	return folderHasHistory(groupFolder(name))
 }
 
 // groupNameUsed: something goes by the name now (groupNameTaken).
@@ -545,7 +547,7 @@ func renameGroupOp(user asker, old, nameText string) (string, error) {
 	if groupNameTaken(s, name, old) {
 		return "", refuseAs(refusedExists, groupTakenMsg(name))
 	}
-	if err := groupMoveRefused(user, groupFolder(old), groupFolder(name)); err != nil {
+	if err := folderMoveRefused(user, groupFolder(old), groupFolder(name)); err != nil {
 		return "", err
 	}
 	// The settings as they will be are good, before anything moves.
@@ -586,32 +588,6 @@ func renameGroupOp(user asker, old, nameText string) (string, error) {
 	}
 	watchesMoved(nil, groupFolder(old), groupFolder(name)) // who watches its pages watches them where they are now
 	return name, uncommitted
-}
-
-// groupMoveRefused: why the pages in the folder from can't move to to
-// (where they would be the same path below it) for user, who manages the
-// group: one would land where safePath opens no page (a link on the way),
-// or would become a guide there that wasn't one where it was (a page a
-// shared guide pulls in: only an admin writes those, adminsOnly, as every
-// user's assistant follows them). Who manages a group moves its pages
-// whoever wrote them, when it is renamed or ends, so where they come from
-// isn't asked, but where they land is, as a move asks it (checkTarget).
-func groupMoveRefused(user asker, from, to string) error {
-	for _, p := range sortedPages() {
-		rest, ok := strings.CutPrefix(p.Slug, from+"/")
-		if !ok {
-			continue
-		}
-		n := to + "/" + rest
-		switch {
-		case safePath(n) == "":
-			return refuse("Nothing was moved: " + n + " can't be a page (a folder on the way is a link, or a name the files can't have).")
-		case adminsOnly(user, n) && !adminsOnly(user, p.Slug):
-			return refuseAs(refusedReadOnly, "Nothing was moved: "+n+" would be a page a guide pulls in, which every user's assistant follows, "+
-				"so only an admin of this wiki changes it. Choose another name, or ask an admin.")
-		}
-	}
-	return nil
 }
 
 // groupKept: why the group can't be removed by user yet (nil: it can): it
@@ -698,20 +674,7 @@ func removeGroupOp(user asker, group, pages, folderText string) (folder string, 
 		return "", err
 	}
 	from := groupFolder(group)
-	dir := filepath.Join(cfg.Data, from)
-	var paths []string
-	for _, p := range sortedPages() {
-		if strings.HasPrefix(p.Slug, from+"/") {
-			paths = append(paths, p.Path)
-		}
-	}
-	holds := false // anything at all in the folder: pages, files
-	_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
-		if err == nil && !d.IsDir() {
-			holds = true
-		}
-		return nil
-	})
+	paths, holds := folderHolds(from)
 	var uncommitted error
 	switch {
 	case !holds:
@@ -719,42 +682,12 @@ func removeGroupOp(user asker, group, pages, folderText string) (folder string, 
 		if folder = mdtext.ToSlug(strings.Trim(strings.TrimSpace(folderText), "/")); folder == "" {
 			folder = group
 		}
-		switch {
-		case safePath(folder+"/page") == "":
-			return "", refuse(strconv.Quote(folder) + ": pages can't go in folders starting with '_' or '.'")
-		case !placeOf(folder + "/page").shared():
-			return "", refuse(strconv.Quote(folder) + " is no folder of the shared wiki: the pages go where everyone sees them")
-		case exists(filepath.Join(cfg.Data, filepath.FromSlash(folder))):
-			return "", refuseAs(refusedExists, "There is a folder "+strconv.Quote(folder)+" in the wiki already: give the pages' folder another name.")
-		}
-		if err := groupMoveRefused(user, from, folder); err != nil {
+		if uncommitted, err = moveFolderToShared(user, from, folder, paths, "Remove the group "+group, "removing the group "+group); err != nil {
 			return "", err
-		}
-		if len(paths) > 0 {
-			if _, err := keepPendingPages(paths, from+"/"); err != nil {
-				return "", err
-			}
-			if _, _, err := moveFolder(user, from, folder, "Remove the group "+group+": "+from+"/ is "+folder+"/"); err != nil {
-				if _, linksOnly := err.(*linksLeft); !linksOnly && !writtenAnyway(err) {
-					return "", err // nothing moved
-				}
-				uncommitted = err
-				logf("removing the group %s: %s", group, errDetail(err))
-			}
-		}
-		// What no page shows goes with the folder (it stays in git).
-		if err := removeGroupFolder(user, group, "the files no page showed"); err != nil {
-			uncommitted = errOr(uncommitted, err)
 		}
 	case pages == pagesDelete:
-		if _, err := keepPendingPages(paths, from+"/"); err != nil {
+		if uncommitted, err = deletePlaceFolder(user, from, paths, "Remove the group "+group+": its pages"); err != nil {
 			return "", err
-		}
-		if err := removeGroupFolder(user, group, "its pages"); err != nil {
-			if !writtenAnyway(err) {
-				return "", err
-			}
-			uncommitted = err
 		}
 	default:
 		return "", refuse("The group has pages: say what becomes of them, move them to the wiki or delete them.")
@@ -770,20 +703,6 @@ func removeGroupOp(user asker, group, pages, folderText string) (folder string, 
 		return folder, err
 	}
 	return folder, uncommitted
-}
-
-// removeGroupFolder deletes what is left of the group's folder (pages,
-// files), in one commit that says what.
-func removeGroupFolder(user asker, group, what string) error {
-	dir := filepath.Join(cfg.Data, groupFolder(group))
-	if !isDir(dir) {
-		return nil
-	}
-	if err := os.RemoveAll(dir); err != nil {
-		return err
-	}
-	forgetUsage()
-	return notCommitted(gitCommit(user.Name, "Remove the group "+group+": "+what, dir))
 }
 
 // groupRemoveRoute: POST /groups/{group}/remove: the group ends, and its
@@ -827,111 +746,13 @@ func groupRemoved(group, folder, pages string) string {
 	return "Removed the group " + group + "."
 }
 
-// errOr: err, or other when there is none.
-func errOr(err, other error) error {
-	if err != nil {
-		return err
-	}
-	return other
-}
-
 // moveGroupFolder moves the folder of the group old to that of the group
-// name: its pages with every link to them re-pointed and the files they
-// show (moveFolder), then what else lies there (a file no page shows), and
-// a home that still says what Zonewiki wrote says the new name. Nothing to do
-// for a group without a folder.
+// name (movePlaceFolder), said as the group's: its commits say "The group
+// old is called name", and a home that still says what Zonewiki wrote for
+// old says the new name. Nothing to do for a group without a folder.
 func moveGroupFolder(user asker, old, name string) error {
-	folder, newFolder := groupFolder(old), groupFolder(name)
-	dir, newDir := filepath.Join(cfg.Data, folder), filepath.Join(cfg.Data, newFolder)
-	if !isDir(dir) {
-		return nil
-	}
-	var paths []string
-	for _, p := range sortedPages() {
-		if strings.HasPrefix(p.Slug, folder+"/") {
-			paths = append(paths, p.Path)
-		}
-	}
-	what := "The group " + old + " is called " + name
-	var after error // the pages moved, but not all of it is committed
-	if len(paths) > 0 {
-		if _, err := keepPendingPages(paths, folder+"/"); err != nil {
-			return err
-		}
-		if _, _, err := moveFolder(user, folder, newFolder, what+": "+folder+"/ is "+newFolder+"/"); err != nil {
-			if _, linksOnly := err.(*linksLeft); !linksOnly && !writtenAnyway(err) {
-				return err // nothing moved
-			}
-			// The pages moved: the rest of the folder follows them, and what
-			// went wrong (a link, the commit) is said after.
-			after = err
-			logf("renaming the group %s to %s: %s", old, name, errDetail(err))
-		}
-	}
-	// What no page shows stays with the group: the rest of the folder, its
-	// task lists and tasks among it (_tasks/): no task is written meanwhile,
-	// and no reader reads between the two folders.
-	var rest, dirs []string
-	var moveErr error
-	taskFiles.Lock()
-	defer taskFiles.Unlock()
-	taskFiles.Hold()
-	_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return nil
-		}
-		if d.IsDir() {
-			dirs = append(dirs, p)
-			return nil
-		}
-		rel, _ := filepath.Rel(dir, p)
-		to := filepath.Join(newDir, rel)
-		if exists(to) {
-			// It went along with a page that shows it (a copy, where another
-			// page shows it too): the one left here goes. Another file by
-			// that name stays where it is.
-			was, err1 := os.ReadFile(p)
-			is, err2 := os.ReadFile(to)
-			if err1 == nil && err2 == nil && string(was) == string(is) && os.Remove(p) == nil {
-				rest = append(rest, p)
-			}
-			return nil
-		}
-		if err := os.MkdirAll(filepath.Dir(to), 0o777); err == nil {
-			err = os.Rename(p, to)
-		}
-		if err != nil && moveErr == nil {
-			moveErr = err
-		}
-		if err == nil {
-			rest = append(rest, p, to)
-		}
-		return nil
-	})
-	for i := len(dirs) - 1; i >= 0; i-- { // the deepest first
-		_ = os.Remove(dirs[i]) // fails when not empty
-	}
-	if home := filepath.Join(newDir, "index.md"); exists(home) {
-		if text, err := readText(home); err == nil && isGroupHomeText(text, old) {
-			if err := writeText(home, groupHomeText(name)); err == nil {
-				rest = append(rest, home)
-			}
-		}
-	}
-	taskFiles.Release()
-	if len(rest) > 0 {
-		if err := notCommitted(gitCommit(user.Name, what+": the files in "+newFolder+"/", rest...)); err != nil {
-			return err
-		}
-	}
-	if writtenAnyway(after) {
-		return after
-	}
-	if moveErr != nil {
-		// The pages are in the new folder: the group has moved, but for a file.
-		return &writeError{msg: "the group's pages are in " + newFolder + "/, but a file stayed in " + folder + "/", err: moveErr, written: true}
-	}
-	return nil
+	return movePlaceFolder(user, groupFolder(old), groupFolder(name), "The group "+old+" is called "+name, "renaming the group "+old+" to "+name,
+		"the group's", func(text string) (string, bool) { return groupHomeText(name), isGroupHomeText(text, old) })
 }
 
 // noGroupsHere: the request is by no user who can use the wiki (a wiki

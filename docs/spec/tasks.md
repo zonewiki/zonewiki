@@ -1659,7 +1659,7 @@ It is pinned like any other list: for who made it, and for anyone else once they
 
 Who sees a task is decided by where it is kept (Storage): a group's lists and tasks are the task store's owner `@<group>` (`taskmodel.GroupOwner`, `Store.Dir`), whose files are in the group's folder, and the store reads and writes a user's groups' files with theirs (`Store.Owners`, through `Groups`: `taskGroups`, the groups the asker is in, `groupsFor`), so a reader never sees, and a write never touches, the files of a group its user isn't in (a task of such a group in a write is refused by the store itself, `byOwner`).
 What holds every user's tasks (the search index, a task found by its id) asks `canSeeTask`, which asks the task's place (`ownerPlace`); `canSeePath` hides the group's folder in the history, as it hides its pages.
-Renamed with its group, the folder moves with its lists and tasks (`moveGroupFolder`, under the task store's lock); a group that has lists isn't removed until its owners move or delete them (`groupKept`).
+Renamed with its group, the folder moves with its lists and tasks (`movePlaceFolder` in `go/placefolders.go`, under the task store's lock); a group that has lists isn't removed until its owners move or delete them (`groupKept`).
 
 In search its tasks have the group's own index, as its pages have (`docShared`, `placeOfDoc` in `go/retrieval.go`; Who searches what in `docs/spec/search.md`): they are in no index but its members', so their words, counts and lengths take part in no one else's ranking and a typo of a word only the group has suggests nothing to anyone else.
 

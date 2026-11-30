@@ -722,7 +722,8 @@ What is the group's by its name goes along, so nobody loses anything:
 the folder `groups/old/` becomes `groups/new/`, every link to its pages re-pointed on pages and in tasks, the files its pages show and those no page shows along (its task lists and their tasks among them, in `_tasks/`, moved under the task store's lock), and a home that still says what Zonewiki wrote says the new name;
 then the settings name it anew, on the users, in the groups that include it and its own section.
 It is up to two commits (the folder with its links, the files no page shows), by whoever renamed it; an admin who is not in the group moves its pages without seeing any.
-Who manages a group moves its pages whoever wrote them, so where they come from isn't asked, but where they land is, as for any move: a page that would land where a shared guide pulls a page in (Guides, above), or where `safePath` opens no page, stops the rename before anything changes (`groupMoveRefused`).
+The folder's move is `movePlaceFolder` in `go/placefolders.go`, handed the two folders and the group's words for its commits: what is done to a place's folder knows nothing of who is in the group.
+Who manages a group moves its pages whoever wrote them, so where they come from isn't asked, but where they land is, as for any move: a page that would land where a shared guide pulls a page in (Guides, above), or where `safePath` opens no page, stops the rename before anything changes (`folderMoveRefused`).
 
 #### How a rename is ordered
 
@@ -734,6 +735,7 @@ The page then says both, that the group has its new name and that the change is 
 ### A group ended
 
 **Remove** at the foot of Manage… on `/groups` ends a group (`removeGroupOp` in `go/groups.go`), for its owners and an admin (`POST /groups/<group>/remove`).
+What becomes of its folder is `go/placefolders.go`'s (`moveFolderToShared`, `deletePlaceFolder`).
 A group that was made by mistake, or has done its work, goes: its name comes off its people, out of the groups made of it, and its section goes.
 A group without a folder is removed without a question.
 There is no command for it, as for a rename.
@@ -755,7 +757,7 @@ Links to them are links to pages there aren't.
 
 **A task list of the group keeps it** (`groupKept`): a list has its own owners, so the page names the lists (those you see; the others counted) and says to move them to everyone (Who sees it…), or delete them, first.
 **A group that another is made of** is an admin's to remove (what a group is made of is an admin's): an owner is told so.
-**No page becomes a guide by the move** (`groupMoveRefused`, as for a rename): a page that would land where a shared guide pulls a page in, which only an admin writes (Guides, above), stops the move with nothing moved (403), and the page asks for another folder or an admin; a guide of the group's own (its `AGENTS.md`) goes along, as it was an admin's already.
+**No page becomes a guide by the move** (`folderMoveRefused`, as for a rename): a page that would land where a shared guide pulls a page in, which only an admin writes (Guides, above), stops the move with nothing moved (403), and the page asks for another folder or an admin; a guide of the group's own (its `AGENTS.md`) goes along, as it was an admin's already.
 
 #### How an end is ordered
 

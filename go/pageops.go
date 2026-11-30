@@ -1482,6 +1482,14 @@ func writtenAnyway(err error) bool {
 	return errors.As(err, &we) && we.written
 }
 
+// errOr: err, or other when there is none.
+func errOr(err, other error) error {
+	if err != nil {
+		return err
+	}
+	return other
+}
+
 // keepPendingPages: keepPending for a write to many pages: those with
 // uncommitted changes are committed first, one commit per author, as
 // "Save <what>". Returns how many were; a commit that fails stops the write.
