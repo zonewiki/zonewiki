@@ -39,6 +39,13 @@ HER_TASKS = (TASK_ID, DONE_ID, OLD_ID, INBOX_ID)
 COMMENT_ID = "c0ffee01"
 
 
+def names_year(text, year):
+    """Whether text names the year: the digits on their own, as a file's
+    name, a date or a list of years has them, not inside a longer run of hex
+    digits (a commit's hash can hold any four)."""
+    return re.search(rf"(?<![0-9a-f]){year}(?![0-9a-f])", text) is not None
+
+
 def private_task(id, title, closed_at=None):
     return {"id": id, "title": f"{title} {SECRET} {QUERY}", "description": f"{QUERY} {SECRET} for [[plans]]\n\n- [ ] Step",
             "tags": [f"{QUERY}-{SECRET}", "secretlist"], "list": "secretlist", "start_date": None, "due_date": "2026-01-01",
@@ -203,13 +210,14 @@ def test_her_archives_by_month_are_hers(client, wiki, tmp_path_factory):
     for path in ("/api/tasks/export", "/api/tasks/closed?year=2001", "/api/search?q=long+ago", "/uncommitted", "/api/uncommitted",
                  "/page/_deleted", "/history/index", "/tasks?view=closed&year=1999"):
         body = client.get(path, headers=HOST).get_data(as_text=True)
-        assert hers not in body and "Long ago" not in body and "private/alice" not in body and "1999" not in body, path
+        assert hers not in body and "Long ago" not in body and "private/alice" not in body and not names_year(body, "1999"), path
     for text in (mcp(client, "history"), mcp(client, "history", limit=50), mcp(client, "search_tasks", status="closed"),
                  mcp(client, "search_wiki", query="long ago")):
         assert "private/alice" not in text and "closed-1999" not in text and hers not in text and "Long ago" not in text
     # A write of his files nothing of hers and commits none of her files: a
     # task of hers in closed.json whose month has ended waits for her.
-    (wiki / "private/alice/_tasks/closed.json").write_text(json.dumps([private_task(hers[:-4] + "1997", "Older", "1997-03-05T10:00:00")]))
+    older = hers[:-4] + "1997"
+    (wiki / "private/alice/_tasks/closed.json").write_text(json.dumps([private_task(older, "Older", "1997-03-05T10:00:00")]))
     git(wiki, "add", "-A")
     git(wiki, "commit", "-q", "-m", "An unfiled task of hers")
     made = client.post("/api/tasks", json={"title": "Bob's", "list": "team"}, headers=HOST).get_json()
@@ -231,7 +239,8 @@ def test_her_archives_by_month_are_hers(client, wiki, tmp_path_factory):
         "private/alice/_tasks/closed.json", "private/alice/_tasks/lists/secretlist/closed-1997-03.json",
         "private/alice/_tasks/lists/secretlist/closed-1999-03.json"]
     sign_in(client, "bob")
-    assert "private/alice" not in mcp(client, "history") and "1997" not in mcp(client, "history")
+    told = mcp(client, "history")
+    assert "private/alice" not in told and older not in told and not names_year(told, "1997")
 
 def test_changes_name_only_the_tasks_bob_sees(client, wiki):
     """A commit that changed a shared task and one of alice's own names both
