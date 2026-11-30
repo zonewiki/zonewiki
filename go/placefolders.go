@@ -205,6 +205,7 @@ func moveFolderToShared(user asker, from, folder string, paths []string, what, d
 			uncommitted = err
 			logf("%s: %s", doing, errDetail(err))
 		}
+		watchesMoved(user, nil, from, folder, true) // the place moved whole: every watch in it, as its pages
 	}
 	// What no page shows goes with the folder (it stays in git).
 	if err := removePlaceFolder(user, from, what+": the files no page showed"); err != nil {

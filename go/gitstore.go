@@ -571,7 +571,7 @@ func movePage(user asker, oldPath, newPath, slug, newSlug, message string) ([]st
 		return nil, err
 	}
 	changed, linkErr := rewriteMovedLinks(map[string]string{slug: newSlug})
-	watchesMoved(map[string]string{slug: newSlug}, "", "")
+	watchesMoved(user, map[string]string{slug: newSlug}, "", "", false)
 	files := append([]string{oldPath, newPath}, shareUploads(slug, newSlug, newPath)...)
 	if err := notCommitted(gitCommit(user.Name, message, append(files, changed...)...)); err != nil {
 		return changed, err
@@ -617,7 +617,7 @@ func moveFolder(user asker, folder, newFolder, message string) ([][2]string, []s
 	// All the files are in place before any link is rewritten, so each
 	// page's links are re-based from where it moved to.
 	changed, linkErr := rewriteMovedLinks(moved)
-	watchesMoved(moved, folder, newFolder)
+	watchesMoved(user, moved, folder, newFolder, false)
 	for _, m := range moves {
 		touched = append(touched, shareUploads(m[0], m[1], filepath.Join(cfg.Data, filepath.FromSlash(m[1]+".md")))...)
 	}

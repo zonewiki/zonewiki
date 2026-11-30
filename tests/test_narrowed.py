@@ -287,6 +287,31 @@ def test_it_watches_and_unwatches_only_a_folder_it_reaches(client, group_wiki, m
     assert watches() == ["private/bob/"]
 
 
+def test_a_folder_it_moves_takes_no_watch_to_where_it_doesnt_reach(client, group_wiki, monkeypatch):
+    """A folder's move carries the watches of what moved, to where the mover
+    could have set them: a connection given one group moves a folder to
+    groups/, its pages into that group, and no watch of alice's lands on
+    the folder of her other group, nor on groups/ itself."""
+    monkeypatch.setattr(settings, "USER_SETTINGS", {**settings.USER_SETTINGS, "alice": {"groups": "dev, ops"}})
+    only_dev = connect(client, "alice", "alice-pw", see=["group:dev"])
+    file = group_wiki / ".zone/watch/alice.json"
+    watches = lambda: sorted(json.loads(file.read_text())["watch"])  # noqa: E731
+    assert not errors(client, only_dev, "write_page", slug="x/dev/a", content="# A\n")[1]
+    for slug in ("x/", "x/dev/", "x/ops/"):
+        assert not errors(client, only_dev, "watch_page", slug=slug)[1], slug
+    text, refused = errors(client, only_dev, "rename_page", slug="x/", new_slug="groups", narrow=True)
+    assert not refused and (group_wiki / "groups/dev/a.md").exists(), text
+    assert watches() == ["groups/dev/", "x/", "x/ops/"]
+    # A connection given everything moves as a person does: the folder's own watch goes along.
+    full = connect(client, "alice", "alice-pw")
+    assert not errors(client, full, "write_page", slug="y/dev/b", content="# B\n")[1]
+    for slug in ("y/", "y/ops/"):
+        assert not errors(client, full, "watch_page", slug=slug)[1], slug
+    text, refused = errors(client, full, "rename_page", slug="y/", new_slug="groups", narrow=True)
+    assert not refused, text
+    assert watches() == ["groups/", "groups/dev/", "x/", "x/ops/", "y/ops/"]
+
+
 def test_what_she_watches_where_it_doesnt_reach_is_nothing_to_it(client, group_wiki):
     """history with watched says that the user watches nothing when nothing
     they watch is the asker's to see: a connection given less isn't told

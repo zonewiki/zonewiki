@@ -211,6 +211,30 @@ def test_a_watch_follows_a_rename_and_a_folders_move(alice, wiki_dir):
     assert count(alice) == 1
 
 
+def test_a_folders_move_carries_the_watches_of_what_moved(alice, wiki_dir):
+    """Of the watches in a folder that moves, those follow whose pages moved:
+    the folder's own, a page's, a folder's in it that held one. A watch of
+    a folder in it that held none stays: nothing of it moved."""
+    save(alice, "projects/leaf", "# Leaf\n")
+    save(alice, "projects/deep/down/root", "# Root\n")
+    save(alice, "projects/page/one", "# One\n")                 # a folder named as the route is
+    save(alice, "projects/gone", "# Gone\n")
+    watch(alice, page="projects/gone")
+    as_user(alice, "bob", "projects/gone", "# Gone\n\nChanged.\n")
+    assert alice.get("/page/projects/gone", headers=HOST).status_code == 200    # seen
+    for folder in ("projects", "projects/deep", "projects/deep/down", "projects/page", "projects/later", "projects/deep/later",
+                   "elsewhere"):
+        assert watch(alice, folder=folder).status_code == 303
+    assert alice.post("/delete/projects/gone", headers=HOST).status_code in (200, 302)
+    text, err = tool(alice, "rename_page", token="bob-token", slug="projects/", new_slug="work")
+    assert not err, text
+    # A page that is no more keeps its watch where it would be restored.
+    assert sorted(kept(wiki_dir, "alice")["watch"]) == [
+        "elsewhere/", "projects/deep/later/", "projects/gone", "projects/later/", "work/", "work/deep/", "work/deep/down/",
+        "work/page/"]
+    assert "projects/gone" in kept(wiki_dir, "alice")["seen"] and "work/gone" not in kept(wiki_dir, "alice")["seen"]
+
+
 def test_nothing_of_a_page_you_may_not_see(alice, wiki_dir):
     login(alice, "bob")
     save(alice, "private/bob/diary", "# Diary\n")

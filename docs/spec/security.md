@@ -385,7 +385,7 @@ It is for what Zonewiki asks about a user it knows by name (whom a task is given
 **Whose a thing is** and who is in a place are asked in `go/access.go` alone, where one function answers (`place.member`, The permission model above): through `place.own`/`sees`/`theirs`, `canSeeTask`, `canSeeList`, `groupPlaces` for the groups' places an asker is in, and `hasPrivate`/`lacksPrivate` for their own private place, as where something private would be made.
 What a connection was given less than its user sees (`HasPrivate`, `HasGroup`) decides in `place.member` and nowhere else.
 Where a connection is made or shown, its limits are data: `less.asker` in `go/grants.go` makes the asker from the grant, and `go/oauth.go` and the Assistants page read and write the grant (`less`), not the asker.
-`TestAConnectionsLimitsDecideInOnePlace` counts every read of them, in `go/access.go` too, and lists the four functions that have one. One of them is outside the access code and asks only whether there is a limit at all, not what it reaches: `watchKey`, where a person names any folder to watch and a connection given less only one it sees (Watching pages in `docs/spec/navigation.md`).
+`TestAConnectionsLimitsDecideInOnePlace` counts every read of them, in `go/access.go` too, and lists the four functions that have one. One of them is outside the access code and asks only whether there is a limit at all, not what it reaches: `watchesFolder`, where a person names any folder to watch and a connection given less only one it sees, asked for a watch set or ended and for one a folder's move would carry (Watching pages in `docs/spec/navigation.md`).
 Code elsewhere never compares an owner with `user.Name` or asks the settings for an asker's groups (`TestWhatIsTheirsIsAskedInOnePlace`, a narrow regex: Guards in `docs/spec/testing.md`).
 Outside `go/access.go` the settings are still asked who is in a group where the question is about people, not about what an asker sees: the Groups page and the `zonewiki group` commands (which read the settings handed to them, a change that waits included), a group's people in words, and who of a page's readers is in a group.
 An asker's groups are still asked by their names (`groupsFor`) where a name is all that is shown or kept: a form's choices, a menu, the groups a connection can be given.
@@ -556,7 +556,7 @@ A client's server calls them, and they act on nothing a cookie gives.
 Registration keeps nothing (the client id is signed), so strangers can't fill the wiki.
 
 **Least privilege for a connection**: its user can give it only some of their places (not their private pages and tasks, only some of their groups; Connections given less to see in `docs/spec/mcp.md`).
-With `watch_page` such a connection watches and unwatches only a folder it reaches, so the tool doesn't change what its user watches of a place it wasn't given.
+With `watch_page` such a connection watches and unwatches only a folder it reaches, so the tool doesn't change what its user watches of a place it wasn't given; nor does a folder it moves carry a watch to one or away from one (A watch follows its page in `docs/spec/navigation.md`).
 They can also let it only read, on the consent page or later with Change… on Connect an assistant.
 The permission model refuses such a connection every write (`changesNothing` in `go/access.go`; Read-only connections in `docs/spec/mcp.md`).
 

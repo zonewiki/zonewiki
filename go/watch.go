@@ -658,19 +658,44 @@ func unreadWatched(rq *Req, slugs ...string) {
 	})
 }
 
-// watchesMoved: pages moved (slug → new slug), and with folder a whole
-// folder to newFolder: every user's watches of them follow, as the links
-// do (with a folder, the watch of the folder itself, and of every page and
-// folder inside it).
-func watchesMoved(moves map[string]string, folder, newFolder string) {
+// watchesMoved: pages moved by mover (slug → new slug), and with folder
+// their folder to newFolder: every user's watches of them follow, as the
+// links do. With a folder, what follows is what moved: the watch of each
+// page, of the folder itself and of every folder inside it that held a
+// page that moved. A watch of a folder in it that held none stays where it
+// is (nothing of it moved, and under its new name it could be a watch of a
+// place the mover has nothing in: x/ops/, x/ moved to groups), and so does
+// a page's that is no more (deleted: it is restored where it was). Nor
+// does a folder's watch follow from or to a name the mover couldn't have
+// named to watch (watchesFolder): an assistant's connection given less
+// carries none to a folder it doesn't reach, nor away from one (groups/
+// itself, moved with its one group's pages). all: the folder is a place's
+// own and moved whole (a group renamed, or ended with its pages moved to
+// the wiki): every watch in it follows.
+func watchesMoved(mover asker, moves map[string]string, folder, newFolder string, all bool) {
+	held := map[string]bool{} // the folders' keys with a page that moved in them, and the folder's own
+	if folder != "" {
+		held[folder+"/"] = true
+	}
+	for slug := range moves {
+		for i := range slug {
+			if slug[i] == '/' {
+				held[slug[:i+1]] = true
+			}
+		}
+	}
 	to := func(key string) (string, bool) {
 		if n, ok := moves[key]; ok {
 			return n, true
 		}
-		if folder != "" && strings.HasPrefix(key, folder+"/") {
-			return newFolder + key[len(folder):], true
+		if folder == "" || !strings.HasPrefix(key, folder+"/") {
+			return "", false
 		}
-		return "", false
+		n := newFolder + key[len(folder):]
+		if !all && (!held[key] || !watchesFolder(mover, strings.TrimSuffix(key, "/")) || !watchesFolder(mover, strings.TrimSuffix(n, "/"))) {
+			return "", false
+		}
+		return n, true
 	}
 	for _, user := range watchers() {
 		changeWatches(user, func(w *watched) bool {
@@ -702,8 +727,24 @@ func moveKeys[V any](m map[string]V, to func(string) (string, bool)) bool {
 }
 
 // watchKey: the watch a request names: its page (a page the user sees,
-// which is there) or its folder (a path pages can be in; whether there are
-// any, and whose, the answer doesn't say). "" for neither.
+// which is there) or its folder (one they may name: watchesFolder). ""
+// for neither.
+func watchKey(user asker, page, folder string) string {
+	if page = strings.TrimSuffix(strings.TrimSpace(page), ".md"); page != "" {
+		if path := safePath(page); path != "" && canSee(user, page) && exists(path) {
+			return page
+		}
+		return ""
+	}
+	if folder = cleanFolder(folder); watchesFolder(user, folder) {
+		return folderKey(folder)
+	}
+	return ""
+}
+
+// watchesFolder: user may name the folder to watch, or to watch no longer:
+// a path pages can be in; whether there are any, and whose, the answer
+// doesn't say.
 //
 // A connection that was given less than its user sees (Narrowed: not their
 // private place, or only some groups, whichever those are) names only a
@@ -716,18 +757,8 @@ func moveKeys[V any](m map[string]V, to func(string) (string, bool)) bool {
 // which places it reaches is canSee's (place.member). Not compared with the
 // groups its user is in today: a connection given exactly those would be
 // told, by a folder taken or refused, whether they are in another.
-func watchKey(user asker, page, folder string) string {
-	if page = strings.TrimSuffix(strings.TrimSpace(page), ".md"); page != "" {
-		if path := safePath(page); path != "" && canSee(user, page) && exists(path) {
-			return page
-		}
-		return ""
-	}
-	if folder = cleanFolder(folder); folder != "" && safePath(folder+"/page") != "" &&
-		(!user.Narrowed() || canSee(user, folder+"/page")) {
-		return folderKey(folder)
-	}
-	return ""
+func watchesFolder(user asker, folder string) bool {
+	return folder != "" && safePath(folder+"/page") != "" && (!user.Narrowed() || canSee(user, folder+"/page"))
 }
 
 // watchRoute: POST /watch: the page (page) or folder (folder) is watched

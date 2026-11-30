@@ -586,7 +586,7 @@ func renameGroupOp(user asker, old, nameText string) (string, error) {
 		}
 		return "", err
 	}
-	watchesMoved(nil, groupFolder(old), groupFolder(name)) // who watches its pages watches them where they are now
+	watchesMoved(user, nil, groupFolder(old), groupFolder(name), true) // who watches its pages watches them where they are now
 	return name, uncommitted
 }
 

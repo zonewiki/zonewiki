@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -538,6 +539,29 @@ func TestANarrowedAskerSeesLess(t *testing.T) {
 		if strings.Join(got, " ") != c.folders {
 			t.Errorf("the folders %+v names to watch: %q, want %q", c.user, strings.Join(got, " "), c.folders)
 		}
+	}
+	// A folder's move (watchesMoved) carries a folder's watch only from and
+	// to a name its mover could have named: alice's watch of groups/ and of
+	// ops's folder stay when one given dev alone moves groups/ away, and
+	// what it reaches follows; she herself carries all that moved.
+	keys := func() string {
+		got := slices.Sorted(maps.Keys(watchesOf("alice").Watch))
+		return strings.Join(got, " ")
+	}
+	for _, key := range []string{"groups/", "groups/dev/", "groups/ops/"} {
+		setWatch(alice, key, true)
+	}
+	onlyDev := alice.WithGroups([]string{"dev"})
+	moved := map[string]string{"groups/dev/roadmap": "z/dev/roadmap"}
+	if watchesMoved(onlyDev, moved, "groups", "z", false); keys() != "groups/ groups/ops/ z/dev/" {
+		t.Errorf("after one given dev moved groups/ to z/: %s", keys())
+	}
+	back := map[string]string{"z/dev/roadmap": "groups/dev/roadmap"}
+	if watchesMoved(onlyDev, back, "z", "groups", false); keys() != "groups/ groups/dev/ groups/ops/" {
+		t.Errorf("and back: %s", keys())
+	}
+	if watchesMoved(alice, moved, "groups", "z", false); keys() != "groups/ops/ z/ z/dev/" {
+		t.Errorf("after alice moved groups/ to z/: %s", keys())
 	}
 	// Lists and tasks follow the places: a private one with the private
 	// place, a group's with the group, a shared one always.

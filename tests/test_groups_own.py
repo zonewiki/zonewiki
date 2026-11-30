@@ -563,6 +563,28 @@ def test_a_group_with_pages_asks_what_becomes_of_them(client, wiki, free):
     assert config(wiki) == before and git(wiki, "rev-parse", "HEAD") == head and (wiki / "groups/apollo/roadmap.md").exists()
 
 
+def test_a_groups_rename_carries_every_watch_along(client, wiki, apollo):
+    """The place moves whole: a watch of its folder, of a page and of a
+    folder in it that holds no page are under the group's new name."""
+    import json
+    for what in ({"folder": "groups/apollo"}, {"folder": "groups/apollo/later"}, {"page": "groups/apollo/roadmap"}):
+        assert client.post("/watch", data=what, headers=HOST).status_code == 303
+    assert client.post("/groups/apollo/rename", data={"name": "artemis"}, headers=HOST).status_code == 303
+    assert sorted(json.loads((wiki / ".zone/watch/alice.json").read_text())["watch"]) == [
+        "groups/artemis/", "groups/artemis/later/", "groups/artemis/roadmap"]
+
+
+def test_a_groups_end_carries_every_watch_to_the_wiki(client, wiki, free):
+    """The place moves whole, as in a rename: a watch of its folder, of a
+    page and of a folder in it that holds no page are where the pages are."""
+    import json
+    for what in ({"folder": "groups/apollo"}, {"folder": "groups/apollo/later"}, {"page": "groups/apollo/roadmap"}):
+        assert client.post("/watch", data=what, headers=HOST).status_code == 303
+    assert remove(client, "apollo", pages="move", folder="archive").status_code == 303
+    assert sorted(json.loads((wiki / ".zone/watch/alice.json").read_text())["watch"]) == [
+        "archive/", "archive/later/", "archive/roadmap"]
+
+
 def test_its_pages_go_to_the_wiki(client, wiki, free):
     """Moved: the pages are in a folder of the shared wiki, the home too,
     links to them follow, the file a page shows goes along, and everyone
