@@ -47,6 +47,7 @@ import (
 	askerpkg "zonewiki/internal/asker"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/taskfiles"
+	"zonewiki/internal/taskmodel"
 )
 
 // asker: who is asking (package asker): a user, or an assistant's
@@ -285,9 +286,9 @@ func (p place) author() string { return p.user() }
 
 // listsOwner: whose lists a list's bare name means on a page kept at p, as
 // the task store names an owner (ownerPlace): the user's on their private
-// page, the shared ones ("") on any other (listOnPage). So also whose
-// rename of a list rewrites that page.
-func (p place) listsOwner() string { return p.user() }
+// page, the shared ones on any other (listOnPage). So also whose rename of
+// a list rewrites that page.
+func (p place) listsOwner() Owner { return taskmodel.UserOwner(p.user()) }
 
 // tasksEveryReaderSees: the tasks refs name (resolveTaskRefs: an id or its
 // start, a done task by the one it spawned) that every reader of what is
@@ -719,60 +720,56 @@ const readOnlyMsg = "You can read this wiki but not change it: you are a viewer.
 var errReadOnly = refuseAs(refusedReadOnly, readOnlyMsg)
 
 // ownerPlace: the place of the tasks and lists of owner, as the task store
-// files them (Store.Dir): "" everyone's, a user's name their private place,
-// "@<group>" (taskfiles.GroupOwner) the group's: where a task is kept is
-// who sees it, as for a page (placeOf). Without users nothing is anyone's.
-func ownerPlace(owner string) place {
-	if settings().Users == nil || owner == "" {
+// files them (Store.Dir): the shared owner's everyone's, a user's
+// (Owner.User) their private place, a group's (Owner.Group) the group's:
+// where a task is kept is who sees it, as for a page (placeOf). Without
+// users nothing is anyone's.
+func ownerPlace(owner Owner) place {
+	if settings().Users == nil || owner.Shared() {
 		return everyone()
 	}
-	if g, ok := taskfiles.GroupOf(owner); ok {
+	if g, ok := owner.Group(); ok {
 		if groupNameRE.MatchString(g) {
 			return place{ofGroup, g}
 		}
 		return place{kind: ofNoOne}
 	}
-	return place{ofUser, owner}
+	u, _ := owner.User()
+	return place{ofUser, u}
 }
 
 // ownerFolder: the folder the task store keeps owner's files in, relative
 // to the wiki (Store.Folder; its _tasks/ is Store.Dir): "" for the shared
 // ones (the wiki itself), a user's private folder for theirs, a group's
-// for "@<group>". For any owner, with users or without, its name checked
+// for a group's. For any owner, with users or without, its name checked
 // or not: who sees what is kept there is ownerPlace's question.
-func ownerFolder(owner string) string {
-	if g, ok := taskfiles.GroupOf(owner); ok {
+func ownerFolder(owner Owner) string {
+	if g, ok := owner.Group(); ok {
 		return groupFolder(g)
 	}
-	if owner == "" {
-		return ""
+	if u, ok := owner.User(); ok {
+		return userFolder(u)
 	}
-	return userFolder(owner)
+	return ""
 }
 
 // folderOwner: whose task files a folder (relative to the wiki, two names:
 // "private/alice") holds, as ownerFolder files them (Store.FolderOwner):
-// a user's private folder their name (one starting with "@" no user's), a
-// group's "@<group>"; false for any other folder. As spelled, not in any
-// case: the store reads back what it wrote.
-func folderOwner(folder string) (string, bool) {
+// a user's private folder that user's (of a name that reads as a user's,
+// Owner.Private: one starting with "@" no user's), a group's that group's;
+// false for any other folder. As spelled, not in any case: the store reads
+// back what it wrote.
+func folderOwner(folder string) (Owner, bool) {
 	dir, name, _ := strings.Cut(folder, "/")
 	switch {
 	case name == "" || strings.Contains(name, "/"):
-		return "", false
-	case dir == privateDir && !strings.HasPrefix(name, "@"):
-		return name, true
+		return taskmodel.SharedOwner, false
+	case dir == privateDir && taskmodel.UserOwner(name).Private():
+		return taskmodel.UserOwner(name), true
 	case dir == groupsDir:
-		return taskfiles.GroupOwner(name), true
+		return taskmodel.GroupOwner(name), true
 	}
-	return "", false
-}
-
-// privateOwner: owner is a user's: their tasks and lists are theirs alone
-// (a group's are shared, with its members).
-func privateOwner(owner string) bool {
-	_, group := taskfiles.GroupOf(owner)
-	return owner != "" && !group
+	return taskmodel.SharedOwner, false
 }
 
 // canSeeTask: user may see the task t: who sees its place (ownerPlace):

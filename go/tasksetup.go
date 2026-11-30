@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 	"zonewiki/internal/taskfiles"
+	"zonewiki/internal/taskmodel"
 )
 
 // setUpTasks: what a start does over the task files: closed tasks filed by
@@ -54,7 +55,7 @@ func fileInGeneral() error {
 	}
 	var files []*taskFile
 	moved := 0
-	for _, f := range taskFiles.Files([]string{""}) {
+	for _, f := range taskFiles.Files([]Owner{taskmodel.SharedOwner}) {
 		tasks, err := taskfiles.ReadStrict(f.Path)
 		if err != nil {
 			return errors.New(f.Path + ": " + err.Error())
@@ -70,7 +71,7 @@ func fileInGeneral() error {
 	if moved == 0 {
 		return nil
 	}
-	shared, err := taskFiles.ReadListsStrict("")
+	shared, err := taskFiles.ReadListsStrict(taskmodel.SharedOwner)
 	if err != nil {
 		return err
 	}
@@ -89,13 +90,13 @@ func fileInGeneral() error {
 		if !slices.Contains(shared.Pinned, generalListName) {
 			shared.Pinned, shared.PinsSet = append(shared.Pinned, generalListName), true
 		}
-		path, err := taskFiles.WriteListsOf("", shared)
+		path, err := taskFiles.WriteListsOf(taskmodel.SharedOwner, shared)
 		if err != nil {
 			return err
 		}
 		written = append(written, path...)
 	}
-	written = append(written, taskFiles.FileByListLocked([]string{""})...)
+	written = append(written, taskFiles.FileByListLocked([]Owner{taskmodel.SharedOwner})...)
 	logf("lists: %d shared tasks without a list are in #%s", moved, generalListName)
 	return commitLists(asker{}, "Put the shared tasks without a list in #"+generalListName, written)
 }

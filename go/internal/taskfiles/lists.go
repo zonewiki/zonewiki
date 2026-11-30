@@ -32,12 +32,12 @@ const ListsName = "lists.json"
 var ListSettings = []string{"view", "limit", "group", "keep", "labels", "new", "noshare", "home"}
 
 // List: a list as its registry keeps it. Owner is not in the file: whose
-// registry it was read from ("" the shared one).
+// registry it was read from (Store.ReadLists).
 type List struct {
 	Name     string
 	Settings map[string]string
 	Extra    map[string]json.RawMessage // keys Zonewiki doesn't know, as the file had them
-	Owner    string
+	Owner    Owner
 }
 
 // Registry: a lists.json.
@@ -249,10 +249,10 @@ func (r *Registry) Encode() string {
 func (l *List) encode() []byte { return textObject(ListSettings, l.Settings, l.Extra, "name", l.Name) }
 
 // ListsPath: owner's registry.
-func (s *Store) ListsPath(owner string) string { return filepath.Join(s.Dir(owner), ListsName) }
+func (s *Store) ListsPath(owner Owner) string { return filepath.Join(s.Dir(owner), ListsName) }
 
 // own marks the registry's lists as owner's.
-func (r *Registry) own(owner string) *Registry {
+func (r *Registry) own(owner Owner) *Registry {
 	for _, l := range r.Lists {
 		l.Owner = owner
 	}
@@ -261,7 +261,7 @@ func (r *Registry) own(owner string) *Registry {
 
 // ReadLists: owner's registry, for reading: an empty one when
 // there is no file or it can't be read.
-func (s *Store) ReadLists(owner string) *Registry {
+func (s *Store) ReadLists(owner Owner) *Registry {
 	r := &Registry{}
 	if raw, err := os.ReadFile(s.ListsPath(owner)); err == nil {
 		if parsed, ok := ParseRegistry(raw); ok {
@@ -274,7 +274,7 @@ func (s *Store) ReadLists(owner string) *Registry {
 // ReadListsStrict: owner's registry, for a write: a file that is there but
 // unusable is ErrCorrupt, never an empty registry (a write would then drop
 // every list).
-func (s *Store) ReadListsStrict(owner string) (*Registry, error) {
+func (s *Store) ReadListsStrict(owner Owner) (*Registry, error) {
 	raw, err := os.ReadFile(s.ListsPath(owner))
 	r := &Registry{}
 	switch {
@@ -293,12 +293,12 @@ func (s *Store) ReadListsStrict(owner string) (*Registry, error) {
 // WriteListsLocked writes owner's registry for user (who must be allowed
 // to write, and to write owner's files: the shared ones or their own);
 // returns the paths of the files that changed, for the commit.
-func (s *Store) WriteListsLocked(user asker.Asker, owner string, r *Registry) ([]string, error) {
+func (s *Store) WriteListsLocked(user asker.Asker, owner Owner, r *Registry) ([]string, error) {
 	if err := s.MayWrite(user); err != nil {
 		return nil, err
 	}
 	if !slices.Contains(s.Owners(user), owner) {
-		return nil, errors.New("tasks: the lists of " + owner + " in a write by " + user.Name)
+		return nil, errors.New("tasks: the lists of " + owner.String() + " in a write by " + user.Name)
 	}
 	return s.WriteListsOf(owner, r)
 }
@@ -306,7 +306,7 @@ func (s *Store) WriteListsLocked(user asker.Asker, owner string, r *Registry) ([
 // WriteListsOf writes owner's registry, whoever asks: for what Zonewiki does
 // over every owner's files (a start's #general). Returns the paths of the
 // files that changed.
-func (s *Store) WriteListsOf(owner string, r *Registry) ([]string, error) {
+func (s *Store) WriteListsOf(owner Owner, r *Registry) ([]string, error) {
 	s.Hold()
 	path, text := s.ListsPath(owner), r.Encode()
 	if raw, err := os.ReadFile(path); err == nil && string(raw) == text {

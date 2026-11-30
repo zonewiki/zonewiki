@@ -17,7 +17,6 @@ import (
 	"sync"
 	"time"
 	"zonewiki/internal/jsonobj"
-	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -408,11 +407,11 @@ func applyList(user asker, t *Task, data jsonObj, fresh bool) error {
 	if !fresh && name == t.List && owner == t.Owner {
 		return nil
 	}
-	if privateOwner(owner) && lacksPrivate(user) {
+	if owner.Personal() && lacksPrivate(user) {
 		return refuse(noPrivateMsg) // into the Inbox: the lists it sees are shared ones
 	}
 	// A shared task is everyone's or a group's (the place of its list).
-	toPrivate, fromPrivate := privateOwner(owner), privateOwner(t.Owner)
+	toPrivate, fromPrivate := owner.Personal(), t.Owner.Personal()
 	switch {
 	case fresh:
 	case toPrivate && !fromPrivate && name == "":
@@ -439,7 +438,7 @@ func applyList(user asker, t *Task, data jsonObj, fresh bool) error {
 // taskLosers: who sees a shared task kept by from (an owner: everyone's or
 // a group's place) and wouldn't in to's (a group they are none of), A–Z;
 // none without users, and when to is everyone's.
-func taskLosers(from, to string) []string {
+func taskLosers(from, to Owner) []string {
 	s := settings()
 	fp, tp := ownerPlace(from), ownerPlace(to)
 	if s.Users == nil || tp.shared() {
@@ -503,16 +502,16 @@ func applyAssignee(user asker, t *Task, data jsonObj) error {
 	case name == "":
 	case s.Users == nil:
 		return refuse("This wiki has no users to assign a task to")
-	case privateOwner(t.Owner) && name == user.Name:
+	case t.Owner.Personal() && name == user.Name:
 		return nil // its user's own already: a private task is theirs, and no name is written
-	case privateOwner(t.Owner):
+	case t.Owner.Personal():
 		return refuse("A private task is yours: to give it to " + name + ", put it in a shared list in the same write (list, with share)")
 	case !s.assignable(name) && !hadAssignee(t, name):
 		return refuse(s.notAssignable(name))
 	case !ownerPlace(t.Owner).sees(asUser(name)) && !hadAssignee(t, name):
 		// A group's list: a task there is given only to one of its members
 		// (anyone else wouldn't see it).
-		g, _ := taskfiles.GroupOf(t.Owner)
+		g, _ := t.Owner.Group()
 		return refuse(name + " isn't in the group " + g + ": a task of its list #" + t.List + " is given to one of its members")
 	}
 	logEvent(t, user.Name, "assigned", t.Assignee, name)
@@ -558,7 +557,7 @@ func applyFollow(user asker, t *Task, data jsonObj) error {
 		}
 	case settings().Users == nil || user.Name == "":
 		return refuse("This wiki has no users, so nobody follows a task")
-	case privateOwner(t.Owner):
+	case t.Owner.Personal():
 		return refuse("A private task is yours alone: there is no one else's news to follow. Put it in a shared list first (list)")
 	default:
 		t.Followers = append(slices.Clone(t.Followers), user.Name)
@@ -585,7 +584,7 @@ func followersSeen(t *Task) []string {
 // from the file (the user commands have no running Zonewiki).
 func assignedOpen() map[string]int {
 	n := map[string]int{}
-	for _, t := range taskFiles.OpenOf("") {
+	for _, t := range taskFiles.OpenOf(taskmodel.SharedOwner) {
 		if t.Assignee != "" && t.IsOpen() {
 			n[t.Assignee]++
 		}
@@ -987,7 +986,7 @@ func noteBrought(user string, ids []string) {
 // someone else made is closed (Won't do), not deleted: others have seen it.
 func mayDeleteTask(user asker, t *Task) bool {
 	s := settings()
-	if s.Users == nil || privateOwner(t.Owner) || t.CreatedBy == user.Name || t.CreatedBy == "" || s.isAdmin(user.Name) {
+	if s.Users == nil || t.Owner.Personal() || t.CreatedBy == user.Name || t.CreatedBy == "" || s.isAdmin(user.Name) {
 		return true
 	}
 	brought.Lock()
@@ -1680,7 +1679,7 @@ func mayUndoTask(user asker, u *taskUndo, cur *Task, lists map[string]ListInfo) 
 		return nil
 	}
 	to := u.to
-	if privateOwner(to.Owner) && lacksPrivate(user) {
+	if to.Owner.Personal() && lacksPrivate(user) {
 		return refuse(noPrivateMsg)
 	}
 	if to.List != "" {
@@ -1700,7 +1699,7 @@ func mayUndoTask(user asker, u *taskUndo, cur *Task, lists map[string]ListInfo) 
 	if l, ok := lists[taskList(cur, lists)]; ok && cur.List != "" && !canWriteList(user, l) {
 		return errReadOnly
 	}
-	switch fromPrivate, toPrivate := privateOwner(cur.Owner), privateOwner(to.Owner); {
+	switch fromPrivate, toPrivate := cur.Owner.Personal(), to.Owner.Personal(); {
 	case toPrivate && !fromPrivate:
 		return refuse("The change shared the task " + u.title() + ": a shared task stays shared, others have seen it, and Undo doesn't make it private again.")
 	case !toPrivate && !fromPrivate:

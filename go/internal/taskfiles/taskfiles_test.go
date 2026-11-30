@@ -65,30 +65,30 @@ func newStore(t *testing.T, users ...string) *fixture {
 // package's cases of a user's folder against a group's (TestFileOwner) test
 // these copies, and the wiki's own are tested where they are, in
 // go/access_folders_test.go.
-func keptIn(owner string) string {
-	if g, ok := GroupOf(owner); ok {
+func keptIn(owner Owner) string {
+	if g, ok := owner.Group(); ok {
 		return "groups/" + g
 	}
-	if owner == "" {
-		return ""
+	if u, ok := owner.User(); ok {
+		return "private/" + u
 	}
-	return "private/" + owner
+	return ""
 }
 
-func keeperOf(folder string) (string, bool) {
+func keeperOf(folder string) (Owner, bool) {
 	dir, name, _ := strings.Cut(folder, "/")
 	switch {
 	case name == "" || strings.Contains(name, "/"):
-		return "", false
-	case dir == "private" && !strings.HasPrefix(name, "@"):
-		return name, true
+		return taskmodel.SharedOwner, false
+	case dir == "private" && taskmodel.UserOwner(name).Private():
+		return taskmodel.UserOwner(name), true
 	case dir == "groups":
-		return GroupOwner(name), true
+		return taskmodel.GroupOwner(name), true
 	}
-	return "", false
+	return taskmodel.SharedOwner, false
 }
 
-func task(id, owner, closedAt string) *Task {
+func task(id string, owner Owner, closedAt string) *Task {
 	return &Task{ID: id, Title: "Task " + id, Owner: owner, ClosedAt: closedAt}
 }
 
@@ -234,7 +234,7 @@ func TestWriteFilesByOwnerAndMonth(t *testing.T) {
 		t.Errorf("all of alice's: %v", got)
 	}
 	for _, x := range f.All(asker.User("alice")) {
-		if want := map[bool]string{true: "alice", false: ""}[strings.HasPrefix(x.ID, "a")]; x.Owner != want {
+		if want := map[bool]Owner{true: "alice", false: ""}[strings.HasPrefix(x.ID, "a")]; x.Owner != want {
 			t.Errorf("%s is %q's, want %q's", x.ID, x.Owner, want)
 		}
 	}
@@ -819,13 +819,13 @@ func TestWhoMayWrite(t *testing.T) {
 		t.Errorf("something was written: %q", f.commits)
 	}
 	// Without users no one has files of their own.
-	if got := newStore(t).Owners(asker.User("alice")); !reflect.DeepEqual(got, []string{""}) {
+	if got := newStore(t).Owners(asker.User("alice")); !reflect.DeepEqual(got, []Owner{""}) {
 		t.Errorf("owners without users: %v", got)
 	}
-	if got := f.Owners(asker.User("alice")); !reflect.DeepEqual(got, []string{"", "alice"}) {
+	if got := f.Owners(asker.User("alice")); !reflect.DeepEqual(got, []Owner{"", "alice"}) {
 		t.Errorf("alice's owners: %v", got)
 	}
-	if got := f.EveryOwner(); !reflect.DeepEqual(got, []string{"", "alice", "bob", "carol"}) {
+	if got := f.EveryOwner(); !reflect.DeepEqual(got, []Owner{"", "alice", "bob", "carol"}) {
 		t.Errorf("every owner: %v", got)
 	}
 }
@@ -834,7 +834,7 @@ func TestWhoMayWrite(t *testing.T) {
 // owner's in one commit; run again, there is nothing to do.
 func TestArchiveOldClosed(t *testing.T) {
 	f := newStore(t, "alice")
-	for owner, id := range map[string]string{"": "s", "alice": "a"} {
+	for owner, id := range map[Owner]string{"": "s", "alice": "a"} {
 		if err := Write(f.ClosedPath(owner), []*Task{task(id+"-old", owner, "2025-02-03T10:00:00"), task(id+"-spring", owner, "2026-02-03T10:00:00"),
 			task(id+"-new", owner, "2026-06-01T08:00:00"), task(id+"-undated", owner, "sometime")}); err != nil {
 			t.Fatal(err)
@@ -857,10 +857,10 @@ func TestArchiveOldClosed(t *testing.T) {
 	if len(f.commits) != 1 {
 		t.Errorf("a second run committed: %q", f.commits)
 	}
-	if got := f.Files([]string{""}); len(got) != 4 || got[2].Path != f.ArchivePath("", "2025-02") || got[3].Path != f.ArchivePath("", "2026-02") || got[0].Owner != "" {
+	if got := f.Files([]Owner{""}); len(got) != 4 || got[2].Path != f.ArchivePath("", "2025-02") || got[3].Path != f.ArchivePath("", "2026-02") || got[0].Owner != "" {
 		t.Errorf("the shared files: %+v", got)
 	}
-	if got := f.Files([]string{"alice"}); len(got) != 4 || got[1].Path != f.ClosedPath("alice") || got[3].Owner != "alice" {
+	if got := f.Files([]Owner{"alice"}); len(got) != 4 || got[1].Path != f.ClosedPath("alice") || got[3].Owner != "alice" {
 		t.Errorf("alice's files: %+v", got)
 	}
 	// Only closed-YYYY-MM.json are archives.
@@ -1463,7 +1463,7 @@ func TestACommitNamesTheTasksItChanged(t *testing.T) {
 // Whose a task file is, by its path as git names it; nothing else is one.
 func TestFileOwner(t *testing.T) {
 	f := newStore(t, "alice")
-	for rel, want := range map[string]string{
+	for rel, want := range map[string]Owner{
 		"_tasks/tasks.json": "", "_tasks/closed-2026-05.json": "", "_tasks/lists/shop/closed.json": "",
 		"private/alice/_tasks/tasks.json": "alice", "private/alice/_tasks/lists/diary/closed-2025-01.json": "alice",
 		"groups/dev/_tasks/lists/ops/tasks.json": "@dev",

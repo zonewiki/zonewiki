@@ -112,10 +112,16 @@ func TestWhatIsTheirsIsAskedInOnePlace(t *testing.T) {
 	// file: the lines there that may, each said why.
 	allowed := map[string][]string{
 		"merge.go":      {`owner != "" && owner != user.Name`},                                                                                                 // whose a draft is: its author, for the commit
-		"tasksyntax.go": {`t.Assignee == user.Name || t.Owner == user.Name`},                                                                                   // "me" in a filter, of tasks already seen
+		"tasksyntax.go": {`t.Assignee == user.Name || t.Owner == taskmodel.UserOwner(user.Name)`},                                                              // "me" in a filter, of tasks already seen
 		"groups.go":     {"latestSettings().memberOf(userOf(r).Name, g)", "s.groupsOf(user.Name)", "s.memberOf(user.Name, g)", "s.memberOf(user.Name, group)"}, // the Groups page: who is in which, for the person in the browser
 	}
-	owner := regexp.MustCompile(`[Oo]wner [!=]= (user|rq\.user|rq\.who\(\)|userOf\(r\))\.Name|(user|rq\.user)\.Name [!=]= \w*[Oo]wner`)
+	// An owner made of an asker's name (taskmodel.UserOwner) and compared is
+	// the same question as the name compared, and so is an owner's user
+	// (Owner.User) compared with the name on the line that asks for it.
+	asks := `(user|rq\.user|rq\.who\(\)|userOf\(r\))\.Name`
+	owner := regexp.MustCompile(`[Oo]wner [!=]= ` + asks + `|(user|rq\.user)\.Name [!=]= \w*[Oo]wner` +
+		`|[Oo]wner [!=]= (\w+\.)?UserOwner\(` + asks + `\)|UserOwner\(` + asks + `\) [!=]= [\w.]*[Oo]wner` +
+		`|\.User\(\)\W.*[!=]= ` + asks)
 	groups := regexp.MustCompile(`(memberOf|groupsOf)\((user|rq\.user|rq\.who\(\)|userOf\(r\))\.Name`)
 	files, _ := filepath.Glob("*.go")
 	for _, name := range files {

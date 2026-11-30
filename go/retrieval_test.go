@@ -12,6 +12,7 @@ import (
 	"time"
 	"unsafe"
 	"zonewiki/internal/taskfiles"
+	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/textsearch"
 )
 
@@ -142,7 +143,7 @@ func indexCacheStaysAsIfBuiltAfresh(t *testing.T, file string) {
 		case 1:
 			return &SearchDoc{Slug: fmt.Sprintf("private/bob/b%d", serial), Tokens: fixedTokens(tokens()...)}
 		case 2:
-			owner := []string{"", "alice", "bob"}[r.Intn(3)]
+			owner := []Owner{"", "alice", "bob"}[r.Intn(3)]
 			return &SearchDoc{Slug: taskfiles.DirName, Task: &Task{ID: fmt.Sprintf("t%d", serial), Owner: owner}, Tokens: fixedTokens(tokens()...)}
 		}
 		return &SearchDoc{Slug: fmt.Sprintf("p%d", serial), Tokens: fixedTokens(tokens()...)}
@@ -780,7 +781,7 @@ func TestAGroupsIndexIsAFileOfItsOwn(t *testing.T) {
 		docs = append(docs, doc(fmt.Sprintf("groups/dev/g%d", i), nil, "apple", "ocelotharp", fmt.Sprintf("w%d", i%5)))
 	}
 	docs = append(docs, doc("private/alice/diary", nil, "apple", "annasword"))
-	docs = append(docs, doc(taskfiles.DirName, &Task{ID: "t1", Owner: taskfiles.GroupOwner("dev")}, "apple", "devtask"))
+	docs = append(docs, doc(taskfiles.DirName, &Task{ID: "t1", Owner: taskmodel.GroupOwner("dev")}, "apple", "devtask"))
 	docs = append(docs, doc(taskfiles.DirName, &Task{ID: "t2", Owner: "alice"}, "apple", "ownt"))
 	alice, bob, carol := &Req{user: asUser("alice")}, &Req{user: asUser("bob")}, &Req{user: asUser("carol")}
 	sharedFile, pagesFile, tasksFile := statePath("index", "pages.idx"), statePath("index", "groups", "dev", "pages.idx"), statePath("index", "groups", "dev", "tasks-pages.idx")
@@ -958,7 +959,7 @@ func TestAGroupsPagesAreInItsMembersIndexAlone(t *testing.T) {
 func TestAGroupsTasksAreInItsMembersIndexAlone(t *testing.T) {
 	testWiki(t, nil)
 	withGroups(t, nil, "alice:hiring", "bob", "carol:hiring")
-	task := func(id, owner string, words ...string) *SearchDoc {
+	task := func(id string, owner Owner, words ...string) *SearchDoc {
 		return &SearchDoc{Slug: "task:" + id, Task: &Task{ID: id, Owner: owner, List: "x"}, Tokens: fixedTokens(words...)}
 	}
 	shared := []*SearchDoc{
@@ -1003,7 +1004,7 @@ func TestAGroupsTasksAreInItsMembersIndexAlone(t *testing.T) {
 func TestASearchHidesWhatHiddenDocDoes(t *testing.T) {
 	testWiki(t, nil)
 	withGroups(t, nil, "alice:hiring", "bob", "carol:hiring")
-	task := func(id, owner, list string) *SearchDoc {
+	task := func(id string, owner Owner, list string) *SearchDoc {
 		return &SearchDoc{Slug: "task:" + id, Task: &Task{ID: id, Owner: owner, List: list}}
 	}
 	docs := []*SearchDoc{

@@ -14,7 +14,7 @@ import (
 )
 
 // writeTasks writes owner's open tasks as a file edited by hand has them.
-func writeTasks(t *testing.T, owner string, tasks ...*Task) {
+func writeTasks(t *testing.T, owner Owner, tasks ...*Task) {
 	t.Helper()
 	if err := taskfiles.Write(taskFiles.OpenPath(owner), tasks); err != nil {
 		t.Fatal(err)
@@ -728,10 +728,11 @@ func TestPlaceSnapshot(t *testing.T) {
 		return o
 	}
 	type place struct {
-		list             string
-		private          bool
-		wantList, wantBy string
-		general          bool
+		list     string
+		private  bool
+		wantList string
+		wantBy   Owner
+		general  bool
 	}
 	check := func(user string, cases []place) {
 		t.Helper()
@@ -966,7 +967,7 @@ func TestInbox(t *testing.T) {
 }
 
 // writeRegistry writes owner's lists.json as written by hand.
-func writeRegistry(t *testing.T, owner, text string) {
+func writeRegistry(t *testing.T, owner Owner, text string) {
 	t.Helper()
 	if err := os.MkdirAll(taskFiles.Dir(owner), 0o777); err != nil {
 		t.Fatal(err)
@@ -1037,7 +1038,7 @@ func TestSharedTasksWithoutAListGoToGeneral(t *testing.T) {
 		t.Errorf("the tasks: %+v %+v %+v", a["1"], a["2"], a["a1"])
 	}
 	general := ""
-	for _, f := range taskFiles.Files([]string{""}) {
+	for _, f := range taskFiles.Files([]Owner{""}) {
 		if filepath.Dir(f.Path) == filepath.Dir(taskFiles.PathIn("", generalListName, "tasks.json")) {
 			general += fileText(t, f.Path)
 		}
@@ -1388,7 +1389,7 @@ func TestTheSearchKeepsNothingPerViewer(t *testing.T) {
 	restartSearch()
 	finds := func(u string) (own, others int) {
 		for _, d := range retrieve(&Req{user: asUser(u)}, "quillfeather", 50, "", false) {
-			if d.Task.Owner == u {
+			if d.Task.Owner == Owner(u) {
 				own++
 			} else {
 				others++

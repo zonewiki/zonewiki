@@ -631,7 +631,7 @@ func createTaskTool(args jsonObj, base string, user asker) (string, error) {
 	// with users is theirs alone. A task for someone else needs a shared
 	// list (their own is theirs as it is): say which there are rather than
 	// refuse with the write's own words.
-	if data.Has("assignee") && !data.Null("assignee") && inboxOwner(user) != "" {
+	if data.Has("assignee") && !data.Null("assignee") && !inboxOwner(user).Shared() {
 		s, _ := asStr(data["assignee"], "assignee")
 		ref, _ := asStr(data["list"], "list")
 		lists := taskLists(user)

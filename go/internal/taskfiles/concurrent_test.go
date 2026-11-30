@@ -57,7 +57,7 @@ func TestReadersBesideWriters(t *testing.T) {
 		tasks = nil
 		for i := range private {
 			id := fmt.Sprintf("%s-%d", u, i)
-			tasks = append(tasks, task(id, u, ""))
+			tasks = append(tasks, task(id, Owner(u), ""))
 			if u == "anna" {
 				own = append(own, id)
 			}
@@ -203,7 +203,7 @@ func TestReadersBesideWriters(t *testing.T) {
 					s.RecentClosed(asker.User(user), func(x *Task) bool { return x.List == "shop" })
 				case 4:
 					s.Stamp(asker.User(user))
-					s.Word(asker.User(user), []Place{{Owner: "", Every: true}, {Owner: user, Every: true}})
+					s.Word(asker.User(user), []Place{{Owner: "", Every: true}, {Owner: Owner(user), Every: true}})
 					s.ClosedYears(asker.User(user), func(*Task) bool { return true })
 				case 5:
 					// As the search does: every file looked through, nothing copied.

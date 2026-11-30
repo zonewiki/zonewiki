@@ -11,6 +11,7 @@ type (
 	Recurrence   = taskmodel.Recurrence
 	HistoryEntry = taskmodel.HistoryEntry
 	Comment      = taskmodel.Comment
+	Owner        = taskmodel.Owner
 )
 
 // apiTask: a task as the API and the browser get it: as in its file and,

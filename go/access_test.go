@@ -799,8 +799,8 @@ func TestAPlaceNobodyNamedIsNoOnes(t *testing.T) {
 			t.Errorf("without users, %s isn't everyone's", slug)
 		}
 	}
-	for _, owner := range []string{"", "alice", "@dev"} {
-		everyones("without users, the tasks of "+strconv.Quote(owner), ownerPlace(owner))
+	for _, owner := range []Owner{"", "alice", "@dev"} {
+		everyones("without users, the tasks of "+strconv.Quote(owner.String()), ownerPlace(owner))
 		if !canSeeTask(asker{}, &Task{ID: "t1", Owner: owner}) || !canSeeList(asker{}, ListInfo{Name: "l", Owner: owner}) {
 			t.Errorf("without users, the tasks of %q aren't everyone's", owner)
 		}
@@ -954,9 +954,10 @@ func TestWhoWritesAtAPlace(t *testing.T) {
 
 	// Asked beside who sees the place: canWrite and canWriteList are both.
 	for _, c := range []struct {
-		user        asker
-		slug, owner string // a page, and the owner of a list in the same place
-		sees        bool
+		user  asker
+		slug  string // a page
+		owner Owner  // the owner of a list in the same place
+		sees  bool
 	}{
 		{alice, "plans", "", true},
 		{alice, "private/alice/diary", "alice", true},

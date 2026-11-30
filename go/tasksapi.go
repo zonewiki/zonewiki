@@ -600,15 +600,15 @@ func apiImport(w http.ResponseWriter, r *http.Request) error {
 		switch private := jsonobj.True(snap["private"]) && privateFolder(user) != ""; {
 		case intoInbox && privateFolder(user) != "":
 			// Into the Inbox: the importer's own, whatever the file says.
-			t.List, t.Owner, t.Assignee = "", user.Name, ""
+			t.List, t.Owner, t.Assignee = "", taskmodel.UserOwner(user.Name), ""
 		case intoInbox:
-			t.List, t.Owner = "", ""
+			t.List, t.Owner = "", taskmodel.SharedOwner
 		case into == nil:
 			general = placeSnapshot(user, t, snap, lists) || general
 		case private && !into.Private():
 			// A task exported private stays private, wherever it is
 			// imported: in the importer's Inbox.
-			t.List, t.Owner, t.Assignee = "", user.Name, ""
+			t.List, t.Owner, t.Assignee = "", taskmodel.UserOwner(user.Name), ""
 		default:
 			t.List, t.Owner = into.Name, into.Owner
 			if into.Private() {

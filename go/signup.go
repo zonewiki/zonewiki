@@ -22,7 +22,7 @@ import (
 	"sync"
 	"time"
 	"zonewiki/internal/settingsfile"
-	"zonewiki/internal/taskfiles"
+	"zonewiki/internal/taskmodel"
 )
 
 // How long a sign-up link works.
@@ -269,9 +269,9 @@ func userNameHasHistory(name string) bool {
 // a task as its assignee or a follower: what a user is named in that others
 // wrote.
 func namedInTasks(name string) bool {
-	owners := []string{""}
+	owners := []Owner{taskmodel.SharedOwner}
 	for _, g := range knownGroups(settings()) {
-		owners = append(owners, taskfiles.GroupOwner(g))
+		owners = append(owners, taskmodel.GroupOwner(g))
 	}
 	for _, o := range owners {
 		for _, l := range taskFiles.ReadLists(o).Lists {

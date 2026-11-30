@@ -18,6 +18,7 @@ import (
 	"strings"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/taskfiles"
+	"zonewiki/internal/taskmodel"
 
 	"golang.org/x/text/unicode/norm"
 )
@@ -36,18 +37,18 @@ const generalListName = "general"
 type ListInfo struct {
 	Ref     string      // how this user names it: its name, or shared/<name>
 	Name    string      // as its registry has it
-	Owner   string      // whose it is, its place (ownerPlace): "" everyone's, a user's name their private list, "@<group>" a group's
+	Owner   Owner       // whose it is, its place (ownerPlace): everyone's, a user's private list, a group's
 	Params  TasksParams // its settings as an embed's params, with list=<Ref>
 	NoShare bool        // left out in sharing mode
 	Owners  []string    // a shared or group's list's owners (canManageList); none: a list from before owners
 }
 
 // Private: only its owner sees the list and the tasks in it.
-func (l ListInfo) Private() bool { return privateOwner(l.Owner) }
+func (l ListInfo) Private() bool { return l.Owner.Personal() }
 
 // Group: the group whose list it is (its members see it), "" for any other.
 func (l ListInfo) Group() string {
-	g, _ := taskfiles.GroupOf(l.Owner)
+	g, _ := l.Owner.Group()
 	return g
 }
 
@@ -84,9 +85,9 @@ func listRegistries(user asker) (shared, own *taskfiles.Registry, groups []*task
 	}
 	for _, o := range taskFiles.Owners(user) {
 		switch {
-		case o == "":
+		case o.Shared():
 			shared = taskFiles.ReadLists(o)
-		case privateOwner(o):
+		case o.Personal():
 			own = taskFiles.ReadLists(o)
 		default:
 			groups = append(groups, taskFiles.ReadLists(o))
@@ -135,7 +136,7 @@ func groupListNames() map[string]string {
 		return out
 	}
 	for _, g := range knownGroups(settings()) {
-		for _, l := range taskFiles.ReadLists(taskfiles.GroupOwner(g)).Lists {
+		for _, l := range taskFiles.ReadLists(taskmodel.GroupOwner(g)).Lists {
 			out[l.Name] = g
 		}
 	}
@@ -215,11 +216,11 @@ func isInbox(ref string, lists map[string]ListInfo) bool {
 
 // inboxOwner: whose files hold the tasks of user's Inbox: their own with
 // users, the shared ones without.
-func inboxOwner(user asker) string {
+func inboxOwner(user asker) Owner {
 	if privateFolder(user) != "" {
-		return user.Name
+		return taskmodel.UserOwner(user.Name)
 	}
-	return ""
+	return taskmodel.SharedOwner
 }
 
 // inScope: a task belongs to a view: scope is a list's ref (its tasks),
@@ -241,7 +242,7 @@ func inScope(t *Task, scope string, lists map[string]ListInfo) bool {
 // none until they pin one); without users the wiki's (the shared registry).
 func pinnedLists(user asker, lists map[string]ListInfo) []ListInfo {
 	owner := pinOwner(user)
-	if owner == "" && settings().Users != nil || lacksPrivate(user) {
+	if owner.Shared() && settings().Users != nil || lacksPrivate(user) {
 		return nil
 	}
 	var out []ListInfo
@@ -324,11 +325,11 @@ var mineSettingKeys = []string{"view", "group", "limit", "labels"}
 
 // mineOwner: whose registry holds user's settings of My tasks: their own,
 // without users the wiki's.
-func mineOwner(user asker) string {
+func mineOwner(user asker) Owner {
 	if privateFolder(user) != "" {
-		return user.Name
+		return taskmodel.UserOwner(user.Name)
 	}
-	return ""
+	return taskmodel.SharedOwner
 }
 
 // mineRegistry: the registry My tasks' settings and order are in
@@ -641,7 +642,7 @@ func regTaken(reg *taskfiles.Registry, name string, except ...string) bool {
 // see it, whichever groups they are in: that a name is taken is all anyone
 // else learns of a group's list.
 func sharedNameTaken(name string, except ...string) bool {
-	if regTaken(taskFiles.ReadLists(""), name, except...) {
+	if regTaken(taskFiles.ReadLists(taskmodel.SharedOwner), name, except...) {
 		return true
 	}
 	key := listNameKey(name)
@@ -671,11 +672,11 @@ func commitLists(user asker, message string, paths []string) error {
 
 // pinOwner: whose registry holds user's pins: their own with users, else
 // the shared one.
-func pinOwner(user asker) string {
+func pinOwner(user asker) Owner {
 	if privateFolder(user) != "" {
-		return user.Name
+		return taskmodel.UserOwner(user.Name)
 	}
-	return ""
+	return taskmodel.SharedOwner
 }
 
 // cleanGroup: the group a list is to be of, as it is named ("dev" or "@dev";
@@ -715,9 +716,9 @@ func createListOp(user asker, name string, private, pin bool, group, suffix stri
 	if err != nil {
 		return "", err
 	}
-	owner := ""
+	owner := taskmodel.SharedOwner
 	if g != "" {
-		owner = taskfiles.GroupOwner(g)
+		owner = taskmodel.GroupOwner(g)
 	}
 	if private {
 		if privateFolder(user) == "" {
@@ -729,7 +730,7 @@ func createListOp(user asker, name string, private, pin bool, group, suffix stri
 		if lacksPrivate(user) {
 			return "", refuse(noPrivateMsg)
 		}
-		owner = user.Name
+		owner = taskmodel.UserOwner(user.Name)
 	}
 	// The pin is kept with the user's own lists: none for an asker those
 	// aren't there for.
@@ -744,12 +745,12 @@ func createListOp(user asker, name string, private, pin bool, group, suffix stri
 	if err != nil {
 		return "", err
 	}
-	if regTaken(reg, list) || !privateOwner(owner) && sharedNameTaken(list) {
+	if regTaken(reg, list) || !owner.Personal() && sharedNameTaken(list) {
 		return "", refuseAs(refusedExists, "There is a list #"+list+" already")
 	}
 	made := &taskfiles.List{Name: list, Settings: map[string]string{}, Owner: owner}
 	// A shared or group's list belongs to who made it (with users).
-	if !privateOwner(owner) && privateFolder(user) != "" {
+	if !owner.Personal() && privateFolder(user) != "" {
 		made.SetOwners([]string{user.Name})
 	}
 	reg.Lists = append(reg.Lists, made)
@@ -782,7 +783,7 @@ func createListOp(user asker, name string, private, pin bool, group, suffix stri
 // of that name: where a shared task goes that loses its list (with users).
 // Returns the registry's path when it was written, "" when it wasn't.
 func ensureGeneralLocked() (string, error) {
-	reg, err := taskFiles.ReadListsStrict("")
+	reg, err := taskFiles.ReadListsStrict(taskmodel.SharedOwner)
 	if err != nil {
 		return "", err
 	}
@@ -790,11 +791,11 @@ func ensureGeneralLocked() (string, error) {
 		return "", nil
 	}
 	reg.Lists = append(reg.Lists, &taskfiles.List{Name: generalListName, Settings: map[string]string{}})
-	paths, err := taskFiles.WriteListsOf("", reg)
+	paths, err := taskFiles.WriteListsOf(taskmodel.SharedOwner, reg)
 	if err != nil || len(paths) == 0 {
 		return "", err
 	}
-	return taskFiles.ListsPath(""), nil
+	return taskFiles.ListsPath(taskmodel.SharedOwner), nil
 }
 
 // renameRefs: a registry's pins with the refs rename changes renamed;
@@ -891,11 +892,11 @@ func renameListOp(user asker, ref, newName, suffix string, check ...func(pages [
 	defer taskFiles.Unlock()
 	// Whose registries name it: a private list only its owner's, a shared
 	// one everyone's.
-	owners := []string{l.Owner}
+	owners := []Owner{l.Owner}
 	if !l.Private() {
 		owners = taskFiles.EveryOwner()
 	}
-	regs := map[string]*taskfiles.Registry{}
+	regs := map[Owner]*taskfiles.Registry{}
 	for _, o := range owners {
 		if regs[o], err = taskFiles.ReadListsStrict(o); err != nil {
 			return nil, err
@@ -908,11 +909,11 @@ func renameListOp(user asker, ref, newName, suffix string, check ...func(pages [
 	if !l.Private() && sharedNameTaken(name, l.Name) || l.Private() && regTaken(regs[l.Owner], name, l.Name) {
 		return nil, refuseAs(refusedExists, "There is a list #"+name+" already")
 	}
-	// How the text of owner o (their pages, their tasks; "" the shared
-	// ones) names the list before and after: o's own list of a name comes
+	// How the text of owner o (their pages, their tasks; the shared ones
+	// too) names the list before and after: o's own list of a name comes
 	// first for them.
-	renameFor := func(o string) func(string) string {
-		has := func(n string) bool { return o != "" && regs[o] != nil && regs[o].Find(n) != nil }
+	renameFor := func(o Owner) func(string) string {
+		has := func(n string) bool { return !o.Shared() && regs[o] != nil && regs[o].Find(n) != nil }
 		return func(r string) string {
 			switch {
 			case l.Private() && o == l.Owner && r == l.Name:
@@ -1012,7 +1013,7 @@ func renameListOp(user asker, ref, newName, suffix string, check ...func(pages [
 	}
 	if failed == nil {
 		// The list's tasks say its new name: into the folder of that name.
-		written = append(written, taskFiles.FileByListLocked([]string{l.Owner})...)
+		written = append(written, taskFiles.FileByListLocked([]Owner{l.Owner})...)
 	}
 	for _, o := range owners {
 		if failed != nil {
@@ -1061,7 +1062,7 @@ func moveListTasks(user asker, tasks []*Task, from ListInfo, to *ListInfo) int {
 			t.List, owner = to.Name, to.Owner
 		}
 		if t.Owner != owner {
-			if privateOwner(t.Owner) && !privateOwner(owner) {
+			if t.Owner.Personal() && !owner.Personal() {
 				sharedBy(t, user.Name, true)
 			}
 			t.Owner = owner
@@ -1139,11 +1140,11 @@ func deleteListOp(user asker, ref, to string, share, wontDo, confirmed bool, suf
 			}
 		}
 	}
-	owners := []string{l.Owner}
+	owners := []Owner{l.Owner}
 	if !l.Private() {
 		owners = taskFiles.EveryOwner()
 	}
-	regs := map[string]*taskfiles.Registry{}
+	regs := map[Owner]*taskfiles.Registry{}
 	for _, o := range owners {
 		if regs[o], err = taskFiles.ReadListsStrict(o); err != nil {
 			return 0, err
@@ -1167,7 +1168,7 @@ func deleteListOp(user asker, ref, to string, share, wontDo, confirmed bool, suf
 	n := moveListTasks(user, slices.Concat(active, closed), l, target)
 	var paths []string
 	for _, o := range owners {
-		own := o != "" && regs[o].Find(l.Name) != nil // their own list of the name: the plain name is that one
+		own := !o.Shared() && regs[o].Find(l.Name) != nil // their own list of the name: the plain name is that one
 		gone := dropRefs(regs[o], func(r string) bool {
 			if l.Private() {
 				return r == l.Name
@@ -1186,7 +1187,7 @@ func deleteListOp(user asker, ref, to string, share, wontDo, confirmed bool, suf
 	if err := taskFiles.WriteBothLocked(user, active, closed, "Delete list #"+l.Name+suffix, nonEmpty(paths)...); err != nil {
 		return n, err
 	}
-	listFollowsMoved(l.Owner, l.Name, "", "") // nobody follows what is gone
+	listFollowsMoved(l.Owner, l.Name, taskmodel.SharedOwner, "") // nobody follows what is gone
 	return n, nil
 }
 
@@ -1198,9 +1199,9 @@ func shareListOp(user asker, ref, group, suffix string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	to := ""
+	to := taskmodel.SharedOwner
 	if g != "" {
-		to = taskfiles.GroupOwner(g)
+		to = taskmodel.GroupOwner(g)
 	}
 	taskFiles.Lock()
 	defer taskFiles.Unlock()
@@ -1212,7 +1213,7 @@ func shareListOp(user asker, ref, group, suffix string) (string, error) {
 	if !l.Private() {
 		return "", refuseAs(refusedUnchanged, "#"+l.Name+" is shared already")
 	}
-	own, err := taskFiles.ReadListsStrict(user.Name)
+	own, err := taskFiles.ReadListsStrict(taskmodel.UserOwner(user.Name))
 	if err != nil {
 		return "", err
 	}
@@ -1238,7 +1239,7 @@ func shareListOp(user asker, ref, group, suffix string) (string, error) {
 	dest := ListInfo{Name: l.Name, Owner: to}
 	moveListTasks(user, slices.Concat(active, closed), l, &dest)
 	var paths []string
-	for o, reg := range map[string]*taskfiles.Registry{to: shared, user.Name: own} {
+	for o, reg := range map[Owner]*taskfiles.Registry{to: shared, taskmodel.UserOwner(user.Name): own} {
 		path, err := taskFiles.WriteListsLocked(user, o, reg)
 		if err != nil {
 			return "", err
@@ -1342,8 +1343,8 @@ func pinOrderOp(user asker, refs []string) error {
 
 // placeWords: a list's place as a commit or a message says it: "everyone",
 // "the group dev".
-func placeWords(owner string) string {
-	if g, ok := taskfiles.GroupOf(owner); ok {
+func placeWords(owner Owner) string {
+	if g, ok := owner.Group(); ok {
 		return "the group " + g
 	}
 	return "everyone"
@@ -1370,9 +1371,9 @@ func setListPlaceOp(user asker, ref, group string, confirmed bool) error {
 	if err != nil {
 		return err
 	}
-	to := ""
+	to := taskmodel.SharedOwner
 	if g != "" {
-		to = taskfiles.GroupOwner(g)
+		to = taskmodel.GroupOwner(g)
 	}
 	if to == l.Owner {
 		return refuseAs(refusedUnchanged, "#"+l.Name+" is "+placeWords(to)+"'s already")
@@ -1405,8 +1406,8 @@ func setListPlaceOp(user asker, ref, group string, confirmed bool) error {
 	dest.Lists = append(dest.Lists, entry)
 	moveListTasks(user, slices.Concat(active, closed), l, &ListInfo{Name: l.Name, Owner: to})
 	var paths []string
-	for _, o := range []string{l.Owner, to} {
-		reg := map[string]*taskfiles.Registry{l.Owner: from, to: dest}[o]
+	for _, o := range []Owner{l.Owner, to} {
+		reg := map[Owner]*taskfiles.Registry{l.Owner: from, to: dest}[o]
 		path, err := taskFiles.WriteListsLocked(user, o, reg)
 		if err != nil {
 			return err
@@ -1424,13 +1425,13 @@ func setListPlaceOp(user asker, ref, group string, confirmed bool) error {
 // doesn't see the place to (an owner, ownerPlace), and those people, A–Z:
 // what a list moved there, or tasks moved into a list there, would leave
 // counting as no one's (assigneeGone).
-func assignedOutside(tasks []*Task, to string) (n int, names []string) {
+func assignedOutside(tasks []*Task, to Owner) (n int, names []string) {
 	p := ownerPlace(to)
 	if p.shared() {
 		return 0, nil
 	}
 	for _, t := range tasks {
-		if t.IsOpen() && !privateOwner(t.Owner) && t.Assignee != "" && !p.sees(asUser(t.Assignee)) {
+		if t.IsOpen() && !t.Owner.Personal() && t.Assignee != "" && !p.sees(asUser(t.Assignee)) {
 			if n++; !slices.Contains(names, t.Assignee) {
 				names = append(names, t.Assignee)
 			}

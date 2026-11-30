@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/asker"
+	"zonewiki/internal/taskmodel"
 )
 
 // groupsStore: alice, bob and carol; alice and carol are in the group ops,
@@ -20,7 +21,7 @@ func groupsStore(t *testing.T) *fixture {
 		}
 		return nil
 	}
-	ops := GroupOwner("ops")
+	ops := taskmodel.GroupOwner("ops")
 	f.Lock()
 	if _, err := f.WriteListsLocked(asker.User("alice"), "", &Registry{Lists: []*List{{Name: "team"}}}); err != nil {
 		t.Fatal(err)
@@ -31,7 +32,11 @@ func groupsStore(t *testing.T) *fixture {
 		t.Fatal(err)
 	}
 	f.Unlock()
-	in := func(id, owner, list, closedAt string) *Task { x := task(id, owner, closedAt); x.List = list; return x }
+	in := func(id string, owner Owner, list, closedAt string) *Task {
+		x := task(id, owner, closedAt)
+		x.List = list
+		return x
+	}
 	f.write(t, "alice", []*Task{in("h1", ops, "hiring", ""), in("t1", "", "team", ""), in("n1", "", "", "")},
 		[]*Task{in("h2", ops, "hiring", "2026-06-01T10:00"), in("h3", ops, "hiring", "2026-03-02T10:00")}, "Set up")
 	return f
@@ -41,13 +46,13 @@ func groupsStore(t *testing.T) *fixture {
 // read as an owner of their own: "@ops".
 func TestAGroupsTasksAreKeptInItsFolder(t *testing.T) {
 	f := groupsStore(t)
-	if g, ok := GroupOf("@ops"); !ok || g != "ops" {
-		t.Errorf("GroupOf: %q %v", g, ok)
+	if g, ok := Owner("@ops").Group(); !ok || g != "ops" {
+		t.Errorf("Owner.Group: %q %v", g, ok)
 	}
-	if _, ok := GroupOf(""); ok {
+	if _, ok := Owner("").Group(); ok {
 		t.Error("the shared files are a group's")
 	}
-	if g, ok := GroupOf("alice"); ok || g != "" {
+	if g, ok := Owner("alice").Group(); ok || g != "" {
 		t.Error("a user's files are a group's")
 	}
 	if !strings.Contains(f.text(t, "groups/ops/_tasks/lists.json"), `{"name": "hiring", "view": "open", "owners": ["alice"]}`) {
@@ -62,7 +67,7 @@ func TestAGroupsTasksAreKeptInItsFolder(t *testing.T) {
 	if got := f.ids(t, "groups/ops/_tasks/lists/hiring/closed-2026-03.json"); !slices.Equal(got, []string{"h3"}) {
 		t.Errorf("its archive: %v", got)
 	}
-	if got := f.ReadLists(GroupOwner("ops")).Find("hiring"); got == nil || got.Owner != "@ops" {
+	if got := f.ReadLists(taskmodel.GroupOwner("ops")).Find("hiring"); got == nil || got.Owner != "@ops" {
 		t.Errorf("read back: %+v", got)
 	}
 }
@@ -72,19 +77,19 @@ func TestAGroupsTasksAreKeptInItsFolder(t *testing.T) {
 // them.
 func TestOnlyAGroupsMembersReadItsTasks(t *testing.T) {
 	f := groupsStore(t)
-	if got := f.Owners(asker.User("carol")); !slices.Equal(got, []string{"", "carol", "@ops"}) {
+	if got := f.Owners(asker.User("carol")); !slices.Equal(got, []Owner{"", "carol", "@ops"}) {
 		t.Errorf("carol's owners: %v", got)
 	}
-	if got := f.Owners(asker.User("bob")); !slices.Equal(got, []string{"", "bob"}) {
+	if got := f.Owners(asker.User("bob")); !slices.Equal(got, []Owner{"", "bob"}) {
 		t.Errorf("bob's owners: %v", got)
 	}
-	if got := f.EveryOwner(); !slices.Equal(got, []string{"", "alice", "bob", "carol", "@ops"}) {
+	if got := f.EveryOwner(); !slices.Equal(got, []Owner{"", "alice", "bob", "carol", "@ops"}) {
 		t.Errorf("every owner: %v", got)
 	}
 	open := func(user string) []string {
 		out := []string{}
 		for _, t := range f.Open(asker.User(user)) {
-			out = append(out, t.ID+":"+t.Owner)
+			out = append(out, t.ID+":"+string(t.Owner))
 		}
 		slices.Sort(out)
 		return out

@@ -601,7 +601,7 @@ func mcpListsText(user asker) string {
 		lines = append(lines, "- "+ref+" ("+strings.Join(facts, "; ")+")")
 	}
 	inbox := "a new task without a list is in the Inbox"
-	if inboxOwner(user) != "" {
+	if !inboxOwner(user).Shared() {
 		inbox = "a new task without a list is in the user's Inbox, which only they see; a shared list's tasks everyone sees"
 	}
 	return "\n\nTask lists (a task is in one list, its list, not a tag; " + inbox + "):\n" + strings.Join(lines, "\n")

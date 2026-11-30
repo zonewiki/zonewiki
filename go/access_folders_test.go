@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/taskmodel"
 )
 
 // Where the users' and the groups' folders are is asked of access.go
@@ -109,13 +110,13 @@ func TestTheTaskStoreKeepsEachOwnerWhereItDid(t *testing.T) {
 			settings().Users = nil
 		}
 		for _, owner := range owners {
-			if got, want := taskFiles.Dir(owner), wasDir(owner); got != want {
+			if got, want := taskFiles.Dir(taskmodel.ParseOwner(owner)), wasDir(owner); got != want {
 				t.Errorf("users %v, %q: %s, was %s", users, owner, got, want)
 			}
 		}
 		for _, rel := range rels {
 			got, ok := taskFiles.FileOwner(rel)
-			if want, wok := wasOwner(rel); got != want || ok != wok {
+			if want, wok := wasOwner(rel); got.String() != want || ok != wok {
 				t.Errorf("users %v, %s: %q %v, was %q %v", users, rel, got, ok, want, wok)
 			}
 		}
@@ -247,14 +248,15 @@ func TestAGroupsHomeIsLinkedByItsRoute(t *testing.T) {
 // The task store's folders, as Zonewiki tells it (ownerFolder, folderOwner),
 // for each folder the store's own TestFileOwner asks about.
 func TestTheTaskStoresFolders(t *testing.T) {
-	for owner, want := range map[string]string{"": "", "alice": "private/alice", "@dev": "groups/dev", "@": "private/@", "@@dev": "groups/@dev"} {
+	for owner, want := range map[Owner]string{"": "", "alice": "private/alice", "@dev": "groups/dev", "@": "private/@", "@@dev": "groups/@dev"} {
 		if got := ownerFolder(owner); got != want {
 			t.Errorf("ownerFolder(%q): %q, want %q", owner, got, want)
 		}
 	}
 	for _, c := range []struct {
-		folder, owner string
-		ok            bool
+		folder string
+		owner  Owner
+		ok     bool
 	}{
 		{"private/alice", "alice", true},
 		{"groups/dev", "@dev", true},

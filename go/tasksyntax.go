@@ -411,7 +411,7 @@ func assigneeIs(t *Task, word string, user asker) bool {
 	case "none":
 		return !t.Private() && (t.Assignee == "" || assigneeGone(t))
 	case "me":
-		return user.Name != "" && (t.Assignee == user.Name || t.Owner == user.Name)
+		return user.Name != "" && (t.Assignee == user.Name || t.Owner == taskmodel.UserOwner(user.Name))
 	}
 	return t.Assignee == word
 }

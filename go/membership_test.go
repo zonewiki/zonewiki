@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/taskfiles"
+	"zonewiki/internal/taskmodel"
 )
 
 // membersWiki: a wiki whose users are in groups every way there is: alice
@@ -187,24 +188,24 @@ func TestTheQuestionsOfAPlaceAgreeWithMember(t *testing.T) {
 			// The owners whose task files the store reads for them: the shared
 			// ones, their own, their groups' (Zonewiki itself, as the store's
 			// every reader, is told every group there is).
-			want := []string{""}
+			want := []Owner{""}
 			if user.Name == visitor {
 				want = nil
 			}
 			if own {
-				want = append(want, user.Name)
+				want = append(want, taskmodel.UserOwner(user.Name))
 			}
 			for _, g := range groups {
-				want = append(want, taskfiles.GroupOwner(g))
+				want = append(want, taskmodel.GroupOwner(g))
 			}
 			if user.Name == taskfiles.Everyone.Name && users {
-				want = []string{"", user.Name, "@design", "@dev", "@old", "@ops", "@product"}
+				want = []Owner{"", taskmodel.UserOwner(user.Name), "@design", "@dev", "@old", "@ops", "@product"}
 			}
 			if got := taskFiles.Owners(user); !slices.Equal(got, want) {
 				t.Errorf("users %v, %s: the store reads %q, want %q", users, name, got, want)
 			}
 			// A list and a task are seen by who is in their owner's place, but a visitor.
-			for _, owner := range []string{"", "alice", "bob", "@dev", "@product", "@old", "@No Group"} {
+			for _, owner := range []Owner{"", "alice", "bob", "@dev", "@product", "@old", "@No Group"} {
 				in := user.Name != visitor && ownerPlace(owner).member(user).in()
 				if canSeeList(user, ListInfo{Name: "l", Owner: owner}) != in || canSeeTask(user, &Task{ID: "x", Owner: owner}) != in {
 					t.Errorf("users %v, %s: the list and task of %q, in their place %v", users, name, owner, in)
@@ -236,7 +237,7 @@ func TestTheQuestionsOfAPlaceAgreeWithMember(t *testing.T) {
 				}
 			}
 			if c.p.forMembers() {
-				if got := listMembers(ListInfo{Name: "l", Owner: taskfiles.GroupOwner(c.name)}); !slices.Equal(got, placeSeers(ownerPlace(taskfiles.GroupOwner(c.name)))) {
+				if got := listMembers(ListInfo{Name: "l", Owner: taskmodel.GroupOwner(c.name)}); !slices.Equal(got, placeSeers(ownerPlace(taskmodel.GroupOwner(c.name)))) {
 					t.Errorf("users %v, %s: listMembers %v", users, c.name, got)
 				}
 			}

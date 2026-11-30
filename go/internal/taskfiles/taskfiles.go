@@ -5,8 +5,8 @@
 // closed.json: this month's closed; closed-YYYY-MM.json: an earlier
 // month's), a user's private ones in the same files under
 // private/<user>/_tasks/: private because they lie in their folder, like
-// their pages. A task's file says whose it is (Task.Owner, "" the shared
-// ones), and a write files it there.
+// their pages. A task's file says whose it is (Task.Owner: the shared
+// owner, a user's, a group's), and a write files it there.
 //
 // Each list has its files in a folder of its own, lists/<name>/ in its
 // owner's _tasks/ (the same three kinds of file); the tasks in no list (an
@@ -43,6 +43,10 @@ import (
 
 type Task = taskmodel.Task
 
+// Owner: whose tasks and lists are (package taskmodel's), which says
+// which folder holds their files (Dir).
+type Owner = taskmodel.Owner
+
 // DirName is the tasks' folder, in the wiki and in a user's private folder.
 const DirName = "_tasks"
 
@@ -55,14 +59,15 @@ type Store struct {
 	// Root: the wiki's folder.
 	Root func() string
 	// Folder: the folder owner's task files are kept in (slash-separated,
-	// relative to Root; Dir is its DirName): "" for the shared ones (owner
-	// ""), a user's own folder, a group's (owner "@<group>", GroupOwner).
+	// relative to Root; Dir is its DirName): "" for the shared ones
+	// (taskmodel.SharedOwner), a user's own folder, a group's
+	// (taskmodel.GroupOwner).
 	// Where a task is kept is who sees it, as for a page, so where that is
 	// is the wiki's to say, not the store's.
-	Folder func(owner string) string
+	Folder func(owner Owner) string
 	// FolderOwner: whose files a folder (two names, slash-separated, as
 	// Folder gives them) holds, Folder read back; false for any other.
-	FolderOwner func(folder string) (owner string, ok bool)
+	FolderOwner func(folder string) (owner Owner, ok bool)
 	// Users: the users who may have task files of their own, sorted; none
 	// without users.
 	Users func() []string
@@ -209,49 +214,36 @@ func (s *Store) Release() {
 // ---- where the files are ----
 
 // Dir: the folder of owner's task files: _tasks/ in owner's Folder (the
-// wiki itself for the shared tasks, owner ""), such as
-// private/<owner>/_tasks/ for a user's private ones and
-// groups/<group>/_tasks/ for a group's (owner "@<group>", GroupOwner).
+// wiki itself for the shared tasks, taskmodel.SharedOwner), such as
+// private/<user>/_tasks/ for a user's private ones (taskmodel.UserOwner)
+// and groups/<group>/_tasks/ for a group's (taskmodel.GroupOwner).
 // Where a task is kept is who sees it, as for a page: the place's folder.
-func (s *Store) Dir(owner string) string {
+func (s *Store) Dir(owner Owner) string {
 	return filepath.Join(s.Root(), s.Folder(owner), DirName)
 }
 
 // FileOwner: whose task file rel is (slash-separated, relative to Root, as
 // git names it): a file of open or closed tasks (tasks.json, closed.json,
 // closed-YYYY-MM.json) in an owner's _tasks/ folder or in
-// a list's folder there; "" the shared ones, a user's name, "@<group>" a
-// group's (Dir's places). False for any other file: a registry
-// (lists.json), a task's files, a page.
-func (s *Store) FileOwner(rel string) (owner string, ok bool) {
+// a list's folder there: the shared owner, a user's, a group's (Dir's
+// places). False for any other file: a registry (lists.json), a task's
+// files, a page.
+func (s *Store) FileOwner(rel string) (owner Owner, ok bool) {
 	parts := strings.Split(rel, "/")
 	name, dir := parts[len(parts)-1], parts[:len(parts)-1]
 	if name != "tasks.json" && name != "closed.json" && !archiveNameRE.MatchString(name) {
-		return "", false
+		return taskmodel.SharedOwner, false
 	}
 	if n := len(dir); n >= 3 && dir[n-2] == ListsDirName && dir[n-3] == DirName && listDirRE.MatchString(dir[n-1]) {
 		dir = dir[:n-2]
 	}
 	switch {
 	case len(dir) == 1 && dir[0] == DirName:
-		return "", true
+		return taskmodel.SharedOwner, true
 	case len(dir) == 3 && dir[2] == DirName:
 		return s.FolderOwner(dir[0] + "/" + dir[1])
 	}
-	return "", false
-}
-
-// GroupOwner: a group's lists and tasks as an owner: "@dev" (no user's name
-// starts with @).
-func GroupOwner(group string) string { return "@" + group }
-
-// GroupOf: the group whose owner name this is ("@dev": dev), false for the
-// shared files and a user's.
-func GroupOf(owner string) (string, bool) {
-	if g, ok := strings.CutPrefix(owner, "@"); ok && g != "" {
-		return g, true
-	}
-	return "", false
+	return taskmodel.SharedOwner, false
 }
 
 // ListsDirName: the folder of the lists' folders, in an owner's Dir.
@@ -265,7 +257,7 @@ var listDirRE = regexp.MustCompile(`^[^./\\\x00][^/\\\x00]{0,99}$`)
 
 // dirOf: the folder of the files a task of owner's in list is kept in:
 // the list's own, or owner's Dir for the tasks in no list.
-func (s *Store) dirOf(owner, list string) string {
+func (s *Store) dirOf(owner Owner, list string) string {
 	if list == "" || !listDirRE.MatchString(list) {
 		return s.Dir(owner)
 	}
@@ -282,7 +274,7 @@ var Everyone = asker.Asker{Name: "\x00everyone"}
 // kept**: whose files a user reads and writes is Owners, so a write never
 // touches the files of a place its user doesn't see (but for the places in
 // the manual order, which is one for every task: OthersOpenLocked).
-func (s *Store) dirs(who asker.Asker, owner string) []string {
+func (s *Store) dirs(who asker.Asker, owner Owner) []string {
 	out := []string{s.Dir(owner)}
 	entries, _ := os.ReadDir(filepath.Join(s.Dir(owner), ListsDirName))
 	for _, e := range entries {
@@ -302,19 +294,21 @@ func closedIn(dir string) string          { return filepath.Join(dir, "closed.js
 func archiveIn(dir, period string) string { return filepath.Join(dir, "closed-"+period+".json") }
 
 // OpenPath: the open tasks of owner's that are in no list (the Inbox's).
-func (s *Store) OpenPath(owner string) string { return openIn(s.Dir(owner)) }
+func (s *Store) OpenPath(owner Owner) string { return openIn(s.Dir(owner)) }
 
 // ClosedPath, ArchivePath: the same of their closed ones: this month's, and
 // a month's archive. PathIn: one of those files' names in the folder of
 // owner's list.
-func (s *Store) ClosedPath(owner string) string          { return closedIn(s.Dir(owner)) }
-func (s *Store) ArchivePath(owner, period string) string { return archiveIn(s.Dir(owner), period) }
-func (s *Store) PathIn(owner, list, file string) string {
+func (s *Store) ClosedPath(owner Owner) string { return closedIn(s.Dir(owner)) }
+func (s *Store) ArchivePath(owner Owner, period string) string {
+	return archiveIn(s.Dir(owner), period)
+}
+func (s *Store) PathIn(owner Owner, list, file string) string {
 	return filepath.Join(s.dirOf(owner, list), file)
 }
 
 // Archives: every archive of owner's, of every folder.
-func (s *Store) Archives(owner string) []string { return s.archives(Everyone, owner) }
+func (s *Store) Archives(owner Owner) []string { return s.archives(Everyone, owner) }
 
 // An archive's name: closed-YYYY-MM.json, a month's. The year is the
 // first group.
@@ -337,7 +331,7 @@ func archivesIn(dir string) []string {
 }
 
 // archives: every archive of owner's, of every folder.
-func (s *Store) archives(who asker.Asker, owner string) []string {
+func (s *Store) archives(who asker.Asker, owner Owner) []string {
 	var out []string
 	for _, d := range s.dirs(who, owner) {
 		out = append(out, archivesIn(d)...)
@@ -345,12 +339,15 @@ func (s *Store) archives(who asker.Asker, owner string) []string {
 	return out
 }
 
-// File: a task file and whose it is ("" the shared ones).
-type File struct{ Path, Owner string }
+// File: a task file and whose it is.
+type File struct {
+	Path  string
+	Owner Owner
+}
 
 // Files: every task file of owners, of every folder: open, closed,
 // archives.
-func (s *Store) Files(owners []string) []File {
+func (s *Store) Files(owners []Owner) []File {
 	var out []File
 	for _, o := range owners {
 		for _, d := range s.dirs(Everyone, o) {
@@ -382,7 +379,7 @@ func unique(tasks []*Task) []*Task {
 // openOf, closedOf, archivedOf: owner's open tasks, their closed ones of
 // the current files, and their archived ones, of every folder. strict: for
 // a write, where a file that is there but unreadable is ErrCorrupt.
-func (s *Store) openOf(who asker.Asker, owner string, strict bool) ([]*Task, error) {
+func (s *Store) openOf(who asker.Asker, owner Owner, strict bool) ([]*Task, error) {
 	tasks, err := s.readEach(who, owner, strict, func(dir string) []string { return []string{openIn(dir)} })
 	// In the order they were made, as one file kept them (a new task is
 	// its file's last): what shows tasks newest first goes by this order
@@ -390,13 +387,13 @@ func (s *Store) openOf(who asker.Asker, owner string, strict bool) ([]*Task, err
 	slices.SortStableFunc(tasks, func(a, b *Task) int { return cmp.Compare(a.CreatedAt, b.CreatedAt) })
 	return tasks, err
 }
-func (s *Store) closedOf(who asker.Asker, owner string, strict bool) ([]*Task, error) {
+func (s *Store) closedOf(who asker.Asker, owner Owner, strict bool) ([]*Task, error) {
 	return s.readEach(who, owner, strict, func(dir string) []string { return []string{closedIn(dir)} })
 }
-func (s *Store) archivedOf(who asker.Asker, owner string, strict bool) ([]*Task, error) {
+func (s *Store) archivedOf(who asker.Asker, owner Owner, strict bool) ([]*Task, error) {
 	return s.readEach(who, owner, strict, archivesIn)
 }
-func (s *Store) readEach(who asker.Asker, owner string, strict bool, files func(dir string) []string) ([]*Task, error) {
+func (s *Store) readEach(who asker.Asker, owner Owner, strict bool, files func(dir string) []string) ([]*Task, error) {
 	return s.readFiles(who, owner, strict, files)
 }
 
@@ -404,7 +401,7 @@ func (s *Store) readEach(who asker.Asker, owner string, strict bool, files func(
 // (dirs), each once; strict: a file that is there but unreadable is
 // ErrCorrupt. Every task in a folder of owner's is seen by who sees owner's
 // place: who sees a task is where it is kept.
-func (s *Store) readFiles(who asker.Asker, owner string, strict bool, files func(dir string) []string) ([]*Task, error) {
+func (s *Store) readFiles(who asker.Asker, owner Owner, strict bool, files func(dir string) []string) ([]*Task, error) {
 	tasks := []*Task{}
 	for _, d := range s.dirs(who, owner) {
 		for _, p := range files(d) {
@@ -427,38 +424,42 @@ func (s *Store) readFiles(who asker.Asker, owner string, strict bool, files func
 
 // Owners: whose task files user reads and writes: the shared ones and,
 // with users, their own and those of the groups they are in.
-func (s *Store) Owners(user asker.Asker) []string {
+func (s *Store) Owners(user asker.Asker) []Owner {
 	if s.NoTasks != nil && s.NoTasks(user) {
 		return nil
 	}
-	out := []string{""}
+	out := []Owner{taskmodel.SharedOwner}
 	if s.Private(user) {
-		out = append(out, user.Name)
+		out = append(out, taskmodel.UserOwner(user.Name))
 	}
 	return append(out, s.groupOwners(user)...)
 }
 
-// groupOwners: the owner names of the groups user reads and writes.
-func (s *Store) groupOwners(user asker.Asker) []string {
+// groupOwners: the owners of the groups user reads and writes.
+func (s *Store) groupOwners(user asker.Asker) []Owner {
 	if s.Groups == nil {
 		return nil
 	}
-	var out []string
+	var out []Owner
 	for _, g := range s.Groups(user) {
-		out = append(out, GroupOwner(g))
+		out = append(out, taskmodel.GroupOwner(g))
 	}
 	return out
 }
 
 // EveryOwner: the owners of every task list, for what is done over all of
 // them (the yearly archive, a rename's links, the search index).
-func (s *Store) EveryOwner() []string {
-	return append(append([]string{""}, s.Users()...), s.groupOwners(Everyone)...)
+func (s *Store) EveryOwner() []Owner {
+	out := []Owner{taskmodel.SharedOwner}
+	for _, u := range s.Users() {
+		out = append(out, taskmodel.UserOwner(u))
+	}
+	return append(out, s.groupOwners(Everyone)...)
 }
 
 // eachOwner: the tasks list gives for each of owners, marked as theirs
 // (Task.Owner), in that order.
-func eachOwner(owners []string, list func(owner string) []*Task) []*Task {
+func eachOwner(owners []Owner, list func(owner Owner) []*Task) []*Task {
 	out := []*Task{}
 	for _, o := range owners {
 		for _, t := range list(o) {
@@ -624,7 +625,7 @@ func writeTasks(path string, tasks []*Task, text string) error {
 		kept := make([]*Task, len(tasks))
 		for i, t := range tasks {
 			kept[i] = t.Clone()
-			kept[i].Owner = ""
+			kept[i].Owner = taskmodel.SharedOwner
 		}
 		parsed.files[path] = parsedFile{info: info, tasks: kept, ok: true, used: time.Now()}
 	}
@@ -688,8 +689,9 @@ func changed(path string) {
 // Place: tasks a view holds: owner's in one list ("" none: an Inbox), or
 // with Every all of owner's.
 type Place struct {
-	Owner, List string
-	Every       bool
+	Owner Owner
+	List  string
+	Every bool
 }
 
 // Word: a word that is another one after any write of a task file of
@@ -805,7 +807,7 @@ func (s *Store) currentMonth() string { return s.Now().Format("2006-01") }
 // ReadOpenStrict: the open tasks user sees, read for a write.
 func (s *Store) ReadOpenStrict(user asker.Asker) ([]*Task, error) {
 	var err error
-	tasks := eachOwner(s.Owners(user), func(o string) []*Task {
+	tasks := eachOwner(s.Owners(user), func(o Owner) []*Task {
 		l, e := s.openOf(user, o, true)
 		err = cmp.Or(err, e)
 		return l
@@ -825,13 +827,13 @@ func (s *Store) readClosed(user asker.Asker) []*Task {
 }
 
 // readArchived: the archived tasks (earlier months') of owners, as who sees them.
-func (s *Store) readArchived(who asker.Asker, owners []string) []*Task {
+func (s *Store) readArchived(who asker.Asker, owners []Owner) []*Task {
 	return eachOwner(owners, s.lenient(who, s.archivedOf))
 }
 
 // lenient: read as a reader takes it: what can't be read is no task.
-func (s *Store) lenient(who asker.Asker, read func(who asker.Asker, owner string, strict bool) ([]*Task, error)) func(string) []*Task {
-	return func(owner string) []*Task {
+func (s *Store) lenient(who asker.Asker, read func(who asker.Asker, owner Owner, strict bool) ([]*Task, error)) func(Owner) []*Task {
+	return func(owner Owner) []*Task {
 		tasks, _ := read(who, owner, false)
 		return tasks
 	}
@@ -839,7 +841,7 @@ func (s *Store) lenient(who asker.Asker, read func(who asker.Asker, owner string
 
 // OpenOf: owner's open tasks, read without the lock (the user commands,
 // which have no running Zonewiki).
-func (s *Store) OpenOf(owner string) []*Task { return s.lenient(Everyone, s.openOf)(owner) }
+func (s *Store) OpenOf(owner Owner) []*Task { return s.lenient(Everyone, s.openOf)(owner) }
 
 // Open: the open tasks user sees, under the lock: a task made private or
 // shared moves between two files, and a read between their writes would
@@ -919,7 +921,7 @@ func (s *Store) ClosedInYear(user asker.Asker, year string) []*Task {
 	// The current file (this month's, and what has no usable date) and the
 	// year's archives.
 	tasks := s.readClosed(user)
-	tasks = append(tasks, eachOwner(s.Owners(user), func(o string) []*Task {
+	tasks = append(tasks, eachOwner(s.Owners(user), func(o Owner) []*Task {
 		l, _ := s.readFiles(user, o, false, func(dir string) []string {
 			return slices.DeleteFunc(archivesIn(dir), func(p string) bool { return archiveYear(p) != year })
 		})
@@ -966,7 +968,7 @@ func (s *Store) ClosedYears(user asker.Asker, in func(*Task) bool) []string {
 
 // readClosedAllStrict: every closed task of owner's, the archives
 // first, for a write (writeClosed files each by month again).
-func (s *Store) readClosedAllStrict(who asker.Asker, owner string) ([]*Task, error) {
+func (s *Store) readClosedAllStrict(who asker.Asker, owner Owner) ([]*Task, error) {
 	tasks, err := s.archivedOf(who, owner, true)
 	if err != nil {
 		return nil, err
@@ -980,7 +982,7 @@ func (s *Store) readClosedAllStrict(who asker.Asker, owner string) ([]*Task, err
 
 // readOwnerStrict: owner's open tasks and every closed one, read for a
 // write (ErrCorrupt when a file is unreadable), marked as owner's.
-func (s *Store) readOwnerStrict(who asker.Asker, owner string) (active, closed []*Task, err error) {
+func (s *Store) readOwnerStrict(who asker.Asker, owner Owner) (active, closed []*Task, err error) {
 	if active, err = s.openOf(who, owner, true); err != nil {
 		return nil, nil, err
 	}
@@ -1045,7 +1047,10 @@ func (s *Store) ReadTasksForWriteLocked(user asker.Asker, ids map[string]bool) (
 	// Closed ones: this month's files first, then the archives, the
 	// newest first (what is changed is mostly what was closed lately),
 	// until each task is found.
-	type file struct{ path, owner string }
+	type file struct {
+		path  string
+		owner Owner
+	}
 	var current, archives []file
 	for _, o := range s.Owners(user) {
 		for _, d := range s.dirs(user, o) {
@@ -1090,7 +1095,7 @@ func (s *Store) unfiled(user asker.Asker) bool { return s.unfiledOf(user, s.Owne
 // reading the archives.
 func (s *Store) Unfiled() bool { return s.unfiledOf(Everyone, s.EveryOwner()) }
 
-func (s *Store) unfiledOf(who asker.Asker, owners []string) bool {
+func (s *Store) unfiledOf(who asker.Asker, owners []Owner) bool {
 	current := s.currentMonth()
 	for _, o := range owners {
 		for _, d := range s.dirs(who, o) {
@@ -1107,9 +1112,9 @@ func (s *Store) unfiledOf(who asker.Asker, owners []string) bool {
 // ---- the manual order, which is one for every owner's tasks ----
 
 // others: the owners whose task files user doesn't read.
-func (s *Store) otherOwners(user asker.Asker) []string {
+func (s *Store) otherOwners(user asker.Asker) []Owner {
 	mine := s.Owners(user)
-	var owners []string
+	var owners []Owner
 	for _, o := range s.EveryOwner() {
 		if !slices.Contains(mine, o) {
 			owners = append(owners, o)
@@ -1151,7 +1156,7 @@ func (s *Store) OthersOrderEnds(user asker.Asker) (lo, hi float64, any bool) {
 // changed, and nothing of them shown. An owner whose files can't be read
 // is left out: their tasks stay as they are.
 func (s *Store) OthersOpenLocked(user asker.Asker) []*Task {
-	return eachOwner(s.otherOwners(user), func(o string) []*Task {
+	return eachOwner(s.otherOwners(user), func(o Owner) []*Task {
 		tasks, err := s.openOf(Everyone, o, true)
 		if err != nil {
 			return nil
@@ -1173,8 +1178,8 @@ func (s *Store) writeOthers() error {
 	if s.others == nil {
 		return nil
 	}
-	by := map[string][]*Task{}
-	var owners []string
+	by := map[Owner][]*Task{}
+	var owners []Owner
 	for _, t := range s.others {
 		if _, ok := by[t.Owner]; !ok {
 			owners = append(owners, t.Owner)
@@ -1200,14 +1205,14 @@ func (s *Store) writeOthers() error {
 // byOwner: tasks split by their owner, each of user's owners present (one
 // whose last task left still gets its file written); a task of someone
 // else's is refused: it can't have been read for user.
-func (s *Store) byOwner(user asker.Asker, tasks []*Task) (map[string][]*Task, error) {
-	out := map[string][]*Task{}
+func (s *Store) byOwner(user asker.Asker, tasks []*Task) (map[Owner][]*Task, error) {
+	out := map[Owner][]*Task{}
 	for _, o := range s.Owners(user) {
 		out[o] = []*Task{}
 	}
 	for _, t := range tasks {
 		if _, ok := out[t.Owner]; !ok {
-			return nil, errors.New("tasks: a task of " + t.Owner + "'s in a write by " + user.Name)
+			return nil, errors.New("tasks: a task of " + t.Owner.String() + "'s in a write by " + user.Name)
 		}
 		out[t.Owner] = append(out[t.Owner], t)
 	}
@@ -1219,7 +1224,7 @@ func (s *Store) byOwner(user asker.Asker, tasks []*Task) (map[string][]*Task, er
 // taken away. The folders in the order they are written: those that gain a
 // task first (a list's new folder, a task moved there), so a write that
 // stops halfway leaves a task in two files, never in none; then the others.
-func (s *Store) byDir(who asker.Asker, owner string, tasks []*Task) (order []string, in map[string][]*Task) {
+func (s *Store) byDir(who asker.Asker, owner Owner, tasks []*Task) (order []string, in map[string][]*Task) {
 	in = map[string][]*Task{}
 	have := s.dirs(who, owner)
 	for _, d := range have {
@@ -1277,7 +1282,7 @@ func (s *Store) writeOpenLocked(user asker.Asker, tasks []*Task) ([]string, erro
 // its folder when nothing else is in it; the file of the tasks in no list
 // stays, empty (create: the shared one is written even when it wasn't
 // there, as a user's write does; not what only files tasks where they belong).
-func (s *Store) writeOpenOf(who asker.Asker, owner string, tasks []*Task, reformat, create bool) ([]string, error) {
+func (s *Store) writeOpenOf(who asker.Asker, owner Owner, tasks []*Task, reformat, create bool) ([]string, error) {
 	s.Hold()
 	var changed []string
 	order, in := s.byDir(who, owner, tasks)
@@ -1305,7 +1310,7 @@ func (s *Store) writeOpenOf(who asker.Asker, owner string, tasks []*Task, reform
 		if err != nil {
 			return changed, err
 		}
-		if rerr == nil && string(raw) == text || errors.Is(rerr, os.ErrNotExist) && (owner != "" || !create) && len(in[d]) == 0 {
+		if rerr == nil && string(raw) == text || errors.Is(rerr, os.ErrNotExist) && (!owner.Shared() || !create) && len(in[d]) == 0 {
 			continue
 		}
 		s.note(p, in[d])
@@ -1323,7 +1328,7 @@ func (s *Store) writeOpenOf(who asker.Asker, owner string, tasks []*Task, reform
 // tasks change (with reformat also those in another format). An archive
 // left without a task is removed, and so is a list's closed.json (that of
 // the tasks in no list stays). Returns the paths written and removed, for the commit.
-func (s *Store) writeClosed(who asker.Asker, owner string, closed []*Task, reformat bool) ([]string, error) {
+func (s *Store) writeClosed(who asker.Asker, owner Owner, closed []*Task, reformat bool) ([]string, error) {
 	s.Hold()
 	current := s.currentMonth()
 	var order []string
@@ -1458,7 +1463,7 @@ func (s *Store) WriteBothLocked(user asker.Asker, active, closed []*Task, messag
 	}
 	changed, err := s.writeOpenLocked(user, active)
 	if err == nil {
-		var split map[string][]*Task
+		var split map[Owner][]*Task
 		if split, err = s.byOwner(user, closed); err == nil {
 			for _, o := range s.Owners(user) {
 				more, werr := s.writeClosed(user, o, split[o], false)
@@ -1513,7 +1518,7 @@ func (s *Store) ArchiveOldClosed() {
 // the files they were read from with another list: a list renamed, the
 // shared tasks a start put in #general), and
 // returns the paths written and removed, for that write's commit.
-func (s *Store) FileByListLocked(owners []string) []string {
+func (s *Store) FileByListLocked(owners []Owner) []string {
 	s.Hold()
 	var changed []string
 	for _, o := range owners {
@@ -1563,7 +1568,7 @@ func (s *Store) RecentClosed(user asker.Asker, keep func(*Task) bool) []*Task {
 // lookAt shows fn each task of the file at path, owner's, without copying
 // what the cache keeps: a look-alike of the task whose lists and texts are
 // the cache's own, so fn only reads it (and keeps none of it).
-func lookAt(path, owner string, fn func(*Task)) {
+func lookAt(path string, owner Owner, fn func(*Task)) {
 	tasks, _, ok := peekFile(path)
 	if !ok {
 		return
@@ -1584,7 +1589,10 @@ func lookAt(path, owner string, fn func(*Task)) {
 // of tasks, and it shows fifty.
 func (s *Store) ClosedPage(user asker.Asker, year string, keep func(*Task) bool, limit int, must string) (page []*Task, total int) {
 	current := s.CurrentYear()
-	type found struct{ closedAt, id, path, owner string }
+	type found struct {
+		closedAt, id, path string
+		owner              Owner
+	}
 	var all []found
 	s.view.RLock()
 	defer s.view.RUnlock()
@@ -1634,7 +1642,7 @@ func (s *Store) ClosedPage(user asker.Asker, year string, keep func(*Task) bool,
 // Look shows fn each task of the task file at path, owner's, without a copy
 // (lookAt): for who keeps something of each and not the task (the search's
 // records). False when the file is not there or can't be read.
-func Look(path, owner string, fn func(*Task)) bool {
+func Look(path string, owner Owner, fn func(*Task)) bool {
 	_, _, ok := peekFile(path)
 	if ok {
 		lookAt(path, owner, fn)
@@ -1644,7 +1652,7 @@ func Look(path, owner string, fn func(*Task)) bool {
 
 // TaskIn: the task id of the task file at path, owner's, as a copy; nil
 // when the file doesn't hold it (any more).
-func TaskIn(path, id, owner string) *Task {
+func TaskIn(path, id string, owner Owner) *Task {
 	tasks, _, ok := peekFile(path)
 	if !ok {
 		return nil

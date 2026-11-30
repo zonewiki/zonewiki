@@ -53,10 +53,11 @@ type Task struct {
 	History     []HistoryEntry
 	Comments    []Comment
 	Extra       map[string]json.RawMessage // keys Zonewiki doesn't know, as the file had them
-	// Owner: the user whose private task it is, "" a shared one. Not in
-	// the file: it is whose files the task was read from (tasksDir), and a
-	// write files it there; the API shows it as "private".
-	Owner string
+	// Owner: whose task it is (Owner): everyone's, a user's private one, a
+	// group's. Not in the file: it is whose files the task was read from
+	// (taskfiles.Store.Dir), and a write files it there; the API shows it
+	// as "private".
+	Owner Owner
 }
 
 // Clone: a copy of the task that shares nothing with it that can change.
@@ -342,9 +343,9 @@ func Encode(tasks []*Task) (string, error) {
 // IsOpen: not closed (neither done nor won't do).
 func (t *Task) IsOpen() bool { return t.ClosedAt == "" }
 
-// Private: the task is a user's own (Owner their name), not a shared one:
-// everyone's ("") or a group's ("@<group>").
-func (t *Task) Private() bool { return t.Owner != "" && !strings.HasPrefix(t.Owner, "@") }
+// Private: the task is a user's own, not a shared one: everyone's or a
+// group's (Owner.Private).
+func (t *Task) Private() bool { return t.Owner.Private() }
 
 // Parse: a task list file's tasks; ok false when it isn't a list. An item
 // that isn't an object is left out.

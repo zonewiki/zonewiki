@@ -130,7 +130,7 @@ func placeSnapshot(user asker, t *Task, snap jsonObj, lists map[string]ListInfo)
 	private := jsonobj.True(snap["private"]) && privateFolder(user) != ""
 	name, _ := jsonobj.As[string](snap["list"])
 	name = cleanList(name)
-	t.List, t.Owner = "", ""
+	t.List, t.Owner = "", taskmodel.SharedOwner
 	found := false
 	for _, l := range lists {
 		if name != "" && l.Name == name && l.Private() == private {
@@ -140,7 +140,7 @@ func placeSnapshot(user asker, t *Task, snap jsonObj, lists map[string]ListInfo)
 	switch {
 	case found:
 	case private:
-		t.Owner = user.Name
+		t.Owner = taskmodel.UserOwner(user.Name)
 	case settings().Users != nil:
 		t.List, general = generalListName, true
 	}
@@ -485,7 +485,7 @@ func mentionsOf(text string) []string {
 // shared task: it is news to them (newsFor), and whoever turned it on is
 // mailed (tellMentioned). Not for naming oneself. Returns who was named.
 func logMentions(t *Task, user asker, before, text string) []string {
-	if privateOwner(t.Owner) || user.Name == "" {
+	if t.Owner.Personal() || user.Name == "" {
 		return nil
 	}
 	had := mentionsOf(before)
@@ -835,10 +835,10 @@ func renamedTags(tags []string, old, name string) (out []string, changed bool) {
 }
 
 // renamePageRefs follows a page rename in the tasks: links in task titles
-// and descriptions rewritten (by rewrite, given the files' owner: "" the
-// shared ones), every owner's tasks. Writes the files that changed, doesn't
-// commit: returns them for the rename's commit.
-func renamePageRefs(rewrite func(owner, text string) string) ([]string, error) {
+// and descriptions rewritten (by rewrite, given the files' owner), every
+// owner's tasks. Writes the files that changed, doesn't commit: returns
+// them for the rename's commit.
+func renamePageRefs(rewrite func(owner Owner, text string) string) ([]string, error) {
 	taskFiles.Lock()
 	defer taskFiles.Unlock()
 	var changed []string
@@ -874,7 +874,8 @@ func renamePageRefs(rewrite func(owner, text string) string) ([]string, error) {
 // the first such link's section as written and its heading id (anchor).
 type TaskLink struct {
 	ID, Title       string
-	List, Owner     string // the list the task is in, and whose private task it is (Task.List, Task.Owner)
+	List            string // the list the task is in (Task.List)
+	Owner           Owner  // whose task it is (Task.Owner)
 	Section, Anchor string
 	Comments        int // how many comments it has: what was said on it
 }

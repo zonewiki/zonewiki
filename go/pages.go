@@ -1034,7 +1034,7 @@ func updateReferences(oldSlug, newSlug, section string) ([]string, error) {
 			}
 		}
 	}
-	changed, err := renamePageRefs(func(owner, text string) string {
+	changed, err := renamePageRefs(func(owner Owner, text string) string {
 		return rewriteLinksSeenBy(text, oldSlug, newSlug, "", section, taskReaders(owner))
 	})
 	return append(modified, changed...), linkErrors(append(errs, err))
@@ -1058,7 +1058,7 @@ func keepWords(l wikilink, m string, readers place) wikilink {
 // taskReaders: the place of those who see the tasks of owner's files: a
 // user's private ones, a group's, or the shared ones (everyone's)
 // (ownerPlace).
-func taskReaders(owner string) place { return ownerPlace(owner) }
+func taskReaders(owner Owner) place { return ownerPlace(owner) }
 
 // linkErrors: what failed while links were re-pointed (nil: nothing), as
 // linksLeft: the move itself is done and committed with the links that
@@ -1368,7 +1368,7 @@ func rewriteMovedLinks(moves map[string]string) ([]string, error) {
 			}
 		}
 	}
-	changed, err := renamePageRefs(func(owner, text string) string {
+	changed, err := renamePageRefs(func(owner Owner, text string) string {
 		for _, o := range sortedKeys(moves) {
 			text = rewriteLinksSeenBy(text, o, moves[o], "", "", taskReaders(owner))
 		}

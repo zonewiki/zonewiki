@@ -1,0 +1,139 @@
+package taskmodel
+
+import (
+	"encoding/json"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// odd: owners as text that no door makes, which an owner still has an
+// answer for: what a file's path, a hand-made folder or a test may give.
+var odd = []string{"@", "@@x", " alice", "alice ", "Alice", "a/b", "x y", "ſ", "@ſ", "@Not_A_Group", "@dev/../alice", "private", "_visitor", "\x00everyone"}
+
+// Each constructor makes the owner its text says, and the text is read back
+// as that owner, whatever it is.
+func TestOwnerConstructors(t *testing.T) {
+	for _, c := range []struct {
+		o    Owner
+		text string
+	}{
+		{SharedOwner, ""},
+		{UserOwner("alice"), "alice"},
+		{UserOwner(""), ""}, // no user: the shared owner
+		{GroupOwner("dev"), "@dev"},
+		{GroupOwner(""), "@"}, // no group: "@", which names none
+		{GroupOwner("@x"), "@@x"},
+	} {
+		if c.o.String() != c.text {
+			t.Errorf("%q: written %q", c.text, c.o.String())
+		}
+		if ParseOwner(c.text) != c.o {
+			t.Errorf("%q: read back as %q", c.text, ParseOwner(c.text))
+		}
+	}
+	if UserOwner("") != SharedOwner || !UserOwner("").Shared() {
+		t.Error("an owner of no user isn't the shared one")
+	}
+	for _, s := range append([]string{"", "alice", "@dev"}, odd...) {
+		if got := ParseOwner(s).String(); got != s {
+			t.Errorf("%q is written %q once read", s, got)
+		}
+		if o := ParseOwner(s); ParseOwner(o.String()) != o {
+			t.Errorf("%q: not the same owner once written and read", s)
+		}
+	}
+}
+
+// What each owner answers, the odd ones too: "@" alone is no group's, and
+// a user's to User and Personal (where the server keeps it, whose a list
+// is) but not Private (whether a task says it is private), as the two
+// questions were answered before an owner was a type.
+func TestOwnerMethods(t *testing.T) {
+	type answers struct {
+		shared            bool
+		user              string
+		isUser            bool
+		group             string
+		isGroup           bool
+		personal, private bool
+	}
+	for s, want := range map[string]answers{
+		"":              {shared: true},
+		"alice":         {user: "alice", isUser: true, personal: true, private: true},
+		"@dev":          {group: "dev", isGroup: true},
+		"@":             {user: "@", isUser: true, personal: true},
+		"@@x":           {group: "@x", isGroup: true},
+		" alice":        {user: " alice", isUser: true, personal: true, private: true},
+		"Alice":         {user: "Alice", isUser: true, personal: true, private: true},
+		"a/b":           {user: "a/b", isUser: true, personal: true, private: true},
+		"ſ":             {user: "ſ", isUser: true, personal: true, private: true},
+		"@ſ":            {group: "ſ", isGroup: true},
+		"@Not_A_Group":  {group: "Not_A_Group", isGroup: true},
+		"@dev/../alice": {group: "dev/../alice", isGroup: true},
+	} {
+		o := ParseOwner(s)
+		var got answers
+		got.shared = o.Shared()
+		got.user, got.isUser = o.User()
+		got.group, got.isGroup = o.Group()
+		got.personal, got.private = o.Personal(), o.Private()
+		if got != want {
+			t.Errorf("%q: %+v, want %+v", s, got, want)
+		}
+		if (&Task{Owner: o}).Private() != want.private {
+			t.Errorf("%q: Task.Private isn't Owner.Private", s)
+		}
+	}
+}
+
+// The answers are the ones the owner's text gave before it was a type, for
+// every owner: copied as they were (the store's GroupOf, the server's
+// privateOwner, Task.Private), so a change to a method shows here.
+func TestOwnerAnswersAsItsTextDid(t *testing.T) {
+	wasGroupOf := func(owner string) (string, bool) {
+		if g, ok := strings.CutPrefix(owner, "@"); ok && g != "" {
+			return g, true
+		}
+		return "", false
+	}
+	wasPrivateOwner := func(owner string) bool {
+		_, group := wasGroupOf(owner)
+		return owner != "" && !group
+	}
+	wasPrivate := func(owner string) bool { return owner != "" && !strings.HasPrefix(owner, "@") }
+	for _, s := range append([]string{"", "alice", "@dev", "bob", "@ops"}, odd...) {
+		o := ParseOwner(s)
+		g, ok := o.Group()
+		wg, wok := wasGroupOf(s)
+		u, uok := o.User()
+		if g != wg || ok != wok || o.Personal() != wasPrivateOwner(s) || o.Private() != wasPrivate(s) || o.Shared() != (s == "") ||
+			uok != wasPrivateOwner(s) || uok && u != s || !uok && u != "" {
+			t.Errorf("%q answers otherwise than its text did", s)
+		}
+	}
+}
+
+// Owners sort, compare and key a map as their text does, and are written in
+// JSON as it: what lists, orders or keeps them (the store's owners, a
+// registry's, a watched list's key) is as it was.
+func TestOwnersOrderAsTheirText(t *testing.T) {
+	texts := []string{"@ops", "bob", "", "@dev", "alice", "@", "Alice", " alice"}
+	owners := make([]Owner, len(texts))
+	for i, s := range texts {
+		owners[i] = ParseOwner(s)
+	}
+	slices.Sort(texts)
+	slices.Sort(owners)
+	for i := range texts {
+		if owners[i].String() != texts[i] {
+			t.Fatalf("sorted: %q, as text %q", owners, texts)
+		}
+	}
+	if b, _ := json.Marshal(map[Owner][]Owner{"@dev": {"", "alice"}}); string(b) != `{"@dev":["","alice"]}` {
+		t.Errorf("in JSON: %s", b)
+	}
+	if UserOwner("dev") == GroupOwner("dev") || GroupOwner("dev") != ParseOwner("@dev") {
+		t.Error("owners compare otherwise than their text")
+	}
+}

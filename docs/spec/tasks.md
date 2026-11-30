@@ -1657,7 +1657,7 @@ It is pinned like any other list: for who made it, and for anyone else once they
 
 #### How a group's list is kept
 
-Who sees a task is decided by where it is kept (Storage): a group's lists and tasks are the task store's owner `@<group>` (`taskfiles.GroupOwner`, `Store.Dir`), whose files are in the group's folder, and the store reads and writes a user's groups' files with theirs (`Store.Owners`, through `Groups`: `taskGroups`, the groups the asker is in, `groupsFor`), so a reader never sees, and a write never touches, the files of a group its user isn't in (a task of such a group in a write is refused by the store itself, `byOwner`).
+Who sees a task is decided by where it is kept (Storage): a group's lists and tasks are the task store's owner `@<group>` (`taskmodel.GroupOwner`, `Store.Dir`), whose files are in the group's folder, and the store reads and writes a user's groups' files with theirs (`Store.Owners`, through `Groups`: `taskGroups`, the groups the asker is in, `groupsFor`), so a reader never sees, and a write never touches, the files of a group its user isn't in (a task of such a group in a write is refused by the store itself, `byOwner`).
 What holds every user's tasks (the search index, a task found by its id) asks `canSeeTask`, which asks the task's place (`ownerPlace`); `canSeePath` hides the group's folder in the history, as it hides its pages.
 Renamed with its group, the folder moves with its lists and tasks (`moveGroupFolder`, under the task store's lock); a group that has lists isn't removed until its owners move or delete them (`groupKept`).
 
@@ -2132,6 +2132,12 @@ Server side is `go/tasksapi.go` (the `/api/tasks/*` routes, `tasksRoutes`),
 `go/tasks.go` (the writes, which the MCP tools share) and `go/tasksembed.go` (the embed's HTML, `taskCounts`) on top of `go/internal/taskfiles` (the files: where they are, read and written under one lock), `go/internal/taskmodel` (a task and its file's format) and `go/tasklogic.go` (recurrence, completing, history, comments, task backlinks) and `go/tasksyntax.go` (the syntax in page text).
 Client side is `tasks.js` (DOM, one instance per embed, its parts in `js/task*.js`: The task app's modules in `docs/spec/rendering.md`) plus `tasks-core.js` (pure logic, tested under Node).
 
+Whose tasks and lists are is a type, `taskmodel.Owner` (`go/internal/taskmodel/owner.go`): everyone's (`SharedOwner`), a user's (`UserOwner(name)`) or a group's (`GroupOwner(group)`).
+It is written as text in one way (`String`: `""`, the user's name, `@<group>`), and `ParseOwner` makes an owner of such text (nothing reads one from text now, since no file holds it: Storage), and it answers what is asked of it (`Shared`, `User`, `Group`, `Personal`, `Private`).
+Owners compare, sort and key a map as their text does.
+Outside that file nothing compares an owner with a string, converts one, or takes one apart or puts one together (`TestAnOwnerIsAskedNotSpelled`, Guards in `docs/spec/testing.md`): the task store, the access code and the rest make an owner with the constructors and ask its methods, and who sees an owner's tasks is `ownerPlace(owner)`'s question (`go/access.go`).
+"@" alone, which no door makes, is no group's and a user's to `User` and `Personal` (where its files would be, whose its list is) but not to `Private` (whether a task says it is private, which goes by the text's first letter), and `UserOwner("")` is the shared owner.
+
 ### The embed's HTML
 
 `go/tasksyntax.go` holds the syntax, `go/tasksembed.go` the HTML: `tasksRE` finds the directive and `parseTasksParams()` parses its `key=value` pairs.
@@ -2292,7 +2298,8 @@ What a month's end leaves to file is seen without that (`Unfiled`: the files' na
 With users, a user's private tasks (Private tasks in `docs/spec/users.md`) are kept apart from the shared ones, and nothing reads them for anyone else.
 
 Shared tasks are in `_tasks/` (`tasks.json`, `closed.json`, `closed-YYYY-MM.json`, each list's in its folder `lists/<name>/`: The task files, above); a user's private ones are in the same files and folders in `private/<user>/_tasks/` (`taskFiles.Dir(owner)`), created on their first private task, beside their lists' registry (`lists.json`: their private lists and their pins).
-A task's file says whose it is: the task's `Owner` (`go/internal/taskmodel`) is not written into it, it is set from the folder a task was read from (`eachOwner`), and the API shows it as `"private": true|false` (only with users: without them the API's JSON has no such key).
+A task's file says whose it is: the task's `Owner` (`taskmodel.Owner`, The code, above) is not written into it, it is set from the folder a task was read from (`eachOwner`), and the API shows it as `"private": true|false` (only with users: without them the API's JSON has no such key).
+Nor is it in a registry, an export or the search index's saved records (`.zone/index/tasks/`, where whose the tasks are is the archive's folder): an owner's text is kept only as the start of a followed list's key in a user's watch file (`@sales#leads`, `listFollowKey`).
 A write that puts a task in a list sets where it is kept (`applyList` in `go/tasks.go`), and the task moves between the files in one commit.
 Ids are random UUIDs, unique across all files; restoring a deleted task (undo) never takes an id another file has (`taskFiles.IDsLocked`) and puts it back where it was (`placeSnapshot`, Private tasks in `docs/spec/users.md`).
 

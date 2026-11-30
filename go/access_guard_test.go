@@ -43,14 +43,15 @@ import (
 // Not seen either, so each of these passes:
 //
 //   - the packages in go/internal/ (the task store is told where an owner's
-//     files are, ownerFolder, and reads an owner itself: taskfiles.GroupOf),
+//     files are, ownerFolder, and asks an owner itself: Owner.Shared),
 //     the templates and the browser's code;
 //   - a place's folder, or a path, taken apart as text
 //     (strings.HasPrefix(p.folder(), …)), or asked which folder of them all
 //     it is in to tell a group's from a user's (notYours and notYoursFolder
 //     choose their words by inGroupsFolder);
-//   - an owner read as a place's kind (taskfiles.GroupOf, Task.Private,
-//     ListInfo.Group);
+//   - an owner read as a place's kind (Owner.Group, Owner.Personal,
+//     Task.Private, ListInfo.Group), which TestAnOwnerIsAskedNotSpelled
+//     holds to asking the owner;
 //   - a place asked through an interface;
 //   - a place made by a literal of a type parameter whose constraint has
 //     its fields, from a variable of an unnamed struct of its fields that
@@ -540,7 +541,7 @@ func (s *source) of(n ast.Node, typ string, names ...string) bool {
 	}
 	if id, ok := sel.X.(*ast.Ident); ok {
 		if _, imported := s.info.Uses[id].(*types.PkgName); imported {
-			return false // another package's name: taskfiles.GroupOf
+			return false // another package's name: taskmodel.GroupOwner
 		}
 	}
 	return true

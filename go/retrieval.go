@@ -31,6 +31,7 @@ import (
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/taskfiles"
+	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/textsearch"
 )
 
@@ -88,10 +89,12 @@ func (d *SearchDoc) taskYear() string {
 
 // same: text as the one string every task with that text shares (a list's
 // name, a user's, a tag, a day): a record's short words are few and said
-// again and again, in tens of thousands of records.
-func same(text string) string {
-	if text == "" {
-		return ""
+// again and again, in tens of thousands of records. Of any type of text
+// (an owner too).
+func same[T ~string](text T) T {
+	var none T
+	if text == none {
+		return none
 	}
 	return unique.Make(text).Value()
 }
@@ -99,7 +102,7 @@ func same(text string) string {
 // taskRecord: a task as a search doc keeps it: all of it but what is long
 // (its description, comments, history, and keys Zonewiki doesn't know), owner's.
 // t is only read (it may be the store's own: taskfiles.Look).
-func taskRecord(t *Task, owner string) *Task {
+func taskRecord(t *Task, owner Owner) *Task {
 	r := *t
 	r.Owner = same(owner)
 	r.Description, r.History, r.Comments, r.Extra = "", nil, nil, nil
@@ -633,11 +636,11 @@ func taskSearchDocs() []*SearchDoc {
 
 // ownerRank: the shared tasks before a group's and a user's own, as the
 // store reads them (Store.Owners).
-func ownerRank(owner string) int {
+func ownerRank(owner Owner) int {
 	switch {
-	case owner == "":
+	case owner.Shared():
 		return 0
-	case privateOwner(owner):
+	case owner.Personal():
 		return 1
 	}
 	return 2
@@ -645,7 +648,7 @@ func ownerRank(owner string) int {
 
 // taskDoc: the search doc of the task t (only read here), which is in the
 // task file at path and owner's.
-func taskDoc(t *Task, path, owner string) *SearchDoc {
+func taskDoc(t *Task, path string, owner Owner) *SearchDoc {
 	text := taskSearchText(t)
 	return newTaskDoc(taskRecord(t, owner), &taskDocInfo{path: path, edited: lastActivity(t), sem: sha1Hex(text)},
 		docKey("task", t.ID, mdtext.PlainTaskTitle(t.Title), text))
@@ -700,7 +703,7 @@ func archiveDocsPath(path string) string {
 
 // archiveDocs: the docs saved for the archive at path, owner's, when they
 // were made from the file as it is now (stamp).
-func archiveDocs(path, owner, stamp string) ([]*SearchDoc, bool) {
+func archiveDocs(path string, owner Owner, stamp string) ([]*SearchDoc, bool) {
 	file := archiveDocsPath(path)
 	if file == "" {
 		return nil, false
@@ -738,7 +741,7 @@ func saveArchiveDocs(path, stamp string, docs []*SearchDoc) {
 	saved.Path, _ = wikiRel(path)
 	for i, d := range docs {
 		rec := *d.Task
-		rec.Owner = "" // not kept: the folder says whose
+		rec.Owner = taskmodel.SharedOwner // not kept: the folder says whose
 		saved.Docs[i] = savedTaskDoc{Task: rec, Key: d.key, Edited: d.tk.edited, Sem: d.tk.sem}
 	}
 	var b bytes.Buffer
@@ -1789,7 +1792,7 @@ func hiddenDoc(rq *Req, d *SearchDoc) bool {
 // owner once: who sees a task depends on its place alone (canSeeTask), and
 // a group's place asks the settings. Not safe for use by several goroutines.
 func docHider(rq *Req) func(*SearchDoc) bool {
-	byOwner := map[string]bool{} // a task's owner: hidden
+	byOwner := map[Owner]bool{} // a task's owner: hidden
 	return func(d *SearchDoc) bool {
 		if !d.isTask() || rq == nil {
 			return hiddenDoc(rq, d)

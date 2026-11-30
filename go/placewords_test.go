@@ -14,7 +14,8 @@ import (
 // the answer is theirs (placeCrumb).
 type placeAnswers struct {
 	personal, forMembers   bool
-	author, listsOwner     string
+	author                 string
+	listsOwner             Owner
 	from                   string // newFrom
 	home                   string
 	uploads                string // "": it keeps none

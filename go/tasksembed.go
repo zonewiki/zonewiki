@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/taskmodel"
 )
 
 const tasksPlaceholder = "ZONETASKSPLACEHOLDER"
@@ -211,7 +212,7 @@ func buildTasksEmbed(rq *Req, params TasksParams, instance int, headless bool, p
 		PrivateFolder: privateFolder(user),
 		ListsJSON:     jsonobj.Text(choices),
 		Unfollowed:    strings.Join(watchesOf(user.Name).Unfollowed, ","),
-		InboxPrivate:  inboxOwner(user) != "",
+		InboxPrivate:  !inboxOwner(user).Shared(),
 		Data:          template.HTML(data),
 		// The ⋯ menu where there are settings, or where the tasks are shown
 		// for themselves: on /tasks, or an embed on its page's own view, not
@@ -293,7 +294,7 @@ func noListHTML(rq *Req, name string, instance int) string {
 // an embed would have, allSettingKeys). A value that can't be read is left
 // out, the others stay (validSettings).
 func allTasksParams() TasksParams {
-	set := validSettings(taskFiles.ReadLists("").All, allSettingKeys, taskFiles.ListsPath(""))
+	set := validSettings(taskFiles.ReadLists(taskmodel.SharedOwner).All, allSettingKeys, taskFiles.ListsPath(taskmodel.SharedOwner))
 	raw := setEmbedArgs("", set)
 	p := parseTasksParams(raw)
 	p.src = &embedSrc{-1, raw}
@@ -316,12 +317,12 @@ func setAllTasksParams(user asker, was string, set map[string]string) error {
 	if allTasksParams().src.raw != was {
 		return errEmbedChanged
 	}
-	reg, err := taskFiles.ReadListsStrict("")
+	reg, err := taskFiles.ReadListsStrict(taskmodel.SharedOwner)
 	if err != nil {
 		return err
 	}
 	reg.All = parseTasksParams(setEmbedArgs(was, set)).m
-	path, err := taskFiles.WriteListsLocked(user, "", reg)
+	path, err := taskFiles.WriteListsLocked(user, taskmodel.SharedOwner, reg)
 	if err != nil {
 		return err
 	}
@@ -769,7 +770,7 @@ func (rq *Req) taskPlaces() []TaskPlace {
 	}
 	if rq.hasInbox() {
 		p := TaskPlace{Key: inboxRef, Label: "Inbox", Title: "Inbox: new tasks land here", Href: listHref(inboxRef),
-			Private: inboxOwner(user) != "",
+			Private: !inboxOwner(user).Shared(),
 			Counts:  rq.keptCounts(inboxRef, func() TaskCounts { return countTasks(user, rq.openTasks(), lists, inboxParams()) })}
 		out = append(out, p)
 	}
@@ -854,7 +855,7 @@ func (rq *Req) taskMore(place string) *TasksMore {
 	if privateFolder(user) != "" {
 		has = map[string]bool{}
 		for _, t := range rq.openTasks() {
-			if !privateOwner(t.Owner) && t.Assignee == user.Name {
+			if !t.Owner.Personal() && t.Assignee == user.Name {
 				has[taskList(t, lists)] = true
 			}
 		}
@@ -886,7 +887,7 @@ func (rq *Req) hasInbox() bool {
 	if user.Name == visitor {
 		return false
 	}
-	if inboxOwner(user) == "" {
+	if inboxOwner(user).Shared() {
 		return true
 	}
 	return mayWriteTasksAt(user, ownerPlace(inboxOwner(user))) == nil && !(rq != nil && rq.sharing)

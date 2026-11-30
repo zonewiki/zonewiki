@@ -12,9 +12,10 @@ import (
 	"strings"
 )
 
-// listFollowKey: a list as a watch file names it: its place (ownerPlace:
-// "" everyone's, "@<group>" a group's) and its name, "#team", "@sales#leads".
-func listFollowKey(owner, name string) string { return owner + "#" + name }
+// listFollowKey: a list as a watch file names it: its owner as text
+// (Owner.String: "" everyone's, "@<group>" a group's) and its name,
+// "#team", "@sales#leads".
+func listFollowKey(owner Owner, name string) string { return owner.String() + "#" + name }
 
 // listFollowIndex: who follows which list, since when, and which tasks each
 // unfollowed: the watch files turned around, for the rule's lookups per task.
@@ -183,7 +184,7 @@ func setTaskUnfollowed(user string, t *Task, unfollow bool) {
 // listFollowsMoved: the list owner's name is now newOwner's newName (a
 // rename, moved to another group or everyone), or with newName "" gone (deleted):
 // who followed it follows it there, or nothing.
-func listFollowsMoved(owner, name, newOwner, newName string) {
+func listFollowsMoved(owner Owner, name string, newOwner Owner, newName string) {
 	from, to := listFollowKey(owner, name), listFollowKey(newOwner, newName)
 	for _, user := range watchers() {
 		changeWatches(user, func(w *watched) bool {

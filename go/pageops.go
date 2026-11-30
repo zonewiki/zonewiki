@@ -548,7 +548,7 @@ func moveFolderOp(user asker, folder, newFolder, suffix string, sure moveSure) (
 type tagPlan struct {
 	old, name string // old lowercase, name as it will be written
 	merges    bool   // the new name is in use (the two become one)
-	owners    []string
+	owners    []Owner
 	pages     []tagPage
 }
 
@@ -603,7 +603,7 @@ func checkTagRename(user asker, tag, newName string, merge bool) (*tagPlan, erro
 	old, name := strings.ToLower(olds[0]), names[0]
 	notFound := refuseAs(refusedNotFound, "No tag #"+old)
 	type fileTasks struct {
-		owner string
+		owner Owner
 		tasks []*Task
 	}
 	var files []fileTasks
@@ -623,7 +623,7 @@ func checkTagRename(user asker, tag, newName string, merge bool) (*tagPlan, erro
 			// By the file's owner (a task read from its file doesn't say whose it is).
 			tags, visible := taskTagsLower(t), ownerPlace(f.owner).sees(user)
 			seen = seen || visible && tags[old]
-			shared = shared || !privateOwner(f.owner) && tags[old]
+			shared = shared || !f.owner.Personal() && tags[old]
 			taken = taken || visible && tags[strings.ToLower(name)]
 		}
 	}
@@ -650,11 +650,11 @@ func checkTagRename(user asker, tag, newName string, merge bool) (*tagPlan, erro
 	if !seen {
 		return nil, notFound
 	}
-	plan := &tagPlan{old: old, name: name, owners: []string{""}}
+	plan := &tagPlan{old: old, name: name, owners: []Owner{taskmodel.SharedOwner}}
 	if privateFolder(user) != "" {
 		plan.owners = nil // a tag of their own alone: their own tasks, if those are there for them
 		if hasPrivate(user) {
-			plan.owners = []string{user.Name}
+			plan.owners = []Owner{taskmodel.UserOwner(user.Name)}
 		}
 	}
 	if shared {
