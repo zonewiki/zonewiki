@@ -286,6 +286,8 @@ def test_who_follows_a_list_is_told_of_every_task_in_it(alice, wiki_dir, smtp):
     follows a task is told, of every task in the list, plus a task someone
     else adds. What came before is no news; a task can be unfollowed alone."""
     before = new(alice, title="Old one", assignee="bob")
+    mails(smtp, 1)                                                                   # bob's mail about the task given to him
+    smtp.mails.clear()
     login(alice, "bob")
     comment(alice, before, "Said before dan followed")
     login(alice, "dan")
@@ -315,7 +317,8 @@ def test_who_follows_a_list_is_told_of_every_task_in_it(alice, wiki_dir, smtp):
     assert follow_list(alice, "team").status_code == 302
     login(alice, "alice")
     comment(alice, added, "On the new one")
-    assert [to for to, _ in mails(smtp, 1)] == ["bob@example.org"]
+    (to, text), = mails(smtp, 1)
+    assert to == "bob@example.org" and "Subject: alice commented: New one" in text
     # Renamed, the list is still followed; unfollowed, nothing more is told.
     assert alice.post("/tasks/rename-list", data={"list": "team", "new_name": "crew"}, headers=HOST).status_code == 302
     assert list(watch_file(wiki_dir, "dan")["lists"]) == ["#crew"]
