@@ -365,13 +365,13 @@ func instructionsWithGuide(user asker) string {
 // sees them, said with the instructions: an assistant that files a page
 // must know that the folder decides who reads it.
 func groupsNote(user asker) string {
-	in := groupsFor(user)
+	in := groupPlaces(user)
 	if len(in) == 0 {
 		return ""
 	}
 	folders := make([]string, len(in))
-	for i, g := range in {
-		folders[i] = groupFolder(g) + "/"
+	for i, p := range in {
+		folders[i] = p.folder() + "/"
 	}
 	return "\n\nWhere a page is kept is who sees it: " + userFolder(user.Name) + "/ only this user, " +
 		strings.Join(folders, ", ") + " the people in that group, anywhere else everyone who uses the wiki. " +

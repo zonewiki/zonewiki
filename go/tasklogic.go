@@ -33,7 +33,7 @@ func init() {
 		Folder:      ownerFolder,
 		FolderOwner: folderOwner,
 		Users:       func() []string { return sortedKeys(settings().Users) },
-		Private:     func(user asker) bool { return privateFolder(user) != "" && user.HasPrivate() },
+		Private:     hasPrivate,
 		NoTasks:     func(user asker) bool { return user.Name == visitor },
 		MayWrite:    mayWriteTasks,
 		Groups:      taskGroups,
@@ -46,19 +46,6 @@ func init() {
 // it changed in its trailers (taskTrailers).
 func commitTasks(user, message string, tasks []string, paths ...string) error {
 	return gitCommit(user, withTrailers(message, taskTrailers(tasks)), paths...)
-}
-
-// taskGroups: the groups whose lists and tasks user reads and writes (the
-// task store's Groups): those whose places are theirs (groupsFor), every
-// group for Zonewiki itself (taskfiles.Everyone); none without users.
-func taskGroups(user asker) []string {
-	if settings().Users == nil {
-		return nil
-	}
-	if user.Name == taskfiles.Everyone.Name {
-		return knownGroups(settings())
-	}
-	return groupsFor(user)
 }
 
 // closedYearsIn: the years with closed tasks in scope (a list, or ""

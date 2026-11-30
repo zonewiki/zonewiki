@@ -27,7 +27,8 @@
 // home, uploads, tasksEveryReaderSees …), gets a place from placeOf,
 // placeAt, ownerPlace, taskPlace or everyone(), and says a place in words
 // or marks with a function of placewords.go. What a write asks, where the
-// kept folders are and who is in a group are this file's alone: the guards
+// kept folders are and who is in a place (place.member, where what a
+// connection was given less is applied) are this file's alone: the guards
 // hold placewords.go to them as any other file (access_guard_test.go).
 package main
 
@@ -194,7 +195,7 @@ func seesTaskFiles(user asker, id string) bool {
 		// file system that ignores case the task's: no way in either way).
 		return t.ID == id && canSeeTask(user, t)
 	}
-	return unsavedBy(id) == user.Name && user.HasPrivate()
+	return place{ofUser, unsavedBy(id)}.own(user)
 }
 
 // keepsUnsaved: user may put the first file in the folder of a task no one
@@ -202,7 +203,7 @@ func seesTaskFiles(user asker, id string) bool {
 // private place is there for them, as such files are theirs alone until
 // the task is made.
 func keepsUnsaved(user asker) bool {
-	if privateFolder(user) == "" || !user.HasPrivate() || changesNothing(user) {
+	if !hasPrivate(user) || changesNothing(user) {
 		return false
 	}
 	u := settings().Users[user.Name]
@@ -379,28 +380,64 @@ func (p place) folder() string {
 func userFolder(name string) string   { return privateDir + "/" + name }
 func groupFolder(group string) string { return groupsDir + "/" + group }
 
-// own: it is user's own, and theirs alone.
-func (p place) own(user asker) bool {
-	return p.kind == ofUser && p.name == user.Name && user.HasPrivate()
-}
+// membership: how an asker is in a place, which place.member answers: the
+// question is who is in a place as what, so its answer names the way of
+// being in one rather than saying yes or no. There is one way (asMember);
+// a door asks in().
+type membership int
 
-// sees: user sees what is kept there: everyone what is shared, a user their
-// own, a group's members what is the group's (an admin who is none of them
-// doesn't, as an admin sees no private page; nor a visitor, who is in no
-// group).
-func (p place) sees(user asker) bool {
+const (
+	notIn    membership = iota // the zero value: not in the place, which is then no place of theirs
+	asMember                   // in it: what is kept there is theirs to see
+)
+
+// in: the asker is in the place, as whatever.
+func (m membership) in() bool { return m != notIn }
+
+// member: how user is in the place p, the one question about who is in a
+// place: everyone is in everyone's; a user in their own; who is in a group
+// (the settings' memberOf: named on them or by way of a group theirs is
+// part of, and not disabled) in the group's; who sees a task in the place
+// of its files (seesTaskFiles); no one in no one's. Everything that asks
+// who sees a place, whose it is, which places are an asker's and who a
+// place's people are is built on this (sees, own, theirs, inGroup,
+// groupPlaces, groupsFor, hasPrivate, lacksPrivate, taskGroups; placeSeers,
+// losers, listMembers), so the rule is said once.
+//
+// What a connection was given less than its user sees is applied here and
+// nowhere else: not their private place (HasPrivate), only some of their
+// groups (HasGroup). groupPlaces asks the settings for the user's groups
+// only to know which to put to this question. Elsewhere the settings are
+// asked who is in a group with the name of who asks only on the Groups page
+// (groups.go), which a session reaches and no connection's token does:
+// anywhere a connection comes, that would give a narrowed asker its user's
+// groups back.
+func (p place) member(user asker) membership {
+	in := false
 	switch p.kind {
 	case ofEveryone:
-		return true
+		in = true
 	case ofUser:
-		return p.own(user)
+		in = p.name == user.Name && user.HasPrivate()
 	case ofGroup:
-		return inGroup(user, p.name)
+		in = user.HasGroup(p.name) && settings().memberOf(user.Name, p.name)
 	case ofTask:
-		return seesTaskFiles(user, p.name)
+		in = seesTaskFiles(user, p.name)
 	}
-	return false
+	if in {
+		return asMember
+	}
+	return notIn
 }
+
+// own: it is user's own, and theirs alone.
+func (p place) own(user asker) bool { return p.kind == ofUser && p.member(user).in() }
+
+// sees: user sees what is kept there: who is in the place (member):
+// everyone what is shared, a user their own, a group's members what is the
+// group's (an admin who is none of them doesn't, as an admin sees no
+// private page; nor a visitor, who is in no group).
+func (p place) sees(user asker) bool { return p.member(user).in() }
 
 // writes: user changes what is kept there, asked beside sees (canWrite asks
 // both) and never instead of it: whoever changes anything at all
@@ -412,13 +449,8 @@ func (p place) sees(user asker) bool {
 func (p place) writes(user asker) bool { return !changesNothing(user) }
 
 // inGroup: the group's place is user's: they are in the group, and an asker
-// that was given only some of its user's groups was given this one. Every
-// question "is this group's theirs" is asked here (and groupsFor lists
-// them), never of the settings with an asker's name: that would give a
-// narrowed asker its user's groups back.
-func inGroup(user asker, group string) bool {
-	return user.HasGroup(group) && settings().memberOf(user.Name, group)
-}
+// that was given only some of its user's groups was given this one (member).
+func inGroup(user asker, group string) bool { return place{ofGroup, group}.member(user).in() }
 
 // uploadedBy: a waiting upload (a markdown import's, go/imports.go) by the
 // user named by is user's: only its uploader sees it, applies it or
@@ -427,15 +459,43 @@ func uploadedBy(user asker, by string) bool {
 	return user.Name != visitor && user.Name == by
 }
 
-// groupsFor: the groups whose places are user's (inGroup), A–Z.
-func groupsFor(user asker) []string {
-	var out []string
+// groupPlaces: the groups' places user is in (member), A–Z by the group:
+// for what lists them or their folders. The settings name the groups to ask
+// about (groupsOf: those the user is in), and member says which of them
+// are this asker's.
+func groupPlaces(user asker) []place {
+	var out []place
 	for _, g := range settings().groupsOf(user.Name) {
-		if user.HasGroup(g) {
-			out = append(out, g)
+		if p := (place{ofGroup, g}); p.member(user).in() {
+			out = append(out, p)
 		}
 	}
 	return out
+}
+
+// groupsFor: the groups whose places are user's (groupPlaces), by their
+// names, A–Z: for what offers or shows them by name (a form's choices, a
+// menu, a connection's groups), as outside the access code a place isn't
+// asked whose it is.
+func groupsFor(user asker) []string {
+	var out []string
+	for _, p := range groupPlaces(user) {
+		out = append(out, p.name)
+	}
+	return out
+}
+
+// taskGroups: the groups whose lists and tasks user reads and writes (the
+// task store's Groups): those whose places are theirs (groupsFor), every
+// group for Zonewiki itself (taskfiles.Everyone); none without users.
+func taskGroups(user asker) []string {
+	if settings().Users == nil {
+		return nil
+	}
+	if user.Name == taskfiles.Everyone.Name {
+		return knownGroups(settings())
+	}
+	return groupsFor(user)
 }
 
 // theirs: p is a user's or a group's place that user sees: their own
@@ -443,7 +503,35 @@ func groupsFor(user asker) []string {
 // everyone's, nor a place that is no one's). Where an upload of theirs is
 // kept with its page, and which uploads they are served.
 func (p place) theirs(user asker) bool {
-	return (p.kind == ofUser || p.kind == ofGroup) && p.sees(user)
+	return (p.kind == ofUser || p.kind == ofGroup) && p.member(user).in()
+}
+
+// placeSeers: the people of the place p: the users who are in it (member,
+// each asked as themselves) and can sign in, A–Z. What asks for all of a
+// place's people asks here: losers, listMembers, who sees a place in words
+// (placeWho), who can be told of a page (mentionableOn), who a share
+// reaches (shareTargets).
+func placeSeers(p place) []string {
+	var out []string
+	s := settings()
+	for _, name := range sortedKeys(s.Users) {
+		if !s.Users[name].Disabled && p.sees(asUser(name)) {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
+// losers: who sees what is kept at from and wouldn't at to: the people of
+// from (placeSeers) who are not in to.
+func losers(from, to place) []string {
+	var out []string
+	for _, name := range placeSeers(from) {
+		if !to.sees(asUser(name)) {
+			out = append(out, name)
+		}
+	}
+	return out
 }
 
 // within: everyone who sees what is kept at p sees what is kept at q too:
@@ -451,7 +539,11 @@ func (p place) theirs(user asker) bool {
 // reader of this page see its target), and a move (does it take the page
 // from anyone). Between groups it goes by how they are made, not by who
 // happens to be in them: dev is within product while product includes dev,
-// and two groups of the same people are two.
+// and two groups of the same people are two. So it is not member's
+// question, which is about one asker now: within is about every reader a
+// place has or comes to have. Only a user's place has one reader for good,
+// and it is within a group's while that user is in the group (the settings'
+// fact about the person, whatever a connection of theirs was given).
 func (p place) within(q place) bool {
 	switch {
 	case q.shared():
@@ -701,20 +793,14 @@ func canSeeList(user asker, l ListInfo) bool {
 }
 
 // listMembers: the users who see a group's list l and can be given its
-// tasks, A–Z: the group's members; none for any other list (a shared one is
-// everyone's, a private one its user's alone).
+// tasks, A–Z: the people of the list's place (placeSeers), the group's
+// members; none for any other list (a shared one is everyone's, a private
+// one its user's alone).
 func listMembers(l ListInfo) []string {
-	g := l.Group()
-	if g == "" {
+	if l.Group() == "" {
 		return nil
 	}
-	var out []string
-	for _, name := range sortedKeys(settings().Users) {
-		if u := settings().Users[name]; !u.Disabled && inGroup(asUser(name), g) {
-			out = append(out, name)
-		}
-	}
-	return out
+	return placeSeers(ownerPlace(l.Owner))
 }
 
 // canWriteList: user may change the tasks in the list l (make, change, move
@@ -804,7 +890,16 @@ func privateFolder(user asker) string {
 // for it (an assistant's connection that wasn't given it). Not the same as
 // a wiki without users, where nothing is private and privateFolder is "":
 // here the Inbox, the notes and the private lists are, and aren't its.
-func lacksPrivate(user asker) bool { return privateFolder(user) != "" && !user.HasPrivate() }
+func lacksPrivate(user asker) bool {
+	return privateFolder(user) != "" && !place{ofUser, user.Name}.own(user)
+}
+
+// hasPrivate: user has a private place (privateFolder) and it is there for
+// them (place.own): whose private pages, notes, lists and tasks are read
+// and made (the task store's Private, a user's own registry of lists).
+func hasPrivate(user asker) bool {
+	return privateFolder(user) != "" && place{ofUser, user.Name}.own(user)
+}
 
 // noPrivateMsg: what such an asker is told when it would make or change
 // something private.

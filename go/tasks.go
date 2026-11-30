@@ -445,13 +445,7 @@ func taskLosers(from, to string) []string {
 	if s.Users == nil || tp.shared() {
 		return nil
 	}
-	var out []string
-	for _, name := range sortedKeys(s.Users) {
-		if u := asUser(name); !s.Users[name].Disabled && fp.sees(u) && !tp.sees(u) {
-			out = append(out, name)
-		}
-	}
-	return out
+	return losers(fp, tp)
 }
 
 // mayNarrowTask: user may move the shared task t to a list fewer people

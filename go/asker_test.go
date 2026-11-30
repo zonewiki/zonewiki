@@ -37,11 +37,9 @@ func TestAskersAreMadeInFewPlaces(t *testing.T) {
 		"canHaveNews",          // a user, by their seen-file: the tasks that can have news for them
 		"digestFor",            // who the morning's mail goes to: what is new for them, of what they see
 		"followersSeen",        // a follower: do they see the task
-		"listMembers",          // each user: is the list for them
 		"logMentions",          // who is mentioned: do they see the task's list
-		"losers",               // each user: who no longer sees a page after a move
-		"placeSeers",           // each user: who sees a place
-		"taskLosers",           // each user: who no longer sees a task in another list
+		"losers",               // each of a place's people: are they in the other place too
+		"placeSeers",           // each user: are they in the place
 		"tasksEveryReaderSees", // a private place's user, without groups, or no one: the tasks a page's text names, for the search index; the asker isn't handed out
 		"tellAssigned",         // the assignee: do they see the task, before a mail
 		"tellComment",          // who has or gave the task: do they see it, before a mail

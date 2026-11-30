@@ -15,7 +15,7 @@
 // see).
 //
 // This file only says and shows: who may write, where the kept folders are
-// and who is in a group stay access.go's. Of the guards in
+// and who is in a place stay access.go's. Of the guards in
 // access_guard_test.go only the kind guard leaves this file out; the others
 // hold it as any other file.
 package main

@@ -23,7 +23,9 @@ import (
 // whose) is counted wherever else it is said, function by function, and
 // compared with a list of where it is said today. Each guard names the
 // files it leaves out (accessFile, accessCode): placewords.go is left out
-// by the kind guard alone, and held by the others as any other file.
+// by the kind guard alone, and held by the others as any other file. One
+// guard leaves out none: what a connection was given less decides in one
+// function of access.go, so it is counted there too.
 //
 // A list is today's exceptions, not a permission: a use in a function that
 // isn't listed fails, one more in a function that is fails, and so does an
@@ -311,50 +313,120 @@ func TestAPlacesKindIsNamedInOnePlace(t *testing.T) {
 			"or give place a method in access.go that answers it; never read whose a place is from one of these to tell its kind.")
 }
 
-// Who is in a group is asked of a place (place.sees, and so canSee,
-// canSeeTask, canSeeList): inGroup and groupsFor, which answer for an
-// asker, and the settings' own memberOf, groupsOf, groupIn and groupMembers
-// are counted here wherever they are asked outside access.go (placewords.go
-// too).
+// Who is in a place is one question, place.member in access.go, which
+// answers for an asker and is where a connection's limits are applied;
+// sees, own, theirs, canSee, canSeeTask and canSeeList ask it, and so do
+// the places an asker is in (groupPlaces) and a place's people (placeSeers,
+// losers, listMembers). Who is in a group is another: the settings' fact
+// about people, asked by a name (memberOf, groupsOf, groupIn,
+// groupMembers), which knows no connection. Both are counted here wherever
+// they are asked outside access.go (placewords.go too), each with its own
+// list.
+//
+// The settings' fact, people: left for what is about the people of a group
+// as the settings have them (the Groups page and the zonewiki group
+// commands, which read the settings handed to them, a change that waits
+// included, not the ones in effect that a place asks; a group's people in
+// words), never for whether an asker sees a page, a task or a list. The
+// Groups page shows its own parts by it (a group's people and its link to
+// the pages, to who is in the group), to the person signed in, by a
+// session: no connection's token reaches it.
 // TestWhatIsTheirsIsAskedInOnePlace (asker_test.go) holds the narrower rule
-// with fewer exceptions: the settings are never asked with an asker's name.
+// with fewer exceptions: the settings are asked with an asker's name only
+// in the lines it lists.
+//
+// The groups of an asker by their names (groupsFor; inGroup, which nothing
+// outside access.go asks any more): the access code's own answer, with the
+// connection's limits, so no way round them; listed because a name is all
+// that a form's choices, a menu or a connection's grant can show, and
+// outside the access code a place isn't asked whose it is. What turns such
+// a name back into a place (a folder, a task owner) asks for the places
+// instead (groupPlaces, placeAt, Store.Owners).
 func TestMembershipIsAskedInOnePlace(t *testing.T) {
-	today := map[string]int{
-		"commands.go groupLine":          1, // zonewiki group list
-		"commands.go leftGroup":          2, // who a change to a group takes out, said by the command
-		"groups.go groupKept":            1, // the lists named to who ends a group
-		"groups.go groupLinks":           3, // the Groups page: who is in which
-		"groups.go groupsDone":           2, // the Groups page's messages
-		"groups.go groupsRoute":          1, // the same, after leaving
-		"groups.go showGroups":           1, // the Groups page: the user's own first
-		"imports.go importFor":           1, // an import for a group of the user's
-		"imports.go showImport":          1, // the groups Import pages offers
-		"mcpargs.go notYours":            1, // a message naming the user's groups
-		"mcpguides.go groupsNote":        1, // an assistant's instructions
-		"oauth.go chooseReach":           1, // the groups a connection can be given
-		"pages.go pageFolders":           1, // the folders of the user's groups
-		"private.go groupWho":            1, // a group's members, in words
-		"private.go shareTargets":        2, // the groups a page can go to, and who is in them
-		"private.go sharedNewOffer":      1, // a new page for a group of the user's
-		"routes.go createPage":           1, // the same
-		"routes.go pageRoutes":           1, // the groups New page offers
-		"routes.go tasksPage":            1, // the groups New list… offers
-		"tasklists.go cleanGroup":        1, // a list for a group of the user's
-		"tasklists.go listRegistries":    1, // the lists of the user's groups
-		"tasklogic.go taskGroups":        1, // the owners whose tasks the store reads
-		"tell.go tellables":              2, // who can be told: the people of the user's groups
+	people := map[string]int{
+		"commands.go groupLine":          1, // a group in a line, of the settings handed in: zonewiki group list, the Groups page's message after a change
+		"commands.go leftGroup":          2, // who a change to a group takes out: between the settings before and after
+		"groups.go groupLinks":           3, // the Groups page: each group's people, and whether the person in the browser is one, as the latest settings have it
+		"groups.go groupsDone":           2, // the Groups page's messages: to who is in the group by the latest settings, and who of those named left it
+		"groups.go groupsRoute":          1, // the same, after leaving: no longer in it by the latest settings
+		"groups.go showGroups":           1, // the Groups page: the groups of the person in the browser first, by the latest settings
+		"private.go groupWho":            1, // a group's people, in words, by the group's name
+		"tell.go tellables":              1, // who of a page's readers is in a group: people known by name, not who asks
 		"users.go Settings.groupMembers": 1, // how the settings work it out
 		"users.go Settings.memberOf":     1, // the same
-		"views.go moduleLinks":           1, // the Groups module's link
-		"views.go page":                  1, // the groups every page's layout knows
+	}
+	names := map[string]int{
+		"imports.go showImport":   1, // Import pages' form: the groups it offers
+		"oauth.go chooseReach":    1, // the groups a connection can be given: a grant keeps their names
+		"private.go shareTargets": 1, // Share…'s dialog names the group a page would go to
+		"routes.go pageRoutes":    1, // New page's form: the groups it offers
+		"routes.go tasksPage":     1, // New list…'s form: the groups it offers
+		"tell.go tellables":       1, // Tell…'s menu names the groups
+		"views.go moduleLinks":    1, // the Groups module's link and its tip
+		"views.go page":           1, // every page's layout: search's Where menu
 	}
 	s := readSource(t)
 	found := s.outside(accessFile, func(n ast.Node) bool {
-		return s.named(n, "inGroup", "groupsFor") || s.of(n, "Settings", "memberOf", "groupsOf", "groupIn", "groupMembers")
+		return s.of(n, "Settings", "memberOf", "groupsOf", "groupIn", "groupMembers")
 	})
-	holdTo(t, accessFile, found, today, "who is in a group (inGroup, groupsFor, or the settings' memberOf, groupsOf, groupIn, groupMembers)",
-		"Ask the place: placeOf(slug).sees(user), canSee, canSeeTask or canSeeList for one thing, listMembers for a list's people; "+
-			"what is missing is a function in access.go, which takes the asker (never the settings with an asker's name).")
+	holdTo(t, accessFile, found, people, "who is in a group, asked of the settings (memberOf, groupsOf, groupIn, groupMembers)",
+		"Ask the place: placeOf(slug).sees(user), canSee, canSeeTask or canSeeList for what an asker sees, placeSeers(place) or listMembers "+
+			"for a place's people; what is missing is a function in access.go, which takes the asker (never the settings with an asker's name).")
+	found = s.outside(accessFile, func(n ast.Node) bool { return s.named(n, "inGroup", "groupsFor") })
+	holdTo(t, accessFile, found, names, "an asker's groups by their names (groupsFor, inGroup)",
+		"Ask the place whether the asker sees it (placeAt(folder), ownerPlace(owner), placeOf(slug), then place.sees), "+
+			"and groupPlaces(user) for the places to list or whose folders are wanted; groupsFor is for a name that is shown.")
+}
+
+// What a connection was given less than its user sees (asker.NoPrivate,
+// asker.OnlyGroups: HasPrivate, HasGroup, Narrowed) decides in one function,
+// place.member, which every question about who is in a place asks: read
+// anywhere else, a limit holds at that door and not at the next. Counted in
+// every file, access.go too: a call of HasPrivate, HasGroup, Narrowed or
+// WithGroups and a read of NoPrivate or OnlyGroups on anything that isn't
+// one of this package's own types (a grant's less has fields of those names:
+// what a connection was given, kept as data in grants.go and shown and
+// chosen in oauth.go and on the Assistants page, none of which decides who
+// sees what), and those fields set in an asker written out. Not seen:
+// asker.Groups, which says nothing without OnlyGroups, a limit read in
+// go/internal/ (the asker's own package), and code that decides by a
+// function that asks here (lacksPrivate, hasPrivate).
+func TestAConnectionsLimitsDecideInOnePlace(t *testing.T) {
+	today := map[string]int{
+		"access.go place.member":               2, // the one place they decide: HasPrivate for a user's place, HasGroup for a group's
+		"access.go place.tasksEveryReaderSees": 1, // WithGroups(nil): makes an asker of no group to ask as, for what every reader sees
+		"grants.go less.asker":                 2, // makes a connection's asker from its grant: NoPrivate set, WithGroups
+	}
+	s := readSource(t)
+	found := s.outside(nil, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.SelectorExpr:
+			if !slices.Contains([]string{"HasPrivate", "HasGroup", "Narrowed", "WithGroups", "NoPrivate", "OnlyGroups"}, x.Sel.Name) {
+				return false
+			}
+			if s.info.Selections[x] != nil {
+				return false // a field of one of the package's own types: a grant's
+			}
+			id, _ := x.X.(*ast.Ident)
+			_, imported := s.info.Uses[id].(*types.PkgName)
+			return !imported
+		case *ast.CompositeLit:
+			if !s.named(x.Type, "asker") {
+				return false
+			}
+			for _, e := range x.Elts {
+				if kv, ok := e.(*ast.KeyValueExpr); ok {
+					if key, ok := kv.Key.(*ast.Ident); ok && (key.Name == "NoPrivate" || key.Name == "OnlyGroups") {
+						return true
+					}
+				}
+			}
+		}
+		return false
+	})
+	holdTo(t, []string{"place.member (access.go)"}, found, today, "what a connection was given less (HasPrivate, HasGroup, Narrowed, NoPrivate, OnlyGroups, WithGroups)",
+		"Ask the place: place.own or place.sees for one thing, hasPrivate or lacksPrivate for the asker's own private place, "+
+			"groupPlaces or groupsFor for their groups; a limit is applied in place.member and nowhere else.")
 }
 
 // holdTo: what was found outside the files inside names is what the list

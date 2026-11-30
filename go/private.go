@@ -229,7 +229,7 @@ func shareTargets(user asker, slug string) []shareTarget {
 	}
 	for _, g := range groupsFor(user) {
 		if to, ok := placeAt(groupFolder(g)); ok && to != from && from.within(to) {
-			offer(shareTarget{to.folder() + "/" + rest, g, s.groupMembers(g)})
+			offer(shareTarget{to.folder() + "/" + rest, g, placeSeers(to)})
 		}
 	}
 	offer(shareTarget{Slug: rest})
@@ -239,6 +239,21 @@ func shareTargets(user asker, slug string) []shareTarget {
 // newFromRE: a ?from= a link to a new page carries.
 var newFromRE = regexp.MustCompile(`^(?:private|group:[a-z0-9][a-z0-9-]{0,39})$`)
 
+// groupOffered: the group a for= or a ?from= names ("group:<name>",
+// newFromRE), when its place is one user sees (a group they are in): its
+// name and its folder. ok false for anything else: what a form or a link
+// names is offered only as far as the place answers for it.
+func groupOffered(user asker, who string) (group, folder string, ok bool) {
+	g, named := strings.CutPrefix(who, "group:")
+	if !named || !newFromRE.MatchString(who) {
+		return "", "", false
+	}
+	if p, there := placeAt(groupFolder(g)); there && p.sees(user) {
+		return g, p.folder(), true
+	}
+	return "", "", false
+}
+
 // sharedNewOffer: a new page opened from a link on one of the user's private
 // pages (?from=private) or on a page of a group they are in
 // (?from=group:<name>) that would be shared: the slug in that folder a link
@@ -247,8 +262,8 @@ var newFromRE = regexp.MustCompile(`^(?:private|group:[a-z0-9][a-z0-9-]{0,39})$`
 // such a page, no users, the page isn't a shared one, or that page exists).
 func sharedNewOffer(user asker, slug, from string) (target, group string) {
 	folder := ""
-	if g, ok := strings.CutPrefix(from, "group:"); ok && newFromRE.MatchString(from) && inGroup(user, g) {
-		folder, group = groupFolder(g), g
+	if g, at, ok := groupOffered(user, from); ok {
+		folder, group = at, g
 	} else if from == "private" {
 		folder = privateFolder(user)
 	}

@@ -327,10 +327,10 @@ func pageOrSeenSlug(raw string, user asker) (string, error) {
 // says nothing of whether it exists).
 func notYours(slug string, user asker) string {
 	if inGroupsFolder(strings.ToLower(path.Clean(slug))) && settings().Users != nil {
-		if in := groupsFor(user); len(in) > 0 {
+		if in := groupPlaces(user); len(in) > 0 {
 			folders := make([]string, len(in))
-			for i, g := range in {
-				folders[i] = groupFolder(g)
+			for i, p := range in {
+				folders[i] = p.folder()
 			}
 			return strconv.Quote(slug) + ": of " + groupsFolder() + "/, only the folders of the groups you are in are yours to read or write (" +
 				strings.Join(folders, "/, ") + "/)"

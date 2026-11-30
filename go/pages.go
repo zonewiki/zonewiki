@@ -1236,18 +1236,6 @@ func tookBackFrom(user asker, entries []GitEntry, newSlug string) (ours, decided
 	return true, false
 }
 
-// placeSeers: the users who see what is kept at p, A–Z (who can sign in).
-func placeSeers(p place) []string {
-	var out []string
-	s := settings()
-	for _, name := range sortedKeys(s.Users) {
-		if !s.Users[name].Disabled && p.sees(asUser(name)) {
-			out = append(out, name)
-		}
-	}
-	return out
-}
-
 // namesOr: names in a row, the first most of them and how many more
 // ("anna, bo and 12 others"); none: the word given.
 func namesOr(names []string, most int, none string) string {
@@ -1258,17 +1246,6 @@ func namesOr(names []string, most int, none string) string {
 		return strings.Join(names[:most], ", ") + " and " + itoa(len(names)-most) + " others"
 	}
 	return strings.Join(names, ", ")
-}
-
-// losers: who sees the page at from and wouldn't at to.
-func losers(from, to place) []string {
-	var out []string
-	for _, name := range placeSeers(from) {
-		if !to.sees(asUser(name)) {
-			out = append(out, name)
-		}
-	}
-	return out
 }
 
 // narrowAsk, widenAsk, narrowRefused: what a move to other readers says
@@ -1445,8 +1422,8 @@ func pageFolders(rq *Req) []string {
 	}
 	// The folders of the user's groups are there before a page is.
 	if rq != nil && !rq.sharing {
-		for _, g := range groupsFor(rq.user) {
-			set[groupFolder(g)] = true
+		for _, p := range groupPlaces(rq.user) {
+			set[p.folder()] = true
 		}
 	}
 	// groups/ itself is no place for a page: what is put there no one sees.

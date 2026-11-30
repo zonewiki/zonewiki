@@ -334,6 +334,14 @@ Opened directly they are 404, also when they don't exist (`refusePage`; an unkno
 
 The rules are in `go/access.go` alone (`canSee`, `canWrite`, `canSeePath`, `canSeeTask`).
 Each asks the place of what is asked for (`place`: everyone's, a user's, a group's, a task's files, no one's): who sees what is kept there (`place.sees`), and who writes there (`place.writes`).
+Who sees a place is who is in it, and that is one question, `place.member(asker)`: everyone is in everyone's, a user in their own, a group's members in the group's, who sees a task in the place of its files, and no one in no one's.
+Its answer says as what (`membership`: `notIn` or `asMember`, the one way there is to be in a place), and a door asks through `place.sees`, `place.own` or `place.theirs`, which ask it.
+What a connection was given less than its user sees (Who asks is an asker, below) is applied in that function and decides in no other.
+On it are built the groups' places an asker is in (`groupPlaces`; `groupsFor` for their names, where a name is shown), whether their own private place is there for them (`hasPrivate`, `lacksPrivate`), which owners' task files the store reads for them (its hooks `hasPrivate` and `taskGroups`), and a place's people (`placeSeers`: the users who can sign in and are in it, each asked as themselves; `losers`, `listMembers`).
+Who is in a group is another question: the settings' fact about people, asked by a name (`memberOf`, `groupsOf`, `groupMembers` in `go/users.go`), which knows no connection.
+A user whose connection was given less is still a member of their groups, and is told, mailed and given tasks as one; that fact is never asked to decide which page, task or list an asker sees.
+The Groups page (`go/groups.go`) shows its own parts by it (a group's people, its link to the pages), to the person signed in by a session; no connection's token reaches it.
+Whether every reader of one place sees another (`place.within`) is a third: it goes by how groups are made (`groupIn`), not by who is in them now, and a user's place is within a group's while that user is in the group.
 A place nobody named is no one's: `place`'s zero value (`place{}`, a variable or a field left unset, a key a map doesn't have) is seen by no one, is not shared and keeps no uploads, so code that forgets to say whose something is shows it to nobody.
 What is everyone's says so, with `everyone()` (`TestAPlaceNobodyNamedIsNoOnes`).
 In the server's Go code a place's kind and its name (`place.kind`, `place.name`, `ofUser` …) are read in the access code alone: `go/access.go`, and `go/placewords.go` for how a place is said and shown (the templates and the browser's code draw the marks themselves).
@@ -373,9 +381,14 @@ Where a name is written (JSON, a file, a message) it is the `Name`, never the as
 It is for what Zonewiki asks about a user it knows by name (whom a task is given to, who gets a mail), never for a request.
 `TestAskersAreMadeInFewPlaces` lists the functions that may call it and fails for `asUser(user.Name)`.
 
-**Whose a thing is** and who is in a group are asked in `go/access.go` alone: `place.own`/`sees`, `canSeeTask`, `canSeeList`, `inGroup`, `groupsFor`, and `lacksPrivate` where something private would be made.
+**Whose a thing is** and who is in a place are asked in `go/access.go` alone, where one function answers (`place.member`, The permission model above): through `place.own`/`sees`/`theirs`, `canSeeTask`, `canSeeList`, `groupPlaces` for the groups' places an asker is in, and `hasPrivate`/`lacksPrivate` for their own private place, as where something private would be made.
+What a connection was given less than its user sees (`HasPrivate`, `HasGroup`) decides in `place.member` and nowhere else.
+Where a connection is made or shown, its limits are data: `less.asker` in `go/grants.go` makes the asker from the grant, and `go/oauth.go` and the Assistants page read and write the grant (`less`), not the asker.
+`TestAConnectionsLimitsDecideInOnePlace` counts every read of them, in `go/access.go` too, and lists the three functions that have one.
 Code elsewhere never compares an owner with `user.Name` or asks the settings for an asker's groups (`TestWhatIsTheirsIsAskedInOnePlace`, a narrow regex: Guards in `docs/spec/testing.md`).
-Where code outside `go/access.go` (`go/placewords.go` too) still asks one of these of the user alone or asks who is in a group, it is on a list in `go/access_guard_test.go`, and so is a use outside the access code of a function that says whose a place is:
+Outside `go/access.go` the settings are still asked who is in a group where the question is about people, not about what an asker sees: the Groups page and the `zonewiki group` commands (which read the settings handed to them, a change that waits included), a group's people in words, and who of a page's readers is in a group.
+An asker's groups are still asked by their names (`groupsFor`) where a name is all that is shown or kept: a form's choices, a menu, the groups a connection can be given.
+Where code outside `go/access.go` (`go/placewords.go` too) asks one of these, or still asks a write of the user alone, it is on a list in `go/access_guard_test.go`, and so is a use outside the access code of a function that says whose a place is:
 the lists are today's exceptions and only get shorter, and a new use of one of those names fails there;
 a kept folder's path built outside `go/access.go`, or a place's kind named outside the access code, is on no list, and fails.
 That holds the names, not the rule: code that decides by calling a function on a list, or that says the same another way, passes, so a review still has to look (Guards in `docs/spec/testing.md` says what the guards don't see).

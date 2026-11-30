@@ -73,20 +73,23 @@ func listInfo(l *taskfiles.List, ref string) ListInfo {
 		NoShare: isTrue(l.Settings["noshare"]), Owners: l.Owners()}
 }
 
-// listRegistries: the registries user reads: the shared one, with users
-// their own (nil without), and those of the groups they are in (groupsFor).
+// listRegistries: the registries user reads, those of the owners whose
+// task files they read (Store.Owners, which the access code tells the
+// store): the shared one, with users their own (nil without, and for a
+// connection that wasn't given it), and those of the groups they are in.
 // A visitor sees no list.
 func listRegistries(user asker) (shared, own *taskfiles.Registry, groups []*taskfiles.Registry) {
 	if user.Name == visitor {
 		return &taskfiles.Registry{}, nil, nil
 	}
-	shared = taskFiles.ReadLists("")
-	if privateFolder(user) != "" && user.HasPrivate() {
-		own = taskFiles.ReadLists(user.Name)
-	}
-	if settings().Users != nil {
-		for _, g := range groupsFor(user) {
-			groups = append(groups, taskFiles.ReadLists(taskfiles.GroupOwner(g)))
+	for _, o := range taskFiles.Owners(user) {
+		switch {
+		case o == "":
+			shared = taskFiles.ReadLists(o)
+		case privateOwner(o):
+			own = taskFiles.ReadLists(o)
+		default:
+			groups = append(groups, taskFiles.ReadLists(o))
 		}
 	}
 	return shared, own, groups
@@ -681,6 +684,7 @@ func pinOwner(user asker) string {
 // a list they would no longer see.
 func cleanGroup(user asker, text string) (string, error) {
 	g := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(text)), "@")
+	at, _ := placeAt(groupFolder(g)) // no one's for what is no group's name
 	switch {
 	case g == "" || g == "everyone":
 		return "", nil
@@ -688,7 +692,7 @@ func cleanGroup(user asker, text string) (string, error) {
 		return "", refuse("A group's list needs users: this wiki has none")
 	case !groupNameRE.MatchString(g) || !slices.Contains(knownGroups(settings()), g):
 		return "", refuse(strconv.Quote(g) + " is no group's name")
-	case !inGroup(user, g):
+	case !at.sees(user):
 		return "", refuse("You aren't in the group " + g + ": a group's list is its members', and you wouldn't see it")
 	}
 	return g, nil

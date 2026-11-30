@@ -653,7 +653,7 @@ func checkTagRename(user asker, tag, newName string, merge bool) (*tagPlan, erro
 	plan := &tagPlan{old: old, name: name, owners: []string{""}}
 	if privateFolder(user) != "" {
 		plan.owners = nil // a tag of their own alone: their own tasks, if those are there for them
-		if user.HasPrivate() {
+		if hasPrivate(user) {
 			plan.owners = []string{user.Name}
 		}
 	}

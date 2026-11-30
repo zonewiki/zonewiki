@@ -204,7 +204,7 @@ func importFor(user asker, who, private string) string {
 	if who == "private" && privateFolder(user) != "" {
 		return who
 	}
-	if g, ok := strings.CutPrefix(who, "group:"); ok && newFromRE.MatchString(who) && inGroup(user, g) {
+	if _, _, ok := groupOffered(user, who); ok {
 		return who
 	}
 	return ""
