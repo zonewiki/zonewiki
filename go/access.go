@@ -1134,6 +1134,18 @@ func nameGoesOn(rest string) bool {
 	return true
 }
 
+// sameLength: s in small letters, each letter in its place: one whose
+// small form takes another number of bytes stays as it is, so that a
+// place in the result is the same place in s.
+func sameLength(s string) string {
+	return strings.Map(func(r rune) rune {
+		if l := unicode.ToLower(r); utf8.RuneLen(l) == utf8.RuneLen(r) {
+			return l
+		}
+		return r
+	}, s)
+}
+
 // pathRune: r may be part of a path's name, as privateNameRE reads one.
 func pathRune(r rune) bool {
 	return unicode.IsLetter(r) || unicode.IsNumber(r) || unicode.IsMark(r) || strings.ContainsRune("_./-", r)
@@ -1202,7 +1214,8 @@ func hiddenAs(name string) string {
 // folders such a file is in, inside its place, as a message writes a
 // folder, with its "/" ("Move private/alice/how to quit/ to notes/x/" reads
 // "Move a private page to notes/x/": a folder reads as a page does, and
-// tells no more); then any other path in a private or a group's folder, or
+// tells no more) or, in a commit made by hand, without it, each in
+// whatever case the message has it (replaceName); then any other path in a private or a group's folder, or
 // of a task's files (privateNameRE, its name going on past a space as
 // nameGoesOn says).
 //
@@ -1237,7 +1250,10 @@ func hideNames(user asker, msg string, hidden []string) string {
 		// shown, a dot file, in a place of the reader's own).
 		if !taskFile(f) && !placeOf(f).sees(user) {
 			for _, folder := range foldersWithin(f) {
-				names[folder] = as
+				// With its "/", as Zonewiki writes a folder, and without,
+				// as someone's own commit may ("moved private/alice/a b
+				// into notes").
+				names[folder], names[strings.TrimSuffix(folder, "/")] = as, as
 			}
 		}
 	}
@@ -1291,14 +1307,24 @@ func foldersWithin(file string) []string {
 }
 
 // replaceName: msg with name, where it stands as a whole (no letter, digit,
-// ".", "-", "_" or "/" just before or after it), as as.
+// ".", "-", "_" or "/" just before or after it), as as. In whatever case
+// the message writes it: placeOf takes Private/Alice/a for alice's as
+// well, and someone's own commit may write it so. (But for the few letters
+// whose small form takes another number of bytes, İ or ẞ: those are found
+// as they are written, sameLength.)
 func replaceName(msg, name, as string) string {
 	if name == "" {
 		return msg
 	}
+	// The same places in in as in msg: what is found in the one is cut
+	// from the other.
+	in, find := sameLength(msg), sameLength(name)
+	if len(in) != len(msg) || len(find) != len(name) { // not UTF-8: as it is written
+		in, find = msg, name
+	}
 	var out strings.Builder
 	for {
-		i := strings.Index(msg, name)
+		i := strings.Index(in, find)
 		if i < 0 {
 			break
 		}
@@ -1309,7 +1335,7 @@ func replaceName(msg, name, as string) string {
 		} else {
 			out.WriteString(msg[:i+len(name)])
 		}
-		msg = msg[i+len(name):]
+		msg, in = msg[i+len(name):], in[i+len(name):]
 	}
 	return out.String() + msg
 }

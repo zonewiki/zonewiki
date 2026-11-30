@@ -816,8 +816,10 @@ That text, read as a path, starts with no private folder, so Changes would show 
 - **A commit starts in that output only after a NUL**, which no message holds, so a subject can't start another commit in the list.
 - **A commit message names a file its reader may not see as "a private page" or "a group's page"**, whole (`hideNames`).
   That is the commit's own such files by their names, whatever those hold (a space, a comma, a parenthesis, a quote),
-  the folders such a file is in, below its user's or group's own, as a message writes a folder, with its `/`,
+  the folders such a file is in, below its user's or group's own, as a message writes a folder, with its `/`, or without it,
   and any other path in such a folder, in any script's letters.
+  A name is found in whatever case the message writes it (but for the few letters whose small form takes another number of bytes, as İ: those as they are written), as a page in `Private/Alice/` is alice's too: a commit made in git by hand may say "moved PRIVATE/alice/how to quit into notes" (`test_a_commit_of_ones_own_names_the_folder_as_it_likes` in `tests/test_group_pages.py`).
+  What such a commit names that is no file of its own and no folder of one (a path inside a hidden folder, a page elsewhere) is left to the pattern, which may stop early at such a word.
   Such a name goes on past a space until a word that goes on with the message (` to `, ` (MCP)` …).
   A folder reads as a page does, so the words tell nothing of what moved: "Move private/alice/how to quit/ to notes/x/" reads "Move a private page to notes/x/", as "Rename private/alice/how to quit to notes/plan" reads "Rename a private page to notes/plan".
   A user's or a group's own folder (`groups/dev/`, in the messages of a group renamed or removed) holds no such word and is taken by the pattern.

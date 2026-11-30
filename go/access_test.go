@@ -153,6 +153,27 @@ func TestHideNames(t *testing.T) {
 			t.Errorf("%s: %q", user, got)
 		}
 	}
+	// Someone's own commit: a folder without its "/", and in another case.
+	files := []string{"private/alice/how to quit/a.md", "private/alice/how to quit/deep and down/b.md"}
+	for msg, want := range map[string]string{
+		"moved private/alice/how to quit into notes":             "moved a private page into notes",
+		"Move PRIVATE/Alice/how to quit/ to notes/x/":            "Move a private page to notes/x/",
+		"moved PRIVATE/alice/how to quit/deep and down to notes": "moved a private page to notes",
+		"private/alice/how to quitting stays as the pattern has": "a private page to quitting stays as the pattern has",
+		// Letters whose small form takes fewer bytes, or more, leave every place where it is.
+		"İ moved private/alice/how to quit into notes Ⱥ": "İ moved a private page into notes Ⱥ",
+		"Ⱥ moved PRIVATE/alice/how to quit into notes ẞ": "Ⱥ moved a private page into notes ẞ",
+	} {
+		if got := hideNames(asUser("bob"), msg, files); got != want {
+			t.Errorf("%q: %q, want %q", msg, got, want)
+		}
+		if got := hideNames(asUser("alice"), msg, files); got != msg {
+			t.Errorf("alice reads her own: %q", got)
+		}
+	}
+	if got := replaceName("İ éprivate/alice/x (1)  Ⱥ", "private/alice/x (1)", "a private page"); got != "İ éprivate/alice/x (1)  Ⱥ" {
+		t.Errorf("a name that doesn't stand whole: %q", got)
+	}
 	// A folder of the reader's own stays named, whatever else of it is hidden (a file no one is shown).
 	own := "Move private/bob/x y/ to private/bob/z/"
 	if got := hideNames(asUser("bob"), own, []string{"private/bob/x y/.DS_Store", "private/bob/x y/a.md"}); got != own {
