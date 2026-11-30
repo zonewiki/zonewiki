@@ -194,6 +194,39 @@ def test_sharing_mode_leaves_out_what_touched_a_page_not_for_sharing(client, wik
     assert "Update garden" in body and "pay" not in body.split('<div class="sheet">')[1]
 
 
+def one_commit(wiki_dir, message, author="alice", **files):
+    """One commit made in the wiki's folder, as the author's, that writes these files (a path a text)."""
+    for path, text in files.items():
+        (wiki_dir / path).parent.mkdir(parents=True, exist_ok=True)
+        (wiki_dir / path).write_text(text)
+    git(wiki_dir, "add", "-A")
+    git(wiki_dir, "-c", f"user.name={author}", "-c", f"user.email={author}@x", "commit", "-q", "-m", message)
+    return git(wiki_dir, "log", "-n1", "--format=%H").strip()
+
+
+def test_sharing_mode_leaves_it_out_of_a_folders_changes_and_the_watched_ones_too(client, wiki_dir, monkeypatch):
+    """One commit changed a page not for sharing and a page in notes/. In
+    sharing mode it is in no list: not in all the changes, and not in those
+    under notes/ or of the watched pages either, which ask git for notes/
+    alone and so never see the other page among the commit's files there."""
+    monkeypatch.setattr(settings, "MCP_TOKEN", "")
+    monkeypatch.setattr(settings, "USERS", {"alice": ("alice-pw", "")})
+    client.post("/login", data={"username": "alice", "password": "alice-pw"}, headers=HOST)
+    save(client, "pay", "---\ntags: [noshare]\n---\n# Pay\n")
+    save(client, "notes/n", "# N\n")
+    assert client.post("/watch", data={"folder": "notes", "on": "1"}, headers=HOST).status_code == 303
+    one_commit(wiki_dir, "Update pay and notes/n", **{"pay.md": "---\ntags: [noshare]\n---\n# Pay\n\nMore.\n", "notes/n.md": "# N\n\nMore.\n"})
+    one_commit(wiki_dir, "Update notes/n alone", **{"notes/n.md": "# N\n\nMore still.\n"})
+    lists = ({}, {"under": "notes"}, {"watched": "1"}, {"watched": "1", "under": "notes"})
+    for query in lists:
+        assert [r[0] for r in changes(client, **query)][:2] == ["Update notes/n alone", "Update pay and notes/n"], query
+    client.set_cookie("zone-sharing", "1")
+    for query in lists:
+        resp = client.get("/changes", query_string=query, headers=HOST)
+        assert "pay" not in resp.get_data(as_text=True).split('<div class="sheet">')[1], query
+        assert [r[0] for r in changes(client, **query)][:2] == ["Update notes/n alone", "Update notes/n"], query
+
+
 def test_where_it_is_found(client, wiki_dir):
     listed = client.get("/api/pages-list", headers=HOST).get_json()
     assert [p["title"] for p in listed[:2]] == ["Changes", "Deleted Pages"] and listed[0]["href"] == "/changes"
@@ -390,6 +423,62 @@ def test_undo_is_offered_where_it_can_be_done(client, wiki_dir):
     rows = {what: one for what, one, _ in listed if what != "Update garden"}
     assert rows["Rename shed to barn"] == [] and rows["Update shed"] == [] and rows["Initial import"] == []
     assert len(rows["Create task"]) == 1                                  # a task's change is undone too
+
+
+def test_a_filtered_list_offers_undo_where_the_whole_list_does(client, wiki_dir, monkeypatch):
+    """An undo takes a commit back whole, so Undo is offered by all the
+    commit's files, whichever of them the list shows: under notes/ and among
+    the watched pages as in all the changes. Not for a commit that also
+    changed a file Undo doesn't put back, a page changed again since, or a
+    page its reader doesn't see; and for one that changed pages elsewhere
+    too, which then all go back."""
+    monkeypatch.setattr(settings, "MCP_TOKEN", "")
+    monkeypatch.setattr(settings, "USERS", {"alice": ("alice-pw", ""), "bob": ("bob-pw", "")})
+
+    def login(name):
+        client.post("/logout", headers=HOST)
+        assert client.post("/login", data={"username": name, "password": f"{name}-pw"}, headers=HOST).status_code == 302
+    login("alice")
+    for slug in ("notes/a", "notes/b", "notes/c", "notes/d", "garden", "shed", "private/alice/diary", "private/alice/log"):
+        save(client, slug, "# P\n")
+    client.post("/api/upload", data={"file": (BytesIO(b"x"), "scan.png"), "page": "private/alice/diary"}, headers=HOST)
+    with_other = one_commit(wiki_dir, "A page and a file of another kind", **{"notes/a.md": "# A\n", "data.txt": "1\n"})
+    with_later = one_commit(wiki_dir, "Two pages, one changed again", **{"notes/b.md": "# B\n", "garden.md": "# Garden\n"})
+    one_commit(wiki_dir, "The garden again", **{"garden.md": "# Garden\n\nBeds.\n"})
+    with_hers = one_commit(wiki_dir, "A page and one of hers", **{"notes/c.md": "# C\n", "private/alice/diary.md": "# Diary\n"})
+    both = one_commit(wiki_dir, "Two pages", **{"notes/d.md": "# D\n", "shed.md": "# Shed\n"})
+    hers = one_commit(wiki_dir, "Her page and her file", **{"private/alice/log.md": "# Log\n", "private/alice/_assets/scan.png": "y"})
+    mine = ["A page and a file of another kind", "Two pages, one changed again", "A page and one of hers", "Two pages", "Her page and her file"]
+
+    def offered(**query):
+        """What the rows of these commits offer to undo (also a row that is news to who watches)."""
+        body = client.get("/changes", query_string=query, headers=HOST).get_data(as_text=True)
+        out = {}
+        for row in re.findall(r'<li class="hist-row changes-row[^"]*">(.*?)</li>', body, re.S):
+            what = [m for m in mine if m in html.unescape(row)]
+            if what:
+                out[what[0]] = re.findall(r'action="/changes/undo">.*?name="sha" value="(\w+)"', row, re.S)
+        return out
+    for name in ("bob", "alice"):
+        login(name)
+        for folder in ("notes", "private/alice"):
+            client.post("/watch", data={"folder": folder, "on": "1"}, headers=HOST)
+        whole = offered()
+        assert whole["A page and a file of another kind"] == [] and whole["Two pages, one changed again"] == [], name
+        assert whole["Two pages"] == [both], name
+        assert whole["A page and one of hers"] == ([with_hers] if name == "alice" else []), name
+        assert whole.get("Her page and her file") == ([hers] if name == "alice" else None), name
+        for query in ({"under": "notes"}, {"watched": "1"}, {"watched": "1", "under": "notes"}):
+            listed = offered(**query)
+            assert listed == {what: one for what, one in whole.items() if what in listed}, (name, query, listed)
+            assert set(mine[:4]) <= set(listed), (name, query)
+        if name == "alice":       # her upload, which the watched list doesn't show, goes back with her page
+            assert offered(watched="1")["Her page and her file"] == [hers] == offered(under="private/alice")["Her page and her file"]
+    # The undo from the folder's list takes back the page elsewhere too.
+    resp = client.post("/changes/undo", data={"sha": both, "back": "/changes?under=notes"}, headers=HOST)
+    assert resp.status_code == 303 and "undone=" in resp.headers["Location"]
+    assert (wiki_dir / "notes/d.md").read_text() == "# P\n" == (wiki_dir / "shed.md").read_text()
+    assert with_other and with_later
 
 
 def test_undo_from_the_list_and_back_to_it(client, wiki_dir):

@@ -245,16 +245,21 @@ func (of changesOf) takes(author string, m commitMark) bool {
 // files, not only those the filter asked git for: a commit listed for a
 // watched page may name a private one it moved there. In sharing mode a
 // commit shows only when all it changed shows: its message names what it
-// changed.
+// changed, so that too is asked of all the commit's files, also of those
+// a filter's paths leave out.
 func wikiChanges(user asker, of changesOf, limit int) []LogEntry {
-	see := func(path string) bool {
+	shown := func(path string) bool {
 		if !canSeePath(user, path) {
 			return false
 		}
 		slug, isPage := strings.CutSuffix(path, ".md")
 		return !(of.Sharing && isPage && isNoshare(slug))
 	}
-	keep := func(e LogEntry) bool { return of.takes(e.Author, e.commitMark) && !(of.Sharing && e.Hidden > 0) }
+	see := shown
+	keep := func(e LogEntry) bool {
+		return of.takes(e.Author, e.commitMark) &&
+			!(of.Sharing && (e.Hidden > 0 || slices.ContainsFunc(e.outside, func(c fileChange) bool { return !shown(c.Path) })))
+	}
 	var paths []string
 	if of.Under != "" {
 		paths = []string{of.Under + "/"}
@@ -266,26 +271,28 @@ func wikiChanges(user asker, of changesOf, limit int) []LogEntry {
 		if paths = w.pathspecs(of.Under); len(paths) == 0 || !mayWatch(user) {
 			return nil
 		}
-		all := see
 		see = func(path string) bool {
 			slug, isPage := strings.CutSuffix(path, ".md")
 			if _, ok := w.covers(slug); !isPage || !ok {
 				return false
 			}
-			return all(path)
+			return shown(path)
 		}
 	}
 	entries := gitLogAll(of.Since, paths, limit, see, keep)
 	for i := range entries {
 		e := &entries[i]
-		hidden := e.hidden
+		var hidden []string
+		for _, c := range e.hidden {
+			hidden = append(hidden, c.Path)
+		}
 		// Only in a message that names a user's or a group's folder, or a
 		// task's file, does hideNames look for a file's name: of any other
 		// the files outside aren't asked about.
 		if namesKeptDir(e.Msg) {
-			for _, f := range e.outside {
-				if !canSeePath(user, f) {
-					hidden = append(hidden, f)
+			for _, c := range e.outside {
+				if !canSeePath(user, c.Path) {
+					hidden = append(hidden, c.Path)
 				}
 			}
 		}
@@ -489,11 +496,18 @@ const sessionGap = 30 * time.Minute
 // what Changes offers to undo, by sha. It offers what undoChangesOp will
 // most likely do, cheaply, from what the list knows (the commits' files
 // and the tasks they name, ct: those user sees now); the operation checks
-// again, and exactly.
-func undoOffers(user asker, entries []LogEntry, ct changedTasks) map[string]undoOffer {
+// again, and exactly. An undo takes a commit back whole, so each is asked
+// about with all its files (whole), whatever of them the list shows: a
+// list of the watched pages or of a folder offers what the list of all
+// changes offers.
+func undoOffers(user asker, listed []LogEntry, ct changedTasks) map[string]undoOffer {
 	offers := map[string]undoOffer{}
-	if len(entries) == 0 || changesNothing(user) || user.Name == visitor {
+	if len(listed) == 0 || changesNothing(user) || user.Name == visitor {
 		return offers
+	}
+	entries := make([]LogEntry, len(listed))
+	for i, e := range listed {
+		entries[i] = e.whole(user)
 	}
 	latest := latestCommits(undoWindow)
 	// undoable: a commit of the kind an undo takes: pages, uploads and
@@ -627,6 +641,26 @@ func undoOffers(user asker, entries []LogEntry, ct changedTasks) map[string]undo
 		finish(key)
 	}
 	return offers
+}
+
+// whole: the commit with all its files, as the list of all changes has it
+// for user: the files a narrower list left out (those it doesn't show of
+// the paths it asked git for, and those outside them) are its files too
+// where user sees them, and hidden ones where not.
+func (e LogEntry) whole(user asker) LogEntry {
+	if len(e.hidden)+len(e.outside) == 0 {
+		return e
+	}
+	e.Files, e.Hidden = slices.Clone(e.Files), 0
+	for _, c := range slices.Concat(e.hidden, e.outside) {
+		if canSeePath(user, c.Path) {
+			e.Files = append(e.Files, c.Path)
+			e.Kinds += string(c.Kind)
+		} else {
+			e.Hidden++
+		}
+	}
+	return e
 }
 
 // commitTime: when a commit was made, to the minute.

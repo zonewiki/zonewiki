@@ -397,7 +397,7 @@ func TestGitLogAllOfPathsKnowsTheOtherFiles(t *testing.T) {
 			continue
 		}
 		if len(entries) != 1 || !slices.Equal(entries[0].Files, want) || entries[0].Hidden != 0 ||
-			len(entries[0].Files)+len(entries[0].outside) != len(all) || slices.ContainsFunc(want, func(f string) bool { return slices.Contains(entries[0].outside, f) }) {
+			len(entries[0].Files)+len(entries[0].outside) != len(all) || slices.ContainsFunc(entries[0].outside, func(c fileChange) bool { return slices.Contains(want, c.Path) }) {
 			t.Errorf("%q: %+v, want the files %q", paths, entries, want)
 		}
 	}
@@ -460,7 +460,7 @@ func TestGitLogAllTakesAFolderOnlyWithItsSlash(t *testing.T) {
 			}
 		}
 	}
-	if e := gitLogAll("", []string{"other.md"}, 1, nil, nil); len(e) != 1 || !slices.Equal(e[0].outside, []string{"groups/dev/c to d.md", "private/alice/a, b.md", "solo"}) {
+	if e := gitLogAll("", []string{"other.md"}, 1, nil, nil); len(e) != 1 || !slices.Equal(e[0].outside, []fileChange{{"groups/dev/c to d.md", 'A'}, {"private/alice/a, b.md", 'A'}, {"solo", 'A'}}) {
 		t.Errorf("the files outside other.md: %+v", e)
 	}
 }

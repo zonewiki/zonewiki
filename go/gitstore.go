@@ -853,9 +853,10 @@ func renamedTo(sha, rel string) (added, deleted int, old string, ok bool) {
 // ago, message, author (commitAuthor) and the files it changed (relative
 // to the wiki) and what it did to each (Kinds, a letter a file: A added, M
 // changed, D deleted; a rename is a D and an A); Hidden: how many more it
-// changed that see didn't take, hidden their names (for hideNames);
+// changed that see didn't take, hidden those files (for hideNames);
 // outside: the files it changed that the log's paths didn't ask for, which
-// are no part of Files or Hidden (for hideNames too: wikiChanges).
+// are no part of Files or Hidden (for hideNames too, and for what is asked
+// of the whole commit: wikiChanges, undoOffers).
 type LogEntry struct {
 	Sha, Time, Rel, Msg, Author string
 	At                          int64 // when it was committed (unix seconds)
@@ -864,7 +865,7 @@ type LogEntry struct {
 	Files                       []string
 	Kinds                       string
 	Hidden                      int
-	hidden, outside             []string
+	hidden, outside             []fileChange
 }
 
 // gitLogAll: the wiki's commits, newest first, at most limit; since a day
@@ -913,13 +914,13 @@ func gitLogAll(since string, paths []string, limit int, see func(path string) bo
 				switch {
 				case n == "" || kind == "":
 				case !asked.takes(n):
-					e.outside = append(e.outside, n)
+					e.outside = append(e.outside, fileChange{n, kind[0]})
 				case see == nil || see(n):
 					e.Files = append(e.Files, n)
 					e.Kinds += kind[:1]
 				default:
 					e.Hidden++
-					e.hidden = append(e.hidden, n)
+					e.hidden = append(e.hidden, fileChange{n, kind[0]})
 				}
 			}
 			if (see == nil || len(e.Files) > 0) && (keep == nil || keep(e)) {
