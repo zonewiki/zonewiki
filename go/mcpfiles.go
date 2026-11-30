@@ -274,9 +274,9 @@ func uploadFile(target string, user asker) (path, name string, ok bool) {
 	if u, err := url.Parse(strings.TrimSpace(target)); err == nil {
 		target = u.Path // unescaped, without address, query and fragment
 	}
-	var owner place
+	var owner place // no one's, until the target says whose
 	if m := sharedUploadRE.FindStringSubmatch(target); m != nil {
-		name = m[1]
+		owner, name = everyone(), m[1]
 	} else if m := privateUploadRE.FindStringSubmatch(target); m != nil {
 		// Its place as its path says it (the name as written: "Alice" is no one's folder here).
 		if p := placeOf(m[1] + "/" + m[2] + "/_assets"); p.name == m[2] && p.theirs(user) {

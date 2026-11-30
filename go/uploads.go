@@ -56,7 +56,7 @@ func uploadDir(p place) string {
 func uploadPlace(user asker, page string) (place, bool) {
 	switch p := placeOf(strings.Trim(page, "/")); {
 	case p.shared():
-		return place{}, true
+		return everyone(), true
 	case p.theirs(user):
 		return p, true
 	}
@@ -75,7 +75,7 @@ func taskUploadPlace(user asker, id string) (p place, ok bool) {
 		return place{}, false
 	}
 	if settings().Users == nil {
-		return place{}, true
+		return everyone(), true
 	}
 	if !seesTaskFiles(user, id) && !claimUnsaved(user, id) {
 		return place{}, false
@@ -275,7 +275,7 @@ func encodeUploadLinks(text string) string {
 
 // serveUpload: a shared upload, a file straight in _assets/.
 func serveUpload(w http.ResponseWriter, r *http.Request) {
-	serveUploadFile(w, r, place{}, r.PathValue("path"))
+	serveUploadFile(w, r, everyone(), r.PathValue("path"))
 }
 
 // servePrivateUpload: a user's private upload, to that user only (404 for
@@ -367,9 +367,10 @@ func serveUploadFile(w http.ResponseWriter, r *http.Request, p place, filename s
 // end in '.' or ' ' (which Windows drops: pagePart). And the file is the
 // one the name says, as a page is (safePath): nothing on the way to it is
 // a symlink, so a link made on the host, to another user's upload or out of
-// the wiki, is no upload and nothing is written through it.
+// the wiki, is no upload and nothing is written through it. A place that
+// is no one's keeps no uploads: no name is a file of its.
 func uploadPath(p place, name string) (string, bool) {
-	if !uploadNamed(name) {
+	if !uploadNamed(name) || !p.shared() && p.folder() == "" {
 		return "", false
 	}
 	path := filepath.Join(wikiRoot(), filepath.FromSlash(uploadRel(p, name)))

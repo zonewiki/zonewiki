@@ -8,9 +8,11 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/textsearch"
 )
 
 func withUsers(t *testing.T, names ...string) {
@@ -578,7 +580,7 @@ func TestSafePathOpensWhatPlaceOfJudged(t *testing.T) {
 	}
 	cfg.Data = root
 	for rel, want := range map[string]place{"PRIVATE/alice/x": {ofUser, "alice"}, "Private/Alice/x": {ofUser, "alice"},
-		"Groups/Dev/x": {ofGroup, "dev"}, "groupſ/dev/x": {ofGroup, "dev"}, "privateſ/alice/x": {}} {
+		"Groups/Dev/x": {ofGroup, "dev"}, "groupſ/dev/x": {ofGroup, "dev"}, "privateſ/alice/x": everyone()} {
 		if p := placeOf(rel); p != want {
 			t.Errorf("placeOf(%q) = %+v, want %+v", rel, p, want)
 		}
@@ -644,14 +646,14 @@ func TestUploadPathIsTheNamesOwnFile(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	bob, alice := place{ofUser, "bob"}, place{ofUser, "alice"}
+	shared, bob, alice := everyone(), place{ofUser, "bob"}, place{ofUser, "alice"}
 	for _, c := range []struct {
 		p    place
 		name string
 	}{
-		{place{}, "leak.png"}, {place{}, "passwd.txt"}, {place{}, "gone.png"}, {bob, "photo.png"}, {bob, "new.png"},
-		{bob, `..\alice\_assets\photo.png`}, {place{}, `a\..\..\private\alice\_assets\photo.png`},
-		{place{}, ".."}, {place{}, ".git"}, {place{}, "a/b.png"}, {place{}, "pic."}, {place{}, "pic "}, {place{}, ""},
+		{shared, "leak.png"}, {shared, "passwd.txt"}, {shared, "gone.png"}, {bob, "photo.png"}, {bob, "new.png"},
+		{bob, `..\alice\_assets\photo.png`}, {shared, `a\..\..\private\alice\_assets\photo.png`},
+		{shared, ".."}, {shared, ".git"}, {shared, "a/b.png"}, {shared, "pic."}, {shared, "pic "}, {shared, ""},
 	} {
 		if p, ok := uploadPath(c.p, c.name); ok {
 			t.Errorf("uploadPath(%v, %q) = %s", c.p, c.name, p)
@@ -660,7 +662,7 @@ func TestUploadPathIsTheNamesOwnFile(t *testing.T) {
 	if p, ok := uploadPath(alice, "photo.png"); !ok || p != filepath.Join(root, "private/alice/_assets/photo.png") {
 		t.Errorf("her own upload: %q %v", p, ok)
 	}
-	if p, ok := uploadPath(place{}, "new.png"); !ok || p != filepath.Join(root, "_assets/new.png") {
+	if p, ok := uploadPath(shared, "new.png"); !ok || p != filepath.Join(root, "_assets/new.png") {
 		t.Errorf("a new shared upload: %q %v", p, ok)
 	}
 	if uploadName(`C:\Users\bob\pic.png`) != "" || uploadName("pic.") != "" || uploadName("dir/pic.png") != "pic.png" {
@@ -696,5 +698,167 @@ func TestANameAGroupWentByIsTakenForOthers(t *testing.T) {
 	s.Was["people"] = []string{"finance"}
 	if !groupNameTaken(s, "finance", "zzz") || !groupNameTaken(s, "finance", "people") {
 		t.Error("one of two groups that went by a name takes it back")
+	}
+}
+
+// A place nobody named is no one's (place's zero value), so code that
+// forgets whose something is shows it to nobody: in each way the code comes
+// by such a place, no asker sees it, with users and without, and it is
+// nothing a shared place is. The paths that name no place are no one's as
+// they were, and what is everyone's still is: it says so (everyone).
+func TestAPlaceNobodyNamedIsNoOnes(t *testing.T) {
+	testWiki(t, nil)
+	root := cfg.Data
+	if err := os.MkdirAll(filepath.Join(root, "_assets"), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	askers := func() []asker {
+		alice := asUser("alice")
+		return []asker{alice, asUser("bob"), asUser("dana"), asUser("vera"), asUser(visitor), asUser("carol"), {},
+			{Name: "alice", NoPrivate: true}, {Name: "alice", ReadOnly: true}, alice.WithGroups(nil), alice.WithGroups([]string{"dev"})}
+	}
+	// Unnamed, each way there is.
+	var unset place
+	unnamed := func() map[string]place {
+		noTask, _ := taskUploadPlace(asUser("alice"), "no task's id")
+		noUpload, _, _ := uploadOf("notes/x.md")
+		return map[string]place{
+			"place{}":                    {},
+			"a variable":                 unset,
+			"a key a map doesn't have":   map[string]place{"_assets/a.png": everyone()}["_assets/b.png"],
+			"a field":                    importInto{}.up,
+			"a docPlace":                 docPlace{}.place,
+			"a docPlace of tasks":        docPlace{tasks: true}.place,
+			"a task's upload, of no id":  noTask,
+			"a file that is no upload's": noUpload,
+		}
+	}
+	noOnes := func(how string, p place) {
+		t.Helper()
+		for _, user := range askers() {
+			if p.sees(user) || p.own(user) || p.theirs(user) {
+				t.Errorf("%s: seen by %+v", how, user)
+			}
+		}
+		if p.shared() || p.folder() != "" || p.user() != "" || p.group() != "" || p == everyone() {
+			t.Errorf("%s: shared %v, folder %q, user %q, group %q", how, p.shared(), p.folder(), p.user(), p.group())
+		}
+		if who, name := placeWho(p), placeName(p); who != "nobody" || name != "" || len(placeSeers(p)) != 0 {
+			t.Errorf("%s: for %s, in:%s, seen by %v", how, who, name, placeSeers(p))
+		}
+		if path, ok := uploadPath(p, "a.png"); ok {
+			t.Errorf("%s: its upload is %s", how, path)
+		}
+		for _, q := range []place{everyone(), placeOf("private/alice/x"), placeOf("groups/dev/x"), taskPlace("t1"), p} {
+			if q.within(p) {
+				t.Errorf("%s: %+v is within it", how, q)
+			}
+		}
+	}
+	// What is everyone's: every asker sees it, and it is not the place nobody named.
+	everyones := func(how string, p place) {
+		t.Helper()
+		for _, user := range askers() {
+			if !p.sees(user) {
+				t.Errorf("%s: not seen by %+v", how, user)
+			}
+		}
+		if !p.shared() || p != everyone() || p == (place{}) || p.folder() != "" || placeName(p) != textsearch.PlaceEveryone ||
+			!p.within(everyone()) || !placeOf("private/alice/x").within(p) {
+			t.Errorf("%s: %+v isn't everyone's", how, p)
+		}
+		if path, ok := uploadPath(p, "a.png"); !ok || path != filepath.Join(root, "_assets/a.png") {
+			t.Errorf("%s: its upload is %q, %v", how, path, ok)
+		}
+	}
+	sharedUploads := func(how string, user asker) {
+		t.Helper()
+		if p, ok := uploadPlace(user, "notes/x"); !ok {
+			t.Errorf("%s: no upload for a shared page", how)
+		} else {
+			everyones(how+": a shared page's uploads", p)
+		}
+		if p, name, ok := uploadOf("_assets/a.png"); !ok || name != "a.png" {
+			t.Errorf("%s: _assets/a.png is no upload", how)
+		} else {
+			everyones(how+": the wiki's uploads", p)
+		}
+		if !canSeePath(user, "_assets/a.png") {
+			t.Errorf("%s: %+v doesn't see the wiki's uploads", how, user)
+		}
+	}
+
+	// Without users everything is everyone's, and a place nobody named still no one's.
+	for how, p := range unnamed() {
+		noOnes("without users, "+how, p)
+	}
+	for _, slug := range []string{"index", "notes/x", "notes/deep/down/x", "private", "groups", "private/alice/diary", "private/x", "groups/dev/x", "groups/x"} {
+		everyones("without users, "+slug, placeOf(slug))
+		everyones("without users, the doc "+slug, placeOfDoc(&SearchDoc{Slug: slug}).place)
+		if !canSee(asker{}, slug) || !canWrite(asker{}, slug) || !canSeePath(asker{}, slug+".md") || !docShared(&SearchDoc{Slug: slug}) {
+			t.Errorf("without users, %s isn't everyone's", slug)
+		}
+	}
+	for _, owner := range []string{"", "alice", "@dev"} {
+		everyones("without users, the tasks of "+strconv.Quote(owner), ownerPlace(owner))
+		if !canSeeTask(asker{}, &Task{ID: "t1", Owner: owner}) || !canSeeList(asker{}, ListInfo{Name: "l", Owner: owner}) {
+			t.Errorf("without users, the tasks of %q aren't everyone's", owner)
+		}
+	}
+	if p, ok := taskUploadPlace(asker{}, "t1"); !ok {
+		t.Error("without users, no upload for a task")
+	} else {
+		everyones("without users, a task's uploads", p)
+	}
+	sharedUploads("without users", asker{})
+
+	// With users.
+	withGroups(t, nil, "alice:dev", "bob", "dana", "vera")
+	settings().Users["dana"].Role, settings().Users["vera"].Role = roleAdmin, roleViewer
+	for how, p := range unnamed() {
+		noOnes(how, p)
+	}
+	if p, ok := uploadPlace(asUser("bob"), "private/alice/x"); ok {
+		t.Error("bob uploads for alice's page")
+	} else {
+		noOnes("an upload that is refused", p)
+	}
+	// A path that names no place is no one's, as it was.
+	for _, slug := range []string{"private/x", "private/carol/x", "private/alice", "private/groups/dev/x", "groups/x", "groups/dev",
+		"groups/Not_A_Group/x", "private/alice/../bob/../x"} {
+		noOnes(slug, placeOf(slug))
+		noOnes("the doc "+slug, placeOfDoc(&SearchDoc{Slug: slug}).place)
+		for _, user := range askers() {
+			if canSee(user, slug) || canWrite(user, slug) || canSeePath(user, slug+".md") {
+				t.Errorf("%s: seen by %+v", slug, user)
+			}
+		}
+	}
+	noOnes("the tasks of what can be no group", ownerPlace("@Not_A_Group"))
+	for _, user := range askers() {
+		if canSeeTask(user, &Task{ID: "t1", Owner: "@Not_A_Group"}) || canSeeList(user, ListInfo{Name: "l", Owner: "@Not_A_Group"}) {
+			t.Errorf("the tasks of what can be no group: seen by %+v", user)
+		}
+	}
+	// And what is everyone's still is.
+	for _, slug := range []string{"index", "notes/x", "notes/deep/down/x", "private", "groups", "notes/private/alice/x", "privately/x"} {
+		everyones(slug, placeOf(slug))
+		everyones("the doc "+slug, placeOfDoc(&SearchDoc{Slug: slug}).place)
+		for _, user := range askers() {
+			if !canSee(user, slug) || !canSeePath(user, slug+".md") {
+				t.Errorf("%s: not seen by %+v", slug, user)
+			}
+		}
+		if !canWrite(asUser("alice"), slug) || !docShared(&SearchDoc{Slug: slug}) {
+			t.Errorf("%s: not alice's to write, or not among the shared docs", slug)
+		}
+	}
+	everyones("a shared list's tasks", ownerPlace(""))
+	everyones("the readers of a shared list's tasks", taskReaders(""))
+	for _, name := range []string{"alice", "bob", "dana", "vera"} {
+		if user := asUser(name); !canSeeTask(user, &Task{ID: "t1"}) || !canSeeList(user, ListInfo{Name: "l"}) {
+			t.Errorf("a shared list's tasks: not seen by %s", name)
+		}
+		sharedUploads(name, asUser(name))
 	}
 }

@@ -83,6 +83,11 @@ const keptDirs = privateDir + "|" + groupsDir
 // something is kept is who sees it): everyone's, one user's, a group's, or
 // no one's. Every question about who sees what is asked of a place, so the
 // answers are here and nowhere else.
+//
+// A place nobody named is no one's: place{}, a variable or a field left as
+// it was, what a map gives for a key it doesn't have. So code that forgets
+// to say whose something is shows it to nobody; what is everyone's says so
+// (everyone).
 type place struct {
 	kind placeKind
 	name string // the user (ofUser), the group (ofGroup) or the task (ofTask, its id) whose it is, else ""
@@ -91,12 +96,17 @@ type place struct {
 type placeKind int
 
 const (
-	ofEveryone placeKind = iota // shared: outside private/ and groups/, or a wiki without users
+	ofNoOne    placeKind = iota // the first, so a place's zero value: in private/ but in no user's folder, or in groups/ but in no group's: "private/carol/x", "private/alice" itself, "groups/x"
+	ofEveryone                  // shared: outside private/ and groups/, or a wiki without users
 	ofUser                      // in private/<user>/
 	ofGroup                     // in groups/<group>/: its members', whoever they are now (nobody, too)
-	ofNoOne                     // in private/ but in no user's folder, or in groups/ but in no group's: "private/carol/x", "private/alice" itself, "groups/x"
 	ofTask                      // a task's files, in _tasks/files/<id>/: whoever sees the task (taskPlace; no page is there, so placeOf never says it)
 )
+
+// everyone: the shared place, everyone's: the wiki's pages outside private/
+// and groups/ and its uploads in _assets/, a shared list's tasks, and all
+// there is in a wiki without users.
+func everyone() place { return place{kind: ofEveryone} }
 
 // taskFilesDir: the folder of the tasks' files, a folder a task
 // (_tasks/files/<id>/_assets/<file>): a file attached to a task is kept by
@@ -162,19 +172,19 @@ func keepsUnsaved(user asker) bool {
 func placeOf(rel string) place {
 	s := settings()
 	if s == nil || s.Users == nil { // no settings yet: a text function's test
-		return place{}
+		return everyone()
 	}
 	users := s.Users
 	dir, rest, found := strings.Cut(path.Clean(rel), "/")
 	switch {
 	case !found:
-		return place{}
+		return everyone()
 	case strings.EqualFold(dir, privateDir):
 		dir = privateDir
 	case strings.EqualFold(dir, groupsDir):
 		dir = groupsDir
 	default:
-		return place{}
+		return everyone()
 	}
 	name, _, inside := strings.Cut(strings.ToLower(rest), "/")
 	switch {
@@ -463,7 +473,7 @@ var errReadOnly = refuseAs(refusedReadOnly, readOnlyMsg)
 // who sees it, as for a page (placeOf). Without users nothing is anyone's.
 func ownerPlace(owner string) place {
 	if settings().Users == nil || owner == "" {
-		return place{}
+		return everyone()
 	}
 	if g, ok := taskfiles.GroupOf(owner); ok {
 		if groupNameRE.MatchString(g) {

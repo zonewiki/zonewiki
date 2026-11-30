@@ -261,6 +261,7 @@ Where a guard is named, it fails for a forgotten step; where none is, only the r
 - **One permission model** (`go/access.go`; The permission model in `docs/spec/security.md`):
   every route and tool that shows, lists or changes a page, task or list asks it (`canSee`, `canWrite`, `canSeePath`, `canSeeTask`, `canSeeList`, `canWriteList`, `mayWriteTasks`), denies by default, and holds for `visitor` too: never test `user != ""`.
   A page's or list's place (everyone's, a user's `private/<user>/`, a group's `groups/<group>/`) is who sees it (`placeOf`, `ownerPlace`); code that asks "is this private" says which it means (`place.shared`, `place.own`, `place.within`).
+  A place nobody named (`place{}`, an unset variable or field) is no one's; the shared place is written `everyone()`, never left to the zero value.
   A new route or tool gets its probes in `tests/test_places.py` (asked of a user's place and, where it has to do with pages or files, of a group's folder; and by `tests/test_narrowed.py`), which fails until it has them.
   What only `go/access.go` says is counted elsewhere: a write asked of the user alone (`changesNothing`, `mayWriteTasks`), a folder built from `privateDir`/`groupsDir`, a place's kind (`ofGroup`, `p.kind`, `p.group()`), who is in a group (`inGroup`, `groupsFor`, `memberOf`).
   Guards: the four in `go/access_guard_test.go`, each with a list of today's exceptions that only gets shorter: new code asks the page, the list or the place instead.

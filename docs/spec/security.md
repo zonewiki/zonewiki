@@ -333,6 +333,9 @@ With users, another user's private pages and tasks (`private/<user>/`, tasks in 
 Opened directly they are 404, also when they don't exist (`refusePage`; an unknown task id likewise), so nothing tells what is in someone's folder.
 
 The rules are in `go/access.go` alone (`canSee`, `canWrite`, `canSeePath`, `canSeeTask`).
+Each asks the place of what is asked for (`place`: everyone's, a user's, a group's, a task's files, no one's).
+A place nobody named is no one's: `place`'s zero value (`place{}`, a variable or a field left unset, a key a map doesn't have) is seen by no one, is not shared and keeps no uploads, so code that forgets to say whose something is shows it to nobody.
+What is everyone's says so, with `everyone()` (`TestAPlaceNobodyNamedIsNoOnes`).
 `tests/test_places.py` probes every route and MCP tool for leaks, of a user's private place and (the probes that have to do with pages and files) of a group's folder, and fails for a new one that isn't probed.
 Private is hidden inside Zonewiki, not encrypted: the files, the git history and a git remote hold everything.
 
