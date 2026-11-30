@@ -118,7 +118,7 @@ func movePlaceFolder(user asker, folder, newFolder, what, doing, whose string, h
 			}
 			return nil
 		}
-		if err := os.MkdirAll(filepath.Dir(to), 0o777); err == nil {
+		if err = os.MkdirAll(filepath.Dir(to), 0o777); err == nil {
 			err = os.Rename(p, to)
 		}
 		if err != nil && moveErr == nil {

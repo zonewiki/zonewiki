@@ -731,6 +731,7 @@ The order is that one: until the settings change nobody is in the new name's gro
 **A step that fails** puts the ones before it back and the rename stops, everything as it was (a page of the group with text not in git yet that can't be committed first: nothing has moved).
 **A step that is made but for its commit** counts as made (`writtenAnyway`): the rename goes on to the settings, or the group's pages were in a folder no group is named as, seen by no one.
 The page then says both, that the group has its new name and that the change is written but not committed (500), and the files are in the Uncommitted list, as after any write whose commit failed.
+**A file that can't follow the pages** (something is in its way in the new folder, or it can't be moved) stays in the old folder while the rest moves: the rename goes on likewise, and the page says that the group has its new name and that a file stayed in the old folder, naming both (500). A task list of the group's among what stayed is seen by no one until it is moved there by hand (`test_a_rename_says_that_a_file_stayed_behind` in `tests/test_groups_own.py`).
 
 ### A group ended
 

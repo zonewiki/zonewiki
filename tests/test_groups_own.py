@@ -452,6 +452,22 @@ def no_commits_of_the_groups_pages(wiki):
     return hook
 
 
+def test_a_rename_says_that_a_file_stayed_behind(client, wiki, apollo):
+    """Something is in the way where the group's task lists would go (put
+    there while the pages moved): the rename goes on, as its pages are in the
+    new folder, and says that a file stayed in the old one."""
+    hook = wiki / ".git/hooks/pre-commit"
+    hook.parent.mkdir(exist_ok=True)
+    hook.write_text("#!/bin/sh\n[ -d groups/artemis ] && [ ! -L groups/artemis/_tasks ] && ln -s /nowhere groups/artemis/_tasks\nexit 0\n")
+    hook.chmod(0o755)
+    resp = client.post("/groups/apollo/rename", data={"name": "artemis"}, headers=HOST)
+    body = html.unescape(resp.get_data(as_text=True))
+    assert resp.status_code == 500 and "The group is called artemis now" in body
+    assert "the group's pages are in groups/artemis/, but a file stayed in groups/apollo/" in body
+    assert section(wiki, "user bob") == ["groups = artemis"] and section(wiki, "group artemis") == ["owners = alice", "was = apollo"]
+    assert (wiki / "groups/artemis/roadmap.md").exists() and (wiki / "groups/apollo/_tasks/lists.json").exists()
+
+
 def test_a_rename_whose_commit_fails_is_made_all_the_same(client, wiki, apollo):
     """The folder's move is made but git doesn't take it: the rename goes on
     to the settings, or the pages were in a folder of no group, seen by no
