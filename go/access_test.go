@@ -902,7 +902,7 @@ func TestAPlaceNobodyNamedIsNoOnes(t *testing.T) {
 	for _, slug := range []string{"index", "notes/x", "notes/deep/down/x", "private", "groups", "private/alice/diary", "private/x", "groups/dev/x", "groups/x"} {
 		everyones("without users, "+slug, placeOf(slug))
 		everyones("without users, the doc "+slug, placeOfDoc(&SearchDoc{Slug: slug}).place)
-		if !canSee(asker{}, slug) || !canWrite(asker{}, slug) || !canSeePath(asker{}, slug+".md") || !docShared(&SearchDoc{Slug: slug}) {
+		if !canSee(asker{}, slug) || !canWrite(asker{}, slug) || !canSeePath(asker{}, slug+".md") || !placeOfDoc(&SearchDoc{Slug: slug}).shared() {
 			t.Errorf("without users, %s isn't everyone's", slug)
 		}
 	}
@@ -956,7 +956,7 @@ func TestAPlaceNobodyNamedIsNoOnes(t *testing.T) {
 				t.Errorf("%s: not seen by %+v", slug, user)
 			}
 		}
-		if !canWrite(asUser("alice"), slug) || !docShared(&SearchDoc{Slug: slug}) {
+		if !canWrite(asUser("alice"), slug) || !placeOfDoc(&SearchDoc{Slug: slug}).shared() {
 			t.Errorf("%s: not alice's to write, or not among the shared docs", slug)
 		}
 	}

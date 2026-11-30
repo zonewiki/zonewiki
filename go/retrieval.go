@@ -762,11 +762,11 @@ func forgetArchiveDocs(path string) {
 
 // docIndex is BM25 over docs: an index, and which doc each of its numbers
 // is. A viewer's (indexCache.get) is put together from parts others share:
-// the docs everyone sees, and those of each place the viewer sees.
+// the docs of each place the viewer sees.
 type docIndex struct {
 	ix    *textsearch.Index
 	own   []*SearchDoc // the docs of ix itself (not a view's layers), by number
-	added []*SearchDoc // a view's: the shared docs added since (the delta), numbered on from own
+	added []*SearchDoc // a view's: the docs added since to the place it starts from (its delta), numbered on from own
 	parts []docPart    // every doc it is over: the first part's, and what is beside them
 }
 
@@ -887,68 +887,66 @@ func (x *docIndex) searchWhereID(text string, limit int, accept func(id int, d *
 
 // indexCache keeps the BM25 indexes over the current docs.
 //
-// With users, what is not everyone's is in no one's index but those who see
-// it: an index is made from the shared docs (base), and the docs of each
-// place a viewer sees (their private pages, their private tasks, a group's
-// folder, the tasks of a list they are one of) are searched along with it (textsearch.View), so the words,
-// counts and lengths of what a viewer doesn't see take no part in their
-// ranking (document frequencies, lengths and the vocabulary typo matching
-// draws on would otherwise show through).
+// Every doc is in a place (placeOfDoc: the shared one, a user's private
+// pages, their private tasks, a group's folder, a group's lists' tasks, no
+// one's), and each place's docs have an index of their own (placeDocs), the
+// shared place's as any other's. A search reads the indexes of the places
+// its asker sees (seenBy: place.sees), and no other: the words, counts and lengths
+// of what a viewer doesn't see take no part in their ranking (document
+// frequencies, lengths and the vocabulary typo matching draws on would
+// otherwise show through). No index is taken to be every asker's: the
+// shared one is read because its place says who asks sees it.
 //
-// A place's docs have an index of their own (placeDocs), made when someone
-// who sees the place first searches and kept: every viewer who sees the
-// place searches the same one, as a layer of the shared index
-// (textsearch.Layer), so a group's pages are indexed once, not once per
-// member, and nothing is kept per viewer. A search puts its view together
-// from what is there, which costs a few words: no viewer waits for an index
+// A place's index is made when someone who sees the place first searches,
+// and kept: every viewer who sees the place searches the same one, so a
+// group's pages are indexed once, not once per member, and nothing is kept
+// per viewer. A search puts its view together from what is there (view: the
+// index of one of its places, the others' as layers of it,
+// textsearch.Layer), which costs a few words: no viewer waits for an index
 // to be made because others searched since.
 //
-// A change to a page or task doesn't build its index again, the shared one
-// or its place's (docSet): it keeps the one made at the last rebuild (base),
-// leaves out the docs that are gone from it (dead) and adds the new ones
-// (delta, one more layer), searched with the statistics of what is left,
-// exactly as an index built over that would. Only when the changes pass a
-// few percent of its docs (maxChanges) is it built again. Docs don't keep
-// their tokens, so a change and a rebuild work out the ones they need.
+// A change to a page or task doesn't build its place's index again
+// (docSet): it keeps the one made at the last rebuild (base), leaves out
+// the docs that are gone from it (dead) and adds the new ones (delta, one
+// more layer), searched with the statistics of what is left, exactly as an
+// index built over that would. Only when the changes pass a few percent of
+// its docs (maxChanges) is it built again. Docs don't keep their tokens, so
+// a change and a rebuild work out the ones they need.
 //
-// The shared base is a file in .zone/index/ (file), mapped into memory
-// rather than read into Go's heap, and written anew by a rebuild; a group's
-// places have files of their own in the group's folder there (placePath),
-// which only its members' searches read. What is one user's own is kept in
-// memory. A start finds the files there: the docs whose key (docKey) a file
-// has get their numbers back, and the others are changes, as after an edit.
-// Where no file can be written, a base is kept in memory.
+// Where a place's index is kept is placePath's to say: the shared place's
+// is a file in .zone/index/ (file), mapped into memory rather than read
+// into Go's heap, and written anew by a rebuild; a group's places have
+// files of their own in the group's folder there, which only its members'
+// searches read. What is one user's own is kept in memory. A start finds
+// the files there: the docs whose key (docKey) a file has get their numbers
+// back, and the others are changes, as after an edit. Where no file can be
+// written, a base is kept in memory.
 //
 // The doc caches hand back the same docs until their file changes, so the
 // docs' pointers are the key.
 type indexCache struct {
-	file    string // in .zone/index/; a group's place's in its folder there (placePath)
-	mu      sync.Mutex
-	started bool                         // startFiles was asked
-	found   map[string]*textsearch.Index // the files as a start found them, by path, for load
-	swept   bool                         // the files of places that are gone were removed (sweep)
-	users   string                       // who the docs were split for (usersKey)
-	all     []*SearchDoc
-	docSet  // the shared docs: their base is the index every view is of
+	file     string // the name of a place's file: in .zone/index/, a group's place's in its folder there (placePath)
+	mu       sync.Mutex
+	started  bool                         // startFiles was asked
+	found    map[string]*textsearch.Index // the files as a start found them, by path, for load
+	swept    bool                         // the files of places that are gone were removed (sweep)
+	arranged bool                         // the docs were split by their places once
+	users    string                       // who the docs were split for (usersKey)
+	all      []*SearchDoc
 
-	// What every viewer's index is put together from, made when a doc
-	// changes (arrange), not when someone searches.
-	basePos  []int32 // each base doc's place among all the docs, by number
-	deltaPos []int32 // and each of the delta's docs'
-	common   docPart // the shared docs in order, with their numbers
-	places   map[docPlace]*placeDocs
-	order    []docPlace // places' keys, in the order their first docs come
+	// The docs by their places, the shared place's among them, split when
+	// a doc changes (arrange), not when someone searches.
+	places map[docPlace]*placeDocs
+	order  []docPlace // the places that have docs, in the order their first docs come
 }
 
 // docSet: an index over docs that change, without building it again for
 // each change: the one made at the last rebuild (base, a file where path
 // names one, else in memory), the docs gone from it since (dead) and the new
-// ones (delta, searched as one more layer). The shared docs are one, and so
-// are the docs of each place.
+// ones (delta, searched as one more layer). The docs of each place are one.
 type docSet struct {
 	path      string            // the base's file ("": it is kept in memory)
 	opened    *textsearch.Index // the file as a start found it, for load
-	kept      bool              // a place's: its task docs' tokens are kept from one making to the next (viewTokens)
 	docs      []*SearchDoc      // the docs now, in order
 	base      *docIndex         // over the docs as they were at the last rebuild
 	baseID    map[*SearchDoc]int
@@ -963,11 +961,13 @@ type docSet struct {
 	changesOf   []*SearchDoc      // the docs changes was made of
 }
 
-// docPlace: whose docs that aren't everyone's are: the place of a page
-// (a user's private folder, a group's, no one's) or of a task (ownerPlace:
-// a user's private tasks, a group's). Who sees one doc of a place sees them
-// all (canSee and canSeeTask ask the place alone), so a place's docs are
-// indexed together and searched by whoever sees the place.
+// docPlace: whose docs are: the place of a page (the shared one, a user's
+// private folder, a group's, no one's) or of a task (ownerPlace: the shared
+// one, a user's private tasks, a group's). Who sees one doc of a place sees
+// them all (canSee and canSeeTask ask the place), so a place's docs are
+// indexed together and searched by whoever sees them (seenBy). A place's tasks have an index beside
+// its pages' (tasks); the shared place's are in one with its pages, as its
+// file has them.
 type docPlace struct {
 	place
 	tasks bool
@@ -975,10 +975,25 @@ type docPlace struct {
 
 func placeOfDoc(d *SearchDoc) docPlace {
 	if d.isTask() {
-		return docPlace{place: ownerPlace(d.Task.Owner), tasks: true}
+		p := ownerPlace(d.Task.Owner)
+		return docPlace{place: p, tasks: !p.shared()}
 	}
 	return docPlace{place: placeOf(d.Slug)}
 }
+
+// seenBy: user's search reads the place's docs: who sees the place, and its
+// tasks who sees tasks there (seesTasksAt: no visitor). The shared place's
+// tasks are with its pages, so a visitor's search reads them and leaves
+// them out of its results (docHider).
+func (p docPlace) seenBy(user asker) bool {
+	if p.tasks {
+		return seesTasksAt(user, p.place)
+	}
+	return p.sees(user)
+}
+
+// sharedDocs: the shared place's docs, its pages and its tasks.
+var sharedDocs = docPlace{place: everyone()}
 
 // placeDocs: the docs of a place, in order, with their index: made when
 // someone who sees them first searches, and kept: a doc that changes after
@@ -991,6 +1006,7 @@ type placeDocs struct {
 	ready   bool // and so are part and layers
 
 	part    docPart              // the docs with their numbers, counted from the place's first
+	basePos []int32              // each of the base's docs' place among all the docs, by number
 	layers  []textsearch.LayerAt // the base's docs without the dead ones, then the delta's
 	layer   *textsearch.Layer    // the base as a layer
 	layerOf *docIndex            // the base and what is left out of it that layer was made for
@@ -1005,7 +1021,7 @@ func (p *placeDocs) prepare() {
 		return
 	}
 	if !p.current {
-		p.update(false)
+		p.update()
 		p.settle()
 		p.current = true
 	}
@@ -1027,6 +1043,7 @@ func (p *placeDocs) prepare() {
 			deltaPos, ids[i] = append(deltaPos, p.pos[i]), deltaID[d]
 		}
 	}
+	p.basePos = basePos
 	p.layers = []textsearch.LayerAt{{Layer: p.layer, Pos: basePos}}
 	if len(p.delta) > 0 {
 		p.layers = append(p.layers, textsearch.LayerAt{Layer: p.deltaLayer(), Pos: deltaPos})
@@ -1039,15 +1056,6 @@ func (p *placeDocs) prepare() {
 // again; more only slow every search down, fewer rebuild too often.
 func maxChanges(n int) int { return max(32, n/50) }
 
-// docShared: d is everyone's: a page in no private or group's folder, a
-// task kept in the shared files. Always, without users.
-func docShared(d *SearchDoc) bool {
-	if d.isTask() {
-		return ownerPlace(d.Task.Owner).shared()
-	}
-	return placeOf(d.Slug).shared()
-}
-
 // usersKey: which users there are; what is private depends on it (nothing is
 // without users), so a settings reload that adds or removes one splits the
 // docs again though none changed.
@@ -1059,45 +1067,54 @@ func usersKey() string {
 	return "users:" + strings.Join(sortedKeys(users), ",")
 }
 
-// get: the index rq searches (nil: Zonewiki itself, over everything): the base,
-// and when docs changed since it was built or the viewer sees places that
-// aren't everyone's, a view of it with those. Nothing is kept of a view.
+// get: the index rq searches (nil: Zonewiki itself, over everything): that
+// of the places rq's asker sees, each asked (docPlace.seenBy).
 func (c *indexCache) get(rq *Req, docs []*SearchDoc) *docIndex {
+	return c.view(docs, func(p docPlace) bool { return rq == nil || p.seenBy(rq.user) })
+}
+
+// view: the index over the docs of the places sees takes, and of no other:
+// the index of one of them, without the docs gone from it since it was
+// built, and the others' as layers of it, with the docs added to each.
+// Nothing is kept of a view. It starts from the place with the most docs,
+// so that the many are searched as an index is and the few beside them
+// (which of them it starts from changes no hit, score or order).
+func (c *indexCache) view(docs []*SearchDoc, sees func(docPlace) bool) *docIndex {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	// Who the docs are split for: the users (a list moved to another place
 	// moves its tasks' files, so its docs are other ones).
-	key := usersKey()
-	usersChanged := c.base == nil || key != c.users
-	if usersChanged || !slices.Equal(c.all, docs) {
-		c.users, c.all = key, slices.Clone(docs)
-		var shared []*SearchDoc
-		for _, d := range docs {
-			if docShared(d) {
-				shared = append(shared, d)
-			}
-		}
-		if usersChanged || !slices.Equal(c.docs, shared) {
-			c.docs = shared
-			if c.base == nil {
-				c.path = c.indexPath()
-				c.opened = c.takeFound(c.path)
-			}
-			c.update(usersChanged)
-		}
+	if key := usersKey(); !c.arranged || key != c.users || !slices.Equal(c.all, docs) {
+		c.users, c.all, c.arranged = key, slices.Clone(docs), true
 		c.arrange()
 	}
-	var layers []textsearch.LayerAt
-	parts := []docPart{c.common}
-	next := len(c.base.own)
-	if len(c.delta) > 0 {
-		// Its docs are among the shared ones (common), numbered there.
-		layers = append(layers, textsearch.LayerAt{Layer: c.deltaLayer(), Pos: c.deltaPos})
-		next += len(c.delta)
-	}
+	var seen []*placeDocs
+	start := 0
 	for _, at := range c.order {
+		if !sees(at) {
+			continue
+		}
 		p := c.places[at]
-		if rq != nil && !docVisible(rq.user, p.docs[0]) {
+		if len(seen) > 0 && len(p.docs) > len(seen[start].docs) {
+			start = len(seen)
+		}
+		seen = append(seen, p)
+	}
+	if len(seen) == 0 {
+		return newDocIndex(nil)
+	}
+	first := seen[start]
+	first.prepare()
+	if len(seen) == 1 && len(first.delta) == 0 && first.removed == nil && !first.reordered {
+		return first.base
+	}
+	parts := make([]docPart, 1, len(seen))
+	parts[0] = first.part
+	var layers []textsearch.LayerAt
+	layers = append(layers, first.layers[1:]...) // its delta's docs, numbered on from the base's
+	next := len(first.base.own) + len(first.delta)
+	for _, p := range seen {
+		if p == first {
 			continue
 		}
 		p.prepare()
@@ -1107,50 +1124,27 @@ func (c *indexCache) get(rq *Req, docs []*SearchDoc) *docIndex {
 		layers = append(layers, p.layers...)
 		next += len(p.base.own) + len(p.delta)
 	}
-	if len(layers) == 0 && c.removed == nil && !c.reordered {
-		return c.base
-	}
-	return &docIndex{ix: c.base.ix.View(c.removed, c.basePos, layers), own: c.base.own, added: c.delta, parts: parts}
+	return &docIndex{ix: first.base.ix.View(first.removed, first.basePos, layers), own: first.base.own, added: first.delta, parts: parts}
 }
 
-// arrange: what the views are put together from, for the docs as they are
-// now (c.all, and the base, dead and delta that update found): each doc's
-// place in the order, the shared docs with their numbers, and the docs that
-// aren't everyone's by their places. A place keeps its index: the docs that
-// are other ones now are its changes, found when someone who sees it next
+// arrange: the docs as they are now (c.all) by their places, each with its
+// place among all the docs. A place keeps its index: the docs that are
+// other ones now are its changes, found when someone who sees it next
 // searches. One pass over the docs, once per change.
 func (c *indexCache) arrange() {
-	n := len(c.base.own)
-	c.basePos = make([]int32, n)
-	c.deltaPos = make([]int32, 0, len(c.delta))
-	c.common = docPart{docs: make([]*SearchDoc, 0, len(c.docs)), ids: make([]int32, 0, len(c.docs)), pos: make([]int32, 0, len(c.docs))}
-	deltaID := make(map[*SearchDoc]int, len(c.delta))
-	for i, d := range c.delta {
-		deltaID[d] = n + i
-	}
 	places, order := map[docPlace]*placeDocs{}, []docPlace(nil)
 	for i, d := range c.all {
-		at := int32(i)
-		if id, ok := c.baseID[d]; ok {
-			c.basePos[id] = at
-			c.common.docs, c.common.ids, c.common.pos = append(c.common.docs, d), append(c.common.ids, int32(id)), append(c.common.pos, at)
-		} else if id, ok := deltaID[d]; ok {
-			c.deltaPos = append(c.deltaPos, at) // the delta's docs are in the docs' order
-			c.common.docs, c.common.ids, c.common.pos = append(c.common.docs, d), append(c.common.ids, int32(id)), append(c.common.pos, at)
-		} else {
-			p := placeOfDoc(d)
-			l := places[p]
-			if l == nil {
-				l = &placeDocs{}
-				places[p], order = l, append(order, p)
-			}
-			l.docs, l.pos = append(l.docs, d), append(l.pos, at)
+		p := placeOfDoc(d)
+		l := places[p]
+		if l == nil {
+			l = &placeDocs{}
+			places[p], order = l, append(order, p)
 		}
+		l.docs, l.pos = append(l.docs, d), append(l.pos, int32(i))
 	}
 	for p, l := range places {
 		old := c.places[p]
 		if old == nil {
-			l.kept = true
 			l.path = c.placePath(p)
 			l.opened = c.takeFound(l.path)
 			continue
@@ -1165,22 +1159,17 @@ func (c *indexCache) arrange() {
 	}
 	c.sweep(places)
 	c.places, c.order = places, order
-	c.settle()
 }
 
-// indexPath: where the base's file is ("": nowhere, no wiki).
-func (c *indexCache) indexPath() string {
-	if cfg.Data == "" || c.file == "" {
-		return ""
-	}
-	return statePath("index", c.file)
-}
+// hasFiles: the indexes are kept in files (not without a wiki, nor an
+// index without a name).
+func (c *indexCache) hasFiles() bool { return cfg.Data != "" && c.file != "" }
 
 // groupIndexes: the folder of the groups' index files, a folder a group.
 const groupIndexes = "groups"
 
-// placeFile: the name of the file of a group's pages' index, or of its
-// lists' tasks', in the group's folder.
+// placeFile: the name of the file of a place's pages' index, or of its
+// tasks' where they have one of their own, in the place's folder.
 func (c *indexCache) placeFile(tasks bool) string {
 	if tasks {
 		return "tasks-" + c.file
@@ -1188,16 +1177,21 @@ func (c *indexCache) placeFile(tasks bool) string {
 	return c.file
 }
 
-// placePath: where the index of a place's docs is kept: a group's pages'
-// and its lists' tasks' in the group's folder in .zone/index/groups/, read
-// by its members' searches alone. "": in memory, as what is one user's own
-// always is.
+// placePath: where the index of a place's docs is kept: the shared
+// place's in .zone/index/ itself, a group's pages' and its lists' tasks' in
+// the group's folder in .zone/index/groups/, read by its members' searches
+// alone. "": in memory, as what is one user's own always is.
 func (c *indexCache) placePath(p docPlace) string {
-	name := p.indexName()
-	if c.indexPath() == "" || name == "" {
+	if !c.hasFiles() {
 		return ""
 	}
-	return statePath("index", groupIndexes, name, c.placeFile(p.tasks))
+	if p.shared() {
+		return statePath("index", c.placeFile(p.tasks))
+	}
+	if name := p.indexName(); name != "" {
+		return statePath("index", groupIndexes, name, c.placeFile(p.tasks))
+	}
+	return ""
 }
 
 // takeFound: the file at path as a start opened it (nil: it didn't),
@@ -1208,13 +1202,13 @@ func (c *indexCache) takeFound(path string) *textsearch.Index {
 	return ix
 }
 
-// sweep: removes the index files of the groups' places that are gone (a
-// group removed or renamed, a folder emptied, a wiki without users now):
-// those among the places before that aren't among places, and once, after
-// a start, whatever is in the groups' folder for no place. Only this
-// index's files; a group's folder goes with its last one.
+// sweep: removes the index files of the places that are gone (a group
+// removed or renamed, a folder emptied, a wiki without users now): those
+// among the places before that aren't among places, and once, after a
+// start, whatever is in the groups' folder for no place. Only this index's
+// files; a group's folder goes with its last one.
 func (c *indexCache) sweep(places map[docPlace]*placeDocs) {
-	if c.indexPath() == "" || !writeIndexFiles {
+	if !c.hasFiles() || !writeIndexFiles {
 		return
 	}
 	drop := func(path string) {
@@ -1248,13 +1242,10 @@ func (c *indexCache) sweep(places map[docPlace]*placeDocs) {
 }
 
 // update: the docs are s.docs now. Finds what differs from the base, or
-// builds it again (rebuild, or when that is more than maxChanges). Without
-// a base yet, it is the file's, when there is one.
-func (s *docSet) update(rebuild bool) {
-	if s.base == nil {
-		rebuild = !s.load()
-	}
-	if !rebuild {
+// builds it again (when that is more than maxChanges). Without a base yet,
+// it is the file's, when there is one.
+func (s *docSet) update() {
+	if s.base != nil || s.load() {
 		in := make(map[*SearchDoc]bool, len(s.docs))
 		for _, d := range s.docs {
 			in[d] = true
@@ -1401,11 +1392,7 @@ func (s *docSet) build() {
 		}
 	}
 	if ix == nil {
-		tokens := (*SearchDoc).tokens
-		if s.kept {
-			tokens = viewTokens.of
-		}
-		ix = textsearch.NewIndexOf(len(docs), func(i int) []string { return tokens(docs[i]) })
+		ix = textsearch.NewIndexOf(len(docs), func(i int) []string { return viewTokens.of(docs[i]) })
 	}
 	s.base, s.reordered = &docIndex{own: docs, parts: []docPart{{docs: docs}}, ix: ix}, false
 	s.baseID = make(map[*SearchDoc]int, len(docs))
@@ -1415,9 +1402,9 @@ func (s *docSet) build() {
 	s.dead, s.delta = nil, nil
 }
 
-// viewTokens: the tokens of the task docs the layers add to the base
-// (docLayer): a user's own private tasks, which are in no index file, and
-// what changed since the base was written. A layer is made again whenever
+// viewTokens: the tokens of the task docs that are in no index file: a
+// user's own private tasks, and what changed since a place's base was
+// written. A layer is made again whenever
 // one of its docs changes, and a task's tokens come from its file: without
 // this each of them read a user's private archives again. Kept by the docs' keys
 // (what their tokens are made from), up to viewTokensMax tokens; past it,
@@ -2245,15 +2232,15 @@ func taskHits(q string, tasks map[string]*SearchDoc, limit int) []docScore {
 // their texts (a test's measure).
 var pageReads atomic.Int64
 
-// startFiles: the base's file as a start finds it, and the files of the
-// groups' places beside it, opened once, so that their docs' metas make the
+// startFiles: the shared place's file as a start finds it, and the files of
+// the groups' places beside it, opened once, so that their docs' metas make the
 // docs (seedPageDocs, seedChunkDocs) and load takes each from there without
 // opening it again. None where there is nothing to read.
 func (c *indexCache) startFiles() []*textsearch.Index {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if path := c.indexPath(); !c.started && path != "" && c.base == nil {
-		paths := []string{path}
+	if !c.started && c.hasFiles() && !c.arranged {
+		paths := []string{c.placePath(sharedDocs)}
 		dirs, _ := os.ReadDir(statePath("index", groupIndexes))
 		for _, dir := range dirs {
 			paths = append(paths, statePath("index", groupIndexes, dir.Name(), c.file))

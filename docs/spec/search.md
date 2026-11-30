@@ -226,16 +226,25 @@ Tasks aren't counted.
 
 With users, a search finds what its user may see and nothing else, and what they may not see takes no part in how their results rank (Private pages and Group pages in `docs/spec/users.md`).
 
-- **One index of what is shared, and a layer per place**: search's keyword index (BM25) is made of the shared pages and tasks alone (`indexCache`);
-  what isn't everyone's is searched along with it by those who see it, place by place
-  (a user's private pages, their private tasks, a group's folder: `textsearch.Layer`, `Index.View`;
-  their document count, frequencies and lengths join the shared ones at query time, so they rank exactly as if one index held what the viewer sees),
+- **An index per place, and a search reads those of the places its asker sees**: search's keyword index (BM25) is kept place by place (`indexCache`, `placeOfDoc`):
+  the shared pages and tasks, a user's private pages, their private tasks, a group's folder, a group's lists' tasks.
+  A search asks each place whether who asks sees it (`docPlace.seenBy`: `place.sees`, the permission model's one question, and of a place's tasks `seesTasksAt`, which no visitor passes) and reads the indexes of those that say so, together
+  (`indexCache.view`, `textsearch.Layer`, `Index.View`;
+  their document counts, frequencies and lengths are joined at query time, so they rank exactly as if one index held what the viewer sees),
   while another user's words,
   counts and lengths take no part in anyone's ranking,
   nor in the vocabulary that prefix and typo matching draw on (else a typo that stops matching would tell that a word is in a private page).
-- **A group's pages** are one layer: the keyword index of the shared pages has nothing of a group's;
+- **The shared index is one place's among the others**: no index is taken to be every asker's.
+  The shared pages and tasks are the shared place's, read because that place says who asks sees them, which it says to everyone who can search
+  (a public wiki's visitor too, whose results leave the tasks out, `docHider`);
+  a search for someone it didn't take would read nothing of it (`TestTheSharedIndexIsChosenByItsPlace` in `go/retrieval_test.go`),
+  and `TestEveryAskerReadsTheIndexesOfTheirPlaces` holds which places' indexes each kind of asker reads.
+  The shared place's docs are kept among the others' (`indexCache.places`), with no field, key or function of the cache their own;
+  `TestSearchKeepsNoIndexForEveryoneApart` holds the four spots where search's code names the shared place
+  (its tasks are in one index with its pages, its file is in the index folder itself, a start opens that file, and the name of its docs' place).
+- **A group's pages** are one index, a layer of the view (or what the view starts from, where the group has more docs than any other place the asker reads): the keyword index of the shared pages has nothing of a group's;
   its pages are searched along with the shared ones by its members and nobody else, as a user's private pages are by them
-  (`docShared`, `docPlace`, `Index.View`; with the group's lists' tasks, A group's lists in `docs/spec/tasks.md`),
+  (`placeOfDoc`, `docPlace`, `Index.View`; with the group's lists' tasks, A group's lists in `docs/spec/tasks.md`),
   so a group's words, counts and lengths take part in no one else's ranking, and a typo of a word only the group has suggests nothing to anyone else.
   Its index is made when a member first searches, for all of them, and kept in files of the group's own (A group's index files):
   every further member's search finds it there, a start too,
@@ -249,16 +258,19 @@ With users, a search finds what its user may see and nothing else, and what they
 
 ### Nothing is kept per viewer
 
-The docs that aren't everyone's are kept by their place (`indexCache.get`, `arrange`; `docPlace`: a user's private pages, a user's private tasks, a group's folder, a group's lists' tasks, no one's),
-each place's with an index of its own (`placeDocs`, a `docSet` as the shared docs have one: its docs' lengths and postings, numbered among themselves),
+The docs are kept by their place (`indexCache.view`, `arrange`; `docPlace`: the shared place's pages and tasks, a user's private pages, a user's private tasks, a group's folder, a group's lists' tasks, no one's),
+each place's with an index of its own (`placeDocs`, a `docSet`: its docs' lengths and postings, numbered among themselves),
 made when someone who sees the place first searches, and kept.
-A doc of the place that changes after is a change to that index, as a shared page's is to the shared one (Keeping the index current):
+The shared place's pages and tasks are one index, as its file has them; another place's tasks have one beside its pages'.
+A doc of the place that changes after is a change to that index (Keeping the index current):
 the docs gone from it are left out, the new ones are a small layer beside it, and only past `maxChanges` is the place's index built again.
 So an edit in a group's folder costs the next member's search that one page, read and tokenized, whatever the folder's size, and costs no one else anything.
-A view searches a place's index as a layer of the shared one (`Index.Layer`, `textsearch.Layer`: an index's documents, some left out, numbered on from the documents before).
-Who sees one doc of a place sees them all (`canSee` asks the place alone, `canSeeTask` of a private task its owner and of a shared one its list), so a search asks once per place.
-Its view is the base with the layers of the places its viewer sees (`Index.View`), put together per search: a few words, whatever the wiki's size,
-since what the views share (each doc's place in the order, the shared docs with their numbers, what the changed docs take from the base's statistics) is worked out once per change, not per viewer.
+Who sees one page of a place sees them all, and so with its tasks (`canSee` and `canSeeTask` ask the place), so a search asks once per place and kind; the shared place's pages and tasks are in one index, read by who sees its pages (a public wiki's visitor too, whose results leave the tasks out).
+Its view is the index of one of the places its viewer sees with the others' as layers of it
+(`Index.View`; `Index.Layer`, `textsearch.Layer`: an index's documents, some left out, numbered on from the documents before), put together per search: a few words, whatever the wiki's size,
+since what the views share (each doc's place in the order, a place's docs with their numbers, what the changed docs take from its base's statistics) is worked out once per change of the place, not per viewer.
+The view starts from the place with the most docs, so that the many are searched as an index is and the few beside them;
+which place it starts from changes no hit, score or order (the tests compare each view with an index built over what its viewer sees).
 So a group's pages are indexed once, not once per member,
 a search never waits for an index because others searched since,
 and memory doesn't grow with who has searched.
@@ -333,7 +345,7 @@ so hits,
 scores and the order of equal scores are exactly those of an index built over them (tests compare the two on random edits);
 a task that didn't change keeps its doc, so only what changed counts.
 Only when the changes pass 2% of the docs (`maxChanges`, at least 32) is it built again, so an edit costs a few percent of a rebuild on average.
-The shared docs' index and each place's are kept this way, each for itself (`docSet`: `update`, `settle`, `build`): a change in one is no change to another.
+Each place's index is kept this way, the shared place's as any other's, each for itself (`docSet`: `update`, `settle`, `build`): a change in one is no change to another.
 
 `iterPages` walks the wiki skipping `_*` and hidden folders (`SkipDir`), instead of walking `.git`'s objects;
 a search lists the pages and their files' mtimes once (`rq.pageStats`), for both its indexes and its results' task lists, instead of walking and checking every file three times.
@@ -537,10 +549,12 @@ Little prose or a failing model give nothing.
 
 ## The index on disk
 
-The base of each index (`go/internal/textsearch/indexfile.go`),
+The base of each index of the shared place's docs (`go/internal/textsearch/indexfile.go`),
 pages and sections,
 is a file,
-`.zone/index/pages.idx` and `.zone/index/sections.idx`,
+`.zone/index/pages.idx` and `.zone/index/sections.idx`
+(where a place's index is kept is `placePath`'s to say: the shared place's there, a group's in A group's index files, a user's own in memory;
+a place without docs has no index and writes no file, the shared place too, in a wiki where every page and task is a user's or a group's; a file of the shared place that an earlier start left stays and is read by no one),
 mapped into memory read-only (`syscall.Mmap`; where there is none, as on Windows, read into memory),
 so it isn't in Go's heap and the kernel can drop its pages and read them again.
 With each doc's tokens it holds its text squashed, so a phrase (`phraseFirst`, a quoted query's filter) is checked in the mapping (`TextHas`) without reading or folding anything; the kernel can drop those pages too.

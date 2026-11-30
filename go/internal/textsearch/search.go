@@ -544,7 +544,7 @@ func NewLayer(n int, tokensOf func(i int) []string) *Layer {
 // Layer: ix's documents (an index as it was built or opened, not a view)
 // as a layer of another index's view, numbered as in ix, without those rm
 // (ix.Without) leaves out: a place's index, which may be a file, searched
-// along with the shared one by who sees the place.
+// along with another place's by who sees both.
 func (ix *Index) Layer(rm *Removed) *Layer { return &Layer{s: ix.base, rm: rm} }
 
 // newMapStore: the store of n documents in memory, asking for each one's

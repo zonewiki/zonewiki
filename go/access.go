@@ -780,16 +780,17 @@ func folderOwner(folder string) (Owner, bool) {
 // The store reads only the places a user sees (Store.Owners); this is for
 // what holds every user's tasks, the search index and a task found by its
 // id. A visitor sees no task.
-func canSeeTask(user asker, t *Task) bool {
-	return user.Name != visitor && ownerPlace(t.Owner).sees(user)
-}
+func canSeeTask(user asker, t *Task) bool { return seesTasksAt(user, ownerPlace(t.Owner)) }
+
+// seesTasksAt: user sees the tasks and lists kept in the place p: who sees
+// the place, and never a visitor, who sees no task. What canSeeTask and
+// canSeeList ask, and search of a place's tasks all at once.
+func seesTasksAt(user asker, p place) bool { return user.Name != visitor && p.sees(user) }
 
 // canSeeList: user may see the list l and the tasks in it: who sees its
 // place, as for its tasks. To anyone else it is no list. A visitor sees no
 // list. What lists, counts or names a list asks (taskLists gives only these).
-func canSeeList(user asker, l ListInfo) bool {
-	return user.Name != visitor && ownerPlace(l.Owner).sees(user)
-}
+func canSeeList(user asker, l ListInfo) bool { return seesTasksAt(user, ownerPlace(l.Owner)) }
 
 // listMembers: the users who see a group's list l and can be given its
 // tasks, A–Z: the people of the list's place (placeSeers), the group's

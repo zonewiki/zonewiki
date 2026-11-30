@@ -1428,8 +1428,8 @@ func TestTheSearchKeepsNothingPerViewer(t *testing.T) {
 		}
 		if round == 0 {
 			first = layers()
-			if len(first) != len(names) {
-				t.Fatalf("%d layers made, want one for each of the %d users' tasks", len(first), len(names))
+			if len(first) != len(names)+1 {
+				t.Fatalf("%d layers made, want one for each of the %d users' tasks and the shared place's", len(first), len(names))
 			}
 		}
 	}
