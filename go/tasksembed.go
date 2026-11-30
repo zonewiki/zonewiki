@@ -121,11 +121,19 @@ func buildTasksEmbed(rq *Req, params TasksParams, instance int, headless bool, p
 	if !headless && rq != nil && !rq.sharing {
 		at := &embedSettingsAt{Index: -1}
 		src := params.src
+		// The settings of a view that is no page's embed: My tasks' are kept
+		// with the user's own lists (setMineParams), All tasks' in the shared
+		// registry, which is everyone's (setAllTasksParams).
+		mine := paramsScope(params) == mineScope
+		sets := mayWriteTasksAt(user, everyone()) == nil
+		if mine {
+			sets = mayWriteTasksAt(user, ownerPlace(mineOwner(user))) == nil
+		}
 		switch {
 		case src != nil && src.index >= 0 && page != "" && canWrite(user, page):
 			at.Page, at.Index, at.Raw, at.Embed = page, src.index, src.raw, true
-		case src != nil && src.index < 0 && page == "" && mayWriteTasks(user) == nil:
-			at.Raw, at.Mine = src.raw, paramsScope(params) == mineScope
+		case src != nil && src.index < 0 && page == "" && sets:
+			at.Raw, at.Mine = src.raw, mine
 		default:
 			at = nil
 		}
@@ -210,9 +218,14 @@ func buildTasksEmbed(rq *Req, params TasksParams, instance int, headless bool, p
 		// in a preview or an old version (page "": params of a page's text).
 		Menu: settingsAt != nil || !headless && rq != nil && !rq.sharing && (page != "" || params.src == nil || params.src.index < 0),
 	}
-	// Import into a list is for who may write its tasks (canWriteList: a
-	// list shown is one the user sees), as apiImport asks.
-	v.Writes = v.Menu && mayWriteTasks(user) == nil
+	// Import… is for who may write the tasks where they go, as apiImport
+	// asks: into the list shown (canWriteList), else each where its own list
+	// says, which is no one place.
+	if shown {
+		v.Writes = v.Menu && canWriteList(user, list)
+	} else {
+		v.Writes = v.Menu && mayWriteTasks(user) == nil
+	}
 	// What is yours to do opens on Today: My tasks, a list of your own, a
 	// view of every task where that is the Tasks links' (a wiki without
 	// lists) or a page's. A place you look into opens on Open: a shared list
@@ -225,7 +238,8 @@ func buildTasksEmbed(rq *Req, params TasksParams, instance int, headless bool, p
 	}
 	if scope == updatesScope {
 		// Updates: news, in no tab; nothing to set, export or import.
-		// Writes: Mark all read, for who may write tasks.
+		// Writes: Mark all read, for who may write tasks (what they have read
+		// is kept with no list, in Zonewiki's own folder: no place's).
 		v.Updates, v.Menu, v.Settings, v.DefaultView = true, false, nil, "open"
 		v.Writes = !headless && rq != nil && mayWriteTasks(user) == nil
 	} else if scope == mineScope {
@@ -264,7 +278,8 @@ func noListHTML(rq *Req, name string, instance int) string {
 	}
 	var b bytes.Buffer
 	err := partials.ExecuteTemplate(&b, "tasks_no_list", map[string]any{
-		"Name": name, "Sfx": sfx, "Create": rq != nil && !rq.sharing && mayWriteTasks(rq.who()) == nil})
+		// The form makes a shared list: everyone's.
+		"Name": name, "Sfx": sfx, "Create": rq != nil && !rq.sharing && mayWriteTasksAt(rq.who(), everyone()) == nil})
 	if err != nil {
 		logf("task list embed: %v", err)
 	}
@@ -288,7 +303,8 @@ func allTasksParams() TasksParams {
 // setAllTasksParams writes the settings of All tasks with those of set
 // changed, in a commit by user; was: the params as the dialog saw them.
 func setAllTasksParams(user asker, was string, set map[string]string) error {
-	if err := mayWriteTasks(user); err != nil {
+	// They are in the shared registry: everyone's.
+	if err := mayWriteTasksAt(user, everyone()); err != nil {
 		return err
 	}
 	set, err := checkEmbedSettings(set, allSettingKeys)
@@ -873,7 +889,7 @@ func (rq *Req) hasInbox() bool {
 	if inboxOwner(user) == "" {
 		return true
 	}
-	return mayWriteTasks(user) == nil && !(rq != nil && rq.sharing)
+	return mayWriteTasksAt(user, ownerPlace(inboxOwner(user))) == nil && !(rq != nil && rq.sharing)
 }
 
 // inboxParams: the params of the Inbox's view (/tasks?list=inbox): All

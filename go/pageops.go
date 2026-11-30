@@ -797,7 +797,9 @@ func checkImportFolder(user asker, folder string) (importInto, error) {
 		}
 		return importInto{}, refuse("“" + folder + "”: pages can't go in folders starting with '_' or '.'")
 	}
-	if changesNothing(user) {
+	// Said first, of the folder's place, whether or not they see it: who
+	// changes nothing is told so wherever they would import.
+	if !placeOf(probe).writes(user) {
 		return importInto{}, refuseAs(refusedReadOnly, noChangeMsg(user))
 	}
 	if !canWrite(user, probe) {
@@ -1186,7 +1188,7 @@ func undoChangesOp(user asker, versions []string, suffix string, check func(slug
 			}
 			slug, isPage := strings.CutSuffix(c.Path, ".md")
 			if p, _, isUpload := uploadOf(c.Path); isUpload {
-				if changesNothing(user) && canSeePath(user, c.Path) { // one they don't see: no change of theirs, below
+				if !p.writes(user) && canSeePath(user, c.Path) { // one they don't see: no change of theirs, below
 					return nil, refuseAs(refusedReadOnly, noChangeMsg(user))
 				}
 				if !mayUndoUpload(user, c.Path) {

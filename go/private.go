@@ -59,12 +59,13 @@ func ensurePrivateHome(user asker) (string, error) {
 // the home takes pagesMu, as a page write: the others don't wait for one.
 func privateRoute(w http.ResponseWriter, r *http.Request) {
 	user := userOf(r)
-	if changesNothing(user) {
-		http.NotFound(w, r) // a viewer makes nothing, so has no private home
+	home := privateHomeSlug(user)
+	if home == "" || !placeOf(home).writes(user) {
+		http.NotFound(w, r) // nothing private without users; and who writes nothing there (a viewer) has no private home
 		return
 	}
-	if slug := privateHomeSlug(user); slug != "" && safePath(slug) != "" && exists(safePath(slug)) {
-		http.Redirect(w, r, pathURL("page", slug), http.StatusFound)
+	if safePath(home) != "" && exists(safePath(home)) {
+		http.Redirect(w, r, pathURL("page", home), http.StatusFound)
 		return
 	}
 	pagesMu.Lock()

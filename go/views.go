@@ -627,12 +627,11 @@ func linkSections(rq *Req, backlinks []PageRef, tasks []TaskLink) []linkSection 
 	}
 	if len(tasks) > 0 {
 		lists := rq.taskLists()
-		opens := opensTasksHere(rq)
 		var links []pageLink
 		for _, t := range tasks {
 			l := pageLink{Href: taskHref(t.ID, "open", taskList(taskLinkObj(t), lists), ""),
 				Title: mdtext.PlainTaskTitle(t.Title), Section: t.Section, Anchor: t.Anchor, Comments: t.Comments}
-			if opens {
+			if opensTaskHere(rq, t) {
 				l.Task = t.ID
 			}
 			links = append(links, l)
@@ -642,11 +641,12 @@ func linkSections(rq *Req, backlinks []PageRef, tasks []TaskLink) []linkSection 
 	return sections
 }
 
-// opensTasksHere: a page's linked tasks open in their dialog on the page
-// (data-task on their links, js/discuss.js) for who may change tasks; for
-// anyone else, and in sharing mode, a link leads to the tasks.
-func opensTasksHere(rq *Req) bool {
-	return rq != nil && !rq.sharing && mayWriteTasks(rq.who()) == nil
+// opensTaskHere: a page's linked task t opens in its dialog on the page
+// (data-task on its link, js/discuss.js) for who may change the tasks kept
+// where it is; for anyone else, and in sharing mode, the link leads to the
+// tasks.
+func opensTaskHere(rq *Req, t TaskLink) bool {
+	return rq != nil && !rq.sharing && mayWriteTasksAt(rq.who(), ownerPlace(t.Owner)) == nil
 }
 
 // commentsNote: " 💬 N" after a linked task that has comments ("" with

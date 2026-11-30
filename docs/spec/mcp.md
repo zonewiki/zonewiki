@@ -192,7 +192,7 @@ A line is `Zonewiki: oauth-log` and a JSON object, for `jq` (`./run.sh logs | se
 ### Read-only connections
 
 A connection given less than its user, chosen on the question or with Change… on Connect an assistant (`ReadOnly` on the grant, `read_only` in `.zone/grants`; `asker.ReadOnly` of who asks with its token, `changesNothing` in `go/access.go`).
-The permission model refuses it every write, as it refuses a viewer's (`canWrite`, `mayWriteTasks`), whichever tool or route asks; the doors below ask first, for an answer that says why.
+The permission model refuses it every write, as it refuses a viewer's (`canWrite`, `canWriteList`, `place.writes` of whichever place a write goes to, and `mayWriteTasks`, which the task store asks at every write), whichever tool or route asks; the doors below ask first, for an answer that says why.
 It reads as its user does, and changes nothing:
 `tools/list` gives it the tools that write nothing (as a viewer's),
 a writing tool called all the same is refused before it runs (`callMCPTool`, by the table every tool's writing is in: "This connection only reads: whoever connected you chose that. Nothing was changed. …", so the assistant says what it would have written),

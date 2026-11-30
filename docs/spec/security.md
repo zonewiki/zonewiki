@@ -333,7 +333,7 @@ With users, another user's private pages and tasks (`private/<user>/`, tasks in 
 Opened directly they are 404, also when they don't exist (`refusePage`; an unknown task id likewise), so nothing tells what is in someone's folder.
 
 The rules are in `go/access.go` alone (`canSee`, `canWrite`, `canSeePath`, `canSeeTask`).
-Each asks the place of what is asked for (`place`: everyone's, a user's, a group's, a task's files, no one's).
+Each asks the place of what is asked for (`place`: everyone's, a user's, a group's, a task's files, no one's): who sees what is kept there (`place.sees`), and who writes there (`place.writes`).
 A place nobody named is no one's: `place`'s zero value (`place{}`, a variable or a field left unset, a key a map doesn't have) is seen by no one, is not shared and keeps no uploads, so code that forgets to say whose something is shows it to nobody.
 What is everyone's says so, with `everyone()` (`TestAPlaceNobodyNamedIsNoOnes`).
 `tests/test_places.py` probes every route and MCP tool for leaks, of a user's private place and (the probes that have to do with pages and files) of a group's folder, and fails for a new one that isn't probed.
@@ -370,7 +370,13 @@ A shared task is everyone's or a group's, so "is it private" is `Task.Private()`
 **Task reads** take the asker (`taskFiles.Open(user)` …, `Store.Owners`): the shared files, their own and their groups'.
 `taskfiles.Everyone` is only for what Zonewiki does over all tasks and filters later (the search index, with `canSeeTask`).
 
-**A write** asks `canWrite`/`mayWriteTasks`, which ask `changesNothing` (a viewer, or a connection that only reads), never `isViewer` alone.
+**A write** asks with what it writes: `canWrite(user, slug)` for a page, `canWriteList(user, l)` for a list and its tasks, which ask who sees its place and who writes there.
+A door that knows only where it writes (a place's uploads, a user's own pins and My tasks, a registry, the file a commit changed) asks the place: `place.writes(user)` for pages and files, `mayWriteTasksAt(user, place)` for tasks and lists, which refuses a visitor too and says why.
+What offers a write (Undo, the Inbox, a list's Import…, the groups New page offers) asks the same question, of the same page, list or place.
+Who writes at a place is, in every place, who changes anything at all: not a viewer and not a connection that only reads (`changesNothing`; never `isViewer` alone).
+`place.writes` says nothing of who sees the place: it is asked beside `place.sees`, as `canWrite` does, never instead.
+A write is asked of the user alone (`changesNothing`, `mayWriteTasks`) only where there is no place to ask with: before a door has read what it is to write, for what spans places (a tag's rename, the Tasks page's menu, which tools a connection is given), and by the task store, which writes several owners' files at once.
+`TestAWriteIsAskedWithWhatItWrites` lists those, each with its reason, and `TestAWriteIsAskedWithItsOwnPlace` holds the place asked with to the one written: not `everyone()` made up on the spot.
 The doors an assistant comes in by ask first, for the message (`noChangeMsg`: `callMCPTool`, the upload with a token).
 
 **A token** becomes an asker in one place (`mcpAuthorized`); a new door for a token takes it from there with `withAsker`.

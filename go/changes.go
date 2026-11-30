@@ -484,7 +484,8 @@ func undoOffers(user asker, entries []LogEntry, ct changedTasks) map[string]undo
 	// undoable: a commit of the kind an undo takes: pages, uploads and
 	// tasks' files alone, all of them seen, the pages the user's to write
 	// and none moved, the uploads theirs to upload there (mayUndoUpload),
-	// the tasks named, each one they see (or one deleted for good).
+	// the tasks named, each one they see (or one deleted for good), in
+	// files theirs to write (mayWriteTasksAt, of each file's owner's place).
 	undoable := func(e LogEntry) bool {
 		if e.Hidden > 0 || len(e.Files) == 0 || len(e.Kinds) != len(e.Files) {
 			return false
@@ -495,7 +496,10 @@ func undoOffers(user asker, entries []LogEntry, ct changedTasks) map[string]undo
 			if latest.files[f] == nil {
 				return false
 			}
-			if _, ok := taskFiles.FileOwner(f); ok {
+			if owner, ok := taskFiles.FileOwner(f); ok {
+				if mayWriteTasksAt(user, ownerPlace(owner)) != nil {
+					return false
+				}
 				tasks = true
 				continue
 			}
@@ -510,7 +514,7 @@ func undoOffers(user asker, entries []LogEntry, ct changedTasks) map[string]undo
 		if strings.Contains(pageKinds, "A") && strings.Contains(pageKinds, "D") {
 			return false
 		}
-		if tasks && (mayWriteTasks(user) != nil || len(e.Tasks) == 0 || e.MoreTasks > 0) {
+		if tasks && (len(e.Tasks) == 0 || e.MoreTasks > 0) {
 			return false
 		}
 		for _, id := range e.Tasks {

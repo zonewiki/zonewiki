@@ -225,10 +225,10 @@ func uploadOf(rel string) (place, string, bool) {
 
 // mayUndoUpload: rel is an upload (uploadOf) that user may take away or
 // put back, as Undo does: they see it and may upload there (uploadPlace),
-// and write at all (changesNothing).
+// and write in its place (place.writes).
 func mayUndoUpload(user asker, rel string) bool {
 	p, _, ok := uploadOf(rel)
-	if !ok || changesNothing(user) || !canSeePath(user, rel) {
+	if !ok || !p.writes(user) || !canSeePath(user, rel) {
 		return false
 	}
 	q, ours := uploadPlace(user, rel)
@@ -466,7 +466,7 @@ func apiUpload(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, notYours(strings.Trim(page, "/"), userOf(r)), http.StatusNotFound)
 		return
 	}
-	if changesNothing(userOf(r)) {
+	if !owner.writes(userOf(r)) {
 		http.Error(w, noChangeMsg(userOf(r)), http.StatusForbidden)
 		return
 	}

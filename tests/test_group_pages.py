@@ -541,6 +541,18 @@ def test_new_page_asks_whom_it_is_for(client, wiki):
     assert not (wiki / "groups/dev/x.md").exists()
 
 
+def test_new_page_offers_a_viewer_no_group(client, wiki):
+    """/new offers a group's folder to who writes there: vera, who is in
+    the group and a viewer, makes no page, so she is offered none, also when
+    the link names the group."""
+    sign_in(client, "vera")
+    for url in ("/new", "/new?for=group:dev"):
+        form = client.get(url, headers=HOST).get_data(as_text=True)
+        assert 'name="for"' not in form and "group:dev" not in form, url
+    assert client.post("/new", data={"slug": "Hers", "for": "group:dev"}, headers=HOST).status_code == 403
+    assert not (wiki / "groups/dev/hers.md").exists()
+
+
 # ── The way in, and the marks ────────────────────────────────────────────────
 
 def test_a_groups_home_is_made_by_a_member_and_stays(client, wiki):

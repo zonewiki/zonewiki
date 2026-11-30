@@ -43,7 +43,8 @@ import (
 //   - a place made without its kind's name (place{k, n}), from a bare number
 //     (place{kind: 2}), or asked through an interface;
 //   - the settings read past the functions named here (isViewer,
-//     asker.ReadOnly, User.Groups).
+//     asker.ReadOnly, User.Groups), and the task store's hook called by its
+//     field (taskFiles.MayWrite).
 //
 // And of a kept folder's name:
 //
@@ -65,46 +66,73 @@ import (
 // look at whether an access decision moved with it.
 
 // A write asks about what it writes: canWrite with the page, canWriteList
-// with the list, which ask who sees its place too. changesNothing and
-// mayWriteTasks say only that the user may write at all.
+// with the list, and where a door knows only where it writes (a place's
+// uploads, a user's own pins, a registry) place.writes or mayWriteTasksAt
+// with that place. changesNothing and mayWriteTasks say only that the user
+// may write at all: they are left for where there is no place to ask with,
+// and the list says for each why there is none.
 func TestAWriteIsAskedWithWhatItWrites(t *testing.T) {
 	today := map[string]int{
-		"changes.go undoOffers":           2, // is Undo offered at all: of pages, of tasks
-		"imports.go importForm":           1, // Import pages, before there is a folder
-		"imports.go importUpload":         1, // the same, before the upload is read
-		"mcpguides.go toolList":           1, // which tools are listed
-		"mcptools.go callMCPTool":         1, // a writing tool, refused before it runs
-		"pageops.go checkImportFolder":    1, // said before canWrite, for its message
-		"pageops.go renameTagOp":          1, // a tag is in no one list
-		"pageops.go undoChangesOp":        1, // an upload's undo, said first of a file they see
-		"private.go privateRoute":         1, // no private home is made for who makes nothing
-		"routes.go apiPagesList":          1, // is Import pages listed
-		"routes.go pageRoutes":            1, // is New page offered
-		"routes.go tasksPage":             2, // the Tasks page's menu and New task
-		"tasklists.go createListOp":       1, // the list isn't there yet
-		"tasklists.go listForWrite":       1, // its message, before canWriteList
-		"tasklists.go pinListOp":          1, // a pin is its user's own
-		"tasklists.go pinOrderOp":         1, // the pins' order likewise
-		"tasklists.go reorderMine":        1, // My tasks' order is its user's own
-		"tasklists.go setMineParams":      1, // My tasks' settings likewise
-		"tasklogic.go init":               1, // handed to the task store, which asks it at every write
-		"tasks.go reorderTasks":           1, // before the tasks are read
-		"tasks.go taskUndoLocked":         1, // before the tasks are read
-		"tasksapi.go apiImport":           1, // before the file's lists are known
-		"tasksembed.go Req.hasInbox":      1, // is the Inbox shown
-		"tasksembed.go buildTasksEmbed":   3, // an embed's menu and whether it writes
-		"tasksembed.go noListHTML":        1, // is making the list offered
-		"tasksembed.go setAllTasksParams": 1, // All tasks is no list
-		"uploads.go apiUpload":            1, // refused before the page is known
-		"uploads.go mayUndoUpload":        1, // beside canSeePath and the upload's place
-		"views.go mayDiscuss":             1, // is Discuss… offered
-		"views.go opensTasksHere":         1, // do linked tasks open in their dialog
+		"changes.go undoOffers":         1, // no Undo at all, before a commit is looked at: the commits are of many places
+		"imports.go importForm":         1, // Import pages' form, on which the place is chosen
+		"imports.go importUpload":       1, // before the upload is read, which says the place
+		"mcpguides.go toolList":         1, // which tools a connection is given: a tool is of no place
+		"mcptools.go callMCPTool":       1, // a writing tool, refused before it reads what it is to write
+		"pageops.go renameTagOp":        1, // a tag is in no one list: its rename writes every place's tasks
+		"routes.go apiPagesList":        1, // is Import pages listed: its place is chosen on the form
+		"routes.go tasksPage":           2, // the Tasks page's menu: pins, New list…, Rename tag…, of no one place
+		"tasklists.go createListOp":     1, // before the name is checked and the list's owner chosen
+		"tasklists.go listForWrite":     1, // its message, also for a list that isn't there
+		"tasklogic.go init":             1, // handed to the task store, which asks it at every write, of several owners' files at once
+		"tasks.go reorderTasks":         1, // before the tasks are read
+		"tasks.go taskUndoLocked":       1, // before the tasks are read
+		"tasksapi.go apiImport":         1, // before the file's lists are known
+		"tasksembed.go buildTasksEmbed": 2, // Import… in a view of no one list; Updates' Mark all read, kept in no place
+		"views.go mayDiscuss":           1, // is Discuss… offered: the task's list is chosen in its dialog
 	}
 	s := readSource(t)
 	found := s.outsideAccess(func(n ast.Node) bool { return s.named(n, "changesNothing", "mayWriteTasks") })
 	holdTo(t, found, today, "changesNothing or mayWriteTasks, which ask only whether the user may write at all",
-		"Ask canWrite(user, slug) for a page or canWriteList(user, l) for a list, which ask who sees its place too; "+
-			"what is offered on a page is asked the same way, of the page or list it is offered for.")
+		"Ask canWrite(user, slug) for a page or canWriteList(user, l) for a list, which ask who sees its place too, "+
+			"or place.writes(user) / mayWriteTasksAt(user, place) with the place the write goes to; "+
+			"what is offered on a page is asked the same way, of the page, list or place it is offered for.")
+}
+
+// The place a write is asked with is the one it writes: placeOf(slug),
+// ownerPlace(owner), an upload's. One made up on the spot to have something
+// to ask with (everyone(), place{…}) answers for no write, so it is counted
+// where it is handed to place.writes or mayWriteTasksAt, and listed where
+// what is written really is everyone's. Not seen: a made-up place handed on
+// in a variable.
+func TestAWriteIsAskedWithItsOwnPlace(t *testing.T) {
+	today := map[string]int{
+		"tasksembed.go buildTasksEmbed":   1, // All tasks' settings, as setAllTasksParams asks
+		"tasksembed.go noListHTML":        1, // the form makes a shared list
+		"tasksembed.go setAllTasksParams": 1, // All tasks' settings are in the shared registry
+	}
+	s := readSource(t)
+	madeUp := func(e ast.Expr) bool {
+		switch x := ast.Unparen(e).(type) {
+		case *ast.CallExpr:
+			return s.named(x.Fun, "everyone")
+		case *ast.CompositeLit:
+			return s.named(x.Type, "place")
+		}
+		return false
+	}
+	found := s.outsideAccess(func(n ast.Node) bool {
+		call, ok := n.(*ast.CallExpr)
+		if !ok {
+			return false
+		}
+		if sel, ok := call.Fun.(*ast.SelectorExpr); ok && s.of(sel, "place", "writes") {
+			return madeUp(sel.X)
+		}
+		return s.named(call.Fun, "mayWriteTasksAt") && slices.ContainsFunc(call.Args, madeUp)
+	})
+	holdTo(t, found, today, "place.writes or mayWriteTasksAt asked with a place made up on the spot (everyone(), place{…})",
+		"Ask with the place that is written: placeOf(slug) for a page or a file, ownerPlace(owner) for a task, a list or a registry. "+
+			"Where there is none, the write is asked of the user (mayWriteTasks, changesNothing) and listed in TestAWriteIsAskedWithWhatItWrites.")
 }
 
 // Where the users' and the groups' folders are is the place's to say

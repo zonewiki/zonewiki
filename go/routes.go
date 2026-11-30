@@ -33,11 +33,10 @@ func pageRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /edit/{slug...}", writesPages(savePage))
 	mux.HandleFunc("POST /api/save/{slug...}", writesPages(apiSave))
 	mux.HandleFunc("GET /new", func(w http.ResponseWriter, r *http.Request) {
-		var groups []string
-		writes := !changesNothing(userOf(r)) // a viewer makes no page
-		if writes {
-			groups = groupsFor(userOf(r))
-		}
+		// The groups whose folder the page can go into: those the user
+		// writes in (a viewer makes no page).
+		user := userOf(r)
+		groups := slices.DeleteFunc(groupsFor(user), func(g string) bool { return !placeOf(groupHomeSlug(g)).writes(user) })
 		// for: where the page starts (for=private, for=group:<name>).
 		who := r.URL.Query().Get("for")
 		if g, ok := strings.CutPrefix(who, "group:"); who != "private" && !(ok && slices.Contains(groups, g)) {

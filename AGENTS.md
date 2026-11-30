@@ -259,17 +259,21 @@ Where a guard is named, it fails for a forgotten step; where none is, only the r
 
 - No database, files are the only storage; no build step or bundler for the browser code.
 - **One permission model** (`go/access.go`; The permission model in `docs/spec/security.md`):
-  every route and tool that shows, lists or changes a page, task or list asks it (`canSee`, `canWrite`, `canSeePath`, `canSeeTask`, `canSeeList`, `canWriteList`, `mayWriteTasks`), denies by default, and holds for `visitor` too: never test `user != ""`.
+  every route and tool that shows, lists or changes a page, task or list asks it (`canSee`, `canWrite`, `canSeePath`, `canSeeTask`, `canSeeList`, `canWriteList`; of a place `place.sees`, `place.writes`, `mayWriteTasksAt`), denies by default, and holds for `visitor` too: never test `user != ""`.
   A page's or list's place (everyone's, a user's `private/<user>/`, a group's `groups/<group>/`) is who sees it (`placeOf`, `ownerPlace`); code that asks "is this private" says which it means (`place.shared`, `place.own`, `place.within`).
   A place nobody named (`place{}`, an unset variable or field) is no one's; the shared place is written `everyone()`, never left to the zero value.
   A new route or tool gets its probes in `tests/test_places.py` (asked of a user's place and, where it has to do with pages or files, of a group's folder; and by `tests/test_narrowed.py`), which fails until it has them.
   What only `go/access.go` says is counted elsewhere: a write asked of the user alone (`changesNothing`, `mayWriteTasks`), a folder built from `privateDir`/`groupsDir`, a place's kind (`ofGroup`, `p.kind`, `p.group()`), who is in a group (`inGroup`, `groupsFor`, `memberOf`).
-  Guards: the four in `go/access_guard_test.go`, each with a list of today's exceptions that only gets shorter: new code asks the page, the list or the place instead.
+  Guards: the five in `go/access_guard_test.go`, each with a list of today's exceptions that only gets shorter: new code asks the page, the list or the place instead.
   They count names: new code that decides by calling a function on a list passes them, and only the review catches it (Guards in `docs/spec/testing.md`).
 - **Who asks is an asker, not a name** (Who asks is an asker in `docs/spec/security.md`): a permission takes `userOf(r)` / `rq.user`, never `asUser(name)`; a commit's author or a name written out is `asker.Name`.
   Ownership and group membership are asked only in `go/access.go`, never by comparing with `user.Name`; "is this task private" is `Task.Private()`, never `Owner == ""`.
   Guards: `TestAskersAreMadeInFewPlaces`, `TestWhatIsTheirsIsAskedInOnePlace` (a narrow regex, easy to slip past).
-- **Writes go through `changesNothing`** (viewers, read-only connections): a write asks `canWrite`/`mayWriteTasks`, never `isViewer` alone; a writing MCP tool says so in `mcpToolTable`; a token becomes an asker only in `mcpAuthorized`.
+- **A write asks with what it writes** (A write, in Who asks is an asker in `docs/spec/security.md`): `canWrite` with the page, `canWriteList` with the list, or with the place it goes to `place.writes` (pages, files) and `mayWriteTasksAt` (tasks, lists); what offers a write asks the same.
+  Never the user alone (`changesNothing`, `mayWriteTasks`: for where there is no place to ask with, each use listed with its reason), never `isViewer`, and never a place made up to have one (`everyone()` where what is written isn't everyone's).
+  `place.writes` doesn't ask who sees the place: ask `place.sees` too, or `canWrite`/`canWriteList`, which ask both.
+  Guards: `TestAWriteIsAskedWithWhatItWrites`, `TestAWriteIsAskedWithItsOwnPlace`.
+  Viewers and read-only connections write nowhere (`changesNothing`); a writing MCP tool says so in `mcpToolTable`; a token becomes an asker only in `mcpAuthorized`.
   A new write route gets a probe in `tests/test_roles.py`.
 - **Moving to fewer readers is asked** (`checkReaders`, `mayNarrow`, `mayNarrowTask`; Group pages in `docs/spec/users.md`): no move may skip it.
   A shared task never goes into a private list, a private one leaves only with `share` (`applyList`).

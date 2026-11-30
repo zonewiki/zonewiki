@@ -357,14 +357,14 @@ func mineParams(user asker) TasksParams {
 // setMineParams writes user's settings of My tasks with those of set
 // changed, in a commit by user; was: the params as the dialog saw them.
 func setMineParams(user asker, was string, set map[string]string) error {
-	if err := mayWriteTasks(user); err != nil {
+	owner := mineOwner(user)
+	if err := mayWriteTasksAt(user, ownerPlace(owner)); err != nil {
 		return err
 	}
 	set, err := checkEmbedSettings(set, mineSettingKeys)
 	if err != nil {
 		return err
 	}
-	owner := mineOwner(user)
 	taskFiles.Lock()
 	defer taskFiles.Unlock()
 	if mineParams(user).src.raw != was {
@@ -466,14 +466,14 @@ func moveIDs(order []string, moves []taskMove) []string {
 // there is placed where it is shown, first), in a commit by user: no task
 // is written, and no list's order changes.
 func reorderMine(user asker, message string, moves func(order []string) ([]taskMove, error)) error {
-	if err := mayWriteTasks(user); err != nil {
+	owner := mineOwner(user)
+	if err := mayWriteTasksAt(user, ownerPlace(owner)); err != nil {
 		return err
 	}
 	if lacksPrivate(user) {
 		return refuse("This connection wasn't given your private tasks, and the order of My tasks is kept with them")
 	}
 	open, in := taskFiles.Open(user), mineFilter(user, taskLists(user))
-	owner := mineOwner(user)
 	taskFiles.Lock()
 	defer taskFiles.Unlock()
 	reg, err := taskFiles.ReadListsStrict(owner)
@@ -1253,7 +1253,8 @@ func shareListOp(user asker, ref, group, suffix string) (string, error) {
 // pinned list ("first"), or unpins it ("0"). The pins are the user's own
 // (their registry); without users the wiki's.
 func pinListOp(user asker, ref, pin string) error {
-	if err := mayWriteTasks(user); err != nil {
+	owner := pinOwner(user)
+	if err := mayWriteTasksAt(user, ownerPlace(owner)); err != nil {
 		return err
 	}
 	if lacksPrivate(user) {
@@ -1266,7 +1267,6 @@ func pinListOp(user asker, ref, pin string) error {
 	if !ok {
 		return refuseAs(refusedNotFound, "No list #"+cleanList(ref))
 	}
-	owner := pinOwner(user)
 	reg, err := taskFiles.ReadListsStrict(owner)
 	if err != nil {
 		return err
@@ -1300,7 +1300,8 @@ func pinListOp(user asker, ref, pin string) error {
 // the pinned ones it leaves out, as they were. Nothing is pinned or unpinned by it; an order that is the one
 // they have writes nothing.
 func pinOrderOp(user asker, refs []string) error {
-	if err := mayWriteTasks(user); err != nil {
+	owner := pinOwner(user)
+	if err := mayWriteTasksAt(user, ownerPlace(owner)); err != nil {
 		return err
 	}
 	taskFiles.Lock()
@@ -1323,7 +1324,6 @@ func pinOrderOp(user asker, refs []string) error {
 	if slices.Equal(was, now) {
 		return nil
 	}
-	owner := pinOwner(user)
 	reg, err := taskFiles.ReadListsStrict(owner)
 	if err != nil {
 		return err

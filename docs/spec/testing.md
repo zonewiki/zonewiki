@@ -134,7 +134,8 @@ Tests that fail when a change forgets a step elsewhere: a new route, tool, setti
 | `tests/test_task_app_wiring.py` | Every `app.name` a task-app part uses is put on `app` by `tasks.js` or returned by a part, none twice | Fix the misspelled or moved name, or return it from its part |
 | `TestAskersAreMadeInFewPlaces` (`go/asker_test.go`) | Only the listed functions call `asUser`; no `asUser(user.Name)` (or `rq.user.Name`, `userOf(r).Name`); an `asker{…}` written only where a connection's is made | Pass the request's asker; a deliberate new `asUser` goes on the list after a look at where its name comes from |
 | `TestWhatIsTheirsIsAskedInOnePlace` (`go/asker_test.go`) | Owners and group membership are asked of an asker only in `go/access.go` | Ask `place.own`/`sees`, `canSeeTask`, `canSeeList`, `inGroup` or `groupsFor` instead |
-| `TestAWriteIsAskedWithWhatItWrites` (`go/access_guard_test.go`) | Outside `go/access.go`, `changesNothing` and `mayWriteTasks` (may this user write at all) are asked only in the functions its list names, as often as it says | Ask `canWrite` with the page or `canWriteList` with the list |
+| `TestAWriteIsAskedWithWhatItWrites` (`go/access_guard_test.go`) | Outside `go/access.go`, `changesNothing` and `mayWriteTasks` (may this user write at all) are asked only in the functions its list names, as often as it says: where there is no place to ask with | Ask `canWrite` with the page or `canWriteList` with the list, or `place.writes` / `mayWriteTasksAt` with the place the write goes to |
+| `TestAWriteIsAskedWithItsOwnPlace` (`go/access_guard_test.go`) | `place.writes` and `mayWriteTasksAt` are handed a place made up on the spot (`everyone()`, `place{…}`) only in the functions its list names, where what is written is everyone's | Ask with the place that is written (`placeOf(slug)`, `ownerPlace(owner)`); where there is none, the write is asked of the user and listed in the guard above |
 | `TestTheKeptFoldersAreBuiltInOnePlace` (`go/access_guard_test.go`) | Likewise `privateDir`, `groupsDir`, `keptDirs`, the task store's `PrivateDir`/`GroupsDir`, a string that starts with `private/` or `groups/`, and the bare word as a part of a path (`filepath.Join("private", …)`, `fmt.Sprint`) | Ask `placeOf` whose a path is, `place.folder()` or `privateFolder` where a place is kept |
 | `TestAPlacesKindIsNamedInOnePlace` (`go/access_guard_test.go`) | Likewise a place's kind (`ofUser`, `ofGroup` …, `p.kind`) and whose it is (`p.name`, `p.user()`, `p.group()`) | Ask the place (`shared`, `own`, `sees`, `theirs`, `within`, `folder`), or give `place` a method in `go/access.go` |
 | `TestMembershipIsAskedInOnePlace` (`go/access_guard_test.go`) | Likewise who is in a group: `inGroup`, `groupsFor`, and the settings' `memberOf`, `groupsOf`, `groupIn`, `groupMembers` | Ask the place (`place.sees`, `canSee`, `canSeeTask`, `canSeeList`), `listMembers` for a list's people |
@@ -153,7 +154,7 @@ Tests that fail when a change forgets a step elsewhere: a new route, tool, setti
 It misses an asker under another name (`u.Name`, `who.Name`), its name copied first (`name := user.Name`), another way to compare (`slices.Contains(owners, user.Name)`, `strings.EqualFold`, a `switch`), another way into the settings (`s.Users[user.Name].Groups`, `groupMembers`), a line broken in two, and the packages in `go/internal/`: a review still has to look.
 `TestAskersAreMadeInFewPlaces` reads the source with `go/ast`, so it is not fooled by formatting.
 
-The four guards in `go/access_guard_test.go` hold the rest of `go/*.go` to what only `go/access.go` should say.
+The five guards in `go/access_guard_test.go` hold the rest of `go/*.go` to what only `go/access.go` should say.
 Each has a list of today's exceptions, a function (`file.go function`) and how often it says it, each said why:
 a use in a function that isn't listed fails, one more in a function that is fails,
 and so does an entry whose uses are gone or fewer, so a list only gets shorter.
@@ -169,6 +170,7 @@ Out of their reach too: the packages in `go/internal/` (the task store files by 
 a place's folder taken apart as text, an owner read as a place's kind (`taskfiles.GroupOf`, `Task.Private`, `ListInfo.Group`),
 a place made without its kind's name (`place{k, n}`), from a bare number (`place{kind: 2}`) or asked through an interface,
 and the settings read past the functions they name (`isViewer`, `asker.ReadOnly`, a user's `Groups`).
+Nor a place made up for `place.writes` or `mayWriteTasksAt` that is handed on in a variable (`p := everyone()`), and the store's hook called by its field (`taskFiles.MayWrite`).
 Of a kept folder's name: the bare word `private` or `groups` is counted where a path is put together from it (handed to `path.Join`, `filepath.Join` or `fmt.Sprint`, `Sprintf` or `Sprintln`, or added with `+`), not wherever it stands, since it is also a form's field, a key of the settings file and of JSON, and a module's name.
 So it is missed in a constant or variable of the code's own,
 in a join called through a function value (`j := filepath.Join; j("groups", u)`),

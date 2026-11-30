@@ -6,6 +6,8 @@
 // one. Without users everyone sees everything, and private/ and groups/ are
 // ordinary folders. Every route and tool that shows or changes a page asks
 // here (place, canSee, canWrite, canSeePath), so the rule lives in one place.
+// A write asks with what it writes (canWrite the page, canWriteList the list,
+// place.writes and mayWriteTasksAt the place), never of the user alone.
 package main
 
 import (
@@ -254,6 +256,15 @@ func (p place) sees(user asker) bool {
 	return false
 }
 
+// writes: user changes what is kept there, asked beside sees (canWrite asks
+// both) and never instead of it: whoever changes anything at all
+// (changesNothing: not a viewer, not a connection that only reads), in
+// whichever place. Asked of the place a write goes to, by every door that
+// writes there or offers to, so that who may write where is said here and
+// nowhere else. A page's or a file's write asks this; a task's or a list's
+// mayWriteTasksAt, which a visitor never passes.
+func (p place) writes(user asker) bool { return !changesNothing(user) }
+
 // inGroup: the group's place is user's: they are in the group, and an asker
 // that was given only some of its user's groups was given this one. Every
 // question "is this group's theirs" is asked here (and groupsFor lists
@@ -315,12 +326,13 @@ func canSee(user asker, slug string) bool { return placeOf(slug).sees(user) }
 // the pages they may see, since everything shared is editable, but for a
 // viewer (users.go: roleViewer), who changes nothing.
 func canWrite(user asker, slug string) bool {
-	return canSee(user, slug) && !changesNothing(user) && !adminsOnly(user, slug)
+	p := placeOf(slug)
+	return p.sees(user) && p.writes(user) && !adminsOnly(user, slug)
 }
 
 // changesNothing: user reads and changes nothing, whatever it is: a viewer
 // (the user's role), or an asker that was let only read (an assistant's
-// read-only connection). The one place that says so: canWrite and
+// read-only connection). The one place that says so: place.writes and
 // mayWriteTasks ask it, so every write does.
 func changesNothing(user asker) bool {
 	return user.ReadOnly || settings().isViewer(user.Name)
@@ -445,10 +457,11 @@ const groupGuideMsg = "Only an admin of this wiki who is in the group can change
 // visitor of a wiki that is public to read signs in first, a viewer changes
 // nothing, nor does a connection that only reads, anyone else no guide.
 func readOnlyWhy(user asker, slug string) string {
-	if changesNothing(user) {
+	p := placeOf(slug)
+	if !p.writes(user) {
 		return noChangeMsg(user)
 	}
-	if placeOf(slug).kind == ofGroup {
+	if p.kind == ofGroup {
 		return groupGuideMsg
 	}
 	return guideMsg
@@ -526,12 +539,13 @@ func listMembers(l ListInfo) []string {
 }
 
 // canWriteList: user may change the tasks in the list l (make, change, move
-// in or out): whoever sees it and may write tasks at all. The list itself
+// in or out): whoever sees it and writes the tasks kept where it is
+// (mayWriteTasksAt). The list itself
 // (rename, delete, its settings) is canManageList's. One place to ask, so
 // that members or roles per list change this and canSeeList, and nothing
 // else.
 func canWriteList(user asker, l ListInfo) bool {
-	return canSeeList(user, l) && mayWriteTasks(user) == nil
+	return canSeeList(user, l) && mayWriteTasksAt(user, ownerPlace(l.Owner)) == nil
 }
 
 // canManageList: user may change the list itself: rename it, delete it,
@@ -552,10 +566,27 @@ func canManageList(user asker, l ListInfo) bool {
 	return slices.Contains(l.Owners, user.Name) || s.isAdmin(user.Name)
 }
 
-// mayWriteTasks: user may write the task files: anyone but a viewer and an
-// asker that only reads (changesNothing). Every
-// task write passes it (writeOpenLocked, writeBothLocked), so no route or
-// tool changes a task for a viewer, whatever it does.
+// mayWriteTasksAt: user may write the tasks and lists kept at p (ownerPlace:
+// a list's, a task's, a registry's), else why not: no visitor, who sees no
+// task, and otherwise who writes there (place.writes). Like place.writes it
+// is asked beside who sees the place (canWriteList asks both), by every
+// door that writes tasks there or offers to; its refusal is mayWriteTasks'.
+func mayWriteTasksAt(user asker, p place) error {
+	switch {
+	case user.Name == visitor:
+		return refuseAs(refusedReadOnly, visitorMsg)
+	case !p.writes(user):
+		return refuseAs(refusedReadOnly, noChangeMsg(user))
+	}
+	return nil
+}
+
+// mayWriteTasks: user may write the task files: anyone but a visitor, a
+// viewer and an asker that only reads (changesNothing). Asked where there
+// is no place to ask with: by the task store at every write
+// (writeOpenLocked, writeBothLocked), which writes the files of several
+// owners at once, so no route or tool changes a task for a viewer, whatever
+// it does; and by a door before it knows which tasks or list it writes.
 func mayWriteTasks(user asker) error {
 	if user.Name == visitor {
 		return refuseAs(refusedReadOnly, visitorMsg)

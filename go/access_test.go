@@ -862,3 +862,136 @@ func TestAPlaceNobodyNamedIsNoOnes(t *testing.T) {
 		sharedUploads(name, asUser(name))
 	}
 }
+
+// Who writes at a place (place.writes; of its tasks, mayWriteTasksAt): the
+// account's role and what a connection was let do, the same in every place,
+// also in one the asker doesn't see: it is asked beside who sees the place
+// (canWrite, canWriteList), never instead. Asked here of each kind of place
+// as each kind of asker: the answer is the asker's, whichever the place.
+func TestWhoWritesAtAPlace(t *testing.T) {
+	testWiki(t, map[string]string{"plans": "# Plans\n", "private/alice/diary": "# Diary\n", "private/bob/own": "# Own\n",
+		"groups/dev/roadmap": "# Roadmap\n", "groups/ops/runbook": "# Runbook\n"})
+	places := []struct {
+		what string
+		p    func() place
+	}{
+		{"everyone's", everyone},
+		{"alice's own", func() place { return placeOf("private/alice/diary") }},
+		{"bob's own", func() place { return placeOf("private/bob/own") }},
+		{"the group dev's", func() place { return placeOf("groups/dev/roadmap") }},
+		{"the group ops's", func() place { return placeOf("groups/ops/runbook") }},
+		{"a shared list's", func() place { return ownerPlace("") }},
+		{"alice's tasks'", func() place { return ownerPlace("alice") }},
+		{"the group dev's tasks'", func() place { return ownerPlace("@dev") }},
+		{"a task's files'", func() place { return taskPlace("t1") }},
+		{"no one's", func() place { return placeOf("private/nobody/x") }},
+		{"no one's, unnamed", func() place { return place{} }},
+	}
+	type who struct {
+		what   string
+		user   asker
+		writes bool   // place.writes, in every place
+		tasks  string // mayWriteTasksAt's refusal, in every place; "": none
+	}
+	check := func(when string, askers []who) {
+		t.Helper()
+		for _, a := range askers {
+			for _, pl := range places {
+				p := pl.p()
+				if got := p.writes(a.user); got != a.writes {
+					t.Errorf("%s, %s at %s place: writes %v, want %v", when, a.what, pl.what, got, a.writes)
+				}
+				err := mayWriteTasksAt(a.user, p)
+				if a.tasks == "" {
+					if err != nil {
+						t.Errorf("%s, %s at %s place: tasks refused: %v", when, a.what, pl.what, err)
+					}
+				} else if rf, ok := refusalOf(err); !ok || rf.kind != refusedReadOnly || rf.msg != a.tasks {
+					t.Errorf("%s, %s at %s place: tasks: %v, want refused read-only with %q", when, a.what, pl.what, err, a.tasks)
+				}
+				// The same as asked of the user alone, where there is no place.
+				if alone := mayWriteTasks(a.user); (alone == nil) != (err == nil) || alone != nil && alone.Error() != err.Error() {
+					t.Errorf("%s, %s at %s place: tasks: %v, of the user alone %v", when, a.what, pl.what, err, alone)
+				}
+				if p.writes(a.user) == changesNothing(a.user) {
+					t.Errorf("%s, %s at %s place: writes, and changes nothing", when, a.what, pl.what)
+				}
+			}
+		}
+	}
+
+	// Without users: everyone writes everywhere.
+	check("without users", []who{{"the wiki's one user", asker{}, true, ""}})
+	for _, slug := range []string{"plans", "private/alice/diary", "groups/dev/roadmap"} {
+		if !canWrite(asker{}, slug) {
+			t.Errorf("without users, %s isn't written", slug)
+		}
+	}
+	if !canWriteList(asker{}, ListInfo{Name: "l", Owner: "alice"}) {
+		t.Error("without users, a list isn't written")
+	}
+
+	withGroups(t, nil, "alice:dev", "bob:ops", "dana", "vera:dev")
+	settings().Users["dana"].Role, settings().Users["vera"].Role = roleAdmin, roleViewer
+	alice := asUser("alice")
+	users := []who{
+		{"an editor", alice, true, ""},
+		{"an admin", asUser("dana"), true, ""},
+		{"a viewer", asUser("vera"), false, readOnlyMsg},
+		{"a connection that only reads", asker{Name: "alice", ReadOnly: true}, false, readOnlyConnectionMsg},
+		{"a viewer's connection that only reads", asker{Name: "vera", ReadOnly: true}, false, readOnlyMsg},
+		{"a connection without the private place", asker{Name: "alice", NoPrivate: true}, true, ""},
+		{"a connection without a group", asker{Name: "alice", OnlyGroups: true}, true, ""},
+	}
+	check("with users", users)
+	// A visitor, who is there only in a public wiki: of pages by how it is
+	// public, of tasks never.
+	cfg.Public = publicView
+	check("public to read", append(users, who{"a visitor", asUser(visitor), false, visitorMsg}))
+	cfg.Public = publicEdit
+	check("public to edit", append(users, who{"a visitor", asUser(visitor), true, visitorMsg}))
+	cfg.Public = ""
+
+	// Asked beside who sees the place: canWrite and canWriteList are both.
+	for _, c := range []struct {
+		user        asker
+		slug, owner string // a page, and the owner of a list in the same place
+		sees        bool
+	}{
+		{alice, "plans", "", true},
+		{alice, "private/alice/diary", "alice", true},
+		{alice, "private/bob/own", "bob", false},
+		{alice, "groups/dev/roadmap", "@dev", true},
+		{alice, "groups/ops/runbook", "@ops", false},
+		{asUser("dana"), "groups/dev/roadmap", "@dev", false},
+		{asUser("vera"), "plans", "", true},
+		{asUser("vera"), "groups/dev/roadmap", "@dev", true},
+		{asker{Name: "alice", ReadOnly: true}, "private/alice/diary", "alice", true},
+		{asker{Name: "alice", NoPrivate: true}, "private/alice/diary", "alice", false},
+		{asker{Name: "alice", NoPrivate: true}, "plans", "", true},
+		{asker{Name: "alice", OnlyGroups: true}, "groups/dev/roadmap", "@dev", false},
+	} {
+		p, l := placeOf(c.slug), ListInfo{Name: "l", Owner: c.owner}
+		if canSee(c.user, c.slug) != c.sees || canSeeList(c.user, l) != c.sees {
+			t.Errorf("%+v sees %s and the list of %q: want %v", c.user, c.slug, c.owner, c.sees)
+		}
+		if got, want := canWrite(c.user, c.slug), c.sees && p.writes(c.user); got != want {
+			t.Errorf("%+v writes %s: %v, want %v (sees it, and writes there)", c.user, c.slug, got, want)
+		}
+		if got, want := canWriteList(c.user, l), c.sees && mayWriteTasksAt(c.user, ownerPlace(c.owner)) == nil; got != want {
+			t.Errorf("%+v writes the list of %q: %v, want %v (sees it, and writes tasks there)", c.user, c.owner, got, want)
+		}
+		if c.sees && !p.writes(c.user) && !readOnly(c.user, c.slug) {
+			t.Errorf("%+v, who sees %s and writes nothing there: not read-only", c.user, c.slug)
+		}
+	}
+	// A visitor edits what is everyone's, and no task.
+	cfg.Public = publicEdit
+	if v := asUser(visitor); !canWrite(v, "plans") || canWrite(v, "groups/dev/roadmap") || canWriteList(v, ListInfo{Name: "l"}) {
+		t.Error("a visitor of a wiki public to edit: the shared page, and nothing else")
+	}
+	cfg.Public = publicView
+	if v := asUser(visitor); canWrite(v, "plans") || !readOnly(v, "plans") || readOnlyWhy(v, "plans") != visitorMsg || canWriteList(v, ListInfo{Name: "l"}) {
+		t.Error("a visitor of a wiki public to read")
+	}
+}
