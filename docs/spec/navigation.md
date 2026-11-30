@@ -512,6 +512,8 @@ With a watched folder every page's last commit is asked, with none only the page
 
 **The routes**: `POST /watch` (`page` or `folder`, `on=0` to stop, `back`) and `POST /watch/read`, both for a user alone (404 without users and for a visitor).
 A page must be one the asker sees, and there; a folder is any path pages can be in, and its watch tells nothing of what is in it.
+An assistant's connection that was given less than its user sees (not their private place, or only some groups) names only a folder it reaches (`watchKey`, which asks `canSee` of a page in it): what a user watches is theirs, one file for all their connections, and a watch set or ended there would change something of a place the connection wasn't let into.
+Every other folder is none to it (the tool's "No page …"; the route is a session's, which is never such a connection), whether it is its user's own, a group's they are in, or of no group or user at all, so the answer says nothing of their other places (`test_it_watches_and_unwatches_only_a_folder_it_reaches` in `tests/test_narrowed.py`).
 A viewer watches as anyone (both are in `viewerWrites`): it changes nothing of the wiki.
 
 **A watch follows its page**: a rename, a folder's move and a group's rename carry every user's watches along (`watchesMoved`, from `movePage`, `moveFolder` and `renameGroupOp`), as the links follow.

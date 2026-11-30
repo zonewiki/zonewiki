@@ -391,11 +391,15 @@ func TestMembershipIsAskedInOnePlace(t *testing.T) {
 // sees what), and those fields set in an asker written out. Not seen:
 // asker.Groups, which says nothing without OnlyGroups, a limit read in
 // go/internal/ (the asker's own package), and code that decides by a
-// function that asks here (lacksPrivate, hasPrivate).
+// function that asks here (lacksPrivate, hasPrivate). One read asks only
+// whether there is a limit, not what it reaches: watchKey, where a person
+// names any folder to watch and a connection given less only one it sees
+// (canSee, so place.member decides which).
 func TestAConnectionsLimitsDecideInOnePlace(t *testing.T) {
 	today := map[string]int{
 		"access.go place.member":               2, // the one place they decide: HasPrivate for a user's place, HasGroup for a group's
 		"access.go place.tasksEveryReaderSees": 1, // WithGroups(nil): makes an asker of no group to ask as, for what every reader sees
+		"watch.go watchKey":                    1, // Narrowed: that there is a limit at all, then canSee for what it reaches; for a folder's watch alone
 		"grants.go less.asker":                 2, // makes a connection's asker from its grant: NoPrivate set, WithGroups
 	}
 	s := readSource(t)

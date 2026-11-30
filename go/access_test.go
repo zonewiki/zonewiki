@@ -508,6 +508,37 @@ func TestANarrowedAskerSeesLess(t *testing.T) {
 	if !lacksPrivate(narrowed) || lacksPrivate(alice) || placeOf("private/alice/diary").own(narrowed) {
 		t.Error("the private place of an asker that wasn't given it")
 	}
+	// A folder's watch (watchKey): who was given less than its user sees
+	// names only a folder it reaches, whichever groups it was given (also
+	// all its user is in, or where they are in none); anyone else any folder.
+	for _, c := range []struct {
+		user    asker
+		folders string // of the six below, those it names
+	}{
+		{alice, "plans private/alice groups/dev groups/ops groups/hr private/bob"},
+		{asUser("bob"), "plans private/alice groups/dev groups/ops groups/hr private/bob"},
+		{asker{Name: "alice", ReadOnly: true}, "plans private/alice groups/dev groups/ops groups/hr private/bob"},
+		{asker{Name: "alice", NoPrivate: true}, "plans groups/dev groups/ops"},
+		{alice.WithGroups([]string{"dev"}), "plans private/alice groups/dev"},
+		{alice.WithGroups([]string{"ops", "dev"}), "plans private/alice groups/dev groups/ops"},
+		{alice.WithGroups([]string{"dev", "ops", "hr"}), "plans private/alice groups/dev groups/ops"},
+		{alice.WithGroups(nil), "plans private/alice"},
+		{narrowed, "plans groups/dev"},
+		{asker{Name: "bob", NoPrivate: true}, "plans"},
+		{asUser("bob").WithGroups(nil), "plans private/bob"},
+	} {
+		var got []string
+		for _, folder := range []string{"plans", "private/alice", "groups/dev", "groups/ops", "groups/hr", "private/bob"} {
+			if key := watchKey(c.user, "", folder); key == folder+"/" {
+				got = append(got, folder)
+			} else if key != "" {
+				t.Errorf("watchKey(%+v, %q) = %q", c.user, folder, key)
+			}
+		}
+		if strings.Join(got, " ") != c.folders {
+			t.Errorf("the folders %+v names to watch: %q, want %q", c.user, strings.Join(got, " "), c.folders)
+		}
+	}
 	// Lists and tasks follow the places: a private one with the private
 	// place, a group's with the group, a shared one always.
 	private, ofDev, ofOps, shared := ListInfo{Name: "own", Owner: "alice"}, ListInfo{Name: "d", Owner: "@dev"},

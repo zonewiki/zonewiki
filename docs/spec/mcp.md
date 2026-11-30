@@ -216,6 +216,8 @@ What is made once for all of a page's readers asks for the least of them: search
 **Without the private place** it makes nothing private either, since it couldn't see it again: a note, a page under `private/`, a private list, a task without a list (which would go to the Inbox) and a move into the Inbox are refused, saying so ("This connection wasn't given your private pages, notes and tasks …: use a shared page or a shared list").
 A list it makes isn't pinned (pins are kept with the user's own lists), and My tasks' own order and settings aren't read.
 
+**What the user watches** is one file for their browser and all their connections, so with `watch_page` (below) a connection given less sets and ends a folder's watch only where it reaches: not of the user's private folder without the private place, not of the folder of a group it wasn't given.
+
 A list that names the user themselves (`for = alice`) is theirs whatever groups the connection has; one for `@dev` goes with the group dev.
 Connect an assistant says what such a connection sees ("Sees only: the shared wiki; the group dev"), and its Change… gives it less without the password and more with it (Change what a connection may do and see).
 
@@ -661,6 +663,8 @@ The answer says what is watched now and where its news shows (`/changes?watched=
 It writes nothing of the wiki, no page and no commit, only what the user watches (`.zone/watch/`), but it is a tool that writes (`toolWritesOwn`): a viewer's assistant and a connection that only reads don't change what their user watches either, and a viewer watches in the browser.
 What the assistant then writes on a watched page is news to its user, and its reading a page is no look of theirs.
 A page the user doesn't see, or one that isn't there, is refused alike ("No page …"); without users there is nothing to watch.
+A folder is watched whatever is in it, and whoever's it is: its watch tells nothing of pages the user doesn't see.
+A connection given less to see than its user (Connections given less to see, above) watches and unwatches only a folder it reaches: any other is refused as a folder that can be none ("No page …"), her group that it wasn't given as a group that isn't, so the tool neither changes the user's watch of a place it wasn't let into nor tells of one.
 `slug` `#team` follows the task list, as **Follow list** in its menu does (Following a list in `docs/spec/tasks.md`; `followListTool`): a shared or group's list the user sees, not a private one.
 
 #### `tell`

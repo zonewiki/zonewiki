@@ -704,6 +704,18 @@ func moveKeys[V any](m map[string]V, to func(string) (string, bool)) bool {
 // watchKey: the watch a request names: its page (a page the user sees,
 // which is there) or its folder (a path pages can be in; whether there are
 // any, and whose, the answer doesn't say). "" for neither.
+//
+// A connection that was given less than its user sees (Narrowed: not their
+// private place, or only some groups, whichever those are) names only a
+// folder it reaches: what a user watches is theirs, one file for all their
+// connections and their browser, so a watch of a place it wasn't given, set
+// or taken away, would be a change to what it wasn't let into. Every folder
+// it doesn't reach is none, whether its user is in that group or not and
+// whether there is such a group or user: the answer tells it nothing of
+// its user's other places. That there is a limit is all that is read here;
+// which places it reaches is canSee's (place.member). Not compared with the
+// groups its user is in today: a connection given exactly those would be
+// told, by a folder taken or refused, whether they are in another.
 func watchKey(user asker, page, folder string) string {
 	if page = strings.TrimSuffix(strings.TrimSpace(page), ".md"); page != "" {
 		if path := safePath(page); path != "" && canSee(user, page) && exists(path) {
@@ -711,7 +723,8 @@ func watchKey(user asker, page, folder string) string {
 		}
 		return ""
 	}
-	if folder = cleanFolder(folder); folder != "" && safePath(folder+"/page") != "" {
+	if folder = cleanFolder(folder); folder != "" && safePath(folder+"/page") != "" &&
+		(!user.Narrowed() || canSee(user, folder+"/page")) {
 		return folderKey(folder)
 	}
 	return ""

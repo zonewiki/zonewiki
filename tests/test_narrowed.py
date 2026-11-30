@@ -236,6 +236,57 @@ def test_given_the_group_it_reads_it_and_is_told_of_no_other(client, group_wiki,
     assert "quollfeather" in call(client, every, "search_wiki", query="quollfeather")
 
 
+def test_it_watches_and_unwatches_only_a_folder_it_reaches(client, group_wiki, monkeypatch):
+    """What alice watches is hers, one file for her browser and all her
+    connections: a connection given less sets and ends a folder's watch only
+    where it reaches, and every folder it doesn't reach is none to it,
+    whether she is in that group or there is no such group or user."""
+    monkeypatch.setattr(settings, "USER_SETTINGS", {**settings.USER_SETTINGS, "alice": {"groups": "dev, ops"}})
+    only_dev = connect(client, "alice", "alice-pw", see=["group:dev"])            # not her private place, not ops
+    only_private = connect(client, "alice", "alice-pw", see=["private"])         # none of her groups
+    full = connect(client, "alice", "alice-pw")
+
+    def watches():
+        path = group_wiki / ".zone/watch/alice.json"
+        return sorted(json.loads(path.read_text())["watch"]) if path.exists() else []
+
+    # In the browser she watches her private folder and the folder of ops.
+    assert client.post("/login", data={"username": "alice", "password": "alice-pw"}, headers=HOST).status_code == 302
+    for folder in ("private/alice", "groups/ops"):
+        assert client.post("/watch", data={"folder": folder}, headers=HOST).status_code == 303
+    client.post("/logout", headers=HOST)
+    hers = ["groups/ops/", "private/alice/"]
+    assert watches() == hers
+
+    def none(access, slug):
+        """The folder is none to the connection: as one that can be none, and nothing of what she watches changes."""
+        nothing, refused = errors(client, access, "watch_page", slug="_tasks/")
+        assert refused and nothing.startswith('No page "_tasks/"')
+        file = group_wiki / ".zone/watch/alice.json"
+        before = file.read_bytes(), file.stat().st_mtime_ns
+        for on in (True, False):
+            text, refused = errors(client, access, "watch_page", slug=slug, watch=on)
+            assert refused and text == nothing.replace("_tasks/", slug), (slug, on, text)
+        assert (file.read_bytes(), file.stat().st_mtime_ns) == before, slug
+
+    # Her group that it wasn't given, a group that isn't, her private folder, another's, and no user's: all alike.
+    for slug in ("groups/ops/", "groups/nosuch/", "private/alice/", "private/bob/", "private/nobody/",
+                 "groups/ops/minutes/", "private/", "groups/", "Groups/OPS/", "groups/dev/../ops/", "/page/groups/ops/"):
+        none(only_dev, slug)
+    for slug in ("groups/dev/", "groups/ops/", "groups/nosuch/", "private/bob/", "private/nobody/"):
+        none(only_private, slug)
+    # What it reaches it watches and unwatches: its group's folder, a shared one, her private one where it was given.
+    for access, slug in ((only_dev, "groups/dev/"), (only_dev, "notes/"), (only_private, "private/alice/drafts/")):
+        text, refused = errors(client, access, "watch_page", slug=slug)
+        assert not refused and f"the folder {slug}" in text and watches() == sorted(hers + [slug]), text
+        assert not errors(client, access, "watch_page", slug=slug, watch=False)[1] and watches() == hers
+    # A connection given everything is alice: a folder is watched whatever is in it, and hers is unwatched.
+    assert not errors(client, full, "watch_page", slug="private/bob/")[1]
+    assert not errors(client, full, "watch_page", slug="private/alice/", watch=False)[1]
+    assert not errors(client, full, "watch_page", slug="groups/ops/", watch=False)[1]
+    assert watches() == ["private/bob/"]
+
+
 # ── A group's list ──────────────────────────────────────────────────────────
 
 L = test_group_lists
