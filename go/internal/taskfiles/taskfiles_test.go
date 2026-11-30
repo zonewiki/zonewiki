@@ -31,10 +31,11 @@ func newStore(t *testing.T, users ...string) *fixture {
 	forgetAll()
 	f := &fixture{root: t.TempDir(), now: time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)}
 	f.Store = &Store{
-		Root:       func() string { return f.root },
-		PrivateDir: "private",
-		Users:      func() []string { return users },
-		Private:    func(user asker.Asker) bool { return slices.Contains(users, user.Name) },
+		Root:        func() string { return f.root },
+		Folder:      keptIn,
+		FolderOwner: keeperOf,
+		Users:       func() []string { return users },
+		Private:     func(user asker.Asker) bool { return slices.Contains(users, user.Name) },
 		MayWrite: func(asks asker.Asker) error {
 			user := asks.Name
 			if user != "" && user == f.viewer {
@@ -55,6 +56,36 @@ func newStore(t *testing.T, users ...string) *fixture {
 		Now: func() time.Time { return f.now },
 	}
 	return f
+}
+
+// keptIn, keeperOf: where the fixture keeps an owner's files and whose a
+// folder is: a user's in private/<user>, a group's in groups/<group>. They
+// stand in for the wiki's ownerFolder and folderOwner (go/access.go),
+// copied as they are, since the store knows no folder's name: so this
+// package's cases of a user's folder against a group's (TestFileOwner) test
+// these copies, and the wiki's own are tested where they are, in
+// go/access_folders_test.go.
+func keptIn(owner string) string {
+	if g, ok := GroupOf(owner); ok {
+		return "groups/" + g
+	}
+	if owner == "" {
+		return ""
+	}
+	return "private/" + owner
+}
+
+func keeperOf(folder string) (string, bool) {
+	dir, name, _ := strings.Cut(folder, "/")
+	switch {
+	case name == "" || strings.Contains(name, "/"):
+		return "", false
+	case dir == "private" && !strings.HasPrefix(name, "@"):
+		return name, true
+	case dir == "groups":
+		return GroupOwner(name), true
+	}
+	return "", false
 }
 
 func task(id, owner, closedAt string) *Task {
@@ -1432,7 +1463,6 @@ func TestACommitNamesTheTasksItChanged(t *testing.T) {
 // Whose a task file is, by its path as git names it; nothing else is one.
 func TestFileOwner(t *testing.T) {
 	f := newStore(t, "alice")
-	f.GroupsDir = "groups"
 	for rel, want := range map[string]string{
 		"_tasks/tasks.json": "", "_tasks/closed-2026-05.json": "", "_tasks/lists/shop/closed.json": "",
 		"private/alice/_tasks/tasks.json": "alice", "private/alice/_tasks/lists/diary/closed-2025-01.json": "alice",

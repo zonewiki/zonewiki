@@ -35,8 +35,9 @@ import (
 //
 // Not seen either, so each of these passes:
 //
-//   - the packages in go/internal/ (the task store files by owner itself:
-//     taskfiles.Store.Dir), the templates and the browser's code;
+//   - the packages in go/internal/ (the task store is told where an owner's
+//     files are, ownerFolder, and reads an owner itself: taskfiles.GroupOf),
+//     the templates and the browser's code;
 //   - a place's folder taken apart as text (strings.HasPrefix(p.folder(), …));
 //   - an owner read as a place's kind (taskfiles.GroupOf, Task.Private,
 //     ListInfo.Group);
@@ -54,11 +55,17 @@ import (
 //   - the bare word put into a path another way (strings.Join, a
 //     strings.Builder, a []string);
 //   - the folder in the middle of a string, which doesn't start with it
-//     (root + "/private/" + u, "in private/%s", a regular expression).
+//     (root + "/private/" + u, "in private/%s", a regular expression), and
+//     so a route's pattern or URL ("GET /groups/{group}", "/groups/" + g):
+//     the routes are spelled where they are registered, not asked of
+//     access.go;
+//   - a listed use of usersFolder() or groupsFolder() changed, at the same
+//     count, from naming the folder to joining a name to it.
 //
 // The bare word isn't counted wherever it stands, since it is also a form's
-// field, a key of the settings file and of JSON, and a module's name. A
-// review still has to look.
+// field, a key of the settings file and of JSON, a module's name, a tool's
+// argument and an index's folder (retrieval.go groupIndexes). A review
+// still has to look.
 //
 // What the lists cost: the kept-folder guard counts a message's text too,
 // when it names a folder, and a listed function that is split or renamed
@@ -135,51 +142,26 @@ func TestAWriteIsAskedWithItsOwnPlace(t *testing.T) {
 			"Where there is none, the write is asked of the user (mayWriteTasks, changesNothing) and listed in TestAWriteIsAskedWithWhatItWrites.")
 }
 
-// Where the users' and the groups' folders are is the place's to say
-// (place.folder, privateFolder), and whose a path is placeOf's: a path put
-// together from privateDir or groupsDir elsewhere is a second copy of the
-// rule. Also the task store's PrivateDir and GroupsDir, a string that
+// Where the users' and the groups' folders are is access.go's to say: a
+// place's folder (place.folder, privateFolder, userFolder, groupFolder,
+// ownerFolder), whether a path is in one of the two (inUsersFolder,
+// inGroupsFolder), whose a path is (placeOf), and every pattern that spells
+// such a path. A path put together elsewhere from privateDir or groupsDir
+// is a second copy of the rule. Counted: privateDir, groupsDir, keptDirs, a
+// field PrivateDir or GroupsDir (as the task store once had), a string that
 // starts with "private/" or "groups/", and the bare word "private" or
-// "groups" where a path is put together from it: handed to path.Join,
-// filepath.Join or fmt.Sprint, Sprintf or Sprintln, or added with +.
+// "groups" where a path is put together from it (handed to path.Join,
+// filepath.Join or fmt.Sprint, Sprintf or Sprintln, or added with +).
+//
+// The name of the folder of them all (usersFolder, groupsFolder) is for
+// what takes that folder whole: lists it, compares with it, names it in a
+// message. Every use of either is listed, however it is written (called,
+// handed on as a function value), so a new one is looked at when it is
+// added: whatever joins a name to one (+ "/" + g, a Sprintf, strings.Join,
+// a variable, a nested Join) fails as a use the list doesn't have, with no
+// guess at how a path is spelled. What the list can't tell is a listed use
+// changed, at the same count, from naming the folder to joining a name.
 func TestTheKeptFoldersAreBuiltInOnePlace(t *testing.T) {
-	today := map[string]int{
-		"admin.go usersData":             1, // is the user's folder there
-		"admin.go usersPage":             3, // a removed user's folder, a group's folder: there, and named
-		"commands.go userCommand.remove": 1, // a removed user's folder, named
-		"gitstore.go noDeltaForUploads":  2, // git's attributes for the uploads' folders
-		"groups.go groupLinks":           2, // is a group's folder there, and its pages counted
-		"groups.go groupNameTaken":       1, // the history of a group's folder
-		"groups.go groupNameUsed":        1, // the folders in groups/
-		"groups.go groupTakenMsg":        1, // a message
-		"groups.go groupsDone":           1, // a message
-		"groups.go moveGroupFolder":      4, // a group renamed: its folder moved
-		"groups.go removeGroupFolder":    1, // a group ended: its folder
-		"groups.go removeGroupOp":        2, // the same
-		"groups.go renameGroupOp":        5, // a group renamed: both folders, a log line
-		"groups.go strayGroupNames":      1, // folders in groups/ of no group
-		"imports.go importFolder":        2, // an import for a group goes into its folder
-		"mcpargs.go notYours":            5, // a message
-		"mcpfiles.go privateUploadRE":    1, // an upload's URL
-		"mcpguides.go groupsNote":        2, // an assistant's instructions
-		"merge.go commitOthersDrafts":    3, // what lies uncommitted in the kept folders, a commit message
-		"pages.go notYoursFolder":        1, // a message's case
-		"pages.go pageFolders":           2, // the folders of the user's groups, there or not yet
-		"private.go groupHomeSlug":       1, // a group's home page
-		"private.go ownUploadRE":         1, // an upload's link in a text
-		"private.go sharedNewOffer":      1, // a new page for a group
-		"quicknotes.go isQuicknote":      1, // a note's name
-		"quicknotes.go quicknoteRE":      1, // the same
-		"routes.go createPage":           2, // a new page for a group goes into its folder
-		"server.go main":                 6, // the start's warnings
-		"signup.go userNameHasHistory":   2, // a name's folder, there or in the history
-		"tasklogic.go init":              4, // told to the task store
-		"tasksetup.go noteTaskCommit":    1, // a private task file in a commit
-		"uploads.go serveGroupUpload":    1, // the route's group as a path
-		"uploads.go spacedUploadRE":      1, // an upload's link in a text
-		"views.go buildBreadcrumb":       1, // a group's home, linked
-		"views.go moduleLinks":           1, // the same
-	}
 	s := readSource(t)
 	parts := map[ast.Expr]bool{} // what a path is put together from: seen before its literals are
 	found := s.outsideAccess(func(n ast.Node) bool {
@@ -211,9 +193,25 @@ func TestTheKeptFoldersAreBuiltInOnePlace(t *testing.T) {
 		}
 		return false
 	})
-	holdTo(t, found, today, "privateDir, groupsDir or keptDirs (or a path spelled out), from which a kept folder is put together",
-		"Ask the place: placeOf(path) for whose a path is, place.folder() or privateFolder(user) for where a place keeps its pages; "+
-			"what is missing is a function in access.go, beside them.")
+	holdTo(t, found, map[string]int{}, "privateDir, groupsDir or keptDirs (or a path spelled out), from which a kept folder is put together",
+		"Ask access.go: placeOf(path) for whose a path is, place.folder(), privateFolder(user), userFolder(name), groupFolder(group) "+
+			"or ownerFolder(owner) for where a place keeps its pages, inUsersFolder or inGroupsFolder for whether a path is in one; "+
+			"a pattern that spells such a path goes in access.go, beside privateNameRE. What is missing is a function in access.go, beside them.")
+
+	today := map[string]int{
+		"commands.go userCommand.remove": 3, // its messages: without users private/ is an ordinary folder
+		"configfile.go takeSettings":     1, // the same, why a change waits for a restart
+		"groups.go groupNameUsed":        1, // the folders in groups/, by their names
+		"groups.go groupTakenMsg":        1, // a message
+		"mcpargs.go notYours":            5, // a refusal, naming the folder
+		"merge.go commitOthersDrafts":    2, // what lies uncommitted in the two folders
+		"pages.go pageFolders":           1, // groups/ itself, no folder for a page
+		"server.go main":                 6, // the start's warnings
+	}
+	found = s.outsideAccess(func(n ast.Node) bool { return s.named(n, "usersFolder", "groupsFolder") })
+	holdTo(t, found, today, "usersFolder() or groupsFolder(), the name of the folder of them all",
+		"Name or list that folder whole only: a place's folder is userFolder(name) or groupFolder(group), "+
+			"whether a path is in it inUsersFolder or inGroupsFolder, never one of these with a name joined to it or compared with a part of a path.")
 }
 
 // Which kind a place is (a user's, a group's, everyone's, no one's, a

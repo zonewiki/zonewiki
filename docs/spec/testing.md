@@ -136,7 +136,7 @@ Tests that fail when a change forgets a step elsewhere: a new route, tool, setti
 | `TestWhatIsTheirsIsAskedInOnePlace` (`go/asker_test.go`) | Owners and group membership are asked of an asker only in `go/access.go` | Ask `place.own`/`sees`, `canSeeTask`, `canSeeList`, `inGroup` or `groupsFor` instead |
 | `TestAWriteIsAskedWithWhatItWrites` (`go/access_guard_test.go`) | Outside `go/access.go`, `changesNothing` and `mayWriteTasks` (may this user write at all) are asked only in the functions its list names, as often as it says: where there is no place to ask with | Ask `canWrite` with the page or `canWriteList` with the list, or `place.writes` / `mayWriteTasksAt` with the place the write goes to |
 | `TestAWriteIsAskedWithItsOwnPlace` (`go/access_guard_test.go`) | `place.writes` and `mayWriteTasksAt` are handed a place made up on the spot (`everyone()`, `place{…}`) only in the functions its list names, where what is written is everyone's | Ask with the place that is written (`placeOf(slug)`, `ownerPlace(owner)`); where there is none, the write is asked of the user and listed in the guard above |
-| `TestTheKeptFoldersAreBuiltInOnePlace` (`go/access_guard_test.go`) | Likewise `privateDir`, `groupsDir`, `keptDirs`, the task store's `PrivateDir`/`GroupsDir`, a string that starts with `private/` or `groups/`, and the bare word as a part of a path (`filepath.Join("private", …)`, `fmt.Sprint`) | Ask `placeOf` whose a path is, `place.folder()` or `privateFolder` where a place is kept |
+| `TestTheKeptFoldersAreBuiltInOnePlace` (`go/access_guard_test.go`) | Likewise, with an empty list: `privateDir`, `groupsDir`, `keptDirs`, a field `PrivateDir`/`GroupsDir`, a string that starts with `private/` or `groups/`, and the bare word as a part of a path (`filepath.Join("private", …)`, `fmt.Sprint`); and, with a list of their own, every use of `usersFolder()`/`groupsFolder()` (the folder of them all: listed, compared with, named in a message), however it is written | Ask `placeOf` whose a path is, `place.folder()`, `privateFolder`, `userFolder`, `groupFolder` or `ownerFolder` where a place is kept, `inUsersFolder`/`inGroupsFolder` whether a path is in one; a pattern that spells such a path goes in `go/access.go` |
 | `TestAPlacesKindIsNamedInOnePlace` (`go/access_guard_test.go`) | Likewise a place's kind (`ofUser`, `ofGroup` …, `p.kind`) and whose it is (`p.name`, `p.user()`, `p.group()`) | Ask the place (`shared`, `own`, `sees`, `theirs`, `within`, `folder`), or give `place` a method in `go/access.go` |
 | `TestMembershipIsAskedInOnePlace` (`go/access_guard_test.go`) | Likewise who is in a group: `inGroup`, `groupsFor`, and the settings' `memberOf`, `groupsOf`, `groupIn`, `groupMembers` | Ask the place (`place.sees`, `canSee`, `canSeeTask`, `canSeeList`), `listMembers` for a list's people |
 | `TestSame` (`go/internal/taskmodel/task_test.go`) | `Task.Same` notices every field of a task | Give a new field a case there (and in `Same`) |
@@ -166,7 +166,7 @@ What they don't watch: a function on a list is itself a door.
 New code that decides who sees or changes something by calling one (`isQuicknote`, `isPrivateHome`, `isGroupHome`, `placeName`, `mayUndoUpload`, `uploadOf`, `mayDiscuss` …), or from a value such a function worked out, names nothing that is counted and passes.
 So a list is also where a review looks: what is on it answers for what it was written for, not for a new question.
 
-Out of their reach too: the packages in `go/internal/` (the task store files by owner itself), the templates and the browser's code,
+Out of their reach too: the packages in `go/internal/` (the task store is told where an owner's files are, `ownerFolder`, and reads an owner's kind itself), the templates and the browser's code,
 a place's folder taken apart as text, an owner read as a place's kind (`taskfiles.GroupOf`, `Task.Private`, `ListInfo.Group`),
 a place made without its kind's name (`place{k, n}`), from a bare number (`place{kind: 2}`) or asked through an interface,
 and the settings read past the functions they name (`isViewer`, `asker.ReadOnly`, a user's `Groups`).
@@ -175,7 +175,9 @@ Of a kept folder's name: the bare word `private` or `groups` is counted where a 
 So it is missed in a constant or variable of the code's own,
 in a join called through a function value (`j := filepath.Join; j("groups", u)`),
 and put into a path another way (`strings.Join`, a `strings.Builder`, a `[]string`).
-The folder in the middle of a string, which doesn't start with it, is missed too (`root + "/private/" + u`, `"in private/%s"`, a regular expression).
+The folder in the middle of a string, which doesn't start with it, is missed too (`root + "/private/" + u`, `"in private/%s"`, a regular expression), and so is a route's pattern or URL (`"GET /groups/{group}"`, `"/groups/" + g`): the routes are spelled where they are registered, not asked of `go/access.go`.
+Every use of `usersFolder()` and `groupsFolder()` is listed instead of guessed at: whatever joins a name to one (`+ "/" + g`, a `fmt.Sprintf`, `strings.Join`, a variable, a nested `Join`, the function handed on as a value) is a use the list doesn't have.
+What it can't tell is a listed use changed, at the same count, from naming the folder to joining a name to it.
 A review still has to look.
 
 What the lists cost: the kept-folder guard counts a message's text too, when it names a folder, and a listed function that is split or renamed moves its entry.

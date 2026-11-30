@@ -755,8 +755,10 @@ func createPage(w http.ResponseWriter, r *http.Request) {
 		slug = own + "/" + slug
 	}
 	if g, ok := strings.CutPrefix(who, "group:"); ok && slug != "" && newFromRE.MatchString(who) &&
-		inGroup(userOf(r), g) && !strings.HasPrefix(slug, groupsDir+"/"+g+"/") {
-		slug = groupsDir + "/" + g + "/" + slug
+		inGroup(userOf(r), g) {
+		if folder := groupFolder(g); !strings.HasPrefix(slug, folder+"/") {
+			slug = folder + "/" + slug
+		}
 	}
 	if slug == "" {
 		badRequestPage(w)

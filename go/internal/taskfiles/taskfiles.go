@@ -54,8 +54,15 @@ var ErrCorrupt = errors.New("task storage temporarily unavailable, please retry"
 type Store struct {
 	// Root: the wiki's folder.
 	Root func() string
-	// PrivateDir: the folder of the users' private folders, in Root.
-	PrivateDir string
+	// Folder: the folder owner's task files are kept in (slash-separated,
+	// relative to Root; Dir is its DirName): "" for the shared ones (owner
+	// ""), a user's own folder, a group's (owner "@<group>", GroupOwner).
+	// Where a task is kept is who sees it, as for a page, so where that is
+	// is the wiki's to say, not the store's.
+	Folder func(owner string) string
+	// FolderOwner: whose files a folder (two names, slash-separated, as
+	// Folder gives them) holds, Folder read back; false for any other.
+	FolderOwner func(folder string) (owner string, ok bool)
 	// Users: the users who may have task files of their own, sorted; none
 	// without users.
 	Users func() []string
@@ -67,8 +74,6 @@ type Store struct {
 	// MayWrite: nil when user may write the task files, else why not (a
 	// viewer). Every write asks, so nothing above it can forget to.
 	MayWrite func(user asker.Asker) error
-	// GroupsDir: the folder of the groups' folders, in Root.
-	GroupsDir string
 	// Groups: the groups whose lists and tasks user reads and writes (they
 	// are in them: the group's place is theirs); for Everyone every group.
 	// nil: no groups. Every read and write of a user's asks, through Owners.
@@ -203,18 +208,13 @@ func (s *Store) Release() {
 
 // ---- where the files are ----
 
-// Dir: the folder of owner's task files: _tasks/ for the shared tasks
-// (owner ""), private/<owner>/_tasks/ for a user's private ones,
+// Dir: the folder of owner's task files: _tasks/ in owner's Folder (the
+// wiki itself for the shared tasks, owner ""), such as
+// private/<owner>/_tasks/ for a user's private ones and
 // groups/<group>/_tasks/ for a group's (owner "@<group>", GroupOwner).
 // Where a task is kept is who sees it, as for a page: the place's folder.
 func (s *Store) Dir(owner string) string {
-	base := s.Root()
-	if g, ok := GroupOf(owner); ok {
-		base = filepath.Join(base, s.GroupsDir, g)
-	} else if owner != "" {
-		base = filepath.Join(base, s.PrivateDir, owner)
-	}
-	return filepath.Join(base, DirName)
+	return filepath.Join(s.Root(), s.Folder(owner), DirName)
 }
 
 // FileOwner: whose task file rel is (slash-separated, relative to Root, as
@@ -235,10 +235,8 @@ func (s *Store) FileOwner(rel string) (owner string, ok bool) {
 	switch {
 	case len(dir) == 1 && dir[0] == DirName:
 		return "", true
-	case len(dir) == 3 && dir[2] == DirName && dir[0] == s.PrivateDir && dir[1] != "" && !strings.HasPrefix(dir[1], "@"):
-		return dir[1], true
-	case len(dir) == 3 && dir[2] == DirName && dir[0] == s.GroupsDir && s.GroupsDir != "" && dir[1] != "":
-		return GroupOwner(dir[1]), true
+	case len(dir) == 3 && dir[2] == DirName:
+		return s.FolderOwner(dir[0] + "/" + dir[1])
 	}
 	return "", false
 }

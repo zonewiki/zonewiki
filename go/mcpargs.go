@@ -340,20 +340,24 @@ func pageOrSeenSlug(raw string, user asker) (string, error) {
 // folder, or in groups/ and in no folder of a group they are in (which
 // says nothing of whether it exists).
 func notYours(slug string, user asker) string {
-	if dir, _, _ := strings.Cut(strings.ToLower(path.Clean(slug)), "/"); dir == groupsDir && settings().Users != nil {
+	if inGroupsFolder(strings.ToLower(path.Clean(slug))) && settings().Users != nil {
 		if in := groupsFor(user); len(in) > 0 {
-			return strconv.Quote(slug) + ": of " + groupsDir + "/, only the folders of the groups you are in are yours to read or write (" +
-				groupsDir + "/" + strings.Join(in, "/, "+groupsDir+"/") + "/)"
+			folders := make([]string, len(in))
+			for i, g := range in {
+				folders[i] = groupFolder(g)
+			}
+			return strconv.Quote(slug) + ": of " + groupsFolder() + "/, only the folders of the groups you are in are yours to read or write (" +
+				strings.Join(folders, "/, ") + "/)"
 		}
-		return strconv.Quote(slug) + ": " + groupsDir + "/ holds the groups' folders, which only a group's members see, and you are in no group"
+		return strconv.Quote(slug) + ": " + groupsFolder() + "/ holds the groups' folders, which only a group's members see, and you are in no group"
 	}
 	if lacksPrivate(user) {
-		return strconv.Quote(slug) + ": private/ holds the users' private folders, and this connection wasn't given yours"
+		return strconv.Quote(slug) + ": " + usersFolder() + "/ holds the users' private folders, and this connection wasn't given yours"
 	}
 	if own := privateFolder(user); own != "" {
-		return strconv.Quote(slug) + ": of private/, only your own folder " + own + "/ is yours to read or write"
+		return strconv.Quote(slug) + ": of " + usersFolder() + "/, only your own folder " + own + "/ is yours to read or write"
 	}
-	return strconv.Quote(slug) + ": private/ holds the users' private folders, which only their users see"
+	return strconv.Quote(slug) + ": " + usersFolder() + "/ holds the users' private folders, which only their users see"
 }
 
 // similarPages: existing pages whose title or file name is close to a new

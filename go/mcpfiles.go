@@ -260,10 +260,11 @@ func uploadTaskRef(user asker, page string) (id string, isTask bool, err error) 
 	return t.ID, true, nil
 }
 
+// The targets of links to uploads: a shared one, a task's (and one in a
+// user's or a group's folder, privateUploadRE).
 var (
-	sharedUploadRE  = regexp.MustCompile(`^/_assets/([^/\\]+)$`)
-	privateUploadRE = regexp.MustCompile(`^/(` + keptDirs + `)/([^/\\]+)/_assets/([^/\\]+)$`)
-	taskUploadRE    = regexp.MustCompile(`^/` + taskFilesDir + `/([^/\\]+)/_assets/([^/\\]+)$`)
+	sharedUploadRE = regexp.MustCompile(`^/_assets/([^/\\]+)$`)
+	taskUploadRE   = regexp.MustCompile(`^/` + taskFilesDir + `/([^/\\]+)/_assets/([^/\\]+)$`)
 )
 
 // uploadFile: the file a link's target names (as a page has it:

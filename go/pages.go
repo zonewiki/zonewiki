@@ -1108,7 +1108,7 @@ func partly(err error) (note string, _ error) {
 // place isn't the user's: another user's folder, or a group's they aren't in
 // (which says nothing of whether there is such a group).
 func notYoursFolder(slug string) string {
-	if dir, _, _ := strings.Cut(strings.ToLower(path.Clean(slug)), "/"); dir == groupsDir && settings().Users != nil {
+	if inGroupsFolder(strings.ToLower(path.Clean(slug))) && settings().Users != nil {
 		return "that folder is a group's you aren't in"
 	}
 	return "that folder is another user's"
@@ -1462,12 +1462,12 @@ func pageFolders(rq *Req) []string {
 	// The folders of the user's groups are there before a page is.
 	if rq != nil && !rq.sharing {
 		for _, g := range groupsFor(rq.user) {
-			set[groupsDir+"/"+g] = true
+			set[groupFolder(g)] = true
 		}
 	}
 	// groups/ itself is no place for a page: what is put there no one sees.
 	if settings().Users != nil {
-		delete(set, groupsDir)
+		delete(set, groupsFolder())
 	}
 	return sortedKeys(set)
 }

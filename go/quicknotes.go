@@ -14,19 +14,13 @@ import (
 	"zonewiki/internal/mdtext"
 )
 
-// quicknoteRE: a note's slug, at the wiki's top level or at the top
-// of a user's private folder (isQuicknote checks the user); the first group
-// is its timestamp.
-var quicknoteRE = regexp.MustCompile(`^(?:` + privateDir + `/[a-z0-9-]+/)?(\d{4}-\d{2}-\d{2}_` +
-	`\d{2}-\d{2}-\d{2})_(.+)$`)
-
-// isQuicknote: slug is a note: at the top level, or (with users) at
-// the top of a user's private folder.
+// isQuicknote: slug is a note (quicknoteRE): at the top level, or (with
+// users) at the top of a user's private folder.
 func isQuicknote(slug string) bool {
 	if !quicknoteRE.MatchString(slug) {
 		return false
 	}
-	if !strings.HasPrefix(slug, privateDir+"/") {
+	if !inUsersFolder(slug) {
 		return true
 	}
 	return placeOf(slug).user() != ""

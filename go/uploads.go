@@ -16,7 +16,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -242,15 +241,9 @@ func uploadURL(p place, file string) string {
 	return pathURL(strings.Split(uploadRel(p, file), "/")...)
 }
 
-// A link to an upload written with the file's name as it is, spaces and
-// all: `[Deck](/_assets/My Deck.pdf)`, which markdown reads as text, not a
-// link. The editor wrote such links for every attached file with a space in
-// its name, until uploadURL encoded them. Group 2 is the target, up to the
-// file's extension before the closing bracket.
-var spacedUploadRE = regexp.MustCompile(`(\]\()(/(?:(?:` + keptDirs + `)/[a-z0-9-]+/)?_assets/[^\n<>"]*?\.[A-Za-z0-9]{1,8})(\))`)
-
-// encodeUploadLinks: text with such links' targets percent-encoded, so they
-// are links (code aside). The text on disk stays as written.
+// encodeUploadLinks: text with the links to uploads that are written with
+// the file's name as it is, spaces and all (spacedUploadRE), percent-encoded,
+// so they are links (code aside). The text on disk stays as written.
 func encodeUploadLinks(text string) string {
 	if !strings.Contains(text, "_assets/") {
 		return text
@@ -292,7 +285,7 @@ func servePrivateUpload(w http.ResponseWriter, r *http.Request) {
 // serveGroupUpload: a group's upload, to its members only (404 for anyone
 // else, as for a file that isn't there, and for a group that isn't).
 func serveGroupUpload(w http.ResponseWriter, r *http.Request) {
-	p := placeOf(groupsDir + "/" + r.PathValue("group") + "/_assets")
+	p := placeOf(groupFolder(r.PathValue("group")) + "/_assets")
 	if p.kind != ofGroup || p.name != r.PathValue("group") || !p.sees(userOf(r)) {
 		http.NotFound(w, r)
 		return

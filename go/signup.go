@@ -254,14 +254,14 @@ func orList(items []string) string {
 // lists, and their comments to change. An admin may still give it again
 // (user add, an invite).
 func userNameHasHistory(name string) bool {
-	if wasRemoved(name) || exists(filepath.Join(cfg.Data, privateDir, name)) ||
+	if wasRemoved(name) || exists(filepath.Join(cfg.Data, userFolder(name))) ||
 		exists(filepath.Join(leftDraftsDir(), name)) || exists(seenPath(name)) || exists(watchPath(name)) || namedInTasks(name) {
 		return true
 	}
 	if !cfg.GitEnabled {
 		return false
 	}
-	return strings.TrimSpace(runGit("log", "-1", "--format=%H", "--", privateDir+"/"+name).Stdout) != "" ||
+	return strings.TrimSpace(runGit("log", "-1", "--format=%H", "--", userFolder(name)).Stdout) != "" ||
 		strings.TrimSpace(runGit("log", "-1", "--format=%H", "--fixed-strings", "--author=<"+name+"@zone>").Stdout) != ""
 }
 

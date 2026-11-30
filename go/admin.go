@@ -14,6 +14,7 @@ import (
 	"html/template"
 	"net/http"
 	"net/url"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -128,7 +129,7 @@ func usersPage(w http.ResponseWriter, r *http.Request) {
 			}
 			// A group this left empty keeps its folder, which no one sees then.
 			for _, p := range strayGroups() {
-				if g := strings.TrimPrefix(p, groupsDir+"/"); g != p && groupNameRE.MatchString(g) && isDir(filepath.Join(cfg.Data, p)) {
+				if g := path.Base(p); groupNameRE.MatchString(g) && isDir(filepath.Join(cfg.Data, p)) {
 					done += " Nobody is in " + g + " now: its pages stay in the wiki, in " + p + "/, seen by no one."
 				}
 			}
@@ -141,8 +142,8 @@ func usersPage(w http.ResponseWriter, r *http.Request) {
 		}
 	} else if r.URL.Query().Get("done") == "remove" && userNameRE.MatchString(name) {
 		done = "Removed " + name + "."
-		if isDir(filepath.Join(cfg.Data, privateDir, name)) {
-			done += " Their private pages and tasks stay in the wiki, in " + privateDir + "/" + name + "/, seen by no one."
+		if folder := userFolder(name); isDir(filepath.Join(cfg.Data, folder)) {
+			done += " Their private pages and tasks stay in the wiki, in " + folder + "/, seen by no one."
 		}
 	}
 	showUsers(w, r, http.StatusOK, done, "")
@@ -170,7 +171,7 @@ func usersData(r *http.Request) *usersView {
 		row := userRow{Name: name, Role: u.Role, Email: u.Email, EmailPending: u.EmailPending, Groups: strings.Join(u.Groups, ", "), Token: u.MCPToken != "" || u.MCPReadToken != "",
 			Also:     strings.Join(slices.DeleteFunc(slices.Clone(u.In), func(g string) bool { return slices.Contains(u.Groups, g) }), ", "),
 			Disabled: u.Disabled, Pending: u.Pending, Shared: u.Shared,
-			Me: name == me.Name, Private: isDir(filepath.Join(cfg.Data, privateDir, name))}
+			Me: name == me.Name, Private: isDir(filepath.Join(cfg.Data, userFolder(name)))}
 		if !s.assignable(name) {
 			row.Tasks = assigned[name]
 		}

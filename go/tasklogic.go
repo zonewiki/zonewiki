@@ -29,16 +29,16 @@ var taskFiles *taskfiles.Store
 
 func init() {
 	taskFiles = &taskfiles.Store{
-		Root:       func() string { return cfg.Data },
-		PrivateDir: privateDir,
-		Users:      func() []string { return sortedKeys(settings().Users) },
-		Private:    func(user asker) bool { return privateFolder(user) != "" && user.HasPrivate() },
-		NoTasks:    func(user asker) bool { return user.Name == visitor },
-		MayWrite:   mayWriteTasks,
-		GroupsDir:  groupsDir,
-		Groups:     taskGroups,
-		Commit:     commitTasks,
-		Now:        func() time.Time { return now() },
+		Root:        func() string { return cfg.Data },
+		Folder:      ownerFolder,
+		FolderOwner: folderOwner,
+		Users:       func() []string { return sortedKeys(settings().Users) },
+		Private:     func(user asker) bool { return privateFolder(user) != "" && user.HasPrivate() },
+		NoTasks:     func(user asker) bool { return user.Name == visitor },
+		MayWrite:    mayWriteTasks,
+		Groups:      taskGroups,
+		Commit:      commitTasks,
+		Now:         func() time.Time { return now() },
 	}
 }
 

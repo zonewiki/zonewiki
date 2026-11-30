@@ -99,7 +99,13 @@ func isGroupHomeText(text, group string) bool {
 }
 
 // groupHomeSlug: the home of a group's folder ("groups/dev/index").
-func groupHomeSlug(group string) string { return groupsDir + "/" + group + "/index" }
+func groupHomeSlug(group string) string { return groupFolder(group) + "/index" }
+
+// groupHomeURL: the URL of a group's home, the route GET /groups/{group}
+// (groupRoute; the templates link it as the route too): a route's, spelled
+// as it is registered, not the group's folder, which the route only
+// happens to look like.
+func groupHomeURL(group string) string { return "/groups/" + url.PathEscape(group) }
 
 // isGroupHome: slug is a group's home (never renamed or deleted, like the
 // wiki's own home and a private one). Without users groups/ is an ordinary
@@ -275,7 +281,7 @@ var newFromRE = regexp.MustCompile(`^(?:private|group:[a-z0-9][a-z0-9-]{0,39})$`
 func sharedNewOffer(user asker, slug, from string) (target, group string) {
 	folder := ""
 	if g, ok := strings.CutPrefix(from, "group:"); ok && newFromRE.MatchString(from) && inGroup(user, g) {
-		folder, group = groupsDir+"/"+g, g
+		folder, group = groupFolder(g), g
 	} else if from == "private" {
 		folder = privateFolder(user)
 	}
@@ -288,11 +294,6 @@ func sharedNewOffer(user asker, slug, from string) (target, group string) {
 	}
 	return target, group
 }
-
-// ownUploadRE: a link to an upload kept in a user's or a group's folder
-// (uploadURL), in a page's text: group 1 the folder of folders (private,
-// groups), group 2 the user or group, group 3 the file.
-var ownUploadRE = regexp.MustCompile(`/(` + keptDirs + `)/([a-z0-9-]+)/_assets/([^\s)"'<>/]+)`)
 
 // shareUploads: oldSlug moved to newSlug (newPath) out of a user's private
 // folder or a group's, to another place. It takes the uploads it shows with

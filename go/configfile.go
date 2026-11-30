@@ -787,7 +787,7 @@ func takeSettings() (s *Settings) {
 		// The users (or the password) gone: everyone could get in, and
 		// private/ would be an ordinary folder. Only on purpose, a restart.
 		err = fmt.Errorf("%s sets no users and no password now, which leaves the wiki without a login "+
-			"(and private/ open to everyone): Zonewiki takes that only at its next start", configName())
+			"(and %s/ open to everyone): Zonewiki takes that only at its next start", configName(), usersFolder())
 	}
 	if err != nil {
 		settingsFailed(err)

@@ -371,9 +371,9 @@ func groupsNote(user asker) string {
 	}
 	folders := make([]string, len(in))
 	for i, g := range in {
-		folders[i] = groupsDir + "/" + g + "/"
+		folders[i] = groupFolder(g) + "/"
 	}
-	return "\n\nWhere a page is kept is who sees it: " + privateDir + "/" + user.Name + "/ only this user, " +
+	return "\n\nWhere a page is kept is who sees it: " + userFolder(user.Name) + "/ only this user, " +
 		strings.Join(folders, ", ") + " the people in that group, anywhere else everyone who uses the wiki. " +
 		"File what is meant for a group in its folder, and don't copy from a narrower place into a wider one unless the user says so; " +
 		"a page moves to more people; back to fewer only by an admin, or by whoever shared it while nobody else has changed it."

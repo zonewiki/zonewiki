@@ -101,7 +101,7 @@ func commitOthersDrafts(user asker) error {
 	// the group would commit there is committed first, as Zonewiki's (one commit
 	// per group), so no one's commit carries text they don't see.
 	byOwner, byGroup := map[string][]string{}, map[string][]string{}
-	for _, f := range gitUncommittedFiles(privateDir, groupsDir) {
+	for _, f := range gitUncommittedFiles(usersFolder(), groupsFolder()) {
 		p := placeOf(f.Filepath)
 		if owner := p.user(); owner != "" && owner != user.Name {
 			byOwner[owner] = append(byOwner[owner], f.Filepath)
@@ -114,7 +114,7 @@ func commitOthersDrafts(user asker) error {
 		files := byGroup[group]
 		msg := commitMessage(files[0])
 		if len(files) > 1 {
-			msg = fmt.Sprintf("Save %d files in %s/%s", len(files), groupsDir, group)
+			msg = fmt.Sprintf("Save %d files in %s", len(files), groupFolder(group))
 		}
 		paths := make([]string, len(files))
 		for i, fp := range files {
@@ -128,7 +128,7 @@ func commitOthersDrafts(user asker) error {
 		files := byOwner[owner]
 		msg := commitMessage(files[0])
 		if len(files) > 1 {
-			msg = fmt.Sprintf("Save %d files in private/%s", len(files), owner)
+			msg = fmt.Sprintf("Save %d files in %s", len(files), userFolder(owner))
 		}
 		paths := make([]string, len(files))
 		for i, fp := range files {

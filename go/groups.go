@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -127,7 +128,7 @@ func groupsDone(user asker, done, group, left string) string {
 	case "made":
 		return "Made the group " + group + ": only its people see its pages and the task lists that are for it. New list beside it starts a list for it, and a link on its home a page."
 	case "renamed":
-		return "The group is called " + group + " now. Its people see its pages and its lists as before: what was for it is for @" + group + " (its folder is " + groupsDir + "/" + group + "/)."
+		return "The group is called " + group + " now. Its people see its pages and its lists as before: what was for it is for @" + group + " (its folder is " + groupFolder(group) + "/)."
 	case "people", "includes":
 		out := groupLine(s, group) + "."
 		var gone []string
@@ -186,7 +187,7 @@ func groupLinks(rq *Req, s *Settings, user asker, groups []string) []groupLink {
 	for _, g := range groups {
 		who := s.groupMembers(g)
 		link := groupLink{Name: g, Count: len(who), Includes: s.Includes[g], Owners: s.Owners[g],
-			Folder: isDir(filepath.Join(cfg.Data, groupsDir, g)),
+			Folder: isDir(filepath.Join(cfg.Data, groupFolder(g))),
 			Member: s.memberOf(user.Name, g), Manages: s.managesGroup(user.Name, g), Leaves: mayLeave(s, user, g)}
 		for _, name := range who {
 			if slices.Contains(s.Users[name].Groups, g) {
@@ -202,7 +203,7 @@ func groupLinks(rq *Req, s *Settings, user asker, groups []string) []groupLink {
 			link.Direct, link.Counted = nil, true
 		}
 		if link.Member {
-			link.Pages = len(pagesIn(rq, groupsDir+"/"+g))
+			link.Pages = len(pagesIn(rq, groupFolder(g)))
 		}
 		if link.Manages {
 			if err := groupKept(s, user, g); err != nil {
@@ -241,7 +242,7 @@ func knownGroups(s *Settings) []string {
 func strayGroupNames() []string {
 	var out []string
 	for _, p := range strayGroups() {
-		if g := strings.ToLower(strings.TrimPrefix(p, groupsDir+"/")); groupNameRE.MatchString(g) && isDir(filepath.Join(cfg.Data, p)) {
+		if g := strings.ToLower(path.Base(p)); groupNameRE.MatchString(g) && isDir(filepath.Join(cfg.Data, p)) {
 			out = append(out, g)
 		}
 	}
@@ -318,7 +319,7 @@ func groupNameTaken(s *Settings, name, as string) bool {
 	if as != "" && slices.Contains(s.Was[as], name) {
 		return false
 	}
-	return cfg.GitEnabled && strings.TrimSpace(runGit("log", "-1", "--format=%H", "--", groupsDir+"/"+name).Stdout) != ""
+	return cfg.GitEnabled && strings.TrimSpace(runGit("log", "-1", "--format=%H", "--", groupFolder(name)).Stdout) != ""
 }
 
 // groupNameUsed: something goes by the name now (groupNameTaken).
@@ -326,7 +327,7 @@ func groupNameUsed(s *Settings, name string) bool {
 	if s.isGroup(name) {
 		return true
 	}
-	entries, _ := os.ReadDir(filepath.Join(cfg.Data, groupsDir))
+	entries, _ := os.ReadDir(filepath.Join(cfg.Data, groupsFolder()))
 	for _, e := range entries {
 		if strings.ToLower(e.Name()) == name {
 			return true
@@ -337,7 +338,7 @@ func groupNameUsed(s *Settings, name string) bool {
 
 // groupTakenMsg: what who asks for a name that is taken is told.
 func groupTakenMsg(name string) string {
-	return "The name " + name + " is taken (by a group, a folder in " + groupsDir + "/ or a task list that is for it, now or before). Choose another."
+	return "The name " + name + " is taken (by a group, a folder in " + groupsFolder() + "/ or a task list that is for it, now or before). Choose another."
 }
 
 // oneGroupName: the one group's name text names, or why it is none.
@@ -544,7 +545,7 @@ func renameGroupOp(user asker, old, nameText string) (string, error) {
 	if groupNameTaken(s, name, old) {
 		return "", refuseAs(refusedExists, groupTakenMsg(name))
 	}
-	if err := groupMoveRefused(user, groupsDir+"/"+old, groupsDir+"/"+name); err != nil {
+	if err := groupMoveRefused(user, groupFolder(old), groupFolder(name)); err != nil {
 		return "", err
 	}
 	// The settings as they will be are good, before anything moves.
@@ -579,11 +580,11 @@ func renameGroupOp(user asker, old, nameText string) (string, error) {
 	})
 	if err != nil {
 		if back := moveGroupFolder(user, name, old); back != nil && !writtenAnyway(back) {
-			logf("renaming the group %s to %s failed (%v), and its pages are in %s/%s still: %v", old, name, err, groupsDir, name, back)
+			logf("renaming the group %s to %s failed (%v), and its pages are in %s still: %v", old, name, err, groupFolder(name), back)
 		}
 		return "", err
 	}
-	watchesMoved(nil, groupsDir+"/"+old, groupsDir+"/"+name) // who watches its pages watches them where they are now
+	watchesMoved(nil, groupFolder(old), groupFolder(name)) // who watches its pages watches them where they are now
 	return name, uncommitted
 }
 
@@ -695,8 +696,8 @@ func removeGroupOp(user asker, group, pages, folderText string) (folder string, 
 	if err := groupKept(s, user, group); err != nil {
 		return "", err
 	}
-	from := groupsDir + "/" + group
-	dir := filepath.Join(cfg.Data, groupsDir, group)
+	from := groupFolder(group)
+	dir := filepath.Join(cfg.Data, from)
 	var paths []string
 	for _, p := range sortedPages() {
 		if strings.HasPrefix(p.Slug, from+"/") {
@@ -773,7 +774,7 @@ func removeGroupOp(user asker, group, pages, folderText string) (folder string, 
 // removeGroupFolder deletes what is left of the group's folder (pages,
 // files), in one commit that says what.
 func removeGroupFolder(user asker, group, what string) error {
-	dir := filepath.Join(cfg.Data, groupsDir, group)
+	dir := filepath.Join(cfg.Data, groupFolder(group))
 	if !isDir(dir) {
 		return nil
 	}
@@ -839,8 +840,8 @@ func errOr(err, other error) error {
 // a home that still says what Zonewiki wrote says the new name. Nothing to do
 // for a group without a folder.
 func moveGroupFolder(user asker, old, name string) error {
-	folder, newFolder := groupsDir+"/"+old, groupsDir+"/"+name
-	dir, newDir := filepath.Join(cfg.Data, groupsDir, old), filepath.Join(cfg.Data, groupsDir, name)
+	folder, newFolder := groupFolder(old), groupFolder(name)
+	dir, newDir := filepath.Join(cfg.Data, folder), filepath.Join(cfg.Data, newFolder)
 	if !isDir(dir) {
 		return nil
 	}
@@ -966,7 +967,7 @@ func newGroupRoute(w http.ResponseWriter, r *http.Request) {
 		refuseGroups(w, r, err, r.PostFormValue("name"), r.PostFormValue("people"))
 		return
 	}
-	http.Redirect(w, r, "/groups/"+url.PathEscape(name)+"?made", http.StatusSeeOther)
+	http.Redirect(w, r, groupHomeURL(name)+"?made", http.StatusSeeOther)
 }
 
 // groupPeopleRoute: POST /groups/{group}/people: who is in the group by

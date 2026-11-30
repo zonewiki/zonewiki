@@ -271,7 +271,7 @@ func moduleLinks(rq *Req) []moduleLink {
 			// One group: its home, under its name. Several: the list of them.
 			link.Tip, link.Groups = "Your groups: "+strings.Join(groups, ", "), groups
 			if len(groups) == 1 {
-				link.Href, link.Tip = "/"+groupsDir+"/"+groups[0], "@"+groups[0]+": "+groupWho(groups[0])+" its pages"
+				link.Href, link.Tip = groupHomeURL(groups[0]), "@"+groups[0]+": "+groupWho(groups[0])+" its pages"
 				link.Name, link.Groups = groups[0], nil
 			}
 		}
@@ -363,7 +363,7 @@ func buildBreadcrumb(rq *Req, slug, title string, right template.HTML, query str
 		case p.own(rq.who()) && len(parts) > 2:
 			crumbs, first = append(crumbs, crumb{"🔒 Private", "/private"}), 2
 		case p.kind == ofGroup && p.sees(rq.who()) && len(parts) > 2:
-			crumbs, first = append(crumbs, crumb{"👥 " + p.name, "/" + groupsDir + "/" + p.name}), 2
+			crumbs, first = append(crumbs, crumb{"👥 " + p.name, groupHomeURL(p.name)}), 2
 		}
 	}
 	for i, part := range parts[:len(parts)-1] {

@@ -227,8 +227,8 @@ func importFolder(user asker, who, typed, zip string) string {
 			folder = own + "/" + folder
 		}
 	case isGroup:
-		if !strings.HasPrefix(folder+"/", groupsDir+"/"+g+"/") {
-			folder = groupsDir + "/" + g + "/" + folder
+		if own := groupFolder(g); !strings.HasPrefix(folder+"/", own+"/") {
+			folder = own + "/" + folder
 		}
 	}
 	return folder

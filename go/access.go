@@ -8,6 +8,17 @@
 // here (place, canSee, canWrite, canSeePath), so the rule lives in one place.
 // A write asks with what it writes (canWrite the page, canWriteList the list,
 // place.writes and mayWriteTasksAt the place), never of the user alone.
+// Where a place is kept is said here too: in the server's Go code no
+// place's folder is put together outside this file, and a path into one
+// starts from the folder this file gives (the templates' texts and the
+// browser's code spell the names themselves). Elsewhere code asks for a
+// place's folder (place.folder, privateFolder, userFolder, groupFolder,
+// ownerFolder for the task store), whether a path is in the users' or the
+// groups' folder (inUsersFolder, inGroupsFolder), and for the name of that
+// folder of them all where it lists it or names it in a message
+// (usersFolder, groupsFolder); the patterns that spell such a path in a
+// text are here too. The routes are spelled where they are registered
+// (/private, /groups/{group}, the uploads'), not built from these.
 package main
 
 import (
@@ -80,6 +91,33 @@ const groupsDir = "groups"
 // them (private/<user>/, groups/<group>/), as a pattern: what spells such a
 // path in a text (an upload's link, a commit message) is made from it.
 const keptDirs = privateDir + "|" + groupsDir
+
+// usersFolder, groupsFolder: the folder that holds the users' private
+// folders (private) and the one that holds the groups' (groups), each no
+// place itself: what lies in it outside such a folder is no one's
+// (placeOf). For what takes that folder as a whole: lists it (what is in
+// it, what lies uncommitted there), compares with it, or names it in a
+// message or a log line. A place's own folder is userFolder or
+// groupFolder, never one of these with a name joined to it, and whether a
+// path is in one is inUsersFolder or inGroupsFolder, never one of these
+// compared with a part of it.
+func usersFolder() string  { return privateDir }
+func groupsFolder() string { return groupsDir }
+
+// inUsersFolder, inGroupsFolder: the path p (slash-separated, relative to
+// the wiki) is the users' folder or in it ("private", "private/alice/x"),
+// or the groups' or in it: its first name is that folder's, as spelled.
+// Not whose it is (placeOf, which cleans the path and folds its case):
+// what asks this cleans or folds p first where it means to.
+func inUsersFolder(p string) bool  { return firstName(p) == privateDir }
+func inGroupsFolder(p string) bool { return firstName(p) == groupsDir }
+
+// firstName: the first name of the slash-separated path p, all of it
+// without a slash.
+func firstName(p string) string {
+	first, _, _ := strings.Cut(p, "/")
+	return first
+}
 
 // place: whose a page or a file is, which its path alone says (where
 // something is kept is who sees it): everyone's, one user's, a group's, or
@@ -224,14 +262,25 @@ func (p place) group() string {
 func (p place) folder() string {
 	switch p.kind {
 	case ofUser:
-		return privateDir + "/" + p.name
+		return userFolder(p.name)
 	case ofGroup:
-		return groupsDir + "/" + p.name
+		return groupFolder(p.name)
 	case ofTask:
 		return taskFilesDir + "/" + p.name
 	}
 	return ""
 }
+
+// userFolder, groupFolder: the folder the user name's private pages are
+// kept in ("private/alice"), and the one the group's are ("groups/dev"), by
+// the name alone: for where such a folder is (a user who was removed, a
+// group that is being renamed or ended, a page to be filed there), with
+// users or without, the name unchecked. A folder, not a place: whose what
+// is kept there is, and who sees it, is placeOf's to judge (no one's for a
+// folder no group can be named as, or of no user; everyone's without
+// users). privateFolder(user) is the asker's own, where they have one.
+func userFolder(name string) string   { return privateDir + "/" + name }
+func groupFolder(group string) string { return groupsDir + "/" + group }
 
 // own: it is user's own, and theirs alone.
 func (p place) own(user asker) bool {
@@ -497,6 +546,39 @@ func ownerPlace(owner string) place {
 	return place{ofUser, owner}
 }
 
+// ownerFolder: the folder the task store keeps owner's files in, relative
+// to the wiki (Store.Folder; its _tasks/ is Store.Dir): "" for the shared
+// ones (the wiki itself), a user's private folder for theirs, a group's
+// for "@<group>". For any owner, with users or without, its name checked
+// or not: who sees what is kept there is ownerPlace's question.
+func ownerFolder(owner string) string {
+	if g, ok := taskfiles.GroupOf(owner); ok {
+		return groupFolder(g)
+	}
+	if owner == "" {
+		return ""
+	}
+	return userFolder(owner)
+}
+
+// folderOwner: whose task files a folder (relative to the wiki, two names:
+// "private/alice") holds, as ownerFolder files them (Store.FolderOwner):
+// a user's private folder their name (one starting with "@" no user's), a
+// group's "@<group>"; false for any other folder. As spelled, not in any
+// case: the store reads back what it wrote.
+func folderOwner(folder string) (string, bool) {
+	dir, name, _ := strings.Cut(folder, "/")
+	switch {
+	case name == "" || strings.Contains(name, "/"):
+		return "", false
+	case dir == privateDir && !strings.HasPrefix(name, "@"):
+		return name, true
+	case dir == groupsDir:
+		return taskfiles.GroupOwner(name), true
+	}
+	return "", false
+}
+
 // privateOwner: owner is a user's: their tasks and lists are theirs alone
 // (a group's are shared, with its members).
 func privateOwner(owner string) bool {
@@ -611,13 +693,14 @@ func inQuicknote(user asker, slug string) bool {
 	return privateFolder(user) == "" || ownPrivate(user, slug)
 }
 
-// privateFolder: user's private folder ("private/alice"), "" without
-// users (or for Zonewiki itself, which has no user).
+// privateFolder: user's private folder ("private/alice", userFolder of
+// their name), "" without users (or for Zonewiki itself, which has no
+// user, and for a visitor).
 func privateFolder(user asker) string {
 	if settings().Users == nil || user.Name == "" || user.Name == visitor {
 		return ""
 	}
-	return privateDir + "/" + user.Name
+	return userFolder(user.Name)
 }
 
 // lacksPrivate: user is a user of this wiki whose private place isn't there
@@ -851,6 +934,38 @@ func pathRune(r rune) bool {
 func namesKeptDir(msg string) bool {
 	low := strings.ToLower(msg)
 	return strings.Contains(low, privateDir+"/") || strings.Contains(low, groupsDir+"/") || strings.Contains(low, taskFilesDir+"/")
+}
+
+// The other ways a user's or a group's folder is spelled in a text, as
+// patterns, each beside what reads it.
+var (
+	// privateUploadRE: a link's target that is an upload kept in a user's or
+	// a group's folder (uploadFile): the folder of folders, the user or
+	// group, the file.
+	privateUploadRE = regexp.MustCompile(`^/(` + keptDirs + `)/([^/\\]+)/_assets/([^/\\]+)$`)
+	// ownUploadRE: a link to an upload kept in a user's or a group's folder
+	// (uploadURL), in a page's text: group 1 the folder of folders (private,
+	// groups), group 2 the user or group, group 3 the file (shareUploads).
+	ownUploadRE = regexp.MustCompile(`/(` + keptDirs + `)/([a-z0-9-]+)/_assets/([^\s)"'<>/]+)`)
+	// spacedUploadRE: a link to an upload written with the file's name as it
+	// is, spaces and all: `[Deck](/_assets/My Deck.pdf)`, which markdown
+	// reads as text, not a link (encodeUploadLinks). The editor wrote such
+	// links for every attached file with a space in its name, until
+	// uploadURL encoded them. Group 2 is the target, up to the file's
+	// extension before the closing bracket.
+	spacedUploadRE = regexp.MustCompile(`(\]\()(/(?:(?:` + keptDirs + `)/[a-z0-9-]+/)?_assets/[^\n<>"]*?\.[A-Za-z0-9]{1,8})(\))`)
+	// quicknoteRE: a note's slug, at the wiki's top level or at the top of
+	// a user's private folder (isQuicknote checks the user); the first group
+	// is its timestamp.
+	quicknoteRE = regexp.MustCompile(`^(?:` + privateDir + `/[a-z0-9-]+/)?(\d{4}-\d{2}-\d{2}_` +
+		`\d{2}-\d{2}-\d{2})_(.+)$`)
+)
+
+// uploadFolderGlobs: where the uploads are kept, as globs of folders in the
+// wiki (what git is told to store whole, noDeltaForUploads): the shared
+// ones, every user's and every group's in their folders, every task's.
+func uploadFolderGlobs() []string {
+	return []string{"_assets", privateDir + "/*/_assets", groupsDir + "/*/_assets", taskFilesDir + "/*/_assets"}
 }
 
 // taskFile: rel is a task's file (_tasks/files/<id>/…), whose place is the

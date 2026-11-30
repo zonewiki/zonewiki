@@ -182,7 +182,7 @@ func noteTaskCommit(changed []string, sha string) {
 	touches := false
 	for _, f := range changed {
 		touches = touches || f == taskfiles.DirName || strings.HasPrefix(f, taskfiles.DirName+"/") ||
-			strings.HasPrefix(f, privateDir+"/") && strings.Contains(f, "/"+taskfiles.DirName+"/")
+			inUsersFolder(f) && strings.Contains(f, "/"+taskfiles.DirName+"/")
 	}
 	if !touches {
 		return

@@ -336,6 +336,10 @@ The rules are in `go/access.go` alone (`canSee`, `canWrite`, `canSeePath`, `canS
 Each asks the place of what is asked for (`place`: everyone's, a user's, a group's, a task's files, no one's): who sees what is kept there (`place.sees`), and who writes there (`place.writes`).
 A place nobody named is no one's: `place`'s zero value (`place{}`, a variable or a field left unset, a key a map doesn't have) is seen by no one, is not shared and keeps no uploads, so code that forgets to say whose something is shows it to nobody.
 What is everyone's says so, with `everyone()` (`TestAPlaceNobodyNamedIsNoOnes`).
+Where a place is kept is said in `go/access.go` too: in the server's Go code no place's folder (`private/<user>`, `groups/<group>`) is put together outside it, and a path into one starts from the folder it gives; the templates' texts and the browser's code spell the names themselves.
+Code elsewhere asks for a place's folder (`place.folder()`, `privateFolder`, `userFolder(name)`, `groupFolder(group)`, which are folders, not places: whose a path is stays `placeOf`'s), asks whether a path is in the users' or the groups' folder (`inUsersFolder`, `inGroupsFolder`), and asks for that folder's name where it lists it whole or names it in a message (`usersFolder()`, `groupsFolder()`);
+the task store is told where an owner's files are (`ownerFolder`, `folderOwner`), and a pattern that spells such a path (an upload's link, a note's name, a commit message's path) is defined in `go/access.go` (`TestTheKeptFoldersAreBuiltInOnePlace`).
+The routes are spelled where they are registered (`/private`, `/groups/{group}`, `/private/{user}/_assets/{file}`, `/groups/{group}/_assets/{file}`), and so are the templates' links to them.
 `tests/test_places.py` probes every route and MCP tool for leaks, of a user's private place and (the probes that have to do with pages and files) of a group's folder, and fails for a new one that isn't probed.
 Private is hidden inside Zonewiki, not encrypted: the files, the git history and a git remote hold everything.
 

@@ -213,11 +213,11 @@ func main() {
 	for _, p := range strayGroups() {
 		logf("%s is in %s/ but the folder of no group anyone is in: no one sees it. %s/<group>/ holds the pages of a "+
 			"group's members: put someone in the group (zonewiki user group NAME +GROUP), or move it out of %s/.",
-			p, groupsDir, groupsDir, groupsDir)
+			p, groupsFolder(), groupsFolder(), groupsFolder())
 	}
 	for _, p := range strayPrivate() {
 		logf("%s is in %s/ but no user's folder there: no one sees it (a removed user's?). "+
-			"Move it to a user's folder (%s/<name>/) or out of %s/.", p, privateDir, privateDir, privateDir)
+			"Move it to a user's folder (%s/<name>/) or out of %s/.", p, usersFolder(), usersFolder(), usersFolder())
 	}
 	sessionKey = secretKey(cfg.Data)
 	if err := gitSetup(); err != nil {
