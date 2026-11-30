@@ -321,7 +321,7 @@ func currentModule(rq *Req) string {
 	if m != nil && ownPrivate(rq.who(), m[1]) {
 		return "private"
 	}
-	if m != nil && placeOf(m[1]).kind == ofGroup && canSee(rq.who(), m[1]) {
+	if m != nil && placeOf(m[1]).forMembers() && canSee(rq.who(), m[1]) {
 		return "groups"
 	}
 	return "wiki"
@@ -358,12 +358,9 @@ func buildBreadcrumb(rq *Req, slug, title string, right template.HTML, query str
 	parts := strings.Split(slug, "/")
 	var crumbs []crumb
 	first := 0
-	if rq != nil {
-		switch p := placeOf(slug); {
-		case p.own(rq.who()) && len(parts) > 2:
-			crumbs, first = append(crumbs, crumb{"🔒 Private", "/private"}), 2
-		case p.kind == ofGroup && p.sees(rq.who()) && len(parts) > 2:
-			crumbs, first = append(crumbs, crumb{"👥 " + p.name, groupHomeURL(p.name)}), 2
+	if rq != nil && len(parts) > 2 {
+		if c, ok := placeCrumb(placeOf(slug), rq.who()); ok {
+			crumbs, first = append(crumbs, c), 2
 		}
 	}
 	for i, part := range parts[:len(parts)-1] {
@@ -846,16 +843,18 @@ func pageMenu(rq *Req, slug, title, renameError, promoteError, appendError, rena
 		_, m.Watching = w.Watch[slug]
 		m.WatchedBy = w.folderOf(slug)
 	}
-	m.Discuss, m.Group = mayDiscuss(rq, slug), placeOf(slug).group()
+	at := placeOf(slug)
+	_, group := markedAs(at)
+	m.Discuss, m.Group = mayDiscuss(rq, slug), group
 	if !rq.sharing && !isQuicknote(slug) {
 		m.TellNames, m.TellGroups = tellables(rq.who(), slug)
 	}
 	// A private page with nowhere to go but to everyone keeps the plain
 	// Make shared…; with groups to go to, or from a group's folder, Share….
-	if targets := shareTargets(rq.who(), slug); len(targets) == 1 && targets[0].Group == "" && placeOf(slug).kind == ofUser {
+	if targets := shareTargets(rq.who(), slug); len(targets) == 1 && targets[0].Group == "" && at.personal() {
 		m.SharedTarget = targets[0].Slug
 	} else if len(targets) > 0 {
-		m.ShareTargets, m.ShareFrom = targets, placeOf(slug).group()
+		m.ShareTargets, m.ShareFrom = targets, group
 	}
 	if m.Quicknote {
 		var wiki []PageRef
@@ -888,7 +887,7 @@ func pageMenu(rq *Req, slug, title, renameError, promoteError, appendError, rena
 func mayDiscuss(rq *Req, slug string) bool {
 	user := rq.who()
 	return settings().Users != nil && user.Name != "" && mayWriteTasks(user) == nil && !rq.sharing &&
-		!isQuicknote(slug) && placeOf(slug).kind != ofUser
+		!isQuicknote(slug) && !placeOf(slug).personal()
 }
 
 // lastChanged: for the page's meta row, when it last changed,

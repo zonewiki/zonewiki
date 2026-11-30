@@ -257,8 +257,9 @@ func viewPage(w http.ResponseWriter, r *http.Request) {
 		article = htmlOf(renderMd(rq, mdtext.StripH1(content), RenderOpts{Page: slug, HideTags: true, HideTldr: true,
 			EditSlug: slug, SectionKeys: sectionKeys(content, headings), SectionTasks: tasks, TOC: &toc, Links: &links}))
 	}
+	private, group := markedAs(placeOf(slug))
 	page(w, rq, http.StatusOK, "view.html", title, shell{wide: true}, &pageView{Title: title, Slug: slug,
-		FromUncommitted: fromUncommitted, Private: placeOf(slug).user() != "", Group: placeOf(slug).group(), GroupTitle: groupTitle(slug), ReadOnly: readOnly(rq.user, slug), TaskKeys: strings.Join(taskLineKeys(content), ","),
+		FromUncommitted: fromUncommitted, Private: private, Group: group, GroupTitle: groupTitle(slug), ReadOnly: readOnly(rq.user, slug), TaskKeys: strings.Join(taskLineKeys(content), ","),
 		BreadcrumbHTML: bc, DeleteDialogHTML: buildDeleteDialog(slug, title), RailTocHTML: railToc(toc),
 		MetaRowHTML: metaRow, ArticleHTML: article, LinkSections: sections, Outlinks: outlinks(rq, slug, path), Files: pageFiles(rq, links), Menu: menu, Start: start})
 }
@@ -936,10 +937,11 @@ func apiPagesList(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			continue
 		}
-		private := placeOf(p.Slug).user() != "" // not hidden above: the user's own
+		// Not hidden above: a private page is the user's own, a group's page one of the user's groups'.
+		private, group := markedAs(placeOf(p.Slug))
 		pages = append(pages, M{"slug": p.Slug, "title": title, "links": counts[p.Slug], "private": private,
-			"group": placeOf(p.Slug).group(), // a group's page (not hidden above: one of the user's groups)
-			"note":  isQuicknote(p.Slug),     // the search modal's Notes filter
+			"group": group,
+			"note":  isQuicknote(p.Slug), // the search modal's Notes filter
 			"mtime": st.ModTime().Unix(), "created": fmtDate(changeTime(st)), "edited": fmtDate(st.ModTime())})
 	}
 	sort.SliceStable(pages, func(i, j int) bool {

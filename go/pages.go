@@ -1248,20 +1248,6 @@ func placeSeers(p place) []string {
 	return out
 }
 
-// placeWho: who sees what is kept at p, in words: "everyone who uses this
-// wiki", "@dev (anna, bo)", "only alice", "nobody".
-func placeWho(p place) string {
-	switch p.kind {
-	case ofEveryone:
-		return "everyone who uses this wiki"
-	case ofUser:
-		return "only " + p.name
-	case ofGroup:
-		return "@" + p.name + " (" + namesOr(placeSeers(p), 8, "nobody") + ")"
-	}
-	return "nobody"
-}
-
 // namesOr: names in a row, the first most of them and how many more
 // ("anna, bo and 12 others"); none: the word given.
 func namesOr(names []string, most int, none string) string {
@@ -1430,14 +1416,12 @@ func folderChoices(rq *Req) []folderChoice {
 	for _, f := range pageFolders(rq) {
 		p := placeOf(f + "/x")
 		switch {
-		case p.kind == ofUser && p.own(rq.who()) && f == p.folder():
-			own = append(own, folderChoice{f, "🔒 Private"})
-		case p.kind == ofGroup && f == p.folder():
-			own = append(own, folderChoice{f, "👥 " + p.name})
+		case f == p.folder() && (p.own(rq.who()) || p.forMembers()):
+			own = append(own, folderChoice{f, folderLabel(p, f)})
 		case p.shared():
 			wiki = append(wiki, folderChoice{Path: f})
-		case p.kind == ofNoOne:
-			// private/ itself: what is put there no one sees.
+		case p.folder() == "":
+			// private/ or groups/ itself: what is put there no one sees.
 		default:
 			own = append(own, folderChoice{Path: f})
 		}

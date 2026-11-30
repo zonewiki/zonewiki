@@ -30,8 +30,8 @@ func privateHomeSlug(user asker) string {
 // isPrivateHome: slug is some user's private home (never renamed or deleted,
 // like the wiki's own home). Without users private/ is an ordinary folder.
 func isPrivateHome(slug string) bool {
-	owner := placeOf(slug).user()
-	return owner != "" && slug == privateHomeSlug(asUser(owner))
+	p := placeOf(slug)
+	return p.personal() && slug == p.home()
 }
 
 // ensurePrivateHome makes user's private home when it is missing (committed
@@ -111,8 +111,8 @@ func groupHomeURL(group string) string { return "/groups/" + url.PathEscape(grou
 // wiki's own home and a private one). Without users groups/ is an ordinary
 // folder.
 func isGroupHome(slug string) bool {
-	g := placeOf(slug).group()
-	return g != "" && strings.EqualFold(path.Clean(slug), groupHomeSlug(g))
+	p := placeOf(slug)
+	return p.forMembers() && strings.EqualFold(path.Clean(slug), p.home())
 }
 
 // groupRoute: GET /groups/<group> opens the group's home, groups/<group>/
@@ -123,7 +123,7 @@ func isGroupHome(slug string) bool {
 func groupRoute(w http.ResponseWriter, r *http.Request) {
 	user, group := userOf(r), r.PathValue("group")
 	slug := groupHomeSlug(group)
-	if p := placeOf(slug); p.group() != group || !p.sees(user) {
+	if p, ok := placeAt(groupFolder(group)); !ok || !p.sees(user) {
 		// Just made (?made, after Make the group): settings take effect
 		// between requests, so with another request still running the maker
 		// may not be in it yet. The Groups page then says it was made, of a
@@ -168,30 +168,6 @@ func pagesIn(rq *Req, folder string) []PageFile {
 		}
 	}
 	return out
-}
-
-// placeMark: the mark a page in a place that isn't everyone's carries beside
-// its name, and what it says: 🔒 for the user's own private page, 👥 and
-// the group for a group's ("@dev: anna, bo and carol see this page"; a large
-// group is said by its number).
-func placeMark(p place) (icon, title string) {
-	switch p.kind {
-	case ofUser:
-		return "🔒", "Private: only you see this page"
-	case ofGroup:
-		return "👥", "@" + p.name + ": " + groupWho(p.name) + " this page"
-	}
-	return "", ""
-}
-
-// groupTitle: what the 👥 beside the title of a group's page says ("" for
-// any other page).
-func groupTitle(slug string) string {
-	if p := placeOf(slug); p.kind == ofGroup {
-		_, title := placeMark(p)
-		return title
-	}
-	return ""
 }
 
 // groupWho: who is in a group, as a sentence's start: "anna, bo and carol
@@ -252,21 +228,12 @@ func shareTargets(user asker, slug string) []shareTarget {
 		}
 	}
 	for _, g := range groupsFor(user) {
-		if to := (place{ofGroup, g}); to != from && from.within(to) {
+		if to, ok := placeAt(groupFolder(g)); ok && to != from && from.within(to) {
 			offer(shareTarget{to.folder() + "/" + rest, g, s.groupMembers(g)})
 		}
 	}
 	offer(shareTarget{Slug: rest})
 	return out
-}
-
-// newFrom: how a link to a new page says where it was (?from=…): "private"
-// on one of the user's private pages, "group:<name>" on a group's.
-func newFrom(source place) string {
-	if g := source.group(); g != "" {
-		return "group:" + g
-	}
-	return "private"
 }
 
 // newFromRE: a ?from= a link to a new page carries.
@@ -307,7 +274,7 @@ func sharedNewOffer(user asker, slug, from string) (target, group string) {
 // written, for the move's commit.
 func shareUploads(oldSlug, newSlug, newPath string) []string {
 	from, to := placeOf(oldSlug), placeOf(newSlug)
-	if from.folder() == "" || to == from || to.kind == ofNoOne {
+	if _, keeps := to.uploads(); from.folder() == "" || to == from || !keeps {
 		return nil // a place no one sees: the files stay where they are, seen by no more people than before
 	}
 	text, err := readText(newPath)

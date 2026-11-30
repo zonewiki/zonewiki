@@ -23,7 +23,7 @@ func isQuicknote(slug string) bool {
 	if !inUsersFolder(slug) {
 		return true
 	}
-	return placeOf(slug).user() != ""
+	return placeOf(slug).personal()
 }
 
 // noteDate: the day a note was created (YYYY-MM-DD).

@@ -14,9 +14,10 @@ import (
 	"testing"
 )
 
-// Who asks is an asker (AGENTS.md, Key Constraints): the source is held to the
-// three ways an asker comes to be, so that what a connection was given
-// less is never dropped on the way to a permission question.
+// Who asks is an asker (AGENTS.md, Key Constraints): the source, every file
+// of it (access.go and placewords.go too), is held to the three ways an
+// asker comes to be, so that what a connection was given less is never
+// dropped on the way to a permission question.
 //
 //   - A request's asker is made once, where its session or token is
 //     checked (askerMakers); everything after takes it from userOf(r).
@@ -30,25 +31,24 @@ import (
 func TestAskersAreMadeInFewPlaces(t *testing.T) {
 	// Where asUser is called, and for whom.
 	asUserIn := []string{
-		"applyAssignee",    // the new assignee: do they see the task's list
-		"assigneeGone",     // a task's assignee: do they still see its list
-		"assignedOutside",  // tasks' assignees: whom a list narrowed, or tasks moved into it, would leave out
-		"canHaveNews",      // a user, by their seen-file: the tasks that can have news for them
-		"digestFor",        // who the morning's mail goes to: what is new for them, of what they see
-		"followersSeen",    // a follower: do they see the task
-		"isPrivateHome",    // a private folder's owner: is this page their home
-		"listMembers",      // each user: is the list for them
-		"logMentions",      // who is mentioned: do they see the task's list
-		"losers",           // each user: who no longer sees a page after a move
-		"placeSeers",       // each user: who sees a place
-		"taskLosers",       // each user: who no longer sees a task in another list
-		"taskRefsAsTitles", // a private page's owner: the tasks its text names, for the search index
-		"tellAssigned",     // the assignee: do they see the task, before a mail
-		"tellComment",      // who has or gave the task: do they see it, before a mail
-		"tellMentioned",    // who was mentioned: do they see the task, before a mail
-		"tellMentions",     // who a page names: do they see the page, before a note and a mail
-		"withUser",         // a session's user, or a visitor
-		"mcpAuthorized",    // an MCP token's user: a token is of no connection
+		"applyAssignee",        // the new assignee: do they see the task's list
+		"assigneeGone",         // a task's assignee: do they still see its list
+		"assignedOutside",      // tasks' assignees: whom a list narrowed, or tasks moved into it, would leave out
+		"canHaveNews",          // a user, by their seen-file: the tasks that can have news for them
+		"digestFor",            // who the morning's mail goes to: what is new for them, of what they see
+		"followersSeen",        // a follower: do they see the task
+		"listMembers",          // each user: is the list for them
+		"logMentions",          // who is mentioned: do they see the task's list
+		"losers",               // each user: who no longer sees a page after a move
+		"placeSeers",           // each user: who sees a place
+		"taskLosers",           // each user: who no longer sees a task in another list
+		"tasksEveryReaderSees", // a private place's user, without groups, or no one: the tasks a page's text names, for the search index; the asker isn't handed out
+		"tellAssigned",         // the assignee: do they see the task, before a mail
+		"tellComment",          // who has or gave the task: do they see it, before a mail
+		"tellMentioned",        // who was mentioned: do they see the task, before a mail
+		"tellMentions",         // who a page names: do they see the page, before a note and a mail
+		"withUser",             // a session's user, or a visitor
+		"mcpAuthorized",        // an MCP token's user: a token is of no connection
 	}
 	// Where an asker is written out as a literal with a name.
 	askerMakers := []string{"asker"} // less.asker: a connection's, from what its user gave it less
@@ -107,7 +107,9 @@ func TestAskersAreMadeInFewPlaces(t *testing.T) {
 // whose a private thing is (place.own, canSeeTask, canSeeList) and who is in
 // a group (inGroup, groupsFor). Elsewhere an owner compared with an
 // asker's name, or the settings asked for an asker's groups, would give a
-// narrowed asker its user's private place or groups back.
+// narrowed asker its user's private place or groups back. Only access.go is
+// left out: placewords.go, which says and shows a place, is held to this as
+// any other file.
 func TestWhatIsTheirsIsAskedInOnePlace(t *testing.T) {
 	// file: the lines there that may, each said why.
 	allowed := map[string][]string{

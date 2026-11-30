@@ -35,12 +35,17 @@ const svgCSP = "sandbox; default-src 'none'; img-src data:; style-src 'unsafe-in
 // ones, private/<user>/_assets/ for a user's private ones and
 // groups/<group>/_assets/ for a group's, in the folder like its pages. Their
 // URLs follow the folders: /_assets/<file>, /private/<user>/_assets/<file>,
-// /groups/<group>/_assets/<file>.
+// /groups/<group>/_assets/<file>. "" for no one's, which keeps none
+// (place.uploads).
 func uploadDir(p place) string {
-	if folder := p.folder(); folder != "" {
-		return filepath.Join(cfg.Data, filepath.FromSlash(folder), "_assets")
+	if p.shared() {
+		return cfg.Uploads
 	}
-	return cfg.Uploads
+	folder, ok := p.uploads()
+	if !ok {
+		return "" // no one's: it keeps no uploads
+	}
+	return filepath.Join(cfg.Data, filepath.FromSlash(folder))
 }
 
 // uploadPlace: where a file that user uploads for page is kept: with the
@@ -200,12 +205,13 @@ func dropUnsaved(id string) {
 }
 
 // uploadRel: file in a place's uploads, as its path in the wiki
-// ("groups/dev/_assets/a.png").
+// ("groups/dev/_assets/a.png"); "" for no one's, which keeps none.
 func uploadRel(p place, file string) string {
-	if folder := p.folder(); folder != "" {
-		return folder + "/_assets/" + file
+	folder, ok := p.uploads()
+	if !ok {
+		return "" // no one's: it keeps no uploads
 	}
-	return "_assets/" + file
+	return folder + "/" + file
 }
 
 // uploadOf: the place and name of the upload at rel (a path in the wiki,
@@ -216,7 +222,7 @@ func uploadRel(p place, file string) string {
 func uploadOf(rel string) (place, string, bool) {
 	name := baseName(rel)
 	p := placeOf(rel)
-	if p.kind == ofTask || p.kind == ofNoOne || !uploadNamed(name) || uploadRel(p, name) != rel {
+	if _, keeps := p.uploads(); !keeps || !uploadNamed(name) || uploadRel(p, name) != rel {
 		return place{}, "", false
 	}
 	return p, name, true
@@ -236,9 +242,14 @@ func mayUndoUpload(user asker, rel string) bool {
 
 // uploadURL: the URL of file in a place's uploads, as a markdown link takes
 // it: percent-encoded (pathURL), since a space in a link's target ends the
-// link and a bracket may ("My Deck (v2).pdf").
+// link and a bracket may ("My Deck (v2).pdf"). "" for no one's, which keeps
+// none.
 func uploadURL(p place, file string) string {
-	return pathURL(strings.Split(uploadRel(p, file), "/")...)
+	rel := uploadRel(p, file)
+	if rel == "" {
+		return "" // no one's: it keeps no uploads
+	}
+	return pathURL(strings.Split(rel, "/")...)
 }
 
 // encodeUploadLinks: text with the links to uploads that are written with
@@ -274,19 +285,19 @@ func serveUpload(w http.ResponseWriter, r *http.Request) {
 // servePrivateUpload: a user's private upload, to that user only (404 for
 // anyone else, as for a file that isn't there).
 func servePrivateUpload(w http.ResponseWriter, r *http.Request) {
-	owner := r.PathValue("user")
-	if owner == "" || settings().Users[owner] == nil || !(place{ofUser, owner}).sees(userOf(r)) {
+	p, ok := placeAt(userFolder(r.PathValue("user")))
+	if !ok || !p.sees(userOf(r)) {
 		http.NotFound(w, r)
 		return
 	}
-	serveUploadFile(w, r, place{ofUser, owner}, r.PathValue("file"))
+	serveUploadFile(w, r, p, r.PathValue("file"))
 }
 
 // serveGroupUpload: a group's upload, to its members only (404 for anyone
 // else, as for a file that isn't there, and for a group that isn't).
 func serveGroupUpload(w http.ResponseWriter, r *http.Request) {
-	p := placeOf(groupFolder(r.PathValue("group")) + "/_assets")
-	if p.kind != ofGroup || p.name != r.PathValue("group") || !p.sees(userOf(r)) {
+	p, ok := placeAt(groupFolder(r.PathValue("group")))
+	if !ok || !p.sees(userOf(r)) {
 		http.NotFound(w, r)
 		return
 	}
@@ -363,7 +374,7 @@ func serveUploadFile(w http.ResponseWriter, r *http.Request, p place, filename s
 // the wiki, is no upload and nothing is written through it. A place that
 // is no one's keeps no uploads: no name is a file of its.
 func uploadPath(p place, name string) (string, bool) {
-	if !uploadNamed(name) || !p.shared() && p.folder() == "" {
+	if _, keeps := p.uploads(); !keeps || !uploadNamed(name) {
 		return "", false
 	}
 	path := filepath.Join(wikiRoot(), filepath.FromSlash(uploadRel(p, name)))

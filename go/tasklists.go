@@ -961,7 +961,7 @@ func renameListOp(user asker, ref, newName, suffix string, check ...func(pages [
 	}
 	var pages []pageWrite
 	for _, p := range iterPages() {
-		o, private := placeOf(p.Slug).user(), !placeOf(p.Slug).shared()
+		o, private := placeOf(p.Slug).listsOwner(), !placeOf(p.Slug).shared()
 		if private && !slices.Contains(owners, o) || l.Private() && o != l.Owner {
 			continue
 		}

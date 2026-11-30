@@ -71,12 +71,7 @@ func wikilinker(rq *Req, slugs map[string]bool, from string) func(inner string) 
 		} else if from != "" && !source.within(target) {
 			// Not every reader of this page sees the target: marked for who does.
 			// 🔒 is what is the reader's alone, 👥 a group's, as on the pages.
-			css += " wikilink-private"
-			title = ` title="Links to a private page: others see plain text"`
-			if g := target.group(); g != "" {
-				css = "wikilink wikilink-group"
-				title = ` title="Links to a page of @` + g + `: others see plain text"`
-			}
+			css, title = linkMark(target)
 		}
 		return `<a href="` + pathURL("page", slug) + query + anchor + `" class="` + css + `"` + title + `>`, label, `</a>`
 	}

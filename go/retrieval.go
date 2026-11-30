@@ -399,7 +399,7 @@ func taskRefsAsTitles(slug, content string) string {
 	for i, m := range ms {
 		refs[i] = strings.ToLower(m[1])
 	}
-	tasks := resolveTaskRefs(asUser(placeOf(slug).user()).WithGroups(nil), refs)
+	tasks := placeOf(slug).tasksEveryReaderSees(refs)
 	return taskRefRE.ReplaceAllStringFunc(content, func(s string) string {
 		if t := tasks[strings.ToLower(taskRefRE.FindStringSubmatch(s)[1])]; t != nil {
 			return mdtext.PlainTaskTitle(t.Title)
@@ -1190,10 +1190,11 @@ func (c *indexCache) placeFile(tasks bool) string {
 // by its members' searches alone. "": in memory, as what is one user's own
 // always is.
 func (c *indexCache) placePath(p docPlace) string {
-	if c.indexPath() == "" || p.kind != ofGroup || !groupNameRE.MatchString(p.name) {
+	name := p.indexName()
+	if c.indexPath() == "" || name == "" {
 		return ""
 	}
-	return statePath("index", groupIndexes, p.name, c.placeFile(p.tasks))
+	return statePath("index", groupIndexes, name, c.placeFile(p.tasks))
 }
 
 // takeFound: the file at path as a start opened it (nil: it didn't),
@@ -1227,11 +1228,17 @@ func (c *indexCache) sweep(places map[docPlace]*placeDocs) {
 		return
 	}
 	c.swept, c.found = true, nil
+	kept := map[string]bool{}
+	for p := range places {
+		if path := c.placePath(p); path != "" {
+			kept[path] = true
+		}
+	}
 	dirs, _ := os.ReadDir(statePath("index", groupIndexes))
 	for _, dir := range dirs {
 		for _, tasks := range []bool{false, true} {
-			if places[docPlace{place{ofGroup, dir.Name()}, tasks}] == nil {
-				drop(statePath("index", groupIndexes, dir.Name(), c.placeFile(tasks)))
+			if path := statePath("index", groupIndexes, dir.Name(), c.placeFile(tasks)); !kept[path] {
+				drop(path)
 			}
 		}
 	}
@@ -1528,20 +1535,6 @@ func acceptsWhere(q *textsearch.Query, d *SearchDoc) bool {
 		kind = textsearch.KindNote
 	}
 	return q.AcceptsWhere(kind, placeName(placeOfDoc(d).place), status)
-}
-
-// placeName: a place as in: names it: everyone, private (a user's own) or
-// the group's name; "" for no one's.
-func placeName(p place) string {
-	switch p.kind {
-	case ofEveryone:
-		return textsearch.PlaceEveryone
-	case ofUser:
-		return textsearch.PlacePrivate
-	case ofGroup:
-		return p.name
-	}
-	return ""
 }
 
 // phraseFirst: ranked with the docs containing the query as a phrase moved
@@ -1849,11 +1842,8 @@ func resultMeta(d *SearchDoc, names map[string]ListInfo, by func(slug string, mt
 		if l := taskList(d.Task, names); l != "" {
 			where += " › " + l
 		}
-		switch p := ownerPlace(d.Task.Owner); p.kind {
-		case ofUser:
-			where = "🔒 " + where
-		case ofGroup:
-			where = "👥 " + where
+		if icon := placeIcon(ownerPlace(d.Task.Owner)); icon != "" {
+			where = icon + " " + where
 		}
 		return where + " · " + status
 	}
@@ -1865,12 +1855,7 @@ func resultMeta(d *SearchDoc, names map[string]ListInfo, by func(slug string, mt
 	// A user's own private page, or one of a group of theirs (no result
 	// shows another's): its sign and whose it is, then the folder inside
 	// that place: "👥 dev", "👥 dev/specs", "🔒 Private/notes".
-	switch p := placeOf(d.Slug); p.kind {
-	case ofUser:
-		dir = "🔒 Private" + strings.TrimPrefix(dir, p.folder())
-	case ofGroup:
-		dir = "👥 " + p.name + strings.TrimPrefix(dir, p.folder())
-	}
+	dir = folderLabel(placeOf(d.Slug), dir)
 	if dir != "" {
 		return dir + " · " + edited
 	}

@@ -336,6 +336,15 @@ The rules are in `go/access.go` alone (`canSee`, `canWrite`, `canSeePath`, `canS
 Each asks the place of what is asked for (`place`: everyone's, a user's, a group's, a task's files, no one's): who sees what is kept there (`place.sees`), and who writes there (`place.writes`).
 A place nobody named is no one's: `place`'s zero value (`place{}`, a variable or a field left unset, a key a map doesn't have) is seen by no one, is not shared and keeps no uploads, so code that forgets to say whose something is shows it to nobody.
 What is everyone's says so, with `everyone()` (`TestAPlaceNobodyNamedIsNoOnes`).
+In the server's Go code a place's kind and its name (`place.kind`, `place.name`, `ofUser` …) are read in the access code alone: `go/access.go`, and `go/placewords.go` for how a place is said and shown (the templates and the browser's code draw the marks themselves).
+Code elsewhere asks the place what it wants to know: whether it is everyone's, one user's or a group's members' (`place.shared`, `place.personal`, `place.forMembers`), who sees it (`place.sees`, `place.own`, `place.theirs`, `place.within`),
+where it keeps its pages, its home page, its uploads and its search index (`place.folder`, `place.home`, `place.uploads`, `place.indexName`),
+who made a change found there unseen, whose lists a page there names, and which of the tasks a page names every reader of it sees (`place.author`, `place.listsOwner`, `place.tasksEveryReaderSees`).
+It says a place in words or marks with a function of `go/placewords.go` (`placeWho`, `pageSeenBy`, `whoOpens`, `placeName`, `placeIcon`, `placeMark`, `groupTitle`, `linkMark`, `folderLabel`, `placeCrumb`, `homeText`, `newFrom` for a link to a new page),
+and hands it to the templates and the browser's code, which draw the marks themselves, as `markedAs` tells it.
+What says whose a place is under a name of its own (`place.author`, `place.listsOwner`, `place.indexName`, `markedAs`, `placeName`, `newFrom`) is listed wherever it is used outside the access code, so a use that reads the kind back from one is looked at.
+A place comes from `placeOf(path)`, `placeAt(folder)` (a user's or a group's folder exactly as a route or a link spells it), `ownerPlace(owner)`, `taskPlace(id)` or `everyone()`; outside the access code no `place` is written out with its fields, or converted from a value of its fields' type (`TestAPlacesKindIsNamedInOnePlace`, `TestWhatAPlaceAnswers`).
+What is told apart without a place is not held to this: a path's first folder (`inGroupsFolder`, where a refusal chooses its words for a group's folder or a user's), a task's or a list's owner (`taskfiles.GroupOf`, `Task.Private`, `privateOwner`, `ListInfo.Group`), and a link's `?from=` read back (`group:<name>`).
 Where a place is kept is said in `go/access.go` too: in the server's Go code no place's folder (`private/<user>`, `groups/<group>`) is put together outside it, and a path into one starts from the folder it gives; the templates' texts and the browser's code spell the names themselves.
 Code elsewhere asks for a place's folder (`place.folder()`, `privateFolder`, `userFolder(name)`, `groupFolder(group)`, which are folders, not places: whose a path is stays `placeOf`'s), asks whether a path is in the users' or the groups' folder (`inUsersFolder`, `inGroupsFolder`), and asks for that folder's name where it lists it whole or names it in a message (`usersFolder()`, `groupsFolder()`);
 the task store is told where an owner's files are (`ownerFolder`, `folderOwner`), and a pattern that spells such a path (an upload's link, a note's name, a commit message's path) is defined in `go/access.go` (`TestTheKeptFoldersAreBuiltInOnePlace`).
@@ -366,8 +375,9 @@ It is for what Zonewiki asks about a user it knows by name (whom a task is given
 
 **Whose a thing is** and who is in a group are asked in `go/access.go` alone: `place.own`/`sees`, `canSeeTask`, `canSeeList`, `inGroup`, `groupsFor`, and `lacksPrivate` where something private would be made.
 Code elsewhere never compares an owner with `user.Name` or asks the settings for an asker's groups (`TestWhatIsTheirsIsAskedInOnePlace`, a narrow regex: Guards in `docs/spec/testing.md`).
-Where code outside `go/access.go` still asks one of these of the user alone, builds a kept folder's path, names a place's kind or asks who is in a group, it is on a list in `go/access_guard_test.go`:
-the lists are today's exceptions and only get shorter, and a new use of one of those names fails there.
+Where code outside `go/access.go` (`go/placewords.go` too) still asks one of these of the user alone or asks who is in a group, it is on a list in `go/access_guard_test.go`, and so is a use outside the access code of a function that says whose a place is:
+the lists are today's exceptions and only get shorter, and a new use of one of those names fails there;
+a kept folder's path built outside `go/access.go`, or a place's kind named outside the access code, is on no list, and fails.
 That holds the names, not the rule: code that decides by calling a function on a list, or that says the same another way, passes, so a review still has to look (Guards in `docs/spec/testing.md` says what the guards don't see).
 A shared task is everyone's or a group's, so "is it private" is `Task.Private()`/`privateOwner`, never `Owner == ""`.
 

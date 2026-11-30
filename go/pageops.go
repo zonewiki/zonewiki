@@ -638,7 +638,8 @@ func checkTagRename(user asker, tag, newName string, merge bool) (*tagPlan, erro
 		texts[i] = text
 		// A group's page shows shared tasks, as a shared page does: only a
 		// user's own page makes a tag theirs alone.
-		private := placeOf(p.Slug).kind == ofUser || placeOf(p.Slug).kind == ofNoOne
+		at := placeOf(p.Slug)
+		private := !at.shared() && !at.forMembers()
 		for _, params := range pageTasksEmbeds(text) {
 			if embedUsesTag(params, old) {
 				seen = seen || canSee(user, p.Slug)
@@ -809,13 +810,7 @@ func checkImportFolder(user asker, folder string) (importInto, error) {
 	if !ok {
 		return importInto{}, refuseAs(refusedNotFound, "“"+folder+"”: "+notYoursFolder(folder))
 	}
-	to := importInto{folder: folder, home: "index", up: up}
-	switch {
-	case up.user() != "":
-		to.home = privateHomeSlug(user)
-	case up.group() != "":
-		to.home = groupHomeSlug(up.group())
-	}
+	to := importInto{folder: folder, home: up.home(), up: up}
 	if strings.EqualFold(folder, up.folder()) {
 		return importInto{}, refuse("“" + folder + "” holds the place's other pages: import into a new folder inside it")
 	}
@@ -1025,13 +1020,7 @@ func importHome(user asker, to importInto) (string, error) {
 		return "", notWritable(user, to.home, "No page "+strconv.Quote(to.home))
 	}
 	if !exists(file) {
-		text := "# Home\n\n"
-		switch {
-		case to.up.user() != "":
-			text = privateHomeText
-		case to.up.group() != "":
-			text = groupHomeText(to.up.group())
-		}
+		text := homeText(to.up)
 		if err := writeText(file, text); err != nil {
 			return "", err
 		}

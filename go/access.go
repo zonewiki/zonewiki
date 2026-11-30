@@ -19,6 +19,16 @@
 // (usersFolder, groupsFolder); the patterns that spell such a path in a
 // text are here too. The routes are spelled where they are registered
 // (/private, /groups/{group}, the uploads'), not built from these.
+//
+// This file and placewords.go are the access code: in the server's Go code
+// a place's kind and name are read in them alone, and a place is made
+// with its fields only here. Elsewhere code asks the place what it wants
+// to know (shared, personal, forMembers, sees, own, theirs, within, folder,
+// home, uploads, tasksEveryReaderSees …), gets a place from placeOf,
+// placeAt, ownerPlace, taskPlace or everyone(), and says a place in words
+// or marks with a function of placewords.go. What a write asks, where the
+// kept folders are and who is in a group are this file's alone: the guards
+// hold placewords.go to them as any other file (access_guard_test.go).
 package main
 
 import (
@@ -238,8 +248,95 @@ func placeOf(rel string) place {
 	return place{kind: ofNoOne}
 }
 
+// placeAt: the place whose folder (place.folder) is folder, exactly as it
+// is spelled: a user's ("private/alice", of a user there is) or a group's
+// ("groups/dev", a name a group can have), as a route or a link names it.
+// ok false for any other folder (one that only folds to a place's,
+// "private/Alice"; of no user; everyone's; no one's), and the place then
+// no one's: what it gives is placeOf's answer, never a place placeOf
+// wouldn't give.
+func placeAt(folder string) (place, bool) {
+	if p := placeOf(folder + "/x"); p.folder() != "" && p.folder() == folder {
+		return p, true
+	}
+	return place{}, false
+}
+
 // shared: everyone's.
 func (p place) shared() bool { return p.kind == ofEveryone }
+
+// personal: one user's alone, their private place: what is kept there is
+// seen by no one else and done in their name (no Discuss… on a page there,
+// Make shared… from it, a note in it, a tag on it theirs alone).
+func (p place) personal() bool { return p.kind == ofUser }
+
+// forMembers: who sees it is who is in it now, whoever that is (nobody,
+// too): a group's place, which has members and a name, a home page of its
+// own, and the module Groups.
+func (p place) forMembers() bool { return p.kind == ofGroup }
+
+// author: who made a change found at p that Zonewiki didn't see made (a
+// file written on disk, an edit from before a restart): the user of a
+// personal place, the one person who writes there; "" anywhere else, where
+// that is no one in particular (commitOthersDrafts commits it as
+// Zonewiki's).
+func (p place) author() string { return p.user() }
+
+// listsOwner: whose lists a list's bare name means on a page kept at p, as
+// the task store names an owner (ownerPlace): the user's on their private
+// page, the shared ones ("") on any other (listOnPage). So also whose
+// rename of a list rewrites that page.
+func (p place) listsOwner() string { return p.user() }
+
+// tasksEveryReaderSees: the tasks refs name (resolveTaskRefs: an id or its
+// start, a done task by the one it spawned) that every reader of what is
+// kept at p sees, for what is made once for all of them (the tasks a
+// page's text names, in the search index): asked as a personal place's
+// user without their groups (a connection of theirs may lack one), and
+// anywhere else as no one in particular, who sees what is shared alone.
+// The asker it asks with stays here.
+func (p place) tasksEveryReaderSees(refs []string) map[string]*Task {
+	return resolveTaskRefs(asUser(p.user()).WithGroups(nil), refs)
+}
+
+// home: the slug of the place's home page, the hub of its pages: the
+// wiki's own (index) for everyone's, the index of its folder for a user's
+// (privateHomeSlug) and a group's (groupHomeSlug); "" for a task's files
+// and no one's, which have none.
+func (p place) home() string {
+	switch p.kind {
+	case ofEveryone:
+		return "index"
+	case ofUser, ofGroup:
+		return p.folder() + "/index"
+	}
+	return ""
+}
+
+// uploads: the folder the place keeps its uploads in, relative to the
+// wiki (uploadFolderGlobs): the shared _assets/ for everyone's, the
+// _assets/ in its folder for a user's, a group's and a task's; ok false for
+// no one's, which keeps none.
+func (p place) uploads() (string, bool) {
+	if p.shared() {
+		return "_assets", true
+	}
+	if folder := p.folder(); folder != "" {
+		return folder + "/_assets", true
+	}
+	return "", false
+}
+
+// indexName: the name a place's own search index is kept under on disk
+// (retrieval.go placePath, in the folder of the groups' index files): a
+// group's, read by its members' searches alone; "" for a place whose index
+// stays in memory (a user's own) or that has none of its own.
+func (p place) indexName() string {
+	if p.kind == ofGroup && groupNameRE.MatchString(p.name) {
+		return p.name
+	}
+	return ""
+}
 
 // user: the one user whose place it is, "" for any other place.
 func (p place) user() string {

@@ -103,18 +103,18 @@ func commitOthersDrafts(user asker) error {
 	byOwner, byGroup := map[string][]string{}, map[string][]string{}
 	for _, f := range gitUncommittedFiles(usersFolder(), groupsFolder()) {
 		p := placeOf(f.Filepath)
-		if owner := p.user(); owner != "" && owner != user.Name {
+		if owner := p.author(); owner != "" && owner != user.Name {
 			byOwner[owner] = append(byOwner[owner], f.Filepath)
 		}
-		if p.kind == ofGroup && !p.sees(user) {
-			byGroup[p.name] = append(byGroup[p.name], f.Filepath)
+		if p.forMembers() && !p.sees(user) {
+			byGroup[p.folder()] = append(byGroup[p.folder()], f.Filepath)
 		}
 	}
-	for _, group := range sortedKeys(byGroup) {
-		files := byGroup[group]
+	for _, folder := range sortedKeys(byGroup) {
+		files := byGroup[folder]
 		msg := commitMessage(files[0])
 		if len(files) > 1 {
-			msg = fmt.Sprintf("Save %d files in %s", len(files), groupFolder(group))
+			msg = fmt.Sprintf("Save %d files in %s", len(files), folder)
 		}
 		paths := make([]string, len(files))
 		for i, fp := range files {

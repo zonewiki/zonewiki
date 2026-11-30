@@ -128,19 +128,6 @@ func uploadMarkdown(owner place, name string) string {
 	return link
 }
 
-// whoOpens: who can open an upload of owner, in words for a tool's answer.
-func whoOpens(owner place) string {
-	switch owner.kind {
-	case ofUser:
-		return "private: only " + owner.name + " can open it"
-	case ofGroup:
-		return "the group's: only who is in @" + owner.name + " can open it"
-	case ofTask:
-		return "the task's: who sees the task can open it"
-	}
-	return "everyone who uses the wiki can open it"
-}
-
 // ---- upload tickets ----
 
 // uploadTicket: the right to send one file over HTTP, which upload_file
@@ -280,7 +267,7 @@ func uploadFile(target string, user asker) (path, name string, ok bool) {
 		owner, name = everyone(), m[1]
 	} else if m := privateUploadRE.FindStringSubmatch(target); m != nil {
 		// Its place as its path says it (the name as written: "Alice" is no one's folder here).
-		if p := placeOf(m[1] + "/" + m[2] + "/_assets"); p.name == m[2] && p.theirs(user) {
+		if p, ok := placeAt(m[1] + "/" + m[2]); ok && p.theirs(user) {
 			owner, name = p, m[3]
 		}
 	} else if m := taskUploadRE.FindStringSubmatch(target); m != nil {
