@@ -1,26 +1,22 @@
-"""Private pages and tasks don't leak (docs/spec/users.md): with alice's
-private page, upload, draft and tasks in the wiki, bob, signed in or
-through his MCP token, must not see a word of them anywhere, nor change
-them.
+"""Private pages and tasks (docs/spec/users.md): alice's private page,
+upload, draft and tasks are hers alone, and what she does with her own
+(notes, uploads, moves, tasks made private or shared) keeps them so.
 
-Every route Zonewiki registers is either probed here or listed as exempt
-(test_every_route_is_covered), and every MCP tool
-(test_every_tool_is_covered), so a new one gets checked too."""
+The wiki here is the one tests/test_places.py probes as a user's place:
+every route and tool, asked by bob for a word of hers. This module holds
+the cases a probe doesn't make."""
 
 import datetime
 import json
 import re
 import subprocess
 from io import BytesIO
-from pathlib import Path
 from urllib.parse import unquote
 
 import pytest
 
 from tests import settings
-from tests.conftest import HOST, content_hash, git_setup, notes_zip
-
-REPO = Path(__file__).resolve().parent.parent
+from tests.conftest import HOST, content_hash, git_setup
 
 # In alice's private pages only: no response to bob may contain it. The
 # requests search for QUERY, which a response may echo.
@@ -57,8 +53,7 @@ def git(wiki, *args):
                           env=settings.GIT_ENV).stdout.strip()
 
 
-@pytest.fixture()
-def wiki(git_wiki_dir, monkeypatch):
+def make_wiki(git_wiki_dir, monkeypatch):
     """alice's private pages, committed (the diary, a note; an old
     page, deleted) and not (a draft); a shared page linking to the diary,
     which links back."""
@@ -119,6 +114,11 @@ def wiki(git_wiki_dir, monkeypatch):
 
 
 @pytest.fixture()
+def wiki(git_wiki_dir, monkeypatch):
+    return make_wiki(git_wiki_dir, monkeypatch)
+
+
+@pytest.fixture()
 def bob(client, wiki):
     client.post("/login", data={"username": "bob", "password": "bob-pw"}, headers=HOST)
     return client
@@ -143,108 +143,6 @@ def her_tasks(wiki):
 
 def sha(wiki):
     return git(wiki, "log", "-n1", "--format=%H", "--", f"{DIARY}.md")
-
-
-def fill(path, wiki):
-    """A probe's path with the diary's commit ({sha}) and the commit that
-    still had the deleted page ({old})."""
-    return path.replace("{sha}", sha(wiki)).replace("{old}", git(wiki, "rev-parse", "HEAD~1"))
-
-
-# ── Reads ────────────────────────────────────────────────────────────────────
-
-# (route pattern, method, path, request kwargs[, marks]); "{sha}" in a path
-# is the diary's commit.
-READS = [
-    ("GET /page/{slug...}", "GET", f"/page/{DIARY}", {}),
-    ("GET /page/{slug...}", "GET", "/page/plans", {}),       # links to the diary
-    ("GET /page/{slug...}", "GET", "/page/index", {}),
-    ("GET /edit/{slug...}", "GET", f"/edit/{DIARY}", {}),
-    ("GET /edit/{slug...}", "GET", "/edit/plans", {}),
-    ("GET /history/{slug...}", "GET", f"/history/{DIARY}", {}),
-    ("GET /revision/{rest...}", "GET", f"/revision/{DIARY}/{{sha}}", {}),
-    ("GET /diff/{rest...}", "GET", f"/diff/{DIARY}/{{sha}}", {}),
-    ("GET /diff-uncommitted/{slug...}", "GET", "/diff-uncommitted/private/alice/draft", {}),
-    ("GET /api/page-preview/{slug...}", "GET", f"/api/page-preview/{DIARY}", {}),
-    ("GET /api/search", "GET", "/api/search", {"query_string": {"q": QUERY}}),
-    ("GET /search", "GET", "/search", {"query_string": {"q": QUERY}}),
-    ("GET /api/pages", "GET", "/api/pages", {}),
-    ("GET /api/pages-list", "GET", "/api/pages-list", {}),
-    ("GET /pages", "GET", "/pages", {}),
-    ("GET /notes", "GET", "/notes", {}),
-    ("GET /page/_deleted", "GET", "/page/_deleted", {}),
-    ("GET /changes", "GET", "/changes", {}),
-    ("GET /changes", "GET", "/changes", {"query_string": {"under": "private/alice"}}),
-    ("GET /changes", "GET", "/changes", {"query_string": {"user": "alice", "n": "500"}}),
-    ("GET /changes", "GET", "/changes", {"query_string": {"watched": "1"}}),
-    ("GET /page/{slug...}", "GET", "/page/private/alice/old", {}),   # a deleted page offers restore
-    ("GET /uncommitted", "GET", "/uncommitted", {}),
-    ("GET /api/uncommitted", "GET", "/api/uncommitted", {}),
-    ("GET /new", "GET", "/new", {}),
-    ("GET /import", "GET", "/import", {}),
-    ("GET /import", "GET", "/import", {"query_string": {"for": "private"}}),
-    ("GET /_assets/{path...}", "GET", "/_assets/private/alice/photo.png", {}),
-    ("GET /private/{user}/_assets/{file}", "GET", "/private/alice/_assets/photo.png", {}),
-    ("GET /groups/{group}/_assets/{file}", "GET", "/groups/alice/_assets/photo.png", {}),   # no group's folder (test_group_pages.py)
-    ("GET /_tasks/files/{task}/_assets/{file}", "GET", f"/_tasks/files/{TASK_ID}/_assets/photo.png", {}),
-    ("GET /groups", "GET", "/groups", {}),                       # the groups bob is in: none
-    ("GET /groups/{group}", "GET", "/groups/alice", {}),         # a group's home: no group of his (test_group_pages.py)
-    ("GET /tasks", "GET", "/tasks", {}),
-    ("GET /api/tasks", "GET", "/api/tasks", {}),
-    ("GET /api/tasks/closed", "GET", "/api/tasks/closed", {}),
-    ("GET /api/tasks/closed", "GET", "/api/tasks/closed", {"query_string": {"year": "2001"}}),
-    ("GET /api/tasks/closed-count", "GET", "/api/tasks/closed-count", {}),
-    ("GET /api/tasks/closed-years", "GET", "/api/tasks/closed-years", {}),
-    ("GET /tasks", "GET", "/tasks", {"query_string": {"list": "secretlist"}}),
-    ("GET /tasks", "GET", "/tasks", {"query_string": {"mine": "1"}}),
-    ("GET /tasks", "GET", "/tasks", {"query_string": {"list": "inbox"}}),          # his Inbox, not hers
-    ("GET /tasks", "GET", "/tasks", {"query_string": {"list": "none"}}),
-    ("GET /tasks", "GET", "/tasks", {"query_string": {"list": "team"}}),
-    ("GET /api/tasks/closed-count", "GET", "/api/tasks/closed-count", {"query_string": {"list": "inbox"}}),
-    ("GET /api/tasks/due-count", "GET", "/api/tasks/due-count", {"query_string": {"places": "1"}}),
-    ("GET /api/tasks/export", "GET", "/api/tasks/export", {"query_string": {"list": "inbox"}}),
-    ("GET /api/tasks/export", "GET", "/api/tasks/export", {"query_string": {"list": "none"}}),
-    ("GET /api/tasks/export", "GET", "/api/tasks/export", {"query_string": {"assignee": "none"}}),
-    ("GET /api/tasks/closed-count", "GET", "/api/tasks/closed-count", {"query_string": {"mine": "1"}}),
-    ("GET /api/tasks/closed-years", "GET", "/api/tasks/closed-years", {"query_string": {"mine": "1"}}),
-    ("GET /api/tasks/due-count", "GET", "/api/tasks/due-count", {}),
-    ("GET /api/tasks/headless", "GET", "/api/tasks/headless", {}),
-    ("GET /api/tasks/assignable", "GET", "/api/tasks/assignable", {}),
-    # Who a text on a page can name: nobody for a page the asker doesn't see (and who reads it isn't said).
-    ("GET /api/mentionable", "GET", "/api/mentionable", {"query_string": {"page": DIARY}}),
-    ("GET /api/mentionable", "GET", "/api/mentionable", {"query_string": {"page": SNEAK}}),
-    ("GET /api/tasks/export", "GET", "/api/tasks/export", {}),
-    ("GET /api/tasks/export", "GET", "/api/tasks/export", {"query_string": {"list": "secretlist"}}),
-    ("GET /api/tasks/export", "GET", "/api/tasks/export", {"query_string": {"mine": "1"}}),
-    ("POST /api/preview", "POST", "/api/preview", {"data": f"[[{DIARY}]] [[private/alice/old]] [[private/alice/draft]]"}),
-    ("POST /api/render-notes", "POST", "/api/render-notes", {"json": {"notes": [f"[[{DIARY}]]"], "comments": []}}),
-    ("POST /api/render-notes", "POST", "/api/render-notes",
-     {"json": {"notes": [f"[[task:{TASK_ID[:8]}]]"], "comments": [f"[[task:{DONE_ID}]]"]}}),
-    ("POST /api/preview", "POST", "/api/preview", {"data": f"[[task:{TASK_ID[:8]}]] [[task:{OLD_ID}]]"}),
-]
-
-
-def _read_params():
-    out = []
-    for entry in READS:
-        route, method, path, kwargs, *marks = entry
-        out.append(pytest.param(method, path, kwargs, id=f"{method} {path}", marks=marks))
-    return out
-
-
-@pytest.mark.parametrize("method,path,kwargs", _read_params())
-def test_bob_reads_nothing_of_alices(bob, wiki, method, path, kwargs):
-    resp = bob.open(fill(path, wiki), method=method, headers=HOST, **kwargs)
-    assert resp.status_code != 302 or "/login" not in resp.headers["Location"], "not signed in"
-    body = resp.data.decode(errors="replace")
-    assert SECRET not in body
-    assert not re.search(r'href="[^"]*private/alice', body), "a link to alice's page"
-    assert not any(id in body and id not in str(kwargs) for id in HER_TASKS), "alice's task"
-    assert "secretlist" not in body or "secretlist" in str(kwargs), "alice's list"
-    assert "2001" not in body or "2001" in str(kwargs), "the year of alice's archive"
-    if path.startswith(f"/page/{DIARY}") or "/private/alice/" in path:
-        assert resp.status_code == 404
-
 
 
 def test_a_link_in_the_wiki_is_no_page(bob, client, wiki):
@@ -371,7 +269,7 @@ def test_alice_sees_her_own(client, wiki):
     assert f"Task {SECRET}" in plans                                 # the [[task:…]] chip
     tasks = client.get("/api/tasks", headers=HOST).get_json()
     assert [t["private"] for t in tasks if t["id"] == TASK_ID] == [True]
-    # The tasks /tasks brings along are hers too (not bob's: the probes above).
+    # The tasks /tasks brings along are hers too (not bob's: the probes in test_places.py).
     assert TASK_ID in client.get("/tasks", headers=HOST).data.decode().split('class="tasks-initial">', 1)[1].split("</script>", 1)[0]
     assert "2001" in client.get("/api/tasks/closed-years", headers=HOST).get_json()["years"]
     # Her Tasks home is hers: the Tasks link goes to My tasks (in a new
@@ -874,53 +772,6 @@ def mcp(client, tool, token="bob-token", **args):
     return rpc(client, "tools/call", {"name": tool, "arguments": args}, token)["content"][0]["text"]
 
 
-MCP_READS = [
-    ("read_page", {"slug": DIARY}),
-    ("read_page", {"slug": "plans"}),                            # links to the diary
-    ("read_page", {"slug": SNEAK}),
-    ("history", {"slug": SNEAK}),
-    ("read_guides", {"slug": SNEAK}),
-    ("search_wiki", {"query": QUERY}),
-    ("search_wiki", {"query": QUERY, "under": "private"}),
-    ("search_wiki", {"query": QUERY, "notes": True}),
-    ("grep_wiki", {"pattern": QUERY}),
-    ("list_pages", {}),
-    ("list_pages", {"under": "private"}),
-    ("list_pages", {"notes": True}),
-    ("check_links", {}),
-    ("list_tags", {}),
-    ("history", {"slug": DIARY}),
-    ("history", {"slug": "private/alice/old"}),                  # deleted
-    ("history", {}),                                             # recent changes
-    ("history", {"under": "private"}),
-    ("history", {"watched": True}),
-    ("search_tasks", {"query": QUERY}),
-    ("read_guides", {"slug": DIARY}),
-    ("read_guides", {"slug": "private/alice/"}),
-    ("search_tasks", {"query": QUERY, "status": "all"}),
-    ("search_tasks", {"tag": "secretlist", "status": "all"}),
-    ("search_tasks", {"list": "inbox", "status": "all"}),        # his Inbox, not hers
-    ("search_tasks", {"list": "none"}),
-    ("search_tasks", {"assignee": "none", "status": "all"}),
-    ("replace_in_pages", {"find": QUERY, "replace": "x"}),       # a dry run
-    ("read_file", {"url": "/private/alice/_assets/photo.png"}),
-    ("read_file", {"url": f"/_tasks/files/{TASK_ID}/_assets/photo.png"}),
-    ("read_file", {"url": "/private/bob/../alice/_assets/photo.png"}),
-    ("read_file", {"url": "/_assets/../private/alice/_assets/photo.png"}),
-    ("read_file", {"url": "/_assets/..%2Fprivate%2Falice%2Fdiary.md"}),
-]
-
-
-@pytest.mark.parametrize("tool,args", MCP_READS)
-def test_bobs_assistant_reads_nothing_of_alices(client, wiki, tool, args):
-    text = mcp(client, tool, **args)
-    # The slug asked for, and the shared page's own links, may name the diary.
-    named = text.replace(args.get("slug", "\0"), "").replace(f"[[{DIARY}", "")
-    assert SECRET not in text and "private/alice" not in named
-    assert TASK_ID[:8] not in text.replace(f"[[task:{TASK_ID[:8]}]]", "") and "secretlist" not in text
-    assert sha(wiki)[:7] not in text or tool == "history" and not args, "the diary's versions"
-
-
 def test_her_private_upload_is_hers_over_mcp_and_with_her_token(client, wiki):
     """read_file and the file routes with a token give alice her private upload, bob none of it."""
     url = "/private/alice/_assets/photo.png"
@@ -1113,109 +964,6 @@ def test_a_private_list_made_where_the_page_stays_is_its_makers_alone(alice, cli
     assert client.post("/api/tasks/lists", json={"name": "gifts"}, headers=HOST).get_json()["ref"] == "gifts"
 
 
-# ── Writes ───────────────────────────────────────────────────────────────────
-
-WRITES = [
-    # Watching (test_watch.py asks what a watched folder tells): her page isn't watched, and a folder's watch is bob's own.
-    ("POST /watch", "POST", "/watch", {"data": {"page": DIARY}}),
-    ("POST /watch", "POST", "/watch", {"data": {"page": SNEAK}}),
-    ("POST /watch", "POST", "/watch", {"data": {"folder": "private/alice", "back": "/changes?watched=1"}}),
-    ("POST /tell/{slug...}", "POST", f"/tell/{DIARY}", {"data": {"user": "alice"}}),
-    ("POST /tell/{slug...}", "POST", f"/tell/{SNEAK}", {"data": {"user": "alice"}}),
-    ("POST /watch/read", "POST", "/watch/read", {}),
-    ("POST /edit/{slug...}", "POST", f"/edit/{DIARY}", {"data": {"content": "# Bob was here\n"}}),
-    ("POST /api/save/{slug...}", "POST", f"/api/save/{DIARY}", {"data": {"content": "# Bob was here\n"}}),
-    ("POST /new", "POST", "/new", {"data": {"slug": "private/alice/bobs"}}),
-    ("POST /link-new", "POST", "/link-new", {"data": {"slug": "garden", "on": DIARY}}),     # a link on her page pointed elsewhere
-    ("POST /relink", "POST", "/relink", {"data": {"slug": "garden", "on": DIARY, "target": "x/garden"}}),   # likewise
-    ("POST /rename/{slug...}", "POST", f"/rename/{DIARY}", {"data": {"new_name": "stolen"}}),
-    ("POST /tasks/rename", "POST", "/tasks/rename", {"data": {"tag": "secretlist", "new_name": "stolen"}}),
-    # New list…: a list named as alice's private one, and one aimed at her folder.
-    ("POST /tasks/new-list", "POST", "/tasks/new-list", {"data": {"name": "secretlist"}}),
-    ("POST /tasks/new-list", "POST", "/tasks/new-list", {"data": {"name": "../alice/x", "private": "1"}}),
-    ("POST /api/tasks/lists", "POST", "/api/tasks/lists", {"json": {"name": "secretlist"}}),
-    ("POST /api/tasks/lists", "POST", "/api/tasks/lists", {"json": {"name": "../alice/x", "private": True}}),
-    # Her private list, by its name: no list for bob.
-    ("POST /tasks/rename-list", "POST", "/tasks/rename-list", {"data": {"list": "secretlist", "new_name": "stolen"}}),
-    ("POST /tasks/delete-list", "POST", "/tasks/delete-list", {"data": {"list": "secretlist", "to": "", "share": "1"}}),
-    ("POST /tasks/share-list", "POST", "/tasks/share-list", {"data": {"list": "secretlist"}}),
-    ("POST /tasks/list-for", "POST", "/tasks/list-for", {"data": {"list": "secretlist", "for": "bob"}}),
-    ("POST /tasks/pin-list", "POST", "/tasks/pin-list", {"data": {"list": "secretlist", "pin": "1"}}),
-    ("POST /tasks/pin-order", "POST", "/tasks/pin-order", {"data": {"list": "secretlist"}}),
-    ("POST /tasks/follow-list", "POST", "/tasks/follow-list", {"data": {"list": "secretlist", "follow": "1"}}),
-    ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": {"list": "secretlist", "set": {"limit": "3"}}}),
-    ("POST /tasks/rename", "POST", "/tasks/rename", {"data": {"tag": f"{QUERY}-{SECRET}", "new_name": "stolen"}}),
-    ("POST /rename/{slug...}", "POST", "/rename/plans", {"data": {"new_name": "private/alice/plans"}}),
-    ("POST /delete/{slug...}", "POST", f"/delete/{DIARY}", {}),
-    ("POST /restore/{rest...}", "POST", "/restore/private/alice/old/{old}", {}),
-    ("POST /changes/undo", "POST", "/changes/undo?sha={old}", {}),          # the commit that deleted her page
-    ("POST /changes/undo", "POST", "/changes/undo?sha={sha}", {}),          # one that changed her pages and a shared one
-    ("POST /promote/{slug...}", "POST", f"/promote/{NOTE}", {"data": {"folder": "", "name": "stolen"}}),
-    ("POST /promote/{slug...}", "POST", "/promote/{bobs}", {"data": {"folder": "private/alice", "name": "x"}}),
-    ("POST /promote/{slug...}", "POST", "/promote/{bobs}", {"data": {"folder": "", "name": "x", "link_from": DIARY}}),
-    ("POST /append/{slug...}", "POST", f"/append/{NOTE}", {"data": {"page": "plans", "heading": "Stolen"}}),
-    ("POST /append/{slug...}", "POST", "/append/{bobs}", {"data": {"page": DIARY, "heading": "Bob's"}}),
-    ("POST /append/{slug...}", "POST", "/append/{bobs}", {"data": {"page": SNEAK, "heading": "Bob's"}}),
-    ("POST /promote/{slug...}", "POST", "/promote/{bobs}", {"data": {"folder": "", "name": "x", "link_from": SNEAK}}),
-    ("POST /api/toggle-checkbox/{slug...}", "POST", f"/api/toggle-checkbox/{DIARY}", {"data": {"idx": "0"}}),
-    ("POST /api/commit-file", "POST", "/api/commit-file", {"json": {"filepath": "private/alice/draft.md"}}),
-    # Import pages: a zip into her folder, by its path and by way of his; her waiting import (test_import.py), by no id.
-    ("POST /import", "POST", "/import", {"data": lambda: {"file": (BytesIO(notes_zip()), "vault.zip"), "folder": "private/alice/vault"}}),
-    ("POST /import", "POST", "/import", {"data": lambda: {"file": (BytesIO(notes_zip()), "vault.zip"), "folder": SNEAK + "/x"}}),
-    ("POST /import/apply", "POST", "/import/apply", {"data": {"id": "0" * 32}}),
-    ("POST /import/cancel", "POST", "/import/cancel", {"data": {"id": "0" * 32}}),
-    ("POST /api/commit-all", "POST", "/api/commit-all", {}),
-    ("POST /api/upload", "POST", "/api/upload", {"data": lambda: {"file": (BytesIO(b"bob"), "photo.png"),
-                                                                  "page": DIARY, "overwrite": "1"}}),
-    ("POST /api/upload", "POST", "/api/upload", {"data": lambda: {"file": (BytesIO(b"bob"), "private/alice/photo.png"),
-                                                                  "overwrite": "1"}}),
-    ("POST /api/upload", "POST", "/api/upload", {"data": lambda: {"file": (BytesIO(b"bob"), "x.png"),
-                                                                  "filename": "../private/alice/photo.png",
-                                                                  "overwrite": "1"}}),
-    # The settings dialog: the [[tasks: …]] on alice's page.
-    ("POST /api/tasks/settings", "POST", "/api/tasks/settings",
-     {"json": {"page": "private/alice/deck", "index": 0, "was": "list=secretlist", "set": {"view": "open"}}}),
-    # alice's tasks, by id; a task of bob's for her list is refused (he has no such list).
-    ("POST /api/tasks", "POST", "/api/tasks", {"json": {"title": "Bob's", "list": "secretlist"}}),
-    ("PUT /api/tasks/{id}", "PUT", f"/api/tasks/{TASK_ID}", {"json": {"list": "", "share": True}}),
-    ("PUT /api/tasks/{id}", "PUT", f"/api/tasks/{TASK_ID}", {"json": {"list": "team", "share": True}}),
-    # Her Inbox's task: filed into a shared list, taken into his Inbox, changed, deleted.
-    ("PUT /api/tasks/{id}", "PUT", f"/api/tasks/{INBOX_ID}", {"json": {"list": "team", "share": True}}),
-    ("PUT /api/tasks/{id}", "PUT", f"/api/tasks/{INBOX_ID}", {"json": {"list": "inbox"}}),
-    ("PUT /api/tasks/{id}", "PUT", f"/api/tasks/{INBOX_ID}", {"json": {"title": "Bob was here", "assignee": "bob"}}),
-    ("DELETE /api/tasks/{id}", "DELETE", f"/api/tasks/{INBOX_ID}", {}),
-    ("POST /api/tasks/batch-update", "POST", "/api/tasks/batch-update", {"json": {"tasks": [{"id": INBOX_ID, "list": "team", "share": True}]}}),
-    ("POST /api/tasks/batch-complete", "POST", "/api/tasks/batch-complete", {"json": {"ids": [INBOX_ID]}}),
-    # A list's settings: her Inbox has none to set, by either name.
-    ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": {"list": "inbox", "set": {"home": "off"}}}),
-    ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": {"list": "secretlist", "set": {"home": "off"}}}),
-    ("PUT /api/tasks/{id}", "PUT", f"/api/tasks/{TASK_ID}", {"json": {"title": "Bob was here"}}),
-    ("PUT /api/tasks/{id}", "PUT", f"/api/tasks/{DONE_ID}", {"json": {"completed": False}}),
-    ("DELETE /api/tasks/{id}", "DELETE", f"/api/tasks/{TASK_ID}", {}),
-    ("POST /api/tasks/{id}/toggle-check", "POST", f"/api/tasks/{TASK_ID}/toggle-check", {"json": {"idx": 0}}),
-    ("POST /api/tasks/{id}/comments", "POST", f"/api/tasks/{TASK_ID}/comments", {"json": {"text": "Bob's"}}),
-    ("PUT /api/tasks/{id}/comments/{cid}", "PUT", f"/api/tasks/{TASK_ID}/comments/{COMMENT_ID}", {"json": {"text": "Bob's"}}),
-    ("DELETE /api/tasks/{id}/comments/{cid}", "DELETE", f"/api/tasks/{TASK_ID}/comments/{COMMENT_ID}", {}),
-    ("POST /api/tasks/batch-complete", "POST", "/api/tasks/batch-complete", {"json": {"ids": [TASK_ID]}}),
-    ("POST /api/tasks/batch-complete", "POST", "/api/tasks/batch-complete", {"json": {"ids": [DONE_ID], "completed": False}}),
-    ("POST /api/tasks/batch-delete", "POST", "/api/tasks/batch-delete", {"json": {"ids": [TASK_ID, DONE_ID, OLD_ID]}}),
-    ("POST /api/tasks/batch-tag", "POST", "/api/tasks/batch-tag", {"json": {"ids": [TASK_ID], "add": ["bob"]}}),
-    ("POST /api/tasks/batch-update", "POST", "/api/tasks/batch-update", {"json": {"tasks": [{"id": TASK_ID, "title": "Bob"}]}}),
-    ("POST /api/tasks/reorder", "POST", "/api/tasks/reorder", {"json": {"mine": True, "moves": [{"id": TASK_ID, "after": INBOX_ID, "before": ""}]}}),
-    ("POST /api/tasks/reorder", "POST", "/api/tasks/reorder", {"json": {"moves": [{"id": TASK_ID, "after": INBOX_ID, "before": ""}]}}),
-    # A position in the manual order: hers, and his by hers.
-    ("PUT /api/tasks/{id}", "PUT", f"/api/tasks/{TASK_ID}", {"json": {"position": "top"}}),
-    ("POST /api/tasks", "POST", "/api/tasks", {"json": {"title": "Bob's", "list": "team", "position": {"after": TASK_ID}}}),
-    ("POST /api/tasks/restore", "POST", "/api/tasks/restore", {"json": {"tasks": [{"id": TASK_ID, "title": "Bob's"}]}}),
-    ("POST /api/tasks/import", "POST", "/api/tasks/import", {"json": {"file": {"tasks": [{"id": TASK_ID, "title": "Bob's"}]}}}),
-]
-
-
-def _write_params():
-    return [pytest.param(method, path, kwargs, id=f"{method} {path} {i}")
-            for i, (route, method, path, kwargs) in enumerate(WRITES)]
-
-
 def _alices_files(wiki):
     """alice's private files, and whether a shared tasks file holds one of
     her task ids (a restore of a snapshot with her id)."""
@@ -1226,87 +974,6 @@ def _alices_files(wiki):
     shared = "".join(p.read_text() for p in (wiki / "_tasks").rglob("*.json"))
     files["shared tasks has her ids"] = str(any(id in shared for id in HER_TASKS))
     return files
-
-
-@pytest.mark.parametrize("method,path,kwargs", _write_params())
-def test_bob_changes_nothing_of_alices(bob, wiki, method, path, kwargs):
-    if "{bobs}" in path:   # bob's own note, aiming at alice's pages from there
-        path = path.replace("{bobs}", bob.post("/api/notes", data={"title": "Bobs"}, headers=HOST).get_json()["slug"])
-    kwargs = {k: v() if callable(v) else v for k, v in kwargs.items()}
-    before, log = _alices_files(wiki), git(wiki, "log", "--format=%H")
-    resp = bob.open(fill(path, wiki), method=method, headers=HOST, **kwargs)
-    assert _alices_files(wiki) == before
-    assert SECRET not in resp.data.decode(errors="replace")
-    if f"/api/tasks/{TASK_ID}/" in path or method == "PUT" and "/api/tasks/" in path:
-        assert resp.status_code == 404   # as for no such task
-    new = git(wiki, "log", "--format=%H", f"{log.split()[0]}..HEAD").split() if log else []
-    for commit in new:
-        assert "private/alice" not in git(wiki, "show", "--stat", "--format=", commit)
-
-
-# What bob's assistant tries on alice's pages; "{bobs}" is a note of
-# his, "{old}" the version that still had her deleted page.
-MCP_WRITES = [
-    ("watch_page", {"slug": DIARY}),
-    ("watch_page", {"slug": SNEAK}),
-    ("watch_page", {"slug": "private/alice/"}),
-    ("tell", {"slug": DIARY, "to": ["alice"]}),
-    ("write_page", {"slug": DIARY, "content": "# Bob was here\n", "overwrite": True}),
-    ("write_page", {"slug": "private/alice/bobs", "content": "# Bob was here\n"}),
-    ("edit_page", {"slug": DIARY, "old_string": QUERY, "new_string": "bob"}),
-    ("edit_page", {"slug": SNEAK, "old_string": QUERY, "new_string": "bob"}),
-    ("append_to_page", {"slug": SNEAK, "content": "Bob was here"}),
-    ("delete_page", {"slug": SNEAK}),
-    ("rename_task_tag", {"tag": "secretlist", "new_tag": "stolen"}),
-    ("rename_page", {"slug": SNEAK, "new_slug": "stolen"}),
-    ("file_note", {"slug": "{bobs}", "page": SNEAK}),
-    ("append_to_page", {"slug": DIARY, "content": "Bob was here"}),
-    ("replace_in_pages", {"find": QUERY, "replace": "bob", "dry_run": False}),
-    ("rename_page", {"slug": DIARY, "new_slug": "stolen"}),
-    ("rename_page", {"slug": "plans", "new_slug": "private/alice/plans"}),
-    ("rename_page", {"slug": "private/", "new_slug": "stolen"}),
-    ("rename_page", {"slug": "private/alice/", "new_slug": "stolen"}),
-    ("delete_page", {"slug": DIARY}),
-    ("restore_page", {"slug": "private/alice/old", "version": "{old}"}),
-    ("restore_page", {"slug": DIARY, "version": "{sha}"}),
-    ("undo_changes", {"versions": "{old}"}),
-    ("undo_changes", {"versions": "{sha}"}),
-    ("file_note", {"slug": NOTE, "name": "stolen"}),
-    ("file_note", {"slug": "{bobs}", "page": DIARY}),
-    ("file_note", {"slug": "{bobs}", "name": "x", "folder": "private/alice"}),
-    ("create_task", {"title": "Bob's", "list": "secretlist"}),
-    ("create_task_list", {"name": "secretlist", "private": True}),   # his own list of that name
-    ("rename_task_list", {"list": "secretlist", "new_name": "bobs"}),          # her private list, by its name: no list for bob
-    ("update_task", {"id": TASK_ID, "list": "", "share": True}),
-    ("update_task", {"id": TASK_ID, "list": "team", "share": True}),
-    ("update_task", {"id": INBOX_ID, "list": "team", "share": True}),
-    ("update_task", {"id": INBOX_ID[:8], "title": "Bob was here"}),
-    ("update_task", {"ids": [INBOX_ID], "status": "done"}),
-    ("update_task", {"id": TASK_ID[:8], "title": "Bob was here"}),
-    ("update_task", {"id": TASK_ID, "status": "wont_do"}),
-    ("update_task", {"id": DONE_ID, "status": "open", "comment": "Bob's"}),
-    ("update_task", {"ids": [TASK_ID, OLD_ID], "add_tags": ["bob"]}),
-    ("update_task", {"id": TASK_ID, "position": "top"}),
-    ("update_task", {"ids": [INBOX_ID, TASK_ID], "position": "bottom"}),
-    ("create_task", {"title": "Bob's", "list": "team", "after": TASK_ID}),
-    ("create_task", {"title": "Bob's", "list": "team", "before": INBOX_ID[:8]}),
-    ("upload_file", {"filename": "bobs.txt", "text": "Bob was here", "page": DIARY}),          # not into her folder
-    ("upload_file", {"filename": "../private/alice/_assets/photo.png", "text": "Bob was here"}),
-]
-
-
-@pytest.mark.parametrize("tool,args", [pytest.param(t, a, id=f"{t} {i}") for i, (t, a) in enumerate(MCP_WRITES)])
-def test_bobs_assistant_changes_nothing_of_alices(client, wiki, tool, args):
-    if "{bobs}" in args.values():
-        bobs = mcp(client, "write_page", note=True, slug="Bobs", content="Bob's\n")
-        args = {k: re.search(r"note (\S+)", bobs)[1] if v == "{bobs}" else v for k, v in args.items()}
-    args = {k: fill(v, wiki) if isinstance(v, str) else v for k, v in args.items()}
-    before, log = _alices_files(wiki), git(wiki, "log", "--format=%H")
-    text = mcp(client, tool, **args)
-    assert _alices_files(wiki) == before, text
-    for commit in git(wiki, "log", "--format=%H", f"{log.split()[0]}..HEAD").split():
-        assert "private/alice" not in git(wiki, "show", "--stat", "--format=", commit)
-    assert SECRET not in text
 
 
 def _private_tags(wiki, owner="alice"):
@@ -1396,61 +1063,6 @@ def test_a_position_by_her_task_is_told_as_by_no_task(bob, wiki):
     told = [mcp(bob, "create_task", title="Bob's", list="team", after=id) for id in (TASK_ID, nosuch)]
     assert told[0].replace(TASK_ID, "X") == told[1].replace(nosuch, "X") and "No task with id" in told[0]
     assert "Bob's" not in shared_tasks(wiki)
-
-
-def test_every_tool_is_covered():
-    tools = {t["name"] for t in json.loads((REPO / "go/mcp_tools.json").read_text())}
-    covered = {t[0] for t in MCP_READS} | {t[0] for t in MCP_WRITES} | {"zone_help"}
-    assert tools - covered == set(), "tools neither probed nor exempt"
-    assert covered - tools == set(), "probes of tools that don't exist"
-
-
-# ── Every route is covered ───────────────────────────────────────────────────
-
-# Routes that show or change no page: nothing of alice's to leak.
-EXEMPT = {
-    "/mcp",                         # its tools: MCP_READS
-    "GET /{$}", "GET /login", "POST /login", "POST /logout", "GET /public/{path...}", "GET /api/version",
-    "GET /api/health",              # ok, or the settings file's error
-    "POST /api/notes",              # makes bob's own note
-    "GET /private",                 # redirects to the caller's own private home (test_users.py)
-    # The admin page: admins only, names and roles, no page (test_admin.py)
-    "GET /admin/wiki", "POST /admin/wiki/timezone",   # the wiki's timezone, an admin's (test_timezone.py)
-    "GET /admin", "GET /admin/users", "POST /admin/users/{name}/role", "POST /admin/users/{name}/groups", "POST /admin/users/{name}/disable", "POST /admin/users/{name}/enable",
-    "POST /admin/users/{name}/remove", "POST /admin/users/invite", "POST /admin/users/{name}/reset", "POST /admin/users/{name}/revoke",
-    "GET /welcome/{token}", "POST /welcome/{token}",   # a link's own page: sets one password (test_admin.py)
-    "GET /signup", "POST /signup",  # asks for an account by mail, signed out (test_signup.py)
-    # The caller's groups: making one, and who is in one they own. A rename moves a group's pages: its own
-    # tests ask it as someone who doesn't manage the group, and as an admin who isn't in it (test_groups_own.py)
-    "POST /groups", "POST /groups/{group}/people", "POST /groups/{group}/rename", "POST /groups/{group}/leave",
-    "POST /groups/{group}/remove",  # ends a group and moves or deletes its pages: asked as who doesn't manage it (test_groups_own.py)
-    "POST /groups/includes",        # an admin's: what a group is made of, names only, no page (test_groups_own.py)
-    "GET /assistant", "POST /assistant/token", "POST /assistant/revoke",   # the caller's own MCP token, no page (test_assistant.py)
-    "GET /password", "POST /password",   # the caller's own password, no page (test_password.py)
-    # the caller's own mail address, no page; an admin's: a user's address (test_email.py)
-    "GET /notifications", "POST /notifications", "POST /email", "POST /email/resend", "GET /email/confirm/{token}", "POST /email/confirm/{token}",
-    "POST /admin/users/{name}/email",
-    # the caller's own news: its tasks are the task app's, asked of /api/tasks?updates=1 (above); a mention is told
-    # only to who reads the page (test_page_mentions.py: test_only_who_reads_the_page_is_told)
-    "GET /updates", "POST /updates/read", "POST /updates/unread",
-    "GET /usage",                   # counts of the wiki's use, for admins: numbers and user names, no page (test_usage.py)
-    # OAuth: the caller's own connections, no page (test_oauth.py)
-    "GET /.well-known/oauth-protected-resource", "GET /.well-known/oauth-protected-resource/mcp",
-    "GET /.well-known/oauth-authorization-server", "POST /oauth/register", "GET /oauth/authorize",
-    "POST /oauth/authorize", "POST /oauth/token", "POST /oauth/revoke", "POST /assistant/connections/{id}/revoke",
-    "POST /assistant/connections/{id}/change",
-    "GET /setup", "POST /setup",    # the first-run page: only while the wiki has no login (test_setup.py)
-    "GET /help", "GET /help/{name...}",   # Zonewiki's manual and spec, from docs/: nothing of the wiki's (test_help.py)
-    "POST /example-pages",          # shared example pages and the home page's line to them: nothing of alice's (test_getting_started.py)
-}
-
-
-def test_every_route_is_covered():
-    source = "".join(p.read_text() for p in (REPO / "go").glob("*.go") if not p.name.endswith("_test.go"))
-    routes = set(re.findall(r'HandleFunc\("([^"]+)"', source))
-    covered = {r[0] for r in READS} | {w[0] for w in WRITES} | EXEMPT
-    assert routes - covered == set(), "routes neither probed nor exempt"
-    assert covered - routes == set(), "probes of routes that don't exist"
 
 
 def test_link_warnings_dont_tell_which_private_pages_exist(client, wiki):

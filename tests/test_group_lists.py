@@ -46,8 +46,7 @@ def git(wiki, *args):
 IDS: dict[str, str] = {}
 
 
-@pytest.fixture()
-def wiki(client, git_wiki_dir, monkeypatch):
+def make_wiki(client, git_wiki_dir, monkeypatch):
     """The group hiring's list hiring, with an open task (commented), a
     closed one and one assigned to carol; the list team for everyone."""
     monkeypatch.setattr(settings, "USERS", dict(USERS))
@@ -69,6 +68,11 @@ def wiki(client, git_wiki_dir, monkeypatch):
     git(git_wiki_dir, "add", "-A")
     git(git_wiki_dir, "commit", "-qm", "Plans")
     return git_wiki_dir
+
+
+@pytest.fixture()
+def wiki(client, git_wiki_dir, monkeypatch):
+    return make_wiki(client, git_wiki_dir, monkeypatch)
 
 
 def test_a_list_named_outside_ascii_is_named_to_no_one_else(client, wiki):

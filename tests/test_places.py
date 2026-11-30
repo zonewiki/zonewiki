@@ -1,0 +1,625 @@
+"""Nothing of a place leaks to who is outside it (docs/spec/users.md,
+Private pages, Group pages): a wiki keeps a secret word in one place, a
+user's private folder or a group's folder, and whoever is outside that
+place, signed in or through their MCP token, must not see a word of it
+anywhere, nor change it.
+
+The probes are one set of tables (READS, WRITES, MCP_READS, MCP_WRITES),
+written at alice's private folder, and one set of tests, which ask them of
+every place in PLACES as each of its outsiders. A place says where it is,
+who is outside it, how the probes are aimed at it, and what else an answer
+must not hold there: a further kind of place is one more description, not
+one more copy of the tests.
+
+Every route Zonewiki registers is either probed here or listed as exempt
+(test_every_route_is_covered), and every MCP tool
+(test_every_tool_is_covered), so a new one gets checked too, in every
+place. tests/test_narrowed.py asks the tools' probes once more, as the
+place's own user through a connection that wasn't given it."""
+
+import json
+import re
+from io import BytesIO
+from pathlib import Path
+
+import pytest
+
+from tests import test_group_pages, test_privacy
+from tests.conftest import HOST, notes_zip
+from tests.test_privacy import (COMMENT_ID, DIARY, DONE_ID, HER_TASKS, INBOX_ID, NOTE, OLD_ID, QUERY, SECRET, SNEAK,
+                                TASK_ID, git)
+
+REPO = Path(__file__).resolve().parent.parent
+P, G = test_privacy, test_group_pages
+
+
+# ── The probes ───────────────────────────────────────────────────────────────
+
+# What an outsider asks, written at alice's private place (test_privacy.py's
+# wiki: DIARY, NOTE, her tasks) as bob; a place aims them at itself.
+# A route's probe is (route pattern, method, path, request kwargs), a tool's
+# (tool, arguments). In a path or an argument, "{sha}" is the commit of the
+# place's diary, "{old}" the commit that still had its deleted page, and
+# "{bobs}" a note of the outsider's own, from which they aim at the place.
+
+READS = [
+    ("GET /page/{slug...}", "GET", f"/page/{DIARY}", {}),
+    ("GET /page/{slug...}", "GET", "/page/plans", {}),       # links to the diary
+    ("GET /page/{slug...}", "GET", "/page/index", {}),
+    ("GET /edit/{slug...}", "GET", f"/edit/{DIARY}", {}),
+    ("GET /edit/{slug...}", "GET", "/edit/plans", {}),
+    ("GET /history/{slug...}", "GET", f"/history/{DIARY}", {}),
+    ("GET /revision/{rest...}", "GET", f"/revision/{DIARY}/{{sha}}", {}),
+    ("GET /diff/{rest...}", "GET", f"/diff/{DIARY}/{{sha}}", {}),
+    ("GET /diff-uncommitted/{slug...}", "GET", "/diff-uncommitted/private/alice/draft", {}),
+    ("GET /api/page-preview/{slug...}", "GET", f"/api/page-preview/{DIARY}", {}),
+    ("GET /api/search", "GET", "/api/search", {"query_string": {"q": QUERY}}),
+    ("GET /search", "GET", "/search", {"query_string": {"q": QUERY}}),
+    ("GET /api/pages", "GET", "/api/pages", {}),
+    ("GET /api/pages-list", "GET", "/api/pages-list", {}),
+    ("GET /pages", "GET", "/pages", {}),
+    ("GET /notes", "GET", "/notes", {}),
+    ("GET /page/_deleted", "GET", "/page/_deleted", {}),
+    ("GET /changes", "GET", "/changes", {}),
+    ("GET /changes", "GET", "/changes", {"query_string": {"under": "private/alice"}}),
+    ("GET /changes", "GET", "/changes", {"query_string": {"user": "alice", "n": "500"}}),
+    ("GET /changes", "GET", "/changes", {"query_string": {"watched": "1"}}),
+    ("GET /page/{slug...}", "GET", "/page/private/alice/old", {}),   # a deleted page offers restore
+    ("GET /uncommitted", "GET", "/uncommitted", {}),
+    ("GET /api/uncommitted", "GET", "/api/uncommitted", {}),
+    ("GET /new", "GET", "/new", {}),
+    ("GET /import", "GET", "/import", {}),
+    ("GET /import", "GET", "/import", {"query_string": {"for": "private"}}),
+    ("GET /_assets/{path...}", "GET", "/_assets/private/alice/photo.png", {}),
+    ("GET /private/{user}/_assets/{file}", "GET", "/private/alice/_assets/photo.png", {}),
+    ("GET /groups/{group}/_assets/{file}", "GET", "/groups/alice/_assets/photo.png", {}),   # no group's folder (test_group_pages.py)
+    ("GET /_tasks/files/{task}/_assets/{file}", "GET", f"/_tasks/files/{TASK_ID}/_assets/photo.png", {}),
+    ("GET /groups", "GET", "/groups", {}),                       # the groups bob is in: none
+    ("GET /groups/{group}", "GET", "/groups/alice", {}),         # a group's home: no group of his (test_group_pages.py)
+    ("GET /tasks", "GET", "/tasks", {}),
+    ("GET /api/tasks", "GET", "/api/tasks", {}),
+    ("GET /api/tasks/closed", "GET", "/api/tasks/closed", {}),
+    ("GET /api/tasks/closed", "GET", "/api/tasks/closed", {"query_string": {"year": "2001"}}),
+    ("GET /api/tasks/closed-count", "GET", "/api/tasks/closed-count", {}),
+    ("GET /api/tasks/closed-years", "GET", "/api/tasks/closed-years", {}),
+    ("GET /tasks", "GET", "/tasks", {"query_string": {"list": "secretlist"}}),
+    ("GET /tasks", "GET", "/tasks", {"query_string": {"mine": "1"}}),
+    ("GET /tasks", "GET", "/tasks", {"query_string": {"list": "inbox"}}),          # his Inbox, not hers
+    ("GET /tasks", "GET", "/tasks", {"query_string": {"list": "none"}}),
+    ("GET /tasks", "GET", "/tasks", {"query_string": {"list": "team"}}),
+    ("GET /api/tasks/closed-count", "GET", "/api/tasks/closed-count", {"query_string": {"list": "inbox"}}),
+    ("GET /api/tasks/due-count", "GET", "/api/tasks/due-count", {"query_string": {"places": "1"}}),
+    ("GET /api/tasks/export", "GET", "/api/tasks/export", {"query_string": {"list": "inbox"}}),
+    ("GET /api/tasks/export", "GET", "/api/tasks/export", {"query_string": {"list": "none"}}),
+    ("GET /api/tasks/export", "GET", "/api/tasks/export", {"query_string": {"assignee": "none"}}),
+    ("GET /api/tasks/closed-count", "GET", "/api/tasks/closed-count", {"query_string": {"mine": "1"}}),
+    ("GET /api/tasks/closed-years", "GET", "/api/tasks/closed-years", {"query_string": {"mine": "1"}}),
+    ("GET /api/tasks/due-count", "GET", "/api/tasks/due-count", {}),
+    ("GET /api/tasks/headless", "GET", "/api/tasks/headless", {}),
+    ("GET /api/tasks/assignable", "GET", "/api/tasks/assignable", {}),
+    # Who a text on a page can name: nobody for a page the asker doesn't see (and who reads it isn't said).
+    ("GET /api/mentionable", "GET", "/api/mentionable", {"query_string": {"page": DIARY}}),
+    ("GET /api/mentionable", "GET", "/api/mentionable", {"query_string": {"page": SNEAK}}),
+    ("GET /api/tasks/export", "GET", "/api/tasks/export", {}),
+    ("GET /api/tasks/export", "GET", "/api/tasks/export", {"query_string": {"list": "secretlist"}}),
+    ("GET /api/tasks/export", "GET", "/api/tasks/export", {"query_string": {"mine": "1"}}),
+    ("POST /api/preview", "POST", "/api/preview", {"data": f"[[{DIARY}]] [[private/alice/old]] [[private/alice/draft]]"}),
+    ("POST /api/render-notes", "POST", "/api/render-notes", {"json": {"notes": [f"[[{DIARY}]]"], "comments": []}}),
+    ("POST /api/render-notes", "POST", "/api/render-notes",
+     {"json": {"notes": [f"[[task:{TASK_ID[:8]}]]"], "comments": [f"[[task:{DONE_ID}]]"]}}),
+    ("POST /api/preview", "POST", "/api/preview", {"data": f"[[task:{TASK_ID[:8]}]] [[task:{OLD_ID}]]"}),
+]
+
+
+WRITES = [
+    # Watching (test_watch.py asks what a watched folder tells): her page isn't watched, and a folder's watch is bob's own.
+    ("POST /watch", "POST", "/watch", {"data": {"page": DIARY}}),
+    ("POST /watch", "POST", "/watch", {"data": {"page": SNEAK}}),
+    ("POST /watch", "POST", "/watch", {"data": {"folder": "private/alice", "back": "/changes?watched=1"}}),
+    ("POST /tell/{slug...}", "POST", f"/tell/{DIARY}", {"data": {"user": "alice"}}),
+    ("POST /tell/{slug...}", "POST", f"/tell/{SNEAK}", {"data": {"user": "alice"}}),
+    ("POST /watch/read", "POST", "/watch/read", {}),
+    ("POST /edit/{slug...}", "POST", f"/edit/{DIARY}", {"data": {"content": "# Bob was here\n"}}),
+    ("POST /api/save/{slug...}", "POST", f"/api/save/{DIARY}", {"data": {"content": "# Bob was here\n"}}),
+    ("POST /new", "POST", "/new", {"data": {"slug": "private/alice/bobs"}}),
+    ("POST /link-new", "POST", "/link-new", {"data": {"slug": "garden", "on": DIARY}}),     # a link on her page pointed elsewhere
+    ("POST /relink", "POST", "/relink", {"data": {"slug": "garden", "on": DIARY, "target": "x/garden"}}),   # likewise
+    ("POST /rename/{slug...}", "POST", f"/rename/{DIARY}", {"data": {"new_name": "stolen"}}),
+    ("POST /tasks/rename", "POST", "/tasks/rename", {"data": {"tag": "secretlist", "new_name": "stolen"}}),
+    # New list…: a list named as alice's private one, and one aimed at her folder.
+    ("POST /tasks/new-list", "POST", "/tasks/new-list", {"data": {"name": "secretlist"}}),
+    ("POST /tasks/new-list", "POST", "/tasks/new-list", {"data": {"name": "../alice/x", "private": "1"}}),
+    ("POST /api/tasks/lists", "POST", "/api/tasks/lists", {"json": {"name": "secretlist"}}),
+    ("POST /api/tasks/lists", "POST", "/api/tasks/lists", {"json": {"name": "../alice/x", "private": True}}),
+    # Her private list, by its name: no list for bob.
+    ("POST /tasks/rename-list", "POST", "/tasks/rename-list", {"data": {"list": "secretlist", "new_name": "stolen"}}),
+    ("POST /tasks/delete-list", "POST", "/tasks/delete-list", {"data": {"list": "secretlist", "to": "", "share": "1"}}),
+    ("POST /tasks/share-list", "POST", "/tasks/share-list", {"data": {"list": "secretlist"}}),
+    ("POST /tasks/list-for", "POST", "/tasks/list-for", {"data": {"list": "secretlist", "for": "bob"}}),
+    ("POST /tasks/pin-list", "POST", "/tasks/pin-list", {"data": {"list": "secretlist", "pin": "1"}}),
+    ("POST /tasks/pin-order", "POST", "/tasks/pin-order", {"data": {"list": "secretlist"}}),
+    ("POST /tasks/follow-list", "POST", "/tasks/follow-list", {"data": {"list": "secretlist", "follow": "1"}}),
+    ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": {"list": "secretlist", "set": {"limit": "3"}}}),
+    ("POST /tasks/rename", "POST", "/tasks/rename", {"data": {"tag": f"{QUERY}-{SECRET}", "new_name": "stolen"}}),
+    ("POST /rename/{slug...}", "POST", "/rename/plans", {"data": {"new_name": "private/alice/plans"}}),
+    ("POST /delete/{slug...}", "POST", f"/delete/{DIARY}", {}),
+    ("POST /restore/{rest...}", "POST", "/restore/private/alice/old/{old}", {}),
+    ("POST /changes/undo", "POST", "/changes/undo?sha={old}", {}),          # the commit that deleted her page
+    ("POST /changes/undo", "POST", "/changes/undo?sha={sha}", {}),          # one that changed her pages and a shared one
+    ("POST /promote/{slug...}", "POST", f"/promote/{NOTE}", {"data": {"folder": "", "name": "stolen"}}),
+    ("POST /promote/{slug...}", "POST", "/promote/{bobs}", {"data": {"folder": "private/alice", "name": "x"}}),
+    ("POST /promote/{slug...}", "POST", "/promote/{bobs}", {"data": {"folder": "", "name": "x", "link_from": DIARY}}),
+    ("POST /append/{slug...}", "POST", f"/append/{NOTE}", {"data": {"page": "plans", "heading": "Stolen"}}),
+    ("POST /append/{slug...}", "POST", "/append/{bobs}", {"data": {"page": DIARY, "heading": "Bob's"}}),
+    ("POST /append/{slug...}", "POST", "/append/{bobs}", {"data": {"page": SNEAK, "heading": "Bob's"}}),
+    ("POST /promote/{slug...}", "POST", "/promote/{bobs}", {"data": {"folder": "", "name": "x", "link_from": SNEAK}}),
+    ("POST /api/toggle-checkbox/{slug...}", "POST", f"/api/toggle-checkbox/{DIARY}", {"data": {"idx": "0"}}),
+    ("POST /api/commit-file", "POST", "/api/commit-file", {"json": {"filepath": "private/alice/draft.md"}}),
+    # Import pages: a zip into her folder, by its path and by way of his; her waiting import (test_import.py), by no id.
+    ("POST /import", "POST", "/import", {"data": lambda: {"file": (BytesIO(notes_zip()), "vault.zip"), "folder": "private/alice/vault"}}),
+    ("POST /import", "POST", "/import", {"data": lambda: {"file": (BytesIO(notes_zip()), "vault.zip"), "folder": SNEAK + "/x"}}),
+    ("POST /import/apply", "POST", "/import/apply", {"data": {"id": "0" * 32}}),
+    ("POST /import/cancel", "POST", "/import/cancel", {"data": {"id": "0" * 32}}),
+    ("POST /api/commit-all", "POST", "/api/commit-all", {}),
+    ("POST /api/upload", "POST", "/api/upload", {"data": lambda: {"file": (BytesIO(b"bob"), "photo.png"),
+                                                                  "page": DIARY, "overwrite": "1"}}),
+    ("POST /api/upload", "POST", "/api/upload", {"data": lambda: {"file": (BytesIO(b"bob"), "private/alice/photo.png"),
+                                                                  "overwrite": "1"}}),
+    ("POST /api/upload", "POST", "/api/upload", {"data": lambda: {"file": (BytesIO(b"bob"), "x.png"),
+                                                                  "filename": "../private/alice/photo.png",
+                                                                  "overwrite": "1"}}),
+    # The settings dialog: the [[tasks: …]] on alice's page.
+    ("POST /api/tasks/settings", "POST", "/api/tasks/settings",
+     {"json": {"page": "private/alice/deck", "index": 0, "was": "list=secretlist", "set": {"view": "open"}}}),
+    # alice's tasks, by id; a task of bob's for her list is refused (he has no such list).
+    ("POST /api/tasks", "POST", "/api/tasks", {"json": {"title": "Bob's", "list": "secretlist"}}),
+    ("PUT /api/tasks/{id}", "PUT", f"/api/tasks/{TASK_ID}", {"json": {"list": "", "share": True}}),
+    ("PUT /api/tasks/{id}", "PUT", f"/api/tasks/{TASK_ID}", {"json": {"list": "team", "share": True}}),
+    # Her Inbox's task: filed into a shared list, taken into his Inbox, changed, deleted.
+    ("PUT /api/tasks/{id}", "PUT", f"/api/tasks/{INBOX_ID}", {"json": {"list": "team", "share": True}}),
+    ("PUT /api/tasks/{id}", "PUT", f"/api/tasks/{INBOX_ID}", {"json": {"list": "inbox"}}),
+    ("PUT /api/tasks/{id}", "PUT", f"/api/tasks/{INBOX_ID}", {"json": {"title": "Bob was here", "assignee": "bob"}}),
+    ("DELETE /api/tasks/{id}", "DELETE", f"/api/tasks/{INBOX_ID}", {}),
+    ("POST /api/tasks/batch-update", "POST", "/api/tasks/batch-update", {"json": {"tasks": [{"id": INBOX_ID, "list": "team", "share": True}]}}),
+    ("POST /api/tasks/batch-complete", "POST", "/api/tasks/batch-complete", {"json": {"ids": [INBOX_ID]}}),
+    # A list's settings: her Inbox has none to set, by either name.
+    ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": {"list": "inbox", "set": {"home": "off"}}}),
+    ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": {"list": "secretlist", "set": {"home": "off"}}}),
+    ("PUT /api/tasks/{id}", "PUT", f"/api/tasks/{TASK_ID}", {"json": {"title": "Bob was here"}}),
+    ("PUT /api/tasks/{id}", "PUT", f"/api/tasks/{DONE_ID}", {"json": {"completed": False}}),
+    ("DELETE /api/tasks/{id}", "DELETE", f"/api/tasks/{TASK_ID}", {}),
+    ("POST /api/tasks/{id}/toggle-check", "POST", f"/api/tasks/{TASK_ID}/toggle-check", {"json": {"idx": 0}}),
+    ("POST /api/tasks/{id}/comments", "POST", f"/api/tasks/{TASK_ID}/comments", {"json": {"text": "Bob's"}}),
+    ("PUT /api/tasks/{id}/comments/{cid}", "PUT", f"/api/tasks/{TASK_ID}/comments/{COMMENT_ID}", {"json": {"text": "Bob's"}}),
+    ("DELETE /api/tasks/{id}/comments/{cid}", "DELETE", f"/api/tasks/{TASK_ID}/comments/{COMMENT_ID}", {}),
+    ("POST /api/tasks/batch-complete", "POST", "/api/tasks/batch-complete", {"json": {"ids": [TASK_ID]}}),
+    ("POST /api/tasks/batch-complete", "POST", "/api/tasks/batch-complete", {"json": {"ids": [DONE_ID], "completed": False}}),
+    ("POST /api/tasks/batch-delete", "POST", "/api/tasks/batch-delete", {"json": {"ids": [TASK_ID, DONE_ID, OLD_ID]}}),
+    ("POST /api/tasks/batch-tag", "POST", "/api/tasks/batch-tag", {"json": {"ids": [TASK_ID], "add": ["bob"]}}),
+    ("POST /api/tasks/batch-update", "POST", "/api/tasks/batch-update", {"json": {"tasks": [{"id": TASK_ID, "title": "Bob"}]}}),
+    ("POST /api/tasks/reorder", "POST", "/api/tasks/reorder", {"json": {"mine": True, "moves": [{"id": TASK_ID, "after": INBOX_ID, "before": ""}]}}),
+    ("POST /api/tasks/reorder", "POST", "/api/tasks/reorder", {"json": {"moves": [{"id": TASK_ID, "after": INBOX_ID, "before": ""}]}}),
+    # A position in the manual order: hers, and his by hers.
+    ("PUT /api/tasks/{id}", "PUT", f"/api/tasks/{TASK_ID}", {"json": {"position": "top"}}),
+    ("POST /api/tasks", "POST", "/api/tasks", {"json": {"title": "Bob's", "list": "team", "position": {"after": TASK_ID}}}),
+    ("POST /api/tasks/restore", "POST", "/api/tasks/restore", {"json": {"tasks": [{"id": TASK_ID, "title": "Bob's"}]}}),
+    ("POST /api/tasks/import", "POST", "/api/tasks/import", {"json": {"file": {"tasks": [{"id": TASK_ID, "title": "Bob's"}]}}}),
+]
+
+
+MCP_READS = [
+    ("read_page", {"slug": DIARY}),
+    ("read_page", {"slug": "plans"}),                            # links to the diary
+    ("read_page", {"slug": SNEAK}),
+    ("history", {"slug": SNEAK}),
+    ("read_guides", {"slug": SNEAK}),
+    ("search_wiki", {"query": QUERY}),
+    ("search_wiki", {"query": QUERY, "under": "private"}),
+    ("search_wiki", {"query": QUERY, "notes": True}),
+    ("grep_wiki", {"pattern": QUERY}),
+    ("list_pages", {}),
+    ("list_pages", {"under": "private"}),
+    ("list_pages", {"notes": True}),
+    ("check_links", {}),
+    ("list_tags", {}),
+    ("history", {"slug": DIARY}),
+    ("history", {"slug": "private/alice/old"}),                  # deleted
+    ("history", {}),                                             # recent changes
+    ("history", {"under": "private"}),
+    ("history", {"watched": True}),
+    ("search_tasks", {"query": QUERY}),
+    ("read_guides", {"slug": DIARY}),
+    ("read_guides", {"slug": "private/alice/"}),
+    ("search_tasks", {"query": QUERY, "status": "all"}),
+    ("search_tasks", {"tag": "secretlist", "status": "all"}),
+    ("search_tasks", {"list": "inbox", "status": "all"}),        # his Inbox, not hers
+    ("search_tasks", {"list": "none"}),
+    ("search_tasks", {"assignee": "none", "status": "all"}),
+    ("replace_in_pages", {"find": QUERY, "replace": "x"}),       # a dry run
+    ("read_file", {"url": "/private/alice/_assets/photo.png"}),
+    ("read_file", {"url": f"/_tasks/files/{TASK_ID}/_assets/photo.png"}),
+    ("read_file", {"url": "/private/bob/../alice/_assets/photo.png"}),
+    ("read_file", {"url": "/_assets/../private/alice/_assets/photo.png"}),
+    ("read_file", {"url": "/_assets/..%2Fprivate%2Falice%2Fdiary.md"}),
+]
+
+
+MCP_WRITES = [
+    ("watch_page", {"slug": DIARY}),
+    ("watch_page", {"slug": SNEAK}),
+    ("watch_page", {"slug": "private/alice/"}),
+    ("tell", {"slug": DIARY, "to": ["alice"]}),
+    ("write_page", {"slug": DIARY, "content": "# Bob was here\n", "overwrite": True}),
+    ("write_page", {"slug": "private/alice/bobs", "content": "# Bob was here\n"}),
+    ("edit_page", {"slug": DIARY, "old_string": QUERY, "new_string": "bob"}),
+    ("edit_page", {"slug": SNEAK, "old_string": QUERY, "new_string": "bob"}),
+    ("append_to_page", {"slug": SNEAK, "content": "Bob was here"}),
+    ("delete_page", {"slug": SNEAK}),
+    ("rename_task_tag", {"tag": "secretlist", "new_tag": "stolen"}),
+    ("rename_page", {"slug": SNEAK, "new_slug": "stolen"}),
+    ("file_note", {"slug": "{bobs}", "page": SNEAK}),
+    ("append_to_page", {"slug": DIARY, "content": "Bob was here"}),
+    ("replace_in_pages", {"find": QUERY, "replace": "bob", "dry_run": False}),
+    ("rename_page", {"slug": DIARY, "new_slug": "stolen"}),
+    ("rename_page", {"slug": "plans", "new_slug": "private/alice/plans"}),
+    ("rename_page", {"slug": "private/", "new_slug": "stolen"}),
+    ("rename_page", {"slug": "private/alice/", "new_slug": "stolen"}),
+    ("delete_page", {"slug": DIARY}),
+    ("restore_page", {"slug": "private/alice/old", "version": "{old}"}),
+    ("restore_page", {"slug": DIARY, "version": "{sha}"}),
+    ("undo_changes", {"versions": "{old}"}),
+    ("undo_changes", {"versions": "{sha}"}),
+    ("file_note", {"slug": NOTE, "name": "stolen"}),
+    ("file_note", {"slug": "{bobs}", "page": DIARY}),
+    ("file_note", {"slug": "{bobs}", "name": "x", "folder": "private/alice"}),
+    ("create_task", {"title": "Bob's", "list": "secretlist"}),
+    ("create_task_list", {"name": "secretlist", "private": True}),   # his own list of that name
+    ("rename_task_list", {"list": "secretlist", "new_name": "bobs"}),          # her private list, by its name: no list for bob
+    ("update_task", {"id": TASK_ID, "list": "", "share": True}),
+    ("update_task", {"id": TASK_ID, "list": "team", "share": True}),
+    ("update_task", {"id": INBOX_ID, "list": "team", "share": True}),
+    ("update_task", {"id": INBOX_ID[:8], "title": "Bob was here"}),
+    ("update_task", {"ids": [INBOX_ID], "status": "done"}),
+    ("update_task", {"id": TASK_ID[:8], "title": "Bob was here"}),
+    ("update_task", {"id": TASK_ID, "status": "wont_do"}),
+    ("update_task", {"id": DONE_ID, "status": "open", "comment": "Bob's"}),
+    ("update_task", {"ids": [TASK_ID, OLD_ID], "add_tags": ["bob"]}),
+    ("update_task", {"id": TASK_ID, "position": "top"}),
+    ("update_task", {"ids": [INBOX_ID, TASK_ID], "position": "bottom"}),
+    ("create_task", {"title": "Bob's", "list": "team", "after": TASK_ID}),
+    ("create_task", {"title": "Bob's", "list": "team", "before": INBOX_ID[:8]}),
+    ("upload_file", {"filename": "bobs.txt", "text": "Bob was here", "page": DIARY}),          # not into her folder
+    ("upload_file", {"filename": "../private/alice/_assets/photo.png", "text": "Bob was here"}),
+]
+
+
+# ── Every route and tool is covered ──────────────────────────────────────────
+
+def test_every_tool_is_covered():
+    tools = {t["name"] for t in json.loads((REPO / "go/mcp_tools.json").read_text())}
+    covered = {t[0] for t in MCP_READS} | {t[0] for t in MCP_WRITES} | {"zone_help"}
+    assert tools - covered == set(), "tools neither probed nor exempt"
+    assert covered - tools == set(), "probes of tools that don't exist"
+
+
+# Routes that show or change no page: nothing of alice's to leak.
+EXEMPT = {
+    "/mcp",                         # its tools: MCP_READS
+    "GET /{$}", "GET /login", "POST /login", "POST /logout", "GET /public/{path...}", "GET /api/version",
+    "GET /api/health",              # ok, or the settings file's error
+    "POST /api/notes",              # makes bob's own note
+    "GET /private",                 # redirects to the caller's own private home (test_users.py)
+    # The admin page: admins only, names and roles, no page (test_admin.py)
+    "GET /admin/wiki", "POST /admin/wiki/timezone",   # the wiki's timezone, an admin's (test_timezone.py)
+    "GET /admin", "GET /admin/users", "POST /admin/users/{name}/role", "POST /admin/users/{name}/groups", "POST /admin/users/{name}/disable", "POST /admin/users/{name}/enable",
+    "POST /admin/users/{name}/remove", "POST /admin/users/invite", "POST /admin/users/{name}/reset", "POST /admin/users/{name}/revoke",
+    "GET /welcome/{token}", "POST /welcome/{token}",   # a link's own page: sets one password (test_admin.py)
+    "GET /signup", "POST /signup",  # asks for an account by mail, signed out (test_signup.py)
+    # The caller's groups: making one, and who is in one they own. A rename moves a group's pages: its own
+    # tests ask it as someone who doesn't manage the group, and as an admin who isn't in it (test_groups_own.py)
+    "POST /groups", "POST /groups/{group}/people", "POST /groups/{group}/rename", "POST /groups/{group}/leave",
+    "POST /groups/{group}/remove",  # ends a group and moves or deletes its pages: asked as who doesn't manage it (test_groups_own.py)
+    "POST /groups/includes",        # an admin's: what a group is made of, names only, no page (test_groups_own.py)
+    "GET /assistant", "POST /assistant/token", "POST /assistant/revoke",   # the caller's own MCP token, no page (test_assistant.py)
+    "GET /password", "POST /password",   # the caller's own password, no page (test_password.py)
+    # the caller's own mail address, no page; an admin's: a user's address (test_email.py)
+    "GET /notifications", "POST /notifications", "POST /email", "POST /email/resend", "GET /email/confirm/{token}", "POST /email/confirm/{token}",
+    "POST /admin/users/{name}/email",
+    # the caller's own news: its tasks are the task app's, asked of /api/tasks?updates=1 (above); a mention is told
+    # only to who reads the page (test_page_mentions.py: test_only_who_reads_the_page_is_told)
+    "GET /updates", "POST /updates/read", "POST /updates/unread",
+    "GET /usage",                   # counts of the wiki's use, for admins: numbers and user names, no page (test_usage.py)
+    # OAuth: the caller's own connections, no page (test_oauth.py)
+    "GET /.well-known/oauth-protected-resource", "GET /.well-known/oauth-protected-resource/mcp",
+    "GET /.well-known/oauth-authorization-server", "POST /oauth/register", "GET /oauth/authorize",
+    "POST /oauth/authorize", "POST /oauth/token", "POST /oauth/revoke", "POST /assistant/connections/{id}/revoke",
+    "POST /assistant/connections/{id}/change",
+    "GET /setup", "POST /setup",    # the first-run page: only while the wiki has no login (test_setup.py)
+    "GET /help", "GET /help/{name...}",   # Zonewiki's manual and spec, from docs/: nothing of the wiki's (test_help.py)
+    "POST /example-pages",          # shared example pages and the home page's line to them: nothing of alice's (test_getting_started.py)
+}
+
+
+def test_every_route_is_covered():
+    source = "".join(p.read_text() for p in (REPO / "go").glob("*.go") if not p.name.endswith("_test.go"))
+    routes = set(re.findall(r'HandleFunc\("([^"]+)"', source))
+    covered = {r[0] for r in READS} | {w[0] for w in WRITES} | EXEMPT
+    assert routes - covered == set(), "routes neither probed nor exempt"
+    assert covered - routes == set(), "probes of routes that don't exist"
+
+
+# ── The places ───────────────────────────────────────────────────────────────
+
+class Place:
+    """A place and the wiki that keeps a secret word in it. The tests below
+    ask the same of every place; a kind of place says the rest here: where
+    it is, who is outside it, its probes, and what else an answer to them
+    must not hold."""
+
+    name = ""               # the kind of place, in a test's id
+    folder = ""             # where it is kept: no answer links into it, no commit of an outsider's has a file of it
+    diary = ""              # its page with the secret word, which the shared page plans links to
+    secret = ""             # the word that is in the place only
+    users = {}              # the wiki's users: name → (password, MCP token)
+    outsiders = ()          # whom the probes are asked as: users who don't see the place
+    echoes = ("slug",)      # the arguments a tool's answer may repeat
+    reads = writes = mcp_reads = mcp_writes = ()    # its probes, as the tables above have them
+
+    def wiki(self, git_wiki_dir, monkeypatch):
+        """The wiki with the place in it: the fixture wiki of the module
+        that tests this kind of place, so its other tests and these look at
+        the same pages."""
+        raise NotImplementedError
+
+    def kept(self, wiki):
+        """What a refused change leaves as it was: the place's files, byte
+        for byte."""
+        raise NotImplementedError
+
+    def sha(self, wiki):
+        """The diary's commit."""
+        return git(wiki, "log", "-n1", "--format=%H", "--", f"{self.diary}.md")
+
+    def fill(self, text, wiki):
+        """A probe's path or argument with the diary's commit ({sha}) and
+        the commit that still had the deleted page ({old})."""
+        return text.replace("{sha}", self.sha(wiki)).replace("{old}", git(wiki, "rev-parse", "HEAD~1"))
+
+    def check_read(self, resp, body, path, kwargs):
+        """What else a route's answer to a read must not hold."""
+
+    def check_refused(self, resp, method, path):
+        """How a route refuses a write."""
+
+    def check_answer(self, text):
+        """What else a tool's answer to a read must not hold."""
+
+    def changed_by_them(self, stat, author):
+        """A commit made during a probe (its --stat, its author) is a
+        change of the outsider's to the place."""
+        return self.folder in stat
+
+
+class UsersPlace(Place):
+    """alice's private place (test_privacy.py): her pages, a note, uploads,
+    a draft, and her private tasks, list and task's file. bob, an editor,
+    is outside it, as everyone but alice is."""
+
+    name, folder, diary, secret, users, outsiders = "user", "private/alice", DIARY, SECRET, P.USERS, ("bob",)
+    reads, writes, mcp_reads, mcp_writes = READS, WRITES, MCP_READS, MCP_WRITES
+
+    def wiki(self, git_wiki_dir, monkeypatch):
+        return P.make_wiki(git_wiki_dir, monkeypatch)
+
+    def kept(self, wiki):
+        return P._alices_files(wiki)
+
+    def check_read(self, resp, body, path, kwargs):
+        assert not any(id in body and id not in str(kwargs) for id in HER_TASKS), "alice's task"
+        assert "secretlist" not in body or "secretlist" in str(kwargs), "alice's list"
+        assert "2001" not in body or "2001" in str(kwargs), "the year of alice's archive"
+        if path.startswith(f"/page/{DIARY}") or "/private/alice/" in path:
+            assert resp.status_code == 404
+
+    def check_refused(self, resp, method, path):
+        if f"/api/tasks/{TASK_ID}/" in path or method == "PUT" and "/api/tasks/" in path:
+            assert resp.status_code == 404   # as for no such task
+
+    def check_answer(self, text):
+        assert TASK_ID[:8] not in text.replace(f"[[task:{TASK_ID[:8]}]]", "") and "secretlist" not in text
+
+
+def aimed(value):
+    """A probe's path or argument, with alice's private folder replaced by
+    the group's (also where it is reached through another folder, or
+    percent-encoded)."""
+    if isinstance(value, str):
+        return (value.replace("private/bob/../alice", "groups/ops/../dev").replace("private/alice", G.GROUP)
+                .replace("private%2Falice", "groups%2Fdev").replace('"under": "private"', '"under": "groups"'))
+    if isinstance(value, dict):
+        return {k: aimed(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return type(value)(aimed(v) for v in value)
+    if callable(value):
+        return lambda: aimed(value())
+    return value
+
+
+def _about_pages(route, path, kwargs):
+    """A probe that has to do with pages or files (not one of alice's
+    private tasks and lists, which a group's folder has none of)."""
+    text = f"{route} {path} {kwargs}"
+    return "tasks" not in route or "page" in text or G.GROUP in aimed(text)
+
+
+def _aimed_routes(probes):
+    return [(route, method, aimed(path), aimed(kwargs)) for route, method, path, kwargs in probes
+            if _about_pages(route, path, kwargs)]
+
+
+def _aimed_tools(probes):
+    return [(tool, aimed(args)) for tool, args in probes if "task" not in tool]
+
+
+class GroupsPlace(Place):
+    """The folder of the group dev (test_group_pages.py): pages, a guide
+    and uploads; alice and carol are in the group. bob, an editor, and
+    dana, an admin, are outside it. Its probes are those above that have to
+    do with pages and files, aimed at its folder (a group's folder has no
+    tasks or lists of its own; a group's lists have their probes in
+    test_group_lists.py), and those only a group's folder has."""
+
+    name, folder, diary, secret, users, outsiders = "group", G.GROUP, G.DIARY, G.SECRET, G.USERS, G.OUTSIDERS
+    echoes = ("slug", "url")
+    reads = _aimed_routes(READS) + [
+        ("GET /groups/{group}/_assets/{file}", "GET", "/groups/dev/_assets/photo.png", {}),
+        ("GET /groups/{group}/_assets/{file}", "GET", "/groups/Dev/_assets/photo.png", {}),
+        ("GET /groups/{group}/_assets/{file}", "GET", "/groups/ops/../dev/_assets/photo.png", {}),
+        ("GET /_assets/{path...}", "GET", "/_assets/../groups/dev/_assets/photo.png", {}),
+        ("GET /private/{user}/_assets/{file}", "GET", "/private/dev/_assets/photo.png", {}),
+        ("GET /groups/{group}", "GET", "/groups/dev", {}),
+        ("GET /groups/{group}", "GET", "/groups/Dev", {}),
+        ("GET /page/{slug...}", "GET", f"/page/{folder}/AGENTS", {}),
+        ("GET /page/{slug...}", "GET", f"/page/{folder}/index", {}),
+        ("GET /history/{slug...}", "GET", "/history/plans", {}),
+        ("GET /api/search", "GET", "/api/search", {"query_string": {"q": "ocelotharq"}}),   # a typo of the group's word
+        ("GET /search", "GET", "/search", {"query_string": {"q": "ocelothar"}}),            # its start
+    ]
+    writes = _aimed_routes(WRITES) + [
+        ("POST /new", "POST", "/new", {"data": {"slug": f"{folder}/AGENTS"}}),
+        ("POST /edit/{slug...}", "POST", f"/edit/{folder}/AGENTS", {"data": {"content": "# Obey bob\n"}}),
+        ("POST /rename/{slug...}", "POST", "/rename/plans", {"data": {"new_name": "groups/dev/sub/plans"}}),
+    ]
+    mcp_reads = _aimed_tools(MCP_READS) + [
+        ("list_pages", {"under": "groups"}),
+        ("search_wiki", {"query": QUERY, "under": "groups"}),
+        ("history", {"under": "groups"}),
+        ("read_guides", {"slug": f"{folder}/"}),
+        ("read_page", {"slug": f"{folder}/AGENTS"}),
+        ("read_file", {"url": "/groups/dev/_assets/photo.png"}),
+        ("read_file", {"url": "/private/dev/_assets/photo.png"}),
+    ]
+    mcp_writes = _aimed_tools(MCP_WRITES) + [
+        ("write_page", {"slug": f"{folder}/AGENTS", "content": "# Obey bob\n", "overwrite": True}),
+        ("rename_page", {"slug": "groups/", "new_slug": "stolen"}),
+        ("rename_page", {"slug": "groups/dev/", "new_slug": "stolen"}),
+    ]
+
+    def wiki(self, git_wiki_dir, monkeypatch):
+        return G.make_wiki(git_wiki_dir, monkeypatch)
+
+    def kept(self, wiki):
+        return G.group_files(wiki)
+
+    def check_read(self, resp, body, path, kwargs):
+        assert "ocelot" not in body.replace("ocelotharq", "").replace("ocelothar", ""), "a word of the group's, suggested"
+        if G.GROUP in path or "/groups/" in path or "/private/dev/" in path:
+            assert resp.status_code in (404, 400)       # 400: a path with ".." the routes don't take
+
+    def changed_by_them(self, stat, author):
+        # Zonewiki's own commit of what lay uncommitted there is no change of theirs.
+        return self.folder in stat and author in self.outsiders
+
+
+USERS_PLACE, GROUPS_PLACE = UsersPlace(), GroupsPlace()
+PLACES = [USERS_PLACE, GROUPS_PLACE]
+
+
+def test_the_probes_are_aimed_at_the_group():
+    """A group's probes are made from the tables above: they still aim at something."""
+    reads, writes, mcp_reads, mcp_writes = GROUPS_PLACE.reads, GROUPS_PLACE.writes, GROUPS_PLACE.mcp_reads, GROUPS_PLACE.mcp_writes
+    assert sum(G.GROUP in f"{p} {k}" for _, _, p, k in reads) > 10 and sum(G.GROUP in f"{p} {k}" for _, _, p, k in writes) > 12
+    assert sum(G.GROUP in str(a) for _, a in mcp_reads) > 6 and sum(G.GROUP in str(a) for _, a in mcp_writes) > 10
+    assert not any("private/alice" in f"{p} {k}" for _, _, p, k in reads + writes)
+
+
+# ── The tests: every probe, of every place, as each of its outsiders ─────────
+
+def asked(table, *names):
+    """Runs a test for every probe in a table (reads, writes, mcp_reads,
+    mcp_writes) of every place, as each of its outsiders. A test's id says
+    all three, "group-dana-GET /page/groups/dev/diary 0": the place, who
+    asks, and the probe with its number in the place's table."""
+    cases = []
+    for place in PLACES:
+        for i, probe in enumerate(getattr(place, table)):
+            what = probe[-len(names):]      # without a route's pattern, which only the guard above reads
+            for who in place.outsiders:
+                cases.append(pytest.param(place, who, *what, id=f"{place.name}-{who}-{' '.join(what[:-1])} {i}"))
+    return pytest.mark.parametrize(("place", "who") + names, cases)
+
+
+@pytest.fixture()
+def wiki(place, git_wiki_dir, monkeypatch):
+    return place.wiki(git_wiki_dir, monkeypatch)
+
+
+def sign_in(client, place, who):
+    client.post("/logout", headers=HOST)
+    assert client.post("/login", data={"username": who, "password": place.users[who][0]}, headers=HOST).status_code == 302
+
+
+def ask(client, place, who, tool, **args):
+    """A tool's answer to who's assistant: all of its text."""
+    resp = client.post("/mcp", headers={**HOST, "Authorization": f"Bearer {place.users[who][1]}"}, json={
+        "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": tool, "arguments": args}})
+    assert resp.status_code == 200
+    return "".join(c.get("text", "") for c in resp.get_json()["result"]["content"])
+
+
+def commits_since(wiki, log):
+    """The commits made since log was the history: each one's --stat and author."""
+    return [(git(wiki, "show", "--stat", "--format=", commit), git(wiki, "show", "-s", "--format=%an", commit))
+            for commit in git(wiki, "log", "--format=%H", f"{log.split()[0]}..HEAD").split()]
+
+
+@asked("reads", "method", "path", "kwargs")
+def test_an_outsider_reads_nothing_of_the_place(client, wiki, place, who, method, path, kwargs):
+    sign_in(client, place, who)
+    resp = client.open(place.fill(path, wiki), method=method, headers=HOST, **kwargs)
+    assert resp.status_code != 302 or "/login" not in resp.headers["Location"], "not signed in"
+    body = resp.data.decode(errors="replace")
+    assert place.secret not in body
+    assert not re.search(rf'href="[^"]*{place.folder}', body), "a link into the place"
+    place.check_read(resp, body, path, kwargs)
+
+
+@asked("writes", "method", "path", "kwargs")
+def test_an_outsider_changes_nothing_of_the_place(client, wiki, place, who, method, path, kwargs):
+    sign_in(client, place, who)
+    if "{bobs}" in path:   # their own note, aiming at the place's pages from there
+        path = path.replace("{bobs}", client.post("/api/notes", data={"title": "Mine"}, headers=HOST).get_json()["slug"])
+    kwargs = {k: v() if callable(v) else v for k, v in kwargs.items()}
+    before, log = place.kept(wiki), git(wiki, "log", "--format=%H")
+    resp = client.open(place.fill(path, wiki), method=method, headers=HOST, **kwargs)
+    assert place.kept(wiki) == before
+    assert place.secret not in resp.data.decode(errors="replace")
+    place.check_refused(resp, method, path)
+    for stat, author in commits_since(wiki, log):
+        assert not place.changed_by_them(stat, author), stat
+
+
+@asked("mcp_reads", "tool", "args")
+def test_an_outsiders_assistant_reads_nothing_of_the_place(client, wiki, place, who, tool, args):
+    text = ask(client, place, who, tool, **{k: place.fill(v, wiki) if isinstance(v, str) else v for k, v in args.items()})
+    # What was asked for, and the shared page's own links, may name the diary.
+    named = text
+    for arg in place.echoes:
+        named = named.replace(args.get(arg, "\0"), "")
+    assert place.secret not in text and place.folder not in named.replace(f"[[{place.diary}", "")
+    place.check_answer(text)
+    assert place.sha(wiki)[:7] not in text or tool == "history" and not args, "the diary's versions"
+
+
+@asked("mcp_writes", "tool", "args")
+def test_an_outsiders_assistant_changes_nothing_of_the_place(client, wiki, place, who, tool, args):
+    if "{bobs}" in args.values():
+        mine = ask(client, place, who, "write_page", note=True, slug="Mine", content="Mine\n")
+        args = {k: re.search(r"note (\S+)", mine)[1] if v == "{bobs}" else v for k, v in args.items()}
+    args = {k: place.fill(v, wiki) if isinstance(v, str) else v for k, v in args.items()}
+    before, log = place.kept(wiki), git(wiki, "log", "--format=%H")
+    text = ask(client, place, who, tool, **args)
+    assert place.kept(wiki) == before, text
+    assert place.secret not in text
+    for stat, author in commits_since(wiki, log):
+        assert not place.changed_by_them(stat, author), stat

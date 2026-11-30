@@ -3,7 +3,7 @@ a page or a folder and is told when someone else changes it: a count with
 the tasks' counts, the changes in Changes (Only what I watch), a row marked
 new until they look. What they watch is theirs, in .zone/watch/<user>.json:
 no commit, nothing in the page. What a user may not see of it is probed
-here too, and for each new route in test_privacy.py and test_roles.py."""
+here too, and for each new route in test_places.py and test_roles.py."""
 
 import json
 import re

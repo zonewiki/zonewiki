@@ -1401,11 +1401,11 @@ a note,
 an upload,
 her own private list, pinned,
 and private tasks (open, closed, archived; one a shared page refers to with `[[task:…]]`),
-holding a word no response to bob may contain,
-and probes every route and MCP read tool as bob,
+holding a word no response to bob may contain.
+`tests/test_places.py` probes every route and MCP read tool as bob,
 and every write route and MCP write tool (her files and the commits must stay as they were);
 a route Zonewiki registers, and an MCP tool, must be probed or listed as exempt there (`test_every_route_is_covered`, `test_every_tool_is_covered`).
-Further tests there cover what alice does with her own (notes, uploads, a new private page, history, Commit all, private tasks and their defaults); the Go tests in `go/tasklogic_test.go` the per-user task files.
+Further tests in `tests/test_privacy.py` cover what alice does with her own (notes, uploads, a new private page, history, Commit all, private tasks and their defaults); the Go tests in `go/tasklogic_test.go` the per-user task files.
 
 ## Group pages
 
@@ -1510,8 +1510,11 @@ Not a folder whose readers some of its members only are: a group is who it is fo
 
 ### Tests of group pages
 
-`tests/test_group_pages.py` gives the group dev a page (committed, deleted, uncommitted), an upload and a guide holding a word no answer to anyone else may contain, and runs the probes of `tests/test_privacy.py`, aimed at the group's folder, as an editor and as an admin who are not in it: every route and MCP read tool, and every write (the folder's files stay byte for byte).
-A route or tool probed there is probed here; further tests cover its members, a viewer among them, joining and leaving without a restart, a group made of groups, the moves, uploads, the guide, the history and a folder of no group.
+`tests/test_group_pages.py` gives the group dev a page (committed, deleted, uncommitted), an upload and a guide holding a word no answer to anyone else may contain.
+`tests/test_places.py` asks the probes of a user's private place of it too, aimed at the group's folder, as an editor and as an admin who are not in it: every route and MCP read tool, and every write (the folder's files stay byte for byte).
+Of those probes the group's folder takes the ones that have to do with pages and files, and adds its own (its guide, its uploads and home, its folder renamed);
+the probes of alice's private tasks and lists are left out, since a group's folder holds none: a group's lists are probed in `tests/test_group_lists.py`, which has no completeness check.
+Further tests in `tests/test_group_pages.py` cover its members, a viewer among them, joining and leaving without a restart, a group made of groups, the moves, uploads, the guide, the history and a folder of no group.
 `TestGroupFolders` in `go/access_test.go` has the rule's table, `TestAGroupsPagesAreInItsMembersIndexAlone` the search.
 
 ## Who may move a page to other readers

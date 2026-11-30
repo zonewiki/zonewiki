@@ -1,0 +1,508 @@
+package main
+
+import (
+	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"go/types"
+	"path"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+// Who sees and changes what is decided in go/access.go (AGENTS.md, Key
+// Constraints: One permission model). The guards here hold the rest of the
+// package to it: what only access.go should say (may this user write at
+// all, where the kept folders are, which kind a place is, who is in a
+// group) is counted wherever else it is said, function by function, and
+// compared with a list of where it is said today.
+//
+// A list is today's exceptions, not a permission: a use in a function that
+// isn't listed fails, one more in a function that is fails, and so does an
+// entry whose uses are gone or fewer, so a list only gets shorter. Each
+// test's message says what to ask instead.
+//
+// Not watched: a function on a list is itself a door. New code that decides
+// who sees or changes something by calling one (isQuicknote, isPrivateHome,
+// isGroupHome, placeName, mayUndoUpload, uploadOf, mayDiscuss …), or from a
+// value such a function worked out, names nothing that is counted here and
+// passes. So a list is also where a review looks: what is on it answers for
+// what it was written for, and not for a new question.
+//
+// Not seen either, so each of these passes:
+//
+//   - the packages in go/internal/ (the task store files by owner itself:
+//     taskfiles.Store.Dir), the templates and the browser's code;
+//   - a place's folder taken apart as text (strings.HasPrefix(p.folder(), …));
+//   - an owner read as a place's kind (taskfiles.GroupOf, Task.Private,
+//     ListInfo.Group);
+//   - a place made without its kind's name (place{k, n}), from a bare number
+//     (place{kind: 2}), or asked through an interface;
+//   - the settings read past the functions named here (isViewer,
+//     asker.ReadOnly, User.Groups).
+//
+// And of a kept folder's name:
+//
+//   - the bare word in a constant or variable of the code's own;
+//   - a join called through a function value (j := filepath.Join;
+//     j("groups", u));
+//   - the bare word put into a path another way (strings.Join, a
+//     strings.Builder, a []string);
+//   - the folder in the middle of a string, which doesn't start with it
+//     (root + "/private/" + u, "in private/%s", a regular expression).
+//
+// The bare word isn't counted wherever it stands, since it is also a form's
+// field, a key of the settings file and of JSON, and a module's name. A
+// review still has to look.
+//
+// What the lists cost: the kept-folder guard counts a message's text too,
+// when it names a folder, and a listed function that is split or renamed
+// moves its entry. So a number changes with the code now and then, after a
+// look at whether an access decision moved with it.
+
+// A write asks about what it writes: canWrite with the page, canWriteList
+// with the list, which ask who sees its place too. changesNothing and
+// mayWriteTasks say only that the user may write at all.
+func TestAWriteIsAskedWithWhatItWrites(t *testing.T) {
+	today := map[string]int{
+		"changes.go undoOffers":           2, // is Undo offered at all: of pages, of tasks
+		"imports.go importForm":           1, // Import pages, before there is a folder
+		"imports.go importUpload":         1, // the same, before the upload is read
+		"mcpguides.go toolList":           1, // which tools are listed
+		"mcptools.go callMCPTool":         1, // a writing tool, refused before it runs
+		"pageops.go checkImportFolder":    1, // said before canWrite, for its message
+		"pageops.go renameTagOp":          1, // a tag is in no one list
+		"pageops.go undoChangesOp":        1, // an upload's undo, said first of a file they see
+		"private.go privateRoute":         1, // no private home is made for who makes nothing
+		"routes.go apiPagesList":          1, // is Import pages listed
+		"routes.go pageRoutes":            1, // is New page offered
+		"routes.go tasksPage":             2, // the Tasks page's menu and New task
+		"tasklists.go createListOp":       1, // the list isn't there yet
+		"tasklists.go listForWrite":       1, // its message, before canWriteList
+		"tasklists.go pinListOp":          1, // a pin is its user's own
+		"tasklists.go pinOrderOp":         1, // the pins' order likewise
+		"tasklists.go reorderMine":        1, // My tasks' order is its user's own
+		"tasklists.go setMineParams":      1, // My tasks' settings likewise
+		"tasklogic.go init":               1, // handed to the task store, which asks it at every write
+		"tasks.go reorderTasks":           1, // before the tasks are read
+		"tasks.go taskUndoLocked":         1, // before the tasks are read
+		"tasksapi.go apiImport":           1, // before the file's lists are known
+		"tasksembed.go Req.hasInbox":      1, // is the Inbox shown
+		"tasksembed.go buildTasksEmbed":   3, // an embed's menu and whether it writes
+		"tasksembed.go noListHTML":        1, // is making the list offered
+		"tasksembed.go setAllTasksParams": 1, // All tasks is no list
+		"uploads.go apiUpload":            1, // refused before the page is known
+		"uploads.go mayUndoUpload":        1, // beside canSeePath and the upload's place
+		"views.go mayDiscuss":             1, // is Discuss… offered
+		"views.go opensTasksHere":         1, // do linked tasks open in their dialog
+	}
+	s := readSource(t)
+	found := s.outsideAccess(func(n ast.Node) bool { return s.named(n, "changesNothing", "mayWriteTasks") })
+	holdTo(t, found, today, "changesNothing or mayWriteTasks, which ask only whether the user may write at all",
+		"Ask canWrite(user, slug) for a page or canWriteList(user, l) for a list, which ask who sees its place too; "+
+			"what is offered on a page is asked the same way, of the page or list it is offered for.")
+}
+
+// Where the users' and the groups' folders are is the place's to say
+// (place.folder, privateFolder), and whose a path is placeOf's: a path put
+// together from privateDir or groupsDir elsewhere is a second copy of the
+// rule. Also the task store's PrivateDir and GroupsDir, a string that
+// starts with "private/" or "groups/", and the bare word "private" or
+// "groups" where a path is put together from it: handed to path.Join,
+// filepath.Join or fmt.Sprint, Sprintf or Sprintln, or added with +.
+func TestTheKeptFoldersAreBuiltInOnePlace(t *testing.T) {
+	today := map[string]int{
+		"admin.go usersData":             1, // is the user's folder there
+		"admin.go usersPage":             3, // a removed user's folder, a group's folder: there, and named
+		"commands.go userCommand.remove": 1, // a removed user's folder, named
+		"gitstore.go noDeltaForUploads":  2, // git's attributes for the uploads' folders
+		"groups.go groupLinks":           2, // is a group's folder there, and its pages counted
+		"groups.go groupNameTaken":       1, // the history of a group's folder
+		"groups.go groupNameUsed":        1, // the folders in groups/
+		"groups.go groupTakenMsg":        1, // a message
+		"groups.go groupsDone":           1, // a message
+		"groups.go moveGroupFolder":      4, // a group renamed: its folder moved
+		"groups.go removeGroupFolder":    1, // a group ended: its folder
+		"groups.go removeGroupOp":        2, // the same
+		"groups.go renameGroupOp":        5, // a group renamed: both folders, a log line
+		"groups.go strayGroupNames":      1, // folders in groups/ of no group
+		"imports.go importFolder":        2, // an import for a group goes into its folder
+		"mcpargs.go notYours":            5, // a message
+		"mcpfiles.go privateUploadRE":    1, // an upload's URL
+		"mcpguides.go groupsNote":        2, // an assistant's instructions
+		"merge.go commitOthersDrafts":    3, // what lies uncommitted in the kept folders, a commit message
+		"pages.go notYoursFolder":        1, // a message's case
+		"pages.go pageFolders":           2, // the folders of the user's groups, there or not yet
+		"private.go groupHomeSlug":       1, // a group's home page
+		"private.go ownUploadRE":         1, // an upload's link in a text
+		"private.go sharedNewOffer":      1, // a new page for a group
+		"quicknotes.go isQuicknote":      1, // a note's name
+		"quicknotes.go quicknoteRE":      1, // the same
+		"routes.go createPage":           2, // a new page for a group goes into its folder
+		"server.go main":                 6, // the start's warnings
+		"signup.go userNameHasHistory":   2, // a name's folder, there or in the history
+		"tasklogic.go init":              4, // told to the task store
+		"tasksetup.go noteTaskCommit":    1, // a private task file in a commit
+		"uploads.go serveGroupUpload":    1, // the route's group as a path
+		"uploads.go spacedUploadRE":      1, // an upload's link in a text
+		"views.go buildBreadcrumb":       1, // a group's home, linked
+		"views.go moduleLinks":           1, // the same
+	}
+	s := readSource(t)
+	parts := map[ast.Expr]bool{} // what a path is put together from: seen before its literals are
+	found := s.outsideAccess(func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.CallExpr:
+			if s.imported(x.Fun, "path", "Join") || s.imported(x.Fun, "path/filepath", "Join") || s.imported(x.Fun, "fmt", "Sprint", "Sprintf", "Sprintln") {
+				for _, arg := range x.Args {
+					parts[ast.Unparen(arg)] = true
+				}
+			}
+		case *ast.BinaryExpr:
+			if x.Op == token.ADD {
+				parts[ast.Unparen(x.X)], parts[ast.Unparen(x.Y)] = true, true
+			}
+		case *ast.AssignStmt:
+			if x.Tok == token.ADD_ASSIGN {
+				parts[ast.Unparen(x.Rhs[0])] = true
+			}
+		case *ast.BasicLit:
+			v, err := strconv.Unquote(x.Value)
+			if x.Kind != token.STRING || err != nil {
+				return false
+			}
+			return strings.HasPrefix(v, privateDir+"/") || strings.HasPrefix(v, groupsDir+"/") ||
+				parts[x] && (v == privateDir || v == groupsDir)
+		case *ast.Ident:
+			// The task store's fields, by their names: they are another package's.
+			return x.Name == "PrivateDir" || x.Name == "GroupsDir" || s.named(n, "privateDir", "groupsDir", "keptDirs")
+		}
+		return false
+	})
+	holdTo(t, found, today, "privateDir, groupsDir or keptDirs (or a path spelled out), from which a kept folder is put together",
+		"Ask the place: placeOf(path) for whose a path is, place.folder() or privateFolder(user) for where a place keeps its pages; "+
+			"what is missing is a function in access.go, beside them.")
+}
+
+// Which kind a place is (a user's, a group's, everyone's, no one's, a
+// task's) and whose, is asked in access.go: elsewhere the place answers
+// (shared, own, sees, theirs, within, folder), so a kind added or changed
+// is changed in one file.
+func TestAPlacesKindIsNamedInOnePlace(t *testing.T) {
+	today := map[string]int{
+		"mcpargs.go pageSeenBy":             6, // read_page's "seen by"
+		"mcpfiles.go uploadFile":            1, // the folder an upload's URL names is the place's own
+		"mcpfiles.go whoOpens":              6, // who opens a file, in words
+		"merge.go commitOthersDrafts":       5, // whose the uncommitted files are
+		"pageops.go checkImportFolder":      3, // a place's home page
+		"pageops.go checkTagRename":         4, // a tag in a page only its user sees
+		"pageops.go importHome":             3, // a place's home page
+		"pages.go folderChoices":            7, // the folders offered, a place's first
+		"pages.go placeWho":                 6, // who sees a place, in words
+		"private.go groupRoute":             1, // a group's home
+		"private.go groupTitle":             2, // a group's page's title
+		"private.go isGroupHome":            1, // a group's home
+		"private.go isPrivateHome":          1, // a user's home
+		"private.go newFrom":                1, // a new page's place, in a link
+		"private.go placeMark":              5, // a page's mark (🔒, 👥)
+		"private.go shareTargets":           1, // the groups a page can go to
+		"private.go shareUploads":           2, // uploads moved with a page
+		"quicknotes.go isQuicknote":         1, // a note is in a user's folder
+		"render.go wikilinker":              1, // a link's mark
+		"retrieval.go indexCache.placePath": 4, // a group's index files, by its name
+		"retrieval.go indexCache.sweep":     1, // the same
+		"retrieval.go placeName":            5, // a place as the search names it
+		"retrieval.go resultMeta":           7, // a result's mark and folder
+		"retrieval.go taskRefsAsTitles":     1, // a private page's user, for the tasks it names
+		"routes.go apiPagesList":            2, // the page list's marks
+		"routes.go viewPage":                2, // a page view's marks
+		"tasklists.go renameListOp":         1, // whose pages a list's rename rewrites
+		"uploads.go serveGroupUpload":       3, // a group's upload, by its route
+		"uploads.go servePrivateUpload":     2, // a user's upload, by its route
+		"uploads.go uploadOf":               4, // no upload is a task's place's or no one's
+		"views.go buildBreadcrumb":          4, // a group's crumb
+		"views.go currentModule":            2, // Groups, on a group's page
+		"views.go mayDiscuss":               2, // no Discuss… on a private page
+		"views.go pageMenu":                 4, // the page menu's Share…
+	}
+	s := readSource(t)
+	found := s.outsideAccess(func(n ast.Node) bool {
+		return s.named(n, "ofUser", "ofGroup", "ofEveryone", "ofNoOne", "ofTask") || s.of(n, "place", "kind", "name", "user", "group")
+	})
+	holdTo(t, found, today, "a place's kind (ofUser, ofGroup …, p.kind) or whose it is (p.name, p.user(), p.group())",
+		"Ask the place what the code wants to know (shared, own, sees, theirs, within, folder); "+
+			"what no method answers yet becomes a method of place in access.go, never a switch on its kind elsewhere.")
+}
+
+// Who is in a group is asked of a place (place.sees, and so canSee,
+// canSeeTask, canSeeList): inGroup and groupsFor, which answer for an
+// asker, and the settings' own memberOf, groupsOf, groupIn and groupMembers
+// are counted here wherever they are asked outside access.go.
+// TestWhatIsTheirsIsAskedInOnePlace (asker_test.go) holds the narrower rule
+// with fewer exceptions: the settings are never asked with an asker's name.
+func TestMembershipIsAskedInOnePlace(t *testing.T) {
+	today := map[string]int{
+		"commands.go groupLine":          1, // zonewiki group list
+		"commands.go leftGroup":          2, // who a change to a group takes out, said by the command
+		"groups.go groupKept":            1, // the lists named to who ends a group
+		"groups.go groupLinks":           3, // the Groups page: who is in which
+		"groups.go groupsDone":           2, // the Groups page's messages
+		"groups.go groupsRoute":          1, // the same, after leaving
+		"groups.go showGroups":           1, // the Groups page: the user's own first
+		"imports.go importFor":           1, // an import for a group of the user's
+		"imports.go showImport":          1, // the groups Import pages offers
+		"mcpargs.go notYours":            1, // a message naming the user's groups
+		"mcpguides.go groupsNote":        1, // an assistant's instructions
+		"oauth.go chooseReach":           1, // the groups a connection can be given
+		"pages.go pageFolders":           1, // the folders of the user's groups
+		"private.go groupWho":            1, // a group's members, in words
+		"private.go shareTargets":        2, // the groups a page can go to, and who is in them
+		"private.go sharedNewOffer":      1, // a new page for a group of the user's
+		"routes.go createPage":           1, // the same
+		"routes.go pageRoutes":           1, // the groups New page offers
+		"routes.go tasksPage":            1, // the groups New list… offers
+		"tasklists.go cleanGroup":        1, // a list for a group of the user's
+		"tasklists.go listRegistries":    1, // the lists of the user's groups
+		"tasklogic.go taskGroups":        1, // the owners whose tasks the store reads
+		"tell.go tellables":              2, // who can be told: the people of the user's groups
+		"users.go Settings.groupMembers": 1, // how the settings work it out
+		"users.go Settings.memberOf":     1, // the same
+		"views.go moduleLinks":           1, // the Groups module's link
+		"views.go page":                  1, // the groups every page's layout knows
+	}
+	s := readSource(t)
+	found := s.outsideAccess(func(n ast.Node) bool {
+		return s.named(n, "inGroup", "groupsFor") || s.of(n, "Settings", "memberOf", "groupsOf", "groupIn", "groupMembers")
+	})
+	holdTo(t, found, today, "who is in a group (inGroup, groupsFor, or the settings' memberOf, groupsOf, groupIn, groupMembers)",
+		"Ask the place: placeOf(slug).sees(user), canSee, canSeeTask or canSeeList for one thing, listMembers for a list's people; "+
+			"what is missing is a function in access.go, which takes the asker (never the settings with an asker's name).")
+}
+
+// holdTo: what was found outside access.go is what the list says, function
+// by function: no use the list doesn't have, and no entry the source
+// doesn't have any more.
+func holdTo(t *testing.T, found map[string][]string, today map[string]int, what, instead string) {
+	t.Helper()
+	wheres := make([]string, 0, len(found)+len(today))
+	for where := range found {
+		wheres = append(wheres, where)
+	}
+	for where := range today {
+		if found[where] == nil {
+			wheres = append(wheres, where)
+		}
+	}
+	slices.Sort(wheres)
+	for _, where := range wheres {
+		at, listed := found[where], today[where]
+		switch {
+		case listed == 0:
+			t.Errorf("%s: %s, outside access.go, in a function that isn't among today's exceptions (%s).\n%s",
+				where, what, strings.Join(at, ", "), instead)
+		case len(at) > listed:
+			t.Errorf("%s: %d times %s, where today's exceptions have %d (%s): one that is new.\n%s",
+				where, len(at), what, listed, strings.Join(at, ", "), instead)
+		case len(at) < listed:
+			t.Errorf("%s: listed here with %d, and the source has %d now: %s. The list only gets shorter: "+
+				"lower the number, or take the entry out when none is left.", where, listed, len(at), what)
+		}
+	}
+}
+
+// source: the package's source but its tests, parsed and its names resolved
+// (go/types), so that a guard asks what a name is, not how it is spelled:
+// p.kind of a place, not the kind of a refusal; privateDir the constant, not
+// a variable someone called so.
+type source struct {
+	fset  *token.FileSet
+	files map[string]*ast.File
+	info  *types.Info
+	pkg   *types.Package
+}
+
+// noImports: every import as an empty package. The guards ask about names
+// of this package alone, so what the others hold stays unknown here (and
+// what is made from it has no type: source.of says how that is read).
+type noImports struct{}
+
+func (noImports) Import(p string) (*types.Package, error) {
+	pkg := types.NewPackage(p, path.Base(p))
+	pkg.MarkComplete()
+	return pkg, nil
+}
+
+func readSource(t *testing.T) *source {
+	t.Helper()
+	s := &source{fset: token.NewFileSet(), files: map[string]*ast.File{}, info: &types.Info{
+		Uses: map[*ast.Ident]types.Object{}, Selections: map[*ast.SelectorExpr]*types.Selection{}}}
+	names, _ := filepath.Glob("*.go")
+	var files []*ast.File
+	for _, name := range names {
+		if strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		f, err := parser.ParseFile(s.fset, name, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.files[name] = f
+		files = append(files, f)
+	}
+	// Its errors are the other packages' names, which noImports doesn't have.
+	conf := types.Config{Importer: noImports{}, Error: func(error) {}}
+	s.pkg, _ = conf.Check("main", s.fset, files, s.info)
+	if s.pkg == nil || s.pkg.Scope().Lookup("placeOf") == nil || s.member("place", "kind") == nil || s.member("Settings", "memberOf") == nil {
+		t.Fatal("the package's names weren't resolved: the guards would pass whatever the source says")
+	}
+	return s
+}
+
+// named: n is one of the package's own names (a function, constant or
+// variable declared at its top), used.
+func (s *source) named(n ast.Node, names ...string) bool {
+	id, ok := n.(*ast.Ident)
+	if !ok || !slices.Contains(names, id.Name) {
+		return false
+	}
+	obj := s.info.Uses[id]
+	return obj != nil && obj.Parent() == s.pkg.Scope()
+}
+
+// of: n is x.name, with name one of names and what it selects typ's own
+// field or method of that name. It is asked of what is selected, not of
+// x's type, so a member reached through a struct that embeds typ, a pointer
+// or another name of the type (type loc = place) is typ's too. Where
+// nothing is known of x here (it is made from another package's), x.name
+// counts as well: better a use to look at than one passed over.
+func (s *source) of(n ast.Node, typ string, names ...string) bool {
+	sel, ok := n.(*ast.SelectorExpr)
+	if !ok || !slices.Contains(names, sel.Sel.Name) {
+		return false
+	}
+	if selected := s.info.Selections[sel]; selected != nil {
+		return selected.Obj() == s.member(typ, sel.Sel.Name)
+	}
+	if id, ok := sel.X.(*ast.Ident); ok {
+		if _, imported := s.info.Uses[id].(*types.PkgName); imported {
+			return false // another package's name: taskfiles.GroupOf
+		}
+	}
+	return true
+}
+
+// member: the field or method name of the package's type typ (nil when it
+// has none).
+func (s *source) member(typ, name string) types.Object {
+	tn, ok := s.pkg.Scope().Lookup(typ).(*types.TypeName)
+	if !ok {
+		return nil
+	}
+	obj, _, _ := types.LookupFieldOrMethod(tn.Type(), true, s.pkg, name)
+	return obj
+}
+
+// imported: fun is one of names of the package imported from path
+// (filepath.Join).
+func (s *source) imported(fun ast.Expr, path string, names ...string) bool {
+	sel, ok := fun.(*ast.SelectorExpr)
+	if !ok || !slices.Contains(names, sel.Sel.Name) {
+		return false
+	}
+	id, _ := sel.X.(*ast.Ident)
+	pkg, ok := s.info.Uses[id].(*types.PkgName)
+	return ok && pkg.Imported().Path() == path
+}
+
+// outsideAccess: where the source outside access.go has what is asks for:
+// "file.go function" (a method as "type.method"; a constant, variable or
+// type declared at the top of a file by its name) to each position there.
+// Declarations of one name in a file add up under that name.
+func (s *source) outsideAccess(is func(ast.Node) bool) map[string][]string {
+	found := map[string][]string{}
+	for name, f := range s.files {
+		if name == "access.go" {
+			continue
+		}
+		for _, d := range f.Decls {
+			for _, decl := range declared(d) {
+				where := name + " " + decl.name
+				ast.Inspect(decl.node, func(n ast.Node) bool {
+					if n != nil && is(n) {
+						p := s.fset.Position(n.Pos())
+						found[where] = append(found[where], fmt.Sprintf("%s:%d", p.Filename, p.Line))
+					}
+					return true
+				})
+			}
+		}
+	}
+	return found
+}
+
+// declared: what a declaration at the top of a file declares, by name: a
+// function (a method as "type.method", also of a type with parameters), or
+// each constant, variable and type, with all that is written in it (a
+// variable's function, a struct's fields). That is all a file has but its
+// imports, which name packages, not folders. Every declaration is handed
+// back, each once and whole: two of one name in a file (its init functions,
+// variables called _, in one block or apart) come as two, which
+// outsideAccess counts together as one entry; one that names several
+// (var a, b = …) comes under its first name.
+func declared(d ast.Decl) []declaration {
+	var out []declaration
+	switch x := d.(type) {
+	case *ast.FuncDecl:
+		name := x.Name.Name
+		if x.Recv != nil && len(x.Recv.List) == 1 {
+			name = receiver(x.Recv.List[0].Type) + "." + name
+		}
+		out = append(out, declaration{name, x})
+	case *ast.GenDecl:
+		for _, spec := range x.Specs {
+			switch sp := spec.(type) {
+			case *ast.ValueSpec:
+				out = append(out, declaration{sp.Names[0].Name, sp})
+			case *ast.TypeSpec:
+				out = append(out, declaration{sp.Name.Name, sp})
+			case *ast.ImportSpec:
+			default:
+				panic(fmt.Sprintf("a declaration the guards don't read: %T", spec))
+			}
+		}
+	default:
+		panic(fmt.Sprintf("a declaration the guards don't read: %T", d))
+	}
+	return out
+}
+
+// declaration: a name declared at the top of a file and all of what
+// declares it.
+type declaration struct {
+	name string
+	node ast.Node
+}
+
+// receiver: the name of a method's type: T of T, *T, T[K] and *T[K, V].
+func receiver(t ast.Expr) string {
+	for {
+		switch x := t.(type) {
+		case *ast.StarExpr:
+			t = x.X
+		case *ast.ParenExpr:
+			t = x.X
+		case *ast.IndexExpr:
+			t = x.X
+		case *ast.IndexListExpr:
+			t = x.X
+		case *ast.Ident:
+			return x.Name
+		default:
+			panic(fmt.Sprintf("a receiver the guards don't read: %T", t))
+		}
+	}
+}

@@ -333,7 +333,7 @@ With users, another user's private pages and tasks (`private/<user>/`, tasks in 
 Opened directly they are 404, also when they don't exist (`refusePage`; an unknown task id likewise), so nothing tells what is in someone's folder.
 
 The rules are in `go/access.go` alone (`canSee`, `canWrite`, `canSeePath`, `canSeeTask`).
-`tests/test_privacy.py` probes every route and MCP tool for leaks, and fails for a new one that isn't probed.
+`tests/test_places.py` probes every route and MCP tool for leaks, of a user's private place and (the probes that have to do with pages and files) of a group's folder, and fails for a new one that isn't probed.
 Private is hidden inside Zonewiki, not encrypted: the files, the git history and a git remote hold everything.
 
 ### Who asks is an asker
@@ -359,6 +359,9 @@ It is for what Zonewiki asks about a user it knows by name (whom a task is given
 
 **Whose a thing is** and who is in a group are asked in `go/access.go` alone: `place.own`/`sees`, `canSeeTask`, `canSeeList`, `inGroup`, `groupsFor`, and `lacksPrivate` where something private would be made.
 Code elsewhere never compares an owner with `user.Name` or asks the settings for an asker's groups (`TestWhatIsTheirsIsAskedInOnePlace`, a narrow regex: Guards in `docs/spec/testing.md`).
+Where code outside `go/access.go` still asks one of these of the user alone, builds a kept folder's path, names a place's kind or asks who is in a group, it is on a list in `go/access_guard_test.go`:
+the lists are today's exceptions and only get shorter, and a new use of one of those names fails there.
+That holds the names, not the rule: code that decides by calling a function on a list, or that says the same another way, passes, so a review still has to look (Guards in `docs/spec/testing.md` says what the guards don't see).
 A shared task is everyone's or a group's, so "is it private" is `Task.Private()`/`privateOwner`, never `Owner == ""`.
 
 **Task reads** take the asker (`taskFiles.Open(user)` …, `Store.Owners`): the shared files, their own and their groups'.
@@ -777,7 +780,7 @@ That text, read as a path, starts with no private folder, so Changes would show 
   That is the commit's own such files by their names, whatever those hold (a space, a comma, a parenthesis), and any other path in such a folder, in any script's letters.
   Such a name goes on past a space until a word that goes on with the message (` to `, ` (MCP)` …).
 
-`tests/test_privacy.py`, `tests/test_group_pages.py` and `tests/test_group_lists.py` hold such names in what they probe.
+`tests/test_privacy.py` and `tests/test_group_pages.py` hold such names in the wikis `tests/test_places.py` probes, `tests/test_group_lists.py` in what it probes.
 
 ### A task snapshot's ids and times
 
@@ -851,7 +854,7 @@ The zip and what it holds are untrusted, so:
   The pages are markdown like any other: rendered under the page policy, their raw HTML defused.
 - **The routes are closed to viewers and visitors** (not in `viewerWrites`, `visitorRoutes`), and the Origin check holds for the upload, Import and Cancel as for every POST.
 
-Tests: `tests/test_import.py`, the probes in `tests/test_privacy.py` and `tests/test_roles.py`, `go/imports_test.go`.
+Tests: `tests/test_import.py`, the probes in `tests/test_places.py` and `tests/test_roles.py`, `go/imports_test.go`.
 
 ## Throttling
 

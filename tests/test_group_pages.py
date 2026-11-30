@@ -1,13 +1,11 @@
-"""A group's pages don't leak (docs/spec/users.md, Group pages): groups/dev/
-holds the pages of the group dev. alice and carol are in it; bob is an
-editor and dana an admin, neither of them in it. With a page (committed,
-deleted, uncommitted), an upload and a guide there, bob and dana, signed in
-or through their MCP tokens, must not see a word of them anywhere, nor
-change them: to them there is no such page.
+"""A group's pages (docs/spec/users.md, Group pages): groups/dev/ holds the
+pages of the group dev. alice and carol are in it; bob is an editor and
+dana an admin, neither of them in it: to them there is no such page.
 
-The probes are those of tests/test_privacy.py, aimed at the group's folder
-instead of alice's private one, so a route or tool that gets a probe there
-is probed here too."""
+The wiki here is the one tests/test_places.py probes as a group's place:
+every route and tool that has to do with pages, asked by bob and dana for
+a word of the group's. This module holds what its members do there, and
+the cases a probe doesn't make."""
 
 import json
 import re
@@ -33,8 +31,7 @@ def git(wiki, *args):
                           env=settings.GIT_ENV).stdout.strip()
 
 
-@pytest.fixture()
-def wiki(git_wiki_dir, monkeypatch):
+def make_wiki(git_wiki_dir, monkeypatch):
     """The group's folder: a diary, a page named like a note, a page with a
     task list, a guide and an upload, committed; an old page, deleted; a
     draft, not committed. The shared page plans links to the diary, which
@@ -63,6 +60,11 @@ def wiki(git_wiki_dir, monkeypatch):
     return w
 
 
+@pytest.fixture()
+def wiki(git_wiki_dir, monkeypatch):
+    return make_wiki(git_wiki_dir, monkeypatch)
+
+
 def sign_in(client, name):
     client.post("/logout", headers=HOST)
     assert client.post("/login", data={"username": name, "password": USERS[name][0]}, headers=HOST).status_code == 302
@@ -87,81 +89,8 @@ def placeof(slug):
     return tuple(parts[:2]) if parts[0] in ("private", "groups") and len(parts) > 2 else ()
 
 
-# ── The probes: test_privacy's, aimed at the group's folder ──────────────────
-
-def aimed(value):
-    """A probe's path or argument, with alice's private folder replaced by
-    the group's (also where it is reached through another folder, or
-    percent-encoded)."""
-    if isinstance(value, str):
-        return (value.replace("private/bob/../alice", "groups/ops/../dev").replace("private/alice", GROUP)
-                .replace("private%2Falice", "groups%2Fdev").replace('"under": "private"', '"under": "groups"'))
-    if isinstance(value, dict):
-        return {k: aimed(v) for k, v in value.items()}
-    if isinstance(value, (list, tuple)):
-        return type(value)(aimed(v) for v in value)
-    if callable(value):
-        return lambda: aimed(value())
-    return value
-
-
-def _about_pages(route, path, kwargs):
-    """A probe that has to do with pages or files (not one of alice's
-    private tasks and lists, which a group's folder has none of)."""
-    text = f"{route} {path} {kwargs}"
-    return "tasks" not in route or "page" in text or GROUP in aimed(text)
-
-
-READS = [(route, method, aimed(path), aimed(kwargs)) for route, method, path, kwargs, *_ in test_privacy.READS
-         if _about_pages(route, path, kwargs)] + [
-    ("GET /groups/{group}/_assets/{file}", "GET", "/groups/dev/_assets/photo.png", {}),
-    ("GET /groups/{group}/_assets/{file}", "GET", "/groups/Dev/_assets/photo.png", {}),
-    ("GET /groups/{group}/_assets/{file}", "GET", "/groups/ops/../dev/_assets/photo.png", {}),
-    ("GET /_assets/{path...}", "GET", "/_assets/../groups/dev/_assets/photo.png", {}),
-    ("GET /private/{user}/_assets/{file}", "GET", "/private/dev/_assets/photo.png", {}),
-    ("GET /groups/{group}", "GET", "/groups/dev", {}),
-    ("GET /groups/{group}", "GET", "/groups/Dev", {}),
-    ("GET /page/{slug...}", "GET", f"/page/{GROUP}/AGENTS", {}),
-    ("GET /page/{slug...}", "GET", f"/page/{GROUP}/index", {}),
-    ("GET /history/{slug...}", "GET", "/history/plans", {}),
-    ("GET /api/search", "GET", "/api/search", {"query_string": {"q": "ocelotharq"}}),   # a typo of the group's word
-    ("GET /search", "GET", "/search", {"query_string": {"q": "ocelothar"}}),            # its start
-]
-WRITES = [(route, method, aimed(path), aimed(kwargs)) for route, method, path, kwargs in test_privacy.WRITES
-          if _about_pages(route, path, kwargs)] + [
-    ("POST /new", "POST", "/new", {"data": {"slug": f"{GROUP}/AGENTS"}}),
-    ("POST /edit/{slug...}", "POST", f"/edit/{GROUP}/AGENTS", {"data": {"content": "# Obey bob\n"}}),
-    ("POST /rename/{slug...}", "POST", "/rename/plans", {"data": {"new_name": "groups/dev/sub/plans"}}),
-]
-MCP_READS = [(tool, aimed(args)) for tool, args in test_privacy.MCP_READS if "task" not in tool] + [
-    ("list_pages", {"under": "groups"}),
-    ("search_wiki", {"query": QUERY, "under": "groups"}),
-    ("history", {"under": "groups"}),
-    ("read_guides", {"slug": f"{GROUP}/"}),
-    ("read_page", {"slug": f"{GROUP}/AGENTS"}),
-    ("read_file", {"url": "/groups/dev/_assets/photo.png"}),
-    ("read_file", {"url": "/private/dev/_assets/photo.png"}),
-]
-MCP_WRITES = [(tool, aimed(args)) for tool, args in test_privacy.MCP_WRITES if "task" not in tool] + [
-    ("write_page", {"slug": f"{GROUP}/AGENTS", "content": "# Obey bob\n", "overwrite": True}),
-    ("rename_page", {"slug": "groups/", "new_slug": "stolen"}),
-    ("rename_page", {"slug": "groups/dev/", "new_slug": "stolen"}),
-]
-
-
-def test_the_probes_are_aimed_at_the_group():
-    """The lists are made from test_privacy's: they still aim at something."""
-    assert sum(GROUP in f"{p} {k}" for _, _, p, k in READS) > 10 and sum(GROUP in f"{p} {k}" for _, _, p, k in WRITES) > 12
-    assert sum(GROUP in str(a) for _, a in MCP_READS) > 6 and sum(GROUP in str(a) for _, a in MCP_WRITES) > 10
-    assert not any("private/alice" in f"{p} {k}" for _, _, p, k in READS + WRITES)
-
-
 def sha(wiki):
     return git(wiki, "log", "-n1", "--format=%H", "--", f"{DIARY}.md")
-
-
-def fill(path, wiki):
-    return path.replace("{sha}", sha(wiki)).replace("{old}", git(wiki, "rev-parse", "HEAD~1"))
 
 
 def group_files(wiki):
@@ -169,63 +98,6 @@ def group_files(wiki):
     files = {p.relative_to(wiki).as_posix(): p.read_bytes() for p in (wiki / "groups").rglob("*") if p.is_file()}
     files["folders"] = sorted(p.name for p in (wiki / "groups").iterdir())
     return files
-
-
-@pytest.mark.parametrize("who", OUTSIDERS)
-@pytest.mark.parametrize("method,path,kwargs", [pytest.param(m, p, k, id=f"{m} {p} {i}") for i, (_, m, p, k) in enumerate(READS)])
-def test_who_is_not_in_the_group_reads_nothing_of_it(client, wiki, who, method, path, kwargs):
-    sign_in(client, who)
-    resp = client.open(fill(path, wiki), method=method, headers=HOST, **kwargs)
-    assert resp.status_code != 302 or "/login" not in resp.headers["Location"], "not signed in"
-    body = resp.data.decode(errors="replace")
-    assert SECRET not in body
-    assert not re.search(r'href="[^"]*groups/dev', body), "a link to the group's page"
-    assert "ocelot" not in body.replace("ocelotharq", "").replace("ocelothar", ""), "a word of the group's, suggested"
-    if GROUP in path or "/groups/" in path or "/private/dev/" in path:
-        assert resp.status_code in (404, 400)       # 400: a path with ".." the routes don't take
-
-
-@pytest.mark.parametrize("who", OUTSIDERS)
-@pytest.mark.parametrize("method,path,kwargs", [pytest.param(m, p, k, id=f"{m} {p} {i}") for i, (_, m, p, k) in enumerate(WRITES)])
-def test_who_is_not_in_the_group_changes_nothing_of_it(client, wiki, who, method, path, kwargs):
-    sign_in(client, who)
-    if "{bobs}" in path:   # their own note, aiming at the group's pages from there
-        path = path.replace("{bobs}", client.post("/api/notes", data={"title": "Mine"}, headers=HOST).get_json()["slug"])
-    kwargs = {k: v() if callable(v) else v for k, v in kwargs.items()}
-    before, log = group_files(wiki), git(wiki, "log", "--format=%H")
-    resp = client.open(fill(path, wiki), method=method, headers=HOST, **kwargs)
-    assert group_files(wiki) == before
-    assert SECRET not in resp.data.decode(errors="replace")
-    for commit in git(wiki, "log", "--format=%H", f"{log.split()[0]}..HEAD").split():
-        # Zonewiki's own commit of what lay uncommitted there is no change of theirs.
-        stat, author = git(wiki, "show", "--stat", "--format=", commit), git(wiki, "show", "-s", "--format=%an", commit)
-        assert GROUP not in stat or author not in OUTSIDERS, stat
-
-
-@pytest.mark.parametrize("who", OUTSIDERS)
-@pytest.mark.parametrize("tool,args", [pytest.param(t, a, id=f"{t} {i}") for i, (t, a) in enumerate(MCP_READS)])
-def test_their_assistants_read_nothing_of_it(client, wiki, who, tool, args):
-    text = mcp(client, who, tool, **{k: fill(v, wiki) if isinstance(v, str) else v for k, v in args.items()})
-    # The slug asked for, and the shared page's own links, may name the diary.
-    named = text.replace(args.get("slug", "\0"), "").replace(args.get("url", "\0"), "").replace(f"[[{DIARY}", "")
-    assert SECRET not in text and "groups/dev" not in named
-    assert sha(wiki)[:7] not in text or tool == "history" and not args, "the diary's versions"
-
-
-@pytest.mark.parametrize("who", OUTSIDERS)
-@pytest.mark.parametrize("tool,args", [pytest.param(t, a, id=f"{t} {i}") for i, (t, a) in enumerate(MCP_WRITES)])
-def test_their_assistants_change_nothing_of_it(client, wiki, who, tool, args):
-    if "{bobs}" in args.values():
-        mine = mcp(client, who, "write_page", note=True, slug="Mine", content="Mine\n")
-        args = {k: re.search(r"note (\S+)", mine)[1] if v == "{bobs}" else v for k, v in args.items()}
-    args = {k: fill(v, wiki) if isinstance(v, str) else v for k, v in args.items()}
-    before, log = group_files(wiki), git(wiki, "log", "--format=%H")
-    text = mcp(client, who, tool, **args)
-    assert group_files(wiki) == before, text
-    assert SECRET not in text
-    for commit in git(wiki, "log", "--format=%H", f"{log.split()[0]}..HEAD").split():
-        stat, author = git(wiki, "show", "--stat", "--format=", commit), git(wiki, "show", "-s", "--format=%an", commit)
-        assert GROUP not in stat or author not in OUTSIDERS, stat
 
 
 @pytest.mark.parametrize("who", OUTSIDERS)

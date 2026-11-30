@@ -2,7 +2,7 @@
 everything shared and changes nothing, not even a private page or note of
 her own. Every write route and MCP write tool is probed as carol: no file
 may change, nor any commit be made (test_every_write_route_is_probed fails
-for a new write route without a probe, as test_privacy.py does for
+for a new write route without a probe, as test_places.py does for
 reads)."""
 
 import json

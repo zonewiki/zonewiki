@@ -261,7 +261,10 @@ Where a guard is named, it fails for a forgotten step; where none is, only the r
 - **One permission model** (`go/access.go`; The permission model in `docs/spec/security.md`):
   every route and tool that shows, lists or changes a page, task or list asks it (`canSee`, `canWrite`, `canSeePath`, `canSeeTask`, `canSeeList`, `canWriteList`, `mayWriteTasks`), denies by default, and holds for `visitor` too: never test `user != ""`.
   A page's or list's place (everyone's, a user's `private/<user>/`, a group's `groups/<group>/`) is who sees it (`placeOf`, `ownerPlace`); code that asks "is this private" says which it means (`place.shared`, `place.own`, `place.within`).
-  A new route or tool gets its probes in `tests/test_privacy.py` (and so `tests/test_group_pages.py`, `tests/test_narrowed.py`), which fail until it has them.
+  A new route or tool gets its probes in `tests/test_places.py` (asked of a user's place and, where it has to do with pages or files, of a group's folder; and by `tests/test_narrowed.py`), which fails until it has them.
+  What only `go/access.go` says is counted elsewhere: a write asked of the user alone (`changesNothing`, `mayWriteTasks`), a folder built from `privateDir`/`groupsDir`, a place's kind (`ofGroup`, `p.kind`, `p.group()`), who is in a group (`inGroup`, `groupsFor`, `memberOf`).
+  Guards: the four in `go/access_guard_test.go`, each with a list of today's exceptions that only gets shorter: new code asks the page, the list or the place instead.
+  They count names: new code that decides by calling a function on a list passes them, and only the review catches it (Guards in `docs/spec/testing.md`).
 - **Who asks is an asker, not a name** (Who asks is an asker in `docs/spec/security.md`): a permission takes `userOf(r)` / `rq.user`, never `asUser(name)`; a commit's author or a name written out is `asker.Name`.
   Ownership and group membership are asked only in `go/access.go`, never by comparing with `user.Name`; "is this task private" is `Task.Private()`, never `Owner == ""`.
   Guards: `TestAskersAreMadeInFewPlaces`, `TestWhatIsTheirsIsAskedInOnePlace` (a narrow regex, easy to slip past).

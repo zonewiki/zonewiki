@@ -1,7 +1,7 @@
 """Changes (/changes): the wiki's commits in the browser, as the MCP tool
 history lists them: by day, who and whether through an assistant, what
 each changed, the filters, sharing mode. What a user may not see of them
-is probed in test_privacy.py, test_group_pages.py and test_group_lists.py.
+is probed in test_places.py and test_group_lists.py.
 And who changed a page last, as a search result says it (what a public
 wiki's visitor is told of it is in test_public.py).
 """

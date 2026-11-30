@@ -122,11 +122,11 @@ Tests that fail when a change forgets a step elsewhere: a new route, tool, setti
 
 | Test | Enforces | When it fails |
 |------|----------|---------------|
-| `test_every_route_is_covered` (`tests/test_privacy.py`) | Every route Zonewiki registers is probed for leaks of another user's private page and tasks, or exempt | Add a probe to `READS` or `WRITES` (or, with a reason, to `EXEMPT`) |
-| `test_every_tool_is_covered` (`tests/test_privacy.py`) | Every MCP tool is probed the same way | Add a probe to `MCP_READS` or `MCP_WRITES` |
-| `tests/test_group_pages.py` | The privacy probes, aimed at a group's folder, run as an editor and an admin outside the group | Nothing to add: it takes `test_privacy.py`'s probes; fix the leak |
+| `test_every_route_is_covered` (`tests/test_places.py`) | Every route Zonewiki registers is probed for leaks of another user's private page and tasks, or exempt | Add a probe to `READS` or `WRITES` (or, with a reason, to `EXEMPT`) |
+| `test_every_tool_is_covered` (`tests/test_places.py`) | Every MCP tool is probed the same way | Add a probe to `MCP_READS` or `MCP_WRITES` |
+| `tests/test_places.py` | Those probes, asked of every place in `PLACES` as each of its outsiders: a user's private place as an editor, a group's folder (the probes that have to do with pages and files, aimed at it) as an editor and an admin outside the group | Nothing to add for a place: each takes the tables' probes; fix the leak. A further kind of place is one more `Place` there |
 | `tests/test_group_lists.py` | A group's list leaks nothing to non-members on the routes that show or write tasks and lists | No completeness check: add a probe to `READS`/`WRITES` for a new task or list route by hand |
-| `tests/test_narrowed.py` | The MCP probes of the three modules above, asked by the owner through a connection without the place, answer as to a stranger | Fix the door that asks a name instead of the asker (`go/access.go`) |
+| `tests/test_narrowed.py` | The MCP probes of the two modules above, asked by the owner through a connection without the place, answer as to a stranger | Fix the door that asks a name instead of the asker (`go/access.go`) |
 | `test_every_write_route_is_probed` (`tests/test_roles.py`) | Every write route is refused to a viewer with nothing changed or committed | Add it to `WRITES` (or `EXEMPT`); a viewer's write goes in `viewerWrites` |
 | `test_every_write_tool_is_probed` (`tests/test_roles.py`) | Every writing MCP tool is refused to a viewer | Add it to `MCP_WRITES` |
 | `test_the_lists_are_the_servers` (`tests/test_public.py`) | The test's `VISITOR`/`EDITS` equal `visitorRoutes`/`visitorEdits` in `go/server.go`, and name routes that exist | List a new visitor route in both, after checking it shows no task, note or private page |
@@ -134,6 +134,10 @@ Tests that fail when a change forgets a step elsewhere: a new route, tool, setti
 | `tests/test_task_app_wiring.py` | Every `app.name` a task-app part uses is put on `app` by `tasks.js` or returned by a part, none twice | Fix the misspelled or moved name, or return it from its part |
 | `TestAskersAreMadeInFewPlaces` (`go/asker_test.go`) | Only the listed functions call `asUser`; no `asUser(user.Name)` (or `rq.user.Name`, `userOf(r).Name`); an `asker{…}` written only where a connection's is made | Pass the request's asker; a deliberate new `asUser` goes on the list after a look at where its name comes from |
 | `TestWhatIsTheirsIsAskedInOnePlace` (`go/asker_test.go`) | Owners and group membership are asked of an asker only in `go/access.go` | Ask `place.own`/`sees`, `canSeeTask`, `canSeeList`, `inGroup` or `groupsFor` instead |
+| `TestAWriteIsAskedWithWhatItWrites` (`go/access_guard_test.go`) | Outside `go/access.go`, `changesNothing` and `mayWriteTasks` (may this user write at all) are asked only in the functions its list names, as often as it says | Ask `canWrite` with the page or `canWriteList` with the list |
+| `TestTheKeptFoldersAreBuiltInOnePlace` (`go/access_guard_test.go`) | Likewise `privateDir`, `groupsDir`, `keptDirs`, the task store's `PrivateDir`/`GroupsDir`, a string that starts with `private/` or `groups/`, and the bare word as a part of a path (`filepath.Join("private", …)`, `fmt.Sprint`) | Ask `placeOf` whose a path is, `place.folder()` or `privateFolder` where a place is kept |
+| `TestAPlacesKindIsNamedInOnePlace` (`go/access_guard_test.go`) | Likewise a place's kind (`ofUser`, `ofGroup` …, `p.kind`) and whose it is (`p.name`, `p.user()`, `p.group()`) | Ask the place (`shared`, `own`, `sees`, `theirs`, `within`, `folder`), or give `place` a method in `go/access.go` |
+| `TestMembershipIsAskedInOnePlace` (`go/access_guard_test.go`) | Likewise who is in a group: `inGroup`, `groupsFor`, and the settings' `memberOf`, `groupsOf`, `groupIn`, `groupMembers` | Ask the place (`place.sees`, `canSee`, `canSeeTask`, `canSeeList`), `listMembers` for a list's people |
 | `TestSame` (`go/internal/taskmodel/task_test.go`) | `Task.Same` notices every field of a task | Give a new field a case there (and in `Same`) |
 | `TestRetrievalHoldsItsFloor` (`go/eval_test.go`) | Keyword search on `tests/retrieval/` finds exactly what `floors.json` says, no less and no more | Fix the regression, or raise the floor in the same commit with a gain; never tune the sample wiki |
 | `TestGolden` (`go/golden_test.go`) | The Go text functions give `go/testdata/golden.json.gz`'s answers | After a deliberate change, update the file (Shared case files) |
@@ -149,6 +153,32 @@ Tests that fail when a change forgets a step elsewhere: a new route, tool, setti
 It misses an asker under another name (`u.Name`, `who.Name`), its name copied first (`name := user.Name`), another way to compare (`slices.Contains(owners, user.Name)`, `strings.EqualFold`, a `switch`), another way into the settings (`s.Users[user.Name].Groups`, `groupMembers`), a line broken in two, and the packages in `go/internal/`: a review still has to look.
 `TestAskersAreMadeInFewPlaces` reads the source with `go/ast`, so it is not fooled by formatting.
 
+The four guards in `go/access_guard_test.go` hold the rest of `go/*.go` to what only `go/access.go` should say.
+Each has a list of today's exceptions, a function (`file.go function`) and how often it says it, each said why:
+a use in a function that isn't listed fails, one more in a function that is fails,
+and so does an entry whose uses are gone or fewer, so a list only gets shorter.
+They read the source with `go/ast` and resolve its names with `go/types` (within the package: `p.kind` of a place, not the `kind` of a refusal), so neither formatting nor a variable of the same name fools them.
+A member of `place` or of the settings is told by what is selected, not by the type it is asked of: `p.kind` counts through a struct that embeds a place (`docPlace`), a pointer or another name of the type, and wherever nothing is known of `p` (it is made from another package's).
+A function is named `file.go function`, a method `file.go type.method`, what a variable, constant or type at the top of a file holds by that name; a file's `init` functions are one entry, and so are its variables called `_`.
+
+What they don't watch: a function on a list is itself a door.
+New code that decides who sees or changes something by calling one (`isQuicknote`, `isPrivateHome`, `isGroupHome`, `placeName`, `mayUndoUpload`, `uploadOf`, `mayDiscuss` …), or from a value such a function worked out, names nothing that is counted and passes.
+So a list is also where a review looks: what is on it answers for what it was written for, not for a new question.
+
+Out of their reach too: the packages in `go/internal/` (the task store files by owner itself), the templates and the browser's code,
+a place's folder taken apart as text, an owner read as a place's kind (`taskfiles.GroupOf`, `Task.Private`, `ListInfo.Group`),
+a place made without its kind's name (`place{k, n}`), from a bare number (`place{kind: 2}`) or asked through an interface,
+and the settings read past the functions they name (`isViewer`, `asker.ReadOnly`, a user's `Groups`).
+Of a kept folder's name: the bare word `private` or `groups` is counted where a path is put together from it (handed to `path.Join`, `filepath.Join` or `fmt.Sprint`, `Sprintf` or `Sprintln`, or added with `+`), not wherever it stands, since it is also a form's field, a key of the settings file and of JSON, and a module's name.
+So it is missed in a constant or variable of the code's own,
+in a join called through a function value (`j := filepath.Join; j("groups", u)`),
+and put into a path another way (`strings.Join`, a `strings.Builder`, a `[]string`).
+The folder in the middle of a string, which doesn't start with it, is missed too (`root + "/private/" + u`, `"in private/%s"`, a regular expression).
+A review still has to look.
+
+What the lists cost: the kept-folder guard counts a message's text too, when it names a folder, and a listed function that is split or renamed moves its entry.
+So a number changes with the code now and then, after a look at whether an access decision moved with it.
+
 ## Where tests live
 
 Kinds: **Go** (`go test`, inside the server), **API** (pytest over HTTP against the real server), **browser** (Playwright), **Node** (pytest running browser code under Node).
@@ -159,6 +189,7 @@ Prefer an API test when the behaviour shows through a route, a Go test when it d
 | Module | Spec | Covers |
 |--------|------|--------|
 | `go/access_test.go` | users.md, mcp.md | The permission rules: `canSee`, `canSeePath`, `hiddenPage` with sharing mode, `strayPrivate`, group folders, narrowed and read-only askers |
+| `go/access_guard_test.go` | security.md | Guards (above): what only `go/access.go` says, counted where the rest of the package says it |
 | `go/asker_test.go` | security.md | Guards (above); `TestAnAskerIsWrittenAsItsName` |
 | `go/assignee_test.go` | tasks.md, users.md | `assignable`, the reserved names in `zonewiki user add` and an invite, the open tasks `user disable`/`remove` count |
 | `go/bench_test.go` | deployment.md | Benchmarks behind How big a wiki can be (Suites and runs) |
@@ -220,7 +251,7 @@ Prefer an API test when the behaviour shows through a route, a Go test when it d
 | `tests/test_e2e_harness.py` | testing.md | Guard (above) |
 | `tests/test_git.py` | rendering.md | Every git path: commit on write, history, diffs, restore, deleted pages, uncommitted, no git |
 | `tests/test_getting_started.py` | routes.md | Getting started: the panel on an empty home page only, to whom, not in sharing mode; the example pages in one commit, a second click, one undo taking them back |
-| `tests/test_group_pages.py` | users.md | A group's pages: the privacy probes, members, moves, Share…, its home |
+| `tests/test_group_pages.py` | users.md | A group's pages: members, moves, Share…, its home |
 | `tests/test_groups_own.py` | users.md | Groups made in the browser: names, owners, leaving, ending, renaming |
 | `tests/test_image.py` | deployment.md, security.md | Guard (above) |
 | `tests/test_group_lists.py` | tasks.md | A group's lists: the leak probes, members, moving a list to or from a group, the task's files |
@@ -236,7 +267,8 @@ Prefer an API test when the behaviour shows through a route, a Go test when it d
 | `tests/test_oauth.py` | mcp.md, security.md | OAuth as a client plays it: registration, consent, tokens, connections, `TestReadOnly`, `TestChange` (Change…: less without the password, more with it, through the tokens it has) |
 | `tests/test_page_writes.py` | editor.md, mcp.md | Each page write through both doors, Undo, tag and list renames |
 | `tests/test_password.py` | users.md | Change password (`/password`) |
-| `tests/test_privacy.py` | users.md | Private pages and tasks: the leak probes on every route and tool |
+| `tests/test_places.py` | users.md, security.md | The leak probes on every route and tool, asked of a user's private place and of a group's folder by who is outside it; guards (above) |
+| `tests/test_privacy.py` | users.md | Private pages and tasks: what their user does with her own, and the leaks no probe makes |
 | `tests/test_public.py` | security.md | Public wikis (`ZONE_PUBLIC`): what a visitor reads and writes |
 | `tests/test_rendering.py` | rendering.md | Rendering through the server: wikilinks, image widths, callouts, autolinks, a heading's id and its link's anchor |
 | `tests/test_roles.py` | users.md | Viewers: every write refused, the interface; guides written by admins only |

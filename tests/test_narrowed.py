@@ -1,6 +1,6 @@
 """A connection given less than its user sees (docs/spec/mcp.md, Connections
 given less): not their private place, or only some of their groups. The
-leak tests' probes (test_privacy.py, test_group_pages.py,
+leak tests' probes (test_places.py for a user's place and a group's,
 test_group_lists.py), which hold a secret word in each kind of place and
 ask every tool for it as someone else, are asked here as the owner
 themselves, through a connection that wasn't given the place: the answers
@@ -13,7 +13,7 @@ from urllib.parse import urlencode
 
 import pytest
 
-from tests import settings, test_group_lists, test_group_pages, test_oauth, test_privacy
+from tests import settings, test_group_lists, test_group_pages, test_oauth, test_places, test_privacy
 from tests.conftest import HOST
 from tests.test_oauth import asking, allow, exchange, register
 
@@ -56,12 +56,12 @@ def own_note(args):
 
 # ── Without the private place ───────────────────────────────────────────────
 
-P = test_privacy
+P, HERS = test_privacy, test_places.USERS_PLACE
 
 
 @pytest.fixture()
 def private_wiki(git_wiki_dir, monkeypatch):
-    return P.wiki.__wrapped__(git_wiki_dir, monkeypatch) if hasattr(P.wiki, "__wrapped__") else None
+    return P.make_wiki(git_wiki_dir, monkeypatch)
 
 
 @pytest.fixture()
@@ -74,7 +74,7 @@ def without_private(client, private_wiki):
     return connect(client, "alice", "alice-pw", see=[])
 
 
-@pytest.mark.parametrize("tool,args", ids(P.MCP_READS))
+@pytest.mark.parametrize("tool,args", ids(HERS.mcp_reads))
 def test_without_the_private_place_it_reads_nothing_private(client, private_wiki, without_private, tool, args):
     text = call(client, without_private, tool, **args)
     named = text.replace(args.get("slug", "\0"), "").replace(f"[[{P.DIARY}", "")
@@ -83,9 +83,9 @@ def test_without_the_private_place_it_reads_nothing_private(client, private_wiki
     assert P.sha(private_wiki)[:7] not in text or tool == "history" and not args, "the diary's versions"
 
 
-@pytest.mark.parametrize("tool,args", ids([p for p in P.MCP_WRITES if not own_note(p[1])]))
+@pytest.mark.parametrize("tool,args", ids([p for p in HERS.mcp_writes if not own_note(p[1])]))
 def test_without_the_private_place_it_changes_nothing_private(client, private_wiki, without_private, tool, args):
-    args = {k: P.fill(v, private_wiki) if isinstance(v, str) else v for k, v in args.items()}
+    args = {k: HERS.fill(v, private_wiki) if isinstance(v, str) else v for k, v in args.items()}
     before, log = P._alices_files(private_wiki), P.git(private_wiki, "log", "--format=%H")
     text = call(client, without_private, tool, **args)
     assert P._alices_files(private_wiki) == before, text
@@ -180,12 +180,12 @@ def test_the_same_user_with_everything_reads_it(client, private_wiki):
 
 # ── Without a group ─────────────────────────────────────────────────────────
 
-G = test_group_pages
+G, ITS = test_group_pages, test_places.GROUPS_PLACE
 
 
 @pytest.fixture()
 def group_wiki(git_wiki_dir, monkeypatch):
-    return G.wiki.__wrapped__(git_wiki_dir, monkeypatch)
+    return G.make_wiki(git_wiki_dir, monkeypatch)
 
 
 @pytest.fixture()
@@ -193,17 +193,17 @@ def without_the_group(client, group_wiki):
     return connect(client, "alice", "alice-pw", see=["private"])     # alice is in dev: not given
 
 
-@pytest.mark.parametrize("tool,args", ids(G.MCP_READS))
+@pytest.mark.parametrize("tool,args", ids(ITS.mcp_reads))
 def test_without_the_group_it_reads_nothing_of_it(client, group_wiki, without_the_group, tool, args):
-    text = call(client, without_the_group, tool, **{k: G.fill(v, group_wiki) if isinstance(v, str) else v for k, v in args.items()})
+    text = call(client, without_the_group, tool, **{k: ITS.fill(v, group_wiki) if isinstance(v, str) else v for k, v in args.items()})
     named = text.replace(args.get("slug", "\0"), "").replace(args.get("url", "\0"), "").replace(f"[[{G.DIARY}", "")
     assert G.SECRET not in text and "groups/dev" not in named
     assert G.sha(group_wiki)[:7] not in text or tool == "history" and not args, "the diary's versions"
 
 
-@pytest.mark.parametrize("tool,args", ids([p for p in G.MCP_WRITES if not own_note(p[1])] ))
+@pytest.mark.parametrize("tool,args", ids([p for p in ITS.mcp_writes if not own_note(p[1])]))
 def test_without_the_group_it_changes_nothing_of_it(client, group_wiki, without_the_group, tool, args):
-    args = {k: G.fill(v, group_wiki) if isinstance(v, str) else v for k, v in args.items()}
+    args = {k: ITS.fill(v, group_wiki) if isinstance(v, str) else v for k, v in args.items()}
     before, log = G.group_files(group_wiki), G.git(group_wiki, "log", "--format=%H")
     text = call(client, without_the_group, tool, **args)
     assert G.group_files(group_wiki) == before, text
@@ -243,7 +243,7 @@ L = test_group_lists
 
 @pytest.fixture()
 def list_wiki(client, git_wiki_dir, monkeypatch):
-    return L.wiki.__wrapped__(client, git_wiki_dir, monkeypatch)
+    return L.make_wiki(client, git_wiki_dir, monkeypatch)
 
 
 def test_without_the_group_its_list_is_no_list(client, list_wiki):
