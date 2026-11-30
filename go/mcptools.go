@@ -488,7 +488,10 @@ func recentChanges(of changesOf, limit int, user asker) string {
 	fresh := freshFor(user, watchNewsFor(user, nil))
 	if of.Watched {
 		where = " to what the user watches" + where
-		if len(watchesOf(user.Name).Watch) == 0 {
+		// Of what the asker sees (watchedItems), as Changes lists it: a
+		// watch of a place it doesn't see is none to it, so the answer
+		// doesn't tell a connection given less that there is one.
+		if len(watchedItems(user)) == 0 {
 			return strings.Join(append(out, "The user watches nothing: watch_page watches a page or a folder for them."), "\n\n")
 		}
 	}

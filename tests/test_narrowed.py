@@ -287,6 +287,50 @@ def test_it_watches_and_unwatches_only_a_folder_it_reaches(client, group_wiki, m
     assert watches() == ["private/bob/"]
 
 
+def test_what_she_watches_where_it_doesnt_reach_is_nothing_to_it(client, group_wiki):
+    """history with watched says that the user watches nothing when nothing
+    they watch is the asker's to see: a connection given less isn't told
+    that there is a watch in a place it wasn't given."""
+    only_dev = connect(client, "alice", "alice-pw", see=["group:dev"])            # not her private place
+    full = connect(client, "alice", "alice-pw")
+    nothing = call(client, only_dev, "history", watched=True)
+    assert nothing.endswith("The user watches nothing: watch_page watches a page or a folder for them.")
+    assert "The user watches nothing" in call(client, full, "history", watched=True)
+    assert client.post("/login", data={"username": "alice", "password": "alice-pw"}, headers=HOST).status_code == 302
+    assert client.post("/watch", data={"folder": "private/alice"}, headers=HOST).status_code == 303
+    client.post("/logout", headers=HOST)
+    assert call(client, only_dev, "history", watched=True) == nothing              # as before she watched it
+    assert "The user watches nothing" not in call(client, full, "history", watched=True)
+    # A watch of all her groups' folders, groups/, covers what it reaches: told to both, and listed for her.
+    assert client.post("/login", data={"username": "alice", "password": "alice-pw"}, headers=HOST).status_code == 302
+    assert client.post("/watch", data={"folder": "private/alice", "on": "0"}, headers=HOST).status_code == 303
+    assert 'name="folder" value="groups"' not in client.get("/changes?watched=1", headers=HOST).get_data(as_text=True)
+    assert client.post("/watch", data={"folder": "groups"}, headers=HOST).status_code == 303
+    assert 'name="folder" value="groups"' in client.get("/changes?watched=1", headers=HOST).get_data(as_text=True)
+    client.post("/logout", headers=HOST)
+    for access in (only_dev, full):
+        assert "The user watches nothing" not in call(client, access, "history", watched=True)
+    only_private = connect(client, "alice", "alice-pw", see=["private"])         # none of her groups
+    assert "The user watches nothing" in call(client, only_private, "history", watched=True)
+    # A watch of private/, which covers her private place: told to who has it, listed for her, ended there.
+    assert client.post("/login", data={"username": "alice", "password": "alice-pw"}, headers=HOST).status_code == 302
+    assert client.post("/watch", data={"folder": "groups", "on": "0"}, headers=HOST).status_code == 303
+    assert client.post("/watch", data={"folder": "private"}, headers=HOST).status_code == 303
+    assert 'name="folder" value="private"' in client.get("/changes?watched=1", headers=HOST).get_data(as_text=True)
+    client.post("/logout", headers=HOST)
+    assert "The user watches nothing" in call(client, only_dev, "history", watched=True)
+    for access in (only_private, full):
+        assert "The user watches nothing" not in call(client, access, "history", watched=True)
+    assert client.post("/login", data={"username": "alice", "password": "alice-pw"}, headers=HOST).status_code == 302
+    assert client.post("/watch", data={"folder": "private", "on": "0"}, headers=HOST).status_code == 303
+    assert 'name="folder" value="private"' not in client.get("/changes?watched=1", headers=HOST).get_data(as_text=True)
+    client.post("/logout", headers=HOST)
+    # What it reaches and she watches is told as ever.
+    assert "The user watches nothing" in call(client, only_private, "history", watched=True)
+    assert not errors(client, only_private, "watch_page", slug="private/alice/drafts/")[1]
+    assert "The user watches nothing" not in call(client, only_private, "history", watched=True)
+
+
 # ── A group's list ──────────────────────────────────────────────────────────
 
 L = test_group_lists

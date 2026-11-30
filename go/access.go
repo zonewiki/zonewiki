@@ -898,6 +898,25 @@ func hasPrivate(user asker) bool {
 	return privateFolder(user) != "" && place{ofUser, user.Name}.own(user)
 }
 
+// seesIn: user sees pages that can be in the folder or below it: the
+// folder is in a place they see, or it is the users' or the groups' folder
+// itself, which is no one's place but holds theirs (their private place
+// where it is there for them, a group's they are in). The folder as it was
+// typed: cleaned and without regard to case here, as placeOf takes a page.
+// For a folder's watch, which covers every page below it: whether it is
+// one the asker has anything of (watchedItems).
+func seesIn(user asker, folder string) bool {
+	switch top := strings.ToLower(path.Clean(folder)); {
+	case canSee(user, folder+"/page"):
+		return true
+	case top == usersFolder():
+		return hasPrivate(user)
+	case top == groupsFolder():
+		return len(groupPlaces(user)) > 0
+	}
+	return false
+}
+
 // noPrivateMsg: what such an asker is told when it would make or change
 // something private.
 const noPrivateMsg = "This connection wasn't given your private pages, notes and tasks, so it can make none: " +

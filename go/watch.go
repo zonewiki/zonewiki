@@ -780,12 +780,14 @@ type watchedItem struct {
 	Folder           bool
 }
 
-// watchedItems: what user watches, A–Z, of what they see.
+// watchedItems: what user watches, A–Z, of what they see: a page they see,
+// a folder they see pages in or below (seesIn: private/ and groups/ too,
+// for who has a place there).
 func watchedItems(user asker) []watchedItem {
 	var items []watchedItem
 	for key := range watchesOf(user.Name).Watch {
 		if folder, isFolder := strings.CutSuffix(key, "/"); isFolder {
-			if canSee(user, folder+"/page") {
+			if seesIn(user, folder) {
 				items = append(items, watchedItem{Key: folder, Label: key, Href: "/changes?under=" + url.QueryEscape(folder), Folder: true})
 			}
 		} else if canSee(user, key) {
