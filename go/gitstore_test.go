@@ -365,6 +365,148 @@ func TestGitLogAllFillsTheLimit(t *testing.T) {
 	}
 }
 
+// A log of some paths lists of each commit the files git lists for those
+// paths, and keeps the commit's other files as outside (for hideNames:
+// what a message hides doesn't depend on the paths).
+func TestGitLogAllOfPathsKnowsTheOtherFiles(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	testWiki(t, nil)
+	cfg.GitEnabled = true
+	gitSetup()
+	all := []string{"notes.md", "notes/a.md", "notes/sub/b.md", "notesx/c.md", "private/alice/how to quit.md"}
+	var files []string
+	for _, name := range all {
+		writeTestPage(t, name)
+		files = append(files, filepath.Join(cfg.Data, name))
+	}
+	gitCommit("", "Add them", files...)
+	for _, paths := range [][]string{{"notes/"}, {"notes.md"}, {"notes/sub/", "notesx/c.md"}, {"notes//"}, {"notesx/../notes/"}, {"nowhere/"}} {
+		var want []string // as git lists them for the paths alone
+		for _, name := range strings.Split(runGit(append([]string{"log", "-z", "-n", "1", "--name-only", "--format=", "--"}, paths...)...).Stdout, "\x00") {
+			if name = strings.TrimSpace(name); name != "" {
+				want = append(want, name)
+			}
+		}
+		entries := gitLogAll("", paths, 10, nil, nil)
+		if len(want) == 0 {
+			if len(entries) != 0 {
+				t.Errorf("%q: %+v", paths, entries)
+			}
+			continue
+		}
+		if len(entries) != 1 || !slices.Equal(entries[0].Files, want) || entries[0].Hidden != 0 ||
+			len(entries[0].Files)+len(entries[0].outside) != len(all) || slices.ContainsFunc(want, func(f string) bool { return slices.Contains(entries[0].outside, f) }) {
+			t.Errorf("%q: %+v, want the files %q", paths, entries, want)
+		}
+	}
+	if e := gitLogAll("", nil, 1, nil, nil)[0]; len(e.Files) != len(all) || e.outside != nil {
+		t.Errorf("no paths: %+v", e)
+	}
+}
+
+// A path with a "/" after it is a folder only, as git reads it: the log of
+// solo/ lists no file named solo, in a commit that put the folder where the
+// file was neither; and a commit with files of several folders outside the
+// paths keeps them all. Each commit's files are held against git's own
+// listing for the paths.
+func TestGitLogAllTakesAFolderOnlyWithItsSlash(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	testWiki(t, nil)
+	cfg.GitEnabled = true
+	gitSetup()
+	commit := func(msg string, names ...string) {
+		t.Helper()
+		var files []string
+		for _, name := range names {
+			writeTestPage(t, name)
+			files = append(files, filepath.Join(cfg.Data, name))
+		}
+		if err := gitCommit("", msg, files...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	commit("The file", "solo", "other.md", "private/alice/a, b.md", "groups/dev/c to d.md")
+	if err := os.Remove(filepath.Join(cfg.Data, "solo")); err != nil {
+		t.Fatal(err)
+	}
+	if r := runGit("rm", "-q", "--cached", "solo"); r.Code != 0 {
+		t.Fatal(r.Stderr)
+	}
+	commit("The folder", "solo/a.md", "solo/sub/b.md")
+	if r := runGit("log", "-1", "--name-status", "--no-renames", "--format="); !strings.Contains(r.Stdout, "D\tsolo\n") || !strings.Contains(r.Stdout, "A\tsolo/a.md") {
+		t.Fatalf("the commit doesn't put the folder where the file was: %q", r.Stdout)
+	}
+	for _, paths := range [][]string{{"solo/"}, {"solo"}, {"solo", "solo/"}, {"solo/", "solo"}, {"solo/", "other.md"}, {"solo/sub/"}, {"solo/sub"}, {"other.md/"}} {
+		entries := gitLogAll("", paths, 10, nil, nil)
+		commits := strings.Fields(runGit(append([]string{"log", "--format=%H", "--"}, paths...)...).Stdout)
+		if len(entries) != len(commits) {
+			t.Errorf("%q: %d commits, git lists %d", paths, len(entries), len(commits))
+			continue
+		}
+		for i, e := range entries {
+			var want []string // as git lists the commit's files for the paths alone
+			for _, name := range strings.Split(runGit(append([]string{"diff-tree", "--root", "--no-commit-id", "--name-only", "-r", "-z", e.Sha, "--"}, paths...)...).Stdout, "\x00") {
+				if name != "" {
+					want = append(want, name)
+				}
+			}
+			all := strings.Count(runGit("diff-tree", "--root", "--no-commit-id", "--name-only", "-r", "-z", e.Sha).Stdout, "\x00")
+			if e.Sha != commits[i] || !slices.Equal(e.Files, want) || len(e.Files)+len(e.outside) != all {
+				t.Errorf("%q, %q: the files %q and outside %q, git lists %q of %d", paths, e.Msg, e.Files, e.outside, want, all)
+			}
+		}
+	}
+	if e := gitLogAll("", []string{"other.md"}, 1, nil, nil); len(e) != 1 || !slices.Equal(e[0].outside, []string{"groups/dev/c to d.md", "private/alice/a, b.md", "solo"}) {
+		t.Errorf("the files outside other.md: %+v", e)
+	}
+}
+
+// pathSet.takes with what a long watch list and a wide commit ask of it:
+// 2000 paths (pages and folders), the 5000 files of one commit.
+func BenchmarkPathSetTakes(b *testing.B) {
+	paths, files := benchPaths()
+	b.ResetTimer()
+	for range b.N {
+		set, n := pathsOf(paths), 0
+		for _, f := range files {
+			if set.takes(f) {
+				n++
+			}
+		}
+		if n != 400 {
+			b.Fatalf("%d files taken", n)
+		}
+	}
+}
+
+// benchPaths: 2000 watched paths, every tenth a folder, and a commit's
+// 5000 files, 400 of them in the paths.
+func benchPaths() (paths, files []string) {
+	for i := range 2000 {
+		if i%10 == 0 {
+			paths = append(paths, fmt.Sprintf("area-%d/watched-%d/", i%7, i))
+		} else {
+			paths = append(paths, fmt.Sprintf("area-%d/topic-%d/page-%d.md", i%7, i%50, i))
+		}
+	}
+	for i := range 5000 {
+		switch {
+		case i%25 == 0:
+			files = append(files, fmt.Sprintf("area-%d/watched-%d/sub/page-%d.md", (i/25*10)%7, i/25*10, i))
+		case i%25 == 1 && i/25*10+1 < 2000:
+			n := i/25*10 + 1
+			files = append(files, fmt.Sprintf("area-%d/topic-%d/page-%d.md", n%7, n%50, n))
+		default:
+			files = append(files, fmt.Sprintf("area-%d/topic-%d/other-%d.md", i%7, i%50, i))
+		}
+	}
+	return paths, files
+}
+
 // A name git would quote without -z (a letter outside ASCII, a space, a
 // comma, a quote) comes out of the history as the file's own: in the
 // wiki's log (Changes, which judged a quoted name a shared file's), across

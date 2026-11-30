@@ -241,8 +241,11 @@ func (of changesOf) takes(author string, m commitMark) bool {
 // history): of a commit only the files they may see (canSeePath; of the
 // watched changes only the pages they watch), not a
 // commit that changed none of those, and its message without the names of
-// what they don't see (hideNames). In sharing mode a commit shows only
-// when all it changed shows: its message names what it changed.
+// what they don't see (hideNames), which are taken from all the commit's
+// files, not only those the filter asked git for: a commit listed for a
+// watched page may name a private one it moved there. In sharing mode a
+// commit shows only when all it changed shows: its message names what it
+// changed.
 func wikiChanges(user asker, of changesOf, limit int) []LogEntry {
 	see := func(path string) bool {
 		if !canSeePath(user, path) {
@@ -274,7 +277,19 @@ func wikiChanges(user asker, of changesOf, limit int) []LogEntry {
 	}
 	entries := gitLogAll(of.Since, paths, limit, see, keep)
 	for i := range entries {
-		entries[i].Msg = hideNames(user, entries[i].Msg, entries[i].hidden)
+		e := &entries[i]
+		hidden := e.hidden
+		// Only in a message that names a user's or a group's folder, or a
+		// task's file, does hideNames look for a file's name: of any other
+		// the files outside aren't asked about.
+		if namesKeptDir(e.Msg) {
+			for _, f := range e.outside {
+				if !canSeePath(user, f) {
+					hidden = append(hidden, f)
+				}
+			}
+		}
+		e.Msg = hideNames(user, e.Msg, hidden)
 	}
 	return entries
 }

@@ -380,6 +380,105 @@ def test_the_history_names_no_page_of_the_group_to_anyone_else(client, wiki):
     assert "groups/dev/diary" in client.get("/history/open-diary", headers=HOST).get_data(as_text=True)
 
 
+@pytest.mark.parametrize("folder, said", [("private/alice", "a private page"), (GROUP, "a group's page")])
+def test_a_filtered_history_hides_the_same_names(client, wiki, folder, said):
+    """A page whose name holds a word a sentence goes on with (" to ") moves
+    out to notes/, which bob watches. The commit's message names it to him no
+    more in the watched changes or in those under notes/ than in all of them:
+    git lists only the files the filter asks for, and what a message hides
+    is taken from all the commit's files."""
+    old = f"{folder}/how to {SECRET}"
+    (wiki / folder).mkdir(parents=True, exist_ok=True)
+    (wiki / f"{old}.md").write_text("# How\n")
+    git(wiki, "add", "-A")
+    git(wiki, "commit", "-q", "-m", "Hers")
+    sign_in(client, "alice")
+    out = rename(client, "alice", old, "notes/plan")
+    assert (wiki / "notes/plan.md").exists(), out
+    assert git(wiki, "log", "-1", "--format=%s", "--", "notes/plan.md") == f"Rename {old} to notes/plan (MCP)"
+    sign_in(client, "bob")
+    assert client.post("/watch", data={"folder": "notes", "on": "1"}, headers=HOST).status_code == 303
+    want = f"Rename {said} to notes/plan"
+    for filtered in ({}, {"watched": True}, {"under": "notes"}, {"watched": True, "under": "notes"}):
+        text = mcp(client, "bob", "history", **filtered)
+        assert want in text and SECRET not in text and folder not in text, (filtered, text)
+    for query in ("", "?watched=1", "?under=notes", "?watched=1&under=notes"):
+        body = client.get(f"/changes{query}", headers=HOST).get_data(as_text=True)
+        assert want.replace("'", "&#39;") in body and SECRET not in body and folder not in body, query
+    # Who sees the page reads its name, filtered or not.
+    assert f"Rename {old} to notes/plan" in mcp(client, "alice", "history", under="notes")
+
+
+# Names with what a sentence goes on with or ends a path at: " to ", a
+# comma and " and ", parentheses and " in ", quotes, letters outside ASCII
+# and " from ".
+ODD_NAMES = (f"how to {SECRET}", f"{SECRET}, one and two", f"({SECRET}) in “a” 'b' \"c\"", f"größe from {SECRET} über")
+
+
+def reads_to_bob(client, wants, folder):
+    """bob, who watches notes/, reads each of wants and no word of the
+    folder's in all the changes, the watched ones, those under notes/ and
+    both, from the tool and in the browser."""
+    sign_in(client, "bob")
+    assert client.post("/watch", data={"folder": "notes", "on": "1"}, headers=HOST).status_code == 303
+    for filtered in ({}, {"watched": True}, {"under": "notes"}, {"watched": True, "under": "notes"}):
+        text = mcp(client, "bob", "history", limit=50, **filtered)
+        assert SECRET not in text and folder not in text, (filtered, text)
+        for want in wants:
+            assert want in text, (filtered, want, text)
+    for query in ("", "?watched=1", "?under=notes", "?watched=1&under=notes"):
+        body = client.get(f"/changes{query}", headers=HOST).get_data(as_text=True)
+        assert SECRET not in body and folder not in body, query
+        for want in wants:
+            assert want.replace("'", "&#39;") in body, (query, want)
+
+
+@pytest.mark.parametrize("folder, said", [("private/alice", "a private page"), (GROUP, "a group's page")])
+def test_a_filtered_history_hides_a_name_whatever_it_holds(client, wiki, folder, said):
+    """As test_a_filtered_history_hides_the_same_names, for a name with a
+    comma, parentheses, quotes and letters outside ASCII: each is taken out
+    of its commit's message whole, whichever filter chose the commit."""
+    (wiki / folder).mkdir(parents=True, exist_ok=True)
+    for name in ODD_NAMES:
+        (wiki / f"{folder}/{name}.md").write_text("# How\n")
+    git(wiki, "add", "-A")
+    git(wiki, "commit", "-q", "-m", "Hers")
+    sign_in(client, "alice")
+    for i, name in enumerate(ODD_NAMES):
+        out = rename(client, "alice", f"{folder}/{name}", f"notes/plan-{i}")
+        assert (wiki / f"notes/plan-{i}.md").exists(), out
+        assert git(wiki, "log", "-1", "--format=%s") == f"Rename {folder}/{name} to notes/plan-{i} (MCP)"
+    reads_to_bob(client, [f"Rename {said} to notes/plan-{i}" for i in range(len(ODD_NAMES))], folder)
+    assert f"Rename {folder}/{ODD_NAMES[1]} to notes/plan-1" in mcp(client, "alice", "history", under="notes")
+
+
+@pytest.mark.parametrize("folder, said", [("private/alice", "a private page"), (GROUP, "a group's page")])
+def test_a_folders_move_names_no_folder_its_reader_doesnt_see(client, wiki, folder, said):
+    """A folder of alice's, or of the group's, moves out to notes/ with the
+    pages in it and in a folder below. Its name is no file's of the commit:
+    it is hidden as the folder of files bob doesn't see, whole, and reads as
+    a page does, in every list of the changes and in a moved page's own
+    history."""
+    for name in ODD_NAMES:
+        (wiki / folder / name / "below, here").mkdir(parents=True)
+        (wiki / folder / name / "a.md").write_text("# A\n")
+        (wiki / folder / name / "below, here" / "b.md").write_text("# B\n")
+    git(wiki, "add", "-A")
+    git(wiki, "commit", "-q", "-m", "Hers")
+    sign_in(client, "alice")
+    for i, name in enumerate(ODD_NAMES):
+        out = rename(client, "alice", f"{folder}/{name}/", f"notes/moved-{i}/")
+        assert (wiki / f"notes/moved-{i}/a.md").exists() and (wiki / f"notes/moved-{i}/below, here/b.md").exists(), out
+        assert git(wiki, "log", "-1", "--format=%s") == f"Move {folder}/{name}/ to notes/moved-{i}/ (MCP)"
+        assert len(git(wiki, "log", "-1", "--format=", "--name-only", "--no-renames").splitlines()) == 4
+    reads_to_bob(client, [f"Move {said} to notes/moved-{i}/" for i in range(len(ODD_NAMES))], folder)
+    page = client.get("/history/notes/moved-0/a", headers=HOST).get_data(as_text=True)
+    assert f"Move {said} to notes/moved-0/".replace("'", "&#39;") in page and SECRET not in page and folder not in page
+    assert SECRET not in mcp(client, "bob", "history", slug="notes/moved-0/a")
+    # Who sees the folder reads its name, filtered or not.
+    assert f"Move {folder}/{ODD_NAMES[0]}/ to notes/moved-0/" in mcp(client, "alice", "history", under="notes")
+
+
 def test_a_write_of_someone_else_commits_what_lay_there_as_zones(client, wiki):
     """The draft in the group's folder has no known author. bob's rename of
     a shared page re-points the diary's link in a commit of his: what lay

@@ -153,6 +153,11 @@ func TestHideNames(t *testing.T) {
 			t.Errorf("%s: %q", user, got)
 		}
 	}
+	// A folder of the reader's own stays named, whatever else of it is hidden (a file no one is shown).
+	own := "Move private/bob/x y/ to private/bob/z/"
+	if got := hideNames(asUser("bob"), own, []string{"private/bob/x y/.DS_Store", "private/bob/x y/a.md"}); got != own {
+		t.Errorf("bob's own folder: %q", got)
+	}
 	for msg, want := range map[string]string{
 		"Rename private/bob/a to private/alice/b.": "Rename private/bob/a to a private page.",
 		// Only a path that starts there.
@@ -191,10 +196,36 @@ func TestHideNames(t *testing.T) {
 		{"Rename private/alice/Brief, 1 to brief", []string{"private/alice/Brief, 1.md"}, "Rename a private page to brief"},
 		{"Rename private/alice/ab to private/alice/a", []string{"private/alice/a.md"}, "Rename a private page to a private page"},
 		{"Share groups/dev/plan (alt) to plan", []string{"groups/dev/plan (alt).md"}, "Share a group's page to plan"},
+		// A folder such a file is in, as a message writes one, reads as a
+		// page does: whole too, the folders in it as well, and for several
+		// files in one message.
+		{"Move private/alice/how to quit/ to notes/x/ (MCP)",
+			[]string{"private/alice/how to quit/a.md", "private/alice/how to quit/sub, two/b.md"}, "Move a private page to notes/x/ (MCP)"},
+		{"Move groups/dev/how to quit/ to notes/x/", []string{"groups/dev/how to quit/a.md"}, "Move a group's page to notes/x/"},
+		{"Move groups/dev/a, b (c)/ to groups/dev/“d” and 'é'/", []string{"groups/dev/a, b (c)/x.md", "groups/dev/“d” and 'é'/x.md", "groups/dev/“d” and 'é'/y.md"},
+			"Move a group's page to a group's page"},
+		{"Save private/alice/how to quit/sub, two/", []string{"private/alice/how to quit/sub, two/b.md"}, "Save a private page"},
+		{"Move private/alice/in a/ to private/alice/in a/b and c/", []string{"private/alice/in a/x.md", "private/alice/in a/b and c/x.md"},
+			"Move a private page to a private page"},
+		// Not the folder of a file that is everyone's, nor a part of a path.
+		{"Move notes/how to/ to private/alice/x/", []string{"notes/how to/a.md", "private/alice/x/a.md"}, "Move notes/how to/ to a private page"},
+		{"Move xprivate/alice/a b/ to notes/", []string{"private/alice/a b/x.md"}, "Move xprivate/alice/a b/ to notes/"},
+		// A place's own folder is its user's or group's name: by the pattern.
+		{"The group dev is called ops: groups/dev/ is groups/ops/", []string{"groups/dev/a.md", "groups/ops/a.md"},
+			"The group dev is called ops: a group's page"},
+		{"Save 2 files in private/alice", []string{"private/alice/a b.md", "private/alice/c.md"}, "Save 2 files in a private page"},
 	} {
 		if got := hideNames(asUser("bob"), c.msg, c.hidden); got != c.want {
 			t.Errorf("%q, %q: %q", c.msg, c.hidden, got)
 		}
+	}
+	// Whose folder it is reads its name, also where the list of files holds
+	// one of theirs (the watched changes' list: what they don't list).
+	if msg := "Move private/alice/how to quit/ to notes/x/"; hideNames(asUser("alice"), msg, []string{"private/alice/how to quit/photo.png"}) != msg {
+		t.Error("alice's own folder")
+	}
+	if got := foldersWithin("private/alice/a b/c/d.md"); !slices.Equal(got, []string{"private/alice/a b/", "private/alice/a b/c/"}) || foldersWithin("private/alice/d.md") != nil {
+		t.Errorf("foldersWithin: %q", got)
 	}
 	// alice sees her own names.
 	if msg := "Upload private/alice/_assets/Arztbrief März.pdf"; hideNames(asUser("alice"), msg, nil) != msg {

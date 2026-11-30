@@ -815,8 +815,17 @@ That text, read as a path, starts with no private folder, so Changes would show 
   So a slip in reading git's output hides a file rather than showing it.
 - **A commit starts in that output only after a NUL**, which no message holds, so a subject can't start another commit in the list.
 - **A commit message names a file its reader may not see as "a private page" or "a group's page"**, whole (`hideNames`).
-  That is the commit's own such files by their names, whatever those hold (a space, a comma, a parenthesis), and any other path in such a folder, in any script's letters.
+  That is the commit's own such files by their names, whatever those hold (a space, a comma, a parenthesis, a quote),
+  the folders such a file is in, below its user's or group's own, as a message writes a folder, with its `/`,
+  and any other path in such a folder, in any script's letters.
   Such a name goes on past a space until a word that goes on with the message (` to `, ` (MCP)` …).
+  A folder reads as a page does, so the words tell nothing of what moved: "Move private/alice/how to quit/ to notes/x/" reads "Move a private page to notes/x/", as "Rename private/alice/how to quit to notes/plan" reads "Rename a private page to notes/plan".
+  A user's or a group's own folder (`groups/dev/`, in the messages of a group renamed or removed) holds no such word and is taken by the pattern.
+  The commit's own files are all of them, whatever filter chose the commit: a history of the watched pages or of a folder asks git for the commits of those paths, which then lists of each commit only the files in them, so git is asked for the whole list all the same (`--full-diff` in `gitLogAll`, one `git log` as before), and the files outside the filter are not listed but hidden in the message as any other (`wikiChanges`).
+  Which of a commit's files the paths take is decided as git decides it (`pathSet`: a path with a `/` after it is a folder only, never a file of that name), by looking the file and the folders around it up among the paths, so a long watch list costs a commit of many files no more than a short one.
+  Tests: `TestHideNames` in `go/access_test.go` (the names, the folders, several in one message);
+  `test_a_filtered_history_hides_the_same_names`, `test_a_filtered_history_hides_a_name_whatever_it_holds` and `test_a_folders_move_names_no_folder_its_reader_doesnt_see` in `tests/test_group_pages.py` (a page and a folder, a user's and a group's, moved to a watched folder: the tool's `watched` and `under`, Changes with each, a moved page's own history);
+  `TestGitLogAllOfPathsKnowsTheOtherFiles` and `TestGitLogAllTakesAFolderOnlyWithItsSlash` in `go/gitstore_test.go` (the files listed for some paths, held against git's own).
 
 `tests/test_privacy.py` and `tests/test_group_pages.py` hold such names in the wikis `tests/test_places.py` probes, `tests/test_group_lists.py` in what it probes.
 

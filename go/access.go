@@ -33,7 +33,9 @@
 package main
 
 import (
+	"cmp"
 	"io/fs"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -1196,9 +1198,13 @@ func hiddenAs(name string) string {
 // moved a page out of a private folder, or rewrote links in one, is in the
 // shared page's history too. hidden: the names of the commit's files user
 // may not see (canSeePath), as git gives them, which are taken out whole
-// whatever they hold (a space, a comma, a parenthesis); then any other path
-// in a private or a group's folder, or of a task's files (privateNameRE,
-// its name going on past a space as nameGoesOn says).
+// whatever they hold (a space, a comma, a parenthesis), and with them the
+// folders such a file is in, inside its place, as a message writes a
+// folder, with its "/" ("Move private/alice/how to quit/ to notes/x/" reads
+// "Move a private page to notes/x/": a folder reads as a page does, and
+// tells no more); then any other path in a private or a group's folder, or
+// of a task's files (privateNameRE, its name going on past a space as
+// nameGoesOn says).
 //
 // Nor does it name a group's list to who is none of the group: a commit
 // about one that writes something everyone sees too (a list moved to the
@@ -1218,15 +1224,28 @@ func hideNames(user asker, msg string, hidden []string) string {
 	if !namesKeptDir(msg) {
 		return msg
 	}
-	// Longest first, so that a name that starts another doesn't take part of it.
-	hidden = slices.Clone(hidden)
-	slices.SortFunc(hidden, func(a, b string) int { return len(b) - len(a) })
+	names := map[string]string{} // a name to hide, and what stands for it
 	for _, f := range hidden {
-		if !placeOf(f).shared() || taskFile(f) {
-			for _, name := range []string{f, strings.TrimSuffix(f, ".md")} {
-				msg = replaceName(msg, name, hiddenAs(f))
+		if placeOf(f).shared() && !taskFile(f) {
+			continue
+		}
+		as := hiddenAs(f)
+		names[f], names[strings.TrimSuffix(f, ".md")] = as, as
+		// The folders of a file kept in a user's or a group's folder, where
+		// user doesn't see that place (hidden may hold more than that: what
+		// a list of the watched pages doesn't list, and a file no one is
+		// shown, a dot file, in a place of the reader's own).
+		if !taskFile(f) && !placeOf(f).sees(user) {
+			for _, folder := range foldersWithin(f) {
+				names[folder] = as
 			}
 		}
+	}
+	// Longest first, so that a name that starts another doesn't take part of it.
+	for _, name := range slices.SortedFunc(maps.Keys(names), func(a, b string) int {
+		return cmp.Or(len(b)-len(a), strings.Compare(a, b))
+	}) {
+		msg = replaceName(msg, name, names[name])
 	}
 	var out strings.Builder
 	last := 0
@@ -1251,6 +1270,24 @@ func hideNames(user asker, msg string, hidden []string) string {
 		last = end
 	}
 	return out.String() + msg[last:]
+}
+
+// foldersWithin: the folders a file kept in a user's or a group's folder
+// is in, below that folder (the place's own is its user's or group's name,
+// which privateNameRE takes whole), each with its "/" as a commit message
+// writes a folder: of private/alice/a b/c/d.md, private/alice/a b/ and
+// private/alice/a b/c/.
+func foldersWithin(file string) []string {
+	var folders []string
+	depth := 0
+	for i := 0; i < len(file); i++ {
+		if file[i] == '/' {
+			if depth++; depth > 2 {
+				folders = append(folders, file[:i+1])
+			}
+		}
+	}
+	return folders
 }
 
 // replaceName: msg with name, where it stands as a whole (no letter, digit,

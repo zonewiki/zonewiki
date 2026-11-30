@@ -10,6 +10,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -852,7 +853,9 @@ func renamedTo(sha, rel string) (added, deleted int, old string, ok bool) {
 // ago, message, author (commitAuthor) and the files it changed (relative
 // to the wiki) and what it did to each (Kinds, a letter a file: A added, M
 // changed, D deleted; a rename is a D and an A); Hidden: how many more it
-// changed that see didn't take, hidden their names (for hideNames).
+// changed that see didn't take, hidden their names (for hideNames);
+// outside: the files it changed that the log's paths didn't ask for, which
+// are no part of Files or Hidden (for hideNames too: wikiChanges).
 type LogEntry struct {
 	Sha, Time, Rel, Msg, Author string
 	At                          int64 // when it was committed (unix seconds)
@@ -861,12 +864,16 @@ type LogEntry struct {
 	Files                       []string
 	Kinds                       string
 	Hidden                      int
-	hidden                      []string
+	hidden, outside             []string
 }
 
 // gitLogAll: the wiki's commits, newest first, at most limit; since a day
 // (YYYY-MM-DD, from its start; "" for all), of these paths (pathspecs: a
-// file, or a folder with a "/" after it; none for all). Of
+// file, or a folder with a "/" after it; none for all). The paths choose
+// the commits and which of their files are listed; git is asked for all of
+// each commit's files all the same (--full-diff), and those the paths
+// leave out are kept as outside: a commit's message may name any of its
+// files, so what is hidden in it must not depend on the paths. Of
 // each commit only the files see takes (nil: all), and a commit with none
 // of them is left out, as is one keep refuses (nil: none; it is given the
 // commit with the files see took); git is asked for more until limit are found, twice
@@ -881,6 +888,7 @@ func gitLogAll(since string, paths []string, limit int, see func(path string) bo
 	if see != nil || keep != nil {
 		batch = max(2*limit, 50)
 	}
+	asked := pathsOf(paths)
 	var entries []LogEntry
 	for skip := 0; len(entries) < limit; skip, batch = skip+batch, 2*batch {
 		args := []string{"log", "-z", "-n", strconv.Itoa(batch), "--skip", strconv.Itoa(skip), "--name-status", "--no-renames",
@@ -889,7 +897,7 @@ func gitLogAll(since string, paths []string, limit int, see func(path string) bo
 			args = append(args, "--since="+since+" 00:00")
 		}
 		if len(paths) > 0 {
-			args = append(append(args, "--"), paths...)
+			args = append(append(args, "--full-diff", "--"), paths...)
 		}
 		records := logRecords(runGit(args...).Stdout)
 		for _, record := range records {
@@ -904,6 +912,8 @@ func gitLogAll(since string, paths []string, limit int, see func(path string) bo
 				kind, n := record.fields[i], record.fields[i+1]
 				switch {
 				case n == "" || kind == "":
+				case !asked.takes(n):
+					e.outside = append(e.outside, n)
 				case see == nil || see(n):
 					e.Files = append(e.Files, n)
 					e.Kinds += kind[:1]
@@ -921,6 +931,43 @@ func gitLogAll(since string, paths []string, limit int, see func(path string) bo
 		}
 	}
 	return entries[:min(limit, len(entries))]
+}
+
+// pathSet: the paths of a log (gitLogAll) to hold a commit's files against,
+// as git matches a literal pathspec: each path as path.Clean leaves it, and
+// whether it takes a folder only, which is what a "/" after it says ("solo/"
+// is no file named solo; "solo" is the file or what is in the folder).
+type pathSet map[string]bool
+
+// pathsOf: the paths as a set, each cleaned once.
+func pathsOf(paths []string) pathSet {
+	set := pathSet{}
+	for _, p := range paths {
+		clean, folderOnly := path.Clean(p), strings.HasSuffix(p, "/")
+		if was, ok := set[clean]; !ok || was {
+			set[clean] = folderOnly
+		}
+	}
+	return set
+}
+
+// takes: the file (relative to the wiki) is one of the paths or in one
+// that is a folder: the file and each folder around it, looked up; no
+// paths take every file.
+func (s pathSet) takes(file string) bool {
+	if len(s) == 0 {
+		return true
+	}
+	if folderOnly, ok := s[file]; ok && !folderOnly {
+		return true
+	}
+	for i := strings.LastIndexByte(file, '/'); i > 0; i = strings.LastIndexByte(file[:i], '/') {
+		if _, ok := s[file[:i]]; ok {
+			return true
+		}
+	}
+	_, all := s["."]
+	return all
 }
 
 // fileChange: a file a commit changed (relative to the wiki) and how: 'A'
