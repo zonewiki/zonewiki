@@ -100,3 +100,44 @@ func TestCheckEmbedSettings(t *testing.T) {
 		}
 	}
 }
+
+// Where a task app's settings dialog writes is asked of what it writes:
+// the page's embed of who may write the page, All tasks' of who may write
+// the shared tasks, a list's own settings of who may manage the list; with
+// none of them, there is no dialog.
+func TestWhereAnEmbedsSettingsGo(t *testing.T) {
+	wk := testWiki(t, nil)
+	withUsers(t, wk, "alice", "bob")
+	mustList(t, wk, "alice", "gifts", true)
+	alice, bob := asUser("alice"), asUser("bob")
+	embed := func(raw string, index int) TasksParams {
+		p := parseTasksParams(raw)
+		p.src = &embedSrc{index, raw}
+		return p
+	}
+	onPage := embed("view=open", 0)
+	if at := wk.embedSettingsFor(alice, onPage, "notes", ListInfo{}, false); at == nil || !at.Embed || at.Page != "notes" || at.Index != 0 || at.Raw != "view=open" || at.List != "" {
+		t.Errorf("an embed on a page she may write: %+v", at)
+	}
+	if at := wk.embedSettingsFor(alice, onPage, "private/bob/notes", ListInfo{}, false); at != nil {
+		t.Errorf("an embed on a page she may not write: %+v", at)
+	}
+	all := embed("view=open", -1)
+	if at := wk.embedSettingsFor(bob, all, "", ListInfo{}, false); at == nil || at.Embed || at.Mine || at.Raw != "view=open" || at.Index != -1 {
+		t.Errorf("All tasks: %+v", at)
+	}
+	if at := wk.embedSettingsFor(asker{Name: "bob", ReadOnly: true}, all, "", ListInfo{}, false); at != nil {
+		t.Errorf("All tasks for a connection that only reads: %+v", at)
+	}
+	gifts, ok := resolveList("gifts", wk.taskLists(alice))
+	if !ok {
+		t.Fatal("no list gifts")
+	}
+	at := wk.embedSettingsFor(alice, embed("list=gifts", 0), "private/bob/notes", gifts, true)
+	if at == nil || at.Embed || at.Index != -1 || at.List != gifts.Ref || !at.Home {
+		t.Errorf("her own list, on a page she may not write: %+v", at)
+	}
+	if at := wk.embedSettingsFor(bob, embed("list=gifts", 0), "private/alice/notes", gifts, true); at != nil {
+		t.Errorf("her list for bob: %+v", at)
+	}
+}

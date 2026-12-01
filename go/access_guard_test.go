@@ -148,7 +148,7 @@ var (
 // in a variable.
 func TestAWriteIsAskedWithItsOwnPlace(t *testing.T) {
 	today := map[string]int{
-		"tasksembed.go buildTasksEmbed":   1, // All tasks' settings, as setAllTasksParams asks
+		"tasksembed.go embedSettingsFor":  1, // All tasks' settings, as setAllTasksParams asks
 		"tasksembed.go noListHTML":        1, // the form makes a shared list
 		"tasksembed.go setAllTasksParams": 1, // All tasks' settings are in the shared registry
 	}

@@ -119,79 +119,11 @@ func (wk *Wiki) buildTasksEmbed(rq *Req, params TasksParams, instance int, headl
 	list, shown := resolveList(params.Get("list"), lists)
 	var settingsAt *embedSettingsAt
 	if !headless && rq != nil && !rq.sharing {
-		at := &embedSettingsAt{Index: -1}
-		src := params.src
-		// The settings of a view that is no page's embed: My tasks' are kept
-		// with the user's own lists (setMineParams), All tasks' in the shared
-		// registry, which is everyone's (setAllTasksParams).
-		mine := paramsScope(params) == mineScope
-		sets := wk.mayWriteTasksAt(user, everyone()) == nil
-		if mine {
-			sets = wk.mayWriteTasksAt(user, wk.ownerPlace(wk.mineOwner(user))) == nil
-		}
-		switch {
-		case src != nil && src.index >= 0 && page != "" && wk.canWrite(user, page):
-			at.Page, at.Index, at.Raw, at.Embed = page, src.index, src.raw, true
-		case src != nil && src.index < 0 && page == "" && sets:
-			at.Raw, at.Mine = src.raw, mine
-		default:
-			at = nil
-		}
-		if shown && wk.canManageList(user, list) {
-			if at == nil {
-				at = &embedSettingsAt{Index: -1}
-			}
-			set := map[string]string{}
-			for _, k := range listSettingKeys {
-				if v := list.Params.Get(k); v != "" {
-					set[k] = v
-				}
-			}
-			if list.NoShare {
-				set["noshare"] = "1"
-			}
-			at.List, at.ListSettings = list.Ref, jsonobj.Text(set)
-			// Left out of My tasks counts for a list that is the user's own.
-			at.Home = list.Private() || !wk.mineAssigns(user)
-		}
-		settingsAt = at
+		settingsAt = wk.embedSettingsFor(user, params, page, list, shown)
 	}
 	// view=: the tab; group=: how the Open tab shows its tasks.
 	view, group := embedView(params), embedGroup(params)
-	// limit=N: the WIP limit (Focus warning, Plan day flags).
-	limit := ""
-	if n, err := strconv.Atoi(strings.TrimSpace(params.Get("limit"))); err == nil {
-		limit = strconv.Itoa(max(1, min(99, n)))
-	}
-	// labels=Catalogue,Shopping: the embed's own names for Open and Today;
-	// "_" stands for a space, an empty entry keeps the default.
-	labels := []string{"Open", "Today"}
-	names := strings.Split(params.Get("labels"), ",")
-	for i, name := range names {
-		if i >= 2 {
-			break
-		}
-		if name = runePrefix(strings.TrimSpace(strings.ReplaceAll(name, "_", " ")), 30); name != "" {
-			labels[i] = name
-		}
-	}
-	type listChoice struct {
-		Ref     string `json:"ref"`
-		Private bool   `json:"private"`
-		// A group's list: the group, and its members, who its tasks can be
-		// given to.
-		Group   string   `json:"group,omitempty"`
-		Members []string `json:"members,omitempty"`
-		// Following: the minute the user began to follow the list
-		// (listfollow.go), what the browser's news rule reads; none: not.
-		Following string `json:"following,omitempty"`
-	}
-	choices := []listChoice{}
-	follows := wk.followsList(user, lists)
-	for _, ref := range sortedKeys(lists) {
-		l := lists[ref]
-		choices = append(choices, listChoice{Ref: ref, Private: l.Private(), Group: l.Group(), Members: wk.listMembers(l), Following: follows[ref]})
-	}
+	limit, labels := embedLimit(params), embedLabels(params)
 	scope := paramsScope(params)
 	sfx := ""
 	if instance > 0 {
@@ -209,7 +141,7 @@ func (wk *Wiki) buildTasksEmbed(rq *Req, params TasksParams, instance int, headl
 		CanAssign:     wk.settings().Users != nil,
 		Assignee:      wk.assigneeParam(params),
 		PrivateFolder: wk.privateFolder(user),
-		ListsJSON:     jsonobj.Text(choices),
+		ListsJSON:     wk.listChoicesJSON(user, lists),
 		Unfollowed:    strings.Join(wk.watchesOf(user.Name).Unfollowed, ","),
 		InboxPrivate:  !wk.inboxOwner(user).Shared(),
 		Data:          template.HTML(data),
@@ -265,6 +197,102 @@ func (wk *Wiki) buildTasksEmbed(rq *Req, params TasksParams, instance int, headl
 		logf("task list embed: %v", err)
 	}
 	return b.String()
+}
+
+// embedSettingsFor: where the settings dialog of a task app with params
+// writes for user (buildTasksEmbed asks only where a dialog may be: not
+// headless, not in sharing mode): the page's embed when user may write the
+// page, My tasks' or All tasks' when the view is no page's embed and user
+// may write where they are kept, and the settings of the list it shows
+// (list, when shown) when user may manage it. nil: nowhere.
+func (wk *Wiki) embedSettingsFor(user asker, params TasksParams, page string, list ListInfo, shown bool) *embedSettingsAt {
+	at := &embedSettingsAt{Index: -1}
+	src := params.src
+	// The settings of a view that is no page's embed: My tasks' are kept
+	// with the user's own lists (setMineParams), All tasks' in the shared
+	// registry, which is everyone's (setAllTasksParams).
+	mine := paramsScope(params) == mineScope
+	sets := wk.mayWriteTasksAt(user, everyone()) == nil
+	if mine {
+		sets = wk.mayWriteTasksAt(user, wk.ownerPlace(wk.mineOwner(user))) == nil
+	}
+	switch {
+	case src != nil && src.index >= 0 && page != "" && wk.canWrite(user, page):
+		at.Page, at.Index, at.Raw, at.Embed = page, src.index, src.raw, true
+	case src != nil && src.index < 0 && page == "" && sets:
+		at.Raw, at.Mine = src.raw, mine
+	default:
+		at = nil
+	}
+	if shown && wk.canManageList(user, list) {
+		if at == nil {
+			at = &embedSettingsAt{Index: -1}
+		}
+		set := map[string]string{}
+		for _, k := range listSettingKeys {
+			if v := list.Params.Get(k); v != "" {
+				set[k] = v
+			}
+		}
+		if list.NoShare {
+			set["noshare"] = "1"
+		}
+		at.List, at.ListSettings = list.Ref, jsonobj.Text(set)
+		// Left out of My tasks counts for a list that is the user's own.
+		at.Home = list.Private() || !wk.mineAssigns(user)
+	}
+	return at
+}
+
+// embedLimit: limit=N, the WIP limit (Focus warning, Plan day flags),
+// kept between 1 and 99; "" none.
+func embedLimit(params TasksParams) string {
+	if n, err := strconv.Atoi(strings.TrimSpace(params.Get("limit"))); err == nil {
+		return strconv.Itoa(max(1, min(99, n)))
+	}
+	return ""
+}
+
+// embedLabels: labels=Catalogue,Shopping, the embed's own names for Open
+// and Today; "_" stands for a space, an empty entry keeps the default.
+func embedLabels(params TasksParams) []string {
+	labels := []string{"Open", "Today"}
+	names := strings.Split(params.Get("labels"), ",")
+	for i, name := range names {
+		if i >= 2 {
+			break
+		}
+		if name = runePrefix(strings.TrimSpace(strings.ReplaceAll(name, "_", " ")), 30); name != "" {
+			labels[i] = name
+		}
+	}
+	return labels
+}
+
+// listChoice: a list the user sees, as the task app's List field offers it
+// and as it knows whether the user follows it.
+type listChoice struct {
+	Ref     string `json:"ref"`
+	Private bool   `json:"private"`
+	// A group's list: the group, and its members, who its tasks can be
+	// given to.
+	Group   string   `json:"group,omitempty"`
+	Members []string `json:"members,omitempty"`
+	// Following: the minute the user began to follow the list
+	// (listfollow.go), what the browser's news rule reads; none: not.
+	Following string `json:"following,omitempty"`
+}
+
+// listChoicesJSON: the lists user sees, by their refs in order, as JSON
+// (tasksEmbedView.ListsJSON).
+func (wk *Wiki) listChoicesJSON(user asker, lists map[string]ListInfo) string {
+	choices := []listChoice{}
+	follows := wk.followsList(user, lists)
+	for _, ref := range sortedKeys(lists) {
+		l := lists[ref]
+		choices = append(choices, listChoice{Ref: ref, Private: l.Private(), Group: l.Group(), Members: wk.listMembers(l), Following: follows[ref]})
+	}
+	return jsonobj.Text(choices)
 }
 
 // noListHTML: what stands in the place of an embed whose list=<name> no
