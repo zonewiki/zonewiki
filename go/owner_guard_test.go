@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -167,7 +168,29 @@ var ownerFile = []string{"internal/taskmodel/owner.go"}
 // owner). Files are taken as go build takes them (build constraints: the
 // system, cgo, GOEXPERIMENT). Every type error fails the test: a name left
 // unresolved would let anything pass. owner: the type taskmodel.Owner.
+//
+// The source is read and checked once for a test run, by the first guard
+// that asks, and the guards after it are handed the same: checking it is
+// most of what such a guard takes, and none of them changes what it reads.
+// A first reading that failed fails each of them.
 func readTypedSource(t *testing.T) (*source, types.Type) {
+	t.Helper()
+	typedSource.once.Do(func() { typedSource.s, typedSource.owner = checkTypedSource(t) })
+	if typedSource.s == nil {
+		t.Fatal("the source couldn't be read and type-checked (the first guard to ask says why)")
+	}
+	return typedSource.s, typedSource.owner
+}
+
+// typedSource: what readTypedSource read, for the guards after the first.
+var typedSource struct {
+	once  sync.Once
+	s     *source
+	owner types.Type
+}
+
+// checkTypedSource does readTypedSource's reading and checking.
+func checkTypedSource(t *testing.T) (*source, types.Type) {
 	t.Helper()
 	s := &source{fset: token.NewFileSet(), files: map[string]*ast.File{}, info: &types.Info{
 		Defs: map[*ast.Ident]types.Object{}, Uses: map[*ast.Ident]types.Object{}, Selections: map[*ast.SelectorExpr]*types.Selection{}, Types: map[ast.Expr]types.TypeAndValue{}}}
