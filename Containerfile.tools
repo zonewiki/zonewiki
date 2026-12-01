@@ -2,14 +2,16 @@
 # Playwright image (Ubuntu, Chromium + system deps preinstalled) plus Go,
 # which builds and tests the server, the tests' Python packages
 # (tests/requirements.txt: pytest, pytest-xdist, which runs them in
-# parallel), Node for the tasks-core tests, and gitleaks for the secret scan.
-# Test-only — the app image (Containerfile) stays browser-free. The repo is
-# bind-mounted at /repo at run time, so the image only needs rebuilding when
-# dependencies change.
+# parallel), Node for the tasks-core tests, and gitleaks for the secret scan;
+# gopls and ast-grep, which answer questions about the Go code. Test-only —
+# the app image (Containerfile) stays browser-free. The repo is bind-mounted
+# at run time (at /repo; for ask at its own path), so the image only needs
+# rebuilding when dependencies change.
 #
 #   ./run.sh test           # build (cached), go vet + go test, the API tests
 #   ./run.sh e2e            # the browser tests + tasks-core
 #   ./run.sh leaks          # scan the git history for secrets
+#   ./run.sh ask gopls …    # gopls or ast-grep in one long-running container
 #
 # Keep the playwright pin (tests/requirements.txt) in lockstep with the image
 # tag: the Python package only works with the browser build that ships in
@@ -45,6 +47,28 @@ RUN TARGETARCH=${TARGETARCH:-$(dpkg --print-architecture)} \
  && tar -xzf /tmp/gitleaks.tgz -C /usr/local/bin gitleaks \
  && rm /tmp/gitleaks.tgz
 
+# ast-grep searches the code by its syntax tree (./run.sh ask ast-grep …), a
+# pinned release checked like gitleaks. Its release publishes no sums file:
+# the sums are those of the zips as downloaded, the same as GitHub's digest of
+# each release asset. To update it, change the version and both sums. Python
+# unpacks the zip (the image has no unzip); only ast-grep is kept, not its
+# alias sg, the name Ubuntu's sg (a command run as another group) has.
+ARG AST_GREP_VERSION=0.51.3
+ARG AST_GREP_SHA256_X64=22803eb0c5bf83164fb7fd76d4721d355ecf0c8466ef47342c1ec7d80897ca47
+ARG AST_GREP_SHA256_ARM64=5b44fd68e78744934b359b07badce347d4197ed50b341d50f1f99d056ecedb08
+RUN TARGETARCH=${TARGETARCH:-$(dpkg --print-architecture)} \
+ && case "$TARGETARCH" in \
+      amd64) arch=x86_64 sum=$AST_GREP_SHA256_X64 ;; \
+      arm64) arch=aarch64 sum=$AST_GREP_SHA256_ARM64 ;; \
+      *) echo "no ast-grep build for $TARGETARCH" >&2; exit 1 ;; \
+    esac \
+ && curl -sSfL -o /tmp/ast-grep.zip \
+      "https://github.com/ast-grep/ast-grep/releases/download/${AST_GREP_VERSION}/app-${arch}-unknown-linux-gnu.zip" \
+ && echo "$sum  /tmp/ast-grep.zip" | sha256sum -c - \
+ && python3 -m zipfile -e /tmp/ast-grep.zip /tmp/ast-grep \
+ && install -m 755 /tmp/ast-grep/ast-grep /usr/local/bin/ast-grep \
+ && rm -rf /tmp/ast-grep.zip /tmp/ast-grep
+
 # Go builds and tests the server (go/), a pinned release checked against its
 # published checksum (go.dev/dl), the same as Containerfile's. To update it,
 # change the version and both sums in both files.
@@ -66,6 +90,19 @@ RUN TARGETARCH=${TARGETARCH:-$(dpkg --print-architecture)} \
 # arithmetic, which runs semantic search's model (go/internal/encoder), as
 # in the Containerfile.
 ENV PATH=/usr/local/go/bin:$PATH GOTOOLCHAIN=local CGO_ENABLED=0 GOEXPERIMENT=simd
+
+# gopls, Go's language server, answers who calls a function, where a field is
+# read, and renames (./run.sh ask gopls …). It has no release binaries: go
+# install builds the pinned version with the Go above (GOTOOLCHAIN=local: no
+# other is fetched), and Go's checksum database checks its modules. Into
+# /usr/local/bin, on every user's PATH; its modules and build cache in a
+# folder of their own, removed after, so the layer holds the binary alone and
+# the server's modules (below) stay as go.sum has them. To update it, change
+# the version: a gopls needs a Go at least as new as its go.mod's.
+ARG GOPLS_VERSION=0.24.0
+RUN GOBIN=/usr/local/bin GOMODCACHE=/tmp/gopls/mod GOCACHE=/tmp/gopls/cache \
+      go install -modcacherw "golang.org/x/tools/gopls@v${GOPLS_VERSION}" \
+ && rm -rf /tmp/gopls
 # The server's modules (go.sum checks them), so a test run fetches nothing;
 # with the root's go.mod, the module of Zonewiki's own files (zonefiles.go),
 # which go/go.mod takes from ../.

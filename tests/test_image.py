@@ -331,10 +331,30 @@ def test_the_target_architecture_has_no_default():
     assert not re.search(r"^ARG TARGETARCH=", CONTAINERFILE, re.M)
     # (Go alone: the model, the other download, is the same for every one.)
     assert CONTAINERFILE.count("${TARGETARCH:-$(dpkg --print-architecture)}") == 1
-    # The tools image likewise (gitleaks and Go): on an arm64 machine
-    # ./run.sh test got amd64's.
+    # The tools image likewise (gitleaks, ast-grep and Go): on an arm64
+    # machine ./run.sh test got amd64's.
     assert not re.search(r"^ARG TARGETARCH=", TOOLS, re.M)
-    assert TOOLS.count("${TARGETARCH:-$(dpkg --print-architecture)}") == 2
+    assert TOOLS.count("${TARGETARCH:-$(dpkg --print-architecture)}") == 3
+
+
+def test_the_tools_that_answer_questions_are_pinned():
+    # ast-grep as gitleaks: a version and a sum per architecture, checked
+    # before it is unpacked. gopls is built with the image's own Go at an
+    # exact version (Go's checksum database checks its modules), onto every
+    # user's PATH; both before the repo's files are copied in, so a change
+    # to go.sum or the tests' packages doesn't build them again.
+    a = args(TOOLS)
+    assert re.fullmatch(r"\d+\.\d+\.\d+", a["AST_GREP_VERSION"])
+    for key in ("AST_GREP_SHA256_X64", "AST_GREP_SHA256_ARM64"):
+        assert re.fullmatch(r"[0-9a-f]{64}", a[key]), key
+    assert 'echo "$sum  /tmp/ast-grep.zip" | sha256sum -c -' in TOOLS
+    assert "sha256sum -c - \\\n && python3 -m zipfile -e /tmp/ast-grep.zip" in TOOLS
+    assert re.fullmatch(r"\d+\.\d+\.\d+", a["GOPLS_VERSION"])
+    assert 'GOBIN=/usr/local/bin ' in TOOLS
+    assert 'go install -modcacherw "golang.org/x/tools/gopls@v${GOPLS_VERSION}"' in TOOLS
+    assert "GOTOOLCHAIN=local" in TOOLS[:TOOLS.index("ARG GOPLS_VERSION")]
+    first_copy = TOOLS.index("\nCOPY ")
+    assert TOOLS.index("ARG AST_GREP_VERSION") < first_copy and TOOLS.index("ARG GOPLS_VERSION") < first_copy
 
 
 def test_eslint_is_installed_as_the_lock_file_says():

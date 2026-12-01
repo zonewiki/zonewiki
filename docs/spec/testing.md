@@ -65,7 +65,7 @@ A server makes the wiki a git repository at start (`gitSetup`), so every module'
 ### Browser tests (`tests/e2e/`)
 
 End-to-end tests drive the real app in headless Chromium via Playwright.
-They run in the tools image (`Containerfile.tools`, based on Microsoft's Playwright image; it also has Go, Node, gitleaks, and pngquant for the README's screenshots) so the app image stays browser-free and the app still has no build step or npm.
+They run in the tools image (`Containerfile.tools`, based on Microsoft's Playwright image; it also has Go, Node, gitleaks, pngquant for the README's screenshots, and gopls and ast-grep for questions about the code) so the app image stays browser-free and the app still has no build step or npm.
 `./run.sh e2e` builds that image (cached) and runs them in parallel (Suites and runs, below) with the repo bind-mounted; extra args pass through to pytest (e.g. `./run.sh e2e -k tasks`).
 Without Playwright installed they skip, so plain `pytest tests/` is unaffected.
 
@@ -405,6 +405,7 @@ The `*_cases.json` files are edited by hand: add the case, then change both side
 | `./run.sh bench` | `tests/bench_tasks.py` with its budgets, then against a race-built server; then `tests/bench_import.py` with its budgets |
 | `./run.sh retrieval` | Search on `tests/retrieval/` by keywords and by meaning, in the app's image with the model |
 | `./run.sh leaks` | gitleaks over the git history |
+| `./run.sh ask CMD…` | gopls, ast-grep, a quick go build or go vet in one long-running tools container (Asking about the code, below); not a check |
 | `(cd go && go test ./...)` | The Go tests with a local Go |
 | `pytest tests/ --ignore=tests/e2e` | The API tests with a local Go and `pip install -r tests/requirements.txt` |
 
@@ -476,6 +477,29 @@ Its parts:
 
 `go/bench_test.go` holds the benchmarks behind How big a wiki can be in `docs/spec/deployment.md` (a page view, with tasks, `GET /api/tasks`, the page list, who changed a page last).
 **Nothing runs them**, neither `./run.sh test` (`go test` runs no benchmark without `-bench`) nor CI, so their numbers are as old as that table: `go test -run '^$' -bench . -benchtime 20x` in `go/`.
+
+### Asking about the code
+
+`./run.sh ask CMD…` runs a command in `zonewiki-ask`, one container of the tools image that the first ask starts and the next reuse; `./run.sh ask-stop` removes it, and so does a reboot (`--rm`; `podman ps` shows whether it runs).
+It is for questions, not checks: `test`, `e2e` and the rest keep their own one-off containers, and nothing in CI uses it.
+
+- The main checkout (`git rev-parse --git-common-dir`) is mounted at its own path, so git works in its worktrees (their `.git` files name it by its host path) and gopls prints host paths; the command runs in the caller's folder.
+- The container's own process only waits (`sleep infinity`); `ask` runs the command as given.
+  A question costs no container start, and gopls reads its cache on disk from the calls before.
+- Volumes: `zt-gocache` (Go's build cache, `/root/.cache/go-build`) and `zt-gopls` (gopls's cache, `/root/.cache/gopls`); the modules are the image's.
+  A new tools image is taken at the next start, after `ask-stop`.
+- In `go/`, a `gopls references` call through `ask` took about 0.5 s for `refuseAs` (91 uses) and 0.9 s for `Wiki` (1,304), of which about 0.25 s is `run.sh` and `podman exec` alone.
+
+```bash
+cd go
+../run.sh ask gopls workspace_symbol refuseAs                 # where refuseAs is declared: file:line:column
+../run.sh ask gopls call_hierarchy refusal.go:LINE:COL        # who calls it (the position of its name)
+../run.sh ask gopls references wiki.go:LINE:COL               # where Wiki, or a field at its column, is used
+../run.sh ask gopls rename -d refusal.go:LINE:COL refuseWith  # a rename as a diff; -w writes it
+../run.sh ask ast-grep run -l go -p 'refuseAs($$$)' .         # every call, by syntax rather than text
+```
+
+A rename changes identifiers only: the guards' lists that name functions as text (`go/access_guard_test.go`, `go/structure_guard_test.go`) and the comments that name the function change in the same commit.
 
 ### CI
 

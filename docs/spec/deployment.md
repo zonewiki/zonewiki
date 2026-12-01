@@ -203,6 +203,7 @@ edited by hand or with `./run.sh user …`/`./run.sh group …`/`./run.sh config
 | `./run.sh retrieval` | Search on the sample wiki (`tests/retrieval`) against its floor |
 | `./run.sh binaries` | The release binaries into `dist/`, in the tools image (Release binaries, below) |
 | `./run.sh leaks` | Scan the git history for secrets with gitleaks, in the tools image |
+| `./run.sh ask CMD…` | Run gopls, ast-grep, a quick go build or go vet in one long-running tools container; `ask-stop` stops it (Asking about the code in `docs/spec/testing.md`) |
 | `./run.sh screenshots` | Redo the README's screenshots from a sample wiki, in the tools image |
 | `./run.sh eval [FILE]` | Measure retrieval on your wiki, in the app image |
 
@@ -222,6 +223,7 @@ and where what it makes lands (`binaries`: the `dist/` folder by its full path; 
 - `retrieval`: by keywords and by meaning, in the app's image with the model.
 - `binaries`: Linux and macOS, amd64 and arm64, with `SHA256SUMS`, `LICENSE` and `THIRD_PARTY_LICENSES`; CI's release job runs it on a `v*` tag.
 - `leaks`: extra args go to `gitleaks git`; a leak exits with 3.
+- `ask`: the command runs as given, in the folder it is called from, which is in the checkout; the first ask starts the container and the next reuse it.
 - `screenshots`: `docs/screenshots/*.png`, compressed with pngquant (the README shows phone.png at 640px).
 - `eval`: see Measuring retrieval in `docs/spec/search.md`; with semantic search as `ZONE_SEMANTIC_SEARCH` says.
 - `user`: `user add|passwd|token|role|email|group|disable|enable|shared|invite|reset|remove NAME`, `user list`, in a one-off container (compose run; see `docs/spec/users.md`); in a checkout the image is built first, quietly.

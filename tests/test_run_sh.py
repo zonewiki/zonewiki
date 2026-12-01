@@ -248,6 +248,60 @@ def test_binaries_say_what_they_build_and_where_it_lands(sandbox):
     assert "nothing came back to dist/" in r.stderr and "The binaries are in" not in r.stderr
 
 
+def test_ask_starts_one_container_and_runs_where_it_is_called(sandbox):
+    """The first ask starts zonewiki-ask (the checkout at its own path, the
+    two caches as volumes, a process that only waits), and the command
+    runs as given, in the caller's folder."""
+    repo, env, log = sandbox
+    real = repo.resolve()
+    (repo / "go").mkdir()
+    r = subprocess.run(["../run.sh", "ask", "gopls", "references", "wiki.go:3:6"], cwd=repo / "go", env=env,
+                       capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    assert "Starting the zonewiki-ask container" in r.stderr
+    (build,) = _engine_calls(log, "build")
+    assert " -f Containerfile.tools " in build
+    (run,) = _engine_calls(log, "run")
+    for part in ("-d --rm --init --name zonewiki-ask ", f"-v {real}:{real}:z ",
+                 "-v zt-gocache:/root/.cache/go-build -v zt-gopls:/root/.cache/gopls ",
+                 " fake-image sleep infinity"):
+        assert part in run, part
+    assert run.count(" -v ") == 3 and "--privileged" not in run and " -p " not in run
+    (exe,) = _engine_calls(log, "exec")
+    assert exe == f"exec -i -w {real}/go zonewiki-ask gopls references wiki.go:3:6"
+    # Running already: no second container, only the command.
+    log.unlink()
+    env["FAKE_STARTED"] = "running"
+    r = subprocess.run(["./run.sh", "ask", "ast-grep", "run", "-l", "go", "-p", "f($$$)"], cwd=repo, env=env,
+                       capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    assert not _engine_calls(log, "run") and not _engine_calls(log, "build")
+    (exe,) = _engine_calls(log, "exec")
+    assert exe == f"exec -i -w {real} zonewiki-ask ast-grep run -l go -p f($$$)"
+    log.unlink()
+    r = subprocess.run(["./run.sh", "ask-stop"], cwd=repo, env=env, capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    assert _engine_calls(log, "rm") == ["rm -f zonewiki-ask"]
+    # Called from outside the checkout, there is nowhere in it to run.
+    log.unlink()
+    r = subprocess.run([str(repo / "run.sh"), "ask", "pwd"], cwd=repo.parent, env=env, capture_output=True, text=True)
+    assert r.returncode == 1 and "where it is called from" in r.stderr
+    assert not log.exists() or not _engine_calls(log, "exec")
+
+
+def test_ask_in_a_worktree_mounts_the_main_checkout(worktree):
+    # Its .git file names the main checkout's .git by its host path: that
+    # checkout is mounted at its own path, and this one, outside it, beside.
+    repo, tree, env, log = worktree
+    r = subprocess.run(["./run.sh", "ask", "go", "vet", "./..."], cwd=tree, env=env, capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    (run,) = _engine_calls(log, "run")
+    real, here = repo.resolve(), tree.resolve()
+    assert f"-v {real}:{real}:z -v {here}:{here}:z " in run and f"-w {real} " in run
+    (exe,) = _engine_calls(log, "exec")
+    assert exe == f"exec -i -w {here} zonewiki-ask go vet ./..."
+
+
 def test_each_command_says_what_it_does(sandbox, tmp_path):
     repo, env, log = sandbox
     wiki = tmp_path / "wiki"
@@ -546,7 +600,8 @@ def test_in_a_checkout_up_builds_from_it(sandbox, tmp_path):
 
 def test_beside_compose_yaml_the_checkouts_commands_say_they_need_one(beside_compose):
     folder, env, log = beside_compose
-    for cmd in ("build", "test", "e2e", "flaky", "bench", "retrieval", "binaries", "leaks", "screenshots", "eval"):
+    for cmd in ("build", "test", "e2e", "flaky", "bench", "retrieval", "binaries", "leaks", "ask", "ask-stop",
+                "screenshots", "eval"):
         r = subprocess.run(["./run.sh", cmd], cwd=folder, env=env, capture_output=True, text=True)
         assert r.returncode == 1 and "needs a checkout of Zonewiki" in r.stderr, (cmd, r.stderr)
     assert not log.exists() or not [l for l in log.read_text().splitlines()

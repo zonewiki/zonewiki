@@ -133,6 +133,7 @@ It lives in the host directory pointed to by `ZONE_DATA` (default: `~/zonewiki`)
 ./run.sh retrieval  # search on the sample wiki (tests/retrieval) against its floor, by keywords and by meaning (CI's retrieval job)
 ./run.sh binaries   # the release binaries (Linux, macOS; amd64, arm64) into dist/, with SHA256SUMS (CI's release job, on a v* tag)
 ./run.sh leaks      # scan the git history for secrets (gitleaks, in the tools image)
+./run.sh ask CMD…   # gopls, ast-grep, a quick go build or go vet in one long-running tools container (ask-stop stops it)
 ./run.sh screenshots  # redo the README's screenshots from a sample wiki
 ./run.sh eval [FILE]  # measure retrieval on your wiki (questions in FILE, default _eval/retrieval.json in the wiki)
 ./run.sh user add|passwd|token|role|email|group|disable|enable|shared|invite|reset|remove NAME, user list  # the users in the wiki's settings file (.zone/config)
@@ -156,6 +157,26 @@ ZONE_DATA=~/zonewiki go/zonewiki eval FILE       # measure retrieval
 
 `zonewiki --help` lists the flags, commands and environment.
 Flags are written with two dashes everywhere (`--addr :8080`, `user add NAME --mcp-token`); one dash works too.
+
+### Asking about the code
+
+The tools image has gopls (Go's language server) and ast-grep (a search by syntax tree).
+`./run.sh ask CMD…` runs a command in one long-running container of it, `zonewiki-ask`: the first ask starts it, the next reuse it, `./run.sh ask-stop` stops it, and a reboot ends it (`podman ps` shows it).
+It runs where you call it, with the main checkout mounted at its own path, so it works in the worktrees and gopls prints host paths.
+A question costs no container start, and gopls reads its cache on disk (the `zt-gopls` volume) from the calls before.
+Only for questions: `./run.sh test`, `e2e` and the other checks keep their own containers.
+
+```bash
+cd go
+../run.sh ask gopls workspace_symbol refuseAs                 # where refuseAs is declared: file:line:column
+../run.sh ask gopls call_hierarchy refusal.go:LINE:COL        # who calls it (the position of its name)
+../run.sh ask gopls references wiki.go:LINE:COL               # where Wiki, or a field at its column, is used
+../run.sh ask gopls rename -d refusal.go:LINE:COL refuseWith  # a rename as a diff; -w writes it
+../run.sh ask ast-grep run -l go -p 'refuseAs($$$)' .         # every call, by syntax rather than text
+```
+
+A rename changes the code, not text: the guards' lists (`"file.go function"` in `go/access_guard_test.go`, `go/structure_guard_test.go`) and the comments that name the function are changed in the same commit.
+`references` finds uses of that one object (a method of another type with the same name is not among them), where `grep` finds every word.
 
 ---
 
@@ -218,7 +239,7 @@ CI runs the same `run.sh` commands in the image `Containerfile.tools` builds, so
 
 `go/go.mod`: `github.com/yuin/goldmark` (markdown), `golang.org/x/text` (search's case folding and NFKD).
 Nothing else; add a dependency only when it clearly pays for itself.
-**Everything is pinned to an exact version** (`go.sum` checks the modules; the Containerfiles pin Go, gitleaks and the model by version and SHA-256, `tests/test_image.py` checks that they agree): to update,
+**Everything is pinned to an exact version** (`go.sum` checks the modules; the Containerfiles pin Go, gitleaks, ast-grep and the model by version and SHA-256, and gopls by version, its modules checked by Go's checksum database; `tests/test_image.py` checks that they agree): to update,
 raise a version,
 run `./run.sh test` and `./run.sh e2e`,
 and commit the new pins.

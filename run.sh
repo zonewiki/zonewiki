@@ -8,6 +8,8 @@
 # ZONE_ALLOW_REMOTE, your user ID, the host's timezone, and the wiki path.
 set -e
 
+# Where it was called from: ask runs its command there.
+CALLER_DIR=$(pwd -P)
 cd "$(dirname "$0")"
 
 if [[ -f Containerfile ]]; then
@@ -464,6 +466,74 @@ case "${1:-up}" in
       -e GIT_CONFIG_VALUE_0='*' -- \
       gitleaks git --redact --no-banner --exit-code 3 "${@:2}" .
     ;;
+  ask)
+    needs_checkout ask
+    # Questions about the code (gopls, ast-grep, a quick go build or go vet)
+    # in one long-running container of the tools image, zonewiki-ask, started
+    # by the first ask and reused by the next, so that a question costs no
+    # container start and gopls reads its cache on disk (the zt-gopls
+    # volume) from the call before. The checks keep their own
+    # containers. The main checkout is mounted at its own path, so git works
+    # in its worktrees (.claude/worktrees/: their .git files name it by its
+    # host path) and the paths gopls prints are the host's; a checkout
+    # elsewhere (this one, if it is a worktree outside it) is mounted beside
+    # it. The command runs as given, in the folder ask was called from; the
+    # container's own process only waits. The Go build cache is the
+    # zt-gocache volume, gopls's own cache zt-gopls; the modules are the
+    # image's. The container goes with ask-stop, or with the machine; a new
+    # tools image is taken at the next start.
+    common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null) &&
+      common=$(cd "$common" 2>/dev/null && pwd -P) || common=
+    main=$(pwd -P)
+    [[ -z "$common" || $(basename "$common") != .git ]] || main=$(dirname "$common")
+    here=$(pwd -P) mounts=(-v "$main:$main:z") within=$main
+    case "$here/" in
+      "$main"/*) ;;
+      *) mounts+=(-v "$here:$here:z") within="$main or $here" ;;
+    esac
+    case "$CALLER_DIR/" in
+      "$main"/*|"$here"/*) ;;
+      *) echo "./run.sh ask runs its command where it is called from, which must be in $within (not $CALLER_DIR)." >&2
+         exit 1 ;;
+    esac
+    if [[ $# -lt 2 ]]; then
+      echo "Usage: ./run.sh ask COMMAND… (e.g. ./run.sh ask gopls references go/FILE.go:LINE:COLUMN, ./run.sh ask ast-grep run -l go -p 'refuseAs(\$\$\$)' go/)" >&2
+      exit 1
+    fi
+    status=$($ENGINE inspect -f '{{.State.Status}}' zonewiki-ask 2>/dev/null || true)
+    if [[ $status != running ]]; then
+      # One that stopped without being removed (the machine went down under
+      # it) is removed first.
+      case "$status" in
+        exited|stopped|dead) $ENGINE rm -f zonewiki-ask >/dev/null 2>&1 || true ;;
+      esac
+      image=$(build_image zonewiki-tools -f Containerfile.tools)
+      say "Starting the zonewiki-ask container (the tools image, $main mounted at its own path; ./run.sh ask-stop stops it)…"
+      # Two first asks at once: the second finds the name taken, and the
+      # container the first one started; the engine's complaint is shown
+      # only when none runs.
+      if ! err=$($ENGINE run -d --rm --init --name zonewiki-ask "${mounts[@]}" \
+             -v zt-gocache:/root/.cache/go-build -v zt-gopls:/root/.cache/gopls \
+             -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0='*' \
+             -w "$main" "$image" sleep infinity 2>&1 >/dev/null) &&
+         [[ "$($ENGINE inspect -f '{{.State.Status}}' zonewiki-ask 2>/dev/null || true)" != running ]]; then
+        echo "The zonewiki-ask container didn't start: $err" >&2
+        exit 1
+      fi
+    fi
+    tty=()
+    [[ ! -t 0 || ! -t 1 ]] || tty=(-t)
+    exec $ENGINE exec -i "${tty[@]}" -w "$CALLER_DIR" zonewiki-ask "${@:2}"
+    ;;
+  ask-stop)
+    needs_checkout ask-stop
+    if ! $ENGINE inspect zonewiki-ask >/dev/null 2>&1; then
+      say "The zonewiki-ask container isn't there."
+    else
+      say "Stopping the zonewiki-ask container…"
+      $ENGINE rm -f zonewiki-ask >/dev/null
+    fi
+    ;;
   screenshots)
     needs_checkout screenshots
     # The README's screenshots (docs/screenshots/*.png), from a sample wiki,
@@ -538,7 +608,7 @@ case "${1:-up}" in
     compose run --rm --no-deps "${tty[@]}" zonewiki /app/zonewiki "$@"
     ;;
   *)
-    echo "Usage: $0 [up|down|logs|update|user|group|config|export|import|build|test|e2e|flaky|bench|retrieval|binaries|leaks|screenshots|eval]"
+    echo "Usage: $0 [up|down|logs|update|user|group|config|export|import|build|test|e2e|flaky|bench|retrieval|binaries|leaks|ask|ask-stop|screenshots|eval]"
     echo "In a checkout, Zonewiki's image is built from it; beside compose.yaml alone, the prebuilt image runs."
     echo "  up     - start Zonewiki (default); in a checkout, build its image first"
     echo "  down   - stop Zonewiki"
@@ -559,6 +629,8 @@ case "${1:-up}" in
     echo "  retrieval - measure search on the sample wiki (tests/retrieval) against its floor, by keywords and by meaning"
     echo "  binaries - build the release binaries (Linux and macOS, amd64 and arm64) into dist/, with SHA256SUMS"
     echo "  leaks  - scan the git history for secrets (extra args go to gitleaks git)"
+    echo "  ask COMMAND… - run gopls, ast-grep, go build or go vet in one long-running tools container, started if it isn't running"
+    echo "  ask-stop - stop that container"
     echo "  screenshots - redo the README's screenshots (docs/screenshots/)"
     echo "  eval [FILE] - measure search on your wiki against questions in FILE (in the wiki)"
     exit 1

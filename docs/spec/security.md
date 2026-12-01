@@ -1086,7 +1086,8 @@ So what builds Zonewiki is named by hash:
 
 - **the base images by digest**, each the tag's multi-arch index: `ARG UBUNTU=ubuntu:26.04@sha256:…` in the `Containerfile`, used by its three stages; the Playwright image in `Containerfile.tools`; the job container `docker:…-cli@sha256:…` in `.forgejo/workflows/ci.yml`;
 - **every CI action by its commit**, in every workflow: `uses: actions/checkout@<40 hex> # v4.4.0`;
-- **Go, gitleaks and the model**, by version and SHA-256 (Dependencies in `AGENTS.md`);
+- **Go, gitleaks, ast-grep and the model**, by version and SHA-256 (Dependencies in `AGENTS.md`);
+  **gopls**, which only reads the code in the tools image, by version, built there with its Go and its modules checked by Go's checksum database;
   **ESLint**, which only reads the browser's code in the tools image, by `tests/eslint/package-lock.json` (each package's version and hash, installed with `npm ci --ignore-scripts`).
   Nothing else runs the model: the binary does, in Go (Running the model in `docs/spec/search.md`), so no runtime or native library is downloaded, linked or loaded.
 
