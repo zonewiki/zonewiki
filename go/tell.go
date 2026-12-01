@@ -137,11 +137,11 @@ func (wk *Wiki) tellMail(s *Settings, name, by, slug, note string) {
 	}
 	b.WriteString(mailFooter(s, "when someone mentions you or wants you to see a page"))
 	to, subject, body := s.Users[name].Email, by+" wants you to see: "+oneLine(title), b.String()
-	go func(wk *Wiki) {
+	go func() {
 		if err := wk.sendMail(wk.cfg.Mail, to, subject, body); err != nil {
 			logf("mail to %s about the page %s: %v", name, slug, err)
 		}
-	}(wk)
+	}()
 }
 
 // tellRoute: POST /tell/{slug...}: who asks tells the users (user) and

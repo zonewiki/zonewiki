@@ -105,11 +105,11 @@ func (wk *Wiki) taskMail(s *Settings, name, subject, intro string, t *Task, text
 	}
 	b.WriteString(mailFooter(s, kindLine))
 	to, body := s.Users[name].Email, b.String()
-	go func(wk *Wiki) {
+	go func() {
 		if err := wk.sendMail(wk.cfg.Mail, to, subject, body); err != nil {
 			logf("mail to %s about a task: %v", name, err)
 		}
-	}(wk)
+	}()
 }
 
 // tellMentioned mails the users a comment or a description of by's named
@@ -181,11 +181,11 @@ func (wk *Wiki) tellAssigned(by string, before assignedBefore, tasks ...*Task) {
 		} else {
 			subject = fmt.Sprintf("%s gave you %d tasks", by, n)
 		}
-		go func(wk *Wiki) {
+		go func() {
 			if err := wk.sendMail(wk.cfg.Mail, to, subject, body); err != nil {
 				logf("mail to %s about assigned tasks: %v", name, err)
 			}
-		}(wk)
+		}()
 	}
 }
 

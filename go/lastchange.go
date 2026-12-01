@@ -197,7 +197,7 @@ func (wk *Wiki) startScan(pages []PageFile) {
 	}
 	// The repository is taken here, by its folder, before the scan starts.
 	repo := wk.wikiRepo()
-	go func(wk *Wiki) {
+	go func() {
 		defer close(done)
 		stamp, _ := reflogStamp(repo.Dir)
 		head, pages, err := wk.scanLastCommits(repo, want)
@@ -212,7 +212,7 @@ func (wk *Wiki) startScan(pages []PageFile) {
 			return
 		}
 		lc.head, lc.stamp, lc.pages = head, stamp, pages
-	}(wk)
+	}()
 }
 
 // scanLastCommits: the last commit of each of the pages wanted, from the

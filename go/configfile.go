@@ -674,7 +674,7 @@ func (wk *Wiki) betweenRequests(s *Settings) {
 		return
 	}
 	wk.draining.Add(1)
-	go func(wk *Wiki) {
+	go func() {
 		defer wk.draining.Done()
 		timer := time.AfterFunc(drainWait, func() {
 			wk.flightMu.Lock()
@@ -701,7 +701,7 @@ func (wk *Wiki) betweenRequests(s *Settings) {
 		old := wk.current.Swap(s)
 		wk.flightMu.Unlock()
 		wk.tookSettings(old, s)
-	}(wk)
+	}()
 }
 
 // tookSettings: what a change in effect does besides (the remote, the

@@ -56,7 +56,7 @@ func (wk *Wiki) loadDigests() {
 // the start on: a Zonewiki that is started for it (one asleep until its
 // socket is asked) sends it then.
 func (wk *Wiki) startDigests() {
-	go func(wk *Wiki) {
+	go func() {
 		for {
 			wk.sendDigests(wk.now())
 			wk.writeWake(wk.now())
@@ -65,7 +65,7 @@ func (wk *Wiki) startDigests() {
 			case <-wk.digestKick:
 			}
 		}
-	}(wk)
+	}()
 }
 
 func (wk *Wiki) kickDigests() {
