@@ -235,7 +235,7 @@ func (p place) uploads() (string, bool) {
 }
 
 // indexName: the name a place's own search index is kept under on disk
-// (retrieval.go placePath, in the folder of the groups' index files): a
+// (searchindex.go placePath, in the folder of the groups' index files): a
 // group's, read by its members' searches alone; "" for a place whose index
 // stays in memory (a user's own) or that has none of its own.
 func (p place) indexName() string {

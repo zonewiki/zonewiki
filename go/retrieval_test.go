@@ -20,7 +20,8 @@ import (
 	"zonewiki/internal/textsearch"
 )
 
-// Search and retrieval (retrieval.go): what the API tests can't reach.
+// Search and retrieval (retrieval.go, searchdocs.go, searchindex.go,
+// searchrank.go): what the API tests can't reach.
 
 // A page whose file vanishes or can't be read between listing and reading is
 // left out of the search, not a failed search.
@@ -1540,20 +1541,40 @@ func TestTheSharedIndexIsChosenByItsPlace(t *testing.T) {
 // The list only gets shorter.
 func TestSearchKeepsNoIndexForEveryoneApart(t *testing.T) {
 	today := map[string]int{
-		"retrieval.go indexCache.placePath": 1, // its files are in the index folder itself, a group's in a folder there
+		"searchindex.go indexCache.placePath": 1, // its files are in the index folder itself, a group's in a folder there
 	}
+	searchFiles := []string{"retrieval.go", "searchdocs.go", "searchindex.go", "searchrank.go", "embed.go"}
 	s := readSource(t)
 	found := s.outside(nil, func(n ast.Node) bool {
 		return s.named(n, "everyone", "sharedDocs") || s.of(n, "place", "shared")
 	})
 	for where := range found {
-		if !strings.HasPrefix(where, "retrieval.go ") && !strings.HasPrefix(where, "embed.go ") {
+		if file, _, _ := strings.Cut(where, " "); !slices.Contains(searchFiles, file) {
 			delete(found, where)
 		}
 	}
-	holdTo(t, []string{"indexCache.placePath (retrieval.go)"}, found, today, "the shared place (everyone(), place.shared, sharedDocs) in search's code",
+	holdTo(t, []string{"indexCache.placePath (searchindex.go)"}, found, today, "the shared place (everyone(), place.shared, sharedDocs) in search's code",
 		"The shared place's docs are one place's among the others: ask the doc's place (placeOfDoc) and the place who sees it (place.sees), "+
 			"and keep its index as every place's is kept, not in a field, key or file of its own.")
+}
+
+// A doc is what it is whoever searches: its text, its tokens and its key
+// are made once for every reader of its place (taskRefsAsTitles says only
+// tasks every reader sees), and kept for all of them. So nothing in
+// searchdocs.go names who asks or asks what someone may see; which docs an
+// asker's search reads is the index's to say (searchindex.go: seenBy), and
+// what of the results they see is retrieval.go's (docHider).
+func TestADocIsWhatItIsWhoeverSearches(t *testing.T) {
+	s := readSource(t)
+	ast.Inspect(s.files["searchdocs.go"], func(n ast.Node) bool {
+		if n != nil && (s.named(n, "asker", "asUser", "canSee", "canSeeTask", "seesTasksAt", "hiddenPage", "hiddenDoc", "docVisible") ||
+			s.of(n, "Req", "user", "who") || s.of(n, "place", "member", "sees", "own", "theirs", "writes")) {
+			t.Errorf("%s: searchdocs.go names who asks. A doc is the same for every reader of its place: "+
+				"which docs an asker's search reads goes in searchindex.go (docPlace.seenBy), what of the results they see in retrieval.go.",
+				s.fset.Position(n.Pos()))
+		}
+		return true
+	})
 }
 
 // Which indexes a search reads, for every kind of asker there is and every

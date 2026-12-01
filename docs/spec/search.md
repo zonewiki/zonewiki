@@ -392,7 +392,7 @@ In `go/internal/textsearch/search.go` unless said otherwise:
   and, only when it has neither, 0.5 for each of up to 3 close typos (`fuzzyWeight`; words of 4 characters or more, difflib's ratio at least 0.8, `closeMatchesIn`).
 - A title's words count 3 more times (`TitleWeight`), a slug's words once.
 - With semantic search:
-  each ranking goes 30 deep into the fusion, or as deep as the list asked for (`fuseDepth` in `go/retrieval.go`), fused with `rrfK = 60`;
+  each ranking goes 30 deep into the fusion, or as deep as the list asked for (`fuseDepth` in `go/searchrank.go`), fused with `rrfK = 60`;
   sections longer than 800 characters are split at paragraphs (`maxChunkChars` in `go/embed.go`);
   the model reads at most 512 tokens and gives vectors of 768 dimensions (`maxTokens`, `embedDim` in `go/embed_model.go`);
   its floors are 0.25 for search and Related pages and 0.3 for tasks (`thresholds` in `go/embed.go`; 0.4 each for a model without its own).

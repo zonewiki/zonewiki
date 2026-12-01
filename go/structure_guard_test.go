@@ -323,7 +323,7 @@ var processOwn = map[string]string{
 	"manual.go manualIndex":                      "the index of Zonewiki's own docs, the same for every wiki",
 	"markdown.go blockRenderers":                 "markdown renderers, a pool: a render sets what it needs and clears it",
 	"markdown.go inlineRenderers":                "as blockRenderers",
-	"retrieval.go goneDoc":                       "a marker that is compared, never changed",
+	"searchindex.go goneDoc":                     "a marker that is compared, never changed",
 	"static.go gzipped":                          "Zonewiki's own browser files, gzipped once: the same for every wiki",
 	"tasksembed.go mineScopeParams":              "a fixed value",
 	"tasksembed.go updatesParams":                "a fixed value",

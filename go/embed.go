@@ -13,8 +13,8 @@
 // goroutine (start); requests only poke it and query whatever is ready, so
 // a slow model never blocks a page view.
 //
-// retrieval.go fuses these results with BM25 (Fuse) and shows each page's
-// nearest neighbours as Related pages.
+// searchrank.go fuses these results with BM25 (Fuse), and retrieval.go
+// shows each page's nearest neighbours as Related pages.
 package main
 
 import (
@@ -218,7 +218,7 @@ var (
 )
 
 // lookupFloors: per model, how similar a doc found by meaning alone must be
-// to follow a short query's word matches (hybrid in retrieval.go). Higher
+// to follow a short query's word matches (hybrid in searchrank.go). Higher
 // than the search floor: a lone word is about as similar to any text as
 // nonsense is. On a wiki of 350 pages a word's best guesses reached 0.36
 // and nonsense 0.32, where a word's translation or synonym had 0.41 to 0.47

@@ -81,7 +81,7 @@ import (
 //
 // The bare word isn't counted wherever it stands, since it is also a form's
 // field, a key of the settings file and of JSON, a module's name, a tool's
-// argument and an index's folder (retrieval.go groupIndexes). A review
+// argument and an index's folder (searchindex.go groupIndexes). A review
 // still has to look.
 //
 // What the lists cost: the kept-folder guard counts a message's text too,
@@ -315,7 +315,7 @@ func TestAPlacesKindIsNamedInOnePlace(t *testing.T) {
 		"pageops.go linkNewOp":                  1, // newFrom: the place a link's new page is offered from
 		"render.go wikilinker":                  1, // newFrom: the same, in the link to a page that isn't there
 		"retrieval.go acceptsWhere":             1, // placeName: the place search's in: names
-		"retrieval.go indexCache.placePath":     1, // indexName: where a group's index files are kept
+		"searchindex.go indexCache.placePath":   1, // indexName: where a group's index files are kept
 		"routes.go apiPagesList":                1, // markedAs: the page list's marks
 		"routes.go newPageOfferOf":              1, // newFrom: is the offer the one the link made
 		"routes.go pageViewOf":                  1, // markedAs: the page view's marks
