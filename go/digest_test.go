@@ -433,3 +433,17 @@ func TestTheMorningsMailHasThePagesYouWereToldOf(t *testing.T) {
 		t.Errorf("the mail lacks %q:\n%s", want, body)
 	}
 }
+
+// The subject counts what is new, one or many, and leaves out what is
+// only overdue or from before.
+func TestDigestSubjectCounts(t *testing.T) {
+	d := digest{Updates: make([]digestTask, 2), Pages: make([]digestPage, 1), DueToday: make([]digestTask, 3),
+		Overdue: make([]digestTask, 4), OlderUpdates: 5, OlderMentions: 6}
+	if got, want := d.subject(), "Zonewiki: 2 updates, 1 watched page changed, 3 tasks due today"; got != want {
+		t.Errorf("subject %q, want %q", got, want)
+	}
+	d = digest{Mentions: make([]shownMention, 2), DueToday: make([]digestTask, 1)}
+	if got, want := d.subject(), "Zonewiki: 2 mentions, 1 task due today"; got != want {
+		t.Errorf("subject %q, want %q", got, want)
+	}
+}

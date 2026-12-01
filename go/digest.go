@@ -310,9 +310,10 @@ func (wk *Wiki) digestFor(name string, since, t time.Time) digest {
 	return d
 }
 
-// mail: the mail's subject and text. Links only where Zonewiki knows its
-// own address (base-url), as its other mails.
-func (d digest) mail(s *Settings) (subject, body string) {
+// subject: the mail's subject, what is new counted ("Zonewiki: 2 updates,
+// 1 mention"): what is only overdue or from before isn't, as it sends no
+// mail of its own (worthSending).
+func (d digest) subject() string {
 	var parts []string
 	count := func(n int, one, many string) {
 		if n == 1 {
@@ -325,8 +326,13 @@ func (d digest) mail(s *Settings) (subject, body string) {
 	count(len(d.Mentions), "mention", "mentions")
 	count(len(d.Pages), "watched page changed", "watched pages changed")
 	count(len(d.DueToday), "task due today", "tasks due today")
-	subject = appName + ": " + strings.Join(parts, ", ")
+	return appName + ": " + strings.Join(parts, ", ")
+}
 
+// mail: the mail's subject and text. Links only where Zonewiki knows its
+// own address (base-url), as its other mails.
+func (d digest) mail(s *Settings) (subject, body string) {
+	subject = d.subject()
 	var b strings.Builder
 	link := func(path string) {
 		if s.BaseURL != "" {
