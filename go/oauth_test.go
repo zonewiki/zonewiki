@@ -11,6 +11,7 @@ import (
 )
 
 func TestOAuthClientID(t *testing.T) {
+	wk := newWiki()
 	old := wk.sessionKey
 	wk.sessionKey = []byte("a key for the test")
 	defer func() { wk.sessionKey = old }()
@@ -90,6 +91,7 @@ func TestPKCE(t *testing.T) {
 }
 
 func TestAuthCodes(t *testing.T) {
+	wk := newWiki()
 	at := time.Date(2026, 11, 13, 12, 0, 0, 0, time.UTC)
 	set(t, &wk.clock, func() time.Time { return at })
 	code := wk.newCode(authCode{user: "alice"})
@@ -128,8 +130,8 @@ func TestAuthCodes(t *testing.T) {
 // it (chooseReach), and which change gives it more (beyond): what its user
 // may take away without the password and give only with it.
 func TestAConnectionsReach(t *testing.T) {
-	testWiki(t, nil)
-	withUsers(t, "alice", "carol")
+	wk := testWiki(t, nil)
+	withUsers(t, wk, "alice", "carol")
 	wk.settings().Users["alice"].In = []string{"dev", "ops"}
 	wk.settings().Users["carol"].Role = roleViewer
 	alice := asUser("alice")

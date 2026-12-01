@@ -9,7 +9,7 @@ import (
 	"zonewiki/internal/mdtext"
 )
 
-func render(t *testing.T, src string, env Env) string {
+func render(t *testing.T, wk *Wiki, src string, env Env) string {
 	t.Helper()
 	return wk.markdown(src, &env, false)
 }
@@ -35,7 +35,8 @@ func expectNot(t *testing.T, html string, unwanted ...string) {
 // The lines mdtext._TASK_ITEM_RE counts get a checkbox, no others: the
 // Nth checkbox ticks the Nth of them.
 func TestCheckboxes(t *testing.T) {
-	html := render(t, "- [ ] open\n- [x] done\n- [X] Done\n- [ ]\n- [ ]x\n- plain\n\n1. [ ] numbered\n\n- [ ] loose\n\n- [x]\ttab\n", Env{})
+	wk := newWiki()
+	html := render(t, wk, "- [ ] open\n- [x] done\n- [X] Done\n- [ ]\n- [ ]x\n- plain\n\n1. [ ] numbered\n\n- [ ] loose\n\n- [x]\ttab\n", Env{})
 	if n := strings.Count(html, `class="task-list-item-checkbox"`); n != 6 { // as mdtext._task_item_lines counts
 		t.Errorf("%d checkboxes, want 6:\n%s", n, html)
 	}
@@ -50,17 +51,19 @@ func TestCheckboxes(t *testing.T) {
 // With LineBreaks (a task's comment) a line's end in a paragraph is a line
 // break; without, lines in a row join. Code keeps its lines either way.
 func TestLineBreaks(t *testing.T) {
+	wk := newWiki()
 	src := "one\ntwo *three*\n\n- a\n  b\n\n```\nx\ny\n```\n"
-	html := render(t, src, Env{LineBreaks: true})
+	html := render(t, wk, src, Env{LineBreaks: true})
 	expectIn(t, html, "<p>one<br />\ntwo <em>three</em></p>", "<li>a<br />\nb</li>", "<code>x\ny\n</code>")
 	if n := strings.Count(html, "<br />"); n != 2 {
 		t.Errorf("%d line breaks, want 2:\n%s", n, html)
 	}
-	expectNot(t, render(t, src, Env{}), "<br />")
+	expectNot(t, render(t, wk, src, Env{}), "<br />")
 }
 
 func TestAlerts(t *testing.T) {
-	html := render(t, "> [!NOTE]\n> Body *here*.\n\n> [!warning]\n> Lower case.\n\n> [!TIP] not alone\n\n> [!NOPE]\n> x\n", Env{})
+	wk := newWiki()
+	html := render(t, wk, "> [!NOTE]\n> Body *here*.\n\n> [!warning]\n> Lower case.\n\n> [!TIP] not alone\n\n> [!NOPE]\n> x\n", Env{})
 	expectIn(t, html,
 		"<div class=\"markdown-alert markdown-alert-note\">\n<p class=\"markdown-alert-title\">Note</p>\n<p>Body <em>here</em>.</p>\n</div>",
 		`<div class="markdown-alert markdown-alert-warning">`, `<p class="markdown-alert-title">Warning</p>`,
@@ -70,34 +73,38 @@ func TestAlerts(t *testing.T) {
 // Heading ids are what mdtext.section_anchor computes for [[Page#Section]]:
 // h1–h3 only, unique with -1, -2 …
 func TestHeadingIDs(t *testing.T) {
-	html := render(t, "# Über *alles*\n## Hello `code` & more ![x](i.png)\n## Hello `code` & more\n#### Deep\n", Env{})
+	wk := newWiki()
+	html := render(t, wk, "# Über *alles*\n## Hello `code` & more ![x](i.png)\n## Hello `code` & more\n#### Deep\n", Env{})
 	expectIn(t, html, `<h1 id="über-alles">`, `<h2 id="hello-code--more">`, `<h2 id="hello-code--more-1">`, "<h4>Deep</h4>")
 }
 
 // A heading's quotes and dashes, curled by the typographer, leave its id as
 // a #Section link has it: "it's" is its, not itrsquos.
 func TestHeadingIDsOfTypography(t *testing.T) {
+	wk := newWiki()
 	for _, heading := range []string{"An assistant's changes", `"Quoted" and 'single'`} {
-		html := render(t, "## "+heading+"\n", Env{})
+		html := render(t, wk, "## "+heading+"\n", Env{})
 		expectIn(t, html, `<h2 id="`+mdtext.SectionAnchor(heading)+`">`)
 	}
 }
 
 func TestSections(t *testing.T) {
+	wk := newWiki()
 	src := "# Title\n## One\n### Two\n#### Not one\n## Three\n"
-	html := render(t, src, Env{EditSlug: "notes/my page", SectionChips: map[string]string{"two": "<details>☑ 1</details>"}})
+	html := render(t, wk, src, Env{EditSlug: "notes/my page", SectionChips: map[string]string{"two": "<details>☑ 1</details>"}})
 	expectIn(t, html,
 		`<div class="section-header section-header-h2"><h2 id="one">One</h2><a href="/edit/notes/my%20page?section=1" class="section-edit-btn" title="Edit section">✎</a></div>`,
 		`<h3 id="two">Two</h3><details>☑ 1</details><a href="/edit/notes/my%20page?section=2"`,
 		`?section=3"`, "<h1 id=\"title\">Title</h1>\n", "<h4>Not one</h4>")
 	// Without edit_slug (a preview): no ✎, the chips still.
-	html = render(t, src, Env{SectionChips: map[string]string{"two": "<details>☑ 1</details>"}})
+	html = render(t, wk, src, Env{SectionChips: map[string]string{"two": "<details>☑ 1</details>"}})
 	expectIn(t, html, "<h3 id=\"two\">Two</h3><details>☑ 1</details>\n")
 	expectNot(t, html, "section-header", "✎")
 }
 
 func TestImages(t *testing.T) {
-	html := render(t, "![alt|300](x.png)\n\nText ![i|20](y.png) more\n\n[![a](b.png)](c)\n", Env{})
+	wk := newWiki()
+	html := render(t, wk, "![alt|300](x.png)\n\nText ![i|20](y.png) more\n\n[![a](b.png)](c)\n", Env{})
 	expectIn(t, html,
 		`<p class="img-block"><img src="x.png" alt="alt" style="max-width:100%;width:300px" /></p>`,
 		`<p>Text <img src="y.png" alt="i" style="max-width:100%;width:20px" /> more</p>`,
@@ -105,7 +112,8 @@ func TestImages(t *testing.T) {
 }
 
 func TestExternalLinks(t *testing.T) {
-	html := render(t, "[a](https://example.com) [b](/page/x) [c](http://leaf.local:5000/page/y) www.example.org http://nas:5000/x <https://auto.link> me@example.com\n",
+	wk := newWiki()
+	html := render(t, wk, "[a](https://example.com) [b](/page/x) [c](http://leaf.local:5000/page/y) www.example.org http://nas:5000/x <https://auto.link> me@example.com\n",
 		Env{Host: "leaf.local:5000"})
 	expectIn(t, html,
 		`<a href="https://example.com" target="_blank" rel="noopener noreferrer">a</a>`,
@@ -117,7 +125,8 @@ func TestExternalLinks(t *testing.T) {
 }
 
 func TestTaskDates(t *testing.T) {
-	html := render(t, "- [x] done <!--t:2026-06-12T18:35:00 d:2026-06-13T09:00:00-->\n- [x] old <!--d:2026-06-13T09:00:00-->\n\n`<!--d:2026-06-13T09:00:00-->`\n", Env{})
+	wk := newWiki()
+	html := render(t, wk, "- [x] done <!--t:2026-06-12T18:35:00 d:2026-06-13T09:00:00-->\n- [x] old <!--d:2026-06-13T09:00:00-->\n\n`<!--d:2026-06-13T09:00:00-->`\n", Env{})
 	expectIn(t, html,
 		`<span class="task-date task-date-created" title="Created 2026-06-12T18:35:00">2026-06-12</span><span class="task-date task-date-done" title="Done 2026-06-13T09:00:00">2026-06-13</span>`,
 		`old <span class="task-date task-date-done" title="Done 2026-06-13T09:00:00">2026-06-13</span>`,
@@ -126,26 +135,30 @@ func TestTaskDates(t *testing.T) {
 
 // The rest is goldmark's: tables, strikethrough, footnotes, deflists, raw HTML.
 func TestGoldmarkFeatures(t *testing.T) {
-	html := render(t, "| a | b |\n|---|:-:|\n| 1 | ~~2~~ |\n\nA note[^1].\n\n[^1]: The note.\n\nTerm\n: Def\n\n<div class=\"x\">raw</div>\n", Env{})
+	wk := newWiki()
+	html := render(t, wk, "| a | b |\n|---|:-:|\n| 1 | ~~2~~ |\n\nA note[^1].\n\n[^1]: The note.\n\nTerm\n: Def\n\n<div class=\"x\">raw</div>\n", Env{})
 	expectIn(t, html, "<table>", "<del>2</del>", `class="footnote-ref"`, "The note.", "<dt>Term</dt>", `<div class="x">raw</div>`)
 }
 
 // markdown-it's smartquotes and replacements: curly quotes and dashes, not « ».
 func TestTypographer(t *testing.T) {
-	html := render(t, "\"Quoted\" it's -- a --- b... <<x>>\n", Env{})
+	wk := newWiki()
+	html := render(t, wk, "\"Quoted\" it's -- a --- b... <<x>>\n", Env{})
 	expectIn(t, html, "&ldquo;Quoted&rdquo;", "it&rsquo;s", "&ndash;", "&mdash;", "&hellip;", "&lt;&lt;x&gt;&gt;")
 }
 
 // Links markdown-it refuses are their text: javascript:, vbscript:, data:
 // but an image's.
 func TestUnsafeLinks(t *testing.T) {
-	html := render(t, "[a](javascript:alert(1)) [b](VBScript:x) [c](data:text/html,x) [d](data:image/png;base64,AA) [e](file:///x)\n", Env{})
+	wk := newWiki()
+	html := render(t, wk, "[a](javascript:alert(1)) [b](VBScript:x) [c](data:text/html,x) [d](data:image/png;base64,AA) [e](file:///x)\n", Env{})
 	expectIn(t, html, "<p>a b c ", `<a href="data:image/png;base64,AA"`, `<a href="file:///x"`)
 	expectNot(t, html, "javascript", "VBScript", "text/html")
 }
 
 // Comments and sources render inline: no block syntax.
 func TestInline(t *testing.T) {
+	wk := newWiki()
 	if got := wk.markdown("# not a heading *but em*", &Env{}, true); got != "# not a heading <em>but em</em>" {
 		t.Errorf("got %q", got)
 	}
@@ -159,7 +172,8 @@ func TestInline(t *testing.T) {
 // tags show as text; the rest stays as written, and Zonewiki's own checkboxes
 // are inputs still.
 func TestRawHTMLDefused(t *testing.T) {
-	html := render(t, "<form method=\"post\" action=\"/delete/x\">\n<button>Go</button>\n</form>\n\n"+
+	wk := newWiki()
+	html := render(t, wk, "<form method=\"post\" action=\"/delete/x\">\n<button>Go</button>\n</form>\n\n"+
 		"Inline <button formaction=\"/delete/y\" form=\"page-menu\">click</button> and <INPUT type=submit>.\n\n"+
 		"<meta http-equiv=\"refresh\" content=\"0; url=https://evil.example\">\n\n"+
 		"<script type=\"application/json\" class=\"tasks-initial\">{}</script>\n\n"+
@@ -228,6 +242,7 @@ func TestRawHTMLDefused(t *testing.T) {
 // SVG's url(#…) follow;
 // a longer name ending in "id", a URL's "?id=" and Zonewiki's own ids stay.
 func TestRawHTMLIDsAreItsOwn(t *testing.T) {
+	wk := newWiki()
 	for src, want := range map[string]string{
 		`<data id="task-edit-id" value="x">a</data>`:                                         `<data id="user-content-task-edit-id" value="x">a</data>`,
 		"<div>\n<a ID = 'tasks-app' NAME=note>a</a>\n</div>\n":                               `<a ID = 'user-content-tasks-app' NAME=user-content-note>a</a>`,
@@ -256,6 +271,7 @@ func TestRawHTMLIDsAreItsOwn(t *testing.T) {
 // as a character reference too. A link's href to #note stays (hashTarget
 // finds it), and so does a URL with more than a fragment.
 func TestSVGReferencesFindThePagesOwn(t *testing.T) {
+	wk := newWiki()
 	for src, want := range map[string]string{
 		`<svg><symbol id="dot"/><use href="#dot"/><use xlink:href='#dot' x="1"/><USE HREF=#dot /></svg>`: `<svg><symbol id="user-content-dot"/><use href="#user-content-dot"/><use xlink:href='#user-content-dot' x="1"/><USE HREF=#user-content-dot /></svg>`,
 		"<svg><use\nhref = \" #dot\"/></svg>":                                                                                        "<svg><use\nhref = \" #user-content-dot\"/></svg>",
@@ -274,6 +290,7 @@ func TestSVGReferencesFindThePagesOwn(t *testing.T) {
 // Renders at once each keep their own Env and section numbers, though
 // they share pooled goldmark instances.
 func TestConcurrentRendersKeepTheirEnv(t *testing.T) {
+	wk := newWiki()
 	var wg sync.WaitGroup
 	errs := make(chan string, 64)
 	for i := range 64 {
@@ -302,8 +319,8 @@ func TestConcurrentRendersKeepTheirEnv(t *testing.T) {
 // An image on another site isn't loaded (the page policy): it is a link to
 // it, unless the external-content setting names its host.
 func TestExternalImages(t *testing.T) {
-	configWiki(t, "external-content = img.example.org, *.wikimedia.org\n")
-	html := render(t, "![cat|100](https://elsewhere.example/cat.png) ![](HTTP://user@Elsewhere.example:8080/x.png)\n\n"+
+	wk, _ := configWiki(t, "external-content = img.example.org, *.wikimedia.org\n")
+	html := render(t, wk, "![cat|100](https://elsewhere.example/cat.png) ![](HTTP://user@Elsewhere.example:8080/x.png)\n\n"+
 		"![ok](https://img.example.org/a.png) ![ok](//upload.wikimedia.org/b.png) ![own](https://wiki.test/c.png) ![rel](d.png)\n",
 		Env{Host: "wiki.test"})
 	expectIn(t, html, `<a href="https://elsewhere.example/cat.png" title="An image on another site: not loaded (the external-content setting)" class="external-image" target="_blank" rel="noopener noreferrer">cat</a>`,

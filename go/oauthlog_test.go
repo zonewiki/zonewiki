@@ -33,7 +33,7 @@ var logSecrets = []string{"the-code-1234", "the-verifier-5678", "the-client-secr
 	"the-refresh-token", "the-password", "the-session-cookie", "the-state-9", "the-fragment-token", "bare-credential"}
 
 func TestOAuthLogNamesNoSecret(t *testing.T) {
-	configWiki(t, "oauth-log = yes\n")
+	wk, _ := configWiki(t, "oauth-log = yes\n")
 	lines := logged(t)
 	var bodies []string
 	h := wk.oauthLog(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -148,7 +148,7 @@ func TestOAuthLogNamesNoSecret(t *testing.T) {
 
 // Off by default, and only for a connect's routes.
 func TestOAuthLogIsOffAndNarrow(t *testing.T) {
-	configWiki(t, "")
+	wk, _ := configWiki(t, "")
 	lines := logged(t)
 	h := wk.oauthLog(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
 	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("POST", "/oauth/token", strings.NewReader("code=x")))

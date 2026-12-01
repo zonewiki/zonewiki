@@ -18,7 +18,7 @@ func TestInitialFunc(t *testing.T) {
 // A page view walks the wiki's folders once, however many of its parts
 // list the pages (backlinks, task lists, the Tasks home, wikilinks …).
 func TestPageViewWalksOnce(t *testing.T) {
-	testWiki(t, map[string]string{
+	wk := testWiki(t, map[string]string{
 		"index": "# Home\n", "a": "# A\n\n[[b]] [[missing]]\n\n[[tasks: list=work]]\n",
 		"b": "# B\n\n[[a]]\n", "todo": "# Todo\n\n[[tasks: pin=1]]\n",
 	})
@@ -44,7 +44,7 @@ func TestPageViewWalksOnce(t *testing.T) {
 // sections) and its results' task lists list the pages: the browser's and
 // search_wiki's alike.
 func TestSearchWalksOnce(t *testing.T) {
-	testWiki(t, map[string]string{
+	wk := testWiki(t, map[string]string{
 		"index": "# Home\n", "a": "# A\n\nApples here.\n\n## More\n\nApples there.\n\n[[tasks: list=work]]\n",
 		"b": "# B\n\nPears and apples.\n",
 	})

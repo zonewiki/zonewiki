@@ -34,7 +34,7 @@ func TestLoadMailSpool(t *testing.T) {
 // A mail in the folder: one line of subject, no carriage return, a name
 // that sorts by its time; the 501st is dropped and said so.
 func TestSpoolMail(t *testing.T) {
-	testWiki(t, nil)
+	wk := testWiki(t, nil)
 	at := time.Date(2026, 11, 25, 19, 32, 48, 5, time.UTC)
 	set(t, &wk.clock, func() time.Time { return at })
 	if err := wk.spoolMail("bob@example.org", "Two\r\nBcc: x@example.org lines", "Hello\r\nthere\n"); err != nil {
@@ -75,6 +75,7 @@ func TestSpoolMail(t *testing.T) {
 
 // A confirmation link is for one user and one address, for a day.
 func TestConfirmToken(t *testing.T) {
+	wk := newWiki()
 	oldKey := wk.sessionKey
 	defer func() { wk.sessionKey = oldKey }()
 	wk.sessionKey = []byte("a key for the test")
@@ -117,7 +118,7 @@ func TestConfirmToken(t *testing.T) {
 
 // Three links a user a day, ten a wiki an hour, kept in a file.
 func TestCountConfirm(t *testing.T) {
-	testWiki(t, nil)
+	wk := testWiki(t, nil)
 	at := time.Date(2026, 11, 25, 12, 0, 0, 0, time.UTC)
 	set(t, &wk.clock, func() time.Time { return at })
 	count := func(name string) bool {

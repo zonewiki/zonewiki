@@ -37,10 +37,10 @@ import (
 //     process serves, and a command works on that one. So a goroutine or a
 //     timer has the wiki that started it, whatever else is served by the
 //     time it runs.
-//   - The tests have a variable wk (wiki_test.go), the wiki a test works
-//     on: testWiki gives a test one of its own and puts the one before back
-//     when the test ends, after what the test's wiki still had running has
-//     ended.
+//   - Nor does a variable of the tests': a test holds the wiki it works on
+//     in a local, wk, from testWiki (or newWiki, for one without a folder),
+//     and hands it to the helpers it calls. When the test ends, what its
+//     wiki still had running has ended.
 //   - A field's zero value is ready to use where that can be; what has to
 //     be made (a map, a sync.Cond on a field's lock, the task store) is
 //     made in newWiki.
@@ -452,8 +452,8 @@ type Wiki struct {
 	waiting    *Settings // a change waiting for the requests running; the newest
 	waits      int       // the waits begun (betweenRequests): which one is current
 	// draining: the waits running, each until it put its change in effect
-	// (or another did): a test's wiki is put back only after them, since
-	// what a change does besides (tookSettings) reads cfg.
+	// (or another did): a test's folder goes only after them (testWiki),
+	// since what a change does besides (tookSettings) reads cfg.
 	draining sync.WaitGroup
 
 	// clock: the time a test wants it to be (now, security.go); nil, as it

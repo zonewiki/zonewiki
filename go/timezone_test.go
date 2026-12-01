@@ -39,6 +39,7 @@ func TestTimezoneSetting(t *testing.T) {
 // With a timezone, the wiki's clock, its day and the days it reads are that
 // zone's, whatever the process's is; without, the process's.
 func TestTheWikisDayIsItsTimezones(t *testing.T) {
+	wk := newWiki()
 	old := wk.current.Load()
 	t.Cleanup(func() { wk.current.Store(old) })
 	// 23:30 UTC on the 25th: the 26th already in Vienna and in Kiritimati,

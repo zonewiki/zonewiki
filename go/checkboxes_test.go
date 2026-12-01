@@ -10,7 +10,7 @@ import (
 // render shows no box for (each case's "hidden" one). A count by lines
 // took those for boxes, so a tick went to the line before the one ticked.
 func TestCheckboxesAreThoseRendered(t *testing.T) {
-	testWiki(t, nil)
+	wk := testWiki(t, nil)
 	hidden := map[string]string{
 		"comment":        "<!--\n- [ ] hidden\n-->\n",
 		"raw html":       "<div>\n- [ ] hidden\n</div>\n",
@@ -54,6 +54,7 @@ func TestCheckboxesAreThoseRendered(t *testing.T) {
 // its box counts. Lines ending otherwise than in \n count as SplitLines
 // counts them.
 func TestNotesCheckboxes(t *testing.T) {
+	wk := newWiki()
 	notes := "---\n- [ ] one\n---\n<!-- - [ ] not -->\n- [ ] two\r\n- [ ] three"
 	if n := len(wk.taskItems(notes, false)); n != 3 {
 		t.Fatalf("%d boxes, want 3", n)

@@ -70,14 +70,14 @@ func TestSizeSettings(t *testing.T) {
 
 // freshUsage: the next usedBytes walks the wiki (the figure is the
 // process's, not a test's).
-func freshUsage(t *testing.T) {
+func freshUsage(t *testing.T, wk *Wiki) {
 	wk.forgetUsage()
 	t.Cleanup(wk.forgetUsage)
 }
 
 func TestUsageCountsWhatTheUserHas(t *testing.T) {
-	testWiki(t, map[string]string{"index": "12345", "notes/a": "123"})
-	freshUsage(t)
+	wk := testWiki(t, map[string]string{"index": "12345", "notes/a": "123"})
+	freshUsage(t, wk)
 	for name, size := range map[string]int{
 		"_assets/photo.png": 100, "_tasks/tasks.json": 10, "private/alice/b.md": 7, ".obsidian/app.json": 2,
 		// Not the user's: git's history, Zonewiki's own folder.
@@ -106,8 +106,8 @@ func TestUsageCountsWhatTheUserHas(t *testing.T) {
 }
 
 func TestCheckRoom(t *testing.T) {
-	testWiki(t, map[string]string{"index": strings.Repeat("x", 900)})
-	freshUsage(t)
+	wk := testWiki(t, map[string]string{"index": strings.Repeat("x", 900)})
+	freshUsage(t, wk)
 	if err := wk.checkRoom(1 << 30); err != nil {
 		t.Errorf("no storage-max: %v", err)
 	}

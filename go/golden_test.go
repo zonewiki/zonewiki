@@ -24,6 +24,7 @@ import (
 // ZONE_GOLDEN_UPDATE=1 go test -run TestGolden writes what they give now
 // (check the mismatches it logs first).
 func TestGolden(t *testing.T) {
+	wk := newWiki()
 	f, err := os.Open("testdata/golden.json.gz")
 	if err != nil {
 		t.Fatal(err)
@@ -42,7 +43,7 @@ func TestGolden(t *testing.T) {
 		t.Fatal(err)
 	}
 	at, _ := time.ParseInLocation("2006-01-02T15:04:05", golden.Now, time.Local)
-	clock(t, at)
+	clock(t, wk, at)
 	day, _ := time.ParseInLocation("2006-01-02", golden.Today, time.Local)
 
 	update := os.Getenv("ZONE_GOLDEN_UPDATE") == "1"

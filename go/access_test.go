@@ -16,7 +16,7 @@ import (
 	"zonewiki/internal/textsearch"
 )
 
-func withUsers(t *testing.T, names ...string) {
+func withUsers(t *testing.T, wk *Wiki, names ...string) {
 	t.Helper()
 	wk.settings().Users = map[string]*User{}
 	for _, n := range names {
@@ -25,7 +25,7 @@ func withUsers(t *testing.T, names ...string) {
 }
 
 func TestAccessWithoutUsers(t *testing.T) {
-	testWiki(t, nil)
+	wk := testWiki(t, nil)
 	for _, slug := range []string{"index", "private/alice/diary", "private/x"} {
 		if p := wk.placeOf(slug); p.user() != "" || !p.shared() || !wk.canSee(asker{}, slug) || !wk.canWrite(asker{}, slug) {
 			t.Errorf("%s: private without users", slug)
@@ -38,8 +38,8 @@ func TestAccessWithoutUsers(t *testing.T) {
 }
 
 func TestAccessWithUsers(t *testing.T) {
-	testWiki(t, nil)
-	withUsers(t, "alice", "mary-ann")
+	wk := testWiki(t, nil)
+	withUsers(t, wk, "alice", "mary-ann")
 	for _, c := range []struct {
 		slug, owner string
 		private     bool
@@ -84,8 +84,8 @@ func TestAccessWithUsers(t *testing.T) {
 }
 
 func TestHiddenPageAndSharing(t *testing.T) {
-	testWiki(t, map[string]string{"secret/x": "# X\n"}) // noshare secret/ (testWiki)
-	withUsers(t, "alice")
+	wk := testWiki(t, map[string]string{"secret/x": "# X\n"}) // noshare secret/ (testWiki)
+	withUsers(t, wk, "alice")
 	alice, aliceSharing := &Req{user: asUser("alice")}, &Req{user: asUser("alice"), sharing: true}
 	if wk.hiddenPage(alice, "private/alice/x") || !wk.hiddenPage(&Req{user: asUser("bob")}, "private/alice/x") {
 		t.Error("private")
@@ -99,11 +99,11 @@ func TestHiddenPageAndSharing(t *testing.T) {
 }
 
 func TestStrayPrivate(t *testing.T) {
-	testWiki(t, map[string]string{"private/alice/a": "# A\n", "private/carol/c": "# C\n", "private/loose": "# L\n"})
+	wk := testWiki(t, map[string]string{"private/alice/a": "# A\n", "private/carol/c": "# C\n", "private/loose": "# L\n"})
 	if wk.strayPrivate() != nil {
 		t.Error("without users")
 	}
-	withUsers(t, "alice")
+	withUsers(t, wk, "alice")
 	_ = os.WriteFile(filepath.Join(wk.cfg.Data, privateDir, ".DS_Store"), nil, 0o666)
 	if got := wk.strayPrivate(); !slices.Equal(got, []string{"private/carol", "private/loose.md"}) {
 		t.Errorf("%v", got)
@@ -111,12 +111,12 @@ func TestStrayPrivate(t *testing.T) {
 }
 
 func TestQuicknoteNotesInPrivateFolders(t *testing.T) {
-	testWiki(t, nil)
+	wk := testWiki(t, nil)
 	note := "private/alice/2026-10-27_12-00-00_idea"
 	if !wk.isQuicknote("2026-10-27_12-00-00_idea") || wk.isQuicknote(note) {
 		t.Error("without users only top-level notes are notes")
 	}
-	withUsers(t, "alice")
+	withUsers(t, wk, "alice")
 	if !wk.isQuicknote(note) || wk.isQuicknote("private/carol/2026-10-27_12-00-00_idea") ||
 		wk.isQuicknote("private/alice/x/2026-10-27_12-00-00_idea") || wk.isQuicknote("notes/2026-10-27_12-00-00_idea") {
 		t.Error("with users: at the top of a user's folder")
@@ -127,24 +127,24 @@ func TestQuicknoteNotesInPrivateFolders(t *testing.T) {
 }
 
 func TestInQuicknote(t *testing.T) {
-	testWiki(t, nil)
+	wk := testWiki(t, nil)
 	old, mine, theirs := "2026-10-27_12-00-00_idea", "private/alice/2026-10-27_12-00-00_idea", "private/carol/2026-10-27_12-00-00_idea"
 	if !wk.inQuicknote(asker{}, old) || wk.inQuicknote(asker{}, "notes") {
 		t.Error("without users: the top-level notes")
 	}
-	withUsers(t, "alice")
+	withUsers(t, wk, "alice")
 	if !wk.inQuicknote(asUser("alice"), mine) || wk.inQuicknote(asUser("alice"), old) || wk.inQuicknote(asUser("alice"), theirs) || !wk.inQuicknote(asker{}, old) {
 		t.Error("with users: only the user's own; Zonewiki itself sees all")
 	}
 }
 
 func TestHideNames(t *testing.T) {
-	testWiki(t, nil)
+	wk := testWiki(t, nil)
 	msg := "Promote private/alice/2026-10-27_12-00-00_idea to idea (MCP)"
 	if wk.hideNames(asUser("bob"), msg, nil) != msg {
 		t.Error("without users nothing is private")
 	}
-	withUsers(t, "alice", "bob")
+	withUsers(t, wk, "alice", "bob")
 	for user, want := range map[string]string{
 		"alice": msg,
 		"bob":   "Promote a private page to idea (MCP)",
@@ -258,8 +258,8 @@ func TestHideNames(t *testing.T) {
 // see: git's quoting of a name it printed without -z (which named no
 // private folder), a backslash, a control character, a "." or ".." part.
 func TestCanSeePathOnlyOfCleanPaths(t *testing.T) {
-	testWiki(t, nil)
-	withUsers(t, "alice", "bob")
+	wk := testWiki(t, nil)
+	withUsers(t, wk, "alice", "bob")
 	for path, want := range map[string]bool{
 		"private/alice/_assets/Arztbrief März.pdf": true, "private/alice/notes/": true, "notes/a b.md": true,
 		`_assets/Offer "final".pdf`: true, `"notes".md`: false,
@@ -278,8 +278,8 @@ func TestCanSeePathOnlyOfCleanPaths(t *testing.T) {
 
 // Only a shared page taken into a private folder goes to fewer people.
 func TestNarrowedBy(t *testing.T) {
-	testWiki(t, map[string]string{})
-	withUsers(t, "alice", "bob")
+	wk := testWiki(t, map[string]string{})
+	withUsers(t, wk, "alice", "bob")
 	for _, c := range []struct {
 		from, to string
 		want     bool
@@ -302,7 +302,7 @@ func TestNarrowedBy(t *testing.T) {
 
 // A visit to Private whose home is there doesn't wait for a page write.
 func TestPrivateHomeDoesntWaitForWrites(t *testing.T) {
-	testWiki(t, map[string]string{"private/alice/index": "# Alice\n"})
+	wk := testWiki(t, map[string]string{"private/alice/index": "# Alice\n"})
 	s := *wk.settings()
 	s.Users = map[string]*User{"alice": {Name: "alice"}}
 	wk.current.Store(&s)
@@ -328,8 +328,8 @@ func TestPrivateHomeDoesntWaitForWrites(t *testing.T) {
 
 // A place and the places within it: who sees one sees the other.
 func TestPlaceWithin(t *testing.T) {
-	testWiki(t, nil)
-	withUsers(t, "alice", "bob")
+	wk := testWiki(t, nil)
+	withUsers(t, wk, "alice", "bob")
 	shared, alice, bob, none := wk.placeOf("notes/x"), wk.placeOf("private/alice/x"), wk.placeOf("private/bob/x"), wk.placeOf("private/carol/x")
 	if !shared.shared() || alice.user() != "alice" || !alice.own(wk, asUser("alice")) || alice.own(wk, asUser("bob")) || none.user() != "" || none.shared() ||
 		none.sees(wk, asUser("alice")) || none.sees(wk, asker{}) || shared.own(wk, asUser("alice")) {
@@ -353,7 +353,7 @@ func TestPlaceWithin(t *testing.T) {
 
 // withGroups: users as "name" or "name:group,group", and the groups made of
 // groups (group → what it includes), as a settings file would give them.
-func withGroups(t *testing.T, includes map[string][]string, users ...string) {
+func withGroups(t *testing.T, wk *Wiki, includes map[string][]string, users ...string) {
 	t.Helper()
 	s := wk.settings()
 	s.Users, s.Includes = map[string]*User{}, includes
@@ -370,8 +370,8 @@ func withGroups(t *testing.T, includes map[string][]string, users ...string) {
 // A group's folder (docs/spec/users.md, Group pages): groups/<group>/ is
 // its members', whoever they are now; anything else in groups/ no one's.
 func TestGroupFolders(t *testing.T) {
-	testWiki(t, nil)
-	withGroups(t, map[string][]string{"product": {"dev", "design"}}, "alice:dev", "bob:design", "carol", "dana:ops", "eve:dev")
+	wk := testWiki(t, nil)
+	withGroups(t, wk, map[string][]string{"product": {"dev", "design"}}, "alice:dev", "bob:design", "carol", "dana:ops", "eve:dev")
 	wk.settings().Users["dana"].Role = roleAdmin
 	wk.settings().Users["eve"].Disabled = true
 	for _, c := range []struct {
@@ -448,7 +448,7 @@ func TestGroupFolders(t *testing.T) {
 		t.Errorf("hideNames for alice: %q", got)
 	}
 	// A group's guide is an admin's who is in the group; the others in it read it.
-	withGroups(t, nil, "alice:dev", "dana:dev", "frank")
+	withGroups(t, wk, nil, "alice:dev", "dana:dev", "frank")
 	wk.settings().Users["dana"].Role, wk.settings().Users["frank"].Role = roleAdmin, roleAdmin
 	for who, want := range map[string]bool{"alice": false, "dana": true, "frank": false} {
 		if wk.canWrite(asUser(who), "groups/dev/AGENTS") != want || wk.canWrite(asUser(who), "groups/dev/sub/claude") != want {
@@ -470,8 +470,8 @@ func TestGroupFolders(t *testing.T) {
 // its user sees and changes nothing: the permission model says so itself,
 // whichever door asks.
 func TestAReadOnlyAskerChangesNothing(t *testing.T) {
-	testWiki(t, map[string]string{"plans": "# Plans\n", "private/alice/diary": "# Diary\n", "private/bob/own": "# Own\n"})
-	withUsers(t, "alice", "bob")
+	wk := testWiki(t, map[string]string{"plans": "# Plans\n", "private/alice/diary": "# Diary\n", "private/bob/own": "# Own\n"})
+	withUsers(t, wk, "alice", "bob")
 	alice, reading := asUser("alice"), asker{Name: "alice", ReadOnly: true}
 	for _, slug := range []string{"plans", "private/alice/diary"} {
 		if !wk.canSee(reading, slug) || !wk.canWrite(alice, slug) {
@@ -519,9 +519,9 @@ func TestAReadOnlyAskerChangesNothing(t *testing.T) {
 // An asker that was given less than its user sees: not their private place,
 // or only some of their groups. Each only ever takes away.
 func TestANarrowedAskerSeesLess(t *testing.T) {
-	testWiki(t, map[string]string{"plans": "# Plans\n", "private/alice/diary": "# Diary\n",
+	wk := testWiki(t, map[string]string{"plans": "# Plans\n", "private/alice/diary": "# Diary\n",
 		"groups/dev/roadmap": "# Roadmap\n", "groups/ops/runbook": "# Runbook\n", "groups/hr/files": "# Files\n"})
-	withUsers(t, "alice", "bob")
+	withUsers(t, wk, "alice", "bob")
 	wk.settings().Users["alice"].In = []string{"dev", "ops"}
 	alice := asUser("alice")
 	sees := func(user asker) string {
@@ -641,8 +641,8 @@ func TestANarrowedAskerSeesLess(t *testing.T) {
 // iterPages lists none of those; and placeOf folds the case of
 // private/ and groups/ as a case-insensitive volume does.
 func TestSafePathOpensWhatPlaceOfJudged(t *testing.T) {
-	testWiki(t, map[string]string{"notes/a": "# A\n", "private/alice/diary": "# Diary\n", "odd./x": "# Odd\n", "dots.": "# Dots\n"})
-	withUsers(t, "alice", "bob")
+	wk := testWiki(t, map[string]string{"notes/a": "# A\n", "private/alice/diary": "# Diary\n", "odd./x": "# Odd\n", "dots.": "# Dots\n"})
+	withUsers(t, wk, "alice", "bob")
 	root := wk.cfg.Data
 	for link, target := range map[string]string{
 		"leak.md": filepath.Join(root, "private/alice/diary.md"), "peek": filepath.Join(root, "private/alice"),
@@ -699,8 +699,8 @@ func TestSafePathOpensWhatPlaceOfJudged(t *testing.T) {
 // safePath opens none, iterPages lists none. An upload may have a ':'
 // (a screenshot named by the time), but no device's name.
 func TestWindowsReadsNoNameAsAnother(t *testing.T) {
-	testWiki(t, map[string]string{"notes/a": "# A\n", "nul": "# Nul\n", "aux/x": "# X\n", "notes/10:30": "# Time\n", "COM1.old": "# Port\n"})
-	withUsers(t, "alice")
+	wk := testWiki(t, map[string]string{"notes/a": "# A\n", "nul": "# Nul\n", "aux/x": "# X\n", "notes/10:30": "# Time\n", "COM1.old": "# Port\n"})
+	withUsers(t, wk, "alice")
 	for _, slug := range []string{"nul", "NUL", "con", "prn", "aux", "aux/x", "notes/aux", "com1", "COM9", "lpt0", "com¹", "conin$", "CONOUT$",
 		"nul.old", "notes/con.backup", "nul .x", "notes/10:30", "a:b", "notes:x/a", "notes/a:$DATA"} {
 		if p := wk.safePath(slug); p != "" {
@@ -732,8 +732,8 @@ func TestWindowsReadsNoNameAsAnother(t *testing.T) {
 // Windows) or other name safePath refuses, no file or folder reached
 // through a symlink; validName refuses a '\' too.
 func TestUploadPathIsTheNamesOwnFile(t *testing.T) {
-	testWiki(t, nil)
-	withUsers(t, "alice", "bob")
+	wk := testWiki(t, nil)
+	withUsers(t, wk, "alice", "bob")
 	root := wk.cfg.Data
 	for _, dir := range []string{"_assets", "private/alice/_assets", "private/bob"} {
 		if err := os.MkdirAll(filepath.Join(root, dir), 0o777); err != nil {
@@ -787,7 +787,7 @@ func TestUploadPathIsTheNamesOwnFile(t *testing.T) {
 // once that one had moved on. Two groups that went by one name (a wiki
 // from before) take it back neither.
 func TestANameAGroupWentByIsTakenForOthers(t *testing.T) {
-	testWiki(t, nil)
+	wk := testWiki(t, nil)
 	s := wk.settings()
 	s.Was = map[string][]string{"zzz": {"finance"}}
 	if !wk.groupNameTaken(s, "finance", "") {
@@ -814,7 +814,7 @@ func TestANameAGroupWentByIsTakenForOthers(t *testing.T) {
 // nothing a shared place is. The paths that name no place are no one's as
 // they were, and what is everyone's still is: it says so (everyone).
 func TestAPlaceNobodyNamedIsNoOnes(t *testing.T) {
-	testWiki(t, nil)
+	wk := testWiki(t, nil)
 	root := wk.cfg.Data
 	if err := os.MkdirAll(filepath.Join(root, "_assets"), 0o777); err != nil {
 		t.Fatal(err)
@@ -920,7 +920,7 @@ func TestAPlaceNobodyNamedIsNoOnes(t *testing.T) {
 	sharedUploads("without users", asker{})
 
 	// With users.
-	withGroups(t, nil, "alice:dev", "bob", "dana", "vera")
+	withGroups(t, wk, nil, "alice:dev", "bob", "dana", "vera")
 	wk.settings().Users["dana"].Role, wk.settings().Users["vera"].Role = roleAdmin, roleViewer
 	for how, p := range unnamed() {
 		noOnes(how, p)
@@ -976,7 +976,7 @@ func TestAPlaceNobodyNamedIsNoOnes(t *testing.T) {
 // (canWrite, canWriteList), never instead. Asked here of each kind of place
 // as each kind of asker: the answer is the asker's, whichever the place.
 func TestWhoWritesAtAPlace(t *testing.T) {
-	testWiki(t, map[string]string{"plans": "# Plans\n", "private/alice/diary": "# Diary\n", "private/bob/own": "# Own\n",
+	wk := testWiki(t, map[string]string{"plans": "# Plans\n", "private/alice/diary": "# Diary\n", "private/bob/own": "# Own\n",
 		"groups/dev/roadmap": "# Roadmap\n", "groups/ops/runbook": "# Runbook\n"})
 	places := []struct {
 		what string
@@ -1038,7 +1038,7 @@ func TestWhoWritesAtAPlace(t *testing.T) {
 		t.Error("without users, a list isn't written")
 	}
 
-	withGroups(t, nil, "alice:dev", "bob:ops", "dana", "vera:dev")
+	withGroups(t, wk, nil, "alice:dev", "bob:ops", "dana", "vera:dev")
 	wk.settings().Users["dana"].Role, wk.settings().Users["vera"].Role = roleAdmin, roleViewer
 	alice := asUser("alice")
 	users := []who{

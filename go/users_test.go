@@ -33,7 +33,7 @@ func TestPasswordHash(t *testing.T) {
 }
 
 func TestAuthenticate(t *testing.T) {
-	testWiki(t, nil)
+	wk := testWiki(t, nil)
 	wk.settings().Users = map[string]*User{"alice": {Name: "alice", PasswordHash: hashPassword("pw")}}
 	if u, right := wk.authenticate(" Alice ", "pw"); u == nil || u.Name != "alice" || !right {
 		t.Error("alice")
@@ -50,7 +50,7 @@ func TestAuthenticate(t *testing.T) {
 // said so with a second check, which told by its time which names are
 // disabled).
 func TestOneCheckATry(t *testing.T) {
-	testWiki(t, nil)
+	wk := testWiki(t, nil)
 	hash := hashPassword("pw")
 	s := wk.settings()
 	s.Users = map[string]*User{"alice": {Name: "alice", PasswordHash: hash},

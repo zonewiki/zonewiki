@@ -9,17 +9,18 @@ import (
 	"zonewiki/internal/mdtext"
 )
 
-func mergeWiki(t *testing.T) {
+func mergeWiki(t *testing.T) *Wiki {
 	t.Helper()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	testWiki(t, nil)
+	wk := testWiki(t, nil)
 	wk.cfg.GitEnabled = true
+	return wk
 }
 
 func TestMergeText(t *testing.T) {
-	mergeWiki(t)
+	wk := mergeWiki(t)
 	base := "# Plans\n\n## One\n\nFirst.\n\n## Two\n\nSecond.\n"
 	for _, c := range []struct {
 		name, base, theirs, mine, want string
@@ -55,6 +56,7 @@ func TestMergeText(t *testing.T) {
 }
 
 func TestBases(t *testing.T) {
+	wk := newWiki()
 	oldCount, oldBytes := baseCount, baseBytes
 	t.Cleanup(func() { baseCount, baseBytes = oldCount, oldBytes })
 	baseCount, baseBytes = 3, 100
@@ -88,6 +90,7 @@ func TestBases(t *testing.T) {
 
 // A busy page's saves don't push out the text an editor was given.
 func TestGivenBasesOutlastSaves(t *testing.T) {
+	wk := newWiki()
 	given := wk.keepGivenBase("the text an idle editor started from")
 	for i := range 2 * baseCount {
 		wk.keepBase(strings.Repeat("x", i))
@@ -99,7 +102,7 @@ func TestGivenBasesOutlastSaves(t *testing.T) {
 
 // A git that doesn't start is an error, not a conflict with no text.
 func TestMergeTextWithoutAGitThatRuns(t *testing.T) {
-	mergeWiki(t)
+	wk := mergeWiki(t)
 	t.Setenv("PATH", t.TempDir())
 	if _, _, err := wk.mergeText("a\n", "b\n", "c\n", "bob"); err == nil {
 		t.Error("no error")

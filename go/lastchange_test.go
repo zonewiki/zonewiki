@@ -10,7 +10,7 @@ import (
 
 // lastCommitsWiki: a wiki with users (alice, bob) in git, and lastCommits
 // starting over in it.
-func lastCommitsWiki(t *testing.T, users bool) {
+func lastCommitsWiki(t *testing.T, users bool) *Wiki {
 	t.Helper()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
@@ -19,13 +19,14 @@ func lastCommitsWiki(t *testing.T, users bool) {
 	if users {
 		text = "[user alice]\npassword = " + hashPassword("alice-pw") + "\n[user bob]\npassword = " + hashPassword("bob-pw") + "\n"
 	}
-	configWiki(t, text)
+	wk, _ := configWiki(t, text)
 	wk.cfg.GitEnabled = true
 	wk.gitSetup()
+	return wk
 }
 
 // writePageSaying writes a page whose text is what (each change another).
-func writePageSaying(t *testing.T, rel, what string) string {
+func writePageSaying(t *testing.T, wk *Wiki, rel, what string) string {
 	t.Helper()
 	path := filepath.Join(wk.cfg.Data, filepath.FromSlash(rel))
 	if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil {
@@ -38,9 +39,9 @@ func writePageSaying(t *testing.T, rel, what string) string {
 }
 
 // commitPage changes a page and commits it, by Zonewiki's gitCommit.
-func commitPage(t *testing.T, rel, user, msg string) string {
+func commitPage(t *testing.T, wk *Wiki, rel, user, msg string) string {
 	t.Helper()
-	path := writePageSaying(t, rel, msg)
+	path := writePageSaying(t, wk, rel, msg)
 	if err := wk.gitCommit(user, msg, path); err != nil {
 		t.Fatal(err)
 	}
@@ -48,9 +49,9 @@ func commitPage(t *testing.T, rel, user, msg string) string {
 }
 
 // byHand changes a page and commits it as a terminal would, by author.
-func byHand(t *testing.T, rel, author string) {
+func byHand(t *testing.T, wk *Wiki, rel, author string) {
 	t.Helper()
-	writePageSaying(t, rel, "by hand, "+author)
+	writePageSaying(t, wk, rel, "by hand, "+author)
 	if r := wk.runGit("add", "--", rel); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
@@ -60,7 +61,7 @@ func byHand(t *testing.T, rel, author string) {
 }
 
 // whoFor: who changed each page last, as whoChanged tells user.
-func whoFor(t *testing.T, user asker, slugs ...string) map[string]string {
+func whoFor(t *testing.T, wk *Wiki, user asker, slugs ...string) map[string]string {
 	t.Helper()
 	by := wk.whoChanged(&Req{user: user})
 	if by == nil {
@@ -92,27 +93,27 @@ func wantWho(t *testing.T, what string, got, want map[string]string) {
 // change is isn't known), nor one never committed. A visitor learns no
 // user's name, but an assistant's, and that a visitor made a change.
 func TestWhoChangedAPage(t *testing.T) {
-	lastCommitsWiki(t, true)
-	commitPage(t, "p.md", "alice", "Update p")
-	commitPage(t, "q.md", "bob", "Update q (MCP)"+commitTrailers("Claude", ""))
-	commitPage(t, "r.md", "alice", "Update r (MCP)"+commitTrailers("", ""))
-	commitPage(t, "s (MCP).md", "alice", "Update s (MCP)") // a person's: no trailer says an assistant's
-	commitPage(t, "z.md", "", "Update z")
-	byHand(t, "notes/h.md", "carol")
-	commitPage(t, "v.md", visitor, "Update v")
-	later := commitPage(t, "later.md", "alice", "Update later")
-	writeTestPage(t, "new.md")
-	writePageSaying(t, "later.md", "Changed on disk")
+	wk := lastCommitsWiki(t, true)
+	commitPage(t, wk, "p.md", "alice", "Update p")
+	commitPage(t, wk, "q.md", "bob", "Update q (MCP)"+commitTrailers("Claude", ""))
+	commitPage(t, wk, "r.md", "alice", "Update r (MCP)"+commitTrailers("", ""))
+	commitPage(t, wk, "s (MCP).md", "alice", "Update s (MCP)") // a person's: no trailer says an assistant's
+	commitPage(t, wk, "z.md", "", "Update z")
+	byHand(t, wk, "notes/h.md", "carol")
+	commitPage(t, wk, "v.md", visitor, "Update v")
+	later := commitPage(t, wk, "later.md", "alice", "Update later")
+	writeTestPage(t, wk, "new.md")
+	writePageSaying(t, wk, "later.md", "Changed on disk")
 	soon := time.Now().Add(5 * time.Second)
 	if err := os.Chtimes(later, soon, soon); err != nil {
 		t.Fatal(err)
 	}
 	slugs := []string{"p", "q", "r", "s (MCP)", "z", "notes/h", "v", "later", "new"}
-	wantWho(t, "alice", whoFor(t, asUser("alice"), slugs...), map[string]string{
+	wantWho(t, "alice", whoFor(t, wk, asUser("alice"), slugs...), map[string]string{
 		"p": "by alice", "q": "by bob through Claude", "r": "by alice's assistant", "s (MCP)": "by alice", "z": "",
 		"notes/h": "by carol", "v": "by anonymous", "later": "", "new": "",
 	})
-	wantWho(t, "a visitor", whoFor(t, asUser(visitor), slugs...), map[string]string{
+	wantWho(t, "a visitor", whoFor(t, wk, asUser(visitor), slugs...), map[string]string{
 		"p": "", "q": "by an assistant through Claude", "r": "by an assistant", "s (MCP)": "", "z": "",
 		"notes/h": "", "v": "by anonymous", "later": "", "new": "",
 	})
@@ -120,11 +121,11 @@ func TestWhoChangedAPage(t *testing.T) {
 
 // Without users there is nobody to name: only whether an assistant made it.
 func TestWhoChangedWithoutUsers(t *testing.T) {
-	lastCommitsWiki(t, false)
-	commitPage(t, "p.md", "", "Update p")
-	commitPage(t, "q.md", "", "Update q (MCP)"+commitTrailers("Claude", ""))
-	byHand(t, "h.md", "carol")
-	wantWho(t, "no users", whoFor(t, asUser(""), "p", "q", "h"), map[string]string{
+	wk := lastCommitsWiki(t, false)
+	commitPage(t, wk, "p.md", "", "Update p")
+	commitPage(t, wk, "q.md", "", "Update q (MCP)"+commitTrailers("Claude", ""))
+	byHand(t, wk, "h.md", "carol")
+	wantWho(t, "no users", whoFor(t, wk, asUser(""), "p", "q", "h"), map[string]string{
 		"p": "", "q": "by an assistant through Claude", "h": "",
 	})
 }
@@ -135,16 +136,16 @@ func TestWhoChangedWithoutUsers(t *testing.T) {
 // one made in a terminal, for the commits since; a reset to an older
 // commit reads the history again; a page deleted has no last change.
 func TestLastCommitsFollowTheRepository(t *testing.T) {
-	lastCommitsWiki(t, true)
-	a, b := writePageSaying(t, "a.md", "a"), writePageSaying(t, "b.md", "b")
+	wk := lastCommitsWiki(t, true)
+	a, b := writePageSaying(t, wk, "a.md", "a"), writePageSaying(t, wk, "b.md", "b")
 	if err := wk.gitCommit("bob", "Make a and b", a, b); err != nil {
 		t.Fatal(err)
 	}
 	for i := range 20 {
-		commitPage(t, "other.md", "bob", "Update other "+itoa(i))
+		commitPage(t, wk, "other.md", "bob", "Update other "+itoa(i))
 	}
-	commitPage(t, "a.md", "alice", "Update a")
-	commitPage(t, "b.md", "alice", "Update b")
+	commitPage(t, wk, "a.md", "alice", "Update a")
+	commitPage(t, wk, "b.md", "alice", "Update b")
 	if err := os.Remove(filepath.Join(wk.cfg.Data, "other.md")); err != nil {
 		t.Fatal(err)
 	}
@@ -153,7 +154,7 @@ func TestLastCommitsFollowTheRepository(t *testing.T) {
 	}
 	before, scanned := wk.lastCommitGits.Load(), wk.scannedCommits.Load()
 	alice := asUser("alice")
-	wantWho(t, "scanned", whoFor(t, alice, "a", "b"), map[string]string{"a": "by alice", "b": "by alice"})
+	wantWho(t, "scanned", whoFor(t, wk, alice, "a", "b"), map[string]string{"a": "by alice", "b": "by alice"})
 	if n := wk.scannedCommits.Load() - scanned; n != 3 {
 		t.Errorf("the scan read %d commits, want 3 (the deletion, b, a)", n)
 	}
@@ -170,17 +171,17 @@ func TestLastCommitsFollowTheRepository(t *testing.T) {
 	if n := asked(); n != 0 {
 		t.Errorf("nothing moved: git asked %d times", n)
 	}
-	commitPage(t, "a.md", "bob", "Update a (MCP)"+commitTrailers("Claude", ""))
-	byHand(t, "b.md", "carol")
-	commitPage(t, "c.md", "alice", "Update c")
+	commitPage(t, wk, "a.md", "bob", "Update a (MCP)"+commitTrailers("Claude", ""))
+	byHand(t, wk, "b.md", "carol")
+	commitPage(t, wk, "c.md", "alice", "Update c")
 	if err := os.Remove(b); err != nil {
 		t.Fatal(err)
 	}
 	if err := wk.gitCommit("bob", "Delete b", b); err != nil {
 		t.Fatal(err)
 	}
-	writeTestPage(t, "b.md") // there again, never committed
-	wantWho(t, "moved", whoFor(t, alice, "a", "b", "c"), map[string]string{
+	writeTestPage(t, wk, "b.md") // there again, never committed
+	wantWho(t, "moved", whoFor(t, wk, alice, "a", "b", "c"), map[string]string{
 		"a": "by bob through Claude", "b": "", "c": "by alice",
 	})
 	if n := asked(); n != 0 {
@@ -200,7 +201,7 @@ func TestLastCommitsFollowTheRepository(t *testing.T) {
 		t.Fatal(err)
 	}
 	scanned = wk.scannedCommits.Load()
-	wantWho(t, "reset", whoFor(t, alice, "a", "b"), map[string]string{"a": "by bob through Claude", "b": "by alice"})
+	wantWho(t, "reset", whoFor(t, wk, alice, "a", "b"), map[string]string{"a": "by bob through Claude", "b": "by alice"})
 	if wk.scannedCommits.Load() == scanned {
 		t.Error("a reset didn't read the history again")
 	}

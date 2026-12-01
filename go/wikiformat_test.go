@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-func writeFormatFile(t *testing.T, text string) {
+func writeFormatFile(t *testing.T, wk *Wiki, text string) {
 	t.Helper()
 	if err := os.WriteFile(wk.formatPath(), []byte(text), 0o666); err != nil {
 		t.Fatal(err)
@@ -19,23 +19,23 @@ func writeFormatFile(t *testing.T, text string) {
 // What .zone-format says: a number, or nothing (a new wiki). A
 // file that says anything else, or a format a newer Zonewiki wrote, is refused.
 func TestWikiFormatRead(t *testing.T) {
-	testWiki(t, nil)
+	wk := testWiki(t, nil)
 	if n, err := wk.checkWikiFormat(); n != 0 || err != nil {
 		t.Errorf("without the file: %d, %v", n, err)
 	}
 	for text, want := range map[string]int{"1\n": 1, " 1 \r\n": 1, "0\n": 0, strconv.Itoa(wikiFormat): wikiFormat} {
-		writeFormatFile(t, text)
+		writeFormatFile(t, wk, text)
 		if n, err := wk.checkWikiFormat(); n != want || err != nil {
 			t.Errorf("%q: %d, %v", text, n, err)
 		}
 	}
 	for _, text := range []string{"", "x", "1 2", "1\n2\n", "-1", "+1", "1.0", "format = 1", "9999999999"} {
-		writeFormatFile(t, text)
+		writeFormatFile(t, wk, text)
 		if _, err := wk.checkWikiFormat(); err == nil || !strings.Contains(err.Error(), "can't be read") {
 			t.Errorf("%q: %v", text, err)
 		}
 	}
-	writeFormatFile(t, strconv.Itoa(wikiFormat+1)+"\n")
+	writeFormatFile(t, wk, strconv.Itoa(wikiFormat+1)+"\n")
 	_, err := wk.checkWikiFormat()
 	if err == nil || !strings.Contains(err.Error(), fmt.Sprintf("format %d (.zone-format), which a newer Zonewiki wrote", wikiFormat+1)) {
 		t.Errorf("a newer format: %v", err)
@@ -51,11 +51,11 @@ func TestWikiFormatNoted(t *testing.T) {
 		t.Skip("no git")
 	}
 	page := "# Shop\n\n[[tasks: list=shop view=focus pin=1]]\n"
-	testWiki(t, map[string]string{"shop": page})
+	wk := testWiki(t, map[string]string{"shop": page})
 	wk.cfg.GitEnabled = true
 	wk.gitSetup()
 	reg := `{"version": 1, "lists": [{"name": "work", "view": "plan"}]}`
-	writeRegistry(t, "", reg)
+	writeRegistry(t, wk, "", reg)
 	wk.runGit("add", "-A")
 	wk.runGit("commit", "-q", "-m", "A wiki")
 	start := func() {

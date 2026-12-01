@@ -17,7 +17,7 @@ import (
 )
 
 // clock replaces now for a test.
-func clock(t *testing.T, at time.Time) *time.Time {
+func clock(t *testing.T, wk *Wiki, at time.Time) *time.Time {
 	t.Helper()
 	cur := at
 	set(t, &wk.clock, func() time.Time { return cur })
@@ -25,7 +25,8 @@ func clock(t *testing.T, at time.Time) *time.Time {
 }
 
 func TestWrongPasswordsSlowTheGuesserDown(t *testing.T) {
-	at := clock(t, time.Unix(1_000_000, 0))
+	wk := newWiki()
+	at := clock(t, wk, time.Unix(1_000_000, 0))
 	th := newThrottle()
 	for range 5 {
 		if th.wait(wk, "x", "alice") != 0 {
@@ -53,6 +54,7 @@ func TestWrongPasswordsSlowTheGuesserDown(t *testing.T) {
 // Tries sent at once are checked one by one: after five failures the rest
 // are refused unchecked, however many were on their way.
 func TestTriesAtOnceAreCountedOneByOne(t *testing.T) {
+	wk := newWiki()
 	th := newThrottle()
 	var checked atomic.Int32
 	var wg sync.WaitGroup
@@ -93,6 +95,7 @@ func TestNetwork(t *testing.T) {
 }
 
 func TestLongestWaitIsAnHour(t *testing.T) {
+	wk := newWiki()
 	th := newThrottle()
 	for range 30 {
 		th.failed(wk, "x", "alice")
@@ -103,7 +106,8 @@ func TestLongestWaitIsAnHour(t *testing.T) {
 }
 
 func TestQuietClientsAreForgotten(t *testing.T) {
-	at := clock(t, time.Unix(1_000_000, 0))
+	wk := newWiki()
+	at := clock(t, wk, time.Unix(1_000_000, 0))
 	th := newThrottle()
 	th.failed(wk, "old", "alice")
 	*at = at.Add(25 * time.Hour)
@@ -120,7 +124,8 @@ func TestQuietClientsAreForgotten(t *testing.T) {
 // as oneself between guesses at someone else's password forgets none of
 // them (it used to clear the client: unlimited guesses for any user).
 func TestARightTryClearsOnlyItsAccount(t *testing.T) {
-	clock(t, time.Unix(1_000_000, 0))
+	wk := newWiki()
+	clock(t, wk, time.Unix(1_000_000, 0))
 	th := newThrottle()
 	guesses := 0
 	for range 10 {
@@ -146,7 +151,8 @@ func TestARightTryClearsOnlyItsAccount(t *testing.T) {
 // every try of it waits, whatever name it is for, and a right one doesn't
 // clear the total.
 func TestNamesSprayedCountTogether(t *testing.T) {
-	at := clock(t, time.Unix(1_000_000, 0))
+	wk := newWiki()
+	at := clock(t, wk, time.Unix(1_000_000, 0))
 	th := newThrottle()
 	for i := range 20 {
 		if ok, wait := th.try(wk, "x", "user"+itoa(i), func() bool { return false }); ok || wait != 0 {
@@ -180,8 +186,9 @@ func TestNamesSprayedCountTogether(t *testing.T) {
 // whenever it may: for one account, and over ever new names (or signing in
 // as itself between guesses, which the account's count ignores).
 func TestGuessesInADay(t *testing.T) {
+	wk := newWiki()
 	count := func(next func(i int) string) int {
-		at := clock(t, time.Unix(1_000_000, 0))
+		at := clock(t, wk, time.Unix(1_000_000, 0))
 		th := newThrottle()
 		end, n := at.Add(24*time.Hour), 0
 		for at.Before(end) {
@@ -222,7 +229,7 @@ func TestIsLocalPath(t *testing.T) {
 }
 
 func TestClientKey(t *testing.T) {
-	configWiki(t, "")
+	wk, _ := configWiki(t, "")
 	for _, c := range []struct{ remote, forwarded, want string }{
 		{"8.8.8.8:1234", "10.0.0.1", "8.8.8.8"},           // a client on the internet can't pick its own key
 		{"10.0.0.2:1234", "1.1.1.1", "10.0.0.2"},          // nor one on the LAN: no proxy of the settings'
@@ -250,7 +257,7 @@ func TestClientKey(t *testing.T) {
 		}
 	}
 	// A proxy in a container network, and one in front of it.
-	configWiki(t, "trusted-proxies = 172.16.0.0/12, 192.168.1.5\n")
+	wk, _ = configWiki(t, "trusted-proxies = 172.16.0.0/12, 192.168.1.5\n")
 	for _, c := range []struct{ remote, forwarded, want string }{
 		{"172.17.0.1:1234", "203.0.113.9", "203.0.113.9"},
 		{"172.17.0.1:1234", "6.6.6.6, 203.0.113.9, 192.168.1.5", "203.0.113.9"},
@@ -312,9 +319,9 @@ func TestSecretKeyWithoutAWritableWiki(t *testing.T) {
 }
 
 func TestSigningOut(t *testing.T) {
-	testWiki(t, nil)
+	wk := testWiki(t, nil)
 	wk.sessionKey = []byte(strings.Repeat("k", 64))
-	at := clock(t, time.Unix(1_000_000, 0))
+	at := clock(t, wk, time.Unix(1_000_000, 0))
 	cookieOf := func(w *httptest.ResponseRecorder) string { return w.Result().Cookies()[0].Value }
 	w := httptest.NewRecorder()
 	wk.setSession(w, httptest.NewRequest("GET", "/", nil), "")
@@ -364,9 +371,9 @@ func TestSigningOut(t *testing.T) {
 }
 
 func TestSession(t *testing.T) {
-	testWiki(t, nil)
+	wk := testWiki(t, nil)
 	wk.sessionKey = []byte(strings.Repeat("k", 64))
-	at := clock(t, time.Unix(1_000_000, 0))
+	at := clock(t, wk, time.Unix(1_000_000, 0))
 	w := httptest.NewRecorder()
 	wk.setSession(w, httptest.NewRequest("GET", "/", nil), "")
 	cookie := w.Result().Cookies()[0]
@@ -401,7 +408,7 @@ func withCookie(value string) *http.Request {
 // the settings, and a user's session is no good without users (nor the other
 // way round).
 func TestUserSession(t *testing.T) {
-	testWiki(t, nil)
+	wk := testWiki(t, nil)
 	wk.sessionKey = []byte(strings.Repeat("k", 64))
 	session := func(user string) string {
 		w := httptest.NewRecorder()
@@ -450,6 +457,7 @@ func TestUserSession(t *testing.T) {
 }
 
 func TestLoadConfig(t *testing.T) {
+	wk := newWiki()
 	wiki := t.TempDir()
 	env := func(kv ...string) func(string) string {
 		m := map[string]string{"ZONE_DATA": wiki}

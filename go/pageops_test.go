@@ -8,7 +8,7 @@ import (
 )
 
 // headCommit: the newest commit's subject and the files it changed.
-func headCommit(t *testing.T) (string, []string) {
+func headCommit(t *testing.T, wk *Wiki) (string, []string) {
 	t.Helper()
 	r := wk.runGit("show", "--name-only", "--format=%s", "HEAD")
 	if r.Code != 0 {
@@ -30,11 +30,11 @@ func headCommit(t *testing.T) (string, []string) {
 // was never in git is committed first, by its own commit, and the new
 // pages' bytes are counted in the wiki's usage.
 func TestWritePagesOpWritesAMixedList(t *testing.T) {
-	lastCommitsWiki(t, true)
-	commitPage(t, "a.md", "bob", "Update a")
-	writePageSaying(t, "a.md", "typed, not saved") // an auto-save never committed
-	commitPage(t, "b.md", "bob", "Update b")
-	freshUsage(t)
+	wk := lastCommitsWiki(t, true)
+	commitPage(t, wk, "a.md", "bob", "Update a")
+	writePageSaying(t, wk, "a.md", "typed, not saved") // an auto-save never committed
+	commitPage(t, wk, "b.md", "bob", "Update b")
+	freshUsage(t, wk)
 	before := wk.usedBytes(false)
 
 	kept, err := wk.writePagesOp(asUser("alice"), pagesWrite{
@@ -57,7 +57,7 @@ func TestWritePagesOpWritesAMixedList(t *testing.T) {
 			t.Errorf("%s: %q, want %q", rel, got, want)
 		}
 	}
-	msg, files := headCommit(t)
+	msg, files := headCommit(t, wk)
 	if want := []string{"a.md", "b.md", "new.md", "private/alice/deep/mine.md"}; msg != "Import pages (MCP)" || !slices.Equal(files, want) {
 		t.Errorf("the commit: %q %v, want %v", msg, files, want)
 	}
@@ -77,10 +77,10 @@ func TestWritePagesOpWritesAMixedList(t *testing.T) {
 // text kept first; so does a wiki without room for the new pages, which a
 // replacement alone never asks.
 func TestWritePagesOpIsRefusedWhole(t *testing.T) {
-	lastCommitsWiki(t, true)
-	commitPage(t, "a.md", "bob", "Update a")
-	commitPage(t, "private/bob/b.md", "bob", "Update b")
-	writePageSaying(t, "a.md", "typed, not saved")
+	wk := lastCommitsWiki(t, true)
+	commitPage(t, wk, "a.md", "bob", "Update a")
+	commitPage(t, wk, "private/bob/b.md", "bob", "Update b")
+	writePageSaying(t, wk, "a.md", "typed, not saved")
 	head := strings.TrimSpace(wk.runGit("rev-parse", "HEAD").Stdout)
 	ok := []pageWrite{{slug: "a", text: "# A\n\nnew\n"}, {slug: "fresh", text: "# Fresh\n", isNew: true}}
 	for _, c := range []struct {
@@ -108,7 +108,7 @@ func TestWritePagesOpIsRefusedWhole(t *testing.T) {
 		}
 	}
 
-	freshUsage(t)
+	freshUsage(t, wk)
 	s := *wk.settings()
 	s.StorageMax = wk.usedBytes(true) + 5
 	wk.current.Store(&s)

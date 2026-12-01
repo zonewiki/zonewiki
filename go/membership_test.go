@@ -12,13 +12,14 @@ import (
 // in two (dev, ops) and, as dev is part of it, in product; bob in design
 // and so in product; carol in dev but disabled; dana an admin in none; vera
 // a viewer in ops; and the group old, which nobody is in.
-func membersWiki(t *testing.T) {
+func membersWiki(t *testing.T) *Wiki {
 	t.Helper()
-	testWiki(t, nil)
-	withGroups(t, map[string][]string{"product": {"dev", "design"}, "old": {}}, "alice:dev,ops", "bob:design", "carol:dev", "dana", "vera:ops")
+	wk := testWiki(t, nil)
+	withGroups(t, wk, map[string][]string{"product": {"dev", "design"}, "old": {}}, "alice:dev,ops", "bob:design", "carol:dev", "dana", "vera:ops")
 	wk.settings().Users["dana"].Role = roleAdmin
 	wk.settings().Users["vera"].Role = roleViewer
 	wk.settings().Users["carol"].Disabled = true
+	return wk
 }
 
 // memberPlaces: a place of every kind (but a task's files, which
@@ -70,7 +71,7 @@ func memberAskers() map[string]asker {
 // Who is in a place is one question, place.member: its answer for every
 // kind of place and every kind of asker, with users and without.
 func TestWhoIsInAPlace(t *testing.T) {
-	in := func(user asker) string {
+	in := func(wk *Wiki, user asker) string {
 		var out []string
 		for _, c := range memberPlaces {
 			switch m := c.p.member(wk, user); {
@@ -83,7 +84,7 @@ func TestWhoIsInAPlace(t *testing.T) {
 		return strings.Join(out, " ")
 	}
 	t.Run("with users", func(t *testing.T) {
-		membersWiki(t)
+		wk := membersWiki(t)
 		want := map[string]string{
 			"alice, an editor":    "everyone alice dev product ops",
 			"bob, an editor":      "everyone bob product design",
@@ -107,7 +108,7 @@ func TestWhoIsInAPlace(t *testing.T) {
 			"alice's, read-only with ops, no own": "everyone ops",
 		}
 		for name, user := range memberAskers() {
-			if got := in(user); got != want[name] {
+			if got := in(wk, user); got != want[name] {
 				t.Errorf("%s is in %q, want %q", name, got, want[name])
 			}
 		}
@@ -116,7 +117,7 @@ func TestWhoIsInAPlace(t *testing.T) {
 		}
 	})
 	t.Run("without users", func(t *testing.T) {
-		testWiki(t, nil)
+		wk := testWiki(t, nil)
 		// No path leads to a user's or a group's place then (placeOf says
 		// everyone's): asked all the same, a group's has no one in it and a
 		// user's whoever bears the name.
@@ -125,7 +126,7 @@ func TestWhoIsInAPlace(t *testing.T) {
 			if slices.Contains([]string{"alice", "bob", "carol"}, user.Name) && user.HasPrivate() {
 				want += " " + user.Name
 			}
-			if got := in(user); got != want {
+			if got := in(wk, user); got != want {
 				t.Errorf("%s is in %q, want %q", name, got, want)
 			}
 		}
@@ -141,10 +142,11 @@ func TestWhoIsInAPlace(t *testing.T) {
 // store is told, and a place's people.
 func TestTheQuestionsOfAPlaceAgreeWithMember(t *testing.T) {
 	for _, users := range []bool{true, false} {
+		var wk *Wiki
 		if users {
-			membersWiki(t)
+			wk = membersWiki(t)
 		} else {
-			testWiki(t, nil)
+			wk = testWiki(t, nil)
 		}
 		for name, user := range memberAskers() {
 			var groups, folders []string
@@ -250,7 +252,7 @@ func TestTheQuestionsOfAPlaceAgreeWithMember(t *testing.T) {
 		}
 	}
 	// The people, spelled out once.
-	membersWiki(t)
+	wk := membersWiki(t)
 	for name, want := range map[string]string{"everyone": "alice bob dana vera", "alice": "alice", "carol": "", "dev": "alice",
 		"product": "alice bob", "design": "bob", "ops": "alice vera", "old": "", "noone": "", "unnamed": ""} {
 		for _, c := range memberPlaces {
@@ -267,7 +269,7 @@ func TestTheQuestionsOfAPlaceAgreeWithMember(t *testing.T) {
 // within is not member's question: it goes by how groups are made, not by
 // who is in them now, and a connection's limits don't enter it.
 func TestWithinGoesByHowGroupsAreMade(t *testing.T) {
-	membersWiki(t)
+	wk := membersWiki(t)
 	// ops and old have the same people as far as alice's connection with no
 	// group goes (none), and dev's people are all in product: only the last
 	// is within.
@@ -298,12 +300,12 @@ func TestWithinGoesByHowGroupsAreMade(t *testing.T) {
 // Who sees a task is in the place of its files: before there is a task,
 // who put the first file there, if their private place is there for them.
 func TestWhoSeesATaskIsInItsFilesPlace(t *testing.T) {
-	membersWiki(t)
+	wk := membersWiki(t)
 	devList, err := wk.createListOp(asUser("alice"), "devwork", false, false, "dev", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	shared, private, devs := newTestTask(t, "alice", "Shared", false), newTestTask(t, "alice", "Hers", true), newTestTask(t, "alice", "Dev's", false, "list", devList)
+	shared, private, devs := newTestTask(t, wk, "alice", "Shared", false), newTestTask(t, wk, "alice", "Hers", true), newTestTask(t, wk, "alice", "Dev's", false, "list", devList)
 	const unsaved = "0a1b2c3d-0000-4000-8000-00000000abcd"
 	if !wk.claimUnsaved(asUser("alice"), unsaved) {
 		t.Fatal("no claim")

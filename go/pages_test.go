@@ -22,7 +22,7 @@ func TestIterPagesSkipsUnderscoreAndHiddenFolders(t *testing.T) {
 	for _, skipped := range []string{"_assets/x", ".leaf/y", ".zone/y", ".git/objects/z", "a/_drafts/w", "a/.hidden/v"} {
 		pages[skipped] = "# no\n"
 	}
-	testWiki(t, pages)
+	wk := testWiki(t, pages)
 	var slugs []string
 	for _, p := range wk.iterPages() {
 		slugs = append(slugs, p.Slug)
@@ -48,7 +48,7 @@ func TestIterPagesSkipsUnderscoreAndHiddenFolders(t *testing.T) {
 }
 
 func TestUpdateReferences(t *testing.T) {
-	testWiki(t, map[string]string{"old-page": "# Old\n\ncontent\n", "referencer": "# Ref\n\n[[old-page]]\n", "no-link": "# No Link\n\nbody\n"})
+	wk := testWiki(t, map[string]string{"old-page": "# Old\n\ncontent\n", "referencer": "# Ref\n\n[[old-page]]\n", "no-link": "# No Link\n\nbody\n"})
 	got, err := wk.updateReferences("old-page", "new-page", "")
 	if err != nil {
 		t.Fatal(err)
@@ -67,7 +67,7 @@ func TestUpdateReferences(t *testing.T) {
 // A file whose links can't be re-pointed (here an unreadable task list)
 // doesn't stop the others, and the caller hears of it.
 func TestUpdateReferencesReportsWhatFailed(t *testing.T) {
-	testWiki(t, map[string]string{"old-page": "# Old\n", "referencer": "# Ref\n\n[[old-page]]\n"})
+	wk := testWiki(t, map[string]string{"old-page": "# Old\n", "referencer": "# Ref\n\n[[old-page]]\n"})
 	tasks := filepath.Join(wk.cfg.Data, taskfiles.DirName, "tasks.json")
 	if err := os.MkdirAll(filepath.Dir(tasks), 0o777); err != nil {
 		t.Fatal(err)
@@ -90,7 +90,7 @@ func TestUpdateReferencesReportsWhatFailed(t *testing.T) {
 
 // A folder move that fails part way moves back what it moved.
 func TestMoveFolderFailingMovesBack(t *testing.T) {
-	testWiki(t, map[string]string{"a/one": "# One\n", "a/two": "# Two\n"})
+	wk := testWiki(t, map[string]string{"a/one": "# One\n", "a/two": "# Two\n"})
 	// b/two.md is a folder with something in it: the second rename fails.
 	if err := os.MkdirAll(filepath.Join(wk.cfg.Data, "b", "two.md", "x"), 0o777); err != nil {
 		t.Fatal(err)
@@ -156,14 +156,14 @@ func TestTagParamMatches(t *testing.T) {
 // Markdown links count as links (backlinks, renames): [x](slug),
 // [x](slug.md), [x](/page/slug), with an anchor or a title; not URLs.
 func TestMarkdownLinksAreBacklinks(t *testing.T) {
-	testWiki(t, map[string]string{
+	wk := testWiki(t, map[string]string{
 		"ivo-petrenko": "# Ivo Petrenko\n", "signals": "# Signals\n", "people/ivo": "# Ivo\n", "golf": "# Golf\n",
 		"state": "# State\n\n## Team\n\n- Kim\n  - [Ivo](ivo-petrenko)\n    - [ ] task\n[[Signals]]\n" +
 			"[Ivo](/page/people/ivo#role \"Ivo\") and [x](/page/)\n[Ghost](nonexistent-page)\n[l](https://example.com/golf)\n",
 		"a": "# A\n\n[Golf](golf.md#werkstatt)\n",
 		"b": "# B\n\n[Golf](golf \"the car\")\n",
 	})
-	targets := pageLinkTargets(pageText(t, "state"), "state")
+	targets := pageLinkTargets(pageText(t, wk, "state"), "state")
 	for _, want := range []string{"ivo-petrenko", "signals", "people/ivo"} {
 		if !targets[want] {
 			t.Errorf("%s not a target of state: %v", want, targets)
@@ -190,7 +190,7 @@ func TestMarkdownLinksAreBacklinks(t *testing.T) {
 	}
 }
 
-func pageText(t *testing.T, slug string) string {
+func pageText(t *testing.T, wk *Wiki, slug string) string {
 	t.Helper()
 	b, err := os.ReadFile(filepath.Join(wk.cfg.Data, slug+".md"))
 	if err != nil {
@@ -311,8 +311,8 @@ func TestRenamedTags(t *testing.T) {
 // A page that is gone doesn't stay in the per-page cache: the next look at
 // the wiki's pages drops it (it used to stay for as long as Zonewiki ran).
 func TestPageMetaForgetsPagesThatAreGone(t *testing.T) {
-	testWiki(t, map[string]string{"a": "# A\n\n[[b]]\n", "b": "# B\n", "c": "# C\n\n[[b]]\n"})
-	at := clock(t, time.Date(2026, 5, 1, 12, 0, 0, 0, time.Local))
+	wk := testWiki(t, map[string]string{"a": "# A\n\n[[b]]\n", "b": "# B\n", "c": "# C\n\n[[b]]\n"})
+	at := clock(t, wk, time.Date(2026, 5, 1, 12, 0, 0, 0, time.Local))
 	cached := func(slug string) bool {
 		wk.metaMu.Lock()
 		defer wk.metaMu.Unlock()

@@ -42,7 +42,7 @@ func TestAnAssistantsCommitIsToldByItsTrailer(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	testWiki(t, nil)
+	wk := testWiki(t, nil)
 	wk.cfg.GitEnabled = true
 	wk.gitSetup()
 	commit := func(rel, message string) {

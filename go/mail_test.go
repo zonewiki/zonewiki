@@ -99,6 +99,7 @@ type envMap map[string]string
 func (e envMap) get(k string) string { return e[k] }
 
 func TestSendMail(t *testing.T) {
+	wk := newWiki()
 	s := startSMTP(t, false)
 	if err := wk.sendMail(s.config("none"), "ann@example.org", "Grüße from Zonewiki", "Line one\nline two"); err != nil {
 		t.Fatal(err)
@@ -121,6 +122,7 @@ func TestSendMail(t *testing.T) {
 }
 
 func TestSendMailWantsSTARTTLS(t *testing.T) {
+	wk := newWiki()
 	s := startSMTP(t, false)
 	err := wk.sendMail(s.config("starttls"), "ann@example.org", "x", "y")
 	if err == nil || !strings.Contains(err.Error(), "doesn't offer STARTTLS") {
@@ -134,6 +136,7 @@ func TestSendMailWantsSTARTTLS(t *testing.T) {
 }
 
 func TestSendMailServerDown(t *testing.T) {
+	wk := newWiki()
 	ln, _ := net.Listen("tcp", "127.0.0.1:0")
 	addr := ln.Addr().String()
 	ln.Close()
@@ -232,6 +235,7 @@ func TestSignupSettings(t *testing.T) {
 }
 
 func TestHourlyCap(t *testing.T) {
+	wk := newWiki()
 	c := newHourlyCap(2)
 	if !c.take(wk, "a") || !c.take(wk, "a") || c.take(wk, "a") || !c.take(wk, "b") {
 		t.Error("cap")

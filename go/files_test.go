@@ -73,7 +73,7 @@ func TestTheBinaryHoldsAllOfPublic(t *testing.T) {
 // when it changed), the vendored scripts and styles gzipped and kept a day,
 // nothing that isn't a file in it.
 func TestServesTheBuiltInBrowserCode(t *testing.T) {
-	testWiki(t, nil)
+	wk := testWiki(t, nil)
 	builtInOnly(t)
 	srv := httptest.NewServer(wk.newHandler())
 	defer srv.Close()
@@ -172,7 +172,7 @@ func TestServesTheBuiltInBrowserCode(t *testing.T) {
 // A folder on disk wins over the binary's copy, for the browser code and
 // for the docs: a checkout serves what it has as it is edited.
 func TestAFolderWinsOverTheBuiltInCopy(t *testing.T) {
-	testWiki(t, nil)
+	wk := testWiki(t, nil)
 	builtInOnly(t)
 	dir := t.TempDir()
 	public := filepath.Join(dir, "public")
@@ -219,7 +219,7 @@ func TestAFolderWinsOverTheBuiltInCopy(t *testing.T) {
 // Without a docs folder, Help, its screenshots and zone_help are the
 // binary's copies of the manual and the spec, every page of them.
 func TestTheBuiltInDocs(t *testing.T) {
-	testWiki(t, nil)
+	wk := testWiki(t, nil)
 	builtInOnly(t)
 	srv := httptest.NewServer(wk.newHandler())
 	defer srv.Close()

@@ -10,15 +10,16 @@ import (
 
 // countingWiki: a fresh wiki that counts, as a serving Zonewiki does, with
 // the counts of whatever test ran before forgotten.
-func countingWiki(t *testing.T) {
+func countingWiki(t *testing.T) *Wiki {
 	t.Helper()
-	testWiki(t, nil)
+	wk := testWiki(t, nil)
 	wk.usageStats.Lock()
 	wk.usageStats.on = true
 	wk.usageStats.Unlock()
+	return wk
 }
 
-func readCounts(t *testing.T) usageCounts {
+func readCounts(t *testing.T, wk *Wiki) usageCounts {
 	t.Helper()
 	var c usageCounts
 	b, err := os.ReadFile(filepath.Join(wk.usageDir(), "counts.json"))
@@ -32,7 +33,7 @@ func readCounts(t *testing.T) usageCounts {
 }
 
 func TestUsageCountsNothingUnlessServing(t *testing.T) {
-	countingWiki(t)
+	wk := countingWiki(t)
 	wk.usageStats.Lock()
 	wk.usageStats.on = false
 	wk.usageStats.Unlock()
@@ -46,7 +47,7 @@ func TestUsageCountsNothingUnlessServing(t *testing.T) {
 }
 
 func TestUsageCommitsByKind(t *testing.T) {
-	countingWiki(t)
+	wk := countingWiki(t)
 	wk.usageCommit("Update index", []string{"index.md"})
 	wk.usageCommit("Add a file", []string{"_assets/a.png", "notes/a.md"})
 	wk.usageCommit("Update task", []string{"_tasks/tasks.json"})
@@ -57,20 +58,20 @@ func TestUsageCommitsByKind(t *testing.T) {
 	// A message is one line unless an assistant's: a page named like the trailer is no assistant.
 	wk.usageCommit("Update Assistant: notes", []string{"assistant-notes.md"})
 	wk.flushUsage()
-	got := *readCounts(t).Days[wk.now().Format(usageDateFormat)]
+	got := *readCounts(t, wk).Days[wk.now().Format(usageDateFormat)]
 	if want := (usageDay{PageEdits: 4, TaskEdits: 2, AssistantEdits: 2}); got != want {
 		t.Fatalf("got %+v, want %+v", got, want)
 	}
 }
 
 func TestUsageKeepsEightWeeksAndAUsersLastDay(t *testing.T) {
-	countingWiki(t)
-	at := clock(t, time.Date(2026, 3, 1, 23, 50, 0, 0, time.Local))
+	wk := countingWiki(t)
+	at := clock(t, wk, time.Date(2026, 3, 1, 23, 50, 0, 0, time.Local))
 	wk.usageActive("")
 	wk.usageActive("") // the same person, the same day
 	wk.countUsage(func(d *usageDay) { d.PageViews += 3 })
 	wk.flushUsage()
-	c := readCounts(t)
+	c := readCounts(t, wk)
 	if d := c.Days["2026-03-01"]; d == nil || d.Users != 1 || d.PageViews != 3 || c.LastActive["2026-03-01"] != 1 {
 		t.Fatalf("the first day: %+v, %v", d, c.LastActive)
 	}
@@ -79,7 +80,7 @@ func TestUsageKeepsEightWeeksAndAUsersLastDay(t *testing.T) {
 	*at = at.Add(20 * time.Minute)
 	wk.usageActive("")
 	wk.flushUsage()
-	c = readCounts(t)
+	c = readCounts(t, wk)
 	if len(c.Days) != 2 || c.Days["2026-03-02"].Users != 1 || len(c.LastActive) != 1 || c.LastActive["2026-03-02"] != 1 {
 		t.Fatalf("the second day: %+v, %v", c.Days, c.LastActive)
 	}
@@ -91,13 +92,13 @@ func TestUsageKeepsEightWeeksAndAUsersLastDay(t *testing.T) {
 	wk.usageStats.Unlock()
 	wk.countUsage(func(d *usageDay) { d.Searches++ })
 	wk.flushUsage()
-	if c = readCounts(t); len(c.Days) != 3 || c.Days["2026-03-01"] == nil || c.Days["2026-03-01"].PageViews != 3 {
+	if c = readCounts(t, wk); len(c.Days) != 3 || c.Days["2026-03-01"] == nil || c.Days["2026-03-01"].PageViews != 3 {
 		t.Fatalf("after a restart, on the last day the first is kept: %+v", c.Days)
 	}
 	*at = at.AddDate(0, 0, 2)
 	wk.countUsage(func(d *usageDay) { d.Searches++ })
 	wk.flushUsage()
-	c = readCounts(t)
+	c = readCounts(t, wk)
 	if len(c.Days) != 2 || c.Days["2026-03-01"] != nil || c.Days["2026-03-02"] != nil || len(c.LastActive) != 0 {
 		t.Fatalf("two days later both are gone, and the person's last day with them: %+v, %v", c.Days, c.LastActive)
 	}
@@ -109,19 +110,19 @@ func TestUsageKeepsEightWeeksAndAUsersLastDay(t *testing.T) {
 }
 
 func TestUsageIsWrittenAtMostOnceAMinute(t *testing.T) {
-	countingWiki(t)
-	at := clock(t, time.Date(2026, 3, 1, 12, 0, 0, 0, time.Local))
+	wk := countingWiki(t)
+	at := clock(t, wk, time.Date(2026, 3, 1, 12, 0, 0, 0, time.Local))
 	wk.countUsage(func(d *usageDay) { d.PageViews++ })
 	wk.flushUsageSoon() // the first: written
 	wk.countUsage(func(d *usageDay) { d.PageViews++ })
 	*at = at.Add(usageFlushEvery - time.Second)
 	wk.flushUsageSoon()
-	if n := readCounts(t).Days["2026-03-01"].PageViews; n != 1 {
+	if n := readCounts(t, wk).Days["2026-03-01"].PageViews; n != 1 {
 		t.Fatalf("written again within the minute: %d", n)
 	}
 	*at = at.Add(time.Second)
 	wk.flushUsageSoon()
-	if n := readCounts(t).Days["2026-03-01"].PageViews; n != 2 {
+	if n := readCounts(t, wk).Days["2026-03-01"].PageViews; n != 2 {
 		t.Fatalf("not written after a minute: %d", n)
 	}
 	// users.json holds names: the owner's alone.

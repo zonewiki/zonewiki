@@ -47,6 +47,7 @@ func TestRenderTagsPills(t *testing.T) {
 
 // [[Page#Section]] links to the page: a backlink, renamed with it.
 func TestSectionLinks(t *testing.T) {
+	wk := newWiki()
 	if got := pageLinkTargets("[[Garden#Beds]] [[#Here]]", "x"); !reflect.DeepEqual(got, map[string]bool{"garden": true}) {
 		t.Errorf("targets %v", got)
 	}
@@ -60,6 +61,7 @@ func TestSectionLinks(t *testing.T) {
 
 // Text like the masking tokens survives masking and renames as written.
 func TestMaskLookalikes(t *testing.T) {
+	wk := newWiki()
 	text := "`a` 0 ``b`1`` 9\n```\n0\n```\n"
 	if got := mdtext.UnmaskCode(mdtext.MaskCode(text)); got != text {
 		t.Errorf("round trip %q", got)
@@ -69,6 +71,7 @@ func TestMaskLookalikes(t *testing.T) {
 	}
 }
 func TestToggleCheckboxCases(t *testing.T) {
+	wk := newWiki()
 	toggle := func(content string, idx int) string { return wk.toggleNthCheckbox(content, idx, true, wk.now()) }
 	// Ticking stamps the day, unticking takes it off; the created date stays.
 	expectIn(t, toggle("- [ ] task\n", 0), "<!--d:")
@@ -120,7 +123,7 @@ func TestToggleCheckboxCases(t *testing.T) {
 
 // The Nth rendered checkbox is the Nth line the toggle counts.
 func TestToggleMatchesRenderedCheckboxes(t *testing.T) {
-	testWiki(t, nil)
+	wk := testWiki(t, nil)
 	content := "Intro with [x] and [ ] in prose.\n\n- [ ] first\n- plain [ ] item\n  - [x] second (nested)\n" +
 		"\n```\n- [ ] in code\n```\n\n1. [ ] third\n> - [ ] fourth\n- [ ] fifth [x] trailing\n"
 	html := wk.renderMd(&Req{}, content, RenderOpts{})
@@ -129,7 +132,7 @@ func TestToggleMatchesRenderedCheckboxes(t *testing.T) {
 	}
 	before := strings.Split(content, "\n")
 	for i, label := range []string{"first", "second", "third", "fourth", "fifth"} {
-		after := strings.Split(toggle1(content, i), "\n")
+		after := strings.Split(toggle1(wk, content, i), "\n")
 		var changed []string
 		for j := range before {
 			if before[j] != after[j] {
@@ -141,6 +144,6 @@ func TestToggleMatchesRenderedCheckboxes(t *testing.T) {
 		}
 	}
 }
-func toggle1(content string, idx int) string {
+func toggle1(wk *Wiki, content string, idx int) string {
 	return wk.toggleNthCheckbox(content, idx, true, wk.now())
 }

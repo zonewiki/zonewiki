@@ -82,9 +82,9 @@ func TestLoadSettingsFromFile(t *testing.T) {
 }
 
 // configWiki: a test wiki with this settings file, Zonewiki started on it.
-func configWiki(t *testing.T, text string) string {
+func configWiki(t *testing.T, text string) (*Wiki, string) {
 	t.Helper()
-	testWiki(t, nil)
+	wk := testWiki(t, nil)
 	path := wk.configPath()
 	if text != "" {
 		if err := settingsfile.Write(path, text); err != nil {
@@ -103,7 +103,7 @@ func configWiki(t *testing.T, text string) string {
 	reloadEvery = 0
 	t.Cleanup(func() { reloadEvery = oldEvery })
 	wk.startSettings(s)
-	return path
+	return wk, path
 }
 
 // rewrite gives the file new text, and a new mtime and size (the reload
@@ -116,7 +116,7 @@ func rewrite(t *testing.T, path, text string) {
 }
 
 func TestReloadSettings(t *testing.T) {
-	path := configWiki(t, "locale = de\n")
+	wk, path := configWiki(t, "locale = de\n")
 	if wk.settings().Locale != "de" {
 		t.Fatal("start")
 	}
@@ -183,7 +183,7 @@ func TestReloadSettings(t *testing.T) {
 // ends, before the next one begins; a newer change replaces the one waiting; a request that doesn't
 // end holds it up at most drainWait. The checks count every request.
 func TestReloadBetweenRequests(t *testing.T) {
-	path := configWiki(t, "locale = de\n")
+	wk, path := configWiki(t, "locale = de\n")
 	locale := func(want string) bool {
 		t.Helper()
 		for deadline := time.Now().Add(2 * time.Second); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
@@ -248,7 +248,7 @@ func TestReloadBetweenRequests(t *testing.T) {
 // A reload's commit waits for the other commits (commitMu), and the other
 // requests don't wait for it: reloadMu is free while it runs.
 func TestReloadDoesNotCommit(t *testing.T) {
-	path := configWiki(t, "locale = de\n")
+	wk, path := configWiki(t, "locale = de\n")
 	wk.cfg.GitEnabled = true
 	wk.commitMu.Lock() // a reload needs no git: the file isn't in it
 	defer wk.commitMu.Unlock()
@@ -266,7 +266,7 @@ func TestReloadDoesNotCommit(t *testing.T) {
 }
 
 func TestReloadClearsNoshare(t *testing.T) {
-	path := configWiki(t, "noshare = #secret\n")
+	wk, path := configWiki(t, "noshare = #secret\n")
 	p := filepath.Join(wk.cfg.Data, "a.md")
 	_ = os.WriteFile(p, []byte("---\ntags: [diary]\n---\n# A\n"), 0o666)
 	if wk.isNoshare("a") {
@@ -280,7 +280,7 @@ func TestReloadClearsNoshare(t *testing.T) {
 }
 
 func TestUserCommands(t *testing.T) {
-	keepConfig(t)
+	wk := newWiki()
 	wiki := t.TempDir()
 	env := map[string]string{"ZONE_DATA": wiki}
 	getenv := func(k string) string { return env[k] }
@@ -416,7 +416,7 @@ func TestUserCommands(t *testing.T) {
 // zonewiki user email sets, changes and takes out a user's address,
 // refusing what isn't one and one another user has, the file unchanged.
 func TestUserEmail(t *testing.T) {
-	keepConfig(t)
+	wk := newWiki()
 	wiki := t.TempDir()
 	env := map[string]string{"ZONE_DATA": wiki}
 	getenv := func(k string) string { return env[k] }
@@ -497,7 +497,7 @@ func TestUserEmail(t *testing.T) {
 }
 
 func TestUserRoles(t *testing.T) {
-	keepConfig(t)
+	wk := newWiki()
 	wiki := t.TempDir()
 	env := map[string]string{"ZONE_DATA": wiki}
 	getenv := func(k string) string { return env[k] }
@@ -716,7 +716,7 @@ func mustParse(t *testing.T, text string) *settingsfile.File {
 
 // zonewiki group includes NAME +dev -design, zonewiki group list.
 func TestGroupCommand(t *testing.T) {
-	keepConfig(t)
+	wk := newWiki()
 	wiki := t.TempDir()
 	env := map[string]string{"ZONE_DATA": wiki}
 	getenv := func(k string) string { return env[k] }
@@ -807,7 +807,7 @@ func TestGroupCommand(t *testing.T) {
 }
 
 func TestUserLinks(t *testing.T) {
-	keepConfig(t)
+	wk := newWiki()
 	wiki := t.TempDir()
 	env := map[string]string{"ZONE_DATA": wiki}
 	getenv := func(k string) string { return env[k] }
@@ -940,6 +940,7 @@ func TestTheLegalLinks(t *testing.T) {
 }
 
 func TestRolesInTheFile(t *testing.T) {
+	wk := newWiki()
 	hash := hashPassword("p")
 	f, err := parseConfig("[user a]\npassword = " + hash + "\nrole = Admin\n\n[user b]\npassword = " + hash +
 		"\ndisabled = yes\n\n[user c]\npassword = " + hash + "\nrole = viewer\n")
@@ -993,7 +994,7 @@ func TestRolesInTheFile(t *testing.T) {
 }
 
 func TestConfigCommands(t *testing.T) {
-	keepConfig(t)
+	wk := newWiki()
 	wiki := t.TempDir()
 	hash := hashPassword("pw")
 	env := map[string]string{"ZONE_DATA": wiki, "ZONE_ALLOW_REMOTE": "1"}
@@ -1104,7 +1105,7 @@ func TestConfigCommands(t *testing.T) {
 
 // zonewiki health fails while the settings file's last change wasn't taken.
 func TestHealthSettingsError(t *testing.T) {
-	path := configWiki(t, "locale = de\n")
+	wk, path := configWiki(t, "locale = de\n")
 	wk.cfg.AllowRemote = true // the test server's Host
 	srv := httptest.NewServer(wk.newHandler())
 	defer srv.Close()
@@ -1156,15 +1157,15 @@ func TestSettingsChange(t *testing.T) {
 }
 
 func TestTrustedProxies(t *testing.T) {
-	configWiki(t, "")
+	wk, _ := configWiki(t, "")
 	if got := fmt.Sprint(wk.settings().TrustedProxies); got != "[127.0.0.0/8 ::1/128]" {
 		t.Errorf("default: %s", got)
 	}
-	configWiki(t, "trusted-proxies = 172.17.0.1, 10.1.2.3/8\n")
+	wk, _ = configWiki(t, "trusted-proxies = 172.17.0.1, 10.1.2.3/8\n")
 	if got := fmt.Sprint(wk.settings().TrustedProxies); got != "[172.17.0.1/32 10.0.0.0/8]" {
 		t.Errorf("set: %s", got)
 	}
-	configWiki(t, "trusted-proxies =\n")
+	wk, _ = configWiki(t, "trusted-proxies =\n")
 	if len(wk.settings().TrustedProxies) != 0 {
 		t.Errorf("empty: none trusted, not %v", wk.settings().TrustedProxies)
 	}
@@ -1175,6 +1176,7 @@ func TestTrustedProxies(t *testing.T) {
 }
 
 func TestGroupOwners(t *testing.T) {
+	wk := newWiki()
 	user := func(name, more string) string {
 		return "[user " + name + "]\npassword = " + hashPassword("p") + "\n" + more
 	}
@@ -1242,7 +1244,7 @@ func TestGroupOwners(t *testing.T) {
 // (user add, user passwd, user remove --password, config passwd) has at least
 // passwordMin characters, as on the pages that set one; characters, not bytes.
 func TestCommandsAskForEightCharacters(t *testing.T) {
-	keepConfig(t)
+	wk := newWiki()
 	wiki := t.TempDir()
 	getenv := func(k string) string {
 		if k == "ZONE_DATA" {

@@ -146,6 +146,7 @@ func TestZonewikisIDsAreNoHeadingsIDs(t *testing.T) {
 // second of that name, one named as a list embedded twice has its ids
 // ("Tasks app 2"), and one named as the first already is stay apart.
 func TestHeadingsTakeNoneOfZonewikisIDs(t *testing.T) {
+	wk := newWiki()
 	var toc []tocEntry
 	src := "# Modal\n## Search modal\n## Modal\n## Tasks app 2\n## User content modal\n### Mermaid\n## Modal window\n"
 	html := wk.markdown(src, &Env{HeadingIDs: headingAsID, TOC: &toc}, false)

@@ -16,7 +16,7 @@ var sharing = &Req{sharing: true}
 
 // prepare is renderMd up to markdown: code masked, task lists and task refs
 // swapped for placeholders, wikilinks' pipes escaped, code back.
-func prepare(text string) (string, []tasksEmbed, []string) {
+func prepare(wk *Wiki, text string) (string, []tasksEmbed, []string) {
 	text, stash := mdtext.MaskCode(text)
 	text, embeds := wk.processTasksEmbeds(nil, text, "", false)
 	text, refs := maskTaskRefs(text)
@@ -24,12 +24,10 @@ func prepare(text string) (string, []tasksEmbed, []string) {
 }
 
 // testWiki gives the test a wiki of its own: a fresh folder with these pages
-// (slug → text; pages under secret/ are not for sharing), and wk a new Wiki
-// with its config pointed at it and its settings, which keeps nothing of the
-// tests before.
-// When the test ends, what its wiki still had running has ended, and the
-// wiki before is back.
-func testWiki(t testing.TB, pages map[string]string) {
+// (slug → text; pages under secret/ are not for sharing), and a new Wiki
+// with its config pointed at it and its settings, which it returns.
+// When the test ends, what that wiki still had running has ended.
+func testWiki(t testing.TB, pages map[string]string) *Wiki {
 	t.Helper()
 	dir := t.TempDir()
 	for slug, text := range pages {
@@ -42,21 +40,18 @@ func testWiki(t testing.TB, pages map[string]string) {
 	if err := settingsfile.Write(filepath.Join(dir, ".zone", "config"), "noshare = #noshare, secret/\n"); err != nil {
 		t.Fatal(err)
 	}
+	wk := newWiki()
 	c, s, err := wk.loadConfig(func(k string) string { return map[string]string{"ZONE_DATA": dir}[k] })
 	if err != nil {
 		t.Fatal(err)
 	}
 	c.GitEnabled = false
-	oldWiki := wk
-	wk = newWiki()
-	wk.clock = oldWiki.clock // the time a test set before it made its wiki
 	wk.cfg = c
 	wk.current.Store(s)
 	// A pack a commit of the test started (packSoon), and a settings change
-	// waiting for the requests running, end in this wiki, not in whatever
-	// wiki is served next, and before the folder goes.
+	// waiting for the requests running, end before the folder goes.
 	t.Cleanup(func() {
-		packed(10 * time.Second)
+		packed(wk, 10*time.Second)
 		wk.draining.Wait()
 		// The mark that follows a commit of task files (noteTaskCommit) is
 		// not written into a folder that is about to go.
@@ -66,19 +61,12 @@ func testWiki(t testing.TB, pages map[string]string) {
 			wk.tasksSetUp.timer.Stop()
 		}
 		wk.tasksSetUp.Unlock()
-		wk = oldWiki
 	})
+	return wk
 }
 
-// keepConfig: the wiki's config is put back when the test ends, for a test
-// without a wiki of its own (testWiki) that runs a command (zonewiki user,
-// group, config): the command points the config at the wiki it opens.
-func keepConfig(t testing.TB) {
-	w, c := wk, wk.cfg
-	t.Cleanup(func() { w.cfg = c })
-}
 func TestWikilinks(t *testing.T) {
-	testWiki(t, nil)
+	wk := testWiki(t, nil)
 	slugs := map[string]bool{"index": true, "notes/my-page": true, "secret": true, "Odd Name": true}
 	cases := map[string]string{
 		"[[Notes/My Page]]":          `<a href="/page/notes/my-page" class="wikilink">Notes/My Page</a>`,
@@ -111,7 +99,7 @@ func TestWikilinks(t *testing.T) {
 
 // A table splits its rows at |, not a wikilink's.
 func TestWikilinkInTable(t *testing.T) {
-	testWiki(t, nil)
+	wk := testWiki(t, nil)
 	src := "| a | b |\n|---|---|\n| [[index|Home]] | [[x#S|y]] `p\\|q` |\n"
 	got := wk.markdown(escapeWikilinkPipes(src), &Env{Wikilink: wk.wikilinker(nil, map[string]bool{"index": true}, "")}, false)
 	for _, want := range []string{
@@ -130,7 +118,7 @@ func TestWikilinkInTable(t *testing.T) {
 // Outside a table a wikilink's | stays as written: in raw HTML, an HTML
 // block, code, across a line break.
 func TestWikilinkPipesOnlyInTables(t *testing.T) {
-	testWiki(t, nil)
+	wk := testWiki(t, nil)
 	env := &Env{Wikilink: wk.wikilinker(nil, map[string]bool{"page": true}, "")}
 	for src, want := range map[string]string{
 		"<span title=\"[[a|b]]\">t</span>\n": `<span title="[[a|b]]">t</span>`,
@@ -148,7 +136,7 @@ func TestWikilinkPipesOnlyInTables(t *testing.T) {
 
 // A heading's id has a wikilink's label, as [[Page#Section]] makes it.
 func TestWikilinkInHeading(t *testing.T) {
-	testWiki(t, nil)
+	wk := testWiki(t, nil)
 	got := wk.markdown("## See [[index|the **home**]]\n", &Env{Wikilink: wk.wikilinker(nil, map[string]bool{"index": true}, "")}, false)
 	if want := mdtext.SectionAnchor("See [[index|the **home**]]"); !strings.Contains(got, `id="`+want+`"`) || want != "see-the-home" {
 		t.Errorf("%s (want id %s)", got, want)
@@ -157,18 +145,18 @@ func TestWikilinkInHeading(t *testing.T) {
 
 // Code is masked: [[…]] in it stays as written.
 func TestPrepareMasksCode(t *testing.T) {
-	testWiki(t, nil)
+	wk := testWiki(t, nil)
 	src := "`[[index]]` ``a`[[tasks:]]`b`` [[index]]\n```\n[[tasks:]] [[task:abcd1234]]\n```\n````x\n```\n[[index]]\n````\n"
-	text, embeds, refs := prepare(src)
+	text, embeds, refs := prepare(wk, src)
 	want := src
 	if text != want || embeds != nil || refs != nil {
 		t.Errorf("got %q %v %v", text, embeds, refs)
 	}
 }
 func TestPreparePlaceholders(t *testing.T) {
-	testWiki(t, nil)
-	mustList(t, "", "work", false)
-	text, embeds, refs := prepare("[[tasks:]] [[TASKS: list=work]] [[task:ABCD-1234]]\u00a0[[tasks:\u00a0view=x]]")
+	wk := testWiki(t, nil)
+	mustList(t, wk, "", "work", false)
+	text, embeds, refs := prepare(wk, "[[tasks:]] [[TASKS: list=work]] [[task:ABCD-1234]]\u00a0[[tasks:\u00a0view=x]]")
 	if text != "ZONETASKSPLACEHOLDER_0 ZONETASKSPLACEHOLDER_1 \ue0020\ue003\u00a0ZONETASKSPLACEHOLDER_2" {
 		t.Errorf("text %q", text)
 	}
@@ -180,13 +168,13 @@ func TestPreparePlaceholders(t *testing.T) {
 
 // A page's own text like our tokens comes back as written.
 func TestTextLikeTokens(t *testing.T) {
-	testWiki(t, nil)
+	wk := testWiki(t, nil)
 	for _, in := range []string{"x \ue0005\ue001 y", "`code` \ue0000\ue001 \ue000١\ue001"} {
-		if text, _, _ := prepare(in); text != in {
+		if text, _, _ := prepare(wk, in); text != in {
 			t.Errorf("got %q", text)
 		}
 	}
-	text, _, refs := prepare("\ue0020\ue003 [[task:ABCD1234]]")
+	text, _, refs := prepare(wk, "\ue0020\ue003 [[task:ABCD1234]]")
 	if text != "\ue0020\ue003 \ue0021\ue003" || !reflect.DeepEqual(refs, []string{"\ue0020\ue003", "abcd1234"}) {
 		t.Errorf("got %q %q", text, refs)
 	}
@@ -196,6 +184,7 @@ func TestTextLikeTokens(t *testing.T) {
 // A checkbox line's key stays when it is ticked and unticked (stamps and
 // all), and differs from another line's.
 func TestTaskLineKeys(t *testing.T) {
+	wk := newWiki()
 	text := "---\n- [ ] not one\n---\n- [ ] a\n```\n- [ ] code\n```\n> - [x] b <!--t:2026-01-01T10:00:00 d:2026-01-02T10:00:00-->\n- [ ] c\n"
 	keys := wk.taskLineKeys(text)
 	if len(keys) != 3 || keys[0] == keys[1] || keys[1] == keys[2] || len(keys[0]) != 8 {
@@ -209,6 +198,7 @@ func TestTaskLineKeys(t *testing.T) {
 	}
 }
 func TestToggleNthCheckbox(t *testing.T) {
+	wk := newWiki()
 	text := "---\n- [ ] not one\n---\n- [ ] a\n```\n- [ ] code\n```\n> - [x] b <!--t:2026-01-01T10:00:00 d:2026-01-02T10:00:00-->\n- [ ]\n"
 	got := wk.toggleNthCheckbox(text, 1, true, wk.now())
 	if !strings.Contains(got, "> - [ ] b <!--t:2026-01-01T10:00:00-->\n") {

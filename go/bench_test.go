@@ -25,9 +25,9 @@ import (
 //
 // benchWiki: a wiki of n pages in folders of 100, each linking two others,
 // with open and closed tasks, a tenth of the open ones linking a page.
-func benchWiki(b *testing.B, pages, open, closed int) http.Handler {
+func benchWiki(b *testing.B, pages, open, closed int) (*Wiki, http.Handler) {
 	b.Helper()
-	testWiki(b, nil)
+	wk := testWiki(b, nil)
 	for i := range pages {
 		dir := filepath.Join(wk.cfg.Data, fmt.Sprintf("f%03d", i/100))
 		_ = os.MkdirAll(dir, 0o777)
@@ -64,7 +64,7 @@ func benchWiki(b *testing.B, pages, open, closed int) http.Handler {
 			b.Fatal(err)
 		}
 	}
-	return wk.newHandler()
+	return wk, wk.newHandler()
 }
 
 func benchGet(b *testing.B, h http.Handler, path string) {
@@ -88,7 +88,8 @@ func benchGet(b *testing.B, h http.Handler, path string) {
 func BenchmarkPageView(b *testing.B) {
 	for _, pages := range []int{1000, 5000, 20000} {
 		b.Run(fmt.Sprintf("pages=%d", pages), func(b *testing.B) {
-			benchGet(b, benchWiki(b, pages, 500, 2000), "/page/f000/p7")
+			_, h := benchWiki(b, pages, 500, 2000)
+			benchGet(b, h, "/page/f000/p7")
 		})
 	}
 }
@@ -96,7 +97,8 @@ func BenchmarkPageView(b *testing.B) {
 func BenchmarkPageViewTasks(b *testing.B) {
 	for _, open := range []int{500, 5000} {
 		b.Run(fmt.Sprintf("open=%d", open), func(b *testing.B) {
-			benchGet(b, benchWiki(b, 1000, open, 4*open), "/page/f000/p7")
+			_, h := benchWiki(b, 1000, open, 4*open)
+			benchGet(b, h, "/page/f000/p7")
 		})
 	}
 }
@@ -104,7 +106,8 @@ func BenchmarkPageViewTasks(b *testing.B) {
 func BenchmarkTasksAPI(b *testing.B) {
 	for _, open := range []int{500, 5000} {
 		b.Run(fmt.Sprintf("open=%d", open), func(b *testing.B) {
-			benchGet(b, benchWiki(b, 100, open, 4*open), "/api/tasks")
+			_, h := benchWiki(b, 100, open, 4*open)
+			benchGet(b, h, "/api/tasks")
 		})
 	}
 }
@@ -112,7 +115,8 @@ func BenchmarkTasksAPI(b *testing.B) {
 func BenchmarkPageList(b *testing.B) {
 	for _, pages := range []int{1000, 20000} {
 		b.Run(fmt.Sprintf("pages=%d", pages), func(b *testing.B) {
-			benchGet(b, benchWiki(b, pages, 500, 2000), "/api/pages-list")
+			_, h := benchWiki(b, pages, 500, 2000)
+			benchGet(b, h, "/api/pages-list")
 		})
 	}
 }
@@ -127,7 +131,7 @@ func BenchmarkWhoChanged(b *testing.B) {
 	for _, size := range [][2]int{{1000, 5000}, {20000, 100000}} {
 		pages, commits := size[0], size[1]
 		b.Run(fmt.Sprintf("pages=%d,commits=%d", pages, commits), func(b *testing.B) {
-			benchHistory(b, pages, commits)
+			wk := benchHistory(b, pages, commits)
 			rq := func() *Req { return &Req{user: asUser("alice")} }
 			old := lastCommitWait
 			lastCommitWait = time.Hour
@@ -182,12 +186,12 @@ func BenchmarkWhoChanged(b *testing.B) {
 // commits more of a page each (by alice, bob or carol, every fifth by an
 // assistant), most of them to a fifth of the pages; its files as old as
 // that, and the users.
-func benchHistory(b *testing.B, pages, commits int) {
+func benchHistory(b *testing.B, pages, commits int) *Wiki {
 	b.Helper()
 	if _, err := exec.LookPath("git"); err != nil {
 		b.Skip("no git")
 	}
-	testWiki(b, nil)
+	wk := testWiki(b, nil)
 	if err := settingsfile.Write(wk.configPath(), "[user alice]\n[user bob]\n[user carol]\n"); err != nil {
 		b.Fatal(err)
 	}
@@ -238,4 +242,5 @@ func benchHistory(b *testing.B, pages, commits int) {
 	for i := range pages {
 		_ = os.Chtimes(filepath.Join(wk.cfg.Data, name(i)), past, past)
 	}
+	return wk
 }

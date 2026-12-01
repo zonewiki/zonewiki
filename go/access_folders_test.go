@@ -44,8 +44,8 @@ func TestTheKeptFoldersPatterns(t *testing.T) {
 // A note is one at the wiki's top or at the top of a user's own folder,
 // spelled as Zonewiki writes it (isQuicknote).
 func TestANoteIsInTheUsersFolderAsSpelled(t *testing.T) {
-	testWiki(t, nil)
-	withUsers(t, "alice")
+	wk := testWiki(t, nil)
+	withUsers(t, wk, "alice")
 	for slug, want := range map[string]bool{
 		"2026-03-01_10-00-00_idea":                 true,
 		"2026-03-01_10-00-00_idea/x":               true,
@@ -65,7 +65,7 @@ func TestANoteIsInTheUsersFolderAsSpelled(t *testing.T) {
 // an owner back from a path as it did: Zonewiki tells it where
 // (ownerFolder, folderOwner), with or without users, whatever the name.
 func TestTheTaskStoreKeepsEachOwnerWhereItDid(t *testing.T) {
-	testWiki(t, nil)
+	wk := testWiki(t, nil)
 	// What the store built itself when it was told the folders' names.
 	wasDir := func(owner string) string {
 		base := wk.cfg.Data
@@ -105,7 +105,7 @@ func TestTheTaskStoreKeepsEachOwnerWhereItDid(t *testing.T) {
 	}
 	for _, users := range []bool{false, true} {
 		if users {
-			withGroups(t, nil, "alice:dev", "bob")
+			withGroups(t, wk, nil, "alice:dev", "bob")
 		} else {
 			wk.settings().Users = nil
 		}
@@ -125,7 +125,7 @@ func TestTheTaskStoreKeepsEachOwnerWhereItDid(t *testing.T) {
 
 // What is said of a group's or a user's folder in words, as it was said.
 func TestTheKeptFoldersInWords(t *testing.T) {
-	configWiki(t, "[user alice]\npassword = "+hashPassword("alice-pw")+"\ngroups = dev, ops\n"+
+	wk, _ := configWiki(t, "[user alice]\npassword = "+hashPassword("alice-pw")+"\ngroups = dev, ops\n"+
 		"[user bob]\npassword = "+hashPassword("bob-pw")+"\n[user carol]\npassword = "+hashPassword("carol-pw")+"\ngroups = ops\n")
 	note, _, _ := strings.Cut(wk.groupsNote(asUser("alice")), " the people")
 	for _, c := range []struct{ got, want string }{
@@ -167,11 +167,11 @@ func TestOthersFilesInAGroupsFolderAreSavedUnderItsName(t *testing.T) {
 		{"groups/dev/a.md groups/dev/b.md", "Save 2 files in groups/dev"},
 		{"private/alice/a.md private/alice/notes/b.md", "Save 2 files in private/alice"},
 	} {
-		configWiki(t, "[user alice]\npassword = "+hashPassword("alice-pw")+"\ngroups = dev\n[user bob]\npassword = "+hashPassword("bob-pw")+"\n")
+		wk, _ := configWiki(t, "[user alice]\npassword = "+hashPassword("alice-pw")+"\ngroups = dev\n[user bob]\npassword = "+hashPassword("bob-pw")+"\n")
 		wk.cfg.GitEnabled = true
 		wk.gitSetup()
 		for _, rel := range strings.Fields(c.files) {
-			writeTestPage(t, rel)
+			writeTestPage(t, wk, rel)
 		}
 		if err := wk.commitOthersDrafts(asUser("bob")); err != nil {
 			t.Fatal(err)
@@ -276,7 +276,7 @@ func TestTheTaskStoresFolders(t *testing.T) {
 // What the commands and the settings say of private/ without users, as
 // they said it.
 func TestTheUsersFolderInTheCommandsWords(t *testing.T) {
-	configWiki(t, "[user alice]\npassword = "+hashPassword("alice-pw")+"\n")
+	wk, _ := configWiki(t, "[user alice]\npassword = "+hashPassword("alice-pw")+"\n")
 	rewrite(t, wk.configPath(), "locale = fr\n")
 	wk.reloadSettings()
 	if got := wk.settingsError(); got != ".zone/config sets no users and no password now, which leaves the wiki without a login "+

@@ -32,7 +32,7 @@ type placeAnswers struct {
 	uploadDir              string // relative to the wiki
 }
 
-func answersOf(p place, user asker, dir string) placeAnswers {
+func answersOf(wk *Wiki, p place, user asker, dir string) placeAnswers {
 	a := placeAnswers{personal: p.personal(), forMembers: p.forMembers(), author: p.author(), listsOwner: p.listsOwner(),
 		from: newFrom(p), home: p.home(), indexName: p.indexName(), who: wk.placeWho(p), opens: whoOpens(p),
 		name: placeName(p), icon: placeIcon(p), label: folderLabel(p, dir), homeText: homeText(p),
@@ -56,7 +56,7 @@ func answersOf(p place, user asker, dir string) placeAnswers {
 // What a place answers, of each kind of place, with users and without:
 // what code outside the access code asks instead of the kind.
 func TestWhatAPlaceAnswers(t *testing.T) {
-	testWiki(t, nil)
+	wk := testWiki(t, nil)
 	privateLink := [2]string{"wikilink wikilink-private", ` title="Links to a private page: others see plain text"`}
 	shared := placeAnswers{from: "private", home: "index", uploads: "_assets", who: "everyone who uses this wiki",
 		opens: "everyone who uses the wiki can open it", name: textsearch.PlaceEveryone, homeText: "# Home\n\n",
@@ -72,7 +72,7 @@ func TestWhatAPlaceAnswers(t *testing.T) {
 		if want.label == "" {
 			want.label = dir
 		}
-		if got := answersOf(p, user, dir); got != want {
+		if got := answersOf(wk, p, user, dir); got != want {
 			t.Errorf("%s, %s:\n got %+v\nwant %+v", when, what, got, want)
 		}
 	}
@@ -91,7 +91,7 @@ func TestWhatAPlaceAnswers(t *testing.T) {
 		}
 	}
 
-	withGroups(t, nil, "alice:dev", "bob:ops", "dana:dev")
+	withGroups(t, wk, nil, "alice:dev", "bob:ops", "dana:dev")
 	own := placeAnswers{personal: true, author: "alice", listsOwner: "alice", from: "private", home: "private/alice/index",
 		uploads: "private/alice/_assets", who: "only alice", opens: "private: only alice can open it", name: textsearch.PlacePrivate,
 		icon: "🔒", mark: [2]string{"🔒", "Private: only you see this page"}, private: true, label: "🔒 Private/notes",
@@ -148,7 +148,7 @@ func TestWhatAPlaceAnswers(t *testing.T) {
 // pageSeenBy and groupTitle, which say a page's place by its slug, for each
 // kind of place and spelling, with users and without.
 func TestWhoSeesAPageInWords(t *testing.T) {
-	testWiki(t, nil)
+	wk := testWiki(t, nil)
 	slugs := []string{"notes/x", "index", "private/alice/x", "private/alice/index", "Private/Alice/x", "private/bob/../alice/x",
 		"private/bob/x", "private/zed/x", "private/x", "private", "groups/dev/x", "groups/dev/index", "Groups/Dev/x",
 		"groups/ops/../dev/x", "groups/ops/x", "groups/nobody/x", "groups/Not_A_Group/x", "groups/x", "groups",
@@ -159,7 +159,7 @@ func TestWhoSeesAPageInWords(t *testing.T) {
 		}
 	}
 
-	withGroups(t, nil, "alice:dev", "bob:ops", "carol:dev")
+	withGroups(t, wk, nil, "alice:dev", "bob:ops", "carol:dev")
 	const alices, devs = "\nseen by: only alice (a private page, in private/alice/)",
 		"\nseen by: the group @dev only (alice and carol; its folder is groups/dev/). Not for a page or task outside the group"
 	const devTitle = "@dev: alice and carol see this page"
@@ -188,7 +188,7 @@ func TestWhoSeesAPageInWords(t *testing.T) {
 func TestWhatEveryReaderOfAPlaceSees(t *testing.T) {
 	slugs := []string{"notes/x", "private/alice/x", "Private/Alice/x", "private/bob/x", "private/zed/x", "private/x",
 		"groups/dev/x", "groups/ops/x", "groups/nobody/x", "groups/Not_A_Group/x"}
-	seen := func(slug string, tasks []*Task) []string {
+	seen := func(wk *Wiki, slug string, tasks []*Task) []string {
 		refs := make([]string, 0, 2*len(tasks)+1)
 		for _, task := range tasks {
 			refs = append(refs, task.ID, task.ID[:8])
@@ -205,17 +205,17 @@ func TestWhatEveryReaderOfAPlaceSees(t *testing.T) {
 	}
 
 	t.Run("without users", func(t *testing.T) {
-		testWiki(t, nil)
-		tasks := []*Task{newTestTask(t, "alice", "A task", false), newTestTask(t, "bob", "Another", false)}
+		wk := testWiki(t, nil)
+		tasks := []*Task{newTestTask(t, wk, "alice", "A task", false), newTestTask(t, wk, "bob", "Another", false)}
 		for _, slug := range slugs {
-			if got, want := seen(slug, tasks), []string{"A task by id", "A task by start", "Another by id", "Another by start"}; !slices.Equal(got, want) {
+			if got, want := seen(wk, slug, tasks), []string{"A task by id", "A task by start", "Another by id", "Another by start"}; !slices.Equal(got, want) {
 				t.Errorf("%s: %v, want %v", slug, got, want)
 			}
 		}
 	})
 	t.Run("with users", func(t *testing.T) {
-		testWiki(t, nil)
-		withGroups(t, nil, "alice:dev", "bob:ops", "carol:dev")
+		wk := testWiki(t, nil)
+		withGroups(t, wk, nil, "alice:dev", "bob:ops", "carol:dev")
 		devList, err := wk.createListOp(asUser("alice"), "devwork", false, false, "dev", "")
 		if err != nil {
 			t.Fatal(err)
@@ -224,23 +224,23 @@ func TestWhatEveryReaderOfAPlaceSees(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		tasks := []*Task{newTestTask(t, "alice", "Shared", false), newTestTask(t, "alice", "Alice's", true),
-			newTestTask(t, "bob", "Bob's", true), newTestTask(t, "alice", "Dev's", false, "list", devList),
-			newTestTask(t, "bob", "Ops's", false, "list", opsList)}
+		tasks := []*Task{newTestTask(t, wk, "alice", "Shared", false), newTestTask(t, wk, "alice", "Alice's", true),
+			newTestTask(t, wk, "bob", "Bob's", true), newTestTask(t, wk, "alice", "Dev's", false, "list", devList),
+			newTestTask(t, wk, "bob", "Ops's", false, "list", opsList)}
 		shared := []string{"Shared by id", "Shared by start"}
 		alices := []string{"Alice's by id", "Alice's by start", "Shared by id", "Shared by start"}
 		want := map[string][]string{"private/alice/x": alices, "Private/Alice/x": alices,
 			"private/bob/x": {"Bob's by id", "Bob's by start", "Shared by id", "Shared by start"}}
 		for _, when := range []string{"alice in dev", "alice in no group"} {
 			if when == "alice in no group" {
-				withGroups(t, nil, "alice", "bob:ops", "carol:dev")
+				withGroups(t, wk, nil, "alice", "bob:ops", "carol:dev")
 			}
 			for _, slug := range slugs {
 				w := want[slug]
 				if w == nil {
 					w = shared
 				}
-				if got := seen(slug, tasks); !slices.Equal(got, w) {
+				if got := seen(wk, slug, tasks); !slices.Equal(got, w) {
 					t.Errorf("%s, %s: %v, want %v", when, slug, got, w)
 				}
 			}
