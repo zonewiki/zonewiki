@@ -6,7 +6,7 @@
 import TasksCore from '../tasks-core.js';
 import { renderFigures } from './figures.js';
 import { openDatePicker } from './datepicker.js';
-import { ago, commentCardHtml, commentStamp, importanceMark, subtaskCounts, dueDateClass, esc, formatDate, linkifyTitle, people, plainTitle, shortDate, startsAfterDeadline, todayStr, urgencyClass } from './taskutil.js';
+import { ago, commentCardHtml, commentStamp, importanceMark, subtaskCounts, dueDateClass, esc, formatDate, linkifyTitle, people, plainTitle, shortDate, todayStr, urgencyClass } from './taskutil.js';
 import { highlightIn, plainHtml, renderedHtml, renderTexts } from './tasktexts.js';
 
 const { byOpenOrder, SORTS } = TasksCore;

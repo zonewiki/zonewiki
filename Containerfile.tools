@@ -76,5 +76,19 @@ RUN cd /tmp/gomod/go && go mod download && rm -rf /tmp/gomod
 COPY tests/requirements.txt /tmp/requirements.txt
 RUN pip install --break-system-packages --no-cache-dir -r /tmp/requirements.txt
 
+# ESLint reads the browser's code (tests/test_js_guards.py, a part of
+# ./run.sh test; its rules in tests/eslint/eslint.config.mjs). npm ci
+# installs exactly what tests/eslint/package-lock.json names, each package
+# checked against the hash there, and runs no package's install script. To
+# update it, raise the version in package.json and write the lock file anew
+# (npm install --package-lock-only --ignore-scripts, in tests/eslint/). npm
+# is only needed for this step; it stays, in a layer after all the others,
+# so that a change here rebuilds nothing else.
+COPY tests/eslint/package.json tests/eslint/package-lock.json /opt/zonewiki-lint/
+RUN apt-get update && apt-get install -y --no-install-recommends npm \
+ && rm -rf /var/lib/apt/lists/* \
+ && cd /opt/zonewiki-lint && npm ci --ignore-scripts --no-audit --no-fund \
+ && npm cache clean --force
+
 WORKDIR /repo
 CMD ["python3", "-m", "pytest", "tests/e2e", "tests/test_tasks_core.py", "-v"]

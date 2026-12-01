@@ -243,7 +243,8 @@ The binary carries them all (`zonewiki licenses` prints them).
   and a build without it has the same arithmetic in plain loops, many times slower (`kernels_plain.go`; `./run.sh test` tests both).
   A Go update may change `simd`: the package's tests and `./run.sh retrieval` say whether the vectors stayed.
   With `ZONE_SEMANTIC_SEARCH` on at build time the image has the model in `/opt/zonewiki-model` (the `Containerfile`'s `semantic` stage, its own layer); elsewhere it is downloaded on first use.
-- The tests' Python packages (`tests/requirements.txt`: pytest, pytest-xdist, Playwright, werkzeug), pinned too, live only in the tools image.
+- The tests' Python packages (`tests/requirements.txt`: pytest, pytest-xdist, Playwright, werkzeug), pinned too, live only in the tools image;
+  so does ESLint, which reads the browser's code (`tests/eslint/`: its version in `package.json`, every package's hash in `package-lock.json`, its rules in `eslint.config.mjs`).
 - Base images are named by digest and CI actions by commit (`Containerfile`'s `ARG UBUNTU`, `Containerfile.tools`, every workflow; What builds Zonewiki is named by hash in `docs/spec/security.md`): a new image or action goes in the same way, never by tag alone.
 - GitHub's code scanning (CodeQL, `.github/workflows/codeql.yml`) is told which of Zonewiki's functions check a path, a redirect or HTML in `.github/codeql/extensions/zone-go/models.yml` (Code scanning in `docs/spec/security.md`):
   a check that is renamed or moved takes its row along (`tests/test_image.py` fails for a row without its function),
@@ -303,6 +304,9 @@ Where a guard is named, it fails for a forgotten step; where none is, only the r
 - **The wiki's timezone** (`timezone`; The wiki's timezone in `docs/spec/users.md`): the time is `now()`, the day `today()`, a time to show `t.In(zone())`; never `time.Local` or `.Local()`, which are the process's.
   Guard: `TestTheZoneIsAskedInOnePlace`.
 - **The data format** (`.zone-format`, `wikiFormat` in `go/wikiformat.go`): a change to what Zonewiki keeps in git that an older Zonewiki would misread raises it, with a start-up step that writes the new number in its own commit (The data format in `docs/spec/deployment.md`).
+- **No new state of the process, no longer functions** (Guards in `docs/spec/testing.md`): a variable at the top of a file that changes while Zonewiki runs (a cache, a lock, a count, a setting) is not added, nor a function made longer than 100 lines; what is there today is listed and only gets less.
+  In the browser's code HTML is not put together as text in new places (`innerHTML = …`), and the code passes ESLint.
+  Guards: `TestTheProcessKeepsNoNewState`, `TestNoFunctionGetsLonger` (`go/structure_guard_test.go`), `tests/test_js_guards.py`.
 - `index.md` always exists and can't be deleted or renamed; a rename re-points every link to the page, on pages and in tasks, in one commit.
 - `ZONE_ALLOW_REMOTE` is the one knob for network access, with `run.sh` and for the binary; unset, the port is bound to loopback (compose's mapping; the binary's `--addr :PORT` on `127.0.0.1`, `listenAddr`).
   The container itself listens on every interface (the `Containerfile`'s `--addr 0.0.0.0:5080`); don't make the binary's default do so.

@@ -1,0 +1,112 @@
+"""The browser's code (public/*.js, public/js/) is held to two things no
+other test sees.
+
+ESLint: a name that isn't there, a class used above its definition, == and
+what is left over are found when the file is read, not when a browser runs
+the line. Its rules and the browser's names are in tests/eslint/; the tools
+image installs it (Containerfile.tools), so ./run.sh test runs it. Without
+ESLint (a pytest run outside the image) the test skips.
+
+HTML put together as text: `el.innerHTML = …` shows what the text says, so
+every value in it has to be escaped by hand, and one forgotten esc() is a
+script of someone else's on the page. Today's places are counted, file by
+file, and may only get fewer: new code builds its elements
+(document.createElement, textContent), or its HTML with a function that
+escapes what it is handed.
+"""
+
+import os
+import re
+import shutil
+import subprocess
+
+import pytest
+
+from tests.settings import REPO
+
+PUBLIC = REPO / "public"
+SOURCES = sorted(PUBLIC.glob("*.js")) + sorted((PUBLIC / "js").glob("*.js"))
+
+# Where the tools image has ESLint (Containerfile.tools); ZONE_ESLINT names
+# another, and one on the PATH is taken too.
+IMAGE_ESLINT = "/opt/zonewiki-lint/node_modules/.bin/eslint"
+
+
+def _eslint() -> str | None:
+    for path in (os.environ.get("ZONE_ESLINT"), IMAGE_ESLINT):
+        if path and os.path.exists(path):
+            return path
+    return shutil.which("eslint")
+
+
+def test_the_browsers_code_passes_eslint():
+    eslint = _eslint()
+    if eslint is None:
+        pytest.skip("ESLint not installed (the tools image has it: ./run.sh test)")
+    out = subprocess.run(
+        [eslint, "--no-config-lookup", "-c", "tests/eslint/eslint.config.mjs", "--max-warnings", "0",
+         *[str(p.relative_to(REPO)) for p in SOURCES]],
+        cwd=REPO, capture_output=True, text=True)
+    assert out.returncode == 0, out.stdout + out.stderr
+
+
+def test_every_script_is_linted():
+    # The config names the files by pattern: one in a new folder of public/
+    # would be read by nobody.
+    found = {p for p in PUBLIC.rglob("*.js") if "vendor" not in p.relative_to(PUBLIC).parts}
+    assert found == set(SOURCES), sorted(str(p.relative_to(REPO)) for p in found ^ set(SOURCES))
+
+
+# HTML set from text: an assignment to innerHTML or outerHTML (= or +=) and
+# insertAdjacentHTML. Not counted: the empty text, which clears an element,
+# and a constant in capitals alone (an icon's markup, written out once).
+HTML_FROM_TEXT = re.compile(r"\.(?:innerHTML|outerHTML)\s*\+?=(?!=)(?=\s*(?P<value>[^\n]*))|\.insertAdjacentHTML\s*\(")
+FIXED = re.compile(r"(''|\"\"|``|[A-Z][A-Z0-9_]*)\s*;")
+
+# Today's count per file. A number only goes down: lower it with the code,
+# take the line out at zero.
+HTML_FROM_TEXT_TODAY = {
+    "js/actions.js": 1,
+    "js/datepicker.js": 1,
+    "js/editor.js": 2,
+    "js/figures.js": 1,
+    "js/present.js": 1,
+    "js/search.js": 6,
+    "js/taskmenu.js": 1,
+    "js/taskmodal.js": 5,
+    "js/taskrender.js": 4,
+    "js/taskselect.js": 4,
+    "js/tasktexts.js": 1,
+}
+
+
+def _html_from_text(text: str) -> int:
+    text = re.sub(r"^\s*//.*$", "", text, flags=re.M)
+    return sum(1 for m in HTML_FROM_TEXT.finditer(text)
+               if m.group("value") is None or not FIXED.match(m.group("value")))
+
+
+def test_html_is_put_together_as_text_no_more_than_today():
+    found = {str(p.relative_to(PUBLIC)): n for p in SOURCES if (n := _html_from_text(p.read_text(encoding="utf-8")))}
+    if os.environ.get("ZONE_GUARD_LIST"):
+        print("\n".join(f'    "{name}": {n},' for name, n in sorted(found.items())))
+    more = {name: (n, HTML_FROM_TEXT_TODAY.get(name, 0)) for name, n in found.items()
+            if n > HTML_FROM_TEXT_TODAY.get(name, 0)}
+    assert not more, (
+        f"HTML set from text (innerHTML =, outerHTML =, insertAdjacentHTML) in more places than today, "
+        f"as file: (now, today): {more}. Build the elements (document.createElement, textContent) "
+        f"or the HTML with a function that escapes what it is handed.")
+    fewer = {name: (found.get(name, 0), n) for name, n in HTML_FROM_TEXT_TODAY.items() if found.get(name, 0) < n}
+    assert not fewer, (
+        f"Fewer than HTML_FROM_TEXT_TODAY says, as file: (now, listed): {fewer}. "
+        f"The numbers only go down: lower them here, and take a file out at zero.")
+
+
+def test_the_count_tells_fixed_markup_from_text():
+    count = _html_from_text
+    assert count("el.innerHTML = '';\nel.innerHTML = CHECK_ICON;\n// el.innerHTML = x;\n") == 0
+    assert count("if (el.innerHTML === html) return;\nconst was = el.innerHTML;\n") == 0
+    assert count("el.innerHTML = '<b>' + name + '</b>';") == 1
+    assert count("el.innerHTML = `<b>${name}</b>`;\nel.innerHTML += html;\nel.outerHTML = html;\n") == 3
+    assert count("el.insertAdjacentHTML('beforeend', html);\nel.innerHTML =\n  rows.join('');\n") == 2
+    assert count("el.innerHTML = ''; el.innerHTML = html;") == 1

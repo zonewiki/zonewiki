@@ -23,7 +23,7 @@ What each file and folder of the repository is for.
 ├── compose.yaml            # Runs the prebuilt ghcr.io image, no checkout or build; run.sh drives it beside it alone (see docs/spec/deployment.md)
 ├── compose.build.yaml      # Builds the image from the checkout and runs it (run.sh drives it in a checkout)
 ├── compose.podman.yaml     # Rootless podman only: userns keep-id (run.sh adds it to either)
-├── Containerfile.tools     # Tools image: Go (and gcc, for its race detector), Playwright + Chromium, the tests' Python packages, Node for tasks-core tests, gitleaks, git, pngquant
+├── Containerfile.tools     # Tools image: Go (and gcc, for its race detector), Playwright + Chromium, the tests' Python packages, Node for tasks-core tests, ESLint for the browser's code (from tests/eslint/package-lock.json), gitleaks, git, pngquant
 ├── run.sh                  # Helper script: up/down/logs/update, user/config (via compose; beside compose.yaml alone the prebuilt image, in a checkout a build), build, test/e2e/bench/retrieval/binaries/leaks (CI runs these too); bash 3.2-compatible (macOS)
 ├── .githooks/pre-commit    # Refuses a commit with a secret in it (gitleaks); on with git config core.hooksPath .githooks
 ├── .githooks/pre-push      # Runs the clone's own .git/hooks/<same name>, if any (core.hooksPath would skip it); post-commit and post-rewrite are copies

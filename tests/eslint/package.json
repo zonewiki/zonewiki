@@ -1,0 +1,8 @@
+{
+  "name": "zonewiki-lint",
+  "private": true,
+  "description": "ESLint for the browser's code (public/), installed in the tools image only; nothing here is shipped",
+  "devDependencies": {
+    "eslint": "9.39.5"
+  }
+}

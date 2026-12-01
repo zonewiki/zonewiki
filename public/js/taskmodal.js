@@ -722,7 +722,6 @@ function syncTarget() {
   // private later.
   const users = document.body.dataset.users === '1';
   const where = ref ? `Adds to the list ${app.listName(ref)}` : users ? 'Adds to your Inbox' : 'Adds to the Inbox';
-  const members = users && !app.isPrivateList(ref) && app.listMembers(ref);
   const who = !users ? '' : app.isPrivateList(ref) ? ': only you see it'
     : app.listGroup(ref) ? `: only the group ${app.listGroup(ref)} sees it` : ': everyone sees it';
   targetEl.textContent = where + who + '.';

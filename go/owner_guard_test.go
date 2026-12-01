@@ -170,7 +170,7 @@ var ownerFile = []string{"internal/taskmodel/owner.go"}
 func readTypedSource(t *testing.T) (*source, types.Type) {
 	t.Helper()
 	s := &source{fset: token.NewFileSet(), files: map[string]*ast.File{}, info: &types.Info{
-		Uses: map[*ast.Ident]types.Object{}, Selections: map[*ast.SelectorExpr]*types.Selection{}, Types: map[ast.Expr]types.TypeAndValue{}}}
+		Defs: map[*ast.Ident]types.Object{}, Uses: map[*ast.Ident]types.Object{}, Selections: map[*ast.SelectorExpr]*types.Selection{}, Types: map[ast.Expr]types.TypeAndValue{}}}
 	im := &internalImporter{s: s, t: t, pkgs: map[string]*types.Package{}, std: importer.ForCompiler(s.fset, "source", nil)}
 	files := im.parse(".")
 	conf := types.Config{Importer: im, Error: im.failed}

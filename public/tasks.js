@@ -33,7 +33,7 @@ import { initTaskMenu } from './js/taskmenu.js';
 import { initTaskDnd } from './js/taskdnd.js';
 import { initTaskTouch } from './js/tasktouch.js';
 import { initTaskSettings } from './js/tasksettings.js';
-import { dateOffset, DATES, formatDate, shortDate, showNotice, startsAfterDeadline, todayStr } from './js/taskutil.js';
+import { dateOffset, DATES, formatDate, showNotice, startsAfterDeadline, todayStr } from './js/taskutil.js';
 import { renderTexts, textsOf } from './js/tasktexts.js';
 
 // Pure task logic lives in tasks-core.js.
