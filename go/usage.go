@@ -20,7 +20,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 	"zonewiki/internal/atomicfile"
 )
@@ -68,28 +67,13 @@ type usageCounts struct {
 	Written    string               `json:"written"` // when, RFC 3339
 }
 
-// usageStats: the counts in memory, as the files have them plus what came since
-// the last write. on: this process serves the wiki (a command's commits,
-// a test's, count nothing). seen: each user's last active day ("" is the
-// one person of a wiki without users).
-var usageStats struct {
-	sync.Mutex
-	on      bool
-	dir     string
-	days    map[string]*usageDay
-	seen    map[string]string
-	dirty   bool
-	flushed time.Time
-	failed  bool // the last write failed, and it was said
-}
-
 func usageDir() string { return statePath("usage") }
 
 // startUsage: the server counts from here on.
 func startUsage() {
-	usageStats.Lock()
-	defer usageStats.Unlock()
-	usageStats.on = true
+	wk.usageStats.Lock()
+	defer wk.usageStats.Unlock()
+	wk.usageStats.on = true
 }
 
 // loadUsage reads the files once per data folder; the caller holds the
@@ -97,21 +81,21 @@ func startUsage() {
 // refuse anyone.
 func loadUsage() {
 	dir := usageDir()
-	if usageStats.days != nil && usageStats.dir == dir {
+	if wk.usageStats.days != nil && wk.usageStats.dir == dir {
 		return
 	}
-	usageStats.dir, usageStats.days, usageStats.seen = dir, map[string]*usageDay{}, map[string]string{}
+	wk.usageStats.dir, wk.usageStats.days, wk.usageStats.seen = dir, map[string]*usageDay{}, map[string]string{}
 	var counts usageCounts
 	if readUsageFile(filepath.Join(dir, "counts.json"), &counts) {
 		for day, d := range counts.Days {
 			if d != nil {
-				usageStats.days[day] = d
+				wk.usageStats.days[day] = d
 			}
 		}
 	}
-	readUsageFile(filepath.Join(dir, "users.json"), &usageStats.seen)
-	if usageStats.seen == nil {
-		usageStats.seen = map[string]string{}
+	readUsageFile(filepath.Join(dir, "users.json"), &wk.usageStats.seen)
+	if wk.usageStats.seen == nil {
+		wk.usageStats.seen = map[string]string{}
 	}
 }
 
@@ -132,23 +116,23 @@ func readUsageFile(path string, into any) bool {
 
 // countUsage adds to today's counts, where this process serves the wiki.
 func countUsage(count func(d *usageDay)) {
-	usageStats.Lock()
-	defer usageStats.Unlock()
-	if !usageStats.on {
+	wk.usageStats.Lock()
+	defer wk.usageStats.Unlock()
+	if !wk.usageStats.on {
 		return
 	}
 	loadUsage()
 	count(usageToday())
-	usageStats.dirty = true
+	wk.usageStats.dirty = true
 }
 
 // usageToday: today's counts; the caller holds the lock.
 func usageToday() *usageDay {
 	today := now().Format(usageDateFormat)
-	d := usageStats.days[today]
+	d := wk.usageStats.days[today]
 	if d == nil {
 		d = &usageDay{}
-		usageStats.days[today] = d
+		wk.usageStats.days[today] = d
 	}
 	return d
 }
@@ -160,19 +144,19 @@ func usageActive(user string) {
 	if user == visitor {
 		return
 	}
-	usageStats.Lock()
-	defer usageStats.Unlock()
-	if !usageStats.on {
+	wk.usageStats.Lock()
+	defer wk.usageStats.Unlock()
+	if !wk.usageStats.on {
 		return
 	}
 	loadUsage()
 	today := now().Format(usageDateFormat)
-	if usageStats.seen[user] == today {
+	if wk.usageStats.seen[user] == today {
 		return
 	}
-	usageStats.seen[user] = today
+	wk.usageStats.seen[user] = today
 	usageToday().Users++
-	usageStats.dirty = true
+	wk.usageStats.dirty = true
 }
 
 // usageCommit counts a commit made while serving: an assistant's by its
@@ -250,62 +234,62 @@ func usageGate(mux *http.ServeMux, next http.Handler) http.Handler {
 // usageFlushEvery ago: at the end of a request, so nothing runs for it
 // while nobody asks.
 func flushUsageSoon() {
-	usageStats.Lock()
-	due := usageStats.on && usageStats.dirty && now().Sub(usageStats.flushed) >= usageFlushEvery
-	usageStats.Unlock()
+	wk.usageStats.Lock()
+	due := wk.usageStats.on && wk.usageStats.dirty && now().Sub(wk.usageStats.flushed) >= usageFlushEvery
+	wk.usageStats.Unlock()
 	if due {
-		flushUsage()
+		flushUsage(wk)
 	}
 }
 
 // flushUsage writes both files, without the days and the users past
 // usageDays and the users the wiki no longer has. A failure is logged once,
 // and the counts stay in memory for the next try.
-func flushUsage() {
-	usageStats.Lock()
-	defer usageStats.Unlock()
-	if !usageStats.on || !usageStats.dirty {
+func flushUsage(wk *Wiki) {
+	wk.usageStats.Lock()
+	defer wk.usageStats.Unlock()
+	if !wk.usageStats.on || !wk.usageStats.dirty {
 		return
 	}
-	usageStats.flushed = now()
-	pruneUsage()
-	counts := usageCounts{Days: usageStats.days, LastActive: map[string]int{}, Written: now().UTC().Format(time.RFC3339)}
-	for _, day := range usageStats.seen {
+	wk.usageStats.flushed = now()
+	pruneUsage(wk)
+	counts := usageCounts{Days: wk.usageStats.days, LastActive: map[string]int{}, Written: now().UTC().Format(time.RFC3339)}
+	for _, day := range wk.usageStats.seen {
 		counts.LastActive[day]++
 	}
-	err := os.MkdirAll(usageStats.dir, 0o777)
+	err := os.MkdirAll(wk.usageStats.dir, 0o777)
 	if err == nil {
 		b, _ := json.MarshalIndent(counts, "", "  ")
-		err = atomicfile.Write(filepath.Join(usageStats.dir, "counts.json"), string(b)+"\n")
+		err = atomicfile.Write(filepath.Join(wk.usageStats.dir, "counts.json"), string(b)+"\n")
 	}
 	if err == nil {
-		b, _ := json.MarshalIndent(usageStats.seen, "", "  ")
-		err = atomicfile.WriteOwnerOnly(filepath.Join(usageStats.dir, "users.json"), string(b)+"\n")
+		b, _ := json.MarshalIndent(wk.usageStats.seen, "", "  ")
+		err = atomicfile.WriteOwnerOnly(filepath.Join(wk.usageStats.dir, "users.json"), string(b)+"\n")
 	}
 	if err != nil {
-		if !usageStats.failed {
+		if !wk.usageStats.failed {
 			logf("the usage counts could not be written (they stay in memory): %v", err)
 		}
-		usageStats.failed = true
+		wk.usageStats.failed = true
 		return
 	}
-	usageStats.dirty, usageStats.failed = false, false
+	wk.usageStats.dirty, wk.usageStats.failed = false, false
 }
 
 // pruneUsage drops the days before the first of the usageDays kept, the
 // users last active before it, and those who are no users now; the caller
 // holds the lock.
-func pruneUsage() {
+func pruneUsage(wk *Wiki) {
 	first := usageFirstDay()
-	for day := range usageStats.days {
+	for day := range wk.usageStats.days {
 		if day < first {
-			delete(usageStats.days, day)
+			delete(wk.usageStats.days, day)
 		}
 	}
 	s := settings()
-	for user, day := range usageStats.seen {
+	for user, day := range wk.usageStats.seen {
 		if day < first || (s.Users == nil) != (user == "") || (s.Users != nil && s.Users[user] == nil) {
-			delete(usageStats.seen, user)
+			delete(wk.usageStats.seen, user)
 		}
 	}
 }
@@ -377,38 +361,38 @@ func usagePage(w http.ResponseWriter, r *http.Request) {
 	people := make([]int, len(spans))
 	s := settings()
 
-	usageStats.Lock()
+	wk.usageStats.Lock()
 	loadUsage()
 	today := now()
 	for i, n := range spans {
 		first := today.AddDate(0, 0, -(n - 1)).Format(usageDateFormat)
-		for day, d := range usageStats.days {
+		for day, d := range wk.usageStats.days {
 			if day >= first {
 				sums[i].add(d)
 			}
 		}
-		for user, day := range usageStats.seen {
+		for user, day := range wk.usageStats.seen {
 			if day >= first && ((s.Users == nil && user == "") || (s.Users != nil && s.Users[user] != nil)) {
 				people[i]++
 			}
 		}
 	}
 	first := usageFirstDay()
-	for day, d := range usageStats.days {
+	for day, d := range wk.usageStats.days {
 		if day >= first && *d != (usageDay{}) {
 			v.Days = append(v.Days, usageDayRow{day, *d})
 		}
 	}
 	if s.Users != nil {
 		for name := range s.Users {
-			last := usageStats.seen[name]
+			last := wk.usageStats.seen[name]
 			if last < first {
 				last = ""
 			}
 			v.Users = append(v.Users, usageUser{name, last})
 		}
 	}
-	usageStats.Unlock()
+	wk.usageStats.Unlock()
 
 	slices.SortFunc(v.Days, func(a, b usageDayRow) int { return strings.Compare(b.Day, a.Day) })
 	slices.SortFunc(v.Users, func(a, b usageUser) int {

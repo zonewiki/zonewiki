@@ -17,7 +17,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/mdtext"
@@ -92,18 +91,6 @@ func (s seenAt) after(at int64, sha string) bool {
 	return at >= s.At && (s.Sha == "" && at > s.At || s.Sha != "" && sha != s.Sha)
 }
 
-// watchStore: every user's watches, read once for a wiki's folder and
-// written when one changes. Lost with Zonewiki's folder, nobody watches
-// anything, and nothing else happens.
-var watchStore = struct {
-	sync.Mutex
-	dir string
-	by  map[string]*watched
-	// follows: who follows which list, built from by when asked
-	// (listFollowsLocked) and dropped when by changes.
-	follows *listFollowIndex
-}{}
-
 func watchDir() string { return statePath("watch") }
 
 // watchPath: user's file, "" for a name that is no file's.
@@ -116,12 +103,12 @@ func watchPath(user string) string {
 
 // loadWatches reads every user's file, once for a wiki's folder
 // (watchStore locked). A file that can't be read is no watches.
-func loadWatches() {
+func loadWatches(wk *Wiki) {
 	dir := watchDir()
-	if watchStore.by != nil && watchStore.dir == dir {
+	if wk.watchStore.by != nil && wk.watchStore.dir == dir {
 		return
 	}
-	watchStore.dir, watchStore.by, watchStore.follows = dir, map[string]*watched{}, nil
+	wk.watchStore.dir, wk.watchStore.by, wk.watchStore.follows = dir, map[string]*watched{}, nil
 	entries, _ := os.ReadDir(dir)
 	for _, e := range entries {
 		user, isJSON := strings.CutSuffix(e.Name(), ".json")
@@ -134,7 +121,7 @@ func loadWatches() {
 		}
 		w := &watched{}
 		if json.Unmarshal(raw, w) == nil && !w.empty() {
-			watchStore.by[user] = w
+			wk.watchStore.by[user] = w
 		}
 	}
 }
@@ -161,11 +148,11 @@ func (w watched) clone() watched {
 
 // watchesOf: what user watches (a copy); nothing for one who watches
 // nothing.
-func watchesOf(user string) watched {
-	watchStore.Lock()
-	defer watchStore.Unlock()
-	loadWatches()
-	if w := watchStore.by[user]; w != nil {
+func watchesOf(wk *Wiki, user string) watched {
+	wk.watchStore.Lock()
+	defer wk.watchStore.Unlock()
+	loadWatches(wk)
+	if w := wk.watchStore.by[user]; w != nil {
 		return w.clone()
 	}
 	return watched{}
@@ -173,11 +160,11 @@ func watchesOf(user string) watched {
 
 // watchers: the users who watch something, A–Z.
 func watchers() []string {
-	watchStore.Lock()
-	defer watchStore.Unlock()
-	loadWatches()
-	names := make([]string, 0, len(watchStore.by))
-	for name := range watchStore.by {
+	wk.watchStore.Lock()
+	defer wk.watchStore.Unlock()
+	loadWatches(wk)
+	names := make([]string, 0, len(wk.watchStore.by))
+	for name := range wk.watchStore.by {
 		names = append(names, name)
 	}
 	sort.Strings(names)
@@ -193,10 +180,10 @@ func changeWatches(user string, change func(w *watched) bool) {
 	if path == "" {
 		return
 	}
-	watchStore.Lock()
-	defer watchStore.Unlock()
-	loadWatches()
-	w := watchStore.by[user]
+	wk.watchStore.Lock()
+	defer wk.watchStore.Unlock()
+	loadWatches(wk)
+	w := wk.watchStore.by[user]
 	if w == nil {
 		w = &watched{Watch: map[string]int64{}}
 	}
@@ -218,15 +205,15 @@ func changeWatches(user string, change func(w *watched) bool) {
 			delete(w.Seen, slug)
 		}
 	}
-	watchStore.follows = nil
+	wk.watchStore.follows = nil
 	var err error
 	if w.empty() {
-		delete(watchStore.by, user)
+		delete(wk.watchStore.by, user)
 		if err = os.Remove(path); os.IsNotExist(err) {
 			err = nil
 		}
 	} else {
-		watchStore.by[user] = w
+		wk.watchStore.by[user] = w
 		var text []byte
 		if text, err = json.MarshalIndent(w, "", "  "); err == nil {
 			err = atomicfile.WriteOwnerOnly(path, string(text)+"\n")
@@ -383,7 +370,7 @@ const (
 // latest change first: at most watchedShownMost, and how many more.
 func watchedShown(rq *Req) (out []shownWatched, more int) {
 	user := rq.who()
-	w := watchesOf(user.Name)
+	w := watchesOf(wk, user.Name)
 	for slug, c := range watchNews(rq) {
 		out = append(out, shownWatched{Slug: slug, By: c.changedBy(user.Name), Changes: 1, Href: pathURL("page", slug),
 			DiffHref: pathURL("diff", slug) + "/" + runePrefix(c.sha, 7), At: time.Unix(c.at, 0).In(zone())})
@@ -484,16 +471,16 @@ func watchNews(rq *Req) map[string]lastCommit {
 	if rq.sharing {
 		return nil
 	}
-	return watchNewsFor(rq.who(), rq)
+	return watchNewsFor(wk, rq.who(), rq)
 }
 
 // watchNewsFor: the watched pages with news for user (rq: the request
 // that asks, nil for none: a tool, the morning's mail).
-func watchNewsFor(user asker, rq *Req) map[string]lastCommit {
+func watchNewsFor(wk *Wiki, user asker, rq *Req) map[string]lastCommit {
 	if !mayWatch(user) {
 		return nil
 	}
-	w := watchesOf(user.Name)
+	w := watchesOf(wk, user.Name)
 	if len(w.Watch) == 0 || !cfg.GitEnabled || !lastCommitsNow(rq) {
 		return nil
 	}
@@ -507,7 +494,7 @@ func freshFor(user asker, news map[string]lastCommit) func(LogEntry) bool {
 	if len(news) == 0 {
 		return nil
 	}
-	w := watchesOf(user.Name)
+	w := watchesOf(wk, user.Name)
 	return func(e LogEntry) bool {
 		for _, f := range e.Files {
 			slug, isPage := strings.CutSuffix(f, ".md")
@@ -816,7 +803,7 @@ type watchedItem struct {
 // for who has a place there).
 func watchedItems(user asker) []watchedItem {
 	var items []watchedItem
-	for key := range watchesOf(user.Name).Watch {
+	for key := range watchesOf(wk, user.Name).Watch {
 		if folder, isFolder := strings.CutSuffix(key, "/"); isFolder {
 			if seesIn(user, folder) {
 				items = append(items, watchedItem{Key: folder, Label: key, Href: "/changes?under=" + url.QueryEscape(folder), Folder: true})

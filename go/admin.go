@@ -18,7 +18,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync/atomic"
 	"time"
 	"zonewiki/internal/settingsfile"
 )
@@ -180,11 +179,6 @@ func usersData(r *http.Request) *usersView {
 	return v
 }
 
-// settingsAuthor: who made the settings change being reloaded, so its
-// line in the log names them (tookSettings); "" for a change by hand or a
-// command.
-var settingsAuthor atomic.Pointer[string]
-
 // changeSettings applies edit to the settings file and saves it as the
 // commands do (saveConfig), then has Zonewiki take it now instead of within
 // the second (it takes effect once the requests running end, this one
@@ -203,7 +197,7 @@ func changeSettings(user string, edit func(f *settingsfile.File) error) error {
 	if err := saveConfig(f); err != nil {
 		return err
 	}
-	settingsAuthor.Store(&user)
+	wk.settingsAuthor.Store(&user)
 	reloadMu.Lock()
 	lastLook = time.Time{}
 	reloadMu.Unlock()

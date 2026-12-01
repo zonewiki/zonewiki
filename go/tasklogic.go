@@ -229,13 +229,13 @@ const (
 // look is not lost. A look whose comment is gone goes by the minute. The
 // browser has the same rule
 // (TasksCore.newsFor; go/testdata/news_cases.json runs through both).
-func newsFor(t *Task, user asker) News {
+func newsFor(wk *Wiki, t *Task, user asker) News {
 	if user.Name == "" || t.Private() {
 		return News{}
 	}
 	// With who looked at it (taskseen.go): a look is the user's, not the
 	// task's; and so is following its list (listfollow.go).
-	return newsIn(t, historyWithSeen(t), user, listSince(t, user.Name))
+	return newsIn(t, historyWithSeen(t), user, listSince(wk, t, user.Name))
 }
 
 // newsIn: newsFor over a history that has the looks in it, as the API
@@ -274,11 +274,11 @@ func headline(all []News) News {
 // Updates says on a card and search_tasks of a task: all that happened
 // since the user last looked (newsText). The browser has the same
 // (TasksCore.newsAll; the shared cases).
-func newsAll(t *Task, user asker) []News {
+func newsAll(wk *Wiki, t *Task, user asker) []News {
 	if user.Name == "" || t.Private() {
 		return nil
 	}
-	return newsAllIn(t, historyWithSeen(t), user, listSince(t, user.Name))
+	return newsAllIn(t, historyWithSeen(t), user, listSince(wk, t, user.Name))
 }
 
 // newsText: what all says, in words: "bob commented twice, anna closed it"
@@ -433,13 +433,13 @@ func newsAllIn(t *Task, history []HistoryEntry, user asker, since string) []News
 // they see, whatever list they are in, and of the closed ones of this month
 // and the last (a task they gave away that was done). What the Tasks links
 // count, and what Updates shows (/tasks?updates=1).
-func updatesFor(user asker, open, recentClosed []*Task) []*Task {
+func updatesFor(wk *Wiki, user asker, open, recentClosed []*Task) []*Task {
 	if !hasUpdates(user) {
 		return nil
 	}
 	var out []*Task
 	for _, t := range slices.Concat(open, recentClosed) {
-		if newsFor(t, user).Kind != "" {
+		if newsFor(wk, t, user).Kind != "" {
 			out = append(out, t)
 		}
 	}
@@ -448,11 +448,11 @@ func updatesFor(user asker, open, recentClosed []*Task) []*Task {
 
 // recentUpdates: the closed tasks of this month and the last that have news
 // for user (taskFiles.RecentClosed copies those alone).
-func recentUpdates(user asker) []*Task {
+func recentUpdates(wk *Wiki, user asker) []*Task {
 	if !hasUpdates(user) {
 		return nil
 	}
-	return taskFiles.RecentClosed(user, func(t *Task) bool { return newsFor(t, user).Kind != "" })
+	return taskFiles.RecentClosed(user, func(t *Task) bool { return newsFor(wk, t, user).Kind != "" })
 }
 
 // viewTasks: the tasks the views of scopes hold for user (scopedTasks of

@@ -466,7 +466,7 @@ func recentChanges(of changesOf, limit int, user asker) string {
 	// The pages that mention the user and that they haven't opened since
 	// (mentions.go): what their Updates says, for an assistant asked what
 	// is new. Its reading the page is no look of theirs.
-	if mentions := mentionsFor(user); len(mentions) > 0 && under == "" {
+	if mentions := mentionsFor(wk, user); len(mentions) > 0 && under == "" {
 		var named []string
 		for _, m := range mentions {
 			named = append(named, m.Slug+" (by "+m.By+", "+m.At.In(zone()).Format("2006-01-02 15:04")+")")
@@ -485,7 +485,7 @@ func recentChanges(of changesOf, limit int, user asker) string {
 	}
 	// What the user watches: of those changes only; and in any list, a
 	// change that is news to them says so.
-	fresh := freshFor(user, watchNewsFor(user, nil))
+	fresh := freshFor(user, watchNewsFor(wk, user, nil))
 	if of.Watched {
 		where = " to what the user watches" + where
 		// Of what the asker sees (watchedItems), as Changes lists it: a

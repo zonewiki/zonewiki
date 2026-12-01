@@ -241,7 +241,6 @@ func TestListenOnAHandedSocket(t *testing.T) {
 func TestAZonewikiNobodyAskedSleepsSoon(t *testing.T) {
 	configWiki(t, "")
 	at := clock(t, time.Unix(3_000_000, 0))
-	loginThrottle, mcpThrottle = newThrottle(), newThrottle()
 	idle.asked.Store(false)
 	idle.last.Store(at.UnixNano()) // the start
 	t.Cleanup(func() { idle.asked.Store(false) })
@@ -253,32 +252,32 @@ func TestAZonewikiNobodyAskedSleepsSoon(t *testing.T) {
 	}
 	ask("/api/health")
 	*at = at.Add(59 * time.Second)
-	if idleLongEnough(idleAfter(setting)) {
+	if idleLongEnough(wk, idleAfter(setting)) {
 		t.Error("idle before its minute is over")
 	}
 	*at = at.Add(time.Second)
-	if !idleLongEnough(idleAfter(setting)) {
+	if !idleLongEnough(wk, idleAfter(setting)) {
 		t.Error("not idle a minute after a start nobody asked for")
 	}
 	// While the morning's mails go out it stays, and its minute counts from
 	// their end.
-	digestsRunning.Store(true)
-	if idleLongEnough(idleAfter(setting)) {
+	wk.digestsRunning.Store(true)
+	if idleLongEnough(wk, idleAfter(setting)) {
 		t.Error("idle while the morning's mails go out")
 	}
-	digestsRunning.Store(false)
+	wk.digestsRunning.Store(false)
 	idle.last.Store(at.UnixNano())
-	if idleLongEnough(idleAfter(setting)) {
+	if idleLongEnough(wk, idleAfter(setting)) {
 		t.Error("idle right after the morning's mails")
 	}
 	// Someone came: the setting's time from then on.
 	ask("/page/index")
 	*at = at.Add(14 * time.Minute)
-	if idleAfter(setting) != setting || idleLongEnough(idleAfter(setting)) {
+	if idleAfter(setting) != setting || idleLongEnough(wk, idleAfter(setting)) {
 		t.Errorf("after a request: %s", idleAfter(setting))
 	}
 	*at = at.Add(time.Minute)
-	if !idleLongEnough(idleAfter(setting)) {
+	if !idleLongEnough(wk, idleAfter(setting)) {
 		t.Error("not idle 15 minutes after the request")
 	}
 }
@@ -289,8 +288,6 @@ func TestAZonewikiNobodyAskedSleepsSoon(t *testing.T) {
 func TestIdleLongEnough(t *testing.T) {
 	configWiki(t, "")
 	at := clock(t, time.Unix(2_000_000, 0))
-	loginThrottle, mcpThrottle = newThrottle(), newThrottle()
-	t.Cleanup(func() { loginThrottle, mcpThrottle = newThrottle(), newThrottle() })
 	h := countRequests(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if idle.busy.Load() != 1 && r.URL.Path != "/api/health" {
 			t.Errorf("%s: %d requests counted while it runs", r.URL.Path, idle.busy.Load())
@@ -299,33 +296,33 @@ func TestIdleLongEnough(t *testing.T) {
 	ask := func(path string) { h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", path, nil)) }
 	const after = 15 * time.Minute
 	ask("/page/index")
-	if idleLongEnough(after) {
+	if idleLongEnough(wk, after) {
 		t.Error("idle right after a request")
 	}
 	*at = at.Add(14 * time.Minute)
 	ask("/api/health")
 	*at = at.Add(time.Minute)
-	if !idleLongEnough(after) {
+	if !idleLongEnough(wk, after) {
 		t.Error("not idle 15 minutes after the last request, with a healthcheck between")
 	}
 	idle.busy.Add(1)
-	if idleLongEnough(after) {
+	if idleLongEnough(wk, after) {
 		t.Error("idle while a request runs")
 	}
 	idle.busy.Add(-1)
-	loginThrottle.failed("203.0.113.9", "alice")
+	wk.loginThrottle.failed("203.0.113.9", "alice")
 	*at = at.Add(23 * time.Hour)
-	if idleLongEnough(after) {
+	if idleLongEnough(wk, after) {
 		t.Error("idle while the throttle remembers a wrong password")
 	}
 	*at = at.Add(2 * time.Hour)
-	if !idleLongEnough(after) {
+	if !idleLongEnough(wk, after) {
 		t.Error("not idle a day after the wrong password")
 	}
-	loginThrottle.failed("203.0.113.9", "alice")
-	loginThrottle.succeeded("203.0.113.9", "alice")
+	wk.loginThrottle.failed("203.0.113.9", "alice")
+	wk.loginThrottle.succeeded("203.0.113.9", "alice")
 	*at = at.Add(after)
-	if !idleLongEnough(after) {
+	if !idleLongEnough(wk, after) {
 		t.Error("not idle after the right password cleared the account")
 	}
 	// Nor while the repository is packed: a join stopped halfway starts anew.
@@ -336,11 +333,11 @@ func TestIdleLongEnough(t *testing.T) {
 	}
 	setPacking(true)
 	t.Cleanup(func() { setPacking(false) })
-	if idleLongEnough(after) {
+	if idleLongEnough(wk, after) {
 		t.Error("idle while the repository is packed")
 	}
 	setPacking(false)
-	if !idleLongEnough(after) {
+	if !idleLongEnough(wk, after) {
 		t.Error("not idle after the pack ended")
 	}
 }

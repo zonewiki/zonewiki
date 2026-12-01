@@ -4,6 +4,7 @@
 package main
 
 import (
+	"net/netip"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -241,6 +242,117 @@ type Wiki struct {
 		at    time.Time
 		files map[string]bool
 	}
+
+	// People: their sessions and sign-ins, what slows down or caps what
+	// they try, their connections, mails and watches, and the wiki's use.
+
+	// sessionKey: the key session cookies are signed with (secretKey), set
+	// in main before the wiki answers a request.
+	sessionKey []byte
+	// loginThrottle slows down a guesser of passwords, mcpThrottle one of
+	// MCP tokens (Throttle); each its own lock.
+	loginThrottle, mcpThrottle *Throttle
+	// forwarders: the untrusted peers that sent X-Forwarded-For, said once
+	// each.
+	forwarders struct {
+		sync.Mutex
+		seen map[netip.Addr]bool
+	}
+	// refusedHosts: the names a request was refused for, each told to the
+	// log once (hostRefused), the first hostsLogMax.
+	refusedHosts struct {
+		sync.Mutex
+		seen map[string]bool
+	}
+	// signedOut: the sessions signed out, by id, each with the time until
+	// which it is kept; in memory as the file at path has them (only the
+	// server writes it).
+	signedOut struct {
+		sync.Mutex
+		path  string
+		until map[string]time.Time
+	}
+	// signupsByClient, signupsInAll: the mails sent for sign-ups in the last
+	// hour, per client and in all (signupsPerClient, signupsPerHour).
+	signupsByClient, signupsInAll *hourlyCap
+	// removedMu with the file lock: one change of the removed users' file
+	// at a time, the server's and a command's.
+	removedMu sync.Mutex
+	// linksMade: the welcome links each admin made in the last hour, at
+	// most linksPerHour.
+	linksMade *hourlyCap
+	// welcomeThrottle: a client trying links that don't work is slowed down
+	// as one guessing passwords.
+	welcomeThrottle *Throttle
+	// authCodes: the open authorization codes (authCode), by the hash of
+	// each; its own lock.
+	authCodes struct {
+		sync.Mutex
+		byHash map[string]authCode
+	}
+	// grantsCache: the connections as the file at path had them when it was
+	// last read (stamp: its time and size), so a call of /mcp doesn't parse
+	// it. A command on the host writes the file too (zonewiki user remove).
+	grantsCache struct {
+		sync.Mutex
+		path, stamp string
+		all         []grant
+	}
+	// grantsMu with the file lock: one change of the connections at a time,
+	// the server's and a command's.
+	grantsMu sync.Mutex
+	// confirmsMu with the file lock: one count of the confirmation links
+	// sent at a time (countConfirm).
+	confirmsMu sync.Mutex
+	// digestState: .zone/digest.json, user → digestSent. Lost with Zonewiki's
+	// folder, the next morning's mail tells of the last day.
+	digestState struct {
+		sync.Mutex
+		dir string
+		by  map[string]digestSent
+	}
+	// digestsRunning: the morning's mails are being made or sent: Zonewiki
+	// doesn't exit for being idle meanwhile (idleLongEnough).
+	digestsRunning atomic.Bool
+	// digestKick: the loop looks again now instead of within the minute: the
+	// settings changed (an address was confirmed, the wiki's timezone set).
+	digestKick chan struct{}
+	// wakeWritten: what .zone/wake holds, as this Zonewiki last left it ("":
+	// no file), so a minute that changes nothing writes nothing.
+	wakeWritten struct {
+		sync.Mutex
+		dir, line string
+		known     bool
+	}
+	// usageStats: the counts in memory, as the files have them plus what
+	// came since the last write. on: this process serves the wiki (a
+	// command's commits, a test's, count nothing). seen: each user's last
+	// active day ("" is the one person of a wiki without users).
+	usageStats struct {
+		sync.Mutex
+		on      bool
+		dir     string
+		days    map[string]*usageDay
+		seen    map[string]string
+		dirty   bool
+		flushed time.Time
+		failed  bool // the last write failed, and it was said
+	}
+	// watchStore: every user's watches, read once for a wiki's folder and
+	// written when one changes. Lost with Zonewiki's folder, nobody watches
+	// anything, and nothing else happens.
+	watchStore struct {
+		sync.Mutex
+		dir string
+		by  map[string]*watched
+		// follows: who follows which list, built from by when asked
+		// (listFollowsLocked) and dropped when by changes.
+		follows *listFollowIndex
+	}
+	// settingsAuthor: who made the settings change being reloaded, so its
+	// line in the log names them (tookSettings); "" for a change by hand or
+	// a command.
+	settingsAuthor atomic.Pointer[string]
 }
 
 // newWiki: a wiki that keeps nothing yet.
@@ -258,6 +370,15 @@ func newWiki() *Wiki {
 	}
 	w.uploadTickets.byHash = map[string]uploadTicket{}
 	w.pageChanges.pages = map[string]changeFacts{}
+
+	w.loginThrottle, w.mcpThrottle = newThrottle(), newThrottle()
+	w.forwarders.seen = map[netip.Addr]bool{}
+	w.refusedHosts.seen = map[string]bool{}
+	w.signupsByClient, w.signupsInAll = newHourlyCap(signupsPerClient), newHourlyCap(signupsPerHour)
+	w.linksMade = newHourlyCap(linksPerHour)
+	w.welcomeThrottle = newThrottle()
+	w.authCodes.byHash = map[string]authCode{}
+	w.digestKick = make(chan struct{}, 1)
 	return w
 }
 

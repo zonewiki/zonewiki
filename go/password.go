@@ -89,7 +89,7 @@ func passwordRoute(w http.ResponseWriter, r *http.Request) {
 		showPassword(w, r, http.StatusForbidden, v)
 		return
 	}
-	right, wait := loginThrottle.try(clientKey(r), name, func() bool {
+	right, wait := wk.loginThrottle.try(clientKey(r), name, func() bool {
 		return checkPassword(r.PostFormValue("current"), old)
 	})
 	if wait > 0 {

@@ -46,12 +46,12 @@ func (s *Settings) mailChoices(user string) []string {
 // mails: user gets the mails of kind: the deployment sends mail, they have
 // a confirmed address, the kind is one of theirs to have (mailChoices) and
 // they turned it on.
-func mails(s *Settings, user, kind string) bool {
+func mails(wk *Wiki, s *Settings, user, kind string) bool {
 	u := s.Users[user]
 	if !cfg.Mail.on() || u == nil || u.Email == "" {
 		return false
 	}
-	return slices.Contains(s.mailChoices(user), kind) && slices.Contains(watchesOf(user).Mail, kind)
+	return slices.Contains(s.mailChoices(user), kind) && slices.Contains(watchesOf(wk, user).Mail, kind)
 }
 
 // mayViewerDigest: user is a viewer who can have the morning's mail, of
@@ -79,7 +79,7 @@ func setMails(s *Settings, user string, on []string) {
 		w.Mail = kinds
 		return true
 	})
-	writeWake(now())
+	writeWake(wk, now())
 }
 
 // mailFooter: a mail's last line: why Zonewiki sent it (why: "when someone
@@ -120,7 +120,7 @@ func tellMentioned(by string, t *Task, named []string, text ...string) {
 		return
 	}
 	for _, name := range named {
-		if name != by && mails(s, name, "mentioned") && canSeeTask(asUser(name), t) {
+		if name != by && mails(wk, s, name, "mentioned") && canSeeTask(asUser(name), t) {
 			taskMail(s, name, by+" mentioned you: "+oneLine(t.Title), by+" mentioned you on "+appName+", in this task:", t,
 				strings.Join(text, ""), "when someone mentions you")
 		}
@@ -141,7 +141,7 @@ func tellComment(by string, t *Task, text string, named []string) {
 	for _, name := range slices.Concat([]string{t.Assignee, t.CreatedBy}, t.Followers, listFollowers(t)) {
 		// (Who made it or has it may be none of its list's members by now: a
 		// list narrowed since. They don't see the task, so no mail tells them.)
-		if name == "" || name == by || slices.Contains(named, name) || slices.Contains(told, name) || !mails(s, name, "comments") ||
+		if name == "" || name == by || slices.Contains(named, name) || slices.Contains(told, name) || !mails(wk, s, name, "comments") ||
 			!canSeeTask(asUser(name), t) {
 			continue
 		}
@@ -172,7 +172,7 @@ func tellAssigned(by string, before assignedBefore, tasks ...*Task) {
 	}
 	sort.Strings(names)
 	for _, name := range names {
-		if !mails(s, name, "assigned") {
+		if !mails(wk, s, name, "assigned") {
 			continue
 		}
 		to, subject, body := s.Users[name].Email, "", assignedMail(s, by, given[name])

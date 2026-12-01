@@ -20,7 +20,6 @@ import (
 	"net/url"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -500,22 +499,17 @@ const (
 	spentFor     = 10 * time.Minute
 )
 
-var authCodes = struct {
-	sync.Mutex
-	byHash map[string]authCode
-}{byHash: map[string]authCode{}}
-
 func newCode(c authCode) string {
 	code := newToken()
 	c.expires = now().Add(codeLifetime)
-	authCodes.Lock()
-	defer authCodes.Unlock()
-	for hash, old := range authCodes.byHash {
+	wk.authCodes.Lock()
+	defer wk.authCodes.Unlock()
+	for hash, old := range wk.authCodes.byHash {
 		if !now().Before(old.expires) {
-			delete(authCodes.byHash, hash)
+			delete(wk.authCodes.byHash, hash)
 		}
 	}
-	authCodes.byHash[hashToken(code)] = c
+	wk.authCodes.byHash[hashToken(code)] = c
 	return code
 }
 
@@ -523,35 +517,35 @@ func newCode(c authCode) string {
 // copied: copied is the connection made with it, which the caller ends
 // ("" when that is still being made: spendCode ends it then).
 func takeCode(code string) (c authCode, ok bool, copied string) {
-	authCodes.Lock()
-	defer authCodes.Unlock()
+	wk.authCodes.Lock()
+	defer wk.authCodes.Unlock()
 	hash := hashToken(code)
-	c, found := authCodes.byHash[hash]
+	c, found := wk.authCodes.byHash[hash]
 	switch {
 	case !found || !now().Before(c.expires):
 		return c, false, ""
 	case c.taken:
 		c.again = true
-		authCodes.byHash[hash] = c
+		wk.authCodes.byHash[hash] = c
 		return c, false, c.grant
 	}
 	c.taken, c.expires = true, now().Add(spentFor)
-	authCodes.byHash[hash] = c
+	wk.authCodes.byHash[hash] = c
 	return c, true, ""
 }
 
 // spendCode: the connection id was made with the code; false when the code
 // was used again meanwhile (copied: the caller ends the connection).
 func spendCode(code, id string) bool {
-	authCodes.Lock()
-	defer authCodes.Unlock()
+	wk.authCodes.Lock()
+	defer wk.authCodes.Unlock()
 	hash := hashToken(code)
-	c, found := authCodes.byHash[hash]
+	c, found := wk.authCodes.byHash[hash]
 	if !found {
 		return true
 	}
 	c.grant = id
-	authCodes.byHash[hash] = c
+	wk.authCodes.byHash[hash] = c
 	return !c.again
 }
 
@@ -587,7 +581,7 @@ func oauthToken(w http.ResponseWriter, r *http.Request) {
 	}
 	var tokens grantTokens
 	var err error
-	_, wait := mcpThrottle.try(clientKey(r), "", func() bool { // a code or refresh token names no account
+	_, wait := wk.mcpThrottle.try(clientKey(r), "", func() bool { // a code or refresh token names no account
 		tokens, err = grantTokensFor(r)
 		return err == nil
 	})

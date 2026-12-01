@@ -56,12 +56,12 @@ func mcpTaskText(t *Task, base string, user asker) string {
 	// doesn't see it for them: their own look does.
 	// All of it since their last look, the oldest first, with the time of
 	// the latest (newsText: what its card in Updates says).
-	if all := newsAll(t, user); len(all) > 0 {
+	if all := newsAll(wk, t, user); len(all) > 0 {
 		facts = append(facts, "update: "+newsText(all, "the user", ", ")+" ("+strings.Replace(all[len(all)-1].At, "T", " ", 1)+")")
 	}
 	if settings().Users != nil && slices.Contains(t.Followers, user.Name) {
 		facts = append(facts, "the user follows it")
-	} else if listSince(t, user.Name) != "" {
+	} else if listSince(wk, t, user.Name) != "" {
 		facts = append(facts, "the user follows it with its list")
 	}
 	if maker := t.CreatedBy; maker != "" && maker != t.Assignee && settings().Users != nil {
@@ -262,7 +262,7 @@ func searchTasks(args jsonObj, base string, user asker) (string, error) {
 	// record, not its history, so they are asked for by id.
 	news := map[string]bool{}
 	if updated {
-		for _, t := range updatesFor(user, taskFiles.Open(user), recentUpdates(user)) {
+		for _, t := range updatesFor(wk, user, taskFiles.Open(user), recentUpdates(wk, user)) {
 			news[t.ID] = true
 		}
 	}

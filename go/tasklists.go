@@ -315,7 +315,7 @@ func scopeFilter(user asker, scope string, lists map[string]ListInfo) func(*Task
 	}
 	if scope == updatesScope {
 		has := hasUpdates(user)
-		return func(t *Task) bool { return has && newsFor(t, user).Kind != "" }
+		return func(t *Task) bool { return has && newsFor(wk, t, user).Kind != "" }
 	}
 	return func(t *Task) bool { return inScope(t, scope, lists) }
 }

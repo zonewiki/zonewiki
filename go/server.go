@@ -219,7 +219,7 @@ func main() {
 		logf("%s is in %s/ but no user's folder there: no one sees it (a removed user's?). "+
 			"Move it to a user's folder (%s/<name>/) or out of %s/.", p, usersFolder(), usersFolder(), usersFolder())
 	}
-	sessionKey = secretKey(cfg.Data)
+	wk.sessionKey = secretKey(cfg.Data)
 	if err := gitSetup(); err != nil {
 		fatal(err)
 	}
@@ -283,7 +283,7 @@ func main() {
 			"It is for a Zonewiki that systemd starts on a socket it holds (--addr fd:3).", *addr)
 	default:
 		idle.last.Store(now().UnixNano())
-		go exitWhenIdle(srv, cfg.IdleExit)
+		go exitWhenIdle(wk, srv, cfg.IdleExit)
 	}
 	// One process: the task app's lock, the caches, the login throttle and the
 	// semantic-search worker live in its memory. At most 100 connections,
@@ -506,9 +506,9 @@ func countRequests(next http.Handler) http.Handler {
 // is its work lost, and done again from the start the next time. Nor while
 // the morning's mails go out (digest.go): a Zonewiki started for them
 // sends them all first.
-func idleLongEnough(after time.Duration) bool {
+func idleLongEnough(wk *Wiki, after time.Duration) bool {
 	return idle.busy.Load() == 0 && now().Sub(time.Unix(0, idle.last.Load())) >= after &&
-		!loginThrottle.remembers() && !mcpThrottle.remembers() && !packingNow() && !digestsRunning.Load()
+		!wk.loginThrottle.remembers() && !wk.mcpThrottle.remembers() && !packingNow() && !wk.digestsRunning.Load()
 }
 
 // exitWhenIdle ends Zonewiki, with exit code 0, once idleLongEnough: requests
@@ -520,11 +520,11 @@ func idleLongEnough(after time.Duration) bool {
 // (a conflict to settle by hand, if the page changed meanwhile). Who wrote
 // the drafts not yet committed is the one thing only memory has: they are
 // committed in their authors' names first (commitDrafts).
-func exitWhenIdle(srv *http.Server, after time.Duration) {
+func exitWhenIdle(wk *Wiki, srv *http.Server, after time.Duration) {
 	for {
 		time.Sleep(min(after/4, 15*time.Second))
 		wait := idleAfter(after)
-		if !idleLongEnough(wait) {
+		if !idleLongEnough(wk, wait) {
 			continue
 		}
 		if idle.asked.Load() {
@@ -532,12 +532,12 @@ func exitWhenIdle(srv *http.Server, after time.Duration) {
 		} else {
 			logf("no request since the start, %s ago or more: exiting; the next one starts Zonewiki again", wait)
 		}
-		writeWake(now())
+		writeWake(wk, now())
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 		srv.Shutdown(ctx)
 		cancel()
 		commitDrafts()
-		flushUsage()
+		flushUsage(wk)
 		os.Exit(0)
 	}
 }

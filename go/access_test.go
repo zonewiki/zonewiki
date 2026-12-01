@@ -597,7 +597,7 @@ func TestANarrowedAskerSeesLess(t *testing.T) {
 	// ops's folder stay when one given dev alone moves groups/ away, and
 	// what it reaches follows; she herself carries all that moved.
 	keys := func() string {
-		got := slices.Sorted(maps.Keys(watchesOf("alice").Watch))
+		got := slices.Sorted(maps.Keys(watchesOf(wk, "alice").Watch))
 		return strings.Join(got, " ")
 	}
 	for _, key := range []string{"groups/", "groups/dev/", "groups/ops/"} {

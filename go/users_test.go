@@ -56,8 +56,6 @@ func TestOneCheckATry(t *testing.T) {
 	s.Users = map[string]*User{"alice": {Name: "alice", PasswordHash: hash},
 		"dora": {Name: "dora", PasswordHash: hash, Disabled: true},
 		"pat":  {Name: "pat", PasswordHash: hash, Disabled: true, Pending: true}}
-	loginThrottle = newThrottle()
-	t.Cleanup(func() { loginThrottle = newThrottle() })
 	for _, c := range []struct{ name, password, says string }{
 		{"nobody", "pw", "Incorrect user name"}, {"alice", "nope", "Incorrect user name"}, {"alice", "pw", ""},
 		{"dora", "nope", "Incorrect user name"}, {"dora", "pw", "is disabled"}, {"pat", "nope", "Incorrect user name"},

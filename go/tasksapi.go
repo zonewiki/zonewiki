@@ -112,7 +112,7 @@ func tasksRoutes(mux *http.ServeMux) {
 		user := userOf(r)
 		tasks := taskFiles.Open(user)
 		if scope := queryScope(r); scope != "" {
-			tasks = viewTasks(user, tasks, taskLists(user), func() []*Task { return recentUpdates(user) }, scope)
+			tasks = viewTasks(user, tasks, taskLists(user), func() []*Task { return recentUpdates(wk, user) }, scope)
 		}
 		// ?with=order: {tasks, order}, with the user's own order of My tasks
 		// (mineOrder), which that view lays over the lists' order.

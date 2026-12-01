@@ -732,9 +732,9 @@ func tookSettings(wk *Wiki, old, s *Settings) {
 	applySettings(wk, old, s)
 	// Who has an address, and the wiki's timezone, say when the morning's
 	// mail is due: its loop looks again now, and says so in .zone/wake.
-	kickDigests()
+	kickDigests(wk)
 	by := ""
-	if a := settingsAuthor.Swap(nil); a != nil && *a != "" {
+	if a := wk.settingsAuthor.Swap(nil); a != nil && *a != "" {
 		by = " (by " + *a + ")" // a change on the Users tab (changeSettings)
 	}
 	// The file isn't in git (excludeState): the log is its history, names

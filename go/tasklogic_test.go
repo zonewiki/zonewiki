@@ -421,7 +421,7 @@ func TestNewsCases(t *testing.T) {
 		if c.Task.Private {
 			task.Owner = "anna"
 		}
-		news := newsFor(task, asUser("anna"))
+		news := newsFor(wk, task, asUser("anna"))
 		if !task.Private() {
 			news = newsIn(task, task.History, asUser("anna"), c.ListSince) // the looks are in the case's history
 		}

@@ -77,9 +77,9 @@ func TestSpoolMail(t *testing.T) {
 
 // A confirmation link is for one user and one address, for a day.
 func TestConfirmToken(t *testing.T) {
-	oldKey := sessionKey
-	defer func() { sessionKey = oldKey }()
-	sessionKey = []byte("a key for the test")
+	oldKey := wk.sessionKey
+	defer func() { wk.sessionKey = oldKey }()
+	wk.sessionKey = []byte("a key for the test")
 	at := time.Date(2026, 11, 25, 12, 0, 0, 0, time.UTC)
 	old := now
 	now = func() time.Time { return at }
@@ -112,7 +112,7 @@ func TestConfirmToken(t *testing.T) {
 	if confirms(token, "bob", "bob@example.org") {
 		t.Error("the link works after its day")
 	}
-	sessionKey = []byte("another key")
+	wk.sessionKey = []byte("another key")
 	at = at.Add(-time.Hour)
 	if confirms(token, "bob", "bob@example.org") {
 		t.Error("a link signed with another key confirms")

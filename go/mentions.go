@@ -143,7 +143,7 @@ func tellMentions(by, sha string, pages map[string]string, before []string) {
 				w.Mentions[slug] = pageMention{At: now().Unix(), By: by, Sha: sha}
 				return true
 			})
-			if mails(s, name, "mentioned") {
+			if mails(wk, s, name, "mentioned") {
 				pageMentionMail(s, name, by, slug)
 			}
 		}
@@ -195,7 +195,7 @@ func (m shownMention) Ago() string { return relativeTime(m.At) }
 // mentionsShown: user's mentions as Updates lists them: each with the
 // page's title and folder, and the passage that names them.
 func mentionsShown(user asker) []shownMention {
-	out := mentionsFor(user)
+	out := mentionsFor(wk, user)
 	for i := range out {
 		m := &out[i]
 		m.Title, m.Folder = shownTitle(m.Slug)
@@ -249,12 +249,12 @@ func mentionSaid(text, name string) string {
 // mentionsFor: the mentions of user on pages they haven't opened since,
 // the latest first: of pages that are there and that they see (a page
 // moved or narrowed since tells nothing).
-func mentionsFor(user asker) []shownMention {
+func mentionsFor(wk *Wiki, user asker) []shownMention {
 	if user.Name == "" || user.Name == visitor || settings().Users == nil {
 		return nil
 	}
 	var out []shownMention
-	for slug, m := range watchesOf(user.Name).Mentions {
+	for slug, m := range watchesOf(wk, user.Name).Mentions {
 		if !canSee(user, slug) || !exists(filepath.Join(cfg.Data, filepath.FromSlash(slug+".md"))) {
 			continue
 		}
@@ -276,7 +276,7 @@ func mentionsFor(user asker) []shownMention {
 
 // readMention: user opened the page slug: its mention of them is read.
 func readMention(user, slug string) {
-	if _, has := watchesOf(user).Mentions[slug]; !has {
+	if _, has := watchesOf(wk, user).Mentions[slug]; !has {
 		return
 	}
 	changeWatches(user, func(w *watched) bool {
@@ -292,7 +292,7 @@ func readMention(user, slug string) {
 // theirs with none named, without the pages opened (Mark read and Mark all
 // read on Updates). They are kept (readBack), for unreadMentions.
 func markMentionsRead(user string, slugs ...string) {
-	if len(watchesOf(user).Mentions) == 0 {
+	if len(watchesOf(wk, user).Mentions) == 0 {
 		return
 	}
 	changeWatches(user, func(w *watched) bool {

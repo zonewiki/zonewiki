@@ -70,7 +70,7 @@ func (rq *Req) recentClosed() []*Task {
 		return nil
 	}
 	if !rq.recentRead {
-		rq.recent, rq.recentRead = recentUpdates(rq.user), true
+		rq.recent, rq.recentRead = recentUpdates(wk, rq.user), true
 	}
 	return rq.recent
 }

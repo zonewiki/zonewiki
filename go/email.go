@@ -29,7 +29,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 	"zonewiki/internal/settingsfile"
 )
@@ -123,7 +122,7 @@ func showEmail(w http.ResponseWriter, r *http.Request, status int, u *User, done
 	v := &emailView{User: u.Name, Shared: u.Shared, Email: u.Email, Pending: u.EmailPending, Done: done, Error: refused,
 		Viewer:         s.mayViewerDigest(u.Name),
 		BreadcrumbHTML: breadcrumb(rq, settingsCrumb(rq, "Notifications"), "", false, "", "")}
-	on := watchesOf(u.Name).Mail
+	on := watchesOf(wk, u.Name).Mail
 	for _, kind := range s.mailChoices(u.Name) {
 		v.Choices = append(v.Choices, mailChoice{kind, slices.Contains(on, kind)})
 	}
@@ -400,14 +399,12 @@ type confirmSent struct {
 
 func confirmsPath() string { return statePath("confirms") }
 
-var confirmsMu sync.Mutex
-
 // countConfirm counts a confirmation link for name; false when name had
 // confirmsPerUserDay in the last day, or the wiki confirmsPerWikiHour in
 // the last hour.
 func countConfirm(name string) (bool, error) {
-	confirmsMu.Lock()
-	defer confirmsMu.Unlock()
+	wk.confirmsMu.Lock()
+	defer wk.confirmsMu.Unlock()
 	if err := os.MkdirAll(filepath.Dir(confirmsPath()), 0o777); err != nil {
 		return false, err
 	}

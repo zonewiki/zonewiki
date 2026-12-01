@@ -211,7 +211,7 @@ func buildTasksEmbed(rq *Req, params TasksParams, instance int, headless bool, p
 		Assignee:      assigneeParam(params),
 		PrivateFolder: privateFolder(user),
 		ListsJSON:     jsonobj.Text(choices),
-		Unfollowed:    strings.Join(watchesOf(user.Name).Unfollowed, ","),
+		Unfollowed:    strings.Join(watchesOf(wk, user.Name).Unfollowed, ","),
 		InboxPrivate:  !inboxOwner(user).Shared(),
 		Data:          template.HTML(data),
 		// The ⋯ menu where there are settings, or where the tasks are shown
@@ -588,7 +588,7 @@ func taskCounts(rq *Req) TaskCounts {
 		c := countTasks(rq.who(), rq.openTasks(), rq.taskLists(), mineScopeParams)
 		// New: every task with news for the user, wherever it is and also one
 		// closed lately: what they gave away is not in My tasks.
-		c.New = len(updatesFor(rq.who(), rq.openTasks(), rq.recentClosed()))
+		c.New = len(updatesFor(wk, rq.who(), rq.openTasks(), rq.recentClosed()))
 		return c
 	})
 }

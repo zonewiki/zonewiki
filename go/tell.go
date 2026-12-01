@@ -113,7 +113,7 @@ func tellPage(by asker, slug string, names, groups []string, note string) (told 
 			w.Mentions[slug] = pageMention{At: now().Unix(), By: by.Name, Told: true, Note: note}
 			return true
 		})
-		if mails(s, name, "mentioned") {
+		if mails(wk, s, name, "mentioned") {
 			tellMail(s, name, by.Name, slug, note)
 		}
 	}

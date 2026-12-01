@@ -314,7 +314,7 @@ func TestSecretKeyWithoutAWritableWiki(t *testing.T) {
 
 func TestSigningOut(t *testing.T) {
 	testWiki(t, nil)
-	sessionKey = []byte(strings.Repeat("k", 64))
+	wk.sessionKey = []byte(strings.Repeat("k", 64))
 	at := clock(t, time.Unix(1_000_000, 0))
 	cookieOf := func(w *httptest.ResponseRecorder) string { return w.Result().Cookies()[0].Value }
 	w := httptest.NewRecorder()
@@ -344,7 +344,7 @@ func TestSigningOut(t *testing.T) {
 	}
 
 	// Read again from the file (a restart).
-	signedOut.until = nil
+	wk.signedOut.until = nil
 	if _, ok, _ := signedIn(withCookie(first)); ok {
 		t.Fatal("forgotten with a restart")
 	}
@@ -352,8 +352,8 @@ func TestSigningOut(t *testing.T) {
 	// Kept until no cookie of the session can be valid, then dropped.
 	*at = at.Add(sessionLifetime + time.Hour)
 	logout(httptest.NewRecorder(), withCookie(other))
-	if len(signedOut.until) != 1 {
-		t.Fatalf("kept %d, want only the one just signed out", len(signedOut.until))
+	if len(wk.signedOut.until) != 1 {
+		t.Fatalf("kept %d, want only the one just signed out", len(wk.signedOut.until))
 	}
 
 	// A session without an id is none: it couldn't be signed out.
@@ -366,7 +366,7 @@ func TestSigningOut(t *testing.T) {
 
 func TestSession(t *testing.T) {
 	testWiki(t, nil)
-	sessionKey = []byte(strings.Repeat("k", 64))
+	wk.sessionKey = []byte(strings.Repeat("k", 64))
 	at := clock(t, time.Unix(1_000_000, 0))
 	w := httptest.NewRecorder()
 	setSession(w, httptest.NewRequest("GET", "/", nil), "")
@@ -377,11 +377,11 @@ func TestSession(t *testing.T) {
 	if _, ok, _ := signedIn(withCookie(cookie.Value + "x")); ok {
 		t.Fatal("a forged signature passes")
 	}
-	sessionKey = []byte(strings.Repeat("o", 64))
+	wk.sessionKey = []byte(strings.Repeat("o", 64))
 	if _, ok, _ := signedIn(withCookie(cookie.Value)); ok {
 		t.Fatal("another key's session passes")
 	}
-	sessionKey = []byte(strings.Repeat("k", 64))
+	wk.sessionKey = []byte(strings.Repeat("k", 64))
 	*at = at.Add(2 * 24 * time.Hour)
 	if _, ok, renew := signedIn(withCookie(cookie.Value)); !ok || !renew {
 		t.Fatal("an older session isn't renewed")
@@ -403,7 +403,7 @@ func withCookie(value string) *http.Request {
 // way round).
 func TestUserSession(t *testing.T) {
 	testWiki(t, nil)
-	sessionKey = []byte(strings.Repeat("k", 64))
+	wk.sessionKey = []byte(strings.Repeat("k", 64))
 	session := func(user string) string {
 		w := httptest.NewRecorder()
 		setSession(w, httptest.NewRequest("GET", "/", nil), user)

@@ -150,7 +150,7 @@ func passwordAgain(r *http.Request, s *Settings, name string) (right bool, wait 
 			hash = u.PasswordHash
 		}
 	}
-	return loginThrottle.try(clientKey(r), name, func() bool {
+	return wk.loginThrottle.try(clientKey(r), name, func() bool {
 		return checkPassword(r.PostFormValue("password"), hash)
 	})
 }

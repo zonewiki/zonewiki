@@ -188,11 +188,9 @@ func linkURL(base string, r *http.Request, token string) string {
 // linksPerHour per admin in an hour. In memory: a restart forgets.
 const linksPerHour = 10
 
-var linksMade = newHourlyCap(linksPerHour)
-
 // mayMakeLink counts a link by admin; false when they made linksPerHour
 // in the last hour.
-func mayMakeLink(admin string) bool { return linksMade.take(admin) }
+func mayMakeLink(admin string) bool { return wk.linksMade.take(admin) }
 
 // linkRow: an open link as the Users tab lists it.
 type linkRow struct {
@@ -267,10 +265,6 @@ func revokeRoute(w http.ResponseWriter, r *http.Request) {
 // nothing (mail scanners and chat previews open links); only its form
 // uses the link.
 
-// welcomeThrottle: a client trying links that don't work is slowed down
-// as one guessing passwords.
-var welcomeThrottle = newThrottle()
-
 // welcomeView: the welcome page (welcome.html).
 type welcomeView struct {
 	view
@@ -290,7 +284,7 @@ func welcomeRoute(w http.ResponseWriter, r *http.Request) {
 		page(w, rq, status, "welcome.html", "Link", shell{noActions: true}, &welcomeView{Dead: true, Error: msg})
 	}
 	var link *welcomeLink
-	ok, wait := welcomeThrottle.try(key, "", func() bool {
+	ok, wait := wk.welcomeThrottle.try(key, "", func() bool {
 		link = findLink(r.PathValue("token"))
 		return link != nil && settings().Users != nil && (link.Kind != "signup" || signupOn(settings()))
 	})
@@ -323,7 +317,7 @@ func welcomeRoute(w http.ResponseWriter, r *http.Request) {
 			var hash string
 			var pending bool
 			var err error
-			_, wait := welcomeThrottle.try(key, "names "+link.Hash, func() bool {
+			_, wait := wk.welcomeThrottle.try(key, "names "+link.Hash, func() bool {
 				hash, pending, err = useSignup(link, v.User, password)
 				return err == nil
 			})

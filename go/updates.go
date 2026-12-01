@@ -56,7 +56,7 @@ func (rq *Req) updatesCount() int {
 	if !rq.hasUpdates() {
 		return 0
 	}
-	return rq.taskCounts().New + len(mentionsFor(rq.who())) + rq.watchCount()
+	return rq.taskCounts().New + len(mentionsFor(wk, rq.who())) + rq.watchCount()
 }
 
 // updatesReadRoute: POST /updates/read: the mentions on the pages named

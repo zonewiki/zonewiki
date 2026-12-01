@@ -1069,7 +1069,7 @@ func tasksPage(w http.ResponseWriter, r *http.Request) {
 		}
 		if settings().Users != nil && !list.Private() && rq.who().Name != "" && rq.who().Name != visitor {
 			v.Follow = -1
-			if watchesOf(rq.who().Name).Lists[listFollowKey(list.Owner, list.Name)] != "" {
+			if watchesOf(wk, rq.who().Name).Lists[listFollowKey(list.Owner, list.Name)] != "" {
 				v.Follow = 1
 			}
 		}

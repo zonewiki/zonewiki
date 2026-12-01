@@ -13,14 +13,9 @@ import (
 func countingWiki(t *testing.T) {
 	t.Helper()
 	testWiki(t, nil)
-	usageStats.Lock()
-	usageStats.on, usageStats.days, usageStats.seen, usageStats.dirty, usageStats.flushed, usageStats.failed = true, nil, nil, false, time.Time{}, false
-	usageStats.Unlock()
-	t.Cleanup(func() {
-		usageStats.Lock()
-		usageStats.on, usageStats.days, usageStats.seen = false, nil, nil
-		usageStats.Unlock()
-	})
+	wk.usageStats.Lock()
+	wk.usageStats.on = true
+	wk.usageStats.Unlock()
 }
 
 func readCounts(t *testing.T) usageCounts {
@@ -38,13 +33,13 @@ func readCounts(t *testing.T) usageCounts {
 
 func TestUsageCountsNothingUnlessServing(t *testing.T) {
 	countingWiki(t)
-	usageStats.Lock()
-	usageStats.on = false
-	usageStats.Unlock()
+	wk.usageStats.Lock()
+	wk.usageStats.on = false
+	wk.usageStats.Unlock()
 	countUsage(func(d *usageDay) { d.Logins++ })
 	usageActive("")
 	usageCommit("Update index", []string{"index.md"})
-	flushUsage()
+	flushUsage(wk)
 	if _, err := os.Stat(usageDir()); !os.IsNotExist(err) {
 		t.Fatalf("a command's work was counted: %v", err)
 	}
@@ -61,7 +56,7 @@ func TestUsageCommitsByKind(t *testing.T) {
 	usageCommit("Update task (MCP)"+commitTrailers("", ""), []string{"_tasks/tasks.json"})
 	// A message is one line unless an assistant's: a page named like the trailer is no assistant.
 	usageCommit("Update Assistant: notes", []string{"assistant-notes.md"})
-	flushUsage()
+	flushUsage(wk)
 	got := *readCounts(t).Days[now().Format(usageDateFormat)]
 	if want := (usageDay{PageEdits: 4, TaskEdits: 2, AssistantEdits: 2}); got != want {
 		t.Fatalf("got %+v, want %+v", got, want)
@@ -74,7 +69,7 @@ func TestUsageKeepsEightWeeksAndAUsersLastDay(t *testing.T) {
 	usageActive("")
 	usageActive("") // the same person, the same day
 	countUsage(func(d *usageDay) { d.PageViews += 3 })
-	flushUsage()
+	flushUsage(wk)
 	c := readCounts(t)
 	if d := c.Days["2026-03-01"]; d == nil || d.Users != 1 || d.PageViews != 3 || c.LastActive["2026-03-01"] != 1 {
 		t.Fatalf("the first day: %+v, %v", d, c.LastActive)
@@ -83,7 +78,7 @@ func TestUsageKeepsEightWeeksAndAUsersLastDay(t *testing.T) {
 	// The next day is a day of its own, and the person's last.
 	*at = at.Add(20 * time.Minute)
 	usageActive("")
-	flushUsage()
+	flushUsage(wk)
 	c = readCounts(t)
 	if len(c.Days) != 2 || c.Days["2026-03-02"].Users != 1 || len(c.LastActive) != 1 || c.LastActive["2026-03-02"] != 1 {
 		t.Fatalf("the second day: %+v, %v", c.Days, c.LastActive)
@@ -91,17 +86,17 @@ func TestUsageKeepsEightWeeksAndAUsersLastDay(t *testing.T) {
 
 	// The last day kept is usageDays-1 days back; a restart reads the files.
 	*at = time.Date(2026, 3, 1, 12, 0, 0, 0, time.Local).AddDate(0, 0, usageDays-1)
-	usageStats.Lock()
-	usageStats.days, usageStats.seen = nil, nil
-	usageStats.Unlock()
+	wk.usageStats.Lock()
+	wk.usageStats.days, wk.usageStats.seen = nil, nil
+	wk.usageStats.Unlock()
 	countUsage(func(d *usageDay) { d.Searches++ })
-	flushUsage()
+	flushUsage(wk)
 	if c = readCounts(t); len(c.Days) != 3 || c.Days["2026-03-01"] == nil || c.Days["2026-03-01"].PageViews != 3 {
 		t.Fatalf("after a restart, on the last day the first is kept: %+v", c.Days)
 	}
 	*at = at.AddDate(0, 0, 2)
 	countUsage(func(d *usageDay) { d.Searches++ })
-	flushUsage()
+	flushUsage(wk)
 	c = readCounts(t)
 	if len(c.Days) != 2 || c.Days["2026-03-01"] != nil || c.Days["2026-03-02"] != nil || len(c.LastActive) != 0 {
 		t.Fatalf("two days later both are gone, and the person's last day with them: %+v, %v", c.Days, c.LastActive)

@@ -14,8 +14,6 @@ import (
 	"slices"
 	"sort"
 	"strings"
-	"sync"
-	"sync/atomic"
 	"time"
 	"zonewiki/internal/atomicfile"
 )
@@ -41,30 +39,18 @@ type digestSent struct {
 	At  int64  `json:"at"`
 }
 
-// digestState: .zone/digest.json, user → digestSent. Lost with Zonewiki's
-// folder, the next morning's mail tells of the last day.
-var digestState struct {
-	sync.Mutex
-	dir string
-	by  map[string]digestSent
-}
-
 func digestPath() string { return statePath("digest.json") }
 
 // loadDigests reads the file once for a wiki's folder (digestState locked).
-func loadDigests() {
-	if digestState.by != nil && digestState.dir == cfg.Data {
+func loadDigests(wk *Wiki) {
+	if wk.digestState.by != nil && wk.digestState.dir == cfg.Data {
 		return
 	}
-	digestState.dir, digestState.by = cfg.Data, map[string]digestSent{}
+	wk.digestState.dir, wk.digestState.by = cfg.Data, map[string]digestSent{}
 	if raw, err := os.ReadFile(digestPath()); err == nil {
-		_ = json.Unmarshal(raw, &digestState.by)
+		_ = json.Unmarshal(raw, &wk.digestState.by)
 	}
 }
-
-// digestsRunning: the morning's mails are being made or sent: Zonewiki
-// doesn't exit for being idle meanwhile (idleLongEnough).
-var digestsRunning atomic.Bool
 
 // startDigests looks every minute whether the morning's mail is due, from
 // the start on: a Zonewiki that is started for it (one asleep until its
@@ -73,22 +59,18 @@ func startDigests() {
 	go func(wk *Wiki) {
 		for {
 			sendDigests(wk, now())
-			writeWake(now())
+			writeWake(wk, now())
 			select {
 			case <-time.After(time.Minute):
-			case <-digestKick:
+			case <-wk.digestKick:
 			}
 		}
 	}(wk)
 }
 
-// digestKick: the loop looks again now instead of within the minute: the
-// settings changed (an address was confirmed, the wiki's timezone set).
-var digestKick = make(chan struct{}, 1)
-
-func kickDigests() {
+func kickDigests(wk *Wiki) {
 	select {
-	case digestKick <- struct{}{}:
+	case wk.digestKick <- struct{}{}:
 	default: // one waits already
 	}
 }
@@ -102,14 +84,14 @@ func sendDigests(wk *Wiki, t time.Time) {
 	if !cfg.Mail.on() || s.Users == nil || t.Hour() < digestFrom || t.Hour() >= digestUntil {
 		return
 	}
-	digestsRunning.Store(true)
+	wk.digestsRunning.Store(true)
 	looked := false
 	defer func() {
 		if looked {
 			// From here a Zonewiki nobody asked counts its minute (exitWhenIdle).
 			idle.last.Store(now().UnixNano())
 		}
-		digestsRunning.Store(false)
+		wk.digestsRunning.Store(false)
 	}()
 	day := isoDay(t)
 	names := make([]string, 0, len(s.Users))
@@ -118,23 +100,23 @@ func sendDigests(wk *Wiki, t time.Time) {
 	}
 	sort.Strings(names)
 	for _, name := range names {
-		if !mails(s, name, "digest") {
+		if !mails(wk, s, name, "digest") {
 			continue
 		}
-		digestState.Lock()
-		loadDigests()
-		last := digestState.by[name]
+		wk.digestState.Lock()
+		loadDigests(wk)
+		last := wk.digestState.by[name]
 		if last.Day == day {
-			digestState.Unlock()
+			wk.digestState.Unlock()
 			continue
 		}
-		digestState.by[name] = digestSent{Day: day, At: t.Unix()}
+		wk.digestState.by[name] = digestSent{Day: day, At: t.Unix()}
 		looked = true
-		text, err := json.MarshalIndent(digestState.by, "", "  ")
+		text, err := json.MarshalIndent(wk.digestState.by, "", "  ")
 		if err == nil {
 			err = atomicfile.WriteOwnerOnly(digestPath(), string(text)+"\n")
 		}
-		digestState.Unlock()
+		wk.digestState.Unlock()
 		if err != nil {
 			// Not noted: the mail would go out again every minute.
 			logf("the morning's mail: %s could not be written, so no mail to %s: %v", digestPath(), name, err)
@@ -144,7 +126,7 @@ func sendDigests(wk *Wiki, t time.Time) {
 		if last.At == 0 {
 			since = t.Add(-24 * time.Hour)
 		}
-		d := digestFor(name, since, t)
+		d := digestFor(wk, name, since, t)
 		if !d.worthSending() {
 			continue
 		}
@@ -167,22 +149,22 @@ func sendDigests(wk *Wiki, t time.Time) {
 func wakePath() string { return statePath("wake") }
 
 // nextWake: the moment the file names at t, ok false for none.
-func nextWake(s *Settings, t time.Time) (at time.Time, ok bool) {
+func nextWake(wk *Wiki, s *Settings, t time.Time) (at time.Time, ok bool) {
 	if !cfg.Mail.on() || s.Users == nil {
 		return time.Time{}, false
 	}
 	t = t.In(zone())
 	day := isoDay(t)
 	wants, waits := false, false
-	digestState.Lock()
-	loadDigests()
+	wk.digestState.Lock()
+	loadDigests(wk)
 	for name := range s.Users {
-		if mails(s, name, "digest") {
+		if mails(wk, s, name, "digest") {
 			wants = true
-			waits = waits || digestState.by[name].Day != day
+			waits = waits || wk.digestState.by[name].Day != day
 		}
 	}
-	digestState.Unlock()
+	wk.digestState.Unlock()
 	if !wants {
 		return time.Time{}, false
 	}
@@ -193,24 +175,16 @@ func nextWake(s *Settings, t time.Time) (at time.Time, ok bool) {
 	return time.Date(t.Year(), t.Month(), t.Day()+1, digestFrom, 0, 0, 0, zone()), true
 }
 
-// wakeWritten: what the file holds, as this Zonewiki last left it ("": no
-// file), so a minute that changes nothing writes nothing.
-var wakeWritten struct {
-	sync.Mutex
-	dir, line string
-	known     bool
-}
-
 // writeWake leaves .zone/wake as nextWake says at t: written when it
 // changes, removed when nobody wants the mail.
-func writeWake(t time.Time) {
+func writeWake(wk *Wiki, t time.Time) {
 	line := ""
-	if at, ok := nextWake(settings(), t); ok {
+	if at, ok := nextWake(wk, settings(), t); ok {
 		line = at.UTC().Format(time.RFC3339) + "\n"
 	}
-	wakeWritten.Lock()
-	defer wakeWritten.Unlock()
-	if wakeWritten.known && wakeWritten.dir == cfg.Data && wakeWritten.line == line {
+	wk.wakeWritten.Lock()
+	defer wk.wakeWritten.Unlock()
+	if wk.wakeWritten.known && wk.wakeWritten.dir == cfg.Data && wk.wakeWritten.line == line {
 		return
 	}
 	var err error
@@ -225,7 +199,7 @@ func writeWake(t time.Time) {
 		logf("when to be started: %s could not be written: %v", wakePath(), err)
 		return
 	}
-	wakeWritten.dir, wakeWritten.line, wakeWritten.known = cfg.Data, line, true
+	wk.wakeWritten.dir, wk.wakeWritten.line, wk.wakeWritten.known = cfg.Data, line, true
 }
 
 // digest: what a morning's mail tells one user.
@@ -266,7 +240,7 @@ func (d digest) worthSending() bool {
 // digestFor: the morning's mail for the user name at t, with what is new
 // since since. Everything is asked as that user: the tasks they see, the
 // pages they watch and see.
-func digestFor(name string, since, t time.Time) digest {
+func digestFor(wk *Wiki, name string, since, t time.Time) digest {
 	user := asUser(name)
 	d := digest{user: name, since: since}
 	day, sinceMinute := isoDay(t), since.Format("2006-01-02T15:04")
@@ -281,11 +255,11 @@ func digestFor(name string, since, t time.Time) digest {
 		at string
 	}
 	var updates []update
-	for _, task := range updatesFor(user, open, recentUpdates(user)) {
+	for _, task := range updatesFor(wk, user, open, recentUpdates(wk, user)) {
 		if !tasks {
 			break
 		}
-		all := newsAll(task, user)
+		all := newsAll(wk, task, user)
 		if len(all) == 0 {
 			continue
 		}
@@ -300,7 +274,7 @@ func digestFor(name string, since, t time.Time) digest {
 		d.Updates = append(d.Updates, u.digestTask)
 	}
 	// Mentions on pages, the latest first.
-	for _, m := range mentionsFor(user) {
+	for _, m := range mentionsFor(wk, user) {
 		if m.At.After(since) {
 			d.Mentions = append(d.Mentions, m)
 		} else {
@@ -308,7 +282,7 @@ func digestFor(name string, since, t time.Time) digest {
 		}
 	}
 	// Watched pages, A–Z.
-	news := watchNewsFor(user, nil)
+	news := watchNewsFor(wk, user, nil)
 	for slug, c := range news {
 		if c.at <= since.Unix() {
 			d.OlderPages++

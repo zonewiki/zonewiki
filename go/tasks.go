@@ -780,7 +780,7 @@ func updateTaskLocked(user asker, id string, data jsonObj, suffix string) (*Task
 	if err != nil {
 		return nil, err
 	}
-	if seen && newsFor(t, user).Kind != "" {
+	if seen && newsFor(wk, t, user).Kind != "" {
 		// Their look is theirs: kept beside the tasks (taskseen.go), so this
 		// writes no task and commits nothing.
 		markSeen(user.Name, t)

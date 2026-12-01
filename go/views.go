@@ -837,7 +837,7 @@ func pageMenu(rq *Req, slug, title, renameError, promoteError, appendError, rena
 		Renamable: !isProtected(slug) && canWrite(rq.who(), slug) && !visits, RenameError: renameError,
 		RenameName: renameName, RenameAsk: renameAsk}
 	if m.Watches = mayWatch(rq.who()) && cfg.GitEnabled && !isQuicknote(slug); m.Watches {
-		w := watchesOf(rq.who().Name)
+		w := watchesOf(wk, rq.who().Name)
 		_, m.Watching = w.Watch[slug]
 		m.WatchedBy = w.folderOf(slug)
 	}

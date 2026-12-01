@@ -38,11 +38,6 @@ const (
 	signupsOpen      = 200
 )
 
-var (
-	signupsByClient = newHourlyCap(signupsPerClient)
-	signupsInAll    = newHourlyCap(signupsPerHour)
-)
-
 // signupOn: people may sign up: the deployment allows it (ZONE_SIGNUP,
 // with a mail server), the wiki has users, and base-url says the wiki's
 // address, which the mail's link is on (never the address a request came
@@ -172,7 +167,7 @@ func signupRoute(w http.ResponseWriter, r *http.Request) {
 		case !domainAllowed(s, v.Email):
 			v.Error, status = "This wiki takes sign-ups only with an address at "+orList(s.SignupDomains)+".",
 				http.StatusBadRequest
-		case !signupsByClient.take(clientKey(r)) || !signupsInAll.take(""):
+		case !wk.signupsByClient.take(clientKey(r)) || !wk.signupsInAll.take(""):
 			v.Error, status = "Too many sign-ups in the last hour: try again later.", http.StatusTooManyRequests
 		default:
 			if err := mailSignup(s, v.Email); err != nil {
@@ -295,14 +290,10 @@ func namedInTasks(name string) bool {
 // stranger gets, whatever it is.
 func removedUsersPath() string { return statePath("removed-users") }
 
-// removedMu with the file lock: one change of the file at a time, the
-// server's and a command's.
-var removedMu sync.Mutex
-
 // noteRemoved adds name to the removed users' names.
 func noteRemoved(name string) error {
-	removedMu.Lock()
-	defer removedMu.Unlock()
+	wk.removedMu.Lock()
+	defer wk.removedMu.Unlock()
 	if err := os.MkdirAll(filepath.Dir(removedUsersPath()), 0o777); err != nil {
 		return err
 	}

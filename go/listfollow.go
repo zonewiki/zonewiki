@@ -26,13 +26,13 @@ type listFollowIndex struct {
 
 // listFollowsLocked: the index, built from the watch files when one changed
 // since (watchStore locked).
-func listFollowsLocked() *listFollowIndex {
-	loadWatches()
-	if watchStore.follows != nil {
-		return watchStore.follows
+func listFollowsLocked(wk *Wiki) *listFollowIndex {
+	loadWatches(wk)
+	if wk.watchStore.follows != nil {
+		return wk.watchStore.follows
 	}
 	ix := &listFollowIndex{byList: map[string]map[string]string{}, unfollowed: map[string][]string{}}
-	for user, w := range watchStore.by {
+	for user, w := range wk.watchStore.by {
 		for key, since := range w.Lists {
 			if ix.byList[key] == nil {
 				ix.byList[key] = map[string]string{}
@@ -43,20 +43,20 @@ func listFollowsLocked() *listFollowIndex {
 			ix.unfollowed[id] = append(ix.unfollowed[id], user)
 		}
 	}
-	watchStore.follows = ix
+	wk.watchStore.follows = ix
 	return ix
 }
 
 // listSince: the minute user began to follow the list task t is in, ""
 // when they don't, or unfollowed t: what the news rule reads (newsFor). Not
 // for a private task, nor without users.
-func listSince(t *Task, user string) string {
+func listSince(wk *Wiki, t *Task, user string) string {
 	if user == "" || t.List == "" || t.Private() || settings().Users == nil {
 		return ""
 	}
-	watchStore.Lock()
-	defer watchStore.Unlock()
-	ix := listFollowsLocked()
+	wk.watchStore.Lock()
+	defer wk.watchStore.Unlock()
+	ix := listFollowsLocked(wk)
 	since := ix.byList[listFollowKey(t.Owner, t.List)][user]
 	if since == "" || slices.Contains(ix.unfollowed[t.ID], user) {
 		return ""
@@ -70,7 +70,7 @@ func followsListOf(t *Task, user string) bool {
 	if user == "" || t.List == "" || t.Private() {
 		return false
 	}
-	return watchesOf(user).Lists[listFollowKey(t.Owner, t.List)] != ""
+	return watchesOf(wk, user).Lists[listFollowKey(t.Owner, t.List)] != ""
 }
 
 // listFollowers: who follows the list task t is in and didn't unfollow t,
@@ -79,9 +79,9 @@ func listFollowers(t *Task) []string {
 	if t.List == "" || t.Private() || settings().Users == nil {
 		return nil
 	}
-	watchStore.Lock()
-	defer watchStore.Unlock()
-	ix := listFollowsLocked()
+	wk.watchStore.Lock()
+	defer wk.watchStore.Unlock()
+	ix := listFollowsLocked(wk)
 	var out []string
 	for user := range ix.byList[listFollowKey(t.Owner, t.List)] {
 		if !slices.Contains(ix.unfollowed[t.ID], user) {
@@ -96,7 +96,7 @@ func listFollowers(t *Task) []string {
 // with since when: what the browser's news rule is given (data-list-follows),
 // of the lists they see.
 func followsList(user asker, lists map[string]ListInfo) map[string]string {
-	w := watchesOf(user.Name)
+	w := watchesOf(wk, user.Name)
 	if len(w.Lists) == 0 {
 		return nil
 	}
@@ -133,7 +133,7 @@ func followListOp(user asker, ref string, on bool) (ListInfo, error) {
 	// says nothing once it isn't; so is what is gone. Looked up before the
 	// store's lock: a task may be in the archives.
 	var drop []string
-	for _, id := range watchesOf(user.Name).Unfollowed {
+	for _, id := range watchesOf(wk, user.Name).Unfollowed {
 		if t := taskFiles.Find(id); t == nil || t.Owner == l.Owner && t.List == l.Name {
 			drop = append(drop, id)
 		}

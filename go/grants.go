@@ -16,7 +16,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 	"zonewiki/internal/settingsfile"
 )
@@ -109,15 +108,6 @@ func (l less) beyond(had less) bool {
 
 func grantsPath() string { return statePath("grants") }
 
-// grantsCache: the connections as the file at path had them when it was
-// last read (stamp: its time and size), so a call of /mcp doesn't parse
-// it. A command on the host writes the file too (zonewiki user remove).
-var grantsCache struct {
-	sync.Mutex
-	path, stamp string
-	all         []grant
-}
-
 // readGrants: the connections whose refresh token hasn't expired, oldest
 // first. The slice is the cache's: not to be changed.
 func readGrants() ([]grant, error) {
@@ -130,9 +120,9 @@ func readGrants() ([]grant, error) {
 		return nil, err
 	}
 	stamp := fmt.Sprint(st.ModTime().UnixNano(), " ", st.Size())
-	grantsCache.Lock()
-	defer grantsCache.Unlock()
-	if grantsCache.path != path || grantsCache.stamp != stamp {
+	wk.grantsCache.Lock()
+	defer wk.grantsCache.Unlock()
+	if wk.grantsCache.path != path || wk.grantsCache.stamp != stamp {
 		b, err := os.ReadFile(path)
 		if err != nil {
 			return nil, err
@@ -141,10 +131,10 @@ func readGrants() ([]grant, error) {
 		if err := json.Unmarshal(b, &all); err != nil {
 			return nil, fmt.Errorf("%s: %w", filepath.Base(stateDirIn(cfg.Data))+"/grants", err)
 		}
-		grantsCache.path, grantsCache.stamp, grantsCache.all = path, stamp, all
+		wk.grantsCache.path, wk.grantsCache.stamp, wk.grantsCache.all = path, stamp, all
 	}
-	live := make([]grant, 0, len(grantsCache.all))
-	for _, g := range grantsCache.all {
+	live := make([]grant, 0, len(wk.grantsCache.all))
+	for _, g := range wk.grantsCache.all {
 		if now().Before(g.RefreshExpires) {
 			live = append(live, g)
 		}
@@ -152,15 +142,11 @@ func readGrants() ([]grant, error) {
 	return live, nil
 }
 
-// grantsMu with the file lock: one change of the connections at a time,
-// the server's and a command's.
-var grantsMu sync.Mutex
-
 // changeGrants reads the connections, lets change edit them, and writes
 // them back whole (expired ones gone), owner-only.
 func changeGrants(change func(grants []grant) ([]grant, error)) error {
-	grantsMu.Lock()
-	defer grantsMu.Unlock()
+	wk.grantsMu.Lock()
+	defer wk.grantsMu.Unlock()
 	if err := os.MkdirAll(filepath.Dir(grantsPath()), 0o777); err != nil {
 		return err
 	}
@@ -181,9 +167,9 @@ func changeGrants(change func(grants []grant) ([]grant, error)) error {
 	}
 	b, _ := json.MarshalIndent(grants, "", "  ")
 	err = settingsfile.Write(grantsPath(), string(b)+"\n")
-	grantsCache.Lock()
-	grantsCache.stamp = "" // read again: the file is new
-	grantsCache.Unlock()
+	wk.grantsCache.Lock()
+	wk.grantsCache.stamp = "" // read again: the file is new
+	wk.grantsCache.Unlock()
 	return err
 }
 

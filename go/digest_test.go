@@ -33,11 +33,6 @@ func digestWiki(t *testing.T) (*fakeSMTP, time.Time) {
 	}
 	clock := morning
 	set(t, &now, func() time.Time { return clock })
-	t.Cleanup(func() {
-		digestState.Lock()
-		digestState.by = nil
-		digestState.Unlock()
-	})
 	if _, err := createListOp(asUser("alice"), "team", false, false, "", ""); err != nil {
 		t.Fatal(err)
 	}
@@ -171,18 +166,18 @@ func TestTheMorningsMailIsForWhoSeesIt(t *testing.T) {
 	if n != 1 || !strings.Contains(mail, "To: alice@example.org") || !strings.Contains(mail, "Her private errand") {
 		t.Fatalf("%d mails, want alice's about her own task:\n%s", n, mail)
 	}
-	if d := digestFor("bob", morning.Add(-24*time.Hour), morning); d.worthSending() || d.OlderPages+len(d.Overdue) > 0 {
+	if d := digestFor(wk, "bob", morning.Add(-24*time.Hour), morning); d.worthSending() || d.OlderPages+len(d.Overdue) > 0 {
 		t.Errorf("bob's mail has something of alice's: %+v", d)
 	}
 	// A viewer has no mail about tasks to turn on (theirs is the morning's
 	// alone: TestAViewersMorningsMail), and one who is disabled gets none.
-	if setMails(settings(), "vera", []string{"assigned", "comments"}); len(watchesOf("vera").Mail) > 0 {
-		t.Errorf("a viewer turned on %v", watchesOf("vera").Mail)
+	if setMails(settings(), "vera", []string{"assigned", "comments"}); len(watchesOf(wk, "vera").Mail) > 0 {
+		t.Errorf("a viewer turned on %v", watchesOf(wk, "vera").Mail)
 	}
 	settings().Users["alice"].Disabled = true
-	digestState.Lock()
-	digestState.by = nil
-	digestState.Unlock()
+	wk.digestState.Lock()
+	wk.digestState.by = nil
+	wk.digestState.Unlock()
 	_ = os.Remove(digestPath())
 	sendDigests(wk, morning.Add(45*time.Minute))
 	if n, _ := smtp.mailsSent(); n != 1 {
@@ -219,26 +214,26 @@ func TestWhenToBeStarted(t *testing.T) {
 	tomorrow := morning.AddDate(0, 0, 1)
 
 	// Before the morning: today's 7:00.
-	writeWake(morning.Add(-3 * time.Hour))
+	writeWake(wk, morning.Add(-3*time.Hour))
 	if got := wakeFile(t); got != stamp(morning) {
 		t.Fatalf("before the morning: %q, want %q", got, stamp(morning))
 	}
 	// In the morning, alice still waits for hers: due now, as today's 7:00.
-	writeWake(morning.Add(2 * time.Hour))
+	writeWake(wk, morning.Add(2*time.Hour))
 	if got := wakeFile(t); got != stamp(morning) {
 		t.Errorf("in the morning, not sent: %q", got)
 	}
 	// Looked into: tomorrow's.
 	sendDigests(wk, morning.Add(2*time.Hour))
-	writeWake(morning.Add(2*time.Hour + time.Minute))
+	writeWake(wk, morning.Add(2*time.Hour+time.Minute))
 	if got := wakeFile(t); got != stamp(tomorrow) {
 		t.Errorf("after this morning's: %q, want %q", got, stamp(tomorrow))
 	}
 	// The afternoon of a day nobody was looked into: the morning is over.
-	digestState.Lock()
-	digestState.by = map[string]digestSent{}
-	digestState.Unlock()
-	writeWake(morning.Add(6 * time.Hour))
+	wk.digestState.Lock()
+	wk.digestState.by = map[string]digestSent{}
+	wk.digestState.Unlock()
+	writeWake(wk, morning.Add(6*time.Hour))
 	if got := wakeFile(t); got != stamp(tomorrow) {
 		t.Errorf("in the afternoon: %q, want %q", got, stamp(tomorrow))
 	}
@@ -248,17 +243,17 @@ func TestWhenToBeStarted(t *testing.T) {
 	}
 	// Nobody wants the mail: no file. Nor without a way to send mail.
 	mailOn(t, "alice", "assigned")
-	writeWake(morning)
+	writeWake(wk, morning)
 	if got := wakeFile(t); got != "" {
 		t.Errorf("nobody wants the morning's mail: %q", got)
 	}
 	mailOn(t, "alice", "digest")
-	writeWake(morning)
+	writeWake(wk, morning)
 	if wakeFile(t) == "" {
 		t.Fatal("no file again")
 	}
 	set(t, &cfg.Mail, mailConfig{})
-	writeWake(morning)
+	writeWake(wk, morning)
 	if got := wakeFile(t); got != "" {
 		t.Errorf("no mail set up: %q", got)
 	}
@@ -287,7 +282,7 @@ func TestWhenToBeStartedInTheWikisTimezone(t *testing.T) {
 		"2026-03-28T14:00:00Z": "2026-03-29T05:00:00Z", // the night the clocks go forward
 	} {
 		t0, _ := time.Parse(time.RFC3339, at)
-		got, ok := nextWake(s, t0)
+		got, ok := nextWake(wk, s, t0)
 		if !ok || got.UTC().Format(time.RFC3339) != want {
 			t.Errorf("at %s: %s (%v), want %s", at, got.UTC().Format(time.RFC3339), ok, want)
 		}
@@ -299,27 +294,22 @@ func TestWhenToBeStartedInTheWikisTimezone(t *testing.T) {
 // what is due would be the whole wiki's. The other kinds stay off.
 func TestAViewersMorningsMail(t *testing.T) {
 	smtp, morning := digestWiki(t)
-	t.Cleanup(func() {
-		watchStore.Lock()
-		watchStore.by = nil
-		watchStore.Unlock()
-	})
 	mailOn(t, "alice", "")
 	digestTaskBy(t, "alice", map[string]string{"title": "Shared and due", "list": "team", "due_date": isoDay(morning)})
 	commitPage(t, "handbook.md", "alice", "Create handbook")
 	setWatch(asUser("vera"), "handbook", true)
 	commitPage(t, "handbook.md", "bob", "Update handbook")
 	s := settings()
-	if mails(s, "vera", "digest") {
+	if mails(wk, s, "vera", "digest") {
 		t.Fatal("a viewer has the mail before turning it on")
 	}
 	setMails(s, "vera", []string{"digest", "assigned"})
 	for _, kind := range []string{"assigned", "mentioned", "comments"} {
-		if mails(s, "vera", kind) {
+		if mails(wk, s, "vera", kind) {
 			t.Errorf("a viewer gets the mail %q", kind)
 		}
 	}
-	if !mails(s, "vera", "digest") {
+	if !mails(wk, s, "vera", "digest") {
 		t.Fatal("the morning's mail isn't on")
 	}
 	sendDigests(wk, morning.Add(10*time.Minute))
@@ -338,23 +328,23 @@ func TestAViewersMorningsMail(t *testing.T) {
 	}
 	// A morning with a task due and no page changed sends a viewer nothing.
 	later := time.Now().Add(time.Hour) // after the commits, which have git's clock
-	if d := digestFor("vera", later, later.Add(time.Hour)); d.worthSending() {
+	if d := digestFor(wk, "vera", later, later.Add(time.Hour)); d.worthSending() {
 		t.Errorf("worth sending without a page changed: %+v", d)
 	}
 	// Off; and off for a viewer who is disabled. The choice stays with
 	// their watches when they watch nothing any more.
 	setWatch(asUser("vera"), "handbook", false)
-	if !slices.Equal(watchesOf("vera").Mail, []string{"digest"}) {
+	if !slices.Equal(watchesOf(wk, "vera").Mail, []string{"digest"}) {
 		t.Error("the choice went with the last watch")
 	}
 	settings().Users["vera"].Disabled = true
-	if mails(settings(), "vera", "digest") {
+	if mails(wk, settings(), "vera", "digest") {
 		t.Error("a disabled viewer has the mail")
 	}
 	settings().Users["vera"].Disabled = false
 	setMails(settings(), "vera", nil)
-	if mails(settings(), "vera", "digest") || exists(watchPath("vera")) {
-		t.Errorf("off: %v, file %v", mails(settings(), "vera", "digest"), exists(watchPath("vera")))
+	if mails(wk, settings(), "vera", "digest") || exists(watchPath("vera")) {
+		t.Errorf("off: %v, file %v", mails(wk, settings(), "vera", "digest"), exists(watchPath("vera")))
 	}
 }
 
@@ -364,22 +354,17 @@ func TestAViewersMorningsMail(t *testing.T) {
 // last mail, sends nothing by itself.
 func TestTheMorningsMailHasTheMentions(t *testing.T) {
 	smtp, morning := digestWiki(t)
-	t.Cleanup(func() {
-		watchStore.Lock()
-		watchStore.by = nil
-		watchStore.Unlock()
-	})
 	mailOn(t, "vera", "digest")
 	if err := gitCommit("bob", "Save roadmap", writePageSaying(t, "roadmap.md", "Ask @alice and @vera.")); err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"alice", "vera"} {
-		if m := watchesOf(name).Mentions["roadmap"]; m.By != "bob" || m.At == 0 {
-			t.Fatalf("%s isn't told of the mention: %+v", name, watchesOf(name).Mentions)
+		if m := watchesOf(wk, name).Mentions["roadmap"]; m.By != "bob" || m.At == 0 {
+			t.Fatalf("%s isn't told of the mention: %+v", name, watchesOf(wk, name).Mentions)
 		}
 	}
 	since := morning.Add(-24 * time.Hour)
-	d := digestFor("alice", since, morning.Add(time.Minute))
+	d := digestFor(wk, "alice", since, morning.Add(time.Minute))
 	if len(d.Mentions) != 1 || !d.worthSending() {
 		t.Fatalf("alice's mail: %+v", d)
 	}
@@ -393,16 +378,16 @@ func TestTheMorningsMailHasTheMentions(t *testing.T) {
 	if subject != "Zonewiki: 1 mention" {
 		t.Errorf("subject %q", subject)
 	}
-	if v := digestFor("vera", since, morning.Add(time.Minute)); len(v.Mentions) != 1 || !v.worthSending() {
+	if v := digestFor(wk, "vera", since, morning.Add(time.Minute)); len(v.Mentions) != 1 || !v.worthSending() {
 		t.Errorf("a viewer's mail has no mention: %+v", v)
 	}
 	// From before the last mail: counted, and no mail of its own.
-	if d := digestFor("alice", morning.Add(time.Hour), morning.Add(2*time.Hour)); d.worthSending() || d.OlderMentions != 1 {
+	if d := digestFor(wk, "alice", morning.Add(time.Hour), morning.Add(2*time.Hour)); d.worthSending() || d.OlderMentions != 1 {
 		t.Errorf("a mention from before sends a mail, or isn't counted: %+v", d)
 	}
 	// Read: gone.
 	readMention("alice", "roadmap")
-	if d := digestFor("alice", since, morning.Add(time.Minute)); d.worthSending() || d.OlderMentions != 0 {
+	if d := digestFor(wk, "alice", since, morning.Add(time.Minute)); d.worthSending() || d.OlderMentions != 0 {
 		t.Errorf("a mention read is in the mail: %+v", d)
 	}
 	_ = smtp
@@ -435,18 +420,13 @@ func TestWhatARowOfUpdatesSays(t *testing.T) {
 // with the mentions: who wants you to see it, and the line they wrote.
 func TestTheMorningsMailHasThePagesYouWereToldOf(t *testing.T) {
 	_, morning := digestWiki(t)
-	t.Cleanup(func() {
-		watchStore.Lock()
-		watchStore.by = nil
-		watchStore.Unlock()
-	})
 	if err := gitCommit("bob", "Save roadmap", writePageSaying(t, "roadmap.md", "Q1 and Q2.")); err != nil {
 		t.Fatal(err)
 	}
 	if told, err := tellPage(asUser("bob"), "roadmap", []string{"alice"}, nil, "Look at  Q1\nfirst"); err != nil || len(told) != 1 {
 		t.Fatalf("told %v: %v", told, err)
 	}
-	d := digestFor("alice", morning.Add(-24*time.Hour), morning.Add(time.Minute))
+	d := digestFor(wk, "alice", morning.Add(-24*time.Hour), morning.Add(time.Minute))
 	if len(d.Mentions) != 1 || !d.worthSending() {
 		t.Fatalf("alice's mail: %+v", d)
 	}

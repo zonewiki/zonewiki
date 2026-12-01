@@ -635,10 +635,10 @@ func (f taskFilter) matches(t *Task, user asker) bool {
 	if f.importance != "" && t.Importance != f.importance {
 		return false
 	}
-	if f.updated && newsFor(t, user).Kind == "" {
+	if f.updated && newsFor(wk, t, user).Kind == "" {
 		return false
 	}
-	if f.following && !slices.Contains(t.Followers, user.Name) && listSince(t, user.Name) == "" {
+	if f.following && !slices.Contains(t.Followers, user.Name) && listSince(wk, t, user.Name) == "" {
 		return false
 	}
 	if f.text != "" && !strings.Contains(strings.ToLower(t.Title), f.text) && !strings.Contains(strings.ToLower(t.Description), f.text) {

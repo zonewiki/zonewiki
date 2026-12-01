@@ -31,7 +31,7 @@ func login(w http.ResponseWriter, r *http.Request) {
 		// Refused unchecked while the client must wait, even the right
 		// password: guessing doesn't go on in the meantime.
 		var named *User // the user the form names, whose password it has
-		ok, wait := loginThrottle.try(clientKey(r), loginAccount(r), func() bool {
+		ok, wait := wk.loginThrottle.try(clientKey(r), loginAccount(r), func() bool {
 			var right bool
 			named, right = checkLogin(r)
 			if !right {

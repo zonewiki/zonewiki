@@ -11,9 +11,9 @@ import (
 )
 
 func TestOAuthClientID(t *testing.T) {
-	old := sessionKey
-	sessionKey = []byte("a key for the test")
-	defer func() { sessionKey = old }()
+	old := wk.sessionKey
+	wk.sessionKey = []byte("a key for the test")
+	defer func() { wk.sessionKey = old }()
 	c := oauthClient{Name: "Claude", Redirects: []string{"https://claude.ai/api/mcp/auth_callback"}}
 	id := c.id()
 	got, ok := clientOf(id)
@@ -27,7 +27,7 @@ func TestOAuthClientID(t *testing.T) {
 			t.Errorf("clientOf(%q) is a client", bad)
 		}
 	}
-	sessionKey = []byte("another wiki's key")
+	wk.sessionKey = []byte("another wiki's key")
 	if _, ok := clientOf(id); ok {
 		t.Error("a client id signed with another key is a client")
 	}

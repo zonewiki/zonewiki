@@ -76,22 +76,17 @@ func hostAllowed(host string) bool {
 // put in the hosts setting if it is one of the wiki's.
 func hostRefused(w http.ResponseWriter, host string) {
 	name := hostName(host)
-	refusedHosts.Lock()
-	if !refusedHosts.seen[name] && len(refusedHosts.seen) < hostsLogMax {
-		refusedHosts.seen[name] = true
+	wk.refusedHosts.Lock()
+	if !wk.refusedHosts.seen[name] && len(wk.refusedHosts.seen) < hostsLogMax {
+		wk.refusedHosts.seen[name] = true
 		logf("refused a request for host %q: if Zonewiki is reached by that name, add it to hosts in .zone/config (zonewiki config set hosts %s, with the names it has, comma-separated)", name, name)
 	}
-	refusedHosts.Unlock()
+	wk.refusedHosts.Unlock()
 	http.Error(w, "Bad Request: Zonewiki isn't reached by the name "+strconv.Quote(name)+
 		". If it is this wiki's, an admin adds it to hosts in the wiki's settings file (zonewiki config set hosts …).", http.StatusBadRequest)
 }
 
 const hostsLogMax = 20
-
-var refusedHosts = struct {
-	sync.Mutex
-	seen map[string]bool
-}{seen: map[string]bool{}}
 
 // Cross-site request forgery: without it, any page open in the browser could
 // post a form to http://localhost:5080/delete/<page> (or /edit, or the tasks
@@ -272,8 +267,6 @@ const (
 	sessionLifetime = 30 * 24 * time.Hour
 )
 
-var sessionKey []byte
-
 type session struct {
 	Auth   bool   `json:"auth"`
 	Issued int64  `json:"iat"`
@@ -297,7 +290,7 @@ func passwordStamp(user string) string {
 func stampOf(hash string) string { return sign("password:" + hash)[:16] }
 
 func sign(payload string) string {
-	m := hmac.New(sha256.New, sessionKey)
+	m := hmac.New(sha256.New, wk.sessionKey)
 	m.Write([]byte(payload))
 	return base64.RawURLEncoding.EncodeToString(m.Sum(nil))
 }
@@ -533,12 +526,6 @@ func trustedProxy(addr netip.Addr) bool {
 	return false
 }
 
-// forwarders: the untrusted peers that sent X-Forwarded-For, said once each.
-var forwarders = struct {
-	sync.Mutex
-	seen map[netip.Addr]bool
-}{seen: map[netip.Addr]bool{}}
-
 // untrustedForwarder: a peer not in trusted-proxies sent X-Forwarded-For;
 // one on a private network is likely a reverse proxy left out, so the log
 // says, once, how to trust it (its clients count as one meanwhile).
@@ -546,12 +533,12 @@ func untrustedForwarder(peer netip.Addr) {
 	if !peer.IsPrivate() && !peer.IsLoopback() {
 		return
 	}
-	forwarders.Lock()
-	defer forwarders.Unlock()
-	if forwarders.seen[peer] || len(forwarders.seen) > 100 {
+	wk.forwarders.Lock()
+	defer wk.forwarders.Unlock()
+	if wk.forwarders.seen[peer] || len(wk.forwarders.seen) > 100 {
 		return
 	}
-	forwarders.seen[peer] = true
+	wk.forwarders.seen[peer] = true
 	logf("requests from %s carry X-Forwarded-For, which Zonewiki ignores from it: if %s is your reverse proxy, "+
 		"add it to trusted-proxies in %s (zonewiki config set trusted-proxies %s), so its clients are told apart "+
 		"when wrong passwords are throttled", peer, peer, configName(), peer)
@@ -721,11 +708,6 @@ func (t *Throttle) succeeded(client, account string) {
 	delete(t.fails, pairKey(client, account))
 	t.mu.Unlock()
 }
-
-var (
-	loginThrottle = newThrottle()
-	mcpThrottle   = newThrottle()
-)
 
 func waitMessage(d time.Duration) string {
 	minutes := max(1, int(math.RoundToEven(d.Seconds()/60)))

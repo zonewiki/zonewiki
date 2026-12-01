@@ -267,7 +267,7 @@ func wikiChanges(user asker, of changesOf, limit int) []LogEntry {
 	if of.Watched {
 		// Git is asked for the watched pages and folders alone, and of a
 		// watched folder only its pages are listed (not its tasks' files).
-		w := watchesOf(user.Name)
+		w := watchesOf(wk, user.Name)
 		if paths = w.pathspecs(of.Under); len(paths) == 0 || !mayWatch(user) {
 			return nil
 		}
@@ -357,7 +357,7 @@ func changesView(w http.ResponseWriter, r *http.Request) {
 			v.Watching = watchedItems(rq.user)
 		}
 		if of.Under != "" && safePath(of.Under+"/page") != "" {
-			_, v.FolderWatched = watchesOf(rq.user.Name).Watch[folderKey(of.Under)]
+			_, v.FolderWatched = watchesOf(wk, rq.user.Name).Watch[folderKey(of.Under)]
 			v.WatchFolder = of.Under
 		}
 	}

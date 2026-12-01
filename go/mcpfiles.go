@@ -370,7 +370,7 @@ func byToken(r *http.Request) bool {
 func tokenRequest(w http.ResponseWriter, r *http.Request) (*http.Request, bool) {
 	user, via := asker{}, ""
 	ticket, ticketed := uploadTicket{}, false
-	ok, wait := mcpThrottle.try(clientKey(r), "", func() (ok bool) {
+	ok, wait := wk.mcpThrottle.try(clientKey(r), "", func() (ok bool) {
 		if ticket, ticketed = takeUploadTicket(r); ticketed {
 			user, via = ticket.user, ticket.via
 			return true
