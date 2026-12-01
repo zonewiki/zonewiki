@@ -24,7 +24,7 @@ const (
 
 // Linking to a new page in a folder (linkNewOp).
 const (
-	msgPageNoPage        message = "No page %q"
+	msgNoPage            message = "No page %q"
 	msgPageNothingToMake message = "There is nothing to make there: the page is there already, or it isn't a shared page's name"
 )
 
@@ -54,7 +54,7 @@ const (
 	msgFolderAlreadyCalled    message = "The folder is already called %s"
 	msgFolderIntoItself       message = "%s/ can't move into a folder inside itself"
 	msgPageHiddenFolderQuoted message = "%q: pages can't go in folders starting with '_' or '.'"
-	msgFolderNotFound         message = "No folder %q"
+	msgNoFolder               message = "No folder %q"
 	msgFolderMoveNotYours     message = "Nothing was moved: %s/ holds pages that aren't yours to move, or they would land in a private folder not yours, or in the folder of a group you aren't in. Move the pages one by one."
 	msgFolderMoveCantBePage   message = "Nothing was moved: %s can't be a page (a folder on the way is a link, or a name the files can't have)"
 	msgFolderMovePagesExist   message = "These pages already exist, so nothing was moved: %s"
@@ -63,13 +63,12 @@ const (
 
 // Renaming a tag (checkTagRename).
 const (
-	msgTagRenameWhich      message = "Which tag? The name is empty"
-	msgTagRenameNewEmpty   message = "The new name is empty"
-	msgTagRenameBadName    message = "%q: a tag's name can't contain [ ] , | or ="
-	msgTagRenameNoTag      message = "No tag #%s"
-	msgTagRenameUnreadable message = "Nothing was renamed: a page can't be read (Zonewiki's log says which)"
-	msgTagRenameMerges     message = "#%s is already in use. Renaming #%s to it merges the two: their tasks then carry one tag."
-	msgTagRenameUnchanged  message = "The tag is already called #%s"
+	msgTagRenameWhich     message = "Which tag? The name is empty"
+	msgTagRenameNewEmpty  message = "The new name is empty"
+	msgTagRenameBadName   message = "%q: a tag's name can't contain [ ] , | or ="
+	msgTagRenameNoTag     message = "No tag #%s"
+	msgTagRenameMerges    message = "#%s is already in use. Renaming #%s to it merges the two: their tasks then carry one tag."
+	msgTagRenameUnchanged message = "The tag is already called #%s"
 )
 
 // The folder an import goes into (checkImportFolder).

@@ -260,7 +260,7 @@ func groupsNamed(text string, known []string) ([]string, error) {
 	}
 	for _, g := range named {
 		if !slices.Contains(known, g) {
-			return nil, refuse(msgGroupNoSuch, g)
+			return nil, refuse(msgNoGroup, g)
 		}
 	}
 	return named, nil
@@ -542,7 +542,7 @@ func (wk *Wiki) renameGroupOp(user asker, old, nameText string) (string, error) 
 		return "", err
 	}
 	if name == old {
-		return "", refuseAs(refusedUnchanged, msgGroupCalledAlready, old)
+		return "", refuseAs(refusedUnchanged, msgGroupAlreadyCalled, old)
 	}
 	if wk.groupNameTaken(s, name, old) {
 		return "", refuseTextAs(refusedExists, groupTakenMsg(name))

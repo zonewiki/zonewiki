@@ -396,7 +396,7 @@ func (wk *Wiki) applyList(user asker, t *Task, data jsonObj, fresh bool) error {
 	if ref != "" && !isInbox(ref, lists) {
 		l, ok := resolveList(ref, lists)
 		if !ok {
-			return refuse(msgTaskNoList, ref)
+			return refuse(msgNoList, ref)
 		}
 		if !wk.canWriteList(user, l) {
 			return errReadOnly
@@ -1403,7 +1403,7 @@ func movesTo(active []*Task, ids []string, pos orderPos) ([]taskMove, error) {
 		case by == nil:
 			return nil, refuse(msgTaskPositionTargetGone)
 		case moving[by.ID]:
-			return nil, refuse(msgTaskPositionItself)
+			return nil, refuse(msgPositionItself)
 		}
 		// Its neighbour on that side: the nearest task with another number
 		// (there is no number between two of the same).
@@ -1426,7 +1426,7 @@ func movesTo(active []*Task, ids []string, pos orderPos) ([]taskMove, error) {
 			}
 		}
 	default:
-		return nil, refuse(msgTaskPositionUnknown)
+		return nil, refuse(msgPositionUnknown)
 	}
 	moves := make([]taskMove, 0, len(ids))
 	for _, id := range ids {

@@ -670,7 +670,7 @@ func (wk *Wiki) importTargetOf(user asker, ref string) (importTarget, error) {
 	if ref := cleanList(ref); ref != "" && !to.inbox {
 		l, ok := resolveList(ref, to.lists)
 		if !ok || !wk.canWriteList(user, l) {
-			return importTarget{}, refuse(msgTaskNoList, ref)
+			return importTarget{}, refuse(msgNoList, ref)
 		}
 		to.list = &l
 	}

@@ -83,11 +83,11 @@ What each file and folder of the repository is for.
 │   ├── examples/tour/      # The example pages Add example pages writes into tour/ (embedded)
 │   ├── refusal.go          # What an operation refuses with (refusalError: a kind, a message's key and its values; text() the message), for pages and tasks alike; each door answers it its way. refuse and refuseAs refuse with a key of the catalog, refuseText and refuseTextAs with a sentence made at the call (what is left of them)
 │   ├── messages.go         # The catalog of the texts an operation refuses with: the type message (a text, a format its values go into), the pass-through text, the texts several areas use; go/messages_guard_test.go holds the calls to it and counts what is left of refuseText
-│   ├── messages_notes.go   # The texts of the notes' refusals (quicknotes.go), message constants alone
 │   ├── messages_people.go  # The texts of the refusals about people: groups (groups.go), signing up (signup.go), the admin's users page (admin.go), message constants alone
+│   ├── messages_pages.go   # The texts of the pages' refusals (pageops.go, imports, places' folders, the search, uploads, room, the example pages), message constants alone
+│   ├── messages_notes.go   # The texts of the notes' refusals (quicknotes.go), message constants alone
 │   ├── messages_tasks.go   # The texts of the tasks' refusals (tasks.go, tasksapi.go, taskby.go, tasksyntax.go, tasksembed.go), message constants alone
 │   ├── messages_lists.go   # The texts of the task lists' refusals (tasklists.go, listfollow.go), message constants alone
-│   ├── messages_pages.go   # The texts of the pages' refusals (pageops.go, imports, places' folders, the search, uploads, room, the example pages), message constants alone
 │   ├── views.go            # The page shell, breadcrumb, modules, menus, the settings pages' tabs (settingsTabs), side columns; templates/ (embedded)
 │   ├── pages.go            # The wiki's files: slugs, listing, sharing mode, link graph, renames, the pages that embed a list
 │   ├── markdown.go         # Markdown → HTML on goldmark, with Zonewiki's rules (checkboxes, callouts, heading ids …)

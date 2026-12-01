@@ -30,7 +30,6 @@ const (
 // Putting a task in a list (applyList).
 const (
 	msgTaskPrivateNotSet message = "private is not set on a task: a task is private when its list is. Give list"
-	msgTaskNoList        message = "No list #%s"
 	msgTaskListNarrows   message = "%s would no longer see the task: #%s is for fewer people than it is seen by now. Only who made a task, or an admin, moves it there"
 )
 
@@ -74,8 +73,6 @@ const (
 	msgTaskPositionInvalid    message = `position must be "top", "bottom", {"after": id} or {"before": id}`
 	msgTaskPositionNotOpen    message = "Only an open task has a position in the manual order"
 	msgTaskPositionTargetGone message = "The task to put it after or before is closed or not there: only open tasks have a position in the manual order"
-	msgTaskPositionItself     message = "A task can't be put after or before itself"
-	msgTaskPositionUnknown    message = "A position is top, bottom, after or before a task"
 )
 
 // Undoing changes of tasks (tasksOfCommit, taskUndoPlan, taskUndoLocked,

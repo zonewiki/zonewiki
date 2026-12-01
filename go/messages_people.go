@@ -5,7 +5,7 @@ package main
 // A group's name and the groups a group includes (groupsNamed, oneGroupName).
 const (
 	msgGroupNameInvalid message = "\"%s\" isn't a group's name: %s."
-	msgGroupNoSuch      message = "There is no group called %s. A group is made on Groups first."
+	msgNoGroup          message = "There is no group called %s. A group is made on Groups first."
 )
 
 // The people named for a group (usersNamed, makeGroupOp).
@@ -20,7 +20,7 @@ const (
 
 // Renaming a group (renameGroupOp).
 const (
-	msgGroupCalledAlready message = "The group is called %s already."
+	msgGroupAlreadyCalled message = "The group is called %s already."
 )
 
 // What keeps a group from going (groupKept).

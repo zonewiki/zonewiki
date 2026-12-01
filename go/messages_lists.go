@@ -4,10 +4,8 @@ package main
 
 // Reordering My tasks (reorderMine, positionMine).
 const (
-	msgListMineNoPrivate   message = "This connection wasn't given your private tasks, and the order of My tasks is kept with them"
-	msgListMineNotInOrder  message = "Only an open task that is in My tasks has a place in its order"
-	msgListMineAfterItself message = "A task can't be put after or before itself"
-	msgListMinePosition    message = "A position is top, bottom, after or before a task"
+	msgListMineNoPrivate  message = "This connection wasn't given your private tasks, and the order of My tasks is kept with them"
+	msgListMineNotInOrder message = "Only an open task that is in My tasks has a place in its order"
 )
 
 // A write that would make private tasks shared, or move a shared task out
@@ -26,11 +24,6 @@ const (
 	msgListNameInbox    message = "A list can't be called %s: that names the Inbox, the tasks in no list"
 )
 
-// Finding a list to change (listForWrite, pinListOp, followListOp).
-const (
-	msgListNotFound message = "No list #%s"
-)
-
 // A group's list (cleanGroup).
 const (
 	msgListGroupNoUsers   message = "A group's list needs users: this wiki has none"
@@ -47,10 +40,9 @@ const (
 
 // Renaming a list (listRenameAsked, planListRename, scanPages).
 const (
-	msgListRenameUnchanged      message = "The list is already called #%s"
-	msgListRenameExists         message = "There is a list #%s already. To make the two one, delete #%s and move its tasks there."
-	msgListsChanged             message = "The lists have changed since. Reload and try again."
-	msgListRenamePageUnreadable message = "Nothing was renamed: a page can't be read (Zonewiki's log says which)"
+	msgListRenameUnchanged message = "The list is already called #%s"
+	msgListRenameExists    message = "There is a list #%s already. To make the two one, delete #%s and move its tasks there."
+	msgListsChanged        message = "The lists have changed since. Reload and try again."
 )
 
 // Deleting a list (listDeleteAsked, planListDelete, deleteNarrows).

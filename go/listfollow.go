@@ -123,7 +123,7 @@ func (wk *Wiki) followListOp(user asker, ref string, on bool) (ListInfo, error) 
 	}
 	l, ok := resolveList(ref, wk.taskLists(user))
 	if !ok {
-		return ListInfo{}, refuseAs(refusedNotFound, msgListNotFound, strings.TrimPrefix(ref, "#"))
+		return ListInfo{}, refuseAs(refusedNotFound, msgNoList, strings.TrimPrefix(ref, "#"))
 	}
 	if l.Private() {
 		return l, refuse(msgListFollowPrivate, l.Name)

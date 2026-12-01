@@ -298,7 +298,7 @@ func (wk *Wiki) linkNewOp(user asker, on, slug string) (target string, err error
 	on, slug = mdtext.ToSlug(on), mdtext.ToSlug(slug)
 	p := wk.placeOf(on)
 	if on == "" || slug == "" || !wk.canSee(user, on) || p.shared() {
-		return "", refuseAs(refusedNotFound, msgPageNoPage, on)
+		return "", refuseAs(refusedNotFound, msgNoPage, on)
 	}
 	if target, _ = wk.sharedNewOffer(user, slug, newFrom(p)); target == "" {
 		return "", refuse(msgPageNothingToMake)
@@ -316,7 +316,7 @@ func (wk *Wiki) linkNewOp(user asker, on, slug string) (target string, err error
 func (wk *Wiki) relinkOp(rq *Req, on, slug, target string) error {
 	on, slug, target = mdtext.ToSlug(on), mdtext.ToSlug(slug), mdtext.ToSlug(target)
 	if on == "" || slug == "" || !wk.canSee(rq.user, on) {
-		return refuseAs(refusedNotFound, msgPageNoPage, on)
+		return refuseAs(refusedNotFound, msgNoPage, on)
 	}
 	if p := wk.safePath(slug); p == "" || exists(p) || !slices.Contains(wk.sameNamePages(rq, slug, maxSameName), target) {
 		return refuse(msgPageNotLookedFor, target, slug)
@@ -476,7 +476,7 @@ func (wk *Wiki) checkFolderMove(user asker, folder, newFolder string, sure moveS
 	case wk.safePath(newFolder+"/page") == "":
 		return nil, refuse(msgPageHiddenFolderQuoted, newFolder)
 	case wk.safePath(folder+"/page") == "":
-		return nil, refuseAs(refusedNotFound, msgFolderNotFound, folder) // a name with a line break, as safePath
+		return nil, refuseAs(refusedNotFound, msgNoFolder, folder) // a name with a line break, as safePath
 	}
 	var paths, taken []string
 	moved := map[string]string{}
@@ -500,7 +500,7 @@ func (wk *Wiki) checkFolderMove(user asker, folder, newFolder string, sure moveS
 		moved[p.Slug] = n
 	}
 	if len(paths) == 0 {
-		return nil, refuseAs(refusedNotFound, msgFolderNotFound, folder)
+		return nil, refuseAs(refusedNotFound, msgNoFolder, folder)
 	}
 	if len(taken) > 0 {
 		return nil, refuseAs(refusedExists, msgFolderMovePagesExist, strings.Join(taken, ", "))
@@ -619,7 +619,7 @@ func (wk *Wiki) checkTagRename(user asker, tag, newName string, merge bool) (*ta
 		text, err := readText(p.Path)
 		if err != nil {
 			logf("rename of tag #%s: %v", old, err)
-			return nil, refuse(msgTagRenameUnreadable)
+			return nil, refuse(msgRenamePageUnreadable)
 		}
 		texts[i] = text
 		// A group's page shows shared tasks, as a shared page does: only a

@@ -34,3 +34,23 @@ const (
 	// msgNotFound: no such page or task, or not one the user may see.
 	msgNotFound message = "Not Found"
 )
+
+// A place in a manual order: of the tasks (movesTo) and of My tasks
+// (positionMine).
+const (
+	msgPositionItself  message = "A task can't be put after or before itself"
+	msgPositionUnknown message = "A position is top, bottom, after or before a task"
+)
+
+// A list named that isn't there: a task put in it (applyList,
+// importTargetOf), a list to change (listForWrite, pinListOp,
+// followListOp).
+const (
+	msgNoList message = "No list #%s"
+)
+
+// Renaming what pages name, a tag (checkTagRename) or a list (scanPages),
+// when a page can't be read.
+const (
+	msgRenamePageUnreadable message = "Nothing was renamed: a page can't be read (Zonewiki's log says which)"
+)

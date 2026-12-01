@@ -510,7 +510,7 @@ func (wk *Wiki) positionMine(user asker, ids []string, pos orderPos, message str
 			}
 		}
 		if slices.Contains(ids, pos.Task) {
-			return nil, refuse(msgListMineAfterItself)
+			return nil, refuse(msgPositionItself)
 		}
 		var rest []string
 		for _, id := range order {
@@ -530,7 +530,7 @@ func (wk *Wiki) positionMine(user asker, ids []string, pos orderPos, message str
 		case "before":
 			before = pos.Task
 		default:
-			return nil, refuse(msgListMinePosition)
+			return nil, refuse(msgPositionUnknown)
 		}
 		var moves []taskMove
 		for _, id := range ids {
@@ -580,7 +580,7 @@ func (wk *Wiki) listForWrite(user asker, ref string, lists map[string]ListInfo) 
 	}
 	l, ok := resolveList(ref, lists)
 	if !ok || !wk.canWriteList(user, l) {
-		return ListInfo{}, refuseAs(refusedNotFound, msgListNotFound, cleanList(ref))
+		return ListInfo{}, refuseAs(refusedNotFound, msgNoList, cleanList(ref))
 	}
 	return l, nil
 }
@@ -1044,7 +1044,7 @@ func (p *listRenamePlan) scanPages(wk *Wiki, user asker) error {
 		text, err := readText(page.Path)
 		if err != nil {
 			logf("rename of list #%s: %v", p.l.Name, err)
-			return refuse(msgListRenamePageUnreadable)
+			return refuse(msgRenamePageUnreadable)
 		}
 		if n := renameListInText(text, p.renameFor(o)); n != text {
 			p.pages = append(p.pages, listRenamePage{page, n})
@@ -1414,7 +1414,7 @@ func (wk *Wiki) pinListOp(user asker, ref, pin string) error {
 	lists := wk.taskLists(user)
 	l, ok := resolveList(ref, lists)
 	if !ok {
-		return refuseAs(refusedNotFound, msgListNotFound, cleanList(ref))
+		return refuseAs(refusedNotFound, msgNoList, cleanList(ref))
 	}
 	reg, err := wk.taskFiles.ReadListsStrict(owner)
 	if err != nil {

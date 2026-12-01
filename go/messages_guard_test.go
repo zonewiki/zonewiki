@@ -8,6 +8,7 @@ import (
 	"go/types"
 	"os"
 	"path"
+	"sort"
 	"strings"
 	"testing"
 )
@@ -86,7 +87,8 @@ func TestRefuseTextOnlyGetsRarer(t *testing.T) {
 // also the type message and its methods); every key handed to refuse or
 // refuseAs is the name of one, with as many values as its text has verbs,
 // each of the verb's kind (%d an integer; %s and %q a string, an error or a
-// Stringer); a text has no other verb, isn't empty, and is used.
+// Stringer); a text has no other verb, isn't empty, is used, and is no
+// other key's text.
 func TestMessagesAreTheCatalogs(t *testing.T) {
 	s, _ := readTypedSource(t)
 	tn, ok := s.pkg.Scope().Lookup("message").(*types.TypeName)
@@ -111,6 +113,19 @@ func TestMessagesAreTheCatalogs(t *testing.T) {
 	used := map[types.Object]bool{}
 	for _, obj := range s.info.Uses {
 		used[obj] = true
+	}
+	byText := map[string][]string{}
+	for key := range keys {
+		text := constant.StringVal(key.(*types.Const).Val())
+		byText[text] = append(byText[text], key.Name())
+	}
+	for _, text := range sortedKeys(byText) {
+		if names := byText[text]; len(names) > 1 {
+			sort.Strings(names)
+			t.Errorf("%s have the same text, %q: one text is one key. Refuse with one of them everywhere "+
+				"and take the others out; when two areas use it, the key is in messages.go, named without an area's noun.",
+				strings.Join(names, ", "), text)
+		}
 	}
 	for key := range keys {
 		text := constant.StringVal(key.(*types.Const).Val())
