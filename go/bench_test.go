@@ -54,7 +54,7 @@ func benchWiki(b *testing.B, pages, open, closed int) http.Handler {
 		}
 		return out
 	}
-	for path, tasks := range map[string][]*Task{taskFiles.OpenPath(""): mk(open, false), taskFiles.ClosedPath(""): mk(closed, true)} {
+	for path, tasks := range map[string][]*Task{wk.taskFiles.OpenPath(""): mk(open, false), wk.taskFiles.ClosedPath(""): mk(closed, true)} {
 		text, err := taskmodel.Encode(tasks)
 		if err != nil {
 			b.Fatal(err)

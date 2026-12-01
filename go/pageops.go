@@ -595,16 +595,16 @@ func checkTagRename(user asker, tag, newName string, merge bool) (*tagPlan, erro
 		tasks []*Task
 	}
 	var files []fileTasks
-	taskFiles.Lock()
-	for _, f := range taskFiles.Files(taskFiles.EveryOwner()) {
+	wk.taskFiles.Lock()
+	for _, f := range wk.taskFiles.Files(wk.taskFiles.EveryOwner()) {
 		tasks, err := taskfiles.ReadStrict(f.Path)
 		if err != nil {
-			taskFiles.Unlock()
+			wk.taskFiles.Unlock()
 			return nil, err
 		}
 		files = append(files, fileTasks{f.Owner, tasks})
 	}
-	taskFiles.Unlock()
+	wk.taskFiles.Unlock()
 	seen, shared, taken := false, false, false
 	for _, f := range files {
 		for _, t := range f.tasks {
@@ -646,7 +646,7 @@ func checkTagRename(user asker, tag, newName string, merge bool) (*tagPlan, erro
 		}
 	}
 	if shared {
-		plan.owners = taskFiles.EveryOwner()
+		plan.owners = wk.taskFiles.EveryOwner()
 	}
 	plan.merges = taken && strings.ToLower(name) != old
 	if plan.merges && !merge {
@@ -696,15 +696,15 @@ func renameTagOp(user asker, tag, newName string, merge bool, suffix string) (*t
 	if err != nil {
 		return nil, err
 	}
-	taskFiles.Lock()
-	defer taskFiles.Unlock()
+	wk.taskFiles.Lock()
+	defer wk.taskFiles.Unlock()
 	done := &tagRename{Name: plan.name, Merged: plan.merges, Pages: plan.visibleSlugs(user)}
 	type taskWrite struct {
 		path  string
 		tasks []*Task
 	}
 	var writes []taskWrite
-	for _, f := range taskFiles.Files(plan.owners) {
+	for _, f := range wk.taskFiles.Files(plan.owners) {
 		tasks, err := taskfiles.ReadStrict(f.Path)
 		if err != nil {
 			return nil, err
@@ -741,7 +741,7 @@ func renameTagOp(user asker, tag, newName string, merge bool, suffix string) (*t
 		if failed != nil {
 			break
 		}
-		taskFiles.Hold()
+		wk.taskFiles.Hold()
 		if failed = taskfiles.Write(w.path, w.tasks); failed == nil {
 			written = append(written, w.path)
 		}
@@ -1159,7 +1159,7 @@ func undoChangesOp(user asker, versions []string, suffix string, check func(slug
 		}
 		kinds := ""
 		for _, c := range changes {
-			if _, isTasks := taskFiles.FileOwner(c.Path); isTasks {
+			if _, isTasks := wk.taskFiles.FileOwner(c.Path); isTasks {
 				taskChanges[sha] = append(taskChanges[sha], c)
 				continue
 			}
@@ -1336,8 +1336,8 @@ func undoChangesOp(user asker, versions []string, suffix string, check func(slug
 		// The task files' lock before the first page is written (pagesMu,
 		// then taskFiles.Lock, then commitMu): the tasks are checked
 		// exactly, and the pages go into the tasks' commit.
-		taskFiles.Lock()
-		defer taskFiles.Unlock()
+		wk.taskFiles.Lock()
+		defer wk.taskFiles.Unlock()
 		var err error
 		if tw, err = taskUndoLocked(user, plan); err != nil {
 			return nil, err
@@ -1381,7 +1381,7 @@ func undoChangesOp(user asker, versions []string, suffix string, check func(slug
 		forgetUsage()
 	}
 	if tw != nil {
-		return done, taskFiles.WriteBothLocked(user, tw.active, tw.closed, message+suffix, paths...)
+		return done, wk.taskFiles.WriteBothLocked(user, tw.active, tw.closed, message+suffix, paths...)
 	}
 	return done, notCommitted(gitCommit(user.Name, message+suffix, paths...))
 }

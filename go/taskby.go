@@ -10,19 +10,8 @@ package main
 
 import (
 	"slices"
-	"sync"
 	"zonewiki/internal/taskmodel"
 )
-
-// seenBy: the comments and history entries Zonewiki took out of the tasks'
-// files or was about to replace, as it had them, so the undo that sends
-// them back is believed. In memory, the oldest forgotten past seenByMax:
-// an undo after a restart, or a very late one, loses the names of others.
-var seenBy struct {
-	sync.Mutex
-	set   map[string]bool
-	order []string
-}
 
 const seenByMax = 20000
 
@@ -48,9 +37,9 @@ func knownTask(t *Task) bool {
 	if settings().Users == nil {
 		return false
 	}
-	seenBy.Lock()
-	defer seenBy.Unlock()
-	return seenBy.set[taskKey(t)]
+	wk.seenBy.Lock()
+	defer wk.seenBy.Unlock()
+	return wk.seenBy.set[taskKey(t)]
 }
 
 // mayChangeComment: with users a comment is its author's: only they edit or
@@ -83,9 +72,9 @@ func othersCommentsKept(user asker, id string, old, now []Comment) error {
 		if _, there := was[c.ID]; there || c.By == "" || c.By == user.Name {
 			continue
 		}
-		seenBy.Lock()
-		known := seenBy.set[commentKey(id, c)]
-		seenBy.Unlock()
+		wk.seenBy.Lock()
+		known := wk.seenBy.set[commentKey(id, c)]
+		wk.seenBy.Unlock()
 		if !known {
 			return errNotYourComment
 		}
@@ -111,15 +100,15 @@ func rememberBy(tasks ...*Task) {
 	if settings().Users == nil {
 		return
 	}
-	seenBy.Lock()
-	defer seenBy.Unlock()
-	if seenBy.set == nil {
-		seenBy.set = map[string]bool{}
+	wk.seenBy.Lock()
+	defer wk.seenBy.Unlock()
+	if wk.seenBy.set == nil {
+		wk.seenBy.set = map[string]bool{}
 	}
 	add := func(key string) {
-		if !seenBy.set[key] {
-			seenBy.set[key] = true
-			seenBy.order = append(seenBy.order, key)
+		if !wk.seenBy.set[key] {
+			wk.seenBy.set[key] = true
+			wk.seenBy.order = append(wk.seenBy.order, key)
 		}
 	}
 	// Those by no one too: an undo may send them back (knownHistory,
@@ -133,11 +122,11 @@ func rememberBy(tasks ...*Task) {
 			add(historyKey(t.ID, e))
 		}
 	}
-	if over := len(seenBy.order) - seenByMax; over > 0 {
-		for _, key := range seenBy.order[:over] {
-			delete(seenBy.set, key)
+	if over := len(wk.seenBy.order) - seenByMax; over > 0 {
+		for _, key := range wk.seenBy.order[:over] {
+			delete(wk.seenBy.set, key)
 		}
-		seenBy.order = append([]string(nil), seenBy.order[over:]...)
+		wk.seenBy.order = append([]string(nil), wk.seenBy.order[over:]...)
 	}
 }
 
@@ -157,12 +146,12 @@ func knownHistory(id string, sent, had []HistoryEntry) []HistoryEntry {
 	for _, e := range had {
 		has[historyKey(id, e)] = true
 	}
-	seenBy.Lock()
+	wk.seenBy.Lock()
 	out := slices.DeleteFunc(sent, func(e HistoryEntry) bool {
 		k := historyKey(id, e)
-		return !has[k] && !seenBy.set[k]
+		return !has[k] && !wk.seenBy.set[k]
 	})
-	seenBy.Unlock()
+	wk.seenBy.Unlock()
 	for _, e := range had {
 		if e.Event == "created" && !slices.Contains(out, e) {
 			out = insertByTime(out, e)
@@ -183,10 +172,10 @@ func ownNewComments(user string, old []Comment, t *Task) {
 	for _, c := range old {
 		had[c.ID] = true
 	}
-	seenBy.Lock()
-	defer seenBy.Unlock()
+	wk.seenBy.Lock()
+	defer wk.seenBy.Unlock()
 	for i, c := range t.Comments {
-		if c.By == "" && !had[c.ID] && !seenBy.set[commentKey(t.ID, c)] {
+		if c.By == "" && !had[c.ID] && !wk.seenBy.set[commentKey(t.ID, c)] {
 			t.Comments[i].By = user
 		}
 	}
@@ -201,8 +190,8 @@ func checkBy(user string, t *Task) {
 	if settings().Users == nil {
 		return
 	}
-	seenBy.Lock()
-	defer seenBy.Unlock()
+	wk.seenBy.Lock()
+	defer wk.seenBy.Unlock()
 	checkByLocked(user, t, true)
 }
 
@@ -217,9 +206,9 @@ func checkArrived(user string, t *Task) bool {
 	if settings().Users == nil {
 		return false
 	}
-	seenBy.Lock()
-	defer seenBy.Unlock()
-	known := seenBy.set[taskKey(t)]
+	wk.seenBy.Lock()
+	defer wk.seenBy.Unlock()
+	known := wk.seenBy.set[taskKey(t)]
 	checkByLocked(user, t, known)
 	if !known {
 		t.SpawnedFrom = ""
@@ -231,7 +220,7 @@ func checkArrived(user string, t *Task) bool {
 // other name on t.
 func checkByLocked(user string, t *Task, known bool) {
 	for i, c := range t.Comments {
-		if c.By != "" && c.By != user && (!known || !seenBy.set[commentKey(t.ID, c)]) {
+		if c.By != "" && c.By != user && (!known || !wk.seenBy.set[commentKey(t.ID, c)]) {
 			t.Comments[i].By = ""
 		}
 	}
@@ -239,7 +228,7 @@ func checkByLocked(user string, t *Task, known bool) {
 	// whom it was given to (an "assigned" to bob says he had it, and who had
 	// a task may be given it again: hadAssignee).
 	for i, e := range t.History {
-		if known && seenBy.set[historyKey(t.ID, e)] {
+		if known && wk.seenBy.set[historyKey(t.ID, e)] {
 			continue
 		}
 		if e.By != user {

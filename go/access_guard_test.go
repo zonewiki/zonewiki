@@ -104,7 +104,7 @@ func TestAWriteIsAskedWithWhatItWrites(t *testing.T) {
 		"routes.go tasksPage":           2, // the Tasks page's menu: pins, New list…, Rename tag…, of no one place
 		"tasklists.go createListOp":     1, // before the name is checked and the list's owner chosen
 		"tasklists.go listForWrite":     1, // its message, also for a list that isn't there
-		"tasklogic.go init":             1, // handed to the task store, which asks it at every write, of several owners' files at once
+		"tasklogic.go newTaskStore":     1, // handed to the task store, which asks it at every write, of several owners' files at once
 		"tasks.go reorderTasks":         1, // before the tasks are read
 		"tasks.go taskUndoLocked":       1, // before the tasks are read
 		"tasksapi.go apiImport":         1, // before the file's lists are known

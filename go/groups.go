@@ -599,7 +599,7 @@ func groupKept(s *Settings, user asker, group string) error {
 	var named []string
 	hidden := 0
 	at, _ := placeAt(groupFolder(group)) // no one's for what is no group's name, and without users
-	for _, l := range taskFiles.ReadLists(taskmodel.GroupOwner(group)).Lists {
+	for _, l := range wk.taskFiles.ReadLists(taskmodel.GroupOwner(group)).Lists {
 		if at.sees(user) {
 			named = append(named, "#"+l.Name)
 		} else {

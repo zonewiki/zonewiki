@@ -192,7 +192,7 @@ func seesTaskFiles(user asker, id string) bool {
 	if u := s.Users[user.Name]; u == nil || u.Disabled {
 		return false
 	}
-	if t := taskFiles.Find(id); t != nil {
+	if t := wk.taskFiles.Find(id); t != nil {
 		// An id in another case is no task's (its folder is another, or on a
 		// file system that ignores case the task's: no way in either way).
 		return t.ID == id && canSeeTask(user, t)

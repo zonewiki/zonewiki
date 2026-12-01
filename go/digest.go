@@ -248,7 +248,7 @@ func digestFor(wk *Wiki, name string, since, t time.Time) digest {
 	// them, and every list counts as theirs (mineFilter), so what is due
 	// would be the whole wiki's.
 	tasks := settings().assignable(name)
-	open := taskFiles.Open(user)
+	open := wk.taskFiles.Open(user)
 	// Updates: by when their latest news came, the latest first.
 	type update struct {
 		digestTask

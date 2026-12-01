@@ -179,7 +179,7 @@ func mcpLinkedTasks(slug, content, base string, user asker) string {
 	}
 	lists := taskLists(user)
 	var lines []string
-	for _, t := range findTaskBacklinks(taskFiles.Open(user), slug) {
+	for _, t := range findTaskBacklinks(wk.taskFiles.Open(user), slug) {
 		if inline[t.ID] {
 			continue
 		}
@@ -262,7 +262,7 @@ func searchTasks(args jsonObj, base string, user asker) (string, error) {
 	// record, not its history, so they are asked for by id.
 	news := map[string]bool{}
 	if updated {
-		for _, t := range updatesFor(wk, user, taskFiles.Open(user), recentUpdates(wk, user)) {
+		for _, t := range updatesFor(wk, user, wk.taskFiles.Open(user), recentUpdates(wk, user)) {
 			news[t.ID] = true
 		}
 	}
@@ -713,7 +713,7 @@ func positionArg(args jsonObj, user asker) (*orderPos, error) {
 // list's view shows it: between which of the list's ranked tasks.
 func positionText(task *Task, user asker) string {
 	var ranked []*Task
-	for _, t := range taskFiles.Open(user) {
+	for _, t := range wk.taskFiles.Open(user) {
 		if t.SortOrder != nil && t.List == task.List && t.Owner == task.Owner {
 			ranked = append(ranked, t)
 		}
@@ -759,7 +759,7 @@ func minePositionText(task *Task, user asker) string {
 		return ""
 	}
 	title := map[string]string{}
-	for _, t := range taskFiles.Open(user) {
+	for _, t := range wk.taskFiles.Open(user) {
 		title[t.ID] = t.Title
 	}
 	text := "In the user's own order of My tasks it comes "
@@ -899,7 +899,7 @@ func updateTaskTool(args jsonObj, base string, user asker) (string, error) {
 	}
 	out := head + "\n\n" + mcpTaskText(task, base, user)
 	if status == "done" || status == "skip" {
-		for _, t := range taskFiles.Open(user) {
+		for _, t := range wk.taskFiles.Open(user) {
 			if t.SpawnedFrom == task.ID && t.IsOpen() {
 				out += "\n\nNext occurrence:\n\n" + mcpTaskText(t, base, user)
 				break
@@ -974,7 +974,7 @@ func tasksBatchTool(args jsonObj, user asker) (string, error) {
 			return "", err
 		}
 		title := map[string]string{}
-		for _, t := range taskFiles.Open(user) {
+		for _, t := range wk.taskFiles.Open(user) {
 			title[t.ID] = t.Title
 		}
 		lines := []string{fmt.Sprintf("Moved %d %s in the user's own order of My tasks, now in this order:", len(found), plural(len(found), "task"))}

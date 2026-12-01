@@ -2303,7 +2303,7 @@ Nor is it in a registry, an export or the search index's saved records (`.zone/i
 A write that puts a task in a list sets where it is kept (`applyList` in `go/tasks.go`), and the task moves between the files in one commit.
 Ids are random UUIDs, unique across all files; restoring a deleted task (undo) never takes an id another file has (`taskFiles.IDsLocked`) and puts it back where it was (`placeSnapshot`, Private tasks in `docs/spec/users.md`).
 
-Every reader takes the user and reads the shared files and theirs (`go/internal/taskfiles`, the store `taskFiles` in `go/tasklogic.go`; `Owners(user)`: `Open`, `All`, `ReadForWriteLocked`, `ClosedInYear`, `ClosedYears`, and on top of them `findTasks`, `resolveTaskRefs`, `findTaskBacklinks`);
+Every reader takes the user and reads the shared files and theirs (`go/internal/taskfiles`, the wiki's store `taskFiles`, made by `newTaskStore` in `go/tasklogic.go`; `Owners(user)`: `Open`, `All`, `ReadForWriteLocked`, `ClosedInYear`, `ClosedYears`, and on top of them `findTasks`, `resolveTaskRefs`, `findTaskBacklinks`);
 Zonewiki itself (`""`) reads only the shared ones.
 A write splits the tasks by owner (`byOwner`) and writes the files that changed, all in one commit; a task can only be written by its own user, since another user's is never read for them.
 One lock (`taskFiles.Lock`) for all files' writes, and a second one that readers share and a write holds while it replaces its files (`Open` for `GET /api/tasks`, `All`; Reading and writing, above): a task that is shared moves between two files, and a read between their writes would miss it.

@@ -118,7 +118,7 @@ func followListOp(user asker, ref string, on bool) (ListInfo, error) {
 		return ListInfo{}, refuse("This wiki has no users, so nobody follows a list")
 	}
 	// As a task is followed: by who may change tasks (a viewer is given none).
-	if err := taskFiles.MayWrite(user); err != nil {
+	if err := wk.taskFiles.MayWrite(user); err != nil {
 		return ListInfo{}, err
 	}
 	l, ok := resolveList(ref, taskLists(user))
@@ -134,7 +134,7 @@ func followListOp(user asker, ref string, on bool) (ListInfo, error) {
 	// store's lock: a task may be in the archives.
 	var drop []string
 	for _, id := range watchesOf(wk, user.Name).Unfollowed {
-		if t := taskFiles.Find(id); t == nil || t.Owner == l.Owner && t.List == l.Name {
+		if t := wk.taskFiles.Find(id); t == nil || t.Owner == l.Owner && t.List == l.Name {
 			drop = append(drop, id)
 		}
 	}

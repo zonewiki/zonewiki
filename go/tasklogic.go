@@ -21,14 +21,10 @@ import (
 	"zonewiki/internal/taskmodel"
 )
 
-// taskFiles: the wiki's task files (package taskfiles): where they are,
-// reading them, and writing them under their lock. What the store needs of
-// Zonewiki it is handed here: the wiki's folder, its users, who may write, the
-// clock, and how a write is committed.
-var taskFiles *taskfiles.Store
-
-func init() {
-	taskFiles = &taskfiles.Store{
+// newTaskStore: a wiki's task store (Wiki.taskFiles), handed what it needs
+// of Zonewiki.
+func newTaskStore() *taskfiles.Store {
+	return &taskfiles.Store{
 		Root:        func() string { return cfg.Data },
 		Folder:      ownerFolder,
 		FolderOwner: folderOwner,
@@ -52,7 +48,7 @@ func commitTasks(user, message string, tasks []string, paths ...string) error {
 // for all) that user sees, newest first; this year always.
 func closedYearsIn(user asker, scope string) []string {
 	lists := taskLists(user)
-	return taskFiles.ClosedYears(user, scopeFilter(user, scope, lists))
+	return wk.taskFiles.ClosedYears(user, scopeFilter(user, scope, lists))
 }
 
 // tasksWord: the word of the tasks user's views of scopes hold
@@ -63,7 +59,7 @@ func closedYearsIn(user asker, scope string) []string {
 // takes every list the user sees; no scope at all is every task.
 func tasksWord(user asker, scopes ...string) string {
 	every := []taskfiles.Place{}
-	for _, o := range taskFiles.Owners(user) {
+	for _, o := range wk.taskFiles.Owners(user) {
 		every = append(every, taskfiles.Place{Owner: o, Every: true})
 	}
 	lists := taskLists(user)
@@ -76,17 +72,17 @@ func tasksWord(user asker, scopes ...string) string {
 		case scope != "" && isInbox(scope, lists):
 			places = append(places, taskfiles.Place{Owner: inboxOwner(user)})
 		default:
-			return taskFiles.Word(user, every)
+			return wk.taskFiles.Word(user, every)
 		}
 	}
 	if len(places) == 0 {
-		return taskFiles.Word(user, every)
+		return wk.taskFiles.Word(user, every)
 	}
 	// The registries the user reads, whatever the lists: a list made, a pin.
-	for _, o := range taskFiles.Owners(user) {
+	for _, o := range wk.taskFiles.Owners(user) {
 		places = append(places, taskfiles.Place{Owner: o})
 	}
-	return taskFiles.Word(user, places)
+	return wk.taskFiles.Word(user, places)
 }
 
 // heldScopes: the scopes of the lists a page holds, as its requests name
@@ -235,7 +231,7 @@ func newsFor(wk *Wiki, t *Task, user asker) News {
 	}
 	// With who looked at it (taskseen.go): a look is the user's, not the
 	// task's; and so is following its list (listfollow.go).
-	return newsIn(t, historyWithSeen(t), user, listSince(wk, t, user.Name))
+	return newsIn(t, historyWithSeen(wk, t), user, listSince(wk, t, user.Name))
 }
 
 // newsIn: newsFor over a history that has the looks in it, as the API
@@ -278,7 +274,7 @@ func newsAll(wk *Wiki, t *Task, user asker) []News {
 	if user.Name == "" || t.Private() {
 		return nil
 	}
-	return newsAllIn(t, historyWithSeen(t), user, listSince(wk, t, user.Name))
+	return newsAllIn(t, historyWithSeen(wk, t), user, listSince(wk, t, user.Name))
 }
 
 // newsText: what all says, in words: "bob commented twice, anna closed it"
@@ -452,7 +448,7 @@ func recentUpdates(wk *Wiki, user asker) []*Task {
 	if !hasUpdates(user) {
 		return nil
 	}
-	return taskFiles.RecentClosed(user, func(t *Task) bool { return newsFor(wk, t, user).Kind != "" })
+	return wk.taskFiles.RecentClosed(user, func(t *Task) bool { return newsFor(wk, t, user).Kind != "" })
 }
 
 // viewTasks: the tasks the views of scopes hold for user (scopedTasks of
@@ -839,10 +835,10 @@ func renamedTags(tags []string, old, name string) (out []string, changed bool) {
 // owner's tasks. Writes the files that changed, doesn't commit: returns
 // them for the rename's commit.
 func renamePageRefs(rewrite func(owner Owner, text string) string) ([]string, error) {
-	taskFiles.Lock()
-	defer taskFiles.Unlock()
+	wk.taskFiles.Lock()
+	defer wk.taskFiles.Unlock()
 	var changed []string
-	for _, f := range taskFiles.Files(taskFiles.EveryOwner()) {
+	for _, f := range wk.taskFiles.Files(wk.taskFiles.EveryOwner()) {
 		p := f.Path
 		tasks, err := taskfiles.ReadStrict(p)
 		if err != nil {
@@ -860,7 +856,7 @@ func renamePageRefs(rewrite func(owner Owner, text string) string) ([]string, er
 			}
 		}
 		if dirty {
-			taskFiles.Hold()
+			wk.taskFiles.Hold()
 			if err := taskfiles.Write(p, tasks); err != nil {
 				return changed, err
 			}

@@ -153,7 +153,7 @@ func writeUnsaved() error {
 // files and no record (a task deleted for good, a record forgotten), and
 // for an asker that may keep no such folder (keepsUnsaved).
 func claimUnsaved(user asker, id string) bool {
-	if !keepsUnsaved(user) || taskFiles.Find(id) != nil {
+	if !keepsUnsaved(user) || wk.taskFiles.Find(id) != nil {
 		return false
 	}
 	wk.unsavedFiles.Lock()

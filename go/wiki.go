@@ -8,6 +8,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"zonewiki/internal/taskfiles"
 )
 
 // Wiki is one wiki as Zonewiki serves it: what the process keeps of it
@@ -353,6 +354,74 @@ type Wiki struct {
 	// line in the log names them (tookSettings); "" for a change by hand or
 	// a command.
 	settingsAuthor atomic.Pointer[string]
+
+	// Tasks: the task store, and what is kept beside the task files of who
+	// saw and brought in which tasks, of the counts shown, and of the task
+	// files' setup.
+
+	// taskFiles: the wiki's task files (package taskfiles): where they are,
+	// reading them, and writing them under their lock. What the store needs
+	// of Zonewiki it is handed by newTaskStore: the wiki's folder, its users,
+	// who may write, the clock, and how a write is committed.
+	taskFiles *taskfiles.Store
+	// seenBy: the comments and history entries Zonewiki took out of the
+	// tasks' files or was about to replace, as it had them, so the undo that
+	// sends them back is believed. In memory, the oldest forgotten past
+	// seenByMax: an undo after a restart, or a very late one, loses the names
+	// of others.
+	seenBy struct {
+		sync.Mutex
+		set   map[string]bool
+		order []string
+	}
+	// seenStore: when each user last looked at a task that had news for
+	// them: .zone/seen/<user>.json, {"<task id>": {"at": "2026-11-15T09:30",
+	// "after": "…"}}, out of git as all of Zonewiki's folder is. after names
+	// the last entry the task's history had then (lookAfter): a history says
+	// its times to the minute, and what happens within the minute of a look,
+	// after it, is news. It is the user's state, not the task's: a look
+	// writes no task file, makes no commit, and loads nobody's list again.
+	// Lost with Zonewiki's folder, the tasks show their news again, and
+	// nothing else happens. Read once (every user's: a task's History says
+	// who saw it), written when a user looks.
+	seenStore struct {
+		sync.Mutex
+		dir     string                     // the folder by was read from
+		by      map[string]map[string]look // user → task id → their look
+		byTask  map[string]map[string]look // task id → user → the same looks
+		version map[string]int64           // user → their looks since Zonewiki started (keptCounts)
+	}
+	// seenWrite: one write of a user's file at a time.
+	seenWrite sync.Mutex
+	// brought: the tasks a user brought in with an import (apiImport), which
+	// its undo deletes again though others made them, by id; in memory, the
+	// oldest forgotten past broughtMax.
+	brought struct {
+		sync.Mutex
+		by    map[string]string // task id → who imported it
+		order []string
+	}
+	// countsKept: the counts each user was last shown (the Tasks links' and
+	// the list switcher's, by a place's key), for as long as what they are
+	// counted from is what it was: the task files and registries the user
+	// reads (taskFiles.Stamp: a write of Zonewiki's, a change by hand), what
+	// the user has seen (seenVersion), the day (what is due), and the
+	// settings (who is a user). Every page view shows the Tasks links'
+	// counts and every open page asks for them once a minute: counted anew
+	// each time, that is every open task the user sees read and looked
+	// through, for a number that changes with a write.
+	countsKept struct {
+		sync.Mutex
+		of map[string]*userCounts
+	}
+	// tasksSetUp: the wiki whose task files this run set up (setUpTasks), so
+	// its mark may follow Zonewiki's commits; the commit it moves to next,
+	// and the timer that moves it.
+	tasksSetUp struct {
+		sync.Mutex
+		wiki, commit string
+		timer        *time.Timer
+	}
 }
 
 // newWiki: a wiki that keeps nothing yet.
@@ -379,11 +448,19 @@ func newWiki() *Wiki {
 	w.welcomeThrottle = newThrottle()
 	w.authCodes.byHash = map[string]authCode{}
 	w.digestKick = make(chan struct{}, 1)
+
+	w.taskFiles = newTaskStore()
+	w.brought.by = map[string]string{}
+	w.countsKept.of = map[string]*userCounts{}
 	return w
 }
 
 // wk is the wiki this process serves: the one way to a wiki's state for
 // code that isn't handed its wiki yet (Wiki says how that is to change).
 // It is there from the start, so that a command that serves nothing
-// (zonewiki user, zonewiki export) finds one too.
-var wk = newWiki()
+// (zonewiki user, zonewiki export) finds one too. It is assigned in init,
+// not in its declaration: the task store's hooks read wk, and Go doesn't
+// let a variable's initializer reach the variable itself.
+var wk *Wiki
+
+func init() { wk = newWiki() }

@@ -269,13 +269,13 @@ func namedInTasks(name string) bool {
 		owners = append(owners, taskmodel.GroupOwner(g))
 	}
 	for _, o := range owners {
-		for _, l := range taskFiles.ReadLists(o).Lists {
+		for _, l := range wk.taskFiles.ReadLists(o).Lists {
 			if slices.Contains(l.Owners(), name) {
 				return true
 			}
 		}
 	}
-	for _, t := range taskFiles.Every() {
+	for _, t := range wk.taskFiles.Every() {
 		if t.Assignee == name || slices.Contains(t.Followers, name) {
 			return true
 		}

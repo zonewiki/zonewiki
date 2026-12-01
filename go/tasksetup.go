@@ -9,7 +9,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
@@ -24,8 +23,8 @@ import (
 // only what a month's end leaves to file is done (taskFiles.Unfiled).
 func setUpTasks() {
 	checked := tasksChecked()
-	if !checked || taskFiles.Unfiled() {
-		taskFiles.ArchiveOldClosed()
+	if !checked || wk.taskFiles.Unfiled() {
+		wk.taskFiles.ArchiveOldClosed()
 	}
 	ok := true
 	if !checked {
@@ -46,8 +45,8 @@ func fileInGeneral() error {
 	if settings().Users == nil {
 		return nil
 	}
-	taskFiles.Lock()
-	defer taskFiles.Unlock()
+	wk.taskFiles.Lock()
+	defer wk.taskFiles.Unlock()
 	type taskFile struct {
 		path    string
 		tasks   []*Task
@@ -55,7 +54,7 @@ func fileInGeneral() error {
 	}
 	var files []*taskFile
 	moved := 0
-	for _, f := range taskFiles.Files([]Owner{taskmodel.SharedOwner}) {
+	for _, f := range wk.taskFiles.Files([]Owner{taskmodel.SharedOwner}) {
 		tasks, err := taskfiles.ReadStrict(f.Path)
 		if err != nil {
 			return errors.New(f.Path + ": " + err.Error())
@@ -71,11 +70,11 @@ func fileInGeneral() error {
 	if moved == 0 {
 		return nil
 	}
-	shared, err := taskFiles.ReadListsStrict(taskmodel.SharedOwner)
+	shared, err := wk.taskFiles.ReadListsStrict(taskmodel.SharedOwner)
 	if err != nil {
 		return err
 	}
-	taskFiles.Hold()
+	wk.taskFiles.Hold()
 	var written []string
 	for _, f := range files {
 		if f.changed {
@@ -90,13 +89,13 @@ func fileInGeneral() error {
 		if !slices.Contains(shared.Pinned, generalListName) {
 			shared.Pinned, shared.PinsSet = append(shared.Pinned, generalListName), true
 		}
-		path, err := taskFiles.WriteListsOf(taskmodel.SharedOwner, shared)
+		path, err := wk.taskFiles.WriteListsOf(taskmodel.SharedOwner, shared)
 		if err != nil {
 			return err
 		}
 		written = append(written, path...)
 	}
-	written = append(written, taskFiles.FileByListLocked([]Owner{taskmodel.SharedOwner})...)
+	written = append(written, wk.taskFiles.FileByListLocked([]Owner{taskmodel.SharedOwner})...)
 	logf("lists: %d shared tasks without a list are in #%s", moved, generalListName)
 	return commitLists(asker{}, "Put the shared tasks without a list in #"+generalListName, written)
 }
@@ -117,8 +116,8 @@ func tasksCheckedMark(head string) string {
 // and each user's that is there.
 func taskDirs() []string {
 	var dirs []string
-	for _, o := range taskFiles.EveryOwner() {
-		if dir := taskFiles.Dir(o); isDir(dir) {
+	for _, o := range wk.taskFiles.EveryOwner() {
+		if dir := wk.taskFiles.Dir(o); isDir(dir) {
 			if rel, ok := wikiRel(dir); ok {
 				dirs = append(dirs, rel)
 			}
@@ -160,15 +159,6 @@ func tasksChecked() bool {
 	return r.Code == 0 && strings.TrimSpace(r.Stdout) == ""
 }
 
-// tasksSetUp: the wiki whose task files this run set up (setUpTasks), so
-// its mark may follow Zonewiki's commits; the commit it moves to next, and the
-// timer that moves it.
-var tasksSetUp struct {
-	sync.Mutex
-	wiki, commit string
-	timer        *time.Timer
-}
-
 // taskMarkDelay: how long after a commit of task files the mark follows it
 // (once for the commits of a burst).
 var taskMarkDelay = 3 * time.Second
@@ -188,19 +178,22 @@ func noteTaskCommit(changed []string, sha string) {
 	if !touches {
 		return
 	}
-	tasksSetUp.Lock()
-	defer tasksSetUp.Unlock()
+	wk.tasksSetUp.Lock()
+	defer wk.tasksSetUp.Unlock()
 	wiki := cfg.Data
-	if tasksSetUp.wiki != wiki {
+	if wk.tasksSetUp.wiki != wiki {
 		return
 	}
-	tasksSetUp.commit = sha
-	if tasksSetUp.timer == nil {
-		tasksSetUp.timer = time.AfterFunc(taskMarkDelay, func() {
-			tasksSetUp.Lock()
-			tasksSetUp.timer = nil
-			sha, same := tasksSetUp.commit, tasksSetUp.wiki == wiki && cfg.Data == wiki
-			tasksSetUp.Unlock()
+	wk.tasksSetUp.commit = sha
+	if wk.tasksSetUp.timer == nil {
+		// The timer's function runs after this returns, by when wk may be
+		// another wiki (a test's next one): it moves this wiki's mark.
+		wk := wk
+		wk.tasksSetUp.timer = time.AfterFunc(taskMarkDelay, func() {
+			wk.tasksSetUp.Lock()
+			wk.tasksSetUp.timer = nil
+			sha, same := wk.tasksSetUp.commit, wk.tasksSetUp.wiki == wiki && cfg.Data == wiki
+			wk.tasksSetUp.Unlock()
 			if same {
 				writeTasksMark(sha)
 			}
@@ -216,9 +209,9 @@ func markTasksChecked(ok bool) {
 		_ = os.Remove(tasksCheckedPath())
 		return
 	}
-	tasksSetUp.Lock()
-	tasksSetUp.wiki = cfg.Data
-	tasksSetUp.Unlock()
+	wk.tasksSetUp.Lock()
+	wk.tasksSetUp.wiki = cfg.Data
+	wk.tasksSetUp.Unlock()
 	head := ""
 	if cfg.GitEnabled {
 		head = strings.TrimSpace(runGit("rev-parse", "HEAD").Stdout)

@@ -11,27 +11,9 @@ import (
 	"slices"
 	"sort"
 	"strings"
-	"sync"
 	"time"
 	"zonewiki/internal/atomicfile"
 )
-
-// seenStore: when each user last looked at a task that had news for them:
-// .zone/seen/<user>.json, {"<task id>": {"at": "2026-11-15T09:30", "after":
-// "…"}}, out of git as all of Zonewiki's folder is. after names the last entry
-// the task's history had then (lookAfter): a history says its times to the
-// minute, and what happens within the minute of a look, after it, is news. It is the user's state, not the task's: a look
-// writes no task file, makes no commit, and loads nobody's list again.
-// Lost with Zonewiki's folder, the tasks show their news again, and nothing
-// else happens. Read once (every user's: a task's History says who saw it),
-// written when a user looks.
-var seenStore = struct {
-	sync.Mutex
-	dir     string                     // the folder by was read from
-	by      map[string]map[string]look // user → task id → their look
-	byTask  map[string]map[string]look // task id → user → the same looks
-	version map[string]int64           // user → their looks since Zonewiki started (keptCounts)
-}{}
 
 // lookAfter: how a look names the history entry it came after: a few
 // characters that another entry of the task doesn't have.
@@ -70,13 +52,13 @@ func seenPath(user string) string {
 
 // loadSeen reads every user's file, once for a wiki's folder (seenStore
 // locked). A file that can't be read is no looks.
-func loadSeen() {
+func loadSeen(wk *Wiki) {
 	dir := seenDir()
-	if seenStore.by != nil && seenStore.dir == dir {
+	if wk.seenStore.by != nil && wk.seenStore.dir == dir {
 		return
 	}
-	seenStore.dir, seenStore.by, seenStore.version = dir, map[string]map[string]look{}, map[string]int64{}
-	seenStore.byTask = map[string]map[string]look{}
+	wk.seenStore.dir, wk.seenStore.by, wk.seenStore.version = dir, map[string]map[string]look{}, map[string]int64{}
+	wk.seenStore.byTask = map[string]map[string]look{}
 	entries, _ := os.ReadDir(dir)
 	for _, e := range entries {
 		user, isJSON := strings.CutSuffix(e.Name(), ".json")
@@ -89,9 +71,9 @@ func loadSeen() {
 		}
 		seen := map[string]look{}
 		if json.Unmarshal(raw, &seen) == nil {
-			seenStore.by[user] = seen
+			wk.seenStore.by[user] = seen
 			for id, at := range seen {
-				noteSeen(id, user, at)
+				noteSeen(wk, id, user, at)
 			}
 		}
 	}
@@ -99,32 +81,29 @@ func loadSeen() {
 
 // noteSeen: user looked at the task id at that time, in byTask (seenStore
 // locked).
-func noteSeen(id, user string, at look) {
-	if seenStore.byTask[id] == nil {
-		seenStore.byTask[id] = map[string]look{}
+func noteSeen(wk *Wiki, id, user string, at look) {
+	if wk.seenStore.byTask[id] == nil {
+		wk.seenStore.byTask[id] = map[string]look{}
 	}
-	seenStore.byTask[id][user] = at
+	wk.seenStore.byTask[id][user] = at
 }
 
 // seenOf: who looked at the task id and when (a copy), nil when no one did.
-func seenOf(id string) map[string]look {
-	seenStore.Lock()
-	defer seenStore.Unlock()
-	loadSeen()
-	return maps.Clone(seenStore.byTask[id])
+func seenOf(wk *Wiki, id string) map[string]look {
+	wk.seenStore.Lock()
+	defer wk.seenStore.Unlock()
+	loadSeen(wk)
+	return maps.Clone(wk.seenStore.byTask[id])
 }
 
 // seenVersion: a number that is another one after user looked at a task
 // (what their counts are kept by: keptCounts).
 func seenVersion(user string) int64 {
-	seenStore.Lock()
-	defer seenStore.Unlock()
-	loadSeen()
-	return seenStore.version[user]
+	wk.seenStore.Lock()
+	defer wk.seenStore.Unlock()
+	loadSeen(wk)
+	return wk.seenStore.version[user]
 }
-
-// seenWrite: one write of a user's file at a time.
-var seenWrite sync.Mutex
 
 // markSeen: user looked at the task t now. Their file is written; no task
 // is. The look they had before is kept in the new one (look.Before).
@@ -165,38 +144,38 @@ func setLook(user, id string, change func(had look, ok bool) (at look, keep bool
 	if path == "" {
 		return
 	}
-	seenWrite.Lock()
-	defer seenWrite.Unlock()
-	seenStore.Lock()
-	loadSeen()
-	if seenStore.by[user] == nil {
-		seenStore.by[user] = map[string]look{}
+	wk.seenWrite.Lock()
+	defer wk.seenWrite.Unlock()
+	wk.seenStore.Lock()
+	loadSeen(wk)
+	if wk.seenStore.by[user] == nil {
+		wk.seenStore.by[user] = map[string]look{}
 	}
-	had, ok := seenStore.by[user][id]
+	had, ok := wk.seenStore.by[user][id]
 	if at, keep := change(had, ok); keep {
-		seenStore.by[user][id] = at
-		noteSeen(id, user, at)
+		wk.seenStore.by[user][id] = at
+		noteSeen(wk, id, user, at)
 	} else {
-		delete(seenStore.by[user], id)
-		delete(seenStore.byTask[id], user)
+		delete(wk.seenStore.by[user], id)
+		delete(wk.seenStore.byTask[id], user)
 	}
-	seenStore.version[user]++
-	many := len(seenStore.by[user]) > seenKept
-	seenStore.Unlock()
+	wk.seenStore.version[user]++
+	many := len(wk.seenStore.by[user]) > seenKept
+	wk.seenStore.Unlock()
 	var keep map[string]bool
 	if many {
 		keep = canHaveNews(user) // reads the tasks: not under seenStore's lock
 	}
-	seenStore.Lock()
-	seen := seenStore.by[user]
+	wk.seenStore.Lock()
+	seen := wk.seenStore.by[user]
 	for id := range seen {
 		if keep != nil && !keep[id] {
 			delete(seen, id)
-			delete(seenStore.byTask[id], user)
+			delete(wk.seenStore.byTask[id], user)
 		}
 	}
 	text, err := json.MarshalIndent(seen, "", "  ")
-	seenStore.Unlock()
+	wk.seenStore.Unlock()
 	if err == nil {
 		err = atomicfile.WriteOwnerOnly(path, string(text)+"\n")
 	}
@@ -229,11 +208,11 @@ func canHaveNews(user string) map[string]bool {
 // (newsFor) and what the API answers, so the browser's rule and a task's
 // History ("Seen · anna") have them as they always did. A "seen" entry in
 // the task's file (written there by hand or by an import) is none.
-func historyWithSeen(t *Task) []HistoryEntry {
+func historyWithSeen(wk *Wiki, t *Task) []HistoryEntry {
 	if t.Private() {
 		return t.History
 	}
-	seen := seenOf(t.ID)
+	seen := seenOf(wk, t.ID)
 	isSeen := func(e HistoryEntry) bool { return e.Event == "seen" }
 	if len(seen) == 0 && !slices.ContainsFunc(t.History, isSeen) {
 		return t.History

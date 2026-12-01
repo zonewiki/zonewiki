@@ -201,7 +201,7 @@ func TestTheQuestionsOfAPlaceAgreeWithMember(t *testing.T) {
 			if user.Name == taskfiles.Everyone.Name && users {
 				want = []Owner{"", taskmodel.UserOwner(user.Name), "@design", "@dev", "@old", "@ops", "@product"}
 			}
-			if got := taskFiles.Owners(user); !slices.Equal(got, want) {
+			if got := wk.taskFiles.Owners(user); !slices.Equal(got, want) {
 				t.Errorf("users %v, %s: the store reads %q, want %q", users, name, got, want)
 			}
 			// A list and a task are seen by who is in their owner's place, but a visitor.

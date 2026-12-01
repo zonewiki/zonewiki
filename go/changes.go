@@ -525,7 +525,7 @@ func undoOffers(user asker, listed []LogEntry, ct changedTasks) map[string]undoO
 			if latest.files[f] == nil {
 				return false
 			}
-			if owner, ok := taskFiles.FileOwner(f); ok {
+			if owner, ok := wk.taskFiles.FileOwner(f); ok {
 				if mayWriteTasksAt(user, ownerPlace(owner)) != nil {
 					return false
 				}
@@ -575,7 +575,7 @@ func undoOffers(user asker, listed []LogEntry, ct changedTasks) map[string]undoO
 			if len(latest.files[f]) < len(ours) {
 				return false
 			}
-			if _, isTasks := taskFiles.FileOwner(f); !isTasks {
+			if _, isTasks := wk.taskFiles.FileOwner(f); !isTasks {
 				for _, sha := range latest.files[f][:len(ours)] {
 					if !ours[sha] {
 						return false

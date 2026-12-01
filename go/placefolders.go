@@ -94,9 +94,9 @@ func movePlaceFolder(user asker, folder, newFolder, what, doing, whose string, h
 	// and no reader reads between the two folders.
 	var rest, dirs []string
 	var moveErr error
-	taskFiles.Lock()
-	defer taskFiles.Unlock()
-	taskFiles.Hold()
+	wk.taskFiles.Lock()
+	defer wk.taskFiles.Unlock()
+	wk.taskFiles.Hold()
 	_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return nil
@@ -141,7 +141,7 @@ func movePlaceFolder(user asker, folder, newFolder, what, doing, whose string, h
 			}
 		}
 	}
-	taskFiles.Release()
+	wk.taskFiles.Release()
 	if len(rest) > 0 {
 		if err := notCommitted(gitCommit(user.Name, what+": the files in "+newFolder+"/", rest...)); err != nil {
 			return err

@@ -84,7 +84,7 @@ func (d *SearchDoc) taskYear() string {
 	if d.Task.IsOpen() {
 		return ""
 	}
-	return taskFiles.PastYear(d.Task)
+	return wk.taskFiles.PastYear(d.Task)
 }
 
 // same: text as the one string every task with that text shares (a list's
@@ -623,7 +623,7 @@ func (rq *Req) tasksKey() string {
 // included (a cache key).
 func tasksMtimes() string {
 	var b strings.Builder
-	for _, f := range taskFiles.Files(taskFiles.EveryOwner()) {
+	for _, f := range wk.taskFiles.Files(wk.taskFiles.EveryOwner()) {
 		p := f.Path
 		if st, err := os.Stat(p); err == nil {
 			fmt.Fprintf(&b, "%s\x00%d\x00", p, st.ModTime().UnixNano())
@@ -634,10 +634,10 @@ func tasksMtimes() string {
 	// Zonewiki's own writes by their count too: two within one tick of the file
 	// system's clock are two.
 	var every []taskfiles.Place
-	for _, o := range taskFiles.EveryOwner() {
+	for _, o := range wk.taskFiles.EveryOwner() {
 		every = append(every, taskfiles.Place{Owner: o, Every: true})
 	}
-	return b.String() + taskFiles.Word(taskfiles.Everyone, every)
+	return b.String() + wk.taskFiles.Word(taskfiles.Everyone, every)
 }
 
 // taskDocFile: the docs of one task file, as it was when they were made
@@ -669,7 +669,7 @@ func taskSearchDocs() []*SearchDoc {
 	}
 	files := map[string]*taskDocFile{}
 	var open, closed, archived []*SearchDoc
-	for _, f := range taskFiles.Files(taskFiles.EveryOwner()) {
+	for _, f := range wk.taskFiles.Files(wk.taskFiles.EveryOwner()) {
 		st, err := os.Stat(f.Path)
 		if err != nil {
 			forgetArchiveDocs(f.Path)
@@ -2435,7 +2435,7 @@ func (c *indexCache) startFiles() []*textsearch.Index {
 	defer c.mu.Unlock()
 	if !c.started && c.hasFiles() && !c.arranged {
 		c.found = map[string]*textsearch.Index{}
-		owners := taskFiles.EveryOwner()
+		owners := wk.taskFiles.EveryOwner()
 		for _, dir := range groupIndexDirs() {
 			owners = append(owners, taskmodel.GroupOwner(dir))
 		}

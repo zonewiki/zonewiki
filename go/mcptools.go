@@ -557,7 +557,7 @@ func listTags(args jsonObj, base string, user asker) (string, error) {
 			}
 		}
 	}
-	for _, t := range taskFiles.All(user) {
+	for _, t := range wk.taskFiles.All(user) {
 		column := 2
 		if taskStatus(t) == "open" {
 			column = 1
@@ -589,7 +589,7 @@ func mcpListsText(user asker) string {
 		return ""
 	}
 	open := map[string]int{}
-	for _, t := range taskFiles.Open(user) {
+	for _, t := range wk.taskFiles.Open(user) {
 		open[taskList(t, lists)]++
 	}
 	var lines []string

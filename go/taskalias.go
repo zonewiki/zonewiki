@@ -23,7 +23,7 @@ func (a apiTask) MarshalJSON() ([]byte, error) {
 	if settings().Users != nil {
 		// In its history who looked at it (historyWithSeen).
 		t := *a.Task
-		t.History = historyWithSeen(a.Task)
+		t.History = historyWithSeen(wk, a.Task)
 		if len(t.Followers) > 0 {
 			t.Followers = followersSeen(a.Task) // those who see it: the others are told nothing
 		}

@@ -14,7 +14,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/taskmodel"
@@ -161,8 +160,8 @@ func createTask(user asker, data jsonObj, message string) (*Task, error) {
 	if err != nil {
 		return nil, err
 	}
-	taskFiles.Lock()
-	defer taskFiles.Unlock()
+	wk.taskFiles.Lock()
+	defer wk.taskFiles.Unlock()
 	t := newTask()
 	// id: the id its dialog made up, so that the files pasted there before
 	// it was saved are its files (taskUploadPlace). One of Zonewiki's form, that
@@ -177,7 +176,7 @@ func createTask(user asker, data jsonObj, message string) (*Task, error) {
 			return nil, refuse("id must be a new task's id as Zonewiki makes them (a version 4 UUID); leave it out")
 		}
 		_, err = os.Stat(filepath.Join(cfg.Data, filepath.FromSlash(taskFilesDir), id))
-		if taskFiles.IDsLocked()[id] || err == nil && !seesTaskFiles(user, id) {
+		if wk.taskFiles.IDsLocked()[id] || err == nil && !seesTaskFiles(user, id) {
 			return nil, refuseAs(refusedExists, "There is a task with this id already")
 		}
 		t.ID = id
@@ -191,7 +190,7 @@ func createTask(user asker, data jsonObj, message string) (*Task, error) {
 		t.CreatedBy = user.Name // who gave it, when it is someone else's to do
 	}
 	named := logMentions(t, user, "", t.Description)
-	active, err := taskFiles.ReadOpenStrict(user)
+	active, err := wk.taskFiles.ReadOpenStrict(user)
 	if err != nil {
 		return nil, err
 	}
@@ -206,7 +205,7 @@ func createTask(user asker, data jsonObj, message string) (*Task, error) {
 			return nil, err
 		}
 	}
-	if err := taskFiles.WriteOpenLocked(user, active, message); err != nil {
+	if err := wk.taskFiles.WriteOpenLocked(user, active, message); err != nil {
 		return t, err
 	}
 	dropUnsaved(t.ID) // its files, if any were pasted before, are its readers' now
@@ -584,7 +583,7 @@ func followersSeen(t *Task) []string {
 // from the file (the user commands have no running Zonewiki).
 func assignedOpen() map[string]int {
 	n := map[string]int{}
-	for _, t := range taskFiles.OpenOf(taskmodel.SharedOwner) {
+	for _, t := range wk.taskFiles.OpenOf(taskmodel.SharedOwner) {
 		if t.Assignee != "" && t.IsOpen() {
 			n[t.Assignee]++
 		}
@@ -693,7 +692,7 @@ func firstNonEmpty(a, b string) string {
 // closed one, the closed tasks of its file (taskFiles.ReadTaskForWriteLocked):
 // not every closed task of the wiki.
 func findForWriteLocked(user asker, id string) (active, closed []*Task, task *Task, err error) {
-	if active, closed, err = taskFiles.ReadTaskForWriteLocked(user, id); err != nil {
+	if active, closed, err = wk.taskFiles.ReadTaskForWriteLocked(user, id); err != nil {
 		return
 	}
 	for _, t := range slices.Concat(active, closed) {
@@ -721,8 +720,8 @@ func withoutIDs(tasks []*Task, ids map[string]bool) []*Task {
 // reopen) from data as the API takes it; suffix follows the commit message
 // (the MCP tools' summary).
 func updateTask(user asker, id string, data jsonObj, suffix string) (*Task, error) {
-	taskFiles.Lock()
-	defer taskFiles.Unlock()
+	wk.taskFiles.Lock()
+	defer wk.taskFiles.Unlock()
 	return updateTaskLocked(user, id, data, suffix)
 }
 
@@ -862,7 +861,7 @@ func updateTaskLocked(user asker, id string, data jsonObj, suffix string) (*Task
 			msg = "Uncomplete task"
 		}
 	}
-	if err := taskFiles.WriteBothLocked(user, active, closed, msg+suffix); err != nil {
+	if err := wk.taskFiles.WriteBothLocked(user, active, closed, msg+suffix); err != nil {
 		return t, err
 	}
 	tellAssigned(user.Name, before, t)
@@ -897,8 +896,8 @@ func textUnchanged(t *Task, data jsonObj) error {
 
 // toggleNoteCheck ticks or unticks the Nth checkbox of a task's notes.
 func toggleNoteCheck(user asker, id string, idx int) (*Task, error) {
-	taskFiles.Lock()
-	defer taskFiles.Unlock()
+	wk.taskFiles.Lock()
+	defer wk.taskFiles.Unlock()
 	_, _, t, err := findForWriteLocked(user, id)
 	if err != nil {
 		return nil, err
@@ -919,8 +918,8 @@ func addComment(user asker, id string, text string, message string) (*Task, erro
 	if err != nil {
 		return nil, err
 	}
-	taskFiles.Lock()
-	defer taskFiles.Unlock()
+	wk.taskFiles.Lock()
+	defer wk.taskFiles.Unlock()
 	active, closed, t, err := findForWriteLocked(user, id)
 	if err != nil {
 		return nil, err
@@ -928,7 +927,7 @@ func addComment(user asker, id string, text string, message string) (*Task, erro
 	t.Comments = append(cleanCommentList(t.Comments),
 		Comment{ID: newCommentID(), At: now().Format("2006-01-02T15:04"), By: user.Name, Text: s})
 	named := logMentions(t, user, "", s)
-	if err := taskFiles.WriteBothLocked(user, active, closed, message); err != nil {
+	if err := wk.taskFiles.WriteBothLocked(user, active, closed, message); err != nil {
 		return t, err
 	}
 	tellComment(user.Name, t, s, named)
@@ -950,32 +949,23 @@ func taskComment(t *Task, cid string) (int, error) {
 // errNotYours: a task only its maker or an admin deletes.
 var errNotYours = refuseAs(refusedReadOnly, "Only who made a task, or an admin, deletes it")
 
-// brought: the tasks a user brought in with an import (apiImport), which
-// its undo deletes again though others made them, by id; in memory, the
-// oldest forgotten past broughtMax.
-var brought = struct {
-	sync.Mutex
-	by    map[string]string // task id → who imported it
-	order []string
-}{by: map[string]string{}}
-
 const broughtMax = 20000
 
 // noteBrought: user imported the tasks ids.
 func noteBrought(user string, ids []string) {
-	brought.Lock()
-	defer brought.Unlock()
+	wk.brought.Lock()
+	defer wk.brought.Unlock()
 	for _, id := range ids {
-		if _, ok := brought.by[id]; !ok {
-			brought.order = append(brought.order, id)
+		if _, ok := wk.brought.by[id]; !ok {
+			wk.brought.order = append(wk.brought.order, id)
 		}
-		brought.by[id] = user
+		wk.brought.by[id] = user
 	}
-	if over := len(brought.order) - broughtMax; over > 0 {
-		for _, id := range brought.order[:over] {
-			delete(brought.by, id)
+	if over := len(wk.brought.order) - broughtMax; over > 0 {
+		for _, id := range wk.brought.order[:over] {
+			delete(wk.brought.by, id)
 		}
-		brought.order = append([]string(nil), brought.order[over:]...)
+		wk.brought.order = append([]string(nil), wk.brought.order[over:]...)
 	}
 }
 
@@ -989,19 +979,19 @@ func mayDeleteTask(user asker, t *Task) bool {
 	if s.Users == nil || t.Owner.Personal() || t.CreatedBy == user.Name || t.CreatedBy == "" || s.isAdmin(user.Name) {
 		return true
 	}
-	brought.Lock()
-	defer brought.Unlock()
-	return brought.by[t.ID] == user.Name
+	wk.brought.Lock()
+	defer wk.brought.Unlock()
+	return wk.brought.by[t.ID] == user.Name
 }
 
 func deleteTask(user asker, id, message string) error {
-	taskFiles.Lock()
-	defer taskFiles.Unlock()
+	wk.taskFiles.Lock()
+	defer wk.taskFiles.Unlock()
 	return deleteTasksLocked(user, map[string]bool{id: true}, message)
 }
 
 func deleteTasksLocked(user asker, ids map[string]bool, message string) error {
-	active, closed, err := taskFiles.ReadTasksForWriteLocked(user, ids)
+	active, closed, err := wk.taskFiles.ReadTasksForWriteLocked(user, ids)
 	if err != nil {
 		return err
 	}
@@ -1013,7 +1003,7 @@ func deleteTasksLocked(user asker, ids map[string]bool, message string) error {
 			rememberBy(t) // the undo restores it
 		}
 	}
-	return taskFiles.WriteBothLocked(user, withoutIDs(active, ids), withoutIDs(closed, ids), message)
+	return wk.taskFiles.WriteBothLocked(user, withoutIDs(active, ids), withoutIDs(closed, ids), message)
 }
 
 func idSet(ids []string) map[string]bool {
@@ -1046,9 +1036,9 @@ func tagTasks(user asker, ids, add, remove []string, message string) ([]*Task, e
 	if len(set) == 0 || len(addTags) == 0 && len(removeTags) == 0 {
 		return nil, refuse("Give task ids and tags to add or remove")
 	}
-	taskFiles.Lock()
-	defer taskFiles.Unlock()
-	active, closed, err := taskFiles.ReadTasksForWriteLocked(user, set)
+	wk.taskFiles.Lock()
+	defer wk.taskFiles.Unlock()
+	active, closed, err := wk.taskFiles.ReadTasksForWriteLocked(user, set)
 	if err != nil {
 		return nil, err
 	}
@@ -1060,7 +1050,7 @@ func tagTasks(user asker, ids, add, remove []string, message string) ([]*Task, e
 		t.Tags = retag(t.Tags, addTags, removeTags)
 		updated = append(updated, t)
 	}
-	return updated, taskFiles.WriteBothLocked(user, active, closed, message)
+	return updated, wk.taskFiles.WriteBothLocked(user, active, closed, message)
 }
 
 // ---- the manual order ----
@@ -1094,7 +1084,7 @@ type manualOrder struct {
 // active (under the task lock).
 func orderFor(user asker, active []*Task) *manualOrder {
 	o := &manualOrder{user: user, active: active}
-	o.lo, o.hi, o.any = taskFiles.OthersOrderEnds(user)
+	o.lo, o.hi, o.any = wk.taskFiles.OthersOrderEnds(user)
 	return o
 }
 
@@ -1222,7 +1212,7 @@ const (
 // else of them is read here.
 func (o *manualOrder) makeRoom(t *Task, lo float64) float64 {
 	if !o.loaded {
-		o.others, o.loaded = taskFiles.OthersOpenLocked(o.user), true
+		o.others, o.loaded = wk.taskFiles.OthersOpenLocked(o.user), true
 	}
 	var ranked []*Task
 	for _, x := range slices.Concat(o.active, o.others) {
@@ -1268,7 +1258,7 @@ func (o *manualOrder) makeRoom(t *Task, lo float64) float64 {
 		}
 	}
 	if changed {
-		taskFiles.WriteOthersLocked(o.others)
+		wk.taskFiles.WriteOthersLocked(o.others)
 	}
 	// The others' ends are their places now.
 	o.lo, o.hi, o.any = 0, 0, false
@@ -1425,9 +1415,9 @@ func reorderTasks(user asker, ids []string, pos orderPos, message string) ([]*Ta
 	if err := mayWriteTasks(user); err != nil {
 		return nil, err
 	}
-	taskFiles.Lock()
-	defer taskFiles.Unlock()
-	active, err := taskFiles.ReadOpenStrict(user)
+	wk.taskFiles.Lock()
+	defer wk.taskFiles.Unlock()
+	active, err := wk.taskFiles.ReadOpenStrict(user)
 	if err != nil {
 		return nil, err
 	}
@@ -1444,7 +1434,7 @@ func reorderTasks(user asker, ids []string, pos orderPos, message string) ([]*Ta
 			moved = append(moved, t)
 		}
 	}
-	return moved, taskFiles.WriteOpenLocked(user, active, message)
+	return moved, wk.taskFiles.WriteOpenLocked(user, active, message)
 }
 
 // ---- undoing changes of tasks (Changes' Undo, undo_changes) ----
@@ -1485,7 +1475,7 @@ func sameTask(a, b *Task) bool {
 func tasksOfCommit(sha string, files []fileChange) (map[string]*taskUndo, error) {
 	before, after := map[string]*Task{}, map[string]*Task{}
 	read := func(rev, rel string, into map[string]*Task) error {
-		owner, _ := taskFiles.FileOwner(rel)
+		owner, _ := wk.taskFiles.FileOwner(rel)
 		text, ok := gitShow(rev, filepath.Join(cfg.Data, rel))
 		if !ok {
 			return refuseAs(refusedConflict, "Change "+runePrefix(sha, 7)+": its tasks can't be read from the history.")
@@ -1607,7 +1597,7 @@ func taskUndoLocked(user asker, plan []*taskUndo) (*taskUndoWrite, error) {
 	for _, u := range plan {
 		ids[u.id] = true
 	}
-	active, closed, err := taskFiles.ReadTasksForWriteLocked(user, ids)
+	active, closed, err := wk.taskFiles.ReadTasksForWriteLocked(user, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -1625,7 +1615,7 @@ func taskUndoLocked(user asker, plan []*taskUndo) (*taskUndoWrite, error) {
 		cur := current[u.id]
 		if cur == nil && u.left == nil {
 			if every == nil {
-				every = taskFiles.IDsLocked()
+				every = wk.taskFiles.IDsLocked()
 			}
 			if every[strings.ToLower(u.id)] { // there again, where user doesn't see it
 				return nil, refuseAs(refusedConflict, "The task "+u.title()+" was changed again since: undoing would take that along.")

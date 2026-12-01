@@ -110,12 +110,12 @@ func TestTheTaskStoreKeepsEachOwnerWhereItDid(t *testing.T) {
 			settings().Users = nil
 		}
 		for _, owner := range owners {
-			if got, want := taskFiles.Dir(taskmodel.ParseOwner(owner)), wasDir(owner); got != want {
+			if got, want := wk.taskFiles.Dir(taskmodel.ParseOwner(owner)), wasDir(owner); got != want {
 				t.Errorf("users %v, %q: %s, was %s", users, owner, got, want)
 			}
 		}
 		for _, rel := range rels {
-			got, ok := taskFiles.FileOwner(rel)
+			got, ok := wk.taskFiles.FileOwner(rel)
 			if want, wok := wasOwner(rel); got.String() != want || ok != wok {
 				t.Errorf("users %v, %s: %q %v, was %q %v", users, rel, got, ok, want, wok)
 			}

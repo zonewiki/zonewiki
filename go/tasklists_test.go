@@ -16,7 +16,7 @@ import (
 // writeTasks writes owner's open tasks as a file edited by hand has them.
 func writeTasks(t *testing.T, owner Owner, tasks ...*Task) {
 	t.Helper()
-	if err := taskfiles.Write(taskFiles.OpenPath(owner), tasks); err != nil {
+	if err := taskfiles.Write(wk.taskFiles.OpenPath(owner), tasks); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -28,7 +28,7 @@ func oldTask(id, title string, tags ...string) *Task {
 // openByID: the open tasks user sees, by id.
 func openByID(user string) map[string]*Task {
 	out := map[string]*Task{}
-	for _, t := range taskFiles.Open(asUser(user)) {
+	for _, t := range wk.taskFiles.Open(asUser(user)) {
 		out[t.ID] = t
 	}
 	return out
@@ -109,7 +109,7 @@ func TestTaskInAList(t *testing.T) {
 	if milk.List != "shop" || milk.Owner != "" || cake.List != "gifts" || cake.Owner != "alice" || loose.List != "" || loose.Owner != "alice" {
 		t.Fatalf("milk %+v, cake %+v, loose %+v", milk, cake, loose)
 	}
-	if !strings.Contains(fileText(t, taskFiles.PathIn("alice", "gifts", "tasks.json")), "Cake") || strings.Contains(fileText(t, taskFiles.PathIn("", "shop", "tasks.json")), "Cake") {
+	if !strings.Contains(fileText(t, wk.taskFiles.PathIn("alice", "gifts", "tasks.json")), "Cake") || strings.Contains(fileText(t, wk.taskFiles.PathIn("", "shop", "tasks.json")), "Cake") {
 		t.Error("the private list's task isn't in her files")
 	}
 	set := func(id string, kv ...any) error {
@@ -302,7 +302,7 @@ func TestDeleteList(t *testing.T) {
 	if got := openByID("alice")[cake.ID]; got == nil || got.List != "" || got.Owner != "alice" || openByID("bob")[cake.ID] != nil {
 		t.Errorf("cake after the delete: %+v", got)
 	}
-	if !strings.Contains(fileText(t, taskFiles.OpenPath("alice")), "Cake") || strings.Contains(fileText(t, taskFiles.OpenPath("")), "Cake") {
+	if !strings.Contains(fileText(t, wk.taskFiles.OpenPath("alice")), "Cake") || strings.Contains(fileText(t, wk.taskFiles.OpenPath("")), "Cake") {
 		t.Error("cake left her file")
 	}
 	if _, ok := taskLists(asUser("alice"))["wishes"]; ok {
@@ -550,7 +550,7 @@ func TestMyTasks(t *testing.T) {
 	newTestTask(t, "", "Loose", false, "due_date", day)
 	all := func(u string) []string {
 		in, out := mineFilter(asUser(u), taskLists(asUser(u))), []string{}
-		for _, task := range taskFiles.Open(asUser(u)) {
+		for _, task := range wk.taskFiles.Open(asUser(u)) {
 			if in(task) {
 				out = append(out, task.Title)
 			}
@@ -665,8 +665,8 @@ func TestMyTasksSettings(t *testing.T) {
 	if q := mineParams(asUser("bob")); q.Has("view") || q.Has("limit") {
 		t.Errorf("bob has alice's settings: %v", q.m)
 	}
-	if !strings.Contains(fileText(t, taskFiles.ListsPath("alice")), `"mine": {"view": "open", "limit": "5"}`) {
-		t.Errorf("her registry:\n%s", fileText(t, taskFiles.ListsPath("alice")))
+	if !strings.Contains(fileText(t, wk.taskFiles.ListsPath("alice")), `"mine": {"view": "open", "limit": "5"}`) {
+		t.Errorf("her registry:\n%s", fileText(t, wk.taskFiles.ListsPath("alice")))
 	}
 	if err := setMineParams(asUser("alice"), "", map[string]string{"limit": "9"}); err != errEmbedChanged {
 		t.Errorf("a save from an old dialog: %v", err)
@@ -711,7 +711,7 @@ func TestListSettings(t *testing.T) {
 		t.Errorf("a list that isn't there: %v", err)
 	}
 	if !strings.Contains(fileText(t, filepath.Join(cfg.Data, "_tasks", "lists.json")), `{"name": "shop", "keep": "1", "labels": "Catalogue,Shopping"}`) {
-		t.Errorf("the registry:\n%s", fileText(t, taskFiles.ListsPath("")))
+		t.Errorf("the registry:\n%s", fileText(t, wk.taskFiles.ListsPath("")))
 	}
 }
 
@@ -860,7 +860,7 @@ func TestInboxScope(t *testing.T) {
 		t.Errorf("the Inbox's counts %+v", c)
 	}
 	for _, name := range []string{"none", "inbox"} {
-		if err := os.WriteFile(taskFiles.ListsPath(""), []byte(`{"version": 2, "lists": [{"name": "`+name+`"}, {"name": "shop"}]}`), 0o644); err != nil {
+		if err := os.WriteFile(wk.taskFiles.ListsPath(""), []byte(`{"version": 2, "lists": [{"name": "`+name+`"}, {"name": "shop"}]}`), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		lists = taskLists(asker{})
@@ -880,7 +880,7 @@ func TestInbox(t *testing.T) {
 		t.Error("an Inbox owner without users")
 	}
 	loose := newTestTask(t, "", "Loose", false)
-	if loose.List != "" || loose.Owner != "" || !strings.Contains(fileText(t, taskFiles.OpenPath("")), "Loose") {
+	if loose.List != "" || loose.Owner != "" || !strings.Contains(fileText(t, wk.taskFiles.OpenPath("")), "Loose") {
 		t.Errorf("without users: %+v", loose)
 	}
 	withUsers(t, "alice", "bob", "vera")
@@ -913,11 +913,11 @@ func TestInbox(t *testing.T) {
 			t.Errorf("list %v: her capture isn't in her My tasks", list)
 		}
 	}
-	if !strings.Contains(fileText(t, taskFiles.OpenPath("alice")), "Capture a") || strings.Contains(fileText(t, taskFiles.OpenPath("")), "Capture") {
+	if !strings.Contains(fileText(t, wk.taskFiles.OpenPath("alice")), "Capture a") || strings.Contains(fileText(t, wk.taskFiles.OpenPath("")), "Capture") {
 		t.Error("her captures aren't in her files alone")
 	}
 	// No list is made for them, and nothing is pinned.
-	if len(taskLists(asUser("alice"))) != 0 || len(pinnedLists(asUser("alice"), taskLists(asUser("alice")))) != 0 || fileText(t, taskFiles.ListsPath("alice")) != "" {
+	if len(taskLists(asUser("alice"))) != 0 || len(pinnedLists(asUser("alice"), taskLists(asUser("alice")))) != 0 || fileText(t, wk.taskFiles.ListsPath("alice")) != "" {
 		t.Errorf("her lists %v", sortedKeys(taskLists(asUser("alice"))))
 	}
 	// An Inbox task is nobody else's, when made or later; its user's own
@@ -969,10 +969,10 @@ func TestInbox(t *testing.T) {
 // writeRegistry writes owner's lists.json as written by hand.
 func writeRegistry(t *testing.T, owner Owner, text string) {
 	t.Helper()
-	if err := os.MkdirAll(taskFiles.Dir(owner), 0o777); err != nil {
+	if err := os.MkdirAll(wk.taskFiles.Dir(owner), 0o777); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(taskFiles.ListsPath(owner), []byte(text), 0o666); err != nil {
+	if err := os.WriteFile(wk.taskFiles.ListsPath(owner), []byte(text), 0o666); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -982,8 +982,8 @@ func writeRegistry(t *testing.T, owner Owner, text string) {
 func taskFilesText(t *testing.T) string {
 	t.Helper()
 	out := ""
-	for _, o := range taskFiles.EveryOwner() {
-		out += fileText(t, taskFiles.OpenPath(o)) + fileText(t, taskFiles.ClosedPath(o)) + fileText(t, taskFiles.ListsPath(o))
+	for _, o := range wk.taskFiles.EveryOwner() {
+		out += fileText(t, wk.taskFiles.OpenPath(o)) + fileText(t, wk.taskFiles.ClosedPath(o)) + fileText(t, wk.taskFiles.ListsPath(o))
 	}
 	return out
 }
@@ -1016,7 +1016,7 @@ func TestSharedTasksWithoutAListGoToGeneral(t *testing.T) {
 	testWiki(t, nil)
 	writeRegistry(t, "", `{"lists": [{"name": "work"}], "pinned": ["work"]}`)
 	writeTasks(t, "", oldTask("1", "Loose"), inList("work", oldTask("2", "Report"))[0])
-	if err := taskfiles.Write(taskFiles.ClosedPath(""), []*Task{{ID: "3", Title: "Done", ClosedAt: "2026-02-01T10:00:00", CreatedAt: "2026-01-01T10:00:00"}}); err != nil {
+	if err := taskfiles.Write(wk.taskFiles.ClosedPath(""), []*Task{{ID: "3", Title: "Done", ClosedAt: "2026-02-01T10:00:00", CreatedAt: "2026-01-01T10:00:00"}}); err != nil {
 		t.Fatal(err)
 	}
 	// Without users: nothing moves, and no list is made.
@@ -1038,21 +1038,21 @@ func TestSharedTasksWithoutAListGoToGeneral(t *testing.T) {
 		t.Errorf("the tasks: %+v %+v %+v", a["1"], a["2"], a["a1"])
 	}
 	general := ""
-	for _, f := range taskFiles.Files([]Owner{""}) {
-		if filepath.Dir(f.Path) == filepath.Dir(taskFiles.PathIn("", generalListName, "tasks.json")) {
+	for _, f := range wk.taskFiles.Files([]Owner{""}) {
+		if filepath.Dir(f.Path) == filepath.Dir(wk.taskFiles.PathIn("", generalListName, "tasks.json")) {
 			general += fileText(t, f.Path)
 		}
 	}
 	if !strings.Contains(general, `"title": "Done"`) || !strings.Contains(general, `"title": "Loose"`) {
 		t.Errorf("the tasks aren't filed in #general's folder:\n%s", general)
 	}
-	if text := fileText(t, taskFiles.OpenPath("")); strings.Contains(text, "Loose") {
+	if text := fileText(t, wk.taskFiles.OpenPath("")); strings.Contains(text, "Loose") {
 		t.Errorf("the open task is still in no list's file:\n%s", text)
 	}
 	if l, ok := taskLists(asUser("bob"))[generalListName]; !ok || l.Private() || l.LeftOut() {
 		t.Errorf("#general: %+v", l)
 	}
-	if got := taskFiles.ReadLists("").Pinned; !slices.Equal(got, []string{"work", generalListName}) {
+	if got := wk.taskFiles.ReadLists("").Pinned; !slices.Equal(got, []string{"work", generalListName}) {
 		t.Errorf("the shared registry's pins %v", got)
 	}
 	startAgain(t)
@@ -1068,7 +1068,7 @@ func TestSharedTasksWithoutAListGoToGeneral(t *testing.T) {
 	if got := openByID("bob")["9"]; got == nil || got.List != generalListName {
 		t.Errorf("the stray: %+v", got)
 	}
-	if got := taskFiles.ReadLists("").Pinned; !slices.Equal(got, []string{"work"}) {
+	if got := wk.taskFiles.ReadLists("").Pinned; !slices.Equal(got, []string{"work"}) {
 		t.Errorf("#general was pinned again: %v", got)
 	}
 	startAgain(t)
@@ -1081,18 +1081,18 @@ func TestGeneralStopsAtAFileItCantRead(t *testing.T) {
 	testWiki(t, nil)
 	withUsers(t, "alice")
 	writeTasks(t, "", oldTask("1", "Loose"))
-	broken := taskFiles.PathIn("", "work", "tasks.json")
+	broken := wk.taskFiles.PathIn("", "work", "tasks.json")
 	if err := os.MkdirAll(filepath.Dir(broken), 0o777); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(broken, []byte("[ half"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	before := fileText(t, taskFiles.OpenPath(""))
+	before := fileText(t, wk.taskFiles.OpenPath(""))
 	if err := fileInGeneral(); err == nil || !strings.Contains(err.Error(), broken) {
 		t.Errorf("the error: %v", err)
 	}
-	if fileText(t, taskFiles.OpenPath("")) != before || exists(taskFiles.ListsPath("")) {
+	if fileText(t, wk.taskFiles.OpenPath("")) != before || exists(wk.taskFiles.ListsPath("")) {
 		t.Error("something was written")
 	}
 	setUpTasks()
@@ -1106,7 +1106,7 @@ func TestGeneralStopsAtAFileItCantRead(t *testing.T) {
 func TestGeneralInAWikiWithoutARegistry(t *testing.T) {
 	testWiki(t, nil)
 	withUsers(t, "alice")
-	if err := os.MkdirAll(taskFiles.Dir(""), 0o777); err != nil {
+	if err := os.MkdirAll(wk.taskFiles.Dir(""), 0o777); err != nil {
 		t.Fatal(err)
 	}
 	writeTasks(t, "", oldTask("1", "Loose"))
@@ -1116,7 +1116,7 @@ func TestGeneralInAWikiWithoutARegistry(t *testing.T) {
 	if got := openByID("alice")["1"]; got == nil || got.List != generalListName || got.Owner != "" {
 		t.Errorf("the task: %+v", got)
 	}
-	if text := fileText(t, taskFiles.ListsPath("")); strings.Contains(text, "version") || !strings.Contains(text, `"pinned": ["general"]`) {
+	if text := fileText(t, wk.taskFiles.ListsPath("")); strings.Contains(text, "version") || !strings.Contains(text, `"pinned": ["general"]`) {
 		t.Errorf("the registry:\n%s", text)
 	}
 	startAgain(t)
@@ -1146,13 +1146,13 @@ func TestAStartReadsTheArchivesWhenItMust(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Closed years ago: an archive.
-	closedFile := taskFiles.PathIn("", "shop", "closed.json")
+	closedFile := wk.taskFiles.PathIn("", "shop", "closed.json")
 	tasks := taskfiles.ReadLenient(closedFile)
 	tasks[0].ClosedAt = "2001-05-01T10:00:00"
 	if err := taskfiles.Write(closedFile, tasks); err != nil {
 		t.Fatal(err)
 	}
-	archive := taskFiles.PathIn("", "shop", "closed-2001-05.json")
+	archive := wk.taskFiles.PathIn("", "shop", "closed-2001-05.json")
 	start := func() (parsed int64, readArchive bool) {
 		taskfiles.ForgetParsed()
 		before := taskfiles.Parsed()
@@ -1192,7 +1192,7 @@ func TestAStartReadsTheArchivesWhenItMust(t *testing.T) {
 	// Zonewiki's own commit of a task file: the mark follows it.
 	title := jsonObj{}
 	title.Set("title", "Eggs, a dozen")
-	for _, x := range taskFiles.Open(asUser("alice")) {
+	for _, x := range wk.taskFiles.Open(asUser("alice")) {
 		if x.Title == "Eggs" {
 			if _, err := updateTask(asUser("alice"), x.ID, title, ""); err != nil {
 				t.Fatal(err)
@@ -1247,15 +1247,15 @@ func TestTheSearchKeepsRecordsOfTasks(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, f := range []string{taskFiles.PathIn("", "shop", "closed.json"), taskFiles.PathIn("alice", "diary", "closed.json")} {
+	for _, f := range []string{wk.taskFiles.PathIn("", "shop", "closed.json"), wk.taskFiles.PathIn("alice", "diary", "closed.json")} {
 		tasks := taskfiles.ReadLenient(f)
 		tasks[0].ClosedAt = "2001-05-01T10:00:00"
 		if err := taskfiles.Write(f, tasks); err != nil {
 			t.Fatal(err)
 		}
 	}
-	taskFiles.ArchiveOldClosed()
-	archive, herArchive := taskFiles.PathIn("", "shop", "closed-2001-05.json"), taskFiles.PathIn("alice", "diary", "closed-2001-05.json")
+	wk.taskFiles.ArchiveOldClosed()
+	archive, herArchive := wk.taskFiles.PathIn("", "shop", "closed-2001-05.json"), wk.taskFiles.PathIn("alice", "diary", "closed-2001-05.json")
 	if !exists(archive) || !exists(herArchive) {
 		t.Fatal("no archives to test with")
 	}

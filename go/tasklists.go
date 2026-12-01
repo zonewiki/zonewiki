@@ -83,14 +83,14 @@ func listRegistries(user asker) (shared, own *taskfiles.Registry, groups []*task
 	if user.Name == visitor {
 		return &taskfiles.Registry{}, nil, nil
 	}
-	for _, o := range taskFiles.Owners(user) {
+	for _, o := range wk.taskFiles.Owners(user) {
 		switch {
 		case o.Shared():
-			shared = taskFiles.ReadLists(o)
+			shared = wk.taskFiles.ReadLists(o)
 		case o.Personal():
-			own = taskFiles.ReadLists(o)
+			own = wk.taskFiles.ReadLists(o)
 		default:
-			groups = append(groups, taskFiles.ReadLists(o))
+			groups = append(groups, wk.taskFiles.ReadLists(o))
 		}
 	}
 	return shared, own, groups
@@ -136,7 +136,7 @@ func groupListNames() map[string]string {
 		return out
 	}
 	for _, g := range knownGroups(settings()) {
-		for _, l := range taskFiles.ReadLists(taskmodel.GroupOwner(g)).Lists {
+		for _, l := range wk.taskFiles.ReadLists(taskmodel.GroupOwner(g)).Lists {
 			out[l.Name] = g
 		}
 	}
@@ -247,7 +247,7 @@ func pinnedLists(user asker, lists map[string]ListInfo) []ListInfo {
 	}
 	var out []ListInfo
 	seen := map[string]bool{}
-	for _, ref := range taskFiles.ReadLists(owner).Pinned {
+	for _, ref := range wk.taskFiles.ReadLists(owner).Pinned {
 		if l, ok := resolveList(ref, lists); ok && !seen[l.Ref] {
 			seen[l.Ref] = true
 			out = append(out, l)
@@ -339,7 +339,7 @@ func mineRegistry(user asker) *taskfiles.Registry {
 	if lacksPrivate(user) {
 		return &taskfiles.Registry{}
 	}
-	return taskFiles.ReadLists(mineOwner(user))
+	return wk.taskFiles.ReadLists(mineOwner(user))
 }
 
 // mineParams: the params of My tasks (/tasks?mine=1) for user: its own
@@ -351,7 +351,7 @@ func mineParams(user asker) TasksParams {
 	// What mail a user wants was kept here once; it is in their watch file
 	// now (notify.go), and what is left here says nothing.
 	delete(mine, "mail")
-	set := validSettings(mine, mineSettingKeys, taskFiles.ListsPath(mineOwner(user)))
+	set := validSettings(mine, mineSettingKeys, wk.taskFiles.ListsPath(mineOwner(user)))
 	raw := setEmbedArgs("", set)
 	p := parseTasksParams(raw).With("mine", "1")
 	p.src = &embedSrc{-1, raw}
@@ -369,17 +369,17 @@ func setMineParams(user asker, was string, set map[string]string) error {
 	if err != nil {
 		return err
 	}
-	taskFiles.Lock()
-	defer taskFiles.Unlock()
+	wk.taskFiles.Lock()
+	defer wk.taskFiles.Unlock()
 	if mineParams(user).src.raw != was {
 		return errEmbedChanged
 	}
-	reg, err := taskFiles.ReadListsStrict(owner)
+	reg, err := wk.taskFiles.ReadListsStrict(owner)
 	if err != nil {
 		return err
 	}
 	reg.Mine = parseTasksParams(setEmbedArgs(was, set)).m
-	path, err := taskFiles.WriteListsLocked(user, owner, reg)
+	path, err := wk.taskFiles.WriteListsLocked(user, owner, reg)
 	if err != nil {
 		return err
 	}
@@ -393,7 +393,7 @@ func setMineParams(user asker, was string, set map[string]string) error {
 // lists, moves nothing there. Until they rank something it is the lists'
 // order of their tasks.
 func mineOrder(user asker) []string {
-	return mineOrderOf(mineRegistry(user), taskFiles.Open(user), mineFilter(user, taskLists(user)))
+	return mineOrderOf(mineRegistry(user), wk.taskFiles.Open(user), mineFilter(user, taskLists(user)))
 }
 
 // mineOrderOf: My tasks' order as reg keeps it, of the open tasks open,
@@ -477,10 +477,10 @@ func reorderMine(user asker, message string, moves func(order []string) ([]taskM
 	if lacksPrivate(user) {
 		return refuse("This connection wasn't given your private tasks, and the order of My tasks is kept with them")
 	}
-	open, in := taskFiles.Open(user), mineFilter(user, taskLists(user))
-	taskFiles.Lock()
-	defer taskFiles.Unlock()
-	reg, err := taskFiles.ReadListsStrict(owner)
+	open, in := wk.taskFiles.Open(user), mineFilter(user, taskLists(user))
+	wk.taskFiles.Lock()
+	defer wk.taskFiles.Unlock()
+	reg, err := wk.taskFiles.ReadListsStrict(owner)
 	if err != nil {
 		return err
 	}
@@ -490,7 +490,7 @@ func reorderMine(user asker, message string, moves func(order []string) ([]taskM
 		return err
 	}
 	reg.Order, reg.OrderSet = moveIDs(order, made), true
-	path, err := taskFiles.WriteListsLocked(user, owner, reg)
+	path, err := wk.taskFiles.WriteListsLocked(user, owner, reg)
 	if err != nil {
 		return err
 	}
@@ -642,7 +642,7 @@ func regTaken(reg *taskfiles.Registry, name string, except ...string) bool {
 // see it, whichever groups they are in: that a name is taken is all anyone
 // else learns of a group's list.
 func sharedNameTaken(name string, except ...string) bool {
-	if regTaken(taskFiles.ReadLists(taskmodel.SharedOwner), name, except...) {
+	if regTaken(wk.taskFiles.ReadLists(taskmodel.SharedOwner), name, except...) {
 		return true
 	}
 	key := listNameKey(name)
@@ -666,7 +666,7 @@ func commitLists(user asker, message string, paths []string) error {
 		return nil
 	}
 	// The files are written: no reader waits for the commit.
-	taskFiles.Release()
+	wk.taskFiles.Release()
 	return notCommitted(gitCommit(user.Name, message, paths...))
 }
 
@@ -735,13 +735,13 @@ func createListOp(user asker, name string, private, pin bool, group, suffix stri
 	// The pin is kept with the user's own lists: none for an asker those
 	// aren't there for.
 	pin = pin && !lacksPrivate(user)
-	taskFiles.Lock()
-	defer taskFiles.Unlock()
+	wk.taskFiles.Lock()
+	defer wk.taskFiles.Unlock()
 	lists := taskLists(user)
 	if nameTaken(list, lists) {
 		return "", refuseAs(refusedExists, "There is a list #"+list+" already")
 	}
-	reg, err := taskFiles.ReadListsStrict(owner)
+	reg, err := wk.taskFiles.ReadListsStrict(owner)
 	if err != nil {
 		return "", err
 	}
@@ -758,20 +758,20 @@ func createListOp(user asker, name string, private, pin bool, group, suffix stri
 	// list is shared and the wiki has users.
 	pins := reg
 	if pin && pinOwner(user) != owner {
-		if pins, err = taskFiles.ReadListsStrict(pinOwner(user)); err != nil {
+		if pins, err = wk.taskFiles.ReadListsStrict(pinOwner(user)); err != nil {
 			return "", err
 		}
 	}
 	if pin {
 		pins.Pinned = append(pins.Pinned, list)
 	}
-	path, err := taskFiles.WriteListsLocked(user, owner, reg)
+	path, err := wk.taskFiles.WriteListsLocked(user, owner, reg)
 	if err != nil {
 		return "", err
 	}
 	paths := path
 	if pins != reg {
-		if path, err = taskFiles.WriteListsLocked(user, pinOwner(user), pins); err != nil {
+		if path, err = wk.taskFiles.WriteListsLocked(user, pinOwner(user), pins); err != nil {
 			return "", err
 		}
 		paths = append(paths, path...)
@@ -783,7 +783,7 @@ func createListOp(user asker, name string, private, pin bool, group, suffix stri
 // of that name: where a shared task goes that loses its list (with users).
 // Returns the registry's path when it was written, "" when it wasn't.
 func ensureGeneralLocked() (string, error) {
-	reg, err := taskFiles.ReadListsStrict(taskmodel.SharedOwner)
+	reg, err := wk.taskFiles.ReadListsStrict(taskmodel.SharedOwner)
 	if err != nil {
 		return "", err
 	}
@@ -791,11 +791,11 @@ func ensureGeneralLocked() (string, error) {
 		return "", nil
 	}
 	reg.Lists = append(reg.Lists, &taskfiles.List{Name: generalListName, Settings: map[string]string{}})
-	paths, err := taskFiles.WriteListsOf(taskmodel.SharedOwner, reg)
+	paths, err := wk.taskFiles.WriteListsOf(taskmodel.SharedOwner, reg)
 	if err != nil || len(paths) == 0 {
 		return "", err
 	}
-	return taskFiles.ListsPath(taskmodel.SharedOwner), nil
+	return wk.taskFiles.ListsPath(taskmodel.SharedOwner), nil
 }
 
 // renameRefs: a registry's pins with the refs rename changes renamed;
@@ -888,17 +888,17 @@ func renameListOp(user asker, ref, newName, suffix string, check ...func(pages [
 	if nameTaken(name, lists, l.Ref) {
 		return nil, refuseAs(refusedExists, "There is a list #"+name+" already. To make the two one, delete #"+l.Name+" and move its tasks there.")
 	}
-	taskFiles.Lock()
-	defer taskFiles.Unlock()
+	wk.taskFiles.Lock()
+	defer wk.taskFiles.Unlock()
 	// Whose registries name it: a private list only its owner's, a shared
 	// one everyone's.
 	owners := []Owner{l.Owner}
 	if !l.Private() {
-		owners = taskFiles.EveryOwner()
+		owners = wk.taskFiles.EveryOwner()
 	}
 	regs := map[Owner]*taskfiles.Registry{}
 	for _, o := range owners {
-		if regs[o], err = taskFiles.ReadListsStrict(o); err != nil {
+		if regs[o], err = wk.taskFiles.ReadListsStrict(o); err != nil {
 			return nil, err
 		}
 	}
@@ -938,7 +938,7 @@ func renameListOp(user asker, ref, newName, suffix string, check ...func(pages [
 		tasks []*Task
 	}
 	var writes []taskWrite
-	for _, f := range taskFiles.Files(owners) {
+	for _, f := range wk.taskFiles.Files(owners) {
 		tasks, err := taskfiles.ReadStrict(f.Path)
 		if err != nil {
 			return nil, err
@@ -1006,14 +1006,14 @@ func renameListOp(user asker, ref, newName, suffix string, check ...func(pages [
 		if failed != nil {
 			break
 		}
-		taskFiles.Hold()
+		wk.taskFiles.Hold()
 		if failed = taskfiles.Write(w.path, w.tasks); failed == nil {
 			written = append(written, w.path)
 		}
 	}
 	if failed == nil {
 		// The list's tasks say its new name: into the folder of that name.
-		written = append(written, taskFiles.FileByListLocked([]Owner{l.Owner})...)
+		written = append(written, wk.taskFiles.FileByListLocked([]Owner{l.Owner})...)
 	}
 	for _, o := range owners {
 		if failed != nil {
@@ -1026,7 +1026,7 @@ func renameListOp(user asker, ref, newName, suffix string, check ...func(pages [
 			renameRefs(regs[o], renameFor(o))
 		}
 		var path []string
-		path, failed = taskFiles.WriteListsOf(o, regs[o])
+		path, failed = wk.taskFiles.WriteListsOf(o, regs[o])
 		written = append(written, path...)
 	}
 	if len(written) > 0 {
@@ -1088,8 +1088,8 @@ func moveListTasks(user asker, tasks []*Task, from ListInfo, to *ListInfo) int {
 // does, it asks first (askError; confirmed: asked and said yes) when open
 // tasks would be with someone who doesn't see that list.
 func deleteListOp(user asker, ref, to string, share, wontDo, confirmed bool, suffix string) (int, error) {
-	taskFiles.Lock()
-	defer taskFiles.Unlock()
+	wk.taskFiles.Lock()
+	defer wk.taskFiles.Unlock()
 	lists := taskLists(user)
 	l, err := listForManage(user, ref, lists)
 	if err != nil {
@@ -1106,7 +1106,7 @@ func deleteListOp(user asker, ref, to string, share, wontDo, confirmed bool, suf
 		}
 		target = &t
 	}
-	active, closed, err := taskFiles.ReadForWriteLocked(user)
+	active, closed, err := wk.taskFiles.ReadForWriteLocked(user)
 	if err != nil {
 		return 0, err
 	}
@@ -1142,11 +1142,11 @@ func deleteListOp(user asker, ref, to string, share, wontDo, confirmed bool, suf
 	}
 	owners := []Owner{l.Owner}
 	if !l.Private() {
-		owners = taskFiles.EveryOwner()
+		owners = wk.taskFiles.EveryOwner()
 	}
 	regs := map[Owner]*taskfiles.Registry{}
 	for _, o := range owners {
-		if regs[o], err = taskFiles.ReadListsStrict(o); err != nil {
+		if regs[o], err = wk.taskFiles.ReadListsStrict(o); err != nil {
 			return 0, err
 		}
 	}
@@ -1178,13 +1178,13 @@ func deleteListOp(user asker, ref, to string, share, wontDo, confirmed bool, suf
 		if o != l.Owner && !gone {
 			continue
 		}
-		path, err := taskFiles.WriteListsOf(o, regs[o])
+		path, err := wk.taskFiles.WriteListsOf(o, regs[o])
 		if err != nil {
 			return 0, err
 		}
 		paths = append(paths, path...)
 	}
-	if err := taskFiles.WriteBothLocked(user, active, closed, "Delete list #"+l.Name+suffix, nonEmpty(paths)...); err != nil {
+	if err := wk.taskFiles.WriteBothLocked(user, active, closed, "Delete list #"+l.Name+suffix, nonEmpty(paths)...); err != nil {
 		return n, err
 	}
 	listFollowsMoved(l.Owner, l.Name, taskmodel.SharedOwner, "") // nobody follows what is gone
@@ -1203,8 +1203,8 @@ func shareListOp(user asker, ref, group, suffix string) (string, error) {
 	if g != "" {
 		to = taskmodel.GroupOwner(g)
 	}
-	taskFiles.Lock()
-	defer taskFiles.Unlock()
+	wk.taskFiles.Lock()
+	defer wk.taskFiles.Unlock()
 	lists := taskLists(user)
 	l, err := listForWrite(user, ref, lists)
 	if err != nil {
@@ -1213,11 +1213,11 @@ func shareListOp(user asker, ref, group, suffix string) (string, error) {
 	if !l.Private() {
 		return "", refuseAs(refusedUnchanged, "#"+l.Name+" is shared already")
 	}
-	own, err := taskFiles.ReadListsStrict(taskmodel.UserOwner(user.Name))
+	own, err := wk.taskFiles.ReadListsStrict(taskmodel.UserOwner(user.Name))
 	if err != nil {
 		return "", err
 	}
-	shared, err := taskFiles.ReadListsStrict(to)
+	shared, err := wk.taskFiles.ReadListsStrict(to)
 	if err != nil {
 		return "", err
 	}
@@ -1228,7 +1228,7 @@ func shareListOp(user asker, ref, group, suffix string) (string, error) {
 	if sharedNameTaken(l.Name) {
 		return "", refuseAs(refusedExists, "There is a shared list #"+l.Name+" already: rename yours first, or delete it and move its tasks there")
 	}
-	active, closed, err := taskFiles.ReadForWriteLocked(user)
+	active, closed, err := wk.taskFiles.ReadForWriteLocked(user)
 	if err != nil {
 		return "", err
 	}
@@ -1240,7 +1240,7 @@ func shareListOp(user asker, ref, group, suffix string) (string, error) {
 	moveListTasks(user, slices.Concat(active, closed), l, &dest)
 	var paths []string
 	for o, reg := range map[Owner]*taskfiles.Registry{to: shared, taskmodel.UserOwner(user.Name): own} {
-		path, err := taskFiles.WriteListsLocked(user, o, reg)
+		path, err := wk.taskFiles.WriteListsLocked(user, o, reg)
 		if err != nil {
 			return "", err
 		}
@@ -1251,7 +1251,7 @@ func shareListOp(user asker, ref, group, suffix string) (string, error) {
 	if g != "" {
 		msg += " with the group " + g
 	}
-	return l.Name, taskFiles.WriteBothLocked(user, active, closed, msg+suffix, paths...)
+	return l.Name, wk.taskFiles.WriteBothLocked(user, active, closed, msg+suffix, paths...)
 }
 
 // pinListOp pins the list user names ref ("1": last), makes it their first
@@ -1265,14 +1265,14 @@ func pinListOp(user asker, ref, pin string) error {
 	if lacksPrivate(user) {
 		return refuseAs(refusedReadOnly, noPrivateMsg)
 	}
-	taskFiles.Lock()
-	defer taskFiles.Unlock()
+	wk.taskFiles.Lock()
+	defer wk.taskFiles.Unlock()
 	lists := taskLists(user)
 	l, ok := resolveList(ref, lists)
 	if !ok {
 		return refuseAs(refusedNotFound, "No list #"+cleanList(ref))
 	}
-	reg, err := taskFiles.ReadListsStrict(owner)
+	reg, err := wk.taskFiles.ReadListsStrict(owner)
 	if err != nil {
 		return err
 	}
@@ -1293,7 +1293,7 @@ func pinListOp(user asker, ref, pin string) error {
 		return refuse("pin is 0, 1 or first")
 	}
 	reg.PinsSet = true
-	path, err := taskFiles.WriteListsLocked(user, owner, reg)
+	path, err := wk.taskFiles.WriteListsLocked(user, owner, reg)
 	if err != nil {
 		return err
 	}
@@ -1309,8 +1309,8 @@ func pinOrderOp(user asker, refs []string) error {
 	if err := mayWriteTasksAt(user, ownerPlace(owner)); err != nil {
 		return err
 	}
-	taskFiles.Lock()
-	defer taskFiles.Unlock()
+	wk.taskFiles.Lock()
+	defer wk.taskFiles.Unlock()
 	lists := taskLists(user)
 	var was, now []string
 	for _, l := range pinnedLists(user, lists) {
@@ -1329,12 +1329,12 @@ func pinOrderOp(user asker, refs []string) error {
 	if slices.Equal(was, now) {
 		return nil
 	}
-	reg, err := taskFiles.ReadListsStrict(owner)
+	reg, err := wk.taskFiles.ReadListsStrict(owner)
 	if err != nil {
 		return err
 	}
 	reg.Pinned, reg.PinsSet = now, true
-	path, err := taskFiles.WriteListsLocked(user, owner, reg)
+	path, err := wk.taskFiles.WriteListsLocked(user, owner, reg)
 	if err != nil {
 		return err
 	}
@@ -1358,8 +1358,8 @@ func placeWords(owner Owner) string {
 // someone who would no longer see them (askError; confirmed: asked and said
 // yes): they keep their names and count as no one's (assigneeGone).
 func setListPlaceOp(user asker, ref, group string, confirmed bool) error {
-	taskFiles.Lock()
-	defer taskFiles.Unlock()
+	wk.taskFiles.Lock()
+	defer wk.taskFiles.Unlock()
 	l, err := listForManage(user, ref, taskLists(user))
 	if err != nil {
 		return err
@@ -1378,7 +1378,7 @@ func setListPlaceOp(user asker, ref, group string, confirmed bool) error {
 	if to == l.Owner {
 		return refuseAs(refusedUnchanged, "#"+l.Name+" is "+placeWords(to)+"'s already")
 	}
-	active, closed, err := taskFiles.ReadForWriteLocked(user)
+	active, closed, err := wk.taskFiles.ReadForWriteLocked(user)
 	if err != nil {
 		return err
 	}
@@ -1389,11 +1389,11 @@ func setListPlaceOp(user asker, ref, group string, confirmed bool) error {
 				"The tasks keep their names and count as unassigned here, to hand on; in the group again, they are theirs as before. Save again to go on."}
 		}
 	}
-	from, err := taskFiles.ReadListsStrict(l.Owner)
+	from, err := wk.taskFiles.ReadListsStrict(l.Owner)
 	if err != nil {
 		return err
 	}
-	dest, err := taskFiles.ReadListsStrict(to)
+	dest, err := wk.taskFiles.ReadListsStrict(to)
 	if err != nil {
 		return err
 	}
@@ -1408,13 +1408,13 @@ func setListPlaceOp(user asker, ref, group string, confirmed bool) error {
 	var paths []string
 	for _, o := range []Owner{l.Owner, to} {
 		reg := map[Owner]*taskfiles.Registry{l.Owner: from, to: dest}[o]
-		path, err := taskFiles.WriteListsLocked(user, o, reg)
+		path, err := wk.taskFiles.WriteListsLocked(user, o, reg)
 		if err != nil {
 			return err
 		}
 		paths = append(paths, path...)
 	}
-	if err := taskFiles.WriteBothLocked(user, active, closed, "Move list #"+l.Name+" to "+placeWords(to), paths...); err != nil {
+	if err := wk.taskFiles.WriteBothLocked(user, active, closed, "Move list #"+l.Name+" to "+placeWords(to), paths...); err != nil {
 		return err
 	}
 	listFollowsMoved(l.Owner, l.Name, to, l.Name) // followed there too, by who sees it there (listSince asks the task)
@@ -1462,13 +1462,13 @@ func setListSettingsOp(user asker, ref string, set map[string]string) error {
 	if err != nil {
 		return err
 	}
-	taskFiles.Lock()
-	defer taskFiles.Unlock()
+	wk.taskFiles.Lock()
+	defer wk.taskFiles.Unlock()
 	l, err := listForManage(user, ref, taskLists(user))
 	if err != nil {
 		return err
 	}
-	reg, err := taskFiles.ReadListsStrict(l.Owner)
+	reg, err := wk.taskFiles.ReadListsStrict(l.Owner)
 	if err != nil {
 		return err
 	}
@@ -1483,7 +1483,7 @@ func setListSettingsOp(user asker, ref string, set map[string]string) error {
 			entry.Settings[k] = v
 		}
 	}
-	path, err := taskFiles.WriteListsLocked(user, l.Owner, reg)
+	path, err := wk.taskFiles.WriteListsLocked(user, l.Owner, reg)
 	if err != nil {
 		return err
 	}

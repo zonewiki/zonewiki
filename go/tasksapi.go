@@ -110,7 +110,7 @@ func tasksRoutes(mux *http.ServeMux) {
 		// scope shows (queryScope), which is what a task list asks for;
 		// without, all. Updates' are open and closed (viewTasks).
 		user := userOf(r)
-		tasks := taskFiles.Open(user)
+		tasks := wk.taskFiles.Open(user)
 		if scope := queryScope(r); scope != "" {
 			tasks = viewTasks(user, tasks, taskLists(user), func() []*Task { return recentUpdates(wk, user) }, scope)
 		}
@@ -153,7 +153,7 @@ func tasksRoutes(mux *http.ServeMux) {
 		// user sees.
 		q := r.URL.Query()
 		if q.Get("limit") == "" {
-			writeJSON(w, http.StatusOK, apiTasks(taskFiles.ClosedInYear(userOf(r), year)))
+			writeJSON(w, http.StatusOK, apiTasks(wk.taskFiles.ClosedInYear(userOf(r), year)))
 			return nil
 		}
 		limit, err := strconv.Atoi(q.Get("limit"))
@@ -162,7 +162,7 @@ func tasksRoutes(mux *http.ServeMux) {
 		}
 		user := userOf(r)
 		in, filter := scopeFilter(user, queryScope(r), taskLists(user)), parseTaskFilter(q.Get("q"))
-		page, total := taskFiles.ClosedPage(user, year, func(t *Task) bool { return in(t) && filter.matches(t, user) },
+		page, total := wk.taskFiles.ClosedPage(user, year, func(t *Task) bool { return in(t) && filter.matches(t, user) },
 			min(limit, closedPageMax), q.Get("task"))
 		writeJSON(w, http.StatusOK, map[string]any{"tasks": apiTasks(page), "total": total})
 		return nil
@@ -173,7 +173,7 @@ func tasksRoutes(mux *http.ServeMux) {
 	}))
 	mux.HandleFunc("GET /api/tasks/closed-count", tasksRoute(func(w http.ResponseWriter, r *http.Request) error {
 		in := scopeFilter(userOf(r), queryScope(r), taskLists(userOf(r)))
-		n := taskFiles.CountClosedInYear(userOf(r), taskFiles.CurrentYear(), in)
+		n := wk.taskFiles.CountClosedInYear(userOf(r), wk.taskFiles.CurrentYear(), in)
 		writeJSON(w, http.StatusOK, map[string]int{"count": n})
 		return nil
 	}))
@@ -326,7 +326,7 @@ const closedPageMax = 2000
 func yearArg(r *http.Request) (string, error) {
 	year := r.URL.Query().Get("year")
 	if year == "" {
-		year = taskFiles.CurrentYear()
+		year = wk.taskFiles.CurrentYear()
 	}
 	if !yearArgRE.MatchString(year) {
 		return "", refuse("year must be YYYY")
@@ -346,8 +346,8 @@ func apiEditComment(w http.ResponseWriter, r *http.Request) error {
 	if text, err = commentText(text); err != nil {
 		return err
 	}
-	taskFiles.Lock()
-	defer taskFiles.Unlock()
+	wk.taskFiles.Lock()
+	defer wk.taskFiles.Unlock()
 	active, closed, t, err := findForWriteLocked(userOf(r), r.PathValue("id"))
 	if err != nil {
 		return err
@@ -361,7 +361,7 @@ func apiEditComment(w http.ResponseWriter, r *http.Request) error {
 	}
 	rememberBy(t) // the undo sends the old text back
 	t.Comments[i].Text = text
-	if err := taskFiles.WriteBothLocked(userOf(r), active, closed, "Edit task comment"); err != nil {
+	if err := wk.taskFiles.WriteBothLocked(userOf(r), active, closed, "Edit task comment"); err != nil {
 		return err
 	}
 	writeJSON(w, http.StatusOK, apiTask{t})
@@ -369,8 +369,8 @@ func apiEditComment(w http.ResponseWriter, r *http.Request) error {
 }
 
 func apiDeleteComment(w http.ResponseWriter, r *http.Request) error {
-	taskFiles.Lock()
-	defer taskFiles.Unlock()
+	wk.taskFiles.Lock()
+	defer wk.taskFiles.Unlock()
 	active, closed, t, err := findForWriteLocked(userOf(r), r.PathValue("id"))
 	if err != nil {
 		return err
@@ -384,7 +384,7 @@ func apiDeleteComment(w http.ResponseWriter, r *http.Request) error {
 	}
 	rememberBy(t) // the undo sends it back
 	t.Comments = slices.Delete(t.Comments, i, i+1)
-	if err := taskFiles.WriteBothLocked(userOf(r), active, closed, "Delete task comment"); err != nil {
+	if err := wk.taskFiles.WriteBothLocked(userOf(r), active, closed, "Delete task comment"); err != nil {
 		return err
 	}
 	writeJSON(w, http.StatusOK, apiTask{t})
@@ -403,8 +403,8 @@ func apiBatchDelete(w http.ResponseWriter, r *http.Request) error {
 	if len(ids) == 0 {
 		return refuse("Bad Request")
 	}
-	taskFiles.Lock()
-	defer taskFiles.Unlock()
+	wk.taskFiles.Lock()
+	defer wk.taskFiles.Unlock()
 	if err := deleteTasksLocked(userOf(r), idSet(ids), "Delete tasks"); err != nil {
 		return err
 	}
@@ -423,14 +423,14 @@ func apiRestore(w http.ResponseWriter, r *http.Request) error {
 	if !ok || len(snaps) == 0 {
 		return refuse("Bad Request")
 	}
-	taskFiles.Lock()
-	defer taskFiles.Unlock()
+	wk.taskFiles.Lock()
+	defer wk.taskFiles.Unlock()
 	user := userOf(r)
-	active, closed, err := taskFiles.ReadForWriteLocked(user)
+	active, closed, err := wk.taskFiles.ReadForWriteLocked(user)
 	if err != nil {
 		return err
 	}
-	existing := taskFiles.IDsLocked() // every owner's: ids stay unique across the files
+	existing := wk.taskFiles.IDsLocked() // every owner's: ids stay unique across the files
 	restored := []*Task{}
 	lists, general := taskLists(user), false
 	for _, s := range snaps {
@@ -466,7 +466,7 @@ func apiRestore(w http.ResponseWriter, r *http.Request) error {
 			}
 			also = append(also, path)
 		}
-		if err := taskFiles.WriteBothLocked(user, active, closed, "Restore tasks", nonEmpty(also)...); err != nil {
+		if err := wk.taskFiles.WriteBothLocked(user, active, closed, "Restore tasks", nonEmpty(also)...); err != nil {
 			return err
 		}
 	}
@@ -491,7 +491,7 @@ func apiExport(w http.ResponseWriter, r *http.Request) error {
 	// As a reader: what the user sees (a task of a list for some lying in
 	// another folder too), without the write lock, so an export of a
 	// team's years holds up no write while it reads.
-	active, closed, err := taskFiles.ReadAllStrict(userOf(r))
+	active, closed, err := wk.taskFiles.ReadAllStrict(userOf(r))
 	if err != nil {
 		return err
 	}
@@ -553,8 +553,8 @@ func apiImport(w http.ResponseWriter, r *http.Request) error {
 	}
 	// also: tags of the user's own for this import, to find its tasks by.
 	add = taskmodel.CleanTags(append(add, strings.Split(str("also"), ",")...))
-	taskFiles.Lock()
-	defer taskFiles.Unlock()
+	wk.taskFiles.Lock()
+	defer wk.taskFiles.Unlock()
 	lists := taskLists(user)
 	var into *ListInfo
 	intoInbox := isInbox(str("list"), lists)
@@ -566,11 +566,11 @@ func apiImport(w http.ResponseWriter, r *http.Request) error {
 		into = &l
 	}
 	general := false
-	active, closed, err := taskFiles.ReadForWriteLocked(user)
+	active, closed, err := wk.taskFiles.ReadForWriteLocked(user)
 	if err != nil {
 		return err
 	}
-	existing := taskFiles.IDsLocked() // every owner's: ids stay unique across the files
+	existing := wk.taskFiles.IDsLocked() // every owner's: ids stay unique across the files
 	skipped, unassigned, ids := 0, 0, []string{}
 	for _, s := range snaps {
 		snap, _ := jsonobj.As[jsonObj](s)
@@ -640,7 +640,7 @@ func apiImport(w http.ResponseWriter, r *http.Request) error {
 			}
 			also = append(also, path)
 		}
-		if err := taskFiles.WriteBothLocked(user, active, closed, "Import "+strconv.Itoa(len(ids))+" tasks", nonEmpty(also)...); err != nil {
+		if err := wk.taskFiles.WriteBothLocked(user, active, closed, "Import "+strconv.Itoa(len(ids))+" tasks", nonEmpty(also)...); err != nil {
 			return err
 		}
 	}
@@ -680,9 +680,9 @@ func apiBatchComplete(w http.ResponseWriter, r *http.Request) error {
 		return refuse("Bad Request")
 	}
 	set := idSet(ids)
-	taskFiles.Lock()
-	defer taskFiles.Unlock()
-	active, closed, err := taskFiles.ReadTasksForWriteLocked(userOf(r), set)
+	wk.taskFiles.Lock()
+	defer wk.taskFiles.Unlock()
+	active, closed, err := wk.taskFiles.ReadTasksForWriteLocked(userOf(r), set)
 	if err != nil {
 		return err
 	}
@@ -729,7 +729,7 @@ func apiBatchComplete(w http.ResponseWriter, r *http.Request) error {
 	} else if markCompleted {
 		msg = "Complete tasks"
 	}
-	if err := taskFiles.WriteBothLocked(userOf(r), active, closed, msg); err != nil {
+	if err := wk.taskFiles.WriteBothLocked(userOf(r), active, closed, msg); err != nil {
 		return err
 	}
 	writeJSON(w, http.StatusOK, apiTasks(updated))
@@ -768,14 +768,14 @@ func apiReorder(w http.ResponseWriter, r *http.Request) error {
 		w.WriteHeader(http.StatusNoContent)
 		return nil
 	}
-	taskFiles.Lock()
-	defer taskFiles.Unlock()
-	active, err := taskFiles.ReadOpenStrict(userOf(r))
+	wk.taskFiles.Lock()
+	defer wk.taskFiles.Unlock()
+	active, err := wk.taskFiles.ReadOpenStrict(userOf(r))
 	if err != nil {
 		return err
 	}
 	placeTasks(userOf(r), active, placed)
-	if err := taskFiles.WriteOpenLocked(userOf(r), active, "Reorder tasks"); err != nil {
+	if err := wk.taskFiles.WriteOpenLocked(userOf(r), active, "Reorder tasks"); err != nil {
 		return err
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -817,9 +817,9 @@ func apiBatchUpdate(w http.ResponseWriter, r *http.Request) error {
 			named[id] = true
 		}
 	}
-	taskFiles.Lock()
-	defer taskFiles.Unlock()
-	active, closed, err := taskFiles.ReadTasksForWriteLocked(userOf(r), named)
+	wk.taskFiles.Lock()
+	defer wk.taskFiles.Unlock()
+	active, closed, err := wk.taskFiles.ReadTasksForWriteLocked(userOf(r), named)
 	if err != nil {
 		return err
 	}
@@ -853,7 +853,7 @@ func apiBatchUpdate(w http.ResponseWriter, r *http.Request) error {
 		mentioned[t] = append(mentioned[t], who...)
 	}
 	if len(updated) > 0 {
-		if err := taskFiles.WriteBothLocked(userOf(r), active, closed, "Update tasks"); err != nil {
+		if err := wk.taskFiles.WriteBothLocked(userOf(r), active, closed, "Update tasks"); err != nil {
 			return err
 		}
 		tellAssigned(userOf(r).Name, before, updated...)

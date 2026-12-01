@@ -77,8 +77,8 @@ func TestWikiFormatNoted(t *testing.T) {
 	if got := runGit("status", "--porcelain", "--untracked-files=all").Stdout; got != "" {
 		t.Errorf("not committed: %q", got)
 	}
-	if fileText(t, safePath("shop")) != page || fileText(t, taskFiles.ListsPath("")) != reg {
-		t.Errorf("taken over: page %q, registry %q", fileText(t, safePath("shop")), fileText(t, taskFiles.ListsPath("")))
+	if fileText(t, safePath("shop")) != page || fileText(t, wk.taskFiles.ListsPath("")) != reg {
+		t.Errorf("taken over: page %q, registry %q", fileText(t, safePath("shop")), fileText(t, wk.taskFiles.ListsPath("")))
 	}
 	head := runGit("rev-parse", "HEAD").Stdout
 	start()

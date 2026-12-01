@@ -77,10 +77,10 @@ func (rq *Req) recentClosed() []*Task {
 
 func (rq *Req) openTasks() []*Task {
 	if rq == nil {
-		return taskFiles.Open(asker{})
+		return wk.taskFiles.Open(asker{})
 	}
 	if !rq.openRead {
-		rq.open, rq.openRead = taskFiles.Open(rq.user), true
+		rq.open, rq.openRead = wk.taskFiles.Open(rq.user), true
 	}
 	return rq.open
 }

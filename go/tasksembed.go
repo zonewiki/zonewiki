@@ -13,7 +13,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/taskmodel"
 )
@@ -294,7 +293,7 @@ func noListHTML(rq *Req, name string, instance int) string {
 // an embed would have, allSettingKeys). A value that can't be read is left
 // out, the others stay (validSettings).
 func allTasksParams() TasksParams {
-	set := validSettings(taskFiles.ReadLists(taskmodel.SharedOwner).All, allSettingKeys, taskFiles.ListsPath(taskmodel.SharedOwner))
+	set := validSettings(wk.taskFiles.ReadLists(taskmodel.SharedOwner).All, allSettingKeys, wk.taskFiles.ListsPath(taskmodel.SharedOwner))
 	raw := setEmbedArgs("", set)
 	p := parseTasksParams(raw)
 	p.src = &embedSrc{-1, raw}
@@ -312,17 +311,17 @@ func setAllTasksParams(user asker, was string, set map[string]string) error {
 	if err != nil {
 		return err
 	}
-	taskFiles.Lock()
-	defer taskFiles.Unlock()
+	wk.taskFiles.Lock()
+	defer wk.taskFiles.Unlock()
 	if allTasksParams().src.raw != was {
 		return errEmbedChanged
 	}
-	reg, err := taskFiles.ReadListsStrict(taskmodel.SharedOwner)
+	reg, err := wk.taskFiles.ReadListsStrict(taskmodel.SharedOwner)
 	if err != nil {
 		return err
 	}
 	reg.All = parseTasksParams(setEmbedArgs(was, set)).m
-	path, err := taskFiles.WriteListsLocked(user, taskmodel.SharedOwner, reg)
+	path, err := wk.taskFiles.WriteListsLocked(user, taskmodel.SharedOwner, reg)
 	if err != nil {
 		return err
 	}
@@ -593,20 +592,6 @@ func taskCounts(rq *Req) TaskCounts {
 	})
 }
 
-// countsKept: the counts each user was last shown (the Tasks links' and the
-// list switcher's, by a place's key), for as long as what they are counted
-// from is what it was: the task files and registries the user reads
-// (taskFiles.Stamp: a write of Zonewiki's, a change by hand), what the user has
-// seen (seenVersion), the day (what is due), and the settings (who is a
-// user). Every page view shows the Tasks
-// links' counts and every open page asks for them once a minute: counted
-// anew each time, that is every open task the user sees read and looked
-// through, for a number that changes with a write.
-var countsKept = struct {
-	sync.Mutex
-	of map[string]*userCounts
-}{of: map[string]*userCounts{}}
-
 type userCounts struct {
 	stamp, day string
 	set        *Settings
@@ -620,21 +605,21 @@ func (rq *Req) keptCounts(key string, count func() TaskCounts) TaskCounts {
 	// The stamp before the count: a write between the two gives counts kept
 	// under a stamp that is no longer the files', which are then counted anew.
 	stamp, day, set := rq.tasksStamp()+itoa(int(seenVersion(user.Name))), isoDay(today()), settings()
-	countsKept.Lock()
-	kept := countsKept.of[user.Name]
+	wk.countsKept.Lock()
+	kept := wk.countsKept.of[user.Name]
 	if kept == nil || kept.stamp != stamp || kept.day != day || kept.set != set {
 		kept = &userCounts{stamp: stamp, day: day, set: set, counts: map[string]TaskCounts{}}
-		countsKept.of[user.Name] = kept
+		wk.countsKept.of[user.Name] = kept
 	}
 	c, ok := kept.counts[key]
-	countsKept.Unlock()
+	wk.countsKept.Unlock()
 	if ok {
 		return c
 	}
 	c = count()
-	countsKept.Lock()
+	wk.countsKept.Lock()
 	kept.counts[key] = c
-	countsKept.Unlock()
+	wk.countsKept.Unlock()
 	return c
 }
 
@@ -642,10 +627,10 @@ func (rq *Req) keptCounts(key string, count func() TaskCounts) TaskCounts {
 // request.
 func (rq *Req) tasksStamp() string {
 	if rq == nil {
-		return taskFiles.Stamp(asker{})
+		return wk.taskFiles.Stamp(asker{})
 	}
 	if rq.stamp == "" {
-		rq.stamp = taskFiles.Stamp(rq.user) + "."
+		rq.stamp = wk.taskFiles.Stamp(rq.user) + "."
 	}
 	return rq.stamp
 }
