@@ -349,6 +349,5 @@ var processState = []string{
 // longFuncs: today's functions over maxFuncLines lines, each with the
 // lines it may have at most.
 var longFuncs = map[string]int{
-	"changes.go undoOffers":     142,
-	"tasklists.go deleteListOp": 103,
+	"changes.go undoOffers": 142,
 }

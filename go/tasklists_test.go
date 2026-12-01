@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/taskfiles"
+	"zonewiki/internal/taskmodel"
 )
 
 // writeTasks writes owner's open tasks as a file edited by hand has them.
@@ -284,27 +285,7 @@ func TestAListRenamesPlanWritesNothing(t *testing.T) {
 	if err := wk.gitCommit("alice", "Pages that name the list", paths...); err != nil {
 		t.Fatal(err)
 	}
-	// What is on disk, but git's and Zonewiki's own folders, by path.
-	onDisk := func() map[string]string {
-		files := map[string]string{}
-		err := filepath.WalkDir(wk.cfg.Data, func(path string, d os.DirEntry, err error) error {
-			if err != nil {
-				return err
-			}
-			if d.IsDir() && (d.Name() == ".git" || d.Name() == ".zone") {
-				return filepath.SkipDir
-			}
-			if !d.IsDir() {
-				files[path] = fileText(t, path)
-			}
-			return nil
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return files
-	}
-	before, sha := onDisk(), headSHA(t, wk)
+	before, sha := onDisk(t, wk), headSHA(t, wk)
 
 	wk.pagesMu.Lock()
 	defer wk.pagesMu.Unlock()
@@ -338,7 +319,7 @@ func TestAListRenamesPlanWritesNothing(t *testing.T) {
 		t.Errorf("what it will say: %+v", plan.done)
 	}
 	// Nothing is written yet.
-	if after := onDisk(); !maps.Equal(after, before) || headSHA(t, wk) != sha {
+	if after := onDisk(t, wk); !maps.Equal(after, before) || headSHA(t, wk) != sha {
 		t.Error("planning wrote something")
 	}
 	if _, ok := wk.taskLists(alice)["shop"]; !ok || openByID(wk, "alice")[milk.ID].List != "shop" {
@@ -370,6 +351,87 @@ func TestAListRenamesPlanWritesNothing(t *testing.T) {
 	}
 	if wk.isUncommitted(filepath.Join(wk.cfg.Data, "shopping.md")) {
 		t.Error("a page the rename wrote isn't committed")
+	}
+}
+
+// onDisk: what is in the wiki's folder, but git's and Zonewiki's own
+// folders, by path.
+func onDisk(t *testing.T, wk *Wiki) map[string]string {
+	t.Helper()
+	files := map[string]string{}
+	err := filepath.WalkDir(wk.cfg.Data, func(path string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() && (d.Name() == ".git" || d.Name() == ".zone") {
+			return filepath.SkipDir
+		}
+		if !d.IsDir() {
+			files[path] = fileText(t, path)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return files
+}
+
+// A list's delete is worked out before anything is written: where its
+// tasks go, which registries change (its owner's, and a user's who pinned
+// it), the list gone from them. Applying the plan writes it in one commit.
+func TestAListDeletesPlanWritesNothing(t *testing.T) {
+	wk := importWiki(t)
+	mustList(t, wk, "alice", "shop", false)
+	mustList(t, wk, "alice", "market", false)
+	milk := newTestTask(t, wk, "alice", "Milk", false, "list", "shop")
+	if err := wk.pinListOp(asUser("bob"), "shop", "1"); err != nil {
+		t.Fatal(err)
+	}
+	alice := asUser("alice")
+	before, sha := onDisk(t, wk), headSHA(t, wk)
+
+	wk.taskFiles.Lock()
+	if _, _, err := wk.listDeleteAsked(alice, "shop", "shop"); err == nil {
+		t.Error("asked to move its tasks into itself")
+	}
+	l, target, err := wk.listDeleteAsked(alice, "shop", "market")
+	if err != nil || l.Name != "shop" || target == nil || target.Name != "market" {
+		wk.taskFiles.Unlock()
+		t.Fatalf("asked: %+v, %+v, %v", l, target, err)
+	}
+	plan, err := wk.planListDelete(alice, l, target, false, false, false)
+	if err != nil {
+		wk.taskFiles.Unlock()
+		t.Fatal(err)
+	}
+	if plan.moved != 1 || !slices.Equal(plan.writes, []Owner{taskmodel.SharedOwner, taskmodel.UserOwner("bob")}) {
+		t.Errorf("moves %d, writes the registries of %v", plan.moved, plan.writes)
+	}
+	if plan.regs[taskmodel.SharedOwner].Find("shop") != nil || plan.regs[taskmodel.SharedOwner].Find("market") == nil {
+		t.Error("the plan's shared registry still has the list, or lost another")
+	}
+	moved := slices.IndexFunc(plan.active, func(x *Task) bool { return x.ID == milk.ID })
+	if moved < 0 || plan.active[moved].List != "market" {
+		t.Errorf("the task in the plan: %d", moved)
+	}
+	if after := onDisk(t, wk); !maps.Equal(after, before) || headSHA(t, wk) != sha {
+		t.Error("planning the delete wrote something")
+	}
+
+	n, err := wk.applyListDelete(alice, plan, " (test)")
+	wk.taskFiles.Unlock()
+	if err != nil || n != 1 {
+		t.Fatalf("apply: %d, %v", n, err)
+	}
+	if _, ok := wk.taskLists(alice)["shop"]; ok || openByID(wk, "bob")[milk.ID].List != "market" {
+		t.Error("shop is still there, or its task didn't move")
+	}
+	if got := wk.pinnedLists(asUser("bob"), wk.taskLists(asUser("bob"))); len(got) != 0 {
+		t.Errorf("bob still pins it: %v", refsOf(got))
+	}
+	if subject, _ := headCommit(t, wk); subject != "Delete list #shop (test)" {
+		t.Errorf("the delete's commit: %q", subject)
 	}
 }
 

@@ -1166,67 +1166,97 @@ func (wk *Wiki) moveListTasks(user asker, tasks []*Task, from ListInfo, to *List
 func (wk *Wiki) deleteListOp(user asker, ref, to string, share, wontDo, confirmed bool, suffix string) (int, error) {
 	wk.taskFiles.Lock()
 	defer wk.taskFiles.Unlock()
+	l, target, err := wk.listDeleteAsked(user, ref, to)
+	if err != nil {
+		return 0, err
+	}
+	plan, err := wk.planListDelete(user, l, target, share, wontDo, confirmed)
+	if err != nil {
+		return 0, err
+	}
+	return wk.applyListDelete(user, plan, suffix)
+}
+
+// listDeleteAsked: the list user names ref, one they may manage, and the
+// list to names, one they may write (nil: none named), as what user asks
+// to delete, under the task files' lock, which deleteListOp takes first:
+// refused when the two are one.
+func (wk *Wiki) listDeleteAsked(user asker, ref, to string) (ListInfo, *ListInfo, error) {
 	lists := wk.taskLists(user)
 	l, err := wk.listForManage(user, ref, lists)
 	if err != nil {
-		return 0, err
+		return ListInfo{}, nil, err
 	}
 	var target *ListInfo
 	if cleanList(to) != "" {
 		t, err := wk.listForWrite(user, to, lists)
 		if err != nil {
-			return 0, err
+			return ListInfo{}, nil, err
 		}
 		if t.Ref == l.Ref {
-			return 0, refuse("Move its tasks to another list")
+			return ListInfo{}, nil, refuse("Move its tasks to another list")
 		}
 		target = &t
 	}
+	return l, target, nil
+}
+
+// listDeletePlan: what a list's delete will do, worked out under the task
+// files' lock and not yet written (planListDelete): the list; the tasks
+// user writes, the list's moved where they go (and its open ones closed,
+// with wontDo); the registries that name it, the list gone from its
+// owner's and the refs to it from the others'; whose of them change, in
+// the order they are written; and how many tasks moved. Making it writes
+// nothing; applyListDelete does it.
+type listDeletePlan struct {
+	l              ListInfo
+	active, closed []*Task
+	regs           map[Owner]*taskfiles.Registry
+	writes         []Owner
+	moved          int
+}
+
+// planListDelete: what deleting the list l takes, its tasks going to
+// target (nil: none named), read under the task files' lock, which the
+// caller holds until the plan is written: the tasks and the registries,
+// refused where its tasks can't go there (deleteNarrows); then the list
+// taken out of its owner's registry (with general made for its tasks when
+// they go there and there is none), its open tasks closed with wontDo, its
+// tasks moved, and the refs to it dropped. Nothing is written.
+func (wk *Wiki) planListDelete(user asker, l ListInfo, target *ListInfo, share, wontDo, confirmed bool) (*listDeletePlan, error) {
 	active, closed, err := wk.taskFiles.ReadForWriteLocked(user)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
 	has := slices.ContainsFunc(slices.Concat(active, closed), func(t *Task) bool { return t.List == l.Name && t.Owner == l.Owner })
 	switch {
 	case has && !l.Private() && target != nil && target.Private():
-		return 0, errSharedStays
+		return nil, errSharedStays
 	case has && l.Private() && target != nil && !target.Private() && !share:
-		return 0, shareNeeded("The tasks of #" + l.Name)
+		return nil, shareNeeded("The tasks of #" + l.Name)
 	case has && !l.Private() && target == nil && wk.settings().Users != nil && l.Name == generalListName:
-		return 0, refuse("With users a shared task is always in a list: name the list the tasks of #" + l.Name + " go to")
+		return nil, refuse("With users a shared task is always in a list: name the list the tasks of #" + l.Name + " go to")
 	}
 	toGeneral := has && !l.Private() && target == nil && wk.settings().Users != nil
 	if toGeneral {
 		target = &ListInfo{Ref: generalListName, Name: generalListName}
 	}
 	if has && target != nil && !l.Private() && !target.Private() {
-		if lost := wk.taskLosers(l.Owner, target.Owner); len(lost) > 0 {
-			moving, _ := selectTasks(slices.Concat(active, closed), func(t *Task) bool { return t.List == l.Name && t.Owner == l.Owner })
-			if slices.ContainsFunc(moving, func(t *Task) bool { return !wk.mayNarrowTask(user, t) }) {
-				return 0, refuse(namesOr(lost, 3, "") + " would no longer see the tasks of #" + l.Name + ": #" + target.Name +
-					" is for fewer people. Only who made a task, or an admin, moves it there: move them to a list as wide")
-			}
-			if n, names := wk.assignedOutside(moving, target.Owner); n > 0 && !wontDo && !confirmed {
-				who := ", who don't see #"
-				if len(names) == 1 {
-					who = ", who doesn't see #"
-				}
-				return 0, &askError{outsideTasks(n, "of #"+l.Name) + " assigned to " + strings.Join(names, ", ") + who + target.Name + ". " +
-					"The tasks keep their names and count as unassigned there, to hand on; for them again, they are theirs as before. Delete again to go on."}
-			}
+		if err := wk.deleteNarrows(user, l, *target, slices.Concat(active, closed), wontDo, confirmed); err != nil {
+			return nil, err
 		}
 	}
 	owners := []Owner{l.Owner}
 	if !l.Private() {
 		owners = wk.taskFiles.EveryOwner()
 	}
-	regs := map[Owner]*taskfiles.Registry{}
+	plan := &listDeletePlan{l: l, regs: map[Owner]*taskfiles.Registry{}}
 	for _, o := range owners {
-		if regs[o], err = wk.taskFiles.ReadListsStrict(o); err != nil {
-			return 0, err
+		if plan.regs[o], err = wk.taskFiles.ReadListsStrict(o); err != nil {
+			return nil, err
 		}
 	}
-	reg := regs[l.Owner]
+	reg := plan.regs[l.Owner]
 	reg.Lists = slices.DeleteFunc(reg.Lists, func(x *taskfiles.List) bool { return x.Name == l.Name })
 	if toGeneral && reg.Find(generalListName) == nil {
 		reg.Lists = append(reg.Lists, &taskfiles.List{Name: generalListName, Settings: map[string]string{}})
@@ -1241,26 +1271,65 @@ func (wk *Wiki) deleteListOp(user asker, ref, to string, share, wontDo, confirme
 		active = withoutIDs(active, closingIDs)
 		closed = append(closed, closing...)
 	}
-	n := wk.moveListTasks(user, slices.Concat(active, closed), l, target)
-	var paths []string
+	plan.active, plan.closed = active, closed
+	plan.moved = wk.moveListTasks(user, slices.Concat(active, closed), l, target)
 	for _, o := range owners {
-		own := !o.Shared() && regs[o].Find(l.Name) != nil // their own list of the name: the plain name is that one
-		gone := dropRefs(regs[o], func(r string) bool {
+		own := !o.Shared() && plan.regs[o].Find(l.Name) != nil // their own list of the name: the plain name is that one
+		gone := dropRefs(plan.regs[o], func(r string) bool {
 			if l.Private() {
 				return r == l.Name
 			}
 			return r == sharedRef+l.Name || r == l.Name && !own
 		})
-		if o != l.Owner && !gone {
-			continue
+		if o == l.Owner || gone {
+			plan.writes = append(plan.writes, o)
 		}
-		path, err := wk.taskFiles.WriteListsOf(o, regs[o])
+	}
+	return plan, nil
+}
+
+// deleteNarrows: refused when the tasks of the shared list l (of those
+// tasks holds) going to the shared list target would leave someone who
+// sees them now without them, and user may not move one of them there
+// (mayNarrowTask); asked first (askError) when open tasks would be with
+// someone who doesn't see target, unless wontDo closes them or user said
+// yes (confirmed).
+func (wk *Wiki) deleteNarrows(user asker, l, target ListInfo, tasks []*Task, wontDo, confirmed bool) error {
+	lost := wk.taskLosers(l.Owner, target.Owner)
+	if len(lost) == 0 {
+		return nil
+	}
+	moving, _ := selectTasks(tasks, func(t *Task) bool { return t.List == l.Name && t.Owner == l.Owner })
+	if slices.ContainsFunc(moving, func(t *Task) bool { return !wk.mayNarrowTask(user, t) }) {
+		return refuse(namesOr(lost, 3, "") + " would no longer see the tasks of #" + l.Name + ": #" + target.Name +
+			" is for fewer people. Only who made a task, or an admin, moves it there: move them to a list as wide")
+	}
+	if n, names := wk.assignedOutside(moving, target.Owner); n > 0 && !wontDo && !confirmed {
+		who := ", who don't see #"
+		if len(names) == 1 {
+			who = ", who doesn't see #"
+		}
+		return &askError{outsideTasks(n, "of #"+l.Name) + " assigned to " + strings.Join(names, ", ") + who + target.Name + ". " +
+			"The tasks keep their names and count as unassigned there, to hand on; for them again, they are theirs as before. Delete again to go on."}
+	}
+	return nil
+}
+
+// applyListDelete writes what plan says, under the task files' lock the
+// caller still holds: the registries that change, then the tasks, in one
+// commit; then nobody follows the list any more. Returns how many tasks
+// moved.
+func (wk *Wiki) applyListDelete(user asker, plan *listDeletePlan, suffix string) (int, error) {
+	l, n := plan.l, plan.moved
+	var paths []string
+	for _, o := range plan.writes {
+		path, err := wk.taskFiles.WriteListsOf(o, plan.regs[o])
 		if err != nil {
 			return 0, err
 		}
 		paths = append(paths, path...)
 	}
-	if err := wk.taskFiles.WriteBothLocked(user, active, closed, "Delete list #"+l.Name+suffix, nonEmpty(paths)...); err != nil {
+	if err := wk.taskFiles.WriteBothLocked(user, plan.active, plan.closed, "Delete list #"+l.Name+suffix, nonEmpty(paths)...); err != nil {
 		return n, err
 	}
 	wk.listFollowsMoved(l.Owner, l.Name, taskmodel.SharedOwner, "") // nobody follows what is gone
