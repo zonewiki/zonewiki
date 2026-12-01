@@ -510,103 +510,9 @@ func (wk *Wiki) undoOffers(user asker, listed []LogEntry, ct changedTasks) map[s
 		entries[i] = e.whole(wk, user)
 	}
 	latest := wk.latestCommits(undoWindow)
-	// undoable: a commit of the kind an undo takes: pages, uploads and
-	// tasks' files alone, all of them seen, the pages the user's to write
-	// and none moved, the uploads theirs to upload there (mayUndoUpload),
-	// the tasks named, each one they see (or one deleted for good), in
-	// files theirs to write (mayWriteTasksAt, of each file's owner's place).
-	undoable := func(e LogEntry) bool {
-		if e.Hidden > 0 || len(e.Files) == 0 || len(e.Kinds) != len(e.Files) {
-			return false
-		}
-		tasks := false
-		pageKinds := "" // what it did to its pages: an A and a D moved one
-		for i, f := range e.Files {
-			if latest.files[f] == nil {
-				return false
-			}
-			if owner, ok := wk.taskFiles.FileOwner(f); ok {
-				if wk.mayWriteTasksAt(user, wk.ownerPlace(owner)) != nil {
-					return false
-				}
-				tasks = true
-				continue
-			}
-			if wk.mayUndoUpload(user, f) {
-				continue
-			}
-			if slug, isPage := strings.CutSuffix(f, ".md"); !isPage || wk.safePath(slug) == "" || !wk.canWrite(user, slug) {
-				return false
-			}
-			pageKinds += e.Kinds[i : i+1]
-		}
-		if strings.Contains(pageKinds, "A") && strings.Contains(pageKinds, "D") {
-			return false
-		}
-		if tasks && (len(e.Tasks) == 0 || e.MoreTasks > 0) {
-			return false
-		}
-		for _, id := range e.Tasks {
-			if ct.seen[id] == nil && !ct.gone[id] {
-				return false
-			}
-		}
-		return true
-	}
-	// together: nothing but these commits changed their pages since the
-	// oldest of them did, nor the tasks they name: a later commit that
-	// changed one of their task files names none of their tasks, and names
-	// every task it changed.
-	together := func(run []LogEntry) bool {
-		touched := map[string]map[string]bool{} // file → the run's commits that changed it
-		names := map[string]bool{}              // the tasks the run names
-		for _, e := range run {
-			for _, f := range e.Files {
-				if touched[f] == nil {
-					touched[f] = map[string]bool{}
-				}
-				touched[f][e.Sha] = true
-			}
-			for _, id := range e.Tasks {
-				names[id] = true
-			}
-		}
-		for f, ours := range touched {
-			if len(latest.files[f]) < len(ours) {
-				return false
-			}
-			if _, isTasks := wk.taskFiles.FileOwner(f); !isTasks {
-				for _, sha := range latest.files[f][:len(ours)] {
-					if !ours[sha] {
-						return false
-					}
-				}
-				continue
-			}
-			// A task file: other commits change other tasks in it. Those
-			// after the oldest of ours, newest first until it.
-			left := len(ours)
-			for _, sha := range latest.files[f] {
-				if ours[sha] {
-					if left--; left == 0 {
-						break
-					}
-					continue
-				}
-				m := latest.tasks[sha]
-				if len(m.Tasks) == 0 || m.MoreTasks > 0 || slices.ContainsFunc(m.Tasks, func(id string) bool { return names[id] }) {
-					return false
-				}
-			}
-			if left > 0 {
-				return false
-			}
-		}
-		return true
-	}
 	runs := map[string][]LogEntry{} // who and through what → their run of work being read
 	finish := func(key string) {
-		if run := runs[key]; len(run) > 1 && together(run) {
+		if run := runs[key]; len(run) > 1 && wk.undoneTogether(run, latest) {
 			o := offers[run[0].Sha]
 			for _, e := range run {
 				o.Session = append(o.Session, e.Sha)
@@ -622,10 +528,10 @@ func (wk *Wiki) undoOffers(user asker, listed []LogEntry, ct changedTasks) map[s
 		delete(runs, key)
 	}
 	for _, e := range entries {
-		if !undoable(e) {
+		if !wk.undoable(user, e, latest, ct) {
 			continue
 		}
-		if together([]LogEntry{e}) {
+		if wk.undoneTogether([]LogEntry{e}, latest) {
 			offers[e.Sha] = undoOffer{Undo: e.Sha}
 		}
 		if !e.ByAssistant() {
@@ -641,6 +547,102 @@ func (wk *Wiki) undoOffers(user asker, listed []LogEntry, ct changedTasks) map[s
 		finish(key)
 	}
 	return offers
+}
+
+// undoable: e is a commit of the kind an undo takes: pages, uploads and
+// tasks' files alone, all of them seen, the pages the user's to write
+// and none moved, the uploads theirs to upload there (mayUndoUpload),
+// the tasks named, each one they see (or one deleted for good), in
+// files theirs to write (mayWriteTasksAt, of each file's owner's place).
+func (wk *Wiki) undoable(user asker, e LogEntry, latest recentCommits, ct changedTasks) bool {
+	if e.Hidden > 0 || len(e.Files) == 0 || len(e.Kinds) != len(e.Files) {
+		return false
+	}
+	tasks := false
+	pageKinds := "" // what it did to its pages: an A and a D moved one
+	for i, f := range e.Files {
+		if latest.files[f] == nil {
+			return false
+		}
+		if owner, ok := wk.taskFiles.FileOwner(f); ok {
+			if wk.mayWriteTasksAt(user, wk.ownerPlace(owner)) != nil {
+				return false
+			}
+			tasks = true
+			continue
+		}
+		if wk.mayUndoUpload(user, f) {
+			continue
+		}
+		if slug, isPage := strings.CutSuffix(f, ".md"); !isPage || wk.safePath(slug) == "" || !wk.canWrite(user, slug) {
+			return false
+		}
+		pageKinds += e.Kinds[i : i+1]
+	}
+	if strings.Contains(pageKinds, "A") && strings.Contains(pageKinds, "D") {
+		return false
+	}
+	if tasks && (len(e.Tasks) == 0 || e.MoreTasks > 0) {
+		return false
+	}
+	for _, id := range e.Tasks {
+		if ct.seen[id] == nil && !ct.gone[id] {
+			return false
+		}
+	}
+	return true
+}
+
+// undoneTogether: nothing but the commits of run changed their pages since the
+// oldest of them did, nor the tasks they name: a later commit that
+// changed one of their task files names none of their tasks, and names
+// every task it changed.
+func (wk *Wiki) undoneTogether(run []LogEntry, latest recentCommits) bool {
+	touched := map[string]map[string]bool{} // file → the run's commits that changed it
+	names := map[string]bool{}              // the tasks the run names
+	for _, e := range run {
+		for _, f := range e.Files {
+			if touched[f] == nil {
+				touched[f] = map[string]bool{}
+			}
+			touched[f][e.Sha] = true
+		}
+		for _, id := range e.Tasks {
+			names[id] = true
+		}
+	}
+	for f, ours := range touched {
+		if len(latest.files[f]) < len(ours) {
+			return false
+		}
+		if _, isTasks := wk.taskFiles.FileOwner(f); !isTasks {
+			for _, sha := range latest.files[f][:len(ours)] {
+				if !ours[sha] {
+					return false
+				}
+			}
+			continue
+		}
+		// A task file: other commits change other tasks in it. Those
+		// after the oldest of ours, newest first until it.
+		left := len(ours)
+		for _, sha := range latest.files[f] {
+			if ours[sha] {
+				if left--; left == 0 {
+					break
+				}
+				continue
+			}
+			m := latest.tasks[sha]
+			if len(m.Tasks) == 0 || m.MoreTasks > 0 || slices.ContainsFunc(m.Tasks, func(id string) bool { return names[id] }) {
+				return false
+			}
+		}
+		if left > 0 {
+			return false
+		}
+	}
+	return true
 }
 
 // whole: the commit with all its files, as the list of all changes has it

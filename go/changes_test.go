@@ -130,3 +130,40 @@ func TestTaskTrailers(t *testing.T) {
 		t.Errorf("none: %+v", m)
 	}
 }
+
+// Whether commits are undone together is asked of the latest commits
+// alone, with no git: a page changed again since by another commit is
+// not, unless that commit is in the run too; a task file changed since by
+// a commit that names other tasks, and every task it changed, is; one
+// that names a task of the run, or not every task it changed, is not.
+func TestWhatIsUndoneTogether(t *testing.T) {
+	wk := testWiki(t, nil)
+	tasks := "_tasks/tasks.json"
+	latest := recentCommits{
+		files: map[string][]string{"garden.md": {"c3", "c1"}, tasks: {"c4", "c2"}},
+		tasks: map[string]taskMark{"c4": {Tasks: []string{"b"}}, "c2": {Tasks: []string{"a"}}},
+	}
+	commit := func(sha, file string, named ...string) LogEntry {
+		return LogEntry{Sha: sha, Files: []string{file}, taskMark: taskMark{Tasks: named}}
+	}
+	for _, c := range []struct {
+		what   string
+		run    []LogEntry
+		latest recentCommits
+		want   bool
+	}{
+		{"a page changed again since", []LogEntry{commit("c1", "garden.md")}, latest, false},
+		{"a page with the commit that changed it again", []LogEntry{commit("c3", "garden.md"), commit("c1", "garden.md")}, latest, true},
+		{"the page's latest change", []LogEntry{commit("c3", "garden.md")}, latest, true},
+		{"a task file changed since for another task", []LogEntry{commit("c2", tasks, "a")}, latest, true},
+		{"a task file changed since for the same task", []LogEntry{commit("c2", tasks, "a")},
+			recentCommits{files: latest.files, tasks: map[string]taskMark{"c4": {Tasks: []string{"a"}}}}, false},
+		{"a task file changed since by a commit that names not all it changed", []LogEntry{commit("c2", tasks, "a")},
+			recentCommits{files: latest.files, tasks: map[string]taskMark{"c4": {Tasks: []string{"b"}, MoreTasks: 3}}}, false},
+		{"a file the latest commits don't have", []LogEntry{commit("c0", "shed.md")}, latest, false},
+	} {
+		if got := wk.undoneTogether(c.run, c.latest); got != c.want {
+			t.Errorf("%s: %v, want %v", c.what, got, c.want)
+		}
+	}
+}
