@@ -578,7 +578,7 @@ Quick notes: written down now, filed into the wiki later (Move to wiki, Append t
 The user types a title and submits → `POST /api/notes` → the server creates `<YYYY-MM-DD_HH-MM-SS>_<slug>.md` (local time;
 with users in your private folder, `private/<you>/…`, so notes are your own: see `docs/spec/users.md`) with `# Title\n\n` (`createQuicknote`;
 a `/` in the title is a hyphen in the name, so it makes no folder, and a second note of the same name in the same second takes the next second) and returns `{ slug }` → the browser navigates to `/edit/<slug>`.
-The editor opens with the cursor under the title, ready for the body, as for a brand-new page: a page that holds only its `# Title` line (`onlyTitle` in `editPage`, `data-cursor="end"` on the textarea) starts with the cursor at its end; any other page at its start.
+The editor opens with the cursor under the title, ready for the body, as for a brand-new page: a page that holds only its `# Title` line (`onlyTitle` in `editViewOf`, `data-cursor="end"` on the textarea) starts with the cursor at its end; any other page at its start.
 
 ### Note filenames
 

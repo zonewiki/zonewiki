@@ -152,7 +152,7 @@ func (wk *Wiki) spliceIntoPage(content string, idx int, heading, text string) (m
 
 // sectionKeys: a key per section of a page, for its ✎ link, by which a link
 // from a page view loaded before the page changed still finds its section
-// (editPage). The headings are the page's (pageHeadings).
+// (editViewOf). The headings are the page's (pageHeadings).
 func sectionKeys(content string, headings []pageHeading) []string {
 	var keys []string
 	for _, h := range headings {

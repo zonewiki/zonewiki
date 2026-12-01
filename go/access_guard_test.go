@@ -104,7 +104,7 @@ func TestAWriteIsAskedWithWhatItWrites(t *testing.T) {
 		"mcptools.go callMCPTool":       1, // a writing tool, refused before it reads what it is to write
 		"pageops.go renameTagOp":        1, // a tag is in no one list: its rename writes every place's tasks
 		"routes.go apiPagesList":        1, // is Import pages listed: its place is chosen on the form
-		"routes.go tasksPage":           2, // the Tasks page's menu: pins, New list…, Rename tag…, of no one place
+		"routes.go tasksPageViewOf":     2, // the Tasks page's menu: pins, New list…, Rename tag…, of no one place
 		"tasklists.go createListOp":     1, // before the name is checked and the list's owner chosen
 		"tasklists.go listForWrite":     1, // its message, also for a list that isn't there
 		"tasklogic.go newTaskStore":     1, // handed to the task store, which asks it at every write, of several owners' files at once
@@ -317,8 +317,8 @@ func TestAPlacesKindIsNamedInOnePlace(t *testing.T) {
 		"retrieval.go acceptsWhere":             1, // placeName: the place search's in: names
 		"retrieval.go indexCache.placePath":     1, // indexName: where a group's index files are kept
 		"routes.go apiPagesList":                1, // markedAs: the page list's marks
-		"routes.go editPage":                    1, // newFrom: is the offer the one the link made
-		"routes.go viewPage":                    1, // markedAs: the page view's marks
+		"routes.go newPageOfferOf":              1, // newFrom: is the offer the one the link made
+		"routes.go pageViewOf":                  1, // markedAs: the page view's marks
 		"tasklists.go listRenamePlan.scanPages": 1, // listsOwner: whose pages a list's rename rewrites
 		"views.go pageMenu":                     1, // markedAs: the page menu's group, its Share… from it
 	}
@@ -374,14 +374,14 @@ func TestMembershipIsAskedInOnePlace(t *testing.T) {
 		"users.go Settings.memberOf":     1, // the same
 	}
 	names := map[string]int{
-		"imports.go showImport":   1, // Import pages' form: the groups it offers
-		"oauth.go chooseReach":    1, // the groups a connection can be given: a grant keeps their names
-		"private.go shareTargets": 1, // Share…'s dialog names the group a page would go to
-		"routes.go pageRoutes":    1, // New page's form: the groups it offers
-		"routes.go tasksPage":     1, // New list…'s form: the groups it offers
-		"tell.go tellables":       1, // Tell…'s menu names the groups
-		"views.go moduleLinks":    1, // the Groups module's link and its tip
-		"views.go page":           1, // every page's layout: search's Where menu
+		"imports.go showImport":     1, // Import pages' form: the groups it offers
+		"oauth.go chooseReach":      1, // the groups a connection can be given: a grant keeps their names
+		"private.go shareTargets":   1, // Share…'s dialog names the group a page would go to
+		"routes.go pageRoutes":      1, // New page's form: the groups it offers
+		"routes.go tasksPageViewOf": 1, // New list…'s form: the groups it offers
+		"tell.go tellables":         1, // Tell…'s menu names the groups
+		"views.go moduleLinks":      1, // the Groups module's link and its tip
+		"views.go page":             1, // every page's layout: search's Where menu
 	}
 	s := readSource(t)
 	found := s.outside(membershipFile, func(n ast.Node) bool {

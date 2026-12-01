@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"maps"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -1575,5 +1576,30 @@ func TestTheSearchKeepsNothingPerViewer(t *testing.T) {
 		if (n > 0) != (p.name == names[3]) {
 			t.Errorf("the index of %s has %d changes after a new task of %s", p.name, n, names[3])
 		}
+	}
+}
+
+// What /tasks?list= shows is chosen before anything is rendered
+// (listTasksCase): a list by its ref, named as the list has it, with the
+// pages that embed it as its Backlinks; the Inbox for inbox; and a name no
+// list has is missing, current in no place of the switcher, the page
+// titled by the name it gave.
+func TestTasksPageCaseOfAList(t *testing.T) {
+	wk := testWiki(t, map[string]string{"plan": "# Plan\n\n[[tasks: list=team]]\n"})
+	ref := teamList(t, wk, "")
+	rq := newReq(httptest.NewRequest("GET", "/tasks", nil))
+	c := wk.listTasksCase(rq, ref)
+	if c.list == nil || c.list.Name != "team" || c.place != "list:"+c.list.Ref || c.title != "List: team" || c.missing != "" {
+		t.Errorf("a list: list %v place %q title %q missing %q", c.list, c.place, c.title, c.missing)
+	}
+	if len(c.sections) != 1 || c.sections[0].ID != "backlinks" || c.chip == "" {
+		t.Errorf("a list's backlinks: %v", c.sections)
+	}
+	if c := wk.listTasksCase(rq, inboxRef); !c.inbox || c.list != nil || c.place != inboxRef || c.title != "Inbox" || c.crumbs[1].Label != "Inbox" {
+		t.Errorf("the Inbox: %+v", c)
+	}
+	c = wk.listTasksCase(rq, "nosuch")
+	if c.missing != "nosuch" || c.list != nil || c.inbox || c.place != "" || c.title != "List: nosuch" || c.key != "/tasks?list=nosuch" || c.crumbs[1].Label != "nosuch" {
+		t.Errorf("a list that isn't there: %+v", c)
 	}
 }

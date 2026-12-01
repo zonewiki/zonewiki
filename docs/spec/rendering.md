@@ -364,7 +364,7 @@ The live preview pane shows the parsed tldr/tags block (both, at the top of the 
 
 ### The meta row
 
-**`viewPage` is the exception**: it parses frontmatter itself and renders tags plus a tldr toggle in the `page-meta-wrapper` row below the H1 instead — together in `.page-meta-left` (tags pills then the `tldr` label, left-aligned),
+**`pageViewOf` is the exception**: it parses frontmatter itself and renders tags plus a tldr toggle in the `page-meta-wrapper` row below the H1 instead — together in `.page-meta-left` (tags pills then the `tldr` label, left-aligned),
 with "Changed 3 days ago" right-aligned in `.page-meta-right`,
 followed,
 when the file is uncommitted,
