@@ -294,6 +294,41 @@ func TestSemanticEmbeddingFailure(t *testing.T) {
 	}
 }
 
+// What a sync wants embedded: no hash it has a vector for, each other hash
+// once, in the order first wanted, with the text it was wanted with last.
+func TestEmbedTodoWantsWhatHasNoVector(t *testing.T) {
+	todo := &embedTodo{have: map[string][]float32{"a": {1}}, texts: map[string]string{}}
+	todo.want("b", "B")
+	todo.want("a", "A")
+	todo.want("c", "C")
+	todo.want("b", "B again")
+	if !reflect.DeepEqual(todo.order, []string{"b", "c"}) ||
+		!reflect.DeepEqual(todo.texts, map[string]string{"b": "B again", "c": "C"}) {
+		t.Errorf("order %q, texts %q", todo.order, todo.texts)
+	}
+}
+
+// After a failed embedding, a page with a section that has no vector goes
+// back to the index's version, or out when the index had none; a page
+// whose every section has one, old or new, stays as read.
+func TestRetryUnembedded(t *testing.T) {
+	page := func(hashes ...string) *semPage {
+		p := &semPage{}
+		for _, h := range hashes {
+			p.Chunks = append(p.Chunks, [2]string{h, ""})
+		}
+		return p
+	}
+	oldChanged := page("o")
+	done, changed, added := page("had", "got"), page("had", "lost"), page("lost")
+	pages := map[string]*semPage{"done": done, "changed": changed, "added": added}
+	old := map[string]*semPage{"changed": oldChanged}
+	retryUnembedded(pages, old, map[string][]float32{"had": {1}}, map[string][]float32{"got": {1}})
+	if want := map[string]*semPage{"done": done, "changed": oldChanged}; !maps.Equal(pages, want) {
+		t.Errorf("pages %v, want %v", pages, want)
+	}
+}
+
 func TestSemanticRelated(t *testing.T) {
 	wk := testWiki(t, semanticPages)
 	r := newRecorder()

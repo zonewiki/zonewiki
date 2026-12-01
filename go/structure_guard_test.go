@@ -352,7 +352,6 @@ var longFuncs = map[string]int{
 	"changes.go undoOffers":                       142,
 	"configfile.go settingsChange":                101,
 	"digest.go digest.mail":                       103,
-	"embed.go semanticIndex.doSync":               138,
 	"eval.go evalMain":                            101,
 	"gitstore.go commitPaths":                     111,
 	"internal/encoder/encoder.go Model.load":      106,

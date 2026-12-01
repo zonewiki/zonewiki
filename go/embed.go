@@ -673,21 +673,11 @@ func (x *semanticIndex) sync(wk *Wiki) bool {
 	return x.doSync(wk)
 }
 
+// doSync: sync's work, called with syncMu held. It reads the index's state
+// without mu, as only a sync replaces it, and takes mu only to replace it
+// (replaceState).
 func (x *semanticIndex) doSync(wk *Wiki) bool {
-	type file struct {
-		path  string
-		mtime float64
-	}
-	current := map[string]file{}
-	var order []string
-	for _, p := range wk.iterPages() {
-		st, err := os.Stat(p.Path)
-		if err != nil {
-			continue
-		}
-		current[p.Slug] = file{p.Path, mtimeSeconds(st.ModTime())}
-		order = append(order, p.Slug)
-	}
+	current, order := wk.semanticFiles()
 	pages := map[string]*semPage{}
 	for slug, p := range x.pages {
 		if _, ok := current[slug]; ok {
@@ -695,17 +685,69 @@ func (x *semanticIndex) doSync(wk *Wiki) bool {
 		}
 	}
 	changed := len(pages) != len(x.pages)
-	todo := map[string]string{} // hash → text to embed
-	var todoOrder []string
-	want := func(h, text string) {
-		if _, ok := x.vecs[h]; ok {
-			return
-		}
-		if _, ok := todo[h]; !ok {
-			todoOrder = append(todoOrder, h)
-		}
-		todo[h] = text
+	todo := &embedTodo{have: x.vecs, texts: map[string]string{}}
+	if x.readChangedPages(wk, current, order, pages, todo) {
+		changed = true
 	}
+	tasks, taskOrder := x.wantTasks(todo)
+	changed = changed || !maps.Equal(tasks, x.tasks)
+	newVecs := x.embedWanted(todo, pages)
+	if !changed && len(newVecs) == 0 {
+		return false
+	}
+	x.replaceState(pages, tasks, taskOrder, newVecs)
+	return true
+}
+
+// semFile: a page's file as a sync finds it on disk, its path and mtime.
+type semFile struct {
+	path  string
+	mtime float64
+}
+
+// semanticFiles: the wiki's pages that are on disk, by slug, and their
+// slugs in the order iterPages gives them. It touches no index state.
+func (wk *Wiki) semanticFiles() (map[string]semFile, []string) {
+	current := map[string]semFile{}
+	var order []string
+	for _, p := range wk.iterPages() {
+		st, err := os.Stat(p.Path)
+		if err != nil {
+			continue
+		}
+		current[p.Slug] = semFile{p.Path, mtimeSeconds(st.ModTime())}
+		order = append(order, p.Slug)
+	}
+	return current, order
+}
+
+// embedTodo: what a sync has to embed, the text by its hash, and the hashes
+// in the order first wanted. have is the index's vectors as the sync found
+// them: a hash among them is never wanted.
+type embedTodo struct {
+	have  map[string][]float32
+	texts map[string]string
+	order []string
+}
+
+// want asks for text to be embedded under its hash h, unless it has a
+// vector; asked again, the hash keeps its place and takes the later text.
+func (t *embedTodo) want(h, text string) {
+	if _, ok := t.have[h]; ok {
+		return
+	}
+	if _, ok := t.texts[h]; !ok {
+		t.order = append(t.order, h)
+	}
+	t.texts[h] = text
+}
+
+// readChangedPages reads the pages whose file is new or has another mtime
+// than pages has for it, makes each its chunks in pages, and wants the
+// chunks that have no vector. Whether it read any. Called with syncMu
+// held; it reads no index state but through todo.
+func (x *semanticIndex) readChangedPages(wk *Wiki, current map[string]semFile, order []string, pages map[string]*semPage, todo *embedTodo) bool {
+	changed := false
 	for _, slug := range order {
 		f := current[slug]
 		if old := pages[slug]; old != nil && old.Mtime == f.mtime {
@@ -719,14 +761,21 @@ func (x *semanticIndex) doSync(wk *Wiki) bool {
 		title, body := wk.semanticText(content, slug)
 		chunks := wk.semanticChunks(title, body)
 		for _, c := range chunks {
-			want(c[0], strings.TrimSpace(title+"\n"+c[1]))
+			todo.want(c[0], strings.TrimSpace(title+"\n"+c[1]))
 		}
 		pages[slug] = newSemPage(f.mtime, chunks)
 		pages[slug].TaskRefs = taskRefRE.MatchString(content) // of the read its chunks are from
 		changed = true
 	}
-	// A task is known by the hash of its text (its doc has it): a changed
-	// task has a new hash and only that one is read and embedded.
+	return changed
+}
+
+// wantTasks: the tasks as the task store has them now, the hash of each
+// one's text by id and the ids in its order, wanting the texts that have
+// no vector. A task is known by the hash of its text (its doc has it): a
+// changed task has a new hash and only that one is read and embedded.
+// Called with syncMu held.
+func (x *semanticIndex) wantTasks(todo *embedTodo) (map[string]string, []string) {
 	tasks := map[string]string{}
 	var taskOrder []string
 	if x.tasksFn != nil {
@@ -740,17 +789,25 @@ func (x *semanticIndex) doSync(wk *Wiki) bool {
 			tasks[t.id] = t.hash
 			// Its text only when it has no vector yet: a task that didn't
 			// change is not read for this.
-			if _, ok := x.vecs[t.hash]; !ok {
-				if _, ok := todo[t.hash]; !ok {
-					want(t.hash, t.text())
+			if _, ok := todo.have[t.hash]; !ok {
+				if _, ok := todo.texts[t.hash]; !ok {
+					todo.want(t.hash, t.text())
 				}
 			}
 		}
 	}
-	changed = changed || !maps.Equal(tasks, x.tasks)
+	return tasks, taskOrder
+}
+
+// embedWanted embeds what todo wants and says in the log when embedding
+// starts or stops failing (failed). The vectors it made; on a failure,
+// those of the batches done, and pages has the pages whose sections it
+// couldn't embed as the index had them (retryUnembedded). Called with
+// syncMu held.
+func (x *semanticIndex) embedWanted(todo *embedTodo, pages map[string]*semPage) map[string][]float32 {
 	newVecs := map[string][]float32{}
-	if len(todoOrder) > 0 {
-		if err := x.embedAll(todoOrder, todo, newVecs); err == nil {
+	if len(todo.order) > 0 {
+		if err := x.embedAll(todo.order, todo.texts, newVecs); err == nil {
 			if x.failed.Swap(false) {
 				semLog("embedding works again")
 			}
@@ -758,25 +815,37 @@ func (x *semanticIndex) doSync(wk *Wiki) bool {
 			if !x.failed.Swap(true) {
 				semLog("embedding failed, search falls back to keywords: %v", err)
 			}
-			// Pages whose sections couldn't be embedded are retried next time.
-			for slug, p := range pages {
-				for _, c := range p.Chunks {
-					_, had := x.vecs[c[0]]
-					if _, got := newVecs[c[0]]; !had && !got {
-						if old := x.pages[slug]; old != nil {
-							pages[slug] = old
-						} else {
-							delete(pages, slug)
-						}
-						break
-					}
+			retryUnembedded(pages, x.pages, x.vecs, newVecs)
+		}
+	}
+	return newVecs
+}
+
+// retryUnembedded: pages whose sections couldn't be embedded are retried
+// next time. A page in pages with a chunk in neither had (the vectors the
+// index has) nor got (those just made) goes back to the index's, old, or
+// out of pages when the index has none.
+func retryUnembedded(pages, old map[string]*semPage, had, got map[string][]float32) {
+	for slug, p := range pages {
+		for _, c := range p.Chunks {
+			_, inHad := had[c[0]]
+			if _, inGot := got[c[0]]; !inHad && !inGot {
+				if o := old[slug]; o != nil {
+					pages[slug] = o
+				} else {
+					delete(pages, slug)
 				}
+				break
 			}
 		}
 	}
-	if !changed && len(newVecs) == 0 {
-		return false
-	}
+}
+
+// replaceState makes pages and tasks the index's, with the vectors they
+// use of those it had and newVecs, marks it ready and writes the cache.
+// Called with syncMu held; it takes mu for the replacing alone, and
+// writes the cache after it.
+func (x *semanticIndex) replaceState(pages map[string]*semPage, tasks map[string]string, taskOrder []string, newVecs map[string][]float32) {
 	// A task whose embedding failed keeps its hash and is retried next time.
 	used := map[string]bool{}
 	for _, p := range pages {
@@ -809,7 +878,6 @@ func (x *semanticIndex) doSync(wk *Wiki) bool {
 	x.mu.Unlock()
 	x.ready.Store(true)
 	x.saveCache()
-	return true
 }
 
 // embedDocs: the texts' unit vectors, one per text.
