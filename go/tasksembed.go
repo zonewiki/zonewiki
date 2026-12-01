@@ -366,7 +366,7 @@ func (wk *Wiki) setEmbedParamsOp(user asker, slug string, index int, was string,
 	_, _, _, err = wk.changePageOp(user, slug, "Change the task list's settings on", "", func(old string) (string, error) {
 		text, err := setEmbedParams(old, index, was, set)
 		if err == nil && text == old {
-			return "", refuseTextAs(refusedUnchanged, "Nothing to change")
+			return "", refuseAs(refusedUnchanged, msgTaskEmbedNothingToChange)
 		}
 		return text, err
 	})

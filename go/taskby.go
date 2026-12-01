@@ -51,7 +51,7 @@ func (wk *Wiki) mayChangeComment(user asker, c Comment, deleting bool) bool {
 }
 
 // errNotYourComment: what a change to someone else's comment answers (403).
-var errNotYourComment = refuseTextAs(refusedReadOnly, "Only its author changes a comment")
+var errNotYourComment = refuseAs(refusedReadOnly, msgTaskCommentNotYours)
 
 // othersCommentsKept: a write that sends the comments of the task id
 // whole (the undo of a comment's delete or edit) changes only the sender's

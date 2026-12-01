@@ -85,6 +85,7 @@ What each file and folder of the repository is for.
 │   ├── messages.go         # The catalog of the texts an operation refuses with: the type message (a text, a format its values go into), the pass-through text, the texts several areas use; go/messages_guard_test.go holds the calls to it and counts what is left of refuseText
 │   ├── messages_notes.go   # The texts of the notes' refusals (quicknotes.go), message constants alone
 │   ├── messages_people.go  # The texts of the refusals about people: groups (groups.go), signing up (signup.go), the admin's users page (admin.go), message constants alone
+│   ├── messages_tasks.go   # The texts of the tasks' refusals (tasks.go, tasksapi.go, taskby.go, tasksyntax.go, tasksembed.go), message constants alone
 │   ├── views.go            # The page shell, breadcrumb, modules, menus, the settings pages' tabs (settingsTabs), side columns; templates/ (embedded)
 │   ├── pages.go            # The wiki's files: slugs, listing, sharing mode, link graph, renames, the pages that embed a list
 │   ├── markdown.go         # Markdown → HTML on goldmark, with Zonewiki's rules (checkboxes, callouts, heading ids …)

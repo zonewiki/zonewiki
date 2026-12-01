@@ -47,12 +47,8 @@ var refuseTexts = map[string]int{
 	"quicknotes.go":     1,
 	"signup.go":         1,
 	"storage.go":        1,
-	"taskby.go":         1,
 	"tasklists.go":      39,
-	"tasks.go":          47,
-	"tasksapi.go":       16,
-	"tasksembed.go":     1,
-	"tasksyntax.go":     6,
+	"tasks.go":          4,
 	"uploads.go":        1,
 }
 

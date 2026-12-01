@@ -92,11 +92,11 @@ func newListFields(r *http.Request) (name string, private bool, err error) {
 func jsonObject(r *http.Request) (jsonObj, error) {
 	body, err := io.ReadAll(r.Body)
 	if tooLarge(err) {
-		return nil, refuseTextAs(refusedTooLarge, "Too large: at most "+strconv.Itoa(bodyMax>>20)+" MB")
+		return nil, refuseAs(refusedTooLarge, msgTaskBodyTooLarge, bodyMax>>20)
 	}
 	o, ok := jsonobj.Parse(body)
 	if !ok {
-		return nil, refuseText("Request body must be a JSON object")
+		return nil, refuse(msgTaskBodyNotObject)
 	}
 	return o, nil
 }
@@ -193,7 +193,7 @@ func (wk *Wiki) apiClosed(w http.ResponseWriter, r *http.Request) error {
 	}
 	limit, err := strconv.Atoi(q.Get("limit"))
 	if err != nil || limit < 1 {
-		return refuseText("limit must be a number from 1")
+		return refuse(msgTaskLimitInvalid)
 	}
 	user := userOf(r)
 	in, filter := wk.scopeFilter(user, queryScope(r), wk.taskLists(user)), wk.parseTaskFilter(q.Get("q"))
@@ -299,7 +299,7 @@ func (wk *Wiki) apiToggleCheck(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if idx < 0 {
-		return refuseText("idx must not be negative")
+		return refuse(msgTaskIdxNegative)
 	}
 	t, err := wk.toggleNoteCheck(userOf(r), r.PathValue("id"), idx)
 	if err != nil {
@@ -351,7 +351,7 @@ func (wk *Wiki) apiBatchTag(w http.ResponseWriter, r *http.Request) error {
 	var tags [2][]string
 	for i, k := range []string{"add", "remove"} {
 		if _, ok := listField(data, k); !ok {
-			return refuseText("add/remove must be lists of strings")
+			return refuse(msgTaskTagChangesNotLists)
 		}
 		if data.Has(k) {
 			if tags[i], err = asStrList(data[k], k); err != nil {
@@ -379,7 +379,7 @@ func (wk *Wiki) yearArg(r *http.Request) (string, error) {
 		year = wk.taskFiles.CurrentYear()
 	}
 	if !yearArgRE.MatchString(year) {
-		return "", refuseText("year must be YYYY")
+		return "", refuse(msgTaskYearInvalid)
 	}
 	return year, nil
 }
@@ -451,7 +451,7 @@ func (wk *Wiki) apiBatchDelete(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if len(ids) == 0 {
-		return refuseText("Bad Request")
+		return refuse(msgTaskBadRequest)
 	}
 	wk.taskFiles.Lock()
 	defer wk.taskFiles.Unlock()
@@ -471,7 +471,7 @@ func (wk *Wiki) apiRestore(w http.ResponseWriter, r *http.Request) error {
 	}
 	snaps, ok := jsonobj.As[[]json.RawMessage](data["tasks"])
 	if !ok || len(snaps) == 0 {
-		return refuseText("Bad Request")
+		return refuse(msgTaskBadRequest)
 	}
 	wk.taskFiles.Lock()
 	defer wk.taskFiles.Unlock()
@@ -625,7 +625,7 @@ func (wk *Wiki) apiImport(w http.ResponseWriter, r *http.Request) error {
 
 // notExport: the refusal of a file that isn't one of tasks exported from
 // Zonewiki, or holds a task that can't be read.
-func notExport() error { return refuseText("Not a file of tasks exported from Zonewiki") }
+func notExport() error { return refuse(msgTaskNotExport) }
 
 // importAsked: what an import asks, before any lock: the tasks of its file
 // (an export's, or a bare list), at most importMax, and the tags they get
@@ -640,7 +640,7 @@ func importAsked(data jsonObj) (snaps []json.RawMessage, add []string, err error
 		}
 	}
 	if len(snaps) > importMax {
-		return nil, nil, refuseText("Too many tasks: at most " + strconv.Itoa(importMax) + " in one import")
+		return nil, nil, refuse(msgTaskImportTooMany, importMax)
 	}
 	str := func(k string) string { s, _ := jsonobj.As[string](data[k]); return s }
 	add = taskmodel.CleanTags(strings.Split(str("new"), ","))
@@ -670,7 +670,7 @@ func (wk *Wiki) importTargetOf(user asker, ref string) (importTarget, error) {
 	if ref := cleanList(ref); ref != "" && !to.inbox {
 		l, ok := resolveList(ref, to.lists)
 		if !ok || !wk.canWriteList(user, l) {
-			return importTarget{}, refuseText("No list #" + ref)
+			return importTarget{}, refuse(msgTaskNoList, ref)
 		}
 		to.list = &l
 	}
@@ -798,10 +798,10 @@ func (wk *Wiki) apiBatchComplete(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if wontDo && !markCompleted {
-		return refuseText("wont_do closes tasks; it can't come with completed false")
+		return refuse(msgTaskWontDoNotCompleted)
 	}
 	if len(ids) == 0 {
-		return refuseText("Bad Request")
+		return refuse(msgTaskBadRequest)
 	}
 	set := idSet(ids)
 	wk.taskFiles.Lock()
@@ -878,7 +878,7 @@ func (wk *Wiki) apiReorder(w http.ResponseWriter, r *http.Request) error {
 		placed[i].Before, _ = jsonobj.As[string](m["before"])
 	}
 	if !ok || len(placed) == 0 {
-		return refuseText("moves must be a list of {id, after, before}, one for each task moved")
+		return refuse(msgTaskMovesInvalid)
 	}
 	// mine: the order of My tasks, the user's own (reorderMine): no task
 	// is written, and a list's order stays as it is.
@@ -926,12 +926,12 @@ func (wk *Wiki) apiBatchUpdate(w http.ResponseWriter, r *http.Request) error {
 		changes[i] = o
 	}
 	if !valid {
-		return refuseText("tasks must be a list of objects with an id")
+		return refuse(msgTaskBatchNotObjects)
 	}
 	for _, c := range changes {
 		for _, k := range []string{"completed", "wont_do", "skip"} {
 			if c.Has(k) {
-				return refuseText("batch-update changes fields, not status")
+				return refuse(msgTaskBatchNoStatus)
 			}
 		}
 	}
