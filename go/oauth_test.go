@@ -76,6 +76,24 @@ func TestOAuthRedirects(t *testing.T) {
 	}
 }
 
+// The answer's address: the redirect URI's own query kept, the answer
+// set over it, state only when the request had one, iss always.
+func TestOAuthAnswerAt(t *testing.T) {
+	to, _ := url.Parse("http://127.0.0.1:3000/cb?app=x&code=old")
+	got, _ := url.Parse(answerAt(to, "s-1", "https://wiki.example.org", "code", "c-1"))
+	if want := (url.Values{"app": {"x"}, "code": {"c-1"}, "state": {"s-1"}, "iss": {"https://wiki.example.org"}}); got.Host != "127.0.0.1:3000" ||
+		got.Path != "/cb" || !reflect.DeepEqual(got.Query(), want) {
+		t.Errorf("%s", got)
+	}
+	got, _ = url.Parse(answerAt(to, "", "https://wiki.example.org", "error", "access_denied"))
+	if q := got.Query(); q.Has("state") || q.Get("error") != "access_denied" || q.Get("code") != "old" {
+		t.Errorf("without state: %s", got)
+	}
+	if to.RawQuery != "app=x&code=old" {
+		t.Errorf("the redirect URI was changed: %s", to)
+	}
+}
+
 func TestPKCE(t *testing.T) {
 	verifier := strings.Repeat("a", 43)
 	sum := sha256.Sum256([]byte(verifier))

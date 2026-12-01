@@ -384,19 +384,7 @@ func (wk *Wiki) oauthAuthorize(w http.ResponseWriter, r *http.Request) {
 	to, _ := url.Parse(q.RedirectURI)
 	v.Client, v.Host, v.Loopback = q.client.Name, to.Host, loopbackHost(to.Hostname())
 	// answer: the address the client gets its answer at.
-	answer := func(params ...string) string {
-		u := *to
-		vals := u.Query()
-		for i := 0; i+1 < len(params); i += 2 {
-			vals.Set(params[i], params[i+1])
-		}
-		if q.State != "" {
-			vals.Set("state", q.State)
-		}
-		vals.Set("iss", oauthIssuer(s, r))
-		u.RawQuery = vals.Encode()
-		return u.String()
-	}
+	answer := func(params ...string) string { return answerAt(to, q.State, oauthIssuer(s, r), params...) }
 	// What the client got wrong is the client's to hear: the page says so,
 	// with the way back.
 	problem := func(code, text string) {
@@ -461,6 +449,23 @@ func (wk *Wiki) oauthAuthorize(w http.ResponseWriter, r *http.Request) {
 	v.Back, v.Allowed, v.Sees = answer("code", code), true, given.sees()
 	w.Header().Set("Refresh", "0; url="+v.Back)
 	show(http.StatusOK)
+}
+
+// answerAt: the address a client gets its answer at: its redirect URI to,
+// its own query kept, with the answer's params (name, value, …), the
+// request's state when it sent one, and iss, who answers (RFC 9207).
+func answerAt(to *url.URL, state, iss string, params ...string) string {
+	u := *to
+	vals := u.Query()
+	for i := 0; i+1 < len(params); i += 2 {
+		vals.Set(params[i], params[i+1])
+	}
+	if state != "" {
+		vals.Set("state", state)
+	}
+	vals.Set("iss", iss)
+	u.RawQuery = vals.Encode()
+	return u.String()
 }
 
 // resourceIsMCP: the resource a client names (RFC 8707) is this wiki's

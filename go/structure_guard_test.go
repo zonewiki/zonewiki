@@ -352,7 +352,6 @@ var longFuncs = map[string]int{
 	"changes.go undoOffers":                       142,
 	"internal/encoder/encoder.go Model.load":      106,
 	"internal/textsearch/indexfile.go MergeIndex": 117,
-	"oauth.go oauthAuthorize":                     108,
 	"tasklists.go deleteListOp":                   103,
 	"tasklogic.go newsAllIn":                      105,
 	"tasks.go updateTaskLocked":                   115,
