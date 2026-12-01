@@ -352,5 +352,4 @@ var longFuncs = map[string]int{
 	"changes.go undoOffers":     142,
 	"tasklists.go deleteListOp": 103,
 	"tasklogic.go newsAllIn":    105,
-	"tasks.go updateTaskLocked": 115,
 }

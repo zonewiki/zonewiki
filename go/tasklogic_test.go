@@ -441,3 +441,70 @@ func TestNewsCases(t *testing.T) {
 		t.Errorf("%d cases say what all the news is", texts)
 	}
 }
+
+// What a task's update does to its status, and what its commit says, are
+// worked out before it is written: the commit's words follow what was
+// asked (a skip only of an open task), and moving a task between the open
+// and the closed ones writes nothing until the update writes them.
+func TestATasksStatusIsWorkedOutBeforeTheWrite(t *testing.T) {
+	ask := func(text string) jsonObj {
+		data, ok := jsonobj.Parse([]byte(text))
+		if !ok {
+			t.Fatalf("not JSON: %s", text)
+		}
+		return data
+	}
+	for _, c := range []struct {
+		data    string
+		didSkip bool
+		want    string
+	}{
+		{`{"title": "Mow"}`, false, "Update task"},
+		{`{"skip": true}`, true, "Skip task"},
+		{`{"skip": true}`, false, "Update task"},
+		{`{"wont_do": true}`, false, "Close task as won't do"},
+		{`{"wont_do": false}`, false, "Reopen task"},
+		{`{"completed": true}`, false, "Complete task"},
+		{`{"completed": false}`, false, "Uncomplete task"},
+		{`{"wont_do": true, "completed": true}`, false, "Close task as won't do"},
+	} {
+		data := ask(c.data)
+		st, err := statusAsked(data)
+		if err != nil {
+			t.Fatalf("%s: %v", c.data, err)
+		}
+		if got := statusMessage(data, st, c.didSkip); got != c.want {
+			t.Errorf("%s (skipped %v): %q, want %q", c.data, c.didSkip, got, c.want)
+		}
+	}
+	if _, err := statusAsked(ask(`{"completed": "maybe"}`)); err == nil {
+		t.Error("a status that is no yes or no was taken")
+	}
+
+	wk := testWiki(t, nil)
+	mow := newTestTask(t, wk, "", "Mow", false)
+	path := wk.taskFiles.OpenPath("")
+	before := fileText(t, path)
+	wk.taskFiles.Lock()
+	defer wk.taskFiles.Unlock()
+	active, closed, task, err := wk.findForWriteLocked(asker{}, mow.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := ask(`{"completed": true}`)
+	st, _ := statusAsked(done)
+	active, closed = wk.moveStatus(asker{}, task, done, st, active, closed)
+	has := func(tasks []*Task) bool { return slices.Contains(tasks, task) }
+	if task.IsOpen() || has(active) || !has(closed) {
+		t.Errorf("completed: open %v, in the open tasks %v, in the closed %v", task.IsOpen(), has(active), has(closed))
+	}
+	if fileText(t, path) != before {
+		t.Error("moving the task wrote it")
+	}
+	again := ask(`{"completed": false}`)
+	st, _ = statusAsked(again)
+	active, closed = wk.moveStatus(asker{}, task, again, st, active, closed)
+	if !task.IsOpen() || !has(active) || has(closed) {
+		t.Errorf("reopened: open %v, in the open tasks %v, in the closed %v", task.IsOpen(), has(active), has(closed))
+	}
+}

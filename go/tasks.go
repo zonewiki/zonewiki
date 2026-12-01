@@ -753,15 +753,17 @@ func (wk *Wiki) sentBack(user asker, t *Task, data jsonObj) {
 	}
 }
 
+// updateTaskLocked: updateTask under the task files' lock, which the caller
+// holds: what is asked is read (the status, the position), the task found,
+// a look at it noted or taken back (applySeen), its fields changed, its
+// status moved (moveStatus) and its place in the order; then it is written
+// in a commit that says what changed (statusMessage), and who it was given
+// to and who it names are told.
 func (wk *Wiki) updateTaskLocked(user asker, id string, data jsonObj, suffix string) (*Task, error) {
-	var status [3]bool
-	for i, k := range []string{"skip", "wont_do", "completed"} {
-		var err error
-		if status[i], err = boolField(data, k); err != nil {
-			return nil, err
-		}
+	st, err := statusAsked(data)
+	if err != nil {
+		return nil, err
 	}
-	skip, wontDo, done := status[0], status[1], status[2]
 	pos, positioned, err := positionField(data)
 	if err != nil {
 		return nil, err
@@ -771,13 +773,58 @@ func (wk *Wiki) updateTaskLocked(user asker, id string, data jsonObj, suffix str
 		return nil, err
 	}
 	before := assignedBefore{t.ID: t.Assignee}
-	// seen: the user opened a task that has news for them (the browser says
-	// so: markSeen in js/taskdata.js). Noted once, so it is no longer new to
-	// them, and whoever gave it reads in its History that it arrived. For any
-	// other task it says nothing.
-	seen, err := boolField(data, "seen")
+	if err := wk.applySeen(user, t, data); err != nil {
+		return nil, err
+	}
+	named, err := wk.changeTaskFields(user, t, data)
 	if err != nil {
 		return nil, err
+	}
+	didSkip := st.skip && t.IsOpen()
+	active, closed = wk.moveStatus(user, t, data, st, active, closed)
+	// position: its place in the manual order, which only an open task has
+	// (still, or reopened by this write).
+	if positioned {
+		if err := wk.moveTo(user, active, []string{t.ID}, pos); err != nil {
+			return nil, err
+		}
+	}
+	wk.sentBack(user, t, data)
+	if err := wk.taskFiles.WriteBothLocked(user, active, closed, statusMessage(data, st, didSkip)+suffix); err != nil {
+		return t, err
+	}
+	wk.tellAssigned(user.Name, before, t)
+	wk.tellMentioned(user.Name, t, named)
+	return t, nil
+}
+
+// statusChange: the status a write of a task asks for, from its skip,
+// wont_do and completed (each false when not given: whether it was is
+// asked of the data).
+type statusChange struct{ skip, wontDo, done bool }
+
+// statusAsked: the status data asks for, refused where one of its fields
+// is no yes or no.
+func statusAsked(data jsonObj) (statusChange, error) {
+	var status [3]bool
+	for i, k := range []string{"skip", "wont_do", "completed"} {
+		var err error
+		if status[i], err = boolField(data, k); err != nil {
+			return statusChange{}, err
+		}
+	}
+	return statusChange{skip: status[0], wontDo: status[1], done: status[2]}, nil
+}
+
+// applySeen: seen, the user opened a task that has news for them (the
+// browser says so: markSeen in js/taskdata.js). Noted once, so it is no
+// longer new to them, and whoever gave it reads in its History that it
+// arrived. For any other task it says nothing. Refused where seen is no
+// yes or no.
+func (wk *Wiki) applySeen(user asker, t *Task, data jsonObj) error {
+	seen, err := boolField(data, "seen")
+	if err != nil {
+		return err
 	}
 	if seen && wk.newsFor(t, user).Kind != "" {
 		// Their look is theirs: kept beside the tasks (taskseen.go), so this
@@ -789,13 +836,17 @@ func (wk *Wiki) updateTaskLocked(user asker, id string, data jsonObj, suffix str
 	if !seen && data.Has("seen") && user.Name != "" {
 		wk.unseeTask(user.Name, t.ID)
 	}
-	named, err := wk.changeTaskFields(user, t, data)
-	if err != nil {
-		return nil, err
-	}
-	didSkip := skip && t.IsOpen()
+	return nil
+}
+
+// moveStatus: the task t with the status st that data asks for, between
+// the open tasks (active) and the closed ones, which it returns: skipped
+// (the next occurrence spawned), closed as won't do, completed (a keep task
+// back in the pool), or reopened. A status it has already changes nothing.
+func (wk *Wiki) moveStatus(user asker, t *Task, data jsonObj, st statusChange, active, closed []*Task) ([]*Task, []*Task) {
+	id := t.ID
 	switch {
-	case didSkip:
+	case st.skip && t.IsOpen():
 		// Skip this occurrence: archived as won't-do, the next one spawned
 		// (a plain won't-do ends the series).
 		wk.logEvent(t, user.Name, "skipped", "", "")
@@ -808,14 +859,14 @@ func (wk *Wiki) updateTaskLocked(user asker, id string, data jsonObj, suffix str
 			active = append(active, spawned)
 		}
 	case data.Has("wont_do"):
-		if wontDo && t.IsOpen() {
+		if st.wontDo && t.IsOpen() {
 			// Won't do: to closed, abandoned; no next occurrence.
 			t.ClosedAt = wk.timestamp()
 			t.WontDo = true
 			wk.logEvent(t, user.Name, "wontdo", "", "")
 			active = without(active, id)
 			closed = append(closed, t)
-		} else if !wontDo && !t.IsOpen() {
+		} else if !st.wontDo && !t.IsOpen() {
 			// Reopen (also takes away what a skip spawned).
 			active = wk.uncompleteTask(user, t, active, nil)
 			closed = without(closed, id)
@@ -823,50 +874,42 @@ func (wk *Wiki) updateTaskLocked(user asker, id string, data jsonObj, suffix str
 		}
 	case data.Has("completed"):
 		switch {
-		case done && t.Keep && t.IsOpen():
+		case st.done && t.Keep && t.IsOpen():
 			wk.keepDone(user, t) // stays open, back in the pool
-		case done && t.IsOpen():
+		case st.done && t.IsOpen():
 			spawned := wk.completeTask(user, t, "", active)
 			active = without(active, id)
 			closed = append(closed, t)
 			if spawned != nil {
 				active = append(active, spawned)
 			}
-		case !done && !t.IsOpen():
+		case !st.done && !t.IsOpen():
 			active = wk.uncompleteTask(user, t, active, nil)
 			closed = without(closed, id)
 			active = append(active, t)
 		}
 	}
-	// position: its place in the manual order, which only an open task has
-	// (still, or reopened by this write).
-	if positioned {
-		if err := wk.moveTo(user, active, []string{t.ID}, pos); err != nil {
-			return nil, err
-		}
-	}
-	wk.sentBack(user, t, data)
-	msg := "Update task"
+	return active, closed
+}
+
+// statusMessage: the commit message of a task's update, by the status
+// data asked for (didSkip: it was skipped).
+func statusMessage(data jsonObj, st statusChange, didSkip bool) string {
 	switch {
 	case didSkip:
-		msg = "Skip task"
+		return "Skip task"
 	case data.Has("wont_do"):
-		msg = "Close task as won't do"
-		if !wontDo {
-			msg = "Reopen task"
+		if !st.wontDo {
+			return "Reopen task"
 		}
+		return "Close task as won't do"
 	case data.Has("completed"):
-		msg = "Complete task"
-		if !done {
-			msg = "Uncomplete task"
+		if !st.done {
+			return "Uncomplete task"
 		}
+		return "Complete task"
 	}
-	if err := wk.taskFiles.WriteBothLocked(user, active, closed, msg+suffix); err != nil {
-		return t, err
-	}
-	wk.tellAssigned(user.Name, before, t)
-	wk.tellMentioned(user.Name, t, named)
-	return t, nil
+	return "Update task"
 }
 
 // textUnchanged: a write that changes a task's title or description may say
