@@ -295,9 +295,16 @@ class GoClient:
                 conn.putheader(k, v)
             if body or method in ("POST", "PUT", "PATCH"):
                 conn.putheader("Content-Length", str(len(body)))
-            conn.endheaders(body or None)
-            resp = conn.getresponse()
-            data = resp.read()
+            try:
+                conn.endheaders(body or None)
+                resp = conn.getresponse()
+                data = resp.read()
+            except (http.client.HTTPException, OSError) as e:
+                # An answer that never came, or was cut off: what the
+                # server was doing says why (it died, it was stopped, it
+                # logged an error), and is gone with the test otherwise.
+                e.add_note(self._servers_state(f"{method} {target}", server))
+                raise
             reply = Headers(resp.getheaders())
             status = f"{resp.status} {resp.reason}"
         finally:
@@ -310,6 +317,17 @@ class GoClient:
             again = "GET" if response.status_code in (301, 302, 303) else method
             return self.open(location, again, follow_redirects=True, **keep)
         return response
+
+    def _servers_state(self, request: str, server: GoServer) -> str:
+        """For a request the server didn't answer whole: whether it still
+        runs, and the end of its log."""
+        code = server.proc.poll()
+        runs = "still runs" if code is None else f"has ended with {code}"
+        try:
+            log = self.live.log.read_text(errors="replace")[-4000:]
+        except OSError as e:
+            log = f"(its log can't be read: {e})"
+        return f"{request} wasn't answered whole: the server (pid {server.proc.pid}) {runs}. Its log ends:\n{log}"
 
     def get(self, *args, **kw):
         return self.open(*args, method="GET", **kw)

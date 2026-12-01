@@ -27,6 +27,7 @@ The browser tests' `wiki` fixture builds on `git_wiki_dir`.
 `tests/goserver.py`: the binary is built once per run (`go build` in `go/`, by pytest's first process, which hands the path to the xdist workers in `ZONE_TEST_BINARY`).
 The `client` fixture is a `GoClient`: it takes the calls of Flask's test client (get/post/put/delete with headers, data, json, query_string; cookies) and sends them over HTTP to a server started on the test's wiki,
 answering with werkzeug's `TestResponse` (`get_json()`, `get_data(as_text=True)`, `status_code`, `headers`).
+A request the server doesn't answer whole (the connection refused or closed, the answer cut off) fails with the HTTP client's own error, to which the client adds whether the server still runs and the end of its log (`_servers_state`; `tests/test_client_harness.py`): the log is gone with the test's folder otherwise.
 The browser tests' `wiki` fixture starts one on a port fixed for the session.
 That port is below the range the kernel hands out for port 0, in a block of the worker's own (`session_port` in `goserver.py`: `gw3` has 20300–20399):
 between two tests it is free, and a port taken by another server, another worker or Chromium would fail every test the worker has left.
@@ -277,6 +278,7 @@ Prefer an API test when the behaviour shows through a route, a Go test when it d
 | `tests/test_config.py` | users.md | The settings file through the server: reloads, a broken file, kept out of git |
 | `tests/test_env_example.py` | deployment.md | Guard (above) |
 | `tests/test_e2e_harness.py` | testing.md | Guard (above) |
+| `tests/test_client_harness.py` | testing.md | The API tests' client: an answer that never comes says whether the server still runs and how its log ends |
 | `tests/test_git.py` | rendering.md | Every git path: commit on write, history, diffs, restore, deleted pages, uncommitted, no git |
 | `tests/test_getting_started.py` | routes.md | Getting started: the panel on an empty home page only, to whom, not in sharing mode; the example pages in one commit, a second click, one undo taking them back |
 | `tests/test_group_pages.py` | users.md | A group's pages: members, moves, Share…, its home |
