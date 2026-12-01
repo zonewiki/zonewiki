@@ -566,9 +566,7 @@ func TestRetrieveFindsSectionsByMeaning(t *testing.T) {
 	testWiki(t, semanticPages)
 	x := testIndex(newRecorder(), nil)
 	x.sync()
-	old := semantic
-	semantic = x
-	t.Cleanup(func() { semantic = old })
+	wk.semantic = x
 	var got []string
 	for _, d := range retrieve(&Req{}, "car repair", 8, "", false) {
 		got = append(got, resultTarget(d))
@@ -595,9 +593,7 @@ func TestVectorsThatSayATasksTitleRankNoDocWithoutOne(t *testing.T) {
 	t.Cleanup(restartSearch)
 	x := testIndex(newRecorder(), nil)
 	x.sync()
-	old := semantic
-	semantic = x
-	t.Cleanup(func() { semantic = old })
+	wk.semantic = x
 	found := func(who string) (pages, sections []string) {
 		for _, r := range doSearch(&Req{user: asUser(who)}, "car repair", false, 10, false) {
 			pages = append(pages, r["slug"].(string))

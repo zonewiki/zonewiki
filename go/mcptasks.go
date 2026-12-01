@@ -289,8 +289,8 @@ func searchTasks(args jsonObj, base string, user asker) (string, error) {
 			among[d] = true
 		}
 		ranked := x.searchWhere(q.Text, max(len(docs), 1), func(d *SearchDoc) bool { return among[d] })
-		if semantic != nil {
-			semantic.poke()
+		if wk.semantic != nil {
+			wk.semantic.poke()
 			byID := map[string]*SearchDoc{}
 			for _, d := range docs {
 				byID[d.taskID()] = d

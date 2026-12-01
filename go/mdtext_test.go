@@ -23,8 +23,11 @@ func prepare(text string) (string, []tasksEmbed, []string) {
 	return mdtext.UnmaskCode(escapeWikilinkPipes(text), stash), embeds, refs
 }
 
-// testWiki points cfg (and settings) at a fresh wiki with these pages (slug → text);
-// pages under secret/ are not for sharing.
+// testWiki gives the test a wiki of its own: a fresh folder with these pages
+// (slug → text; pages under secret/ are not for sharing), cfg and settings
+// pointed at it, and wk a new Wiki, which keeps nothing of the tests before.
+// When the test ends, what its wiki still had running has ended, and the
+// wiki before is back.
 func testWiki(t testing.TB, pages map[string]string) {
 	t.Helper()
 	dir := t.TempDir()
@@ -43,12 +46,19 @@ func testWiki(t testing.TB, pages map[string]string) {
 		t.Fatal(err)
 	}
 	c.GitEnabled = false
-	old, oldSettings := cfg, settings()
+	old, oldSettings, oldWiki := cfg, settings(), wk
 	cfg = c
 	current.Store(s)
+	wk = newWiki()
 	// A pack a commit of the test started (packSoon) ends in this wiki, not
 	// in whatever cfg names next, and before the folder goes.
-	t.Cleanup(func() { packed(10 * time.Second); draining.Wait(); cfg = old; current.Store(oldSettings) })
+	t.Cleanup(func() {
+		packed(10 * time.Second)
+		draining.Wait()
+		cfg = old
+		current.Store(oldSettings)
+		wk = oldWiki
+	})
 }
 func TestWikilinks(t *testing.T) {
 	testWiki(t, nil)

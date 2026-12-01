@@ -1786,7 +1786,7 @@ func hybrid(ranked []*SearchDoc, hits []docScore, q *textsearch.Query, x *docInd
 	if len(first) == 0 {
 		return fused
 	}
-	floor := semantic.lookupFloor()
+	floor := wk.semantic.lookupFloor()
 	guess := map[*SearchDoc]bool{}
 	for _, h := range hits {
 		guess[h.doc] = !byWord[h.doc] && h.score < floor
@@ -1861,14 +1861,14 @@ func rankedDocs(q *textsearch.Query, x *docIndex, keep func(*SearchDoc) bool, li
 	}
 	// Each ranking goes as deep as the fused list must be long.
 	depth := limit
-	if semantic != nil {
+	if wk.semantic != nil {
 		depth = max(fuseDepth, limit)
 	}
 	ranked := bm25(x, q, depth, keep)
-	if semantic == nil {
+	if wk.semantic == nil {
 		return firstN(phraseFirst(ranked, q, x, keep), limit)
 	}
-	semantic.poke()
+	wk.semantic.poke()
 	pages, tasks := map[string]*SearchDoc{}, map[string]*SearchDoc{}
 	passes := x.filter(q, keep)
 	for id, d := range x.all() {
@@ -1887,7 +1887,7 @@ func rankedDocs(q *textsearch.Query, x *docIndex, keep func(*SearchDoc) bool, li
 	for slug, d := range pages {
 		says[slug] = d.TaskRefs
 	}
-	for _, h := range semantic.searchWhere(text, vectorsFor(says), depth) {
+	for _, h := range wk.semantic.searchWhere(text, vectorsFor(says), depth) {
 		pageHits = append(pageHits, docScore{pages[h.Slug], h.Score})
 	}
 	tHits := taskHits(text, tasks, depth)
@@ -1942,7 +1942,7 @@ func bestSections(rq *Req, q *textsearch.Query, slugs map[string]bool) map[strin
 			best[d.Slug] = d
 		}
 	}
-	if semantic != nil && len(best) < len(slugs) {
+	if wk.semantic != nil && len(best) < len(slugs) {
 		rest := map[string]bool{}
 		for slug := range slugs {
 			if best[slug] == nil {
@@ -1955,7 +1955,7 @@ func bestSections(rq *Req, q *textsearch.Query, slugs map[string]bool) map[strin
 				byKey[d.semKey()], says[d.Slug] = d, d.TaskRefs
 			}
 		}
-		for _, h := range semantic.searchChunksWhere(text, vectorsFor(says), max(len(byKey), 1)) {
+		for _, h := range wk.semantic.searchChunksWhere(text, vectorsFor(says), max(len(byKey), 1)) {
 			if d := byKey[h.ID]; d != nil && best[d.Slug] == nil {
 				best[d.Slug] = d
 			}
@@ -2285,8 +2285,8 @@ func retrieve(rq *Req, raw string, limit int, under string, quicknote bool) []*S
 		}
 	}
 	ranked := bm25(x, q, fuseDepth, keep)
-	if semantic != nil {
-		semantic.poke()
+	if wk.semantic != nil {
+		wk.semantic.poke()
 		text := q.RankingText()
 		bySlug, says, tasks := map[string][]*SearchDoc{}, map[string]bool{}, map[string]*SearchDoc{}
 		passes := x.filter(q, nil)
@@ -2303,7 +2303,7 @@ func retrieve(rq *Req, raw string, limit int, under string, quicknote bool) []*S
 		// its page (semKey): only for the pages hit.
 		var hits, tHits []docScore
 		keyed := map[string]map[string]*SearchDoc{}
-		for _, h := range semantic.searchChunksWhere(text, vectorsFor(says), fuseDepth) {
+		for _, h := range wk.semantic.searchChunksWhere(text, vectorsFor(says), fuseDepth) {
 			byKey := keyed[h.Slug]
 			if byKey == nil {
 				byKey = map[string]*SearchDoc{}
@@ -2398,10 +2398,10 @@ func relatedSection(rq *Req, slug, path string, backlinks []PageRef) *linkSectio
 	// (semanticText): to a visitor, who sees no task, it is related to
 	// nothing and nothing to it (visitorSkips), or what is next to what would
 	// tell of a title.
-	if semantic == nil || visitorSkips(rq, slug) {
+	if wk.semantic == nil || visitorSkips(rq, slug) {
 		return nil
 	}
-	semantic.poke()
+	wk.semantic.poke()
 	// And a page's vector may be of an earlier text than the page's now, so
 	// the vectors are asked too: none of a text that says tasks' titles is
 	// compared for a visitor, whatever the page says now.
@@ -2419,7 +2419,7 @@ func relatedSection(rq *Req, slug, path string, backlinks []PageRef) *linkSectio
 		exclude[b.Slug] = true
 	}
 	var related []PageRef
-	for _, r := range semantic.relatedWhere(slug, func(other string, tasks bool) bool { return known[other] && !(plain && tasks) }, exclude, 5) {
+	for _, r := range wk.semantic.relatedWhere(slug, func(other string, tasks bool) bool { return known[other] && !(plain && tasks) }, exclude, 5) {
 		title, _ := pageMeta(files[r.ID], r.ID)
 		related = append(related, PageRef{Slug: r.ID, Title: title})
 	}
@@ -2449,7 +2449,7 @@ type docScore struct {
 // taskHits: the semantic index's tasks among those given, as docs.
 func taskHits(q string, tasks map[string]*SearchDoc, limit int) []docScore {
 	var hits []docScore
-	for _, h := range semantic.searchTasks(q, keySet(tasks), limit) {
+	for _, h := range wk.semantic.searchTasks(q, keySet(tasks), limit) {
 		hits = append(hits, docScore{tasks[h.ID], h.Score})
 	}
 	return hits

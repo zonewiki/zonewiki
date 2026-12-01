@@ -236,11 +236,11 @@ func main() {
 	packAtStart() // the repository's loose objects, in the background (gitstore.go)
 	// The semantic index's worker reads tasks: after the task files are set up.
 	if *semanticTest != "" {
-		if semantic, err = semanticForTest(*semanticTest); err != nil {
+		if wk.semantic, err = semanticForTest(*semanticTest); err != nil {
 			fatal(fmt.Errorf("--semantic-test: %w", err))
 		}
-	} else if semantic = semanticFromEnv(environ); semantic != nil {
-		semantic.start()
+	} else if wk.semantic = semanticFromEnv(environ); wk.semantic != nil {
+		wk.semantic.start()
 	}
 
 	// Localhost by default (listenAddr); in the container every interface

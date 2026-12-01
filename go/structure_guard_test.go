@@ -19,8 +19,8 @@ import (
 // state of the process, not of a wiki. A test can't have two of it, one
 // test's leftovers are the next one's start, and a second wiki in one
 // process would share it. So the state that is there today is listed, by
-// name, and a new one fails: what a wiki keeps goes into the value that is
-// the wiki, handed to who needs it.
+// name, and a new one fails: what a wiki keeps is a field of Wiki (wiki.go),
+// where the listed ones move, one by one.
 //
 // Long functions: a function over maxFuncLines lines is listed with its
 // length, and may get shorter, never longer; no new one joins the list.
@@ -55,8 +55,8 @@ func TestTheProcessKeepsNoNewState(t *testing.T) {
 	for _, where := range sortedKeys(found) {
 		if !today[where] {
 			t.Errorf("%s: a variable at the top of a file that is state of the process (%s), and not among today's.\n"+
-				"What a wiki keeps (a cache, a lock, a count, a setting) is kept in the value that is the wiki and handed "+
-				"to who needs it, so that a test has its own and two wikis in one process share nothing. "+
+				"What a wiki keeps (a cache, a lock, a count, a setting) is a field of Wiki (wiki.go), "+
+				"so that a test has its own and two wikis in one process share nothing. "+
 				"A table that never changes isn't counted: make it one (no assignment, no pointer, no lock).",
 				where, found[where])
 		}
@@ -304,7 +304,7 @@ func listed[V any](found map[string]V, line func(where string) string) string {
 }
 
 // processState: today's state of the process, each "file.go name". A step
-// that moves one into the wiki's own value takes its line out.
+// that makes one a field of Wiki (wiki.go) takes its line out.
 var processState = []string{
 	"access.go imports",
 	"admin.go settingsAuthor",
@@ -325,7 +325,6 @@ var processState = []string{
 	"digest.go digestsRunning",
 	"digest.go wakeWritten",
 	"email.go confirmsMu",
-	"embed.go semantic",
 	"gitstore.go commitMu",
 	"gitstore.go deletions",
 	"gitstore.go grepPerl",
@@ -412,6 +411,7 @@ var processState = []string{
 	"views.go partials",
 	"views.go views",
 	"watch.go watchStore",
+	"wiki.go wk", // the one way to a wiki's state, until every function is handed its wiki (Wiki, wiki.go)
 }
 
 // longFuncs: today's functions over maxFuncLines lines, each with the

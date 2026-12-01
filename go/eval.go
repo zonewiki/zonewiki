@@ -114,10 +114,10 @@ func evalMain(args []string, stdout, stderr io.Writer) int {
 	}
 	modes := []string{"keyword"}
 	byMode := map[string][]int{}
-	semantic = nil
+	wk.semantic = nil
 	byMode["keyword"] = evalRun(questions, *k)
 	if x := evalSemanticIndex(); x != nil {
-		semantic = x
+		wk.semantic = x
 		modes = append(modes, "hybrid")
 		byMode["hybrid"] = evalRun(questions, *k)
 	}

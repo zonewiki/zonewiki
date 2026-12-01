@@ -48,16 +48,16 @@ func mcpPageLinks(slug, content string, user asker) string {
 	if missing := missingLinks(content, slugSet(), slug, user); len(missing) > 0 {
 		out += "\nBroken links (no such page): " + strings.Join(sortedKeys(missing), ", ")
 	}
-	if semantic != nil {
+	if wk.semantic != nil {
 		// As the page view's Related: pages close in meaning that aren't
 		// linked either way, the connections not written down yet.
-		semantic.poke()
+		wk.semantic.poke()
 		_, targets := pageMeta(safePath(slug), slug)
 		linked := maps.Clone(targets)
 		for _, s := range linking {
 			linked[s] = true
 		}
-		if related := semantic.related(slug, visibleSlugs(user), linked, 5); len(related) > 0 {
+		if related := wk.semantic.related(slug, visibleSlugs(user), linked, 5); len(related) > 0 {
 			out += "\nRelated, not linked (close in meaning): " + joinIDs(related)
 		}
 	}

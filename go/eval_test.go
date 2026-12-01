@@ -20,9 +20,6 @@ func evalWiki(t *testing.T) {
 		"golf":       "# Golf\n\n## Werkstatt\n\nTermin beim Mechaniker, Bremsen quietschen.\n\n## Reifen\n\nWinterreifen im Keller.\n",
 		"git-remote": "# Git remote\n\nSet ZONE_GIT_REMOTE, then push to copy every commit.\n",
 	})
-	old := semantic
-	semantic = nil
-	t.Cleanup(func() { semantic = old })
 }
 
 // A page target matches any of its sections, a section target only its own.

@@ -305,6 +305,7 @@ Where a guard is named, it fails for a forgotten step; where none is, only the r
   Guard: `TestTheZoneIsAskedInOnePlace`.
 - **The data format** (`.zone-format`, `wikiFormat` in `go/wikiformat.go`): a change to what Zonewiki keeps in git that an older Zonewiki would misread raises it, with a start-up step that writes the new number in its own commit (The data format in `docs/spec/deployment.md`).
 - **No new state of the process, no longer functions** (Guards in `docs/spec/testing.md`): a variable at the top of a file that changes while Zonewiki runs (a cache, a lock, a count, a setting) is not added, nor a function made longer than 100 lines; what is there today is listed and only gets less.
+  What a wiki keeps is a field of `Wiki` (`go/wiki.go`), read as `wk.field`; a function handed a wiki calls it `wk`, a goroutine that outlives its caller is handed its wiki and reads the variable `wk` nowhere, and a Go test gets a wiki of its own from `testWiki`.
   In the browser's code HTML is not put together as text in new places (`innerHTML = …`), and the code passes ESLint.
   Guards: `TestTheProcessKeepsNoNewState`, `TestNoFunctionGetsLonger` (`go/structure_guard_test.go`), `tests/test_js_guards.py`.
 - `index.md` always exists and can't be deleted or renamed; a rename re-points every link to the page, on pages and in tasks, in one commit.

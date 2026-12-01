@@ -410,7 +410,7 @@ func replaceInPages(args jsonObj, base string, user asker) (string, error) {
 // analysis written up anew when the ticket's page already covers it).
 // Pages it links to, or already named for a similar name, are left out.
 func closeInContent(slug, content string, named map[string]bool, user asker) string {
-	if semantic == nil {
+	if wk.semantic == nil {
 		return ""
 	}
 	known := visibleSlugs(user)
@@ -419,7 +419,7 @@ func closeInContent(slug, content string, named map[string]bool, user asker) str
 	for s := range pageLinkTargets(content, slug) {
 		exclude[s] = true
 	}
-	close := semantic.relatedToText(slug, content, known, exclude, 3)
+	close := wk.semantic.relatedToText(slug, content, known, exclude, 3)
 	if len(close) == 0 {
 		return ""
 	}

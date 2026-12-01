@@ -1172,10 +1172,6 @@ func (x *semanticIndex) nearest(me []float32, pages map[string]*semPage, pageVec
 
 // ── Setting it up ───────────────────────────────────────────────────────────
 
-// semantic is the index ZONE_SEMANTIC_SEARCH turns on, nil when it is off:
-// then search is by keywords only and pages have no Related section.
-var semantic *semanticIndex
-
 // semanticTasks: every task for the index, each embedded as its
 // search text (title, notes and #tags).
 func semanticTasks() []semTask {
@@ -1212,11 +1208,11 @@ func semanticFromEnv(getenv func(string) string) *semanticIndex {
 // The last three search by keywords only.
 func semanticStatus() string {
 	switch {
-	case semantic == nil:
+	case wk.semantic == nil:
 		return "off"
-	case semantic.failing():
+	case wk.semantic.failing():
 		return "failed"
-	case semantic.ready.Load():
+	case wk.semantic.ready.Load():
 		return "on"
 	}
 	return "indexing"
