@@ -15,7 +15,7 @@ import (
 )
 
 // Who asks is an asker (AGENTS.md, Key Constraints): the source, every file
-// of it (access.go and placewords.go too), is held to the three ways an
+// of it (the access code too), is held to the three ways an
 // asker comes to be, so that what a connection was given less is never
 // dropped on the way to a permission question.
 //
@@ -101,13 +101,13 @@ func TestAskersAreMadeInFewPlaces(t *testing.T) {
 }
 
 // What an asker was given less (docs/spec/mcp.md, Connections given less)
-// holds because the questions it changes are asked in go/access.go alone:
-// whose a private thing is (place.own, canSeeTask, canSeeList) and who is in
-// a group (inGroup, groupsFor). Elsewhere an owner compared with an
-// asker's name, or the settings asked for an asker's groups, would give a
-// narrowed asker its user's private place or groups back. Only access.go is
-// left out: placewords.go, which says and shows a place, is held to this as
-// any other file.
+// holds because the questions it changes are answered in go/membership.go
+// alone: whose a private thing is (place.own, which canSeeTask and
+// canSeeList ask) and who is in a group (inGroup, groupsFor). Elsewhere an
+// owner compared with an asker's name, or the settings asked for an asker's
+// groups, would give a narrowed asker its user's private place or groups
+// back. Only membership.go is left out: place.go, access.go and
+// placewords.go are held to this as any other file.
 func TestWhatIsTheirsIsAskedInOnePlace(t *testing.T) {
 	// file: the lines there that may, each said why.
 	allowed := map[string][]string{
@@ -125,7 +125,7 @@ func TestWhatIsTheirsIsAskedInOnePlace(t *testing.T) {
 	groups := regexp.MustCompile(`(memberOf|groupsOf)\((user|rq\.user|rq\.who\(\)|userOf\(r\))\.Name`)
 	files, _ := filepath.Glob("*.go")
 	for _, name := range files {
-		if strings.HasSuffix(name, "_test.go") || name == "access.go" {
+		if strings.HasSuffix(name, "_test.go") || name == "membership.go" {
 			continue
 		}
 		src, err := os.ReadFile(name)
@@ -137,7 +137,7 @@ func TestWhatIsTheirsIsAskedInOnePlace(t *testing.T) {
 				continue
 			}
 			if !slices.ContainsFunc(allowed[name], func(ok string) bool { return strings.Contains(line, ok) }) {
-				t.Errorf("%s:%d: whose it is, or who is in a group, asked outside access.go: %s", name, i+1, strings.TrimSpace(line))
+				t.Errorf("%s:%d: whose it is, or who is in a group, asked outside membership.go: %s", name, i+1, strings.TrimSpace(line))
 			}
 		}
 	}

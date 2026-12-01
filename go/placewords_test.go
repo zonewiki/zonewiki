@@ -7,7 +7,8 @@ import (
 	"zonewiki/internal/textsearch"
 )
 
-// placeAnswers: what a place answers, each question of place in access.go
+// placeAnswers: what a place answers, each question of place in place.go,
+// membership.go and access.go
 // that code outside the access code asks, every function of placewords.go
 // that takes a place (pageSeenBy and groupTitle, which take a slug, are
 // TestWhoSeesAPageInWords'), and the uploads' paths, for one asker where

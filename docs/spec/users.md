@@ -1364,7 +1364,7 @@ Without users nothing is private, and `private/` is an ordinary folder.
 
 ### How private pages are kept
 
-**The rule lives in one place** (`go/access.go`): `placeOf(slug)` (the page's place: everyone's, one user's, a group's or no one's; `place.sees`, `place.own`, and `place.within`: whoever sees this place sees that one, which a link's mark and a move ask),
+**The rule lives in one place** (the access code: `go/place.go`, `go/membership.go`, `go/access.go`): `placeOf(slug)` (the page's place: everyone's, one user's, a group's or no one's; `place.sees`, `place.own`, and `place.within`: whoever sees this place sees that one, which a link's mark and a move ask),
 `canSee(user, slug)`,
 `canWrite(user, slug)` (the same pages: everything shared is editable),
 `canSeePath(user, rel)` for files as git names them (pages, a user's uploads and tasks in `private/<user>/_assets/` and `_tasks/`, which the private folder covers, and a group's pages and uploads in `groups/<group>/`: Group pages, below).
@@ -1439,7 +1439,7 @@ Taking the last person out of a group says that its pages stay, seen by no one.
 
 ### Who sees a group's folder
 
-The group's members now (`placeOf`, `place.sees` in `go/access.go`; `memberOf(user, group)`).
+The group's members now (`placeOf` in `go/place.go`, `place.sees` in `go/membership.go`; `memberOf(user, group)`).
 Put in the group, you see its folder at your next request; taken out, or disabled, you no longer do.
 **An admin is no member by being admin** and sees nothing of the folder, as an admin sees no private page; they can put themselves in the group, which the settings' log shows.
 A viewer in the group reads and changes nothing.

@@ -1992,7 +1992,7 @@ A list left out of My tasks says so there too ("Left out of My tasks", a link).
 
 ## A task's files
 
-With users, a file pasted, dropped or attached in a task's dialog (its description, a comment) is the task's: kept in `_tasks/files/<task id>/_assets/`, at `/_tasks/files/<id>/_assets/<file>`, and **seen by who sees the task** (`taskPlace`, `seesTaskFiles` in `go/access.go`; `serveTaskUpload`), 404 for anyone else as for a file that isn't there.
+With users, a file pasted, dropped or attached in a task's dialog (its description, a comment) is the task's: kept in `_tasks/files/<task id>/_assets/`, at `/_tasks/files/<id>/_assets/<file>`, and **seen by who sees the task** (`taskPlace` in `go/place.go`, `seesTaskFiles` in `go/membership.go`; `serveTaskUpload`), 404 for anyone else as for a file that isn't there.
 Nothing moves with a task: a private task's file is its owner's alone, shared with the task it is everyone's or its list's members', and a task that goes to another list, or whose list is narrowed, widened or renamed, takes its files along by being the same task.
 Without users a task's file goes to `_assets/` like any other.
 A file attached before task files were kept apart (in `_assets/`, or in `private/<you>/_assets/` for a private task) stays where it is.

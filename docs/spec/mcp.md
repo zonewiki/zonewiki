@@ -210,7 +210,7 @@ The question asks **What may it see?**, a box each, all ticked; what is unticked
 All groups ticked means every group of the user's, also one they join later; otherwise the ticked ones, and never a group the user isn't in (or has left).
 
 A place that wasn't given is, to that connection, what another user's private folder or a group they aren't in is to anyone: no page, task, list, upload, search result, count, version or commit message names it, at any tool or route its token reaches.
-It holds because the limit is in the one question everything asks (`place.member` in `go/access.go`, which `place.sees`, `canSeeTask` and `canSeeList` ask; the task store is told by it which owners' files to read), not in the tools.
+It holds because the limit is in the one question everything asks (`place.member` in `go/membership.go`, which `place.sees`, `canSeeTask` and `canSeeList` ask; the task store is told by it which owners' files to read), not in the tools.
 What is made once for all of a page's readers asks for the least of them: search reads a page with its `[[task:…]]` as the tasks' titles, and names there no task of a list for a group (`taskRefsAsTitles`), else a private page that refers to one would give its title to a connection given the private place but not the group.
 
 **Without the private place** it makes nothing private either, since it couldn't see it again: a note, a page under `private/`, a private list, a task without a list (which would go to the Inbox) and a move into the Inbox are refused, saying so ("This connection wasn't given your private pages, notes and tasks …: use a shared page or a shared list").

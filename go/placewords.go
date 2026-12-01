@@ -4,20 +4,21 @@
 // mark says; the crumb, the label and the home text of its folder; and how
 // the templates and the browser's code are told it, which draw the marks
 // themselves. Each of these tells the kinds of place apart, so in the
-// server's Go code they are said here, beside access.go, and nowhere else:
-// elsewhere code asks the place (place.shared, personal, forMembers, own,
-// sees, theirs, within, folder, home, uploads in access.go) or calls one of
-// these, and a place's kind is read in these two files alone. A kind added
-// or changed is changed here, in the templates and the browser's code,
+// server's Go code they are said here, beside place.go and membership.go,
+// and nowhere else: elsewhere code asks the place (place.shared, personal,
+// forMembers, folder, home, uploads in place.go; own, sees, theirs, within
+// in membership.go) or calls one of these, and a place's kind is read in
+// these three files alone. A kind added or changed is changed here, in the
+// templates and the browser's code,
 // which draw what markedAs tells them, and wherever kinds are told apart
 // without a place (a path's first folder, a task's owner, newFrom's ?from=
 // read back by its "group:"; access_guard_test.go says what it doesn't
 // see).
 //
-// This file only says and shows: who may write, where the kept folders are
-// and who is in a place stay access.go's. Of the guards in
-// access_guard_test.go only the kind guard leaves this file out; the others
-// hold it as any other file.
+// This file only says and shows: who may write stays access.go's, where the
+// kept folders are place.go's and who is in a place membership.go's. Of the
+// guards in access_guard_test.go only the kind guard leaves this file out;
+// the others hold it as any other file.
 package main
 
 import (

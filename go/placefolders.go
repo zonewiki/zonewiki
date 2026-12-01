@@ -5,7 +5,7 @@
 // its pages moved to the shared wiki or deleted when the place ends, and
 // whether it has a history. A place's folder is one folder with a name
 // and a history, whoever is in the place: the functions here take the
-// folder as access.go gives it, and the words that say what is done from
+// folder as place.go gives it, and the words that say what is done from
 // the caller, which knows what the place is. Who is in a group, who owns
 // it, who may rename or end it and which names are taken are groups.go's,
 // which decides and calls here (a group renamed: its folder moved); this
@@ -55,7 +55,7 @@ func (wk *Wiki) folderMoveRefused(user asker, from, to string) error {
 }
 
 // movePlaceFolder moves a place's folder to another place's (folder to
-// newFolder, each as access.go gives it): its pages with every link to
+// newFolder, each as place.go gives it): its pages with every link to
 // them re-pointed and the files they show (moveFolder), then what else
 // lies there (a file no page shows), and a home that still says what
 // Zonewiki wrote there says what homeAnew gives for it. Nothing to do for

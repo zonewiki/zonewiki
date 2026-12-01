@@ -13,7 +13,7 @@ import (
 	"zonewiki/internal/taskmodel"
 )
 
-// Where the users' and the groups' folders are is asked of access.go
+// Where the users' and the groups' folders are is asked of place.go
 // (userFolder, groupFolder, usersFolder, groupsFolder, inUsersFolder,
 // inGroupsFolder, ownerFolder, folderOwner, its patterns): the paths,
 // patterns and words built from its answers are pinned here as they are
