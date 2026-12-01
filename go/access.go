@@ -42,7 +42,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -627,20 +626,11 @@ func guidePage(slug string) bool {
 	return p != "" && guideImports()[p]
 }
 
-// imports: the files the shared guides pull in, looked up at most once a
-// second (a walk of the wiki's folders): canWrite asks for every page of a
-// list.
-var imports struct {
-	sync.Mutex
-	at    time.Time
-	files map[string]bool
-}
-
 func guideImports() map[string]bool {
-	imports.Lock()
-	defer imports.Unlock()
-	if imports.files != nil && time.Since(imports.at) < time.Second {
-		return imports.files
+	wk.imports.Lock()
+	defer wk.imports.Unlock()
+	if wk.imports.files != nil && time.Since(wk.imports.at) < time.Second {
+		return wk.imports.files
 	}
 	root := resolvePath(cfg.Data)
 	files := map[string]bool{}
@@ -681,7 +671,7 @@ func guideImports() map[string]bool {
 		}
 		return nil
 	})
-	imports.files, imports.at = files, time.Now()
+	wk.imports.files, wk.imports.at = files, time.Now()
 	return files
 }
 

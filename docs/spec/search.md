@@ -157,7 +157,7 @@ Sharing mode names them, as Changes and a page's history do; it leaves out the p
 
 #### How who changed a page is known
 
-**Each page's last commit is kept in memory** by the page's path (`lastCommits` in `go/lastchange.go`: its author, its time, whether an assistant made it and which), so a search asks git nothing per result:
+**Each page's last commit is kept in memory** by the page's path (`lastCommits`, a field of `Wiki` in `go/wiki.go`, filled by `go/lastchange.go`: its author, its time, whether an assistant made it and which), so a search asks git nothing per result:
 
 - **The first search scans the history** (`scanLastCommits`): one `git log --name-status` from the newest commit back, read as git writes it and stopped once every page on disk is seen (so to the history's start when a page was never committed or not changed since the first commit).
   The search starts it before it ranks (`lastCommitsSoon`), and it runs on beside it; a search waits for it until a second after it started (`lastCommitWait`), and until it is done results go without names.

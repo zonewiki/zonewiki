@@ -14,8 +14,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"sync"
-	"sync/atomic"
 	"time"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/mdtext"
@@ -273,19 +271,15 @@ func deviceName(name string) bool {
 }
 
 // wikiRoot: the wiki's folder, its symlinks followed (cfg.Data is so from
-// the start, but a test may set another), which safePath finds pages in.
-var wikiRoots struct {
-	sync.Mutex
-	data, root string
-}
-
+// the start, but a test may set another), which safePath finds pages in;
+// kept in wikiRoots.
 func wikiRoot() string {
-	wikiRoots.Lock()
-	defer wikiRoots.Unlock()
-	if wikiRoots.data != cfg.Data || wikiRoots.root == "" {
-		wikiRoots.data, wikiRoots.root = cfg.Data, resolvePath(cfg.Data)
+	wk.wikiRoots.Lock()
+	defer wk.wikiRoots.Unlock()
+	if wk.wikiRoots.data != cfg.Data || wk.wikiRoots.root == "" {
+		wk.wikiRoots.data, wk.wikiRoots.root = cfg.Data, resolvePath(cfg.Data)
 	}
-	return wikiRoots.root
+	return wk.wikiRoots.root
 }
 
 // relInside: p relative to root, ok false when p is outside root.
@@ -344,15 +338,12 @@ func writeText(p, text string) error { return atomicfile.Write(p, text) }
 // PageFile is a page's file and slug.
 type PageFile struct{ Path, Slug string }
 
-// pageWalks counts iterPages' walks of the wiki (a test's measure).
-var pageWalks atomic.Int64
-
 // iterPages lists every page, skipping _* folders (assets, the tasks) and
 // hidden ones (.zone, .git), which it doesn't walk into, and what safePath
 // opens no page by: a symlink (to a file or a folder; whoever reads the
 // list reads its files), a name the file system wouldn't read as written.
 func iterPages() []PageFile {
-	pageWalks.Add(1)
+	wk.pageWalks.Add(1)
 	var out []PageFile
 	root := cfg.Data
 	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
@@ -458,12 +449,6 @@ func listQuicknote(rq *Req) []Quicknote {
 	return notes
 }
 
-// The noshare tags of each page, by its file's mtime.
-var (
-	noshareMu    sync.Mutex
-	noshareCache = map[string]noshareEntry{}
-)
-
 type noshareEntry struct {
 	mtime  time.Time
 	hidden bool
@@ -490,9 +475,9 @@ func isNoshare(slug string) bool {
 	if err != nil {
 		return false
 	}
-	noshareMu.Lock()
-	cached, ok := noshareCache[slug]
-	noshareMu.Unlock()
+	wk.noshareMu.Lock()
+	cached, ok := wk.noshareCache[slug]
+	wk.noshareMu.Unlock()
 	if ok && cached.mtime.Equal(st.ModTime()) {
 		return cached.hidden
 	}
@@ -505,9 +490,9 @@ func isNoshare(slug string) bool {
 			}
 		}
 	}
-	noshareMu.Lock()
-	noshareCache[slug] = noshareEntry{st.ModTime(), hidden}
-	noshareMu.Unlock()
+	wk.noshareMu.Lock()
+	wk.noshareCache[slug] = noshareEntry{st.ModTime(), hidden}
+	wk.noshareMu.Unlock()
 	return hidden
 }
 
@@ -679,16 +664,6 @@ func pageLinkTargets(content, slug string) map[string]bool {
 	return targets
 }
 
-// Per page, by its file's mtime: title, link targets, task list embeds' params.
-// Edits made outside the app show, as the mtime changes. A page that is
-// gone (deleted, renamed, moved) leaves the cache when it is next asked
-// for, or with the next look at every page (prunePageMeta).
-var (
-	metaMu     sync.Mutex
-	metaCache  = map[string]pageMetaEntry{}
-	metaPruned time.Time // prunePageMeta's last look
-)
-
 type pageMetaEntry struct {
 	mtime   time.Time
 	title   string
@@ -732,14 +707,14 @@ func embedsLists(embeds []TasksParams) []TaskList {
 func pageMetaEntryOf(p, slug string) pageMetaEntry {
 	st, err := os.Stat(p)
 	if err != nil {
-		metaMu.Lock()
-		delete(metaCache, slug)
-		metaMu.Unlock()
+		wk.metaMu.Lock()
+		delete(wk.metaCache, slug)
+		wk.metaMu.Unlock()
 		return pageMetaEntry{title: mdtext.SlugDisplayName(slug), targets: map[string]bool{}}
 	}
-	metaMu.Lock()
-	cached, ok := metaCache[slug]
-	metaMu.Unlock()
+	wk.metaMu.Lock()
+	cached, ok := wk.metaCache[slug]
+	wk.metaMu.Unlock()
 	if ok && cached.mtime.Equal(st.ModTime()) {
 		return cached
 	}
@@ -751,9 +726,9 @@ func pageMetaEntryOf(p, slug string) pageMetaEntry {
 	// A clone: the title is a piece of content, and would keep the whole file in memory.
 	entry := pageMetaEntry{st.ModTime(), strings.Clone(mdtext.PageTitle(content, slug)), pageLinkTargets(content, slug), pageTasksEmbeds(content),
 		taskRefRE.MatchString(content)}
-	metaMu.Lock()
-	metaCache[slug] = entry
-	metaMu.Unlock()
+	wk.metaMu.Lock()
+	wk.metaCache[slug] = entry
+	wk.metaMu.Unlock()
 	return entry
 }
 
@@ -762,19 +737,19 @@ func pageMetaEntryOf(p, slug string) pageMetaEntry {
 // would stay for as long as Zonewiki runs. At most once a minute: it goes
 // through every page.
 func prunePageMeta(pages []PageFile) {
-	metaMu.Lock()
-	defer metaMu.Unlock()
-	if since := now().Sub(metaPruned); since >= 0 && since < time.Minute { // not if the clock went back
+	wk.metaMu.Lock()
+	defer wk.metaMu.Unlock()
+	if since := now().Sub(wk.metaPruned); since >= 0 && since < time.Minute { // not if the clock went back
 		return
 	}
-	metaPruned = now()
+	wk.metaPruned = now()
 	there := make(map[string]bool, len(pages))
 	for _, p := range pages {
 		there[p.Slug] = true
 	}
-	for slug := range metaCache {
+	for slug := range wk.metaCache {
 		if !there[slug] {
-			delete(metaCache, slug)
+			delete(wk.metaCache, slug)
 		}
 	}
 }

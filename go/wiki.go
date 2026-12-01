@@ -3,7 +3,11 @@
 // process serves.
 package main
 
-import "sync"
+import (
+	"sync"
+	"sync/atomic"
+	"time"
+)
 
 // Wiki is one wiki as Zonewiki serves it: what the process keeps of it
 // beside the files in its folder (an index, a cache, a lock, a count). It
@@ -126,6 +130,117 @@ type Wiki struct {
 		sync.Mutex
 		byHash map[string]uploadTicket
 	}
+
+	// Page and search caches: what is read of the pages, the tasks and
+	// the history, kept to be asked again.
+
+	// wikiRoots: the wiki's folder, its symlinks followed (cfg.Data is so
+	// from the start, but a test may set another), which safePath finds
+	// pages in (wikiRoot); its own lock.
+	wikiRoots struct {
+		sync.Mutex
+		data, root string
+	}
+	// pageWalks counts iterPages' walks of the wiki (a test's measure).
+	pageWalks atomic.Int64
+	// noshareCache: the noshare tags of each page, by its file's mtime,
+	// under noshareMu.
+	noshareMu    sync.Mutex
+	noshareCache map[string]noshareEntry
+	// metaCache: per page, by its file's mtime: title, link targets, task
+	// list embeds' params. Edits made outside the app show, as the mtime
+	// changes. A page that is gone (deleted, renamed, moved) leaves the
+	// cache when it is next asked for, or with the next look at every page
+	// (prunePageMeta). metaMu locks it and metaPruned, prunePageMeta's last
+	// look.
+	metaMu     sync.Mutex
+	metaCache  map[string]pageMetaEntry
+	metaPruned time.Time
+	// docTexts: the texts of pages and sections read again from their
+	// files, and the docs' texts squashed; its own lock.
+	docTexts textCache
+	// searchDocCache: every page's BM25 doc (pageSearchDocs), until its
+	// file changes; its own lock.
+	searchDocCache pageCache[*SearchDoc]
+	// taskDocs: every task's BM25 doc (taskSearchDocs), kept task file by
+	// task file, as of the task files' stamp key; under mu.
+	taskDocs struct {
+		mu    sync.Mutex
+		key   string
+		docs  []*SearchDoc
+		files map[string]*taskDocFile // by the task file's path
+		done  bool
+	}
+	// viewTokens: the tokens of the task docs that are in no index file: a
+	// user's own private tasks, and what changed since a place's base was
+	// written. A layer is made again whenever one of its docs changes, and
+	// a task's tokens come from its file: without this each of them read a
+	// user's private archives again. Kept by the docs' keys (what their
+	// tokens are made from), up to viewTokensMax tokens; past it, it starts
+	// over. Its own lock.
+	viewTokens tokenCache
+	// searchIndexCache, chunkIndexCache: the page search's index and the
+	// section index's (indexCache), each with the name of its places'
+	// files; each its own lock.
+	searchIndexCache, chunkIndexCache indexCache
+	// chunkDocCache: every page's sections as BM25 docs (chunkDocs), until
+	// its file changes; its own lock.
+	chunkDocCache pageCache[[]*SearchDoc]
+	// queryLogMu: one line is written to the query log at a time
+	// (logQuery).
+	queryLogMu sync.Mutex
+	// pageReads counts the pages read from their files for search's docs
+	// and their texts (a test's measure).
+	pageReads atomic.Int64
+	// writeIndexFiles: false where the wiki is only read (zonewiki eval): a
+	// file there is read, but a rebuild stays in memory.
+	writeIndexFiles bool
+	// lastCommits: the pages' last commits by their paths in git, as of
+	// head.
+	lastCommits struct {
+		sync.RWMutex
+		wiki     string // the wiki they are of (cfg.Data then)
+		gen      int    // the scan filling them; a scan of an older one is dropped
+		head     string // the commit they are as of; "" for an empty repository
+		stamp    string // the reflog's stamp when head was asked (reflogStamp)
+		pages    map[string]lastCommit
+		done     chan struct{} // closed when the scan of gen ended; nil before one started
+		deadline time.Time     // how long a search waits for that scan
+		broken   bool          // a scan failed: none again in this run (it would fail again)
+
+		moves sync.Mutex // one look at the repository's moves at a time
+	}
+	// lastCommitGits counts the git processes lastCommits started, and
+	// scannedCommits the commits their scans read (the tests' measures).
+	lastCommitGits, scannedCommits atomic.Int64
+	// pageChanges: the pages' changeFacts by slug. A gone page's entry
+	// stays until the map is emptied, at changesMax. Its own lock.
+	pageChanges struct {
+		sync.Mutex
+		pages map[string]changeFacts
+	}
+	// changeLookups counts the times git was asked (the tests').
+	changeLookups atomic.Int64
+	// used: what the wiki holds, in bytes, as storage-max counts it: every
+	// file in the data directory but .git/ and Zonewiki's own folder
+	// (.zone/: the settings, the session key, the search's cache), which
+	// the user doesn't control. Walked only when a write asks (checkRoom),
+	// and then at most once a minute (a walk takes milliseconds: 20,000
+	// files in 10 ms); a write that adds a file adds it meanwhile (added),
+	// so a burst of uploads can't slip past the limit. Its own lock.
+	used struct {
+		sync.Mutex
+		bytes int64
+		at    time.Time
+	}
+	// imports: the files the shared guides pull in, looked up at most once
+	// a second (a walk of the wiki's folders): canWrite asks for every page
+	// of a list. Its own lock.
+	imports struct {
+		sync.Mutex
+		at    time.Time
+		files map[string]bool
+	}
 }
 
 // newWiki: a wiki that keeps nothing yet.
@@ -134,8 +249,15 @@ func newWiki() *Wiki {
 		drafts:       map[string]string{},
 		givenBases:   &baseList{texts: map[string]string{}},
 		writtenBases: &baseList{texts: map[string]string{}},
+
+		noshareCache:     map[string]noshareEntry{},
+		metaCache:        map[string]pageMetaEntry{},
+		searchIndexCache: indexCache{file: "pages.idx"},
+		chunkIndexCache:  indexCache{file: "sections.idx"},
+		writeIndexFiles:  true,
 	}
 	w.uploadTickets.byHash = map[string]uploadTicket{}
+	w.pageChanges.pages = map[string]changeFacts{}
 	return w
 }
 

@@ -504,7 +504,7 @@ Beside them `read` keeps, for a day, what **Mark read** on Updates took (the men
 A watch makes no commit and changes no page, so nobody's page loads again because someone watches it, and no reader is a commit's author.
 Lost with Zonewiki's folder, nobody watches anything, and nothing else happens.
 
-**The rule** is asked of the pages' last commits, which Zonewiki keeps in memory for the search results (`lastCommits` in `go/lastchange.go`, by path: author, assistant, time, hash), so the count costs no walk of the history:
+**The rule** is asked of the pages' last commits, which Zonewiki keeps in memory for the search results (`lastCommits`, a field of `Wiki` in `go/wiki.go`, filled by `go/lastchange.go`, by path: author, assistant, time, hash), so the count costs no walk of the history:
 `watched.news` for a page (`covers`: the page's own watch or a folder's around it; `newer`: after the watch began and after the commit seen, and not `ownChange`), `newsIn` for all of a user's.
 With a watched folder every page's last commit is asked, with none only the pages watched.
 `rq.watchCount()` counts once a request, for the bell's number (`updatesCount`) and for `GET /api/tasks/due-count`, which answers `watched` beside the tasks' counts and `updates`, the bell's, so an open page asks once a minute, not twice (`refreshDueBadge` in `js/chrome.js`).

@@ -916,8 +916,8 @@ func applySettings(wk *Wiki, old, s *Settings) {
 	if s.GitRemote != old.GitRemote {
 		setGitRemote()
 	}
-	noshareMu.Lock()
-	clear(noshareCache)
-	noshareMu.Unlock()
+	wk.noshareMu.Lock()
+	clear(wk.noshareCache)
+	wk.noshareMu.Unlock()
 	endFormerAdminsLinks(wk, s)
 }

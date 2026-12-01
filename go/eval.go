@@ -50,8 +50,8 @@ func evalMain(args []string, stdout, stderr io.Writer) int {
 	newOnly := fs.Bool("new", false, "list logged search_wiki queries not in the file yet, as stubs to paste")
 	floorFile := fs.String("floor", "", "`FILE` of the least each mode must reach (JSON); exit 1 when one falls under it")
 	// The wiki stays as it is (Read-only, docs/spec/search.md).
-	defer func(was bool) { writeIndexFiles = was }(writeIndexFiles)
-	writeIndexFiles = false
+	defer func(was bool) { wk.writeIndexFiles = was }(wk.writeIndexFiles)
+	wk.writeIndexFiles = false
 	fs.Usage = func() {
 		fmt.Fprintln(stderr, "Usage: zonewiki eval [--k N] [--new] [--floor FLOORS.json] QUESTIONS.json")
 		printFlags(fs)

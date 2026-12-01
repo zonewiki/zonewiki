@@ -314,9 +314,9 @@ func TestPageMetaForgetsPagesThatAreGone(t *testing.T) {
 	testWiki(t, map[string]string{"a": "# A\n\n[[b]]\n", "b": "# B\n", "c": "# C\n\n[[b]]\n"})
 	at := clock(t, time.Date(2026, 5, 1, 12, 0, 0, 0, time.Local))
 	cached := func(slug string) bool {
-		metaMu.Lock()
-		defer metaMu.Unlock()
-		_, ok := metaCache[slug]
+		wk.metaMu.Lock()
+		defer wk.metaMu.Unlock()
+		_, ok := wk.metaCache[slug]
 		return ok
 	}
 	if got := findBacklinks("b"); len(got) != 2 || !cached("a") || !cached("c") {

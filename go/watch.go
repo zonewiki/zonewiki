@@ -523,10 +523,10 @@ func freshFor(user asker, news map[string]lastCommit) func(LogEntry) bool {
 // they are known (lastCommits).
 func (w watched) newsIn(user asker) map[string]lastCommit {
 	out := map[string]lastCommit{}
-	lastCommits.RLock()
-	defer lastCommits.RUnlock()
+	wk.lastCommits.RLock()
+	defer wk.lastCommits.RUnlock()
 	if w.folders() {
-		for name, c := range lastCommits.pages {
+		for name, c := range wk.lastCommits.pages {
 			if slug, isPage := strings.CutSuffix(name, ".md"); isPage && w.news(user, slug, c) {
 				out[slug] = c
 			}
@@ -534,7 +534,7 @@ func (w watched) newsIn(user asker) map[string]lastCommit {
 		return out
 	}
 	for slug := range w.Watch {
-		if c, ok := lastCommits.pages[slug+".md"]; ok && w.news(user, slug, c) {
+		if c, ok := wk.lastCommits.pages[slug+".md"]; ok && w.news(user, slug, c) {
 			out[slug] = c
 		}
 	}
@@ -556,9 +556,9 @@ func (rq *Req) watchCount() int {
 func setWatch(user asker, key string, on bool) {
 	var last lastCommit
 	if on && cfg.GitEnabled && !strings.HasSuffix(key, "/") && lastCommitsNow(nil) {
-		lastCommits.RLock()
-		last = lastCommits.pages[key+".md"]
-		lastCommits.RUnlock()
+		wk.lastCommits.RLock()
+		last = wk.lastCommits.pages[key+".md"]
+		wk.lastCommits.RUnlock()
 	}
 	changeWatches(user.Name, func(w *watched) bool {
 		_, has := w.Watch[key]
@@ -596,9 +596,9 @@ func lookedAt(rq *Req, slug string) {
 // lastCommitIs: the page slug's last commit is sha (a diff of it is a look
 // at the page as it is).
 func lastCommitIs(slug, sha string) bool {
-	lastCommits.RLock()
-	defer lastCommits.RUnlock()
-	c, ok := lastCommits.pages[slug+".md"]
+	wk.lastCommits.RLock()
+	defer wk.lastCommits.RUnlock()
+	c, ok := wk.lastCommits.pages[slug+".md"]
 	return ok && c.sha != "" && strings.HasPrefix(c.sha, sha) && len(sha) >= 7
 }
 

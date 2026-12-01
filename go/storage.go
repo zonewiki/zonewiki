@@ -12,7 +12,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 )
 
@@ -68,19 +67,6 @@ func (s *Settings) uploadMax() int64 {
 	return defaultUploadMax
 }
 
-// used: what the wiki holds, in bytes, as storage-max counts it: every
-// file in the data directory but .git/ and Zonewiki's own folder (.zone/: the
-// settings, the session key, the search's cache), which the user doesn't
-// control. Walked only when a write asks (checkRoom), and then at most
-// once a minute (a walk takes milliseconds: 20,000 files in 10 ms); a write
-// that adds a file adds it meanwhile (added), so a burst of uploads can't
-// slip past the limit.
-var used struct {
-	sync.Mutex
-	bytes int64
-	at    time.Time
-}
-
 // usageEvery: how old the figure may be; usageRecheck: how soon a figure
 // that says full may be walked again (fresh), so a client asking over and
 // over in a full wiki doesn't make a walk each time.
@@ -89,28 +75,28 @@ var usageEvery, usageRecheck = time.Minute, 5 * time.Second
 // usedBytes: what the wiki holds, a figure at most usageEvery old (plus
 // what was added since); fresh: at most usageRecheck old.
 func usedBytes(fresh bool) int64 {
-	used.Lock()
-	defer used.Unlock()
-	age := time.Since(used.at)
-	if used.at.IsZero() || age > usageEvery || fresh && age > usageRecheck {
-		used.bytes, used.at = walkUsage(), time.Now()
+	wk.used.Lock()
+	defer wk.used.Unlock()
+	age := time.Since(wk.used.at)
+	if wk.used.at.IsZero() || age > usageEvery || fresh && age > usageRecheck {
+		wk.used.bytes, wk.used.at = walkUsage(), time.Now()
 	}
-	return used.bytes
+	return wk.used.bytes
 }
 
 // forgetUsage: the wiki holds less (a page deleted): the next check walks
 // it, so the room counts at once.
 func forgetUsage() {
-	used.Lock()
-	used.at = time.Time{}
-	used.Unlock()
+	wk.used.Lock()
+	wk.used.at = time.Time{}
+	wk.used.Unlock()
 }
 
 // added: a write added n bytes (an upload, a new page).
 func added(n int64) {
-	used.Lock()
-	used.bytes += n
-	used.Unlock()
+	wk.used.Lock()
+	wk.used.bytes += n
+	wk.used.Unlock()
 }
 
 func walkUsage() int64 {

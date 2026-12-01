@@ -135,9 +135,9 @@ func BenchmarkWhoChanged(b *testing.B) {
 			b.Run("scan", func(b *testing.B) {
 				var before, after runtime.MemStats
 				for range b.N {
-					lastCommits.Lock()
-					lastCommits.wiki, lastCommits.pages = "", nil
-					lastCommits.Unlock()
+					wk.lastCommits.Lock()
+					wk.lastCommits.wiki, wk.lastCommits.pages = "", nil
+					wk.lastCommits.Unlock()
 					runtime.GC()
 					runtime.ReadMemStats(&before)
 					if whoChanged(rq()) == nil {

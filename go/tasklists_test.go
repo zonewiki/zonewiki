@@ -1295,9 +1295,9 @@ func TestTheSearchKeepsRecordsOfTasks(t *testing.T) {
 	}
 	// A start: nothing parsed, nothing known. The archives' docs come from
 	// Zonewiki's folder, with their keys; the archives aren't read.
-	taskDocs.mu.Lock()
-	taskDocs.done, taskDocs.docs, taskDocs.files = false, nil, nil
-	taskDocs.mu.Unlock()
+	wk.taskDocs.mu.Lock()
+	wk.taskDocs.done, wk.taskDocs.docs, wk.taskDocs.files = false, nil, nil
+	wk.taskDocs.mu.Unlock()
 	taskfiles.ForgetParsed()
 	again := byID()
 	if taskfiles.KeepsParsed(archive) || taskfiles.KeepsParsed(herArchive) {
@@ -1326,9 +1326,9 @@ func TestTheSearchKeepsRecordsOfTasks(t *testing.T) {
 		t.Fatal("no hit before the start")
 	}
 	restartSearch()
-	taskDocs.mu.Lock()
-	taskDocs.done, taskDocs.docs, taskDocs.files = false, nil, nil
-	taskDocs.mu.Unlock()
+	wk.taskDocs.mu.Lock()
+	wk.taskDocs.done, wk.taskDocs.docs, wk.taskDocs.files = false, nil, nil
+	wk.taskDocs.mu.Unlock()
 	taskfiles.ForgetParsed()
 	before := taskfiles.Parsed()
 	if got := retrieve(&Req{user: asUser("alice")}, "barista", 5, "", false); len(got) == 0 || got[0].taskID() != milk.ID {
@@ -1402,7 +1402,7 @@ func TestTheSearchKeepsNothingPerViewer(t *testing.T) {
 	changes := map[docPlace]int{}
 	layers := func() map[docPlace]*docIndex {
 		made := map[docPlace]*docIndex{}
-		for _, c := range []*indexCache{&searchIndexCache, &chunkIndexCache} {
+		for _, c := range []*indexCache{&wk.searchIndexCache, &wk.chunkIndexCache} {
 			c.mu.Lock()
 			for p, l := range c.places {
 				if l.base != nil {

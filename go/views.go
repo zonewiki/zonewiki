@@ -18,8 +18,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"sync"
-	"sync/atomic"
 	"time"
 	"unicode/utf8"
 	"zonewiki/internal/mdtext"
@@ -944,30 +942,20 @@ type changeFacts struct {
 	at    time.Time
 }
 
-// pageChanges: the pages' changeFacts by slug. A gone page's entry stays
-// until the map is emptied, at changesMax.
-var pageChanges = struct {
-	sync.Mutex
-	pages map[string]changeFacts
-}{pages: map[string]changeFacts{}}
-
 const changesMax = 20000
-
-// changeLookups counts the times git was asked (the tests').
-var changeLookups atomic.Int64
 
 // changeOf: slug's changeFacts, from pageChanges while its stamp holds.
 func changeOf(slug, path string, st os.FileInfo) changeFacts {
 	stamp, stamped := changeStamp(st)
 	if stamped {
-		pageChanges.Lock()
-		c, ok := pageChanges.pages[slug]
-		pageChanges.Unlock()
+		wk.pageChanges.Lock()
+		c, ok := wk.pageChanges.pages[slug]
+		wk.pageChanges.Unlock()
 		if ok && c.stamp == stamp {
 			return c
 		}
 	}
-	changeLookups.Add(1)
+	wk.changeLookups.Add(1)
 	c := changeFacts{stamp: stamp}
 	// Single-file status: much cheaper than the whole tree's. Without the
 	// optional lock, so that asking doesn't write the index it is stamped by
@@ -986,12 +974,12 @@ func changeOf(slug, path string, st os.FileInfo) changeFacts {
 	// The stamp is from before git was asked: a change meanwhile makes it
 	// differ at the next view, which asks again.
 	if stamped {
-		pageChanges.Lock()
-		if len(pageChanges.pages) >= changesMax {
-			pageChanges.pages = map[string]changeFacts{}
+		wk.pageChanges.Lock()
+		if len(wk.pageChanges.pages) >= changesMax {
+			wk.pageChanges.pages = map[string]changeFacts{}
 		}
-		pageChanges.pages[slug] = c
-		pageChanges.Unlock()
+		wk.pageChanges.pages[slug] = c
+		wk.pageChanges.Unlock()
 	}
 	return c
 }

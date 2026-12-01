@@ -430,7 +430,7 @@ func TestDocsReadTheirTextAgain(t *testing.T) {
 		t.Errorf("tokens %v", d.tokens())
 	}
 	var tulips *SearchDoc
-	for _, chunks := range perPage(&chunkDocCache, (*Req)(nil).pageStats(), pageChunks, "", nil) {
+	for _, chunks := range perPage(&wk.chunkDocCache, (*Req)(nil).pageStats(), pageChunks, "", nil) {
 		for _, c := range chunks {
 			if c.heading() == "Tulips" {
 				tulips = c
@@ -456,7 +456,7 @@ func TestDocsReadTheirTextAgain(t *testing.T) {
 
 	// The file changed since the docs were made: what is read is no longer
 	// what their keys say (build stores them under no key).
-	docTexts = textCache{}
+	wk.docTexts = textCache{}
 	later := d.Mtime.Add(time.Hour)
 	if err := os.Chtimes(filepath.Join(cfg.Data, "garden.md"), later, later); err != nil {
 		t.Fatal(err)
@@ -467,7 +467,7 @@ func TestDocsReadTheirTextAgain(t *testing.T) {
 		}
 	}
 
-	docTexts = textCache{} // as after the cache started over
+	wk.docTexts = textCache{} // as after the cache started over
 	if err := os.Remove(filepath.Join(cfg.Data, "garden.md")); err != nil {
 		t.Fatal(err)
 	}
@@ -629,11 +629,11 @@ func TestVectorsThatSayATasksTitleRankNoDocWithoutOne(t *testing.T) {
 // restartSearch: search's caches as a start finds them, empty, but for the
 // index files in .zone/index.
 func restartSearch() {
-	searchDocCache = pageCache[*SearchDoc]{}
-	chunkDocCache = pageCache[[]*SearchDoc]{}
-	searchIndexCache = indexCache{file: "pages.idx"}
-	chunkIndexCache = indexCache{file: "sections.idx"}
-	docTexts = textCache{}
+	wk.searchDocCache = pageCache[*SearchDoc]{}
+	wk.chunkDocCache = pageCache[[]*SearchDoc]{}
+	wk.searchIndexCache = indexCache{file: "pages.idx"}
+	wk.chunkIndexCache = indexCache{file: "sections.idx"}
+	wk.docTexts = textCache{}
 }
 
 // A start makes the docs from the index files' metas, not from the pages:
@@ -678,9 +678,9 @@ func TestStartReadsNoPages(t *testing.T) {
 	}
 
 	restartSearch()
-	before := pageReads.Load()
+	before := wk.pageReads.Load()
 	pagesIx, chunksIx := searchIndex(nil), chunkIndex(nil)
-	if n := pageReads.Load() - before; n != 1 {
+	if n := wk.pageReads.Load() - before; n != 1 {
 		t.Errorf("a start read %d pages, want 1 (the one with [[task:…]])", n)
 	}
 	if pagesIx.count() != len(pages) || chunksIx.count() < 3*30 {
@@ -704,12 +704,12 @@ func TestStartReadsNoPages(t *testing.T) {
 		t.Fatal(err)
 	}
 	restartSearch()
-	before = pageReads.Load()
+	before = wk.pageReads.Load()
 	searchIndex(nil)
 	chunkIndex(nil)
 	// tasky; p03 for its page doc and its sections; p03's tokens for each
 	// index's changes.
-	if n := pageReads.Load() - before; n > 5 {
+	if n := wk.pageReads.Load() - before; n > 5 {
 		t.Errorf("a start after an edit read %d pages", n)
 	}
 	queries = append(queries, "quinces")
@@ -770,14 +770,13 @@ func TestALinkAmongTheGroupsIndexFoldersIsRemoved(t *testing.T) {
 
 	// Where the index files are only read (eval), a start removes nothing,
 	// the link neither, and nothing is written where it points.
-	writeIndexFiles = false
-	t.Cleanup(func() { writeIndexFiles = true })
+	wk.writeIndexFiles = false
 	restartSearch()
 	if got := len(searchIndex(&Req{user: asUser("alice")}).search("alpha", 10)); got != 2 {
 		t.Errorf("reading only, a member finds %d pages for alpha, want 2", got)
 	}
 	chunkIndex(&Req{user: asUser("alice")})
-	writeIndexFiles = true
+	wk.writeIndexFiles = true
 	untouched("after a start that only reads")
 	for _, l := range links {
 		if fi, err := os.Lstat(l); err != nil || fi.Mode()&os.ModeSymlink == 0 {
@@ -854,7 +853,7 @@ func TestALinkPutAmongTheGroupsIndexFoldersLaterIsNotFollowed(t *testing.T) {
 	if err := os.Symlink(outside, real); err != nil {
 		t.Skip("no symlinks here:", err)
 	}
-	for _, c := range []*indexCache{&searchIndexCache, &chunkIndexCache} {
+	for _, c := range []*indexCache{&wk.searchIndexCache, &wk.chunkIndexCache} {
 		for _, tasks := range []bool{false, true} {
 			if path := c.placePath(docPlace{place: ownerPlace(taskmodel.GroupOwner("dev")), tasks: tasks}); path != "" {
 				t.Errorf("a group whose index folder is a link has its index at %q, want in memory", path)
@@ -918,16 +917,16 @@ func TestStartReadsNoPagesOfAGroupWithoutMembers(t *testing.T) {
 	}
 
 	restartSearch()
-	before := pageReads.Load()
+	before := wk.pageReads.Load()
 	docs, chunks := pageSearchDocs(&Req{user: asUser("bob")}), chunkDocs(&Req{user: asUser("bob")})
-	if n := pageReads.Load() - before; n != 0 {
+	if n := wk.pageReads.Load() - before; n != 0 {
 		t.Errorf("the first listing after a start read %d pages, want none", n)
 	}
 	if len(docs) != len(pages) || len(chunks) < len(pages)+10 {
 		t.Errorf("the listing has %d page docs and %d section docs of %d pages", len(docs), len(chunks), len(pages))
 	}
 	pagesIx, chunksIx := searchIndex(nil), chunkIndex(nil)
-	if n := pageReads.Load() - before; n != 0 {
+	if n := wk.pageReads.Load() - before; n != 0 {
 		t.Errorf("the first search after a start read %d pages, want none", n)
 	}
 	if pagesIx.count() != len(pages) || len(pagesIx.search("alpha 7", 100)) != len(pages) || len(chunksIx.search("beta", 100)) != 10 {
@@ -1199,8 +1198,7 @@ func TestAGroupsIndexIsAFileOfItsOwn(t *testing.T) {
 
 	// A wiki only read (zonewiki eval) writes and removes none.
 	(&indexCache{file: "pages.idx"}).get(alice, docs)
-	writeIndexFiles = false
-	defer func() { writeIndexFiles = true }()
+	wk.writeIndexFiles = false
 	(&indexCache{file: "pages.idx"}).get(alice, none)
 	if !exists(pagesFile) {
 		t.Error("a wiki only read: the group's file was removed")
@@ -1806,7 +1804,7 @@ func writePageNow(t *testing.T, slug, content string) {
 	if err := os.WriteFile(path, []byte(content), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	at := time.Now().Add(time.Duration(pageReads.Add(1)) * time.Second)
+	at := time.Now().Add(time.Duration(wk.pageReads.Add(1)) * time.Second)
 	if err := os.Chtimes(path, at, at); err != nil {
 		t.Fatal(err)
 	}
@@ -2074,14 +2072,14 @@ func TestAVisitorsSearchReadsNothingOfATask(t *testing.T) {
 	asIfAlone("alice, after a start with the earlier files", alice, all)
 	// The next start finds each file as its place's, and builds none.
 	restartSearch()
-	before := pageReads.Load()
+	before := wk.pageReads.Load()
 	if got := answers(guest); got != alone {
 		t.Errorf("after the next start a visitor finds\n%s\nwant\n%s", got, alone)
 	}
 	if got := answers(alice); got != aliceFinds {
 		t.Errorf("after the next start alice finds\n%s\nbefore it\n%s", got, aliceFinds)
 	}
-	for _, c := range []*indexCache{&searchIndexCache, &chunkIndexCache} {
+	for _, c := range []*indexCache{&wk.searchIndexCache, &wk.chunkIndexCache} {
 		for at, p := range c.places {
 			if !at.shared() {
 				continue // a user's own is in memory, and the group's files were not written anew: the page added since is a change beside them
@@ -2091,7 +2089,7 @@ func TestAVisitorsSearchReadsNothingOfATask(t *testing.T) {
 			}
 		}
 	}
-	t.Logf("the next start read %d pages for the docs and the results", pageReads.Load()-before)
+	t.Logf("the next start read %d pages for the docs and the results", wk.pageReads.Load()-before)
 
 	// The earlier Zonewiki once more, and back: it wrote its files with the
 	// tasks again, new ones too, and left the tasks' files as they were.
@@ -2144,7 +2142,7 @@ func TestAVisitorsSearchReadsNothingOfATask(t *testing.T) {
 	}
 	asIfAlone("a visitor, the earlier files' tasks changed", guest, shown)
 	asIfAlone("alice, the earlier files' tasks changed", alice, all)
-	for _, c := range []*indexCache{&searchIndexCache, &chunkIndexCache} {
+	for _, c := range []*indexCache{&wk.searchIndexCache, &wk.chunkIndexCache} {
 		if p := sharedIn(c); p.moved || len(p.dead) < len(sharedTasks)+4 || len(p.delta) != 0 || len(keysOf(c.file)) != len(p.base.own) {
 			t.Errorf("%s, the earlier file with its tasks changed: moved %v, %d docs gone from it, %d new, want it kept, with the %d tasks and the pages gone",
 				c.file, p.moved, len(p.dead), len(p.delta), len(sharedTasks))
@@ -2189,8 +2187,8 @@ func TestAPageSavedDuringASearchGivesAVisitorNoTask(t *testing.T) {
 		docs  func(*Req) []*SearchDoc // as searchIndex and chunkIndex list them, before they ask the cache
 		index func(*Req) *docIndex
 	}{
-		{"pages", &searchIndexCache, searchDocs, searchIndex},
-		{"sections", &chunkIndexCache, chunkDocs, chunkIndex},
+		{"pages", &wk.searchIndexCache, searchDocs, searchIndex},
+		{"sections", &wk.chunkIndexCache, chunkDocs, chunkIndex},
 	}
 	finds := func(docs []*SearchDoc, slug string) bool {
 		return slices.ContainsFunc(docs, func(d *SearchDoc) bool { return d.Slug == slug })
@@ -2330,10 +2328,10 @@ func TestAPagesSectionsFollowItsTasks(t *testing.T) {
 	// listed: how many pages the next search reads to list its docs, for
 	// both of its indexes.
 	listed := func() int64 {
-		before := pageReads.Load()
+		before := wk.pageReads.Load()
 		searchDocs(alice())
 		chunkDocs(alice())
-		return pageReads.Load() - before
+		return wk.pageReads.Load() - before
 	}
 	found("at first", "quokkalawn")
 
@@ -2344,10 +2342,10 @@ func TestAPagesSectionsFollowItsTasks(t *testing.T) {
 	found("the task renamed", "zebrahedge", "quokkalawn")
 	// The sections first (search_wiki asks for no page docs).
 	rename("Rake the okapipath")
-	before := pageReads.Load()
+	before := wk.pageReads.Load()
 	chunkDocs(alice())
 	searchDocs(alice())
-	if n := pageReads.Load() - before; n != 1 {
+	if n := wk.pageReads.Load() - before; n != 1 {
 		t.Errorf("after a task changed, the sections listed first, the search read %d pages for its docs, want 1", n)
 	}
 	found("renamed again", "okapipath", "zebrahedge", "quokkalawn")

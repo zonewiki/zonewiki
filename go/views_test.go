@@ -24,7 +24,7 @@ func TestPageViewWalksOnce(t *testing.T) {
 	})
 	srv := httptest.NewServer(newHandler())
 	defer srv.Close()
-	before := pageWalks.Load()
+	before := wk.pageWalks.Load()
 	req, _ := http.NewRequest("GET", srv.URL+"/page/a", nil)
 	req.Host = "localhost:5000" // the Host check's
 	resp, err := http.DefaultClient.Do(req)
@@ -35,7 +35,7 @@ func TestPageViewWalksOnce(t *testing.T) {
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status %d", resp.StatusCode)
 	}
-	if n := pageWalks.Load() - before; n != 1 {
+	if n := wk.pageWalks.Load() - before; n != 1 {
 		t.Errorf("%d walks for one page view", n)
 	}
 }
@@ -50,7 +50,7 @@ func TestSearchWalksOnce(t *testing.T) {
 	})
 	srv := httptest.NewServer(newHandler())
 	defer srv.Close()
-	before := pageWalks.Load()
+	before := wk.pageWalks.Load()
 	req, _ := http.NewRequest("GET", srv.URL+"/api/search?q=apples", nil)
 	req.Host = "localhost:5000" // the Host check's
 	resp, err := http.DefaultClient.Do(req)
@@ -61,14 +61,14 @@ func TestSearchWalksOnce(t *testing.T) {
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status %d", resp.StatusCode)
 	}
-	if n := pageWalks.Load() - before; n != 1 {
+	if n := wk.pageWalks.Load() - before; n != 1 {
 		t.Errorf("%d walks for one search", n)
 	}
-	before = pageWalks.Load()
+	before = wk.pageWalks.Load()
 	if hits := retrieve(&Req{}, "apples", 8, "", false); len(hits) == 0 {
 		t.Error("search_wiki found nothing")
 	}
-	if n := pageWalks.Load() - before; n != 1 {
+	if n := wk.pageWalks.Load() - before; n != 1 {
 		t.Errorf("%d walks for one search_wiki", n)
 	}
 }

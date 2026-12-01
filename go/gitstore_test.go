@@ -580,9 +580,9 @@ func TestLastChangedAsksGitOnce(t *testing.T) {
 	path := filepath.Join(cfg.Data, "p.md")
 	writeTestPage(t, "p.md")
 	view := func() (changed *changedView, commit *commitView, asked int64) {
-		before := changeLookups.Load()
+		before := wk.changeLookups.Load()
 		changed, commit = lastChanged("p", path, "P")
-		return changed, commit, changeLookups.Load() - before
+		return changed, commit, wk.changeLookups.Load() - before
 	}
 	if changed, commit, asked := view(); changed == nil || commit == nil || commit.Filepath != "p.md" || asked != 1 {
 		t.Fatalf("a new page, not committed: %v %v, asked %d", changed, commit, asked)
