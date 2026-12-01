@@ -330,6 +330,12 @@ Where a guard is named, it fails for a forgotten step; where none is, only the r
   The server's code has no variable that holds a wiki: `main` makes the one it serves, and a Go test holds one of its own in a local `wk`, from `testWiki`, and hands it to its helpers; no variable of the tests holds one either.
   In the browser's code HTML is not put together as text in new places (`innerHTML = …`), and the code passes ESLint.
   Guards: `TestTheProcessKeepsNoNewState`, `TestNoFunctionGetsLonger` (`go/structure_guard_test.go`), `tests/test_js_guards.py`.
+- **What an operation refuses with is a catalog** (the comments of `go/messages.go` and `go/refusal.go`): a refusal is `refuse(key, values…)`, `refuseAs(kind, key, values…)` or `refuseSaid(kind, said)`, and a question asked first `&askError{key.with(…)}`.
+  The text is a `message` constant in its area's `go/messages_*.go`, under the operation it belongs to; one that more than one area uses is in `go/messages.go`, named without an area's noun.
+  The values are names and numbers as they are at the call, or a `said` for words; a helper that says why something can't be done (`readOnlyWhy`), or a part of a sentence (`placeWho`), returns a `said` (`msgNoPage.with(slug)`).
+  No sentence is put together in an operation, and one text is one key.
+  Not in the catalog: a tool's own errors (`toolErr`), the commands' output, commit messages, the templates.
+  Guard: `TestMessagesAreTheCatalogs` (`go/messages_guard_test.go`).
 - `index.md` always exists and can't be deleted or renamed; a rename re-points every link to the page, on pages and in tasks, in one commit.
 - `ZONE_ALLOW_REMOTE` is the one knob for network access, with `run.sh` and for the binary; unset, the port is bound to loopback (compose's mapping; the binary's `--addr :PORT` on `127.0.0.1`, `listenAddr`).
   The container itself listens on every interface (the `Containerfile`'s `--addr 0.0.0.0:5080`); don't make the binary's default do so.
