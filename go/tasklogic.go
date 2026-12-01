@@ -320,70 +320,109 @@ func newsText(all []News, you, sep string) string {
 // unfollowed the task): they are told what who follows the task is told,
 // and that someone else added it, of what came from then on.
 func newsAllIn(t *Task, history []HistoryEntry, user asker, since string) []News {
-	minute := func(at string) string { return runePrefix(at, 16) }
-	has, made := t.Assignee == user.Name, t.CreatedBy == user.Name || slices.Contains(t.Followers, user.Name)
-	// told: what happened at is told to who made it or follows it, to this
-	// user, who has it, made it, follows it, or follows its list since then.
-	told := func(at string) bool { return has || made || since != "" && at >= since }
-	mine, myAct, sawIt, sawComment := -1, "", false, ""
-	lastAssigned := -1
+	r := newsReaderOf(t, history, user, since)
+	all := withoutGivenParts(r.ofHistory(history))
+	if r.has || r.made || r.since != "" {
+		all = append(all, r.ofComments()...)
+	}
+	// By the minute; within one, the history's before the comments, each in
+	// its order, so the last is the news.
+	slices.SortStableFunc(all, func(a, b News) int { return strings.Compare(a.At, b.At) })
+	return all
+}
+
+// minuteOf: a history entry's or comment's time, to the minute.
+func minuteOf(at string) string { return runePrefix(at, 16) }
+
+// newsReader: what newsAllIn reads a task's news for one user by: who
+// they are to the task, and what they last did on it.
+type newsReader struct {
+	t            *Task
+	user         string
+	has          bool   // the task is assigned to them
+	made         bool   // they made it or follow it
+	since        string // they follow its list since this minute; "" not
+	mine         int    // their last entry in the history, -1 none
+	myAct        string // its minute
+	sawIt        bool   // it is their look at the task ("seen")
+	sawComment   string // the last comment that look saw (taskseen.go)
+	lastAssigned int    // the history's last "assigned" entry, -1 none
+	myComment    int    // their last comment, -1 none
+	said         string // its minute
+}
+
+// newsReaderOf: who user is to the task t, with its history (the looks in
+// it) and since, and what they last did on it.
+func newsReaderOf(t *Task, history []HistoryEntry, user asker, since string) newsReader {
+	r := newsReader{t: t, user: user.Name, since: since, mine: -1, lastAssigned: -1, myComment: -1}
+	r.has, r.made = t.Assignee == user.Name, t.CreatedBy == user.Name || slices.Contains(t.Followers, user.Name)
 	for i, e := range history {
 		if e.By == user.Name {
-			mine, myAct, sawIt, sawComment = i, minute(e.At), e.Event == "seen", ""
-			if sawIt {
-				sawComment = e.To
+			r.mine, r.myAct, r.sawIt, r.sawComment = i, minuteOf(e.At), e.Event == "seen", ""
+			if r.sawIt {
+				r.sawComment = e.To
 			}
 		}
 		if e.Event == "assigned" {
-			lastAssigned = i
+			r.lastAssigned = i
 		}
 	}
-	myComment, said := -1, ""
 	for i, c := range t.Comments {
 		if c.By == user.Name {
-			myComment, said = i, minute(c.At)
+			r.myComment, r.said = i, minuteOf(c.At)
 		}
 	}
+	return r
+}
+
+// told: what happened at is told to who made it or follows it, to this
+// user, who has it, made it, follows it, or follows its list since then.
+func (r newsReader) told(at string) bool { return r.has || r.made || r.since != "" && at >= r.since }
+
+// ofHistory: the news in the history after the user's last entry, by
+// someone else and after the user's last comment, the oldest first.
+func (r newsReader) ofHistory(history []HistoryEntry) []News {
+	t, user, has, made, since := r.t, r.user, r.has, r.made, r.since
 	var all []News
 	take := func(kind, by, at string) { all = append(all, News{kind, by, at}) }
-	for i := mine + 1; i < len(history); i++ {
+	for i := r.mine + 1; i < len(history); i++ {
 		e := history[i]
-		at := minute(e.At)
-		if e.By == "" || e.By == user.Name || said != "" && at <= said {
+		at := minuteOf(e.At)
+		if e.By == "" || e.By == user || r.said != "" && at <= r.said {
 			continue
 		}
 		to := strings.ToLower(e.To)
 		switch e.Event {
 		case "assigned":
-			if has && to == user.Name && i == lastAssigned && t.IsOpen() {
+			if has && to == user && i == r.lastAssigned && t.IsOpen() {
 				take(newsGiven, e.By, at)
-			} else if (made || since != "" && at >= since) && to != "" && to != user.Name {
+			} else if (made || since != "" && at >= since) && to != "" && to != user {
 				take(newsHandedOn, e.By, at)
 			}
 		case "created":
-			if has && lastAssigned < 0 && t.IsOpen() {
+			if has && r.lastAssigned < 0 && t.IsOpen() {
 				take(newsGiven, e.By, at)
 			} else if since != "" && at >= since {
 				take(newsAdded, e.By, at)
 			}
 		case "done", "wontdo":
-			if told(at) && !t.IsOpen() {
+			if r.told(at) && !t.IsOpen() {
 				take(newsClosed, e.By, at)
 			}
 		case "reopened":
-			if told(at) && t.IsOpen() {
+			if r.told(at) && t.IsOpen() {
 				take(newsReopened, e.By, at)
 			}
 		case "mentioned":
-			if to == user.Name {
+			if to == user {
 				take(newsMention, e.By, at)
 			}
 		case "due":
-			if told(at) {
+			if r.told(at) {
 				take(newsDue, e.By, at)
 			}
 		case "described":
-			if told(at) {
+			if r.told(at) {
 				take(newsDescribed, e.By, at)
 			}
 		case "start":
@@ -395,33 +434,41 @@ func newsAllIn(t *Task, history []HistoryEntry, user asker, since string) []News
 			}
 		}
 	}
-	// A date or description that came with giving the task to the user (by
-	// the same person, in the same minute) is part of the task given.
+	return all
+}
+
+// withoutGivenParts: all but a date or description that came with giving
+// the task to the user (by the same person, in the same minute), which is
+// part of the task given.
+func withoutGivenParts(all []News) []News {
 	given := map[News]bool{}
 	for _, n := range all {
 		if n.Kind == newsGiven {
 			given[News{"", n.By, n.At}] = true
 		}
 	}
-	all = slices.DeleteFunc(all, func(n News) bool {
+	return slices.DeleteFunc(all, func(n News) bool {
 		return lesserNews(n.Kind) && given[News{"", n.By, n.At}]
 	})
-	if has || made || since != "" {
-		// after: the look named the last comment it saw, and the task still
-		// has it (or had none then): what comes after it is news.
-		from, after := myComment+1, sawComment == noComment
-		if i := slices.IndexFunc(t.Comments, func(c Comment) bool { return c.ID != "" && c.ID == sawComment }); i >= 0 {
-			from, after = max(from, i+1), true
-		}
-		for _, c := range t.Comments[from:] {
-			if at := minute(c.At); c.By != "" && c.By != user.Name && told(at) && (after || myAct == "" || at > myAct || at == myAct && !sawIt) {
-				take(newsComment, c.By, at)
-			}
+}
+
+// ofComments: the comments that are news to the user, the oldest first:
+// someone else's, told to them, after their own last one and after their
+// last entry in the history (within its minute, unless that was a look).
+// When the look named the last comment it saw, and the task still has it
+// (or had none then), what comes after it is news, whatever the minute.
+func (r newsReader) ofComments() []News {
+	var all []News
+	comments := r.t.Comments
+	from, after := r.myComment+1, r.sawComment == noComment
+	if i := slices.IndexFunc(comments, func(c Comment) bool { return c.ID != "" && c.ID == r.sawComment }); i >= 0 {
+		from, after = max(from, i+1), true
+	}
+	for _, c := range comments[from:] {
+		if at := minuteOf(c.At); c.By != "" && c.By != r.user && r.told(at) && (after || r.myAct == "" || at > r.myAct || at == r.myAct && !r.sawIt) {
+			all = append(all, News{newsComment, c.By, at})
 		}
 	}
-	// By the minute; within one, the history's before the comments, each in
-	// its order, so the last is the news.
-	slices.SortStableFunc(all, func(a, b News) int { return strings.Compare(a.At, b.At) })
 	return all
 }
 
