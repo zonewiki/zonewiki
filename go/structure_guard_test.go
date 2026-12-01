@@ -350,7 +350,6 @@ var processState = []string{
 // lines it may have at most.
 var longFuncs = map[string]int{
 	"changes.go undoOffers":                       142,
-	"internal/encoder/encoder.go Model.load":      106,
 	"internal/textsearch/indexfile.go MergeIndex": 117,
 	"tasklists.go deleteListOp":                   103,
 	"tasklogic.go newsAllIn":                      105,

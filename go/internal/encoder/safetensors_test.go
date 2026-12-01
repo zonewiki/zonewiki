@@ -95,6 +95,29 @@ func TestSafetensors(t *testing.T) {
 	}
 }
 
+// A bias's or a norm's tensor comes widened to float32; one of another
+// size or rank is the read's error.
+func TestFloatsAndNorm(t *testing.T) {
+	f, err := openBytes(stFile([]stTensor{
+		{name: "n.weight", shape: []int{3}, data: []uint16{0x3C00, 0xC000, 0x3800}}, // 1, -2, 0.5
+		{name: "n.bias", shape: []int{3}, data: []uint16{0, 0x4000, 0xBC00}},        // 0, 2, -1
+		{name: "m.weight", shape: []int{1, 3}, data: []uint16{0, 0, 0}},
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	n, err := loadNorm(f, "n", 3)
+	if err != nil || fmt.Sprint(n.w, n.b) != "[1 -2 0.5] [0 2 -1]" {
+		t.Errorf("%v %v, %v", n.w, n.b, err)
+	}
+	if _, err := f.floats("n.weight", 2); err == nil || !strings.Contains(err.Error(), "shape [3], not [2]") {
+		t.Errorf("another size: %v", err)
+	}
+	if _, err := loadNorm(f, "m", 3); err == nil || !strings.Contains(err.Error(), "m.weight: shape [1 3], not [3]") {
+		t.Errorf("another rank: %v", err)
+	}
+}
+
 // A file cut short, or one whose header points outside it or says what
 // its bytes aren't, is an error when it is opened: not a panic, and not a
 // read of what isn't the tensor's.

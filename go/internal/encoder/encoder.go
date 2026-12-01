@@ -88,17 +88,6 @@ func (m *Model) Close() {
 // and go into m.mem, outside the garbage collector's heap; the small ones
 // (biases, norms) are widened to float32 here.
 func (m *Model) load(src *tensorFile) error {
-	vec := func(name string, n int) ([]float32, error) {
-		h := make([]uint16, n)
-		if err := src.read(name, []int{n}, h, 0); err != nil {
-			return nil, err
-		}
-		out := make([]float32, n)
-		for i, x := range h {
-			out[i] = half(x)
-		}
-		return out, nil
-	}
 	const wordName = "embeddings.word_embeddings.weight"
 	shape := src.shape(wordName)
 	if len(shape) != 2 || shape[0] < 1 || shape[1] < 1 {
@@ -123,7 +112,7 @@ func (m *Model) load(src *tensorFile) error {
 		m.typ0[i] = half(x)
 	}
 	var err error
-	if m.embLN, err = loadNorm(vec, "embeddings.LayerNorm", d); err != nil {
+	if m.embLN, err = loadNorm(src, "embeddings.LayerNorm", d); err != nil {
 		return err
 	}
 
@@ -143,7 +132,7 @@ func (m *Model) load(src *tensorFile) error {
 			r.w.setColumnHalves(j, n, rows)
 		}
 		if bias {
-			b, err := vec(name+".bias", out)
+			b, err := src.floats(name+".bias", out)
 			if err != nil {
 				return linear{}, err
 			}
@@ -175,11 +164,11 @@ func (m *Model) load(src *tensorFile) error {
 			func() error { L.gate, err = lin(l, "mlp.gated_layers", false, d, 2*ff); return err },
 			func() error { L.down, err = lin(l, "mlp.wo", true, ff, d); return err },
 			func() error {
-				L.ln1, err = loadNorm(vec, fmt.Sprintf("encoder.layer.%d.attention.output.LayerNorm", l), d)
+				L.ln1, err = loadNorm(src, fmt.Sprintf("encoder.layer.%d.attention.output.LayerNorm", l), d)
 				return err
 			},
 			func() error {
-				L.ln2, err = loadNorm(vec, fmt.Sprintf("encoder.layer.%d.mlp.layernorm", l), d)
+				L.ln2, err = loadNorm(src, fmt.Sprintf("encoder.layer.%d.mlp.layernorm", l), d)
 				return err
 			},
 		}
@@ -194,12 +183,27 @@ func (m *Model) load(src *tensorFile) error {
 	return nil
 }
 
-func loadNorm(vec func(string, int) ([]float32, error), prefix string, d int) (norm, error) {
-	w, err := vec(prefix+".weight", d)
+// floats: a small tensor of n, a bias or a norm's, widened to float32.
+func (f *tensorFile) floats(name string, n int) ([]float32, error) {
+	h := make([]uint16, n)
+	if err := f.read(name, []int{n}, h, 0); err != nil {
+		return nil, err
+	}
+	out := make([]float32, n)
+	for i, x := range h {
+		out[i] = half(x)
+	}
+	return out, nil
+}
+
+// loadNorm: a layer norm's weight and bias, each of d, the tensors prefix
+// names.
+func loadNorm(src *tensorFile, prefix string, d int) (norm, error) {
+	w, err := src.floats(prefix+".weight", d)
 	if err != nil {
 		return norm{}, err
 	}
-	b, err := vec(prefix+".bias", d)
+	b, err := src.floats(prefix+".bias", d)
 	return norm{w, b}, err
 }
 
