@@ -60,14 +60,11 @@ var funcs = template.FuncMap{
 // partials: the layout and partials, whose named templates Go code renders
 // too (the breadcrumb, the task list embed, macros); views: each view's
 // template with them.
-var (
-	partials *template.Template
-	views    = map[string]*template.Template{}
-)
+var partials = template.Must(template.New("").Funcs(funcs).ParseFS(templateFS,
+	"templates/layout.html", "templates/partials/*.html"))
 
-func init() {
-	partials = template.Must(template.New("").Funcs(funcs).ParseFS(templateFS,
-		"templates/layout.html", "templates/partials/*.html"))
+var views = func() map[string]*template.Template {
+	views := map[string]*template.Template{}
 	for _, name := range []string{"login.html", "view.html", "edit.html", "new.html", "notes.html",
 		"hidden.html", "deleted_page.html", "tasks_page.html", "updates.html", "search.html", "history/changes.html", "history/deleted.html",
 		"history/diff.html", "history/diff_uncommitted.html", "history/history.html",
@@ -76,7 +73,8 @@ func init() {
 		"setup.html", "import.html"} {
 		views[name] = template.Must(template.Must(partials.Clone()).ParseFS(templateFS, "templates/"+name))
 	}
-}
+	return views
+}()
 
 // macro renders a named template of the partials to HTML.
 func macro(name string, data any) template.HTML {
@@ -712,9 +710,8 @@ type shownFile struct{ Href, Name, Size, Kind string }
 // icon_file template): pictures, sound and film, documents, spreadsheets,
 // archives; any other is a "file". By the extension, not the host's mime
 // table, which knows no office types in the container.
-var fileKinds = map[string]string{}
-
-func init() {
+var fileKinds = func() map[string]string {
+	fileKinds := map[string]string{}
 	for kind, exts := range map[string]string{
 		"image":   "png jpg jpeg gif webp avif svg bmp ico tif tiff heic",
 		"media":   "mp3 m4a ogg oga opus wav flac aac mp4 m4v webm mov mkv ogv avi",
@@ -726,7 +723,8 @@ func init() {
 			fileKinds["."+ext] = kind
 		}
 	}
-}
+	return fileKinds
+}()
 
 func fileKind(name string) string {
 	if kind := fileKinds[strings.ToLower(filepath.Ext(name))]; kind != "" {

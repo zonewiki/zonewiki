@@ -304,9 +304,8 @@ func (wk *Wiki) serveTaskUpload(w http.ResponseWriter, r *http.Request) {
 // text). Any other is a download, whatever the host's mime table calls it:
 // an odd type there (image/svg+xml-compressed for .svgz, image/x-xbitmap …)
 // is no picture a browser shows, but may be a document it reads its own way.
-var inlineTypes = map[string]bool{}
-
-func init() {
+var inlineTypes = func() map[string]bool {
+	inlineTypes := map[string]bool{}
 	for _, t := range strings.Fields(`image/png image/jpeg image/gif image/webp image/avif image/svg+xml
 		image/bmp image/vnd.microsoft.icon image/x-icon image/tiff image/heic
 		audio/mpeg audio/mp4 audio/ogg audio/opus audio/wav audio/x-wav audio/flac audio/aac audio/webm
@@ -314,7 +313,8 @@ func init() {
 		application/pdf text/plain`) {
 		inlineTypes[t] = true
 	}
-}
+	return inlineTypes
+}()
 
 // serveUploadFile: filename in the uploads of p (uploadPath: no other
 // file, 404 for a name that is none there), inline only as one of inlineTypes.

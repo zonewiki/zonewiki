@@ -6,6 +6,7 @@ import (
 	"go/token"
 	"go/types"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -18,9 +19,11 @@ import (
 // while Zonewiki runs (a setting read at start, a cache, a lock, a count) is
 // state of the process, not of a wiki. A test can't have two of it, one
 // test's leftovers are the next one's start, and a second wiki in one
-// process would share it. So the state that is there today is listed, by
-// name, and a new one fails: what a wiki keeps is a field of Wiki (wiki.go),
-// where the listed ones move, one by one.
+// process would share it. So what a wiki keeps is a field of Wiki (wiki.go),
+// and a new variable that is state fails. What is left is listed by name:
+// what the process keeps on purpose, for every wiki it serves, each with
+// its reason (processOwn), and a listener's few that wait for a process
+// that serves several wikis (processState).
 //
 // Long functions: a function over maxFuncLines lines is listed with its
 // length, and may get shorter, never longer; no new one joins the list.
@@ -34,8 +37,8 @@ import (
 const maxFuncLines = 100
 
 // TestTheProcessKeepsNoNewState: the variables at the top of a file, in the
-// package and in go/internal/, that are state (isState says which), are
-// the ones listed in processState, no more and no fewer.
+// package and in go/internal/, that are state (stateVars says which), are
+// the ones listed in processOwn and processState, no more and no fewer.
 func TestTheProcessKeepsNoNewState(t *testing.T) {
 	s, _ := readTypedSource(t)
 	found := map[string]string{}
@@ -46,7 +49,7 @@ func TestTheProcessKeepsNoNewState(t *testing.T) {
 		t.Log("\n" + listed(found, func(where string) string { return fmt.Sprintf("%q,", where) }))
 	}
 	today := map[string]bool{}
-	for _, where := range processState {
+	for _, where := range slices.Concat(processState, sortedKeys(processOwn)) {
 		if today[where] {
 			t.Errorf("%s is listed twice", where)
 		}
@@ -57,13 +60,14 @@ func TestTheProcessKeepsNoNewState(t *testing.T) {
 			t.Errorf("%s: a variable at the top of a file that is state of the process (%s), and not among today's.\n"+
 				"What a wiki keeps (a cache, a lock, a count, a setting) is a field of Wiki (wiki.go), "+
 				"so that a test has its own and two wikis in one process share nothing. "+
-				"A table that never changes isn't counted: make it one (no assignment, no pointer, no lock).",
+				"A table that never changes isn't counted: make it one (made where it is declared, no assignment, no pointer, no lock). "+
+				"What every wiki of the process is meant to share goes in processOwn, with the reason.",
 				where, found[where])
 		}
 	}
-	for _, where := range processState {
+	for where := range today {
 		if _, ok := found[where]; !ok {
-			t.Errorf("%s: listed in processState, and it is gone or no state any more. The list only gets shorter: take the entry out.", where)
+			t.Errorf("%s: listed in processState or processOwn, and it is gone or no state any more: take the entry out.", where)
 		}
 	}
 }
@@ -303,35 +307,43 @@ func listed[V any](found map[string]V, line func(where string) string) string {
 	return b.String()
 }
 
-// processState: today's state of the process, each "file.go name". A step
-// that makes one a field of Wiki (wiki.go) takes its line out.
+// processOwn: the state that is the process's on purpose, each "file.go
+// name" with why: a second wiki in the same process is meant to share it, or
+// it is a value that never changes and only looks like state to stateVars (a
+// pointer). A new entry needs such a reason; what a wiki keeps is a field of
+// Wiki instead.
+var processOwn = map[string]string{
+	"gitstore.go grepPerl":                       "what the installed git can do (grep -P), found out once",
+	"internal/encoder/workspace.go workspaces":   "the model's scratch memory, a pool: as many as passes run at once, whichever wiki's",
+	"internal/taskfiles/taskfiles.go changes":    "the writes of task files, counted by the folder's path: another wiki's folders are other paths",
+	"internal/taskfiles/taskfiles.go parsed":     "task files parsed, kept by the file's path: another wiki's files are other paths",
+	"internal/taskfiles/taskfiles.go parses":     "a count for the tests and the bench (how often a task file was parsed)",
+	"internal/textsearch/search.go analyzeCache": "a text's words and stems, by the text alone",
+	"internal/textsearch/search.go analyzeMu":    "analyzeCache's lock",
+	"manual.go manualIndex":                      "the index of Zonewiki's own docs, the same for every wiki",
+	"markdown.go blockRenderers":                 "markdown renderers, a pool: a render sets what it needs and clears it",
+	"markdown.go inlineRenderers":                "as blockRenderers",
+	"retrieval.go goneDoc":                       "a marker that is compared, never changed",
+	"static.go gzipped":                          "Zonewiki's own browser files, gzipped once: the same for every wiki",
+	"tasksembed.go mineScopeParams":              "a fixed value",
+	"tasksembed.go updatesParams":                "a fixed value",
+	"users.go keySlots":                          "how many password hashes the machine works out at once, whoever asks",
+	"users.go keysDerived":                       "a count for the tests (a login checks one password)",
+	"views.go partials":                          "the parsed templates, fixed from the start",
+}
+
+// processState: what the process still keeps that is one listener's, not
+// the machine's: where it serves its browser files and docs from, the
+// socket it was handed, when it was last asked. One process serves one wiki
+// today, so they are variables; a process that serves several wikis decides
+// where they go (which of them is a wiki's, which the listener's). This
+// list only gets shorter.
 var processState = []string{
-	"gitstore.go grepPerl",
-	"internal/encoder/workspace.go workspaces",
-	"internal/taskfiles/taskfiles.go changes",
-	"internal/taskfiles/taskfiles.go parsed",
-	"internal/taskfiles/taskfiles.go parses",
-	"internal/textsearch/search.go analyzeCache",
-	"internal/textsearch/search.go analyzeMu",
-	"internal/textsearch/search.go stopwords",
 	"manual.go docsDir",
-	"manual.go manualIndex",
-	"markdown.go blockRenderers",
-	"markdown.go inlineRenderers",
-	"retrieval.go goneDoc",
 	"server.go handedSocket",
 	"server.go idle",
 	"server.go onSocket",
 	"server.go publicDir",
-	"static.go gzipped",
-	"tasksembed.go mineScopeParams",
-	"tasksembed.go updatesParams",
-	"uploads.go inlineTypes",
-	"users.go keySlots",
-	"users.go keysDerived",
-	"views.go fileKinds",
-	"views.go partials",
-	"views.go views",
 }
 
 // longFuncs: today's functions over maxFuncLines lines, each with the

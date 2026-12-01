@@ -165,9 +165,8 @@ func TokensAndSquash(text string) ([]string, string) {
 	return ws, strings.Join(strings.Fields(f), " ")
 }
 
-var stopwords = map[string]bool{}
-
-func init() {
+var stopwords = func() map[string]bool {
+	stopwords := map[string]bool{}
 	for _, w := range strings.Fields(`a an and are as at be been but by can could did do does for from had has have
 how i if in into is me my of on or our so than that the their them then there
 these they this those to was we were what when where which who whom why with
@@ -179,7 +178,8 @@ sind so uber um und uns von vor war waren was welche welcher wenn wer wie wir
 wo zu zum zur`) {
 		stopwords[w] = true
 	}
-}
+	return stopwords
+}()
 
 // queryWords: the folded words of a query but the stopwords, unless that
 // leaves none; each once, at most maxQueryWords.
