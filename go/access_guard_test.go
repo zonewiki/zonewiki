@@ -247,7 +247,7 @@ func TestTheKeptFoldersAreBuiltInOnePlace(t *testing.T) {
 		"mcpargs.go notYours":            5, // a refusal, naming the folder
 		"merge.go commitOthersDrafts":    2, // what lies uncommitted in the two folders
 		"pages.go pageFolders":           1, // groups/ itself, no folder for a page
-		"server.go main":                 6, // the start's warnings
+		"server.go logStartWarnings":     6, // the start's warnings
 	}
 	found = s.outside(accessFiles, func(n ast.Node) bool { return s.named(n, "usersFolder", "groupsFolder") })
 	holdTo(t, accessFiles, found, today, "usersFolder() or groupsFolder(), the name of the folder of them all",

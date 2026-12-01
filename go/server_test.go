@@ -13,6 +13,35 @@ import (
 	"time"
 )
 
+// The usage text names the commands that commands runs, all of them and
+// no other: a command added to one is added to the other. A name with
+// dashes (--version) is another spelling of the command without them.
+func TestTheUsageNamesEveryCommand(t *testing.T) {
+	section := usage[strings.Index(usage, "\nCommands:\n")+len("\nCommands:\n"):]
+	section = section[:strings.Index(section, "\n\n")]
+	named := map[string]bool{}
+	for _, line := range strings.Split(section, "\n") {
+		if strings.HasPrefix(line, "  ") && !strings.HasPrefix(line, "   ") {
+			named[strings.Fields(line)[0]] = true
+		}
+	}
+	for name := range named {
+		if commands[name] == nil {
+			t.Errorf("the usage names %s, which commands doesn't run", name)
+		}
+	}
+	for name := range commands {
+		if plain := strings.TrimLeft(name, "-"); !named[plain] {
+			t.Errorf("commands runs %s, which the usage doesn't name", name)
+		} else if plain != name && commands[plain] == nil {
+			t.Errorf("%s is no spelling of a command", name)
+		}
+	}
+	if len(named) < 10 {
+		t.Errorf("found %d commands in the usage, want the section's every one", len(named))
+	}
+}
+
 // zonewiki health asks localhost at the port Zonewiki listens on.
 func TestHealthURL(t *testing.T) {
 	for args, want := range map[string]string{

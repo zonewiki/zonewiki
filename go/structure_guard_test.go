@@ -368,7 +368,6 @@ var longFuncs = map[string]int{
 	"routes.go editPage":                          112,
 	"routes.go tasksPage":                         140,
 	"routes.go viewPage":                          111,
-	"server.go main":                              181,
 	"tasklists.go deleteListOp":                   103,
 	"tasklogic.go newsAllIn":                      105,
 	"tasks.go updateTaskLocked":                   115,

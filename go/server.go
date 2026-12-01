@@ -119,51 +119,99 @@ func main() {
 	semanticTest := flag.String("semantic-test", "", "the tests' embedder and index state, as `JSON` (embedtest.go)")
 	flag.Usage = printUsage
 	if len(os.Args) > 1 {
-		switch os.Args[1] {
-		case "help":
-			flag.CommandLine.SetOutput(os.Stdout)
-			printUsage()
-			os.Exit(0)
-		case "version", "--version", "-version":
-			fmt.Printf("Zonewiki %s (%s)\n", version, wk.buildOf(environ))
-			os.Exit(0)
-		case "eval":
-			os.Exit(wk.evalMain(os.Args[2:], os.Stdout, os.Stderr))
-		case "manual":
-			os.Exit(wk.manualMain(os.Args[2:], os.Stdout, os.Stderr))
-		case "licenses":
-			os.Exit(licensesMain(os.Args[2:], os.Stdout, os.Stderr))
-		case "health":
-			if len(os.Args) > 2 && isHelp(os.Args[2]) {
-				fmt.Println(healthUsage)
-				os.Exit(0)
-			}
-			os.Exit(health(healthClient(os.Args[2:]), healthURL(os.Args[2:])))
-		case "user":
-			restore := echoOff()
-			code := wk.userMain(os.Args[2:], environ, os.Stdin, os.Stdout, os.Stderr)
-			restore()
-			os.Exit(code)
-		case "group":
-			os.Exit(wk.groupMain(os.Args[2:], environ, os.Stdout, os.Stderr))
-		case "config":
-			restore := echoOff()
-			code := wk.configMain(os.Args[2:], environ, os.Stdin, os.Stdout, os.Stderr)
-			restore()
-			os.Exit(code)
-		case "export":
-			os.Exit(wk.exportMain(os.Args[2:], environ, os.Stdout, os.Stderr))
-		case "import":
-			os.Exit(wk.importMain(os.Args[2:], environ, os.Stdin, os.Stdout, os.Stderr))
+		if run := commands[os.Args[1]]; run != nil {
+			os.Exit(run(wk, os.Args[2:]))
 		}
 	}
 	flag.Parse()
+	s := wk.openFolder(*initWiki)
+	*addr = wk.listenAddress(*addr)
+	format := wk.startFromSettings(s)
+	if publicDir = *public; publicDir == "" {
+		publicDir = findPublic()
+	}
+	wk.logStartWarnings(s)
+	wk.makeReady(format)
+	// The semantic index's worker reads tasks: after the task files are set up.
+	wk.startSemantic(*semanticTest)
+	ln := wk.listenOn(*addr)
+	wk.startUsage() // what the start itself committed is no one's use
+	wk.startDigests()
+	srv := wk.newServer()
+	wk.printStarted(ln, s.BaseURL)
+	wk.idleExit(srv, *addr)
+	serve(srv, ln)
+}
+
+// commands: what zonewiki NAME runs (printUsage lists them), by NAME, given
+// the wiki and the arguments after NAME, returning the exit code. A first
+// argument that names none is no command: Zonewiki starts and takes it as
+// its flags. Only read, never changed.
+var commands = map[string]func(wk *Wiki, args []string) int{
+	"help": func(wk *Wiki, args []string) int {
+		flag.CommandLine.SetOutput(os.Stdout)
+		printUsage()
+		return 0
+	},
+	"version":   versionMain,
+	"--version": versionMain,
+	"-version":  versionMain,
+	"eval": func(wk *Wiki, args []string) int {
+		return wk.evalMain(args, os.Stdout, os.Stderr)
+	},
+	"manual": func(wk *Wiki, args []string) int {
+		return wk.manualMain(args, os.Stdout, os.Stderr)
+	},
+	"licenses": func(wk *Wiki, args []string) int {
+		return licensesMain(args, os.Stdout, os.Stderr)
+	},
+	"health": func(wk *Wiki, args []string) int {
+		if len(args) > 0 && isHelp(args[0]) {
+			fmt.Println(healthUsage)
+			return 0
+		}
+		return health(healthClient(args), healthURL(args))
+	},
+	"user": func(wk *Wiki, args []string) int {
+		restore := echoOff()
+		code := wk.userMain(args, environ, os.Stdin, os.Stdout, os.Stderr)
+		restore()
+		return code
+	},
+	"group": func(wk *Wiki, args []string) int {
+		return wk.groupMain(args, environ, os.Stdout, os.Stderr)
+	},
+	"config": func(wk *Wiki, args []string) int {
+		restore := echoOff()
+		code := wk.configMain(args, environ, os.Stdin, os.Stdout, os.Stderr)
+		restore()
+		return code
+	},
+	"export": func(wk *Wiki, args []string) int {
+		return wk.exportMain(args, environ, os.Stdout, os.Stderr)
+	},
+	"import": func(wk *Wiki, args []string) int {
+		return wk.importMain(args, environ, os.Stdin, os.Stdout, os.Stderr)
+	},
+}
+
+// versionMain: zonewiki version (--version, -version): this binary's version
+// and build.
+func versionMain(wk *Wiki, args []string) int {
+	fmt.Printf("Zonewiki %s (%s)\n", version, wk.buildOf(environ))
+	return 0
+}
+
+// openFolder: the settings (the environment's and the wiki's settings file),
+// then the wiki's folder checked before Zonewiki writes anything in it, and
+// the uploads' folder made; it returns the settings file.
+func (wk *Wiki) openFolder(initWiki bool) *Settings {
 	c, s, err := wk.loadConfig(environ)
 	if err != nil {
 		fatal(err)
 	}
 	wk.cfg = c
-	wk.cfg.Init = wk.cfg.Init || *initWiki
+	wk.cfg.Init = wk.cfg.Init || initWiki
 	// Before Zonewiki writes anything in the wiki's folder (.zone/, _assets/):
 	// a folder it won't use is left as it was.
 	for _, check := range []func() error{wk.wikiFolderError, wk.unfinishedImport, wk.newWikiError} {
@@ -172,19 +220,36 @@ func main() {
 		}
 	}
 	_ = os.Mkdir(wk.cfg.Uploads, 0o777)
-	*addr = listenAddr(*addr, wk.cfg.AllowRemote)
-	if !wk.cfg.PortMapped && beyondLoopback(*addr) {
+	return s
+}
+
+// listenAddress: the address --addr names, as Zonewiki listens on it
+// (listenAddr); one beyond loopback marks the wiki published.
+func (wk *Wiki) listenAddress(addr string) string {
+	addr = listenAddr(addr, wk.cfg.AllowRemote)
+	if !wk.cfg.PortMapped && beyondLoopback(addr) {
 		wk.cfg.Published = true // started by hand on the network: a login first (needsSetup)
 	}
+	return addr
+}
+
+// startFromSettings: the settings file taken, the wiki's format checked
+// (a newer one stops the start) and the links of admins demoted while
+// Zonewiki was down ended; it returns the format the wiki was in.
+func (wk *Wiki) startFromSettings(s *Settings) int {
 	wk.startSettings(s)
 	format, err := wk.checkWikiFormat() // a wiki a newer Zonewiki wrote isn't touched (wikiformat.go)
 	if err != nil {
 		fatal(err)
 	}
 	wk.endFormerAdminsLinks(s) // demoted or removed while Zonewiki was down
-	if publicDir = *public; publicDir == "" {
-		publicDir = findPublic()
-	}
+	return format
+}
+
+// logStartWarnings: what a start warns of: no login where other devices
+// reach the wiki, sign-up, a public wiki, pages in the users' and the
+// groups' folders that no one sees.
+func (wk *Wiki) logStartWarnings(s *Settings) {
 	if wk.needsSetup() {
 		logf("other devices can reach this wiki and it has no login: Zonewiki asks for a password in the browser " +
 			"before it shows anything (/setup). To run it without a login on purpose: zonewiki config set no-login yes")
@@ -216,6 +281,12 @@ func main() {
 		logf("%s is in %s/ but no user's folder there: no one sees it (a removed user's?). "+
 			"Move it to a user's folder (%s/<name>/) or out of %s/.", p, usersFolder(), usersFolder(), usersFolder())
 	}
+}
+
+// makeReady: the wiki made ready to serve: the session key, git, the
+// users' folders, the excludes, the home page, what an earlier run left
+// (drafts, imports), the task files, the format note and the packing.
+func (wk *Wiki) makeReady(format int) {
 	wk.sessionKey = secretKey(wk.cfg.Data)
 	if err := wk.gitSetup(); err != nil {
 		fatal(err)
@@ -231,21 +302,30 @@ func main() {
 	wk.setUpTasks()   // the task files as this Zonewiki keeps them (tasksetup.go)
 	wk.noteWikiFormat(format)
 	wk.packAtStart() // the repository's loose objects, in the background (gitstore.go)
-	// The semantic index's worker reads tasks: after the task files are set up.
-	if *semanticTest != "" {
-		if wk.semantic, err = wk.semanticForTest(*semanticTest); err != nil {
+}
+
+// startSemantic: the semantic index, the tests' (--semantic-test) or the
+// one ZONE_SEMANTIC_SEARCH asks for, with its worker started.
+func (wk *Wiki) startSemantic(spec string) {
+	var err error
+	if spec != "" {
+		if wk.semantic, err = wk.semanticForTest(spec); err != nil {
 			fatal(fmt.Errorf("--semantic-test: %w", err))
 		}
 	} else if wk.semantic = wk.semanticFromEnv(environ); wk.semantic != nil {
 		wk.semantic.start(wk)
 	}
+}
 
+// listenOn: the listener at addr; a handed socket other devices reach
+// marks the wiki published, as --addr beyond loopback does.
+func (wk *Wiki) listenOn(addr string) net.Listener {
 	// Localhost by default (listenAddr); in the container every interface
 	// (the Containerfile's --addr 0.0.0.0:5080), so its network bridge can
 	// forward connections, and exposure is the port mapping's (the compose files'
 	// ZONE_BIND, 127.0.0.1 = localhost only). The Host check is the
 	// DNS-rebinding defence, not a door. Or a Unix socket, for a reverse proxy.
-	ln, err := listen(*addr)
+	ln, err := listen(addr)
 	if err != nil {
 		fatal(portTaken(err))
 	}
@@ -258,9 +338,12 @@ func main() {
 				"a password in the browser before it shows anything (/setup)", ln.Addr())
 		}
 	}
-	wk.startUsage() // what the start itself committed is no one's use
-	wk.startDigests()
-	srv := &http.Server{
+	return ln
+}
+
+// newServer: the server of the wiki's routes, its requests counted.
+func (wk *Wiki) newServer() *http.Server {
+	return &http.Server{
 		Handler: wk.countRequests(wk.newHandler()),
 		// A slow or idle client doesn't hold a connection for long: the
 		// headers come in 10 s, and a body or a response that stands
@@ -268,24 +351,38 @@ func main() {
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
+}
+
+// printStarted: the start's first lines on stdout: the version and where
+// Zonewiki listens, then where to open it.
+func (wk *Wiki) printStarted(ln net.Listener, baseURL string) {
 	started := fmt.Sprintf("Zonewiki %s (%s) listening on %s\n", version, wk.cfg.Build, listenName(ln))
-	if u := wk.openURL(ln, s.BaseURL); u != "" {
+	if u := wk.openURL(ln, baseURL); u != "" {
 		started += fmt.Sprintf("Open %s in a browser. The wiki is %s\n", u, wk.cfg.Data)
 	}
 	fmt.Print(started) // one write: whoever reads the first line has the second
+}
+
+// idleExit: with ZONE_IDLE_EXIT, Zonewiki exits after that long without a
+// request, on a socket systemd handed it (--addr fd:3) alone.
+func (wk *Wiki) idleExit(srv *http.Server, addr string) {
 	switch {
 	case wk.cfg.IdleExit == 0:
 	case !handedSocket:
 		logf("ZONE_IDLE_EXIT is set, but Zonewiki opened its own socket (--addr %s): nothing would start it again, so it stays. "+
-			"It is for a Zonewiki that systemd starts on a socket it holds (--addr fd:3).", *addr)
+			"It is for a Zonewiki that systemd starts on a socket it holds (--addr fd:3).", addr)
 	default:
 		idle.last.Store(wk.now().UnixNano())
 		go wk.exitWhenIdle(srv, wk.cfg.IdleExit)
 	}
+}
+
+// serve: srv answers on ln until Zonewiki ends.
+func serve(srv *http.Server, ln net.Listener) {
 	// One process: the task app's lock, the caches, the login throttle and the
 	// semantic-search worker live in its memory. At most 100 connections,
 	// those beyond the limit wait.
-	err = srv.Serve(limitListener(ln, 100))
+	err := srv.Serve(limitListener(ln, 100))
 	if errors.Is(err, http.ErrServerClosed) {
 		select {} // exitWhenIdle is ending Zonewiki, once what still runs is answered
 	}
