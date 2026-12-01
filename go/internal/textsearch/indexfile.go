@@ -198,28 +198,7 @@ func MergeIndex(path string, old *Index, n int, docOf func(i int) MergeDoc) erro
 			}
 		}
 
-		// The terms, old's and the new docs' in order, each with its number
-		// in old (-1: none) and the new docs' postings.
-		type mergedTerm struct {
-			old   int
-			name  string // a term old doesn't have
-			fresh []posting
-		}
-		newTerms := slices.Sorted(maps.Keys(fresh))
-		var all []mergedTerm
-		for i, j := 0, 0; i < s.nTerms || j < len(newTerms); {
-			switch {
-			case j == len(newTerms) || i < s.nTerms && string(s.term(i)) < newTerms[j]:
-				all = append(all, mergedTerm{old: i})
-				i++
-			case i == s.nTerms || newTerms[j] < string(s.term(i)):
-				all = append(all, mergedTerm{old: -1, name: newTerms[j], fresh: fresh[newTerms[j]]})
-				j++
-			default:
-				all = append(all, mergedTerm{old: i, fresh: fresh[newTerms[j]]})
-				i, j = i+1, j+1
-			}
-		}
+		all := mergeTerms(s, fresh)
 		var ps, decoded []posting
 		var coded []byte
 		code := func(m mergedTerm) []byte { // the term's postings in the new file, coded
@@ -264,6 +243,36 @@ func MergeIndex(path string, old *Index, n int, docOf func(i int) MergeDoc) erro
 		t.postings = func(i int) []byte { return code(kept[i]) }
 		return t.finish()
 	})
+}
+
+// mergedTerm: a term of a merged index, by its number in the old one (-1:
+// none, then by its name), with the new docs' postings of it.
+type mergedTerm struct {
+	old   int
+	name  string // a term old doesn't have
+	fresh []posting
+}
+
+// mergeTerms: MergeIndex's terms, old's and the new docs' (fresh) in one
+// sorted list, a term both have once. Some may be held by no doc any more:
+// MergeIndex leaves those out when it codes their postings.
+func mergeTerms(s *fileStore, fresh map[string][]posting) []mergedTerm {
+	newTerms := slices.Sorted(maps.Keys(fresh))
+	var all []mergedTerm
+	for i, j := 0, 0; i < s.nTerms || j < len(newTerms); {
+		switch {
+		case j == len(newTerms) || i < s.nTerms && string(s.term(i)) < newTerms[j]:
+			all = append(all, mergedTerm{old: i})
+			i++
+		case i == s.nTerms || newTerms[j] < string(s.term(i)):
+			all = append(all, mergedTerm{old: -1, name: newTerms[j], fresh: fresh[newTerms[j]]})
+			j++
+		default:
+			all = append(all, mergedTerm{old: i, fresh: fresh[newTerms[j]]})
+			i, j = i+1, j+1
+		}
+	}
+	return all
 }
 
 // fileWriter: an index file as it is written: the texts as the docs come,
