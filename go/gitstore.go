@@ -237,18 +237,45 @@ func (wk *Wiki) commitPaths(user, message string, tells bool, paths ...string) e
 	}
 	wk.commitMu.Lock()
 	defer wk.commitMu.Unlock()
-	failed := func(what string, r gitResult) error {
-		err := fmt.Errorf("git %s for %q failed: %s", what, message, strings.TrimSpace(r.Stderr+" "+r.Stdout))
-		logf("%v", err)
+	rels, candidates, err := wk.commitCandidates(message, paths)
+	if err != nil {
 		return err
 	}
-	var rels, candidates, missing []string
+	if len(candidates) == 0 {
+		wk.forgetDrafts(rels...)
+		return nil
+	}
+	changed, err := wk.stageCandidates(message, candidates)
+	if err != nil {
+		return err
+	}
+	if len(changed) == 0 {
+		wk.forgetDrafts(rels...)
+		return nil
+	}
+	return wk.commitChanged(user, message, tells, rels, changed)
+}
+
+// commitFailed: the error of a git call of a commit that failed, logged.
+func commitFailed(message, what string, r gitResult) error {
+	err := fmt.Errorf("git %s for %q failed: %s", what, message, strings.TrimSpace(r.Stderr+" "+r.Stdout))
+	logf("%v", err)
+	return err
+}
+
+// commitCandidates: the paths relative to the wiki (rels), and those of
+// them a commit may take (candidates): those on disk, and those gone that
+// git has (a deletion), less what .gitignore leaves out. An error, logged,
+// for a path outside the wiki, before git is asked anything, or when git
+// check-ignore fails. Called with commitMu held.
+func (wk *Wiki) commitCandidates(message string, paths []string) (rels, candidates []string, err error) {
+	var missing []string
 	for _, p := range paths {
 		rel, ok := wk.wikiRel(p)
 		if !ok || rel == ".." || strings.HasPrefix(rel, "../") {
 			err := fmt.Errorf("commit %q: %s is outside the wiki", message, p)
 			logf("%v", err)
-			return err
+			return nil, nil, err
 		}
 		rels = append(rels, rel)
 		if exists(p) {
@@ -275,22 +302,26 @@ func (wk *Wiki) commitPaths(user, message string, tells bool, paths ...string) e
 		r := wk.runGitEnv(gitTimeout, strings.Join(candidates, "\x00")+"\x00", []string{"GIT_LITERAL_PATHSPECS=0"},
 			"check-ignore", "-z", "--stdin")
 		if r.Code > 1 {
-			return failed("check-ignore", r)
+			return nil, nil, commitFailed(message, "check-ignore", r)
 		}
 		ignored := strings.Split(r.Stdout, "\x00")
 		candidates = slices.DeleteFunc(candidates, func(rel string) bool { return slices.Contains(ignored, rel) })
 	}
-	if len(candidates) == 0 {
-		wk.forgetDrafts(rels...)
-		return nil
-	}
+	return rels, candidates, nil
+}
+
+// stageCandidates stages the candidates (git add) and says which of them
+// changed: the commit's paths, none when the files are as committed. An
+// error, logged, when git add or diff fails. Called with commitMu held:
+// another's add between this one and its commit would go into that commit.
+func (wk *Wiki) stageCandidates(message string, candidates []string) ([]string, error) {
 	if r := wk.runGit(append([]string{"--literal-pathspecs", "add", "-A", "--"}, candidates...)...); r.Code != 0 {
-		return failed("add", r)
+		return nil, commitFailed(message, "add", r)
 	}
 	// What of them changed: the commit's paths.
 	r := wk.runGit(append([]string{"--literal-pathspecs", "diff", "--cached", "--no-renames", "--name-only", "-z", "--"}, candidates...)...)
 	if r.Code != 0 {
-		return failed("diff", r)
+		return nil, commitFailed(message, "diff", r)
 	}
 	var changed []string
 	for _, f := range strings.Split(r.Stdout, "\x00") {
@@ -298,10 +329,15 @@ func (wk *Wiki) commitPaths(user, message string, tells bool, paths ...string) e
 			changed = append(changed, f)
 		}
 	}
-	if len(changed) == 0 {
-		wk.forgetDrafts(rels...)
-		return nil
-	}
+	return changed, nil
+}
+
+// commitChanged commits the staged paths changed, by user, and after the
+// commit forgets the drafts of rels, counts the commit (usageCommit,
+// packSoon), notes it for the task files and, with tells, tells who its
+// pages name anew. An error, logged, when git commit fails: then nothing
+// after it is done. Called with commitMu held.
+func (wk *Wiki) commitChanged(user, message string, tells bool, rels, changed []string) error {
 	// Who the pages named before, for who is named anew (mentions.go).
 	var named map[string]string
 	var before []string
@@ -315,9 +351,9 @@ func (wk *Wiki) commitPaths(user, message string, tells bool, paths ...string) e
 	if user != "" {
 		args = append(args, "--author", user+" <"+user+"@zone>")
 	}
-	r = wk.runGit(append(append(args, "--"), changed...)...)
+	r := wk.runGit(append(append(args, "--"), changed...)...)
 	if r.Code != 0 {
-		return failed("commit", r)
+		return commitFailed(message, "commit", r)
 	}
 	wk.forgetDrafts(rels...) // committed: no one's draft now
 	wk.usageCommit(message, changed)

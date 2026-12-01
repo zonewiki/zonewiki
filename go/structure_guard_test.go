@@ -353,7 +353,6 @@ var longFuncs = map[string]int{
 	"configfile.go settingsChange":                101,
 	"digest.go digest.mail":                       103,
 	"eval.go evalMain":                            101,
-	"gitstore.go commitPaths":                     111,
 	"internal/encoder/encoder.go Model.load":      106,
 	"internal/textsearch/indexfile.go MergeIndex": 117,
 	"oauth.go oauthAuthorize":                     108,
