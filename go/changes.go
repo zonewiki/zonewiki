@@ -694,7 +694,7 @@ func (wk *Wiki) undoChangesRoute(w http.ResponseWriter, r *http.Request) {
 			pageFailed(w, r, err)
 			return
 		}
-		back.Set("undo_error", rf.msg)
+		back.Set("undo_error", rf.text())
 	} else if err != nil {
 		serverError(w, r, err)
 		return

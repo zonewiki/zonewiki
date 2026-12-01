@@ -517,7 +517,7 @@ func (wk *Wiki) saveUpload(w http.ResponseWriter, r *http.Request, src io.ReadSe
 	}
 	err := wk.storeUpload(userOf(r), owner, filename, src, via)
 	if pe, ok := refusalOf(err); ok {
-		http.Error(w, pe.msg, pe.kind.status())
+		http.Error(w, pe.text(), pe.kind.status())
 		return false
 	}
 	if err != nil {
@@ -534,7 +534,7 @@ func (wk *Wiki) saveUpload(w http.ResponseWriter, r *http.Request, src io.ReadSe
 func (wk *Wiki) storeUpload(user asker, owner place, filename string, src io.ReadSeeker, via string) error {
 	dest, ok := wk.uploadPath(owner, filename)
 	if !ok {
-		return refuse(strconv.Quote(filename) + " can't be an upload's name there")
+		return refuseText(strconv.Quote(filename) + " can't be an upload's name there")
 	}
 	wk.uploadMu.Lock()
 	defer wk.uploadMu.Unlock()

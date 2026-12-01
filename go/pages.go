@@ -1135,7 +1135,7 @@ func (wk *Wiki) checkReaders(user asker, moves map[string]string, sure moveSure)
 	if narrow := wk.narrowedBy(moves); len(narrow) > 0 {
 		for _, o := range narrow {
 			if !wk.mayNarrow(user, o, moves[o]) {
-				return refuse(wk.narrowRefused(narrow, moves))
+				return refuseText(wk.narrowRefused(narrow, moves))
 			}
 		}
 		if !sure.narrower {

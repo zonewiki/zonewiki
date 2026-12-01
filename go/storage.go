@@ -141,6 +141,6 @@ func (wk *Wiki) checkRoom(n int64) error {
 	if holds+n <= max {
 		return nil
 	}
-	return refuseAs(refusedFull, fmt.Sprintf("The wiki is full: %s of %s used. Delete pages or files to make room.",
+	return refuseTextAs(refusedFull, fmt.Sprintf("The wiki is full: %s of %s used. Delete pages or files to make room.",
 		formatSize(holds), formatSize(max)))
 }

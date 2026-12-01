@@ -60,13 +60,13 @@ func (wk *Wiki) createQuicknote(user asker, title string, content *string, suffi
 	for {
 		slug = folder + at.Format("2006-01-02_15-04-05") + "_" + name
 		if path = wk.safePath(slug); path == "" {
-			return "", refuse("'" + title + "' can't name a note")
+			return "", refuse(msgNoteNameInvalid, title)
 		}
 		// A note is a page in its user's folder, and made by who may write
 		// there: not a viewer, nor an asker that wasn't given the folder.
 		if !wk.canWrite(user, slug) {
 			if wk.lacksPrivate(user) {
-				return "", refuse(noPrivateMsg)
+				return "", refuseText(noPrivateMsg)
 			}
 			return "", wk.notWritable(user, slug, "'"+title+"' can't be made a note")
 		}
@@ -93,10 +93,10 @@ func (wk *Wiki) createQuicknote(user asker, title string, content *string, suffi
 func (wk *Wiki) notePath(user asker, slug string) (string, error) {
 	p, err := wk.writablePage(user, slug)
 	if err != nil {
-		return "", refuseAs(refusedNotFound, "There is no note “"+slug+"”")
+		return "", refuseAs(refusedNotFound, msgNoNote, slug)
 	}
 	if !wk.isQuicknote(slug) {
-		return "", refuse(slug + " is not a note")
+		return "", refuse(msgNotNote, slug)
 	}
 	return p, nil
 }
@@ -116,10 +116,10 @@ func (wk *Wiki) moveQuicknote(user asker, slug, folder, name string, keepDate bo
 	}
 	newSlug := mdtext.PromotedSlug(folder, name, date)
 	if newSlug == "" {
-		return "", false, refuse("Give the page a name")
+		return "", false, refuse(msgNotePageNameMissing)
 	}
 	if wk.isQuicknote(newSlug) {
-		return "", false, refuse("That name would still be a note")
+		return "", false, refuse(msgNoteNameStillNote)
 	}
 	// Move to wiki says where the note goes, and that is what was asked:
 	// nothing more to ask (a shared note, one from before users, goes into a
@@ -164,15 +164,15 @@ func (wk *Wiki) appendQuicknote(user asker, slug, target, heading, suffix string
 	}
 	if targetPath == "" || !exists(targetPath) {
 		if target == "" {
-			return "", false, false, refuse("Choose a page")
+			return "", false, false, refuse(msgNoteTargetMissing)
 		}
-		return "", false, false, refuse("There is no page “" + target + "”")
+		return "", false, false, refuse(msgNoteNoTarget, target)
 	}
 	if target == slug {
-		return "", false, false, refuse("Choose another page than this note")
+		return "", false, false, refuse(msgNoteTargetIsNote)
 	}
 	if heading == "" {
-		return "", false, false, refuse("Give the section a heading")
+		return "", false, false, refuse(msgNoteHeadingMissing)
 	}
 	pageText, err := readText(targetPath)
 	if err != nil {
@@ -182,7 +182,7 @@ func (wk *Wiki) appendQuicknote(user asker, slug, target, heading, suffix string
 	masked, stash := mdtext.MaskCode(pageText) // no headings in code; a heading's own code counts
 	for _, m := range headingTextRE.FindAllStringSubmatch(masked, -1) {
 		if mdtext.SectionAnchor(mdtext.UnmaskCode(m[1], stash)) == anchor {
-			return "", false, false, refuse("“" + target + "” already has a section “" + heading + "”")
+			return "", false, false, refuse(msgNoteSectionExists, target, heading)
 		}
 	}
 	if keptPage, err = wk.keepPending(targetPath, target); err != nil {

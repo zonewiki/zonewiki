@@ -93,7 +93,7 @@ func (wk *Wiki) examplePagesOp(user asker) error {
 		return err
 	}
 	if text == nil {
-		return refuseAs(refusedNotFound, "No home page")
+		return refuseTextAs(refusedNotFound, "No home page")
 	}
 	pages = append(pages, pageWrite{slug: "index", text: withLine(*text, examplesLine)})
 	_, err = wk.writePagesOp(user, pagesWrite{pages: pages, message: examplesCommit, what: "the home page"})

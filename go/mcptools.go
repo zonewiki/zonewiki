@@ -267,7 +267,7 @@ func (wk *Wiki) grepWiki(args jsonObj, base string, user asker) (string, error) 
 	}
 	found, err := wk.grepPages(user, pattern, ignoreCase)
 	if rf, ok := refusalOf(err); ok {
-		return "", toolErr("grep_wiki: " + rf.msg)
+		return "", toolErr("grep_wiki: " + rf.text())
 	}
 	var hits []GrepHit
 	pages := map[string]bool{}
@@ -853,7 +853,7 @@ func (wk *Wiki) callMCPTool(r *http.Request, name string, args jsonObj) ([]toolC
 	// viewer's change to something shared), from wherever in the tool, is
 	// the tool's error, which the model can correct.
 	if rf, ok := refusalOf(err); ok {
-		err = toolErr(rf.msg)
+		err = toolErr(rf.text())
 	} else if errors.Is(err, taskfiles.ErrCorrupt) {
 		err = toolErr("The tasks' storage can't be read right now; try again")
 	}

@@ -1254,7 +1254,7 @@ func (wk *Wiki) grepPages(user asker, pattern string, ignoreCase bool) ([]GrepHi
 		}
 		r = wk.runGitEnv(grepTimeout, "", []string{"GIT_LITERAL_PATHSPECS=0"}, append(append(args, "-e", pattern, "--"), specs...)...)
 		if r.Code == gitrepo.TimedOut {
-			return nil, refuse(fmt.Sprintf("the search took longer than %ds; try a simpler pattern", int(grepTimeout.Seconds())))
+			return nil, refuseText(fmt.Sprintf("the search took longer than %ds; try a simpler pattern", int(grepTimeout.Seconds())))
 		}
 		if perl && r.Code != 0 && r.Code != 1 && strings.Contains(r.Stderr, "PCRE") {
 			continue // this git has no -P: extended regexes instead
@@ -1270,10 +1270,10 @@ func (wk *Wiki) grepPages(user asker, pattern string, ignoreCase bool) ([]GrepHi
 		// (the regex giving up on a line) only that it failed.
 		stderr := strings.TrimSpace(r.Stderr)
 		if msg, ok := strings.CutPrefix(stderr, "fatal: -e option, "); ok {
-			return nil, refuse(msg)
+			return nil, refuseText(msg)
 		}
 		logf("git grep failed (%d): %s", r.Code, stderr)
-		return nil, refuse("the search failed: the pattern is too hard to match; try a simpler one")
+		return nil, refuseText("the search failed: the pattern is too hard to match; try a simpler one")
 	}
 	for _, row := range mdtext.SplitLines(strings.ToValidUTF8(r.Stdout, "\uFFFD")) {
 		parts := strings.SplitN(mdtext.LineBody(row), "\x00", 3)

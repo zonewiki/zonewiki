@@ -514,7 +514,7 @@ func (wk *Wiki) renamePageTool(args jsonObj, base string, user asker) (string, e
 	}
 	if _, _, err := wk.checkRename(user, slug, newS, asked); err != nil {
 		if pe, ok := refusalOf(err); ok {
-			return "", toolErr("Not renamed: " + pe.msg)
+			return "", toolErr("Not renamed: " + pe.text())
 		}
 		return "", narrowHint(err)
 	}

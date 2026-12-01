@@ -490,7 +490,7 @@ func TestAReadOnlyAskerChangesNothing(t *testing.T) {
 	if wk.mayWriteTasks(alice) != nil {
 		t.Error("alice may not write tasks")
 	}
-	if rf, ok := refusalOf(wk.mayWriteTasks(reading)); !ok || rf.kind != refusedReadOnly || rf.msg != readOnlyConnectionMsg {
+	if rf, ok := refusalOf(wk.mayWriteTasks(reading)); !ok || rf.kind != refusedReadOnly || rf.text() != readOnlyConnectionMsg {
 		t.Errorf("tasks for an asker that only reads: %v", wk.mayWriteTasks(reading))
 	}
 	if !wk.changesNothing(reading) || wk.changesNothing(alice) {
@@ -1013,7 +1013,7 @@ func TestWhoWritesAtAPlace(t *testing.T) {
 					if err != nil {
 						t.Errorf("%s, %s at %s place: tasks refused: %v", when, a.what, pl.what, err)
 					}
-				} else if rf, ok := refusalOf(err); !ok || rf.kind != refusedReadOnly || rf.msg != a.tasks {
+				} else if rf, ok := refusalOf(err); !ok || rf.kind != refusedReadOnly || rf.text() != a.tasks {
 					t.Errorf("%s, %s at %s place: tasks: %v, want refused read-only with %q", when, a.what, pl.what, err, a.tasks)
 				}
 				// The same as asked of the user alone, where there is no place.

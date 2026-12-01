@@ -104,7 +104,7 @@ func quote(s string) string { return pathURL(s)[1:] }
 func (wk *Wiki) apiNewNote(w http.ResponseWriter, r *http.Request) {
 	slug, err := wk.createQuicknote(userOf(r), r.PostFormValue("title"), nil, "")
 	if pe, ok := refusalOf(err); ok {
-		http.Error(w, pe.msg, pe.kind.status())
+		http.Error(w, pe.text(), pe.kind.status())
 		return
 	}
 	if err != nil {
@@ -902,7 +902,7 @@ func (wk *Wiki) renamePage(w http.ResponseWriter, r *http.Request) {
 		case pe.kind == refusedUnchanged:
 			http.Redirect(w, r, back, http.StatusFound)
 		default:
-			http.Redirect(w, r, back+"?rename_name="+quote(newSlug)+"&rename_error="+url.QueryEscape(pe.msg), http.StatusFound)
+			http.Redirect(w, r, back+"?rename_name="+quote(newSlug)+"&rename_error="+url.QueryEscape(pe.text()), http.StatusFound)
 		}
 		return
 	}
@@ -924,7 +924,7 @@ func (wk *Wiki) quicknoteArg(w http.ResponseWriter, r *http.Request) (string, bo
 // the page's dialog (back, the message appended), anything else is a 500.
 func quicknoteFailed(w http.ResponseWriter, r *http.Request, back string, err error) {
 	if pe, ok := refusalOf(err); ok {
-		http.Redirect(w, r, back+quote(pe.msg), http.StatusFound)
+		http.Redirect(w, r, back+quote(pe.text()), http.StatusFound)
 		return
 	}
 	serverError(w, r, err)
@@ -1279,7 +1279,7 @@ func (wk *Wiki) renameTagRoute(w http.ResponseWriter, r *http.Request) {
 		case pe.kind == refusedUnchanged:
 			http.Redirect(w, r, back, http.StatusFound)
 		default:
-			back += "&rename_name=" + url.QueryEscape(name) + "&rename_error=" + url.QueryEscape(pe.msg)
+			back += "&rename_name=" + url.QueryEscape(name) + "&rename_error=" + url.QueryEscape(pe.text())
 			if pe.kind == refusedExists {
 				back += "&rename_merge=1"
 			}
@@ -1303,7 +1303,7 @@ func listRefused(w http.ResponseWriter, r *http.Request, err error, ref, param s
 	case pe.kind == refusedNotFound, pe.kind == refusedReadOnly:
 		pageFailed(w, r, err)
 	default:
-		listBack(w, r, ref, append([]string{param, pe.msg}, more...)...)
+		listBack(w, r, ref, append([]string{param, pe.text()}, more...)...)
 	}
 }
 
@@ -1318,7 +1318,7 @@ func (wk *Wiki) newListRoute(w http.ResponseWriter, r *http.Request) {
 	ref, err := wk.createListOp(user, name, private || r.PostFormValue("private") != "", r.PostFormValue("pin") != "0", group, "")
 	if err != nil {
 		if pe, ok := refusalOf(err); ok && (pe.kind == refusedInvalid || pe.kind == refusedExists) {
-			http.Redirect(w, r, "/tasks?newlist_name="+url.QueryEscape(name)+"&newlist_error="+url.QueryEscape(pe.msg), http.StatusFound)
+			http.Redirect(w, r, "/tasks?newlist_name="+url.QueryEscape(name)+"&newlist_error="+url.QueryEscape(pe.text()), http.StatusFound)
 			return
 		}
 		pageFailed(w, r, err)

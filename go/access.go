@@ -246,7 +246,7 @@ func (wk *Wiki) readOnly(user asker, slug string) bool {
 const readOnlyMsg = "You can read this wiki but not change it: you are a viewer. Ask an admin of this wiki."
 
 // errReadOnly: a viewer's change to something shared, refused.
-var errReadOnly = refuseAs(refusedReadOnly, readOnlyMsg)
+var errReadOnly = refuseTextAs(refusedReadOnly, readOnlyMsg)
 
 // canSeeTask: user may see the task t: who sees its place (ownerPlace):
 // everyone a shared one, a user their own, a group's members the group's
@@ -308,9 +308,9 @@ func (wk *Wiki) canManageList(user asker, l ListInfo) bool {
 func (wk *Wiki) mayWriteTasksAt(user asker, p place) error {
 	switch {
 	case user.Name == visitor:
-		return refuseAs(refusedReadOnly, visitorMsg)
+		return refuseTextAs(refusedReadOnly, visitorMsg)
 	case !p.writes(wk, user):
-		return refuseAs(refusedReadOnly, wk.noChangeMsg(user))
+		return refuseTextAs(refusedReadOnly, wk.noChangeMsg(user))
 	}
 	return nil
 }
@@ -323,10 +323,10 @@ func (wk *Wiki) mayWriteTasksAt(user asker, p place) error {
 // it does; and by a door before it knows which tasks or list it writes.
 func (wk *Wiki) mayWriteTasks(user asker) error {
 	if user.Name == visitor {
-		return refuseAs(refusedReadOnly, visitorMsg)
+		return refuseTextAs(refusedReadOnly, visitorMsg)
 	}
 	if wk.changesNothing(user) {
-		return refuseAs(refusedReadOnly, wk.noChangeMsg(user))
+		return refuseTextAs(refusedReadOnly, wk.noChangeMsg(user))
 	}
 	return nil
 }

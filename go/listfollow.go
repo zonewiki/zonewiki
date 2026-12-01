@@ -115,7 +115,7 @@ func (wk *Wiki) followsList(user asker, lists map[string]ListInfo) map[string]st
 // list's tasks they had unfollowed.
 func (wk *Wiki) followListOp(user asker, ref string, on bool) (ListInfo, error) {
 	if wk.settings().Users == nil || user.Name == "" || user.Name == visitor {
-		return ListInfo{}, refuse("This wiki has no users, so nobody follows a list")
+		return ListInfo{}, refuseText("This wiki has no users, so nobody follows a list")
 	}
 	// As a task is followed: by who may change tasks (a viewer is given none).
 	if err := wk.taskFiles.MayWrite(user); err != nil {
@@ -123,10 +123,10 @@ func (wk *Wiki) followListOp(user asker, ref string, on bool) (ListInfo, error) 
 	}
 	l, ok := resolveList(ref, wk.taskLists(user))
 	if !ok {
-		return ListInfo{}, refuseAs(refusedNotFound, "No list #"+strings.TrimPrefix(ref, "#"))
+		return ListInfo{}, refuseTextAs(refusedNotFound, "No list #"+strings.TrimPrefix(ref, "#"))
 	}
 	if l.Private() {
-		return l, refuse("#" + l.Name + " is a private list, yours alone: there is no one else's news to follow")
+		return l, refuseText("#" + l.Name + " is a private list, yours alone: there is no one else's news to follow")
 	}
 	key := listFollowKey(l.Owner, l.Name)
 	// What of the list was unfollowed is said again by following it, or

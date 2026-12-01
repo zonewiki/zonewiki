@@ -42,7 +42,7 @@ func TestTaskRouteRefusesItsRequest(t *testing.T) {
 		{wk.apiClosed(w, asked("GET", "/api/tasks/closed?year=26&limit=5", "")), "year must be YYYY"},
 		{wk.apiBatchTag(w, asked("POST", "/api/tasks/batch-tag", `{"ids": ["`+task.ID+`"], "add": "x"}`)), "add/remove must be lists of strings"},
 	} {
-		if rf, ok := refusalOf(c.err); !ok || rf.kind != refusedInvalid || rf.msg != c.msg {
+		if rf, ok := refusalOf(c.err); !ok || rf.kind != refusedInvalid || rf.text() != c.msg {
 			t.Errorf("%v, want refused as invalid: %q", c.err, c.msg)
 		}
 	}

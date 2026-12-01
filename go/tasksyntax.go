@@ -185,9 +185,9 @@ func checkEmbedSettings(set map[string]string, keys []string) (map[string]string
 	out := map[string]string{}
 	for k, v := range set {
 		v = strings.TrimSpace(v)
-		bad := func() error { return refuse("Not a value for " + k + ": " + strconv.Quote(v)) }
+		bad := func() error { return refuseText("Not a value for " + k + ": " + strconv.Quote(v)) }
 		if !slices.Contains(keys, k) {
-			return nil, refuse("Not a setting: " + strconv.Quote(k))
+			return nil, refuseText("Not a setting: " + strconv.Quote(k))
 		}
 		if len(v) > 300 || !embedValueRE.MatchString(v) || len(strings.Fields(v)) > 1 {
 			return nil, bad()
@@ -204,7 +204,7 @@ func checkEmbedSettings(set map[string]string, keys []string) (map[string]string
 				}
 			case "limit":
 				if n, err := strconv.Atoi(v); err != nil || n < 1 || n > 99 {
-					return nil, refuse("The limit is a number from 1 to 99")
+					return nil, refuseText("The limit is a number from 1 to 99")
 				}
 			case "keep", "noshare":
 				if !isTrue(v) {
@@ -213,13 +213,13 @@ func checkEmbedSettings(set map[string]string, keys []string) (map[string]string
 				v = "1"
 			case "home":
 				if v = strings.ToLower(v); v != "off" {
-					return nil, refuse("home is off (the list's tasks are left out of My tasks) or not set")
+					return nil, refuseText("home is off (the list's tasks are left out of My tasks) or not set")
 				}
 			case "new":
 				v = strings.Join(taskmodel.CleanTags(strings.Split(v, ",")), ",")
 			case "assignee":
 				if v = strings.ReplaceAll(strings.ToLower(v), "@", ""); !assigneeParamRE.MatchString(v) {
-					return nil, refuse("Not a value for assignee: user names, me or none, as a|b (either) or -a (not theirs)")
+					return nil, refuseText("Not a value for assignee: user names, me or none, as a|b (either) or -a (not theirs)")
 				}
 			}
 		}
@@ -272,7 +272,7 @@ func setEmbedArgs(args string, set map[string]string) string {
 }
 
 // errEmbedChanged: the embed isn't written as the dialog saw it.
-var errEmbedChanged = refuseAs(refusedConflict, "The page has changed since. Reload it and try again.")
+var errEmbedChanged = refuseTextAs(refusedConflict, "The page has changed since. Reload it and try again.")
 
 // setEmbedParams: text with the params of its n-th [[tasks: …]] outside
 // code changed (setEmbedArgs); was: the params as the caller saw them, and

@@ -45,9 +45,9 @@ func (wk *Wiki) folderMoveRefused(user asker, from, to string) error {
 		n := to + "/" + rest
 		switch {
 		case wk.safePath(n) == "":
-			return refuse("Nothing was moved: " + n + " can't be a page (a folder on the way is a link, or a name the files can't have).")
+			return refuseText("Nothing was moved: " + n + " can't be a page (a folder on the way is a link, or a name the files can't have).")
 		case wk.adminsOnly(user, n) && !wk.adminsOnly(user, p.Slug):
-			return refuseAs(refusedReadOnly, "Nothing was moved: "+n+" would be a page a guide pulls in, which every user's assistant follows, "+
+			return refuseTextAs(refusedReadOnly, "Nothing was moved: "+n+" would be a page a guide pulls in, which every user's assistant follows, "+
 				"so only an admin of this wiki changes it. Choose another name, or ask an admin.")
 		}
 	}
@@ -185,11 +185,11 @@ func (wk *Wiki) folderHolds(from string) (paths []string, holds bool) {
 func (wk *Wiki) moveFolderToShared(user asker, from, folder string, paths []string, what, doing string) (uncommitted, err error) {
 	switch {
 	case wk.safePath(folder+"/page") == "":
-		return nil, refuse(strconv.Quote(folder) + ": pages can't go in folders starting with '_' or '.'")
+		return nil, refuseText(strconv.Quote(folder) + ": pages can't go in folders starting with '_' or '.'")
 	case !wk.placeOf(folder + "/page").shared():
-		return nil, refuse(strconv.Quote(folder) + " is no folder of the shared wiki: the pages go where everyone sees them")
+		return nil, refuseText(strconv.Quote(folder) + " is no folder of the shared wiki: the pages go where everyone sees them")
 	case exists(filepath.Join(wk.cfg.Data, filepath.FromSlash(folder))):
-		return nil, refuseAs(refusedExists, "There is a folder "+strconv.Quote(folder)+" in the wiki already: give the pages' folder another name.")
+		return nil, refuseTextAs(refusedExists, "There is a folder "+strconv.Quote(folder)+" in the wiki already: give the pages' folder another name.")
 	}
 	if err := wk.folderMoveRefused(user, from, folder); err != nil {
 		return nil, err

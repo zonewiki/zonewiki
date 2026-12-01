@@ -119,7 +119,7 @@ func TestCheckRoom(t *testing.T) {
 	}
 	err := wk.checkRoom(101)
 	if pe, ok := refusalOf(err); !ok || pe.kind != refusedFull ||
-		pe.msg != "The wiki is full: 900 bytes of 1000 bytes used. Delete pages or files to make room." {
+		pe.text() != "The wiki is full: 900 bytes of 1000 bytes used. Delete pages or files to make room." {
 		t.Errorf("900 + 101 of 1000: %v", err)
 	}
 	// Past the limit, what adds nothing still fits.

@@ -366,7 +366,7 @@ func (wk *Wiki) setEmbedParamsOp(user asker, slug string, index int, was string,
 	_, _, _, err = wk.changePageOp(user, slug, "Change the task list's settings on", "", func(old string) (string, error) {
 		text, err := setEmbedParams(old, index, was, set)
 		if err == nil && text == old {
-			return "", refuseAs(refusedUnchanged, "Nothing to change")
+			return "", refuseTextAs(refusedUnchanged, "Nothing to change")
 		}
 		return text, err
 	})
@@ -411,7 +411,7 @@ func (wk *Wiki) tasksSettingsRoute(w http.ResponseWriter, r *http.Request) {
 	case err == nil:
 		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 	case refused:
-		writeJSON(w, rf.kind.status(), map[string]string{"error": rf.msg})
+		writeJSON(w, rf.kind.status(), map[string]string{"error": rf.text()})
 	default:
 		// Written, but not committed (notCommitted): the page has the change.
 		logf("%s %s: %v", r.Method, r.URL.Path, err)
