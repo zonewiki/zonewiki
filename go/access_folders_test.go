@@ -129,7 +129,7 @@ func TestTheKeptFoldersInWords(t *testing.T) {
 		"[user bob]\npassword = "+hashPassword("bob-pw")+"\n[user carol]\npassword = "+hashPassword("carol-pw")+"\ngroups = ops\n")
 	note, _, _ := strings.Cut(wk.groupsNote(asUser("alice")), " the people")
 	for _, c := range []struct{ got, want string }{
-		{groupTakenMsg("dev"), "The name dev is taken (by a group, a folder in groups/ or a task list that is for it, now or before). Choose another."},
+		{groupTakenMsg("dev").String(), "The name dev is taken (by a group, a folder in groups/ or a task list that is for it, now or before). Choose another."},
 		{wk.groupsDone(asUser("alice"), "renamed", "dev", ""), "The group is called dev now. Its people see its pages and its lists as before: " +
 			"what was for it is for @dev (its folder is groups/dev/)."},
 		{wk.notYours("groups/x/y", asUser("alice")), `"groups/x/y": of groups/, only the folders of the groups you are in are yours to read or write (groups/dev/, groups/ops/)`},

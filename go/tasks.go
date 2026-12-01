@@ -373,7 +373,7 @@ func (wk *Wiki) applyList(user asker, t *Task, data jsonObj, fresh bool) error {
 	if !data.Has("list") {
 		if fresh {
 			if wk.lacksPrivate(user) {
-				return refuseText(noPrivateMsg)
+				return refuse(msgNoPrivate)
 			}
 			t.List, t.Owner = "", wk.inboxOwner(user)
 		}
@@ -407,7 +407,7 @@ func (wk *Wiki) applyList(user asker, t *Task, data jsonObj, fresh bool) error {
 		return nil
 	}
 	if owner.Personal() && wk.lacksPrivate(user) {
-		return refuseText(noPrivateMsg) // into the Inbox: the lists it sees are shared ones
+		return refuse(msgNoPrivate) // into the Inbox: the lists it sees are shared ones
 	}
 	// A shared task is everyone's or a group's (the place of its list).
 	toPrivate, fromPrivate := owner.Personal(), t.Owner.Personal()
@@ -505,7 +505,7 @@ func (wk *Wiki) applyAssignee(user asker, t *Task, data jsonObj) error {
 	case t.Owner.Personal():
 		return refuse(msgTaskPrivateNotGiven, name)
 	case !s.assignable(name) && !hadAssignee(t, name):
-		return refuseText(s.notAssignable(name))
+		return refuseSaid(refusedInvalid, s.notAssignable(name))
 	case !wk.ownerPlace(t.Owner).sees(wk, asUser(name)) && !hadAssignee(t, name):
 		// A group's list: a task there is given only to one of its members
 		// (anyone else wouldn't see it).
@@ -1712,7 +1712,7 @@ func (wk *Wiki) mayUndoTask(user asker, u *taskUndo, cur *Task, lists map[string
 	}
 	to := u.to
 	if to.Owner.Personal() && wk.lacksPrivate(user) {
-		return refuseText(noPrivateMsg)
+		return refuse(msgNoPrivate)
 	}
 	if to.List != "" {
 		l, ok := lists[taskList(to, lists)]

@@ -3,8 +3,8 @@
 // type message: its name is the key the code refuses with (msgNotFound),
 // its value the text, a format of package fmt that takes the values handed
 // over with the key. The texts of one area are in its own file
-// (messages_notes.go …); this one has the type, the pass-through text and
-// the texts more than one area uses.
+// (messages_notes.go …); this one has the types message and said and the
+// texts more than one area uses.
 //
 // Adding a refusal: put its text in the area's file, under the operation it
 // belongs to, and refuse with its name and its values:
@@ -16,6 +16,11 @@
 // have are %s (a string, an error or a Stringer), %q (a string, quoted as
 // strconv.Quote does), %d (an integer); a percent sign is written %% in
 // every text, one without values too, since every text is formatted.
+// A helper that says why something can't be done, for a refusal and for
+// other doors too (readOnlyWhy: a refusal, a tool's error, an HTTP
+// answer), returns a said: a key with its values, made by with
+// (msgNoPage.with(slug)); refuseSaid refuses with it, and a door that wants
+// the text calls String().
 // TestMessagesAreTheCatalogs holds the calls and the texts to this.
 package main
 
@@ -24,15 +29,44 @@ import "fmt"
 // message: a text of the catalog, a format its values are put into.
 type message string
 
-// format: the text with values put in its verbs.
-func (m message) format(values []any) string { return fmt.Sprintf(string(m), values...) }
+// said: a text of the catalog with its values, said before anyone has
+// decided how it is told: a refusal (refuseSaid), a tool's error, an HTTP
+// answer. It holds its values until String() puts them in, so they are the
+// strings and numbers they were when it was made, never a pointer to
+// something that changes after. A said is a Stringer, so one can be the
+// value of another text's %s.
+type said struct {
+	key    message
+	values []any
+}
+
+// with: the text m with its values, said.
+func (m message) with(values ...any) said { return said{m, values} }
+
+// String: the text with its values put in its verbs.
+func (s said) String() string { return fmt.Sprintf(string(s.key), s.values...) }
 
 const (
-	// msgPassedOn: a text made elsewhere, passed on whole (refuseText).
-	msgPassedOn message = "%s"
-
 	// msgNotFound: no such page or task, or not one the user may see.
 	msgNotFound message = "Not Found"
+)
+
+// Who changes nothing and is told so when they try (noChangeMsg), and
+// who wasn't given a private place, making something in it (lacksPrivate).
+const (
+	// msgVisitor: what a visitor is told about what only users do.
+	msgVisitor message = "Sign in to do this: without an account you can only read this wiki."
+	// msgReadOnly: what a viewer is told when they try to change something
+	// shared.
+	msgReadOnly message = "You can read this wiki but not change it: you are a viewer. Ask an admin of this wiki."
+	// msgReadOnlyConnection: what an assistant is told when it tries to change
+	// something through a connection that only reads.
+	msgReadOnlyConnection message = "This connection only reads: whoever connected you chose that. Nothing was changed. " +
+		"Tell them what you would have written; to let you write, they end this connection on Connect an assistant and connect you again."
+	// msgNoPrivate: what an asker that wasn't given the private pages
+	// (lacksPrivate) is told when it would make or change something private.
+	msgNoPrivate message = "This connection wasn't given your private pages, notes and tasks, so it can make none: " +
+		"what it made there it couldn't see again. Use a shared page or a shared list (a task without a list goes to the private Inbox)."
 )
 
 // A place in a manual order: of the tasks (movesTo) and of My tasks

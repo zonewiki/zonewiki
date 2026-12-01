@@ -66,9 +66,9 @@ func (wk *Wiki) createQuicknote(user asker, title string, content *string, suffi
 		// there: not a viewer, nor an asker that wasn't given the folder.
 		if !wk.canWrite(user, slug) {
 			if wk.lacksPrivate(user) {
-				return "", refuseText(noPrivateMsg)
+				return "", refuse(msgNoPrivate)
 			}
-			return "", wk.notWritable(user, slug, "'"+title+"' can't be made a note")
+			return "", wk.notWritable(user, slug, msgNoteNotMade.with(title))
 		}
 		if !exists(path) {
 			break

@@ -437,7 +437,7 @@ func (wk *Wiki) apiCommitFile(w http.ResponseWriter, r *http.Request) {
 	for _, f := range wk.visibleUncommitted(&Req{user: userOf(r)}, wk.gitUncommittedFiles()) {
 		if f.Filepath == fp {
 			if !wk.mayCommit(userOf(r), f) {
-				writeJSON(w, http.StatusForbidden, M{"error": wk.readOnlyWhy(userOf(r), strings.TrimSuffix(f.Filepath, ".md"))})
+				writeJSON(w, http.StatusForbidden, M{"error": wk.readOnlyWhy(userOf(r), strings.TrimSuffix(f.Filepath, ".md")).String()})
 				return
 			}
 			found = true

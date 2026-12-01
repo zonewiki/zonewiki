@@ -339,8 +339,8 @@ func (wk *Wiki) groupNameUsed(s *Settings, name string) bool {
 }
 
 // groupTakenMsg: what who asks for a name that is taken is told.
-func groupTakenMsg(name string) string {
-	return "The name " + name + " is taken (by a group, a folder in " + groupsFolder() + "/ or a task list that is for it, now or before). Choose another."
+func groupTakenMsg(name string) said {
+	return msgGroupNameTaken.with(name, groupsFolder())
 }
 
 // oneGroupName: the one group's name text names, or why it is none.
@@ -412,7 +412,7 @@ func (wk *Wiki) makeGroupOp(user asker, nameText, people string) (string, error)
 		// moment ago: two who make the same group don't both get it.
 		now := settingsOf(f.Text())
 		if wk.groupNameTaken(now, name, "") {
-			return refuseTextAs(refusedExists, groupTakenMsg(name))
+			return refuseSaid(refusedExists, groupTakenMsg(name))
 		}
 		for _, m := range members {
 			if now.Users[m] == nil {
@@ -545,7 +545,7 @@ func (wk *Wiki) renameGroupOp(user asker, old, nameText string) (string, error) 
 		return "", refuseAs(refusedUnchanged, msgGroupAlreadyCalled, old)
 	}
 	if wk.groupNameTaken(s, name, old) {
-		return "", refuseTextAs(refusedExists, groupTakenMsg(name))
+		return "", refuseSaid(refusedExists, groupTakenMsg(name))
 	}
 	if err := wk.folderMoveRefused(user, groupFolder(old), groupFolder(name)); err != nil {
 		return "", err
@@ -846,7 +846,7 @@ func (wk *Wiki) groupIncludesRoute(w http.ResponseWriter, r *http.Request) {
 	// went meanwhile too), and takes no name something goes by, as no new
 	// group does.
 	if !known && wk.groupNameTaken(before, group, "") {
-		wk.refuseGroups(w, r, refuseTextAs(refusedExists, groupTakenMsg(group)), "", "")
+		wk.refuseGroups(w, r, refuseSaid(refusedExists, groupTakenMsg(group)), "", "")
 		return
 	}
 	includes, err := groupsNamed(r.PostFormValue("includes"), knownGroups(before))

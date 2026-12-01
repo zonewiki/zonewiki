@@ -455,7 +455,7 @@ func (wk *Wiki) apiUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !owner.writes(wk, userOf(r)) {
-		http.Error(w, wk.noChangeMsg(userOf(r)), http.StatusForbidden)
+		http.Error(w, wk.noChangeMsg(userOf(r)).String(), http.StatusForbidden)
 		return
 	}
 	// unique=1: a random file name (clipboard screenshots).

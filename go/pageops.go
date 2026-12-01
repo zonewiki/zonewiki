@@ -71,7 +71,7 @@ func (wk *Wiki) writablePage(user asker, slug string) (string, error) {
 		p = wk.safePath(slug)
 	}
 	if p == "" || !exists(p) {
-		return "", wk.notWritable(user, slug, "No page "+strconv.Quote(slug))
+		return "", wk.notWritable(user, slug, msgNoPage.with(slug))
 	}
 	return p, nil
 }
@@ -79,11 +79,11 @@ func (wk *Wiki) writablePage(user asker, slug string) (string, error) {
 // notWritable: the refusal of a change to slug user may not make: a
 // viewer's to a shared page says so (refusedReadOnly), anything else
 // answers as missing, with msg.
-func (wk *Wiki) notWritable(user asker, slug, msg string) error {
+func (wk *Wiki) notWritable(user asker, slug string, msg said) error {
 	if wk.readOnly(user, slug) && wk.safePath(slug) != "" {
-		return refuseTextAs(refusedReadOnly, wk.readOnlyWhy(user, slug))
+		return refuseSaid(refusedReadOnly, wk.readOnlyWhy(user, slug))
 	}
-	return refuseTextAs(refusedNotFound, msg)
+	return refuseSaid(refusedNotFound, msg)
 }
 
 // deletePageOp deletes the page, what it held uncommitted committed first
@@ -118,7 +118,7 @@ func (wk *Wiki) restorePageOp(user asker, slug, sha, suffix string) (old *string
 		path = wk.safePath(slug)
 	}
 	if path == "" {
-		return nil, false, wk.notWritable(user, slug, "No page "+strconv.Quote(slug))
+		return nil, false, wk.notWritable(user, slug, msgNoPage.with(slug))
 	}
 	short := runePrefix(sha, 7)
 	content, ok := wk.gitShow(sha, wk.versionPath(path, wk.pageLog(user, path), sha))
@@ -205,7 +205,7 @@ func (wk *Wiki) writePagesOp(user asker, w pagesWrite) (kept int, err error) {
 			case path == "":
 				return 0, refuse(msgPageHiddenFolder, p.slug)
 			case !wk.canWrite(user, p.slug):
-				return 0, wk.notWritable(user, p.slug, "“"+p.slug+"”: "+wk.notYoursFolder(p.slug))
+				return 0, wk.notWritable(user, p.slug, msgPageFolderNotYours.with(p.slug, wk.notYoursFolder(p.slug)))
 			case exists(path):
 				return 0, refuseAs(refusedExists, msgPageExists, p.slug)
 			}
@@ -304,7 +304,7 @@ func (wk *Wiki) linkNewOp(user asker, on, slug string) (target string, err error
 		return "", refuse(msgPageNothingToMake)
 	}
 	if !wk.canWrite(user, target) {
-		return "", wk.notWritable(user, target, "No page "+strconv.Quote(target))
+		return "", wk.notWritable(user, target, msgNoPage.with(target))
 	}
 	return target, wk.pointLinksOp(user, on, slug, target)
 }
@@ -360,7 +360,7 @@ func (wk *Wiki) pointLinksOp(user asker, on, slug, target string) error {
 // first save makes it, so it needs room (checkRoom); an edit never does.
 func (wk *Wiki) writeDraft(user asker, slug, path string, current *string, text string, commit bool) error {
 	if !wk.canWrite(user, slug) || wk.safePath(slug) != path {
-		return wk.notWritable(user, slug, "No page "+strconv.Quote(slug))
+		return wk.notWritable(user, slug, msgNoPage.with(slug))
 	}
 	if current == nil {
 		if err := wk.checkRoom(int64(len(text))); err != nil {
@@ -439,7 +439,7 @@ func (wk *Wiki) checkTarget(user asker, slug, newSlug string, sure moveSure) err
 	case newPath == "":
 		return refuse(msgPageHiddenFolder, newSlug)
 	case wk.readOnly(user, newSlug):
-		return refuseTextAs(refusedReadOnly, wk.readOnlyWhy(user, newSlug))
+		return refuseSaid(refusedReadOnly, wk.readOnlyWhy(user, newSlug))
 	case !wk.canWrite(user, newSlug):
 		return refuse(msgPageFolderNotYours, newSlug, wk.notYoursFolder(newSlug))
 	case exists(newPath):
@@ -779,18 +779,18 @@ func (wk *Wiki) checkImportFolder(user asker, folder string) (importInto, error)
 	probe := folder + "/index"
 	file := wk.safePath(probe)
 	if file == "" {
-		if msg := nameRefused(folder); msg != "" {
-			return importInto{}, refuseText(msg)
+		if why, ok := nameRefused(folder); ok {
+			return importInto{}, refuseSaid(refusedInvalid, why)
 		}
 		return importInto{}, refuse(msgPageHiddenFolder, folder)
 	}
 	// Said first, of the folder's place, whether or not they see it: who
 	// changes nothing is told so wherever they would import.
 	if !wk.placeOf(probe).writes(wk, user) {
-		return importInto{}, refuseTextAs(refusedReadOnly, wk.noChangeMsg(user))
+		return importInto{}, refuseSaid(refusedReadOnly, wk.noChangeMsg(user))
 	}
 	if !wk.canWrite(user, probe) {
-		return importInto{}, wk.notWritable(user, probe, "“"+folder+"”: "+wk.notYoursFolder(folder))
+		return importInto{}, wk.notWritable(user, probe, msgPageFolderNotYours.with(folder, wk.notYoursFolder(folder)))
 	}
 	up, ok := wk.uploadPlace(user, probe)
 	if !ok {
@@ -1002,7 +1002,7 @@ func (wk *Wiki) importOp(user asker, folder string, plan *mdimport.Plan, src fs.
 func (wk *Wiki) importHome(user asker, to importInto) (string, error) {
 	file := wk.safePath(to.home)
 	if file == "" || !wk.canWrite(user, to.home) {
-		return "", wk.notWritable(user, to.home, "No page "+strconv.Quote(to.home))
+		return "", wk.notWritable(user, to.home, msgNoPage.with(to.home))
 	}
 	if !exists(file) {
 		text := homeText(to.up)
@@ -1215,7 +1215,7 @@ func (a *undoAsk) take(wk *Wiki, user asker, v string) error {
 		slug, isPage := strings.CutSuffix(c.Path, ".md")
 		if p, _, isUpload := wk.uploadOf(c.Path); isUpload {
 			if !p.writes(wk, user) && wk.canSeePath(user, c.Path) { // one they don't see: no change of theirs, below
-				return refuseTextAs(refusedReadOnly, wk.noChangeMsg(user))
+				return refuseSaid(refusedReadOnly, wk.noChangeMsg(user))
 			}
 			if !wk.mayUndoUpload(user, c.Path) {
 				return none
@@ -1228,7 +1228,7 @@ func (a *undoAsk) take(wk *Wiki, user asker, v string) error {
 			}
 			return refuse(msgUndoOtherFiles, short, what)
 		} else if !wk.canWrite(user, slug) {
-			return wk.notWritable(user, slug, "No change "+strconv.Quote(v)+"; history lists them.")
+			return wk.notWritable(user, slug, msgUndoNoChange.with(v))
 		}
 		if a.how[c.Path] == nil {
 			a.how[c.Path] = map[string]byte{}

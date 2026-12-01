@@ -104,7 +104,7 @@ func (wk *Wiki) makeLink(s *Settings, kind, name, role, by string) (string, erro
 	case s.Users == nil:
 		return "", errors.New("this wiki has no users: add the first one on the host (zonewiki user add NAME).")
 	case kind == "invite" && reservedNames[name]:
-		return "", errors.New(reservedNameMsg(name))
+		return "", errors.New(reservedNameMsg(name).String())
 	case kind == "invite" && s.Users[name] != nil:
 		return "", fmt.Errorf("%s is a user already. For a new password, make them a reset link.", name)
 	case kind == "invite" && !slices.Contains(roles, role):

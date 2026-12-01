@@ -160,6 +160,10 @@ const (
 const (
 	msgGrepTookTooLong message = "the search took longer than %ds; try a simpler pattern"
 	msgGrepTooHard     message = "the search failed: the pattern is too hard to match; try a simpler one"
+	// msgGrepBadPattern: git grep's own words for what is wrong with the
+	// pattern ("-e option, '(': missing closing parenthesis"), passed on
+	// whole: only git knows them.
+	msgGrepBadPattern message = "%s"
 )
 
 // Storing an upload (storeUpload).
@@ -175,4 +179,30 @@ const (
 // Adding the example pages (examplePagesOp).
 const (
 	msgPageNoHome message = "No home page"
+)
+
+// Changing a guide (readOnlyWhy).
+const (
+	// msgGuide: what an editor is told when they try to change a guide.
+	msgGuide message = "Only an admin of this wiki can change this page: it is a guide, which every user's assistant " +
+		"follows (or a page a guide pulls in). Ask an admin of this wiki."
+	// msgGroupGuide: the same of a group's guide, which only an admin who is in
+	// the group changes.
+	msgGroupGuide message = "Only an admin of this wiki who is in the group can change this page: it is a guide, which the " +
+		"assistant of everyone in the group follows (or a page a guide pulls in). Ask an admin to join the group."
+)
+
+// A page's name a person may have typed (nameRefused).
+const (
+	msgPageNameDevice message = "A page or folder can't be named %q: Windows reads that as a device's name, so the wiki's files couldn't be copied there. Pick another name."
+	msgPageNameColon  message = "A page or folder can't have a ':' in its name (%q): Windows can't store such a file. Pick another name."
+)
+
+// Moving pages to fewer people, by who may not (narrowRefused): what
+// moves (one page, several), then the sentence with it.
+const (
+	msgMoveNarrowerOne         message = "“%s” is seen by fewer people than “%s” is now"
+	msgMoveNarrowerMany        message = "%d of the pages would be seen by fewer people (%s …)"
+	msgMoveNarrowRefusedLosers message = "%s (%s would no longer see it). A page goes to fewer people by an admin, or by whoever shared it while nobody else has changed it. Ask an admin."
+	msgMoveNarrowRefused       message = "%s. A page goes to fewer people by an admin, or by whoever shared it while nobody else has changed it. Ask an admin."
 )

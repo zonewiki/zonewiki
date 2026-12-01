@@ -4,6 +4,7 @@ package main
 // Making a note (createQuicknote).
 const (
 	msgNoteNameInvalid message = "'%s' can't name a note"
+	msgNoteNotMade     message = "'%s' can't be made a note"
 )
 
 // Finding the note to change (notePath).

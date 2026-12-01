@@ -831,7 +831,7 @@ func (wk *Wiki) callMCPTool(r *http.Request, name string, args jsonObj) ([]toolC
 	// at anything; the operations refuse the same on their own (canWrite,
 	// mayWriteTasks).
 	if tool.writes != toolWritesNothing && wk.changesNothing(userOf(r)) {
-		return nil, toolErr(wk.noChangeMsg(userOf(r)))
+		return nil, toolErr(wk.noChangeMsg(userOf(r)).String())
 	}
 	// Which connection the call came through goes with the arguments, for
 	// the commit's message (mcpMark); whatever a client sent under that

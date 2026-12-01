@@ -74,3 +74,10 @@ const (
 	msgListFollowNoUsers message = "This wiki has no users, so nobody follows a list"
 	msgListFollowPrivate message = "#%s is a private list, yours alone: there is no one else's news to follow"
 )
+
+// Changing a list itself, as a member who is no owner (notOwnerMsg): of
+// a list no one owns, of one with owners.
+const (
+	msgListNotOwnerAdmins message = "#%s is changed by an admin of this wiki: its tasks are yours to change, the list itself (its name, its settings, deleting it) is not."
+	msgListNotOwner       message = "#%s is %s's list: its tasks are yours to change, the list itself (its name, its settings, deleting it) is theirs and an admin's."
+)

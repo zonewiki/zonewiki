@@ -1270,7 +1270,7 @@ func (wk *Wiki) grepPages(user asker, pattern string, ignoreCase bool) ([]GrepHi
 		// (the regex giving up on a line) only that it failed.
 		stderr := strings.TrimSpace(r.Stderr)
 		if msg, ok := strings.CutPrefix(stderr, "fatal: -e option, "); ok {
-			return nil, refuseText(msg)
+			return nil, refuse(msgGrepBadPattern, msg)
 		}
 		logf("git grep failed (%d): %s", r.Code, stderr)
 		return nil, refuse(msgGrepTooHard)

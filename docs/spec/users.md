@@ -526,7 +526,7 @@ Someone who needs notes or tasks of their own is an editor.
 
 The rule is in `go/access.go`: `canWrite(user, slug)` is false for a viewer, so every page write (the operations in `go/pageops.go`, the MCP tools) refuses them;
 `readOnly(user, slug)` (sees it, can't change it) makes the refusal say so: **403** "You can read this wiki but not change it: you are a viewer.
-Ask an admin of this wiki." (`readOnlyMsg`, `refusedReadOnly`).
+Ask an admin of this wiki." (`msgReadOnly`, `refusedReadOnly`).
 Every task write passes `mayWriteTasks` (the store's `MayWrite`, asked in `WriteOpenLocked` and `WriteBothLocked` of `go/internal/taskfiles`), which refuses a viewer the same way (as JSON, so the task app shows it): no route or tool can change a task for them, whatever it does.
 Uploads and tag renames (`renameTagOp`) are refused too.
 
@@ -562,7 +562,7 @@ An admin already decides who is a user.
 
 The rule is `adminsOnly(user, slug)` in `canWrite`: an editor can't edit, create, rename (from or to a guide's name), move (a folder with one in it), delete or restore a guide, nor tick a box on it, by any route or MCP tool.
 They read it as a viewer reads a page (`readOnly`: no Edit, the editor a 403), and the refusal says why: **403** "Only an admin of this wiki can change this page: it is a guide, which every user's assistant follows (or a page a guide pulls in).
-Ask an admin of this wiki." (`guideMsg`, `readOnlyWhy`).
+Ask an admin of this wiki." (`msgGuide`, `readOnlyWhy`).
 An MCP write is refused with it before the guides are asked for (`checkGuides`); `replace_in_pages` leaves the guides out.
 Tests: `TestGuidesAreAnAdmins` in `tests/test_roles.py`.
 

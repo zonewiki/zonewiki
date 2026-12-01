@@ -170,7 +170,7 @@ func (wk *Wiki) userMain(args []string, getenv func(string) string, stdin io.Rea
 	}
 	switch {
 	case c.cmd == "add" && reservedNames[c.name]:
-		return c.fail("%s", reservedNameMsg(c.name))
+		return c.fail("%s", reservedNameMsg(c.name).String())
 	case c.cmd == "add" && exists:
 		return c.fail("%s is a user already. Change the password with: zonewiki user passwd %s", c.name, c.name)
 	case c.cmd != "add" && !exists:

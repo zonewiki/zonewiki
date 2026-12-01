@@ -837,7 +837,7 @@ func (wk *Wiki) viewerGate(mux *http.ServeMux) http.Handler {
 		case "POST", "PUT", "PATCH", "DELETE":
 			if wk.settings().isViewer(wk, userOf(r).Name) {
 				if _, pattern := mux.Handler(r); pattern != "" && !viewerWrites[pattern] {
-					http.Error(w, readOnlyMsg, http.StatusForbidden)
+					http.Error(w, msgReadOnly.with().String(), http.StatusForbidden)
 					return
 				}
 			}

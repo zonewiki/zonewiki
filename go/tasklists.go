@@ -594,17 +594,17 @@ func (wk *Wiki) listForManage(user asker, ref string, lists map[string]ListInfo)
 		return l, err
 	}
 	if !wk.canManageList(user, l) {
-		return ListInfo{}, refuseTextAs(refusedReadOnly, notOwnerMsg(l))
+		return ListInfo{}, refuseSaid(refusedReadOnly, notOwnerMsg(l))
 	}
 	return l, nil
 }
 
 // notOwnerMsg: why a member who is no owner can't change the list itself.
-func notOwnerMsg(l ListInfo) string {
+func notOwnerMsg(l ListInfo) said {
 	if len(l.Owners) == 0 {
-		return "#" + l.Name + " is changed by an admin of this wiki: its tasks are yours to change, the list itself (its name, its settings, deleting it) is not."
+		return msgListNotOwnerAdmins.with(l.Name)
 	}
-	return "#" + l.Name + " is " + strings.Join(l.Owners, "'s and ") + "'s list: its tasks are yours to change, the list itself (its name, its settings, deleting it) is theirs and an admin's."
+	return msgListNotOwner.with(l.Name, strings.Join(l.Owners, "'s and "))
 }
 
 // listNameKey: what tells list names apart to who reads them: their
@@ -728,7 +728,7 @@ func (wk *Wiki) createListOp(user asker, name string, private, pin bool, group, 
 			return "", refuse(msgListPrivateGroup)
 		}
 		if wk.lacksPrivate(user) {
-			return "", refuseText(noPrivateMsg)
+			return "", refuse(msgNoPrivate)
 		}
 		owner = taskmodel.UserOwner(user.Name)
 	}
@@ -1407,7 +1407,7 @@ func (wk *Wiki) pinListOp(user asker, ref, pin string) error {
 		return err
 	}
 	if wk.lacksPrivate(user) {
-		return refuseTextAs(refusedReadOnly, noPrivateMsg)
+		return refuseAs(refusedReadOnly, msgNoPrivate)
 	}
 	wk.taskFiles.Lock()
 	defer wk.taskFiles.Unlock()

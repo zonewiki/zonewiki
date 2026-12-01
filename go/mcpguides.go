@@ -143,7 +143,7 @@ func (wk *Wiki) checkGuides(args jsonObj, slugs []string, user asker) error {
 	// read and the call sent again.
 	for _, slug := range slugs {
 		if wk.readOnly(user, slug) && wk.safePath(slug) != "" {
-			return toolErr(wk.readOnlyWhy(user, slug))
+			return toolErr(wk.readOnlyWhy(user, slug).String())
 		}
 	}
 	given, err := idsArg(args, "guides", "guides must be a list of guide ids")

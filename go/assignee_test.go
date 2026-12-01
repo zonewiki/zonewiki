@@ -21,8 +21,8 @@ func TestAssignable(t *testing.T) {
 	}
 	for name, why := range map[string]string{"zed": "is not a user", "carol": "is a viewer", "dan": "is disabled",
 		"eve": "waiting for an admin"} {
-		if s.assignable(name) || !strings.Contains(s.notAssignable(name), why) {
-			t.Errorf("%s: assignable %v, %q", name, s.assignable(name), s.notAssignable(name))
+		if s.assignable(name) || !strings.Contains(s.notAssignable(name).String(), why) {
+			t.Errorf("%s: assignable %v, %q", name, s.assignable(name), s.notAssignable(name).String())
 		}
 	}
 	if (&Settings{}).assignable("alice") || len((&Settings{}).assignableUsers()) != 0 {

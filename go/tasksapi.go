@@ -35,7 +35,7 @@ func tasksRoute(h func(w http.ResponseWriter, r *http.Request) error) http.Handl
 		case errors.Is(err, taskfiles.ErrCorrupt):
 			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": err.Error()})
 		case refused && (rf.kind == refusedInvalid || rf.kind == refusedReadOnly || rf.kind == refusedConflict):
-			// tasks.js shows the error (a viewer's: readOnlyMsg).
+			// tasks.js shows the error (a viewer's: msgReadOnly).
 			writeJSON(w, rf.kind.status(), map[string]string{"error": rf.text()})
 		case refused:
 			http.Error(w, rf.text(), rf.kind.status())

@@ -511,7 +511,7 @@ func fileUsers(f *settingsfile.File) (map[string]*User, error) {
 		// every way into the file passes (the commands, the admin page, an
 		// invite taken, a sign-up, an edit by hand).
 		if reservedNames[u.Name] {
-			return nil, lineError(u.Line, "%s", reservedNameMsg(u.Name))
+			return nil, lineError(u.Line, "%s", reservedNameMsg(u.Name).String())
 		}
 		hash, ok := u.Values["password"]
 		if !ok || hash.Value == "" {

@@ -87,7 +87,8 @@ func badRequestPage(w http.ResponseWriter) { http.Error(w, "Bad Request", http.S
 // badPageName: 400 for a slug safePath refuses, with the reason where it
 // is a name a person may have typed (nameRefused).
 func badPageName(w http.ResponseWriter, slug string) {
-	http.Error(w, cmp.Or(nameRefused(slug), "Bad Request"), http.StatusBadRequest)
+	why, _ := nameRefused(slug)
+	http.Error(w, cmp.Or(why.String(), "Bad Request"), http.StatusBadRequest)
 }
 
 func serverError(w http.ResponseWriter, r *http.Request, err error) {
@@ -989,7 +990,7 @@ func (wk *Wiki) appendPage(w http.ResponseWriter, r *http.Request) {
 		targetPath = wk.safePath(target)
 	}
 	if target != "" && wk.readOnly(userOf(r), target) {
-		http.Redirect(w, r, back+quote(wk.readOnlyWhy(userOf(r), target)), http.StatusFound)
+		http.Redirect(w, r, back+quote(wk.readOnlyWhy(userOf(r), target).String()), http.StatusFound)
 		return
 	}
 	if raw != "" && (targetPath == "" || !exists(targetPath)) {

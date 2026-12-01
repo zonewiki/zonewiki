@@ -251,7 +251,7 @@ func (wk *Wiki) importForm(w http.ResponseWriter, r *http.Request) {
 	wk.sweepImports()
 	user := userOf(r)
 	if wk.changesNothing(user) {
-		http.Error(w, wk.noChangeMsg(user), http.StatusForbidden)
+		http.Error(w, wk.noChangeMsg(user).String(), http.StatusForbidden)
 		return
 	}
 	q := r.URL.Query()
@@ -268,7 +268,7 @@ func (wk *Wiki) importUpload(w http.ResponseWriter, r *http.Request) {
 	wk.sweepImports()
 	user := userOf(r)
 	if wk.changesNothing(user) {
-		http.Error(w, wk.noChangeMsg(user), http.StatusForbidden)
+		http.Error(w, wk.noChangeMsg(user).String(), http.StatusForbidden)
 		return
 	}
 	v := &importView{}

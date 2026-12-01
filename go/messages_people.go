@@ -55,3 +55,15 @@ const (
 const (
 	msgAdminNoRemovingSelf message = "not changed: you can't remove yourself here. Another admin can, or it's done on the host: zonewiki user remove %s."
 )
+
+// A group's name that is taken (groupTakenMsg).
+const (
+	msgGroupNameTaken message = "The name %s is taken (by a group, a folder in %s/ or a task list that is for it, now or before). Choose another."
+)
+
+// A name that can't be a user's (reservedNameMsg, users.go): the visitors'
+// name, or one a task's assignee means otherwise.
+const (
+	msgUserNameVisitor  message = "\"%s\" can't be a user name: a public wiki's visitors change pages as \"%s\", and a user's changes would look like theirs. Choose another."
+	msgUserNameReserved message = "\"%s\" can't be a user name: for a task's assignee, \"me\" means whoever is signed in and \"none\" no one. Choose another."
+)

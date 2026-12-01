@@ -214,8 +214,8 @@ func (wk *Wiki) pageName(raw string) (string, error) {
 		return "", toolErr(strconv.Quote(raw) + " is not a usable page name")
 	}
 	if wk.safePath(slug) == "" {
-		if why := nameRefused(slug); why != "" {
-			return "", toolErr(why)
+		if why, ok := nameRefused(slug); ok {
+			return "", toolErr(why.String())
 		}
 		return "", toolErr(strconv.Quote(slug) + ": pages can't go in folders starting with '_' or '.'")
 	}
@@ -231,7 +231,7 @@ func (wk *Wiki) newSlug(raw string, user asker) (string, error) {
 		return "", err
 	}
 	if wk.readOnly(user, slug) {
-		return "", toolErr(wk.readOnlyWhy(user, slug))
+		return "", toolErr(wk.readOnlyWhy(user, slug).String())
 	}
 	if !wk.canWrite(user, slug) {
 		return "", toolErr(wk.notYours(slug, user))

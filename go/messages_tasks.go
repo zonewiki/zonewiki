@@ -40,6 +40,14 @@ const (
 	msgTaskAssigneeNotInGroup message = "%s isn't in the group %s: a task of its list #%s is given to one of its members"
 )
 
+// Who a task can't be given to (notAssignable, users.go).
+const (
+	msgTaskAssigneeNotUser  message = "\"%s\" is not a user of this wiki"
+	msgTaskAssigneePending  message = "%s's account is waiting for an admin's approval"
+	msgTaskAssigneeDisabled message = "%s's account is disabled"
+	msgTaskAssigneeViewer   message = "%s is a viewer, and a viewer can't change tasks"
+)
+
 // Following a task (applyFollow).
 const (
 	msgTaskNoUsersToFollow    message = "This wiki has no users, so nobody follows a task"

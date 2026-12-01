@@ -258,11 +258,11 @@ func (s *Settings) sharedAccount(name string) bool {
 var reservedNames = map[string]bool{"me": true, "none": true, visitorAuthor: true}
 
 // reservedNameMsg: why name can't be a user's.
-func reservedNameMsg(name string) string {
+func reservedNameMsg(name string) said {
 	if name == visitorAuthor {
-		return `"` + name + `" can't be a user name: a public wiki's visitors change pages as "` + visitorAuthor + `", and a user's changes would look like theirs. Choose another.`
+		return msgUserNameVisitor.with(name, visitorAuthor)
 	}
-	return `"` + name + `" can't be a user name: for a task's assignee, "me" means whoever is signed in and "none" no one. Choose another.`
+	return msgUserNameReserved.with(name)
 }
 
 // assignable: a task can be assigned to name: a user who isn't disabled or
@@ -274,17 +274,17 @@ func (s *Settings) assignable(name string) bool {
 }
 
 // notAssignable: why a task can't be assigned to name.
-func (s *Settings) notAssignable(name string) string {
+func (s *Settings) notAssignable(name string) said {
 	u := s.Users[name]
 	switch {
 	case u == nil:
-		return `"` + name + `" is not a user of this wiki`
+		return msgTaskAssigneeNotUser.with(name)
 	case u.Pending:
-		return name + "'s account is waiting for an admin's approval"
+		return msgTaskAssigneePending.with(name)
 	case u.Disabled:
-		return name + "'s account is disabled"
+		return msgTaskAssigneeDisabled.with(name)
 	}
-	return name + " is a viewer, and a viewer can't change tasks"
+	return msgTaskAssigneeViewer.with(name)
 }
 
 // assignableUsers: the names of the users a task can be assigned to, A–Z.

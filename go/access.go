@@ -62,9 +62,6 @@ func (wk *Wiki) publicMode() string {
 	return wk.cfg.Public
 }
 
-// visitorMsg: what a visitor is told about what only users do.
-const visitorMsg = "Sign in to do this: without an account you can only read this wiki."
-
 // keepsUnsaved: user may put the first file in the folder of a task no one
 // has made yet (claimUnsaved): a user of the wiki who may write, whose
 // private place is there for them, as such files are theirs alone until
@@ -116,14 +113,14 @@ func (wk *Wiki) changesNothing(user asker) bool {
 // noChangeMsg: what user, who changes nothing, is told when they try: a
 // visitor signs in first, a viewer is one by their role, and otherwise it
 // is a connection that was let only read.
-func (wk *Wiki) noChangeMsg(user asker) string {
+func (wk *Wiki) noChangeMsg(user asker) said {
 	switch {
 	case user.Name == visitor:
-		return visitorMsg
+		return msgVisitor.with()
 	case wk.settings().isViewer(wk, user.Name):
-		return readOnlyMsg
+		return msgReadOnly.with()
 	}
-	return readOnlyConnectionMsg
+	return msgReadOnlyConnection.with()
 }
 
 // adminsOnly: slug is a shared guide (guidePage), which with users only an
@@ -210,43 +207,30 @@ func (wk *Wiki) guideImports() map[string]bool {
 	return files
 }
 
-// guideMsg: what an editor is told when they try to change a guide.
-const guideMsg = "Only an admin of this wiki can change this page: it is a guide, which every user's assistant " +
-	"follows (or a page a guide pulls in). Ask an admin of this wiki."
-
-// groupGuideMsg: the same of a group's guide, which only an admin who is in
-// the group changes.
-const groupGuideMsg = "Only an admin of this wiki who is in the group can change this page: it is a guide, which the " +
-	"assistant of everyone in the group follows (or a page a guide pulls in). Ask an admin to join the group."
-
 // readOnlyWhy: why user, who sees slug, may not change it (readOnly): a
 // visitor of a wiki that is public to read signs in first, a viewer changes
 // nothing, nor does a connection that only reads, anyone else no guide.
-func (wk *Wiki) readOnlyWhy(user asker, slug string) string {
+func (wk *Wiki) readOnlyWhy(user asker, slug string) said {
 	p := wk.placeOf(slug)
 	if !p.writes(wk, user) {
 		return wk.noChangeMsg(user)
 	}
 	if p.forMembers() {
-		return groupGuideMsg
+		return msgGroupGuide.with()
 	}
-	return guideMsg
+	return msgGuide.with()
 }
 
 // readOnly: user sees the page slug but may not change it: a viewer, or
 // anyone but an admin on a guide (adminsOnly; readOnlyWhy says which).
-// Refusals then say so (403, readOnlyMsg), as the page is there for them;
+// Refusals then say so (403, msgReadOnly), as the page is there for them;
 // one they can't see stays a 404.
 func (wk *Wiki) readOnly(user asker, slug string) bool {
 	return wk.canSee(user, slug) && !wk.canWrite(user, slug)
 }
 
-// readOnlyMsg: what a viewer is told when they try to change something
-// shared.
-const readOnlyMsg = "You can read this wiki but not change it: you are a viewer. Ask an admin of this wiki."
-
 // errReadOnly: a viewer's change to something shared, refused.
-var errReadOnly = refuseTextAs(refusedReadOnly, readOnlyMsg)
+var errReadOnly = refuseAs(refusedReadOnly, msgReadOnly)
 
 // canSeeTask: user may see the task t: who sees its place (ownerPlace):
 // everyone a shared one, a user their own, a group's members the group's
@@ -308,9 +292,9 @@ func (wk *Wiki) canManageList(user asker, l ListInfo) bool {
 func (wk *Wiki) mayWriteTasksAt(user asker, p place) error {
 	switch {
 	case user.Name == visitor:
-		return refuseTextAs(refusedReadOnly, visitorMsg)
+		return refuseAs(refusedReadOnly, msgVisitor)
 	case !p.writes(wk, user):
-		return refuseTextAs(refusedReadOnly, wk.noChangeMsg(user))
+		return refuseSaid(refusedReadOnly, wk.noChangeMsg(user))
 	}
 	return nil
 }
@@ -323,10 +307,10 @@ func (wk *Wiki) mayWriteTasksAt(user asker, p place) error {
 // it does; and by a door before it knows which tasks or list it writes.
 func (wk *Wiki) mayWriteTasks(user asker) error {
 	if user.Name == visitor {
-		return refuseTextAs(refusedReadOnly, visitorMsg)
+		return refuseAs(refusedReadOnly, msgVisitor)
 	}
 	if wk.changesNothing(user) {
-		return refuseTextAs(refusedReadOnly, wk.noChangeMsg(user))
+		return refuseSaid(refusedReadOnly, wk.noChangeMsg(user))
 	}
 	return nil
 }
@@ -363,11 +347,6 @@ func (wk *Wiki) seesIn(user asker, folder string) bool {
 	}
 	return false
 }
-
-// noPrivateMsg: what such an asker is told when it would make or change
-// something private.
-const noPrivateMsg = "This connection wasn't given your private pages, notes and tasks, so it can make none: " +
-	"what it made there it couldn't see again. Use a shared page or a shared list (a task without a list goes to the private Inbox)."
 
 // canSeePath: user may see the file rel (relative to the wiki, slash-
 // separated), as git names it in the history: a page by its slug, anything

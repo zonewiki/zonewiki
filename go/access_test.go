@@ -456,7 +456,7 @@ func TestGroupFolders(t *testing.T) {
 		}
 	}
 	if !wk.canSee(asUser("alice"), "groups/dev/AGENTS") || !wk.readOnly(asUser("alice"), "groups/dev/AGENTS") || wk.readOnly(asUser("frank"), "groups/dev/AGENTS") ||
-		!wk.canWrite(asUser("alice"), "groups/dev/roadmap") || wk.readOnlyWhy(asUser("alice"), "groups/dev/AGENTS") != groupGuideMsg {
+		!wk.canWrite(asUser("alice"), "groups/dev/roadmap") || wk.readOnlyWhy(asUser("alice"), "groups/dev/AGENTS").String() != msgGroupGuide.with().String() {
 		t.Error("the group's guide for an editor in it")
 	}
 	// Without users groups/ is an ordinary folder.
@@ -480,7 +480,7 @@ func TestAReadOnlyAskerChangesNothing(t *testing.T) {
 		if wk.canWrite(reading, slug) || !wk.readOnly(reading, slug) {
 			t.Errorf("%s: written by an asker that only reads", slug)
 		}
-		if why := wk.readOnlyWhy(reading, slug); why != readOnlyConnectionMsg {
+		if why := wk.readOnlyWhy(reading, slug).String(); why != msgReadOnlyConnection.with().String() {
 			t.Errorf("%s: told %q", slug, why)
 		}
 	}
@@ -490,7 +490,7 @@ func TestAReadOnlyAskerChangesNothing(t *testing.T) {
 	if wk.mayWriteTasks(alice) != nil {
 		t.Error("alice may not write tasks")
 	}
-	if rf, ok := refusalOf(wk.mayWriteTasks(reading)); !ok || rf.kind != refusedReadOnly || rf.text() != readOnlyConnectionMsg {
+	if rf, ok := refusalOf(wk.mayWriteTasks(reading)); !ok || rf.kind != refusedReadOnly || rf.text() != msgReadOnlyConnection.with().String() {
 		t.Errorf("tasks for an asker that only reads: %v", wk.mayWriteTasks(reading))
 	}
 	if !wk.changesNothing(reading) || wk.changesNothing(alice) {
@@ -1044,9 +1044,9 @@ func TestWhoWritesAtAPlace(t *testing.T) {
 	users := []who{
 		{"an editor", alice, true, ""},
 		{"an admin", asUser("dana"), true, ""},
-		{"a viewer", asUser("vera"), false, readOnlyMsg},
-		{"a connection that only reads", asker{Name: "alice", ReadOnly: true}, false, readOnlyConnectionMsg},
-		{"a viewer's connection that only reads", asker{Name: "vera", ReadOnly: true}, false, readOnlyMsg},
+		{"a viewer", asUser("vera"), false, msgReadOnly.with().String()},
+		{"a connection that only reads", asker{Name: "alice", ReadOnly: true}, false, msgReadOnlyConnection.with().String()},
+		{"a viewer's connection that only reads", asker{Name: "vera", ReadOnly: true}, false, msgReadOnly.with().String()},
 		{"a connection without the private place", asker{Name: "alice", NoPrivate: true}, true, ""},
 		{"a connection without a group", asker{Name: "alice", OnlyGroups: true}, true, ""},
 	}
@@ -1054,9 +1054,9 @@ func TestWhoWritesAtAPlace(t *testing.T) {
 	// A visitor, who is there only in a public wiki: of pages by how it is
 	// public, of tasks never.
 	wk.cfg.Public = publicView
-	check("public to read", append(users, who{"a visitor", asUser(visitor), false, visitorMsg}))
+	check("public to read", append(users, who{"a visitor", asUser(visitor), false, msgVisitor.with().String()}))
 	wk.cfg.Public = publicEdit
-	check("public to edit", append(users, who{"a visitor", asUser(visitor), true, visitorMsg}))
+	check("public to edit", append(users, who{"a visitor", asUser(visitor), true, msgVisitor.with().String()}))
 	wk.cfg.Public = ""
 
 	// Asked beside who sees the place: canWrite and canWriteList are both.
@@ -1099,7 +1099,7 @@ func TestWhoWritesAtAPlace(t *testing.T) {
 		t.Error("a visitor of a wiki public to edit: the shared page, and nothing else")
 	}
 	wk.cfg.Public = publicView
-	if v := asUser(visitor); wk.canWrite(v, "plans") || !wk.readOnly(v, "plans") || wk.readOnlyWhy(v, "plans") != visitorMsg || wk.canWriteList(v, ListInfo{Name: "l"}) {
+	if v := asUser(visitor); wk.canWrite(v, "plans") || !wk.readOnly(v, "plans") || wk.readOnlyWhy(v, "plans").String() != msgVisitor.with().String() || wk.canWriteList(v, ListInfo{Name: "l"}) {
 		t.Error("a visitor of a wiki public to read")
 	}
 }

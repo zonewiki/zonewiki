@@ -12,7 +12,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 	"zonewiki/internal/atomicfile"
@@ -224,19 +223,19 @@ func pagePart(name string) bool {
 }
 
 // nameRefused says why pagePart refuses a part of slug that a person may
-// well have typed (a ':' or a device's name), "" when it is none of those:
-// what a page's routes and an assistant's tools answer in place of a bare
-// "Bad Request". It speaks only of the name asked for.
-func nameRefused(slug string) string {
+// well have typed (a ':' or a device's name), ok false when it is none of
+// those: what a page's routes and an assistant's tools answer in place of a
+// bare "Bad Request". It speaks only of the name asked for.
+func nameRefused(slug string) (why said, ok bool) {
 	for _, part := range strings.Split(slug, "/") {
 		switch {
 		case deviceName(part):
-			return "A page or folder can't be named " + strconv.Quote(part) + ": Windows reads that as a device's name, so the wiki's files couldn't be copied there. Pick another name."
+			return msgPageNameDevice.with(part), true
 		case strings.ContainsRune(part, ':'):
-			return "A page or folder can't have a ':' in its name (" + strconv.Quote(part) + "): Windows can't store such a file. Pick another name."
+			return msgPageNameColon.with(part), true
 		}
 	}
-	return ""
+	return why, false
 }
 
 // plainPart: name is a file's or folder's own on every system: no '\\', no
@@ -524,7 +523,7 @@ func (wk *Wiki) refusePage(w http.ResponseWriter, r *http.Request, rq *Req, slug
 func (wk *Wiki) refuseWrite(w http.ResponseWriter, r *http.Request, slug string) bool {
 	switch {
 	case wk.readOnly(userOf(r), slug):
-		http.Error(w, wk.readOnlyWhy(userOf(r), slug), http.StatusForbidden)
+		http.Error(w, wk.readOnlyWhy(userOf(r), slug).String(), http.StatusForbidden)
 		return true
 	case !wk.canWrite(userOf(r), slug):
 		http.NotFound(w, r)
@@ -1135,7 +1134,7 @@ func (wk *Wiki) checkReaders(user asker, moves map[string]string, sure moveSure)
 	if narrow := wk.narrowedBy(moves); len(narrow) > 0 {
 		for _, o := range narrow {
 			if !wk.mayNarrow(user, o, moves[o]) {
-				return refuseText(wk.narrowRefused(narrow, moves))
+				return refuseSaid(refusedInvalid, wk.narrowRefused(narrow, moves))
 			}
 		}
 		if !sure.narrower {
@@ -1252,17 +1251,17 @@ func (wk *Wiki) widenAsk(wide []string, moves map[string]string) string {
 	return what + " will be seen and changed by " + wk.placeWho(wk.placeOf(moves[o])) + ". Now " + wk.placeWho(wk.placeOf(o)) + " sees it."
 }
 
-func (wk *Wiki) narrowRefused(narrow []string, moves map[string]string) string {
+func (wk *Wiki) narrowRefused(narrow []string, moves map[string]string) said {
 	o := narrow[0]
 	from, to := wk.placeOf(o), wk.placeOf(moves[o])
-	what := "“" + moves[o] + "” is seen by fewer people than “" + o + "” is now"
+	what := msgMoveNarrowerOne.with(moves[o], o)
 	if len(narrow) > 1 {
-		what = itoa(len(narrow)) + " of the pages would be seen by fewer people (" + o + " …)"
+		what = msgMoveNarrowerMany.with(len(narrow), o)
 	}
 	if lost := wk.losers(from, to); len(lost) > 0 {
-		what += " (" + namesOr(lost, 3, "") + " would no longer see it)"
+		return msgMoveNarrowRefusedLosers.with(what, namesOr(lost, 3, ""))
 	}
-	return what + ". A page goes to fewer people by an admin, or by whoever shared it while nobody else has changed it. Ask an admin."
+	return msgMoveNarrowRefused.with(what)
 }
 
 // rebaseLinks re-points the links in text, written by page source, for a

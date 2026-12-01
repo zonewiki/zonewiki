@@ -420,11 +420,6 @@ func viaOf(r *http.Request) string {
 	return via
 }
 
-// readOnlyConnectionMsg: what an assistant is told when it tries to change
-// something through a connection that only reads.
-const readOnlyConnectionMsg = "This connection only reads: whoever connected you chose that. Nothing was changed. " +
-	"Tell them what you would have written; to let you write, they end this connection on Connect an assistant and connect you again."
-
 func clearSession(w http.ResponseWriter, r *http.Request) {
 	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "", Path: "/", MaxAge: -1,
 		HttpOnly: true, Secure: isHTTPS(r), SameSite: http.SameSiteLaxMode})
