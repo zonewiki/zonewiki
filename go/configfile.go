@@ -890,50 +890,7 @@ func (wk *Wiki) takeSettings() (s *Settings) {
 // settingsChange: what changed, for the log ("Change settings: add user
 // carol, alice's password, locale"), names and keys only.
 func settingsChange(old, s *Settings) string {
-	var changes []string
-	for _, name := range sortedKeys(old.Users) {
-		if s.Users[name] == nil {
-			changes = append(changes, "remove user "+name)
-		}
-	}
-	for _, name := range sortedKeys(s.Users) {
-		was, now := old.Users[name], s.Users[name]
-		switch {
-		case was == nil:
-			changes = append(changes, "add user "+name)
-		case was.PasswordHash != now.PasswordHash:
-			changes = append(changes, name+"'s password")
-		}
-		if was != nil && was.MCPToken != now.MCPToken {
-			changes = append(changes, name+"'s MCP token")
-		}
-		if was != nil && was.MCPReadToken != now.MCPReadToken {
-			changes = append(changes, name+"'s read-only MCP token")
-		}
-		if was != nil && was.Role != now.Role {
-			changes = append(changes, name+"'s role")
-		}
-		if was != nil && !slices.Equal(was.Groups, now.Groups) {
-			changes = append(changes, name+"'s groups")
-		}
-		if was != nil && was.Shared != now.Shared {
-			if now.Shared {
-				changes = append(changes, name+" is shared")
-			} else {
-				changes = append(changes, name+" is no longer shared")
-			}
-		}
-		if was != nil && was.Disabled != now.Disabled {
-			switch {
-			case was.Pending && !now.Pending && !now.Disabled:
-				changes = append(changes, "approve "+name)
-			case now.Disabled:
-				changes = append(changes, "disable "+name)
-			default:
-				changes = append(changes, "enable "+name)
-			}
-		}
-	}
+	changes := userChanges(old, s)
 	for _, g := range sortedKeys(old.Includes) {
 		if _, still := s.Includes[g]; !still && len(old.Includes[g]) > 0 {
 			changes = append(changes, g+" includes no group")
@@ -989,6 +946,57 @@ func settingsChange(old, s *Settings) string {
 		return "Change settings"
 	}
 	return "Change settings: " + strings.Join(changes, ", ")
+}
+
+// userChanges: settingsChange's part on the users, those removed (A–Z),
+// then for each user now (A–Z) whether they were added or what of theirs
+// changed: password, MCP tokens, role, groups, shared, disabled.
+func userChanges(old, s *Settings) []string {
+	var changes []string
+	for _, name := range sortedKeys(old.Users) {
+		if s.Users[name] == nil {
+			changes = append(changes, "remove user "+name)
+		}
+	}
+	for _, name := range sortedKeys(s.Users) {
+		was, now := old.Users[name], s.Users[name]
+		switch {
+		case was == nil:
+			changes = append(changes, "add user "+name)
+		case was.PasswordHash != now.PasswordHash:
+			changes = append(changes, name+"'s password")
+		}
+		if was != nil && was.MCPToken != now.MCPToken {
+			changes = append(changes, name+"'s MCP token")
+		}
+		if was != nil && was.MCPReadToken != now.MCPReadToken {
+			changes = append(changes, name+"'s read-only MCP token")
+		}
+		if was != nil && was.Role != now.Role {
+			changes = append(changes, name+"'s role")
+		}
+		if was != nil && !slices.Equal(was.Groups, now.Groups) {
+			changes = append(changes, name+"'s groups")
+		}
+		if was != nil && was.Shared != now.Shared {
+			if now.Shared {
+				changes = append(changes, name+" is shared")
+			} else {
+				changes = append(changes, name+" is no longer shared")
+			}
+		}
+		if was != nil && was.Disabled != now.Disabled {
+			switch {
+			case was.Pending && !now.Pending && !now.Disabled:
+				changes = append(changes, "approve "+name)
+			case now.Disabled:
+				changes = append(changes, "disable "+name)
+			default:
+				changes = append(changes, "enable "+name)
+			}
+		}
+	}
+	return changes
 }
 
 func sameFloat(a, b *float64) bool { return a == nil && b == nil || a != nil && b != nil && *a == *b }
