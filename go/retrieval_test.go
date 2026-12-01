@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"fmt"
 	"go/ast"
 	"maps"
@@ -717,6 +718,182 @@ func TestStartReadsNoPages(t *testing.T) {
 	}
 	queries = append(queries, "quinces")
 	same("a start after an edit")
+}
+
+// A link among the groups' index folders is no group's folder: a start
+// removes it, and writes and removes nothing where it points (each file
+// there is the same file after, not one written anew with the same bytes),
+// whether its name is a group's or no one's.
+func TestALinkAmongTheGroupsIndexFoldersIsRemoved(t *testing.T) {
+	testWiki(t, map[string]string{"a": "# Ay\n\nalpha\n", "groups/dev/d": "# Dee\n\nalpha\n"})
+	withGroups(t, nil, "alice:dev", "bob")
+	restartSearch()
+	t.Cleanup(restartSearch)
+	searchIndex(nil)
+	chunkIndex(nil)
+	real := statePath("index", "groups", "dev")
+	if _, err := os.Stat(filepath.Join(real, "pages.idx")); err != nil {
+		t.Fatalf("the group's index file: %v", err)
+	}
+	// Elsewhere: a folder with files named as index files are, one a real
+	// index (the group's own, copied) and all of them not Zonewiki's to touch.
+	outside := t.TempDir()
+	files := []string{"pages.idx", "sections.idx", "tasks-pages.idx", "tasks-sections.idx"}
+	want, was := map[string][]byte{}, map[string]os.FileInfo{}
+	for _, f := range files {
+		b, err := os.ReadFile(filepath.Join(real, f))
+		if err != nil {
+			b = []byte("not an index: " + f)
+		}
+		want[f] = b
+		if err := os.WriteFile(filepath.Join(outside, f), b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		was[f], _ = os.Stat(filepath.Join(outside, f))
+	}
+	untouched := func(when string) {
+		t.Helper()
+		for _, f := range files {
+			if b, err := os.ReadFile(filepath.Join(outside, f)); err != nil || !bytes.Equal(b, want[f]) {
+				t.Errorf("%s: %s where the link pointed is gone or changed (%v)", when, f, err)
+			} else if fi, _ := os.Stat(filepath.Join(outside, f)); !os.SameFile(fi, was[f]) {
+				t.Errorf("%s: %s where the link pointed is another file now, written anew", when, f)
+			}
+		}
+	}
+	// The group's own folder replaced by a link, and one for no group.
+	if err := os.RemoveAll(real); err != nil {
+		t.Fatal(err)
+	}
+	links := []string{real, statePath("index", "groups", "nobody")}
+	for _, l := range links {
+		if err := os.Symlink(outside, l); err != nil {
+			t.Skip("no symlinks here:", err)
+		}
+	}
+
+	// Where the index files are only read (eval), a start removes nothing,
+	// the link neither, and nothing is written where it points.
+	writeIndexFiles = false
+	t.Cleanup(func() { writeIndexFiles = true })
+	restartSearch()
+	if got := len(searchIndex(&Req{user: asUser("alice")}).search("alpha", 10)); got != 2 {
+		t.Errorf("reading only, a member finds %d pages for alpha, want 2", got)
+	}
+	chunkIndex(&Req{user: asUser("alice")})
+	writeIndexFiles = true
+	untouched("after a start that only reads")
+	for _, l := range links {
+		if fi, err := os.Lstat(l); err != nil || fi.Mode()&os.ModeSymlink == 0 {
+			t.Errorf("a start that only reads removed or replaced the link %s (%v)", filepath.Base(l), err)
+		}
+	}
+
+	restartSearch()
+	for _, who := range []string{"bob", "alice"} {
+		rq := &Req{user: asUser(who)}
+		pageSearchDocs(rq)
+		chunkDocs(rq)
+		searchIndex(rq)
+		chunkIndex(rq)
+	}
+	searchIndex(nil)
+	chunkIndex(nil)
+	untouched("after a start and its searches")
+	if fi, err := os.Lstat(links[1]); err == nil {
+		t.Errorf("the link for no group is still there (%v)", fi.Mode())
+	}
+	if fi, err := os.Lstat(real); err != nil || !fi.IsDir() {
+		t.Errorf("the group's index folder is a folder again, made by its search: %v", err)
+	}
+	if got := len(searchIndex(&Req{user: asUser("alice")}).search("alpha", 10)); got != 2 {
+		t.Errorf("a member finds %d pages for alpha, want 2", got)
+	}
+}
+
+// A link that takes a group's index folder's place while Zonewiki runs is
+// followed neither: the group's index is built again, and its pages are
+// then gone (when its files would be removed), with nothing written or
+// removed where the link points, and a member finds the group's pages from
+// memory.
+func TestALinkPutAmongTheGroupsIndexFoldersLaterIsNotFollowed(t *testing.T) {
+	testWiki(t, map[string]string{"a": "# Ay\n\nalpha\n", "groups/dev/d": "# Dee\n\nalpha\n"})
+	withGroups(t, nil, "alice:dev", "bob")
+	restartSearch()
+	t.Cleanup(restartSearch)
+	alice := &Req{user: asUser("alice")}
+	searchIndex(alice)
+	chunkIndex(alice)
+	real := statePath("index", "groups", "dev")
+	outside := t.TempDir()
+	files := []string{"pages.idx", "sections.idx", "tasks-pages.idx", "tasks-sections.idx"}
+	want, was := map[string][]byte{}, map[string]os.FileInfo{}
+	for _, f := range files {
+		b, err := os.ReadFile(filepath.Join(real, f))
+		if err != nil {
+			b = []byte("not an index: " + f)
+		}
+		want[f] = b
+		if err := os.WriteFile(filepath.Join(outside, f), b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		was[f], _ = os.Stat(filepath.Join(outside, f))
+	}
+	untouched := func(when string) {
+		t.Helper()
+		entries, _ := os.ReadDir(outside)
+		if len(entries) != len(files) {
+			t.Errorf("%s: %d files where the link points, want %d", when, len(entries), len(files))
+		}
+		for _, f := range files {
+			fi, err := os.Stat(filepath.Join(outside, f))
+			if b, _ := os.ReadFile(filepath.Join(outside, f)); err != nil || !bytes.Equal(b, want[f]) || !os.SameFile(fi, was[f]) {
+				t.Errorf("%s: %s where the link points is gone, changed or written anew (%v)", when, f, err)
+			}
+		}
+	}
+	if err := os.RemoveAll(real); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, real); err != nil {
+		t.Skip("no symlinks here:", err)
+	}
+	for _, c := range []*indexCache{&searchIndexCache, &chunkIndexCache} {
+		for _, tasks := range []bool{false, true} {
+			if path := c.placePath(docPlace{place: ownerPlace(taskmodel.GroupOwner("dev")), tasks: tasks}); path != "" {
+				t.Errorf("a group whose index folder is a link has its index at %q, want in memory", path)
+			}
+		}
+	}
+	// A place that was told its file before the link came opens none.
+	if (&docSet{path: filepath.Join(real, "pages.idx")}).load() {
+		t.Error("an index was loaded from where the link points")
+	}
+
+	// More pages than an index takes as changes: it is built again.
+	n := maxChanges(0) + 8
+	for i := range n {
+		writePageNow(t, fmt.Sprintf("groups/dev/n%d", i), fmt.Sprintf("# N %d\n\nalpha %d\n\n## More\n\nbeta %d\n", i, i, i))
+	}
+	alice = &Req{user: asUser("alice")}
+	if got := len(searchIndex(alice).search("alpha", 1000)); got != n+2 {
+		t.Errorf("a member finds %d pages for alpha, want %d", got, n+2)
+	}
+	if got := len(chunkIndex(alice).search("beta", 1000)); got != n {
+		t.Errorf("a member finds %d sections for beta, want %d", got, n)
+	}
+	untouched("after the group's indexes were built again")
+
+	// The group's pages gone: its index files would be removed.
+	if err := os.RemoveAll(filepath.Join(cfg.Data, "groups", "dev")); err != nil {
+		t.Fatal(err)
+	}
+	alice = &Req{user: asUser("alice")}
+	if got := len(searchIndex(alice).search("alpha", 1000)); got != 1 {
+		t.Errorf("with the group's pages gone a member finds %d pages for alpha, want 1", got)
+	}
+	chunkIndex(alice)
+	untouched("after the group's pages were gone")
 }
 
 // A start finds the index files of a group no one is in any more too: its

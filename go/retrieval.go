@@ -1289,6 +1289,29 @@ func (c *indexCache) hasFiles() bool { return cfg.Data != "" && c.file != "" }
 // groupIndexes: the folder of the groups' index files, a folder a group.
 const groupIndexes = "groups"
 
+// groupIndexDirs: the names of the folders among the groups' index files.
+// Only a folder is one: a link there (which Zonewiki never makes) would
+// have a group's index read, written and removed wherever it points, so it
+// is removed, itself and nothing it points to, and a file is left alone.
+// One that isn't removed (it can't be, or nothing is to be written:
+// writeIndexFiles), or comes later, is followed by nothing (throughLink).
+func groupIndexDirs() []string {
+	entries, _ := os.ReadDir(statePath("index", groupIndexes))
+	var names []string
+	for _, e := range entries {
+		switch {
+		case e.Type()&os.ModeSymlink != 0:
+			if !writeIndexFiles {
+				continue
+			}
+			os.Remove(statePath("index", groupIndexes, e.Name()))
+		case e.IsDir():
+			names = append(names, e.Name())
+		}
+	}
+	return names
+}
+
 // placeFile: the name of the file of a place's pages' index, or of its
 // tasks' where they have one of their own, in the place's folder.
 func (c *indexCache) placeFile(tasks bool) string {
@@ -1296,6 +1319,19 @@ func (c *indexCache) placeFile(tasks bool) string {
 		return "tasks-" + c.file
 	}
 	return c.file
+}
+
+// throughLink: whether path, a group's index file, is in a folder that is
+// a link now (put there since the start, or one a start could not remove).
+// Asked before a group's file is opened, written or removed, each time:
+// such a place's index is kept in memory, and nothing is done to the file.
+func throughLink(path string) bool {
+	dir := filepath.Dir(path)
+	if filepath.Dir(dir) != statePath("index", groupIndexes) {
+		return false
+	}
+	fi, err := os.Lstat(dir)
+	return err == nil && fi.Mode()&os.ModeSymlink != 0
 }
 
 // placePath: where the index of a place's docs is kept: the shared
@@ -1311,7 +1347,9 @@ func (c *indexCache) placePath(p docPlace) string {
 		return statePath("index", c.placeFile(p.tasks))
 	}
 	if name := p.indexName(); name != "" {
-		return statePath("index", groupIndexes, name, c.placeFile(p.tasks))
+		if path := statePath("index", groupIndexes, name, c.placeFile(p.tasks)); !throughLink(path) {
+			return path
+		}
 	}
 	return ""
 }
@@ -1334,7 +1372,7 @@ func (c *indexCache) sweep(places map[docPlace]*placeDocs) {
 		return
 	}
 	drop := func(path string) {
-		if os.Remove(path) == nil {
+		if !throughLink(path) && os.Remove(path) == nil {
 			os.Remove(filepath.Dir(path)) // when it is empty
 		}
 	}
@@ -1353,10 +1391,9 @@ func (c *indexCache) sweep(places map[docPlace]*placeDocs) {
 			kept[path] = true
 		}
 	}
-	dirs, _ := os.ReadDir(statePath("index", groupIndexes))
-	for _, dir := range dirs {
+	for _, dir := range groupIndexDirs() {
 		for _, tasks := range []bool{false, true} {
-			if path := statePath("index", groupIndexes, dir.Name(), c.placeFile(tasks)); !kept[path] {
+			if path := statePath("index", groupIndexes, dir, c.placeFile(tasks)); !kept[path] {
 				drop(path)
 			}
 		}
@@ -1426,7 +1463,8 @@ var goneDoc = &SearchDoc{}
 // load: the base from its file, the docs it still has numbered as there.
 // False when there is none to use: then it is built.
 func (s *docSet) load() bool {
-	if s.path == "" {
+	if s.path == "" || throughLink(s.path) {
+		s.opened = nil
 		return false
 	}
 	ix, err := s.opened, error(nil)
@@ -1491,7 +1529,7 @@ func (s *docSet) load() bool {
 func (s *docSet) build() {
 	docs := s.docs
 	var ix *textsearch.Index
-	if s.path != "" && writeIndexFiles {
+	if s.path != "" && writeIndexFiles && !throughLink(s.path) {
 		indexDoc := func(d *SearchDoc) textsearch.IndexDoc {
 			if d.file != nil {
 				toks, squashed, same := d.indexed()
@@ -2438,9 +2476,8 @@ func (c *indexCache) startFiles() []*textsearch.Index {
 	if !c.started && c.hasFiles() && !c.arranged {
 		c.found = map[string]*textsearch.Index{}
 		owners := taskFiles.EveryOwner()
-		dirs, _ := os.ReadDir(statePath("index", groupIndexes))
-		for _, dir := range dirs {
-			owners = append(owners, taskmodel.GroupOwner(dir.Name()))
+		for _, dir := range groupIndexDirs() {
+			owners = append(owners, taskmodel.GroupOwner(dir))
 		}
 		tried := map[string]bool{}
 		for _, owner := range owners {

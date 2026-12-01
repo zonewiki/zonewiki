@@ -641,6 +641,8 @@ A start finds them as it finds the shared ones (`startFiles`, which asks `placeP
 and nor does anyone else's (the group's docs come from the files' metas for every search, since listing the docs comes before asking who sees them).
 A phrase is checked in a group's file as in the shared one (`TextHas`).
 The files of a group whose pages or tasks are gone (the group removed or renamed, the folder emptied, users turned off) are removed at the next search, and at a start whatever is there for no group's docs (`sweep`).
+Only a folder there is a group's (`groupIndexDirs`): a link among them, which Zonewiki never makes, is removed at a start, itself and nothing it points to (not where the index files are only read: Read-only, below), so no index is read, written or removed through one.
+A link put there while Zonewiki runs, or one it cannot remove, is followed neither: before a group's file is opened, written or removed its folder is looked at (`throughLink`), and while that is a link the group's index is kept in memory; a group whose folder was a link when its docs were first searched has it there until the next start.
 What is one user's own (their private pages and private tasks) has no file: it is small, and a file per user would put their private words on disk a second time for little.
 
 ## Measuring retrieval
