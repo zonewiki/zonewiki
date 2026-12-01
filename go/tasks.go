@@ -418,7 +418,7 @@ func (wk *Wiki) applyList(user asker, t *Task, data jsonObj, fresh bool) error {
 	case toPrivate && !fromPrivate:
 		return errSharedStays
 	case !toPrivate && fromPrivate && !share:
-		return shareNeeded("The task")
+		return shareNeeded(msgShareTheTask.with())
 	case !toPrivate && fromPrivate:
 		t.Owner = owner
 		wk.sharedBy(t, user.Name, !data.Has("assignee"))
@@ -426,7 +426,7 @@ func (wk *Wiki) applyList(user asker, t *Task, data jsonObj, fresh bool) error {
 		// Between shared lists: to a list fewer people see only by who made
 		// the task or an admin, as a page goes to fewer people (checkReaders).
 		if lost := wk.taskLosers(t.Owner, owner); len(lost) > 0 && !wk.mayNarrowTask(user, t) {
-			return refuseAs(refusedReadOnly, msgTaskListNarrows, namesOr(lost, 3, ""), name)
+			return refuseAs(refusedReadOnly, msgTaskListNarrows, namesOr(lost, 3), name)
 		}
 	}
 	t.List, t.Owner = name, owner
@@ -930,7 +930,10 @@ func textUnchanged(t *Task, data jsonObj) error {
 			continue
 		}
 		if s, _ := jsonobj.As[string](was[k]); strings.TrimSpace(s) != now {
-			return refuseAs(refusedConflict, msgTaskChangedWhileEditing, k)
+			if k == "title" {
+				return refuseAs(refusedConflict, msgTaskTitleChangedWhileEditing)
+			}
+			return refuseAs(refusedConflict, msgTaskDescriptionChangedWhileEditing)
 		}
 	}
 	return nil
@@ -1492,12 +1495,15 @@ type taskUndo struct {
 
 // title: the task as an undo names it: its title in quotes, as the undo
 // puts it back (as the changes left it, for one they made).
-func (u *taskUndo) title() string {
+func (u *taskUndo) title() said {
 	t := u.to
 	if t == nil {
 		t = u.left
 	}
-	return "“" + taskLabel(t) + "”"
+	if title := shortTitle(t); title != "" {
+		return msgQuoted.with(title)
+	}
+	return msgUndoTaskUntitled.with()
 }
 
 // sameTask: a and b are the same task, alike in their file and kept by
@@ -1675,11 +1681,11 @@ func (wk *Wiki) taskUndoLocked(user asker, plan []*taskUndo) (*taskUndoWrite, er
 		put[u.id] = true
 		switch {
 		case u.to == nil:
-			tw.gone = append(tw.gone, u.title())
+			tw.gone = append(tw.gone, u.title().String())
 		case u.left == nil:
-			tw.returned = append(tw.returned, u.title())
+			tw.returned = append(tw.returned, u.title().String())
 		default:
-			tw.back = append(tw.back, u.title())
+			tw.back = append(tw.back, u.title().String())
 		}
 	}
 	tw.active, tw.closed = withoutIDs(active, put), withoutIDs(closed, put)
@@ -1736,7 +1742,7 @@ func (wk *Wiki) mayUndoTask(user asker, u *taskUndo, cur *Task, lists map[string
 		return refuse(msgUndoTaskUnshare, u.title())
 	case !toPrivate && !fromPrivate:
 		if lost := wk.taskLosers(cur.Owner, to.Owner); len(lost) > 0 && !wk.mayNarrowTask(user, cur) {
-			return refuse(msgUndoTaskListNarrows, namesOr(lost, 3, ""), u.title(), to.List)
+			return refuse(msgUndoTaskListNarrows, namesOr(lost, 3), u.title(), to.List)
 		}
 	}
 	return nil

@@ -5,7 +5,10 @@ package main
 // A group's name and the groups a group includes (groupsNamed, oneGroupName).
 const (
 	msgGroupNameInvalid message = "\"%s\" isn't a group's name: %s."
-	msgNoGroup          message = "There is no group called %s. A group is made on Groups first."
+	// msgGroupNameRule: what a group's name is, as every refusal of one
+	// says it, and the commands and the settings file's errors too.
+	msgGroupNameRule message = "lowercase letters, digits and hyphens, at most 40"
+	msgNoGroup       message = "There is no group called %s. A group is made on Groups first."
 )
 
 // The people named for a group (usersNamed, makeGroupOp).
@@ -26,7 +29,11 @@ const (
 // What keeps a group from going (groupKept).
 const (
 	msgGroupHasTaskList message = "The group has a task list (%s): its owners move it to everyone (Who sees it…), or delete it, first."
-	msgGroupIncludedIn  message = "The group %s is made of %s among others: an admin takes it out of %s first, or removes it."
+	// The lists in msgGroupHasTaskList: those user sees and how many more,
+	// or how many alone.
+	msgGroupListsAndHidden message = "%s and %d you don't see"
+	msgGroupListsHidden    message = "%d you don't see"
+	msgGroupIncludedIn     message = "The group %s is made of %s among others: an admin takes it out of %s first, or removes it."
 )
 
 // Removing a group (removeGroupOp).

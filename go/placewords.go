@@ -28,16 +28,19 @@ import (
 
 // placeWho: who sees what is kept at p, in words: "everyone who uses this
 // wiki", "@dev (anna, bo)", "only alice", "nobody".
-func (wk *Wiki) placeWho(p place) string {
+func (wk *Wiki) placeWho(p place) said {
 	switch p.kind {
 	case ofEveryone:
-		return "everyone who uses this wiki"
+		return msgPlaceWhoEveryone.with()
 	case ofUser:
-		return "only " + p.name
+		return msgPlaceWhoUser.with(p.name)
 	case ofGroup:
-		return "@" + p.name + " (" + namesOr(wk.placeSeers(p), 8, "nobody") + ")"
+		if seers := wk.placeSeers(p); len(seers) > 0 {
+			return msgPlaceWhoGroup.with(p.name, namesOr(seers, 8))
+		}
+		return msgPlaceWhoGroup.with(p.name, msgPlaceWhoNobody.with())
 	}
-	return "nobody"
+	return msgPlaceWhoNobody.with()
 }
 
 // pageSeenBy: a line saying who sees the page slug, when it isn't everyone

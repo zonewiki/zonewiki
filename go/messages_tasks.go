@@ -62,8 +62,9 @@ const (
 
 // A text changed by someone else meanwhile (textUnchanged).
 const (
-	msgTaskWasNotObject        message = "was must be an object"
-	msgTaskChangedWhileEditing message = "Someone changed this task's %s while you were editing it. Copy what you wrote, close the dialog and open the task again."
+	msgTaskWasNotObject                   message = "was must be an object"
+	msgTaskTitleChangedWhileEditing       message = "Someone changed this task's title while you were editing it. Copy what you wrote, close the dialog and open the task again."
+	msgTaskDescriptionChangedWhileEditing message = "Someone changed this task's description while you were editing it. Copy what you wrote, close the dialog and open the task again."
 )
 
 // Deleting a task someone else made (errNotYours).
@@ -84,8 +85,10 @@ const (
 )
 
 // Undoing changes of tasks (tasksOfCommit, taskUndoPlan, taskUndoLocked,
-// mayUndoTask).
+// mayUndoTask); the task as an undo names it (taskUndo.title): its title
+// in quotes, or none.
 const (
+	msgUndoTaskUntitled          message = "“a task”"
 	msgUndoTaskHistoryUnreadable message = "Change %s: its tasks can't be read from the history."
 	msgUndoTaskTooFarBack        message = "Change %s is too far back to undo together with later changes of its tasks: undo it on its own."
 	msgUndoTaskChangedBetween    message = "The task %s was changed between these changes: undoing them would take that along."

@@ -35,7 +35,7 @@ type placeAnswers struct {
 
 func answersOf(wk *Wiki, p place, user asker, dir string) placeAnswers {
 	a := placeAnswers{personal: p.personal(), forMembers: p.forMembers(), author: p.author(), listsOwner: p.listsOwner(),
-		from: newFrom(p), home: p.home(), indexName: p.indexName(), who: wk.placeWho(p), opens: whoOpens(p),
+		from: newFrom(p), home: p.home(), indexName: p.indexName(), who: wk.placeWho(p).String(), opens: whoOpens(p),
 		name: placeName(p), icon: placeIcon(p), label: folderLabel(p, dir), homeText: homeText(p),
 		uploadRel: uploadRel(p, "a b.png"), uploadURL: uploadURL(p, "a b.png")}
 	if folder, ok := p.uploads(); ok {

@@ -480,7 +480,7 @@ func (c *userCommand) setGroups(wk *Wiki) int {
 		add, out := strings.HasPrefix(arg, "+"), strings.HasPrefix(arg, "-")
 		named, bad := parseGroups(arg[min(1, len(arg)):])
 		if !add && !out || bad != "" || len(named) != 1 {
-			return c.fail("%q isn't +GROUP or -GROUP (a group's name: %s).", arg, groupNameRule)
+			return c.fail("%q isn't +GROUP or -GROUP (a group's name: %s).", arg, msgGroupNameRule.with().String())
 		}
 		groups = slices.DeleteFunc(groups, func(g string) bool { return g == named[0] })
 		if add {
@@ -549,7 +549,7 @@ func (wk *Wiki) groupMain(args []string, getenv func(string) string, stdout, std
 	}
 	named, bad := parseGroups(args[1])
 	if bad != "" || len(named) != 1 {
-		return fail("%q isn't a group's name: %s.", args[1], groupNameRule)
+		return fail("%q isn't a group's name: %s.", args[1], msgGroupNameRule.with().String())
 	}
 	name := named[0]
 	before := settingsOf(f.Read)
@@ -588,7 +588,7 @@ func (wk *Wiki) groupMain(args []string, getenv func(string) string, stdout, std
 		add, out := strings.HasPrefix(arg, "+"), strings.HasPrefix(arg, "-")
 		g, bad := parseGroups(arg[min(1, len(arg)):])
 		if !add && !out || bad != "" || len(g) != 1 {
-			return fail("%q isn't +GROUP or -GROUP (a group's name: %s).", arg, groupNameRule)
+			return fail("%q isn't +GROUP or -GROUP (a group's name: %s).", arg, msgGroupNameRule.with().String())
 		}
 		now = slices.DeleteFunc(now, func(in string) bool { return in == g[0] })
 		if add {

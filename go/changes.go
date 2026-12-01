@@ -862,8 +862,12 @@ func (wk *Wiki) changeItems(e LogEntry, ct changedTasks) []changeItem {
 
 // taskLabel: a task as Changes names it: its title, plain and short.
 func taskLabel(t *Task) string {
-	if title := cutRunes(mdtext.PlainTaskTitle(t.Title), 80, "…"); title != "" {
+	if title := shortTitle(t); title != "" {
 		return title
 	}
 	return "a task"
 }
+
+// shortTitle: a task's title, plain and short ("" for none): how Changes
+// and an undo name it.
+func shortTitle(t *Task) string { return cutRunes(mdtext.PlainTaskTitle(t.Title), 80, "…") }

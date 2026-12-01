@@ -15,6 +15,7 @@
 package main
 
 import (
+	"fmt"
 	"html/template"
 	"net/http"
 	"net/url"
@@ -256,7 +257,7 @@ func (wk *Wiki) strayGroupNames() []string {
 func groupsNamed(text string, known []string) ([]string, error) {
 	named, bad := parseGroups(text)
 	if bad != "" {
-		return nil, refuse(msgGroupNameInvalid, bad, groupNameRule)
+		return nil, refuse(msgGroupNameInvalid, bad, msgGroupNameRule.with())
 	}
 	for _, g := range named {
 		if !slices.Contains(known, g) {
@@ -347,7 +348,7 @@ func groupTakenMsg(name string) said {
 func oneGroupName(text string) (string, error) {
 	named, bad := parseGroups(text)
 	if bad != "" || len(named) != 1 {
-		return "", refuse(msgGroupNameInvalid, strings.TrimSpace(text), groupNameRule)
+		return "", refuse(msgGroupNameInvalid, strings.TrimSpace(text), msgGroupNameRule.with())
 	}
 	return named[0], nil
 }
@@ -607,11 +608,12 @@ func (wk *Wiki) groupKept(s *Settings, user asker, group string) error {
 		}
 	}
 	if len(named)+hidden > 0 {
-		what := strings.Join(named, ", ")
-		if hidden > 0 && what != "" {
-			what += " and " + itoa(hidden) + " you don't see"
+		names := strings.Join(named, ", ")
+		var what fmt.Stringer = nameList(names)
+		if hidden > 0 && names != "" {
+			what = msgGroupListsAndHidden.with(names, hidden)
 		} else if hidden > 0 {
-			what = itoa(hidden) + " you don't see"
+			what = msgGroupListsHidden.with(hidden)
 		}
 		return refuseAs(refusedConflict, msgGroupHasTaskList, what)
 	}

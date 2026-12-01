@@ -12,6 +12,8 @@ const (
 // of the shared lists (shareNeeded, errSharedListed, errSharedStays).
 const (
 	msgListShareNeeded      message = "%s would be shared: everyone who uses the wiki will see it. Say so to go on (share)"
+	msgShareTheTask         message = "The task"
+	msgShareTheTasksOf      message = "The tasks of #%s"
 	msgListSharedTaskListed message = "A shared task is always in a list: move it to another shared list"
 	msgListSharedTaskStays  message = "A shared task stays shared: others have seen it. Make a new task in your private list and copy the text"
 )
@@ -65,11 +67,24 @@ const (
 	msgListPinInvalid message = "pin is 0, 1 or first"
 )
 
-// Giving a shared list to another place (setListPlaceOp).
+// Giving a shared list to another place (setListPlaceOp); the place in
+// words (placeWords): a group's, everyone's.
 const (
 	msgListPlacePrivate   message = "#%s is private, yours alone: Make shared… gives it to everyone or to a group"
 	msgListPlaceUnchanged message = "#%s is %s's already"
 	msgListPlaceAsk       message = "%s assigned to %s, who will no longer see the list. The tasks keep their names and count as unassigned here, to hand on; in the group again, they are theirs as before. Save again to go on."
+	msgListPlaceGroup     message = "the group %s"
+	msgListPlaceEveryone  message = "everyone"
+)
+
+// The open tasks that would be given to someone who doesn't see where
+// they go (outsideTasks), one or more, of a list or here: the start of
+// msgListDeleteAsk and msgListPlaceAsk.
+const (
+	msgOutsideTasksOne message = "1 open task %s is"
+	msgOutsideTasks    message = "%d open tasks %s are"
+	msgOutsideOfList   message = "of #%s"
+	msgOutsideHere     message = "here"
 )
 
 // Following a list (followListOp).
@@ -83,4 +98,5 @@ const (
 const (
 	msgListNotOwnerAdmins message = "#%s is changed by an admin of this wiki: its tasks are yours to change, the list itself (its name, its settings, deleting it) is not."
 	msgListNotOwner       message = "#%s is %s's list: its tasks are yours to change, the list itself (its name, its settings, deleting it) is theirs and an admin's."
+	msgListOwnersAnd      message = "%s's and %s"
 )

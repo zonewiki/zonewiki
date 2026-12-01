@@ -1222,9 +1222,9 @@ func (a *undoAsk) take(wk *Wiki, user asker, v string) error {
 			}
 			a.uploads[c.Path] = p
 		} else if !isPage || wk.safePath(slug) == "" {
-			what := "files"
+			what := msgUndoWhatFiles.with()
 			if isTaskFile(c.Path) {
-				what = "a list or a task's files"
+				what = msgUndoWhatTaskFiles.with()
 			}
 			return refuse(msgUndoOtherFiles, short, what)
 		} else if !wk.canWrite(user, slug) {

@@ -11,10 +11,10 @@ package main
 import (
 	"cmp"
 	"errors"
+	"fmt"
 	"maps"
 	"net/url"
 	"slices"
-	"strconv"
 	"strings"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/taskfiles"
@@ -545,8 +545,9 @@ func (wk *Wiki) positionMine(user asker, ids []string, pos orderPos, message str
 
 // ---- operations ----
 
-// shareNeeded: a write would make private tasks shared, and didn't say so.
-func shareNeeded(what string) error {
+// shareNeeded: a write would make private tasks shared, and didn't say so;
+// what: the tasks, said (msgShareTheTask).
+func shareNeeded(what said) error {
 	return refuse(msgListShareNeeded, what)
 }
 
@@ -604,7 +605,12 @@ func notOwnerMsg(l ListInfo) said {
 	if len(l.Owners) == 0 {
 		return msgListNotOwnerAdmins.with(l.Name)
 	}
-	return msgListNotOwner.with(l.Name, strings.Join(l.Owners, "'s and "))
+	// "anna's and bo's and cy": each owner but the last with the words after it.
+	var owners fmt.Stringer = nameList(l.Owners[len(l.Owners)-1])
+	for i := len(l.Owners) - 2; i >= 0; i-- {
+		owners = msgListOwnersAnd.with(l.Owners[i], owners)
+	}
+	return msgListNotOwner.with(l.Name, owners)
 }
 
 // listNameKey: what tells list names apart to who reads them: their
@@ -1233,7 +1239,7 @@ func (wk *Wiki) planListDelete(user asker, l ListInfo, target *ListInfo, share, 
 	case has && !l.Private() && target != nil && target.Private():
 		return nil, errSharedStays
 	case has && l.Private() && target != nil && !target.Private() && !share:
-		return nil, shareNeeded("The tasks of #" + l.Name)
+		return nil, shareNeeded(msgShareTheTasksOf.with(l.Name))
 	case has && !l.Private() && target == nil && wk.settings().Users != nil && l.Name == generalListName:
 		return nil, refuse(msgListDeleteNeedsTarget, l.Name)
 	}
@@ -1301,13 +1307,13 @@ func (wk *Wiki) deleteNarrows(user asker, l, target ListInfo, tasks []*Task, won
 	}
 	moving, _ := selectTasks(tasks, func(t *Task) bool { return t.List == l.Name && t.Owner == l.Owner })
 	if slices.ContainsFunc(moving, func(t *Task) bool { return !wk.mayNarrowTask(user, t) }) {
-		return refuse(msgListDeleteNarrows, namesOr(lost, 3, ""), l.Name, target.Name)
+		return refuse(msgListDeleteNarrows, namesOr(lost, 3), l.Name, target.Name)
 	}
 	if n, names := wk.assignedOutside(moving, target.Owner); n > 0 && !wontDo && !confirmed {
 		if len(names) == 1 {
-			return &askError{msgListDeleteAskOne.with(outsideTasks(n, "of #"+l.Name), strings.Join(names, ", "), target.Name)}
+			return &askError{msgListDeleteAskOne.with(outsideTasks(n, msgOutsideOfList.with(l.Name)), strings.Join(names, ", "), target.Name)}
 		}
-		return &askError{msgListDeleteAsk.with(outsideTasks(n, "of #"+l.Name), strings.Join(names, ", "), target.Name)}
+		return &askError{msgListDeleteAsk.with(outsideTasks(n, msgOutsideOfList.with(l.Name)), strings.Join(names, ", "), target.Name)}
 	}
 	return nil
 }
@@ -1485,11 +1491,11 @@ func (wk *Wiki) pinOrderOp(user asker, refs []string) error {
 
 // placeWords: a list's place as a commit or a message says it: "everyone",
 // "the group dev".
-func placeWords(owner Owner) string {
+func placeWords(owner Owner) said {
 	if g, ok := owner.Group(); ok {
-		return "the group " + g
+		return msgListPlaceGroup.with(g)
 	}
-	return "everyone"
+	return msgListPlaceEveryone.with()
 }
 
 // setListPlaceOp moves the shared or group's list user names ref, with its
@@ -1527,7 +1533,7 @@ func (wk *Wiki) setListPlaceOp(user asker, ref, group string, confirmed bool) er
 	if !confirmed {
 		mine, _ := selectTasks(active, func(t *Task) bool { return t.Owner == l.Owner && t.List == l.Name })
 		if n, names := wk.assignedOutside(mine, to); n > 0 {
-			return &askError{msgListPlaceAsk.with(outsideTasks(n, "here"), strings.Join(names, ", "))}
+			return &askError{msgListPlaceAsk.with(outsideTasks(n, msgOutsideHere.with()), strings.Join(names, ", "))}
 		}
 	}
 	from, err := wk.taskFiles.ReadListsStrict(l.Owner)
@@ -1555,7 +1561,7 @@ func (wk *Wiki) setListPlaceOp(user asker, ref, group string, confirmed bool) er
 		}
 		paths = append(paths, path...)
 	}
-	if err := wk.taskFiles.WriteBothLocked(user, active, closed, "Move list #"+l.Name+" to "+placeWords(to), paths...); err != nil {
+	if err := wk.taskFiles.WriteBothLocked(user, active, closed, "Move list #"+l.Name+" to "+placeWords(to).String(), paths...); err != nil {
 		return err
 	}
 	wk.listFollowsMoved(l.Owner, l.Name, to, l.Name) // followed there too, by who sees it there (listSince asks the task)
@@ -1582,12 +1588,13 @@ func (wk *Wiki) assignedOutside(tasks []*Task, to Owner) (n int, names []string)
 	return n, names
 }
 
-// outsideTasks: "3 open tasks <where> are", for assignedOutside's question.
-func outsideTasks(n int, where string) string {
+// outsideTasks: "3 open tasks <where> are", for assignedOutside's question;
+// where: of which list, said (msgOutsideHere).
+func outsideTasks(n int, where said) said {
 	if n == 1 {
-		return "1 open task " + where + " is"
+		return msgOutsideTasksOne.with(where)
 	}
-	return strconv.Itoa(n) + " open tasks " + where + " are"
+	return msgOutsideTasks.with(n, where)
 }
 
 // askError: an operation that wants a yes first: what it would do, said;

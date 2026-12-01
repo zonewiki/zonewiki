@@ -850,7 +850,7 @@ func TestAPlaceNobodyNamedIsNoOnes(t *testing.T) {
 		if p.shared() || p.folder() != "" || p.user() != "" || p.group() != "" || p == everyone() {
 			t.Errorf("%s: shared %v, folder %q, user %q, group %q", how, p.shared(), p.folder(), p.user(), p.group())
 		}
-		if who, name := wk.placeWho(p), placeName(p); who != "nobody" || name != "" || len(wk.placeSeers(p)) != 0 {
+		if who, name := wk.placeWho(p).String(), placeName(p); who != "nobody" || name != "" || len(wk.placeSeers(p)) != 0 {
 			t.Errorf("%s: for %s, in:%s, seen by %v", how, who, name, wk.placeSeers(p))
 		}
 		if path, ok := wk.uploadPath(p, "a.png"); ok {

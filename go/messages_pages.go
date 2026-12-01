@@ -49,6 +49,13 @@ const (
 	msgPageFolderNotYours message = "“%s”: %s"
 )
 
+// A folder that isn't the user's, the part after its name (notYoursFolder):
+// a group's they aren't in, another user's.
+const (
+	msgFolderGroupNotYours message = "that folder is a group's you aren't in"
+	msgFolderUserNotYours  message = "that folder is another user's"
+)
+
 // Moving a folder (checkFolderMove).
 const (
 	msgFolderAlreadyCalled    message = "The folder is already called %s"
@@ -97,6 +104,8 @@ const (
 	msgUndoNoChange      message = "No change %q; history lists them."
 	msgUndoNoPageChanged message = "Change %s changed no page: there is nothing to undo."
 	msgUndoOtherFiles    message = "Change %s changed %s too, which Undo doesn't put back: only changes of pages, uploads and tasks are undone."
+	msgUndoWhatFiles     message = "files"
+	msgUndoWhatTaskFiles message = "a list or a task's files"
 	msgUndoMovedPage     message = "Change %s moved a page: rename it back instead."
 )
 
@@ -198,10 +207,18 @@ const (
 	msgPageNameColon  message = "A page or folder can't have a ':' in its name (%q): Windows can't store such a file. Pick another name."
 )
 
-// Moving pages to other readers, asked first (narrowAsk, widenAsk): what
-// moves (one page, several), then the question with it.
+// Who sees what is kept in a place (placeWho): everyone, one user, a
+// group (its name and its people, or nobody), nobody.
 const (
-	msgMovePage            message = "“%s”"
+	msgPlaceWhoEveryone message = "everyone who uses this wiki"
+	msgPlaceWhoUser     message = "only %s"
+	msgPlaceWhoGroup    message = "@%s (%s)"
+	msgPlaceWhoNobody   message = "nobody"
+)
+
+// Moving pages to other readers, asked first (narrowAsk, widenAsk): what
+// moves (one page: msgQuoted; several), then the question with it.
+const (
 	msgMovePages           message = "%d pages (%s …)"
 	msgMoveNarrowAskNobody message = "%s will be for fewer people: there %s sees it, now %s does. Nobody who sees it now loses it; who joins later may not get it."
 	msgMoveNarrowAsk       message = "%s will no longer see %s: there %s sees it. They keep its versions up to now in the history, and links to it on pages they see become plain text."

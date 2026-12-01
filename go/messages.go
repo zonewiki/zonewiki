@@ -20,7 +20,10 @@
 // other doors too (readOnlyWhy: a refusal, a tool's error, an HTTP
 // answer), returns a said: a key with its values, made by with
 // (msgNoPage.with(slug)); refuseSaid refuses with it, and a door that wants
-// the text calls String().
+// the text calls String(). So does a helper that says a part of a text
+// (placeWho: "only alice"), handed over as the value of the text's %s;
+// names say themselves in any language and stay strings (a nameList where
+// the same value is a said at other times: namesOr).
 // TestMessagesAreTheCatalogs holds the calls and the texts to this.
 package main
 
@@ -81,6 +84,18 @@ const (
 // followListOp).
 const (
 	msgNoList message = "No list #%s"
+)
+
+// A name in quotes: a page that moves (narrowAsk, widenAsk), a task an
+// undo names (taskUndo.title).
+const (
+	msgQuoted message = "“%s”"
+)
+
+// Names in a row, more of them than are named (namesOr): the names, how
+// many more.
+const (
+	msgNamesAndOthers message = "%s and %d others"
 )
 
 // Renaming what pages name, a tag (checkTagRename) or a list (scanPages),

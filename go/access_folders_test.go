@@ -137,9 +137,9 @@ func TestTheKeptFoldersInWords(t *testing.T) {
 		{wk.notYours("groups/x/y", asUser("bob")), `"groups/x/y": groups/ holds the groups' folders, which only a group's members see, and you are in no group`},
 		{wk.notYours("groupſ/x/y", asUser("bob")), `"groupſ/x/y": of private/, only your own folder private/bob/ is yours to read or write`}, // ToLower keeps ſ
 		{wk.notYours("private/carol/x", asUser("bob")), `"private/carol/x": of private/, only your own folder private/bob/ is yours to read or write`},
-		{wk.notYoursFolder("groups/dev/x"), "that folder is a group's you aren't in"},
-		{wk.notYoursFolder("GROUPS"), "that folder is a group's you aren't in"},
-		{wk.notYoursFolder("private/carol/x"), "that folder is another user's"},
+		{wk.notYoursFolder("groups/dev/x").String(), "that folder is a group's you aren't in"},
+		{wk.notYoursFolder("GROUPS").String(), "that folder is a group's you aren't in"},
+		{wk.notYoursFolder("private/carol/x").String(), "that folder is another user's"},
 		{groupHomeSlug("dev"), "groups/dev/index"},
 		{note, "\n\nWhere a page is kept is who sees it: private/alice/ only this user, groups/dev/, groups/ops/"},
 		{wk.groupsNote(asUser("bob")), ""},

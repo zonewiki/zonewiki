@@ -52,9 +52,6 @@ type User struct {
 // A group is its name; one nobody is in has no members, and is no error.
 var groupNameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,39}$`)
 
-// groupNameRule: what a group's name is, as every refusal of one says it.
-const groupNameRule = "lowercase letters, digits and hyphens, at most 40"
-
 // parseGroups: the groups a groups value names (commas or spaces between
 // them, a leading @ allowed), cleaned, A–Z, each once; the first word that
 // is no group's name as bad.

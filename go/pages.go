@@ -5,6 +5,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"net/http"
 	"os"
@@ -1082,11 +1083,11 @@ func partly(err error) (note string, _ error) {
 // notYoursFolder: what is said of a folder a page can't go to because its
 // place isn't the user's: another user's folder, or a group's they aren't in
 // (which says nothing of whether there is such a group).
-func (wk *Wiki) notYoursFolder(slug string) string {
+func (wk *Wiki) notYoursFolder(slug string) said {
 	if inGroupsFolder(strings.ToLower(path.Clean(slug))) && wk.settings().Users != nil {
-		return "that folder is a group's you aren't in"
+		return msgFolderGroupNotYours.with()
 	}
-	return "that folder is another user's"
+	return msgFolderUserNotYours.with()
 }
 
 // moveSure: what the door has asked already, of a move that changes who
@@ -1212,23 +1213,29 @@ func (wk *Wiki) tookBackFrom(user asker, entries []GitEntry, newSlug string) (ou
 }
 
 // namesOr: names in a row, the first most of them and how many more
-// ("anna, bo and 12 others"); none: the word given.
-func namesOr(names []string, most int, none string) string {
-	switch {
-	case len(names) == 0:
-		return none
-	case len(names) > most:
-		return strings.Join(names[:most], ", ") + " and " + itoa(len(names)-most) + " others"
+// ("anna, bo and 12 others"), the value of a text's %s: the names alone
+// are no words of any language and stay a nameList, the more a text of the
+// catalog. No names are none ("").
+func namesOr(names []string, most int) fmt.Stringer {
+	if len(names) > most {
+		return msgNamesAndOthers.with(strings.Join(names[:most], ", "), len(names)-most)
 	}
-	return strings.Join(names, ", ")
+	return nameList(strings.Join(names, ", "))
 }
+
+// nameList: names in a row (anna, bo), or a single name, as the value of a
+// text's %s where another value of the same %s is a said: what names say
+// is themselves, in any language.
+type nameList string
+
+func (n nameList) String() string { return string(n) }
 
 // narrowAsk, widenAsk, narrowRefused: what a move to other readers says
 // before it is made, and what it says to who may not make it.
 func (wk *Wiki) narrowAsk(narrow []string, moves map[string]string) said {
 	o := narrow[0]
 	from, to := wk.placeOf(o), wk.placeOf(moves[o])
-	what := msgMovePage.with(o)
+	what := msgQuoted.with(o)
 	if len(narrow) > 1 {
 		what = msgMovePages.with(len(narrow), o)
 	}
@@ -1237,12 +1244,12 @@ func (wk *Wiki) narrowAsk(narrow []string, moves map[string]string) said {
 		// Nobody loses it today (the same people see both places), but who comes later will.
 		return msgMoveNarrowAskNobody.with(what, wk.placeWho(to), wk.placeWho(from))
 	}
-	return msgMoveNarrowAsk.with(namesOr(lost, 3, ""), what, wk.placeWho(to))
+	return msgMoveNarrowAsk.with(namesOr(lost, 3), what, wk.placeWho(to))
 }
 
 func (wk *Wiki) widenAsk(wide []string, moves map[string]string) said {
 	o := wide[0]
-	what := msgMovePage.with(o)
+	what := msgQuoted.with(o)
 	if len(wide) > 1 {
 		what = msgMovePages.with(len(wide), o)
 	}
@@ -1257,7 +1264,7 @@ func (wk *Wiki) narrowRefused(narrow []string, moves map[string]string) said {
 		what = msgMoveNarrowerMany.with(len(narrow), o)
 	}
 	if lost := wk.losers(from, to); len(lost) > 0 {
-		return msgMoveNarrowRefusedLosers.with(what, namesOr(lost, 3, ""))
+		return msgMoveNarrowRefusedLosers.with(what, namesOr(lost, 3))
 	}
 	return msgMoveNarrowRefused.with(what)
 }
