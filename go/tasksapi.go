@@ -101,220 +101,270 @@ func jsonObject(r *http.Request) (jsonObj, error) {
 	return o, nil
 }
 
+// tasksRoutes registers the task API's routes, each handler a method of
+// *Wiki (those that serve no other route follow it, in the order of their
+// routes).
 func (wk *Wiki) tasksRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("GET /api/tasks", tasksRoute(func(w http.ResponseWriter, r *http.Request) error {
-		// Zone-Tasks: the word of the tasks the page holds (tasksWord of ?held=, read
-		// before them: a write in between only shows as one more change).
-		w.Header().Set("Zone-Tasks", wk.tasksWord(userOf(r), heldScopes(r)...))
-		// ?list=, ?lists=, ?mine=1, ?updates=1: the tasks a view of that
-		// scope shows (queryScope), which is what a task list asks for;
-		// without, all. Updates' are open and closed (viewTasks).
-		user := userOf(r)
-		tasks := wk.taskFiles.Open(user)
-		if scope := queryScope(r); scope != "" {
-			tasks = wk.viewTasks(user, tasks, wk.taskLists(user), func() []*Task { return wk.recentUpdates(user) }, scope)
-		}
-		// ?with=order: {tasks, order}, with the user's own order of My tasks
-		// (mineOrder), which that view lays over the lists' order.
-		if r.URL.Query().Get("with") == "order" {
-			writeJSON(w, http.StatusOK, map[string]any{"tasks": wk.apiTasks(tasks), "order": wk.mineOrder(user)})
-			return nil
-		}
-		writeJSON(w, http.StatusOK, wk.apiTasks(tasks))
-		return nil
-	}))
+	mux.HandleFunc("GET /api/tasks", tasksRoute(wk.apiListTasks))
 	// A hidden task app, for a page without one that wants its edit modal
 	// (js/actions.js openDefaultTask: c t, the New task button).
-	mux.HandleFunc("GET /api/tasks/headless", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		rq := newReq(r)
-		_, _ = io.WriteString(w, wk.buildTasksEmbed(rq, TasksParams{}, 0, true, "", ""))
-	})
-	// Who a task can be assigned to, and who asks ("me"): for the
-	// browser's completion and its @me. No names in sharing mode.
-	mux.HandleFunc("GET /api/tasks/assignable", tasksRoute(func(w http.ResponseWriter, r *http.Request) error {
-		writeJSON(w, http.StatusOK, wk.assignablePeople(r))
-		return nil
-	}))
+	mux.HandleFunc("GET /api/tasks/headless", wk.apiHeadless)
+	mux.HandleFunc("GET /api/tasks/assignable", tasksRoute(wk.apiAssignable))
 	mux.HandleFunc("POST /api/tasks/settings", wk.writesPages(wk.tasksSettingsRoute))
 	mux.HandleFunc("POST /api/tasks/lists", wk.writesPages(wk.apiNewList))
-	mux.HandleFunc("GET /api/tasks/closed", tasksRoute(func(w http.ResponseWriter, r *http.Request) error {
-		year, err := wk.yearArg(r)
-		if err != nil {
-			return err
-		}
-		// ?limit=N: the Closed view's page: {tasks, total}: of the year's
-		// closed tasks of the scope the request names (?list=, ?mine=1:
-		// queryScope) that the filter field's words take (?q=: taskFilter),
-		// the latest closed first, the first N (more when ?task=<id> is
-		// further down: a link to that task), and how many there are. The
-		// view shows a page; a year of a team's closed tasks is far more
-		// than it shows. Without limit: every closed task of the year the
-		// user sees.
-		q := r.URL.Query()
-		if q.Get("limit") == "" {
-			writeJSON(w, http.StatusOK, wk.apiTasks(wk.taskFiles.ClosedInYear(userOf(r), year)))
-			return nil
-		}
-		limit, err := strconv.Atoi(q.Get("limit"))
-		if err != nil || limit < 1 {
-			return refuse("limit must be a number from 1")
-		}
-		user := userOf(r)
-		in, filter := wk.scopeFilter(user, queryScope(r), wk.taskLists(user)), wk.parseTaskFilter(q.Get("q"))
-		page, total := wk.taskFiles.ClosedPage(user, year, func(t *Task) bool { return in(t) && filter.matches(wk, t, user) },
-			min(limit, closedPageMax), q.Get("task"))
-		writeJSON(w, http.StatusOK, map[string]any{"tasks": wk.apiTasks(page), "total": total})
-		return nil
-	}))
-	mux.HandleFunc("GET /api/tasks/closed-years", tasksRoute(func(w http.ResponseWriter, r *http.Request) error {
-		writeJSON(w, http.StatusOK, map[string]any{"years": wk.closedYearsIn(userOf(r), queryScope(r))})
-		return nil
-	}))
-	mux.HandleFunc("GET /api/tasks/closed-count", tasksRoute(func(w http.ResponseWriter, r *http.Request) error {
-		in := wk.scopeFilter(userOf(r), queryScope(r), wk.taskLists(userOf(r)))
-		n := wk.taskFiles.CountClosedInYear(userOf(r), wk.taskFiles.CurrentYear(), in)
-		writeJSON(w, http.StatusOK, map[string]int{"count": n})
-		return nil
-	}))
-	mux.HandleFunc("GET /api/tasks/due-count", func(w http.ResponseWriter, r *http.Request) {
-		// ?places=1: also each place's counts, for the list switcher.
-		// Zone-Tasks: a word that changes with every write to the lists the
-		// page holds (?held=: tasksWord). A page knows the word of the tasks it holds
-		// (GET /api/tasks answers it too, and the tasks a page brings along
-		// have it), asks here every minute, and loads its lists again when
-		// the word is another one: someone else changed a task there
-		// (js/chrome.js). A write to a list the page doesn't show, or to
-		// another user's own tasks, leaves the word as it is.
-		w.Header().Set("Zone-Tasks", wk.tasksWord(userOf(r), heldScopes(r)...))
-		// watched: how many watched pages have news for the user (watch.go),
-		// which the menu's button and its Watched pages show; asked with the
-		// tasks' counts, so a page asks once a minute, not twice.
-		rq := newReq(r)
-		if r.URL.Query().Get("places") == "" {
-			writeJSON(w, http.StatusOK, struct {
-				TaskCounts
-				Watched int `json:"watched,omitempty"`
-				Updates int `json:"updates,omitempty"`
-			}{wk.taskCounts(rq), rq.watchCount(wk), rq.updatesCount(wk)})
-			return
-		}
-		c := wk.taskCounts(rq)
-		out := map[string]any{"count": c.Count, "overdue": c.Overdue, "today": c.Today, "focus": c.Focus, "places": rq.placeCounts(wk)}
-		if c.New > 0 {
-			out["new"] = c.New
-		}
-		// updates: what is new for the user, of every kind: the top bar's bell.
-		if n := rq.updatesCount(wk); n > 0 {
-			out["updates"] = n
-		}
-		if n := rq.watchCount(wk); n > 0 {
-			out["watched"] = n
-		}
-		writeJSON(w, http.StatusOK, out)
-	})
-	mux.HandleFunc("POST /api/tasks", tasksRoute(func(w http.ResponseWriter, r *http.Request) error {
-		data, err := jsonObject(r)
-		if err != nil {
-			return err
-		}
-		t, err := wk.createTask(userOf(r), data, "Create task")
-		if err != nil {
-			return err
-		}
-		writeJSON(w, http.StatusCreated, apiTask{t, wk})
-		return nil
-	}))
-	mux.HandleFunc("PUT /api/tasks/{id}", tasksRoute(func(w http.ResponseWriter, r *http.Request) error {
-		data, err := jsonObject(r)
-		if err != nil {
-			return err
-		}
-		t, err := wk.updateTask(userOf(r), r.PathValue("id"), data, "")
-		if err != nil {
-			return err
-		}
-		writeJSON(w, http.StatusOK, apiTask{t, wk})
-		return nil
-	}))
-	mux.HandleFunc("POST /api/tasks/{id}/toggle-check", tasksRoute(func(w http.ResponseWriter, r *http.Request) error {
-		data, err := jsonObject(r)
-		if err != nil {
-			return err
-		}
-		idx, err := asInt(data["idx"], "idx")
-		if err != nil {
-			return err
-		}
-		if idx < 0 {
-			return refuse("idx must not be negative")
-		}
-		t, err := wk.toggleNoteCheck(userOf(r), r.PathValue("id"), idx)
-		if err != nil {
-			return err
-		}
-		writeJSON(w, http.StatusOK, apiTask{t, wk})
-		return nil
-	}))
-	mux.HandleFunc("POST /api/tasks/{id}/comments", tasksRoute(func(w http.ResponseWriter, r *http.Request) error {
-		data, err := jsonObject(r)
-		if err != nil {
-			return err
-		}
-		text, err := asStr(data["text"], "text")
-		if err != nil {
-			return err
-		}
-		t, err := wk.addComment(userOf(r), r.PathValue("id"), text, "Comment on task")
-		if err != nil {
-			return err
-		}
-		writeJSON(w, http.StatusCreated, apiTask{t, wk})
-		return nil
-	}))
+	mux.HandleFunc("GET /api/tasks/closed", tasksRoute(wk.apiClosed))
+	mux.HandleFunc("GET /api/tasks/closed-years", tasksRoute(wk.apiClosedYears))
+	mux.HandleFunc("GET /api/tasks/closed-count", tasksRoute(wk.apiClosedCount))
+	mux.HandleFunc("GET /api/tasks/due-count", wk.apiDueCount)
+	mux.HandleFunc("POST /api/tasks", tasksRoute(wk.apiCreateTask))
+	mux.HandleFunc("PUT /api/tasks/{id}", tasksRoute(wk.apiUpdateTask))
+	mux.HandleFunc("POST /api/tasks/{id}/toggle-check", tasksRoute(wk.apiToggleCheck))
+	mux.HandleFunc("POST /api/tasks/{id}/comments", tasksRoute(wk.apiAddComment))
 	mux.HandleFunc("PUT /api/tasks/{id}/comments/{cid}", tasksRoute(wk.apiEditComment))
 	mux.HandleFunc("DELETE /api/tasks/{id}/comments/{cid}", tasksRoute(wk.apiDeleteComment))
-	mux.HandleFunc("DELETE /api/tasks/{id}", tasksRoute(func(w http.ResponseWriter, r *http.Request) error {
-		if err := wk.deleteTask(userOf(r), r.PathValue("id"), "Delete task"); err != nil {
-			return err
-		}
-		w.WriteHeader(http.StatusNoContent)
-		return nil
-	}))
+	mux.HandleFunc("DELETE /api/tasks/{id}", tasksRoute(wk.apiDeleteTask))
 	mux.HandleFunc("POST /api/tasks/batch-delete", tasksRoute(wk.apiBatchDelete))
 	mux.HandleFunc("POST /api/tasks/restore", tasksRoute(wk.apiRestore))
 	mux.HandleFunc("GET /api/tasks/export", tasksRoute(wk.apiExport))
 	mux.HandleFunc("POST /api/tasks/import", tasksRoute(wk.apiImport))
 	mux.HandleFunc("POST /api/tasks/batch-complete", tasksRoute(wk.apiBatchComplete))
 	mux.HandleFunc("POST /api/tasks/reorder", tasksRoute(wk.apiReorder))
-	mux.HandleFunc("POST /api/tasks/batch-tag", tasksRoute(func(w http.ResponseWriter, r *http.Request) error {
-		data, err := jsonObject(r)
-		if err != nil {
-			return err
-		}
-		ids, err := idList(data)
-		if err != nil {
-			return err
-		}
-		var tags [2][]string
-		for i, k := range []string{"add", "remove"} {
-			if _, ok := listField(data, k); !ok {
-				return refuse("add/remove must be lists of strings")
-			}
-			if data.Has(k) {
-				if tags[i], err = asStrList(data[k], k); err != nil {
-					return err
-				}
-			}
-		}
-		tasks, err := wk.tagTasks(userOf(r), ids, tags[0], tags[1], "Tag tasks")
-		if err != nil {
-			return err
-		}
-		writeJSON(w, http.StatusOK, wk.apiTasks(tasks))
-		return nil
-	}))
+	mux.HandleFunc("POST /api/tasks/batch-tag", tasksRoute(wk.apiBatchTag))
 	mux.HandleFunc("POST /api/tasks/batch-update", tasksRoute(wk.apiBatchUpdate))
+}
+
+// apiListTasks answers GET /api/tasks: the tasks the user sees, as a
+// task list asks for them.
+func (wk *Wiki) apiListTasks(w http.ResponseWriter, r *http.Request) error {
+	// Zone-Tasks: the word of the tasks the page holds (tasksWord of ?held=, read
+	// before them: a write in between only shows as one more change).
+	w.Header().Set("Zone-Tasks", wk.tasksWord(userOf(r), heldScopes(r)...))
+	// ?list=, ?lists=, ?mine=1, ?updates=1: the tasks a view of that
+	// scope shows (queryScope), which is what a task list asks for;
+	// without, all. Updates' are open and closed (viewTasks).
+	user := userOf(r)
+	tasks := wk.taskFiles.Open(user)
+	if scope := queryScope(r); scope != "" {
+		tasks = wk.viewTasks(user, tasks, wk.taskLists(user), func() []*Task { return wk.recentUpdates(user) }, scope)
+	}
+	// ?with=order: {tasks, order}, with the user's own order of My tasks
+	// (mineOrder), which that view lays over the lists' order.
+	if r.URL.Query().Get("with") == "order" {
+		writeJSON(w, http.StatusOK, map[string]any{"tasks": wk.apiTasks(tasks), "order": wk.mineOrder(user)})
+		return nil
+	}
+	writeJSON(w, http.StatusOK, wk.apiTasks(tasks))
+	return nil
+}
+
+// apiHeadless answers GET /api/tasks/headless: the page of a hidden task app.
+func (wk *Wiki) apiHeadless(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	rq := newReq(r)
+	_, _ = io.WriteString(w, wk.buildTasksEmbed(rq, TasksParams{}, 0, true, "", ""))
+}
+
+// apiAssignable: who a task can be assigned to, and who asks ("me"): for
+// the browser's completion and its @me. No names in sharing mode.
+func (wk *Wiki) apiAssignable(w http.ResponseWriter, r *http.Request) error {
+	writeJSON(w, http.StatusOK, wk.assignablePeople(r))
+	return nil
+}
+
+// apiClosed answers GET /api/tasks/closed: the closed tasks of a year
+// (?year=: yearArg).
+func (wk *Wiki) apiClosed(w http.ResponseWriter, r *http.Request) error {
+	year, err := wk.yearArg(r)
+	if err != nil {
+		return err
+	}
+	// ?limit=N: the Closed view's page: {tasks, total}: of the year's
+	// closed tasks of the scope the request names (?list=, ?mine=1:
+	// queryScope) that the filter field's words take (?q=: taskFilter),
+	// the latest closed first, the first N (more when ?task=<id> is
+	// further down: a link to that task), and how many there are. The
+	// view shows a page; a year of a team's closed tasks is far more
+	// than it shows. Without limit: every closed task of the year the
+	// user sees.
+	q := r.URL.Query()
+	if q.Get("limit") == "" {
+		writeJSON(w, http.StatusOK, wk.apiTasks(wk.taskFiles.ClosedInYear(userOf(r), year)))
+		return nil
+	}
+	limit, err := strconv.Atoi(q.Get("limit"))
+	if err != nil || limit < 1 {
+		return refuse("limit must be a number from 1")
+	}
+	user := userOf(r)
+	in, filter := wk.scopeFilter(user, queryScope(r), wk.taskLists(user)), wk.parseTaskFilter(q.Get("q"))
+	page, total := wk.taskFiles.ClosedPage(user, year, func(t *Task) bool { return in(t) && filter.matches(wk, t, user) },
+		min(limit, closedPageMax), q.Get("task"))
+	writeJSON(w, http.StatusOK, map[string]any{"tasks": wk.apiTasks(page), "total": total})
+	return nil
+}
+
+// apiClosedYears answers GET /api/tasks/closed-years: the years that have
+// closed tasks of the scope the request names.
+func (wk *Wiki) apiClosedYears(w http.ResponseWriter, r *http.Request) error {
+	writeJSON(w, http.StatusOK, map[string]any{"years": wk.closedYearsIn(userOf(r), queryScope(r))})
+	return nil
+}
+
+// apiClosedCount answers GET /api/tasks/closed-count: how many tasks of the
+// scope the request names were closed this year.
+func (wk *Wiki) apiClosedCount(w http.ResponseWriter, r *http.Request) error {
+	in := wk.scopeFilter(userOf(r), queryScope(r), wk.taskLists(userOf(r)))
+	n := wk.taskFiles.CountClosedInYear(userOf(r), wk.taskFiles.CurrentYear(), in)
+	writeJSON(w, http.StatusOK, map[string]int{"count": n})
+	return nil
+}
+
+// apiDueCount answers GET /api/tasks/due-count, which every page asks once
+// a minute: the user's task counts, and whether the tasks it holds changed.
+func (wk *Wiki) apiDueCount(w http.ResponseWriter, r *http.Request) {
+	// ?places=1: also each place's counts, for the list switcher.
+	// Zone-Tasks: a word that changes with every write to the lists the
+	// page holds (?held=: tasksWord). A page knows the word of the tasks it holds
+	// (GET /api/tasks answers it too, and the tasks a page brings along
+	// have it), asks here every minute, and loads its lists again when
+	// the word is another one: someone else changed a task there
+	// (js/chrome.js). A write to a list the page doesn't show, or to
+	// another user's own tasks, leaves the word as it is.
+	w.Header().Set("Zone-Tasks", wk.tasksWord(userOf(r), heldScopes(r)...))
+	// watched: how many watched pages have news for the user (watch.go),
+	// which the menu's button and its Watched pages show; asked with the
+	// tasks' counts, so a page asks once a minute, not twice.
+	rq := newReq(r)
+	if r.URL.Query().Get("places") == "" {
+		writeJSON(w, http.StatusOK, struct {
+			TaskCounts
+			Watched int `json:"watched,omitempty"`
+			Updates int `json:"updates,omitempty"`
+		}{wk.taskCounts(rq), rq.watchCount(wk), rq.updatesCount(wk)})
+		return
+	}
+	c := wk.taskCounts(rq)
+	out := map[string]any{"count": c.Count, "overdue": c.Overdue, "today": c.Today, "focus": c.Focus, "places": rq.placeCounts(wk)}
+	if c.New > 0 {
+		out["new"] = c.New
+	}
+	// updates: what is new for the user, of every kind: the top bar's bell.
+	if n := rq.updatesCount(wk); n > 0 {
+		out["updates"] = n
+	}
+	if n := rq.watchCount(wk); n > 0 {
+		out["watched"] = n
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// apiCreateTask answers POST /api/tasks: a new task (createTask).
+func (wk *Wiki) apiCreateTask(w http.ResponseWriter, r *http.Request) error {
+	data, err := jsonObject(r)
+	if err != nil {
+		return err
+	}
+	t, err := wk.createTask(userOf(r), data, "Create task")
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusCreated, apiTask{t, wk})
+	return nil
+}
+
+// apiUpdateTask answers PUT /api/tasks/{id}: a change of a task's fields
+// (updateTask).
+func (wk *Wiki) apiUpdateTask(w http.ResponseWriter, r *http.Request) error {
+	data, err := jsonObject(r)
+	if err != nil {
+		return err
+	}
+	t, err := wk.updateTask(userOf(r), r.PathValue("id"), data, "")
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, apiTask{t, wk})
+	return nil
+}
+
+// apiToggleCheck answers POST /api/tasks/{id}/toggle-check: ticks or
+// unticks the checkbox {idx} of the task's notes (toggleNoteCheck).
+func (wk *Wiki) apiToggleCheck(w http.ResponseWriter, r *http.Request) error {
+	data, err := jsonObject(r)
+	if err != nil {
+		return err
+	}
+	idx, err := asInt(data["idx"], "idx")
+	if err != nil {
+		return err
+	}
+	if idx < 0 {
+		return refuse("idx must not be negative")
+	}
+	t, err := wk.toggleNoteCheck(userOf(r), r.PathValue("id"), idx)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, apiTask{t, wk})
+	return nil
+}
+
+// apiAddComment answers POST /api/tasks/{id}/comments: a comment {text}
+// added to the task (addComment).
+func (wk *Wiki) apiAddComment(w http.ResponseWriter, r *http.Request) error {
+	data, err := jsonObject(r)
+	if err != nil {
+		return err
+	}
+	text, err := asStr(data["text"], "text")
+	if err != nil {
+		return err
+	}
+	t, err := wk.addComment(userOf(r), r.PathValue("id"), text, "Comment on task")
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusCreated, apiTask{t, wk})
+	return nil
+}
+
+// apiDeleteTask answers DELETE /api/tasks/{id} (deleteTask).
+func (wk *Wiki) apiDeleteTask(w http.ResponseWriter, r *http.Request) error {
+	if err := wk.deleteTask(userOf(r), r.PathValue("id"), "Delete task"); err != nil {
+		return err
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+// apiBatchTag answers POST /api/tasks/batch-tag: tags {add, remove} for
+// the tasks {ids} (tagTasks).
+func (wk *Wiki) apiBatchTag(w http.ResponseWriter, r *http.Request) error {
+	data, err := jsonObject(r)
+	if err != nil {
+		return err
+	}
+	ids, err := idList(data)
+	if err != nil {
+		return err
+	}
+	var tags [2][]string
+	for i, k := range []string{"add", "remove"} {
+		if _, ok := listField(data, k); !ok {
+			return refuse("add/remove must be lists of strings")
+		}
+		if data.Has(k) {
+			if tags[i], err = asStrList(data[k], k); err != nil {
+				return err
+			}
+		}
+	}
+	tasks, err := wk.tagTasks(userOf(r), ids, tags[0], tags[1], "Tag tasks")
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, wk.apiTasks(tasks))
+	return nil
 }
 
 var yearArgRE = regexp.MustCompile(`^\d{4}$`)

@@ -373,7 +373,6 @@ var longFuncs = map[string]int{
 	"tasklogic.go newsAllIn":                      105,
 	"tasks.go updateTaskLocked":                   115,
 	"tasksapi.go apiImport":                       125,
-	"tasksapi.go tasksRoutes":                     215,
 	"tasksembed.go buildTasksEmbed":               153,
 	"transfer.go exportMain":                      132,
 	"transfer.go importMain":                      255,
