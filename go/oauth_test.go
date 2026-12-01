@@ -91,9 +91,7 @@ func TestPKCE(t *testing.T) {
 
 func TestAuthCodes(t *testing.T) {
 	at := time.Date(2026, 11, 13, 12, 0, 0, 0, time.UTC)
-	old := now
-	now = func() time.Time { return at }
-	defer func() { now = old }()
+	set(t, &wk.clock, func() time.Time { return at })
 	code := newCode(authCode{user: "alice"})
 	if c, ok, _ := takeCode(code); !ok || c.user != "alice" {
 		t.Fatalf("takeCode = %+v, %v", c, ok)

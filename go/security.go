@@ -28,10 +28,14 @@ import (
 )
 
 // now is Zonewiki's clock, in the wiki's timezone (zone): what day it is,
-// what is due, when the morning is. A test sets it.
-var now = wikiNow
-
-func wikiNow() time.Time { return time.Now().In(zone()) }
+// what is due, when the morning is. A test sets the wiki's clock instead
+// (Wiki.clock).
+func now() time.Time {
+	if wk.clock != nil {
+		return wk.clock()
+	}
+	return time.Now().In(zone())
+}
 
 // zone: the wiki's timezone, the setting timezone; unset, the process's
 // (TZ). Every time Zonewiki shows, and every day it reckons, is in it:

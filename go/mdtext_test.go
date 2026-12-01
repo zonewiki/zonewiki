@@ -49,6 +49,7 @@ func testWiki(t testing.TB, pages map[string]string) {
 	c.GitEnabled = false
 	oldWiki := wk
 	wk = newWiki()
+	wk.clock = oldWiki.clock // the time a test set before it made its wiki
 	wk.cfg = c
 	wk.current.Store(s)
 	// A pack a commit of the test started (packSoon), and a settings change

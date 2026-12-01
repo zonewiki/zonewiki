@@ -36,9 +36,7 @@ func TestLoadMailSpool(t *testing.T) {
 func TestSpoolMail(t *testing.T) {
 	testWiki(t, nil)
 	at := time.Date(2026, 11, 25, 19, 32, 48, 5, time.UTC)
-	old := now
-	now = func() time.Time { return at }
-	defer func() { now = old }()
+	set(t, &wk.clock, func() time.Time { return at })
 	if err := spoolMail(wk, "bob@example.org", "Two\r\nBcc: x@example.org lines", "Hello\r\nthere\n"); err != nil {
 		t.Fatal(err)
 	}
@@ -81,9 +79,7 @@ func TestConfirmToken(t *testing.T) {
 	defer func() { wk.sessionKey = oldKey }()
 	wk.sessionKey = []byte("a key for the test")
 	at := time.Date(2026, 11, 25, 12, 0, 0, 0, time.UTC)
-	old := now
-	now = func() time.Time { return at }
-	defer func() { now = old }()
+	set(t, &wk.clock, func() time.Time { return at })
 	token := confirmToken("bob", "bob@example.org", at.Add(confirmLifetime))
 	if !confirms(token, "bob", "bob@example.org") {
 		t.Fatal("the link doesn't confirm")
@@ -123,9 +119,7 @@ func TestConfirmToken(t *testing.T) {
 func TestCountConfirm(t *testing.T) {
 	testWiki(t, nil)
 	at := time.Date(2026, 11, 25, 12, 0, 0, 0, time.UTC)
-	old := now
-	now = func() time.Time { return at }
-	defer func() { now = old }()
+	set(t, &wk.clock, func() time.Time { return at })
 	count := func(name string) bool {
 		t.Helper()
 		ok, err := countConfirm(name)

@@ -20,8 +20,7 @@ import (
 func clock(t *testing.T, at time.Time) *time.Time {
 	t.Helper()
 	cur := at
-	now = func() time.Time { return cur }
-	t.Cleanup(func() { now = wikiNow })
+	set(t, &wk.clock, func() time.Time { return cur })
 	return &cur
 }
 

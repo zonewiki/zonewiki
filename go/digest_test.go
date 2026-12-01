@@ -32,7 +32,7 @@ func digestWiki(t *testing.T) (*fakeSMTP, time.Time) {
 		morning = morning.AddDate(0, 0, -1)
 	}
 	clock := morning
-	set(t, &now, func() time.Time { return clock })
+	set(t, &wk.clock, func() time.Time { return clock })
 	if _, err := createListOp(asUser("alice"), "team", false, false, "", ""); err != nil {
 		t.Fatal(err)
 	}
@@ -140,7 +140,7 @@ func TestTheMorningsMail(t *testing.T) {
 
 	// The morning after, bob has commented again: one mail, with the
 	// update, what is overdue along with it, and no page.
-	set(t, &now, func() time.Time { return next.Add(3 * time.Hour) })
+	set(t, &wk.clock, func() time.Time { return next.Add(3 * time.Hour) })
 	if _, err := addComment(asUser("bob"), given.ID, "Signed", "Comment"); err != nil {
 		t.Fatal(err)
 	}

@@ -39,12 +39,12 @@ func TestTimezoneSetting(t *testing.T) {
 // With a timezone, the wiki's clock, its day and the days it reads are that
 // zone's, whatever the process's is; without, the process's.
 func TestTheWikisDayIsItsTimezones(t *testing.T) {
-	old, oldNow := wk.current.Load(), now
-	t.Cleanup(func() { wk.current.Store(old); now = oldNow })
+	old := wk.current.Load()
+	t.Cleanup(func() { wk.current.Store(old) })
 	// 23:30 UTC on the 25th: the 26th already in Vienna and in Kiritimati,
 	// still the 25th in New York.
 	at := time.Date(2026, 11, 25, 23, 30, 0, 0, time.UTC)
-	now = func() time.Time { return at.In(zone()) }
+	set(t, &wk.clock, func() time.Time { return at.In(zone()) })
 	for name, day := range map[string]string{"Europe/Vienna": "2026-11-26", "Pacific/Kiritimati": "2026-11-26", "America/New_York": "2026-11-25", "UTC": "2026-11-25"} {
 		s, err := zoneSettings(t, "timezone = "+name+"\n")
 		if err != nil {

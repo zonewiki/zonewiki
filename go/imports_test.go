@@ -14,8 +14,7 @@ import (
 func TestSweepImports(t *testing.T) {
 	testWiki(t, nil)
 	at := time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC)
-	now = func() time.Time { return at }
-	t.Cleanup(func() { now = wikiNow })
+	set(t, &wk.clock, func() time.Time { return at })
 	put := func(id string, uploaded time.Time, meta bool) {
 		t.Helper()
 		dir := filepath.Join(importsDir(), id)
