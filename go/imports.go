@@ -20,7 +20,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 
@@ -298,8 +297,7 @@ func (wk *Wiki) importUpload(w http.ResponseWriter, r *http.Request) {
 	zipName, size, fields, err := wk.readImportForm(mr, zip)
 	if err != nil {
 		if errors.Is(err, errImportTooBig) {
-			wk.importFailed(w, r, v, refuseTextAs(refusedTooLarge, "The zip is too large: an upload may be at most "+
-				formatSize(wk.settings().uploadMax())+" (upload-max in the wiki's settings)."))
+			wk.importFailed(w, r, v, refuseAs(refusedTooLarge, msgImportZipTooLarge, formatSize(wk.settings().uploadMax())))
 			return
 		}
 		badRequestPage(w)
@@ -307,7 +305,7 @@ func (wk *Wiki) importUpload(w http.ResponseWriter, r *http.Request) {
 	}
 	v.For, v.Folder = wk.importFor(user, fields["for"], fields["private"]), fields["folder"]
 	if zipName == "" || size == 0 {
-		wk.importFailed(w, r, v, refuseText("Choose the zip file to import."))
+		wk.importFailed(w, r, v, refuse(msgImportChooseZip))
 		return
 	}
 	wi.Folder = wk.importFolder(user, v.For, v.Folder, zipName)
@@ -460,17 +458,15 @@ func (wk *Wiki) unpackImport(wi *waitingImport, zip string, size int64, zipName 
 	case errors.As(err, &tooMany):
 		// Said so it can be done: an import in parts loses the links
 		// between them (each part's notes are all an import resolves).
-		return refuseTextAs(refusedTooLarge, "The zip holds more than "+strconv.Itoa(tooMany.Max)+
-			" files and folders, more than one import takes. Import its folders in parts, each into a folder of its own; "+
-			"links between the parts then lead nowhere until you point them again.")
+		return refuseAs(refusedTooLarge, msgImportTooManyFiles, tooMany.Max)
 	case errors.Is(err, wikiarchive.ErrTooBig) && full:
-		return refuseTextAs(refusedFull, "The wiki has no room for what the zip holds: it has room for "+formatSize(max)+" more.")
+		return refuseAs(refusedFull, msgImportNoRoom, formatSize(max))
 	case errors.Is(err, wikiarchive.ErrTooBig):
-		return refuseTextAs(refusedTooLarge, "The zip holds too much: it may unpack to at most "+formatSize(max)+".")
+		return refuseAs(refusedTooLarge, msgImportUnpacksTooMuch, formatSize(max))
 	case err != nil:
 		// Unpack's words: what is wrong with the archive (a name, a
 		// link, not a zip at all, cut off).
-		return refuseText("Nothing was imported: " + err.Error() + ".")
+		return refuse(msgImportZipBroken, err.Error())
 	}
 	wi.Name = zipName
 	if entries, err := os.ReadDir(notes); err == nil && len(entries) == 1 && entries[0].IsDir() {
@@ -485,7 +481,7 @@ func (wk *Wiki) convertImport(wi waitingImport, opts mdimport.Options) (*mdimpor
 	opts.Name, opts.Obsidian = wi.Name, wi.Obsidian
 	plan, err := mdimport.Convert(os.DirFS(wi.notes(wk)), opts)
 	if errors.Is(err, mdimport.ErrNoNotes) {
-		return nil, refuseText("The zip holds no markdown notes (.md files): there is nothing to import.")
+		return nil, refuse(msgImportNoNotes)
 	}
 	return plan, err
 }

@@ -1,0 +1,179 @@
+// Messages of the pages: page operations (pageops.go), imports,
+// places' folders, the search, uploads, room and the example pages, in
+// the order of their calls.
+package main
+
+// Deleting a page (deletePageOp).
+const (
+	msgPageHomeNotDeleted message = "%s is the home page; it can't be deleted"
+)
+
+// Putting a page back to a version (restorePageOp).
+const (
+	msgPageNoHistory        message = "There is no history: git isn't installed where Zonewiki runs."
+	msgPageVersionHasNoText message = "Version %s of %s has no text (the page was deleted then); pick the version before it."
+	msgPageAlreadyVersion   message = "%s already reads as version %s."
+)
+
+// Writing pages (writePagesOp).
+const (
+	msgPageHiddenFolder message = "“%s”: pages can't go in folders starting with '_' or '.'"
+	msgPageExists       message = "A page named %q already exists"
+	msgPageNamedTwice   message = "“%s” is named twice"
+)
+
+// Linking to a new page in a folder (linkNewOp).
+const (
+	msgPageNoPage        message = "No page %q"
+	msgPageNothingToMake message = "There is nothing to make there: the page is there already, or it isn't a shared page's name"
+)
+
+// Pointing a link at another page (relinkOp).
+const (
+	msgPageNotLookedFor message = "“%s” isn't a page of the name “%s” was looking for"
+)
+
+// Pointing a page's links (pointLinksOp).
+const (
+	msgPageNoLinkTo message = "“%s” has no link to “%s”"
+)
+
+// Renaming a page (checkRename).
+const (
+	msgPageHomeNotRenamed message = "%s is the home page; it can't be renamed"
+	msgPageAlreadyCalled  message = "The page is already called %s"
+)
+
+// Where a page may go (checkTarget).
+const (
+	msgPageFolderNotYours message = "“%s”: %s"
+)
+
+// Moving a folder (checkFolderMove).
+const (
+	msgFolderAlreadyCalled    message = "The folder is already called %s"
+	msgFolderIntoItself       message = "%s/ can't move into a folder inside itself"
+	msgPageHiddenFolderQuoted message = "%q: pages can't go in folders starting with '_' or '.'"
+	msgFolderNotFound         message = "No folder %q"
+	msgFolderMoveNotYours     message = "Nothing was moved: %s/ holds pages that aren't yours to move, or they would land in a private folder not yours, or in the folder of a group you aren't in. Move the pages one by one."
+	msgFolderMoveCantBePage   message = "Nothing was moved: %s can't be a page (a folder on the way is a link, or a name the files can't have)"
+	msgFolderMovePagesExist   message = "These pages already exist, so nothing was moved: %s"
+	msgFolderNothingMoved     message = "Nothing was moved: %s"
+)
+
+// Renaming a tag (checkTagRename).
+const (
+	msgTagRenameWhich      message = "Which tag? The name is empty"
+	msgTagRenameNewEmpty   message = "The new name is empty"
+	msgTagRenameBadName    message = "%q: a tag's name can't contain [ ] , | or ="
+	msgTagRenameNoTag      message = "No tag #%s"
+	msgTagRenameUnreadable message = "Nothing was renamed: a page can't be read (Zonewiki's log says which)"
+	msgTagRenameMerges     message = "#%s is already in use. Renaming #%s to it merges the two: their tasks then carry one tag."
+	msgTagRenameUnchanged  message = "The tag is already called #%s"
+)
+
+// The folder an import goes into (checkImportFolder).
+const (
+	msgImportFolderBadName message = "%q can't be a folder's name: name one like my-notes or projects/my-notes"
+	msgImportFolderIsPlace message = "“%s” holds the place's other pages: import into a new folder inside it"
+	msgImportFolderExists  message = "A folder named “%s” is there already: import into a new one, so nothing clashes"
+)
+
+// Writing what is imported (importOp).
+const (
+	msgImportNothing           message = "There is nothing to import"
+	msgImportPageOutside       message = "Nothing was imported: “%s” isn't in %s/"
+	msgImportBadUploadName     message = "Nothing was imported: %q can't be an upload's name there"
+	msgImportUploadedMeanwhile message = "Nothing was imported: a file named %q was uploaded there meanwhile. Import again."
+	msgImportNoSuchFile        message = "Nothing was imported: %q is no file of what was imported"
+)
+
+// Undoing changes (undoChangesOp).
+const (
+	msgUndoHowMany message = "Name one change to undo, or up to %d"
+)
+
+// A change to undo (undoAsk.take).
+const (
+	msgUndoNoChange      message = "No change %q; history lists them."
+	msgUndoNoPageChanged message = "Change %s changed no page: there is nothing to undo."
+	msgUndoOtherFiles    message = "Change %s changed %s too, which Undo doesn't put back: only changes of pages, uploads and tasks are undone."
+	msgUndoMovedPage     message = "Change %s moved a page: rename it back instead."
+)
+
+// What undoing would do (planUndo).
+const (
+	msgUndoAlreadyPagesAndTasks message = "The pages and tasks already are as they were before."
+	msgUndoAlreadyPages         message = "The pages already are as they were before."
+)
+
+// Putting a file back (undoPlan.file).
+const (
+	msgUndoNotAnUpload     message = "%s can't be put back: it is no file of its folder's uploads now."
+	msgUndoChangedSince    message = "%s was changed again since: undoing would take that along. Its history has every version."
+	msgUndoHistoryLost     message = "%s: its history doesn't hold these changes anymore."
+	msgUndoFileUncommitted message = "%s was changed on disk and that isn't committed yet: undoing would take that along."
+	msgUndoPageUncommitted message = "%s has changes not committed yet: commit them first (or undo them in its editor)."
+)
+
+// Putting an upload back (undoPlan.upload).
+const (
+	msgUndoFileUnreadable message = "%s: the file before the change can't be read."
+)
+
+// Putting a page back (undoPlan.page).
+const (
+	msgUndoTextUnreadable message = "%s: its text before the change can't be read."
+)
+
+// Uploading a zip to import (importUpload).
+const (
+	msgImportZipTooLarge message = "The zip is too large: an upload may be at most %s (upload-max in the wiki's settings)."
+	msgImportChooseZip   message = "Choose the zip file to import."
+)
+
+// Unpacking the zip (unpackImport).
+const (
+	msgImportTooManyFiles   message = "The zip holds more than %d files and folders, more than one import takes. Import its folders in parts, each into a folder of its own; links between the parts then lead nowhere until you point them again."
+	msgImportNoRoom         message = "The wiki has no room for what the zip holds: it has room for %s more."
+	msgImportUnpacksTooMuch message = "The zip holds too much: it may unpack to at most %s."
+	msgImportZipBroken      message = "Nothing was imported: %s."
+)
+
+// Converting the zip's notes (convertImport).
+const (
+	msgImportNoNotes message = "The zip holds no markdown notes (.md files): there is nothing to import."
+)
+
+// Moving a place's folder whole (folderMoveRefused).
+const (
+	msgPlaceFolderCantBePage   message = "Nothing was moved: %s can't be a page (a folder on the way is a link, or a name the files can't have)."
+	msgPlaceFolderWouldBeGuide message = "Nothing was moved: %s would be a page a guide pulls in, which every user's assistant follows, so only an admin of this wiki changes it. Choose another name, or ask an admin."
+)
+
+// Moving a folder into the shared wiki (moveFolderToShared).
+const (
+	msgShareNotSharedFolder message = "%q is no folder of the shared wiki: the pages go where everyone sees them"
+	msgShareFolderExists    message = "There is a folder %q in the wiki already: give the pages' folder another name."
+)
+
+// Searching the pages' text (grepPages).
+const (
+	msgGrepTookTooLong message = "the search took longer than %ds; try a simpler pattern"
+	msgGrepTooHard     message = "the search failed: the pattern is too hard to match; try a simpler one"
+)
+
+// Storing an upload (storeUpload).
+const (
+	msgUploadBadName message = "%q can't be an upload's name there"
+)
+
+// Room in the wiki (checkRoom).
+const (
+	msgStorageFull message = "The wiki is full: %s of %s used. Delete pages or files to make room."
+)
+
+// Adding the example pages (examplePagesOp).
+const (
+	msgPageNoHome message = "No home page"
+)

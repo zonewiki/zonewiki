@@ -534,7 +534,7 @@ func (wk *Wiki) saveUpload(w http.ResponseWriter, r *http.Request, src io.ReadSe
 func (wk *Wiki) storeUpload(user asker, owner place, filename string, src io.ReadSeeker, via string) error {
 	dest, ok := wk.uploadPath(owner, filename)
 	if !ok {
-		return refuseText(strconv.Quote(filename) + " can't be an upload's name there")
+		return refuse(msgUploadBadName, filename)
 	}
 	wk.uploadMu.Lock()
 	defer wk.uploadMu.Unlock()

@@ -35,20 +35,15 @@ import (
 
 // refuseTexts: today's calls of refuseText and refuseTextAs, per file.
 var refuseTexts = map[string]int{
-	"access.go":         5,
-	"gettingstarted.go": 1,
-	"gitstore.go":       3,
-	"groups.go":         3,
-	"imports.go":        7,
-	"pageops.go":        68,
-	"pages.go":          1,
-	"placefolders.go":   5,
-	"quicknotes.go":     1,
-	"signup.go":         1,
-	"storage.go":        1,
-	"tasklists.go":      3,
-	"tasks.go":          4,
-	"uploads.go":        1,
+	"access.go":     5,
+	"gitstore.go":   1,
+	"groups.go":     3,
+	"pageops.go":    6,
+	"pages.go":      1,
+	"quicknotes.go": 1,
+	"signup.go":     1,
+	"tasklists.go":  3,
+	"tasks.go":      4,
 }
 
 // TestRefuseTextOnlyGetsRarer: the calls of refuseText and refuseTextAs in
