@@ -82,21 +82,7 @@ func (wk *Wiki) evalMain(args []string, stdout, stderr io.Writer) int {
 	wk.current.Store(s)
 	path := files[0]
 	if *newOnly {
-		log := wk.queryLogPath()
-		stubs, err := newQueries(path, []string{strings.TrimSuffix(log, ".jsonl") + ".1.jsonl", log})
-		if err != nil {
-			return fail(err)
-		}
-		if len(stubs) == 0 {
-			fmt.Fprintln(stderr, "No new queries in the log (query-log = yes in .zone/config turns it on).")
-			return 0
-		}
-		lines := make([]string, len(stubs))
-		for i, s := range stubs {
-			lines[i] = jsonobj.Text(s)
-		}
-		fmt.Fprintln(stdout, strings.Join(lines, ",\n"))
-		return 0
+		return wk.evalNewQueries(path, stdout, stderr)
 	}
 	questions, open, err := loadQuestions(path)
 	if err != nil {
@@ -142,6 +128,29 @@ func (wk *Wiki) evalMain(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	fmt.Fprintln(stdout, "\nNo mode is under its floor.")
+	return 0
+}
+
+// evalNewQueries runs `zonewiki eval --new`: the queries of the query log
+// (its older file, then the current one) that the questions' file at path
+// doesn't have yet, as stubs on stdout; its exit code: 1 when a file can't
+// be read, 0 also when there are none.
+func (wk *Wiki) evalNewQueries(path string, stdout, stderr io.Writer) int {
+	log := wk.queryLogPath()
+	stubs, err := newQueries(path, []string{strings.TrimSuffix(log, ".jsonl") + ".1.jsonl", log})
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	if len(stubs) == 0 {
+		fmt.Fprintln(stderr, "No new queries in the log (query-log = yes in .zone/config turns it on).")
+		return 0
+	}
+	lines := make([]string, len(stubs))
+	for i, s := range stubs {
+		lines[i] = jsonobj.Text(s)
+	}
+	fmt.Fprintln(stdout, strings.Join(lines, ",\n"))
 	return 0
 }
 

@@ -118,6 +118,37 @@ not json
 	}
 }
 
+// eval --new: the stubs on stdout, one per line, joined as a JSON list's
+// items; none is said on stderr; both are exit code 0, a questions' file
+// that isn't JSON 1.
+func TestEvalNewQueriesOutput(t *testing.T) {
+	wk := evalWiki(t)
+	f := filepath.Join(t.TempDir(), "q.json")
+	_ = os.WriteFile(f, []byte(`[{"q": "golf bremsen", "expect": ["golf"]}]`), 0o666)
+	var out, errOut strings.Builder
+	if code := wk.evalNewQueries(f, &out, &errOut); code != 0 || out.Len() != 0 ||
+		!strings.HasPrefix(errOut.String(), "No new queries in the log") {
+		t.Errorf("no log: %d %q %q", code, out.String(), errOut.String())
+	}
+	log := wk.queryLogPath()
+	_ = os.MkdirAll(filepath.Dir(log), 0o755)
+	_ = os.WriteFile(log, []byte(`{"at": "2026-10-02T09:00:00", "q": "winter tyres", "results": ["golf#reifen"]}
+{"at": "2026-10-03T09:00:00", "q": "git push", "results": []}
+`), 0o666)
+	out.Reset()
+	errOut.Reset()
+	want := `{"q":"git push","expect":[],"results":[]},` + "\n" + `{"q":"winter tyres","expect":[],"results":["golf#reifen"]}` + "\n"
+	if code := wk.evalNewQueries(f, &out, &errOut); code != 0 || out.String() != want || errOut.Len() != 0 {
+		t.Errorf("stubs: %d %q %q", code, out.String(), errOut.String())
+	}
+	_ = os.WriteFile(f, []byte("not json"), 0o666)
+	out.Reset()
+	errOut.Reset()
+	if code := wk.evalNewQueries(f, &out, &errOut); code != 1 || out.Len() != 0 || !strings.HasPrefix(errOut.String(), "Can't read ") {
+		t.Errorf("a file that can't be read: %d %q %q", code, out.String(), errOut.String())
+	}
+}
+
 // The semantic index is read from the wiki's cache, written elsewhere.
 func TestEvalNeverWritesTheWikisCache(t *testing.T) {
 	wk := evalWiki(t)
