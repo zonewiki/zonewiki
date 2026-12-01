@@ -64,7 +64,7 @@ func (s *Settings) canBeTold(name string) bool {
 // pageTextNow: the text of the wiki's file rel ("/" between) as it is on
 // disk, ok false when it isn't there.
 func pageTextNow(rel string) (string, bool) {
-	b, err := os.ReadFile(filepath.Join(cfg.Data, filepath.FromSlash(rel)))
+	b, err := os.ReadFile(filepath.Join(wk.cfg.Data, filepath.FromSlash(rel)))
 	return string(b), err == nil
 }
 
@@ -162,7 +162,7 @@ func pageMentionMail(s *Settings, name, by, slug string) {
 	b.WriteString(mailFooter(s, "when someone mentions you"))
 	to, subject, body := s.Users[name].Email, by+" mentioned you: "+oneLine(title), b.String()
 	go func(wk *Wiki) {
-		if err := sendMail(wk, cfg.Mail, to, subject, body); err != nil {
+		if err := sendMail(wk, wk.cfg.Mail, to, subject, body); err != nil {
 			logf("mail to %s about a mention on %s: %v", name, slug, err)
 		}
 	}(wk)
@@ -255,7 +255,7 @@ func mentionsFor(wk *Wiki, user asker) []shownMention {
 	}
 	var out []shownMention
 	for slug, m := range watchesOf(wk, user.Name).Mentions {
-		if !canSee(user, slug) || !exists(filepath.Join(cfg.Data, filepath.FromSlash(slug+".md"))) {
+		if !canSee(user, slug) || !exists(filepath.Join(wk.cfg.Data, filepath.FromSlash(slug+".md"))) {
 			continue
 		}
 		href := mentionHref(slug, user.Name)

@@ -110,7 +110,7 @@ func updatesPage(w http.ResponseWriter, r *http.Request) {
 	}
 	v := &updatesView{
 		Mentions: mentionsShown(rq.who()),
-		Watches:  mayWatch(rq.who()) && cfg.GitEnabled,
+		Watches:  mayWatch(rq.who()) && wk.cfg.GitEnabled,
 	}
 	v.Watched, v.WatchedMore = watchedShown(rq)
 	v.Unread = len(v.Mentions)+len(v.Watched) > 0

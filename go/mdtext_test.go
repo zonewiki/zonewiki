@@ -24,9 +24,9 @@ func prepare(text string) (string, []tasksEmbed, []string) {
 }
 
 // testWiki gives the test a wiki of its own: a fresh folder with these pages
-// (slug → text; pages under secret/ are not for sharing), cfg pointed at
-// it, and wk a new Wiki with its settings, which keeps nothing of the tests
-// before.
+// (slug → text; pages under secret/ are not for sharing), and wk a new Wiki
+// with its config pointed at it and its settings, which keeps nothing of the
+// tests before.
 // When the test ends, what its wiki still had running has ended, and the
 // wiki before is back.
 func testWiki(t testing.TB, pages map[string]string) {
@@ -47,19 +47,26 @@ func testWiki(t testing.TB, pages map[string]string) {
 		t.Fatal(err)
 	}
 	c.GitEnabled = false
-	old, oldWiki := cfg, wk
-	cfg = c
+	oldWiki := wk
 	wk = newWiki()
+	wk.cfg = c
 	wk.current.Store(s)
 	// A pack a commit of the test started (packSoon), and a settings change
 	// waiting for the requests running, end in this wiki, not in whatever
-	// cfg names next, and before the folder goes.
+	// wiki is served next, and before the folder goes.
 	t.Cleanup(func() {
 		packed(10 * time.Second)
 		wk.draining.Wait()
-		cfg = old
 		wk = oldWiki
 	})
+}
+
+// keepConfig: the wiki's config is put back when the test ends, for a test
+// without a wiki of its own (testWiki) that runs a command (zonewiki user,
+// group, config): the command points the config at the wiki it opens.
+func keepConfig(t testing.TB) {
+	w, c := wk, wk.cfg
+	t.Cleanup(func() { w.cfg = c })
 }
 func TestWikilinks(t *testing.T) {
 	testWiki(t, nil)

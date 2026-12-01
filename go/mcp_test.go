@@ -214,7 +214,7 @@ func TestStateWithUsersWordsIsOwnerOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	logQuery("golf", "", nil)
-	archive := filepath.Join(cfg.Data, "private/alice/_tasks/closed-2001-01.json")
+	archive := filepath.Join(wk.cfg.Data, "private/alice/_tasks/closed-2001-01.json")
 	saveArchiveDocs(archive, "stamp", nil)
 	seen := seenPath("alice")
 	if err := os.MkdirAll(filepath.Dir(seen), 0o777); err != nil {
@@ -249,7 +249,7 @@ func TestCatastrophicRegexIsFast(t *testing.T) {
 
 func TestGrepTimeout(t *testing.T) {
 	testWiki(t, map[string]string{"a": "# A\n"})
-	cfg.GitEnabled = true
+	wk.cfg.GitEnabled = true
 	set(t, &grepTimeout, time.Nanosecond)
 	if _, err := grepPages(asker{}, "(a+)+$", false); err == nil || !strings.Contains(err.Error(), "took longer than") {
 		t.Errorf("err %v", err)
@@ -261,7 +261,7 @@ func TestGrepTimeout(t *testing.T) {
 func TestGrepFoldersAreThemselves(t *testing.T) {
 	testWiki(t, map[string]string{"top": "needle", "a[1]*?/x": "needle", "a1/x": "hay", "notes/_drafts/y": "needle",
 		"notes/.old/z": "needle", "notes/n": "needle"})
-	cfg.GitEnabled = true
+	wk.cfg.GitEnabled = true
 	hits, err := grepPages(asker{}, "needle", false)
 	var slugs []string
 	for _, h := range hits {

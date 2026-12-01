@@ -43,11 +43,11 @@ func TestAnAssistantsCommitIsToldByItsTrailer(t *testing.T) {
 		t.Skip("no git")
 	}
 	testWiki(t, nil)
-	cfg.GitEnabled = true
+	wk.cfg.GitEnabled = true
 	gitSetup()
 	commit := func(rel, message string) {
 		t.Helper()
-		p := filepath.Join(cfg.Data, filepath.FromSlash(rel))
+		p := filepath.Join(wk.cfg.Data, filepath.FromSlash(rel))
 		old, _ := os.ReadFile(p)
 		_ = os.MkdirAll(filepath.Dir(p), 0o777)
 		if err := os.WriteFile(p, append(old, rel+": more\n"...), 0o666); err != nil {
@@ -85,11 +85,11 @@ func TestAnAssistantsCommitIsToldByItsTrailer(t *testing.T) {
 		t.Errorf("the tasks named: %q, %q", entries[0].Tasks, entries[1].Tasks)
 	}
 	// A page's own log reads it the same way, and so does commitOf.
-	versions := gitLog(filepath.Join(cfg.Data, "notes (MCP).md"), 0)
+	versions := gitLog(filepath.Join(wk.cfg.Data, "notes (MCP).md"), 0)
 	if len(versions) != 1 || versions[0].ByAssistant() || versionLabel(versions[0], versions) != "Update notes (MCP)" {
 		t.Errorf("the page named so: %+v", versions)
 	}
-	versions = gitLog(filepath.Join(cfg.Data, "p.md"), 0)
+	versions = gitLog(filepath.Join(wk.cfg.Data, "p.md"), 0)
 	if len(versions) != 2 || !versions[1].ByAssistant() || versionLabel(versions[1], versions) != "Edited" {
 		t.Errorf("the token's edit: %+v", versions)
 	}

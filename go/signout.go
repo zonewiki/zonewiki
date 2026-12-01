@@ -34,7 +34,7 @@ func loadSignedOut() {
 	if err != nil {
 		// Unreadable: those sessions work again, which is said, not
 		// a reason to refuse everyone.
-		fmt.Fprintf(os.Stderr, "Zonewiki: %s: %v\n", filepath.Base(stateDirIn(cfg.Data))+"/signed-out", err)
+		fmt.Fprintf(os.Stderr, "Zonewiki: %s: %v\n", filepath.Base(stateDirIn(wk.cfg.Data))+"/signed-out", err)
 		wk.signedOut.until = map[string]time.Time{}
 	}
 }

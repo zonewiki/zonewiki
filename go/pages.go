@@ -276,8 +276,8 @@ func deviceName(name string) bool {
 func wikiRoot() string {
 	wk.wikiRoots.Lock()
 	defer wk.wikiRoots.Unlock()
-	if wk.wikiRoots.data != cfg.Data || wk.wikiRoots.root == "" {
-		wk.wikiRoots.data, wk.wikiRoots.root = cfg.Data, resolvePath(cfg.Data)
+	if wk.wikiRoots.data != wk.cfg.Data || wk.wikiRoots.root == "" {
+		wk.wikiRoots.data, wk.wikiRoots.root = wk.cfg.Data, resolvePath(wk.cfg.Data)
 	}
 	return wk.wikiRoots.root
 }
@@ -345,7 +345,7 @@ type PageFile struct{ Path, Slug string }
 func iterPages() []PageFile {
 	wk.pageWalks.Add(1)
 	var out []PageFile
-	root := cfg.Data
+	root := wk.cfg.Data
 	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil || p != root && d.Type()&fs.ModeSymlink != 0 {
 			return nil
@@ -426,7 +426,7 @@ func listQuicknote(rq *Req) []Quicknote {
 		if folder != "" {
 			prefix = folder + "/"
 		}
-		entries, _ := os.ReadDir(filepath.Join(cfg.Data, filepath.FromSlash(folder)))
+		entries, _ := os.ReadDir(filepath.Join(wk.cfg.Data, filepath.FromSlash(folder)))
 		for _, e := range entries {
 			name := e.Name()
 			if e.IsDir() || !strings.HasSuffix(name, ".md") || e.Type()&fs.ModeSymlink != 0 {
@@ -441,7 +441,7 @@ func listQuicknote(rq *Req) []Quicknote {
 			if err != nil {
 				continue
 			}
-			title, _ := pageMeta(filepath.Join(cfg.Data, filepath.FromSlash(slug)+".md"), slug)
+			title, _ := pageMeta(filepath.Join(wk.cfg.Data, filepath.FromSlash(slug)+".md"), slug)
 			notes = append(notes, Quicknote{slug, title, ts.Format("2006-01-02 15:04"), ts})
 		}
 	}
@@ -1173,7 +1173,7 @@ const tookBackFirst = 50
 // those before it (fifty edits of their own would make anyone's page theirs).
 func tookBack(user asker, old, newSlug string) bool {
 	path := safePath(old)
-	if path == "" || !cfg.GitEnabled {
+	if path == "" || !wk.cfg.GitEnabled {
 		return false
 	}
 	draft := draftAuthor(path)

@@ -86,10 +86,10 @@ const (
 // publicMode: how the wiki is public now: publicView, publicEdit, or "" (it
 // isn't: ZONE_PUBLIC unset, or no users to tell visitors from).
 func publicMode() string {
-	if cfg.Public == "" || settings().Users == nil {
+	if wk.cfg.Public == "" || settings().Users == nil {
 		return ""
 	}
-	return cfg.Public
+	return wk.cfg.Public
 }
 
 // visitorMsg: what a visitor is told about what only users do.
@@ -632,7 +632,7 @@ func guideImports() map[string]bool {
 	if wk.imports.files != nil && time.Since(wk.imports.at) < time.Second {
 		return wk.imports.files
 	}
-	root := resolvePath(cfg.Data)
+	root := resolvePath(wk.cfg.Data)
 	files := map[string]bool{}
 	var follow func(guide string, depth int)
 	follow = func(guide string, depth int) {
@@ -945,7 +945,7 @@ func canSeePath(user asker, rel string) bool {
 // files of others too (a rename's links on another user's private page, a
 // tag in a list for some), is counted with it.
 func seesFile(user asker, path string) bool {
-	rel, ok := relInside(cfg.Data, path)
+	rel, ok := relInside(wk.cfg.Data, path)
 	return ok && canSeePath(user, filepath.ToSlash(rel))
 }
 
@@ -1007,7 +1007,7 @@ func strayPrivate() []string {
 	if settings().Users == nil {
 		return nil
 	}
-	entries, _ := os.ReadDir(filepath.Join(cfg.Data, privateDir))
+	entries, _ := os.ReadDir(filepath.Join(wk.cfg.Data, privateDir))
 	var stray []string
 	for _, e := range entries {
 		if strings.HasPrefix(e.Name(), ".") {
@@ -1029,7 +1029,7 @@ func strayGroups() []string {
 	if s.Users == nil {
 		return nil
 	}
-	entries, _ := os.ReadDir(filepath.Join(cfg.Data, groupsDir))
+	entries, _ := os.ReadDir(filepath.Join(wk.cfg.Data, groupsDir))
 	var stray []string
 	for _, e := range entries {
 		if strings.HasPrefix(e.Name(), ".") {
@@ -1074,7 +1074,7 @@ func visibleSlugs(user asker) map[string]bool {
 // rather than searched unasked.
 func seenFolders(user asker) []string {
 	out := []string{""}
-	top, _ := os.ReadDir(cfg.Data)
+	top, _ := os.ReadDir(wk.cfg.Data)
 	for _, e := range top {
 		name := e.Name()
 		if !e.IsDir() || strings.HasPrefix(name, "_") || strings.HasPrefix(name, ".") {
@@ -1085,7 +1085,7 @@ func seenFolders(user asker) []string {
 			continue
 		}
 		// private/ or groups/: its folders are places, each its own.
-		inside, _ := os.ReadDir(filepath.Join(cfg.Data, name))
+		inside, _ := os.ReadDir(filepath.Join(wk.cfg.Data, name))
 		for _, f := range inside {
 			if folder := name + "/" + f.Name(); f.IsDir() && placeOf(folder+"/page").sees(user) {
 				out = append(out, folder)

@@ -43,10 +43,10 @@ func digestPath() string { return statePath("digest.json") }
 
 // loadDigests reads the file once for a wiki's folder (digestState locked).
 func loadDigests(wk *Wiki) {
-	if wk.digestState.by != nil && wk.digestState.dir == cfg.Data {
+	if wk.digestState.by != nil && wk.digestState.dir == wk.cfg.Data {
 		return
 	}
-	wk.digestState.dir, wk.digestState.by = cfg.Data, map[string]digestSent{}
+	wk.digestState.dir, wk.digestState.by = wk.cfg.Data, map[string]digestSent{}
 	if raw, err := os.ReadFile(digestPath()); err == nil {
 		_ = json.Unmarshal(raw, &wk.digestState.by)
 	}
@@ -81,7 +81,7 @@ func kickDigests(wk *Wiki) {
 // rather lost than sent twice.
 func sendDigests(wk *Wiki, t time.Time) {
 	s := wk.current.Load()
-	if !cfg.Mail.on() || s.Users == nil || t.Hour() < digestFrom || t.Hour() >= digestUntil {
+	if !wk.cfg.Mail.on() || s.Users == nil || t.Hour() < digestFrom || t.Hour() >= digestUntil {
 		return
 	}
 	wk.digestsRunning.Store(true)
@@ -131,7 +131,7 @@ func sendDigests(wk *Wiki, t time.Time) {
 			continue
 		}
 		subject, body := d.mail(s)
-		if err := sendMail(wk, cfg.Mail, s.Users[name].Email, subject, body); err != nil {
+		if err := sendMail(wk, wk.cfg.Mail, s.Users[name].Email, subject, body); err != nil {
 			logf("the morning's mail to %s: %v", name, err)
 		}
 	}
@@ -150,7 +150,7 @@ func wakePath() string { return statePath("wake") }
 
 // nextWake: the moment the file names at t, ok false for none.
 func nextWake(wk *Wiki, s *Settings, t time.Time) (at time.Time, ok bool) {
-	if !cfg.Mail.on() || s.Users == nil {
+	if !wk.cfg.Mail.on() || s.Users == nil {
 		return time.Time{}, false
 	}
 	t = t.In(zone())
@@ -184,7 +184,7 @@ func writeWake(wk *Wiki, t time.Time) {
 	}
 	wk.wakeWritten.Lock()
 	defer wk.wakeWritten.Unlock()
-	if wk.wakeWritten.known && wk.wakeWritten.dir == cfg.Data && wk.wakeWritten.line == line {
+	if wk.wakeWritten.known && wk.wakeWritten.dir == wk.cfg.Data && wk.wakeWritten.line == line {
 		return
 	}
 	var err error
@@ -199,7 +199,7 @@ func writeWake(wk *Wiki, t time.Time) {
 		logf("when to be started: %s could not be written: %v", wakePath(), err)
 		return
 	}
-	wk.wakeWritten.dir, wk.wakeWritten.line, wk.wakeWritten.known = cfg.Data, line, true
+	wk.wakeWritten.dir, wk.wakeWritten.line, wk.wakeWritten.known = wk.cfg.Data, line, true
 }
 
 // digest: what a morning's mail tells one user.

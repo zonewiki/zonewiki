@@ -60,7 +60,7 @@ func guideText(path string, user asker, seen map[string]bool, depth int) string 
 	if err != nil {
 		return ""
 	}
-	root := resolvePath(cfg.Data)
+	root := resolvePath(wk.cfg.Data)
 	var out []string
 	for _, line := range mdtext.SplitLines(text) {
 		line = mdtext.LineBody(line)
@@ -88,7 +88,7 @@ type guide struct{ id, slug, text string }
 // folder's on the way down to the page's. Those user may see: not the
 // guide in another user's private folder.
 func folderGuides(slug string, user asker) []guide {
-	root := resolvePath(cfg.Data)
+	root := resolvePath(wk.cfg.Data)
 	parts := strings.Split(slug, "/")
 	parts = parts[:len(parts)-1]
 	seen := map[string]bool{}
@@ -193,7 +193,7 @@ func guideFolder(g string) string {
 // guidedFolders: the folders with a guide of their own, as (folder, the
 // guide's title), the root ("") first; those user may see.
 func guidedFolders(user asker) [][2]string {
-	root := resolvePath(cfg.Data)
+	root := resolvePath(wk.cfg.Data)
 	var folders []string
 	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil || !d.IsDir() {

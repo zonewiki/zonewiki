@@ -19,7 +19,7 @@ import (
 
 // noteDraft: user's save wrote path without committing it.
 func noteDraft(path, user string) {
-	if !cfg.GitEnabled {
+	if !wk.cfg.GitEnabled {
 		return
 	}
 	if rel, ok := wikiRel(path); ok {
@@ -81,7 +81,7 @@ func commitOthersDrafts(user asker) error {
 	wk.draftsMu.Unlock()
 	slices.Sort(rels)
 	for _, rel := range rels {
-		if err := commitOthersDraft(user, strings.TrimSuffix(rel, ".md"), filepath.Join(cfg.Data, filepath.FromSlash(rel))); err != nil {
+		if err := commitOthersDraft(user, strings.TrimSuffix(rel, ".md"), filepath.Join(wk.cfg.Data, filepath.FromSlash(rel))); err != nil {
 			return err
 		}
 	}
@@ -109,7 +109,7 @@ func commitOthersDrafts(user asker) error {
 		}
 		paths := make([]string, len(files))
 		for i, fp := range files {
-			paths[i] = filepath.Join(cfg.Data, filepath.FromSlash(fp))
+			paths[i] = filepath.Join(wk.cfg.Data, filepath.FromSlash(fp))
 		}
 		if err := gitCommit("", msg, paths...); err != nil {
 			return writeFailed(fmt.Sprintf("nothing was changed: the changes in a group's folder couldn't be committed first"), err)
@@ -123,7 +123,7 @@ func commitOthersDrafts(user asker) error {
 		}
 		paths := make([]string, len(files))
 		for i, fp := range files {
-			paths[i] = filepath.Join(cfg.Data, filepath.FromSlash(fp))
+			paths[i] = filepath.Join(wk.cfg.Data, filepath.FromSlash(fp))
 		}
 		if err := gitCommit(owner, msg, paths...); err != nil {
 			return writeFailed(fmt.Sprintf("nothing was changed: %s's changes in their private folder couldn't be committed first", owner), err)
@@ -149,7 +149,7 @@ func commitDrafts() {
 	}
 	wk.draftsMu.Unlock()
 	for _, rel := range sortedKeys(authors) {
-		path := filepath.Join(cfg.Data, filepath.FromSlash(rel))
+		path := filepath.Join(wk.cfg.Data, filepath.FromSlash(rel))
 		if !isUncommitted(path) {
 			continue
 		}
@@ -237,7 +237,7 @@ var errNoMerge = errors.New("no merge without git")
 // merged has git's conflict markers, mine labelled yours, theirs
 // theirName. Without git: errNoMerge.
 func mergeText(base, theirs, mine, theirName string) (merged string, clean bool, err error) {
-	if !cfg.GitEnabled {
+	if !wk.cfg.GitEnabled {
 		return "", false, errNoMerge
 	}
 	dir := statePath("tmp")

@@ -104,7 +104,7 @@ func TestStrayPrivate(t *testing.T) {
 		t.Error("without users")
 	}
 	withUsers(t, "alice")
-	_ = os.WriteFile(filepath.Join(cfg.Data, privateDir, ".DS_Store"), nil, 0o666)
+	_ = os.WriteFile(filepath.Join(wk.cfg.Data, privateDir, ".DS_Store"), nil, 0o666)
 	if got := strayPrivate(); !slices.Equal(got, []string{"private/carol", "private/loose.md"}) {
 		t.Errorf("%v", got)
 	}
@@ -643,7 +643,7 @@ func TestANarrowedAskerSeesLess(t *testing.T) {
 func TestSafePathOpensWhatPlaceOfJudged(t *testing.T) {
 	testWiki(t, map[string]string{"notes/a": "# A\n", "private/alice/diary": "# Diary\n", "odd./x": "# Odd\n", "dots.": "# Dots\n"})
 	withUsers(t, "alice", "bob")
-	root := cfg.Data
+	root := wk.cfg.Data
 	for link, target := range map[string]string{
 		"leak.md": filepath.Join(root, "private/alice/diary.md"), "peek": filepath.Join(root, "private/alice"),
 		"notes/passwd.md": "/etc/passwd", "state": filepath.Join(root, ".zone"), "dangling.md": filepath.Join(root, "nowhere.md"),
@@ -681,11 +681,11 @@ func TestSafePathOpensWhatPlaceOfJudged(t *testing.T) {
 	if err := os.Symlink(root, link); err != nil {
 		t.Fatal(err)
 	}
-	cfg.Data = link
+	wk.cfg.Data = link
 	if p := safePath("notes/a"); p != filepath.Join(root, "notes/a.md") {
 		t.Errorf("through a linked wiki folder: %q", p)
 	}
-	cfg.Data = root
+	wk.cfg.Data = root
 	for rel, want := range map[string]place{"PRIVATE/alice/x": {ofUser, "alice"}, "Private/Alice/x": {ofUser, "alice"},
 		"Groups/Dev/x": {ofGroup, "dev"}, "groupſ/dev/x": {ofGroup, "dev"}, "privateſ/alice/x": everyone()} {
 		if p := placeOf(rel); p != want {
@@ -734,7 +734,7 @@ func TestWindowsReadsNoNameAsAnother(t *testing.T) {
 func TestUploadPathIsTheNamesOwnFile(t *testing.T) {
 	testWiki(t, nil)
 	withUsers(t, "alice", "bob")
-	root := cfg.Data
+	root := wk.cfg.Data
 	for _, dir := range []string{"_assets", "private/alice/_assets", "private/bob"} {
 		if err := os.MkdirAll(filepath.Join(root, dir), 0o777); err != nil {
 			t.Fatal(err)
@@ -815,7 +815,7 @@ func TestANameAGroupWentByIsTakenForOthers(t *testing.T) {
 // they were, and what is everyone's still is: it says so (everyone).
 func TestAPlaceNobodyNamedIsNoOnes(t *testing.T) {
 	testWiki(t, nil)
-	root := cfg.Data
+	root := wk.cfg.Data
 	if err := os.MkdirAll(filepath.Join(root, "_assets"), 0o777); err != nil {
 		t.Fatal(err)
 	}
@@ -1053,11 +1053,11 @@ func TestWhoWritesAtAPlace(t *testing.T) {
 	check("with users", users)
 	// A visitor, who is there only in a public wiki: of pages by how it is
 	// public, of tasks never.
-	cfg.Public = publicView
+	wk.cfg.Public = publicView
 	check("public to read", append(users, who{"a visitor", asUser(visitor), false, visitorMsg}))
-	cfg.Public = publicEdit
+	wk.cfg.Public = publicEdit
 	check("public to edit", append(users, who{"a visitor", asUser(visitor), true, visitorMsg}))
-	cfg.Public = ""
+	wk.cfg.Public = ""
 
 	// Asked beside who sees the place: canWrite and canWriteList are both.
 	for _, c := range []struct {
@@ -1094,11 +1094,11 @@ func TestWhoWritesAtAPlace(t *testing.T) {
 		}
 	}
 	// A visitor edits what is everyone's, and no task.
-	cfg.Public = publicEdit
+	wk.cfg.Public = publicEdit
 	if v := asUser(visitor); !canWrite(v, "plans") || canWrite(v, "groups/dev/roadmap") || canWriteList(v, ListInfo{Name: "l"}) {
 		t.Error("a visitor of a wiki public to edit: the shared page, and nothing else")
 	}
-	cfg.Public = publicView
+	wk.cfg.Public = publicView
 	if v := asUser(visitor); canWrite(v, "plans") || !readOnly(v, "plans") || readOnlyWhy(v, "plans") != visitorMsg || canWriteList(v, ListInfo{Name: "l"}) {
 		t.Error("a visitor of a wiki public to read")
 	}

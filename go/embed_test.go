@@ -47,7 +47,7 @@ func newRecorder() *recorder {
 	return &recorder{conceptEmbedder: conceptEmbedder{name: "fake:concepts", model: "fake", concepts: testConcepts, dim: 4}}
 }
 
-func cachePath() string { return filepath.Join(cfg.Data, ".zone", "index", "embeddings.json") }
+func cachePath() string { return filepath.Join(wk.cfg.Data, ".zone", "index", "embeddings.json") }
 
 func testIndex(emb embedder, tasks func() []semTask) *semanticIndex {
 	return newSemanticIndex(emb, cachePath(), tasks, 0.5, 0.5, 0.5, 0)
@@ -62,7 +62,7 @@ var semanticPages = map[string]string{
 
 func putPage(t *testing.T, slug, text string) string {
 	t.Helper()
-	p := filepath.Join(cfg.Data, slug+".md")
+	p := filepath.Join(wk.cfg.Data, slug+".md")
 	if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
 		t.Fatal(err)
 	}
@@ -124,7 +124,7 @@ func TestSemanticSyncEmbedsOnlyWhatChanged(t *testing.T) {
 	if !x.sync() || !reflect.DeepEqual(r.calls, []string{"Long\nTwo\nChanged."}) {
 		t.Errorf("embedded %q", r.calls)
 	}
-	os.Remove(filepath.Join(cfg.Data, "long.md"))
+	os.Remove(filepath.Join(wk.cfg.Data, "long.md"))
 	x.sync()
 	if _, ok := x.pageVecs["long"]; ok {
 		t.Error("a deleted page kept its vector")
@@ -305,7 +305,7 @@ func TestSemanticRelated(t *testing.T) {
 		t.Error("exclude ignored")
 	}
 
-	os.Remove(filepath.Join(cfg.Data, "brakes.md"))
+	os.Remove(filepath.Join(wk.cfg.Data, "brakes.md"))
 	x.sync()
 	text := "# Brakes\n\nBremsen beim Mechaniker.\n"
 	if got := ids(x.relatedToText("brakes", text, nil, nil, 5)); !reflect.DeepEqual(got, []string{"golf"}) {

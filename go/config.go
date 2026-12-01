@@ -57,8 +57,6 @@ type Config struct {
 	Mail       mailConfig // ZONE_SMTP_HOST …, ZONE_MAIL_FROM, or ZONE_MAIL_SPOOL: how Zonewiki sends mail (mail.go); neither: it sends none
 }
 
-var cfg *Config
-
 // Zonewiki's own folder in the wiki: the settings file, the session key, the
 // caches, drafts. None of it is in git (excludeState).
 const stateDirName = ".zone"
@@ -68,7 +66,7 @@ func stateDirIn(data string) string { return filepath.Join(data, stateDirName) }
 
 // statePath: a file in Zonewiki's folder of the wiki (stateDirIn).
 func statePath(parts ...string) string {
-	return filepath.Join(append([]string{stateDirIn(cfg.Data)}, parts...)...)
+	return filepath.Join(append([]string{stateDirIn(wk.cfg.Data)}, parts...)...)
 }
 
 func truthy(s string) bool {
@@ -259,19 +257,19 @@ func isSourceCheckout(dir string) bool {
 // in the home folder makes ~/zonewiki, the default wiki) is told apart:
 // --init is never what it wants.
 func newWikiError() error {
-	if cfg.Init {
+	if wk.cfg.Init {
 		return nil
 	}
 	if _, err := os.Lstat(formatPath()); err == nil {
 		return nil
 	}
-	if _, err := os.Lstat(filepath.Join(stateDirIn(cfg.Data), "secret_key")); err == nil {
+	if _, err := os.Lstat(filepath.Join(stateDirIn(wk.cfg.Data), "secret_key")); err == nil {
 		return nil // an older Zonewiki started here
 	}
-	if _, err := os.Lstat(filepath.Join(stateDirIn(cfg.Data), importedName)); err == nil {
+	if _, err := os.Lstat(filepath.Join(stateDirIn(wk.cfg.Data), importedName)); err == nil {
 		return nil // zonewiki import made it, from an archive of before .zone-format
 	}
-	entries, err := os.ReadDir(cfg.Data)
+	entries, err := os.ReadDir(wk.cfg.Data)
 	if err != nil {
 		return nil // what can't be read fails where it is read
 	}
@@ -289,23 +287,23 @@ func newWikiError() error {
 	if len(names) == 0 {
 		return nil
 	}
-	if isSourceCheckout(cfg.Data) {
+	if isSourceCheckout(wk.cfg.Data) {
 		return fmt.Errorf("%s is Zonewiki's source code (a checkout of its repository), not a wiki. "+
 			"Set ZONE_DATA to your wiki's folder, an empty one for a new wiki; "+
-			"~/zonewiki is the wiki's default, so clone Zonewiki under another name.", cfg.Data)
+			"~/zonewiki is the wiki's default, so clone Zonewiki under another name.", wk.cfg.Data)
 	}
 	shown := strings.Join(names[:min(len(names), 3)], ", ")
 	if len(names) > 3 {
 		shown += fmt.Sprintf(" and %d more", len(names)-3)
 	}
 	history := "the first commit of its history"
-	if isDir(filepath.Join(cfg.Data, ".git")) {
+	if isDir(filepath.Join(wk.cfg.Data, ".git")) {
 		history = "Zonewiki commits its changes to the git repository there"
 	}
 	return fmt.Errorf("%s holds files (%s) but isn't a wiki yet. Zonewiki would make it one: its files become the wiki's "+
 		"pages and %s. If that is what you want, start Zonewiki once with --init "+
 		"(or ZONE_INIT=1, in .env for the container); else set ZONE_DATA to an empty folder or to your wiki.",
-		cfg.Data, shown, history)
+		wk.cfg.Data, shown, history)
 }
 
 // published: ZONE_BIND, the address compose publishes Zonewiki's port on

@@ -226,7 +226,7 @@ func viewPage(w http.ResponseWriter, r *http.Request) {
 	chip := macro("backlinks_chip", pageLinks(backlinks))
 
 	// Viewing a page from the uncommitted-changes list: Commit instead of Edit.
-	fromUncommitted := r.URL.Query().Get("from") == "uncommitted" && cfg.GitEnabled && rq.user.Name != visitor
+	fromUncommitted := r.URL.Query().Get("from") == "uncommitted" && wk.cfg.GitEnabled && rq.user.Name != visitor
 	var bc, metaRow, article template.HTML
 	var menu *pageMenuView
 	var start *gettingStartedView
@@ -440,7 +440,7 @@ func editPage(w http.ResponseWriter, r *http.Request) {
 		HasSection: hasSection, Section: section, SectionHeading: heading, StartChar: start, EndChar: end, FileHash: fileHash,
 		// A visitor (a public wiki) edits and makes pages, and moves none.
 		CanRename: editable && !isProtected(slug) && rq.user.Name != visitor, CanDelete: editable && !isProtected(slug) && rq.user.Name != visitor,
-		Git: cfg.GitEnabled, RenameError: q.Get("rename_error"), RenameName: q.Get("rename_name"), RenameAsk: q.Get("rename_ask"), LeftDraft: left,
+		Git: wk.cfg.GitEnabled, RenameError: q.Get("rename_error"), RenameName: q.Get("rename_name"), RenameAsk: q.Get("rename_ask"), LeftDraft: left,
 		PrivateOffer: privateOffer, OfferGroup: offerGroup, OfferOn: offerOn, SameName: sameName, LinkOn: linkOn, Paste: pasteHint(rq, q.Get("paste"), q.Get("copied") == "1"),
 		TaskLists:      slices.Sorted(maps.Keys(rq.taskLists())),
 		BreadcrumbHTML: buildBreadcrumb(rq, slug, title, "", "", extra),
@@ -700,7 +700,7 @@ func setAside(w http.ResponseWriter, r *http.Request, s *editorSave, section int
 		// nothing: the text is added at the end there.
 		mine, _ = spliceIntoPage(theirs, section, r.PostFormValue("section_heading"), s.text)
 	}
-	if !cfg.GitEnabled || mine == theirs {
+	if !wk.cfg.GitEnabled || mine == theirs {
 		writeJSON(w, http.StatusOK, M{"set_aside": false})
 		return
 	}
@@ -950,7 +950,7 @@ func apiPagesList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := []M{}
-	if cfg.GitEnabled {
+	if wk.cfg.GitEnabled {
 		out = append(out,
 			M{"slug": "/changes", "title": "Changes", "href": "/changes", "links": 0, "mtime": 0, "builtin": true, "special": true},
 			M{"slug": "_deleted", "title": "Deleted Pages", "links": 0, "mtime": 0, "builtin": true, "special": true})

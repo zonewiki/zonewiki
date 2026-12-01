@@ -297,7 +297,7 @@ func grepWiki(args jsonObj, base string, user asker) (string, error) {
 	if len(hits) > limit {
 		head += fmt.Sprintf(", the first %d shown (raise limit, or narrow the pattern or folder)", limit)
 	}
-	if !cfg.GitEnabled {
+	if !wk.cfg.GitEnabled {
 		head += "; git isn't installed, so the pattern was matched as plain text"
 	}
 	return head + ":\n" + strings.Join(out, "\n"), nil
@@ -321,7 +321,7 @@ func isTaskFile(fp string) bool {
 func noGit() error { return toolErr("There is no history: git isn't installed where Zonewiki runs.") }
 
 func history(args jsonObj, base string, user asker) (string, error) {
-	if !cfg.GitEnabled {
+	if !wk.cfg.GitEnabled {
 		return "", noGit()
 	}
 	limit, err := mcpInt(args, "limit", 20, 200)

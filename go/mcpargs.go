@@ -176,10 +176,10 @@ func slugInput(raw string) string {
 // open or edit it: the host's wiki folder (ZONE_HOST_DATA) plus the slug,
 // which is the file's path relative to the wiki.
 func hostFile(slug string) string {
-	if cfg.HostData == "" {
-		return filepath.Join(resolvePath(cfg.Data), filepath.FromSlash(slug+".md"))
+	if wk.cfg.HostData == "" {
+		return filepath.Join(resolvePath(wk.cfg.Data), filepath.FromSlash(slug+".md"))
 	}
-	return cfg.HostData + "/" + slug + ".md" // the host's path, as it was given
+	return wk.cfg.HostData + "/" + slug + ".md" // the host's path, as it was given
 }
 
 func pageInfo(slug, base string) string {

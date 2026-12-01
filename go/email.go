@@ -94,7 +94,7 @@ func (v *emailView) Has(kind string) *mailChoice {
 // user no longer there) or no mail to send.
 func emailOwner(r *http.Request) (s *Settings, u *User, ok bool) {
 	s = latestSettings()
-	if !cfg.Mail.on() || s.Users == nil {
+	if !wk.cfg.Mail.on() || s.Users == nil {
 		return s, nil, false
 	}
 	u = s.Users[userOf(r).Name]
@@ -104,7 +104,7 @@ func emailOwner(r *http.Request) (s *Settings, u *User, ok bool) {
 // hasMailTab: the settings pages have a Notifications tab for who asks: a
 // user of a wiki that sends mail.
 func hasMailTab(rq *Req) bool {
-	return cfg.Mail.on() && settings().Users[rq.user.Name] != nil
+	return wk.cfg.Mail.on() && settings().Users[rq.user.Name] != nil
 }
 
 func sharedEmailMsg(name string) string {
@@ -282,7 +282,7 @@ func mailConfirm(s *Settings, r *http.Request, name, email string) string {
 	}
 	link := siteURL(s.BaseURL, r, "/email/confirm/"+confirmToken(name, email, now().Add(confirmLifetime)))
 	where := siteURL(s.BaseURL, r, "")
-	err = sendMail(wk, cfg.Mail, email, "Confirm your mail address for "+appName, fmt.Sprintf(
+	err = sendMail(wk, wk.cfg.Mail, email, "Confirm your mail address for "+appName, fmt.Sprintf(
 		"Someone, maybe you, gave this address as the mail address of the user %s on %s (%s).\n\n"+
 			"To confirm that %s may be mailed here, open this link within 24 hours, signed in as %s, and press Confirm:\n\n%s\n\n"+
 			"If it wasn't you, you can ignore this mail: no other mail is sent here unless the address is confirmed.\n",
@@ -363,7 +363,7 @@ func userEmailRoute(w http.ResponseWriter, r *http.Request) {
 	done := "email-removed"
 	if email != "" {
 		done = "email-kept"
-		if cfg.Mail.on() {
+		if wk.cfg.Mail.on() {
 			done = "email-" + mailConfirm(latestSettings(), r, u.Name, email)
 		}
 	}

@@ -42,7 +42,7 @@ func TestSpoolMail(t *testing.T) {
 	if err := spoolMail(wk, "bob@example.org", "Two\r\nBcc: x@example.org lines", "Hello\r\nthere\n"); err != nil {
 		t.Fatal(err)
 	}
-	dir := filepath.Join(cfg.Data, ".zone", "outbox")
+	dir := filepath.Join(wk.cfg.Data, ".zone", "outbox")
 	files, _ := os.ReadDir(dir)
 	if len(files) != 1 || !regexp.MustCompile(`^20261125T193248\.000000005Z-[0-9a-f]{16}\.json$`).MatchString(files[0].Name()) {
 		t.Fatalf("files: %v", files)

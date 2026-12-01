@@ -47,7 +47,7 @@ func answersOf(p place, user asker, dir string) placeAnswers {
 		a.crumb = c
 	}
 	if d := uploadDir(p); d != "" {
-		rel, _ := filepath.Rel(cfg.Data, d)
+		rel, _ := filepath.Rel(wk.cfg.Data, d)
 		a.uploadDir = filepath.ToSlash(rel)
 	}
 	return a

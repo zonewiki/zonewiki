@@ -20,14 +20,14 @@ func lastCommitsWiki(t *testing.T, users bool) {
 		text = "[user alice]\npassword = " + hashPassword("alice-pw") + "\n[user bob]\npassword = " + hashPassword("bob-pw") + "\n"
 	}
 	configWiki(t, text)
-	cfg.GitEnabled = true
+	wk.cfg.GitEnabled = true
 	gitSetup()
 }
 
 // writePageSaying writes a page whose text is what (each change another).
 func writePageSaying(t *testing.T, rel, what string) string {
 	t.Helper()
-	path := filepath.Join(cfg.Data, filepath.FromSlash(rel))
+	path := filepath.Join(wk.cfg.Data, filepath.FromSlash(rel))
 	if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +68,7 @@ func whoFor(t *testing.T, user asker, slugs ...string) map[string]string {
 	}
 	out := map[string]string{}
 	for _, slug := range slugs {
-		st, err := os.Stat(filepath.Join(cfg.Data, slug+".md"))
+		st, err := os.Stat(filepath.Join(wk.cfg.Data, slug+".md"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -145,10 +145,10 @@ func TestLastCommitsFollowTheRepository(t *testing.T) {
 	}
 	commitPage(t, "a.md", "alice", "Update a")
 	commitPage(t, "b.md", "alice", "Update b")
-	if err := os.Remove(filepath.Join(cfg.Data, "other.md")); err != nil {
+	if err := os.Remove(filepath.Join(wk.cfg.Data, "other.md")); err != nil {
 		t.Fatal(err)
 	}
-	if err := gitCommit("bob", "Delete other", filepath.Join(cfg.Data, "other.md")); err != nil {
+	if err := gitCommit("bob", "Delete other", filepath.Join(wk.cfg.Data, "other.md")); err != nil {
 		t.Fatal(err)
 	}
 	before, scanned := wk.lastCommitGits.Load(), wk.scannedCommits.Load()
@@ -186,7 +186,7 @@ func TestLastCommitsFollowTheRepository(t *testing.T) {
 	if n := asked(); n != 0 {
 		t.Errorf("seen the moves: git asked %d times", n)
 	}
-	if err := os.Remove(filepath.Join(cfg.Data, "b.md")); err != nil {
+	if err := os.Remove(filepath.Join(wk.cfg.Data, "b.md")); err != nil {
 		t.Fatal(err)
 	}
 	// Back three commits (to bob's assistant's change of a): c is not in

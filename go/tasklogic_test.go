@@ -391,6 +391,7 @@ func TestASharedTaskStaysShared(t *testing.T) {
 // browser's rule runs through too (newsFor in tasks-core.js,
 // tests/test_tasks_core.py).
 func TestNewsCases(t *testing.T) {
+	testWiki(t, nil)
 	raw, err := os.ReadFile("testdata/news_cases.json")
 	if err != nil {
 		t.Fatal(err)

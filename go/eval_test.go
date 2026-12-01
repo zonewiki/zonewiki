@@ -60,7 +60,7 @@ func TestEvalRunRanksByKeywords(t *testing.T) {
 
 func TestEvalUnknownTargets(t *testing.T) {
 	evalWiki(t)
-	if err := os.MkdirAll(filepath.Join(cfg.Data, "_tasks"), 0o777); err != nil {
+	if err := os.MkdirAll(filepath.Join(wk.cfg.Data, "_tasks"), 0o777); err != nil {
 		t.Fatal(err)
 	}
 	_ = os.WriteFile(wk.taskFiles.OpenPath(""), []byte(`[{"id": "t1", "title": "Reifen wechseln", "tags": []}]`), 0o666)
@@ -132,7 +132,7 @@ func TestEvalNeverWritesTheWikisCache(t *testing.T) {
 
 func TestEvalCommand(t *testing.T) {
 	evalWiki(t)
-	t.Setenv("ZONE_DATA", cfg.Data)
+	t.Setenv("ZONE_DATA", wk.cfg.Data)
 	t.Setenv("ZONE_SEMANTIC_SEARCH", "")
 	f := filepath.Join(t.TempDir(), "q.json")
 	_ = os.WriteFile(f, []byte(`[{"q": "Mechaniker", "expect": "golf"}, {"q": "push", "expect": "nope"}, {"q": "open"}]`), 0o666)
@@ -174,7 +174,7 @@ func TestEvalFloors(t *testing.T) {
 
 func TestEvalCommandHoldsAFloor(t *testing.T) {
 	evalWiki(t)
-	t.Setenv("ZONE_DATA", cfg.Data)
+	t.Setenv("ZONE_DATA", wk.cfg.Data)
 	t.Setenv("ZONE_SEMANTIC_SEARCH", "")
 	dir := t.TempDir()
 	q, floor := filepath.Join(dir, "q.json"), filepath.Join(dir, "floors.json")
@@ -230,8 +230,8 @@ func TestRetrievalHoldsItsFloor(t *testing.T) {
 	keyword, _ := json.Marshal(evalFloors{"keyword": floors["keyword"]})
 	floor := filepath.Join(t.TempDir(), "floors.json")
 	_ = os.WriteFile(floor, keyword, 0o666)
-	old, oldSettings := cfg, settings()
-	t.Cleanup(func() { cfg = old; wk.current.Store(oldSettings); restartSearch() })
+	old, oldSettings := wk.cfg, settings()
+	t.Cleanup(func() { wk.cfg = old; wk.current.Store(oldSettings); restartSearch() })
 	restartSearch()
 	t.Setenv("ZONE_DATA", wiki)
 	t.Setenv("ZONE_SEMANTIC_SEARCH", "")

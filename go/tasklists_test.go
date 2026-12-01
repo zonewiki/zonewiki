@@ -710,7 +710,7 @@ func TestListSettings(t *testing.T) {
 	if err := setListSettingsOp(asker{}, "nope", map[string]string{"limit": "3"}); !refusedWith(err, refusedNotFound) {
 		t.Errorf("a list that isn't there: %v", err)
 	}
-	if !strings.Contains(fileText(t, filepath.Join(cfg.Data, "_tasks", "lists.json")), `{"name": "shop", "keep": "1", "labels": "Catalogue,Shopping"}`) {
+	if !strings.Contains(fileText(t, filepath.Join(wk.cfg.Data, "_tasks", "lists.json")), `{"name": "shop", "keep": "1", "labels": "Catalogue,Shopping"}`) {
 		t.Errorf("the registry:\n%s", fileText(t, wk.taskFiles.ListsPath("")))
 	}
 }
@@ -1132,7 +1132,7 @@ func TestAStartReadsTheArchivesWhenItMust(t *testing.T) {
 		t.Skip("no git")
 	}
 	testWiki(t, nil)
-	cfg.GitEnabled = true
+	wk.cfg.GitEnabled = true
 	gitSetup()
 	taskMarkDelay = 10 * time.Millisecond
 	t.Cleanup(func() { taskMarkDelay = 3 * time.Second })
@@ -1216,7 +1216,7 @@ func TestAStartReadsTheArchivesWhenItMust(t *testing.T) {
 	// Without git nothing says that the files didn't change.
 	withUsers(t, "alice", "bob")
 	start()
-	cfg.GitEnabled = false
+	wk.cfg.GitEnabled = false
 	if tasksChecked() {
 		t.Error("checked without git")
 	}

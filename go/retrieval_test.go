@@ -28,13 +28,13 @@ func TestUnreadablePagesAreSkipped(t *testing.T) {
 	testWiki(t, map[string]string{"fine": "# Fine\n\nzzqword here\n"})
 	// A socket by a page's name can't be read (a link is no page at all:
 	// iterPages skips it).
-	l, err := net.ListenUnix("unix", &net.UnixAddr{Name: filepath.Join(cfg.Data, "unread.md"), Net: "unix"})
+	l, err := net.ListenUnix("unix", &net.UnixAddr{Name: filepath.Join(wk.cfg.Data, "unread.md"), Net: "unix"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	l.SetUnlinkOnClose(false)
 	l.Close()
-	if err := os.Symlink(filepath.Join(cfg.Data, "nowhere.md"), filepath.Join(cfg.Data, "gone.md")); err != nil {
+	if err := os.Symlink(filepath.Join(wk.cfg.Data, "nowhere.md"), filepath.Join(wk.cfg.Data, "gone.md")); err != nil {
 		t.Fatal(err)
 	}
 	var slugs []string
@@ -458,7 +458,7 @@ func TestDocsReadTheirTextAgain(t *testing.T) {
 	// what their keys say (build stores them under no key).
 	wk.docTexts = textCache{}
 	later := d.Mtime.Add(time.Hour)
-	if err := os.Chtimes(filepath.Join(cfg.Data, "garden.md"), later, later); err != nil {
+	if err := os.Chtimes(filepath.Join(wk.cfg.Data, "garden.md"), later, later); err != nil {
 		t.Fatal(err)
 	}
 	for _, doc := range []*SearchDoc{d, tulips} {
@@ -468,7 +468,7 @@ func TestDocsReadTheirTextAgain(t *testing.T) {
 	}
 
 	wk.docTexts = textCache{} // as after the cache started over
-	if err := os.Remove(filepath.Join(cfg.Data, "garden.md")); err != nil {
+	if err := os.Remove(filepath.Join(wk.cfg.Data, "garden.md")); err != nil {
 		t.Fatal(err)
 	}
 	if body, ok := d.body(); ok || body != "" {
@@ -508,7 +508,7 @@ func TestPhrasesInTheFileAsInMemory(t *testing.T) {
 	c := &indexCache{file: "pages.idx"}
 	same("built", c)
 
-	path := filepath.Join(cfg.Data, "delta.md")
+	path := filepath.Join(wk.cfg.Data, "delta.md")
 	if err := os.WriteFile(path, []byte("# Delta\n\nNow the quick brown fox, and brown and lazy too.\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
@@ -587,8 +587,7 @@ func TestVectorsThatSayATasksTitleRankNoDocWithoutOne(t *testing.T) {
 	pages["plan"] = "# Plan\n\nBremsen, see [[task:a1b2c3d4]].\n"
 	testWiki(t, pages)
 	withGroups(t, nil, "alice", "bob")
-	defer func(was string) { cfg.Public = was }(cfg.Public)
-	cfg.Public = publicView
+	wk.cfg.Public = publicView
 	restartSearch()
 	t.Cleanup(restartSearch)
 	x := testIndex(newRecorder(), nil)
@@ -695,7 +694,7 @@ func TestStartReadsNoPages(t *testing.T) {
 	}
 	same("a start")
 
-	path := filepath.Join(cfg.Data, "notes", "p03.md")
+	path := filepath.Join(wk.cfg.Data, "notes", "p03.md")
 	if err := os.WriteFile(path, []byte("# Page 3\n\nNow about quinces.\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
@@ -880,7 +879,7 @@ func TestALinkPutAmongTheGroupsIndexFoldersLaterIsNotFollowed(t *testing.T) {
 	untouched("after the group's indexes were built again")
 
 	// The group's pages gone: its index files would be removed.
-	if err := os.RemoveAll(filepath.Join(cfg.Data, "groups", "dev")); err != nil {
+	if err := os.RemoveAll(filepath.Join(wk.cfg.Data, "groups", "dev")); err != nil {
 		t.Fatal(err)
 	}
 	alice = &Req{user: asUser("alice")}
@@ -947,7 +946,7 @@ func TestDocMeta(t *testing.T) {
 		got, ok := docFromMeta(docMeta(d), key)
 		if !ok || got.Slug != d.Slug || got.Title != d.Title || !got.Mtime.Equal(d.Mtime) || !slices.Equal(got.Tags, d.Tags) ||
 			got.Section != d.Section || got.TaskRefs != d.TaskRefs || got.nth != d.nth || got.key != key ||
-			got.file == nil || got.file.path != filepath.Join(cfg.Data, filepath.FromSlash(d.Slug)+".md") {
+			got.file == nil || got.file.path != filepath.Join(wk.cfg.Data, filepath.FromSlash(d.Slug)+".md") {
 			t.Errorf("%q: %+v", d.Slug, got)
 		}
 		m := docMeta(d)
@@ -1568,7 +1567,6 @@ func TestEveryAskerReadsTheIndexesOfTheirPlaces(t *testing.T) {
 	testWiki(t, nil)
 	withGroups(t, map[string][]string{"product": {"dev"}}, "alice:dev,ops", "bob", "carol:dev", "vera:dev", "dana")
 	settings().Users["vera"].Role, settings().Users["dana"].Role = roleViewer, roleAdmin
-	defer func(was string) { cfg.Public = was }(cfg.Public)
 	n := 0
 	// Each doc with whose it is and what it is: "a page", "a page with a
 	// reference", "a task".
@@ -1643,7 +1641,7 @@ func TestEveryAskerReadsTheIndexesOfTheirPlaces(t *testing.T) {
 	label := func(d *SearchDoc) string { return d.Slug + "/" + d.taskID() }
 	read := 0
 	for _, public := range []string{"", publicView, publicEdit} {
-		cfg.Public = public
+		wk.cfg.Public = public
 		var c indexCache
 		ask := func(who string, user asker) {
 			var want []*SearchDoc
@@ -1797,7 +1795,7 @@ func scored(x *docIndex, q string) string {
 // writePageNow: a page's file written, at another mtime each time.
 func writePageNow(t *testing.T, slug, content string) {
 	t.Helper()
-	path := filepath.Join(cfg.Data, filepath.FromSlash(slug)+".md")
+	path := filepath.Join(wk.cfg.Data, filepath.FromSlash(slug)+".md")
 	if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil {
 		t.Fatal(err)
 	}
@@ -1832,8 +1830,7 @@ func TestAVisitorsSearchReadsNothingOfATask(t *testing.T) {
 		"2026-11-30_10-00-00_note": "# Note\n\nlorem ipsum omega\n",
 	})
 	withGroups(t, nil, "alice:dev", "bob")
-	defer func(was string) { cfg.Public = was }(cfg.Public)
-	cfg.Public = publicView
+	wk.cfg.Public = publicView
 	restartSearch()
 	t.Cleanup(restartSearch)
 	guest, alice := asUser(visitor), asUser("alice") // a request each time: one lists the pages once
@@ -2132,7 +2129,7 @@ func TestAVisitorsSearchReadsNothingOfATask(t *testing.T) {
 	}
 	write("e", "# Elk\n\nalpha, look at "+ref(task)+".\n\n## More\n\nalpha gamma, more.\n") // each section another
 	for _, slug := range []string{"s", "c", "u"} {
-		if err := os.Remove(filepath.Join(cfg.Data, slug+".md")); err != nil {
+		if err := os.Remove(filepath.Join(wk.cfg.Data, slug+".md")); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -2166,8 +2163,7 @@ func TestAPageSavedDuringASearchGivesAVisitorNoTask(t *testing.T) {
 		"e": "# Elk\n\nplain words\n",
 	})
 	withUsers(t, "alice")
-	defer func(was string) { cfg.Public = was }(cfg.Public)
-	cfg.Public = publicEdit
+	wk.cfg.Public = publicEdit
 	restartSearch()
 	t.Cleanup(restartSearch)
 	task := newTestTask(t, "alice", "Zebrinxa plan", false)
@@ -2230,7 +2226,7 @@ func TestAPageSavedDuringASearchGivesAVisitorNoTask(t *testing.T) {
 			if step == "the file's time the same" { // two saves within one tick of the file system's clock
 				for _, d := range docs {
 					if d.Slug == "e" {
-						if err := os.Chtimes(filepath.Join(cfg.Data, "e.md"), d.Mtime, d.Mtime); err != nil {
+						if err := os.Chtimes(filepath.Join(wk.cfg.Data, "e.md"), d.Mtime, d.Mtime); err != nil {
 							t.Fatal(err)
 						}
 					}

@@ -782,7 +782,7 @@ const savedTaskDocsVersion = indexKeyVersion + "/2"
 
 func archiveDocsPath(path string) string {
 	rel, ok := wikiRel(path)
-	if !ok || cfg.Data == "" {
+	if !ok || wk.cfg.Data == "" {
 		return ""
 	}
 	sum := sha256.Sum256([]byte(rel))
@@ -1270,7 +1270,7 @@ func (c *indexCache) elsewhere(p docPlace, keys map[textsearch.DocKey]bool) bool
 
 // hasFiles: the indexes are kept in files (not without a wiki, nor an
 // index without a name).
-func (c *indexCache) hasFiles() bool { return cfg.Data != "" && c.file != "" }
+func (c *indexCache) hasFiles() bool { return wk.cfg.Data != "" && c.file != "" }
 
 // groupIndexes: the folder of the groups' index files, a folder a group.
 const groupIndexes = "groups"
@@ -2523,7 +2523,7 @@ func docFromMeta(b []byte, key textsearch.DocKey) (*SearchDoc, bool) {
 	if ntags > 0 {
 		d.Tags = strs[2:]
 	}
-	d.file = &pageFile{slug: d.Slug, path: filepath.Join(cfg.Data, filepath.FromSlash(d.Slug)+".md"), mtime: d.Mtime}
+	d.file = &pageFile{slug: d.Slug, path: filepath.Join(wk.cfg.Data, filepath.FromSlash(d.Slug)+".md"), mtime: d.Mtime}
 	return d, true
 }
 

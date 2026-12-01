@@ -78,7 +78,7 @@ func evalMain(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return fail(err)
 	}
-	cfg = c
+	wk.cfg = c
 	wk.current.Store(s)
 	path := files[0]
 	if *newOnly {

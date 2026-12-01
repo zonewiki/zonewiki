@@ -24,7 +24,7 @@ import (
 // (a place's, by the name it is kept under), whatever is there now; false
 // without git.
 func folderHasHistory(folder string) bool {
-	return cfg.GitEnabled && strings.TrimSpace(runGit("log", "-1", "--format=%H", "--", folder).Stdout) != ""
+	return wk.cfg.GitEnabled && strings.TrimSpace(runGit("log", "-1", "--format=%H", "--", folder).Stdout) != ""
 }
 
 // folderMoveRefused: why the pages in the folder from can't move to to
@@ -64,7 +64,7 @@ func folderMoveRefused(user asker, from, to string) error {
 // move that went wrong part way, whose the pages are in the message of a
 // file that stayed behind.
 func movePlaceFolder(user asker, folder, newFolder, what, doing, whose string, homeAnew func(text string) (string, bool)) error {
-	dir, newDir := filepath.Join(cfg.Data, folder), filepath.Join(cfg.Data, newFolder)
+	dir, newDir := filepath.Join(wk.cfg.Data, folder), filepath.Join(wk.cfg.Data, newFolder)
 	if !isDir(dir) {
 		return nil
 	}
@@ -160,7 +160,7 @@ func movePlaceFolder(user asker, folder, newFolder, what, doing, whose string, h
 // folderHolds: the files of the pages in the folder from (and below it),
 // A–Z by slug, and whether it holds anything at all: pages, files.
 func folderHolds(from string) (paths []string, holds bool) {
-	dir := filepath.Join(cfg.Data, from)
+	dir := filepath.Join(wk.cfg.Data, from)
 	for _, p := range sortedPages() {
 		if strings.HasPrefix(p.Slug, from+"/") {
 			paths = append(paths, p.Path)
@@ -188,7 +188,7 @@ func moveFolderToShared(user asker, from, folder string, paths []string, what, d
 		return nil, refuse(strconv.Quote(folder) + ": pages can't go in folders starting with '_' or '.'")
 	case !placeOf(folder + "/page").shared():
 		return nil, refuse(strconv.Quote(folder) + " is no folder of the shared wiki: the pages go where everyone sees them")
-	case exists(filepath.Join(cfg.Data, filepath.FromSlash(folder))):
+	case exists(filepath.Join(wk.cfg.Data, filepath.FromSlash(folder))):
 		return nil, refuseAs(refusedExists, "There is a folder "+strconv.Quote(folder)+" in the wiki already: give the pages' folder another name.")
 	}
 	if err := folderMoveRefused(user, from, folder); err != nil {
@@ -234,7 +234,7 @@ func deletePlaceFolder(user asker, folder string, paths []string, message string
 // removePlaceFolder deletes what is left of a place's folder (pages,
 // files), in one commit with the message given.
 func removePlaceFolder(user asker, folder, message string) error {
-	dir := filepath.Join(cfg.Data, folder)
+	dir := filepath.Join(wk.cfg.Data, folder)
 	if !isDir(dir) {
 		return nil
 	}

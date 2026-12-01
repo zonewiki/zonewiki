@@ -53,7 +53,7 @@ func TestWritePagesOpWritesAMixedList(t *testing.T) {
 	for rel, want := range map[string]string{
 		"a.md": "# A\n\nnew a\n", "new.md": "# New\n", "b.md": "# B\n\nnew b\n", "private/alice/deep/mine.md": "# Mine\n",
 	} {
-		if got := fileText(t, filepath.Join(cfg.Data, filepath.FromSlash(rel))); got != want {
+		if got := fileText(t, filepath.Join(wk.cfg.Data, filepath.FromSlash(rel))); got != want {
 			t.Errorf("%s: %q, want %q", rel, got, want)
 		}
 	}
@@ -100,7 +100,7 @@ func TestWritePagesOpIsRefusedWhole(t *testing.T) {
 		if pe, isRefusal := refusalOf(err); !isRefusal || pe.kind != c.kind {
 			t.Errorf("%s: %v, want a refusal of kind %v", c.name, err, c.kind)
 		}
-		if exists(filepath.Join(cfg.Data, "fresh.md")) || !strings.Contains(fileText(t, filepath.Join(cfg.Data, "a.md")), "typed, not saved") {
+		if exists(filepath.Join(wk.cfg.Data, "fresh.md")) || !strings.Contains(fileText(t, filepath.Join(wk.cfg.Data, "a.md")), "typed, not saved") {
 			t.Errorf("%s: written", c.name)
 		}
 		if now := strings.TrimSpace(runGit("rev-parse", "HEAD").Stdout); now != head {
@@ -116,7 +116,7 @@ func TestWritePagesOpIsRefusedWhole(t *testing.T) {
 	if pe, isRefusal := refusalOf(err); !isRefusal || pe.kind != refusedFull {
 		t.Errorf("no room: %v", err)
 	}
-	if exists(filepath.Join(cfg.Data, "fresh.md")) || !strings.Contains(fileText(t, filepath.Join(cfg.Data, "a.md")), "typed, not saved") {
+	if exists(filepath.Join(wk.cfg.Data, "fresh.md")) || !strings.Contains(fileText(t, filepath.Join(wk.cfg.Data, "a.md")), "typed, not saved") {
 		t.Error("no room: written")
 	}
 	// Replacing a page's text adds nothing new: it is never refused for room.

@@ -28,7 +28,7 @@ const wikiFormat = 1
 // wouldn't; a backup or a copy of the folder has it either way.
 const formatFileName = ".zone-format"
 
-func formatPath() string { return filepath.Join(cfg.Data, formatFileName) }
+func formatPath() string { return filepath.Join(wk.cfg.Data, formatFileName) }
 
 // formatRE: what the file says, a number (and a newline).
 var formatRE = regexp.MustCompile(`^[0-9]{1,9}$`)

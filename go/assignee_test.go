@@ -33,6 +33,7 @@ func TestAssignable(t *testing.T) {
 // No new user is called me, none or anonymous: zonewiki user add and an
 // invite refuse.
 func TestReservedUserNames(t *testing.T) {
+	keepConfig(t)
 	wiki := t.TempDir()
 	env := map[string]string{"ZONE_DATA": wiki}
 	getenv := func(k string) string { return env[k] }
@@ -71,6 +72,7 @@ func TestReservedUserNames(t *testing.T) {
 
 // Disabling or removing a user says how many open tasks they still have.
 func TestUserCommandsNameTheTasksToHandOn(t *testing.T) {
+	keepConfig(t)
 	wiki := t.TempDir()
 	env := map[string]string{"ZONE_DATA": wiki}
 	getenv := func(k string) string { return env[k] }

@@ -38,13 +38,13 @@ const svgCSP = "sandbox; default-src 'none'; img-src data:; style-src 'unsafe-in
 // (place.uploads).
 func uploadDir(p place) string {
 	if p.shared() {
-		return cfg.Uploads
+		return wk.cfg.Uploads
 	}
 	folder, ok := p.uploads()
 	if !ok {
 		return "" // no one's: it keeps no uploads
 	}
-	return filepath.Join(cfg.Data, filepath.FromSlash(folder))
+	return filepath.Join(wk.cfg.Data, filepath.FromSlash(folder))
 }
 
 // uploadPlace: where a file that user uploads for page is kept: with the
@@ -162,7 +162,7 @@ func claimUnsaved(user asker, id string) bool {
 	if _, ok := unsavedRecord(id); ok {
 		return false
 	}
-	if _, err := os.Stat(filepath.Join(cfg.Data, filepath.FromSlash(taskFilesDir), id)); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(filepath.Join(wk.cfg.Data, filepath.FromSlash(taskFilesDir), id)); !errors.Is(err, os.ErrNotExist) {
 		return false
 	}
 	wk.unsavedFiles.by[id] = unsavedFile{By: user.Name, At: now().Format("2006-01-02T15:04")}

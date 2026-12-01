@@ -249,7 +249,7 @@ func TestReloadBetweenRequests(t *testing.T) {
 // requests don't wait for it: reloadMu is free while it runs.
 func TestReloadDoesNotCommit(t *testing.T) {
 	path := configWiki(t, "locale = de\n")
-	cfg.GitEnabled = true
+	wk.cfg.GitEnabled = true
 	wk.commitMu.Lock() // a reload needs no git: the file isn't in it
 	defer wk.commitMu.Unlock()
 	rewrite(t, path, "locale = fr\n")
@@ -267,7 +267,7 @@ func TestReloadDoesNotCommit(t *testing.T) {
 
 func TestReloadClearsNoshare(t *testing.T) {
 	path := configWiki(t, "noshare = #secret\n")
-	p := filepath.Join(cfg.Data, "a.md")
+	p := filepath.Join(wk.cfg.Data, "a.md")
 	_ = os.WriteFile(p, []byte("---\ntags: [diary]\n---\n# A\n"), 0o666)
 	if isNoshare("a") {
 		t.Fatal("hidden before")
@@ -280,6 +280,7 @@ func TestReloadClearsNoshare(t *testing.T) {
 }
 
 func TestUserCommands(t *testing.T) {
+	keepConfig(t)
 	wiki := t.TempDir()
 	env := map[string]string{"ZONE_DATA": wiki}
 	getenv := func(k string) string { return env[k] }
@@ -415,6 +416,7 @@ func TestUserCommands(t *testing.T) {
 // zonewiki user email sets, changes and takes out a user's address,
 // refusing what isn't one and one another user has, the file unchanged.
 func TestUserEmail(t *testing.T) {
+	keepConfig(t)
 	wiki := t.TempDir()
 	env := map[string]string{"ZONE_DATA": wiki}
 	getenv := func(k string) string { return env[k] }
@@ -495,6 +497,7 @@ func TestUserEmail(t *testing.T) {
 }
 
 func TestUserRoles(t *testing.T) {
+	keepConfig(t)
 	wiki := t.TempDir()
 	env := map[string]string{"ZONE_DATA": wiki}
 	getenv := func(k string) string { return env[k] }
@@ -713,6 +716,7 @@ func mustParse(t *testing.T, text string) *settingsfile.File {
 
 // zonewiki group includes NAME +dev -design, zonewiki group list.
 func TestGroupCommand(t *testing.T) {
+	keepConfig(t)
 	wiki := t.TempDir()
 	env := map[string]string{"ZONE_DATA": wiki}
 	getenv := func(k string) string { return env[k] }
@@ -803,6 +807,7 @@ func TestGroupCommand(t *testing.T) {
 }
 
 func TestUserLinks(t *testing.T) {
+	keepConfig(t)
 	wiki := t.TempDir()
 	env := map[string]string{"ZONE_DATA": wiki}
 	getenv := func(k string) string { return env[k] }
@@ -988,6 +993,7 @@ func TestRolesInTheFile(t *testing.T) {
 }
 
 func TestConfigCommands(t *testing.T) {
+	keepConfig(t)
 	wiki := t.TempDir()
 	hash := hashPassword("pw")
 	env := map[string]string{"ZONE_DATA": wiki, "ZONE_ALLOW_REMOTE": "1"}
@@ -1099,7 +1105,7 @@ func TestConfigCommands(t *testing.T) {
 // zonewiki health fails while the settings file's last change wasn't taken.
 func TestHealthSettingsError(t *testing.T) {
 	path := configWiki(t, "locale = de\n")
-	cfg.AllowRemote = true // the test server's Host
+	wk.cfg.AllowRemote = true // the test server's Host
 	srv := httptest.NewServer(newHandler())
 	defer srv.Close()
 	if code := health(healthClient(nil), srv.URL+"/api/health"); code != 0 {
@@ -1236,6 +1242,7 @@ func TestGroupOwners(t *testing.T) {
 // (user add, user passwd, user remove --password, config passwd) has at least
 // passwordMin characters, as on the pages that set one; characters, not bytes.
 func TestCommandsAskForEightCharacters(t *testing.T) {
+	keepConfig(t)
 	wiki := t.TempDir()
 	getenv := func(k string) string {
 		if k == "ZONE_DATA" {

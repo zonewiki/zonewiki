@@ -129,7 +129,7 @@ func readGrants() ([]grant, error) {
 		}
 		var all []grant
 		if err := json.Unmarshal(b, &all); err != nil {
-			return nil, fmt.Errorf("%s: %w", filepath.Base(stateDirIn(cfg.Data))+"/grants", err)
+			return nil, fmt.Errorf("%s: %w", filepath.Base(stateDirIn(wk.cfg.Data))+"/grants", err)
 		}
 		wk.grantsCache.path, wk.grantsCache.stamp, wk.grantsCache.all = path, stamp, all
 	}

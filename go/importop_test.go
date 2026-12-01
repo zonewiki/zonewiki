@@ -22,10 +22,10 @@ func importWiki(t *testing.T) {
 		return "[user " + name + "]\npassword = " + hashPassword(name+"-pw") + "\n" + more
 	}
 	configWiki(t, user("alice", "groups = dev\n")+user("bob", "")+user("vera", "role = viewer\n"))
-	if err := os.WriteFile(filepath.Join(cfg.Data, "index.md"), []byte("# Home\n\nWelcome.\n"), 0o666); err != nil {
+	if err := os.WriteFile(filepath.Join(wk.cfg.Data, "index.md"), []byte("# Home\n\nWelcome.\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	cfg.GitEnabled = true
+	wk.cfg.GitEnabled = true
 	gitSetup()
 }
 
@@ -56,7 +56,7 @@ func headSHA(t *testing.T) string {
 
 func dataFile(t *testing.T, rel string) (string, bool) {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join(cfg.Data, filepath.FromSlash(rel)))
+	b, err := os.ReadFile(filepath.Join(wk.cfg.Data, filepath.FromSlash(rel)))
 	return string(b), err == nil
 }
 
@@ -67,7 +67,7 @@ func dataFile(t *testing.T, rel string) (string, bool) {
 // kept first), and undoing that brings it all back.
 func TestImportOpIsOneCommitAndUndoesWhole(t *testing.T) {
 	importWiki(t)
-	if err := os.WriteFile(filepath.Join(cfg.Data, "index.md"), []byte("# Home\n\nWelcome.\n\n- [[garden]]\n"), 0o666); err != nil {
+	if err := os.WriteFile(filepath.Join(wk.cfg.Data, "index.md"), []byte("# Home\n\nWelcome.\n\n- [[garden]]\n"), 0o666); err != nil {
 		t.Fatal(err) // an auto-save never committed
 	}
 	freshUsage(t)
@@ -185,7 +185,7 @@ func TestImportOpIsRefusedWhole(t *testing.T) {
 	importWiki(t)
 	commitPage(t, "taken/a.md", "bob", "Update taken/a")
 	writePageSaying(t, "_assets/pic.png", "an upload of bob's")
-	if err := gitCommit("bob", "Upload pic.png", filepath.Join(cfg.Data, "_assets", "pic.png")); err != nil {
+	if err := gitCommit("bob", "Upload pic.png", filepath.Join(wk.cfg.Data, "_assets", "pic.png")); err != nil {
 		t.Fatal(err)
 	}
 	head := headSHA(t)
@@ -248,7 +248,7 @@ func TestImportOpIsRefusedWhole(t *testing.T) {
 			t.Errorf("%s: bob's upload overwritten", c.name)
 		}
 		for _, dir := range []string{"fresh", "private/bob/notes", "groups/dev"} {
-			if exists(filepath.Join(cfg.Data, filepath.FromSlash(dir))) {
+			if exists(filepath.Join(wk.cfg.Data, filepath.FromSlash(dir))) {
 				t.Errorf("%s: %s made", c.name, dir)
 			}
 		}
@@ -260,10 +260,10 @@ func TestImportOpIsRefusedWhole(t *testing.T) {
 	if _, err := importOp(asUser("alice"), "groups/dev/x", p, vaultFiles, "", ""); err == nil {
 		t.Error("a page in a hidden folder of a group's: imported")
 	}
-	if exists(filepath.Join(cfg.Data, "groups", "dev", "_assets")) {
+	if exists(filepath.Join(wk.cfg.Data, "groups", "dev", "_assets")) {
 		t.Error("the group's uploads folder was left")
 	}
-	if exists(filepath.Join(cfg.Data, "groups", "dev", "x")) {
+	if exists(filepath.Join(wk.cfg.Data, "groups", "dev", "x")) {
 		t.Error("the group's folder was written")
 	}
 }
@@ -279,7 +279,7 @@ func TestImportOptions(t *testing.T) {
 		t.Errorf("a folder of the page index's name: %v", err) // a page, not a folder
 	}
 	// A folder holding only empty folders (an import undone) clashes with nothing.
-	if err := os.MkdirAll(filepath.Join(cfg.Data, "undone/sub"), 0o777); err != nil {
+	if err := os.MkdirAll(filepath.Join(wk.cfg.Data, "undone/sub"), 0o777); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := importOptions(asUser("alice"), "undone"); err != nil {

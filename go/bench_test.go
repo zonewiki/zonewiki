@@ -29,7 +29,7 @@ func benchWiki(b *testing.B, pages, open, closed int) http.Handler {
 	b.Helper()
 	testWiki(b, nil)
 	for i := range pages {
-		dir := filepath.Join(cfg.Data, fmt.Sprintf("f%03d", i/100))
+		dir := filepath.Join(wk.cfg.Data, fmt.Sprintf("f%03d", i/100))
 		_ = os.MkdirAll(dir, 0o777)
 		text := fmt.Sprintf("---\ntags: [bench, t%d]\n---\n# Page %d\n\nSome text about page %d, with a link to [[f%03d/p%d]] "+
 			"and one to [another](/page/f%03d/p%d).\n\n## Details\n\n- [ ] an item\n- a point\n\nMore text here, long enough to be a paragraph "+
@@ -38,7 +38,7 @@ func benchWiki(b *testing.B, pages, open, closed int) http.Handler {
 			b.Fatal(err)
 		}
 	}
-	_ = os.WriteFile(filepath.Join(cfg.Data, "index.md"), []byte("# Home\n\n[[f000/p0]]\n"), 0o666)
+	_ = os.WriteFile(filepath.Join(wk.cfg.Data, "index.md"), []byte("# Home\n\n[[f000/p0]]\n"), 0o666)
 	mk := func(n int, done bool) []*Task {
 		out := make([]*Task, n)
 		for i := range out {
@@ -156,7 +156,7 @@ func BenchmarkWhoChanged(b *testing.B) {
 			b.Run("after-a-commit", func(b *testing.B) {
 				for i := range b.N {
 					b.StopTimer()
-					path := filepath.Join(cfg.Data, fmt.Sprintf("f%d/page-%d.md", i%50, i))
+					path := filepath.Join(wk.cfg.Data, fmt.Sprintf("f%d/page-%d.md", i%50, i))
 					_ = os.WriteFile(path, []byte(fmt.Sprintf("# Page\n\nChange %d\n", i)), 0o666)
 					if err := gitCommit("alice", "Update", path); err != nil {
 						b.Fatal(err)
@@ -196,7 +196,7 @@ func benchHistory(b *testing.B, pages, commits int) {
 			wk.current.Store(s)
 		}
 	}
-	cfg.GitEnabled = true
+	wk.cfg.GitEnabled = true
 	if r := runGit("init", "-q", "-b", "main"); r.Code != 0 {
 		b.Fatal(r.Stderr)
 	}
@@ -236,6 +236,6 @@ func benchHistory(b *testing.B, pages, commits int) {
 	setCommitter()
 	past := time.Unix(at-3600*24*365, 0)
 	for i := range pages {
-		_ = os.Chtimes(filepath.Join(cfg.Data, name(i)), past, past)
+		_ = os.Chtimes(filepath.Join(wk.cfg.Data, name(i)), past, past)
 	}
 }

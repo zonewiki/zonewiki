@@ -481,7 +481,7 @@ func watchNewsFor(wk *Wiki, user asker, rq *Req) map[string]lastCommit {
 		return nil
 	}
 	w := watchesOf(wk, user.Name)
-	if len(w.Watch) == 0 || !cfg.GitEnabled || !lastCommitsNow(rq) {
+	if len(w.Watch) == 0 || !wk.cfg.GitEnabled || !lastCommitsNow(rq) {
 		return nil
 	}
 	return w.newsIn(user)
@@ -542,7 +542,7 @@ func (rq *Req) watchCount() int {
 // (on false). A page is seen as it is when its watch begins.
 func setWatch(user asker, key string, on bool) {
 	var last lastCommit
-	if on && cfg.GitEnabled && !strings.HasSuffix(key, "/") && lastCommitsNow(nil) {
+	if on && wk.cfg.GitEnabled && !strings.HasSuffix(key, "/") && lastCommitsNow(nil) {
 		wk.lastCommits.RLock()
 		last = wk.lastCommits.pages[key+".md"]
 		wk.lastCommits.RUnlock()

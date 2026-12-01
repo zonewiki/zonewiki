@@ -138,7 +138,7 @@ func tellMail(s *Settings, name, by, slug, note string) {
 	b.WriteString(mailFooter(s, "when someone mentions you or wants you to see a page"))
 	to, subject, body := s.Users[name].Email, by+" wants you to see: "+oneLine(title), b.String()
 	go func(wk *Wiki) {
-		if err := sendMail(wk, cfg.Mail, to, subject, body); err != nil {
+		if err := sendMail(wk, wk.cfg.Mail, to, subject, body); err != nil {
 			logf("mail to %s about the page %s: %v", name, slug, err)
 		}
 	}(wk)

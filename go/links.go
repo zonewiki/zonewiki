@@ -52,7 +52,7 @@ func readLinks() ([]welcomeLink, error) {
 	}
 	var all []welcomeLink
 	if err := json.Unmarshal(b, &all); err != nil {
-		return nil, fmt.Errorf("%s: %w", filepath.Base(stateDirIn(cfg.Data))+"/links", err)
+		return nil, fmt.Errorf("%s: %w", filepath.Base(stateDirIn(wk.cfg.Data))+"/links", err)
 	}
 	return slices.DeleteFunc(all, func(l welcomeLink) bool { return !now().Before(l.Expires) }), nil
 }

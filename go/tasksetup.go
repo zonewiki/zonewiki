@@ -139,7 +139,7 @@ func taskDirs() []string {
 // month's end leaves to file is seen without that (taskFiles.Unfiled).
 func tasksChecked() bool {
 	mark, err := os.ReadFile(tasksCheckedPath())
-	if err != nil || !cfg.GitEnabled || !isDir(filepath.Join(cfg.Data, ".git")) {
+	if err != nil || !wk.cfg.GitEnabled || !isDir(filepath.Join(wk.cfg.Data, ".git")) {
 		return false
 	}
 	head, found := strings.CutPrefix(strings.TrimSpace(string(mark)), strings.TrimSpace(tasksCheckedMark("")))
@@ -180,19 +180,21 @@ func noteTaskCommit(changed []string, sha string) {
 	}
 	wk.tasksSetUp.Lock()
 	defer wk.tasksSetUp.Unlock()
-	wiki := cfg.Data
+	wiki := wk.cfg.Data
 	if wk.tasksSetUp.wiki != wiki {
 		return
 	}
 	wk.tasksSetUp.commit = sha
 	if wk.tasksSetUp.timer == nil {
 		// The timer's function runs after this returns, by when wk may be
-		// another wiki (a test's next one): it moves this wiki's mark.
+		// another wiki (a test's next one): it moves this wiki's mark, and
+		// only while the wiki served is still this one, as writeTasksMark
+		// writes into the folder of the wiki served (statePath).
 		wk := wk
 		wk.tasksSetUp.timer = time.AfterFunc(taskMarkDelay, func() {
 			wk.tasksSetUp.Lock()
 			wk.tasksSetUp.timer = nil
-			sha, same := wk.tasksSetUp.commit, wk.tasksSetUp.wiki == wiki && cfg.Data == wiki
+			sha, same := wk.tasksSetUp.commit, wk.tasksSetUp.wiki == wiki && statePath() == stateDirIn(wiki)
 			wk.tasksSetUp.Unlock()
 			if same {
 				writeTasksMark(sha)
@@ -210,10 +212,10 @@ func markTasksChecked(ok bool) {
 		return
 	}
 	wk.tasksSetUp.Lock()
-	wk.tasksSetUp.wiki = cfg.Data
+	wk.tasksSetUp.wiki = wk.cfg.Data
 	wk.tasksSetUp.Unlock()
 	head := ""
-	if cfg.GitEnabled {
+	if wk.cfg.GitEnabled {
 		head = strings.TrimSpace(runGit("rev-parse", "HEAD").Stdout)
 	}
 	writeTasksMark(head)

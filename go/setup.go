@@ -31,7 +31,7 @@ func needsSetup() bool {
 
 // reachable: other devices reach Zonewiki (needsSetup's three ways).
 func reachable(s *Settings) bool {
-	return cfg.AllowRemote || cfg.Published || len(s.Hosts) > 0
+	return wk.cfg.AllowRemote || wk.cfg.Published || len(s.Hosts) > 0
 }
 
 // maySetLogin: the form answers: the wiki has no login, and either waits

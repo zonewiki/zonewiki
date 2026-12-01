@@ -73,7 +73,7 @@ func openConfig(getenv func(string) string) (*settingsfile.File, error) {
 	if err != nil {
 		return nil, err
 	}
-	cfg = c
+	wk.cfg = c
 	f, err := readConfigFile(configPath())
 	if f == nil && err == nil {
 		f = settingsfile.Empty()
@@ -754,7 +754,7 @@ func (c *userCommand) remove() int {
 		fmt.Fprintln(c.stdout, "No users now: the wiki's password signs in, and "+usersFolder()+"/ is an ordinary folder.")
 	}
 	dir := userFolder(c.name)
-	if !isDir(filepath.Join(cfg.Data, dir)) {
+	if !isDir(filepath.Join(wk.cfg.Data, dir)) {
 		return 0
 	}
 	if last {

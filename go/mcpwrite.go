@@ -564,7 +564,7 @@ func deletePageTool(args jsonObj, base string, user asker) (string, error) {
 	}
 	pending := pendingNote(slug, kept)
 	out := "Deleted page " + slug + "."
-	if cfg.GitEnabled {
+	if wk.cfg.GitEnabled {
 		out += " It can be restored from Deleted Pages (git history)."
 	}
 	if len(linking) > 0 {
@@ -578,7 +578,7 @@ func deletePageTool(args jsonObj, base string, user asker) (string, error) {
 }
 
 func restorePage(args jsonObj, base string, user asker) (string, error) {
-	if !cfg.GitEnabled {
+	if !wk.cfg.GitEnabled {
 		return "", noGit()
 	}
 	raw, err := strArg(args, "slug", true)
@@ -627,7 +627,7 @@ const undoPageLines = 20
 // undoChangesTool: undo_changes, the browser's Undo on Changes
 // (undoChangesOp): the changes named by their versions undone together.
 func undoChangesTool(args jsonObj, base string, user asker) (string, error) {
-	if !cfg.GitEnabled {
+	if !wk.cfg.GitEnabled {
 		return "", noGit()
 	}
 	versions, err := listArg(args, "versions", "versions must be a list of versions, as history gives them",

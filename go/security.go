@@ -64,7 +64,7 @@ func hostAllowed(host string) bool {
 	if allowedHosts[name] || hosts[name] {
 		return true
 	}
-	if cfg.AllowRemote && len(hosts) == 0 {
+	if wk.cfg.AllowRemote && len(hosts) == 0 {
 		_, err := netip.ParseAddr(strings.TrimSuffix(strings.TrimPrefix(name, "["), "]"))
 		return err == nil || strings.HasSuffix(name, ".internal")
 	}

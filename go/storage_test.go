@@ -83,7 +83,7 @@ func TestUsageCountsWhatTheUserHas(t *testing.T) {
 		// Not the user's: git's history, Zonewiki's own folder.
 		".git/objects/pack/x.pack": 1000, ".zone/index/cache": 5000,
 	} {
-		p := filepath.Join(cfg.Data, filepath.FromSlash(name))
+		p := filepath.Join(wk.cfg.Data, filepath.FromSlash(name))
 		if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
 			t.Fatal(err)
 		}
@@ -96,7 +96,7 @@ func TestUsageCountsWhatTheUserHas(t *testing.T) {
 		t.Errorf("%d bytes, want %d", got, want)
 	}
 	// A figure a minute old at most, plus what was added since.
-	if err := os.WriteFile(filepath.Join(cfg.Data, "c.md"), make([]byte, 50), 0o666); err != nil {
+	if err := os.WriteFile(filepath.Join(wk.cfg.Data, "c.md"), make([]byte, 50), 0o666); err != nil {
 		t.Fatal(err)
 	}
 	added(50)
@@ -133,7 +133,7 @@ func TestCheckRoom(t *testing.T) {
 	s.StorageMax = 1000
 	// A file deleted on disk: a figure that says full is walked again, but
 	// not on every check.
-	if err := os.Remove(filepath.Join(cfg.Data, "index.md")); err != nil {
+	if err := os.Remove(filepath.Join(wk.cfg.Data, "index.md")); err != nil {
 		t.Fatal(err)
 	}
 	if err := checkRoom(101); err == nil {

@@ -19,10 +19,10 @@ func digestWiki(t *testing.T) (*fakeSMTP, time.Time) {
 		return "[user " + name + "]\npassword = " + hashPassword(name+"-pw") + "\nemail = " + name + "@example.org\n" + more
 	}
 	configWiki(t, "base-url = https://wiki.example.org\n"+user("alice", "")+user("bob", "")+user("vera", "role = viewer\n"))
-	cfg.GitEnabled = true
+	wk.cfg.GitEnabled = true
 	gitSetup()
 	smtp := startSMTP(t, false)
-	set(t, &cfg.Mail, smtp.config("none"))
+	set(t, &wk.cfg.Mail, smtp.config("none"))
 	y, m, d := time.Now().Date()
 	morning := time.Date(y, m, d, 7, 0, 0, 0, time.Local)
 	if time.Now().Before(morning) {
@@ -187,7 +187,7 @@ func TestTheMorningsMailIsForWhoSeesIt(t *testing.T) {
 
 func TestNoMorningsMailWithoutAMailServer(t *testing.T) {
 	_, morning := digestWiki(t)
-	set(t, &cfg.Mail, mailConfig{})
+	set(t, &wk.cfg.Mail, mailConfig{})
 	digestTaskBy(t, "alice", map[string]string{"title": "Call the bank", "due_date": isoDay(morning)})
 	sendDigests(wk, morning.Add(30*time.Minute))
 	if exists(digestPath()) {
@@ -252,7 +252,7 @@ func TestWhenToBeStarted(t *testing.T) {
 	if wakeFile(t) == "" {
 		t.Fatal("no file again")
 	}
-	set(t, &cfg.Mail, mailConfig{})
+	set(t, &wk.cfg.Mail, mailConfig{})
 	writeWake(wk, morning)
 	if got := wakeFile(t); got != "" {
 		t.Errorf("no mail set up: %q", got)

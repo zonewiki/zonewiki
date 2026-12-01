@@ -189,7 +189,7 @@ func groupLinks(rq *Req, s *Settings, user asker, groups []string) []groupLink {
 	for _, g := range groups {
 		who := s.groupMembers(g)
 		link := groupLink{Name: g, Count: len(who), Includes: s.Includes[g], Owners: s.Owners[g],
-			Folder: isDir(filepath.Join(cfg.Data, groupFolder(g))),
+			Folder: isDir(filepath.Join(wk.cfg.Data, groupFolder(g))),
 			Member: s.memberOf(user.Name, g), Manages: s.managesGroup(user.Name, g), Leaves: mayLeave(s, user, g)}
 		for _, name := range who {
 			if slices.Contains(s.Users[name].Groups, g) {
@@ -244,7 +244,7 @@ func knownGroups(s *Settings) []string {
 func strayGroupNames() []string {
 	var out []string
 	for _, p := range strayGroups() {
-		if g := strings.ToLower(path.Base(p)); groupNameRE.MatchString(g) && isDir(filepath.Join(cfg.Data, p)) {
+		if g := strings.ToLower(path.Base(p)); groupNameRE.MatchString(g) && isDir(filepath.Join(wk.cfg.Data, p)) {
 			out = append(out, g)
 		}
 	}
@@ -329,7 +329,7 @@ func groupNameUsed(s *Settings, name string) bool {
 	if s.isGroup(name) {
 		return true
 	}
-	entries, _ := os.ReadDir(filepath.Join(cfg.Data, groupsFolder()))
+	entries, _ := os.ReadDir(filepath.Join(wk.cfg.Data, groupsFolder()))
 	for _, e := range entries {
 		if strings.ToLower(e.Name()) == name {
 			return true
@@ -738,7 +738,7 @@ func groupRemoved(group, folder, pages string) string {
 		return ""
 	}
 	switch {
-	case folder != "" && folder == mdtext.ToSlug(folder) && placeOf(folder+"/page").shared() && isDir(filepath.Join(cfg.Data, filepath.FromSlash(folder))):
+	case folder != "" && folder == mdtext.ToSlug(folder) && placeOf(folder+"/page").shared() && isDir(filepath.Join(wk.cfg.Data, filepath.FromSlash(folder))):
 		return "Removed the group " + group + ": its pages are in " + folder + "/ now, for everyone who uses the wiki."
 	case pages == pagesDelete:
 		return "Removed the group " + group + ", and deleted its pages (they are in git still, on the host)."

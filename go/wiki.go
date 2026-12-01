@@ -453,6 +453,14 @@ type Wiki struct {
 	// (or another did): a test's wiki is put back only after them, since
 	// what a change does besides (tookSettings) reads cfg.
 	draining sync.WaitGroup
+
+	// The configuration (config.go).
+
+	// cfg: what is fixed for the process, from the environment (Config),
+	// among it Data, the wiki's folder. nil in a new wiki: it is set once,
+	// before the wiki answers anything (main, a command, a test's
+	// testWiki).
+	cfg *Config
 }
 
 // newWiki: a wiki that keeps nothing yet.

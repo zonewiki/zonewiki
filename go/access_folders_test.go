@@ -68,7 +68,7 @@ func TestTheTaskStoreKeepsEachOwnerWhereItDid(t *testing.T) {
 	testWiki(t, nil)
 	// What the store built itself when it was told the folders' names.
 	wasDir := func(owner string) string {
-		base := cfg.Data
+		base := wk.cfg.Data
 		if g, ok := strings.CutPrefix(owner, "@"); ok && g != "" {
 			base = filepath.Join(base, "groups", g)
 		} else if owner != "" {
@@ -168,7 +168,7 @@ func TestOthersFilesInAGroupsFolderAreSavedUnderItsName(t *testing.T) {
 		{"private/alice/a.md private/alice/notes/b.md", "Save 2 files in private/alice"},
 	} {
 		configWiki(t, "[user alice]\npassword = "+hashPassword("alice-pw")+"\ngroups = dev\n[user bob]\npassword = "+hashPassword("bob-pw")+"\n")
-		cfg.GitEnabled = true
+		wk.cfg.GitEnabled = true
 		gitSetup()
 		for _, rel := range strings.Fields(c.files) {
 			writeTestPage(t, rel)

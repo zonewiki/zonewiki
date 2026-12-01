@@ -30,7 +30,7 @@ const gitTimeout = 60 * time.Second
 type gitResult = gitrepo.Result
 
 // wikiRepo: the wiki as a git repository.
-func wikiRepo() gitrepo.Repo { return gitrepo.Repo{Dir: cfg.Data, Env: zoneEnv()} }
+func wikiRepo() gitrepo.Repo { return gitrepo.Repo{Dir: wk.cfg.Data, Env: zoneEnv()} }
 
 // zoneEnv: with the wiki's timezone set, git writes a commit's time and
 // reads "local" as that zone's (history's times, --date=format-local).
@@ -62,7 +62,7 @@ func runGitEnv(timeout time.Duration, input string, env []string, args ...string
 
 // wikiRel: a file's path relative to the wiki, with "/" (as git names it).
 func wikiRel(path string) (string, bool) {
-	rel, err := filepath.Rel(cfg.Data, path)
+	rel, err := filepath.Rel(wk.cfg.Data, path)
 	return filepath.ToSlash(rel), err == nil
 }
 
@@ -73,11 +73,11 @@ func wikiRel(path string) (string, bool) {
 // another repository that doesn't ignore it (outerRepo), so Zonewiki doesn't
 // start.
 func gitSetup() error {
-	if !cfg.GitEnabled {
+	if !wk.cfg.GitEnabled {
 		logf("git isn't installed (not on PATH): the wiki keeps no history, so no versions or undo")
 		return nil
 	}
-	if _, err := os.Stat(filepath.Join(cfg.Data, ".git")); err != nil {
+	if _, err := os.Stat(filepath.Join(wk.cfg.Data, ".git")); err != nil {
 		if err := wikiFolderError(); err != nil {
 			return err
 		}
@@ -87,8 +87,8 @@ func gitSetup() error {
 		}
 		setCommitter()
 		// Before the first add: .zone/ holds the session key.
-		excludeState(cfg.Data)
-		gitignore := filepath.Join(cfg.Data, ".gitignore")
+		excludeState(wk.cfg.Data)
+		gitignore := filepath.Join(wk.cfg.Data, ".gitignore")
 		if _, err := os.Stat(gitignore); err != nil {
 			if err := os.WriteFile(gitignore, nil, 0o666); err != nil {
 				logf("could not create %s: %v", gitignore, err)
@@ -102,10 +102,10 @@ func gitSetup() error {
 			}
 		}
 		if made {
-			logf("made %s a git repository: the wiki's history starts here, with its files as they are", cfg.Data)
+			logf("made %s a git repository: the wiki's history starts here, with its files as they are", wk.cfg.Data)
 		}
 	} else {
-		logf("found a git repository in %s: the wiki's history goes on from it", cfg.Data)
+		logf("found a git repository in %s: the wiki's history goes on from it", wk.cfg.Data)
 		if strings.TrimSpace(runGit("config", "user.name").Stdout) == "" {
 			setCommitter()
 		}
@@ -119,10 +119,10 @@ func gitSetup() error {
 // there, so a folder refused is left as it was; gitSetup asks it again
 // before it makes the repository.
 func wikiFolderError() error {
-	if !cfg.GitEnabled {
+	if !wk.cfg.GitEnabled {
 		return nil
 	}
-	if _, err := os.Stat(filepath.Join(cfg.Data, ".git")); err == nil {
+	if _, err := os.Stat(filepath.Join(wk.cfg.Data, ".git")); err == nil {
 		return nil // the wiki's repository already, wherever it lies
 	}
 	return outerRepo()
@@ -146,7 +146,7 @@ func outerRepo() error {
 	if real, err := filepath.EvalSymlinks(top); err == nil {
 		top = real
 	}
-	rel, err := filepath.Rel(top, cfg.Data)
+	rel, err := filepath.Rel(top, wk.cfg.Data)
 	if err != nil || rel == "." {
 		return nil
 	}
@@ -161,13 +161,13 @@ func outerRepo() error {
 	return fmt.Errorf("%s is inside the git repository %s, which doesn't ignore it. "+
 		"Zonewiki keeps the wiki's history in a repository of its own, which would hide the wiki's files from that one. "+
 		"Use a folder outside it, or add the folder to that repository's .gitignore (%s/), then start Zonewiki again.",
-		cfg.Data, top, filepath.ToSlash(rel))
+		wk.cfg.Data, top, filepath.ToSlash(rel))
 }
 
 // setGitRemote points origin at git-remote (the settings file): at start, and when the setting changes.
 func setGitRemote(wk *Wiki) {
 	remote := wk.current.Load().GitRemote
-	if remote == "" || !cfg.GitEnabled {
+	if remote == "" || !wk.cfg.GitEnabled {
 		return
 	}
 	args := []string{"remote", "add", "origin", remote}
@@ -224,7 +224,7 @@ func gitCommitQuiet(user, message string, paths ...string) error {
 // commitPaths: gitCommit; tells: who the commit's pages name anew is told
 // (tellMentions).
 func commitPaths(user, message string, tells bool, paths ...string) error {
-	if !cfg.GitEnabled {
+	if !wk.cfg.GitEnabled {
 		// No history: a write still counts as one (usage.go), by its paths.
 		var rels []string
 		for _, p := range paths {
@@ -361,7 +361,7 @@ func packSoon() {
 // packAtStart packs what an earlier run left loose, in the background, when
 // it is much: a few loose objects are no reason to pack at every start.
 func packAtStart() {
-	if !cfg.GitEnabled {
+	if !wk.cfg.GitEnabled {
 		return
 	}
 	wk.packing.Lock()
@@ -459,7 +459,7 @@ func excludeState(wiki string) { excludeFromGit(wiki, "/"+stateDirName+"/*") }
 // A wiki with such commits but no settings file lost its users (a clone
 // of its git remote, which holds no settings file): missingUsers.
 func usersInHistory() string {
-	if !cfg.GitEnabled || !isDir(filepath.Join(cfg.Data, ".git")) {
+	if !wk.cfg.GitEnabled || !isDir(filepath.Join(wk.cfg.Data, ".git")) {
 		return ""
 	}
 	return strings.TrimSpace(runGit("log", "-1", "--author=@zone>", "--format=%an").Stdout)
@@ -589,7 +589,7 @@ func moveFolder(user asker, folder, newFolder, message string) ([][2]string, []s
 			continue
 		}
 		newSlug := newFolder + p.Slug[len(folder):]
-		newPath := filepath.Join(cfg.Data, filepath.FromSlash(newSlug+".md"))
+		newPath := filepath.Join(wk.cfg.Data, filepath.FromSlash(newSlug+".md"))
 		err := os.MkdirAll(filepath.Dir(newPath), 0o777)
 		if err == nil {
 			err = os.Rename(p.Path, newPath)
@@ -612,10 +612,10 @@ func moveFolder(user asker, folder, newFolder, message string) ([][2]string, []s
 	changed, linkErr := rewriteMovedLinks(moved)
 	watchesMoved(user, moved, folder, newFolder, false)
 	for _, m := range moves {
-		touched = append(touched, shareUploads(m[0], m[1], filepath.Join(cfg.Data, filepath.FromSlash(m[1]+".md")))...)
+		touched = append(touched, shareUploads(m[0], m[1], filepath.Join(wk.cfg.Data, filepath.FromSlash(m[1]+".md")))...)
 	}
 	var dirs []string
-	_ = filepath.WalkDir(filepath.Join(cfg.Data, filepath.FromSlash(folder)), func(p string, d fs.DirEntry, err error) error {
+	_ = filepath.WalkDir(filepath.Join(wk.cfg.Data, filepath.FromSlash(folder)), func(p string, d fs.DirEntry, err error) error {
 		if err == nil && d.IsDir() {
 			dirs = append(dirs, p)
 		}
@@ -740,7 +740,7 @@ const followMost = 100
 // old name from the commit before. A creation that is no rename (a page
 // deleted and made again) goes on under the same name, as --follow does.
 func gitLog(path string, max int) []GitEntry {
-	if !cfg.GitEnabled {
+	if !wk.cfg.GitEnabled {
 		return nil
 	}
 	rel, ok := wikiRel(path)
@@ -874,7 +874,7 @@ type LogEntry struct {
 // a fixed batch would cost quadratic time on a long history where see
 // and keep take few commits).
 func gitLogAll(since string, paths []string, limit int, see func(path string) bool, keep func(LogEntry) bool) []LogEntry {
-	if !cfg.GitEnabled {
+	if !wk.cfg.GitEnabled {
 		return nil
 	}
 	batch := limit
@@ -1116,7 +1116,7 @@ func newestFirst(n int) map[string]int {
 // isUncommitted: the file differs from its last commit (or was never
 // committed): edits auto-saved by the editor, or made on disk.
 func isUncommitted(path string) bool {
-	if !cfg.GitEnabled {
+	if !wk.cfg.GitEnabled {
 		return false
 	}
 	rel, ok := wikiRel(path)
@@ -1165,7 +1165,7 @@ type GrepHit struct {
 func grepPages(user asker, pattern string, ignoreCase bool) ([]GrepHit, error) {
 	slugs := visibleSlugs(user)
 	var hits []GrepHit
-	if !cfg.GitEnabled {
+	if !wk.cfg.GitEnabled {
 		needle := pattern
 		if ignoreCase {
 			needle = strings.ToLower(pattern)
@@ -1312,7 +1312,7 @@ type UncommittedFile struct {
 // gitUncommittedFiles: -z, so paths come unquoted (a name with a space or
 // an umlaut). Only under the given paths (relative to the wiki), if any.
 func gitUncommittedFiles(under ...string) []UncommittedFile {
-	if !cfg.GitEnabled {
+	if !wk.cfg.GitEnabled {
 		return nil
 	}
 	args := []string{"status", "--porcelain", "-z", "--untracked-files=all"}
@@ -1335,7 +1335,7 @@ func gitUncommittedFiles(under ...string) []UncommittedFile {
 			continue
 		}
 		f := UncommittedFile{Filepath: fp, Title: fp}
-		if st, err := os.Stat(filepath.Join(cfg.Data, fp)); err == nil {
+		if st, err := os.Stat(filepath.Join(wk.cfg.Data, fp)); err == nil {
 			f.Mtime, f.Rel = st.ModTime().Format("2006-01-02"), relativeTime(st.ModTime())
 		}
 		files = append(files, f)
@@ -1417,7 +1417,7 @@ type DeletedPage struct {
 // listDeletedPages: the deleted pages (not on disk now), newest deletion
 // first.
 func listDeletedPages() []DeletedPage {
-	if !cfg.GitEnabled {
+	if !wk.cfg.GitEnabled {
 		return nil
 	}
 	head := strings.TrimSpace(runGit("rev-parse", "--verify", "-q", "HEAD").Stdout)
@@ -1426,8 +1426,8 @@ func listDeletedPages() []DeletedPage {
 	}
 	wk.deletions.Lock()
 	defer wk.deletions.Unlock()
-	if wk.deletions.wiki != cfg.Data {
-		wk.deletions.wiki, wk.deletions.head, wk.deletions.pages, wk.deletions.titles = cfg.Data, "", nil, nil
+	if wk.deletions.wiki != wk.cfg.Data {
+		wk.deletions.wiki, wk.deletions.head, wk.deletions.pages, wk.deletions.titles = wk.cfg.Data, "", nil, nil
 	}
 	if head != wk.deletions.head {
 		since := head
@@ -1551,7 +1551,7 @@ func deletionCommit(line string) (sha, parent, date string) {
 // lastDeletion: the commit before a page's latest deletion (which has its
 // last text) and the day it was deleted; ok false when git has none.
 func lastDeletion(slug string) (parent, date string, ok bool) {
-	if !cfg.GitEnabled {
+	if !wk.cfg.GitEnabled {
 		return "", "", false
 	}
 	r := runGit("log", "-1", "--format=%H\t%P\t%as", "--diff-filter=D", "--", slug+".md")
@@ -1653,7 +1653,7 @@ func versionIndex(entries []GitEntry, sha string) int {
 // versionPath: the file's path at a commit: before a rename it had another name.
 func versionPath(path string, entries []GitEntry, sha string) string {
 	if i := versionIndex(entries, sha); i >= 0 {
-		return filepath.Join(cfg.Data, filepath.FromSlash(entries[i].Path))
+		return filepath.Join(wk.cfg.Data, filepath.FromSlash(entries[i].Path))
 	}
 	return path
 }
@@ -1662,7 +1662,7 @@ func versionPath(path string, entries []GitEntry, sha string) string {
 func versionDiff(path string, entries []GitEntry, sha string) (string, bool) {
 	paths := []string{versionPath(path, entries, sha)}
 	if i := versionIndex(entries, sha); i >= 0 && i+1 < len(entries) {
-		paths = append(paths, filepath.Join(cfg.Data, filepath.FromSlash(entries[i+1].Path)))
+		paths = append(paths, filepath.Join(wk.cfg.Data, filepath.FromSlash(entries[i+1].Path)))
 	}
 	return gitDiff(sha, paths...)
 }

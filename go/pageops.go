@@ -110,7 +110,7 @@ func deletePageOp(user asker, slug, suffix string) (kept bool, err error) {
 // log; a deleted page comes back), what it held uncommitted committed
 // first. old: its text before, nil when it was deleted.
 func restorePageOp(user asker, slug, sha, suffix string) (old *string, kept bool, err error) {
-	if !cfg.GitEnabled {
+	if !wk.cfg.GitEnabled {
 		return nil, false, refuseAs(refusedNotFound, "There is no history: git isn't installed where Zonewiki runs.")
 	}
 	path := ""
@@ -1124,7 +1124,7 @@ func (u *undone) pages() []string { return append(slices.Clone(u.back), u.gone..
 // check, when given, is asked with the pages before anything is written
 // (the MCP tool's guides).
 func undoChangesOp(user asker, versions []string, suffix string, check func(slugs []string) error) (*undone, error) {
-	if !cfg.GitEnabled {
+	if !wk.cfg.GitEnabled {
 		return nil, refuseAs(refusedNotFound, "There is no history: git isn't installed where Zonewiki runs.")
 	}
 	if len(versions) == 0 || len(versions) > undoMost {
@@ -1212,7 +1212,7 @@ func undoChangesOp(user asker, versions []string, suffix string, check func(slug
 	}
 	history, dirty := undoLookups(shas, len(files))
 	for _, rel := range files {
-		slug, path := strings.TrimSuffix(rel, ".md"), filepath.Join(cfg.Data, rel)
+		slug, path := strings.TrimSuffix(rel, ".md"), filepath.Join(wk.cfg.Data, rel)
 		p, isUpload := uploads[rel]
 		if isUpload {
 			slug = rel // what the refusals name
@@ -1484,7 +1484,7 @@ func errOr(err, other error) error {
 func keepPendingPages(paths []string, what string) (int, error) {
 	pending := map[string]bool{}
 	for _, f := range gitUncommittedFiles() {
-		pending[filepath.Join(cfg.Data, f.Filepath)] = true
+		pending[filepath.Join(wk.cfg.Data, f.Filepath)] = true
 	}
 	// One commit per author, in the order they first come.
 	var authors []string

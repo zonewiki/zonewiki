@@ -45,20 +45,20 @@ const lastCommitFormat = "--format=\x1e%H\x1f%an\x1f%ct\x1f" + markFormat
 // this wiki), without waiting for it: a search starts it before it ranks,
 // so that the two overlap.
 func lastCommitsSoon(rq *Req) {
-	if !cfg.GitEnabled {
+	if !wk.cfg.GitEnabled {
 		return
 	}
 	lc := &wk.lastCommits
 	lc.RLock()
-	started := lc.wiki == cfg.Data && (lc.done != nil || lc.broken)
+	started := lc.wiki == wk.cfg.Data && (lc.done != nil || lc.broken)
 	lc.RUnlock()
 	if started {
 		return
 	}
 	lc.Lock()
 	defer lc.Unlock()
-	if lc.wiki != cfg.Data {
-		lc.wiki, lc.done, lc.broken = cfg.Data, nil, false
+	if lc.wiki != wk.cfg.Data {
+		lc.wiki, lc.done, lc.broken = wk.cfg.Data, nil, false
 	}
 	if lc.done == nil && !lc.broken {
 		startScan(rq.pageFiles())
@@ -70,7 +70,7 @@ func lastCommitsSoon(rq *Req) {
 // repository first; nil when they aren't known (no git, or the scan is not
 // done in time).
 func whoChanged(rq *Req) func(slug string, mtime time.Time) string {
-	if !cfg.GitEnabled || !lastCommitsNow(rq) {
+	if !wk.cfg.GitEnabled || !lastCommitsNow(rq) {
 		return nil
 	}
 	who := rq.who()
@@ -132,7 +132,7 @@ func lastCommitsNow(rq *Req) bool {
 	if done == nil || !waitUntil(done, deadline) {
 		return false
 	}
-	stamp, stamped := reflogStamp(cfg.Data)
+	stamp, stamped := reflogStamp(wk.cfg.Data)
 	lc.RLock()
 	head, moved, broken := lc.head, !stamped || stamp != lc.stamp, lc.broken
 	lc.RUnlock()
@@ -151,7 +151,7 @@ func lastCommitsNow(rq *Req) bool {
 		}
 	default:
 		lc.Lock()
-		if lc.wiki == cfg.Data && !lc.broken {
+		if lc.wiki == wk.cfg.Data && !lc.broken {
 			startScan(rq.pageFiles())
 		}
 		done, deadline = lc.done, lc.deadline
@@ -159,7 +159,7 @@ func lastCommitsNow(rq *Req) bool {
 		return waitUntil(done, deadline)
 	}
 	lc.Lock()
-	if lc.wiki == cfg.Data {
+	if lc.wiki == wk.cfg.Data {
 		lc.head, lc.stamp = now, stamp
 	}
 	lc.Unlock()
@@ -195,8 +195,8 @@ func startScan(pages []PageFile) {
 	for _, p := range pages {
 		want[p.Slug+".md"] = true
 	}
-	// The repository by its folder, not by cfg: a test's next wiki may be
-	// cfg's by the time the scan reads.
+	// The repository by its folder, not by the wiki served (wk.cfg): a
+	// test's next wiki may be served by the time the scan reads.
 	repo := wikiRepo()
 	go func(wk *Wiki) {
 		defer close(done)
@@ -279,7 +279,7 @@ func lastCommitsSince(head, now string) bool {
 	lc := &wk.lastCommits
 	lc.Lock()
 	defer lc.Unlock()
-	if lc.wiki != cfg.Data || lc.pages == nil {
+	if lc.wiki != wk.cfg.Data || lc.pages == nil {
 		return false
 	}
 	for name, c := range changes {

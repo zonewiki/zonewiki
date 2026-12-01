@@ -128,7 +128,7 @@ func usersPage(w http.ResponseWriter, r *http.Request) {
 			}
 			// A group this left empty keeps its folder, which no one sees then.
 			for _, p := range strayGroups() {
-				if g := path.Base(p); groupNameRE.MatchString(g) && isDir(filepath.Join(cfg.Data, p)) {
+				if g := path.Base(p); groupNameRE.MatchString(g) && isDir(filepath.Join(wk.cfg.Data, p)) {
 					done += " Nobody is in " + g + " now: its pages stay in the wiki, in " + p + "/, seen by no one."
 				}
 			}
@@ -141,7 +141,7 @@ func usersPage(w http.ResponseWriter, r *http.Request) {
 		}
 	} else if r.URL.Query().Get("done") == "remove" && userNameRE.MatchString(name) {
 		done = "Removed " + name + "."
-		if folder := userFolder(name); isDir(filepath.Join(cfg.Data, folder)) {
+		if folder := userFolder(name); isDir(filepath.Join(wk.cfg.Data, folder)) {
 			done += " Their private pages and tasks stay in the wiki, in " + folder + "/, seen by no one."
 		}
 	}
@@ -160,7 +160,7 @@ func showUsers(w http.ResponseWriter, r *http.Request, status int, done, refused
 // usersData: what the Users tab lists, the users and the open links.
 func usersData(r *http.Request) *usersView {
 	s, me := latestSettings(), userOf(r)
-	v := &usersView{Me: me.Name, Mail: cfg.Mail.on(), Roles: roles, Groups: groupChoices(s), Links: openLinks(), Tabs: adminTabs, Tab: "users",
+	v := &usersView{Me: me.Name, Mail: wk.cfg.Mail.on(), Roles: roles, Groups: groupChoices(s), Links: openLinks(), Tabs: adminTabs, Tab: "users",
 		Signup: signupOn(s), SignupRole: s.SignupRole, SignupDomains: s.SignupDomains, SignupApproval: s.SignupApproval,
 		BreadcrumbHTML: breadcrumb(newReq(r), []crumb{{"Admin", "/admin"}, {"Users", ""}}, "", false, "", "")}
 	v.Stray = strayPrivate()
@@ -170,7 +170,7 @@ func usersData(r *http.Request) *usersView {
 		row := userRow{Name: name, Role: u.Role, Email: u.Email, EmailPending: u.EmailPending, Groups: strings.Join(u.Groups, ", "), Token: u.MCPToken != "" || u.MCPReadToken != "",
 			Also:     strings.Join(slices.DeleteFunc(slices.Clone(u.In), func(g string) bool { return slices.Contains(u.Groups, g) }), ", "),
 			Disabled: u.Disabled, Pending: u.Pending, Shared: u.Shared,
-			Me: name == me.Name, Private: isDir(filepath.Join(cfg.Data, userFolder(name)))}
+			Me: name == me.Name, Private: isDir(filepath.Join(wk.cfg.Data, userFolder(name)))}
 		if !s.assignable(name) {
 			row.Tasks = assigned[name]
 		}

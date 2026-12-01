@@ -53,10 +53,10 @@ func TestUpdateReferences(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(got, []string{filepath.Join(cfg.Data, "referencer.md")}) {
+	if !reflect.DeepEqual(got, []string{filepath.Join(wk.cfg.Data, "referencer.md")}) {
 		t.Errorf("modified %q", got)
 	}
-	if b, _ := os.ReadFile(filepath.Join(cfg.Data, "referencer.md")); string(b) != "# Ref\n\n[[new-page]]\n" {
+	if b, _ := os.ReadFile(filepath.Join(wk.cfg.Data, "referencer.md")); string(b) != "# Ref\n\n[[new-page]]\n" {
 		t.Errorf("referencer %q", b)
 	}
 	if got, err := updateReferences("no-link", "elsewhere", ""); got != nil || err != nil {
@@ -68,7 +68,7 @@ func TestUpdateReferences(t *testing.T) {
 // doesn't stop the others, and the caller hears of it.
 func TestUpdateReferencesReportsWhatFailed(t *testing.T) {
 	testWiki(t, map[string]string{"old-page": "# Old\n", "referencer": "# Ref\n\n[[old-page]]\n"})
-	tasks := filepath.Join(cfg.Data, taskfiles.DirName, "tasks.json")
+	tasks := filepath.Join(wk.cfg.Data, taskfiles.DirName, "tasks.json")
 	if err := os.MkdirAll(filepath.Dir(tasks), 0o777); err != nil {
 		t.Fatal(err)
 	}
@@ -92,18 +92,18 @@ func TestUpdateReferencesReportsWhatFailed(t *testing.T) {
 func TestMoveFolderFailingMovesBack(t *testing.T) {
 	testWiki(t, map[string]string{"a/one": "# One\n", "a/two": "# Two\n"})
 	// b/two.md is a folder with something in it: the second rename fails.
-	if err := os.MkdirAll(filepath.Join(cfg.Data, "b", "two.md", "x"), 0o777); err != nil {
+	if err := os.MkdirAll(filepath.Join(wk.cfg.Data, "b", "two.md", "x"), 0o777); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := moveFolder(asUser(""), "a", "b", "Move a/ to b/"); err == nil {
 		t.Fatal("no error")
 	}
 	for _, slug := range []string{"a/one", "a/two"} {
-		if !exists(filepath.Join(cfg.Data, filepath.FromSlash(slug)+".md")) {
+		if !exists(filepath.Join(wk.cfg.Data, filepath.FromSlash(slug)+".md")) {
 			t.Errorf("%s isn't back", slug)
 		}
 	}
-	if exists(filepath.Join(cfg.Data, "b", "one.md")) {
+	if exists(filepath.Join(wk.cfg.Data, "b", "one.md")) {
 		t.Error("b/one.md stayed")
 	}
 }
@@ -192,7 +192,7 @@ func TestMarkdownLinksAreBacklinks(t *testing.T) {
 
 func pageText(t *testing.T, slug string) string {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join(cfg.Data, slug+".md"))
+	b, err := os.ReadFile(filepath.Join(wk.cfg.Data, slug+".md"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -322,7 +322,7 @@ func TestPageMetaForgetsPagesThatAreGone(t *testing.T) {
 	if got := findBacklinks("b"); len(got) != 2 || !cached("a") || !cached("c") {
 		t.Fatalf("backlinks %v, cached a %v c %v", got, cached("a"), cached("c"))
 	}
-	if err := os.Remove(filepath.Join(cfg.Data, "c.md")); err != nil {
+	if err := os.Remove(filepath.Join(wk.cfg.Data, "c.md")); err != nil {
 		t.Fatal(err)
 	}
 	*at = at.Add(2 * time.Minute) // a look at every page: at most once a minute
@@ -333,8 +333,8 @@ func TestPageMetaForgetsPagesThatAreGone(t *testing.T) {
 		t.Errorf("cached: c %v (gone), a %v (there)", cached("c"), cached("a"))
 	}
 	// Asked for by name: gone at once.
-	_ = os.Remove(filepath.Join(cfg.Data, "a.md"))
-	if title, _ := pageMeta(filepath.Join(cfg.Data, "a.md"), "a"); title != "A" || cached("a") {
+	_ = os.Remove(filepath.Join(wk.cfg.Data, "a.md"))
+	if title, _ := pageMeta(filepath.Join(wk.cfg.Data, "a.md"), "a"); title != "A" || cached("a") {
 		t.Errorf("a: title %q, cached %v", title, cached("a"))
 	}
 }

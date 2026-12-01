@@ -404,11 +404,11 @@ func TestOpenURL(t *testing.T) {
 	if got := openURL(ln, "https://wiki.example.org"); got != "https://wiki.example.org" {
 		t.Errorf("base-url: %q", got)
 	}
-	cfg.PortMapped = true
+	wk.cfg.PortMapped = true
 	if got := openURL(ln, ""); got != "" {
 		t.Errorf("behind compose: %q", got)
 	}
-	cfg.PortMapped = false
+	wk.cfg.PortMapped = false
 	sock, err := net.Listen("unix", filepath.Join(t.TempDir(), "z.sock"))
 	if err != nil {
 		t.Fatal(err)
@@ -418,7 +418,7 @@ func TestOpenURL(t *testing.T) {
 		t.Errorf("a socket: %q", got)
 	}
 	for bind, mapped := range map[string]bool{"": false, "127.0.0.1": true, "0.0.0.0": true} {
-		c, err := loadWiki(func(k string) string { return map[string]string{"ZONE_DATA": cfg.Data, "ZONE_BIND": bind}[k] })
+		c, err := loadWiki(func(k string) string { return map[string]string{"ZONE_DATA": wk.cfg.Data, "ZONE_BIND": bind}[k] })
 		if err != nil || c.PortMapped != mapped {
 			t.Errorf("ZONE_BIND=%s: %v %v", bind, c, err)
 		}

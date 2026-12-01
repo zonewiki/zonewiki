@@ -108,13 +108,13 @@ func exportMain(args []string, getenv func(string) string, stdout, stderr io.Wri
 	if err != nil {
 		return fail("%v", err)
 	}
-	cfg = c
-	if !cfg.GitEnabled {
+	wk.cfg = c
+	if !wk.cfg.GitEnabled {
 		return fail("git isn't installed (not on PATH), and an export is a copy of the wiki's git repository.")
 	}
-	if !isDir(filepath.Join(cfg.Data, ".git")) {
+	if !isDir(filepath.Join(wk.cfg.Data, ".git")) {
 		return fail("%s keeps no history (it is no git repository), so there is nothing to export but the folder: "+
-			"copy it, with Zonewiki stopped.", cfg.Data)
+			"copy it, with Zonewiki stopped.", wk.cfg.Data)
 	}
 	out, toStdout := *output, *output == "-"
 	if out == "" {
@@ -138,7 +138,7 @@ func exportMain(args []string, getenv func(string) string, stdout, stderr io.Wri
 	}
 	parent := *work
 	if parent == "" && toStdout {
-		parent = stateDirIn(cfg.Data)
+		parent = stateDirIn(wk.cfg.Data)
 		if err := os.MkdirAll(parent, 0o777); err != nil {
 			return fail("%v", err)
 		}
@@ -157,7 +157,7 @@ func exportMain(args []string, getenv func(string) string, stdout, stderr io.Wri
 	// are plain ones (a link in the history is a file that names its
 	// target), as an import's are.
 	clone := filepath.Join(tmp, wikiarchive.Top)
-	if r := transferGit(tmp, nil, "clone", "--quiet", "--no-local", "-c", "core.symlinks=false", cfg.Data, clone); r.Code != 0 {
+	if r := transferGit(tmp, nil, "clone", "--quiet", "--no-local", "-c", "core.symlinks=false", wk.cfg.Data, clone); r.Code != 0 {
 		return fail("the wiki's repository couldn't be copied: %s", strings.TrimSpace(r.Stderr))
 	}
 	// origin would name the folder the wiki was in.
@@ -256,7 +256,7 @@ func writeArchiveFile(path, dir string) (int64, error) {
 // an export, is without them. Read without taking git's locks, which a
 // running Zonewiki's commits need.
 func notInGit() []string {
-	r := transferGit(cfg.Data, []string{"GIT_OPTIONAL_LOCKS=0"}, "status", "--porcelain", "--untracked-files=all")
+	r := transferGit(wk.cfg.Data, []string{"GIT_OPTIONAL_LOCKS=0"}, "status", "--porcelain", "--untracked-files=all")
 	var names []string
 	for _, line := range strings.Split(r.Stdout, "\n") {
 		if len(line) > 3 {
@@ -324,8 +324,8 @@ func importMain(args []string, getenv func(string) string, stdin io.Reader, stdo
 	if err != nil {
 		return fail("%v", err)
 	}
-	cfg = c
-	if !cfg.GitEnabled {
+	wk.cfg = c
+	if !wk.cfg.GitEnabled {
 		return fail("git isn't installed (not on PATH), and an import reads the wiki's history with it.")
 	}
 	in := stdin
@@ -340,8 +340,8 @@ func importMain(args []string, getenv func(string) string, stdin io.Reader, stdo
 
 	// Only into an empty folder; one an import didn't finish in is emptied:
 	// all it holds is that import's.
-	stage := filepath.Join(cfg.Data, importDirName)
-	entries, err := os.ReadDir(cfg.Data)
+	stage := filepath.Join(wk.cfg.Data, importDirName)
+	entries, err := os.ReadDir(wk.cfg.Data)
 	if err != nil {
 		return fail("%v", err)
 	}
@@ -356,12 +356,12 @@ func importMain(args []string, getenv func(string) string, stdin io.Reader, stdo
 	}
 	if len(others) > 0 && !unfinished {
 		return fail("%s isn't empty (it holds %s). An import makes a whole wiki and never adds to one: "+
-			"empty the folder, or set ZONE_DATA to a new one.", cfg.Data, shownNames(others))
+			"empty the folder, or set ZONE_DATA to a new one.", wk.cfg.Data, shownNames(others))
 	}
 	if unfinished {
-		fmt.Fprintf(stderr, "zonewiki import: an import didn't finish in %s: starting over.\n", cfg.Data)
+		fmt.Fprintf(stderr, "zonewiki import: an import didn't finish in %s: starting over.\n", wk.cfg.Data)
 		for _, name := range append(others, importDirName) {
-			if err := os.RemoveAll(filepath.Join(cfg.Data, name)); err != nil {
+			if err := os.RemoveAll(filepath.Join(wk.cfg.Data, name)); err != nil {
 				return fail("%v", err)
 			}
 		}
@@ -502,7 +502,7 @@ func importMain(args []string, getenv func(string) string, stdin io.Reader, stdo
 		}
 	}
 	for _, name := range append(names, ".git") {
-		if err := os.Rename(filepath.Join(wiki, name), filepath.Join(cfg.Data, name)); err != nil {
+		if err := os.Rename(filepath.Join(wiki, name), filepath.Join(wk.cfg.Data, name)); err != nil {
 			return fail("%v. Run the import again.", err)
 		}
 	}
@@ -510,7 +510,7 @@ func importMain(args []string, getenv func(string) string, stdin io.Reader, stdo
 		return fail("%v. Run the import again.", err)
 	}
 
-	said := fmt.Sprintf("Imported the wiki into %s: %s", cfg.Data, counted(pages, "page", "pages"))
+	said := fmt.Sprintf("Imported the wiki into %s: %s", wk.cfg.Data, counted(pages, "page", "pages"))
 	if format > 0 {
 		said += fmt.Sprintf(", in format %d", format)
 	}
@@ -643,9 +643,9 @@ func countPages(dir string) int {
 // unfinishedImport: why Zonewiki doesn't start in a folder an import didn't
 // finish in: it holds part of a wiki.
 func unfinishedImport() error {
-	if _, err := os.Lstat(filepath.Join(cfg.Data, importDirName)); err != nil {
+	if _, err := os.Lstat(filepath.Join(wk.cfg.Data, importDirName)); err != nil {
 		return nil
 	}
 	return fmt.Errorf("an import didn't finish in %s (it holds %s/): the wiki there isn't whole. "+
-		"Run zonewiki import again, which starts over", cfg.Data, importDirName)
+		"Run zonewiki import again, which starts over", wk.cfg.Data, importDirName)
 }

@@ -312,7 +312,7 @@ var dayRE = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
 // since, assistant=1, via, outside=1, watched=1; n how many to show.
 func changesView(w http.ResponseWriter, r *http.Request) {
 	rq := newReq(r)
-	if !cfg.GitEnabled {
+	if !wk.cfg.GitEnabled {
 		http.NotFound(w, r)
 		return
 	}

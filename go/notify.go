@@ -48,7 +48,7 @@ func (s *Settings) mailChoices(user string) []string {
 // they turned it on.
 func mails(wk *Wiki, s *Settings, user, kind string) bool {
 	u := s.Users[user]
-	if !cfg.Mail.on() || u == nil || u.Email == "" {
+	if !wk.cfg.Mail.on() || u == nil || u.Email == "" {
 		return false
 	}
 	return slices.Contains(s.mailChoices(user), kind) && slices.Contains(watchesOf(wk, user).Mail, kind)
@@ -106,7 +106,7 @@ func taskMail(s *Settings, name, subject, intro string, t *Task, text, kindLine 
 	b.WriteString(mailFooter(s, kindLine))
 	to, body := s.Users[name].Email, b.String()
 	go func(wk *Wiki) {
-		if err := sendMail(wk, cfg.Mail, to, subject, body); err != nil {
+		if err := sendMail(wk, wk.cfg.Mail, to, subject, body); err != nil {
 			logf("mail to %s about a task: %v", name, err)
 		}
 	}(wk)
@@ -116,7 +116,7 @@ func taskMail(s *Settings, name, subject, intro string, t *Task, text, kindLine 
 // with @name (logMentions), those who turned that mail on.
 func tellMentioned(by string, t *Task, named []string, text ...string) {
 	s := settings()
-	if by == "" || s.Users == nil || !cfg.Mail.on() {
+	if by == "" || s.Users == nil || !wk.cfg.Mail.on() {
 		return
 	}
 	for _, name := range named {
@@ -133,7 +133,7 @@ func tellMentioned(by string, t *Task, named []string, text ...string) {
 // who it names.
 func tellComment(by string, t *Task, text string, named []string) {
 	s := settings()
-	if by == "" || s.Users == nil || !cfg.Mail.on() || t.Private() {
+	if by == "" || s.Users == nil || !wk.cfg.Mail.on() || t.Private() {
 		return
 	}
 	tellMentioned(by, t, named, text)
@@ -157,7 +157,7 @@ func tellComment(by string, t *Task, text string, named []string) {
 // task one takes oneself, or without users.
 func tellAssigned(by string, before assignedBefore, tasks ...*Task) {
 	s := settings()
-	if by == "" || s.Users == nil || !cfg.Mail.on() {
+	if by == "" || s.Users == nil || !wk.cfg.Mail.on() {
 		return
 	}
 	given := map[string][]*Task{}
@@ -182,7 +182,7 @@ func tellAssigned(by string, before assignedBefore, tasks ...*Task) {
 			subject = fmt.Sprintf("%s gave you %d tasks", by, n)
 		}
 		go func(wk *Wiki) {
-			if err := sendMail(wk, cfg.Mail, to, subject, body); err != nil {
+			if err := sendMail(wk, wk.cfg.Mail, to, subject, body); err != nil {
 				logf("mail to %s about assigned tasks: %v", name, err)
 			}
 		}(wk)

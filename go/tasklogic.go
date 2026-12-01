@@ -25,7 +25,7 @@ import (
 // of Zonewiki.
 func newTaskStore() *taskfiles.Store {
 	return &taskfiles.Store{
-		Root:        func() string { return cfg.Data },
+		Root:        func() string { return wk.cfg.Data },
 		Folder:      ownerFolder,
 		FolderOwner: folderOwner,
 		Users:       func() []string { return sortedKeys(settings().Users) },

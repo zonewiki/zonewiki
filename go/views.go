@@ -443,7 +443,7 @@ func page(w http.ResponseWriter, rq *Req, status int, name, title string, o shel
 	sh := &pageShell{
 		Title: title, Editor: o.editor, Wide: o.wide, ShowActions: !o.noActions && !o.editor,
 		BadgeInForm: o.badgeInForm, Sharing: rq.sharing, Semantic: semanticStatus(),
-		AppName: appName, Version: version, Build: cfg.Build, SourceURL: sourceURL, AllowRemote: cfg.AllowRemote,
+		AppName: appName, Version: version, Build: wk.cfg.Build, SourceURL: sourceURL, AllowRemote: wk.cfg.AllowRemote,
 		Locale: s.Locale, DateFormat: s.DateFormat,
 		// Only signed in: the login page has no one to sign out.
 		SignOut: s.authOn() && isSignedIn(rq.r), ChangePassword: mayChangePassword(rq), SetLogin: setLoginHref(), User: rq.user.Name, Users: s.Users != nil, Admin: s.isAdmin(rq.user.Name),
@@ -468,15 +468,15 @@ func page(w http.ResponseWriter, rq *Req, status int, name, title string, o shel
 	}
 	if sh.ShowActions {
 		sh.ModuleLinks = moduleLinks(rq)
-		sh.Changes = cfg.GitEnabled
+		sh.Changes = wk.cfg.GitEnabled
 		if sh.Updates = rq.hasUpdates(); sh.Updates {
 			sh.UpdatesNew, sh.UpdatesOpen = rq.updatesCount(), rq.r != nil && rq.r.URL.Path == updatesHref
 		}
-		sh.Watches = mayWatch(rq.user) && cfg.GitEnabled
+		sh.Watches = mayWatch(rq.user) && wk.cfg.GitEnabled
 	}
 	// The build's commit, shown in the corner: "abc1234 2026-09-26 12:00 +dirty".
-	if fields := strings.Fields(cfg.Build); cfg.Build != "unknown" && len(fields) > 0 {
-		sh.Commit, sh.Dirty = fields[0], strings.Contains(cfg.Build, "+dirty")
+	if fields := strings.Fields(wk.cfg.Build); wk.cfg.Build != "unknown" && len(fields) > 0 {
+		sh.Commit, sh.Dirty = fields[0], strings.Contains(wk.cfg.Build, "+dirty")
 	}
 	if data == nil {
 		data = &view{}
@@ -798,7 +798,7 @@ func buildDeleteDialog(slug, title string) template.HTML {
 	return macro("delete_dialog", struct {
 		Slug, Title string
 		Git         bool
-	}{slug, title, cfg.GitEnabled})
+	}{slug, title, wk.cfg.GitEnabled})
 }
 
 // pageMenu: what the page view's ⋯ menu and its dialogs need.
@@ -833,10 +833,10 @@ type pageMenuView struct {
 func pageMenu(rq *Req, slug, title, renameError, promoteError, appendError, renameName, renameAsk string) *pageMenuView {
 	// A visitor moves nothing: no Rename…, Delete… or Move to wiki….
 	visits := rq.who().Name == visitor
-	m := &pageMenuView{Slug: slug, Title: title, Git: cfg.GitEnabled, Quicknote: isQuicknote(slug) && !visits,
+	m := &pageMenuView{Slug: slug, Title: title, Git: wk.cfg.GitEnabled, Quicknote: isQuicknote(slug) && !visits,
 		Renamable: !isProtected(slug) && canWrite(rq.who(), slug) && !visits, RenameError: renameError,
 		RenameName: renameName, RenameAsk: renameAsk}
-	if m.Watches = mayWatch(rq.who()) && cfg.GitEnabled && !isQuicknote(slug); m.Watches {
+	if m.Watches = mayWatch(rq.who()) && wk.cfg.GitEnabled && !isQuicknote(slug); m.Watches {
 		w := watchesOf(wk, rq.who().Name)
 		_, m.Watching = w.Watch[slug]
 		m.WatchedBy = w.folderOf(slug)
@@ -911,7 +911,7 @@ type commitView struct{ Filepath, Title string }
 // long as neither the page's file nor the repository changed, so a view of a
 // page seen before starts no git.
 func lastChanged(slug, path, title string) (*changedView, *commitView) {
-	if !cfg.GitEnabled {
+	if !wk.cfg.GitEnabled {
 		return nil, nil
 	}
 	st, err := os.Stat(path)
@@ -991,12 +991,12 @@ func changeOf(slug, path string, st os.FileInfo) changeFacts {
 // reflog (a repository that keeps none, or a .git that is a file) nothing is
 // kept, and git is asked at every view, as before.
 func changeStamp(page os.FileInfo) (string, bool) {
-	log, err := os.Stat(filepath.Join(cfg.Data, ".git", "logs", "HEAD"))
+	log, err := os.Stat(filepath.Join(wk.cfg.Data, ".git", "logs", "HEAD"))
 	if err != nil {
 		return "", false
 	}
 	stamp := fmt.Sprintf("%d/%d %d/%d", page.ModTime().UnixNano(), page.Size(), log.ModTime().UnixNano(), log.Size())
-	if index, err := os.Stat(filepath.Join(cfg.Data, ".git", "index")); err == nil {
+	if index, err := os.Stat(filepath.Join(wk.cfg.Data, ".git", "index")); err == nil {
 		stamp += fmt.Sprintf(" %d/%d", index.ModTime().UnixNano(), index.Size())
 	}
 	return stamp, true

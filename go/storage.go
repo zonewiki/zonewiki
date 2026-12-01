@@ -100,14 +100,14 @@ func added(n int64) {
 }
 
 func walkUsage() int64 {
-	state := filepath.Base(stateDirIn(cfg.Data))
+	state := filepath.Base(stateDirIn(wk.cfg.Data))
 	var total int64
-	_ = filepath.WalkDir(cfg.Data, func(p string, d fs.DirEntry, err error) error {
+	_ = filepath.WalkDir(wk.cfg.Data, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return nil // gone meanwhile, or unreadable: not counted
 		}
 		if d.IsDir() {
-			if filepath.Dir(p) == filepath.Clean(cfg.Data) && (d.Name() == ".git" || d.Name() == state) {
+			if filepath.Dir(p) == filepath.Clean(wk.cfg.Data) && (d.Name() == ".git" || d.Name() == state) {
 				return filepath.SkipDir
 			}
 			return nil

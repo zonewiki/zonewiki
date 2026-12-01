@@ -43,14 +43,14 @@ const (
 // address, which the mail's link is on (never the address a request came
 // in on: a forged Host would send the link elsewhere).
 func signupOn(s *Settings) bool {
-	return cfg.Signup && cfg.Mail.on() && s.Users != nil && s.BaseURL != ""
+	return wk.cfg.Signup && wk.cfg.Mail.on() && s.Users != nil && s.BaseURL != ""
 }
 
 // signupOffReason: why sign-up is off though the deployment allows it,
 // for the log at start; "" if it isn't off for a reason in the settings.
 func signupOffReason(s *Settings) string {
 	switch {
-	case !cfg.Signup:
+	case !wk.cfg.Signup:
 		return ""
 	case s.Users == nil:
 		return "sign-up (ZONE_SIGNUP) is off: the wiki has no users. Add the first with: zonewiki user add NAME"
@@ -192,7 +192,7 @@ var errTooManySignups = errors.New("too many sign-up links open")
 func mailSignup(s *Settings, email string) error {
 	app := appName
 	if u := userWithEmail(s, email); u != nil {
-		return sendMail(wk, cfg.Mail, email, "Your account on "+app, fmt.Sprintf(
+		return sendMail(wk, wk.cfg.Mail, email, "Your account on "+app, fmt.Sprintf(
 			"Someone, maybe you, asked for an account on %s (%s) with this address.\n\n"+
 				"You have one already: your user name is %s. Sign in at %s/login\n\n"+
 				"If you forgot your password, ask an admin of the wiki for a new one.\n"+
@@ -216,7 +216,7 @@ func mailSignup(s *Settings, email string) error {
 	if err != nil {
 		return err
 	}
-	err = sendMail(wk, cfg.Mail, email, "Confirm your account on "+app, fmt.Sprintf(
+	err = sendMail(wk, wk.cfg.Mail, email, "Confirm your account on "+app, fmt.Sprintf(
 		"Someone, maybe you, asked for an account on %s (%s) with this address.\n\n"+
 			"To make it, open this link within 24 hours and choose your user name and password:\n\n%s\n\n"+
 			"If it wasn't you, you can ignore this mail: no account is made.\n",
@@ -249,11 +249,11 @@ func orList(items []string) string {
 // lists, and their comments to change. An admin may still give it again
 // (user add, an invite).
 func userNameHasHistory(name string) bool {
-	if wasRemoved(name) || exists(filepath.Join(cfg.Data, userFolder(name))) ||
+	if wasRemoved(name) || exists(filepath.Join(wk.cfg.Data, userFolder(name))) ||
 		exists(filepath.Join(leftDraftsDir(), name)) || exists(seenPath(name)) || exists(watchPath(name)) || namedInTasks(name) {
 		return true
 	}
-	if !cfg.GitEnabled {
+	if !wk.cfg.GitEnabled {
 		return false
 	}
 	return strings.TrimSpace(runGit("log", "-1", "--format=%H", "--", userFolder(name)).Stdout) != "" ||
@@ -326,7 +326,7 @@ func removedUsers() ([]string, error) {
 		err = json.Unmarshal(b, &names)
 	}
 	if err != nil {
-		return nil, fmt.Errorf("%s/removed-users: %w", filepath.Base(stateDirIn(cfg.Data)), err)
+		return nil, fmt.Errorf("%s/removed-users: %w", filepath.Base(stateDirIn(wk.cfg.Data)), err)
 	}
 	return names, nil
 }

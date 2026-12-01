@@ -306,7 +306,6 @@ func listed[V any](found map[string]V, line func(where string) string) string {
 // processState: today's state of the process, each "file.go name". A step
 // that makes one a field of Wiki (wiki.go) takes its line out.
 var processState = []string{
-	"config.go cfg",
 	"gitstore.go grepPerl",
 	"internal/encoder/workspace.go workspaces",
 	"internal/taskfiles/taskfiles.go changes",

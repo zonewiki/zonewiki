@@ -161,8 +161,8 @@ func main() {
 	if err != nil {
 		fatal(err)
 	}
-	cfg = c
-	cfg.Init = cfg.Init || *initWiki
+	wk.cfg = c
+	wk.cfg.Init = wk.cfg.Init || *initWiki
 	// Before Zonewiki writes anything in the wiki's folder (.zone/, _assets/):
 	// a folder it won't use is left as it was.
 	if err := wikiFolderError(); err != nil {
@@ -174,10 +174,10 @@ func main() {
 	if err := newWikiError(); err != nil {
 		fatal(err)
 	}
-	_ = os.Mkdir(cfg.Uploads, 0o777)
-	*addr = listenAddr(*addr, cfg.AllowRemote)
-	if !cfg.PortMapped && beyondLoopback(*addr) {
-		cfg.Published = true // started by hand on the network: a login first (needsSetup)
+	_ = os.Mkdir(wk.cfg.Uploads, 0o777)
+	*addr = listenAddr(*addr, wk.cfg.AllowRemote)
+	if !wk.cfg.PortMapped && beyondLoopback(*addr) {
+		wk.cfg.Published = true // started by hand on the network: a login first (needsSetup)
 	}
 	startSettings(s)
 	format, err := checkWikiFormat() // a wiki a newer Zonewiki wrote isn't touched (wikiformat.go)
@@ -197,17 +197,17 @@ func main() {
 	} else if signupOn(s) {
 		logf("sign-up is on: anyone%s can make an account at %s/signup, as %s", signupWho(s), s.BaseURL, s.SignupRole)
 	}
-	if cfg.Public != "" && s.Users[visitorAuthor] != nil {
+	if wk.cfg.Public != "" && s.Users[visitorAuthor] != nil {
 		logf("The user %q has the name a public wiki's visitors commit under (ZONE_PUBLIC): the history "+
 			"can't tell their changes from a visitor's. Give them another name.", visitorAuthor)
 	}
 	switch {
-	case cfg.Public != "" && s.Users == nil:
+	case wk.cfg.Public != "" && s.Users == nil:
 		logf("ZONE_PUBLIC=%s does nothing yet: a public wiki needs users, to tell its visitors from "+
-			"(zonewiki user add NAME). Until then the wiki is as its settings file says.", cfg.Public)
-	case cfg.Public == publicView:
+			"(zonewiki user add NAME). Until then the wiki is as its settings file says.", wk.cfg.Public)
+	case wk.cfg.Public == publicView:
 		logf("this wiki is public: anyone reads its shared pages without signing in (ZONE_PUBLIC=view)")
-	case cfg.Public == publicEdit:
+	case wk.cfg.Public == publicEdit:
 		logf("this wiki is public: anyone reads and edits its shared pages without signing in (ZONE_PUBLIC=edit)")
 	}
 	for _, p := range strayGroups() {
@@ -219,15 +219,15 @@ func main() {
 		logf("%s is in %s/ but no user's folder there: no one sees it (a removed user's?). "+
 			"Move it to a user's folder (%s/<name>/) or out of %s/.", p, usersFolder(), usersFolder(), usersFolder())
 	}
-	wk.sessionKey = secretKey(cfg.Data)
+	wk.sessionKey = secretKey(wk.cfg.Data)
 	if err := gitSetup(); err != nil {
 		fatal(err)
 	}
 	if err := missingUsers(); err != nil {
 		fatal(err)
 	}
-	excludeState(cfg.Data) // .zone/: the settings file, the secret key, the caches
-	noDeltaForUploads(cfg.Data)
+	excludeState(wk.cfg.Data) // .zone/: the settings file, the secret key, the caches
+	noDeltaForUploads(wk.cfg.Data)
 	ensureHomePage()
 	cleanLeftDrafts()
 	clearImports() // what waited when Zonewiki stopped (imports.go)
@@ -255,7 +255,7 @@ func main() {
 	if handedBeyondLoopback(ln) {
 		// A TCP socket Zonewiki was handed (--addr fd:3) that other devices
 		// reach: a login first, as with --addr beyond loopback (needsSetup).
-		cfg.Published = true
+		wk.cfg.Published = true
 		if needsSetup() {
 			logf("the socket Zonewiki was handed (%s) is open to other devices and the wiki has no login: Zonewiki asks for "+
 				"a password in the browser before it shows anything (/setup)", ln.Addr())
@@ -271,19 +271,19 @@ func main() {
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
-	started := fmt.Sprintf("Zonewiki %s (%s) listening on %s\n", version, cfg.Build, listenName(ln))
+	started := fmt.Sprintf("Zonewiki %s (%s) listening on %s\n", version, wk.cfg.Build, listenName(ln))
 	if u := openURL(ln, s.BaseURL); u != "" {
-		started += fmt.Sprintf("Open %s in a browser. The wiki is %s\n", u, cfg.Data)
+		started += fmt.Sprintf("Open %s in a browser. The wiki is %s\n", u, wk.cfg.Data)
 	}
 	fmt.Print(started) // one write: whoever reads the first line has the second
 	switch {
-	case cfg.IdleExit == 0:
+	case wk.cfg.IdleExit == 0:
 	case !handedSocket:
 		logf("ZONE_IDLE_EXIT is set, but Zonewiki opened its own socket (--addr %s): nothing would start it again, so it stays. "+
 			"It is for a Zonewiki that systemd starts on a socket it holds (--addr fd:3).", *addr)
 	default:
 		idle.last.Store(now().UnixNano())
-		go exitWhenIdle(wk, srv, cfg.IdleExit)
+		go exitWhenIdle(wk, srv, wk.cfg.IdleExit)
 	}
 	// One process: the task app's lock, the caches, the login throttle and the
 	// semantic-search worker live in its memory. At most 100 connections,
@@ -305,7 +305,7 @@ func openURL(ln net.Listener, baseURL string) string {
 		return baseURL
 	}
 	addr, ok := ln.Addr().(*net.TCPAddr)
-	if !ok || cfg.PortMapped {
+	if !ok || wk.cfg.PortMapped {
 		return ""
 	}
 	host := "localhost"
@@ -615,7 +615,7 @@ func health(client *http.Client, url string) int {
 // ensureHomePage gives a wiki without index.md (a new one) its home page,
 // committed: "/" opens it, and it can't be renamed or deleted.
 func ensureHomePage() {
-	path := filepath.Join(cfg.Data, "index.md")
+	path := filepath.Join(wk.cfg.Data, "index.md")
 	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
 		if os.WriteFile(path, []byte("# Home\n\n"), 0o666) == nil {
 			gitCommit("", "Create index", path)
@@ -634,7 +634,7 @@ func newHandler() http.Handler {
 	mux.HandleFunc("GET /setup", setupRoute)
 	mux.HandleFunc("POST /setup", setupRoute)
 	mux.HandleFunc("GET /api/version", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]string{"version": version, "build": cfg.Build})
+		writeJSON(w, http.StatusOK, map[string]string{"version": version, "build": wk.cfg.Build})
 	})
 	mux.HandleFunc("GET /api/health", apiHealth)
 	mux.HandleFunc("POST /api/upload", apiUpload)

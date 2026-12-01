@@ -175,7 +175,7 @@ func createTask(user asker, data jsonObj, message string) (*Task, error) {
 		if !uuid4RE.MatchString(id) {
 			return nil, refuse("id must be a new task's id as Zonewiki makes them (a version 4 UUID); leave it out")
 		}
-		_, err = os.Stat(filepath.Join(cfg.Data, filepath.FromSlash(taskFilesDir), id))
+		_, err = os.Stat(filepath.Join(wk.cfg.Data, filepath.FromSlash(taskFilesDir), id))
 		if wk.taskFiles.IDsLocked()[id] || err == nil && !seesTaskFiles(user, id) {
 			return nil, refuseAs(refusedExists, "There is a task with this id already")
 		}
@@ -1476,7 +1476,7 @@ func tasksOfCommit(sha string, files []fileChange) (map[string]*taskUndo, error)
 	before, after := map[string]*Task{}, map[string]*Task{}
 	read := func(rev, rel string, into map[string]*Task) error {
 		owner, _ := wk.taskFiles.FileOwner(rel)
-		text, ok := gitShow(rev, filepath.Join(cfg.Data, rel))
+		text, ok := gitShow(rev, filepath.Join(wk.cfg.Data, rel))
 		if !ok {
 			return refuseAs(refusedConflict, "Change "+runePrefix(sha, 7)+": its tasks can't be read from the history.")
 		}
