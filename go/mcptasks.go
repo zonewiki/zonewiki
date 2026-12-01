@@ -107,8 +107,13 @@ func (wk *Wiki) mcpTaskText(t *Task, base string, user asker) string {
 	if notes := strings.TrimSpace(t.Description); notes != "" {
 		text += "\n\n" + notes
 	}
-	// Comments: the user's comments (markdown), oldest first, each with its time
-	// (and with users, who wrote it).
+	return text + taskCommentsText(t)
+}
+
+// taskCommentsText: the part of mcpTaskText under its notes: the task's
+// comments (markdown), oldest first, each with its time (and with users,
+// who wrote it); "" for none.
+func taskCommentsText(t *Task) string {
 	var comments []string
 	for _, c := range t.Comments {
 		if c.Text != "" {
@@ -120,10 +125,10 @@ func (wk *Wiki) mcpTaskText(t *Task, base string, user asker) string {
 			comments = append(comments, "- "+at+": "+strings.ReplaceAll(c.Text, "\n", "\n  "))
 		}
 	}
-	if len(comments) > 0 {
-		text += "\n\nComments:\n" + strings.Join(comments, "\n")
+	if len(comments) == 0 {
+		return ""
 	}
-	return text
+	return "\n\nComments:\n" + strings.Join(comments, "\n")
 }
 
 // mcpTaskRefs: for read_page, what each [[task:…]] on the page stands for,
@@ -202,151 +207,200 @@ func (wk *Wiki) mcpLinkedTasks(slug, content, base string, user asker) string {
 	return "\n\n---\nOpen tasks that link to this page (points raised on it, not settled yet):\n" + strings.Join(lines, "\n")
 }
 
+// taskSearch: what search_tasks was asked for, read and checked
+// (taskSearchAsked).
+type taskSearch struct {
+	q        *textsearch.Query
+	want     map[string]bool // the tags, lowercase, each a task must have
+	assignee string
+	scope    string // the list's ref, inboxRef for the Inbox, "" for all
+	status   string // open, closed or all
+	updated  bool   // only the tasks with news for the user (status all)
+	limit    int
+	order    string // deadline or manual
+	lists    map[string]ListInfo
+}
+
 func (wk *Wiki) searchTasks(args jsonObj, base string, user asker) (string, error) {
+	s, err := wk.taskSearchAsked(args, user)
+	if err != nil {
+		return "", err
+	}
+	docs := wk.matchingTasks(s, user)
+	if strings.TrimSpace(s.q.Text) != "" {
+		docs = wk.rankTasks(s.q, docs, user)
+	} else {
+		docs = wk.sortTasks(s, docs, user)
+	}
+	return wk.taskSearchText(docs, s.limit, base, user), nil
+}
+
+// taskSearchAsked: search_tasks' arguments, checked in the order an
+// assistant is told of them.
+func (wk *Wiki) taskSearchAsked(args jsonObj, user asker) (*taskSearch, error) {
 	query, err1 := strArg(args, "query", false)
 	tag, err2 := strArg(args, "tag", false)
 	assignee, err3 := strArg(args, "assignee", false)
 	list, err4 := strArg(args, "list", false)
 	if err1 != nil || err2 != nil || err3 != nil || err4 != nil {
-		return "", toolErr("query, tag, list and assignee must be strings")
+		return nil, toolErr("query, tag, list and assignee must be strings")
 	}
 	if _, err := queryArg(args, false); err != nil {
-		return "", err
+		return nil, err
 	}
-	lists := wk.taskLists(user)
-	scope := ""
+	s := &taskSearch{assignee: assignee, lists: wk.taskLists(user)}
 	if list = cleanList(strings.TrimLeft(strings.TrimSpace(list), "#")); list != "" {
-		if l, ok := resolveList(list, lists); ok {
-			scope = l.Ref
-		} else if isInbox(list, lists) {
-			scope = inboxRef // list "inbox" (or "none"): the Inbox, the tasks in no list
+		if l, ok := resolveList(list, s.lists); ok {
+			s.scope = l.Ref
+		} else if isInbox(list, s.lists) {
+			s.scope = inboxRef // list "inbox" (or "none"): the Inbox, the tasks in no list
 		} else {
-			return "", toolErr("No list #" + list + " (list_tags shows the lists)")
+			return nil, toolErr("No list #" + list + " (list_tags shows the lists)")
 		}
 	}
 	if assignee != "" && wk.settings().Users == nil {
-		return "", toolErr("This wiki has no users, so its tasks have no assignees")
+		return nil, toolErr("This wiki has no users, so its tasks have no assignees")
 	}
-	status := "open"
+	s.status = "open"
 	if args.Has("status") {
-		status, _ = jsonobj.As[string](args["status"])
+		s.status, _ = jsonobj.As[string](args["status"])
 	}
 	// updated: the tasks with news for the user (newsFor), open or closed.
-	updated := status == "updated"
-	if updated {
-		status = "all"
+	s.updated = s.status == "updated"
+	if s.updated {
+		s.status = "all"
 	}
-	if status != "open" && status != "closed" && status != "all" {
-		return "", toolErr("status must be open, closed, all or updated")
+	if s.status != "open" && s.status != "closed" && s.status != "all" {
+		return nil, toolErr("status must be open, closed, all or updated")
 	}
 	limit, err := mcpInt(args, "limit", 50, 200)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	order := "deadline"
+	s.limit = limit
+	s.order = "deadline"
 	if args.Has("order") {
-		order, _ = jsonobj.As[string](args["order"])
+		s.order, _ = jsonobj.As[string](args["order"])
 	}
-	if order != "deadline" && order != "manual" {
-		return "", toolErr("order must be deadline or manual")
+	if s.order != "deadline" && s.order != "manual" {
+		return nil, toolErr("order must be deadline or manual")
 	}
-	want := map[string]bool{}
+	s.want = map[string]bool{}
 	for _, t := range strings.Split(tag, ",") {
 		if t = strings.ToLower(strings.TrimLeft(strings.TrimSpace(t), "#")); t != "" {
-			want[t] = true
+			s.want[t] = true
 		}
 	}
-	q := textsearch.ParseQuery(query)
+	s.q = textsearch.ParseQuery(query)
+	return s, nil
+}
+
+// matchingTasks: the tasks user sees that s matches, as the wiki's search
+// documents, in their order there.
+func (wk *Wiki) matchingTasks(s *taskSearch, user asker) []*SearchDoc {
+	q := s.q
 	// updated: the tasks the user's Tasks links count (updatesFor): of the
 	// open ones and those closed this month or last. A doc keeps a task's
 	// record, not its history, so they are asked for by id.
 	news := map[string]bool{}
-	if updated {
+	if s.updated {
 		for _, t := range wk.updatesFor(user, wk.taskFiles.Open(user), wk.recentUpdates(user)) {
 			news[t.ID] = true
 		}
 	}
 	var docs []*SearchDoc
 	for _, d := range wk.taskSearchDocs() {
-		if !wk.canSeeTask(user, d.Task) || status != "all" && (status == "open") != d.Task.IsOpen() || updated && !news[d.taskID()] {
+		if !wk.canSeeTask(user, d.Task) || s.status != "all" && (s.status == "open") != d.Task.IsOpen() || s.updated && !news[d.taskID()] {
 			continue
 		}
 		have := taskTagsLower(d.Task)
 		all := true
-		for w := range want {
+		for w := range s.want {
 			all = all && have[w]
 		}
-		if all && inScope(d.Task, scope, lists) && wk.assigneeParamMatches(d.Task, assignee, user) && (!q.HasFilters() || wk.acceptsWhere(q, d) && q.Accepts(d.text(wk), d.Tags, d.date(wk)) && !q.HoldsExcluded(d.tokens(wk))) {
+		if all && inScope(d.Task, s.scope, s.lists) && wk.assigneeParamMatches(d.Task, s.assignee, user) && (!q.HasFilters() || wk.acceptsWhere(q, d) && q.Accepts(d.text(wk), d.Tags, d.date(wk)) && !q.HoldsExcluded(d.tokens(wk))) {
 			docs = append(docs, d)
 		}
 	}
-	if strings.TrimSpace(q.Text) != "" {
-		// Ranked by the wiki's search index, among these tasks: it has
-		// every task's words in its file, so none is read to rank them.
-		x := wk.searchIndex(&Req{user: user})
-		among := make(map[*SearchDoc]bool, len(docs))
-		for _, d := range docs {
-			among[d] = true
-		}
-		ranked := x.searchWhere(q.Text, max(len(docs), 1), func(d *SearchDoc) bool { return among[d] })
-		if wk.semantic != nil {
-			wk.semantic.poke()
-			byID := map[string]*SearchDoc{}
-			for _, d := range docs {
-				byID[d.taskID()] = d
-			}
-			ranked = wk.hybrid(ranked, bySimilarity(wk.taskHits(q.Text, byID, max(len(byID), 1))), q, x)
-		}
-		docs = ranked
-	} else {
-		var open, done []*SearchDoc
-		for _, d := range docs {
-			if d.Task.IsOpen() {
-				open = append(open, d)
-			} else {
-				done = append(done, d)
-			}
-		}
-		or9 := func(s string) string { return firstNonEmpty(s, "9999") }
-		if order == "manual" {
-			// My tasks has the user's own order, across lists (mineOrder):
-			// its tasks first, as that view shows them (one not yet placed
-			// there on top; update_task's position with mine moves them);
-			// then the rest by the lists' order. One list's tasks are in its
-			// order, as its view shows them (update_task's position).
-			own := map[string]int{}
-			if scope == "" {
-				for i, id := range wk.mineOrder(user) {
-					own[id] = i + 1
-				}
-			}
-			sort.SliceStable(open, func(i, j int) bool {
-				a, b := open[i].Task, open[j].Task
-				if x, y := own[a.ID], own[b.ID]; x != 0 || y != 0 {
-					return x != 0 && (y == 0 || x < y)
-				}
-				return manualBefore(a, b)
-			})
-		} else {
-			sort.SliceStable(open, func(i, j int) bool {
-				a, b := open[i].Task, open[j].Task
-				if x, y := or9(a.DueDate), or9(b.DueDate); x != y {
-					return x < y
-				}
-				if x, y := or9(a.StartDate), or9(b.StartDate); x != y {
-					return x < y
-				}
-				return strings.ToLower(a.Title) < strings.ToLower(b.Title)
-			})
-		}
-		sort.SliceStable(done, func(i, j int) bool {
-			return done[i].Task.ClosedAt > done[j].Task.ClosedAt
-		})
-		docs = append(open, done...)
+	return docs
+}
+
+// rankTasks: docs ranked by the wiki's search index for q's words, among
+// these tasks: it has every task's words in its file, so none is read to
+// rank them.
+func (wk *Wiki) rankTasks(q *textsearch.Query, docs []*SearchDoc, user asker) []*SearchDoc {
+	x := wk.searchIndex(&Req{user: user})
+	among := make(map[*SearchDoc]bool, len(docs))
+	for _, d := range docs {
+		among[d] = true
 	}
+	ranked := x.searchWhere(q.Text, max(len(docs), 1), func(d *SearchDoc) bool { return among[d] })
+	if wk.semantic != nil {
+		wk.semantic.poke()
+		byID := map[string]*SearchDoc{}
+		for _, d := range docs {
+			byID[d.taskID()] = d
+		}
+		ranked = wk.hybrid(ranked, bySimilarity(wk.taskHits(q.Text, byID, max(len(byID), 1))), q, x)
+	}
+	return ranked
+}
+
+// sortTasks: docs without words to rank them by: the open ones in s's
+// order, then the closed ones, the last closed first.
+func (wk *Wiki) sortTasks(s *taskSearch, docs []*SearchDoc, user asker) []*SearchDoc {
+	var open, done []*SearchDoc
+	for _, d := range docs {
+		if d.Task.IsOpen() {
+			open = append(open, d)
+		} else {
+			done = append(done, d)
+		}
+	}
+	or9 := func(s string) string { return firstNonEmpty(s, "9999") }
+	if s.order == "manual" {
+		// My tasks has the user's own order, across lists (mineOrder):
+		// its tasks first, as that view shows them (one not yet placed
+		// there on top; update_task's position with mine moves them);
+		// then the rest by the lists' order. One list's tasks are in its
+		// order, as its view shows them (update_task's position).
+		own := map[string]int{}
+		if s.scope == "" {
+			for i, id := range wk.mineOrder(user) {
+				own[id] = i + 1
+			}
+		}
+		sort.SliceStable(open, func(i, j int) bool {
+			a, b := open[i].Task, open[j].Task
+			if x, y := own[a.ID], own[b.ID]; x != 0 || y != 0 {
+				return x != 0 && (y == 0 || x < y)
+			}
+			return manualBefore(a, b)
+		})
+	} else {
+		sort.SliceStable(open, func(i, j int) bool {
+			a, b := open[i].Task, open[j].Task
+			if x, y := or9(a.DueDate), or9(b.DueDate); x != y {
+				return x < y
+			}
+			if x, y := or9(a.StartDate), or9(b.StartDate); x != y {
+				return x < y
+			}
+			return strings.ToLower(a.Title) < strings.ToLower(b.Title)
+		})
+	}
+	sort.SliceStable(done, func(i, j int) bool {
+		return done[i].Task.ClosedAt > done[j].Task.ClosedAt
+	})
+	return append(open, done...)
+}
+
+// taskSearchText: search_tasks' answer: today, how many tasks match, and
+// the first limit of them.
+func (wk *Wiki) taskSearchText(docs []*SearchDoc, limit int, base string, user asker) string {
 	day := isoDay(wk.today())
 	if len(docs) == 0 {
-		return "Today is " + day + ". No matching tasks.", nil
+		return "Today is " + day + ". No matching tasks."
 	}
 	count := fmt.Sprintf("%d matching tasks", len(docs))
 	if len(docs) > limit {
@@ -356,7 +410,7 @@ func (wk *Wiki) searchTasks(args jsonObj, base string, user asker) (string, erro
 	for _, d := range docs[:min(limit, len(docs))] {
 		body = append(body, wk.mcpTaskText(d.wholeTask(), base, user))
 	}
-	return "Today is " + day + ". " + count + ":\n\n" + strings.Join(body, "\n\n---\n\n"), nil
+	return "Today is " + day + ". " + count + ":\n\n" + strings.Join(body, "\n\n---\n\n")
 }
 
 // manualBefore: a comes before b in search_tasks' manual order, where the
@@ -498,50 +552,69 @@ func (wk *Wiki) taskFields(args jsonObj, task *Task) (jsonObj, error) {
 		data["tags"] = args["tags"]
 	}
 	if task != nil && (args.Has("add_tags") || args.Has("remove_tags")) {
-		tags := append([]string{}, task.Tags...)
-		if data.Has("tags") {
-			tags = jsonobj.TextList(data["tags"])
-		}
-		add, err := tagListArg(args, "add_tags")
-		if err != nil {
+		if err := retagField(args, task, data); err != nil {
 			return nil, err
 		}
-		remove, err := tagListArg(args, "remove_tags")
-		if err != nil {
-			return nil, err
-		}
-		data.Set("tags", retag(tags, add, remove))
 	}
 	if args.Has("repeat") || args.Has("repeat_every") || args.Has("repeat_from") {
-		repeat, interval, from := "none", json.RawMessage("1"), "due"
-		if task != nil && task.Recurrence != nil {
-			repeat, from = task.Recurrence.Type, task.Recurrence.From
-			interval = json.RawMessage(strconv.Itoa(task.Recurrence.Interval))
+		if err := repeatFields(args, task, data); err != nil {
+			return nil, err
 		}
-		if args.Has("repeat") {
-			repeat, _ = jsonobj.As[string](args["repeat"])
-		}
-		switch repeat {
-		case "daily", "weekly", "monthly", "yearly":
-			data.Set("rec_type", repeat)
-		case "none":
-			data.Set("rec_type", nil)
-		default:
-			return nil, toolErr("repeat must be daily, weekly, monthly, yearly or none")
-		}
-		if args.Has("repeat_every") {
-			interval = args["repeat_every"]
-		}
-		data["rec_interval"] = interval
-		if args.Has("repeat_from") {
-			from, _ = jsonobj.As[string](args["repeat_from"])
-		}
-		if from != "due" && from != "completion" {
-			return nil, toolErr("repeat_from must be due or completion")
-		}
-		data.Set("rec_from", from)
 	}
 	return data, nil
+}
+
+// retagField: the task's tags with add_tags added and remove_tags taken
+// off, into data; of the tags given in data if there are, else of task's.
+func retagField(args jsonObj, task *Task, data jsonObj) error {
+	tags := append([]string{}, task.Tags...)
+	if data.Has("tags") {
+		tags = jsonobj.TextList(data["tags"])
+	}
+	add, err := tagListArg(args, "add_tags")
+	if err != nil {
+		return err
+	}
+	remove, err := tagListArg(args, "remove_tags")
+	if err != nil {
+		return err
+	}
+	data.Set("tags", retag(tags, add, remove))
+	return nil
+}
+
+// repeatFields: repeat, repeat_every and repeat_from as the tasks API's
+// rec_type, rec_interval and rec_from, into data; what isn't given is
+// task's (when updating one that repeats), else none, every 1, from due.
+func repeatFields(args jsonObj, task *Task, data jsonObj) error {
+	repeat, interval, from := "none", json.RawMessage("1"), "due"
+	if task != nil && task.Recurrence != nil {
+		repeat, from = task.Recurrence.Type, task.Recurrence.From
+		interval = json.RawMessage(strconv.Itoa(task.Recurrence.Interval))
+	}
+	if args.Has("repeat") {
+		repeat, _ = jsonobj.As[string](args["repeat"])
+	}
+	switch repeat {
+	case "daily", "weekly", "monthly", "yearly":
+		data.Set("rec_type", repeat)
+	case "none":
+		data.Set("rec_type", nil)
+	default:
+		return toolErr("repeat must be daily, weekly, monthly, yearly or none")
+	}
+	if args.Has("repeat_every") {
+		interval = args["repeat_every"]
+	}
+	data["rec_interval"] = interval
+	if args.Has("repeat_from") {
+		from, _ = jsonobj.As[string](args["repeat_from"])
+	}
+	if from != "due" && from != "completion" {
+		return toolErr("repeat_from must be due or completion")
+	}
+	data.Set("rec_from", from)
+	return nil
 }
 
 // The tasks closest to a new one whose tags are suggested, and how many.
@@ -809,96 +882,132 @@ func (wk *Wiki) updateTaskTool(args jsonObj, base string, user asker) (string, e
 		}
 		return wk.tasksBatchTool(args, user)
 	}
+	u, err := wk.taskUpdateAsked(args, user)
+	if err != nil {
+		return "", err
+	}
+	task, err := wk.applyTaskUpdate(u, user)
+	if err != nil {
+		return "", err
+	}
+	return wk.taskUpdateText(u, task, base, user), nil
+}
+
+// taskUpdate: what update_task with id was asked for, read and checked
+// (taskUpdateAsked).
+type taskUpdate struct {
+	task    *Task
+	status  string  // as given, "" for none
+	comment *string // nil for none
+	data    jsonObj // the tasks API's fields, the status's among them
+	pos     *orderPos
+	mine    bool // pos is in the user's own order of My tasks
+	suffix  string
+}
+
+// taskUpdateAsked: update_task's arguments for one task, checked in the
+// order an assistant is told of them; the task is one the user sees.
+func (wk *Wiki) taskUpdateAsked(args jsonObj, user asker) (*taskUpdate, error) {
 	raw, err := strArg(args, "id", true)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	task, err := wk.findTask(raw, user)
-	if err != nil {
-		return "", err
+	u := &taskUpdate{}
+	if u.task, err = wk.findTask(raw, user); err != nil {
+		return nil, err
 	}
-	status, _ := jsonobj.As[string](args["status"])
-	var comment *string
+	u.status, _ = jsonobj.As[string](args["status"])
 	if args.Has("comment") {
 		c, err := strArg(args, "comment", true)
 		if err != nil {
-			return "", err
+			return nil, err
 		}
-		comment = &c
+		u.comment = &c
 	}
-	data, err := wk.taskFields(args, task)
-	if err != nil {
-		return "", err
+	if u.data, err = wk.taskFields(args, u.task); err != nil {
+		return nil, err
 	}
 	if args.Has("status") {
-		f, ok := taskStatusFields[status]
+		f, ok := taskStatusFields[u.status]
 		if !ok {
-			return "", toolErr("status must be open, done, wont_do or skip (a task can't be deleted: wont_do closes it undone)")
+			return nil, toolErr("status must be open, done, wont_do or skip (a task can't be deleted: wont_do closes it undone)")
 		}
-		data.Set(f.field, f.value)
+		u.data.Set(f.field, f.value)
 	}
-	pos, err := wk.positionArg(args, user)
-	if err != nil {
-		return "", err
+	if u.pos, err = wk.positionArg(args, user); err != nil {
+		return nil, err
 	}
-	mine, err := mineArg(args, pos)
-	if err != nil {
-		return "", err
+	if u.mine, err = mineArg(args, u.pos); err != nil {
+		return nil, err
 	}
-	if len(data) == 0 && comment == nil && pos == nil {
-		return "", toolErr("Nothing to change: give the fields to set, a status, a comment or a position")
+	if len(u.data) == 0 && u.comment == nil && u.pos == nil {
+		return nil, toolErr("Nothing to change: give the fields to set, a status, a comment or a position")
 	}
-	suffix, err := msgSuffix(args)
-	if err != nil {
-		return "", err
+	if u.suffix, err = msgSuffix(args); err != nil {
+		return nil, err
 	}
+	return u, nil
+}
+
+// applyTaskUpdate: u written, each write in its commit; the task as it is
+// after them.
+func (wk *Wiki) applyTaskUpdate(u *taskUpdate, user asker) (*Task, error) {
+	task, data, pos := u.task, u.data, u.pos
+	var err error
 	// A position goes with the fields, in their commit; alone it is a move
 	// in the manual order, as a drop in a list's view is. One in My tasks'
 	// order is the user's own, kept apart from the tasks: its own commit.
 	switch {
 	case len(data) > 0:
-		if pos != nil && !mine {
+		if pos != nil && !u.mine {
 			data.Set("position", pos.field())
 		}
-		if task, err = wk.updateTask(user, task.ID, data, suffix); err != nil {
-			return "", err
+		if task, err = wk.updateTask(user, task.ID, data, u.suffix); err != nil {
+			return nil, err
 		}
-	case pos != nil && !mine:
-		moved, err := wk.reorderTasks(user, []string{task.ID}, *pos, "Reorder tasks"+suffix)
+	case pos != nil && !u.mine:
+		moved, err := wk.reorderTasks(user, []string{task.ID}, *pos, "Reorder tasks"+u.suffix)
 		if err != nil {
-			return "", err
+			return nil, err
 		}
 		task = moved[0]
 	}
-	if mine {
-		if err := wk.positionMine(user, []string{task.ID}, *pos, "Reorder My tasks"+suffix); err != nil {
-			return "", err
+	if u.mine {
+		if err := wk.positionMine(user, []string{task.ID}, *pos, "Reorder My tasks"+u.suffix); err != nil {
+			return nil, err
 		}
 	}
-	if comment != nil {
-		if task, err = wk.addComment(user, task.ID, *comment, "Comment on task"+suffix); err != nil {
-			return "", err
+	if u.comment != nil {
+		if task, err = wk.addComment(user, task.ID, *u.comment, "Comment on task"+u.suffix); err != nil {
+			return nil, err
 		}
 	}
+	return task, nil
+}
+
+// taskUpdateText: update_task's answer for one task: what was done, where
+// it is now in the order it was moved in, the task, and the next
+// occurrence a repeating task's done or skip made.
+func (wk *Wiki) taskUpdateText(u *taskUpdate, task *Task, base string, user asker) string {
 	var did []string
 	switch {
-	case len(data) > 0:
+	case len(u.data) > 0:
 		did = append(did, "Updated")
-	case pos != nil:
+	case u.pos != nil:
 		did = append(did, "Moved")
 	}
-	if comment != nil {
+	if u.comment != nil {
 		did = append(did, "comment added")
 	}
 	head := strings.Join(did, ", ")
 	head = strings.ToUpper(head[:1]) + head[1:] + "."
-	if mine {
+	if u.mine {
 		head += " " + wk.minePositionText(task, user)
-	} else if pos != nil {
+	} else if u.pos != nil {
 		head += " " + wk.positionText(task, user)
 	}
 	out := head + "\n\n" + wk.mcpTaskText(task, base, user)
-	if status == "done" || status == "skip" {
+	if u.status == "done" || u.status == "skip" {
 		for _, t := range wk.taskFiles.Open(user) {
 			if t.SpawnedFrom == task.ID && t.IsOpen() {
 				out += "\n\nNext occurrence:\n\n" + wk.mcpTaskText(t, base, user)
@@ -906,7 +1015,7 @@ func (wk *Wiki) updateTaskTool(args jsonObj, base string, user asker) (string, e
 			}
 		}
 	}
-	return out, nil
+	return out
 }
 
 // More ids than this in one call is likely a mistake (a whole tasks retagged).
@@ -917,60 +1026,109 @@ const tagTasksMax = 200
 // the first at the position, each next one after it), each in its commit,
 // the move first; every id and the position are checked before.
 func (wk *Wiki) tasksBatchTool(args jsonObj, user asker) (string, error) {
-	ids, ok := jsonobj.As[[]json.RawMessage](args["ids"])
-	if !ok || len(ids) == 0 {
-		return "", toolErr("ids must be a non-empty list of task ids")
-	}
-	for _, id := range ids {
-		if _, ok := jsonobj.As[string](id); !ok {
-			return "", toolErr("ids must be a non-empty list of task ids")
-		}
-	}
-	if len(ids) > tagTasksMax {
-		return "", toolErr(fmt.Sprintf("At most %d tasks per call", tagTasksMax))
-	}
-	add, err := tagListArg(args, "add_tags")
+	b, err := wk.tasksBatchAsked(args, user)
 	if err != nil {
 		return "", err
 	}
-	remove, err := tagListArg(args, "remove_tags")
+	found, before, err := wk.batchTasks(b, user)
 	if err != nil {
 		return "", err
 	}
-	pos, err := wk.positionArg(args, user)
-	if err != nil {
-		return "", err
-	}
-	mine, err := mineArg(args, pos)
-	if err != nil {
-		return "", err
-	}
-	if len(add) == 0 && len(remove) == 0 && pos == nil {
-		return "", toolErr("Give add_tags, remove_tags or a position (position, after or before)")
-	}
-	var found []string
-	before := map[string][]string{}
-	for _, id := range ids {
-		raw, _ := jsonobj.As[string](id)
-		t, err := wk.findTask(raw, user) // an unknown id fails the whole call
+	var out []string
+	if b.pos != nil {
+		moved, err := wk.moveBatch(args, b, found, user)
 		if err != nil {
 			return "", err
 		}
-		if pos != nil && !t.IsOpen() {
-			return "", toolErr("“" + t.Title + "” is closed: only open tasks have a position in the manual order")
+		out = append(out, moved)
+	}
+	if len(b.add) == 0 && len(b.remove) == 0 {
+		return out[0], nil
+	}
+	tagged, err := wk.tagBatch(args, b, found, before, user)
+	if err != nil {
+		return "", err
+	}
+	return strings.Join(append(out, tagged), "\n\n"), nil
+}
+
+// tasksBatch: what update_task with ids was asked for, read and checked
+// (tasksBatchAsked).
+type tasksBatch struct {
+	ids         []string // as given
+	add, remove []string // the tags, without their #
+	pos         *orderPos
+	mine        bool // pos is in the user's own order of My tasks
+}
+
+// tasksBatchAsked: update_task's arguments with ids, checked in the order
+// an assistant is told of them; the ids aren't looked up yet (batchTasks).
+func (wk *Wiki) tasksBatchAsked(args jsonObj, user asker) (*tasksBatch, error) {
+	ids, ok := jsonobj.As[[]json.RawMessage](args["ids"])
+	if !ok || len(ids) == 0 {
+		return nil, toolErr("ids must be a non-empty list of task ids")
+	}
+	b := &tasksBatch{}
+	for _, id := range ids {
+		raw, ok := jsonobj.As[string](id)
+		if !ok {
+			return nil, toolErr("ids must be a non-empty list of task ids")
+		}
+		b.ids = append(b.ids, raw)
+	}
+	if len(ids) > tagTasksMax {
+		return nil, toolErr(fmt.Sprintf("At most %d tasks per call", tagTasksMax))
+	}
+	var err error
+	if b.add, err = tagListArg(args, "add_tags"); err != nil {
+		return nil, err
+	}
+	if b.remove, err = tagListArg(args, "remove_tags"); err != nil {
+		return nil, err
+	}
+	if b.pos, err = wk.positionArg(args, user); err != nil {
+		return nil, err
+	}
+	if b.mine, err = mineArg(args, b.pos); err != nil {
+		return nil, err
+	}
+	if len(b.add) == 0 && len(b.remove) == 0 && b.pos == nil {
+		return nil, toolErr("Give add_tags, remove_tags or a position (position, after or before)")
+	}
+	return b, nil
+}
+
+// batchTasks: the tasks b's ids name, each once, in the order first named,
+// with each one's tags before the call; an unknown id fails the whole
+// call, and so does a closed task where b moves them.
+func (wk *Wiki) batchTasks(b *tasksBatch, user asker) ([]string, map[string][]string, error) {
+	var found []string
+	before := map[string][]string{}
+	for _, raw := range b.ids {
+		t, err := wk.findTask(raw, user)
+		if err != nil {
+			return nil, nil, err
+		}
+		if b.pos != nil && !t.IsOpen() {
+			return nil, nil, toolErr("“" + t.Title + "” is closed: only open tasks have a position in the manual order")
 		}
 		if _, ok := before[t.ID]; !ok {
 			found = append(found, t.ID)
 			before[t.ID] = append([]string{}, t.Tags...)
 		}
 	}
-	var out []string
-	if pos != nil && mine {
+	return found, before, nil
+}
+
+// moveBatch: the tasks found moved to b's position, in the user's own order
+// of My tasks or in the lists' manual order, in one commit; what it says.
+func (wk *Wiki) moveBatch(args jsonObj, b *tasksBatch, found []string, user asker) (string, error) {
+	if b.mine {
 		msg, err := commitMsg("Reorder My tasks", args)
 		if err != nil {
 			return "", err
 		}
-		if err := wk.positionMine(user, found, *pos, msg); err != nil {
+		if err := wk.positionMine(user, found, *b.pos, msg); err != nil {
 			return "", err
 		}
 		title := map[string]string{}
@@ -981,30 +1139,32 @@ func (wk *Wiki) tasksBatchTool(args jsonObj, user asker) (string, error) {
 		for _, id := range found {
 			lines = append(lines, "- "+title[id]+" ("+shortID(id)+")")
 		}
-		out = append(out, strings.Join(lines, "\n"))
-	} else if pos != nil {
-		msg, err := commitMsg("Reorder tasks", args)
-		if err != nil {
-			return "", err
-		}
-		moved, err := wk.reorderTasks(user, found, *pos, msg)
-		if err != nil {
-			return "", err
-		}
-		lines := []string{fmt.Sprintf("Moved %d %s in the manual order, now in this order:", len(moved), plural(len(moved), "task"))}
-		for _, t := range moved {
-			lines = append(lines, "- "+t.Title+" ("+shortID(t.ID)+")")
-		}
-		out = append(out, strings.Join(lines, "\n"))
+		return strings.Join(lines, "\n"), nil
 	}
-	if len(add) == 0 && len(remove) == 0 {
-		return out[0], nil
+	msg, err := commitMsg("Reorder tasks", args)
+	if err != nil {
+		return "", err
 	}
+	moved, err := wk.reorderTasks(user, found, *b.pos, msg)
+	if err != nil {
+		return "", err
+	}
+	lines := []string{fmt.Sprintf("Moved %d %s in the manual order, now in this order:", len(moved), plural(len(moved), "task"))}
+	for _, t := range moved {
+		lines = append(lines, "- "+t.Title+" ("+shortID(t.ID)+")")
+	}
+	return strings.Join(lines, "\n"), nil
+}
+
+// tagBatch: b's tags added to and taken off the tasks found, in one commit;
+// what it says: on how many the tags changed (before: their tags before
+// the call), and each one's tags now.
+func (wk *Wiki) tagBatch(args jsonObj, b *tasksBatch, found []string, before map[string][]string, user asker) (string, error) {
 	msg, err := commitMsg("Tag tasks", args)
 	if err != nil {
 		return "", err
 	}
-	tasks, err := wk.tagTasks(user, found, add, remove, msg)
+	tasks, err := wk.tagTasks(user, found, b.add, b.remove, msg)
 	if err != nil {
 		return "", err
 	}
@@ -1029,7 +1189,7 @@ func (wk *Wiki) tasksBatchTool(args jsonObj, user asker) (string, error) {
 	if changed < len(tasks) {
 		head += " (the others had them so already)"
 	}
-	return strings.Join(append(out, head+".\n\n"+strings.Join(lines, "\n")), "\n\n"), nil
+	return head + ".\n\n" + strings.Join(lines, "\n"), nil
 }
 
 // renameTaskListTool: a list renamed, with its tasks, the pins, and the

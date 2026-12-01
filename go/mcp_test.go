@@ -14,9 +14,9 @@ import (
 	"zonewiki/internal/jsonobj"
 )
 
-// The MCP server (mcp.go, mcptools.go, mcpwrite.go): the protocol's
-// handling and the limits long answers are cut at, which the API tests
-// (tests/test_mcp.py) can't reach.
+// The MCP server (mcp.go, mcptools.go, mcpwrite.go, mcptasks.go): the
+// protocol's handling, the limits long answers are cut at and the task
+// tools' parts, which the API tests (tests/test_mcp.py) can't reach.
 
 // set changes a variable for one test.
 func set[T any](t *testing.T, v *T, to T) {
@@ -396,5 +396,64 @@ func TestUploadTickets(t *testing.T) {
 	// bob isn't a user of this wiki (it has none): his ticket is none.
 	if _, ok := wk.takeUploadTicket(with("POST", "/api/upload", theirs)); ok {
 		t.Error("a ticket of a user who is no more works")
+	}
+}
+
+// update_task's repeat arguments change only what they name: on a task
+// that repeats every 2 weeks after completion, repeat_every alone keeps
+// weekly and completion. Without a task (create_task) what isn't given
+// is every 1 from the due date, and a repeat_from the tool doesn't know
+// is refused.
+func TestRepeatFieldsKeepWhatIsntGiven(t *testing.T) {
+	task := &Task{Recurrence: &Recurrence{Type: "weekly", Interval: 2, From: "completion"}}
+	data := jsonObj{}
+	if err := repeatFields(jsonObj{"repeat_every": json.RawMessage(`3`)}, task, data); err != nil {
+		t.Fatal(err)
+	}
+	if got := string(data["rec_type"]) + " " + string(data["rec_interval"]) + " " + string(data["rec_from"]); got != `"weekly" 3 "completion"` {
+		t.Errorf("repeat_every on a weekly task: %s", got)
+	}
+	data = jsonObj{}
+	if err := repeatFields(jsonObj{"repeat": json.RawMessage(`"daily"`)}, nil, data); err != nil {
+		t.Fatal(err)
+	}
+	if got := string(data["rec_type"]) + " " + string(data["rec_interval"]) + " " + string(data["rec_from"]); got != `"daily" 1 "due"` {
+		t.Errorf("repeat on a new task: %s", got)
+	}
+	err := repeatFields(jsonObj{"repeat": json.RawMessage(`"daily"`), "repeat_from": json.RawMessage(`"start"`)}, nil, jsonObj{})
+	if err == nil || err.Error() != "repeat_from must be due or completion" {
+		t.Errorf("an unknown repeat_from: %v", err)
+	}
+}
+
+// search_tasks' arguments are read before any task is: tag takes several
+// tags, with or without #, in any case; status updated is all the tasks
+// with news; the order is the deadline's unless asked. With two wrong
+// arguments the one checked first is the one reported: the list before
+// the status, the status before the order.
+func TestTaskSearchIsAskedBeforeItSearches(t *testing.T) {
+	wk := testWiki(t, nil)
+	user := asker{}
+	s, err := wk.taskSearchAsked(jsonObj{"tag": json.RawMessage(`"#Work, home,"`), "status": json.RawMessage(`"updated"`)}, user)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !s.want["work"] || !s.want["home"] || len(s.want) != 2 {
+		t.Errorf("tags: %v", s.want)
+	}
+	if s.status != "all" || !s.updated || s.order != "deadline" || s.limit != 50 || s.scope != "" {
+		t.Errorf("asked: status %q updated %v order %q limit %d scope %q", s.status, s.updated, s.order, s.limit, s.scope)
+	}
+	for _, c := range []struct {
+		args jsonObj
+		want string
+	}{
+		{jsonObj{"list": json.RawMessage(`"nosuch"`), "status": json.RawMessage(`"gone"`)}, "No list #nosuch (list_tags shows the lists)"},
+		{jsonObj{"status": json.RawMessage(`"gone"`), "order": json.RawMessage(`"title"`)}, "status must be open, closed, all or updated"},
+		{jsonObj{"order": json.RawMessage(`"title"`)}, "order must be deadline or manual"},
+	} {
+		if _, err := wk.taskSearchAsked(c.args, user); err == nil || err.Error() != c.want {
+			t.Errorf("%v: %v, want %q", c.args, err, c.want)
+		}
 	}
 }
