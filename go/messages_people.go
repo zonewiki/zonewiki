@@ -1,0 +1,57 @@
+// Messages of people: groups (groups.go), signing up (signup.go) and the
+// admin's users page (admin.go), in the order of their calls.
+package main
+
+// A group's name and the groups a group includes (groupsNamed, oneGroupName).
+const (
+	msgGroupNameInvalid message = "\"%s\" isn't a group's name: %s."
+	msgGroupNoSuch      message = "There is no group called %s. A group is made on Groups first."
+)
+
+// The people named for a group (usersNamed, makeGroupOp).
+const (
+	msgGroupNotUser message = "\"%s\" is not a user of this wiki."
+)
+
+// Changing who is in a group (groupPeopleOp).
+const (
+	msgGroupKeepsOwner message = "A group keeps an owner: name who takes it over before you take yourself out."
+)
+
+// Renaming a group (renameGroupOp).
+const (
+	msgGroupCalledAlready message = "The group is called %s already."
+)
+
+// What keeps a group from going (groupKept).
+const (
+	msgGroupHasTaskList message = "The group has a task list (%s): its owners move it to everyone (Who sees it…), or delete it, first."
+	msgGroupIncludedIn  message = "The group %s is made of %s among others: an admin takes it out of %s first, or removes it."
+)
+
+// Removing a group (removeGroupOp).
+const (
+	msgGroupHasPages message = "The group has pages: say what becomes of them, move them to the wiki or delete them."
+)
+
+// Making a group of groups (groupIncludesRoute).
+const (
+	msgGroupExists message = "There is a group %s already. What it includes is under its Manage…."
+)
+
+// Signing up with a welcome link (useSignup, signup.go).
+const (
+	msgSignupNameInvalid  message = "Use lowercase letters, digits and hyphens for your user name (e.g. alice, mary-ann)."
+	msgSignupNameTaken    message = "The user name %s is taken: choose another."
+	msgSignupAddressTaken message = "There is an account with your address already: sign in with it."
+)
+
+// Disabling a user (userDisableRoute, admin.go).
+const (
+	msgAdminNoDisablingSelf message = "not changed: you can't disable yourself here. Another admin can."
+)
+
+// Removing a user (userRemoveRoute, admin.go).
+const (
+	msgAdminNoRemovingSelf message = "not changed: you can't remove yourself here. Another admin can, or it's done on the host: zonewiki user remove %s."
+)

@@ -352,11 +352,11 @@ func (wk *Wiki) useSignup(link *welcomeLink, name, password string) (hash string
 	links, _ := wk.readLinks()
 	switch {
 	case !userNameRE.MatchString(name):
-		return "", false, refuseText("Use lowercase letters, digits and hyphens for your user name (e.g. alice, mary-ann).")
+		return "", false, refuse(msgSignupNameInvalid)
 	case reservedNames[name]:
 		return "", false, refuseText(reservedNameMsg(name))
 	case s.Users[name] != nil, linkFor(links, name) != nil, wk.userNameHasHistory(name):
-		return "", false, refuseText("The user name " + name + " is taken: choose another.")
+		return "", false, refuse(msgSignupNameTaken, name)
 	}
 	hash, pending = hashPassword(password), s.SignupApproval
 	err = wk.changeSettings(name, func(f *settingsfile.File) error {
@@ -364,11 +364,11 @@ func (wk *Wiki) useSignup(link *welcomeLink, name, password string) (hash string
 		case len(f.Users) == 0:
 			return errors.New("this wiki has no users any more, so it takes no sign-ups.")
 		case f.User(name) != nil:
-			return refuseText("The user name " + name + " is taken: choose another.")
+			return refuse(msgSignupNameTaken, name)
 		}
 		for _, u := range f.Users {
 			if strings.EqualFold(u.Values["email"].Value, link.Email) {
-				return refuseText("There is an account with your address already: sign in with it.")
+				return refuse(msgSignupAddressTaken)
 			}
 		}
 		f.Set(name, "password", hash)

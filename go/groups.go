@@ -256,11 +256,11 @@ func (wk *Wiki) strayGroupNames() []string {
 func groupsNamed(text string, known []string) ([]string, error) {
 	named, bad := parseGroups(text)
 	if bad != "" {
-		return nil, refuseText(`"` + bad + `" isn't a group's name: ` + groupNameRule + ".")
+		return nil, refuse(msgGroupNameInvalid, bad, groupNameRule)
 	}
 	for _, g := range named {
 		if !slices.Contains(known, g) {
-			return nil, refuseText(`There is no group called ` + g + `. A group is made on Groups first.`)
+			return nil, refuse(msgGroupNoSuch, g)
 		}
 	}
 	return named, nil
@@ -347,7 +347,7 @@ func groupTakenMsg(name string) string {
 func oneGroupName(text string) (string, error) {
 	named, bad := parseGroups(text)
 	if bad != "" || len(named) != 1 {
-		return "", refuseText(`"` + strings.TrimSpace(text) + `" isn't a group's name: ` + groupNameRule + ".")
+		return "", refuse(msgGroupNameInvalid, strings.TrimSpace(text), groupNameRule)
 	}
 	return named[0], nil
 }
@@ -364,7 +364,7 @@ func usersNamed(s *Settings, text string) ([]string, error) {
 		}
 	}
 	if bad != "" {
-		return nil, refuseText(`"` + bad + `" is not a user of this wiki.`)
+		return nil, refuse(msgGroupNotUser, bad)
 	}
 	return names, nil
 }
@@ -416,7 +416,7 @@ func (wk *Wiki) makeGroupOp(user asker, nameText, people string) (string, error)
 		}
 		for _, m := range members {
 			if now.Users[m] == nil {
-				return refuseText(`"` + m + `" is not a user of this wiki.`)
+				return refuse(msgGroupNotUser, m)
 			}
 		}
 		setMembers(f, now, name, members)
@@ -444,7 +444,7 @@ func (wk *Wiki) groupPeopleOp(user asker, group, people, owners string) (left []
 		return nil, err
 	}
 	if len(own) == 0 && !before.isAdmin(user.Name) {
-		return nil, refuseText("A group keeps an owner: name who takes it over before you take yourself out.")
+		return nil, refuse(msgGroupKeepsOwner)
 	}
 	err = wk.changeSettings(user.Name, func(f *settingsfile.File) error {
 		now := settingsOf(f.Text())
@@ -542,7 +542,7 @@ func (wk *Wiki) renameGroupOp(user asker, old, nameText string) (string, error) 
 		return "", err
 	}
 	if name == old {
-		return "", refuseTextAs(refusedUnchanged, "The group is called "+old+" already.")
+		return "", refuseAs(refusedUnchanged, msgGroupCalledAlready, old)
 	}
 	if wk.groupNameTaken(s, name, old) {
 		return "", refuseTextAs(refusedExists, groupTakenMsg(name))
@@ -613,14 +613,14 @@ func (wk *Wiki) groupKept(s *Settings, user asker, group string) error {
 		} else if hidden > 0 {
 			what = itoa(hidden) + " you don't see"
 		}
-		return refuseTextAs(refusedConflict, "The group has a task list ("+what+"): its owners move it to everyone (Who sees it…), or delete it, first.")
+		return refuseAs(refusedConflict, msgGroupHasTaskList, what)
 	}
 	if s.isAdmin(user.Name) {
 		return nil
 	}
 	for _, g := range sortedKeys(s.Includes) {
 		if slices.Contains(s.Includes[g], group) {
-			return refuseTextAs(refusedConflict, "The group "+g+" is made of "+group+" among others: an admin takes it out of "+g+" first, or removes it.")
+			return refuseAs(refusedConflict, msgGroupIncludedIn, g, group, g)
 		}
 	}
 	return nil
@@ -690,7 +690,7 @@ func (wk *Wiki) removeGroupOp(user asker, group, pages, folderText string) (fold
 			return "", err
 		}
 	default:
-		return "", refuseText("The group has pages: say what becomes of them, move them to the wiki or delete them.")
+		return "", refuse(msgGroupHasPages)
 	}
 	if err := wk.changeSettings(user.Name, func(f *settingsfile.File) error {
 		now := settingsOf(f.Text())
@@ -839,7 +839,7 @@ func (wk *Wiki) groupIncludesRoute(w http.ResponseWriter, r *http.Request) {
 	// new: the form that makes a group of groups. It makes one, and never
 	// changes what a group there is includes (Manage… does).
 	if r.PostFormValue("new") == "1" && known {
-		wk.refuseGroups(w, r, refuseTextAs(refusedExists, "There is a group "+group+" already. What it includes is under its Manage…."), "", "")
+		wk.refuseGroups(w, r, refuseAs(refusedExists, msgGroupExists, group), "", "")
 		return
 	}
 	// A group that isn't there is made, by either form (Manage… of one that

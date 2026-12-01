@@ -302,7 +302,7 @@ func (wk *Wiki) userDisableRoute(w http.ResponseWriter, r *http.Request) {
 	}
 	disable := filepath.Base(r.URL.Path) == "disable"
 	if disable && u.Name == userOf(r).Name {
-		wk.refuseChange(w, r, refuseText("not changed: you can't disable yourself here. Another admin can."))
+		wk.refuseChange(w, r, refuse(msgAdminNoDisablingSelf))
 		return
 	}
 	err := wk.changeSettings(userOf(r).Name, func(f *settingsfile.File) error {
@@ -330,8 +330,7 @@ func (wk *Wiki) userRemoveRoute(w http.ResponseWriter, r *http.Request) {
 		// be allowed (another admin left) that admin can do it. The last
 		// user is always the admin themselves, so this also keeps the wiki
 		// from going without a login, which is for the host on purpose.
-		wk.refuseChange(w, r, refuseText("not changed: you can't remove yourself here. Another admin can, "+
-			"or it's done on the host: zonewiki user remove "+u.Name+"."))
+		wk.refuseChange(w, r, refuse(msgAdminNoRemovingSelf, u.Name))
 		return
 	}
 	err := wk.changeSettings(userOf(r).Name, func(f *settingsfile.File) error {
