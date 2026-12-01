@@ -111,7 +111,7 @@ func TestWritePagesOpIsRefusedWhole(t *testing.T) {
 	freshUsage(t)
 	s := *settings()
 	s.StorageMax = usedBytes(true) + 5
-	current.Store(&s)
+	wk.current.Store(&s)
 	_, err := writePagesOp(asUser("alice"), pagesWrite{pages: ok, message: "Write", what: "pages"})
 	if pe, isRefusal := refusalOf(err); !isRefusal || pe.kind != refusedFull {
 		t.Errorf("no room: %v", err)

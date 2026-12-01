@@ -272,9 +272,7 @@ func TestWhenToBeStartedInTheWikisTimezone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	old := current.Load()
-	current.Store(s)
-	t.Cleanup(func() { current.Store(old) })
+	wk.current.Store(s)
 	for at, want := range map[string]string{
 		"2026-01-15T03:00:00Z": "2026-01-15T06:00:00Z", // 4:00 in Vienna: today's 7:00
 		"2026-01-15T14:00:00Z": "2026-01-16T06:00:00Z", // the afternoon: tomorrow's

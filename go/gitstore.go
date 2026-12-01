@@ -110,7 +110,7 @@ func gitSetup() error {
 			setCommitter()
 		}
 	}
-	setGitRemote()
+	setGitRemote(wk)
 	return nil
 }
 
@@ -165,8 +165,8 @@ func outerRepo() error {
 }
 
 // setGitRemote points origin at git-remote (the settings file): at start, and when the setting changes.
-func setGitRemote() {
-	remote := settings().GitRemote
+func setGitRemote(wk *Wiki) {
+	remote := wk.current.Load().GitRemote
 	if remote == "" || !cfg.GitEnabled {
 		return
 	}

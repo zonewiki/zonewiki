@@ -113,7 +113,7 @@ func TestCheckRoom(t *testing.T) {
 	}
 	s := *settings()
 	s.StorageMax = 1000
-	current.Store(&s)
+	wk.current.Store(&s)
 	if err := checkRoom(100); err != nil {
 		t.Errorf("900 + 100 of 1000: %v", err)
 	}

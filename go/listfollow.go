@@ -51,7 +51,7 @@ func listFollowsLocked(wk *Wiki) *listFollowIndex {
 // when they don't, or unfollowed t: what the news rule reads (newsFor). Not
 // for a private task, nor without users.
 func listSince(wk *Wiki, t *Task, user string) string {
-	if user == "" || t.List == "" || t.Private() || settings().Users == nil {
+	if user == "" || t.List == "" || t.Private() || wk.current.Load().Users == nil {
 		return ""
 	}
 	wk.watchStore.Lock()

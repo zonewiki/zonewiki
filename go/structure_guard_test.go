@@ -307,17 +307,6 @@ func listed[V any](found map[string]V, line func(where string) string) string {
 // that makes one a field of Wiki (wiki.go) takes its line out.
 var processState = []string{
 	"config.go cfg",
-	"configfile.go current",
-	"configfile.go draining",
-	"configfile.go flightDone",
-	"configfile.go flightMu",
-	"configfile.go inFlight",
-	"configfile.go lastLook",
-	"configfile.go lastStat",
-	"configfile.go reloadMu",
-	"configfile.go settingsErr",
-	"configfile.go waiting",
-	"configfile.go waits",
 	"gitstore.go grepPerl",
 	"internal/encoder/workspace.go workspaces",
 	"internal/taskfiles/taskfiles.go changes",

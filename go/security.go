@@ -37,7 +37,7 @@ func wikiNow() time.Time { return time.Now().In(zone()) }
 // (TZ). Every time Zonewiki shows, and every day it reckons, is in it:
 // asked here, never as time.Local.
 func zone() *time.Location {
-	if s := current.Load(); s != nil && s.Zone != nil {
+	if s := wk.current.Load(); s != nil && s.Zone != nil {
 		return s.Zone
 	}
 	return serverZone()

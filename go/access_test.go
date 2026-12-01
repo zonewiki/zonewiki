@@ -305,7 +305,7 @@ func TestPrivateHomeDoesntWaitForWrites(t *testing.T) {
 	testWiki(t, map[string]string{"private/alice/index": "# Alice\n"})
 	s := *settings()
 	s.Users = map[string]*User{"alice": {Name: "alice"}}
-	current.Store(&s)
+	wk.current.Store(&s)
 	wk.pagesMu.Lock()
 	defer wk.pagesMu.Unlock()
 	done := make(chan int)

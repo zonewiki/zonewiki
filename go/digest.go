@@ -80,7 +80,7 @@ func kickDigests(wk *Wiki) {
 // A user is noted as looked into before their mail goes out: a mail is
 // rather lost than sent twice.
 func sendDigests(wk *Wiki, t time.Time) {
-	s := settings()
+	s := wk.current.Load()
 	if !cfg.Mail.on() || s.Users == nil || t.Hour() < digestFrom || t.Hour() >= digestUntil {
 		return
 	}
@@ -179,7 +179,7 @@ func nextWake(wk *Wiki, s *Settings, t time.Time) (at time.Time, ok bool) {
 // changes, removed when nobody wants the mail.
 func writeWake(wk *Wiki, t time.Time) {
 	line := ""
-	if at, ok := nextWake(wk, settings(), t); ok {
+	if at, ok := nextWake(wk, wk.current.Load(), t); ok {
 		line = at.UTC().Format(time.RFC3339) + "\n"
 	}
 	wk.wakeWritten.Lock()
@@ -247,7 +247,7 @@ func digestFor(wk *Wiki, name string, since, t time.Time) digest {
 	// A viewer's is of the pages they watch alone: nothing is given to
 	// them, and every list counts as theirs (mineFilter), so what is due
 	// would be the whole wiki's.
-	tasks := settings().assignable(name)
+	tasks := wk.current.Load().assignable(name)
 	open := wk.taskFiles.Open(user)
 	// Updates: by when their latest news came, the latest first.
 	type update struct {

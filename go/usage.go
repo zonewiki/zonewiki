@@ -286,7 +286,7 @@ func pruneUsage(wk *Wiki) {
 			delete(wk.usageStats.days, day)
 		}
 	}
-	s := settings()
+	s := wk.current.Load()
 	for user, day := range wk.usageStats.seen {
 		if day < first || (s.Users == nil) != (user == "") || (s.Users != nil && s.Users[user] == nil) {
 			delete(wk.usageStats.seen, user)

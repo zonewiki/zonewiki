@@ -250,7 +250,7 @@ func mentionSaid(text, name string) string {
 // the latest first: of pages that are there and that they see (a page
 // moved or narrowed since tells nothing).
 func mentionsFor(wk *Wiki, user asker) []shownMention {
-	if user.Name == "" || user.Name == visitor || settings().Users == nil {
+	if user.Name == "" || user.Name == visitor || wk.current.Load().Users == nil {
 		return nil
 	}
 	var out []shownMention

@@ -39,8 +39,8 @@ func TestTimezoneSetting(t *testing.T) {
 // With a timezone, the wiki's clock, its day and the days it reads are that
 // zone's, whatever the process's is; without, the process's.
 func TestTheWikisDayIsItsTimezones(t *testing.T) {
-	old, oldNow := current.Load(), now
-	t.Cleanup(func() { current.Store(old); now = oldNow })
+	old, oldNow := wk.current.Load(), now
+	t.Cleanup(func() { wk.current.Store(old); now = oldNow })
 	// 23:30 UTC on the 25th: the 26th already in Vienna and in Kiritimati,
 	// still the 25th in New York.
 	at := time.Date(2026, 11, 25, 23, 30, 0, 0, time.UTC)
@@ -50,7 +50,7 @@ func TestTheWikisDayIsItsTimezones(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		current.Store(s)
+		wk.current.Store(s)
 		if zone().String() != name || isoDay(today()) != day || today().Location().String() != name {
 			t.Errorf("%s: zone %s, today %s in %s", name, zone(), isoDay(today()), today().Location())
 		}
@@ -65,7 +65,7 @@ func TestTheWikisDayIsItsTimezones(t *testing.T) {
 		}
 	}
 	s, _ := zoneSettings(t, "")
-	current.Store(s)
+	wk.current.Store(s)
 	if zone() != time.Local || zoneEnv() != nil {
 		t.Errorf("unset: zone %s, git's environment %v", zone(), zoneEnv())
 	}

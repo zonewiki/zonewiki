@@ -207,7 +207,7 @@ func TestImportOpIsRefusedWhole(t *testing.T) {
 			freshUsage(t)
 			s.StorageMax = usedBytes(true) + 20
 		}
-		current.Store(&s)
+		wk.current.Store(&s)
 	}
 	for _, c := range []struct {
 		name   string

@@ -79,7 +79,7 @@ func evalMain(args []string, stdout, stderr io.Writer) int {
 		return fail(err)
 	}
 	cfg = c
-	current.Store(s)
+	wk.current.Store(s)
 	path := files[0]
 	if *newOnly {
 		log := queryLogPath()

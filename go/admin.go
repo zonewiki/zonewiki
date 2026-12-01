@@ -198,9 +198,9 @@ func changeSettings(user string, edit func(f *settingsfile.File) error) error {
 		return err
 	}
 	wk.settingsAuthor.Store(&user)
-	reloadMu.Lock()
-	lastLook = time.Time{}
-	reloadMu.Unlock()
+	wk.reloadMu.Lock()
+	wk.lastLook = time.Time{}
+	wk.reloadMu.Unlock()
 	reloadSettings()
 	return nil
 }

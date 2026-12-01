@@ -101,7 +101,7 @@ func configWiki(t *testing.T, text string) string {
 	}
 	oldEvery := reloadEvery
 	reloadEvery = 0
-	t.Cleanup(func() { reloadEvery = oldEvery; settingsErr.Store(nil) })
+	t.Cleanup(func() { reloadEvery = oldEvery })
 	startSettings(s)
 	return path
 }
@@ -230,16 +230,16 @@ func TestReloadBetweenRequests(t *testing.T) {
 
 	running := -1
 	h := checks(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		flightMu.Lock()
-		running = inFlight
-		flightMu.Unlock()
+		wk.flightMu.Lock()
+		running = wk.inFlight
+		wk.flightMu.Unlock()
 	}))
 	req := httptest.NewRequest("GET", "/x", nil)
 	req.Host = "localhost:5000"
 	h.ServeHTTP(httptest.NewRecorder(), req)
-	flightMu.Lock()
-	after := inFlight
-	flightMu.Unlock()
+	wk.flightMu.Lock()
+	after := wk.inFlight
+	wk.flightMu.Unlock()
 	if running != 1 || after != 0 {
 		t.Errorf("counted %d while it ran, %d after", running, after)
 	}

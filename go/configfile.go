@@ -32,8 +32,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
-	"sync/atomic"
 	"time"
 	_ "time/tzdata" // the timezones by name (loadZone), on a host that has no database of them
 	"unicode/utf8"
@@ -197,9 +195,7 @@ type Settings struct {
 // authOn: the wiki has a login gate, a password or users.
 func (s *Settings) authOn() bool { return s.PasswordHash != "" || s.Users != nil }
 
-var current atomic.Pointer[Settings]
-
-func settings() *Settings { return current.Load() }
+func settings() *Settings { return wk.current.Load() }
 
 // loadSettings: the settings the file f (nil: none) makes, or what is
 // wrong with them.
@@ -587,31 +583,25 @@ func tokenMatches(given, kept string) bool {
 // file at most once a second (no watcher: no dependency, no goroutine).
 // A file with an error keeps the settings Zonewiki has, so a broken edit
 // never locks everyone out or opens the wiki; health() reports it.
-var (
-	reloadMu    sync.Mutex
-	reloadEvery = time.Second
-	lastLook    time.Time
-	lastStat    os.FileInfo // the file as last read; nil: there was none
-	settingsErr atomic.Pointer[string]
-)
+var reloadEvery = time.Second
 
 // startSettings: the settings Zonewiki starts with, and the file's state for
 // reloads.
 func startSettings(s *Settings) {
-	current.Store(s)
-	settingsErr.Store(nil)
-	reloadMu.Lock()
-	lastStat, _ = os.Stat(configPath())
-	lastLook = time.Now()
-	reloadMu.Unlock()
-	if lastStat != nil {
+	wk.current.Store(s)
+	wk.settingsErr.Store(nil)
+	wk.reloadMu.Lock()
+	wk.lastStat, _ = os.Stat(configPath())
+	wk.lastLook = time.Now()
+	wk.reloadMu.Unlock()
+	if wk.lastStat != nil {
 		warnReadable(configPath())
 	}
 }
 
 // settingsError: why the file's last change wasn't taken ("": it was).
 func settingsError() string {
-	if e := settingsErr.Load(); e != nil {
+	if e := wk.settingsErr.Load(); e != nil {
 		return *e
 	}
 	return ""
@@ -631,23 +621,12 @@ func reloadSettings() {
 // change takes effect only when none is (betweenRequests): at once if none
 // is, else when the last one ends, at most drainWait later. Until then the
 // requests go on with the settings before, nothing waits for the change.
-var (
-	flightMu   sync.Mutex
-	flightDone = sync.NewCond(&flightMu)
-	inFlight   int
-	waiting    *Settings // a change waiting for the requests running; the newest
-	waits      int       // the waits begun (betweenRequests): which one is current
-	drainWait  = 10 * time.Second
-	// draining: the waits running, each until it put its change in effect
-	// (or another did): a test's wiki is put back only after them, since
-	// what a change does besides (tookSettings) reads cfg.
-	draining sync.WaitGroup
-)
+var drainWait = 10 * time.Second
 
 func beginRequest() {
-	flightMu.Lock()
-	inFlight++
-	flightMu.Unlock()
+	wk.flightMu.Lock()
+	wk.inFlight++
+	wk.flightMu.Unlock()
 }
 
 // endRequest: the last request to end puts a change waiting in effect
@@ -655,17 +634,17 @@ func beginRequest() {
 // before a goroutine got to it would hold the change up again (an admin's
 // next page, right after the one that demoted them, still saw them admin).
 func endRequest() {
-	flightMu.Lock()
-	inFlight--
+	wk.flightMu.Lock()
+	wk.inFlight--
 	var old, s *Settings
-	if inFlight == 0 {
-		if waiting != nil {
-			s, waiting = waiting, nil
-			old = current.Swap(s)
+	if wk.inFlight == 0 {
+		if wk.waiting != nil {
+			s, wk.waiting = wk.waiting, nil
+			old = wk.current.Swap(s)
 		}
-		flightDone.Broadcast()
+		wk.flightDone.Broadcast()
 	}
-	flightMu.Unlock()
+	wk.flightMu.Unlock()
 	if s != nil {
 		tookSettings(wk, old, s)
 	}
@@ -677,50 +656,50 @@ func endRequest() {
 // then sees the change, as the log says). A change while one waits
 // replaces it.
 func betweenRequests(s *Settings) {
-	flightMu.Lock()
-	if inFlight == 0 && waiting == nil {
-		old := current.Swap(s)
-		flightMu.Unlock()
+	wk.flightMu.Lock()
+	if wk.inFlight == 0 && wk.waiting == nil {
+		old := wk.current.Swap(s)
+		wk.flightMu.Unlock()
 		tookSettings(wk, old, s)
 		return
 	}
-	already := waiting != nil
-	waiting = s
+	already := wk.waiting != nil
+	wk.waiting = s
 	if !already {
-		waits++
+		wk.waits++
 	}
-	wait := waits
-	flightMu.Unlock()
+	wait := wk.waits
+	wk.flightMu.Unlock()
 	if already {
 		return
 	}
-	draining.Add(1)
+	wk.draining.Add(1)
 	go func(wk *Wiki) {
-		defer draining.Done()
+		defer wk.draining.Done()
 		timer := time.AfterFunc(drainWait, func() {
-			flightMu.Lock()
-			flightDone.Broadcast()
-			flightMu.Unlock()
+			wk.flightMu.Lock()
+			wk.flightDone.Broadcast()
+			wk.flightMu.Unlock()
 		})
 		defer timer.Stop()
 		deadline := time.Now().Add(drainWait)
-		flightMu.Lock()
+		wk.flightMu.Lock()
 		// Until endRequest took the change: then this wait is over, also
 		// when a later change already started a wait of its own.
-		for waiting != nil && waits == wait && inFlight > 0 && time.Now().Before(deadline) {
-			flightDone.Wait()
+		for wk.waiting != nil && wk.waits == wait && wk.inFlight > 0 && time.Now().Before(deadline) {
+			wk.flightDone.Wait()
 		}
-		if waiting == nil || waits != wait {
-			flightMu.Unlock()
+		if wk.waiting == nil || wk.waits != wait {
+			wk.flightMu.Unlock()
 			return
 		}
-		if inFlight > 0 {
+		if wk.inFlight > 0 {
 			logf("a request still running after %s sees the settings change", drainWait)
 		}
-		s := waiting
-		waiting = nil
-		old := current.Swap(s)
-		flightMu.Unlock()
+		s := wk.waiting
+		wk.waiting = nil
+		old := wk.current.Swap(s)
+		wk.flightMu.Unlock()
 		tookSettings(wk, old, s)
 	}(wk)
 }
@@ -745,40 +724,40 @@ func tookSettings(wk *Wiki, old, s *Settings) {
 // latestSettings: the settings in effect, or the change waiting for the
 // requests running.
 func latestSettings() *Settings {
-	flightMu.Lock()
-	defer flightMu.Unlock()
-	if waiting != nil {
-		return waiting
+	wk.flightMu.Lock()
+	defer wk.flightMu.Unlock()
+	if wk.waiting != nil {
+		return wk.waiting
 	}
-	return current.Load()
+	return wk.current.Load()
 }
 
 // takeSettings: a changed file's settings, to put in effect; nil if the
 // file is as it was or has an error.
 func takeSettings() (s *Settings) {
-	reloadMu.Lock()
-	defer reloadMu.Unlock()
-	if time.Since(lastLook) < reloadEvery {
+	wk.reloadMu.Lock()
+	defer wk.reloadMu.Unlock()
+	if time.Since(wk.lastLook) < reloadEvery {
 		return nil
 	}
-	lastLook = time.Now()
+	wk.lastLook = time.Now()
 	path := configPath()
 	st, err := os.Stat(path)
 	if err != nil {
 		st = nil
 	}
-	if st == nil && lastStat == nil || st != nil && lastStat != nil && os.SameFile(st, lastStat) &&
-		st.ModTime().Equal(lastStat.ModTime()) && st.Size() == lastStat.Size() {
+	if st == nil && wk.lastStat == nil || st != nil && wk.lastStat != nil && os.SameFile(st, wk.lastStat) &&
+		st.ModTime().Equal(wk.lastStat.ModTime()) && st.Size() == wk.lastStat.Size() {
 		return nil
 	}
 	if st == nil {
 		// Gone (or between an editor's delete and write): keep what Zonewiki
 		// has, as taking it away could open the wiki.
-		lastStat = nil
+		wk.lastStat = nil
 		settingsFailed(fmt.Errorf("%s was removed: Zonewiki keeps the settings it had until it is back, or a restart", configName()))
 		return nil
 	}
-	lastStat = st
+	wk.lastStat = st
 	f, err := readConfigFile(path)
 	if err == nil {
 		s, err = loadSettings(f)
@@ -793,7 +772,7 @@ func takeSettings() (s *Settings) {
 		settingsFailed(err)
 		return nil
 	}
-	settingsErr.Store(nil)
+	wk.settingsErr.Store(nil)
 	warnReadable(path)
 	return s
 }
@@ -906,7 +885,7 @@ func sameFloat(a, b *float64) bool { return a == nil && b == nil || a != nil && 
 
 func settingsFailed(err error) {
 	msg := err.Error() + " (Zonewiki keeps its settings from before)"
-	settingsErr.Store(&msg)
+	wk.settingsErr.Store(&msg)
 	logf("%s", msg)
 }
 
@@ -914,7 +893,7 @@ func settingsFailed(err error) {
 // git remote, the noshare cache.
 func applySettings(wk *Wiki, old, s *Settings) {
 	if s.GitRemote != old.GitRemote {
-		setGitRemote()
+		setGitRemote(wk)
 	}
 	wk.noshareMu.Lock()
 	clear(wk.noshareCache)

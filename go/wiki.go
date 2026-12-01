@@ -5,6 +5,7 @@ package main
 
 import (
 	"net/netip"
+	"os"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -40,7 +41,7 @@ import (
 //     before back when the test ends, after what the test's wiki still had
 //     running has ended.
 //   - A field's zero value is ready to use where that can be; what has to
-//     be made (a map) is made in newWiki.
+//     be made (a map, a sync.Cond on a field's lock) is made in newWiki.
 type Wiki struct {
 	// semantic is the index ZONE_SEMANTIC_SEARCH turns on, nil when it is
 	// off: then search is by keywords only and pages have no Related
@@ -422,6 +423,36 @@ type Wiki struct {
 		wiki, commit string
 		timer        *time.Timer
 	}
+
+	// The settings: those in effect, their reloading when the file
+	// changes, and the wait for the requests running before a change takes
+	// effect (configfile.go).
+
+	// current: the settings in effect, which settings() reads; a change
+	// replaces them whole (betweenRequests, endRequest).
+	current atomic.Pointer[Settings]
+	// reloadMu locks what the reload (reloadSettings, which looks at the
+	// file at most every reloadEvery) keeps of the file: lastLook, its last
+	// look, and lastStat. settingsErr: why the file's last change wasn't
+	// taken (settingsError).
+	reloadMu    sync.Mutex
+	lastLook    time.Time
+	lastStat    os.FileInfo // the file as last read; nil: there was none
+	settingsErr atomic.Pointer[string]
+	// The wait for the requests running (beginRequest, endRequest,
+	// betweenRequests: a change takes effect only when none is): flightMu
+	// locks inFlight, the requests running, waiting and waits; flightDone,
+	// on flightMu, is broadcast when the last one ends or a wait's time is
+	// up.
+	flightMu   sync.Mutex
+	flightDone *sync.Cond
+	inFlight   int
+	waiting    *Settings // a change waiting for the requests running; the newest
+	waits      int       // the waits begun (betweenRequests): which one is current
+	// draining: the waits running, each until it put its change in effect
+	// (or another did): a test's wiki is put back only after them, since
+	// what a change does besides (tookSettings) reads cfg.
+	draining sync.WaitGroup
 }
 
 // newWiki: a wiki that keeps nothing yet.
@@ -452,6 +483,8 @@ func newWiki() *Wiki {
 	w.taskFiles = newTaskStore()
 	w.brought.by = map[string]string{}
 	w.countsKept.of = map[string]*userCounts{}
+
+	w.flightDone = sync.NewCond(&w.flightMu)
 	return w
 }
 

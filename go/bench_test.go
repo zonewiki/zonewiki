@@ -193,7 +193,7 @@ func benchHistory(b *testing.B, pages, commits int) {
 	}
 	if f, err := readConfigFile(configPath()); err == nil {
 		if s, err := loadSettings(f); err == nil {
-			current.Store(s)
+			wk.current.Store(s)
 		}
 	}
 	cfg.GitEnabled = true

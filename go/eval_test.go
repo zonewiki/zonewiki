@@ -231,7 +231,7 @@ func TestRetrievalHoldsItsFloor(t *testing.T) {
 	floor := filepath.Join(t.TempDir(), "floors.json")
 	_ = os.WriteFile(floor, keyword, 0o666)
 	old, oldSettings := cfg, settings()
-	t.Cleanup(func() { cfg = old; current.Store(oldSettings); restartSearch() })
+	t.Cleanup(func() { cfg = old; wk.current.Store(oldSettings); restartSearch() })
 	restartSearch()
 	t.Setenv("ZONE_DATA", wiki)
 	t.Setenv("ZONE_SEMANTIC_SEARCH", "")
