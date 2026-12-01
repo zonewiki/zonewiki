@@ -585,48 +585,128 @@ func (wk *Wiki) apiImport(w http.ResponseWriter, r *http.Request) error {
 	if err := wk.mayWriteTasks(user); err != nil {
 		return err
 	}
-	notExport := refuse("Not a file of tasks exported from Zonewiki")
+	snaps, add, err := importAsked(data)
+	if err != nil {
+		return err
+	}
+	wk.taskFiles.Lock()
+	defer wk.taskFiles.Unlock()
+	list, _ := jsonobj.As[string](data["list"])
+	to, err := wk.importTargetOf(user, list)
+	if err != nil {
+		return err
+	}
+	plan, err := wk.planImport(user, snaps, add, to)
+	if err != nil {
+		return err
+	}
+	ids := plan.ids
+	wk.noteBrought(user.Name, ids) // the undo deletes them again (mayDeleteTask)
+	if len(ids) > 0 {
+		var also []string
+		if plan.general {
+			path, err := wk.ensureGeneralLocked()
+			if err != nil {
+				return err
+			}
+			also = append(also, path)
+		}
+		if err := wk.taskFiles.WriteBothLocked(user, plan.active, plan.closed, "Import "+strconv.Itoa(len(ids))+" tasks", nonEmpty(also)...); err != nil {
+			return err
+		}
+	}
+	out := map[string]any{"added": len(ids), "skipped": plan.skipped, "ids": ids}
+	if plan.unassigned > 0 {
+		out["unassigned"] = plan.unassigned
+	}
+	writeJSON(w, http.StatusOK, out)
+	return nil
+}
+
+// notExport: the refusal of a file that isn't one of tasks exported from
+// Zonewiki, or holds a task that can't be read.
+func notExport() error { return refuse("Not a file of tasks exported from Zonewiki") }
+
+// importAsked: what an import asks, before any lock: the tasks of its file
+// (an export's, or a bare list), at most importMax, and the tags they get
+// (new, else those of tag as a new task in that view gets them, and also,
+// the user's own for this import).
+func importAsked(data jsonObj) (snaps []json.RawMessage, add []string, err error) {
 	snaps, ok := jsonobj.As[[]json.RawMessage](data["file"])
 	if !ok {
 		file, isObj := jsonobj.As[jsonObj](data["file"])
 		if snaps, ok = jsonobj.As[[]json.RawMessage](file["tasks"]); !isObj || !ok {
-			return notExport
+			return nil, nil, notExport()
 		}
 	}
 	if len(snaps) > importMax {
-		return refuse("Too many tasks: at most " + strconv.Itoa(importMax) + " in one import")
+		return nil, nil, refuse("Too many tasks: at most " + strconv.Itoa(importMax) + " in one import")
 	}
 	str := func(k string) string { s, _ := jsonobj.As[string](data[k]); return s }
-	add := taskmodel.CleanTags(strings.Split(str("new"), ","))
+	add = taskmodel.CleanTags(strings.Split(str("new"), ","))
 	if len(add) == 0 {
 		add = newTaskTags(parseTasksParams("tag=" + strings.Join(strings.Fields(str("tag")), "")))
 	}
 	// also: tags of the user's own for this import, to find its tasks by.
 	add = taskmodel.CleanTags(append(add, strings.Split(str("also"), ",")...))
-	wk.taskFiles.Lock()
-	defer wk.taskFiles.Unlock()
-	lists := wk.taskLists(user)
-	var into *ListInfo
-	intoInbox := isInbox(str("list"), lists)
-	if ref := cleanList(str("list")); ref != "" && !intoInbox {
-		l, ok := resolveList(ref, lists)
+	return snaps, add, nil
+}
+
+// importTarget: where an import's tasks go: into the list shown (list),
+// into the Inbox (inbox), or, with neither, each where its own list says
+// (lists: those the user sees).
+type importTarget struct {
+	list  *ListInfo
+	inbox bool
+	lists map[string]ListInfo
+}
+
+// importTargetOf: where the tasks of user's import into the list ref (""
+// none) go, under the task files' lock, which the caller holds: refused
+// when ref is no list user may write.
+func (wk *Wiki) importTargetOf(user asker, ref string) (importTarget, error) {
+	to := importTarget{lists: wk.taskLists(user)}
+	to.inbox = isInbox(ref, to.lists)
+	if ref := cleanList(ref); ref != "" && !to.inbox {
+		l, ok := resolveList(ref, to.lists)
 		if !ok || !wk.canWriteList(user, l) {
-			return refuse("No list #" + ref)
+			return importTarget{}, refuse("No list #" + ref)
 		}
-		into = &l
+		to.list = &l
 	}
-	general := false
+	return to, nil
+}
+
+// taskImport: what an import will add, worked out under the task files'
+// lock and not yet written (planImport): the open and closed tasks user
+// writes, the imported ones among them; the added tasks' ids, in the
+// file's order; how many were skipped (their id is here already) and how
+// many lost their assignee; and whether one goes to the shared list
+// general, which the write makes when there is none.
+type taskImport struct {
+	active, closed      []*Task
+	ids                 []string
+	skipped, unassigned int
+	general             bool
+}
+
+// planImport: the tasks of snaps as user's import adds them to, with the
+// tags add, each placed as to says (placeImported), read under the task
+// files' lock, which the caller holds until it is written. A task keeps its
+// id unless it is no UUID; one whose id is here already is skipped. It
+// writes no file; refused when a task can't be read.
+func (wk *Wiki) planImport(user asker, snaps []json.RawMessage, add []string, to importTarget) (*taskImport, error) {
 	active, closed, err := wk.taskFiles.ReadForWriteLocked(user)
 	if err != nil {
-		return err
+		return nil, err
 	}
+	plan := &taskImport{ids: []string{}}
 	existing := wk.taskFiles.IDsLocked() // every owner's: ids stay unique across the files
-	skipped, unassigned, ids := 0, 0, []string{}
 	for _, s := range snaps {
 		snap, _ := jsonobj.As[jsonObj](s)
 		t := wk.sanitizeSnapshot(snap)
 		if t == nil {
-			return notExport
+			return nil, notExport()
 		}
 		// Assigned to someone who can't be given tasks here (another
 		// wiki's user): imported as no one's, and said so.
@@ -636,7 +716,7 @@ func (wk *Wiki) apiImport(w http.ResponseWriter, r *http.Request) error {
 			t.ID = uuid4()
 		}
 		if existing[strings.ToLower(t.ID)] {
-			skipped++
+			plan.skipped++
 			continue
 		}
 		// An admin's import keeps the file's names and series (a wiki
@@ -647,59 +727,53 @@ func (wk *Wiki) apiImport(w http.ResponseWriter, r *http.Request) error {
 		}
 		existing[strings.ToLower(t.ID)] = true
 		t.Tags = retag(t.Tags, add, nil)
-		switch private := jsonobj.True(snap["private"]) && wk.privateFolder(user) != ""; {
-		case intoInbox && wk.privateFolder(user) != "":
-			// Into the Inbox: the importer's own, whatever the file says.
-			t.List, t.Owner, t.Assignee = "", taskmodel.UserOwner(user.Name), ""
-		case intoInbox:
-			t.List, t.Owner = "", taskmodel.SharedOwner
-		case into == nil:
-			general = wk.placeSnapshot(user, t, snap, lists) || general
-		case private && !into.Private():
-			// A task exported private stays private, wherever it is
-			// imported: in the importer's Inbox.
-			t.List, t.Owner, t.Assignee = "", taskmodel.UserOwner(user.Name), ""
-		default:
-			t.List, t.Owner = into.Name, into.Owner
-			if into.Private() {
-				t.Assignee = "" // a private task has no assignee
-			}
-		}
+		plan.general = wk.placeImported(user, t, snap, to) || plan.general
 		// Its assignee as any write takes one: one of its list's members,
 		// unless it comes back as Zonewiki had it.
 		if !known && !t.Private() && wk.assigneeGone(t) {
 			t.Assignee, lost = "", true
 		}
 		if lost {
-			unassigned++
+			plan.unassigned++
 		}
 		if t.IsOpen() {
 			active = append(active, t)
 		} else {
 			closed = append(closed, t)
 		}
-		ids = append(ids, t.ID)
+		plan.ids = append(plan.ids, t.ID)
 	}
-	wk.noteBrought(user.Name, ids) // the undo deletes them again (mayDeleteTask)
-	if len(ids) > 0 {
-		var also []string
-		if general {
-			path, err := wk.ensureGeneralLocked()
-			if err != nil {
-				return err
-			}
-			also = append(also, path)
+	plan.active, plan.closed = active, closed
+	return plan, nil
+}
+
+// placeImported: the list and owner of the imported task t (snap, as the
+// file has it) as to says. Into the Inbox: the importer's own, or with no
+// private folder the shared Inbox's. Into no list: where its own list
+// says (placeSnapshot); true when that is general. A task exported private
+// stays private, wherever it is imported: into a shared list it goes to the
+// importer's Inbox instead.
+func (wk *Wiki) placeImported(user asker, t *Task, snap jsonObj, to importTarget) (general bool) {
+	into := to.list
+	switch private := jsonobj.True(snap["private"]) && wk.privateFolder(user) != ""; {
+	case to.inbox && wk.privateFolder(user) != "":
+		// Into the Inbox: the importer's own, whatever the file says.
+		t.List, t.Owner, t.Assignee = "", taskmodel.UserOwner(user.Name), ""
+	case to.inbox:
+		t.List, t.Owner = "", taskmodel.SharedOwner
+	case into == nil:
+		return wk.placeSnapshot(user, t, snap, to.lists)
+	case private && !into.Private():
+		// A task exported private stays private, wherever it is
+		// imported: in the importer's Inbox.
+		t.List, t.Owner, t.Assignee = "", taskmodel.UserOwner(user.Name), ""
+	default:
+		t.List, t.Owner = into.Name, into.Owner
+		if into.Private() {
+			t.Assignee = "" // a private task has no assignee
 		}
-		if err := wk.taskFiles.WriteBothLocked(user, active, closed, "Import "+strconv.Itoa(len(ids))+" tasks", nonEmpty(also)...); err != nil {
-			return err
-		}
 	}
-	out := map[string]any{"added": len(ids), "skipped": skipped, "ids": ids}
-	if unassigned > 0 {
-		out["unassigned"] = unassigned
-	}
-	writeJSON(w, http.StatusOK, out)
-	return nil
+	return false
 }
 
 func (wk *Wiki) apiBatchComplete(w http.ResponseWriter, r *http.Request) error {

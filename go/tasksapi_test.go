@@ -4,9 +4,12 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/taskmodel"
 )
 
 // The checks a task route makes of its request before it writes: each
@@ -49,5 +52,70 @@ func TestTaskRouteRefusesItsRequest(t *testing.T) {
 	now := openByID(wk, "alice")[task.ID]
 	if now == nil || now.Description != "- [x] tent" || !slices.Equal(now.Tags, []string{"trip"}) {
 		t.Errorf("the task changed: %+v", now)
+	}
+}
+
+// An import is worked out before anything is written: which of the file's
+// tasks it adds and where each goes, which it skips. Into a shared list a
+// task goes there with the import's tags; one exported private stays
+// private, in the importer's Inbox; one whose id is here already is
+// skipped.
+func TestAnImportsPlanWritesNothing(t *testing.T) {
+	wk := importWiki(t)
+	mustList(t, wk, "alice", "shop", false)
+	milk := newTestTask(t, wk, "alice", "Milk", false, "list", "shop")
+	alice := asUser("alice")
+	data, ok := jsonobj.Parse([]byte(`{"list": "shop", "also": "moved", "file": {"zone_tasks": 1, "tasks": [
+		{"id": "` + milk.ID + `", "title": "Milk"},
+		{"title": "Bread", "tags": ["food"]},
+		{"title": "Diary", "private": true}]}}`))
+	if !ok {
+		t.Fatal("the request isn't JSON")
+	}
+	snaps, add, err := importAsked(data)
+	if err != nil || len(snaps) != 3 || !slices.Contains(add, "moved") {
+		t.Fatalf("asked: %d tasks, tags %v, %v", len(snaps), add, err)
+	}
+	shared, own := wk.taskFiles.OpenPath(""), wk.taskFiles.OpenPath("alice")
+	before, ownBefore, sha := fileText(t, shared), "", headSHA(t, wk)
+	if _, err := os.Stat(own); err == nil {
+		ownBefore = fileText(t, own)
+	}
+
+	wk.taskFiles.Lock()
+	defer wk.taskFiles.Unlock()
+	if _, err := wk.importTargetOf(alice, "garden"); err == nil || err.Error() != "No list #garden" {
+		t.Errorf("into a list that isn't there: %v", err)
+	}
+	to, err := wk.importTargetOf(alice, "shop")
+	if err != nil || to.list == nil || to.list.Name != "shop" || to.inbox {
+		t.Fatalf("into shop: %+v, %v", to, err)
+	}
+	plan, err := wk.planImport(alice, snaps, add, to)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plan.skipped != 1 || len(plan.ids) != 2 || plan.general || plan.unassigned != 0 {
+		t.Fatalf("plan: %+v", plan)
+	}
+	byTitle := map[string]*Task{}
+	for _, task := range plan.active {
+		if slices.Contains(plan.ids, task.ID) {
+			byTitle[task.Title] = task
+		}
+	}
+	if b := byTitle["Bread"]; b == nil || b.List != "shop" || b.Private() || !slices.Contains(b.Tags, "food") || !slices.Contains(b.Tags, "moved") {
+		t.Errorf("bread: %+v", b)
+	}
+	if d := byTitle["Diary"]; d == nil || d.List != "" || !d.Private() || d.Owner != taskmodel.UserOwner("alice") {
+		t.Errorf("the private task: %+v", d)
+	}
+	// Nothing is written yet.
+	ownAfter := ""
+	if _, err := os.Stat(own); err == nil {
+		ownAfter = fileText(t, own)
+	}
+	if fileText(t, shared) != before || ownAfter != ownBefore || headSHA(t, wk) != sha {
+		t.Error("planning the import wrote something")
 	}
 }
