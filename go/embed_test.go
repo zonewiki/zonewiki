@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"maps"
 	"math"
 	"net/http"
 	"net/http/httptest"
@@ -186,6 +187,58 @@ func readFile(t *testing.T, p string) string {
 		t.Fatal(err)
 	}
 	return string(b)
+}
+
+// A cache whose pages don't say whether they had a [[task:…]] (an earlier
+// Zonewiki's) keeps its vectors, and every page is read again for it: a
+// page's vectors that say tasks' titles are for who sees tasks alone.
+func TestSemanticCacheWithoutThePagesTaskRefs(t *testing.T) {
+	pages := maps.Clone(semanticPages)
+	pages["plan"] = "# Plan\n\nBremsen, see [[task:a1b2c3d4]].\n"
+	testWiki(t, pages)
+	x := testIndex(newRecorder(), nil)
+	x.sync()
+	if !x.pages["plan"].TaskRefs || x.pages["golf"].TaskRefs {
+		t.Fatalf("plan refers to a task (%v), golf to none (%v)", x.pages["plan"].TaskRefs, x.pages["golf"].TaskRefs)
+	}
+	plain := func(slug string, tasks bool) bool { return !tasks }
+	if got := hitSlugs(x.searchWhere("car repair", plain, 30)); !reflect.DeepEqual(got, []string{"golf"}) {
+		t.Errorf("car repair without the pages that say tasks: %v", got)
+	}
+	if got := hitSlugs(x.search("car repair", nil, 30)); !reflect.DeepEqual(got, []string{"golf", "plan"}) {
+		t.Errorf("car repair: %v", got)
+	}
+	if got := ids(x.relatedWhere("golf", plain, nil, 5)); len(got) != 0 || len(x.relatedWhere("plan", plain, nil, 5)) != 0 {
+		t.Errorf("related to golf without the pages that say tasks: %v", got)
+	}
+	if got := ids(x.related("golf", nil, nil, 5)); !reflect.DeepEqual(got, []string{"plan"}) {
+		t.Errorf("related to golf: %v", got)
+	}
+
+	var c map[string]any
+	json.Unmarshal([]byte(readFile(t, cachePath())), &c)
+	if c["task_refs"] != true || c["pages"].(map[string]any)["plan"].(map[string]any)["task_refs"] != true {
+		t.Fatalf("the cache doesn't say which pages refer to tasks: %v", c["task_refs"])
+	}
+	delete(c, "task_refs")
+	delete(c["pages"].(map[string]any)["plan"].(map[string]any), "task_refs")
+	b, _ := json.Marshal(c)
+	os.WriteFile(cachePath(), b, 0o666)
+	r := newRecorder()
+	fresh := testIndex(r, nil)
+	if fresh.ready.Load() {
+		t.Error("ready with pages that don't say whether they refer to tasks")
+	}
+	fresh.sync()
+	if r.calls != nil {
+		t.Errorf("embedded %q: the texts are unchanged", r.calls)
+	}
+	if p := fresh.pages["plan"]; p == nil || !p.TaskRefs || fresh.pages["golf"] == nil || fresh.pages["golf"].TaskRefs {
+		t.Errorf("after the pages were read again: plan %+v", p)
+	}
+	if got := hitSlugs(fresh.searchWhere("car repair", plain, 30)); !reflect.DeepEqual(got, []string{"golf"}) {
+		t.Errorf("car repair without the pages that say tasks, after: %v", got)
+	}
 }
 
 // A cache of an older chunking keeps its vectors but re-chunks every page.

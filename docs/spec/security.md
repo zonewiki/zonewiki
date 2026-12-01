@@ -460,6 +460,14 @@ Renaming, deleting and uploading stay out of `edit` on purpose: an anonymous edi
 **Search** leaves out, for a visitor, a page that refers to tasks (`[[task:…]]`; `visitorSkips` in `go/retrieval.go`).
 Search reads such a page with the tasks' titles in place of the references, so a match or an excerpt would give a title away.
 The page itself they open and read.
+Nor do the tasks and those pages take part in what a visitor does find:
+they are in an index of their own, which a visitor's search doesn't read (`placeOfDoc`, `seesTasksAt`; Who searches what in `docs/spec/search.md`),
+so a visitor's ranking, and which prefix or typo matches for them, are those of a wiki holding only the pages they are shown.
+Counted along, a task's word would show in both (a typo stops matching when a task has a word that starts so), and tell what the tasks hold to whoever asks word by word.
+With semantic search, such a page is in no visitor's Related, and has none for a visitor: its vector has the titles too.
+What search reads of a page after it listed it is held to the same: a page saved meanwhile, with a reference now, gives nothing to the index a visitor searches,
+and vectors made of a text with a task's title in it are no visitor's while the page, saved without the reference since, isn't embedded again
+(A page saved while a search runs, and The semantic index, in Who searches what in `docs/spec/search.md`).
 
 **The interface** (`pageShell.Visitor`, `body[data-visitor]`):
 

@@ -9,6 +9,7 @@ be on the lists below, which must be the server's own (visitorRoutes,
 visitorEdits), so a route opens to visitors only by a change to both."""
 
 import json
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -17,6 +18,7 @@ import pytest
 
 from tests import settings
 from tests.conftest import HOST
+from tests.semantic import make_index
 
 REPO = Path(__file__).resolve().parent.parent
 
@@ -397,6 +399,156 @@ def test_signed_in_nothing_changes(client, wiki, mode):
     client.post("/logout", headers=HOST)
     assert 'data-visitor="1"' in text(client.get("/page/yard", headers=HOST))
     assert to_login(client.get("/api/tasks", headers=HOST))
+
+
+# ── A visitor's search is of what they are shown ─────────────────────────────
+
+QUERIES = ["zebrinx", "beta gamma", "alpha", "alpha beta", "quokkas", "welcome", "beds", "garden", "zebrinxa", "buy",
+           '"alpha beta"', "-beta alpha", "note"]
+
+
+def found(client, q):
+    """What a search for q answers, through both doors: the API's results
+    whole, and the search page's cards (link, title, line, excerpt)."""
+    api = client.get("/api/search", query_string={"q": q}, headers=HOST).get_json()
+    page = text(client.get("/search", query_string={"q": q}, headers=HOST))
+    cards = re.findall(r'<div class="search-result-card">\s*<a href="([^"]*)">(.*?)</a>\s*'
+                       r'<span class="result-meta">(.*?)</span>\s*<p>(.*?)</p>', page, re.S)
+    assert len(cards) == len(api), q
+    return api, cards
+
+
+def slugs(client, q):
+    """The pages a search for q finds, in order; both doors agree."""
+    api, cards = found(client, q)
+    pages = [r["slug"] for r in api if r.get("type") != "task"]
+    assert [href.split("?")[0].split("#")[0] for href, *_ in cards if href.startswith("/page/")] == ["/page/" + s for s in pages]
+    return pages
+
+
+def put(path, content, seconds):
+    """A file written on disk, its time moved on so that Zonewiki takes it for changed."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(content)
+    at = path.stat().st_mtime_ns + seconds * 1_000_000_000
+    os.utime(path, ns=(at, at))
+
+
+def test_a_visitors_search_takes_nothing_from_what_they_are_not_shown(client, wiki, mode):
+    """Search ranks by how many pages and tasks hold a word, and matches a
+    typo only when no word starts as it was typed: with the shared tasks
+    (and the pages that say a task's title) counted for a visitor, their
+    results told, word by word, what the tasks hold. A visitor finds what a
+    wiki holding only what they are shown gives, and a page is theirs from
+    the moment it loses its task reference until it has one again."""
+    shop, garden = wiki / "_tasks/lists/shop/tasks.json", wiki / "garden.md"
+    put(wiki / "z.md", "# Zed\n\nzebrina quokkas\n", 0)
+    put(wiki / "a.md", "# Ay\n\nalpha beta\n", 0)
+    put(wiki / "b.md", "# Bee\n\nalpha gamma\n", 0)
+    # The tasks say a word that starts as the typo does, and one of the two
+    # words three times; garden, which refers to a task, says alpha.
+    tasks = [{**task(TASK_ID, f"Buy {TASKWORD}", [TASKWORD]), "list": "shop"}]
+    for i, title in enumerate(["Zebrinxa plan", "Beta one", "Beta two", "Beta three"]):
+        tasks.append({**task(f"5ba7ed00-0000-4000-8000-00000000001{i}", title, []), "list": "shop"})
+    put(shop, json.dumps(tasks) + "\n", 1)
+    with_ref = garden.read_text() + "\nalpha alpha beds.\n"
+    put(garden, with_ref, 1)
+
+    assert slugs(client, "zebrinx") == ["z"]            # by the typo: no word a visitor is shown starts so
+    assert slugs(client, "beta gamma") == ["a", "b"]    # a tie, in the pages' order
+    assert slugs(client, "beds") == [] and slugs(client, "alpha") == ["a", "b"]
+    full = {q: found(client, q) for q in QUERIES}
+
+    # Who sees the tasks finds by them, as before.
+    client.post("/login", data={"username": "bob", "password": "bob-pw"}, headers=HOST)
+    api, _ = found(client, "zebrinx")
+    assert [r.get("task_id") for r in api] == ["5ba7ed00-0000-4000-8000-000000000010"]   # the prefix, so no typo's match
+    assert slugs(client, "beta gamma") == ["b", "a"]    # beta is in four docs, gamma in one
+    assert slugs(client, "beds") == ["garden"]
+    client.post("/logout", headers=HOST)
+    assert {q: found(client, q) for q in QUERIES} == full
+
+    # The page without its reference is a visitor's, with all its words…
+    put(garden, with_ref.replace(f"[[task:{TASK_ID[:8]}]]", "the list"), 2)
+    assert slugs(client, "beds") == ["garden"] and sorted(slugs(client, "alpha")) == ["a", "b", "garden"]
+    # …and with it again, nothing of it is.
+    put(garden, with_ref, 3)
+    assert {q: found(client, q) for q in QUERIES} == full
+
+    # The wiki holding only what a visitor is shown: no task, no page that
+    # refers to one, nothing private. Every answer is the same.
+    put(shop, "[]\n", 2)
+    garden.unlink()
+    (wiki / "private/alice/diary.md").unlink()
+    put(wiki / "private/alice/_tasks/tasks.json", "[]\n", 2)
+    assert {q: found(client, q) for q in QUERIES} == full
+
+
+def related(client, slug):
+    page = text(client.get(f"/page/{slug}", headers=HOST))
+    start = page.find('id="related"')
+    return set(re.findall(r'href="/page/([^"]+)"', page[start:page.find("</section>", start)])) if start >= 0 else set()
+
+
+def test_related_tells_a_visitor_nothing_of_a_task(client, wiki, view, monkeypatch):
+    """With semantic search, a page that refers to a task is as close to
+    other pages as its task's title makes it: to a visitor it is related to
+    nothing, and nothing to it."""
+    put(wiki / "golf.md", "# Golf\n\nNotes on the course.\n", 0)
+    put(wiki / "plan.md", f"# Plan\n\nSee [[task:{TASK_ID[:8]}]].\n", 0)
+    put(wiki / "_tasks/lists/shop/tasks.json",
+        json.dumps([{**task(TASK_ID, "Werkstatt Mechaniker Bremsen", []), "list": "shop"}]) + "\n", 1)
+    index = make_index()
+    index.sync()
+    monkeypatch.setattr(settings, "SEMANTIC", index)
+    assert related(client, "golf") == set() and related(client, "plan") == set()
+    client.post("/login", data={"username": "bob", "password": "bob-pw"}, headers=HOST)
+    assert "plan" in related(client, "golf") and "golf" in related(client, "plan")
+
+
+def test_vectors_made_with_a_tasks_title_tell_a_visitor_nothing(client, wiki, view, monkeypatch):
+    """The semantic index follows the pages after they are saved, so a
+    page's vectors can be of its text before the last save. Those of a text
+    with a task's title in it are no visitor's, though the page as it is now
+    refers to no task: it is found by what it says now, or not at all."""
+    plan = wiki / "plan.md"
+    put(wiki / "golf.md", "# Golf\n\nNotes on the course.\n", 0)
+    put(plan, f"# Plan\n\nSee [[task:{TASK_ID[:8]}]].\n", 0)
+    put(wiki / "_tasks/lists/shop/tasks.json",
+        json.dumps([{**task(TASK_ID, "Werkstatt Mechaniker Bremsen", []), "list": "shop"}]) + "\n", 1)
+    index = make_index()
+    index.sync()
+    monkeypatch.setattr(settings, "SEMANTIC", index)
+    assert slugs(client, "car repair") == ["golf"] and related(client, "golf") == set()
+    # Saved without its reference, and not embedded again yet.
+    put(plan, "# Plan\n\nSee the list.\n", 2)
+    assert "Werkstatt" not in text(client.get("/page/plan", headers=HOST))
+    assert slugs(client, "car repair") == ["golf"]
+    assert related(client, "golf") == set() and related(client, "plan") == set()
+    # Embedded again, it is what it says now: nothing of a car.
+    index.sync()
+    assert slugs(client, "car repair") == ["golf"]
+    assert related(client, "golf") == set() and related(client, "plan") == set()
+
+
+def test_a_page_with_a_task_reference_is_no_visitors_related(client, wiki, view, monkeypatch):
+    """A page that refers to a task shows a visitor no Related and is offered
+    to one as Related by nothing, going by the page as it is now: also while
+    its vectors are still those of its text before the reference came, which
+    say nothing of a task."""
+    plan = wiki / "plan.md"
+    put(wiki / "golf.md", "# Golf\n\nNotes on the course.\n", 0)
+    put(plan, "# Plan\n\nWerkstatt, Mechaniker.\n", 0)
+    index = make_index()
+    index.sync()
+    monkeypatch.setattr(settings, "SEMANTIC", index)
+    assert related(client, "golf") == {"plan"} and related(client, "plan") == {"golf"}
+    # Saved with a reference, and not embedded again yet.
+    put(plan, f"# Plan\n\nWerkstatt, Mechaniker, see [[task:{TASK_ID[:8]}]].\n", 2)
+    assert related(client, "plan") == set()
+    assert related(client, "golf") == set()
+    client.post("/login", data={"username": "bob", "password": "bob-pw"}, headers=HOST)
+    assert related(client, "golf") == {"plan"} and related(client, "plan") == {"golf"}
 
 
 def test_mcp_wants_its_token_as_ever(client, wiki, mode):

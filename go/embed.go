@@ -430,11 +430,16 @@ type embedder interface {
 // ── The index ────────────────────────────────────────────────────────────────
 
 // semPage is a page in the index: its file's mtime (as Python's st_mtime)
-// and its chunks, [hash, text] each.
+// and its chunks, [hash, text] each, and whether the file they were made
+// from had a [[task:…]]: then they say its tasks' titles (semanticText), and
+// so do their vectors, which are for who sees tasks alone (searchWhere,
+// relatedWhere). It is the fact of the read the chunks came from, not of
+// the page as it is now, which may have been saved since.
 type semPage struct {
-	Mtime  float64     `json:"mtime"`
-	Chunks [][2]string `json:"chunks"`
-	prose  int         // proseChars of its chunks
+	Mtime    float64     `json:"mtime"`
+	Chunks   [][2]string `json:"chunks"`
+	TaskRefs bool        `json:"task_refs,omitempty"`
+	prose    int         // proseChars of its chunks
 }
 
 func newSemPage(mtime float64, chunks [][2]string) *semPage {
@@ -454,6 +459,7 @@ func (p *semPage) countProse() {
 type semCache struct {
 	Version  int                 `json:"version"`
 	Chunking *int                `json:"chunking,omitempty"`
+	TaskRefs bool                `json:"task_refs,omitempty"` // its pages say whether they had a [[task:…]] (semPage.TaskRefs)
 	Model    string              `json:"model"`
 	Pages    map[string]*semPage `json:"pages"`
 	Tasks    map[string]string   `json:"tasks"`
@@ -470,6 +476,7 @@ type semTask struct {
 type chunkRow struct {
 	slug, hash, text string
 	vec              []float32
+	tasks            bool // its page's text says tasks' titles (semPage.TaskRefs)
 }
 
 type taskRow struct {
@@ -578,7 +585,10 @@ func (x *semanticIndex) loadCache() {
 		vecs[h] = v
 	}
 	pages := map[string]*semPage{}
-	if c.Chunking == nil && chunking == 1 || c.Chunking != nil && *c.Chunking == chunking {
+	// A cache whose pages don't say whether they had a [[task:…]] (an
+	// earlier Zonewiki's) keeps its vectors, as one of another chunking
+	// does, and every page is read again for the fact.
+	if c.TaskRefs && (c.Chunking == nil && chunking == 1 || c.Chunking != nil && *c.Chunking == chunking) {
 		if c.Pages == nil {
 			return
 		}
@@ -609,7 +619,7 @@ func (x *semanticIndex) saveCache() {
 		vectors[h] = encodeVec(v)
 	}
 	ch := chunking
-	b, err := json.Marshal(semCache{Version: cacheVersion, Chunking: &ch, Model: x.emb.Name(),
+	b, err := json.Marshal(semCache{Version: cacheVersion, Chunking: &ch, TaskRefs: true, Model: x.emb.Name(),
 		Pages: x.pages, Tasks: x.tasks, Vectors: vectors})
 	if err == nil {
 		err = os.MkdirAll(filepath.Dir(x.cachePath), 0o777)
@@ -705,12 +715,14 @@ func (x *semanticIndex) doSync() bool {
 		if err != nil {
 			continue
 		}
-		title, body := semanticText(strings.ToValidUTF8(content, "�"), slug)
+		content = strings.ToValidUTF8(content, "�")
+		title, body := semanticText(content, slug)
 		chunks := semanticChunks(title, body)
 		for _, c := range chunks {
 			want(c[0], strings.TrimSpace(title+"\n"+c[1]))
 		}
 		pages[slug] = newSemPage(f.mtime, chunks)
+		pages[slug].TaskRefs = taskRefRE.MatchString(content) // of the read its chunks are from
 		changed = true
 	}
 	// A task is known by the hash of its text (its doc has it): a changed
@@ -918,7 +930,7 @@ func (x *semanticIndex) scored(query string) ([]chunkRow, []float64, []taskRow, 
 		for _, slug := range sortedKeys(x.pages) {
 			for _, c := range x.pages[slug].Chunks {
 				if v, ok := x.vecs[c[0]]; ok {
-					x.chunkRows = append(x.chunkRows, chunkRow{slug, c[0], c[1], v})
+					x.chunkRows = append(x.chunkRows, chunkRow{slug, c[0], c[1], v, x.pages[slug].TaskRefs})
 				}
 			}
 		}
@@ -974,16 +986,25 @@ func (x *semanticIndex) searchFloor() float64 {
 // the search floor.
 func (x *semanticIndex) lookupFloor() float64 { return max(x.lookupMinScore, x.searchFloor()) }
 
-// chunkScores: the sections at least searchFloor similar to the query (of
-// the pages in known, unless nil), in row order.
-func (x *semanticIndex) chunkScores(query string, known map[string]bool) []chunkScore {
+// among: takes for the pages in known (nil: every page), whatever their
+// texts say.
+func among(known map[string]bool) func(string, bool) bool {
+	return func(slug string, _ bool) bool { return known == nil || known[slug] }
+}
+
+// chunkScores: the sections at least searchFloor similar to the query, of
+// the pages takes says yes to, in row order. takes is asked with the page
+// and whether the text its vectors were made of says tasks' titles (tasks:
+// semPage.TaskRefs), which is so of these very vectors: asking the page as
+// it is now instead would miss one saved since they were made.
+func (x *semanticIndex) chunkScores(query string, takes func(slug string, tasks bool) bool) []chunkScore {
 	if !x.ready.Load() || strings.TrimSpace(query) == "" {
 		return nil
 	}
 	rows, scores, _, _ := x.scored(query)
 	var out []chunkScore
 	for i, r := range rows {
-		if scores[i] >= x.searchFloor() && (known == nil || known[r.slug]) {
+		if scores[i] >= x.searchFloor() && takes(r.slug, r.tasks) {
 			out = append(out, chunkScore{r, scores[i]})
 		}
 	}
@@ -991,11 +1012,16 @@ func (x *semanticIndex) chunkScores(query string, known map[string]bool) []chunk
 }
 
 // search: the pages whose best section is at least minScore similar to
-// the query, best first.
+// the query, best first; of those in known, unless nil.
 func (x *semanticIndex) search(query string, known map[string]bool, limit int) []semHit {
+	return x.searchWhere(query, among(known), limit)
+}
+
+// searchWhere: search among the pages takes says yes to (chunkScores).
+func (x *semanticIndex) searchWhere(query string, takes func(slug string, tasks bool) bool, limit int) []semHit {
 	best := map[string]*semHit{}
 	var order []string
-	for _, c := range x.chunkScores(query, known) {
+	for _, c := range x.chunkScores(query, takes) {
 		if b := best[c.row.slug]; b == nil {
 			best[c.row.slug] = &semHit{c.row.slug, c.score, c.row.text}
 			order = append(order, c.row.slug)
@@ -1032,7 +1058,13 @@ func (x *semanticIndex) searchTasks(query string, known map[string]bool, limit i
 // (key, score); several may come from one page (retrieval for an LLM wants
 // passages).
 func (x *semanticIndex) searchChunks(query string, known map[string]bool, limit int) []idScore {
-	hits := x.chunkScores(query, known)
+	return x.searchChunksWhere(query, among(known), limit)
+}
+
+// searchChunksWhere: searchChunks among the pages takes says yes to
+// (chunkScores).
+func (x *semanticIndex) searchChunksWhere(query string, takes func(slug string, tasks bool) bool, limit int) []idScore {
+	hits := x.chunkScores(query, takes)
 	sort.SliceStable(hits, func(i, j int) bool { return hits[i].score > hits[j].score })
 	out := make([]idScore, min(limit, len(hits)))
 	for i := range out {
@@ -1046,16 +1078,24 @@ func (x *semanticIndex) hasContent(p *semPage) bool {
 }
 
 // related: the pages most similar to slug (by their mean vectors), best
-// first. Pages with little prose (relatedMinChars) take no part, either way.
+// first, of those in known (nil: all). Pages with little prose
+// (relatedMinChars) take no part, either way.
 func (x *semanticIndex) related(slug string, known, exclude map[string]bool, limit int) []idScore {
+	return x.relatedWhere(slug, func(other string, _ bool) bool { return other == slug || known == nil || known[other] }, exclude, limit)
+}
+
+// relatedWhere: related among the pages takes says yes to, the page itself
+// one of them (none without): each asked with whether its vector is of a
+// text that says tasks' titles, as chunkScores asks.
+func (x *semanticIndex) relatedWhere(slug string, takes func(slug string, tasks bool) bool, exclude map[string]bool, limit int) []idScore {
 	x.mu.Lock()
 	pages, pageVecs := x.pages, x.pageVecs
 	x.mu.Unlock()
 	me := pageVecs[slug]
-	if me == nil || !x.hasContent(pages[slug]) {
+	if me == nil || !x.hasContent(pages[slug]) || !takes(slug, pages[slug].TaskRefs) {
 		return nil
 	}
-	return x.nearest(me, pages, pageVecs, slug, known, exclude, limit)
+	return x.nearest(me, pages, pageVecs, slug, takes, exclude, limit)
 }
 
 // relatedToText is related for a page's text, which the index may not have
@@ -1112,14 +1152,14 @@ func (x *semanticIndex) relatedToText(slug, content string, known, exclude map[s
 	if me == nil {
 		return nil
 	}
-	return x.nearest(me, pages, pageVecs, slug, known, exclude, limit)
+	return x.nearest(me, pages, pageVecs, slug, among(known), exclude, limit)
 }
 
 func (x *semanticIndex) nearest(me []float32, pages map[string]*semPage, pageVecs map[string][]float32,
-	slug string, known, exclude map[string]bool, limit int) []idScore {
+	slug string, takes func(slug string, tasks bool) bool, exclude map[string]bool, limit int) []idScore {
 	var scored []idScore
 	for _, other := range sortedKeys(pageVecs) {
-		if other == slug || exclude[other] || known != nil && !known[other] || !x.hasContent(pages[other]) {
+		if other == slug || exclude[other] || !x.hasContent(pages[other]) || !takes(other, pages[other].TaskRefs) {
 			continue
 		}
 		if s := dot(me, pageVecs[other]); s >= x.relatedMinScore {

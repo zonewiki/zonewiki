@@ -227,7 +227,7 @@ Tasks aren't counted.
 With users, a search finds what its user may see and nothing else, and what they may not see takes no part in how their results rank (Private pages and Group pages in `docs/spec/users.md`).
 
 - **An index per place, and a search reads those of the places its asker sees**: search's keyword index (BM25) is kept place by place (`indexCache`, `placeOfDoc`):
-  the shared pages and tasks, a user's private pages, their private tasks, a group's folder, a group's lists' tasks.
+  the shared pages, the shared tasks, a user's private pages, their private tasks, a group's folder, a group's lists' tasks.
   A search asks each place whether who asks sees it (`docPlace.seenBy`: `place.sees`, the permission model's one question, and of a place's tasks `seesTasksAt`, which no visitor passes) and reads the indexes of those that say so, together
   (`indexCache.view`, `textsearch.Layer`, `Index.View`;
   their document counts, frequencies and lengths are joined at query time, so they rank exactly as if one index held what the viewer sees),
@@ -235,13 +235,31 @@ With users, a search finds what its user may see and nothing else, and what they
   counts and lengths take no part in anyone's ranking,
   nor in the vocabulary that prefix and typo matching draw on (else a typo that stops matching would tell that a word is in a private page).
 - **The shared index is one place's among the others**: no index is taken to be every asker's.
-  The shared pages and tasks are the shared place's, read because that place says who asks sees them, which it says to everyone who can search
-  (a public wiki's visitor too, whose results leave the tasks out, `docHider`);
+  The shared pages are the shared place's, read because that place says who asks sees them, which it says to everyone who can search
+  (a public wiki's visitor too), and the shared tasks because it says who asks sees its tasks, which it says to everyone but a visitor;
   a search for someone it didn't take would read nothing of it (`TestTheSharedIndexIsChosenByItsPlace` in `go/retrieval_test.go`),
   and `TestEveryAskerReadsTheIndexesOfTheirPlaces` holds which places' indexes each kind of asker reads.
   The shared place's docs are kept among the others' (`indexCache.places`), with no field, key or function of the cache their own;
-  `TestSearchKeepsNoIndexForEveryoneApart` holds the four spots where search's code names the shared place
-  (its tasks are in one index with its pages, its file is in the index folder itself, a start opens that file, and the name of its docs' place).
+  `TestSearchKeepsNoIndexForEveryoneApart` holds the one spot where search's code names the shared place
+  (its files are in the index folder itself).
+- **What says a task's words is with the tasks**: a place's tasks have an index beside its pages', the shared place's as a user's and a group's,
+  and a page with `[[task:…]]` is in it too, with its sections (`placeOfDoc`, `SearchDoc.TaskRefs`):
+  such a page is indexed with the tasks' titles in the references' place (`taskRefsAsTitles`), so its words are a task's.
+  Who sees the place's tasks reads that index, and who doesn't reads nothing of it.
+  That is a public wiki's visitor (Public wikis in `docs/spec/security.md`): their search is over the shared pages without a task reference and nothing else,
+  so what they find, in which order, and which prefix or typo matches, is what a wiki holding only those pages gives, whatever the tasks say.
+  (In one index with the pages, a task's word stopped a visitor's typo from matching and moved their ranking: asked word by word, that told what the tasks hold.)
+  For everyone else the two indexes are read together and rank as one.
+  A page moves between them when it gets or loses its first reference, with its next search, as any edit is followed (Keeping the index current)
+  (`TestAVisitorsSearchReadsNothingOfATask` in `go/retrieval_test.go`, `test_a_visitors_search_takes_nothing_from_what_they_are_not_shown` in `tests/test_public.py`).
+- **A page saved while a search runs gives nothing of a task either**: a doc is made when the search lists the pages, and its text is read from the file again after, for its tokens and for what a result shows (What is indexed).
+  A save in between may have put a `[[task:…]]` into the page, and then the text read says the task's title.
+  So each read tells whether the file as read has a reference, and a doc that was made from a file without one gets nothing of it, nor the other way round (`SearchDoc.read`):
+  no text, token, heading or excerpt, whenever the save came and whatever the file's time says (two saves within one tick of the file system's clock leave it the same).
+  The doc keeps what it was made with (its title, its slug's words), and the next search makes the page's docs anew, in the index they belong to (`pageFile.stale`).
+  On a wiki that visitors edit they make such saves themselves, and a reference needs only the first characters of a task's id.
+  For someone signed in, a page whose save during their search gave it its first reference, or took its last, is missing from that one search; any other save shows in it as before
+  (`TestAPageSavedDuringASearchGivesAVisitorNoTask` in `go/retrieval_test.go`).
 - **A group's pages** are one index, a layer of the view (or what the view starts from, where the group has more docs than any other place the asker reads): the keyword index of the shared pages has nothing of a group's;
   its pages are searched along with the shared ones by its members and nobody else, as a user's private pages are by them
   (`placeOfDoc`, `docPlace`, `Index.View`; with the group's lists' tasks, A group's lists in `docs/spec/tasks.md`),
@@ -251,6 +269,13 @@ With users, a search finds what its user may see and nothing else, and what they
   and a page changed in the folder after is a change to it, not a reason to make it again (Nothing is kept per viewer)
   (`TestAGroupsPagesAreInItsMembersIndexAlone`, `TestAnEditInAGroupReadsOnlyThatPage`, `TestAGroupsIndexIsAFileOfItsOwn` in `go/retrieval_test.go`).
 - **The semantic index** holds every page's vectors, but a search looks only at the visible ones (pages, sections, tasks, Related, and the pages a new page is compared with).
+  A similarity is between the query and one doc, with a fixed floor: no other doc takes part in it, so what an asker doesn't see moves nothing there.
+  A page with `[[task:…]]` has its tasks' titles in its vectors too: a visitor's Related leaves such pages out, and shows none on one (`relatedSection`).
+  The semantic index follows the pages on its own, after a save, so a page's vectors can be of an earlier text than the page's now:
+  each page there says whether the file its vectors were made from had a reference (`semPage.TaskRefs`, kept in the cache),
+  and vectors that say tasks' titles rank only a doc that says them too, which only who sees tasks searches (`vectorsFor`), and are compared for no visitor's Related (`relatedWhere`), whatever the page says now.
+  That is asked where the vectors are scored, before the best are cut off, so what is left is what a wiki without that page gives
+  (`test_vectors_made_with_a_tasks_title_tell_a_visitor_nothing` in `tests/test_public.py`).
 - **What is one user's own is in no index file** (The index on disk), and a group's is in the group's own files, which only its members' searches read:
   a user's private pages and private tasks are indexed in memory when they first search after a start,
   and their tasks' words are kept from one making to the next (`viewTokens`, by the docs' keys, up to 400,000 tokens),
@@ -258,14 +283,14 @@ With users, a search finds what its user may see and nothing else, and what they
 
 ### Nothing is kept per viewer
 
-The docs are kept by their place (`indexCache.view`, `arrange`; `docPlace`: the shared place's pages and tasks, a user's private pages, a user's private tasks, a group's folder, a group's lists' tasks, no one's),
+The docs are kept by their place (`indexCache.view`, `arrange`; `docPlace`: the shared pages, the shared tasks, a user's private pages, a user's private tasks, a group's folder, a group's lists' tasks, no one's),
 each place's with an index of its own (`placeDocs`, a `docSet`: its docs' lengths and postings, numbered among themselves),
 made when someone who sees the place first searches, and kept.
-The shared place's pages and tasks are one index, as its file has them; another place's tasks have one beside its pages'.
+A place's tasks have an index beside its pages', with the place's pages that say tasks' titles (Who searches what).
 A doc of the place that changes after is a change to that index (Keeping the index current):
 the docs gone from it are left out, the new ones are a small layer beside it, and only past `maxChanges` is the place's index built again.
 So an edit in a group's folder costs the next member's search that one page, read and tokenized, whatever the folder's size, and costs no one else anything.
-Who sees one page of a place sees them all, and so with its tasks (`canSee` and `canSeeTask` ask the place), so a search asks once per place and kind; the shared place's pages and tasks are in one index, read by who sees its pages (a public wiki's visitor too, whose results leave the tasks out).
+Who sees one page of a place sees them all, and so with its tasks (`canSee` and `canSeeTask` ask the place), so a search asks once per place and kind.
 Its view is the index of one of the places its viewer sees with the others' as layers of it
 (`Index.View`; `Index.Layer`, `textsearch.Layer`: an index's documents, some left out, numbered on from the documents before), put together per search: a few words, whatever the wiki's size,
 since what the views share (each doc's place in the order, a place's docs with their numbers, what the changed docs take from its base's statistics) is worked out once per change of the place, not per viewer.
@@ -474,6 +499,9 @@ No vector database.
 Vectors are in memory and cached in `$ZONE_DATA/.zone/index/embeddings.json` (rebuildable, listed in `.git/info/exclude` so it never shows as uncommitted; `iterPages` skips hidden dirs).
 The cache is content-addressed (chunk text hash → vector) and per model: editing one section re-embeds only that section, a model change starts over.
 
+**Which pages refer to tasks**: the cache says of each page whether the file its chunks were made from had a `[[task:…]]` (`task_refs`; Who searches what).
+A cache that doesn't say so (an earlier Zonewiki's) keeps its vectors, and every page is read again for it, as for another chunking.
+
 **Chunking version**: the cache records how its pages were chunked (`chunking`; raise it when what a chunk's text is changes).
 A cache of another chunking keeps its vectors (keyed by text, so still right where a text didn't change) but re-chunks every page;
 otherwise a page not edited since kept chunk keys retrieval's sections no longer have, and its meaning hits were dropped.
@@ -552,7 +580,8 @@ Little prose or a failing model give nothing.
 The base of each index of the shared place's docs (`go/internal/textsearch/indexfile.go`),
 pages and sections,
 is a file,
-`.zone/index/pages.idx` and `.zone/index/sections.idx`
+`.zone/index/pages.idx` and `.zone/index/sections.idx` for its pages,
+`tasks-pages.idx` and `tasks-sections.idx` beside them for its tasks and the pages that say tasks' titles (each index ranks tasks with its docs, so each has the tasks' words)
 (where a place's index is kept is `placePath`'s to say: the shared place's there, a group's in A group's index files, a user's own in memory;
 a place without docs has no index and writes no file, the shared place too, in a wiki where every page and task is a user's or a group's; a file of the shared place that an earlier start left stays and is read by no one),
 mapped into memory read-only (`syscall.Mmap`; where there is none, as on Windows, read into memory),
@@ -577,7 +606,19 @@ on a start, the docs whose key the file has get their numbers back and the other
 With each doc the file keeps what makes the doc again (`docMeta`: its slug, title, tags, mtime, which section it is),
 so a start makes the docs of the pages whose mtime is still the one there from the file (`seedPageDocs`, `seedChunkDocs`) and reads none of them:
 its first search only lists the pages (a page with `[[task:…]]` is read, its doc depends on the tasks too).
+A page's sections are told from the sections' file, and whether they are a page's with `[[task:…]]` from what the pages' file says of that page (`seededPages`).
 A doc whose file changed while a rebuild read it is written under no key, so a start doesn't take its tokens for the doc.
+
+A doc of a file that no doc claims is left out, as after an edit, unless its key is that of a doc which is another place's now:
+then the file was written for another split of the docs, and it is written anew without them before a search reads it (`docSet.load`, `moved`; merged from the file, so no page is read for it).
+That is what a start does with the files of a Zonewiki that kept the shared tasks in one index with the pages:
+the pages' files are written again without the tasks and the pages that refer to one, before a visitor's search reads them,
+and the tasks' files are made, which reads every shared task once.
+The same holds when users were added while Zonewiki was down: what became private then is in the shared files still.
+A page that got its first task reference meanwhile is no such case: its text is another, so its key is, and the doc the file has of it, which says no task's word, is one that is gone.
+Where no doc now has a key of the file's other docs (every task and every page with a reference changed while Zonewiki was down), nothing tells that the file was written for them too, and it stays:
+what it holds of them is of docs that are gone, left out of every search and of what a search counts, as after any edit.
+An earlier Zonewiki that finds these files reads `pages.idx` and `sections.idx` as its own with the tasks missing, and adds them.
 
 A rebuild with its base in a file merges from it (`MergeIndex`): the docs the file has bring their postings, lengths, texts and metas along, only the others are read and tokenized,
 and the file is the very one a rebuild from scratch would write (a test compares their bytes);
@@ -586,12 +627,12 @@ docs in another order than the file's (a task moved in its list) keep their numb
 ### A group's index files
 
 A group's docs are in files of the group's own, in its folder `.zone/index/groups/<group>/`:
-`pages.idx` and `sections.idx` for the pages in `groups/<group>/`, `tasks-pages.idx` and `tasks-sections.idx` for its lists' tasks (each index ranks tasks with its docs, so each has the tasks' words).
+`pages.idx` and `sections.idx` for the pages in `groups/<group>/`, `tasks-pages.idx` and `tasks-sections.idx` for its lists' tasks and its pages that say tasks' titles (each index ranks tasks with its docs, so each has the tasks' words).
 They are index files like the shared ones (the same format, written, merged, mapped and checked the same way, readable by Zonewiki's user alone),
 made when a member first searches and written anew when the group's changes pass `maxChanges`.
 The shared files have nothing of a group, and a group's files are opened for its members' searches alone (`placePath`, `placeDocs.prepare`),
 so a group's words stay out of everyone else's ranking and typo matching as they do in memory (Who searches what).
-A start finds them as it finds the shared ones (`startFiles`, `seedPageDocs`): a member's first search reads no page of the group that hasn't changed since,
+A start finds them as it finds the shared ones (`startFiles`, which asks `placePath` where each place's files are, the shared place's and each group's, a group no one is in any more included while its folder of index files is there; `seedPageDocs`; every file is opened once, a place's tasks' too): a member's first search reads no page of the group that hasn't changed since,
 and nor does anyone else's (the group's docs come from the files' metas for every search, since listing the docs comes before asking who sees them).
 A phrase is checked in a group's file as in the shared one (`TextHas`).
 The files of a group whose pages or tasks are gone (the group removed or renamed, the folder emptied, users turned off) are removed at the next search, and at a start whatever is there for no group's docs (`sweep`).
