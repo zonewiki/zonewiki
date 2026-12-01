@@ -17,7 +17,6 @@ import (
 	"slices"
 	"sort"
 	"strings"
-	"sync"
 	"time"
 	"unicode/utf8"
 	"zonewiki/internal/settingsfile"
@@ -58,15 +57,11 @@ func readLinks() ([]welcomeLink, error) {
 	return slices.DeleteFunc(all, func(l welcomeLink) bool { return !now().Before(l.Expires) }), nil
 }
 
-// linksMu with the file lock: one change of the links at a time, the
-// server's and a command's.
-var linksMu sync.Mutex
-
 // changeLinks reads the links, lets change edit them, and writes them back
 // whole (expired ones gone), owner-only.
-func changeLinks(change func(links []welcomeLink) ([]welcomeLink, error)) error {
-	linksMu.Lock()
-	defer linksMu.Unlock()
+func changeLinks(wk *Wiki, change func(links []welcomeLink) ([]welcomeLink, error)) error {
+	wk.linksMu.Lock()
+	defer wk.linksMu.Unlock()
 	if err := os.MkdirAll(filepath.Dir(linksPath()), 0o777); err != nil {
 		return err
 	}
@@ -122,7 +117,7 @@ func makeLink(s *Settings, kind, name, role, by string) (string, error) {
 	if kind == "reset" {
 		lifetime, role = resetLifetime, ""
 	}
-	err := changeLinks(func(links []welcomeLink) ([]welcomeLink, error) {
+	err := changeLinks(wk, func(links []welcomeLink) ([]welcomeLink, error) {
 		links = slices.DeleteFunc(links, func(l welcomeLink) bool { return l.User == name })
 		return append(links, welcomeLink{Hash: hashToken(token), User: name, Kind: kind, Role: role, By: by,
 			Expires: now().Add(lifetime).UTC().Truncate(time.Second)}), nil
@@ -132,7 +127,7 @@ func makeLink(s *Settings, kind, name, role, by string) (string, error) {
 
 // revokeLink deletes name's open link; false if there was none.
 func revokeLink(name string) (found bool, err error) {
-	err = changeLinks(func(links []welcomeLink) ([]welcomeLink, error) {
+	err = changeLinks(wk, func(links []welcomeLink) ([]welcomeLink, error) {
 		n := len(links)
 		links = slices.DeleteFunc(links, func(l welcomeLink) bool { return l.User == name })
 		found = len(links) < n
@@ -151,12 +146,12 @@ func madeByAdmin(s *Settings, l welcomeLink) bool { return l.By == "" || s.isAdm
 // endFormerAdminsLinks drops the links whose maker is no admin in s, for
 // good: made admin again, they don't bring them back. At start and with
 // every change of the settings (applySettings), whoever made it.
-func endFormerAdminsLinks(s *Settings) {
+func endFormerAdminsLinks(wk *Wiki, s *Settings) {
 	stale := func(l welcomeLink) bool { return !madeByAdmin(s, l) }
 	if links, err := readLinks(); err != nil || !slices.ContainsFunc(links, stale) {
 		return
 	}
-	if err := changeLinks(func(links []welcomeLink) ([]welcomeLink, error) {
+	if err := changeLinks(wk, func(links []welcomeLink) ([]welcomeLink, error) {
 		return slices.DeleteFunc(links, stale), nil
 	}); err != nil {
 		logf("ending the links of who is no admin any more: %v", err)

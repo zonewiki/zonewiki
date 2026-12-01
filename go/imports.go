@@ -22,7 +22,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"zonewiki/internal/mdimport"
@@ -69,14 +68,6 @@ type waitingImport struct {
 	id       string
 }
 
-// importsMu: the imports' folder lock, held to find, add and remove one,
-// never while unpacking or writing; busy: those being imported now, which
-// no sweep or Cancel removes meanwhile.
-var importsMu struct {
-	sync.Mutex
-	busy map[string]bool
-}
-
 var waitingIDRE = regexp.MustCompile(`^[0-9a-f]{32}$`)
 
 func importsDir() string { return statePath(importsDirName) }
@@ -117,12 +108,12 @@ func readWaiting(id string) (waitingImport, bool) {
 // being imported. Every import route runs it first: there is no timer of
 // its own.
 func sweepImports() {
-	importsMu.Lock()
-	defer importsMu.Unlock()
+	wk.importsMu.Lock()
+	defer wk.importsMu.Unlock()
 	entries, _ := os.ReadDir(importsDir())
 	for _, e := range entries {
 		id := e.Name()
-		if importsMu.busy[id] {
+		if wk.importsMu.busy[id] {
 			continue
 		}
 		if _, ok := readWaiting(id); ok {
@@ -140,11 +131,11 @@ func sweepImports() {
 // dropImportsOf removes the user's waiting imports but keep: one waits
 // per user, the last uploaded.
 func dropImportsOf(user asker, keep string) {
-	importsMu.Lock()
-	defer importsMu.Unlock()
+	wk.importsMu.Lock()
+	defer wk.importsMu.Unlock()
 	entries, _ := os.ReadDir(importsDir())
 	for _, e := range entries {
-		if wi, ok := readWaiting(e.Name()); ok && wi.id != keep && !importsMu.busy[wi.id] && uploadedBy(user, wi.User) {
+		if wi, ok := readWaiting(e.Name()); ok && wi.id != keep && !wk.importsMu.busy[wi.id] && uploadedBy(user, wi.User) {
 			_ = os.RemoveAll(wi.dir())
 		}
 	}
@@ -550,26 +541,26 @@ func importApply(w http.ResponseWriter, r *http.Request) {
 	id := r.PostFormValue("id")
 	sweepImports()
 	user := userOf(r)
-	importsMu.Lock()
+	wk.importsMu.Lock()
 	wi, ok := userImport(user, id)
-	if ok && importsMu.busy[id] {
+	if ok && wk.importsMu.busy[id] {
 		ok = false
 	}
 	if ok {
-		if importsMu.busy == nil {
-			importsMu.busy = map[string]bool{}
+		if wk.importsMu.busy == nil {
+			wk.importsMu.busy = map[string]bool{}
 		}
-		importsMu.busy[id] = true
+		wk.importsMu.busy[id] = true
 	}
-	importsMu.Unlock()
+	wk.importsMu.Unlock()
 	if !ok {
 		http.NotFound(w, r)
 		return
 	}
 	defer func() {
-		importsMu.Lock()
-		delete(importsMu.busy, id)
-		importsMu.Unlock()
+		wk.importsMu.Lock()
+		delete(wk.importsMu.busy, id)
+		wk.importsMu.Unlock()
 	}()
 	v := &importView{For: "", Folder: wi.Folder}
 	opts, err := importOptions(user, wi.Folder)
@@ -600,13 +591,13 @@ func importApply(w http.ResponseWriter, r *http.Request) {
 func importCancel(w http.ResponseWriter, r *http.Request) {
 	id := r.PostFormValue("id")
 	sweepImports()
-	importsMu.Lock()
+	wk.importsMu.Lock()
 	wi, ok := userImport(userOf(r), id)
-	if ok && !importsMu.busy[id] {
+	if ok && !wk.importsMu.busy[id] {
 		_ = os.RemoveAll(wi.dir())
 	}
-	busy := importsMu.busy[id]
-	importsMu.Unlock()
+	busy := wk.importsMu.busy[id]
+	wk.importsMu.Unlock()
 	switch {
 	case !ok:
 		http.NotFound(w, r)

@@ -283,7 +283,7 @@ func mailConfirm(s *Settings, r *http.Request, name, email string) string {
 	}
 	link := siteURL(s.BaseURL, r, "/email/confirm/"+confirmToken(name, email, now().Add(confirmLifetime)))
 	where := siteURL(s.BaseURL, r, "")
-	err = sendMail(cfg.Mail, email, "Confirm your mail address for "+appName, fmt.Sprintf(
+	err = sendMail(wk, cfg.Mail, email, "Confirm your mail address for "+appName, fmt.Sprintf(
 		"Someone, maybe you, gave this address as the mail address of the user %s on %s (%s).\n\n"+
 			"To confirm that %s may be mailed here, open this link within 24 hours, signed in as %s, and press Confirm:\n\n%s\n\n"+
 			"If it wasn't you, you can ignore this mail: no other mail is sent here unless the address is confirmed.\n",

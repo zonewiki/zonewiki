@@ -14,7 +14,6 @@ import (
 	"os"
 	"regexp"
 	"strings"
-	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -157,32 +156,27 @@ const (
 	ticketsPerUser = 20
 )
 
-var uploadTickets = struct {
-	sync.Mutex
-	byHash map[string]uploadTicket
-}{byHash: map[string]uploadTicket{}}
-
 func newUploadTicket(t uploadTicket) string {
 	ticket := ticketPrefix + newToken()
 	t.expires = now().Add(ticketLifetime)
-	uploadTickets.Lock()
-	defer uploadTickets.Unlock()
+	wk.uploadTickets.Lock()
+	defer wk.uploadTickets.Unlock()
 	held, oldest := 0, ""
-	for hash, old := range uploadTickets.byHash {
+	for hash, old := range wk.uploadTickets.byHash {
 		switch {
 		case !now().Before(old.expires):
-			delete(uploadTickets.byHash, hash)
+			delete(wk.uploadTickets.byHash, hash)
 		case old.user.Name == t.user.Name:
 			held++
-			if oldest == "" || old.expires.Before(uploadTickets.byHash[oldest].expires) {
+			if oldest == "" || old.expires.Before(wk.uploadTickets.byHash[oldest].expires) {
 				oldest = hash
 			}
 		}
 	}
 	if held >= ticketsPerUser {
-		delete(uploadTickets.byHash, oldest)
+		delete(wk.uploadTickets.byHash, oldest)
 	}
-	uploadTickets.byHash[hashToken(ticket)] = t
+	wk.uploadTickets.byHash[hashToken(ticket)] = t
 	return ticket
 }
 
@@ -195,11 +189,11 @@ func takeUploadTicket(r *http.Request) (uploadTicket, bool) {
 	if r.Method != http.MethodPost || r.URL.Path != "/api/upload" || !strings.HasPrefix(given, ticketPrefix) {
 		return uploadTicket{}, false
 	}
-	uploadTickets.Lock()
-	defer uploadTickets.Unlock()
+	wk.uploadTickets.Lock()
+	defer wk.uploadTickets.Unlock()
 	hash := hashToken(given)
-	t, found := uploadTickets.byHash[hash]
-	delete(uploadTickets.byHash, hash)
+	t, found := wk.uploadTickets.byHash[hash]
+	delete(wk.uploadTickets.byHash, hash)
 	if !found || !now().Before(t.expires) || !validGrantUser(settings(), t.user.Name) {
 		return uploadTicket{}, false
 	}

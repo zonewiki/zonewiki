@@ -184,7 +184,7 @@ func main() {
 	if err != nil {
 		fatal(err)
 	}
-	endFormerAdminsLinks(s) // demoted or removed while Zonewiki was down
+	endFormerAdminsLinks(wk, s) // demoted or removed while Zonewiki was down
 	if publicDir = *public; publicDir == "" {
 		publicDir = findPublic()
 	}

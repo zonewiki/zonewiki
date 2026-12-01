@@ -39,7 +39,7 @@ func TestSpoolMail(t *testing.T) {
 	old := now
 	now = func() time.Time { return at }
 	defer func() { now = old }()
-	if err := spoolMail("bob@example.org", "Two\r\nBcc: x@example.org lines", "Hello\r\nthere\n"); err != nil {
+	if err := spoolMail(wk, "bob@example.org", "Two\r\nBcc: x@example.org lines", "Hello\r\nthere\n"); err != nil {
 		t.Fatal(err)
 	}
 	dir := filepath.Join(cfg.Data, ".zone", "outbox")
@@ -58,11 +58,11 @@ func TestSpoolMail(t *testing.T) {
 	}
 	for i := 1; i < spoolMax; i++ {
 		at = at.Add(time.Second)
-		if err := spoolMail("bob@example.org", "s", "b"); err != nil {
+		if err := spoolMail(wk, "bob@example.org", "s", "b"); err != nil {
 			t.Fatal(err)
 		}
 	}
-	err := spoolMail("carol@example.org", "One too many", "b")
+	err := spoolMail(wk, "carol@example.org", "One too many", "b")
 	if err == nil || !strings.Contains(err.Error(), "holds 500 mails that nobody fetched: dropped the mail to carol@example.org (One too many)") {
 		t.Errorf("the 501st: %v", err)
 	}

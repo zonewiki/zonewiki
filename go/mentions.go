@@ -161,11 +161,11 @@ func pageMentionMail(s *Settings, name, by, slug string) {
 	}
 	b.WriteString(mailFooter(s, "when someone mentions you"))
 	to, subject, body := s.Users[name].Email, by+" mentioned you: "+oneLine(title), b.String()
-	go func() {
-		if err := sendMail(cfg.Mail, to, subject, body); err != nil {
+	go func(wk *Wiki) {
+		if err := sendMail(wk, cfg.Mail, to, subject, body); err != nil {
 			logf("mail to %s about a mention on %s: %v", name, slug, err)
 		}
-	}()
+	}(wk)
 }
 
 // mentionHref: the page slug, at the place that names name: the browser

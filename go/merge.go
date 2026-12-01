@@ -17,42 +17,33 @@ import (
 	"zonewiki/internal/mdtext"
 )
 
-// drafts: a page's file, as git names it (wikiRel) → the user whose save
-// last wrote it without a commit (the editor's auto-save, a ticked
-// checkbox). In memory, as Zonewiki is one process; after a restart an
-// uncommitted file's author is unknown.
-var (
-	draftsMu sync.Mutex
-	drafts   = map[string]string{}
-)
-
 // noteDraft: user's save wrote path without committing it.
 func noteDraft(path, user string) {
 	if !cfg.GitEnabled {
 		return
 	}
 	if rel, ok := wikiRel(path); ok {
-		draftsMu.Lock()
-		drafts[rel] = user
-		draftsMu.Unlock()
+		wk.draftsMu.Lock()
+		wk.drafts[rel] = user
+		wk.draftsMu.Unlock()
 	}
 }
 
 // draftAuthor: who wrote path's uncommitted text ("": unknown, or Zonewiki).
 func draftAuthor(path string) string {
 	rel, _ := wikiRel(path)
-	draftsMu.Lock()
-	defer draftsMu.Unlock()
-	return drafts[rel]
+	wk.draftsMu.Lock()
+	defer wk.draftsMu.Unlock()
+	return wk.drafts[rel]
 }
 
 // forgetDrafts: the files were committed (gitCommit; as git names them).
 func forgetDrafts(rels ...string) {
-	draftsMu.Lock()
+	wk.draftsMu.Lock()
 	for _, rel := range rels {
-		delete(drafts, rel)
+		delete(wk.drafts, rel)
 	}
-	draftsMu.Unlock()
+	wk.draftsMu.Unlock()
 }
 
 // commitOthersDraft: before user writes, moves or deletes the page at path,
@@ -80,14 +71,14 @@ func commitOthersDrafts(user asker) error {
 	if settings().Users == nil {
 		return nil
 	}
-	draftsMu.Lock()
+	wk.draftsMu.Lock()
 	var rels []string
-	for rel, author := range drafts {
+	for rel, author := range wk.drafts {
 		if author != user.Name {
 			rels = append(rels, rel)
 		}
 	}
-	draftsMu.Unlock()
+	wk.draftsMu.Unlock()
 	slices.Sort(rels)
 	for _, rel := range rels {
 		if err := commitOthersDraft(user, strings.TrimSuffix(rel, ".md"), filepath.Join(cfg.Data, filepath.FromSlash(rel))); err != nil {
@@ -149,14 +140,14 @@ func commitDrafts() {
 	if settings().Users == nil {
 		return
 	}
-	pagesMu.Lock()
-	defer pagesMu.Unlock()
-	draftsMu.Lock()
-	authors := make(map[string]string, len(drafts))
-	for rel, author := range drafts {
+	wk.pagesMu.Lock()
+	defer wk.pagesMu.Unlock()
+	wk.draftsMu.Lock()
+	authors := make(map[string]string, len(wk.drafts))
+	for rel, author := range wk.drafts {
 		authors[rel] = author
 	}
-	draftsMu.Unlock()
+	wk.draftsMu.Unlock()
 	for _, rel := range sortedKeys(authors) {
 		path := filepath.Join(cfg.Data, filepath.FromSlash(rel))
 		if !isUncommitted(path) {
@@ -192,10 +183,8 @@ type baseList struct {
 }
 
 var (
-	givenBases   = &baseList{texts: map[string]string{}}
-	writtenBases = &baseList{texts: map[string]string{}}
-	baseCount    = 200
-	baseBytes    = 20 << 20
+	baseCount = 200
+	baseBytes = 20 << 20
 )
 
 // keep: text as a base for later merges; returns its hash.
@@ -229,15 +218,15 @@ func (l *baseList) get(hash string) (string, bool) {
 
 // keepBase: a text a save wrote; keepGivenBase: one handed to an editor
 // or an assistant. Both return its hash.
-func keepBase(text string) string      { return writtenBases.keep(text) }
-func keepGivenBase(text string) string { return givenBases.keep(text) }
+func keepBase(text string) string      { return wk.writtenBases.keep(text) }
+func keepGivenBase(text string) string { return wk.givenBases.keep(text) }
 
 // baseText: the text behind hash, if Zonewiki still has it.
 func baseText(hash string) (string, bool) {
-	if text, ok := givenBases.get(hash); ok {
+	if text, ok := wk.givenBases.get(hash); ok {
 		return text, true
 	}
-	return writtenBases.get(hash)
+	return wk.writtenBases.get(hash)
 }
 
 var errNoMerge = errors.New("no merge without git")

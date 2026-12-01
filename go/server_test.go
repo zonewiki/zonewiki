@@ -330,9 +330,9 @@ func TestIdleLongEnough(t *testing.T) {
 	}
 	// Nor while the repository is packed: a join stopped halfway starts anew.
 	setPacking := func(on bool) {
-		packing.Lock()
-		packing.running = on
-		packing.Unlock()
+		wk.packing.Lock()
+		wk.packing.running = on
+		wk.packing.Unlock()
 	}
 	setPacking(true)
 	t.Cleanup(func() { setPacking(false) })

@@ -16,7 +16,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"time"
 )
 
@@ -35,10 +34,6 @@ type spooledMail struct {
 	At      string `json:"at"`      // when it was written, UTC (RFC 3339)
 }
 
-// spoolMu: one mail is counted and written at a time, so the folder never
-// holds more than spoolMax.
-var spoolMu sync.Mutex
-
 // spoolName: a mail's file name: the time to the nanosecond, UTC, and
 // random characters ("20261125T193248.000000001Z-0123456789abcdef.json").
 func spoolName(t time.Time) string {
@@ -48,9 +43,9 @@ func spoolName(t time.Time) string {
 }
 
 // spoolMail writes a mail into the mail folder.
-func spoolMail(to, subject, body string) error {
-	spoolMu.Lock()
-	defer spoolMu.Unlock()
+func spoolMail(wk *Wiki, to, subject, body string) error {
+	wk.spoolMu.Lock()
+	defer wk.spoolMu.Unlock()
 	dir := statePath(spoolDirName)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err

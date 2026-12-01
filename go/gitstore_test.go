@@ -78,9 +78,9 @@ func TestGitDoesNotDetach(t *testing.T) {
 // packed waits for a pack that runs to end (at most limit); false: one still runs.
 func packed(limit time.Duration) bool {
 	for end := time.Now().Add(limit); ; time.Sleep(5 * time.Millisecond) {
-		packing.Lock()
-		running := packing.running
-		packing.Unlock()
+		wk.packing.Lock()
+		running := wk.packing.running
+		wk.packing.Unlock()
 		if !running || time.Now().After(end) {
 			return !running
 		}
@@ -123,16 +123,15 @@ func TestPackSoon(t *testing.T) {
 		t.Fatal("a pack runs before the test")
 	}
 	state := func() (commits int, running bool) {
-		packing.Lock()
-		defer packing.Unlock()
-		return packing.commits, packing.running
+		wk.packing.Lock()
+		defer wk.packing.Unlock()
+		return wk.packing.commits, wk.packing.running
 	}
 	set := func(commits int, running bool) {
-		packing.Lock()
-		defer packing.Unlock()
-		packing.commits, packing.running = commits, running
+		wk.packing.Lock()
+		defer wk.packing.Unlock()
+		wk.packing.commits, wk.packing.running = commits, running
 	}
-	t.Cleanup(func() { packed(10 * time.Second); set(0, false) })
 	n := 0
 	commit := func() {
 		t.Helper()
@@ -190,9 +189,9 @@ func TestPackSoon(t *testing.T) {
 	}
 	// The packEvery-th commit packs, counted from there.
 	for range packEvery - 1 {
-		packing.Lock()
-		packing.commits++ // a commit, without git
-		packing.Unlock()
+		wk.packing.Lock()
+		wk.packing.commits++ // a commit, without git
+		wk.packing.Unlock()
 	}
 	if _, running := state(); running {
 		t.Fatal("packed before its time")
@@ -209,9 +208,9 @@ func TestPackSoon(t *testing.T) {
 	commit()
 	commit()
 	before, _ := gitObjects(t)
-	commitMu.Lock()
+	wk.commitMu.Lock()
 	set(0, true)
-	go packNow(0)
+	go packNow(wk, 0)
 	for end := time.Now().Add(30 * time.Second); time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
 		if _, p := gitObjects(t); p == 3 {
 			break
@@ -220,7 +219,7 @@ func TestPackSoon(t *testing.T) {
 	time.Sleep(100 * time.Millisecond)
 	l, p := gitObjects(t)
 	_, running := state()
-	commitMu.Unlock()
+	wk.commitMu.Unlock()
 	if p != 3 || l != before || before < 4 || !running {
 		t.Errorf("beside a commit: %d loose objects (were %d), %d packs, running %v", l, before, p, running)
 	}
@@ -280,7 +279,7 @@ func TestPackSoon(t *testing.T) {
 	// stands for stay until the commit has ended.
 	commit()
 	set(0, true)
-	go packNow(0)
+	go packNow(wk, 0)
 	if !packed(30*time.Second) || wikiRepo().TimeToJoin() {
 		t.Fatal("five packs of a size are to be joined, and were not")
 	}
@@ -288,9 +287,9 @@ func TestPackSoon(t *testing.T) {
 		t.Errorf("after the join: %d loose objects, %d packs", l, p)
 	}
 	commit()
-	commitMu.Lock()
+	wk.commitMu.Lock()
 	joined := make(chan gitrepo.Result, 1)
-	go func() { joined <- joinPacks(wikiRepo()) }()
+	go func() { joined <- joinPacks(wk, wikiRepo()) }()
 	for end := time.Now().Add(30 * time.Second); time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
 		if _, p := gitObjects(t); p == 2 {
 			break
@@ -298,7 +297,7 @@ func TestPackSoon(t *testing.T) {
 	}
 	time.Sleep(100 * time.Millisecond)
 	l, p = gitObjects(t)
-	commitMu.Unlock()
+	wk.commitMu.Unlock()
 	if p != 2 || l < 3 || len(joined) != 0 {
 		t.Errorf("a join beside a commit: %d loose objects, %d packs, ended %v", l, p, len(joined) != 0)
 	}

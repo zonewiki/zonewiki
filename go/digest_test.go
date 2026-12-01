@@ -96,12 +96,12 @@ func TestTheMorningsMail(t *testing.T) {
 	commitPage(t, "other.md", "bob", "Update other")
 
 	// Before 7 and from noon on: nothing.
-	sendDigests(morning.Add(-time.Minute))
-	sendDigests(morning.Add(5 * time.Hour))
+	sendDigests(wk, morning.Add(-time.Minute))
+	sendDigests(wk, morning.Add(5*time.Hour))
 	if n, _ := smtp.mailsSent(); n != 0 {
 		t.Fatalf("%d mails outside the morning", n)
 	}
-	sendDigests(morning.Add(30 * time.Minute))
+	sendDigests(wk, morning.Add(30*time.Minute))
 	n, mail := smtp.mailsSent()
 	if n != 1 {
 		t.Fatalf("%d mails, want alice's alone (bob didn't turn it on)", n)
@@ -128,7 +128,7 @@ func TestTheMorningsMail(t *testing.T) {
 		}
 	}
 	// Once a day.
-	sendDigests(morning.Add(40 * time.Minute))
+	sendDigests(wk, morning.Add(40*time.Minute))
 	if n, _ := smtp.mailsSent(); n != 1 {
 		t.Fatalf("%d mails after a second look that morning", n)
 	}
@@ -138,7 +138,7 @@ func TestTheMorningsMail(t *testing.T) {
 	// now. No mail.
 	readWatched(&Req{user: asUser("alice")})
 	next := morning.AddDate(0, 0, 1)
-	sendDigests(next.Add(30 * time.Minute))
+	sendDigests(wk, next.Add(30*time.Minute))
 	if n, mail := smtp.mailsSent(); n != 1 {
 		t.Fatalf("a mail on a morning with nothing new:\n%s", mail)
 	}
@@ -149,7 +149,7 @@ func TestTheMorningsMail(t *testing.T) {
 	if _, err := addComment(asUser("bob"), given.ID, "Signed", "Comment"); err != nil {
 		t.Fatal(err)
 	}
-	sendDigests(next.AddDate(0, 0, 1).Add(30 * time.Minute))
+	sendDigests(wk, next.AddDate(0, 0, 1).Add(30*time.Minute))
 	n, mail = smtp.mailsSent()
 	if n != 2 || !strings.Contains(mail, "Subject: Zonewiki: 1 update\n") || !strings.Contains(mail, "bob commented twice") ||
 		strings.Contains(mail, "PAGES YOU WATCH") || strings.Contains(mail, "DUE TODAY") ||
@@ -166,7 +166,7 @@ func TestTheMorningsMailIsForWhoSeesIt(t *testing.T) {
 	setWatch(asUser("bob"), folderKey("private/alice"), true)
 	commitPage(t, "private/alice/diary.md", "alice", "Update private/alice/diary")
 	digestTaskBy(t, "alice", map[string]string{"title": "Her private errand", "due_date": isoDay(morning)})
-	sendDigests(morning.Add(30 * time.Minute))
+	sendDigests(wk, morning.Add(30*time.Minute))
 	n, mail := smtp.mailsSent()
 	if n != 1 || !strings.Contains(mail, "To: alice@example.org") || !strings.Contains(mail, "Her private errand") {
 		t.Fatalf("%d mails, want alice's about her own task:\n%s", n, mail)
@@ -184,7 +184,7 @@ func TestTheMorningsMailIsForWhoSeesIt(t *testing.T) {
 	digestState.by = nil
 	digestState.Unlock()
 	_ = os.Remove(digestPath())
-	sendDigests(morning.Add(45 * time.Minute))
+	sendDigests(wk, morning.Add(45*time.Minute))
 	if n, _ := smtp.mailsSent(); n != 1 {
 		t.Errorf("%d mails: one went to a disabled user", n)
 	}
@@ -194,7 +194,7 @@ func TestNoMorningsMailWithoutAMailServer(t *testing.T) {
 	_, morning := digestWiki(t)
 	set(t, &cfg.Mail, mailConfig{})
 	digestTaskBy(t, "alice", map[string]string{"title": "Call the bank", "due_date": isoDay(morning)})
-	sendDigests(morning.Add(30 * time.Minute))
+	sendDigests(wk, morning.Add(30*time.Minute))
 	if exists(digestPath()) {
 		t.Error("a morning was noted where no mail can go out")
 	}
@@ -229,7 +229,7 @@ func TestWhenToBeStarted(t *testing.T) {
 		t.Errorf("in the morning, not sent: %q", got)
 	}
 	// Looked into: tomorrow's.
-	sendDigests(morning.Add(2 * time.Hour))
+	sendDigests(wk, morning.Add(2*time.Hour))
 	writeWake(morning.Add(2*time.Hour + time.Minute))
 	if got := wakeFile(t); got != stamp(tomorrow) {
 		t.Errorf("after this morning's: %q, want %q", got, stamp(tomorrow))
@@ -322,7 +322,7 @@ func TestAViewersMorningsMail(t *testing.T) {
 	if !mails(s, "vera", "digest") {
 		t.Fatal("the morning's mail isn't on")
 	}
-	sendDigests(morning.Add(10 * time.Minute))
+	sendDigests(wk, morning.Add(10*time.Minute))
 	n, mail := smtp.mailsSent()
 	if n != 1 {
 		t.Fatalf("%d mails", n)

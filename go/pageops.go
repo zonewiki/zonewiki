@@ -19,23 +19,11 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"zonewiki/internal/mdimport"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
-
-// pagesMu: one write to pages at a time, from the reads it decides on (does
-// the page exist, has it changed since the editor loaded it, what text does
-// an edit start from) to its commit, as taskFiles' lock is for the task files: two
-// writes to one page at once would otherwise lose one of them. The doors
-// take it, not the operations, as a route's checks before its operation
-// count too: the routes that write pages through writesPages, the MCP tools
-// that do in callMCPTool (toolWritesPages in mcpToolTable). Go's mutex isn't reentrant: code
-// under it never takes it again. Lock order: pagesMu, then taskFiles' lock (a
-// rename's links in tasks), then commitMu.
-var pagesMu sync.Mutex
 
 // writesPages runs a route that writes pages under pagesMu. Its body is
 // read first, so a slow client doesn't hold every other write up.
@@ -53,8 +41,8 @@ func writesPages(h http.HandlerFunc) http.HandlerFunc {
 			}
 			r.Body = io.NopCloser(bytes.NewReader(body))
 		}
-		pagesMu.Lock()
-		defer pagesMu.Unlock()
+		wk.pagesMu.Lock()
+		defer wk.pagesMu.Unlock()
 		h(w, r)
 	}
 }
@@ -943,8 +931,8 @@ func importOp(user asker, folder string, plan *mdimport.Plan, src fs.FS, from, s
 	// The uploads' lock (after pagesMu and the task files' lock, before
 	// commitMu) from the names' check to the commit: no upload takes one
 	// meanwhile.
-	uploadMu.Lock()
-	defer uploadMu.Unlock()
+	wk.uploadMu.Lock()
+	defer wk.uploadMu.Unlock()
 	type upload struct{ src, dest string }
 	var files []upload
 	names := map[string]bool{}
@@ -1364,8 +1352,8 @@ func undoChangesOp(user asker, versions []string, suffix string, check func(slug
 		// the task files' lock, before commitMu, as storeUpload takes it
 		// before its commit): each still as these changes left it, so one
 		// uploaded meanwhile isn't overwritten.
-		uploadMu.Lock()
-		defer uploadMu.Unlock()
+		wk.uploadMu.Lock()
+		defer wk.uploadMu.Unlock()
 		history, dirty := undoLookups(shas, len(done.filesBack)+len(done.filesGone))
 		for _, s := range steps {
 			if s.upload == "" {

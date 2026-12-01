@@ -70,16 +70,16 @@ var digestsRunning atomic.Bool
 // the start on: a Zonewiki that is started for it (one asleep until its
 // socket is asked) sends it then.
 func startDigests() {
-	go func() {
+	go func(wk *Wiki) {
 		for {
-			sendDigests(now())
+			sendDigests(wk, now())
 			writeWake(now())
 			select {
 			case <-time.After(time.Minute):
 			case <-digestKick:
 			}
 		}
-	}()
+	}(wk)
 }
 
 // digestKick: the loop looks again now instead of within the minute: the
@@ -97,7 +97,7 @@ func kickDigests() {
 // who turned it on and wasn't looked into today, when t is in the morning.
 // A user is noted as looked into before their mail goes out: a mail is
 // rather lost than sent twice.
-func sendDigests(t time.Time) {
+func sendDigests(wk *Wiki, t time.Time) {
 	s := settings()
 	if !cfg.Mail.on() || s.Users == nil || t.Hour() < digestFrom || t.Hour() >= digestUntil {
 		return
@@ -149,7 +149,7 @@ func sendDigests(t time.Time) {
 			continue
 		}
 		subject, body := d.mail(s)
-		if err := sendMail(cfg.Mail, s.Users[name].Email, subject, body); err != nil {
+		if err := sendMail(wk, cfg.Mail, s.Users[name].Email, subject, body); err != nil {
 			logf("the morning's mail to %s: %v", name, err)
 		}
 	}

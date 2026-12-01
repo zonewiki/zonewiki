@@ -201,8 +201,8 @@ func TestRenameList(t *testing.T) {
 	if err := pinListOp(asUser("alice"), "gifts", "1"); err != nil {
 		t.Fatal(err)
 	}
-	pagesMu.Lock()
-	defer pagesMu.Unlock()
+	wk.pagesMu.Lock()
+	defer wk.pagesMu.Unlock()
 	if _, err := renameListOp(asUser("alice"), "shop", "gifts", ""); !refusedWith(err, refusedExists) {
 		t.Errorf("renamed onto a list she sees: %v", err)
 	}

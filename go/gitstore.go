@@ -199,8 +199,6 @@ func commitAuthor(name string) string {
 	return name
 }
 
-var commitMu sync.Mutex
-
 // gitCommit stages paths (in the wiki) and commits them, and only them,
 // together, by user (the author; "": Zonewiki itself, or a wiki without users).
 // The committer is always Zonewiki. One at a time (commitMu): another's add
@@ -237,8 +235,8 @@ func commitPaths(user, message string, tells bool, paths ...string) error {
 		usageCommit(message, rels)
 		return nil
 	}
-	commitMu.Lock()
-	defer commitMu.Unlock()
+	wk.commitMu.Lock()
+	defer wk.commitMu.Unlock()
 	failed := func(what string, r gitResult) error {
 		err := fmt.Errorf("git %s for %q failed: %s", what, message, strings.TrimSpace(r.Stderr+" "+r.Stdout))
 		logf("%v", err)
@@ -349,21 +347,15 @@ const (
 	joinTimeout = 2 * time.Hour // the whole history, on half the processors, beside everything else
 )
 
-var packing struct {
-	sync.Mutex
-	commits int
-	running bool
-}
-
 // packSoon counts a commit and starts a pack when it is time.
 func packSoon() {
-	packing.Lock()
-	defer packing.Unlock()
-	if packing.commits++; packing.commits < packEvery || packing.running {
+	wk.packing.Lock()
+	defer wk.packing.Unlock()
+	if wk.packing.commits++; wk.packing.commits < packEvery || wk.packing.running {
 		return
 	}
-	packing.commits, packing.running = 0, true
-	go packNow(0)
+	wk.packing.commits, wk.packing.running = 0, true
+	go packNow(wk, 0)
 }
 
 // packAtStart packs what an earlier run left loose, in the background, when
@@ -372,11 +364,11 @@ func packAtStart() {
 	if !cfg.GitEnabled {
 		return
 	}
-	packing.Lock()
-	defer packing.Unlock()
-	if !packing.running {
-		packing.running = true
-		go packNow(packLoose)
+	wk.packing.Lock()
+	defer wk.packing.Unlock()
+	if !wk.packing.running {
+		wk.packing.running = true
+		go packNow(wk, packLoose)
 	}
 }
 
@@ -389,9 +381,9 @@ func looseObjects() int {
 
 // packingNow: a pack or a join runs.
 func packingNow() bool {
-	packing.Lock()
-	defer packing.Unlock()
-	return packing.running
+	wk.packing.Lock()
+	defer wk.packing.Unlock()
+	return wk.packing.running
 }
 
 // packNow packs the wiki's repository (packSoon; packAtStart: only with
@@ -400,11 +392,11 @@ func packingNow() bool {
 // (commitMu): removing them takes their folders along, and a git add that
 // is writing into one just then fails. When the packs have become many or
 // heavy (Repo.TimeToJoin) they are made one, joinPacks.
-func packNow(atLeast int) {
+func packNow(wk *Wiki, atLeast int) {
 	defer func() {
-		packing.Lock()
-		packing.running = false
-		packing.Unlock()
+		wk.packing.Lock()
+		wk.packing.running = false
+		wk.packing.Unlock()
 	}()
 	repo := wikiRepo()
 	if atLeast > 0 && looseObjects() < atLeast {
@@ -415,12 +407,12 @@ func packNow(atLeast int) {
 	}
 	r := repo.Pack(context.Background(), packTimeout)
 	if r.Code == 0 {
-		commitMu.Lock()
+		wk.commitMu.Lock()
 		r = repo.Prune(context.Background(), gitTimeout)
-		commitMu.Unlock()
+		wk.commitMu.Unlock()
 	}
 	if r.Code == 0 && repo.TimeToJoin() {
-		r = joinPacks(repo)
+		r = joinPacks(wk, repo)
 	}
 	if r.Code != 0 {
 		logf("git: packing failed (the repository stays as it is, only larger): %s", strings.TrimSpace(r.Stderr+" "+r.Stdout))
@@ -445,13 +437,13 @@ func writeGraph(repo gitrepo.Repo) {
 // removed while no commit runs, which reads no object: under commitMu all
 // of it, every save of the wiki would wait for the join, as long as the
 // history makes it.
-func joinPacks(repo gitrepo.Repo) gitrepo.Result {
+func joinPacks(wk *Wiki, repo gitrepo.Repo) gitrepo.Result {
 	old, r := repo.Join(context.Background(), joinTimeout)
 	if r.Code != 0 || len(old) == 0 {
 		return r
 	}
-	commitMu.Lock()
-	defer commitMu.Unlock()
+	wk.commitMu.Lock()
+	defer wk.commitMu.Unlock()
 	repo.Drop(old)
 	return repo.Prune(context.Background(), gitTimeout)
 }
@@ -1422,21 +1414,6 @@ type DeletedPage struct {
 	parent                 string // the commit before the deletion, which has the page's last text
 }
 
-// deletions: every page's latest deletion in the history, newest first
-// (Sha the deleting commit, Title not yet known), as read up to the commit
-// head of the wiki's repository (wiki: cfg.Data then); and the titles found
-// so far, by parent and slug. listDeletedPages
-// reads the history once and after that only what was committed since: a
-// look for deletions reads every commit of it, which takes seconds in a
-// long one (3 s at 200,000 commits), and the commit-graph's filters can't
-// help a log of every path.
-var deletions struct {
-	sync.Mutex
-	wiki, head string
-	pages      []DeletedPage
-	titles     map[string]string
-}
-
 // listDeletedPages: the deleted pages (not on disk now), newest deletion
 // first.
 func listDeletedPages() []DeletedPage {
@@ -1447,33 +1424,33 @@ func listDeletedPages() []DeletedPage {
 	if head == "" {
 		return nil
 	}
-	deletions.Lock()
-	defer deletions.Unlock()
-	if deletions.wiki != cfg.Data {
-		deletions.wiki, deletions.head, deletions.pages, deletions.titles = cfg.Data, "", nil, nil
+	wk.deletions.Lock()
+	defer wk.deletions.Unlock()
+	if wk.deletions.wiki != cfg.Data {
+		wk.deletions.wiki, wk.deletions.head, wk.deletions.pages, wk.deletions.titles = cfg.Data, "", nil, nil
 	}
-	if head != deletions.head {
+	if head != wk.deletions.head {
 		since := head
-		if deletions.head != "" && runGit("merge-base", "--is-ancestor", deletions.head, head).Code == 0 {
-			since = deletions.head + ".." + head
+		if wk.deletions.head != "" && runGit("merge-base", "--is-ancestor", wk.deletions.head, head).Code == 0 {
+			since = wk.deletions.head + ".." + head
 		}
 		newer, ok := readDeletions(since)
 		if !ok {
 			return nil
 		}
 		if since == head { // the first look, or a history that was rewritten
-			deletions.pages = nil
+			wk.deletions.pages = nil
 		}
 		taken := map[string]bool{}
 		for _, p := range newer {
 			taken[p.Slug] = true
 		}
-		deletions.pages = append(newer, slices.DeleteFunc(deletions.pages, func(p DeletedPage) bool { return taken[p.Slug] })...)
-		deletions.head = head
+		wk.deletions.pages = append(newer, slices.DeleteFunc(wk.deletions.pages, func(p DeletedPage) bool { return taken[p.Slug] })...)
+		wk.deletions.head = head
 	}
 	existing := slugSet()
 	var out []DeletedPage
-	for _, p := range deletions.pages {
+	for _, p := range wk.deletions.pages {
 		if !existing[p.Slug] {
 			out = append(out, p)
 		}
@@ -1516,13 +1493,13 @@ func readDeletions(revs string) ([]DeletedPage, bool) {
 // (deletedTitle), those not known yet asked of git in one call; under
 // deletions' lock.
 func addDeletedTitles(pages []DeletedPage) {
-	if deletions.titles == nil {
-		deletions.titles = map[string]string{}
+	if wk.deletions.titles == nil {
+		wk.deletions.titles = map[string]string{}
 	}
 	var ask []string
 	for _, p := range pages {
 		// A name with a line break can't be asked in a batch (a line a name).
-		if _, ok := deletions.titles[p.parent+":"+p.Slug]; !ok && !strings.ContainsAny(p.Slug, "\n\r") {
+		if _, ok := wk.deletions.titles[p.parent+":"+p.Slug]; !ok && !strings.ContainsAny(p.Slug, "\n\r") {
 			ask = append(ask, p.parent+":"+p.Slug+".md")
 		}
 	}
@@ -1538,17 +1515,17 @@ func addDeletedTitles(pages []DeletedPage) {
 				size, err = strconv.Atoi(f[2])
 			}
 			if len(f) != 3 || f[1] != "blob" || err != nil || size > len(rest) {
-				deletions.titles[key] = ""
+				wk.deletions.titles[key] = ""
 				out = rest
 				continue
 			}
 			_, slug, _ := strings.Cut(key, ":")
-			deletions.titles[key] = mdtext.PageTitle(rest[:size], slug)
+			wk.deletions.titles[key] = mdtext.PageTitle(rest[:size], slug)
 			out = strings.TrimPrefix(rest[size:], "\n")
 		}
 	}
 	for i := range pages {
-		if t := deletions.titles[pages[i].parent+":"+pages[i].Slug]; t != "" {
+		if t := wk.deletions.titles[pages[i].parent+":"+pages[i].Slug]; t != "" {
 			pages[i].Title = t
 		} else {
 			pages[i].Title = mdtext.SlugDisplayName(pages[i].Slug)

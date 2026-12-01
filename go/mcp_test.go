@@ -347,7 +347,6 @@ func TestMCPKnowsWhatItAnswers(t *testing.T) {
 func TestUploadTickets(t *testing.T) {
 	testWiki(t, nil)
 	at := clock(t, time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC))
-	t.Cleanup(func() { uploadTickets.byHash = map[string]uploadTicket{} })
 	with := func(method, path, bearer string) *http.Request {
 		r := httptest.NewRequest(method, path, nil)
 		r.Header.Set("Authorization", "Bearer "+bearer)
@@ -385,8 +384,8 @@ func TestUploadTickets(t *testing.T) {
 		*at = at.Add(time.Second)
 		mine = append(mine, newUploadTicket(uploadTicket{name: "c.png"}))
 	}
-	if len(uploadTickets.byHash) != ticketsPerUser+1 {
-		t.Errorf("%d tickets held", len(uploadTickets.byHash))
+	if len(wk.uploadTickets.byHash) != ticketsPerUser+1 {
+		t.Errorf("%d tickets held", len(wk.uploadTickets.byHash))
 	}
 	if _, ok := takeUploadTicket(with("POST", "/api/upload", mine[0])); ok {
 		t.Error("the oldest ticket outlived one too many")

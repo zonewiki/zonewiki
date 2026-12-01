@@ -1798,7 +1798,7 @@ Without users all commits are Zonewiki's.
 
 #### A draft is committed in its author's name
 
-Zonewiki remembers who auto-saved a page's uncommitted text (`drafts` in `go/merge.go`, in memory: the editor's auto-save and a ticked checkbox note it, a commit of the file forgets it).
+Zonewiki remembers who auto-saved a page's uncommitted text (`drafts`, a field of `Wiki` in `go/wiki.go`, in memory: the editor's auto-save and a ticked checkbox note it, a commit of the file forgets it).
 Before another user's save,
 Done or checkbox tick on that page (and before a write that changes other pages on the way: a rename re-pointing links, a folder move, Append to page, `commitOthersDrafts`),
 the draft is committed first as its author's `Save <slug>` (`commitOthersDraft`),

@@ -68,9 +68,9 @@ func privateRoute(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, pathURL("page", home), http.StatusFound)
 		return
 	}
-	pagesMu.Lock()
+	wk.pagesMu.Lock()
 	slug, err := ensurePrivateHome(user)
-	pagesMu.Unlock()
+	wk.pagesMu.Unlock()
 	if slug == "" && err == nil {
 		http.NotFound(w, r)
 		return
@@ -141,7 +141,7 @@ func groupRoute(w http.ResponseWriter, r *http.Request) {
 			http.NotFound(w, r) // a viewer makes nothing: no home until someone else made it
 			return
 		}
-		pagesMu.Lock()
+		wk.pagesMu.Lock()
 		var err error
 		if !exists(file) {
 			if err = os.MkdirAll(filepath.Dir(file), 0o777); err == nil {
@@ -150,7 +150,7 @@ func groupRoute(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
-		pagesMu.Unlock()
+		wk.pagesMu.Unlock()
 		if err != nil {
 			serverError(w, r, err)
 			return

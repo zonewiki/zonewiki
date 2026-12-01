@@ -44,10 +44,9 @@ func TestSweepImports(t *testing.T) {
 	put(id('c'), at.Add(-61*time.Minute), true) // past it, but being imported
 	put(id('d'), at.Add(-time.Minute), false)   // an upload under way
 	put(id('e'), at.Add(-2*time.Hour), false)   // an upload cut off
-	importsMu.Lock()
-	importsMu.busy = map[string]bool{id('c'): true}
-	importsMu.Unlock()
-	t.Cleanup(func() { importsMu.busy = nil })
+	wk.importsMu.Lock()
+	wk.importsMu.busy = map[string]bool{id('c'): true}
+	wk.importsMu.Unlock()
 	sweepImports()
 	for c, want := range map[byte]bool{'a': true, 'b': false, 'c': true, 'd': true, 'e': false} {
 		if _, err := os.Stat(filepath.Join(importsDir(), id(c))); (err == nil) != want {

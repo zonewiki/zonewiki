@@ -103,9 +103,9 @@ var (
 
 // sendMail sends a plain-text mail to the address to: through the SMTP
 // server, or as a file in the wiki's mail folder (spoolMail).
-func sendMail(m mailConfig, to, subject, body string) error {
+func sendMail(wk *Wiki, m mailConfig, to, subject, body string) error {
 	if m.Spool {
-		return spoolMail(to, subject, body)
+		return spoolMail(wk, to, subject, body)
 	}
 	if m.Host == "" {
 		return errors.New("Zonewiki has no mail server (ZONE_SMTP_HOST)")

@@ -667,7 +667,7 @@ func endRequest() {
 	}
 	flightMu.Unlock()
 	if s != nil {
-		tookSettings(old, s)
+		tookSettings(wk, old, s)
 	}
 }
 
@@ -681,7 +681,7 @@ func betweenRequests(s *Settings) {
 	if inFlight == 0 && waiting == nil {
 		old := current.Swap(s)
 		flightMu.Unlock()
-		tookSettings(old, s)
+		tookSettings(wk, old, s)
 		return
 	}
 	already := waiting != nil
@@ -695,7 +695,7 @@ func betweenRequests(s *Settings) {
 		return
 	}
 	draining.Add(1)
-	go func() {
+	go func(wk *Wiki) {
 		defer draining.Done()
 		timer := time.AfterFunc(drainWait, func() {
 			flightMu.Lock()
@@ -721,15 +721,15 @@ func betweenRequests(s *Settings) {
 		waiting = nil
 		old := current.Swap(s)
 		flightMu.Unlock()
-		tookSettings(old, s)
-	}()
+		tookSettings(wk, old, s)
+	}(wk)
 }
 
 // tookSettings: what a change in effect does besides (the remote, the
 // noshare cache), and its line in the log.
-func tookSettings(old, s *Settings) {
+func tookSettings(wk *Wiki, old, s *Settings) {
 	logf("reloaded %s", configName())
-	applySettings(old, s)
+	applySettings(wk, old, s)
 	// Who has an address, and the wiki's timezone, say when the morning's
 	// mail is due: its loop looks again now, and says so in .zone/wake.
 	kickDigests()
@@ -912,12 +912,12 @@ func settingsFailed(err error) {
 
 // applySettings: what changes with the settings beyond reading them: the
 // git remote, the noshare cache.
-func applySettings(old, s *Settings) {
+func applySettings(wk *Wiki, old, s *Settings) {
 	if s.GitRemote != old.GitRemote {
 		setGitRemote()
 	}
 	noshareMu.Lock()
 	clear(noshareCache)
 	noshareMu.Unlock()
-	endFormerAdminsLinks(s)
+	endFormerAdminsLinks(wk, s)
 }

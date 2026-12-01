@@ -306,8 +306,8 @@ func TestPrivateHomeDoesntWaitForWrites(t *testing.T) {
 	s := *settings()
 	s.Users = map[string]*User{"alice": {Name: "alice"}}
 	current.Store(&s)
-	pagesMu.Lock()
-	defer pagesMu.Unlock()
+	wk.pagesMu.Lock()
+	defer wk.pagesMu.Unlock()
 	done := make(chan int)
 	go func() {
 		mux := http.NewServeMux()

@@ -18,7 +18,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/mdtext"
@@ -87,21 +86,6 @@ func taskUploadPlace(user asker, id string) (p place, ok bool) {
 	return taskPlace(id), true
 }
 
-// unsavedFiles: the task folders that got their first file before any task
-// had their id (a new task's dialog pastes a file for the id it made up,
-// before its first Save), by id: who put it there, and when. Until a task
-// has the id its files are theirs alone (seesTaskFiles); the record goes
-// when the task is made (createTask), so the files are its readers' from
-// then on, and a task deleted for good leaves them to no one (until an
-// undo brings the task back). Kept in Zonewiki's folder, out of git
-// (.zone/unsaved-files.json); one older than unsavedKept is forgotten (a
-// dialog closed without a Save), and its files are no one's.
-var unsavedFiles = struct {
-	sync.Mutex
-	path string // the file the records were read from (a test's wiki is another)
-	by   map[string]unsavedFile
-}{}
-
 type unsavedFile struct {
 	By string `json:"by"`
 	At string `json:"at"`
@@ -115,13 +99,13 @@ const unsavedKept = 30 * 24 * time.Hour
 // one's.
 func loadUnsaved() {
 	path := statePath("unsaved-files.json")
-	if unsavedFiles.by != nil && unsavedFiles.path == path {
+	if wk.unsavedFiles.by != nil && wk.unsavedFiles.path == path {
 		return
 	}
-	unsavedFiles.path, unsavedFiles.by = path, map[string]unsavedFile{}
+	wk.unsavedFiles.path, wk.unsavedFiles.by = path, map[string]unsavedFile{}
 	if raw, err := os.ReadFile(path); err == nil {
-		if json.Unmarshal(raw, &unsavedFiles.by) != nil || unsavedFiles.by == nil {
-			unsavedFiles.by = map[string]unsavedFile{}
+		if json.Unmarshal(raw, &wk.unsavedFiles.by) != nil || wk.unsavedFiles.by == nil {
+			wk.unsavedFiles.by = map[string]unsavedFile{}
 		}
 	}
 }
@@ -129,7 +113,7 @@ func loadUnsaved() {
 // unsavedRecord: the record of the folder of the task id (unsavedFiles
 // locked), ok false when there is none or it is too old.
 func unsavedRecord(id string) (unsavedFile, bool) {
-	u, ok := unsavedFiles.by[id]
+	u, ok := wk.unsavedFiles.by[id]
 	if at, err := time.ParseInLocation("2006-01-02T15:04", u.At, zone()); !ok || err != nil || now().Sub(at) > unsavedKept {
 		return unsavedFile{}, false
 	}
@@ -139,8 +123,8 @@ func unsavedRecord(id string) (unsavedFile, bool) {
 // unsavedBy: who put the first file in the folder of the task id while no
 // task had it, "" for none (also once a task was made with it).
 func unsavedBy(id string) string {
-	unsavedFiles.Lock()
-	defer unsavedFiles.Unlock()
+	wk.unsavedFiles.Lock()
+	defer wk.unsavedFiles.Unlock()
 	loadUnsaved()
 	u, _ := unsavedRecord(id)
 	return u.By
@@ -149,16 +133,16 @@ func unsavedBy(id string) string {
 // writeUnsaved writes the records, those too old left out (unsavedFiles
 // locked).
 func writeUnsaved() error {
-	for id := range unsavedFiles.by {
+	for id := range wk.unsavedFiles.by {
 		if _, ok := unsavedRecord(id); !ok {
-			delete(unsavedFiles.by, id)
+			delete(wk.unsavedFiles.by, id)
 		}
 	}
-	text, err := json.MarshalIndent(unsavedFiles.by, "", "  ")
+	text, err := json.MarshalIndent(wk.unsavedFiles.by, "", "  ")
 	if err != nil {
 		return err
 	}
-	return atomicfile.WriteOwnerOnly(unsavedFiles.path, string(text)+"\n") // users' names and their tasks' ids
+	return atomicfile.WriteOwnerOnly(wk.unsavedFiles.path, string(text)+"\n") // users' names and their tasks' ids
 }
 
 // claimUnsaved: user puts the first file in the folder of the task id,
@@ -172,8 +156,8 @@ func claimUnsaved(user asker, id string) bool {
 	if !keepsUnsaved(user) || taskFiles.Find(id) != nil {
 		return false
 	}
-	unsavedFiles.Lock()
-	defer unsavedFiles.Unlock()
+	wk.unsavedFiles.Lock()
+	defer wk.unsavedFiles.Unlock()
 	loadUnsaved()
 	if _, ok := unsavedRecord(id); ok {
 		return false
@@ -181,10 +165,10 @@ func claimUnsaved(user asker, id string) bool {
 	if _, err := os.Stat(filepath.Join(cfg.Data, filepath.FromSlash(taskFilesDir), id)); !errors.Is(err, os.ErrNotExist) {
 		return false
 	}
-	unsavedFiles.by[id] = unsavedFile{By: user.Name, At: now().Format("2006-01-02T15:04")}
+	wk.unsavedFiles.by[id] = unsavedFile{By: user.Name, At: now().Format("2006-01-02T15:04")}
 	if err := writeUnsaved(); err != nil {
-		logf("%s: %v", unsavedFiles.path, err)
-		delete(unsavedFiles.by, id)
+		logf("%s: %v", wk.unsavedFiles.path, err)
+		delete(wk.unsavedFiles.by, id)
 		return false
 	}
 	return true
@@ -192,15 +176,15 @@ func claimUnsaved(user asker, id string) bool {
 
 // dropUnsaved: a task has the id now: its files are its readers'.
 func dropUnsaved(id string) {
-	unsavedFiles.Lock()
-	defer unsavedFiles.Unlock()
+	wk.unsavedFiles.Lock()
+	defer wk.unsavedFiles.Unlock()
 	loadUnsaved()
-	if _, ok := unsavedFiles.by[id]; !ok {
+	if _, ok := wk.unsavedFiles.by[id]; !ok {
 		return
 	}
-	delete(unsavedFiles.by, id)
+	delete(wk.unsavedFiles.by, id)
 	if err := writeUnsaved(); err != nil {
-		logf("%s: %v", unsavedFiles.path, err)
+		logf("%s: %v", wk.unsavedFiles.path, err)
 	}
 }
 
@@ -523,9 +507,6 @@ func apiUpload(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, answer)
 }
 
-// uploadMu keeps two uploads from writing one file at once.
-var uploadMu sync.Mutex
-
 // saveUpload: storeUpload for the route, which answers what went wrong.
 // An assistant's upload with its token is marked as an assistant's, as
 // upload_file's is (mcpMark).
@@ -555,8 +536,8 @@ func storeUpload(user asker, owner place, filename string, src io.ReadSeeker, vi
 	if !ok {
 		return refuse(strconv.Quote(filename) + " can't be an upload's name there")
 	}
-	uploadMu.Lock()
-	defer uploadMu.Unlock()
+	wk.uploadMu.Lock()
+	defer wk.uploadMu.Unlock()
 	// What it adds: its size, less the file's it replaces.
 	size, _ := src.Seek(0, io.SeekEnd)
 	if _, err := src.Seek(0, io.SeekStart); err != nil {

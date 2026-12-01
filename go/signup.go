@@ -197,14 +197,14 @@ var errTooManySignups = errors.New("too many sign-up links open")
 func mailSignup(s *Settings, email string) error {
 	app := appName
 	if u := userWithEmail(s, email); u != nil {
-		return sendMail(cfg.Mail, email, "Your account on "+app, fmt.Sprintf(
+		return sendMail(wk, cfg.Mail, email, "Your account on "+app, fmt.Sprintf(
 			"Someone, maybe you, asked for an account on %s (%s) with this address.\n\n"+
 				"You have one already: your user name is %s. Sign in at %s/login\n\n"+
 				"If you forgot your password, ask an admin of the wiki for a new one.\n"+
 				"If it wasn't you, you can ignore this mail.\n", app, s.BaseURL, u.Name, s.BaseURL))
 	}
 	token := newToken()
-	err := changeLinks(func(links []welcomeLink) ([]welcomeLink, error) {
+	err := changeLinks(wk, func(links []welcomeLink) ([]welcomeLink, error) {
 		links = slices.DeleteFunc(links, func(l welcomeLink) bool { return l.Kind == "signup" && strings.EqualFold(l.Email, email) })
 		open := 0
 		for _, l := range links {
@@ -221,13 +221,13 @@ func mailSignup(s *Settings, email string) error {
 	if err != nil {
 		return err
 	}
-	err = sendMail(cfg.Mail, email, "Confirm your account on "+app, fmt.Sprintf(
+	err = sendMail(wk, cfg.Mail, email, "Confirm your account on "+app, fmt.Sprintf(
 		"Someone, maybe you, asked for an account on %s (%s) with this address.\n\n"+
 			"To make it, open this link within 24 hours and choose your user name and password:\n\n%s\n\n"+
 			"If it wasn't you, you can ignore this mail: no account is made.\n",
 		app, s.BaseURL, linkURL(s.BaseURL, nil, token)))
 	if err != nil {
-		_ = changeLinks(func(links []welcomeLink) ([]welcomeLink, error) {
+		_ = changeLinks(wk, func(links []welcomeLink) ([]welcomeLink, error) {
 			return slices.DeleteFunc(links, func(l welcomeLink) bool { return l.Hash == hashToken(token) }), nil
 		})
 	}
@@ -393,7 +393,7 @@ func useSignup(link *welcomeLink, name, password string) (hash string, pending b
 	if err != nil {
 		return "", false, err
 	}
-	if err := changeLinks(func(links []welcomeLink) ([]welcomeLink, error) {
+	if err := changeLinks(wk, func(links []welcomeLink) ([]welcomeLink, error) {
 		return slices.DeleteFunc(links, func(l welcomeLink) bool { return l.Hash == link.Hash }), nil
 	}); err != nil {
 		logf("removing the sign-up link for %s: %v", link.Email, err)

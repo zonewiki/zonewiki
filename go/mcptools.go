@@ -824,8 +824,8 @@ func callMCPTool(r *http.Request, name string, args jsonObj) ([]toolContent, err
 		return nil, toolErr("Unknown tool: " + name)
 	}
 	if tool.writes == toolWritesPages {
-		pagesMu.Lock()
-		defer pagesMu.Unlock()
+		wk.pagesMu.Lock()
+		defer wk.pagesMu.Unlock()
 	}
 	// Asked here first, for an answer that says why before the tool looks
 	// at anything; the operations refuse the same on their own (canWrite,

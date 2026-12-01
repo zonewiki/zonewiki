@@ -3,6 +3,8 @@
 // process serves.
 package main
 
+import "sync"
+
 // Wiki is one wiki as Zonewiki serves it: what the process keeps of it
 // beside the files in its folder (an index, a cache, a lock, a count). It
 // is made by newWiki and handed on as a pointer, never copied: its locks
@@ -39,11 +41,102 @@ type Wiki struct {
 	// section. Set once, before the wiki answers a request (main; a test,
 	// before it searches); the index has its own locks.
 	semantic *semanticIndex
+
+	// Page writes: the locks, and what waits for a write.
+
+	// pagesMu: one write to pages at a time, from the reads it decides on
+	// (does the page exist, has it changed since the editor loaded it, what
+	// text does an edit start from) to its commit, as taskFiles' lock is for
+	// the task files: two writes to one page at once would otherwise lose
+	// one of them. The doors take it, not the operations, as a route's
+	// checks before its operation count too: the routes that write pages
+	// through writesPages, the MCP tools that do in callMCPTool
+	// (toolWritesPages in mcpToolTable). Go's mutex isn't reentrant: code
+	// under it never takes it again. Lock order: pagesMu, then taskFiles'
+	// lock (a rename's links in tasks), then commitMu.
+	pagesMu sync.Mutex
+	// commitMu: one commit at a time (gitCommit), and no commit while a
+	// pack removes the loose objects it made superfluous (packNow,
+	// joinPacks).
+	commitMu sync.Mutex
+	// packing: the commits since the last pack, and whether a pack or a
+	// join runs now (Packing, gitstore.go); its own lock.
+	packing struct {
+		sync.Mutex
+		commits int
+		running bool
+	}
+	// deletions: every page's latest deletion in the history, newest first
+	// (Sha the deleting commit, Title not yet known), as read up to the
+	// commit head of the wiki's repository (wiki: cfg.Data then); and the
+	// titles found so far, by parent and slug. listDeletedPages reads the
+	// history once and after that only what was committed since: a look for
+	// deletions reads every commit of it, which takes seconds in a long one
+	// (3 s at 200,000 commits), and the commit-graph's filters can't help a
+	// log of every path. Its own lock.
+	deletions struct {
+		sync.Mutex
+		wiki, head string
+		pages      []DeletedPage
+		titles     map[string]string
+	}
+	// linksMu with the file lock: one change of the welcome links at a
+	// time, the server's and a command's (changeLinks).
+	linksMu sync.Mutex
+	// uploadMu keeps two uploads from writing one file at once.
+	uploadMu sync.Mutex
+	// unsavedFiles: the task folders that got their first file before any
+	// task had their id (a new task's dialog pastes a file for the id it
+	// made up, before its first Save), by id: who put it there, and when.
+	// Until a task has the id its files are theirs alone (seesTaskFiles);
+	// the record goes when the task is made (createTask), so the files are
+	// its readers' from then on, and a task deleted for good leaves them to
+	// no one (until an undo brings the task back). Kept in Zonewiki's
+	// folder, out of git (.zone/unsaved-files.json); one older than
+	// unsavedKept is forgotten (a dialog closed without a Save), and its
+	// files are no one's. Its own lock.
+	unsavedFiles struct {
+		sync.Mutex
+		path string // the file the records were read from (a test's wiki is another)
+		by   map[string]unsavedFile
+	}
+	// spoolMu: one mail is counted and written at a time, so the mail
+	// folder never holds more than spoolMax.
+	spoolMu sync.Mutex
+	// drafts: a page's file, as git names it (wikiRel) → the user whose
+	// save last wrote it without a commit (the editor's auto-save, a ticked
+	// checkbox), under draftsMu. In memory, as Zonewiki is one process;
+	// after a restart an uncommitted file's author is unknown.
+	draftsMu sync.Mutex
+	drafts   map[string]string
+	// givenBases, writtenBases: the texts handed out and the texts saves
+	// wrote, by their hash, for a save from an older one to be merged from
+	// (Bases, merge.go); each list has its own lock.
+	givenBases, writtenBases *baseList
+	// importsMu: the imports' folder lock, held to find, add and remove
+	// one, never while unpacking or writing; busy: those being imported
+	// now, which no sweep or Cancel removes meanwhile.
+	importsMu struct {
+		sync.Mutex
+		busy map[string]bool
+	}
+	// uploadTickets: the open upload tickets (uploadTicket, mcpfiles.go),
+	// by the hash of each; its own lock.
+	uploadTickets struct {
+		sync.Mutex
+		byHash map[string]uploadTicket
+	}
 }
 
 // newWiki: a wiki that keeps nothing yet.
 func newWiki() *Wiki {
-	return &Wiki{}
+	w := &Wiki{
+		drafts:       map[string]string{},
+		givenBases:   &baseList{texts: map[string]string{}},
+		writtenBases: &baseList{texts: map[string]string{}},
+	}
+	w.uploadTickets.byHash = map[string]uploadTicket{}
+	return w
 }
 
 // wk is the wiki this process serves: the one way to a wiki's state for

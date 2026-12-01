@@ -250,8 +250,8 @@ func TestReloadBetweenRequests(t *testing.T) {
 func TestReloadDoesNotCommit(t *testing.T) {
 	path := configWiki(t, "locale = de\n")
 	cfg.GitEnabled = true
-	commitMu.Lock() // a reload needs no git: the file isn't in it
-	defer commitMu.Unlock()
+	wk.commitMu.Lock() // a reload needs no git: the file isn't in it
+	defer wk.commitMu.Unlock()
 	rewrite(t, path, "locale = fr\n")
 	done := make(chan bool)
 	go func() { reloadSettings(); close(done) }()
