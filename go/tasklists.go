@@ -860,6 +860,37 @@ type listRename struct {
 	Pages []string // the pages whose embeds and links were re-pointed
 }
 
+// listRenameTasks: a task file a list's rename writes, with its tasks as
+// they will be.
+type listRenameTasks struct {
+	path  string
+	tasks []*Task
+}
+
+// listRenamePage: a page a list's rename writes, with its new text.
+type listRenamePage struct {
+	PageFile
+	text string
+}
+
+// listRenamePlan: what a list's rename will do, worked out under the task
+// files' lock and not yet done (planListRename): the registries that name
+// the list, the list already renamed in its owner's; the task files whose
+// tasks it changes (the list's own, and those whose text names it); the
+// pages whose text names it, with their new text; and what the rename will
+// say it did, but for how user names the list then, which only the write
+// can say. Making it writes nothing, so it can be looked at;
+// applyListRename does it.
+type listRenamePlan struct {
+	l      ListInfo // the list, as it was
+	name   string   // its new name
+	owners []Owner  // whose registries name it
+	regs   map[Owner]*taskfiles.Registry
+	tasks  []listRenameTasks
+	pages  []listRenamePage
+	done   *listRename
+}
+
 // renameListOp renames the list user names ref to newName: in its
 // registry, on its tasks (open, closed, archived), in the users' pins, and
 // where pages and tasks' text name it ([[tasks: list=…]], /tasks?list=),
@@ -873,23 +904,52 @@ type listRename struct {
 // the pages the rename will change as far as user sees them: its refusal
 // stops the rename (an assistant's guides, checkGuides).
 func (wk *Wiki) renameListOp(user asker, ref, newName, suffix string, check ...func(pages []string) error) (*listRename, error) {
-	lists := wk.taskLists(user)
-	l, err := wk.listForManage(user, ref, lists)
+	l, name, err := wk.listRenameAsked(user, ref, newName)
 	if err != nil {
 		return nil, err
-	}
-	name, err := checkListName(newName)
-	if err != nil {
-		return nil, err
-	}
-	if name == l.Name {
-		return nil, refuseAs(refusedUnchanged, "The list is already called #"+name)
-	}
-	if nameTaken(name, lists, l.Ref) {
-		return nil, refuseAs(refusedExists, "There is a list #"+name+" already. To make the two one, delete #"+l.Name+" and move its tasks there.")
 	}
 	wk.taskFiles.Lock()
 	defer wk.taskFiles.Unlock()
+	plan, err := wk.planListRename(user, l, name)
+	if err != nil {
+		return nil, err
+	}
+	for _, ok := range check {
+		if err := ok(plan.done.Pages); err != nil {
+			return nil, err
+		}
+	}
+	return wk.applyListRename(user, plan, suffix)
+}
+
+// listRenameAsked: the list user names ref, one they may manage, and
+// newName made a list's name, as what user asks to rename: refused when
+// it is the list's name already, or one of a list user sees.
+func (wk *Wiki) listRenameAsked(user asker, ref, newName string) (ListInfo, string, error) {
+	lists := wk.taskLists(user)
+	l, err := wk.listForManage(user, ref, lists)
+	if err != nil {
+		return ListInfo{}, "", err
+	}
+	name, err := checkListName(newName)
+	if err != nil {
+		return ListInfo{}, "", err
+	}
+	if name == l.Name {
+		return ListInfo{}, "", refuseAs(refusedUnchanged, "The list is already called #"+name)
+	}
+	if nameTaken(name, lists, l.Ref) {
+		return ListInfo{}, "", refuseAs(refusedExists, "There is a list #"+name+" already. To make the two one, delete #"+l.Name+" and move its tasks there.")
+	}
+	return l, name, nil
+}
+
+// planListRename: what renaming the list l to name takes, read under the
+// task files' lock, which the caller holds until the plan is done: the
+// registries that name it, refused where the lists changed since they were
+// read or the name is a list's that user doesn't see; then the tasks and
+// pages whose text names it (scanTasks, scanPages). Nothing is written.
+func (wk *Wiki) planListRename(user asker, l ListInfo, name string) (*listRenamePlan, error) {
 	// Whose registries name it: a private list only its owner's, a shared
 	// one everyone's.
 	owners := []Owner{l.Owner}
@@ -898,6 +958,7 @@ func (wk *Wiki) renameListOp(user asker, ref, newName, suffix string, check ...f
 	}
 	regs := map[Owner]*taskfiles.Registry{}
 	for _, o := range owners {
+		var err error
 		if regs[o], err = wk.taskFiles.ReadListsStrict(o); err != nil {
 			return nil, err
 		}
@@ -909,45 +970,54 @@ func (wk *Wiki) renameListOp(user asker, ref, newName, suffix string, check ...f
 	if !l.Private() && wk.sharedNameTaken(name, l.Name) || l.Private() && regTaken(regs[l.Owner], name, l.Name) {
 		return nil, refuseAs(refusedExists, "There is a list #"+name+" already")
 	}
-	// How the text of owner o (their pages, their tasks; the shared ones
-	// too) names the list before and after: o's own list of a name comes
-	// first for them.
-	renameFor := func(o Owner) func(string) string {
-		has := func(n string) bool { return !o.Shared() && regs[o] != nil && regs[o].Find(n) != nil }
-		return func(r string) string {
-			switch {
-			case l.Private() && o == l.Owner && r == l.Name:
-				return name
-			case l.Private():
-				return r
-			case r == sharedRef+l.Name, r == l.Name && !has(l.Name):
-				if has(name) {
-					return sharedRef + name
-				}
-				return name
-			}
-			return r
-		}
-	}
+	// The list is renamed in its registry before any text is read:
+	// renameFor asks the registries which names their owners have.
 	entry.Name = name
-	done := &listRename{Ref: name}
-	// The tasks: its own (their list), and the text of every task that may
-	// name it.
-	type taskWrite struct {
-		path  string
-		tasks []*Task
+	plan := &listRenamePlan{l: l, name: name, owners: owners, regs: regs, done: &listRename{Ref: name}}
+	if err := plan.scanTasks(wk); err != nil {
+		return nil, err
 	}
-	var writes []taskWrite
-	for _, f := range wk.taskFiles.Files(owners) {
+	if err := plan.scanPages(wk, user); err != nil {
+		return nil, err
+	}
+	return plan, nil
+}
+
+// renameFor: how the text of owner o (their pages, their tasks; the shared
+// ones too) names the list before and after: o's own list of a name comes
+// first for them.
+func (p *listRenamePlan) renameFor(o Owner) func(string) string {
+	l, name, regs := p.l, p.name, p.regs
+	has := func(n string) bool { return !o.Shared() && regs[o] != nil && regs[o].Find(n) != nil }
+	return func(r string) string {
+		switch {
+		case l.Private() && o == l.Owner && r == l.Name:
+			return name
+		case l.Private():
+			return r
+		case r == sharedRef+l.Name, r == l.Name && !has(l.Name):
+			if has(name) {
+				return sharedRef + name
+			}
+			return name
+		}
+		return r
+	}
+}
+
+// scanTasks: the tasks in the plan: the list's own (their list), and the
+// text of every task that may name it.
+func (p *listRenamePlan) scanTasks(wk *Wiki) error {
+	for _, f := range wk.taskFiles.Files(p.owners) {
 		tasks, err := taskfiles.ReadStrict(f.Path)
 		if err != nil {
-			return nil, err
+			return err
 		}
-		changed, rename := false, renameFor(f.Owner)
+		changed, rename := false, p.renameFor(f.Owner)
 		for _, t := range tasks {
-			if f.Owner == l.Owner && t.List == l.Name {
-				t.List, changed = name, true
-				done.Tasks++
+			if f.Owner == p.l.Owner && t.List == p.l.Name {
+				t.List, changed = p.name, true
+				p.done.Tasks++
 			}
 			for _, field := range []*string{&t.Title, &t.Description} {
 				if n := renameListInText(*field, rename); n != *field {
@@ -956,39 +1026,45 @@ func (wk *Wiki) renameListOp(user asker, ref, newName, suffix string, check ...f
 			}
 		}
 		if changed {
-			writes = append(writes, taskWrite{f.Path, tasks})
+			p.tasks = append(p.tasks, listRenameTasks{f.Path, tasks})
 		}
 	}
-	// The pages: shared ones and those of the owners above.
-	type pageWrite struct {
-		PageFile
-		text string
-	}
-	var pages []pageWrite
-	for _, p := range wk.iterPages() {
-		o, private := wk.placeOf(p.Slug).listsOwner(), !wk.placeOf(p.Slug).shared()
-		if private && !slices.Contains(owners, o) || l.Private() && o != l.Owner {
+	return nil
+}
+
+// scanPages: the pages in the plan: shared ones and those of the owners
+// whose registries name the list, each with its new text; those user sees
+// are what the rename will say it changed.
+func (p *listRenamePlan) scanPages(wk *Wiki, user asker) error {
+	for _, page := range wk.iterPages() {
+		o, private := wk.placeOf(page.Slug).listsOwner(), !wk.placeOf(page.Slug).shared()
+		if private && !slices.Contains(p.owners, o) || p.l.Private() && o != p.l.Owner {
 			continue
 		}
-		text, err := readText(p.Path)
+		text, err := readText(page.Path)
 		if err != nil {
-			logf("rename of list #%s: %v", l.Name, err)
-			return nil, refuse("Nothing was renamed: a page can't be read (Zonewiki's log says which)")
+			logf("rename of list #%s: %v", p.l.Name, err)
+			return refuse("Nothing was renamed: a page can't be read (Zonewiki's log says which)")
 		}
-		if n := renameListInText(text, renameFor(o)); n != text {
-			pages = append(pages, pageWrite{p, n})
-			if wk.canSee(user, p.Slug) {
-				done.Pages = append(done.Pages, p.Slug)
+		if n := renameListInText(text, p.renameFor(o)); n != text {
+			p.pages = append(p.pages, listRenamePage{page, n})
+			if wk.canSee(user, page.Slug) {
+				p.done.Pages = append(p.done.Pages, page.Slug)
 			}
 		}
 	}
-	for _, ok := range check {
-		if err := ok(done.Pages); err != nil {
-			return nil, err
-		}
-	}
-	paths := make([]string, len(pages))
-	for i, p := range pages {
+	return nil
+}
+
+// applyListRename does what plan says, in one commit, under the task
+// files' lock the caller still holds: the pages kept as they were where
+// they hold what isn't committed, then the pages, the task files and the
+// registries written (the pins renamed on the way), in that order. A write
+// that fails stops the rest; what was written is committed all the same.
+func (wk *Wiki) applyListRename(user asker, plan *listRenamePlan, suffix string) (*listRename, error) {
+	l, name, regs, done := plan.l, plan.name, plan.regs, plan.done
+	paths := make([]string, len(plan.pages))
+	for i, p := range plan.pages {
 		paths[i] = p.Path
 	}
 	if _, err := wk.keepPendingPages(paths, "pages before renaming list #"+l.Name); err != nil {
@@ -996,13 +1072,13 @@ func (wk *Wiki) renameListOp(user asker, ref, newName, suffix string, check ...f
 	}
 	var written []string
 	var failed error
-	for _, p := range pages {
+	for _, p := range plan.pages {
 		if failed = writeText(p.Path, p.text); failed != nil {
 			break
 		}
 		written = append(written, p.Path)
 	}
-	for _, w := range writes {
+	for _, w := range plan.tasks {
 		if failed != nil {
 			break
 		}
@@ -1015,15 +1091,15 @@ func (wk *Wiki) renameListOp(user asker, ref, newName, suffix string, check ...f
 		// The list's tasks say its new name: into the folder of that name.
 		written = append(written, wk.taskFiles.FileByListLocked([]Owner{l.Owner})...)
 	}
-	for _, o := range owners {
+	for _, o := range plan.owners {
 		if failed != nil {
 			break
 		}
-		if o != l.Owner && !renameRefs(regs[o], renameFor(o)) {
+		if o != l.Owner && !renameRefs(regs[o], plan.renameFor(o)) {
 			continue
 		}
 		if o == l.Owner {
-			renameRefs(regs[o], renameFor(o))
+			renameRefs(regs[o], plan.renameFor(o))
 		}
 		var path []string
 		path, failed = wk.taskFiles.WriteListsOf(o, regs[o])

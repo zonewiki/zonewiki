@@ -253,6 +253,125 @@ func TestRenameList(t *testing.T) {
 	}
 }
 
+// A list's rename is asked, planned and done in three steps, and the first
+// two write nothing: the plan says which task files it would write with
+// their tasks renamed, which pages with what text (another user's private
+// page that names the shared list too), and what the rename will say it
+// did, which counts only the pages its user sees. Only applyListRename
+// writes, in one commit.
+func TestAListRenamesPlanWritesNothing(t *testing.T) {
+	wk := importWiki(t)
+	alice := asUser("alice")
+	mustList(t, wk, "alice", "shop", false)
+	milk := newTestTask(t, wk, "alice", "Milk", false, "list", "shop")
+	pages := map[string]string{
+		"shopping":          "# Shopping\n\n[[tasks: list=shop view=open]]\n",
+		"private/bob/notes": "# Notes\n\nSee [the shop](/tasks?list=shop&view=open).\n",
+		"other":             "# Other\n\n[[tasks: list=shopping]]\n",
+	}
+	var paths []string
+	for slug, text := range pages {
+		path := filepath.Join(wk.cfg.Data, filepath.FromSlash(slug)+".md")
+		if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(text), 0o666); err != nil {
+			t.Fatal(err)
+		}
+		paths = append(paths, path)
+	}
+	if err := wk.gitCommit("alice", "Pages that name the list", paths...); err != nil {
+		t.Fatal(err)
+	}
+	// What is on disk, but git's and Zonewiki's own folders, by path.
+	onDisk := func() map[string]string {
+		files := map[string]string{}
+		err := filepath.WalkDir(wk.cfg.Data, func(path string, d os.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if d.IsDir() && (d.Name() == ".git" || d.Name() == ".zone") {
+				return filepath.SkipDir
+			}
+			if !d.IsDir() {
+				files[path] = fileText(t, path)
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return files
+	}
+	before, sha := onDisk(), headSHA(t, wk)
+
+	wk.pagesMu.Lock()
+	defer wk.pagesMu.Unlock()
+	l, name, err := wk.listRenameAsked(alice, "shop", "Market")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l.Name != "shop" || name != "market" {
+		t.Fatalf("asked: %+v, %q", l, name)
+	}
+	wk.taskFiles.Lock()
+	plan, err := wk.planListRename(alice, l, name)
+	if err != nil {
+		wk.taskFiles.Unlock()
+		t.Fatal(err)
+	}
+	if len(plan.tasks) != 1 || len(plan.tasks[0].tasks) != 1 || plan.tasks[0].tasks[0].ID != milk.ID || plan.tasks[0].tasks[0].List != "market" {
+		t.Errorf("the task files: %+v", plan.tasks)
+	}
+	texts := map[string]string{}
+	for _, p := range plan.pages {
+		texts[p.Slug] = p.text
+	}
+	if want := map[string]string{
+		"shopping":          "# Shopping\n\n[[tasks: list=market view=open]]\n",
+		"private/bob/notes": "# Notes\n\nSee [the shop](/tasks?list=market&view=open).\n",
+	}; !maps.Equal(texts, want) {
+		t.Errorf("the pages: %v", texts)
+	}
+	if plan.done.Ref != "market" || plan.done.Tasks != 1 || !slices.Equal(plan.done.Pages, []string{"shopping"}) {
+		t.Errorf("what it will say: %+v", plan.done)
+	}
+	// Nothing is written yet.
+	if after := onDisk(); !maps.Equal(after, before) || headSHA(t, wk) != sha {
+		t.Error("planning wrote something")
+	}
+	if _, ok := wk.taskLists(alice)["shop"]; !ok || openByID(wk, "alice")[milk.ID].List != "shop" {
+		t.Error("the list was renamed by planning")
+	}
+
+	done, err := wk.applyListRename(alice, plan, " (test)")
+	wk.taskFiles.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if done != plan.done || done.Ref != "market" {
+		t.Errorf("the rename says something else than its plan: %+v", done)
+	}
+	for slug, want := range texts {
+		if got, _ := dataFile(t, wk, slug+".md"); got != want {
+			t.Errorf("%s after the rename: %q", slug, got)
+		}
+	}
+	if got, _ := dataFile(t, wk, "other.md"); got != pages["other"] {
+		t.Errorf("another list's page: %q", got)
+	}
+	if _, ok := wk.taskLists(alice)["market"]; !ok || openByID(wk, "alice")[milk.ID].List != "market" {
+		t.Error("the list or its task wasn't renamed")
+	}
+	subject, files := headCommit(t, wk)
+	if subject != "Rename list #shop to #market (test)" || !slices.Contains(files, "shopping.md") || !slices.Contains(files, "private/bob/notes.md") {
+		t.Errorf("the rename's commit: %q %v", subject, files)
+	}
+	if wk.isUncommitted(filepath.Join(wk.cfg.Data, "shopping.md")) {
+		t.Error("a page the rename wrote isn't committed")
+	}
+}
+
 // Deleting a list moves its tasks, never drops them; a private list's go
 // to a shared list only when the delete says share, and with no list named
 // to their user's Inbox; a shared list's then go to #general.

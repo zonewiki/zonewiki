@@ -311,16 +311,16 @@ func TestAPlacesKindIsNamedInOnePlace(t *testing.T) {
 			"never a switch on its kind elsewhere. A place comes from placeOf, placeAt, ownerPlace, taskPlace or everyone().")
 
 	whose := map[string]int{
-		"merge.go commitOthersDrafts":       1, // author: whose a draft found uncommitted is, for its commit
-		"pageops.go linkNewOp":              1, // newFrom: the place a link's new page is offered from
-		"render.go wikilinker":              1, // newFrom: the same, in the link to a page that isn't there
-		"retrieval.go acceptsWhere":         1, // placeName: the place search's in: names
-		"retrieval.go indexCache.placePath": 1, // indexName: where a group's index files are kept
-		"routes.go apiPagesList":            1, // markedAs: the page list's marks
-		"routes.go editPage":                1, // newFrom: is the offer the one the link made
-		"routes.go viewPage":                1, // markedAs: the page view's marks
-		"tasklists.go renameListOp":         1, // listsOwner: whose pages a list's rename rewrites
-		"views.go pageMenu":                 1, // markedAs: the page menu's group, its Share… from it
+		"merge.go commitOthersDrafts":           1, // author: whose a draft found uncommitted is, for its commit
+		"pageops.go linkNewOp":                  1, // newFrom: the place a link's new page is offered from
+		"render.go wikilinker":                  1, // newFrom: the same, in the link to a page that isn't there
+		"retrieval.go acceptsWhere":             1, // placeName: the place search's in: names
+		"retrieval.go indexCache.placePath":     1, // indexName: where a group's index files are kept
+		"routes.go apiPagesList":                1, // markedAs: the page list's marks
+		"routes.go editPage":                    1, // newFrom: is the offer the one the link made
+		"routes.go viewPage":                    1, // markedAs: the page view's marks
+		"tasklists.go listRenamePlan.scanPages": 1, // listsOwner: whose pages a list's rename rewrites
+		"views.go pageMenu":                     1, // markedAs: the page menu's group, its Share… from it
 	}
 	found = s.outside(kindFiles, func(n ast.Node) bool {
 		return s.named(n, "markedAs", "placeName", "newFrom") || s.of(n, "place", "author", "listsOwner", "indexName")
