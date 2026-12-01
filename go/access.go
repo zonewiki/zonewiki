@@ -609,7 +609,7 @@ func (wk *Wiki) adminsOnly(user asker, slug string) bool {
 	// A group's guide steers the assistant of every member, as a shared one
 	// does everyone's: an admin's too, and of those only one who is in the
 	// group sees it at all (canSee).
-	if p := wk.placeOf(slug); !p.shared() && p.kind != ofGroup {
+	if p := wk.placeOf(slug); !p.shared() && !p.forMembers() {
 		return false
 	}
 	return wk.guidePage(slug)
@@ -663,7 +663,7 @@ func (wk *Wiki) guideImports() map[string]bool {
 			// Not private/: a guide there is its user's. groups/ is walked: a
 			// group's guides, and what they pull in, are admins' too.
 			if p != root && (strings.HasPrefix(name, "_") || strings.HasPrefix(name, ".") ||
-				filepath.Dir(p) == root && strings.EqualFold(name, privateDir)) {
+				filepath.Dir(p) == root && strings.EqualFold(name, usersFolder())) {
 				return filepath.SkipDir
 			}
 			return nil
@@ -694,7 +694,7 @@ func (wk *Wiki) readOnlyWhy(user asker, slug string) string {
 	if !p.writes(wk, user) {
 		return wk.noChangeMsg(user)
 	}
-	if p.kind == ofGroup {
+	if p.forMembers() {
 		return groupGuideMsg
 	}
 	return guideMsg
@@ -1039,14 +1039,14 @@ func (wk *Wiki) strayGroups() []string {
 	if s.Users == nil {
 		return nil
 	}
-	entries, _ := os.ReadDir(filepath.Join(wk.cfg.Data, groupsDir))
+	entries, _ := os.ReadDir(filepath.Join(wk.cfg.Data, groupsFolder()))
 	var stray []string
 	for _, e := range entries {
 		if strings.HasPrefix(e.Name(), ".") {
 			continue
 		}
 		if !e.IsDir() || len(s.groupMembers(strings.ToLower(e.Name()))) == 0 {
-			stray = append(stray, groupsDir+"/"+e.Name())
+			stray = append(stray, groupFolder(e.Name()))
 		}
 	}
 	return stray
