@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -122,5 +123,94 @@ func TestWritePagesOpIsRefusedWhole(t *testing.T) {
 	// Replacing a page's text adds nothing new: it is never refused for room.
 	if kept, err := wk.writePagesOp(asUser("alice"), pagesWrite{pages: ok[:1], message: "Write", what: "pages"}); err != nil || kept != 1 {
 		t.Errorf("a replacement in a full wiki: kept %d, %v", kept, err)
+	}
+}
+
+// An undo is asked, planned and done in three steps, and the first two
+// write nothing: what was asked says which files the changes changed and
+// how, and the plan what each will be (a page the change made gone, one it
+// changed with its text from before), what the undo will say it did and
+// its commit's message. Only applyUndo writes, and then the same question
+// has no plan any more: the pages were changed again, by the undo.
+func TestAnUndosPlanWritesNothing(t *testing.T) {
+	wk := importWiki(t)
+	alice := asUser("alice")
+	home, made := filepath.Join(wk.cfg.Data, "index.md"), filepath.Join(wk.cfg.Data, "made.md")
+	for path, text := range map[string]string{home: "# Home\n\nChanged.\n", made: "# Made\n"} {
+		if err := os.WriteFile(path, []byte(text), 0o666); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := wk.gitCommit("alice", "Change the home, make a page", home, made); err != nil {
+		t.Fatal(err)
+	}
+	sha := headSHA(t, wk)
+
+	asked, err := wk.undoAsked(alice, []string{sha, " " + strings.ToUpper(sha[:12])})
+	if err != nil {
+		t.Fatal(err)
+	}
+	slices.Sort(asked.files)
+	if len(asked.commits) != 1 || !slices.Equal(asked.files, []string{"index.md", "made.md"}) ||
+		asked.how["index.md"][sha] != 'M' || asked.how["made.md"][sha] != 'A' || len(asked.tasks) != 0 {
+		t.Fatalf("asked: %+v", asked)
+	}
+	plan, err := wk.planUndo(asked)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(plan.steps) != 2 || plan.grows != 0 || len(plan.tasks) != 0 {
+		t.Fatalf("the plan: %+v", plan)
+	}
+	for _, s := range plan.steps {
+		switch {
+		case s.slug == "made" && s.path == made && s.text == nil:
+		case s.slug == "index" && s.path == home && s.text != nil && *s.text == "# Home\n\nWelcome.\n":
+		default:
+			t.Errorf("a step: %+v", s)
+		}
+	}
+	if !slices.Equal(plan.done.back, []string{"index"}) || !slices.Equal(plan.done.gone, []string{"made"}) {
+		t.Errorf("what it will say: %+v", plan.done)
+	}
+	if want := "Undo " + sha[:7] + ": Change the home, make a page"; plan.message() != want {
+		t.Errorf("message %q, want %q", plan.message(), want)
+	}
+	// Nothing is written yet.
+	if got, _ := dataFile(t, wk, "index.md"); got != "# Home\n\nChanged.\n" {
+		t.Errorf("the home after planning: %q", got)
+	}
+	if _, there := dataFile(t, wk, "made.md"); !there || headSHA(t, wk) != sha || wk.isUncommitted(home) {
+		t.Error("planning wrote something")
+	}
+
+	done, err := wk.applyUndo(alice, plan, " (test)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if done != plan.done {
+		t.Error("the undo says something else than its plan")
+	}
+	if got, _ := dataFile(t, wk, "index.md"); got != "# Home\n\nWelcome.\n" {
+		t.Errorf("the home after the undo: %q", got)
+	}
+	if _, there := dataFile(t, wk, "made.md"); there {
+		t.Error("the page the change made is still there")
+	}
+	if subject, files := headCommit(t, wk); subject != plan.message()+" (test)" || !slices.Equal(files, []string{"index.md", "made.md"}) {
+		t.Errorf("the undo's commit: %q %v", subject, files)
+	}
+	// Asked again, the change is still the user's to undo, and has no plan:
+	// its pages were changed since.
+	asked, err = wk.undoAsked(alice, []string{sha})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := wk.planUndo(asked); !refusedWith(err, refusedConflict) {
+		t.Errorf("a plan for what was changed again: %v", err)
+	}
+	// What isn't the user's to undo is refused when asked, before any plan.
+	if _, err := wk.undoAsked(asUser("vera"), []string{sha}); !refusedWith(err, refusedReadOnly) {
+		t.Errorf("a viewer asked: %v", err)
 	}
 }

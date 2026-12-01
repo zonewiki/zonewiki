@@ -364,7 +364,6 @@ var longFuncs = map[string]int{
 	"mcptasks.go tasksBatchTool":                  115,
 	"mcptasks.go updateTaskTool":                  110,
 	"oauth.go oauthAuthorize":                     108,
-	"pageops.go undoChangesOp":                    262,
 	"routes.go apiSave":                           106,
 	"routes.go editPage":                          112,
 	"routes.go tasksPage":                         140,

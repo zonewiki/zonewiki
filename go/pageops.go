@@ -1130,232 +1130,335 @@ func (wk *Wiki) undoChangesOp(user asker, versions []string, suffix string, chec
 	if len(versions) == 0 || len(versions) > undoMost {
 		return nil, refuse(fmt.Sprintf("Name one change to undo, or up to %d", undoMost))
 	}
-	// The changes, and for each page which of them changed it and how; for
-	// each change its task files.
-	type commit struct{ sha, subject string }
-	var commits []commit
-	how := map[string]map[string]byte{} // file → commit → A, M or D
-	var files []string
-	uploads := map[string]place{}            // of files, the uploads, with their places
-	taskChanges := map[string][]fileChange{} // commit → the task files it changed
-	for _, v := range versions {
-		none := refuseAs(refusedNotFound, "No change "+strconv.Quote(v)+"; history lists them.")
-		sha, subject, ok := wk.commitOf(strings.ToLower(strings.TrimSpace(v)))
-		if !ok {
-			return nil, none
-		}
-		if slices.ContainsFunc(commits, func(c commit) bool { return c.sha == sha }) {
-			continue
-		}
-		changes := wk.commitChanges(sha)
-		for _, c := range changes {
-			if !wk.canSeePath(user, c.Path) {
-				return nil, none
-			}
-		}
-		short := runePrefix(sha, 7)
-		if len(changes) == 0 {
-			return nil, refuse("Change " + short + " changed no page: there is nothing to undo.")
-		}
-		kinds := ""
-		for _, c := range changes {
-			if _, isTasks := wk.taskFiles.FileOwner(c.Path); isTasks {
-				taskChanges[sha] = append(taskChanges[sha], c)
-				continue
-			}
-			slug, isPage := strings.CutSuffix(c.Path, ".md")
-			if p, _, isUpload := wk.uploadOf(c.Path); isUpload {
-				if !p.writes(wk, user) && wk.canSeePath(user, c.Path) { // one they don't see: no change of theirs, below
-					return nil, refuseAs(refusedReadOnly, wk.noChangeMsg(user))
-				}
-				if !wk.mayUndoUpload(user, c.Path) {
-					return nil, none
-				}
-				uploads[c.Path] = p
-			} else if !isPage || wk.safePath(slug) == "" {
-				what := "files"
-				if isTaskFile(c.Path) {
-					what = "a list or a task's files"
-				}
-				return nil, refuse("Change " + short + " changed " + what + " too, which Undo doesn't put back: only changes of pages, uploads and tasks are undone.")
-			} else if !wk.canWrite(user, slug) {
-				return nil, wk.notWritable(user, slug, "No change "+strconv.Quote(v)+"; history lists them.")
-			}
-			if how[c.Path] == nil {
-				how[c.Path] = map[string]byte{}
-				files = append(files, c.Path)
-			}
-			how[c.Path][sha] = c.Kind
-			if _, isUpload := uploads[c.Path]; !isUpload {
-				kinds += string(c.Kind) // a page moved: an upload's A and D are no move
-			}
-		}
-		if strings.Contains(kinds, "A") && strings.Contains(kinds, "D") {
-			return nil, refuse("Change " + short + " moved a page: rename it back instead.")
-		}
-		commits = append(commits, commit{sha, subject})
+	asked, err := wk.undoAsked(user, versions)
+	if err != nil {
+		return nil, err
 	}
-	// Each page and upload: nothing but these changes since the oldest of
-	// them, and what it was before that one.
-	type step struct {
-		slug, path string
-		text       *string // nil: the page or upload is taken away
-		upload     string  // an upload: its path in the wiki, and its
-		newest     string  // latest commit, one of these changes
+	plan, err := wk.planUndo(asked)
+	if err != nil {
+		return nil, err
 	}
-	var steps []step
-	var grows int64 // what the uploads written back add to the wiki
-	done := &undone{}
-	shas := make([]string, len(commits))
-	for i, c := range commits {
-		shas[i] = c.sha
-	}
-	history, dirty := wk.undoLookups(shas, len(files))
-	for _, rel := range files {
-		slug, path := strings.TrimSuffix(rel, ".md"), filepath.Join(wk.cfg.Data, rel)
-		p, isUpload := uploads[rel]
-		if isUpload {
-			slug = rel // what the refusals name
-			var ok bool
-			if path, ok = wk.uploadPath(p, baseName(rel)); !ok {
-				return nil, refuse(rel + " can't be put back: it is no file of its folder's uploads now.")
-			}
-		}
-		ours := how[rel]
-		last := history.of(wk, rel, len(ours))
-		for _, sha := range last {
-			if _, is := ours[sha]; !is {
-				return nil, refuseAs(refusedConflict, slug+" was changed again since: undoing would take that along. Its history has every version.")
-			}
-		}
-		if len(last) != len(ours) {
-			return nil, refuseAs(refusedConflict, slug+": its history doesn't hold these changes anymore.")
-		}
-		if dirty.has(wk, rel, path) {
-			if isUpload {
-				return nil, refuseAs(refusedConflict, rel+" was changed on disk and that isn't committed yet: undoing would take that along.")
-			}
-			return nil, refuseAs(refusedConflict, slug+" has changes not committed yet: commit them first (or undo them in its editor).")
-		}
-		oldest := last[len(last)-1]
-		if isUpload {
-			// The bytes, as they are and as they were: no text is read.
-			current, err := os.ReadFile(path)
-			there := err == nil
-			if err != nil && !errors.Is(err, os.ErrNotExist) {
-				return nil, err
-			}
-			s := step{slug: rel, path: path, upload: rel, newest: last[0]}
-			if ours[oldest] == 'A' { // added by these changes: gone again
-				if !there {
-					continue
-				}
-				steps = append(steps, s)
-				done.filesGone = append(done.filesGone, rel)
-				continue
-			}
-			before, ok := wk.gitBlob(oldest+"^", rel)
-			if !ok {
-				return nil, refuseAs(refusedConflict, rel+": the file before the change can't be read.")
-			}
-			if there && bytes.Equal(current, before) {
-				continue
-			}
-			text := string(before)
-			s.text = &text
-			steps = append(steps, s)
-			grows += int64(len(before) - len(current))
-			done.filesBack = append(done.filesBack, rel)
-			continue
-		}
-		current, err := currentText(path)
-		if err != nil {
+	if check != nil {
+		if err := check(plan.done.pages()); err != nil {
 			return nil, err
 		}
-		if ours[oldest] == 'A' { // made by these changes: gone again
-			if current == nil {
-				continue
-			}
-			if wk.isProtected(slug) {
-				return nil, refuseAs(refusedProtected, slug+" is the home page; it can't be deleted")
-			}
-			steps = append(steps, step{slug: slug, path: path})
-			done.gone = append(done.gone, slug)
-			continue
-		}
-		before, ok := wk.gitShow(oldest+"^", path)
-		if !ok {
-			return nil, refuseAs(refusedConflict, slug+": its text before the change can't be read.")
-		}
-		if current != nil && *current == before {
-			continue
-		}
-		steps = append(steps, step{slug: slug, path: path, text: &before})
-		done.back = append(done.back, slug)
 	}
-	// The tasks: each as before the first of these changes that changed it,
-	// read from the history now (taskUndoPlan); whether it still is as they
-	// left it is asked under the task files' lock (taskUndoLocked).
-	var plan []*taskUndo
-	if len(taskChanges) > 0 {
+	if err := wk.checkRoom(plan.grows); err != nil {
+		return nil, err
+	}
+	return wk.applyUndo(user, plan, suffix)
+}
+
+// undoCommit: a change an undo was asked to undo.
+type undoCommit struct{ sha, subject string }
+
+// undoAsk: what an undo was asked for, read and checked (undoAsked): the
+// changes, the pages and uploads they changed with how each change changed
+// each, and the task files each change changed. All of it is the user's to
+// undo; whether it can be undone without losing anything is the plan's to
+// say (planUndo).
+type undoAsk struct {
+	commits []undoCommit
+	files   []string                   // the pages and uploads the changes changed, as first found
+	how     map[string]map[string]byte // file → commit → A, M or D
+	uploads map[string]place           // of files, the uploads, with their places
+	tasks   map[string][]fileChange    // commit → the task files it changed
+}
+
+// shas: the changes, by their commits.
+func (a *undoAsk) shas() []string {
+	shas := make([]string, len(a.commits))
+	for i, c := range a.commits {
+		shas[i] = c.sha
+	}
+	return shas
+}
+
+// undoAsked: the changes versions name, as what user asks to undo: each a
+// change there is, of pages, uploads and tasks' files alone, that moved no
+// page, all of it seen by user and theirs to write (undoChangesOp says the
+// rules). A change named twice counts once.
+func (wk *Wiki) undoAsked(user asker, versions []string) (*undoAsk, error) {
+	a := &undoAsk{how: map[string]map[string]byte{}, uploads: map[string]place{}, tasks: map[string][]fileChange{}}
+	for _, v := range versions {
+		if err := a.take(wk, user, v); err != nil {
+			return nil, err
+		}
+	}
+	return a, nil
+}
+
+// take: the change the version v names, added to what is asked, or why
+// user can't undo it.
+func (a *undoAsk) take(wk *Wiki, user asker, v string) error {
+	none := refuseAs(refusedNotFound, "No change "+strconv.Quote(v)+"; history lists them.")
+	sha, subject, ok := wk.commitOf(strings.ToLower(strings.TrimSpace(v)))
+	if !ok {
+		return none
+	}
+	if slices.ContainsFunc(a.commits, func(c undoCommit) bool { return c.sha == sha }) {
+		return nil
+	}
+	changes := wk.commitChanges(sha)
+	for _, c := range changes {
+		if !wk.canSeePath(user, c.Path) {
+			return none
+		}
+	}
+	short := runePrefix(sha, 7)
+	if len(changes) == 0 {
+		return refuse("Change " + short + " changed no page: there is nothing to undo.")
+	}
+	kinds := ""
+	for _, c := range changes {
+		if _, isTasks := wk.taskFiles.FileOwner(c.Path); isTasks {
+			a.tasks[sha] = append(a.tasks[sha], c)
+			continue
+		}
+		slug, isPage := strings.CutSuffix(c.Path, ".md")
+		if p, _, isUpload := wk.uploadOf(c.Path); isUpload {
+			if !p.writes(wk, user) && wk.canSeePath(user, c.Path) { // one they don't see: no change of theirs, below
+				return refuseAs(refusedReadOnly, wk.noChangeMsg(user))
+			}
+			if !wk.mayUndoUpload(user, c.Path) {
+				return none
+			}
+			a.uploads[c.Path] = p
+		} else if !isPage || wk.safePath(slug) == "" {
+			what := "files"
+			if isTaskFile(c.Path) {
+				what = "a list or a task's files"
+			}
+			return refuse("Change " + short + " changed " + what + " too, which Undo doesn't put back: only changes of pages, uploads and tasks are undone.")
+		} else if !wk.canWrite(user, slug) {
+			return wk.notWritable(user, slug, "No change "+strconv.Quote(v)+"; history lists them.")
+		}
+		if a.how[c.Path] == nil {
+			a.how[c.Path] = map[string]byte{}
+			a.files = append(a.files, c.Path)
+		}
+		a.how[c.Path][sha] = c.Kind
+		if _, isUpload := a.uploads[c.Path]; !isUpload {
+			kinds += string(c.Kind) // a page moved: an upload's A and D are no move
+		}
+	}
+	if strings.Contains(kinds, "A") && strings.Contains(kinds, "D") {
+		return refuse("Change " + short + " moved a page: rename it back instead.")
+	}
+	a.commits = append(a.commits, undoCommit{sha, subject})
+	return nil
+}
+
+// undoStep: a page or an upload an undo writes: its text or bytes before
+// the changes, or nothing where they made it.
+type undoStep struct {
+	slug, path string
+	text       *string // nil: the page or upload is taken away
+	upload     string  // an upload: its path in the wiki, and its
+	newest     string  // latest commit, one of these changes
+}
+
+// undoPlan: what an undo will do, worked out and not yet done (planUndo):
+// the pages and uploads to write, what the uploads written back add to the
+// wiki, the tasks to put back (taskUndoPlan: whether each still is as the
+// changes left it is asked when it is written, under the task files' lock)
+// and what the undo will say it did. Making it writes nothing, so it can
+// be looked at; applyUndo does it.
+type undoPlan struct {
+	commits []undoCommit
+	steps   []undoStep
+	grows   int64
+	tasks   []*taskUndo
+	done    *undone
+}
+
+// shas: the changes, by their commits.
+func (p *undoPlan) shas() []string {
+	shas := make([]string, len(p.commits))
+	for i, c := range p.commits {
+		shas[i] = c.sha
+	}
+	return shas
+}
+
+// message: the undo's commit message, without what the door adds to it.
+func (p *undoPlan) message() string {
+	if len(p.commits) == 1 {
+		return "Undo " + runePrefix(p.commits[0].sha, 7) + ": " + p.commits[0].subject
+	}
+	shas := p.shas()
+	for i, sha := range shas {
+		shas[i] = runePrefix(sha, 7)
+	}
+	return fmt.Sprintf("Undo %d changes: %s", len(p.commits), strings.Join(shas, " "))
+}
+
+// planUndo: what undoing the changes asked for takes: each page and upload
+// as it was before the oldest of them that changed it, where nothing but
+// these changes changed it since and it holds nothing uncommitted; each
+// task as before the first of them that changed it, read from the history
+// (taskUndoPlan). Refused where there is nothing left to put back. Nothing
+// is written.
+func (wk *Wiki) planUndo(a *undoAsk) (*undoPlan, error) {
+	plan := &undoPlan{commits: a.commits, done: &undone{}}
+	history, dirty := wk.undoLookups(a.shas(), len(a.files))
+	for _, rel := range a.files {
+		if err := plan.file(wk, a, rel, history, dirty); err != nil {
+			return nil, err
+		}
+	}
+	if len(a.tasks) > 0 {
 		var shas []string
-		for _, c := range commits {
-			if taskChanges[c.sha] != nil {
+		for _, c := range a.commits {
+			if a.tasks[c.sha] != nil {
 				shas = append(shas, c.sha)
 			}
 		}
 		var err error
-		if plan, err = wk.taskUndoPlan(shas, taskChanges); err != nil {
+		if plan.tasks, err = wk.taskUndoPlan(shas, a.tasks); err != nil {
 			return nil, err
 		}
 	}
-	if len(steps) == 0 && len(plan) == 0 {
-		if len(taskChanges) > 0 {
+	if len(plan.steps) == 0 && len(plan.tasks) == 0 {
+		if len(a.tasks) > 0 {
 			return nil, refuseAs(refusedUnchanged, "The pages and tasks already are as they were before.")
 		}
 		return nil, refuseAs(refusedUnchanged, "The pages already are as they were before.")
 	}
-	if check != nil {
-		if err := check(done.pages()); err != nil {
-			return nil, err
+	return plan, nil
+}
+
+// file: the page or upload rel in the plan: nothing but the changes asked
+// for changed it since the oldest of them, nothing in it is uncommitted,
+// and then what it was before that one (page, upload).
+func (p *undoPlan) file(wk *Wiki, a *undoAsk, rel string, history fileHistory, dirty uncommitted) error {
+	slug, path := strings.TrimSuffix(rel, ".md"), filepath.Join(wk.cfg.Data, rel)
+	at, isUpload := a.uploads[rel]
+	if isUpload {
+		slug = rel // what the refusals name
+		var ok bool
+		if path, ok = wk.uploadPath(at, baseName(rel)); !ok {
+			return refuse(rel + " can't be put back: it is no file of its folder's uploads now.")
 		}
 	}
-	if err := wk.checkRoom(grows); err != nil {
-		return nil, err
-	}
-	message := "Undo " + runePrefix(commits[0].sha, 7) + ": " + commits[0].subject
-	if len(commits) > 1 {
-		shas := make([]string, len(commits))
-		for i, c := range commits {
-			shas[i] = runePrefix(c.sha, 7)
+	ours := a.how[rel]
+	last := history.of(wk, rel, len(ours))
+	for _, sha := range last {
+		if _, is := ours[sha]; !is {
+			return refuseAs(refusedConflict, slug+" was changed again since: undoing would take that along. Its history has every version.")
 		}
-		message = fmt.Sprintf("Undo %d changes: %s", len(commits), strings.Join(shas, " "))
 	}
+	if len(last) != len(ours) {
+		return refuseAs(refusedConflict, slug+": its history doesn't hold these changes anymore.")
+	}
+	if dirty.has(wk, rel, path) {
+		if isUpload {
+			return refuseAs(refusedConflict, rel+" was changed on disk and that isn't committed yet: undoing would take that along.")
+		}
+		return refuseAs(refusedConflict, slug+" has changes not committed yet: commit them first (or undo them in its editor).")
+	}
+	oldest := last[len(last)-1]
+	if isUpload {
+		return p.upload(wk, rel, path, last[0], oldest, ours[oldest] == 'A')
+	}
+	return p.page(wk, slug, path, oldest, ours[oldest] == 'A')
+}
+
+// upload: the upload rel (at path) as it was before the change oldest:
+// gone again where the changes added it, else its bytes from before,
+// unless it already is so. The bytes, as they are and as they were: no
+// text is read.
+func (p *undoPlan) upload(wk *Wiki, rel, path, newest, oldest string, added bool) error {
+	current, err := os.ReadFile(path)
+	there := err == nil
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	s := undoStep{slug: rel, path: path, upload: rel, newest: newest}
+	if added {
+		if !there {
+			return nil
+		}
+		p.steps = append(p.steps, s)
+		p.done.filesGone = append(p.done.filesGone, rel)
+		return nil
+	}
+	before, ok := wk.gitBlob(oldest+"^", rel)
+	if !ok {
+		return refuseAs(refusedConflict, rel+": the file before the change can't be read.")
+	}
+	if there && bytes.Equal(current, before) {
+		return nil
+	}
+	text := string(before)
+	s.text = &text
+	p.steps = append(p.steps, s)
+	p.grows += int64(len(before) - len(current))
+	p.done.filesBack = append(p.done.filesBack, rel)
+	return nil
+}
+
+// page: the page slug (at path) as it was before the change oldest: gone
+// again where the changes made it, else its text from before, unless it
+// already is so.
+func (p *undoPlan) page(wk *Wiki, slug, path, oldest string, made bool) error {
+	current, err := currentText(path)
+	if err != nil {
+		return err
+	}
+	if made {
+		if current == nil {
+			return nil
+		}
+		if wk.isProtected(slug) {
+			return refuseAs(refusedProtected, slug+" is the home page; it can't be deleted")
+		}
+		p.steps = append(p.steps, undoStep{slug: slug, path: path})
+		p.done.gone = append(p.done.gone, slug)
+		return nil
+	}
+	before, ok := wk.gitShow(oldest+"^", path)
+	if !ok {
+		return refuseAs(refusedConflict, slug+": its text before the change can't be read.")
+	}
+	if current != nil && *current == before {
+		return nil
+	}
+	p.steps = append(p.steps, undoStep{slug: slug, path: path, text: &before})
+	p.done.back = append(p.done.back, slug)
+	return nil
+}
+
+// applyUndo does what plan says, in one commit: the tasks checked and put
+// back under the task files' lock, the uploads checked once more under
+// theirs, then every page and upload written.
+func (wk *Wiki) applyUndo(user asker, plan *undoPlan, suffix string) (*undone, error) {
+	done, message := plan.done, plan.message()
 	var tw *taskUndoWrite
-	if len(plan) > 0 {
+	if len(plan.tasks) > 0 {
 		// The task files' lock before the first page is written (pagesMu,
 		// then taskFiles.Lock, then commitMu): the tasks are checked
 		// exactly, and the pages go into the tasks' commit.
 		wk.taskFiles.Lock()
 		defer wk.taskFiles.Unlock()
 		var err error
-		if tw, err = wk.taskUndoLocked(user, plan); err != nil {
+		if tw, err = wk.taskUndoLocked(user, plan.tasks); err != nil {
 			return nil, err
 		}
-		if len(steps) == 0 && len(tw.back)+len(tw.gone)+len(tw.returned) == 0 {
+		if len(plan.steps) == 0 && len(tw.back)+len(tw.gone)+len(tw.returned) == 0 {
 			return nil, refuseAs(refusedUnchanged, "The pages and tasks already are as they were before.")
 		}
 		done.tasksBack, done.tasksGone, done.tasksReturned = tw.back, tw.gone, tw.returned
 	}
-	if len(done.filesBack)+len(done.filesGone) > 0 {
+	if uploads := len(done.filesBack) + len(done.filesGone); uploads > 0 {
 		// An upload isn't written under pagesMu but under uploadMu (after
 		// the task files' lock, before commitMu, as storeUpload takes it
 		// before its commit): each still as these changes left it, so one
 		// uploaded meanwhile isn't overwritten.
 		wk.uploadMu.Lock()
 		defer wk.uploadMu.Unlock()
-		history, dirty := wk.undoLookups(shas, len(done.filesBack)+len(done.filesGone))
-		for _, s := range steps {
+		history, dirty := wk.undoLookups(plan.shas(), uploads)
+		for _, s := range plan.steps {
 			if s.upload == "" {
 				continue
 			}
@@ -1364,8 +1467,24 @@ func (wk *Wiki) undoChangesOp(user asker, versions []string, suffix string, chec
 			}
 		}
 	}
-	paths := make([]string, len(steps))
-	for i, s := range steps {
+	paths, err := plan.write()
+	if err != nil {
+		return nil, err
+	}
+	if len(plan.steps) > 0 {
+		wk.forgetUsage()
+	}
+	if tw != nil {
+		return done, wk.taskFiles.WriteBothLocked(user, tw.active, tw.closed, message+suffix, paths...)
+	}
+	return done, notCommitted(wk.gitCommit(user.Name, message+suffix, paths...))
+}
+
+// write: the plan's pages and uploads written or taken away; the paths it
+// was to write, for the commit.
+func (p *undoPlan) write() ([]string, error) {
+	paths := make([]string, len(p.steps))
+	for i, s := range p.steps {
 		paths[i] = s.path
 		if s.text == nil {
 			if err := os.Remove(s.path); err != nil {
@@ -1377,13 +1496,7 @@ func (wk *Wiki) undoChangesOp(user asker, versions []string, suffix string, chec
 			return nil, err
 		}
 	}
-	if len(steps) > 0 {
-		wk.forgetUsage()
-	}
-	if tw != nil {
-		return done, wk.taskFiles.WriteBothLocked(user, tw.active, tw.closed, message+suffix, paths...)
-	}
-	return done, notCommitted(wk.gitCommit(user.Name, message+suffix, paths...))
+	return paths, nil
 }
 
 // undoBatch: from how many files on an undo asks git about all of them at
