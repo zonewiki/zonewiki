@@ -44,30 +44,30 @@ func TestTheWikisDayIsItsTimezones(t *testing.T) {
 	// 23:30 UTC on the 25th: the 26th already in Vienna and in Kiritimati,
 	// still the 25th in New York.
 	at := time.Date(2026, 11, 25, 23, 30, 0, 0, time.UTC)
-	set(t, &wk.clock, func() time.Time { return at.In(zone()) })
+	set(t, &wk.clock, func() time.Time { return at.In(wk.zone()) })
 	for name, day := range map[string]string{"Europe/Vienna": "2026-11-26", "Pacific/Kiritimati": "2026-11-26", "America/New_York": "2026-11-25", "UTC": "2026-11-25"} {
 		s, err := zoneSettings(t, "timezone = "+name+"\n")
 		if err != nil {
 			t.Fatal(err)
 		}
 		wk.current.Store(s)
-		if zone().String() != name || isoDay(today()) != day || today().Location().String() != name {
-			t.Errorf("%s: zone %s, today %s in %s", name, zone(), isoDay(today()), today().Location())
+		if wk.zone().String() != name || isoDay(wk.today()) != day || wk.today().Location().String() != name {
+			t.Errorf("%s: zone %s, today %s in %s", name, wk.zone(), isoDay(wk.today()), wk.today().Location())
 		}
-		if d, ok := parseDay(day); !ok || !d.Equal(today()) {
-			t.Errorf("%s: %s read as %s, today is %s", name, day, d, today())
+		if d, ok := wk.parseDay(day); !ok || !d.Equal(wk.today()) {
+			t.Errorf("%s: %s read as %s, today is %s", name, day, d, wk.today())
 		}
-		if got := fmtDate(at); got != day {
+		if got := wk.fmtDate(at); got != day {
 			t.Errorf("%s: a time shown as the day %s, not %s", name, got, day)
 		}
-		if env := zoneEnv(); len(env) != 1 || env[0] != "TZ="+name {
+		if env := wk.zoneEnv(); len(env) != 1 || env[0] != "TZ="+name {
 			t.Errorf("%s: git's environment %v", name, env)
 		}
 	}
 	s, _ := zoneSettings(t, "")
 	wk.current.Store(s)
-	if zone() != time.Local || zoneEnv() != nil {
-		t.Errorf("unset: zone %s, git's environment %v", zone(), zoneEnv())
+	if wk.zone() != time.Local || wk.zoneEnv() != nil {
+		t.Errorf("unset: zone %s, git's environment %v", wk.zone(), wk.zoneEnv())
 	}
 }
 

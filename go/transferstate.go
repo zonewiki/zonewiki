@@ -42,7 +42,7 @@ func userFileName(user string) string {
 // clone an export writes, and says how many users have one. A file that
 // isn't there is nobody's loss; Zonewiki writes each whole, by a rename, so
 // one read while it runs is never half of it.
-func exportUserFiles(clone string, users []string) (int, error) {
+func (wk *Wiki) exportUserFiles(clone string, users []string) (int, error) {
 	have := map[string]bool{}
 	for _, folder := range wikiarchive.UserFolders {
 		for _, user := range users {
@@ -50,7 +50,7 @@ func exportUserFiles(clone string, users []string) (int, error) {
 			if name == "" {
 				continue
 			}
-			raw, err := os.ReadFile(filepath.Join(statePath(folder), name))
+			raw, err := os.ReadFile(filepath.Join(wk.statePath(folder), name))
 			if err != nil || len(raw) == 0 || len(raw) > wikiarchive.UserFileMax {
 				continue
 			}

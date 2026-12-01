@@ -42,13 +42,13 @@ const (
 // with a mail server), the wiki has users, and base-url says the wiki's
 // address, which the mail's link is on (never the address a request came
 // in on: a forged Host would send the link elsewhere).
-func signupOn(s *Settings) bool {
+func (wk *Wiki) signupOn(s *Settings) bool {
 	return wk.cfg.Signup && wk.cfg.Mail.on() && s.Users != nil && s.BaseURL != ""
 }
 
 // signupOffReason: why sign-up is off though the deployment allows it,
 // for the log at start; "" if it isn't off for a reason in the settings.
-func signupOffReason(s *Settings) string {
+func (wk *Wiki) signupOffReason(s *Settings) string {
 	switch {
 	case !wk.cfg.Signup:
 		return ""
@@ -118,15 +118,15 @@ func newHourlyCap(limit int) *hourlyCap {
 }
 
 // take counts one for key; false when key had limit in the last hour.
-func (c *hourlyCap) take(key string) bool {
+func (c *hourlyCap) take(wk *Wiki, key string) bool {
 	c.Lock()
 	defer c.Unlock()
-	recent := slices.DeleteFunc(c.by[key], func(t time.Time) bool { return now().Sub(t) >= time.Hour })
+	recent := slices.DeleteFunc(c.by[key], func(t time.Time) bool { return wk.now().Sub(t) >= time.Hour })
 	if len(recent) >= c.limit {
 		c.by[key] = recent
 		return false
 	}
-	c.by[key] = append(recent, now())
+	c.by[key] = append(recent, wk.now())
 	return true
 }
 
@@ -138,19 +138,19 @@ type signupView struct {
 	Domains      []string
 }
 
-func signupRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("GET /signup", signupRoute)
-	mux.HandleFunc("POST /signup", signupRoute)
+func (wk *Wiki) signupRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /signup", wk.signupRoute)
+	mux.HandleFunc("POST /signup", wk.signupRoute)
 }
 
 // signupRoute: GET /signup shows the form, POST /signup mails the link.
-func signupRoute(w http.ResponseWriter, r *http.Request) {
-	s := settings()
-	if !signupOn(s) {
+func (wk *Wiki) signupRoute(w http.ResponseWriter, r *http.Request) {
+	s := wk.settings()
+	if !wk.signupOn(s) {
 		http.NotFound(w, r)
 		return
 	}
-	if _, ok, _ := signedIn(r); ok {
+	if _, ok, _ := wk.signedIn(r); ok {
 		http.Redirect(w, r, "/", http.StatusFound)
 		return
 	}
@@ -167,10 +167,10 @@ func signupRoute(w http.ResponseWriter, r *http.Request) {
 		case !domainAllowed(s, v.Email):
 			v.Error, status = "This wiki takes sign-ups only with an address at "+orList(s.SignupDomains)+".",
 				http.StatusBadRequest
-		case !wk.signupsByClient.take(clientKey(r)) || !wk.signupsInAll.take(""):
+		case !wk.signupsByClient.take(wk, wk.clientKey(r)) || !wk.signupsInAll.take(wk, ""):
 			v.Error, status = "Too many sign-ups in the last hour: try again later.", http.StatusTooManyRequests
 		default:
-			if err := mailSignup(s, v.Email); err != nil {
+			if err := wk.mailSignup(s, v.Email); err != nil {
 				logf("sign-up mail to %s: %v", v.Email, err)
 				v.Error, status = "Zonewiki couldn't send the mail: try again later.", http.StatusBadGateway
 				if errors.Is(err, errTooManySignups) {
@@ -181,7 +181,7 @@ func signupRoute(w http.ResponseWriter, r *http.Request) {
 			v.Sent = true
 		}
 	}
-	page(w, newReq(r), status, "signup.html", "Sign up", shell{noActions: true}, v)
+	wk.page(w, newReq(r), status, "signup.html", "Sign up", shell{noActions: true}, v)
 }
 
 var errTooManySignups = errors.New("too many sign-up links open")
@@ -189,17 +189,17 @@ var errTooManySignups = errors.New("too many sign-up links open")
 // mailSignup mails email its sign-up link; to an address that has an
 // account already, a reminder of its user name instead, so the form says
 // the same either way.
-func mailSignup(s *Settings, email string) error {
+func (wk *Wiki) mailSignup(s *Settings, email string) error {
 	app := appName
 	if u := userWithEmail(s, email); u != nil {
-		return sendMail(wk, wk.cfg.Mail, email, "Your account on "+app, fmt.Sprintf(
+		return wk.sendMail(wk.cfg.Mail, email, "Your account on "+app, fmt.Sprintf(
 			"Someone, maybe you, asked for an account on %s (%s) with this address.\n\n"+
 				"You have one already: your user name is %s. Sign in at %s/login\n\n"+
 				"If you forgot your password, ask an admin of the wiki for a new one.\n"+
 				"If it wasn't you, you can ignore this mail.\n", app, s.BaseURL, u.Name, s.BaseURL))
 	}
 	token := newToken()
-	err := changeLinks(wk, func(links []welcomeLink) ([]welcomeLink, error) {
+	err := wk.changeLinks(func(links []welcomeLink) ([]welcomeLink, error) {
 		links = slices.DeleteFunc(links, func(l welcomeLink) bool { return l.Kind == "signup" && strings.EqualFold(l.Email, email) })
 		open := 0
 		for _, l := range links {
@@ -211,18 +211,18 @@ func mailSignup(s *Settings, email string) error {
 			return nil, errTooManySignups
 		}
 		return append(links, welcomeLink{Hash: hashToken(token), Kind: "signup", Email: email,
-			Expires: now().Add(signupLifetime).UTC().Truncate(time.Second)}), nil
+			Expires: wk.now().Add(signupLifetime).UTC().Truncate(time.Second)}), nil
 	})
 	if err != nil {
 		return err
 	}
-	err = sendMail(wk, wk.cfg.Mail, email, "Confirm your account on "+app, fmt.Sprintf(
+	err = wk.sendMail(wk.cfg.Mail, email, "Confirm your account on "+app, fmt.Sprintf(
 		"Someone, maybe you, asked for an account on %s (%s) with this address.\n\n"+
 			"To make it, open this link within 24 hours and choose your user name and password:\n\n%s\n\n"+
 			"If it wasn't you, you can ignore this mail: no account is made.\n",
 		app, s.BaseURL, linkURL(s.BaseURL, nil, token)))
 	if err != nil {
-		_ = changeLinks(wk, func(links []welcomeLink) ([]welcomeLink, error) {
+		_ = wk.changeLinks(func(links []welcomeLink) ([]welcomeLink, error) {
 			return slices.DeleteFunc(links, func(l welcomeLink) bool { return l.Hash == hashToken(token) }), nil
 		})
 	}
@@ -248,24 +248,24 @@ func orList(items []string) string {
 // a name: it would hand them the removed user's private pages, tasks and
 // lists, and their comments to change. An admin may still give it again
 // (user add, an invite).
-func userNameHasHistory(name string) bool {
-	if wasRemoved(name) || exists(filepath.Join(wk.cfg.Data, userFolder(name))) ||
-		exists(filepath.Join(leftDraftsDir(), name)) || exists(seenPath(name)) || exists(watchPath(name)) || namedInTasks(name) {
+func (wk *Wiki) userNameHasHistory(name string) bool {
+	if wk.wasRemoved(name) || exists(filepath.Join(wk.cfg.Data, userFolder(name))) ||
+		exists(filepath.Join(wk.leftDraftsDir(), name)) || exists(wk.seenPath(name)) || exists(wk.watchPath(name)) || wk.namedInTasks(name) {
 		return true
 	}
 	if !wk.cfg.GitEnabled {
 		return false
 	}
-	return strings.TrimSpace(runGit("log", "-1", "--format=%H", "--", userFolder(name)).Stdout) != "" ||
-		strings.TrimSpace(runGit("log", "-1", "--format=%H", "--fixed-strings", "--author=<"+name+"@zone>").Stdout) != ""
+	return strings.TrimSpace(wk.runGit("log", "-1", "--format=%H", "--", userFolder(name)).Stdout) != "" ||
+		strings.TrimSpace(wk.runGit("log", "-1", "--format=%H", "--fixed-strings", "--author=<"+name+"@zone>").Stdout) != ""
 }
 
 // namedInTasks: a shared or a group's list names name among its owners, or
 // a task as its assignee or a follower: what a user is named in that others
 // wrote.
-func namedInTasks(name string) bool {
+func (wk *Wiki) namedInTasks(name string) bool {
 	owners := []Owner{taskmodel.SharedOwner}
-	for _, g := range knownGroups(settings()) {
+	for _, g := range knownGroups(wk.settings()) {
 		owners = append(owners, taskmodel.GroupOwner(g))
 	}
 	for _, o := range owners {
@@ -288,21 +288,21 @@ func namedInTasks(name string) bool {
 // removed, on the Users tab or by zonewiki user remove, for sign-up
 // (userNameHasHistory), so what of theirs Zonewiki keeps under the name no
 // stranger gets, whatever it is.
-func removedUsersPath() string { return statePath("removed-users") }
+func (wk *Wiki) removedUsersPath() string { return wk.statePath("removed-users") }
 
 // noteRemoved adds name to the removed users' names.
-func noteRemoved(name string) error {
+func (wk *Wiki) noteRemoved(name string) error {
 	wk.removedMu.Lock()
 	defer wk.removedMu.Unlock()
-	if err := os.MkdirAll(filepath.Dir(removedUsersPath()), 0o777); err != nil {
+	if err := os.MkdirAll(filepath.Dir(wk.removedUsersPath()), 0o777); err != nil {
 		return err
 	}
-	unlock, err := lockFile(removedUsersPath() + ".lock")
+	unlock, err := lockFile(wk.removedUsersPath() + ".lock")
 	if err != nil {
 		return err
 	}
 	defer unlock()
-	names, err := removedUsers()
+	names, err := wk.removedUsers()
 	if err != nil {
 		return err
 	}
@@ -312,12 +312,12 @@ func noteRemoved(name string) error {
 	names = append(names, name)
 	slices.Sort(names)
 	b, _ := json.MarshalIndent(names, "", "  ")
-	return settingsfile.Write(removedUsersPath(), string(b)+"\n")
+	return settingsfile.Write(wk.removedUsersPath(), string(b)+"\n")
 }
 
 // removedUsers: the names in .zone/removed-users (none without the file).
-func removedUsers() ([]string, error) {
-	b, err := os.ReadFile(removedUsersPath())
+func (wk *Wiki) removedUsers() ([]string, error) {
+	b, err := os.ReadFile(wk.removedUsersPath())
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
@@ -333,8 +333,8 @@ func removedUsers() ([]string, error) {
 
 // wasRemoved: name is among the removed users' names; a file Zonewiki can't
 // read counts as naming everyone (a sign-up waits for it to be fixed).
-func wasRemoved(name string) bool {
-	names, err := removedUsers()
+func (wk *Wiki) wasRemoved(name string) bool {
+	names, err := wk.removedUsers()
 	if err != nil {
 		logf("%v", err)
 		return true
@@ -347,19 +347,19 @@ func wasRemoved(name string) bool {
 // the password's hash, for the session, and whether the account waits for
 // an admin. A name that is taken, or isn't one, is refused with a
 // message for the form, and the link stays.
-func useSignup(link *welcomeLink, name, password string) (hash string, pending bool, err error) {
-	s := latestSettings()
-	links, _ := readLinks()
+func (wk *Wiki) useSignup(link *welcomeLink, name, password string) (hash string, pending bool, err error) {
+	s := wk.latestSettings()
+	links, _ := wk.readLinks()
 	switch {
 	case !userNameRE.MatchString(name):
 		return "", false, refuse("Use lowercase letters, digits and hyphens for your user name (e.g. alice, mary-ann).")
 	case reservedNames[name]:
 		return "", false, refuse(reservedNameMsg(name))
-	case s.Users[name] != nil, linkFor(links, name) != nil, userNameHasHistory(name):
+	case s.Users[name] != nil, linkFor(links, name) != nil, wk.userNameHasHistory(name):
 		return "", false, refuse("The user name " + name + " is taken: choose another.")
 	}
 	hash, pending = hashPassword(password), s.SignupApproval
-	err = changeSettings(name, func(f *settingsfile.File) error {
+	err = wk.changeSettings(name, func(f *settingsfile.File) error {
 		switch {
 		case len(f.Users) == 0:
 			return errors.New("this wiki has no users any more, so it takes no sign-ups.")
@@ -384,7 +384,7 @@ func useSignup(link *welcomeLink, name, password string) (hash string, pending b
 	if err != nil {
 		return "", false, err
 	}
-	if err := changeLinks(wk, func(links []welcomeLink) ([]welcomeLink, error) {
+	if err := wk.changeLinks(func(links []welcomeLink) ([]welcomeLink, error) {
 		return slices.DeleteFunc(links, func(l welcomeLink) bool { return l.Hash == link.Hash }), nil
 	}); err != nil {
 		logf("removing the sign-up link for %s: %v", link.Email, err)

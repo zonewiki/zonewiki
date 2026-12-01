@@ -65,7 +65,7 @@ const stateDirName = ".zone"
 func stateDirIn(data string) string { return filepath.Join(data, stateDirName) }
 
 // statePath: a file in Zonewiki's folder of the wiki (stateDirIn).
-func statePath(parts ...string) string {
+func (wk *Wiki) statePath(parts ...string) string {
 	return filepath.Join(append([]string{stateDirIn(wk.cfg.Data)}, parts...)...)
 }
 
@@ -112,8 +112,8 @@ var localeRE = regexp.MustCompile(`^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8})*$`)
 // loadConfig reads the settings, the deployment's from the environment and
 // the wiki's from its settings file, or says what is wrong with them: a typo shouldn't leave
 // Zonewiki running on a default.
-func loadConfig(getenv func(string) string) (*Config, *Settings, error) {
-	c, err := loadWiki(getenv)
+func (wk *Wiki) loadConfig(getenv func(string) string) (*Config, *Settings, error) {
+	c, err := wk.loadWiki(getenv)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -129,9 +129,9 @@ func loadConfig(getenv func(string) string) (*Config, *Settings, error) {
 }
 
 // loadWiki: the settings fixed for the process (Config), the wiki first.
-func loadWiki(getenv func(string) string) (*Config, error) {
+func (wk *Wiki) loadWiki(getenv func(string) string) (*Config, error) {
 	c := &Config{
-		Build:       buildOf(getenv),
+		Build:       wk.buildOf(getenv),
 		HostData:    strings.TrimRight(strings.TrimSpace(getenv("ZONE_HOST_DATA")), "/"),
 		AllowRemote: truthy(getenv("ZONE_ALLOW_REMOTE")),
 		Published:   published(getenv("ZONE_BIND")),
@@ -256,11 +256,11 @@ func isSourceCheckout(dir string) bool {
 // Zonewiki writes anything in the folder. Zonewiki's own checkout (git clone
 // in the home folder makes ~/zonewiki, the default wiki) is told apart:
 // --init is never what it wants.
-func newWikiError() error {
+func (wk *Wiki) newWikiError() error {
 	if wk.cfg.Init {
 		return nil
 	}
-	if _, err := os.Lstat(formatPath()); err == nil {
+	if _, err := os.Lstat(wk.formatPath()); err == nil {
 		return nil
 	}
 	if _, err := os.Lstat(filepath.Join(stateDirIn(wk.cfg.Data), "secret_key")); err == nil {
@@ -321,18 +321,18 @@ func published(bind string) bool {
 
 // buildOf: the build shown next to the version: ZONE_BUILD when the
 // environment names it (the container image), else what go build recorded.
-func buildOf(getenv func(string) string) string {
+func (wk *Wiki) buildOf(getenv func(string) string) string {
 	if build := getenv("ZONE_BUILD"); build != "" {
 		return build
 	}
-	return sourceBuild()
+	return wk.sourceBuild()
 }
 
 // sourceBuild is the build Zonewiki runs from, as "<short hash> <commit date>"
 // ("+dirty" when built with uncommitted changes), from what go build
 // recorded. The container image is built without .git, so run.sh passes
 // the same string in ZONE_BUILD instead. Shown next to the version.
-func sourceBuild() string {
+func (wk *Wiki) sourceBuild() string {
 	info, ok := debug.ReadBuildInfo()
 	if !ok {
 		return "unknown"
@@ -354,7 +354,7 @@ func sourceBuild() string {
 	}
 	build := rev[:7]
 	if t, err := time.Parse(time.RFC3339, at); err == nil {
-		build += " " + t.In(zone()).Format("2006-01-02 15:04")
+		build += " " + t.In(wk.zone()).Format("2006-01-02 15:04")
 	}
 	if dirty {
 		build += " +dirty"

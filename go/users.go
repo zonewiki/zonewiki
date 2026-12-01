@@ -99,8 +99,8 @@ func (s *Settings) ownerOf(user, group string) bool {
 // managesGroup: user says who is in group, and what it is called: its
 // owners, and every admin (who sets any user's groups anyway). Not a
 // viewer, who changes nothing.
-func (s *Settings) managesGroup(user, group string) bool {
-	return (s.ownerOf(user, group) || s.isAdmin(user)) && !s.isViewer(user)
+func (s *Settings) managesGroup(wk *Wiki, user, group string) bool {
+	return (s.ownerOf(user, group) || s.isAdmin(user)) && !s.isViewer(wk, user)
 }
 
 // directMembers: the users whose section names group (not those in it by
@@ -232,7 +232,7 @@ func (s *Settings) isAdmin(name string) bool {
 
 // isViewer: name is a viewer (changes nothing): a user of that role, or a
 // visitor of a wiki that is public to read only (access.go).
-func (s *Settings) isViewer(name string) bool {
+func (s *Settings) isViewer(wk *Wiki, name string) bool {
 	if name == visitor {
 		return wk.cfg.Public != publicEdit
 	}
@@ -397,8 +397,8 @@ var dummyHash = fmt.Sprintf("%s:%d:%s:%s", hashScheme, hashIterations,
 // authenticate: the user name names (nil if none) and whether password is
 // theirs, in one check: a disabled user is returned too (the login says
 // they are disabled, only to whoever knows their password).
-func authenticate(name, password string) (named *User, right bool) {
-	u := settings().Users[strings.ToLower(strings.TrimSpace(name))]
+func (wk *Wiki) authenticate(name, password string) (named *User, right bool) {
+	u := wk.settings().Users[strings.ToLower(strings.TrimSpace(name))]
 	if u == nil {
 		checkPassword(password, dummyHash)
 		return nil, false

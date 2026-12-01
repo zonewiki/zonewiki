@@ -60,7 +60,7 @@ func legalLink(link string) bool {
 	return err == nil && (u.Scheme == "https" || u.Scheme == "http") && u.Host != "" && u.User == nil
 }
 
-func configPath() string { return statePath("config") }
+func (wk *Wiki) configPath() string { return wk.statePath("config") }
 
 // loadZone: the timezone a name of the IANA database means (the binary
 // carries the database, so a host without one knows them too). "Local"
@@ -195,7 +195,7 @@ type Settings struct {
 // authOn: the wiki has a login gate, a password or users.
 func (s *Settings) authOn() bool { return s.PasswordHash != "" || s.Users != nil }
 
-func settings() *Settings { return wk.current.Load() }
+func (wk *Wiki) settings() *Settings { return wk.current.Load() }
 
 // loadSettings: the settings the file f (nil: none) makes, or what is
 // wrong with them.
@@ -587,29 +587,29 @@ var reloadEvery = time.Second
 
 // startSettings: the settings Zonewiki starts with, and the file's state for
 // reloads.
-func startSettings(s *Settings) {
+func (wk *Wiki) startSettings(s *Settings) {
 	wk.current.Store(s)
 	wk.settingsErr.Store(nil)
 	wk.reloadMu.Lock()
-	wk.lastStat, _ = os.Stat(configPath())
+	wk.lastStat, _ = os.Stat(wk.configPath())
 	wk.lastLook = time.Now()
 	wk.reloadMu.Unlock()
 	if wk.lastStat != nil {
-		warnReadable(configPath())
+		warnReadable(wk.configPath())
 	}
 }
 
 // settingsError: why the file's last change wasn't taken ("": it was).
-func settingsError() string {
+func (wk *Wiki) settingsError() string {
 	if e := wk.settingsErr.Load(); e != nil {
 		return *e
 	}
 	return ""
 }
 
-func reloadSettings() {
-	if s := takeSettings(); s != nil {
-		betweenRequests(s)
+func (wk *Wiki) reloadSettings() {
+	if s := wk.takeSettings(); s != nil {
+		wk.betweenRequests(s)
 	}
 }
 
@@ -623,7 +623,7 @@ func reloadSettings() {
 // requests go on with the settings before, nothing waits for the change.
 var drainWait = 10 * time.Second
 
-func beginRequest() {
+func (wk *Wiki) beginRequest() {
 	wk.flightMu.Lock()
 	wk.inFlight++
 	wk.flightMu.Unlock()
@@ -633,7 +633,7 @@ func beginRequest() {
 // itself, under flightMu, so no request begins in between: one that began
 // before a goroutine got to it would hold the change up again (an admin's
 // next page, right after the one that demoted them, still saw them admin).
-func endRequest() {
+func (wk *Wiki) endRequest() {
 	wk.flightMu.Lock()
 	wk.inFlight--
 	var old, s *Settings
@@ -646,7 +646,7 @@ func endRequest() {
 	}
 	wk.flightMu.Unlock()
 	if s != nil {
-		tookSettings(wk, old, s)
+		wk.tookSettings(old, s)
 	}
 }
 
@@ -655,12 +655,12 @@ func endRequest() {
 // it that a request that doesn't end holds it up at most drainWait (it
 // then sees the change, as the log says). A change while one waits
 // replaces it.
-func betweenRequests(s *Settings) {
+func (wk *Wiki) betweenRequests(s *Settings) {
 	wk.flightMu.Lock()
 	if wk.inFlight == 0 && wk.waiting == nil {
 		old := wk.current.Swap(s)
 		wk.flightMu.Unlock()
-		tookSettings(wk, old, s)
+		wk.tookSettings(old, s)
 		return
 	}
 	already := wk.waiting != nil
@@ -700,18 +700,18 @@ func betweenRequests(s *Settings) {
 		wk.waiting = nil
 		old := wk.current.Swap(s)
 		wk.flightMu.Unlock()
-		tookSettings(wk, old, s)
+		wk.tookSettings(old, s)
 	}(wk)
 }
 
 // tookSettings: what a change in effect does besides (the remote, the
 // noshare cache), and its line in the log.
-func tookSettings(wk *Wiki, old, s *Settings) {
+func (wk *Wiki) tookSettings(old, s *Settings) {
 	logf("reloaded %s", configName())
-	applySettings(wk, old, s)
+	wk.applySettings(old, s)
 	// Who has an address, and the wiki's timezone, say when the morning's
 	// mail is due: its loop looks again now, and says so in .zone/wake.
-	kickDigests(wk)
+	wk.kickDigests()
 	by := ""
 	if a := wk.settingsAuthor.Swap(nil); a != nil && *a != "" {
 		by = " (by " + *a + ")" // a change on the Users tab (changeSettings)
@@ -723,7 +723,7 @@ func tookSettings(wk *Wiki, old, s *Settings) {
 
 // latestSettings: the settings in effect, or the change waiting for the
 // requests running.
-func latestSettings() *Settings {
+func (wk *Wiki) latestSettings() *Settings {
 	wk.flightMu.Lock()
 	defer wk.flightMu.Unlock()
 	if wk.waiting != nil {
@@ -734,14 +734,14 @@ func latestSettings() *Settings {
 
 // takeSettings: a changed file's settings, to put in effect; nil if the
 // file is as it was or has an error.
-func takeSettings() (s *Settings) {
+func (wk *Wiki) takeSettings() (s *Settings) {
 	wk.reloadMu.Lock()
 	defer wk.reloadMu.Unlock()
 	if time.Since(wk.lastLook) < reloadEvery {
 		return nil
 	}
 	wk.lastLook = time.Now()
-	path := configPath()
+	path := wk.configPath()
 	st, err := os.Stat(path)
 	if err != nil {
 		st = nil
@@ -754,7 +754,7 @@ func takeSettings() (s *Settings) {
 		// Gone (or between an editor's delete and write): keep what Zonewiki
 		// has, as taking it away could open the wiki.
 		wk.lastStat = nil
-		settingsFailed(fmt.Errorf("%s was removed: Zonewiki keeps the settings it had until it is back, or a restart", configName()))
+		wk.settingsFailed(fmt.Errorf("%s was removed: Zonewiki keeps the settings it had until it is back, or a restart", configName()))
 		return nil
 	}
 	wk.lastStat = st
@@ -762,14 +762,14 @@ func takeSettings() (s *Settings) {
 	if err == nil {
 		s, err = loadSettings(f)
 	}
-	if old := latestSettings(); err == nil && old.authOn() && !s.authOn() {
+	if old := wk.latestSettings(); err == nil && old.authOn() && !s.authOn() {
 		// The users (or the password) gone: everyone could get in, and
 		// private/ would be an ordinary folder. Only on purpose, a restart.
 		err = fmt.Errorf("%s sets no users and no password now, which leaves the wiki without a login "+
 			"(and %s/ open to everyone): Zonewiki takes that only at its next start", configName(), usersFolder())
 	}
 	if err != nil {
-		settingsFailed(err)
+		wk.settingsFailed(err)
 		return nil
 	}
 	wk.settingsErr.Store(nil)
@@ -883,7 +883,7 @@ func settingsChange(old, s *Settings) string {
 
 func sameFloat(a, b *float64) bool { return a == nil && b == nil || a != nil && b != nil && *a == *b }
 
-func settingsFailed(err error) {
+func (wk *Wiki) settingsFailed(err error) {
 	msg := err.Error() + " (Zonewiki keeps its settings from before)"
 	wk.settingsErr.Store(&msg)
 	logf("%s", msg)
@@ -891,12 +891,12 @@ func settingsFailed(err error) {
 
 // applySettings: what changes with the settings beyond reading them: the
 // git remote, the noshare cache.
-func applySettings(wk *Wiki, old, s *Settings) {
+func (wk *Wiki) applySettings(old, s *Settings) {
 	if s.GitRemote != old.GitRemote {
-		setGitRemote(wk)
+		wk.setGitRemote()
 	}
 	wk.noshareMu.Lock()
 	clear(wk.noshareCache)
 	wk.noshareMu.Unlock()
-	endFormerAdminsLinks(wk, s)
+	wk.endFormerAdminsLinks(s)
 }

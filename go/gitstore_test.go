@@ -25,7 +25,7 @@ func TestRelativeTime(t *testing.T) {
 		{240*time.Hour + time.Minute, "10 days ago"}, {65 * 24 * time.Hour, "2 months ago"},
 		{366 * 24 * time.Hour, "1 year ago"}, {800 * 24 * time.Hour, "2 years ago"},
 	} {
-		if got := relativeTime(at.Add(-c.ago)); got != c.want {
+		if got := wk.relativeTime(at.Add(-c.ago)); got != c.want {
 			t.Errorf("%v ago: %q, want %q", c.ago, got, c.want)
 		}
 	}
@@ -63,13 +63,13 @@ func TestGitDoesNotDetach(t *testing.T) {
 	}
 	testWiki(t, nil)
 	for _, key := range []string{"maintenance.autoDetach", "gc.autoDetach"} {
-		if r := runGit("config", "--get", key); strings.TrimSpace(r.Stdout) != "false" {
+		if r := wk.runGit("config", "--get", key); strings.TrimSpace(r.Stdout) != "false" {
 			t.Errorf("%s: %q", key, r.Stdout)
 		}
 	}
 	// Nor does a commit pack: Zonewiki does, between commits (packSoon).
 	for key, want := range map[string]string{"gc.auto": "0", "maintenance.auto": "false"} {
-		if r := runGit("config", "--get", key); strings.TrimSpace(r.Stdout) != want {
+		if r := wk.runGit("config", "--get", key); strings.TrimSpace(r.Stdout) != want {
 			t.Errorf("%s: %q, want %s", key, r.Stdout, want)
 		}
 	}
@@ -90,7 +90,7 @@ func packed(limit time.Duration) bool {
 // gitObjects: the wiki's loose objects and packs.
 func gitObjects(t *testing.T) (loose, packs int) {
 	t.Helper()
-	r := runGit("count-objects", "-v")
+	r := wk.runGit("count-objects", "-v")
 	if r.Code != 0 {
 		t.Fatalf("count-objects: %s", r.Stderr)
 	}
@@ -118,7 +118,7 @@ func TestPackSoon(t *testing.T) {
 	}
 	testWiki(t, nil)
 	wk.cfg.GitEnabled = true
-	gitSetup()
+	wk.gitSetup()
 	if !packed(10 * time.Second) {
 		t.Fatal("a pack runs before the test")
 	}
@@ -138,7 +138,7 @@ func TestPackSoon(t *testing.T) {
 		n++
 		name := fmt.Sprintf("p%d.md", n)
 		writeTestPage(t, name)
-		if err := gitCommit("", "Add "+name, filepath.Join(wk.cfg.Data, name)); err != nil {
+		if err := wk.gitCommit("", "Add "+name, filepath.Join(wk.cfg.Data, name)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -152,7 +152,7 @@ func TestPackSoon(t *testing.T) {
 		t.Fatalf("after 3 commits: counted %d, running %v, %d loose objects, %d packs", c, running, loose, packs)
 	}
 	// A commit that commits nothing (the file is as committed) doesn't count.
-	if err := gitCommit("", "Nothing", filepath.Join(wk.cfg.Data, "p1.md")); err != nil {
+	if err := wk.gitCommit("", "Nothing", filepath.Join(wk.cfg.Data, "p1.md")); err != nil {
 		t.Fatal(err)
 	}
 	if c, _ := state(); c != 3 {
@@ -210,7 +210,7 @@ func TestPackSoon(t *testing.T) {
 	before, _ := gitObjects(t)
 	wk.commitMu.Lock()
 	set(0, true)
-	go packNow(wk, 0)
+	go wk.packNow(0)
 	for end := time.Now().Add(30 * time.Second); time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
 		if _, p := gitObjects(t); p == 3 {
 			break
@@ -232,12 +232,12 @@ func TestPackSoon(t *testing.T) {
 	// At the start: a few loose objects are left alone,
 	commit()
 	commit()
-	packAtStart()
+	wk.packAtStart()
 	if !packed(30 * time.Second) {
 		t.Fatal("the start's look didn't end")
 	}
-	if l, p := gitObjects(t); l < 4 || l >= packLoose || p != 3 || looseObjects() != l {
-		t.Errorf("a start with few loose objects: %d (counted %d), %d packs", l, looseObjects(), p)
+	if l, p := gitObjects(t); l < 4 || l >= packLoose || p != 3 || wk.looseObjects() != l {
+		t.Errorf("a start with few loose objects: %d (counted %d), %d packs", l, wk.looseObjects(), p)
 	}
 	// many are packed.
 	for i := range packLoose {
@@ -245,13 +245,13 @@ func TestPackSoon(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if r := runGit("add", "-A"); r.Code != 0 {
+	if r := wk.runGit("add", "-A"); r.Code != 0 {
 		t.Fatalf("add: %s", r.Stderr)
 	}
-	if got := looseObjects(); got < packLoose {
+	if got := wk.looseObjects(); got < packLoose {
 		t.Fatalf("loose objects before a start: %d", got)
 	}
-	packAtStart()
+	wk.packAtStart()
 	if !packed(30 * time.Second) {
 		t.Fatal("the start's pack didn't end")
 	}
@@ -262,16 +262,16 @@ func TestPackSoon(t *testing.T) {
 		t.Errorf("the start's pack changed the count: %d", c)
 	}
 	// The history is whole: every commit, every page, nothing left to commit.
-	if r := runGit("fsck", "--full", "--strict"); r.Code != 0 {
+	if r := wk.runGit("fsck", "--full", "--strict"); r.Code != 0 {
 		t.Errorf("fsck: %s%s", r.Stderr, r.Stdout)
 	}
-	if r := runGit("log", "--format=%s"); strings.Count(r.Stdout, "\nAdd p") != n-1 || !strings.HasPrefix(r.Stdout, fmt.Sprintf("Add p%d.md\n", n)) {
+	if r := wk.runGit("log", "--format=%s"); strings.Count(r.Stdout, "\nAdd p") != n-1 || !strings.HasPrefix(r.Stdout, fmt.Sprintf("Add p%d.md\n", n)) {
 		t.Errorf("the log:\n%s", r.Stdout)
 	}
-	if r := runGit("show", "HEAD:p1.md"); r.Stdout != "# P\n" {
+	if r := wk.runGit("show", "HEAD:p1.md"); r.Stdout != "# P\n" {
 		t.Errorf("the first page: %q", r.Stdout)
 	}
-	if r := runGit("status", "--porcelain", "--", "p1.md", fmt.Sprintf("p%d.md", n)); strings.TrimSpace(r.Stdout) != "" {
+	if r := wk.runGit("status", "--porcelain", "--", "p1.md", fmt.Sprintf("p%d.md", n)); strings.TrimSpace(r.Stdout) != "" {
 		t.Errorf("status: %q", r.Stdout)
 	}
 	// A join doesn't wait for a commit, nor a commit for it: with a commit
@@ -279,8 +279,8 @@ func TestPackSoon(t *testing.T) {
 	// stands for stay until the commit has ended.
 	commit()
 	set(0, true)
-	go packNow(wk, 0)
-	if !packed(30*time.Second) || wikiRepo().TimeToJoin() {
+	go wk.packNow(0)
+	if !packed(30*time.Second) || wk.wikiRepo().TimeToJoin() {
 		t.Fatal("five packs of a size are to be joined, and were not")
 	}
 	if l, p := gitObjects(t); l != 0 || p != 1 {
@@ -289,7 +289,7 @@ func TestPackSoon(t *testing.T) {
 	commit()
 	wk.commitMu.Lock()
 	joined := make(chan gitrepo.Result, 1)
-	go func() { joined <- joinPacks(wk, wikiRepo()) }()
+	go func() { joined <- wk.joinPacks(wk.wikiRepo()) }()
 	for end := time.Now().Add(30 * time.Second); time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
 		if _, p := gitObjects(t); p == 2 {
 			break
@@ -310,8 +310,8 @@ func TestPackSoon(t *testing.T) {
 	// A wiki without git packs nothing, at the start or later.
 	wk.cfg.GitEnabled = false
 	set(packEvery-1, false)
-	packAtStart()
-	if err := gitCommit("", "No git", filepath.Join(wk.cfg.Data, "p1.md")); err != nil {
+	wk.packAtStart()
+	if err := wk.gitCommit("", "No git", filepath.Join(wk.cfg.Data, "p1.md")); err != nil {
 		t.Fatal(err)
 	}
 	if c, running := state(); c != packEvery-1 || running {
@@ -326,7 +326,7 @@ func TestHungGitCountsAsFailed(t *testing.T) {
 	}
 	testWiki(t, nil)
 	start := time.Now()
-	r := runGitFor(50*time.Millisecond, "-c", "alias.hang=!sleep 5", "hang")
+	r := wk.runGitFor(50*time.Millisecond, "-c", "alias.hang=!sleep 5", "hang")
 	if r.Code != 124 || !strings.Contains(r.Stderr, "timed out") || time.Since(start) > 3*time.Second {
 		t.Errorf("%+v after %v", r, time.Since(start))
 	}
@@ -340,7 +340,7 @@ func TestGitLogAllFillsTheLimit(t *testing.T) {
 	}
 	testWiki(t, nil)
 	wk.cfg.GitEnabled = true
-	gitSetup()
+	wk.gitSetup()
 	var want []string
 	for i := range 160 {
 		name := fmt.Sprintf("hidden/p%d.md", i)
@@ -349,17 +349,17 @@ func TestGitLogAllFillsTheLimit(t *testing.T) {
 			want = append([]string{name}, want...)
 		}
 		writeTestPage(t, name)
-		gitCommit("", "Add "+name, filepath.Join(wk.cfg.Data, name))
+		wk.gitCommit("", "Add "+name, filepath.Join(wk.cfg.Data, name))
 	}
 	see := func(path string) bool { return !strings.HasPrefix(path, "hidden/") }
 	var got []string
-	for _, e := range gitLogAll("", nil, 3, see, nil) {
+	for _, e := range wk.gitLogAll("", nil, 3, see, nil) {
 		got = append(got, e.Files...)
 	}
 	if !reflect.DeepEqual(got, want[:3]) {
 		t.Errorf("%v, want %v", got, want[:3])
 	}
-	if n := len(gitLogAll("", nil, 10, see, nil)); n != 5 { // and the initial import (index.md)
+	if n := len(wk.gitLogAll("", nil, 10, see, nil)); n != 5 { // and the initial import (index.md)
 		t.Errorf("all of them: %d", n)
 	}
 }
@@ -373,22 +373,22 @@ func TestGitLogAllOfPathsKnowsTheOtherFiles(t *testing.T) {
 	}
 	testWiki(t, nil)
 	wk.cfg.GitEnabled = true
-	gitSetup()
+	wk.gitSetup()
 	all := []string{"notes.md", "notes/a.md", "notes/sub/b.md", "notesx/c.md", "private/alice/how to quit.md"}
 	var files []string
 	for _, name := range all {
 		writeTestPage(t, name)
 		files = append(files, filepath.Join(wk.cfg.Data, name))
 	}
-	gitCommit("", "Add them", files...)
+	wk.gitCommit("", "Add them", files...)
 	for _, paths := range [][]string{{"notes/"}, {"notes.md"}, {"notes/sub/", "notesx/c.md"}, {"notes//"}, {"notesx/../notes/"}, {"nowhere/"}} {
 		var want []string // as git lists them for the paths alone
-		for _, name := range strings.Split(runGit(append([]string{"log", "-z", "-n", "1", "--name-only", "--format=", "--"}, paths...)...).Stdout, "\x00") {
+		for _, name := range strings.Split(wk.runGit(append([]string{"log", "-z", "-n", "1", "--name-only", "--format=", "--"}, paths...)...).Stdout, "\x00") {
 			if name = strings.TrimSpace(name); name != "" {
 				want = append(want, name)
 			}
 		}
-		entries := gitLogAll("", paths, 10, nil, nil)
+		entries := wk.gitLogAll("", paths, 10, nil, nil)
 		if len(want) == 0 {
 			if len(entries) != 0 {
 				t.Errorf("%q: %+v", paths, entries)
@@ -400,7 +400,7 @@ func TestGitLogAllOfPathsKnowsTheOtherFiles(t *testing.T) {
 			t.Errorf("%q: %+v, want the files %q", paths, entries, want)
 		}
 	}
-	if e := gitLogAll("", nil, 1, nil, nil)[0]; len(e.Files) != len(all) || e.outside != nil {
+	if e := wk.gitLogAll("", nil, 1, nil, nil)[0]; len(e.Files) != len(all) || e.outside != nil {
 		t.Errorf("no paths: %+v", e)
 	}
 }
@@ -416,7 +416,7 @@ func TestGitLogAllTakesAFolderOnlyWithItsSlash(t *testing.T) {
 	}
 	testWiki(t, nil)
 	wk.cfg.GitEnabled = true
-	gitSetup()
+	wk.gitSetup()
 	commit := func(msg string, names ...string) {
 		t.Helper()
 		var files []string
@@ -424,7 +424,7 @@ func TestGitLogAllTakesAFolderOnlyWithItsSlash(t *testing.T) {
 			writeTestPage(t, name)
 			files = append(files, filepath.Join(wk.cfg.Data, name))
 		}
-		if err := gitCommit("", msg, files...); err != nil {
+		if err := wk.gitCommit("", msg, files...); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -432,34 +432,34 @@ func TestGitLogAllTakesAFolderOnlyWithItsSlash(t *testing.T) {
 	if err := os.Remove(filepath.Join(wk.cfg.Data, "solo")); err != nil {
 		t.Fatal(err)
 	}
-	if r := runGit("rm", "-q", "--cached", "solo"); r.Code != 0 {
+	if r := wk.runGit("rm", "-q", "--cached", "solo"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
 	commit("The folder", "solo/a.md", "solo/sub/b.md")
-	if r := runGit("log", "-1", "--name-status", "--no-renames", "--format="); !strings.Contains(r.Stdout, "D\tsolo\n") || !strings.Contains(r.Stdout, "A\tsolo/a.md") {
+	if r := wk.runGit("log", "-1", "--name-status", "--no-renames", "--format="); !strings.Contains(r.Stdout, "D\tsolo\n") || !strings.Contains(r.Stdout, "A\tsolo/a.md") {
 		t.Fatalf("the commit doesn't put the folder where the file was: %q", r.Stdout)
 	}
 	for _, paths := range [][]string{{"solo/"}, {"solo"}, {"solo", "solo/"}, {"solo/", "solo"}, {"solo/", "other.md"}, {"solo/sub/"}, {"solo/sub"}, {"other.md/"}} {
-		entries := gitLogAll("", paths, 10, nil, nil)
-		commits := strings.Fields(runGit(append([]string{"log", "--format=%H", "--"}, paths...)...).Stdout)
+		entries := wk.gitLogAll("", paths, 10, nil, nil)
+		commits := strings.Fields(wk.runGit(append([]string{"log", "--format=%H", "--"}, paths...)...).Stdout)
 		if len(entries) != len(commits) {
 			t.Errorf("%q: %d commits, git lists %d", paths, len(entries), len(commits))
 			continue
 		}
 		for i, e := range entries {
 			var want []string // as git lists the commit's files for the paths alone
-			for _, name := range strings.Split(runGit(append([]string{"diff-tree", "--root", "--no-commit-id", "--name-only", "-r", "-z", e.Sha, "--"}, paths...)...).Stdout, "\x00") {
+			for _, name := range strings.Split(wk.runGit(append([]string{"diff-tree", "--root", "--no-commit-id", "--name-only", "-r", "-z", e.Sha, "--"}, paths...)...).Stdout, "\x00") {
 				if name != "" {
 					want = append(want, name)
 				}
 			}
-			all := strings.Count(runGit("diff-tree", "--root", "--no-commit-id", "--name-only", "-r", "-z", e.Sha).Stdout, "\x00")
+			all := strings.Count(wk.runGit("diff-tree", "--root", "--no-commit-id", "--name-only", "-r", "-z", e.Sha).Stdout, "\x00")
 			if e.Sha != commits[i] || !slices.Equal(e.Files, want) || len(e.Files)+len(e.outside) != all {
 				t.Errorf("%q, %q: the files %q and outside %q, git lists %q of %d", paths, e.Msg, e.Files, e.outside, want, all)
 			}
 		}
 	}
-	if e := gitLogAll("", []string{"other.md"}, 1, nil, nil); len(e) != 1 || !slices.Equal(e[0].outside, []fileChange{{"groups/dev/c to d.md", 'A'}, {"private/alice/a, b.md", 'A'}, {"solo", 'A'}}) {
+	if e := wk.gitLogAll("", []string{"other.md"}, 1, nil, nil); len(e) != 1 || !slices.Equal(e[0].outside, []fileChange{{"groups/dev/c to d.md", 'A'}, {"private/alice/a, b.md", 'A'}, {"solo", 'A'}}) {
 		t.Errorf("the files outside other.md: %+v", e)
 	}
 }
@@ -517,21 +517,21 @@ func TestGitLogsNameFilesAsTheyAre(t *testing.T) {
 	}
 	testWiki(t, nil)
 	wk.cfg.GitEnabled = true
-	gitSetup()
+	wk.gitSetup()
 	odd := []string{"notes/Kündigung an Chef.md", "notes/Brief, Kopie (1).md", "_assets/Arztbrief März.pdf"}
 	for _, name := range odd {
 		writeTestPage(t, name)
-		gitCommit("", "Add "+name, filepath.Join(wk.cfg.Data, name))
+		wk.gitCommit("", "Add "+name, filepath.Join(wk.cfg.Data, name))
 	}
 	var files []string
-	for _, e := range gitLogAll("", nil, 10, nil, nil) {
+	for _, e := range wk.gitLogAll("", nil, 10, nil, nil) {
 		files = append(files, e.Files...)
 	}
 	for _, name := range odd {
 		if !slices.Contains(files, name) {
 			t.Errorf("gitLogAll: %q not in %q", name, files)
 		}
-		if latestCommits(10).files[name] == nil {
+		if wk.latestCommits(10).files[name] == nil {
 			t.Errorf("latestCommits: no %q", name)
 		}
 	}
@@ -539,16 +539,16 @@ func TestGitLogsNameFilesAsTheyAre(t *testing.T) {
 	if err := os.Rename(old, renamed); err != nil {
 		t.Fatal(err)
 	}
-	gitCommit("", "Rename", old, renamed)
-	entries := gitLog(renamed, 0)
+	wk.gitCommit("", "Rename", old, renamed)
+	entries := wk.gitLog(renamed, 0)
 	if len(entries) != 2 || entries[0].Path != "notes/Größe.md" || entries[1].Path != odd[0] {
 		t.Errorf("gitLog: %+v", entries)
 	}
 	if err := os.Remove(filepath.Join(wk.cfg.Data, odd[1])); err != nil {
 		t.Fatal(err)
 	}
-	gitCommit("", "Delete", filepath.Join(wk.cfg.Data, odd[1]))
-	if deleted := listDeletedPages(); len(deleted) != 1 || deleted[0].Slug != "notes/Brief, Kopie (1)" {
+	wk.gitCommit("", "Delete", filepath.Join(wk.cfg.Data, odd[1]))
+	if deleted := wk.listDeletedPages(); len(deleted) != 1 || deleted[0].Slug != "notes/Brief, Kopie (1)" {
 		t.Errorf("listDeletedPages: %+v", deleted)
 	}
 }
@@ -576,12 +576,12 @@ func TestLastChangedAsksGitOnce(t *testing.T) {
 	}
 	testWiki(t, nil)
 	wk.cfg.GitEnabled = true
-	gitSetup()
+	wk.gitSetup()
 	path := filepath.Join(wk.cfg.Data, "p.md")
 	writeTestPage(t, "p.md")
 	view := func() (changed *changedView, commit *commitView, asked int64) {
 		before := wk.changeLookups.Load()
-		changed, commit = lastChanged("p", path, "P")
+		changed, commit = wk.lastChanged("p", path, "P")
 		return changed, commit, wk.changeLookups.Load() - before
 	}
 	if changed, commit, asked := view(); changed == nil || commit == nil || commit.Filepath != "p.md" || asked != 1 {
@@ -590,9 +590,9 @@ func TestLastChangedAsksGitOnce(t *testing.T) {
 	if _, commit, asked := view(); commit == nil || asked != 0 {
 		t.Errorf("seen again: %v, asked %d", commit, asked)
 	}
-	gitCommit("", "Add p", path)
+	wk.gitCommit("", "Add p", path)
 	changed, commit, asked := view()
-	if changed == nil || commit != nil || asked != 1 || !strings.HasPrefix(changed.At, now().Format("2006-01-02 ")) || changed.Rel != "just now" {
+	if changed == nil || commit != nil || asked != 1 || !strings.HasPrefix(changed.At, wk.now().Format("2006-01-02 ")) || changed.Rel != "just now" {
 		t.Fatalf("after Zonewiki's commit: %+v %v, asked %d", changed, commit, asked)
 	}
 	for range 3 {
@@ -608,7 +608,7 @@ func TestLastChangedAsksGitOnce(t *testing.T) {
 		t.Errorf("after a change on disk: %v, asked %d", commit, asked)
 	}
 	// A commit made in a terminal, not by Zonewiki.
-	if r := runGit("commit", "-q", "-m", "by hand", "--", "p.md"); r.Code != 0 {
+	if r := wk.runGit("commit", "-q", "-m", "by hand", "--", "p.md"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
 	if _, commit, asked := view(); commit != nil || asked != 1 {
@@ -636,20 +636,20 @@ func TestCommitDrafts(t *testing.T) {
 	}
 	configWiki(t, "[user alice]\npassword = "+hashPassword("alice-pw")+"\n[user bob]\npassword = "+hashPassword("bob-pw")+"\n")
 	wk.cfg.GitEnabled = true
-	gitSetup()
-	t.Cleanup(func() { forgetDrafts("p.md", "q.md") })
+	wk.gitSetup()
+	t.Cleanup(func() { wk.forgetDrafts("p.md", "q.md") })
 	for _, rel := range []string{"p.md", "q.md"} {
 		writeTestPage(t, rel)
 	}
-	noteDraft(filepath.Join(wk.cfg.Data, "p.md"), "alice")
-	commitDrafts()
-	if got := strings.TrimSpace(runGit("log", "-1", "--format=%an: %s", "--", "p.md").Stdout); got != "alice: Save p" {
+	wk.noteDraft(filepath.Join(wk.cfg.Data, "p.md"), "alice")
+	wk.commitDrafts()
+	if got := strings.TrimSpace(wk.runGit("log", "-1", "--format=%an: %s", "--", "p.md").Stdout); got != "alice: Save p" {
 		t.Errorf("alice's draft: %q", got)
 	}
-	if isUncommitted(filepath.Join(wk.cfg.Data, "p.md")) || !isUncommitted(filepath.Join(wk.cfg.Data, "q.md")) {
+	if wk.isUncommitted(filepath.Join(wk.cfg.Data, "p.md")) || !wk.isUncommitted(filepath.Join(wk.cfg.Data, "q.md")) {
 		t.Error("the draft isn't committed, or a file nobody's draft is")
 	}
-	if draftAuthor(filepath.Join(wk.cfg.Data, "p.md")) != "" {
+	if wk.draftAuthor(filepath.Join(wk.cfg.Data, "p.md")) != "" {
 		t.Error("the draft is still remembered")
 	}
 }
@@ -672,22 +672,22 @@ func TestMissingUsers(t *testing.T) {
 		t.Skip("no git")
 	}
 	testWiki(t, nil)
-	_ = os.Remove(configPath()) // testWiki's
+	_ = os.Remove(wk.configPath()) // testWiki's
 	wk.cfg.GitEnabled = true
-	gitSetup()
+	wk.gitSetup()
 	writeTestPage(t, "p.md")
-	gitCommit("", "By Zonewiki", filepath.Join(wk.cfg.Data, "p.md"))
-	if err := missingUsers(); err != nil {
+	wk.gitCommit("", "By Zonewiki", filepath.Join(wk.cfg.Data, "p.md"))
+	if err := wk.missingUsers(); err != nil {
 		t.Errorf("no users ever: %v", err)
 	}
 	writeTestPage(t, "q.md")
-	gitCommit("maria", "By maria", filepath.Join(wk.cfg.Data, "q.md"))
-	err := missingUsers()
+	wk.gitCommit("maria", "By maria", filepath.Join(wk.cfg.Data, "q.md"))
+	err := wk.missingUsers()
 	if err == nil || !strings.Contains(err.Error(), "maria made changes") || !strings.Contains(err.Error(), "create an empty") {
 		t.Fatalf("users in history: %v", err)
 	}
 	writeTestPage(t, ".zone/config") // any file, an empty one too: on purpose
-	if err := missingUsers(); err != nil {
+	if err := wk.missingUsers(); err != nil {
 		t.Errorf("with a file: %v", err)
 	}
 }
@@ -698,7 +698,7 @@ func TestMissingUsers(t *testing.T) {
 func TestNoDeltaForUploads(t *testing.T) {
 	testWiki(t, map[string]string{"p": "# P\n"})
 	wk.cfg.GitEnabled = true
-	gitSetup()
+	wk.gitSetup()
 	if !isDir(filepath.Join(wk.cfg.Data, ".git")) {
 		t.Fatal("no repository")
 	}
@@ -715,11 +715,11 @@ func TestNoDeltaForUploads(t *testing.T) {
 	if want := "*.psd binary\n_assets/** -delta\nprivate/*/_assets/** -delta\ngroups/*/_assets/** -delta\n_tasks/files/*/_assets/** -delta\n"; string(b) != want {
 		t.Errorf("attributes: %q, want %q", b, want)
 	}
-	if out := runGitEnv(gitTimeout, "", []string{"GIT_LITERAL_PATHSPECS=0"}, "check-attr", "delta", "--", "_assets/photo.png", "private/anna/_assets/a.pdf", "p.md").Stdout; !strings.Contains(out, "_assets/photo.png: delta: unset") ||
+	if out := wk.runGitEnv(gitTimeout, "", []string{"GIT_LITERAL_PATHSPECS=0"}, "check-attr", "delta", "--", "_assets/photo.png", "private/anna/_assets/a.pdf", "p.md").Stdout; !strings.Contains(out, "_assets/photo.png: delta: unset") ||
 		!strings.Contains(out, "private/anna/_assets/a.pdf: delta: unset") || !strings.Contains(out, "p.md: delta: unspecified") {
 		t.Errorf("git reads them as: %s", out)
 	}
-	if out := runGit("status", "--porcelain").Stdout; strings.Contains(out, "attributes") {
+	if out := wk.runGit("status", "--porcelain").Stdout; strings.Contains(out, "attributes") {
 		t.Errorf("the attributes are in the work tree: %s", out)
 	}
 }
@@ -738,7 +738,7 @@ func (g gitWrites) write(rel, text string) {
 	if err := os.WriteFile(g.at(rel), []byte(text), 0o666); err != nil {
 		g.t.Fatal(err)
 	}
-	if err := gitCommit("", "Save "+rel, g.at(rel)); err != nil {
+	if err := wk.gitCommit("", "Save "+rel, g.at(rel)); err != nil {
 		g.t.Fatal(err)
 	}
 }
@@ -751,7 +751,7 @@ func (g gitWrites) move(from, to string) {
 	if err := os.Rename(g.at(from), g.at(to)); err != nil {
 		g.t.Fatal(err)
 	}
-	if err := gitCommit("", "Rename "+from, g.at(from), g.at(to)); err != nil {
+	if err := wk.gitCommit("", "Rename "+from, g.at(from), g.at(to)); err != nil {
 		g.t.Fatal(err)
 	}
 }
@@ -761,7 +761,7 @@ func (g gitWrites) remove(rel string) {
 	if err := os.Remove(g.at(rel)); err != nil {
 		g.t.Fatal(err)
 	}
-	if err := gitCommit("", "Delete "+rel, g.at(rel)); err != nil {
+	if err := wk.gitCommit("", "Delete "+rel, g.at(rel)); err != nil {
 		g.t.Fatal(err)
 	}
 }
@@ -780,7 +780,7 @@ func TestGitLogFollowsRenamesAsGitDoes(t *testing.T) {
 	}
 	testWiki(t, nil)
 	wk.cfg.GitEnabled = true
-	gitSetup()
+	wk.gitSetup()
 	g := gitWrites{t}
 	text := "# Page\n\none\ntwo\nthree\nfour\nfive\nsix\n"
 	g.write("a.md", text)
@@ -813,7 +813,7 @@ func TestGitLogFollowsRenamesAsGitDoes(t *testing.T) {
 	follow := func(rel string) []string {
 		t.Helper()
 		var out []string
-		for _, record := range logRecords(runGit("log", "--follow", "-z", "--numstat", "--format=\x1e%H", "--", rel).Stdout) {
+		for _, record := range logRecords(wk.runGit("log", "--follow", "-z", "--numstat", "--format=\x1e%H", "--", rel).Stdout) {
 			name, added, deleted := "", 0, 0
 			for i := 0; i < len(record.fields); i++ {
 				cols := strings.SplitN(record.fields[i], "\t", 3)
@@ -832,7 +832,7 @@ func TestGitLogFollowsRenamesAsGitDoes(t *testing.T) {
 	}
 	ours := func(rel string, max int) []string {
 		var out []string
-		for _, e := range gitLog(g.at(rel), max) {
+		for _, e := range wk.gitLog(g.at(rel), max) {
 			out = append(out, fmt.Sprintf("%s %s +%d -%d", e.Sha[:8], e.Path, e.Added, e.Deleted))
 		}
 		return out
@@ -864,14 +864,14 @@ func TestDeletedPagesReadWhatIsNew(t *testing.T) {
 	}
 	testWiki(t, nil)
 	wk.cfg.GitEnabled = true
-	gitSetup()
+	wk.gitSetup()
 	g := gitWrites{t}
 	write := func(slug, title string) { g.write(slug+".md", "# "+title+"\n") }
 	remove := func(slug string) { g.remove(slug + ".md") }
 	list := func() []string {
 		var out []string
-		for _, p := range listDeletedPages() {
-			if _, subject, ok := commitOf(p.Sha); !ok || subject != "Delete "+p.Slug+".md" {
+		for _, p := range wk.listDeletedPages() {
+			if _, subject, ok := wk.commitOf(p.Sha); !ok || subject != "Delete "+p.Slug+".md" {
 				t.Errorf("%s: %q is not its deletion (%q)", p.Slug, p.Sha, subject)
 			}
 			out = append(out, p.Slug+": "+p.Title)
@@ -881,7 +881,7 @@ func TestDeletedPagesReadWhatIsNew(t *testing.T) {
 	write("one", "One")
 	write("two", "Two")
 	remove("one")
-	before := strings.TrimSpace(runGit("rev-parse", "HEAD").Stdout)
+	before := strings.TrimSpace(wk.runGit("rev-parse", "HEAD").Stdout)
 	if got := list(); !reflect.DeepEqual(got, []string{"one: One"}) {
 		t.Fatalf("first: %q", got)
 	}
@@ -902,7 +902,7 @@ func TestDeletedPagesReadWhatIsNew(t *testing.T) {
 		t.Errorf("made again: %q", got)
 	}
 	// The history rewritten: back to before, and another deletion on it.
-	if r := runGit("reset", "-q", "--hard", before); r.Code != 0 {
+	if r := wk.runGit("reset", "-q", "--hard", before); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
 	write("four", "Four")
@@ -921,16 +921,16 @@ func TestTheCommitGraphIsWritten(t *testing.T) {
 	}
 	testWiki(t, nil)
 	wk.cfg.GitEnabled = true
-	gitSetup()
+	wk.gitSetup()
 	if !packed(10 * time.Second) {
 		t.Fatal("a pack runs before the test")
 	}
 	gitWrites{t}.write("p.md", "# P\n")
-	repo := wikiRepo()
+	repo := wk.wikiRepo()
 	if repo.HasGraph() {
 		t.Fatal("a graph before the start")
 	}
-	packAtStart()
+	wk.packAtStart()
 	if !packed(30*time.Second) || !repo.HasGraph() {
 		t.Fatal("no graph after the start")
 	}
@@ -966,7 +966,7 @@ func TestAWikiInsideAnotherRepository(t *testing.T) {
 			t.Fatal(err)
 		}
 		wk.cfg.Data, wk.cfg.GitEnabled = real, true
-		return gitSetup()
+		return wk.gitSetup()
 	}
 	outer, _ := filepath.EvalSymlinks(t.TempDir())
 	git(outer, "init", "-q")
@@ -1031,7 +1031,7 @@ func TestZonewikisOwnCommitsShowNoName(t *testing.T) {
 	testWiki(t, nil)
 	withUsers(t, "alice")
 	for name, want := range map[string]string{"Zonewiki": "", "Zone": "", "alice": "alice"} {
-		if got := commitAuthor(name); got != want {
+		if got := wk.commitAuthor(name); got != want {
 			t.Errorf("commitAuthor(%q) = %q, want %q", name, got, want)
 		}
 	}

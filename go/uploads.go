@@ -36,7 +36,7 @@ const svgCSP = "sandbox; default-src 'none'; img-src data:; style-src 'unsafe-in
 // URLs follow the folders: /_assets/<file>, /private/<user>/_assets/<file>,
 // /groups/<group>/_assets/<file>. "" for no one's, which keeps none
 // (place.uploads).
-func uploadDir(p place) string {
+func (wk *Wiki) uploadDir(p place) string {
 	if p.shared() {
 		return wk.cfg.Uploads
 	}
@@ -56,11 +56,11 @@ func uploadDir(p place) string {
 // left with the shared ones it would be everyone's, which whoever sent it
 // for that page didn't mean. Judged by the place alone, so a refusal says
 // nothing of whether the page is there.
-func uploadPlace(user asker, page string) (place, bool) {
-	switch p := placeOf(strings.Trim(page, "/")); {
+func (wk *Wiki) uploadPlace(user asker, page string) (place, bool) {
+	switch p := wk.placeOf(strings.Trim(page, "/")); {
 	case p.shared():
 		return everyone(), true
-	case p.theirs(user):
+	case p.theirs(wk, user):
 		return p, true
 	}
 	return place{}, false
@@ -73,14 +73,14 @@ func uploadPlace(user asker, page string) (place, bool) {
 // without users with the shared ones, as nothing is anyone's. ok false: not
 // a task's id, or a task they don't see, or a folder that is another's or
 // no one's (a task deleted for good).
-func taskUploadPlace(user asker, id string) (p place, ok bool) {
+func (wk *Wiki) taskUploadPlace(user asker, id string) (p place, ok bool) {
 	if !taskFolderRE.MatchString(id) {
 		return place{}, false
 	}
-	if settings().Users == nil {
+	if wk.settings().Users == nil {
 		return everyone(), true
 	}
-	if !seesTaskFiles(user, id) && !claimUnsaved(user, id) {
+	if !wk.seesTaskFiles(user, id) && !wk.claimUnsaved(user, id) {
 		return place{}, false
 	}
 	return taskPlace(id), true
@@ -97,8 +97,8 @@ const unsavedKept = 30 * 24 * time.Hour
 // loadUnsaved: the records, read once for a wiki's folder (unsavedFiles
 // locked). A file that can't be read is no records: the folders are no
 // one's.
-func loadUnsaved() {
-	path := statePath("unsaved-files.json")
+func (wk *Wiki) loadUnsaved() {
+	path := wk.statePath("unsaved-files.json")
 	if wk.unsavedFiles.by != nil && wk.unsavedFiles.path == path {
 		return
 	}
@@ -112,9 +112,9 @@ func loadUnsaved() {
 
 // unsavedRecord: the record of the folder of the task id (unsavedFiles
 // locked), ok false when there is none or it is too old.
-func unsavedRecord(id string) (unsavedFile, bool) {
+func (wk *Wiki) unsavedRecord(id string) (unsavedFile, bool) {
 	u, ok := wk.unsavedFiles.by[id]
-	if at, err := time.ParseInLocation("2006-01-02T15:04", u.At, zone()); !ok || err != nil || now().Sub(at) > unsavedKept {
+	if at, err := time.ParseInLocation("2006-01-02T15:04", u.At, wk.zone()); !ok || err != nil || wk.now().Sub(at) > unsavedKept {
 		return unsavedFile{}, false
 	}
 	return u, true
@@ -122,19 +122,19 @@ func unsavedRecord(id string) (unsavedFile, bool) {
 
 // unsavedBy: who put the first file in the folder of the task id while no
 // task had it, "" for none (also once a task was made with it).
-func unsavedBy(id string) string {
+func (wk *Wiki) unsavedBy(id string) string {
 	wk.unsavedFiles.Lock()
 	defer wk.unsavedFiles.Unlock()
-	loadUnsaved()
-	u, _ := unsavedRecord(id)
+	wk.loadUnsaved()
+	u, _ := wk.unsavedRecord(id)
 	return u.By
 }
 
 // writeUnsaved writes the records, those too old left out (unsavedFiles
 // locked).
-func writeUnsaved() error {
+func (wk *Wiki) writeUnsaved() error {
 	for id := range wk.unsavedFiles.by {
-		if _, ok := unsavedRecord(id); !ok {
+		if _, ok := wk.unsavedRecord(id); !ok {
 			delete(wk.unsavedFiles.by, id)
 		}
 	}
@@ -152,21 +152,21 @@ func writeUnsaved() error {
 // task's folder (seesTaskFiles answers for it), another's, or one with
 // files and no record (a task deleted for good, a record forgotten), and
 // for an asker that may keep no such folder (keepsUnsaved).
-func claimUnsaved(user asker, id string) bool {
-	if !keepsUnsaved(user) || wk.taskFiles.Find(id) != nil {
+func (wk *Wiki) claimUnsaved(user asker, id string) bool {
+	if !wk.keepsUnsaved(user) || wk.taskFiles.Find(id) != nil {
 		return false
 	}
 	wk.unsavedFiles.Lock()
 	defer wk.unsavedFiles.Unlock()
-	loadUnsaved()
-	if _, ok := unsavedRecord(id); ok {
+	wk.loadUnsaved()
+	if _, ok := wk.unsavedRecord(id); ok {
 		return false
 	}
 	if _, err := os.Stat(filepath.Join(wk.cfg.Data, filepath.FromSlash(taskFilesDir), id)); !errors.Is(err, os.ErrNotExist) {
 		return false
 	}
-	wk.unsavedFiles.by[id] = unsavedFile{By: user.Name, At: now().Format("2006-01-02T15:04")}
-	if err := writeUnsaved(); err != nil {
+	wk.unsavedFiles.by[id] = unsavedFile{By: user.Name, At: wk.now().Format("2006-01-02T15:04")}
+	if err := wk.writeUnsaved(); err != nil {
 		logf("%s: %v", wk.unsavedFiles.path, err)
 		delete(wk.unsavedFiles.by, id)
 		return false
@@ -175,15 +175,15 @@ func claimUnsaved(user asker, id string) bool {
 }
 
 // dropUnsaved: a task has the id now: its files are its readers'.
-func dropUnsaved(id string) {
+func (wk *Wiki) dropUnsaved(id string) {
 	wk.unsavedFiles.Lock()
 	defer wk.unsavedFiles.Unlock()
-	loadUnsaved()
+	wk.loadUnsaved()
 	if _, ok := wk.unsavedFiles.by[id]; !ok {
 		return
 	}
 	delete(wk.unsavedFiles.by, id)
-	if err := writeUnsaved(); err != nil {
+	if err := wk.writeUnsaved(); err != nil {
 		logf("%s: %v", wk.unsavedFiles.path, err)
 	}
 }
@@ -203,9 +203,9 @@ func uploadRel(p place, file string) string {
 // _assets/, a user's private/<user>/_assets/ or a group's
 // groups/<group>/_assets/, by a name an upload can have. ok false for any
 // other file, a task's files among them (_tasks/files/<id>/_assets/).
-func uploadOf(rel string) (place, string, bool) {
+func (wk *Wiki) uploadOf(rel string) (place, string, bool) {
 	name := baseName(rel)
-	p := placeOf(rel)
+	p := wk.placeOf(rel)
 	if _, keeps := p.uploads(); !keeps || !uploadNamed(name) || uploadRel(p, name) != rel {
 		return place{}, "", false
 	}
@@ -215,12 +215,12 @@ func uploadOf(rel string) (place, string, bool) {
 // mayUndoUpload: rel is an upload (uploadOf) that user may take away or
 // put back, as Undo does: they see it and may upload there (uploadPlace),
 // and write in its place (place.writes).
-func mayUndoUpload(user asker, rel string) bool {
-	p, _, ok := uploadOf(rel)
-	if !ok || !p.writes(user) || !canSeePath(user, rel) {
+func (wk *Wiki) mayUndoUpload(user asker, rel string) bool {
+	p, _, ok := wk.uploadOf(rel)
+	if !ok || !p.writes(wk, user) || !wk.canSeePath(user, rel) {
 		return false
 	}
-	q, ours := uploadPlace(user, rel)
+	q, ours := wk.uploadPlace(user, rel)
 	return ours && q == p
 }
 
@@ -262,41 +262,41 @@ func encodeUploadLinks(text string) string {
 }
 
 // serveUpload: a shared upload, a file straight in _assets/.
-func serveUpload(w http.ResponseWriter, r *http.Request) {
-	serveUploadFile(w, r, everyone(), r.PathValue("path"))
+func (wk *Wiki) serveUpload(w http.ResponseWriter, r *http.Request) {
+	wk.serveUploadFile(w, r, everyone(), r.PathValue("path"))
 }
 
 // servePrivateUpload: a user's private upload, to that user only (404 for
 // anyone else, as for a file that isn't there).
-func servePrivateUpload(w http.ResponseWriter, r *http.Request) {
-	p, ok := placeAt(userFolder(r.PathValue("user")))
-	if !ok || !p.sees(userOf(r)) {
+func (wk *Wiki) servePrivateUpload(w http.ResponseWriter, r *http.Request) {
+	p, ok := wk.placeAt(userFolder(r.PathValue("user")))
+	if !ok || !p.sees(wk, userOf(r)) {
 		http.NotFound(w, r)
 		return
 	}
-	serveUploadFile(w, r, p, r.PathValue("file"))
+	wk.serveUploadFile(w, r, p, r.PathValue("file"))
 }
 
 // serveGroupUpload: a group's upload, to its members only (404 for anyone
 // else, as for a file that isn't there, and for a group that isn't).
-func serveGroupUpload(w http.ResponseWriter, r *http.Request) {
-	p, ok := placeAt(groupFolder(r.PathValue("group")))
-	if !ok || !p.sees(userOf(r)) {
+func (wk *Wiki) serveGroupUpload(w http.ResponseWriter, r *http.Request) {
+	p, ok := wk.placeAt(groupFolder(r.PathValue("group")))
+	if !ok || !p.sees(wk, userOf(r)) {
 		http.NotFound(w, r)
 		return
 	}
-	serveUploadFile(w, r, p, r.PathValue("file"))
+	wk.serveUploadFile(w, r, p, r.PathValue("file"))
 }
 
 // serveTaskUpload: a task's file, to who sees the task (404 for anyone
 // else, as for a file that isn't there).
-func serveTaskUpload(w http.ResponseWriter, r *http.Request) {
+func (wk *Wiki) serveTaskUpload(w http.ResponseWriter, r *http.Request) {
 	p := taskPlace(r.PathValue("task"))
-	if !p.sees(userOf(r)) {
+	if !p.sees(wk, userOf(r)) {
 		http.NotFound(w, r)
 		return
 	}
-	serveUploadFile(w, r, p, r.PathValue("file"))
+	wk.serveUploadFile(w, r, p, r.PathValue("file"))
 }
 
 // inlineTypes: the media types an upload is shown inline as, what a page's
@@ -318,8 +318,8 @@ func init() {
 
 // serveUploadFile: filename in the uploads of p (uploadPath: no other
 // file, 404 for a name that is none there), inline only as one of inlineTypes.
-func serveUploadFile(w http.ResponseWriter, r *http.Request, p place, filename string) {
-	path, ok := uploadPath(p, filename)
+func (wk *Wiki) serveUploadFile(w http.ResponseWriter, r *http.Request, p place, filename string) {
+	path, ok := wk.uploadPath(p, filename)
 	if !ok {
 		http.NotFound(w, r)
 		return
@@ -357,11 +357,11 @@ func serveUploadFile(w http.ResponseWriter, r *http.Request, p place, filename s
 // a symlink, so a link made on the host, to another user's upload or out of
 // the wiki, is no upload and nothing is written through it. A place that
 // is no one's keeps no uploads: no name is a file of its.
-func uploadPath(p place, name string) (string, bool) {
+func (wk *Wiki) uploadPath(p place, name string) (string, bool) {
 	if _, keeps := p.uploads(); !keeps || !uploadNamed(name) {
 		return "", false
 	}
-	path := filepath.Join(wikiRoot(), filepath.FromSlash(uploadRel(p, name)))
+	path := filepath.Join(wk.wikiRoot(), filepath.FromSlash(uploadRel(p, name)))
 	if resolvePath(path) != path {
 		return "", false
 	}
@@ -414,10 +414,10 @@ func uploadExt(mimeType string) string {
 	return ".bin"
 }
 
-func apiUpload(w http.ResponseWriter, r *http.Request) {
+func (wk *Wiki) apiUpload(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseMultipartForm(32 << 20); err != nil {
 		if tooLarge(err) {
-			tooLargeError(w, settings().uploadMax())
+			tooLargeError(w, wk.settings().uploadMax())
 			return
 		}
 		http.Error(w, "Bad Request", http.StatusBadRequest)
@@ -442,20 +442,20 @@ func apiUpload(w http.ResponseWriter, r *http.Request) {
 	if ticketed {
 		page, task, requested, unique = ticket.page, ticket.task, ticket.name, false
 	}
-	owner, ours := uploadPlace(userOf(r), page)
+	owner, ours := wk.uploadPlace(userOf(r), page)
 	// task: the file is for a task (its id; the dialog's, for a new one).
 	if id := task; id != "" {
 		var ok bool
-		if owner, ok = taskUploadPlace(userOf(r), id); !ok {
+		if owner, ok = wk.taskUploadPlace(userOf(r), id); !ok {
 			http.Error(w, "No such task", http.StatusNotFound)
 			return
 		}
 	} else if !ours {
-		http.Error(w, notYours(strings.Trim(page, "/"), userOf(r)), http.StatusNotFound)
+		http.Error(w, wk.notYours(strings.Trim(page, "/"), userOf(r)), http.StatusNotFound)
 		return
 	}
-	if !owner.writes(userOf(r)) {
-		http.Error(w, noChangeMsg(userOf(r)), http.StatusForbidden)
+	if !owner.writes(wk, userOf(r)) {
+		http.Error(w, wk.noChangeMsg(userOf(r)), http.StatusForbidden)
 		return
 	}
 	// unique=1: a random file name (clipboard screenshots).
@@ -467,7 +467,7 @@ func apiUpload(w http.ResponseWriter, r *http.Request) {
 		raw := make([]byte, 16)
 		_, _ = rand.Read(raw)
 		filename := hex.EncodeToString(raw) + ext
-		if !saveUpload(w, r, f, owner, filename) {
+		if !wk.saveUpload(w, r, f, owner, filename) {
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]string{"url": uploadURL(owner, filename)})
@@ -485,9 +485,9 @@ func apiUpload(w http.ResponseWriter, r *http.Request) {
 	// An assistant with its token has no dialog to answer: its file gets a
 	// free name, and never replaces one (mcpfiles.go).
 	if byToken(r) {
-		filename = freeUploadName(owner, filename)
+		filename = wk.freeUploadName(owner, filename)
 	}
-	dest, ok := uploadPath(owner, filename)
+	dest, ok := wk.uploadPath(owner, filename)
 	if !ok {
 		http.Error(w, "Bad Request", http.StatusBadRequest) // a link there, or no name an upload can have
 		return
@@ -496,7 +496,7 @@ func apiUpload(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusConflict, map[string]any{"conflict": true, "filename": filename})
 		return
 	}
-	if !saveUpload(w, r, f, owner, filename) {
+	if !wk.saveUpload(w, r, f, owner, filename) {
 		return
 	}
 	answer := map[string]string{"url": uploadURL(owner, filename)}
@@ -510,12 +510,12 @@ func apiUpload(w http.ResponseWriter, r *http.Request) {
 // saveUpload: storeUpload for the route, which answers what went wrong.
 // An assistant's upload with its token is marked as an assistant's, as
 // upload_file's is (mcpMark).
-func saveUpload(w http.ResponseWriter, r *http.Request, src io.ReadSeeker, owner place, filename string) bool {
+func (wk *Wiki) saveUpload(w http.ResponseWriter, r *http.Request, src io.ReadSeeker, owner place, filename string) bool {
 	via := ""
 	if byToken(r) {
 		via = " " + assistantMark + commitTrailers(viaOf(r), "")
 	}
-	err := storeUpload(userOf(r), owner, filename, src, via)
+	err := wk.storeUpload(userOf(r), owner, filename, src, via)
 	if pe, ok := refusalOf(err); ok {
 		http.Error(w, pe.msg, pe.kind.status())
 		return false
@@ -531,8 +531,8 @@ func saveUpload(w http.ResponseWriter, r *http.Request, src io.ReadSeeker, owner
 // storeUpload writes an upload to a place's uploads (uploadDir) and commits
 // it as user, the commit's message ending with via (" (MCP)" for a tool's).
 // A wiki with no room for it refuses (checkRoom).
-func storeUpload(user asker, owner place, filename string, src io.ReadSeeker, via string) error {
-	dest, ok := uploadPath(owner, filename)
+func (wk *Wiki) storeUpload(user asker, owner place, filename string, src io.ReadSeeker, via string) error {
+	dest, ok := wk.uploadPath(owner, filename)
 	if !ok {
 		return refuse(strconv.Quote(filename) + " can't be an upload's name there")
 	}
@@ -546,7 +546,7 @@ func storeUpload(user asker, owner place, filename string, src io.ReadSeeker, vi
 	if st, err := os.Stat(dest); err == nil {
 		size -= st.Size()
 	}
-	if err := checkRoom(size); err != nil {
+	if err := wk.checkRoom(size); err != nil {
 		return err
 	}
 	err := os.MkdirAll(filepath.Dir(dest), 0o777)
@@ -567,19 +567,19 @@ func storeUpload(user asker, owner place, filename string, src io.ReadSeeker, vi
 	if !owner.shared() {
 		name = uploadRel(owner, filename)
 	}
-	added(size)
+	wk.added(size)
 	// Written; a commit that fails is said, as for any write (notCommitted).
-	return notCommitted(gitCommit(user.Name, "Upload "+name+via, dest))
+	return notCommitted(wk.gitCommit(user.Name, "Upload "+name+via, dest))
 }
 
 // freeUploadName: filename, or with a number before its extension
 // (deck-2.pdf, deck-3.pdf …) when the place's uploads have a file of that name:
 // an upload that asks nobody (an assistant's) never replaces a file.
-func freeUploadName(owner place, filename string) string {
+func (wk *Wiki) freeUploadName(owner place, filename string) string {
 	stem, ext := filename, suffix(filename)
 	stem = strings.TrimSuffix(stem, ext)
 	name := filename
-	for n := 2; exists(filepath.Join(uploadDir(owner), name)); n++ {
+	for n := 2; exists(filepath.Join(wk.uploadDir(owner), name)); n++ {
 		name = stem + "-" + strconv.Itoa(n) + ext
 	}
 	return name

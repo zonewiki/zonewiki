@@ -71,8 +71,8 @@ func TestSizeSettings(t *testing.T) {
 // freshUsage: the next usedBytes walks the wiki (the figure is the
 // process's, not a test's).
 func freshUsage(t *testing.T) {
-	forgetUsage()
-	t.Cleanup(forgetUsage)
+	wk.forgetUsage()
+	t.Cleanup(wk.forgetUsage)
 }
 
 func TestUsageCountsWhatTheUserHas(t *testing.T) {
@@ -92,15 +92,15 @@ func TestUsageCountsWhatTheUserHas(t *testing.T) {
 		}
 	}
 	// testWiki's settings file is in .zone/ too.
-	if got, want := usedBytes(false), int64(5+3+100+10+7+2); got != want {
+	if got, want := wk.usedBytes(false), int64(5+3+100+10+7+2); got != want {
 		t.Errorf("%d bytes, want %d", got, want)
 	}
 	// A figure a minute old at most, plus what was added since.
 	if err := os.WriteFile(filepath.Join(wk.cfg.Data, "c.md"), make([]byte, 50), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	added(50)
-	if got := usedBytes(false); got != 177 {
+	wk.added(50)
+	if got := wk.usedBytes(false); got != 177 {
 		t.Errorf("%d bytes, want 177", got)
 	}
 }
@@ -108,26 +108,26 @@ func TestUsageCountsWhatTheUserHas(t *testing.T) {
 func TestCheckRoom(t *testing.T) {
 	testWiki(t, map[string]string{"index": strings.Repeat("x", 900)})
 	freshUsage(t)
-	if err := checkRoom(1 << 30); err != nil {
+	if err := wk.checkRoom(1 << 30); err != nil {
 		t.Errorf("no storage-max: %v", err)
 	}
-	s := *settings()
+	s := *wk.settings()
 	s.StorageMax = 1000
 	wk.current.Store(&s)
-	if err := checkRoom(100); err != nil {
+	if err := wk.checkRoom(100); err != nil {
 		t.Errorf("900 + 100 of 1000: %v", err)
 	}
-	err := checkRoom(101)
+	err := wk.checkRoom(101)
 	if pe, ok := refusalOf(err); !ok || pe.kind != refusedFull ||
 		pe.msg != "The wiki is full: 900 bytes of 1000 bytes used. Delete pages or files to make room." {
 		t.Errorf("900 + 101 of 1000: %v", err)
 	}
 	// Past the limit, what adds nothing still fits.
 	s.StorageMax = 500
-	if err := checkRoom(0); err != nil {
+	if err := wk.checkRoom(0); err != nil {
 		t.Errorf("900 + 0 of 500: %v", err)
 	}
-	if err := checkRoom(-100); err != nil {
+	if err := wk.checkRoom(-100); err != nil {
 		t.Errorf("900 - 100 of 500: %v", err)
 	}
 	s.StorageMax = 1000
@@ -136,13 +136,13 @@ func TestCheckRoom(t *testing.T) {
 	if err := os.Remove(filepath.Join(wk.cfg.Data, "index.md")); err != nil {
 		t.Fatal(err)
 	}
-	if err := checkRoom(101); err == nil {
+	if err := wk.checkRoom(101); err == nil {
 		t.Error("walked again at once")
 	}
 	oldRecheck := usageRecheck
 	usageRecheck = 0
 	t.Cleanup(func() { usageRecheck = oldRecheck })
-	if err := checkRoom(101); err != nil {
+	if err := wk.checkRoom(101); err != nil {
 		t.Errorf("after the delete: %v", err)
 	}
 }

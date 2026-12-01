@@ -22,12 +22,12 @@ import (
 	"zonewiki/internal/settingsfile"
 )
 
-func assistantRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("GET /assistant", assistantPage)
-	mux.HandleFunc("POST /assistant/token", assistantTokenRoute)
-	mux.HandleFunc("POST /assistant/revoke", assistantRevokeRoute)
-	mux.HandleFunc("POST /assistant/connections/{id}/revoke", assistantDisconnectRoute)
-	mux.HandleFunc("POST /assistant/connections/{id}/change", assistantChangeRoute)
+func (wk *Wiki) assistantRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /assistant", wk.assistantPage)
+	mux.HandleFunc("POST /assistant/token", wk.assistantTokenRoute)
+	mux.HandleFunc("POST /assistant/revoke", wk.assistantRevokeRoute)
+	mux.HandleFunc("POST /assistant/connections/{id}/revoke", wk.assistantDisconnectRoute)
+	mux.HandleFunc("POST /assistant/connections/{id}/change", wk.assistantChangeRoute)
 }
 
 // assistantView: the page (assistant.html).
@@ -68,14 +68,14 @@ func siteURL(base string, r *http.Request, path string) string {
 // tokenOwner: whose token the request's is about, as the latest settings
 // have them: the user signed in, or with no users the wiki ("", s's own
 // token). ok false: the user is no longer there.
-func tokenOwner(r *http.Request) (s *Settings, name, kept string, ok bool) {
-	s, name, kept, _, ok = tokensOwner(r)
+func (wk *Wiki) tokenOwner(r *http.Request) (s *Settings, name, kept string, ok bool) {
+	s, name, kept, _, ok = wk.tokensOwner(r)
 	return s, name, kept, ok
 }
 
 // tokensOwner: tokenOwner, with the owner's token that only reads too.
-func tokensOwner(r *http.Request) (s *Settings, name, kept, keptRead string, ok bool) {
-	s = latestSettings()
+func (wk *Wiki) tokensOwner(r *http.Request) (s *Settings, name, kept, keptRead string, ok bool) {
+	s = wk.latestSettings()
 	if s.Users == nil {
 		return s, "", s.MCPToken, s.MCPReadToken, true
 	}
@@ -89,15 +89,15 @@ func tokensOwner(r *http.Request) (s *Settings, name, kept, keptRead string, ok 
 // readKind: the form is about the token that only reads (kind=read).
 func readKind(r *http.Request) bool { return r.PostFormValue("kind") == "read" }
 
-func assistantData(r *http.Request) *assistantView {
-	s, name, kept, keptRead, _ := tokensOwner(r)
+func (wk *Wiki) assistantData(r *http.Request) *assistantView {
+	s, name, kept, keptRead, _ := wk.tokensOwner(r)
 	v := &assistantView{URL: siteURL(s.BaseURL, r, "/mcp"), User: name, Has: kept != "", HasRead: keptRead != "",
 		Shared:      s.sharedAccount(name),
-		AskPassword: s.authOn(), Viewer: s.isViewer(name), OAuth: oauthOn(s), Connections: grantsOf(name),
-		BreadcrumbHTML: breadcrumb(newReq(r), settingsCrumb(newReq(r), "Assistant"), "", false, "", "")}
+		AskPassword: s.authOn(), Viewer: s.isViewer(wk, name), OAuth: oauthOn(s), Connections: wk.grantsOf(name),
+		BreadcrumbHTML: wk.breadcrumb(newReq(r), wk.settingsCrumb(newReq(r), "Assistant"), "", false, "", "")}
 	for i := range v.Connections {
 		c := &v.Connections[i]
-		c.Reach, _ = chooseReach(s, userOf(r), c.had, nil)
+		c.Reach, _ = wk.chooseReach(s, userOf(r), c.had, nil)
 		c.Reach.Change = true
 		if wk.cfg.GitEnabled {
 			c.Changes = changesURL(changesOf{By: name, Via: clientName(c.Client)}, 0)
@@ -109,20 +109,20 @@ func assistantData(r *http.Request) *assistantView {
 	return v
 }
 
-func showAssistant(w http.ResponseWriter, r *http.Request, status int, v *assistantView) {
+func (wk *Wiki) showAssistant(w http.ResponseWriter, r *http.Request, status int, v *assistantView) {
 	// The page may hold a token: no cache keeps it.
 	w.Header().Set("Cache-Control", "no-store")
-	page(w, newReq(r), status, "assistant.html", "Connect an assistant", shell{settings: "assistant"}, v)
+	wk.page(w, newReq(r), status, "assistant.html", "Connect an assistant", shell{settings: "assistant"}, v)
 }
 
 // assistantPage: GET /assistant. ?done=revoke (revoke-read) says so, from a fixed set
 // (a link can't make the page say anything else).
-func assistantPage(w http.ResponseWriter, r *http.Request) {
-	if _, _, _, ok := tokenOwner(r); !ok {
+func (wk *Wiki) assistantPage(w http.ResponseWriter, r *http.Request) {
+	if _, _, _, ok := wk.tokenOwner(r); !ok {
 		http.NotFound(w, r)
 		return
 	}
-	v := assistantData(r)
+	v := wk.assistantData(r)
 	switch done := r.URL.Query().Get("done"); {
 	case done == "revoke" && !v.Has:
 		v.Done = "Revoked the token: an assistant using it is refused from now on."
@@ -133,7 +133,7 @@ func assistantPage(w http.ResponseWriter, r *http.Request) {
 	case done == "change":
 		v.Done = "Changed what that assistant may do and see, from its next call on."
 	}
-	showAssistant(w, r, http.StatusOK, v)
+	wk.showAssistant(w, r, http.StatusOK, v)
 }
 
 // passwordAgain: the form's password is the user name's (with no users
@@ -142,7 +142,7 @@ func assistantPage(w http.ResponseWriter, r *http.Request) {
 // else got hold of mustn't be enough. A wrong one counts against the
 // client like a wrong login, so these pages guess a password no faster
 // than the login page does; wait > 0: it must wait first (right false).
-func passwordAgain(r *http.Request, s *Settings, name string) (right bool, wait time.Duration) {
+func (wk *Wiki) passwordAgain(r *http.Request, s *Settings, name string) (right bool, wait time.Duration) {
 	hash := s.PasswordHash
 	if s.Users != nil {
 		hash = ""
@@ -150,7 +150,7 @@ func passwordAgain(r *http.Request, s *Settings, name string) (right bool, wait 
 			hash = u.PasswordHash
 		}
 	}
-	return wk.loginThrottle.try(clientKey(r), name, func() bool {
+	return wk.loginThrottle.try(wk, wk.clientKey(r), name, func() bool {
 		return checkPassword(r.PostFormValue("password"), hash)
 	})
 }
@@ -163,20 +163,20 @@ func sharedTokenMsg(name string) string {
 
 // refusedShared answers a change to a shared account's token (403, the
 // page saying why), before any password is looked at; false: not shared.
-func refusedShared(w http.ResponseWriter, r *http.Request, s *Settings, name string) bool {
+func (wk *Wiki) refusedShared(w http.ResponseWriter, r *http.Request, s *Settings, name string) bool {
 	if !s.sharedAccount(name) {
 		return false
 	}
-	v := assistantData(r)
+	v := wk.assistantData(r)
 	v.Error = sharedTokenMsg(name)
-	showAssistant(w, r, http.StatusForbidden, v)
+	wk.showAssistant(w, r, http.StatusForbidden, v)
 	return true
 }
 
 // setToken writes the owner's token (hash; "": none) to the settings
 // file: the one that reads and changes, or (read) the one that only reads.
-func setToken(r *http.Request, name, hash string, read bool) error {
-	return changeSettings(userOf(r).Name, func(f *settingsfile.File) error {
+func (wk *Wiki) setToken(r *http.Request, name, hash string, read bool) error {
+	return wk.changeSettings(userOf(r).Name, func(f *settingsfile.File) error {
 		if name != "" && f.User(name) != nil && truthy(f.User(name).Values["shared"].Value) {
 			return errors.New(sharedTokenMsg(name)) // made shared meanwhile
 		}
@@ -194,54 +194,54 @@ func setToken(r *http.Request, name, hash string, read bool) error {
 // reads, replacing that one. With a login it takes the password
 // again; a wrong one counts against the client like a wrong login, so the
 // page guesses a password no faster than the login page does.
-func assistantTokenRoute(w http.ResponseWriter, r *http.Request) {
-	s, name, _, ok := tokenOwner(r)
+func (wk *Wiki) assistantTokenRoute(w http.ResponseWriter, r *http.Request) {
+	s, name, _, ok := wk.tokenOwner(r)
 	if !ok {
 		http.NotFound(w, r)
 		return
 	}
-	if refusedShared(w, r, s, name) {
+	if wk.refusedShared(w, r, s, name) {
 		return
 	}
 	if s.authOn() {
-		right, wait := passwordAgain(r, s, name)
+		right, wait := wk.passwordAgain(r, s, name)
 		if wait > 0 || !right {
-			v, status := assistantData(r), http.StatusForbidden
+			v, status := wk.assistantData(r), http.StatusForbidden
 			v.Error = "Incorrect password: no token was made."
 			if wait > 0 {
 				v.Error, status = waitMessage(wait), http.StatusTooManyRequests
 			}
-			showAssistant(w, r, status, v)
+			wk.showAssistant(w, r, status, v)
 			return
 		}
 	}
 	token := newToken()
-	if err := setToken(r, name, hashToken(token), readKind(r)); err != nil {
-		v := assistantData(r)
+	if err := wk.setToken(r, name, hashToken(token), readKind(r)); err != nil {
+		v := wk.assistantData(r)
 		v.Error = err.Error()
-		showAssistant(w, r, http.StatusConflict, v)
+		wk.showAssistant(w, r, http.StatusConflict, v)
 		return
 	}
-	v := assistantData(r)
+	v := wk.assistantData(r)
 	v.Token, v.TokenReads = token, readKind(r)
-	showAssistant(w, r, http.StatusOK, v)
+	wk.showAssistant(w, r, http.StatusOK, v)
 }
 
 // assistantRevokeRoute: POST /assistant/revoke takes the token away (with
 // kind=read the one that only reads). No password: it only ends access.
-func assistantRevokeRoute(w http.ResponseWriter, r *http.Request) {
-	s, name, _, ok := tokenOwner(r)
+func (wk *Wiki) assistantRevokeRoute(w http.ResponseWriter, r *http.Request) {
+	s, name, _, ok := wk.tokenOwner(r)
 	if !ok {
 		http.NotFound(w, r)
 		return
 	}
-	if refusedShared(w, r, s, name) {
+	if wk.refusedShared(w, r, s, name) {
 		return
 	}
-	if err := setToken(r, name, "", readKind(r)); err != nil {
-		v := assistantData(r)
+	if err := wk.setToken(r, name, "", readKind(r)); err != nil {
+		v := wk.assistantData(r)
 		v.Error = err.Error()
-		showAssistant(w, r, http.StatusConflict, v)
+		wk.showAssistant(w, r, http.StatusConflict, v)
 		return
 	}
 	if readKind(r) {
@@ -254,14 +254,14 @@ func assistantRevokeRoute(w http.ResponseWriter, r *http.Request) {
 // assistantDisconnectRoute: POST /assistant/connections/{id}/revoke ends
 // one of the owner's connections (no other's: 404). No password: it only
 // ends access.
-func assistantDisconnectRoute(w http.ResponseWriter, r *http.Request) {
-	_, name, _, ok := tokenOwner(r)
+func (wk *Wiki) assistantDisconnectRoute(w http.ResponseWriter, r *http.Request) {
+	_, name, _, ok := wk.tokenOwner(r)
 	if !ok {
 		http.NotFound(w, r)
 		return
 	}
 	id := r.PathValue("id")
-	n, err := revokeGrants(func(g grant) bool { return g.ID == id && g.User == name })
+	n, err := wk.revokeGrants(func(g grant) bool { return g.ID == id && g.User == name })
 	if err != nil {
 		serverError(w, r, err)
 		return
@@ -280,14 +280,14 @@ func assistantDisconnectRoute(w http.ResponseWriter, r *http.Request) {
 // or more, a mixed change too, takes it again, as Allow does (refused: the
 // page with the form open as chosen, and why). Its tokens stay, and the
 // next call with them is asked with what was chosen.
-func assistantChangeRoute(w http.ResponseWriter, r *http.Request) {
-	s, name, _, ok := tokenOwner(r)
+func (wk *Wiki) assistantChangeRoute(w http.ResponseWriter, r *http.Request) {
+	s, name, _, ok := wk.tokenOwner(r)
 	if !ok {
 		http.NotFound(w, r)
 		return
 	}
 	id := r.PathValue("id")
-	g, found := userGrant(name, id)
+	g, found := wk.userGrant(name, id)
 	if !found {
 		http.NotFound(w, r)
 		return
@@ -296,12 +296,12 @@ func assistantChangeRoute(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "The form can't be read.", http.StatusBadRequest)
 		return
 	}
-	chosen, to := chooseReach(s, userOf(r), g.less, r.PostForm)
+	chosen, to := wk.chooseReach(s, userOf(r), g.less, r.PostForm)
 	chosen.Change = true
 	// refuse: the page, with the connection's form open and why (kept: as
 	// chosen, else as it is now).
 	refuse := func(status int, why string, kept bool) {
-		v := assistantData(r)
+		v := wk.assistantData(r)
 		for i := range v.Connections {
 			if c := &v.Connections[i]; c.ID == id {
 				c.Open, c.Error = true, why
@@ -310,14 +310,14 @@ func assistantChangeRoute(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
-		showAssistant(w, r, status, v)
+		wk.showAssistant(w, r, status, v)
 	}
 	if to.beyond(g.less) {
 		if r.PostFormValue("password") == "" { // no guess: not counted
 			refuse(http.StatusForbidden, "That gives it more than it has: enter your password. Nothing was changed.", true)
 			return
 		}
-		if right, wait := passwordAgain(r, s, name); wait > 0 {
+		if right, wait := wk.passwordAgain(r, s, name); wait > 0 {
 			refuse(http.StatusTooManyRequests, waitMessage(wait), true)
 			return
 		} else if !right {
@@ -325,7 +325,7 @@ func assistantChangeRoute(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	found, err := reachGrant(name, id, g.less, to)
+	found, err := wk.reachGrant(name, id, g.less, to)
 	switch {
 	case errors.Is(err, errGrantChanged):
 		refuse(http.StatusConflict, err.Error(), false)

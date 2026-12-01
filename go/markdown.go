@@ -87,7 +87,7 @@ var typographer = extension.NewTypographer(extension.WithTypographicSubstitution
 
 // markdown renders src; inline renders it as one paragraph's inline
 // content (no headings, lists, quotes …).
-func markdown(src string, env *Env, inline bool) string {
+func (wk *Wiki) markdown(src string, env *Env, inline bool) string {
 	pool := &blockRenderers
 	if inline {
 		pool = &inlineRenderers
@@ -95,12 +95,12 @@ func markdown(src string, env *Env, inline bool) string {
 	m := pool.Get().(*mdRenderer)
 	defer pool.Put(m)
 	m.renderer.sections = 0
-	m.renderer.env, m.transformer.env = env, env
+	m.renderer.env, m.transformer.env, m.renderer.wk, m.transformer.wk = env, env, wk, wk
 	var buf bytes.Buffer
 	if err := m.md.Convert([]byte(encodeUploadLinks(src)), &buf); err != nil {
 		logf("markdown: %v", err)
 	}
-	m.renderer.env, m.transformer.env = nil, nil
+	m.renderer.env, m.transformer.env, m.renderer.wk, m.transformer.wk = nil, nil, nil, nil
 	// Escaped text never holds a "<!--", so only raw HTML's comments match.
 	out := taskDates(buf.String())
 	if inline {
@@ -223,11 +223,15 @@ func (n *checkbox) Kind() ast.NodeKind         { return kindCheckbox }
 func (n *checkbox) Dump(src []byte, level int) { ast.DumpHelper(n, src, level, nil, nil) }
 
 // zoneTransformer, after parsing: checkboxes, heading ids, images, links.
-type zoneTransformer struct{ env *Env }
+type zoneTransformer struct {
+	env *Env
+	wk  *Wiki // the wiki rendered for, which says what a page may load (blockedImage)
+}
 
 var imgWidthRE = regexp.MustCompile(`\|(\d+)$`)
 
 func (t *zoneTransformer) Transform(doc *ast.Document, reader text.Reader, pc parser.Context) {
+	wk := t.wk
 	src := reader.Source()
 	slugs := map[string]bool{}
 	var unsafe []ast.Node
@@ -279,11 +283,11 @@ func (t *zoneTransformer) Transform(doc *ast.Document, reader text.Reader, pc pa
 			}
 		case *ast.Paragraph:
 			// An image alone in its paragraph may grow beyond the text width.
-			if img, ok := n.FirstChild().(*ast.Image); ok && n.ChildCount() == 1 && !t.blockedImage(img) {
+			if img, ok := n.FirstChild().(*ast.Image); ok && n.ChildCount() == 1 && !t.blockedImage(wk, img) {
 				n.SetAttributeString("class", "img-block")
 			}
 		case *ast.Image:
-			if t.blockedImage(n) {
+			if t.blockedImage(wk, n) {
 				blocked = append(blocked, n)
 			} else if t.env.Links != nil {
 				*t.env.Links = append(*t.env.Links, string(n.Destination))
@@ -346,9 +350,9 @@ func unsafeLink(href []byte) bool {
 // blockedImage: an image on another site the page policy won't load
 // (pageCSP: only Zonewiki's own, and the external-content setting's hosts). It
 // is shown as a link to it, not as a broken image.
-func (t *zoneTransformer) blockedImage(n *ast.Image) bool {
+func (t *zoneTransformer) blockedImage(wk *Wiki, n *ast.Image) bool {
 	host, ok := urlHost(string(n.Destination))
-	return ok && !(t.env.Host != "" && strings.EqualFold(host, t.env.Host)) && !settings().loadsFrom(host)
+	return ok && !(t.env.Host != "" && strings.EqualFold(host, t.env.Host)) && !wk.settings().loadsFrom(host)
 }
 
 // urlHost: the host of an http(s) or scheme-less ("//host/…") URL; false
@@ -524,6 +528,7 @@ func uniqueSlug(slug string, seen map[string]bool) string {
 type zoneRenderer struct {
 	env      *Env
 	sections int
+	wk       *Wiki // the wiki rendered for (markdown sets it for a render)
 }
 
 func (r *zoneRenderer) RegisterFuncs(reg renderer.NodeRendererFuncRegisterer) {
@@ -757,6 +762,7 @@ func (r *zoneRenderer) rawHTML(w util.BufWriter, source []byte, node ast.Node, e
 // htmlBlock: an HTML block, as goldmark's unsafe renderer writes it, defused
 // as a whole (a tag may span its lines).
 func (r *zoneRenderer) htmlBlock(w util.BufWriter, source []byte, node ast.Node, entering bool) (ast.WalkStatus, error) {
+	wk := r.wk
 	if !entering {
 		return ast.WalkContinue, nil
 	}
@@ -769,13 +775,13 @@ func (r *zoneRenderer) htmlBlock(w util.BufWriter, source []byte, node ast.Node,
 	if n.HasClosure() {
 		raw = append(raw, n.ClosureLine.Value(source)...)
 	}
-	_, _ = w.Write(r.wikilinksInHTML(r.defuse(raw)))
+	_, _ = w.Write(r.wikilinksInHTML(wk, r.defuse(raw)))
 	return ast.WalkContinue, nil
 }
 
 // wikilinksInHTML: an HTML block's wikilinks as links, in its text between
 // the tags (goldmark parses no inlines in it), not in a tag's attributes.
-func (r *zoneRenderer) wikilinksInHTML(raw []byte) []byte {
+func (r *zoneRenderer) wikilinksInHTML(wk *Wiki, raw []byte) []byte {
 	if r.env == nil || r.env.Wikilink == nil || !bytes.Contains(raw, []byte("[[")) {
 		return raw
 	}
@@ -787,7 +793,7 @@ func (r *zoneRenderer) wikilinksInHTML(raw []byte) []byte {
 				return m
 			}
 			open, label, close := r.env.Wikilink(string(m[2 : len(m)-2]))
-			return []byte(open + renderLabel(label, r.env.Host) + close)
+			return []byte(open + wk.renderLabel(label, r.env.Host) + close)
 		})
 	}
 	for _, tag := range htmlTagRE.FindAllIndex(raw, -1) {
@@ -981,6 +987,7 @@ var tableDelimRE = regexp.MustCompile(`^ {0,3}\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?
 // wikilink writes a wikilink as Env.Wikilink makes it, its label rendered
 // as a link's text is (emphasis, code, math), or as written without one.
 func (r *zoneRenderer) wikilink(w util.BufWriter, src []byte, node ast.Node, entering bool) (ast.WalkStatus, error) {
+	wk := r.wk
 	if !entering {
 		return ast.WalkContinue, nil
 	}
@@ -991,7 +998,7 @@ func (r *zoneRenderer) wikilink(w util.BufWriter, src []byte, node ast.Node, ent
 	}
 	open, label, close := r.env.Wikilink(n.Inner)
 	_, _ = w.WriteString(open)
-	_, _ = w.WriteString(renderLabel(label, r.env.Host))
+	_, _ = w.WriteString(wk.renderLabel(label, r.env.Host))
 	_, _ = w.WriteString(close)
 	return ast.WalkContinue, nil
 }
@@ -1001,9 +1008,9 @@ func (r *zoneRenderer) wikilink(w util.BufWriter, src []byte, node ast.Node, ent
 var plainLabelRE = regexp.MustCompile("^[^*_\x60~$<>&\\\\'\"!\\[\\]]*$")
 
 // renderLabel: a wikilink's label as inline markdown; its own HTML is text.
-func renderLabel(label, host string) string {
+func (wk *Wiki) renderLabel(label, host string) string {
 	if plainLabelRE.MatchString(label) && !strings.Contains(label, "--") && !strings.Contains(label, "...") {
 		return gohtml.EscapeString(label)
 	}
-	return markdown(gohtml.EscapeString(label), &Env{Host: host, HeadingIDs: headingNoID}, true)
+	return wk.markdown(gohtml.EscapeString(label), &Env{Host: host, HeadingIDs: headingNoID}, true)
 }

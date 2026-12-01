@@ -46,12 +46,12 @@ type Req struct {
 }
 
 // pageFiles: iterPages, once per request (rq nil: listed now).
-func (rq *Req) pageFiles() []PageFile {
+func (rq *Req) pageFiles(wk *Wiki) []PageFile {
 	if rq == nil {
-		return iterPages()
+		return wk.iterPages()
 	}
 	if rq.files == nil {
-		rq.files = iterPages()
+		rq.files = wk.iterPages()
 		if rq.files == nil {
 			rq.files = []PageFile{}
 		}
@@ -65,17 +65,17 @@ func (rq *Req) pageFiles() []PageFile {
 // reading and parsing the task files whole.
 // recentClosed: the closed tasks of this month and the last that have news
 // for the request's user (recentUpdates), read once a request.
-func (rq *Req) recentClosed() []*Task {
+func (rq *Req) recentClosed(wk *Wiki) []*Task {
 	if rq == nil {
 		return nil
 	}
 	if !rq.recentRead {
-		rq.recent, rq.recentRead = recentUpdates(wk, rq.user), true
+		rq.recent, rq.recentRead = wk.recentUpdates(rq.user), true
 	}
 	return rq.recent
 }
 
-func (rq *Req) openTasks() []*Task {
+func (rq *Req) openTasks(wk *Wiki) []*Task {
 	if rq == nil {
 		return wk.taskFiles.Open(asker{})
 	}
@@ -94,11 +94,11 @@ type pageStat struct {
 // pageStats: every page with its file's mtime, once per request (rq nil:
 // now), so that a search's indexes look at each file once between them. A
 // page whose file is gone meanwhile is left out.
-func (rq *Req) pageStats() []pageStat {
+func (rq *Req) pageStats(wk *Wiki) []pageStat {
 	if rq != nil && rq.stats != nil {
 		return rq.stats
 	}
-	files := rq.pageFiles()
+	files := rq.pageFiles(wk)
 	out := make([]pageStat, 0, len(files))
 	for _, p := range files {
 		if st, err := os.Stat(p.Path); err == nil {
@@ -112,13 +112,13 @@ func (rq *Req) pageStats() []pageStat {
 }
 
 // slugSet: every page's slug (slugSet), once per request.
-func (rq *Req) slugSet() map[string]bool {
+func (rq *Req) slugSet(wk *Wiki) map[string]bool {
 	if rq == nil {
-		return slugSet()
+		return wk.slugSet()
 	}
 	if rq.slugs == nil {
 		rq.slugs = map[string]bool{}
-		for _, p := range rq.pageFiles() {
+		for _, p := range rq.pageFiles(wk) {
 			rq.slugs[p.Slug] = true
 		}
 	}
@@ -126,12 +126,12 @@ func (rq *Req) slugSet() map[string]bool {
 }
 
 // taskLists: taskLists for the user asking, once per request.
-func (rq *Req) taskLists() map[string]ListInfo {
+func (rq *Req) taskLists(wk *Wiki) map[string]ListInfo {
 	if rq == nil {
-		return taskLists(asker{})
+		return wk.taskLists(asker{})
 	}
 	if rq.lists == nil {
-		rq.lists = taskLists(rq.user)
+		rq.lists = wk.taskLists(rq.user)
 	}
 	return rq.lists
 }
@@ -171,8 +171,8 @@ func pathURL(parts ...string) string {
 }
 
 // isProtected: the home page, a user's private home and a group's home, never renamed or deleted.
-func isProtected(slug string) bool {
-	return slug == "index" || isPrivateHome(slug) || isGroupHome(slug)
+func (wk *Wiki) isProtected(slug string) bool {
+	return slug == "index" || wk.isPrivateHome(slug) || wk.isGroupHome(slug)
 }
 
 // safePath is the page's file when it is inside the wiki and not in a
@@ -193,7 +193,7 @@ func isProtected(slug string) bool {
 // name started a commit message's next line, where git reads trailers
 // ("Assistant: Claude"), and git quotes such a name where it lists files
 // (cleanPath hides it).
-func safePath(slug string) string {
+func (wk *Wiki) safePath(slug string) string {
 	if strings.HasPrefix(slug, "/") || strings.HasPrefix(slug, `"`) || strings.ContainsFunc(slug, mdtext.BadNameRune) {
 		return ""
 	}
@@ -204,7 +204,7 @@ func safePath(slug string) string {
 			return ""
 		}
 	}
-	target := filepath.Join(wikiRoot(), filepath.FromSlash(clean+".md"))
+	target := filepath.Join(wk.wikiRoot(), filepath.FromSlash(clean+".md"))
 	if resolvePath(target) != target {
 		return ""
 	}
@@ -273,7 +273,7 @@ func deviceName(name string) bool {
 // wikiRoot: the wiki's folder, its symlinks followed (cfg.Data is so from
 // the start, but a test may set another), which safePath finds pages in;
 // kept in wikiRoots.
-func wikiRoot() string {
+func (wk *Wiki) wikiRoot() string {
 	wk.wikiRoots.Lock()
 	defer wk.wikiRoots.Unlock()
 	if wk.wikiRoots.data != wk.cfg.Data || wk.wikiRoots.root == "" {
@@ -342,7 +342,7 @@ type PageFile struct{ Path, Slug string }
 // hidden ones (.zone, .git), which it doesn't walk into, and what safePath
 // opens no page by: a symlink (to a file or a folder; whoever reads the
 // list reads its files), a name the file system wouldn't read as written.
-func iterPages() []PageFile {
+func (wk *Wiki) iterPages() []PageFile {
 	wk.pageWalks.Add(1)
 	var out []PageFile
 	root := wk.cfg.Data
@@ -365,7 +365,7 @@ func iterPages() []PageFile {
 	return out
 }
 
-func sortedPages() []PageFile { return sortPages(iterPages()) }
+func (wk *Wiki) sortedPages() []PageFile { return sortPages(wk.iterPages()) }
 
 // sortPages sorts pages by slug, in place.
 func sortPages(pages []PageFile) []PageFile {
@@ -373,9 +373,9 @@ func sortPages(pages []PageFile) []PageFile {
 	return pages
 }
 
-func allSlugs() []string {
+func (wk *Wiki) allSlugs() []string {
 	var out []string
-	for _, p := range sortedPages() {
+	for _, p := range wk.sortedPages() {
 		out = append(out, p.Slug)
 	}
 	return out
@@ -386,11 +386,11 @@ func allSlugs() []string {
 // slug may have meant ([[foo]] for journal/foo, [[old/foo]] for new/foo).
 // Links are paths from the root and never resolve by a name alone, so this
 // only helps to fix one (the editor's Did you mean). At most limit, by slug.
-func sameNamePages(rq *Req, slug string, limit int) []string {
+func (wk *Wiki) sameNamePages(rq *Req, slug string, limit int) []string {
 	name := path.Base(slug)
 	var out []string
-	for _, p := range rq.pageFiles() {
-		if p.Slug != slug && path.Base(p.Slug) == name && !hiddenPage(rq, p.Slug) {
+	for _, p := range rq.pageFiles(wk) {
+		if p.Slug != slug && path.Base(p.Slug) == name && !wk.hiddenPage(rq, p.Slug) {
 			out = append(out, p.Slug)
 		}
 	}
@@ -398,9 +398,9 @@ func sameNamePages(rq *Req, slug string, limit int) []string {
 	return out[:min(limit, len(out))]
 }
 
-func slugSet() map[string]bool {
+func (wk *Wiki) slugSet() map[string]bool {
 	out := map[string]bool{}
-	for _, p := range iterPages() {
+	for _, p := range wk.iterPages() {
 		out[p.Slug] = true
 	}
 	return out
@@ -415,9 +415,9 @@ type Quicknote struct {
 // listQuicknote: every note, newest first (in sharing mode without
 // those not for sharing): the wiki's top level, or with users only the top
 // of the user's private folder (inQuicknote).
-func listQuicknote(rq *Req) []Quicknote {
+func (wk *Wiki) listQuicknote(rq *Req) []Quicknote {
 	folders := []string{""}
-	if own := privateFolder(rq.user); own != "" {
+	if own := wk.privateFolder(rq.user); own != "" {
 		folders = []string{own}
 	}
 	var notes []Quicknote
@@ -434,14 +434,14 @@ func listQuicknote(rq *Req) []Quicknote {
 			}
 			slug := prefix + strings.TrimSuffix(name, ".md")
 			m := quicknoteRE.FindStringSubmatch(slug)
-			if m == nil || !inQuicknote(rq.user, slug) || hiddenPage(rq, slug) {
+			if m == nil || !wk.inQuicknote(rq.user, slug) || wk.hiddenPage(rq, slug) {
 				continue
 			}
-			ts, err := time.ParseInLocation("2006-01-02_15-04-05", m[1], zone())
+			ts, err := time.ParseInLocation("2006-01-02_15-04-05", m[1], wk.zone())
 			if err != nil {
 				continue
 			}
-			title, _ := pageMeta(filepath.Join(wk.cfg.Data, filepath.FromSlash(slug)+".md"), slug)
+			title, _ := wk.pageMeta(filepath.Join(wk.cfg.Data, filepath.FromSlash(slug)+".md"), slug)
 			notes = append(notes, Quicknote{slug, title, ts.Format("2006-01-02 15:04"), ts})
 		}
 	}
@@ -456,9 +456,9 @@ type noshareEntry struct {
 
 // isNoshare: a page the noshare setting names: in a noshare folder, or with a
 // noshare tag in its frontmatter.
-func isNoshare(slug string) bool {
+func (wk *Wiki) isNoshare(slug string) bool {
 	low := strings.ToLower(slug)
-	s := settings()
+	s := wk.settings()
 	for _, f := range s.NoshareFolder {
 		if strings.HasPrefix(low, f) || low == f[:len(f)-1] {
 			return true
@@ -467,7 +467,7 @@ func isNoshare(slug string) bool {
 	if len(s.NoshareTags) == 0 {
 		return false
 	}
-	p := safePath(slug)
+	p := wk.safePath(slug)
 	if p == "" {
 		return false
 	}
@@ -498,21 +498,21 @@ func isNoshare(slug string) bool {
 
 // hiddenPage: a page to leave out of this response: another user's private
 // page (canSee), or sharing mode is on and the page is not for sharing.
-func hiddenPage(rq *Req, slug string) bool {
-	return rq != nil && (!canSee(rq.user, slug) || rq.sharing && isNoshare(slug))
+func (wk *Wiki) hiddenPage(rq *Req, slug string) bool {
+	return rq != nil && (!wk.canSee(rq.user, slug) || rq.sharing && wk.isNoshare(slug))
 }
 
 // refusePage answers a request to open a page it may not: 404 for one the
 // user can't see, as for no page at all (it doesn't tell that the page
 // exists; another user's private folder is 404 throughout), "Hidden page"
 // for one sharing mode hides. False: go ahead.
-func refusePage(w http.ResponseWriter, r *http.Request, rq *Req, slug string) bool {
-	if !canSee(rq.user, slug) {
+func (wk *Wiki) refusePage(w http.ResponseWriter, r *http.Request, rq *Req, slug string) bool {
+	if !wk.canSee(rq.user, slug) {
 		http.NotFound(w, r)
 		return true
 	}
-	if hiddenPage(rq, slug) {
-		hiddenPageView(w, rq)
+	if wk.hiddenPage(rq, slug) {
+		wk.hiddenPageView(w, rq)
 		return true
 	}
 	return false
@@ -521,12 +521,12 @@ func refusePage(w http.ResponseWriter, r *http.Request, rq *Req, slug string) bo
 // refuseWrite answers a change to a page the user may not change: 404, as
 // refusePage, but 403 for a viewer's change to a shared page (readOnly).
 // False: go ahead.
-func refuseWrite(w http.ResponseWriter, r *http.Request, slug string) bool {
+func (wk *Wiki) refuseWrite(w http.ResponseWriter, r *http.Request, slug string) bool {
 	switch {
-	case readOnly(userOf(r), slug):
-		http.Error(w, readOnlyWhy(userOf(r), slug), http.StatusForbidden)
+	case wk.readOnly(userOf(r), slug):
+		http.Error(w, wk.readOnlyWhy(userOf(r), slug), http.StatusForbidden)
 		return true
-	case !canWrite(userOf(r), slug):
+	case !wk.canWrite(userOf(r), slug):
 		http.NotFound(w, r)
 		return true
 	}
@@ -535,14 +535,14 @@ func refuseWrite(w http.ResponseWriter, r *http.Request, slug string) bool {
 
 // pageTaskRefs: the ids of the tasks a page refers to with [[task:…]],
 // those user sees.
-func pageTaskRefs(user asker, content string) map[string]bool {
+func (wk *Wiki) pageTaskRefs(user asker, content string) map[string]bool {
 	masked, _ := mdtext.MaskCode(content)
 	var refs []string
 	for _, m := range taskRefRE.FindAllStringSubmatch(masked, -1) {
 		refs = append(refs, strings.ToLower(m[1]))
 	}
 	out := map[string]bool{}
-	for _, t := range resolveTaskRefs(user, refs) {
+	for _, t := range wk.resolveTaskRefs(user, refs) {
 		if t != nil {
 			out[t.ID] = true
 		}
@@ -704,7 +704,7 @@ func embedsLists(embeds []TasksParams) []TaskList {
 	return out
 }
 
-func pageMetaEntryOf(p, slug string) pageMetaEntry {
+func (wk *Wiki) pageMetaEntryOf(p, slug string) pageMetaEntry {
 	st, err := os.Stat(p)
 	if err != nil {
 		wk.metaMu.Lock()
@@ -736,13 +736,13 @@ func pageMetaEntryOf(p, slug string) pageMetaEntry {
 // (every page, as just listed): without it each deleted or renamed page
 // would stay for as long as Zonewiki runs. At most once a minute: it goes
 // through every page.
-func prunePageMeta(pages []PageFile) {
+func (wk *Wiki) prunePageMeta(pages []PageFile) {
 	wk.metaMu.Lock()
 	defer wk.metaMu.Unlock()
-	if since := now().Sub(wk.metaPruned); since >= 0 && since < time.Minute { // not if the clock went back
+	if since := wk.now().Sub(wk.metaPruned); since >= 0 && since < time.Minute { // not if the clock went back
 		return
 	}
-	wk.metaPruned = now()
+	wk.metaPruned = wk.now()
 	there := make(map[string]bool, len(pages))
 	for _, p := range pages {
 		there[p.Slug] = true
@@ -755,25 +755,25 @@ func prunePageMeta(pages []PageFile) {
 }
 
 // pageMeta: a page's title and outgoing link targets, cached by mtime.
-func pageMeta(p, slug string) (string, map[string]bool) {
-	e := pageMetaEntryOf(p, slug)
+func (wk *Wiki) pageMeta(p, slug string) (string, map[string]bool) {
+	e := wk.pageMetaEntryOf(p, slug)
 	return e.title, e.targets
 }
 
 // listPages: the pages with an embed of the list the request's user names
 // ref that the request may show, A–Z by title (the Backlinks of
 // /tasks?list=).
-func (rq *Req) listPages(ref string) []PageRef {
-	lists := rq.taskLists()
+func (rq *Req) listPages(wk *Wiki, ref string) []PageRef {
+	lists := rq.taskLists(wk)
 	list, ok := resolveList(ref, lists)
 	var out []PageRef
-	for _, p := range rq.pageFiles() {
-		if !ok || hiddenPage(rq, p.Slug) {
+	for _, p := range rq.pageFiles(wk) {
+		if !ok || wk.hiddenPage(rq, p.Slug) {
 			continue
 		}
-		e := pageMetaEntryOf(p.Path, p.Slug)
+		e := wk.pageMetaEntryOf(p.Path, p.Slug)
 		for _, l := range embedsLists(e.embeds) {
-			if shown, ok := listOnPage(l.Name, p.Slug, rq.who(), lists); ok && shown.Ref == list.Ref {
+			if shown, ok := wk.listOnPage(l.Name, p.Slug, rq.who(), lists); ok && shown.Ref == list.Ref {
 				out = append(out, PageRef{p.Slug, e.title})
 				break
 			}
@@ -784,25 +784,25 @@ func (rq *Req) listPages(ref string) []PageRef {
 }
 
 // pinnedLists: the user's pinned lists (pinnedLists), once per request.
-func (rq *Req) pinnedLists() []ListInfo {
+func (rq *Req) pinnedLists(wk *Wiki) []ListInfo {
 	if rq == nil {
-		return pinnedLists(asker{}, taskLists(asker{}))
+		return wk.pinnedLists(asker{}, wk.taskLists(asker{}))
 	}
 	if !rq.pinnedDone {
-		rq.pinned, rq.pinnedDone = pinnedLists(rq.user, rq.taskLists()), true
+		rq.pinned, rq.pinnedDone = wk.pinnedLists(rq.user, rq.taskLists(wk)), true
 	}
 	return rq.pinned
 }
 
 // allBacklinkCounts: how many pages link to each slug, of those the
 // request may see (rq nil: all).
-func allBacklinkCounts(rq *Req) map[string]int {
+func (wk *Wiki) allBacklinkCounts(rq *Req) map[string]int {
 	counts := map[string]int{}
-	for _, p := range rq.pageFiles() {
-		if hiddenPage(rq, p.Slug) {
+	for _, p := range rq.pageFiles(wk) {
+		if wk.hiddenPage(rq, p.Slug) {
 			continue
 		}
-		_, targets := pageMeta(p.Path, p.Slug)
+		_, targets := wk.pageMeta(p.Path, p.Slug)
 		for t := range targets {
 			if t != p.Slug {
 				counts[t]++
@@ -816,21 +816,21 @@ func allBacklinkCounts(rq *Req) map[string]int {
 type PageRef struct{ Slug, Title string }
 
 // findBacklinks: the pages with a link to slug, A–Z by title.
-func findBacklinks(slug string) []PageRef { return findBacklinksIn(iterPages(), slug) }
+func (wk *Wiki) findBacklinks(slug string) []PageRef { return wk.findBacklinksIn(wk.iterPages(), slug) }
 
 // findBacklinksIn: findBacklinks among pages.
-func findBacklinksIn(pages []PageFile, slug string) []PageRef {
+func (wk *Wiki) findBacklinksIn(pages []PageFile, slug string) []PageRef {
 	var out []PageRef
 	for _, p := range pages {
 		if p.Slug == slug {
 			continue
 		}
-		title, targets := pageMeta(p.Path, p.Slug)
+		title, targets := wk.pageMeta(p.Path, p.Slug)
 		if targets[slug] {
 			out = append(out, PageRef{p.Slug, title})
 		}
 	}
-	prunePageMeta(pages)
+	wk.prunePageMeta(pages)
 	sort.SliceStable(out, func(i, j int) bool { return strings.ToLower(out[i].Title) < strings.ToLower(out[j].Title) })
 	return out
 }
@@ -946,13 +946,13 @@ func relPath(target, start string) string {
 // source's folder. Code is left alone. A wikilink that names its page
 // keeps its words where not every reader of source sees newSlug
 // (keepWords).
-func rewritePageLinks(text, oldSlug, newSlug, source, section string) string {
-	return rewriteLinksSeenBy(text, oldSlug, newSlug, source, section, placeOf(source))
+func (wk *Wiki) rewritePageLinks(text, oldSlug, newSlug, source, section string) string {
+	return wk.rewriteLinksSeenBy(text, oldSlug, newSlug, source, section, wk.placeOf(source))
 }
 
 // rewriteLinksSeenBy: rewritePageLinks for a text that those who see
 // readers' place read, which needn't be source's: a task's (taskReaders).
-func rewriteLinksSeenBy(text, oldSlug, newSlug, source, section string, readers place) string {
+func (wk *Wiki) rewriteLinksSeenBy(text, oldSlug, newSlug, source, section string, readers place) string {
 	text, stash := mdtext.MaskCode(text)
 	text = mdtext.WikilinkRE.ReplaceAllStringFunc(text, func(m string) string {
 		l := parseWikilink(m)
@@ -963,7 +963,7 @@ func rewriteLinksSeenBy(text, oldSlug, newSlug, source, section string, readers 
 		if !l.hasSection && section != "" {
 			l.section, l.hasSection = section, true
 		}
-		return keepWords(l, m, readers).String()
+		return wk.keepWords(l, m, readers).String()
 	})
 	sourceDir := posixDir(source)
 	anchor := ""
@@ -993,16 +993,16 @@ func rewriteLinksSeenBy(text, oldSlug, newSlug, source, section string, readers 
 // updateReferences rewrites links to oldSlug in every page and task
 // after a rename (to a section of newSlug: rewritePageLinks); returns the
 // files it changed, for the rename's commit, and what failed (linkErrors).
-func updateReferences(oldSlug, newSlug, section string) ([]string, error) {
+func (wk *Wiki) updateReferences(oldSlug, newSlug, section string) ([]string, error) {
 	var modified []string
 	var errs []error
-	for _, p := range iterPages() {
+	for _, p := range wk.iterPages() {
 		content, err := readText(p.Path)
 		if err != nil {
 			errs = append(errs, err)
 			continue
 		}
-		if n := rewritePageLinks(content, oldSlug, newSlug, p.Slug, section); n != content {
+		if n := wk.rewritePageLinks(content, oldSlug, newSlug, p.Slug, section); n != content {
 			if err := writeText(p.Path, n); err != nil {
 				errs = append(errs, err)
 			} else {
@@ -1010,8 +1010,8 @@ func updateReferences(oldSlug, newSlug, section string) ([]string, error) {
 			}
 		}
 	}
-	changed, err := renamePageRefs(func(owner Owner, text string) string {
-		return rewriteLinksSeenBy(text, oldSlug, newSlug, "", section, taskReaders(owner))
+	changed, err := wk.renamePageRefs(func(owner Owner, text string) string {
+		return wk.rewriteLinksSeenBy(text, oldSlug, newSlug, "", section, wk.taskReaders(owner))
 	})
 	return append(modified, changed...), linkErrors(append(errs, err))
 }
@@ -1022,8 +1022,8 @@ func updateReferences(oldSlug, newSlug, section string) ([]string, error) {
 // don't see is plain text (wikilinker), which would otherwise be its new
 // path, a page's name in a place they don't see (a page moved into a
 // group's folder, or renamed there).
-func keepWords(l wikilink, m string, readers place) wikilink {
-	if l.hasLabel || readers.within(placeOf(l.page)) {
+func (wk *Wiki) keepWords(l wikilink, m string, readers place) wikilink {
+	if l.hasLabel || readers.within(wk, wk.placeOf(l.page)) {
 		return l
 	}
 	_, _, words := mdtext.SplitWikilink(m[2 : len(m)-2])
@@ -1034,7 +1034,7 @@ func keepWords(l wikilink, m string, readers place) wikilink {
 // taskReaders: the place of those who see the tasks of owner's files: a
 // user's private ones, a group's, or the shared ones (everyone's)
 // (ownerPlace).
-func taskReaders(owner Owner) place { return ownerPlace(owner) }
+func (wk *Wiki) taskReaders(owner Owner) place { return wk.ownerPlace(owner) }
 
 // linkErrors: what failed while links were re-pointed (nil: nothing), as
 // linksLeft: the move itself is done and committed with the links that
@@ -1083,8 +1083,8 @@ func partly(err error) (note string, _ error) {
 // notYoursFolder: what is said of a folder a page can't go to because its
 // place isn't the user's: another user's folder, or a group's they aren't in
 // (which says nothing of whether there is such a group).
-func notYoursFolder(slug string) string {
-	if inGroupsFolder(strings.ToLower(path.Clean(slug))) && settings().Users != nil {
+func (wk *Wiki) notYoursFolder(slug string) string {
+	if inGroupsFolder(strings.ToLower(path.Clean(slug))) && wk.settings().Users != nil {
 		return "that folder is a group's you aren't in"
 	}
 	return "that folder is another user's"
@@ -1105,20 +1105,20 @@ var sure = moveSure{wider: true, narrower: true}
 // the page now wouldn't: a shared page into a private or a group's folder,
 // a group's page into a private folder or another group's that doesn't
 // include its own), and of those that would be seen by more, A–Z.
-func narrowedBy(moves map[string]string) []string {
+func (wk *Wiki) narrowedBy(moves map[string]string) []string {
 	var out []string
 	for _, o := range sortedKeys(moves) {
-		if !placeOf(o).within(placeOf(moves[o])) {
+		if !wk.placeOf(o).within(wk, wk.placeOf(moves[o])) {
 			out = append(out, o)
 		}
 	}
 	return out
 }
 
-func widenedBy(moves map[string]string) []string {
+func (wk *Wiki) widenedBy(moves map[string]string) []string {
 	var out []string
 	for _, o := range sortedKeys(moves) {
-		if from, to := placeOf(o), placeOf(moves[o]); from != to && from.within(to) {
+		if from, to := wk.placeOf(o), wk.placeOf(moves[o]); from != to && from.within(wk, to) {
 			out = append(out, o)
 		}
 	}
@@ -1131,19 +1131,19 @@ func widenedBy(moves map[string]string) []string {
 // (mayNarrow), asked first; anyone else is refused.** One rule for a
 // rename, a folder's move, Share…, a note's move and an assistant's
 // rename_page; what the door asked already is in sure.
-func checkReaders(user asker, moves map[string]string, sure moveSure) error {
-	if narrow := narrowedBy(moves); len(narrow) > 0 {
+func (wk *Wiki) checkReaders(user asker, moves map[string]string, sure moveSure) error {
+	if narrow := wk.narrowedBy(moves); len(narrow) > 0 {
 		for _, o := range narrow {
-			if !mayNarrow(user, o, moves[o]) {
-				return refuse(narrowRefused(narrow, moves))
+			if !wk.mayNarrow(user, o, moves[o]) {
+				return refuse(wk.narrowRefused(narrow, moves))
 			}
 		}
 		if !sure.narrower {
-			return &askError{narrowAsk(narrow, moves)}
+			return &askError{wk.narrowAsk(narrow, moves)}
 		}
 	}
-	if wide := widenedBy(moves); len(wide) > 0 && !sure.wider {
-		return &askError{widenAsk(wide, moves)}
+	if wide := wk.widenedBy(moves); len(wide) > 0 && !sure.wider {
+		return &askError{wk.widenAsk(wide, moves)}
 	}
 	return nil
 }
@@ -1154,8 +1154,8 @@ func checkReaders(user asker, moves map[string]string, sure moveSure) error {
 // where it is, while nobody else has changed it since (tookBack). In a
 // wiki without an admin (from before roles) only the latter: nobody stood
 // for the others there before either.
-func mayNarrow(user asker, old, newSlug string) bool {
-	return settings().isAdmin(user.Name) || tookBack(user, old, newSlug)
+func (wk *Wiki) mayNarrow(user asker, old, newSlug string) bool {
+	return wk.settings().isAdmin(user.Name) || wk.tookBack(user, old, newSlug)
 }
 
 // tookBackFirst: how many of a page's commits tookBack reads first; only
@@ -1171,26 +1171,26 @@ const tookBackFirst = 50
 // are read back to that move or that first commit, however many there are:
 // a stretch of the user's own commits, however long, proves nothing about
 // those before it (fifty edits of their own would make anyone's page theirs).
-func tookBack(user asker, old, newSlug string) bool {
-	path := safePath(old)
+func (wk *Wiki) tookBack(user asker, old, newSlug string) bool {
+	path := wk.safePath(old)
 	if path == "" || !wk.cfg.GitEnabled {
 		return false
 	}
-	draft := draftAuthor(path)
+	draft := wk.draftAuthor(path)
 	if draft != "" && draft != user.Name {
 		return false
 	}
-	entries := gitLog(path, tookBackFirst)
+	entries := wk.gitLog(path, tookBackFirst)
 	if len(entries) == 0 {
 		return draft == user.Name // not in git yet: theirs if they are who wrote it
 	}
 	if len(entries) == tookBackFirst {
-		if ours, decided := tookBackFrom(user, entries, newSlug); decided {
+		if ours, decided := wk.tookBackFrom(user, entries, newSlug); decided {
 			return ours
 		}
-		entries = gitLog(path, 0) // all theirs so far: the rest decides
+		entries = wk.gitLog(path, 0) // all theirs so far: the rest decides
 	}
-	ours, _ := tookBackFrom(user, entries, newSlug)
+	ours, _ := wk.tookBackFrom(user, entries, newSlug)
 	return ours
 }
 
@@ -1199,14 +1199,14 @@ func tookBack(user asker, old, newSlug string) bool {
 // isn't one to take back to newSlug, true for that move; undecided when
 // every commit is user's and none moved the page, which is theirs only if
 // these are all its commits (made here by them, and theirs alone since).
-func tookBackFrom(user asker, entries []GitEntry, newSlug string) (ours, decided bool) {
+func (wk *Wiki) tookBackFrom(user asker, entries []GitEntry, newSlug string) (ours, decided bool) {
 	for i, e := range entries {
 		if e.Author != user.Name {
 			return false, true
 		}
 		if i+1 < len(entries) && entries[i+1].Path != e.Path {
 			// This commit moved it here, from there.
-			return placeOf(strings.TrimSuffix(entries[i+1].Path, ".md")).within(placeOf(newSlug)), true
+			return wk.placeOf(strings.TrimSuffix(entries[i+1].Path, ".md")).within(wk, wk.placeOf(newSlug)), true
 		}
 	}
 	return true, false
@@ -1226,40 +1226,40 @@ func namesOr(names []string, most int, none string) string {
 
 // narrowAsk, widenAsk, narrowRefused: what a move to other readers says
 // before it is made, and what it says to who may not make it.
-func narrowAsk(narrow []string, moves map[string]string) string {
+func (wk *Wiki) narrowAsk(narrow []string, moves map[string]string) string {
 	o := narrow[0]
-	from, to := placeOf(o), placeOf(moves[o])
+	from, to := wk.placeOf(o), wk.placeOf(moves[o])
 	what := "“" + o + "”"
 	if len(narrow) > 1 {
 		what = itoa(len(narrow)) + " pages (" + o + " …)"
 	}
-	lost := losers(from, to)
+	lost := wk.losers(from, to)
 	if len(lost) == 0 {
 		// Nobody loses it today (the same people see both places), but who comes later will.
-		return what + " will be for fewer people: there " + placeWho(to) + " sees it, now " + placeWho(from) +
+		return what + " will be for fewer people: there " + wk.placeWho(to) + " sees it, now " + wk.placeWho(from) +
 			" does. Nobody who sees it now loses it; who joins later may not get it."
 	}
-	return namesOr(lost, 3, "") + " will no longer see " + what + ": there " + placeWho(to) +
+	return namesOr(lost, 3, "") + " will no longer see " + what + ": there " + wk.placeWho(to) +
 		" sees it. They keep its versions up to now in the history, and links to it on pages they see become plain text."
 }
 
-func widenAsk(wide []string, moves map[string]string) string {
+func (wk *Wiki) widenAsk(wide []string, moves map[string]string) string {
 	o := wide[0]
 	what := "“" + o + "”"
 	if len(wide) > 1 {
 		what = itoa(len(wide)) + " pages (" + o + " …)"
 	}
-	return what + " will be seen and changed by " + placeWho(placeOf(moves[o])) + ". Now " + placeWho(placeOf(o)) + " sees it."
+	return what + " will be seen and changed by " + wk.placeWho(wk.placeOf(moves[o])) + ". Now " + wk.placeWho(wk.placeOf(o)) + " sees it."
 }
 
-func narrowRefused(narrow []string, moves map[string]string) string {
+func (wk *Wiki) narrowRefused(narrow []string, moves map[string]string) string {
 	o := narrow[0]
-	from, to := placeOf(o), placeOf(moves[o])
+	from, to := wk.placeOf(o), wk.placeOf(moves[o])
 	what := "“" + moves[o] + "” is seen by fewer people than “" + o + "” is now"
 	if len(narrow) > 1 {
 		what = itoa(len(narrow)) + " of the pages would be seen by fewer people (" + o + " …)"
 	}
-	if lost := losers(from, to); len(lost) > 0 {
+	if lost := wk.losers(from, to); len(lost) > 0 {
 		what += " (" + namesOr(lost, 3, "") + " would no longer see it)"
 	}
 	return what + ". A page goes to fewer people by an admin, or by whoever shared it while nobody else has changed it. Ask an admin."
@@ -1269,7 +1269,7 @@ func narrowRefused(narrow []string, moves map[string]string) string {
 // page now at newSource and for pages that moved (moves: old → new slug).
 // Every relative link still reaches the same page or file from where the
 // page is now; wikilinks name pages, so only their targets change.
-func rebaseLinks(text, source, newSource string, moves map[string]string) string {
+func (wk *Wiki) rebaseLinks(text, source, newSource string, moves map[string]string) string {
 	text, stash := mdtext.MaskCode(text)
 	text = mdtext.WikilinkRE.ReplaceAllStringFunc(text, func(m string) string {
 		l := parseWikilink(m)
@@ -1282,7 +1282,7 @@ func rebaseLinks(text, source, newSource string, moves map[string]string) string
 			return m
 		}
 		l.page = moves[old]
-		return keepWords(l, m, placeOf(newSource)).String()
+		return wk.keepWords(l, m, wk.placeOf(newSource)).String()
 	})
 	sourceDir := posixDir(newSource)
 	text = replaceMdLinks(text, func(m mdLinkMatch) string {
@@ -1312,7 +1312,7 @@ func rebaseLinks(text, source, newSource string, moves map[string]string) string
 // the links to them at the new slugs (pages and tasks) and re-base the
 // moved pages' own links. Returns the files that changed, and what failed
 // (linkErrors): a file that can't be written doesn't stop the others.
-func rewriteMovedLinks(moves map[string]string) ([]string, error) {
+func (wk *Wiki) rewriteMovedLinks(moves map[string]string) ([]string, error) {
 	inverse := map[string]string{}
 	for o, n := range moves {
 		inverse[n] = o
@@ -1326,7 +1326,7 @@ func rewriteMovedLinks(moves map[string]string) ([]string, error) {
 			modified = append(modified, p)
 		}
 	}
-	for _, p := range iterPages() {
+	for _, p := range wk.iterPages() {
 		source := p.Slug
 		if o, ok := inverse[p.Slug]; ok {
 			source = o
@@ -1336,7 +1336,7 @@ func rewriteMovedLinks(moves map[string]string) ([]string, error) {
 			errs = append(errs, err)
 			continue
 		}
-		if n := rebaseLinks(content, source, p.Slug, moves); n != content {
+		if n := wk.rebaseLinks(content, source, p.Slug, moves); n != content {
 			if err := writeText(p.Path, n); err != nil {
 				errs = append(errs, err)
 			} else {
@@ -1344,9 +1344,9 @@ func rewriteMovedLinks(moves map[string]string) ([]string, error) {
 			}
 		}
 	}
-	changed, err := renamePageRefs(func(owner Owner, text string) string {
+	changed, err := wk.renamePageRefs(func(owner Owner, text string) string {
 		for _, o := range sortedKeys(moves) {
-			text = rewriteLinksSeenBy(text, o, moves[o], "", "", taskReaders(owner))
+			text = wk.rewriteLinksSeenBy(text, o, moves[o], "", "", wk.taskReaders(owner))
 		}
 		return text
 	})
@@ -1364,12 +1364,12 @@ type folderChoice struct{ Path, Label string }
 // their private folder and the folders of their groups, then what is in
 // them, then the wiki's folders, each A–Z. What is typed and saved is the
 // path all the same.
-func folderChoices(rq *Req) []folderChoice {
+func (wk *Wiki) folderChoices(rq *Req) []folderChoice {
 	var own, wiki []folderChoice
-	for _, f := range pageFolders(rq) {
-		p := placeOf(f + "/x")
+	for _, f := range wk.pageFolders(rq) {
+		p := wk.placeOf(f + "/x")
 		switch {
-		case f == p.folder() && (p.own(rq.who()) || p.forMembers()):
+		case f == p.folder() && (p.own(wk, rq.who()) || p.forMembers()):
 			own = append(own, folderChoice{f, folderLabel(p, f)})
 		case p.shared():
 			wiki = append(wiki, folderChoice{Path: f})
@@ -1384,10 +1384,10 @@ func folderChoices(rq *Req) []folderChoice {
 
 // pageFolders: the folders that hold pages, A–Z, for filing a note
 // (hidden pages don't name theirs in sharing mode).
-func pageFolders(rq *Req) []string {
+func (wk *Wiki) pageFolders(rq *Req) []string {
 	set := map[string]bool{}
-	for _, p := range iterPages() {
-		if hiddenPage(rq, p.Slug) {
+	for _, p := range wk.iterPages() {
+		if wk.hiddenPage(rq, p.Slug) {
 			continue
 		}
 		parts := strings.Split(p.Slug, "/")
@@ -1398,12 +1398,12 @@ func pageFolders(rq *Req) []string {
 	}
 	// The folders of the user's groups are there before a page is.
 	if rq != nil && !rq.sharing {
-		for _, p := range groupPlaces(rq.user) {
+		for _, p := range wk.groupPlaces(rq.user) {
 			set[p.folder()] = true
 		}
 	}
 	// groups/ itself is no place for a page: what is put there no one sees.
-	if settings().Users != nil {
+	if wk.settings().Users != nil {
 		delete(set, groupsFolder())
 	}
 	return sortedKeys(set)
@@ -1411,16 +1411,16 @@ func pageFolders(rq *Req) []string {
 
 // pageFromInput: the slug a page field names: a slug, /page/<slug> (an
 // #anchor dropped) or the page's name.
-func pageFromInput(raw string) string {
+func (wk *Wiki) pageFromInput(raw string) string {
 	raw = strings.TrimPrefix(strings.TrimSpace(raw), "/page/")
 	raw, _, _ = strings.Cut(raw, "#")
 	raw = strings.Trim(raw, "/")
 	if raw != "" {
-		if p := safePath(raw); p != "" && exists(p) {
+		if p := wk.safePath(raw); p != "" && exists(p) {
 			return raw
 		}
 	}
 	return mdtext.ToSlug(raw)
 }
 
-func fmtDate(t time.Time) string { return t.In(zone()).Format("2006-01-02") }
+func (wk *Wiki) fmtDate(t time.Time) string { return t.In(wk.zone()).Format("2006-01-02") }

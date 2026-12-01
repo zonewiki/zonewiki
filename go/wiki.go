@@ -1,6 +1,5 @@
 // One wiki, as a running Zonewiki has it: the type Wiki, which holds what
-// the process keeps of a wiki beside its files, and wk, the one this
-// process serves.
+// the process keeps of a wiki beside its files.
 package main
 
 import (
@@ -13,35 +12,38 @@ import (
 )
 
 // Wiki is one wiki as Zonewiki serves it: what the process keeps of it
-// beside the files in its folder (an index, a cache, a lock, a count). It
-// is made by newWiki and handed on as a pointer, never copied: its locks
-// are its own.
+// beside the files in its folder (its config and settings, an index, a
+// cache, a lock, a count). It is made by newWiki and handed on as a
+// pointer, never copied: its locks are its own.
 //
 // What a wiki keeps is a field here, not a variable at the top of a file
 // (TestTheProcessKeepsNoNewState fails for a new one): a variable is the
-// process's, so a test can't have a wiki of its own, what one test left is
-// what the next one finds, and two wikis in one process would share it. The
-// variables that are still there move here one by one, each under the name
-// it had, so that pagesMu stays pagesMu wherever it is read about.
+// process's, so a test couldn't have a wiki of its own, what one test left
+// would be what the next one finds, and two wikis in one process would
+// share it.
 //
-// How code reaches it, which holds until every function is handed its wiki
-// and the variable wk is gone:
+// How code reaches it:
 //
-//   - A field is read as wk.field. A function that is handed a wiki, as its
-//     receiver or as an argument, calls it wk: that hides the variable, so
-//     the function's lines read the same before and after, and what it
-//     reaches is the wiki it was handed.
-//   - A goroutine that goes on after the call that started it is handed its
-//     wiki (go func(wk *Wiki) { … }(wk)) and reads the variable nowhere,
-//     nor does what it calls: by the time it runs, wk may be another wiki
-//     (a test's next one), and it would write there what belongs here.
-//     What it calls is handed the wiki in turn.
-//   - wk is assigned where a wiki starts: in main, and by the tests'
-//     testWiki, which gives a test a wiki of its own and puts the one
-//     before back when the test ends, after what the test's wiki still had
-//     running has ended.
+//   - A function that reaches a wiki's state, itself or through what it
+//     calls, is a method of *Wiki, its receiver called wk: wk.canSee(…),
+//     wk.cfg.Data. It lives in the file of its area, not here.
+//   - A method of another type that reaches it takes wk *Wiki as its first
+//     parameter (p.sees(wk, user)). Where something else calls the method
+//     by its name and can't hand it one (a template, the markdown library,
+//     encoding/json), the value keeps its wiki in a field, set where the
+//     value is made (apiTask, shownMention, the markdown renderer for the
+//     length of a render).
+//   - No variable of the server's holds a wiki: main makes the one the
+//     process serves, and a command works on that one. So a goroutine or a
+//     timer has the wiki that started it, whatever else is served by the
+//     time it runs.
+//   - The tests have a variable wk (wiki_test.go), the wiki a test works
+//     on: testWiki gives a test one of its own and puts the one before back
+//     when the test ends, after what the test's wiki still had running has
+//     ended.
 //   - A field's zero value is ready to use where that can be; what has to
-//     be made (a map, a sync.Cond on a field's lock) is made in newWiki.
+//     be made (a map, a sync.Cond on a field's lock, the task store) is
+//     made in newWiki.
 type Wiki struct {
 	// semantic is the index ZONE_SEMANTIC_SEARCH turns on, nil when it is
 	// off: then search is by keywords only and pages have no Related
@@ -469,7 +471,7 @@ type Wiki struct {
 
 // newWiki: a wiki that keeps nothing yet.
 func newWiki() *Wiki {
-	w := &Wiki{
+	wk := &Wiki{
 		drafts:       map[string]string{},
 		givenBases:   &baseList{texts: map[string]string{}},
 		writtenBases: &baseList{texts: map[string]string{}},
@@ -480,32 +482,22 @@ func newWiki() *Wiki {
 		chunkIndexCache:  indexCache{file: "sections.idx"},
 		writeIndexFiles:  true,
 	}
-	w.uploadTickets.byHash = map[string]uploadTicket{}
-	w.pageChanges.pages = map[string]changeFacts{}
+	wk.uploadTickets.byHash = map[string]uploadTicket{}
+	wk.pageChanges.pages = map[string]changeFacts{}
 
-	w.loginThrottle, w.mcpThrottle = newThrottle(), newThrottle()
-	w.forwarders.seen = map[netip.Addr]bool{}
-	w.refusedHosts.seen = map[string]bool{}
-	w.signupsByClient, w.signupsInAll = newHourlyCap(signupsPerClient), newHourlyCap(signupsPerHour)
-	w.linksMade = newHourlyCap(linksPerHour)
-	w.welcomeThrottle = newThrottle()
-	w.authCodes.byHash = map[string]authCode{}
-	w.digestKick = make(chan struct{}, 1)
+	wk.loginThrottle, wk.mcpThrottle = newThrottle(), newThrottle()
+	wk.forwarders.seen = map[netip.Addr]bool{}
+	wk.refusedHosts.seen = map[string]bool{}
+	wk.signupsByClient, wk.signupsInAll = newHourlyCap(signupsPerClient), newHourlyCap(signupsPerHour)
+	wk.linksMade = newHourlyCap(linksPerHour)
+	wk.welcomeThrottle = newThrottle()
+	wk.authCodes.byHash = map[string]authCode{}
+	wk.digestKick = make(chan struct{}, 1)
 
-	w.taskFiles = newTaskStore()
-	w.brought.by = map[string]string{}
-	w.countsKept.of = map[string]*userCounts{}
+	wk.taskFiles = wk.newTaskStore()
+	wk.brought.by = map[string]string{}
+	wk.countsKept.of = map[string]*userCounts{}
 
-	w.flightDone = sync.NewCond(&w.flightMu)
-	return w
+	wk.flightDone = sync.NewCond(&wk.flightMu)
+	return wk
 }
-
-// wk is the wiki this process serves: the one way to a wiki's state for
-// code that isn't handed its wiki yet (Wiki says how that is to change).
-// It is there from the start, so that a command that serves nothing
-// (zonewiki user, zonewiki export) finds one too. It is assigned in init,
-// not in its declaration: the task store's hooks read wk, and Go doesn't
-// let a variable's initializer reach the variable itself.
-var wk *Wiki
-
-func init() { wk = newWiki() }

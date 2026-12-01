@@ -21,19 +21,19 @@ import (
 // of the wiki's years, so it is done when something may need it, not at
 // every start: when the task files are as a start left them (tasksChecked)
 // only what a month's end leaves to file is done (taskFiles.Unfiled).
-func setUpTasks() {
-	checked := tasksChecked()
+func (wk *Wiki) setUpTasks() {
+	checked := wk.tasksChecked()
 	if !checked || wk.taskFiles.Unfiled() {
 		wk.taskFiles.ArchiveOldClosed()
 	}
 	ok := true
 	if !checked {
-		if err := fileInGeneral(); err != nil {
+		if err := wk.fileInGeneral(); err != nil {
 			ok = false
 			logf("The shared tasks without a list couldn't be given the list #%s (the next start tries again): %v", generalListName, err)
 		}
 	}
-	markTasksChecked(ok)
+	wk.markTasksChecked(ok)
 }
 
 // fileInGeneral: with users a shared task is always in a list. One in none
@@ -41,8 +41,8 @@ func setUpTasks() {
 // the shared list "general", made for it and pinned for the wiki, and is
 // filed in its folder, in one commit by Zonewiki. A task file that can't be
 // read stops it before anything is written.
-func fileInGeneral() error {
-	if settings().Users == nil {
+func (wk *Wiki) fileInGeneral() error {
+	if wk.settings().Users == nil {
 		return nil
 	}
 	wk.taskFiles.Lock()
@@ -97,28 +97,28 @@ func fileInGeneral() error {
 	}
 	written = append(written, wk.taskFiles.FileByListLocked([]Owner{taskmodel.SharedOwner})...)
 	logf("lists: %d shared tasks without a list are in #%s", moved, generalListName)
-	return commitLists(asker{}, "Put the shared tasks without a list in #"+generalListName, written)
+	return wk.commitLists(asker{}, "Put the shared tasks without a list in #"+generalListName, written)
 }
 
 // tasksCheckedPath: the mark that the task files are as a start of this
 // Zonewiki leaves them, in Zonewiki's folder of the wiki (out of git).
-func tasksCheckedPath() string { return statePath("tasks-checked") }
+func (wk *Wiki) tasksCheckedPath() string { return wk.statePath("tasks-checked") }
 
 // tasksCheckedMark: what the mark says: the layout a start leaves (2: each
 // list's tasks in its folder), whether the wiki has users (with users a
 // shared task is always in a list, which a start sees to), and the commit
 // the repository was at.
-func tasksCheckedMark(head string) string {
-	return "2 users=" + strconv.FormatBool(settings().Users != nil) + " head=" + head + "\n"
+func (wk *Wiki) tasksCheckedMark(head string) string {
+	return "2 users=" + strconv.FormatBool(wk.settings().Users != nil) + " head=" + head + "\n"
 }
 
 // taskDirs: the folders of the task files, as git names them: the wiki's
 // and each user's that is there.
-func taskDirs() []string {
+func (wk *Wiki) taskDirs() []string {
 	var dirs []string
 	for _, o := range wk.taskFiles.EveryOwner() {
 		if dir := wk.taskFiles.Dir(o); isDir(dir) {
-			if rel, ok := wikiRel(dir); ok {
+			if rel, ok := wk.wikiRel(dir); ok {
 				dirs = append(dirs, rel)
 			}
 		}
@@ -137,25 +137,25 @@ func taskDirs() []string {
 // commit after the mark's touches one (a commit by hand, one pulled from
 // elsewhere). Without git, or without the mark, they are read. What a
 // month's end leaves to file is seen without that (taskFiles.Unfiled).
-func tasksChecked() bool {
-	mark, err := os.ReadFile(tasksCheckedPath())
+func (wk *Wiki) tasksChecked() bool {
+	mark, err := os.ReadFile(wk.tasksCheckedPath())
 	if err != nil || !wk.cfg.GitEnabled || !isDir(filepath.Join(wk.cfg.Data, ".git")) {
 		return false
 	}
-	head, found := strings.CutPrefix(strings.TrimSpace(string(mark)), strings.TrimSpace(tasksCheckedMark("")))
+	head, found := strings.CutPrefix(strings.TrimSpace(string(mark)), strings.TrimSpace(wk.tasksCheckedMark("")))
 	if !found || !shaRE.MatchString(head) {
 		return false
 	}
-	dirs := taskDirs()
+	dirs := wk.taskDirs()
 	if len(dirs) == 0 {
 		return true
 	}
-	r := runGit(append([]string{"status", "--porcelain", "--untracked-files=all", "--"}, dirs...)...)
+	r := wk.runGit(append([]string{"status", "--porcelain", "--untracked-files=all", "--"}, dirs...)...)
 	if r.Code != 0 || strings.TrimSpace(r.Stdout) != "" {
 		return false
 	}
 	// (An error: the mark's commit is no longer there.)
-	r = runGit(append([]string{"log", "--format=%H", head + "..HEAD", "--"}, dirs...)...)
+	r = wk.runGit(append([]string{"log", "--format=%H", head + "..HEAD", "--"}, dirs...)...)
 	return r.Code == 0 && strings.TrimSpace(r.Stdout) == ""
 }
 
@@ -169,7 +169,7 @@ var taskMarkDelay = 3 * time.Second
 // to Zonewiki's commit, not to wherever the repository is by then, so a commit
 // by someone else after it is still seen. A Zonewiki that stops before that
 // reads them all once at its next start.
-func noteTaskCommit(changed []string, sha string) {
+func (wk *Wiki) noteTaskCommit(changed []string, sha string) {
 	touches := false
 	for _, f := range changed {
 		touches = touches || f == taskfiles.DirName || strings.HasPrefix(f, taskfiles.DirName+"/") ||
@@ -186,18 +186,15 @@ func noteTaskCommit(changed []string, sha string) {
 	}
 	wk.tasksSetUp.commit = sha
 	if wk.tasksSetUp.timer == nil {
-		// The timer's function runs after this returns, by when wk may be
-		// another wiki (a test's next one): it moves this wiki's mark, and
-		// only while the wiki served is still this one, as writeTasksMark
-		// writes into the folder of the wiki served (statePath).
-		wk := wk
+		// The mark is written under the lock: once whoever ends the wiki
+		// (a test, when its folder goes) has taken the lock and said that
+		// no task files are set up any more, nothing is written there.
 		wk.tasksSetUp.timer = time.AfterFunc(taskMarkDelay, func() {
 			wk.tasksSetUp.Lock()
+			defer wk.tasksSetUp.Unlock()
 			wk.tasksSetUp.timer = nil
-			sha, same := wk.tasksSetUp.commit, wk.tasksSetUp.wiki == wiki && statePath() == stateDirIn(wiki)
-			wk.tasksSetUp.Unlock()
-			if same {
-				writeTasksMark(sha)
+			if wk.tasksSetUp.wiki == wiki {
+				wk.writeTasksMark(wk.tasksSetUp.commit)
 			}
 		})
 	}
@@ -206,9 +203,9 @@ func noteTaskCommit(changed []string, sha string) {
 // markTasksChecked notes that this start left the task files as it leaves
 // them (tasksChecked), at the commit the repository is at; not when it
 // couldn't (ok false): the next start reads them again.
-func markTasksChecked(ok bool) {
+func (wk *Wiki) markTasksChecked(ok bool) {
 	if !ok {
-		_ = os.Remove(tasksCheckedPath())
+		_ = os.Remove(wk.tasksCheckedPath())
 		return
 	}
 	wk.tasksSetUp.Lock()
@@ -216,12 +213,12 @@ func markTasksChecked(ok bool) {
 	wk.tasksSetUp.Unlock()
 	head := ""
 	if wk.cfg.GitEnabled {
-		head = strings.TrimSpace(runGit("rev-parse", "HEAD").Stdout)
+		head = strings.TrimSpace(wk.runGit("rev-parse", "HEAD").Stdout)
 	}
-	writeTasksMark(head)
+	wk.writeTasksMark(head)
 }
 
-func writeTasksMark(commit string) {
-	_ = os.MkdirAll(filepath.Dir(tasksCheckedPath()), 0o777)
-	_ = os.WriteFile(tasksCheckedPath(), []byte(tasksCheckedMark(commit)), 0o666)
+func (wk *Wiki) writeTasksMark(commit string) {
+	_ = os.MkdirAll(filepath.Dir(wk.tasksCheckedPath()), 0o777)
+	_ = os.WriteFile(wk.tasksCheckedPath(), []byte(wk.tasksCheckedMark(commit)), 0o666)
 }

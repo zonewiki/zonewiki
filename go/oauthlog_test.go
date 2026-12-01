@@ -36,7 +36,7 @@ func TestOAuthLogNamesNoSecret(t *testing.T) {
 	configWiki(t, "oauth-log = yes\n")
 	lines := logged(t)
 	var bodies []string
-	h := oauthLog(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	h := wk.oauthLog(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body) // the route gets the whole body
 		bodies = append(bodies, string(b))
 		switch r.URL.Path {
@@ -150,12 +150,12 @@ func TestOAuthLogNamesNoSecret(t *testing.T) {
 func TestOAuthLogIsOffAndNarrow(t *testing.T) {
 	configWiki(t, "")
 	lines := logged(t)
-	h := oauthLog(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	h := wk.oauthLog(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
 	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("POST", "/oauth/token", strings.NewReader("code=x")))
 	if len(*lines) != 0 {
 		t.Errorf("off, but %v", *lines)
 	}
-	settings().OAuthLog = true
+	wk.settings().OAuthLog = true
 	for path, want := range map[string]bool{
 		"/mcp": true, "/oauth/register": true, "/.well-known/oauth-authorization-server/mcp": true, "/token": true,
 		"/login?next=%2Foauth%2Fauthorize%3Fx%3D1": true, "/login": false, "/login?next=%2Fpage%2Fx": false,

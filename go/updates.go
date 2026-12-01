@@ -17,12 +17,12 @@ import (
 // updatesHref: where Updates is.
 const updatesHref = "/updates"
 
-func updatesRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("GET /updates", updatesPage)
-	mux.HandleFunc("POST /updates/read", updatesReadRoute)
-	mux.HandleFunc("POST /updates/unread", updatesUnreadRoute)
-	mux.HandleFunc("GET /api/mentionable", mentionableRoute)
-	mux.HandleFunc("POST /tell/{slug...}", tellRoute)
+func (wk *Wiki) updatesRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /updates", wk.updatesPage)
+	mux.HandleFunc("POST /updates/read", wk.updatesReadRoute)
+	mux.HandleFunc("POST /updates/unread", wk.updatesUnreadRoute)
+	mux.HandleFunc("GET /api/mentionable", wk.mentionableRoute)
+	mux.HandleFunc("POST /tell/{slug...}", wk.tellRoute)
 }
 
 // updatesView: the page (updates.html).
@@ -52,11 +52,11 @@ func (v *updatesView) Any() bool { return v.Unread || v.TaskNews > 0 }
 
 // updatesCount: how many things are new for the request's user: what the
 // top bar's bell says, and Updates shows.
-func (rq *Req) updatesCount() int {
-	if !rq.hasUpdates() {
+func (rq *Req) updatesCount(wk *Wiki) int {
+	if !rq.hasUpdates(wk) {
 		return 0
 	}
-	return rq.taskCounts().New + len(mentionsFor(wk, rq.who())) + rq.watchCount()
+	return rq.taskCounts(wk).New + len(wk.mentionsFor(rq.who())) + rq.watchCount(wk)
 }
 
 // updatesReadRoute: POST /updates/read: the mentions on the pages named
@@ -65,19 +65,19 @@ func (rq *Req) updatesCount() int {
 // every mention and every watched page's news: Mark all read (the tasks'
 // news the task app reads itself). The user's own, and nothing of the
 // wiki: no commit. What was read is kept for a day, for /updates/unread.
-func updatesReadRoute(w http.ResponseWriter, r *http.Request) {
+func (wk *Wiki) updatesReadRoute(w http.ResponseWriter, r *http.Request) {
 	rq := newReq(r)
-	if !rq.hasUpdates() || r.ParseForm() != nil {
+	if !rq.hasUpdates(wk) || r.ParseForm() != nil {
 		http.NotFound(w, r)
 		return
 	}
 	mentions, watched := r.PostForm["mention"], r.PostForm["watched"]
 	all := len(mentions)+len(watched) == 0
 	if all || len(mentions) > 0 {
-		markMentionsRead(rq.who().Name, mentions...)
+		wk.markMentionsRead(rq.who().Name, mentions...)
 	}
 	if all || len(watched) > 0 {
-		readWatched(rq, watched...)
+		wk.readWatched(rq, watched...)
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -86,14 +86,14 @@ func updatesReadRoute(w http.ResponseWriter, r *http.Request) {
 // watched pages' news (watched) that the user marked read on Updates are
 // unread again: Mark unread on a row, and Undo after Mark all read. Only
 // what /updates/read took, within a day; anything else is left as it is.
-func updatesUnreadRoute(w http.ResponseWriter, r *http.Request) {
+func (wk *Wiki) updatesUnreadRoute(w http.ResponseWriter, r *http.Request) {
 	rq := newReq(r)
-	if !rq.hasUpdates() || r.ParseForm() != nil {
+	if !rq.hasUpdates(wk) || r.ParseForm() != nil {
 		http.NotFound(w, r)
 		return
 	}
-	unreadMentions(rq.who().Name, r.PostForm["mention"]...)
-	unreadWatched(rq, r.PostForm["watched"]...)
+	wk.unreadMentions(rq.who().Name, r.PostForm["mention"]...)
+	wk.unreadWatched(rq, r.PostForm["watched"]...)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -102,17 +102,17 @@ func updatesUnreadRoute(w http.ResponseWriter, r *http.Request) {
 // With rows=1 only the page's own rows (the mentions and the watched
 // pages, the template updates_rows): what an open page asks for when the
 // bell's number says they changed (js/updates.js).
-func updatesPage(w http.ResponseWriter, r *http.Request) {
+func (wk *Wiki) updatesPage(w http.ResponseWriter, r *http.Request) {
 	rq := newReq(r)
-	if !rq.hasUpdates() {
+	if !rq.hasUpdates(wk) {
 		http.Redirect(w, r, "/", http.StatusFound)
 		return
 	}
 	v := &updatesView{
-		Mentions: mentionsShown(rq.who()),
-		Watches:  mayWatch(rq.who()) && wk.cfg.GitEnabled,
+		Mentions: wk.mentionsShown(rq.who()),
+		Watches:  wk.mayWatch(rq.who()) && wk.cfg.GitEnabled,
 	}
-	v.Watched, v.WatchedMore = watchedShown(rq)
+	v.Watched, v.WatchedMore = wk.watchedShown(rq)
 	v.Unread = len(v.Mentions)+len(v.Watched) > 0
 	if r.URL.Query().Get("rows") != "" {
 		var b bytes.Buffer
@@ -126,10 +126,10 @@ func updatesPage(w http.ResponseWriter, r *http.Request) {
 		w.Write(b.Bytes())
 		return
 	}
-	v.TaskNews = rq.taskCounts().New
-	v.TasksHTML = htmlOf(buildTasksEmbed(rq, updatesParams, 0, false, "", tasksInitial(rq, updatesScope)))
-	v.BreadcrumbHTML = breadcrumb(rq, []crumb{{"Updates", ""}}, updatesHref, true, "Updates", "")
-	page(w, rq, http.StatusOK, "updates.html", "Updates", shell{}, v)
+	v.TaskNews = rq.taskCounts(wk).New
+	v.TasksHTML = htmlOf(wk.buildTasksEmbed(rq, updatesParams, 0, false, "", wk.tasksInitial(rq, updatesScope)))
+	v.BreadcrumbHTML = wk.breadcrumb(rq, []crumb{{"Updates", ""}}, updatesHref, true, "Updates", "")
+	wk.page(w, rq, http.StatusOK, "updates.html", "Updates", shell{}, v)
 }
 
 // mentionableRoute: GET /api/mentionable?page=<slug>: the users a text on
@@ -137,11 +137,11 @@ func updatesPage(w http.ResponseWriter, r *http.Request) {
 // for the editor's completion: who reads the page, without who asks; with
 // no page (a task's text) who a task can be given to. No names in sharing
 // mode, for a page the asker doesn't see, without users or for a visitor.
-func mentionableRoute(w http.ResponseWriter, r *http.Request) {
+func (wk *Wiki) mentionableRoute(w http.ResponseWriter, r *http.Request) {
 	slug := r.URL.Query().Get("page")
 	names := []string{}
-	if !sharingOn(r) && (slug == "" || safePath(slug) != "") {
-		names = append(names, mentionableOn(userOf(r), slug, false)...)
+	if !sharingOn(r) && (slug == "" || wk.safePath(slug) != "") {
+		names = append(names, wk.mentionableOn(userOf(r), slug, false)...)
 	}
 	writeJSON(w, http.StatusOK, M{"names": names})
 }

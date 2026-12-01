@@ -28,14 +28,14 @@ import (
 	"zonewiki/internal/taskmodel"
 )
 
-func groupsRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("GET /groups", groupsRoute)
-	mux.HandleFunc("POST /groups", newGroupRoute)
-	mux.HandleFunc("POST /groups/includes", adminOnly(groupIncludesRoute))
-	mux.HandleFunc("POST /groups/{group}/people", groupPeopleRoute)
-	mux.HandleFunc("POST /groups/{group}/rename", writesPages(groupRenameRoute))
-	mux.HandleFunc("POST /groups/{group}/leave", groupLeaveRoute)
-	mux.HandleFunc("POST /groups/{group}/remove", writesPages(groupRemoveRoute))
+func (wk *Wiki) groupsRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /groups", wk.groupsRoute)
+	mux.HandleFunc("POST /groups", wk.newGroupRoute)
+	mux.HandleFunc("POST /groups/includes", wk.adminOnly(wk.groupIncludesRoute))
+	mux.HandleFunc("POST /groups/{group}/people", wk.groupPeopleRoute)
+	mux.HandleFunc("POST /groups/{group}/rename", wk.writesPages(wk.groupRenameRoute))
+	mux.HandleFunc("POST /groups/{group}/leave", wk.groupLeaveRoute)
+	mux.HandleFunc("POST /groups/{group}/remove", wk.writesPages(wk.groupRemoveRoute))
 }
 
 // namedMost: up to how many people a group is said by their names; a
@@ -96,20 +96,20 @@ type groupVia struct {
 // they own, each with who is in it; for who manages one the fields that set
 // its people, its owners and its name, and for who may write the form that
 // makes one. 404 without users (and for a visitor, who is no user).
-func groupsRoute(w http.ResponseWriter, r *http.Request) {
-	if u := latestSettings().Users[userOf(r).Name]; u == nil || u.Disabled {
+func (wk *Wiki) groupsRoute(w http.ResponseWriter, r *http.Request) {
+	if u := wk.latestSettings().Users[userOf(r).Name]; u == nil || u.Disabled {
 		http.NotFound(w, r)
 		return
 	}
 	q := r.URL.Query()
-	done := groupsDone(userOf(r), q.Get("done"), q.Get("group"), q.Get("left"))
-	if g := q.Get("group"); q.Get("done") == "left" && groupNameRE.MatchString(g) && !latestSettings().memberOf(userOf(r).Name, g) {
+	done := wk.groupsDone(userOf(r), q.Get("done"), q.Get("group"), q.Get("left"))
+	if g := q.Get("group"); q.Get("done") == "left" && groupNameRE.MatchString(g) && !wk.latestSettings().memberOf(userOf(r).Name, g) {
 		done = "You are no longer in " + g + ": what is for @" + g + " you no longer see. Its owners can put you back."
 	}
 	if q.Get("done") == "removed" {
-		done = groupRemoved(q.Get("group"), q.Get("folder"), q.Get("pages"))
+		done = wk.groupRemoved(q.Get("group"), q.Get("folder"), q.Get("pages"))
 	}
-	showGroups(w, r, http.StatusOK, done, "", "", "")
+	wk.showGroups(w, r, http.StatusOK, done, "", "", "")
 }
 
 // groupsDone: what the change before did, from a fixed set and names that
@@ -117,8 +117,8 @@ func groupsRoute(w http.ResponseWriter, r *http.Request) {
 // and only to who the Groups page shows the group's people anyway: who is
 // in it, its owners and an admin. To anyone else the link says nothing,
 // not even that there is such a group.
-func groupsDone(user asker, done, group, left string) string {
-	s := latestSettings()
+func (wk *Wiki) groupsDone(user asker, done, group, left string) string {
+	s := wk.latestSettings()
 	if !s.isAdmin(user.Name) && !s.ownerOf(user.Name, group) && !s.memberOf(user.Name, group) {
 		return ""
 	}
@@ -148,12 +148,12 @@ func groupsDone(user asker, done, group, left string) string {
 }
 
 // showGroups renders /groups, with what was done or refused.
-func showGroups(w http.ResponseWriter, r *http.Request, status int, done, refused, newName, newPeople string) {
-	s, user := latestSettings(), userOf(r)
+func (wk *Wiki) showGroups(w http.ResponseWriter, r *http.Request, status int, done, refused, newName, newPeople string) {
+	s, user := wk.latestSettings(), userOf(r)
 	rq := newReq(r)
-	admin := s.isAdmin(user.Name) && !user.ReadOnly && !s.isViewer(user.Name)
-	v := &groupsView{BreadcrumbHTML: breadcrumb(rq, []crumb{{"Groups", ""}}, "/groups", true, "Groups", ""),
-		MayMake: mayMakeGroup(s, user), Admin: admin, Done: done, Error: refused, NewName: newName, NewPeople: newPeople}
+	admin := s.isAdmin(user.Name) && !user.ReadOnly && !s.isViewer(wk, user.Name)
+	v := &groupsView{BreadcrumbHTML: wk.breadcrumb(rq, []crumb{{"Groups", ""}}, "/groups", true, "Groups", ""),
+		MayMake: wk.mayMakeGroup(s, user), Admin: admin, Done: done, Error: refused, NewName: newName, NewPeople: newPeople}
 	mine := slices.Clone(s.groupsOf(user.Name))
 	for _, g := range sortedKeys(s.Owners) {
 		if s.ownerOf(user.Name, g) && !slices.Contains(mine, g) {
@@ -161,7 +161,7 @@ func showGroups(w http.ResponseWriter, r *http.Request, status int, done, refuse
 		}
 	}
 	slices.Sort(mine)
-	v.Groups = groupLinks(rq, s, user, mine)
+	v.Groups = wk.groupLinks(rq, s, user, mine)
 	if admin {
 		var others []string
 		for _, g := range knownGroups(s) {
@@ -169,9 +169,9 @@ func showGroups(w http.ResponseWriter, r *http.Request, status int, done, refuse
 				others = append(others, g)
 			}
 		}
-		v.Others = groupLinks(rq, s, user, others)
+		v.Others = wk.groupLinks(rq, s, user, others)
 		v.AllGroups = knownGroups(s)
-		v.Stray = strayGroups()
+		v.Stray = wk.strayGroups()
 	}
 	if v.MayMake {
 		for _, name := range sortedKeys(s.Users) {
@@ -180,17 +180,17 @@ func showGroups(w http.ResponseWriter, r *http.Request, status int, done, refuse
 			}
 		}
 	}
-	page(w, rq, status, "groups.html", "Groups", shell{settings: "groups"}, v)
+	wk.page(w, rq, status, "groups.html", "Groups", shell{settings: "groups"}, v)
 }
 
 // groupLinks: the groups named, as /groups lists them for user.
-func groupLinks(rq *Req, s *Settings, user asker, groups []string) []groupLink {
+func (wk *Wiki) groupLinks(rq *Req, s *Settings, user asker, groups []string) []groupLink {
 	var out []groupLink
 	for _, g := range groups {
 		who := s.groupMembers(g)
 		link := groupLink{Name: g, Count: len(who), Includes: s.Includes[g], Owners: s.Owners[g],
 			Folder: isDir(filepath.Join(wk.cfg.Data, groupFolder(g))),
-			Member: s.memberOf(user.Name, g), Manages: s.managesGroup(user.Name, g), Leaves: mayLeave(s, user, g)}
+			Member: s.memberOf(user.Name, g), Manages: s.managesGroup(wk, user.Name, g), Leaves: wk.mayLeave(s, user, g)}
 		for _, name := range who {
 			if slices.Contains(s.Users[name].Groups, g) {
 				link.Direct = append(link.Direct, name)
@@ -205,10 +205,10 @@ func groupLinks(rq *Req, s *Settings, user asker, groups []string) []groupLink {
 			link.Direct, link.Counted = nil, true
 		}
 		if link.Member {
-			link.Pages = len(pagesIn(rq, groupFolder(g)))
+			link.Pages = len(wk.pagesIn(rq, groupFolder(g)))
 		}
 		if link.Manages {
-			if err := groupKept(s, user, g); err != nil {
+			if err := wk.groupKept(s, user, g); err != nil {
 				link.KeptBy = err.Error()
 			}
 			link.PeopleText, link.OwnersText = strings.Join(s.directMembers(g), ", "), strings.Join(s.Owners[g], ", ")
@@ -241,9 +241,9 @@ func knownGroups(s *Settings) []string {
 // strayGroupNames: the groups whose folder in groups/ no one sees, by the
 // folder's name: an admin puts someone in one of them, and the folder is
 // that group's again.
-func strayGroupNames() []string {
+func (wk *Wiki) strayGroupNames() []string {
 	var out []string
-	for _, p := range strayGroups() {
+	for _, p := range wk.strayGroups() {
 		if g := strings.ToLower(path.Base(p)); groupNameRE.MatchString(g) && isDir(filepath.Join(wk.cfg.Data, p)) {
 			out = append(out, g)
 		}
@@ -268,7 +268,7 @@ func groupsNamed(text string, known []string) ([]string, error) {
 
 // refuseGroups: the change wasn't made; /groups again, saying why (a
 // refusal's own status, 409 for anything else).
-func refuseGroups(w http.ResponseWriter, r *http.Request, err error, newName, newPeople string) {
+func (wk *Wiki) refuseGroups(w http.ResponseWriter, r *http.Request, err error, newName, newPeople string) {
 	status := http.StatusConflict
 	if ref, ok := refusalOf(err); ok {
 		if ref.kind == refusedNotFound {
@@ -277,14 +277,14 @@ func refuseGroups(w http.ResponseWriter, r *http.Request, err error, newName, ne
 		}
 		status = ref.kind.status()
 	}
-	showGroups(w, r, status, "", err.Error(), newName, newPeople)
+	wk.showGroups(w, r, status, "", err.Error(), newName, newPeople)
 }
 
 // mayMakeGroup: user may make a group: a user who may write (no viewer,
 // not disabled).
-func mayMakeGroup(s *Settings, user asker) bool {
+func (wk *Wiki) mayMakeGroup(s *Settings, user asker) bool {
 	u := s.Users[user.Name]
-	return u != nil && !u.Disabled && !user.ReadOnly && !s.isViewer(user.Name)
+	return u != nil && !u.Disabled && !user.ReadOnly && !s.isViewer(wk, user.Name)
 }
 
 // groupNameTaken: something goes by the group name already, so a new group
@@ -303,8 +303,8 @@ func mayMakeGroup(s *Settings, user asker) bool {
 // (as: the group being renamed, whose was names it), which takes its own
 // name back, and which alone does: a name in any group's was is taken for
 // every other.
-func groupNameTaken(s *Settings, name, as string) bool {
-	if groupNameUsed(s, name) {
+func (wk *Wiki) groupNameTaken(s *Settings, name, as string) bool {
+	if wk.groupNameUsed(s, name) {
 		return true
 	}
 	// A name another group went by is that group's to take back, with its
@@ -321,11 +321,11 @@ func groupNameTaken(s *Settings, name, as string) bool {
 	if as != "" && slices.Contains(s.Was[as], name) {
 		return false
 	}
-	return folderHasHistory(groupFolder(name))
+	return wk.folderHasHistory(groupFolder(name))
 }
 
 // groupNameUsed: something goes by the name now (groupNameTaken).
-func groupNameUsed(s *Settings, name string) bool {
+func (wk *Wiki) groupNameUsed(s *Settings, name string) bool {
 	if s.isGroup(name) {
 		return true
 	}
@@ -391,9 +391,9 @@ func setMembers(f *settingsfile.File, s *Settings, group string, members []strin
 // makeGroupOp makes the group name for user, who is in it and its owner,
 // with the people named (users of the wiki). Refused for who may not write,
 // and for a name that is taken (groupNameTaken).
-func makeGroupOp(user asker, nameText, people string) (string, error) {
-	s := latestSettings()
-	if !mayMakeGroup(s, user) {
+func (wk *Wiki) makeGroupOp(user asker, nameText, people string) (string, error) {
+	s := wk.latestSettings()
+	if !wk.mayMakeGroup(s, user) {
 		return "", errReadOnly
 	}
 	name, err := oneGroupName(nameText)
@@ -407,11 +407,11 @@ func makeGroupOp(user asker, nameText, people string) (string, error) {
 	if !slices.Contains(members, user.Name) {
 		members = append(members, user.Name)
 	}
-	return name, changeSettings(user.Name, func(f *settingsfile.File) error {
+	return name, wk.changeSettings(user.Name, func(f *settingsfile.File) error {
 		// Judged on the file as it is read for the change, not as it was a
 		// moment ago: two who make the same group don't both get it.
 		now := settingsOf(f.Text())
-		if groupNameTaken(now, name, "") {
+		if wk.groupNameTaken(now, name, "") {
 			return refuseAs(refusedExists, groupTakenMsg(name))
 		}
 		for _, m := range members {
@@ -430,9 +430,9 @@ func makeGroupOp(user asker, nameText, people string) (string, error) {
 // Who is in it by way of a group it includes is not this field's. A group
 // keeps an owner unless an admin takes the last out (it is an admin's
 // then, as a group made on the host). Returns who is no longer in it.
-func groupPeopleOp(user asker, group, people, owners string) (left []string, err error) {
-	before := latestSettings()
-	if !groupNameRE.MatchString(group) || !slices.Contains(knownGroups(before), group) || !before.managesGroup(user.Name, group) {
+func (wk *Wiki) groupPeopleOp(user asker, group, people, owners string) (left []string, err error) {
+	before := wk.latestSettings()
+	if !groupNameRE.MatchString(group) || !slices.Contains(knownGroups(before), group) || !before.managesGroup(wk, user.Name, group) {
 		return nil, errNotFound
 	}
 	members, err := usersNamed(before, people)
@@ -446,9 +446,9 @@ func groupPeopleOp(user asker, group, people, owners string) (left []string, err
 	if len(own) == 0 && !before.isAdmin(user.Name) {
 		return nil, refuse("A group keeps an owner: name who takes it over before you take yourself out.")
 	}
-	err = changeSettings(user.Name, func(f *settingsfile.File) error {
+	err = wk.changeSettings(user.Name, func(f *settingsfile.File) error {
 		now := settingsOf(f.Text())
-		if !now.managesGroup(user.Name, group) {
+		if !now.managesGroup(wk, user.Name, group) {
 			return errNotFound
 		}
 		setMembers(f, now, group, members)
@@ -458,7 +458,7 @@ func groupPeopleOp(user asker, group, people, owners string) (left []string, err
 	if err != nil {
 		return nil, err
 	}
-	return leftGroup(before, latestSettings(), group), nil
+	return leftGroup(before, wk.latestSettings(), group), nil
 }
 
 // mayLeave: user may take themselves out of group: its name is on them
@@ -466,22 +466,22 @@ func groupPeopleOp(user asker, group, people, owners string) (left []string, err
 // owners (a group without is an admin's, and who is in it is the admin's
 // to say), and they don't manage it (who does has Manage…, where a group
 // keeps an owner). A viewer changes nothing.
-func mayLeave(s *Settings, user asker, group string) bool {
+func (wk *Wiki) mayLeave(s *Settings, user asker, group string) bool {
 	u := s.Users[user.Name]
-	return u != nil && !u.Disabled && !user.ReadOnly && !s.isViewer(user.Name) && slices.Contains(u.Groups, group) &&
-		len(s.Owners[group]) > 0 && !s.managesGroup(user.Name, group)
+	return u != nil && !u.Disabled && !user.ReadOnly && !s.isViewer(wk, user.Name) && slices.Contains(u.Groups, group) &&
+		len(s.Owners[group]) > 0 && !s.managesGroup(wk, user.Name, group)
 }
 
 // leaveGroupOp takes user out of group, for themselves: the group's name
 // goes from their groups, and with it what is the group's from their sight
 // (to fewer, and only for the one who asks). Its owners put them back.
-func leaveGroupOp(user asker, group string) error {
-	if !groupNameRE.MatchString(group) || !mayLeave(latestSettings(), user, group) {
+func (wk *Wiki) leaveGroupOp(user asker, group string) error {
+	if !groupNameRE.MatchString(group) || !wk.mayLeave(wk.latestSettings(), user, group) {
 		return errNotFound
 	}
-	return changeSettings(user.Name, func(f *settingsfile.File) error {
+	return wk.changeSettings(user.Name, func(f *settingsfile.File) error {
 		now := settingsOf(f.Text())
-		if !mayLeave(now, user, group) {
+		if !wk.mayLeave(now, user, group) {
 			return errNotFound
 		}
 		setGroups(f, user.Name, slices.DeleteFunc(slices.Clone(now.Users[user.Name].Groups), func(g string) bool { return g == group }))
@@ -532,9 +532,9 @@ func renameGroupInFile(f *settingsfile.File, s *Settings, old, name string) {
 // one that is made but for its commit counts as made, and the rename goes
 // on to the settings: it returns the new name with that error, and the
 // change is in the Uncommitted list. The caller holds pagesMu.
-func renameGroupOp(user asker, old, nameText string) (string, error) {
-	s := latestSettings()
-	if !groupNameRE.MatchString(old) || !slices.Contains(knownGroups(s), old) || !s.managesGroup(user.Name, old) {
+func (wk *Wiki) renameGroupOp(user asker, old, nameText string) (string, error) {
+	s := wk.latestSettings()
+	if !groupNameRE.MatchString(old) || !slices.Contains(knownGroups(s), old) || !s.managesGroup(wk, user.Name, old) {
 		return "", errNotFound
 	}
 	name, err := oneGroupName(nameText)
@@ -544,14 +544,14 @@ func renameGroupOp(user asker, old, nameText string) (string, error) {
 	if name == old {
 		return "", refuseAs(refusedUnchanged, "The group is called "+old+" already.")
 	}
-	if groupNameTaken(s, name, old) {
+	if wk.groupNameTaken(s, name, old) {
 		return "", refuseAs(refusedExists, groupTakenMsg(name))
 	}
-	if err := folderMoveRefused(user, groupFolder(old), groupFolder(name)); err != nil {
+	if err := wk.folderMoveRefused(user, groupFolder(old), groupFolder(name)); err != nil {
 		return "", err
 	}
 	// The settings as they will be are good, before anything moves.
-	f, err := readConfigFile(configPath())
+	f, err := readConfigFile(wk.configPath())
 	if err != nil || f == nil {
 		return "", writeFailed("The settings file can't be read", errOr(err, os.ErrNotExist))
 	}
@@ -570,23 +570,23 @@ func renameGroupOp(user asker, old, nameText string) (string, error) {
 	// The group's lists and tasks are in its folder (groups/<group>/_tasks/),
 	// so they go along with it.
 	var uncommitted error
-	if err := moveGroupFolder(user, old, name); err != nil {
+	if err := wk.moveGroupFolder(user, old, name); err != nil {
 		if !writtenAnyway(err) {
 			return "", err
 		}
 		uncommitted = err
 	}
-	err = changeSettings(user.Name, func(f *settingsfile.File) error {
+	err = wk.changeSettings(user.Name, func(f *settingsfile.File) error {
 		renameGroupInFile(f, settingsOf(f.Text()), old, name)
 		return nil
 	})
 	if err != nil {
-		if back := moveGroupFolder(user, name, old); back != nil && !writtenAnyway(back) {
+		if back := wk.moveGroupFolder(user, name, old); back != nil && !writtenAnyway(back) {
 			logf("renaming the group %s to %s failed (%v), and its pages are in %s still: %v", old, name, err, groupFolder(name), back)
 		}
 		return "", err
 	}
-	watchesMoved(user, nil, groupFolder(old), groupFolder(name), true) // who watches its pages watches them where they are now
+	wk.watchesMoved(user, nil, groupFolder(old), groupFolder(name), true) // who watches its pages watches them where they are now
 	return name, uncommitted
 }
 
@@ -595,12 +595,12 @@ func renameGroupOp(user asker, old, nameText string) (string, error) {
 // first), or another group includes it and user is no admin (what a group
 // is made of is an admin's). The lists user doesn't see are counted, not
 // named.
-func groupKept(s *Settings, user asker, group string) error {
+func (wk *Wiki) groupKept(s *Settings, user asker, group string) error {
 	var named []string
 	hidden := 0
-	at, _ := placeAt(groupFolder(group)) // no one's for what is no group's name, and without users
+	at, _ := wk.placeAt(groupFolder(group)) // no one's for what is no group's name, and without users
 	for _, l := range wk.taskFiles.ReadLists(taskmodel.GroupOwner(group)).Lists {
-		if at.sees(user) {
+		if at.sees(wk, user) {
 			named = append(named, "#"+l.Name)
 		} else {
 			hidden++
@@ -665,16 +665,16 @@ const (
 // (writtenAnyway), and the removal goes on and says so. A list that is for
 // the group keeps it (groupKept). Returns the folder the pages are in now
 // ("" when none moved). The caller holds pagesMu.
-func removeGroupOp(user asker, group, pages, folderText string) (folder string, err error) {
-	s := latestSettings()
-	if !groupNameRE.MatchString(group) || !slices.Contains(knownGroups(s), group) || !s.managesGroup(user.Name, group) {
+func (wk *Wiki) removeGroupOp(user asker, group, pages, folderText string) (folder string, err error) {
+	s := wk.latestSettings()
+	if !groupNameRE.MatchString(group) || !slices.Contains(knownGroups(s), group) || !s.managesGroup(wk, user.Name, group) {
 		return "", errNotFound
 	}
-	if err := groupKept(s, user, group); err != nil {
+	if err := wk.groupKept(s, user, group); err != nil {
 		return "", err
 	}
 	from := groupFolder(group)
-	paths, holds := folderHolds(from)
+	paths, holds := wk.folderHolds(from)
 	var uncommitted error
 	switch {
 	case !holds:
@@ -682,19 +682,19 @@ func removeGroupOp(user asker, group, pages, folderText string) (folder string, 
 		if folder = mdtext.ToSlug(strings.Trim(strings.TrimSpace(folderText), "/")); folder == "" {
 			folder = group
 		}
-		if uncommitted, err = moveFolderToShared(user, from, folder, paths, "Remove the group "+group, "removing the group "+group); err != nil {
+		if uncommitted, err = wk.moveFolderToShared(user, from, folder, paths, "Remove the group "+group, "removing the group "+group); err != nil {
 			return "", err
 		}
 	case pages == pagesDelete:
-		if uncommitted, err = deletePlaceFolder(user, from, paths, "Remove the group "+group+": its pages"); err != nil {
+		if uncommitted, err = wk.deletePlaceFolder(user, from, paths, "Remove the group "+group+": its pages"); err != nil {
 			return "", err
 		}
 	default:
 		return "", refuse("The group has pages: say what becomes of them, move them to the wiki or delete them.")
 	}
-	if err := changeSettings(user.Name, func(f *settingsfile.File) error {
+	if err := wk.changeSettings(user.Name, func(f *settingsfile.File) error {
 		now := settingsOf(f.Text())
-		if !now.managesGroup(user.Name, group) {
+		if !now.managesGroup(wk, user.Name, group) {
 			return errNotFound
 		}
 		removeGroupInFile(f, now, group)
@@ -708,23 +708,23 @@ func removeGroupOp(user asker, group, pages, folderText string) (folder string, 
 // groupRemoveRoute: POST /groups/{group}/remove: the group ends, and its
 // pages go to the wiki (pages=move, folder) or are deleted (pages=delete)
 // (removeGroupOp).
-func groupRemoveRoute(w http.ResponseWriter, r *http.Request) {
-	if noGroupsHere(w, r) {
+func (wk *Wiki) groupRemoveRoute(w http.ResponseWriter, r *http.Request) {
+	if wk.noGroupsHere(w, r) {
 		return
 	}
 	group := r.PathValue("group")
-	folder, err := removeGroupOp(userOf(r), group, r.PostFormValue("pages"), r.PostFormValue("folder"))
+	folder, err := wk.removeGroupOp(userOf(r), group, r.PostFormValue("pages"), r.PostFormValue("folder"))
 	pages := ""
 	if folder == "" && r.PostFormValue("pages") == pagesDelete {
 		pages = pagesDelete
 	}
 	if err != nil && writtenAnyway(err) {
 		// Removed, but not all of it is committed: the page says both.
-		showGroups(w, r, http.StatusInternalServerError, groupRemoved(group, folder, pages), err.Error(), "", "")
+		wk.showGroups(w, r, http.StatusInternalServerError, wk.groupRemoved(group, folder, pages), err.Error(), "", "")
 		return
 	}
 	if err != nil {
-		refuseGroups(w, r, err, "", "")
+		wk.refuseGroups(w, r, err, "", "")
 		return
 	}
 	http.Redirect(w, r, "/groups?done=removed&group="+url.QueryEscape(group)+"&folder="+url.QueryEscape(folder)+"&pages="+pages, http.StatusSeeOther)
@@ -733,12 +733,12 @@ func groupRemoveRoute(w http.ResponseWriter, r *http.Request) {
 // groupRemoved: what a removal did, from names that are a group's and a
 // folder's (a link can't make the page say anything else): "" unless the
 // group is gone, and the folder named is one of the wiki's.
-func groupRemoved(group, folder, pages string) string {
-	if !groupNameRE.MatchString(group) || slices.Contains(knownGroups(latestSettings()), group) {
+func (wk *Wiki) groupRemoved(group, folder, pages string) string {
+	if !groupNameRE.MatchString(group) || slices.Contains(knownGroups(wk.latestSettings()), group) {
 		return ""
 	}
 	switch {
-	case folder != "" && folder == mdtext.ToSlug(folder) && placeOf(folder+"/page").shared() && isDir(filepath.Join(wk.cfg.Data, filepath.FromSlash(folder))):
+	case folder != "" && folder == mdtext.ToSlug(folder) && wk.placeOf(folder+"/page").shared() && isDir(filepath.Join(wk.cfg.Data, filepath.FromSlash(folder))):
 		return "Removed the group " + group + ": its pages are in " + folder + "/ now, for everyone who uses the wiki."
 	case pages == pagesDelete:
 		return "Removed the group " + group + ", and deleted its pages (they are in git still, on the host)."
@@ -750,15 +750,15 @@ func groupRemoved(group, folder, pages string) string {
 // name (movePlaceFolder), said as the group's: its commits say "The group
 // old is called name", and a home that still says what Zonewiki wrote for
 // old says the new name. Nothing to do for a group without a folder.
-func moveGroupFolder(user asker, old, name string) error {
-	return movePlaceFolder(user, groupFolder(old), groupFolder(name), "The group "+old+" is called "+name, "renaming the group "+old+" to "+name,
+func (wk *Wiki) moveGroupFolder(user asker, old, name string) error {
+	return wk.movePlaceFolder(user, groupFolder(old), groupFolder(name), "The group "+old+" is called "+name, "renaming the group "+old+" to "+name,
 		"the group's", func(text string) (string, bool) { return groupHomeText(name), isGroupHomeText(text, old) })
 }
 
 // noGroupsHere: the request is by no user who can use the wiki (a wiki
 // without users has no groups): answered 404, as GET /groups is.
-func noGroupsHere(w http.ResponseWriter, r *http.Request) bool {
-	if u := latestSettings().Users[userOf(r).Name]; u == nil || u.Disabled {
+func (wk *Wiki) noGroupsHere(w http.ResponseWriter, r *http.Request) bool {
+	if u := wk.latestSettings().Users[userOf(r).Name]; u == nil || u.Disabled {
 		http.NotFound(w, r)
 		return true
 	}
@@ -780,13 +780,13 @@ func dropOwner(f *settingsfile.File, user string) {
 // newGroupRoute: POST /groups: a new group, name and people (makeGroupOp),
 // and then its home, where its first page and list are started (groupRoute,
 // which makes the home; ?made says the group was just made).
-func newGroupRoute(w http.ResponseWriter, r *http.Request) {
-	if noGroupsHere(w, r) {
+func (wk *Wiki) newGroupRoute(w http.ResponseWriter, r *http.Request) {
+	if wk.noGroupsHere(w, r) {
 		return
 	}
-	name, err := makeGroupOp(userOf(r), r.PostFormValue("name"), r.PostFormValue("people"))
+	name, err := wk.makeGroupOp(userOf(r), r.PostFormValue("name"), r.PostFormValue("people"))
 	if err != nil {
-		refuseGroups(w, r, err, r.PostFormValue("name"), r.PostFormValue("people"))
+		wk.refuseGroups(w, r, err, r.PostFormValue("name"), r.PostFormValue("people"))
 		return
 	}
 	http.Redirect(w, r, groupHomeURL(name)+"?made", http.StatusSeeOther)
@@ -794,14 +794,14 @@ func newGroupRoute(w http.ResponseWriter, r *http.Request) {
 
 // groupPeopleRoute: POST /groups/{group}/people: who is in the group by
 // name, and its owners (groupPeopleOp).
-func groupPeopleRoute(w http.ResponseWriter, r *http.Request) {
-	if noGroupsHere(w, r) {
+func (wk *Wiki) groupPeopleRoute(w http.ResponseWriter, r *http.Request) {
+	if wk.noGroupsHere(w, r) {
 		return
 	}
 	group := r.PathValue("group")
-	left, err := groupPeopleOp(userOf(r), group, r.PostFormValue("people"), r.PostFormValue("owners"))
+	left, err := wk.groupPeopleOp(userOf(r), group, r.PostFormValue("people"), r.PostFormValue("owners"))
 	if err != nil {
-		refuseGroups(w, r, err, "", "")
+		wk.refuseGroups(w, r, err, "", "")
 		return
 	}
 	http.Redirect(w, r, "/groups?done=people&group="+url.QueryEscape(group)+"&left="+url.QueryEscape(strings.Join(left, ",")),
@@ -810,13 +810,13 @@ func groupPeopleRoute(w http.ResponseWriter, r *http.Request) {
 
 // groupLeaveRoute: POST /groups/{group}/leave: whoever asks is no longer
 // in the group (leaveGroupOp).
-func groupLeaveRoute(w http.ResponseWriter, r *http.Request) {
-	if noGroupsHere(w, r) {
+func (wk *Wiki) groupLeaveRoute(w http.ResponseWriter, r *http.Request) {
+	if wk.noGroupsHere(w, r) {
 		return
 	}
 	group := r.PathValue("group")
-	if err := leaveGroupOp(userOf(r), group); err != nil {
-		refuseGroups(w, r, err, "", "")
+	if err := wk.leaveGroupOp(userOf(r), group); err != nil {
+		wk.refuseGroups(w, r, err, "", "")
 		return
 	}
 	http.Redirect(w, r, "/groups?done=left&group="+url.QueryEscape(group), http.StatusSeeOther)
@@ -828,58 +828,58 @@ func groupLeaveRoute(w http.ResponseWriter, r *http.Request) {
 // is. `group` may be a new name: a group made of groups. Who is in one of
 // them is in it (Groups in docs/spec/users.md). The answer says who is in
 // it now, and who no longer is.
-func groupIncludesRoute(w http.ResponseWriter, r *http.Request) {
+func (wk *Wiki) groupIncludesRoute(w http.ResponseWriter, r *http.Request) {
 	group, err := oneGroupName(r.PostFormValue("group"))
 	if err != nil {
-		refuseGroups(w, r, err, "", "")
+		wk.refuseGroups(w, r, err, "", "")
 		return
 	}
-	before := latestSettings()
+	before := wk.latestSettings()
 	known := slices.Contains(knownGroups(before), group)
 	// new: the form that makes a group of groups. It makes one, and never
 	// changes what a group there is includes (Manage… does).
 	if r.PostFormValue("new") == "1" && known {
-		refuseGroups(w, r, refuseAs(refusedExists, "There is a group "+group+" already. What it includes is under its Manage…."), "", "")
+		wk.refuseGroups(w, r, refuseAs(refusedExists, "There is a group "+group+" already. What it includes is under its Manage…."), "", "")
 		return
 	}
 	// A group that isn't there is made, by either form (Manage… of one that
 	// went meanwhile too), and takes no name something goes by, as no new
 	// group does.
-	if !known && groupNameTaken(before, group, "") {
-		refuseGroups(w, r, refuseAs(refusedExists, groupTakenMsg(group)), "", "")
+	if !known && wk.groupNameTaken(before, group, "") {
+		wk.refuseGroups(w, r, refuseAs(refusedExists, groupTakenMsg(group)), "", "")
 		return
 	}
 	includes, err := groupsNamed(r.PostFormValue("includes"), knownGroups(before))
 	if err != nil {
-		refuseGroups(w, r, err, "", "")
+		wk.refuseGroups(w, r, err, "", "")
 		return
 	}
-	if err := changeSettings(userOf(r).Name, func(f *settingsfile.File) error {
+	if err := wk.changeSettings(userOf(r).Name, func(f *settingsfile.File) error {
 		setIncludes(f, group, includes)
 		return nil
 	}); err != nil {
-		refuseGroups(w, r, err, "", "")
+		wk.refuseGroups(w, r, err, "", "")
 		return
 	}
 	// Who left it, by name.
 	http.Redirect(w, r, "/groups?done=includes&group="+url.QueryEscape(group)+
-		"&left="+url.QueryEscape(strings.Join(leftGroup(before, latestSettings(), group), ",")), http.StatusSeeOther)
+		"&left="+url.QueryEscape(strings.Join(leftGroup(before, wk.latestSettings(), group), ",")), http.StatusSeeOther)
 }
 
 // groupRenameRoute: POST /groups/{group}/rename: the group's new name
 // (renameGroupOp).
-func groupRenameRoute(w http.ResponseWriter, r *http.Request) {
-	if noGroupsHere(w, r) {
+func (wk *Wiki) groupRenameRoute(w http.ResponseWriter, r *http.Request) {
+	if wk.noGroupsHere(w, r) {
 		return
 	}
-	name, err := renameGroupOp(userOf(r), r.PathValue("group"), r.PostFormValue("name"))
+	name, err := wk.renameGroupOp(userOf(r), r.PathValue("group"), r.PostFormValue("name"))
 	if err != nil && name != "" {
 		// Renamed, but not all of it is committed: the page says both.
-		showGroups(w, r, http.StatusInternalServerError, groupsDone(userOf(r), "renamed", name, ""), err.Error(), "", "")
+		wk.showGroups(w, r, http.StatusInternalServerError, wk.groupsDone(userOf(r), "renamed", name, ""), err.Error(), "", "")
 		return
 	}
 	if err != nil {
-		refuseGroups(w, r, err, "", "")
+		wk.refuseGroups(w, r, err, "", "")
 		return
 	}
 	http.Redirect(w, r, "/groups?done=renamed&group="+url.QueryEscape(name), http.StatusSeeOther)

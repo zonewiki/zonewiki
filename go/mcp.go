@@ -179,7 +179,7 @@ func laterVersion(r *http.Request, body []byte) (*rpcResponse, bool) {
 // id, or no method) get nil: the transport answers those with 202 and no
 // body. callTool runs a tool, its error a toolError for the model; any
 // other error (a failed write) is returned, for a 500.
-func handleMCP(message json.RawMessage, user asker, callTool func(name string, args jsonObj) ([]toolContent, error)) (*rpcResponse, error) {
+func (wk *Wiki) handleMCP(message json.RawMessage, user asker, callTool func(name string, args jsonObj) ([]toolContent, error)) (*rpcResponse, error) {
 	msg, ok := jsonobj.Parse(message)
 	if v, _ := jsonobj.As[string](msg["jsonrpc"]); !ok || v != "2.0" {
 		return rpcError(nil, -32600, "Invalid Request"), nil
@@ -206,12 +206,12 @@ func handleMCP(message json.RawMessage, user asker, callTool func(name string, a
 			res.ProtocolVersion = v
 		}
 		res.ServerInfo.Name, res.ServerInfo.Title, res.ServerInfo.Version = "zonewiki", "Zonewiki", version
-		res.Instructions = instructionsWithGuide(user)
+		res.Instructions = wk.instructionsWithGuide(user)
 		return rpcResult(id, res), nil
 	case "ping":
 		return rpcResult(id, struct{}{}), nil
 	case "tools/list":
-		return rpcResult(id, map[string]any{"tools": toolList(user)}), nil
+		return rpcResult(id, map[string]any{"tools": wk.toolList(user)}), nil
 	case "tools/call":
 		name, isStr := jsonobj.As[string](params["name"])
 		if !isStr || !knownTool(name) {
@@ -226,8 +226,8 @@ func handleMCP(message json.RawMessage, user asker, callTool func(name string, a
 				return rpcError(id, -32602, "arguments must be an object"), nil
 			}
 		}
-		countUsage(func(d *usageDay) { d.MCPCalls++ })
-		usageActive(user.Name)
+		wk.countUsage(func(d *usageDay) { d.MCPCalls++ })
+		wk.usageActive(user.Name)
 		content, err := callTool(name, args)
 		isError := false
 		if err != nil {
@@ -258,13 +258,13 @@ func handleMCP(message json.RawMessage, user asker, callTool func(name string, a
 // the user, read-only as a connection told to only read is). via: that
 // connection's name, for what it writes (commitTrailers). The one place a
 // token becomes an asker.
-func mcpAuthorized(r *http.Request) (user asker, via string, ok bool) {
+func (wk *Wiki) mcpAuthorized(r *http.Request) (user asker, via string, ok bool) {
 	auth := r.Header.Get("Authorization")
 	if !strings.HasPrefix(auth, "Bearer ") {
 		return asker{}, "", false
 	}
 	given := strings.TrimSpace(auth[len("Bearer "):])
-	s := settings()
+	s := wk.settings()
 	if s.Users == nil {
 		if tokenMatches(given, s.MCPToken) {
 			return asker{}, "", true
@@ -272,7 +272,7 @@ func mcpAuthorized(r *http.Request) (user asker, via string, ok bool) {
 		if tokenMatches(given, s.MCPReadToken) {
 			return less{ReadOnly: true}.asker(""), "", true
 		}
-		return connectionUser(s, given)
+		return wk.connectionUser(s, given)
 	}
 	for _, u := range s.Users {
 		if u.Disabled {
@@ -285,26 +285,26 @@ func mcpAuthorized(r *http.Request) (user asker, via string, ok bool) {
 			return less{ReadOnly: true}.asker(u.Name), "", true
 		}
 	}
-	return connectionUser(s, given)
+	return wk.connectionUser(s, given)
 }
 
 // connectionUser: given is the access token of a connection (grants.go),
 // whose user may still have one: that user, with what the connection was
 // given less, and the name its client gave (clientName: never "", which
 // is an MCP token's).
-func connectionUser(s *Settings, given string) (user asker, via string, ok bool) {
+func (wk *Wiki) connectionUser(s *Settings, given string) (user asker, via string, ok bool) {
 	if !oauthOn(s) {
 		return asker{}, "", false
 	}
-	if g := grantOf(given); g != nil && validGrantUser(s, g.User) {
+	if g := wk.grantOf(given); g != nil && validGrantUser(s, g.User) {
 		return g.asker(g.User), clientName(g.Client), true
 	}
 	return asker{}, "", false
 }
 
 // mcpOn: some token is set, so /mcp answers.
-func mcpOn() bool {
-	s := settings()
+func (wk *Wiki) mcpOn() bool {
+	s := wk.settings()
 	if s.Users == nil {
 		return s.MCPToken != "" || s.MCPReadToken != ""
 	}
@@ -325,16 +325,16 @@ const mcpBatchMost = 20
 // mcpEndpoint: MCP over HTTP, one JSON-RPC message (or a batch) per POST,
 // answered with JSON. GET (a server-sent event stream) and DELETE (ending
 // a session) aren't offered: there are no notifications and no sessions.
-func mcpEndpoint(w http.ResponseWriter, r *http.Request) {
+func (wk *Wiki) mcpEndpoint(w http.ResponseWriter, r *http.Request) {
 	// With OAuth a client that sends no token is told where to get one (a
 	// 401 naming the metadata, RFC 9728), token set or not.
 	challenge := "Bearer"
-	if s := settings(); oauthOn(s) {
+	if s := wk.settings(); oauthOn(s) {
 		challenge = `Bearer resource_metadata="` + resourceMetaURL(s, r) + `", scope="` + oauthScope + `"`
-	} else if !mcpOn() {
+	} else if !wk.mcpOn() {
 		msg := "MCP is off: make a token at /assistant in the browser (or on the host: zonewiki config token, " +
 			"with run.sh ./run.sh config token) and send it as 'Authorization: Bearer <token>'"
-		if settings().Users != nil {
+		if wk.settings().Users != nil {
 			msg = "MCP is off: a user makes their token at /assistant in the browser (or on the host: zonewiki user token NAME, " +
 				"with run.sh ./run.sh user token NAME) and sends it as 'Authorization: Bearer <token>'"
 		}
@@ -350,8 +350,8 @@ func mcpEndpoint(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	user, via := asker{}, ""
-	ok, wait := wk.mcpThrottle.try(clientKey(r), "", func() (ok bool) { // a token names no account
-		user, via, ok = mcpAuthorized(r)
+	ok, wait := wk.mcpThrottle.try(wk, wk.clientKey(r), "", func() (ok bool) { // a token names no account
+		user, via, ok = wk.mcpAuthorized(r)
 		return ok
 	})
 	if wait > 0 {
@@ -379,7 +379,7 @@ func mcpEndpoint(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, rpcError(nil, -32700, "Parse error"))
 		return
 	}
-	call := func(name string, args jsonObj) ([]toolContent, error) { return callMCPTool(r, name, args) }
+	call := func(name string, args jsonObj) ([]toolContent, error) { return wk.callMCPTool(r, name, args) }
 	if batch, ok := jsonobj.As[[]json.RawMessage](body); ok { // a batch (protocol 2025-03-26)
 		if len(batch) > mcpBatchMost {
 			writeJSON(w, http.StatusBadRequest, rpcError(nil, -32600, "Invalid Request: a batch holds at most "+itoa(mcpBatchMost)+" messages"))
@@ -387,7 +387,7 @@ func mcpEndpoint(w http.ResponseWriter, r *http.Request) {
 		}
 		replies := []*rpcResponse{}
 		for _, m := range batch {
-			reply, err := handleMCP(m, user, call)
+			reply, err := wk.handleMCP(m, user, call)
 			if err != nil {
 				serverError(w, r, err)
 				return
@@ -407,7 +407,7 @@ func mcpEndpoint(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, refusal)
 		return
 	}
-	reply, err := handleMCP(body, user, call)
+	reply, err := wk.handleMCP(body, user, call)
 	if err != nil {
 		serverError(w, r, err)
 		return

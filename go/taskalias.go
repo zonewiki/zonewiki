@@ -17,15 +17,19 @@ type (
 // apiTask: a task as the API and the browser get it: as in its file and,
 // with users, "private" (whether it is its user's own). Without users it
 // has no assignee, whatever its file says.
-type apiTask struct{ *Task }
+type apiTask struct {
+	*Task
+	wk *Wiki // the wiki it is of, whose settings and looks its JSON depends on
+}
 
 func (a apiTask) MarshalJSON() ([]byte, error) {
-	if settings().Users != nil {
+	wk := a.wk
+	if wk.settings().Users != nil {
 		// In its history who looked at it (historyWithSeen).
 		t := *a.Task
-		t.History = historyWithSeen(wk, a.Task)
+		t.History = wk.historyWithSeen(a.Task)
 		if len(t.Followers) > 0 {
-			t.Followers = followersSeen(a.Task) // those who see it: the others are told nothing
+			t.Followers = wk.followersSeen(a.Task) // those who see it: the others are told nothing
 		}
 		return t.JSON(true)
 	}
@@ -38,10 +42,10 @@ func (a apiTask) MarshalJSON() ([]byte, error) {
 }
 
 // apiTasks: tasks as the API answers them.
-func apiTasks(tasks []*Task) []apiTask {
+func (wk *Wiki) apiTasks(tasks []*Task) []apiTask {
 	out := make([]apiTask, len(tasks))
 	for i, t := range tasks {
-		out[i] = apiTask{t}
+		out[i] = apiTask{t, wk}
 	}
 	return out
 }

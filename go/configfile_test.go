@@ -85,7 +85,7 @@ func TestLoadSettingsFromFile(t *testing.T) {
 func configWiki(t *testing.T, text string) string {
 	t.Helper()
 	testWiki(t, nil)
-	path := configPath()
+	path := wk.configPath()
 	if text != "" {
 		if err := settingsfile.Write(path, text); err != nil {
 			t.Fatal(err)
@@ -102,7 +102,7 @@ func configWiki(t *testing.T, text string) string {
 	oldEvery := reloadEvery
 	reloadEvery = 0
 	t.Cleanup(func() { reloadEvery = oldEvery })
-	startSettings(s)
+	wk.startSettings(s)
 	return path
 }
 
@@ -117,62 +117,62 @@ func rewrite(t *testing.T, path, text string) {
 
 func TestReloadSettings(t *testing.T) {
 	path := configWiki(t, "locale = de\n")
-	if settings().Locale != "de" {
+	if wk.settings().Locale != "de" {
 		t.Fatal("start")
 	}
 	hash := hashPassword("pw")
 	rewrite(t, path, "locale = en-GB\n[user alice]\npassword = "+hash+"\n")
-	reloadSettings()
-	if s := settings(); s.Locale != "en-GB" || s.Users["alice"] == nil || settingsError() != "" {
-		t.Fatalf("reload: %+v %q", s, settingsError())
+	wk.reloadSettings()
+	if s := wk.settings(); s.Locale != "en-GB" || s.Users["alice"] == nil || wk.settingsError() != "" {
+		t.Fatalf("reload: %+v %q", s, wk.settingsError())
 	}
 	// A broken file keeps the settings from before, and says why.
-	before := settings()
+	before := wk.settings()
 	rewrite(t, path, "locale = en-GB\n[user alice]\npasword = "+hash+"\n")
-	reloadSettings()
-	if settings() != before || !strings.Contains(settingsError(), "line 3") ||
-		!strings.Contains(settingsError(), "keeps its settings") {
-		t.Fatalf("broken: %q", settingsError())
+	wk.reloadSettings()
+	if wk.settings() != before || !strings.Contains(wk.settingsError(), "line 3") ||
+		!strings.Contains(wk.settingsError(), "keeps its settings") {
+		t.Fatalf("broken: %q", wk.settingsError())
 	}
 	// Unchanged since: not read again, the error stays.
-	reloadSettings()
-	if settingsError() == "" {
+	wk.reloadSettings()
+	if wk.settingsError() == "" {
 		t.Fatal("error forgotten")
 	}
 	rewrite(t, path, "locale = fr\n[user alice]\npassword = "+hash+"\n")
-	reloadSettings()
-	if s := settings(); s.Locale != "fr" || s.Users["alice"] == nil || settingsError() != "" {
-		t.Fatalf("fixed: %+v %q", s, settingsError())
+	wk.reloadSettings()
+	if s := wk.settings(); s.Locale != "fr" || s.Users["alice"] == nil || wk.settingsError() != "" {
+		t.Fatalf("fixed: %+v %q", s, wk.settingsError())
 	}
 	// No users and no password: no login, which only a restart takes.
-	before = settings()
+	before = wk.settings()
 	rewrite(t, path, "locale = fr\n")
-	reloadSettings()
-	if settings() != before || !strings.Contains(settingsError(), "without a login") {
-		t.Fatalf("login off: %q", settingsError())
+	wk.reloadSettings()
+	if wk.settings() != before || !strings.Contains(wk.settingsError(), "without a login") {
+		t.Fatalf("login off: %q", wk.settingsError())
 	}
 	rewrite(t, path, "password = "+hash+"\n")
-	reloadSettings()
-	if s := settings(); s.Users != nil || s.PasswordHash != hash || settingsError() != "" {
-		t.Fatalf("users to a password: %+v %q", s, settingsError())
+	wk.reloadSettings()
+	if s := wk.settings(); s.Users != nil || s.PasswordHash != hash || wk.settingsError() != "" {
+		t.Fatalf("users to a password: %+v %q", s, wk.settingsError())
 	}
 	// Removed: kept (taking the users away could open the wiki), until it is back.
-	before = settings()
+	before = wk.settings()
 	_ = os.Remove(path)
-	reloadSettings()
-	if settings() != before || !strings.Contains(settingsError(), "was removed") {
-		t.Fatalf("removed: %q", settingsError())
+	wk.reloadSettings()
+	if wk.settings() != before || !strings.Contains(wk.settingsError(), "was removed") {
+		t.Fatalf("removed: %q", wk.settingsError())
 	}
 	rewrite(t, path, "locale = it\npassword = "+hash+"\n")
-	reloadSettings()
-	if settings().Locale != "it" || settingsError() != "" {
+	wk.reloadSettings()
+	if wk.settings().Locale != "it" || wk.settingsError() != "" {
 		t.Fatal("back")
 	}
 	// At most once per reloadEvery.
 	reloadEvery = 1 << 62
 	rewrite(t, path, "locale = es\n")
-	reloadSettings()
-	if settings().Locale != "it" {
+	wk.reloadSettings()
+	if wk.settings().Locale != "it" {
 		t.Error("looked again too soon")
 	}
 }
@@ -187,49 +187,49 @@ func TestReloadBetweenRequests(t *testing.T) {
 	locale := func(want string) bool {
 		t.Helper()
 		for deadline := time.Now().Add(2 * time.Second); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
-			if settings().Locale == want {
+			if wk.settings().Locale == want {
 				return true
 			}
 		}
 		return false
 	}
-	beginRequest()
+	wk.beginRequest()
 	rewrite(t, path, "locale = fr-CH\n")
 	done := make(chan bool)
-	go func() { reloadSettings(); close(done) }()
+	go func() { wk.reloadSettings(); close(done) }()
 	select {
 	case <-done:
 	case <-time.After(time.Second):
 		t.Fatal("the reload waited for the request")
 	}
 	time.Sleep(50 * time.Millisecond)
-	if settings().Locale != "de" {
+	if wk.settings().Locale != "de" {
 		t.Error("changed while a request ran")
 	}
 	rewrite(t, path, "locale = pt-BR\n")
-	reloadSettings()
-	endRequest()
+	wk.reloadSettings()
+	wk.endRequest()
 	// At once, before the next request begins: else that one would hold
 	// it up again (an admin's next page still saw them admin).
-	beginRequest()
-	if settings().Locale != "pt-BR" {
-		t.Errorf("not taken when it ended: %s", settings().Locale)
+	wk.beginRequest()
+	if wk.settings().Locale != "pt-BR" {
+		t.Errorf("not taken when it ended: %s", wk.settings().Locale)
 	}
-	endRequest()
+	wk.endRequest()
 
 	oldWait := drainWait
 	drainWait = 50 * time.Millisecond
 	t.Cleanup(func() { drainWait = oldWait })
-	beginRequest()
+	wk.beginRequest()
 	rewrite(t, path, "locale = it\n")
-	reloadSettings()
+	wk.reloadSettings()
 	if !locale("it") {
 		t.Error("a request that doesn't end held the reload up for good")
 	}
-	endRequest()
+	wk.endRequest()
 
 	running := -1
-	h := checks(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	h := wk.checks(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		wk.flightMu.Lock()
 		running = wk.inFlight
 		wk.flightMu.Unlock()
@@ -254,13 +254,13 @@ func TestReloadDoesNotCommit(t *testing.T) {
 	defer wk.commitMu.Unlock()
 	rewrite(t, path, "locale = fr\n")
 	done := make(chan bool)
-	go func() { reloadSettings(); close(done) }()
+	go func() { wk.reloadSettings(); close(done) }()
 	select {
 	case <-done:
 	case <-time.After(5 * time.Second):
 		t.Fatal("the reload waited for git")
 	}
-	if settings().Locale != "fr" {
+	if wk.settings().Locale != "fr" {
 		t.Error("not taken")
 	}
 }
@@ -269,12 +269,12 @@ func TestReloadClearsNoshare(t *testing.T) {
 	path := configWiki(t, "noshare = #secret\n")
 	p := filepath.Join(wk.cfg.Data, "a.md")
 	_ = os.WriteFile(p, []byte("---\ntags: [diary]\n---\n# A\n"), 0o666)
-	if isNoshare("a") {
+	if wk.isNoshare("a") {
 		t.Fatal("hidden before")
 	}
 	rewrite(t, path, "noshare = #diary\n")
-	reloadSettings()
-	if !isNoshare("a") {
+	wk.reloadSettings()
+	if !wk.isNoshare("a") {
 		t.Error("the noshare cache kept the old answer")
 	}
 }
@@ -287,7 +287,7 @@ func TestUserCommands(t *testing.T) {
 	run := func(input string, args ...string) (int, string, string) {
 		t.Helper()
 		var out, errs bytes.Buffer
-		code := userMain(args, getenv, strings.NewReader(input), &out, &errs)
+		code := wk.userMain(args, getenv, strings.NewReader(input), &out, &errs)
 		return code, out.String(), errs.String()
 	}
 	read := func() *settingsfile.File {
@@ -423,7 +423,7 @@ func TestUserEmail(t *testing.T) {
 	run := func(input string, args ...string) (int, string, string) {
 		t.Helper()
 		var out, errs bytes.Buffer
-		code := userMain(args, getenv, strings.NewReader(input), &out, &errs)
+		code := wk.userMain(args, getenv, strings.NewReader(input), &out, &errs)
 		return code, out.String(), errs.String()
 	}
 	path := filepath.Join(wiki, ".zone", "config")
@@ -504,7 +504,7 @@ func TestUserRoles(t *testing.T) {
 	run := func(input string, args ...string) (int, string, string) {
 		t.Helper()
 		var out, errs bytes.Buffer
-		code := userMain(args, getenv, strings.NewReader(input), &out, &errs)
+		code := wk.userMain(args, getenv, strings.NewReader(input), &out, &errs)
 		return code, out.String(), errs.String()
 	}
 	path := filepath.Join(wiki, ".zone", "config")
@@ -724,13 +724,13 @@ func TestGroupCommand(t *testing.T) {
 	run := func(args ...string) (int, string, string) {
 		t.Helper()
 		var out, errs bytes.Buffer
-		code := groupMain(args, getenv, &out, &errs)
+		code := wk.groupMain(args, getenv, &out, &errs)
 		return code, out.String(), errs.String()
 	}
 	user := func(input string, args ...string) {
 		t.Helper()
 		var out, errs bytes.Buffer
-		if code := userMain(args, getenv, strings.NewReader(input), &out, &errs); code != 0 {
+		if code := wk.userMain(args, getenv, strings.NewReader(input), &out, &errs); code != 0 {
 			t.Fatalf("user %v: %s", args, errs.String())
 		}
 	}
@@ -776,7 +776,7 @@ func TestGroupCommand(t *testing.T) {
 		t.Errorf("list: %q", out)
 	}
 	var out, errs bytes.Buffer
-	if userMain([]string{"list"}, getenv, strings.NewReader(""), &out, &errs); !strings.Contains(out.String(), "  bob (in design, product)\n") {
+	if wk.userMain([]string{"list"}, getenv, strings.NewReader(""), &out, &errs); !strings.Contains(out.String(), "  bob (in design, product)\n") {
 		t.Errorf("user list: %q", out.String())
 	}
 	// A group that would include itself is refused, and the file stays.
@@ -814,7 +814,7 @@ func TestUserLinks(t *testing.T) {
 	run := func(input string, args ...string) (int, string, string) {
 		t.Helper()
 		var out, errs bytes.Buffer
-		code := userMain(args, getenv, strings.NewReader(input), &out, &errs)
+		code := wk.userMain(args, getenv, strings.NewReader(input), &out, &errs)
 		return code, out.String(), errs.String()
 	}
 	if code, _, errs := run("", "invite", "dave"); code == 0 || !strings.Contains(errs, "no users") {
@@ -827,7 +827,7 @@ func TestUserLinks(t *testing.T) {
 		t.Fatalf("invite: %d %q %q", code, out, errs)
 	}
 	token := strings.TrimPrefix(strings.Fields(strings.Split(out, "\n")[1])[0], "/welcome/")
-	links, err := readLinks()
+	links, err := wk.readLinks()
 	if err != nil || len(links) != 1 || links[0].User != "dave" || links[0].Role != roleViewer ||
 		links[0].Hash != hashToken(token) || links[0].Kind != "invite" {
 		t.Fatalf("links: %+v %v", links, err)
@@ -859,7 +859,7 @@ func TestUserLinks(t *testing.T) {
 		strings.Contains(out, "base-url") {
 		t.Errorf("reset: %d %q", code, out)
 	}
-	if links, _ := readLinks(); len(links) != 2 {
+	if links, _ := wk.readLinks(); len(links) != 2 {
 		t.Errorf("two links: %+v", links)
 	}
 	// A removed user's open link goes with them: whoever is added by that
@@ -873,7 +873,7 @@ func TestUserLinks(t *testing.T) {
 	if code, _, errs := run("", "remove", "bob"); code != 0 {
 		t.Fatalf("remove bob: %q", errs)
 	}
-	left, _ := readLinks()
+	left, _ := wk.readLinks()
 	for _, l := range left {
 		if l.User == "bob" {
 			t.Errorf("bob's link is still there after he was removed: %+v", left)
@@ -951,7 +951,7 @@ func TestRolesInTheFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !s.isAdmin("a") || s.isAdmin("b") || s.Users["b"].Role != roleEditor || !s.Users["b"].Disabled ||
-		!s.isViewer("c") || s.isViewer("a") || !s.hasAdmin() {
+		!s.isViewer(wk, "c") || s.isViewer(wk, "a") || !s.hasAdmin() {
 		t.Errorf("%+v %+v %+v", s.Users["a"], s.Users["b"], s.Users["c"])
 	}
 	for text, want := range map[string]string{
@@ -1000,7 +1000,7 @@ func TestConfigCommands(t *testing.T) {
 	getenv := func(k string) string { return env[k] }
 	run := func(input string, args ...string) (int, string, string) {
 		var out, errs bytes.Buffer
-		code := configMain(args, getenv, strings.NewReader(input), &out, &errs)
+		code := wk.configMain(args, getenv, strings.NewReader(input), &out, &errs)
 		return code, out.String(), errs.String()
 	}
 	_ = os.Mkdir(filepath.Join(wiki, ".zone"), 0o777)
@@ -1084,13 +1084,13 @@ func TestConfigCommands(t *testing.T) {
 	}
 	// A command writes only onto the file it read.
 	env["ZONE_DATA"] = wiki2
-	f, err := openConfig(getenv)
+	f, err := wk.openConfig(getenv)
 	if err != nil {
 		t.Fatal(err)
 	}
 	f.Set("", "locale", "fr")
 	rewrite(t, filepath.Join(wiki2, ".zone", "config"), "locale = it\n")
-	if err := saveConfig(f); err == nil || !strings.Contains(err.Error(), "changed while this command ran") {
+	if err := wk.saveConfig(f); err == nil || !strings.Contains(err.Error(), "changed while this command ran") {
 		t.Errorf("changed meanwhile: %v", err)
 	}
 	if f, _ = readConfigFile(filepath.Join(wiki2, ".zone", "config")); f.Top["locale"].Value != "it" {
@@ -1106,13 +1106,13 @@ func TestConfigCommands(t *testing.T) {
 func TestHealthSettingsError(t *testing.T) {
 	path := configWiki(t, "locale = de\n")
 	wk.cfg.AllowRemote = true // the test server's Host
-	srv := httptest.NewServer(newHandler())
+	srv := httptest.NewServer(wk.newHandler())
 	defer srv.Close()
 	if code := health(healthClient(nil), srv.URL+"/api/health"); code != 0 {
 		t.Fatal("healthy")
 	}
 	rewrite(t, path, "locale = de_AT\n")
-	if code := health(healthClient(nil), srv.URL+"/api/health"); code != 1 || !strings.Contains(settingsError(), "line 1") {
+	if code := health(healthClient(nil), srv.URL+"/api/health"); code != 1 || !strings.Contains(wk.settingsError(), "line 1") {
 		t.Errorf("broken: %d", code)
 	}
 }
@@ -1157,16 +1157,16 @@ func TestSettingsChange(t *testing.T) {
 
 func TestTrustedProxies(t *testing.T) {
 	configWiki(t, "")
-	if got := fmt.Sprint(settings().TrustedProxies); got != "[127.0.0.0/8 ::1/128]" {
+	if got := fmt.Sprint(wk.settings().TrustedProxies); got != "[127.0.0.0/8 ::1/128]" {
 		t.Errorf("default: %s", got)
 	}
 	configWiki(t, "trusted-proxies = 172.17.0.1, 10.1.2.3/8\n")
-	if got := fmt.Sprint(settings().TrustedProxies); got != "[172.17.0.1/32 10.0.0.0/8]" {
+	if got := fmt.Sprint(wk.settings().TrustedProxies); got != "[172.17.0.1/32 10.0.0.0/8]" {
 		t.Errorf("set: %s", got)
 	}
 	configWiki(t, "trusted-proxies =\n")
-	if len(settings().TrustedProxies) != 0 {
-		t.Errorf("empty: none trusted, not %v", settings().TrustedProxies)
+	if len(wk.settings().TrustedProxies) != 0 {
+		t.Errorf("empty: none trusted, not %v", wk.settings().TrustedProxies)
 	}
 	f := &settingsfile.File{Top: map[string]settingsfile.Value{"trusted-proxies": {Value: "my-proxy", Line: 3}}}
 	if _, err := loadSettings(f); err == nil || !strings.Contains(err.Error(), "line 3: trusted-proxies = my-proxy isn't an IP address") {
@@ -1209,8 +1209,8 @@ func TestGroupOwners(t *testing.T) {
 		{"alice", "all", false, false},
 		{"alice", "dev", false, false}, // a group without owners is an admin's
 	} {
-		if s.ownerOf(c.user, c.group) != c.owner || s.managesGroup(c.user, c.group) != c.manages {
-			t.Errorf("%s and %s: owner %v, manages %v", c.user, c.group, s.ownerOf(c.user, c.group), s.managesGroup(c.user, c.group))
+		if s.ownerOf(c.user, c.group) != c.owner || s.managesGroup(wk, c.user, c.group) != c.manages {
+			t.Errorf("%s and %s: owner %v, manages %v", c.user, c.group, s.ownerOf(c.user, c.group), s.managesGroup(wk, c.user, c.group))
 		}
 	}
 	if _, err := parseConfig(user("alice", "") + "[group apollo]\nmembers = alice\n"); err == nil {
@@ -1252,11 +1252,11 @@ func TestCommandsAskForEightCharacters(t *testing.T) {
 	}
 	user := func(input string, args ...string) (int, string) {
 		var out, errs bytes.Buffer
-		return userMain(args, getenv, strings.NewReader(input), &out, &errs), errs.String()
+		return wk.userMain(args, getenv, strings.NewReader(input), &out, &errs), errs.String()
 	}
 	config := func(input string, args ...string) (int, string) {
 		var out, errs bytes.Buffer
-		return configMain(args, getenv, strings.NewReader(input), &out, &errs), errs.String()
+		return wk.configMain(args, getenv, strings.NewReader(input), &out, &errs), errs.String()
 	}
 	const short = "Choose a password of at least 8 characters."
 	if code, errs := config("seven-c\nseven-c\n", "passwd"); code == 0 || !strings.Contains(errs, short) {

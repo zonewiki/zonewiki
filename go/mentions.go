@@ -63,7 +63,7 @@ func (s *Settings) canBeTold(name string) bool {
 
 // pageTextNow: the text of the wiki's file rel ("/" between) as it is on
 // disk, ok false when it isn't there.
-func pageTextNow(rel string) (string, bool) {
+func (wk *Wiki) pageTextNow(rel string) (string, bool) {
 	b, err := os.ReadFile(filepath.Join(wk.cfg.Data, filepath.FromSlash(rel)))
 	return string(b), err == nil
 }
@@ -88,8 +88,8 @@ func mentionable(changed []string) map[string]string {
 // it (their text in HEAD), for what the commit adds: all of them together,
 // so a page that only moved names nobody anew. nil when the commit can
 // tell nobody (no users, nobody's write, too many pages).
-func mentionsBefore(by string, changed []string) (pages map[string]string, before []string, tells bool) {
-	s := settings()
+func (wk *Wiki) mentionsBefore(by string, changed []string) (pages map[string]string, before []string, tells bool) {
+	s := wk.settings()
 	if s.Users == nil || by == "" || by == visitor {
 		return nil, nil, false
 	}
@@ -100,7 +100,7 @@ func mentionsBefore(by string, changed []string) (pages map[string]string, befor
 	// Only where a page names someone now: most commits read nothing more.
 	named := false
 	for rel := range pages {
-		if text, ok := pageTextNow(rel); ok && strings.Contains(text, "@") {
+		if text, ok := wk.pageTextNow(rel); ok && strings.Contains(text, "@") {
 			named = true
 			break
 		}
@@ -109,7 +109,7 @@ func mentionsBefore(by string, changed []string) (pages map[string]string, befor
 		return nil, nil, false
 	}
 	for rel := range pages {
-		if r := runGit("--literal-pathspecs", "show", "HEAD:"+rel); r.Code == 0 {
+		if r := wk.runGit("--literal-pathspecs", "show", "HEAD:"+rel); r.Code == 0 {
 			for _, name := range namesIn(r.Stdout, s.canBeTold) {
 				if !slices.Contains(before, name) {
 					before = append(before, name)
@@ -124,27 +124,27 @@ func mentionsBefore(by string, changed []string) (pages map[string]string, befor
 // that before didn't name (mentionsBefore), for each who reads the page:
 // in their own file, and by mail for who turned that on. Not for naming
 // oneself.
-func tellMentions(by, sha string, pages map[string]string, before []string) {
-	s := settings()
+func (wk *Wiki) tellMentions(by, sha string, pages map[string]string, before []string) {
+	s := wk.settings()
 	for _, rel := range sortedKeys(pages) {
 		slug := pages[rel]
-		text, ok := pageTextNow(rel)
+		text, ok := wk.pageTextNow(rel)
 		if !ok {
 			continue // the page went with this commit
 		}
 		for _, name := range namesIn(text, s.canBeTold) {
-			if name == by || slices.Contains(before, name) || !canSee(asUser(name), slug) {
+			if name == by || slices.Contains(before, name) || !wk.canSee(asUser(name), slug) {
 				continue
 			}
-			changeWatches(name, func(w *watched) bool {
+			wk.changeWatches(name, func(w *watched) bool {
 				if w.Mentions == nil {
 					w.Mentions = map[string]pageMention{}
 				}
-				w.Mentions[slug] = pageMention{At: now().Unix(), By: by, Sha: sha}
+				w.Mentions[slug] = pageMention{At: wk.now().Unix(), By: by, Sha: sha}
 				return true
 			})
-			if mails(wk, s, name, "mentioned") {
-				pageMentionMail(s, name, by, slug)
+			if wk.mails(s, name, "mentioned") {
+				wk.pageMentionMail(s, name, by, slug)
 			}
 		}
 	}
@@ -152,7 +152,7 @@ func tellMentions(by, sha string, pages map[string]string, before []string) {
 
 // pageMentionMail: the mail about a mention on a page, sent in the
 // background (a write doesn't wait for a mail server); a failure is logged.
-func pageMentionMail(s *Settings, name, by, slug string) {
+func (wk *Wiki) pageMentionMail(s *Settings, name, by, slug string) {
 	title := mdtext.SlugDisplayName(slug)
 	var b strings.Builder
 	b.WriteString(by + " mentioned you on " + appName + ", on this page:\n\n  " + oneLine(title) + "\n")
@@ -162,7 +162,7 @@ func pageMentionMail(s *Settings, name, by, slug string) {
 	b.WriteString(mailFooter(s, "when someone mentions you"))
 	to, subject, body := s.Users[name].Email, by+" mentioned you: "+oneLine(title), b.String()
 	go func(wk *Wiki) {
-		if err := sendMail(wk, wk.cfg.Mail, to, subject, body); err != nil {
+		if err := wk.sendMail(wk.cfg.Mail, to, subject, body); err != nil {
 			logf("mail to %s about a mention on %s: %v", name, slug, err)
 		}
 	}(wk)
@@ -187,22 +187,23 @@ type shownMention struct {
 	// the line they wrote with it.
 	Told bool
 	Note string
+	wk   *Wiki // the wiki it is of, whose clock says how long ago (Ago)
 }
 
 // Ago: when it was written, as a row says it ("2 hours ago").
-func (m shownMention) Ago() string { return relativeTime(m.At) }
+func (m shownMention) Ago() string { return m.wk.relativeTime(m.At) }
 
 // mentionsShown: user's mentions as Updates lists them: each with the
 // page's title and folder, and the passage that names them.
-func mentionsShown(user asker) []shownMention {
-	out := mentionsFor(wk, user)
+func (wk *Wiki) mentionsShown(user asker) []shownMention {
+	out := wk.mentionsFor(user)
 	for i := range out {
 		m := &out[i]
-		m.Title, m.Folder = shownTitle(m.Slug)
-		m.At = m.At.In(zone())
+		m.Title, m.Folder = wk.shownTitle(m.Slug)
+		m.At = m.At.In(wk.zone())
 		if m.Told {
 			m.Said = m.Note
-		} else if text, ok := pageTextNow(m.Slug + ".md"); ok {
+		} else if text, ok := wk.pageTextNow(m.Slug + ".md"); ok {
 			m.Said = mentionSaid(text, user.Name)
 		}
 	}
@@ -249,20 +250,20 @@ func mentionSaid(text, name string) string {
 // mentionsFor: the mentions of user on pages they haven't opened since,
 // the latest first: of pages that are there and that they see (a page
 // moved or narrowed since tells nothing).
-func mentionsFor(wk *Wiki, user asker) []shownMention {
+func (wk *Wiki) mentionsFor(user asker) []shownMention {
 	if user.Name == "" || user.Name == visitor || wk.current.Load().Users == nil {
 		return nil
 	}
 	var out []shownMention
-	for slug, m := range watchesOf(wk, user.Name).Mentions {
-		if !canSee(user, slug) || !exists(filepath.Join(wk.cfg.Data, filepath.FromSlash(slug+".md"))) {
+	for slug, m := range wk.watchesOf(user.Name).Mentions {
+		if !wk.canSee(user, slug) || !exists(filepath.Join(wk.cfg.Data, filepath.FromSlash(slug+".md"))) {
 			continue
 		}
 		href := mentionHref(slug, user.Name)
 		if m.Told { // the page, not a place in it
 			href = pathURL("page", slug)
 		}
-		out = append(out, shownMention{Slug: slug, Title: mdtext.SlugDisplayName(slug), By: m.By,
+		out = append(out, shownMention{wk: wk, Slug: slug, Title: mdtext.SlugDisplayName(slug), By: m.By,
 			Href: href, At: time.Unix(m.At, 0), Told: m.Told, Note: m.Note})
 	}
 	sort.Slice(out, func(i, j int) bool {
@@ -275,11 +276,11 @@ func mentionsFor(wk *Wiki, user asker) []shownMention {
 }
 
 // readMention: user opened the page slug: its mention of them is read.
-func readMention(user, slug string) {
-	if _, has := watchesOf(wk, user).Mentions[slug]; !has {
+func (wk *Wiki) readMention(user, slug string) {
+	if _, has := wk.watchesOf(user).Mentions[slug]; !has {
 		return
 	}
-	changeWatches(user, func(w *watched) bool {
+	wk.changeWatches(user, func(w *watched) bool {
 		if _, has := w.Mentions[slug]; !has {
 			return false
 		}
@@ -291,18 +292,18 @@ func readMention(user, slug string) {
 // markMentionsRead: user's mentions on the pages slugs are read, all of
 // theirs with none named, without the pages opened (Mark read and Mark all
 // read on Updates). They are kept (readBack), for unreadMentions.
-func markMentionsRead(user string, slugs ...string) {
-	if len(watchesOf(wk, user).Mentions) == 0 {
+func (wk *Wiki) markMentionsRead(user string, slugs ...string) {
+	if len(wk.watchesOf(user).Mentions) == 0 {
 		return
 	}
-	changeWatches(user, func(w *watched) bool {
+	wk.changeWatches(user, func(w *watched) bool {
 		if len(slugs) == 0 {
 			slugs = sortedKeys(w.Mentions)
 		}
 		changed := false
 		for _, slug := range slugs {
 			if m, has := w.Mentions[slug]; has {
-				w.keep().Mentions[slug] = m
+				w.keep(wk).Mentions[slug] = m
 				delete(w.Mentions, slug)
 				changed = true
 			}
@@ -314,8 +315,8 @@ func markMentionsRead(user string, slugs ...string) {
 // unreadMentions: the mentions on the pages slugs that user marked read
 // without opening the pages are unread again; not one whose page has
 // named them anew since.
-func unreadMentions(user string, slugs ...string) {
-	changeWatches(user, func(w *watched) bool {
+func (wk *Wiki) unreadMentions(user string, slugs ...string) {
+	wk.changeWatches(user, func(w *watched) bool {
 		if w.Read == nil {
 			return false
 		}
@@ -344,12 +345,12 @@ func unreadMentions(user string, slugs ...string) {
 // task's text) the name of a user a task can be given to, as a task's
 // mentions go (mentionsOf). nil, so every name stays text, without users
 // and for a visitor: who isn't signed in isn't shown who the users are.
-func mentionChips(rq *Req, slug string) func(name string) (chip, me bool) {
-	s := settings()
+func (wk *Wiki) mentionChips(rq *Req, slug string) func(name string) (chip, me bool) {
+	s := wk.settings()
 	if rq == nil || s.Users == nil || rq.who().Name == "" || rq.who().Name == visitor {
 		return nil
 	}
-	told := mentionableOn(rq.who(), slug, true)
+	told := wk.mentionableOn(rq.who(), slug, true)
 	return func(name string) (bool, bool) {
 		return slices.Contains(told, name), name == rq.who().Name
 	}
@@ -360,8 +361,8 @@ func mentionChips(rq *Req, slug string) func(name string) (chip, me bool) {
 // no page ("") who a task can be given to. Nobody for a page user doesn't
 // see. With self, user's own name too (it is shown as a chip; naming
 // oneself tells nobody).
-func mentionableOn(user asker, slug string, self bool) []string {
-	s := settings()
+func (wk *Wiki) mentionableOn(user asker, slug string, self bool) []string {
+	s := wk.settings()
 	if s.Users == nil || user.Name == "" || user.Name == visitor {
 		return nil
 	}
@@ -369,10 +370,10 @@ func mentionableOn(user asker, slug string, self bool) []string {
 	switch {
 	case slug == "":
 		names = s.assignableUsers()
-	case !canSee(user, slug):
+	case !wk.canSee(user, slug):
 		return nil
 	default:
-		names = slices.DeleteFunc(placeSeers(placeOf(slug)), func(name string) bool { return !s.canBeTold(name) })
+		names = slices.DeleteFunc(wk.placeSeers(wk.placeOf(slug)), func(name string) bool { return !s.canBeTold(name) })
 	}
 	if !self {
 		names = slices.DeleteFunc(slices.Clone(names), func(name string) bool { return name == user.Name })

@@ -26,32 +26,32 @@ func evalWiki(t *testing.T) {
 func TestEvalRank(t *testing.T) {
 	evalWiki(t)
 	byHeading := map[string]*SearchDoc{}
-	for _, d := range docsOf(chunkIndex(nil)) {
+	for _, d := range docsOf(wk.chunkIndex(nil)) {
 		if d.Slug == "golf" {
-			byHeading[d.heading()] = d
+			byHeading[d.heading(wk)] = d
 		}
 	}
 	results := []*SearchDoc{byHeading["Reifen"], byHeading["Werkstatt"]}
-	if results[0] == nil || results[1] == nil || results[0].anchor() != "#reifen" {
+	if results[0] == nil || results[1] == nil || results[0].anchor(wk) != "#reifen" {
 		t.Fatalf("golf's sections: %v", byHeading)
 	}
 	for _, c := range []struct {
 		expect []string
 		want   int
 	}{{[]string{"golf"}, 1}, {[]string{"golf#werkstatt"}, 2}, {[]string{"golf#bremsen", "other"}, 0}} {
-		if got := rankOf(results, c.expect); got != c.want {
+		if got := wk.rankOf(results, c.expect); got != c.want {
 			t.Errorf("%q: rank %d, want %d", c.expect, got, c.want)
 		}
 	}
 	task := &SearchDoc{Slug: "_tasks", Task: &Task{ID: "t1"}}
-	if rankOf([]*SearchDoc{task}, []string{"task:t1"}) != 1 {
+	if wk.rankOf([]*SearchDoc{task}, []string{"task:t1"}) != 1 {
 		t.Error("task target")
 	}
 }
 
 func TestEvalRunRanksByKeywords(t *testing.T) {
 	evalWiki(t)
-	got := evalRun([]question{{"Mechaniker Termin", []string{"golf#werkstatt"}},
+	got := wk.evalRun([]question{{"Mechaniker Termin", []string{"golf#werkstatt"}},
 		{"Winterreifen", []string{"golf#werkstatt"}}, {"push commits", []string{"git-remote"}}}, 8)
 	if !reflect.DeepEqual(got, []int{1, 0, 1}) {
 		t.Errorf("ranks %v", got)
@@ -64,7 +64,7 @@ func TestEvalUnknownTargets(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = os.WriteFile(wk.taskFiles.OpenPath(""), []byte(`[{"id": "t1", "title": "Reifen wechseln", "tags": []}]`), 0o666)
-	bad := unknownTargets([]question{{"a", []string{"golf", "golf#werkstatt", "task:t1"}},
+	bad := wk.unknownTargets([]question{{"a", []string{"golf", "golf#werkstatt", "task:t1"}},
 		{"b", []string{"golfe", "golf#bremsen", "task:nope"}}})
 	var first []string
 	for _, b := range bad {
@@ -124,7 +124,7 @@ func TestEvalNeverWritesTheWikisCache(t *testing.T) {
 	live := x.cachePath
 	dir := t.TempDir()
 	x.cachePath = filepath.Join(dir, "embeddings.json")
-	x.sync()
+	x.sync(wk)
 	if exists(live) || !exists(x.cachePath) {
 		t.Error("the wiki's cache was written")
 	}
@@ -137,7 +137,7 @@ func TestEvalCommand(t *testing.T) {
 	f := filepath.Join(t.TempDir(), "q.json")
 	_ = os.WriteFile(f, []byte(`[{"q": "Mechaniker", "expect": "golf"}, {"q": "push", "expect": "nope"}, {"q": "open"}]`), 0o666)
 	var out, errOut bytes.Buffer
-	if code := evalMain([]string{f, "--k", "3"}, &out, &errOut); code != 0 {
+	if code := wk.evalMain([]string{f, "--k", "3"}, &out, &errOut); code != 0 {
 		t.Fatalf("exit %d: %s", code, errOut.String())
 	}
 	expectIn(t, out.String(), "           keyword\nhit@1          1/2\nhit@3          1/2\nMRR           0.50\n",
@@ -182,7 +182,7 @@ func TestEvalCommandHoldsAFloor(t *testing.T) {
 	run := func(floors string) (int, string) {
 		_ = os.WriteFile(floor, []byte(floors), 0o666)
 		var out, errOut bytes.Buffer
-		code := evalMain([]string{"--floor", floor, q}, &out, &errOut)
+		code := wk.evalMain([]string{"--floor", floor, q}, &out, &errOut)
 		return code, out.String() + errOut.String()
 	}
 	if code, out := run(`{"keyword": {"hit@1": 2, "MRR": 1}}`); code != 0 || !strings.Contains(out, "No mode is under its floor.") {
@@ -230,13 +230,13 @@ func TestRetrievalHoldsItsFloor(t *testing.T) {
 	keyword, _ := json.Marshal(evalFloors{"keyword": floors["keyword"]})
 	floor := filepath.Join(t.TempDir(), "floors.json")
 	_ = os.WriteFile(floor, keyword, 0o666)
-	old, oldSettings := wk.cfg, settings()
+	old, oldSettings := wk.cfg, wk.settings()
 	t.Cleanup(func() { wk.cfg = old; wk.current.Store(oldSettings); restartSearch() })
 	restartSearch()
 	t.Setenv("ZONE_DATA", wiki)
 	t.Setenv("ZONE_SEMANTIC_SEARCH", "")
 	var out, errOut bytes.Buffer
-	code := evalMain([]string{"--floor", floor, filepath.Join(src, "questions.json")}, &out, &errOut)
+	code := wk.evalMain([]string{"--floor", floor, filepath.Join(src, "questions.json")}, &out, &errOut)
 	if code != 0 {
 		t.Errorf("exit %d\n%s%s", code, out.String(), errOut.String())
 	}

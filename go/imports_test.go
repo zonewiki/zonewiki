@@ -17,7 +17,7 @@ func TestSweepImports(t *testing.T) {
 	set(t, &wk.clock, func() time.Time { return at })
 	put := func(id string, uploaded time.Time, meta bool) {
 		t.Helper()
-		dir := filepath.Join(importsDir(), id)
+		dir := filepath.Join(wk.importsDir(), id)
 		if err := os.MkdirAll(filepath.Join(dir, "notes"), 0o700); err != nil {
 			t.Fatal(err)
 		}
@@ -46,20 +46,20 @@ func TestSweepImports(t *testing.T) {
 	wk.importsMu.Lock()
 	wk.importsMu.busy = map[string]bool{id('c'): true}
 	wk.importsMu.Unlock()
-	sweepImports()
+	wk.sweepImports()
 	for c, want := range map[byte]bool{'a': true, 'b': false, 'c': true, 'd': true, 'e': false} {
-		if _, err := os.Stat(filepath.Join(importsDir(), id(c))); (err == nil) != want {
+		if _, err := os.Stat(filepath.Join(wk.importsDir(), id(c))); (err == nil) != want {
 			t.Errorf("%c: there %v, want %v", c, err == nil, want)
 		}
 	}
-	if _, ok := readWaiting(id('a')); !ok {
+	if _, ok := wk.readWaiting(id('a')); !ok {
 		t.Error("the import within its hour isn't read")
 	}
-	if _, ok := readWaiting(id('c')); ok {
+	if _, ok := wk.readWaiting(id('c')); ok {
 		t.Error("an import past its hour is read")
 	}
-	clearImports()
-	if _, err := os.Stat(importsDir()); !os.IsNotExist(err) {
-		t.Errorf("a start leaves %s: %v", importsDir(), err)
+	wk.clearImports()
+	if _, err := os.Stat(wk.importsDir()); !os.IsNotExist(err) {
+		t.Errorf("a start leaves %s: %v", wk.importsDir(), err)
 	}
 }

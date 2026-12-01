@@ -29,8 +29,8 @@ const (
 	examplesCommit = "Add the example pages"
 )
 
-func gettingStartedRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("POST /example-pages", writesPages(examplePagesRoute))
+func (wk *Wiki) gettingStartedRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("POST /example-pages", wk.writesPages(wk.examplePagesRoute))
 }
 
 // gettingStartedView: the panel on an empty home page (view.html).
@@ -43,16 +43,16 @@ type gettingStartedView struct {
 // when it isn't shown: only the wiki's home, only while it holds nothing
 // below its title (frontmatter aside), only to who may change it, never
 // in sharing mode.
-func gettingStarted(rq *Req, slug, content string) *gettingStartedView {
-	if slug != "index" || rq.sharing || rq.user.Name == visitor || !canWrite(rq.user, slug) {
+func (wk *Wiki) gettingStarted(rq *Req, slug, content string) *gettingStartedView {
+	if slug != "index" || rq.sharing || rq.user.Name == visitor || !wk.canWrite(rq.user, slug) {
 		return nil
 	}
 	if _, body := mdtext.ParseFrontmatter(content); strings.TrimSpace(mdtext.StripH1(body)) != "" {
 		return nil
 	}
-	s := settings()
+	s := wk.settings()
 	return &gettingStartedView{
-		Examples: !exists(safePath(examplesIndex)) && canWrite(rq.user, examplesIndex),
+		Examples: !exists(wk.safePath(examplesIndex)) && wk.canWrite(rq.user, examplesIndex),
 		Invite:   s.Users != nil && s.isAdmin(rq.user.Name),
 	}
 }
@@ -79,12 +79,12 @@ func examplePages() ([]pageWrite, error) {
 // their index, in one commit: refused, with nothing written, when one of
 // them is there already or user may not write it or the home page
 // (writePagesOp).
-func examplePagesOp(user asker) error {
+func (wk *Wiki) examplePagesOp(user asker) error {
 	pages, err := examplePages()
 	if err != nil {
 		return err
 	}
-	home, err := writablePage(user, "index")
+	home, err := wk.writablePage(user, "index")
 	if err != nil {
 		return err
 	}
@@ -96,15 +96,15 @@ func examplePagesOp(user asker) error {
 		return refuseAs(refusedNotFound, "No home page")
 	}
 	pages = append(pages, pageWrite{slug: "index", text: withLine(*text, examplesLine)})
-	_, err = writePagesOp(user, pagesWrite{pages: pages, message: examplesCommit, what: "the home page"})
+	_, err = wk.writePagesOp(user, pagesWrite{pages: pages, message: examplesCommit, what: "the home page"})
 	return err
 }
 
 // examplePagesRoute: Add example pages, then their index. Example pages
 // there already (a second click, another tab) open as they are.
-func examplePagesRoute(w http.ResponseWriter, r *http.Request) {
-	if !exists(safePath(examplesIndex)) {
-		if err := examplePagesOp(userOf(r)); err != nil {
+func (wk *Wiki) examplePagesRoute(w http.ResponseWriter, r *http.Request) {
+	if !exists(wk.safePath(examplesIndex)) {
+		if err := wk.examplePagesOp(userOf(r)); err != nil {
 			pageFailed(w, r, err)
 			return
 		}

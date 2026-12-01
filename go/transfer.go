@@ -84,7 +84,7 @@ func onInterrupt(cleanup func()) func() {
 	return func() { signal.Stop(ch); close(done) }
 }
 
-func exportMain(args []string, getenv func(string) string, stdout, stderr io.Writer) int {
+func (wk *Wiki) exportMain(args []string, getenv func(string) string, stdout, stderr io.Writer) int {
 	if isHelp(firstOf(args)) {
 		fmt.Fprintln(stdout, exportUsage)
 		return 0
@@ -104,7 +104,7 @@ func exportMain(args []string, getenv func(string) string, stdout, stderr io.Wri
 		fmt.Fprintf(stderr, "zonewiki export: "+format+"\n", a...)
 		return 1
 	}
-	c, err := loadWiki(getenv)
+	c, err := wk.loadWiki(getenv)
 	if err != nil {
 		return fail("%v", err)
 	}
@@ -166,7 +166,7 @@ func exportMain(args []string, getenv func(string) string, stdout, stderr io.Wri
 	}
 	excludeState(clone)
 	hasConfig, withFiles := false, 0
-	if b, err := os.ReadFile(configPath()); err == nil {
+	if b, err := os.ReadFile(wk.configPath()); err == nil {
 		// Zonewiki writes the file whole, by a rename: never half of it.
 		if err := settingsfile.Write(filepath.Join(clone, stateDirName, "config"), string(b)); err != nil {
 			return fail("%v", err)
@@ -179,7 +179,7 @@ func exportMain(args []string, getenv func(string) string, stdout, stderr io.Wri
 			for _, u := range f.Users {
 				names = append(names, u.Name)
 			}
-			if withFiles, err = exportUserFiles(clone, names); err != nil {
+			if withFiles, err = wk.exportUserFiles(clone, names); err != nil {
 				return fail("%v", err)
 			}
 		}
@@ -195,7 +195,7 @@ func exportMain(args []string, getenv func(string) string, stdout, stderr io.Wri
 	if err != nil {
 		return fail("%v", err)
 	}
-	if pending := notInGit(); len(pending) > 0 {
+	if pending := wk.notInGit(); len(pending) > 0 {
 		fmt.Fprintf(stderr, "zonewiki export: %s that aren't committed yet, and those changes aren't in the export: %s. "+
 			"Zonewiki commits a page's text at Done or at its next change: open and save what should come along, then export again.\n",
 			counted(len(pending), "file holds changes", "files hold changes"), shownNames(pending))
@@ -255,7 +255,7 @@ func writeArchiveFile(path, dir string) (int64, error) {
 // auto-save not committed, an edit on disk, a new file): a clone, and so
 // an export, is without them. Read without taking git's locks, which a
 // running Zonewiki's commits need.
-func notInGit() []string {
+func (wk *Wiki) notInGit() []string {
 	r := transferGit(wk.cfg.Data, []string{"GIT_OPTIONAL_LOCKS=0"}, "status", "--porcelain", "--untracked-files=all")
 	var names []string
 	for _, line := range strings.Split(r.Stdout, "\n") {
@@ -282,7 +282,7 @@ func shownNames(names []string) string {
 	return shown
 }
 
-func importMain(args []string, getenv func(string) string, stdin io.Reader, stdout, stderr io.Writer) int {
+func (wk *Wiki) importMain(args []string, getenv func(string) string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if isHelp(firstOf(args)) {
 		fmt.Fprintln(stdout, importUsage)
 		return 0
@@ -320,7 +320,7 @@ func importMain(args []string, getenv func(string) string, stdin io.Reader, stdo
 			}
 		}
 	}
-	c, err := loadWiki(getenv)
+	c, err := wk.loadWiki(getenv)
 	if err != nil {
 		return fail("%v", err)
 	}
@@ -642,7 +642,7 @@ func countPages(dir string) int {
 
 // unfinishedImport: why Zonewiki doesn't start in a folder an import didn't
 // finish in: it holds part of a wiki.
-func unfinishedImport() error {
+func (wk *Wiki) unfinishedImport() error {
 	if _, err := os.Lstat(filepath.Join(wk.cfg.Data, importDirName)); err != nil {
 		return nil
 	}

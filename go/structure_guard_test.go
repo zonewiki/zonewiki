@@ -332,7 +332,6 @@ var processState = []string{
 	"views.go fileKinds",
 	"views.go partials",
 	"views.go views",
-	"wiki.go wk", // the one way to a wiki's state, until every function is handed its wiki (Wiki, wiki.go)
 }
 
 // longFuncs: today's functions over maxFuncLines lines, each with the
@@ -358,7 +357,7 @@ var longFuncs = map[string]int{
 	"routes.go editPage":                          112,
 	"routes.go tasksPage":                         140,
 	"routes.go viewPage":                          111,
-	"server.go main":                              184,
+	"server.go main":                              181,
 	"tasklists.go deleteListOp":                   103,
 	"tasklists.go renameListOp":                   172,
 	"tasklogic.go newsAllIn":                      105,

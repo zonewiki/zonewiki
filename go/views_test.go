@@ -22,7 +22,7 @@ func TestPageViewWalksOnce(t *testing.T) {
 		"index": "# Home\n", "a": "# A\n\n[[b]] [[missing]]\n\n[[tasks: list=work]]\n",
 		"b": "# B\n\n[[a]]\n", "todo": "# Todo\n\n[[tasks: pin=1]]\n",
 	})
-	srv := httptest.NewServer(newHandler())
+	srv := httptest.NewServer(wk.newHandler())
 	defer srv.Close()
 	before := wk.pageWalks.Load()
 	req, _ := http.NewRequest("GET", srv.URL+"/page/a", nil)
@@ -48,7 +48,7 @@ func TestSearchWalksOnce(t *testing.T) {
 		"index": "# Home\n", "a": "# A\n\nApples here.\n\n## More\n\nApples there.\n\n[[tasks: list=work]]\n",
 		"b": "# B\n\nPears and apples.\n",
 	})
-	srv := httptest.NewServer(newHandler())
+	srv := httptest.NewServer(wk.newHandler())
 	defer srv.Close()
 	before := wk.pageWalks.Load()
 	req, _ := http.NewRequest("GET", srv.URL+"/api/search?q=apples", nil)
@@ -65,7 +65,7 @@ func TestSearchWalksOnce(t *testing.T) {
 		t.Errorf("%d walks for one search", n)
 	}
 	before = wk.pageWalks.Load()
-	if hits := retrieve(&Req{}, "apples", 8, "", false); len(hits) == 0 {
+	if hits := wk.retrieve(&Req{}, "apples", 8, "", false); len(hits) == 0 {
 		t.Error("search_wiki found nothing")
 	}
 	if n := wk.pageWalks.Load() - before; n != 1 {

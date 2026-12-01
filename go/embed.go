@@ -117,8 +117,8 @@ type headingLevel struct {
 // chunkSections: a page body (no frontmatter) cut into sections at its
 // headings, as the parser finds them, long sections further at paragraphs;
 // link targets dropped, their text kept.
-func chunkSections(text string, maxChars int) []chunkSection {
-	headings := headingsIn(text)
+func (wk *Wiki) chunkSections(text string, maxChars int) []chunkSection {
+	headings := wk.headingsIn(text)
 	textUntil := func(i int) int {
 		if i < len(headings) {
 			return headings[i].start
@@ -653,9 +653,9 @@ func mtimeSeconds(t time.Time) float64 {
 
 // semanticChunks: a page's (title, body) as the index's chunks, [hash,
 // text] each; a page with only a title is one chunk of its title.
-func semanticChunks(title, body string) [][2]string {
+func (wk *Wiki) semanticChunks(title, body string) [][2]string {
 	var chunks [][2]string
-	for _, s := range chunkSections(body, maxChunkChars) {
+	for _, s := range wk.chunkSections(body, maxChunkChars) {
 		c := chunkText(s.Path, s.Body)
 		chunks = append(chunks, [2]string{chunkKey(title, c), c})
 	}
@@ -667,20 +667,20 @@ func semanticChunks(title, body string) [][2]string {
 
 // sync brings the vectors in line with the pages on disk: it embeds new and
 // changed sections and drops deleted pages. Whether anything changed.
-func (x *semanticIndex) sync() bool {
+func (x *semanticIndex) sync(wk *Wiki) bool {
 	x.syncMu.Lock()
 	defer x.syncMu.Unlock()
-	return x.doSync()
+	return x.doSync(wk)
 }
 
-func (x *semanticIndex) doSync() bool {
+func (x *semanticIndex) doSync(wk *Wiki) bool {
 	type file struct {
 		path  string
 		mtime float64
 	}
 	current := map[string]file{}
 	var order []string
-	for _, p := range iterPages() {
+	for _, p := range wk.iterPages() {
 		st, err := os.Stat(p.Path)
 		if err != nil {
 			continue
@@ -716,8 +716,8 @@ func (x *semanticIndex) doSync() bool {
 			continue
 		}
 		content = strings.ToValidUTF8(content, "�")
-		title, body := semanticText(content, slug)
-		chunks := semanticChunks(title, body)
+		title, body := wk.semanticText(content, slug)
+		chunks := wk.semanticChunks(title, body)
 		for _, c := range chunks {
 			want(c[0], strings.TrimSpace(title+"\n"+c[1]))
 		}
@@ -848,27 +848,27 @@ func (x *semanticIndex) embedAll(hashes []string, texts map[string]string, out m
 }
 
 // start runs sync in a goroutine, now and after every poke.
-func (x *semanticIndex) start() {
+func (x *semanticIndex) start(wk *Wiki) {
 	if x.started.Swap(true) {
 		return
 	}
 	go func() {
 		first := true
 		for {
-			x.safeSync(first)
+			x.safeSync(wk, first)
 			first = false
 			<-x.wake
 		}
 	}()
 }
 
-func (x *semanticIndex) safeSync(first bool) {
+func (x *semanticIndex) safeSync(wk *Wiki, first bool) {
 	defer func() {
 		if e := recover(); e != nil {
 			semLog("sync failed: %v", e)
 		}
 	}()
-	x.sync()
+	x.sync(wk)
 	if first {
 		x.mu.Lock()
 		sections := 0
@@ -974,8 +974,8 @@ type chunkScore struct {
 
 // searchFloor: the similarity a section needs to be a hit: the settings
 // file's semantic-min-score, else the model's floor (minScore).
-func (x *semanticIndex) searchFloor() float64 {
-	if s := settings(); s != nil && s.SemanticMinScore != nil {
+func (x *semanticIndex) searchFloor(wk *Wiki) float64 {
+	if s := wk.settings(); s != nil && s.SemanticMinScore != nil {
 		return *s.SemanticMinScore
 	}
 	return x.minScore
@@ -984,7 +984,9 @@ func (x *semanticIndex) searchFloor() float64 {
 // lookupFloor: the similarity a doc found by meaning alone needs to follow
 // a short query's word matches: the model's (lookupFloors), and never under
 // the search floor.
-func (x *semanticIndex) lookupFloor() float64 { return max(x.lookupMinScore, x.searchFloor()) }
+func (x *semanticIndex) lookupFloor(wk *Wiki) float64 {
+	return max(x.lookupMinScore, x.searchFloor(wk))
+}
 
 // among: takes for the pages in known (nil: every page), whatever their
 // texts say.
@@ -997,14 +999,14 @@ func among(known map[string]bool) func(string, bool) bool {
 // and whether the text its vectors were made of says tasks' titles (tasks:
 // semPage.TaskRefs), which is so of these very vectors: asking the page as
 // it is now instead would miss one saved since they were made.
-func (x *semanticIndex) chunkScores(query string, takes func(slug string, tasks bool) bool) []chunkScore {
+func (x *semanticIndex) chunkScores(wk *Wiki, query string, takes func(slug string, tasks bool) bool) []chunkScore {
 	if !x.ready.Load() || strings.TrimSpace(query) == "" {
 		return nil
 	}
 	rows, scores, _, _ := x.scored(query)
 	var out []chunkScore
 	for i, r := range rows {
-		if scores[i] >= x.searchFloor() && takes(r.slug, r.tasks) {
+		if scores[i] >= x.searchFloor(wk) && takes(r.slug, r.tasks) {
 			out = append(out, chunkScore{r, scores[i]})
 		}
 	}
@@ -1013,15 +1015,15 @@ func (x *semanticIndex) chunkScores(query string, takes func(slug string, tasks 
 
 // search: the pages whose best section is at least minScore similar to
 // the query, best first; of those in known, unless nil.
-func (x *semanticIndex) search(query string, known map[string]bool, limit int) []semHit {
-	return x.searchWhere(query, among(known), limit)
+func (x *semanticIndex) search(wk *Wiki, query string, known map[string]bool, limit int) []semHit {
+	return x.searchWhere(wk, query, among(known), limit)
 }
 
 // searchWhere: search among the pages takes says yes to (chunkScores).
-func (x *semanticIndex) searchWhere(query string, takes func(slug string, tasks bool) bool, limit int) []semHit {
+func (x *semanticIndex) searchWhere(wk *Wiki, query string, takes func(slug string, tasks bool) bool, limit int) []semHit {
 	best := map[string]*semHit{}
 	var order []string
-	for _, c := range x.chunkScores(query, takes) {
+	for _, c := range x.chunkScores(wk, query, takes) {
 		if b := best[c.row.slug]; b == nil {
 			best[c.row.slug] = &semHit{c.row.slug, c.score, c.row.text}
 			order = append(order, c.row.slug)
@@ -1057,14 +1059,14 @@ func (x *semanticIndex) searchTasks(query string, known map[string]bool, limit i
 // searchChunks: the sections most similar to the query, best first, as
 // (key, score); several may come from one page (retrieval for an LLM wants
 // passages).
-func (x *semanticIndex) searchChunks(query string, known map[string]bool, limit int) []idScore {
-	return x.searchChunksWhere(query, among(known), limit)
+func (x *semanticIndex) searchChunks(wk *Wiki, query string, known map[string]bool, limit int) []idScore {
+	return x.searchChunksWhere(wk, query, among(known), limit)
 }
 
 // searchChunksWhere: searchChunks among the pages takes says yes to
 // (chunkScores).
-func (x *semanticIndex) searchChunksWhere(query string, takes func(slug string, tasks bool) bool, limit int) []idScore {
-	hits := x.chunkScores(query, takes)
+func (x *semanticIndex) searchChunksWhere(wk *Wiki, query string, takes func(slug string, tasks bool) bool, limit int) []idScore {
+	hits := x.chunkScores(wk, query, takes)
 	sort.SliceStable(hits, func(i, j int) bool { return hits[i].score > hits[j].score })
 	out := make([]idScore, min(limit, len(hits)))
 	for i := range out {
@@ -1102,14 +1104,14 @@ func (x *semanticIndex) relatedWhere(slug string, takes func(slug string, tasks 
 // yet (a page just written; the worker catches up later): its sections are
 // embedded now, those the index knows reused. None for little prose, or
 // when embedding fails.
-func (x *semanticIndex) relatedToText(slug, content string, known, exclude map[string]bool, limit int) []idScore {
+func (x *semanticIndex) relatedToText(wk *Wiki, slug, content string, known, exclude map[string]bool, limit int) []idScore {
 	if !x.ready.Load() {
 		return nil
 	}
-	title, body := semanticText(content, slug)
+	title, body := wk.semanticText(content, slug)
 	var chunks []string
 	prose := 0
-	for _, s := range chunkSections(body, maxChunkChars) {
+	for _, s := range wk.chunkSections(body, maxChunkChars) {
 		c := chunkText(s.Path, s.Body)
 		chunks = append(chunks, c)
 		prose += proseChars(c)
@@ -1174,8 +1176,8 @@ func (x *semanticIndex) nearest(me []float32, pages map[string]*semPage, pageVec
 
 // semanticTasks: every task for the index, each embedded as its
 // search text (title, notes and #tags).
-func semanticTasks() []semTask {
-	docs := taskSearchDocs()
+func (wk *Wiki) semanticTasks() []semTask {
+	docs := wk.taskSearchDocs()
 	out := make([]semTask, len(docs))
 	for i, d := range docs {
 		out[i] = semTask{d.taskID(), d.tk.sem, func() string { text, _ := d.taskText(); return text }}
@@ -1187,7 +1189,7 @@ func semanticTasks() []semTask {
 // started, or nil (keywords only). A bad setting is logged, not fatal; the
 // model is loaded (and, where its files are missing, downloaded) when the
 // index first embeds.
-func semanticFromEnv(getenv func(string) string) *semanticIndex {
+func (wk *Wiki) semanticFromEnv(getenv func(string) string) *semanticIndex {
 	model, err := parseSemanticSpec(getenv("ZONE_SEMANTIC_SEARCH"))
 	if err != nil {
 		semLog("%v", err)
@@ -1198,15 +1200,15 @@ func semanticFromEnv(getenv func(string) string) *semanticIndex {
 	}
 	emb := newModelEmbedder(modelDir(getenv))
 	semLog("semantic search on, model %s", emb.Name())
-	return newSemanticIndex(emb, statePath("index", "embeddings.json"),
-		semanticTasks, math.NaN(), math.NaN(), math.NaN(), relatedMinChars)
+	return newSemanticIndex(emb, wk.statePath("index", "embeddings.json"),
+		wk.semanticTasks, math.NaN(), math.NaN(), math.NaN(), relatedMinChars)
 }
 
 // semanticStatus: how content search works now, for the search dialog:
 // "on" (by keywords and meaning), "indexing" (the wiki isn't embedded
 // yet), "failed" (the model fails) or "off" (ZONE_SEMANTIC_SEARCH off).
 // The last three search by keywords only.
-func semanticStatus() string {
+func (wk *Wiki) semanticStatus() string {
 	switch {
 	case wk.semantic == nil:
 		return "off"

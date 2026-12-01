@@ -103,9 +103,9 @@ var (
 
 // sendMail sends a plain-text mail to the address to: through the SMTP
 // server, or as a file in the wiki's mail folder (spoolMail).
-func sendMail(wk *Wiki, m mailConfig, to, subject, body string) error {
+func (wk *Wiki) sendMail(m mailConfig, to, subject, body string) error {
 	if m.Spool {
-		return spoolMail(wk, to, subject, body)
+		return wk.spoolMail(to, subject, body)
 	}
 	if m.Host == "" {
 		return errors.New("Zonewiki has no mail server (ZONE_SMTP_HOST)")
@@ -156,7 +156,7 @@ func sendMail(wk *Wiki, m mailConfig, to, subject, body string) error {
 	if err != nil {
 		return fmt.Errorf("mail server %s: %w", addr, err)
 	}
-	if _, err := w.Write([]byte(mailMessage(m.From, to, subject, body))); err != nil {
+	if _, err := w.Write([]byte(wk.mailMessage(m.From, to, subject, body))); err != nil {
 		return fmt.Errorf("mail server %s: %w", addr, err)
 	}
 	if err := w.Close(); err != nil {
@@ -168,14 +168,14 @@ func sendMail(wk *Wiki, m mailConfig, to, subject, body string) error {
 // mailMessage: the mail's headers and text (net/smtp turns its line ends
 // into CRLF). to and from are checked addresses; the subject is Zonewiki's,
 // encoded when it isn't ASCII.
-func mailMessage(from, to, subject, body string) string {
+func (wk *Wiki) mailMessage(from, to, subject, body string) string {
 	id := make([]byte, 12)
 	_, _ = rand.Read(id)
 	_, domain, _ := strings.Cut(from, "@")
 	var b strings.Builder
 	for _, h := range [][2]string{
 		{"From", from}, {"To", to}, {"Subject", mime.QEncoding.Encode("utf-8", subject)},
-		{"Date", now().Format(time.RFC1123Z)},
+		{"Date", wk.now().Format(time.RFC1123Z)},
 		{"Message-ID", "<" + hex.EncodeToString(id) + "@" + domain + ">"},
 		{"MIME-Version", "1.0"}, {"Content-Type", "text/plain; charset=utf-8"},
 		{"Content-Transfer-Encoding", "8bit"}, {"Auto-Submitted", "auto-generated"},

@@ -65,17 +65,17 @@ type docHeading struct {
 }
 
 // manualHeadings: a doc's headings.
-func manualHeadings(text string) []docHeading {
+func (wk *Wiki) manualHeadings(text string) []docHeading {
 	var out []docHeading
-	for _, h := range pageHeadings(text) {
+	for _, h := range wk.pageHeadings(text) {
 		out = append(out, docHeading{h.level, h.text})
 	}
 	return out
 }
 
 // manualTitle: a doc's first heading ("Tasks"), else the topic name.
-func manualTitle(topic, text string) string {
-	if h := manualHeadings(text); len(h) > 0 {
+func (wk *Wiki) manualTitle(topic, text string) string {
+	if h := wk.manualHeadings(text); len(h) > 0 {
 		return h[0].text
 	}
 	return topic
@@ -93,7 +93,7 @@ var manualIndex struct {
 
 // manualFind: the passages most relevant to the query, best first. The
 // BM25 index over every doc's sections is rebuilt when a doc file changes.
-func manualFind(query string, limit int) []manualDoc {
+func (wk *Wiki) manualFind(query string, limit int) []manualDoc {
 	topics, root := manualTopics(), docsRoot()
 	var key strings.Builder
 	for _, t := range topics {
@@ -111,8 +111,8 @@ func manualFind(query string, limit int) []manualDoc {
 			if err != nil {
 				continue
 			}
-			title := manualTitle(t.name, text)
-			for _, s := range chunkSections(text, manualChunkChars) {
+			title := wk.manualTitle(t.name, text)
+			for _, s := range wk.chunkSections(text, manualChunkChars) {
 				docs = append(docs, manualDoc{t.name, title, s.Heading, s.Body})
 				tokens = append(tokens, append(textsearch.Tokenize(s.Heading+"\n"+s.Body),
 					repeatTokens(t.name+" "+title+" "+s.Heading, textsearch.TitleWeight)...))

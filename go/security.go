@@ -30,17 +30,17 @@ import (
 // now is Zonewiki's clock, in the wiki's timezone (zone): what day it is,
 // what is due, when the morning is. A test sets the wiki's clock instead
 // (Wiki.clock).
-func now() time.Time {
+func (wk *Wiki) now() time.Time {
 	if wk.clock != nil {
 		return wk.clock()
 	}
-	return time.Now().In(zone())
+	return time.Now().In(wk.zone())
 }
 
 // zone: the wiki's timezone, the setting timezone; unset, the process's
 // (TZ). Every time Zonewiki shows, and every day it reckons, is in it:
 // asked here, never as time.Local.
-func zone() *time.Location {
+func (wk *Wiki) zone() *time.Location {
 	if s := wk.current.Load(); s != nil && s.Zone != nil {
 		return s.Zone
 	}
@@ -62,8 +62,8 @@ func serverZone() *time.Location { return time.Local }
 // (nas.local, the machine's) then goes in hosts; the refusal says so.
 var allowedHosts = map[string]bool{"localhost": true, "127.0.0.1": true, "[::1]": true}
 
-func hostAllowed(host string) bool {
-	hosts := settings().Hosts
+func (wk *Wiki) hostAllowed(host string) bool {
+	hosts := wk.settings().Hosts
 	name := hostName(host)
 	if allowedHosts[name] || hosts[name] {
 		return true
@@ -78,7 +78,7 @@ func hostAllowed(host string) bool {
 // hostRefused: what a request whose Host isn't let in is answered (400),
 // and the log is told, once a name (the first hostsLogMax): the name to
 // put in the hosts setting if it is one of the wiki's.
-func hostRefused(w http.ResponseWriter, host string) {
+func (wk *Wiki) hostRefused(w http.ResponseWriter, host string) {
 	name := hostName(host)
 	wk.refusedHosts.Lock()
 	if !wk.refusedHosts.seen[name] && len(wk.refusedHosts.seen) < hostsLogMax {
@@ -199,7 +199,7 @@ func (s *Settings) loadsFrom(host string) bool {
 	return false
 }
 
-func contentPolicy(h http.Header) {
+func (wk *Wiki) contentPolicy(h http.Header) {
 	ancestors := "'none'"
 	if h.Get("X-Frame-Options") == "SAMEORIGIN" { // frameableBySelf
 		ancestors = "'self'"
@@ -208,7 +208,7 @@ func contentPolicy(h http.Header) {
 	}
 	csp := h.Get("Content-Security-Policy")
 	if csp == "" {
-		h.Set("Content-Security-Policy", pageCSP(settings())+"; frame-ancestors "+ancestors)
+		h.Set("Content-Security-Policy", pageCSP(wk.settings())+"; frame-ancestors "+ancestors)
 	} else if !strings.Contains(csp, "frame-ancestors") {
 		h.Set("Content-Security-Policy", csp+"; frame-ancestors "+ancestors)
 	}
@@ -282,18 +282,18 @@ type session struct {
 // passwordStamp: what a session of user ("": the wiki's password) holds of
 // the password: a MAC of its hash, which has a salt of its own, so even
 // the same password set again makes a new one.
-func passwordStamp(user string) string {
-	s := settings()
+func (wk *Wiki) passwordStamp(user string) string {
+	s := wk.settings()
 	hash := s.PasswordHash
 	if u := s.Users[user]; u != nil {
 		hash = u.PasswordHash
 	}
-	return stampOf(hash)
+	return wk.stampOf(hash)
 }
 
-func stampOf(hash string) string { return sign("password:" + hash)[:16] }
+func (wk *Wiki) stampOf(hash string) string { return wk.sign("password:" + hash)[:16] }
 
-func sign(payload string) string {
+func (wk *Wiki) sign(payload string) string {
 	m := hmac.New(sha256.New, wk.sessionKey)
 	m.Write([]byte(payload))
 	return base64.RawURLEncoding.EncodeToString(m.Sum(nil))
@@ -301,13 +301,13 @@ func sign(payload string) string {
 
 // readSession: the session of the request's cookie, if Zonewiki signed it. A
 // session without an id is none: it couldn't be signed out.
-func readSession(r *http.Request) (s session, ok bool) {
+func (wk *Wiki) readSession(r *http.Request) (s session, ok bool) {
 	c, err := r.Cookie(sessionCookie)
 	if err != nil {
 		return s, false
 	}
 	payload, sig, found := strings.Cut(c.Value, ".")
-	if !found || !hmac.Equal([]byte(sig), []byte(sign(payload))) {
+	if !found || !hmac.Equal([]byte(sig), []byte(wk.sign(payload))) {
 		return s, false
 	}
 	raw, err := base64.RawURLEncoding.DecodeString(payload)
@@ -324,17 +324,17 @@ func readSession(r *http.Request) (s session, ok bool) {
 // switching between a password and users signs everyone out; a changed
 // password signs out the sessions of the old one; and a session signed
 // out is over, whoever holds a copy of its cookie.
-func signedIn(r *http.Request) (user string, ok, renew bool) {
-	s, ok := readSession(r)
+func (wk *Wiki) signedIn(r *http.Request) (user string, ok, renew bool) {
+	s, ok := wk.readSession(r)
 	if !ok {
 		return "", false, false
 	}
-	users := settings().Users
+	users := wk.settings().Users
 	if users != nil && (users[s.User] == nil || users[s.User].Disabled) || users == nil && s.User != "" ||
-		!hmac.Equal([]byte(s.Pw), []byte(passwordStamp(s.User))) || isSignedOut(s.ID) {
+		!hmac.Equal([]byte(s.Pw), []byte(wk.passwordStamp(s.User))) || wk.isSignedOut(s.ID) {
 		return "", false, false
 	}
-	age := now().Sub(time.Unix(s.Issued, 0))
+	age := wk.now().Sub(time.Unix(s.Issued, 0))
 	return s.User, age < sessionLifetime, age > 24*time.Hour
 }
 
@@ -342,36 +342,36 @@ func signedIn(r *http.Request) (user string, ok, renew bool) {
 // behind an HTTPS proxy the browser never sends it in the clear; over plain
 // http (localhost, the LAN) it still works. A client faking the header only
 // gets a cookie its own http requests leave out.
-func setSession(w http.ResponseWriter, r *http.Request, user string) {
-	setSessionHash(w, r, user, "")
+func (wk *Wiki) setSession(w http.ResponseWriter, r *http.Request, user string) {
+	wk.setSessionHash(w, r, user, "")
 }
 
 // setSessionHash: setSession with the password's hash given (a password
 // set by a welcome link, whose settings take effect only once the request
 // has ended); "": the user's hash as the settings have it.
-func setSessionHash(w http.ResponseWriter, r *http.Request, user, hash string) {
-	stamp := passwordStamp(user)
+func (wk *Wiki) setSessionHash(w http.ResponseWriter, r *http.Request, user, hash string) {
+	stamp := wk.passwordStamp(user)
 	if hash != "" {
-		stamp = stampOf(hash)
+		stamp = wk.stampOf(hash)
 	}
-	writeSession(w, r, session{User: user, Pw: stamp, ID: newToken()[:16]})
-	countUsage(func(d *usageDay) { d.Logins++ })
+	wk.writeSession(w, r, session{User: user, Pw: stamp, ID: newToken()[:16]})
+	wk.countUsage(func(d *usageDay) { d.Logins++ })
 }
 
 // renewSession: the request's session with a new date, still the same one.
-func renewSession(w http.ResponseWriter, r *http.Request) {
-	if s, ok := readSession(r); ok {
-		writeSession(w, r, s)
+func (wk *Wiki) renewSession(w http.ResponseWriter, r *http.Request) {
+	if s, ok := wk.readSession(r); ok {
+		wk.writeSession(w, r, s)
 	}
 }
 
-func writeSession(w http.ResponseWriter, r *http.Request, s session) {
-	s.Auth, s.Issued = true, now().Unix()
+func (wk *Wiki) writeSession(w http.ResponseWriter, r *http.Request, s session) {
+	s.Auth, s.Issued = true, wk.now().Unix()
 	raw, _ := json.Marshal(s)
 	payload := base64.RawURLEncoding.EncodeToString(raw)
 	http.SetCookie(w, &http.Cookie{
-		Name: sessionCookie, Value: payload + "." + sign(payload), Path: "/",
-		Expires: now().Add(sessionLifetime), HttpOnly: true, Secure: isHTTPS(r),
+		Name: sessionCookie, Value: payload + "." + wk.sign(payload), Path: "/",
+		Expires: wk.now().Add(sessionLifetime), HttpOnly: true, Secure: isHTTPS(r),
 		SameSite: http.SameSiteLaxMode,
 	})
 }
@@ -451,7 +451,7 @@ func sameSecret(given, secret string) bool {
 // trusted-proxies says: it has no address for the setting to name, and only
 // what is on this machine and may reach the socket connects. Without the
 // header it counts as localhost.
-func clientKey(r *http.Request) string { return network(clientAddr(r)) }
+func (wk *Wiki) clientKey(r *http.Request) string { return network(wk.clientAddr(r)) }
 
 // network: an address as the throttle counts it: an IPv6 address by its
 // /64, the network a client is given and may take any address of (each a
@@ -466,7 +466,7 @@ func network(key string) string {
 }
 
 // clientAddr: the client's address (clientKey).
-func clientAddr(r *http.Request) string {
+func (wk *Wiki) clientAddr(r *http.Request) string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		host = r.RemoteAddr
@@ -479,8 +479,8 @@ func clientAddr(r *http.Request) string {
 	if err != nil || header == "" {
 		return host
 	}
-	if !onSocket && !trustedProxy(peer) {
-		untrustedForwarder(peer)
+	if !onSocket && !wk.trustedProxy(peer) {
+		wk.untrustedForwarder(peer)
 		return host
 	}
 	key := host
@@ -498,7 +498,7 @@ func clientAddr(r *http.Request) string {
 			break
 		}
 		key = addr.String()
-		if !trustedProxy(addr) {
+		if !wk.trustedProxy(addr) {
 			break
 		}
 	}
@@ -520,9 +520,9 @@ func forwardedAddr(entry string) (netip.Addr, bool) {
 }
 
 // trustedProxy: addr is a proxy whose X-Forwarded-For counts.
-func trustedProxy(addr netip.Addr) bool {
+func (wk *Wiki) trustedProxy(addr netip.Addr) bool {
 	addr = addr.Unmap()
-	for _, p := range settings().TrustedProxies {
+	for _, p := range wk.settings().TrustedProxies {
 		if p.Contains(addr) {
 			return true
 		}
@@ -533,7 +533,7 @@ func trustedProxy(addr netip.Addr) bool {
 // untrustedForwarder: a peer not in trusted-proxies sent X-Forwarded-For;
 // one on a private network is likely a reverse proxy left out, so the log
 // says, once, how to trust it (its clients count as one meanwhile).
-func untrustedForwarder(peer netip.Addr) {
+func (wk *Wiki) untrustedForwarder(peer netip.Addr) {
 	if !peer.IsPrivate() && !peer.IsLoopback() {
 		return
 	}
@@ -587,7 +587,7 @@ type clientLock struct {
 // right?): refused unchecked while client must wait for that account (how
 // long: wait), else counted as a failure or, right, clearing the
 // account's count. client's tries run one after another.
-func (t *Throttle) try(client, account string, check func() bool) (ok bool, wait time.Duration) {
+func (t *Throttle) try(wk *Wiki, client, account string, check func() bool) (ok bool, wait time.Duration) {
 	t.mu.Lock()
 	if t.trying == nil {
 		t.trying = map[string]*clientLock{}
@@ -608,14 +608,14 @@ func (t *Throttle) try(client, account string, check func() bool) (ok bool, wait
 		}
 		t.mu.Unlock()
 	}()
-	if wait := t.wait(client, account); wait > 0 {
+	if wait := t.wait(wk, client, account); wait > 0 {
 		return false, wait
 	}
 	if check() {
 		t.succeeded(client, account)
 		return true, 0
 	}
-	t.failed(client, account)
+	t.failed(wk, client, account)
 	return false, 0
 }
 
@@ -641,21 +641,21 @@ func pairKey(client, account string) string { return client + "\x00" + account }
 
 // wait is how long client must wait before it may try account again (0:
 // now): for the account's count, or for the client's total.
-func (t *Throttle) wait(client, account string) time.Duration {
+func (t *Throttle) wait(wk *Wiki, client, account string) time.Duration {
 	t.mu.Lock()
 	f, total := t.fails[pairKey(client, account)], t.totals[client]
 	t.mu.Unlock()
 	// The total as whole tries: one less for each full leak (19.98 is 20).
-	return max(t.delay(f.count, t.free, f.last), t.delay(int(math.Ceil(total.n)), t.totalFree, total.last))
+	return max(t.delay(wk, f.count, t.free, f.last), t.delay(wk, int(math.Ceil(total.n)), t.totalFree, total.last))
 }
 
 // delay: the wait after count failures, the last at last, past free.
-func (t *Throttle) delay(count, free int, last time.Time) time.Duration {
+func (t *Throttle) delay(wk *Wiki, count, free int, last time.Time) time.Duration {
 	if count < free {
 		return 0
 	}
 	d := time.Duration(math.Min(float64(t.first)*math.Pow(2, float64(count-free)), float64(t.longest)))
-	return max(0, last.Add(d).Sub(now()))
+	return max(0, last.Add(d).Sub(wk.now()))
 }
 
 // total: client's total at, dropped by one for each leak since its last
@@ -665,8 +665,8 @@ func (t *Throttle) total(client string, at time.Time) float64 {
 	return max(0, l.n-float64(at.Sub(l.last))/float64(t.leak))
 }
 
-func (t *Throttle) failed(client, account string) {
-	n := now()
+func (t *Throttle) failed(wk *Wiki, client, account string) {
+	n := wk.now()
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	// Now and then, not at every failure: a guesser with many addresses
@@ -693,8 +693,8 @@ func (t *Throttle) failed(client, account string) {
 // its last one). An account's count is enough to ask: a client's total
 // holds no wrong try whose account's count is gone but those a right try
 // for that account cleared, its owner's slips, which an exit may forget.
-func (t *Throttle) remembers() bool {
-	n := now()
+func (t *Throttle) remembers(wk *Wiki) bool {
+	n := wk.now()
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	for _, f := range t.fails {

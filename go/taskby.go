@@ -33,8 +33,8 @@ func taskKey(t *Task) string {
 
 // knownTask: with users, t comes back from a snapshot as Zonewiki had it
 // (taskKey): the undo of its delete, or an import of it deleted since.
-func knownTask(t *Task) bool {
-	if settings().Users == nil {
+func (wk *Wiki) knownTask(t *Task) bool {
+	if wk.settings().Users == nil {
 		return false
 	}
 	wk.seenBy.Lock()
@@ -45,8 +45,8 @@ func knownTask(t *Task) bool {
 // mayChangeComment: with users a comment is its author's: only they edit or
 // delete it (an admin may delete any). One by no one (from before users)
 // is anyone's.
-func mayChangeComment(user asker, c Comment, deleting bool) bool {
-	s := settings()
+func (wk *Wiki) mayChangeComment(user asker, c Comment, deleting bool) bool {
+	s := wk.settings()
 	return s.Users == nil || c.By == "" || c.By == user.Name || deleting && s.isAdmin(user.Name)
 }
 
@@ -58,8 +58,8 @@ var errNotYourComment = refuseAs(refusedReadOnly, "Only its author changes a com
 // own: every comment of someone else's was there with that text (in old, or
 // taken out of that task before: rememberBy), and none of theirs is
 // dropped, but by an admin.
-func othersCommentsKept(user asker, id string, old, now []Comment) error {
-	if settings().Users == nil {
+func (wk *Wiki) othersCommentsKept(user asker, id string, old, now []Comment) error {
+	if wk.settings().Users == nil {
 		return nil
 	}
 	was := map[string]Comment{}
@@ -83,7 +83,7 @@ func othersCommentsKept(user asker, id string, old, now []Comment) error {
 		if c.By == "" || c.By == user.Name {
 			continue
 		}
-		if n, there := sent[c.ID]; !there && !mayChangeComment(user, c, true) || there && (n.By != c.By || n.Text != c.Text) {
+		if n, there := sent[c.ID]; !there && !wk.mayChangeComment(user, c, true) || there && (n.By != c.By || n.Text != c.Text) {
 			return errNotYourComment
 		}
 	}
@@ -96,8 +96,8 @@ func historyKey(taskID string, e HistoryEntry) string {
 
 // rememberBy notes who t's comments and history entries are by, before
 // they leave the file (a delete) or a request replaces them.
-func rememberBy(tasks ...*Task) {
-	if settings().Users == nil {
+func (wk *Wiki) rememberBy(tasks ...*Task) {
+	if wk.settings().Users == nil {
 		return
 	}
 	wk.seenBy.Lock()
@@ -138,8 +138,8 @@ func rememberBy(tasks ...*Task) {
 // "assigned" that hands it to whom the history says had it (hadAssignee);
 // and its "created" entry stays, so nobody makes a task no one's by
 // dropping it.
-func knownHistory(id string, sent, had []HistoryEntry) []HistoryEntry {
-	if settings().Users == nil {
+func (wk *Wiki) knownHistory(id string, sent, had []HistoryEntry) []HistoryEntry {
+	if wk.settings().Users == nil {
 		return sent
 	}
 	has := map[string]bool{}
@@ -164,8 +164,8 @@ func knownHistory(id string, sent, had []HistoryEntry) []HistoryEntry {
 // task didn't have (by its id: old) and Zonewiki never had by no one, but
 // with no name (sent so, or a name checkBy dropped), is the sender's: by
 // no one it would be everyone's to change (mayChangeComment).
-func ownNewComments(user string, old []Comment, t *Task) {
-	if settings().Users == nil {
+func (wk *Wiki) ownNewComments(user string, old []Comment, t *Task) {
+	if wk.settings().Users == nil {
 		return
 	}
 	had := map[string]bool{}
@@ -186,13 +186,13 @@ func ownNewComments(user string, old []Comment, t *Task) {
 // comment (of this task, with this text) or a history entry (of this task,
 // at that time) Zonewiki has seen as theirs; any other name is dropped: by no
 // one.
-func checkBy(user string, t *Task) {
-	if settings().Users == nil {
+func (wk *Wiki) checkBy(user string, t *Task) {
+	if wk.settings().Users == nil {
 		return
 	}
 	wk.seenBy.Lock()
 	defer wk.seenBy.Unlock()
-	checkByLocked(user, t, true)
+	wk.checkByLocked(user, t, true)
 }
 
 // checkArrived: checkBy for a task that comes back from a snapshot (an
@@ -202,14 +202,14 @@ func checkBy(user string, t *Task) {
 // its people's names; nor does it keep a series it says it is in
 // (spawned_from), which would make a [[task:…]] of a closed task stand for
 // it (resolveTaskRefs). Returns whether it came back as Zonewiki had it.
-func checkArrived(user string, t *Task) bool {
-	if settings().Users == nil {
+func (wk *Wiki) checkArrived(user string, t *Task) bool {
+	if wk.settings().Users == nil {
 		return false
 	}
 	wk.seenBy.Lock()
 	defer wk.seenBy.Unlock()
 	known := wk.seenBy.set[taskKey(t)]
-	checkByLocked(user, t, known)
+	wk.checkByLocked(user, t, known)
 	if !known {
 		t.SpawnedFrom = ""
 	}
@@ -218,7 +218,7 @@ func checkArrived(user string, t *Task) bool {
 
 // checkByLocked: checkBy (seenBy locked); known false: Zonewiki believes no
 // other name on t.
-func checkByLocked(user string, t *Task, known bool) {
+func (wk *Wiki) checkByLocked(user string, t *Task, known bool) {
 	for i, c := range t.Comments {
 		if c.By != "" && c.By != user && (!known || !wk.seenBy.set[commentKey(t.ID, c)]) {
 			t.Comments[i].By = ""

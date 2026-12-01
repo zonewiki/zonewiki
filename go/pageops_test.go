@@ -10,7 +10,7 @@ import (
 // headCommit: the newest commit's subject and the files it changed.
 func headCommit(t *testing.T) (string, []string) {
 	t.Helper()
-	r := runGit("show", "--name-only", "--format=%s", "HEAD")
+	r := wk.runGit("show", "--name-only", "--format=%s", "HEAD")
 	if r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
@@ -35,9 +35,9 @@ func TestWritePagesOpWritesAMixedList(t *testing.T) {
 	writePageSaying(t, "a.md", "typed, not saved") // an auto-save never committed
 	commitPage(t, "b.md", "bob", "Update b")
 	freshUsage(t)
-	before := usedBytes(false)
+	before := wk.usedBytes(false)
 
-	kept, err := writePagesOp(asUser("alice"), pagesWrite{
+	kept, err := wk.writePagesOp(asUser("alice"), pagesWrite{
 		pages: []pageWrite{
 			{slug: "a", text: "# A\n\nnew a\n"},
 			{slug: "new", text: "# New\n", isNew: true},
@@ -61,13 +61,13 @@ func TestWritePagesOpWritesAMixedList(t *testing.T) {
 	if want := []string{"a.md", "b.md", "new.md", "private/alice/deep/mine.md"}; msg != "Import pages (MCP)" || !slices.Equal(files, want) {
 		t.Errorf("the commit: %q %v, want %v", msg, files, want)
 	}
-	if r := runGit("log", "-1", "--format=%s", "HEAD~1", "--", "a.md"); strings.TrimSpace(r.Stdout) != "Save pages before the import" {
+	if r := wk.runGit("log", "-1", "--format=%s", "HEAD~1", "--", "a.md"); strings.TrimSpace(r.Stdout) != "Save pages before the import" {
 		t.Errorf("text kept first: %q", r.Stdout)
 	}
-	if r := runGit("show", "HEAD~1:a.md"); !strings.Contains(r.Stdout, "typed, not saved") {
+	if r := wk.runGit("show", "HEAD~1:a.md"); !strings.Contains(r.Stdout, "typed, not saved") {
 		t.Errorf("the kept text: %q", r.Stdout)
 	}
-	if got, want := usedBytes(false), before+int64(len("# New\n")+len("# Mine\n")); got != want {
+	if got, want := wk.usedBytes(false), before+int64(len("# New\n")+len("# Mine\n")); got != want {
 		t.Errorf("usage %d, want %d", got, want)
 	}
 }
@@ -81,7 +81,7 @@ func TestWritePagesOpIsRefusedWhole(t *testing.T) {
 	commitPage(t, "a.md", "bob", "Update a")
 	commitPage(t, "private/bob/b.md", "bob", "Update b")
 	writePageSaying(t, "a.md", "typed, not saved")
-	head := strings.TrimSpace(runGit("rev-parse", "HEAD").Stdout)
+	head := strings.TrimSpace(wk.runGit("rev-parse", "HEAD").Stdout)
 	ok := []pageWrite{{slug: "a", text: "# A\n\nnew\n"}, {slug: "fresh", text: "# Fresh\n", isNew: true}}
 	for _, c := range []struct {
 		name string
@@ -96,23 +96,23 @@ func TestWritePagesOpIsRefusedWhole(t *testing.T) {
 		{"a page named twice", pageWrite{slug: "fresh", text: "again", isNew: true}, refusedInvalid},
 	} {
 		pages := append(slices.Clone(ok), c.bad)
-		_, err := writePagesOp(asUser("alice"), pagesWrite{pages: pages, message: "Write", what: "pages"})
+		_, err := wk.writePagesOp(asUser("alice"), pagesWrite{pages: pages, message: "Write", what: "pages"})
 		if pe, isRefusal := refusalOf(err); !isRefusal || pe.kind != c.kind {
 			t.Errorf("%s: %v, want a refusal of kind %v", c.name, err, c.kind)
 		}
 		if exists(filepath.Join(wk.cfg.Data, "fresh.md")) || !strings.Contains(fileText(t, filepath.Join(wk.cfg.Data, "a.md")), "typed, not saved") {
 			t.Errorf("%s: written", c.name)
 		}
-		if now := strings.TrimSpace(runGit("rev-parse", "HEAD").Stdout); now != head {
+		if now := strings.TrimSpace(wk.runGit("rev-parse", "HEAD").Stdout); now != head {
 			t.Errorf("%s: committed", c.name)
 		}
 	}
 
 	freshUsage(t)
-	s := *settings()
-	s.StorageMax = usedBytes(true) + 5
+	s := *wk.settings()
+	s.StorageMax = wk.usedBytes(true) + 5
 	wk.current.Store(&s)
-	_, err := writePagesOp(asUser("alice"), pagesWrite{pages: ok, message: "Write", what: "pages"})
+	_, err := wk.writePagesOp(asUser("alice"), pagesWrite{pages: ok, message: "Write", what: "pages"})
 	if pe, isRefusal := refusalOf(err); !isRefusal || pe.kind != refusedFull {
 		t.Errorf("no room: %v", err)
 	}
@@ -120,7 +120,7 @@ func TestWritePagesOpIsRefusedWhole(t *testing.T) {
 		t.Error("no room: written")
 	}
 	// Replacing a page's text adds nothing new: it is never refused for room.
-	if kept, err := writePagesOp(asUser("alice"), pagesWrite{pages: ok[:1], message: "Write", what: "pages"}); err != nil || kept != 1 {
+	if kept, err := wk.writePagesOp(asUser("alice"), pagesWrite{pages: ok[:1], message: "Write", what: "pages"}); err != nil || kept != 1 {
 		t.Errorf("a replacement in a full wiki: kept %d, %v", kept, err)
 	}
 }

@@ -26,8 +26,8 @@ type listFollowIndex struct {
 
 // listFollowsLocked: the index, built from the watch files when one changed
 // since (watchStore locked).
-func listFollowsLocked(wk *Wiki) *listFollowIndex {
-	loadWatches(wk)
+func (wk *Wiki) listFollowsLocked() *listFollowIndex {
+	wk.loadWatches()
 	if wk.watchStore.follows != nil {
 		return wk.watchStore.follows
 	}
@@ -50,13 +50,13 @@ func listFollowsLocked(wk *Wiki) *listFollowIndex {
 // listSince: the minute user began to follow the list task t is in, ""
 // when they don't, or unfollowed t: what the news rule reads (newsFor). Not
 // for a private task, nor without users.
-func listSince(wk *Wiki, t *Task, user string) string {
+func (wk *Wiki) listSince(t *Task, user string) string {
 	if user == "" || t.List == "" || t.Private() || wk.current.Load().Users == nil {
 		return ""
 	}
 	wk.watchStore.Lock()
 	defer wk.watchStore.Unlock()
-	ix := listFollowsLocked(wk)
+	ix := wk.listFollowsLocked()
 	since := ix.byList[listFollowKey(t.Owner, t.List)][user]
 	if since == "" || slices.Contains(ix.unfollowed[t.ID], user) {
 		return ""
@@ -66,22 +66,22 @@ func listSince(wk *Wiki, t *Task, user string) string {
 
 // followsListOf: user follows the list task t is in, whether or not they
 // unfollowed t.
-func followsListOf(t *Task, user string) bool {
+func (wk *Wiki) followsListOf(t *Task, user string) bool {
 	if user == "" || t.List == "" || t.Private() {
 		return false
 	}
-	return watchesOf(wk, user).Lists[listFollowKey(t.Owner, t.List)] != ""
+	return wk.watchesOf(user).Lists[listFollowKey(t.Owner, t.List)] != ""
 }
 
 // listFollowers: who follows the list task t is in and didn't unfollow t,
 // A–Z: whom a comment's mail tells beside who has, made or follows it.
-func listFollowers(t *Task) []string {
-	if t.List == "" || t.Private() || settings().Users == nil {
+func (wk *Wiki) listFollowers(t *Task) []string {
+	if t.List == "" || t.Private() || wk.settings().Users == nil {
 		return nil
 	}
 	wk.watchStore.Lock()
 	defer wk.watchStore.Unlock()
-	ix := listFollowsLocked(wk)
+	ix := wk.listFollowsLocked()
 	var out []string
 	for user := range ix.byList[listFollowKey(t.Owner, t.List)] {
 		if !slices.Contains(ix.unfollowed[t.ID], user) {
@@ -95,8 +95,8 @@ func listFollowers(t *Task) []string {
 // followsList: the lists user follows, by how they name them (ListInfo.Ref),
 // with since when: what the browser's news rule is given (data-list-follows),
 // of the lists they see.
-func followsList(user asker, lists map[string]ListInfo) map[string]string {
-	w := watchesOf(wk, user.Name)
+func (wk *Wiki) followsList(user asker, lists map[string]ListInfo) map[string]string {
+	w := wk.watchesOf(user.Name)
 	if len(w.Lists) == 0 {
 		return nil
 	}
@@ -113,15 +113,15 @@ func followsList(user asker, lists map[string]ListInfo) map[string]string {
 // Only a shared or group's list, with users: a private one has nobody
 // else's news. Following again keeps when it began; it clears what of the
 // list's tasks they had unfollowed.
-func followListOp(user asker, ref string, on bool) (ListInfo, error) {
-	if settings().Users == nil || user.Name == "" || user.Name == visitor {
+func (wk *Wiki) followListOp(user asker, ref string, on bool) (ListInfo, error) {
+	if wk.settings().Users == nil || user.Name == "" || user.Name == visitor {
 		return ListInfo{}, refuse("This wiki has no users, so nobody follows a list")
 	}
 	// As a task is followed: by who may change tasks (a viewer is given none).
 	if err := wk.taskFiles.MayWrite(user); err != nil {
 		return ListInfo{}, err
 	}
-	l, ok := resolveList(ref, taskLists(user))
+	l, ok := resolveList(ref, wk.taskLists(user))
 	if !ok {
 		return ListInfo{}, refuseAs(refusedNotFound, "No list #"+strings.TrimPrefix(ref, "#"))
 	}
@@ -133,19 +133,19 @@ func followListOp(user asker, ref string, on bool) (ListInfo, error) {
 	// says nothing once it isn't; so is what is gone. Looked up before the
 	// store's lock: a task may be in the archives.
 	var drop []string
-	for _, id := range watchesOf(wk, user.Name).Unfollowed {
+	for _, id := range wk.watchesOf(user.Name).Unfollowed {
 		if t := wk.taskFiles.Find(id); t == nil || t.Owner == l.Owner && t.List == l.Name {
 			drop = append(drop, id)
 		}
 	}
-	changeWatches(user.Name, func(w *watched) bool {
+	wk.changeWatches(user.Name, func(w *watched) bool {
 		_, has := w.Lists[key]
 		switch {
 		case on && !has:
 			if w.Lists == nil {
 				w.Lists = map[string]string{}
 			}
-			w.Lists[key] = now().Format("2006-01-02T15:04")
+			w.Lists[key] = wk.now().Format("2006-01-02T15:04")
 		case !on && has:
 			delete(w.Lists, key)
 		default:
@@ -163,8 +163,8 @@ func followListOp(user asker, ref string, on bool) (ListInfo, error) {
 // setTaskUnfollowed: user, who follows t's list, no longer follows t
 // (unfollow true), or does again. Nothing for a task whose list they don't
 // follow.
-func setTaskUnfollowed(user string, t *Task, unfollow bool) {
-	changeWatches(user, func(w *watched) bool {
+func (wk *Wiki) setTaskUnfollowed(user string, t *Task, unfollow bool) {
+	wk.changeWatches(user, func(w *watched) bool {
 		has := slices.Contains(w.Unfollowed, t.ID)
 		switch {
 		case unfollow && !has && w.Lists[listFollowKey(t.Owner, t.List)] != "":
@@ -184,10 +184,10 @@ func setTaskUnfollowed(user string, t *Task, unfollow bool) {
 // listFollowsMoved: the list owner's name is now newOwner's newName (a
 // rename, moved to another group or everyone), or with newName "" gone (deleted):
 // who followed it follows it there, or nothing.
-func listFollowsMoved(owner Owner, name string, newOwner Owner, newName string) {
+func (wk *Wiki) listFollowsMoved(owner Owner, name string, newOwner Owner, newName string) {
 	from, to := listFollowKey(owner, name), listFollowKey(newOwner, newName)
-	for _, user := range watchers() {
-		changeWatches(user, func(w *watched) bool {
+	for _, user := range wk.watchers() {
+		wk.changeWatches(user, func(w *watched) bool {
 			since, ok := w.Lists[from]
 			if !ok || from == to {
 				return false

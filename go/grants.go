@@ -106,12 +106,12 @@ func (l less) beyond(had less) bool {
 	return false
 }
 
-func grantsPath() string { return statePath("grants") }
+func (wk *Wiki) grantsPath() string { return wk.statePath("grants") }
 
 // readGrants: the connections whose refresh token hasn't expired, oldest
 // first. The slice is the cache's: not to be changed.
-func readGrants() ([]grant, error) {
-	path := grantsPath()
+func (wk *Wiki) readGrants() ([]grant, error) {
+	path := wk.grantsPath()
 	st, err := os.Stat(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
@@ -135,7 +135,7 @@ func readGrants() ([]grant, error) {
 	}
 	live := make([]grant, 0, len(wk.grantsCache.all))
 	for _, g := range wk.grantsCache.all {
-		if now().Before(g.RefreshExpires) {
+		if wk.now().Before(g.RefreshExpires) {
 			live = append(live, g)
 		}
 	}
@@ -144,18 +144,18 @@ func readGrants() ([]grant, error) {
 
 // changeGrants reads the connections, lets change edit them, and writes
 // them back whole (expired ones gone), owner-only.
-func changeGrants(change func(grants []grant) ([]grant, error)) error {
+func (wk *Wiki) changeGrants(change func(grants []grant) ([]grant, error)) error {
 	wk.grantsMu.Lock()
 	defer wk.grantsMu.Unlock()
-	if err := os.MkdirAll(filepath.Dir(grantsPath()), 0o777); err != nil {
+	if err := os.MkdirAll(filepath.Dir(wk.grantsPath()), 0o777); err != nil {
 		return err
 	}
-	unlock, err := lockFile(grantsPath() + ".lock")
+	unlock, err := lockFile(wk.grantsPath() + ".lock")
 	if err != nil {
 		return err
 	}
 	defer unlock()
-	grants, err := readGrants()
+	grants, err := wk.readGrants()
 	if err != nil {
 		return err
 	}
@@ -166,7 +166,7 @@ func changeGrants(change func(grants []grant) ([]grant, error)) error {
 		grants = []grant{}
 	}
 	b, _ := json.MarshalIndent(grants, "", "  ")
-	err = settingsfile.Write(grantsPath(), string(b)+"\n")
+	err = settingsfile.Write(wk.grantsPath(), string(b)+"\n")
 	wk.grantsCache.Lock()
 	wk.grantsCache.stamp = "" // read again: the file is new
 	wk.grantsCache.Unlock()
@@ -181,41 +181,41 @@ func sameHash(a, b string) bool {
 	return a != "" && subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1
 }
 
-func grantDay() string { return now().Format("2006-01-02") }
+func (wk *Wiki) grantDay() string { return wk.now().Format("2006-01-02") }
 
 // grantTokens: a connection's new pair of tokens, to hand out once.
 type grantTokens struct{ Access, Refresh string }
 
 // renew gives g a new pair of tokens; the refresh token before is
 // remembered.
-func (g *grant) renew() grantTokens {
+func (g *grant) renew(wk *Wiki) grantTokens {
 	t := grantTokens{newToken(), newToken()}
 	g.PrevRefresh = g.Refresh
-	g.Access, g.AccessExpires = hashToken(t.Access), now().Add(accessLifetime).UTC().Truncate(time.Second)
-	g.Refresh, g.RefreshExpires = hashToken(t.Refresh), now().Add(refreshLifetime).UTC().Truncate(time.Second)
-	g.Used = grantDay()
+	g.Access, g.AccessExpires = hashToken(t.Access), wk.now().Add(accessLifetime).UTC().Truncate(time.Second)
+	g.Refresh, g.RefreshExpires = hashToken(t.Refresh), wk.now().Add(refreshLifetime).UTC().Truncate(time.Second)
+	g.Used = wk.grantDay()
 	return t
 }
 
 // newGrant: a connection of user's for the client (its name, the hash of
 // its id, the host its answer goes to; l: what it is given less than user
 // has), its first tokens, and its id.
-func newGrant(user, client, clientHash, redirect string, l less) (grantTokens, string, error) {
+func (wk *Wiki) newGrant(user, client, clientHash, redirect string, l less) (grantTokens, string, error) {
 	g := grant{ID: newToken()[:16], User: user, Client: client, ClientHash: clientHash, Redirect: redirect, less: l,
-		Made: now().UTC().Truncate(time.Second)}
-	t := g.renew()
+		Made: wk.now().UTC().Truncate(time.Second)}
+	t := g.renew(wk)
 	g.PrevRefresh = ""
-	return t, g.ID, changeGrants(func(grants []grant) ([]grant, error) { return append(grants, g), nil })
+	return t, g.ID, wk.changeGrants(func(grants []grant) ([]grant, error) { return append(grants, g), nil })
 }
 
 // refreshGrant: the connection's next pair of tokens for the refresh token
 // given by the client (clientHash). A refresh token used a second time was
 // copied (the client, or a thief, has a newer one): the connection ends.
 // may: the user may still have one (else nothing changes).
-func refreshGrant(refresh, clientHash string, may func(user string) bool) (t grantTokens, user string, err error) {
+func (wk *Wiki) refreshGrant(refresh, clientHash string, may func(user string) bool) (t grantTokens, user string, err error) {
 	hash := hashToken(refresh)
 	reused := false
-	err = changeGrants(func(grants []grant) ([]grant, error) {
+	err = wk.changeGrants(func(grants []grant) ([]grant, error) {
 		for i := range grants {
 			g := &grants[i]
 			switch {
@@ -223,7 +223,7 @@ func refreshGrant(refresh, clientHash string, may func(user string) bool) (t gra
 				if !may(g.User) {
 					return nil, errNoGrant
 				}
-				t, user = g.renew(), g.User
+				t, user = g.renew(wk), g.User
 				return grants, nil
 			case sameHash(g.PrevRefresh, hash):
 				reused = true
@@ -249,11 +249,11 @@ func userLabel(user string) string {
 
 // grantOf: the connection the access token belongs to, nil if none (wrong
 // or expired). The day it is used is kept, once a day.
-func grantOf(access string) *grant {
+func (wk *Wiki) grantOf(access string) *grant {
 	if access == "" {
 		return nil
 	}
-	grants, err := readGrants()
+	grants, err := wk.readGrants()
 	if err != nil {
 		logf("%v", err)
 		return nil
@@ -261,14 +261,14 @@ func grantOf(access string) *grant {
 	hash := hashToken(access)
 	for i := range grants {
 		g := grants[i]
-		if !sameHash(g.Access, hash) || !now().Before(g.AccessExpires) {
+		if !sameHash(g.Access, hash) || !wk.now().Before(g.AccessExpires) {
 			continue
 		}
-		if g.Used != grantDay() {
-			err := changeGrants(func(grants []grant) ([]grant, error) {
+		if g.Used != wk.grantDay() {
+			err := wk.changeGrants(func(grants []grant) ([]grant, error) {
 				for i := range grants {
 					if grants[i].ID == g.ID {
-						grants[i].Used = grantDay()
+						grants[i].Used = wk.grantDay()
 					}
 				}
 				return grants, nil
@@ -283,11 +283,11 @@ func grantOf(access string) *grant {
 }
 
 // revokeGrants ends the connections gone says to; how many there were.
-func revokeGrants(gone func(g grant) bool) (n int, err error) {
-	if _, statErr := os.Stat(grantsPath()); errors.Is(statErr, os.ErrNotExist) {
+func (wk *Wiki) revokeGrants(gone func(g grant) bool) (n int, err error) {
+	if _, statErr := os.Stat(wk.grantsPath()); errors.Is(statErr, os.ErrNotExist) {
 		return 0, nil // none were ever made: no file for it
 	}
-	err = changeGrants(func(grants []grant) ([]grant, error) {
+	err = wk.changeGrants(func(grants []grant) ([]grant, error) {
 		before := len(grants)
 		grants = slices.DeleteFunc(grants, gone)
 		n = before - len(grants)
@@ -301,9 +301,9 @@ func revokeGrants(gone func(g grant) bool) (n int, err error) {
 // refresh has no newer), also an access token past its hour. clientHash,
 // when the client named itself, must be the connection's. No such
 // connection is no error, and writes nothing.
-func endGrantOf(token, clientHash string) error {
+func (wk *Wiki) endGrantOf(token, clientHash string) error {
 	hash := hashToken(token)
-	grants, err := readGrants()
+	grants, err := wk.readGrants()
 	if err != nil {
 		return err
 	}
@@ -312,7 +312,7 @@ func endGrantOf(token, clientHash string) error {
 			clientHash != "" && !sameHash(g.ClientHash, clientHash) {
 			continue
 		}
-		n, err := revokeGrants(func(o grant) bool { return o.ID == g.ID })
+		n, err := wk.revokeGrants(func(o grant) bool { return o.ID == g.ID })
 		if err != nil {
 			return err
 		}
@@ -325,8 +325,8 @@ func endGrantOf(token, clientHash string) error {
 
 // revokeGrantsOf ends every connection of user's (they were removed, or
 // set a new password by a reset link); a failure is logged.
-func revokeGrantsOf(user string) int {
-	n, err := revokeGrants(func(g grant) bool { return g.User == user })
+func (wk *Wiki) revokeGrantsOf(user string) int {
+	n, err := wk.revokeGrants(func(g grant) bool { return g.User == user })
 	if err != nil {
 		logf("ending %s connections: %v", userLabel(user), err)
 	}
@@ -346,8 +346,8 @@ type grantRow struct {
 }
 
 // userGrant: the connection id of user's, if there is one.
-func userGrant(user, id string) (grant, bool) {
-	grants, err := readGrants()
+func (wk *Wiki) userGrant(user, id string) (grant, bool) {
+	grants, err := wk.readGrants()
 	if err != nil {
 		logf("%v", err)
 	}
@@ -369,8 +369,8 @@ var errGrantChanged = errors.New("that connection was changed meanwhile: look at
 // stay; the next call with them is asked with the new reach
 // (connectionUser), as is every refresh. Whether the change may be made
 // (beyond, and the password) is for the caller to have asked.
-func reachGrant(user, id string, had, to less) (found bool, err error) {
-	err = changeGrants(func(grants []grant) ([]grant, error) {
+func (wk *Wiki) reachGrant(user, id string, had, to less) (found bool, err error) {
+	err = wk.changeGrants(func(grants []grant) ([]grant, error) {
 		for i := range grants {
 			g := &grants[i]
 			if g.ID != id || g.User != user {
@@ -391,8 +391,8 @@ func reachGrant(user, id string, had, to less) (found bool, err error) {
 }
 
 // grantsOf: user's connections, for the page, newest first.
-func grantsOf(user string) []grantRow {
-	grants, err := readGrants()
+func (wk *Wiki) grantsOf(user string) []grantRow {
+	grants, err := wk.readGrants()
 	if err != nil {
 		logf("%v", err)
 	}
@@ -404,7 +404,7 @@ func grantsOf(user string) []grantRow {
 				used = day.Format("2 Jan 2006")
 			}
 			rows = append(rows, grantRow{ID: g.ID, Client: g.Client, Redirect: g.Redirect,
-				Made: g.Made.In(zone()).Format("2 Jan 2006"), Used: used, ReadOnly: g.ReadOnly, Sees: g.sees(), had: g.less})
+				Made: g.Made.In(wk.zone()).Format("2 Jan 2006"), Used: used, ReadOnly: g.ReadOnly, Sees: g.sees(), had: g.less})
 		}
 	}
 	return rows

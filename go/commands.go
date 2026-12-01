@@ -68,13 +68,13 @@ func newToken() string {
 }
 
 // openConfig: the wiki (cfg) and its settings file (empty if there is none).
-func openConfig(getenv func(string) string) (*settingsfile.File, error) {
-	c, err := loadWiki(getenv)
+func (wk *Wiki) openConfig(getenv func(string) string) (*settingsfile.File, error) {
+	c, err := wk.loadWiki(getenv)
 	if err != nil {
 		return nil, err
 	}
 	wk.cfg = c
-	f, err := readConfigFile(configPath())
+	f, err := readConfigFile(wk.configPath())
 	if f == nil && err == nil {
 		f = settingsfile.Empty()
 	}
@@ -82,7 +82,7 @@ func openConfig(getenv func(string) string) (*settingsfile.File, error) {
 }
 
 // saveConfig writes f, if the settings it makes are good.
-func saveConfig(f *settingsfile.File) error {
+func (wk *Wiki) saveConfig(f *settingsfile.File) error {
 	if len(f.Lines) == 0 || !strings.HasPrefix(strings.TrimSpace(f.Lines[0]), "#") {
 		header := []string{"# Zonewiki's settings and users (docs/spec/users.md). " +
 			"Zonewiki reloads this file when it changes."}
@@ -104,22 +104,22 @@ func saveConfig(f *settingsfile.File) error {
 	}
 	// One command at a time, and only onto the file it read: another's
 	// change in between (a command, an editor) isn't overwritten.
-	if err := os.MkdirAll(filepath.Dir(configPath()), 0o777); err != nil {
+	if err := os.MkdirAll(filepath.Dir(wk.configPath()), 0o777); err != nil {
 		return err
 	}
-	unlock, err := lockFile(configPath() + ".lock")
+	unlock, err := lockFile(wk.configPath() + ".lock")
 	if err != nil {
 		return err
 	}
 	defer unlock()
-	b, err := os.ReadFile(configPath())
+	b, err := os.ReadFile(wk.configPath())
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
 	if string(b) != f.Read {
 		return fmt.Errorf("not changed: %s changed while this command ran. Run it again.", configName())
 	}
-	return settingsfile.Write(configPath(), f.Text())
+	return settingsfile.Write(wk.configPath(), f.Text())
 }
 
 // settingsOf: the settings text makes; empty ones if it has an error (a
@@ -133,7 +133,7 @@ func settingsOf(text string) *Settings {
 	return &Settings{}
 }
 
-func userMain(args []string, getenv func(string) string, stdin io.Reader, stdout, stderr io.Writer) int {
+func (wk *Wiki) userMain(args []string, getenv func(string) string, stdin io.Reader, stdout, stderr io.Writer) int {
 	c := &userCommand{stdin: stdin, stdout: stdout, stderr: stderr}
 	if len(args) == 0 {
 		fmt.Fprintln(stderr, userUsage)
@@ -150,7 +150,7 @@ func userMain(args []string, getenv func(string) string, stdin io.Reader, stdout
 	if c.roleFlag && !slices.Contains(roles, c.role) {
 		return c.fail("%q isn't a role. Use admin, editor or viewer.", c.role)
 	}
-	f, err := openConfig(getenv)
+	f, err := wk.openConfig(getenv)
 	if err != nil {
 		return c.fail("%v", err)
 	}
@@ -162,10 +162,10 @@ func userMain(args []string, getenv func(string) string, stdin io.Reader, stdout
 		return c.fail("%q isn't a user name. Use lowercase letters, digits and hyphens (e.g. alice, mary-ann).", c.name)
 	}
 	if c.cmd == "invite" || c.cmd == "reset" {
-		return c.link()
+		return c.link(wk)
 	}
 	exists := f.User(c.name) != nil
-	if links, _ := readLinks(); c.cmd == "add" && linkFor(links, c.name) != nil && linkFor(links, c.name).Kind == "invite" {
+	if links, _ := wk.readLinks(); c.cmd == "add" && linkFor(links, c.name) != nil && linkFor(links, c.name).Kind == "invite" {
 		return c.fail("%s has an open invite. Wait for it, or revoke it on the Users page.", c.name)
 	}
 	switch {
@@ -178,21 +178,21 @@ func userMain(args []string, getenv func(string) string, stdin io.Reader, stdout
 	}
 	switch c.cmd {
 	case "add", "passwd":
-		return c.setPassword()
+		return c.setPassword(wk)
 	case "token":
-		return c.newToken()
+		return c.newToken(wk)
 	case "role":
-		return c.setRole()
+		return c.setRole(wk)
 	case "group":
-		return c.setGroups()
+		return c.setGroups(wk)
 	case "email":
-		return c.setEmail()
+		return c.setEmail(wk)
 	case "disable", "enable":
-		return c.setDisabled()
+		return c.setDisabled(wk)
 	case "shared":
-		return c.setShared()
+		return c.setShared(wk)
 	}
-	return c.remove()
+	return c.remove(wk)
 }
 
 // userCommand: a zonewiki user command as given (parse), the settings file
@@ -275,8 +275,8 @@ func (c *userCommand) parse(cmd string, args []string) bool {
 }
 
 // save writes the settings file; false (said) when it can't.
-func (c *userCommand) save() bool {
-	if err := saveConfig(c.f); err != nil {
+func (c *userCommand) save(wk *Wiki) bool {
+	if err := wk.saveConfig(c.f); err != nil {
 		c.fail("%v", err)
 		return false
 	}
@@ -299,12 +299,12 @@ func (c *userCommand) list() int {
 }
 
 // link: invite NAME and reset NAME, a link shown once.
-func (c *userCommand) link() int {
+func (c *userCommand) link(wk *Wiki) int {
 	role := c.role
 	if role == "" {
 		role = roleEditor
 	}
-	token, err := makeLink(settingsOf(c.f.Read), c.cmd, c.name, role, "")
+	token, err := wk.makeLink(settingsOf(c.f.Read), c.cmd, c.name, role, "")
 	if err != nil {
 		return c.fail("%v", err)
 	}
@@ -324,7 +324,7 @@ func (c *userCommand) link() int {
 }
 
 // setPassword: add NAME and passwd NAME.
-func (c *userCommand) setPassword() int {
+func (c *userCommand) setPassword(wk *Wiki) int {
 	add := c.cmd == "add"
 	password, ok := askPassword(c.stdin, c.stderr)
 	if !ok {
@@ -354,7 +354,7 @@ func (c *userCommand) setPassword() int {
 		token = newToken()
 		c.f.Set(c.name, "mcp-token", hashToken(token))
 	}
-	if !c.save() {
+	if !c.save(wk) {
 		return 1
 	}
 	if firstAdmin {
@@ -381,10 +381,10 @@ func (c *userCommand) setPassword() int {
 	return 0
 }
 
-func (c *userCommand) newToken() int {
+func (c *userCommand) newToken(wk *Wiki) int {
 	token := newToken()
 	c.f.Set(c.name, tokenKey(c.readFlag), hashToken(token))
-	if !c.save() {
+	if !c.save(wk) {
 		return 1
 	}
 	if c.readFlag {
@@ -417,9 +417,9 @@ func setUserDisabled(f *settingsfile.File, name string, disabled bool) {
 	f.Unset(name, "pending")
 }
 
-func (c *userCommand) setRole() int {
+func (c *userCommand) setRole(wk *Wiki) int {
 	setUserRole(c.f, c.name, c.role)
-	if !c.save() {
+	if !c.save(wk) {
 		return 1
 	}
 	fmt.Fprintf(c.stdout, "%s is %s now.\n", c.name, withArticle(c.role))
@@ -429,7 +429,7 @@ func (c *userCommand) setRole() int {
 // setEmail: email NAME ADDRESS sets a user's address (refused when it
 // isn't one, or another user has it: an address is one person's, as
 // sign-up holds it); --remove takes it out; alone it says the address.
-func (c *userCommand) setEmail() int {
+func (c *userCommand) setEmail(wk *Wiki) int {
 	current, waiting := c.f.User(c.name).Values["email"].Value, c.f.User(c.name).Values["email-pending"].Value
 	switch {
 	case c.removeFlag:
@@ -439,7 +439,7 @@ func (c *userCommand) setEmail() int {
 		}
 		c.f.Unset(c.name, "email")
 		c.f.Unset(c.name, "email-pending")
-		if !c.save() {
+		if !c.save(wk) {
 			return 1
 		}
 		fmt.Fprintf(c.stdout, "Took out %s's mail address: no task mails for them.\n", c.name)
@@ -465,7 +465,7 @@ func (c *userCommand) setEmail() int {
 	// Set on the host it is confirmed: whoever runs this owns the server.
 	c.f.Set(c.name, "email", c.email)
 	c.f.Unset(c.name, "email-pending")
-	if !c.save() {
+	if !c.save(wk) {
 		return 1
 	}
 	fmt.Fprintf(c.stdout, "%s's mail address is %s now.\n", c.name, c.email)
@@ -474,7 +474,7 @@ func (c *userCommand) setEmail() int {
 
 // setGroups: group NAME +dev -hiring puts the user in groups and takes
 // them out; without a group it says which they are in.
-func (c *userCommand) setGroups() int {
+func (c *userCommand) setGroups(wk *Wiki) int {
 	groups, _ := parseGroups(c.f.User(c.name).Values["groups"].Value)
 	for _, arg := range c.groupArgs {
 		add, out := strings.HasPrefix(arg, "+"), strings.HasPrefix(arg, "-")
@@ -490,7 +490,7 @@ func (c *userCommand) setGroups() int {
 	slices.Sort(groups)
 	if len(c.groupArgs) > 0 {
 		setGroups(c.f, c.name, groups)
-		if !c.save() {
+		if !c.save(wk) {
 			return 1
 		}
 	}
@@ -513,7 +513,7 @@ func setGroups(f *settingsfile.File, name string, groups []string) {
 
 // groupMain: zonewiki group includes NAME +dev -design, zonewiki group list
 // (Groups in docs/spec/users.md: a group made of groups).
-func groupMain(args []string, getenv func(string) string, stdout, stderr io.Writer) int {
+func (wk *Wiki) groupMain(args []string, getenv func(string) string, stdout, stderr io.Writer) int {
 	fail := func(format string, a ...any) int {
 		fmt.Fprintf(stderr, "zonewiki group: "+format+"\n", a...)
 		return 1
@@ -533,7 +533,7 @@ func groupMain(args []string, getenv func(string) string, stdout, stderr io.Writ
 		fmt.Fprintln(stderr, groupUsage)
 		return 2
 	}
-	f, err := openConfig(getenv)
+	f, err := wk.openConfig(getenv)
 	if err != nil {
 		return fail("%v", err)
 	}
@@ -572,7 +572,7 @@ func groupMain(args []string, getenv func(string) string, stdout, stderr io.Writ
 		slices.Sort(now)
 		if len(args) > 2 {
 			setOwners(f, name, now)
-			if err := saveConfig(f); err != nil {
+			if err := wk.saveConfig(f); err != nil {
 				return fail("%v", err)
 			}
 		}
@@ -599,7 +599,7 @@ func groupMain(args []string, getenv func(string) string, stdout, stderr io.Writ
 	s := before
 	if len(args) > 2 {
 		setIncludes(f, name, now)
-		if err := saveConfig(f); err != nil {
+		if err := wk.saveConfig(f); err != nil {
 			return fail("%v", err)
 		}
 		s = settingsOf(f.Text())
@@ -668,13 +668,13 @@ func leftGroup(before, now *Settings, group string) []string {
 
 // setShared: shared NAME makes a user an account several people sign in
 // to (sharedAccount); --remove makes it one person's again.
-func (c *userCommand) setShared() int {
+func (c *userCommand) setShared(wk *Wiki) int {
 	if c.removeFlag {
 		c.f.Unset(c.name, "shared")
 	} else {
 		c.f.Set(c.name, "shared", "yes")
 	}
-	if !c.save() {
+	if !c.save(wk) {
 		return 1
 	}
 	if c.removeFlag {
@@ -688,16 +688,16 @@ func (c *userCommand) setShared() int {
 }
 
 // setDisabled: disable NAME and enable NAME.
-func (c *userCommand) setDisabled() int {
+func (c *userCommand) setDisabled(wk *Wiki) int {
 	disable := c.cmd == "disable"
 	setUserDisabled(c.f, c.name, disable)
-	if !c.save() {
+	if !c.save(wk) {
 		return 1
 	}
 	if disable {
 		fmt.Fprintf(c.stdout, "Disabled %s: they can't sign in, and their MCP token no longer works. "+
 			"Their files stay. Undo it with: zonewiki user enable %s\n", c.name, c.name)
-		if note := handOnNote(c.name); note != "" {
+		if note := wk.handOnNote(c.name); note != "" {
 			fmt.Fprintln(c.stdout, note+".")
 		}
 	} else {
@@ -706,7 +706,7 @@ func (c *userCommand) setDisabled() int {
 	return 0
 }
 
-func (c *userCommand) remove() int {
+func (c *userCommand) remove(wk *Wiki) int {
 	last := len(c.f.Users) == 1
 	switch {
 	case last && !c.passwordFlag && !c.openFlag:
@@ -728,22 +728,22 @@ func (c *userCommand) remove() int {
 	if c.openFlag {
 		c.f.Set("", "no-login", "yes") // on purpose: no first-run page (setup.go)
 	}
-	if !c.save() {
+	if !c.save(wk) {
 		return 1
 	}
 	fmt.Fprintf(c.stdout, "Removed %s from %s.\n", c.name, configName())
-	if note := handOnNote(c.name); note != "" {
+	if note := wk.handOnNote(c.name); note != "" {
 		fmt.Fprintln(c.stdout, note+".")
 	}
-	revokeGrantsOf(c.name) // their assistants' connections (grants.go)
+	wk.revokeGrantsOf(c.name) // their assistants' connections (grants.go)
 	// An open link of theirs (an invite not taken, a reset) is no way in for
 	// whoever is added by that name later: gone, as the admin page's Remove does.
-	if _, err := revokeLink(c.name); err != nil {
+	if _, err := wk.revokeLink(c.name); err != nil {
 		fmt.Fprintf(c.stderr, "%s's open link couldn't be removed: %v\n", c.name, err)
 	}
 	// Nor does a stranger who signs up by that name get what Zonewiki keeps
 	// of theirs (userNameHasHistory).
-	if err := noteRemoved(c.name); err != nil {
+	if err := wk.noteRemoved(c.name); err != nil {
 		fmt.Fprintf(c.stderr, "%s couldn't be noted as removed in %s/removed-users: %v\n", c.name, stateDirName, err)
 	}
 	switch {
@@ -809,7 +809,7 @@ func withArticle(role string) string {
 	return "an " + role
 }
 
-func configMain(args []string, getenv func(string) string, stdin io.Reader, stdout, stderr io.Writer) int {
+func (wk *Wiki) configMain(args []string, getenv func(string) string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if isHelp(firstOf(args)) {
 		fmt.Fprintln(stdout, configUsage)
 		return 0
@@ -830,7 +830,7 @@ func configMain(args []string, getenv func(string) string, stdin io.Reader, stdo
 		fmt.Fprintf(stderr, "zonewiki config: "+format+"\n", a...)
 		return 1
 	}
-	f, err := openConfig(getenv)
+	f, err := wk.openConfig(getenv)
 	if err != nil {
 		return fail("%v", err)
 	}
@@ -862,7 +862,7 @@ func configMain(args []string, getenv func(string) string, stdin io.Reader, stdo
 		} else {
 			f.Unset("", key)
 		}
-		if err := saveConfig(f); err != nil {
+		if err := wk.saveConfig(f); err != nil {
 			return fail("%v", err)
 		}
 		if args[0] == "unset" && key == "password" && len(f.Users) == 0 {
@@ -879,7 +879,7 @@ func configMain(args []string, getenv func(string) string, stdin io.Reader, stdo
 				return 1
 			}
 			f.Set("", "password", hashPassword(password))
-			if err := saveConfig(f); err != nil {
+			if err := wk.saveConfig(f); err != nil {
 				return fail("%v", err)
 			}
 			fmt.Fprintln(stdout, "Changed the wiki's password.")
@@ -887,7 +887,7 @@ func configMain(args []string, getenv func(string) string, stdin io.Reader, stdo
 		}
 		token := newToken()
 		f.Set("", tokenKey(read), hashToken(token))
-		if err := saveConfig(f); err != nil {
+		if err := wk.saveConfig(f); err != nil {
 			return fail("%v", err)
 		}
 		if read {

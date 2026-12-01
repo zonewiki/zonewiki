@@ -80,7 +80,7 @@ func (d *SearchDoc) taskStatus() string {
 
 // taskYear: the year of a closed task's archive when it is an earlier one,
 // else "".
-func (d *SearchDoc) taskYear() string {
+func (d *SearchDoc) taskYear(wk *Wiki) string {
 	if d.Task.IsOpen() {
 		return ""
 	}
@@ -172,7 +172,7 @@ func (d *SearchDoc) taskID() string {
 
 // tokens: what BM25 indexes the doc by: a page's or section's from its file
 // (indexed), a task's from its text.
-func (d *SearchDoc) tokens() []string {
+func (d *SearchDoc) tokens(wk *Wiki) []string {
 	if d.Tokens != nil {
 		return d.Tokens()
 	}
@@ -182,7 +182,7 @@ func (d *SearchDoc) tokens() []string {
 		return slices.Concat(textsearch.Tokenize(text), repeatTokens(mdtext.PlainTaskTitle(d.Task.Title), textsearch.TitleWeight))
 	}
 	if d.file != nil {
-		toks, _, _ := d.indexed()
+		toks, _, _ := d.indexed(wk)
 		return toks
 	}
 	return nil
@@ -191,8 +191,8 @@ func (d *SearchDoc) tokens() []string {
 // body: a page's text as search sees it, a section's own text, a task's
 // text. False when the page is gone; a page changed since the doc was made
 // gives its text now (the next search makes its doc anew).
-func (d *SearchDoc) body() (string, bool) {
-	body, _, ok := d.bodyNow()
+func (d *SearchDoc) body(wk *Wiki) (string, bool) {
+	body, _, ok := d.bodyNow(wk)
 	return body, ok
 }
 
@@ -208,8 +208,8 @@ func (d *SearchDoc) body() (string, bool) {
 // doc that the index without the tasks holds, whenever the save came and
 // whatever the file's time says. The page's docs are then made anew by the
 // next search (stale), which puts them where they belong.
-func (d *SearchDoc) read() (fileTexts, bool) {
-	t, ok := wk.docTexts.of(d.file, d.Section)
+func (d *SearchDoc) read(wk *Wiki) (fileTexts, bool) {
+	t, ok := wk.docTexts.of(wk, d.file, d.Section)
 	if ok && t.taskRefs != d.TaskRefs {
 		d.file.stale.Store(true)
 		return fileTexts{}, false
@@ -219,7 +219,7 @@ func (d *SearchDoc) read() (fileTexts, bool) {
 
 // bodyNow: body, and whether it is still what the doc was made from (false:
 // the file changed since).
-func (d *SearchDoc) bodyNow() (body string, same, ok bool) {
+func (d *SearchDoc) bodyNow(wk *Wiki) (body string, same, ok bool) {
 	if d.file == nil {
 		if d.tk != nil {
 			text, ok := d.taskText()
@@ -227,7 +227,7 @@ func (d *SearchDoc) bodyNow() (body string, same, ok bool) {
 		}
 		return "", true, true
 	}
-	t, ok := d.read()
+	t, ok := d.read(wk)
 	switch {
 	case !ok:
 		return "", false, false
@@ -239,11 +239,11 @@ func (d *SearchDoc) bodyNow() (body string, same, ok bool) {
 
 // section: a section's place in its page as its file has it now (its
 // heading, path, level, text); none for a page or task, or a page gone.
-func (d *SearchDoc) section() chunkSection {
+func (d *SearchDoc) section(wk *Wiki) chunkSection {
 	if !d.Section || d.file == nil {
 		return chunkSection{}
 	}
-	t, ok := d.read()
+	t, ok := d.read(wk)
 	if !ok || int(d.nth) >= len(t.secs) {
 		return chunkSection{}
 	}
@@ -252,28 +252,28 @@ func (d *SearchDoc) section() chunkSection {
 
 // heading, path, anchor: a section's heading, its path of headings, the
 // #anchor it opens at (sectionAnchorOf); "" for a page or task.
-func (d *SearchDoc) heading() string { return d.section().Heading }
-func (d *SearchDoc) path() string    { return d.section().Path }
-func (d *SearchDoc) anchor() string {
+func (d *SearchDoc) heading(wk *Wiki) string { return d.section(wk).Heading }
+func (d *SearchDoc) path(wk *Wiki) string    { return d.section(wk).Path }
+func (d *SearchDoc) anchor(wk *Wiki) string {
 	if !d.Section {
 		return ""
 	}
-	s := d.section()
+	s := d.section(wk)
 	return sectionAnchorOf(s.Heading, s.Level)
 }
 
 // semKey: a section's key in the semantic index, the hash its vector has
 // (chunkKey).
-func (d *SearchDoc) semKey() string {
-	s := d.section()
+func (d *SearchDoc) semKey(wk *Wiki) string {
+	s := d.section(wk)
 	return chunkKey(d.Title, chunkText(s.Path, s.Body))
 }
 
 // text: the searchable text.
-func (d *SearchDoc) text() string {
-	body, _ := d.body()
+func (d *SearchDoc) text(wk *Wiki) string {
+	body, _ := d.body(wk)
 	if d.Section {
-		return d.Title + "\n" + d.heading() + "\n" + body
+		return d.Title + "\n" + d.heading(wk) + "\n" + body
 	}
 	return body
 }
@@ -283,11 +283,11 @@ func (d *SearchDoc) text() string {
 // so a section's text squashed is its title's and its own, one after the
 // other). same: false when its file changed since the doc was made, so they
 // are no longer what its key says.
-func (d *SearchDoc) indexed() (toks []string, squashed string, same bool) {
-	body, same, _ := d.bodyNow()
+func (d *SearchDoc) indexed(wk *Wiki) (toks []string, squashed string, same bool) {
+	body, same, _ := d.bodyNow(wk)
 	own := body
 	if d.Section {
-		own = d.heading() + "\n" + body
+		own = d.heading(wk) + "\n" + body
 	}
 	toks, squashed = textsearch.TokensAndSquash(own)
 	if title := textsearch.Squash(d.Title); d.Section && title != "" {
@@ -297,19 +297,21 @@ func (d *SearchDoc) indexed() (toks []string, squashed string, same bool) {
 }
 
 // squashed: the searchable text squashed, for phrases.
-func (d *SearchDoc) squashed() string { return wk.docTexts.squashed(d) }
+func (d *SearchDoc) squashed(wk *Wiki) string { return wk.docTexts.squashed(wk, d) }
 
 // date: the day for the date filters, a page's (or section's) last edit, a
 // task's last activity.
-func (d *SearchDoc) date() string {
+func (d *SearchDoc) date(wk *Wiki) string {
 	if d.isTask() {
 		return d.tk.edited
 	}
-	return fmtDate(d.Mtime)
+	return wk.fmtDate(d.Mtime)
 }
 
 // hasPhrase: the squashed text has the phrase.
-func (d *SearchDoc) hasPhrase(phrase string) bool { return strings.Contains(d.squashed(), phrase) }
+func (d *SearchDoc) hasPhrase(wk *Wiki, phrase string) bool {
+	return strings.Contains(d.squashed(wk), phrase)
+}
 
 // pageFile: the file a page's docs were made from, which their texts are
 // read from again; the page doc has one, and its sections share another.
@@ -356,7 +358,7 @@ func (c *textCache) keep(n int) {
 
 // of: the texts of f (sections: its sections'), read from its file when not
 // kept; false when it can't be read.
-func (c *textCache) of(f *pageFile, sections bool) (fileTexts, bool) {
+func (c *textCache) of(wk *Wiki, f *pageFile, sections bool) (fileTexts, bool) {
 	c.mu.Lock()
 	t, ok := c.files[f]
 	c.mu.Unlock()
@@ -372,12 +374,12 @@ func (c *textCache) of(f *pageFile, sections bool) (fileTexts, bool) {
 		content = strings.ToValidUTF8(content, "�")
 		t.taskRefs = taskRefRE.MatchString(content)
 		if sections {
-			t.secs = searchSections(f.slug, content)
+			t.secs = wk.searchSections(f.slug, content)
 			for _, s := range t.secs {
 				t.texts = append(t.texts, s.Body)
 			}
 		} else {
-			t.texts = []string{searchText(f.slug, content)}
+			t.texts = []string{wk.searchText(f.slug, content)}
 		}
 	}
 	n := 0
@@ -394,14 +396,14 @@ func (c *textCache) of(f *pageFile, sections bool) (fileTexts, bool) {
 	return t, t.texts != nil
 }
 
-func (c *textCache) squashed(d *SearchDoc) string {
+func (c *textCache) squashed(wk *Wiki, d *SearchDoc) string {
 	c.mu.Lock()
 	sq, ok := c.squashes[d]
 	c.mu.Unlock()
 	if ok {
 		return sq
 	}
-	sq = textsearch.Squash(d.text())
+	sq = textsearch.Squash(d.text(wk))
 	c.mu.Lock()
 	c.keep(len(sq))
 	c.squashes[d] = sq
@@ -418,7 +420,7 @@ func (c *textCache) squashed(d *SearchDoc) string {
 // list for some (asker.OnlyGroups), and the text is made once for all its
 // readers, and kept while the task files are the same, whoever joins or
 // leaves a group meanwhile.
-func taskRefsAsTitles(slug, content string) string {
+func (wk *Wiki) taskRefsAsTitles(slug, content string) string {
 	ms := taskRefRE.FindAllStringSubmatch(content, -1)
 	if ms == nil {
 		return content
@@ -427,7 +429,7 @@ func taskRefsAsTitles(slug, content string) string {
 	for i, m := range ms {
 		refs[i] = strings.ToLower(m[1])
 	}
-	tasks := placeOf(slug).tasksEveryReaderSees(refs)
+	tasks := wk.placeOf(slug).tasksEveryReaderSees(wk, refs)
 	return taskRefRE.ReplaceAllStringFunc(content, func(s string) string {
 		if t := tasks[strings.ToLower(taskRefRE.FindStringSubmatch(s)[1])]; t != nil {
 			return mdtext.PlainTaskTitle(t.Title)
@@ -481,7 +483,7 @@ type pageCached[T any] struct {
 // pages that are gone are dropped. One bad file must not fail every search:
 // a page deleted meanwhile is skipped, one that isn't UTF-8 is read with
 // stand-ins for the undecodable bytes.
-func perPage[T any](c *pageCache[T], pages []pageStat, build func(slug, path, content string, mtime time.Time) T,
+func perPage[T any](wk *Wiki, c *pageCache[T], pages []pageStat, build func(slug, path, content string, mtime time.Time) T,
 	key string, fresh func(T, string) bool) []T {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -552,15 +554,15 @@ func repeatTokens(text string, times int) []string {
 
 // searchText: a page's text as search sees it: [[task:…]] as the tasks'
 // titles, without link targets.
-func searchText(slug, content string) string {
-	return textsearch.StripLinkTargets(taskRefsAsTitles(slug, content))
+func (wk *Wiki) searchText(slug, content string) string {
+	return textsearch.StripLinkTargets(wk.taskRefsAsTitles(slug, content))
 }
 
 // pageSearchDoc: a page as a BM25 document, its text, its title
 // (titleWeight extra times) and the words of its slug once, so a page is
 // found by its file and folder names too without those outranking what the
 // page says. Its text and tokens are read from the file again when asked for.
-func pageSearchDoc(slug, path, content string, mtime time.Time) *SearchDoc {
+func (wk *Wiki) pageSearchDoc(slug, path, content string, mtime time.Time) *SearchDoc {
 	// Clones: the title and tags are pieces of content, and would keep the whole
 	// file in memory for as long as the doc lives.
 	title := strings.Clone(mdtext.PageTitle(content, slug))
@@ -569,7 +571,7 @@ func pageSearchDoc(slug, path, content string, mtime time.Time) *SearchDoc {
 		tags[i] = strings.Clone(tag)
 	}
 	return &SearchDoc{Slug: slug, Title: title, Mtime: mtime, TaskRefs: taskRefRE.MatchString(content),
-		Tags: tags, file: &pageFile{slug: slug, path: path, mtime: mtime}, key: docKey("page", slug, title, searchText(slug, content))}
+		Tags: tags, file: &pageFile{slug: slug, path: path, mtime: mtime}, key: docKey("page", slug, title, wk.searchText(slug, content))}
 }
 
 // pageSearchDocs: every page as a BM25 document. A page with [[task:…]] is
@@ -578,13 +580,13 @@ func pageSearchDoc(slug, path, content string, mtime time.Time) *SearchDoc {
 // A page read for its doc gives its sections from the same read (chunkDocs
 // takes them), as one read for its sections gives its doc: a page's doc and
 // its sections are stale together, and neither costs a read of its own.
-func pageSearchDocs(rq *Req) []*SearchDoc {
-	seedChunkDocs() // the pages' docs too (seededPages); before the sections' cache takes any
-	tasksKey := rq.tasksKey()
+func (wk *Wiki) pageSearchDocs(rq *Req) []*SearchDoc {
+	wk.seedChunkDocs() // the pages' docs too (seededPages); before the sections' cache takes any
+	tasksKey := rq.tasksKey(wk)
 	var sections []pageMade[[]*SearchDoc]
-	docs := perPage(&wk.searchDocCache, rq.pageStats(), func(slug, path, content string, mtime time.Time) *SearchDoc {
-		sections = append(sections, pageMade[[]*SearchDoc]{slug, mtime, pageChunks(slug, path, content, mtime)})
-		return pageSearchDoc(slug, path, content, mtime)
+	docs := perPage(wk, &wk.searchDocCache, rq.pageStats(wk), func(slug, path, content string, mtime time.Time) *SearchDoc {
+		sections = append(sections, pageMade[[]*SearchDoc]{slug, mtime, wk.pageChunks(slug, path, content, mtime)})
+		return wk.pageSearchDoc(slug, path, content, mtime)
 	}, tasksKey, freshDoc(tasksKey))
 	wk.chunkDocCache.take(sections, tasksKey, freshChunks(tasksKey))
 	return docs
@@ -609,19 +611,19 @@ func freshChunks(tasksKey string) func([]*SearchDoc, string) bool {
 // listed once (pageStats): the page index and the section index of one
 // search go by the same tasks, and the task files are looked at once for
 // both.
-func (rq *Req) tasksKey() string {
+func (rq *Req) tasksKey(wk *Wiki) string {
 	if rq == nil {
-		return tasksMtimes()
+		return wk.tasksMtimes()
 	}
 	if rq.tasksTimes == "" {
-		rq.tasksTimes = tasksMtimes()
+		rq.tasksTimes = wk.tasksMtimes()
 	}
 	return rq.tasksTimes
 }
 
 // tasksMtimes: every owner's tasks files' paths and mtimes, archives
 // included (a cache key).
-func tasksMtimes() string {
+func (wk *Wiki) tasksMtimes() string {
 	var b strings.Builder
 	for _, f := range wk.taskFiles.Files(wk.taskFiles.EveryOwner()) {
 		p := f.Path
@@ -654,8 +656,8 @@ type taskDocFile struct {
 // every other file's stay, unread. An archive's docs are also kept in Zonewiki's
 // folder (archiveDocs), so a start doesn't read the wiki's closed tasks of
 // years to know them.
-func taskSearchDocs() []*SearchDoc {
-	key := tasksMtimes()
+func (wk *Wiki) taskSearchDocs() []*SearchDoc {
+	key := wk.tasksMtimes()
 	wk.taskDocs.mu.Lock()
 	defer wk.taskDocs.mu.Unlock()
 	if wk.taskDocs.done && wk.taskDocs.key == key {
@@ -672,7 +674,7 @@ func taskSearchDocs() []*SearchDoc {
 	for _, f := range wk.taskFiles.Files(wk.taskFiles.EveryOwner()) {
 		st, err := os.Stat(f.Path)
 		if err != nil {
-			forgetArchiveDocs(f.Path)
+			wk.forgetArchiveDocs(f.Path)
 			continue
 		}
 		stamp := fmt.Sprintf("%d-%d", st.ModTime().UnixNano(), st.Size())
@@ -680,12 +682,12 @@ func taskSearchDocs() []*SearchDoc {
 		if kept == nil || kept.stamp != stamp {
 			kept = &taskDocFile{stamp: stamp}
 			archive := taskfiles.IsArchive(f.Path)
-			if docs, ok := archiveDocs(f.Path, f.Owner, stamp); archive && ok {
+			if docs, ok := wk.archiveDocs(f.Path, f.Owner, stamp); archive && ok {
 				kept.docs = docs
 			} else {
 				taskfiles.Look(f.Path, f.Owner, func(t *Task) { kept.docs = append(kept.docs, taskDoc(t, f.Path, f.Owner)) })
 				if archive {
-					saveArchiveDocs(f.Path, stamp, kept.docs)
+					wk.saveArchiveDocs(f.Path, stamp, kept.docs)
 				}
 			}
 			for i, d := range kept.docs {
@@ -780,19 +782,19 @@ type savedTaskDoc struct {
 // and this file's format.
 const savedTaskDocsVersion = indexKeyVersion + "/2"
 
-func archiveDocsPath(path string) string {
-	rel, ok := wikiRel(path)
+func (wk *Wiki) archiveDocsPath(path string) string {
+	rel, ok := wk.wikiRel(path)
 	if !ok || wk.cfg.Data == "" {
 		return ""
 	}
 	sum := sha256.Sum256([]byte(rel))
-	return statePath("index", "tasks", hex.EncodeToString(sum[:12])+".gob")
+	return wk.statePath("index", "tasks", hex.EncodeToString(sum[:12])+".gob")
 }
 
 // archiveDocs: the docs saved for the archive at path, owner's, when they
 // were made from the file as it is now (stamp).
-func archiveDocs(path string, owner Owner, stamp string) ([]*SearchDoc, bool) {
-	file := archiveDocsPath(path)
+func (wk *Wiki) archiveDocs(path string, owner Owner, stamp string) ([]*SearchDoc, bool) {
+	file := wk.archiveDocsPath(path)
 	if file == "" {
 		return nil, false
 	}
@@ -802,7 +804,7 @@ func archiveDocs(path string, owner Owner, stamp string) ([]*SearchDoc, bool) {
 	}
 	defer f.Close()
 	var saved savedTaskDocs
-	rel, _ := wikiRel(path)
+	rel, _ := wk.wikiRel(path)
 	if gob.NewDecoder(bufio.NewReader(f)).Decode(&saved) != nil || saved.Version != savedTaskDocsVersion || saved.Path != rel || saved.Stamp != stamp {
 		return nil, false
 	}
@@ -820,13 +822,13 @@ func archiveDocs(path string, owner Owner, stamp string) ([]*SearchDoc, bool) {
 // saveArchiveDocs keeps the docs made from the archive at path (stamp: the
 // file they were made from). A failure is nothing: the next start reads the
 // archive.
-func saveArchiveDocs(path, stamp string, docs []*SearchDoc) {
-	file := archiveDocsPath(path)
+func (wk *Wiki) saveArchiveDocs(path, stamp string, docs []*SearchDoc) {
+	file := wk.archiveDocsPath(path)
 	if file == "" || !wk.writeIndexFiles {
 		return
 	}
 	saved := savedTaskDocs{Version: savedTaskDocsVersion, Stamp: stamp, Docs: make([]savedTaskDoc, len(docs))}
-	saved.Path, _ = wikiRel(path)
+	saved.Path, _ = wk.wikiRel(path)
 	for i, d := range docs {
 		rec := *d.Task
 		rec.Owner = taskmodel.SharedOwner // not kept: the folder says whose
@@ -842,8 +844,8 @@ func saveArchiveDocs(path, stamp string, docs []*SearchDoc) {
 }
 
 // forgetArchiveDocs removes what was saved for an archive that is gone.
-func forgetArchiveDocs(path string) {
-	if file := archiveDocsPath(path); file != "" && taskfiles.IsArchive(path) && wk.writeIndexFiles {
+func (wk *Wiki) forgetArchiveDocs(path string) {
+	if file := wk.archiveDocsPath(path); file != "" && taskfiles.IsArchive(path) && wk.writeIndexFiles {
 		_ = os.Remove(file)
 	}
 }
@@ -877,8 +879,8 @@ func (p *docPart) id(i int) int {
 	return p.first + i
 }
 
-func newDocIndex(docs []*SearchDoc) *docIndex {
-	return &docIndex{own: docs, parts: []docPart{{docs: docs}}, ix: textsearch.NewIndexOf(len(docs), func(i int) []string { return docs[i].tokens() })}
+func (wk *Wiki) newDocIndex(docs []*SearchDoc) *docIndex {
+	return &docIndex{own: docs, parts: []docPart{{docs: docs}}, ix: textsearch.NewIndexOf(len(docs), func(i int) []string { return docs[i].tokens(wk) })}
 }
 
 // count: how many docs it is over.
@@ -1072,21 +1074,21 @@ type docPlace struct {
 	tasks bool // the place's tasks, and its pages that say tasks' titles
 }
 
-func placeOfDoc(d *SearchDoc) docPlace {
+func (wk *Wiki) placeOfDoc(d *SearchDoc) docPlace {
 	if d.isTask() {
-		return docPlace{place: ownerPlace(d.Task.Owner), tasks: true}
+		return docPlace{place: wk.ownerPlace(d.Task.Owner), tasks: true}
 	}
-	return docPlace{place: placeOf(d.Slug), tasks: d.TaskRefs}
+	return docPlace{place: wk.placeOf(d.Slug), tasks: d.TaskRefs}
 }
 
 // seenBy: user's search reads the place's docs: who sees the place, and its
 // tasks, with the pages that say tasks' titles, who sees tasks there
 // (seesTasksAt: no visitor).
-func (p docPlace) seenBy(user asker) bool {
+func (p docPlace) seenBy(wk *Wiki, user asker) bool {
 	if p.tasks {
-		return seesTasksAt(user, p.place)
+		return wk.seesTasksAt(user, p.place)
 	}
-	return p.sees(user)
+	return p.sees(wk, user)
 }
 
 // placeDocs: the docs of a place, in order, with their index: made when
@@ -1110,12 +1112,12 @@ type placeDocs struct {
 // prepare: the place's index for its docs as they are now (under the
 // cache's lock): on first use the base is made, or read from its file;
 // after a change, only what differs from it is worked out.
-func (p *placeDocs) prepare() {
+func (p *placeDocs) prepare(wk *Wiki) {
 	if p.ready {
 		return
 	}
 	if !p.current {
-		p.update()
+		p.update(wk)
 		p.settle()
 		p.current = true
 	}
@@ -1140,7 +1142,7 @@ func (p *placeDocs) prepare() {
 	p.basePos = basePos
 	p.layers = []textsearch.LayerAt{{Layer: p.layer, Pos: basePos}}
 	if len(p.delta) > 0 {
-		p.layers = append(p.layers, textsearch.LayerAt{Layer: p.deltaLayer(), Pos: deltaPos})
+		p.layers = append(p.layers, textsearch.LayerAt{Layer: p.deltaLayer(wk), Pos: deltaPos})
 	}
 	p.part = docPart{docs: p.docs, ids: ids, pos: p.pos, own: p.base.own, added: p.delta}
 	p.ready = true
@@ -1153,8 +1155,8 @@ func maxChanges(n int) int { return max(32, n/50) }
 // usersKey: which users there are; what is private depends on it (nothing is
 // without users), so a settings reload that adds or removes one splits the
 // docs again though none changed.
-func usersKey() string {
-	users := settings().Users
+func (wk *Wiki) usersKey() string {
+	users := wk.settings().Users
 	if users == nil {
 		return ""
 	}
@@ -1163,8 +1165,8 @@ func usersKey() string {
 
 // get: the index rq searches (nil: Zonewiki itself, over everything): that
 // of the places rq's asker sees, each asked (docPlace.seenBy).
-func (c *indexCache) get(rq *Req, docs []*SearchDoc) *docIndex {
-	return c.view(docs, func(p docPlace) bool { return rq == nil || p.seenBy(rq.user) })
+func (c *indexCache) get(wk *Wiki, rq *Req, docs []*SearchDoc) *docIndex {
+	return c.view(wk, docs, func(p docPlace) bool { return rq == nil || p.seenBy(wk, rq.user) })
 }
 
 // view: the index over the docs of the places sees takes, and of no other:
@@ -1173,14 +1175,14 @@ func (c *indexCache) get(rq *Req, docs []*SearchDoc) *docIndex {
 // Nothing is kept of a view. It starts from the place with the most docs,
 // so that the many are searched as an index is and the few beside them
 // (which of them it starts from changes no hit, score or order).
-func (c *indexCache) view(docs []*SearchDoc, sees func(docPlace) bool) *docIndex {
+func (c *indexCache) view(wk *Wiki, docs []*SearchDoc, sees func(docPlace) bool) *docIndex {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	// Who the docs are split for: the users (a list moved to another place
 	// moves its tasks' files, so its docs are other ones).
-	if key := usersKey(); !c.arranged || key != c.users || !slices.Equal(c.all, docs) {
+	if key := wk.usersKey(); !c.arranged || key != c.users || !slices.Equal(c.all, docs) {
 		c.users, c.all, c.arranged = key, slices.Clone(docs), true
-		c.arrange()
+		c.arrange(wk)
 	}
 	var seen []*placeDocs
 	start := 0
@@ -1195,10 +1197,10 @@ func (c *indexCache) view(docs []*SearchDoc, sees func(docPlace) bool) *docIndex
 		seen = append(seen, p)
 	}
 	if len(seen) == 0 {
-		return newDocIndex(nil)
+		return wk.newDocIndex(nil)
 	}
 	first := seen[start]
-	first.prepare()
+	first.prepare(wk)
 	if len(seen) == 1 && len(first.delta) == 0 && first.removed == nil && !first.reordered {
 		return first.base
 	}
@@ -1211,7 +1213,7 @@ func (c *indexCache) view(docs []*SearchDoc, sees func(docPlace) bool) *docIndex
 		if p == first {
 			continue
 		}
-		p.prepare()
+		p.prepare(wk)
 		part := p.part
 		part.first = next
 		parts = append(parts, part)
@@ -1225,10 +1227,10 @@ func (c *indexCache) view(docs []*SearchDoc, sees func(docPlace) bool) *docIndex
 // place among all the docs. A place keeps its index: the docs that are
 // other ones now are its changes, found when someone who sees it next
 // searches. One pass over the docs, once per change.
-func (c *indexCache) arrange() {
+func (c *indexCache) arrange(wk *Wiki) {
 	places, order := map[docPlace]*placeDocs{}, []docPlace(nil)
 	for i, d := range c.all {
-		p := placeOfDoc(d)
+		p := wk.placeOfDoc(d)
 		l := places[p]
 		if l == nil {
 			l = &placeDocs{}
@@ -1239,9 +1241,9 @@ func (c *indexCache) arrange() {
 	for p, l := range places {
 		old := c.places[p]
 		if old == nil {
-			l.path = c.placePath(p)
+			l.path = c.placePath(wk, p)
 			l.opened = c.takeFound(l.path)
-			l.elsewhere = func(keys map[textsearch.DocKey]bool) bool { return c.elsewhere(p, keys) }
+			l.elsewhere = func(keys map[textsearch.DocKey]bool) bool { return c.elsewhere(wk, p, keys) }
 			continue
 		}
 		if !slices.Equal(old.docs, l.docs) {
@@ -1252,16 +1254,16 @@ func (c *indexCache) arrange() {
 		}
 		places[p] = old
 	}
-	c.sweep(places)
+	c.sweep(wk, places)
 	c.places, c.order = places, order
 }
 
 // elsewhere: one of the keys is that of a doc which is in another place
 // than p now (under the cache's lock): what a place's file from an earlier
 // start may hold of docs that are no longer the place's (docSet.load).
-func (c *indexCache) elsewhere(p docPlace, keys map[textsearch.DocKey]bool) bool {
+func (c *indexCache) elsewhere(wk *Wiki, p docPlace, keys map[textsearch.DocKey]bool) bool {
 	for _, d := range c.all {
-		if keys[d.key] && placeOfDoc(d) != p {
+		if keys[d.key] && wk.placeOfDoc(d) != p {
 			return true
 		}
 	}
@@ -1270,7 +1272,7 @@ func (c *indexCache) elsewhere(p docPlace, keys map[textsearch.DocKey]bool) bool
 
 // hasFiles: the indexes are kept in files (not without a wiki, nor an
 // index without a name).
-func (c *indexCache) hasFiles() bool { return wk.cfg.Data != "" && c.file != "" }
+func (c *indexCache) hasFiles(wk *Wiki) bool { return wk.cfg.Data != "" && c.file != "" }
 
 // groupIndexes: the folder of the groups' index files, a folder a group.
 const groupIndexes = "groups"
@@ -1281,8 +1283,8 @@ const groupIndexes = "groups"
 // is removed, itself and nothing it points to, and a file is left alone.
 // One that isn't removed (it can't be, or nothing is to be written:
 // writeIndexFiles), or comes later, is followed by nothing (throughLink).
-func groupIndexDirs() []string {
-	entries, _ := os.ReadDir(statePath("index", groupIndexes))
+func (wk *Wiki) groupIndexDirs() []string {
+	entries, _ := os.ReadDir(wk.statePath("index", groupIndexes))
 	var names []string
 	for _, e := range entries {
 		switch {
@@ -1290,7 +1292,7 @@ func groupIndexDirs() []string {
 			if !wk.writeIndexFiles {
 				continue
 			}
-			os.Remove(statePath("index", groupIndexes, e.Name()))
+			os.Remove(wk.statePath("index", groupIndexes, e.Name()))
 		case e.IsDir():
 			names = append(names, e.Name())
 		}
@@ -1311,9 +1313,9 @@ func (c *indexCache) placeFile(tasks bool) string {
 // a link now (put there since the start, or one a start could not remove).
 // Asked before a group's file is opened, written or removed, each time:
 // such a place's index is kept in memory, and nothing is done to the file.
-func throughLink(path string) bool {
+func (wk *Wiki) throughLink(path string) bool {
 	dir := filepath.Dir(path)
-	if filepath.Dir(dir) != statePath("index", groupIndexes) {
+	if filepath.Dir(dir) != wk.statePath("index", groupIndexes) {
 		return false
 	}
 	fi, err := os.Lstat(dir)
@@ -1325,15 +1327,15 @@ func throughLink(path string) bool {
 // which no visitor's search opens), a group's pages' and its lists' tasks' in
 // the group's folder in .zone/index/groups/, read by its members' searches
 // alone. "": in memory, as what is one user's own always is.
-func (c *indexCache) placePath(p docPlace) string {
-	if !c.hasFiles() {
+func (c *indexCache) placePath(wk *Wiki, p docPlace) string {
+	if !c.hasFiles(wk) {
 		return ""
 	}
 	if p.shared() {
-		return statePath("index", c.placeFile(p.tasks))
+		return wk.statePath("index", c.placeFile(p.tasks))
 	}
 	if name := p.indexName(); name != "" {
-		if path := statePath("index", groupIndexes, name, c.placeFile(p.tasks)); !throughLink(path) {
+		if path := wk.statePath("index", groupIndexes, name, c.placeFile(p.tasks)); !wk.throughLink(path) {
 			return path
 		}
 	}
@@ -1353,12 +1355,12 @@ func (c *indexCache) takeFound(path string) *textsearch.Index {
 // among the places before that aren't among places, and once, after a
 // start, whatever is in the groups' folder for no place. Only this index's
 // files; a group's folder goes with its last one.
-func (c *indexCache) sweep(places map[docPlace]*placeDocs) {
-	if !c.hasFiles() || !wk.writeIndexFiles {
+func (c *indexCache) sweep(wk *Wiki, places map[docPlace]*placeDocs) {
+	if !c.hasFiles(wk) || !wk.writeIndexFiles {
 		return
 	}
 	drop := func(path string) {
-		if !throughLink(path) && os.Remove(path) == nil {
+		if !wk.throughLink(path) && os.Remove(path) == nil {
 			os.Remove(filepath.Dir(path)) // when it is empty
 		}
 	}
@@ -1373,13 +1375,13 @@ func (c *indexCache) sweep(places map[docPlace]*placeDocs) {
 	c.swept, c.found = true, nil
 	kept := map[string]bool{}
 	for p := range places {
-		if path := c.placePath(p); path != "" {
+		if path := c.placePath(wk, p); path != "" {
 			kept[path] = true
 		}
 	}
-	for _, dir := range groupIndexDirs() {
+	for _, dir := range wk.groupIndexDirs() {
 		for _, tasks := range []bool{false, true} {
-			if path := statePath("index", groupIndexes, dir, c.placeFile(tasks)); !kept[path] {
+			if path := wk.statePath("index", groupIndexes, dir, c.placeFile(tasks)); !kept[path] {
 				drop(path)
 			}
 		}
@@ -1390,8 +1392,8 @@ func (c *indexCache) sweep(places map[docPlace]*placeDocs) {
 // builds it again (when that is more than maxChanges, or the file a start
 // found has another set's docs: moved). Without a base yet, it is the
 // file's, when there is one.
-func (s *docSet) update() {
-	if s.base != nil || s.load() {
+func (s *docSet) update(wk *Wiki) {
+	if s.base != nil || s.load(wk) {
 		in := make(map[*SearchDoc]bool, len(s.docs))
 		for _, d := range s.docs {
 			in[d] = true
@@ -1413,7 +1415,7 @@ func (s *docSet) update() {
 			return
 		}
 	}
-	s.build()
+	s.build(wk)
 }
 
 // settle: what the dead docs take from the base's statistics: a pass over
@@ -1430,10 +1432,10 @@ func (s *docSet) settle() {
 
 // deltaLayer: the layer over the delta's docs, made on first use (under
 // the cache's lock) and kept while they are the same ones.
-func (s *docSet) deltaLayer() *textsearch.Layer {
+func (s *docSet) deltaLayer(wk *Wiki) *textsearch.Layer {
 	if s.changes == nil || !slices.Equal(s.changesOf, s.delta) {
 		docs := s.delta
-		s.changes, s.changesOf = textsearch.NewLayer(len(docs), func(i int) []string { return wk.viewTokens.of(docs[i]) }), docs
+		s.changes, s.changesOf = textsearch.NewLayer(len(docs), func(i int) []string { return wk.viewTokens.of(wk, docs[i]) }), docs
 	}
 	return s.changes
 }
@@ -1444,8 +1446,8 @@ var goneDoc = &SearchDoc{}
 
 // load: the base from its file, the docs it still has numbered as there.
 // False when there is none to use: then it is built.
-func (s *docSet) load() bool {
-	if s.path == "" || throughLink(s.path) {
+func (s *docSet) load(wk *Wiki) bool {
+	if s.path == "" || wk.throughLink(s.path) {
 		s.opened = nil
 		return false
 	}
@@ -1508,13 +1510,13 @@ func (s *docSet) load() bool {
 // kept in memory when that fails or there is no file for it. With a base
 // from a file, the new file is merged from it (MergeIndex): only the docs
 // it doesn't have are read and tokenized.
-func (s *docSet) build() {
+func (s *docSet) build(wk *Wiki) {
 	docs := s.docs
 	var ix *textsearch.Index
-	if s.path != "" && wk.writeIndexFiles && !throughLink(s.path) {
+	if s.path != "" && wk.writeIndexFiles && !wk.throughLink(s.path) {
 		indexDoc := func(d *SearchDoc) textsearch.IndexDoc {
 			if d.file != nil {
-				toks, squashed, same := d.indexed()
+				toks, squashed, same := d.indexed(wk)
 				key := d.key
 				if !same {
 					// Its file changed since the doc was made: the next search
@@ -1524,7 +1526,7 @@ func (s *docSet) build() {
 				}
 				return textsearch.IndexDoc{Tokens: toks, Key: key, Text: squashed, Meta: docMeta(d)}
 			}
-			return textsearch.IndexDoc{Tokens: d.tokens(), Key: d.key, Text: textsearch.Squash(d.text())}
+			return textsearch.IndexDoc{Tokens: d.tokens(wk), Key: d.key, Text: textsearch.Squash(d.text(wk))}
 		}
 		err := errors.New("no file to merge with")
 		if s.base != nil && s.base.ix.Keys() != nil {
@@ -1549,7 +1551,7 @@ func (s *docSet) build() {
 		}
 	}
 	if ix == nil {
-		ix = textsearch.NewIndexOf(len(docs), func(i int) []string { return wk.viewTokens.of(docs[i]) })
+		ix = textsearch.NewIndexOf(len(docs), func(i int) []string { return wk.viewTokens.of(wk, docs[i]) })
 	}
 	s.base, s.reordered, s.moved = &docIndex{own: docs, parts: []docPart{{docs: docs}}, ix: ix}, false, false
 	s.baseID = make(map[*SearchDoc]int, len(docs))
@@ -1567,9 +1569,9 @@ type tokenCache struct {
 	n int
 }
 
-func (c *tokenCache) of(d *SearchDoc) []string {
+func (c *tokenCache) of(wk *Wiki, d *SearchDoc) []string {
 	if d.tk == nil || d.Tokens != nil {
-		return d.tokens() // a page's come from the texts kept of its file (docTexts)
+		return d.tokens(wk) // a page's come from the texts kept of its file (docTexts)
 	}
 	c.Lock()
 	toks, ok := c.m[d.key]
@@ -1577,7 +1579,7 @@ func (c *tokenCache) of(d *SearchDoc) []string {
 	if ok {
 		return toks
 	}
-	toks = d.tokens()
+	toks = d.tokens(wk)
 	c.Lock()
 	if c.m == nil || c.n+len(toks) > viewTokensMax {
 		c.m, c.n = map[textsearch.DocKey][]string{}, 0
@@ -1589,26 +1591,30 @@ func (c *tokenCache) of(d *SearchDoc) []string {
 }
 
 // docVisible: user may see the search doc d (a page's, or a task's).
-func docVisible(user asker, d *SearchDoc) bool {
+func (wk *Wiki) docVisible(user asker, d *SearchDoc) bool {
 	if d.isTask() {
-		return canSeeTask(user, d.Task)
+		return wk.canSeeTask(user, d.Task)
 	}
-	return canSee(user, d.Slug)
+	return wk.canSee(user, d.Slug)
 }
 
 // searchIndex: the index rq searches (nil: Zonewiki itself, over everything).
-func searchIndex(rq *Req) *docIndex { return wk.searchIndexCache.get(rq, searchDocs(rq)) }
+func (wk *Wiki) searchIndex(rq *Req) *docIndex {
+	return wk.searchIndexCache.get(wk, rq, wk.searchDocs(rq))
+}
 
 // searchDocs: the docs the page search is over: every page and every task.
-func searchDocs(rq *Req) []*SearchDoc { return append(pageSearchDocs(rq), taskSearchDocs()...) }
+func (wk *Wiki) searchDocs(rq *Req) []*SearchDoc {
+	return append(wk.pageSearchDocs(rq), wk.taskSearchDocs()...)
+}
 
 // semanticText: a page as (title, body) for embedding and the section
 // index: the tldr and tags lead, the frontmatter block and the H1 (the
 // title already) are dropped, and so are [[tasks: …]] directives (markup, not
 // content: pages holding nothing but a task list embed came out as each other's
 // closest match).
-func semanticText(content, slug string) (string, string) {
-	meta, body := mdtext.ParseFrontmatter(taskRefsAsTitles(slug, content))
+func (wk *Wiki) semanticText(content, slug string) (string, string) {
+	meta, body := mdtext.ParseFrontmatter(wk.taskRefsAsTitles(slug, content))
 	var lead []string
 	for _, s := range []string{meta.Tldr, strings.Join(meta.Tags, " ")} {
 		if s != "" {
@@ -1627,18 +1633,18 @@ const fuseDepth = 30
 
 // hasPhrase: d, number id in x (-1: not known), has the phrase in its text
 // squashed: the copy in the index file when there is one, else its own.
-func (x *docIndex) hasPhrase(id int, d *SearchDoc, phrase string) bool {
+func (x *docIndex) hasPhrase(wk *Wiki, id int, d *SearchDoc, phrase string) bool {
 	if has, known := x.ix.TextHas(id, phrase); known {
 		return has
 	}
-	return d.hasPhrase(phrase)
+	return d.hasPhrase(wk, phrase)
 }
 
 // filter: whether a doc (with its number in x; -1: not known) takes part in
 // a search, it passes keep (when given) and the query's filters. The docs a
 // -word excludes come from the index, so a filter is made once per search,
 // not per doc.
-func (x *docIndex) filter(q *textsearch.Query, keep func(*SearchDoc) bool) func(int, *SearchDoc) bool {
+func (x *docIndex) filter(wk *Wiki, q *textsearch.Query, keep func(*SearchDoc) bool) func(int, *SearchDoc) bool {
 	excluded := map[*SearchDoc]bool{}
 	for _, stem := range q.ExcludeStems {
 		for _, id := range x.ix.DocsWith(stem) {
@@ -1647,8 +1653,8 @@ func (x *docIndex) filter(q *textsearch.Query, keep func(*SearchDoc) bool) func(
 	}
 	filtered, where := q.HasFilters(), q.HasWhere()
 	return func(id int, d *SearchDoc) bool {
-		return (keep == nil || keep(d)) && !excluded[d] && (!where || acceptsWhere(q, d)) &&
-			(!filtered || q.AcceptsWith(func(p string) bool { return x.hasPhrase(id, d, p) }, d.Tags, d.date()))
+		return (keep == nil || keep(d)) && !excluded[d] && (!where || wk.acceptsWhere(q, d)) &&
+			(!filtered || q.AcceptsWith(func(p string) bool { return x.hasPhrase(wk, id, d, p) }, d.Tags, d.date(wk)))
 	}
 }
 
@@ -1657,7 +1663,7 @@ func (x *docIndex) filter(q *textsearch.Query, keep func(*SearchDoc) bool) func(
 // status (open, or done: done or won't do) as the query names them. They only narrow what the asker may see, which is left out
 // before (docHider), so a place of no one's or someone else's never shows
 // through them.
-func acceptsWhere(q *textsearch.Query, d *SearchDoc) bool {
+func (wk *Wiki) acceptsWhere(q *textsearch.Query, d *SearchDoc) bool {
 	kind, status := textsearch.KindPage, ""
 	switch {
 	case d.isTask():
@@ -1665,25 +1671,25 @@ func acceptsWhere(q *textsearch.Query, d *SearchDoc) bool {
 		if d.Task.IsOpen() {
 			status = textsearch.StatusOpen
 		}
-	case isQuicknote(d.Slug):
+	case wk.isQuicknote(d.Slug):
 		kind = textsearch.KindNote
 	}
-	return q.AcceptsWhere(kind, placeName(placeOfDoc(d).place), status)
+	return q.AcceptsWhere(kind, placeName(wk.placeOfDoc(d).place), status)
 }
 
 // phraseFirst: ranked with the docs containing the query as a phrase moved
 // to the front (in BM25 order), including ones the ranking had cut off: a
 // page saying exactly what was typed beats one that has the words apart.
-func phraseFirst(ranked []*SearchDoc, q *textsearch.Query, x *docIndex, keep func(*SearchDoc) bool) []*SearchDoc {
+func (wk *Wiki) phraseFirst(ranked []*SearchDoc, q *textsearch.Query, x *docIndex, keep func(*SearchDoc) bool) []*SearchDoc {
 	phrase := q.Phrase()
 	if phrase == "" {
 		return ranked
 	}
 	var hits []*SearchDoc
 	first := map[*SearchDoc]bool{}
-	passes := x.filter(q, keep)
+	passes := x.filter(wk, q, keep)
 	for _, d := range x.searchWhereID(q.RankingText(), x.count(), func(id int, d *SearchDoc) bool {
-		return passes(id, d) && x.hasPhrase(id, d, phrase)
+		return passes(id, d) && x.hasPhrase(wk, id, d, phrase)
 	}) {
 		hits = append(hits, d)
 		first[d] = true
@@ -1727,7 +1733,7 @@ const lookupWords = 3
 // one page, each with the page's title and nothing else of the question,
 // ranked by their lengths), and on the sample wiki meaning alone has the
 // answer first for 53 of 68 questions, BM25 for 44 (tests/retrieval).
-func hybrid(ranked []*SearchDoc, hits []docScore, q *textsearch.Query, x *docIndex) []*SearchDoc {
+func (wk *Wiki) hybrid(ranked []*SearchDoc, hits []docScore, q *textsearch.Query, x *docIndex) []*SearchDoc {
 	meaning := make([]*SearchDoc, len(hits))
 	for i, h := range hits {
 		meaning[i] = h.doc
@@ -1754,7 +1760,7 @@ func hybrid(ranked []*SearchDoc, hits []docScore, q *textsearch.Query, x *docInd
 	if len(first) == 0 {
 		return fused
 	}
-	floor := wk.semantic.lookupFloor()
+	floor := wk.semantic.lookupFloor(wk)
 	guess := map[*SearchDoc]bool{}
 	for _, h := range hits {
 		guess[h.doc] = !byWord[h.doc] && h.score < floor
@@ -1798,19 +1804,19 @@ func capPerPage(docs []*SearchDoc, n int) []*SearchDoc {
 
 // bm25: the best `depth` docs by BM25 for the query's ranking text, among
 // those that pass its filters (and keep, when given).
-func bm25(x *docIndex, q *textsearch.Query, depth int, keep func(*SearchDoc) bool) []*SearchDoc {
+func (wk *Wiki) bm25(x *docIndex, q *textsearch.Query, depth int, keep func(*SearchDoc) bool) []*SearchDoc {
 	text := q.RankingText()
 	if !q.HasFilters() && keep == nil {
 		return x.search(text, depth)
 	}
-	return x.searchWhereID(text, depth, x.filter(q, keep))
+	return x.searchWhereID(text, depth, x.filter(wk, q, keep))
 }
 
 func firstN[T any](xs []T, n int) []T { return xs[:min(n, len(xs))] }
 
 // rankedDocs: the `limit` best docs for the query by keywords. Docs that
 // fail the query's filters, or keep when given, take no part.
-func rankedDocs(q *textsearch.Query, x *docIndex, keep func(*SearchDoc) bool, limit int) []*SearchDoc {
+func (wk *Wiki) rankedDocs(q *textsearch.Query, x *docIndex, keep func(*SearchDoc) bool, limit int) []*SearchDoc {
 	if strings.TrimSpace(q.RankingText()) == "" {
 		if !q.Lists() {
 			return nil
@@ -1818,13 +1824,13 @@ func rankedDocs(q *textsearch.Query, x *docIndex, keep func(*SearchDoc) bool, li
 		// Only filters ("edited:2026-09", "is:task in:dev"): everything
 		// that passes, newest first. There are no words to rank by.
 		var docs []*SearchDoc
-		passes := x.filter(q, keep)
+		passes := x.filter(wk, q, keep)
 		for id, d := range x.all() {
 			if passes(id, d) {
 				docs = append(docs, d)
 			}
 		}
-		sort.SliceStable(docs, func(i, j int) bool { return docs[i].date() > docs[j].date() })
+		sort.SliceStable(docs, func(i, j int) bool { return docs[i].date(wk) > docs[j].date(wk) })
 		return firstN(docs, limit)
 	}
 	// Each ranking goes as deep as the fused list must be long.
@@ -1832,13 +1838,13 @@ func rankedDocs(q *textsearch.Query, x *docIndex, keep func(*SearchDoc) bool, li
 	if wk.semantic != nil {
 		depth = max(fuseDepth, limit)
 	}
-	ranked := bm25(x, q, depth, keep)
+	ranked := wk.bm25(x, q, depth, keep)
 	if wk.semantic == nil {
-		return firstN(phraseFirst(ranked, q, x, keep), limit)
+		return firstN(wk.phraseFirst(ranked, q, x, keep), limit)
 	}
 	wk.semantic.poke()
 	pages, tasks := map[string]*SearchDoc{}, map[string]*SearchDoc{}
-	passes := x.filter(q, keep)
+	passes := x.filter(wk, q, keep)
 	for id, d := range x.all() {
 		if !passes(id, d) {
 			continue
@@ -1855,14 +1861,14 @@ func rankedDocs(q *textsearch.Query, x *docIndex, keep func(*SearchDoc) bool, li
 	for slug, d := range pages {
 		says[slug] = d.TaskRefs
 	}
-	for _, h := range wk.semantic.searchWhere(text, vectorsFor(says), depth) {
+	for _, h := range wk.semantic.searchWhere(wk, text, vectorsFor(says), depth) {
 		pageHits = append(pageHits, docScore{pages[h.Slug], h.Score})
 	}
-	tHits := taskHits(text, tasks, depth)
+	tHits := wk.taskHits(text, tasks, depth)
 	if pageHits == nil && tHits == nil {
-		return firstN(phraseFirst(ranked, q, x, keep), limit)
+		return firstN(wk.phraseFirst(ranked, q, x, keep), limit)
 	}
-	return firstN(phraseFirst(hybrid(ranked, firstN(bySimilarity(pageHits, tHits), depth), q, x), q, x, keep), limit)
+	return firstN(wk.phraseFirst(wk.hybrid(ranked, firstN(bySimilarity(pageHits, tHits), depth), q, x), q, x, keep), limit)
 }
 
 // vectorsFor: which of the semantic index's pages a search over docs looks
@@ -1889,14 +1895,14 @@ func vectorsFor(says map[string]bool) func(slug string, tasks bool) bool {
 // meaning, its most similar section. A page matched only by its title gets
 // none (every section would match equally), so its link opens the top of
 // the page.
-func bestSections(rq *Req, q *textsearch.Query, slugs map[string]bool) map[string]*SearchDoc {
+func (wk *Wiki) bestSections(rq *Req, q *textsearch.Query, slugs map[string]bool) map[string]*SearchDoc {
 	text := q.RankingText()
-	x := chunkIndex(rq)
+	x := wk.chunkIndex(rq)
 	ranked := x.searchWhere(text, x.count(), func(d *SearchDoc) bool { return !d.isTask() && slugs[d.Slug] })
 	best := map[string]*SearchDoc{}
 	own := func(d *SearchDoc) string { // the section's own text
-		body, _ := d.body()
-		return d.heading() + "\n" + body
+		body, _ := d.body(wk)
+		return d.heading(wk) + "\n" + body
 	}
 	if phrase := q.Phrase(); phrase != "" {
 		for _, d := range ranked {
@@ -1920,10 +1926,10 @@ func bestSections(rq *Req, q *textsearch.Query, slugs map[string]bool) map[strin
 		byKey, says := map[string]*SearchDoc{}, map[string]bool{}
 		for _, d := range x.all() {
 			if !d.isTask() && rest[d.Slug] {
-				byKey[d.semKey()], says[d.Slug] = d, d.TaskRefs
+				byKey[d.semKey(wk)], says[d.Slug] = d, d.TaskRefs
 			}
 		}
-		for _, h := range wk.semantic.searchChunksWhere(text, vectorsFor(says), max(len(byKey), 1)) {
+		for _, h := range wk.semantic.searchChunksWhere(wk, text, vectorsFor(says), max(len(byKey), 1)) {
 			if d := byKey[h.ID]; d != nil && best[d.Slug] == nil {
 				best[d.Slug] = d
 			}
@@ -1934,25 +1940,25 @@ func bestSections(rq *Req, q *textsearch.Query, slugs map[string]bool) map[strin
 
 // hiddenDoc: a search result to leave out for rq (nil: Zonewiki, which sees
 // all): another user's private task (canSeeTask), a page hiddenPage hides.
-func hiddenDoc(rq *Req, d *SearchDoc) bool {
+func (wk *Wiki) hiddenDoc(rq *Req, d *SearchDoc) bool {
 	if d.isTask() {
-		return rq != nil && !canSeeTask(rq.user, d.Task)
+		return rq != nil && !wk.canSeeTask(rq.user, d.Task)
 	}
-	return hiddenPage(rq, d.Slug) || visitorSkips(rq, d.Slug)
+	return wk.hiddenPage(rq, d.Slug) || wk.visitorSkips(rq, d.Slug)
 }
 
 // docHider: hiddenDoc for the docs of one search, asking about each task
 // owner once: who sees a task depends on its place alone (canSeeTask), and
 // a group's place asks the settings. Not safe for use by several goroutines.
-func docHider(rq *Req) func(*SearchDoc) bool {
+func (wk *Wiki) docHider(rq *Req) func(*SearchDoc) bool {
 	byOwner := map[Owner]bool{} // a task's owner: hidden
 	return func(d *SearchDoc) bool {
 		if !d.isTask() || rq == nil {
-			return hiddenDoc(rq, d)
+			return wk.hiddenDoc(rq, d)
 		}
 		hidden, ok := byOwner[d.Task.Owner]
 		if !ok {
-			hidden = hiddenDoc(rq, d)
+			hidden = wk.hiddenDoc(rq, d)
 			byOwner[d.Task.Owner] = hidden
 		}
 		return hidden
@@ -1968,8 +1974,8 @@ func docHider(rq *Req) func(*SearchDoc) bool {
 // take no part in a visitor's ranking either; this asks the page as it is
 // now, for a result made from a doc of a moment before, and for what
 // search's indexes don't answer (Related).
-func visitorSkips(rq *Req, slug string) bool {
-	return seesNoTask(rq) && pageMetaEntryOf(safePath(slug), slug).taskRefs
+func (wk *Wiki) visitorSkips(rq *Req, slug string) bool {
+	return seesNoTask(rq) && wk.pageMetaEntryOf(wk.safePath(slug), slug).taskRefs
 }
 
 // seesNoTask: rq is a public wiki's visitor's, who sees no task (nil:
@@ -1991,7 +1997,7 @@ func taskStatus(t *Task) string {
 // results whose titles look alike: a page's folder and last edit, and who
 // made it when that is known (by, whoChanged; nil: not), a task's list and
 // status ("Tasks · done 2026-05-01").
-func resultMeta(d *SearchDoc, names map[string]ListInfo, by func(slug string, mtime time.Time) string) string {
+func (wk *Wiki) resultMeta(d *SearchDoc, names map[string]ListInfo, by func(slug string, mtime time.Time) string) string {
 	if d.isTask() {
 		status := taskStatus(d.Task)
 		if status != "open" {
@@ -2003,12 +2009,12 @@ func resultMeta(d *SearchDoc, names map[string]ListInfo, by func(slug string, mt
 		if l := taskList(d.Task, names); l != "" {
 			where += " › " + l
 		}
-		if icon := placeIcon(ownerPlace(d.Task.Owner)); icon != "" {
+		if icon := placeIcon(wk.ownerPlace(d.Task.Owner)); icon != "" {
 			where = icon + " " + where
 		}
 		return where + " · " + status
 	}
-	edited := "edited " + lastEdit(d, by)
+	edited := "edited " + wk.lastEdit(d, by)
 	dir := ""
 	if i := strings.LastIndex(d.Slug, "/"); i >= 0 {
 		dir = d.Slug[:i]
@@ -2016,7 +2022,7 @@ func resultMeta(d *SearchDoc, names map[string]ListInfo, by func(slug string, mt
 	// A user's own private page, or one of a group of theirs (no result
 	// shows another's): its sign and whose it is, then the folder inside
 	// that place: "👥 dev", "👥 dev/specs", "🔒 Private/notes".
-	dir = folderLabel(placeOf(d.Slug), dir)
+	dir = folderLabel(wk.placeOf(d.Slug), dir)
 	if dir != "" {
 		return dir + " · " + edited
 	}
@@ -2025,8 +2031,8 @@ func resultMeta(d *SearchDoc, names map[string]ListInfo, by func(slug string, mt
 
 // lastEdit: a page result's last change, its day and who made it when by
 // knows ("2026-10-02 by anna"), in the browser's results and search_wiki's.
-func lastEdit(d *SearchDoc, by func(slug string, mtime time.Time) string) string {
-	day := fmtDate(d.Mtime)
+func (wk *Wiki) lastEdit(d *SearchDoc, by func(slug string, mtime time.Time) string) string {
+	day := wk.fmtDate(d.Mtime)
 	if by != nil {
 		if who := by(d.Slug, d.Mtime); who != "" {
 			return day + " " + who
@@ -2045,18 +2051,18 @@ const (
 // doSearch: search results for the browser, at most limit. unlinked keeps
 // only pages no other page links to (the search modal's "Unlinked only"),
 // no tasks; quicknote only notes (Notes page's filter).
-func doSearch(rq *Req, raw string, unlinked bool, limit int, quicknote bool) []M {
+func (wk *Wiki) doSearch(rq *Req, raw string, unlinked bool, limit int, quicknote bool) []M {
 	results := []M{}
 	if strings.TrimSpace(raw) == "" {
 		return results
 	}
 	q := textsearch.ParseQuery(raw)
 	text := q.RankingText() // what excerpts mark: the words, without operators
-	lastCommitsSoon(rq)     // who changed the pages last, while the search ranks (whoChanged)
+	wk.lastCommitsSoon(rq)  // who changed the pages last, while the search ranks (whoChanged)
 	var tests []func(*SearchDoc) bool
 	if unlinked {
 		linked := map[string]bool{}
-		for slug, n := range allBacklinkCounts(rq) {
+		for slug, n := range wk.allBacklinkCounts(rq) {
 			if n > 0 {
 				linked[slug] = true
 			}
@@ -2064,10 +2070,10 @@ func doSearch(rq *Req, raw string, unlinked bool, limit int, quicknote bool) []M
 		tests = append(tests, func(d *SearchDoc) bool { return !d.isTask() && !linked[d.Slug] })
 	}
 	if quicknote {
-		tests = append(tests, func(d *SearchDoc) bool { return !d.isTask() && inQuicknote(rq.user, d.Slug) })
+		tests = append(tests, func(d *SearchDoc) bool { return !d.isTask() && wk.inQuicknote(rq.user, d.Slug) })
 	}
-	if rq.sharing || settings().Users != nil {
-		hidden := docHider(rq)
+	if rq.sharing || wk.settings().Users != nil {
+		hidden := wk.docHider(rq)
 		tests = append(tests, func(d *SearchDoc) bool { return !hidden(d) })
 	}
 	var keep func(*SearchDoc) bool
@@ -2081,38 +2087,38 @@ func doSearch(rq *Req, raw string, unlinked bool, limit int, quicknote bool) []M
 			return true
 		}
 	}
-	docs := rankedDocs(q, searchIndex(rq), keep, limit)
+	docs := wk.rankedDocs(q, wk.searchIndex(rq), keep, limit)
 	slugs := map[string]bool{}
 	for _, d := range docs {
 		if !d.isTask() {
 			slugs[d.Slug] = true
 		}
 	}
-	sections := bestSections(rq, q, slugs)
-	names := rq.taskLists()
+	sections := wk.bestSections(rq, q, slugs)
+	names := rq.taskLists(wk)
 	var by func(string, time.Time) string
 	if len(slugs) > 0 {
-		by = whoChanged(rq)
+		by = wk.whoChanged(rq)
 	}
 	for _, d := range docs {
 		var section *SearchDoc
-		body, ok := d.body()
+		body, ok := d.body(wk)
 		if !ok {
 			continue // the page is gone
 		}
 		excerptOf := body
 		if !d.isTask() {
 			if section = sections[d.Slug]; section != nil {
-				sectionBody, _ := section.body()
-				excerptOf = strings.TrimSpace(section.heading() + "\n" + sectionBody)
+				sectionBody, _ := section.body(wk)
+				excerptOf = strings.TrimSpace(section.heading(wk) + "\n" + sectionBody)
 			}
 		}
 		r := M{"slug": d.Slug, "title": d.Title, "excerpt": htmlOf(textsearch.Excerpt(excerptOf, text)),
-			"meta": resultMeta(d, names, by)}
+			"meta": wk.resultMeta(d, names, by)}
 		if d.isTask() {
 			r["type"], r["task_id"], r["status"] = "task", d.taskID(), d.taskStatus()
-			if d.taskYear() != "" {
-				r["year"] = d.taskYear()
+			if d.taskYear(wk) != "" {
+				r["year"] = d.taskYear(wk)
 			}
 			tab := "open"
 			if d.taskStatus() == "done" {
@@ -2122,7 +2128,7 @@ func doSearch(rq *Req, raw string, unlinked bool, limit int, quicknote bool) []M
 			if list != "" {
 				r["list"] = list
 			}
-			r["href"] = taskHref(d.taskID(), tab, list, d.taskYear())
+			r["href"] = taskHref(d.taskID(), tab, list, d.taskYear(wk))
 		} else {
 			href := pathURL("page", d.Slug)
 			// The page highlights what matched (js/search.js); before the #anchor.
@@ -2134,7 +2140,7 @@ func doSearch(rq *Req, raw string, unlinked bool, limit int, quicknote bool) []M
 				href += "?" + strings.Join(hl, "&")
 			}
 			if section != nil {
-				href += section.anchor()
+				href += section.anchor(wk)
 			}
 			r["href"] = href
 		}
@@ -2160,9 +2166,9 @@ func sectionAnchorOf(heading string, level int) string {
 
 // searchSections: a page's sections as the section index has them
 // (chunkSections of semanticText), at least one.
-func searchSections(slug, content string) []chunkSection {
-	_, body := semanticText(content, slug)
-	sections := chunkSections(body, maxChunkChars)
+func (wk *Wiki) searchSections(slug, content string) []chunkSection {
+	_, body := wk.semanticText(content, slug)
+	sections := wk.chunkSections(body, maxChunkChars)
 	if len(sections) == 0 {
 		sections = []chunkSection{{}}
 	}
@@ -2173,11 +2179,11 @@ func searchSections(slug, content string) []chunkSection {
 // text and tokens, and their headings, paths, anchors and semantic keys, are
 // read from the file again when asked for (section): a doc holds only
 // what all of its page's share and which section it is.
-func pageChunks(slug, path, content string, mtime time.Time) []*SearchDoc {
+func (wk *Wiki) pageChunks(slug, path, content string, mtime time.Time) []*SearchDoc {
 	// Clones, as in pageSearchDoc: the title and tags are pieces of content,
 	// and would keep the whole file in memory for as long as the sections
 	// live.
-	title, _ := semanticText(content, slug)
+	title, _ := wk.semanticText(content, slug)
 	title = strings.Clone(title)
 	tags := mdtext.PageTags(content)
 	for i, tag := range tags {
@@ -2188,7 +2194,7 @@ func pageChunks(slug, path, content string, mtime time.Time) []*SearchDoc {
 	// title, as the page's own doc is (placeOfDoc).
 	taskRefs := taskRefRE.MatchString(content)
 	var chunks []*SearchDoc
-	for i, s := range searchSections(slug, content) {
+	for i, s := range wk.searchSections(slug, content) {
 		chunks = append(chunks, &SearchDoc{Slug: slug, Title: title, Section: true, Tags: tags, Mtime: mtime, TaskRefs: taskRefs,
 			key: docKey("section", slug, title, s.Heading, s.Body), file: file, nth: int32(i)})
 	}
@@ -2198,26 +2204,28 @@ func pageChunks(slug, path, content string, mtime time.Time) []*SearchDoc {
 // chunkIndex: BM25 over page sections and tasks (a task is one
 // result, like a section), as the browser search ranks pages and tasks
 // together.
-func chunkIndex(rq *Req) *docIndex { return wk.chunkIndexCache.get(rq, chunkDocs(rq)) }
+func (wk *Wiki) chunkIndex(rq *Req) *docIndex {
+	return wk.chunkIndexCache.get(wk, rq, wk.chunkDocs(rq))
+}
 
 // chunkDocs: the docs the section index is over: every page's sections and
 // every task. A page's sections are stale when its own doc is
 // (pageSearchDocs, freshDoc): those of a page with [[task:…]] say the tasks'
 // titles too, so they are made anew when the tasks change, from the read
 // that makes the page's doc anew.
-func chunkDocs(rq *Req) []*SearchDoc {
-	seedChunkDocs()
-	tasksKey := rq.tasksKey()
+func (wk *Wiki) chunkDocs(rq *Req) []*SearchDoc {
+	wk.seedChunkDocs()
+	tasksKey := rq.tasksKey(wk)
 	var pages []pageMade[*SearchDoc]
 	var docs []*SearchDoc
-	for _, chunks := range perPage(&wk.chunkDocCache, rq.pageStats(), func(slug, path, content string, mtime time.Time) []*SearchDoc {
-		pages = append(pages, pageMade[*SearchDoc]{slug, mtime, pageSearchDoc(slug, path, content, mtime)})
-		return pageChunks(slug, path, content, mtime)
+	for _, chunks := range perPage(wk, &wk.chunkDocCache, rq.pageStats(wk), func(slug, path, content string, mtime time.Time) []*SearchDoc {
+		pages = append(pages, pageMade[*SearchDoc]{slug, mtime, wk.pageSearchDoc(slug, path, content, mtime)})
+		return wk.pageChunks(slug, path, content, mtime)
 	}, tasksKey, freshChunks(tasksKey)) {
 		docs = append(docs, chunks...)
 	}
 	wk.searchDocCache.take(pages, tasksKey, freshDoc(tasksKey))
-	return append(docs, taskSearchDocs()...)
+	return append(docs, wk.taskSearchDocs()...)
 }
 
 // inFolder: slug is the page folder or below it (case ignored).
@@ -2233,29 +2241,29 @@ func inFolder(slug, folder string) bool {
 // The query syntax applies. With under, only sections of pages in that
 // folder, with quicknote only of notes; either way no tasks. Only
 // pages rq may see (nil: Zonewiki itself, which sees all).
-func retrieve(rq *Req, raw string, limit int, under string, quicknote bool) []*SearchDoc {
+func (wk *Wiki) retrieve(rq *Req, raw string, limit int, under string, quicknote bool) []*SearchDoc {
 	q := textsearch.ParseQuery(raw)
 	if strings.TrimSpace(q.RankingText()) == "" {
 		return nil
 	}
-	x := chunkIndex(rq)
+	x := wk.chunkIndex(rq)
 	pagesOnly := under != "" || quicknote
 	pageOK := func(slug string) bool {
-		return inFolder(slug, under) && (!quicknote || inQuicknote(rq.who(), slug)) && !hiddenPage(rq, slug) && !visitorSkips(rq, slug)
+		return inFolder(slug, under) && (!quicknote || wk.inQuicknote(rq.who(), slug)) && !wk.hiddenPage(rq, slug) && !wk.visitorSkips(rq, slug)
 	}
-	hidden := docHider(rq)
+	hidden := wk.docHider(rq)
 	var keep func(*SearchDoc) bool
-	if pagesOnly || rq != nil && settings().Users != nil {
+	if pagesOnly || rq != nil && wk.settings().Users != nil {
 		keep = func(d *SearchDoc) bool {
 			return d.isTask() && !pagesOnly && !hidden(d) || !d.isTask() && pageOK(d.Slug)
 		}
 	}
-	ranked := bm25(x, q, fuseDepth, keep)
+	ranked := wk.bm25(x, q, fuseDepth, keep)
 	if wk.semantic != nil {
 		wk.semantic.poke()
 		text := q.RankingText()
 		bySlug, says, tasks := map[string][]*SearchDoc{}, map[string]bool{}, map[string]*SearchDoc{}
-		passes := x.filter(q, nil)
+		passes := x.filter(wk, q, nil)
 		for id, d := range x.all() {
 			switch {
 			case !passes(id, d):
@@ -2269,12 +2277,12 @@ func retrieve(rq *Req, raw string, limit int, under string, quicknote bool) []*S
 		// its page (semKey): only for the pages hit.
 		var hits, tHits []docScore
 		keyed := map[string]map[string]*SearchDoc{}
-		for _, h := range wk.semantic.searchChunksWhere(text, vectorsFor(says), fuseDepth) {
+		for _, h := range wk.semantic.searchChunksWhere(wk, text, vectorsFor(says), fuseDepth) {
 			byKey := keyed[h.Slug]
 			if byKey == nil {
 				byKey = map[string]*SearchDoc{}
 				for _, d := range bySlug[h.Slug] {
-					byKey[d.semKey()] = d
+					byKey[d.semKey(wk)] = d
 				}
 				keyed[h.Slug] = byKey
 			}
@@ -2283,13 +2291,13 @@ func retrieve(rq *Req, raw string, limit int, under string, quicknote bool) []*S
 			}
 		}
 		if !pagesOnly {
-			tHits = taskHits(text, tasks, fuseDepth)
+			tHits = wk.taskHits(text, tasks, fuseDepth)
 		}
 		if hits != nil || tHits != nil {
-			ranked = hybrid(ranked, firstN(bySimilarity(hits, tHits), fuseDepth), q, x)
+			ranked = wk.hybrid(ranked, firstN(bySimilarity(hits, tHits), fuseDepth), q, x)
 		}
 	}
-	return firstN(capPerPage(phraseFirst(ranked, q, x, keep), sectionsPerPage), limit)
+	return firstN(capPerPage(wk.phraseFirst(ranked, q, x, keep), sectionsPerPage), limit)
 }
 
 // search_wiki's queries, one JSON line each (query-log in the settings file), for turning
@@ -2298,15 +2306,15 @@ func retrieve(rq *Req, raw string, limit int, under string, quicknote bool) []*S
 // is dropped), so it can't grow without end.
 var queryLogMax int64 = 1_000_000
 
-func queryLogPath() string { return statePath("queries.jsonl") }
+func (wk *Wiki) queryLogPath() string { return wk.statePath("queries.jsonl") }
 
 // resultTarget: a result as the eval's questions name it, slug#anchor or
 // task:<id>.
-func resultTarget(d *SearchDoc) string {
+func (wk *Wiki) resultTarget(d *SearchDoc) string {
 	if d.isTask() {
 		return "task:" + d.taskID()
 	}
-	return d.Slug + d.anchor()
+	return d.Slug + d.anchor(wk)
 }
 
 // queryLogEntry: a line of the query log.
@@ -2318,16 +2326,16 @@ type queryLogEntry struct {
 }
 
 // logQuery appends a search_wiki query and what it found to the query log.
-func logQuery(raw, under string, hits []*SearchDoc) {
-	if !settings().QueryLog {
+func (wk *Wiki) logQuery(raw, under string, hits []*SearchDoc) {
+	if !wk.settings().QueryLog {
 		return
 	}
 	targets := make([]string, len(hits))
 	for i, d := range hits {
-		targets[i] = resultTarget(d)
+		targets[i] = wk.resultTarget(d)
 	}
-	entry := queryLogEntry{At: now().Format("2006-01-02T15:04:05"), Q: raw, Under: under, Results: targets}
-	path := queryLogPath()
+	entry := queryLogEntry{At: wk.now().Format("2006-01-02T15:04:05"), Q: raw, Under: under, Results: targets}
+	path := wk.queryLogPath()
 	wk.queryLogMu.Lock()
 	defer wk.queryLogMu.Unlock()
 	err := os.MkdirAll(filepath.Dir(path), 0o777)
@@ -2357,12 +2365,12 @@ func logQuery(raw, under string, hits []*SearchDoc) {
 // relatedSection: the "Related" section, the pages most similar in
 // meaning (semantic search only). Pages already linked either way are left
 // out; the point is connections you haven't written down.
-func relatedSection(rq *Req, slug, path string, backlinks []PageRef) *linkSection {
+func (wk *Wiki) relatedSection(rq *Req, slug, path string, backlinks []PageRef) *linkSection {
 	// A page with [[task:…]] has its tasks' titles in its vector
 	// (semanticText): to a visitor, who sees no task, it is related to
 	// nothing and nothing to it (visitorSkips), or what is next to what would
 	// tell of a title.
-	if wk.semantic == nil || visitorSkips(rq, slug) {
+	if wk.semantic == nil || wk.visitorSkips(rq, slug) {
 		return nil
 	}
 	wk.semantic.poke()
@@ -2372,19 +2380,19 @@ func relatedSection(rq *Req, slug, path string, backlinks []PageRef) *linkSectio
 	plain := seesNoTask(rq)
 	files := map[string]string{}
 	known := map[string]bool{}
-	for _, p := range iterPages() {
-		if !hiddenPage(rq, p.Slug) && !visitorSkips(rq, p.Slug) { // before the top five, so they are five the user may see
+	for _, p := range wk.iterPages() {
+		if !wk.hiddenPage(rq, p.Slug) && !wk.visitorSkips(rq, p.Slug) { // before the top five, so they are five the user may see
 			files[p.Slug], known[p.Slug] = p.Path, true
 		}
 	}
-	_, exclude := pageMeta(path, slug)
+	_, exclude := wk.pageMeta(path, slug)
 	exclude = maps.Clone(exclude)
 	for _, b := range backlinks {
 		exclude[b.Slug] = true
 	}
 	var related []PageRef
 	for _, r := range wk.semantic.relatedWhere(slug, func(other string, tasks bool) bool { return known[other] && !(plain && tasks) }, exclude, 5) {
-		title, _ := pageMeta(files[r.ID], r.ID)
+		title, _ := wk.pageMeta(files[r.ID], r.ID)
 		related = append(related, PageRef{Slug: r.ID, Title: title})
 	}
 	if related == nil {
@@ -2411,7 +2419,7 @@ type docScore struct {
 }
 
 // taskHits: the semantic index's tasks among those given, as docs.
-func taskHits(q string, tasks map[string]*SearchDoc, limit int) []docScore {
+func (wk *Wiki) taskHits(q string, tasks map[string]*SearchDoc, limit int) []docScore {
 	var hits []docScore
 	for _, h := range wk.semantic.searchTasks(q, keySet(tasks), limit) {
 		hits = append(hits, docScore{tasks[h.ID], h.Score})
@@ -2430,19 +2438,19 @@ func taskHits(q string, tasks map[string]*SearchDoc, limit int) []docScore {
 // group no one is in any more has no lists, but its folder's pages are
 // still its place's docs, and their files are still there. None where there
 // is nothing to read.
-func (c *indexCache) startFiles() []*textsearch.Index {
+func (c *indexCache) startFiles(wk *Wiki) []*textsearch.Index {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if !c.started && c.hasFiles() && !c.arranged {
+	if !c.started && c.hasFiles(wk) && !c.arranged {
 		c.found = map[string]*textsearch.Index{}
 		owners := wk.taskFiles.EveryOwner()
-		for _, dir := range groupIndexDirs() {
+		for _, dir := range wk.groupIndexDirs() {
 			owners = append(owners, taskmodel.GroupOwner(dir))
 		}
 		tried := map[string]bool{}
 		for _, owner := range owners {
 			for _, tasks := range []bool{false, true} {
-				path := c.placePath(docPlace{place: ownerPlace(owner), tasks: tasks})
+				path := c.placePath(wk, docPlace{place: wk.ownerPlace(owner), tasks: tasks})
 				if path == "" || tried[path] {
 					continue
 				}
@@ -2487,7 +2495,7 @@ func docMeta(d *SearchDoc) []byte {
 
 // docFromMeta: the doc docMeta describes, with the key the file has for
 // it; false for a meta that isn't one (a task's, another version's, cut).
-func docFromMeta(b []byte, key textsearch.DocKey) (*SearchDoc, bool) {
+func (wk *Wiki) docFromMeta(b []byte, key textsearch.DocKey) (*SearchDoc, bool) {
 	if len(b) < 2 || b[0] != metaVersion {
 		return nil, false
 	}
@@ -2534,17 +2542,17 @@ func docFromMeta(b []byte, key textsearch.DocKey) (*SearchDoc, bool) {
 // taken from the file: its doc depends on the tasks too (that it has one is
 // kept, for its sections: seededPages), and so do its sections, which the
 // read for its doc makes with it (pageSearchDocs).
-func seedPageDocs() {
+func (wk *Wiki) seedPageDocs() {
 	wk.searchDocCache.mu.Lock()
 	defer wk.searchDocCache.mu.Unlock()
 	if wk.searchDocCache.m != nil {
 		return
 	}
 	wk.searchDocCache.m, wk.searchDocCache.seeded = map[string]*pageCached[*SearchDoc]{}, map[string]seededPage{}
-	for _, ix := range wk.searchIndexCache.startFiles() {
+	for _, ix := range wk.searchIndexCache.startFiles(wk) {
 		for id, key := range ix.Keys() {
 			meta, _ := ix.Meta(id)
-			d, ok := docFromMeta(meta, key)
+			d, ok := wk.docFromMeta(meta, key)
 			if !ok || d.Section || key == (textsearch.DocKey{}) {
 				continue
 			}
@@ -2558,8 +2566,8 @@ func seedPageDocs() {
 
 // seededPages: the pages a start found in the pages' index files, each
 // with its mtime there and whether it had [[task:…]].
-func seededPages() map[string]seededPage {
-	seedPageDocs()
+func (wk *Wiki) seededPages() map[string]seededPage {
+	wk.seedPageDocs()
 	wk.searchDocCache.mu.Lock()
 	defer wk.searchDocCache.mu.Unlock()
 	return maps.Clone(wk.searchDocCache.seeded)
@@ -2574,14 +2582,14 @@ func seededPages() map[string]seededPage {
 // don't have so are made from the page. Those of a page with [[task:…]] are
 // stale from the start, as nothing says the tasks are as they were
 // (freshChunks): the page is read once, for its doc and for them.
-func seedChunkDocs() {
+func (wk *Wiki) seedChunkDocs() {
 	wk.chunkDocCache.mu.Lock()
 	defer wk.chunkDocCache.mu.Unlock()
 	if wk.chunkDocCache.m != nil {
 		return
 	}
 	wk.chunkDocCache.m = map[string]*pageCached[[]*SearchDoc]{}
-	pages := seededPages()
+	pages := wk.seededPages()
 	var page []*SearchDoc
 	whole := true
 	flush := func() {
@@ -2595,10 +2603,10 @@ func seedChunkDocs() {
 		}
 		page, whole = nil, true
 	}
-	for _, ix := range wk.chunkIndexCache.startFiles() {
+	for _, ix := range wk.chunkIndexCache.startFiles(wk) {
 		for id, key := range ix.Keys() {
 			meta, _ := ix.Meta(id)
-			d, ok := docFromMeta(meta, key)
+			d, ok := wk.docFromMeta(meta, key)
 			if !ok || !d.Section {
 				flush()
 				continue

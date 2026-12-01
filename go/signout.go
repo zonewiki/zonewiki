@@ -15,11 +15,11 @@ import (
 	"zonewiki/internal/settingsfile"
 )
 
-func signedOutPath() string { return statePath("signed-out") }
+func (wk *Wiki) signedOutPath() string { return wk.statePath("signed-out") }
 
 // loadSignedOut reads the file once per data folder; the caller holds the lock.
-func loadSignedOut() {
-	path := signedOutPath()
+func (wk *Wiki) loadSignedOut() {
+	path := wk.signedOutPath()
 	if wk.signedOut.until != nil && wk.signedOut.path == path {
 		return
 	}
@@ -40,28 +40,28 @@ func loadSignedOut() {
 }
 
 // isSignedOut: the session with this id was signed out.
-func isSignedOut(id string) bool {
+func (wk *Wiki) isSignedOut(id string) bool {
 	wk.signedOut.Lock()
 	defer wk.signedOut.Unlock()
-	loadSignedOut()
+	wk.loadSignedOut()
 	until, found := wk.signedOut.until[id]
-	return found && now().Before(until)
+	return found && wk.now().Before(until)
 }
 
 // signOut ends the session with this id, wherever a cookie of it is: kept
 // for a session's lifetime, after which every cookie of it issued until
 // now has expired (and none was issued since: a signed-out one isn't
 // renewed). Those past their time are dropped from the file.
-func signOut(id string) error {
+func (wk *Wiki) signOut(id string) error {
 	wk.signedOut.Lock()
 	defer wk.signedOut.Unlock()
-	loadSignedOut()
+	wk.loadSignedOut()
 	for old, until := range wk.signedOut.until {
-		if !now().Before(until) {
+		if !wk.now().Before(until) {
 			delete(wk.signedOut.until, old)
 		}
 	}
-	wk.signedOut.until[id] = now().Add(sessionLifetime).UTC().Truncate(time.Second)
+	wk.signedOut.until[id] = wk.now().Add(sessionLifetime).UTC().Truncate(time.Second)
 	if err := os.MkdirAll(filepath.Dir(wk.signedOut.path), 0o777); err != nil {
 		return err
 	}

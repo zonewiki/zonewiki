@@ -21,9 +21,9 @@ import (
 	"strings"
 )
 
-func helpRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("GET /help", helpPage)
-	mux.HandleFunc("GET /help/{name...}", helpPage)
+func (wk *Wiki) helpRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /help", wk.helpPage)
+	mux.HandleFunc("GET /help/{name...}", wk.helpPage)
 }
 
 // helpDoc is one document of the help: a page of the manual, the manual's
@@ -107,7 +107,7 @@ func findHelpDoc(name string) (helpDoc, bool) {
 
 // helpText: a document's markdown; the spec's list is made from the spec's
 // titles.
-func helpText(d helpDoc) (string, error) {
+func (wk *Wiki) helpText(d helpDoc) (string, error) {
 	if d.path != "" {
 		return readDoc(d.path)
 	}
@@ -120,7 +120,7 @@ func helpText(d helpDoc) (string, error) {
 			continue
 		}
 		name := strings.TrimPrefix(s.name, "spec/")
-		fmt.Fprintf(&b, "- [%s](%s.md)\n", manualTitle(name, text), name)
+		fmt.Fprintf(&b, "- [%s](%s.md)\n", wk.manualTitle(name, text), name)
 	}
 	return b.String(), nil
 }
@@ -173,8 +173,8 @@ func docLinks(html, folder string, to func(target, fragment string) string) stri
 
 // renderHelp: a document's HTML, its links pointed by to (docLinks), its
 // ## and ### headings in toc (nil: not wanted).
-func renderHelp(d helpDoc, text, host string, to func(target, fragment string) string, toc *[]tocEntry) string {
-	html := markdown(text, &Env{Host: host, HeadingIDs: headingAsID, TOC: toc}, false)
+func (wk *Wiki) renderHelp(d helpDoc, text, host string, to func(target, fragment string) string, toc *[]tocEntry) string {
+	html := wk.markdown(text, &Env{Host: host, HeadingIDs: headingAsID, TOC: toc}, false)
 	return docLinks(html, helpFolder(d), to)
 }
 
@@ -201,7 +201,7 @@ type helpView struct {
 }
 
 // helpPage: GET /help and /help/<name>: the manual, the spec, a screenshot.
-func helpPage(w http.ResponseWriter, r *http.Request) {
+func (wk *Wiki) helpPage(w http.ResponseWriter, r *http.Request) {
 	rq := newReq(r)
 	name := strings.Trim(r.PathValue("name"), "/")
 	if shot, ok := strings.CutPrefix(name, "screenshots/"); ok {
@@ -214,8 +214,8 @@ func helpPage(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(manualPages()) == 0 && name == "" {
 		v := &helpView{Missing: true}
-		v.BreadcrumbHTML = breadcrumb(rq, []crumb{{"Help", ""}}, "", false, "", "")
-		page(w, rq, http.StatusOK, "help.html", "Help", shell{}, v)
+		v.BreadcrumbHTML = wk.breadcrumb(rq, []crumb{{"Help", ""}}, "", false, "", "")
+		wk.page(w, rq, http.StatusOK, "help.html", "Help", shell{}, v)
 		return
 	}
 	d, ok := findHelpDoc(name)
@@ -223,14 +223,14 @@ func helpPage(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	text, err := helpText(d)
+	text, err := wk.helpText(d)
 	if err != nil {
 		http.NotFound(w, r)
 		return
 	}
-	title := manualTitle(name, text)
+	title := wk.manualTitle(name, text)
 	var toc []tocEntry
-	article := renderHelp(d, text, r.Host, helpHref, &toc)
+	article := wk.renderHelp(d, text, r.Host, helpHref, &toc)
 	crumbs := []crumb{{"Help", "/help"}}
 	if strings.HasPrefix(d.name, "spec/") {
 		crumbs = append(crumbs, crumb{"Spec", "/help/spec"})
@@ -240,16 +240,16 @@ func helpPage(w http.ResponseWriter, r *http.Request) {
 	} else {
 		crumbs = append(crumbs, crumb{title, ""})
 	}
-	v := &helpView{BreadcrumbHTML: breadcrumb(rq, crumbs, "", false, "", ""),
+	v := &helpView{BreadcrumbHTML: wk.breadcrumb(rq, crumbs, "", false, "", ""),
 		RailTocHTML: railToc(toc), ArticleHTML: template.HTML(article)}
-	v.Prev, v.Next = manualNeighbours(d.name, func(n string) string { return helpHref(n, "") })
-	page(w, rq, http.StatusOK, "help.html", title, shell{wide: true}, v)
+	v.Prev, v.Next = wk.manualNeighbours(d.name, func(n string) string { return helpHref(n, "") })
+	wk.page(w, rq, http.StatusOK, "help.html", title, shell{wide: true}, v)
 }
 
 // manualNeighbours: the manual's pages before and after name in reading
 // order, as links made by href (nil at either end, and for what isn't a
 // page of the manual).
-func manualNeighbours(name string, href func(string) string) (prev, next *crumb) {
+func (wk *Wiki) manualNeighbours(name string, href func(string) string) (prev, next *crumb) {
 	pages := manualPages()
 	for i, p := range pages {
 		if p.name != name {
@@ -257,7 +257,7 @@ func manualNeighbours(name string, href func(string) string) (prev, next *crumb)
 		}
 		link := func(d helpDoc) *crumb {
 			text, _ := readDoc(d.path)
-			label := manualTitle(d.name, text)
+			label := wk.manualTitle(d.name, text)
 			if d.name == "" {
 				label = "Contents"
 			}
@@ -300,7 +300,7 @@ func manualFile(target string) string {
 }
 
 // manualMain: zonewiki manual DIR.
-func manualMain(args []string, stdout, stderr io.Writer) int {
+func (wk *Wiki) manualMain(args []string, stdout, stderr io.Writer) int {
 	var out string
 	for i := 0; i < len(args); i++ {
 		switch a := strings.TrimPrefix(args[i], "-"); {
@@ -342,14 +342,14 @@ func manualMain(args []string, stdout, stderr io.Writer) int {
 	var list []entry
 	docs := append(append(pages, helpDoc{name: "spec"}), specDocs()...)
 	for _, d := range docs {
-		text, err := helpText(d)
+		text, err := wk.helpText(d)
 		if err != nil {
 			fmt.Fprintln(stderr, "zonewiki manual:", err)
 			return 1
 		}
 		file := manualFile(d.name)
 		from := path.Dir(file)
-		html := renderHelp(d, text, "", func(target, fragment string) string {
+		html := wk.renderHelp(d, text, "", func(target, fragment string) string {
 			rel, _ := filepath.Rel(from, manualFile(target))
 			if fragment != "" {
 				rel += "#" + fragment
@@ -360,7 +360,7 @@ func manualMain(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintln(stderr, "zonewiki manual:", err)
 			return 1
 		}
-		list = append(list, entry{d.name, file, manualTitle(d.name, text), helpFolder(d) == "manual"})
+		list = append(list, entry{d.name, file, wk.manualTitle(d.name, text), helpFolder(d) == "manual"})
 	}
 	shots, _ := fs.Glob(docsRoot(), "docs/screenshots/*.png")
 	for _, s := range shots {

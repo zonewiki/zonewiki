@@ -28,7 +28,7 @@ const wikiFormat = 1
 // wouldn't; a backup or a copy of the folder has it either way.
 const formatFileName = ".zone-format"
 
-func formatPath() string { return filepath.Join(wk.cfg.Data, formatFileName) }
+func (wk *Wiki) formatPath() string { return filepath.Join(wk.cfg.Data, formatFileName) }
 
 // formatRE: what the file says, a number (and a newline).
 var formatRE = regexp.MustCompile(`^[0-9]{1,9}$`)
@@ -36,7 +36,7 @@ var formatRE = regexp.MustCompile(`^[0-9]{1,9}$`)
 // readWikiFormat: the format the wiki's files are in; 0 for a wiki without
 // .zone-format (a new one), which a start notes as this Zonewiki's
 // (noteWikiFormat). An error for a file that says anything but a number.
-func readWikiFormat() (int, error) { return readFormatFile(formatPath()) }
+func (wk *Wiki) readWikiFormat() (int, error) { return readFormatFile(wk.formatPath()) }
 
 // readFormatFile: readWikiFormat of the file at path (an import reads the
 // one of the wiki it is putting together: transfer.go).
@@ -59,8 +59,8 @@ func readFormatFile(path string) (int, error) {
 // checkWikiFormat: the wiki's format, or why Zonewiki won't start on it: a
 // file it can't read, or a format a newer Zonewiki wrote, whose files this one
 // would misread and write over.
-func checkWikiFormat() (int, error) {
-	n, err := readWikiFormat()
+func (wk *Wiki) checkWikiFormat() (int, error) {
+	n, err := wk.readWikiFormat()
 	if err != nil {
 		return 0, fmt.Errorf("%s can't be read (%v). It says which format the wiki's files are in: take it back "+
 			"from the history (git checkout -- %s) or, if no newer Zonewiki ran on this wiki, remove it, and Zonewiki writes "+
@@ -76,21 +76,21 @@ func checkWikiFormat() (int, error) {
 
 // writeWikiFormat writes format n into .zone-format and returns its path,
 // for the commit of the step that took the wiki there.
-func writeWikiFormat(n int) (string, error) {
-	path := formatPath()
+func (wk *Wiki) writeWikiFormat(n int) (string, error) {
+	path := wk.formatPath()
 	return path, atomicfile.Write(path, strconv.Itoa(n)+"\n")
 }
 
 // noteWikiFormat: a wiki without .zone-format (from 0: a new one) says this
 // Zonewiki's format from then on, in a commit of its own.
-func noteWikiFormat(from int) {
+func (wk *Wiki) noteWikiFormat(from int) {
 	if from != 0 {
 		return
 	}
-	path, err := writeWikiFormat(wikiFormat)
+	path, err := wk.writeWikiFormat(wikiFormat)
 	if err != nil {
 		logf("%s couldn't be written (the next start tries again): %v", formatFileName, err)
 		return
 	}
-	_ = gitCommit("", "Note the format of the wiki's files", path)
+	_ = wk.gitCommit("", "Note the format of the wiki's files", path)
 }

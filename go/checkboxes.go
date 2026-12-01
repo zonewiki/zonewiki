@@ -25,7 +25,7 @@ import (
 // (mdtext.SplitLines) and the bytes of its mark there. frontmatter: a
 // page's text, whose leading frontmatter is no markdown (its render leaves
 // it out too); a task's notes have none.
-func taskItems(content string, frontmatter bool) []mdtext.TaskLine {
+func (wk *Wiki) taskItems(content string, frontmatter bool) []mdtext.TaskLine {
 	if !strings.Contains(content, "[ ]") && !strings.Contains(content, "[x]") && !strings.Contains(content, "[X]") {
 		return nil // no box, and no parse for it (a page view asks for its keys)
 	}
@@ -36,9 +36,9 @@ func taskItems(content string, frontmatter bool) []mdtext.TaskLine {
 	offset := len(content) - len(body)
 	m := blockRenderers.Get().(*mdRenderer)
 	defer blockRenderers.Put(m)
-	m.transformer.env = &Env{}
+	m.transformer.env, m.transformer.wk = &Env{}, wk
 	doc := m.md.Parser().Parse(text.NewReader([]byte(body)))
-	m.transformer.env = nil
+	m.transformer.env, m.transformer.wk = nil, nil
 	var marks []int // in content
 	_ = ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
 		if _, ok := n.(*checkbox); !entering || !ok {
@@ -77,11 +77,11 @@ func taskItems(content string, frontmatter bool) []mdtext.TaskLine {
 // order, as the browser counts a text's characters (UTF-16 code units): an
 // editor's preview ticks the Nth box it shows at the Nth of them
 // (js/mdedit.js toggleCheckboxInTextarea, js/taskmodal.js).
-func taskMarkOffsets(content string, frontmatter bool) []int {
+func (wk *Wiki) taskMarkOffsets(content string, frontmatter bool) []int {
 	lines := mdtext.SplitLines(content)
 	out := []int{}
 	units, line := 0, 0 // the units before line
-	for _, it := range taskItems(content, frontmatter) {
+	for _, it := range wk.taskItems(content, frontmatter) {
 		for ; line < it.Index; line++ {
 			units += len(utf16.Encode([]rune(lines[line])))
 		}
@@ -101,15 +101,15 @@ func joinInts(ns []int) string {
 
 // taskLineKeys: a key per checkbox of a page, in rendered order, for the
 // page view (data-task-keys) and its ticks (mdtext.TaskLineKeys).
-func taskLineKeys(content string) []string {
-	return mdtext.TaskLineKeys(content, taskItems(content, true))
+func (wk *Wiki) taskLineKeys(content string) []string {
+	return mdtext.TaskLineKeys(content, wk.taskItems(content, true))
 }
 
 // toggleNthCheckbox ticks or unticks the Nth checkbox (0-based) the text
 // renders, recording when it was done (at); an index past the last
 // changes nothing. frontmatter as taskItems.
-func toggleNthCheckbox(content string, idx int, frontmatter bool, at time.Time) string {
-	items := taskItems(content, frontmatter)
+func (wk *Wiki) toggleNthCheckbox(content string, idx int, frontmatter bool, at time.Time) string {
+	items := wk.taskItems(content, frontmatter)
 	if idx >= len(items) {
 		return content
 	}

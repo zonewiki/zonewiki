@@ -34,12 +34,12 @@ func TestPasswordHash(t *testing.T) {
 
 func TestAuthenticate(t *testing.T) {
 	testWiki(t, nil)
-	settings().Users = map[string]*User{"alice": {Name: "alice", PasswordHash: hashPassword("pw")}}
-	if u, right := authenticate(" Alice ", "pw"); u == nil || u.Name != "alice" || !right {
+	wk.settings().Users = map[string]*User{"alice": {Name: "alice", PasswordHash: hashPassword("pw")}}
+	if u, right := wk.authenticate(" Alice ", "pw"); u == nil || u.Name != "alice" || !right {
 		t.Error("alice")
 	}
 	for _, c := range [][2]string{{"alice", "nope"}, {"bob", "pw"}, {"", ""}} {
-		if _, right := authenticate(c[0], c[1]); right {
+		if _, right := wk.authenticate(c[0], c[1]); right {
 			t.Errorf("%q let in", c)
 		}
 	}
@@ -52,7 +52,7 @@ func TestAuthenticate(t *testing.T) {
 func TestOneCheckATry(t *testing.T) {
 	testWiki(t, nil)
 	hash := hashPassword("pw")
-	s := settings()
+	s := wk.settings()
 	s.Users = map[string]*User{"alice": {Name: "alice", PasswordHash: hash},
 		"dora": {Name: "dora", PasswordHash: hash, Disabled: true},
 		"pat":  {Name: "pat", PasswordHash: hash, Disabled: true, Pending: true}}
@@ -67,7 +67,7 @@ func TestOneCheckATry(t *testing.T) {
 		r.RemoteAddr = "203.0.113." + itoa(len(c.name)+len(c.password)) + ":1"
 		w := httptest.NewRecorder()
 		before := keysDerived.Load()
-		login(w, r)
+		wk.login(w, r)
 		if n := keysDerived.Load() - before; n != 1 {
 			t.Errorf("%s/%s: %d checks", c.name, c.password, n)
 		}

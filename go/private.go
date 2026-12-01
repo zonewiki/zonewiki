@@ -20,8 +20,8 @@ import (
 const privateHomeText = "# Private\n\nPages in your private folder are hidden from the other users of this wiki.\n\n## Links\n\n"
 
 // privateHomeSlug: user's private home ("private/alice/index"), "" without users.
-func privateHomeSlug(user asker) string {
-	if folder := privateFolder(user); folder != "" {
+func (wk *Wiki) privateHomeSlug(user asker) string {
+	if folder := wk.privateFolder(user); folder != "" {
 		return folder + "/index"
 	}
 	return ""
@@ -29,19 +29,19 @@ func privateHomeSlug(user asker) string {
 
 // isPrivateHome: slug is some user's private home (never renamed or deleted,
 // like the wiki's own home). Without users private/ is an ordinary folder.
-func isPrivateHome(slug string) bool {
-	p := placeOf(slug)
+func (wk *Wiki) isPrivateHome(slug string) bool {
+	p := wk.placeOf(slug)
 	return p.personal() && slug == p.home()
 }
 
 // ensurePrivateHome makes user's private home when it is missing (committed
 // in their name); returns its slug.
-func ensurePrivateHome(user asker) (string, error) {
-	slug := privateHomeSlug(user)
+func (wk *Wiki) ensurePrivateHome(user asker) (string, error) {
+	slug := wk.privateHomeSlug(user)
 	if slug == "" {
 		return "", nil
 	}
-	p := safePath(slug)
+	p := wk.safePath(slug)
 	if p == "" || exists(p) {
 		return slug, nil
 	}
@@ -51,25 +51,25 @@ func ensurePrivateHome(user asker) (string, error) {
 	if err := writeText(p, privateHomeText); err != nil {
 		return "", err
 	}
-	return slug, notCommitted(gitCommit(user.Name, "Create "+slug, p))
+	return slug, notCommitted(wk.gitCommit(user.Name, "Create "+slug, p))
 }
 
 // privateRoute: GET /private opens the signed-in user's private home; 404
 // without users (there is nothing private then). Only a visit that makes
 // the home takes pagesMu, as a page write: the others don't wait for one.
-func privateRoute(w http.ResponseWriter, r *http.Request) {
+func (wk *Wiki) privateRoute(w http.ResponseWriter, r *http.Request) {
 	user := userOf(r)
-	home := privateHomeSlug(user)
-	if home == "" || !placeOf(home).writes(user) {
+	home := wk.privateHomeSlug(user)
+	if home == "" || !wk.placeOf(home).writes(wk, user) {
 		http.NotFound(w, r) // nothing private without users; and who writes nothing there (a viewer) has no private home
 		return
 	}
-	if safePath(home) != "" && exists(safePath(home)) {
+	if wk.safePath(home) != "" && exists(wk.safePath(home)) {
 		http.Redirect(w, r, pathURL("page", home), http.StatusFound)
 		return
 	}
 	wk.pagesMu.Lock()
-	slug, err := ensurePrivateHome(user)
+	slug, err := wk.ensurePrivateHome(user)
 	wk.pagesMu.Unlock()
 	if slug == "" && err == nil {
 		http.NotFound(w, r)
@@ -110,8 +110,8 @@ func groupHomeURL(group string) string { return "/groups/" + url.PathEscape(grou
 // isGroupHome: slug is a group's home (never renamed or deleted, like the
 // wiki's own home and a private one). Without users groups/ is an ordinary
 // folder.
-func isGroupHome(slug string) bool {
-	p := placeOf(slug)
+func (wk *Wiki) isGroupHome(slug string) bool {
+	p := wk.placeOf(slug)
 	return p.forMembers() && strings.EqualFold(path.Clean(slug), p.home())
 }
 
@@ -120,10 +120,10 @@ func isGroupHome(slug string) bool {
 // write (committed in their name); 404 to anyone who isn't in the group,
 // as for a group that isn't, and without users. Only a visit that makes
 // the home takes pagesMu, as a page write.
-func groupRoute(w http.ResponseWriter, r *http.Request) {
+func (wk *Wiki) groupRoute(w http.ResponseWriter, r *http.Request) {
 	user, group := userOf(r), r.PathValue("group")
 	slug := groupHomeSlug(group)
-	if p, ok := placeAt(groupFolder(group)); !ok || !p.sees(user) {
+	if p, ok := wk.placeAt(groupFolder(group)); !ok || !p.sees(wk, user) {
 		// Just made (?made, after Make the group): settings take effect
 		// between requests, so with another request still running the maker
 		// may not be in it yet. The Groups page then says it was made, of a
@@ -135,9 +135,9 @@ func groupRoute(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	file := safePath(slug)
+	file := wk.safePath(slug)
 	if file == "" || !exists(file) {
-		if !canWrite(user, slug) {
+		if !wk.canWrite(user, slug) {
 			http.NotFound(w, r) // a viewer makes nothing: no home until someone else made it
 			return
 		}
@@ -146,7 +146,7 @@ func groupRoute(w http.ResponseWriter, r *http.Request) {
 		if !exists(file) {
 			if err = os.MkdirAll(filepath.Dir(file), 0o777); err == nil {
 				if err = writeText(file, groupHomeText(group)); err == nil {
-					err = notCommitted(gitCommit(user.Name, "Create "+slug, file))
+					err = notCommitted(wk.gitCommit(user.Name, "Create "+slug, file))
 				}
 			}
 		}
@@ -160,10 +160,10 @@ func groupRoute(w http.ResponseWriter, r *http.Request) {
 }
 
 // pagesIn: the pages in folder the request may see.
-func pagesIn(rq *Req, folder string) []PageFile {
+func (wk *Wiki) pagesIn(rq *Req, folder string) []PageFile {
 	var out []PageFile
-	for _, p := range rq.pageFiles() {
-		if strings.HasPrefix(p.Slug, folder+"/") && !hiddenPage(rq, p.Slug) {
+	for _, p := range rq.pageFiles(wk) {
+		if strings.HasPrefix(p.Slug, folder+"/") && !wk.hiddenPage(rq, p.Slug) {
 			out = append(out, p)
 		}
 	}
@@ -172,8 +172,8 @@ func pagesIn(rq *Req, folder string) []PageFile {
 
 // groupWho: who is in a group, as a sentence's start: "anna, bo and carol
 // see", "anna sees", "14 people (dev, design) see", "nobody sees".
-func groupWho(group string) string {
-	s := settings()
+func (wk *Wiki) groupWho(group string) string {
+	s := wk.settings()
 	who := s.groupMembers(group)
 	switch {
 	case len(who) == 0:
@@ -209,11 +209,11 @@ type shareTarget struct {
 // or whoever shared it while nobody else has changed it), never offered
 // here; a new page is made where it belongs from the start
 // (sharedNewOffer).
-func shareTargets(user asker, slug string) []shareTarget {
-	s := settings()
-	from := placeOf(slug)
+func (wk *Wiki) shareTargets(user asker, slug string) []shareTarget {
+	s := wk.settings()
+	from := wk.placeOf(slug)
 	u := s.Users[user.Name]
-	if u == nil || from.folder() == "" || !from.sees(user) || isProtected(slug) || isQuicknote(slug) || !canWrite(user, slug) {
+	if u == nil || from.folder() == "" || !from.sees(wk, user) || wk.isProtected(slug) || wk.isQuicknote(slug) || !wk.canWrite(user, slug) {
 		return nil
 	}
 	rest := strings.TrimPrefix(slug, from.folder()+"/")
@@ -223,13 +223,13 @@ func shareTargets(user asker, slug string) []shareTarget {
 	var out []shareTarget
 	offer := func(t shareTarget) {
 		// Not onto a page that is there, nor where they may not write (a guide's name).
-		if p := safePath(t.Slug); p != "" && !exists(p) && canWrite(user, t.Slug) {
+		if p := wk.safePath(t.Slug); p != "" && !exists(p) && wk.canWrite(user, t.Slug) {
 			out = append(out, t)
 		}
 	}
-	for _, g := range groupsFor(user) {
-		if to, ok := placeAt(groupFolder(g)); ok && to != from && from.within(to) {
-			offer(shareTarget{to.folder() + "/" + rest, g, placeSeers(to)})
+	for _, g := range wk.groupsFor(user) {
+		if to, ok := wk.placeAt(groupFolder(g)); ok && to != from && from.within(wk, to) {
+			offer(shareTarget{to.folder() + "/" + rest, g, wk.placeSeers(to)})
 		}
 	}
 	offer(shareTarget{Slug: rest})
@@ -243,12 +243,12 @@ var newFromRE = regexp.MustCompile(`^(?:private|group:[a-z0-9][a-z0-9-]{0,39})$`
 // newFromRE), when its place is one user sees (a group they are in): its
 // name and its folder. ok false for anything else: what a form or a link
 // names is offered only as far as the place answers for it.
-func groupOffered(user asker, who string) (group, folder string, ok bool) {
+func (wk *Wiki) groupOffered(user asker, who string) (group, folder string, ok bool) {
 	g, named := strings.CutPrefix(who, "group:")
 	if !named || !newFromRE.MatchString(who) {
 		return "", "", false
 	}
-	if p, there := placeAt(groupFolder(g)); there && p.sees(user) {
+	if p, there := wk.placeAt(groupFolder(g)); there && p.sees(wk, user) {
 		return g, p.folder(), true
 	}
 	return "", "", false
@@ -260,18 +260,18 @@ func groupOffered(user asker, who string) (group, folder string, ok bool) {
 // could name instead (the editor's note says so), and the group it would be
 // for ("" for the user's own). "" when there is nothing to offer (not from
 // such a page, no users, the page isn't a shared one, or that page exists).
-func sharedNewOffer(user asker, slug, from string) (target, group string) {
+func (wk *Wiki) sharedNewOffer(user asker, slug, from string) (target, group string) {
 	folder := ""
-	if g, at, ok := groupOffered(user, from); ok {
+	if g, at, ok := wk.groupOffered(user, from); ok {
 		folder, group = at, g
 	} else if from == "private" {
-		folder = privateFolder(user)
+		folder = wk.privateFolder(user)
 	}
-	if folder == "" || !placeOf(slug).shared() {
+	if folder == "" || !wk.placeOf(slug).shared() {
 		return "", ""
 	}
 	target = folder + "/" + slug
-	if p := safePath(target); p == "" || exists(p) {
+	if p := wk.safePath(target); p == "" || exists(p) {
 		return "", ""
 	}
 	return target, group
@@ -287,8 +287,8 @@ func sharedNewOffer(user asker, slug, from string) (target, group string) {
 // to fewer, by an admin or whoever shared it) takes its files there too.
 // A name taken by a different file there gets a number. Returns the files
 // written, for the move's commit.
-func shareUploads(oldSlug, newSlug, newPath string) []string {
-	from, to := placeOf(oldSlug), placeOf(newSlug)
+func (wk *Wiki) shareUploads(oldSlug, newSlug, newPath string) []string {
+	from, to := wk.placeOf(oldSlug), wk.placeOf(newSlug)
 	if _, keeps := to.uploads(); from.folder() == "" || to == from || !keeps {
 		return nil // a place no one sees: the files stay where they are, seen by no more people than before
 	}
@@ -307,7 +307,7 @@ func shareUploads(oldSlug, newSlug, newPath string) []string {
 		if err != nil {
 			return m
 		}
-		src, ok := uploadPath(from, file)
+		src, ok := wk.uploadPath(from, file)
 		if !ok {
 			return m // no upload of the place's: a link there, a name no upload has
 		}
@@ -319,12 +319,12 @@ func shareUploads(oldSlug, newSlug, newPath string) []string {
 		if i := strings.LastIndex(name, "."); i > 0 {
 			name, ext = name[:i], name[i:]
 		}
-		dest, ok := uploadPath(to, file)
+		dest, ok := wk.uploadPath(to, file)
 		for n := 2; ok; n++ {
 			if have, err := os.ReadFile(dest); err != nil || bytes.Equal(have, data) {
 				break
 			}
-			dest, ok = uploadPath(to, name+"-"+strconv.Itoa(n)+ext)
+			dest, ok = wk.uploadPath(to, name+"-"+strconv.Itoa(n)+ext)
 		}
 		if !ok {
 			return m // a link where it would go: it stays where it is

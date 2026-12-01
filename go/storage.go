@@ -74,32 +74,32 @@ var usageEvery, usageRecheck = time.Minute, 5 * time.Second
 
 // usedBytes: what the wiki holds, a figure at most usageEvery old (plus
 // what was added since); fresh: at most usageRecheck old.
-func usedBytes(fresh bool) int64 {
+func (wk *Wiki) usedBytes(fresh bool) int64 {
 	wk.used.Lock()
 	defer wk.used.Unlock()
 	age := time.Since(wk.used.at)
 	if wk.used.at.IsZero() || age > usageEvery || fresh && age > usageRecheck {
-		wk.used.bytes, wk.used.at = walkUsage(), time.Now()
+		wk.used.bytes, wk.used.at = wk.walkUsage(), time.Now()
 	}
 	return wk.used.bytes
 }
 
 // forgetUsage: the wiki holds less (a page deleted): the next check walks
 // it, so the room counts at once.
-func forgetUsage() {
+func (wk *Wiki) forgetUsage() {
 	wk.used.Lock()
 	wk.used.at = time.Time{}
 	wk.used.Unlock()
 }
 
 // added: a write added n bytes (an upload, a new page).
-func added(n int64) {
+func (wk *Wiki) added(n int64) {
 	wk.used.Lock()
 	wk.used.bytes += n
 	wk.used.Unlock()
 }
 
-func walkUsage() int64 {
+func (wk *Wiki) walkUsage() int64 {
 	state := filepath.Base(stateDirIn(wk.cfg.Data))
 	var total int64
 	_ = filepath.WalkDir(wk.cfg.Data, func(p string, d fs.DirEntry, err error) error {
@@ -129,14 +129,14 @@ func walkUsage() int64 {
 // figure that says full is walked again first (at most every usageRecheck),
 // so a file deleted on disk counts within seconds; one deleted through
 // Zonewiki at once (forgetUsage).
-func checkRoom(n int64) error {
-	max := settings().StorageMax
+func (wk *Wiki) checkRoom(n int64) error {
+	max := wk.settings().StorageMax
 	if max == 0 || n <= 0 {
 		return nil
 	}
-	holds := usedBytes(false)
+	holds := wk.usedBytes(false)
 	if holds+n > max {
-		holds = usedBytes(true)
+		holds = wk.usedBytes(true)
 	}
 	if holds+n <= max {
 		return nil

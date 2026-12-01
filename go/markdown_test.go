@@ -11,7 +11,7 @@ import (
 
 func render(t *testing.T, src string, env Env) string {
 	t.Helper()
-	return markdown(src, &env, false)
+	return wk.markdown(src, &env, false)
 }
 
 func expectIn(t *testing.T, html string, want ...string) {
@@ -146,10 +146,10 @@ func TestUnsafeLinks(t *testing.T) {
 
 // Comments and sources render inline: no block syntax.
 func TestInline(t *testing.T) {
-	if got := markdown("# not a heading *but em*", &Env{}, true); got != "# not a heading <em>but em</em>" {
+	if got := wk.markdown("# not a heading *but em*", &Env{}, true); got != "# not a heading <em>but em</em>" {
 		t.Errorf("got %q", got)
 	}
-	if got := markdown("- not a list", &Env{}, true); got != "- not a list" {
+	if got := wk.markdown("- not a list", &Env{}, true); got != "- not a list" {
 		t.Errorf("got %q", got)
 	}
 }
@@ -170,7 +170,7 @@ func TestRawHTMLDefused(t *testing.T) {
 		"&lt;INPUT type=submit>", "&lt;meta http-equiv", `&lt;script type="application/json" class="tasks-initial">{}&lt;/script>`,
 		"&lt;SCRIPT>x&lt;/SCRIPT>", `<div class="note">kept <b>bold</b> <formula>x</formula></div>`,
 		`<input class="task-list-item-checkbox" type="checkbox" />`)
-	if notes := markdown("a <form action=/x><button>b</button></form>", &Env{}, true); strings.Contains(notes, "<form ") {
+	if notes := wk.markdown("a <form action=/x><button>b</button></form>", &Env{}, true); strings.Contains(notes, "<form ") {
 		t.Errorf("a task's notes (inline): %s", notes)
 	}
 	// An iframe's srcdoc is a document of the page's origin, its form
@@ -190,7 +190,7 @@ func TestRawHTMLDefused(t *testing.T) {
 		// The name ends the raw HTML, the "=" is the text after it.
 		"- <pre></pre><iframe srcdoc\n  =&lt;form/action=/delete/x&gt;&lt;button&gt;Go&lt;/button&gt;\n",
 	} {
-		got := markdown(src, &Env{}, false)
+		got := wk.markdown(src, &Env{}, false)
 		// No srcdoc left but the renamed one, unless goldmark shows the
 		// whole tag as text.
 		asText := !strings.Contains(got, "<iframe") && strings.Contains(got, "&lt;iframe")
@@ -199,7 +199,7 @@ func TestRawHTMLDefused(t *testing.T) {
 		}
 	}
 	// The word in text stays.
-	if got := markdown("<div>\nthe srcdoc attribute\n</div>\n", &Env{}, false); !strings.Contains(got, "the srcdoc attribute") {
+	if got := wk.markdown("<div>\nthe srcdoc attribute\n</div>\n", &Env{}, false); !strings.Contains(got, "the srcdoc attribute") {
 		t.Errorf("text: %s", got)
 	}
 	// A link's ping posts to its URLs when the link is followed: renamed,
@@ -211,13 +211,13 @@ func TestRawHTMLDefused(t *testing.T) {
 		`<a href="/x"ping="/delete/x">go</a>`,
 		"<a href=/x\nping\n=/delete/x>go</a>",
 	} {
-		got := markdown(src, &Env{}, false)
+		got := wk.markdown(src, &Env{}, false)
 		asText := !strings.Contains(got, "<a ") && strings.Contains(got, "&lt;a")
 		if !asText && (regexp.MustCompile(`(?i)(^|[^-])ping\s*=`).MatchString(got) || !strings.Contains(strings.ToLower(got), "data-defused-ping")) {
 			t.Errorf("%s:\n%s", src, got)
 		}
 	}
-	if got := markdown(`<span data-mapping="a" data-ping="b">shipping = free</span>`, &Env{}, false); !strings.Contains(got, `data-mapping="a" data-ping="b">shipping = free`) {
+	if got := wk.markdown(`<span data-mapping="a" data-ping="b">shipping = free</span>`, &Env{}, false); !strings.Contains(got, `data-mapping="a" data-ping="b">shipping = free`) {
 		t.Errorf("other names: %s", got)
 	}
 }
@@ -239,12 +239,12 @@ func TestRawHTMLIDsAreItsOwn(t *testing.T) {
 		`<span data-id="a" grid="b"><a href="/page/x?id=5&amp;name=n">a</a></span>`:          `<span data-id="a" grid="b"><a href="/page/x?id=5&amp;name=n">a</a></span>`,
 		"<div>\n\n## Zone's heading\n\n</div>\n":                                             `<h2 id="zones-heading">`,
 	} {
-		if got := markdown(src, &Env{HeadingIDs: headingAsID}, false); !strings.Contains(got, want) {
+		if got := wk.markdown(src, &Env{HeadingIDs: headingAsID}, false); !strings.Contains(got, want) {
 			t.Errorf("%s:\n%s", src, got)
 		}
 	}
 	// The name ends the raw HTML, the "=" is the text after it.
-	if got := markdown("- <pre></pre><a id\n  =x>a</a>\n", &Env{}, false); regexp.MustCompile(`<a id\s*=`).MatchString(got) {
+	if got := wk.markdown("- <pre></pre><a id\n  =x>a</a>\n", &Env{}, false); regexp.MustCompile(`<a id\s*=`).MatchString(got) {
 		t.Errorf("at the end: %s", got)
 	}
 }
@@ -265,7 +265,7 @@ func TestSVGReferencesFindThePagesOwn(t *testing.T) {
 		`<svg><a href="#note"><text>x</text></a><use href="/x.svg#dot"/></svg> <a href="#note">n</a>`:                                `<svg><a href="#note"><text>x</text></a><use href="/x.svg#dot"/></svg> <a href="#note">n</a>`,
 		`<svg><use data-href="#dot"/></svg>`:                                                                                         `<svg><use data-href="#dot"/></svg>`,
 	} {
-		if got := markdown(src, &Env{}, false); !strings.Contains(got, want) {
+		if got := wk.markdown(src, &Env{}, false); !strings.Contains(got, want) {
 			t.Errorf("%s:\n%s", src, got)
 		}
 	}
@@ -281,7 +281,7 @@ func TestConcurrentRendersKeepTheirEnv(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			slug := fmt.Sprintf("p%d", i)
-			html := markdown("## One\n\ntext\n\n## Two\n", &Env{EditSlug: slug}, false)
+			html := wk.markdown("## One\n\ntext\n\n## Two\n", &Env{EditSlug: slug}, false)
 			for _, want := range []string{"/edit/" + slug + "?section=1", "/edit/" + slug + "?section=2"} {
 				if !strings.Contains(html, want) {
 					errs <- fmt.Sprintf("%s: no %s in %s", slug, want, html)
@@ -312,7 +312,7 @@ func TestExternalImages(t *testing.T) {
 	expectNot(t, html, `<img src="https://elsewhere`, "img-block")
 	for host, want := range map[string]bool{"img.example.org": true, "IMG.example.org:443": true, "example.org": false,
 		"a.b.wikimedia.org": true, "wikimedia.org": false, "evilwikimedia.org": false, "elsewhere.example": false} {
-		if got := settings().loadsFrom(host); got != want {
+		if got := wk.settings().loadsFrom(host); got != want {
 			t.Errorf("%s: %v", host, got)
 		}
 	}

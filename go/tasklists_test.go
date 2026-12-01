@@ -45,7 +45,7 @@ func refsOf(lists []ListInfo) []string {
 // mustList makes a list, unpinned (as an assistant's create_task_list does).
 func mustList(t *testing.T, user, name string, private bool) string {
 	t.Helper()
-	ref, err := createListOp(asUser(user), name, private, false, "", "")
+	ref, err := wk.createListOp(asUser(user), name, private, false, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,18 +61,18 @@ func refusedWith(err error, kind refusal) bool {
 func TestCreateList(t *testing.T) {
 	testWiki(t, nil)
 	withUsers(t, "alice", "bob", "vera")
-	settings().Users["vera"].Role = roleViewer
+	wk.settings().Users["vera"].Role = roleViewer
 	if ref := mustList(t, "alice", " #Shop List ", false); ref != "shop-list" {
 		t.Errorf("made %q", ref)
 	}
-	if ref := mustList(t, "alice", "gifts", true); ref != "gifts" || !taskLists(asUser("alice"))["gifts"].Private() {
+	if ref := mustList(t, "alice", "gifts", true); ref != "gifts" || !wk.taskLists(asUser("alice"))["gifts"].Private() {
 		t.Errorf("private list %q", ref)
 	}
-	if _, ok := taskLists(asUser("bob"))["gifts"]; ok {
+	if _, ok := wk.taskLists(asUser("bob"))["gifts"]; ok {
 		t.Error("bob sees alice's list")
 	}
 	for _, bad := range []string{"", "  ", "a,b", "a|b", "a=b", "a[b", `a"b`, "a/b", "none", " #None ", "inbox", " #Inbox "} {
-		if _, err := createListOp(asUser("alice"), bad, false, false, "", ""); !refusedWith(err, refusedInvalid) {
+		if _, err := wk.createListOp(asUser("alice"), bad, false, false, "", ""); !refusedWith(err, refusedInvalid) {
 			t.Errorf("%q: %v", bad, err)
 		}
 	}
@@ -81,16 +81,16 @@ func TestCreateList(t *testing.T) {
 		name    string
 		private bool
 	}{{"Shop-List", false}, {"shop-list", true}, {"gifts", false}, {"gifts", true}} {
-		if _, err := createListOp(asUser("alice"), c.name, c.private, false, "", ""); !refusedWith(err, refusedExists) {
+		if _, err := wk.createListOp(asUser("alice"), c.name, c.private, false, "", ""); !refusedWith(err, refusedExists) {
 			t.Errorf("%+v: %v", c, err)
 		}
 	}
 	// Bob doesn't see her gifts: his shared one is made, and she has two.
 	mustList(t, "bob", "gifts", false)
-	if got := sortedKeys(taskLists(asUser("alice"))); !slices.Equal(got, []string{"gifts", "shared/gifts", "shop-list"}) {
+	if got := sortedKeys(wk.taskLists(asUser("alice"))); !slices.Equal(got, []string{"gifts", "shared/gifts", "shop-list"}) {
 		t.Errorf("alice's lists %v", got)
 	}
-	if _, err := createListOp(asUser("vera"), "x", false, false, "", ""); !refusedWith(err, refusedReadOnly) {
+	if _, err := wk.createListOp(asUser("vera"), "x", false, false, "", ""); !refusedWith(err, refusedReadOnly) {
 		t.Errorf("a viewer made a list: %v", err)
 	}
 }
@@ -117,7 +117,7 @@ func TestTaskInAList(t *testing.T) {
 		for i := 0; i+1 < len(kv); i += 2 {
 			data.Set(kv[i].(string), kv[i+1])
 		}
-		_, err := updateTask(asUser("alice"), id, data, "")
+		_, err := wk.updateTask(asUser("alice"), id, data, "")
 		return err
 	}
 	if err := set(milk.ID, "list", "nope"); err == nil {
@@ -172,7 +172,7 @@ func TestTaskInAList(t *testing.T) {
 	data := jsonObj{}
 	data.Set("title", "Sneaky")
 	data.Set("list", "gifts")
-	if _, err := createTask(asUser("bob"), data, "c"); err == nil {
+	if _, err := wk.createTask(asUser("bob"), data, "c"); err == nil {
 		t.Error("bob made a task in alice's list")
 	}
 }
@@ -194,22 +194,22 @@ func TestRenameList(t *testing.T) {
 	cake := newTestTask(t, "alice", "Cake", false, "list", "gifts")
 	bobs := newTestTask(t, "bob", "Bob's", false, "list", "gifts")
 	for _, u := range []string{"alice", "bob"} {
-		if err := pinListOp(asUser(u), "shop", "first"); err != nil {
+		if err := wk.pinListOp(asUser(u), "shop", "first"); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := pinListOp(asUser("alice"), "gifts", "1"); err != nil {
+	if err := wk.pinListOp(asUser("alice"), "gifts", "1"); err != nil {
 		t.Fatal(err)
 	}
 	wk.pagesMu.Lock()
 	defer wk.pagesMu.Unlock()
-	if _, err := renameListOp(asUser("alice"), "shop", "gifts", ""); !refusedWith(err, refusedExists) {
+	if _, err := wk.renameListOp(asUser("alice"), "shop", "gifts", ""); !refusedWith(err, refusedExists) {
 		t.Errorf("renamed onto a list she sees: %v", err)
 	}
-	if _, err := renameListOp(asUser("bob"), "nope", "x", ""); !refusedWith(err, refusedNotFound) {
+	if _, err := wk.renameListOp(asUser("bob"), "nope", "x", ""); !refusedWith(err, refusedNotFound) {
 		t.Errorf("a list that isn't there: %v", err)
 	}
-	done, err := renameListOp(asUser("alice"), "shop", "Market", "")
+	done, err := wk.renameListOp(asUser("alice"), "shop", "Market", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -220,35 +220,35 @@ func TestRenameList(t *testing.T) {
 	if got.List != "market" || !slices.Equal(got.Tags, []string{"shop"}) || got.Title != "Milk, see /tasks?list=market" {
 		t.Errorf("its task: %+v", got)
 	}
-	text, _ := readText(safePath("shopping"))
+	text, _ := readText(wk.safePath("shopping"))
 	if want := "# Shopping\n\n[[tasks: list=market view=open]]\n\nAlso [here](/tasks?list=market&view=open), `[[tasks: list=shop]]`.\n"; text != want {
 		t.Errorf("the page:\n%s", text)
 	}
-	if text, _ := readText(safePath("other")); !strings.Contains(text, "list=shopping tag=shop") {
+	if text, _ := readText(wk.safePath("other")); !strings.Contains(text, "list=shopping tag=shop") {
 		t.Errorf("another list's page: %s", text)
 	}
-	if text, _ := readText(safePath("private/alice/gifts")); !strings.Contains(text, "[[tasks: list=gifts]] and [[tasks: list=market]]") {
+	if text, _ := readText(wk.safePath("private/alice/gifts")); !strings.Contains(text, "[[tasks: list=gifts]] and [[tasks: list=market]]") {
 		t.Errorf("her page: %s", text)
 	}
 	for _, u := range []string{"alice", "bob"} {
-		if pins := refsOf(pinnedLists(asUser(u), taskLists(asUser(u)))); len(pins) == 0 || pins[0] != "market" {
+		if pins := refsOf(wk.pinnedLists(asUser(u), wk.taskLists(asUser(u)))); len(pins) == 0 || pins[0] != "market" {
 			t.Errorf("%s's pins %v", u, pins)
 		}
 	}
 	// Her private list: only hers, her pages, her pin.
-	if _, err := renameListOp(asUser("alice"), "gifts", "presents", ""); err != nil {
+	if _, err := wk.renameListOp(asUser("alice"), "gifts", "presents", ""); err != nil {
 		t.Fatal(err)
 	}
 	if openByID("alice")[cake.ID].List != "presents" || openByID("bob")[bobs.ID].List != "gifts" {
 		t.Error("the private rename's tasks")
 	}
-	if text, _ := readText(safePath("private/alice/gifts")); !strings.Contains(text, "list=presents") {
+	if text, _ := readText(wk.safePath("private/alice/gifts")); !strings.Contains(text, "list=presents") {
 		t.Errorf("her page: %s", text)
 	}
-	if text, _ := readText(safePath("private/bob/gifts")); !strings.Contains(text, "list=gifts") {
+	if text, _ := readText(wk.safePath("private/bob/gifts")); !strings.Contains(text, "list=gifts") {
 		t.Errorf("bob's page: %s", text)
 	}
-	if got := refsOf(pinnedLists(asUser("alice"), taskLists(asUser("alice")))); !slices.Equal(got, []string{"market", "presents"}) {
+	if got := refsOf(wk.pinnedLists(asUser("alice"), wk.taskLists(asUser("alice")))); !slices.Equal(got, []string{"market", "presents"}) {
 		t.Errorf("her pins %v", got)
 	}
 }
@@ -267,36 +267,36 @@ func TestDeleteList(t *testing.T) {
 	}
 	milk := newTestTask(t, "alice", "Milk", false, "list", "shop")
 	cake := newTestTask(t, "alice", "Cake", false, "list", "gifts")
-	if err := pinListOp(asUser("bob"), "shop", "1"); err != nil {
+	if err := wk.pinListOp(asUser("bob"), "shop", "1"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := deleteListOp(asUser("alice"), "shop", "gifts", false, false, false, ""); err == nil {
+	if _, err := wk.deleteListOp(asUser("alice"), "shop", "gifts", false, false, false, ""); err == nil {
 		t.Error("shared tasks moved into a private list")
 	}
-	if _, err := deleteListOp(asUser("alice"), "shop", "shop", false, false, false, ""); err == nil {
+	if _, err := wk.deleteListOp(asUser("alice"), "shop", "shop", false, false, false, ""); err == nil {
 		t.Error("moved into itself")
 	}
-	if _, err := deleteListOp(asUser("bob"), "gifts", "", true, false, false, ""); !refusedWith(err, refusedNotFound) {
+	if _, err := wk.deleteListOp(asUser("bob"), "gifts", "", true, false, false, ""); !refusedWith(err, refusedNotFound) {
 		t.Errorf("bob deleted alice's list: %v", err)
 	}
-	if n, err := deleteListOp(asUser("alice"), "shop", "market", false, false, false, ""); err != nil || n != 1 {
+	if n, err := wk.deleteListOp(asUser("alice"), "shop", "market", false, false, false, ""); err != nil || n != 1 {
 		t.Fatalf("delete: %d, %v", n, err)
 	}
-	if _, ok := taskLists(asUser("alice"))["shop"]; ok || openByID("bob")[milk.ID].List != "market" {
+	if _, ok := wk.taskLists(asUser("alice"))["shop"]; ok || openByID("bob")[milk.ID].List != "market" {
 		t.Error("shop is still there, or its task didn't move")
 	}
-	if got := pinnedLists(asUser("bob"), taskLists(asUser("bob"))); len(got) != 0 {
+	if got := wk.pinnedLists(asUser("bob"), wk.taskLists(asUser("bob"))); len(got) != 0 {
 		t.Errorf("bob still pins it: %v", refsOf(got))
 	}
 	// Her private list: to another of hers, no question.
-	if _, err := deleteListOp(asUser("alice"), "gifts", "wishes", false, false, false, ""); err != nil {
+	if _, err := wk.deleteListOp(asUser("alice"), "gifts", "wishes", false, false, false, ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := openByID("alice")[cake.ID]; got.List != "wishes" || got.Owner != "alice" {
 		t.Errorf("cake %+v", got)
 	}
 	// To no list: her Inbox. Its tasks stay hers alone, share or not.
-	if _, err := deleteListOp(asUser("alice"), "wishes", "", false, false, false, ""); err != nil {
+	if _, err := wk.deleteListOp(asUser("alice"), "wishes", "", false, false, false, ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := openByID("alice")[cake.ID]; got == nil || got.List != "" || got.Owner != "alice" || openByID("bob")[cake.ID] != nil {
@@ -305,27 +305,27 @@ func TestDeleteList(t *testing.T) {
 	if !strings.Contains(fileText(t, wk.taskFiles.OpenPath("alice")), "Cake") || strings.Contains(fileText(t, wk.taskFiles.OpenPath("")), "Cake") {
 		t.Error("cake left her file")
 	}
-	if _, ok := taskLists(asUser("alice"))["wishes"]; ok {
+	if _, ok := wk.taskLists(asUser("alice"))["wishes"]; ok {
 		t.Error("wishes is still there")
 	}
 	// A private list's tasks into a shared one: only when the delete says share.
 	mustList(t, "alice", "plans", true)
 	plan := newTestTask(t, "alice", "Plan", false, "list", "plans")
-	if _, err := deleteListOp(asUser("alice"), "plans", "market", false, false, false, ""); err == nil {
+	if _, err := wk.deleteListOp(asUser("alice"), "plans", "market", false, false, false, ""); err == nil {
 		t.Fatal("private tasks shared without saying so")
 	}
-	if _, err := deleteListOp(asUser("alice"), "plans", "market", true, false, false, ""); err != nil {
+	if _, err := wk.deleteListOp(asUser("alice"), "plans", "market", true, false, false, ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := openByID("bob")[plan.ID]; got == nil || got.List != "market" || got.Owner != "" || got.History[len(got.History)-2].Event != "shared" || got.Assignee != "alice" {
 		t.Errorf("plan after the delete: %+v", got)
 	}
 	// A shared list with no list named: its tasks go to #general, made for them.
-	if n, err := deleteListOp(asUser("bob"), "market", "", false, false, false, ""); err != nil || n != 2 {
+	if n, err := wk.deleteListOp(asUser("bob"), "market", "", false, false, false, ""); err != nil || n != 2 {
 		t.Fatalf("delete market: %d, %v", n, err)
 	}
-	if l, ok := taskLists(asUser("alice"))[generalListName]; !ok || l.Private() {
-		t.Errorf("#general: %+v", taskLists(asUser("alice")))
+	if l, ok := wk.taskLists(asUser("alice"))[generalListName]; !ok || l.Private() {
+		t.Errorf("#general: %+v", wk.taskLists(asUser("alice")))
 	}
 	for _, id := range []string{milk.ID, plan.ID} {
 		if got := openByID("alice")[id]; got == nil || got.List != generalListName || got.Owner != "" {
@@ -333,11 +333,11 @@ func TestDeleteList(t *testing.T) {
 		}
 	}
 	// #general itself, while it has tasks, needs a list named; another takes them.
-	if _, err := deleteListOp(asUser("alice"), generalListName, "", false, false, false, ""); !refusedWith(err, refusedInvalid) {
+	if _, err := wk.deleteListOp(asUser("alice"), generalListName, "", false, false, false, ""); !refusedWith(err, refusedInvalid) {
 		t.Errorf("#general deleted into itself: %v", err)
 	}
 	mustList(t, "alice", "team", false)
-	if _, err := deleteListOp(asUser("alice"), generalListName, "team", false, false, false, ""); err != nil {
+	if _, err := wk.deleteListOp(asUser("alice"), generalListName, "team", false, false, false, ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := openByID("bob")[milk.ID]; got.List != "team" {
@@ -345,7 +345,7 @@ func TestDeleteList(t *testing.T) {
 	}
 	// An empty #general goes without a list named.
 	mustList(t, "alice", generalListName, false)
-	if _, err := deleteListOp(asUser("alice"), generalListName, "", false, false, false, ""); err != nil {
+	if _, err := wk.deleteListOp(asUser("alice"), generalListName, "", false, false, false, ""); err != nil {
 		t.Errorf("an empty #general: %v", err)
 	}
 }
@@ -355,11 +355,11 @@ func TestDeleteListWithoutUsers(t *testing.T) {
 	testWiki(t, nil)
 	mustList(t, "", "shop", false)
 	milk := newTestTask(t, "", "Milk", false, "list", "shop")
-	if n, err := deleteListOp(asker{}, "shop", "", false, false, false, ""); err != nil || n != 1 {
+	if n, err := wk.deleteListOp(asker{}, "shop", "", false, false, false, ""); err != nil || n != 1 {
 		t.Fatalf("delete: %d, %v", n, err)
 	}
-	if got := openByID("")[milk.ID]; got == nil || got.List != "" || got.Owner != "" || len(taskLists(asker{})) != 0 {
-		t.Errorf("milk %+v, lists %v", got, sortedKeys(taskLists(asker{})))
+	if got := openByID("")[milk.ID]; got == nil || got.List != "" || got.Owner != "" || len(wk.taskLists(asker{})) != 0 {
+		t.Errorf("milk %+v, lists %v", got, sortedKeys(wk.taskLists(asker{})))
 	}
 }
 
@@ -370,16 +370,16 @@ func TestShareList(t *testing.T) {
 	mustList(t, "alice", "gifts", true)
 	mustList(t, "alice", "shop", false)
 	cake := newTestTask(t, "alice", "Cake", false, "list", "gifts")
-	if _, err := shareListOp(asUser("alice"), "shop", "", ""); !refusedWith(err, refusedUnchanged) {
+	if _, err := wk.shareListOp(asUser("alice"), "shop", "", ""); !refusedWith(err, refusedUnchanged) {
 		t.Errorf("a shared list shared: %v", err)
 	}
-	if _, err := shareListOp(asUser("bob"), "gifts", "", ""); !refusedWith(err, refusedNotFound) {
+	if _, err := wk.shareListOp(asUser("bob"), "gifts", "", ""); !refusedWith(err, refusedNotFound) {
 		t.Errorf("bob shared alice's list: %v", err)
 	}
-	if _, err := shareListOp(asUser("alice"), "gifts", "", ""); err != nil {
+	if _, err := wk.shareListOp(asUser("alice"), "gifts", "", ""); err != nil {
 		t.Fatal(err)
 	}
-	if l, ok := taskLists(asUser("bob"))["gifts"]; !ok || l.Private() {
+	if l, ok := wk.taskLists(asUser("bob"))["gifts"]; !ok || l.Private() {
 		t.Errorf("bob's view of it: %+v", l)
 	}
 	if got := openByID("bob")[cake.ID]; got == nil || got.List != "gifts" || got.Owner != "" {
@@ -388,7 +388,7 @@ func TestShareList(t *testing.T) {
 	// A name a shared list has already: hers stays hers.
 	mustList(t, "alice", "wishes", true)
 	mustList(t, "bob", "wishes", false)
-	if _, err := shareListOp(asUser("alice"), "wishes", "", ""); !refusedWith(err, refusedExists) {
+	if _, err := wk.shareListOp(asUser("alice"), "wishes", "", ""); !refusedWith(err, refusedExists) {
 		t.Errorf("shared onto a shared list's name: %v", err)
 	}
 }
@@ -399,51 +399,51 @@ func TestPins(t *testing.T) {
 	testWiki(t, nil)
 	mustList(t, "", "shop", false)
 	mustList(t, "", "work", false)
-	if err := pinListOp(asker{}, "shop", "1"); err != nil {
+	if err := wk.pinListOp(asker{}, "shop", "1"); err != nil {
 		t.Fatal(err)
 	}
-	if err := pinListOp(asker{}, "work", "1"); err != nil {
+	if err := wk.pinListOp(asker{}, "work", "1"); err != nil {
 		t.Fatal(err)
 	}
-	if got := refsOf(pinnedLists(asker{}, taskLists(asker{}))); !slices.Equal(got, []string{"shop", "work"}) {
+	if got := refsOf(wk.pinnedLists(asker{}, wk.taskLists(asker{}))); !slices.Equal(got, []string{"shop", "work"}) {
 		t.Errorf("without users: %v", got)
 	}
 	withUsers(t, "alice", "bob")
 	mustList(t, "alice", "gifts", true)
-	pins := func(u string) []string { return refsOf(pinnedLists(asUser(u), taskLists(asUser(u)))) }
+	pins := func(u string) []string { return refsOf(wk.pinnedLists(asUser(u), wk.taskLists(asUser(u)))) }
 	if got := pins("bob"); len(got) != 0 {
 		t.Errorf("bob has pins he didn't set: %v", got)
 	}
-	if err := pinListOp(asUser("alice"), "gifts", "1"); err != nil {
+	if err := wk.pinListOp(asUser("alice"), "gifts", "1"); err != nil {
 		t.Fatal(err)
 	}
-	if err := pinListOp(asUser("alice"), "shop", "1"); err != nil {
+	if err := wk.pinListOp(asUser("alice"), "shop", "1"); err != nil {
 		t.Fatal(err)
 	}
-	if err := pinListOp(asUser("alice"), "work", "first"); err != nil {
+	if err := wk.pinListOp(asUser("alice"), "work", "first"); err != nil {
 		t.Fatal(err)
 	}
 	if got := pins("alice"); !slices.Equal(got, []string{"work", "gifts", "shop"}) {
 		t.Errorf("alice's pins %v", got)
 	}
-	if err := pinListOp(asUser("alice"), "shop", "0"); err != nil {
+	if err := wk.pinListOp(asUser("alice"), "shop", "0"); err != nil {
 		t.Fatal(err)
 	}
 	if got := pins("alice"); !slices.Equal(got, []string{"work", "gifts"}) || len(pins("bob")) != 0 {
 		t.Errorf("after her unpin: alice %v, bob %v", got, pins("bob"))
 	}
 	for _, r := range []string{"gifts", "work"} {
-		if err := pinListOp(asUser("alice"), r, "0"); err != nil {
+		if err := wk.pinListOp(asUser("alice"), r, "0"); err != nil {
 			t.Fatal(err)
 		}
 	}
 	if got := pins("alice"); len(got) != 0 {
 		t.Errorf("she unpinned everything, and has %v", got)
 	}
-	if err := pinListOp(asUser("bob"), "gifts", "1"); !refusedWith(err, refusedNotFound) {
+	if err := wk.pinListOp(asUser("bob"), "gifts", "1"); !refusedWith(err, refusedNotFound) {
 		t.Errorf("bob pinned alice's list: %v", err)
 	}
-	if err := pinListOp(asUser("alice"), "work", "maybe"); !refusedWith(err, refusedInvalid) {
+	if err := wk.pinListOp(asUser("alice"), "work", "maybe"); !refusedWith(err, refusedInvalid) {
 		t.Errorf("pin=maybe: %v", err)
 	}
 }
@@ -533,7 +533,7 @@ func TestFilterCases(t *testing.T) {
 		if c.Task.Private {
 			task.Owner = "anna"
 		}
-		if got := parseTaskFilter(c.Q).matches(task, asUser("anna")); got != c.Want {
+		if got := wk.parseTaskFilter(c.Q).matches(wk, task, asUser("anna")); got != c.Want {
 			t.Errorf("%s (%q): %v, want %v", c.Name, c.Q, got, c.Want)
 		}
 	}
@@ -545,11 +545,11 @@ func TestFilterCases(t *testing.T) {
 // counts are the Tasks links'.
 func TestMyTasks(t *testing.T) {
 	testWiki(t, nil)
-	day := isoDay(today())
+	day := isoDay(wk.today())
 	// Without lists and users: every task.
 	newTestTask(t, "", "Loose", false, "due_date", day)
 	all := func(u string) []string {
-		in, out := mineFilter(asUser(u), taskLists(asUser(u))), []string{}
+		in, out := wk.mineFilter(asUser(u), wk.taskLists(asUser(u))), []string{}
 		for _, task := range wk.taskFiles.Open(asUser(u)) {
 			if in(task) {
 				out = append(out, task.Title)
@@ -560,7 +560,7 @@ func TestMyTasks(t *testing.T) {
 	}
 	off := func(u, ref, v string) {
 		t.Helper()
-		if err := setListSettingsOp(asUser(u), ref, map[string]string{"home": v}); err != nil {
+		if err := wk.setListSettingsOp(asUser(u), ref, map[string]string{"home": v}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -575,13 +575,13 @@ func TestMyTasks(t *testing.T) {
 	if got := all(""); !slices.Equal(got, []string{"Loose", "Milk", "Report"}) {
 		t.Errorf("nothing pinned: %v", got)
 	}
-	if err := pinListOp(asker{}, "work", "1"); err != nil {
+	if err := wk.pinListOp(asker{}, "work", "1"); err != nil {
 		t.Fatal(err)
 	}
 	if got := all(""); !slices.Equal(got, []string{"Loose", "Milk", "Report"}) {
 		t.Errorf("work pinned: %v", got)
 	}
-	if c := taskCounts(&Req{}); c.Count != 2 {
+	if c := wk.taskCounts(&Req{}); c.Count != 2 {
 		t.Errorf("the Tasks links count %+v, want the two due tasks", c)
 	}
 	// But a list that is left out.
@@ -589,17 +589,17 @@ func TestMyTasks(t *testing.T) {
 	if got := all(""); !slices.Equal(got, []string{"Loose", "Report"}) {
 		t.Errorf("shop left out: %v", got)
 	}
-	if c := taskCounts(&Req{}); c.Count != 1 {
+	if c := wk.taskCounts(&Req{}); c.Count != 1 {
 		t.Errorf("the Tasks links count %+v, want the one due task not left out", c)
 	}
-	if err := setListSettingsOp(asker{}, "shop", map[string]string{"home": "maybe"}); !refusedWith(err, refusedInvalid) {
+	if err := wk.setListSettingsOp(asker{}, "shop", map[string]string{"home": "maybe"}); !refusedWith(err, refusedInvalid) {
 		t.Errorf("home=maybe: %v", err)
 	}
 	// With users: a shared task is in My tasks of whom it is assigned to,
 	// wherever it is (in a list left out too), and in nobody else's; one's own
 	// tasks are, but those of a list left out.
 	withUsers(t, "alice", "bob", "vera")
-	settings().Users["vera"].Role = roleViewer
+	wk.settings().Users["vera"].Role = roleViewer
 	mustList(t, "alice", "diary", true)
 	mustList(t, "alice", "someday", true)
 	newTestTask(t, "alice", "Bob's report", false, "list", "work", "assignee", "bob")
@@ -623,7 +623,7 @@ func TestMyTasks(t *testing.T) {
 	// Pins change nothing.
 	for _, pin := range []string{"1", "0"} {
 		for _, ref := range []string{"diary", "someday", "shop"} {
-			if err := pinListOp(asUser("alice"), ref, pin); err != nil {
+			if err := wk.pinListOp(asUser("alice"), ref, pin); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -637,10 +637,10 @@ func TestMyTasks(t *testing.T) {
 		t.Errorf("vera: %v", got)
 	}
 	// The scope by its name, as the routes and the counts ask for it.
-	if paramsScope(mineParams(asUser("alice"))) != mineScope || paramsScope(mineScopeParams) != mineScope {
+	if paramsScope(wk.mineParams(asUser("alice"))) != mineScope || paramsScope(mineScopeParams) != mineScope {
 		t.Error("mine=1 isn't the scope of My tasks")
 	}
-	in := scopeFilter(asUser("bob"), mineScope, taskLists(asUser("bob")))
+	in := wk.scopeFilter(asUser("bob"), mineScope, wk.taskLists(asUser("bob")))
 	if in(&Task{List: "work"}) || !in(&Task{List: "work", Assignee: "bob"}) || in(&Task{List: "work", Assignee: "alice"}) {
 		t.Error("scopeFilter(mineScope)")
 	}
@@ -652,33 +652,33 @@ func TestMyTasksSettings(t *testing.T) {
 	testWiki(t, nil)
 	withUsers(t, "alice", "bob")
 	mustList(t, "alice", "work", false)
-	if p := mineParams(asUser("alice")); p.src == nil || p.src.raw != "" || p.Get("mine") != "1" {
+	if p := wk.mineParams(asUser("alice")); p.src == nil || p.src.raw != "" || p.Get("mine") != "1" {
 		t.Fatalf("unset: %v %+v", p.m, p.src)
 	}
-	if err := setMineParams(asUser("alice"), "", map[string]string{"view": "open", "limit": "5"}); err != nil {
+	if err := wk.setMineParams(asUser("alice"), "", map[string]string{"view": "open", "limit": "5"}); err != nil {
 		t.Fatal(err)
 	}
-	p := mineParams(asUser("alice"))
+	p := wk.mineParams(asUser("alice"))
 	if p.Get("view") != "open" || p.Get("limit") != "5" || paramsScope(p) != mineScope {
 		t.Errorf("alice's: %v", p.m)
 	}
-	if q := mineParams(asUser("bob")); q.Has("view") || q.Has("limit") {
+	if q := wk.mineParams(asUser("bob")); q.Has("view") || q.Has("limit") {
 		t.Errorf("bob has alice's settings: %v", q.m)
 	}
 	if !strings.Contains(fileText(t, wk.taskFiles.ListsPath("alice")), `"mine": {"view": "open", "limit": "5"}`) {
 		t.Errorf("her registry:\n%s", fileText(t, wk.taskFiles.ListsPath("alice")))
 	}
-	if err := setMineParams(asUser("alice"), "", map[string]string{"limit": "9"}); err != errEmbedChanged {
+	if err := wk.setMineParams(asUser("alice"), "", map[string]string{"limit": "9"}); err != errEmbedChanged {
 		t.Errorf("a save from an old dialog: %v", err)
 	}
-	if err := setMineParams(asUser("alice"), p.src.raw, map[string]string{"limit": ""}); err != nil {
+	if err := wk.setMineParams(asUser("alice"), p.src.raw, map[string]string{"limit": ""}); err != nil {
 		t.Fatal(err)
 	}
-	if p := mineParams(asUser("alice")); p.Has("limit") || p.Get("view") != "open" {
+	if p := wk.mineParams(asUser("alice")); p.Has("limit") || p.Get("view") != "open" {
 		t.Errorf("after taking the limit out: %v", p.m)
 	}
 	for _, bad := range []map[string]string{{"new": "x"}, {"keep": "1"}, {"tag": "x"}, {"view": "week"}} {
-		if err := setMineParams(asUser("alice"), mineParams(asUser("alice")).src.raw, bad); !refusedWith(err, refusedInvalid) {
+		if err := wk.setMineParams(asUser("alice"), wk.mineParams(asUser("alice")).src.raw, bad); !refusedWith(err, refusedInvalid) {
 			t.Errorf("%v: %v", bad, err)
 		}
 	}
@@ -689,25 +689,25 @@ func TestMyTasksSettings(t *testing.T) {
 func TestListSettings(t *testing.T) {
 	testWiki(t, nil)
 	mustList(t, "", "shop", false)
-	if err := setListSettingsOp(asker{}, "shop", map[string]string{"limit": "8", "keep": "yes", "labels": "Catalogue,Shopping", "noshare": "1"}); err != nil {
+	if err := wk.setListSettingsOp(asker{}, "shop", map[string]string{"limit": "8", "keep": "yes", "labels": "Catalogue,Shopping", "noshare": "1"}); err != nil {
 		t.Fatal(err)
 	}
-	l := taskLists(asker{})["shop"]
+	l := wk.taskLists(asker{})["shop"]
 	if l.Params.Get("limit") != "8" || l.Params.Get("keep") != "1" || l.Params.Get("labels") != "Catalogue,Shopping" || !l.NoShare {
 		t.Errorf("settings %v noshare %v", l.Params.m, l.NoShare)
 	}
-	if err := setListSettingsOp(asker{}, "shop", map[string]string{"limit": "", "noshare": ""}); err != nil {
+	if err := wk.setListSettingsOp(asker{}, "shop", map[string]string{"limit": "", "noshare": ""}); err != nil {
 		t.Fatal(err)
 	}
-	if l := taskLists(asker{})["shop"]; l.Params.Has("limit") || l.NoShare || l.Params.Get("keep") != "1" {
+	if l := wk.taskLists(asker{})["shop"]; l.Params.Has("limit") || l.NoShare || l.Params.Get("keep") != "1" {
 		t.Errorf("after taking two out: %v", l.Params.m)
 	}
 	for _, bad := range []map[string]string{{"limit": "0"}, {"view": "week"}, {"tag": "x"}, {"list": "other"}, {"pin": "1"}} {
-		if err := setListSettingsOp(asker{}, "shop", bad); !refusedWith(err, refusedInvalid) {
+		if err := wk.setListSettingsOp(asker{}, "shop", bad); !refusedWith(err, refusedInvalid) {
 			t.Errorf("%v: %v", bad, err)
 		}
 	}
-	if err := setListSettingsOp(asker{}, "nope", map[string]string{"limit": "3"}); !refusedWith(err, refusedNotFound) {
+	if err := wk.setListSettingsOp(asker{}, "nope", map[string]string{"limit": "3"}); !refusedWith(err, refusedNotFound) {
 		t.Errorf("a list that isn't there: %v", err)
 	}
 	if !strings.Contains(fileText(t, filepath.Join(wk.cfg.Data, "_tasks", "lists.json")), `{"name": "shop", "keep": "1", "labels": "Catalogue,Shopping"}`) {
@@ -736,10 +736,10 @@ func TestPlaceSnapshot(t *testing.T) {
 	}
 	check := func(user string, cases []place) {
 		t.Helper()
-		lists := taskLists(asUser(user))
+		lists := wk.taskLists(asUser(user))
 		for _, c := range cases {
 			task := &Task{Assignee: "bob"}
-			general := placeSnapshot(asUser(user), task, snap(c.list, c.private), lists)
+			general := wk.placeSnapshot(asUser(user), task, snap(c.list, c.private), lists)
 			if task.List != c.wantList || task.Owner != c.wantBy || general != c.general || (task.Owner != "") != (task.Assignee == "") {
 				t.Errorf("%q %+v: list %q owner %q general %v assignee %q", user, c, task.List, task.Owner, general, task.Assignee)
 			}
@@ -767,7 +767,7 @@ func TestPlaceSnapshot(t *testing.T) {
 		{"", false, generalListName, "", true},          // a shared task is always in a list
 	})
 	// No list is made for a user's private tasks any more.
-	if _, ok := taskLists(asUser("alice"))["private"]; ok {
+	if _, ok := wk.taskLists(asUser("alice"))["private"]; ok {
 		t.Error("a list private was made")
 	}
 }
@@ -776,10 +776,10 @@ func TestPlaceSnapshot(t *testing.T) {
 // own registry; nobody else's.
 func TestANewListIsPinnedForWhoMadeIt(t *testing.T) {
 	testWiki(t, nil)
-	pins := func(u string) []string { return refsOf(pinnedLists(asUser(u), taskLists(asUser(u)))) }
+	pins := func(u string) []string { return refsOf(wk.pinnedLists(asUser(u), wk.taskLists(asUser(u)))) }
 	make := func(user, name string, private bool) {
 		t.Helper()
-		if _, err := createListOp(asUser(user), name, private, true, "", ""); err != nil {
+		if _, err := wk.createListOp(asUser(user), name, private, true, "", ""); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -808,28 +808,28 @@ func TestANewListIsPinnedForWhoMadeIt(t *testing.T) {
 func TestPinOrder(t *testing.T) {
 	testWiki(t, nil)
 	for _, n := range []string{"a", "b", "c", "d"} {
-		if _, err := createListOp(asker{}, n, false, n != "d", "", ""); err != nil {
+		if _, err := wk.createListOp(asker{}, n, false, n != "d", "", ""); err != nil {
 			t.Fatal(err)
 		}
 	}
-	pins := func(u string) []string { return refsOf(pinnedLists(asUser(u), taskLists(asUser(u)))) }
-	if err := pinOrderOp(asker{}, []string{"c", "d", "nope", "a", "c"}); err != nil {
+	pins := func(u string) []string { return refsOf(wk.pinnedLists(asUser(u), wk.taskLists(asUser(u)))) }
+	if err := wk.pinOrderOp(asker{}, []string{"c", "d", "nope", "a", "c"}); err != nil {
 		t.Fatal(err)
 	}
 	if got := pins(""); !slices.Equal(got, []string{"c", "a", "b"}) {
 		t.Errorf("pins %v", got)
 	}
-	if err := pinOrderOp(asker{}, []string{"c", "a"}); err != nil {
+	if err := wk.pinOrderOp(asker{}, []string{"c", "a"}); err != nil {
 		t.Errorf("the same order: %v", err)
 	}
 	// With users the order is the user's own.
 	withUsers(t, "alice", "bob", "vera")
 	for _, n := range []string{"a", "b", "c"} {
-		if err := pinListOp(asUser("alice"), n, "1"); err != nil {
+		if err := wk.pinListOp(asUser("alice"), n, "1"); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := pinOrderOp(asUser("alice"), []string{"c"}); err != nil {
+	if err := wk.pinOrderOp(asUser("alice"), []string{"c"}); err != nil {
 		t.Fatal(err)
 	}
 	if got := pins("alice"); !slices.Equal(got, []string{"c", "a", "b"}) || len(pins("bob")) != 0 {
@@ -843,7 +843,7 @@ func TestPinOrder(t *testing.T) {
 func TestInboxScope(t *testing.T) {
 	testWiki(t, nil)
 	mustList(t, "", "shop", false)
-	lists := taskLists(asker{})
+	lists := wk.taskLists(asker{})
 	filed, loose := &Task{ID: "1", Title: "Filed", List: "shop"}, &Task{ID: "2", Title: "Loose"}
 	if !isInbox(" Inbox ", lists) || !isInbox(" None ", lists) || isInbox("shop", lists) || isInbox("", lists) {
 		t.Error("isInbox")
@@ -856,14 +856,14 @@ func TestInboxScope(t *testing.T) {
 	if !inScope(filed, "shop", lists) || inScope(loose, "shop", lists) {
 		t.Error("inScope")
 	}
-	if c := countTasks(asker{}, []*Task{filed, loose, {ID: "3", Title: "Due", DueDate: isoDay(today())}}, lists, inboxParams()); c.Count != 1 || c.Focus != 1 {
+	if c := wk.countTasks(asker{}, []*Task{filed, loose, {ID: "3", Title: "Due", DueDate: isoDay(wk.today())}}, lists, wk.inboxParams()); c.Count != 1 || c.Focus != 1 {
 		t.Errorf("the Inbox's counts %+v", c)
 	}
 	for _, name := range []string{"none", "inbox"} {
 		if err := os.WriteFile(wk.taskFiles.ListsPath(""), []byte(`{"version": 2, "lists": [{"name": "`+name+`"}, {"name": "shop"}]}`), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		lists = taskLists(asker{})
+		lists = wk.taskLists(asker{})
 		own := &Task{ID: "4", Title: "In the list", List: name}
 		if isInbox(name, lists) || !inScope(own, name, lists) || inScope(loose, name, lists) {
 			t.Errorf("a list called %s is that list", name)
@@ -876,7 +876,7 @@ func TestInboxScope(t *testing.T) {
 // wiki's, in the shared file. A task there has no assignee.
 func TestInbox(t *testing.T) {
 	testWiki(t, nil)
-	if inboxOwner(asker{}) != "" {
+	if wk.inboxOwner(asker{}) != "" {
 		t.Error("an Inbox owner without users")
 	}
 	loose := newTestTask(t, "", "Loose", false)
@@ -884,8 +884,8 @@ func TestInbox(t *testing.T) {
 		t.Errorf("without users: %+v", loose)
 	}
 	withUsers(t, "alice", "bob", "vera")
-	settings().Users["vera"].Role = roleViewer
-	if inboxOwner(asUser("alice")) != "alice" || inboxOwner(asUser(visitor)) != "" {
+	wk.settings().Users["vera"].Role = roleViewer
+	if wk.inboxOwner(asUser("alice")) != "alice" || wk.inboxOwner(asUser(visitor)) != "" {
 		t.Error("inboxOwner")
 	}
 	make := func(user string, kv ...any) (*Task, error) {
@@ -893,7 +893,7 @@ func TestInbox(t *testing.T) {
 		for i := 0; i+1 < len(kv); i += 2 {
 			data.Set(kv[i].(string), kv[i+1])
 		}
-		return createTask(asUser(user), data, "Create task")
+		return wk.createTask(asUser(user), data, "Create task")
 	}
 	// No list, an empty one, null, "inbox" and "none": her Inbox.
 	for i, list := range []any{"-", "", nil, "inbox", " Inbox ", "none"} {
@@ -909,7 +909,7 @@ func TestInbox(t *testing.T) {
 		if _, sees := openByID("bob")[task.ID]; sees {
 			t.Errorf("list %v: bob sees alice's capture", list)
 		}
-		if !mineFilter(asUser("alice"), taskLists(asUser("alice")))(task) {
+		if !wk.mineFilter(asUser("alice"), wk.taskLists(asUser("alice")))(task) {
 			t.Errorf("list %v: her capture isn't in her My tasks", list)
 		}
 	}
@@ -917,8 +917,8 @@ func TestInbox(t *testing.T) {
 		t.Error("her captures aren't in her files alone")
 	}
 	// No list is made for them, and nothing is pinned.
-	if len(taskLists(asUser("alice"))) != 0 || len(pinnedLists(asUser("alice"), taskLists(asUser("alice")))) != 0 || fileText(t, wk.taskFiles.ListsPath("alice")) != "" {
-		t.Errorf("her lists %v", sortedKeys(taskLists(asUser("alice"))))
+	if len(wk.taskLists(asUser("alice"))) != 0 || len(wk.pinnedLists(asUser("alice"), wk.taskLists(asUser("alice")))) != 0 || fileText(t, wk.taskFiles.ListsPath("alice")) != "" {
+		t.Errorf("her lists %v", sortedKeys(wk.taskLists(asUser("alice"))))
 	}
 	// An Inbox task is nobody else's, when made or later; its user's own
 	// name is what it is already, and none is kept.
@@ -933,17 +933,17 @@ func TestInbox(t *testing.T) {
 	capture, _ := make("alice", "title", "Mine")
 	set := jsonObj{}
 	set.Set("assignee", "bob")
-	if _, err := updateTask(asUser("alice"), capture.ID, set, ""); !refusedWith(err, refusedInvalid) {
+	if _, err := wk.updateTask(asUser("alice"), capture.ID, set, ""); !refusedWith(err, refusedInvalid) {
 		t.Errorf("an Inbox task assigned: %v", err)
 	}
 	// Filed into a shared list with share, it can be, in the same write.
 	mustList(t, "alice", "team", false)
 	set.Set("list", "team")
-	if _, err := updateTask(asUser("alice"), capture.ID, set, ""); err == nil {
+	if _, err := wk.updateTask(asUser("alice"), capture.ID, set, ""); err == nil {
 		t.Error("filed without share")
 	}
 	set.Set("share", true)
-	if _, err := updateTask(asUser("alice"), capture.ID, set, ""); err != nil {
+	if _, err := wk.updateTask(asUser("alice"), capture.ID, set, ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := openByID("bob")[capture.ID]; got == nil || got.List != "team" || got.Owner != "" || got.Assignee != "bob" {
@@ -958,7 +958,7 @@ func TestInbox(t *testing.T) {
 	if got := openByID("bob")[loose.ID]; got == nil || got.Owner != "" || got.List != "" {
 		t.Errorf("the task from before: %+v", got)
 	}
-	if err := fileInGeneral(); err != nil {
+	if err := wk.fileInGeneral(); err != nil {
 		t.Fatal(err)
 	}
 	if got := openByID("bob")[loose.ID]; got == nil || got.Owner != "" || got.List != generalListName {
@@ -992,7 +992,7 @@ func taskFilesText(t *testing.T) string {
 func startAgain(t *testing.T) {
 	t.Helper()
 	before := taskFilesText(t)
-	if err := fileInGeneral(); err != nil {
+	if err := wk.fileInGeneral(); err != nil {
 		t.Fatal(err)
 	}
 	if after := taskFilesText(t); after != before {
@@ -1020,17 +1020,17 @@ func TestSharedTasksWithoutAListGoToGeneral(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Without users: nothing moves, and no list is made.
-	if err := fileInGeneral(); err != nil {
+	if err := wk.fileInGeneral(); err != nil {
 		t.Fatal(err)
 	}
-	if got := openByID("")["1"]; got.List != "" || len(taskLists(asker{})) != 1 {
-		t.Fatalf("without users: %+v, lists %v", got, sortedKeys(taskLists(asker{})))
+	if got := openByID("")["1"]; got.List != "" || len(wk.taskLists(asker{})) != 1 {
+		t.Fatalf("without users: %+v, lists %v", got, sortedKeys(wk.taskLists(asker{})))
 	}
 	startAgain(t)
 	// Users are turned on: the next start files them.
 	withUsers(t, "alice", "bob")
 	writeTasks(t, "alice", oldTask("a1", "Hers"))
-	if err := fileInGeneral(); err != nil {
+	if err := wk.fileInGeneral(); err != nil {
 		t.Fatal(err)
 	}
 	a := openByID("alice")
@@ -1049,7 +1049,7 @@ func TestSharedTasksWithoutAListGoToGeneral(t *testing.T) {
 	if text := fileText(t, wk.taskFiles.OpenPath("")); strings.Contains(text, "Loose") {
 		t.Errorf("the open task is still in no list's file:\n%s", text)
 	}
-	if l, ok := taskLists(asUser("bob"))[generalListName]; !ok || l.Private() || l.LeftOut() {
+	if l, ok := wk.taskLists(asUser("bob"))[generalListName]; !ok || l.Private() || l.LeftOut() {
 		t.Errorf("#general: %+v", l)
 	}
 	if got := wk.taskFiles.ReadLists("").Pinned; !slices.Equal(got, []string{"work", generalListName}) {
@@ -1058,11 +1058,11 @@ func TestSharedTasksWithoutAListGoToGeneral(t *testing.T) {
 	startAgain(t)
 	// A stray that turns up later (a file edited by hand) goes there too;
 	// the list is there, and an unpin of it stays.
-	if err := pinListOp(asker{}, generalListName, "0"); err != nil {
+	if err := wk.pinListOp(asker{}, generalListName, "0"); err != nil {
 		t.Fatal(err)
 	}
 	writeTasks(t, "", oldTask("9", "Stray"))
-	if err := fileInGeneral(); err != nil {
+	if err := wk.fileInGeneral(); err != nil {
 		t.Fatal(err)
 	}
 	if got := openByID("bob")["9"]; got == nil || got.List != generalListName {
@@ -1089,14 +1089,14 @@ func TestGeneralStopsAtAFileItCantRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := fileText(t, wk.taskFiles.OpenPath(""))
-	if err := fileInGeneral(); err == nil || !strings.Contains(err.Error(), broken) {
+	if err := wk.fileInGeneral(); err == nil || !strings.Contains(err.Error(), broken) {
 		t.Errorf("the error: %v", err)
 	}
 	if fileText(t, wk.taskFiles.OpenPath("")) != before || exists(wk.taskFiles.ListsPath("")) {
 		t.Error("something was written")
 	}
-	setUpTasks()
-	if exists(tasksCheckedPath()) {
+	wk.setUpTasks()
+	if exists(wk.tasksCheckedPath()) {
 		t.Error("the start left its mark")
 	}
 }
@@ -1110,7 +1110,7 @@ func TestGeneralInAWikiWithoutARegistry(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeTasks(t, "", oldTask("1", "Loose"))
-	if err := fileInGeneral(); err != nil {
+	if err := wk.fileInGeneral(); err != nil {
 		t.Fatal(err)
 	}
 	if got := openByID("alice")["1"]; got == nil || got.List != generalListName || got.Owner != "" {
@@ -1133,7 +1133,7 @@ func TestAStartReadsTheArchivesWhenItMust(t *testing.T) {
 	}
 	testWiki(t, nil)
 	wk.cfg.GitEnabled = true
-	gitSetup()
+	wk.gitSetup()
 	taskMarkDelay = 10 * time.Millisecond
 	t.Cleanup(func() { taskMarkDelay = 3 * time.Second })
 	withUsers(t, "alice", "bob")
@@ -1142,7 +1142,7 @@ func TestAStartReadsTheArchivesWhenItMust(t *testing.T) {
 	newTestTask(t, "alice", "Eggs", false, "list", "shop")
 	closeIt := jsonObj{}
 	closeIt.Set("completed", true)
-	if _, err := updateTask(asUser("alice"), done.ID, closeIt, ""); err != nil {
+	if _, err := wk.updateTask(asUser("alice"), done.ID, closeIt, ""); err != nil {
 		t.Fatal(err)
 	}
 	// Closed years ago: an archive.
@@ -1156,15 +1156,15 @@ func TestAStartReadsTheArchivesWhenItMust(t *testing.T) {
 	start := func() (parsed int64, readArchive bool) {
 		taskfiles.ForgetParsed()
 		before := taskfiles.Parsed()
-		setUpTasks()
+		wk.setUpTasks()
 		return taskfiles.Parsed() - before, taskfiles.KeepsParsed(archive)
 	}
-	if tasksChecked() {
+	if wk.tasksChecked() {
 		t.Fatal("checked before any start")
 	}
 	start() // files the old task under its month, and leaves the mark
-	if !exists(archive) || !tasksChecked() {
-		t.Fatalf("after the first start: archive %v, checked %v", exists(archive), tasksChecked())
+	if !exists(archive) || !wk.tasksChecked() {
+		t.Fatalf("after the first start: archive %v, checked %v", exists(archive), wk.tasksChecked())
 	}
 	if n, read := start(); read {
 		t.Errorf("a start with nothing to do read the archive (%d files parsed)", n)
@@ -1174,18 +1174,18 @@ func TestAStartReadsTheArchivesWhenItMust(t *testing.T) {
 	if err := os.WriteFile(archive, append([]byte(" "), raw...), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if tasksChecked() {
+	if wk.tasksChecked() {
 		t.Error("checked with a task file changed by hand")
 	}
-	if _, read := start(); !read || !tasksChecked() {
-		t.Errorf("after a hand edit: read %v, checked %v", read, tasksChecked())
+	if _, read := start(); !read || !wk.tasksChecked() {
+		t.Errorf("after a hand edit: read %v, checked %v", read, wk.tasksChecked())
 	}
 	// A task file committed by hand (or pulled): no commit of Zonewiki's.
 	raw, _ = os.ReadFile(archive)
 	if err := os.WriteFile(archive, append([]byte("\n"), raw...), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if r := runGit("commit", "-qam", "By hand"); r.Code != 0 || tasksChecked() {
+	if r := wk.runGit("commit", "-qam", "By hand"); r.Code != 0 || wk.tasksChecked() {
 		t.Errorf("checked with a task file committed by hand (%d %s)", r.Code, r.Stderr)
 	}
 	start()
@@ -1194,30 +1194,30 @@ func TestAStartReadsTheArchivesWhenItMust(t *testing.T) {
 	title.Set("title", "Eggs, a dozen")
 	for _, x := range wk.taskFiles.Open(asUser("alice")) {
 		if x.Title == "Eggs" {
-			if _, err := updateTask(asUser("alice"), x.ID, title, ""); err != nil {
+			if _, err := wk.updateTask(asUser("alice"), x.ID, title, ""); err != nil {
 				t.Fatal(err)
 			}
 		}
 	}
-	for i := 0; i < 200 && !tasksChecked(); i++ {
+	for i := 0; i < 200 && !wk.tasksChecked(); i++ {
 		time.Sleep(10 * time.Millisecond)
 	}
-	if !tasksChecked() {
-		mark, _ := os.ReadFile(tasksCheckedPath())
+	if !wk.tasksChecked() {
+		mark, _ := os.ReadFile(wk.tasksCheckedPath())
 		t.Errorf("not checked after Zonewiki's own commit of a task file: mark %q, head %q, status %q, log %q", mark,
-			runGit("rev-parse", "HEAD").Stdout, runGit("status", "--porcelain", "--untracked-files=all").Stdout,
-			runGit("log", "--format=%h %s", "-4").Stdout)
+			wk.runGit("rev-parse", "HEAD").Stdout, wk.runGit("status", "--porcelain", "--untracked-files=all").Stdout,
+			wk.runGit("log", "--format=%h %s", "-4").Stdout)
 	}
 	// Users turned off: the mark is of a wiki with users.
-	settings().Users = nil
-	if tasksChecked() {
+	wk.settings().Users = nil
+	if wk.tasksChecked() {
 		t.Error("checked though the wiki has no users now")
 	}
 	// Without git nothing says that the files didn't change.
 	withUsers(t, "alice", "bob")
 	start()
 	wk.cfg.GitEnabled = false
-	if tasksChecked() {
+	if wk.tasksChecked() {
 		t.Error("checked without git")
 	}
 }
@@ -1236,14 +1236,14 @@ func TestTheSearchKeepsRecordsOfTasks(t *testing.T) {
 	milk := newTestTask(t, "alice", "Milk", false, "list", "shop", "description", "Oat, the barista kind")
 	old := newTestTask(t, "alice", "Old errand", false, "list", "shop", "description", "Zephyrscale audit")
 	hers := newTestTask(t, "alice", "Dear diary", false, "list", "diary", "description", "Quillfeather notes")
-	if _, err := addComment(asUser("bob"), milk.ID, "Two litres please", "Comment on task"); err != nil {
+	if _, err := wk.addComment(asUser("bob"), milk.ID, "Two litres please", "Comment on task"); err != nil {
 		t.Fatal(err)
 	}
 	// Two closed years ago, a shared one and one of hers: archives.
 	closeIt := jsonObj{}
 	closeIt.Set("completed", true)
 	for _, id := range []string{old.ID, hers.ID} {
-		if _, err := updateTask(asUser("alice"), id, closeIt, ""); err != nil {
+		if _, err := wk.updateTask(asUser("alice"), id, closeIt, ""); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -1261,7 +1261,7 @@ func TestTheSearchKeepsRecordsOfTasks(t *testing.T) {
 	}
 	byID := func() map[string]*SearchDoc {
 		out := map[string]*SearchDoc{}
-		for _, d := range taskSearchDocs() {
+		for _, d := range wk.taskSearchDocs() {
 			out[d.taskID()] = d
 		}
 		return out
@@ -1277,16 +1277,16 @@ func TestTheSearchKeepsRecordsOfTasks(t *testing.T) {
 	if full := d.wholeTask(); full.Description == "" || len(full.Comments) != 1 || len(full.History) == 0 {
 		t.Errorf("the whole task: %+v", full)
 	}
-	if !slices.Contains(d.tokens(), "barista") {
-		t.Errorf("its tokens: %v", d.tokens())
+	if !slices.Contains(d.tokens(wk), "barista") {
+		t.Errorf("its tokens: %v", d.tokens(wk))
 	}
-	if docs[hers.ID].Task.Owner != "alice" || docs[old.ID].Task.Owner != "" || docs[old.ID].taskStatus() != "done" || docs[old.ID].taskYear() != "2001" {
+	if docs[hers.ID].Task.Owner != "alice" || docs[old.ID].Task.Owner != "" || docs[old.ID].taskStatus() != "done" || docs[old.ID].taskYear(wk) != "2001" {
 		t.Errorf("the archives' docs: %+v %+v", docs[hers.ID].Task, docs[old.ID].tk)
 	}
 	// A change of one task: its file's docs anew, the others the docs they were.
 	title := jsonObj{}
 	title.Set("title", "Oat milk")
-	if _, err := updateTask(asUser("alice"), milk.ID, title, ""); err != nil {
+	if _, err := wk.updateTask(asUser("alice"), milk.ID, title, ""); err != nil {
 		t.Fatal(err)
 	}
 	after := byID()
@@ -1314,15 +1314,15 @@ func TestTheSearchKeepsRecordsOfTasks(t *testing.T) {
 	}
 	// What is saved names no owner: hers is hers by its folder alone.
 	// What is saved has her record; whose it is comes from the archive's folder.
-	if raw, _ := os.ReadFile(archiveDocsPath(herArchive)); !strings.Contains(string(raw), "Dear diary") || strings.Contains(string(raw), "Quillfeather") {
+	if raw, _ := os.ReadFile(wk.archiveDocsPath(herArchive)); !strings.Contains(string(raw), "Dear diary") || strings.Contains(string(raw), "Quillfeather") {
 		t.Errorf("what is saved of her archive: %q", raw)
 	}
-	if !canSeeTask(asUser("alice"), again[hers.ID].Task) || canSeeTask(asUser("bob"), again[hers.ID].Task) {
+	if !wk.canSeeTask(asUser("alice"), again[hers.ID].Task) || wk.canSeeTask(asUser("bob"), again[hers.ID].Task) {
 		t.Error("who sees her archived task")
 	}
 	// A start's first search: by the index file, which has every task's
 	// words; an archive is read for a hit in it, not to search.
-	if got := retrieve(&Req{user: asUser("alice")}, "barista", 5, "", false); len(got) == 0 {
+	if got := wk.retrieve(&Req{user: asUser("alice")}, "barista", 5, "", false); len(got) == 0 {
 		t.Fatal("no hit before the start")
 	}
 	restartSearch()
@@ -1331,7 +1331,7 @@ func TestTheSearchKeepsRecordsOfTasks(t *testing.T) {
 	wk.taskDocs.mu.Unlock()
 	taskfiles.ForgetParsed()
 	before := taskfiles.Parsed()
-	if got := retrieve(&Req{user: asUser("alice")}, "barista", 5, "", false); len(got) == 0 || got[0].taskID() != milk.ID {
+	if got := wk.retrieve(&Req{user: asUser("alice")}, "barista", 5, "", false); len(got) == 0 || got[0].taskID() != milk.ID {
 		t.Errorf("a start's search for an open task: %d hits", len(got))
 	}
 	// (Her own archive is read: what is private is in no index file, its
@@ -1339,13 +1339,13 @@ func TestTheSearchKeepsRecordsOfTasks(t *testing.T) {
 	if taskfiles.KeepsParsed(archive) {
 		t.Errorf("a start's first search read the shared archive (%d files parsed)", taskfiles.Parsed()-before)
 	}
-	if got := retrieve(&Req{user: asUser("alice")}, "zephyrscale", 5, "", false); len(got) == 0 || got[0].taskID() != old.ID {
+	if got := wk.retrieve(&Req{user: asUser("alice")}, "zephyrscale", 5, "", false); len(got) == 0 || got[0].taskID() != old.ID {
 		t.Errorf("a search for an archived task: %d hits", len(got))
 	}
-	if got := retrieve(&Req{user: asUser("bob")}, "quillfeather", 5, "", false); len(got) != 0 {
+	if got := wk.retrieve(&Req{user: asUser("bob")}, "quillfeather", 5, "", false); len(got) != 0 {
 		t.Errorf("bob finds her archived task: %d hits", len(got))
 	}
-	if got := retrieve(&Req{user: asUser("alice")}, "quillfeather", 5, "", false); len(got) == 0 || got[0].taskID() != hers.ID {
+	if got := wk.retrieve(&Req{user: asUser("alice")}, "quillfeather", 5, "", false); len(got) == 0 || got[0].taskID() != hers.ID {
 		t.Errorf("she doesn't find her archived task: %d hits", len(got))
 	}
 	// Her own archive was read for her index once; a change elsewhere makes
@@ -1353,17 +1353,17 @@ func TestTheSearchKeepsRecordsOfTasks(t *testing.T) {
 	taskfiles.ForgetParsed()
 	other := jsonObj{}
 	other.Set("title", "Oat milk, two litres")
-	if _, err := updateTask(asUser("alice"), milk.ID, other, ""); err != nil {
+	if _, err := wk.updateTask(asUser("alice"), milk.ID, other, ""); err != nil {
 		t.Fatal(err)
 	}
-	if got := retrieve(&Req{user: asUser("alice")}, "litres", 5, "", false); len(got) == 0 || got[0].taskID() != milk.ID {
+	if got := wk.retrieve(&Req{user: asUser("alice")}, "litres", 5, "", false); len(got) == 0 || got[0].taskID() != milk.ID {
 		t.Errorf("a search after a change: %d hits", len(got))
 	}
 	if taskfiles.KeepsParsed(herArchive) {
 		t.Error("her index made anew read her archive again")
 	}
 	// The archive changes: what was saved is of another file, and is not taken.
-	if _, err := updateTask(asUser("alice"), old.ID, title, ""); err != nil {
+	if _, err := wk.updateTask(asUser("alice"), old.ID, title, ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := byID()[old.ID]; got.Task.Title != "Oat milk" {
@@ -1388,7 +1388,7 @@ func TestTheSearchKeepsNothingPerViewer(t *testing.T) {
 	}
 	restartSearch()
 	finds := func(u string) (own, others int) {
-		for _, d := range retrieve(&Req{user: asUser(u)}, "quillfeather", 50, "", false) {
+		for _, d := range wk.retrieve(&Req{user: asUser(u)}, "quillfeather", 50, "", false) {
 			if d.Task.Owner == Owner(u) {
 				own++
 			} else {
@@ -1422,7 +1422,7 @@ func TestTheSearchKeepsNothingPerViewer(t *testing.T) {
 			if own, others := finds(u); own != 1 || others != 0 {
 				t.Fatalf("round %d, %s finds %d of their own and %d of others", round, u, own, others)
 			}
-			if got := retrieve(&Req{user: asUser(u)}, "zephyrscale", 5, "", false); len(got) != 1 {
+			if got := wk.retrieve(&Req{user: asUser(u)}, "zephyrscale", 5, "", false); len(got) != 1 {
 				t.Fatalf("%s finds %d shared tasks", u, len(got))
 			}
 		}

@@ -42,7 +42,7 @@ const ticketHint = "With a shell, call upload_file with the filename (and page) 
 // uploadFileTool: a file into the uploads, from its text or its bytes as
 // base64; the answer is the markdown that links it. As the browser's upload
 // (apiUpload), but it asks nobody: a taken name gets a number.
-func uploadFileTool(args jsonObj, base string, user asker) (string, error) {
+func (wk *Wiki) uploadFileTool(args jsonObj, base string, user asker) (string, error) {
 	name, err := strArg(args, "filename", true)
 	if err != nil {
 		return "", err
@@ -65,27 +65,27 @@ func uploadFileTool(args jsonObj, base string, user asker) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	owner, ours := uploadPlace(user, page)
+	owner, ours := wk.uploadPlace(user, page)
 	// page names a task by its id: the file is the task's.
-	task, isTask, err := uploadTaskRef(user, page)
+	task, isTask, err := wk.uploadTaskRef(user, page)
 	if err != nil {
 		return "", err
 	} else if isTask {
 		var ok bool
-		if owner, ok = taskUploadPlace(user, task); !ok {
+		if owner, ok = wk.taskUploadPlace(user, task); !ok {
 			return "", toolErr("No task with this id")
 		}
 	} else if !ours {
-		return "", toolErr("Nothing uploaded: " + notYours(strings.Trim(page, "/"), user))
+		return "", toolErr("Nothing uploaded: " + wk.notYours(strings.Trim(page, "/"), user))
 	}
 	if !args.Has("text") && !args.Has("content_base64") {
 		// No content: the file is on the assistant's disk, which sends it
 		// itself, with a ticket for this one upload.
 		via, _ := jsonobj.As[string](args[viaArg])
-		ticket := newUploadTicket(uploadTicket{user: user, via: via, name: name, page: page, task: task})
+		ticket := wk.newUploadTicket(uploadTicket{user: user, via: via, name: name, page: page, task: task})
 		return "Nothing uploaded yet. Send the file from a shell within " + itoa(int(ticketLifetime.Minutes())) + " minutes, PATH being where it is on disk:\n" +
 			"curl -H 'Authorization: Bearer " + ticket + "' -F file=@PATH " + base + "/api/upload\n" +
-			"This works once, for this file alone (at most " + formatSize(settings().uploadMax()) + "): it is saved as " + name +
+			"This works once, for this file alone (at most " + formatSize(wk.settings().uploadMax()) + "): it is saved as " + name +
 			" (a taken name gets a number; " + whoOpens(owner) + "), and the answer has the markdown that links it. " +
 			"Without a shell, call again with the file as text or content_base64 (at most " + formatSize(toolUploadMax) + ").", nil
 	}
@@ -106,11 +106,11 @@ func uploadFileTool(args jsonObj, base string, user asker) (string, error) {
 	if len(data) == 0 {
 		return "", toolErr("The file is empty")
 	}
-	if limit := min(int64(toolUploadMax), settings().uploadMax()); int64(len(data)) > limit {
+	if limit := min(int64(toolUploadMax), wk.settings().uploadMax()); int64(len(data)) > limit {
 		return "", toolErr("Too large to pass in a tool call: at most " + formatSize(limit) + ". " + ticketHint)
 	}
-	name = freeUploadName(owner, name)
-	if err := storeUpload(user, owner, name, bytes.NewReader(data), mcpMark(args)); err != nil {
+	name = wk.freeUploadName(owner, name)
+	if err := wk.storeUpload(user, owner, name, bytes.NewReader(data), mcpMark(args)); err != nil {
 		return "", err
 	}
 	return "Uploaded " + name + " (" + formatSize(int64(len(data))) + "; " + whoOpens(owner) + "). " +
@@ -156,15 +156,15 @@ const (
 	ticketsPerUser = 20
 )
 
-func newUploadTicket(t uploadTicket) string {
+func (wk *Wiki) newUploadTicket(t uploadTicket) string {
 	ticket := ticketPrefix + newToken()
-	t.expires = now().Add(ticketLifetime)
+	t.expires = wk.now().Add(ticketLifetime)
 	wk.uploadTickets.Lock()
 	defer wk.uploadTickets.Unlock()
 	held, oldest := 0, ""
 	for hash, old := range wk.uploadTickets.byHash {
 		switch {
-		case !now().Before(old.expires):
+		case !wk.now().Before(old.expires):
 			delete(wk.uploadTickets.byHash, hash)
 		case old.user.Name == t.user.Name:
 			held++
@@ -184,7 +184,7 @@ func newUploadTicket(t uploadTicket) string {
 // once: it is spent by being shown, whatever becomes of the upload. None
 // for any other route, for one that ran out, and for one whose user is no
 // more (removed or disabled since).
-func takeUploadTicket(r *http.Request) (uploadTicket, bool) {
+func (wk *Wiki) takeUploadTicket(r *http.Request) (uploadTicket, bool) {
 	given := bearerOf(r)
 	if r.Method != http.MethodPost || r.URL.Path != "/api/upload" || !strings.HasPrefix(given, ticketPrefix) {
 		return uploadTicket{}, false
@@ -194,7 +194,7 @@ func takeUploadTicket(r *http.Request) (uploadTicket, bool) {
 	hash := hashToken(given)
 	t, found := wk.uploadTickets.byHash[hash]
 	delete(wk.uploadTickets.byHash, hash)
-	if !found || !now().Before(t.expires) || !validGrantUser(settings(), t.user.Name) {
+	if !found || !wk.now().Before(t.expires) || !validGrantUser(wk.settings(), t.user.Name) {
 		return uploadTicket{}, false
 	}
 	return t, true
@@ -223,7 +223,7 @@ var shortTaskRefRE = regexp.MustCompile(`^[0-9a-f]{8}[0-9a-f-]{0,28}$`)
 // [[task:…]] reference or a /tasks?task=… link, when no page goes by the
 // name, resolved among the tasks user sees (none, or several, refused:
 // never a file for a task the assistant meant left with everyone's).
-func uploadTaskRef(user asker, page string) (id string, isTask bool, err error) {
+func (wk *Wiki) uploadTaskRef(user asker, page string) (id string, isTask bool, err error) {
 	ref := strings.ToLower(strings.TrimSpace(page))
 	if uuid4RE.MatchString(ref) {
 		return ref, true, nil
@@ -231,10 +231,10 @@ func uploadTaskRef(user asker, page string) (id string, isTask bool, err error) 
 	if !shortTaskRefRE.MatchString(ref) && !taskLinkRE.MatchString(ref) {
 		return "", false, nil
 	}
-	if p := safePath(strings.Trim(page, "/")); p != "" && exists(p) {
+	if p := wk.safePath(strings.Trim(page, "/")); p != "" && exists(p) {
 		return "", false, nil // a page by that name: the file is for it
 	}
-	t, err := findTask(ref, user)
+	t, err := wk.findTask(ref, user)
 	if err != nil {
 		return "", false, err
 	}
@@ -252,7 +252,7 @@ var (
 // "/_assets/My%20Deck.pdf", with or without the wiki's address before it),
 // for user: a shared upload, one of their own private ones, or one of a
 // group they are in. ok false: no such file, as for one that isn't theirs.
-func uploadFile(target string, user asker) (path, name string, ok bool) {
+func (wk *Wiki) uploadFile(target string, user asker) (path, name string, ok bool) {
 	if u, err := url.Parse(strings.TrimSpace(target)); err == nil {
 		target = u.Path // unescaped, without address, query and fragment
 	}
@@ -261,15 +261,15 @@ func uploadFile(target string, user asker) (path, name string, ok bool) {
 		owner, name = everyone(), m[1]
 	} else if m := privateUploadRE.FindStringSubmatch(target); m != nil {
 		// Its place as its path says it (the name as written: "Alice" is no one's folder here).
-		if p, ok := placeAt(m[1] + "/" + m[2]); ok && p.theirs(user) {
+		if p, ok := wk.placeAt(m[1] + "/" + m[2]); ok && p.theirs(wk, user) {
 			owner, name = p, m[3]
 		}
 	} else if m := taskUploadRE.FindStringSubmatch(target); m != nil {
-		if p := taskPlace(m[1]); p.sees(user) {
+		if p := taskPlace(m[1]); p.sees(wk, user) {
 			owner, name = p, m[2]
 		}
 	}
-	path, ok = uploadPath(owner, name)
+	path, ok = wk.uploadPath(owner, name)
 	if !ok {
 		return "", "", false
 	}
@@ -285,12 +285,12 @@ var toolImages = map[string]bool{"image/png": true, "image/jpeg": true, "image/g
 // readFileTool: an upload for the assistant: an image as an image, a text
 // file as its text; anything else (a PDF, an archive) is only named, with
 // the way to fetch it.
-func readFileTool(args jsonObj, base string, user asker) ([]toolContent, error) {
+func (wk *Wiki) readFileTool(args jsonObj, base string, user asker) ([]toolContent, error) {
 	target, err := strArg(args, "url", true)
 	if err != nil {
 		return nil, err
 	}
-	path, name, ok := uploadFile(target, user)
+	path, name, ok := wk.uploadFile(target, user)
 	if !ok {
 		// Not naming it: one that isn't the user's is no file, like one that isn't there.
 		return nil, toolErr("No such file: give a link's target as the page or task has it, e.g. '/_assets/photo.png'")
@@ -367,15 +367,15 @@ func byToken(r *http.Request) bool {
 // tokenRequest: r as its token's user, as /mcp takes the token (mcpEndpoint),
 // or as the asker its upload ticket was made for: a wrong one is 401 and
 // counts against the client like a wrong password. ok false: answered.
-func tokenRequest(w http.ResponseWriter, r *http.Request) (*http.Request, bool) {
+func (wk *Wiki) tokenRequest(w http.ResponseWriter, r *http.Request) (*http.Request, bool) {
 	user, via := asker{}, ""
 	ticket, ticketed := uploadTicket{}, false
-	ok, wait := wk.mcpThrottle.try(clientKey(r), "", func() (ok bool) {
-		if ticket, ticketed = takeUploadTicket(r); ticketed {
+	ok, wait := wk.mcpThrottle.try(wk, wk.clientKey(r), "", func() (ok bool) {
+		if ticket, ticketed = wk.takeUploadTicket(r); ticketed {
 			user, via = ticket.user, ticket.via
 			return true
 		}
-		user, via, ok = mcpAuthorized(r)
+		user, via, ok = wk.mcpAuthorized(r)
 		return ok
 	})
 	if wait > 0 {

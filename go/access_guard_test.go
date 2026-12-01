@@ -161,7 +161,11 @@ func TestAWriteIsAskedWithItsOwnPlace(t *testing.T) {
 		if sel, ok := call.Fun.(*ast.SelectorExpr); ok && s.of(sel, "place", "writes") {
 			return madeUp(sel.X)
 		}
-		return s.named(call.Fun, "mayWriteTasksAt") && slices.ContainsFunc(call.Args, madeUp)
+		fun := call.Fun
+		if sel, ok := fun.(*ast.SelectorExpr); ok {
+			fun = sel.Sel // wk.mayWriteTasksAt(…)
+		}
+		return s.named(fun, "mayWriteTasksAt") && slices.ContainsFunc(call.Args, madeUp)
 	})
 	holdTo(t, accessFile, found, today, "place.writes or mayWriteTasksAt asked with a place made up on the spot (everyone(), place{…})",
 		"Ask with the place that is written: placeOf(slug) for a page or a file, ownerPlace(owner) for a task, a list or a registry. "+
@@ -508,7 +512,7 @@ func readSource(t *testing.T) *source {
 	// Its errors are the other packages' names, which noImports doesn't have.
 	conf := types.Config{Importer: noImports{}, Error: func(error) {}}
 	s.pkg, _ = conf.Check("main", s.fset, files, s.info)
-	if s.pkg == nil || s.pkg.Scope().Lookup("placeOf") == nil || s.member("place", "kind") == nil || s.member("Settings", "memberOf") == nil {
+	if s.pkg == nil || s.function("placeOf") == nil || s.member("place", "kind") == nil || s.member("Settings", "memberOf") == nil {
 		t.Fatal("the package's names weren't resolved: the guards would pass whatever the source says")
 	}
 	for _, name := range slices.Concat(accessFile, accessCode) {
@@ -527,7 +531,20 @@ func (s *source) named(n ast.Node, names ...string) bool {
 		return false
 	}
 	obj := s.info.Uses[id]
-	return obj != nil && obj.Parent() == s.pkg.Scope()
+	return obj != nil && (obj.Parent() == s.pkg.Scope() || obj == s.function(id.Name))
+}
+
+// function: a function of the package by its name: one declared at its top,
+// or a method of Wiki, which is what a function that reaches a wiki's state
+// is (wiki.go). nil when there is none.
+func (s *source) function(name string) types.Object {
+	if obj, ok := s.pkg.Scope().Lookup(name).(*types.Func); ok {
+		return obj
+	}
+	if obj, ok := s.member("Wiki", name).(*types.Func); ok {
+		return obj
+	}
+	return nil
 }
 
 // of: n is x.name, with name one of names and what it selects typ's own
@@ -616,7 +633,10 @@ func declared(d ast.Decl) []declaration {
 	switch x := d.(type) {
 	case *ast.FuncDecl:
 		name := x.Name.Name
-		if x.Recv != nil && len(x.Recv.List) == 1 {
+		// A method of Wiki is a function that is handed its wiki: named as
+		// a function, so that a list's entry stays what it was when one
+		// becomes the other.
+		if x.Recv != nil && len(x.Recv.List) == 1 && receiver(x.Recv.List[0].Type) != "Wiki" {
 			name = receiver(x.Recv.List[0].Type) + "." + name
 		}
 		out = append(out, declaration{name, x})

@@ -100,7 +100,7 @@ func (e envMap) get(k string) string { return e[k] }
 
 func TestSendMail(t *testing.T) {
 	s := startSMTP(t, false)
-	if err := sendMail(wk, s.config("none"), "ann@example.org", "Grüße from Zonewiki", "Line one\nline two"); err != nil {
+	if err := wk.sendMail(s.config("none"), "ann@example.org", "Grüße from Zonewiki", "Line one\nline two"); err != nil {
 		t.Fatal(err)
 	}
 	s.mu.Lock()
@@ -122,7 +122,7 @@ func TestSendMail(t *testing.T) {
 
 func TestSendMailWantsSTARTTLS(t *testing.T) {
 	s := startSMTP(t, false)
-	err := sendMail(wk, s.config("starttls"), "ann@example.org", "x", "y")
+	err := wk.sendMail(s.config("starttls"), "ann@example.org", "x", "y")
 	if err == nil || !strings.Contains(err.Error(), "doesn't offer STARTTLS") {
 		t.Fatalf("%v", err)
 	}
@@ -142,7 +142,7 @@ func TestSendMailServerDown(t *testing.T) {
 		"ZONE_MAIL_FROM": "w@example.org"}.get)
 	defer func(d time.Duration) { mailDialTimeout = d }(mailDialTimeout)
 	mailDialTimeout = 2 * time.Second
-	if err := sendMail(wk, m, "a@example.org", "x", "y"); err == nil || !strings.Contains(err.Error(), addr) {
+	if err := wk.sendMail(m, "a@example.org", "x", "y"); err == nil || !strings.Contains(err.Error(), addr) {
 		t.Fatalf("%v", err)
 	}
 }
@@ -233,7 +233,7 @@ func TestSignupSettings(t *testing.T) {
 
 func TestHourlyCap(t *testing.T) {
 	c := newHourlyCap(2)
-	if !c.take("a") || !c.take("a") || c.take("a") || !c.take("b") {
+	if !c.take(wk, "a") || !c.take(wk, "a") || c.take(wk, "a") || !c.take(wk, "b") {
 		t.Error("cap")
 	}
 }

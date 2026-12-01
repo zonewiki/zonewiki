@@ -37,7 +37,7 @@ func TestSpoolMail(t *testing.T) {
 	testWiki(t, nil)
 	at := time.Date(2026, 11, 25, 19, 32, 48, 5, time.UTC)
 	set(t, &wk.clock, func() time.Time { return at })
-	if err := spoolMail(wk, "bob@example.org", "Two\r\nBcc: x@example.org lines", "Hello\r\nthere\n"); err != nil {
+	if err := wk.spoolMail("bob@example.org", "Two\r\nBcc: x@example.org lines", "Hello\r\nthere\n"); err != nil {
 		t.Fatal(err)
 	}
 	dir := filepath.Join(wk.cfg.Data, ".zone", "outbox")
@@ -56,11 +56,11 @@ func TestSpoolMail(t *testing.T) {
 	}
 	for i := 1; i < spoolMax; i++ {
 		at = at.Add(time.Second)
-		if err := spoolMail(wk, "bob@example.org", "s", "b"); err != nil {
+		if err := wk.spoolMail("bob@example.org", "s", "b"); err != nil {
 			t.Fatal(err)
 		}
 	}
-	err := spoolMail(wk, "carol@example.org", "One too many", "b")
+	err := wk.spoolMail("carol@example.org", "One too many", "b")
 	if err == nil || !strings.Contains(err.Error(), "holds 500 mails that nobody fetched: dropped the mail to carol@example.org (One too many)") {
 		t.Errorf("the 501st: %v", err)
 	}
@@ -80,37 +80,37 @@ func TestConfirmToken(t *testing.T) {
 	wk.sessionKey = []byte("a key for the test")
 	at := time.Date(2026, 11, 25, 12, 0, 0, 0, time.UTC)
 	set(t, &wk.clock, func() time.Time { return at })
-	token := confirmToken("bob", "bob@example.org", at.Add(confirmLifetime))
-	if !confirms(token, "bob", "bob@example.org") {
+	token := wk.confirmToken("bob", "bob@example.org", at.Add(confirmLifetime))
+	if !wk.confirms(token, "bob", "bob@example.org") {
 		t.Fatal("the link doesn't confirm")
 	}
 	for what, ok := range map[string]bool{
-		"another user":    confirms(token, "alice", "bob@example.org"),
-		"another address": confirms(token, "bob", "robert@example.org"),
-		"no address":      confirms(token, "bob", ""),
-		"cut short":       confirms(token[:len(token)-1], "bob", "bob@example.org"),
-		"no token":        confirms("", "bob", "bob@example.org"),
-		"a later end":     confirms("9"+token, "bob", "bob@example.org"),
+		"another user":    wk.confirms(token, "alice", "bob@example.org"),
+		"another address": wk.confirms(token, "bob", "robert@example.org"),
+		"no address":      wk.confirms(token, "bob", ""),
+		"cut short":       wk.confirms(token[:len(token)-1], "bob", "bob@example.org"),
+		"no token":        wk.confirms("", "bob", "bob@example.org"),
+		"a later end":     wk.confirms("9"+token, "bob", "bob@example.org"),
 	} {
 		if ok {
 			t.Errorf("%s confirms", what)
 		}
 	}
 	// A name and an address that run together differently make another link.
-	if confirms(confirmToken("bo", "b\nbob@example.org", at.Add(confirmLifetime)), "bo\nb", "bob@example.org") {
+	if wk.confirms(wk.confirmToken("bo", "b\nbob@example.org", at.Add(confirmLifetime)), "bo\nb", "bob@example.org") {
 		t.Error("the user and the address aren't told apart")
 	}
 	at = at.Add(confirmLifetime - time.Second)
-	if !confirms(token, "bob", "bob@example.org") {
+	if !wk.confirms(token, "bob", "bob@example.org") {
 		t.Error("the link ended before its day")
 	}
 	at = at.Add(time.Second)
-	if confirms(token, "bob", "bob@example.org") {
+	if wk.confirms(token, "bob", "bob@example.org") {
 		t.Error("the link works after its day")
 	}
 	wk.sessionKey = []byte("another key")
 	at = at.Add(-time.Hour)
-	if confirms(token, "bob", "bob@example.org") {
+	if wk.confirms(token, "bob", "bob@example.org") {
 		t.Error("a link signed with another key confirms")
 	}
 }
@@ -122,7 +122,7 @@ func TestCountConfirm(t *testing.T) {
 	set(t, &wk.clock, func() time.Time { return at })
 	count := func(name string) bool {
 		t.Helper()
-		ok, err := countConfirm(name)
+		ok, err := wk.countConfirm(name)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -158,7 +158,7 @@ func TestCountConfirm(t *testing.T) {
 		t.Error("the wiki sends no link an hour later")
 	}
 	// A broken file counts as none, and is written anew.
-	if err := os.WriteFile(confirmsPath(), []byte("{nonsense"), 0o600); err != nil {
+	if err := os.WriteFile(wk.confirmsPath(), []byte("{nonsense"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if !count("bob") {

@@ -20,8 +20,8 @@ func isLocalPath(u string) bool {
 		!strings.ContainsFunc(u, func(c rune) bool { return c < 0x20 || c == 0x7f || c == '\\' || unicode.IsSpace(c) })
 }
 
-func login(w http.ResponseWriter, r *http.Request) {
-	s := settings()
+func (wk *Wiki) login(w http.ResponseWriter, r *http.Request) {
+	s := wk.settings()
 	if !s.authOn() {
 		http.Redirect(w, r, "/", http.StatusFound)
 		return
@@ -31,9 +31,9 @@ func login(w http.ResponseWriter, r *http.Request) {
 		// Refused unchecked while the client must wait, even the right
 		// password: guessing doesn't go on in the meantime.
 		var named *User // the user the form names, whose password it has
-		ok, wait := wk.loginThrottle.try(clientKey(r), loginAccount(r), func() bool {
+		ok, wait := wk.loginThrottle.try(wk, wk.clientKey(r), wk.loginAccount(r), func() bool {
 			var right bool
-			named, right = checkLogin(r)
+			named, right = wk.checkLogin(r)
 			if !right {
 				named = nil
 			}
@@ -47,7 +47,7 @@ func login(w http.ResponseWriter, r *http.Request) {
 			if named != nil {
 				user = named.Name
 			}
-			setSession(w, r, user)
+			wk.setSession(w, r, user)
 			next := r.URL.Query().Get("next")
 			if !r.URL.Query().Has("next") || !isLocalPath(next) {
 				next = "/"
@@ -71,9 +71,9 @@ func login(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	page(w, newReq(r), status, "login.html", "Sign in", shell{noActions: true, badgeInForm: true}, &loginView{
+	wk.page(w, newReq(r), status, "login.html", "Sign in", shell{noActions: true, badgeInForm: true}, &loginView{
 		Error: errorText, NextURL: r.URL.Query().Get("next"), Username: r.PostFormValue("username"),
-		Signup: signupOn(s)})
+		Signup: wk.signupOn(s)})
 }
 
 // loginView: the login form (login.html); the shell says whether it asks
@@ -87,19 +87,19 @@ type loginView struct {
 // checkLogin: the user the login form names (nil without users, or for
 // a name that is none) and whether its password is right, theirs or the
 // wiki's (without users): one check whoever is named, disabled or not.
-func checkLogin(r *http.Request) (named *User, right bool) {
-	s := settings()
+func (wk *Wiki) checkLogin(r *http.Request) (named *User, right bool) {
+	s := wk.settings()
 	if s.Users == nil {
 		return nil, checkPassword(r.PostFormValue("password"), s.PasswordHash)
 	}
-	return authenticate(r.PostFormValue("username"), r.PostFormValue("password"))
+	return wk.authenticate(r.PostFormValue("username"), r.PostFormValue("password"))
 }
 
 // loginAccount: whose password the login form tries, for the throttle: the
 // user it names (with users), as a name is compared; "?" for what is no
 // user's name, so made-up ones count together; "" for the wiki's password.
-func loginAccount(r *http.Request) string {
-	if settings().Users == nil {
+func (wk *Wiki) loginAccount(r *http.Request) string {
+	if wk.settings().Users == nil {
 		return ""
 	}
 	name := strings.ToLower(strings.TrimSpace(r.PostFormValue("username")))
@@ -111,9 +111,9 @@ func loginAccount(r *http.Request) string {
 
 // logout ends the session, not only this browser's cookie of it: a copy
 // of the cookie taken before stops working too (signout.go).
-func logout(w http.ResponseWriter, r *http.Request) {
-	if s, ok := readSession(r); ok {
-		if err := signOut(s.ID); err != nil {
+func (wk *Wiki) logout(w http.ResponseWriter, r *http.Request) {
+	if s, ok := wk.readSession(r); ok {
+		if err := wk.signOut(s.ID); err != nil {
 			fmt.Fprintln(os.Stderr, "Zonewiki: signing out:", err)
 		}
 	}

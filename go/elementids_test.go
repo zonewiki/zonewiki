@@ -148,7 +148,7 @@ func TestZonewikisIDsAreNoHeadingsIDs(t *testing.T) {
 func TestHeadingsTakeNoneOfZonewikisIDs(t *testing.T) {
 	var toc []tocEntry
 	src := "# Modal\n## Search modal\n## Modal\n## Tasks app 2\n## User content modal\n### Mermaid\n## Modal window\n"
-	html := markdown(src, &Env{HeadingIDs: headingAsID, TOC: &toc}, false)
+	html := wk.markdown(src, &Env{HeadingIDs: headingAsID, TOC: &toc}, false)
 	expectIn(t, html, `<h1 id="user-content-modal">`, `<h2 id="user-content-search-modal">`,
 		`<h2 id="user-content-modal-1">`, `<h2 id="user-content-tasks-app-2">`,
 		`<h2 id="user-content-modal-2">`, `<h3 id="user-content-mermaid">`, `<h2 id="modal-window">`)
@@ -162,7 +162,7 @@ func TestHeadingsTakeNoneOfZonewikisIDs(t *testing.T) {
 		}
 	}
 	// A search preview's data-pid is the page's id.
-	expectIn(t, markdown("## Modal\n", &Env{HeadingIDs: headingPID}, false), `data-pid="user-content-modal"`)
+	expectIn(t, wk.markdown("## Modal\n", &Env{HeadingIDs: headingPID}, false), `data-pid="user-content-modal"`)
 	for id := range zonewikiIDSet {
 		if mdtext.HeadingID(id) != id {
 			t.Errorf("zonewikiIDs has %q, an id no heading could take", id)

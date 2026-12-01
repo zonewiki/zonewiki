@@ -26,7 +26,7 @@ func importWiki(t *testing.T) {
 		t.Fatal(err)
 	}
 	wk.cfg.GitEnabled = true
-	gitSetup()
+	wk.gitSetup()
 }
 
 // The files of a vault: a picture with CR LF and NUL in it, which must
@@ -51,7 +51,7 @@ func vaultPlan(folder string) *mdimport.Plan {
 
 func headSHA(t *testing.T) string {
 	t.Helper()
-	return strings.TrimSpace(runGit("rev-parse", "HEAD").Stdout)
+	return strings.TrimSpace(wk.runGit("rev-parse", "HEAD").Stdout)
 }
 
 func dataFile(t *testing.T, rel string) (string, bool) {
@@ -71,9 +71,9 @@ func TestImportOpIsOneCommitAndUndoesWhole(t *testing.T) {
 		t.Fatal(err) // an auto-save never committed
 	}
 	freshUsage(t)
-	before := usedBytes(false)
+	before := wk.usedBytes(false)
 
-	kept, err := importOp(asUser("alice"), "my-vault", vaultPlan("my-vault"), vaultFiles, "My Vault", " (test)")
+	kept, err := wk.importOp(asUser("alice"), "my-vault", vaultPlan("my-vault"), vaultFiles, "My Vault", " (test)")
 	if err != nil || kept != 1 {
 		t.Fatalf("kept %d, %v", kept, err)
 	}
@@ -82,7 +82,7 @@ func TestImportOpIsOneCommitAndUndoesWhole(t *testing.T) {
 	if msg != "Import 2 pages and 2 files from My Vault (test)" || !slices.Equal(files, want) {
 		t.Errorf("the commit: %q %v, want %v", msg, files, want)
 	}
-	if r := runGit("log", "-1", "--format=%s", "HEAD~1"); strings.TrimSpace(r.Stdout) != "Save index" {
+	if r := wk.runGit("log", "-1", "--format=%s", "HEAD~1"); strings.TrimSpace(r.Stdout) != "Save index" {
 		t.Errorf("text kept first: %q", r.Stdout)
 	}
 	home := "# Home\n\nWelcome.\n\n- [[garden]]\n- [[my-vault/index|My Vault]]\n"
@@ -94,7 +94,7 @@ func TestImportOpIsOneCommitAndUndoesWhole(t *testing.T) {
 			t.Errorf("%s: %q, want %q", rel, got, text)
 		}
 	}
-	if b, ok := gitBlob("HEAD", "_assets/pic.png"); !ok || string(b) != string(vaultFiles["My Vault/attachments/pic.png"].Data) {
+	if b, ok := wk.gitBlob("HEAD", "_assets/pic.png"); !ok || string(b) != string(vaultFiles["My Vault/attachments/pic.png"].Data) {
 		t.Errorf("the picture in git: %q", b)
 	}
 	var size int64
@@ -102,12 +102,12 @@ func TestImportOpIsOneCommitAndUndoesWhole(t *testing.T) {
 		size += int64(len(p.Text))
 	}
 	size += int64(len(vaultPlan("my-vault").Index.Text) + len(vaultFiles["My Vault/attachments/pic.png"].Data) + len("%PDF-1.4\n"))
-	if got := usedBytes(false); got != before+size {
+	if got := wk.usedBytes(false); got != before+size {
 		t.Errorf("usage %d, want %d", got, before+size)
 	}
 
 	// Undo: pages and files gone, the home as before the import.
-	u, err := undoChangesOp(asUser("alice"), []string{headSHA(t)}, "", nil)
+	u, err := wk.undoChangesOp(asUser("alice"), []string{headSHA(t)}, "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,7 +124,7 @@ func TestImportOpIsOneCommitAndUndoesWhole(t *testing.T) {
 	}
 
 	// And the undo undone: all back.
-	if _, err := undoChangesOp(asUser("alice"), []string{headSHA(t)}, "", nil); err != nil {
+	if _, err := wk.undoChangesOp(asUser("alice"), []string{headSHA(t)}, "", nil); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := dataFile(t, "_assets/pic.png"); got != string(vaultFiles["My Vault/attachments/pic.png"].Data) {
@@ -145,20 +145,20 @@ func TestImportOpIsOneCommitAndUndoesWhole(t *testing.T) {
 func TestImportOpIntoAPlace(t *testing.T) {
 	importWiki(t)
 	plan := vaultPlan("private/alice/vault")
-	if _, err := importOp(asUser("alice"), "private/alice/vault", plan, vaultFiles, "", ""); err != nil {
+	if _, err := wk.importOp(asUser("alice"), "private/alice/vault", plan, vaultFiles, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	msg, files := headCommit(t)
 	if msg != "Import 2 pages and 2 files from vault" || !slices.Contains(files, "private/alice/_assets/pic.png") || !slices.Contains(files, "private/alice/index.md") {
 		t.Errorf("the commit: %q %v", msg, files)
 	}
-	if r := runGit("log", "-1", "--format=%s", "HEAD~1"); strings.TrimSpace(r.Stdout) != "Create private/alice/index" {
+	if r := wk.runGit("log", "-1", "--format=%s", "HEAD~1"); strings.TrimSpace(r.Stdout) != "Create private/alice/index" {
 		t.Errorf("the home made first: %q", r.Stdout)
 	}
 	if got, _ := dataFile(t, "private/alice/index.md"); got != privateHomeText+"- [[private/alice/vault/index|vault]]\n" {
 		t.Errorf("the private home: %q", got)
 	}
-	if _, err := undoChangesOp(asUser("alice"), []string{headSHA(t)}, "", nil); err != nil {
+	if _, err := wk.undoChangesOp(asUser("alice"), []string{headSHA(t)}, "", nil); err != nil {
 		t.Errorf("the import's undo: %v", err)
 	}
 	if got, _ := dataFile(t, "private/alice/index.md"); got != privateHomeText {
@@ -167,7 +167,7 @@ func TestImportOpIntoAPlace(t *testing.T) {
 
 	plan = vaultPlan("groups/dev/notes")
 	plan.Files = nil
-	if _, err := importOp(asUser("alice"), "groups/dev/notes", plan, vaultFiles, "Notes", ""); err != nil {
+	if _, err := wk.importOp(asUser("alice"), "groups/dev/notes", plan, vaultFiles, "Notes", ""); err != nil {
 		t.Fatal(err)
 	}
 	if msg, _ := headCommit(t); msg != "Import 2 pages from Notes" {
@@ -185,11 +185,11 @@ func TestImportOpIsRefusedWhole(t *testing.T) {
 	importWiki(t)
 	commitPage(t, "taken/a.md", "bob", "Update taken/a")
 	writePageSaying(t, "_assets/pic.png", "an upload of bob's")
-	if err := gitCommit("bob", "Upload pic.png", filepath.Join(wk.cfg.Data, "_assets", "pic.png")); err != nil {
+	if err := wk.gitCommit("bob", "Upload pic.png", filepath.Join(wk.cfg.Data, "_assets", "pic.png")); err != nil {
 		t.Fatal(err)
 	}
 	head := headSHA(t)
-	status := runGit("status", "--porcelain", "--untracked-files=all").Stdout
+	status := wk.runGit("status", "--porcelain", "--untracked-files=all").Stdout
 	pic, _ := dataFile(t, "_assets/pic.png")
 
 	vault := func(f func(p *mdimport.Plan)) *mdimport.Plan {
@@ -201,11 +201,11 @@ func TestImportOpIsRefusedWhole(t *testing.T) {
 		return p
 	}
 	full := func(on bool) {
-		s := *settings()
+		s := *wk.settings()
 		s.StorageMax = 0
 		if on {
 			freshUsage(t)
-			s.StorageMax = usedBytes(true) + 20
+			s.StorageMax = wk.usedBytes(true) + 20
 		}
 		wk.current.Store(&s)
 	}
@@ -233,7 +233,7 @@ func TestImportOpIsRefusedWhole(t *testing.T) {
 		{"a page named twice", "alice", "fresh", vault(func(p *mdimport.Plan) { p.Pages[1].Slug = "fresh/garden" }), false, refusedInvalid},
 	} {
 		full(c.full)
-		_, err := importOp(asUser(c.user), c.folder, c.plan, vaultFiles, "", "")
+		_, err := wk.importOp(asUser(c.user), c.folder, c.plan, vaultFiles, "", "")
 		full(false)
 		if pe, ok := refusalOf(err); !ok || pe.kind != c.kind {
 			t.Errorf("%s: %v, want a refusal of kind %v", c.name, err, c.kind)
@@ -241,7 +241,7 @@ func TestImportOpIsRefusedWhole(t *testing.T) {
 		if now := headSHA(t); now != head {
 			t.Errorf("%s: committed", c.name)
 		}
-		if now := runGit("status", "--porcelain", "--untracked-files=all").Stdout; now != status {
+		if now := wk.runGit("status", "--porcelain", "--untracked-files=all").Stdout; now != status {
 			t.Errorf("%s: left %q", c.name, now)
 		}
 		if got, _ := dataFile(t, "_assets/pic.png"); got != pic {
@@ -257,7 +257,7 @@ func TestImportOpIsRefusedWhole(t *testing.T) {
 	// goes too (the group's home, made first as a visit makes it, stays).
 	p := vaultPlan("groups/dev/x")
 	p.Pages[1].Slug = "groups/dev/x/_y/notes"
-	if _, err := importOp(asUser("alice"), "groups/dev/x", p, vaultFiles, "", ""); err == nil {
+	if _, err := wk.importOp(asUser("alice"), "groups/dev/x", p, vaultFiles, "", ""); err == nil {
 		t.Error("a page in a hidden folder of a group's: imported")
 	}
 	if exists(filepath.Join(wk.cfg.Data, "groups", "dev", "_assets")) {
@@ -275,35 +275,35 @@ func TestImportOpIsRefusedWhole(t *testing.T) {
 func TestImportOptions(t *testing.T) {
 	importWiki(t)
 	writePageSaying(t, "private/alice/_assets/pic.png", "there")
-	if _, err := importOptions(asUser("alice"), "index"); err != nil {
+	if _, err := wk.importOptions(asUser("alice"), "index"); err != nil {
 		t.Errorf("a folder of the page index's name: %v", err) // a page, not a folder
 	}
 	// A folder holding only empty folders (an import undone) clashes with nothing.
 	if err := os.MkdirAll(filepath.Join(wk.cfg.Data, "undone/sub"), 0o777); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := importOptions(asUser("alice"), "undone"); err != nil {
+	if _, err := wk.importOptions(asUser("alice"), "undone"); err != nil {
 		t.Errorf("an empty folder: %v", err)
 	}
 	writePageSaying(t, "undone/sub/note", "x")
-	if _, err := importOptions(asUser("alice"), "undone"); err == nil {
+	if _, err := wk.importOptions(asUser("alice"), "undone"); err == nil {
 		t.Error("a folder with a page in it: no refusal")
 	}
 	for folder, kind := range map[string]refusal{
 		"private/bob/x": refusedNotFound, "_hidden/x": refusedInvalid, "a//b": refusedInvalid, "../x": refusedInvalid,
 		"private/alice": refusedInvalid, "private/alice/_assets": refusedInvalid,
 	} {
-		if _, err := importOptions(asUser("alice"), folder); err == nil {
+		if _, err := wk.importOptions(asUser("alice"), folder); err == nil {
 			t.Errorf("%s: no refusal", folder)
 		} else if pe, ok := refusalOf(err); !ok || pe.kind != kind {
 			t.Errorf("%s: %v, want %v", folder, err, kind)
 		}
 	}
-	if _, err := importOptions(asUser("vera"), "x"); err == nil {
+	if _, err := wk.importOptions(asUser("vera"), "x"); err == nil {
 		t.Error("a viewer's import: no refusal")
 	}
 
-	o, err := importOptions(asUser("alice"), "private/alice/vault")
+	o, err := wk.importOptions(asUser("alice"), "private/alice/vault")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -328,7 +328,7 @@ func TestImportOptions(t *testing.T) {
 	if got := o.FileURL("My Deck (v2).pdf"); got != "/private/alice/_assets/My%20Deck%20%28v2%29.pdf" {
 		t.Errorf("FileURL: %q", got)
 	}
-	shared, err := importOptions(asUser("bob"), "vault")
+	shared, err := wk.importOptions(asUser("bob"), "vault")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -94,7 +94,7 @@ type oauthLogBody struct {
 
 // oauthLog writes the OAuth log's line for each request oauthLogged names,
 // while oauth-log is on.
-func oauthLog(next http.Handler) http.Handler {
+func (wk *Wiki) oauthLog(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !oauthLogged(r) {
 			next.ServeHTTP(w, r)
@@ -102,13 +102,13 @@ func oauthLog(next http.Handler) http.Handler {
 		}
 		// A change to the file counts from this request on (checks would
 		// take it only after): a connect's first request matters most.
-		reloadSettings()
-		if !settings().OAuthLog {
+		wk.reloadSettings()
+		if !wk.settings().OAuthLog {
 			next.ServeHTTP(w, r)
 			return
 		}
 		start := time.Now()
-		line := &oauthLogLine{Time: now().UTC().Format("2006-01-02T15:04:05.000Z"), Method: r.Method,
+		line := &oauthLogLine{Time: wk.now().UTC().Format("2006-01-02T15:04:05.000Z"), Method: r.Method,
 			Path: logCut(r.URL.Path), Query: oauthLogValues(r.URL.Query()), Headers: oauthLogHeaders(r)}
 		line.Body = oauthLogBodyOf(r)
 		rec := &oauthLogWriter{ResponseWriter: w}

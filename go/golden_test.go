@@ -68,11 +68,11 @@ func TestGolden(t *testing.T) {
 		var text string
 		_ = json.Unmarshal(c["text"], &text)
 		slug := "folder/sub/page"
-		sections := pageSections(text)
+		sections := wk.pageSections(text)
 		check("split_sections", text, sections, c["split_sections"])
 		var ranges []any
 		for i := 0; i <= len(sections); i++ {
-			if s, e, ok := sectionRange(text, i); ok {
+			if s, e, ok := wk.sectionRange(text, i); ok {
 				ranges = append(ranges, []int{s, e})
 			} else {
 				ranges = append(ranges, nil)
@@ -81,7 +81,7 @@ func TestGolden(t *testing.T) {
 		check("section_char_range", text, ranges, c["section_char_range"])
 		// Whatever the text, each ✎ has its section.
 		_, shown := mdtext.ParseFrontmatter(mdtext.StripH1(text))
-		if n := strings.Count(markdown(shown, &Env{EditSlug: "p"}, false), `class="section-edit-btn"`); n != len(sections)-1 {
+		if n := strings.Count(wk.markdown(shown, &Env{EditSlug: "p"}, false), `class="section-edit-btn"`); n != len(sections)-1 {
 			t.Errorf("%d ✎ for %d sections: %q", n, len(sections)-1, text)
 		}
 		meta, body := mdtext.ParseFrontmatter(text)
@@ -128,9 +128,9 @@ func TestGolden(t *testing.T) {
 		sort.Strings(targets)
 		check("page_link_targets", text, targets, c["page_link_targets"])
 		check("md_link_misses", text, mdLinkMisses(text, slug, map[string]bool{"folder/a": true, "x": true}), c["md_link_misses"])
-		check("rewrite_page_links", text, rewritePageLinks(text, "folder/a", "other/b", slug, ""), c["rewrite_page_links"])
-		check("rewrite_to_section", text, rewritePageLinks(text, "x", "y", slug, "New Heading"), c["rewrite_to_section"])
-		check("rebase_links", text, rebaseLinks(text, slug, "moved/page", map[string]string{"folder/a": "z/a"}), c["rebase_links"])
+		check("rewrite_page_links", text, wk.rewritePageLinks(text, "folder/a", "other/b", slug, ""), c["rewrite_page_links"])
+		check("rewrite_to_section", text, wk.rewritePageLinks(text, "x", "y", slug, "New Heading"), c["rewrite_to_section"])
+		check("rebase_links", text, wk.rebaseLinks(text, slug, "moved/page", map[string]string{"folder/a": "z/a"}), c["rebase_links"])
 		check("add_frontmatter_tags", text, mdtext.AddFrontmatterTags(text, []string{"new", "A"}), c["add_frontmatter_tags"])
 		section, tags := mdtext.NoteAsSection(text, "Heading")
 		if tags == nil {
@@ -139,10 +139,10 @@ func TestGolden(t *testing.T) {
 		check("note_as_section", text, []any{section, tags}, c["note_as_section"])
 		check("promoted_slug", text, mdtext.PromotedSlug("Folder X", text, "2026-01-02"), c["promoted_slug"])
 		check("page_wikilink", text, mdtext.PageWikilink("s", text), c["page_wikilink"])
-		check("is_note", text, isQuicknote(text), c["is_note"])
+		check("is_note", text, wk.isQuicknote(text), c["is_note"])
 		check("clean_tags", text, taskmodel.CleanTags([]string{text, "#" + text}), c["clean_tags"])
 		check("clean_list", text, nilIfEmpty(cleanList(text)), c["clean_list"])
-		check("parse_date_word", text, nilIfEmpty(parseDateWord(text, day)), c["parse_date_word"])
+		check("parse_date_word", text, nilIfEmpty(wk.parseDateWord(text, day)), c["parse_date_word"])
 		params := [][]string{}
 		for _, m := range tasksRE.FindAllStringSubmatch(text, -1) {
 			p := parseTasksParams(embedArgs(m))

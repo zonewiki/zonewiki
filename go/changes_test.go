@@ -44,7 +44,7 @@ func TestAnAssistantsCommitIsToldByItsTrailer(t *testing.T) {
 	}
 	testWiki(t, nil)
 	wk.cfg.GitEnabled = true
-	gitSetup()
+	wk.gitSetup()
 	commit := func(rel, message string) {
 		t.Helper()
 		p := filepath.Join(wk.cfg.Data, filepath.FromSlash(rel))
@@ -53,7 +53,7 @@ func TestAnAssistantsCommitIsToldByItsTrailer(t *testing.T) {
 		if err := os.WriteFile(p, append(old, rel+": more\n"...), 0o666); err != nil {
 			t.Fatal(err)
 		}
-		if err := gitCommit("", message, p); err != nil {
+		if err := wk.gitCommit("", message, p); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -71,7 +71,7 @@ func TestAnAssistantsCommitIsToldByItsTrailer(t *testing.T) {
 		{"Update p", "MCP token", "", "", true},
 		{"Update notes (MCP)", "", "", "", false},
 	}
-	entries := gitLogAll("", nil, 4, nil, nil)
+	entries := wk.gitLogAll("", nil, 4, nil, nil)
 	if len(entries) != 4 {
 		t.Fatalf("%d commits", len(entries))
 	}
@@ -85,18 +85,18 @@ func TestAnAssistantsCommitIsToldByItsTrailer(t *testing.T) {
 		t.Errorf("the tasks named: %q, %q", entries[0].Tasks, entries[1].Tasks)
 	}
 	// A page's own log reads it the same way, and so does commitOf.
-	versions := gitLog(filepath.Join(wk.cfg.Data, "notes (MCP).md"), 0)
+	versions := wk.gitLog(filepath.Join(wk.cfg.Data, "notes (MCP).md"), 0)
 	if len(versions) != 1 || versions[0].ByAssistant() || versionLabel(versions[0], versions) != "Update notes (MCP)" {
 		t.Errorf("the page named so: %+v", versions)
 	}
-	versions = gitLog(filepath.Join(wk.cfg.Data, "p.md"), 0)
+	versions = wk.gitLog(filepath.Join(wk.cfg.Data, "p.md"), 0)
 	if len(versions) != 2 || !versions[1].ByAssistant() || versionLabel(versions[1], versions) != "Edited" {
 		t.Errorf("the token's edit: %+v", versions)
 	}
-	if _, what, ok := commitOf(entries[2].Sha); !ok || what != "Update p" {
+	if _, what, ok := wk.commitOf(entries[2].Sha); !ok || what != "Update p" {
 		t.Errorf("commitOf: %q %v", what, ok)
 	}
-	if _, what, ok := commitOf(entries[3].Sha); !ok || what != "Update notes (MCP)" {
+	if _, what, ok := wk.commitOf(entries[3].Sha); !ok || what != "Update notes (MCP)" {
 		t.Errorf("commitOf a person's: %q %v", what, ok)
 	}
 }

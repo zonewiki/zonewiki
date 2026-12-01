@@ -30,13 +30,13 @@ type tellGroup struct {
 // and can be told (mentionableOn), not user, and the groups user is in
 // with someone of those in them. Nothing for a page user doesn't see, in a
 // wiki without users, for a visitor.
-func tellables(user asker, slug string) (names []string, groups []tellGroup) {
-	names = mentionableOn(user, slug, false)
+func (wk *Wiki) tellables(user asker, slug string) (names []string, groups []tellGroup) {
+	names = wk.mentionableOn(user, slug, false)
 	if len(names) == 0 {
 		return nil, nil
 	}
-	s := settings()
-	for _, g := range groupsFor(user) {
+	s := wk.settings()
+	for _, g := range wk.groupsFor(user) {
 		var who []string
 		for _, name := range names {
 			if s.memberOf(name, g) {
@@ -65,8 +65,8 @@ func tellNote(note string) string {
 // once, on Updates and by mail for who turned that on. told: who was told,
 // A–Z. A name or group by can't tell about this page refuses all of it,
 // saying which.
-func tellPage(by asker, slug string, names, groups []string, note string) (told []string, err error) {
-	canNames, canGroups := tellables(by, slug)
+func (wk *Wiki) tellPage(by asker, slug string, names, groups []string, note string) (told []string, err error) {
+	canNames, canGroups := wk.tellables(by, slug)
 	if len(canNames) == 0 {
 		return nil, errors.New("There is nobody else who reads this page to tell.")
 	}
@@ -104,17 +104,17 @@ func tellPage(by asker, slug string, names, groups []string, note string) (told 
 	}
 	slices.Sort(told)
 	note = tellNote(note)
-	s := settings()
+	s := wk.settings()
 	for _, name := range told {
-		changeWatches(name, func(w *watched) bool {
+		wk.changeWatches(name, func(w *watched) bool {
 			if w.Mentions == nil {
 				w.Mentions = map[string]pageMention{}
 			}
-			w.Mentions[slug] = pageMention{At: now().Unix(), By: by.Name, Told: true, Note: note}
+			w.Mentions[slug] = pageMention{At: wk.now().Unix(), By: by.Name, Told: true, Note: note}
 			return true
 		})
-		if mails(wk, s, name, "mentioned") {
-			tellMail(s, name, by.Name, slug, note)
+		if wk.mails(s, name, "mentioned") {
+			wk.tellMail(s, name, by.Name, slug, note)
 		}
 	}
 	return told, nil
@@ -122,8 +122,8 @@ func tellPage(by asker, slug string, names, groups []string, note string) (told 
 
 // tellMail: the mail that by wants name to see the page slug, sent in the
 // background; a failure is logged.
-func tellMail(s *Settings, name, by, slug, note string) {
-	title, _ := shownTitle(slug)
+func (wk *Wiki) tellMail(s *Settings, name, by, slug, note string) {
+	title, _ := wk.shownTitle(slug)
 	if title == "" {
 		title = mdtext.SlugDisplayName(slug)
 	}
@@ -138,7 +138,7 @@ func tellMail(s *Settings, name, by, slug, note string) {
 	b.WriteString(mailFooter(s, "when someone mentions you or wants you to see a page"))
 	to, subject, body := s.Users[name].Email, by+" wants you to see: "+oneLine(title), b.String()
 	go func(wk *Wiki) {
-		if err := sendMail(wk, wk.cfg.Mail, to, subject, body); err != nil {
+		if err := wk.sendMail(wk.cfg.Mail, to, subject, body); err != nil {
 			logf("mail to %s about the page %s: %v", name, slug, err)
 		}
 	}(wk)
@@ -149,15 +149,15 @@ func tellMail(s *Settings, name, by, slug, note string) {
 // the page, which says who was told (told) or why nobody was (tell_error).
 // A page they don't see, or one that isn't there, is not found; in sharing
 // mode nobody is told.
-func tellRoute(w http.ResponseWriter, r *http.Request) {
+func (wk *Wiki) tellRoute(w http.ResponseWriter, r *http.Request) {
 	rq := newReq(r)
 	slug := r.PathValue("slug")
-	if p := safePath(slug); p == "" || !exists(p) || rq.sharing || !mayWatch(rq.who()) || !canSee(rq.who(), slug) || r.ParseForm() != nil {
+	if p := wk.safePath(slug); p == "" || !exists(p) || rq.sharing || !wk.mayWatch(rq.who()) || !wk.canSee(rq.who(), slug) || r.ParseForm() != nil {
 		http.NotFound(w, r)
 		return
 	}
 	q := url.Values{}
-	told, err := tellPage(rq.who(), slug, formNames(r.PostForm["user"]), formNames(r.PostForm["group"]), r.PostFormValue("note"))
+	told, err := wk.tellPage(rq.who(), slug, formNames(r.PostForm["user"]), formNames(r.PostForm["group"]), r.PostFormValue("note"))
 	if err != nil {
 		q.Set("tell_error", err.Error())
 	} else {
@@ -179,8 +179,8 @@ func formNames(values []string) []string {
 // tellTool: the MCP tool tell: the user tells others about a page. A tool
 // that writes, though nothing of the wiki (toolWritesOwn): a connection
 // that only reads tells nobody either.
-func tellTool(args jsonObj, base string, user asker) (string, error) {
-	if !mayWatch(user) {
+func (wk *Wiki) tellTool(args jsonObj, base string, user asker) (string, error) {
+	if !wk.mayWatch(user) {
 		return "", toolErr("This wiki has no users: there is nobody to tell.")
 	}
 	raw, err := strArg(args, "slug", true)
@@ -199,11 +199,11 @@ func tellTool(args jsonObj, base string, user asker) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	slug := mcpPageSlug(strings.TrimSpace(raw), user)
+	slug := wk.mcpPageSlug(strings.TrimSpace(raw), user)
 	if slug == "" {
 		return "", toolErr("No page " + strconv.Quote(raw) + ". Use list_pages to find its slug.")
 	}
-	told, err := tellPage(user, slug, names, groups, note)
+	told, err := wk.tellPage(user, slug, names, groups, note)
 	if err != nil {
 		return "", toolErr(err.Error())
 	}

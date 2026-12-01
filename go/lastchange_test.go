@@ -21,7 +21,7 @@ func lastCommitsWiki(t *testing.T, users bool) {
 	}
 	configWiki(t, text)
 	wk.cfg.GitEnabled = true
-	gitSetup()
+	wk.gitSetup()
 }
 
 // writePageSaying writes a page whose text is what (each change another).
@@ -41,7 +41,7 @@ func writePageSaying(t *testing.T, rel, what string) string {
 func commitPage(t *testing.T, rel, user, msg string) string {
 	t.Helper()
 	path := writePageSaying(t, rel, msg)
-	if err := gitCommit(user, msg, path); err != nil {
+	if err := wk.gitCommit(user, msg, path); err != nil {
 		t.Fatal(err)
 	}
 	return path
@@ -51,10 +51,10 @@ func commitPage(t *testing.T, rel, user, msg string) string {
 func byHand(t *testing.T, rel, author string) {
 	t.Helper()
 	writePageSaying(t, rel, "by hand, "+author)
-	if r := runGit("add", "--", rel); r.Code != 0 {
+	if r := wk.runGit("add", "--", rel); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
-	if r := runGit("commit", "-q", "--author", author+" <"+author+"@example.com>", "-m", "by hand", "--", rel); r.Code != 0 {
+	if r := wk.runGit("commit", "-q", "--author", author+" <"+author+"@example.com>", "-m", "by hand", "--", rel); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
 }
@@ -62,7 +62,7 @@ func byHand(t *testing.T, rel, author string) {
 // whoFor: who changed each page last, as whoChanged tells user.
 func whoFor(t *testing.T, user asker, slugs ...string) map[string]string {
 	t.Helper()
-	by := whoChanged(&Req{user: user})
+	by := wk.whoChanged(&Req{user: user})
 	if by == nil {
 		t.Fatal("not known")
 	}
@@ -137,7 +137,7 @@ func TestWhoChangedWithoutUsers(t *testing.T) {
 func TestLastCommitsFollowTheRepository(t *testing.T) {
 	lastCommitsWiki(t, true)
 	a, b := writePageSaying(t, "a.md", "a"), writePageSaying(t, "b.md", "b")
-	if err := gitCommit("bob", "Make a and b", a, b); err != nil {
+	if err := wk.gitCommit("bob", "Make a and b", a, b); err != nil {
 		t.Fatal(err)
 	}
 	for i := range 20 {
@@ -148,7 +148,7 @@ func TestLastCommitsFollowTheRepository(t *testing.T) {
 	if err := os.Remove(filepath.Join(wk.cfg.Data, "other.md")); err != nil {
 		t.Fatal(err)
 	}
-	if err := gitCommit("bob", "Delete other", filepath.Join(wk.cfg.Data, "other.md")); err != nil {
+	if err := wk.gitCommit("bob", "Delete other", filepath.Join(wk.cfg.Data, "other.md")); err != nil {
 		t.Fatal(err)
 	}
 	before, scanned := wk.lastCommitGits.Load(), wk.scannedCommits.Load()
@@ -162,7 +162,7 @@ func TestLastCommitsFollowTheRepository(t *testing.T) {
 	}
 	asked := func() int64 {
 		before := wk.lastCommitGits.Load()
-		if whoChanged(&Req{user: alice}) == nil {
+		if wk.whoChanged(&Req{user: alice}) == nil {
 			t.Fatal("not known")
 		}
 		return wk.lastCommitGits.Load() - before
@@ -176,7 +176,7 @@ func TestLastCommitsFollowTheRepository(t *testing.T) {
 	if err := os.Remove(b); err != nil {
 		t.Fatal(err)
 	}
-	if err := gitCommit("bob", "Delete b", b); err != nil {
+	if err := wk.gitCommit("bob", "Delete b", b); err != nil {
 		t.Fatal(err)
 	}
 	writeTestPage(t, "b.md") // there again, never committed
@@ -192,7 +192,7 @@ func TestLastCommitsFollowTheRepository(t *testing.T) {
 	// Back three commits (to bob's assistant's change of a): c is not in
 	// git any more, b is alice's again (its file as old as her commit: a
 	// checkout makes it newer, and then whose it is isn't said).
-	if r := runGit("reset", "-q", "--hard", "HEAD~3"); r.Code != 0 {
+	if r := wk.runGit("reset", "-q", "--hard", "HEAD~3"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
 	past := time.Now().Add(-time.Hour)

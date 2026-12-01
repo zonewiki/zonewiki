@@ -146,14 +146,14 @@ func plural(n int, word string) string {
 // mcpPageSlug: the existing page a slug-ish string names (a slug,
 // "/page/<slug>", a full URL, "<slug>.md", or the page's name, "Git
 // Remote"); "" when none, or when user may not see it.
-func mcpPageSlug(raw string, user asker) string {
+func (wk *Wiki) mcpPageSlug(raw string, user asker) string {
 	raw = strings.TrimSuffix(strings.Trim(slugInput(raw), "/"), ".md")
 	for _, slug := range []string{raw, mdtext.ToSlug(raw)} {
 		if slug == "" {
 			continue
 		}
-		if p := safePath(slug); p != "" {
-			if st, err := os.Stat(p); err == nil && st.Mode().IsRegular() && canSee(user, slug) {
+		if p := wk.safePath(slug); p != "" {
+			if st, err := os.Stat(p); err == nil && st.Mode().IsRegular() && wk.canSee(user, slug) {
 				return slug
 			}
 		}
@@ -175,15 +175,15 @@ func slugInput(raw string) string {
 // hostFile: a page's file as the host sees it, so a client on the host can
 // open or edit it: the host's wiki folder (ZONE_HOST_DATA) plus the slug,
 // which is the file's path relative to the wiki.
-func hostFile(slug string) string {
+func (wk *Wiki) hostFile(slug string) string {
 	if wk.cfg.HostData == "" {
 		return filepath.Join(resolvePath(wk.cfg.Data), filepath.FromSlash(slug+".md"))
 	}
 	return wk.cfg.HostData + "/" + slug + ".md" // the host's path, as it was given
 }
 
-func pageInfo(slug, base string) string {
-	return "url: " + base + pathURL("page", slug) + "\nfile: " + hostFile(slug) + pageSeenBy(slug)
+func (wk *Wiki) pageInfo(slug, base string) string {
+	return "url: " + base + pathURL("page", slug) + "\nfile: " + wk.hostFile(slug) + wk.pageSeenBy(slug)
 }
 
 // readPageText: a page's text, undecodable bytes as U+FFFD.
@@ -192,28 +192,28 @@ func readPageText(path string) (string, error) {
 	return strings.ToValidUTF8(text, "�"), err
 }
 
-func existingPage(args jsonObj, name string, user asker) (string, string, error) {
+func (wk *Wiki) existingPage(args jsonObj, name string, user asker) (string, string, error) {
 	raw, err := strArg(args, name, true)
 	if err != nil {
 		return "", "", err
 	}
-	slug := mcpPageSlug(raw, user)
+	slug := wk.mcpPageSlug(raw, user)
 	if slug == "" {
 		return "", "", toolErr("No page " + strconv.Quote(raw) + ". Use search_wiki or list_pages to find its slug.")
 	}
-	return slug, safePath(slug), nil
+	return slug, wk.safePath(slug), nil
 }
 
 // pageName: the slug a page of a name or slug has ("Tickets/BUG 1234" →
 // "tickets/bug-1234"), whether or not it is there; refused when it would be
 // outside the wiki or in a folder Zonewiki skips (_assets, _tasks, .git …).
-func pageName(raw string) (string, error) {
+func (wk *Wiki) pageName(raw string) (string, error) {
 	raw = strings.TrimSuffix(strings.Trim(slugInput(raw), "/"), ".md")
 	slug := mdtext.ToSlug(raw)
 	if slug == "" || slices.Contains(strings.Split(slug, "/"), "") {
 		return "", toolErr(strconv.Quote(raw) + " is not a usable page name")
 	}
-	if safePath(slug) == "" {
+	if wk.safePath(slug) == "" {
 		if why := nameRefused(slug); why != "" {
 			return "", toolErr(why)
 		}
@@ -225,16 +225,16 @@ func pageName(raw string) (string, error) {
 // newSlug: the slug a new page gets from a name or slug (pageName), also
 // refused where user may not write: in private/ outside their own folder,
 // a guide for anyone but an admin, anything for a viewer.
-func newSlug(raw string, user asker) (string, error) {
-	slug, err := pageName(raw)
+func (wk *Wiki) newSlug(raw string, user asker) (string, error) {
+	slug, err := wk.pageName(raw)
 	if err != nil {
 		return "", err
 	}
-	if readOnly(user, slug) {
-		return "", toolErr(readOnlyWhy(user, slug))
+	if wk.readOnly(user, slug) {
+		return "", toolErr(wk.readOnlyWhy(user, slug))
 	}
-	if !canWrite(user, slug) {
-		return "", toolErr(notYours(slug, user))
+	if !wk.canWrite(user, slug) {
+		return "", toolErr(wk.notYours(slug, user))
 	}
 	return slug, nil
 }
@@ -243,7 +243,7 @@ func newSlug(raw string, user asker) (string, error) {
 // page: the [[wikilinks]] (as rendering decides it: the name as a slug,
 // else slugified) and the markdown links (mdLinkMisses). Each link as
 // written → the name or slug it was meant for, to suggest a near match.
-func missingLinks(content string, slugs map[string]bool, slug string, user asker) map[string]string {
+func (wk *Wiki) missingLinks(content string, slugs map[string]bool, slug string, user asker) map[string]string {
 	masked, _ := mdtext.MaskCode(content)
 	masked = taskRefRE.ReplaceAllString(tasksRE.ReplaceAllString(masked, ""), "")
 	missing := map[string]string{}
@@ -259,7 +259,7 @@ func missingLinks(content string, slugs map[string]bool, slug string, user asker
 	// A link into a private folder that isn't user's is never reported, whether
 	// or not the page is there: "no such page" would tell which ones exist.
 	for k, v := range missing {
-		if !canSee(user, mdtext.ToSlug(v)) {
+		if !wk.canSee(user, mdtext.ToSlug(v)) {
 			delete(missing, k)
 		}
 	}
@@ -267,10 +267,10 @@ func missingLinks(content string, slugs map[string]bool, slug string, user asker
 }
 
 // newMissing: the links of missingLinks in new that old didn't have, A–Z.
-func newMissing(slug, old, new string, user asker, slugs map[string]bool) []string {
-	before := missingLinks(old, slugs, slug, user)
+func (wk *Wiki) newMissing(slug, old, new string, user asker, slugs map[string]bool) []string {
+	before := wk.missingLinks(old, slugs, slug, user)
 	var added []string
-	for k := range missingLinks(new, slugs, slug, user) {
+	for k := range wk.missingLinks(new, slugs, slug, user) {
 		if _, ok := before[k]; !ok {
 			added = append(added, k)
 		}
@@ -281,8 +281,8 @@ func newMissing(slug, old, new string, user asker, slugs map[string]bool) []stri
 
 // linkWarning: a note on the links a write added that lead nowhere, so the
 // model can fix a typo or create the page.
-func linkWarning(slug, old, new string, user asker) string {
-	added := newMissing(slug, old, new, user, slugSet())
+func (wk *Wiki) linkWarning(slug, old, new string, user asker) string {
+	added := wk.newMissing(slug, old, new, user, wk.slugSet())
 	if len(added) == 0 {
 		return ""
 	}
@@ -299,11 +299,11 @@ func lastPart(slug string) string { return slug[strings.LastIndex(slug, "/")+1:]
 
 // pageOrNewSlug: the existing page raw names, else the slug a new page of
 // that name would get (a deleted page's, say), for a tool that writes it.
-func pageOrNewSlug(raw string, user asker) (string, error) {
-	if slug := mcpPageSlug(raw, user); slug != "" {
+func (wk *Wiki) pageOrNewSlug(raw string, user asker) (string, error) {
+	if slug := wk.mcpPageSlug(raw, user); slug != "" {
 		return slug, nil
 	}
-	return newSlug(raw, user)
+	return wk.newSlug(raw, user)
 }
 
 // pageOrSeenSlug: pageOrNewSlug for a tool that only reads (a deleted
@@ -311,13 +311,13 @@ func pageOrNewSlug(raw string, user asker) (string, error) {
 // see, not one they may write, so a viewer or a connection that only reads
 // asks too. One they may not see is refused as newSlug refuses it, saying
 // nothing of whether it is there.
-func pageOrSeenSlug(raw string, user asker) (string, error) {
-	if slug := mcpPageSlug(raw, user); slug != "" {
+func (wk *Wiki) pageOrSeenSlug(raw string, user asker) (string, error) {
+	if slug := wk.mcpPageSlug(raw, user); slug != "" {
 		return slug, nil
 	}
-	slug, err := pageName(raw)
-	if err == nil && !canSee(user, slug) {
-		return "", toolErr(notYours(slug, user))
+	slug, err := wk.pageName(raw)
+	if err == nil && !wk.canSee(user, slug) {
+		return "", toolErr(wk.notYours(slug, user))
 	}
 	return slug, err
 }
@@ -325,9 +325,9 @@ func pageOrSeenSlug(raw string, user asker) (string, error) {
 // notYours: the refusal of a page in private/ that isn't in user's own
 // folder, or in groups/ and in no folder of a group they are in (which
 // says nothing of whether it exists).
-func notYours(slug string, user asker) string {
-	if inGroupsFolder(strings.ToLower(path.Clean(slug))) && settings().Users != nil {
-		if in := groupPlaces(user); len(in) > 0 {
+func (wk *Wiki) notYours(slug string, user asker) string {
+	if inGroupsFolder(strings.ToLower(path.Clean(slug))) && wk.settings().Users != nil {
+		if in := wk.groupPlaces(user); len(in) > 0 {
 			folders := make([]string, len(in))
 			for i, p := range in {
 				folders[i] = p.folder()
@@ -337,10 +337,10 @@ func notYours(slug string, user asker) string {
 		}
 		return strconv.Quote(slug) + ": " + groupsFolder() + "/ holds the groups' folders, which only a group's members see, and you are in no group"
 	}
-	if lacksPrivate(user) {
+	if wk.lacksPrivate(user) {
 		return strconv.Quote(slug) + ": " + usersFolder() + "/ holds the users' private folders, and this connection wasn't given yours"
 	}
-	if own := privateFolder(user); own != "" {
+	if own := wk.privateFolder(user); own != "" {
 		return strconv.Quote(slug) + ": of " + usersFolder() + "/, only your own folder " + own + "/ is yours to read or write"
 	}
 	return strconv.Quote(slug) + ": " + usersFolder() + "/ holds the users' private folders, which only their users see"
@@ -349,7 +349,7 @@ func notYours(slug string, user asker) string {
 // similarPages: existing pages whose title or file name is close to a new
 // page's, so the model notices it may be extending a page rather than
 // starting one.
-func similarPages(slug, title string, user asker) []PageRef {
+func (wk *Wiki) similarPages(slug, title string, user asker) []PageRef {
 	norm := func(names ...string) []string {
 		var out []string
 		for _, n := range names {
@@ -361,11 +361,11 @@ func similarPages(slug, title string, user asker) []PageRef {
 	}
 	want := norm(title, lastPart(slug))
 	var found []PageRef
-	for _, p := range visiblePages(user) {
+	for _, p := range wk.visiblePages(user) {
 		if p.Slug == slug {
 			continue
 		}
-		otherTitle, _ := pageMeta(p.Path, p.Slug)
+		otherTitle, _ := wk.pageMeta(p.Path, p.Slug)
 		close := false
 		for _, b := range norm(otherTitle, lastPart(p.Slug)) {
 			similar := textsearch.SimilarTo(b)
@@ -430,7 +430,7 @@ func commitMsg(action string, args jsonObj) (string, error) {
 // text compared without markup and case), from the heading to before the
 // next heading of the same or a higher level, subsections included. The
 // lines are a whole text, split with their line breaks (mdtext.SplitLines).
-func sectionLines(lines []string, heading string) (int, int, bool) {
+func (wk *Wiki) sectionLines(lines []string, heading string) (int, int, bool) {
 	want := strings.ToLower(mdtext.PlainHeading(strings.TrimSpace(strings.TrimLeft(heading, "#"))))
 	lineAt := func(offset int) int {
 		for i, l := range lines {
@@ -440,7 +440,7 @@ func sectionLines(lines []string, heading string) (int, int, bool) {
 		}
 		return len(lines)
 	}
-	headings := pageHeadings(strings.Join(lines, ""))
+	headings := wk.pageHeadings(strings.Join(lines, ""))
 	for i, h := range headings {
 		if strings.ToLower(mdtext.PlainHeading(h.text)) != want {
 			continue
@@ -457,9 +457,9 @@ func sectionLines(lines []string, heading string) (int, int, bool) {
 
 // noHeading: the error for a heading the page doesn't have, naming those
 // it has.
-func noHeading(slug, content, heading string) string {
+func (wk *Wiki) noHeading(slug, content, heading string) string {
 	var names []string
-	for _, h := range pageHeadings(content) {
+	for _, h := range wk.pageHeadings(content) {
 		names = append(names, strconv.Quote(h.text))
 	}
 	list := strings.Join(names, ", ")

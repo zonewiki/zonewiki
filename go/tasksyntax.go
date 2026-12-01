@@ -398,18 +398,18 @@ func tagParamMatches(t *Task, raw string) bool {
 // who doesn't see it (a group's list, of a group they left, or that the
 // list moved to since). The name stays on the task: back in the group, it is
 // theirs as before; until then it counts as no one's.
-func assigneeGone(t *Task) bool {
-	return t.Assignee != "" && (!settings().assignable(t.Assignee) || !ownerPlace(t.Owner).sees(asUser(t.Assignee)))
+func (wk *Wiki) assigneeGone(t *Task) bool {
+	return t.Assignee != "" && (!wk.settings().assignable(t.Assignee) || !wk.ownerPlace(t.Owner).sees(wk, asUser(t.Assignee)))
 }
 
 // assigneeIs: t's assignee is what word names, for user: a user's name,
 // "me" (user) or "none": no one, or someone who can no longer be given
 // tasks (TasksCore.assigneeIs). A private task has no assignee and is its
 // user's own: it is "me" to them, and not "none".
-func assigneeIs(t *Task, word string, user asker) bool {
+func (wk *Wiki) assigneeIs(t *Task, word string, user asker) bool {
 	switch word {
 	case "none":
-		return !t.Private() && (t.Assignee == "" || assigneeGone(t))
+		return !t.Private() && (t.Assignee == "" || wk.assigneeGone(t))
 	case "me":
 		return user.Name != "" && (t.Assignee == user.Name || t.Owner == taskmodel.UserOwner(user.Name))
 	}
@@ -419,15 +419,15 @@ func assigneeIs(t *Task, word string, user asker) bool {
 // assigneeParamMatches: a task passes an embed's assignee= for user, read
 // as tag= is (tagParamMatches): `a|b` either's, else each word must hold,
 // `-a` not theirs. Without users every task passes.
-func assigneeParamMatches(t *Task, raw string, user asker) bool {
+func (wk *Wiki) assigneeParamMatches(t *Task, raw string, user asker) bool {
 	raw = strings.ToLower(strings.TrimSpace(raw))
-	if raw == "" || settings().Users == nil {
+	if raw == "" || wk.settings().Users == nil {
 		return true
 	}
 	word := func(x string) string { return strings.TrimPrefix(strings.TrimSpace(x), "@") }
 	if strings.Contains(raw, "|") {
 		for _, x := range strings.Split(raw, "|") {
-			if word(x) != "" && assigneeIs(t, word(x), user) {
+			if word(x) != "" && wk.assigneeIs(t, word(x), user) {
 				return true
 			}
 		}
@@ -436,10 +436,10 @@ func assigneeParamMatches(t *Task, raw string, user asker) bool {
 	for _, x := range strings.Split(raw, ",") {
 		x = strings.TrimSpace(x)
 		if strings.HasPrefix(x, "-") {
-			if assigneeIs(t, word(x[1:]), user) {
+			if wk.assigneeIs(t, word(x[1:]), user) {
 				return false
 			}
-		} else if word(x) != "" && !assigneeIs(t, word(x), user) {
+		} else if word(x) != "" && !wk.assigneeIs(t, word(x), user) {
 			return false
 		}
 	}
@@ -474,7 +474,7 @@ var weekdays = []string{"monday", "tuesday", "wednesday", "thursday", "friday", 
 // parseDateWord: a date as quick-add reads one (TasksCore.parseDateWord),
 // YYYY-MM-DD, "" when it isn't one: today · tomorrow/tmrw · mon…sun (the
 // next one, never today) · +3 / +3d / +2w · 2026-10-03.
-func parseDateWord(word string, today time.Time) string {
+func (wk *Wiki) parseDateWord(word string, today time.Time) string {
 	w := strings.ToLower(strings.TrimSpace(word))
 	switch w {
 	case "today":
@@ -490,7 +490,7 @@ func parseDateWord(word string, today time.Time) string {
 		return isoDay(today.AddDate(0, 0, n))
 	}
 	if isoDateRE.MatchString(w) {
-		if d, ok := parseDay(w); ok {
+		if d, ok := wk.parseDay(w); ok {
 			return isoDay(d)
 		}
 		return ""
@@ -509,15 +509,15 @@ func parseDateWord(word string, today time.Time) string {
 func isoDay(t time.Time) string { return t.Format("2006-01-02") }
 
 // parseDay reads YYYY-MM-DD (ASCII digits, a real day).
-func parseDay(s string) (time.Time, bool) {
-	t, err := time.ParseInLocation("2006-01-02", s, zone())
+func (wk *Wiki) parseDay(s string) (time.Time, bool) {
+	t, err := time.ParseInLocation("2006-01-02", s, wk.zone())
 	return t, err == nil
 }
 
 // today is the wiki's date (zone).
-func today() time.Time {
-	n := now().In(zone())
-	return time.Date(n.Year(), n.Month(), n.Day(), 0, 0, 0, 0, zone())
+func (wk *Wiki) today() time.Time {
+	n := wk.now().In(wk.zone())
+	return time.Date(n.Year(), n.Month(), n.Day(), 0, 0, 0, 0, wk.zone())
 }
 
 // shortIDLen: [[task:…]] names a task by this many characters of its id.
@@ -556,8 +556,8 @@ type taskFilter struct {
 // parseTaskFilter: the filter the words of q make: #tag (#a|b either),
 // -#tag, list:name, -list:name, !high and !low, is:updated, is:following, with users
 // @name and from:name (and their -), the rest text.
-func parseTaskFilter(q string) taskFilter {
-	users := settings().Users != nil
+func (wk *Wiki) parseTaskFilter(q string) taskFilter {
+	users := wk.settings().Users != nil
 	var f taskFilter
 	var text []string
 	parts := func(w, sigil string) []string {
@@ -631,14 +631,14 @@ func parseTaskFilter(q string) taskFilter {
 
 // matches: the task passes the filter, for user (TasksCore.matchesFilter).
 // t is only read.
-func (f taskFilter) matches(t *Task, user asker) bool {
+func (f taskFilter) matches(wk *Wiki, t *Task, user asker) bool {
 	if f.importance != "" && t.Importance != f.importance {
 		return false
 	}
-	if f.updated && newsFor(wk, t, user).Kind == "" {
+	if f.updated && wk.newsFor(t, user).Kind == "" {
 		return false
 	}
-	if f.following && !slices.Contains(t.Followers, user.Name) && listSince(wk, t, user.Name) == "" {
+	if f.following && !slices.Contains(t.Followers, user.Name) && wk.listSince(t, user.Name) == "" {
 		return false
 	}
 	if f.text != "" && !strings.Contains(strings.ToLower(t.Title), f.text) && !strings.Contains(strings.ToLower(t.Description), f.text) {
@@ -651,7 +651,7 @@ func (f taskFilter) matches(t *Task, user asker) bool {
 		}
 	}
 	any := func(group []string, is func(string) bool) bool { return slices.ContainsFunc(group, is) }
-	assignee := func(w string) bool { return assigneeIs(t, w, user) }
+	assignee := func(w string) bool { return wk.assigneeIs(t, w, user) }
 	if any(f.excludeAssignees, assignee) {
 		return false
 	}

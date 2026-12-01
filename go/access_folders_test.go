@@ -55,7 +55,7 @@ func TestANoteIsInTheUsersFolderAsSpelled(t *testing.T) {
 		"private/alice/x/2026-03-01_10-00-00_idea": false,
 		"notes/2026-03-01_10-00-00_idea":           false,
 	} {
-		if got := isQuicknote(slug); got != want {
+		if got := wk.isQuicknote(slug); got != want {
 			t.Errorf("%s: %v", slug, got)
 		}
 	}
@@ -107,7 +107,7 @@ func TestTheTaskStoreKeepsEachOwnerWhereItDid(t *testing.T) {
 		if users {
 			withGroups(t, nil, "alice:dev", "bob")
 		} else {
-			settings().Users = nil
+			wk.settings().Users = nil
 		}
 		for _, owner := range owners {
 			if got, want := wk.taskFiles.Dir(taskmodel.ParseOwner(owner)), wasDir(owner); got != want {
@@ -127,28 +127,28 @@ func TestTheTaskStoreKeepsEachOwnerWhereItDid(t *testing.T) {
 func TestTheKeptFoldersInWords(t *testing.T) {
 	configWiki(t, "[user alice]\npassword = "+hashPassword("alice-pw")+"\ngroups = dev, ops\n"+
 		"[user bob]\npassword = "+hashPassword("bob-pw")+"\n[user carol]\npassword = "+hashPassword("carol-pw")+"\ngroups = ops\n")
-	note, _, _ := strings.Cut(groupsNote(asUser("alice")), " the people")
+	note, _, _ := strings.Cut(wk.groupsNote(asUser("alice")), " the people")
 	for _, c := range []struct{ got, want string }{
 		{groupTakenMsg("dev"), "The name dev is taken (by a group, a folder in groups/ or a task list that is for it, now or before). Choose another."},
-		{groupsDone(asUser("alice"), "renamed", "dev", ""), "The group is called dev now. Its people see its pages and its lists as before: " +
+		{wk.groupsDone(asUser("alice"), "renamed", "dev", ""), "The group is called dev now. Its people see its pages and its lists as before: " +
 			"what was for it is for @dev (its folder is groups/dev/)."},
-		{notYours("groups/x/y", asUser("alice")), `"groups/x/y": of groups/, only the folders of the groups you are in are yours to read or write (groups/dev/, groups/ops/)`},
-		{notYours("Groups/x", asUser("carol")), `"Groups/x": of groups/, only the folders of the groups you are in are yours to read or write (groups/ops/)`},
-		{notYours("groups/x/y", asUser("bob")), `"groups/x/y": groups/ holds the groups' folders, which only a group's members see, and you are in no group`},
-		{notYours("groupſ/x/y", asUser("bob")), `"groupſ/x/y": of private/, only your own folder private/bob/ is yours to read or write`}, // ToLower keeps ſ
-		{notYours("private/carol/x", asUser("bob")), `"private/carol/x": of private/, only your own folder private/bob/ is yours to read or write`},
-		{notYoursFolder("groups/dev/x"), "that folder is a group's you aren't in"},
-		{notYoursFolder("GROUPS"), "that folder is a group's you aren't in"},
-		{notYoursFolder("private/carol/x"), "that folder is another user's"},
+		{wk.notYours("groups/x/y", asUser("alice")), `"groups/x/y": of groups/, only the folders of the groups you are in are yours to read or write (groups/dev/, groups/ops/)`},
+		{wk.notYours("Groups/x", asUser("carol")), `"Groups/x": of groups/, only the folders of the groups you are in are yours to read or write (groups/ops/)`},
+		{wk.notYours("groups/x/y", asUser("bob")), `"groups/x/y": groups/ holds the groups' folders, which only a group's members see, and you are in no group`},
+		{wk.notYours("groupſ/x/y", asUser("bob")), `"groupſ/x/y": of private/, only your own folder private/bob/ is yours to read or write`}, // ToLower keeps ſ
+		{wk.notYours("private/carol/x", asUser("bob")), `"private/carol/x": of private/, only your own folder private/bob/ is yours to read or write`},
+		{wk.notYoursFolder("groups/dev/x"), "that folder is a group's you aren't in"},
+		{wk.notYoursFolder("GROUPS"), "that folder is a group's you aren't in"},
+		{wk.notYoursFolder("private/carol/x"), "that folder is another user's"},
 		{groupHomeSlug("dev"), "groups/dev/index"},
 		{note, "\n\nWhere a page is kept is who sees it: private/alice/ only this user, groups/dev/, groups/ops/"},
-		{groupsNote(asUser("bob")), ""},
-		{notYours("private/carol/x", asker{Name: "bob", NoPrivate: true}), `"private/carol/x": private/ holds the users' private folders, and this connection wasn't given yours`},
-		{notYours("private/carol/x", asUser("")), `"private/carol/x": private/ holds the users' private folders, which only their users see`},
+		{wk.groupsNote(asUser("bob")), ""},
+		{wk.notYours("private/carol/x", asker{Name: "bob", NoPrivate: true}), `"private/carol/x": private/ holds the users' private folders, and this connection wasn't given yours`},
+		{wk.notYours("private/carol/x", asUser("")), `"private/carol/x": private/ holds the users' private folders, which only their users see`},
 		{groupHomeURL("dev"), "/groups/dev"},
 		{groupFolder("dev"), "groups/dev"},
 		{userFolder("carol"), "private/carol"},
-		{privateFolder(asUser("carol")), "private/carol"},
+		{wk.privateFolder(asUser("carol")), "private/carol"},
 	} {
 		if c.got != c.want {
 			t.Errorf("%q, want %q", c.got, c.want)
@@ -169,14 +169,14 @@ func TestOthersFilesInAGroupsFolderAreSavedUnderItsName(t *testing.T) {
 	} {
 		configWiki(t, "[user alice]\npassword = "+hashPassword("alice-pw")+"\ngroups = dev\n[user bob]\npassword = "+hashPassword("bob-pw")+"\n")
 		wk.cfg.GitEnabled = true
-		gitSetup()
+		wk.gitSetup()
 		for _, rel := range strings.Fields(c.files) {
 			writeTestPage(t, rel)
 		}
-		if err := commitOthersDrafts(asUser("bob")); err != nil {
+		if err := wk.commitOthersDrafts(asUser("bob")); err != nil {
 			t.Fatal(err)
 		}
-		if got := strings.TrimSpace(runGit("log", "-1", "--format=%s").Stdout); got != c.want {
+		if got := strings.TrimSpace(wk.runGit("log", "-1", "--format=%s").Stdout); got != c.want {
 			t.Errorf("the commit of %s: %q, want %q", c.files, got, c.want)
 		}
 	}
@@ -277,9 +277,9 @@ func TestTheTaskStoresFolders(t *testing.T) {
 // they said it.
 func TestTheUsersFolderInTheCommandsWords(t *testing.T) {
 	configWiki(t, "[user alice]\npassword = "+hashPassword("alice-pw")+"\n")
-	rewrite(t, configPath(), "locale = fr\n")
-	reloadSettings()
-	if got := settingsError(); got != ".zone/config sets no users and no password now, which leaves the wiki without a login "+
+	rewrite(t, wk.configPath(), "locale = fr\n")
+	wk.reloadSettings()
+	if got := wk.settingsError(); got != ".zone/config sets no users and no password now, which leaves the wiki without a login "+
 		"(and private/ open to everyone): Zonewiki takes that only at its next start (Zonewiki keeps its settings from before)" {
 		t.Errorf("the reload: %q", got)
 	}
@@ -296,7 +296,7 @@ func TestTheUsersFolderInTheCommandsWords(t *testing.T) {
 	}
 	user := func(input string, args ...string) (string, string) {
 		var out, errs bytes.Buffer
-		userMain(args, getenv, strings.NewReader(input), &out, &errs)
+		wk.userMain(args, getenv, strings.NewReader(input), &out, &errs)
 		return out.String(), errs.String()
 	}
 	if _, errs := user("", "remove", "alice"); errs != "zonewiki user: alice is the last user. Without users the wiki has no login and private/ is an "+

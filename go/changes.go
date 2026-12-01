@@ -247,13 +247,13 @@ func (of changesOf) takes(author string, m commitMark) bool {
 // commit shows only when all it changed shows: its message names what it
 // changed, so that too is asked of all the commit's files, also of those
 // a filter's paths leave out.
-func wikiChanges(user asker, of changesOf, limit int) []LogEntry {
+func (wk *Wiki) wikiChanges(user asker, of changesOf, limit int) []LogEntry {
 	shown := func(path string) bool {
-		if !canSeePath(user, path) {
+		if !wk.canSeePath(user, path) {
 			return false
 		}
 		slug, isPage := strings.CutSuffix(path, ".md")
-		return !(of.Sharing && isPage && isNoshare(slug))
+		return !(of.Sharing && isPage && wk.isNoshare(slug))
 	}
 	see := shown
 	keep := func(e LogEntry) bool {
@@ -267,8 +267,8 @@ func wikiChanges(user asker, of changesOf, limit int) []LogEntry {
 	if of.Watched {
 		// Git is asked for the watched pages and folders alone, and of a
 		// watched folder only its pages are listed (not its tasks' files).
-		w := watchesOf(wk, user.Name)
-		if paths = w.pathspecs(of.Under); len(paths) == 0 || !mayWatch(user) {
+		w := wk.watchesOf(user.Name)
+		if paths = w.pathspecs(of.Under); len(paths) == 0 || !wk.mayWatch(user) {
 			return nil
 		}
 		see = func(path string) bool {
@@ -279,7 +279,7 @@ func wikiChanges(user asker, of changesOf, limit int) []LogEntry {
 			return shown(path)
 		}
 	}
-	entries := gitLogAll(of.Since, paths, limit, see, keep)
+	entries := wk.gitLogAll(of.Since, paths, limit, see, keep)
 	for i := range entries {
 		e := &entries[i]
 		var hidden []string
@@ -291,12 +291,12 @@ func wikiChanges(user asker, of changesOf, limit int) []LogEntry {
 		// the files outside aren't asked about.
 		if namesKeptDir(e.Msg) {
 			for _, c := range e.outside {
-				if !canSeePath(user, c.Path) {
+				if !wk.canSeePath(user, c.Path) {
 					hidden = append(hidden, c.Path)
 				}
 			}
 		}
-		e.Msg = hideNames(user, e.Msg, hidden)
+		e.Msg = wk.hideNames(user, e.Msg, hidden)
 	}
 	return entries
 }
@@ -310,7 +310,7 @@ var dayRE = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
 
 // changesView: the page /changes. Its filters are the query: user, under,
 // since, assistant=1, via, outside=1, watched=1; n how many to show.
-func changesView(w http.ResponseWriter, r *http.Request) {
+func (wk *Wiki) changesView(w http.ResponseWriter, r *http.Request) {
 	rq := newReq(r)
 	if !wk.cfg.GitEnabled {
 		http.NotFound(w, r)
@@ -323,8 +323,8 @@ func changesView(w http.ResponseWriter, r *http.Request) {
 	if since := strings.TrimSpace(q.Get("since")); dayRE.MatchString(since) {
 		of.Since = since
 	}
-	of.Watched = q.Get("watched") != "" && mayWatch(rq.user)
-	users := userNames()
+	of.Watched = q.Get("watched") != "" && wk.mayWatch(rq.user)
+	users := wk.userNames()
 	if !slices.Contains(users, of.By) {
 		of.By = "" // no user's name: all of them (and a wiki without users has none)
 	}
@@ -332,46 +332,46 @@ func changesView(w http.ResponseWriter, r *http.Request) {
 	if n, err := strconv.Atoi(q.Get("n")); err == nil {
 		limit = min(max(n, 1), changesMost)
 	}
-	entries := wikiChanges(rq.user, of, limit)
+	entries := wk.wikiChanges(rq.user, of, limit)
 	shown := 0 // in the list's address only when asked for
 	if limit != changesShown {
 		shown = limit
 	}
-	ct := tasksOfChanges(rq.user, entries, rq.sharing)
+	ct := wk.tasksOfChanges(rq.user, entries, rq.sharing)
 	// What the reader watches: a row is marked while its change is news to
 	// them (a watched page changed by someone else since their last look).
-	watches := mayWatch(rq.user) && !rq.sharing
+	watches := wk.mayWatch(rq.user) && !rq.sharing
 	var fresh func(LogEntry) bool
 	if watches {
-		fresh = freshFor(rq.user, watchNews(rq))
+		fresh = wk.freshFor(rq.user, wk.watchNews(rq))
 	}
-	v := &changesPageView{Of: of, Users: users, Vias: changesVias(rq.user, of, entries),
-		Days: changeDays(entries, now(), undoOffers(rq.user, entries, ct), ct, fresh),
+	v := &changesPageView{Of: of, Users: users, Vias: wk.changesVias(rq.user, of, entries),
+		Days: wk.changeDays(entries, wk.now(), wk.undoOffers(rq.user, entries, ct), ct, fresh),
 		Back: changesURL(of, shown), Undone: q.Get("undone"), UndoError: q.Get("undo_error"),
 		Filtered:       of.Since != "" || of.Under != "" || of.By != "" || of.Via != "" || of.Assistant || of.Outside || of.Watched,
 		Watches:        watches,
-		BreadcrumbHTML: breadcrumb(rq, []crumb{{"Changes", ""}}, "", false, "", "")}
+		BreadcrumbHTML: wk.breadcrumb(rq, []crumb{{"Changes", ""}}, "", false, "", "")}
 	if watches {
-		v.News = rq.watchCount()
+		v.News = rq.watchCount(wk)
 		if of.Watched {
-			v.Watching = watchedItems(rq.user)
+			v.Watching = wk.watchedItems(rq.user)
 		}
-		if of.Under != "" && safePath(of.Under+"/page") != "" {
-			_, v.FolderWatched = watchesOf(wk, rq.user.Name).Watch[folderKey(of.Under)]
+		if of.Under != "" && wk.safePath(of.Under+"/page") != "" {
+			_, v.FolderWatched = wk.watchesOf(rq.user.Name).Watch[folderKey(of.Under)]
 			v.WatchFolder = of.Under
 		}
 	}
 	if len(entries) == limit && limit < changesMost {
 		v.More = changesURL(of, min(2*limit, changesMost))
 	}
-	page(w, rq, http.StatusOK, "history/changes.html", "Changes", shell{}, v)
+	wk.page(w, rq, http.StatusOK, "history/changes.html", "Changes", shell{}, v)
 }
 
 // changesVias: the connections Changes offers to filter by, A–Z: user's
 // own (grantsOf, and tokenVia when they have an MCP token: the wiki's,
 // without users), the ones the commits listed name (which user sees on
 // them), and the one asked for. None where there are none.
-func changesVias(user asker, of changesOf, entries []LogEntry) []string {
+func (wk *Wiki) changesVias(user asker, of changesOf, entries []LogEntry) []string {
 	var names []string
 	add := func(name string) {
 		if name != "" && !slices.Contains(names, name) {
@@ -379,10 +379,10 @@ func changesVias(user asker, of changesOf, entries []LogEntry) []string {
 		}
 	}
 	if user.Name != visitor {
-		for _, g := range grantsOf(user.Name) {
+		for _, g := range wk.grantsOf(user.Name) {
 			add(clientName(g.Client))
 		}
-		s := settings()
+		s := wk.settings()
 		if u := s.Users[user.Name]; s.Users == nil && s.MCPToken != "" || u != nil && u.MCPToken != "" {
 			add(tokenVia)
 		}
@@ -396,9 +396,9 @@ func changesVias(user asker, of changesOf, entries []LogEntry) []string {
 }
 
 // userNames: the wiki's users by name, sorted; none without users.
-func userNames() []string {
+func (wk *Wiki) userNames() []string {
 	var names []string
-	for name := range settings().Users {
+	for name := range wk.settings().Users {
 		names = append(names, name)
 	}
 	sort.Strings(names)
@@ -500,16 +500,16 @@ const sessionGap = 30 * time.Minute
 // about with all its files (whole), whatever of them the list shows: a
 // list of the watched pages or of a folder offers what the list of all
 // changes offers.
-func undoOffers(user asker, listed []LogEntry, ct changedTasks) map[string]undoOffer {
+func (wk *Wiki) undoOffers(user asker, listed []LogEntry, ct changedTasks) map[string]undoOffer {
 	offers := map[string]undoOffer{}
-	if len(listed) == 0 || changesNothing(user) || user.Name == visitor {
+	if len(listed) == 0 || wk.changesNothing(user) || user.Name == visitor {
 		return offers
 	}
 	entries := make([]LogEntry, len(listed))
 	for i, e := range listed {
-		entries[i] = e.whole(user)
+		entries[i] = e.whole(wk, user)
 	}
-	latest := latestCommits(undoWindow)
+	latest := wk.latestCommits(undoWindow)
 	// undoable: a commit of the kind an undo takes: pages, uploads and
 	// tasks' files alone, all of them seen, the pages the user's to write
 	// and none moved, the uploads theirs to upload there (mayUndoUpload),
@@ -526,16 +526,16 @@ func undoOffers(user asker, listed []LogEntry, ct changedTasks) map[string]undoO
 				return false
 			}
 			if owner, ok := wk.taskFiles.FileOwner(f); ok {
-				if mayWriteTasksAt(user, ownerPlace(owner)) != nil {
+				if wk.mayWriteTasksAt(user, wk.ownerPlace(owner)) != nil {
 					return false
 				}
 				tasks = true
 				continue
 			}
-			if mayUndoUpload(user, f) {
+			if wk.mayUndoUpload(user, f) {
 				continue
 			}
-			if slug, isPage := strings.CutSuffix(f, ".md"); !isPage || safePath(slug) == "" || !canWrite(user, slug) {
+			if slug, isPage := strings.CutSuffix(f, ".md"); !isPage || wk.safePath(slug) == "" || !wk.canWrite(user, slug) {
 				return false
 			}
 			pageKinds += e.Kinds[i : i+1]
@@ -647,13 +647,13 @@ func undoOffers(user asker, listed []LogEntry, ct changedTasks) map[string]undoO
 // for user: the files a narrower list left out (those it doesn't show of
 // the paths it asked git for, and those outside them) are its files too
 // where user sees them, and hidden ones where not.
-func (e LogEntry) whole(user asker) LogEntry {
+func (e LogEntry) whole(wk *Wiki, user asker) LogEntry {
 	if len(e.hidden)+len(e.outside) == 0 {
 		return e
 	}
 	e.Files, e.Hidden = slices.Clone(e.Files), 0
 	for _, c := range slices.Concat(e.hidden, e.outside) {
-		if canSeePath(user, c.Path) {
+		if wk.canSeePath(user, c.Path) {
 			e.Files = append(e.Files, c.Path)
 			e.Kinds += string(c.Kind)
 		} else {
@@ -672,7 +672,7 @@ func commitTime(e LogEntry) time.Time {
 // undoChangesRoute: POST /changes/undo: the changes named by sha (one, or
 // a session's) undone (undoChangesOp); back to the list it came from,
 // which says what was done or why not.
-func undoChangesRoute(w http.ResponseWriter, r *http.Request) {
+func (wk *Wiki) undoChangesRoute(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseForm(); err != nil {
 		badRequestPage(w)
 		return
@@ -686,7 +686,7 @@ func undoChangesRoute(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	done, err := undoChangesOp(userOf(r), r.Form["sha"], "", nil)
+	done, err := wk.undoChangesOp(userOf(r), r.Form["sha"], "", nil)
 	if rf, refused := refusalOf(err); refused {
 		if rf.kind == refusedNotFound || rf.kind == refusedReadOnly {
 			pageFailed(w, r, err)
@@ -758,7 +758,7 @@ type changedTasks struct {
 // sharing mode not one in a list that is not for sharing, nor one in no
 // list (with users a user's Inbox), as the list switcher leaves them out
 // (listHidden).
-func tasksOfChanges(user asker, entries []LogEntry, sharing bool) changedTasks {
+func (wk *Wiki) tasksOfChanges(user asker, entries []LogEntry, sharing bool) changedTasks {
 	ids := map[string]bool{}
 	for _, e := range entries {
 		for _, id := range e.Tasks {
@@ -769,12 +769,12 @@ func tasksOfChanges(user asker, entries []LogEntry, sharing bool) changedTasks {
 	if len(ids) == 0 {
 		return ct
 	}
-	ct.seen, ct.gone = tasksOfIDs(user, ids)
-	ct.lists = taskLists(user)
+	ct.seen, ct.gone = wk.tasksOfIDs(user, ids)
+	ct.lists = wk.taskLists(user)
 	if sharing {
 		for id, t := range ct.seen {
 			l, ok := ct.lists[taskList(t, ct.lists)]
-			if ok && l.NoShare || !ok && settings().Users != nil {
+			if ok && l.NoShare || !ok && wk.settings().Users != nil {
 				delete(ct.seen, id)
 			}
 		}
@@ -785,7 +785,7 @@ func tasksOfChanges(user asker, entries []LogEntry, sharing bool) changedTasks {
 // changeDays: commits, newest first, as the rows of their days, each with
 // what it offers to undo and the tasks it changed as ct has them; fresh
 // says whether a commit is news to its reader (nil: none is).
-func changeDays(entries []LogEntry, now time.Time, offers map[string]undoOffer, ct changedTasks, fresh func(LogEntry) bool) []changeDay {
+func (wk *Wiki) changeDays(entries []LogEntry, now time.Time, offers map[string]undoOffer, ct changedTasks, fresh func(LogEntry) bool) []changeDay {
 	today, yesterday := now.Format("2006-01-02"), now.AddDate(0, 0, -1).Format("2006-01-02")
 	var days []changeDay
 	last := ""
@@ -802,7 +802,7 @@ func changeDays(entries []LogEntry, now time.Time, offers map[string]undoOffer, 
 			days, last = append(days, changeDay{Label: label}), day
 		}
 		row := changeRow{Time: clock, Rel: e.Rel, Author: e.Author, Assistant: e.ByAssistant(), Via: e.Via(), Source: e.Source,
-			undoOffer: offers[e.Sha], What: commitWhat(e.Msg, e.commitMark), Items: changeItems(e, ct),
+			undoOffer: offers[e.Sha], What: commitWhat(e.Msg, e.commitMark), Items: wk.changeItems(e, ct),
 			New: fresh != nil && fresh(e)}
 		days[len(days)-1].Rows = append(days[len(days)-1].Rows, row)
 	}
@@ -815,7 +815,7 @@ func changeDays(entries []LogEntry, now time.Time, offers map[string]undoOffer, 
 // it names none of them ("other tasks" beside those it names when it
 // changed more than it names, or one deleted for good since). A task the
 // reader doesn't see adds nothing.
-func changeItems(e LogEntry, ct changedTasks) []changeItem {
+func (wk *Wiki) changeItems(e LogEntry, ct changedTasks) []changeItem {
 	var items []changeItem
 	seen := map[string]bool{}
 	add := func(item changeItem) {
@@ -831,7 +831,7 @@ func changeItems(e LogEntry, ct changedTasks) []changeItem {
 			continue
 		}
 		item := changeItem{Label: f}
-		if slug, isPage := strings.CutSuffix(f, ".md"); isPage && safePath(slug) != "" {
+		if slug, isPage := strings.CutSuffix(f, ".md"); isPage && wk.safePath(slug) != "" {
 			item = changeItem{Label: slug, Href: pathURL("diff", slug) + "/" + e.Sha}
 		}
 		add(item)
@@ -842,7 +842,7 @@ func changeItems(e LogEntry, ct changedTasks) []changeItem {
 	named, unnamed := 0, len(e.Tasks) == 0 || e.MoreTasks > 0
 	for _, id := range e.Tasks {
 		if t := ct.seen[id]; t != nil {
-			add(changeItem{Label: taskLabel(t), Href: taskLink(t, taskList(t, ct.lists)), Task: t.ID})
+			add(changeItem{Label: taskLabel(t), Href: wk.taskLink(t, taskList(t, ct.lists)), Task: t.ID})
 			named++
 		} else if ct.gone[id] {
 			unnamed = true

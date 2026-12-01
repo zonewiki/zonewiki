@@ -18,7 +18,7 @@ var sharing = &Req{sharing: true}
 // swapped for placeholders, wikilinks' pipes escaped, code back.
 func prepare(text string) (string, []tasksEmbed, []string) {
 	text, stash := mdtext.MaskCode(text)
-	text, embeds := processTasksEmbeds(nil, text, "", false)
+	text, embeds := wk.processTasksEmbeds(nil, text, "", false)
 	text, refs := maskTaskRefs(text)
 	return mdtext.UnmaskCode(escapeWikilinkPipes(text), stash), embeds, refs
 }
@@ -42,7 +42,7 @@ func testWiki(t testing.TB, pages map[string]string) {
 	if err := settingsfile.Write(filepath.Join(dir, ".zone", "config"), "noshare = #noshare, secret/\n"); err != nil {
 		t.Fatal(err)
 	}
-	c, s, err := loadConfig(func(k string) string { return map[string]string{"ZONE_DATA": dir}[k] })
+	c, s, err := wk.loadConfig(func(k string) string { return map[string]string{"ZONE_DATA": dir}[k] })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,6 +58,14 @@ func testWiki(t testing.TB, pages map[string]string) {
 	t.Cleanup(func() {
 		packed(10 * time.Second)
 		wk.draining.Wait()
+		// The mark that follows a commit of task files (noteTaskCommit) is
+		// not written into a folder that is about to go.
+		wk.tasksSetUp.Lock()
+		wk.tasksSetUp.wiki = ""
+		if wk.tasksSetUp.timer != nil {
+			wk.tasksSetUp.timer.Stop()
+		}
+		wk.tasksSetUp.Unlock()
 		wk = oldWiki
 	})
 }
@@ -90,13 +98,13 @@ func TestWikilinks(t *testing.T) {
 		"[[a\nb]]": "[[a\nb]]",
 	}
 	for in, want := range cases {
-		got := markdown(escapeWikilinkPipes(in), &Env{Wikilink: wikilinker(sharing, slugs, "")}, true)
+		got := wk.markdown(escapeWikilinkPipes(in), &Env{Wikilink: wk.wikilinker(sharing, slugs, "")}, true)
 		if got != want {
 			t.Errorf("%s:\n got %s\nwant %s", in, got, want)
 		}
 	}
 	// Without Env.Wikilink, a wikilink is its text.
-	if got := markdown("[[index]]", &Env{}, true); got != "[[index]]" {
+	if got := wk.markdown("[[index]]", &Env{}, true); got != "[[index]]" {
 		t.Errorf("no Wikilink: %s", got)
 	}
 }
@@ -105,7 +113,7 @@ func TestWikilinks(t *testing.T) {
 func TestWikilinkInTable(t *testing.T) {
 	testWiki(t, nil)
 	src := "| a | b |\n|---|---|\n| [[index|Home]] | [[x#S|y]] `p\\|q` |\n"
-	got := markdown(escapeWikilinkPipes(src), &Env{Wikilink: wikilinker(nil, map[string]bool{"index": true}, "")}, false)
+	got := wk.markdown(escapeWikilinkPipes(src), &Env{Wikilink: wk.wikilinker(nil, map[string]bool{"index": true}, "")}, false)
 	for _, want := range []string{
 		`<td><a href="/page/index" class="wikilink">Home</a></td>`,
 		`<td><a href="/page/x#s" class="wikilink wikilink-missing">y</a> <code>p|q</code></td>`,
@@ -123,7 +131,7 @@ func TestWikilinkInTable(t *testing.T) {
 // block, code, across a line break.
 func TestWikilinkPipesOnlyInTables(t *testing.T) {
 	testWiki(t, nil)
-	env := &Env{Wikilink: wikilinker(nil, map[string]bool{"page": true}, "")}
+	env := &Env{Wikilink: wk.wikilinker(nil, map[string]bool{"page": true}, "")}
 	for src, want := range map[string]string{
 		"<span title=\"[[a|b]]\">t</span>\n": `<span title="[[a|b]]">t</span>`,
 		// An HTML block's text: links, as before; its attributes: as written.
@@ -131,7 +139,7 @@ func TestWikilinkPipesOnlyInTables(t *testing.T) {
 		"    [[a|b]]\n":                      "<pre><code>[[a|b]]",
 		"[[page|\nLabel]]\n\n| x |\n|---|\n": "[[page|\nLabel]]",
 	} {
-		got := markdown(escapeWikilinkPipes(src), env, false)
+		got := wk.markdown(escapeWikilinkPipes(src), env, false)
 		if !strings.Contains(got, want) || strings.Contains(got, `\|`) {
 			t.Errorf("%q:\n%s\nwant %s", src, got, want)
 		}
@@ -141,7 +149,7 @@ func TestWikilinkPipesOnlyInTables(t *testing.T) {
 // A heading's id has a wikilink's label, as [[Page#Section]] makes it.
 func TestWikilinkInHeading(t *testing.T) {
 	testWiki(t, nil)
-	got := markdown("## See [[index|the **home**]]\n", &Env{Wikilink: wikilinker(nil, map[string]bool{"index": true}, "")}, false)
+	got := wk.markdown("## See [[index|the **home**]]\n", &Env{Wikilink: wk.wikilinker(nil, map[string]bool{"index": true}, "")}, false)
 	if want := mdtext.SectionAnchor("See [[index|the **home**]]"); !strings.Contains(got, `id="`+want+`"`) || want != "see-the-home" {
 		t.Errorf("%s (want id %s)", got, want)
 	}
@@ -189,12 +197,12 @@ func TestTextLikeTokens(t *testing.T) {
 // all), and differs from another line's.
 func TestTaskLineKeys(t *testing.T) {
 	text := "---\n- [ ] not one\n---\n- [ ] a\n```\n- [ ] code\n```\n> - [x] b <!--t:2026-01-01T10:00:00 d:2026-01-02T10:00:00-->\n- [ ] c\n"
-	keys := taskLineKeys(text)
+	keys := wk.taskLineKeys(text)
 	if len(keys) != 3 || keys[0] == keys[1] || keys[1] == keys[2] || len(keys[0]) != 8 {
 		t.Fatalf("%v", keys)
 	}
 	for i := range keys {
-		ticked := taskLineKeys(toggleNthCheckbox(text, i, true, now()))
+		ticked := wk.taskLineKeys(wk.toggleNthCheckbox(text, i, true, wk.now()))
 		if !slices.Equal(ticked, keys) {
 			t.Errorf("toggling %d: %v, was %v", i, ticked, keys)
 		}
@@ -202,12 +210,12 @@ func TestTaskLineKeys(t *testing.T) {
 }
 func TestToggleNthCheckbox(t *testing.T) {
 	text := "---\n- [ ] not one\n---\n- [ ] a\n```\n- [ ] code\n```\n> - [x] b <!--t:2026-01-01T10:00:00 d:2026-01-02T10:00:00-->\n- [ ]\n"
-	got := toggleNthCheckbox(text, 1, true, now())
+	got := wk.toggleNthCheckbox(text, 1, true, wk.now())
 	if !strings.Contains(got, "> - [ ] b <!--t:2026-01-01T10:00:00-->\n") {
 		t.Errorf("untick: %q", got)
 	}
-	got = toggleNthCheckbox(text, 0, true, now())
-	if !strings.Contains(got, "- [x] a <!--d:") || toggleNthCheckbox(text, 2, true, now()) != text {
+	got = wk.toggleNthCheckbox(text, 0, true, wk.now())
+	if !strings.Contains(got, "- [x] a <!--d:") || wk.toggleNthCheckbox(text, 2, true, wk.now()) != text {
 		t.Errorf("tick: %q", got)
 	}
 }

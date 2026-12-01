@@ -23,8 +23,8 @@ import (
 // folderHasHistory: git has a commit that touched something in the folder
 // (a place's, by the name it is kept under), whatever is there now; false
 // without git.
-func folderHasHistory(folder string) bool {
-	return wk.cfg.GitEnabled && strings.TrimSpace(runGit("log", "-1", "--format=%H", "--", folder).Stdout) != ""
+func (wk *Wiki) folderHasHistory(folder string) bool {
+	return wk.cfg.GitEnabled && strings.TrimSpace(wk.runGit("log", "-1", "--format=%H", "--", folder).Stdout) != ""
 }
 
 // folderMoveRefused: why the pages in the folder from can't move to to
@@ -36,17 +36,17 @@ func folderHasHistory(folder string) bool {
 // moves with its pages whoever wrote them (a group renamed or ended, by
 // who manages it), so where they come from isn't asked, but where they
 // land is, as a move asks it (checkTarget).
-func folderMoveRefused(user asker, from, to string) error {
-	for _, p := range sortedPages() {
+func (wk *Wiki) folderMoveRefused(user asker, from, to string) error {
+	for _, p := range wk.sortedPages() {
 		rest, ok := strings.CutPrefix(p.Slug, from+"/")
 		if !ok {
 			continue
 		}
 		n := to + "/" + rest
 		switch {
-		case safePath(n) == "":
+		case wk.safePath(n) == "":
 			return refuse("Nothing was moved: " + n + " can't be a page (a folder on the way is a link, or a name the files can't have).")
-		case adminsOnly(user, n) && !adminsOnly(user, p.Slug):
+		case wk.adminsOnly(user, n) && !wk.adminsOnly(user, p.Slug):
 			return refuseAs(refusedReadOnly, "Nothing was moved: "+n+" would be a page a guide pulls in, which every user's assistant follows, "+
 				"so only an admin of this wiki changes it. Choose another name, or ask an admin.")
 		}
@@ -63,23 +63,23 @@ func folderMoveRefused(user asker, from, to string) error {
 // the place is: what begins the commits' messages, doing a log line of a
 // move that went wrong part way, whose the pages are in the message of a
 // file that stayed behind.
-func movePlaceFolder(user asker, folder, newFolder, what, doing, whose string, homeAnew func(text string) (string, bool)) error {
+func (wk *Wiki) movePlaceFolder(user asker, folder, newFolder, what, doing, whose string, homeAnew func(text string) (string, bool)) error {
 	dir, newDir := filepath.Join(wk.cfg.Data, folder), filepath.Join(wk.cfg.Data, newFolder)
 	if !isDir(dir) {
 		return nil
 	}
 	var paths []string
-	for _, p := range sortedPages() {
+	for _, p := range wk.sortedPages() {
 		if strings.HasPrefix(p.Slug, folder+"/") {
 			paths = append(paths, p.Path)
 		}
 	}
 	var after error // the pages moved, but not all of it is committed
 	if len(paths) > 0 {
-		if _, err := keepPendingPages(paths, folder+"/"); err != nil {
+		if _, err := wk.keepPendingPages(paths, folder+"/"); err != nil {
 			return err
 		}
-		if _, _, err := moveFolder(user, folder, newFolder, what+": "+folder+"/ is "+newFolder+"/"); err != nil {
+		if _, _, err := wk.moveFolder(user, folder, newFolder, what+": "+folder+"/ is "+newFolder+"/"); err != nil {
 			if _, linksOnly := err.(*linksLeft); !linksOnly && !writtenAnyway(err) {
 				return err // nothing moved
 			}
@@ -143,7 +143,7 @@ func movePlaceFolder(user asker, folder, newFolder, what, doing, whose string, h
 	}
 	wk.taskFiles.Release()
 	if len(rest) > 0 {
-		if err := notCommitted(gitCommit(user.Name, what+": the files in "+newFolder+"/", rest...)); err != nil {
+		if err := notCommitted(wk.gitCommit(user.Name, what+": the files in "+newFolder+"/", rest...)); err != nil {
 			return err
 		}
 	}
@@ -159,9 +159,9 @@ func movePlaceFolder(user asker, folder, newFolder, what, doing, whose string, h
 
 // folderHolds: the files of the pages in the folder from (and below it),
 // A–Z by slug, and whether it holds anything at all: pages, files.
-func folderHolds(from string) (paths []string, holds bool) {
+func (wk *Wiki) folderHolds(from string) (paths []string, holds bool) {
 	dir := filepath.Join(wk.cfg.Data, from)
-	for _, p := range sortedPages() {
+	for _, p := range wk.sortedPages() {
 		if strings.HasPrefix(p.Slug, from+"/") {
 			paths = append(paths, p.Path)
 		}
@@ -182,33 +182,33 @@ func folderHolds(from string) (paths []string, holds bool) {
 // with it (it stays in git). what begins the commits' messages, doing a
 // log line's. Returns why nothing moved (err), or that it moved but not
 // all of it is committed (uncommitted).
-func moveFolderToShared(user asker, from, folder string, paths []string, what, doing string) (uncommitted, err error) {
+func (wk *Wiki) moveFolderToShared(user asker, from, folder string, paths []string, what, doing string) (uncommitted, err error) {
 	switch {
-	case safePath(folder+"/page") == "":
+	case wk.safePath(folder+"/page") == "":
 		return nil, refuse(strconv.Quote(folder) + ": pages can't go in folders starting with '_' or '.'")
-	case !placeOf(folder + "/page").shared():
+	case !wk.placeOf(folder + "/page").shared():
 		return nil, refuse(strconv.Quote(folder) + " is no folder of the shared wiki: the pages go where everyone sees them")
 	case exists(filepath.Join(wk.cfg.Data, filepath.FromSlash(folder))):
 		return nil, refuseAs(refusedExists, "There is a folder "+strconv.Quote(folder)+" in the wiki already: give the pages' folder another name.")
 	}
-	if err := folderMoveRefused(user, from, folder); err != nil {
+	if err := wk.folderMoveRefused(user, from, folder); err != nil {
 		return nil, err
 	}
 	if len(paths) > 0 {
-		if _, err := keepPendingPages(paths, from+"/"); err != nil {
+		if _, err := wk.keepPendingPages(paths, from+"/"); err != nil {
 			return nil, err
 		}
-		if _, _, err := moveFolder(user, from, folder, what+": "+from+"/ is "+folder+"/"); err != nil {
+		if _, _, err := wk.moveFolder(user, from, folder, what+": "+from+"/ is "+folder+"/"); err != nil {
 			if _, linksOnly := err.(*linksLeft); !linksOnly && !writtenAnyway(err) {
 				return nil, err // nothing moved
 			}
 			uncommitted = err
 			logf("%s: %s", doing, errDetail(err))
 		}
-		watchesMoved(user, nil, from, folder, true) // the place moved whole: every watch in it, as its pages
+		wk.watchesMoved(user, nil, from, folder, true) // the place moved whole: every watch in it, as its pages
 	}
 	// What no page shows goes with the folder (it stays in git).
-	if err := removePlaceFolder(user, from, what+": the files no page showed"); err != nil {
+	if err := wk.removePlaceFolder(user, from, what+": the files no page showed"); err != nil {
 		uncommitted = errOr(uncommitted, err)
 	}
 	return uncommitted, nil
@@ -218,11 +218,11 @@ func moveFolderToShared(user asker, from, folder string, paths []string, what, d
 // folderHolds) and what else is in it (they stay in git), in one commit
 // with the message given. Returns why nothing was deleted (err), or that
 // it was but isn't committed (uncommitted).
-func deletePlaceFolder(user asker, folder string, paths []string, message string) (uncommitted, err error) {
-	if _, err := keepPendingPages(paths, folder+"/"); err != nil {
+func (wk *Wiki) deletePlaceFolder(user asker, folder string, paths []string, message string) (uncommitted, err error) {
+	if _, err := wk.keepPendingPages(paths, folder+"/"); err != nil {
 		return nil, err
 	}
-	if err := removePlaceFolder(user, folder, message); err != nil {
+	if err := wk.removePlaceFolder(user, folder, message); err != nil {
 		if !writtenAnyway(err) {
 			return nil, err
 		}
@@ -233,7 +233,7 @@ func deletePlaceFolder(user asker, folder string, paths []string, message string
 
 // removePlaceFolder deletes what is left of a place's folder (pages,
 // files), in one commit with the message given.
-func removePlaceFolder(user asker, folder, message string) error {
+func (wk *Wiki) removePlaceFolder(user asker, folder, message string) error {
 	dir := filepath.Join(wk.cfg.Data, folder)
 	if !isDir(dir) {
 		return nil
@@ -241,6 +241,6 @@ func removePlaceFolder(user asker, folder, message string) error {
 	if err := os.RemoveAll(dir); err != nil {
 		return err
 	}
-	forgetUsage()
-	return notCommitted(gitCommit(user.Name, message, dir))
+	wk.forgetUsage()
+	return notCommitted(wk.gitCommit(user.Name, message, dir))
 }

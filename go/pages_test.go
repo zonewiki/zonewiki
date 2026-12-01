@@ -24,7 +24,7 @@ func TestIterPagesSkipsUnderscoreAndHiddenFolders(t *testing.T) {
 	}
 	testWiki(t, pages)
 	var slugs []string
-	for _, p := range iterPages() {
+	for _, p := range wk.iterPages() {
 		slugs = append(slugs, p.Slug)
 		if filepath.Ext(p.Path) != ".md" {
 			t.Errorf("not a page: %s", p.Path)
@@ -36,12 +36,12 @@ func TestIterPagesSkipsUnderscoreAndHiddenFolders(t *testing.T) {
 	}
 	// What iterPages skips no route reads or writes; a page named _x is fine.
 	for _, slug := range []string{".leaf/index/n", ".zone/index/n", ".git/n", "_tasks/n", "a/_drafts/n", "a/.hidden/n", "a/../.leaf/n"} {
-		if safePath(slug) != "" {
+		if wk.safePath(slug) != "" {
 			t.Errorf("safePath(%q) allowed", slug)
 		}
 	}
 	for _, slug := range []string{"_notes", "a/_notes"} {
-		if safePath(slug) == "" {
+		if wk.safePath(slug) == "" {
 			t.Errorf("safePath(%q) refused", slug)
 		}
 	}
@@ -49,7 +49,7 @@ func TestIterPagesSkipsUnderscoreAndHiddenFolders(t *testing.T) {
 
 func TestUpdateReferences(t *testing.T) {
 	testWiki(t, map[string]string{"old-page": "# Old\n\ncontent\n", "referencer": "# Ref\n\n[[old-page]]\n", "no-link": "# No Link\n\nbody\n"})
-	got, err := updateReferences("old-page", "new-page", "")
+	got, err := wk.updateReferences("old-page", "new-page", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,7 +59,7 @@ func TestUpdateReferences(t *testing.T) {
 	if b, _ := os.ReadFile(filepath.Join(wk.cfg.Data, "referencer.md")); string(b) != "# Ref\n\n[[new-page]]\n" {
 		t.Errorf("referencer %q", b)
 	}
-	if got, err := updateReferences("no-link", "elsewhere", ""); got != nil || err != nil {
+	if got, err := wk.updateReferences("no-link", "elsewhere", ""); got != nil || err != nil {
 		t.Errorf("nothing links to no-link: %q, %v", got, err)
 	}
 }
@@ -75,7 +75,7 @@ func TestUpdateReferencesReportsWhatFailed(t *testing.T) {
 	if err := os.WriteFile(tasks, []byte("{not json"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	got, err := updateReferences("old-page", "new-page", "")
+	got, err := wk.updateReferences("old-page", "new-page", "")
 	if len(got) != 1 {
 		t.Errorf("the page's link: %q", got)
 	}
@@ -83,7 +83,7 @@ func TestUpdateReferencesReportsWhatFailed(t *testing.T) {
 	if !errors.As(err, &left) || !strings.Contains(err.Error(), "not every link") {
 		t.Errorf("error: %v", err)
 	}
-	if _, err := rewriteMovedLinks(map[string]string{"old-page": "new-page"}); err == nil {
+	if _, err := wk.rewriteMovedLinks(map[string]string{"old-page": "new-page"}); err == nil {
 		t.Error("rewriteMovedLinks: no error")
 	}
 }
@@ -95,7 +95,7 @@ func TestMoveFolderFailingMovesBack(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(wk.cfg.Data, "b", "two.md", "x"), 0o777); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := moveFolder(asUser(""), "a", "b", "Move a/ to b/"); err == nil {
+	if _, _, err := wk.moveFolder(asUser(""), "a", "b", "Move a/ to b/"); err == nil {
 		t.Fatal("no error")
 	}
 	for _, slug := range []string{"a/one", "a/two"} {
@@ -174,7 +174,7 @@ func TestMarkdownLinksAreBacklinks(t *testing.T) {
 	}
 	backlinks := func(slug string) []string {
 		var out []string
-		for _, b := range findBacklinks(slug) {
+		for _, b := range wk.findBacklinks(slug) {
 			out = append(out, b.Slug)
 		}
 		return out
@@ -182,7 +182,7 @@ func TestMarkdownLinksAreBacklinks(t *testing.T) {
 	if got := backlinks("ivo-petrenko"); !reflect.DeepEqual(got, []string{"state"}) {
 		t.Errorf("backlinks of ivo-petrenko %q", got)
 	}
-	if got := backlinks("people/ivo"); !reflect.DeepEqual(got, []string{"state"}) || allBacklinkCounts(nil)["people/ivo"] != 1 {
+	if got := backlinks("people/ivo"); !reflect.DeepEqual(got, []string{"state"}) || wk.allBacklinkCounts(nil)["people/ivo"] != 1 {
 		t.Errorf("backlinks of people/ivo %q", got)
 	}
 	if got := backlinks("golf"); !reflect.DeepEqual(got, []string{"a", "b"}) {
@@ -319,14 +319,14 @@ func TestPageMetaForgetsPagesThatAreGone(t *testing.T) {
 		_, ok := wk.metaCache[slug]
 		return ok
 	}
-	if got := findBacklinks("b"); len(got) != 2 || !cached("a") || !cached("c") {
+	if got := wk.findBacklinks("b"); len(got) != 2 || !cached("a") || !cached("c") {
 		t.Fatalf("backlinks %v, cached a %v c %v", got, cached("a"), cached("c"))
 	}
 	if err := os.Remove(filepath.Join(wk.cfg.Data, "c.md")); err != nil {
 		t.Fatal(err)
 	}
 	*at = at.Add(2 * time.Minute) // a look at every page: at most once a minute
-	if got := findBacklinks("b"); len(got) != 1 || got[0].Slug != "a" {
+	if got := wk.findBacklinks("b"); len(got) != 1 || got[0].Slug != "a" {
 		t.Errorf("backlinks after the delete: %v", got)
 	}
 	if cached("c") || !cached("a") {
@@ -334,7 +334,7 @@ func TestPageMetaForgetsPagesThatAreGone(t *testing.T) {
 	}
 	// Asked for by name: gone at once.
 	_ = os.Remove(filepath.Join(wk.cfg.Data, "a.md"))
-	if title, _ := pageMeta(filepath.Join(wk.cfg.Data, "a.md"), "a"); title != "A" || cached("a") {
+	if title, _ := wk.pageMeta(filepath.Join(wk.cfg.Data, "a.md"), "a"); title != "A" || cached("a") {
 		t.Errorf("a: title %q, cached %v", title, cached("a"))
 	}
 }

@@ -28,24 +28,24 @@ func TestWrongPasswordsSlowTheGuesserDown(t *testing.T) {
 	at := clock(t, time.Unix(1_000_000, 0))
 	th := newThrottle()
 	for range 5 {
-		if th.wait("x", "alice") != 0 {
+		if th.wait(wk, "x", "alice") != 0 {
 			t.Fatal("waits before 5 failures")
 		}
-		th.failed("x", "alice")
+		th.failed(wk, "x", "alice")
 	}
-	if w := th.wait("x", "alice"); w != time.Minute || waitMessage(w) != "Too many wrong attempts. Try again in 1 minute." {
+	if w := th.wait(wk, "x", "alice"); w != time.Minute || waitMessage(w) != "Too many wrong attempts. Try again in 1 minute." {
 		t.Fatalf("wait %v", w)
 	}
 	*at = at.Add(61 * time.Second)
-	if th.wait("x", "alice") != 0 {
+	if th.wait(wk, "x", "alice") != 0 {
 		t.Fatal("still waits after a minute")
 	}
-	th.failed("x", "alice") // the 6th: 2 minutes now
-	if w := th.wait("x", "alice"); w != 2*time.Minute || !strings.Contains(waitMessage(w), "2 minutes") {
+	th.failed(wk, "x", "alice") // the 6th: 2 minutes now
+	if w := th.wait(wk, "x", "alice"); w != 2*time.Minute || !strings.Contains(waitMessage(w), "2 minutes") {
 		t.Fatalf("wait %v", w)
 	}
 	th.succeeded("x", "alice") // a success forgets the failures
-	if th.wait("x", "alice") != 0 {
+	if th.wait(wk, "x", "alice") != 0 {
 		t.Fatal("a success didn't clear")
 	}
 }
@@ -60,7 +60,7 @@ func TestTriesAtOnceAreCountedOneByOne(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			th.try("x", "alice", func() bool {
+			th.try(wk, "x", "alice", func() bool {
 				checked.Add(1)
 				time.Sleep(time.Millisecond)
 				return false
@@ -75,8 +75,8 @@ func TestTriesAtOnceAreCountedOneByOne(t *testing.T) {
 		t.Fatalf("locks left: %d", len(th.trying))
 	}
 	// Another client isn't held up, and a right try clears its failures.
-	th.failed("y", "bob")
-	if ok, wait := th.try("y", "bob", func() bool { return true }); !ok || wait != 0 || th.fails[pairKey("y", "bob")].count != 0 {
+	th.failed(wk, "y", "bob")
+	if ok, wait := th.try(wk, "y", "bob", func() bool { return true }); !ok || wait != 0 || th.fails[pairKey("y", "bob")].count != 0 {
 		t.Fatalf("y: %v %v %v", ok, wait, th.fails[pairKey("y", "bob")])
 	}
 }
@@ -95,9 +95,9 @@ func TestNetwork(t *testing.T) {
 func TestLongestWaitIsAnHour(t *testing.T) {
 	th := newThrottle()
 	for range 30 {
-		th.failed("x", "alice")
+		th.failed(wk, "x", "alice")
 	}
-	if w := th.wait("x", "alice"); w <= 3500*time.Second || w > time.Hour {
+	if w := th.wait(wk, "x", "alice"); w <= 3500*time.Second || w > time.Hour {
 		t.Fatalf("wait %v", w)
 	}
 }
@@ -105,9 +105,9 @@ func TestLongestWaitIsAnHour(t *testing.T) {
 func TestQuietClientsAreForgotten(t *testing.T) {
 	at := clock(t, time.Unix(1_000_000, 0))
 	th := newThrottle()
-	th.failed("old", "alice")
+	th.failed(wk, "old", "alice")
 	*at = at.Add(25 * time.Hour)
-	th.failed("new", "alice")
+	th.failed(wk, "new", "alice")
 	if _, ok := th.fails[pairKey("old", "alice")]; ok {
 		t.Fatal("a client quiet for a day is kept")
 	}
@@ -125,11 +125,11 @@ func TestARightTryClearsOnlyItsAccount(t *testing.T) {
 	guesses := 0
 	for range 10 {
 		for range 4 {
-			if ok, wait := th.try("x", "alice", func() bool { return false }); !ok && wait == 0 {
+			if ok, wait := th.try(wk, "x", "alice", func() bool { return false }); !ok && wait == 0 {
 				guesses++
 			}
 		}
-		if ok, _ := th.try("x", "mallory", func() bool { return true }); !ok {
+		if ok, _ := th.try(wk, "x", "mallory", func() bool { return true }); !ok {
 			t.Fatal("mallory's own password refused")
 		}
 	}
@@ -137,7 +137,7 @@ func TestARightTryClearsOnlyItsAccount(t *testing.T) {
 		t.Fatalf("%d guesses at alice's password checked, want 5", guesses)
 	}
 	// alice herself, elsewhere, isn't held up by it.
-	if wait := th.wait("y", "alice"); wait != 0 {
+	if wait := th.wait(wk, "y", "alice"); wait != 0 {
 		t.Fatalf("another client waits %v for alice", wait)
 	}
 }
@@ -149,29 +149,29 @@ func TestNamesSprayedCountTogether(t *testing.T) {
 	at := clock(t, time.Unix(1_000_000, 0))
 	th := newThrottle()
 	for i := range 20 {
-		if ok, wait := th.try("x", "user"+itoa(i), func() bool { return false }); ok || wait != 0 {
+		if ok, wait := th.try(wk, "x", "user"+itoa(i), func() bool { return false }); ok || wait != 0 {
 			t.Fatalf("try %d: %v %v", i, ok, wait)
 		}
 	}
-	if ok, _ := th.try("x", "mallory", func() bool { return true }); ok {
+	if ok, _ := th.try(wk, "x", "mallory", func() bool { return true }); ok {
 		t.Fatal("a try past the client's total was checked")
 	}
-	if wait := th.wait("x", "someone-new"); wait != time.Minute {
+	if wait := th.wait(wk, "x", "someone-new"); wait != time.Minute {
 		t.Fatalf("a new name waits %v, want a minute", wait)
 	}
-	if wait := th.wait("y", "someone-new"); wait != 0 {
+	if wait := th.wait(wk, "y", "someone-new"); wait != 0 {
 		t.Fatalf("another client waits %v", wait)
 	}
 	*at = at.Add(time.Minute)
-	if ok, _ := th.try("x", "mallory", func() bool { return true }); !ok {
+	if ok, _ := th.try(wk, "x", "mallory", func() bool { return true }); !ok {
 		t.Fatal("refused after the wait")
 	}
-	if th.total("x", now()) < 19.9 {
-		t.Fatalf("a right try lowered the total to %v", th.total("x", now()))
+	if th.total("x", wk.now()) < 19.9 {
+		t.Fatalf("a right try lowered the total to %v", th.total("x", wk.now()))
 	}
 	// The total drops by one an hour: a day later the client is free again.
 	*at = at.Add(21 * time.Hour)
-	if wait := th.wait("x", "someone-new"); wait != 0 {
+	if wait := th.wait(wk, "x", "someone-new"); wait != 0 {
 		t.Fatalf("waits %v a day later", wait)
 	}
 }
@@ -186,11 +186,11 @@ func TestGuessesInADay(t *testing.T) {
 		end, n := at.Add(24*time.Hour), 0
 		for at.Before(end) {
 			account := next(n)
-			if wait := th.wait("x", account); wait > 0 {
+			if wait := th.wait(wk, "x", account); wait > 0 {
 				*at = at.Add(wait)
 				continue
 			}
-			th.failed("x", account)
+			th.failed(wk, "x", account)
 			n++
 		}
 		return n
@@ -245,7 +245,7 @@ func TestClientKey(t *testing.T) {
 		if c.forwarded != "" {
 			r.Header.Set("X-Forwarded-For", c.forwarded)
 		}
-		if got := clientKey(r); got != c.want {
+		if got := wk.clientKey(r); got != c.want {
 			t.Errorf("%v: %q", c, got)
 		}
 	}
@@ -263,7 +263,7 @@ func TestClientKey(t *testing.T) {
 		if c.forwarded != "" {
 			r.Header.Set("X-Forwarded-For", c.forwarded)
 		}
-		if got := clientKey(r); got != c.want {
+		if got := wk.clientKey(r); got != c.want {
 			t.Errorf("%v: %q", c, got)
 		}
 	}
@@ -273,7 +273,7 @@ func TestClientKey(t *testing.T) {
 	r.RemoteAddr = "172.17.0.1:1234"
 	r.Header.Add("X-Forwarded-For", "6.6.6.6")
 	r.Header.Add("X-Forwarded-For", "203.0.113.9")
-	if got := clientKey(r); got != "203.0.113.9" {
+	if got := wk.clientKey(r); got != "203.0.113.9" {
 		t.Errorf("two lines: %q", got)
 	}
 }
@@ -317,48 +317,48 @@ func TestSigningOut(t *testing.T) {
 	at := clock(t, time.Unix(1_000_000, 0))
 	cookieOf := func(w *httptest.ResponseRecorder) string { return w.Result().Cookies()[0].Value }
 	w := httptest.NewRecorder()
-	setSession(w, httptest.NewRequest("GET", "/", nil), "")
+	wk.setSession(w, httptest.NewRequest("GET", "/", nil), "")
 	first := cookieOf(w)
 	w = httptest.NewRecorder()
-	setSession(w, httptest.NewRequest("GET", "/", nil), "")
+	wk.setSession(w, httptest.NewRequest("GET", "/", nil), "")
 	other := cookieOf(w)
 
 	// Renewed, it is still the same session: signing out the renewed
 	// cookie ends the old copy too, and the other session goes on.
 	*at = at.Add(2 * 24 * time.Hour)
 	w = httptest.NewRecorder()
-	renewSession(w, withCookie(first))
+	wk.renewSession(w, withCookie(first))
 	renewed := cookieOf(w)
 	if renewed == first {
 		t.Fatal("not renewed")
 	}
-	logout(httptest.NewRecorder(), withCookie(renewed))
+	wk.logout(httptest.NewRecorder(), withCookie(renewed))
 	for _, c := range []string{first, renewed} {
-		if _, ok, _ := signedIn(withCookie(c)); ok {
+		if _, ok, _ := wk.signedIn(withCookie(c)); ok {
 			t.Fatal("a signed-out session passes")
 		}
 	}
-	if _, ok, _ := signedIn(withCookie(other)); !ok {
+	if _, ok, _ := wk.signedIn(withCookie(other)); !ok {
 		t.Fatal("another session was signed out with it")
 	}
 
 	// Read again from the file (a restart).
 	wk.signedOut.until = nil
-	if _, ok, _ := signedIn(withCookie(first)); ok {
+	if _, ok, _ := wk.signedIn(withCookie(first)); ok {
 		t.Fatal("forgotten with a restart")
 	}
 
 	// Kept until no cookie of the session can be valid, then dropped.
 	*at = at.Add(sessionLifetime + time.Hour)
-	logout(httptest.NewRecorder(), withCookie(other))
+	wk.logout(httptest.NewRecorder(), withCookie(other))
 	if len(wk.signedOut.until) != 1 {
 		t.Fatalf("kept %d, want only the one just signed out", len(wk.signedOut.until))
 	}
 
 	// A session without an id is none: it couldn't be signed out.
-	raw, _ := json.Marshal(session{Auth: true, Issued: now().Unix(), Pw: passwordStamp("")})
+	raw, _ := json.Marshal(session{Auth: true, Issued: wk.now().Unix(), Pw: wk.passwordStamp("")})
 	payload := base64.RawURLEncoding.EncodeToString(raw)
-	if _, ok, _ := signedIn(withCookie(payload + "." + sign(payload))); ok {
+	if _, ok, _ := wk.signedIn(withCookie(payload + "." + wk.sign(payload))); ok {
 		t.Fatal("a session without an id passes")
 	}
 }
@@ -368,25 +368,25 @@ func TestSession(t *testing.T) {
 	wk.sessionKey = []byte(strings.Repeat("k", 64))
 	at := clock(t, time.Unix(1_000_000, 0))
 	w := httptest.NewRecorder()
-	setSession(w, httptest.NewRequest("GET", "/", nil), "")
+	wk.setSession(w, httptest.NewRequest("GET", "/", nil), "")
 	cookie := w.Result().Cookies()[0]
-	if user, ok, renew := signedIn(withCookie(cookie.Value)); !ok || renew || user != "" {
+	if user, ok, renew := wk.signedIn(withCookie(cookie.Value)); !ok || renew || user != "" {
 		t.Fatal("a fresh session isn't valid")
 	}
-	if _, ok, _ := signedIn(withCookie(cookie.Value + "x")); ok {
+	if _, ok, _ := wk.signedIn(withCookie(cookie.Value + "x")); ok {
 		t.Fatal("a forged signature passes")
 	}
 	wk.sessionKey = []byte(strings.Repeat("o", 64))
-	if _, ok, _ := signedIn(withCookie(cookie.Value)); ok {
+	if _, ok, _ := wk.signedIn(withCookie(cookie.Value)); ok {
 		t.Fatal("another key's session passes")
 	}
 	wk.sessionKey = []byte(strings.Repeat("k", 64))
 	*at = at.Add(2 * 24 * time.Hour)
-	if _, ok, renew := signedIn(withCookie(cookie.Value)); !ok || !renew {
+	if _, ok, renew := wk.signedIn(withCookie(cookie.Value)); !ok || !renew {
 		t.Fatal("an older session isn't renewed")
 	}
 	*at = at.Add(30 * 24 * time.Hour)
-	if _, ok, _ := signedIn(withCookie(cookie.Value)); ok {
+	if _, ok, _ := wk.signedIn(withCookie(cookie.Value)); ok {
 		t.Fatal("an expired session passes")
 	}
 }
@@ -405,46 +405,46 @@ func TestUserSession(t *testing.T) {
 	wk.sessionKey = []byte(strings.Repeat("k", 64))
 	session := func(user string) string {
 		w := httptest.NewRecorder()
-		setSession(w, httptest.NewRequest("GET", "/", nil), user)
+		wk.setSession(w, httptest.NewRequest("GET", "/", nil), user)
 		return w.Result().Cookies()[0].Value
 	}
 	alice, anyone := session("alice"), session("")
-	if _, ok, _ := signedIn(withCookie(alice)); ok {
+	if _, ok, _ := wk.signedIn(withCookie(alice)); ok {
 		t.Error("a user's session passes without users")
 	}
-	settings().Users = map[string]*User{"alice": {Name: "alice"}, "bob": {Name: "bob"}}
-	if user, ok, _ := signedIn(withCookie(alice)); !ok || user != "alice" {
+	wk.settings().Users = map[string]*User{"alice": {Name: "alice"}, "bob": {Name: "bob"}}
+	if user, ok, _ := wk.signedIn(withCookie(alice)); !ok || user != "alice" {
 		t.Errorf("alice's session: %q %v", user, ok)
 	}
-	if _, ok, _ := signedIn(withCookie(anyone)); ok {
+	if _, ok, _ := wk.signedIn(withCookie(anyone)); ok {
 		t.Error("a password session passes with users")
 	}
 	// A new password ends the sessions of the old one, the same password
 	// set again too (a new salt); the other users' stay.
 	bob := session("bob")
-	settings().Users["alice"].PasswordHash = hashPassword("pw")
+	wk.settings().Users["alice"].PasswordHash = hashPassword("pw")
 	alice = session("alice")
-	settings().Users["alice"] = &User{Name: "alice", PasswordHash: hashPassword("pw")}
-	if _, ok, _ := signedIn(withCookie(alice)); ok {
+	wk.settings().Users["alice"] = &User{Name: "alice", PasswordHash: hashPassword("pw")}
+	if _, ok, _ := wk.signedIn(withCookie(alice)); ok {
 		t.Error("a session of the old password passes")
 	}
-	if _, ok, _ := signedIn(withCookie(bob)); !ok {
+	if _, ok, _ := wk.signedIn(withCookie(bob)); !ok {
 		t.Error("another user's session ended")
 	}
 	alice = session("alice")
-	delete(settings().Users, "alice")
-	if _, ok, _ := signedIn(withCookie(alice)); ok {
+	delete(wk.settings().Users, "alice")
+	if _, ok, _ := wk.signedIn(withCookie(alice)); ok {
 		t.Error("a removed user's session passes")
 	}
-	settings().Users["alice"] = &User{Name: "alice"}
-	if _, ok, _ := signedIn(withCookie(alice)); ok {
+	wk.settings().Users["alice"] = &User{Name: "alice"}
+	if _, ok, _ := wk.signedIn(withCookie(alice)); ok {
 		t.Error("a user removed and added again has their old sessions")
 	}
 	// The wiki's password likewise.
-	settings().Users, settings().PasswordHash = nil, hashPassword("pw")
+	wk.settings().Users, wk.settings().PasswordHash = nil, hashPassword("pw")
 	anyone = session("")
-	settings().PasswordHash = hashPassword("new")
-	if _, ok, _ := signedIn(withCookie(anyone)); ok {
+	wk.settings().PasswordHash = hashPassword("new")
+	if _, ok, _ := wk.signedIn(withCookie(anyone)); ok {
 		t.Error("a session of the wiki's old password passes")
 	}
 }
@@ -465,7 +465,7 @@ func TestLoadConfig(t *testing.T) {
 	}
 	file("hosts = Wiki.Example.org:443, ,leaf.home.arpa\nnoshare = #People,private, Personal/ \n" +
 		"base-url = http://x:5000/\n")
-	c, s, err := loadConfig(env("ZONE_ALLOW_REMOTE", "yes"))
+	c, s, err := wk.loadConfig(env("ZONE_ALLOW_REMOTE", "yes"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -479,28 +479,28 @@ func TestLoadConfig(t *testing.T) {
 		t.Fatal("loading the settings made _assets/: the start makes it, once the folder is checked")
 	}
 	file("")
-	if _, s, _ := loadConfig(env()); !s.NoshareTags["noshare"] {
+	if _, s, _ := wk.loadConfig(env()); !s.NoshareTags["noshare"] {
 		t.Fatal("noshare's default")
 	}
 	for _, bad := range []string{"locale = de_AT", "locale = german", "locale = de-AT;x", `locale = "><script>`,
 		"date-format = us", "date-format = yyyy-mm-dd", "semantic-min-score = high", "semantic-min-score = 2"} {
 		file(bad + "\n")
-		if _, _, err := loadConfig(env()); err == nil {
+		if _, _, err := wk.loadConfig(env()); err == nil {
 			t.Errorf("%v: no error", bad)
 		}
 	}
 	file("")
-	if _, _, err := loadConfig(env("ZONE_DATA", filepath.Join(wiki, "missing"))); err == nil || isDir(filepath.Join(wiki, "missing")) {
+	if _, _, err := wk.loadConfig(env("ZONE_DATA", filepath.Join(wiki, "missing"))); err == nil || isDir(filepath.Join(wiki, "missing")) {
 		t.Errorf("a missing ZONE_DATA: %v", err)
 	}
 	file("locale =  de-AT \ndate-format = ISO\nsemantic-min-score = 0.42\n")
-	if _, s, err := loadConfig(env()); err != nil || s.Locale != "de-AT" || s.DateFormat != "iso" ||
+	if _, s, err := wk.loadConfig(env()); err != nil || s.Locale != "de-AT" || s.DateFormat != "iso" ||
 		*s.SemanticMinScore != 0.42 {
 		t.Fatalf("%v %+v", err, s)
 	}
 	for _, tag := range []string{"en", "zh-Hant-TW", ""} {
 		file("locale = " + tag + "\n")
-		if _, s, err := loadConfig(env()); err != nil || s.Locale != tag {
+		if _, s, err := wk.loadConfig(env()); err != nil || s.Locale != tag {
 			t.Errorf("locale = %s: %v", tag, err)
 		}
 	}

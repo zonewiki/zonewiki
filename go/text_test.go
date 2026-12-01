@@ -50,7 +50,7 @@ func TestSectionLinks(t *testing.T) {
 	if got := pageLinkTargets("[[Garden#Beds]] [[#Here]]", "x"); !reflect.DeepEqual(got, map[string]bool{"garden": true}) {
 		t.Errorf("targets %v", got)
 	}
-	if got := rewritePageLinks("[[garden#Beds|b]] [[Garden#Paths]] [[#garden]]", "garden", "yard", "", ""); got != "[[yard#Beds|b]] [[yard#Paths]] [[#garden]]" {
+	if got := wk.rewritePageLinks("[[garden#Beds|b]] [[Garden#Paths]] [[#garden]]", "garden", "yard", "", ""); got != "[[yard#Beds|b]] [[yard#Paths]] [[#garden]]" {
 		t.Errorf("rename %q", got)
 	}
 	if got := mdtext.PlainTaskTitle("Weed [[Garden#Beds]] and [[Yard|the yard]]"); got != "Weed Garden › Beds and the yard" {
@@ -64,12 +64,12 @@ func TestMaskLookalikes(t *testing.T) {
 	if got := mdtext.UnmaskCode(mdtext.MaskCode(text)); got != text {
 		t.Errorf("round trip %q", got)
 	}
-	if got := rewritePageLinks("`code` 0 [[old]]\n", "old", "new", "", ""); got != "`code` 0 [[new]]\n" {
+	if got := wk.rewritePageLinks("`code` 0 [[old]]\n", "old", "new", "", ""); got != "`code` 0 [[new]]\n" {
 		t.Errorf("rename %q", got)
 	}
 }
 func TestToggleCheckboxCases(t *testing.T) {
-	toggle := func(content string, idx int) string { return toggleNthCheckbox(content, idx, true, now()) }
+	toggle := func(content string, idx int) string { return wk.toggleNthCheckbox(content, idx, true, wk.now()) }
 	// Ticking stamps the day, unticking takes it off; the created date stays.
 	expectIn(t, toggle("- [ ] task\n", 0), "<!--d:")
 	if got := toggle("- [x] task <!--d:2026-01-10T09:00:00-->\n", 0); strings.Contains(got, "<!--d:") || !strings.Contains(got, "[ ]") {
@@ -123,7 +123,7 @@ func TestToggleMatchesRenderedCheckboxes(t *testing.T) {
 	testWiki(t, nil)
 	content := "Intro with [x] and [ ] in prose.\n\n- [ ] first\n- plain [ ] item\n  - [x] second (nested)\n" +
 		"\n```\n- [ ] in code\n```\n\n1. [ ] third\n> - [ ] fourth\n- [ ] fifth [x] trailing\n"
-	html := renderMd(&Req{}, content, RenderOpts{})
+	html := wk.renderMd(&Req{}, content, RenderOpts{})
 	if n := strings.Count(html, "task-list-item-checkbox"); n != 5 {
 		t.Fatalf("%d checkboxes rendered, want 5", n)
 	}
@@ -142,5 +142,5 @@ func TestToggleMatchesRenderedCheckboxes(t *testing.T) {
 	}
 }
 func toggle1(content string, idx int) string {
-	return toggleNthCheckbox(content, idx, true, now())
+	return wk.toggleNthCheckbox(content, idx, true, wk.now())
 }

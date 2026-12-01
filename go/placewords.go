@@ -27,14 +27,14 @@ import (
 
 // placeWho: who sees what is kept at p, in words: "everyone who uses this
 // wiki", "@dev (anna, bo)", "only alice", "nobody".
-func placeWho(p place) string {
+func (wk *Wiki) placeWho(p place) string {
 	switch p.kind {
 	case ofEveryone:
 		return "everyone who uses this wiki"
 	case ofUser:
 		return "only " + p.name
 	case ofGroup:
-		return "@" + p.name + " (" + namesOr(placeSeers(p), 8, "nobody") + ")"
+		return "@" + p.name + " (" + namesOr(wk.placeSeers(p), 8, "nobody") + ")"
 	}
 	return "nobody"
 }
@@ -42,12 +42,12 @@ func placeWho(p place) string {
 // pageSeenBy: a line saying who sees the page slug, when it isn't everyone
 // ("" for a shared page): what an assistant must know before it quotes the
 // page elsewhere, or links to it from a page more people read.
-func pageSeenBy(slug string) string {
-	switch p := placeOf(slug); p.kind {
+func (wk *Wiki) pageSeenBy(slug string) string {
+	switch p := wk.placeOf(slug); p.kind {
 	case ofUser:
 		return "\nseen by: only " + p.name + " (a private page, in " + p.folder() + "/)"
 	case ofGroup:
-		return "\nseen by: the group @" + p.name + " only (" + strings.TrimSuffix(strings.TrimSuffix(groupWho(p.name), " sees"), " see") +
+		return "\nseen by: the group @" + p.name + " only (" + strings.TrimSuffix(strings.TrimSuffix(wk.groupWho(p.name), " sees"), " see") +
 			"; its folder is " + p.folder() + "/). Not for a page or task outside the group"
 	}
 	return ""
@@ -101,21 +101,21 @@ func placeIcon(p place) string {
 // its name, and what it says: 🔒 for the user's own private page, 👥 and
 // the group for a group's ("@dev: anna, bo and carol see this page"; a large
 // group is said by its number).
-func placeMark(p place) (icon, title string) {
+func (wk *Wiki) placeMark(p place) (icon, title string) {
 	switch p.kind {
 	case ofUser:
 		return "🔒", "Private: only you see this page"
 	case ofGroup:
-		return "👥", "@" + p.name + ": " + groupWho(p.name) + " this page"
+		return "👥", "@" + p.name + ": " + wk.groupWho(p.name) + " this page"
 	}
 	return "", ""
 }
 
 // groupTitle: what the 👥 beside the title of a group's page says ("" for
 // any other page).
-func groupTitle(slug string) string {
-	if p := placeOf(slug); p.kind == ofGroup {
-		_, title := placeMark(p)
+func (wk *Wiki) groupTitle(slug string) string {
+	if p := wk.placeOf(slug); p.kind == ofGroup {
+		_, title := wk.placeMark(p)
 		return title
 	}
 	return ""
@@ -174,11 +174,11 @@ func folderLabel(p place, dir string) string {
 // (buildBreadcrumb): the place itself, leading to its home, where it is
 // theirs: "🔒 Private" in their own, "👥 dev" in a group's they see. ok
 // false anywhere else: the page's folders are crumbs as in the wiki.
-func placeCrumb(p place, user asker) (crumb, bool) {
+func (wk *Wiki) placeCrumb(p place, user asker) (crumb, bool) {
 	switch {
-	case p.own(user):
+	case p.own(wk, user):
 		return crumb{"🔒 Private", "/private"}, true
-	case p.kind == ofGroup && p.sees(user):
+	case p.kind == ofGroup && p.sees(wk, user):
 		return crumb{"👥 " + p.name, groupHomeURL(p.name)}, true
 	}
 	return crumb{}, false

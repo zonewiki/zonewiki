@@ -65,17 +65,17 @@ type semanticTestSpec struct {
 	Synced          bool           `json:"synced"`
 }
 
-func semanticForTest(spec string) (*semanticIndex, error) {
+func (wk *Wiki) semanticForTest(spec string) (*semanticIndex, error) {
 	var s semanticTestSpec
 	if err := json.Unmarshal([]byte(spec), &s); err != nil {
 		return nil, err
 	}
 	emb := &conceptEmbedder{s.Name, s.ModelName, s.Concepts, s.Dim, s.Fail}
-	x := newSemanticIndex(emb, statePath("index", "embeddings.json"), semanticTasks,
+	x := newSemanticIndex(emb, wk.statePath("index", "embeddings.json"), wk.semanticTasks,
 		s.MinScore, s.RelatedMinScore, s.TaskMinScore, s.RelatedMinChars)
 	x.lookupMinScore = s.LookupMinScore
 	if s.Synced {
-		x.sync()
+		x.sync(wk)
 	}
 	return x, nil
 }

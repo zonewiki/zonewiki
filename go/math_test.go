@@ -46,8 +46,8 @@ func TestMathBlock(t *testing.T) {
 
 // One paragraph's inline content (comments) has inline math, no blocks.
 func TestMathInline(t *testing.T) {
-	expectIn(t, markdown("see $x$", &Env{}, true), `see <span class="math math-inline">x</span>`)
-	expectNot(t, markdown("$$\nx\n$$", &Env{}, true), "<div")
+	expectIn(t, wk.markdown("see $x$", &Env{}, true), `see <span class="math math-inline">x</span>`)
+	expectNot(t, wk.markdown("$$\nx\n$$", &Env{}, true), "<div")
 }
 
 // A ```math fence is display math, made on the server like $$…$$.
@@ -82,10 +82,10 @@ func TestMathHeadingID(t *testing.T) {
 // item or a setext underline inside it is no section and no checkbox.
 func TestMathBlockIsAFence(t *testing.T) {
 	text := "# T\n\n## One\n\n$$\n## not a heading\n- [ ] not a task\nx\n---\n$$\n\n$$- [ ] y$$\n\n- [ ] real\n\n## Two\n"
-	if got := len(pageSections(text)); got != 3 { // the intro, One, Two
-		t.Errorf("%d sections, want 3: %q", got, pageSections(text))
+	if got := len(wk.pageSections(text)); got != 3 { // the intro, One, Two
+		t.Errorf("%d sections, want 3: %q", got, wk.pageSections(text))
 	}
-	if got := len(taskItems(text, false)); got != 1 {
+	if got := len(wk.taskItems(text, false)); got != 1 {
 		t.Errorf("%d task lines, want 1", got)
 	}
 	html := render(t, text, Env{})
@@ -96,7 +96,7 @@ func TestMathBlockIsAFence(t *testing.T) {
 		t.Errorf("%d checkboxes, want 1:\n%s", n, html)
 	}
 	// Unclosed: the rest of the page is math, to both.
-	if got, want := len(pageSections("## A\n\n$$\n## B\n")), len(pageSections("## A\n")); got != want {
+	if got, want := len(wk.pageSections("## A\n\n$$\n## B\n")), len(wk.pageSections("## A\n")); got != want {
 		t.Errorf("unclosed $$: %d sections, want %d", got, want)
 	}
 }

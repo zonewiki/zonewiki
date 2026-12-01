@@ -17,13 +17,13 @@ extensions:
     data:
       # A page's file from its slug, "" for one that leads out of the wiki,
       # into a folder Zonewiki keeps (_…, .…) or through a link.
-      - ["zonewiki", "", False, "safePath", "", "", "ReturnValue", "path-injection", "manual"]
+      - ["zonewiki", "Wiki", False, "safePath", "", "", "ReturnValue", "path-injection", "manual"]
       # An upload's file from its name: one plain part, nothing on the way a link.
-      - ["zonewiki", "", False, "uploadPath", "", "", "ReturnValue[0]", "path-injection", "manual"]
+      - ["zonewiki", "Wiki", False, "uploadPath", "", "", "ReturnValue[0]", "path-injection", "manual"]
       # An upload's name: its last part, "" for one that is no plain file name.
       - ["zonewiki", "", False, "uploadName", "", "", "ReturnValue", "path-injection", "manual"]
       # Whose place a path is: its name is a user's of the settings, or a group's as groupNameRE has it.
-      - ["zonewiki", "", False, "placeOf", "", "", "ReturnValue", "path-injection", "manual"]
+      - ["zonewiki", "Wiki", False, "placeOf", "", "", "ReturnValue", "path-injection", "manual"]
       # A slug: parts of a-z, 0-9, _ and -, joined by "/": no "..", no leading "/".
       # It may still start with "_" (a folder Zonewiki keeps): that is safePath's to refuse.
       - ["zonewiki/internal/mdtext", "", False, "ToSlug", "", "", "ReturnValue", "path-injection", "manual"]
@@ -32,7 +32,7 @@ extensions:
       # An archive's month: "YYYY-MM" (monthRE) or "".
       - ["zonewiki/internal/taskfiles", "", False, "pastMonthOf", "", "", "ReturnValue", "path-injection", "manual"]
       # Markdown rendered as a page is: raw HTML defused (Zonewiki's markdown in docs/spec/rendering.md).
-      - ["zonewiki", "", False, "renderMd", "", "", "ReturnValue", "html-injection", "manual"]
+      - ["zonewiki", "Wiki", False, "renderMd", "", "", "ReturnValue", "html-injection", "manual"]
   - addsTo:
       pack: codeql/go-all
       extensible: barrierGuardModel

@@ -40,7 +40,7 @@ func TestReservedUserNames(t *testing.T) {
 	run := func(input string, args ...string) (int, string) {
 		t.Helper()
 		var out, errs bytes.Buffer
-		code := userMain(args, getenv, strings.NewReader(input), &out, &errs)
+		code := wk.userMain(args, getenv, strings.NewReader(input), &out, &errs)
 		return code, errs.String()
 	}
 	if code, errs := run("password\npassword\n", "add", "alice"); code != 0 {
@@ -79,7 +79,7 @@ func TestUserCommandsNameTheTasksToHandOn(t *testing.T) {
 	run := func(input string, args ...string) (int, string) {
 		t.Helper()
 		var out, errs bytes.Buffer
-		code := userMain(args, getenv, strings.NewReader(input), &out, &errs)
+		code := wk.userMain(args, getenv, strings.NewReader(input), &out, &errs)
 		return code, out.String() + errs.String()
 	}
 	for _, name := range []string{"alice", "bob", "carol"} {

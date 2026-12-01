@@ -39,11 +39,11 @@ type welcomeLink struct {
 	Expires time.Time `json:"expires"`
 }
 
-func linksPath() string { return statePath("links") }
+func (wk *Wiki) linksPath() string { return wk.statePath("links") }
 
 // readLinks: the links that still work, oldest first.
-func readLinks() ([]welcomeLink, error) {
-	b, err := os.ReadFile(linksPath())
+func (wk *Wiki) readLinks() ([]welcomeLink, error) {
+	b, err := os.ReadFile(wk.linksPath())
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
@@ -54,23 +54,23 @@ func readLinks() ([]welcomeLink, error) {
 	if err := json.Unmarshal(b, &all); err != nil {
 		return nil, fmt.Errorf("%s: %w", filepath.Base(stateDirIn(wk.cfg.Data))+"/links", err)
 	}
-	return slices.DeleteFunc(all, func(l welcomeLink) bool { return !now().Before(l.Expires) }), nil
+	return slices.DeleteFunc(all, func(l welcomeLink) bool { return !wk.now().Before(l.Expires) }), nil
 }
 
 // changeLinks reads the links, lets change edit them, and writes them back
 // whole (expired ones gone), owner-only.
-func changeLinks(wk *Wiki, change func(links []welcomeLink) ([]welcomeLink, error)) error {
+func (wk *Wiki) changeLinks(change func(links []welcomeLink) ([]welcomeLink, error)) error {
 	wk.linksMu.Lock()
 	defer wk.linksMu.Unlock()
-	if err := os.MkdirAll(filepath.Dir(linksPath()), 0o777); err != nil {
+	if err := os.MkdirAll(filepath.Dir(wk.linksPath()), 0o777); err != nil {
 		return err
 	}
-	unlock, err := lockFile(linksPath() + ".lock")
+	unlock, err := lockFile(wk.linksPath() + ".lock")
 	if err != nil {
 		return err
 	}
 	defer unlock()
-	links, err := readLinks()
+	links, err := wk.readLinks()
 	if err != nil {
 		return err
 	}
@@ -81,7 +81,7 @@ func changeLinks(wk *Wiki, change func(links []welcomeLink) ([]welcomeLink, erro
 		links = []welcomeLink{}
 	}
 	b, _ := json.MarshalIndent(links, "", "  ")
-	return settingsfile.Write(linksPath(), string(b)+"\n")
+	return settingsfile.Write(wk.linksPath(), string(b)+"\n")
 }
 
 // linkFor: the open link for name, nil if there is none.
@@ -97,7 +97,7 @@ func linkFor(links []welcomeLink, name string) *welcomeLink {
 // makeLink makes a link for name (an invite with its role, or a reset) by
 // the admin by, replacing an open one for name; it returns the token, to
 // show once. An invite is for a name no user has, a reset for a user there.
-func makeLink(s *Settings, kind, name, role, by string) (string, error) {
+func (wk *Wiki) makeLink(s *Settings, kind, name, role, by string) (string, error) {
 	switch {
 	case !userNameRE.MatchString(name):
 		return "", fmt.Errorf("%q isn't a user name. Use lowercase letters, digits and hyphens (e.g. alice, mary-ann).", name)
@@ -117,17 +117,17 @@ func makeLink(s *Settings, kind, name, role, by string) (string, error) {
 	if kind == "reset" {
 		lifetime, role = resetLifetime, ""
 	}
-	err := changeLinks(wk, func(links []welcomeLink) ([]welcomeLink, error) {
+	err := wk.changeLinks(func(links []welcomeLink) ([]welcomeLink, error) {
 		links = slices.DeleteFunc(links, func(l welcomeLink) bool { return l.User == name })
 		return append(links, welcomeLink{Hash: hashToken(token), User: name, Kind: kind, Role: role, By: by,
-			Expires: now().Add(lifetime).UTC().Truncate(time.Second)}), nil
+			Expires: wk.now().Add(lifetime).UTC().Truncate(time.Second)}), nil
 	})
 	return token, err
 }
 
 // revokeLink deletes name's open link; false if there was none.
-func revokeLink(name string) (found bool, err error) {
-	err = changeLinks(wk, func(links []welcomeLink) ([]welcomeLink, error) {
+func (wk *Wiki) revokeLink(name string) (found bool, err error) {
+	err = wk.changeLinks(func(links []welcomeLink) ([]welcomeLink, error) {
 		n := len(links)
 		links = slices.DeleteFunc(links, func(l welcomeLink) bool { return l.User == name })
 		found = len(links) < n
@@ -146,12 +146,12 @@ func madeByAdmin(s *Settings, l welcomeLink) bool { return l.By == "" || s.isAdm
 // endFormerAdminsLinks drops the links whose maker is no admin in s, for
 // good: made admin again, they don't bring them back. At start and with
 // every change of the settings (applySettings), whoever made it.
-func endFormerAdminsLinks(wk *Wiki, s *Settings) {
+func (wk *Wiki) endFormerAdminsLinks(s *Settings) {
 	stale := func(l welcomeLink) bool { return !madeByAdmin(s, l) }
-	if links, err := readLinks(); err != nil || !slices.ContainsFunc(links, stale) {
+	if links, err := wk.readLinks(); err != nil || !slices.ContainsFunc(links, stale) {
 		return
 	}
-	if err := changeLinks(wk, func(links []welcomeLink) ([]welcomeLink, error) {
+	if err := wk.changeLinks(func(links []welcomeLink) ([]welcomeLink, error) {
 		return slices.DeleteFunc(links, stale), nil
 	}); err != nil {
 		logf("ending the links of who is no admin any more: %v", err)
@@ -160,17 +160,17 @@ func endFormerAdminsLinks(wk *Wiki, s *Settings) {
 
 // findLink: the open link token opens, nil if none does (wrong, used,
 // expired or made by who is no admin any more: the same).
-func findLink(token string) *welcomeLink {
+func (wk *Wiki) findLink(token string) *welcomeLink {
 	if token == "" {
 		return nil
 	}
-	links, err := readLinks()
+	links, err := wk.readLinks()
 	if err != nil {
 		logf("%v", err)
 		return nil
 	}
 	for i := range links {
-		if tokenMatches(token, links[i].Hash) && madeByAdmin(settings(), links[i]) {
+		if tokenMatches(token, links[i].Hash) && madeByAdmin(wk.settings(), links[i]) {
 			return &links[i]
 		}
 	}
@@ -190,7 +190,7 @@ const linksPerHour = 10
 
 // mayMakeLink counts a link by admin; false when they made linksPerHour
 // in the last hour.
-func mayMakeLink(admin string) bool { return wk.linksMade.take(admin) }
+func (wk *Wiki) mayMakeLink(admin string) bool { return wk.linksMade.take(wk, admin) }
 
 // linkRow: an open link as the Users tab lists it.
 type linkRow struct {
@@ -199,17 +199,17 @@ type linkRow struct {
 
 // openLinks: the open links an admin made, for the Users tab, by name
 // (sign-ups' are no one's to revoke: they expire within a day).
-func openLinks() []linkRow {
-	links, err := readLinks()
+func (wk *Wiki) openLinks() []linkRow {
+	links, err := wk.readLinks()
 	if err != nil {
 		logf("%v", err)
 	}
-	links = slices.DeleteFunc(links, func(l welcomeLink) bool { return l.Kind == "signup" || !madeByAdmin(settings(), l) })
+	links = slices.DeleteFunc(links, func(l welcomeLink) bool { return l.Kind == "signup" || !madeByAdmin(wk.settings(), l) })
 	sort.Slice(links, func(i, j int) bool { return links[i].User < links[j].User })
 	var rows []linkRow
 	for _, l := range links {
 		rows = append(rows, linkRow{User: l.User, Kind: l.Kind, Role: l.Role, By: l.By,
-			Expires: l.Expires.In(zone()).Format("2 Jan 2006 15:04")})
+			Expires: l.Expires.In(wk.zone()).Format("2 Jan 2006 15:04")})
 	}
 	return rows
 }
@@ -218,38 +218,38 @@ func openLinks() []linkRow {
 
 // inviteRoute: POST /admin/users/invite, name and role: the Users tab with the
 // link, shown once.
-func inviteRoute(w http.ResponseWriter, r *http.Request) {
-	linkRoute(w, r, "invite", r.PostFormValue("name"), r.PostFormValue("role"))
+func (wk *Wiki) inviteRoute(w http.ResponseWriter, r *http.Request) {
+	wk.linkRoute(w, r, "invite", r.PostFormValue("name"), r.PostFormValue("role"))
 }
 
 // resetRoute: POST /admin/users/{name}/reset.
-func resetRoute(w http.ResponseWriter, r *http.Request) {
-	if targetUser(w, r) == nil {
+func (wk *Wiki) resetRoute(w http.ResponseWriter, r *http.Request) {
+	if wk.targetUser(w, r) == nil {
 		return
 	}
-	linkRoute(w, r, "reset", r.PathValue("name"), "")
+	wk.linkRoute(w, r, "reset", r.PathValue("name"), "")
 }
 
-func linkRoute(w http.ResponseWriter, r *http.Request, kind, name, role string) {
-	if !mayMakeLink(userOf(r).Name) {
-		showUsers(w, r, http.StatusTooManyRequests, "", fmt.Sprintf("You made %d links in the last hour: "+
+func (wk *Wiki) linkRoute(w http.ResponseWriter, r *http.Request, kind, name, role string) {
+	if !wk.mayMakeLink(userOf(r).Name) {
+		wk.showUsers(w, r, http.StatusTooManyRequests, "", fmt.Sprintf("You made %d links in the last hour: "+
 			"try again later.", linksPerHour))
 		return
 	}
-	token, err := makeLink(latestSettings(), kind, name, role, userOf(r).Name)
+	token, err := wk.makeLink(wk.latestSettings(), kind, name, role, userOf(r).Name)
 	if err != nil {
-		showUsers(w, r, http.StatusConflict, "", "not made: "+err.Error())
+		wk.showUsers(w, r, http.StatusConflict, "", "not made: "+err.Error())
 		return
 	}
-	v := usersData(r)
-	v.Link, v.LinkUser, v.LinkKind = linkURL(settings().BaseURL, r, token), name, kind
-	page(w, newReq(r), http.StatusOK, "users.html", "Admin · Users", shell{}, v)
+	v := wk.usersData(r)
+	v.Link, v.LinkUser, v.LinkKind = linkURL(wk.settings().BaseURL, r, token), name, kind
+	wk.page(w, newReq(r), http.StatusOK, "users.html", "Admin · Users", shell{}, v)
 }
 
 // revokeRoute: POST /admin/users/{name}/revoke, name's open link.
-func revokeRoute(w http.ResponseWriter, r *http.Request) {
+func (wk *Wiki) revokeRoute(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
-	found, err := revokeLink(name)
+	found, err := wk.revokeLink(name)
 	if err != nil {
 		serverError(w, r, err)
 		return
@@ -274,19 +274,19 @@ type welcomeView struct {
 	Waiting           bool   // a sign-up done, waiting for an admin's approval
 }
 
-func welcomeRoute(w http.ResponseWriter, r *http.Request) {
+func (wk *Wiki) welcomeRoute(w http.ResponseWriter, r *http.Request) {
 	// The address holds the token: no other site is told it (every page's
 	// Referrer-Policy: same-origin, contentPolicy). Not no-referrer: under
 	// it a browser sends the form with "Origin: null", which the Origin
 	// check refuses, and the link wouldn't work.
-	rq, key := newReq(r), clientKey(r)
+	rq, key := newReq(r), wk.clientKey(r)
 	dead := func(status int, msg string) {
-		page(w, rq, status, "welcome.html", "Link", shell{noActions: true}, &welcomeView{Dead: true, Error: msg})
+		wk.page(w, rq, status, "welcome.html", "Link", shell{noActions: true}, &welcomeView{Dead: true, Error: msg})
 	}
 	var link *welcomeLink
-	ok, wait := wk.welcomeThrottle.try(key, "", func() bool {
-		link = findLink(r.PathValue("token"))
-		return link != nil && settings().Users != nil && (link.Kind != "signup" || signupOn(settings()))
+	ok, wait := wk.welcomeThrottle.try(wk, key, "", func() bool {
+		link = wk.findLink(r.PathValue("token"))
+		return link != nil && wk.settings().Users != nil && (link.Kind != "signup" || wk.signupOn(wk.settings()))
 	})
 	if wait > 0 {
 		dead(http.StatusTooManyRequests, waitMessage(wait))
@@ -317,8 +317,8 @@ func welcomeRoute(w http.ResponseWriter, r *http.Request) {
 			var hash string
 			var pending bool
 			var err error
-			_, wait := wk.welcomeThrottle.try(key, "names "+link.Hash, func() bool {
-				hash, pending, err = useSignup(link, v.User, password)
+			_, wait := wk.welcomeThrottle.try(wk, key, "names "+link.Hash, func() bool {
+				hash, pending, err = wk.useSignup(link, v.User, password)
 				return err == nil
 			})
 			if wait > 0 {
@@ -333,16 +333,16 @@ func welcomeRoute(w http.ResponseWriter, r *http.Request) {
 				v.Waiting = true
 				break
 			}
-			setSessionHash(w, r, v.User, hash)
+			wk.setSessionHash(w, r, v.User, hash)
 			http.Redirect(w, r, "/", http.StatusSeeOther)
 			return
 		default:
-			hash, err := useLink(link, password)
+			hash, err := wk.useLink(link, password)
 			if err != nil {
 				v.Error = err.Error()
 				break
 			}
-			setSessionHash(w, r, link.User, hash)
+			wk.setSessionHash(w, r, link.User, hash)
 			http.Redirect(w, r, "/", http.StatusSeeOther)
 			return
 		}
@@ -354,15 +354,15 @@ func welcomeRoute(w http.ResponseWriter, r *http.Request) {
 	case "signup":
 		title = "Sign up"
 	}
-	page(w, rq, status, "welcome.html", title, shell{noActions: true}, v)
+	wk.page(w, rq, status, "welcome.html", title, shell{noActions: true}, v)
 }
 
 // useLink: the link's change (the user added, or their new password) in
 // the settings file (logged as the user's: they chose it), and
 // the link gone; the password's hash, for the session.
-func useLink(link *welcomeLink, password string) (string, error) {
+func (wk *Wiki) useLink(link *welcomeLink, password string) (string, error) {
 	hash := hashPassword(password)
-	err := changeSettings(link.User, func(f *settingsfile.File) error {
+	err := wk.changeSettings(link.User, func(f *settingsfile.File) error {
 		exists := f.User(link.User) != nil
 		switch {
 		case link.Kind == "invite" && exists:
@@ -381,13 +381,13 @@ func useLink(link *welcomeLink, password string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if _, err := revokeLink(link.User); err != nil {
+	if _, err := wk.revokeLink(link.User); err != nil {
 		logf("removing %s's link: %v", link.User, err)
 	}
 	if link.Kind == "reset" {
 		// Whoever needed a reset may have lost the account to someone: the
 		// assistants allowed in their name are let go with the sessions.
-		revokeGrantsOf(link.User)
+		wk.revokeGrantsOf(link.User)
 	}
 	return hash, nil
 }

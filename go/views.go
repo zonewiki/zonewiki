@@ -146,9 +146,9 @@ func taskCountsTitle(c TaskCounts) string {
 }
 
 // taskCounts once per request, with its tooltip.
-func (rq *Req) taskCounts() TaskCounts {
+func (rq *Req) taskCounts(wk *Wiki) TaskCounts {
 	if rq.counts == nil {
-		c := taskCounts(rq)
+		c := wk.taskCounts(rq)
 		c.Title = taskCountsTitle(c)
 		rq.counts = &c
 	}
@@ -159,8 +159,8 @@ func (rq *Req) taskCounts() TaskCounts {
 // switcher /tasks showed last in this browser (tasksPlaceCookie), while
 // the user still sees it there; else My tasks (/tasks?mine=1). With no
 // list in the wiki /tasks, which is the same tasks.
-func (rq *Req) tasksLinkHref() string {
-	if len(rq.taskLists()) == 0 {
+func (rq *Req) tasksLinkHref(wk *Wiki) string {
+	if len(rq.taskLists(wk)) == 0 {
 		return "/tasks"
 	}
 	place := rq.tasksPlace // on /tasks the view it shows, else the cookie's
@@ -169,7 +169,7 @@ func (rq *Req) tasksLinkHref() string {
 			place, _ = url.QueryUnescape(c.Value)
 		}
 	}
-	if href := rq.placeHref(place); href != "" {
+	if href := rq.placeHref(wk, place); href != "" {
 		return href
 	}
 	return mineHref
@@ -194,20 +194,20 @@ func rememberTasksPlace(w http.ResponseWriter, r *http.Request, place string) {
 // placeHref: where a view of the list switcher is, if the user sees it now
 // ("" if not: a list deleted or no longer theirs to see, one left out in
 // sharing mode, the Inbox where they have none).
-func (rq *Req) placeHref(place string) string {
+func (rq *Req) placeHref(wk *Wiki, place string) string {
 	switch place {
 	case "mine":
 		return mineHref
 	case "all":
 		return "/tasks"
 	case inboxRef:
-		if rq.hasInbox() {
+		if rq.hasInbox(wk) {
 			return listHref(inboxRef)
 		}
 		return ""
 	}
 	if ref, ok := strings.CutPrefix(place, "list:"); ok {
-		if l, ok := resolveList(ref, rq.taskLists()); ok && l.Ref == ref && !rq.listHidden(l) {
+		if l, ok := resolveList(ref, rq.taskLists(wk)); ok && l.Ref == ref && !rq.listHidden(l) {
 			return listHref(l.Ref)
 		}
 	}
@@ -239,12 +239,12 @@ type moduleLink struct {
 	Groups []string
 }
 
-func moduleLinks(rq *Req) []moduleLink {
-	current := currentModule(rq)
-	users := privateFolder(rq.who()) != ""
-	viewer := settings().isViewer(rq.who().Name)
+func (wk *Wiki) moduleLinks(rq *Req) []moduleLink {
+	current := wk.currentModule(rq)
+	users := wk.privateFolder(rq.who()) != ""
+	viewer := wk.settings().isViewer(wk, rq.who().Name)
 	var out []moduleLink
-	groups := groupsFor(rq.who()) // the groups the user is in: Groups, for who is in one
+	groups := wk.groupsFor(rq.who()) // the groups the user is in: Groups, for who is in one
 	for _, m := range modules {
 		if m[0] == "private" && !users || viewer && (m[0] == "private" || m[0] == "notes") {
 			continue // a viewer makes nothing: no private pages, no notes
@@ -261,7 +261,7 @@ func moduleLinks(rq *Req) []moduleLink {
 		}
 		href := m[2]
 		if m[0] == "tasks" {
-			href = rq.tasksLinkHref()
+			href = rq.tasksLinkHref(wk)
 		}
 		own := users && (m[0] == "private" || m[0] == "notes")
 		link := moduleLink{Key: m[0], Label: m[1], Href: href, Current: current == m[0], Group: group, Own: own}
@@ -269,12 +269,12 @@ func moduleLinks(rq *Req) []moduleLink {
 			// One group: its home, under its name. Several: the list of them.
 			link.Tip, link.Groups = "Your groups: "+strings.Join(groups, ", "), groups
 			if len(groups) == 1 {
-				link.Href, link.Tip = groupHomeURL(groups[0]), "@"+groups[0]+": "+groupWho(groups[0])+" its pages"
+				link.Href, link.Tip = groupHomeURL(groups[0]), "@"+groups[0]+": "+wk.groupWho(groups[0])+" its pages"
 				link.Name, link.Groups = groups[0], nil
 			}
 		}
 		if m[0] == "tasks" {
-			counts := rq.taskCounts()
+			counts := rq.taskCounts(wk)
 			counts.New = 0 // the news is Updates', on the top bar's bell
 			link.Counts = &counts
 		}
@@ -291,7 +291,7 @@ var moduleViewRE = regexp.MustCompile(`^/(?:page|history)/(.+)$`)
 // currentModule: the module the request's view belongs to: "tasks",
 // "notes", "private" (a page in your own private folder), "wiki", or ""
 // for views of none (search results, login).
-func currentModule(rq *Req) string {
+func (wk *Wiki) currentModule(rq *Req) string {
 	if rq == nil || rq.r == nil {
 		return ""
 	}
@@ -313,13 +313,13 @@ func currentModule(rq *Req) string {
 	if rq.who().Name == visitor {
 		return "wiki" // a public wiki's visitor has the pages alone
 	}
-	if m != nil && isQuicknote(m[1]) {
+	if m != nil && wk.isQuicknote(m[1]) {
 		return "notes"
 	}
-	if m != nil && ownPrivate(rq.who(), m[1]) {
+	if m != nil && wk.ownPrivate(rq.who(), m[1]) {
 		return "private"
 	}
-	if m != nil && placeOf(m[1]).forMembers() && canSee(rq.who(), m[1]) {
+	if m != nil && wk.placeOf(m[1]).forMembers() && wk.canSee(rq.who(), m[1]) {
 		return "groups"
 	}
 	return "wiki"
@@ -340,9 +340,9 @@ type breadcrumbView struct {
 
 // breadcrumb: the module switcher, then crumbs. key and title name the
 // view for the navigation trail (js/chrome.js); hasKey false: no trail stop.
-func breadcrumb(rq *Req, crumbs []crumb, key string, hasKey bool, title string, right template.HTML) template.HTML {
+func (wk *Wiki) breadcrumb(rq *Req, crumbs []crumb, key string, hasKey bool, title string, right template.HTML) template.HTML {
 	return macro("breadcrumb", breadcrumbView{Crumbs: crumbs, Key: key, HasKey: hasKey, Title: title,
-		RightHTML: right, ModuleLinks: moduleLinks(rq), AppName: appName})
+		RightHTML: right, ModuleLinks: wk.moduleLinks(rq), AppName: appName})
 }
 
 // buildBreadcrumb: a page's breadcrumb: its folders, the page, and extra
@@ -352,12 +352,12 @@ func breadcrumb(rq *Req, crumbs []crumb, key string, hasKey bool, title string, 
 // A page in a private or a group's folder names its place, not its path:
 // "🔒 Private › Diary" and "👥 dev › Roadmap", the first crumb leading to
 // the place's home, so such a folder is never taken for one of the wiki's.
-func buildBreadcrumb(rq *Req, slug, title string, right template.HTML, query string, extra ...crumb) template.HTML {
+func (wk *Wiki) buildBreadcrumb(rq *Req, slug, title string, right template.HTML, query string, extra ...crumb) template.HTML {
 	parts := strings.Split(slug, "/")
 	var crumbs []crumb
 	first := 0
 	if rq != nil && len(parts) > 2 {
-		if c, ok := placeCrumb(placeOf(slug), rq.who()); ok {
+		if c, ok := wk.placeCrumb(wk.placeOf(slug), rq.who()); ok {
 			crumbs, first = append(crumbs, c), 2
 		}
 	}
@@ -372,7 +372,7 @@ func buildBreadcrumb(rq *Req, slug, title string, right template.HTML, query str
 		href = pathURL("page", slug) + query
 	}
 	crumbs = append(crumbs, crumb{title, href})
-	return breadcrumb(rq, append(crumbs, extra...), slug, true, title, right)
+	return wk.breadcrumb(rq, append(crumbs, extra...), slug, true, title, right)
 }
 
 // pageShell: what every page's layout shows (templates/layout.html and the
@@ -438,18 +438,18 @@ type viewData interface{ setShell(*pageShell) }
 // the action buttons, new note and search (the login page has nothing to
 // search or write); the editor has its own toolbar instead. wide: a page
 // view with side columns on big screens.
-func page(w http.ResponseWriter, rq *Req, status int, name, title string, o shell, data viewData) {
-	s := settings()
+func (wk *Wiki) page(w http.ResponseWriter, rq *Req, status int, name, title string, o shell, data viewData) {
+	s := wk.settings()
 	sh := &pageShell{
 		Title: title, Editor: o.editor, Wide: o.wide, ShowActions: !o.noActions && !o.editor,
-		BadgeInForm: o.badgeInForm, Sharing: rq.sharing, Semantic: semanticStatus(),
+		BadgeInForm: o.badgeInForm, Sharing: rq.sharing, Semantic: wk.semanticStatus(),
 		AppName: appName, Version: version, Build: wk.cfg.Build, SourceURL: sourceURL, AllowRemote: wk.cfg.AllowRemote,
 		Locale: s.Locale, DateFormat: s.DateFormat,
 		// Only signed in: the login page has no one to sign out.
-		SignOut: s.authOn() && isSignedIn(rq.r), ChangePassword: mayChangePassword(rq), SetLogin: setLoginHref(), User: rq.user.Name, Users: s.Users != nil, Admin: s.isAdmin(rq.user.Name),
-		Viewer: s.isViewer(rq.user.Name), Notice: s.Notice,
+		SignOut: s.authOn() && wk.isSignedIn(rq.r), ChangePassword: wk.mayChangePassword(rq), SetLogin: wk.setLoginHref(), User: rq.user.Name, Users: s.Users != nil, Admin: s.isAdmin(rq.user.Name),
+		Viewer: s.isViewer(wk, rq.user.Name), Notice: s.Notice,
 	}
-	if !o.editor && !isSignedIn(rq.r) {
+	if !o.editor && !wk.isSignedIn(rq.r) {
 		sh.Imprint, sh.Privacy = s.Imprint, s.Privacy
 	}
 	if rq.user.Name == visitor {
@@ -459,20 +459,20 @@ func page(w http.ResponseWriter, rq *Req, status int, name, title string, o shel
 		sh.SignIn = "/login?next=" + url.QueryEscape(rq.r.URL.Path)
 	}
 	if sh.Users {
-		sh.Groups = groupsFor(rq.user)
+		sh.Groups = wk.groupsFor(rq.user)
 	}
-	sh.Settings, sh.SettingsTab = settingsTabs(rq), o.settings
-	sh.Usage = seesUsage(rq)
+	sh.Settings, sh.SettingsTab = wk.settingsTabs(rq), o.settings
+	sh.Usage = wk.seesUsage(rq)
 	if !o.editor {
-		sh.Module = currentModule(rq)
+		sh.Module = wk.currentModule(rq)
 	}
 	if sh.ShowActions {
-		sh.ModuleLinks = moduleLinks(rq)
+		sh.ModuleLinks = wk.moduleLinks(rq)
 		sh.Changes = wk.cfg.GitEnabled
-		if sh.Updates = rq.hasUpdates(); sh.Updates {
-			sh.UpdatesNew, sh.UpdatesOpen = rq.updatesCount(), rq.r != nil && rq.r.URL.Path == updatesHref
+		if sh.Updates = rq.hasUpdates(wk); sh.Updates {
+			sh.UpdatesNew, sh.UpdatesOpen = rq.updatesCount(wk), rq.r != nil && rq.r.URL.Path == updatesHref
 		}
-		sh.Watches = mayWatch(rq.user) && wk.cfg.GitEnabled
+		sh.Watches = wk.mayWatch(rq.user) && wk.cfg.GitEnabled
 	}
 	// The build's commit, shown in the corner: "abc1234 2026-09-26 12:00 +dirty".
 	if fields := strings.Fields(wk.cfg.Build); wk.cfg.Build != "unknown" && len(fields) > 0 {
@@ -507,9 +507,9 @@ type settingsTab struct{ Key, Label, Href string }
 
 // mayChangePassword: who asks is signed in with a password that is theirs
 // to change in the browser (not a shared account's).
-func mayChangePassword(rq *Req) bool {
-	s := settings()
-	return s.authOn() && isSignedIn(rq.r) && !s.sharedAccount(rq.user.Name)
+func (wk *Wiki) mayChangePassword(rq *Req) bool {
+	s := wk.settings()
+	return s.authOn() && wk.isSignedIn(rq.r) && !s.sharedAccount(rq.user.Name)
 }
 
 // settingsTabs: the pages about whoever is signed in (with no users, about
@@ -521,21 +521,21 @@ func mayChangePassword(rq *Req) bool {
 // opens the first. Nil where there is one page alone (a wiki without users
 // and without a login: Usage is there by its address, and from the help
 // dialog), which the menu names instead, and for a visitor.
-func settingsTabs(rq *Req) []settingsTab {
+func (wk *Wiki) settingsTabs(rq *Req) []settingsTab {
 	if rq == nil || rq.r == nil || rq.user.Name == visitor {
 		return nil
 	}
 	tabs := []settingsTab{{"assistant", "Assistant", "/assistant"}}
-	if mayChangePassword(rq) {
+	if wk.mayChangePassword(rq) {
 		tabs = append(tabs, settingsTab{"password", "Password", "/password"})
 	}
-	if hasMailTab(rq) {
+	if wk.hasMailTab(rq) {
 		tabs = append(tabs, settingsTab{"notifications", "Notifications", "/notifications"})
 	}
 	if rq.user.Name != "" {
 		tabs = append(tabs, settingsTab{"groups", "Groups", "/groups"})
 	}
-	if seesUsage(rq) && settings().authOn() {
+	if wk.seesUsage(rq) && wk.settings().authOn() {
 		tabs = append(tabs, settingsTab{"usage", "Usage", "/usage"})
 	}
 	if len(tabs) < 2 {
@@ -546,8 +546,8 @@ func settingsTabs(rq *Req) []settingsTab {
 
 // settingsCrumb: a settings page's breadcrumb: Settings where the pages are
 // tabs, the page's own name (own) where it stands alone.
-func settingsCrumb(rq *Req, own string) []crumb {
-	if settingsTabs(rq) != nil {
+func (wk *Wiki) settingsCrumb(rq *Req, own string) []crumb {
+	if wk.settingsTabs(rq) != nil {
 		return []crumb{{"Settings", ""}}
 	}
 	return []crumb{{own, ""}}
@@ -565,19 +565,19 @@ func sharingOn(r *http.Request) bool {
 	return err == nil && c.Value == "1"
 }
 
-func isSignedIn(r *http.Request) bool {
+func (wk *Wiki) isSignedIn(r *http.Request) bool {
 	if r == nil {
 		return false
 	}
-	_, ok, _ := signedIn(r)
+	_, ok, _ := wk.signedIn(r)
 	return ok
 }
 
 // hiddenPageView: what a page not for sharing shows in sharing mode:
 // neither its title nor its text.
-func hiddenPageView(w http.ResponseWriter, rq *Req) {
-	page(w, rq, http.StatusOK, "hidden.html", "Hidden page", shell{}, &hiddenView{
-		BreadcrumbHTML: breadcrumb(rq, []crumb{{"Hidden page", ""}}, "", false, "", "")})
+func (wk *Wiki) hiddenPageView(w http.ResponseWriter, rq *Req) {
+	wk.page(w, rq, http.StatusOK, "hidden.html", "Hidden page", shell{}, &hiddenView{
+		BreadcrumbHTML: wk.breadcrumb(rq, []crumb{{"Hidden page", ""}}, "", false, "", "")})
 }
 
 // hiddenView: a page not for sharing, in sharing mode (hidden.html).
@@ -615,18 +615,18 @@ type linkSection struct {
 
 // linkSections: the sections at a page's end (and in the right column):
 // Backlinks and Linked tasks.
-func linkSections(rq *Req, backlinks []PageRef, tasks []TaskLink) []linkSection {
+func (wk *Wiki) linkSections(rq *Req, backlinks []PageRef, tasks []TaskLink) []linkSection {
 	var sections []linkSection
 	if len(backlinks) > 0 {
 		sections = append(sections, linkSection{ID: "backlinks", Heading: "Backlinks", Links: pageLinks(backlinks)})
 	}
 	if len(tasks) > 0 {
-		lists := rq.taskLists()
+		lists := rq.taskLists(wk)
 		var links []pageLink
 		for _, t := range tasks {
 			l := pageLink{Href: taskHref(t.ID, "open", taskList(taskLinkObj(t), lists), ""),
 				Title: mdtext.PlainTaskTitle(t.Title), Section: t.Section, Anchor: t.Anchor, Comments: t.Comments}
-			if opensTaskHere(rq, t) {
+			if wk.opensTaskHere(rq, t) {
 				l.Task = t.ID
 			}
 			links = append(links, l)
@@ -640,8 +640,8 @@ func linkSections(rq *Req, backlinks []PageRef, tasks []TaskLink) []linkSection 
 // (data-task on its link, js/discuss.js) for who may change the tasks kept
 // where it is; for anyone else, and in sharing mode, the link leads to the
 // tasks.
-func opensTaskHere(rq *Req, t TaskLink) bool {
-	return rq != nil && !rq.sharing && mayWriteTasksAt(rq.who(), ownerPlace(t.Owner)) == nil
+func (wk *Wiki) opensTaskHere(rq *Req, t TaskLink) bool {
+	return rq != nil && !rq.sharing && wk.mayWriteTasksAt(rq.who(), wk.ownerPlace(t.Owner)) == nil
 }
 
 // commentsNote: " 💬 N" after a linked task that has comments ("" with
@@ -682,15 +682,15 @@ func railToc(toc []tocEntry) template.HTML {
 
 // outlinks: the right column's "Links to": the existing pages this page
 // links to, A–Z by title.
-func outlinks(rq *Req, slug, path string) []pageLink {
-	_, targets := pageMeta(path, slug)
+func (wk *Wiki) outlinks(rq *Req, slug, path string) []pageLink {
+	_, targets := wk.pageMeta(path, slug)
 	var pages []PageRef
 	for t := range targets {
-		if t == slug || hiddenPage(rq, t) {
+		if t == slug || wk.hiddenPage(rq, t) {
 			continue
 		}
-		if p := safePath(t); p != "" && exists(p) {
-			title, _ := pageMeta(p, t)
+		if p := wk.safePath(t); p != "" && exists(p) {
+			title, _ := wk.pageMeta(p, t)
 			pages = append(pages, PageRef{t, title})
 		}
 	}
@@ -742,7 +742,7 @@ func fileKind(name string) string {
 // a task's they see). A link to an upload that isn't there, or isn't theirs,
 // is left out alike, so the list says nothing of another's files. A link
 // with the wiki's address before it counts, one to another site doesn't.
-func pageFiles(rq *Req, targets []string) []shownFile {
+func (wk *Wiki) pageFiles(rq *Req, targets []string) []shownFile {
 	var files []shownFile
 	seen := map[string]bool{}
 	for _, target := range targets {
@@ -754,7 +754,7 @@ func pageFiles(rq *Req, targets []string) []shownFile {
 			u.Host != "" && !strings.EqualFold(u.Host, requestHost(rq)) {
 			continue
 		}
-		path, name, ok := uploadFile(u.Path, rq.user)
+		path, name, ok := wk.uploadFile(u.Path, rq.user)
 		if !ok || seen[path] {
 			continue
 		}
@@ -778,12 +778,12 @@ type pasteHintView struct {
 	Copied bool
 }
 
-func pasteHint(rq *Req, slug string, copied bool) *pasteHintView {
+func (wk *Wiki) pasteHint(rq *Req, slug string, copied bool) *pasteHintView {
 	if slug == "" {
 		return nil
 	}
-	p := safePath(slug)
-	if p == "" || !exists(p) || hiddenPage(rq, slug) {
+	p := wk.safePath(slug)
+	if p == "" || !exists(p) || wk.hiddenPage(rq, slug) {
 		return nil
 	}
 	text, _ := readText(p)
@@ -791,8 +791,8 @@ func pasteHint(rq *Req, slug string, copied bool) *pasteHintView {
 }
 
 // buildDeleteDialog: the page view's delete confirmation; none for the home page.
-func buildDeleteDialog(slug, title string) template.HTML {
-	if isProtected(slug) {
+func (wk *Wiki) buildDeleteDialog(slug, title string) template.HTML {
+	if wk.isProtected(slug) {
 		return ""
 	}
 	return macro("delete_dialog", struct {
@@ -830,35 +830,35 @@ type pageMenuView struct {
 	WikiPages               []PageRef // the pages a note can be linked from or appended to
 }
 
-func pageMenu(rq *Req, slug, title, renameError, promoteError, appendError, renameName, renameAsk string) *pageMenuView {
+func (wk *Wiki) pageMenu(rq *Req, slug, title, renameError, promoteError, appendError, renameName, renameAsk string) *pageMenuView {
 	// A visitor moves nothing: no Rename…, Delete… or Move to wiki….
 	visits := rq.who().Name == visitor
-	m := &pageMenuView{Slug: slug, Title: title, Git: wk.cfg.GitEnabled, Quicknote: isQuicknote(slug) && !visits,
-		Renamable: !isProtected(slug) && canWrite(rq.who(), slug) && !visits, RenameError: renameError,
+	m := &pageMenuView{Slug: slug, Title: title, Git: wk.cfg.GitEnabled, Quicknote: wk.isQuicknote(slug) && !visits,
+		Renamable: !wk.isProtected(slug) && wk.canWrite(rq.who(), slug) && !visits, RenameError: renameError,
 		RenameName: renameName, RenameAsk: renameAsk}
-	if m.Watches = mayWatch(rq.who()) && wk.cfg.GitEnabled && !isQuicknote(slug); m.Watches {
-		w := watchesOf(wk, rq.who().Name)
+	if m.Watches = wk.mayWatch(rq.who()) && wk.cfg.GitEnabled && !wk.isQuicknote(slug); m.Watches {
+		w := wk.watchesOf(rq.who().Name)
 		_, m.Watching = w.Watch[slug]
 		m.WatchedBy = w.folderOf(slug)
 	}
-	at := placeOf(slug)
+	at := wk.placeOf(slug)
 	_, group := markedAs(at)
-	m.Discuss, m.Group = mayDiscuss(rq, slug), group
-	if !rq.sharing && !isQuicknote(slug) {
-		m.TellNames, m.TellGroups = tellables(rq.who(), slug)
+	m.Discuss, m.Group = wk.mayDiscuss(rq, slug), group
+	if !rq.sharing && !wk.isQuicknote(slug) {
+		m.TellNames, m.TellGroups = wk.tellables(rq.who(), slug)
 	}
 	// A private page with nowhere to go but to everyone keeps the plain
 	// Make shared…; with groups to go to, or from a group's folder, Share….
-	if targets := shareTargets(rq.who(), slug); len(targets) == 1 && targets[0].Group == "" && at.personal() {
+	if targets := wk.shareTargets(rq.who(), slug); len(targets) == 1 && targets[0].Group == "" && at.personal() {
 		m.SharedTarget = targets[0].Slug
 	} else if len(targets) > 0 {
 		m.ShareTargets, m.ShareFrom = targets, group
 	}
 	if m.Quicknote {
 		var wiki []PageRef
-		for _, p := range rq.pageFiles() {
-			if !isQuicknote(p.Slug) && !hiddenPage(rq, p.Slug) {
-				t, _ := pageMeta(p.Path, p.Slug)
+		for _, p := range rq.pageFiles(wk) {
+			if !wk.isQuicknote(p.Slug) && !wk.hiddenPage(rq, p.Slug) {
+				t, _ := wk.pageMeta(p.Path, p.Slug)
 				wiki = append(wiki, PageRef{p.Slug, t})
 			}
 		}
@@ -869,7 +869,7 @@ func pageMenu(rq *Req, slug, title, renameError, promoteError, appendError, rena
 			return wiki[i].Title < wiki[j].Title
 		})
 		m.Date = noteDate(slug)
-		m.Folders = folderChoices(rq)
+		m.Folders = wk.folderChoices(rq)
 		m.PromoteError, m.AppendError = promoteError, appendError
 		m.AppendHeading = appendHeading(slug, title)
 		m.WikiPages = wiki
@@ -882,10 +882,10 @@ func pageMenu(rq *Req, slug, title, renameError, promoteError, appendError, rena
 // With users, for who may make tasks, on a page others read too: a private
 // page and a note have nobody to discuss with, and neither has a wiki
 // without users. Not in sharing mode, which shows no names.
-func mayDiscuss(rq *Req, slug string) bool {
+func (wk *Wiki) mayDiscuss(rq *Req, slug string) bool {
 	user := rq.who()
-	return settings().Users != nil && user.Name != "" && mayWriteTasks(user) == nil && !rq.sharing &&
-		!isQuicknote(slug) && !placeOf(slug).personal()
+	return wk.settings().Users != nil && user.Name != "" && wk.mayWriteTasks(user) == nil && !rq.sharing &&
+		!wk.isQuicknote(slug) && !wk.placeOf(slug).personal()
 }
 
 // lastChanged: for the page's meta row, when it last changed,
@@ -910,7 +910,7 @@ type commitView struct{ Filepath, Title string }
 // changes not committed. What git says is kept per page (pageChanges) for as
 // long as neither the page's file nor the repository changed, so a view of a
 // page seen before starts no git.
-func lastChanged(slug, path, title string) (*changedView, *commitView) {
+func (wk *Wiki) lastChanged(slug, path, title string) (*changedView, *commitView) {
 	if !wk.cfg.GitEnabled {
 		return nil, nil
 	}
@@ -918,19 +918,19 @@ func lastChanged(slug, path, title string) (*changedView, *commitView) {
 	if err != nil {
 		return nil, nil
 	}
-	c := changeOf(slug, path, st)
+	c := wk.changeOf(slug, path, st)
 	switch {
 	case c.dirty:
-		return changedAt(st.ModTime()), &commitView{slug + ".md", title}
+		return wk.changedAt(st.ModTime()), &commitView{slug + ".md", title}
 	case !c.at.IsZero():
-		return changedAt(c.at), nil
+		return wk.changedAt(c.at), nil
 	}
 	return nil, nil
 }
 
-func changedAt(t time.Time) *changedView {
-	t = t.In(zone())
-	return &changedView{t.Format("2006-01-02 15:04"), t.Format(time.RFC3339), relativeTime(t)}
+func (wk *Wiki) changedAt(t time.Time) *changedView {
+	t = t.In(wk.zone())
+	return &changedView{t.Format("2006-01-02 15:04"), t.Format(time.RFC3339), wk.relativeTime(t)}
 }
 
 // changeFacts: what git says of a page: it has changes not committed
@@ -945,8 +945,8 @@ type changeFacts struct {
 const changesMax = 20000
 
 // changeOf: slug's changeFacts, from pageChanges while its stamp holds.
-func changeOf(slug, path string, st os.FileInfo) changeFacts {
-	stamp, stamped := changeStamp(st)
+func (wk *Wiki) changeOf(slug, path string, st os.FileInfo) changeFacts {
+	stamp, stamped := wk.changeStamp(st)
 	if stamped {
 		wk.pageChanges.Lock()
 		c, ok := wk.pageChanges.pages[slug]
@@ -960,13 +960,13 @@ func changeOf(slug, path string, st os.FileInfo) changeFacts {
 	// Single-file status: much cheaper than the whole tree's. Without the
 	// optional lock, so that asking doesn't write the index it is stamped by
 	// (git refreshes it after a look, for as long as a file is as new as it).
-	if r := runGit("--no-optional-locks", "status", "--porcelain", "--untracked-files=all", "--", slug+".md"); strings.TrimSpace(r.Stdout) != "" {
+	if r := wk.runGit("--no-optional-locks", "status", "--porcelain", "--untracked-files=all", "--", slug+".md"); strings.TrimSpace(r.Stdout) != "" {
 		c.dirty = true
-	} else if rel, ok := wikiRel(path); ok {
+	} else if rel, ok := wk.wikiRel(path); ok {
 		// The file is as committed under this name, so its latest commit is
 		// this name's (no --follow, which walks the whole history: 0.1 s at
 		// 200,000 commits, where the commit-graph's filters answer in 5 ms).
-		out := strings.TrimSpace(runGit("log", "-n", "1", "--format=%at", "--", rel).Stdout)
+		out := strings.TrimSpace(wk.runGit("log", "-n", "1", "--format=%at", "--", rel).Stdout)
 		if secs, err := strconv.ParseInt(out, 10, 64); err == nil {
 			c.at = time.Unix(secs, 0)
 		}
@@ -990,7 +990,7 @@ func changeOf(slug, path string, st os.FileInfo) changeFacts {
 // add and rm writes, Zonewiki's own and those made in a terminal. Without a
 // reflog (a repository that keeps none, or a .git that is a file) nothing is
 // kept, and git is asked at every view, as before.
-func changeStamp(page os.FileInfo) (string, bool) {
+func (wk *Wiki) changeStamp(page os.FileInfo) (string, bool) {
 	log, err := os.Stat(filepath.Join(wk.cfg.Data, ".git", "logs", "HEAD"))
 	if err != nil {
 		return "", false

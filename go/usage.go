@@ -67,10 +67,10 @@ type usageCounts struct {
 	Written    string               `json:"written"` // when, RFC 3339
 }
 
-func usageDir() string { return statePath("usage") }
+func (wk *Wiki) usageDir() string { return wk.statePath("usage") }
 
 // startUsage: the server counts from here on.
-func startUsage() {
+func (wk *Wiki) startUsage() {
 	wk.usageStats.Lock()
 	defer wk.usageStats.Unlock()
 	wk.usageStats.on = true
@@ -79,8 +79,8 @@ func startUsage() {
 // loadUsage reads the files once per data folder; the caller holds the
 // lock. A file that can't be read starts empty: counts are no reason to
 // refuse anyone.
-func loadUsage() {
-	dir := usageDir()
+func (wk *Wiki) loadUsage() {
+	dir := wk.usageDir()
 	if wk.usageStats.days != nil && wk.usageStats.dir == dir {
 		return
 	}
@@ -115,20 +115,20 @@ func readUsageFile(path string, into any) bool {
 }
 
 // countUsage adds to today's counts, where this process serves the wiki.
-func countUsage(count func(d *usageDay)) {
+func (wk *Wiki) countUsage(count func(d *usageDay)) {
 	wk.usageStats.Lock()
 	defer wk.usageStats.Unlock()
 	if !wk.usageStats.on {
 		return
 	}
-	loadUsage()
-	count(usageToday())
+	wk.loadUsage()
+	count(wk.usageToday())
 	wk.usageStats.dirty = true
 }
 
 // usageToday: today's counts; the caller holds the lock.
-func usageToday() *usageDay {
-	today := now().Format(usageDateFormat)
+func (wk *Wiki) usageToday() *usageDay {
+	today := wk.now().Format(usageDateFormat)
 	d := wk.usageStats.days[today]
 	if d == nil {
 		d = &usageDay{}
@@ -140,7 +140,7 @@ func usageToday() *usageDay {
 // usageActive: user asked for something today (signed in, or through their
 // assistant): the day's people go up by one the first time, and the day is
 // the user's last. A visitor is nobody.
-func usageActive(user string) {
+func (wk *Wiki) usageActive(user string) {
 	if user == visitor {
 		return
 	}
@@ -149,13 +149,13 @@ func usageActive(user string) {
 	if !wk.usageStats.on {
 		return
 	}
-	loadUsage()
-	today := now().Format(usageDateFormat)
+	wk.loadUsage()
+	today := wk.now().Format(usageDateFormat)
 	if wk.usageStats.seen[user] == today {
 		return
 	}
 	wk.usageStats.seen[user] = today
-	usageToday().Users++
+	wk.usageToday().Users++
 	wk.usageStats.dirty = true
 }
 
@@ -163,8 +163,8 @@ func usageActive(user string) {
 // trailer (commitTrailers), anyone else's as a change to tasks when all it
 // changed is task files, else to pages. Zonewiki's own commits at start come
 // before startUsage.
-func usageCommit(message string, changed []string) {
-	countUsage(func(d *usageDay) {
+func (wk *Wiki) usageCommit(message string, changed []string) {
+	wk.countUsage(func(d *usageDay) {
 		switch {
 		case strings.Contains(message, "\n"+viaTrailerKey+": "):
 			d.AssistantEdits++
@@ -214,7 +214,7 @@ func (s *statusWriter) Unwrap() http.ResponseWriter { return s.ResponseWriter }
 
 // usageGate counts the routes of usagePatterns that answered with a page
 // or a result (200), before next.
-func usageGate(mux *http.ServeMux, next http.Handler) http.Handler {
+func (wk *Wiki) usageGate(mux *http.ServeMux, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, pattern := mux.Handler(r)
 		count := usagePatterns[pattern]
@@ -225,7 +225,7 @@ func usageGate(mux *http.ServeMux, next http.Handler) http.Handler {
 		sw := &statusWriter{ResponseWriter: w}
 		next.ServeHTTP(sw, r)
 		if sw.status == http.StatusOK {
-			countUsage(func(d *usageDay) { count(d, r) })
+			wk.countUsage(func(d *usageDay) { count(d, r) })
 		}
 	})
 }
@@ -233,27 +233,27 @@ func usageGate(mux *http.ServeMux, next http.Handler) http.Handler {
 // flushUsageSoon writes the counts when they changed and the last write is
 // usageFlushEvery ago: at the end of a request, so nothing runs for it
 // while nobody asks.
-func flushUsageSoon() {
+func (wk *Wiki) flushUsageSoon() {
 	wk.usageStats.Lock()
-	due := wk.usageStats.on && wk.usageStats.dirty && now().Sub(wk.usageStats.flushed) >= usageFlushEvery
+	due := wk.usageStats.on && wk.usageStats.dirty && wk.now().Sub(wk.usageStats.flushed) >= usageFlushEvery
 	wk.usageStats.Unlock()
 	if due {
-		flushUsage(wk)
+		wk.flushUsage()
 	}
 }
 
 // flushUsage writes both files, without the days and the users past
 // usageDays and the users the wiki no longer has. A failure is logged once,
 // and the counts stay in memory for the next try.
-func flushUsage(wk *Wiki) {
+func (wk *Wiki) flushUsage() {
 	wk.usageStats.Lock()
 	defer wk.usageStats.Unlock()
 	if !wk.usageStats.on || !wk.usageStats.dirty {
 		return
 	}
-	wk.usageStats.flushed = now()
-	pruneUsage(wk)
-	counts := usageCounts{Days: wk.usageStats.days, LastActive: map[string]int{}, Written: now().UTC().Format(time.RFC3339)}
+	wk.usageStats.flushed = wk.now()
+	wk.pruneUsage()
+	counts := usageCounts{Days: wk.usageStats.days, LastActive: map[string]int{}, Written: wk.now().UTC().Format(time.RFC3339)}
 	for _, day := range wk.usageStats.seen {
 		counts.LastActive[day]++
 	}
@@ -279,8 +279,8 @@ func flushUsage(wk *Wiki) {
 // pruneUsage drops the days before the first of the usageDays kept, the
 // users last active before it, and those who are no users now; the caller
 // holds the lock.
-func pruneUsage(wk *Wiki) {
-	first := usageFirstDay()
+func (wk *Wiki) pruneUsage() {
+	first := wk.usageFirstDay()
 	for day := range wk.usageStats.days {
 		if day < first {
 			delete(wk.usageStats.days, day)
@@ -295,26 +295,26 @@ func pruneUsage(wk *Wiki) {
 }
 
 // usageFirstDay: the oldest day kept.
-func usageFirstDay() string {
-	return now().AddDate(0, 0, -(usageDays - 1)).Format(usageDateFormat)
+func (wk *Wiki) usageFirstDay() string {
+	return wk.now().AddDate(0, 0, -(usageDays - 1)).Format(usageDateFormat)
 }
 
 // seesUsage: who asks may see the wiki's usage: an admin, and in a wiki
 // without users whoever is let in (signed in with its one password, or
 // anyone where it has no login); never a visitor.
-func seesUsage(rq *Req) bool {
+func (wk *Wiki) seesUsage(rq *Req) bool {
 	if rq == nil || rq.r == nil {
 		return false
 	}
-	s := settings()
+	s := wk.settings()
 	if s.Users == nil {
-		return rq.user.Name != visitor && (!s.authOn() || isSignedIn(rq.r))
+		return rq.user.Name != visitor && (!s.authOn() || wk.isSignedIn(rq.r))
 	}
 	return s.isAdmin(rq.user.Name)
 }
 
-func usageRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("GET /usage", usagePage)
+func (wk *Wiki) usageRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /usage", wk.usagePage)
 }
 
 // usageView: the page (usage.html).
@@ -348,22 +348,22 @@ type usageUser struct{ Name, Last string }
 
 // usagePage: /usage, for whoever seesUsage; anyone else gets a 404, as for
 // a page that isn't there.
-func usagePage(w http.ResponseWriter, r *http.Request) {
+func (wk *Wiki) usagePage(w http.ResponseWriter, r *http.Request) {
 	rq := newReq(r)
-	if !seesUsage(rq) {
+	if !wk.seesUsage(rq) {
 		http.NotFound(w, r)
 		return
 	}
 	spans := []int{7, 30, usageDays}
 	v := &usageView{Spans: []string{"Last 7 days", "Last 30 days", "Last 8 weeks"}, Kept: usageDays, Weeks: usageDays / 7,
-		BreadcrumbHTML: breadcrumb(rq, settingsCrumb(rq, "Usage"), "", false, "", "")}
+		BreadcrumbHTML: wk.breadcrumb(rq, wk.settingsCrumb(rq, "Usage"), "", false, "", "")}
 	sums := make([]usageDay, len(spans))
 	people := make([]int, len(spans))
-	s := settings()
+	s := wk.settings()
 
 	wk.usageStats.Lock()
-	loadUsage()
-	today := now()
+	wk.loadUsage()
+	today := wk.now()
 	for i, n := range spans {
 		first := today.AddDate(0, 0, -(n - 1)).Format(usageDateFormat)
 		for day, d := range wk.usageStats.days {
@@ -377,7 +377,7 @@ func usagePage(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	first := usageFirstDay()
+	first := wk.usageFirstDay()
 	for day, d := range wk.usageStats.days {
 		if day >= first && *d != (usageDay{}) {
 			v.Days = append(v.Days, usageDayRow{day, *d})
@@ -416,5 +416,5 @@ func usagePage(w http.ResponseWriter, r *http.Request) {
 	row("Changes to tasks", "by people", func(d *usageDay) int { return d.TaskEdits })
 	row("Changes by assistants", "pages and tasks", func(d *usageDay) int { return d.AssistantEdits })
 	row("Calls by assistants", "every tool an assistant used, reading included", func(d *usageDay) int { return d.MCPCalls })
-	page(w, rq, http.StatusOK, "usage.html", "Usage", shell{noActions: false, settings: "usage"}, v)
+	wk.page(w, rq, http.StatusOK, "usage.html", "Usage", shell{noActions: false, settings: "usage"}, v)
 }

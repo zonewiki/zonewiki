@@ -43,7 +43,7 @@ type question struct {
 }
 
 // evalMain runs `zonewiki eval`; its exit code.
-func evalMain(args []string, stdout, stderr io.Writer) int {
+func (wk *Wiki) evalMain(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("zonewiki eval", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	k := fs.Int("k", 8, "`N` results per question, as search_wiki gives")
@@ -74,7 +74,7 @@ func evalMain(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	fail := func(err error) int { fmt.Fprintln(stderr, err); return 1 }
-	c, s, err := loadConfig(environ)
+	c, s, err := wk.loadConfig(environ)
 	if err != nil {
 		return fail(err)
 	}
@@ -82,7 +82,7 @@ func evalMain(args []string, stdout, stderr io.Writer) int {
 	wk.current.Store(s)
 	path := files[0]
 	if *newOnly {
-		log := queryLogPath()
+		log := wk.queryLogPath()
 		stubs, err := newQueries(path, []string{strings.TrimSuffix(log, ".jsonl") + ".1.jsonl", log})
 		if err != nil {
 			return fail(err)
@@ -108,18 +108,18 @@ func evalMain(args []string, stdout, stderr io.Writer) int {
 			return fail(err)
 		}
 	}
-	bad := unknownTargets(questions)
+	bad := wk.unknownTargets(questions)
 	if len(bad) > 0 {
 		fmt.Fprintln(stderr, "Not in the wiki:\n  "+strings.Join(bad, "\n  ")+"\n")
 	}
 	modes := []string{"keyword"}
 	byMode := map[string][]int{}
 	wk.semantic = nil
-	byMode["keyword"] = evalRun(questions, *k)
-	if x := evalSemanticIndex(); x != nil {
+	byMode["keyword"] = wk.evalRun(questions, *k)
+	if x := wk.evalSemanticIndex(); x != nil {
 		wk.semantic = x
 		modes = append(modes, "hybrid")
-		byMode["hybrid"] = evalRun(questions, *k)
+		byMode["hybrid"] = wk.evalRun(questions, *k)
 	}
 	fmt.Fprintln(stdout, evalReport(questions, modes, byMode, *k))
 	if open > 0 {
@@ -331,19 +331,19 @@ func newQueries(path string, logs []string) ([]queryStub, error) {
 
 // matchesTarget: a result is the target: the task, the section, or a
 // section of the page.
-func matchesTarget(d *SearchDoc, target string) bool {
+func (wk *Wiki) matchesTarget(d *SearchDoc, target string) bool {
 	if id, ok := strings.CutPrefix(target, "task:"); ok {
 		return d.isTask() && d.taskID() == id
 	}
 	slug, anchor, _ := strings.Cut(target, "#")
-	return !d.isTask() && d.Slug == slug && (anchor == "" || d.anchor() == "#"+anchor)
+	return !d.isTask() && d.Slug == slug && (anchor == "" || d.anchor(wk) == "#"+anchor)
 }
 
 // rankOf: the 1-based rank of the first result matching a target, 0 if none does.
-func rankOf(results []*SearchDoc, expect []string) int {
+func (wk *Wiki) rankOf(results []*SearchDoc, expect []string) int {
 	for i, d := range results {
 		for _, t := range expect {
-			if matchesTarget(d, t) {
+			if wk.matchesTarget(d, t) {
 				return i + 1
 			}
 		}
@@ -353,13 +353,13 @@ func rankOf(results []*SearchDoc, expect []string) int {
 
 // unknownTargets: targets naming no page, section or task of the wiki
 // (typos, renames): such a question could never be found.
-func unknownTargets(questions []question) []string {
+func (wk *Wiki) unknownTargets(questions []question) []string {
 	sections, slugs, tasks := map[string]bool{}, map[string]bool{}, map[string]bool{}
-	for _, d := range chunkIndex(nil).all() {
+	for _, d := range wk.chunkIndex(nil).all() {
 		if d.isTask() {
 			tasks[d.taskID()] = true
 		} else {
-			sections[d.Slug+"#"+strings.TrimPrefix(d.anchor(), "#")] = true
+			sections[d.Slug+"#"+strings.TrimPrefix(d.anchor(wk), "#")] = true
 			slugs[d.Slug] = true
 		}
 	}
@@ -382,10 +382,10 @@ func unknownTargets(questions []question) []string {
 	return bad
 }
 
-func evalRun(questions []question, k int) []int {
+func (wk *Wiki) evalRun(questions []question, k int) []int {
 	ranks := make([]int, len(questions))
 	for i, q := range questions {
-		ranks[i] = rankOf(retrieve(nil, q.Q, k, "", false), q.Expect)
+		ranks[i] = wk.rankOf(wk.retrieve(nil, q.Q, k, "", false), q.Expect)
 	}
 	return ranks
 }
@@ -421,8 +421,8 @@ func evalSummary(ranks []int, k int) [][2]string {
 // evalSemanticIndex: the wiki's semantic index, brought up to date in a
 // temporary cache; nil without ZONE_SEMANTIC_SEARCH or its model (the log
 // says why).
-func evalSemanticIndex() *semanticIndex {
-	x := semanticFromEnv(environ)
+func (wk *Wiki) evalSemanticIndex() *semanticIndex {
+	x := wk.semanticFromEnv(environ)
 	if x == nil {
 		return nil
 	}
@@ -432,7 +432,7 @@ func evalSemanticIndex() *semanticIndex {
 		return nil
 	}
 	x.cachePath = filepath.Join(dir, "embeddings.json")
-	x.sync()
+	x.sync(wk)
 	return x
 }
 

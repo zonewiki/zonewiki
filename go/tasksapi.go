@@ -51,13 +51,13 @@ func tasksRoute(h func(w http.ResponseWriter, r *http.Request) error) http.Handl
 // the New list… dialog of /tasks does (createListOp) and answers how the
 // user names it. It is pinned as every new list is, last (a pin is a pill
 // of the switcher and nothing else). A refusal is {"error": …}.
-func apiNewList(w http.ResponseWriter, r *http.Request) {
+func (wk *Wiki) apiNewList(w http.ResponseWriter, r *http.Request) {
 	user := userOf(r)
 	name, private, err := newListFields(r)
 	var ref string
 	const pin = true
 	if err == nil {
-		ref, err = createListOp(user, name, private, pin, "", "")
+		ref, err = wk.createListOp(user, name, private, pin, "", "")
 	}
 	rf, refused := refusalOf(err)
 	switch {
@@ -101,26 +101,26 @@ func jsonObject(r *http.Request) (jsonObj, error) {
 	return o, nil
 }
 
-func tasksRoutes(mux *http.ServeMux) {
+func (wk *Wiki) tasksRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/tasks", tasksRoute(func(w http.ResponseWriter, r *http.Request) error {
 		// Zone-Tasks: the word of the tasks the page holds (tasksWord of ?held=, read
 		// before them: a write in between only shows as one more change).
-		w.Header().Set("Zone-Tasks", tasksWord(userOf(r), heldScopes(r)...))
+		w.Header().Set("Zone-Tasks", wk.tasksWord(userOf(r), heldScopes(r)...))
 		// ?list=, ?lists=, ?mine=1, ?updates=1: the tasks a view of that
 		// scope shows (queryScope), which is what a task list asks for;
 		// without, all. Updates' are open and closed (viewTasks).
 		user := userOf(r)
 		tasks := wk.taskFiles.Open(user)
 		if scope := queryScope(r); scope != "" {
-			tasks = viewTasks(user, tasks, taskLists(user), func() []*Task { return recentUpdates(wk, user) }, scope)
+			tasks = wk.viewTasks(user, tasks, wk.taskLists(user), func() []*Task { return wk.recentUpdates(user) }, scope)
 		}
 		// ?with=order: {tasks, order}, with the user's own order of My tasks
 		// (mineOrder), which that view lays over the lists' order.
 		if r.URL.Query().Get("with") == "order" {
-			writeJSON(w, http.StatusOK, map[string]any{"tasks": apiTasks(tasks), "order": mineOrder(user)})
+			writeJSON(w, http.StatusOK, map[string]any{"tasks": wk.apiTasks(tasks), "order": wk.mineOrder(user)})
 			return nil
 		}
-		writeJSON(w, http.StatusOK, apiTasks(tasks))
+		writeJSON(w, http.StatusOK, wk.apiTasks(tasks))
 		return nil
 	}))
 	// A hidden task app, for a page without one that wants its edit modal
@@ -128,18 +128,18 @@ func tasksRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/tasks/headless", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		rq := newReq(r)
-		_, _ = io.WriteString(w, buildTasksEmbed(rq, TasksParams{}, 0, true, "", ""))
+		_, _ = io.WriteString(w, wk.buildTasksEmbed(rq, TasksParams{}, 0, true, "", ""))
 	})
 	// Who a task can be assigned to, and who asks ("me"): for the
 	// browser's completion and its @me. No names in sharing mode.
 	mux.HandleFunc("GET /api/tasks/assignable", tasksRoute(func(w http.ResponseWriter, r *http.Request) error {
-		writeJSON(w, http.StatusOK, assignablePeople(r))
+		writeJSON(w, http.StatusOK, wk.assignablePeople(r))
 		return nil
 	}))
-	mux.HandleFunc("POST /api/tasks/settings", writesPages(tasksSettingsRoute))
-	mux.HandleFunc("POST /api/tasks/lists", writesPages(apiNewList))
+	mux.HandleFunc("POST /api/tasks/settings", wk.writesPages(wk.tasksSettingsRoute))
+	mux.HandleFunc("POST /api/tasks/lists", wk.writesPages(wk.apiNewList))
 	mux.HandleFunc("GET /api/tasks/closed", tasksRoute(func(w http.ResponseWriter, r *http.Request) error {
-		year, err := yearArg(r)
+		year, err := wk.yearArg(r)
 		if err != nil {
 			return err
 		}
@@ -153,7 +153,7 @@ func tasksRoutes(mux *http.ServeMux) {
 		// user sees.
 		q := r.URL.Query()
 		if q.Get("limit") == "" {
-			writeJSON(w, http.StatusOK, apiTasks(wk.taskFiles.ClosedInYear(userOf(r), year)))
+			writeJSON(w, http.StatusOK, wk.apiTasks(wk.taskFiles.ClosedInYear(userOf(r), year)))
 			return nil
 		}
 		limit, err := strconv.Atoi(q.Get("limit"))
@@ -161,18 +161,18 @@ func tasksRoutes(mux *http.ServeMux) {
 			return refuse("limit must be a number from 1")
 		}
 		user := userOf(r)
-		in, filter := scopeFilter(user, queryScope(r), taskLists(user)), parseTaskFilter(q.Get("q"))
-		page, total := wk.taskFiles.ClosedPage(user, year, func(t *Task) bool { return in(t) && filter.matches(t, user) },
+		in, filter := wk.scopeFilter(user, queryScope(r), wk.taskLists(user)), wk.parseTaskFilter(q.Get("q"))
+		page, total := wk.taskFiles.ClosedPage(user, year, func(t *Task) bool { return in(t) && filter.matches(wk, t, user) },
 			min(limit, closedPageMax), q.Get("task"))
-		writeJSON(w, http.StatusOK, map[string]any{"tasks": apiTasks(page), "total": total})
+		writeJSON(w, http.StatusOK, map[string]any{"tasks": wk.apiTasks(page), "total": total})
 		return nil
 	}))
 	mux.HandleFunc("GET /api/tasks/closed-years", tasksRoute(func(w http.ResponseWriter, r *http.Request) error {
-		writeJSON(w, http.StatusOK, map[string]any{"years": closedYearsIn(userOf(r), queryScope(r))})
+		writeJSON(w, http.StatusOK, map[string]any{"years": wk.closedYearsIn(userOf(r), queryScope(r))})
 		return nil
 	}))
 	mux.HandleFunc("GET /api/tasks/closed-count", tasksRoute(func(w http.ResponseWriter, r *http.Request) error {
-		in := scopeFilter(userOf(r), queryScope(r), taskLists(userOf(r)))
+		in := wk.scopeFilter(userOf(r), queryScope(r), wk.taskLists(userOf(r)))
 		n := wk.taskFiles.CountClosedInYear(userOf(r), wk.taskFiles.CurrentYear(), in)
 		writeJSON(w, http.StatusOK, map[string]int{"count": n})
 		return nil
@@ -186,7 +186,7 @@ func tasksRoutes(mux *http.ServeMux) {
 		// the word is another one: someone else changed a task there
 		// (js/chrome.js). A write to a list the page doesn't show, or to
 		// another user's own tasks, leaves the word as it is.
-		w.Header().Set("Zone-Tasks", tasksWord(userOf(r), heldScopes(r)...))
+		w.Header().Set("Zone-Tasks", wk.tasksWord(userOf(r), heldScopes(r)...))
 		// watched: how many watched pages have news for the user (watch.go),
 		// which the menu's button and its Watched pages show; asked with the
 		// tasks' counts, so a page asks once a minute, not twice.
@@ -196,19 +196,19 @@ func tasksRoutes(mux *http.ServeMux) {
 				TaskCounts
 				Watched int `json:"watched,omitempty"`
 				Updates int `json:"updates,omitempty"`
-			}{taskCounts(rq), rq.watchCount(), rq.updatesCount()})
+			}{wk.taskCounts(rq), rq.watchCount(wk), rq.updatesCount(wk)})
 			return
 		}
-		c := taskCounts(rq)
-		out := map[string]any{"count": c.Count, "overdue": c.Overdue, "today": c.Today, "focus": c.Focus, "places": rq.placeCounts()}
+		c := wk.taskCounts(rq)
+		out := map[string]any{"count": c.Count, "overdue": c.Overdue, "today": c.Today, "focus": c.Focus, "places": rq.placeCounts(wk)}
 		if c.New > 0 {
 			out["new"] = c.New
 		}
 		// updates: what is new for the user, of every kind: the top bar's bell.
-		if n := rq.updatesCount(); n > 0 {
+		if n := rq.updatesCount(wk); n > 0 {
 			out["updates"] = n
 		}
-		if n := rq.watchCount(); n > 0 {
+		if n := rq.watchCount(wk); n > 0 {
 			out["watched"] = n
 		}
 		writeJSON(w, http.StatusOK, out)
@@ -218,11 +218,11 @@ func tasksRoutes(mux *http.ServeMux) {
 		if err != nil {
 			return err
 		}
-		t, err := createTask(userOf(r), data, "Create task")
+		t, err := wk.createTask(userOf(r), data, "Create task")
 		if err != nil {
 			return err
 		}
-		writeJSON(w, http.StatusCreated, apiTask{t})
+		writeJSON(w, http.StatusCreated, apiTask{t, wk})
 		return nil
 	}))
 	mux.HandleFunc("PUT /api/tasks/{id}", tasksRoute(func(w http.ResponseWriter, r *http.Request) error {
@@ -230,11 +230,11 @@ func tasksRoutes(mux *http.ServeMux) {
 		if err != nil {
 			return err
 		}
-		t, err := updateTask(userOf(r), r.PathValue("id"), data, "")
+		t, err := wk.updateTask(userOf(r), r.PathValue("id"), data, "")
 		if err != nil {
 			return err
 		}
-		writeJSON(w, http.StatusOK, apiTask{t})
+		writeJSON(w, http.StatusOK, apiTask{t, wk})
 		return nil
 	}))
 	mux.HandleFunc("POST /api/tasks/{id}/toggle-check", tasksRoute(func(w http.ResponseWriter, r *http.Request) error {
@@ -249,11 +249,11 @@ func tasksRoutes(mux *http.ServeMux) {
 		if idx < 0 {
 			return refuse("idx must not be negative")
 		}
-		t, err := toggleNoteCheck(userOf(r), r.PathValue("id"), idx)
+		t, err := wk.toggleNoteCheck(userOf(r), r.PathValue("id"), idx)
 		if err != nil {
 			return err
 		}
-		writeJSON(w, http.StatusOK, apiTask{t})
+		writeJSON(w, http.StatusOK, apiTask{t, wk})
 		return nil
 	}))
 	mux.HandleFunc("POST /api/tasks/{id}/comments", tasksRoute(func(w http.ResponseWriter, r *http.Request) error {
@@ -265,28 +265,28 @@ func tasksRoutes(mux *http.ServeMux) {
 		if err != nil {
 			return err
 		}
-		t, err := addComment(userOf(r), r.PathValue("id"), text, "Comment on task")
+		t, err := wk.addComment(userOf(r), r.PathValue("id"), text, "Comment on task")
 		if err != nil {
 			return err
 		}
-		writeJSON(w, http.StatusCreated, apiTask{t})
+		writeJSON(w, http.StatusCreated, apiTask{t, wk})
 		return nil
 	}))
-	mux.HandleFunc("PUT /api/tasks/{id}/comments/{cid}", tasksRoute(apiEditComment))
-	mux.HandleFunc("DELETE /api/tasks/{id}/comments/{cid}", tasksRoute(apiDeleteComment))
+	mux.HandleFunc("PUT /api/tasks/{id}/comments/{cid}", tasksRoute(wk.apiEditComment))
+	mux.HandleFunc("DELETE /api/tasks/{id}/comments/{cid}", tasksRoute(wk.apiDeleteComment))
 	mux.HandleFunc("DELETE /api/tasks/{id}", tasksRoute(func(w http.ResponseWriter, r *http.Request) error {
-		if err := deleteTask(userOf(r), r.PathValue("id"), "Delete task"); err != nil {
+		if err := wk.deleteTask(userOf(r), r.PathValue("id"), "Delete task"); err != nil {
 			return err
 		}
 		w.WriteHeader(http.StatusNoContent)
 		return nil
 	}))
-	mux.HandleFunc("POST /api/tasks/batch-delete", tasksRoute(apiBatchDelete))
-	mux.HandleFunc("POST /api/tasks/restore", tasksRoute(apiRestore))
-	mux.HandleFunc("GET /api/tasks/export", tasksRoute(apiExport))
-	mux.HandleFunc("POST /api/tasks/import", tasksRoute(apiImport))
-	mux.HandleFunc("POST /api/tasks/batch-complete", tasksRoute(apiBatchComplete))
-	mux.HandleFunc("POST /api/tasks/reorder", tasksRoute(apiReorder))
+	mux.HandleFunc("POST /api/tasks/batch-delete", tasksRoute(wk.apiBatchDelete))
+	mux.HandleFunc("POST /api/tasks/restore", tasksRoute(wk.apiRestore))
+	mux.HandleFunc("GET /api/tasks/export", tasksRoute(wk.apiExport))
+	mux.HandleFunc("POST /api/tasks/import", tasksRoute(wk.apiImport))
+	mux.HandleFunc("POST /api/tasks/batch-complete", tasksRoute(wk.apiBatchComplete))
+	mux.HandleFunc("POST /api/tasks/reorder", tasksRoute(wk.apiReorder))
 	mux.HandleFunc("POST /api/tasks/batch-tag", tasksRoute(func(w http.ResponseWriter, r *http.Request) error {
 		data, err := jsonObject(r)
 		if err != nil {
@@ -307,14 +307,14 @@ func tasksRoutes(mux *http.ServeMux) {
 				}
 			}
 		}
-		tasks, err := tagTasks(userOf(r), ids, tags[0], tags[1], "Tag tasks")
+		tasks, err := wk.tagTasks(userOf(r), ids, tags[0], tags[1], "Tag tasks")
 		if err != nil {
 			return err
 		}
-		writeJSON(w, http.StatusOK, apiTasks(tasks))
+		writeJSON(w, http.StatusOK, wk.apiTasks(tasks))
 		return nil
 	}))
-	mux.HandleFunc("POST /api/tasks/batch-update", tasksRoute(apiBatchUpdate))
+	mux.HandleFunc("POST /api/tasks/batch-update", tasksRoute(wk.apiBatchUpdate))
 }
 
 var yearArgRE = regexp.MustCompile(`^\d{4}$`)
@@ -323,7 +323,7 @@ var yearArgRE = regexp.MustCompile(`^\d{4}$`)
 // closedPageMax: the most closed tasks the Closed view is answered at once.
 const closedPageMax = 2000
 
-func yearArg(r *http.Request) (string, error) {
+func (wk *Wiki) yearArg(r *http.Request) (string, error) {
 	year := r.URL.Query().Get("year")
 	if year == "" {
 		year = wk.taskFiles.CurrentYear()
@@ -334,7 +334,7 @@ func yearArg(r *http.Request) (string, error) {
 	return year, nil
 }
 
-func apiEditComment(w http.ResponseWriter, r *http.Request) error {
+func (wk *Wiki) apiEditComment(w http.ResponseWriter, r *http.Request) error {
 	data, err := jsonObject(r)
 	if err != nil {
 		return err
@@ -348,7 +348,7 @@ func apiEditComment(w http.ResponseWriter, r *http.Request) error {
 	}
 	wk.taskFiles.Lock()
 	defer wk.taskFiles.Unlock()
-	active, closed, t, err := findForWriteLocked(userOf(r), r.PathValue("id"))
+	active, closed, t, err := wk.findForWriteLocked(userOf(r), r.PathValue("id"))
 	if err != nil {
 		return err
 	}
@@ -356,22 +356,22 @@ func apiEditComment(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if !mayChangeComment(userOf(r), t.Comments[i], false) {
+	if !wk.mayChangeComment(userOf(r), t.Comments[i], false) {
 		return errNotYourComment
 	}
-	rememberBy(t) // the undo sends the old text back
+	wk.rememberBy(t) // the undo sends the old text back
 	t.Comments[i].Text = text
 	if err := wk.taskFiles.WriteBothLocked(userOf(r), active, closed, "Edit task comment"); err != nil {
 		return err
 	}
-	writeJSON(w, http.StatusOK, apiTask{t})
+	writeJSON(w, http.StatusOK, apiTask{t, wk})
 	return nil
 }
 
-func apiDeleteComment(w http.ResponseWriter, r *http.Request) error {
+func (wk *Wiki) apiDeleteComment(w http.ResponseWriter, r *http.Request) error {
 	wk.taskFiles.Lock()
 	defer wk.taskFiles.Unlock()
-	active, closed, t, err := findForWriteLocked(userOf(r), r.PathValue("id"))
+	active, closed, t, err := wk.findForWriteLocked(userOf(r), r.PathValue("id"))
 	if err != nil {
 		return err
 	}
@@ -379,19 +379,19 @@ func apiDeleteComment(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if !mayChangeComment(userOf(r), t.Comments[i], true) {
+	if !wk.mayChangeComment(userOf(r), t.Comments[i], true) {
 		return errNotYourComment
 	}
-	rememberBy(t) // the undo sends it back
+	wk.rememberBy(t) // the undo sends it back
 	t.Comments = slices.Delete(t.Comments, i, i+1)
 	if err := wk.taskFiles.WriteBothLocked(userOf(r), active, closed, "Delete task comment"); err != nil {
 		return err
 	}
-	writeJSON(w, http.StatusOK, apiTask{t})
+	writeJSON(w, http.StatusOK, apiTask{t, wk})
 	return nil
 }
 
-func apiBatchDelete(w http.ResponseWriter, r *http.Request) error {
+func (wk *Wiki) apiBatchDelete(w http.ResponseWriter, r *http.Request) error {
 	data, err := jsonObject(r)
 	if err != nil {
 		return err
@@ -405,7 +405,7 @@ func apiBatchDelete(w http.ResponseWriter, r *http.Request) error {
 	}
 	wk.taskFiles.Lock()
 	defer wk.taskFiles.Unlock()
-	if err := deleteTasksLocked(userOf(r), idSet(ids), "Delete tasks"); err != nil {
+	if err := wk.deleteTasksLocked(userOf(r), idSet(ids), "Delete tasks"); err != nil {
 		return err
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -414,7 +414,7 @@ func apiBatchDelete(w http.ResponseWriter, r *http.Request) error {
 
 // apiRestore re-inserts task snapshots (undo after delete), their ids and
 // dates kept; ids that exist already are skipped.
-func apiRestore(w http.ResponseWriter, r *http.Request) error {
+func (wk *Wiki) apiRestore(w http.ResponseWriter, r *http.Request) error {
 	data, err := jsonObject(r)
 	if err != nil {
 		return err
@@ -432,21 +432,21 @@ func apiRestore(w http.ResponseWriter, r *http.Request) error {
 	}
 	existing := wk.taskFiles.IDsLocked() // every owner's: ids stay unique across the files
 	restored := []*Task{}
-	lists, general := taskLists(user), false
+	lists, general := wk.taskLists(user), false
 	for _, s := range snaps {
 		snap, ok := jsonobj.As[jsonObj](s)
 		if !ok {
 			continue
 		}
-		t := sanitizeSnapshot(snap)
+		t := wk.sanitizeSnapshot(snap)
 		if t == nil || existing[strings.ToLower(t.ID)] {
 			continue
 		}
-		known := checkArrived(user.Name, t)
-		general = placeSnapshot(user, t, snap, lists) || general
+		known := wk.checkArrived(user.Name, t)
+		general = wk.placeSnapshot(user, t, snap, lists) || general
 		// Its assignee as any write takes one: one of its list's members,
 		// unless it comes back as Zonewiki had it (the undo of a delete).
-		if !known && !t.Private() && assigneeGone(t) {
+		if !known && !t.Private() && wk.assigneeGone(t) {
 			t.Assignee = ""
 		}
 		existing[strings.ToLower(t.ID)] = true
@@ -460,7 +460,7 @@ func apiRestore(w http.ResponseWriter, r *http.Request) error {
 	if len(restored) > 0 {
 		var also []string
 		if general {
-			path, err := ensureGeneralLocked()
+			path, err := wk.ensureGeneralLocked()
 			if err != nil {
 				return err
 			}
@@ -470,7 +470,7 @@ func apiRestore(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 	}
-	writeJSON(w, http.StatusCreated, apiTasks(restored))
+	writeJSON(w, http.StatusCreated, wk.apiTasks(restored))
 	return nil
 }
 
@@ -484,9 +484,9 @@ var importIDRE = regexp.MustCompile(`^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-f
 // none: every task the user sees), open and closed of every year,
 // as a file to save: {zone_tasks: 1, list, tag, exported_at, tasks}, each
 // task as the API shows it (with the list it is in). apiImport reads it back.
-func apiExport(w http.ResponseWriter, r *http.Request) error {
+func (wk *Wiki) apiExport(w http.ResponseWriter, r *http.Request) error {
 	list, tag := queryScope(r), strings.TrimSpace(r.URL.Query().Get("tag"))
-	lists := taskLists(userOf(r))
+	lists := wk.taskLists(userOf(r))
 	assignee := r.URL.Query().Get("assignee")
 	// As a reader: what the user sees (a task of a list for some lying in
 	// another folder too), without the write lock, so an export of a
@@ -496,9 +496,9 @@ func apiExport(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	tasks := []*Task{}
-	in := scopeFilter(userOf(r), list, lists)
+	in := wk.scopeFilter(userOf(r), list, lists)
 	for _, t := range slices.Concat(active, closed) {
-		if in(t) && tagParamMatches(t, tag) && assigneeParamMatches(t, assignee, userOf(r)) {
+		if in(t) && tagParamMatches(t, tag) && wk.assigneeParamMatches(t, assignee, userOf(r)) {
 			tasks = append(tasks, t)
 		}
 	}
@@ -509,8 +509,8 @@ func apiExport(w http.ResponseWriter, r *http.Request) error {
 	// The list's name is the request's: as a quoted, escaped parameter, so
 	// a " in it can't end the file name and add one of its own.
 	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment",
-		map[string]string{"filename": "zone-tasks-" + name + "-" + isoDay(today()) + ".json"}))
-	writeJSON(w, http.StatusOK, map[string]any{"zone_tasks": 1, "list": list, "tag": tag, "exported_at": timestamp(), "tasks": apiTasks(tasks)})
+		map[string]string{"filename": "zone-tasks-" + name + "-" + isoDay(wk.today()) + ".json"}))
+	writeJSON(w, http.StatusOK, map[string]any{"zone_tasks": 1, "list": list, "tag": tag, "exported_at": wk.timestamp(), "tasks": wk.apiTasks(tasks)})
 	return nil
 }
 
@@ -526,13 +526,13 @@ func apiExport(w http.ResponseWriter, r *http.Request) error {
 // more tags for them, the user's own for this import. Answers {added,
 // skipped, ids}: ids, the added tasks', for the notice's Undo
 // (batch-delete).
-func apiImport(w http.ResponseWriter, r *http.Request) error {
+func (wk *Wiki) apiImport(w http.ResponseWriter, r *http.Request) error {
 	data, err := jsonObject(r)
 	if err != nil {
 		return err
 	}
 	user := userOf(r)
-	if err := mayWriteTasks(user); err != nil {
+	if err := wk.mayWriteTasks(user); err != nil {
 		return err
 	}
 	notExport := refuse("Not a file of tasks exported from Zonewiki")
@@ -555,12 +555,12 @@ func apiImport(w http.ResponseWriter, r *http.Request) error {
 	add = taskmodel.CleanTags(append(add, strings.Split(str("also"), ",")...))
 	wk.taskFiles.Lock()
 	defer wk.taskFiles.Unlock()
-	lists := taskLists(user)
+	lists := wk.taskLists(user)
 	var into *ListInfo
 	intoInbox := isInbox(str("list"), lists)
 	if ref := cleanList(str("list")); ref != "" && !intoInbox {
 		l, ok := resolveList(ref, lists)
-		if !ok || !canWriteList(user, l) {
+		if !ok || !wk.canWriteList(user, l) {
 			return refuse("No list #" + ref)
 		}
 		into = &l
@@ -574,14 +574,14 @@ func apiImport(w http.ResponseWriter, r *http.Request) error {
 	skipped, unassigned, ids := 0, 0, []string{}
 	for _, s := range snaps {
 		snap, _ := jsonobj.As[jsonObj](s)
-		t := sanitizeSnapshot(snap)
+		t := wk.sanitizeSnapshot(snap)
 		if t == nil {
 			return notExport
 		}
 		// Assigned to someone who can't be given tasks here (another
 		// wiki's user): imported as no one's, and said so.
 		who, _ := jsonobj.As[string](snap["assignee"])
-		lost := settings().Users != nil && taskmodel.CleanAssignee(who) != "" && t.Assignee == ""
+		lost := wk.settings().Users != nil && taskmodel.CleanAssignee(who) != "" && t.Assignee == ""
 		if id, _ := jsonobj.As[string](snap["id"]); !importIDRE.MatchString(id) {
 			t.ID = uuid4()
 		}
@@ -591,20 +591,20 @@ func apiImport(w http.ResponseWriter, r *http.Request) error {
 		}
 		// An admin's import keeps the file's names and series (a wiki
 		// moved, a backup put back); anyone else's only their own.
-		known := knownTask(t)
-		if !settings().isAdmin(user.Name) {
-			checkArrived(user.Name, t)
+		known := wk.knownTask(t)
+		if !wk.settings().isAdmin(user.Name) {
+			wk.checkArrived(user.Name, t)
 		}
 		existing[strings.ToLower(t.ID)] = true
 		t.Tags = retag(t.Tags, add, nil)
-		switch private := jsonobj.True(snap["private"]) && privateFolder(user) != ""; {
-		case intoInbox && privateFolder(user) != "":
+		switch private := jsonobj.True(snap["private"]) && wk.privateFolder(user) != ""; {
+		case intoInbox && wk.privateFolder(user) != "":
 			// Into the Inbox: the importer's own, whatever the file says.
 			t.List, t.Owner, t.Assignee = "", taskmodel.UserOwner(user.Name), ""
 		case intoInbox:
 			t.List, t.Owner = "", taskmodel.SharedOwner
 		case into == nil:
-			general = placeSnapshot(user, t, snap, lists) || general
+			general = wk.placeSnapshot(user, t, snap, lists) || general
 		case private && !into.Private():
 			// A task exported private stays private, wherever it is
 			// imported: in the importer's Inbox.
@@ -617,7 +617,7 @@ func apiImport(w http.ResponseWriter, r *http.Request) error {
 		}
 		// Its assignee as any write takes one: one of its list's members,
 		// unless it comes back as Zonewiki had it.
-		if !known && !t.Private() && assigneeGone(t) {
+		if !known && !t.Private() && wk.assigneeGone(t) {
 			t.Assignee, lost = "", true
 		}
 		if lost {
@@ -630,11 +630,11 @@ func apiImport(w http.ResponseWriter, r *http.Request) error {
 		}
 		ids = append(ids, t.ID)
 	}
-	noteBrought(user.Name, ids) // the undo deletes them again (mayDeleteTask)
+	wk.noteBrought(user.Name, ids) // the undo deletes them again (mayDeleteTask)
 	if len(ids) > 0 {
 		var also []string
 		if general {
-			path, err := ensureGeneralLocked()
+			path, err := wk.ensureGeneralLocked()
 			if err != nil {
 				return err
 			}
@@ -652,7 +652,7 @@ func apiImport(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-func apiBatchComplete(w http.ResponseWriter, r *http.Request) error {
+func (wk *Wiki) apiBatchComplete(w http.ResponseWriter, r *http.Request) error {
 	data, err := jsonObject(r)
 	if err != nil {
 		return err
@@ -686,13 +686,13 @@ func apiBatchComplete(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	stamp := timestamp()
+	stamp := wk.timestamp()
 	updated := []*Task{}
 	if wontDo {
 		moving, movingIDs := selectTasks(active, func(t *Task) bool { return set[t.ID] && t.IsOpen() })
 		for _, t := range moving {
 			t.ClosedAt, t.WontDo = stamp, true
-			logEvent(t, userOf(r).Name, "wontdo", "", "")
+			wk.logEvent(t, userOf(r).Name, "wontdo", "", "")
 			updated = append(updated, t)
 		}
 		active = withoutIDs(active, movingIDs)
@@ -700,14 +700,14 @@ func apiBatchComplete(w http.ResponseWriter, r *http.Request) error {
 	} else if markCompleted {
 		for _, t := range active {
 			if set[t.ID] && t.Keep && t.IsOpen() {
-				keepDone(userOf(r), t) // stays open, back in the pool
+				wk.keepDone(userOf(r), t) // stays open, back in the pool
 				updated = append(updated, t)
 			}
 		}
 		moving, movingIDs := selectTasks(active, func(t *Task) bool { return set[t.ID] && t.IsOpen() && !t.Keep })
 		var spawned []*Task
 		for _, t := range moving {
-			if s := completeTask(userOf(r), t, stamp, active); s != nil {
+			if s := wk.completeTask(userOf(r), t, stamp, active); s != nil {
 				spawned = append(spawned, s)
 			}
 			updated = append(updated, t)
@@ -717,7 +717,7 @@ func apiBatchComplete(w http.ResponseWriter, r *http.Request) error {
 	} else {
 		moving, movingIDs := selectTasks(closed, func(t *Task) bool { return set[t.ID] && !t.IsOpen() })
 		for _, t := range moving {
-			active = uncompleteTask(userOf(r), t, active, set)
+			active = wk.uncompleteTask(userOf(r), t, active, set)
 			updated = append(updated, t)
 		}
 		closed = withoutIDs(closed, movingIDs)
@@ -732,11 +732,11 @@ func apiBatchComplete(w http.ResponseWriter, r *http.Request) error {
 	if err := wk.taskFiles.WriteBothLocked(userOf(r), active, closed, msg); err != nil {
 		return err
 	}
-	writeJSON(w, http.StatusOK, apiTasks(updated))
+	writeJSON(w, http.StatusOK, wk.apiTasks(updated))
 	return nil
 }
 
-func apiReorder(w http.ResponseWriter, r *http.Request) error {
+func (wk *Wiki) apiReorder(w http.ResponseWriter, r *http.Request) error {
 	data, err := jsonObject(r)
 	if err != nil {
 		return err
@@ -761,7 +761,7 @@ func apiReorder(w http.ResponseWriter, r *http.Request) error {
 	if mine, err := boolField(data, "mine"); err != nil {
 		return err
 	} else if mine {
-		err := reorderMine(userOf(r), "Reorder My tasks", func([]string) ([]taskMove, error) { return placed, nil })
+		err := wk.reorderMine(userOf(r), "Reorder My tasks", func([]string) ([]taskMove, error) { return placed, nil })
 		if err != nil {
 			return err
 		}
@@ -774,7 +774,7 @@ func apiReorder(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	placeTasks(userOf(r), active, placed)
+	wk.placeTasks(userOf(r), active, placed)
 	if err := wk.taskFiles.WriteOpenLocked(userOf(r), active, "Reorder tasks"); err != nil {
 		return err
 	}
@@ -785,7 +785,7 @@ func apiReorder(w http.ResponseWriter, r *http.Request) error {
 // apiBatchUpdate changes fields of several tasks in one commit: tasks is a
 // list of {id, …fields as PUT takes them}; status changes are refused, ids
 // no longer there skipped.
-func apiBatchUpdate(w http.ResponseWriter, r *http.Request) error {
+func (wk *Wiki) apiBatchUpdate(w http.ResponseWriter, r *http.Request) error {
 	data, err := jsonObject(r)
 	if err != nil {
 		return err
@@ -842,11 +842,11 @@ func apiBatchUpdate(w http.ResponseWriter, r *http.Request) error {
 		// As one task's update changes its fields (changeTaskFields): a text
 		// that changed meanwhile is a conflict, and who a description names
 		// now is logged and told.
-		who, err := changeTaskFields(userOf(r), t, change)
+		who, err := wk.changeTaskFields(userOf(r), t, change)
 		if err != nil {
 			return err
 		}
-		sentBack(userOf(r), t, change)
+		wk.sentBack(userOf(r), t, change)
 		if _, twice := mentioned[t]; !twice {
 			updated = append(updated, t)
 		}
@@ -856,11 +856,11 @@ func apiBatchUpdate(w http.ResponseWriter, r *http.Request) error {
 		if err := wk.taskFiles.WriteBothLocked(userOf(r), active, closed, "Update tasks"); err != nil {
 			return err
 		}
-		tellAssigned(userOf(r).Name, before, updated...)
+		wk.tellAssigned(userOf(r).Name, before, updated...)
 		for _, t := range updated {
-			tellMentioned(userOf(r).Name, t, mentioned[t])
+			wk.tellMentioned(userOf(r).Name, t, mentioned[t])
 		}
 	}
-	writeJSON(w, http.StatusOK, apiTasks(updated))
+	writeJSON(w, http.StatusOK, wk.apiTasks(updated))
 	return nil
 }

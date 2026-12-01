@@ -28,7 +28,7 @@ func set[T any](t *testing.T, v *T, to T) {
 // replyText: the reply to msg as JSON text ("null" for none).
 func replyText(t *testing.T, msg string, call func(string, jsonObj) ([]toolContent, error)) string {
 	t.Helper()
-	reply, err := handleMCP(json.RawMessage(msg), asker{}, call)
+	reply, err := wk.handleMCP(json.RawMessage(msg), asker{}, call)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -146,11 +146,11 @@ func TestLongGuidesAreCut(t *testing.T) {
 	testWiki(t, map[string]string{"wiki-guide": "# Wiki guide\n\n" + strings.Repeat("x", 100),
 		"tickets/CLAUDE": "# Tickets\n\nOne folder per ticket.\n", "tickets/bug-1": "# Bug\n"})
 	set(t, &guideChars, 20)
-	if got := instructionsWithGuide(asker{}); !strings.HasSuffix(got, "\n\n# Wiki guide\n\nxxxxxx\n\n[… cut here: read_page \"wiki-guide\" for the rest]") {
+	if got := wk.instructionsWithGuide(asker{}); !strings.HasSuffix(got, "\n\n# Wiki guide\n\nxxxxxx\n\n[… cut here: read_page \"wiki-guide\" for the rest]") {
 		t.Errorf("instructions: %q", got[len(got)-100:])
 	}
 	set(t, &folderGuideChars, 10)
-	err := checkGuides(jsonObj{}, []string{"tickets/bug-1"}, asker{})
+	err := wk.checkGuides(jsonObj{}, []string{"tickets/bug-1"}, asker{})
 	if err == nil || !strings.Contains(err.Error(), "# Tickets\n\n\n[… cut here: read_page \"tickets/CLAUDE\" for the rest]") {
 		t.Errorf("refusal: %v", err)
 	}
@@ -159,7 +159,7 @@ func TestLongGuidesAreCut(t *testing.T) {
 func TestToolListNamesGuidedFolders(t *testing.T) {
 	testWiki(t, nil)
 	desc := func() string {
-		for _, tool := range toolList(asker{}) {
+		for _, tool := range wk.toolList(asker{}) {
 			if tool["name"] == "read_guides" {
 				return tool["description"].(string)
 			}
@@ -179,20 +179,20 @@ func TestToolListNamesGuidedFolders(t *testing.T) {
 func TestLinkedFromIsCut(t *testing.T) {
 	testWiki(t, map[string]string{"golf": "# Golf\n", "c": "[[golf]]\n", "d": "[[golf]]\n", "e": "[[golf]]\n"})
 	set(t, &backlinksShown, 2)
-	if got := mcpPageLinks("golf", "# Golf\n", asker{}); !strings.HasSuffix(got, "Linked from (3): c, d, … and 1 more") {
+	if got := wk.mcpPageLinks("golf", "# Golf\n", asker{}); !strings.HasSuffix(got, "Linked from (3): c, d, … and 1 more") {
 		t.Errorf("got %q", got)
 	}
 }
 
 func TestQueryLogMovesAsideWhenFull(t *testing.T) {
 	testWiki(t, map[string]string{"golf": "# Golf\n\nMechaniker, Bremsen.\n"})
-	settings().QueryLog = true
+	wk.settings().QueryLog = true
 	set(t, &queryLogMax, 10)
 	for _, q := range []string{"git push", "Mechaniker", "Bremsen"} {
-		logQuery(q, "", nil)
+		wk.logQuery(q, "", nil)
 	}
-	log, _ := os.ReadFile(queryLogPath())
-	old, _ := os.ReadFile(filepath.Join(filepath.Dir(queryLogPath()), "queries.1.jsonl"))
+	log, _ := os.ReadFile(wk.queryLogPath())
+	old, _ := os.ReadFile(filepath.Join(filepath.Dir(wk.queryLogPath()), "queries.1.jsonl"))
 	if strings.Count(string(log), "\n") != 1 || !strings.Contains(string(log), `"Bremsen"`) || !strings.Contains(string(old), `"Mechaniker"`) {
 		t.Errorf("log %q, moved aside %q", log, old)
 	}
@@ -205,30 +205,30 @@ func TestQueryLogMovesAsideWhenFull(t *testing.T) {
 // pasted a file for a task not made yet.
 func TestStateWithUsersWordsIsOwnerOnly(t *testing.T) {
 	testWiki(t, map[string]string{"golf": "# Golf\n"})
-	settings().QueryLog = true
-	old := filepath.Join(filepath.Dir(queryLogPath()), "queries.jsonl")
+	wk.settings().QueryLog = true
+	old := filepath.Join(filepath.Dir(wk.queryLogPath()), "queries.jsonl")
 	if err := os.MkdirAll(filepath.Dir(old), 0o777); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(old, []byte("{}\n"), 0o644); err != nil { // a log from before
 		t.Fatal(err)
 	}
-	logQuery("golf", "", nil)
+	wk.logQuery("golf", "", nil)
 	archive := filepath.Join(wk.cfg.Data, "private/alice/_tasks/closed-2001-01.json")
-	saveArchiveDocs(archive, "stamp", nil)
-	seen := seenPath("alice")
+	wk.saveArchiveDocs(archive, "stamp", nil)
+	seen := wk.seenPath("alice")
 	if err := os.MkdirAll(filepath.Dir(seen), 0o777); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(seen, []byte("{}\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	markSeen("alice", &Task{ID: "t1"})
+	wk.markSeen("alice", &Task{ID: "t1"})
 	withUsers(t, "alice")
-	if !claimUnsaved(asUser("alice"), "0a1b2c3d-0000-4000-8000-00000000abcd") {
+	if !wk.claimUnsaved(asUser("alice"), "0a1b2c3d-0000-4000-8000-00000000abcd") {
 		t.Fatal("no claim")
 	}
-	for _, path := range []string{queryLogPath(), archiveDocsPath(archive), seen, statePath("unsaved-files.json")} {
+	for _, path := range []string{wk.queryLogPath(), wk.archiveDocsPath(archive), seen, wk.statePath("unsaved-files.json")} {
 		if st, err := os.Stat(path); err != nil || st.Mode().Perm()&0o077 != 0 {
 			t.Errorf("%s: %v %v", path, st.Mode(), err)
 		}
@@ -241,7 +241,7 @@ func TestCatastrophicRegexIsFast(t *testing.T) {
 	testWiki(t, map[string]string{"slow": "# Slow\n\n" + strings.Repeat("a", 5000) + "!\n"})
 	start := time.Now()
 	args, _ := jsonobj.Parse([]byte(`{"find": "(a+)+$", "replace": "x", "regex": true, "dry_run": false}`))
-	out, err := replaceInPages(args, "", asker{})
+	out, err := wk.replaceInPages(args, "", asker{})
 	if err != nil || out != `Nothing matches "(a+)+$" outside code.` || time.Since(start) > 2*time.Second {
 		t.Errorf("%q %v in %v", out, err, time.Since(start))
 	}
@@ -251,7 +251,7 @@ func TestGrepTimeout(t *testing.T) {
 	testWiki(t, map[string]string{"a": "# A\n"})
 	wk.cfg.GitEnabled = true
 	set(t, &grepTimeout, time.Nanosecond)
-	if _, err := grepPages(asker{}, "(a+)+$", false); err == nil || !strings.Contains(err.Error(), "took longer than") {
+	if _, err := wk.grepPages(asker{}, "(a+)+$", false); err == nil || !strings.Contains(err.Error(), "took longer than") {
 		t.Errorf("err %v", err)
 	}
 }
@@ -262,7 +262,7 @@ func TestGrepFoldersAreThemselves(t *testing.T) {
 	testWiki(t, map[string]string{"top": "needle", "a[1]*?/x": "needle", "a1/x": "hay", "notes/_drafts/y": "needle",
 		"notes/.old/z": "needle", "notes/n": "needle"})
 	wk.cfg.GitEnabled = true
-	hits, err := grepPages(asker{}, "needle", false)
+	hits, err := wk.grepPages(asker{}, "needle", false)
 	var slugs []string
 	for _, h := range hits {
 		slugs = append(slugs, h.Slug)
@@ -330,7 +330,7 @@ func TestMCPKnowsWhatItAnswers(t *testing.T) {
 	for _, method := range []string{"initialize", "ping", "tools/list", "tools/call", "server/discover",
 		"resources/list", "prompts/list", "subscriptions/listen", "logging/setLevel", "completion/complete"} {
 		msg := `{"jsonrpc":"2.0","id":1,"method":"` + method + `","params":{"name":"zone_help","arguments":{}}}`
-		reply, err := handleMCP(json.RawMessage(msg), asker{}, call)
+		reply, err := wk.handleMCP(json.RawMessage(msg), asker{}, call)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -352,49 +352,49 @@ func TestUploadTickets(t *testing.T) {
 		r.Header.Set("Authorization", "Bearer "+bearer)
 		return r
 	}
-	ticket := newUploadTicket(uploadTicket{name: "a.png", page: "plans"})
+	ticket := wk.newUploadTicket(uploadTicket{name: "a.png", page: "plans"})
 	if !strings.HasPrefix(ticket, ticketPrefix) {
 		t.Fatalf("ticket %q", ticket)
 	}
 	// Only the upload route takes it, and asking elsewhere doesn't spend it.
 	for _, r := range []*http.Request{with("GET", "/api/upload", ticket), with("POST", "/mcp", ticket), with("GET", "/_assets/a.png", ticket)} {
-		if _, ok := takeUploadTicket(r); ok {
+		if _, ok := wk.takeUploadTicket(r); ok {
 			t.Errorf("%s %s takes a ticket", r.Method, r.URL.Path)
 		}
 	}
-	if got, ok := takeUploadTicket(with("POST", "/api/upload", ticket)); !ok || got.name != "a.png" || got.page != "plans" {
+	if got, ok := wk.takeUploadTicket(with("POST", "/api/upload", ticket)); !ok || got.name != "a.png" || got.page != "plans" {
 		t.Fatalf("takeUploadTicket = %+v, %v", got, ok)
 	}
-	if _, ok := takeUploadTicket(with("POST", "/api/upload", ticket)); ok {
+	if _, ok := wk.takeUploadTicket(with("POST", "/api/upload", ticket)); ok {
 		t.Error("a ticket works twice")
 	}
-	late := newUploadTicket(uploadTicket{name: "b.png"})
+	late := wk.newUploadTicket(uploadTicket{name: "b.png"})
 	*at = at.Add(ticketLifetime)
-	if _, ok := takeUploadTicket(with("POST", "/api/upload", late)); ok {
+	if _, ok := wk.takeUploadTicket(with("POST", "/api/upload", late)); ok {
 		t.Error("a ticket works after its five minutes")
 	}
-	if _, ok := takeUploadTicket(with("POST", "/api/upload", ticketPrefix)); ok {
+	if _, ok := wk.takeUploadTicket(with("POST", "/api/upload", ticketPrefix)); ok {
 		t.Error("no ticket is a ticket")
 	}
 	// One more than a user may hold ends their oldest, nobody else's; those
 	// that ran out are forgotten.
-	theirs := newUploadTicket(uploadTicket{user: asUser("bob"), name: "bobs.png"})
+	theirs := wk.newUploadTicket(uploadTicket{user: asUser("bob"), name: "bobs.png"})
 	var mine []string
 	for range ticketsPerUser + 1 {
 		*at = at.Add(time.Second)
-		mine = append(mine, newUploadTicket(uploadTicket{name: "c.png"}))
+		mine = append(mine, wk.newUploadTicket(uploadTicket{name: "c.png"}))
 	}
 	if len(wk.uploadTickets.byHash) != ticketsPerUser+1 {
 		t.Errorf("%d tickets held", len(wk.uploadTickets.byHash))
 	}
-	if _, ok := takeUploadTicket(with("POST", "/api/upload", mine[0])); ok {
+	if _, ok := wk.takeUploadTicket(with("POST", "/api/upload", mine[0])); ok {
 		t.Error("the oldest ticket outlived one too many")
 	}
-	if _, ok := takeUploadTicket(with("POST", "/api/upload", mine[1])); !ok {
+	if _, ok := wk.takeUploadTicket(with("POST", "/api/upload", mine[1])); !ok {
 		t.Error("a ticket within the limit is gone")
 	}
 	// bob isn't a user of this wiki (it has none): his ticket is none.
-	if _, ok := takeUploadTicket(with("POST", "/api/upload", theirs)); ok {
+	if _, ok := wk.takeUploadTicket(with("POST", "/api/upload", theirs)); ok {
 		t.Error("a ticket of a user who is no more works")
 	}
 }
