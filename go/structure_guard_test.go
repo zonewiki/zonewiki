@@ -350,7 +350,6 @@ var processState = []string{
 // lines it may have at most.
 var longFuncs = map[string]int{
 	"changes.go undoOffers":                       142,
-	"configfile.go loadSettings":                  189,
 	"configfile.go settingsChange":                101,
 	"digest.go digest.mail":                       103,
 	"embed.go semanticIndex.doSync":               138,

@@ -198,175 +198,17 @@ func (s *Settings) authOn() bool { return s.PasswordHash != "" || s.Users != nil
 func (wk *Wiki) settings() *Settings { return wk.current.Load() }
 
 // loadSettings: the settings the file f (nil: none) makes, or what is
-// wrong with them.
+// wrong with them. The keys outside a section are read in the order of
+// settingParsers, so of several wrong ones the first there is the one told.
 func loadSettings(f *settingsfile.File) (*Settings, error) {
 	if f == nil {
 		f = settingsfile.Empty()
 	}
-	// get: a setting, and how a message names it (".zone/config line 3:
-	// locale = ").
-	get := func(key string) (value, where string, set bool) {
-		v, set := f.Top[key]
-		return v.Value, fmt.Sprintf("%s line %d: %s = ", configName(), v.Line, key), set
-	}
 	s := &Settings{Hosts: map[string]bool{}}
-	var where string
-	var set bool
-	if s.PasswordHash, where, set = get("password"); set {
-		if _, _, _, err := parseHash(s.PasswordHash); err != nil {
-			return nil, fmt.Errorf("%s… isn't a password hash (%v). Set the password with: zonewiki config passwd",
-				where, err)
+	for _, p := range settingParsers {
+		if err := p.parse(s, fileSetting(f, p.key)); err != nil {
+			return nil, err
 		}
-	}
-	if s.MCPToken, where, set = get("mcp-token"); set && !isTokenHash(s.MCPToken) {
-		return nil, fmt.Errorf("%s… isn't a token's hash (sha256:<64 hex digits>). Make a token with: "+
-			"zonewiki config token", where)
-	}
-	if s.MCPReadToken, where, set = get("mcp-read-token"); set && !isTokenHash(s.MCPReadToken) {
-		return nil, fmt.Errorf("%s… isn't a token's hash (sha256:<64 hex digits>). Make a token with: "+
-			"zonewiki config token --read", where)
-	}
-	if s.MCPReadToken != "" && s.MCPReadToken == s.MCPToken {
-		return nil, fmt.Errorf("%s… is the mcp-token too: the token that only reads would read and change. "+
-			"Make a new one with: zonewiki config token --read", where)
-	}
-	baseURL, _, _ := get("base-url")
-	s.BaseURL = strings.TrimRight(baseURL, "/")
-	queryLog, where, _ := get("query-log")
-	s.QueryLog = truthy(queryLog)
-	if !s.QueryLog && !slices.Contains([]string{"", "0", "false", "no"}, strings.ToLower(queryLog)) {
-		return nil, fmt.Errorf("%s%s isn't yes or no.", where, queryLog)
-	}
-	noLogin, where, _ := get("no-login")
-	s.NoLogin = truthy(noLogin)
-	if !s.NoLogin && !slices.Contains([]string{"", "0", "false", "no"}, strings.ToLower(noLogin)) {
-		return nil, fmt.Errorf("%s%s isn't yes or no.", where, noLogin)
-	}
-	approval, where, _ := get("signup-approval")
-	s.SignupApproval = truthy(approval)
-	if !s.SignupApproval && !slices.Contains([]string{"", "0", "false", "no"}, strings.ToLower(approval)) {
-		return nil, fmt.Errorf("%s%s isn't yes or no.", where, approval)
-	}
-	role, where, _ := get("signup-role")
-	switch s.SignupRole = strings.ToLower(role); s.SignupRole {
-	case "":
-		s.SignupRole = roleViewer
-	case roleViewer, roleEditor:
-	default:
-		return nil, fmt.Errorf("%s%s isn't a role sign-up gives: viewer or editor (an admin makes admins).", where, role)
-	}
-	domains, where, _ := get("signup-domains")
-	for _, d := range strings.Split(domains, ",") {
-		if d = strings.ToLower(strings.TrimPrefix(strings.TrimSpace(d), "@")); d == "" {
-			continue
-		}
-		if !domainRE.MatchString(d) {
-			return nil, fmt.Errorf("%s%s isn't a mail domain (e.g. example.org).", where, d)
-		}
-		s.SignupDomains = append(s.SignupDomains, d)
-	}
-	mcpOAuth, where, set := get("mcp-oauth")
-	s.NoOAuth = set && slices.Contains([]string{"0", "false", "no"}, strings.ToLower(mcpOAuth))
-	if !s.NoOAuth && !truthy(mcpOAuth) && mcpOAuth != "" {
-		return nil, fmt.Errorf("%s%s isn't yes or no.", where, mcpOAuth)
-	}
-	oauthLog, where, _ := get("oauth-log")
-	s.OAuthLog = truthy(oauthLog)
-	if !s.OAuthLog && !slices.Contains([]string{"", "0", "false", "no"}, strings.ToLower(oauthLog)) {
-		return nil, fmt.Errorf("%s%s isn't yes or no.", where, oauthLog)
-	}
-	s.GitRemote, _, _ = get("git-remote")
-	hosts, _, _ := get("hosts")
-	for _, h := range strings.Split(hosts, ",") {
-		if strings.TrimSpace(h) != "" {
-			s.Hosts[hostName(h)] = true
-		}
-	}
-	// Not set: the default; set but empty: nothing hidden.
-	noshare, _, set := get("noshare")
-	if !set {
-		noshare = "#noshare"
-	}
-	s.NoshareTags, s.NoshareFolder = parseNoshare(noshare)
-	locale, where, _ := get("locale")
-	if s.Locale = locale; s.Locale != "" && !localeRE.MatchString(s.Locale) {
-		return nil, fmt.Errorf("%s%s isn't a locale. Use a tag like de-AT or en-GB.", where, s.Locale)
-	}
-	timezone, where, _ := get("timezone")
-	if s.Timezone = timezone; s.Timezone != "" {
-		loc, err := loadZone(s.Timezone)
-		if err != nil {
-			return nil, fmt.Errorf("%s%s isn't a timezone. Use a name like Europe/Vienna or America/New_York, or UTC.", where, s.Timezone)
-		}
-		s.Zone = loc
-	}
-	notice, where, _ := get("notice")
-	if s.Notice = strings.TrimSpace(notice); utf8.RuneCountInString(s.Notice) > noticeMax {
-		return nil, fmt.Errorf("%s… is %d characters: a notice is one line of at most %d.", where, utf8.RuneCountInString(s.Notice), noticeMax)
-	}
-	for _, l := range []struct {
-		key string
-		to  *string
-	}{{"imprint", &s.Imprint}, {"privacy", &s.Privacy}} {
-		link, where, _ := get(l.key)
-		if *l.to = strings.TrimSpace(link); *l.to != "" && !legalLink(*l.to) {
-			return nil, fmt.Errorf("%s%s isn't a link. Use an address like https://example.org/%s, or a path in the wiki like /page/%s.",
-				where, *l.to, l.key, l.key)
-		}
-	}
-	dateFormat, where, _ := get("date-format")
-	if s.DateFormat = strings.ToLower(dateFormat); s.DateFormat != "" && s.DateFormat != "iso" {
-		return nil, fmt.Errorf("%s%s isn't known. Use iso, or leave it unset.", where, s.DateFormat)
-	}
-	if score, where, set := get("semantic-min-score"); set && score != "" {
-		f, err := strconv.ParseFloat(score, 64)
-		if err != nil || f < -1 || f > 1 {
-			return nil, fmt.Errorf("%s%s isn't a similarity between -1 and 1 (e.g. 0.4).", where, score)
-		}
-		s.SemanticMinScore = &f
-	}
-	proxies, where, set := get("trusted-proxies")
-	if !set {
-		proxies = "127.0.0.0/8, ::1"
-	}
-	for _, p := range strings.Split(proxies, ",") {
-		if p = strings.TrimSpace(p); p == "" {
-			continue
-		}
-		prefix, err := netip.ParsePrefix(p)
-		if !strings.Contains(p, "/") {
-			var addr netip.Addr
-			if addr, err = netip.ParseAddr(p); err == nil {
-				prefix = netip.PrefixFrom(addr, addr.BitLen())
-			}
-		}
-		if err != nil {
-			return nil, fmt.Errorf("%s%s isn't an IP address or a network (e.g. 172.17.0.1 or 172.16.0.0/12).", where, p)
-		}
-		s.TrustedProxies = append(s.TrustedProxies, prefix.Masked())
-	}
-	for _, size := range []struct {
-		key string
-		to  *int64
-	}{{"upload-max", &s.UploadMax}, {"storage-max", &s.StorageMax}} {
-		if v, where, set := get(size.key); set && v != "" {
-			n, err := parseSize(v)
-			if err != nil {
-				return nil, fmt.Errorf("%s%s isn't a size. Use bytes, or KB, MB, GB, TB (e.g. 25MB or 5GB).", where, v)
-			}
-			*size.to = n
-		}
-	}
-	external, where, _ := get("external-content")
-	for _, h := range strings.Split(external, ",") {
-		if h = strings.ToLower(strings.TrimSpace(h)); h == "" {
-			continue
-		}
-		if !externalRE.MatchString(h) {
-			return nil, fmt.Errorf("%s%s isn't a host pages may load from. Use names like upload.wikimedia.org or "+
-				"*.example.org, or * for any.", where, h)
-		}
-		s.External = append(s.External, h)
 	}
 	var err error
 	if s.Users, err = fileUsers(f); err != nil {
@@ -387,6 +229,274 @@ func loadSettings(f *settingsfile.File) (*Settings, error) {
 		}
 	}
 	return s, nil
+}
+
+// setting: a key outside a section as the file has it, what its parser
+// reads.
+type setting struct {
+	text  string // the value; "" when the key isn't set
+	set   bool   // the file has the key, empty or not
+	where string // how a message names it: ".zone/config line 3: locale = "
+}
+
+// fileSetting: the key as the file f has it.
+func fileSetting(f *settingsfile.File, key string) setting {
+	v, set := f.Top[key]
+	return setting{text: v.Value, set: set, where: fmt.Sprintf("%s line %d: %s = ", configName(), v.Line, key)}
+}
+
+// settingParser: a key outside a section, and how it goes into the
+// settings: parse reads its value into s, or says what is wrong with it.
+type settingParser struct {
+	key   string
+	parse func(s *Settings, v setting) error
+}
+
+// settingParsers: every key of configKeys, in the order loadSettings reads
+// them (another order than configKeys', which is the one shown): with
+// several wrong keys in a file, the first here is the one a message names.
+// A key read after another may depend on it (mcp-read-token on mcp-token).
+var settingParsers = []settingParser{
+	{"password", parsePassword},
+	{"mcp-token", parseMCPToken},
+	{"mcp-read-token", parseMCPReadToken},
+	{"base-url", func(s *Settings, v setting) error { s.BaseURL = strings.TrimRight(v.text, "/"); return nil }},
+	{"query-log", yesNo(func(s *Settings) *bool { return &s.QueryLog })},
+	{"no-login", yesNo(func(s *Settings) *bool { return &s.NoLogin })},
+	{"signup-approval", yesNo(func(s *Settings) *bool { return &s.SignupApproval })},
+	{"signup-role", parseSignupRole},
+	{"signup-domains", parseSignupDomains},
+	{"mcp-oauth", parseMCPOAuth},
+	{"oauth-log", yesNo(func(s *Settings) *bool { return &s.OAuthLog })},
+	{"git-remote", func(s *Settings, v setting) error { s.GitRemote = v.text; return nil }},
+	{"hosts", parseHosts},
+	{"noshare", parseNoshareSetting},
+	{"locale", parseLocale},
+	{"timezone", parseTimezone},
+	{"notice", parseNotice},
+	{"imprint", legalLinkSetting("imprint", func(s *Settings) *string { return &s.Imprint })},
+	{"privacy", legalLinkSetting("privacy", func(s *Settings) *string { return &s.Privacy })},
+	{"date-format", parseDateFormat},
+	{"semantic-min-score", parseSemanticMinScore},
+	{"trusted-proxies", parseTrustedProxies},
+	{"upload-max", sizeSetting(func(s *Settings) *int64 { return &s.UploadMax })},
+	{"storage-max", sizeSetting(func(s *Settings) *int64 { return &s.StorageMax })},
+	{"external-content", parseExternalContent},
+}
+
+// parsePassword: the wiki's password hash. Its message, like the tokens',
+// shows "…" for the value: a password or token pasted there by mistake
+// stays out of the log.
+func parsePassword(s *Settings, v setting) error {
+	if s.PasswordHash = v.text; v.set {
+		if _, _, _, err := parseHash(s.PasswordHash); err != nil {
+			return fmt.Errorf("%s… isn't a password hash (%v). Set the password with: zonewiki config passwd",
+				v.where, err)
+		}
+	}
+	return nil
+}
+
+func parseMCPToken(s *Settings, v setting) error {
+	if s.MCPToken = v.text; v.set && !isTokenHash(s.MCPToken) {
+		return fmt.Errorf("%s… isn't a token's hash (sha256:<64 hex digits>). Make a token with: "+
+			"zonewiki config token", v.where)
+	}
+	return nil
+}
+
+// parseMCPReadToken: after mcp-token, which the token that only reads must
+// not be.
+func parseMCPReadToken(s *Settings, v setting) error {
+	if s.MCPReadToken = v.text; v.set && !isTokenHash(s.MCPReadToken) {
+		return fmt.Errorf("%s… isn't a token's hash (sha256:<64 hex digits>). Make a token with: "+
+			"zonewiki config token --read", v.where)
+	}
+	if s.MCPReadToken != "" && s.MCPReadToken == s.MCPToken {
+		return fmt.Errorf("%s… is the mcp-token too: the token that only reads would read and change. "+
+			"Make a new one with: zonewiki config token --read", v.where)
+	}
+	return nil
+}
+
+// yesNo: the parser of a key that is yes or no (unset or empty: no), kept in
+// the field of s that field gives.
+func yesNo(field func(s *Settings) *bool) func(*Settings, setting) error {
+	return func(s *Settings, v setting) error {
+		on := field(s)
+		*on = truthy(v.text)
+		if !*on && !slices.Contains([]string{"", "0", "false", "no"}, strings.ToLower(v.text)) {
+			return fmt.Errorf("%s%s isn't yes or no.", v.where, v.text)
+		}
+		return nil
+	}
+}
+
+// parseSignupRole: unset or empty, viewer.
+func parseSignupRole(s *Settings, v setting) error {
+	switch s.SignupRole = strings.ToLower(v.text); s.SignupRole {
+	case "":
+		s.SignupRole = roleViewer
+	case roleViewer, roleEditor:
+	default:
+		return fmt.Errorf("%s%s isn't a role sign-up gives: viewer or editor (an admin makes admins).", v.where, v.text)
+	}
+	return nil
+}
+
+func parseSignupDomains(s *Settings, v setting) error {
+	for _, d := range strings.Split(v.text, ",") {
+		if d = strings.ToLower(strings.TrimPrefix(strings.TrimSpace(d), "@")); d == "" {
+			continue
+		}
+		if !domainRE.MatchString(d) {
+			return fmt.Errorf("%s%s isn't a mail domain (e.g. example.org).", v.where, d)
+		}
+		s.SignupDomains = append(s.SignupDomains, d)
+	}
+	return nil
+}
+
+// parseMCPOAuth: a yes or no that is on unless set to no (yesNo's keys are
+// off unless set to yes).
+func parseMCPOAuth(s *Settings, v setting) error {
+	s.NoOAuth = v.set && slices.Contains([]string{"0", "false", "no"}, strings.ToLower(v.text))
+	if !s.NoOAuth && !truthy(v.text) && v.text != "" {
+		return fmt.Errorf("%s%s isn't yes or no.", v.where, v.text)
+	}
+	return nil
+}
+
+// parseHosts: into s.Hosts, which loadSettings makes.
+func parseHosts(s *Settings, v setting) error {
+	for _, h := range strings.Split(v.text, ",") {
+		if strings.TrimSpace(h) != "" {
+			s.Hosts[hostName(h)] = true
+		}
+	}
+	return nil
+}
+
+// parseNoshareSetting: not set, the default; set but empty, nothing hidden.
+func parseNoshareSetting(s *Settings, v setting) error {
+	noshare := v.text
+	if !v.set {
+		noshare = "#noshare"
+	}
+	s.NoshareTags, s.NoshareFolder = parseNoshare(noshare)
+	return nil
+}
+
+func parseLocale(s *Settings, v setting) error {
+	if s.Locale = v.text; s.Locale != "" && !localeRE.MatchString(s.Locale) {
+		return fmt.Errorf("%s%s isn't a locale. Use a tag like de-AT or en-GB.", v.where, s.Locale)
+	}
+	return nil
+}
+
+// parseTimezone: the name, and the zone it means.
+func parseTimezone(s *Settings, v setting) error {
+	if s.Timezone = v.text; s.Timezone != "" {
+		loc, err := loadZone(s.Timezone)
+		if err != nil {
+			return fmt.Errorf("%s%s isn't a timezone. Use a name like Europe/Vienna or America/New_York, or UTC.", v.where, s.Timezone)
+		}
+		s.Zone = loc
+	}
+	return nil
+}
+
+func parseNotice(s *Settings, v setting) error {
+	if s.Notice = strings.TrimSpace(v.text); utf8.RuneCountInString(s.Notice) > noticeMax {
+		return fmt.Errorf("%s… is %d characters: a notice is one line of at most %d.", v.where, utf8.RuneCountInString(s.Notice), noticeMax)
+	}
+	return nil
+}
+
+// legalLinkSetting: the parser of the imprint or the privacy policy (key),
+// kept in the field of s that field gives.
+func legalLinkSetting(key string, field func(s *Settings) *string) func(*Settings, setting) error {
+	return func(s *Settings, v setting) error {
+		to := field(s)
+		if *to = strings.TrimSpace(v.text); *to != "" && !legalLink(*to) {
+			return fmt.Errorf("%s%s isn't a link. Use an address like https://example.org/%s, or a path in the wiki like /page/%s.",
+				v.where, *to, key, key)
+		}
+		return nil
+	}
+}
+
+func parseDateFormat(s *Settings, v setting) error {
+	if s.DateFormat = strings.ToLower(v.text); s.DateFormat != "" && s.DateFormat != "iso" {
+		return fmt.Errorf("%s%s isn't known. Use iso, or leave it unset.", v.where, s.DateFormat)
+	}
+	return nil
+}
+
+// parseSemanticMinScore: unset or empty, the model's floor (nil).
+func parseSemanticMinScore(s *Settings, v setting) error {
+	if v.set && v.text != "" {
+		f, err := strconv.ParseFloat(v.text, 64)
+		if err != nil || f < -1 || f > 1 {
+			return fmt.Errorf("%s%s isn't a similarity between -1 and 1 (e.g. 0.4).", v.where, v.text)
+		}
+		s.SemanticMinScore = &f
+	}
+	return nil
+}
+
+// parseTrustedProxies: not set, loopback; set but empty, none.
+func parseTrustedProxies(s *Settings, v setting) error {
+	proxies := v.text
+	if !v.set {
+		proxies = "127.0.0.0/8, ::1"
+	}
+	for _, p := range strings.Split(proxies, ",") {
+		if p = strings.TrimSpace(p); p == "" {
+			continue
+		}
+		prefix, err := netip.ParsePrefix(p)
+		if !strings.Contains(p, "/") {
+			var addr netip.Addr
+			if addr, err = netip.ParseAddr(p); err == nil {
+				prefix = netip.PrefixFrom(addr, addr.BitLen())
+			}
+		}
+		if err != nil {
+			return fmt.Errorf("%s%s isn't an IP address or a network (e.g. 172.17.0.1 or 172.16.0.0/12).", v.where, p)
+		}
+		s.TrustedProxies = append(s.TrustedProxies, prefix.Masked())
+	}
+	return nil
+}
+
+// sizeSetting: the parser of a size in bytes (unset or empty: 0), kept in
+// the field of s that field gives.
+func sizeSetting(field func(s *Settings) *int64) func(*Settings, setting) error {
+	return func(s *Settings, v setting) error {
+		if v.set && v.text != "" {
+			n, err := parseSize(v.text)
+			if err != nil {
+				return fmt.Errorf("%s%s isn't a size. Use bytes, or KB, MB, GB, TB (e.g. 25MB or 5GB).", v.where, v.text)
+			}
+			*field(s) = n
+		}
+		return nil
+	}
+}
+
+func parseExternalContent(s *Settings, v setting) error {
+	for _, h := range strings.Split(v.text, ",") {
+		if h = strings.ToLower(strings.TrimSpace(h)); h == "" {
+			continue
+		}
+		if !externalRE.MatchString(h) {
+			return fmt.Errorf("%s%s isn't a host pages may load from. Use names like upload.wikimedia.org or "+
+				"*.example.org, or * for any.", v.where, h)
+		}
+		s.External = append(s.External, h)
+	}
+	return nil
 }
 
 // fileUsers: the file's [user …] sections as users; nil without any.
