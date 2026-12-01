@@ -1,0 +1,101 @@
+package main
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+)
+
+// importFolder: a wiki whose folder holds the given files and folders (a
+// name ending in / is a folder), for an import's steps that look at it.
+func importFolder(t *testing.T, names ...string) *Wiki {
+	t.Helper()
+	wk := newWiki()
+	wk.cfg = &Config{Data: t.TempDir()}
+	for _, name := range names {
+		p := filepath.Join(wk.cfg.Data, name)
+		var err error
+		if name[len(name)-1] == '/' {
+			err = os.MkdirAll(p, 0o777)
+		} else {
+			err = os.WriteFile(p, []byte("x"), 0o666)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	return wk
+}
+
+func folderNames(t *testing.T, dir string) []string {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	return names
+}
+
+// An import goes into an empty folder only: one that holds anything is
+// refused as it is, without a stage made in it.
+func TestImportRefusesAFolderThatIsNotEmpty(t *testing.T) {
+	wk := importFolder(t, "a.md", "b.md", "c.md", "_assets/")
+	var said bytes.Buffer
+	r := &importRun{stderr: &said}
+	err := r.makeStage(wk)
+	want := wk.cfg.Data + " isn't empty (it holds _assets, a.md, b.md and 1 more). An import makes a whole wiki and never adds to one: " +
+		"empty the folder, or set ZONE_DATA to a new one."
+	if err == nil || err.Error() != want {
+		t.Fatalf("makeStage: %v, want %q", err, want)
+	}
+	if got := folderNames(t, wk.cfg.Data); !slices.Equal(got, []string{"_assets", "a.md", "b.md", "c.md"}) {
+		t.Errorf("the folder holds %v after the refusal", got)
+	}
+	if said.Len() > 0 {
+		t.Errorf("said %q", said.String())
+	}
+}
+
+// A folder an import didn't finish in is emptied, what the import left
+// beside its stage too, and a new stage made.
+func TestImportStartsOverInAnUnfinishedOne(t *testing.T) {
+	wk := importFolder(t, importDirName+"/archive/", "page.md", ".git/")
+	var said bytes.Buffer
+	r := &importRun{stderr: &said}
+	if err := r.makeStage(wk); err != nil {
+		t.Fatal(err)
+	}
+	if want := "zonewiki import: an import didn't finish in " + wk.cfg.Data + ": starting over.\n"; said.String() != want {
+		t.Errorf("said %q, want %q", said.String(), want)
+	}
+	if got := folderNames(t, wk.cfg.Data); !slices.Equal(got, []string{importDirName}) {
+		t.Errorf("the folder holds %v, want only the stage", got)
+	}
+	if got := folderNames(t, r.stage); len(got) > 0 {
+		t.Errorf("the new stage holds %v", got)
+	}
+}
+
+// A failure before the wiki is moved into place leaves the folder empty;
+// one while it is moved keeps the stage, which marks what is there as
+// unfinished.
+func TestImportGivesUpByWhetherMovingHasBegun(t *testing.T) {
+	for _, moving := range []bool{false, true} {
+		wk := importFolder(t)
+		r := &importRun{stderr: &bytes.Buffer{}}
+		if err := r.makeStage(wk); err != nil {
+			t.Fatal(err)
+		}
+		r.moving = moving
+		r.giveUp()
+		if _, err := os.Stat(r.stage); (err == nil) != moving {
+			t.Errorf("moving %v: the stage is there: %v", moving, err == nil)
+		}
+	}
+}

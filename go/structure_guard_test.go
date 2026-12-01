@@ -374,6 +374,4 @@ var longFuncs = map[string]int{
 	"tasks.go updateTaskLocked":                   115,
 	"tasksapi.go apiImport":                       125,
 	"tasksembed.go buildTasksEmbed":               153,
-	"transfer.go exportMain":                      132,
-	"transfer.go importMain":                      255,
 }
