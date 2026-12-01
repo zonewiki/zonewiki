@@ -304,8 +304,8 @@ Should the task app be missing, the editor creates them right away with `TasksCo
 ### References in search, Linked tasks and MCP
 
 - **Linked tasks** leaves out tasks the page shows inline (`pageTaskRefs`).
-- **Search** indexes a reference as its task's title (`taskRefsAsTitles`, also in `semanticText`); a page with references is re-indexed when the task files change (the page doc cache keeps the task files' mtimes).
-  Embeddings and MCP section docs are cached by page mtime, so they catch up with a renamed task when the page changes.
+- **Search** indexes a reference as its task's title (`taskRefsAsTitles`, also in `semanticText`); a page with references is re-indexed when the task files change, its sections with it (the page doc caches keep the task files' mtimes; What is indexed in `docs/spec/search.md`).
+  Embeddings are cached by page mtime, so they catch up with a renamed task when the page changes.
 - **MCP `read_page`** keeps the raw markdown and appends what each reference stands for (title, status, dates, link; `mcpTaskRefs`).
 
 ### How references are rendered and resolved

@@ -310,7 +310,11 @@ Pages and tasks are scored in **one combined index** so their relevance scores a
 ### What is indexed
 
 - **Pages**, and their sections for `search_wiki` and section links (`pageChunks`).
-  A page's documents are made once and cached in `searchDocCache` keyed by slug, invalidated per-file on `mtime` change (so on-disk edits stay reflected).
+  A page's documents are made once and cached in `searchDocCache` keyed by slug, its sections in `chunkDocCache`, invalidated per-file on `mtime` change (so on-disk edits stay reflected).
+  A page with `[[task:…]]` is indexed with its tasks' titles in the references' place, its sections as its own doc,
+  so both are made anew when the tasks change too (`freshDoc`, `freshChunks`; `tasksMtimes`): a section is found by the title its task has now, and by none it had.
+  One read of the file makes a page's doc and its sections, whichever of the two a search lists first (`pageSearchDocs`, `chunkDocs`, `pageCache.take`), so a change costs a read, not two
+  (`TestAPagesSectionsFollowItsTasks` in `go/retrieval_test.go`).
 - **Tasks**: their docs come from `taskSearchDocs()`: title, description, comments, tags (as `#tag` words in the text, and as a `tags` list for the `#tag` filter) and the name of its list (`taskSearchText`).
 
 ### A task's record
@@ -374,6 +378,7 @@ Each place's index is kept this way, the shared place's as any other's, each for
 
 `iterPages` walks the wiki skipping `_*` and hidden folders (`SkipDir`), instead of walking `.git`'s objects;
 a search lists the pages and their files' mtimes once (`rq.pageStats`), for both its indexes and its results' task lists, instead of walking and checking every file three times.
+Likewise it looks at the task files' times once for what its page docs and their sections are held to (`rq.tasksKey`): both indexes of one search go by the same tasks.
 
 ## Ranking
 
@@ -605,7 +610,7 @@ Each doc has a key in it, a hash of what its tokens are made from (`docKey`; rai
 on a start, the docs whose key the file has get their numbers back and the others are changes, as after an edit, so a start doesn't build the index (past `maxChanges` it does).
 With each doc the file keeps what makes the doc again (`docMeta`: its slug, title, tags, mtime, which section it is),
 so a start makes the docs of the pages whose mtime is still the one there from the file (`seedPageDocs`, `seedChunkDocs`) and reads none of them:
-its first search only lists the pages (a page with `[[task:…]]` is read, its doc depends on the tasks too).
+its first search only lists the pages (a page with `[[task:…]]` is read, once: its doc and its sections depend on the tasks too).
 A page's sections are told from the sections' file, and whether they are a page's with `[[task:…]]` from what the pages' file says of that page (`seededPages`).
 A doc whose file changed while a rebuild read it is written under no key, so a start doesn't take its tokens for the doc.
 

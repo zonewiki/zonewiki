@@ -197,6 +197,28 @@ class TestSearch:
         assert "notes" in found("licence")
         assert "notes" not in found("passport")
 
+    def test_the_pages_section_follows_the_rename_too(self, client, wiki_dir, monkeypatch):
+        """A result opens the section that matched, and search_wiki gives
+        sections: both read the page's sections, which say the task's title
+        as the page does, the one it has now."""
+        monkeypatch.setattr(settings, "MCP_TOKEN", "t")
+        t = task(client, title="Renew passport")
+        write_page(wiki_dir, "notes", f"# Notes\n\nIntro.\n\n## Papers\n\nTodo: [[task:{t['id'][:8]}]]\n\n## Other\n\nNothing.\n")
+
+        def href(q):
+            res = client.get(f"/api/search?q={q}", headers=HOST).get_json()
+            return next((r["href"] for r in res if r.get("slug") == "notes"), None)
+
+        def sections(q):
+            resp = client.post("/mcp", headers={**HOST, "Authorization": "Bearer t"}, json={
+                "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                "params": {"name": "search_wiki", "arguments": {"query": q}}})
+            return resp.get_json()["result"]["content"][0]["text"]
+        assert href("passport").endswith("#papers") and "/page/notes#papers" in sections("passport")
+        put(client, t["id"], title="Renew driving licence")
+        assert href("licence").endswith("#papers") and "/page/notes#papers" in sections("licence")
+        assert href("passport") is None and "/page/notes" not in sections("passport")
+
 
 class TestMcp:
     def test_read_page_lists_the_referenced_tasks(self, client, wiki_dir, monkeypatch):

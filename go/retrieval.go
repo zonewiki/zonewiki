@@ -518,6 +518,33 @@ func perPage[T any](c *pageCache[T], pages []pageStat, build func(slug, path, co
 	return out
 }
 
+// pageMade: what was made of a page beside what its file was read for
+// (pageCache.take): the file's mtime as it was listed, and the value.
+type pageMade[T any] struct {
+	slug  string
+	mtime time.Time
+	value T
+}
+
+// take: keeps the values made of pages whose files were read for another
+// cache (a page's sections made with its doc, its doc with its sections: one
+// read of the file gives both), each as perPage would have made it then,
+// under key; not where the cache has the page's from that file already and
+// it is fresh. So what a search's first index read, its second doesn't.
+func (c *pageCache[T]) take(made []pageMade[T], key string, fresh func(T, string) bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.m == nil {
+		c.m = map[string]*pageCached[T]{}
+	}
+	for _, m := range made {
+		if cached := c.m[m.slug]; cached != nil && cached.mtime.Equal(m.mtime) && fresh(cached.value, cached.key) {
+			continue
+		}
+		c.m[m.slug] = &pageCached[T]{m.mtime, m.value, key}
+	}
+}
+
 func repeatTokens(text string, times int) []string {
 	t := textsearch.Tokenize(text)
 	out := make([]string, 0, len(t)*times)
@@ -554,11 +581,48 @@ var searchDocCache pageCache[*SearchDoc]
 // pageSearchDocs: every page as a BM25 document. A page with [[task:…]] is
 // indexed with the task app's titles, so it is stale when the tasks changes too,
 // and so is a page whose file was read as another than its doc says (stale).
+// A page read for its doc gives its sections from the same read (chunkDocs
+// takes them), as one read for its sections gives its doc: a page's doc and
+// its sections are stale together, and neither costs a read of its own.
 func pageSearchDocs(rq *Req) []*SearchDoc {
-	seedPageDocs()
-	tasksKey := tasksMtimes()
-	return perPage(&searchDocCache, rq.pageStats(), pageSearchDoc, tasksKey,
-		func(d *SearchDoc, key string) bool { return !d.file.stale.Load() && (!d.TaskRefs || key == tasksKey) })
+	seedChunkDocs() // the pages' docs too (seededPages); before the sections' cache takes any
+	tasksKey := rq.tasksKey()
+	var sections []pageMade[[]*SearchDoc]
+	docs := perPage(&searchDocCache, rq.pageStats(), func(slug, path, content string, mtime time.Time) *SearchDoc {
+		sections = append(sections, pageMade[[]*SearchDoc]{slug, mtime, pageChunks(slug, path, content, mtime)})
+		return pageSearchDoc(slug, path, content, mtime)
+	}, tasksKey, freshDoc(tasksKey))
+	chunkDocCache.take(sections, tasksKey, freshChunks(tasksKey))
+	return docs
+}
+
+// freshDoc: a page's doc is still the one to search while the tasks are as
+// they were when it was made (tasksKey: tasksMtimes), for a page with
+// [[task:…]], and while its file wasn't read as another than it says.
+func freshDoc(tasksKey string) func(*SearchDoc, string) bool {
+	return func(d *SearchDoc, key string) bool { return !d.file.stale.Load() && (!d.TaskRefs || key == tasksKey) }
+}
+
+// freshChunks: freshDoc for a page's sections, which say the tasks' titles
+// as its doc does (a page has a section at least).
+func freshChunks(tasksKey string) func([]*SearchDoc, string) bool {
+	fresh := freshDoc(tasksKey)
+	return func(chunks []*SearchDoc, key string) bool { return fresh(chunks[0], key) }
+}
+
+// tasksKey: tasksMtimes as a search's page docs and their sections are held
+// to it (freshDoc), asked once per request (rq nil: now), as the pages are
+// listed once (pageStats): the page index and the section index of one
+// search go by the same tasks, and the task files are looked at once for
+// both.
+func (rq *Req) tasksKey() string {
+	if rq == nil {
+		return tasksMtimes()
+	}
+	if rq.tasksTimes == "" {
+		rq.tasksTimes = tasksMtimes()
+	}
+	return rq.tasksTimes
 }
 
 // tasksMtimes: every owner's tasks files' paths and mtimes, archives
@@ -2133,15 +2197,22 @@ func pageChunks(slug, path, content string, mtime time.Time) []*SearchDoc {
 func chunkIndex(rq *Req) *docIndex { return chunkIndexCache.get(rq, chunkDocs(rq)) }
 
 // chunkDocs: the docs the section index is over: every page's sections and
-// every task. A page whose file was read as another than its sections say
-// is stale, as its own doc is (pageSearchDocs).
+// every task. A page's sections are stale when its own doc is
+// (pageSearchDocs, freshDoc): those of a page with [[task:…]] say the tasks'
+// titles too, so they are made anew when the tasks change, from the read
+// that makes the page's doc anew.
 func chunkDocs(rq *Req) []*SearchDoc {
 	seedChunkDocs()
+	tasksKey := rq.tasksKey()
+	var pages []pageMade[*SearchDoc]
 	var docs []*SearchDoc
-	fresh := func(chunks []*SearchDoc, _ string) bool { return !chunks[0].file.stale.Load() } // a page has a section at least
-	for _, chunks := range perPage(&chunkDocCache, rq.pageStats(), pageChunks, "", fresh) {
+	for _, chunks := range perPage(&chunkDocCache, rq.pageStats(), func(slug, path, content string, mtime time.Time) []*SearchDoc {
+		pages = append(pages, pageMade[*SearchDoc]{slug, mtime, pageSearchDoc(slug, path, content, mtime)})
+		return pageChunks(slug, path, content, mtime)
+	}, tasksKey, freshChunks(tasksKey)) {
 		docs = append(docs, chunks...)
 	}
+	searchDocCache.take(pages, tasksKey, freshDoc(tasksKey))
 	return append(docs, taskSearchDocs()...)
 }
 
@@ -2464,7 +2535,8 @@ func docFromMeta(b []byte, key textsearch.DocKey) (*SearchDoc, bool) {
 // while the page's mtime is the one they were made at), so the first search
 // reads no page that hasn't changed since. A page with [[task:…]] isn't
 // taken from the file: its doc depends on the tasks too (that it has one is
-// kept, for its sections: seededPages).
+// kept, for its sections: seededPages), and so do its sections, which the
+// read for its doc makes with it (pageSearchDocs).
 func seedPageDocs() {
 	searchDocCache.mu.Lock()
 	defer searchDocCache.mu.Unlock()
@@ -2502,7 +2574,9 @@ func seededPages() map[string]seededPage {
 // (which says whose index they are in, placeOfDoc) is what the pages' file
 // says of the page as it was at that mtime (seededPages), not the sections'
 // own file, which didn't always say; sections of a page the pages' files
-// don't have so are made from the page.
+// don't have so are made from the page. Those of a page with [[task:…]] are
+// stale from the start, as nothing says the tasks are as they were
+// (freshChunks): the page is read once, for its doc and for them.
 func seedChunkDocs() {
 	chunkDocCache.mu.Lock()
 	defer chunkDocCache.mu.Unlock()

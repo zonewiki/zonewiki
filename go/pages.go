@@ -37,6 +37,7 @@ type Req struct {
 	watchNews  *int       // watchCount, once
 	files      []PageFile // iterPages, once
 	stats      []pageStat // the same with their mtimes, once
+	tasksTimes string     // tasksMtimes, once (tasksKey)
 	slugs      map[string]bool
 	lists      map[string]ListInfo
 	open       []*Task // openTasks, once

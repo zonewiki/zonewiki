@@ -2100,3 +2100,107 @@ func TestAPageSavedDuringASearchGivesAVisitorNoTask(t *testing.T) {
 		}
 	}
 }
+
+// A page's sections say its tasks' titles in place of its [[task:…]], as its
+// own doc does, so they are made anew with it when a task changes: a section
+// is found by the title its task has now, and by none it had, whether the
+// task changed while Zonewiki ran or while it was down. The page is read
+// once for its doc and its sections, not once for each.
+func TestAPagesSectionsFollowItsTasks(t *testing.T) {
+	testWiki(t, map[string]string{"a": "# Ay\n\nalpha beta\n"})
+	withUsers(t, "alice")
+	restartSearch()
+	t.Cleanup(restartSearch)
+	alice := func() *Req { return &Req{user: asUser("alice")} } // a request each time: one lists the pages once
+	task := newTestTask(t, "alice", "Mow the quokkalawn", false)
+	writePageNow(t, "plan", "# Plan\n\nIntro.\n\n## Garden\n\nFirst [[task:"+task.ID[:8]+"]].\n\n## Other\n\nNothing.\n")
+	sections := func(q string) []string {
+		var out []string
+		for _, d := range retrieve(alice(), q, 10, "", false) {
+			out = append(out, resultTarget(d))
+		}
+		return out
+	}
+	opens := func(q string) string { // what the page's result opens, in the browser
+		for _, r := range doSearch(alice(), q, false, 10, false) {
+			if r["slug"] == "plan" {
+				return r["href"].(string)
+			}
+		}
+		return "no result"
+	}
+	found := func(when, now string, before ...string) {
+		t.Helper()
+		if got := sections(now); !slices.Contains(got, "plan#garden") {
+			t.Errorf("%s: %q finds %v, want the section that says it", when, now, got)
+		}
+		if got := opens(now); !strings.HasSuffix(got, "#garden") {
+			t.Errorf("%s: the result for %q opens %s, want the section that says it", when, now, got)
+		}
+		for _, q := range before {
+			if got := sections(q); slices.Contains(got, "plan#garden") || slices.Contains(got, "plan") {
+				t.Errorf("%s: %q, a title from before, finds %v", when, q, got)
+			}
+			if got := opens(q); got != "no result" {
+				t.Errorf("%s: %q, a title from before, has the result %s", when, q, got)
+			}
+		}
+	}
+	rename := func(title string) {
+		t.Helper()
+		data := jsonObj{}
+		data.Set("title", title)
+		if _, err := updateTask(asUser("alice"), task.ID, data, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// listed: how many pages the next search reads to list its docs, for
+	// both of its indexes.
+	listed := func() int64 {
+		before := pageReads.Load()
+		searchDocs(alice())
+		chunkDocs(alice())
+		return pageReads.Load() - before
+	}
+	found("at first", "quokkalawn")
+
+	rename("Trim the zebrahedge")
+	if n := listed(); n != 1 {
+		t.Errorf("after a task changed, the next search read %d pages for its docs, want the one page that refers to a task, once", n)
+	}
+	found("the task renamed", "zebrahedge", "quokkalawn")
+	// The sections first (search_wiki asks for no page docs).
+	rename("Rake the okapipath")
+	before := pageReads.Load()
+	chunkDocs(alice())
+	searchDocs(alice())
+	if n := pageReads.Load() - before; n != 1 {
+		t.Errorf("after a task changed, the sections listed first, the search read %d pages for its docs, want 1", n)
+	}
+	found("renamed again", "okapipath", "zebrahedge", "quokkalawn")
+
+	// Renamed while Zonewiki was down: a start takes the page's sections
+	// from the index file no more than its doc.
+	for _, name := range []string{"tasks-pages.idx", "tasks-sections.idx"} {
+		os.Remove(statePath("index", name)) // built again: the page's docs are in the files
+	}
+	restartSearch()
+	found("the files built", "okapipath")
+	rename("Sweep the tapirterrace")
+	restartSearch()
+	if n := listed(); n != 1 {
+		t.Errorf("a start after a task changed read %d pages for its docs, want the one page that refers to a task, once", n)
+	}
+	found("renamed while down", "tapirterrace", "okapipath")
+
+	// The task deleted: the section says nothing of it.
+	if err := deleteTask(asUser("alice"), task.ID, ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := sections("tapirterrace"); len(got) != 0 {
+		t.Errorf("the task deleted: its title finds %v", got)
+	}
+	if got := sections("first"); !slices.Contains(got, "plan#garden") {
+		t.Errorf("the task deleted: the section's own word finds %v", got)
+	}
+}
