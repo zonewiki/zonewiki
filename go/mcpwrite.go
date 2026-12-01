@@ -483,7 +483,7 @@ func moveArg(args jsonObj) (moveSure, error) {
 // narrowHint: a move that asks first (askError), as a tool says it.
 func narrowHint(err error) error {
 	if ask := (*askError)(nil); errors.As(err, &ask) {
-		return toolErr("Not moved: " + ask.msg + " To move it all the same, ask the user, then call again with narrow=true.")
+		return toolErr("Not moved: " + ask.text() + " To move it all the same, ask the user, then call again with narrow=true.")
 	}
 	return err
 }

@@ -50,6 +50,8 @@ const (
 	msgListDeleteSameTarget  message = "Move its tasks to another list"
 	msgListDeleteNeedsTarget message = "With users a shared task is always in a list: name the list the tasks of #%s go to"
 	msgListDeleteNarrows     message = "%s would no longer see the tasks of #%s: #%s is for fewer people. Only who made a task, or an admin, moves it there: move them to a list as wide"
+	msgListDeleteAsk         message = "%s assigned to %s, who don't see #%s. The tasks keep their names and count as unassigned there, to hand on; for them again, they are theirs as before. Delete again to go on."
+	msgListDeleteAskOne      message = "%s assigned to %s, who doesn't see #%s. The tasks keep their names and count as unassigned there, to hand on; for them again, they are theirs as before. Delete again to go on."
 )
 
 // Sharing a private list (shareListOp).
@@ -67,6 +69,7 @@ const (
 const (
 	msgListPlacePrivate   message = "#%s is private, yours alone: Make shared… gives it to everyone or to a group"
 	msgListPlaceUnchanged message = "#%s is %s's already"
+	msgListPlaceAsk       message = "%s assigned to %s, who will no longer see the list. The tasks keep their names and count as unassigned here, to hand on; in the group again, they are theirs as before. Save again to go on."
 )
 
 // Following a list (followListOp).

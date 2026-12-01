@@ -1304,12 +1304,10 @@ func (wk *Wiki) deleteNarrows(user asker, l, target ListInfo, tasks []*Task, won
 		return refuse(msgListDeleteNarrows, namesOr(lost, 3, ""), l.Name, target.Name)
 	}
 	if n, names := wk.assignedOutside(moving, target.Owner); n > 0 && !wontDo && !confirmed {
-		who := ", who don't see #"
 		if len(names) == 1 {
-			who = ", who doesn't see #"
+			return &askError{msgListDeleteAskOne.with(outsideTasks(n, "of #"+l.Name), strings.Join(names, ", "), target.Name)}
 		}
-		return &askError{outsideTasks(n, "of #"+l.Name) + " assigned to " + strings.Join(names, ", ") + who + target.Name + ". " +
-			"The tasks keep their names and count as unassigned there, to hand on; for them again, they are theirs as before. Delete again to go on."}
+		return &askError{msgListDeleteAsk.with(outsideTasks(n, "of #"+l.Name), strings.Join(names, ", "), target.Name)}
 	}
 	return nil
 }
@@ -1529,8 +1527,7 @@ func (wk *Wiki) setListPlaceOp(user asker, ref, group string, confirmed bool) er
 	if !confirmed {
 		mine, _ := selectTasks(active, func(t *Task) bool { return t.Owner == l.Owner && t.List == l.Name })
 		if n, names := wk.assignedOutside(mine, to); n > 0 {
-			return &askError{outsideTasks(n, "here") + " assigned to " + strings.Join(names, ", ") + ", who will no longer see the list. " +
-				"The tasks keep their names and count as unassigned here, to hand on; in the group again, they are theirs as before. Save again to go on."}
+			return &askError{msgListPlaceAsk.with(outsideTasks(n, "here"), strings.Join(names, ", "))}
 		}
 	}
 	from, err := wk.taskFiles.ReadListsStrict(l.Owner)
@@ -1595,9 +1592,12 @@ func outsideTasks(n int, where string) string {
 
 // askError: an operation that wants a yes first: what it would do, said;
 // the door asks, and calls again confirmed.
-type askError struct{ msg string }
+type askError struct{ said }
 
-func (e *askError) Error() string { return e.msg }
+// text: the question for the user, the key's text with its values.
+func (e *askError) text() string { return e.said.String() }
+
+func (e *askError) Error() string { return e.text() }
 
 // setListSettingsOp changes the settings of the list user names ref: set
 // maps a setting (listSettingKeys) to its value, "" taking it out.

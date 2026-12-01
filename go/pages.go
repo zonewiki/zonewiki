@@ -1225,30 +1225,28 @@ func namesOr(names []string, most int, none string) string {
 
 // narrowAsk, widenAsk, narrowRefused: what a move to other readers says
 // before it is made, and what it says to who may not make it.
-func (wk *Wiki) narrowAsk(narrow []string, moves map[string]string) string {
+func (wk *Wiki) narrowAsk(narrow []string, moves map[string]string) said {
 	o := narrow[0]
 	from, to := wk.placeOf(o), wk.placeOf(moves[o])
-	what := "“" + o + "”"
+	what := msgMovePage.with(o)
 	if len(narrow) > 1 {
-		what = itoa(len(narrow)) + " pages (" + o + " …)"
+		what = msgMovePages.with(len(narrow), o)
 	}
 	lost := wk.losers(from, to)
 	if len(lost) == 0 {
 		// Nobody loses it today (the same people see both places), but who comes later will.
-		return what + " will be for fewer people: there " + wk.placeWho(to) + " sees it, now " + wk.placeWho(from) +
-			" does. Nobody who sees it now loses it; who joins later may not get it."
+		return msgMoveNarrowAskNobody.with(what, wk.placeWho(to), wk.placeWho(from))
 	}
-	return namesOr(lost, 3, "") + " will no longer see " + what + ": there " + wk.placeWho(to) +
-		" sees it. They keep its versions up to now in the history, and links to it on pages they see become plain text."
+	return msgMoveNarrowAsk.with(namesOr(lost, 3, ""), what, wk.placeWho(to))
 }
 
-func (wk *Wiki) widenAsk(wide []string, moves map[string]string) string {
+func (wk *Wiki) widenAsk(wide []string, moves map[string]string) said {
 	o := wide[0]
-	what := "“" + o + "”"
+	what := msgMovePage.with(o)
 	if len(wide) > 1 {
-		what = itoa(len(wide)) + " pages (" + o + " …)"
+		what = msgMovePages.with(len(wide), o)
 	}
-	return what + " will be seen and changed by " + wk.placeWho(wk.placeOf(moves[o])) + ". Now " + wk.placeWho(wk.placeOf(o)) + " sees it."
+	return msgMoveWidenAsk.with(what, wk.placeWho(wk.placeOf(moves[o])), wk.placeWho(wk.placeOf(o)))
 }
 
 func (wk *Wiki) narrowRefused(narrow []string, moves map[string]string) said {

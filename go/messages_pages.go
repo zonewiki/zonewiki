@@ -198,6 +198,16 @@ const (
 	msgPageNameColon  message = "A page or folder can't have a ':' in its name (%q): Windows can't store such a file. Pick another name."
 )
 
+// Moving pages to other readers, asked first (narrowAsk, widenAsk): what
+// moves (one page, several), then the question with it.
+const (
+	msgMovePage            message = "“%s”"
+	msgMovePages           message = "%d pages (%s …)"
+	msgMoveNarrowAskNobody message = "%s will be for fewer people: there %s sees it, now %s does. Nobody who sees it now loses it; who joins later may not get it."
+	msgMoveNarrowAsk       message = "%s will no longer see %s: there %s sees it. They keep its versions up to now in the history, and links to it on pages they see become plain text."
+	msgMoveWidenAsk        message = "%s will be seen and changed by %s. Now %s sees it."
+)
+
 // Moving pages to fewer people, by who may not (narrowRefused): what
 // moves (one page, several), then the sentence with it.
 const (

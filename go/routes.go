@@ -893,7 +893,7 @@ func (wk *Wiki) renamePage(w http.ResponseWriter, r *http.Request) {
 	asked := moveSure{wider: confirmed == newSlug || confirmed == "share", narrower: confirmed == newSlug}
 	_, _, err := wk.renamePageOp(userOf(r), slug, newSlug, "", asked)
 	if ask := (*askError)(nil); errors.As(err, &ask) {
-		http.Redirect(w, r, back+"?rename_name="+quote(newSlug)+"&rename_ask="+url.QueryEscape(ask.msg), http.StatusFound)
+		http.Redirect(w, r, back+"?rename_name="+quote(newSlug)+"&rename_ask="+url.QueryEscape(ask.text()), http.StatusFound)
 		return
 	}
 	if _, err = partly(err); err != nil {
@@ -1364,7 +1364,7 @@ func (wk *Wiki) deleteListRoute(w http.ResponseWriter, r *http.Request) {
 	_, err := wk.deleteListOp(userOf(r), ref, to, r.PostFormValue("share") != "", r.PostFormValue("close") != "", confirmed, "")
 	if ask := (*askError)(nil); errors.As(err, &ask) {
 		// Who wouldn't see the tasks they have, said in the dialog: Delete again goes on.
-		listBack(w, r, ref, "delete_error", ask.msg, "delete_to", cmp.Or(to, generalListName))
+		listBack(w, r, ref, "delete_error", ask.text(), "delete_to", cmp.Or(to, generalListName))
 		return
 	}
 	if err != nil {
@@ -1412,7 +1412,7 @@ func (wk *Wiki) listForRoute(w http.ResponseWriter, r *http.Request) {
 	err := wk.setListPlaceOp(userOf(r), ref, group, r.PostFormValue("confirm") != "")
 	if ask := (*askError)(nil); errors.As(err, &ask) {
 		// What it would take out of others' sight, said in the dialog: Save again goes on.
-		listBack(w, r, ref, "for_error", ask.msg, "for_confirm", "1")
+		listBack(w, r, ref, "for_error", ask.text(), "for_confirm", "1")
 		return
 	}
 	if err != nil {
