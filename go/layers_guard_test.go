@@ -94,6 +94,7 @@ var layerFiles = []layerOfFiles{
 		"gitstore.go",
 		"grants.go",
 		"groups.go",
+		"guides.go",
 		"imports.go",
 		"jsonalias.go",
 		"lastchange.go",
@@ -214,7 +215,6 @@ type layerCount struct{ up, http int }
 // the web layer today, each with how many, as TestNoLayerNamesOneAbove
 // counts them. A file that names neither has no entry.
 var layerDebt = map[string]layerCount{
-	"access.go":         {6, 0},
 	"changes.go":        {1, 0},
 	"checkboxes.go":     {5, 0},
 	"config.go":         {1, 0},

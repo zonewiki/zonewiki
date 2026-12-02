@@ -10,7 +10,6 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -27,18 +26,6 @@ import (
 // before it writes, without the server keeping sessions, and a guide costs
 // its tokens once per conversation. An id holds a hash of the guide's text:
 // when the user changes a guide, the old id no longer counts.
-
-// guideSlug: the user's guide for keeping this wiki, a page like any other.
-// Its text is part of the instructions a client gets when it connects.
-const guideSlug = "wiki-guide"
-
-var guideFiles = map[string]bool{"agents.md": true, "claude.md": true}
-
-// A line "@other.md" in a guide stands for that file's text (Claude Code's
-// import), relative to the guide's folder, nested this deep at most.
-var importRE = regexp.MustCompile(`^@(` + mdtext.NonSpaceClass + `+\.md)$`)
-
-const importDepth = 3
 
 // Longer guides are cut, with a pointer to read_page: in the instructions
 // (guideChars), in a refusal or read_guides (folderGuideChars). And the
