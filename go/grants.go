@@ -4,7 +4,8 @@
 // .zone/grants (owner only, not committed: state, like the links), with
 // whose it is, the client's name and where its answer went. The static MCP
 // token stays in the settings file; these change by the hour, and a change
-// here is no change of the settings.
+// here is no change of the settings. The authorization codes a connection
+// is made with are kept in memory (authCode).
 package main
 
 import (
@@ -75,6 +76,19 @@ type less struct {
 	ReadOnly  bool      `json:"read_only"`  // it reads and changes nothing
 	NoPrivate bool      `json:"no_private"` // their private pages, notes and tasks aren't there for it
 	Groups    *[]string `json:"groups"`     // of their groups only these (nil: all of them, also one they join later)
+}
+
+// authCode: an authorization code, for a minute and one use, in memory (a
+// restart drops the few that are open). Used, it is remembered a while
+// longer (spentFor), with the connection made with it: one used again was
+// copied, and the connection is ended (RFC 6749, 4.1.2).
+type authCode struct {
+	user, client, clientHash, redirectURI, redirectHost, challenge string
+	less                                                           less // what was allowed less than the user has
+	expires                                                        time.Time
+	taken                                                          bool   // used once: no code any more
+	grant                                                          string // the connection made with it ("" while it is made, or none was)
+	again                                                          bool   // used again while its connection was made
 }
 
 // asker: user through a connection that was given l less: who asks with

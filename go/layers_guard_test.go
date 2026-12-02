@@ -144,6 +144,7 @@ var layerFiles = []layerOfFiles{
 		"tasksetup.go",
 		"tasksyntax.go",
 		"tell.go",
+		"throttle.go",
 		"uploads.go",
 		"uploadtickets.go",
 		"usage.go",
@@ -355,7 +356,6 @@ type layerCount struct{ up, http int }
 var layerDebt = map[string]layerCount{
 	"digest.go": {2, 0},
 	"pages.go":  {2, 2},
-	"wiki.go":   {8, 0},
 }
 
 // TestEveryFileHasALayer: every file of the package but its tests is in

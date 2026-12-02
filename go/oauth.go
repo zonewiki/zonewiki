@@ -463,19 +463,6 @@ func validGrantUser(s *Settings, user string) bool {
 
 // ── Codes and tokens ─────────────────────────────────────────────────────────
 
-// authCode: an authorization code, for a minute and one use, in memory (a
-// restart drops the few that are open). Used, it is remembered a while
-// longer (spentFor), with the connection made with it: one used again was
-// copied, and the connection is ended (RFC 6749, 4.1.2).
-type authCode struct {
-	user, client, clientHash, redirectURI, redirectHost, challenge string
-	less                                                           less // what was allowed less than the user has
-	expires                                                        time.Time
-	taken                                                          bool   // used once: no code any more
-	grant                                                          string // the connection made with it ("" while it is made, or none was)
-	again                                                          bool   // used again while its connection was made
-}
-
 const (
 	codeLifetime = time.Minute
 	spentFor     = 10 * time.Minute

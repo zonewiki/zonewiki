@@ -4,6 +4,7 @@
 // from one pass over the history, newest first, until every page is seen,
 // and then from the commits since, which a search asks git for once the
 // repository moved: never git per result, nor the history per search.
+// Beside it what git says of a page for its view (changeFacts).
 package main
 
 import (
@@ -337,4 +338,13 @@ func reflogStamp(wiki string) (string, bool) {
 		return "", false
 	}
 	return strconv.FormatInt(st.ModTime().UnixNano(), 10) + "/" + strconv.FormatInt(st.Size(), 10), true
+}
+
+// changeFacts: what git says of a page: it has changes not committed
+// (dirty), or its last commit's time; neither for
+// a page git doesn't know. stamp: what they were found under.
+type changeFacts struct {
+	stamp string
+	dirty bool
+	at    time.Time
 }

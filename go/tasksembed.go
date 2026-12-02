@@ -588,12 +588,6 @@ func (sv *server) taskCounts(rq *Req) TaskCounts {
 	})
 }
 
-type userCounts struct {
-	stamp, day string
-	set        *Settings
-	counts     map[string]TaskCounts
-}
-
 // keptCounts: the counts of the place key for the request's user, counted
 // by count when what was kept is no longer true.
 func (rq *Req) keptCounts(wk *Wiki, key string, count func() TaskCounts) TaskCounts {

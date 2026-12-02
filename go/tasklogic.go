@@ -1166,6 +1166,12 @@ type TaskCounts struct {
 	Title string `json:"-"`
 }
 
+type userCounts struct {
+	stamp, day string
+	set        *Settings
+	counts     map[string]TaskCounts
+}
+
 // taskFocus: the task is for today (the Today tab, the Tasks links' count):
 // started, or due today or earlier. taskOverdue: its due date has passed.
 // The browser's rule is TasksCore.isFocus and isOverdue: both run through

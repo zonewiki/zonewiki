@@ -930,15 +930,6 @@ func (sv *server) changedAt(t time.Time) *changedView {
 	return &changedView{t.Format("2006-01-02 15:04"), t.Format(time.RFC3339), sv.wk.relativeTime(t)}
 }
 
-// changeFacts: what git says of a page: it has changes not committed
-// (dirty), or its last commit's time; neither for
-// a page git doesn't know. stamp: what they were found under.
-type changeFacts struct {
-	stamp string
-	dirty bool
-	at    time.Time
-}
-
 const changesMax = 20000
 
 // changeOf: slug's changeFacts, from pageChanges while its stamp holds.
