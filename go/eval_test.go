@@ -156,7 +156,7 @@ func TestEvalNeverWritesTheWikisCache(t *testing.T) {
 	live := x.cachePath
 	dir := t.TempDir()
 	x.cachePath = filepath.Join(dir, "embeddings.json")
-	x.sync(wk)
+	x.sync()
 	if exists(live) || !exists(x.cachePath) {
 		t.Error("the wiki's cache was written")
 	}

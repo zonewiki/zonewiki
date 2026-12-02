@@ -419,7 +419,7 @@ func (wk *Wiki) closeInContent(slug, content string, named map[string]bool, user
 	for s := range pageLinkTargets(content, slug) {
 		exclude[s] = true
 	}
-	close := wk.semantic.relatedToText(wk, slug, content, known, exclude, 3)
+	close := wk.semantic.relatedToText(slug, content, known, exclude, 3)
 	if len(close) == 0 {
 		return ""
 	}

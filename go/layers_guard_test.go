@@ -130,6 +130,7 @@ var layerFiles = []layerOfFiles{
 		"searchindex.go",
 		"searchrank.go",
 		"secret.go",
+		"semantic.go",
 		"settingsedit.go",
 		"signup.go",
 		"spool.go",
@@ -270,11 +271,10 @@ type layerCount struct{ up, http int }
 // the web layer today, each with how many, as TestNoLayerNamesOneAbove
 // counts them. A file that names neither has no entry.
 var layerDebt = map[string]layerCount{
-	"digest.go":    {2, 0},
-	"embed.go":     {40, 11},
-	"embedtest.go": {2, 0},
-	"pages.go":     {2, 2},
-	"wiki.go":      {8, 0},
+	"digest.go": {2, 0},
+	"embed.go":  {0, 11},
+	"pages.go":  {2, 2},
+	"wiki.go":   {8, 0},
 }
 
 // TestEveryFileHasALayer: every file of the package but its tests is in

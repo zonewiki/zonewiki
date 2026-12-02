@@ -48,9 +48,8 @@ func TestUnreadablePagesAreSkipped(t *testing.T) {
 }
 
 func TestChunkSections(t *testing.T) {
-	wk := newWiki()
 	text := "Intro [link](http://x) text\n\n# Top\n\nOne\n\n```\n# not a heading\n```\n\n## Sub ##\n\nTwo\n\n#### Deep\n\nThree\n\n## Empty\n"
-	got := wk.chunkSections(text, maxChunkChars)
+	got := chunkSections(text, maxChunkChars)
 	want := []chunkSection{
 		{"", "Intro [link] text", 0, ""},
 		{"Top", "One\n\n```\n# not a heading\n```", 1, "Top"},
@@ -530,7 +529,7 @@ func TestSectionDocsReadWhatTheyShow(t *testing.T) {
 	page := "# Garden\n\nIntro.\n\n## Roses\n\nRed.\n\n### Pruning\n\nIn March.\n\n#### Tools\n\nShears.\n\n## Long\n\n" + long + "\n"
 	wk := testWiki(t, map[string]string{"garden": page})
 	title, body := wk.semanticText(page, "garden")
-	want := wk.chunkSections(body, maxChunkChars)
+	want := chunkSections(body, maxChunkChars)
 	var docs []*SearchDoc
 	for _, d := range wk.chunkIndex(nil).all() {
 		if d.Slug == "garden" {
@@ -567,7 +566,7 @@ func TestSearchDocStaysSmall(t *testing.T) {
 func TestRetrieveFindsSectionsByMeaning(t *testing.T) {
 	wk := testWiki(t, semanticPages)
 	x := testIndex(wk, newRecorder(), nil)
-	x.sync(wk)
+	x.sync()
 	wk.semantic = x
 	var got []string
 	for _, d := range wk.retrieve(&Req{}, "car repair", 8, "", false) {
@@ -593,7 +592,7 @@ func TestVectorsThatSayATasksTitleRankNoDocWithoutOne(t *testing.T) {
 	restartSearch(wk)
 	t.Cleanup(func() { restartSearch(wk) })
 	x := testIndex(wk, newRecorder(), nil)
-	x.sync(wk)
+	x.sync()
 	wk.semantic = x
 	found := func(who string) (pages, sections []string) {
 		for _, r := range web(wk).doSearch(&Req{user: asUser(who)}, "car repair", false, 10, false) {
@@ -619,7 +618,7 @@ func TestVectorsThatSayATasksTitleRankNoDocWithoutOne(t *testing.T) {
 			t.Errorf("%s, vectors of the text with the reference: pages %v, sections %v, want golf alone", who, p, s)
 		}
 	}
-	x.sync(wk)
+	x.sync()
 	for _, who := range []string{visitor, "alice"} {
 		if p, s := found(who); !slices.Equal(p, []string{"golf"}) || !slices.Equal(s, []string{"golf"}) {
 			t.Errorf("%s, embedded again: pages %v, sections %v, want golf alone", who, p, s)
@@ -1543,7 +1542,7 @@ func TestSearchKeepsNoIndexForEveryoneApart(t *testing.T) {
 	today := map[string]int{
 		"searchindex.go indexCache.placePath": 1, // its files are in the index folder itself, a group's in a folder there
 	}
-	searchFiles := []string{"retrieval.go", "retrievalweb.go", "searchdocs.go", "searchindex.go", "searchrank.go", "embed.go"}
+	searchFiles := []string{"retrieval.go", "retrievalweb.go", "searchdocs.go", "searchindex.go", "searchrank.go", "embed.go", "semantic.go"}
 	s := readSource(t)
 	found := s.outside(nil, func(n ast.Node) bool {
 		return s.named(n, "everyone", "sharedDocs") || s.of(n, "place", "shared")

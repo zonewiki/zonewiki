@@ -233,7 +233,7 @@ func (wk *Wiki) retrieve(rq *Req, raw string, limit int, under string, quicknote
 		// its page (semKey): only for the pages hit.
 		var hits, tHits []docScore
 		keyed := map[string]map[string]*SearchDoc{}
-		for _, h := range wk.semantic.searchChunksWhere(wk, text, vectorsFor(says), fuseDepth) {
+		for _, h := range wk.semantic.searchChunksWhere(text, vectorsFor(says), fuseDepth) {
 			byKey := keyed[h.Slug]
 			if byKey == nil {
 				byKey = map[string]*SearchDoc{}

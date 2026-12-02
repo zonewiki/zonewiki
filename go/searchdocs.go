@@ -895,7 +895,7 @@ func sectionAnchorOf(heading string, level int) string {
 // (chunkSections of semanticText), at least one.
 func (wk *Wiki) searchSections(slug, content string) []chunkSection {
 	_, body := wk.semanticText(content, slug)
-	sections := wk.chunkSections(body, maxChunkChars)
+	sections := chunkSections(body, maxChunkChars)
 	if len(sections) == 0 {
 		sections = []chunkSection{{}}
 	}

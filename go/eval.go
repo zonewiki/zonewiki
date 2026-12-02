@@ -441,7 +441,7 @@ func (wk *Wiki) evalSemanticIndex() *semanticIndex {
 		return nil
 	}
 	x.cachePath = filepath.Join(dir, "embeddings.json")
-	x.sync(wk)
+	x.sync()
 	return x
 }
 

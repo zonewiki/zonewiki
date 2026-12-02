@@ -52,7 +52,14 @@ func cachePath(wk *Wiki) string {
 }
 
 func testIndex(wk *Wiki, emb embedder, tasks func() []semTask) *semanticIndex {
-	return newSemanticIndex(emb, cachePath(wk), tasks, 0.5, 0.5, 0.5, 0)
+	return newSemanticIndex(emb, cachePath(wk), testSource(wk, tasks), 0.5, 0.5, 0.5, 0)
+}
+
+// testSource: what the wiki hands the index, its tasks those of tasks.
+func testSource(wk *Wiki, tasks func() []semTask) semSource {
+	src := wk.semanticSource()
+	src.Tasks = tasks
+	return src
 }
 
 var semanticPages = map[string]string{
@@ -93,22 +100,22 @@ func ids(hits []idScore) []string {
 func TestSemanticSearch(t *testing.T) {
 	wk := testWiki(t, semanticPages)
 	x := testIndex(wk, newRecorder(), nil)
-	if x.ready.Load() || len(x.search(wk, "car", nil, 30)) > 0 {
+	if x.ready.Load() || len(x.search("car", nil, 30)) > 0 {
 		t.Fatal("ready before the first sync")
 	}
-	if !x.sync(wk) {
+	if !x.sync() {
 		t.Fatal("first sync changed nothing")
 	}
-	if got := hitSlugs(x.search(wk, "car repair", nil, 30)); !reflect.DeepEqual(got, []string{"golf"}) {
+	if got := hitSlugs(x.search("car repair", nil, 30)); !reflect.DeepEqual(got, []string{"golf"}) {
 		t.Errorf("car repair: %v", got)
 	}
-	if h := x.search(wk, "car repair", nil, 30); h[0].Text != "Werkstatt\nTermin beim Mechaniker, Bremsen quietschen." {
+	if h := x.search("car repair", nil, 30); h[0].Text != "Werkstatt\nTermin beim Mechaniker, Bremsen quietschen." {
 		t.Errorf("its section: %q", h[0].Text)
 	}
-	if len(x.search(wk, "xqzt blorf", nil, 30)) > 0 {
+	if len(x.search("xqzt blorf", nil, 30)) > 0 {
 		t.Error("nonsense found something")
 	}
-	if len(x.search(wk, "car repair", map[string]bool{"money": true}, 30)) > 0 {
+	if len(x.search("car repair", map[string]bool{"money": true}, 30)) > 0 {
 		t.Error("known didn't filter")
 	}
 }
@@ -117,17 +124,17 @@ func TestSemanticSyncEmbedsOnlyWhatChanged(t *testing.T) {
 	wk := testWiki(t, map[string]string{"long": "# Long\n\n## One\n\nFirst.\n\n## Two\n\nSecond.\n"})
 	r := newRecorder()
 	x := testIndex(wk, r, nil)
-	x.sync(wk)
+	x.sync()
 	r.calls = nil
-	if x.sync(wk) || r.calls != nil {
+	if x.sync() || r.calls != nil {
 		t.Fatalf("unchanged pages: sync changed something, embedded %q", r.calls)
 	}
 	putPage(t, wk, "long", "# Long\n\n## One\n\nFirst.\n\n## Two\n\nChanged.\n")
-	if !x.sync(wk) || !reflect.DeepEqual(r.calls, []string{"Long\nTwo\nChanged."}) {
+	if !x.sync() || !reflect.DeepEqual(r.calls, []string{"Long\nTwo\nChanged."}) {
 		t.Errorf("embedded %q", r.calls)
 	}
 	os.Remove(filepath.Join(wk.cfg.Data, "long.md"))
-	x.sync(wk)
+	x.sync()
 	if _, ok := x.pageVecs["long"]; ok {
 		t.Error("a deleted page kept its vector")
 	}
@@ -135,11 +142,11 @@ func TestSemanticSyncEmbedsOnlyWhatChanged(t *testing.T) {
 
 func TestSemanticCache(t *testing.T) {
 	wk := testWiki(t, semanticPages)
-	testIndex(wk, newRecorder(), nil).sync(wk)
+	testIndex(wk, newRecorder(), nil).sync()
 
 	r := newRecorder()
 	fresh := testIndex(wk, r, nil)
-	if !fresh.ready.Load() || hitSlugs(fresh.search(wk, "car repair", nil, 30))[0] != "golf" || fresh.sync(wk) || r.calls != nil {
+	if !fresh.ready.Load() || hitSlugs(fresh.search("car repair", nil, 30))[0] != "golf" || fresh.sync() || r.calls != nil {
 		t.Errorf("the cache wasn't used: ready %v, embedded %q", fresh.ready.Load(), r.calls)
 	}
 
@@ -169,7 +176,7 @@ func TestSemanticCache(t *testing.T) {
 	if o.ready.Load() {
 		t.Error("another model's cache used")
 	}
-	o.sync(wk)
+	o.sync()
 	if other.calls == nil {
 		t.Error("nothing embedded for another model")
 	}
@@ -178,7 +185,7 @@ func TestSemanticCache(t *testing.T) {
 	os.WriteFile(cachePath(wk), []byte("{not json"), 0o666)
 	if x := testIndex(wk, newRecorder(), nil); x.ready.Load() {
 		t.Error("corrupt cache used")
-	} else if x.sync(wk); !strings.Contains(readFile(t, cachePath(wk)), `"model":"fake:concepts"`) {
+	} else if x.sync(); !strings.Contains(readFile(t, cachePath(wk)), `"model":"fake:concepts"`) {
 		t.Error("cache not rewritten")
 	}
 }
@@ -199,15 +206,15 @@ func TestSemanticCacheWithoutThePagesTaskRefs(t *testing.T) {
 	pages["plan"] = "# Plan\n\nBremsen, see [[task:a1b2c3d4]].\n"
 	wk := testWiki(t, pages)
 	x := testIndex(wk, newRecorder(), nil)
-	x.sync(wk)
+	x.sync()
 	if !x.pages["plan"].TaskRefs || x.pages["golf"].TaskRefs {
 		t.Fatalf("plan refers to a task (%v), golf to none (%v)", x.pages["plan"].TaskRefs, x.pages["golf"].TaskRefs)
 	}
 	plain := func(slug string, tasks bool) bool { return !tasks }
-	if got := hitSlugs(x.searchWhere(wk, "car repair", plain, 30)); !reflect.DeepEqual(got, []string{"golf"}) {
+	if got := hitSlugs(x.searchWhere("car repair", plain, 30)); !reflect.DeepEqual(got, []string{"golf"}) {
 		t.Errorf("car repair without the pages that say tasks: %v", got)
 	}
-	if got := hitSlugs(x.search(wk, "car repair", nil, 30)); !reflect.DeepEqual(got, []string{"golf", "plan"}) {
+	if got := hitSlugs(x.search("car repair", nil, 30)); !reflect.DeepEqual(got, []string{"golf", "plan"}) {
 		t.Errorf("car repair: %v", got)
 	}
 	if got := ids(x.relatedWhere("golf", plain, nil, 5)); len(got) != 0 || len(x.relatedWhere("plan", plain, nil, 5)) != 0 {
@@ -231,14 +238,14 @@ func TestSemanticCacheWithoutThePagesTaskRefs(t *testing.T) {
 	if fresh.ready.Load() {
 		t.Error("ready with pages that don't say whether they refer to tasks")
 	}
-	fresh.sync(wk)
+	fresh.sync()
 	if r.calls != nil {
 		t.Errorf("embedded %q: the texts are unchanged", r.calls)
 	}
 	if p := fresh.pages["plan"]; p == nil || !p.TaskRefs || fresh.pages["golf"] == nil || fresh.pages["golf"].TaskRefs {
 		t.Errorf("after the pages were read again: plan %+v", p)
 	}
-	if got := hitSlugs(fresh.searchWhere(wk, "car repair", plain, 30)); !reflect.DeepEqual(got, []string{"golf"}) {
+	if got := hitSlugs(fresh.searchWhere("car repair", plain, 30)); !reflect.DeepEqual(got, []string{"golf"}) {
 		t.Errorf("car repair without the pages that say tasks, after: %v", got)
 	}
 }
@@ -246,7 +253,7 @@ func TestSemanticCacheWithoutThePagesTaskRefs(t *testing.T) {
 // A cache of an older chunking keeps its vectors but re-chunks every page.
 func TestSemanticCacheOfAnOlderChunking(t *testing.T) {
 	wk := testWiki(t, semanticPages)
-	testIndex(wk, newRecorder(), nil).sync(wk)
+	testIndex(wk, newRecorder(), nil).sync()
 	var c map[string]any
 	json.Unmarshal([]byte(readFile(t, cachePath(wk))), &c)
 	c["chunking"] = chunking - 1
@@ -258,7 +265,7 @@ func TestSemanticCacheOfAnOlderChunking(t *testing.T) {
 	if fresh.ready.Load() {
 		t.Error("ready with no pages")
 	}
-	fresh.sync(wk)
+	fresh.sync()
 	if r.calls != nil {
 		t.Errorf("embedded %q: the texts are unchanged", r.calls)
 	}
@@ -266,7 +273,7 @@ func TestSemanticCacheOfAnOlderChunking(t *testing.T) {
 	for _, d := range wk.chunkIndex(nil).all() {
 		keys[d.semKey(wk)] = true
 	}
-	hits := fresh.searchChunks(wk, "car repair", nil, 30)
+	hits := fresh.searchChunks("car repair", nil, 30)
 	if len(hits) == 0 || !keys[hits[0].ID] {
 		t.Errorf("hits %v", hits)
 	}
@@ -276,20 +283,20 @@ func TestSemanticEmbeddingFailure(t *testing.T) {
 	wk := testWiki(t, semanticPages)
 	r := newRecorder()
 	x := testIndex(wk, r, nil)
-	x.sync(wk)
+	x.sync()
 	r.fail = true
 	putPage(t, wk, "garage", "# Garage\n\nMechaniker und Bremsen.\n")
-	x.sync(wk)
+	x.sync()
 	if _, ok := x.pageVecs["golf"]; !ok || x.pages["garage"] != nil || !x.failing() {
 		t.Error("a failure lost old vectors or kept the new page")
 	}
-	if len(x.search(wk, "repair the car", nil, 30)) > 0 {
+	if len(x.search("repair the car", nil, 30)) > 0 {
 		t.Error("a query that can't be embedded found something")
 	}
 	r.fail = false
 	putPage(t, wk, "garage", "# Garage\n\nMechaniker und Bremsen!\n")
-	x.sync(wk)
-	if got := hitSlugs(x.search(wk, "car repair", nil, 30)); !reflect.DeepEqual(got, []string{"garage", "golf"}) || x.failing() {
+	x.sync()
+	if got := hitSlugs(x.search("car repair", nil, 30)); !reflect.DeepEqual(got, []string{"garage", "golf"}) || x.failing() {
 		t.Errorf("retried: %v, failing %v", got, x.failing())
 	}
 }
@@ -334,7 +341,7 @@ func TestSemanticRelated(t *testing.T) {
 	r := newRecorder()
 	x := testIndex(wk, r, nil)
 	putPage(t, wk, "brakes", "# Brakes\n\nBremsen beim Mechaniker.\n")
-	x.sync(wk)
+	x.sync()
 	if got := ids(x.related("golf", nil, nil, 5)); !reflect.DeepEqual(got, []string{"brakes"}) {
 		t.Errorf("related: %v", got)
 	}
@@ -343,24 +350,24 @@ func TestSemanticRelated(t *testing.T) {
 	}
 
 	os.Remove(filepath.Join(wk.cfg.Data, "brakes.md"))
-	x.sync(wk)
+	x.sync()
 	text := "# Brakes\n\nBremsen beim Mechaniker.\n"
-	if got := ids(x.relatedToText(wk, "brakes", text, nil, nil, 5)); !reflect.DeepEqual(got, []string{"golf"}) {
+	if got := ids(x.relatedToText("brakes", text, nil, nil, 5)); !reflect.DeepEqual(got, []string{"golf"}) {
 		t.Errorf("relatedToText: %v", got)
 	}
 	before := len(r.calls)
-	x.relatedToText(wk, "brakes", text, nil, nil, 5)
+	x.relatedToText("brakes", text, nil, nil, 5)
 	if len(r.calls) != before+1 {
 		t.Errorf("embedded %q: its section, not the whole wiki", r.calls[before:])
 	}
-	if got := ids(x.relatedToText(wk, "x", "# Sleep\n\nTired in bed.\n", nil, nil, 5)); !reflect.DeepEqual(got, []string{"evening"}) {
+	if got := ids(x.relatedToText("x", "# Sleep\n\nTired in bed.\n", nil, nil, 5)); !reflect.DeepEqual(got, []string{"evening"}) {
 		t.Errorf("sleep: %v", got)
 	}
-	if len(x.relatedToText(wk, "x", "# Notes\n\nNothing in particular.\n", nil, nil, 5)) > 0 {
+	if len(x.relatedToText("x", "# Notes\n\nNothing in particular.\n", nil, nil, 5)) > 0 {
 		t.Error("nothing similar, yet related")
 	}
 	r.fail = true
-	if len(x.relatedToText(wk, "brakes", text, nil, nil, 5)) > 0 {
+	if len(x.relatedToText("brakes", text, nil, nil, 5)) > 0 {
 		t.Error("related despite failing")
 	}
 }
@@ -377,15 +384,15 @@ func TestSemanticRelatedNeedsProse(t *testing.T) {
 		"garage": "# Garage\n\nMechaniker.\n",
 		"index":  "# Home\n\n" + strings.Join(hub, "\n") + "\n- https://example.com/werkstatt/mechaniker\n",
 	})
-	x := newSemanticIndex(newRecorder(), cachePath(wk), nil, 0.5, 0.5, 0.5, relatedMinChars)
-	x.sync(wk)
+	x := newSemanticIndex(newRecorder(), cachePath(wk), testSource(wk, nil), 0.5, 0.5, 0.5, relatedMinChars)
+	x.sync()
 	if got := ids(x.related("golf", nil, nil, 5)); !reflect.DeepEqual(got, []string{"brakes"}) {
 		t.Errorf("golf: %v", got)
 	}
 	if len(x.related("garage", nil, nil, 5)) > 0 || len(x.related("index", nil, nil, 5)) > 0 {
 		t.Error("a thin page or hub got a list")
 	}
-	if got := hitSlugs(x.search(wk, "car repair", nil, 30)); !reflect.DeepEqual(got, []string{"brakes", "garage", "golf", "index"}) {
+	if got := hitSlugs(x.search("car repair", nil, 30)); !reflect.DeepEqual(got, []string{"brakes", "garage", "golf", "index"}) {
 		t.Errorf("search: %v", got)
 	}
 }
@@ -407,7 +414,7 @@ func TestSemanticTasks(t *testing.T) {
 	tasks := []semTask{semTaskOf("t1", "Book the Werkstatt"), semTaskOf("t2", "Buy milk"), semTaskOf("t3", "Evening routine: bed early")}
 	r := newRecorder()
 	x := testIndex(wk, r, func() []semTask { return tasks })
-	x.sync(wk)
+	x.sync()
 	if got := ids(x.searchTasks("car repair", nil, 30)); !reflect.DeepEqual(got, []string{"t1"}) {
 		t.Errorf("car repair: %v", got)
 	}
@@ -415,36 +422,36 @@ func TestSemanticTasks(t *testing.T) {
 		t.Error("nonsense or a filtered task found")
 	}
 	r.calls = nil
-	if x.sync(wk) || r.calls != nil {
+	if x.sync() || r.calls != nil {
 		t.Error("unchanged tasks cost something")
 	}
 	tasks = []semTask{semTaskOf("t1", "Book the Werkstatt"), semTaskOf("t2", "Buy oat milk")}
-	if !x.sync(wk) || !reflect.DeepEqual(r.calls, []string{"Buy oat milk"}) || len(x.tasks) != 2 {
+	if !x.sync() || !reflect.DeepEqual(r.calls, []string{"Buy oat milk"}) || len(x.tasks) != 2 {
 		t.Errorf("embedded %q, tasks %v", r.calls, x.tasks)
 	}
 	r2 := newRecorder()
 	fresh := testIndex(wk, r2, func() []semTask { return tasks })
-	if fresh.sync(wk) || r2.calls != nil || ids(fresh.searchTasks("car repair", nil, 30))[0] != "t1" {
+	if fresh.sync() || r2.calls != nil || ids(fresh.searchTasks("car repair", nil, 30))[0] != "t1" {
 		t.Error("not cached across restarts")
 	}
 
 	// A task under its own floor; one that failed is retried.
 	floor := newSemanticIndex(newRecorder(), filepath.Join(t.TempDir(), "c.json"),
-		func() []semTask { return []semTask{semTaskOf("t1", "Werkstatt and milk and bed")} }, 0.5, 0.5, 0.9, 0)
-	floor.sync(wk)
+		testSource(wk, func() []semTask { return []semTask{semTaskOf("t1", "Werkstatt and milk and bed")} }), 0.5, 0.5, 0.9, 0)
+	floor.sync()
 	if len(floor.searchTasks("car repair", nil, 30)) > 0 {
 		t.Error("found under the task floor")
 	}
 	failing := newRecorder()
 	failing.fail = true
-	f := newSemanticIndex(failing, filepath.Join(t.TempDir(), "c.json"), func() []semTask { return tasks }, 0.5, 0.5, 0.5, 0)
-	f.sync(wk)
+	f := newSemanticIndex(failing, filepath.Join(t.TempDir(), "c.json"), testSource(wk, func() []semTask { return tasks }), 0.5, 0.5, 0.5, 0)
+	f.sync()
 	if len(f.searchTasks("car repair", nil, 30)) > 0 {
 		t.Error("found while failing")
 	}
 	failing.fail = false
 	f.queries = map[string][]float32{}
-	f.sync(wk)
+	f.sync()
 	if got := ids(f.searchTasks("car repair", nil, 30)); !reflect.DeepEqual(got, []string{"t1"}) {
 		t.Errorf("retried: %v", got)
 	}
@@ -453,7 +460,7 @@ func TestSemanticTasks(t *testing.T) {
 func TestSemanticWorker(t *testing.T) {
 	wk := testWiki(t, semanticPages)
 	x := testIndex(wk, newRecorder(), nil)
-	x.start(wk)
+	x.start()
 	waitFor(t, func() bool { return x.ready.Load() })
 	putPage(t, wk, "brakes", "# Brakes\n\nBremsen beim Mechaniker.\n")
 	x.poke()
@@ -506,7 +513,7 @@ func TestSemanticSettings(t *testing.T) {
 	if x == nil || x.minScore != 0.25 || x.relatedMinScore != 0.25 || x.taskMinScore != 0.3 {
 		t.Errorf("index %+v", x)
 	}
-	if newSemanticIndex(newRecorder(), cachePath(wk), nil, math.NaN(), math.NaN(), math.NaN(), 0).minScore != 0.4 {
+	if newSemanticIndex(newRecorder(), cachePath(wk), testSource(wk, nil), math.NaN(), math.NaN(), math.NaN(), 0).minScore != 0.4 {
 		t.Error("another model's floors aren't the default's")
 	}
 }
@@ -568,7 +575,7 @@ func TestVectorCodec(t *testing.T) {
 // chunks: a text's sections as embedded, heading path then text.
 func chunks(wk *Wiki, text string, maxChars int) []string {
 	var out []string
-	for _, s := range wk.chunkSections(text, maxChars) {
+	for _, s := range chunkSections(text, maxChars) {
 		out = append(out, chunkText(s.Path, s.Body))
 	}
 	return out
@@ -586,7 +593,7 @@ func TestChunkPage(t *testing.T) {
 	// A fence closes only on its own kind: a ```python line inside a
 	// ```` block doesn't, and the "# comment" after it is no heading.
 	var heads []string
-	for _, s := range wk.chunkSections("## Example\n\n````md\n```python\n# not a heading\n```\n````\n\n## Next\n\nText.\n", maxChunkChars) {
+	for _, s := range chunkSections("## Example\n\n````md\n```python\n# not a heading\n```\n````\n\n## Next\n\nText.\n", maxChunkChars) {
 		heads = append(heads, s.Heading)
 	}
 	if !reflect.DeepEqual(heads, []string{"Example", "Next"}) {
@@ -704,14 +711,14 @@ func TestExcludeFromGit(t *testing.T) {
 // it reloads.
 func TestSearchFloor(t *testing.T) {
 	wk := testWiki(t, nil)
-	x := newSemanticIndex(newRecorder(), cachePath(wk), nil, math.NaN(), math.NaN(), math.NaN(), 0)
-	if x.searchFloor(wk) != 0.4 {
-		t.Errorf("default %v", x.searchFloor(wk))
+	x := newSemanticIndex(newRecorder(), cachePath(wk), testSource(wk, nil), math.NaN(), math.NaN(), math.NaN(), 0)
+	if x.searchFloor() != 0.4 {
+		t.Errorf("default %v", x.searchFloor())
 	}
 	score := 0.7
 	wk.settings().SemanticMinScore = &score
-	if x.searchFloor(wk) != 0.7 {
-		t.Errorf("set %v", x.searchFloor(wk))
+	if x.searchFloor() != 0.7 {
+		t.Errorf("set %v", x.searchFloor())
 	}
 }
 
@@ -722,8 +729,7 @@ func semTaskOf(id, text string) semTask {
 
 // Search's chunks and the names of sections tasks link to: the same headings.
 func TestChunksGoByTheParser(t *testing.T) {
-	wk := newWiki()
-	got := wk.chunkSections("Intro\n\nTwo\nlines\n---\n\nbody\n\n   ## Indented\n\nmore\n\n##\u00a0no heading\n\n<!--\n## hidden\n-->\n", maxChunkChars)
+	got := chunkSections("Intro\n\nTwo\nlines\n---\n\nbody\n\n   ## Indented\n\nmore\n\n##\u00a0no heading\n\n<!--\n## hidden\n-->\n", maxChunkChars)
 	want := []chunkSection{
 		{"", "Intro", 0, ""},
 		{"Two lines", "body", 2, "Two lines"},

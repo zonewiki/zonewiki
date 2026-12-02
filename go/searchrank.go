@@ -99,7 +99,7 @@ func (wk *Wiki) hybrid(ranked []*SearchDoc, hits []docScore, q *textsearch.Query
 	if len(first) == 0 {
 		return fused
 	}
-	floor := wk.semantic.lookupFloor(wk)
+	floor := wk.semantic.lookupFloor()
 	guess := map[*SearchDoc]bool{}
 	for _, h := range hits {
 		guess[h.doc] = !byWord[h.doc] && h.score < floor
@@ -200,7 +200,7 @@ func (wk *Wiki) rankedDocs(q *textsearch.Query, x *docIndex, keep func(*SearchDo
 	for slug, d := range pages {
 		says[slug] = d.TaskRefs
 	}
-	for _, h := range wk.semantic.searchWhere(wk, text, vectorsFor(says), depth) {
+	for _, h := range wk.semantic.searchWhere(text, vectorsFor(says), depth) {
 		pageHits = append(pageHits, docScore{pages[h.Slug], h.Score})
 	}
 	tHits := wk.taskHits(text, tasks, depth)
@@ -268,7 +268,7 @@ func (wk *Wiki) bestSections(rq *Req, q *textsearch.Query, slugs map[string]bool
 				byKey[d.semKey(wk)], says[d.Slug] = d, d.TaskRefs
 			}
 		}
-		for _, h := range wk.semantic.searchChunksWhere(wk, text, vectorsFor(says), max(len(byKey), 1)) {
+		for _, h := range wk.semantic.searchChunksWhere(text, vectorsFor(says), max(len(byKey), 1)) {
 			if d := byKey[h.ID]; d != nil && best[d.Slug] == nil {
 				best[d.Slug] = d
 			}

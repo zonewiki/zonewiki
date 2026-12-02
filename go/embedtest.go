@@ -65,17 +65,20 @@ type semanticTestSpec struct {
 	Synced          bool           `json:"synced"`
 }
 
-func (wk *Wiki) semanticForTest(spec string) (*semanticIndex, error) {
+// indexForTest: the index spec (--semantic-test's JSON) asks for, its
+// cache file at cachePath, over what src hands it; synced once when the
+// spec says so.
+func indexForTest(spec, cachePath string, src semSource) (*semanticIndex, error) {
 	var s semanticTestSpec
 	if err := json.Unmarshal([]byte(spec), &s); err != nil {
 		return nil, err
 	}
 	emb := &conceptEmbedder{s.Name, s.ModelName, s.Concepts, s.Dim, s.Fail}
-	x := newSemanticIndex(emb, wk.statePath("index", "embeddings.json"), wk.semanticTasks,
+	x := newSemanticIndex(emb, cachePath, src,
 		s.MinScore, s.RelatedMinScore, s.TaskMinScore, s.RelatedMinChars)
 	x.lookupMinScore = s.LookupMinScore
 	if s.Synced {
-		x.sync(wk)
+		x.sync()
 	}
 	return x, nil
 }

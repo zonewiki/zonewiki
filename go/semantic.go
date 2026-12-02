@@ -1,0 +1,95 @@
+// What the wiki hands the semantic index (embed.go): its pages on disk and
+// their texts as embedded, its tasks, the settings' floor; the index that
+// ZONE_SEMANTIC_SEARCH or --semantic-test asks for, and how content search
+// works now, for the search dialog.
+package main
+
+import (
+	"math"
+	"os"
+)
+
+// semanticSource: what the semantic index is handed of the wiki. Each is
+// asked when the index needs it, so a page saved, a task changed or a
+// reload of the settings is seen.
+func (wk *Wiki) semanticSource() semSource {
+	return semSource{Files: wk.semanticFiles, ReadText: readText, Text: wk.semanticText,
+		TaskRefs: taskRefRE.MatchString, Tasks: wk.semanticTasks, MinScore: wk.semanticMinScore}
+}
+
+// semanticMinScore: the settings file's semantic-min-score as the settings
+// are now; nil when it isn't set (the model's floor holds).
+func (wk *Wiki) semanticMinScore() *float64 {
+	if s := wk.settings(); s != nil {
+		return s.SemanticMinScore
+	}
+	return nil
+}
+
+// semanticFiles: the wiki's pages that are on disk, by slug, and their
+// slugs in the order iterPages gives them. It touches no index state.
+func (wk *Wiki) semanticFiles() (map[string]semFile, []string) {
+	current := map[string]semFile{}
+	var order []string
+	for _, p := range wk.iterPages() {
+		st, err := os.Stat(p.Path)
+		if err != nil {
+			continue
+		}
+		current[p.Slug] = semFile{p.Path, mtimeSeconds(st.ModTime())}
+		order = append(order, p.Slug)
+	}
+	return current, order
+}
+
+// semanticTasks: every task for the index, each embedded as its
+// search text (title, notes and #tags).
+func (wk *Wiki) semanticTasks() []semTask {
+	docs := wk.taskSearchDocs()
+	out := make([]semTask, len(docs))
+	for i, d := range docs {
+		out[i] = semTask{d.taskID(), d.tk.sem, func() string { text, _ := d.taskText(); return text }}
+	}
+	return out
+}
+
+// semanticFromEnv: the index ZONE_SEMANTIC_SEARCH asks for, its worker not
+// started, or nil (keywords only). A bad setting is logged, not fatal; the
+// model is loaded (and, where its files are missing, downloaded) when the
+// index first embeds.
+func (wk *Wiki) semanticFromEnv(getenv func(string) string) *semanticIndex {
+	model, err := parseSemanticSpec(getenv("ZONE_SEMANTIC_SEARCH"))
+	if err != nil {
+		semLog("%v", err)
+		return nil
+	}
+	if model == "" {
+		return nil
+	}
+	emb := newModelEmbedder(modelDir(getenv))
+	semLog("semantic search on, model %s", emb.Name())
+	return newSemanticIndex(emb, wk.statePath("index", "embeddings.json"),
+		wk.semanticSource(), math.NaN(), math.NaN(), math.NaN(), relatedMinChars)
+}
+
+// semanticStatus: how content search works now, for the search dialog:
+// "on" (by keywords and meaning), "indexing" (the wiki isn't embedded
+// yet), "failed" (the model fails) or "off" (ZONE_SEMANTIC_SEARCH off).
+// The last three search by keywords only.
+func (wk *Wiki) semanticStatus() string {
+	switch {
+	case wk.semantic == nil:
+		return "off"
+	case wk.semantic.failing():
+		return "failed"
+	case wk.semantic.ready.Load():
+		return "on"
+	}
+	return "indexing"
+}
+
+// semanticForTest: the index --semantic-test's spec asks for
+// (embedtest.go), its cache file the wiki's.
+func (wk *Wiki) semanticForTest(spec string) (*semanticIndex, error) {
+	return indexForTest(spec, wk.statePath("index", "embeddings.json"), wk.semanticSource())
+}
