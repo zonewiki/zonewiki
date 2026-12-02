@@ -103,7 +103,7 @@ func (wk *Wiki) MoveToSpaces(format int) (int, error) {
 	case wk.Settings().Users == nil:
 		return format, nil
 	}
-	m, err := wk.planSpacesMove(wk.Settings())
+	m, err := wk.planSpacesMove(wk.Settings(), format)
 	if err != nil {
 		return format, err
 	}
@@ -201,11 +201,16 @@ func (m *spacesMove) stopped() error {
 		"and it can't: %s. Rename what is named and start again; zonewiki upgrade --dry-run says what the start does", strings.Join(m.stops, "; "))
 }
 
-// planSpacesMove: what the move into spaces/ does with the settings s: the
-// journal's folders and texts when a start stopped half-way (resumed),
-// else the folders found in private/ and groups/, with what would stop it
-// and what it leaves. An error for a journal that can't be read.
-func (wk *Wiki) planSpacesMove(s *Settings) (*spacesMove, error) {
+// planSpacesMove: what the move into spaces/ does with the settings s in
+// a wiki of format: the journal's folders and texts when a start stopped
+// half-way (resumed), else the folders found in private/ and groups/, with
+// what would stop it and what it leaves. A wiki in the layout of spaces/
+// already is left as it is, whatever lies in private/ and groups/ beside
+// it (no one's there): one with nothing in those folders the move could
+// take, and one without .zone-format whose spaces/ holds something (an
+// earlier Zonewiki, which served wikis without the file, never made
+// spaces/). An error for a journal that can't be read.
+func (wk *Wiki) planSpacesMove(s *Settings, format int) (*spacesMove, error) {
 	m, err := wk.readSpacesJournal()
 	if err != nil {
 		return nil, err
@@ -221,18 +226,51 @@ func (wk *Wiki) planSpacesMove(s *Settings) (*spacesMove, error) {
 		return m, nil
 	}
 	m = &spacesMove{Pages: map[string]string{}}
-	m.topStops(wk)
-	m.groupStops(s)
+	m.topVariants(wk)
 	m.scanFormer(wk, FormerUsersFolder(), true)
 	m.scanFormer(wk, FormerGroupsFolder(), false)
+	switch {
+	case len(m.Folders) == 0 && len(m.stops) == 0:
+	case format == 0 && spacesHolds(wk):
+		m.Folders, m.stops, m.left = nil, nil, nil
+	default:
+		m.layoutStops(wk)
+		m.groupStops(s)
+	}
 	return m, nil
 }
 
-// topStops: what at the wiki's top stops the move: a folder spaces of the
-// wiki's own (an empty one aside), a page named spaces, private or groups
-// (which would be no one's), private/ or groups/ spelled in another case
-// (Private/); a file named private or groups is left where it is.
-func (m *spacesMove) topStops(wk *Wiki) {
+// spacesHolds: the wiki has a folder spaces (in any case) with something
+// in it.
+func spacesHolds(wk *Wiki) bool {
+	entries, _ := os.ReadDir(wk.Cfg.Data)
+	return slices.ContainsFunc(entries, func(e os.DirEntry) bool {
+		return strings.EqualFold(e.Name(), TopNamesKept()[0]) && !emptyFolder(filepath.Join(wk.Cfg.Data, e.Name()))
+	})
+}
+
+// topVariants: private/ or groups/ spelled in another case at the wiki's
+// top (Private/), which the move would leave and stops it; a file named
+// private or groups is left where it is.
+func (m *spacesMove) topVariants(wk *Wiki) {
+	kept := TopNamesKept()[1:] // private, groups
+	entries, _ := os.ReadDir(wk.Cfg.Data)
+	for _, e := range entries {
+		name, low := e.Name(), strings.ToLower(e.Name())
+		switch {
+		case slices.Contains(kept, low) && name != low:
+			m.stops = append(m.stops, fmt.Sprintf("%s is %s in another case: rename it to %s", name, low, low))
+		case slices.Contains(kept, low) && !e.IsDir():
+			m.left = append(m.left, name)
+		}
+	}
+}
+
+// layoutStops: what at the wiki's top stops a move that has folders to
+// take: a folder spaces of the wiki's own with something in it (the move
+// would put the folders among what isn't theirs), a page named spaces,
+// private or groups (no one's with users, where it was the wiki's).
+func (m *spacesMove) layoutStops(wk *Wiki) {
 	kept := TopNamesKept() // spaces first
 	entries, _ := os.ReadDir(wk.Cfg.Data)
 	for _, e := range entries {
@@ -245,10 +283,6 @@ func (m *spacesMove) topStops(wk *Wiki) {
 		case low == kept[0] && !emptyFolder(filepath.Join(wk.Cfg.Data, name)):
 			m.stops = append(m.stops, fmt.Sprintf("the wiki has a folder %s of its own, and with users %s/ holds the users' and the "+
 				"groups' folders: rename it (git mv %s %s-old, or in the browser)", name, kept[0], name, kept[0]))
-		case slices.Contains(kept[1:], low) && name != low:
-			m.stops = append(m.stops, fmt.Sprintf("%s is %s in another case: rename it to %s", name, low, low))
-		case slices.Contains(kept[1:], low) && !e.IsDir():
-			m.left = append(m.left, name)
 		}
 	}
 }
@@ -673,7 +707,7 @@ func (wk *Wiki) usersCame(old, s *Settings) {
 	if err != nil || format >= spacesFormat {
 		return
 	}
-	m, err := wk.planSpacesMove(s)
+	m, err := wk.planSpacesMove(s, format)
 	switch {
 	case err != nil:
 		Logf("this wiki has users now, and its next start moves private/ and groups/ into spaces/, but: %v", err)
@@ -706,7 +740,7 @@ func (wk *Wiki) SpacesMoveDryRun() (lines []string, stop error) {
 		return []string{"The wiki has no users: nothing moves. The start after its first user is added moves private/ and groups/ " +
 			"into spaces/, and stops if the wiki has a folder spaces/ of its own."}, nil
 	}
-	m, err := wk.planSpacesMove(wk.Settings())
+	m, err := wk.planSpacesMove(wk.Settings(), format)
 	if err != nil {
 		return nil, err
 	}

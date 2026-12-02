@@ -328,7 +328,7 @@ func TestMoveToSpacesResumes(t *testing.T) {
 		t.Fatal(err)
 	}
 	wk := oldLayoutWiki(t)
-	m, err := wk.planSpacesMove(wk.Settings())
+	m, err := wk.planSpacesMove(wk.Settings(), 1)
 	if err != nil || wk.saveFormerDrafts(m) != nil || m.newTexts(wk) != nil || wk.writeSpacesJournal(m) != nil {
 		t.Fatal(err)
 	}
@@ -416,5 +416,105 @@ func TestMoveToSpacesFormats(t *testing.T) {
 	}
 	if got := gitOut(born, "log", "-1", "--format=%s"); got != "Note the format of the wiki's files" {
 		t.Errorf("its commit: %q", got)
+	}
+}
+
+// layoutWiki: a wiki with git and the users alice (in dev) and bob, the
+// files given (path → text) written before its first start, and
+// .zone-format saying format ("": none).
+func layoutWiki(t *testing.T, format string, files ...string) *Wiki {
+	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	wk, _ := configWiki(t, "[user alice]\npassword = "+HashPassword("alice-pw")+"\ngroups = dev\n[user bob]\npassword = "+HashPassword("bob-pw")+"\n")
+	if format != "" {
+		files = append(files, ".zone-format", format+"\n")
+	}
+	for i := 0; i+1 < len(files); i += 2 {
+		p := filepath.Join(wk.Cfg.Data, filepath.FromSlash(files[i]))
+		if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(files[i+1]), 0o666); err != nil {
+			t.Fatal(err)
+		}
+	}
+	wk.Cfg.GitEnabled = true
+	if err := wk.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
+	return wk
+}
+
+// A start never refuses or moves a wiki in the layout of spaces/ already,
+// however it got there: what lies in spaces/ stays, and the wiki is noted
+// as spacesFormat; what lies in private/ and groups/ beside it stays where
+// it is, no one's. Only a wiki in the earlier layout is moved: one in
+// format 1 with folders in private/ or groups/, or one without
+// .zone-format that has such folders and nothing in spaces/ (a wiki served
+// before the format file, which came after private folders).
+func TestMoveToSpacesLeavesTheNewLayout(t *testing.T) {
+	newPages := []string{"spaces/~alice/plan.md", "# Plan\n", "spaces/dev/roadmap.md", "# Roadmap\n", "spaces/~ghost/x.md", "# X\n"}
+	for _, c := range []struct {
+		name, format string
+		files        []string
+		want         int
+	}{
+		{"a new wiki whose spaces/ was filled before its first start", "", newPages, spacesFormat},
+		{"a wiki in format 1 with a spaces/ that gets users", "1", newPages, spacesFormat},
+		{"a page named so with nothing to move", "1", append(slices.Clone(newPages), "spaces.md", "# S\n", "private/notes.txt", "x\n"), spacesFormat},
+		{"format 2 with private/ and groups/ beside", "2", append(slices.Clone(newPages), "private/alice/left.md", "# L\n", "groups/dev/left.md", "# L\n"), spacesFormat},
+		{"no format, spaces/ filled, private/ beside", "", append(slices.Clone(newPages), "private/bob/left.md", "# L\n", "groups/ops/left.md", "# L\n"), spacesFormat},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			wk := layoutWiki(t, c.format, c.files...)
+			before := wikiFiles(t, wk)
+			format, err := startMove(t, wk)
+			if err != nil || format != c.want {
+				t.Fatalf("the start: %d, %v", format, err)
+			}
+			after := wikiFiles(t, wk)
+			for k, v := range before {
+				if k != "HEAD" && k != ".zone-format" && after[k] != v {
+					t.Errorf("%s changed", k)
+				}
+			}
+			if got := fileText(t, wk.formatPath()); got != "2\n" {
+				t.Errorf(".zone-format says %q", got)
+			}
+			if got := gitOut(wk, "status", "--porcelain", "--untracked-files=all"); got != "" {
+				t.Errorf("not committed: %q", got)
+			}
+			if !wk.CanSee(AsUser("alice"), "spaces/~alice/plan") || wk.CanSee(AsUser("bob"), "spaces/dev/roadmap") ||
+				wk.CanSee(AsUser("alice"), "private/alice/left") {
+				t.Error("who sees what isn't the layout's rule")
+			}
+			head := headSHA(t, wk)
+			if format, err := startMove(t, wk); format != spacesFormat || err != nil || headSHA(t, wk) != head {
+				t.Errorf("a second start: %d, %v", format, err)
+			}
+		})
+	}
+	// Users that come with a change of the settings to a wiki with a spaces/
+	// and nothing to move: noted at once.
+	wk := layoutWiki(t, "1", newPages...)
+	users := wk.Settings().Users
+	wk.usersCame(&Settings{}, &Settings{Users: users})
+	if got := fileText(t, wk.formatPath()); got != "2\n" {
+		t.Errorf("by the settings: %q", got)
+	}
+}
+
+// A wiki without .zone-format whose users' folders are in private/ and
+// nothing in spaces/ is one an earlier Zonewiki served before it wrote the
+// format file: its folders move.
+func TestMoveToSpacesTakesAWikiFromBeforeTheFormatFile(t *testing.T) {
+	wk := layoutWiki(t, "", "private/alice/plan.md", "# Plan\n", "groups/dev/roadmap.md", "# Roadmap\n", "index.md", "[[private/alice/plan]]\n")
+	if format, err := startMove(t, wk); err != nil || format != spacesFormat {
+		t.Fatalf("the start: %d, %v", format, err)
+	}
+	if !Exists(filepath.Join(wk.Cfg.Data, "spaces", "~alice", "plan.md")) || !Exists(filepath.Join(wk.Cfg.Data, "spaces", "dev", "roadmap.md")) {
+		t.Error("not moved")
 	}
 }
