@@ -352,7 +352,11 @@ def test_the_folders_before_spaces_are_no_ones(client, wiki):
     """private/ and groups/ at the wiki's top, where a user's and a group's
     pages were kept before spaces/, are no one's with users: what is left
     there, and a page named private, groups or spaces, is seen by no one,
-    alice neither, by any door, and written by no one; the start says so."""
+    alice neither, by any door, and written by no one; the start says so.
+    The wiki runs with its users first, so it is in the layout of spaces/
+    (format 2) before anything is left there, as a real wiki's would be."""
+    assert client.get("/login", headers=HOST).status_code == 200
+    assert (wiki / ".zone-format").read_text() == "2\n"
     for slug in LEFT:
         (wiki / f"{slug}.md").parent.mkdir(parents=True, exist_ok=True)
         (wiki / f"{slug}.md").write_text(f"# Left {LEFT_WORD}\n\n{QUERY} {LEFT_WORD}\n")

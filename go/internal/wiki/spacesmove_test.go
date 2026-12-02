@@ -1059,3 +1059,186 @@ func TestPastNoshareReadsNothingAtTheOldPath(t *testing.T) {
 		t.Error("the page now where it became isn't asked")
 	}
 }
+
+// usersCame's noshare change is overwritten by the stale settings.
+func TestMoveToSpacesNoshareInEffectAfterUsersCame(t *testing.T) {
+	hash := HashPassword("pw")
+	wk, path := configWiki(t, "password = "+hash+"\nnoshare = private/\n")
+	p := filepath.Join(wk.Cfg.Data, "private/alice/diary.md")
+	_ = os.MkdirAll(filepath.Dir(p), 0o777)
+	_ = os.WriteFile(p, []byte("# D\n"), 0o666)
+	_ = os.WriteFile(wk.formatPath(), []byte("1\n"), 0o666)
+	wk.Cfg.GitEnabled = true
+	if err := wk.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("noshare = private/\n[user alice]\npassword = "+hash+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	wk.ReloadSettings()
+	b, _ := os.ReadFile(path)
+	t.Logf("file: %q", b)
+	t.Logf("format: %q, in effect users=%v noshare=%v", fileText(t, wk.formatPath()), wk.Settings().Users != nil, wk.Settings().NoshareFolder)
+	if !strings.Contains(strings.Join(wk.Settings().NoshareFolder, ","), "spaces/") {
+		t.Errorf("in effect: noshare lacks spaces/: %v", wk.Settings().NoshareFolder)
+	}
+	if !wk.IsNoshare("spaces/~alice/secret") {
+		t.Errorf("spaces/~alice/secret is shown in sharing mode")
+	}
+}
+
+// a format-1 wiki where someone made a shared spaces/~bob/ page on main.
+func TestMoveToSpacesFormat1StopsForAnythingInSpaces(t *testing.T) {
+	wk := layoutWiki(t, "1", "private/alice/diary.md", "# Diary\n", "spaces/~bob/note.md", "# planted by alice on main\n",
+		"spaces/vienna/office.md", "# shared office\n")
+	format, err := startMove(t, wk)
+	t.Logf("format %d err %v", format, err)
+	t.Logf("diary still in private/: %v; alice sees spaces/~bob/note: %v; bob sees it: %v; alice sees spaces/vienna/office: %v",
+		Exists(filepath.Join(wk.Cfg.Data, "private/alice/diary.md")),
+		wk.CanSee(AsUser("alice"), "spaces/~bob/note"), wk.CanSee(AsUser("bob"), "spaces/~bob/note"),
+		wk.CanSee(AsUser("alice"), "spaces/vienna/office"))
+	if err == nil {
+		t.Errorf("a format-1 wiki of an earlier Zonewiki started without moving private/alice")
+	}
+}
+
+// no git: a start killed inside the merge drops the journal at the next start.
+func TestMoveToSpacesResumesWithoutGit(t *testing.T) {
+	wk := oldLayoutWiki(t)
+	m := beginMove(t, wk)
+	_ = wk.spacesSteps(m)[0]()
+	// killed after moving private/alice only
+	if err := os.Rename(filepath.Join(wk.Cfg.Data, "private/alice"), filepath.Join(wk.Cfg.Data, "spaces/~alice")); err != nil {
+		_ = os.MkdirAll(filepath.Join(wk.Cfg.Data, "spaces"), 0o777)
+		if err := os.Rename(filepath.Join(wk.Cfg.Data, "private/alice"), filepath.Join(wk.Cfg.Data, "spaces/~alice")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	wk.Cfg.GitEnabled = false
+	format, err := startMove(t, wk)
+	t.Logf("format %d err %v journal %v bob still in private: %v", format, err, Exists(wk.spacesJournal()),
+		Exists(filepath.Join(wk.Cfg.Data, "private/bob")))
+	idx, _ := os.ReadFile(filepath.Join(wk.Cfg.Data, "index.md"))
+	t.Logf("index.md: %q", idx)
+	if Exists(filepath.Join(wk.Cfg.Data, "private/bob")) || strings.Contains(string(idx), "[[private/alice/plan]]") {
+		t.Errorf("without git a resumed move is dropped half-done")
+	}
+}
+
+// spacesCommitted true before the commit: untracked group folder merged into a committed place.
+func TestMoveToSpacesNotCommittedBeforeItsCommit(t *testing.T) {
+	wk := layoutWiki(t, "1", "index.md", "# H\n\n[[groups/dev/roadmap]]\n", "groups/dev/roadmap.md", "# R\n")
+	wk.RunGit("rm", "-r", "-q", "--cached", "groups/dev")
+	wk.RunGit("commit", "-q", "-m", "untrack dev")
+	t.Logf("tracked dev: %q", gitOut(wk, "ls-files", "groups/dev"))
+	users := wk.Settings().Users
+	wk.Settings().Users = nil
+	wk.usersCame(&Settings{}, &Settings{Users: users})
+	wk.Settings().Users = users
+	writeTestPage(t, wk, "spaces/dev/new.md")
+	if err := wk.GitCommit("alice", "Create spaces/dev/new", filepath.Join(wk.Cfg.Data, "spaces/dev/new.md")); err != nil {
+		t.Fatal(err)
+	}
+	m, err := wk.planSpacesMove(wk.Settings(), 2)
+	if err != nil || m.stopped() != nil || m.newTexts(wk) != nil || wk.saveFormerDrafts(m) != nil || wk.writeSpacesJournal(m) != nil {
+		t.Fatalf("begin: %v %v", err, m.stopped())
+	}
+	t.Logf("folders %v pages %v", m.Folders, len(m.Pages))
+	steps := wk.spacesSteps(m)
+	_ = steps[0]()
+	_ = steps[1]() // killed after the folders moved
+	format, err := startMove(t, wk)
+	idx, _ := os.ReadFile(filepath.Join(wk.Cfg.Data, "index.md"))
+	t.Logf("format %d err %v journal %v index %q status %q", format, err, Exists(wk.spacesJournal()), idx, gitOut(wk, "status", "--porcelain"))
+	if !strings.Contains(string(idx), "[[spaces/dev/roadmap") {
+		t.Errorf("journal dropped with links un-pointed and the tree dirty")
+	}
+}
+
+// a folder holding only a git-ignored file wedges every start.
+func TestMoveToSpacesIgnoredOnlyFolder(t *testing.T) {
+	wk := layoutWiki(t, "1", "private/alice/a.md", "# A\n")
+	_ = os.WriteFile(filepath.Join(wk.Cfg.Data, ".git/info/exclude"), []byte("/.zone/*\n.DS_Store\n"), 0o666)
+	_ = os.MkdirAll(filepath.Join(wk.Cfg.Data, "private/ghost"), 0o777)
+	_ = os.WriteFile(filepath.Join(wk.Cfg.Data, "private/ghost/.DS_Store"), []byte("x"), 0o666)
+	for i := 0; i < 3; i++ {
+		format, err := startMove(t, wk)
+		t.Logf("start %d: format %d err %v", i, format, err)
+	}
+	if Exists(wk.spacesJournal()) {
+		t.Errorf("wedged: the journal stays and every start fails")
+	}
+}
+
+// When the first users come with a change of the settings, the noshare
+// they bring is the one written on: one the same change set is kept, with
+// its folders in spaces/ added.
+func TestMoveToSpacesNoshareOfTheChangeKept(t *testing.T) {
+	hash := HashPassword("pw")
+	wk, path := configWiki(t, "password = "+hash+"\nnoshare = private/\n")
+	_ = os.WriteFile(wk.formatPath(), []byte("1\n"), 0o666)
+	if err := os.WriteFile(path, []byte("noshare = groups/dev/\n[user alice]\npassword = "+hash+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	wk.ReloadSettings()
+	got := strings.Join(wk.Settings().NoshareFolder, ",")
+	if strings.Contains(got, "private/") || !strings.Contains(got, "groups/dev/") || !strings.Contains(got, "spaces/dev/") {
+		t.Errorf("in effect: %v", wk.Settings().NoshareFolder)
+	}
+}
+
+// With users, format 2 on disk is a condition: where it can't be written
+// (or read), the first users that come with a change of the settings don't
+// take effect (the settings from before stay, the error said as a broken
+// settings file's), and a start with users stops.
+func TestMoveToSpacesNeedsTheFormatWritten(t *testing.T) {
+	hash := HashPassword("pw")
+	wk, path := configWiki(t, "password = "+hash+"\n")
+	if err := os.MkdirAll(filepath.Join(wk.formatPath(), "x"), 0o777); err != nil { // a folder where the file goes
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("[user alice]\npassword = "+hash+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	wk.ReloadSettings()
+	if wk.Settings().Users != nil || wk.SettingsError() == "" {
+		t.Errorf("the users took effect without format 2: %q", wk.SettingsError())
+	}
+	withUsers(t, wk, "alice")
+	if _, err := wk.MoveToSpaces(1); err == nil {
+		t.Error("a start with users and no format 2 written goes on")
+	}
+}
+
+// A footnote's definition ([^1]: …) is no reference's: the move leaves it.
+func TestMoveToSpacesLeavesFootnotes(t *testing.T) {
+	wk := oldLayoutWiki(t)
+	text := "a[^1]\n\n[^1]: ../groups/dev/_assets/chart.png\n"
+	if err := os.WriteFile(filepath.Join(wk.Cfg.Data, "notes/foot.md"), []byte(text), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := startMove(t, wk); err != nil {
+		t.Fatal(err)
+	}
+	if got := fileText(t, filepath.Join(wk.Cfg.Data, "notes/foot.md")); got != text {
+		t.Errorf("got %q", got)
+	}
+}
+
+// A journal that can't be read is taken from the one before it, which the
+// journal keeps when it is written again.
+func TestMoveToSpacesJournalKeepsTheOneBefore(t *testing.T) {
+	wk := oldLayoutWiki(t)
+	m := beginMove(t, wk)
+	if err := wk.writeSpacesJournal(m); err != nil { // written again (a page kept): the one before is kept
+		t.Fatal(err)
+	}
+	_ = wk.spacesSteps(m)[0]()
+	_ = wk.spacesSteps(m)[1]()
+	if err := os.WriteFile(wk.spacesJournal(), []byte("{broken"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := startMove(t, wk); err != nil || Exists(wk.spacesJournal()) {
+		t.Errorf("with the journal broken: %v", err)
+	}
+}

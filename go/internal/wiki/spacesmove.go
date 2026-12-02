@@ -46,18 +46,22 @@ const spacesFormat = 2
 // spacesMove: what the move into spaces/ does, as the journal keeps it: the
 // folders it moves, each page's text after the move where it changes (by
 // its path after the move) and a hash of the text it had (Before), and the
-// pages found changed since the move began, kept as they are (Kept). And,
+// pages found changed since the move began, kept as they are (Kept), and
+// the move's commit once it is made (Commit). And,
 // worked out each time: what it leaves where it is (left: what no user's
 // or group's folder can be; stays: what a wiki taken for one in the layout
-// of spaces/ has there), why it won't move anything (stops), whether a
+// of spaces/ has there; becomes: whose what lies in such a wiki's spaces/
+// is from then on), why it won't move anything (stops), whether a
 // start stopped half-way left it (resumed).
 type spacesMove struct {
 	Folders []folderMove      `json:"folders"`
 	Pages   map[string]string `json:"pages"`
 	Before  map[string]string `json:"before"`
 	Kept    []string          `json:"kept,omitempty"`
+	Commit  string            `json:"commit,omitempty"`
 	left    []string
 	stays   []string
+	becomes []string
 	stops   []string
 	resumed bool
 	byFrom  map[string]folderMove
@@ -148,11 +152,15 @@ func (wk *Wiki) MoveToSpaces(format int) (int, error) {
 	if !m.resumed && len(m.Folders) == 0 {
 		m.logStays()
 		_ = os.Remove(wk.spacesDue())
-		return wk.noteSpacesFormat(format)
+		if err := wk.noteSpacesFormat(format); err != nil {
+			return format, err
+		}
+		wk.noshareToSpaces()
+		return spacesFormat, nil
 	}
 	wk.PagesMu.Lock()
 	defer wk.PagesMu.Unlock()
-	if m.resumed && wk.spacesCommitted(m) {
+	if m.resumed && wk.Cfg.GitEnabled && wk.spacesCommitted(m) {
 		return spacesFormat, wk.finishSpacesMove(m) // killed after its commit: what changed since is no part of it
 	}
 	if !m.resumed {
@@ -176,19 +184,23 @@ func (wk *Wiki) MoveToSpaces(format int) (int, error) {
 }
 
 // noteSpacesFormat: a wiki with users and nothing to move into spaces/ is
-// noted as spacesFormat, in a commit of its own, and noshare's folders in
-// private/ and groups/ are said in spaces/ too (noshareToSpaces).
-func (wk *Wiki) noteSpacesFormat(format int) (int, error) {
-	if format < spacesFormat {
-		path, err := wk.writeWikiFormat(spacesFormat)
-		if err != nil {
-			Logf("%s couldn't be written (the next start tries again): %v", FormatFileName, err)
-			return format, nil
-		}
-		_ = wk.GitCommit("", "Note the format of the wiki's files", path)
+// noted as spacesFormat on disk, and in a commit of its own. With users
+// format 2 on disk is a condition (what is written under spaces/ an
+// earlier Zonewiki would serve to everyone), so a file that can't be
+// written is an error; a commit that fails leaves the file written, in the
+// Uncommitted list, and the next commit of it (Commit all, a start's)
+// takes it.
+func (wk *Wiki) noteSpacesFormat(format int) error {
+	if format >= spacesFormat {
+		return nil
 	}
-	wk.noshareToSpaces()
-	return spacesFormat, nil
+	path, err := wk.writeWikiFormat(spacesFormat)
+	if err != nil {
+		return fmt.Errorf("%s can't be written (%v), and with users the wiki's files must say format %d before anything is written "+
+			"in spaces/: mend that (the file's folder, its owner, the disk) and start again", FormatFileName, err, spacesFormat)
+	}
+	_ = wk.GitCommit("", "Note the format of the wiki's files", path)
+	return nil
 }
 
 // stopped: why the move won't be made, all of it in one error, nil when it
@@ -215,12 +227,12 @@ func (m *spacesMove) stopped() error {
 //   - in format 2 without the mark: never (MoveToSpaces asks no plan);
 //   - in format 1: an earlier Zonewiki's wiki, as this one writes 2 for
 //     every wiki with users: moved, and all that lies in spaces/ is the
-//     wiki's own and stops it; but a spaces/ that holds a user's folder
-//     (~<name>, which no earlier Zonewiki made) is the layout of spaces/
-//     already, and what is in private/ and groups/ stays (stays);
+//     wiki's own and stops it, whatever its name (an earlier Zonewiki
+//     took "~" in a page's name too);
 //   - without .zone-format: moved when spaces/ holds nothing (a wiki from
 //     before the format file), else taken for one in the layout of spaces/
-//     (stays), which the log says loudly, with how to have them moved.
+//     (stays), which the log says loudly, with whose what lies in spaces/
+//     is from then on (becomes) and how to have them moved.
 //
 // An empty folder is nothing to move. An error for a journal that can't be
 // read.
@@ -236,7 +248,7 @@ func (wk *Wiki) planSpacesMove(s *Settings, format int) (*spacesMove, error) {
 	if len(found) == 0 {
 		return m, nil
 	}
-	entries, userFolder := wk.spacesEntries()
+	entries := wk.spacesEntries()
 	mark, due := wk.readSpacesDue()
 	switch {
 	case due:
@@ -246,8 +258,11 @@ func (wk *Wiki) planSpacesMove(s *Settings, format int) (*spacesMove, error) {
 			}
 		}
 	case len(entries) == 0:
-	case format == 0 || userFolder:
+	case format == 0:
 		m.stays, m.Folders, m.stops = found, nil, nil
+		for _, e := range entries {
+			m.becomes = append(m.becomes, e+" "+wk.whoseNow(e))
+		}
 		return m, nil
 	default:
 		for _, e := range entries {
@@ -267,9 +282,8 @@ func ownStop(e string) string {
 }
 
 // spacesEntries: what lies in the wiki's spaces/ (in any case), by path
-// (spaces/x.md, spaces/vienna; a spaces that is a file itself), and
-// whether a user's folder is among it (~<name>).
-func (wk *Wiki) spacesEntries() (entries []string, userFolder bool) {
+// (spaces/x.md, spaces/vienna; a spaces that is a file itself).
+func (wk *Wiki) spacesEntries() (entries []string) {
 	tops, _ := os.ReadDir(wk.Cfg.Data)
 	for _, top := range tops {
 		dir := filepath.Join(wk.Cfg.Data, top.Name())
@@ -286,12 +300,23 @@ func (wk *Wiki) spacesEntries() (entries []string, userFolder bool) {
 				continue
 			}
 			entries = append(entries, top.Name()+"/"+e.Name())
-			if user, mine := strings.CutPrefix(e.Name(), "~"); mine && e.IsDir() && UserNameRE.MatchString(user) {
-				userFolder = true
-			}
 		}
 	}
-	return entries, userFolder
+	return entries
+}
+
+// whoseNow: whose what lies at e in spaces/ is with the users in effect,
+// in the log's words.
+func (wk *Wiki) whoseNow(e string) string {
+	p := wk.PlaceOf(e + "/x")
+	switch who := wk.PlaceSeers(p); {
+	case p.Folder() == "":
+		return "(seen by no one)"
+	case len(who) == 0:
+		return "(" + p.Folder() + "'s, seen by no one now)"
+	default:
+		return "(seen by " + strings.Join(who, ", ") + ")"
+	}
 }
 
 // placeShaped: e (spaces/<name>) is a folder's path a user's or a group's
@@ -420,10 +445,10 @@ func (m *spacesMove) scanFormer(wk *Wiki, dir string, users bool) (found []strin
 // have it moved.
 func (m *spacesMove) logStays() {
 	if len(m.stays) > 0 {
-		Logf("NOT MOVED: %s stay where they are, seen by no one, as this wiki's spaces/ holds pages already and Zonewiki takes it for one "+
-			"kept in spaces/. If they are an earlier Zonewiki's users' and groups' pages, stop Zonewiki, create the file %s "+
-			"(touch it) and start it again: it moves them into spaces/ then (zonewiki upgrade --dry-run says what that does)",
-			strings.Join(m.stays, ", "), filepath.Join(StateDirName, spacesDueName))
+		Logf("NOT MOVED: %s stay where they are, seen by no one, as this wiki has no %s, its spaces/ holds pages already and Zonewiki "+
+			"takes it for one kept in spaces/, where from now on %s. If they are an earlier Zonewiki's users' and groups' pages, stop "+
+			"Zonewiki, create the file %s (touch it) and start it again: it moves them into spaces/ then (zonewiki upgrade --dry-run says "+
+			"what that does)", strings.Join(m.stays, ", "), FormatFileName, strings.Join(m.becomes, ", "), filepath.Join(StateDirName, spacesDueName))
 	}
 }
 
@@ -435,14 +460,36 @@ const spacesDueName = "spaces-move-due"
 // yet, nil when none did. An error for a journal that can't be read, or
 // names what no move into spaces/ does.
 func (wk *Wiki) readSpacesJournal() (*spacesMove, error) {
-	b, err := os.ReadFile(wk.spacesJournal())
+	m, err := wk.readJournalFile(wk.spacesJournal())
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
-	m := &spacesMove{}
-	if err == nil {
-		err = json.Unmarshal(b, m)
+	if err != nil {
+		if before, err2 := wk.readJournalFile(wk.spacesJournal() + ".before"); err2 == nil {
+			Logf("%s can't be read (%v): the move goes on from the one before it", wk.spacesJournal(), err)
+			m, err = before, nil
+		}
 	}
+	if err != nil {
+		return nil, fmt.Errorf("%s, what a start that moved private/ and groups/ into spaces/ began, can't be read (%v), nor the one before it. "+
+			"Copy the wiki's folder first (cp -a), and use no git clean, reset or checkout: what moved is only on disk. Then, for each file git status "+
+			"lists as deleted in private/<user>/ or groups/<group>/, move it back from the same path below spaces/~<user>/ or spaces/<group>/ "+
+			"(what the users had there before stays: git doesn't list it as deleted); for each page git status shows as changed, git diff shows "+
+			"the move's re-pointed links beside anyone's edits: take back the move's lines alone. Then remove the file and start again", wk.spacesJournal(), err)
+	}
+	m.resumed = true
+	return m, nil
+}
+
+// readJournalFile: a journal from the file at path, its folders checked;
+// fs.ErrNotExist when there is none.
+func (wk *Wiki) readJournalFile(path string) (*spacesMove, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	m := &spacesMove{}
+	err = json.Unmarshal(b, m)
 	for _, f := range m.Folders {
 		named := (InUserFolder(f.To) || InGroupFolder(f.To)) && strings.Count(f.To, "/") == 1 && filepath.IsLocal(f.From)
 		if err == nil && !named {
@@ -450,10 +497,7 @@ func (wk *Wiki) readSpacesJournal() (*spacesMove, error) {
 		}
 	}
 	if err != nil {
-		return nil, fmt.Errorf("%s, what a start that moved private/ and groups/ into spaces/ began, can't be read (%v). Remove nothing "+
-			"else, and use no git clean or reset: what moved is only on disk. Put each folder of spaces/ that git status shows as new back "+
-			"into private/ or groups/ by hand (spaces/~alice is private/alice, spaces/dev is groups/dev), take back the pages it shows "+
-			"as changed (git checkout -- PAGE), then remove the file and start again", wk.spacesJournal(), err)
+		return nil, err
 	}
 	if m.Pages == nil {
 		m.Pages = map[string]string{}
@@ -461,12 +505,13 @@ func (wk *Wiki) readSpacesJournal() (*spacesMove, error) {
 	if m.Before == nil {
 		m.Before = map[string]string{}
 	}
-	m.resumed = true
 	return m, nil
 }
 
 // writeSpacesJournal writes what the move does into .zone/, readable by
-// Zonewiki's user alone (it holds private pages' text).
+// Zonewiki's user alone (it holds private pages' text), whole (a reader
+// never finds half of it: atomicfile), keeping the one before it beside it
+// (.before), which a start takes when the journal can't be read.
 func (wk *Wiki) writeSpacesJournal(m *spacesMove) error {
 	b, err := json.Marshal(m)
 	if err != nil {
@@ -475,32 +520,56 @@ func (wk *Wiki) writeSpacesJournal(m *spacesMove) error {
 	if err := os.MkdirAll(filepath.Dir(wk.spacesJournal()), 0o700); err != nil {
 		return err
 	}
+	if was, err := os.ReadFile(wk.spacesJournal()); err == nil && json.Valid(was) {
+		if err := atomicfile.WriteOwnerOnly(wk.spacesJournal()+".before", string(was)); err != nil {
+			return err
+		}
+	}
 	return atomicfile.WriteOwnerOnly(wk.spacesJournal(), string(b))
 }
 
 // usersCame: a change of the settings brings a wiki without users its
-// first ones (old names none, s some), in a format before spacesFormat.
-// What a start would do is looked at before s is in effect, and the wiki
-// is noted as format 2 at once, whatever it finds: with users in effect,
-// nothing is written under spaces/ while the disk says an earlier format.
-// With folders to move (or what stops it) the move is marked as due, the
-// mark naming what lies in spaces/ now as the wiki's own, and the log says
-// that the next start moves private/ and groups/ (or won't, and why); until
-// then what is in them is no one's, as all of it is with users.
-func (wk *Wiki) usersCame(old, s *Settings) {
+// first ones (old names none, s some): the settings to put in effect
+// instead of s, or why s can't be (ReloadSettings keeps those before). In
+// a format before spacesFormat, what a start would do is looked at before
+// s is in effect, and the wiki is noted as format 2 at once, whatever it
+// finds: with users in effect, nothing is written under spaces/ while the
+// disk says an earlier format, so a format that can't be read or written
+// keeps the users out. With folders to move (or what stops it) the move is
+// marked as due, the mark naming what lies in spaces/ now as the wiki's
+// own, and the log says that the next start moves private/ and groups/ (or
+// won't, and why); until then what is in them is no one's, as all of it is
+// with users. And noshare's folders in private/ and groups/ are said in
+// spaces/ too, in the settings file and in what is put in effect
+// (noshareInFile), from s: what this change sets.
+func (wk *Wiki) usersCame(old, s *Settings) (*Settings, error) {
 	if old == nil || old.Users != nil || s.Users == nil {
-		return
+		return s, nil
 	}
 	format, err := wk.readWikiFormat()
-	if err != nil || format >= spacesFormat {
-		return
+	if err != nil {
+		return nil, fmt.Errorf("%s names users now, and %s can't be read (%v): with users it must say format %d first",
+			ConfigName(), FormatFileName, err, spacesFormat)
 	}
+	if format < spacesFormat {
+		wk.markIfDue(s, format)
+		if err := wk.noteSpacesFormat(format); err != nil {
+			return nil, err
+		}
+	}
+	return wk.noshareInFile(s)
+}
+
+// markIfDue: usersCame's look at what a start would do, in a wiki of
+// format with the settings s coming: the mark of a move due, and what the
+// log says of it.
+func (wk *Wiki) markIfDue(s *Settings, format int) {
 	m, err := wk.planSpacesMove(s, format)
 	switch {
 	case err != nil:
 		Logf("this wiki has users now, and a move of private/ and groups/ into spaces/ that a start began can't go on: %v", err)
 	case m.resumed || len(m.Folders) > 0 || len(m.stops) > 0:
-		entries, _ := wk.spacesEntries()
+		entries := wk.spacesEntries()
 		b, _ := json.Marshal(spacesDueMark{Own: entries})
 		if err := atomicfile.WriteOwnerOnly(wk.spacesDue(), string(b)); err != nil {
 			Logf("%s can't be written: %v", wk.spacesDue(), err)
@@ -514,7 +583,6 @@ func (wk *Wiki) usersCame(old, s *Settings) {
 	default:
 		m.logStays()
 	}
-	_, _ = wk.noteSpacesFormat(format)
 }
 
 // halfMovedWithoutUsers: why a start with a journal and no users won't go
@@ -629,9 +697,10 @@ func (m *spacesMove) leftLines() []string {
 		lines = append(lines, "It leaves where they are, seen by no one (no user's or group's folder can be named so, or a link): "+strings.Join(m.left, ", "))
 	}
 	if len(m.stays) > 0 {
-		lines = append(lines, "NOT MOVED: it leaves where they are, seen by no one, as the wiki's spaces/ holds pages already and it takes it for one "+
-			"kept in spaces/: "+strings.Join(m.stays, ", ")+". If they are an earlier Zonewiki's users' and groups' pages, create the file "+
-			filepath.Join(StateDirName, spacesDueName)+" before the start, and it moves them.")
+		lines = append(lines, "NOT MOVED: it leaves where they are, seen by no one, as the wiki has no "+FormatFileName+", its spaces/ holds pages "+
+			"already and it takes it for one kept in spaces/, where from now on "+strings.Join(m.becomes, ", ")+": "+strings.Join(m.stays, ", ")+
+			". If they are an earlier Zonewiki's users' and groups' pages, create the file "+filepath.Join(StateDirName, spacesDueName)+
+			" before the start, and it moves them.")
 	}
 	return lines
 }

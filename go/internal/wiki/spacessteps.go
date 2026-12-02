@@ -178,8 +178,9 @@ func (m *spacesMove) newTexts(wk *Wiki) error {
 
 // relativeImageRE: an image's link in a page's text (![alt](target),
 // ![alt](<target>)), or a reference's definition ([ref]: target), which a
-// link or an image may use: group 1 up to the target, group 2 the target.
-var relativeImageRE = regexp.MustCompile(`(?m)(!\[[^\]\n]*\]\(<?|^ {0,3}\[[^\]\n]+\]:[ \t]*<?)([^)\s>]+)`)
+// link or an image may use (not a footnote's, [^1]: words): group 1 up to
+// the target, group 2 the target.
+var relativeImageRE = regexp.MustCompile(`(?m)(!\[[^\]\n]*\]\(<?|^ {0,3}\[[^\]\n^][^\]\n]*\]:[ \t]*<?)([^)\s>]+)`)
 
 // imageLinks: text, written by the page source that will be at newSource,
 // with its images' and its references' relative links to what moves
@@ -430,8 +431,8 @@ func (wk *Wiki) spacesCommitPaths(m *spacesMove) []string {
 // start, the format on disk saying 2 and the journal kept, and the next
 // start commits.
 func (wk *Wiki) commitSpacesMove(m *spacesMove) error {
-	if wk.spacesCommitted(m) {
-		return nil // made by the start that stopped
+	if !wk.Cfg.GitEnabled || wk.spacesCommitted(m) {
+		return nil // no history, or made by the start that stopped
 	}
 	// An old folder's files staged as gone (a git add killed before its
 	// commit) are no longer in git's index, where GitCommit looks for a
@@ -443,24 +444,42 @@ func (wk *Wiki) commitSpacesMove(m *spacesMove) error {
 		}
 		wk.RunGit(args...)
 	}
-	if err := wk.gitCommitQuiet("", "Move the users' and the groups' folders into spaces/", wk.spacesCommitPaths(m)...); err != nil {
+	if err := wk.gitCommitQuiet("", spacesMoveMessage, wk.spacesCommitPaths(m)...); err != nil {
 		return fmt.Errorf("the users' and groups' folders are moved from private/ and groups/ into spaces/, but the move can't be committed (%v). "+
 			"Make git commit again (a stale .git/index.lock, a full disk) and start Zonewiki: it commits the move then (%s says what it moves). "+
 			"Where git refuses for good (a hook), commit it by hand instead, as one commit: what git status shows in %s, the pages and task files it shows "+
 			"as changed, and %s; the next start finds it there and goes on", err, wk.spacesJournal(), wk.spacesFoldersNamed(m), FormatFileName)
 	}
+	// The commit made is the move's, by its hash: a start killed after it
+	// finds it there whatever changed since.
+	if head := wk.headCommit(); head.subject == spacesMoveMessage {
+		m.Commit = head.sha
+		if err := wk.writeSpacesJournal(m); err != nil {
+			Logf("%s can't be written (%v): the next start finds the move's commit by its message", wk.spacesJournal(), err)
+		}
+	}
 	return nil
+}
+
+// spacesMoveMessage: the move's commit's message.
+const spacesMoveMessage = "Move the users' and the groups' folders into spaces/"
+
+// headCommit: the last commit's hash and subject ("" for none).
+func (wk *Wiki) headCommit() struct{ sha, subject string } {
+	sha, subject, _ := strings.Cut(strings.TrimSpace(wk.RunGit("log", "-1", "--format=%H %s").Stdout), " ")
+	return struct{ sha, subject string }{sha, subject}
 }
 
 // finishSpacesMove: once the move's commit is there (spacesCommitted), the
 // journal and the mark of a move due go, and the log says what moved and
 // what stayed.
 func (wk *Wiki) finishSpacesMove(m *spacesMove) error {
-	if !wk.spacesCommitted(m) {
+	if wk.Cfg.GitEnabled && !wk.spacesCommitted(m) {
 		return fmt.Errorf("the users' and groups' folders are moved from private/ and groups/ into spaces/, but the move's commit isn't there: "+
 			"git status says what isn't committed; start Zonewiki again to commit it (%s says what it moves)", wk.spacesJournal())
 	}
 	_ = os.Remove(wk.spacesJournal())
+	_ = os.Remove(wk.spacesJournal() + ".before")
 	_ = os.Remove(wk.spacesDue())
 	for _, f := range m.Folders {
 		Logf("moved %s/ to %s/", f.From, f.To)
@@ -472,24 +491,45 @@ func (wk *Wiki) finishSpacesMove(m *spacesMove) error {
 	return nil
 }
 
-// spacesCommitted: the move's commit is in the history: the last
-// commit's .zone-format says spacesFormat, it holds nothing in the old
-// folders, and it holds every folder's place in spaces/ that holds a file.
-// What is uncommitted after it is ordinary work, no part of the move.
-// Without git there is no commit to wait for.
+// spacesCommitted: the move's commit is in the history (with git). By its
+// hash when the journal has it (Commit: the commit made, an ancestor of
+// the last one); else by the last commit, the move's by its message, its
+// .zone-format saying 2 and nothing of the old folders in it (a start
+// killed between the commit and the journal's note of it); else by what
+// lies on disk: the last commit's .zone-format says 2, git status shows
+// nothing of what the move commits (spacesCommitPaths: the folders, the
+// pages, the task files, .zone-format; what git ignores aside), and each
+// page holds the journal's text or is kept (a move with nothing left to
+// commit). What changed after the move's commit is ordinary work, no part
+// of it.
 func (wk *Wiki) spacesCommitted(m *spacesMove) bool {
-	if !wk.Cfg.GitEnabled {
+	if m.Commit != "" && wk.RunGit("merge-base", "--is-ancestor", m.Commit, "HEAD").Code == 0 {
 		return true
 	}
 	if strings.TrimSpace(wk.RunGit("show", "HEAD:"+FormatFileName).Stdout) != strconv.Itoa(spacesFormat) {
 		return false
 	}
+	froms := []string{"ls-tree", "-r", "--name-only", "HEAD", "--"}
 	for _, f := range m.Folders {
-		inHead := func(dir string) bool {
-			return strings.TrimSpace(wk.RunGit("ls-tree", "-r", "--name-only", "HEAD", "--", dir).Stdout) != ""
+		froms = append(froms, f.From)
+	}
+	if wk.headCommit().subject == spacesMoveMessage && strings.TrimSpace(wk.RunGit(froms...).Stdout) == "" {
+		return true
+	}
+	rels := []string{"--no-optional-locks", "status", "--porcelain", "-z", "--untracked-files=all", "--"}
+	for _, p := range wk.spacesCommitPaths(m) {
+		if rel, ok := wk.WikiRel(p); ok {
+			rels = append(rels, rel)
 		}
-		if inHead(f.From) || !emptyFolder(filepath.Join(wk.Cfg.Data, f.To)) && IsDir(filepath.Join(wk.Cfg.Data, f.To)) && !inHead(f.To) {
-			return false
+	}
+	if r := wk.RunGit(rels...); r.Code != 0 || r.Stdout != "" {
+		return false
+	}
+	for rel, text := range m.Pages {
+		if path := wk.SafePath(strings.TrimSuffix(rel, ".md")); path != "" && Exists(path) && !slices.Contains(m.Kept, rel) {
+			if now, err := ReadText(path); err != nil || now != text {
+				return false
+			}
 		}
 	}
 	return true
@@ -585,15 +625,14 @@ func (wk *Wiki) indexesToSpaces(m *spacesMove) {
 	}
 }
 
-// noshareToSpaces: each folder that noshare names in private/ or groups/
-// (left out in sharing mode) is named in spaces/ too, by name, whether or
-// not it moved or is there (private/alice/x/ is spaces/~alice/x/ too), so
-// what sharing mode left out it still does, and private/ or groups/ whole
-// is spaces/ whole too, the users' and the groups' folders of now and of
-// later (never fewer than before: noshare can't name all users' folders
-// alone). The old names stay, for the history from before (pastNoshare).
-func (wk *Wiki) noshareToSpaces() {
-	s := wk.Settings()
+// noshareAdded: the noshare of s with each folder it names in private/ or
+// groups/ named in spaces/ too, by name, whether or not it moved or is
+// there (private/alice/x/ is spaces/~alice/x/ too), and private/ or
+// groups/ whole as spaces/ whole too, the users' and the groups' folders
+// of now and of later (never fewer than before: noshare can't name all
+// users' folders alone); the old names stay, for the history from before
+// (pastNoshare). False when nothing is added.
+func noshareAdded(s *Settings) (string, bool) {
 	var items []string
 	for _, tag := range SortedKeys(s.NoshareTags) {
 		items = append(items, "#"+tag)
@@ -610,14 +649,50 @@ func (wk *Wiki) noshareToSpaces() {
 			items, added = append(items, now), true
 		}
 	}
+	return strings.Join(items, ", "), added
+}
+
+// noshareToSpaces: noshareAdded, at start, written into the settings file
+// and taken (ChangeSettings), when the wiki comes to format 2.
+func (wk *Wiki) noshareToSpaces() {
+	value, added := noshareAdded(wk.Settings())
 	if !added {
 		return
 	}
 	if err := wk.ChangeSettings("", func(f *settingsfile.File) error {
-		f.Set("", "noshare", strings.Join(items, ", "))
+		f.Set("", "noshare", value)
 		return nil
 	}); err != nil {
 		Logf("noshare in %s names folders in private/ and groups/ alone, and sharing mode shows what is in their places in spaces/: "+
 			"add them (zonewiki config set noshare …): %v", ConfigName(), err)
 	}
+}
+
+// noshareInFile: noshareAdded of s, the settings a reload is taking,
+// written into the settings file, and the settings to take instead of s,
+// read back from what was written; s itself when nothing is added. Called
+// by the reload itself (usersCame), so it writes the file without
+// reloading it: the reload takes what it returns.
+func (wk *Wiki) noshareInFile(s *Settings) (*Settings, error) {
+	value, added := noshareAdded(s)
+	if !added {
+		return s, nil
+	}
+	f, err := ReadConfigFile(wk.ConfigPath())
+	if err != nil || f == nil {
+		return nil, fmt.Errorf("%s can't be read again to add noshare's folders in spaces/ (%v)", ConfigName(), errOr(err, os.ErrNotExist))
+	}
+	f.Set("", "noshare", value)
+	if err := wk.SaveConfig(f); err != nil {
+		return nil, fmt.Errorf("noshare's folders in spaces/ can't be added to %s (%v), and without them sharing mode would show what is "+
+			"in spaces/ that noshare hid in private/ and groups/", ConfigName(), err)
+	}
+	wk.reloadMu.Lock()
+	wk.lastStat, _ = os.Stat(wk.ConfigPath()) // what is written is taken here, not by a reload of it
+	wk.reloadMu.Unlock()
+	parsed, err := ParseConfig(f.Text()) // as written: f's own values are those it was read with
+	if err != nil {
+		return nil, err
+	}
+	return LoadSettings(parsed)
 }
