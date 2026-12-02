@@ -61,7 +61,7 @@ func TestTaskRouteRefusesItsRequest(t *testing.T) {
 // private, in the importer's Inbox; one whose id is here already is
 // skipped.
 func TestAnImportsPlanWritesNothing(t *testing.T) {
-	wk := importWiki(t)
+	wk := importOpWiki(t)
 	mustList(t, wk, "alice", "shop", false)
 	milk := newTestTask(t, wk, "alice", "Milk", false, "list", "shop")
 	alice := asUser("alice")

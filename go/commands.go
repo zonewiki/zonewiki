@@ -57,7 +57,7 @@ const configUsage = `Usage: zonewiki config COMMAND
                    --read: its token that only reads, beside it`
 
 // openConfig: the wiki (cfg) and its settings file (empty if there is none).
-func (wk *Wiki) openConfig(getenv func(string) string) (*settingsfile.File, error) {
+func openConfig(wk *Wiki, getenv func(string) string) (*settingsfile.File, error) {
 	c, err := wk.loadWiki(getenv)
 	if err != nil {
 		return nil, err
@@ -70,7 +70,7 @@ func (wk *Wiki) openConfig(getenv func(string) string) (*settingsfile.File, erro
 	return f, err
 }
 
-func (wk *Wiki) userMain(args []string, getenv func(string) string, stdin io.Reader, stdout, stderr io.Writer) int {
+func userMain(wk *Wiki, args []string, getenv func(string) string, stdin io.Reader, stdout, stderr io.Writer) int {
 	c := &userCommand{stdin: stdin, stdout: stdout, stderr: stderr}
 	if len(args) == 0 {
 		fmt.Fprintln(stderr, userUsage)
@@ -87,7 +87,7 @@ func (wk *Wiki) userMain(args []string, getenv func(string) string, stdin io.Rea
 	if c.roleFlag && !slices.Contains(roles, c.role) {
 		return c.fail("%q isn't a role. Use admin, editor or viewer.", c.role)
 	}
-	f, err := wk.openConfig(getenv)
+	f, err := openConfig(wk, getenv)
 	if err != nil {
 		return c.fail("%v", err)
 	}
@@ -419,7 +419,7 @@ func (c *userCommand) setGroups(wk *Wiki) int {
 
 // groupMain: zonewiki group includes NAME +dev -design, zonewiki group list
 // (Groups in docs/spec/users.md: a group made of groups).
-func (wk *Wiki) groupMain(args []string, getenv func(string) string, stdout, stderr io.Writer) int {
+func groupMain(wk *Wiki, args []string, getenv func(string) string, stdout, stderr io.Writer) int {
 	fail := func(format string, a ...any) int {
 		fmt.Fprintf(stderr, "zonewiki group: "+format+"\n", a...)
 		return 1
@@ -439,7 +439,7 @@ func (wk *Wiki) groupMain(args []string, getenv func(string) string, stdout, std
 		fmt.Fprintln(stderr, groupUsage)
 		return 2
 	}
-	f, err := wk.openConfig(getenv)
+	f, err := openConfig(wk, getenv)
 	if err != nil {
 		return fail("%v", err)
 	}
@@ -652,7 +652,7 @@ func userLine(u *User) string {
 	return "  " + u.Name + " (" + strings.Join(facts, ", ") + ")"
 }
 
-func (wk *Wiki) configMain(args []string, getenv func(string) string, stdin io.Reader, stdout, stderr io.Writer) int {
+func configMain(wk *Wiki, args []string, getenv func(string) string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if isHelp(firstOf(args)) {
 		fmt.Fprintln(stdout, configUsage)
 		return 0
@@ -673,7 +673,7 @@ func (wk *Wiki) configMain(args []string, getenv func(string) string, stdin io.R
 		fmt.Fprintf(stderr, "zonewiki config: "+format+"\n", a...)
 		return 1
 	}
-	f, err := wk.openConfig(getenv)
+	f, err := openConfig(wk, getenv)
 	if err != nil {
 		return fail("%v", err)
 	}

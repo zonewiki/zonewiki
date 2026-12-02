@@ -91,12 +91,12 @@ type exportRun struct {
 	size      int64  // the size of the file written; 0 for stdout
 }
 
-func (wk *Wiki) exportMain(args []string, getenv func(string) string, stdout, stderr io.Writer) int {
+func exportMain(wk *Wiki, args []string, getenv func(string) string, stdout, stderr io.Writer) int {
 	r, code := exportOptions(args, stdout, stderr)
 	if r == nil {
 		return code
 	}
-	if err := wk.exportWiki(r, getenv); err != nil {
+	if err := exportWiki(wk, r, getenv); err != nil {
 		fmt.Fprintf(stderr, "zonewiki export: %v\n", err)
 		return 1
 	}
@@ -127,7 +127,7 @@ func exportOptions(args []string, stdout, stderr io.Writer) (*exportRun, int) {
 // exportWiki does the export's steps in their order. An error's text is
 // what the command says after "zonewiki export: ". The folder the export is
 // put together in goes at the end, and when the command is stopped.
-func (wk *Wiki) exportWiki(r *exportRun, getenv func(string) string) error {
+func exportWiki(wk *Wiki, r *exportRun, getenv func(string) string) error {
 	if err := r.openWiki(wk, getenv); err != nil {
 		return err
 	}
@@ -258,7 +258,7 @@ func (r *exportRun) addSettings(wk *Wiki) error {
 		for _, u := range f.Users {
 			names = append(names, u.Name)
 		}
-		if r.withFiles, err = wk.exportUserFiles(r.clone, names); err != nil {
+		if r.withFiles, err = exportUserFiles(wk, r.clone, names); err != nil {
 			return err
 		}
 	}
@@ -278,7 +278,7 @@ func (r *exportRun) writeArchive() error {
 // report: what the command says when the archive is written: what changes
 // it is without, on stderr, and what it holds.
 func (r *exportRun) report(wk *Wiki) {
-	if pending := wk.notInGit(); len(pending) > 0 {
+	if pending := notInGit(wk); len(pending) > 0 {
 		fmt.Fprintf(r.stderr, "zonewiki export: %s that aren't committed yet, and those changes aren't in the export: %s. "+
 			"Zonewiki commits a page's text at Done or at its next change: open and save what should come along, then export again.\n",
 			counted(len(pending), "file holds changes", "files hold changes"), shownNames(pending))
@@ -337,7 +337,7 @@ func writeArchiveFile(path, dir string) (int64, error) {
 // auto-save not committed, an edit on disk, a new file): a clone, and so
 // an export, is without them. Read without taking git's locks, which a
 // running Zonewiki's commits need.
-func (wk *Wiki) notInGit() []string {
+func notInGit(wk *Wiki) []string {
 	r := transferGit(wk.cfg.Data, []string{"GIT_OPTIONAL_LOCKS=0"}, "status", "--porcelain", "--untracked-files=all")
 	var names []string
 	for _, line := range strings.Split(r.Stdout, "\n") {
@@ -384,13 +384,13 @@ type importRun struct {
 	pages    int
 }
 
-func (wk *Wiki) importMain(args []string, getenv func(string) string, stdin io.Reader, stdout, stderr io.Writer) int {
+func importMain(wk *Wiki, args []string, getenv func(string) string, stdin io.Reader, stdout, stderr io.Writer) int {
 	r, code, err := importOptions(args, stdin, stdout, stderr)
 	if r == nil && err == nil {
 		return code
 	}
 	if err == nil {
-		err = wk.importWiki(r, getenv)
+		err = importWiki(wk, r, getenv)
 	}
 	if err != nil {
 		fmt.Fprintf(stderr, "zonewiki import: %v\n", err)
@@ -434,7 +434,7 @@ func importOptions(args []string, stdin io.Reader, stdout, stderr io.Writer) (*i
 // what the command says after "zonewiki import: ". What is cleaned up when
 // a step fails or the command is stopped is set up here, around the steps
 // it covers.
-func (wk *Wiki) importWiki(r *importRun, getenv func(string) string) error {
+func importWiki(wk *Wiki, r *importRun, getenv func(string) string) error {
 	if err := r.openWiki(wk, getenv); err != nil {
 		return err
 	}

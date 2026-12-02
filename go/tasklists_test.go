@@ -262,7 +262,7 @@ func TestRenameList(t *testing.T) {
 // did, which counts only the pages its user sees. Only applyListRename
 // writes, in one commit.
 func TestAListRenamesPlanWritesNothing(t *testing.T) {
-	wk := importWiki(t)
+	wk := importOpWiki(t)
 	alice := asUser("alice")
 	mustList(t, wk, "alice", "shop", false)
 	milk := newTestTask(t, wk, "alice", "Milk", false, "list", "shop")
@@ -381,7 +381,7 @@ func onDisk(t *testing.T, wk *Wiki) map[string]string {
 // tasks go, which registries change (its owner's, and a user's who pinned
 // it), the list gone from them. Applying the plan writes it in one commit.
 func TestAListDeletesPlanWritesNothing(t *testing.T) {
-	wk := importWiki(t)
+	wk := importOpWiki(t)
 	mustList(t, wk, "alice", "shop", false)
 	mustList(t, wk, "alice", "market", false)
 	milk := newTestTask(t, wk, "alice", "Milk", false, "list", "shop")

@@ -40,19 +40,19 @@ func TestEvalRank(t *testing.T) {
 		expect []string
 		want   int
 	}{{[]string{"golf"}, 1}, {[]string{"golf#werkstatt"}, 2}, {[]string{"golf#bremsen", "other"}, 0}} {
-		if got := wk.rankOf(results, c.expect); got != c.want {
+		if got := rankOf(wk, results, c.expect); got != c.want {
 			t.Errorf("%q: rank %d, want %d", c.expect, got, c.want)
 		}
 	}
 	task := &SearchDoc{Slug: "_tasks", Task: &Task{ID: "t1"}}
-	if wk.rankOf([]*SearchDoc{task}, []string{"task:t1"}) != 1 {
+	if rankOf(wk, []*SearchDoc{task}, []string{"task:t1"}) != 1 {
 		t.Error("task target")
 	}
 }
 
 func TestEvalRunRanksByKeywords(t *testing.T) {
 	wk := evalWiki(t)
-	got := wk.evalRun([]question{{"Mechaniker Termin", []string{"golf#werkstatt"}},
+	got := evalRun(wk, []question{{"Mechaniker Termin", []string{"golf#werkstatt"}},
 		{"Winterreifen", []string{"golf#werkstatt"}}, {"push commits", []string{"git-remote"}}}, 8)
 	if !reflect.DeepEqual(got, []int{1, 0, 1}) {
 		t.Errorf("ranks %v", got)
@@ -65,7 +65,7 @@ func TestEvalUnknownTargets(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = os.WriteFile(wk.taskFiles.OpenPath(""), []byte(`[{"id": "t1", "title": "Reifen wechseln", "tags": []}]`), 0o666)
-	bad := wk.unknownTargets([]question{{"a", []string{"golf", "golf#werkstatt", "task:t1"}},
+	bad := unknownTargets(wk, []question{{"a", []string{"golf", "golf#werkstatt", "task:t1"}},
 		{"b", []string{"golfe", "golf#bremsen", "task:nope"}}})
 	var first []string
 	for _, b := range bad {
@@ -126,7 +126,7 @@ func TestEvalNewQueriesOutput(t *testing.T) {
 	f := filepath.Join(t.TempDir(), "q.json")
 	_ = os.WriteFile(f, []byte(`[{"q": "golf bremsen", "expect": ["golf"]}]`), 0o666)
 	var out, errOut strings.Builder
-	if code := wk.evalNewQueries(f, &out, &errOut); code != 0 || out.Len() != 0 ||
+	if code := evalNewQueries(wk, f, &out, &errOut); code != 0 || out.Len() != 0 ||
 		!strings.HasPrefix(errOut.String(), "No new queries in the log") {
 		t.Errorf("no log: %d %q %q", code, out.String(), errOut.String())
 	}
@@ -138,13 +138,13 @@ func TestEvalNewQueriesOutput(t *testing.T) {
 	out.Reset()
 	errOut.Reset()
 	want := `{"q":"git push","expect":[],"results":[]},` + "\n" + `{"q":"winter tyres","expect":[],"results":["golf#reifen"]}` + "\n"
-	if code := wk.evalNewQueries(f, &out, &errOut); code != 0 || out.String() != want || errOut.Len() != 0 {
+	if code := evalNewQueries(wk, f, &out, &errOut); code != 0 || out.String() != want || errOut.Len() != 0 {
 		t.Errorf("stubs: %d %q %q", code, out.String(), errOut.String())
 	}
 	_ = os.WriteFile(f, []byte("not json"), 0o666)
 	out.Reset()
 	errOut.Reset()
-	if code := wk.evalNewQueries(f, &out, &errOut); code != 1 || out.Len() != 0 || !strings.HasPrefix(errOut.String(), "Can't read ") {
+	if code := evalNewQueries(wk, f, &out, &errOut); code != 1 || out.Len() != 0 || !strings.HasPrefix(errOut.String(), "Can't read ") {
 		t.Errorf("a file that can't be read: %d %q %q", code, out.String(), errOut.String())
 	}
 }
@@ -169,7 +169,7 @@ func TestEvalCommand(t *testing.T) {
 	f := filepath.Join(t.TempDir(), "q.json")
 	_ = os.WriteFile(f, []byte(`[{"q": "Mechaniker", "expect": "golf"}, {"q": "push", "expect": "nope"}, {"q": "open"}]`), 0o666)
 	var out, errOut bytes.Buffer
-	if code := wk.evalMain([]string{f, "--k", "3"}, &out, &errOut); code != 0 {
+	if code := evalMain(wk, []string{f, "--k", "3"}, &out, &errOut); code != 0 {
 		t.Fatalf("exit %d: %s", code, errOut.String())
 	}
 	expectIn(t, out.String(), "           keyword\nhit@1          1/2\nhit@3          1/2\nMRR           0.50\n",
@@ -214,7 +214,7 @@ func TestEvalCommandHoldsAFloor(t *testing.T) {
 	run := func(floors string) (int, string) {
 		_ = os.WriteFile(floor, []byte(floors), 0o666)
 		var out, errOut bytes.Buffer
-		code := wk.evalMain([]string{"--floor", floor, q}, &out, &errOut)
+		code := evalMain(wk, []string{"--floor", floor, q}, &out, &errOut)
 		return code, out.String() + errOut.String()
 	}
 	if code, out := run(`{"keyword": {"hit@1": 2, "MRR": 1}}`); code != 0 || !strings.Contains(out, "No mode is under its floor.") {
@@ -269,7 +269,7 @@ func TestRetrievalHoldsItsFloor(t *testing.T) {
 	t.Setenv("ZONE_DATA", wiki)
 	t.Setenv("ZONE_SEMANTIC_SEARCH", "")
 	var out, errOut bytes.Buffer
-	code := wk.evalMain([]string{"--floor", floor, filepath.Join(src, "questions.json")}, &out, &errOut)
+	code := evalMain(wk, []string{"--floor", floor, filepath.Join(src, "questions.json")}, &out, &errOut)
 	if code != 0 {
 		t.Errorf("exit %d\n%s%s", code, out.String(), errOut.String())
 	}

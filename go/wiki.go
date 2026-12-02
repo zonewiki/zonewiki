@@ -47,6 +47,11 @@ import (
 //     receiver called tl, and asks the wiki as tl.wk (tl.wk.canSee(…)) and
 //     the tools as tl (tl.readPage(…)). An operation has no tools, so it
 //     can't call a tool; the web reaches them as sv.tools().
+//   - In a main file (the flags, the start-up, the commands) a function
+//     that reaches the wiki takes wk *Wiki as its first parameter
+//     (userMain(wk, …)): the main layer is the top and keeps nothing of
+//     its own, so it has no type, and a method of *Wiki belongs to the
+//     layer that declares Wiki.
 //   - No variable of the server's holds a wiki: main makes the one the
 //     process serves, and a command works on that one. So a goroutine or a
 //     timer has the wiki that started it, whatever else is served by the

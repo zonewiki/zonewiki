@@ -311,7 +311,7 @@ func TestUserCommands(t *testing.T) {
 	run := func(input string, args ...string) (int, string, string) {
 		t.Helper()
 		var out, errs bytes.Buffer
-		code := wk.userMain(args, getenv, strings.NewReader(input), &out, &errs)
+		code := userMain(wk, args, getenv, strings.NewReader(input), &out, &errs)
 		return code, out.String(), errs.String()
 	}
 	read := func() *settingsfile.File {
@@ -447,7 +447,7 @@ func TestUserEmail(t *testing.T) {
 	run := func(input string, args ...string) (int, string, string) {
 		t.Helper()
 		var out, errs bytes.Buffer
-		code := wk.userMain(args, getenv, strings.NewReader(input), &out, &errs)
+		code := userMain(wk, args, getenv, strings.NewReader(input), &out, &errs)
 		return code, out.String(), errs.String()
 	}
 	path := filepath.Join(wiki, ".zone", "config")
@@ -528,7 +528,7 @@ func TestUserRoles(t *testing.T) {
 	run := func(input string, args ...string) (int, string, string) {
 		t.Helper()
 		var out, errs bytes.Buffer
-		code := wk.userMain(args, getenv, strings.NewReader(input), &out, &errs)
+		code := userMain(wk, args, getenv, strings.NewReader(input), &out, &errs)
 		return code, out.String(), errs.String()
 	}
 	path := filepath.Join(wiki, ".zone", "config")
@@ -748,13 +748,13 @@ func TestGroupCommand(t *testing.T) {
 	run := func(args ...string) (int, string, string) {
 		t.Helper()
 		var out, errs bytes.Buffer
-		code := wk.groupMain(args, getenv, &out, &errs)
+		code := groupMain(wk, args, getenv, &out, &errs)
 		return code, out.String(), errs.String()
 	}
 	user := func(input string, args ...string) {
 		t.Helper()
 		var out, errs bytes.Buffer
-		if code := wk.userMain(args, getenv, strings.NewReader(input), &out, &errs); code != 0 {
+		if code := userMain(wk, args, getenv, strings.NewReader(input), &out, &errs); code != 0 {
 			t.Fatalf("user %v: %s", args, errs.String())
 		}
 	}
@@ -800,7 +800,7 @@ func TestGroupCommand(t *testing.T) {
 		t.Errorf("list: %q", out)
 	}
 	var out, errs bytes.Buffer
-	if wk.userMain([]string{"list"}, getenv, strings.NewReader(""), &out, &errs); !strings.Contains(out.String(), "  bob (in design, product)\n") {
+	if userMain(wk, []string{"list"}, getenv, strings.NewReader(""), &out, &errs); !strings.Contains(out.String(), "  bob (in design, product)\n") {
 		t.Errorf("user list: %q", out.String())
 	}
 	// A group that would include itself is refused, and the file stays.
@@ -838,7 +838,7 @@ func TestUserLinks(t *testing.T) {
 	run := func(input string, args ...string) (int, string, string) {
 		t.Helper()
 		var out, errs bytes.Buffer
-		code := wk.userMain(args, getenv, strings.NewReader(input), &out, &errs)
+		code := userMain(wk, args, getenv, strings.NewReader(input), &out, &errs)
 		return code, out.String(), errs.String()
 	}
 	if code, _, errs := run("", "invite", "dave"); code == 0 || !strings.Contains(errs, "no users") {
@@ -1025,7 +1025,7 @@ func TestConfigCommands(t *testing.T) {
 	getenv := func(k string) string { return env[k] }
 	run := func(input string, args ...string) (int, string, string) {
 		var out, errs bytes.Buffer
-		code := wk.configMain(args, getenv, strings.NewReader(input), &out, &errs)
+		code := configMain(wk, args, getenv, strings.NewReader(input), &out, &errs)
 		return code, out.String(), errs.String()
 	}
 	_ = os.Mkdir(filepath.Join(wiki, ".zone"), 0o777)
@@ -1109,7 +1109,7 @@ func TestConfigCommands(t *testing.T) {
 	}
 	// A command writes only onto the file it read.
 	env["ZONE_DATA"] = wiki2
-	f, err := wk.openConfig(getenv)
+	f, err := openConfig(wk, getenv)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1278,11 +1278,11 @@ func TestCommandsAskForEightCharacters(t *testing.T) {
 	}
 	user := func(input string, args ...string) (int, string) {
 		var out, errs bytes.Buffer
-		return wk.userMain(args, getenv, strings.NewReader(input), &out, &errs), errs.String()
+		return userMain(wk, args, getenv, strings.NewReader(input), &out, &errs), errs.String()
 	}
 	config := func(input string, args ...string) (int, string) {
 		var out, errs bytes.Buffer
-		return wk.configMain(args, getenv, strings.NewReader(input), &out, &errs), errs.String()
+		return configMain(wk, args, getenv, strings.NewReader(input), &out, &errs), errs.String()
 	}
 	const short = "Choose a password of at least 8 characters."
 	if code, errs := config("seven-c\nseven-c\n", "passwd"); code == 0 || !strings.Contains(errs, short) {

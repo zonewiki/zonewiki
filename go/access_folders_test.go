@@ -296,7 +296,7 @@ func TestTheUsersFolderInTheCommandsWords(t *testing.T) {
 	}
 	user := func(input string, args ...string) (string, string) {
 		var out, errs bytes.Buffer
-		wk.userMain(args, getenv, strings.NewReader(input), &out, &errs)
+		userMain(wk, args, getenv, strings.NewReader(input), &out, &errs)
 		return out.String(), errs.String()
 	}
 	if _, errs := user("", "remove", "alice"); errs != "zonewiki user: alice is the last user. Without users the wiki has no login and private/ is an "+

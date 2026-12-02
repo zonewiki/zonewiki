@@ -133,7 +133,7 @@ func TestWritePagesOpIsRefusedWhole(t *testing.T) {
 // its commit's message. Only applyUndo writes, and then the same question
 // has no plan any more: the pages were changed again, by the undo.
 func TestAnUndosPlanWritesNothing(t *testing.T) {
-	wk := importWiki(t)
+	wk := importOpWiki(t)
 	alice := asUser("alice")
 	home, made := filepath.Join(wk.cfg.Data, "index.md"), filepath.Join(wk.cfg.Data, "made.md")
 	for path, text := range map[string]string{home: "# Home\n\nChanged.\n", made: "# Made\n"} {

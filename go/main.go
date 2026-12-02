@@ -107,7 +107,7 @@ func main() {
 	}
 	flag.Parse()
 	s := wk.openFolder(*initWiki)
-	*addr = wk.listenAddress(*addr)
+	*addr = listenAddress(wk, *addr)
 	format := wk.startFromSettings(s)
 	if publicDir = *public; publicDir == "" {
 		publicDir = findPublic()
@@ -128,7 +128,7 @@ func main() {
 
 // listenAddress: the address --addr names, as Zonewiki listens on it
 // (listenAddr); one beyond loopback marks the wiki published.
-func (wk *Wiki) listenAddress(addr string) string {
+func listenAddress(wk *Wiki, addr string) string {
 	addr = listenAddr(addr, wk.cfg.AllowRemote)
 	if !wk.cfg.PortMapped && beyondLoopback(addr) {
 		wk.cfg.Published = true // started by hand on the network: a login first (needsSetup)
@@ -150,7 +150,7 @@ var commands = map[string]func(wk *Wiki, args []string) int{
 	"--version": versionMain,
 	"-version":  versionMain,
 	"eval": func(wk *Wiki, args []string) int {
-		return wk.evalMain(args, os.Stdout, os.Stderr)
+		return evalMain(wk, args, os.Stdout, os.Stderr)
 	},
 	"manual": func(wk *Wiki, args []string) int {
 		return (&server{wk: wk}).manualMain(args, os.Stdout, os.Stderr)
@@ -167,24 +167,24 @@ var commands = map[string]func(wk *Wiki, args []string) int{
 	},
 	"user": func(wk *Wiki, args []string) int {
 		restore := echoOff()
-		code := wk.userMain(args, environ, os.Stdin, os.Stdout, os.Stderr)
+		code := userMain(wk, args, environ, os.Stdin, os.Stdout, os.Stderr)
 		restore()
 		return code
 	},
 	"group": func(wk *Wiki, args []string) int {
-		return wk.groupMain(args, environ, os.Stdout, os.Stderr)
+		return groupMain(wk, args, environ, os.Stdout, os.Stderr)
 	},
 	"config": func(wk *Wiki, args []string) int {
 		restore := echoOff()
-		code := wk.configMain(args, environ, os.Stdin, os.Stdout, os.Stderr)
+		code := configMain(wk, args, environ, os.Stdin, os.Stdout, os.Stderr)
 		restore()
 		return code
 	},
 	"export": func(wk *Wiki, args []string) int {
-		return wk.exportMain(args, environ, os.Stdout, os.Stderr)
+		return exportMain(wk, args, environ, os.Stdout, os.Stderr)
 	},
 	"import": func(wk *Wiki, args []string) int {
-		return wk.importMain(args, environ, os.Stdin, os.Stdout, os.Stderr)
+		return importMain(wk, args, environ, os.Stdin, os.Stdout, os.Stderr)
 	},
 }
 

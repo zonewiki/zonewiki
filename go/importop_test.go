@@ -11,9 +11,9 @@ import (
 	"zonewiki/internal/mdimport"
 )
 
-// importWiki: a wiki with git and users: alice in the group dev, bob, and
+// importOpWiki: a wiki with git and users: alice in the group dev, bob, and
 // vera a viewer; its home page committed.
-func importWiki(t *testing.T) *Wiki {
+func importOpWiki(t *testing.T) *Wiki {
 	t.Helper()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
@@ -67,7 +67,7 @@ func dataFile(t *testing.T, wk *Wiki, rel string) (string, bool) {
 // Undo takes it all back (the line off the home, which keeps the text
 // kept first), and undoing that brings it all back.
 func TestImportOpIsOneCommitAndUndoesWhole(t *testing.T) {
-	wk := importWiki(t)
+	wk := importOpWiki(t)
 	if err := os.WriteFile(filepath.Join(wk.cfg.Data, "index.md"), []byte("# Home\n\nWelcome.\n\n- [[garden]]\n"), 0o666); err != nil {
 		t.Fatal(err) // an auto-save never committed
 	}
@@ -144,7 +144,7 @@ func TestImportOpIsOneCommitAndUndoesWhole(t *testing.T) {
 // commit, when it isn't there yet (so the import's undo never deletes a
 // home). Without files the message names only pages.
 func TestImportOpIntoAPlace(t *testing.T) {
-	wk := importWiki(t)
+	wk := importOpWiki(t)
 	plan := vaultPlan("private/alice/vault")
 	if _, err := wk.importOp(asUser("alice"), "private/alice/vault", plan, vaultFiles, "", ""); err != nil {
 		t.Fatal(err)
@@ -183,7 +183,7 @@ func TestImportOpIntoAPlace(t *testing.T) {
 // file (nor the uploads' folder made for them), no commit; files written
 // for pages that writePagesOp then refuses are removed again.
 func TestImportOpIsRefusedWhole(t *testing.T) {
-	wk := importWiki(t)
+	wk := importOpWiki(t)
 	commitPage(t, wk, "taken/a.md", "bob", "Update taken/a")
 	writePageSaying(t, wk, "_assets/pic.png", "an upload of bob's")
 	if err := wk.gitCommit("bob", "Upload pic.png", filepath.Join(wk.cfg.Data, "_assets", "pic.png")); err != nil {
@@ -274,7 +274,7 @@ func TestImportOpIsRefusedWhole(t *testing.T) {
 // and not given twice in one import, numbered otherwise; the link to it
 // the place's, percent-encoded; a page's part as a slug takes it.
 func TestImportOptions(t *testing.T) {
-	wk := importWiki(t)
+	wk := importOpWiki(t)
 	writePageSaying(t, wk, "private/alice/_assets/pic.png", "there")
 	if _, err := wk.importOptions(asUser("alice"), "index"); err != nil {
 		t.Errorf("a folder of the page index's name: %v", err) // a page, not a folder
