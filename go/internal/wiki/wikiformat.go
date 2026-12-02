@@ -21,7 +21,15 @@ import (
 // writes the new number in that step's own commit (writeWikiFormat): so a
 // revert of the commit takes back both, and a Zonewiki that knows only an
 // older format refuses the wiki instead of misreading it (checkWikiFormat).
-const WikiFormat = 1
+// Format 1 is the first; 2 (spacesFormat): with users, a user's and a
+// group's pages are in spaces/, not in private/ and groups/ (spacesmove.go).
+const WikiFormat = spacesFormat
+
+// firstFormat: the format a wiki without users is noted as when it is new
+// (noteWikiFormat): no step has anything to do in it, and an older Zonewiki
+// reads it as this one does; the start that finds its first users takes it
+// on from there (MoveToSpaces).
+const firstFormat = 1
 
 // FormatFileName: the file at the wiki's root that says which format its
 // files are in. It is in git, beside the files it speaks for: a revert, a
@@ -83,12 +91,19 @@ func (wk *Wiki) writeWikiFormat(n int) (string, error) {
 }
 
 // noteWikiFormat: a wiki without .zone-format (from 0: a new one) says this
-// Zonewiki's format from then on, in a commit of its own.
+// Zonewiki's format from then on, in a commit of its own; one without users
+// the first format (firstFormat), as a wiki with users has its folders in
+// spaces/ only once a start has moved them there (MoveToSpaces, which
+// notes a new wiki with users itself).
 func (wk *Wiki) noteWikiFormat(from int) {
 	if from != 0 {
 		return
 	}
-	path, err := wk.writeWikiFormat(WikiFormat)
+	n := WikiFormat
+	if wk.Settings().Users == nil {
+		n = firstFormat
+	}
+	path, err := wk.writeWikiFormat(n)
 	if err != nil {
 		Logf("%s couldn't be written (the next start tries again): %v", FormatFileName, err)
 		return

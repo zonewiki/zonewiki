@@ -18,7 +18,7 @@ Three rules; the rest of this file is how they are kept.
    `spaces/~<you>/` holds your private pages, your uploads (`_assets/`) and your private tasks (`_tasks/`): no one else sees it in Zonewiki, in search, in history, or through their assistant.
    `spaces/<group>/` holds a group's pages and their uploads: its members see and change them, and to anyone else they are not there (Group pages, below).
    Everything outside `spaces/` is shared, and every user may change it, but a viewer, who changes nothing (Roles, below).
-   `private/` and `groups/` at the wiki's top are no one's: what lies there no one sees.
+   `private/` and `groups/` at the wiki's top are no one's: what lies there no one sees (an earlier Zonewiki kept a user's and a group's pages there: the first start of this one moves them into `spaces/`, The move into spaces/ in `docs/spec/deployment.md`).
    What the history holds there, from before `spaces/`, is read by who is in the place it became (History from before spaces/, below).
    (Hidden inside Zonewiki, not encrypted: whoever has the wiki's folder or git repository has it all.)
 2. **Where something is kept is who sees it.**
@@ -300,6 +300,8 @@ With `run.sh` they are `./run.sh user …`, `./run.sh group …` and `./run.sh c
 | `config unset KEY` | Back to its default; `password`: no login (a running Zonewiki takes it only at a restart), `mcp-token`, `mcp-read-token`: that token ends (`/mcp` off when none is left) |
 | `config passwd` | Without users: the wiki's password, asked twice |
 | `config token [--read]` | Without users: the wiki's MCP token, shown once; `--read`: its token that only reads |
+
+One more command reads the wiki and changes nothing: `zonewiki upgrade --dry-run` says what the next start does to bring a wiki an earlier Zonewiki kept to this one's format (its users' and groups' folders moved from `private/` and `groups/` into `spaces/`), and what would stop it (The move into spaces/ in `docs/spec/deployment.md`).
 
 ```bash
 ./run.sh user add alice                # asks for her password twice; the first user is an admin
@@ -1404,6 +1406,7 @@ A page's name holds `~` nowhere else: `mdtext.ToSlug` keeps it only as the first
 **No one's pages**: anything under `spaces/` outside a user's or a group's folder (a page in `spaces/` itself, `spaces/~alice.md` beside the folder, the folder of a user no longer there, `spaces/~` of no name) is seen by no one;
 Zonewiki logs each such entry of a user's folder when it starts (`StrayPrivate`), and the admin page's Users tab names them (Managing users, above), so the admin can move them.
 So is everything under `private/` and `groups/` at the wiki's top, the folders a user's and a group's pages were kept in before `spaces/`, and a page of the name `spaces`, `private` or `groups` at the top: Zonewiki names those folders in a line of its log when it starts (`ClosedFolders`).
+The first start of a wiki that kept its pages there moves them into `spaces/`, and names what it leaves (The move into spaces/ in `docs/spec/deployment.md`).
 
 **Opening another user's page** (view, editor, history, a version, a diff, the search preview) is a plain 404, the same as for a page that doesn't exist, for every slug in their folder (`refusePage`), so it doesn't tell what exists there.
 Sharing mode's "Hidden page" stays for pages `noshare` hides.

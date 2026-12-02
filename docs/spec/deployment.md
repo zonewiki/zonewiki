@@ -875,12 +875,14 @@ Zonewiki's own state, none of it in git (`.git/info/exclude` has `/.zone/*`, `Ex
 - `queries.jsonl` — the query log, only with `query-log = yes`
 - `tasks-checked` — the mark that a start has checked the task files, so later starts skip it while git says they haven't changed (Storage in `docs/spec/tasks.md`)
 - `imported` — a line `zonewiki import` leaves, with its date and version: the folder is a wiki that was moved here (Moving a wiki, below)
+- `spaces-move.json` — what a start that moves `private/` and `groups/` into `spaces/` does (the folders, the pages' new texts, the task files it re-pointed), from before the first folder moves until its commit is made, so a start stopped half-way goes on from there (The move into spaces/, below)
 
 ### The data format
 
-`.zone-format` at the wiki's root says which format the wiki's files are in: a number and a newline (`1`).
-Zonewiki writes it at a wiki's first start, in a commit of its own ("Note the format of the wiki's files").
-A wiki without it is taken for a new one: Zonewiki takes nothing over from an older Zonewiki's files (what Zonewiki wrote before the file is no longer converted), and writes the file.
+`.zone-format` at the wiki's root says which format the wiki's files are in: a number and a newline (`2`).
+Zonewiki writes it at a wiki's first start, in a commit of its own ("Note the format of the wiki's files"): its own format (2) for a wiki with users, the first (1) for one without, in which no step has anything to do.
+A wiki without it is taken for a new one: Zonewiki takes nothing over from an older Zonewiki's files (what Zonewiki wrote before the file is no longer converted), and writes the file;
+with users it moves the users' and groups' folders into `spaces/` first, as for format 1 (The move into spaces/, below).
 
 | The file says | Zonewiki |
 |---------------|------|
@@ -890,7 +892,10 @@ A wiki without it is taken for a new one: Zonewiki takes nothing over from an ol
 | A newer format | Doesn't start: "the wiki's files are in format 2 (.zone-format), which a newer Zonewiki wrote" |
 | Anything but a number | Doesn't start, and says how to mend it |
 
-Format 1 is the first, so there are no steps yet: the row for an older format is for when a change raises the number.
+| Format | Says |
+|--------|------|
+| 1 | The first. A wiki without users stays in it, whichever Zonewiki runs it |
+| 2 | With users, a user's pages are in `spaces/~<user>/` and a group's in `spaces/<group>/`, not in `private/` and `groups/`; the step from 1 moves them (The move into spaces/, below) |
 
 **Why it is refused**: a newer Zonewiki changed files in ways this one would misread and then write over (an image rolled back after an upgrade).
 Start the newer Zonewiki again, or go back: revert, newest first, the commits that raised the number (`git log -- .zone-format`), and with them the steps they wrote.
@@ -901,13 +906,82 @@ a number in `.zone/` would still say the newer format, so the older Zonewiki wou
 A backup or a copy of the folder has the file either way, and a clone of the remote has it too.
 No route or tool reads or writes it (`SafePath` takes only a page's `.md`).
 
-**How it works** (`go/internal/wiki/wikiformat.go`): `checkWikiFormat` reads the file before anything at start writes, and `noteWikiFormat` writes the number into a wiki that has none, after the task files are set up (`SetUpTasks`).
+**How it works** (`go/internal/wiki/wikiformat.go`): `checkWikiFormat` reads the file before anything at start writes, and `noteWikiFormat` writes the number into a wiki that has none (without users `firstFormat`), after the task files are set up (`SetUpTasks`).
 A change to what Zonewiki keeps in git that an older Zonewiki would misread raises `WikiFormat`, with a step at start that takes a wiki of the format before over and writes the new number into the same commit (`writeWikiFormat`).
 Readers stay lenient all the same: the number says which steps Zonewiki ran, not that every file is as Zonewiki wrote it (a file edited by hand or pulled from elsewhere is read as before).
-The settings file and the rest of `.zone/` aren't covered: they are no wiki data (What is in .zone/, above).
+The settings file and the rest of `.zone/` aren't covered: they are no wiki data (What is in .zone/, above), though a step follows in them what names a path it moves.
 
-What holds users' words or secrets is written readable by Zonewiki's user alone (0600), whatever the umask: `config`, `secret_key`, `signed-out`, `links`, `grants`, `seen/`, `watch/`, `digest.json`, `usage/users.json`, `unsaved-files.json`, `drafts/`, the index files (the groups' in `index/spaces/` among them, with their pages' words), `index/tasks/` (private tasks' titles among them), `embeddings.json` (every page's slug) and `queries.jsonl` (every user's queries and what they found) (`atomicfile.WriteOwnerOnly`; a file from before is made so at its next write).
+What holds users' words or secrets is written readable by Zonewiki's user alone (0600), whatever the umask: `config`, `secret_key`, `spaces-move.json`, `signed-out`, `links`, `grants`, `seen/`, `watch/`, `digest.json`, `usage/users.json`, `unsaved-files.json`, `drafts/`, the index files (the groups' in `index/spaces/` among them, with their pages' words), `index/tasks/` (private tasks' titles among them), `embeddings.json` (every page's slug) and `queries.jsonl` (every user's queries and what they found) (`atomicfile.WriteOwnerOnly`; a file from before is made so at its next write).
 The pages themselves, in the wiki, keep the umask's mode, as a file made in an editor does.
+
+### The move into spaces/
+
+Before format 2 a user's private pages were kept in `private/<user>/` and a group's in `groups/<group>/`; now they are in `spaces/~<user>/` and `spaces/<group>/` (Private pages and Group pages in `docs/spec/users.md`), and with users `private/` and `groups/` are no one's.
+The first start of this Zonewiki on a wiki with users in an older format (or without `.zone-format`) moves them, in one commit by Zonewiki ("Move the users' and the groups' folders into spaces/") that writes format 2 into `.zone-format`:
+
+| Before | After |
+|--------|-------|
+| `private/<user>/` with all that is in it: pages, `_assets/`, `_tasks/`, notes, guides, files not committed yet | `spaces/~<user>/` |
+| `groups/<group>/` with all that is in it | `spaces/<group>/` |
+| A link to a page there, on every page (another user's private ones too) and in the tasks' titles and notes | re-pointed, as a rename re-points it |
+| A link to an upload there, `/private/<user>/_assets/<file>`, `/groups/<group>/_assets/<file>`, on the pages and in the tasks | `/spaces/~<user>/_assets/<file>`, `/spaces/<group>/_assets/<file>` |
+| What `.zone/` keeps by a page's path: each user's watches, what they saw of them and the pages that mention them (`watch/`), a text left in a conflict (`drafts/`), a folder `noshare` names | under the new path |
+| The groups' search index files in `.zone/index/groups/`, the saved docs of a closed tasks' archive that moved | removed: they are made again under the new paths |
+
+To see beforehand what the start will do, run `zonewiki upgrade --dry-run` on the host (with the container: `docker compose run --rm --no-deps zonewiki /app/zonewiki upgrade --dry-run`).
+It names each folder that moves and whose it is then, the pages whose links change, what is committed first, what stays where it is, and what would stop the start, in the start's own words; it changes nothing, and exits with 1 when the start would stop.
+There is no `zonewiki upgrade` without `--dry-run` (it shows the usage): the start makes the change, as the one process on the wiki.
+
+What a user has uncommitted in their folder (an auto-save, a file edited on disk) is committed first, in their name ("Save 2 files in private/alice"), as Zonewiki commits another's text before a write;
+what is uncommitted in a group's folder or a removed user's goes into the move's commit, as Zonewiki's.
+
+#### What moves and what stays
+
+- `private/<name>/` moves to `spaces/~<name>/` whether or not a user has the name: a removed user's folder is seen by no one there, as before, and a user added again under the name has it again.
+- `groups/<name>/` moves to `spaces/<name>/` whether or not the settings name the group: a group's folder is the group's, whoever is in it (nobody, too).
+- What can be no place stays where it is, seen by no one, and the dry run and the log name it: a file directly in `private/` or `groups/`, a folder no user or group can be named as (`groups/Bad_Name/`).
+  So does what lies there afterwards, which the start's warnings name (`ClosedFolders`).
+- The old addresses lead nowhere: no route redirects `/private/<user>/_assets/…` or `/page/private/…`.
+
+#### What stops the start
+
+The start doesn't move anything, Zonewiki doesn't start, and its message says what to rename (the dry run says the same):
+
+| Found | Do |
+|-------|----|
+| A folder `spaces/` of the wiki's own, not empty | Rename it (`git mv spaces spaces-old`, or in the browser before users are added) |
+| A page `spaces.md`, `private.md` or `groups.md` at the top, which with users would be seen by no one | Rename the page |
+| A name in another case than Zonewiki spells it: `Private/`, `private/Alice/` | Rename it to lowercase |
+| A group named `private`, `everyone`, `main` or `admins`, or a folder `groups/` of such a name | Rename the group (Groups) or the folder |
+| `spaces/~alice/` there as well as `private/alice/` | Put what is in one into the other by hand |
+
+#### A wiki without users
+
+Without users nothing moves, and a new wiki is noted as format 1.
+When it gets its first user, its folders move then:
+
+- at the next start, as above (a folder `spaces/` the wiki has of its own stops it);
+- when the user comes with a change of the settings file while Zonewiki runs (`zonewiki user add`, the first-run page), Zonewiki looks before the change is in effect: with nothing to move and nothing that stops it, it notes format 2 at once, in a commit of its own;
+  else it says in the log that the next start moves `private/` and `groups/` (or that it won't start, and why), and until then what is in them is seen by no one, as all of `private/` and `groups/` is with users.
+
+A new wiki made with users from the start is noted as format 2: there is nothing to move.
+A wiki that was moved and then runs without users stays in format 2, and when users come again `spaces/` is theirs as it is.
+
+#### An import and a stopped start
+
+`zonewiki import` takes an archive of an older format as it is; the first start of the imported wiki moves it (Moving a wiki, below).
+
+Before the first folder moves, the start writes what it does into `.zone/spaces-move.json` (the folders, and the pages' new texts), and a start that finds the file goes on from where the last one stopped, to the same one commit.
+If the commit fails (a stale `.git/index.lock`, a full disk), the folders stay moved, `.zone-format` keeps the old number, and Zonewiki doesn't start and says so; the next start commits.
+A folder or a page that can't be written stops the start the same way.
+A file that can't be read stops it before anything is changed.
+
+#### How the move works
+
+`MoveToSpaces` in `go/internal/wiki/spacesmove.go`, called by `MakeReady` once git is set up and before anything writes in `spaces/` (the start's warnings come after it).
+It works out the folders (`planSpacesMove`, or the journal's), the pages' new texts with a rename's own function (`RebaseLinks`: a link to a page that moves, and a moved page's own relative links from where it will be; a wikilink a reader of the page doesn't see the target of keeps its words, as a rename's does) and the upload links (`FormerUploadRE` in `go/internal/wiki/place.go`, the one file that spells the old folders), then renames each folder whole, writes the pages, re-points the tasks as a rename does (`RenamePageRefs`, `rewriteLinksSeenBy`: the titles and notes of the tasks the task store reads, those of the users and groups the settings name), follows `.zone/`, and commits.
+Code is left alone, as a rename leaves it; so are a task's comments, a link with a host (`https://wiki.example.org/private/…`) and a relative link from outside to an upload there.
+A change of the settings that brings the first users asks `usersCame` (from `ReloadSettings`), and `zonewiki upgrade --dry-run` asks `SpacesMoveDryRun` (`upgradeMain` in `go/main.go`).
 
 ### A git remote
 
@@ -1030,7 +1104,7 @@ A folder that holds anything is refused, the fresh wiki a first start made inclu
 Empty the folder, or point `ZONE_DATA` at a new one.
 
 The import says what came: how many pages, the format, the users, and the settings it left in the file.
-Then start Zonewiki: it brings a wiki of an older format up to date as it does at any start (The data format, above), and makes the folder's `_assets/`, the session key and the indexes.
+Then start Zonewiki: it brings a wiki of an older format up to date as it does at any start (The data format, above: an earlier Zonewiki's archive of a wiki with users has its users' and groups' folders moved into `spaces/`, The move into spaces/), and makes the folder's `_assets/`, the session key and the indexes.
 A wiki in a format newer than this Zonewiki knows is refused, with the newer Zonewiki as the way to go.
 
 Nothing is committed by an import: the history is the archive's, to the commit.

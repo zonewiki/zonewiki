@@ -778,6 +778,7 @@ func (wk *Wiki) SettingsError() string {
 // and the log says why (settingsFailed).
 func (wk *Wiki) ReloadSettings() {
 	if s := wk.takeSettings(); s != nil {
+		wk.usersCame(wk.LatestSettings(), s) // the first users: spacesmove.go
 		wk.betweenRequests(s)
 	}
 }

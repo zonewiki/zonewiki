@@ -43,9 +43,10 @@ func TestWikiFormatRead(t *testing.T) {
 }
 
 // A start of a wiki without .zone-format (a new one) writes the file, in a
-// commit of its own, and takes nothing over: a page's list= and pin= of
-// before lists were places, its view=focus and a registry's version stay as
-// written. A start that finds the file changes nothing.
+// commit of its own (without users the first format: TestMoveToSpacesFormats),
+// and takes nothing over: a page's list= and pin= of before lists were
+// places, its view=focus and a registry's version stay as written. A start
+// that finds the file changes nothing.
 func TestWikiFormatNoted(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
@@ -68,7 +69,7 @@ func TestWikiFormatNoted(t *testing.T) {
 		wk.noteWikiFormat(format)
 	}
 	start()
-	if got := fileText(t, wk.formatPath()); got != strconv.Itoa(WikiFormat)+"\n" {
+	if got := fileText(t, wk.formatPath()); got != strconv.Itoa(firstFormat)+"\n" { // no users: the first format
 		t.Errorf(".zone-format says %q", got)
 	}
 	if got := strings.TrimSpace(wk.RunGit("log", "--format=%s", "--", FormatFileName).Stdout); got != "Note the format of the wiki's files" {

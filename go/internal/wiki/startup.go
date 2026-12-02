@@ -59,8 +59,9 @@ func (wk *Wiki) StartFromSettings(s *Settings) int {
 }
 
 // MakeReady: the wiki made ready to serve: the session key, git, the
-// users' folders, the excludes, the home page, what an earlier run left
-// (drafts, imports), the task files, the format note and the packing.
+// users' folders, the excludes, the users' and groups' folders moved into
+// spaces/ (MoveToSpaces), the home page, what an earlier run left (drafts,
+// imports), the task files, the format note and the packing.
 func (wk *Wiki) MakeReady(format int) {
 	wk.SessionKey = SecretKey(wk.Cfg.Data)
 	if err := wk.GitSetup(); err != nil {
@@ -71,6 +72,12 @@ func (wk *Wiki) MakeReady(format int) {
 	}
 	ExcludeState(wk.Cfg.Data) // .zone/: the settings file, the secret key, the caches
 	NoDeltaForUploads(wk.Cfg.Data)
+	// private/ and groups/ into spaces/, before anything is written there
+	// (spacesmove.go); what stops it says what to rename.
+	format, err := wk.MoveToSpaces(format)
+	if err != nil {
+		Fatal(err)
+	}
 	wk.ensureHomePage()
 	wk.cleanLeftDrafts()
 	wk.clearImports() // what waited when Zonewiki stopped (imports.go)
