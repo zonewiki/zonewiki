@@ -6,7 +6,6 @@ import (
 	"go/parser"
 	"go/token"
 	"go/types"
-	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -52,13 +51,13 @@ import (
 // the request and writes the response.
 //
 // TestEveryFileHasALayer holds the table, layerFiles, to the files there
-// are; TestNoLayerNamesOneAbove counts, per file, the names that point up
-// and the names of net/http below the web layer, and holds the counts to
-// layerDebt. A name is told with go/types (readTypedSource): an identifier
+// are; TestNoLayerNamesOneAbove fails for any name that points up and any
+// name of net/http below the web layer, with no exceptions, and says each
+// where it is. A name is told with go/types (readTypedSource): an identifier
 // in a declaration of a file F that denotes a function, method, type,
 // variable, constant or field declared in a file G of the package, G's
 // layer above F's, is one reference; a method or field counts in the file
-// that declares it (Wiki.now in security.go, a field of Wiki in wiki.go).
+// that declares it (Wiki.now in clock.go, a field of Wiki in wiki.go).
 // One declaration naming one thing several times is one reference. Not
 // seen: what is reached without being named (a method called through an
 // interface, a value of a type above handed through), and a file go build
@@ -68,13 +67,6 @@ import (
 // TestTheTypesAgreeWithTheLayers holds the types to the table: what the
 // web layer has of the wiki it has through its own type, server, so Go
 // refuses an operation's call to a handler before any guard runs.
-//
-// layerDebt is today's exceptions, as the other guards' lists: a count
-// that rises fails, and so does one that falls without its entry
-// following it, so the table only gets shorter.
-// ZONE_GUARD_LIST=1 go test -run TestNoLayerNamesOneAbove -v . prints
-// the counts as the table's lines and every reference, one per line, as
-// "file.go declaration -> name (other.go)".
 
 // layerFiles: the layers from the bottom, each with its files. Every file of
 // the package but its tests is in one, also those of another system.
@@ -351,11 +343,6 @@ type layerOfFiles struct {
 // net/http below the web layer.
 type layerCount struct{ up, http int }
 
-// layerDebt: the files that name a layer above their own or net/http below
-// the web layer today, each with how many, as TestNoLayerNamesOneAbove
-// counts them. A file that names neither has no entry.
-var layerDebt = map[string]layerCount{}
-
 // TestEveryFileHasALayer: every file of the package but its tests is in
 // layerFiles once, and every file there is one of the package's.
 func TestEveryFileHasALayer(t *testing.T) {
@@ -426,9 +413,9 @@ func TestTheTypesAgreeWithTheLayers(t *testing.T) {
 	}
 }
 
-// TestNoLayerNamesOneAbove: what each file names of a layer above its own,
-// and of net/http below the web layer, is what layerDebt says, no more and
-// no less.
+// TestNoLayerNamesOneAbove: no file names anything of a layer above its
+// own, nor of net/http below the web layer. Each file that does fails
+// once for each of the two, with every reference it makes.
 func TestNoLayerNamesOneAbove(t *testing.T) {
 	s, _ := readTypedSource(t)
 	refs := layerRefs(s)
@@ -442,46 +429,20 @@ func TestNoLayerNamesOneAbove(t *testing.T) {
 		}
 		found[r.file] = c
 	}
-	if os.Getenv("ZONE_GUARD_LIST") != "" {
-		t.Log("\n" + listed(found, func(name string) string { return fmt.Sprintf("%q: {%d, %d},", name, found[name].up, found[name].http) }))
-		if testing.Verbose() {
-			lines := make([]string, len(refs))
-			for i, r := range refs {
-				lines[i] = r.String()
-			}
-			t.Log("\n" + strings.Join(lines, "\n"))
-		}
-	}
 	layer := fileLayers()
-	names := sortedKeys(found)
-	for name := range layerDebt {
-		if _, ok := found[name]; !ok {
-			names = append(names, name)
-		}
-	}
-	slices.Sort(names)
-	for _, name := range names {
-		has, listed := found[name], layerDebt[name]
-		at := layer[name]
-		if has.up > listed.up {
-			t.Errorf("%s (%s layer): %s to a layer above, where layerDebt has %d; what is new is among these:\n%s\n"+
+	for _, name := range sortedKeys(found) {
+		has, at := found[name], layer[name]
+		if has.up > 0 {
+			t.Errorf("%s (%s layer): %s to a layer above:\n%s\n"+
 				"A file of the %s layer names only what is declared in %s. Put the declaration that names it in a file of a layer that may name it, "+
 				"or move what it names down to a file of the %s layer or one below.",
-				name, at.name, howMany(has.up, "reference", "references"), listed.up, refLines(refs, name, false), at.name, at.may, at.name)
+				name, at.name, howMany(has.up, "reference", "references"), refLines(refs, name, false), at.name, at.may, at.name)
 		}
-		if has.http > listed.http {
-			t.Errorf("%s (%s layer): %s of net/http, where layerDebt has %d; what is new is among these:\n%s\n"+
+		if has.http > 0 {
+			t.Errorf("%s (%s layer): %s of net/http:\n%s\n"+
 				"Below the web layer nothing names net/http: an operation is handed what it needs of a request (who asks, the form's values), "+
 				"and the handler, in a web file, reads the request and writes the response. Put the declaration that needs it in a web file.",
-				name, at.name, howMany(has.http, "name", "names"), listed.http, refLines(refs, name, true))
-		}
-		if _, ok := layerDebt[name]; ok && listed == (layerCount{}) {
-			t.Errorf("%s: listed in layerDebt with 0 and 0: a file that names nothing above its layer has no entry; take its line out.", name)
-		}
-		if has != listed && has.up <= listed.up && has.http <= listed.http {
-			t.Errorf("%s: %s to a layer above and %s of net/http, where layerDebt has %d and %d. "+
-				"The table only gets shorter: lower the numbers to what the file has now, or take its line out when both are 0.",
-				name, howMany(has.up, "reference", "references"), howMany(has.http, "name", "names"), listed.up, listed.http)
+				name, at.name, howMany(has.http, "name", "names"), refLines(refs, name, true))
 		}
 	}
 }
