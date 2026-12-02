@@ -1,0 +1,68 @@
+// The MCP tool watch_page (Watching pages in docs/spec/navigation.md): a
+// page or a folder watched, or no longer, on the watches watch.go keeps,
+// and a task list followed (listfollow.go).
+package main
+
+import (
+	"strconv"
+	"strings"
+)
+
+// followListTool: watch_page with '#name': the user follows the task list
+// (followListOp), or no longer.
+func (wk *Wiki) followListTool(user asker, ref string, on bool) (string, error) {
+	l, err := wk.followListOp(user, cleanList(ref), on)
+	if err != nil {
+		return "", toolErr(err.Error() + ". search_tasks lists the lists by their names.")
+	}
+	if !on {
+		return "The user no longer follows the task list #" + l.Name + ".", nil
+	}
+	return "The user follows the task list #" + l.Name + " now: what someone else does on any task in it, and a task someone adds to it, is news to them (search_tasks with updated).", nil
+}
+
+// noWatchMsg: what a tool answers where nobody can watch.
+const noWatchMsg = "This wiki has no users, so there is nobody else whose change would be news: nothing is watched here."
+
+// watchPageTool: the MCP tool watch_page: the user watches a page, or a
+// folder (with a slash after it), or with watch false no longer. A tool
+// that writes, though nothing of the wiki: a connection that only reads
+// doesn't change what its user watches either.
+func (wk *Wiki) watchPageTool(args jsonObj, base string, user asker) (string, error) {
+	if !wk.mayWatch(user) {
+		return "", toolErr(noWatchMsg)
+	}
+	raw, err := strArg(args, "slug", true)
+	if err != nil {
+		return "", err
+	}
+	on := true
+	if !args.Null("watch") {
+		if on, err = boolArg(args, "watch"); err != nil {
+			return "", err
+		}
+	}
+	raw = strings.TrimSpace(raw)
+	if list, isList := strings.CutPrefix(raw, "#"); isList {
+		return wk.followListTool(user, list, on)
+	}
+	key := ""
+	if strings.HasSuffix(raw, "/") {
+		key = wk.watchKey(user, "", raw)
+	} else if slug := wk.mcpPageSlug(raw, user); slug != "" {
+		key = wk.watchKey(user, slug, "")
+	}
+	if key == "" {
+		return "", toolErr("No page " + strconv.Quote(raw) + ". Use list_pages to find its slug; a folder takes a slash after it ('projects/').")
+	}
+	wk.setWatch(user, key, on)
+	what := "the page " + key
+	if strings.HasSuffix(key, "/") {
+		what = "the folder " + key + " (every page in it, those made later too)"
+	}
+	if !on {
+		return "The user no longer watches " + what + ".", nil
+	}
+	return "The user watches " + what + " now: a change someone else makes there is news to them, in " + base + watchedHref +
+		" and in history with watched.", nil
+}

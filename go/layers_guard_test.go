@@ -155,6 +155,7 @@ var layerFiles = []layerOfFiles{
 		"mcpreplace.go",
 		"mcptasks.go",
 		"mcptools.go",
+		"mcpwatch.go",
 		"mcpwrite.go",
 	}},
 	{"web", []string{
@@ -184,6 +185,7 @@ var layerFiles = []layerOfFiles{
 		"updates.go",
 		"usageweb.go",
 		"views.go",
+		"watchweb.go",
 	}},
 	{"main", []string{
 		"commands.go",
@@ -241,7 +243,6 @@ var layerDebt = map[string]layerCount{
 	"tasklogic.go":      {1, 4},
 	"tell.go":           {5, 9},
 	"uploads.go":        {19, 35},
-	"watch.go":          {7, 13},
 	"wiki.go":           {10, 0},
 }
 

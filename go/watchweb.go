@@ -1,0 +1,50 @@
+// Watching pages in the browser (Watching pages in docs/spec/navigation.md):
+// POST /watch, which watches a page or a folder or no longer, and POST
+// /watch/read, which reads every watched page's news, on the watches
+// watch.go keeps.
+package main
+
+import (
+	"net/http"
+	"strings"
+)
+
+// watchRoute: POST /watch: the page (page) or folder (folder) is watched
+// by who asks, or with on=0 no longer; back to where it was asked (back).
+func (wk *Wiki) watchRoute(w http.ResponseWriter, r *http.Request) {
+	user := userOf(r)
+	if !wk.mayWatch(user) {
+		http.NotFound(w, r)
+		return
+	}
+	key := wk.watchKey(user, r.PostFormValue("page"), r.PostFormValue("folder"))
+	if key == "" {
+		http.NotFound(w, r)
+		return
+	}
+	wk.setWatch(user, key, r.PostFormValue("on") != "0")
+	http.Redirect(w, r, watchBack(r, key), http.StatusSeeOther)
+}
+
+// watchBack: where a watch's form goes back to: the address it names, in
+// Zonewiki; else the page, or the watched changes.
+func watchBack(r *http.Request, key string) string {
+	if back := r.PostFormValue("back"); isLocalPath(back) {
+		return back
+	}
+	if key != "" && !strings.HasSuffix(key, "/") {
+		return pathURL("page", key)
+	}
+	return watchedHref
+}
+
+// watchReadRoute: POST /watch/read: every watched page's news is read.
+func (wk *Wiki) watchReadRoute(w http.ResponseWriter, r *http.Request) {
+	rq := newReq(r)
+	if !wk.mayWatch(rq.user) {
+		http.NotFound(w, r)
+		return
+	}
+	wk.readWatched(rq)
+	http.Redirect(w, r, watchBack(r, ""), http.StatusSeeOther)
+}

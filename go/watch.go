@@ -9,7 +9,6 @@ package main
 import (
 	"encoding/json"
 	"maps"
-	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -749,48 +748,8 @@ func (wk *Wiki) watchesFolder(user asker, folder string) bool {
 	return folder != "" && wk.safePath(folder+"/page") != "" && (!user.Narrowed() || wk.canSee(user, folder+"/page"))
 }
 
-// watchRoute: POST /watch: the page (page) or folder (folder) is watched
-// by who asks, or with on=0 no longer; back to where it was asked (back).
-func (wk *Wiki) watchRoute(w http.ResponseWriter, r *http.Request) {
-	user := userOf(r)
-	if !wk.mayWatch(user) {
-		http.NotFound(w, r)
-		return
-	}
-	key := wk.watchKey(user, r.PostFormValue("page"), r.PostFormValue("folder"))
-	if key == "" {
-		http.NotFound(w, r)
-		return
-	}
-	wk.setWatch(user, key, r.PostFormValue("on") != "0")
-	http.Redirect(w, r, watchBack(r, key), http.StatusSeeOther)
-}
-
-// watchBack: where a watch's form goes back to: the address it names, in
-// Zonewiki; else the page, or the watched changes.
-func watchBack(r *http.Request, key string) string {
-	if back := r.PostFormValue("back"); isLocalPath(back) {
-		return back
-	}
-	if key != "" && !strings.HasSuffix(key, "/") {
-		return pathURL("page", key)
-	}
-	return watchedHref
-}
-
 // watchedHref: Changes with only what the user watches.
 const watchedHref = "/changes?watched=1"
-
-// watchReadRoute: POST /watch/read: every watched page's news is read.
-func (wk *Wiki) watchReadRoute(w http.ResponseWriter, r *http.Request) {
-	rq := newReq(r)
-	if !wk.mayWatch(rq.user) {
-		http.NotFound(w, r)
-		return
-	}
-	wk.readWatched(rq)
-	http.Redirect(w, r, watchBack(r, ""), http.StatusSeeOther)
-}
 
 // watchedItem: something the user watches, as Changes lists it: Key the
 // watch, Label what it is called, Href where it is.
@@ -815,63 +774,4 @@ func (wk *Wiki) watchedItems(user asker) []watchedItem {
 	}
 	sort.Slice(items, func(i, j int) bool { return items[i].Label < items[j].Label })
 	return items
-}
-
-// followListTool: watch_page with '#name': the user follows the task list
-// (followListOp), or no longer.
-func (wk *Wiki) followListTool(user asker, ref string, on bool) (string, error) {
-	l, err := wk.followListOp(user, cleanList(ref), on)
-	if err != nil {
-		return "", toolErr(err.Error() + ". search_tasks lists the lists by their names.")
-	}
-	if !on {
-		return "The user no longer follows the task list #" + l.Name + ".", nil
-	}
-	return "The user follows the task list #" + l.Name + " now: what someone else does on any task in it, and a task someone adds to it, is news to them (search_tasks with updated).", nil
-}
-
-// noWatchMsg: what a tool answers where nobody can watch.
-const noWatchMsg = "This wiki has no users, so there is nobody else whose change would be news: nothing is watched here."
-
-// watchPageTool: the MCP tool watch_page: the user watches a page, or a
-// folder (with a slash after it), or with watch false no longer. A tool
-// that writes, though nothing of the wiki: a connection that only reads
-// doesn't change what its user watches either.
-func (wk *Wiki) watchPageTool(args jsonObj, base string, user asker) (string, error) {
-	if !wk.mayWatch(user) {
-		return "", toolErr(noWatchMsg)
-	}
-	raw, err := strArg(args, "slug", true)
-	if err != nil {
-		return "", err
-	}
-	on := true
-	if !args.Null("watch") {
-		if on, err = boolArg(args, "watch"); err != nil {
-			return "", err
-		}
-	}
-	raw = strings.TrimSpace(raw)
-	if list, isList := strings.CutPrefix(raw, "#"); isList {
-		return wk.followListTool(user, list, on)
-	}
-	key := ""
-	if strings.HasSuffix(raw, "/") {
-		key = wk.watchKey(user, "", raw)
-	} else if slug := wk.mcpPageSlug(raw, user); slug != "" {
-		key = wk.watchKey(user, slug, "")
-	}
-	if key == "" {
-		return "", toolErr("No page " + strconv.Quote(raw) + ". Use list_pages to find its slug; a folder takes a slash after it ('projects/').")
-	}
-	wk.setWatch(user, key, on)
-	what := "the page " + key
-	if strings.HasSuffix(key, "/") {
-		what = "the folder " + key + " (every page in it, those made later too)"
-	}
-	if !on {
-		return "The user no longer watches " + what + ".", nil
-	}
-	return "The user watches " + what + " now: a change someone else makes there is news to them, in " + base + watchedHref +
-		" and in history with watched.", nil
 }

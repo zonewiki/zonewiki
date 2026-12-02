@@ -112,7 +112,9 @@ What each file and folder of the repository is for.
 │   ├── changesweb.go       # Changes (/changes): the commits by day, the filters, Show more, and the route that undoes (POST /changes/undo)
 │   ├── lastchange.go       # Who changed each page last (its last commit's author, whether an assistant and which, when, the commit), kept in memory from one scan of the history and the commits since, for search results and for what is news on a watched page
 │   ├── listfollow.go       # Following a task list: who follows which (in the watch files), since when, the index, Follow list, a task unfollowed alone
-│   ├── watch.go            # Watching pages: what each user watches and has seen of it (.zone/watch/<user>.json), what is news, the count, POST /watch and /watch/read, the MCP tool watch_page
+│   ├── watch.go            # Watching pages: what each user watches and has seen of it (.zone/watch/<user>.json), what is news, the count, what a watch names (watchKey)
+│   ├── watchweb.go         # Watching pages in the browser: POST /watch and /watch/read, and where they go back to
+│   ├── mcpwatch.go         # The MCP tool watch_page: a page or folder watched, or a task list followed (followListTool)
 │   ├── quicknotes.go       # Notes: create, Move to wiki, Append to page (the routes and MCP share it)
 │   ├── merge.go            # Several editors on one page: drafts' authors, the bases, the three-way merge, texts left in conflict
 │   ├── tasks.go            # Task writes (create, change, comment, tag, move in the manual order, delete; the tasks an undo from Changes puts back), as functions the routes and the MCP tools share
