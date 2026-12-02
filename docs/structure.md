@@ -38,7 +38,7 @@ What each file and folder of the repository is for.
 ├── .github/codeql/            # What CodeQL scans (codeql-config.yml: not tests/) and Zonewiki's own checks told to it (extensions/zone-go/models.yml)
 ├── .forgejo/issue_template/   # Issue templates: bug.md, feature.md
 ├── .github/ISSUE_TEMPLATE/    # The same two for GitHub, and config.yml (a security problem goes to a private report)
-├── go/                     # The server: package main, a file per area; pure code without Zonewiki's state in go/internal/
+├── go/                     # The server: package main, a file per area; pure code without Zonewiki's state in go/internal/. Each file is in a layer, from the bottom: render (markdown to HTML, sections, checkboxes), search (the indexes, the ranking, the semantic index), wiki (the operations: pages, tasks, lists, notes, places and access, history, settings, users, mail), mcp (the assistants' tools), web (routes, handlers, views, login, sessions, OAuth, the browser's files, the HTTP door of /mcp), main (flags, start-up, the commands); a file names nothing a layer above its own declares, nor net/http below web (go/layers_guard_test.go: the table of files, and what each still names above it)
 │   ├── go.mod, go.sum      # Go modules, exact versions (goldmark, x/text), and zonefiles from ../
 │   ├── server.go           # main: flags, start-up, the routes' mux, the request checks around them; zonewiki eval, zonewiki health, zonewiki manual, zonewiki licenses, zonewiki user, zonewiki group, zonewiki config, zonewiki export, zonewiki import
 │   ├── login.go            # The login gate's routes: /login, /logout

@@ -1,0 +1,522 @@
+package main
+
+import (
+	"fmt"
+	"go/ast"
+	"go/types"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// The package's files are in layers, each file in one, and a declaration
+// names only what its own layer and the layers below it declare, never one
+// above: an operation doesn't call a handler, the markdown renderer doesn't
+// reach into the wiki, a tool doesn't build a page's view. So what a layer
+// holds can be read, tested and changed without the layers above it, as
+// if each were a package that imports only those below. From the bottom:
+//
+//   - render: markdown to HTML, math, element ids, a page's headings,
+//     sections and checkboxes as the parser finds them. It names nothing
+//     of the package's other layers.
+//   - search: the index machinery, the ranking, the semantic index and
+//     its model. It names render.
+//   - wiki: the operations: pages, tasks, lists, notes, places and access,
+//     history, undo, refusals and their catalog, settings, users, mail,
+//     the files Zonewiki keeps beside the pages. It names search and
+//     render.
+//   - mcp: the assistants' tools and their table. It names wiki, search
+//     and render.
+//   - web: the routes and their handlers, the views and templates, login,
+//     sessions, OAuth, the browser's files, the HTTP door of the
+//     assistants (/mcp). It names every layer but main.
+//   - main: the flags, the start-up, the command-line commands. It names
+//     every layer.
+//
+// HTTP is the web layer's: below it nothing names net/http. An operation is
+// handed what it needs of a request (who asks, the form's values), and
+// says what it did or why it refused; the handler, in a web file, reads
+// the request and writes the response.
+//
+// TestEveryFileHasALayer holds the table, layerFiles, to the files there
+// are; TestNoLayerNamesOneAbove counts, per file, the names that point up
+// and the names of net/http below the web layer, and holds the counts to
+// layerDebt. A name is told with go/types (readTypedSource): an identifier
+// in a declaration of a file F that denotes a function, method, type,
+// variable, constant or field declared in a file G of the package, G's
+// layer above F's, is one reference; a method or field counts in the file
+// that declares it (Wiki.now in security.go, a field of Wiki in wiki.go).
+// One declaration naming one thing several times is one reference. Not
+// seen: what is reached without being named (a method called through an
+// interface, a value of a type above handed through), and a file go build
+// leaves out here (ctime_other.go): it is in the table, and read as the
+// files of its system are.
+//
+// layerDebt is today's exceptions, as the other guards' lists: a count
+// that rises fails, and so does one that falls without its entry
+// following it, so the table only gets shorter.
+// ZONE_GUARD_LIST=1 go test -run TestNoLayerNamesOneAbove -v . prints
+// the counts as the table's lines and every reference, one per line, as
+// "file.go declaration -> name (other.go)".
+
+// layerFiles: the layers from the bottom, each with its files. Every file of
+// the package but its tests is in one, also those of another system.
+var layerFiles = []layerOfFiles{
+	{"render", []string{
+		"checkboxes.go",
+		"elementids.go",
+		"markdown.go",
+		"math.go",
+		"sections.go",
+	}},
+	{"search", []string{
+		"embed.go",
+		"embed_model.go",
+		"embedtest.go",
+		"searchindex.go",
+		"searchrank.go",
+	}},
+	{"wiki", []string{
+		"access.go",
+		"changes.go",
+		"config.go",
+		"configfile.go",
+		"ctime_linux.go",
+		"ctime_other.go",
+		"digest.go",
+		"filelock_other.go",
+		"filelock_unix.go",
+		"files.go",
+		"gettingstarted.go",
+		"gitstore.go",
+		"grants.go",
+		"groups.go",
+		"imports.go",
+		"jsonalias.go",
+		"lastchange.go",
+		"links.go",
+		"listfollow.go",
+		"mail.go",
+		"manual.go",
+		"membership.go",
+		"mentions.go",
+		"merge.go",
+		"messages.go",
+		"messages_lists.go",
+		"messages_notes.go",
+		"messages_pages.go",
+		"messages_people.go",
+		"messages_tasks.go",
+		"notify.go",
+		"ownfolder_other.go",
+		"ownfolder_unix.go",
+		"pageops.go",
+		"pages.go",
+		"place.go",
+		"placefolders.go",
+		"placewords.go",
+		"private.go",
+		"quicknotes.go",
+		"refusal.go",
+		"retrieval.go",
+		"searchdocs.go",
+		"signout.go",
+		"signup.go",
+		"spool.go",
+		"storage.go",
+		"taskalias.go",
+		"taskby.go",
+		"tasklists.go",
+		"tasklogic.go",
+		"tasks.go",
+		"taskseen.go",
+		"tasksetup.go",
+		"tasksyntax.go",
+		"tell.go",
+		"uploads.go",
+		"usage.go",
+		"users.go",
+		"watch.go",
+		"wiki.go",
+		"wikiformat.go",
+	}},
+	{"mcp", []string{
+		"mcp.go",
+		"mcpargs.go",
+		"mcpfiles.go",
+		"mcpguides.go",
+		"mcpreplace.go",
+		"mcptasks.go",
+		"mcptools.go",
+		"mcpwrite.go",
+	}},
+	{"web", []string{
+		"admin.go",
+		"assistant.go",
+		"email.go",
+		"help.go",
+		"history.go",
+		"login.go",
+		"oauth.go",
+		"oauthlog.go",
+		"password.go",
+		"render.go",
+		"routes.go",
+		"security.go",
+		"server.go",
+		"setup.go",
+		"stalls.go",
+		"static.go",
+		"tasksapi.go",
+		"tasksembed.go",
+		"updates.go",
+		"views.go",
+	}},
+	{"main", []string{
+		"commands.go",
+		"eval.go",
+		"transfer.go",
+		"transferstate.go",
+	}},
+}
+
+// layerOfFiles: a layer by its name, and its files.
+type layerOfFiles struct {
+	layer string
+	files []string
+}
+
+// layerCount: a file's references that point up a layer, and its names of
+// net/http below the web layer.
+type layerCount struct{ up, http int }
+
+// layerDebt: the files that name a layer above their own or net/http below
+// the web layer today, each with how many, as TestNoLayerNamesOneAbove
+// counts them. A file that names neither has no entry.
+var layerDebt = map[string]layerCount{
+	"access.go":         {6, 0},
+	"admin.go":          {5, 0},
+	"assistant.go":      {1, 0},
+	"changes.go":        {20, 12},
+	"checkboxes.go":     {5, 0},
+	"config.go":         {3, 0},
+	"configfile.go":     {6, 0},
+	"digest.go":         {12, 0},
+	"embed.go":          {40, 11},
+	"embedtest.go":      {2, 0},
+	"files.go":          {4, 0},
+	"gettingstarted.go": {2, 6},
+	"gitstore.go":       {12, 0},
+	"grants.go":         {15, 0},
+	"groups.go":         {43, 51},
+	"imports.go":        {21, 31},
+	"lastchange.go":     {1, 0},
+	"links.go":          {29, 29},
+	"listfollow.go":     {1, 0},
+	"mail.go":           {1, 0},
+	"manual.go":         {3, 0},
+	"markdown.go":       {12, 0},
+	"mcp.go":            {16, 23},
+	"mcpfiles.go":       {11, 27},
+	"mcptasks.go":       {6, 0},
+	"mcptools.go":       {6, 1},
+	"mcpwrite.go":       {1, 0},
+	"mentions.go":       {3, 0},
+	"merge.go":          {11, 0},
+	"notify.go":         {4, 0},
+	"oauth.go":          {1, 0},
+	"pageops.go":        {14, 8},
+	"pages.go":          {9, 10},
+	"placefolders.go":   {2, 0},
+	"placewords.go":     {1, 0},
+	"private.go":        {5, 13},
+	"quicknotes.go":     {3, 0},
+	"refusal.go":        {0, 6},
+	"retrieval.go":      {9, 0},
+	"searchindex.go":    {92, 0},
+	"searchrank.go":     {37, 0},
+	"sections.go":       {8, 0},
+	"security.go":       {1, 0},
+	"server.go":         {7, 0},
+	"signout.go":        {3, 0},
+	"signup.go":         {13, 14},
+	"spool.go":          {1, 0},
+	"tasklists.go":      {1, 0},
+	"tasklogic.go":      {4, 4},
+	"tasks.go":          {3, 0},
+	"taskseen.go":       {3, 0},
+	"tasksetup.go":      {2, 0},
+	"tasksyntax.go":     {4, 0},
+	"tell.go":           {7, 9},
+	"uploads.go":        {25, 35},
+	"usage.go":          {17, 22},
+	"users.go":          {1, 0},
+	"watch.go":          {14, 13},
+	"wiki.go":           {10, 0},
+	"wikiformat.go":     {1, 0},
+}
+
+// TestEveryFileHasALayer: every file of the package but its tests is in
+// layerFiles once, and every file there is one of the package's.
+func TestEveryFileHasALayer(t *testing.T) {
+	names, _ := filepath.Glob("*.go")
+	there := map[string]bool{}
+	for _, name := range names {
+		if !strings.HasSuffix(name, "_test.go") {
+			there[name] = true
+		}
+	}
+	seen := map[string]string{}
+	for _, l := range layerFiles {
+		for _, name := range l.files {
+			if was, twice := seen[name]; twice {
+				t.Errorf("%s is in layerFiles twice, in %s and in %s: a file is in one layer.", name, was, l.layer)
+			}
+			seen[name] = l.layer
+			if !there[name] {
+				t.Errorf("%s is in layerFiles (%s) and isn't a file of the package: take it out of the table.", name, l.layer)
+			}
+		}
+	}
+	for _, name := range sortedKeys(there) {
+		if seen[name] == "" {
+			t.Errorf("%s has no layer: put it in layerFiles (layers_guard_test.go), in the layer of what it holds. "+
+				"Its declarations name only what is declared in its layer and those below it, and below the web layer nothing of net/http; "+
+				"what holds two layers' code is two files.", name)
+		}
+	}
+}
+
+// TestNoLayerNamesOneAbove: what each file names of a layer above its own,
+// and of net/http below the web layer, is what layerDebt says, no more and
+// no less.
+func TestNoLayerNamesOneAbove(t *testing.T) {
+	s, _ := readTypedSource(t)
+	refs := layerRefs(s)
+	found := map[string]layerCount{}
+	for _, r := range refs {
+		c := found[r.file]
+		if r.http {
+			c.http++
+		} else {
+			c.up++
+		}
+		found[r.file] = c
+	}
+	if os.Getenv("ZONE_GUARD_LIST") != "" {
+		t.Log("\n" + listed(found, func(name string) string { return fmt.Sprintf("%q: {%d, %d},", name, found[name].up, found[name].http) }))
+		if testing.Verbose() {
+			lines := make([]string, len(refs))
+			for i, r := range refs {
+				lines[i] = r.String()
+			}
+			t.Log("\n" + strings.Join(lines, "\n"))
+		}
+	}
+	layer := fileLayers()
+	names := sortedKeys(found)
+	for name := range layerDebt {
+		if _, ok := found[name]; !ok {
+			names = append(names, name)
+		}
+	}
+	slices.Sort(names)
+	for _, name := range names {
+		has, listed := found[name], layerDebt[name]
+		at := layer[name]
+		if has.up > listed.up {
+			t.Errorf("%s (%s layer): %s to a layer above, where layerDebt has %d; what is new is among these:\n%s\n"+
+				"A file of the %s layer names only what is declared in %s. Put the declaration that names it in a file of a layer that may name it, "+
+				"or move what it names down to a file of the %s layer or one below.",
+				name, at.name, howMany(has.up, "reference", "references"), listed.up, refLines(refs, name, false), at.name, at.may, at.name)
+		}
+		if has.http > listed.http {
+			t.Errorf("%s (%s layer): %s of net/http, where layerDebt has %d; what is new is among these:\n%s\n"+
+				"Below the web layer nothing names net/http: an operation is handed what it needs of a request (who asks, the form's values), "+
+				"and the handler, in a web file, reads the request and writes the response. Put the declaration that needs it in a web file.",
+				name, at.name, howMany(has.http, "name", "names"), listed.http, refLines(refs, name, true))
+		}
+		if _, ok := layerDebt[name]; ok && listed == (layerCount{}) {
+			t.Errorf("%s: listed in layerDebt with 0 and 0: a file that names nothing above its layer has no entry; take its line out.", name)
+		}
+		if has != listed && has.up <= listed.up && has.http <= listed.http {
+			t.Errorf("%s: %s to a layer above and %s of net/http, where layerDebt has %d and %d. "+
+				"The table only gets shorter: lower the numbers to what the file has now, or take its line out when both are 0.",
+				name, howMany(has.up, "reference", "references"), howMany(has.http, "name", "names"), listed.up, listed.http)
+		}
+	}
+}
+
+// howMany: n and the word for one or for several (0 references).
+func howMany(n int, one, several string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return fmt.Sprint(n, " ", several)
+}
+
+// layerRef: a name in a declaration of a file that points up a layer, or
+// names net/http below the web layer.
+type layerRef struct {
+	file, decl string // where it is named: the file, and the declaration as the other guards name it (declared)
+	name, from string // what is named, and the file that declares it ("" for net/http)
+	http       bool
+}
+
+func (r layerRef) String() string {
+	if r.http {
+		return fmt.Sprintf("%s %s -> %s", r.file, r.decl, r.name)
+	}
+	return fmt.Sprintf("%s %s -> %s (%s)", r.file, r.decl, r.name, r.from)
+}
+
+// fileLayer: a file's layer, its place from the bottom, and what it may
+// name, in words.
+type fileLayer struct {
+	name, may string
+	at        int
+}
+
+// refLines: what file names of a layer above (http: of net/http) among
+// refs, a line each, for a message.
+func refLines(refs []layerRef, file string, http bool) string {
+	var lines []string
+	for _, r := range refs {
+		if r.file == file && r.http == http {
+			lines = append(lines, "\t"+r.String())
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+// fileLayers: each file of layerFiles with its layer.
+func fileLayers() map[string]fileLayer {
+	out := map[string]fileLayer{}
+	var below []string
+	for i, l := range layerFiles {
+		may := "its own layer"
+		switch len(below) {
+		case 0:
+		case 1:
+			may += " and the " + below[0] + " layer"
+		default:
+			may += " and the " + strings.Join(below[:len(below)-1], ", ") + " and " + below[len(below)-1] + " layers"
+		}
+		for _, name := range l.files {
+			out[name] = fileLayer{l.layer, may, i}
+		}
+		below = append([]string{l.layer}, below...)
+	}
+	return out
+}
+
+// layerRefs: every name in the package's files that points up a layer or
+// names net/http below the web layer, each (declaration, thing named) once,
+// sorted.
+func layerRefs(s *source) []layerRef {
+	layer := fileLayers()
+	web := slices.IndexFunc(layerFiles, func(l layerOfFiles) bool { return l.layer == "web" })
+	owners := fieldOwners(s)
+	var refs []layerRef
+	for name, f := range packageFiles(s) {
+		mine, ok := layer[name]
+		if !ok {
+			continue // TestEveryFileHasALayer says so
+		}
+		seen := map[string]bool{} // "declaration name": one reference each, also where two declarations share a name (init)
+		for _, d := range f.Decls {
+			for _, decl := range declared(d) {
+				ast.Inspect(decl.node, func(n ast.Node) bool {
+					id, ok := n.(*ast.Ident)
+					if !ok {
+						return true
+					}
+					obj := s.info.Uses[id]
+					if obj == nil || obj.Pkg() == nil {
+						return true
+					}
+					r := layerRef{file: name, decl: decl.name, name: objName(obj, owners)}
+					if obj.Pkg() != s.pkg {
+						path := obj.Pkg().Path()
+						r.http = mine.at < web && (path == "net/http" || strings.HasPrefix(path, "net/http/"))
+					} else if from := s.fset.Position(obj.Pos()).Filename; layer[from].at > mine.at {
+						r.from = from
+					}
+					if (r.http || r.from != "") && !seen[r.String()] {
+						seen[r.String()] = true
+						refs = append(refs, r)
+					}
+					return true
+				})
+			}
+		}
+	}
+	slices.SortFunc(refs, func(a, b layerRef) int { return strings.Compare(a.String(), b.String()) })
+	return refs
+}
+
+// fieldOwners: the named struct types of the package and of net/http by
+// their fields, so that a field is named with its type (Wiki.cfg,
+// http.Request.URL).
+func fieldOwners(s *source) map[*types.Var]string {
+	owners := map[*types.Var]string{}
+	scopes := []*types.Scope{s.pkg.Scope()}
+	for _, p := range s.pkg.Imports() {
+		if p.Path() == "net/http" {
+			scopes = append(scopes, p.Scope())
+		}
+	}
+	var walk func(owner string, st *types.Struct)
+	walk = func(owner string, st *types.Struct) {
+		for i := range st.NumFields() {
+			field := st.Field(i)
+			owners[field] = owner
+			t := field.Type()
+			if p, ok := t.(*types.Pointer); ok {
+				t = p.Elem()
+			}
+			if inner, ok := t.(*types.Struct); ok { // a struct written in place: Wiki.searchDocCache.mu
+				walk(owner+"."+field.Name(), inner)
+			}
+		}
+	}
+	for _, scope := range scopes {
+		for _, name := range scope.Names() {
+			if tn, ok := scope.Lookup(name).(*types.TypeName); ok {
+				if st, ok := tn.Type().Underlying().(*types.Struct); ok {
+					walk(name, st)
+				}
+			}
+		}
+	}
+	return owners
+}
+
+// objName: how a reference names what it names: a function, type, variable
+// or constant by its name, a method or field with its type's (Wiki.now,
+// Wiki.cfg), and what is net/http's with "http." in front.
+func objName(obj types.Object, owners map[*types.Var]string) string {
+	name := obj.Name()
+	switch x := obj.(type) {
+	case *types.Func:
+		if recv := x.Type().(*types.Signature).Recv(); recv != nil {
+			t := recv.Type()
+			if p, ok := t.(*types.Pointer); ok {
+				t = p.Elem()
+			}
+			if named, ok := types.Unalias(t).(*types.Named); ok {
+				name = named.Obj().Name() + "." + name
+			}
+		}
+	case *types.Var:
+		if owner := owners[x.Origin()]; x.IsField() && owner != "" {
+			name = owner + "." + name
+		}
+	}
+	if obj.Pkg().Path() != "main" {
+		name = obj.Pkg().Name() + "." + name
+	}
+	return name
+}
