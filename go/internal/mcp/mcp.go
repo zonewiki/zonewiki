@@ -3,7 +3,8 @@
 // JSON-RPC message answered (HandleMCP); its HTTP door, POST /mcp, is in
 // mcpweb.go. The tools are in mcptools.go; the tool definitions, as
 // clients see them, in mcp_tools.json.
-package main
+
+package mcp
 
 import (
 	_ "embed"
@@ -41,18 +42,18 @@ const mcpInstructions = "Zonewiki is the user's personal wiki: their pages in ma
 	"folder's CLAUDE.md or AGENTS.md) say where things go and how to write them: " +
 	"call read_guides before drafting, and pass their ids as guides when writing."
 
-// tools is the assistants' tools of one wiki: what answers the MCP
-// protocol and runs a tool. Every function of an mcp file (layerFiles in
-// layers_guard_test.go) that reaches the wiki is a method of *Tools, its
-// receiver called tl, and reaches the wiki as tl.wk: tl.wk.CanSee(…) asks
-// the wiki, tl.readPage(…) is a tool. An operation has a *Wiki and no
-// tools, so Go itself refuses a call from an operation to a tool.
+// Tools is the assistants' tools of one wiki: what answers the MCP
+// protocol and runs a tool. Every function of the package that reaches the
+// wiki is a method of *Tools, its receiver called tl, and reaches the wiki
+// as tl.wk: tl.wk.CanSee(…) asks the wiki, tl.readPage(…) is a tool. An
+// operation has a *Wiki and no tools, so Go itself refuses a call from an
+// operation to a tool.
 //
 // It holds nothing but its wiki, set where it is made and never changed:
 // a goroutine or a closure that has tl has the same wiki for as long as it
-// runs. It is cheap to make, so it is made where it is used: the web layer
-// makes one for a call through its wiki (server.tools), and a test where
-// it calls a tool (toolsFor, in the tests).
+// runs. It is cheap to make, so it is made where it is used: the web makes
+// one for a call through its wiki (For, in server.tools), and a test where
+// it calls a tool (toolsFor in this package's tests, For in the others').
 type Tools struct {
 	wk *wiki.Wiki
 }

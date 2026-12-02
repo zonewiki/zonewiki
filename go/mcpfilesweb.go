@@ -8,6 +8,7 @@ import (
 	"context"
 	"net/http"
 	"strings"
+	"zonewiki/internal/mcp"
 	"zonewiki/internal/wiki"
 )
 
@@ -56,7 +57,7 @@ func tokenForFiles(r *http.Request) bool {
 	case http.MethodPost:
 		return p == "/api/upload"
 	case http.MethodGet, http.MethodHead:
-		return SharedUploadRE.MatchString(p) || wiki.PrivateUploadRE.MatchString(p) || TaskUploadRE.MatchString(p)
+		return mcp.SharedUploadRE.MatchString(p) || wiki.PrivateUploadRE.MatchString(p) || mcp.TaskUploadRE.MatchString(p)
 	}
 	return false
 }

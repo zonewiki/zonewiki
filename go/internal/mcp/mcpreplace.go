@@ -1,6 +1,7 @@
 // The MCP tool replace_in_pages: a regex replacement over pages, with
 // Python's template syntax.
-package main
+
+package mcp
 
 import (
 	"errors"

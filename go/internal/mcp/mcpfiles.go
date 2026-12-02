@@ -3,7 +3,8 @@
 // through a tool call or one on the assistant's disk, over HTTP: with an
 // upload ticket from upload_file, or with the MCP token in place of a
 // session (POST /api/upload, GET /_assets/…: mcpfilesweb.go).
-package main
+
+package mcp
 
 import (
 	"bytes"

@@ -1,6 +1,7 @@
 // The MCP tools for tasks: search_tasks, create_task, update_task (tasks as
 // the model reads them, its arguments as the fields of a task write).
-package main
+
+package mcp
 
 import (
 	"cmp"

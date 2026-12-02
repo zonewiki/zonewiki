@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/mcp"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/wiki"
 )
@@ -25,25 +26,25 @@ import (
 // compatibility); the versions from 2025-06-18 on want a 400 for a version
 // not spoken anyway. A method Zonewiki knows is answered as ever: it needs
 // no session. initialize sets its version in its body.
-func laterVersion(r *http.Request, body []byte) (*RPCResponse, bool) {
+func laterVersion(r *http.Request, body []byte) (*mcp.RPCResponse, bool) {
 	v := r.Header.Get("MCP-Protocol-Version")
-	if v == "" || slices.Contains(ProtocolVersions, v) {
+	if v == "" || slices.Contains(mcp.ProtocolVersions, v) {
 		return nil, false
 	}
 	msg, ok := jsonobj.Parse(body)
 	method, _ := jsonobj.As[string](msg["method"])
 	id, hasID := msg["id"]
-	if !ok || !hasID || method == "" || MCPKnows(method) {
+	if !ok || !hasID || method == "" || mcp.MCPKnows(method) {
 		return nil, false
 	}
-	return RPCError(id, -32000, "Bad Request: this server speaks MCP "+strings.Join(ProtocolVersions, ", ")+
+	return mcp.RPCError(id, -32000, "Bad Request: this server speaks MCP "+strings.Join(mcp.ProtocolVersions, ", ")+
 		", not "+v+": begin with initialize"), true
 }
 
 // tools: the assistants' tools of the server's wiki, for one call. They hold
 // nothing but the wiki, so one made per call is the same as one kept, and
 // the server keeps nothing beside its wiki.
-func (sv *server) tools() *Tools { return For(sv.wk) }
+func (sv *server) tools() *mcp.Tools { return mcp.For(sv.wk) }
 
 // mcpAuthorized: the request carries the wiki's MCP token as a bearer
 // token, or with users one user's token (configfile.go): the tools act
@@ -173,16 +174,16 @@ func (sv *server) mcpEndpoint(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !json.Valid(body) {
-		writeJSON(w, http.StatusBadRequest, RPCError(nil, -32700, "Parse error"))
+		writeJSON(w, http.StatusBadRequest, mcp.RPCError(nil, -32700, "Parse error"))
 		return
 	}
-	call := func(name string, args wiki.JSONObj) ([]ToolContent, error) { return sv.callMCPTool(r, name, args) }
+	call := func(name string, args wiki.JSONObj) ([]mcp.ToolContent, error) { return sv.callMCPTool(r, name, args) }
 	if batch, ok := jsonobj.As[[]json.RawMessage](body); ok { // a batch (protocol 2025-03-26)
 		if len(batch) > mcpBatchMost {
-			writeJSON(w, http.StatusBadRequest, RPCError(nil, -32600, "Invalid Request: a batch holds at most "+wiki.Itoa(mcpBatchMost)+" messages"))
+			writeJSON(w, http.StatusBadRequest, mcp.RPCError(nil, -32600, "Invalid Request: a batch holds at most "+wiki.Itoa(mcpBatchMost)+" messages"))
 			return
 		}
-		replies := []*RPCResponse{}
+		replies := []*mcp.RPCResponse{}
 		for _, m := range batch {
 			reply, err := sv.tools().HandleMCP(m, user, call)
 			if err != nil {
@@ -219,45 +220,45 @@ func (sv *server) mcpEndpoint(w http.ResponseWriter, r *http.Request) {
 // callMCPTool runs a tool for the request r, as its token's user: links in
 // its answer use base-url (the settings file), else the address the client reached Zonewiki at,
 // https behind a proxy that says so (siteURL, as every other address Zonewiki hands out).
-func (sv *server) callMCPTool(r *http.Request, name string, args wiki.JSONObj) ([]ToolContent, error) {
+func (sv *server) callMCPTool(r *http.Request, name string, args wiki.JSONObj) ([]mcp.ToolContent, error) {
 	base := siteURL(sv.wk.Settings().BaseURL, r, "")
-	tool, ok := MCPToolTable[name]
+	tool, ok := mcp.MCPToolTable[name]
 	if !ok {
-		return nil, ToolErr("Unknown tool: " + name)
+		return nil, mcp.ToolErr("Unknown tool: " + name)
 	}
-	if tool.Writes == ToolWritesPages {
+	if tool.Writes == mcp.ToolWritesPages {
 		sv.wk.PagesMu.Lock()
 		defer sv.wk.PagesMu.Unlock()
 	}
 	// Asked here first, for an answer that says why before the tool looks
 	// at anything; the operations refuse the same on their own (CanWrite,
 	// MayWriteTasks).
-	if tool.Writes != ToolWritesNothing && sv.wk.ChangesNothing(userOf(r)) {
-		return nil, ToolErr(sv.wk.NoChangeMsg(userOf(r)).String())
+	if tool.Writes != mcp.ToolWritesNothing && sv.wk.ChangesNothing(userOf(r)) {
+		return nil, mcp.ToolErr(sv.wk.NoChangeMsg(userOf(r)).String())
 	}
 	// Which connection the call came through goes with the arguments, for
 	// the commit's message (mcpMark); whatever a client sent under that
 	// name is replaced.
-	delete(args, ViaArg)
+	delete(args, mcp.ViaArg)
 	if via := viaOf(r); via != "" {
-		args[ViaArg], _ = json.Marshal(via)
+		args[mcp.ViaArg], _ = json.Marshal(via)
 	}
-	var out []ToolContent
+	var out []mcp.ToolContent
 	var err error
 	if tool.Content != nil {
 		out, err = tool.Content(sv.tools(), args, base, userOf(r))
 	} else {
 		var text string
 		text, err = tool.Run(sv.tools(), args, base, userOf(r))
-		out = TextContent(text)
+		out = mcp.TextContent(text)
 	}
 	// What an operation refused (a bad date, a page that isn't there, a
 	// viewer's change to something shared), from wherever in the tool, is
 	// the tool's error, which the model can correct.
 	if rf, ok := wiki.RefusalOf(err); ok {
-		err = ToolErr(rf.Text())
+		err = mcp.ToolErr(rf.Text())
 	} else if errors.Is(err, taskfiles.ErrCorrupt) {
-		err = ToolErr("The tasks' storage can't be read right now; try again")
+		err = mcp.ToolErr("The tasks' storage can't be read right now; try again")
 	}
 	return out, err
 }

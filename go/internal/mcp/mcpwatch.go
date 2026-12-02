@@ -1,7 +1,8 @@
 // The MCP tool watch_page (Watching pages in docs/spec/navigation.md): a
 // page or a folder watched, or no longer, on the watches watch.go keeps,
 // and a task list followed (listfollow.go).
-package main
+
+package mcp
 
 import (
 	"strconv"

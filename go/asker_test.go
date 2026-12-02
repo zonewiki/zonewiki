@@ -142,14 +142,14 @@ func TestWhatIsTheirsIsAskedInOnePlace(t *testing.T) {
 	}
 }
 
-// wikiName: the name e is, where it is one: Name in the wiki's files,
-// wiki.Name in package main's ("" for anything else).
+// wikiName: the name e is, where it is one: Name in the files of its
+// package, wiki.Name or mcp.Name in the others' ("" for anything else).
 func wikiName(e ast.Expr) string {
 	switch x := e.(type) {
 	case *ast.Ident:
 		return x.Name
 	case *ast.SelectorExpr:
-		if id, ok := x.X.(*ast.Ident); ok && id.Name == "wiki" {
+		if id, ok := x.X.(*ast.Ident); ok && (id.Name == "wiki" || id.Name == "mcp") {
 			return x.Sel.Name
 		}
 	}
@@ -174,15 +174,14 @@ func isRequestsAsker(e ast.Expr) bool {
 	return false
 }
 
-// packagePaths: the files of package main and of the wiki
-// (go/internal/wiki), tests too, by their paths from go/ (main.go,
-// internal/wiki/pages.go), for a guard that reads their text: the code the
-// guards hold. A folder with none fails the test, so that such a guard
-// can't pass by reading nothing there.
+// packagePaths: the files of the folders held (heldFolders), tests too, by
+// their paths from go/ (main.go, internal/wiki/pages.go), for a guard that
+// reads their text: the code the guards hold. A folder with none fails the
+// test, so that such a guard can't pass by reading nothing there.
 func packagePaths(t *testing.T) []string {
 	t.Helper()
 	var paths []string
-	for _, dir := range []string{".", "internal/wiki"} {
+	for _, dir := range heldFolders {
 		names, _ := filepath.Glob(filepath.Join(dir, "*.go"))
 		if len(names) == 0 {
 			t.Fatalf("no Go files in %s: the guard would read nothing there", dir)

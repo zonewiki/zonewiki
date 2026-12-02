@@ -284,7 +284,7 @@ def test_every_write_route_is_probed():
 
 
 def test_every_write_tool_is_probed():
-    tools = {t["name"] for t in json.loads((REPO / "go/mcp_tools.json").read_text())}
+    tools = {t["name"] for t in json.loads((REPO / "go/internal/mcp/mcp_tools.json").read_text())}
     reads = {"search_wiki", "search_tasks", "grep_wiki", "read_page", "list_pages", "check_links", "list_tags",
              "history", "zone_help", "read_guides", "read_file"}
     assert tools - reads - {t for t, _ in MCP_WRITES} == set(), "write tools not probed"

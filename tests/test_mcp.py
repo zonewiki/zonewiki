@@ -859,7 +859,7 @@ class TestReadGuides:
         assert desc.endswith(" Guides in this wiki:\n- the whole wiki: Wiki guide\n"
                              "- messages/: Messages — Project Instructions\n- tickets/bug-1/: tickets/bug-1/AGENTS")
         # Other tools as they are.
-        defined = json.loads((settings.REPO / "go" / "mcp_tools.json").read_text(encoding="utf-8"))
+        defined = json.loads((settings.REPO / "go" / "internal" / "mcp" / "mcp_tools.json").read_text(encoding="utf-8"))
         assert self.tool_list(client)["read_page"] == next(t for t in defined if t["name"] == "read_page")
 
     def test_read_page_of_a_guide_gives_its_id(self, client, guided):

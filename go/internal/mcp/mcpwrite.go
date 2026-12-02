@@ -4,7 +4,8 @@
 // is in mcpreplace.go). Each write
 // is a git commit, refused while a guide for the page isn't confirmed
 // (checkGuides).
-package main
+
+package mcp
 
 import (
 	"encoding/json"

@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"zonewiki/internal/mcp"
 	"zonewiki/internal/wiki"
 )
 
@@ -194,7 +195,7 @@ func (sv *server) apiUpload(w http.ResponseWriter, r *http.Request) {
 	answer := map[string]string{"url": wiki.UploadURL(owner, filename)}
 	if ticketed {
 		// The assistant links it next: the markdown, as upload_file answers.
-		answer["markdown"] = UploadMarkdown(owner, filename)
+		answer["markdown"] = mcp.UploadMarkdown(owner, filename)
 	}
 	writeJSON(w, http.StatusOK, answer)
 }

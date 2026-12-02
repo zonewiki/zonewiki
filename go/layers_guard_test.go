@@ -19,7 +19,7 @@ import (
 // above: a tool doesn't build a page's view, a handler doesn't run a
 // command. So what a layer holds can be read, tested and changed without
 // the layers above it, as if each were a package that imports only those
-// below. Under them all are three layers of once, packages now, which every
+// below. Under them all are four layers of once, packages now, which every
 // layer may use and Go keeps from naming anything of package main (a
 // program's package can't be imported):
 //
@@ -41,13 +41,16 @@ import (
 //     import package main) and TestWikiImportsOnlyThoseBelow, which keeps
 //     it from importing more of Zonewiki than wikiImports names (the leaf
 //     packages, the renderer and the semantic index), and from net/http.
+//   - the assistants' tools (go/internal/mcp): the MCP protocol, the tools
+//     and their table. TestMCPImportsOnlyThoseBelow keeps it from importing
+//     more of Zonewiki than mcpImports names (the wiki and leaf packages),
+//     and from net/http: the tools' HTTP door, /mcp, is the web layer's.
 //
-// The layers of package main, from the bottom, over the wiki:
+// The layers of package main, from the bottom, over the tools:
 //
-//   - mcp: the assistants' tools and their table. It names the wiki.
 //   - web: the routes and their handlers, the views and templates, login,
 //     sessions, OAuth, the browser's files, the HTTP door of the
-//     assistants (/mcp). It names every layer but main.
+//     assistants (/mcp). It names everything but the main layer.
 //   - main: the flags, the start-up, the command-line commands. It names
 //     every layer.
 //
@@ -70,25 +73,13 @@ import (
 //
 // TestTheTypesAgreeWithTheLayers holds the types to the table: a method is
 // declared in the layer of its type, as Go will want it in its type's
-// package; what the tools have of the wiki they have through their own
-// type, Tools, and the web layer through its own, server, so Go refuses a
-// tool's call to a handler before any guard runs.
+// package; what the web layer has of the wiki it has through its own type,
+// server, so Go refuses a call from a command to a handler before any guard
+// runs.
 
 // layerFiles: the layers from the bottom, each with its files. Every file of
 // the package but its tests is in one, also those of another system.
 var layerFiles = []layerOfFiles{
-	{"mcp", []string{
-		"mcp.go",
-		"mcpargs.go",
-		"mcpfiles.go",
-		"mcpguides.go",
-		"mcpreplace.go",
-		"mcptasks.go",
-		"mcptell.go",
-		"mcptools.go",
-		"mcpwatch.go",
-		"mcpwrite.go",
-	}},
 	{"web", []string{
 		"admin.go",
 		"assistant.go",
@@ -338,6 +329,67 @@ func TestWikiImportsOnlyThoseBelow(t *testing.T) {
 	}
 }
 
+// mcpImports: the packages of Zonewiki the assistants' tools
+// (go/internal/mcp) import, each with why: the wiki, whose operations the
+// tools are made of, and leaf packages, which import nothing of Zonewiki or
+// only other leaves, and the renderer and the semantic index. Not package
+// main (Go refuses that anyway), nor the web: the tools answer a JSON-RPC
+// message, and the web brings it to them over HTTP.
+var mcpImports = map[string]string{
+	"zonewiki/internal/jsonobj":    "JSON read a member at a time: a tool's arguments, a JSON-RPC message",
+	"zonewiki/internal/mdtext":     "markdown source text: slugs, titles, headings, tags, wikilinks, code, lines",
+	"zonewiki/internal/render":     "a page's headings and their anchors as the parser finds them, for a tool that reads a section",
+	"zonewiki/internal/semantic":   "a semantic hit's score, as search_wiki shows it",
+	"zonewiki/internal/taskmodel":  "an assignee as the task store keeps it",
+	"zonewiki/internal/textsearch": "a search query, its limit, and the titles close to one",
+	"zonewiki/internal/wiki":       "the wiki, whose operations the tools call",
+}
+
+// mcpTestImports: what of Zonewiki the tools' tests may import besides
+// mcpImports, each with why.
+var mcpTestImports = map[string]string{
+	"zonewiki/internal/wiki/wikitest": "a test's wiki and the helpers the tests of every package share",
+}
+
+// TestMCPImportsOnlyThoseBelow: the tools' files, their tests too, import
+// of Zonewiki only what mcpImports names, their tests also what
+// mcpTestImports names, and nothing of net/http: the tools answer a
+// message, and the web layer reads it from a request and writes the answer.
+func TestMCPImportsOnlyThoseBelow(t *testing.T) {
+	names, _ := filepath.Glob("internal/mcp/*.go")
+	if len(names) == 0 {
+		t.Fatal("no files in internal/mcp: the guard would pass whatever the tools import")
+	}
+	fset := token.NewFileSet()
+	for _, name := range names {
+		f, err := parser.ParseFile(fset, name, nil, parser.ImportsOnly)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ofTests := strings.HasSuffix(name, "_test.go")
+		for _, im := range f.Imports {
+			path, _ := strconv.Unquote(im.Path.Value)
+			allowed := mcpImports[path] != "" || ofTests && mcpTestImports[path] != ""
+			if (path == "zonewiki" || path == "zonefiles" || strings.HasPrefix(path, "zonewiki/")) && !allowed {
+				t.Errorf("%s imports %s: the tools import of Zonewiki only the packages below them that mcpImports names, "+
+					"their tests also those of mcpTestImports (layers_guard_test.go). "+
+					"What the web does with a tool's answer stays in package main; a pure helper the tools need lives in them, "+
+					"in the wiki or in a leaf package.", name, path)
+			}
+			if path == "net/http" || strings.HasPrefix(path, "net/http/") {
+				t.Errorf("%s imports %s: below the web layer nothing names net/http, the tools neither. "+
+					"A tool is handed who asks and its arguments and answers with text; "+
+					"the HTTP door, /mcp, in a web file of package main, reads the request and writes the answer.", name, path)
+			}
+		}
+	}
+	for path := range mcpImports {
+		if !strings.HasPrefix(path, "zonewiki/internal/") {
+			t.Errorf("mcpImports names %s, which is no package of go/internal/", path)
+		}
+	}
+}
+
 // layerOfFiles: a layer by its name, and its files.
 type layerOfFiles struct {
 	layer string
@@ -383,12 +435,11 @@ func TestEveryFileHasALayer(t *testing.T) {
 // layer of its type, the layer of the file that declares the type. Go wants
 // a method in its type's package, so this is what the layers need to become
 // packages; and with each layer's functions on its own type, Go itself
-// refuses what the table forbids most often. The tools' functions that reach
-// the wiki are methods of *Tools (mcp.go), the web layer's of *server
-// (server.go), and the main layer, the top, keeps nothing of its own and has
-// no type: its functions take wk *wiki.Wiki first. A tool has a *Tools, and a
-// *Tools has no server, so it can't call a handler; the wiki's own methods
-// are its package's, as Go wants. No exceptions.
+// refuses what the table forbids most often. The web layer's functions that
+// reach the wiki are methods of *server (server.go), and the main layer, the
+// top, keeps nothing of its own and has no type: its functions take
+// wk *wiki.Wiki first. The methods of the wiki and of the tools are their
+// packages', as Go wants. No exceptions.
 func TestTheTypesAgreeWithTheLayers(t *testing.T) {
 	s, _ := readTypedSource(t)
 	layer := fileLayers()
@@ -418,23 +469,20 @@ func TestTheTypesAgreeWithTheLayers(t *testing.T) {
 			}
 			var how string
 			switch {
-			case typ == "Tools":
-				how = "The tools are the mcp layer's: a function of another layer that reaches the wiki is a method of *server (web layer) " +
-					"or takes wk *wiki.Wiki first (main layer), and one that runs a tool goes in an mcp file."
 			case typ == "server":
-				how = "The server is the web layer's: a function of another layer that reaches the wiki is a method of *Tools (mcp layer) " +
-					"or takes wk *wiki.Wiki first (main layer), and one that serves a route goes in a web file."
+				how = "The server is the web layer's: a function of the main layer that reaches the wiki takes wk *wiki.Wiki first, " +
+					"and one that serves a route goes in a web file."
 			default:
 				how = fmt.Sprintf("If it names nothing of the %s layer, move it, whole, to a file of the %s layer (%s, or where it fits); "+
-					"if it does, it is the %s layer's: a function that takes the %s first, or in a layer with a type of its own "+
-					"(*Tools, *server) a method of that type.", mine.name, its.name, from, mine.name, typ)
+					"if it does, it is the %s layer's: a function that takes the %s first, or in the web layer "+
+					"a method of *server.", mine.name, its.name, from, mine.name, typ)
 			}
 			t.Errorf("%s:%d: %s is a method of %s, which %s declares in the %s layer, in a file of the %s layer. "+
 				"A method is declared in the layer of its type, as Go wants it in its type's package. %s",
 				name, at.Line, fn.Name.Name, typ, from, its.name, mine.name, how)
 		}
 	}
-	for _, typ := range []string{"Tools", "server"} {
+	for _, typ := range []string{"server"} {
 		if count[typ] == 0 {
 			t.Fatalf("no method of %s found: the guard would pass whatever the source says", typ)
 		}

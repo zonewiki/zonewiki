@@ -1,6 +1,7 @@
 // What the MCP tools share: reading their arguments, naming pages, link
 // warnings, commit messages, a page's sections.
-package main
+
+package mcp
 
 import (
 	"encoding/json"

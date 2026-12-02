@@ -7,6 +7,7 @@ import (
 	"go/token"
 	"go/types"
 	"path"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -279,13 +280,17 @@ func (s *source) calls(call *ast.CallExpr, names ...string) bool {
 	return s.named(s.bare(ast.Unparen(call.Fun)), names...)
 }
 
-// packageFiles: the source's files of package main and of the wiki
-// (go/internal/wiki), the code the guards hold, each by its path from go/
-// (main.go, internal/wiki/pages.go); not those of the rest of go/internal/.
+// heldFolders: the folders of the code the guards hold, by their paths from
+// go/: package main, the wiki and the tools.
+var heldFolders = []string{".", "internal/wiki", "internal/mcp"}
+
+// packageFiles: the source's files of the folders held (heldFolders), the
+// code the guards hold, each by its path from go/ (main.go,
+// internal/wiki/pages.go); not those of the rest of go/internal/.
 func packageFiles(s *source) map[string]*ast.File {
 	files := map[string]*ast.File{}
 	for name, f := range s.files {
-		if dir := path.Dir(name); dir == "." || dir == "internal/wiki" {
+		if slices.Contains(heldFolders, path.Dir(name)) {
 			files[name] = f
 		}
 	}

@@ -18,6 +18,7 @@ import (
 	"strings"
 	"time"
 	"zonewiki/internal/atomicfile"
+	"zonewiki/internal/mcp"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wikiarchive"
 )
@@ -206,7 +207,7 @@ func importedSeen(raw []byte) string {
 	out := map[string]wiki.Look{}
 	for _, id := range slices.Sorted(maps.Keys(in)) {
 		at := in[id]
-		if _, err := time.Parse("2006-01-02T15:04", at.At); err != nil || !TaskIDRE.MatchString(id) || len(out) >= importedLooks ||
+		if _, err := time.Parse("2006-01-02T15:04", at.At); err != nil || !mcp.TaskIDRE.MatchString(id) || len(out) >= importedLooks ||
 			at.After != "" && !lookAfterRE.MatchString(at.After) || at.Comment != "" && !lookCommRE.MatchString(at.Comment) {
 			continue
 		}

@@ -1,6 +1,7 @@
 // The MCP tools' guides: the wiki's guide and a folder's AGENTS.md or CLAUDE.md,
 // which a write must have read (their ids as guides), and read_guides.
-package main
+
+package mcp
 
 import (
 	"crypto/sha256"

@@ -1,7 +1,8 @@
 // The MCP tool tell (Telling someone about a page in
 // docs/spec/navigation.md): the user tells others about a page, on TellPage
 // in tell.go.
-package main
+
+package mcp
 
 import (
 	"strconv"

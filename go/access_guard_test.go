@@ -95,22 +95,22 @@ import (
 // and the list says for each why there is none.
 func TestAWriteIsAskedWithWhatItWrites(t *testing.T) {
 	today := map[string]int{
-		"internal/wiki/changes.go UndoOffers":     1, // no Undo at all, before a commit is looked at: the commits are of many places
-		"importsweb.go server.importForm":         1, // Import pages' form, on which the place is chosen
-		"importsweb.go server.importUpload":       1, // before the upload is read, which says the place
-		"mcpguides.go Tools.toolList":             1, // which tools a connection is given: a tool is of no place
-		"mcpweb.go server.callMCPTool":            1, // a writing tool, refused before it reads what it is to write
-		"internal/wiki/pageops.go RenameTagOp":    1, // a tag is in no one list: its rename writes every place's tasks
-		"routes.go server.apiPagesList":           1, // is Import pages listed: its place is chosen on the form
-		"routes.go server.tasksPageViewOf":        2, // the Tasks page's menu: pins, New list…, Rename tag…, of no one place
-		"internal/wiki/tasklists.go CreateListOp": 1, // before the name is checked and the list's owner chosen
-		"internal/wiki/tasklists.go listForWrite": 1, // its message, also for a list that isn't there
-		"internal/wiki/tasklogic.go newTaskStore": 1, // handed to the task store, which asks it at every write, of several owners' files at once
-		"internal/wiki/tasks.go ReorderTasks":     1, // before the tasks are read
-		"internal/wiki/tasks.go taskUndoLocked":   1, // before the tasks are read
-		"tasksapi.go server.apiImport":            1, // before the file's lists are known
-		"tasksembed.go server.buildTasksEmbed":    2, // Import… in a view of no one list; Updates' Mark all read, kept in no place
-		"views.go server.mayDiscuss":              1, // is Discuss… offered: the task's list is chosen in its dialog
+		"internal/wiki/changes.go UndoOffers":      1, // no Undo at all, before a commit is looked at: the commits are of many places
+		"importsweb.go server.importForm":          1, // Import pages' form, on which the place is chosen
+		"importsweb.go server.importUpload":        1, // before the upload is read, which says the place
+		"internal/mcp/mcpguides.go Tools.toolList": 1, // which tools a connection is given: a tool is of no place
+		"mcpweb.go server.callMCPTool":             1, // a writing tool, refused before it reads what it is to write
+		"internal/wiki/pageops.go RenameTagOp":     1, // a tag is in no one list: its rename writes every place's tasks
+		"routes.go server.apiPagesList":            1, // is Import pages listed: its place is chosen on the form
+		"routes.go server.tasksPageViewOf":         2, // the Tasks page's menu: pins, New list…, Rename tag…, of no one place
+		"internal/wiki/tasklists.go CreateListOp":  1, // before the name is checked and the list's owner chosen
+		"internal/wiki/tasklists.go listForWrite":  1, // its message, also for a list that isn't there
+		"internal/wiki/tasklogic.go newTaskStore":  1, // handed to the task store, which asks it at every write, of several owners' files at once
+		"internal/wiki/tasks.go ReorderTasks":      1, // before the tasks are read
+		"internal/wiki/tasks.go taskUndoLocked":    1, // before the tasks are read
+		"tasksapi.go server.apiImport":             1, // before the file's lists are known
+		"tasksembed.go server.buildTasksEmbed":     2, // Import… in a view of no one list; Updates' Mark all read, kept in no place
+		"views.go server.mayDiscuss":               1, // is Discuss… offered: the task's list is chosen in its dialog
 	}
 	s := readSource(t)
 	found := s.outside(accessFile, func(n ast.Node) bool { return s.named(n, "ChangesNothing", "MayWriteTasks") })
@@ -242,7 +242,7 @@ func TestTheKeptFoldersAreBuiltInOnePlace(t *testing.T) {
 		"internal/wiki/configfile.go takeSettings":  1, // the same, why a change waits for a restart
 		"internal/wiki/groups.go groupNameUsed":     1, // the folders in groups/, by their names
 		"internal/wiki/groups.go GroupTakenMsg":     1, // a message
-		"mcpargs.go Tools.NotYours":                 5, // a refusal, naming the folder
+		"internal/mcp/mcpargs.go Tools.NotYours":    5, // a refusal, naming the folder
 		"internal/wiki/merge.go CommitOthersDrafts": 2, // what lies uncommitted in the two folders
 		"internal/wiki/pages.go pageFolders":        1, // groups/ itself, no folder for a page
 		"server.go server.logStartWarnings":         6, // the start's warnings
@@ -506,24 +506,29 @@ func holdTo(t *testing.T, inside []string, found map[string][]string, today map[
 // p.Kind of a place, not the Kind of a refusal; PrivateDir the constant, not
 // a variable someone called so. pkg is package main; wiki is the wiki
 // (go/internal/wiki), whose operations most of what the guards hold are,
-// and which they hold as they hold package main: "the package" below is
-// the two.
+// and mcp the assistants' tools (go/internal/mcp); the guards hold them as
+// they hold package main: "the package" below is the three (held).
 type source struct {
 	fset  *token.FileSet
 	files map[string]*ast.File
 	info  *types.Info
 	pkg   *types.Package
 	wiki  *types.Package
+	mcp   *types.Package
 }
 
-// readSource: the files of package main and of the wiki (not the rest of
-// go/internal/) out of readTypedSource, with every name resolved, the other
+// held: the packages the guards hold besides package main, whose names
+// package main writes with the package's name in front (wiki.Everyone).
+func (s *source) held() []*types.Package { return []*types.Package{s.wiki, s.mcp} }
+
+// readSource: the files of package main, the wiki and the tools (not the
+// rest of go/internal/) out of readTypedSource, with every name resolved, the other
 // packages' too: the package's exported names are other packages' names as
 // well (Place.Name, os.DirEntry's Name), told apart by what they select.
 func readSource(t *testing.T) *source {
 	t.Helper()
 	typed, _ := readTypedSource(t)
-	s := &source{fset: typed.fset, files: packageFiles(typed), info: typed.info, pkg: typed.pkg, wiki: typed.wiki}
+	s := &source{fset: typed.fset, files: packageFiles(typed), info: typed.info, pkg: typed.pkg, wiki: typed.wiki, mcp: typed.mcp}
 	if s.pkg == nil || s.function("PlaceOf") == nil || s.member("Place", "Kind") == nil || s.member("Settings", "MemberOf") == nil {
 		t.Fatal("the package's names weren't resolved: the guards would pass whatever the source says")
 	}
@@ -546,14 +551,14 @@ func (s *source) named(n ast.Node, names ...string) bool {
 	return obj != nil && (s.own(obj.Pkg()) && obj.Parent() == obj.Pkg().Scope() || obj == s.function(id.Name))
 }
 
-// bare: e as the name it is, where it is a name of the wiki written with
-// its package in package main (wiki.Everyone: Everyone), for named and of
+// bare: e as the name it is, where it is a name of the wiki or the tools
+// written with its package (wiki.Everyone: Everyone), for named and of
 // asked of an expression rather than of every node (a walk meets the name
 // itself anyway).
 func (s *source) bare(e ast.Expr) ast.Expr {
 	if sel, ok := e.(*ast.SelectorExpr); ok {
 		if id, ok := sel.X.(*ast.Ident); ok {
-			if pn, ok := s.info.Uses[id].(*types.PkgName); ok && pn.Imported() == s.wiki {
+			if pn, ok := s.info.Uses[id].(*types.PkgName); ok && slices.Contains(s.held(), pn.Imported()) {
 				return sel.Sel
 			}
 		}
@@ -561,16 +566,23 @@ func (s *source) bare(e ast.Expr) ast.Expr {
 	return e
 }
 
-// own: p is package main or the wiki.
-func (s *source) own(p *types.Package) bool { return p != nil && (p == s.pkg || p == s.wiki) }
+// own: p is package main or one of the packages held.
+func (s *source) own(p *types.Package) bool {
+	return p != nil && (p == s.pkg || slices.Contains(s.held(), p))
+}
 
 // lookup: what the package declares at its top under name, in package main
-// or the wiki (nil when neither does).
+// or a package held (nil when none does).
 func (s *source) lookup(name string) types.Object {
 	if obj := s.pkg.Scope().Lookup(name); obj != nil {
 		return obj
 	}
-	return s.wiki.Scope().Lookup(name)
+	for _, p := range s.held() {
+		if obj := p.Scope().Lookup(name); obj != nil {
+			return obj
+		}
+	}
+	return nil
 }
 
 // function: a function of the package by its name: one declared at its top,
