@@ -179,32 +179,6 @@ func (wk *Wiki) usersData(r *http.Request) *usersView {
 	return v
 }
 
-// changeSettings applies edit to the settings file and saves it as the
-// commands do (saveConfig), then has Zonewiki take it now instead of within
-// the second (it takes effect once the requests running end, this one
-// too). The log names user as who made it.
-func (wk *Wiki) changeSettings(user string, edit func(f *settingsfile.File) error) error {
-	f, err := readConfigFile(wk.configPath())
-	if err != nil {
-		return err
-	}
-	if f == nil {
-		f = settingsfile.Empty()
-	}
-	if err := edit(f); err != nil {
-		return err
-	}
-	if err := wk.saveConfig(f); err != nil {
-		return err
-	}
-	wk.settingsAuthor.Store(&user)
-	wk.reloadMu.Lock()
-	wk.lastLook = time.Time{}
-	wk.reloadMu.Unlock()
-	wk.reloadSettings()
-	return nil
-}
-
 // groupChoices: what a user's Groups field takes: every group there is,
 // and the groups whose folder no one sees (putting someone in one gives
 // the folder its people again).

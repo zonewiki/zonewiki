@@ -362,8 +362,8 @@ func TestAPlacesKindIsNamedInOnePlace(t *testing.T) {
 // instead (groupPlaces, placeAt, Store.Owners).
 func TestMembershipIsAskedInOnePlace(t *testing.T) {
 	people := map[string]int{
-		"commands.go groupLine":          1, // a group in a line, of the settings handed in: zonewiki group list, the Groups page's message after a change
-		"commands.go leftGroup":          2, // who a change to a group takes out: between the settings before and after
+		"settingsedit.go groupLine":      1, // a group in a line, of the settings handed in: zonewiki group list, the Groups page's message after a change
+		"settingsedit.go leftGroup":      2, // who a change to a group takes out: between the settings before and after
 		"groups.go groupLinks":           3, // the Groups page: each group's people, and whether the person in the browser is one, as the latest settings have it
 		"groups.go groupsDone":           2, // the Groups page's messages: to who is in the group by the latest settings, and who of those named left it
 		"groups.go groupsRoute":          1, // the same, after leaving: no longer in it by the latest settings
