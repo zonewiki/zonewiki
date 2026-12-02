@@ -24,6 +24,7 @@ package wiki
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	askerpkg "zonewiki/internal/asker"
 	"zonewiki/internal/taskfiles"
@@ -293,14 +294,47 @@ func (wk *Wiki) losers(from, to Place) []string {
 // place has or comes to have. Only a user's place has one reader for good,
 // and it is within a group's while that user is in the group (the settings'
 // fact about the person, whatever a connection of theirs was given).
+//
+// It is asked of the member lists (members): every entry of p's is covered
+// by an entry of q's (covers). A list with everyone in it takes in every
+// reader there is, so every place is within everyone's, no one's and a
+// task's files too. Short of that, an empty list (no one's) is within no
+// place, as a list that is no list (a task's files) is, and no place is
+// within either: a move out of no one's is to more people only when it is
+// to everyone's.
 func (p Place) Within(wk *Wiki, q Place) bool {
-	switch {
-	case q.Shared():
+	outer, _ := q.members()
+	if slices.ContainsFunc(outer, func(o memberEntry) bool { return o.who == anyone }) {
 		return true
-	case p.Kind == OfUser:
-		return q == p || q.Kind == OfGroup && wk.Settings().MemberOf(p.Name, q.Name)
-	case p.Kind == OfGroup:
-		return q.Kind == OfGroup && (q.Name == p.Name || wk.Settings().groupIn(p.Name, q.Name))
+	}
+	inner, ok := p.members()
+	if !ok || len(inner) == 0 {
+		return false
+	}
+	for _, e := range inner {
+		if !slices.ContainsFunc(outer, func(o memberEntry) bool { return o.covers(wk, e) }) {
+			return false
+		}
+	}
+	return true
+}
+
+// covers: whoever the entry inner takes in, now or whoever joins, e takes
+// in too: everyone covers every entry; a group itself, the groups it is
+// made of (groupIn) and a user while that user is in it (MemberOf); a user
+// only themselves.
+func (e memberEntry) covers(wk *Wiki, inner memberEntry) bool {
+	switch e.who {
+	case anyone:
+		return true
+	case aUser:
+		return inner.who == aUser && inner.name == e.name
+	}
+	switch inner.who {
+	case aGroup:
+		return inner.name == e.name || wk.Settings().groupIn(inner.name, e.name)
+	case aUser:
+		return wk.Settings().MemberOf(inner.name, e.name)
 	}
 	return false
 }

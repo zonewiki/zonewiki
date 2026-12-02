@@ -346,6 +346,9 @@ Who is in a group is another question: the settings' fact about people, asked by
 A user whose connection was given less is still a member of their groups, and is told, mailed and given tasks as one; that fact is never asked to decide which page, task or list an asker sees.
 The Groups page (`go/internal/web/groupsweb.go`) shows its own parts by it (a group's people, its link to the pages), to the person signed in by a session; no connection's token reaches it.
 Whether every reader of one place sees another (`Place.Within`) is a third: it goes by how groups are made (`groupIn`), not by who is in them now, and a user's place is within a group's while that user is in the group.
+It is asked of the two member lists: every entry of the one is covered by an entry of the other.
+Everyone covers every entry, a group itself, the groups it is made of and a user while that user is in it, a user only themselves.
+Every place is within everyone's, no one's and a task's files too; short of that, no one's (an empty list) and a task's files (no list) are within no place, and no place is within them.
 A place nobody named is no one's: `Place`'s zero value (`Place{}`, a variable or a field left unset, a key a map doesn't have) is seen by no one, is not shared and keeps no uploads, so code that forgets to say whose something is shows it to nobody.
 What is everyone's says so, with `Everyone()` (`TestAPlaceNobodyNamedIsNoOnes`).
 In the server's Go code a place's kind and its name (`Place.Kind`, `Place.Name`, `OfUser` …) are read in three files of the access code alone: `go/internal/wiki/place.go` (what a place is), `go/internal/wiki/membership.go` (who is in one) and `go/internal/wiki/placewords.go` (how a place is said and shown); `go/internal/wiki/access.go`, which decides who may see and change what, asks the place as any other code does (the templates and the browser's code draw the marks themselves).

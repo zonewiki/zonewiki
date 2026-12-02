@@ -21,6 +21,20 @@ func kindMember(wk *Wiki, p Place, user Asker) bool {
 	return false
 }
 
+// kindWithin: whether every reader of p sees q, said by the places' kinds,
+// as Within said it before it read the member lists: the oracle for those.
+func kindWithin(wk *Wiki, p, q Place) bool {
+	switch {
+	case q.Kind == OfEveryone:
+		return true
+	case p.Kind == OfUser:
+		return q == p || q.Kind == OfGroup && wk.Settings().MemberOf(p.Name, q.Name)
+	case p.Kind == OfGroup:
+		return q.Kind == OfGroup && (q.Name == p.Name || wk.Settings().groupIn(p.Name, q.Name))
+	}
+	return false
+}
+
 // listWikis: the wikis the member lists are asked in, by a name: membersWiki
 // (groups made of groups, a group nobody is in, an admin, a viewer, a
 // disabled user), the same made public (whoever isn't signed in is a
@@ -103,6 +117,22 @@ func TestMemberListsAnswerAsTheKindsDid(t *testing.T) {
 			for _, p := range w.places {
 				if got, want := p.member(w.wk, user).in(), kindMember(w.wk, p, user); got != want {
 					t.Errorf("%s, %s at %+v: member %v, the kinds said %v", wikiName, name, p, got, want)
+				}
+			}
+		}
+	}
+}
+
+// Within, which reads the member lists, answers for every pair of places as
+// the kinds did: no one's and a task's files within everyone's alone, and
+// nothing within them; a user's within a group's they are in (carol's,
+// disabled, in none), a group's within itself and what is made of it.
+func TestWithinOfMemberListsIsAsTheKindsSaid(t *testing.T) {
+	for wikiName, w := range listWikis(t) {
+		for _, p := range w.places {
+			for _, q := range w.places {
+				if got, want := p.Within(w.wk, q), kindWithin(w.wk, p, q); got != want {
+					t.Errorf("%s: %+v within %+v: %v, the kinds said %v", wikiName, p, q, got, want)
 				}
 			}
 		}
