@@ -52,6 +52,13 @@ import (
 //     (userMain(wk, …)): the main layer is the top and keeps nothing of
 //     its own, so it has no type, and a method of *Wiki belongs to the
 //     layer that declares Wiki.
+//   - So every method is in the layer of its type, as Go will want it in
+//     its type's package (TestTheTypesAgreeWithTheLayers): a method of
+//     Wiki, Req or another wiki-layer type only in a wiki-layer file, of
+//     tools only in an mcp file, of server only in a web file. What a
+//     layer above does with a wiki-layer value is a function of its own
+//     that takes the value first, or a method of its own type
+//     (sv.taskPlaces(rq)).
 //   - No variable of the server's holds a wiki: main makes the one the
 //     process serves, and a command works on that one. So a goroutine or a
 //     timer has the wiki that started it, whatever else is served by the

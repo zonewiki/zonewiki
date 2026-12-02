@@ -64,9 +64,11 @@ import (
 // leaves out here (ctime_other.go): it is in the table, and read as the
 // files of its system are.
 //
-// TestTheTypesAgreeWithTheLayers holds the types to the table: what the
-// web layer has of the wiki it has through its own type, server, so Go
-// refuses an operation's call to a handler before any guard runs.
+// TestTheTypesAgreeWithTheLayers holds the types to the table: a method is
+// declared in the layer of its type, as Go will want it in its type's
+// package; what the tools have of the wiki they have through their own
+// type, tools, and the web layer through its own, server, so Go refuses an
+// operation's call to a tool or a handler before any guard runs.
 
 // layerFiles: the layers from the bottom, each with its files. Every file of
 // the package but its tests is in one, also those of another system.
@@ -374,42 +376,74 @@ func TestEveryFileHasALayer(t *testing.T) {
 	}
 }
 
-// TestTheTypesAgreeWithTheLayers: the web layer's functions that reach the
-// wiki are methods of *server (server.go), and the other layers' are
-// methods of *Wiki: every method of server is declared in a web file, and
-// no web file declares a method of Wiki. So Go itself refuses what the
-// table forbids most often, an operation calling a handler: an operation
-// has a *Wiki, and a *Wiki has no server.
+// TestTheTypesAgreeWithTheLayers: every method is declared in a file of the
+// layer of its type, the layer of the file that declares the type. Go wants
+// a method in its type's package, so this is what the layers need to become
+// packages; and with each layer's functions on its own type, Go itself
+// refuses what the table forbids most often. The wiki layer's functions
+// that reach the wiki are methods of *Wiki, the tools' of *tools (mcp.go),
+// the web layer's of *server (server.go), and the main layer, the top,
+// keeps nothing of its own and has no type: its functions take wk *Wiki
+// first. An operation has a *Wiki, and a *Wiki has no tools and no server,
+// so it can't call a tool or a handler. No exceptions.
 func TestTheTypesAgreeWithTheLayers(t *testing.T) {
 	s, _ := readTypedSource(t)
 	layer := fileLayers()
-	servers := 0
+	count := map[string]int{}
 	for _, name := range sortedKeys(packageFiles(s)) {
+		mine, ok := layer[name]
+		if !ok {
+			continue // a test's file, or one TestEveryFileHasALayer reports
+		}
 		for _, d := range s.files[name].Decls {
 			fn, ok := d.(*ast.FuncDecl)
 			if !ok || fn.Recv == nil || len(fn.Recv.List) != 1 {
 				continue
 			}
 			at := s.fset.Position(fn.Pos())
-			switch receiver(fn.Recv.List[0].Type) {
-			case "server":
-				servers++
-				if layer[name].name != "web" {
-					t.Errorf("%s:%d: %s is a method of server in a file of the %s layer. The server is the web layer's: "+
-						"a function of another layer that reaches the wiki is a method of *Wiki, and one that serves a route goes in a web file.",
-						name, at.Line, fn.Name.Name, layer[name].name)
-				}
-			case "Wiki":
-				if layer[name].name == "web" {
-					t.Errorf("%s:%d: %s is a method of Wiki in a web file. A function of the web layer that reaches the wiki "+
-						"is a method of *server, its receiver sv, and asks the wiki as sv.wk; an operation the other layers call goes in a file of the wiki layer.",
-						name, at.Line, fn.Name.Name)
-				}
+			typ := receiver(fn.Recv.List[0].Type)
+			count[typ]++
+			tn, ok := s.pkg.Scope().Lookup(typ).(*types.TypeName)
+			if !ok {
+				t.Errorf("%s:%d: the receiver of %s, %s, is no type of the package that the guard can find", name, at.Line, fn.Name.Name, typ)
+				continue
 			}
+			from := s.fset.Position(tn.Pos()).Filename
+			its, ok := layer[from]
+			if !ok || its.name == mine.name {
+				continue
+			}
+			var how string
+			switch {
+			case typ == "Wiki" && mine.name == "mcp":
+				how = "A tool's function that reaches the wiki is a method of *tools (mcp.go), its receiver tl, and asks the wiki as tl.wk; " +
+					"an operation the tools and the web call goes in a file of the wiki layer."
+			case typ == "Wiki" && mine.name == "web":
+				how = "A function of the web layer that reaches the wiki is a method of *server, its receiver sv, and asks the wiki as sv.wk; " +
+					"an operation the other layers call goes in a file of the wiki layer."
+			case typ == "Wiki" && mine.name == "main":
+				how = "The main layer has no type of its own: its function that reaches the wiki takes wk *Wiki first (userMain(wk, …)); " +
+					"an operation the other layers call goes in a file of the wiki layer."
+			case typ == "tools":
+				how = "The tools are the mcp layer's: a function of another layer that reaches the wiki is a method of *Wiki (wiki layer) or *server (web layer), " +
+					"or takes wk *Wiki first (main layer), and one that runs a tool goes in an mcp file."
+			case typ == "server":
+				how = "The server is the web layer's: a function of another layer that reaches the wiki is a method of *Wiki (wiki layer) or *tools (mcp layer), " +
+					"or takes wk *Wiki first (main layer), and one that serves a route goes in a web file."
+			default:
+				how = fmt.Sprintf("If it names nothing of the %s layer, move it, whole, to a file of the %s layer (%s, or where it fits); "+
+					"if it does, it is the %s layer's: a function that takes the %s first, or in a layer with a type of its own "+
+					"(*tools, *server) a method of that type.", mine.name, its.name, from, mine.name, typ)
+			}
+			t.Errorf("%s:%d: %s is a method of %s, which %s declares in the %s layer, in a file of the %s layer. "+
+				"A method is declared in the layer of its type, as Go wants it in its type's package. %s",
+				name, at.Line, fn.Name.Name, typ, from, its.name, mine.name, how)
 		}
 	}
-	if servers == 0 {
-		t.Fatal("no method of server found: the guard would pass whatever the source says")
+	for _, typ := range []string{"Wiki", "tools", "server"} {
+		if count[typ] == 0 {
+			t.Fatalf("no method of %s found: the guard would pass whatever the source says", typ)
+		}
 	}
 }
 
