@@ -3,12 +3,16 @@
 // for whoever builds Zonewiki), searched by section with BM25, so an assistant
 // answers questions about Zonewiki itself (how to rename a task list's tabs, a
 // setting, the query syntax) from the docs rather than from guesses. The
-// manual's passages come first: they say it in a user's words.
+// manual's passages come first: they say it in a user's words. Which pages
+// the manual has, in reading order (manualPages), is here too: /help shows
+// the same (help.go).
 package main
 
 import (
 	"io/fs"
+	"path"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -27,6 +31,51 @@ var manualSkip = map[string]bool{"testing": true}
 // paragraphs into pieces of at most this, so a hit is the passage, not a
 // whole long section.
 const manualChunkChars = 1500
+
+// helpDoc is one document of the help: a page of the manual, the manual's
+// contents (README.md, name ""), a spec file, or the spec's list.
+type helpDoc struct {
+	name string // "", "tasks", "spec", "spec/tasks"
+	path string // the file; "" for the spec's list, which is made
+}
+
+var helpNameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
+
+// manualPages: the manual's pages in reading order: the contents
+// (README.md) first, then the pages in the order its links name them, then
+// any it doesn't link, by name.
+func manualPages() []helpDoc {
+	root := docsRoot()
+	if root == nil {
+		return nil
+	}
+	dir := "docs/manual"
+	readme := path.Join(dir, "README.md")
+	if !fsExists(root, readme) {
+		return nil
+	}
+	out := []helpDoc{{"", readme}}
+	seen := map[string]bool{}
+	text, _ := readDoc(readme)
+	for _, m := range manualLinkRE.FindAllStringSubmatch(text, -1) {
+		name := m[1]
+		if p := path.Join(dir, name+".md"); !seen[name] && fsExists(root, p) {
+			seen[name] = true
+			out = append(out, helpDoc{name, p})
+		}
+	}
+	paths, _ := fs.Glob(root, path.Join(dir, "*.md"))
+	sort.Strings(paths)
+	for _, p := range paths {
+		name := strings.TrimSuffix(filepath.Base(p), ".md")
+		if name != "README" && !seen[name] && helpNameRE.MatchString(name) {
+			out = append(out, helpDoc{name, p})
+		}
+	}
+	return out
+}
+
+var manualLinkRE = regexp.MustCompile(`\]\(([a-z0-9][a-z0-9-]*)\.md(?:#[^)]*)?\)`)
 
 type manualTopic struct{ name, path string }
 

@@ -26,51 +26,6 @@ func (wk *Wiki) helpRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /help/{name...}", wk.helpPage)
 }
 
-// helpDoc is one document of the help: a page of the manual, the manual's
-// contents (README.md, name ""), a spec file, or the spec's list.
-type helpDoc struct {
-	name string // "", "tasks", "spec", "spec/tasks"
-	path string // the file; "" for the spec's list, which is made
-}
-
-var helpNameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
-
-// manualPages: the manual's pages in reading order: the contents
-// (README.md) first, then the pages in the order its links name them, then
-// any it doesn't link, by name.
-func manualPages() []helpDoc {
-	root := docsRoot()
-	if root == nil {
-		return nil
-	}
-	dir := "docs/manual"
-	readme := path.Join(dir, "README.md")
-	if !fsExists(root, readme) {
-		return nil
-	}
-	out := []helpDoc{{"", readme}}
-	seen := map[string]bool{}
-	text, _ := readDoc(readme)
-	for _, m := range manualLinkRE.FindAllStringSubmatch(text, -1) {
-		name := m[1]
-		if p := path.Join(dir, name+".md"); !seen[name] && fsExists(root, p) {
-			seen[name] = true
-			out = append(out, helpDoc{name, p})
-		}
-	}
-	paths, _ := fs.Glob(root, path.Join(dir, "*.md"))
-	sort.Strings(paths)
-	for _, p := range paths {
-		name := strings.TrimSuffix(filepath.Base(p), ".md")
-		if name != "README" && !seen[name] && helpNameRE.MatchString(name) {
-			out = append(out, helpDoc{name, p})
-		}
-	}
-	return out
-}
-
-var manualLinkRE = regexp.MustCompile(`\]\(([a-z0-9][a-z0-9-]*)\.md(?:#[^)]*)?\)`)
-
 // specDocs: the spec's files, by name.
 func specDocs() []helpDoc {
 	root := docsRoot()

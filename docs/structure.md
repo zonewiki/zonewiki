@@ -161,7 +161,7 @@ What each file and folder of the repository is for.
 │   ├── mcpfilesweb.go      # The file routes taking the MCP token or an upload ticket (tokenRequest), the ticket spent (takeUploadTicket)
 │   ├── uploadtickets.go    # Upload tickets: what one allows (uploadTicket), made for upload_file and kept in memory (newUploadTicket)
 │   ├── mcptools.go         # The MCP tools that read, and the table of all tools (mcpToolTable); mcpwrite.go and mcpreplace.go those that write pages, mcptasks.go the task tools, mcpguides.go the guides, mcpargs.go what they share
-│   ├── manual.go           # Zonewiki's own docs (the manual, README, docs/spec) searched by section, for the MCP tool zone_help
+│   ├── manual.go           # Zonewiki's own docs (the manual, README, docs/spec) searched by section, for the MCP tool zone_help; the manual's pages in reading order (manualPages), which /help shows too
 │   ├── help.go             # Help: the manual and the spec in the browser (/help), and zonewiki manual DIR (them as HTML for a website)
 │   ├── eval.go             # zonewiki eval: measures search_wiki's retrieval on your wiki against your questions (./run.sh eval)
 │   ├── embedtest.go        # The tests' fake embedder (--semantic-test)
