@@ -293,7 +293,7 @@ function titleMatch(q, p) {
 // for a name), then the shorter name, which the query covers more of. So
 // "alex" puts "Alex Morgan" before "Alex 1:1 Kickoff" (three folders
 // down) and the note "alex_prep".
-const QUICKNOTE_SLUG_RE = /^\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}_/;  // quicknoteRE in go/quicknotes.go
+const QUICKNOTE_SLUG_RE = /^\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}_/;  // quicknoteRE in go/internal/wiki/quicknotes.go
 
 function tieBreak(p, field) {
   const name = p.slug.split('/').pop();
@@ -375,7 +375,7 @@ function applyModalControls() {
   }
 }
 
-const MODAL_RESULTS = 15;  // searchLimit in go/retrieval.go
+const MODAL_RESULTS = 15;  // searchLimit in go/internal/wiki/retrieval.go
 
 async function fetchModalContentMatches(q) {
   const seq = ++modalCMSeq;

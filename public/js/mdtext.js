@@ -17,7 +17,7 @@ export function toSlug(name) {
     .join('/');
 }
 
-// cleanList (go/tasksyntax.go): a task list's name as stored and matched:
+// cleanList (go/internal/wiki/tasksyntax.go): a task list's name as stored and matched:
 // trimmed, lowercase, one word (spaces a hyphen), no leading "#"; '' for no
 // list. One copy for the task app and its settings dialog; the server's is
 // held to the same answers (tests/test_text_parity.py).

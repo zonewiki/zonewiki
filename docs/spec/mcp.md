@@ -85,7 +85,7 @@ With OAuth, the page says how an assistant signs in (the address to paste; the l
 
 ### Connecting with OAuth
 
-`go/oauth.go`, `go/grants.go`, `oauth.html`.
+`go/oauth.go`, `go/internal/wiki/grants.go`, `oauth.html`.
 What Claude's apps (web, Desktop, mobile: a "custom connector"), Claude Code (`claude mcp add --transport http zone <address>`, then `/mcp`) and ChatGPT (a connector, in developer mode) do with a remote MCP server: the user pastes the address of `/mcp`, a browser opens, they sign in to Zonewiki and click Allow.
 Zonewiki is its own authorization server, on the same address, as the MCP authorization spec (2025-11-25) has it; nothing but Go's standard library.
 How it is built (the metadata, registration, codes, tokens, where connections are kept) is in How OAuth works, at the end.
@@ -191,7 +191,7 @@ A line is `Zonewiki: oauth-log` and a JSON object, for `jq` (`./run.sh logs | se
 
 ### Read-only connections
 
-A connection given less than its user, chosen on the question or with Change… on Connect an assistant (`ReadOnly` on the grant, `read_only` in `.zone/grants`; `Asker.ReadOnly` of who asks with its token, `ChangesNothing` in `go/access.go`).
+A connection given less than its user, chosen on the question or with Change… on Connect an assistant (`ReadOnly` on the grant, `read_only` in `.zone/grants`; `Asker.ReadOnly` of who asks with its token, `ChangesNothing` in `go/internal/wiki/access.go`).
 The permission model refuses it every write, as it refuses a viewer's (`CanWrite`, `CanWriteList`, `Place.Writes` of whichever place a write goes to, and `MayWriteTasks`, which the task store asks at every write), whichever tool or route asks; the doors below ask first, for an answer that says why.
 It reads as its user does, and changes nothing:
 `tools/list` gives it the tools that write nothing (as a viewer's),
@@ -210,14 +210,14 @@ The question asks **What may it see?**, a box each, all ticked; what is unticked
 All groups ticked means every group of the user's, also one they join later; otherwise the ticked ones, and never a group the user isn't in (or has left).
 
 A place that wasn't given is, to that connection, what another user's private folder or a group they aren't in is to anyone: no page, task, list, upload, search result, count, version or commit message names it, at any tool or route its token reaches.
-It holds because the limit is in the one question everything asks (`Place.member` in `go/membership.go`, which `Place.Sees`, `CanSeeTask` and `CanSeeList` ask; the task store is told by it which owners' files to read), not in the tools.
+It holds because the limit is in the one question everything asks (`Place.member` in `go/internal/wiki/membership.go`, which `Place.Sees`, `CanSeeTask` and `CanSeeList` ask; the task store is told by it which owners' files to read), not in the tools.
 What is made once for all of a page's readers asks for the least of them: search reads a page with its `[[task:…]]` as the tasks' titles, and names there no task of a list for a group (`taskRefsAsTitles`), else a private page that refers to one would give its title to a connection given the private place but not the group.
 
 **Without the private place** it makes nothing private either, since it couldn't see it again: a note, a page under `private/`, a private list, a task without a list (which would go to the Inbox) and a move into the Inbox are refused, saying so ("This connection wasn't given your private pages, notes and tasks …: use a shared page or a shared list").
 A list it makes isn't pinned (pins are kept with the user's own lists), and My tasks' own order and settings aren't read.
 
 **What the user watches** is one file for their browser and all their connections, so with `watch_page` (below) a connection given less sets and ends a folder's watch only where it reaches: not of the user's private folder without the private place, not of the folder of a group it wasn't given.
-Nor is it told of a watch there: `history` with `watched` answers "The user watches nothing" when nothing they watch is the asker's to see (`WatchedItems`, the list Changes shows: a page it sees, a folder it sees pages in or below, `seesIn` in `go/access.go`, so `groups/` for who is in a group and `private/` for who has their private place), as it does when they watch nothing at all (`test_what_she_watches_where_it_doesnt_reach_is_nothing_to_it` in `tests/test_narrowed.py`).
+Nor is it told of a watch there: `history` with `watched` answers "The user watches nothing" when nothing they watch is the asker's to see (`WatchedItems`, the list Changes shows: a page it sees, a folder it sees pages in or below, `seesIn` in `go/internal/wiki/access.go`, so `groups/` for who is in a group and `private/` for who has their private place), as it does when they watch nothing at all (`test_what_she_watches_where_it_doesnt_reach_is_nothing_to_it` in `tests/test_narrowed.py`).
 
 A list that names the user themselves (`for = alice`) is theirs whatever groups the connection has; one for `@dev` goes with the group dev.
 Connect an assistant says what such a connection sees ("Sees only: the shared wiki; the group dev"), and its Change… gives it less without the password and more with it (Change what a connection may do and see).
@@ -233,7 +233,7 @@ It is the same form as Allow's, from the same code: the template `partials/reach
 Without JavaScript the row's `<details>` unfolds the form instead of the dialog (`js/assistant.js` moves it into the dialog).
 
 - **Taking away needs no password**: to only read, without the private place, without a group.
-- **Giving anything back or more takes the password again**, as Allow does: read and change where it only read, the private place where it had none, a group it didn't have; a change that takes one thing away and gives another counts as giving more (`Less.Beyond` in `go/grants.go`).
+- **Giving anything back or more takes the password again**, as Allow does: read and change where it only read, the private place where it had none, a group it didn't have; a change that takes one thing away and gives another counts as giving more (`Less.Beyond` in `go/internal/wiki/grants.go`).
   The dialog shows the password field only while a choice gives more (a choice it has now is marked `data-had`); the server decides all the same.
   None is a 403 ("That gives it more than it has: enter your password.") and no guess; a wrong one a 403 ("Incorrect password: nothing was changed.") counted against the client as a wrong login (`LoginThrottle`: 429 with the wait).
   Refused, the page comes back with the dialog open as chosen and why.
@@ -346,7 +346,7 @@ A bad pattern is a tool error that says what is wrong with it; the timeout, or t
 Without git, the pattern is matched as plain text and the result says so.
 
 **The regex reads only what its asker sees.**
-git is given the folders of `seenFolders` (`go/access.go`) as pathspecs, and no other: the wiki's top, its shared folders, and in `private/` and `groups/` the folders of the places the asker sees (judged as `PlaceOf` judges, in lower case), with Zonewiki's own folders (`_…`, `.…`) left out at every depth.
+git is given the folders of `seenFolders` (`go/internal/wiki/access.go`) as pathspecs, and no other: the wiki's top, its shared folders, and in `private/` and `groups/` the folders of the places the asker sees (judged as `PlaceOf` judges, in lower case), with Zonewiki's own folders (`_…`, `.…`) left out at every depth.
 A folder made since they were listed isn't searched.
 Filtering the hits afterwards wasn't enough: a pattern that gives up only on a line holding a word (`^(?=.*word)(?:.|.)*(*FAIL)`) failed only where that word was, so the error read other users' pages, uploads and drafts a guess at a time.
 
@@ -383,7 +383,7 @@ The assistant reading such a page is no look of its user's: the mention stays un
 
 #### `zone_help`
 
-Zonewiki's own documentation (`go/manual.go`), so the model answers how-to questions about Zonewiki (how to rename a task list's tabs, a setting, the query syntax) from the docs instead of guessing.
+Zonewiki's own documentation (`go/internal/wiki/manual.go`), so the model answers how-to questions about Zonewiki (how to rename a task list's tabs, a setting, the query syntax) from the docs instead of guessing.
 The docs are the manual, `docs/manual/*.md` (topic `manual` for its contents, `README.md`, and `manual/<page>` for a page, in reading order: Help in `docs/spec/routes.md`), `README.md` (topic `readme`) and `docs/spec/*.md` (topic = file name), all but `testing.md`;
 the binary carries them, and `DocsRoot` takes a checkout's instead (What the binary holds in `docs/spec/deployment.md`); with `--docs` naming a folder without them, the tool errors.
 
@@ -591,7 +591,7 @@ A name no list has is a tool error.
 
 **A task's place in the order**: without `position`, `after` or `before` a new task goes on top of the manual order, as one made in the browser does (The manual order in `docs/spec/tasks.md`).
 So tasks made one after the other came out the wrong way round there, the last one first; `position: "bottom"` on each keeps them in the order they were made, and the description says so.
-The place is the `position` field of the write (`positionField`, `moveTo` in `go/tasks.go`), in its commit, and the same operation as a drop in a list's view (`PlaceTasks`, the moves of `POST /api/tasks/reorder`):
+The place is the `position` field of the write (`positionField`, `moveTo` in `go/internal/wiki/tasks.go`), in its commit, and the same operation as a drop in a list's view (`PlaceTasks`, the moves of `POST /api/tasks/reorder`):
 
 - `top` puts the task above the first task, `bottom` below the last, `after`/`before` right next to that task, between it and its neighbour (`movesTo`): a number between theirs (`sort_order`), so no other task is written.
 - The manual order is one for all tasks, so a place between two tasks is between them in every view that shows both: their list's, All tasks, `search_tasks` with `order="manual"`.
@@ -718,7 +718,7 @@ curl -H 'Authorization: Bearer upload-…' -F file=@PATH https://wiki.example.or
 
 The answer is `{"url": …, "markdown": …}`, the markdown being what `upload_file` gives: the assistant puts it on the page or in the task.
 
-A tool call carries a file only as text the model writes out, and the token routes (below) want the MCP token, which an assistant connected over OAuth never holds: the ticket is the door for it, and far less than a token (`UploadTicket` in `go/uploadtickets.go`):
+A tool call carries a file only as text the model writes out, and the token routes (below) want the MCP token, which an assistant connected over OAuth never holds: the ticket is the door for it, and far less than a token (`UploadTicket` in `go/internal/wiki/uploadtickets.go`):
 
 - **One upload**: it is spent when `POST /api/upload` takes it, whatever becomes of the upload; a second use is 401 and says to ask for a new one.
 - **Five minutes** (`TicketLifetime`).
@@ -754,7 +754,7 @@ What tells the history the model's changes from the user's is the trailer after 
 The task tools' writes carry it as the page tools' do, and so does an upload with the token over HTTP.
 `callMCPTool` hands the connection's name to the tool with its arguments (`viaArg`, a name no client can send: what one sends there is dropped), and a summary is one line, so neither names an assistant.
 
-**The trailer alone says that an assistant wrote a commit** (`commitMarkOf` in `go/changes.go`, the one place that decides it, on every commit the history reads: `GitEntry`, `LogEntry`, `CommitOf`), for Changes and its filters, an assistant's run and Undo all, a page's History and the tool `history`.
+**The trailer alone says that an assistant wrote a commit** (`commitMarkOf` in `go/internal/wiki/changes.go`, the one place that decides it, on every commit the history reads: `GitEntry`, `LogEntry`, `CommitOf`), for Changes and its filters, an assistant's run and Undo all, a page's History and the tool `history`.
 A line after the first is one no name in a commit message reaches (A name holds no line break in `docs/spec/security.md`), where a first line ending in `(MCP)` was one a person's page could have ("notes (MCP)"), so a person's save read as an assistant's (until 2026-11-20).
 A commit made by hand with the trailer says what its author wrote, as its author does; one from before 2026-11-20 written with an MCP token has no trailer, and shows as a person's.
 The history shows it beside who the commit is by, as the client's claim it is: "alice through Claude" on Changes and a page's History, `(by alice through Claude)` in the tool `history`, "by alice through Claude" under a search result whose page it changed last (Who changed a page last in `search.md`) (`CommitMark.Via`); for a token or a client without a name **assistant** on Changes, "alice through an assistant" in a page's History and the tool, "by alice's assistant" under a search result.
@@ -771,7 +771,7 @@ Not yet: `read_page` saying which passages came from outside.
 
 The browser editor auto-saves to the file without committing (a commit comes with Done/Ctrl+S).
 A write tool that ran on such a page would take the user's draft into its own `(MCP)` commit, and an overwrite or delete would lose it, as it was never in git.
-So every page write first commits what the page holds uncommitted (`keepPending` in `go/pageops.go`: `IsUncommitted`, then `Save <slug>`, the message the Uncommitted list's commit gives; by the user who auto-saved it, with users, else Zonewiki), and the result says so: the user may have the page open.
+So every page write first commits what the page holds uncommitted (`keepPending` in `go/internal/wiki/pageops.go`: `IsUncommitted`, then `Save <slug>`, the message the Uncommitted list's commit gives; by the user who auto-saved it, with users, else Zonewiki), and the result says so: the user may have the page open.
 The browser's writes that replace or remove a page's text (delete, restore, rename, Keep mine, Reload theirs) do the same, through the same function.
 The editor's side is its own: each auto-save sends the hash of the text it last saw,
 so its next save after the model's write is merged with it (the user's textarea gets the model's change),

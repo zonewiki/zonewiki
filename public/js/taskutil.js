@@ -67,7 +67,7 @@ export function isDueNow(t, today) {
 
 // How long ago a time was ("2024-05-01T09:30", the minute a task's history
 // keeps), as Updates' rows say it: "just now", "5 minutes ago", "2 hours
-// ago", "3 days ago" (relativeTime in go/gitstore.go has the same words).
+// ago", "3 days ago" (relativeTime in go/internal/wiki/gitstore.go has the same words).
 export function ago(at) {
   const seconds = Math.floor((Date.now() - new Date(at).getTime()) / 1000);
   const unit = (n, name) => `${n} ${name}${n === 1 ? '' : 's'} ago`;

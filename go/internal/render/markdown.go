@@ -60,7 +60,7 @@ type Env struct {
 	// (pageFiles); nil: nowhere.
 	Links *[]string
 	// Mention: whether @name is shown as a chip: the name of a user who is
-	// told by it (MentionChips in go/mentions.go), and whether that is the
+	// told by it (MentionChips in go/internal/wiki/mentions.go), and whether that is the
 	// reader themselves; nil: a name stays text.
 	Mention func(name string) (chip, me bool)
 	// NoStyle: a <style> in the raw HTML shows as text (a task's notes and
@@ -830,7 +830,7 @@ func attrBytes(v any) []byte {
 // A mention (@name; Mentions on pages in docs/spec/navigation.md) is an
 // inline of its own, parsed where goldmark parses inlines, so code spans,
 // math, raw HTML and a mail address keep their @ as text. It is what
-// mentionRE (go/tasklogic.go) finds in the text: @ after a space, a bracket or
+// mentionRE (go/internal/wiki/tasklogic.go) finds in the text: @ after a space, a bracket or
 // a line's start, then a name. The node holds the text as its child, so
 // whatever reads a heading's or a link's text reads the name as written;
 // the renderer puts a chip around it where Env.Mention says the name is a

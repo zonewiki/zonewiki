@@ -45,7 +45,7 @@ Each such word is compared with every word of the index, so before these limits 
 
 ### Kinds and places
 
-`is:` and `in:` say which docs a search wants, by what they are, where they are kept and, for a task, how far it is (`Query.Kinds`, `Places`, `Statuses` and their exclusions, parsed by `ParseQuery`; `AcceptsWhere` in `go/retrieval.go` asks them of a doc):
+`is:` and `in:` say which docs a search wants, by what they are, where they are kept and, for a task, how far it is (`Query.Kinds`, `Places`, `Statuses` and their exclusions, parsed by `ParseQuery`; `AcceptsWhere` in `go/internal/wiki/retrieval.go` asks them of a doc):
 
 - **The kind** is a task's for a task, a note's for a page whose slug is a note's (`IsQuicknote`: at the top level or at the top of a user's private folder, as the Notes page lists them), a page's for any other page or section.
 - **The status** is a task's alone: `open` while it isn't done (`Task.IsOpen`), `done` once it is done or closed as won't do, as the search's results say it (`TaskStatus`).
@@ -157,7 +157,7 @@ Sharing mode names them, as Changes and a page's history do; it leaves out the p
 
 #### How who changed a page is known
 
-**Each page's last commit is kept in memory** by the page's path (`LastCommits`, a field of `Wiki` in `go/wiki.go`, filled by `go/lastchange.go`: its author, its time, whether an assistant made it and which), so a search asks git nothing per result:
+**Each page's last commit is kept in memory** by the page's path (`LastCommits`, a field of `Wiki` in `go/internal/wiki/wiki.go`, filled by `go/internal/wiki/lastchange.go`: its author, its time, whether an assistant made it and which), so a search asks git nothing per result:
 
 - **The first search scans the history** (`scanLastCommits`): one `git log --name-status` from the newest commit back, read as git writes it and stopped once every page on disk is seen (so to the history's start when a page was never committed or not changed since the first commit).
   The search starts it before it ranks (`LastCommitsSoon`), and it runs on beside it; a search waits for it until a second after it started (`LastCommitWait`), and until it is done results go without names.
@@ -167,7 +167,7 @@ Sharing mode names them, as Changes and a page's history do; it leaves out the p
 - **Nothing of it is on disk**: each start scans at its first search.
   A scan that fails (past `scanTimeout`, ten minutes) is logged, and results go without names until Zonewiki starts again.
 
-What it costs (the scan, a search after a commit, a search when nothing moved, the memory) is measured by `BenchmarkWhoChanged` in `go/bench_test.go`; the numbers are in How big a wiki can be in `docs/spec/deployment.md`.
+What it costs (the scan, a search after a commit, a search when nothing moved, the memory) is measured by `BenchmarkWhoChanged` in `go/internal/wiki/bench_test.go`; the numbers are in How big a wiki can be in `docs/spec/deployment.md`.
 
 ### Results open the matching section
 
@@ -237,7 +237,7 @@ With users, a search finds what its user may see and nothing else, and what they
 - **The shared index is one place's among the others**: no index is taken to be every asker's.
   The shared pages are the shared place's, read because that place says who asks sees them, which it says to everyone who can search
   (a public wiki's visitor too), and the shared tasks because it says who asks sees its tasks, which it says to everyone but a visitor;
-  a search for someone it didn't take would read nothing of it (`TestTheSharedIndexIsChosenByItsPlace` in `go/retrieval_test.go`),
+  a search for someone it didn't take would read nothing of it (`TestTheSharedIndexIsChosenByItsPlace` in `go/internal/wiki/retrieval_test.go`),
   and `TestEveryAskerReadsTheIndexesOfTheirPlaces` holds which places' indexes each kind of asker reads.
   The shared place's docs are kept among the others' (`IndexCache.Places`), with no field, key or function of the cache their own;
   `TestSearchKeepsNoIndexForEveryoneApart` holds the one spot where search's code names the shared place
@@ -267,7 +267,7 @@ With users, a search finds what its user may see and nothing else, and what they
   Its index is made when a member first searches, for all of them, and kept in files of the group's own (A group's index files):
   every further member's search finds it there, a start too,
   and a page changed in the folder after is a change to it, not a reason to make it again (Nothing is kept per viewer)
-  (`TestAGroupsPagesAreInItsMembersIndexAlone`, `TestAnEditInAGroupReadsOnlyThatPage`, `TestAGroupsIndexIsAFileOfItsOwn` in `go/retrieval_test.go`).
+  (`TestAGroupsPagesAreInItsMembersIndexAlone`, `TestAnEditInAGroupReadsOnlyThatPage`, `TestAGroupsIndexIsAFileOfItsOwn` in `go/internal/wiki/retrieval_test.go`).
 - **The semantic index** holds every page's vectors, but a search looks only at the visible ones (pages, sections, tasks, Related, and the pages a new page is compared with).
   A similarity is between the query and one doc, with a fixed floor: no other doc takes part in it, so what an asker doesn't see moves nothing there.
   A page with `[[task:…]]` has its tasks' titles in its vectors too: a visitor's Related leaves such pages out, and shows none on one (`relatedSection`).
@@ -392,7 +392,7 @@ In `go/internal/textsearch/search.go` unless said otherwise:
   and, only when it has neither, 0.5 for each of up to 3 close typos (`fuzzyWeight`; words of 4 characters or more, difflib's ratio at least 0.8, `closeMatchesIn`).
 - A title's words count 3 more times (`TitleWeight`), a slug's words once.
 - With semantic search:
-  each ranking goes 30 deep into the fusion, or as deep as the list asked for (`fuseDepth` in `go/searchrank.go`), fused with `rrfK = 60`;
+  each ranking goes 30 deep into the fusion, or as deep as the list asked for (`fuseDepth` in `go/internal/wiki/searchrank.go`), fused with `rrfK = 60`;
   sections longer than 800 characters are split at paragraphs (`semantic.MaxChunkChars` in `go/internal/semantic/embed.go`);
   the model reads at most 512 tokens and gives vectors of 768 dimensions (`maxTokens`, `embedDim` in `go/internal/semantic/embed_model.go`);
   its floors are 0.25 for search and Related pages and 0.3 for tasks (`thresholds` in `go/internal/semantic/embed.go`; 0.4 each for a model without its own).

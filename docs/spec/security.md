@@ -5,7 +5,7 @@ Part of Zonewiki's spec (see `AGENTS.md` for the index).
 How Zonewiki protects the wiki.
 The first two sections are for whoever runs Zonewiki: the rules it keeps, and what to know before opening it to a network.
 The rest says how each protection works.
-Each rule has tests in `tests/test_routes.py` or `tests/test_mcp.py`, and `go/security_test.go`.
+Each rule has tests in `tests/test_routes.py` or `tests/test_mcp.py`, and `go/security_test.go` and `go/internal/wiki/security_test.go`.
 
 | Threat | What stops it | Section |
 |--------|---------------|---------|
@@ -332,31 +332,31 @@ Its file is the one the name says, so an upload reached through a symlink (the f
 With users, another user's private pages and tasks (`private/<user>/`, tasks in `private/<user>/_tasks/`, `docs/spec/users.md`) are left out of every list, count and search.
 Opened directly they are 404, also when they don't exist (`refusePage`; an unknown task id likewise), so nothing tells what is in someone's folder.
 
-The rules are in `go/access.go` alone (`CanSee`, `CanWrite`, `CanSeePath`, `CanSeeTask`).
+The rules are in `go/internal/wiki/access.go` alone (`CanSee`, `CanWrite`, `CanSeePath`, `CanSeeTask`).
 Each asks the place of what is asked for (`Place`: everyone's, a user's, a group's, a task's files, no one's): who sees what is kept there (`Place.Sees`), and who writes there (`Place.Writes`).
 Who sees a place is who is in it, and that is one question, `Place.member(asker)`: everyone is in everyone's, a user in their own, a group's members in the group's, who sees a task in the place of its files, and no one in no one's.
 Its answer says as what (`membership`: `notIn` or `asMember`, the one way there is to be in a place), and a door asks through `Place.Sees`, `Place.Own` or `Place.Theirs`, which ask it.
 What a connection was given less than its user sees (Who asks is an asker, below) is applied in that function and decides in no other.
 On it are built the groups' places an asker is in (`GroupPlaces`; `GroupsFor` for their names, where a name is shown), whether their own private place is there for them (`hasPrivate`, `LacksPrivate`), which owners' task files the store reads for them (its hooks `hasPrivate` and `taskGroups`), and a place's people (`PlaceSeers`: the users who can sign in and are in it, each asked as themselves; `losers`, `ListMembers`).
-Who is in a group is another question: the settings' fact about people, asked by a name (`MemberOf`, `GroupsOf`, `GroupMembers` in `go/users.go`), which knows no connection.
+Who is in a group is another question: the settings' fact about people, asked by a name (`MemberOf`, `GroupsOf`, `GroupMembers` in `go/internal/wiki/users.go`), which knows no connection.
 A user whose connection was given less is still a member of their groups, and is told, mailed and given tasks as one; that fact is never asked to decide which page, task or list an asker sees.
 The Groups page (`go/groupsweb.go`) shows its own parts by it (a group's people, its link to the pages), to the person signed in by a session; no connection's token reaches it.
 Whether every reader of one place sees another (`Place.Within`) is a third: it goes by how groups are made (`groupIn`), not by who is in them now, and a user's place is within a group's while that user is in the group.
 A place nobody named is no one's: `Place`'s zero value (`Place{}`, a variable or a field left unset, a key a map doesn't have) is seen by no one, is not shared and keeps no uploads, so code that forgets to say whose something is shows it to nobody.
 What is everyone's says so, with `Everyone()` (`TestAPlaceNobodyNamedIsNoOnes`).
-In the server's Go code a place's kind and its name (`Place.Kind`, `Place.Name`, `OfUser` …) are read in three files of the access code alone: `go/place.go` (what a place is), `go/membership.go` (who is in one) and `go/placewords.go` (how a place is said and shown); `go/access.go`, which decides who may see and change what, asks the place as any other code does (the templates and the browser's code draw the marks themselves).
+In the server's Go code a place's kind and its name (`Place.Kind`, `Place.Name`, `OfUser` …) are read in three files of the access code alone: `go/internal/wiki/place.go` (what a place is), `go/internal/wiki/membership.go` (who is in one) and `go/internal/wiki/placewords.go` (how a place is said and shown); `go/internal/wiki/access.go`, which decides who may see and change what, asks the place as any other code does (the templates and the browser's code draw the marks themselves).
 Code elsewhere asks the place what it wants to know: whether it is everyone's, one user's or a group's members' (`Place.Shared`, `Place.Personal`, `Place.ForMembers`), who sees it (`Place.Sees`, `Place.Own`, `Place.Theirs`, `Place.Within`),
 where it keeps its pages, its home page, its uploads and its search index (`Place.Folder`, `Place.home`, `Place.uploads`, `Place.indexName`),
 who made a change found there unseen, whose lists a page there names, and which of the tasks a page names every reader of it sees (`Place.author`, `Place.listsOwner`, `Place.tasksEveryReaderSees`).
-It says a place in words or marks with a function of `go/placewords.go` (`PlaceWho`, `PageSeenBy`, `WhoOpens`, `PlaceName`, `placeIcon`, `placeMark`, `GroupTitle`, `LinkMark`, `folderLabel`, `PlaceCrumb`, `homeText`, `NewFrom` for a link to a new page),
+It says a place in words or marks with a function of `go/internal/wiki/placewords.go` (`PlaceWho`, `PageSeenBy`, `WhoOpens`, `PlaceName`, `placeIcon`, `placeMark`, `GroupTitle`, `LinkMark`, `folderLabel`, `PlaceCrumb`, `homeText`, `NewFrom` for a link to a new page),
 and hands it to the templates and the browser's code, which draw the marks themselves, as `MarkedAs` tells it.
 What says whose a place is under a name of its own (`Place.author`, `Place.listsOwner`, `Place.indexName`, `MarkedAs`, `PlaceName`, `NewFrom`) is listed wherever it is used outside the access code, so a use that reads the kind back from one is looked at.
 A place comes from `PlaceOf(path)`, `PlaceAt(folder)` (a user's or a group's folder exactly as a route or a link spells it), `OwnerPlace(owner)`, `PlaceOfTask(id)` or `Everyone()`; outside the access code no `Place` is written out with its fields, or converted from a value of its fields' type (`TestAPlacesKindIsNamedInOnePlace`, `TestWhatAPlaceAnswers`).
 What is told apart without a place is not held to this: a path's first folder (`InGroupsFolder`, where a refusal chooses its words for a group's folder or a user's), a task's or a list's owner (`Owner.Group`, `Owner.Personal`, `Task.Private`, `ListInfo.Private`, `ListInfo.Group`), and a link's `?from=` read back (`group:<name>`).
 A task's or a list's owner is a type, `taskmodel.Owner` (`go/internal/taskmodel/owner.go`), which alone knows how an owner is written: outside that file an owner is made by its constructors and asked by its methods, never compared with a string or taken apart (`TestAnOwnerIsAskedNotSpelled`), and the place it is in is `OwnerPlace(owner)`'s to say.
-Where a place is kept is said in `go/place.go`: in the server's Go code no place's folder (`private/<user>`, `groups/<group>`) is put together outside it, and a path into one starts from the folder it gives; the templates' texts and the browser's code spell the names themselves.
+Where a place is kept is said in `go/internal/wiki/place.go`: in the server's Go code no place's folder (`private/<user>`, `groups/<group>`) is put together outside it, and a path into one starts from the folder it gives; the templates' texts and the browser's code spell the names themselves.
 Code elsewhere asks for a place's folder (`Place.Folder()`, `PrivateFolder`, `UserFolder(name)`, `GroupFolder(group)`, which are folders, not places: whose a path is stays `PlaceOf`'s), asks whether a path is in the users' or the groups' folder (`InUsersFolder`, `InGroupsFolder`), and asks for that folder's name where it lists it whole or names it in a message (`UsersFolder()`, `GroupsFolder()`);
-the task store is told where an owner's files are (`OwnerFolder`, `FolderOwner`), and a pattern that spells such a path (an upload's link, a note's name, a commit message's path) is defined in `go/place.go` (`TestTheKeptFoldersAreBuiltInOnePlace`); what `go/place.go` says doesn't depend on who asks, so nothing in it takes an asker (`TestAPlaceIsWhatItIsWhoeverAsks`).
+the task store is told where an owner's files are (`OwnerFolder`, `FolderOwner`), and a pattern that spells such a path (an upload's link, a note's name, a commit message's path) is defined in `go/internal/wiki/place.go` (`TestTheKeptFoldersAreBuiltInOnePlace`); what `go/internal/wiki/place.go` says doesn't depend on who asks, so nothing in it takes an asker (`TestAPlaceIsWhatItIsWhoeverAsks`).
 The routes are spelled where they are registered (`/private`, `/groups/{group}`, `/private/{user}/_assets/{file}`, `/groups/{group}/_assets/{file}`), and so are the templates' links to them.
 `tests/test_places.py` probes every route and MCP tool for leaks, of a user's private place and (the probes that have to do with pages and files) of a group's folder, and fails for a new one that isn't probed.
 Private is hidden inside Zonewiki, not encrypted: the files, the git history and a git remote hold everything.
@@ -365,7 +365,7 @@ Private is hidden inside Zonewiki, not encrypted: the files, the git history and
 
 This section is for whoever changes Zonewiki's code.
 
-A function that answers who may see or change something, or reads for someone, takes an **asker** (`Asker` in `go/membership.go`, package `internal/asker`), not a name.
+A function that answers who may see or change something, or reads for someone, takes an **asker** (`Asker` in `go/internal/wiki/membership.go`, package `internal/asker`), not a name.
 A request's asker is `userOf(r)` / `rq.User`: the user, with what an assistant's connection was given less.
 
 | Narrower asker | The connection gets |
@@ -382,16 +382,16 @@ Where a name is written (JSON, a file, a message) it is the `Name`, never the as
 It is for what Zonewiki asks about a user it knows by name (whom a task is given to, who gets a mail), never for a request.
 `TestAskersAreMadeInFewPlaces` lists the functions that may call it and fails for `AsUser(user.Name)`.
 
-**Whose a thing is** and who is in a place are answered in `go/membership.go` alone, where one function answers (`Place.member`, The permission model above): through `Place.Own`/`sees`/`theirs`, `CanSeeTask`, `CanSeeList`, `GroupPlaces` for the groups' places an asker is in, and `hasPrivate`/`LacksPrivate` for their own private place, as where something private would be made.
+**Whose a thing is** and who is in a place are answered in `go/internal/wiki/membership.go` alone, where one function answers (`Place.member`, The permission model above): through `Place.Own`/`sees`/`theirs`, `CanSeeTask`, `CanSeeList`, `GroupPlaces` for the groups' places an asker is in, and `hasPrivate`/`LacksPrivate` for their own private place, as where something private would be made.
 What a connection was given less than its user sees (`HasPrivate`, `HasGroup`) decides in `Place.member` and nowhere else.
-Where a connection is made or shown, its limits are data: `Less.Asker` in `go/grants.go` makes the asker from the grant, and `go/oauth.go` and the Assistants page read and write the grant (`Less`), not the asker.
-`TestAConnectionsLimitsDecideInOnePlace` counts every read of them, in `go/membership.go` too, and lists the four functions that have one. One of them is outside the access code and asks only whether there is a limit at all, not what it reaches: `watchesFolder`, where a person names any folder to watch and a connection given less only one it sees, asked for a watch set or ended and for one a folder's move would carry (Watching pages in `docs/spec/navigation.md`).
+Where a connection is made or shown, its limits are data: `Less.Asker` in `go/internal/wiki/grants.go` makes the asker from the grant, and `go/oauth.go` and the Assistants page read and write the grant (`Less`), not the asker.
+`TestAConnectionsLimitsDecideInOnePlace` counts every read of them, in `go/internal/wiki/membership.go` too, and lists the four functions that have one. One of them is outside the access code and asks only whether there is a limit at all, not what it reaches: `watchesFolder`, where a person names any folder to watch and a connection given less only one it sees, asked for a watch set or ended and for one a folder's move would carry (Watching pages in `docs/spec/navigation.md`).
 Code elsewhere never compares an owner with `user.Name` or asks the settings for an asker's groups (`TestWhatIsTheirsIsAskedInOnePlace`, a narrow regex: Guards in `docs/spec/testing.md`).
-Outside `go/membership.go` the settings are still asked who is in a group where the question is about people, not about what an asker sees: the Groups page and the `zonewiki group` commands (which read the settings handed to them, a change that waits included), a group's people in words, and who of a page's readers is in a group.
+Outside `go/internal/wiki/membership.go` the settings are still asked who is in a group where the question is about people, not about what an asker sees: the Groups page and the `zonewiki group` commands (which read the settings handed to them, a change that waits included), a group's people in words, and who of a page's readers is in a group.
 An asker's groups are still asked by their names (`GroupsFor`) where a name is all that is shown or kept: a form's choices, a menu, the groups a connection can be given.
-Where code outside the file that says it (the settings' group facts: `go/membership.go`; a write asked of the user alone: `go/access.go`; an asker's groups by name: those two and `go/place.go`) asks one of these, it is on a list in `go/access_guard_test.go`, and so is a use, outside the three files that read a place's kind, of a function that says whose a place is:
+Where code outside the file that says it (the settings' group facts: `go/internal/wiki/membership.go`; a write asked of the user alone: `go/internal/wiki/access.go`; an asker's groups by name: those two and `go/internal/wiki/place.go`) asks one of these, it is on a list in `go/access_guard_test.go`, and so is a use, outside the three files that read a place's kind, of a function that says whose a place is:
 the lists are today's exceptions and only get shorter, and a new use of one of those names fails there;
-a kept folder's path built outside `go/place.go`, or a place's kind named outside `go/place.go`, `go/membership.go` and `go/placewords.go`, is on no list, and fails.
+a kept folder's path built outside `go/internal/wiki/place.go`, or a place's kind named outside `go/internal/wiki/place.go`, `go/internal/wiki/membership.go` and `go/internal/wiki/placewords.go`, is on no list, and fails.
 That holds the names, not the rule: code that decides by calling a function on a list, or that says the same another way, passes, so a review still has to look (Guards in `docs/spec/testing.md` says what the guards don't see).
 A shared task is everyone's or a group's, so "is it private" is `Task.Private()` or the owner's `Personal()`, never a comparison of the owner with a string, which `TestAnOwnerIsAskedNotSpelled` counts.
 
@@ -412,12 +412,12 @@ A connection is only ever made narrower without the password.
 
 ### Guides are an admin's to write
 
-With users, only an admin writes the guides (`adminsOnly` in `go/access.go`, Guides in `docs/spec/users.md`): `wiki-guide`, a folder's `AGENTS.md`/`CLAUDE.md`, and the pages they pull in.
+With users, only an admin writes the guides (`adminsOnly` in `go/internal/wiki/access.go`, Guides in `docs/spec/users.md`): `wiki-guide`, a folder's `AGENTS.md`/`CLAUDE.md`, and the pages they pull in.
 Every user's assistant is told to follow them, so an editor writing one, or an assistant that read a prompt injection, would steer everyone's.
 
 ## Public wikis
 
-A wiki with users can be shown to people who haven't signed in, **visitors** (`ZONE_PUBLIC` in `.env`; `go/access.go`, `visitorGate` in `go/server.go`).
+A wiki with users can be shown to people who haven't signed in, **visitors** (`ZONE_PUBLIC` in `.env`; `go/internal/wiki/access.go`, `visitorGate` in `go/server.go`).
 
 | `ZONE_PUBLIC` | Visitors |
 |---------------|----------|
@@ -457,7 +457,7 @@ the admin and account pages,
 and `/mcp`, which wants a token as ever.
 Renaming, deleting and uploading stay out of `edit` on purpose: an anonymous edit is undone from the page's history, a deleted page or a wiki filled with files less easily.
 
-**Search** leaves out, for a visitor, a page that refers to tasks (`[[task:…]]`; `VisitorSkips` in `go/retrieval.go`).
+**Search** leaves out, for a visitor, a page that refers to tasks (`[[task:…]]`; `VisitorSkips` in `go/internal/wiki/retrieval.go`).
 Search reads such a page with the tasks' titles in place of the references, so a match or an excerpt would give a title away.
 The page itself they open and read.
 Nor do the tasks and those pages take part in what a visitor does find:
@@ -481,7 +481,7 @@ and vectors made of a text with a task's title in it are no visitor's while the 
 The checks give a request without a session the user `Visitor` (`_visitor`, which is no user's name: names have no `_`).
 They do so only while the wiki is public, and only on its way to the gate.
 
-The rules in `go/access.go` then answer for it as for a stranger:
+The rules in `go/internal/wiki/access.go` then answer for it as for a stranger:
 no private page (`CanSee`), no private folder (`PrivateFolder`),
 no task at all (`CanSeeTask`, and the task store's `NoTasks`, which every read of the task files asks: `Owners`),
 no task write (`MayWriteTasks`).
@@ -566,7 +566,7 @@ Registration keeps nothing (the client id is signed), so strangers can't fill th
 **Least privilege for a connection**: its user can give it only some of their places (not their private pages and tasks, only some of their groups; Connections given less to see in `docs/spec/mcp.md`).
 With `watch_page` such a connection watches and unwatches only a folder it reaches, so the tool doesn't change what its user watches of a place it wasn't given; nor does a folder it moves carry a watch to one or away from one (A watch follows its page in `docs/spec/navigation.md`).
 They can also let it only read, on the consent page or later with Change… on Connect an assistant.
-The permission model refuses such a connection every write (`ChangesNothing` in `go/access.go`; Read-only connections in `docs/spec/mcp.md`).
+The permission model refuses such a connection every write (`ChangesNothing` in `go/internal/wiki/access.go`; Read-only connections in `docs/spec/mcp.md`).
 
 **A connection is only ever made narrower without the password.**
 Change… gives anything back or more (read and change, the private place, a group) only with the password again, throttled as a login, also when the same change takes something away.
@@ -813,7 +813,7 @@ Test: `test_no_name_starts_a_commit_messages_next_line` in `tests/test_changes.p
 
 ### Git's lists of files are read as they are
 
-Where git lists the files of commits, Zonewiki has it print them with `-z` (`LogRecords` in `go/gitstore.go`), so a name comes as the file's own, whatever it holds.
+Where git lists the files of commits, Zonewiki has it print them with `-z` (`LogRecords` in `go/internal/wiki/gitstore.go`), so a name comes as the file's own, whatever it holds.
 That is Changes and the tool `history`, a page's history across a rename, the deleted pages, and what Undo looks at.
 
 Without `-z`, git quotes a name with a letter outside ASCII, a quote, a backslash or a control character (`"private/alice/_assets/K\303\274ndigung.pdf"`).
@@ -833,15 +833,15 @@ That text, read as a path, starts with no private folder, so Changes would show 
   A user's or a group's own folder (`groups/dev/`, in the messages of a group renamed or removed) holds no such word and is taken by the pattern.
   The commit's own files are all of them, whatever filter chose the commit: a history of the watched pages or of a folder asks git for the commits of those paths, which then lists of each commit only the files in them, so git is asked for the whole list all the same (`--full-diff` in `GitLogAll`, one `git log` as before), and the files outside the filter are not listed but hidden in the message as any other (`WikiChanges`).
   Which of a commit's files the paths take is decided as git decides it (`pathSet`: a path with a `/` after it is a folder only, never a file of that name), by looking the file and the folders around it up among the paths, so a long watch list costs a commit of many files no more than a short one.
-  Tests: `TestHideNames` in `go/access_test.go` (the names, the folders, several in one message);
+  Tests: `TestHideNames` in `go/internal/wiki/access_test.go` (the names, the folders, several in one message);
   `test_a_filtered_history_hides_the_same_names`, `test_a_filtered_history_hides_a_name_whatever_it_holds` and `test_a_folders_move_names_no_folder_its_reader_doesnt_see` in `tests/test_group_pages.py` (a page and a folder, a user's and a group's, moved to a watched folder: the tool's `watched` and `under`, Changes with each, a moved page's own history);
-  `TestGitLogAllOfPathsKnowsTheOtherFiles` and `TestGitLogAllTakesAFolderOnlyWithItsSlash` in `go/gitstore_test.go` (the files listed for some paths, held against git's own).
+  `TestGitLogAllOfPathsKnowsTheOtherFiles` and `TestGitLogAllTakesAFolderOnlyWithItsSlash` in `go/internal/wiki/gitstore_test.go` (the files listed for some paths, held against git's own).
 
 `tests/test_privacy.py` and `tests/test_group_pages.py` hold such names in the wikis `tests/test_places.py` probes, `tests/test_group_lists.py` in what it probes.
 
 ### A task snapshot's ids and times
 
-A task snapshot's ids and times are checked (`SanitizeSnapshot` in `go/tasklogic.go`), on `POST /api/tasks/restore` and `/api/tasks/import`:
+A task snapshot's ids and times are checked (`SanitizeSnapshot` in `go/internal/wiki/tasklogic.go`), on `POST /api/tasks/restore` and `/api/tasks/import`:
 
 | Field | Allowed | Otherwise |
 |-------|---------|-----------|
@@ -854,7 +854,7 @@ The browser builds the task cards from these, so markup in them would be an elem
 The cards escape them as well (`esc()` in `public/js/taskrender.js`), as a tasks file written by hand may hold anything.
 
 **Nobody is brought in by a snapshot.**
-With users, a `by` other than the sender's own stays only on what Zonewiki has seen under that name (`checkBy`, `CheckArrived` in `go/taskby.go`; Who made a change in `docs/spec/users.md`).
+With users, a `by` other than the sender's own stays only on what Zonewiki has seen under that name (`checkBy`, `CheckArrived` in `go/internal/wiki/taskby.go`; Who made a change in `docs/spec/users.md`).
 Else a user could restore or import a task with a comment "by" a colleague.
 And Zonewiki keeps only what it has had:
 
@@ -906,12 +906,12 @@ The zip and what it holds are untrusted, so:
 - **It is unpacked by the same checks** (`wikiarchive.Unpack`, above): every name, kept or not, stays inside the folder unpacked into; links and devices are never written; a file twice, a name both a file and a folder, a name that isn't UTF-8 refuse the whole zip.
   A vault's `.obsidian/`, `.trash/` and `.git/` are never written out, so no git config or hook of the zip's is ever on disk.
 - **Its sizes are capped**: the zip itself by upload-max (its body by upload-max and 64 KB for the form, on `Content-Length` before it is read, and counted as it is written), what it unpacks to by four times upload-max and by the room storage-max leaves (what waits in `.zone/` isn't counted by storage-max, so it is held to it on arrival), its entries by 20,000.
-- **It waits where no route reaches**: in `.zone/imports/<random id>/`, out of git and out of an export, the zip deleted as soon as it is unpacked; only its uploader's requests find it (`uploadedBy` in `go/access.go`; another's id is 404, as one that isn't there), and it is gone after an hour, at Cancel, at the uploader's next upload, and at a start (The waiting import in `docs/spec/editor.md`).
+- **It waits where no route reaches**: in `.zone/imports/<random id>/`, out of git and out of an export, the zip deleted as soon as it is unpacked; only its uploader's requests find it (`uploadedBy` in `go/internal/wiki/access.go`; another's id is 404, as one that isn't there), and it is gone after an hour, at Cancel, at the uploader's next upload, and at a start (The waiting import in `docs/spec/editor.md`).
 - **What it writes goes through the wiki's rules**: the folder is checked as a page's is (`checkImportFolder`: a place the uploader may write, not there yet), every page's path by `SafePath`, every file's name as an upload's, the whole write is one operation under the page lock (`ImportOp`, `writesPages`), and a note can't become a folder's guide (Guides are an admin's to write, above).
   The pages are markdown like any other: rendered under the page policy, their raw HTML defused.
 - **The routes are closed to viewers and visitors** (not in `viewerWrites`, `visitorRoutes`), and the Origin check holds for the upload, Import and Cancel as for every POST.
 
-Tests: `tests/test_import.py`, the probes in `tests/test_places.py` and `tests/test_roles.py`, `go/imports_test.go`.
+Tests: `tests/test_import.py`, the probes in `tests/test_places.py` and `tests/test_roles.py`, `go/internal/wiki/imports_test.go`.
 
 ## Throttling
 

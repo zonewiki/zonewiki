@@ -38,7 +38,7 @@ Three rules; the rest of this file is how they are kept.
 
 ## The settings file
 
-The wiki's settings and its users are in `.zone/config` in the wiki, a small INI read by Zonewiki's own parser (`go/configfile.go`; no dependency).
+The wiki's settings and its users are in `.zone/config` in the wiki, a small INI read by Zonewiki's own parser (`go/internal/wiki/configfile.go`; no dependency).
 Zonewiki reloads it when it changes, so nothing here needs a restart.
 `.env` holds only the deployment (`docs/spec/deployment.md`).
 
@@ -115,7 +115,7 @@ It shows from the next request, as every key does (Reloading, below).
 The line is ink on paper turned round (`.wiki-notice`), fixed at the top; what else is fixed there (the badges, the editor) moves down by its height (`--notice-h`), so it covers nothing.
 On a narrow screen a long one is cut short with "…", the whole of it in its title; it isn't printed.
 It is in the layout (`pageShell.Notice`, `layout.html`), so every view has it and none can leave it out.
-Tests: `tests/test_notice.py`, `tests/e2e/test_notice.py`, `TestTheNotice` in `go/configfile_test.go`.
+Tests: `tests/test_notice.py`, `tests/e2e/test_notice.py`, `TestTheNotice` in `go/internal/wiki/configfile_test.go`.
 
 ### The imprint and privacy links
 
@@ -137,7 +137,7 @@ Zonewiki writes neither text: the pages are their operator's to write.
 
 They are the host's settings, as `hosts` is: an import leaves them in the archive (`HostKeys`), since the host a wiki moves to answers for it now.
 The links are in the layout (`pageShell.Imprint`, `Privacy`, `layout.html`; `.wiki-legal`), set where nobody is signed in (`page()`), and aren't printed.
-Tests: `tests/test_legal.py`, `tests/e2e/test_legal.py`, `TestTheLegalLinks` in `go/configfile_test.go`.
+Tests: `tests/test_legal.py`, `tests/e2e/test_legal.py`, `TestTheLegalLinks` in `go/internal/wiki/configfile_test.go`.
 
 ### A user's keys
 
@@ -185,7 +185,7 @@ A group's section, `[group NAME]` (the name: lowercase letters, digits and hyphe
 
 ### Sizes
 
-`upload-max` and `storage-max` take a size (`ParseSize` in `go/storage.go`): bytes (`300`, or with B or bytes), or a number with KB, MB, GB or TB, any case, a space optional, decimals too (`1.5GB`).
+`upload-max` and `storage-max` take a size (`ParseSize` in `go/internal/wiki/storage.go`): bytes (`300`, or with B or bytes), or a number with KB, MB, GB or TB, any case, a space optional, decimals too (`1.5GB`).
 They count by 1024, as Zonewiki's caps always have (100 MB is 100 × 1024 × 1024 bytes).
 Empty is unset; 0, or a unit Zonewiki doesn't know, is an error.
 
@@ -206,7 +206,7 @@ A running Zonewiki keeps its settings when a changed file has an error (Reloadin
 
 ### Storage limit
 
-`storage-max` (`go/storage.go`) caps what the wiki holds: once a write would go past it, nothing new is made, while what is there can always be changed.
+`storage-max` (`go/internal/wiki/storage.go`) caps what the wiki holds: once a write would go past it, nothing new is made, while what is there can always be changed.
 
 | When the wiki is full | What |
 |-----------------------|------|
@@ -410,7 +410,7 @@ A request still running after 10 s (`DrainWait`: a slow download) doesn't hold t
 
 ## Roles
 
-Each user has a role, `role` in their section (`Roles`, `User.Role` in `go/users.go`):
+Each user has a role, `role` in their section (`Roles`, `User.Role` in `go/internal/wiki/users.go`):
 
 | Role | Can |
 |------|-----|
@@ -422,15 +422,15 @@ Visitors of a public wiki are no role (Visitors, below).
 
 ### Admins
 
-What an admin may do beyond an editor, each where it is described (the role is asked by `IsAdmin` in `go/users.go`, and a disabled admin is none):
+What an admin may do beyond an editor, each where it is described (the role is asked by `IsAdmin` in `go/internal/wiki/users.go`, and a disabled admin is none):
 
 | Area | An admin may |
 |------|--------------|
 | Users | change a user's role and groups, disable, enable or approve them, make invite and reset links and take them back, remove a user (`/admin`, Managing users below) |
 | Groups | manage every group, owned or not (who is in it, its owners, its name, removing it, also one that others are made of), make a group of groups and say what a group includes, see the folders of groups nobody is in (An admin on Groups, below) |
 | Guides | write `wiki-guide`, a folder's `AGENTS.md`/`CLAUDE.md` and what they pull in (`adminsOnly`); a group's guide only an admin who is in the group (Guides, below) |
-| Moves to fewer people | move a shared page to where fewer people see it, into a group they are in or their private folder (`mayNarrow` in `go/pages.go`), and a shared task into a list fewer people see (`mayNarrowTask` in `go/tasks.go`); anyone else only a page they shared themselves while nobody else has changed it, or a task they made (Who may move a page to other readers, below) |
-| Task lists | rename, delete, set the settings of, and say whom it is for any shared list they see, not only one they own (`CanManageList` in `go/access.go`, Who manages a list in `docs/spec/tasks.md`) |
+| Moves to fewer people | move a shared page to where fewer people see it, into a group they are in or their private folder (`mayNarrow` in `go/internal/wiki/pages.go`), and a shared task into a list fewer people see (`mayNarrowTask` in `go/internal/wiki/tasks.go`); anyone else only a page they shared themselves while nobody else has changed it, or a task they made (Who may move a page to other readers, below) |
+| Task lists | rename, delete, set the settings of, and say whom it is for any shared list they see, not only one they own (`CanManageList` in `go/internal/wiki/access.go`, Who manages a list in `docs/spec/tasks.md`) |
 | Tasks | delete any task for good (`mayDeleteTask`) and anyone's comment (`MayChangeComment`), and import a file with its comments' and history's names as they are (`checkBy` is skipped: a wiki moved, a backup put back; Deleting a task for good, Who may change a comment and Names in comments and history in `docs/spec/tasks.md`) |
 | Undo on Changes | undo a change to a guide, which others don't |
 
@@ -494,11 +494,11 @@ Signing out ends only the session it is done in.
 
 #### How a shared account is kept from changing its login
 
-`Settings.SharedAccount` (`go/users.go`) is the one place that says an account is shared.
+`Settings.SharedAccount` (`go/internal/wiki/users.go`) is the one place that says an account is shared.
 The password page and the token's two routes ask it before they look at a password (`passwordRoute`, `refusedShared` in `go/assistant.go`), so a refusal tells a right password from a wrong one in nothing and counts against no client;
 each also looks at the file it is about to change (`ChangeSettings`), for an account made shared meanwhile.
 The menu's entry follows `pageShell.ChangePassword`.
-Tests: `TestASharedAccount` in `tests/test_password.py` and `tests/test_assistant.py`, the Users tab in `tests/test_admin.py`, the command and the file in `go/configfile_test.go`.
+Tests: `TestASharedAccount` in `tests/test_password.py` and `tests/test_assistant.py`, the Users tab in `tests/test_admin.py`, the command and the file in `go/configfile_test.go` and `go/internal/wiki/configfile_test.go`.
 
 ### Viewers
 
@@ -524,7 +524,7 @@ Someone who needs notes or tasks of their own is an editor.
 
 #### How viewers are kept from writing
 
-The rule is in `go/access.go`: `CanWrite(user, slug)` is false for a viewer, so every page write (the operations in `go/pageops.go`, the MCP tools) refuses them;
+The rule is in `go/internal/wiki/access.go`: `CanWrite(user, slug)` is false for a viewer, so every page write (the operations in `go/internal/wiki/pageops.go`, the MCP tools) refuses them;
 `ReadOnly(user, slug)` (sees it, can't change it) makes the refusal say so: **403** "You can read this wiki but not change it: you are a viewer.
 Ask an admin of this wiki." (`MsgReadOnly`, `RefusedReadOnly`).
 Every task write passes `MayWriteTasks` (the store's `MayWrite`, asked in `WriteOpenLocked` and `WriteBothLocked` of `go/internal/taskfiles`), which refuses a viewer the same way (as JSON, so the task app shows it): no route or tool can change a task for them, whatever it does.
@@ -549,7 +549,7 @@ With users,
 only an admin changes a shared guide: the wiki's (`wiki-guide`),
 a folder's (`AGENTS.md`, `CLAUDE.md`, in any case),
 and a page one of them pulls in with a line `@other.md`,
-whether it is there yet or not (`guidePage`, `guideImports` in `go/access.go`; the pulled-in pages are looked up at most once a second).
+whether it is there yet or not (`guidePage`, `guideImports` in `go/internal/wiki/access.go`; the pulled-in pages are looked up at most once a second).
 An editor reads a guide as a viewer reads a page, and the refusal says why.
 
 #### Why guides are an admin's
@@ -584,7 +584,7 @@ An admin's assistant is an admin: if it reads a prompt injection, it can write a
 
 **Who belongs together is said once**: on the users, or by the groups a group is made of.
 
-`groups = dev, hiring` in a user's section puts them in groups (`User.Groups`, `ParseGroups` in `go/users.go`; commas or spaces between them, a leading `@` allowed, written A–Z).
+`groups = dev, hiring` in a user's section puts them in groups (`User.Groups`, `ParseGroups` in `go/internal/wiki/users.go`; commas or spaces between them, a leading `@` allowed, written A–Z).
 A group is its name (lowercase letters, digits and hyphens, starting with a letter or digit, at most 40; `GroupNameRE`): there is no list of groups to keep, a group exists while someone is in it or it has a section (`Settings.Groups`), and one nobody is in has no members, which is no error.
 A name that is none is an error of the settings file, which then keeps the settings from before.
 
@@ -624,7 +624,7 @@ The settings' log says it ("product includes design, dev").
 **Taking a group out is a narrowing**, like taking a user out of a group: its people no longer see what is for the larger group at their next request, and their tasks in its lists count as no one's (Assigning in a group's list in `docs/spec/tasks.md`).
 The command and the page say who that was (the command "No longer in product: bob. What is for @product they no longer see.", the page "No longer in it: bob. …"); putting the group back gives it all back.
 
-A group that includes itself, directly or by way of others, is an error of the file naming its line ("[group a] includes itself, by way of b: a group is made of other groups."; `includesItself` in `go/configfile.go`), as is a word in `includes` that isn't a group's name.
+A group that includes itself, directly or by way of others, is an error of the file naming its line ("[group a] includes itself, by way of b: a group is made of other groups."; `includesItself` in `go/internal/wiki/configfile.go`), as is a word in `includes` that isn't a group's name.
 A name nobody is in is none: a group made of empty groups has no members.
 Only the browser refuses a name that is no group there is (An admin on Groups, below); the file and `zonewiki group includes` take any group's name.
 The section has the keys `includes`, `owners` and `was` (`groupKeys`, A group's keys above), and any other is an error.
@@ -632,7 +632,7 @@ A group without a section is its name on users, as above.
 
 ### A group of your own
 
-A project is six names from three teams, and nobody should wait for an admin to have a place for it (`go/groups.go`, `groups.html`).
+A project is six names from three teams, and nobody should wait for an admin to have a place for it (`go/internal/wiki/groups.go`, `groups.html`).
 On **Groups** (`/groups`: a tab of the user menu's **Settings**, **All your groups** in the pill's menu, a link in the shortcuts dialog) whoever may write makes a group: a name, and who else is in it.
 They are in it and are its **owner**; from the next request `groups/<name>/` is its people's and a task list can be for `@<name>`, as with any group.
 **Make the group** then goes to the group's home (`/groups/<name>?made`, which makes it: A group's home in Group pages, below), where they say what the group is for and start its first page.
@@ -722,7 +722,7 @@ What is the group's by its name goes along, so nobody loses anything:
 the folder `groups/old/` becomes `groups/new/`, every link to its pages re-pointed on pages and in tasks, the files its pages show and those no page shows along (its task lists and their tasks among them, in `_tasks/`, moved under the task store's lock), and a home that still says what Zonewiki wrote says the new name;
 then the settings name it anew, on the users, in the groups that include it and its own section.
 It is up to two commits (the folder with its links, the files no page shows), by whoever renamed it; an admin who is not in the group moves its pages without seeing any.
-The folder's move is `movePlaceFolder` in `go/placefolders.go`, handed the two folders and the group's words for its commits: what is done to a place's folder knows nothing of who is in the group.
+The folder's move is `movePlaceFolder` in `go/internal/wiki/placefolders.go`, handed the two folders and the group's words for its commits: what is done to a place's folder knows nothing of who is in the group.
 Who manages a group moves its pages whoever wrote them, so where they come from isn't asked, but where they land is, as for any move: a page that would land where a shared guide pulls a page in (Guides, above), or where `SafePath` opens no page, stops the rename before anything changes (`folderMoveRefused`).
 
 #### How a rename is ordered
@@ -735,8 +735,8 @@ The page then says both, that the group has its new name and that the change is 
 
 ### A group ended
 
-**Remove** at the foot of Manage… on `/groups` ends a group (`RemoveGroupOp` in `go/groups.go`), for its owners and an admin (`POST /groups/<group>/remove`).
-What becomes of its folder is `go/placefolders.go`'s (`moveFolderToShared`, `deletePlaceFolder`).
+**Remove** at the foot of Manage… on `/groups` ends a group (`RemoveGroupOp` in `go/internal/wiki/groups.go`), for its owners and an admin (`POST /groups/<group>/remove`).
+What becomes of its folder is `go/internal/wiki/placefolders.go`'s (`moveFolderToShared`, `deletePlaceFolder`).
 A group that was made by mistake, or has done its work, goes: its name comes off its people, out of the groups made of it, and its section goes.
 A group without a folder is removed without a question.
 There is no command for it, as for a rename.
@@ -876,15 +876,15 @@ One timezone for the wiki, not one a user: with one each, "due today" would be a
 
 ### How the timezone works
 
-`timezone` is read with the settings (`LoadZone` in `go/configfile.go`); a name that is no timezone is an error in the file, as any other, and the Wiki tab refuses it before it is written.
+`timezone` is read with the settings (`LoadZone` in `go/internal/wiki/configfile.go`); a name that is no timezone is an error in the file, as any other, and the Wiki tab refuses it before it is written.
 The binary carries the timezone database (Go's `time/tzdata`), so an image without one knows the names too; `Local` isn't taken, since unset already says that.
-`Zone()` in `go/clock.go` is the one place that says which timezone holds, and `Now()` is the clock in it: code never asks `time.Local` or `.Local()` (`TestTheZoneIsAskedInOnePlace` fails for one that does).
+`Zone()` in `go/internal/wiki/clock.go` is the one place that says which timezone holds, and `Now()` is the clock in it: code never asks `time.Local` or `.Local()` (`TestTheZoneIsAskedInOnePlace` fails for one that does).
 Git is run with `TZ` set to the timezone (`zoneEnv`), so a commit carries its offset, and history asks git for times in it (`--date=format-local`): a commit made elsewhere, or before the timezone was set, reads in the wiki's time too.
 A change holds at once, as every change to the settings file; an import with `--users-only` takes `timezone` along, as it takes `locale`.
 
 ## Usage
 
-**Usage** (`/usage`, `go/usage.go`) shows an admin how much the wiki is used: numbers a day, never what was read or written.
+**Usage** (`/usage`, `go/internal/wiki/usage.go`) shows an admin how much the wiki is used: numbers a day, never what was read or written.
 It is a tab of **Settings** (The settings pages in `docs/spec/navigation.md`).
 
 ### What the Usage page shows
@@ -951,11 +951,11 @@ They are written at the end of a request when the last write is a minute ago (`F
 a Zonewiki that is killed loses the counts of under a minute's use.
 A file that can't be read counts from nothing, one that can't be written is logged once and the counts stay in memory.
 
-Tests: `tests/test_usage.py` (who sees it, each count through its door, the files, that no name is in `counts.json`), `go/usage_test.go` (a commit's kind, the 8 weeks, a user's last day, the minute between writes).
+Tests: `tests/test_usage.py` (who sees it, each count through its door, the files, that no name is in `counts.json`), `go/internal/wiki/usage_test.go` (a commit's kind, the 8 weeks, a user's last day, the minute between writes).
 
 ## Invite and reset links
 
-A link that lets one person set a password, once (`go/links.go`).
+A link that lets one person set a password, once (`go/internal/wiki/links.go`).
 Zonewiki doesn't mail these: the admin copies the link and sends it any way they like (only sign-up mails its link, below).
 
 ```bash
@@ -1007,7 +1007,7 @@ Not `no-referrer`: under it a browser sends the form with `Origin: null`, which 
 
 ## Sign-up
 
-People may ask for an account themselves, with their mail address (`go/signup.go`).
+People may ask for an account themselves, with their mail address (`go/internal/wiki/signup.go`).
 It is the deployment's to allow and the wiki's admin's to shape:
 
 ```bash
@@ -1133,14 +1133,14 @@ Not built: choosing per page or per list what is mailed.
 
 #### How the choices are kept
 
-`MailKinds` in `go/notify.go` names the kinds (`assigned`, `mentioned`, `comments`, `digest`), and `MailChoices` says which of them a user can have: all four for one a task can be given to, `mentioned` and `digest` for a viewer who isn't a shared account, none for anyone else.
+`MailKinds` in `go/internal/wiki/notify.go` names the kinds (`assigned`, `mentioned`, `comments`, `digest`), and `MailChoices` says which of them a user can have: all four for one a task can be given to, `mentioned` and `digest` for a viewer who isn't a shared account, none for anyone else.
 The kinds turned on are `"mail": ["assigned", "digest"]` in the user's watch file, `.zone/watch/<user>.json`, beside what they watch (Watching pages in `docs/spec/navigation.md`): theirs alone, out of git, the same for a viewer as for an editor (`SetMails`; a file with no watch and no mail is removed).
 `mails` is the one question every mail asks before it goes out: the deployment sends mail, the user has a confirmed address, the kind is one of theirs to have, and they turned it on.
 So a viewer made an editor keeps the morning's mail and can tick the others, and an editor made a viewer keeps the morning's mail alone, whatever their file still names.
 `POST /notifications` (`mailChoicesRoute` in `go/email.go`) takes `mail` once for each box ticked and passes over what is no kind of the user's; it is among the writes a viewer may make (`viewerWrites`), and 404 for who has no kind to choose.
 The file moves with the wiki: an export takes it along, and an import reads it as anyone's making and keeps the kinds Zonewiki knows (What each user keeps in `docs/spec/deployment.md`).
 
-Tests: `test_the_mail_is_turned_on_and_off_under_notifications` in `tests/test_task_notify.py`, `TestAViewersMorningsMail` in `tests/test_email.py`, `TestAViewersMorningsMail` in `go/digest_test.go`, `test_notifications_turn_the_mails_on` in `tests/e2e/test_task_assignee.py`.
+Tests: `test_the_mail_is_turned_on_and_off_under_notifications` in `tests/test_task_notify.py`, `TestAViewersMorningsMail` in `tests/test_email.py`, `TestAViewersMorningsMail` in `go/internal/wiki/digest_test.go`, `test_notifications_turn_the_mails_on` in `tests/e2e/test_task_assignee.py`.
 
 ### Mail addresses
 
@@ -1168,7 +1168,7 @@ A new address takes the place of the one you had at once, also before you confir
 | A shared account | Its address is set on the host, as its password (Shared accounts, above) |
 | How many links | A wiki mails at most 3 confirmation links a user a day and 10 an hour in all, whoever asks; the page then says none was sent, and **Send the link again** works later |
 
-No mail of any kind goes to an address that isn't confirmed (`mails` in `go/notify.go` asks for `email`, which only a confirmation, sign-up or the host writes).
+No mail of any kind goes to an address that isn't confirmed (`mails` in `go/internal/wiki/notify.go` asks for `email`, which only a confirmation, sign-up or the host writes).
 So a mistyped address, or one typed for someone, gets one mail with a text nobody chose: "Someone, maybe you, gave this address as the mail address of the user bob on Zonewiki …".
 
 #### How an address is kept and confirmed
@@ -1311,7 +1311,7 @@ A private page shows 🔒 (`.lock`) beside its title, in the search modal's page
 
 ### Make shared
 
-**Make shared…** (the ⋯ menu of your own private page, `ShareTargets` in `go/private.go`, `#page-privacy-dialog`) moves it out of your folder (`private/alice/notes/x` → `notes/x`).
+**Make shared…** (the ⋯ menu of your own private page, `ShareTargets` in `go/internal/wiki/private.go`, `#page-privacy-dialog`) moves it out of your folder (`private/alice/notes/x` → `notes/x`).
 In a group, the entry is **Share…** and offers your groups' folders too (Share… under Group pages, below).
 The dialog says where it goes and that everyone who uses the wiki then sees and changes it,
 and submits the ordinary rename (`POST /rename/<slug>` with `from=page`: links re-point on pages and in tasks, the uploads it shows are copied to `_assets/` (Private uploads, below), one commit `Rename <old> to <new>`; a refusal comes back in the Rename dialog; a place whose name is taken isn't offered).
@@ -1325,10 +1325,10 @@ Links never have to be unlinked: a move *out* of a private folder re-points the 
 
 #### A new shared page from a private page
 
-On a page in your private folder a link to a page that doesn't exist and isn't private is marked (`wikilinker`'s `from` in `go/render.go`, `SharedNewOffer` in `go/private.go`; `.wikilink-shared-new`: a 🌐 after it, tooltip "Creates a shared page";
+On a page in your private folder a link to a page that doesn't exist and isn't private is marked (`wikilinker`'s `from` in `go/render.go`, `SharedNewOffer` in `go/internal/wiki/private.go`; `.wikilink-shared-new`: a 🌐 after it, tooltip "Creates a shared page";
 the live preview marks them too, the editor sending `?page=` to `/api/preview`) and carries `?from=private` (`/page/<slug>?from=private`, kept by the redirect to `/edit/<slug>?from=private`).
 The link also says which page it is on (`&on=<slug>`), so that editor (a new page only) shows a note above the text, **🌐 This new page is shared: everyone who uses the wiki will see it.**, with **Make it private** and **Keep shared** (just dismisses it, not remembered).
-**Make it private** (`POST /link-new` with `slug` and `on`; `LinkNewOp` in `go/pageops.go`) points the link you clicked at the page in your folder (`[[Garden]]` becomes `[[private/<you>/garden|Garden]]`, every link to it on that page, one commit "Link to private/<you>/garden on <page>") and opens the editor for that page, which is made when it is first saved.
+**Make it private** (`POST /link-new` with `slug` and `on`; `LinkNewOp` in `go/internal/wiki/pageops.go`) points the link you clicked at the page in your folder (`[[Garden]]` becomes `[[private/<you>/garden|Garden]]`, every link to it on that page, one commit "Link to private/<you>/garden on <page>") and opens the editor for that page, which is made when it is first saved.
 Nothing of the shared name was written, so nothing moves.
 Without a page it can point (the link carries none, or one that isn't yours to change) the note says how instead: "For a private page, link to `private/<you>/<name>` instead."
 No note when the page is private already, a private page of that name exists, there are no users, or the link was on a shared page.
@@ -1364,7 +1364,7 @@ Without users nothing is private, and `private/` is an ordinary folder.
 
 ### How private pages are kept
 
-**The rule lives in one place** (the access code: `go/place.go`, `go/membership.go`, `go/access.go`): `PlaceOf(slug)` (the page's place: everyone's, one user's, a group's or no one's; `Place.Sees`, `Place.Own`, and `Place.Within`: whoever sees this place sees that one, which a link's mark and a move ask),
+**The rule lives in one place** (the access code: `go/internal/wiki/place.go`, `go/internal/wiki/membership.go`, `go/internal/wiki/access.go`): `PlaceOf(slug)` (the page's place: everyone's, one user's, a group's or no one's; `Place.Sees`, `Place.Own`, and `Place.Within`: whoever sees this place sees that one, which a link's mark and a move ask),
 `CanSee(user, slug)`,
 `CanWrite(user, slug)` (the same pages: everything shared is editable),
 `CanSeePath(user, rel)` for files as git names them (pages, a user's uploads and tasks in `private/<user>/_assets/` and `_tasks/`, which the private folder covers, and a group's pages and uploads in `groups/<group>/`: Group pages, below).
@@ -1408,7 +1408,7 @@ holding a word no response to bob may contain.
 `tests/test_places.py` probes every route and MCP read tool as bob,
 and every write route and MCP write tool (her files and the commits must stay as they were);
 a route Zonewiki registers, and an MCP tool, must be probed or listed as exempt there (`test_every_route_is_covered`, `test_every_tool_is_covered`).
-Further tests in `tests/test_privacy.py` cover what alice does with her own (notes, uploads, a new private page, history, Commit all, private tasks and their defaults); the Go tests in `go/tasklogic_test.go` the per-user task files.
+Further tests in `tests/test_privacy.py` cover what alice does with her own (notes, uploads, a new private page, history, Commit all, private tasks and their defaults); the Go tests in `go/internal/wiki/tasklogic_test.go` the per-user task files.
 
 ## Group pages
 
@@ -1439,7 +1439,7 @@ Taking the last person out of a group says that its pages stay, seen by no one.
 
 ### Who sees a group's folder
 
-The group's members now (`PlaceOf` in `go/place.go`, `Place.Sees` in `go/membership.go`; `MemberOf(user, group)`).
+The group's members now (`PlaceOf` in `go/internal/wiki/place.go`, `Place.Sees` in `go/internal/wiki/membership.go`; `MemberOf(user, group)`).
 Put in the group, you see its folder at your next request; taken out, or disabled, you no longer do.
 **An admin is no member by being admin** and sees nothing of the folder, as an admin sees no private page; they can put themselves in the group, which the settings' log shows.
 A viewer in the group reads and changes nothing.
@@ -1464,13 +1464,13 @@ A group's page shows **👥 dev** beside its title (`.group-mark`, a link to the
 
 ### Share…
 
-**Share…** (the ⋯ menu, `ShareTargets` in `go/private.go`, `#page-privacy-dialog`): on one of your private pages it offers each group you are in and everyone, on a group's page the groups that include its own and everyone, each with who sees the page then and where it goes (the same path below the folder: `private/alice/notes/x` → `groups/dev/notes/x` → `notes/x`).
+**Share…** (the ⋯ menu, `ShareTargets` in `go/internal/wiki/private.go`, `#page-privacy-dialog`): on one of your private pages it offers each group you are in and everyone, on a group's page the groups that include its own and everyone, each with who sees the page then and where it goes (the same path below the folder: `private/alice/notes/x` → `groups/dev/notes/x` → `notes/x`).
 The choice submits the ordinary rename (with `confirmed=share`, a yes to a move to more people only): links re-point, the files it shows go with it, one commit.
 The dialog says that taking it back is an admin's, or yours while nobody else has changed it (Who may move a page to other readers, below).
 A private page of someone in no group keeps the plain **Make shared…**; a viewer, a shared page, a private home, a note and a guide that isn't yours to change are offered nothing.
 **A note** is filed into a group's folder with Move to wiki: its folder field offers the folders of your groups, also one with no page in it yet (`pageFolders`), and not `groups/` itself.
 
-A move to more people is by whoever may write, to fewer by an admin (`Place.Within`, `checkReaders` in `go/pages.go`; Who may move a page to other readers, below): one of your private pages moves into a group you are in, a group's page into the folder of a group that includes its own (`groups/dev/x` → `groups/product/x` while product includes dev) or out to everyone.
+A move to more people is by whoever may write, to fewer by an admin (`Place.Within`, `checkReaders` in `go/internal/wiki/pages.go`; Who may move a page to other readers, below): one of your private pages moves into a group you are in, a group's page into the folder of a group that includes its own (`groups/dev/x` → `groups/product/x` while product includes dev) or out to everyone.
 A shared page into a group's folder, and a group's page into a private folder or another group's, is to fewer people: an admin's move (into a group they are in), or that of whoever shared it while nobody else changed it.
 Between groups it goes by how they are made, not by who happens to be in them.
 
@@ -1518,12 +1518,12 @@ Not a folder whose readers some of its members only are: a group is who it is fo
 Of those probes the group's folder takes the ones that have to do with pages and files, and adds its own (its guide, its uploads and home, its folder renamed);
 the probes of alice's private tasks and lists are left out, since a group's folder holds none: a group's lists are probed in `tests/test_group_lists.py`, which has no completeness check.
 Further tests in `tests/test_group_pages.py` cover its members, a viewer among them, joining and leaving without a restart, a group made of groups, the moves, uploads, the guide, the history and a folder of no group.
-`TestGroupFolders` in `go/access_test.go` has the rule's table, `TestAGroupsPagesAreInItsMembersIndexAlone` the search.
+`TestGroupFolders` in `go/internal/wiki/access_test.go` has the rule's table, `TestAGroupsPagesAreInItsMembersIndexAlone` the search.
 
 ## Who may move a page to other readers
 
 A page's place says who sees it (In short, above), so moving a page is how it goes to other readers, and one rule says who may: Private pages and Group pages, above, both follow it.
-It is one rule for a rename, Share…, Move to wiki, a folder move and an assistant's `rename_page` (`checkReaders`, `mayNarrow`, `tookBack` in `go/pages.go`):
+It is one rule for a rename, Share…, Move to wiki, a folder move and an assistant's `rename_page` (`checkReaders`, `mayNarrow`, `tookBack` in `go/internal/wiki/pages.go`):
 a move is to more people when everyone who sees the page now still does (`Place.Within`), to fewer when someone no longer would.
 
 | Move | Who may |
@@ -1595,7 +1595,7 @@ Moving a task out of your Inbox or its private list to a shared list (`list` wit
 it is an event in the task's History (`shared`, by who did it; older tasks may show `private` events from when tasks could move the other way).
 Without `share` such a move is a 400 that says the task would be shared; a shared task into a private list or an Inbox is a 400 always.
 
-**A task you share is yours to do, unless the write says otherwise** (`sharedBy` in `go/tasks.go`): shared without a word of who has it, it is assigned to who shares it, so it stays in their My tasks; a write that names someone, or no one (`assignee: null`), decides for itself.
+**A task you share is yours to do, unless the write says otherwise** (`sharedBy` in `go/internal/wiki/tasks.go`): shared without a word of who has it, it is assigned to who shares it, so it stays in their My tasks; a write that names someone, or no one (`assignee: null`), decides for itself.
 One rule for every door: the dialog (which shows your name, to be taken off), a move, a drop, a private list made shared or deleted into a shared one, an assistant's `update_task`.
 
 Making a private list shared (**Make shared…** in its ⋯ menu) shares its tasks with it, and deleting it into a shared list does when the dialog's box says so (into your Inbox its tasks stay private).
@@ -1618,7 +1618,7 @@ A pin decides nothing about who sees a task or whose it is.
 ### How private tasks are kept
 
 A user's private tasks are in `private/<user>/_tasks/`, in the same files and folders as the shared ones in `_tasks/`, beside their lists' registry;
-a write that puts a task in a list sets where it is kept (`applyList` in `go/tasks.go`), and the task moves between the files in one commit (Private tasks' files in `docs/spec/tasks.md`).
+a write that puts a task in a list sets where it is kept (`applyList` in `go/internal/wiki/tasks.go`), and the task moves between the files in one commit (Private tasks' files in `docs/spec/tasks.md`).
 **Restoring a deleted task** (undo) puts it back where it was (`PlaceSnapshot`: in its list, when you still have one of that name that is as private as the task was; a private task whose list is gone in your Inbox; a shared one whose list is gone in the shared list `general`, made for it; never a shared task into a private list, nor a private one into the open).
 **A series' next occurrence** stays in its list, so private (`spawnRecurring`).
 **A private task's pasted files are private too**: a file pasted in a task's dialog is the task's, kept in `_tasks/files/<id>/_assets/` and seen by who sees the task (the editor sends the task's id with the upload, which wins over its page; A task's files in `docs/spec/tasks.md`).
@@ -1711,7 +1711,7 @@ A new task in such a list is assigned to the one user it names (`me`: whoever ma
 List settings has it under More, "Shows only the tasks of".
 `/tasks?assignee=…` filters the same way, with an ordinary chip.
 
-**The counts** on the Tasks links and the list switcher count what each user's lists show them: `assignee=me` is whoever asks (`AssigneeParamMatches` in `go/tasksyntax.go`, the server's mirror of the filter).
+**The counts** on the Tasks links and the list switcher count what each user's lists show them: `assignee=me` is whoever asks (`AssigneeParamMatches` in `go/internal/wiki/tasksyntax.go`, the server's mirror of the filter).
 An export of such a list holds the tasks it shows (`/api/tasks/export?assignee=`).
 **My tasks**, where the Tasks links go, is what is yours: of the shared tasks those assigned to you, whatever list they are in, and your own private ones; an unassigned shared task is its list's backlog (My tasks in `docs/spec/tasks.md`).
 Zonewiki assigns a new task to no one; its maker says who has it.
@@ -1742,7 +1742,7 @@ A removed user's open link (an invite not taken, a reset) goes with them, by the
 
 ### Who can be assigned
 
-`Assignable` in `go/users.go`, `applyAssignee` in `go/tasks.go`: a user who is not disabled, not waiting for approval and not a viewer (who couldn't complete the task or comment on it), and, for a task in a list for some, one of those it is for (anyone else wouldn't see the task; Lists for some in `docs/spec/tasks.md`).
+`Assignable` in `go/internal/wiki/users.go`, `applyAssignee` in `go/internal/wiki/tasks.go`: a user who is not disabled, not waiting for approval and not a viewer (who couldn't complete the task or comment on it), and, for a task in a list for some, one of those it is for (anyone else wouldn't see the task; Lists for some in `docs/spec/tasks.md`).
 Any other name is refused with a 400 that says why (`NotAssignable`: "… is not a user of this wiki", "…'s account is waiting for an admin's approval", "…'s account is disabled", "… is a viewer, and a viewer can't change tasks"; "… isn't one of those the list #… is for"), and nothing of the write is kept.
 
 **`me` and `none` are reserved names**, since they are the words for whoever is signed in and for no one (and `anonymous` too: User names, above).
@@ -1766,7 +1766,7 @@ Nothing unassigns such tasks on its own: disabling is undone by enabling, and th
 **The field** is the task's `assignee`, a user's name, kept in its file after `tags` (`Task.Assignee` in `go/internal/taskmodel`; Task fields in `docs/spec/tasks.md`).
 A task without one has no such key.
 
-**Assigning** is a task write like any other: `assignee` in `POST /api/tasks`, `PUT /api/tasks/<id>` or `batch-update` (`applyAssignee` in `go/tasks.go`).
+**Assigning** is a task write like any other: `assignee` in `POST /api/tasks`, `PUT /api/tasks/<id>` or `batch-update` (`applyAssignee` in `go/internal/wiki/tasks.go`).
 The value is a user's name, `me` for whoever writes, or `""`, `null` or `none` for no one; a leading `@` and the case don't matter (`taskmodel.CleanAssignee`).
 
 **History**: a change is the event `assigned`, with `from` and `to` (the names, `null` no one) and `by` whoever did it (History in `docs/spec/tasks.md`).
@@ -1798,7 +1798,7 @@ Without users all commits are Zonewiki's.
 
 #### A draft is committed in its author's name
 
-Zonewiki remembers who auto-saved a page's uncommitted text (`drafts`, a field of `Wiki` in `go/wiki.go`, in memory: the editor's auto-save and a ticked checkbox note it, a commit of the file forgets it).
+Zonewiki remembers who auto-saved a page's uncommitted text (`drafts`, a field of `Wiki` in `go/internal/wiki/wiki.go`, in memory: the editor's auto-save and a ticked checkbox note it, a commit of the file forgets it).
 Before another user's save,
 Done or checkbox tick on that page (and before a write that changes other pages on the way: a rename re-pointing links, a folder move, Append to page, `CommitOthersDrafts`),
 the draft is committed first as its author's `Save <slug>` (`commitOthersDraft`),
@@ -1807,7 +1807,7 @@ not in the other's commit;
 one person's own auto-saves stay uncommitted.
 A write that replaces or removes the page's text (a delete, rename or restore, Keep mine, Reload theirs, and every assistant's write) commits whatever the page holds uncommitted first,
 the writer's own draft too,
-so it is never lost and the write's own commit holds only its change (`keepPending`, `keepPendingPages` in `go/pageops.go`: one commit per author);
+so it is never lost and the write's own commit holds only its change (`keepPending`, `keepPendingPages` in `go/internal/wiki/pageops.go`: one commit per author);
 Commit file and Commit all commit a draft as its author too (`CommitAuthorOf`).
 Before Zonewiki exits idle (`ZONE_IDLE_EXIT`) it commits every draft as its author's `Save <slug>` (`CommitDrafts`), as who wrote it is only in memory.
 Text whose author Zonewiki doesn't know (edited on disk, or auto-saved before a restart) is committed by the one committing, or by Zonewiki for an assistant's write.
@@ -1833,7 +1833,7 @@ A comment is its author's: only they edit or delete it, and an admin may delete 
 
 #### Nobody writes under another's name
 
-`go/taskby.go`: the routes that take comments or history whole (`PUT /api/tasks/<id>` and `batch-update` for an undo, `/api/tasks/restore`, `/api/tasks/import`) get them from the browser, which could say anything.
+`go/internal/wiki/taskby.go`: the routes that take comments or history whole (`PUT /api/tasks/<id>` and `batch-update` for an undo, `/api/tasks/restore`, `/api/tasks/import`) get them from the browser, which could say anything.
 A `by` that is the sender's own stays;
 another user's stays only on a comment (that comment, by its id, with its text, of that task) or a history entry (of that task, at that time, with those dates) Zonewiki has seen under that name: it notes them as it deletes a task or a comment and before a request replaces a task's lists (`RememberBy`, in memory, the newest 20 000),
 so the undo that sends them back is believed, and nothing else: a comment of alice's sent to another task, or with other words, is not hers.

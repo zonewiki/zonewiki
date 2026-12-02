@@ -426,7 +426,7 @@ def guides(client, git_wiki_dir, monkeypatch):
 
 class TestGuidesAreAnAdmins:
     """Every user's assistant follows the guides, so with users only an
-    admin writes them (adminsOnly in go/access.go)."""
+    admin writes them (adminsOnly in go/internal/wiki/access.go)."""
 
     @pytest.mark.parametrize("slug", GUIDES)
     def test_an_editor_changes_no_guide(self, client, guides, slug):

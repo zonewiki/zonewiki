@@ -1,7 +1,7 @@
 """Markdown rendering as pages show it: wikilinks, image widths, task dates,
 frontmatter, sources, code, autolinks, callouts, external links, the
 breadcrumb. The text helpers underneath (slugs, titles, frontmatter
-parsing, checkbox toggling) have Go tests (go/text_test.go)."""
+parsing, checkbox toggling) have Go tests (go/text_test.go, go/internal/wiki/text_test.go)."""
 
 import re
 

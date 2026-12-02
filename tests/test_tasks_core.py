@@ -746,7 +746,7 @@ class TestAssignee:
 
 
 class TestNewsCases:
-    """newsFor, case by case; the server's rule (newsFor in go/tasklogic.go,
+    """newsFor, case by case; the server's rule (newsFor in go/internal/wiki/tasklogic.go,
     which counts such tasks on the Tasks links) runs through the same cases
     (go/testdata/news_cases.json)."""
 
@@ -850,7 +850,7 @@ class TestOrderMoves:
 
 class TestMyTasks:
     """inMine: My tasks' rule, case by case; the server's rule (inMine in
-    go/tasklists.go) runs through the same cases (go/testdata/mine_cases.json)."""
+    go/internal/wiki/tasklists.go) runs through the same cases (go/testdata/mine_cases.json)."""
 
     CASES = json.loads((CORE.parent.parent / "go" / "testdata" / "mine_cases.json").read_text(encoding="utf-8"))
 
@@ -908,7 +908,7 @@ class TestGroups:
 
 class TestFilterCases:
     """The filter, case by case: the cases the server's filter runs through
-    too (parseTaskFilter and matches in go/tasksyntax.go, TestFilterCases;
+    too (parseTaskFilter and matches in go/internal/wiki/tasksyntax.go, TestFilterCases;
     go/testdata/filter_cases.json). anna asks, in a wiki with anna and bob."""
 
     CASES = json.loads((CORE.parent.parent / "go" / "testdata" / "filter_cases.json").read_text(encoding="utf-8"))

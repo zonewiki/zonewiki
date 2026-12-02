@@ -275,7 +275,7 @@ the browser code (`public/`), the docs Help and `zone_help` show (`README.md`, `
 and the licenses (`LICENSE`, `THIRD_PARTY_LICENSES`; the vendored libraries' are in `public/vendor/`).
 `zonewiki licenses` prints every license file it holds, each under its path, so a binary passed on alone still carries them.
 
-A folder on disk wins over the copy built in, so a checkout serves its files as they are edited, without a rebuild (`go/files.go`):
+A folder on disk wins over the copy built in, so a checkout serves its files as they are edited, without a rebuild (`go/internal/wiki/files.go`):
 
 | Files | From the first of |
 |-------|-------------------|
@@ -313,7 +313,7 @@ Each `v*` tag's GitHub release carries Zonewiki as one file per platform, for a 
 
 How to use one is in the manual (With the binary in `docs/manual/self-hosting.md`): download, `chmod +x`, run, open `http://localhost:5080`.
 
-A tag is the version the binary says: `v0.5.0` for `const Version = "0.5.0"` in `go/config.go` (so the tagged commit is the one without `-dev`).
+A tag is the version the binary says: `v0.5.0` for `const Version = "0.5.0"` in `go/internal/wiki/config.go` (so the tagged commit is the one without `-dev`).
 CI's test job fails a `v*` tag that isn't (`./run.sh test`, from `GITHUB_REF`), and with it nothing of the tag is released: the image, the binaries and Forgejo's push to GitHub wait for the checks.
 A release's notes are its tag's message: the tag is annotated (`git tag -a`), and the release job makes the GitHub release with them (`gh release create --notes-from-tag`), since there are no pull requests to generate notes from.
 GitHub reads a bare `@word` in a release's notes as a mention of the account of that name, notifies it and lists it among the release's contributors, so the test job refuses a `v*` tag that isn't annotated or whose message mentions anyone outside code (`scripts/check-tag-message.sh`, which also checks a tag before it is pushed: `scripts/check-tag-message.sh v0.7.0`).
@@ -652,13 +652,13 @@ OnCalendar=*-*-* 07:05:00              Type=oneshot
 ```
 
 Zonewiki writes the file when it starts, each minute when it changed, when a user turns the morning's mail on or off, when the settings change (an address confirmed, the timezone), and before it exits for being idle;
-readable by its owner alone, and whole or not there (`WriteWake`, `nextWake` in `go/digest.go`).
+readable by its owner alone, and whole or not there (`WriteWake`, `nextWake` in `go/internal/wiki/digest.go`).
 Whoever reads it for many wikis reads it as untrusted: a wiki's admin, or whoever writes its files, can say any time.
 
 What an exit loses is what a restart loses: the caches, which are built again, and the texts an editor's save is merged from,
 so a tab left open over a sleep saves as after any restart
 (plainly if the page is as it was; with a conflict to settle if it changed meanwhile; Several editors in `docs/spec/editor.md`).
-Who wrote a draft that isn't committed yet is only in memory, so before the exit each draft is committed in its author's name (`CommitDrafts` in `go/merge.go`).
+Who wrote a draft that isn't committed yet is only in memory, so before the exit each draft is committed in its author's name (`CommitDrafts` in `go/internal/wiki/merge.go`).
 
 `ZONE_IDLE_EXIT` on a socket or port Zonewiki opened itself is ignored, with a line in the log, since nothing would start Zonewiki again.
 A Unix socket handed over is treated as one Zonewiki opened (`--addr unix:PATH`, above): its peer is the proxy; the file is the holder's and stays when Zonewiki exits.
@@ -666,7 +666,7 @@ A Unix socket handed over is treated as one Zonewiki opened (`--addr unix:PATH`,
 ## Mail
 
 Zonewiki sends mail for sign-up (Sign-up in `docs/spec/users.md`), for the link that confirms a user's address (Mail addresses there) and to tell a user that someone gave them a task (Assigning tasks there), mentions them or comments on a task of theirs, and the morning's mail, once a day (Mail and The morning's mail in `docs/spec/tasks.md`; each kind only once the user turns it on),
-through an SMTP server the deployment names in `.env` (`go/mail.go`, Go's `net/smtp`; no dependency):
+through an SMTP server the deployment names in `.env` (`go/internal/wiki/mail.go`, Go's `net/smtp`; no dependency):
 
 ```bash
 ZONE_SIGNUP=1
@@ -704,7 +704,7 @@ Zonewiki itself mails only an address its owner confirmed (Mail addresses in `do
 With the folder, mail counts as set up: every kind of mail is there as with a server.
 `.zone/` is out of git and out of an export, so a mail waiting is in neither.
 
-`go/spool.go`; tests: `TestTheMailFolder` in `tests/test_email.py`, `TestSpoolMail` and `TestLoadMailSpool` in `go/email_test.go`.
+`go/internal/wiki/spool.go`; tests: `TestTheMailFolder` in `tests/test_email.py`, `TestSpoolMail` and `TestLoadMailSpool` in `go/internal/wiki/email_test.go`.
 
 ### Encrypted
 
@@ -751,7 +751,7 @@ iOS Safari ignores the setting.
 
 ## Version
 
-Zonewiki's version is a semver constant, `version` in `go/config.go`, bumped by hand.
+Zonewiki's version is a semver constant, `version` in `go/internal/wiki/config.go`, bumped by hand.
 Zonewiki is an alpha, so its version starts with 0:
 a release with a new feature, or one that changes something people rely on (how tasks are stored, the settings file's keys, the MCP tools, URLs), raises the minor number,
 a release of fixes only the patch number, so `0.5.x` is `0.5.0` and its fixes.
@@ -777,7 +777,7 @@ The image has no `.git`, so `run.sh` computes the build string and passes it as 
 Without the container, the binary has the same string from what `go build` recorded of the checkout (`sourceBuild()`: the commit, its time, whether the tree had changes);
 `$ZONE_BUILD` wins when set, and with neither the modal shows the version alone.
 
-The shortcuts modal (`?`) also links to Zonewiki's source (`SourceURL` in `go/config.go`) and names its license, AGPL-3.0-or-later:
+The shortcuts modal (`?`) also links to Zonewiki's source (`SourceURL` in `go/internal/wiki/config.go`) and names its license, AGPL-3.0-or-later:
 whoever runs a changed Zonewiki for others over a network has to offer them its source, so a fork points that constant at its own copy.
 
 ## Home-screen app
@@ -795,7 +795,7 @@ Set `ZONE_DATA` in `.env` to any host path (default: `~/zonewiki`).
 `run.sh` expands a leading `~` to your home directory before starting the container.
 A folder that `ZONE_DATA` names must exist: neither `run.sh up` nor Zonewiki creates it (`LoadConfig` exits with "no wiki at …"), so a mistyped path can't start an empty wiki somewhere else.
 
-Zonewiki started with `ZONE_DATA` unset (or empty), as the binary is on a desktop, takes `~/zonewiki` (`defaultData` in `go/config.go`: `$HOME/zonewiki`),
+Zonewiki started with `ZONE_DATA` unset (or empty), as the binary is on a desktop, takes `~/zonewiki` (`defaultData` in `go/internal/wiki/config.go`: `$HOME/zonewiki`),
 and makes that one folder at the first start, saying so in its log ("ZONE_DATA isn't set: made a new wiki at …");
 the commands (`zonewiki user …`, `config …`) do the same, so a password can be set before the first start.
 It makes nothing else: without a home folder, or with a file at `~/zonewiki`, it exits and says to set `ZONE_DATA`;
@@ -898,7 +898,7 @@ a number in `.zone/` would still say the newer format, so the older Zonewiki wou
 A backup or a copy of the folder has the file either way, and a clone of the remote has it too.
 No route or tool reads or writes it (`SafePath` takes only a page's `.md`).
 
-**How it works** (`go/wikiformat.go`): `checkWikiFormat` reads the file before anything at start writes, and `noteWikiFormat` writes the number into a wiki that has none, after the task files are set up (`SetUpTasks`).
+**How it works** (`go/internal/wiki/wikiformat.go`): `checkWikiFormat` reads the file before anything at start writes, and `noteWikiFormat` writes the number into a wiki that has none, after the task files are set up (`SetUpTasks`).
 A change to what Zonewiki keeps in git that an older Zonewiki would misread raises `WikiFormat`, with a step at start that takes a wiki of the format before over and writes the new number into the same commit (`writeWikiFormat`).
 Readers stay lenient all the same: the number says which steps Zonewiki ran, not that every file is as Zonewiki wrote it (a file edited by hand or pulled from elsewhere is read as before).
 The settings file and the rest of `.zone/` aren't covered: they are no wiki data (What is in .zone/, above).
@@ -1058,7 +1058,7 @@ So nothing of it is used as it is:
    With `--max-size`, the files' sizes are asked of the history first (`git ls-tree -l`): a small history can hold files far bigger than itself.
 4. **Check the format** (`.zone-format`): a newer one is refused.
 5. **Take the settings file** through the same parser and checks a start uses (`importedSettings`); one Zonewiki wouldn't start with is refused, with the line.
-   The host's keys (`HostKeys` in `go/configfile.go`) are taken out; with `--users-only` every key but the users, the groups and `UsersOnlyKeys`.
+   The host's keys (`HostKeys` in `go/internal/wiki/configfile.go`) are taken out; with `--users-only` every key but the users, the groups and `UsersOnlyKeys`.
    It is written 0600.
    The users' files are written beside it, each anew from what was read of it, for the users these settings have (`readUserFiles`).
 6. **Move into place**: the wiki's entries are renamed up into `ZONE_DATA`, `.git` last, and `.zone-import/` is removed after that.
@@ -1089,7 +1089,7 @@ since it runs inside the commit, and the request that made it, when its turn com
 
 ### When Zonewiki packs
 
-`packSoon`, `PackNow` in `go/gitstore.go`; `Repo.Pack` in package `gitrepo`.
+`packSoon`, `PackNow` in `go/internal/wiki/gitstore.go`; `Repo.Pack` in package `gitrepo`.
 
 - Every 50 commits (`PackEvery`), and once after the start, Zonewiki packs the loose objects in the background,
   one run at a time, beside whatever commits meanwhile.
@@ -1101,7 +1101,7 @@ since it runs inside the commit, and the request that made it, when its turn com
 
 ### The commit-graph
 
-git's own maintenance would write a commit-graph, and it is off, so Zonewiki writes it (`writeGraph` in `go/gitstore.go`, `Repo.WriteGraph` in package `gitrepo`):
+git's own maintenance would write a commit-graph, and it is off, so Zonewiki writes it (`writeGraph` in `go/internal/wiki/gitstore.go`, `Repo.WriteGraph` in package `gitrepo`):
 `git commit-graph write --reachable --changed-paths --split`, in the background beside whatever commits.
 It holds, for each commit, a filter of the paths it changed (a Bloom filter, version 2 where git knows it),
 so a log of one path (a page's history, its last change on the page view, whether a page was deleted, whether a name was ever used) reads only the commits that may have touched it, not the whole history.

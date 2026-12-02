@@ -100,7 +100,7 @@ func TestAskersAreMadeInFewPlaces(t *testing.T) {
 }
 
 // What an asker was given less (docs/spec/mcp.md, Connections given less)
-// holds because the questions it changes are answered in go/membership.go
+// holds because the questions it changes are answered in go/internal/wiki/membership.go
 // alone: whose a private thing is (Place.Own, which CanSeeTask and
 // CanSeeList ask) and who is in a group (inGroup, GroupsFor). Elsewhere an
 // owner compared with an asker's name, or the settings asked for an asker's

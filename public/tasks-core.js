@@ -36,7 +36,7 @@ function isFocus(t, today) {
 // inside every Plan-board section. A task not yet placed (no sort_order: a
 // file edited by hand, an import; a new task is placed on top when it is
 // made) first, newest first, as the server places it at the next move
-// (placeUnplaced in go/tasks.go), then by sort_order. Every view that
+// (placeUnplaced in go/internal/wiki/tasks.go), then by sort_order. Every view that
 // reorders edits this one order (placeInOrder).
 function byOpenOrder(a, b) {
   if (a.sort_order == null && b.sort_order == null) return (b.created_at || '').localeCompare(a.created_at || '');
@@ -189,7 +189,7 @@ function assigneeIs(t, word, people) {
 }
 
 // My tasks, the home view the Tasks links open and count (mineFilter in
-// go/tasklists.go; go/testdata/mine_cases.json runs through both): what is
+// go/internal/wiki/tasklists.go; go/testdata/mine_cases.json runs through both): what is
 // the user's. A task of their own (a private one: in their Inbox or a
 // private list) unless its list is left out of My tasks, and a shared task
 // assigned to them, wherever it is; an unassigned shared task is its
@@ -202,7 +202,7 @@ function inMine(t, out, who) {
 }
 
 // What a shared task has for the user that they haven't seen (newsFor in
-// go/tasklogic.go, which counts such tasks on the Tasks links;
+// go/internal/wiki/tasklogic.go, which counts such tasks on the Tasks links;
 // go/testdata/news_cases.json runs through both): { kind, by, at }, or
 // null. The user has to do with a task they are assigned, that they made
 // (created_by) or that they follow (followers: who follows is told what
@@ -226,14 +226,14 @@ function inMine(t, out, who) {
 // comment's id, '-' for none), and every comment after that one is news,
 // whatever the minute; a look whose comment is gone goes by the minute.
 // A change of the task's dates or description: comes with giving it, and
-// doesn't take the place of 'given' (lesserNews in go/tasklogic.go).
+// doesn't take the place of 'given' (lesserNews in go/internal/wiki/tasklogic.go).
 const LESSER = new Set(['due', 'described', 'start']);
 function newsFor(t, me, since = '') {
   const all = newsAll(t, me, since);
   if (!all.length) return null;
   // The latest, except that a due date or description changed after the
   // task was given leaves it given: its card still says "new" (headline in
-  // go/tasklogic.go).
+  // go/internal/wiki/tasklogic.go).
   let i = all.length - 1;
   while (i >= 0 && LESSER.has(all[i].kind)) i--;
   const { kind, by, at } = i >= 0 && all[i].kind === 'given' ? all[i] : all[all.length - 1];
@@ -241,11 +241,11 @@ function newsFor(t, me, since = '') {
 }
 
 // Everything the task has for the user that they haven't seen, the oldest
-// first (newsAll in go/tasklogic.go; the same cases): newsFor's rule, which
+// first (newsAll in go/internal/wiki/tasklogic.go; the same cases): newsFor's rule, which
 // keeps the last of them. Each is { kind, by, at }, a comment with its text.
 // What Updates says on a card: all that happened since the user last looked.
 // since: the minute the user began to follow the task's list ('' not, or
-// they unfollowed the task; listSince in go/listfollow.go): they are told
+// they unfollowed the task; listSince in go/internal/wiki/listfollow.go): they are told
 // what who follows the task is told, and that someone else added it
 // ('added'), of what came from then on.
 function newsAll(t, me, since = '') {
@@ -308,7 +308,7 @@ function newsAll(t, me, since = '') {
 }
 
 // What newsAll's list says, in words: "bob commented twice · anna closed
-// it" (newsText in go/tasklogic.go; the same cases). What one person did
+// it" (newsText in go/internal/wiki/tasklogic.go; the same cases). What one person did
 // several times in a row is said once with how often; a comment that
 // mentions the user is the mention alone (both are logged, in one minute).
 // you: how the user is called ("you" on their card, "the user" to their

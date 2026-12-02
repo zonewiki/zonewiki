@@ -149,7 +149,7 @@ func TestAnOwnerIsAskedNotSpelled(t *testing.T) {
 	holdTo(t, ownerFile, found, map[string]int{}, "an owner treated as text (converted to or from a string, compared with one, taken apart or put together)",
 		"Make an owner with taskmodel.SharedOwner, UserOwner(name), GroupOwner(group), or ParseOwner(text) for one read from text, "+
 			"and ask it: Shared(), User(), Group(), Personal(), Private(); compare two owners with ==. Write one with String() only where text is "+
-			"wanted (a key, a message). Who sees an owner's tasks is OwnerPlace(owner)'s to say, in go/place.go. "+
+			"wanted (a key, a message). Who sees an owner's tasks is OwnerPlace(owner)'s to say, in go/internal/wiki/place.go. "+
 			"What no method answers yet becomes a method of Owner in internal/taskmodel/owner.go.")
 }
 

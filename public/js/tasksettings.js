@@ -27,7 +27,7 @@ export function parseParams(raw) {
 }
 
 
-// What the Open tab shows, as group= names it (tasksGroups in go/tasksyntax.go).
+// What the Open tab shows, as group= names it (tasksGroups in go/internal/wiki/tasksyntax.go).
 const GROUPS = ['none', 'day', 'person', 'list'];
 
 const isTrue = v => ['1', 'true', 'yes', 'on'].includes((v || '').trim().toLowerCase());

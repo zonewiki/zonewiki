@@ -375,7 +375,7 @@ async function setFollow(id, follow) {
   return updated;
 }
 // In a list the user follows, the server keeps the task's Unfollow as
-// theirs (setTaskUnfollowed in go/listfollow.go): so does the page, before
+// theirs (setTaskUnfollowed in go/internal/wiki/listfollow.go): so does the page, before
 // the write, so that the card it draws has the news as it is then; put back
 // when the write fails.
 async function writeFollow(id, follow) {

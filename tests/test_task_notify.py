@@ -160,7 +160,7 @@ def test_the_mail_is_turned_on_and_off_under_notifications(alice, smtp, wiki_dir
     assert chosen("bob") == ["assigned", "comments"]
     new(alice, title="Aloud", assignee="bob")
     assert "Aloud" in mails(smtp, 1)[0][1]
-    # The morning's mail is a kind like the others (what it says: go/digest_test.go), and sends nothing by itself.
+    # The morning's mail is a kind like the others (what it says: go/internal/wiki/digest_test.go), and sends nothing by itself.
     mail_on(alice, "bob", "digest,assigned")
     assert chosen("bob") == ["assigned", "digest"]
     login(alice, "bob")

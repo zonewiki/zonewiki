@@ -1,6 +1,6 @@
 """Each page write through both doors, the browser's route and the MCP
 tool, on the same wiki: the same checks and the same care for text not
-yet in git, whichever door it came through (go/pageops.go)."""
+yet in git, whichever door it came through (go/internal/wiki/pageops.go)."""
 
 import json
 import re
@@ -322,7 +322,7 @@ class TestOneWriteAtATime:
 
 @pytest.fixture()
 def full(wiki, monkeypatch):
-    """A wiki holding more than its storage-max (go/storage.go)."""
+    """A wiki holding more than its storage-max (go/internal/wiki/storage.go)."""
     monkeypatch.setattr(settings, "CONFIG_FILE", "storage-max = 10KB\n")
     (wiki / "_assets").mkdir(exist_ok=True)
     (wiki / "_assets" / "big.bin").write_bytes(b"x" * 20_000)

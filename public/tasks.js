@@ -445,7 +445,7 @@ function newsOf(t) {
   return (initUpdates && st.news.get(t.id)) || null;
 }
 // My tasks has a manual order of its own, the user's (mineOrder in
-// go/tasklists.go): a list's order (a task's sort_order) is the list's, for
+// go/internal/wiki/tasklists.go): a list's order (a task's sort_order) is the list's, for
 // everyone who looks at it, and ranking across lists in My tasks moves
 // nothing there. The view lays its order over its own copies of the tasks
 // (own: a task's place in it as its sort_order, none: not placed there
@@ -470,7 +470,7 @@ const privateLists = new Set(listChoices.filter(l => l.private).map(l => l.ref))
 // The lists the user follows, since when (listChoices' following), and the
 // tasks of them they unfollowed (data-unfollowed): when a task's news
 // starts for them by its list (people.listSince, which the rules ask:
-// TasksCore.newsFor; listSince in go/listfollow.go). The page's lists are
+// TasksCore.newsFor; listSince in go/internal/wiki/listfollow.go). The page's lists are
 // every task app's.
 for (const id of (appEl?.dataset.unfollowed || '').split(',')) if (id) people.unfollowed.add(id);
 people.listSince = t => {
@@ -535,7 +535,7 @@ Object.assign(app, initTaskView(app));
 const { toggleFold, unfoldFor, activeSort, applySort, groupKey, applyGroup, expandSelected } = app;
 const { initCut } = app;
 
-// The list a task is in, as a ref (taskList in go/tasklists.go): its `list`
+// The list a task is in, as a ref (taskList in go/internal/wiki/tasklists.go): its `list`
 // names it, and `private` says which of two lists of one name; null for
 // none (and for a list this user doesn't see).
 function taskList(t) {
@@ -545,7 +545,7 @@ function taskList(t) {
 }
 // list=inbox (no list is called so): the Inbox, the view of the tasks in
 // no list, as the filter word list:inbox finds them (isInbox in
-// go/tasklists.go).
+// go/internal/wiki/tasklists.go).
 const inboxView = initList === 'inbox' && !listSet.has('inbox');
 function inScope(t) {
   if (initUpdates) return !!newsOf(t);

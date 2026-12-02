@@ -2118,7 +2118,7 @@ class TestBodyLimits:
 
 
 # ===========================================================================
-# storage-max: how much the wiki may hold (go/storage.go)
+# storage-max: how much the wiki may hold (go/internal/wiki/storage.go)
 # ===========================================================================
 
 class TestStorageMax:

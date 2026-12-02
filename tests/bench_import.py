@@ -3,7 +3,7 @@ docs/spec/editor.md; The bench in docs/spec/testing.md): a generated
 Obsidian vault of 5,000 notes in 50 folders and 500 pictures, zipped,
 uploaded through Import pages, imported, searched, and undone; what each
 step costs, how the repository and the server's memory grow, and how the
-zip's limits (go/imports.go) stand to it. Not part of the suites (its
+zip's limits (go/internal/wiki/imports.go) stand to it. Not part of the suites (its
 name is no test module's): run it with
 
     ./run.sh test tests/bench_import.py -n 0 -s

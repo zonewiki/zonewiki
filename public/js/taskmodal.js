@@ -1240,7 +1240,7 @@ function changedFields(data) {
   if ('list' in out && data.share) {
     out.share = true;
     // Who has it goes with a share, also when it is no one: without a word
-    // the server gives a task to who shares it (sharedBy in go/tasks.go).
+    // the server gives a task to who shares it (sharedBy in go/internal/wiki/tasks.go).
     if ('assignee' in data) out.assignee = data.assignee;
   }
   const was = {};

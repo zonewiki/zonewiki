@@ -265,7 +265,7 @@ If the new slug already exists, nothing is overwritten: the server redirects bac
 (to the editor, which shows the rename bar with the error and the name typed, or with `from=page` to the page view, whose rename dialog reopens with them);
 so does a name in a folder Zonewiki skips (`_…`, `.…`) or another user's private folder.
 The new slug is validated with `SafePath()` before renaming.
-The browser and the MCP tool `rename_page` refuse alike (`RenamePageOp` in `go/pageops.go`),
+The browser and the MCP tool `rename_page` refuse alike (`RenamePageOp` in `go/internal/wiki/pageops.go`),
 and text the page held that wasn't committed yet is committed first (`Save <slug>`), so the rename's commit only moves the page.
 
 ### Links
@@ -322,7 +322,7 @@ The file keeps its name; the URL the route answers with has it percent-encoded (
 `/_assets/My%20Deck%20%28v2%29.pdf` for "My Deck (v2).pdf", because a space in a markdown link's target ends the link and a bracket may.
 Links written before that, with the name as it is (`[Deck](/_assets/My Deck (v2).pdf)`, which markdown reads as text), are links all the same:
 the renderer encodes the target of a link to `/_assets/…` or `/private/<user>/_assets/…` that has a space in it, up to the file's extension before the closing bracket
-(`EncodeUploadLinks` in `go/uploads.go`, for pages, previews, task notes and comments; code aside; the file on disk stays as written).
+(`EncodeUploadLinks` in `go/internal/wiki/uploads.go`, for pages, previews, task notes and comments; code aside; the file on disk stays as written).
 
 ## Importing pages
 
@@ -389,7 +389,7 @@ Import converts it again, so a file's name in the uploads is the one free then.
 | Neither clicked for an hour | Removed: looked for at every request to an import route |
 | Zonewiki stopped or crashed meanwhile | Removed at the next start, with all of `.zone/imports/` |
 
-There is no timer of its own: the next import request, or the next start, does it (`SweepImports`, `clearImports` in `go/imports.go`).
+There is no timer of its own: the next import request, or the next start, does it (`SweepImports`, `clearImports` in `go/internal/wiki/imports.go`).
 
 ### What an import converts
 
@@ -546,7 +546,7 @@ Then the banner shows (A clash, below).
 
 #### The texts merged from
 
-Zonewiki keeps the texts behind recent hashes (`go/merge.go`) in two lists,
+Zonewiki keeps the texts behind recent hashes (`go/internal/wiki/merge.go`) in two lists,
 so a busy page's auto-saves don't push out the text an idle editor started from:
 the texts handed out (`KeepGivenBase`: every text `/edit` gives, read_page's, a conflict's) and the texts saves write (`KeepBase`),
 each the 200 most recent,
@@ -595,7 +595,7 @@ Done with markers left asks first.
 The save on `pagehide` sends `leaving=1` (and a section's `section_idx`);
 with the banner up or markers left it sends `keep_left=1` instead, which keeps the text the same way without writing the page;
 refused, its text can't wait for a banner, and writing it would lose the other's change.
-So it is kept for its user (`keepLeftDraft`, `LeaveDraft` in `go/merge.go`): `.zone/drafts/<user>/<slug>.json` (`_` without users; not a page, not in git, shown to no one else),
+So it is kept for its user (`keepLeftDraft`, `LeaveDraft` in `go/internal/wiki/merge.go`): `.zone/drafts/<user>/<slug>.json` (`_` without users; not a page, not in git, shown to no one else),
 the whole page as left (a section spliced into the text it came from, else into the page where its section is now, or at the end: `render.SpliceIntoPage`) with that text as its base.
 
 The user's next `/edit` of the page (a section editor redirects to the whole page) shows the banner: "You left changes here (date) that clash with a change made since.",

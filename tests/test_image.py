@@ -252,13 +252,13 @@ def test_a_tag_releases_the_binaries():
     # the binaries and Forgejo's push to GitHub wait for, fail a v* tag that
     # isn't (run.sh test), and the version is where that looks for it.
     tests = run_sh[run_sh.index("\n  test)\n"):run_sh.index("\n  bench)\n")]
-    assert 'grep -qxF "const Version = \\"${GITHUB_REF#refs/tags/v}\\"" go/config.go' in tests
+    assert 'grep -qxF "const Version = \\"${GITHUB_REF#refs/tags/v}\\"" go/internal/wiki/config.go' in tests
     assert tests.index("refs/tags/v*)") < tests.index("build_image")
     # Its message, the release's notes, mentions no one (tests/test_tag_message.py),
     # read from the tag as it is, since actions/checkout may leave it lightweight.
     fetch = tests.index('git fetch -q --no-tags origin "+$GITHUB_REF:$GITHUB_REF"')
     assert fetch < tests.index('scripts/check-tag-message.sh "${GITHUB_REF#refs/tags/}"') < tests.index("build_image")
-    assert re.search(r'^const Version = "\d+\.\d+\.\d+(-dev)?"$', (REPO / "go" / "config.go").read_text(encoding="utf-8"), re.M)
+    assert re.search(r'^const Version = "\d+\.\d+\.\d+(-dev)?"$', (REPO / "go" / "internal" / "wiki" / "config.go").read_text(encoding="utf-8"), re.M)
     for workflow in (ci, (REPO / ".forgejo" / "workflows" / "ci.yml").read_text(encoding="utf-8")):
         assert "check: [test, e2e, leaks]" in workflow
     binaries = run_sh[run_sh.index("\n  binaries)\n"):]
@@ -275,7 +275,7 @@ def test_the_version_is_not_older_than_the_latest_tag():
     # Between releases the version names the next one with "-dev" (Version in
     # docs/spec/deployment.md), so a build after a tag never says it is the tag.
     # Skipped where the checkout has no tags (a CI clone, an export).
-    config = (REPO / "go" / "config.go").read_text(encoding="utf-8")
+    config = (REPO / "go" / "internal" / "wiki" / "config.go").read_text(encoding="utf-8")
     version = re.search(r'^const Version = "(\d+)\.(\d+)\.(\d+)(-dev)?"$', config, re.M)
     assert version, "const Version is major.minor.patch, with -dev between releases"
     tags = subprocess.run(["git", "-C", str(REPO), "tag", "--list", "v[0-9]*"], capture_output=True, text=True)

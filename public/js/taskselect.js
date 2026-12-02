@@ -298,7 +298,7 @@ async function moveTasks(chosen, target, targetPrivate, made) {
   if (!moving.length) return true;   // there already
   app.dismissUndo();
   // A task of the user's that is shared is given to them: the server's rule
-  // (sharedBy in go/tasks.go), whatever shares it.
+  // (sharedBy in go/internal/wiki/tasks.go), whatever shares it.
   const shares = t => !!t.private && !targetPrivate;
   if (!(await batchUpdate(moving.map(t => ({ id: t.id, list: target, ...(shares(t) ? { share: true } : {}) }))))) return false;
   const what = `${moving.length} task${moving.length > 1 ? 's' : ''}`;

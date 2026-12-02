@@ -159,7 +159,7 @@ The text stays `@name`: the chip is how it is shown, nothing is written into the
 | In a heading, in a link's text | a chip too; the heading's id and its label in the side column are of the text as written |
 
 How: `@name` is an inline of its own (`mentionParser` in `go/internal/render/markdown.go`, triggered by `@` after a space, a bracket or a line's start, as `mentionRE` reads a mention), whose node holds the text as its child, so every reading of a heading's or a link's text reads the name as written.
-The renderer puts the chip around it where `Env.Mention` says so (`MentionChips` in `go/mentions.go`), and nothing where it doesn't: without it a render is what it was.
+The renderer puts the chip around it where `Env.Mention` says so (`MentionChips` in `go/internal/wiki/mentions.go`), and nothing where it doesn't: without it a render is what it was.
 Tests: `test_a_name_that_tells_is_a_chip` in `tests/test_page_mentions.py`.
 
 ### Syntax highlighting
@@ -225,9 +225,9 @@ Clicking a missing wikilink redirects to `/edit/<slug>` so the page can be creat
 A link is a path from the root and never resolves by a page's name alone, so `[[foo]]` is missing though `journal/foo` is there.
 The editor helps to fix it instead:
 a missing link on a page carries that page (`?on=<slug>`, `wikilinker` in `go/render.go`, kept by the redirect to `/edit/<slug>?on=<slug>`),
-and when you may change that page and it links to the missing one, the editor of the new page lists the pages whose last part is the missing one's (`SameNamePages` in `go/pages.go`: only pages you see, and sharing mode shows; at most five, by path):
+and when you may change that page and it links to the missing one, the editor of the new page lists the pages whose last part is the missing one's (`SameNamePages` in `go/internal/wiki/pages.go`: only pages you see, and sharing mode shows; at most five, by path):
 **Did you mean `journal/foo`?** with a **Link to journal/foo** button for each, and **Write a new page** (just dismisses it, not remembered).
-**Link to …** (`POST /relink` with `slug`, `on` and `target`; `RelinkOp` in `go/pageops.go`) points every link to the missing page on that page at the one chosen, in one commit "Link to journal/foo on <page>", and opens it.
+**Link to …** (`POST /relink` with `slug`, `on` and `target`; `RelinkOp` in `go/internal/wiki/pageops.go`) points every link to the missing page on that page at the one chosen, in one commit "Link to journal/foo on <page>", and opens it.
 A link keeps its words (`[[Foo]]` becomes `[[journal/foo|Foo]]`; a label stays), code is left alone, and nothing is made under the missing name.
 It is refused (nothing written) when the target isn't a page of that name you see, the missing page is there after all, or the page has no such link.
 The missing page `[[old/foo]]` is offered `new/foo` alike, since only the last part counts.
@@ -486,8 +486,8 @@ Every save of a page is a git commit, so each page has a history of versions, an
 
 ### How a page write is made
 
-Every page write is an operation in `go/pageops.go`: delete, rename, restore, create, a save, Keep mine and Set aside after a conflict, a replace across pages, a link pointed at a new page's folder, a task tag's rename, an undo from Changes, a markdown import;
-a note's move and append are in `go/quicknotes.go`, and a list's rename (`RenameListOp` in `go/tasklists.go`) writes pages too, the embeds and links that name the list.
+Every page write is an operation in `go/internal/wiki/pageops.go`: delete, rename, restore, create, a save, Keep mine and Set aside after a conflict, a replace across pages, a link pointed at a new page's folder, a task tag's rename, an undo from Changes, a markdown import;
+a note's move and append are in `go/internal/wiki/quicknotes.go`, and a list's rename (`RenameListOp` in `go/internal/wiki/tasklists.go`) writes pages too, the embeds and links that name the list.
 An operation checks access itself and keeps text not yet in git: `keepPending` before a write that replaces or removes a page's text, `commitOthersDraft` before one that continues it.
 The routes and MCP tools only parse their input and turn the result or the refusal into their answer, so a new write is a new operation, with a test through each door in `tests/test_page_writes.py`.
 That is a convention, not a guard: nothing fails when a write has no such test.
@@ -575,7 +575,7 @@ That is asked of all the commit's files in a filtered list too: a commit that ch
 
 #### The tasks a commit changed
 
-A commit of tasks names the tasks it changed in its trailers, `Task: <id>` a task (`taskTrailers` in `go/changes.go`), written when the task store commits (`commitTasks`): the store knows which tasks its write changed, as it compares what each file held with what it writes (`Store.Touched` in `go/internal/taskfiles`: a task made, deleted or changed, wherever it went; not one whose file was written for another's sake, nor one that only went into its month's archive).
+A commit of tasks names the tasks it changed in its trailers, `Task: <id>` a task (`taskTrailers` in `go/internal/wiki/changes.go`), written when the task store commits (`commitTasks`): the store knows which tasks its write changed, as it compares what each file held with what it writes (`Store.Touched` in `go/internal/taskfiles`: a task made, deleted or changed, wherever it went; not one whose file was written for another's sake, nor one that only went into its month's archive).
 At most 20 are named (`taskTrailersMost`), the rest counted, `More-Tasks: 3`; an id that is no plain word (a file edited by hand) is counted, never written into a line.
 So listing Changes reads no task file: the trailers come with the log (`taskMarkOf`), and the tasks they name are looked up once for the whole list among the search's records (`TasksOfChanges`, `tasksOfIDs`), which are kept current file by file.
 
@@ -611,7 +611,7 @@ An undo comes back to the list as it was filtered.
 
 ### Undo
 
-**Undo** (on a row of Changes; `POST /changes/undo`, `UndoChangesOp` in `go/pageops.go`; an assistant's `undo_changes`) takes a change back whole: every page it changed is as it was before it, a page it made is deleted again, a page it deleted is back;
+**Undo** (on a row of Changes; `POST /changes/undo`, `UndoChangesOp` in `go/internal/wiki/pageops.go`; an assistant's `undo_changes`) takes a change back whole: every page it changed is as it was before it, a page it made is deleted again, a page it deleted is back;
 every task it changed is as it was before it (an edit reverted, a completion reopened and the series' next occurrence it made gone again, a move between lists or places moved back), a task it made is deleted again, a task it deleted is back with its id;
 in one commit, "Undo 1a2b3c4: Update garden", and a change of pages and tasks together (a commit made by hand, say) in one commit too.
 One click and no question: the undo is a change like any other, at the top of the list, and undoing it brings the change back.
@@ -620,7 +620,7 @@ A page's History calls it "Undid the change of <time>".
 
 #### Undoing a change of tasks
 
-The tasks a change changed and what they were before it are read from the history only when it is undone (`tasksOfCommit` in `go/tasks.go`: its task files, `taskfiles.Store.FileOwner`, at the commit and its parent), never to list Changes; several changes of one task together go back to before the first of them, in the order of the history (`taskUndoPlan`, `newestFirst`).
+The tasks a change changed and what they were before it are read from the history only when it is undone (`tasksOfCommit` in `go/internal/wiki/tasks.go`: its task files, `taskfiles.Store.FileOwner`, at the commit and its parent), never to list Changes; several changes of one task together go back to before the first of them, in the order of the history (`taskUndoPlan`, `newestFirst`).
 Under the task files' lock (after `PagesMu`, before `CommitMu`), each task has to be as the changes left it, alike in its file and kept in the same place (`taskUndoLocked`), and goes back whole, its history too: the task's History reads as it did before the change, as after the task app's own undo (Undo leaves no trace in `docs/spec/tasks.md`), and the undo is in Changes and in git, with the tasks it put back named (The tasks a commit changed), where it can be undone in its turn.
 A task that already is as it was is left; the commit is made by the task store, the pages written before in it (`WriteBothLocked` with them).
 No mail goes out for a task given back to someone by an undo.

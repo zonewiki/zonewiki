@@ -13,7 +13,7 @@ import { changedParams, LIST_OWN, settingsForm } from './tasksettings.js';
 const EMBED_LINE = /^(\s*)\[\[tasks:\s*([^\]]*)\]\](\s*)$/i;
 const SFX = '-editor';
 
-// `key=value` words in their order, as parseTasksParams (go/tasksyntax.go)
+// `key=value` words in their order, as parseTasksParams (go/internal/wiki/tasksyntax.go)
 // reads them: a word without `=` counts for nothing, a key written twice
 // keeps its place and takes the last value.
 function orderedParams(raw) {

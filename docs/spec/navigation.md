@@ -380,7 +380,7 @@ It is grouped by kind, not one list by time: a kind is read as a whole, as in th
 The list switcher of Tasks keeps its **Updates** entry, which leads here, and `/tasks?updates=1` redirects here.
 
 How: `go/updates.go` (`updatesPage`, `updatesCount`: the tasks with news, the mentions and the watched pages with news together), `templates/updates.html`; the bell is the page shell's (`pageShell.Updates`, `partials/top_actions.html`), and its number comes with the Tasks counts every minute and after a write (`updates` in `GET /api/tasks/due-count`, `refreshDueBadge` in `js/chrome.js`).
-**The rows** are `MentionsShown` (`go/mentions.go`: `shownTitle` reads the page's heading, `mentionSaid` the line that names the user, as plain text, at most 240 characters around the name) and `WatchedShown` (`go/watch.go`: `changesSince` reads the page's latest 50 commits back to the one seen, for who changed it, how often, and the version the diff starts from).
+**The rows** are `MentionsShown` (`go/internal/wiki/mentions.go`: `shownTitle` reads the page's heading, `mentionSaid` the line that names the user, as plain text, at most 240 characters around the name) and `WatchedShown` (`go/internal/wiki/watch.go`: `changesSince` reads the page's latest 50 commits back to the one seen, for who changed it, how often, and the version the diff starts from).
 **Reading**: `POST /updates/read` reads the mentions (`mention`, once a page) and the watched pages (`watched`) it names, all of them with none named; what it took is kept in the user's watch file under `read` (`readBack`: the mentions as they were, and what the user had seen of each page before), for a day after the last of them, and `POST /updates/unread` puts back from there what it names (`MarkMentionsRead`, `UnreadMentions`, `ReadWatched`, `UnreadWatched`).
 A page opened is read for good: nothing of it is kept.
 The tasks' news the task app reads itself (Updates in `docs/spec/tasks.md`).
@@ -411,13 +411,13 @@ A name that tells nobody (no such user, one who doesn't see the page) is the tex
 **In the editor** `@` offers who can be named there (Mentions in the editor in `docs/spec/editor.md`).
 Not built: a mention in a note or a file's name.
 
-How: `go/mentions.go`.
+How: `go/internal/wiki/mentions.go`.
 Every commit of pages goes through `GitCommit`, which asks before it commits who the changed pages named in `HEAD` (`mentionsBefore`: all of them together, so a page that moves names nobody anew) and afterwards who they name now (`tellMentions`); a name that is new, of a user who sees the page (`CanSee`, asked as that user), is noted in their own file, `.zone/watch/<user>.json` (`mentions`, by the page's slug: when, by whom, the commit), beside what they watch: no commit, nothing in the page.
 Most commits read nothing more for it: only a page whose text has an `@` is compared.
 `gitCommitQuiet` is the commit that tells nobody (an import's, `pagesWrite.quiet`).
 `MentionsFor` is what every door shows: the mentions of pages that are there and that the user sees.
 `MentionableOn` says who a text on a page can name, as its asker may know them: who sees the page (`PlaceSeers`) and can be told; the chips (`MentionChips`) and the editor's list (`GET /api/mentionable`) ask it.
-Tests: `tests/test_page_mentions.py`, `TestTheMorningsMailHasTheMentions` in `go/digest_test.go`, `test_updates_has_the_pages_that_mention_you` in `tests/e2e/test_task_assignee.py`.
+Tests: `tests/test_page_mentions.py`, `TestTheMorningsMailHasTheMentions` in `go/internal/wiki/digest_test.go`, `test_updates_has_the_pages_that_mention_you` in `tests/e2e/test_task_assignee.py`.
 
 ## Telling someone about a page
 
@@ -440,10 +440,10 @@ To tell someone who is no user, **Copy link**.
 On a task, **Tell…** in its ⋯ menu opens its comment field with `@` typed: a comment that names someone tells them (Mentions in `docs/spec/tasks.md`), and its history keeps it.
 An assistant tells for its user with `tell` (`docs/spec/mcp.md`).
 
-How: `go/tell.go`, the route in `go/tellweb.go`, the tool in `go/mcptell.go`.
+How: `go/internal/wiki/tell.go`, the route in `go/tellweb.go`, the tool in `go/mcptell.go`.
 `POST /tell/{slug...}` (fields `user` and `group`, each one name or several separated by commas, and `note`) asks `TellPage`, which checks each name and group against `Tellables` and notes in each one's watch file a mention with `told` and `note` (`PageMention`), and mails it (`tellMail`), as `tellMentions` does for a name written on a page; back on the page `?told=` or `?tell_error=` is shown as a toast and dropped from the address (`js/pagemenu.js`).
 The dialog is `#page-tell-dialog` in `templates/partials/page.html`, its fields name pickers (`js/namepick.js`).
-Tests: `tests/test_tell.py`, `TestTheMorningsMailHasThePagesYouWereToldOf` in `go/digest_test.go`, `test_tell_tells_someone_of_a_page`, `test_tell_takes_a_name_still_in_the_box` and `test_tell_on_a_task_starts_a_comment_naming_someone` in `tests/e2e/test_task_assignee.py`.
+Tests: `tests/test_tell.py`, `TestTheMorningsMailHasThePagesYouWereToldOf` in `go/internal/wiki/digest_test.go`, `test_tell_tells_someone_of_a_page`, `test_tell_takes_a_name_still_in_the_box` and `test_tell_on_a_task_starts_a_comment_naming_someone` in `tests/e2e/test_task_assignee.py`.
 
 ## Watching pages
 
@@ -458,7 +458,7 @@ It is the pages' side of what following is for a task (Following a task in `docs
 | watch a folder | open its changes (**In the folder** on Changes, `/changes?under=<folder>`) and press **Watch this folder**: every page in it and in its folders, those made later too |
 | see what you watch | **Watched pages** in the user menu: the list **You watch N things** above the changes, each with **Unwatch** |
 
-The list holds what you watch of what you see (`WatchedItems`): a page you see, and a folder you see pages in or below (`seesIn` in `go/access.go`), so `groups/` for who is in a group and `private/` for who has their private pages.
+The list holds what you watch of what you see (`WatchedItems`): a page you see, and a folder you see pages in or below (`seesIn` in `go/internal/wiki/access.go`), so `groups/` for who is in a group and `private/` for who has their private pages.
 A watch of a folder you see nothing in (another user's, a group's you aren't in) isn't in the list; it is ended where it was set, on that folder's changes.
 A page in a watched folder says so in its menu, **Watched with projects/**, which leads to the list where the folder is unwatched.
 A note has no Watch: it is yours alone.
@@ -491,7 +491,7 @@ What an assistant reads for you is no look of yours.
 
 ### How watching works
 
-What you watch is yours, not the page's (`go/watch.go`): `.zone/watch/<user>.json` (with the kinds of mail you turned on, Notifications in `docs/spec/users.md`, the pages that mention you, Mentions on pages above, and the task lists you follow, Following a list in `docs/spec/tasks.md`), out of git, written owner-only, gone with the last watch.
+What you watch is yours, not the page's (`go/internal/wiki/watch.go`): `.zone/watch/<user>.json` (with the kinds of mail you turned on, Notifications in `docs/spec/users.md`, the pages that mention you, Mentions on pages above, and the task lists you follow, Following a list in `docs/spec/tasks.md`), out of git, written owner-only, gone with the last watch.
 
 ```json
 {"watch": {"roadmap": 1764061200, "projects/": 1764061260},
@@ -504,7 +504,7 @@ Beside them `read` keeps, for a day, what **Mark read** on Updates took (the men
 A watch makes no commit and changes no page, so nobody's page loads again because someone watches it, and no reader is a commit's author.
 Lost with Zonewiki's folder, nobody watches anything, and nothing else happens.
 
-**The rule** is asked of the pages' last commits, which Zonewiki keeps in memory for the search results (`LastCommits`, a field of `Wiki` in `go/wiki.go`, filled by `go/lastchange.go`, by path: author, assistant, time, hash), so the count costs no walk of the history:
+**The rule** is asked of the pages' last commits, which Zonewiki keeps in memory for the search results (`LastCommits`, a field of `Wiki` in `go/internal/wiki/wiki.go`, filled by `go/internal/wiki/lastchange.go`, by path: author, assistant, time, hash), so the count costs no walk of the history:
 `Watched.news` for a page (`Covers`: the page's own watch or a folder's around it; `newer`: after the watch began and after the commit seen, and not `ownChange`), `newsIn` for all of a user's.
 With a watched folder every page's last commit is asked, with none only the pages watched.
 `rq.WatchCount()` counts once a request, for the bell's number (`updatesCount`) and for `GET /api/tasks/due-count`, which answers `watched` beside the tasks' counts and `updates`, the bell's, so an open page asks once a minute, not twice (`refreshDueBadge` in `js/chrome.js`).
@@ -652,7 +652,7 @@ What the page held that wasn't in git yet gets its own commit first ("Save <page
 ### Notes for assistants
 
 **Assistants** (MCP) make, find and file notes too: `write_page` with `note`, `list_pages`/`search_wiki` with `notes`, `file_note` (see `mcp.md`).
-Creating, moving and appending live in `go/quicknotes.go`, shared by the routes and the MCP tools.
+Creating, moving and appending live in `go/internal/wiki/quicknotes.go`, shared by the routes and the MCP tools.
 
 ### No daily notes
 

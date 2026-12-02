@@ -13,9 +13,9 @@ import (
 )
 
 // The access code (AGENTS.md, Key Constraints: One permission model) is
-// four files, each with what it alone says: go/place.go what a place is and
-// where it is kept, go/membership.go who is in one, go/access.go who may
-// see and change what, and go/placewords.go how a place is said and shown.
+// four files, each with what it alone says: go/internal/wiki/place.go what a place is and
+// where it is kept, go/internal/wiki/membership.go who is in one, go/internal/wiki/access.go who may
+// see and change what, and go/internal/wiki/placewords.go how a place is said and shown.
 // The guards here hold the rest of the package, and each of the four for
 // what is another's, to it: what only one file should say (may this user
 // write at all: access.go; where the kept folders are: place.go; who is in

@@ -449,7 +449,7 @@ Under them, **Markdown in a minute** (a `<details>`, closed) lists the syntax a 
 
 #### Example pages
 
-**Add example pages** writes the pages in `go/examples/tour/` (built into the binary) into the folder `tour/`:
+**Add example pages** writes the pages in `go/internal/wiki/examples/tour/` (built into the binary) into the folder `tour/`:
 `tour/index` (what the tour is, what to do next, how to remove it), `tour/writing` (the Markdown, a table, callouts, code, a diagram, math, frontmatter), `tour/linking` (wikilinks, a link to a page not written yet, a section, backlinks) and `tour/tasks` (an embed of `tag=tour`, checkboxes).
 With them it adds the line `- [[tour/index|A tour of Zonewiki]]` to the home page (`withLine`), so the tour is linked from somewhere and the panel goes.
 All of it is one commit, "Add the example pages" (`ExamplePagesOp`, through `writePagesOp`: one page there already or not the user's to write refuses all of it), so the **Undo** on its row in Changes takes the pages and the line back, and the panel shows again.

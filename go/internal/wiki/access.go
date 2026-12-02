@@ -83,7 +83,7 @@ func (wk *Wiki) keepsUnsaved(user Asker) bool {
 // MayWriteTasksAt, which a visitor never passes.
 func (p Place) Writes(wk *Wiki, user Asker) bool { return !wk.ChangesNothing(user) }
 
-// uploadedBy: a waiting upload (a markdown import's, go/imports.go) by the
+// uploadedBy: a waiting upload (a markdown import's, go/internal/wiki/imports.go) by the
 // user named by is user's: only its uploader sees it, applies it or
 // cancels it, not an admin, never a visitor.
 func uploadedBy(user Asker, by string) bool {

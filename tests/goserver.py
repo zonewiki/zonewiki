@@ -105,7 +105,7 @@ def config_text() -> str:
 
 
 def token_hash(token: str) -> str:
-    """An MCP token as the settings file keeps it (go/configfile.go)."""
+    """An MCP token as the settings file keeps it (go/internal/wiki/configfile.go)."""
     return "sha256:" + hashlib.sha256(token.encode()).hexdigest()
 
 
@@ -130,7 +130,7 @@ def write_config(text: str) -> None:
 
 
 def password_hash(password: str, iterations: int = 1000) -> str:
-    """A password's hash as `zonewiki config passwd` makes it (go/users.go), with a
+    """A password's hash as `zonewiki config passwd` makes it (go/internal/wiki/users.go), with a
     fixed salt so the settings, and so the server, stay the same between
     requests, and few iterations, so a login is quick."""
     salt = b"zone-tests-salt!"
