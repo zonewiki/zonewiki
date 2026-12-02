@@ -1,4 +1,4 @@
-// Package render is Zonewiki's markdown to HTML, on goldmark: goldmark's own
+// Zonewiki's markdown to HTML, on goldmark: goldmark's own
 // output where Zonewiki doesn't care (footnotes, deflists, entities, URL
 // escaping), Zonewiki's rules where a feature depends on them: checkboxes
 // the page can tick (counted as mdtext counts them), callouts, heading ids
@@ -10,9 +10,10 @@
 //
 // It knows no wiki: what a render needs of one (which hosts a page may load
 // images from, where a problem is logged) is handed to it in Env, and the
-// links to uploads are the wiki's to encode before (Server.markdown in
-// package main). Of Zonewiki it imports only leaf packages
+// links to uploads are the wiki's to encode before (the web's
+// Server.markdown). Of Zonewiki it imports only leaf packages
 // (TestRenderImportsOnlyLeaves).
+
 package render
 
 import (
