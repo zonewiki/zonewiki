@@ -32,7 +32,6 @@ import (
 	"time"
 	"zonewiki/internal/gitrepo"
 	"zonewiki/internal/settingsfile"
-	"zonewiki/internal/web"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wikiarchive"
 )
@@ -108,7 +107,7 @@ func exportMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdout
 // exportOptions: the run its flags ask for, or nil and the exit code when
 // the command ends here: its usage asked for (0), flags it doesn't take (2).
 func exportOptions(args []string, stdout, stderr io.Writer) (*exportRun, int) {
-	if web.IsHelp(firstOf(args)) {
+	if wiki.IsHelp(firstOf(args)) {
 		fmt.Fprintln(stdout, exportUsage)
 		return nil, 0
 	}
@@ -405,7 +404,7 @@ func importMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdin 
 // the command ends here: its usage asked for (0), flags it doesn't take (2).
 // An error for a --max-size that isn't a size.
 func importOptions(args []string, stdin io.Reader, stdout, stderr io.Writer) (*importRun, int, error) {
-	if web.IsHelp(firstOf(args)) {
+	if wiki.IsHelp(firstOf(args)) {
 		fmt.Fprintln(stdout, importUsage)
 		return nil, 0, nil
 	}

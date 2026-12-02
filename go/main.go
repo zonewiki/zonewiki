@@ -161,7 +161,7 @@ var commands = map[string]func(wk *wiki.Wiki, args []string) int{
 		return licensesMain(args, os.Stdout, os.Stderr)
 	},
 	"health": func(wk *wiki.Wiki, args []string) int {
-		if len(args) > 0 && web.IsHelp(args[0]) {
+		if len(args) > 0 && wiki.IsHelp(args[0]) {
 			fmt.Println(healthUsage)
 			return 0
 		}
@@ -262,7 +262,7 @@ const licensesUsage = `Usage: zonewiki licenses
 // each under its path, so a binary passed on alone still carries them.
 func licensesMain(args []string, stdout, stderr io.Writer) int {
 	if len(args) > 0 {
-		if web.IsHelp(args[0]) {
+		if wiki.IsHelp(args[0]) {
 			fmt.Fprintln(stdout, licensesUsage)
 			return 0
 		}

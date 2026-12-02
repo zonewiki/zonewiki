@@ -262,7 +262,7 @@ func (sv *Server) ManualMain(args []string, stdout, stderr io.Writer) int {
 	var out string
 	for i := 0; i < len(args); i++ {
 		switch a := strings.TrimPrefix(args[i], "-"); {
-		case IsHelp(args[i]):
+		case wiki.IsHelp(args[i]):
 			fmt.Fprintln(stdout, manualUsage)
 			return 0
 		case a == "-docs" || a == "docs":

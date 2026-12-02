@@ -80,6 +80,11 @@ func Truthy(s string) bool {
 	return false
 }
 
+// IsHelp: whether arg asks for a command's usage.
+func IsHelp(arg string) bool {
+	return arg == "-h" || arg == "-help" || arg == "--help" || arg == "help"
+}
+
 // HostName is a Host header's name without its port, lowercase ("[::1]:5080"
 // → "[::1]", "Wiki.Example.org:443" → "wiki.example.org").
 func HostName(host string) string {

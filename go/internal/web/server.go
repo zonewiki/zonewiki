@@ -55,11 +55,6 @@ func New(wk *wiki.Wiki) *Server {
 	return sv
 }
 
-// IsHelp: whether arg asks for a command's usage.
-func IsHelp(arg string) bool {
-	return arg == "-h" || arg == "-help" || arg == "--help" || arg == "help"
-}
-
 // LogStartWarnings: what a start warns of: no login where other devices
 // reach the wiki, sign-up, a public wiki, pages in the users' and the
 // groups' folders that no one sees.
