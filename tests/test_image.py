@@ -247,6 +247,10 @@ def test_a_tag_releases_the_binaries():
     for line in ("    needs: [checks]\n", "    if: startsWith(github.ref, 'refs/tags/v')\n", "      contents: write\n",
                  "        run: ./run.sh binaries\n", 'gh release upload "$TAG" dist/* --clobber\n'):
         assert line in job, line
+    # The notes are the tag's message, and actions/checkout may leave the tag
+    # lightweight (gh would then take the commit's message): the job fetches the
+    # tag as it is and refuses one that isn't annotated, before it makes the release.
+    assert job.index('git fetch -q --force origin "+$GITHUB_REF:$GITHUB_REF"') < job.index('!= tag ]') < job.index("gh release create")
     run_sh = (REPO / "run.sh").read_text(encoding="utf-8")
     # The tag is the version the binary says: the checks, which the image,
     # the binaries and Forgejo's push to GitHub wait for, fail a v* tag that

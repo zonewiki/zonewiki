@@ -316,6 +316,7 @@ How to use one is in the manual (With the binary in `docs/manual/self-hosting.md
 A tag is the version the binary says: `v0.5.0` for `const Version = "0.5.0"` in `go/internal/wiki/config.go` (so the tagged commit is the one without `-dev`).
 CI's test job fails a `v*` tag that isn't (`./run.sh test`, from `GITHUB_REF`), and with it nothing of the tag is released: the image, the binaries and Forgejo's push to GitHub wait for the checks.
 A release's notes are its tag's message: the tag is annotated (`git tag -a`), and the release job makes the GitHub release with them (`gh release create --notes-from-tag`), since there are no pull requests to generate notes from.
+The release job fetches the tag as GitHub has it first, since `actions/checkout` leaves a lightweight tag of its own, and `gh` would then take the release commit's message as the notes (0.7.0's release had only "Release Zonewiki 0.7.0" until its notes were set by hand).
 GitHub reads a bare `@word` in a release's notes as a mention of the account of that name, notifies it and lists it among the release's contributors, so the test job refuses a `v*` tag that isn't annotated or whose message mentions anyone outside code (`scripts/check-tag-message.sh`, which also checks a tag before it is pushed: `scripts/check-tag-message.sh v0.7.0`).
 
 ### What a release binary is

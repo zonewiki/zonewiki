@@ -185,6 +185,14 @@ jobs:
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
         run: |
+          # actions/checkout leaves a lightweight tag of its own in place of an
+          # annotated one, and gh then takes the tagged commit's message for the
+          # notes: fetch the tag as GitHub has it, and refuse one that isn't annotated.
+          git fetch -q --force origin "+$GITHUB_REF:$GITHUB_REF"
+          if [ "$(git cat-file -t "$GITHUB_REF")" != tag ]; then
+            echo "$GITHUB_REF is not an annotated tag: the release would have no notes." >&2
+            exit 1
+          fi
           gh release view "$TAG" >/dev/null 2>&1 ||
             gh release create "$TAG" --verify-tag --title "Zonewiki ${TAG#v}" --notes-from-tag
           gh release upload "$TAG" dist/* --clobber
