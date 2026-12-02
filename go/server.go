@@ -1,9 +1,6 @@
-// Zonewiki's web server: one process, its request checks and routes.
-// Run: zonewiki [--addr :5080] [--public dir], the wiki in ZONE_DATA
-// (default ~/zonewiki). Also: zonewiki eval
-// measures retrieval (eval.go), zonewiki health asks a running Zonewiki whether
-// it answers (the container's healthcheck), zonewiki user and zonewiki config edit
-// and check the settings file (commands.go).
+// Zonewiki's web server: one process, its start, its request checks and
+// routes. Run: zonewiki [--addr :5080] [--public dir], the wiki in ZONE_DATA
+// (default ~/zonewiki); main, its flags and the commands are main.go's.
 package main
 
 import (
@@ -12,9 +9,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"flag"
 	"fmt"
-	"io"
 	"net"
 	"net/http"
 	"net/netip"
@@ -33,169 +28,9 @@ import (
 // "": the copy built into the binary (publicFiles).
 var publicDir string
 
-const usage = `Usage: zonewiki [--addr ADDRESS] [--init] [--public FOLDER] [--docs FOLDER]
-  serve the wiki in ZONE_DATA (http://localhost:5080, this machine alone unless ZONE_ALLOW_REMOTE;
-  --addr unix:PATH: on a Unix socket, for a reverse proxy on this machine)
-
-Commands:
-  user COMMAND               the wiki's users (add, passwd, token, role, email, group, disable,
-                             enable, invite, reset, remove, list)
-  group COMMAND              the wiki's groups: what one includes, its owners (includes, owners, list)
-  config COMMAND             the wiki's settings file .zone/config (check, set, unset, passwd, token)
-  export [--output FILE]     write the whole wiki to one file, with its history and its users, to
-                             move it to another Zonewiki
-  import FILE                make the wiki from such a file, in an empty ZONE_DATA
-  eval [--k N] [--new] FILE  measure search_wiki's retrieval against the questions in FILE
-  health [ADDR]              whether a Zonewiki running here answers (the container's healthcheck)
-  manual DIR                 write the manual and the spec to DIR as HTML fragments, for a website
-  licenses                   the licenses of what this binary holds (Zonewiki's, Go's, the libraries')
-  version                    this binary's version and build (--version too)
-  help                       this text; zonewiki COMMAND --help a command's
-
-Environment:
-  ZONE_DATA                  the wiki's folder (default ~/zonewiki, made at the first start; a folder
-                             that is set must exist)
-  ZONE_INIT                  1: make the wiki's folder a wiki though it holds files already (--init)
-  ZONE_ALLOW_REMOTE          1: open Zonewiki to the network: --addr :PORT on every interface, not only
-                             localhost, and every IP address let in (unless hosts is set)
-  ZONE_BIND                  the address the container's port is published on (compose sets it): not
-                             localhost's, and no login yet, Zonewiki asks for a password in the browser first
-  ZONE_HOST_DATA             the wiki's folder as the host sees it, for the MCP tools' file: lines
-  ZONE_SEMANTIC_SEARCH       on: semantic search besides keywords (a model of 0.32 GB)
-  ZONE_MODEL_DIR             where the semantic model's files are
-  ZONE_PUBLIC                view: anyone reads the shared pages without signing in; edit: and edits
-                             them (needs users; no tasks, notes or private pages for visitors)
-  ZONE_SIGNUP                1: people may make an account at /signup (needs mail, users, base-url)
-  ZONE_SMTP_HOST, _PORT      the mail server Zonewiki sends its mail through (port default 587)
-  ZONE_SMTP_USER, _PASSWORD  signing in to it (only over TLS, or to this machine)
-  ZONE_SMTP_TLS              starttls (default), tls (465) or none
-  ZONE_MAIL_FROM             the address Zonewiki's mail comes from
-  ZONE_MAIL_SPOOL            1: no mail server; each mail is a file in the wiki's .zone/outbox/,
-                             which whoever runs the host sends
-  ZONE_BUILD                 the build shown next to the version
-  ZONE_IDLE_EXIT             15m: exit after that long without a request, for a Zonewiki systemd starts
-                             on its socket (--addr fd:3) when the next one comes
-
-Flags:`
-
-// printUsage: the usage text, then the flags.
-func printUsage() {
-	fmt.Fprintln(flag.CommandLine.Output(), usage)
-	printFlags(flag.CommandLine)
-}
-
-// printFlags: fs's flags as --name VALUE and their usage, in a column with
-// the commands' (flag.PrintDefaults would show them with one dash, which
-// works too).
-func printFlags(fs *flag.FlagSet) {
-	fs.VisitAll(func(f *flag.Flag) {
-		value, text := flag.UnquoteUsage(f)
-		name := "--" + f.Name
-		if value != "" {
-			name += " " + strings.ToUpper(value)
-		}
-		if f.DefValue != "" && f.DefValue != "false" {
-			text += " (default " + f.DefValue + ")"
-		}
-		fmt.Fprintf(fs.Output(), "  %-26s %s\n", name, text)
-	})
-}
-
 // isHelp: whether arg asks for a command's usage.
 func isHelp(arg string) bool {
 	return arg == "-h" || arg == "-help" || arg == "--help" || arg == "help"
-}
-
-func main() {
-	wk := newWiki() // the wiki this process serves
-	addr := flag.String("addr", ":5080", "the `address` to listen on (:PORT: on localhost, on every interface with ZONE_ALLOW_REMOTE; 0.0.0.0:PORT: every interface; 127.0.0.1:0: a free port; unix:PATH: a Unix socket; fd:3: the socket systemd hands over)")
-	public := flag.String("public", "", "the `folder` of the browser code (default: public/ next to the binary or in its checkout, else the copy built into it)")
-	flag.StringVar(&docsDir, "docs", "", "the `folder` of README.md and docs/ (the manual, the spec), for /help and zone_help (default: beside the browser code's folder, else the copy built into the binary)")
-	initWiki := flag.Bool("init", false, "make the wiki's folder a wiki though it holds files already (ZONE_INIT=1 does the same): its files become the wiki's pages and its first commit")
-	semanticTest := flag.String("semantic-test", "", "the tests' embedder and index state, as `JSON` (embedtest.go)")
-	flag.Usage = printUsage
-	if len(os.Args) > 1 {
-		if run := commands[os.Args[1]]; run != nil {
-			os.Exit(run(wk, os.Args[2:]))
-		}
-	}
-	flag.Parse()
-	s := wk.openFolder(*initWiki)
-	*addr = wk.listenAddress(*addr)
-	format := wk.startFromSettings(s)
-	if publicDir = *public; publicDir == "" {
-		publicDir = findPublic()
-	}
-	wk.logStartWarnings(s)
-	wk.makeReady(format)
-	// The semantic index's worker reads tasks: after the task files are set up.
-	wk.startSemantic(*semanticTest)
-	ln := wk.listenOn(*addr)
-	wk.startUsage() // what the start itself committed is no one's use
-	wk.startDigests()
-	srv := wk.newServer()
-	wk.printStarted(ln, s.BaseURL)
-	wk.idleExit(srv, *addr)
-	serve(srv, ln)
-}
-
-// commands: what zonewiki NAME runs (printUsage lists them), by NAME, given
-// the wiki and the arguments after NAME, returning the exit code. A first
-// argument that names none is no command: Zonewiki starts and takes it as
-// its flags. Only read, never changed.
-var commands = map[string]func(wk *Wiki, args []string) int{
-	"help": func(wk *Wiki, args []string) int {
-		flag.CommandLine.SetOutput(os.Stdout)
-		printUsage()
-		return 0
-	},
-	"version":   versionMain,
-	"--version": versionMain,
-	"-version":  versionMain,
-	"eval": func(wk *Wiki, args []string) int {
-		return wk.evalMain(args, os.Stdout, os.Stderr)
-	},
-	"manual": func(wk *Wiki, args []string) int {
-		return wk.manualMain(args, os.Stdout, os.Stderr)
-	},
-	"licenses": func(wk *Wiki, args []string) int {
-		return licensesMain(args, os.Stdout, os.Stderr)
-	},
-	"health": func(wk *Wiki, args []string) int {
-		if len(args) > 0 && isHelp(args[0]) {
-			fmt.Println(healthUsage)
-			return 0
-		}
-		return health(healthClient(args), healthURL(args))
-	},
-	"user": func(wk *Wiki, args []string) int {
-		restore := echoOff()
-		code := wk.userMain(args, environ, os.Stdin, os.Stdout, os.Stderr)
-		restore()
-		return code
-	},
-	"group": func(wk *Wiki, args []string) int {
-		return wk.groupMain(args, environ, os.Stdout, os.Stderr)
-	},
-	"config": func(wk *Wiki, args []string) int {
-		restore := echoOff()
-		code := wk.configMain(args, environ, os.Stdin, os.Stdout, os.Stderr)
-		restore()
-		return code
-	},
-	"export": func(wk *Wiki, args []string) int {
-		return wk.exportMain(args, environ, os.Stdout, os.Stderr)
-	},
-	"import": func(wk *Wiki, args []string) int {
-		return wk.importMain(args, environ, os.Stdin, os.Stdout, os.Stderr)
-	},
-}
-
-// versionMain: zonewiki version (--version, -version): this binary's version
-// and build.
-func versionMain(wk *Wiki, args []string) int {
-	fmt.Printf("Zonewiki %s (%s)\n", version, wk.buildOf(environ))
-	return 0
 }
 
 // openFolder: the settings (the environment's and the wiki's settings file),
@@ -644,62 +479,6 @@ func listenName(ln net.Listener) string {
 func fatal(err error) {
 	fmt.Fprintln(os.Stderr, "Zonewiki:", err)
 	os.Exit(1)
-}
-
-const healthUsage = `Usage: zonewiki health [ADDR]
-  whether the Zonewiki listening on ADDR (its --addr, default :5080; unix:PATH for a
-  socket) answers on localhost and took its settings file: exit code 0, or 1`
-
-// healthURL: /api/health on localhost at the port of zonewiki health's
-// argument, the --addr Zonewiki listens on (":8080"; default :5080). For a
-// socket (unix:PATH) there is no port: healthClient connects to it.
-func healthURL(args []string) string {
-	port := "5080"
-	if len(args) > 0 && strings.HasPrefix(args[0], socketPrefix) {
-		return "http://localhost/api/health"
-	}
-	if len(args) > 0 {
-		if _, p, err := net.SplitHostPort(args[0]); err == nil && p != "" {
-			port = p
-		}
-	}
-	return "http://localhost:" + port + "/api/health"
-}
-
-// healthClient: what zonewiki health asks with: within 5 seconds, and over
-// the socket when its argument names one (unix:PATH).
-func healthClient(args []string) *http.Client {
-	client := &http.Client{Timeout: 5 * time.Second}
-	if len(args) > 0 {
-		if path, ok := strings.CutPrefix(args[0], socketPrefix); ok {
-			client.Transport = &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-				return (&net.Dialer{}).DialContext(ctx, "unix", path)
-			}}
-		}
-	}
-	return client
-}
-
-// health: whether Zonewiki answers at url within the client's 5 seconds, its
-// settings file taken (0), or not (1), for the container's healthcheck
-// (the compose files'), which has no curl.
-func health(client *http.Client, url string) int {
-	resp, err := client.Get(url)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "Zonewiki:", err)
-		return 1
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		var answer struct{ Error string }
-		if json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&answer) == nil && answer.Error != "" {
-			fmt.Fprintln(os.Stderr, "Zonewiki:", answer.Error)
-		} else {
-			fmt.Fprintln(os.Stderr, "Zonewiki:", resp.Status)
-		}
-		return 1
-	}
-	return 0
 }
 
 // ensureHomePage gives a wiki without index.md (a new one) its home page,

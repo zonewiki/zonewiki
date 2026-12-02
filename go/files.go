@@ -6,13 +6,9 @@
 package main
 
 import (
-	"fmt"
-	"io"
 	"io/fs"
 	"os"
-	"path"
 	"path/filepath"
-	"strings"
 	"sync"
 	"time"
 	"zonefiles"
@@ -124,47 +120,3 @@ var builtTime = sync.OnceValue(func() time.Time {
 	}
 	return time.Now()
 })
-
-const licensesUsage = `Usage: zonewiki licenses
-  print the licenses of what this binary holds: Zonewiki's own (LICENSE, the AGPL),
-  Go's, the Go modules' and the model's (THIRD_PARTY_LICENSES), and those of the
-  libraries in its browser code (public/vendor/)`
-
-// licensesMain: zonewiki licenses: the license files built into the binary,
-// each under its path, so a binary passed on alone still carries them.
-func licensesMain(args []string, stdout, stderr io.Writer) int {
-	if len(args) > 0 {
-		if isHelp(args[0]) {
-			fmt.Fprintln(stdout, licensesUsage)
-			return 0
-		}
-		fmt.Fprintln(stderr, licensesUsage)
-		return 2
-	}
-	for i, name := range licenseFiles() {
-		text, err := fs.ReadFile(zonefiles.FS, name)
-		if err != nil {
-			fmt.Fprintln(stderr, "zonewiki licenses:", err)
-			return 1
-		}
-		if i > 0 {
-			fmt.Fprintln(stdout)
-		}
-		fmt.Fprintf(stdout, "==> %s <==\n\n%s", name, text)
-	}
-	return 0
-}
-
-// licenseFiles: the license files built into the binary: Zonewiki's, the
-// notices of what is compiled in, then each vendored library's (LICENSE,
-// THIRD_PARTY_LICENSES, COPYING…).
-func licenseFiles() []string {
-	names := []string{"LICENSE", "THIRD_PARTY_LICENSES"}
-	vendored, _ := fs.Glob(zonefiles.FS, "public/vendor/*/*")
-	for _, name := range vendored {
-		if base := path.Base(name); base == "LICENSE" || base == "THIRD_PARTY_LICENSES" || strings.HasPrefix(base, "COPYING") {
-			names = append(names, name)
-		}
-	}
-	return names
-}
