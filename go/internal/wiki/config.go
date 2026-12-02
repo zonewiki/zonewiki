@@ -1,0 +1,386 @@
+// Zonewiki's deployment settings: from the environment (.env through run.sh),
+// and the wiki's directories, read once at start, with what a start checks
+// of the wiki's folder before it writes there (unfinishedImport,
+// newWikiError). The wiki's own settings are in its settings file
+// (configfile.go).
+package wiki
+
+import (
+	"fmt"
+	"net/netip"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"runtime/debug"
+	"strings"
+	"time"
+)
+
+const AppName = "Zonewiki"
+
+// Zonewiki's version (semver), bumped by hand when a change is worth a number:
+// before 1.0 the minor one for a new feature or when something people rely on changes,
+// the patch for fixes. Between releases it carries "-dev" and names the next one
+// ("0.7.0-dev"); the release commit drops the suffix and gets the tag, the next commit
+// starts the next "-dev".
+const Version = "0.7.0-dev"
+
+// Where this version's source is, linked from the shortcuts dialog. The AGPL has
+// whoever runs a changed Zonewiki for others offer them its source: a fork changes this.
+const SourceURL = "https://github.com/zonewiki/zonewiki"
+
+// Environ: the environment Zonewiki reads its deployment settings from.
+var Environ = os.Getenv
+
+// Config: what is fixed for the process, from the environment. What the
+// wiki's settings file can set, and Zonewiki reloads, is Settings
+// (configfile.go).
+type Config struct {
+	Build       string
+	HostData    string // the wiki folder as the host sees it
+	AllowRemote bool   // listen on the LAN: no Host check unless Hosts is set
+	Published   bool   // open to the network: the container's port (ZONE_BIND, from compose), or --addr beyond loopback
+	// PortMapped: compose publishes Zonewiki's port (ZONE_BIND is set), maybe
+	// as another one (compose.yaml: ZONE_PORT), so the address Zonewiki listens
+	// on isn't the one to open it at (openURL).
+	PortMapped bool
+	// IdleExit: Zonewiki exits after this long without a request, when it
+	// listens on a socket it was handed (--addr fd:3), which whoever
+	// handed it starts Zonewiki on again; 0: never (ZONE_IDLE_EXIT).
+	IdleExit   time.Duration
+	Data       string // the wiki (ZONE_DATA)
+	Uploads    string // Data/_assets
+	GitEnabled bool
+	Init       bool       // ZONE_INIT, --init: the folder becomes a wiki though it holds files already (newWikiError)
+	Signup     bool       // ZONE_SIGNUP: people may make an account themselves (signup.go)
+	Public     string     // ZONE_PUBLIC: who isn't signed in reads the wiki (PublicView) or edits its pages too (PublicEdit); "": signs in first
+	Mail       MailConfig // ZONE_SMTP_HOST …, ZONE_MAIL_FROM, or ZONE_MAIL_SPOOL: how Zonewiki sends mail (mail.go); neither: it sends none
+}
+
+// Zonewiki's own folder in the wiki: the settings file, the session key, the
+// caches, drafts. None of it is in git (ExcludeState).
+const StateDirName = ".zone"
+
+// StateDirIn: Zonewiki's folder in the wiki data.
+func StateDirIn(data string) string { return filepath.Join(data, StateDirName) }
+
+// StatePath: a file in Zonewiki's folder of the wiki (StateDirIn).
+func (wk *Wiki) StatePath(parts ...string) string {
+	return filepath.Join(append([]string{StateDirIn(wk.Cfg.Data)}, parts...)...)
+}
+
+func Truthy(s string) bool {
+	switch strings.ToLower(s) {
+	case "1", "true", "yes":
+		return true
+	}
+	return false
+}
+
+// HostName is a Host header's name without its port, lowercase ("[::1]:5080"
+// → "[::1]", "Wiki.Example.org:443" → "wiki.example.org").
+func HostName(host string) string {
+	host = strings.ToLower(strings.TrimSpace(host))
+	if strings.HasPrefix(host, "[") {
+		before, _, _ := strings.Cut(host, "]")
+		return before + "]"
+	}
+	before, _, _ := strings.Cut(host, ":")
+	return before
+}
+
+// parseNoshare reads noshare (the settings file): "#tag" entries are tags, "folder/"
+// entries folders (everything below them); a bare word counts as a tag.
+func parseNoshare(spec string) (map[string]bool, []string) {
+	tags, folders := map[string]bool{}, []string{}
+	for _, item := range strings.Split(spec, ",") {
+		item = strings.TrimSpace(item)
+		if item == "" {
+			continue
+		}
+		if strings.HasSuffix(item, "/") && !strings.HasPrefix(item, "#") {
+			folders = append(folders, strings.ToLower(strings.Trim(item, "/"))+"/")
+		} else {
+			tags[strings.ToLower(strings.TrimLeft(item, "#"))] = true
+		}
+	}
+	return tags, folders
+}
+
+var localeRE = regexp.MustCompile(`^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8})*$`)
+
+// LoadConfig reads the settings, the deployment's from the environment and
+// the wiki's from its settings file, or says what is wrong with them: a typo shouldn't leave
+// Zonewiki running on a default.
+func (wk *Wiki) LoadConfig(getenv func(string) string) (*Config, *Settings, error) {
+	c, err := wk.LoadWiki(getenv)
+	if err != nil {
+		return nil, nil, err
+	}
+	f, err := ReadConfigFile(filepath.Join(StateDirIn(c.Data), "config"))
+	if err != nil {
+		return nil, nil, err
+	}
+	s, err := LoadSettings(f)
+	if err != nil {
+		return nil, nil, err
+	}
+	return c, s, nil
+}
+
+// LoadWiki: the settings fixed for the process (Config), the wiki first.
+func (wk *Wiki) LoadWiki(getenv func(string) string) (*Config, error) {
+	c := &Config{
+		Build:       wk.BuildOf(getenv),
+		HostData:    strings.TrimRight(strings.TrimSpace(getenv("ZONE_HOST_DATA")), "/"),
+		AllowRemote: Truthy(getenv("ZONE_ALLOW_REMOTE")),
+		Published:   published(getenv("ZONE_BIND")),
+		PortMapped:  strings.TrimSpace(getenv("ZONE_BIND")) != "",
+	}
+	// A ZONE_DATA that is set must exist: Zonewiki doesn't make a wiki where a
+	// mistyped one points. Unset, the wiki is ~/zonewiki, made if need be.
+	if c.Data = getenv("ZONE_DATA"); c.Data == "" {
+		data, err := defaultData(getenv)
+		if err != nil {
+			return nil, err
+		}
+		c.Data = data
+	} else if st, err := os.Stat(c.Data); err != nil || !st.IsDir() {
+		return nil, fmt.Errorf("no wiki at %s. Create the folder, or set ZONE_DATA to your wiki.", c.Data)
+	}
+	c.Data, _ = filepath.Abs(c.Data)
+	if real, err := filepath.EvalSymlinks(c.Data); err == nil {
+		c.Data = real // pages' paths are resolved too (SafePath)
+	}
+	c.Uploads = filepath.Join(c.Data, "_assets") // made at start, once the folder is checked (wikiFolderError)
+	_, err := exec.LookPath("git")
+	c.GitEnabled = err == nil
+	if c.Mail, err = LoadMail(getenv); err != nil {
+		return nil, err
+	}
+	switch p := strings.ToLower(strings.TrimSpace(getenv("ZONE_PUBLIC"))); p {
+	case "", "off", "no", "0", "false":
+	case PublicView, PublicEdit:
+		c.Public = p
+	default:
+		return nil, fmt.Errorf("ZONE_PUBLIC is %q: it is view (anyone reads the wiki without signing in), "+
+			"edit (anyone edits its pages too) or off", p)
+	}
+	if v := strings.TrimSpace(getenv("ZONE_IDLE_EXIT")); v != "" && v != "off" && v != "0" {
+		if c.IdleExit, err = time.ParseDuration(v); err != nil || c.IdleExit < time.Second {
+			return nil, fmt.Errorf("ZONE_IDLE_EXIT is %q: it is how long Zonewiki waits without a request before it exits, "+
+				"as 15m or 1h (a second at least), or off", v)
+		}
+	}
+	c.Init = Truthy(getenv("ZONE_INIT"))
+	if c.Signup = Truthy(getenv("ZONE_SIGNUP")); c.Signup && !c.Mail.On() {
+		return nil, fmt.Errorf("ZONE_SIGNUP needs mail, for the link that confirms an address: " +
+			"set ZONE_SMTP_HOST and ZONE_MAIL_FROM, or ZONE_MAIL_SPOOL (see .env.example)")
+	}
+	return c, nil
+}
+
+// defaultDataName: the wiki's folder in the home folder, where ZONE_DATA
+// isn't set.
+const defaultDataName = "zonewiki"
+
+// defaultData: the wiki where ZONE_DATA isn't set, ~/zonewiki, made when it
+// isn't there (and said so), so that a binary started with nothing set up
+// is a wiki at once. Only this one folder is made: the home folder must be
+// there, and a ZONE_DATA that names a missing folder is still refused.
+func defaultData(getenv func(string) string) (string, error) {
+	home := getenv("HOME")
+	if home == "" && runtime.GOOS == "windows" {
+		home = getenv("USERPROFILE")
+	}
+	if home == "" {
+		return "", fmt.Errorf("ZONE_DATA isn't set, and there is no home folder (HOME) for its default ~/%s. "+
+			"Set ZONE_DATA to your wiki's folder.", defaultDataName)
+	}
+	data := filepath.Join(home, defaultDataName)
+	if st, err := os.Stat(data); err == nil {
+		if !st.IsDir() {
+			if isExecutable(st) {
+				// The downloaded binary, named zonewiki in the home folder
+				// (where a server's download lands): it has the folder's name.
+				return "", fmt.Errorf("ZONE_DATA isn't set, and its default %s is this program itself: "+
+					"the wiki's default folder has its name. Move the program to another folder "+
+					"(such as ~/bin), or set ZONE_DATA to your wiki's folder.", data)
+			}
+			return "", fmt.Errorf("ZONE_DATA isn't set, and its default %s is a file, not a folder. "+
+				"Set ZONE_DATA to your wiki's folder.", data)
+		}
+		return data, nil
+	}
+	if err := os.Mkdir(data, 0o777); err != nil {
+		return "", fmt.Errorf("ZONE_DATA isn't set, and its default %s can't be made: %v. "+
+			"Set ZONE_DATA to your wiki's folder.", data, err)
+	}
+	Logf("ZONE_DATA isn't set: made a new wiki at %s", data)
+	return data, nil
+}
+
+// isExecutable: the file is the running program (os.Executable), the one a
+// start without ZONE_DATA most likely finds where its wiki would be.
+func isExecutable(st os.FileInfo) bool {
+	exe, err := os.Executable()
+	if err != nil {
+		return false
+	}
+	est, err := os.Stat(exe)
+	return err == nil && os.SameFile(st, est)
+}
+
+// isSourceCheckout: the folder is a checkout of Zonewiki's own repository,
+// cloned where the wiki is looked for: ~/zonewiki, the default wiki and
+// the name git clone gives it.
+func isSourceCheckout(dir string) bool {
+	_, err1 := os.Lstat(filepath.Join(dir, "zonefiles.go"))
+	_, err2 := os.Lstat(filepath.Join(dir, "go", "go.mod"))
+	return err1 == nil && err2 == nil
+}
+
+// ImportDirName: the folder in ZONE_DATA an import puts the wiki together
+// in. It is there from the import's first step to its last, so a folder
+// that holds it holds an import that didn't finish: Zonewiki doesn't start
+// there (unfinishedImport), and the next import starts over.
+const ImportDirName = ".zone-import"
+
+// ImportedName: the file in .zone/ an import leaves, which says the folder
+// is a wiki though it may have no .zone-format yet (an archive from before
+// that file): newWikiError.
+const ImportedName = "imported"
+
+// unfinishedImport: why Zonewiki doesn't start in a folder an import didn't
+// finish in: it holds part of a wiki.
+func (wk *Wiki) unfinishedImport() error {
+	if _, err := os.Lstat(filepath.Join(wk.Cfg.Data, ImportDirName)); err != nil {
+		return nil
+	}
+	return fmt.Errorf("an import didn't finish in %s (it holds %s/): the wiki there isn't whole. "+
+		"Run zonewiki import again, which starts over", wk.Cfg.Data, ImportDirName)
+}
+
+// newWikiError: why Zonewiki doesn't make the wiki's folder a wiki without
+// being asked (--init, ZONE_INIT): it isn't one yet (no .zone-format) and
+// holds files, which a start would make the wiki's pages and, with git,
+// commit, all of them. That is what a folder of notes wants once, and
+// what a mistyped ZONE_DATA (the home folder, a Documents folder, a
+// project's checkout) must never get. A .git doesn't make a folder a
+// wiki: a checkout and a home folder kept in git have one, and Zonewiki would
+// commit its pages into that repository. An empty folder needs nothing, nor
+// one with only what Zonewiki's own commands write before a first start
+// (.zone/, the settings file) or an older start made (_assets/). A wiki
+// from before .zone-format is one too: only a start writes the session key
+// (.zone/secret_key, SecretKey), so a folder with one has been served by
+// Zonewiki, and noteWikiFormat gives it the file. Asked at start before
+// Zonewiki writes anything in the folder. Zonewiki's own checkout (git clone
+// in the home folder makes ~/zonewiki, the default wiki) is told apart:
+// --init is never what it wants.
+func (wk *Wiki) newWikiError() error {
+	if wk.Cfg.Init {
+		return nil
+	}
+	if _, err := os.Lstat(wk.formatPath()); err == nil {
+		return nil
+	}
+	if _, err := os.Lstat(filepath.Join(StateDirIn(wk.Cfg.Data), "secret_key")); err == nil {
+		return nil // an older Zonewiki started here
+	}
+	if _, err := os.Lstat(filepath.Join(StateDirIn(wk.Cfg.Data), ImportedName)); err == nil {
+		return nil // zonewiki import made it, from an archive of before .zone-format
+	}
+	entries, err := os.ReadDir(wk.Cfg.Data)
+	if err != nil {
+		return nil // what can't be read fails where it is read
+	}
+	var names []string
+	for _, e := range entries {
+		if e.Name() == StateDirName || e.Name() == "_assets" || e.Name() == ".git" {
+			continue // an empty repository holds no files either
+		}
+		name := e.Name()
+		if e.IsDir() {
+			name += "/"
+		}
+		names = append(names, name)
+	}
+	if len(names) == 0 {
+		return nil
+	}
+	if isSourceCheckout(wk.Cfg.Data) {
+		return fmt.Errorf("%s is Zonewiki's source code (a checkout of its repository), not a wiki. "+
+			"Set ZONE_DATA to your wiki's folder, an empty one for a new wiki; "+
+			"~/zonewiki is the wiki's default, so clone Zonewiki under another name.", wk.Cfg.Data)
+	}
+	shown := strings.Join(names[:min(len(names), 3)], ", ")
+	if len(names) > 3 {
+		shown += fmt.Sprintf(" and %d more", len(names)-3)
+	}
+	history := "the first commit of its history"
+	if IsDir(filepath.Join(wk.Cfg.Data, ".git")) {
+		history = "Zonewiki commits its changes to the git repository there"
+	}
+	return fmt.Errorf("%s holds files (%s) but isn't a wiki yet. Zonewiki would make it one: its files become the wiki's "+
+		"pages and %s. If that is what you want, start Zonewiki once with --init "+
+		"(or ZONE_INIT=1, in .env for the container); else set ZONE_DATA to an empty folder or to your wiki.",
+		wk.Cfg.Data, shown, history)
+}
+
+// published: ZONE_BIND, the address compose publishes Zonewiki's port on
+// (compose.build.yaml and compose.yaml hand it in), isn't this
+// machine alone: other devices reach Zonewiki. Not set (Zonewiki run by hand):
+// not known, so no.
+func published(bind string) bool {
+	bind = strings.Trim(strings.TrimSpace(bind), "[]")
+	if bind == "" || strings.EqualFold(bind, "localhost") {
+		return false
+	}
+	addr, err := netip.ParseAddr(bind)
+	return err != nil || !addr.IsLoopback()
+}
+
+// BuildOf: the build shown next to the version: ZONE_BUILD when the
+// environment names it (the container image), else what go build recorded.
+func (wk *Wiki) BuildOf(getenv func(string) string) string {
+	if build := getenv("ZONE_BUILD"); build != "" {
+		return build
+	}
+	return wk.sourceBuild()
+}
+
+// sourceBuild is the build Zonewiki runs from, as "<short hash> <commit date>"
+// ("+dirty" when built with uncommitted changes), from what go build
+// recorded. The container image is built without .git, so run.sh passes
+// the same string in ZONE_BUILD instead. Shown next to the version.
+func (wk *Wiki) sourceBuild() string {
+	info, ok := debug.ReadBuildInfo()
+	if !ok {
+		return "unknown"
+	}
+	var rev, at string
+	dirty := false
+	for _, s := range info.Settings {
+		switch s.Key {
+		case "vcs.revision":
+			rev = s.Value
+		case "vcs.time":
+			at = s.Value
+		case "vcs.modified":
+			dirty = s.Value == "true"
+		}
+	}
+	if len(rev) < 7 {
+		return "unknown"
+	}
+	build := rev[:7]
+	if t, err := time.Parse(time.RFC3339, at); err == nil {
+		build += " " + t.In(wk.Zone()).Format("2006-01-02 15:04")
+	}
+	if dirty {
+		build += " +dirty"
+	}
+	return build
+}

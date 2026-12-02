@@ -1,0 +1,102 @@
+// Messages of the task lists (tasklists.go, listfollow.go), in the order of
+// their calls.
+package wiki
+
+// Reordering My tasks (ReorderMine, PositionMine).
+const (
+	msgListMineNoPrivate  message = "This connection wasn't given your private tasks, and the order of My tasks is kept with them"
+	msgListMineNotInOrder message = "Only an open task that is in My tasks has a place in its order"
+)
+
+// A write that would make private tasks shared, or move a shared task out
+// of the shared lists (shareNeeded, ErrSharedListed, errSharedStays).
+const (
+	msgListShareNeeded      message = "%s would be shared: everyone who uses the wiki will see it. Say so to go on (share)"
+	msgShareTheTask         message = "The task"
+	msgShareTheTasksOf      message = "The tasks of #%s"
+	msgListSharedTaskListed message = "A shared task is always in a list: move it to another shared list"
+	msgListSharedTaskStays  message = "A shared task stays shared: others have seen it. Make a new task in your private list and copy the text"
+)
+
+// A list's name (checkListName).
+const (
+	msgListNameMissing  message = "A list needs a name"
+	msgListNameBadChars message = "%q: a list's name can't contain [ ] , | = / \" \\ or a line break"
+	msgListNameTooLong  message = "A list's name has at most 60 characters"
+	msgListNameInbox    message = "A list can't be called %s: that names the Inbox, the tasks in no list"
+)
+
+// A group's list (cleanGroup).
+const (
+	msgListGroupNoUsers   message = "A group's list needs users: this wiki has none"
+	msgListGroupUnknown   message = "%q is no group's name"
+	msgListGroupNotMember message = "You aren't in the group %s: a group's list is its members', and you wouldn't see it"
+)
+
+// Making a list (CreateListOp).
+const (
+	msgListPrivateNoUsers message = "A private list needs users: this wiki has none"
+	msgListPrivateGroup   message = "A private list is yours alone: a group's list is its members'"
+	msgListExists         message = "There is a list #%s already"
+)
+
+// Renaming a list (ListRenameAsked, PlanListRename, scanPages).
+const (
+	msgListRenameUnchanged message = "The list is already called #%s"
+	msgListRenameExists    message = "There is a list #%s already. To make the two one, delete #%s and move its tasks there."
+	msgListsChanged        message = "The lists have changed since. Reload and try again."
+)
+
+// Deleting a list (ListDeleteAsked, PlanListDelete, deleteNarrows).
+const (
+	msgListDeleteSameTarget  message = "Move its tasks to another list"
+	msgListDeleteNeedsTarget message = "With users a shared task is always in a list: name the list the tasks of #%s go to"
+	msgListDeleteNarrows     message = "%s would no longer see the tasks of #%s: #%s is for fewer people. Only who made a task, or an admin, moves it there: move them to a list as wide"
+	msgListDeleteAsk         message = "%s assigned to %s, who don't see #%s. The tasks keep their names and count as unassigned there, to hand on; for them again, they are theirs as before. Delete again to go on."
+	msgListDeleteAskOne      message = "%s assigned to %s, who doesn't see #%s. The tasks keep their names and count as unassigned there, to hand on; for them again, they are theirs as before. Delete again to go on."
+)
+
+// Sharing a private list (ShareListOp).
+const (
+	msgListSharedAlready message = "#%s is shared already"
+	msgListSharedExists  message = "There is a shared list #%s already: rename yours first, or delete it and move its tasks there"
+)
+
+// Pinning a list (PinListOp).
+const (
+	msgListPinInvalid message = "pin is 0, 1 or first"
+)
+
+// Giving a shared list to another place (SetListPlaceOp); the place in
+// words (placeWords): a group's, everyone's.
+const (
+	msgListPlacePrivate   message = "#%s is private, yours alone: Make shared… gives it to everyone or to a group"
+	msgListPlaceUnchanged message = "#%s is %s's already"
+	msgListPlaceAsk       message = "%s assigned to %s, who will no longer see the list. The tasks keep their names and count as unassigned here, to hand on; in the group again, they are theirs as before. Save again to go on."
+	msgListPlaceGroup     message = "the group %s"
+	msgListPlaceEveryone  message = "everyone"
+)
+
+// The open tasks that would be given to someone who doesn't see where
+// they go (outsideTasks), one or more, of a list or here: the start of
+// msgListDeleteAsk and msgListPlaceAsk.
+const (
+	msgOutsideTasksOne message = "1 open task %s is"
+	msgOutsideTasks    message = "%d open tasks %s are"
+	msgOutsideOfList   message = "of #%s"
+	msgOutsideHere     message = "here"
+)
+
+// Following a list (FollowListOp).
+const (
+	msgListFollowNoUsers message = "This wiki has no users, so nobody follows a list"
+	msgListFollowPrivate message = "#%s is a private list, yours alone: there is no one else's news to follow"
+)
+
+// Changing a list itself, as a member who is no owner (notOwnerMsg): of
+// a list no one owns, of one with owners.
+const (
+	msgListNotOwnerAdmins message = "#%s is changed by an admin of this wiki: its tasks are yours to change, the list itself (its name, its settings, deleting it) is not."
+	msgListNotOwner       message = "#%s is %s's list: its tasks are yours to change, the list itself (its name, its settings, deleting it) is theirs and an admin's."
+	msgListOwnersAnd      message = "%s's and %s"
+)

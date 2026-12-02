@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -52,7 +51,7 @@ func TestAskersAreMadeInFewPlaces(t *testing.T) {
 	askerMakers := []string{"Asker"} // Less.Asker: a connection's, from what its user gave it less
 
 	fset := token.NewFileSet()
-	files, _ := filepath.Glob("*.go")
+	files := packagePaths(t)
 	var uses, literals []string
 	for _, name := range files {
 		if strings.HasSuffix(name, "_test.go") {
@@ -70,7 +69,7 @@ func TestAskersAreMadeInFewPlaces(t *testing.T) {
 			ast.Inspect(fn.Body, func(n ast.Node) bool {
 				switch x := n.(type) {
 				case *ast.CallExpr:
-					if id, ok := x.Fun.(*ast.Ident); ok && id.Name == "AsUser" && len(x.Args) == 1 {
+					if wikiName(x.Fun) == "AsUser" && len(x.Args) == 1 {
 						if !slices.Contains(uses, fn.Name.Name) {
 							uses = append(uses, fn.Name.Name)
 						}
@@ -80,7 +79,7 @@ func TestAskersAreMadeInFewPlaces(t *testing.T) {
 						}
 					}
 				case *ast.CompositeLit:
-					if id, ok := x.Type.(*ast.Ident); ok && id.Name == "Asker" && len(x.Elts) > 0 {
+					if wikiName(x.Type) == "Asker" && len(x.Elts) > 0 {
 						if !slices.Contains(literals, fn.Name.Name) {
 							literals = append(literals, fn.Name.Name)
 						}
@@ -111,9 +110,9 @@ func TestAskersAreMadeInFewPlaces(t *testing.T) {
 func TestWhatIsTheirsIsAskedInOnePlace(t *testing.T) {
 	// file: the lines there that may, each said why.
 	allowed := map[string][]string{
-		"merge.go":      {`owner != "" && owner != user.Name`},                                                                                                 // whose a draft is: its author, for the commit
-		"tasksyntax.go": {`t.Assignee == user.Name || t.Owner == taskmodel.UserOwner(user.Name)`},                                                              // "me" in a filter, of tasks already seen
-		"groupsweb.go":  {"LatestSettings().MemberOf(userOf(r).Name, g)", "s.GroupsOf(user.Name)", "s.MemberOf(user.Name, g)", "s.MemberOf(user.Name, group)"}, // the Groups page: who is in which, for the person in the browser
+		"internal/wiki/merge.go":      {`owner != "" && owner != user.Name`},                                                                                                 // whose a draft is: its author, for the commit
+		"internal/wiki/tasksyntax.go": {`t.Assignee == user.Name || t.Owner == taskmodel.UserOwner(user.Name)`},                                                              // "me" in a filter, of tasks already seen
+		"groupsweb.go":                {"LatestSettings().MemberOf(userOf(r).Name, g)", "s.GroupsOf(user.Name)", "s.MemberOf(user.Name, g)", "s.MemberOf(user.Name, group)"}, // the Groups page: who is in which, for the person in the browser
 	}
 	// An owner made of an asker's name (taskmodel.UserOwner) and compared is
 	// the same question as the name compared, and so is an owner's user
@@ -123,9 +122,9 @@ func TestWhatIsTheirsIsAskedInOnePlace(t *testing.T) {
 		`|[Oo]wner [!=]= (\w+\.)?UserOwner\(` + asks + `\)|UserOwner\(` + asks + `\) [!=]= [\w.]*[Oo]wner` +
 		`|\.User\(\)\W.*[!=]= ` + asks)
 	groups := regexp.MustCompile(`(MemberOf|GroupsOf)\((user|rq\.User|rq\.Who\(\)|userOf\(r\))\.Name`)
-	files, _ := filepath.Glob("*.go")
+	files := packagePaths(t)
 	for _, name := range files {
-		if strings.HasSuffix(name, "_test.go") || name == "membership.go" {
+		if strings.HasSuffix(name, "_test.go") || name == "internal/wiki/membership.go" {
 			continue
 		}
 		src, err := os.ReadFile(name)
@@ -141,6 +140,20 @@ func TestWhatIsTheirsIsAskedInOnePlace(t *testing.T) {
 			}
 		}
 	}
+}
+
+// wikiName: the name e is, where it is one: Name in the wiki's files,
+// wiki.Name in package main's ("" for anything else).
+func wikiName(e ast.Expr) string {
+	switch x := e.(type) {
+	case *ast.Ident:
+		return x.Name
+	case *ast.SelectorExpr:
+		if id, ok := x.X.(*ast.Ident); ok && id.Name == "wiki" {
+			return x.Sel.Name
+		}
+	}
+	return ""
 }
 
 // isRequestsAsker: e is how the code names who asks: user, rq.User, userOf(r), rq.Who().
@@ -161,13 +174,22 @@ func isRequestsAsker(e ast.Expr) bool {
 	return false
 }
 
-// An asker put where a name is written reads as the name.
-func TestAnAskerIsWrittenAsItsName(t *testing.T) {
-	a := Asker{Name: "alice", ReadOnly: true}
-	if b, _ := json.Marshal(map[string]any{"me": a}); string(b) != `{"me":"alice"}` {
-		t.Errorf("in JSON: %s", b)
+// packagePaths: the files of package main and of the wiki
+// (go/internal/wiki), tests too, by their paths from go/ (main.go,
+// internal/wiki/pages.go), for a guard that reads their text: the code the
+// guards hold. A folder with none fails the test, so that such a guard
+// can't pass by reading nothing there.
+func packagePaths(t *testing.T) []string {
+	t.Helper()
+	var paths []string
+	for _, dir := range []string{".", "internal/wiki"} {
+		names, _ := filepath.Glob(filepath.Join(dir, "*.go"))
+		if len(names) == 0 {
+			t.Fatalf("no Go files in %s: the guard would read nothing there", dir)
+		}
+		for _, name := range names {
+			paths = append(paths, filepath.ToSlash(name))
+		}
 	}
-	if s := "by " + a.String(); s != "by alice" {
-		t.Error(s)
-	}
+	return paths
 }

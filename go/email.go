@@ -31,6 +31,7 @@ import (
 	"strings"
 	"time"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/wiki"
 )
 
 // How long a confirmation link works.
@@ -92,7 +93,7 @@ func (v *emailView) Has(kind string) *mailChoice {
 // emailOwner: whose address the request is about, as the latest settings
 // have them. ok false: there is nobody to mail (no users, a visitor, a
 // user no longer there) or no mail to send.
-func (sv *server) emailOwner(r *http.Request) (s *Settings, u *User, ok bool) {
+func (sv *server) emailOwner(r *http.Request) (s *wiki.Settings, u *wiki.User, ok bool) {
 	s = sv.wk.LatestSettings()
 	if !sv.wk.Cfg.Mail.On() || s.Users == nil {
 		return s, nil, false
@@ -103,7 +104,7 @@ func (sv *server) emailOwner(r *http.Request) (s *Settings, u *User, ok bool) {
 
 // hasMailTab: the settings pages have a Notifications tab for who asks: a
 // user of a wiki that sends mail.
-func (sv *server) hasMailTab(rq *Req) bool {
+func (sv *server) hasMailTab(rq *wiki.Req) bool {
 	return sv.wk.Cfg.Mail.On() && sv.wk.Settings().Users[rq.User.Name] != nil
 }
 
@@ -111,7 +112,7 @@ func sharedEmailMsg(name string) string {
 	return name + " is an account several people sign in to: its mail address is set by whoever runs this wiki, not here."
 }
 
-func (sv *server) showEmail(w http.ResponseWriter, r *http.Request, status int, u *User, done, refused string) {
+func (sv *server) showEmail(w http.ResponseWriter, r *http.Request, status int, u *wiki.User, done, refused string) {
 	rq := sv.newReq(r)
 	// As the latest settings have them: a change made a moment ago may
 	// still wait for the requests running.
@@ -218,7 +219,7 @@ func (sv *server) emailRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	case remove:
 		email = ""
-	case !ValidEmail(email):
+	case !wiki.ValidEmail(email):
 		sv.showEmail(w, r, http.StatusBadRequest, u, "", "That isn't a mail address. Write it as name@example.org.")
 		return
 	case email == u.Email:
@@ -264,31 +265,31 @@ func (sv *server) confirms(token, name, email string) bool {
 	if !found || err != nil || email == "" || !sv.wk.Now().Before(time.Unix(expires, 0)) {
 		return false
 	}
-	return SameSecret(token, sv.confirmToken(name, email, time.Unix(expires, 0)))
+	return wiki.SameSecret(token, sv.confirmToken(name, email, time.Unix(expires, 0)))
 }
 
 // mailConfirm mails email the link that confirms it as name's, unless the
 // wiki sent too many; what happened, as the page says it (emailDone):
 // "sent", "unsent" or "failed".
-func (sv *server) mailConfirm(s *Settings, r *http.Request, name, email string) string {
+func (sv *server) mailConfirm(s *wiki.Settings, r *http.Request, name, email string) string {
 	ok, err := sv.countConfirm(name)
 	if err != nil {
-		Logf("counting the confirmation links: %v", err)
+		wiki.Logf("counting the confirmation links: %v", err)
 		return "failed"
 	}
 	if !ok {
-		Logf("no confirmation link to %s for %s: the wiki sent too many lately", email, name)
+		wiki.Logf("no confirmation link to %s for %s: the wiki sent too many lately", email, name)
 		return "unsent"
 	}
 	link := siteURL(s.BaseURL, r, "/email/confirm/"+sv.confirmToken(name, email, sv.wk.Now().Add(confirmLifetime)))
 	where := siteURL(s.BaseURL, r, "")
-	err = sv.wk.SendMail(sv.wk.Cfg.Mail, email, "Confirm your mail address for "+AppName, fmt.Sprintf(
+	err = sv.wk.SendMail(sv.wk.Cfg.Mail, email, "Confirm your mail address for "+wiki.AppName, fmt.Sprintf(
 		"Someone, maybe you, gave this address as the mail address of the user %s on %s (%s).\n\n"+
 			"To confirm that %s may be mailed here, open this link within 24 hours, signed in as %s, and press Confirm:\n\n%s\n\n"+
 			"If it wasn't you, you can ignore this mail: no other mail is sent here unless the address is confirmed.\n",
-		name, AppName, where, name, name, link))
+		name, wiki.AppName, where, name, name, link))
 	if err != nil {
-		Logf("confirmation link to %s for %s: %v", email, name, err)
+		wiki.Logf("confirmation link to %s for %s: %v", email, name, err)
 		return "failed"
 	}
 	return "sent"
@@ -304,7 +305,7 @@ func (sv *server) emailConfirmRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rq := sv.newReq(r)
-	v := &emailView{User: u.Name, BreadcrumbHTML: sv.breadcrumb(rq, []Crumb{{"Confirm your mail address", ""}}, "", false, "", "")}
+	v := &emailView{User: u.Name, BreadcrumbHTML: sv.breadcrumb(rq, []wiki.Crumb{{Label: "Confirm your mail address", Href: ""}}, "", false, "", "")}
 	show := func(status int) { sv.page(w, rq, status, "email.html", "Confirm your mail address", shell{}, v) }
 	if !sv.confirms(r.PathValue("token"), u.Name, u.EmailPending) {
 		v.Dead = true
@@ -349,7 +350,7 @@ func (sv *server) userEmailRoute(w http.ResponseWriter, r *http.Request) {
 	}
 	email := cleanEmail(r.PostFormValue("email"))
 	switch {
-	case email != "" && !ValidEmail(email):
+	case email != "" && !wiki.ValidEmail(email):
 		sv.showUsers(w, r, http.StatusBadRequest, "", fmt.Sprintf("%q isn't a mail address (name@example.org).", email))
 		return
 	case email == u.Email && (email != "" || u.EmailPending == ""), email != "" && email == u.EmailPending:
@@ -408,7 +409,7 @@ func (sv *server) countConfirm(name string) (bool, error) {
 	if err := os.MkdirAll(filepath.Dir(sv.confirmsPath()), 0o777); err != nil {
 		return false, err
 	}
-	unlock, err := LockFile(sv.confirmsPath() + ".lock")
+	unlock, err := wiki.LockFile(sv.confirmsPath() + ".lock")
 	if err != nil {
 		return false, err
 	}

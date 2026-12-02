@@ -6,12 +6,13 @@ package main
 import (
 	"strconv"
 	"strings"
+	"zonewiki/internal/wiki"
 )
 
 // followListTool: watch_page with '#name': the user follows the task list
 // (FollowListOp), or no longer.
-func (tl *tools) followListTool(user Asker, ref string, on bool) (string, error) {
-	l, err := tl.wk.FollowListOp(user, CleanList(ref), on)
+func (tl *tools) followListTool(user wiki.Asker, ref string, on bool) (string, error) {
+	l, err := tl.wk.FollowListOp(user, wiki.CleanList(ref), on)
 	if err != nil {
 		return "", toolErr(err.Error() + ". search_tasks lists the lists by their names.")
 	}
@@ -28,7 +29,7 @@ const noWatchMsg = "This wiki has no users, so there is nobody else whose change
 // folder (with a slash after it), or with watch false no longer. A tool
 // that writes, though nothing of the wiki: a connection that only reads
 // doesn't change what its user watches either.
-func (tl *tools) watchPageTool(args JSONObj, base string, user Asker) (string, error) {
+func (tl *tools) watchPageTool(args wiki.JSONObj, base string, user wiki.Asker) (string, error) {
 	if !tl.wk.MayWatch(user) {
 		return "", toolErr(noWatchMsg)
 	}
@@ -63,6 +64,6 @@ func (tl *tools) watchPageTool(args JSONObj, base string, user Asker) (string, e
 	if !on {
 		return "The user no longer watches " + what + ".", nil
 	}
-	return "The user watches " + what + " now: a change someone else makes there is news to them, in " + base + WatchedHref +
+	return "The user watches " + what + " now: a change someone else makes there is news to them, in " + base + wiki.WatchedHref +
 		" and in history with watched.", nil
 }

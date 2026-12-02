@@ -1,0 +1,55 @@
+package wiki
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// ZONE_DATA unset: the wiki is ~/zonewiki, made at the first start (and
+// said so), taken as it is after; one that is set must exist, and nothing
+// is made for it.
+func TestTheWikiByDefault(t *testing.T) {
+	wk := NewWiki()
+	home := t.TempDir()
+	env := func(kv ...string) func(string) string {
+		m := map[string]string{"HOME": home}
+		for i := 0; i+1 < len(kv); i += 2 {
+			m[kv[i]] = kv[i+1]
+		}
+		return func(k string) string { return m[k] }
+	}
+	c, err := wk.LoadWiki(env())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want, _ := filepath.EvalSymlinks(home); c.Data != filepath.Join(want, "zonewiki") || !IsDir(c.Data) {
+		t.Fatalf("the wiki is %s", c.Data)
+	}
+	os.WriteFile(filepath.Join(c.Data, "index.md"), []byte("# Mine\n"), 0o666)
+	if c2, err := wk.LoadWiki(env("ZONE_DATA", "")); err != nil || c2.Data != c.Data {
+		t.Fatalf("again: %v %v", c2, err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(c.Data, "index.md")); string(b) != "# Mine\n" {
+		t.Errorf("the wiki changed: %q", b)
+	}
+	// A ZONE_DATA that is set and missing: refused, not made.
+	missing := filepath.Join(home, "wkii")
+	if _, err := wk.LoadWiki(env("ZONE_DATA", missing)); err == nil || !strings.Contains(err.Error(), "no wiki at "+missing) || Exists(missing) {
+		t.Errorf("a mistyped ZONE_DATA: %v", err)
+	}
+	// No home folder to put it in, or a file where it would go: refused.
+	if _, err := wk.LoadWiki(func(string) string { return "" }); err == nil || !strings.Contains(err.Error(), "ZONE_DATA isn't set") {
+		t.Errorf("no HOME: %v", err)
+	}
+	other := t.TempDir()
+	os.WriteFile(filepath.Join(other, "zonewiki"), nil, 0o666)
+	if _, err := wk.LoadWiki(func(k string) string { return map[string]string{"HOME": other}[k] }); err == nil ||
+		!strings.Contains(err.Error(), "is a file") {
+		t.Errorf("a file at ~/zonewiki: %v", err)
+	}
+	if _, err := wk.LoadWiki(func(k string) string { return map[string]string{"HOME": filepath.Join(other, "none")}[k] }); err == nil {
+		t.Error("a home folder that isn't there: made")
+	}
+}

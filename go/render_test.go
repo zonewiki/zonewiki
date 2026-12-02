@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/render"
+	"zonewiki/internal/wiki"
+	"zonewiki/internal/wiki/wikitest"
 )
 
 // The renderer as the wiki hands it what it needs (server.markdown, renderMd
@@ -46,7 +48,7 @@ func TestExternalImages(t *testing.T) {
 		}
 	}
 	for _, bad := range []string{"https://x.org", "x.org/path", "'unsafe-inline'", "data:", "x.org; script-src *", "*.*"} {
-		if _, err := LoadSettings(mustParse(t, "external-content = "+bad+"\n")); err == nil {
+		if _, err := wiki.LoadSettings(mustParse(t, "external-content = "+bad+"\n")); err == nil {
 			t.Errorf("%q was taken", bad)
 		}
 	}
@@ -69,7 +71,7 @@ func TestExternalImagesFollowAReload(t *testing.T) {
 // render shows no box for (each case's "hidden" one). A count by lines
 // took those for boxes, so a tick went to the line before the one ticked.
 func TestCheckboxesAreThoseRendered(t *testing.T) {
-	wk := testWiki(t, nil)
+	wk := wikitest.New(t, nil)
 	hidden := map[string]string{
 		"comment":        "<!--\n- [ ] hidden\n-->\n",
 		"raw html":       "<div>\n- [ ] hidden\n</div>\n",
@@ -85,14 +87,14 @@ func TestCheckboxesAreThoseRendered(t *testing.T) {
 		if name == "frontmatter" {
 			content = "---\ntags: [a]\ntldr: - [ ] hidden\n---\n" + content
 		}
-		html := web(wk).renderMd(&Req{}, content, RenderOpts{})
-		keys := render.TaskLineKeys(content, Logf)
+		html := web(wk).renderMd(&wiki.Req{}, content, RenderOpts{})
+		keys := render.TaskLineKeys(content, wiki.Logf)
 		if n := strings.Count(html, `class="task-list-item-checkbox"`); n != 4 || len(keys) != 4 {
 			t.Fatalf("%s: %d boxes rendered, %d found, want 4", name, n, len(keys))
 		}
 		before := strings.Split(content, "\n")
 		for i, label := range []string{"first", "second", "third", "fourth"} {
-			after := strings.Split(render.ToggleNthCheckbox(content, i, true, wk.Now(), Logf), "\n")
+			after := strings.Split(render.ToggleNthCheckbox(content, i, true, wk.Now(), wiki.Logf), "\n")
 			var changed []string
 			for j := range before {
 				if before[j] != after[j] {
@@ -103,7 +105,7 @@ func TestCheckboxesAreThoseRendered(t *testing.T) {
 				t.Errorf("%s: box %d changed %q", name, i, changed)
 			}
 		}
-		if render.ToggleNthCheckbox(content, 4, true, wk.Now(), Logf) != content {
+		if render.ToggleNthCheckbox(content, 4, true, wk.Now(), wiki.Logf) != content {
 			t.Errorf("%s: a box past the last changed the text", name)
 		}
 	}

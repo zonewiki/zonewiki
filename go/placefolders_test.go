@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/wiki"
 )
 
 // What is done to a place's folder (placefolders.go) is the Groups page's
@@ -24,7 +25,7 @@ import (
 // about groups (users.go's isGroup, ManagesGroup): that placefolders.go
 // asks none of it is kept by reading.
 func TestAPlacesFolderNeedsNoGroupsPage(t *testing.T) {
-	const people, folders = "groups.go", "placefolders.go"
+	const people, folders = "internal/wiki/groups.go", "internal/wiki/placefolders.go"
 	s := readSource(t)
 	if s.files[people] == nil || s.files[folders] == nil {
 		t.Fatalf("%s or %s isn't there: the test names the two files", people, folders)
@@ -37,7 +38,7 @@ func TestAPlacesFolderNeedsNoGroupsPage(t *testing.T) {
 		}
 		if obj := s.info.Uses[id]; obj != nil && obj.Pos().IsValid() && s.fset.Position(obj.Pos()).Filename == people {
 			at := s.fset.Position(id.Pos())
-			found = append(found, id.Name+" ("+at.Filename+":"+Itoa(at.Line)+")")
+			found = append(found, id.Name+" ("+at.Filename+":"+wiki.Itoa(at.Line)+")")
 		}
 		return true
 	})

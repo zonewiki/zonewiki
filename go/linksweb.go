@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 	"unicode/utf8"
+	"zonewiki/internal/wiki"
 )
 
 // linkRow: an open link as the Users tab lists it.
@@ -23,9 +24,9 @@ type linkRow struct {
 func (sv *server) openLinks() []linkRow {
 	links, err := sv.wk.ReadLinks()
 	if err != nil {
-		Logf("%v", err)
+		wiki.Logf("%v", err)
 	}
-	links = slices.DeleteFunc(links, func(l WelcomeLink) bool { return l.Kind == "signup" || !MadeByAdmin(sv.wk.Settings(), l) })
+	links = slices.DeleteFunc(links, func(l wiki.WelcomeLink) bool { return l.Kind == "signup" || !wiki.MadeByAdmin(sv.wk.Settings(), l) })
 	sort.Slice(links, func(i, j int) bool { return links[i].User < links[j].User })
 	var rows []linkRow
 	for _, l := range links {
@@ -54,7 +55,7 @@ func (sv *server) resetRoute(w http.ResponseWriter, r *http.Request) {
 func (sv *server) linkRoute(w http.ResponseWriter, r *http.Request, kind, name, role string) {
 	if !sv.wk.MayMakeLink(userOf(r).Name) {
 		sv.showUsers(w, r, http.StatusTooManyRequests, "", fmt.Sprintf("You made %d links in the last hour: "+
-			"try again later.", LinksPerHour))
+			"try again later.", wiki.LinksPerHour))
 		return
 	}
 	token, err := sv.wk.MakeLink(sv.wk.LatestSettings(), kind, name, role, userOf(r).Name)
@@ -63,7 +64,7 @@ func (sv *server) linkRoute(w http.ResponseWriter, r *http.Request, kind, name, 
 		return
 	}
 	v := sv.usersData(r)
-	v.Link, v.LinkUser, v.LinkKind = LinkURL(siteURL(sv.wk.Settings().BaseURL, r, ""), token), name, kind
+	v.Link, v.LinkUser, v.LinkKind = wiki.LinkURL(siteURL(sv.wk.Settings().BaseURL, r, ""), token), name, kind
 	sv.page(w, sv.newReq(r), http.StatusOK, "users.html", "Admin · Users", shell{}, v)
 }
 
@@ -104,7 +105,7 @@ func (sv *server) welcomeRoute(w http.ResponseWriter, r *http.Request) {
 	dead := func(status int, msg string) {
 		sv.page(w, rq, status, "welcome.html", "Link", shell{noActions: true}, &welcomeView{Dead: true, Error: msg})
 	}
-	var link *WelcomeLink
+	var link *wiki.WelcomeLink
 	ok, wait := sv.wk.WelcomeThrottle.Try(sv.wk, key, "", func() bool {
 		link = sv.wk.FindLink(r.PathValue("token"))
 		return link != nil && sv.wk.Settings().Users != nil && (link.Kind != "signup" || sv.wk.SignupOn(sv.wk.Settings()))
@@ -126,7 +127,7 @@ func (sv *server) welcomeRoute(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case link.Kind == "signup" && v.User == "":
 			v.Error = "Choose a user name."
-		case utf8.RuneCountInString(password) < PasswordMin:
+		case utf8.RuneCountInString(password) < wiki.PasswordMin:
 			v.Error = "Choose a password of at least 8 characters."
 		case password != r.PostFormValue("again"):
 			v.Error = "The passwords differ."

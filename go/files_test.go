@@ -4,24 +4,24 @@ import (
 	"bytes"
 	"compress/gzip"
 	"io"
-	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 	"zonefiles"
+	"zonewiki/internal/wiki"
+	"zonewiki/internal/wiki/wikitest"
 )
 
 // builtInOnly: the test serves the binary's own copies of the browser code
 // and the docs, as a binary with no public/ beside it does.
 func builtInOnly(t *testing.T) {
 	t.Helper()
-	oldPublic, oldDocs := PublicDir, DocsDir
-	PublicDir, DocsDir = "", ""
-	t.Cleanup(func() { PublicDir, DocsDir = oldPublic, oldDocs })
+	oldPublic, oldDocs := wiki.PublicDir, wiki.DocsDir
+	wiki.PublicDir, wiki.DocsDir = "", ""
+	t.Cleanup(func() { wiki.PublicDir, wiki.DocsDir = oldPublic, oldDocs })
 }
 
 // fetch: GET path from srv as a browser on localhost would, with headers
@@ -46,34 +46,12 @@ func fetch(t *testing.T, srv *httptest.Server, path string, headers ...string) (
 	return resp, body
 }
 
-// The binary holds every file of public/ as it is in the repository: a
-// file go:embed would leave out (a name starting with . or _) fails here.
-func TestTheBinaryHoldsAllOfPublic(t *testing.T) {
-	n := 0
-	err := filepath.WalkDir(filepath.Join("..", "public"), func(p string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
-			return err
-		}
-		rel, _ := filepath.Rel(filepath.Join("..", "public"), p)
-		want, _ := os.ReadFile(p)
-		got, err := fs.ReadFile(BuiltInPublic, filepath.ToSlash(rel))
-		if err != nil || !bytes.Equal(got, want) {
-			t.Errorf("public/%s: not in the binary as it is on disk (%v)", rel, err)
-		}
-		n++
-		return nil
-	})
-	if err != nil || n < 50 {
-		t.Fatalf("%d files, %v", n, err)
-	}
-}
-
 // Without a public/ folder, Zonewiki serves the binary's copy as it serves the
 // folder: each file with its type and time (so a browser asks again only
 // when it changed), the vendored scripts and styles gzipped and kept a day,
 // nothing that isn't a file in it.
 func TestServesTheBuiltInBrowserCode(t *testing.T) {
-	wk := testWiki(t, nil)
+	wk := wikitest.New(t, nil)
 	builtInOnly(t)
 	srv := httptest.NewServer(web(wk).newHandler())
 	defer srv.Close()
@@ -81,8 +59,8 @@ func TestServesTheBuiltInBrowserCode(t *testing.T) {
 	// Each file as the folder serves it: the same type, headers and bytes.
 	folder, _ := filepath.Abs(filepath.Join("..", "public"))
 	fromFolder := func(path string, headers ...string) (*http.Response, []byte) {
-		PublicDir = folder
-		defer func() { PublicDir = "" }()
+		wiki.PublicDir = folder
+		defer func() { wiki.PublicDir = "" }()
 		return fetch(t, srv, path, headers...)
 	}
 	for path, typ := range map[string]string{
@@ -172,14 +150,14 @@ func TestServesTheBuiltInBrowserCode(t *testing.T) {
 // A folder on disk wins over the binary's copy, for the browser code and
 // for the docs: a checkout serves what it has as it is edited.
 func TestAFolderWinsOverTheBuiltInCopy(t *testing.T) {
-	wk := testWiki(t, nil)
+	wk := wikitest.New(t, nil)
 	builtInOnly(t)
 	dir := t.TempDir()
 	public := filepath.Join(dir, "public")
 	os.MkdirAll(filepath.Join(public, "vendor"), 0o777)
 	os.WriteFile(filepath.Join(public, "style.css"), []byte("body{}"), 0o666)
 	os.WriteFile(filepath.Join(public, "vendor", "x.js"), []byte("let x = 1;"), 0o666)
-	PublicDir = public
+	wiki.PublicDir = public
 	srv := httptest.NewServer(web(wk).newHandler())
 	defer srv.Close()
 	if resp, body := fetch(t, srv, "/public/style.css"); resp.StatusCode != 200 || string(body) != "body{}" {
@@ -196,7 +174,7 @@ func TestAFolderWinsOverTheBuiltInCopy(t *testing.T) {
 	}
 
 	// The docs beside the folder (a checkout's) are Help's, not the binary's.
-	if DocsRoot() != zonefiles.FS {
+	if wiki.DocsRoot() != zonefiles.FS {
 		t.Error("public/ without docs beside it: not the binary's docs")
 	}
 	os.MkdirAll(filepath.Join(dir, "docs", "spec"), 0o777)
@@ -206,12 +184,12 @@ func TestAFolderWinsOverTheBuiltInCopy(t *testing.T) {
 		t.Errorf("/help: %d, not the folder's manual", resp.StatusCode)
 	}
 	// --docs names the folder; one without the docs has none (Help says so).
-	PublicDir, DocsDir = "", dir
-	if pages := ManualPages(); len(pages) != 1 || pages[0].Path != "docs/manual/README.md" {
+	wiki.PublicDir, wiki.DocsDir = "", dir
+	if pages := wiki.ManualPages(); len(pages) != 1 || pages[0].Path != "docs/manual/README.md" {
 		t.Errorf("--docs: %v", pages)
 	}
-	DocsDir = filepath.Join(dir, "nowhere")
-	if DocsRoot() != nil || len(ManualPages()) != 0 {
+	wiki.DocsDir = filepath.Join(dir, "nowhere")
+	if wiki.DocsRoot() != nil || len(wiki.ManualPages()) != 0 {
 		t.Error("--docs naming a folder without the docs: docs found")
 	}
 }
@@ -219,12 +197,12 @@ func TestAFolderWinsOverTheBuiltInCopy(t *testing.T) {
 // Without a docs folder, Help, its screenshots and zone_help are the
 // binary's copies of the manual and the spec, every page of them.
 func TestTheBuiltInDocs(t *testing.T) {
-	wk := testWiki(t, nil)
+	wk := wikitest.New(t, nil)
 	builtInOnly(t)
 	srv := httptest.NewServer(web(wk).newHandler())
 	defer srv.Close()
 	onDisk, _ := filepath.Glob(filepath.Join("..", "docs", "manual", "*.md"))
-	if pages := ManualPages(); len(pages) != len(onDisk) || len(pages) < 10 {
+	if pages := wiki.ManualPages(); len(pages) != len(onDisk) || len(pages) < 10 {
 		t.Errorf("%d pages of the manual, %d on disk", len(pages), len(onDisk))
 	}
 	specOnDisk, _ := filepath.Glob(filepath.Join("..", "docs", "spec", "*.md"))
@@ -250,49 +228,11 @@ func TestTheBuiltInDocs(t *testing.T) {
 		t.Errorf("zone_help's search: %v", hits)
 	}
 	topics := map[string]bool{}
-	for _, d := range ManualTopics() {
+	for _, d := range wiki.ManualTopics() {
 		topics[d.Name] = true
 	}
 	if !topics["readme"] || !topics["manual/self-hosting"] || !topics["deployment"] || topics["testing"] {
 		t.Errorf("zone_help's topics: %v", topics)
-	}
-}
-
-// PublicNear takes a folder for Zonewiki's browser code only when it holds
-// zonewiki.js: a binary in ~/Downloads on a Mac, where ../public is
-// ~/Public, serves its own copy.
-func TestFindsOnlyZonesPublic(t *testing.T) {
-	home := t.TempDir()
-	bin := filepath.Join(home, "Downloads")
-	os.MkdirAll(bin, 0o777)
-	os.MkdirAll(filepath.Join(home, "public"), 0o777)
-	os.WriteFile(filepath.Join(home, "public", "notes.txt"), []byte("mine"), 0o666)
-	if got := PublicNear(bin); got != "" {
-		t.Errorf("took %s", got)
-	}
-	os.WriteFile(filepath.Join(home, "public", "zonewiki.js"), nil, 0o666)
-	if got := PublicNear(bin); got != filepath.Join(bin, "..", "public") {
-		t.Errorf("a checkout's public/: %q", got)
-	}
-	os.MkdirAll(filepath.Join(bin, "public"), 0o777)
-	os.WriteFile(filepath.Join(bin, "public", "zonewiki.js"), nil, 0o666)
-	if got := PublicNear(bin); got != filepath.Join(bin, "public") {
-		t.Errorf("public/ beside the binary: %q", got)
-	}
-	// A folder anyone may write to (as one put in /tmp by somebody else
-	// would be to them) isn't Zonewiki's code: the next one, or the binary's.
-	if runtime.GOOS == "windows" {
-		return
-	}
-	os.Chmod(filepath.Join(bin, "public"), 0o777)
-	if got := PublicNear(bin); got != filepath.Join(bin, "..", "public") {
-		t.Errorf("a public/ others write to: %q", got)
-	}
-	os.Chmod(filepath.Join(bin, "public"), 0o755)
-	os.Chmod(filepath.Join(bin, "public", "zonewiki.js"), 0o666)
-	os.Chmod(filepath.Join(home, "public"), 0o777)
-	if got := PublicNear(bin); got != "" {
-		t.Errorf("a zonewiki.js others write to: %q", got)
 	}
 }
 

@@ -9,17 +9,18 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"zonewiki/internal/wiki"
 )
 
 // usagePatterns: the routes counted as they are answered, by the mux's
 // pattern: a page shown, a search asked.
-var usagePatterns = map[string]func(d *UsageDay, r *http.Request){
-	"GET /page/{slug...}": func(d *UsageDay, r *http.Request) { d.PageViews++ },
+var usagePatterns = map[string]func(d *wiki.UsageDay, r *http.Request){
+	"GET /page/{slug...}": func(d *wiki.UsageDay, r *http.Request) { d.PageViews++ },
 	"GET /search":         usageSearch,
 	"GET /api/search":     usageSearch,
 }
 
-func usageSearch(d *UsageDay, r *http.Request) {
+func usageSearch(d *wiki.UsageDay, r *http.Request) {
 	if strings.TrimSpace(r.URL.Query().Get("q")) != "" {
 		d.Searches++
 	}
@@ -60,7 +61,7 @@ func (sv *server) usageGate(mux *http.ServeMux, next http.Handler) http.Handler 
 		sw := &statusWriter{ResponseWriter: w}
 		next.ServeHTTP(sw, r)
 		if sw.status == http.StatusOK {
-			sv.wk.CountUsage(func(d *UsageDay) { count(d, r) })
+			sv.wk.CountUsage(func(d *wiki.UsageDay) { count(d, r) })
 		}
 	})
 }
@@ -68,13 +69,13 @@ func (sv *server) usageGate(mux *http.ServeMux, next http.Handler) http.Handler 
 // seesUsage: who asks may see the wiki's usage: an admin, and in a wiki
 // without users whoever is let in (signed in with its one password, or
 // anyone where it has no login); never a visitor.
-func (sv *server) seesUsage(rq *Req) bool {
+func (sv *server) seesUsage(rq *wiki.Req) bool {
 	if rq == nil || rq.Asked == nil {
 		return false
 	}
 	s := sv.wk.Settings()
 	if s.Users == nil {
-		return rq.User.Name != Visitor && (!s.AuthOn() || rq.SignedIn())
+		return rq.User.Name != wiki.Visitor && (!s.AuthOn() || rq.SignedIn())
 	}
 	return s.IsAdmin(rq.User.Name)
 }
@@ -105,7 +106,7 @@ type usageRow struct {
 // usageDayRow: a day that counted something, the newest first.
 type usageDayRow struct {
 	Day string
-	UsageDay
+	wiki.UsageDay
 }
 
 // usageUser: a user and the day they were last active ("": not within
@@ -120,10 +121,10 @@ func (sv *server) usagePage(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	spans := []int{7, 30, UsageDays}
-	v := &usageView{Spans: []string{"Last 7 days", "Last 30 days", "Last 8 weeks"}, Kept: UsageDays, Weeks: UsageDays / 7,
+	spans := []int{7, 30, wiki.UsageDays}
+	v := &usageView{Spans: []string{"Last 7 days", "Last 30 days", "Last 8 weeks"}, Kept: wiki.UsageDays, Weeks: wiki.UsageDays / 7,
 		BreadcrumbHTML: sv.breadcrumb(rq, sv.settingsCrumb(rq, "Usage"), "", false, "", "")}
-	sums := make([]UsageDay, len(spans))
+	sums := make([]wiki.UsageDay, len(spans))
 	people := make([]int, len(spans))
 	s := sv.wk.Settings()
 
@@ -131,7 +132,7 @@ func (sv *server) usagePage(w http.ResponseWriter, r *http.Request) {
 	sv.wk.LoadUsage()
 	today := sv.wk.Now()
 	for i, n := range spans {
-		first := today.AddDate(0, 0, -(n - 1)).Format(UsageDateFormat)
+		first := today.AddDate(0, 0, -(n - 1)).Format(wiki.UsageDateFormat)
 		for day, d := range sv.wk.UsageStats.Days {
 			if day >= first {
 				sums[i].Add(d)
@@ -145,7 +146,7 @@ func (sv *server) usagePage(w http.ResponseWriter, r *http.Request) {
 	}
 	first := sv.wk.UsageFirstDay()
 	for day, d := range sv.wk.UsageStats.Days {
-		if day >= first && *d != (UsageDay{}) {
+		if day >= first && *d != (wiki.UsageDay{}) {
 			v.Days = append(v.Days, usageDayRow{day, *d})
 		}
 	}
@@ -167,7 +168,7 @@ func (sv *server) usagePage(w http.ResponseWriter, r *http.Request) {
 		}
 		return strings.Compare(a.Name, b.Name)
 	})
-	row := func(label, hint string, of func(d *UsageDay) int) {
+	row := func(label, hint string, of func(d *wiki.UsageDay) int) {
 		counts := make([]int, len(spans))
 		for i := range spans {
 			counts[i] = of(&sums[i])
@@ -175,12 +176,12 @@ func (sv *server) usagePage(w http.ResponseWriter, r *http.Request) {
 		v.Rows = append(v.Rows, usageRow{label, hint, counts})
 	}
 	v.Rows = append(v.Rows, usageRow{"People active", "signed in, or through their assistant", people})
-	row("Sign-ins", "", func(d *UsageDay) int { return d.Logins })
-	row("Pages shown", "", func(d *UsageDay) int { return d.PageViews })
-	row("Searches", "in the browser; the search dialog asks as you type", func(d *UsageDay) int { return d.Searches })
-	row("Changes to pages", "by people", func(d *UsageDay) int { return d.PageEdits })
-	row("Changes to tasks", "by people", func(d *UsageDay) int { return d.TaskEdits })
-	row("Changes by assistants", "pages and tasks", func(d *UsageDay) int { return d.AssistantEdits })
-	row("Calls by assistants", "every tool an assistant used, reading included", func(d *UsageDay) int { return d.MCPCalls })
+	row("Sign-ins", "", func(d *wiki.UsageDay) int { return d.Logins })
+	row("Pages shown", "", func(d *wiki.UsageDay) int { return d.PageViews })
+	row("Searches", "in the browser; the search dialog asks as you type", func(d *wiki.UsageDay) int { return d.Searches })
+	row("Changes to pages", "by people", func(d *wiki.UsageDay) int { return d.PageEdits })
+	row("Changes to tasks", "by people", func(d *wiki.UsageDay) int { return d.TaskEdits })
+	row("Changes by assistants", "pages and tasks", func(d *wiki.UsageDay) int { return d.AssistantEdits })
+	row("Calls by assistants", "every tool an assistant used, reading included", func(d *wiki.UsageDay) int { return d.MCPCalls })
 	sv.page(w, rq, http.StatusOK, "usage.html", "Usage", shell{noActions: false, settings: "usage"}, v)
 }

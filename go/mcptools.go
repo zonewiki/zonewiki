@@ -20,6 +20,7 @@ import (
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/semantic"
 	"zonewiki/internal/textsearch"
+	"zonewiki/internal/wiki"
 )
 
 // ── Reading ─────────────────────────────────────────────────────────────────
@@ -27,7 +28,7 @@ import (
 // mcpPageLinks: for read_page, the pages that link to it and its links that
 // lead nowhere, so the model sees where a page sits without reading others.
 // Of the pages user may see; a link to one they may not isn't broken.
-func (tl *tools) mcpPageLinks(slug, content string, user Asker) string {
+func (tl *tools) mcpPageLinks(slug, content string, user wiki.Asker) string {
 	var linking []string
 	for _, b := range tl.wk.FindBacklinks(slug) {
 		if tl.wk.CanSee(user, b.Slug) {
@@ -43,7 +44,7 @@ func (tl *tools) mcpPageLinks(slug, content string, user Asker) string {
 	}
 	out := fmt.Sprintf("\n\n---\nLinked from (%d): %s", len(linking), shown)
 	if missing := tl.missingLinks(content, tl.wk.SlugSet(), slug, user); len(missing) > 0 {
-		out += "\nBroken links (no such page): " + strings.Join(SortedKeys(missing), ", ")
+		out += "\nBroken links (no such page): " + strings.Join(wiki.SortedKeys(missing), ", ")
 	}
 	if tl.wk.Semantic != nil {
 		// As the page view's Related: pages close in meaning that aren't
@@ -61,7 +62,7 @@ func (tl *tools) mcpPageLinks(slug, content string, user Asker) string {
 	return out
 }
 
-func (tl *tools) readPage(args JSONObj, base string, user Asker) (string, error) {
+func (tl *tools) readPage(args wiki.JSONObj, base string, user wiki.Asker) (string, error) {
 	raw, ok := jsonobj.As[string](args["slug"])
 	if !ok || strings.TrimSpace(raw) == "" {
 		return "", toolErr("slug must be a non-empty string")
@@ -89,7 +90,7 @@ func (tl *tools) readPage(args JSONObj, base string, user Asker) (string, error)
 		}
 		// Line numbers as grep_wiki gives them, so the two fit together.
 		head += fmt.Sprintf("section: lines %d–%d of %d\n", start+1, end, len(lines))
-		content = TrimNewlines(strings.Join(lines[start:end], "")) + "\n"
+		content = wiki.TrimNewlines(strings.Join(lines[start:end], "")) + "\n"
 	} else {
 		head += tl.guideIDLine(slug, content, user)
 	}
@@ -100,10 +101,10 @@ func (tl *tools) readPage(args JSONObj, base string, user Asker) (string, error)
 // otherwise (the module switcher), and the guide is read by the assistant,
 // so they never are.
 func (tl *tools) isOrphan(slug string, counts map[string]int) bool {
-	return counts[slug] == 0 && !tl.wk.IsProtected(slug) && slug != GuideSlug && !tl.wk.IsQuicknote(slug)
+	return counts[slug] == 0 && !tl.wk.IsProtected(slug) && slug != wiki.GuideSlug && !tl.wk.IsQuicknote(slug)
 }
 
-func (tl *tools) listPages(args JSONObj, base string, user Asker) (string, error) {
+func (tl *tools) listPages(args wiki.JSONObj, base string, user wiki.Asker) (string, error) {
 	limit, err := mcpInt(args, "limit", 100, 1000)
 	if err != nil {
 		return "", err
@@ -120,14 +121,14 @@ func (tl *tools) listPages(args JSONObj, base string, user Asker) (string, error
 	if err != nil {
 		return "", err
 	}
-	counts := tl.wk.AllBacklinkCounts(&Req{User: user})
+	counts := tl.wk.AllBacklinkCounts(&wiki.Req{User: user})
 	type row struct {
 		mtime       int64
 		slug, title string
 	}
 	var rows []row
 	for _, p := range tl.wk.VisiblePages(user) {
-		if !InFolder(p.Slug, under) || orphans && !tl.isOrphan(p.Slug, counts) || onlyQuicknote && !tl.wk.InQuicknote(user, p.Slug) {
+		if !wiki.InFolder(p.Slug, under) || orphans && !tl.isOrphan(p.Slug, counts) || onlyQuicknote && !tl.wk.InQuicknote(user, p.Slug) {
 			continue
 		}
 		st, err := os.Stat(p.Path)
@@ -178,7 +179,7 @@ func (tl *tools) listPages(args JSONObj, base string, user Asker) (string, error
 		"slug | title | last edit | pages linking to it:\n" + strings.Join(lines, "\n"), nil
 }
 
-func (tl *tools) checkLinks(args JSONObj, base string, user Asker) (string, error) {
+func (tl *tools) checkLinks(args wiki.JSONObj, base string, user wiki.Asker) (string, error) {
 	under, err := underArg(args)
 	if err != nil {
 		return "", err
@@ -196,7 +197,7 @@ func (tl *tools) checkLinks(args JSONObj, base string, user Asker) (string, erro
 	var out []string
 	total := 0
 	for _, p := range tl.wk.SortedPages() {
-		if !InFolder(p.Slug, under) || !tl.wk.CanSee(user, p.Slug) {
+		if !wiki.InFolder(p.Slug, under) || !tl.wk.CanSee(user, p.Slug) {
 			continue
 		}
 		content, err := readPageText(p.Path)
@@ -208,7 +209,7 @@ func (tl *tools) checkLinks(args JSONObj, base string, user Asker) (string, erro
 			continue
 		}
 		var links []string
-		for _, link := range SortedKeys(missing) {
+		for _, link := range wiki.SortedKeys(missing) {
 			if guess := linkGuess(mdtext.ToSlug(missing[link]), all, byBase); guess != "" {
 				link += " (maybe [[" + guess + "]]?)"
 			}
@@ -243,9 +244,11 @@ func linkGuess(name string, all []string, byBase map[string][]string) string {
 // How much of a long line grep_wiki and replace_in_pages show.
 const grepLineChars = 300
 
-func cutLine(line string) string { return CutRunes(strings.TrimSpace(line), grepLineChars, " …") }
+func cutLine(line string) string {
+	return wiki.CutRunes(strings.TrimSpace(line), grepLineChars, " …")
+}
 
-func (tl *tools) grepWiki(args JSONObj, base string, user Asker) (string, error) {
+func (tl *tools) grepWiki(args wiki.JSONObj, base string, user wiki.Asker) (string, error) {
 	pattern, ok := jsonobj.As[string](args["pattern"])
 	if !ok || strings.TrimSpace(pattern) == "" {
 		return "", toolErr("pattern must be a non-empty string")
@@ -263,13 +266,13 @@ func (tl *tools) grepWiki(args JSONObj, base string, user Asker) (string, error)
 		return "", err
 	}
 	found, err := tl.wk.GrepPages(user, pattern, ignoreCase)
-	if rf, ok := RefusalOf(err); ok {
+	if rf, ok := wiki.RefusalOf(err); ok {
 		return "", toolErr("grep_wiki: " + rf.Text())
 	}
-	var hits []GrepHit
+	var hits []wiki.GrepHit
 	pages := map[string]bool{}
 	for _, h := range found {
-		if InFolder(h.Slug, under) {
+		if wiki.InFolder(h.Slug, under) {
 			hits = append(hits, h)
 			pages[h.Slug] = true
 		}
@@ -303,7 +306,7 @@ func (tl *tools) grepWiki(args JSONObj, base string, user Asker) (string, error)
 // fileLabel: a changed file as the model knows it, a page by its slug, the
 // task files as tasks.
 func fileLabel(fp string) string {
-	if IsTaskFile(fp) {
+	if wiki.IsTaskFile(fp) {
 		return "tasks"
 	}
 	return strings.TrimSuffix(fp, ".md")
@@ -311,7 +314,7 @@ func fileLabel(fp string) string {
 
 func noGit() error { return toolErr("There is no history: git isn't installed where Zonewiki runs.") }
 
-func (tl *tools) history(args JSONObj, base string, user Asker) (string, error) {
+func (tl *tools) history(args wiki.JSONObj, base string, user wiki.Asker) (string, error) {
 	if !tl.wk.Cfg.GitEnabled {
 		return "", noGit()
 	}
@@ -355,8 +358,8 @@ func (tl *tools) history(args JSONObj, base string, user Asker) (string, error) 
 		if watched && !tl.wk.MayWatch(user) {
 			return "", toolErr(noWatchMsg)
 		}
-		of := ChangesOf{Since: since, Under: under, Outside: outside, Watched: watched}
-		if via = OnOneLine(via, ClientNameMost); strings.EqualFold(via, "any") {
+		of := wiki.ChangesOf{Since: since, Under: under, Outside: outside, Watched: watched}
+		if via = wiki.OnOneLine(via, wiki.ClientNameMost); strings.EqualFold(via, "any") {
 			of.Assistant = true
 		} else {
 			of.Via = via
@@ -378,14 +381,14 @@ func (tl *tools) history(args JSONObj, base string, user Asker) (string, error) 
 	var rows []string
 	for _, e := range entries[:min(limit, len(entries))] {
 		rows = append(rows, fmt.Sprintf("%s | %s | +%d -%d | %s", mdtext.RunePrefix(e.Sha, 7), e.Time, e.Added, e.Deleted,
-			CommitWhat(e.Msg, e.CommitMark)+byAuthor(e.Author, e.CommitMark)))
+			wiki.CommitWhat(e.Msg, e.CommitMark)+byAuthor(e.Author, e.CommitMark)))
 	}
 	shown := fmt.Sprintf("all %d", len(entries))
 	if len(rows) < len(entries) {
 		shown = fmt.Sprintf("%d of %d", len(rows), len(entries))
 	}
 	state := ""
-	if !Exists(path) {
+	if !wiki.Exists(path) {
 		state = " (deleted: restore_page brings back a version)"
 	} else if tl.wk.IsUncommitted(path) {
 		state = " (it has changes not committed yet, newer than the first version listed)"
@@ -400,26 +403,26 @@ func (tl *tools) history(args JSONObj, base string, user Asker) (string, error) 
 // through an assistant)" for one that names none, CommitMark.Through),
 // "; from https://…" added where the write said where its text is from;
 // nothing for Zonewiki's own.
-func byAuthor(author string, m CommitMark) string {
+func byAuthor(author string, m wiki.CommitMark) string {
 	who := strings.TrimSpace(m.Through())
 	if author != "" {
 		who = "by " + author + m.Through()
 	}
-	if who += FromWhere(m.Source); who == "" {
+	if who += wiki.FromWhere(m.Source); who == "" {
 		return ""
 	}
 	return " (" + strings.TrimPrefix(who, "; ") + ")"
 }
 
-func versionOf(entries []GitEntry, version string) int {
-	if !ShaRE.MatchString(version) {
+func versionOf(entries []wiki.GitEntry, version string) int {
+	if !wiki.ShaRE.MatchString(version) {
 		return -1
 	}
-	return VersionIndex(entries, version)
+	return wiki.VersionIndex(entries, version)
 }
 
 // pageChange: what one version changed on the page, as a diff.
-func (tl *tools) pageChange(slug, path string, entries []GitEntry, version string) (string, error) {
+func (tl *tools) pageChange(slug, path string, entries []wiki.GitEntry, version string) (string, error) {
 	i := versionOf(entries, version)
 	if i < 0 {
 		return "", toolErr(strconv.Quote(version) + " is not a version of " + slug + "; history lists them.")
@@ -435,7 +438,7 @@ func (tl *tools) pageChange(slug, path string, entries []GitEntry, version strin
 // recentChanges: the wiki's latest commits of, as user sees them
 // (WikiChanges, Changes' filters), after the files with changes not
 // committed yet.
-func (tl *tools) recentChanges(of ChangesOf, limit int, user Asker) string {
+func (tl *tools) recentChanges(of wiki.ChangesOf, limit int, user wiki.Asker) string {
 	since, under := of.Since, of.Under
 	entries := tl.wk.WikiChanges(user, of, limit)
 	var out, pending []string
@@ -443,7 +446,7 @@ func (tl *tools) recentChanges(of ChangesOf, limit int, user Asker) string {
 		if !tl.wk.CanSeePath(user, f.Filepath) {
 			continue
 		}
-		if label := fileLabel(f.Filepath); under == "" || InFolder(label, under) {
+		if label := fileLabel(f.Filepath); under == "" || wiki.InFolder(label, under) {
 			if f.Rel != "" {
 				pending = append(pending, label+" ("+f.Rel+")")
 			} else {
@@ -511,7 +514,7 @@ func (tl *tools) recentChanges(of ChangesOf, limit int, user Asker) string {
 		if fresh != nil && fresh(e) {
 			news, anyNews = " | new", true
 		}
-		rows = append(rows, e.Time+" | "+mdtext.RunePrefix(e.Sha, 7)+" | "+CommitWhat(e.Msg, e.CommitMark)+byAuthor(e.Author, e.CommitMark)+" | "+
+		rows = append(rows, e.Time+" | "+mdtext.RunePrefix(e.Sha, 7)+" | "+wiki.CommitWhat(e.Msg, e.CommitMark)+byAuthor(e.Author, e.CommitMark)+" | "+
 			strings.Join(labels, ", ")+news)
 	}
 	newSays := ""
@@ -527,7 +530,7 @@ func (tl *tools) recentChanges(of ChangesOf, limit int, user Asker) string {
 	return strings.Join(out, "\n\n")
 }
 
-func (tl *tools) listTags(args JSONObj, base string, user Asker) (string, error) {
+func (tl *tools) listTags(args wiki.JSONObj, base string, user wiki.Asker) (string, error) {
 	counts := map[string]*[3]int{} // tag → pages, open tasks, done tasks
 	count := func(tag string, column int) {
 		if counts[tag] == nil {
@@ -550,17 +553,17 @@ func (tl *tools) listTags(args JSONObj, base string, user Asker) (string, error)
 	}
 	for _, t := range tl.wk.TaskFiles.All(user) {
 		column := 2
-		if TaskStatus(t) == "open" {
+		if wiki.TaskStatus(t) == "open" {
 			column = 1
 		}
-		for tag := range TaskTagsLower(t) {
+		for tag := range wiki.TaskTagsLower(t) {
 			count(tag, column)
 		}
 	}
 	if len(counts) == 0 {
 		return "No tags yet: neither pages (frontmatter tags:) nor tasks have any.", nil
 	}
-	tags := SortedKeys(counts)
+	tags := wiki.SortedKeys(counts)
 	sum := func(t string) int { c := counts[t]; return c[0] + c[1] + c[2] }
 	sort.SliceStable(tags, func(i, j int) bool { return sum(tags[i]) > sum(tags[j]) })
 	var lines []string
@@ -574,17 +577,17 @@ func (tl *tools) listTags(args JSONObj, base string, user Asker) (string, error)
 
 // mcpListsText: the task lists user sees, for list_tags: a list is where a
 // task is (create_task's and update_task's list), not a tag.
-func (tl *tools) mcpListsText(user Asker) string {
+func (tl *tools) mcpListsText(user wiki.Asker) string {
 	lists := tl.wk.TaskLists(user)
 	if len(lists) == 0 {
 		return ""
 	}
 	open := map[string]int{}
 	for _, t := range tl.wk.TaskFiles.Open(user) {
-		open[TaskListRef(t, lists)]++
+		open[wiki.TaskListRef(t, lists)]++
 	}
 	var lines []string
-	for _, ref := range SortedKeys(lists) {
+	for _, ref := range wiki.SortedKeys(lists) {
 		facts := []string{fmt.Sprintf("%d open", open[ref])}
 		if lists[ref].Private() {
 			facts = append(facts, "private: only the user sees it and its tasks")
@@ -603,7 +606,7 @@ func (tl *tools) mcpListsText(user Asker) string {
 
 // zoneHelp: Zonewiki's documentation (manual.go), passages for a query, a doc
 // or one of its sections, or the list of docs with their headings.
-func (tl *tools) zoneHelp(args JSONObj, base string, user Asker) (string, error) {
+func (tl *tools) zoneHelp(args wiki.JSONObj, base string, user wiki.Asker) (string, error) {
 	var query, topic, heading string
 	for _, a := range []struct {
 		name string
@@ -616,7 +619,7 @@ func (tl *tools) zoneHelp(args JSONObj, base string, user Asker) (string, error)
 		*a.v = strings.TrimSpace(s)
 	}
 	topic = strings.TrimSuffix(strings.ToLower(topic), ".md")
-	docs := ManualTopics()
+	docs := wiki.ManualTopics()
 	if len(docs) == 0 {
 		return "", toolErr("Zonewiki's documentation isn't installed with this server.")
 	}
@@ -631,7 +634,7 @@ func (tl *tools) zoneHelp(args JSONObj, base string, user Asker) (string, error)
 		if !ok {
 			return "", toolErr("No topic " + strconv.Quote(topic) + ". Topics: " + strings.Join(names, ", ") + ".")
 		}
-		text, err := ReadDoc(path)
+		text, err := wiki.ReadDoc(path)
 		if err != nil {
 			return "", err
 		}
@@ -643,7 +646,7 @@ func (tl *tools) zoneHelp(args JSONObj, base string, user Asker) (string, error)
 		if !ok {
 			return "", toolErr(tl.noHeading(topic, text, heading) + " Leave out heading for the whole doc.")
 		}
-		return "topic: " + topic + "\n\n" + TrimNewlines(strings.Join(lines[start:end], "")) + "\n", nil
+		return "topic: " + topic + "\n\n" + wiki.TrimNewlines(strings.Join(lines[start:end], "")) + "\n", nil
 	}
 	if heading != "" {
 		return "", toolErr("heading needs a topic.")
@@ -670,7 +673,7 @@ func (tl *tools) zoneHelp(args JSONObj, base string, user Asker) (string, error)
 	out := []string{"Zonewiki's documentation: the README (what Zonewiki is, its features, setup) and the spec, " +
 		"one doc per area. Read one with topic, a section with topic and heading."}
 	for _, d := range docs {
-		text, _ := ReadDoc(d.Path)
+		text, _ := wiki.ReadDoc(d.Path)
 		found := tl.wk.ManualHeadings(text)
 		title := d.Name
 		if len(found) > 0 {
@@ -686,7 +689,7 @@ func (tl *tools) zoneHelp(args JSONObj, base string, user Asker) (string, error)
 	return strings.Join(out, "\n"), nil
 }
 
-func (tl *tools) searchWiki(args JSONObj, base string, user Asker) (string, error) {
+func (tl *tools) searchWiki(args wiki.JSONObj, base string, user wiki.Asker) (string, error) {
 	query, err := queryArg(args, true)
 	if err != nil {
 		return "", err
@@ -707,7 +710,7 @@ func (tl *tools) searchWiki(args JSONObj, base string, user Asker) (string, erro
 	if err != nil {
 		return "", err
 	}
-	rq := &Req{User: user}
+	rq := &wiki.Req{User: user}
 	tl.wk.LastCommitsSoon(rq) // who changed the pages last, while the search ranks (WhoChanged)
 	hits := tl.wk.Retrieve(rq, query, limit, under, quicknote)
 	tl.wk.LogQuery(query, under, hits)
@@ -715,7 +718,7 @@ func (tl *tools) searchWiki(args JSONObj, base string, user Asker) (string, erro
 		return "No matching sections or tasks. Try other words, or list_pages to browse.", nil
 	}
 	var by func(string, time.Time) string
-	if slices.ContainsFunc(hits, func(d *SearchDoc) bool { return !d.IsTask() }) {
+	if slices.ContainsFunc(hits, func(d *wiki.SearchDoc) bool { return !d.IsTask() }) {
 		by = tl.wk.WhoChanged(rq)
 	}
 	var out []string
@@ -738,9 +741,9 @@ func (tl *tools) searchWiki(args JSONObj, base string, user Asker) (string, erro
 	return strings.Join(out, "\n\n---\n\n"), nil
 }
 
-func (tl *tools) anyPageIn(folder string, user Asker) bool {
+func (tl *tools) anyPageIn(folder string, user wiki.Asker) bool {
 	for _, p := range tl.wk.VisiblePages(user) {
-		if InFolder(p.Slug, folder) {
+		if wiki.InFolder(p.Slug, folder) {
 			return true
 		}
 	}
@@ -764,10 +767,10 @@ const (
 // mcpTool: a tool's function and what it writes. A tool that writes is none
 // for a viewer, who isn't offered it either (toolList).
 type mcpTool struct {
-	run    func(tl *tools, args JSONObj, base string, user Asker) (string, error)
+	run    func(tl *tools, args wiki.JSONObj, base string, user wiki.Asker) (string, error)
 	writes toolWrites
 	// In place of run, for a tool whose answer isn't text alone (read_file: an image).
-	content func(tl *tools, args JSONObj, base string, user Asker) ([]toolContent, error)
+	content func(tl *tools, args wiki.JSONObj, base string, user wiki.Asker) ([]toolContent, error)
 }
 
 // mcpToolTable: every tool mcp_tools.json defines, by name.

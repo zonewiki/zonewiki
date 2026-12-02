@@ -16,17 +16,18 @@ import (
 	"zonewiki/internal/render"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/textsearch"
+	"zonewiki/internal/wiki"
 )
 
 var recurrenceUnits = map[string]string{"daily": "day", "weekly": "week", "monthly": "month", "yearly": "year"}
 
-func shortID(id string) string { return mdtext.RunePrefix(id, ShortIDLen) }
+func shortID(id string) string { return mdtext.RunePrefix(id, wiki.ShortIDLen) }
 
 // mcpTaskText: one task for user's LLM: title, a line of facts
 // (status, private, tags, dates, repeat, list), its link in the tasks, its
 // notes and comments.
-func (tl *tools) mcpTaskText(t *Task, base string, user Asker) string {
-	status := TaskStatus(t)
+func (tl *tools) mcpTaskText(t *wiki.Task, base string, user wiki.Asker) string {
+	status := wiki.TaskStatus(t)
 	fact := "status: " + status
 	if status != "open" {
 		fact += " " + mdtext.RunePrefix(t.ClosedAt, 10)
@@ -58,7 +59,7 @@ func (tl *tools) mcpTaskText(t *Task, base string, user Asker) string {
 	// All of it since their last look, the oldest first, with the time of
 	// the latest (NewsText: what its card in Updates says).
 	if all := tl.wk.NewsAll(t, user); len(all) > 0 {
-		facts = append(facts, "update: "+NewsText(all, "the user", ", ")+" ("+strings.Replace(all[len(all)-1].At, "T", " ", 1)+")")
+		facts = append(facts, "update: "+wiki.NewsText(all, "the user", ", ")+" ("+strings.Replace(all[len(all)-1].At, "T", " ", 1)+")")
 	}
 	if tl.wk.Settings().Users != nil && slices.Contains(t.Followers, user.Name) {
 		facts = append(facts, "the user follows it")
@@ -99,7 +100,7 @@ func (tl *tools) mcpTaskText(t *Task, base string, user Asker) string {
 		}
 		facts = append(facts, keep+")")
 	}
-	list := TaskListRef(t, tl.wk.TaskLists(user))
+	list := wiki.TaskListRef(t, tl.wk.TaskLists(user))
 	if list != "" {
 		facts = append(facts, "list: "+list)
 	}
@@ -114,7 +115,7 @@ func (tl *tools) mcpTaskText(t *Task, base string, user Asker) string {
 // taskCommentsText: the part of mcpTaskText under its notes: the task's
 // comments (markdown), oldest first, each with its time (and with users,
 // who wrote it); "" for none.
-func taskCommentsText(t *Task) string {
+func taskCommentsText(t *wiki.Task) string {
 	var comments []string
 	for _, c := range t.Comments {
 		if c.Text != "" {
@@ -134,11 +135,11 @@ func taskCommentsText(t *Task) string {
 
 // mcpTaskRefs: for read_page, what each [[task:…]] on the page stands for,
 // since the raw markdown holds only the id.
-func (tl *tools) mcpTaskRefs(content, base string, user Asker) string {
+func (tl *tools) mcpTaskRefs(content, base string, user wiki.Asker) string {
 	masked, _ := mdtext.MaskCode(content)
 	var refs []string
 	seen := map[string]bool{}
-	for _, m := range TaskRefRE.FindAllStringSubmatch(masked, -1) {
+	for _, m := range wiki.TaskRefRE.FindAllStringSubmatch(masked, -1) {
 		if ref := strings.ToLower(m[1]); !seen[ref] {
 			seen[ref] = true
 			refs = append(refs, ref)
@@ -156,7 +157,7 @@ func (tl *tools) mcpTaskRefs(content, base string, user Asker) string {
 			lines = append(lines, "- [[task:"+ref+"]]: no such task (deleted)")
 			continue
 		}
-		facts := []string{TaskStatus(t)}
+		facts := []string{wiki.TaskStatus(t)}
 		if t.StartDate != "" {
 			facts = append(facts, "start "+t.StartDate)
 		}
@@ -164,7 +165,7 @@ func (tl *tools) mcpTaskRefs(content, base string, user Asker) string {
 			facts = append(facts, "due "+t.DueDate)
 		}
 		lines = append(lines, "- [[task:"+ref+"]]: "+t.Title+" ("+strings.Join(facts, ", ")+") "+
-			base+tl.wk.TaskLink(t, TaskListRef(t, lists)))
+			base+tl.wk.TaskLink(t, wiki.TaskListRef(t, lists)))
 	}
 	return "\n\n---\nTasks referenced on this page ([[task:…]]):\n" + strings.Join(lines, "\n")
 }
@@ -175,7 +176,7 @@ func (tl *tools) mcpTaskRefs(content, base string, user Asker) string {
 // lists): what was raised on the page and isn't settled, so the model
 // knows a section is in question before it relies on it or rewrites it.
 // The whole page's, whatever section is read: each says its own.
-func (tl *tools) mcpLinkedTasks(slug, content, base string, user Asker) string {
+func (tl *tools) mcpLinkedTasks(slug, content, base string, user wiki.Asker) string {
 	inline := tl.wk.PageTaskRefs(user, content)
 	names := map[string]string{}
 	for _, h := range render.PageHeadings(content) {
@@ -185,7 +186,7 @@ func (tl *tools) mcpLinkedTasks(slug, content, base string, user Asker) string {
 	}
 	lists := tl.wk.TaskLists(user)
 	var lines []string
-	for _, t := range FindTaskBacklinks(tl.wk.TaskFiles.Open(user), slug) {
+	for _, t := range wiki.FindTaskBacklinks(tl.wk.TaskFiles.Open(user), slug) {
 		if inline[t.ID] {
 			continue
 		}
@@ -200,7 +201,7 @@ func (tl *tools) mcpLinkedTasks(slug, content, base string, user Asker) string {
 			facts = append(facts, fmt.Sprintf("%d comments", t.Comments))
 		}
 		lines = append(lines, "- [[task:"+shortID(t.ID)+"]]: "+mdtext.PlainTaskTitle(t.Title)+" ("+strings.Join(facts, ", ")+") "+
-			base+tl.wk.TaskLink(TaskLinkObj(t), TaskListRef(TaskLinkObj(t), lists)))
+			base+tl.wk.TaskLink(wiki.TaskLinkObj(t), wiki.TaskListRef(wiki.TaskLinkObj(t), lists)))
 	}
 	if len(lines) == 0 {
 		return ""
@@ -219,10 +220,10 @@ type taskSearch struct {
 	updated  bool   // only the tasks with news for the user (status all)
 	limit    int
 	order    string // deadline or manual
-	lists    map[string]ListInfo
+	lists    map[string]wiki.ListInfo
 }
 
-func (tl *tools) searchTasks(args JSONObj, base string, user Asker) (string, error) {
+func (tl *tools) searchTasks(args wiki.JSONObj, base string, user wiki.Asker) (string, error) {
 	s, err := tl.taskSearchAsked(args, user)
 	if err != nil {
 		return "", err
@@ -238,7 +239,7 @@ func (tl *tools) searchTasks(args JSONObj, base string, user Asker) (string, err
 
 // taskSearchAsked: search_tasks' arguments, checked in the order an
 // assistant is told of them.
-func (tl *tools) taskSearchAsked(args JSONObj, user Asker) (*taskSearch, error) {
+func (tl *tools) taskSearchAsked(args wiki.JSONObj, user wiki.Asker) (*taskSearch, error) {
 	query, err1 := strArg(args, "query", false)
 	tag, err2 := strArg(args, "tag", false)
 	assignee, err3 := strArg(args, "assignee", false)
@@ -250,11 +251,11 @@ func (tl *tools) taskSearchAsked(args JSONObj, user Asker) (*taskSearch, error) 
 		return nil, err
 	}
 	s := &taskSearch{assignee: assignee, lists: tl.wk.TaskLists(user)}
-	if list = CleanList(strings.TrimLeft(strings.TrimSpace(list), "#")); list != "" {
-		if l, ok := ResolveList(list, s.lists); ok {
+	if list = wiki.CleanList(strings.TrimLeft(strings.TrimSpace(list), "#")); list != "" {
+		if l, ok := wiki.ResolveList(list, s.lists); ok {
 			s.scope = l.Ref
-		} else if IsInbox(list, s.lists) {
-			s.scope = InboxRef // list "inbox" (or "none"): the Inbox, the tasks in no list
+		} else if wiki.IsInbox(list, s.lists) {
+			s.scope = wiki.InboxRef // list "inbox" (or "none"): the Inbox, the tasks in no list
 		} else {
 			return nil, toolErr("No list #" + list + " (list_tags shows the lists)")
 		}
@@ -298,7 +299,7 @@ func (tl *tools) taskSearchAsked(args JSONObj, user Asker) (*taskSearch, error) 
 
 // matchingTasks: the tasks user sees that s matches, as the wiki's search
 // documents, in their order there.
-func (tl *tools) matchingTasks(s *taskSearch, user Asker) []*SearchDoc {
+func (tl *tools) matchingTasks(s *taskSearch, user wiki.Asker) []*wiki.SearchDoc {
 	q := s.q
 	// updated: the tasks the user's Tasks links count (UpdatesFor): of the
 	// open ones and those closed this month or last. A doc keeps a task's
@@ -309,17 +310,17 @@ func (tl *tools) matchingTasks(s *taskSearch, user Asker) []*SearchDoc {
 			news[t.ID] = true
 		}
 	}
-	var docs []*SearchDoc
+	var docs []*wiki.SearchDoc
 	for _, d := range tl.wk.TaskSearchDocs() {
 		if !tl.wk.CanSeeTask(user, d.Task) || s.status != "all" && (s.status == "open") != d.Task.IsOpen() || s.updated && !news[d.TaskID()] {
 			continue
 		}
-		have := TaskTagsLower(d.Task)
+		have := wiki.TaskTagsLower(d.Task)
 		all := true
 		for w := range s.want {
 			all = all && have[w]
 		}
-		if all && InScope(d.Task, s.scope, s.lists) && tl.wk.AssigneeParamMatches(d.Task, s.assignee, user) && (!q.HasFilters() || tl.wk.AcceptsWhere(q, d) && q.Accepts(d.Text(tl.wk), d.Tags, d.Date(tl.wk)) && !q.HoldsExcluded(d.IndexTokens(tl.wk))) {
+		if all && wiki.InScope(d.Task, s.scope, s.lists) && tl.wk.AssigneeParamMatches(d.Task, s.assignee, user) && (!q.HasFilters() || tl.wk.AcceptsWhere(q, d) && q.Accepts(d.Text(tl.wk), d.Tags, d.Date(tl.wk)) && !q.HoldsExcluded(d.IndexTokens(tl.wk))) {
 			docs = append(docs, d)
 		}
 	}
@@ -329,28 +330,28 @@ func (tl *tools) matchingTasks(s *taskSearch, user Asker) []*SearchDoc {
 // rankTasks: docs ranked by the wiki's search index for q's words, among
 // these tasks: it has every task's words in its file, so none is read to
 // rank them.
-func (tl *tools) rankTasks(q *textsearch.Query, docs []*SearchDoc, user Asker) []*SearchDoc {
-	x := tl.wk.SearchIndex(&Req{User: user})
-	among := make(map[*SearchDoc]bool, len(docs))
+func (tl *tools) rankTasks(q *textsearch.Query, docs []*wiki.SearchDoc, user wiki.Asker) []*wiki.SearchDoc {
+	x := tl.wk.SearchIndex(&wiki.Req{User: user})
+	among := make(map[*wiki.SearchDoc]bool, len(docs))
 	for _, d := range docs {
 		among[d] = true
 	}
-	ranked := x.SearchWhere(q.Text, max(len(docs), 1), func(d *SearchDoc) bool { return among[d] })
+	ranked := x.SearchWhere(q.Text, max(len(docs), 1), func(d *wiki.SearchDoc) bool { return among[d] })
 	if tl.wk.Semantic != nil {
 		tl.wk.Semantic.Poke()
-		byID := map[string]*SearchDoc{}
+		byID := map[string]*wiki.SearchDoc{}
 		for _, d := range docs {
 			byID[d.TaskID()] = d
 		}
-		ranked = tl.wk.Hybrid(ranked, BySimilarity(tl.wk.TaskHits(q.Text, byID, max(len(byID), 1))), q, x)
+		ranked = tl.wk.Hybrid(ranked, wiki.BySimilarity(tl.wk.TaskHits(q.Text, byID, max(len(byID), 1))), q, x)
 	}
 	return ranked
 }
 
 // sortTasks: docs without words to rank them by: the open ones in s's
 // order, then the closed ones, the last closed first.
-func (tl *tools) sortTasks(s *taskSearch, docs []*SearchDoc, user Asker) []*SearchDoc {
-	var open, done []*SearchDoc
+func (tl *tools) sortTasks(s *taskSearch, docs []*wiki.SearchDoc, user wiki.Asker) []*wiki.SearchDoc {
+	var open, done []*wiki.SearchDoc
 	for _, d := range docs {
 		if d.Task.IsOpen() {
 			open = append(open, d)
@@ -358,7 +359,7 @@ func (tl *tools) sortTasks(s *taskSearch, docs []*SearchDoc, user Asker) []*Sear
 			done = append(done, d)
 		}
 	}
-	or9 := func(s string) string { return FirstNonEmpty(s, "9999") }
+	or9 := func(s string) string { return wiki.FirstNonEmpty(s, "9999") }
 	if s.order == "manual" {
 		// My tasks has the user's own order, across lists (MineOrder):
 		// its tasks first, as that view shows them (one not yet placed
@@ -398,8 +399,8 @@ func (tl *tools) sortTasks(s *taskSearch, docs []*SearchDoc, user Asker) []*Sear
 
 // taskSearchText: search_tasks' answer: today, how many tasks match, and
 // the first limit of them.
-func (tl *tools) taskSearchText(docs []*SearchDoc, limit int, base string, user Asker) string {
-	day := IsoDay(tl.wk.Today())
+func (tl *tools) taskSearchText(docs []*wiki.SearchDoc, limit int, base string, user wiki.Asker) string {
+	day := wiki.IsoDay(tl.wk.Today())
 	if len(docs) == 0 {
 		return "Today is " + day + ". No matching tasks."
 	}
@@ -418,7 +419,7 @@ func (tl *tools) taskSearchText(docs []*SearchDoc, limit int, base string, user 
 // user ranked neither in My tasks: as the views show it (TasksCore.
 // byOpenOrder), a task not yet placed (no sort_order: a file edited by
 // hand, an import) on top, newest first, then the others top to bottom.
-func manualBefore(a, b *Task) bool {
+func manualBefore(a, b *wiki.Task) bool {
 	switch {
 	case a.SortOrder != nil && b.SortOrder != nil:
 		return *a.SortOrder < *b.SortOrder
@@ -436,7 +437,7 @@ var (
 // findTask: the task a reference names: its id or a prefix of it (the
 // 8-character short id the tools show), a [[task:…]] reference or a
 // /tasks?task=… link; of the tasks user sees.
-func (tl *tools) findTask(raw string, user Asker) (*Task, error) {
+func (tl *tools) findTask(raw string, user wiki.Asker) (*wiki.Task, error) {
 	raw = strings.ToLower(strings.TrimSpace(raw))
 	ref := raw
 	if m := taskLinkRE.FindStringSubmatch(raw); m != nil {
@@ -457,7 +458,7 @@ func (tl *tools) findTask(raw string, user Asker) (*Task, error) {
 
 // dateArg: a date argument, YYYY-MM-DD or a word quick-add knows
 // ("tomorrow", "fri", "+3d"), resolved with Zonewiki's today; "" for none.
-func (tl *tools) dateArg(args JSONObj, name string) (string, error) {
+func (tl *tools) dateArg(args wiki.JSONObj, name string) (string, error) {
 	s, err := strArg(args, name, false)
 	if err != nil || strings.TrimSpace(s) == "" {
 		return "", err
@@ -471,7 +472,7 @@ func (tl *tools) dateArg(args JSONObj, name string) (string, error) {
 
 // tagListArg: a list-of-tags argument (a comma-separated string works too),
 // each without its leading #.
-func tagListArg(args JSONObj, name string) ([]string, error) {
+func tagListArg(args wiki.JSONObj, name string) ([]string, error) {
 	l, err := listArg(args, name, name+" must be a list of tags", splitComma)
 	var out []string
 	for _, s := range l {
@@ -486,8 +487,8 @@ func splitComma(s string) []string { return strings.Split(s, ",") }
 
 // taskFields: the tasks API's fields from the tools' arguments (only those
 // given); task, when updating one, for add_tags/remove_tags and repeat.
-func (tl *tools) taskFields(args JSONObj, task *Task) (JSONObj, error) {
-	data := JSONObj{}
+func (tl *tools) taskFields(args wiki.JSONObj, task *wiki.Task) (wiki.JSONObj, error) {
+	data := wiki.JSONObj{}
 	// An assistant whose tool list is from before the field was renamed:
 	// told, since an argument a tool doesn't know is dropped without a word.
 	if args.Has("notes") {
@@ -567,7 +568,7 @@ func (tl *tools) taskFields(args JSONObj, task *Task) (JSONObj, error) {
 
 // retagField: the task's tags with add_tags added and remove_tags taken
 // off, into data; of the tags given in data if there are, else of task's.
-func retagField(args JSONObj, task *Task, data JSONObj) error {
+func retagField(args wiki.JSONObj, task *wiki.Task, data wiki.JSONObj) error {
 	tags := append([]string{}, task.Tags...)
 	if data.Has("tags") {
 		tags = jsonobj.TextList(data["tags"])
@@ -580,14 +581,14 @@ func retagField(args JSONObj, task *Task, data JSONObj) error {
 	if err != nil {
 		return err
 	}
-	data.Set("tags", Retag(tags, add, remove))
+	data.Set("tags", wiki.Retag(tags, add, remove))
 	return nil
 }
 
 // repeatFields: repeat, repeat_every and repeat_from as the tasks API's
 // rec_type, rec_interval and rec_from, into data; what isn't given is
 // task's (when updating one that repeats), else none, every 1, from due.
-func repeatFields(args JSONObj, task *Task, data JSONObj) error {
+func repeatFields(args wiki.JSONObj, task *wiki.Task, data wiki.JSONObj) error {
 	repeat, interval, from := "none", json.RawMessage("1"), "due"
 	if task != nil && task.Recurrence != nil {
 		repeat, from = task.Recurrence.Type, task.Recurrence.From
@@ -628,16 +629,18 @@ const (
 // (by its title and notes; open and done ones), most common first, which
 // it lacks, so the model can offer them; and its tags no other task or page
 // uses, which may be near-duplicates of existing ones.
-func (tl *tools) tagHints(task *Task, user Asker) string {
+func (tl *tools) tagHints(task *wiki.Task, user wiki.Asker) string {
 	// The other tasks the user sees, by the wiki's search index (no task is
 	// read to find the ones like this one).
-	other := func(d *SearchDoc) bool { return d.IsTask() && d.TaskID() != task.ID && tl.wk.CanSeeTask(user, d.Task) }
-	have := TaskTagsLower(task)
+	other := func(d *wiki.SearchDoc) bool {
+		return d.IsTask() && d.TaskID() != task.ID && tl.wk.CanSeeTask(user, d.Task)
+	}
+	have := wiki.TaskTagsLower(task)
 	text := textsearch.ParseQuery(task.Title + " " + task.Description).Text
 	counts := map[string]int{}
 	var order []string
 	if strings.TrimSpace(text) != "" {
-		for _, d := range tl.wk.SearchIndex(&Req{User: user}).SearchWhere(text, similarTasks, other) {
+		for _, d := range tl.wk.SearchIndex(&wiki.Req{User: user}).SearchWhere(text, similarTasks, other) {
 			for _, tag := range d.Task.Tags {
 				tag = strings.ToLower(tag)
 				if have[tag] {
@@ -649,7 +652,7 @@ func (tl *tools) tagHints(task *Task, user Asker) string {
 				counts[tag]++
 				have[tag] = true // once per task
 			}
-			have = TaskTagsLower(task)
+			have = wiki.TaskTagsLower(task)
 		}
 	}
 	out := ""
@@ -668,7 +671,7 @@ func (tl *tools) tagHints(task *Task, user Asker) string {
 		if !other(d) {
 			continue
 		}
-		for t := range TaskTagsLower(d.Task) {
+		for t := range wiki.TaskTagsLower(d.Task) {
 			used[t] = true
 		}
 	}
@@ -693,7 +696,7 @@ func (tl *tools) tagHints(task *Task, user Asker) string {
 	return out
 }
 
-func (tl *tools) createTaskTool(args JSONObj, base string, user Asker) (string, error) {
+func (tl *tools) createTaskTool(args wiki.JSONObj, base string, user wiki.Asker) (string, error) {
 	if _, err := strArg(args, "title", true); err != nil {
 		return "", err
 	}
@@ -706,12 +709,12 @@ func (tl *tools) createTaskTool(args JSONObj, base string, user Asker) (string, 
 	// list (their own is theirs as it is): say which there are rather than
 	// refuse with the write's own words.
 	if data.Has("assignee") && !data.Null("assignee") && !tl.wk.InboxOwner(user).Shared() {
-		s, _ := AsStr(data["assignee"], "assignee")
-		ref, _ := AsStr(data["list"], "list")
+		s, _ := wiki.AsStr(data["assignee"], "assignee")
+		ref, _ := wiki.AsStr(data["list"], "list")
 		lists := tl.wk.TaskLists(user)
-		if name := taskmodel.CleanAssignee(s); name != "" && name != "none" && name != "me" && name != user.Name && (!data.Has("list") || data.Null("list") || CleanList(ref) == "" || IsInbox(ref, lists)) {
+		if name := taskmodel.CleanAssignee(s); name != "" && name != "none" && name != "me" && name != user.Name && (!data.Has("list") || data.Null("list") || wiki.CleanList(ref) == "" || wiki.IsInbox(ref, lists)) {
 			var shared []string
-			for _, r := range SortedKeys(lists) {
+			for _, r := range wiki.SortedKeys(lists) {
 				if !lists[r].Private() {
 					shared = append(shared, r)
 				}
@@ -739,7 +742,7 @@ func (tl *tools) createTaskTool(args JSONObj, base string, user Asker) (string, 
 	if err != nil {
 		return "", err
 	}
-	head := "Created (today is " + IsoDay(tl.wk.Today()) + ")."
+	head := "Created (today is " + wiki.IsoDay(tl.wk.Today()) + ")."
 	if pos != nil {
 		head += " " + tl.positionText(task, user)
 	}
@@ -750,7 +753,7 @@ func (tl *tools) createTaskTool(args JSONObj, base string, user Asker) (string, 
 // before gives (one of them), as the tasks API takes it (positionField);
 // nil for none. after and before name a task as findTask finds it: one the
 // user sees, so one they don't is no task here either.
-func (tl *tools) positionArg(args JSONObj, user Asker) (*OrderPos, error) {
+func (tl *tools) positionArg(args wiki.JSONObj, user wiki.Asker) (*wiki.OrderPos, error) {
 	var given []string
 	for _, k := range []string{"position", "after", "before"} {
 		if args.Has(k) && !args.Null(k) {
@@ -771,7 +774,7 @@ func (tl *tools) positionArg(args JSONObj, user Asker) (*OrderPos, error) {
 		if s = strings.ToLower(strings.TrimSpace(s)); s != "top" && s != "bottom" {
 			return nil, toolErr("position must be top or bottom")
 		}
-		return &OrderPos{At: s}, nil
+		return &wiki.OrderPos{At: s}, nil
 	}
 	by, err := tl.findTask(s, user)
 	if err != nil {
@@ -780,25 +783,25 @@ func (tl *tools) positionArg(args JSONObj, user Asker) (*OrderPos, error) {
 	if !by.IsOpen() {
 		return nil, toolErr("“" + by.Title + "” is closed: only open tasks have a position in the manual order")
 	}
-	return &OrderPos{At: given[0], Task: by.ID}, nil
+	return &wiki.OrderPos{At: given[0], Task: by.ID}, nil
 }
 
 // positionText: where task is now in its list's manual order, as the
 // list's view shows it: between which of the list's ranked tasks.
-func (tl *tools) positionText(task *Task, user Asker) string {
-	var ranked []*Task
+func (tl *tools) positionText(task *wiki.Task, user wiki.Asker) string {
+	var ranked []*wiki.Task
 	for _, t := range tl.wk.TaskFiles.Open(user) {
 		if t.SortOrder != nil && t.List == task.List && t.Owner == task.Owner {
 			ranked = append(ranked, t)
 		}
 	}
-	slices.SortStableFunc(ranked, func(a, b *Task) int { return cmp.Compare(*a.SortOrder, *b.SortOrder) })
-	i := slices.IndexFunc(ranked, func(t *Task) bool { return t.ID == task.ID })
+	slices.SortStableFunc(ranked, func(a, b *wiki.Task) int { return cmp.Compare(*a.SortOrder, *b.SortOrder) })
+	i := slices.IndexFunc(ranked, func(t *wiki.Task) bool { return t.ID == task.ID })
 	if i < 0 {
 		return ""
 	}
 	where := "the Inbox"
-	if list := TaskListRef(task, tl.wk.TaskLists(user)); list != "" {
+	if list := wiki.TaskListRef(task, tl.wk.TaskLists(user)); list != "" {
 		where = "#" + list
 	}
 	text := "In the manual order of " + where + " it comes "
@@ -817,7 +820,7 @@ func (tl *tools) positionText(task *Task, user Asker) string {
 
 // mineArg: update_task's mine: its position is in the user's own order of
 // My tasks (PositionMine), not in the lists'. It goes with a position only.
-func mineArg(args JSONObj, pos *OrderPos) (bool, error) {
+func mineArg(args wiki.JSONObj, pos *wiki.OrderPos) (bool, error) {
 	mine, err := boolArg(args, "mine")
 	if err == nil && mine && pos == nil {
 		err = toolErr("mine goes with a position (position, after or before): it puts the task there in the user's own order of My tasks")
@@ -826,7 +829,7 @@ func mineArg(args JSONObj, pos *OrderPos) (bool, error) {
 }
 
 // minePositionText: where task is now in the user's own order of My tasks.
-func (tl *tools) minePositionText(task *Task, user Asker) string {
+func (tl *tools) minePositionText(task *wiki.Task, user wiki.Asker) string {
 	order := tl.wk.MineOrder(user)
 	i := slices.Index(order, task.ID)
 	if i < 0 {
@@ -858,7 +861,7 @@ var taskStatusFields = map[string]struct {
 
 // otherArgs: the arguments the client sent besides those named, A–Z (not
 // the connection's name callMCPTool adds, viaArg: no client sent it).
-func otherArgs(args JSONObj, allowed ...string) []string {
+func otherArgs(args wiki.JSONObj, allowed ...string) []string {
 	var other []string
 	for k := range args {
 		if k != viaArg && !slices.Contains(allowed, k) {
@@ -872,7 +875,7 @@ func otherArgs(args JSONObj, allowed ...string) []string {
 // updateTaskTool: one task's fields, status, comment and position in the
 // manual order; ids instead of id tags and moves several tasks
 // (tasksBatchTool). A task is never deleted: wont_do closes one undone.
-func (tl *tools) updateTaskTool(args JSONObj, base string, user Asker) (string, error) {
+func (tl *tools) updateTaskTool(args wiki.JSONObj, base string, user wiki.Asker) (string, error) {
 	if args.Has("ids") {
 		if args.Has("id") {
 			return "", toolErr("Give id or ids, not both")
@@ -897,18 +900,18 @@ func (tl *tools) updateTaskTool(args JSONObj, base string, user Asker) (string, 
 // taskUpdate: what update_task with id was asked for, read and checked
 // (taskUpdateAsked).
 type taskUpdate struct {
-	task    *Task
-	status  string  // as given, "" for none
-	comment *string // nil for none
-	data    JSONObj // the tasks API's fields, the status's among them
-	pos     *OrderPos
+	task    *wiki.Task
+	status  string       // as given, "" for none
+	comment *string      // nil for none
+	data    wiki.JSONObj // the tasks API's fields, the status's among them
+	pos     *wiki.OrderPos
 	mine    bool // pos is in the user's own order of My tasks
 	suffix  string
 }
 
 // taskUpdateAsked: update_task's arguments for one task, checked in the
 // order an assistant is told of them; the task is one the user sees.
-func (tl *tools) taskUpdateAsked(args JSONObj, user Asker) (*taskUpdate, error) {
+func (tl *tools) taskUpdateAsked(args wiki.JSONObj, user wiki.Asker) (*taskUpdate, error) {
 	raw, err := strArg(args, "id", true)
 	if err != nil {
 		return nil, err
@@ -952,7 +955,7 @@ func (tl *tools) taskUpdateAsked(args JSONObj, user Asker) (*taskUpdate, error) 
 
 // applyTaskUpdate: u written, each write in its commit; the task as it is
 // after them.
-func (tl *tools) applyTaskUpdate(u *taskUpdate, user Asker) (*Task, error) {
+func (tl *tools) applyTaskUpdate(u *taskUpdate, user wiki.Asker) (*wiki.Task, error) {
 	task, data, pos := u.task, u.data, u.pos
 	var err error
 	// A position goes with the fields, in their commit; alone it is a move
@@ -989,7 +992,7 @@ func (tl *tools) applyTaskUpdate(u *taskUpdate, user Asker) (*Task, error) {
 // taskUpdateText: update_task's answer for one task: what was done, where
 // it is now in the order it was moved in, the task, and the next
 // occurrence a repeating task's done or skip made.
-func (tl *tools) taskUpdateText(u *taskUpdate, task *Task, base string, user Asker) string {
+func (tl *tools) taskUpdateText(u *taskUpdate, task *wiki.Task, base string, user wiki.Asker) string {
 	var did []string
 	switch {
 	case len(u.data) > 0:
@@ -1026,7 +1029,7 @@ const tagTasksMax = 200
 // position in the manual order for them all, in their order (ReorderTasks:
 // the first at the position, each next one after it), each in its commit,
 // the move first; every id and the position are checked before.
-func (tl *tools) tasksBatchTool(args JSONObj, user Asker) (string, error) {
+func (tl *tools) tasksBatchTool(args wiki.JSONObj, user wiki.Asker) (string, error) {
 	b, err := tl.tasksBatchAsked(args, user)
 	if err != nil {
 		return "", err
@@ -1058,13 +1061,13 @@ func (tl *tools) tasksBatchTool(args JSONObj, user Asker) (string, error) {
 type tasksBatch struct {
 	ids         []string // as given
 	add, remove []string // the tags, without their #
-	pos         *OrderPos
+	pos         *wiki.OrderPos
 	mine        bool // pos is in the user's own order of My tasks
 }
 
 // tasksBatchAsked: update_task's arguments with ids, checked in the order
 // an assistant is told of them; the ids aren't looked up yet (batchTasks).
-func (tl *tools) tasksBatchAsked(args JSONObj, user Asker) (*tasksBatch, error) {
+func (tl *tools) tasksBatchAsked(args wiki.JSONObj, user wiki.Asker) (*tasksBatch, error) {
 	ids, ok := jsonobj.As[[]json.RawMessage](args["ids"])
 	if !ok || len(ids) == 0 {
 		return nil, toolErr("ids must be a non-empty list of task ids")
@@ -1102,7 +1105,7 @@ func (tl *tools) tasksBatchAsked(args JSONObj, user Asker) (*tasksBatch, error) 
 // batchTasks: the tasks b's ids name, each once, in the order first named,
 // with each one's tags before the call; an unknown id fails the whole
 // call, and so does a closed task where b moves them.
-func (tl *tools) batchTasks(b *tasksBatch, user Asker) ([]string, map[string][]string, error) {
+func (tl *tools) batchTasks(b *tasksBatch, user wiki.Asker) ([]string, map[string][]string, error) {
 	var found []string
 	before := map[string][]string{}
 	for _, raw := range b.ids {
@@ -1123,7 +1126,7 @@ func (tl *tools) batchTasks(b *tasksBatch, user Asker) ([]string, map[string][]s
 
 // moveBatch: the tasks found moved to b's position, in the user's own order
 // of My tasks or in the lists' manual order, in one commit; what it says.
-func (tl *tools) moveBatch(args JSONObj, b *tasksBatch, found []string, user Asker) (string, error) {
+func (tl *tools) moveBatch(args wiki.JSONObj, b *tasksBatch, found []string, user wiki.Asker) (string, error) {
 	if b.mine {
 		msg, err := commitMsg("Reorder My tasks", args)
 		if err != nil {
@@ -1136,7 +1139,7 @@ func (tl *tools) moveBatch(args JSONObj, b *tasksBatch, found []string, user Ask
 		for _, t := range tl.wk.TaskFiles.Open(user) {
 			title[t.ID] = t.Title
 		}
-		lines := []string{fmt.Sprintf("Moved %d %s in the user's own order of My tasks, now in this order:", len(found), Plural(len(found), "task"))}
+		lines := []string{fmt.Sprintf("Moved %d %s in the user's own order of My tasks, now in this order:", len(found), wiki.Plural(len(found), "task"))}
 		for _, id := range found {
 			lines = append(lines, "- "+title[id]+" ("+shortID(id)+")")
 		}
@@ -1150,7 +1153,7 @@ func (tl *tools) moveBatch(args JSONObj, b *tasksBatch, found []string, user Ask
 	if err != nil {
 		return "", err
 	}
-	lines := []string{fmt.Sprintf("Moved %d %s in the manual order, now in this order:", len(moved), Plural(len(moved), "task"))}
+	lines := []string{fmt.Sprintf("Moved %d %s in the manual order, now in this order:", len(moved), wiki.Plural(len(moved), "task"))}
 	for _, t := range moved {
 		lines = append(lines, "- "+t.Title+" ("+shortID(t.ID)+")")
 	}
@@ -1160,7 +1163,7 @@ func (tl *tools) moveBatch(args JSONObj, b *tasksBatch, found []string, user Ask
 // tagBatch: b's tags added to and taken off the tasks found, in one commit;
 // what it says: on how many the tags changed (before: their tags before
 // the call), and each one's tags now.
-func (tl *tools) tagBatch(args JSONObj, b *tasksBatch, found []string, before map[string][]string, user Asker) (string, error) {
+func (tl *tools) tagBatch(args wiki.JSONObj, b *tasksBatch, found []string, before map[string][]string, user wiki.Asker) (string, error) {
 	msg, err := commitMsg("Tag tasks", args)
 	if err != nil {
 		return "", err
@@ -1195,7 +1198,7 @@ func (tl *tools) tagBatch(args JSONObj, b *tasksBatch, found []string, before ma
 
 // renameTaskListTool: a list renamed, with its tasks, the pins, and the
 // embeds and links on pages that name it (RenameListOp).
-func (tl *tools) renameTaskListTool(args JSONObj, base string, user Asker) (string, error) {
+func (tl *tools) renameTaskListTool(args wiki.JSONObj, base string, user wiki.Asker) (string, error) {
 	ref, err := strArg(args, "list", true)
 	if err != nil {
 		return "", err
@@ -1212,16 +1215,16 @@ func (tl *tools) renameTaskListTool(args JSONObj, base string, user Asker) (stri
 	if err != nil {
 		return "", err
 	}
-	out := fmt.Sprintf("Renamed the list #%s to #%s, in one commit: %d %s", CleanList(ref), done.Ref, done.Tasks, Plural(done.Tasks, "task"))
+	out := fmt.Sprintf("Renamed the list #%s to #%s, in one commit: %d %s", wiki.CleanList(ref), done.Ref, done.Tasks, wiki.Plural(done.Tasks, "task"))
 	if len(done.Pages) > 0 {
-		out += fmt.Sprintf(", %d %s (%s)", len(done.Pages), Plural(len(done.Pages), "page"), strings.Join(done.Pages, ", "))
+		out += fmt.Sprintf(", %d %s (%s)", len(done.Pages), wiki.Plural(len(done.Pages), "page"), strings.Join(done.Pages, ", "))
 	}
-	return out + ".\n" + base + ListHref(done.Ref), nil
+	return out + ".\n" + base + wiki.ListHref(done.Ref), nil
 }
 
 // createTaskListTool: a new task list, shared (everyone's or a group's) or
 // (private) the user's own.
-func (tl *tools) createTaskListTool(args JSONObj, base string, user Asker) (string, error) {
+func (tl *tools) createTaskListTool(args wiki.JSONObj, base string, user wiki.Asker) (string, error) {
 	name, err := strArg(args, "name", true)
 	if err != nil {
 		return "", err
@@ -1243,12 +1246,12 @@ func (tl *tools) createTaskListTool(args JSONObj, base string, user Asker) (stri
 		return "", err
 	}
 	kind := "shared: everyone who uses the wiki sees it and its tasks"
-	if l, ok := ResolveList(ref, tl.wk.TaskLists(user)); ok && l.Group() != "" {
+	if l, ok := wiki.ResolveList(ref, tl.wk.TaskLists(user)); ok && l.Group() != "" {
 		kind = "the group " + l.Group() + "'s: only its members see it and its tasks, and its tasks are given only to them"
 	}
 	if private {
 		kind = "private: only the user sees it and its tasks"
 	}
 	return "Created the list #" + ref + " (" + kind + "). create_task's and update_task's list puts a task in it; " +
-		"[[tasks: list=" + ref + "]] shows it on a page.\n" + base + ListHref(ref), nil
+		"[[tasks: list=" + ref + "]] shows it on a page.\n" + base + wiki.ListHref(ref), nil
 }

@@ -6,14 +6,15 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"zonewiki/internal/wiki"
 )
 
 // importFolder: a wiki whose folder holds the given files and folders (a
 // name ending in / is a folder), for an import's steps that look at it.
-func importFolder(t *testing.T, names ...string) *Wiki {
+func importFolder(t *testing.T, names ...string) *wiki.Wiki {
 	t.Helper()
-	wk := NewWiki()
-	wk.Cfg = &Config{Data: t.TempDir()}
+	wk := wiki.NewWiki()
+	wk.Cfg = &wiki.Config{Data: t.TempDir()}
 	for _, name := range names {
 		p := filepath.Join(wk.Cfg.Data, name)
 		var err error
@@ -65,7 +66,7 @@ func TestImportRefusesAFolderThatIsNotEmpty(t *testing.T) {
 // A folder an import didn't finish in is emptied, what the import left
 // beside its stage too, and a new stage made.
 func TestImportStartsOverInAnUnfinishedOne(t *testing.T) {
-	wk := importFolder(t, ImportDirName+"/archive/", "page.md", ".git/")
+	wk := importFolder(t, wiki.ImportDirName+"/archive/", "page.md", ".git/")
 	var said bytes.Buffer
 	r := &importRun{stderr: &said}
 	if err := r.makeStage(wk); err != nil {
@@ -74,7 +75,7 @@ func TestImportStartsOverInAnUnfinishedOne(t *testing.T) {
 	if want := "zonewiki import: an import didn't finish in " + wk.Cfg.Data + ": starting over.\n"; said.String() != want {
 		t.Errorf("said %q, want %q", said.String(), want)
 	}
-	if got := folderNames(t, wk.Cfg.Data); !slices.Equal(got, []string{ImportDirName}) {
+	if got := folderNames(t, wk.Cfg.Data); !slices.Equal(got, []string{wiki.ImportDirName}) {
 		t.Errorf("the folder holds %v, want only the stage", got)
 	}
 	if got := folderNames(t, r.stage); len(got) > 0 {

@@ -1,0 +1,675 @@
+// The wiki's recent commits as their reader may see them, for the Changes
+// page (changesweb.go) and the MCP tool history: when, who, what, which
+// pages and tasks (docs/spec/rendering.md, Changes); a page's versions the
+// same way; what a commit's trailers say (whether an assistant wrote it,
+// which, where its text is from, the tasks it changed), and what a row of
+// Changes offers to undo.
+package wiki
+
+import (
+	"fmt"
+	"slices"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+	"unicode"
+	"zonewiki/internal/mdtext"
+)
+
+// AssistantMark ends the first line of a commit an assistant made (mcpMark),
+// for whoever reads the history with git. It says nothing to Zonewiki: a page's
+// name can end in it too ("notes (MCP)"), so what an assistant wrote is told
+// by its trailer (commitMarkOf), and the mark is taken off only there.
+const AssistantMark = "(MCP)"
+
+// viaTrailerKey names the trailer every commit an assistant writes carries
+// (CommitTrailers): which connection it came through, by the name its
+// client gave when it was let in (grants.go), TokenVia for an MCP token.
+// The name is the client's claim, and shown as one. A trailer is a line
+// after the first, which no name in a commit message reaches (A name holds
+// no line break in docs/spec/security.md).
+const viaTrailerKey = "Assistant"
+
+// TokenVia: what the Assistant trailer names for a write with an MCP token,
+// which names no client (ClientName keeps a client from calling itself so).
+const TokenVia = "MCP token"
+
+// sourceTrailerKey names the trailer that says where an assistant's write
+// has its text from, when not from its user: a web page, a mail, a file
+// (the write tools' source). It is what the assistant says, and shown as
+// that; what it tells a reader is that nobody here wrote these words.
+const sourceTrailerKey = "Source"
+
+// CommitTrailers: what follows the first line of an assistant's commit
+// message: which connection it came through (via, a client's name; "" an
+// MCP token) and where its text is from, each a line.
+func CommitTrailers(via, source string) string {
+	name := TokenVia
+	if via != "" {
+		name = ClientName(via)
+	}
+	lines := []string{viaTrailerKey + ": " + name}
+	if source = OnOneLine(source, sourceMax); source != "" {
+		lines = append(lines, sourceTrailerKey+": "+source)
+	}
+	return "\n\n" + strings.Join(lines, "\n")
+}
+
+// withTrailers: a commit message with these trailer lines added to the ones
+// it has (Zonewiki's messages are a first line and, for an assistant's, its
+// trailers: CommitTrailers), or after it.
+func withTrailers(message string, lines []string) string {
+	if len(lines) == 0 {
+		return message
+	}
+	if strings.Contains(message, "\n\n") {
+		return message + "\n" + strings.Join(lines, "\n")
+	}
+	return message + "\n\n" + strings.Join(lines, "\n")
+}
+
+// sourceMax: how long a write's source may be, in characters.
+const sourceMax = 200
+
+// OnOneLine: s on one line, without control characters, at most max characters.
+func OnOneLine(s string, max int) string {
+	s = strings.Join(strings.FieldsFunc(s, func(r rune) bool { return unicode.IsControl(r) || unicode.IsSpace(r) }), " ")
+	return CutRunes(s, max, "")
+}
+
+// markFormat: a commit's Assistant and Source trailers in a git log format,
+// for commitMarkOf: each value alone, on one line (the first, should a
+// commit have several), with a \x1f between them.
+const markFormat = "%(trailers:key=" + viaTrailerKey + ",valueonly,separator=%x20)\x1f" +
+	"%(trailers:key=" + sourceTrailerKey + ",valueonly,separator=%x20)"
+
+// CommitMark: what a commit says of an assistant's part in it, from its
+// trailers alone (commitMarkOf).
+type CommitMark struct {
+	// Assistant: the connection an assistant wrote it through, as its
+	// Assistant trailer names it (a client's name, noClientName, TokenVia);
+	// "" for a commit no assistant wrote.
+	Assistant string
+	// Source: where its text is from, when the assistant said; "" for a
+	// commit no assistant wrote.
+	Source string
+}
+
+// commitMarkOf: the mark of a commit whose Assistant and Source trailers
+// have these values (as markFormat gives them). The one place that decides
+// whether an assistant wrote a commit: by the trailer that each of its
+// writes carries (CommitTrailers), never by its message, which a page's
+// name can make read like one ("Update notes (MCP)"). A commit from before
+// 2026-11-20 has no such trailer when written with an MCP token, and is no
+// assistant's; one made by hand says what its author wrote, as its author
+// does.
+func commitMarkOf(assistant, source string) CommitMark {
+	if assistant = OnOneLine(assistant, ClientNameMost); assistant == "" {
+		return CommitMark{}
+	}
+	return CommitMark{Assistant: assistant, Source: OnOneLine(source, sourceMax)}
+}
+
+// ByAssistant: an assistant wrote the commit.
+func (m CommitMark) ByAssistant() bool { return m.Assistant != "" }
+
+// Via: which assistant the commit names as its writer: its connection's
+// name; "" for none (no assistant's, an MCP token's, a client that gave no
+// name).
+func (m CommitMark) Via() string {
+	if m.Assistant == TokenVia || m.Assistant == noClientName {
+		return ""
+	}
+	return m.Assistant
+}
+
+// Through: " through Claude" after who a commit is by, " through an
+// assistant" for one that names none; "" for no assistant's.
+func (m CommitMark) Through() string {
+	switch {
+	case !m.ByAssistant():
+		return ""
+	case m.Via() != "":
+		return " through " + m.Via()
+	}
+	return " through an assistant"
+}
+
+// CommitWhat: what a commit with this first line and mark says it did, as
+// the history shows it: an assistant's without AssistantMark.
+func CommitWhat(subject string, m CommitMark) string {
+	if !m.ByAssistant() {
+		return subject
+	}
+	return strings.TrimSpace(strings.TrimSuffix(subject, AssistantMark))
+}
+
+// taskTrailerKey names the trailers of a commit that changed tasks, a task
+// each, by its id (taskTrailers): which tasks Changes names for it, and
+// whether a later commit changed one of them again (UndoOffers), without a
+// task file read. The task store knows which tasks a write changed
+// (taskfiles.Store.Touched); a commit names at most taskTrailersMost, and
+// says how many more it changed (moreTasksTrailerKey).
+const (
+	taskTrailerKey      = "Task"
+	moreTasksTrailerKey = "More-Tasks"
+	taskTrailersMost    = 20
+)
+
+// taskTrailers: the trailer lines naming the tasks ids a commit changed:
+// "Task: <id>" for each of the first taskTrailersMost whose id is one plain
+// word (taskFolderRE: what Zonewiki makes, an import keeps; nothing that could
+// start a line of its own), "More-Tasks: N" for the rest.
+func taskTrailers(ids []string) []string {
+	var lines []string
+	more := 0
+	for _, id := range ids {
+		if len(lines) < taskTrailersMost && taskFolderRE.MatchString(id) {
+			lines = append(lines, taskTrailerKey+": "+id)
+		} else {
+			more++
+		}
+	}
+	if more > 0 {
+		lines = append(lines, moreTasksTrailerKey+": "+strconv.Itoa(more))
+	}
+	return lines
+}
+
+// tasksFormat: a commit's Task trailers in a git log format, for
+// taskMarkOf: their values with a comma between them, a \x1f, and its
+// More-Tasks trailer's.
+const tasksFormat = "%(trailers:key=" + taskTrailerKey + ",valueonly,separator=%x2C)\x1f" +
+	"%(trailers:key=" + moreTasksTrailerKey + ",valueonly,separator=%x2C)"
+
+// taskMark: which tasks a commit says it changed (its Task trailers), by
+// id, and how many more it changed than it names. A commit that changed
+// task files and names none is from before 2026-11-20, or a write of every
+// owner's files that doesn't name them (a tag or list renamed).
+type taskMark struct {
+	Tasks     []string
+	MoreTasks int
+}
+
+// taskMarkOf: the task mark of a commit whose Task and More-Tasks trailers
+// have these values (as tasksFormat gives them).
+func taskMarkOf(ids, more string) taskMark {
+	var m taskMark
+	for _, id := range strings.Split(ids, ",") {
+		if id = strings.TrimSpace(id); taskFolderRE.MatchString(id) && !slices.Contains(m.Tasks, id) {
+			m.Tasks = append(m.Tasks, id)
+		}
+	}
+	m.MoreTasks, _ = strconv.Atoi(strings.TrimSpace(more))
+	return m
+}
+
+// FromWhere: "; from https://…" after who a commit is by; "" for none.
+func FromWhere(source string) string {
+	if source == "" {
+		return ""
+	}
+	return "; from " + source
+}
+
+// ChangesOf: which of the wiki's commits to list. Since a day (YYYY-MM-DD),
+// Under a folder, By a user (the commit's author), Assistant: only what an
+// assistant wrote; Via: only what one wrote through this connection (its
+// Assistant trailer, as commitMarkOf reads it: a client's name, TokenVia,
+// noClientName); Outside: only what an assistant said its text is from
+// (its Source trailer); Watched: only the pages the reader watches
+// (watch.go); each empty or false for all. Sharing: the browser
+// is in sharing mode, which leaves out a commit that changed a page not
+// for sharing.
+type ChangesOf struct {
+	Since, Under, By, Via       string
+	Assistant, Outside, Sharing bool
+	Watched                     bool
+}
+
+// takes: of says to list a commit with this author and mark (the filters
+// asked of each commit as it is read: GitLogAll's keep).
+func (of ChangesOf) takes(author string, m CommitMark) bool {
+	return (of.By == "" || author == of.By) && (!of.Assistant || m.ByAssistant()) &&
+		(of.Via == "" || m.Assistant == of.Via) && (!of.Outside || m.Source != "")
+}
+
+// WikiChanges: the wiki's latest commits, newest first, as user sees them,
+// for every door that lists them (Changes in the browser, the MCP tool
+// history): of a commit only the files they may see (CanSeePath; of the
+// watched changes only the pages they watch), not a
+// commit that changed none of those, and its message without the names of
+// what they don't see (HideNames), which are taken from all the commit's
+// files, not only those the filter asked git for: a commit listed for a
+// watched page may name a private one it moved there. In sharing mode a
+// commit shows only when all it changed shows: its message names what it
+// changed, so that too is asked of all the commit's files, also of those
+// a filter's paths leave out.
+func (wk *Wiki) WikiChanges(user Asker, of ChangesOf, limit int) []LogEntry {
+	shown := func(path string) bool {
+		if !wk.CanSeePath(user, path) {
+			return false
+		}
+		slug, isPage := strings.CutSuffix(path, ".md")
+		return !(of.Sharing && isPage && wk.IsNoshare(slug))
+	}
+	see := shown
+	keep := func(e LogEntry) bool {
+		return of.takes(e.Author, e.CommitMark) &&
+			!(of.Sharing && (e.Hidden > 0 || slices.ContainsFunc(e.Outside, func(c FileChange) bool { return !shown(c.Path) })))
+	}
+	var paths []string
+	if of.Under != "" {
+		paths = []string{of.Under + "/"}
+	}
+	if of.Watched {
+		// Git is asked for the watched pages and folders alone, and of a
+		// watched folder only its pages are listed (not its tasks' files).
+		w := wk.WatchesOf(user.Name)
+		if paths = w.pathspecs(of.Under); len(paths) == 0 || !wk.MayWatch(user) {
+			return nil
+		}
+		see = func(path string) bool {
+			slug, isPage := strings.CutSuffix(path, ".md")
+			if _, ok := w.Covers(slug); !isPage || !ok {
+				return false
+			}
+			return shown(path)
+		}
+	}
+	entries := wk.GitLogAll(of.Since, paths, limit, see, keep)
+	for i := range entries {
+		e := &entries[i]
+		var hidden []string
+		for _, c := range e.hidden {
+			hidden = append(hidden, c.Path)
+		}
+		// Only in a message that names a user's or a group's folder, or a
+		// task's file, does HideNames look for a file's name: of any other
+		// the files outside aren't asked about.
+		if namesKeptDir(e.Msg) {
+			for _, c := range e.Outside {
+				if !wk.CanSeePath(user, c.Path) {
+					hidden = append(hidden, c.Path)
+				}
+			}
+		}
+		e.Msg = wk.HideNames(user, e.Msg, hidden)
+	}
+	return entries
+}
+
+// PageLog: a page's versions (GitLog) user may see: not those from when
+// it was another user's private page, before a rename.
+func (wk *Wiki) PageLog(user Asker, path string) []GitEntry {
+	var out []GitEntry
+	for _, e := range wk.GitLog(path, 0) {
+		if wk.CanSeePath(user, e.Path) {
+			// The names of the commit's files user may not see, for a message that
+			// may name one: asked of git only then.
+			var hidden []string
+			if namesKeptDir(e.Msg) {
+				for _, c := range wk.commitChanges(e.Sha) {
+					if !wk.CanSeePath(user, c.Path) {
+						hidden = append(hidden, c.Path)
+					}
+				}
+			}
+			e.Msg = wk.HideNames(user, e.Msg, hidden)
+			if user.Name == Visitor && e.Author != VisitorAuthor {
+				e.Author = "" // a public wiki's visitor learns no user's name
+			}
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// UserNames: the wiki's users by name, sorted; none without users.
+func (wk *Wiki) UserNames() []string {
+	var names []string
+	for name := range wk.Settings().Users {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return names
+}
+
+// UndoOffer: what a row of Changes offers to undo. Undo: the commit
+// itself (its sha), "" when it can't be. Session: the commits of the
+// assistant's run of work this one is the latest of (itself among them),
+// when they can be undone together; SessionSays what that would do.
+type UndoOffer struct {
+	Undo        string
+	Session     []string
+	SessionSays string
+}
+
+// undoWindow: how far back Changes looks for whether a page was changed
+// again: a commit older than the wiki's latest undoWindow offers no Undo
+// (a page's history restores any version).
+const undoWindow = 1000
+
+// sessionGap: an assistant's commits no further apart are one run of work.
+const sessionGap = 30 * time.Minute
+
+// UndoOffers: for each of the commits (newest first, as user sees them)
+// what Changes offers to undo, by sha. It offers what UndoChangesOp will
+// most likely do, cheaply, from what the list knows (the commits' files
+// and the tasks they name, ct: those user sees now); the operation checks
+// again, and exactly. An undo takes a commit back whole, so each is asked
+// about with all its files (whole), whatever of them the list shows: a
+// list of the watched pages or of a folder offers what the list of all
+// changes offers.
+func (wk *Wiki) UndoOffers(user Asker, listed []LogEntry, ct ChangedTasks) map[string]UndoOffer {
+	offers := map[string]UndoOffer{}
+	if len(listed) == 0 || wk.ChangesNothing(user) || user.Name == Visitor {
+		return offers
+	}
+	entries := make([]LogEntry, len(listed))
+	for i, e := range listed {
+		entries[i] = e.whole(wk, user)
+	}
+	latest := wk.LatestCommits(undoWindow)
+	runs := map[string][]LogEntry{} // who and through what → their run of work being read
+	finish := func(key string) {
+		if run := runs[key]; len(run) > 1 && wk.undoneTogether(run, latest) {
+			o := offers[run[0].Sha]
+			for _, e := range run {
+				o.Session = append(o.Session, e.Sha)
+			}
+			by := "an assistant"
+			if run[0].Via() != "" {
+				by = run[0].Via()
+			}
+			o.SessionSays = fmt.Sprintf("the %d changes %s made from %s to %s", len(run), by,
+				run[len(run)-1].Time, run[0].Time)
+			offers[run[0].Sha] = o
+		}
+		delete(runs, key)
+	}
+	for _, e := range entries {
+		if !wk.undoable(user, e, latest, ct) {
+			continue
+		}
+		if wk.undoneTogether([]LogEntry{e}, latest) {
+			offers[e.Sha] = UndoOffer{Undo: e.Sha}
+		}
+		if !e.ByAssistant() {
+			continue
+		}
+		key := e.Author + "\x00" + e.Assistant
+		if run := runs[key]; len(run) > 0 && commitTime(run[len(run)-1]).Sub(commitTime(e)) > sessionGap {
+			finish(key)
+		}
+		runs[key] = append(runs[key], e)
+	}
+	for key := range runs {
+		finish(key)
+	}
+	return offers
+}
+
+// undoable: e is a commit of the kind an undo takes: pages, uploads and
+// tasks' files alone, all of them seen, the pages the user's to write
+// and none moved, the uploads theirs to upload there (mayUndoUpload),
+// the tasks named, each one they see (or one deleted for good), in
+// files theirs to write (MayWriteTasksAt, of each file's owner's place).
+func (wk *Wiki) undoable(user Asker, e LogEntry, latest recentCommits, ct ChangedTasks) bool {
+	if e.Hidden > 0 || len(e.Files) == 0 || len(e.Kinds) != len(e.Files) {
+		return false
+	}
+	tasks := false
+	pageKinds := "" // what it did to its pages: an A and a D moved one
+	for i, f := range e.Files {
+		if latest.Files[f] == nil {
+			return false
+		}
+		if owner, ok := wk.TaskFiles.FileOwner(f); ok {
+			if wk.MayWriteTasksAt(user, wk.OwnerPlace(owner)) != nil {
+				return false
+			}
+			tasks = true
+			continue
+		}
+		if wk.mayUndoUpload(user, f) {
+			continue
+		}
+		if slug, isPage := strings.CutSuffix(f, ".md"); !isPage || wk.SafePath(slug) == "" || !wk.CanWrite(user, slug) {
+			return false
+		}
+		pageKinds += e.Kinds[i : i+1]
+	}
+	if strings.Contains(pageKinds, "A") && strings.Contains(pageKinds, "D") {
+		return false
+	}
+	if tasks && (len(e.Tasks) == 0 || e.MoreTasks > 0) {
+		return false
+	}
+	for _, id := range e.Tasks {
+		if ct.seen[id] == nil && !ct.gone[id] {
+			return false
+		}
+	}
+	return true
+}
+
+// undoneTogether: nothing but the commits of run changed their pages since the
+// oldest of them did, nor the tasks they name: a later commit that
+// changed one of their task files names none of their tasks, and names
+// every task it changed.
+func (wk *Wiki) undoneTogether(run []LogEntry, latest recentCommits) bool {
+	touched := map[string]map[string]bool{} // file → the run's commits that changed it
+	names := map[string]bool{}              // the tasks the run names
+	for _, e := range run {
+		for _, f := range e.Files {
+			if touched[f] == nil {
+				touched[f] = map[string]bool{}
+			}
+			touched[f][e.Sha] = true
+		}
+		for _, id := range e.Tasks {
+			names[id] = true
+		}
+	}
+	for f, ours := range touched {
+		if len(latest.Files[f]) < len(ours) {
+			return false
+		}
+		if _, isTasks := wk.TaskFiles.FileOwner(f); !isTasks {
+			for _, sha := range latest.Files[f][:len(ours)] {
+				if !ours[sha] {
+					return false
+				}
+			}
+			continue
+		}
+		// A task file: other commits change other tasks in it. Those
+		// after the oldest of ours, newest first until it.
+		left := len(ours)
+		for _, sha := range latest.Files[f] {
+			if ours[sha] {
+				if left--; left == 0 {
+					break
+				}
+				continue
+			}
+			m := latest.tasks[sha]
+			if len(m.Tasks) == 0 || m.MoreTasks > 0 || slices.ContainsFunc(m.Tasks, func(id string) bool { return names[id] }) {
+				return false
+			}
+		}
+		if left > 0 {
+			return false
+		}
+	}
+	return true
+}
+
+// whole: the commit with all its files, as the list of all changes has it
+// for user: the files a narrower list left out (those it doesn't show of
+// the paths it asked git for, and those outside them) are its files too
+// where user sees them, and hidden ones where not.
+func (e LogEntry) whole(wk *Wiki, user Asker) LogEntry {
+	if len(e.hidden)+len(e.Outside) == 0 {
+		return e
+	}
+	e.Files, e.Hidden = slices.Clone(e.Files), 0
+	for _, c := range slices.Concat(e.hidden, e.Outside) {
+		if wk.CanSeePath(user, c.Path) {
+			e.Files = append(e.Files, c.Path)
+			e.Kinds += string(c.Kind)
+		} else {
+			e.Hidden++
+		}
+	}
+	return e
+}
+
+// commitTime: when a commit was made, to the minute.
+func commitTime(e LogEntry) time.Time {
+	t, _ := time.Parse("2006-01-02 15:04", e.Time)
+	return t
+}
+
+// undoneNames: how many of each kind UndoneSays names; the rest it counts.
+const undoneNames = 3
+
+// fewOf: names, the first undoneNames of them and how many more: an undo
+// of an import takes back thousands, and the sentence goes in a redirect's
+// URL (a proxy refuses a long header) and into an assistant's context.
+func fewOf(names []string) string {
+	if len(names) <= undoneNames {
+		return strings.Join(names, ", ")
+	}
+	return strings.Join(names[:undoneNames], ", ") + " and " + strconv.Itoa(len(names)-undoneNames) + " more"
+}
+
+// UndoneSays: what an undo did, in a sentence.
+func UndoneSays(u *undone) string {
+	var parts []string
+	if len(u.Back) > 0 {
+		parts = append(parts, fewOf(u.Back)+" as before")
+	}
+	if len(u.gone) > 0 {
+		parts = append(parts, fewOf(u.gone)+" deleted again")
+	}
+	named := func(what string, names []string, did string) {
+		if len(names) > 0 {
+			parts = append(parts, "the "+Plural(len(names), what)+" "+fewOf(names)+" "+did)
+		}
+	}
+	named("file", u.filesBack, "as before")
+	named("file", u.filesGone, "deleted again")
+	named("task", u.tasksBack, "as before")
+	named("task", u.tasksGone, "deleted again")
+	named("task", u.tasksReturned, "back")
+	return "Undone: " + strings.Join(parts, "; ") + "."
+}
+
+// ChangeItem: something a commit changed: a page (Href: what the commit
+// changed on it), a task (Task: its id; Href: the task in its list), the
+// tasks without a name, or another file by its path (no Href).
+type ChangeItem struct{ Label, Href, Task string }
+
+// ChangedTasks: the tasks a list of commits names (their Task trailers) as
+// their reader sees them now: seen, those they see, as they are now (the
+// search's records, tasksOfIDs: no task file read for them); gone, the ids
+// no task has any more (deleted for good); and the lists they see, for a
+// task's link. A task someone else sees is in neither: it isn't named,
+// nor counted.
+type ChangedTasks struct {
+	seen  map[string]*Task
+	gone  map[string]bool
+	lists map[string]ListInfo
+}
+
+// TasksOfChanges: the tasks the commits name, as user sees them. In
+// sharing mode not one in a list that is not for sharing, nor one in no
+// list (with users a user's Inbox), as the list switcher leaves them out
+// (ListHidden).
+func (wk *Wiki) TasksOfChanges(user Asker, entries []LogEntry, sharing bool) ChangedTasks {
+	ids := map[string]bool{}
+	for _, e := range entries {
+		for _, id := range e.Tasks {
+			ids[id] = true
+		}
+	}
+	ct := ChangedTasks{seen: map[string]*Task{}, gone: map[string]bool{}}
+	if len(ids) == 0 {
+		return ct
+	}
+	ct.seen, ct.gone = wk.tasksOfIDs(user, ids)
+	ct.lists = wk.TaskLists(user)
+	if sharing {
+		for id, t := range ct.seen {
+			l, ok := ct.lists[TaskListRef(t, ct.lists)]
+			if ok && l.NoShare || !ok && wk.Settings().Users != nil {
+				delete(ct.seen, id)
+			}
+		}
+	}
+	return ct
+}
+
+// ChangeItems: what a commit changed, each thing once: its pages by slug,
+// any other file (an upload) by its path, then the tasks it names that its
+// reader sees (ct), each by its title now; "Tasks" for its task files when
+// it names none of them ("other tasks" beside those it names when it
+// changed more than it names, or one deleted for good since). A task the
+// reader doesn't see adds nothing.
+func (wk *Wiki) ChangeItems(e LogEntry, ct ChangedTasks) []ChangeItem {
+	var items []ChangeItem
+	seen := map[string]bool{}
+	add := func(item ChangeItem) {
+		if key := item.Label + "\x00" + item.Href; !seen[key] {
+			seen[key] = true
+			items = append(items, item)
+		}
+	}
+	tasks := false
+	for _, f := range e.Files {
+		if IsTaskFile(f) {
+			tasks = true
+			continue
+		}
+		item := ChangeItem{Label: f}
+		if slug, isPage := strings.CutSuffix(f, ".md"); isPage && wk.SafePath(slug) != "" {
+			item = ChangeItem{Label: slug, Href: mdtext.PathURL("diff", slug) + "/" + e.Sha}
+		}
+		add(item)
+	}
+	if !tasks {
+		return items
+	}
+	named, unnamed := 0, len(e.Tasks) == 0 || e.MoreTasks > 0
+	for _, id := range e.Tasks {
+		if t := ct.seen[id]; t != nil {
+			add(ChangeItem{Label: taskLabel(t), Href: wk.TaskLink(t, TaskListRef(t, ct.lists)), Task: t.ID})
+			named++
+		} else if ct.gone[id] {
+			unnamed = true
+		}
+	}
+	if named == 0 || unnamed {
+		label := "Tasks"
+		if named > 0 {
+			label = "other tasks"
+		}
+		add(ChangeItem{Label: label, Href: "/tasks"})
+	}
+	return items
+}
+
+// taskLabel: a task as Changes names it: its title, plain and short.
+func taskLabel(t *Task) string {
+	if title := shortTitle(t); title != "" {
+		return title
+	}
+	return "a task"
+}
+
+// shortTitle: a task's title, plain and short ("" for none): how Changes
+// and an undo name it.
+func shortTitle(t *Task) string { return CutRunes(mdtext.PlainTaskTitle(t.Title), 80, "…") }

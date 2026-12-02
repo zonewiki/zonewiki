@@ -11,12 +11,13 @@ import (
 	"time"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/textsearch"
+	"zonewiki/internal/wiki"
 )
 
 // doSearch: search results for the browser, at most limit. unlinked keeps
 // only pages no other page links to (the search modal's "Unlinked only"),
 // no tasks; quicknote only notes (Notes page's filter).
-func (sv *server) doSearch(rq *Req, raw string, unlinked bool, limit int, quicknote bool) []M {
+func (sv *server) doSearch(rq *wiki.Req, raw string, unlinked bool, limit int, quicknote bool) []M {
 	results := []M{}
 	if strings.TrimSpace(raw) == "" {
 		return results
@@ -24,7 +25,7 @@ func (sv *server) doSearch(rq *Req, raw string, unlinked bool, limit int, quickn
 	q := textsearch.ParseQuery(raw)
 	text := q.RankingText()   // what excerpts mark: the words, without operators
 	sv.wk.LastCommitsSoon(rq) // who changed the pages last, while the search ranks (WhoChanged)
-	var tests []func(*SearchDoc) bool
+	var tests []func(*wiki.SearchDoc) bool
 	if unlinked {
 		linked := map[string]bool{}
 		for slug, n := range sv.wk.AllBacklinkCounts(rq) {
@@ -32,18 +33,18 @@ func (sv *server) doSearch(rq *Req, raw string, unlinked bool, limit int, quickn
 				linked[slug] = true
 			}
 		}
-		tests = append(tests, func(d *SearchDoc) bool { return !d.IsTask() && !linked[d.Slug] })
+		tests = append(tests, func(d *wiki.SearchDoc) bool { return !d.IsTask() && !linked[d.Slug] })
 	}
 	if quicknote {
-		tests = append(tests, func(d *SearchDoc) bool { return !d.IsTask() && sv.wk.InQuicknote(rq.User, d.Slug) })
+		tests = append(tests, func(d *wiki.SearchDoc) bool { return !d.IsTask() && sv.wk.InQuicknote(rq.User, d.Slug) })
 	}
 	if rq.Sharing || sv.wk.Settings().Users != nil {
 		hidden := sv.wk.DocHider(rq)
-		tests = append(tests, func(d *SearchDoc) bool { return !hidden(d) })
+		tests = append(tests, func(d *wiki.SearchDoc) bool { return !hidden(d) })
 	}
-	var keep func(*SearchDoc) bool
+	var keep func(*wiki.SearchDoc) bool
 	if tests != nil {
-		keep = func(d *SearchDoc) bool {
+		keep = func(d *wiki.SearchDoc) bool {
 			for _, t := range tests {
 				if !t(d) {
 					return false
@@ -66,7 +67,7 @@ func (sv *server) doSearch(rq *Req, raw string, unlinked bool, limit int, quickn
 		by = sv.wk.WhoChanged(rq)
 	}
 	for _, d := range docs {
-		var section *SearchDoc
+		var section *wiki.SearchDoc
 		body, ok := d.Body(sv.wk)
 		if !ok {
 			continue // the page is gone
@@ -89,11 +90,11 @@ func (sv *server) doSearch(rq *Req, raw string, unlinked bool, limit int, quickn
 			if d.TaskStatus() == "done" {
 				tab = "closed"
 			}
-			list := TaskListRef(d.Task, names)
+			list := wiki.TaskListRef(d.Task, names)
 			if list != "" {
 				r["list"] = list
 			}
-			r["href"] = TaskHref(d.TaskID(), tab, list, d.TaskYear(sv.wk))
+			r["href"] = wiki.TaskHref(d.TaskID(), tab, list, d.TaskYear(sv.wk))
 		} else {
 			href := mdtext.PathURL("page", d.Slug)
 			// The page highlights what matched (js/search.js); before the #anchor.
@@ -117,7 +118,7 @@ func (sv *server) doSearch(rq *Req, raw string, unlinked bool, limit int, quickn
 // relatedSection: the "Related" section, the pages most similar in
 // meaning (semantic search only). Pages already linked either way are left
 // out; the point is connections you haven't written down.
-func (sv *server) relatedSection(rq *Req, slug, path string, backlinks []PageRef) *linkSection {
+func (sv *server) relatedSection(rq *wiki.Req, slug, path string, backlinks []wiki.PageRef) *linkSection {
 	// A page with [[task:…]] has its tasks' titles in its vector
 	// (SemanticText): to a visitor, who sees no task, it is related to
 	// nothing and nothing to it (VisitorSkips), or what is next to what would
@@ -129,7 +130,7 @@ func (sv *server) relatedSection(rq *Req, slug, path string, backlinks []PageRef
 	// And a page's vector may be of an earlier text than the page's now, so
 	// the vectors are asked too: none of a text that says tasks' titles is
 	// compared for a visitor, whatever the page says now.
-	plain := SeesNoTask(rq)
+	plain := wiki.SeesNoTask(rq)
 	files := map[string]string{}
 	known := map[string]bool{}
 	for _, p := range sv.wk.IterPages() {
@@ -142,10 +143,10 @@ func (sv *server) relatedSection(rq *Req, slug, path string, backlinks []PageRef
 	for _, b := range backlinks {
 		exclude[b.Slug] = true
 	}
-	var related []PageRef
+	var related []wiki.PageRef
 	for _, r := range sv.wk.Semantic.RelatedWhere(slug, func(other string, tasks bool) bool { return known[other] && !(plain && tasks) }, exclude, 5) {
 		title, _ := sv.wk.PageMeta(files[r.ID], r.ID)
-		related = append(related, PageRef{Slug: r.ID, Title: title})
+		related = append(related, wiki.PageRef{Slug: r.ID, Title: title})
 	}
 	if related == nil {
 		return nil

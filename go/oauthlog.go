@@ -25,6 +25,7 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+	"zonewiki/internal/wiki"
 )
 
 // oauthLogged: the request is one a connect makes. The root's /authorize,
@@ -68,7 +69,7 @@ const (
 )
 
 // oauthLogWrite writes a line (a test reads it instead).
-var oauthLogWrite = func(line []byte) { Logf("oauth-log %s", line) }
+var oauthLogWrite = func(line []byte) { wiki.Logf("oauth-log %s", line) }
 
 // oauthLogLine: a request and its answer, as the log writes them (JSON:
 // a value can't break the line).

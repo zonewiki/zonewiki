@@ -418,7 +418,7 @@ type semCache struct {
 }
 
 // Source: what the index needs of the wiki, handed to it when it is made
-// (package main's semanticSource). Each is asked when the index needs it,
+// (package wiki's Wiki.SemanticSource). Each is asked when the index needs it,
 // so a page saved, a task changed or the settings reloaded is seen: Files,
 // ReadText, Text, TaskRefs and Tasks by a sync, with syncMu held and mu
 // not; Text also by RelatedToText, MinScore by a query, with neither.

@@ -36,6 +36,7 @@ import (
 	"strings"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/semantic"
+	"zonewiki/internal/wiki"
 )
 
 type question struct {
@@ -44,7 +45,7 @@ type question struct {
 }
 
 // evalMain runs `zonewiki eval`; its exit code.
-func evalMain(wk *Wiki, args []string, stdout, stderr io.Writer) int {
+func evalMain(wk *wiki.Wiki, args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("zonewiki eval", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	k := fs.Int("k", 8, "`N` results per question, as search_wiki gives")
@@ -75,7 +76,7 @@ func evalMain(wk *Wiki, args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	fail := func(err error) int { fmt.Fprintln(stderr, err); return 1 }
-	c, s, err := wk.LoadConfig(Environ)
+	c, s, err := wk.LoadConfig(wiki.Environ)
 	if err != nil {
 		return fail(err)
 	}
@@ -136,7 +137,7 @@ func evalMain(wk *Wiki, args []string, stdout, stderr io.Writer) int {
 // (its older file, then the current one) that the questions' file at path
 // doesn't have yet, as stubs on stdout; its exit code: 1 when a file can't
 // be read, 0 also when there are none.
-func evalNewQueries(wk *Wiki, path string, stdout, stderr io.Writer) int {
+func evalNewQueries(wk *wiki.Wiki, path string, stdout, stderr io.Writer) int {
 	log := wk.QueryLogPath()
 	stubs, err := newQueries(path, []string{strings.TrimSuffix(log, ".jsonl") + ".1.jsonl", log})
 	if err != nil {
@@ -201,13 +202,13 @@ func evalNumbers(ranks []int, k int) map[string]float64 {
 // mode with a floor that didn't run (hybrid without its model) is under it:
 // a floor nobody measured holds nothing.
 func (f evalFloors) check(modes []string, byMode map[string][]int, k int) (under, over []string) {
-	for _, mode := range SortedKeys(f) {
+	for _, mode := range wiki.SortedKeys(f) {
 		if !slices.Contains(modes, mode) {
 			under = append(under, mode+" didn't run (semantic search needs ZONE_SEMANTIC_SEARCH and its model)")
 			continue
 		}
 		got := evalNumbers(byMode[mode], k)
-		for _, measure := range SortedKeys(f[mode]) {
+		for _, measure := range wiki.SortedKeys(f[mode]) {
 			floor, have, known := f[mode][measure], got[measure], false
 			if _, known = got[measure]; !known {
 				under = append(under, fmt.Sprintf("%s %s: not a measure of this run (hit@1, hit@3, hit@%d, MRR)", mode, measure, k))
@@ -341,7 +342,7 @@ func newQueries(path string, logs []string) ([]queryStub, error) {
 
 // matchesTarget: a result is the target: the task, the section, or a
 // section of the page.
-func matchesTarget(wk *Wiki, d *SearchDoc, target string) bool {
+func matchesTarget(wk *wiki.Wiki, d *wiki.SearchDoc, target string) bool {
 	if id, ok := strings.CutPrefix(target, "task:"); ok {
 		return d.IsTask() && d.TaskID() == id
 	}
@@ -350,7 +351,7 @@ func matchesTarget(wk *Wiki, d *SearchDoc, target string) bool {
 }
 
 // rankOf: the 1-based rank of the first result matching a target, 0 if none does.
-func rankOf(wk *Wiki, results []*SearchDoc, expect []string) int {
+func rankOf(wk *wiki.Wiki, results []*wiki.SearchDoc, expect []string) int {
 	for i, d := range results {
 		for _, t := range expect {
 			if matchesTarget(wk, d, t) {
@@ -363,7 +364,7 @@ func rankOf(wk *Wiki, results []*SearchDoc, expect []string) int {
 
 // unknownTargets: targets naming no page, section or task of the wiki
 // (typos, renames): such a question could never be found.
-func unknownTargets(wk *Wiki, questions []question) []string {
+func unknownTargets(wk *wiki.Wiki, questions []question) []string {
 	sections, slugs, tasks := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	for _, d := range wk.ChunkIndex(nil).All() {
 		if d.IsTask() {
@@ -392,7 +393,7 @@ func unknownTargets(wk *Wiki, questions []question) []string {
 	return bad
 }
 
-func evalRun(wk *Wiki, questions []question, k int) []int {
+func evalRun(wk *wiki.Wiki, questions []question, k int) []int {
 	ranks := make([]int, len(questions))
 	for i, q := range questions {
 		ranks[i] = rankOf(wk, wk.Retrieve(nil, q.Q, k, "", false), q.Expect)
@@ -431,8 +432,8 @@ func evalSummary(ranks []int, k int) [][2]string {
 // evalSemanticIndex: the wiki's semantic index, brought up to date in a
 // temporary cache; nil without ZONE_SEMANTIC_SEARCH or its model (the log
 // says why).
-func evalSemanticIndex(wk *Wiki) *semantic.Index {
-	x := wk.SemanticFromEnv(Environ)
+func evalSemanticIndex(wk *wiki.Wiki) *semantic.Index {
+	x := wk.SemanticFromEnv(wiki.Environ)
 	if x == nil {
 		return nil
 	}
@@ -483,7 +484,7 @@ func evalReport(questions []question, modes []string, byMode map[string][]int, k
 			for _, m := range modes {
 				r := "-"
 				if byMode[m][i] > 0 {
-					r = Itoa(byMode[m][i])
+					r = wiki.Itoa(byMode[m][i])
 				}
 				line += fmt.Sprintf("%8s", r)
 			}

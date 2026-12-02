@@ -20,6 +20,7 @@ import (
 	"strings"
 	"time"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/wiki"
 )
 
 func (sv *server) adminRoutes(mux *http.ServeMux) {
@@ -115,20 +116,20 @@ func (sv *server) usersPage(w http.ResponseWriter, r *http.Request) {
 	}
 	done := ""
 	name := r.URL.Query().Get("user")
-	if r.URL.Query().Get("done") == "revoke" && UserNameRE.MatchString(name) {
+	if r.URL.Query().Get("done") == "revoke" && wiki.UserNameRE.MatchString(name) {
 		done = "Revoked the link for " + name + ": it no longer works."
 	} else if u := sv.wk.LatestSettings().Users[name]; u != nil {
 		done = usersEmailDone(r.URL.Query().Get("done"), name)
 		switch r.URL.Query().Get("done") {
 		case "role":
-			done = name + " is " + WithArticle(u.Role) + " now."
+			done = name + " is " + wiki.WithArticle(u.Role) + " now."
 		case "groups":
 			if done = name + " is in no group now."; len(u.Groups) > 0 {
 				done = name + " is in " + strings.Join(u.Groups, ", ") + " now."
 			}
 			// A group this left empty keeps its folder, which no one sees then.
 			for _, p := range sv.wk.StrayGroups() {
-				if g := path.Base(p); GroupNameRE.MatchString(g) && IsDir(filepath.Join(sv.wk.Cfg.Data, p)) {
+				if g := path.Base(p); wiki.GroupNameRE.MatchString(g) && wiki.IsDir(filepath.Join(sv.wk.Cfg.Data, p)) {
 					done += " Nobody is in " + g + " now: its pages stay in the wiki, in " + p + "/, seen by no one."
 				}
 			}
@@ -139,9 +140,9 @@ func (sv *server) usersPage(w http.ResponseWriter, r *http.Request) {
 		case "approve":
 			done = "Approved " + name + ": they can sign in now."
 		}
-	} else if r.URL.Query().Get("done") == "remove" && UserNameRE.MatchString(name) {
+	} else if r.URL.Query().Get("done") == "remove" && wiki.UserNameRE.MatchString(name) {
 		done = "Removed " + name + "."
-		if folder := UserFolder(name); IsDir(filepath.Join(sv.wk.Cfg.Data, folder)) {
+		if folder := wiki.UserFolder(name); wiki.IsDir(filepath.Join(sv.wk.Cfg.Data, folder)) {
 			done += " Their private pages and tasks stay in the wiki, in " + folder + "/, seen by no one."
 		}
 	}
@@ -160,17 +161,17 @@ func (sv *server) showUsers(w http.ResponseWriter, r *http.Request, status int, 
 // usersData: what the Users tab lists, the users and the open links.
 func (sv *server) usersData(r *http.Request) *usersView {
 	s, me := sv.wk.LatestSettings(), userOf(r)
-	v := &usersView{Me: me.Name, Mail: sv.wk.Cfg.Mail.On(), Roles: Roles, Groups: sv.groupChoices(s), Links: sv.openLinks(), Tabs: adminTabs, Tab: "users",
+	v := &usersView{Me: me.Name, Mail: sv.wk.Cfg.Mail.On(), Roles: wiki.Roles, Groups: sv.groupChoices(s), Links: sv.openLinks(), Tabs: adminTabs, Tab: "users",
 		Signup: sv.wk.SignupOn(s), SignupRole: s.SignupRole, SignupDomains: s.SignupDomains, SignupApproval: s.SignupApproval,
-		BreadcrumbHTML: sv.breadcrumb(sv.newReq(r), []Crumb{{"Admin", "/admin"}, {"Users", ""}}, "", false, "", "")}
+		BreadcrumbHTML: sv.breadcrumb(sv.newReq(r), []wiki.Crumb{{Label: "Admin", Href: "/admin"}, {Label: "Users", Href: ""}}, "", false, "", "")}
 	v.Stray = sv.wk.StrayPrivate()
 	assigned := sv.wk.AssignedOpen()
-	for _, name := range SortedKeys(s.Users) {
+	for _, name := range wiki.SortedKeys(s.Users) {
 		u := s.Users[name]
 		row := userRow{Name: name, Role: u.Role, Email: u.Email, EmailPending: u.EmailPending, Groups: strings.Join(u.Groups, ", "), Token: u.MCPToken != "" || u.MCPReadToken != "",
 			Also:     strings.Join(slices.DeleteFunc(slices.Clone(u.In), func(g string) bool { return slices.Contains(u.Groups, g) }), ", "),
 			Disabled: u.Disabled, Pending: u.Pending, Shared: u.Shared,
-			Me: name == me.Name, Private: IsDir(filepath.Join(sv.wk.Cfg.Data, UserFolder(name)))}
+			Me: name == me.Name, Private: wiki.IsDir(filepath.Join(sv.wk.Cfg.Data, wiki.UserFolder(name)))}
 		if !s.Assignable(name) {
 			row.Tasks = assigned[name]
 		}
@@ -182,8 +183,8 @@ func (sv *server) usersData(r *http.Request) *usersView {
 // groupChoices: what a user's Groups field takes: every group there is,
 // and the groups whose folder no one sees (putting someone in one gives
 // the folder its people again).
-func (sv *server) groupChoices(s *Settings) []string {
-	out := KnownGroups(s)
+func (sv *server) groupChoices(s *wiki.Settings) []string {
+	out := wiki.KnownGroups(s)
 	for _, g := range sv.wk.StrayGroupNames() {
 		if !slices.Contains(out, g) {
 			out = append(out, g)
@@ -195,7 +196,7 @@ func (sv *server) groupChoices(s *Settings) []string {
 
 // targetUser: the user a POST /admin/users/{name}/… names, nil if there is none
 // (the page answers 404, as for a page that isn't there).
-func (sv *server) targetUser(w http.ResponseWriter, r *http.Request) *User {
+func (sv *server) targetUser(w http.ResponseWriter, r *http.Request) *wiki.User {
 	u := sv.wk.LatestSettings().Users[r.PathValue("name")]
 	if u == nil {
 		http.NotFound(w, r)
@@ -217,7 +218,7 @@ func (sv *server) afterChange(w http.ResponseWriter, r *http.Request, done, name
 // refuseChange: the change wasn't made; the list again, saying why.
 func (sv *server) refuseChange(w http.ResponseWriter, r *http.Request, err error) {
 	status := http.StatusConflict // what the settings file itself refuses (SaveConfig): no refusal of a kind
-	if ref, ok := RefusalOf(err); ok {
+	if ref, ok := wiki.RefusalOf(err); ok {
 		status = refusalStatus(ref.Kind)
 	}
 	sv.showUsers(w, r, status, "", err.Error())
@@ -229,12 +230,12 @@ func (sv *server) userRoleRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	role := r.PostFormValue("role")
-	if !slices.Contains(Roles, role) {
+	if !slices.Contains(wiki.Roles, role) {
 		badRequestPage(w)
 		return
 	}
 	err := sv.wk.ChangeSettings(userOf(r).Name, func(f *settingsfile.File) error {
-		SetUserRole(f, u.Name, role)
+		wiki.SetUserRole(f, u.Name, role)
 		return nil
 	})
 	if err != nil {
@@ -253,13 +254,13 @@ func (sv *server) userGroupsRoute(w http.ResponseWriter, r *http.Request) {
 	if u == nil {
 		return
 	}
-	groups, err := GroupsNamed(r.PostFormValue("groups"), sv.groupChoices(sv.wk.LatestSettings()))
+	groups, err := wiki.GroupsNamed(r.PostFormValue("groups"), sv.groupChoices(sv.wk.LatestSettings()))
 	if err != nil {
 		sv.refuseChange(w, r, err)
 		return
 	}
 	if err := sv.wk.ChangeSettings(userOf(r).Name, func(f *settingsfile.File) error {
-		SetGroups(f, u.Name, groups)
+		wiki.SetGroups(f, u.Name, groups)
 		return nil
 	}); err != nil {
 		sv.refuseChange(w, r, err)
@@ -276,11 +277,11 @@ func (sv *server) userDisableRoute(w http.ResponseWriter, r *http.Request) {
 	}
 	disable := filepath.Base(r.URL.Path) == "disable"
 	if disable && u.Name == userOf(r).Name {
-		sv.refuseChange(w, r, Refuse(MsgAdminNoDisablingSelf))
+		sv.refuseChange(w, r, wiki.Refuse(wiki.MsgAdminNoDisablingSelf))
 		return
 	}
 	err := sv.wk.ChangeSettings(userOf(r).Name, func(f *settingsfile.File) error {
-		SetUserDisabled(f, u.Name, disable)
+		wiki.SetUserDisabled(f, u.Name, disable)
 		return nil
 	})
 	if err != nil {
@@ -304,11 +305,11 @@ func (sv *server) userRemoveRoute(w http.ResponseWriter, r *http.Request) {
 		// be allowed (another admin left) that admin can do it. The last
 		// user is always the admin themselves, so this also keeps the wiki
 		// from going without a login, which is for the host on purpose.
-		sv.refuseChange(w, r, Refuse(MsgAdminNoRemovingSelf, u.Name))
+		sv.refuseChange(w, r, wiki.Refuse(wiki.MsgAdminNoRemovingSelf, u.Name))
 		return
 	}
 	err := sv.wk.ChangeSettings(userOf(r).Name, func(f *settingsfile.File) error {
-		DropOwner(f, u.Name)
+		wiki.DropOwner(f, u.Name)
 		f.RemoveUser(u.Name)
 		return nil
 	})
@@ -317,10 +318,10 @@ func (sv *server) userRemoveRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, err := sv.wk.RevokeLink(u.Name); err != nil { // a reset link of theirs
-		Logf("removing %s's link: %v", u.Name, err)
+		wiki.Logf("removing %s's link: %v", u.Name, err)
 	}
 	if err := sv.wk.NoteRemoved(u.Name); err != nil { // no stranger signs up as them
-		Logf("noting %s removed: %v", u.Name, err)
+		wiki.Logf("noting %s removed: %v", u.Name, err)
 	}
 	sv.wk.RevokeGrantsOf(u.Name) // their assistants' connections
 	sv.afterChange(w, r, "remove", u.Name)
@@ -369,14 +370,14 @@ func (sv *server) adminWikiPage(w http.ResponseWriter, r *http.Request) {
 
 func (sv *server) showAdminWiki(w http.ResponseWriter, r *http.Request, status int, done, refused, typed string) {
 	s := sv.wk.LatestSettings()
-	loc := ServerZone()
+	loc := wiki.ServerZone()
 	if s.Zone != nil {
 		loc = s.Zone
 	}
 	v := &adminWikiView{Tabs: adminTabs, Tab: "wiki", Done: done, Error: refused, Timezone: s.Timezone, Typed: typed, Zones: commonZones,
 		Now:            time.Now().In(loc).Format("Monday 2 January 2006, 15:04"),
-		ServerZone:     time.Now().In(ServerZone()).Format("UTC-07:00"),
-		BreadcrumbHTML: sv.breadcrumb(sv.newReq(r), []Crumb{{"Admin", "/admin"}, {"Wiki", ""}}, "", false, "", "")}
+		ServerZone:     time.Now().In(wiki.ServerZone()).Format("UTC-07:00"),
+		BreadcrumbHTML: sv.breadcrumb(sv.newReq(r), []wiki.Crumb{{Label: "Admin", Href: "/admin"}, {Label: "Wiki", Href: ""}}, "", false, "", "")}
 	if typed == "" {
 		v.Typed = s.Timezone
 	}
@@ -388,7 +389,7 @@ func (sv *server) showAdminWiki(w http.ResponseWriter, r *http.Request, status i
 func (sv *server) timezoneRoute(w http.ResponseWriter, r *http.Request) {
 	name := strings.TrimSpace(r.PostFormValue("timezone"))
 	if name != "" {
-		if _, err := LoadZone(name); err != nil || len(name) > 64 {
+		if _, err := wiki.LoadZone(name); err != nil || len(name) > 64 {
 			sv.showAdminWiki(w, r, http.StatusBadRequest, "",
 				"That isn't a timezone Zonewiki knows. Use a name like Europe/Vienna or America/New_York, or UTC.", name)
 			return

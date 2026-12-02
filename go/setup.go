@@ -17,6 +17,7 @@ import (
 	"strings"
 	"unicode/utf8"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/wiki"
 )
 
 // needsSetup: other devices reach Zonewiki (ZONE_ALLOW_REMOTE, names in hosts,
@@ -30,7 +31,7 @@ func (sv *server) needsSetup() bool {
 }
 
 // reachable: other devices reach Zonewiki (needsSetup's three ways).
-func (sv *server) reachable(s *Settings) bool {
+func (sv *server) reachable(s *wiki.Settings) bool {
 	return sv.wk.Cfg.AllowRemote || sv.wk.Cfg.Published || len(s.Hosts) > 0
 }
 
@@ -94,22 +95,22 @@ func (sv *server) setupRoute(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/", http.StatusFound)
 		return
 	}
-	v := &setupView{ConfigName: ConfigName(), Asked: sv.needsSetup(), HasToken: sv.wk.Settings().MCPToken != "" || sv.wk.Settings().MCPReadToken != ""}
+	v := &setupView{ConfigName: wiki.ConfigName(), Asked: sv.needsSetup(), HasToken: sv.wk.Settings().MCPToken != "" || sv.wk.Settings().MCPReadToken != ""}
 	if r.Method == http.MethodPost {
 		name := strings.ToLower(strings.TrimSpace(r.PostFormValue("username")))
 		password := r.PostFormValue("password")
 		v.Username = name
 		switch {
-		case name != "" && !UserNameRE.MatchString(name):
+		case name != "" && !wiki.UserNameRE.MatchString(name):
 			v.Error = "A user name has lowercase letters, digits and hyphens (alice, mary-ann)."
-		case ReservedNames[name]:
-			v.Error = ReservedNameMsg(name).String()
-		case utf8.RuneCountInString(password) < PasswordMin:
+		case wiki.ReservedNames[name]:
+			v.Error = wiki.ReservedNameMsg(name).String()
+		case utf8.RuneCountInString(password) < wiki.PasswordMin:
 			v.Error = "Choose a password of at least 8 characters."
 		case password != r.PostFormValue("again"):
 			v.Error = "The passwords differ."
 		default:
-			hash := HashPassword(password)
+			hash := wiki.HashPassword(password)
 			err := sv.wk.ChangeSettings(name, func(f *settingsfile.File) error {
 				if _, ok := f.Top["password"]; ok || len(f.Users) > 0 {
 					return errHasLogin
@@ -120,8 +121,8 @@ func (sv *server) setupRoute(w http.ResponseWriter, r *http.Request) {
 					return nil
 				}
 				f.Set(name, "password", hash)
-				f.Set(name, "role", RoleAdmin) // the first user manages the others
-				f.Unset("", "mcp-token")       // with users each has their own
+				f.Set(name, "role", wiki.RoleAdmin) // the first user manages the others
+				f.Unset("", "mcp-token")            // with users each has their own
 				f.Unset("", "mcp-read-token")
 				return nil
 			})
@@ -133,7 +134,7 @@ func (sv *server) setupRoute(w http.ResponseWriter, r *http.Request) {
 				serverError(w, r, err)
 				return
 			}
-			Logf("the wiki's login was set in the browser (/setup), from %s", sv.clientKey(r))
+			wiki.Logf("the wiki's login was set in the browser (/setup), from %s", sv.clientKey(r))
 			sv.setSessionHash(w, r, name, hash)
 			http.Redirect(w, r, "/", http.StatusSeeOther)
 			return

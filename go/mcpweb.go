@@ -14,6 +14,7 @@ import (
 	"strings"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/taskfiles"
+	"zonewiki/internal/wiki"
 )
 
 // laterVersion: a request whose MCP-Protocol-Version header names a version
@@ -54,19 +55,19 @@ func (sv *server) tools() *tools { return &tools{wk: sv.wk} }
 // the user, read-only as a connection told to only read is). via: that
 // connection's name, for what it writes (CommitTrailers). The one place a
 // token becomes an asker.
-func (sv *server) mcpAuthorized(r *http.Request) (user Asker, via string, ok bool) {
+func (sv *server) mcpAuthorized(r *http.Request) (user wiki.Asker, via string, ok bool) {
 	auth := r.Header.Get("Authorization")
 	if !strings.HasPrefix(auth, "Bearer ") {
-		return Asker{}, "", false
+		return wiki.Asker{}, "", false
 	}
 	given := strings.TrimSpace(auth[len("Bearer "):])
 	s := sv.wk.Settings()
 	if s.Users == nil {
-		if TokenMatches(given, s.MCPToken) {
-			return Asker{}, "", true
+		if wiki.TokenMatches(given, s.MCPToken) {
+			return wiki.Asker{}, "", true
 		}
-		if TokenMatches(given, s.MCPReadToken) {
-			return Less{ReadOnly: true}.Asker(""), "", true
+		if wiki.TokenMatches(given, s.MCPReadToken) {
+			return wiki.Less{ReadOnly: true}.Asker(""), "", true
 		}
 		return sv.connectionUser(s, given)
 	}
@@ -74,11 +75,11 @@ func (sv *server) mcpAuthorized(r *http.Request) (user Asker, via string, ok boo
 		if u.Disabled {
 			continue
 		}
-		if TokenMatches(given, u.MCPToken) {
-			return AsUser(u.Name), "", true
+		if wiki.TokenMatches(given, u.MCPToken) {
+			return wiki.AsUser(u.Name), "", true
 		}
-		if TokenMatches(given, u.MCPReadToken) {
-			return Less{ReadOnly: true}.Asker(u.Name), "", true
+		if wiki.TokenMatches(given, u.MCPReadToken) {
+			return wiki.Less{ReadOnly: true}.Asker(u.Name), "", true
 		}
 	}
 	return sv.connectionUser(s, given)
@@ -88,14 +89,14 @@ func (sv *server) mcpAuthorized(r *http.Request) (user Asker, via string, ok boo
 // whose user may still have one: that user, with what the connection was
 // given less, and the name its client gave (ClientName: never "", which
 // is an MCP token's).
-func (sv *server) connectionUser(s *Settings, given string) (user Asker, via string, ok bool) {
+func (sv *server) connectionUser(s *wiki.Settings, given string) (user wiki.Asker, via string, ok bool) {
 	if !oauthOn(s) {
-		return Asker{}, "", false
+		return wiki.Asker{}, "", false
 	}
 	if g := sv.wk.GrantOf(given); g != nil && validGrantUser(s, g.User) {
-		return g.Asker(g.User), ClientName(g.Client), true
+		return g.Asker(g.User), wiki.ClientName(g.Client), true
 	}
-	return Asker{}, "", false
+	return wiki.Asker{}, "", false
 }
 
 // mcpOn: some token is set, so /mcp answers.
@@ -145,13 +146,13 @@ func (sv *server) mcpEndpoint(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "Unauthorized: wrong or missing bearer token"})
 		return
 	}
-	user, via := Asker{}, ""
+	user, via := wiki.Asker{}, ""
 	ok, wait := sv.wk.MCPThrottle.Try(sv.wk, sv.clientKey(r), "", func() (ok bool) { // a token names no account
 		user, via, ok = sv.mcpAuthorized(r)
 		return ok
 	})
 	if wait > 0 {
-		w.Header().Set("Retry-After", Itoa(int(wait.Seconds())+1))
+		w.Header().Set("Retry-After", wiki.Itoa(int(wait.Seconds())+1))
 		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": waitMessage(wait)})
 		return
 	}
@@ -175,10 +176,10 @@ func (sv *server) mcpEndpoint(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, rpcError(nil, -32700, "Parse error"))
 		return
 	}
-	call := func(name string, args JSONObj) ([]toolContent, error) { return sv.callMCPTool(r, name, args) }
+	call := func(name string, args wiki.JSONObj) ([]toolContent, error) { return sv.callMCPTool(r, name, args) }
 	if batch, ok := jsonobj.As[[]json.RawMessage](body); ok { // a batch (protocol 2025-03-26)
 		if len(batch) > mcpBatchMost {
-			writeJSON(w, http.StatusBadRequest, rpcError(nil, -32600, "Invalid Request: a batch holds at most "+Itoa(mcpBatchMost)+" messages"))
+			writeJSON(w, http.StatusBadRequest, rpcError(nil, -32600, "Invalid Request: a batch holds at most "+wiki.Itoa(mcpBatchMost)+" messages"))
 			return
 		}
 		replies := []*rpcResponse{}
@@ -218,7 +219,7 @@ func (sv *server) mcpEndpoint(w http.ResponseWriter, r *http.Request) {
 // callMCPTool runs a tool for the request r, as its token's user: links in
 // its answer use base-url (the settings file), else the address the client reached Zonewiki at,
 // https behind a proxy that says so (siteURL, as every other address Zonewiki hands out).
-func (sv *server) callMCPTool(r *http.Request, name string, args JSONObj) ([]toolContent, error) {
+func (sv *server) callMCPTool(r *http.Request, name string, args wiki.JSONObj) ([]toolContent, error) {
 	base := siteURL(sv.wk.Settings().BaseURL, r, "")
 	tool, ok := mcpToolTable[name]
 	if !ok {
@@ -253,7 +254,7 @@ func (sv *server) callMCPTool(r *http.Request, name string, args JSONObj) ([]too
 	// What an operation refused (a bad date, a page that isn't there, a
 	// viewer's change to something shared), from wherever in the tool, is
 	// the tool's error, which the model can correct.
-	if rf, ok := RefusalOf(err); ok {
+	if rf, ok := wiki.RefusalOf(err); ok {
 		err = toolErr(rf.Text())
 	} else if errors.Is(err, taskfiles.ErrCorrupt) {
 		err = toolErr("The tasks' storage can't be read right now; try again")

@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"zonewiki/internal/wiki"
 )
 
 // The package's files are in layers, each file in one, and a declaration
@@ -73,82 +74,6 @@ import (
 // layerFiles: the layers from the bottom, each with its files. Every file of
 // the package but its tests is in one, also those of another system.
 var layerFiles = []layerOfFiles{
-	{"wiki", []string{
-		"access.go",
-		"changes.go",
-		"clock.go",
-		"config.go",
-		"configfile.go",
-		"ctime_linux.go",
-		"ctime_other.go",
-		"digest.go",
-		"filelock_other.go",
-		"filelock_unix.go",
-		"files.go",
-		"gettingstarted.go",
-		"gitstore.go",
-		"grants.go",
-		"groups.go",
-		"guides.go",
-		"imports.go",
-		"jsonalias.go",
-		"lastchange.go",
-		"links.go",
-		"listfollow.go",
-		"log.go",
-		"mail.go",
-		"manual.go",
-		"membership.go",
-		"mentions.go",
-		"merge.go",
-		"messages.go",
-		"messages_lists.go",
-		"messages_notes.go",
-		"messages_pages.go",
-		"messages_people.go",
-		"messages_tasks.go",
-		"notify.go",
-		"ownfolder_other.go",
-		"ownfolder_unix.go",
-		"pageops.go",
-		"pages.go",
-		"place.go",
-		"placefolders.go",
-		"placewords.go",
-		"private.go",
-		"quicknotes.go",
-		"refusal.go",
-		"retrieval.go",
-		"searchdocs.go",
-		"searchindex.go",
-		"searchrank.go",
-		"secret.go",
-		"semantic.go",
-		"settingsedit.go",
-		"signup.go",
-		"spool.go",
-		"startup.go",
-		"storage.go",
-		"taskaddress.go",
-		"taskalias.go",
-		"taskby.go",
-		"tasklists.go",
-		"tasklogic.go",
-		"tasks.go",
-		"taskseen.go",
-		"tasksetup.go",
-		"tasksyntax.go",
-		"tell.go",
-		"throttle.go",
-		"uploads.go",
-		"uploadtickets.go",
-		"usage.go",
-		"users.go",
-		"watch.go",
-		"wiki.go",
-		"wikiformat.go",
-		"words.go",
-	}},
 	{"mcp", []string{
 		"mcp.go",
 		"mcpargs.go",
@@ -367,7 +292,7 @@ func TestEveryFileHasALayer(t *testing.T) {
 			}
 		}
 	}
-	for _, name := range SortedKeys(there) {
+	for _, name := range wiki.SortedKeys(there) {
 		if seen[name] == "" {
 			t.Errorf("%s has no layer: put it in layerFiles (layers_guard_test.go), in the layer of what it holds. "+
 				"Its declarations name only what is declared in its layer and those below it, and below the web layer nothing of net/http; "+
@@ -390,7 +315,7 @@ func TestTheTypesAgreeWithTheLayers(t *testing.T) {
 	s, _ := readTypedSource(t)
 	layer := fileLayers()
 	count := map[string]int{}
-	for _, name := range SortedKeys(packageFiles(s)) {
+	for _, name := range wiki.SortedKeys(packageFiles(s)) {
 		mine, ok := layer[name]
 		if !ok {
 			continue // a test's file, or one TestEveryFileHasALayer reports
@@ -440,7 +365,7 @@ func TestTheTypesAgreeWithTheLayers(t *testing.T) {
 				name, at.Line, fn.Name.Name, typ, from, its.name, mine.name, how)
 		}
 	}
-	for _, typ := range []string{"Wiki", "tools", "server"} {
+	for _, typ := range []string{"tools", "server"} {
 		if count[typ] == 0 {
 			t.Fatalf("no method of %s found: the guard would pass whatever the source says", typ)
 		}
@@ -464,7 +389,7 @@ func TestNoLayerNamesOneAbove(t *testing.T) {
 		found[r.file] = c
 	}
 	layer := fileLayers()
-	for _, name := range SortedKeys(found) {
+	for _, name := range wiki.SortedKeys(found) {
 		has, at := found[name], layer[name]
 		if has.up > 0 {
 			t.Errorf("%s (%s layer): %s to a layer above:\n%s\n"+

@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"zonewiki/internal/wiki"
 )
 
 // The texts an operation refuses with are a catalog (messages.go): an
@@ -33,6 +34,10 @@ import (
 // RefuseAs themselves hand their key and values on to with that way, and
 // are held to the catalog at their own calls instead.
 
+// catalogFiles: the catalog's files, the wiki's messages*.go; catalogTypes:
+// the one of them that declares the types message and said.
+const catalogFiles, catalogTypes = "internal/wiki/messages*.go", "internal/wiki/messages.go"
+
 // wholeTexts: the keys whose text is "%s" alone, a text from outside the
 // program passed on whole, and why it can't be the catalog's. Any other
 // text says something of its own around its values.
@@ -51,13 +56,13 @@ var wholeTexts = map[string]string{
 // messages.go.
 func TestMessagesAreTheCatalogs(t *testing.T) {
 	s, _ := readTypedSource(t)
-	tn, ok := s.pkg.Scope().Lookup("message").(*types.TypeName)
-	sn, okSaid := s.pkg.Scope().Lookup("said").(*types.TypeName)
+	tn, ok := s.lookup("message").(*types.TypeName)
+	sn, okSaid := s.lookup("said").(*types.TypeName)
 	if !ok || !okSaid || s.function("Refuse") == nil || s.function("RefuseAs") == nil {
 		t.Fatal("the type message or said, refuse or RefuseAs isn't there: the guard would pass whatever the source says")
 	}
 	msg := tn.Type()
-	with, _, _ := types.LookupFieldOrMethod(msg, false, s.pkg, "With")
+	with, _, _ := types.LookupFieldOrMethod(msg, false, tn.Pkg(), "With")
 	if with == nil {
 		t.Fatal("message has no method With: the guard would pass whatever the source says")
 	}
@@ -84,7 +89,7 @@ func TestMessagesAreTheCatalogs(t *testing.T) {
 		text := constant.StringVal(key.(*types.Const).Val())
 		byText[text] = append(byText[text], key.Name())
 	}
-	for _, text := range SortedKeys(byText) {
+	for _, text := range wiki.SortedKeys(byText) {
 		if names := byText[text]; len(names) > 1 {
 			sort.Strings(names)
 			t.Errorf("%s have the same text, %q: one text is one key. Refuse with one of them everywhere "+
@@ -109,8 +114,8 @@ func TestMessagesAreTheCatalogs(t *testing.T) {
 			t.Errorf("%s: %s is used nowhere: take it out.", s.fset.Position(key.Pos()), key.Name())
 		}
 	}
-	for _, name := range SortedKeys(wholeTexts) {
-		if c, ok := s.pkg.Scope().Lookup(name).(*types.Const); !ok || !keys[c] || constant.StringVal(c.Val()) != "%s" {
+	for _, name := range wiki.SortedKeys(wholeTexts) {
+		if c, ok := s.lookup(name).(*types.Const); !ok || !keys[c] || constant.StringVal(c.Val()) != "%s" {
 			t.Errorf("%s is listed in wholeTexts, and is no key of the catalog whose text is \"%%s\": take it out of the list.", name)
 		}
 	}
@@ -122,7 +127,7 @@ func TestMessagesAreTheCatalogs(t *testing.T) {
 				// and are held to the catalog at their own calls.
 				return x.Recv != nil || x.Name.Name != "Refuse" && x.Name.Name != "RefuseAs"
 			case *ast.CompositeLit:
-				if typ := s.info.Types[x].Type; typ != nil && types.Identical(typ, sn.Type()) && name != "messages.go" {
+				if typ := s.info.Types[x].Type; typ != nil && types.Identical(typ, sn.Type()) && name != catalogTypes {
 					t.Errorf("%s: a said written as a composite literal: make it with with, msgNoPage.With(slug), "+
 						"so that its key and values are held to the catalog.", s.fset.Position(x.Pos()))
 				}
@@ -159,7 +164,7 @@ func saysText(s *source, with types.Object, call *ast.CallExpr) (key ast.Expr, v
 // methods. The constants
 // of the catalog are added to keys.
 func catalogDecl(s *source, msg types.Type, name string, d ast.Decl, keys map[types.Object]bool) string {
-	if ok, _ := path.Match("messages*.go", name); !ok {
+	if ok, _ := path.Match(catalogFiles, name); !ok {
 		return ""
 	}
 	switch x := d.(type) {
@@ -170,7 +175,7 @@ func catalogDecl(s *source, msg types.Type, name string, d ast.Decl, keys map[ty
 		for _, spec := range x.Specs {
 			switch sp := spec.(type) {
 			case *ast.TypeSpec:
-				if name != "messages.go" || sp.Name.Name != "message" && sp.Name.Name != "said" {
+				if name != catalogTypes || sp.Name.Name != "message" && sp.Name.Name != "said" {
 					return name + " declares the type " + sp.Name.Name + ": a messages file holds message constants alone " +
 						"(messages.go also the types message and said and their methods)."
 				}
@@ -189,7 +194,7 @@ func catalogDecl(s *source, msg types.Type, name string, d ast.Decl, keys map[ty
 		if x.Recv != nil {
 			r = receiver(x.Recv.List[0].Type)
 		}
-		if name != "messages.go" || r != "message" && r != "said" {
+		if name != catalogTypes || r != "message" && r != "said" {
 			return name + " declares the function " + x.Name.Name + ": a messages file holds message constants alone " +
 				"(messages.go also the types message and said and their methods)."
 		}
@@ -204,7 +209,7 @@ func textWith(s *source, keys map[types.Object]bool, call *ast.CallExpr, keyExpr
 	if call.Ellipsis.IsValid() {
 		return []string{"its values are handed over as a slice: hand each over by itself, so that they can be held to the text."}
 	}
-	id, _ := ast.Unparen(keyExpr).(*ast.Ident)
+	id, _ := s.bare(ast.Unparen(keyExpr)).(*ast.Ident)
 	var key *types.Const
 	if id != nil {
 		key, _ = s.info.Uses[id].(*types.Const)
@@ -271,15 +276,16 @@ func fits(verb byte, typ types.Type) bool {
 
 // calls: call calls one of the package's functions names.
 func (s *source) calls(call *ast.CallExpr, names ...string) bool {
-	return s.named(ast.Unparen(call.Fun), names...)
+	return s.named(s.bare(ast.Unparen(call.Fun)), names...)
 }
 
-// packageFiles: the source's files of the package itself, not of
-// go/internal/, by their names.
+// packageFiles: the source's files of package main and of the wiki
+// (go/internal/wiki), the code the guards hold, each by its path from go/
+// (main.go, internal/wiki/pages.go); not those of the rest of go/internal/.
 func packageFiles(s *source) map[string]*ast.File {
 	files := map[string]*ast.File{}
 	for name, f := range s.files {
-		if !strings.Contains(name, "/") {
+		if dir := path.Dir(name); dir == "." || dir == "internal/wiki" {
 			files[name] = f
 		}
 	}

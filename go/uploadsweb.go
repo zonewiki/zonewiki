@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"zonewiki/internal/wiki"
 )
 
 // Uploads are shown inline only when the browser treats them as passive
@@ -22,13 +23,13 @@ const svgCSP = "sandbox; default-src 'none'; img-src data:; style-src 'unsafe-in
 
 // serveUpload: a shared upload, a file straight in _assets/.
 func (sv *server) serveUpload(w http.ResponseWriter, r *http.Request) {
-	sv.serveUploadFile(w, r, Everyone(), r.PathValue("path"))
+	sv.serveUploadFile(w, r, wiki.Everyone(), r.PathValue("path"))
 }
 
 // servePrivateUpload: a user's private upload, to that user only (404 for
 // anyone else, as for a file that isn't there).
 func (sv *server) servePrivateUpload(w http.ResponseWriter, r *http.Request) {
-	p, ok := sv.wk.PlaceAt(UserFolder(r.PathValue("user")))
+	p, ok := sv.wk.PlaceAt(wiki.UserFolder(r.PathValue("user")))
 	if !ok || !p.Sees(sv.wk, userOf(r)) {
 		http.NotFound(w, r)
 		return
@@ -39,7 +40,7 @@ func (sv *server) servePrivateUpload(w http.ResponseWriter, r *http.Request) {
 // serveGroupUpload: a group's upload, to its members only (404 for anyone
 // else, as for a file that isn't there, and for a group that isn't).
 func (sv *server) serveGroupUpload(w http.ResponseWriter, r *http.Request) {
-	p, ok := sv.wk.PlaceAt(GroupFolder(r.PathValue("group")))
+	p, ok := sv.wk.PlaceAt(wiki.GroupFolder(r.PathValue("group")))
 	if !ok || !p.Sees(sv.wk, userOf(r)) {
 		http.NotFound(w, r)
 		return
@@ -50,7 +51,7 @@ func (sv *server) serveGroupUpload(w http.ResponseWriter, r *http.Request) {
 // serveTaskUpload: a task's file, to who sees the task (404 for anyone
 // else, as for a file that isn't there).
 func (sv *server) serveTaskUpload(w http.ResponseWriter, r *http.Request) {
-	p := PlaceOfTask(r.PathValue("task"))
+	p := wiki.PlaceOfTask(r.PathValue("task"))
 	if !p.Sees(sv.wk, userOf(r)) {
 		http.NotFound(w, r)
 		return
@@ -77,13 +78,13 @@ var inlineTypes = func() map[string]bool {
 
 // serveUploadFile: filename in the uploads of p (UploadPath: no other
 // file, 404 for a name that is none there), inline only as one of inlineTypes.
-func (sv *server) serveUploadFile(w http.ResponseWriter, r *http.Request, p Place, filename string) {
+func (sv *server) serveUploadFile(w http.ResponseWriter, r *http.Request, p wiki.Place, filename string) {
 	path, ok := sv.wk.UploadPath(p, filename)
 	if !ok {
 		http.NotFound(w, r)
 		return
 	}
-	mimeType := MediaType(filename)
+	mimeType := wiki.MediaType(filename)
 	inline := inlineTypes[mimeType]
 	disposition := ""
 	if inline {
@@ -121,9 +122,9 @@ func (sv *server) apiUpload(w http.ResponseWriter, r *http.Request) {
 	}
 	defer f.Close()
 	fileType := header.Header.Get("Content-Type")
-	originalName := BaseName(header.Filename)
+	originalName := wiki.BaseName(header.Filename)
 	if originalName == "" {
-		originalName = "upload" + UploadExt(fileType)
+		originalName = "upload" + wiki.UploadExt(fileType)
 	}
 	page, task, requested, unique := r.FormValue("page"), r.FormValue("task"), strings.TrimSpace(r.FormValue("filename")), r.FormValue("unique") == "1"
 	// With an upload ticket, what is uploaded and where is the ticket's:
@@ -151,9 +152,9 @@ func (sv *server) apiUpload(w http.ResponseWriter, r *http.Request) {
 	}
 	// unique=1: a random file name (clipboard screenshots).
 	if unique {
-		ext := strings.ToLower(Suffix(originalName))
+		ext := strings.ToLower(wiki.Suffix(originalName))
 		if ext == "" {
-			ext = UploadExt(fileType)
+			ext = wiki.UploadExt(fileType)
 		}
 		raw := make([]byte, 16)
 		_, _ = rand.Read(raw)
@@ -161,15 +162,15 @@ func (sv *server) apiUpload(w http.ResponseWriter, r *http.Request) {
 		if !sv.saveUpload(w, r, f, owner, filename) {
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]string{"url": UploadURL(owner, filename)})
+		writeJSON(w, http.StatusOK, map[string]string{"url": wiki.UploadURL(owner, filename)})
 		return
 	}
 	// The client may ask for a name (after the conflict dialog).
 	filename := originalName
 	if requested != "" {
-		filename = BaseName(requested)
+		filename = wiki.BaseName(requested)
 	}
-	if filename = UploadName(filename); filename == "" {
+	if filename = wiki.UploadName(filename); filename == "" {
 		http.Error(w, "Bad Request", http.StatusBadRequest) // "..", ".git" and friends: not an asset name
 		return
 	}
@@ -190,7 +191,7 @@ func (sv *server) apiUpload(w http.ResponseWriter, r *http.Request) {
 	if !sv.saveUpload(w, r, f, owner, filename) {
 		return
 	}
-	answer := map[string]string{"url": UploadURL(owner, filename)}
+	answer := map[string]string{"url": wiki.UploadURL(owner, filename)}
 	if ticketed {
 		// The assistant links it next: the markdown, as upload_file answers.
 		answer["markdown"] = uploadMarkdown(owner, filename)
@@ -201,18 +202,18 @@ func (sv *server) apiUpload(w http.ResponseWriter, r *http.Request) {
 // saveUpload: StoreUpload for the route, which answers what went wrong.
 // An assistant's upload with its token is marked as an assistant's, as
 // upload_file's is (mcpMark).
-func (sv *server) saveUpload(w http.ResponseWriter, r *http.Request, src io.ReadSeeker, owner Place, filename string) bool {
+func (sv *server) saveUpload(w http.ResponseWriter, r *http.Request, src io.ReadSeeker, owner wiki.Place, filename string) bool {
 	via := ""
 	if byToken(r) {
-		via = " " + AssistantMark + CommitTrailers(viaOf(r), "")
+		via = " " + wiki.AssistantMark + wiki.CommitTrailers(viaOf(r), "")
 	}
 	err := sv.wk.StoreUpload(userOf(r), owner, filename, src, via)
-	if pe, ok := RefusalOf(err); ok {
+	if pe, ok := wiki.RefusalOf(err); ok {
 		http.Error(w, pe.Text(), refusalStatus(pe.Kind))
 		return false
 	}
 	if err != nil {
-		Logf("saving upload %s: %v", filename, err)
+		wiki.Logf("saving upload %s: %v", filename, err)
 		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 		return false
 	}

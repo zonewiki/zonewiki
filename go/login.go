@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 	"unicode"
+	"zonewiki/internal/wiki"
 )
 
 // isLocalPath: url is a same-origin path, where a redirect to it may go
@@ -30,7 +31,7 @@ func (sv *server) login(w http.ResponseWriter, r *http.Request) {
 	if r.Method == "POST" {
 		// Refused unchecked while the client must wait, even the right
 		// password: guessing doesn't go on in the meantime.
-		var named *User // the user the form names, whose password it has
+		var named *wiki.User // the user the form names, whose password it has
 		ok, wait := sv.wk.LoginThrottle.Try(sv.wk, sv.clientKey(r), sv.loginAccount(r), func() bool {
 			var right bool
 			named, right = sv.checkLogin(r)
@@ -87,10 +88,10 @@ type loginView struct {
 // checkLogin: the user the login form names (nil without users, or for
 // a name that is none) and whether its password is right, theirs or the
 // wiki's (without users): one check whoever is named, disabled or not.
-func (sv *server) checkLogin(r *http.Request) (named *User, right bool) {
+func (sv *server) checkLogin(r *http.Request) (named *wiki.User, right bool) {
 	s := sv.wk.Settings()
 	if s.Users == nil {
-		return nil, CheckPassword(r.PostFormValue("password"), s.PasswordHash)
+		return nil, wiki.CheckPassword(r.PostFormValue("password"), s.PasswordHash)
 	}
 	return sv.wk.Authenticate(r.PostFormValue("username"), r.PostFormValue("password"))
 }
@@ -103,7 +104,7 @@ func (sv *server) loginAccount(r *http.Request) string {
 		return ""
 	}
 	name := strings.ToLower(strings.TrimSpace(r.PostFormValue("username")))
-	if len(name) > 64 || !UserNameRE.MatchString(name) {
+	if len(name) > 64 || !wiki.UserNameRE.MatchString(name) {
 		return "?"
 	}
 	return name

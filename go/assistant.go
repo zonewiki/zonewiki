@@ -21,6 +21,7 @@ import (
 	"slices"
 	"time"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/wiki"
 )
 
 func (sv *server) assistantRoutes(mux *http.ServeMux) {
@@ -54,19 +55,19 @@ type assistantView struct {
 type grantRow struct {
 	ID, Client, Redirect, Made, Used string
 	ReadOnly                         bool
-	Sees                             string // what it sees, when that is less than its user does ("": all of it; Less.Sees)
-	had                              Less   // what it was given less than its user has
-	Reach                            reach  // Change…'s choices (assistantData)
-	Open                             bool   // Change… comes back open: a change was refused (Error)
-	Error                            string // why
-	Changes                          string // what it changed, on Changes (assistantData); "" without git
+	Sees                             string    // what it sees, when that is less than its user does ("": all of it; Less.Sees)
+	had                              wiki.Less // what it was given less than its user has
+	Reach                            reach     // Change…'s choices (assistantData)
+	Open                             bool      // Change… comes back open: a change was refused (Error)
+	Error                            string    // why
+	Changes                          string    // what it changed, on Changes (assistantData); "" without git
 }
 
 // grantsOf: user's connections, for the page, newest first.
 func (sv *server) grantsOf(user string) []grantRow {
 	grants, err := sv.wk.ReadGrants()
 	if err != nil {
-		Logf("%v", err)
+		wiki.Logf("%v", err)
 	}
 	var rows []grantRow
 	for _, g := range slices.Backward(grants) {
@@ -101,13 +102,13 @@ func siteURL(base string, r *http.Request, path string) string {
 // tokenOwner: whose token the request's is about, as the latest settings
 // have them: the user signed in, or with no users the wiki ("", s's own
 // token). ok false: the user is no longer there.
-func (sv *server) tokenOwner(r *http.Request) (s *Settings, name, kept string, ok bool) {
+func (sv *server) tokenOwner(r *http.Request) (s *wiki.Settings, name, kept string, ok bool) {
 	s, name, kept, _, ok = sv.tokensOwner(r)
 	return s, name, kept, ok
 }
 
 // tokensOwner: tokenOwner, with the owner's token that only reads too.
-func (sv *server) tokensOwner(r *http.Request) (s *Settings, name, kept, keptRead string, ok bool) {
+func (sv *server) tokensOwner(r *http.Request) (s *wiki.Settings, name, kept, keptRead string, ok bool) {
 	s = sv.wk.LatestSettings()
 	if s.Users == nil {
 		return s, "", s.MCPToken, s.MCPReadToken, true
@@ -133,11 +134,11 @@ func (sv *server) assistantData(r *http.Request) *assistantView {
 		c.Reach, _ = sv.chooseReach(s, userOf(r), c.had, nil)
 		c.Reach.Change = true
 		if sv.wk.Cfg.GitEnabled {
-			c.Changes = changesURL(ChangesOf{By: name, Via: ClientName(c.Client)}, 0)
+			c.Changes = changesURL(wiki.ChangesOf{By: name, Via: wiki.ClientName(c.Client)}, 0)
 		}
 	}
 	if sv.wk.Cfg.GitEnabled {
-		v.Changes = changesURL(ChangesOf{By: name, Assistant: true}, 0)
+		v.Changes = changesURL(wiki.ChangesOf{By: name, Assistant: true}, 0)
 	}
 	return v
 }
@@ -175,7 +176,7 @@ func (sv *server) assistantPage(w http.ResponseWriter, r *http.Request) {
 // else got hold of mustn't be enough. A wrong one counts against the
 // client like a wrong login, so these pages guess a password no faster
 // than the login page does; wait > 0: it must wait first (right false).
-func (sv *server) passwordAgain(r *http.Request, s *Settings, name string) (right bool, wait time.Duration) {
+func (sv *server) passwordAgain(r *http.Request, s *wiki.Settings, name string) (right bool, wait time.Duration) {
 	hash := s.PasswordHash
 	if s.Users != nil {
 		hash = ""
@@ -184,7 +185,7 @@ func (sv *server) passwordAgain(r *http.Request, s *Settings, name string) (righ
 		}
 	}
 	return sv.wk.LoginThrottle.Try(sv.wk, sv.clientKey(r), name, func() bool {
-		return CheckPassword(r.PostFormValue("password"), hash)
+		return wiki.CheckPassword(r.PostFormValue("password"), hash)
 	})
 }
 
@@ -196,7 +197,7 @@ func sharedTokenMsg(name string) string {
 
 // refusedShared answers a change to a shared account's token (403, the
 // page saying why), before any password is looked at; false: not shared.
-func (sv *server) refusedShared(w http.ResponseWriter, r *http.Request, s *Settings, name string) bool {
+func (sv *server) refusedShared(w http.ResponseWriter, r *http.Request, s *wiki.Settings, name string) bool {
 	if !s.SharedAccount(name) {
 		return false
 	}
@@ -210,13 +211,13 @@ func (sv *server) refusedShared(w http.ResponseWriter, r *http.Request, s *Setti
 // file: the one that reads and changes, or (read) the one that only reads.
 func (sv *server) setToken(r *http.Request, name, hash string, read bool) error {
 	return sv.wk.ChangeSettings(userOf(r).Name, func(f *settingsfile.File) error {
-		if name != "" && f.User(name) != nil && Truthy(f.User(name).Values["shared"].Value) {
+		if name != "" && f.User(name) != nil && wiki.Truthy(f.User(name).Values["shared"].Value) {
 			return errors.New(sharedTokenMsg(name)) // made shared meanwhile
 		}
 		if hash == "" {
-			f.Unset(name, TokenKey(read))
+			f.Unset(name, wiki.TokenKey(read))
 		} else {
-			f.Set(name, TokenKey(read), hash)
+			f.Set(name, wiki.TokenKey(read), hash)
 		}
 		return nil
 	})
@@ -248,8 +249,8 @@ func (sv *server) assistantTokenRoute(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	token := NewToken()
-	if err := sv.setToken(r, name, HashToken(token), readKind(r)); err != nil {
+	token := wiki.NewToken()
+	if err := sv.setToken(r, name, wiki.HashToken(token), readKind(r)); err != nil {
 		v := sv.assistantData(r)
 		v.Error = err.Error()
 		sv.showAssistant(w, r, http.StatusConflict, v)
@@ -294,7 +295,7 @@ func (sv *server) assistantDisconnectRoute(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	id := r.PathValue("id")
-	n, err := sv.wk.RevokeGrants(func(g Grant) bool { return g.ID == id && g.User == name })
+	n, err := sv.wk.RevokeGrants(func(g wiki.Grant) bool { return g.ID == id && g.User == name })
 	if err != nil {
 		serverError(w, r, err)
 		return
@@ -360,7 +361,7 @@ func (sv *server) assistantChangeRoute(w http.ResponseWriter, r *http.Request) {
 	}
 	found, err := sv.wk.ReachGrant(name, id, g.Less, to)
 	switch {
-	case errors.Is(err, ErrGrantChanged):
+	case errors.Is(err, wiki.ErrGrantChanged):
 		refuse(http.StatusConflict, err.Error(), false)
 		return
 	case err != nil:

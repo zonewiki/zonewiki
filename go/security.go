@@ -18,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"zonewiki/internal/wiki"
 )
 
 // DNS rebinding: a page on evil.example whose name later resolves to
@@ -33,7 +34,7 @@ var allowedHosts = map[string]bool{"localhost": true, "127.0.0.1": true, "[::1]"
 
 func (sv *server) hostAllowed(host string) bool {
 	hosts := sv.wk.Settings().Hosts
-	name := HostName(host)
+	name := wiki.HostName(host)
 	if allowedHosts[name] || hosts[name] {
 		return true
 	}
@@ -48,11 +49,11 @@ func (sv *server) hostAllowed(host string) bool {
 // and the log is told, once a name (the first hostsLogMax): the name to
 // put in the hosts setting if it is one of the wiki's.
 func (sv *server) hostRefused(w http.ResponseWriter, host string) {
-	name := HostName(host)
+	name := wiki.HostName(host)
 	sv.wk.RefusedHosts.Lock()
 	if !sv.wk.RefusedHosts.Seen[name] && len(sv.wk.RefusedHosts.Seen) < hostsLogMax {
 		sv.wk.RefusedHosts.Seen[name] = true
-		Logf("refused a request for host %q: if Zonewiki is reached by that name, add it to hosts in .zone/config (zonewiki config set hosts %s, with the names it has, comma-separated)", name, name)
+		wiki.Logf("refused a request for host %q: if Zonewiki is reached by that name, add it to hosts in .zone/config (zonewiki config set hosts %s, with the names it has, comma-separated)", name, name)
 	}
 	sv.wk.RefusedHosts.Unlock()
 	http.Error(w, "Bad Request: Zonewiki isn't reached by the name "+strconv.Quote(name)+
@@ -128,7 +129,7 @@ func isPing(r *http.Request) bool {
 // show in an <iframe> (a PDF): it marks itself framable by Zonewiki
 // (frameableBySelf). A response with its own policy (an SVG upload's)
 // keeps it and gets only frame-ancestors added.
-func pageCSP(s *Settings) string {
+func pageCSP(s *wiki.Settings) string {
 	external := ""
 	if len(s.External) > 0 {
 		external = " " + strings.Join(s.External, " ")
@@ -275,8 +276,8 @@ func (sv *server) setSessionHash(w http.ResponseWriter, r *http.Request, user, h
 	if hash != "" {
 		stamp = sv.stampOf(hash)
 	}
-	sv.writeSession(w, r, session{User: user, Pw: stamp, ID: NewToken()[:16]})
-	sv.wk.CountUsage(func(d *UsageDay) { d.Logins++ })
+	sv.writeSession(w, r, session{User: user, Pw: stamp, ID: wiki.NewToken()[:16]})
+	sv.wk.CountUsage(func(d *wiki.UsageDay) { d.Logins++ })
 }
 
 // renewSession: the request's session with a new date, still the same one.
@@ -309,7 +310,7 @@ func withUser(r *http.Request, name string) *http.Request {
 	if name == "" {
 		return r
 	}
-	return withAsker(r, AsUser(name), "")
+	return withAsker(r, wiki.AsUser(name), "")
 }
 
 // viaKey: the name of the connection a request came through, as its client
@@ -318,7 +319,7 @@ func withUser(r *http.Request, name string) *http.Request {
 type viaKey struct{}
 
 // withAsker: r as asked by user, through the connection called via.
-func withAsker(r *http.Request, user Asker, via string) *http.Request {
+func withAsker(r *http.Request, user wiki.Asker, via string) *http.Request {
 	ctx := context.WithValue(r.Context(), askerKey{}, user)
 	if via != "" {
 		ctx = context.WithValue(ctx, viaKey{}, via)
@@ -327,11 +328,11 @@ func withAsker(r *http.Request, user Asker, via string) *http.Request {
 }
 
 // userOf: who asks with the request r (r nil: Zonewiki itself).
-func userOf(r *http.Request) Asker {
+func userOf(r *http.Request) wiki.Asker {
 	if r == nil {
-		return Asker{}
+		return wiki.Asker{}
 	}
-	user, _ := r.Context().Value(askerKey{}).(Asker)
+	user, _ := r.Context().Value(askerKey{}).(wiki.Asker)
 	return user
 }
 
@@ -454,9 +455,9 @@ func (sv *server) untrustedForwarder(peer netip.Addr) {
 		return
 	}
 	sv.wk.Forwarders.Seen[peer] = true
-	Logf("requests from %s carry X-Forwarded-For, which Zonewiki ignores from it: if %s is your reverse proxy, "+
+	wiki.Logf("requests from %s carry X-Forwarded-For, which Zonewiki ignores from it: if %s is your reverse proxy, "+
 		"add it to trusted-proxies in %s (zonewiki config set trusted-proxies %s), so its clients are told apart "+
-		"when wrong passwords are throttled", peer, peer, ConfigName(), peer)
+		"when wrong passwords are throttled", peer, peer, wiki.ConfigName(), peer)
 }
 
 func waitMessage(d time.Duration) string {

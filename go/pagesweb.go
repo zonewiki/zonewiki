@@ -3,13 +3,16 @@
 // mode), on the checks pages.go and access.go make.
 package main
 
-import "net/http"
+import (
+	"net/http"
+	"zonewiki/internal/wiki"
+)
 
 // refusePage answers a request to open a page it may not: 404 for one the
 // user can't see, as for no page at all (it doesn't tell that the page
 // exists; another user's private folder is 404 throughout), "Hidden page"
 // for one sharing mode hides. False: go ahead.
-func (sv *server) refusePage(w http.ResponseWriter, r *http.Request, rq *Req, slug string) bool {
+func (sv *server) refusePage(w http.ResponseWriter, r *http.Request, rq *wiki.Req, slug string) bool {
 	if !sv.wk.CanSee(rq.User, slug) {
 		http.NotFound(w, r)
 		return true

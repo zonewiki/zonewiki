@@ -9,6 +9,7 @@ import (
 	"strings"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/wiki"
 )
 
 func (sv *server) historyRoutes(mux *http.ServeMux) {
@@ -44,7 +45,7 @@ func (sv *server) deletedPagesView(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Sharing mode: a deleted page's tags are gone with it; its folder still counts.
-	var pages []DeletedPage
+	var pages []wiki.DeletedPage
 	for _, p := range sv.wk.ListDeletedPages() {
 		if !sv.wk.HiddenPage(rq, p.Slug) {
 			pages = append(pages, p)
@@ -57,7 +58,7 @@ func (sv *server) deletedPagesView(w http.ResponseWriter, r *http.Request) {
 // deletedListView: the pages deleted in git history (history/deleted.html).
 type deletedListView struct {
 	view
-	Pages          []DeletedPage
+	Pages          []wiki.DeletedPage
 	BreadcrumbHTML template.HTML
 }
 
@@ -73,7 +74,7 @@ type historyListView struct {
 // historyRow: a version in the history, Href its revision (the page itself
 // for the current one).
 type historyRow struct {
-	E       GitEntry
+	E       wiki.GitEntry
 	Label   string
 	Current bool
 	Href    string
@@ -84,7 +85,7 @@ type revisionPageView struct {
 	view
 	Slug, Sha, RestoreSha, PageTitle, When string // RestoreSha: Sha's parent for a deletion
 	PageExists, Current                    bool
-	Entries                                []GitEntry
+	Entries                                []wiki.GitEntry
 	I                                      int  // Sha's place in Entries, 0 if HasI is false
 	HasI                                   bool // Sha is in the page's log
 	Back                                   int  // versions back from the page as it is
@@ -96,7 +97,7 @@ type diffPageView struct {
 	view
 	Slug, Sha, PageTitle, When, What string
 	PageExists                       bool
-	Entries                          []GitEntry
+	Entries                          []wiki.GitEntry
 	I                                int
 	HasI                             bool
 	// Saves, Since: with ?since=, how many saves the diff is of, and when
@@ -110,7 +111,7 @@ type diffPageView struct {
 // uncommittedListView: the files changed since their commit (history/uncommitted.html).
 type uncommittedListView struct {
 	view
-	Files          []UncommittedFile
+	Files          []wiki.UncommittedFile
 	BreadcrumbHTML template.HTML
 }
 
@@ -136,10 +137,10 @@ func (sv *server) historyView(w http.ResponseWriter, r *http.Request) {
 		badRequestPage(w)
 		return
 	}
-	pageExists := Exists(path)
+	pageExists := wiki.Exists(path)
 	title := mdtext.SlugDisplayName(slug)
 	if pageExists {
-		text, _ := ReadText(path)
+		text, _ := wiki.ReadText(path)
 		title = mdtext.PageTitle(text, slug)
 	}
 	entries := sv.wk.PageLog(rq.User, path)
@@ -154,11 +155,11 @@ func (sv *server) historyView(w http.ResponseWriter, r *http.Request) {
 		if current && i == 0 {
 			href = mdtext.PathURL("page", slug)
 		}
-		rows = append(rows, historyRow{E: e, Label: VersionLabel(e, entries), Current: current && i == 0, Href: href})
+		rows = append(rows, historyRow{E: e, Label: wiki.VersionLabel(e, entries), Current: current && i == 0, Href: href})
 	}
-	bc := sv.buildBreadcrumb(rq, "_deleted", "Deleted Pages", "", "", Crumb{title, ""})
+	bc := sv.buildBreadcrumb(rq, "_deleted", "Deleted Pages", "", "", wiki.Crumb{Label: title, Href: ""})
 	if pageExists {
-		bc = sv.buildBreadcrumb(rq, slug, title, "", "", Crumb{"History", ""})
+		bc = sv.buildBreadcrumb(rq, slug, title, "", "", wiki.Crumb{Label: "History", Href: ""})
 	}
 	sv.page(w, rq, http.StatusOK, "history/history.html", "History — "+title, shell{}, &historyListView{Slug: slug,
 		PageTitle: title, PageExists: pageExists, Rows: rows, Uncommitted: pageExists && !current,
@@ -167,7 +168,7 @@ func (sv *server) historyView(w http.ResponseWriter, r *http.Request) {
 
 // versionArg: the page and the version a /revision/ or /diff/ URL names,
 // and the page's file; answered (404, 400, the hidden page) when there are none.
-func (sv *server) versionArg(w http.ResponseWriter, r *http.Request, rq *Req) (slug, sha, path string, ok bool) {
+func (sv *server) versionArg(w http.ResponseWriter, r *http.Request, rq *wiki.Req) (slug, sha, path string, ok bool) {
 	slug, sha, ok = slugAndSha(r.PathValue("rest"))
 	switch {
 	case !ok:
@@ -176,7 +177,7 @@ func (sv *server) versionArg(w http.ResponseWriter, r *http.Request, rq *Req) (s
 	case !sv.wk.Cfg.GitEnabled:
 		http.NotFound(w, r)
 	default:
-		if path = sv.wk.SafePath(slug); !ShaRE.MatchString(sha) || path == "" {
+		if path = sv.wk.SafePath(slug); !wiki.ShaRE.MatchString(sha) || path == "" {
 			badRequestPage(w)
 			return "", "", "", false
 		}
@@ -192,7 +193,7 @@ func (sv *server) revisionView(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	entries := sv.wk.PageLog(rq.User, path)
-	i := VersionIndex(entries, sha)
+	i := wiki.VersionIndex(entries, sha)
 	content, found := sv.wk.GitShow(sha, sv.wk.VersionPath(path, entries, sha))
 	restoreSha := sha
 	if !found {
@@ -207,15 +208,15 @@ func (sv *server) revisionView(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	title := mdtext.PageTitle(content, slug)
-	pageExists := Exists(path)
+	pageExists := wiki.Exists(path)
 	current := sv.wk.IsCurrent(path, entries)
 	when := mdtext.RunePrefix(sha, 7)
 	if i >= 0 {
 		when = entries[i].Time
 	}
-	bc := sv.buildBreadcrumb(rq, "_deleted", "Deleted Pages", "", "", Crumb{title, ""})
+	bc := sv.buildBreadcrumb(rq, "_deleted", "Deleted Pages", "", "", wiki.Crumb{Label: title, Href: ""})
 	if pageExists {
-		bc = sv.buildBreadcrumb(rq, slug, title, "", "", Crumb{"History", mdtext.PathURL("history", slug)}, Crumb{when, ""})
+		bc = sv.buildBreadcrumb(rq, slug, title, "", "", wiki.Crumb{Label: "History", Href: mdtext.PathURL("history", slug)}, wiki.Crumb{Label: when, Href: ""})
 	}
 	// How many versions back (the newest is 0 while it is the page as it is now).
 	back := 0
@@ -238,14 +239,14 @@ func (sv *server) diffView(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	entries := sv.wk.PageLog(rq.User, path)
-	i := VersionIndex(entries, sha)
+	i := wiki.VersionIndex(entries, sha)
 	diff, found := sv.wk.VersionDiff(path, entries, sha)
 	// ?since=<sha>: everything from that version of the page to this one
 	// (Updates: what changed on a watched page since the user looked). A
 	// version that is none of the page's before this one: the one save.
 	saves, since := 0, ""
-	if base := r.URL.Query().Get("since"); base != "" && ShaRE.MatchString(base) && i >= 0 {
-		if j := VersionIndex(entries, base); j > i+1 {
+	if base := r.URL.Query().Get("since"); base != "" && wiki.ShaRE.MatchString(base) && i >= 0 {
+		if j := wiki.VersionIndex(entries, base); j > i+1 {
 			if d, ok := sv.wk.GitDiffRange(entries[j].Sha, entries[i].Sha, sv.wk.VersionPath(path, entries, base), sv.wk.VersionPath(path, entries, sha)); ok {
 				diff, found, saves, since = d, true, j-i, entries[j].Time
 			}
@@ -256,18 +257,18 @@ func (sv *server) diffView(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	title := mdtext.SlugDisplayName(slug)
-	pageExists := Exists(path)
+	pageExists := wiki.Exists(path)
 	// What the page's last change did is a look at the page as it is.
 	if sv.wk.LastCommitIs(slug, sha) {
 		sv.wk.LookedAt(rq, slug)
 	}
 	when, what := mdtext.RunePrefix(sha, 7), ""
 	if i >= 0 {
-		when, what = entries[i].Time, VersionLabel(entries[i], entries)
+		when, what = entries[i].Time, wiki.VersionLabel(entries[i], entries)
 	}
-	bc := sv.buildBreadcrumb(rq, "_deleted", "Deleted Pages", "", "", Crumb{title, mdtext.PathURL("history", slug)}, Crumb{"Changes", ""})
+	bc := sv.buildBreadcrumb(rq, "_deleted", "Deleted Pages", "", "", wiki.Crumb{Label: title, Href: mdtext.PathURL("history", slug)}, wiki.Crumb{Label: "Changes", Href: ""})
 	if pageExists {
-		bc = sv.buildBreadcrumb(rq, slug, title, "", "", Crumb{"History", mdtext.PathURL("history", slug)}, Crumb{"Changes", ""})
+		bc = sv.buildBreadcrumb(rq, slug, title, "", "", wiki.Crumb{Label: "History", Href: mdtext.PathURL("history", slug)}, wiki.Crumb{Label: "Changes", Href: ""})
 	}
 	sv.page(w, rq, http.StatusOK, "history/diff.html", "Changes "+when+" — "+title, shell{}, &diffPageView{Slug: slug, Sha: sha,
 		PageTitle: title, PageExists: pageExists, Entries: entries, I: max(i, 0), HasI: i >= 0,
@@ -280,13 +281,13 @@ func (sv *server) restoreRevision(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if !ShaRE.MatchString(sha) || sv.wk.SafePath(slug) == "" {
+	if !wiki.ShaRE.MatchString(sha) || sv.wk.SafePath(slug) == "" {
 		badRequestPage(w)
 		return
 	}
 	// A page that already reads as the version: nothing to do but show it.
 	if _, _, err := sv.wk.RestorePageOp(userOf(r), slug, sha, ""); err != nil {
-		if pe, ok := RefusalOf(err); !ok || pe.Kind != RefusedUnchanged {
+		if pe, ok := wiki.RefusalOf(err); !ok || pe.Kind != wiki.RefusedUnchanged {
 			pageFailed(w, r, err)
 			return
 		}
@@ -315,12 +316,12 @@ func (sv *server) diffUncommitted(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	path := sv.wk.SafePath(slug)
-	if path == "" || !Exists(path) {
+	if path == "" || !wiki.Exists(path) {
 		http.NotFound(w, r)
 		return
 	}
 	rel, _ := sv.wk.WikiRel(path)
-	var diff GitResult
+	var diff wiki.GitResult
 	if strings.HasPrefix(sv.wk.RunGit("status", "--porcelain", "--", rel).Stdout, "??") {
 		diff = sv.wk.RunGit("diff", "--no-index", "--", "/dev/null", rel)
 	} else {
@@ -330,12 +331,12 @@ func (sv *server) diffUncommitted(w http.ResponseWriter, r *http.Request) {
 	if text == "" {
 		text = "(no changes)"
 	}
-	content, _ := ReadText(path)
+	content, _ := wiki.ReadText(path)
 	title := mdtext.PageTitle(content, slug)
 	sv.page(w, rq, http.StatusOK, "history/diff_uncommitted.html", "Diff — "+title, shell{}, &uncommittedDiffView{PageTitle: title,
 		Filepath: rel, DiffLines: diffLines(text),
 		BreadcrumbHTML: sv.buildBreadcrumb(rq, "uncommitted", "Uncommitted Changes", "", "",
-			Crumb{title, "/uncommitted"}, Crumb{"Diff", ""})})
+			wiki.Crumb{Label: title, Href: "/uncommitted"}, wiki.Crumb{Label: "Diff", Href: ""})})
 }
 
 func (sv *server) apiUncommitted(w http.ResponseWriter, r *http.Request) {
@@ -353,8 +354,8 @@ func (sv *server) apiUncommitted(w http.ResponseWriter, r *http.Request) {
 
 // visibleUncommitted: the uncommitted files the request may see: pages
 // as HiddenPage says, other files (uploads, tasks files) as CanSeePath.
-func (sv *server) visibleUncommitted(rq *Req, files []UncommittedFile) []UncommittedFile {
-	var out []UncommittedFile
+func (sv *server) visibleUncommitted(rq *wiki.Req, files []wiki.UncommittedFile) []wiki.UncommittedFile {
+	var out []wiki.UncommittedFile
 	for _, f := range files {
 		if sv.wk.CanSeePath(rq.User, f.Filepath) && (f.Slug == "" || !sv.wk.HiddenPage(rq, f.Slug)) {
 			out = append(out, f)
@@ -367,7 +368,7 @@ func (sv *server) visibleUncommitted(rq *Req, files []UncommittedFile) []Uncommi
 // (a commit puts its text in the history under a name, so it is a write:
 // not a guide's by an editor, CanWrite), any other file they see (uploads,
 // task files: CanSeePath, which visibleUncommitted asked).
-func (sv *server) mayCommit(user Asker, f UncommittedFile) bool {
+func (sv *server) mayCommit(user wiki.Asker, f wiki.UncommittedFile) bool {
 	slug, page := strings.CutSuffix(f.Filepath, ".md")
 	return !page || sv.wk.SafePath(slug) == "" || sv.wk.CanWrite(user, slug)
 }
@@ -380,12 +381,12 @@ func (sv *server) apiCommitAll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	committed := []string{}
-	for _, f := range sv.visibleUncommitted(&Req{User: userOf(r)}, sv.wk.GitUncommittedFiles()) {
+	for _, f := range sv.visibleUncommitted(&wiki.Req{User: userOf(r)}, sv.wk.GitUncommittedFiles()) {
 		if !sv.mayCommit(userOf(r), f) {
 			continue
 		}
 		path := filepath.Join(sv.wk.Cfg.Data, f.Filepath)
-		if err := sv.wk.GitCommit(sv.wk.CommitAuthorOf(path, userOf(r).Name), CommitMessage(f.Filepath), path); err != nil {
+		if err := sv.wk.GitCommit(sv.wk.CommitAuthorOf(path, userOf(r).Name), wiki.CommitMessage(f.Filepath), path); err != nil {
 			writeJSON(w, http.StatusInternalServerError, M{"error": err.Error(), "committed": len(committed), "files": committed})
 			return
 		}
@@ -408,7 +409,7 @@ func (sv *server) apiCommitFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	found := false
-	for _, f := range sv.visibleUncommitted(&Req{User: userOf(r)}, sv.wk.GitUncommittedFiles()) {
+	for _, f := range sv.visibleUncommitted(&wiki.Req{User: userOf(r)}, sv.wk.GitUncommittedFiles()) {
 		if f.Filepath == fp {
 			if !sv.mayCommit(userOf(r), f) {
 				writeJSON(w, http.StatusForbidden, M{"error": sv.wk.ReadOnlyWhy(userOf(r), strings.TrimSuffix(f.Filepath, ".md")).String()})
@@ -422,7 +423,7 @@ func (sv *server) apiCommitFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	path := filepath.Join(sv.wk.Cfg.Data, fp)
-	if err := sv.wk.GitCommit(sv.wk.CommitAuthorOf(path, userOf(r).Name), CommitMessage(fp), path); err != nil {
+	if err := sv.wk.GitCommit(sv.wk.CommitAuthorOf(path, userOf(r).Name), wiki.CommitMessage(fp), path); err != nil {
 		writeJSON(w, http.StatusInternalServerError, M{"error": err.Error()})
 		return
 	}

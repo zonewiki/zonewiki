@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strings"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/wiki"
 )
 
 // tellRoute: POST /tell/{slug...}: who asks tells the users (user) and
@@ -18,7 +19,7 @@ import (
 func (sv *server) tellRoute(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
 	slug := r.PathValue("slug")
-	if p := sv.wk.SafePath(slug); p == "" || !Exists(p) || rq.Sharing || !sv.wk.MayWatch(rq.Who()) || !sv.wk.CanSee(rq.Who(), slug) || r.ParseForm() != nil {
+	if p := sv.wk.SafePath(slug); p == "" || !wiki.Exists(p) || rq.Sharing || !sv.wk.MayWatch(rq.Who()) || !sv.wk.CanSee(rq.Who(), slug) || r.ParseForm() != nil {
 		http.NotFound(w, r)
 		return
 	}

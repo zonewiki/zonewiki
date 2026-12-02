@@ -14,6 +14,7 @@ import (
 	"zonewiki/internal/render"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/textsearch"
+	"zonewiki/internal/wiki"
 )
 
 // The text functions' answers on every string in Zonewiki's tests of 2026-10
@@ -25,7 +26,7 @@ import (
 // ZONE_GOLDEN_UPDATE=1 go test -run TestGolden writes what they give now
 // (check the mismatches it logs first).
 func TestGolden(t *testing.T) {
-	wk := NewWiki()
+	wk := wiki.NewWiki()
 	f, err := os.Open("testdata/golden.json.gz")
 	if err != nil {
 		t.Fatal(err)
@@ -124,12 +125,12 @@ func TestGolden(t *testing.T) {
 		check("plain_task_title", text, mdtext.PlainTaskTitle(text), c["plain_task_title"])
 		check("slug_display_name", text, mdtext.SlugDisplayName(text), c["slug_display_name"])
 		targets := []string{}
-		for s := range PageLinkTargets(text, slug) {
+		for s := range wiki.PageLinkTargets(text, slug) {
 			targets = append(targets, s)
 		}
 		sort.Strings(targets)
 		check("page_link_targets", text, targets, c["page_link_targets"])
-		check("md_link_misses", text, MdLinkMisses(text, slug, map[string]bool{"folder/a": true, "x": true}), c["md_link_misses"])
+		check("md_link_misses", text, wiki.MdLinkMisses(text, slug, map[string]bool{"folder/a": true, "x": true}), c["md_link_misses"])
 		check("rewrite_page_links", text, wk.RewritePageLinks(text, "folder/a", "other/b", slug, ""), c["rewrite_page_links"])
 		check("rewrite_to_section", text, wk.RewritePageLinks(text, "x", "y", slug, "New Heading"), c["rewrite_to_section"])
 		check("rebase_links", text, wk.RebaseLinks(text, slug, "moved/page", map[string]string{"folder/a": "z/a"}), c["rebase_links"])
@@ -143,11 +144,11 @@ func TestGolden(t *testing.T) {
 		check("page_wikilink", text, mdtext.PageWikilink("s", text), c["page_wikilink"])
 		check("is_note", text, wk.IsQuicknote(text), c["is_note"])
 		check("clean_tags", text, taskmodel.CleanTags([]string{text, "#" + text}), c["clean_tags"])
-		check("clean_list", text, nilIfEmpty(CleanList(text)), c["clean_list"])
+		check("clean_list", text, nilIfEmpty(wiki.CleanList(text)), c["clean_list"])
 		check("parse_date_word", text, nilIfEmpty(wk.ParseDateWord(text, day)), c["parse_date_word"])
 		params := [][]string{}
-		for _, m := range TasksRE.FindAllStringSubmatch(text, -1) {
-			p := ParseTasksParams(EmbedArgs(m))
+		for _, m := range wiki.TasksRE.FindAllStringSubmatch(text, -1) {
+			p := wiki.ParseTasksParams(wiki.EmbedArgs(m))
 			for _, k := range p.Keys {
 				params = append(params, []string{k, p.M[k]})
 			}

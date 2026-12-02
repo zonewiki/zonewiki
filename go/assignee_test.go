@@ -6,36 +6,15 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/wiki"
 )
-
-// Who a task can be assigned to: a user who isn't disabled, pending or a
-// viewer, and isn't called by a reserved name.
-func TestAssignable(t *testing.T) {
-	s := &Settings{Users: map[string]*User{
-		"alice": {Name: "alice", Role: RoleAdmin}, "bob": {Name: "bob", Role: RoleEditor}, "ed": {Name: "ed"},
-		"carol": {Name: "carol", Role: RoleViewer}, "dan": {Name: "dan", Disabled: true},
-		"eve": {Name: "eve", Disabled: true, Pending: true},
-	}}
-	if got := strings.Join(s.AssignableUsers(), " "); got != "alice bob ed" {
-		t.Errorf("AssignableUsers: %q", got)
-	}
-	for name, why := range map[string]string{"zed": "is not a user", "carol": "is a viewer", "dan": "is disabled",
-		"eve": "waiting for an admin"} {
-		if s.Assignable(name) || !strings.Contains(s.NotAssignable(name).String(), why) {
-			t.Errorf("%s: assignable %v, %q", name, s.Assignable(name), s.NotAssignable(name).String())
-		}
-	}
-	if (&Settings{}).Assignable("alice") || len((&Settings{}).AssignableUsers()) != 0 {
-		t.Error("without users no one is assignable")
-	}
-}
 
 // No new user is called me, none or anonymous: zonewiki user add and an
 // invite refuse.
 func TestReservedUserNames(t *testing.T) {
-	wk := NewWiki()
-	wiki := t.TempDir()
-	env := map[string]string{"ZONE_DATA": wiki}
+	wk := wiki.NewWiki()
+	dir := t.TempDir()
+	env := map[string]string{"ZONE_DATA": dir}
 	getenv := func(k string) string { return env[k] }
 	run := func(input string, args ...string) (int, string) {
 		t.Helper()
@@ -58,13 +37,13 @@ func TestReservedUserNames(t *testing.T) {
 		t.Errorf("add men: %d %q", code, errs)
 	}
 	// Nor does a settings file written by hand have one: it is refused, naming the line.
-	hash := HashPassword("p")
+	hash := wiki.HashPassword("p")
 	for _, name := range []string{"me", "none", "anonymous"} {
-		f, err := ParseConfig("[user alice]\npassword = " + hash + "\n\n[user " + name + "]\npassword = " + hash + "\n")
+		f, err := wiki.ParseConfig("[user alice]\npassword = " + hash + "\n\n[user " + name + "]\npassword = " + hash + "\n")
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := LoadSettings(f); err == nil || !strings.Contains(err.Error(), "can't be a user name") || !strings.Contains(err.Error(), "line 4") {
+		if _, err := wiki.LoadSettings(f); err == nil || !strings.Contains(err.Error(), "can't be a user name") || !strings.Contains(err.Error(), "line 4") {
 			t.Errorf("a file with [user %s]: %v", name, err)
 		}
 	}
@@ -72,9 +51,9 @@ func TestReservedUserNames(t *testing.T) {
 
 // Disabling or removing a user says how many open tasks they still have.
 func TestUserCommandsNameTheTasksToHandOn(t *testing.T) {
-	wk := NewWiki()
-	wiki := t.TempDir()
-	env := map[string]string{"ZONE_DATA": wiki}
+	wk := wiki.NewWiki()
+	dir := t.TempDir()
+	env := map[string]string{"ZONE_DATA": dir}
 	getenv := func(k string) string { return env[k] }
 	run := func(input string, args ...string) (int, string) {
 		t.Helper()
@@ -87,12 +66,12 @@ func TestUserCommandsNameTheTasksToHandOn(t *testing.T) {
 			t.Fatalf("add %s: %d %q", name, code, out)
 		}
 	}
-	if err := os.MkdirAll(filepath.Join(wiki, "_tasks"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(dir, "_tasks"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	tasks := `[{"id": "a", "title": "One", "assignee": "bob"}, {"id": "b", "title": "Two", "assignee": "bob"},
 		{"id": "c", "title": "Done", "assignee": "bob", "closed_at": "2026-01-02T10:00:00"}, {"id": "d", "title": "Hers", "assignee": "carol"}]`
-	if err := os.WriteFile(filepath.Join(wiki, "_tasks", "tasks.json"), []byte(tasks), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "_tasks", "tasks.json"), []byte(tasks), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if code, out := run("", "disable", "bob"); code != 0 || !strings.Contains(out, "2 open tasks are assigned to bob") ||

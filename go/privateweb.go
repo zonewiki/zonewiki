@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/wiki"
 )
 
 // privateRoute: GET /private opens the signed-in user's private home; 404
@@ -21,7 +22,7 @@ func (sv *server) privateRoute(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r) // nothing private without users; and who writes nothing there (a viewer) has no private home
 		return
 	}
-	if sv.wk.SafePath(home) != "" && Exists(sv.wk.SafePath(home)) {
+	if sv.wk.SafePath(home) != "" && wiki.Exists(sv.wk.SafePath(home)) {
 		http.Redirect(w, r, mdtext.PathURL("page", home), http.StatusFound)
 		return
 	}
@@ -46,13 +47,13 @@ func (sv *server) privateRoute(w http.ResponseWriter, r *http.Request) {
 // the home takes PagesMu, as a page write.
 func (sv *server) groupRoute(w http.ResponseWriter, r *http.Request) {
 	user, group := userOf(r), r.PathValue("group")
-	slug := GroupHomeSlug(group)
-	if p, ok := sv.wk.PlaceAt(GroupFolder(group)); !ok || !p.Sees(sv.wk, user) {
+	slug := wiki.GroupHomeSlug(group)
+	if p, ok := sv.wk.PlaceAt(wiki.GroupFolder(group)); !ok || !p.Sees(sv.wk, user) {
 		// Just made (?made, after Make the group): settings take effect
 		// between requests, so with another request still running the maker
 		// may not be in it yet. The Groups page then says it was made, of a
 		// group there is only (groupsDone), and nothing of its pages.
-		if r.URL.Query().Has("made") && GroupNameRE.MatchString(group) {
+		if r.URL.Query().Has("made") && wiki.GroupNameRE.MatchString(group) {
 			http.Redirect(w, r, "/groups?done=made&group="+url.QueryEscape(group), http.StatusSeeOther)
 			return
 		}
@@ -60,17 +61,17 @@ func (sv *server) groupRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	file := sv.wk.SafePath(slug)
-	if file == "" || !Exists(file) {
+	if file == "" || !wiki.Exists(file) {
 		if !sv.wk.CanWrite(user, slug) {
 			http.NotFound(w, r) // a viewer makes nothing: no home until someone else made it
 			return
 		}
 		sv.wk.PagesMu.Lock()
 		var err error
-		if !Exists(file) {
+		if !wiki.Exists(file) {
 			if err = os.MkdirAll(filepath.Dir(file), 0o777); err == nil {
-				if err = WriteText(file, GroupHomeText(group)); err == nil {
-					err = NotCommitted(sv.wk.GitCommit(user.Name, "Create "+slug, file))
+				if err = wiki.WriteText(file, wiki.GroupHomeText(group)); err == nil {
+					err = wiki.NotCommitted(sv.wk.GitCommit(user.Name, "Create "+slug, file))
 				}
 			}
 		}

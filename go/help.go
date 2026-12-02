@@ -20,6 +20,7 @@ import (
 	"sort"
 	"strings"
 	"zonewiki/internal/render"
+	"zonewiki/internal/wiki"
 )
 
 func (sv *server) helpRoutes(mux *http.ServeMux) {
@@ -28,28 +29,28 @@ func (sv *server) helpRoutes(mux *http.ServeMux) {
 }
 
 // specDocs: the spec's files, by name.
-func specDocs() []HelpDoc {
-	root := DocsRoot()
+func specDocs() []wiki.HelpDoc {
+	root := wiki.DocsRoot()
 	if root == nil {
 		return nil
 	}
 	paths, _ := fs.Glob(root, "docs/spec/*.md")
 	sort.Strings(paths)
-	var out []HelpDoc
+	var out []wiki.HelpDoc
 	for _, p := range paths {
-		if name := strings.TrimSuffix(filepath.Base(p), ".md"); HelpNameRE.MatchString(name) {
-			out = append(out, HelpDoc{"spec/" + name, p})
+		if name := strings.TrimSuffix(filepath.Base(p), ".md"); wiki.HelpNameRE.MatchString(name) {
+			out = append(out, wiki.HelpDoc{Name: "spec/" + name, Path: p})
 		}
 	}
 	return out
 }
 
 // findHelpDoc: the document a /help path names.
-func findHelpDoc(name string) (HelpDoc, bool) {
+func findHelpDoc(name string) (wiki.HelpDoc, bool) {
 	if name == "spec" {
-		return HelpDoc{Name: "spec"}, len(specDocs()) > 0
+		return wiki.HelpDoc{Name: "spec"}, len(specDocs()) > 0
 	}
-	docs := ManualPages()
+	docs := wiki.ManualPages()
 	if strings.HasPrefix(name, "spec/") {
 		docs = specDocs()
 	}
@@ -58,20 +59,20 @@ func findHelpDoc(name string) (HelpDoc, bool) {
 			return d, true
 		}
 	}
-	return HelpDoc{}, false
+	return wiki.HelpDoc{}, false
 }
 
 // helpText: a document's markdown; the spec's list is made from the spec's
 // titles.
-func (sv *server) helpText(d HelpDoc) (string, error) {
+func (sv *server) helpText(d wiki.HelpDoc) (string, error) {
 	if d.Path != "" {
-		return ReadDoc(d.Path)
+		return wiki.ReadDoc(d.Path)
 	}
 	var b strings.Builder
 	b.WriteString("# Zonewiki's spec\n\nHow each feature of Zonewiki behaves, in detail, written for whoever builds Zonewiki.\n" +
 		"The [manual](../manual/README.md) says how to use it.\n\n")
 	for _, s := range specDocs() {
-		text, err := ReadDoc(s.Path)
+		text, err := wiki.ReadDoc(s.Path)
 		if err != nil {
 			continue
 		}
@@ -82,7 +83,7 @@ func (sv *server) helpText(d HelpDoc) (string, error) {
 }
 
 // helpFolder: the docs folder a document's relative links start from.
-func helpFolder(d HelpDoc) string {
+func helpFolder(d wiki.HelpDoc) string {
 	if d.Name == "spec" || strings.HasPrefix(d.Name, "spec/") {
 		return "spec"
 	}
@@ -129,7 +130,7 @@ func docLinks(html, folder string, to func(target, fragment string) string) stri
 
 // renderHelp: a document's HTML, its links pointed by to (docLinks), its
 // ## and ### headings in toc (nil: not wanted).
-func (sv *server) renderHelp(d HelpDoc, text, host string, to func(target, fragment string) string, toc *[]render.TOCEntry) string {
+func (sv *server) renderHelp(d wiki.HelpDoc, text, host string, to func(target, fragment string) string, toc *[]render.TOCEntry) string {
 	html := sv.markdown(text, &render.Env{Host: host, HeadingIDs: render.HeadingAsID, TOC: toc}, false)
 	return docLinks(html, helpFolder(d), to)
 }
@@ -152,8 +153,8 @@ type helpView struct {
 	BreadcrumbHTML template.HTML
 	RailTocHTML    template.HTML
 	ArticleHTML    template.HTML
-	Missing        bool   // Zonewiki's docs aren't installed with this server
-	Prev, Next     *Crumb // the manual's pages before and after, in reading order
+	Missing        bool        // Zonewiki's docs aren't installed with this server
+	Prev, Next     *wiki.Crumb // the manual's pages before and after, in reading order
 }
 
 // helpPage: GET /help and /help/<name>: the manual, the spec, a screenshot.
@@ -161,16 +162,16 @@ func (sv *server) helpPage(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
 	name := strings.Trim(r.PathValue("name"), "/")
 	if shot, ok := strings.CutPrefix(name, "screenshots/"); ok {
-		if root := DocsRoot(); root != nil && strings.HasSuffix(shot, ".png") && !strings.Contains(shot, "/") {
+		if root := wiki.DocsRoot(); root != nil && strings.HasSuffix(shot, ".png") && !strings.Contains(shot, "/") {
 			serveFS(w, r, root, "docs/screenshots/"+shot, "")
 			return
 		}
 		http.NotFound(w, r)
 		return
 	}
-	if len(ManualPages()) == 0 && name == "" {
+	if len(wiki.ManualPages()) == 0 && name == "" {
 		v := &helpView{Missing: true}
-		v.BreadcrumbHTML = sv.breadcrumb(rq, []Crumb{{"Help", ""}}, "", false, "", "")
+		v.BreadcrumbHTML = sv.breadcrumb(rq, []wiki.Crumb{{Label: "Help", Href: ""}}, "", false, "", "")
 		sv.page(w, rq, http.StatusOK, "help.html", "Help", shell{}, v)
 		return
 	}
@@ -187,14 +188,14 @@ func (sv *server) helpPage(w http.ResponseWriter, r *http.Request) {
 	title := sv.wk.ManualTitle(name, text)
 	var toc []render.TOCEntry
 	article := sv.renderHelp(d, text, r.Host, helpHref, &toc)
-	crumbs := []Crumb{{"Help", "/help"}}
+	crumbs := []wiki.Crumb{{Label: "Help", Href: "/help"}}
 	if strings.HasPrefix(d.Name, "spec/") {
-		crumbs = append(crumbs, Crumb{"Spec", "/help/spec"})
+		crumbs = append(crumbs, wiki.Crumb{Label: "Spec", Href: "/help/spec"})
 	}
 	if d.Name == "" {
-		crumbs = []Crumb{{"Help", ""}}
+		crumbs = []wiki.Crumb{{Label: "Help", Href: ""}}
 	} else {
-		crumbs = append(crumbs, Crumb{title, ""})
+		crumbs = append(crumbs, wiki.Crumb{Label: title, Href: ""})
 	}
 	v := &helpView{BreadcrumbHTML: sv.breadcrumb(rq, crumbs, "", false, "", ""),
 		RailTocHTML: railToc(toc), ArticleHTML: template.HTML(article)}
@@ -205,19 +206,19 @@ func (sv *server) helpPage(w http.ResponseWriter, r *http.Request) {
 // manualNeighbours: the manual's pages before and after name in reading
 // order, as links made by href (nil at either end, and for what isn't a
 // page of the manual).
-func (sv *server) manualNeighbours(name string, href func(string) string) (prev, next *Crumb) {
-	pages := ManualPages()
+func (sv *server) manualNeighbours(name string, href func(string) string) (prev, next *wiki.Crumb) {
+	pages := wiki.ManualPages()
 	for i, p := range pages {
 		if p.Name != name {
 			continue
 		}
-		link := func(d HelpDoc) *Crumb {
-			text, _ := ReadDoc(d.Path)
+		link := func(d wiki.HelpDoc) *wiki.Crumb {
+			text, _ := wiki.ReadDoc(d.Path)
 			label := sv.wk.ManualTitle(d.Name, text)
 			if d.Name == "" {
 				label = "Contents"
 			}
-			return &Crumb{label, href(d.Name)}
+			return &wiki.Crumb{Label: label, Href: href(d.Name)}
 		}
 		if i > 0 {
 			prev = link(pages[i-1])
@@ -269,7 +270,7 @@ func (sv *server) manualMain(args []string, stdout, stderr io.Writer) int {
 				return 2
 			}
 			i++
-			DocsDir = args[i]
+			wiki.DocsDir = args[i]
 		case strings.HasPrefix(args[i], "-") || out != "":
 			fmt.Fprintln(stderr, manualUsage)
 			return 2
@@ -281,10 +282,10 @@ func (sv *server) manualMain(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, manualUsage)
 		return 2
 	}
-	if DocsDir == "" {
-		PublicDir = FindPublic()
+	if wiki.DocsDir == "" {
+		wiki.PublicDir = wiki.FindPublic()
 	}
-	pages := ManualPages()
+	pages := wiki.ManualPages()
 	if len(pages) == 0 {
 		fmt.Fprintln(stderr, "zonewiki manual: no docs/manual/README.md found; name the folder with --docs")
 		return 1
@@ -296,7 +297,7 @@ func (sv *server) manualMain(args []string, stdout, stderr io.Writer) int {
 		Manual bool   `json:"manual"`
 	}
 	var list []entry
-	docs := append(append(pages, HelpDoc{Name: "spec"}), specDocs()...)
+	docs := append(append(pages, wiki.HelpDoc{Name: "spec"}), specDocs()...)
 	for _, d := range docs {
 		text, err := sv.helpText(d)
 		if err != nil {
@@ -318,9 +319,9 @@ func (sv *server) manualMain(args []string, stdout, stderr io.Writer) int {
 		}
 		list = append(list, entry{d.Name, file, sv.wk.ManualTitle(d.Name, text), helpFolder(d) == "manual"})
 	}
-	shots, _ := fs.Glob(DocsRoot(), "docs/screenshots/*.png")
+	shots, _ := fs.Glob(wiki.DocsRoot(), "docs/screenshots/*.png")
 	for _, s := range shots {
-		data, err := fs.ReadFile(DocsRoot(), s)
+		data, err := fs.ReadFile(wiki.DocsRoot(), s)
 		if err == nil {
 			err = writeOut(filepath.Join(out, "screenshots", filepath.Base(s)), data)
 		}

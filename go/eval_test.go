@@ -10,13 +10,15 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/wiki"
+	"zonewiki/internal/wiki/wikitest"
 )
 
 // zonewiki eval (eval.go): ranks, targets, the report, and that it leaves the
 // wiki alone.
 
-func evalWiki(t *testing.T) *Wiki {
-	wk := testWiki(t, map[string]string{
+func evalWiki(t *testing.T) *wiki.Wiki {
+	wk := wikitest.New(t, map[string]string{
 		"golf":       "# Golf\n\n## Werkstatt\n\nTermin beim Mechaniker, Bremsen quietschen.\n\n## Reifen\n\nWinterreifen im Keller.\n",
 		"git-remote": "# Git remote\n\nSet ZONE_GIT_REMOTE, then push to copy every commit.\n",
 	})
@@ -26,13 +28,13 @@ func evalWiki(t *testing.T) *Wiki {
 // A page target matches any of its sections, a section target only its own.
 func TestEvalRank(t *testing.T) {
 	wk := evalWiki(t)
-	byHeading := map[string]*SearchDoc{}
+	byHeading := map[string]*wiki.SearchDoc{}
 	for _, d := range docsOf(wk.ChunkIndex(nil)) {
 		if d.Slug == "golf" {
 			byHeading[d.Heading(wk)] = d
 		}
 	}
-	results := []*SearchDoc{byHeading["Reifen"], byHeading["Werkstatt"]}
+	results := []*wiki.SearchDoc{byHeading["Reifen"], byHeading["Werkstatt"]}
 	if results[0] == nil || results[1] == nil || results[0].Anchor(wk) != "#reifen" {
 		t.Fatalf("golf's sections: %v", byHeading)
 	}
@@ -44,8 +46,8 @@ func TestEvalRank(t *testing.T) {
 			t.Errorf("%q: rank %d, want %d", c.expect, got, c.want)
 		}
 	}
-	task := &SearchDoc{Slug: "_tasks", Task: &Task{ID: "t1"}}
-	if rankOf(wk, []*SearchDoc{task}, []string{"task:t1"}) != 1 {
+	task := &wiki.SearchDoc{Slug: "_tasks", Task: &wiki.Task{ID: "t1"}}
+	if rankOf(wk, []*wiki.SearchDoc{task}, []string{"task:t1"}) != 1 {
 		t.Error("task target")
 	}
 }
@@ -149,19 +151,6 @@ func TestEvalNewQueriesOutput(t *testing.T) {
 	}
 }
 
-// The semantic index is read from the wiki's cache, written elsewhere.
-func TestEvalNeverWritesTheWikisCache(t *testing.T) {
-	wk := evalWiki(t)
-	x := testIndex(t, wk)
-	live := x.CachePath
-	dir := t.TempDir()
-	x.CachePath = filepath.Join(dir, "embeddings.json")
-	x.Sync()
-	if Exists(live) || !Exists(x.CachePath) {
-		t.Error("the wiki's cache was written")
-	}
-}
-
 func TestEvalCommand(t *testing.T) {
 	wk := evalWiki(t)
 	t.Setenv("ZONE_DATA", wk.Cfg.Data)
@@ -246,10 +235,10 @@ func TestEvalCommandHoldsAFloor(t *testing.T) {
 // tokens or the ranking that loses an answer fails here, in ./run.sh test;
 // the hybrid ranking's floor needs the model (./run.sh retrieval).
 func TestRetrievalHoldsItsFloor(t *testing.T) {
-	wk := NewWiki()
+	wk := wiki.NewWiki()
 	src := filepath.Join("..", "tests", "retrieval")
-	wiki := filepath.Join(t.TempDir(), "wiki")
-	if err := os.CopyFS(wiki, os.DirFS(filepath.Join(src, "wiki"))); err != nil {
+	dir := filepath.Join(t.TempDir(), "wiki")
+	if err := os.CopyFS(dir, os.DirFS(filepath.Join(src, "wiki"))); err != nil {
 		t.Fatal(err)
 	}
 	b, err := os.ReadFile(filepath.Join(src, "floors.json"))
@@ -266,7 +255,7 @@ func TestRetrievalHoldsItsFloor(t *testing.T) {
 	old, oldSettings := wk.Cfg, wk.Settings()
 	t.Cleanup(func() { wk.Cfg = old; wk.Current.Store(oldSettings); restartSearch(wk) })
 	restartSearch(wk)
-	t.Setenv("ZONE_DATA", wiki)
+	t.Setenv("ZONE_DATA", dir)
 	t.Setenv("ZONE_SEMANTIC_SEARCH", "")
 	var out, errOut bytes.Buffer
 	code := evalMain(wk, []string{"--floor", floor, filepath.Join(src, "questions.json")}, &out, &errOut)

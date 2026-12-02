@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"zonewiki/internal/wiki"
 )
 
 // servePublic serves the browser code (public/): files only, nothing
@@ -24,7 +25,7 @@ import (
 // 5.5 MB, 1.5 MB gzipped).
 func servePublic(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("path")
-	files := PublicFiles()
+	files := wiki.PublicFiles()
 	if strings.HasPrefix(name, "vendor/") {
 		w.Header().Set("Cache-Control", "public, max-age=86400")
 		if ext := filepath.Ext(name); ext == ".js" || ext == ".css" {
@@ -72,7 +73,7 @@ func serveGzipped(w http.ResponseWriter, r *http.Request, files fs.FS, name stri
 	if err != nil || st.IsDir() {
 		return false
 	}
-	mtime := ModTime(st)
+	mtime := wiki.ModTime(st)
 	gzipped.Lock()
 	e, ok := gzipped.m[name]
 	gzipped.Unlock()
@@ -149,5 +150,5 @@ func serveOpened(w http.ResponseWriter, r *http.Request, f fs.File, name, dispos
 		w.Header().Set("Content-Disposition",
 			mime.FormatMediaType(disposition, map[string]string{"filename": filepath.Base(name)}))
 	}
-	http.ServeContent(w, r, name, ModTime(st), content)
+	http.ServeContent(w, r, name, wiki.ModTime(st), content)
 }

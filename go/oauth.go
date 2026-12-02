@@ -22,6 +22,7 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+	"zonewiki/internal/wiki"
 )
 
 func (sv *server) oauthRoutes(mux *http.ServeMux) {
@@ -37,7 +38,7 @@ func (sv *server) oauthRoutes(mux *http.ServeMux) {
 
 // oauthOn: clients may connect through OAuth: the wiki has a login, and
 // the settings don't turn it off.
-func oauthOn(s *Settings) bool { return s.AuthOn() && !s.NoOAuth }
+func oauthOn(s *wiki.Settings) bool { return s.AuthOn() && !s.NoOAuth }
 
 // oauthOpen: the OAuth routes a client's server calls with no session and
 // from any origin: they act on nothing a cookie gives (a code and its
@@ -64,11 +65,11 @@ func (sv *server) oauthOff(w http.ResponseWriter, r *http.Request) bool {
 
 // mcpResource: /mcp's address as a client names it (the resource of RFC
 // 8707), and the issuer: Zonewiki's own address.
-func mcpResource(s *Settings, r *http.Request) string { return siteURL(s.BaseURL, r, "/mcp") }
-func oauthIssuer(s *Settings, r *http.Request) string { return siteURL(s.BaseURL, r, "") }
+func mcpResource(s *wiki.Settings, r *http.Request) string { return siteURL(s.BaseURL, r, "/mcp") }
+func oauthIssuer(s *wiki.Settings, r *http.Request) string { return siteURL(s.BaseURL, r, "") }
 
 // resourceMetaURL: where the 401 of /mcp points a client.
-func resourceMetaURL(s *Settings, r *http.Request) string {
+func resourceMetaURL(s *wiki.Settings, r *http.Request) string {
 	return siteURL(s.BaseURL, r, "/.well-known/oauth-protected-resource/mcp")
 }
 
@@ -83,7 +84,7 @@ func (sv *server) oauthResourceMeta(w http.ResponseWriter, r *http.Request) {
 		"authorization_servers":    []string{oauthIssuer(s, r)},
 		"scopes_supported":         []string{oauthScope},
 		"bearer_methods_supported": []string{"header"},
-		"resource_name":            AppName,
+		"resource_name":            wiki.AppName,
 	})
 }
 
@@ -207,7 +208,7 @@ func (sv *server) oauthRegister(w http.ResponseWriter, r *http.Request) {
 			"Give one to ten redirect_uris, each https, or http on localhost or 127.0.0.1, its host in ASCII (punycode for an international name).")
 		return
 	}
-	c := oauthClient{Name: ClientName(req.Name), Redirects: req.Redirects}
+	c := oauthClient{Name: wiki.ClientName(req.Name), Redirects: req.Redirects}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusCreated, map[string]any{
 		"client_id":                  c.id(sv),
@@ -286,7 +287,7 @@ type reachGroup struct {
 // ticked is every group of theirs, also one they join later, unless that
 // would give a connection that had some of them a group it didn't have:
 // then it keeps the ones it has.
-func (sv *server) chooseReach(s *Settings, user Asker, had Less, form url.Values) (reach, Less) {
+func (sv *server) chooseReach(s *wiki.Settings, user wiki.Asker, had wiki.Less, form url.Values) (reach, wiki.Less) {
 	f := reach{Users: s.Users != nil, Viewer: s.IsViewer(sv.wk, user.Name), ReadOnly: had.ReadOnly, Private: !had.NoPrivate,
 		HadWrite: !had.ReadOnly, HadOwn: !had.NoPrivate}
 	if form != nil {
@@ -313,7 +314,7 @@ func (sv *server) chooseReach(s *Settings, user Asker, had Less, form url.Values
 			gained = gained || !has
 		}
 	}
-	given := Less{ReadOnly: f.ReadOnly}
+	given := wiki.Less{ReadOnly: f.ReadOnly}
 	if f.Users {
 		given.NoPrivate = !f.Private
 		if len(groups) < len(f.Groups) || had.Groups != nil && !gained {
@@ -392,8 +393,8 @@ func (sv *server) oauthAuthorize(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodPost {
 		form = r.PostForm
 	}
-	var given Less
-	v.Reach, given = sv.chooseReach(s, user, Less{}, form)
+	var given wiki.Less
+	v.Reach, given = sv.chooseReach(s, user, wiki.Less{}, form)
 	if r.Method != http.MethodPost {
 		show(http.StatusOK)
 		return
@@ -417,7 +418,7 @@ func (sv *server) oauthAuthorize(w http.ResponseWriter, r *http.Request) {
 		show(status)
 		return
 	}
-	code := sv.newCode(AuthCode{User: user.Name, Client: q.client.Name, ClientHash: HashToken(q.ClientID),
+	code := sv.newCode(wiki.AuthCode{User: user.Name, Client: q.client.Name, ClientHash: wiki.HashToken(q.ClientID),
 		RedirectURI: q.RedirectURI, RedirectHost: to.Host, Challenge: q.Challenge, Less: given})
 	// Not a redirect: the page policy lets a form lead only to Zonewiki itself
 	// (form-action 'self', which browsers hold a form's redirects to), so
@@ -447,13 +448,13 @@ func answerAt(to *url.URL, state, iss string, params ...string) string {
 
 // resourceIsMCP: the resource a client names (RFC 8707) is this wiki's
 // /mcp, or it names none.
-func resourceIsMCP(s *Settings, r *http.Request, resource string) bool {
+func resourceIsMCP(s *wiki.Settings, r *http.Request, resource string) bool {
 	return resource == "" || strings.TrimRight(resource, "/") == mcpResource(s, r)
 }
 
 // validGrantUser: user may have a connection: one of the users, not
 // disabled; or without users the wiki ("").
-func validGrantUser(s *Settings, user string) bool {
+func validGrantUser(s *wiki.Settings, user string) bool {
 	if s.Users == nil {
 		return user == ""
 	}
@@ -468,8 +469,8 @@ const (
 	spentFor     = 10 * time.Minute
 )
 
-func (sv *server) newCode(c AuthCode) string {
-	code := NewToken()
+func (sv *server) newCode(c wiki.AuthCode) string {
+	code := wiki.NewToken()
 	c.Expires = sv.wk.Now().Add(codeLifetime)
 	sv.wk.AuthCodes.Lock()
 	defer sv.wk.AuthCodes.Unlock()
@@ -478,17 +479,17 @@ func (sv *server) newCode(c AuthCode) string {
 			delete(sv.wk.AuthCodes.ByHash, hash)
 		}
 	}
-	sv.wk.AuthCodes.ByHash[HashToken(code)] = c
+	sv.wk.AuthCodes.ByHash[wiki.HashToken(code)] = c
 	return code
 }
 
 // takeCode: the code's request, once. A code used before is none, and
 // copied: copied is the connection made with it, which the caller ends
 // ("" when that is still being made: spendCode ends it then).
-func (sv *server) takeCode(code string) (c AuthCode, ok bool, copied string) {
+func (sv *server) takeCode(code string) (c wiki.AuthCode, ok bool, copied string) {
 	sv.wk.AuthCodes.Lock()
 	defer sv.wk.AuthCodes.Unlock()
-	hash := HashToken(code)
+	hash := wiki.HashToken(code)
 	c, found := sv.wk.AuthCodes.ByHash[hash]
 	switch {
 	case !found || !sv.wk.Now().Before(c.Expires):
@@ -508,7 +509,7 @@ func (sv *server) takeCode(code string) (c AuthCode, ok bool, copied string) {
 func (sv *server) spendCode(code, id string) bool {
 	sv.wk.AuthCodes.Lock()
 	defer sv.wk.AuthCodes.Unlock()
-	hash := HashToken(code)
+	hash := wiki.HashToken(code)
 	c, found := sv.wk.AuthCodes.ByHash[hash]
 	if !found {
 		return true
@@ -520,10 +521,10 @@ func (sv *server) spendCode(code, id string) bool {
 
 // endCopied ends the connection id, made with a code that was used again.
 func (sv *server) endCopied(id string) {
-	if n, err := sv.wk.RevokeGrants(func(g Grant) bool { return g.ID == id }); err != nil {
-		Logf("ending connection %s: %v", id, err)
+	if n, err := sv.wk.RevokeGrants(func(g wiki.Grant) bool { return g.ID == id }); err != nil {
+		wiki.Logf("ending connection %s: %v", id, err)
 	} else if n > 0 {
-		Logf("connection %s: its authorization code was used twice; the connection is ended", id)
+		wiki.Logf("connection %s: its authorization code was used twice; the connection is ended", id)
 	}
 }
 
@@ -548,14 +549,14 @@ func (sv *server) oauthToken(w http.ResponseWriter, r *http.Request) {
 	if sv.oauthOff(w, r) {
 		return
 	}
-	var tokens GrantTokens
+	var tokens wiki.GrantTokens
 	var err error
 	_, wait := sv.wk.MCPThrottle.Try(sv.wk, sv.clientKey(r), "", func() bool { // a code or refresh token names no account
 		tokens, err = sv.grantTokensFor(r)
 		return err == nil
 	})
 	if wait > 0 {
-		w.Header().Set("Retry-After", Itoa(int(wait.Seconds())+1))
+		w.Header().Set("Retry-After", wiki.Itoa(int(wait.Seconds())+1))
 		oauthError(w, http.StatusTooManyRequests, "slow_down", waitMessage(wait))
 		return
 	}
@@ -571,14 +572,14 @@ func (sv *server) oauthToken(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Pragma", "no-cache")
 	writeJSON(w, http.StatusOK, map[string]any{
-		"access_token": tokens.Access, "token_type": "Bearer", "expires_in": int(AccessLifetime.Seconds()),
+		"access_token": tokens.Access, "token_type": "Bearer", "expires_in": int(wiki.AccessLifetime.Seconds()),
 		"refresh_token": tokens.Refresh, "scope": oauthScope,
 	})
 }
 
-func (sv *server) grantTokensFor(r *http.Request) (GrantTokens, error) {
+func (sv *server) grantTokensFor(r *http.Request) (wiki.GrantTokens, error) {
 	s := sv.wk.Settings()
-	none := GrantTokens{}
+	none := wiki.GrantTokens{}
 	clientID := r.PostFormValue("client_id")
 	if _, known := sv.clientOf(clientID); !known {
 		return none, &tokenRefusal{"invalid_client", "No client this wiki knows: register again."}
@@ -596,7 +597,7 @@ func (sv *server) grantTokensFor(r *http.Request) (GrantTokens, error) {
 			fallthrough
 		case !found:
 			return none, &tokenRefusal{"invalid_grant", "The code is wrong, used or older than a minute."}
-		case !SameHash(c.ClientHash, HashToken(clientID)) || c.RedirectURI != r.PostFormValue("redirect_uri"):
+		case !wiki.SameHash(c.ClientHash, wiki.HashToken(clientID)) || c.RedirectURI != r.PostFormValue("redirect_uri"):
 			return none, &tokenRefusal{"invalid_grant", "The code was given to another client or redirect URI."}
 		case !pkceMatches(r.PostFormValue("code_verifier"), c.Challenge):
 			return none, &tokenRefusal{"invalid_grant", "The code_verifier doesn't match the code's challenge."}
@@ -610,9 +611,9 @@ func (sv *server) grantTokensFor(r *http.Request) (GrantTokens, error) {
 		}
 		return tokens, err
 	case "refresh_token":
-		tokens, _, err := sv.wk.RefreshGrant(r.PostFormValue("refresh_token"), HashToken(clientID),
+		tokens, _, err := sv.wk.RefreshGrant(r.PostFormValue("refresh_token"), wiki.HashToken(clientID),
 			func(user string) bool { return validGrantUser(s, user) })
-		if errors.Is(err, ErrNoGrant) {
+		if errors.Is(err, wiki.ErrNoGrant) {
 			return none, &tokenRefusal{"invalid_grant", "The refresh token is wrong, used, expired or revoked: connect again."}
 		}
 		return tokens, err
@@ -637,7 +638,7 @@ func (sv *server) oauthRevoke(w http.ResponseWriter, r *http.Request) {
 	}
 	clientHash := ""
 	if id := r.PostFormValue("client_id"); id != "" {
-		clientHash = HashToken(id)
+		clientHash = wiki.HashToken(id)
 	}
 	if err := sv.wk.EndGrantOf(token, clientHash); err != nil {
 		serverError(w, r, err)

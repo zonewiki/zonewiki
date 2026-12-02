@@ -4,15 +4,14 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"regexp"
-	"sort"
 	"strings"
 	"testing"
 	"time"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/wiki"
+	"zonewiki/internal/wiki/wikitest"
 )
 
 // The MCP server (mcp.go, mcptools.go, mcpwrite.go, mcptasks.go): the
@@ -27,9 +26,9 @@ func set[T any](t *testing.T, v *T, to T) {
 }
 
 // replyText: the reply to msg as JSON text ("null" for none).
-func replyText(t *testing.T, wk *Wiki, msg string, call func(string, JSONObj) ([]toolContent, error)) string {
+func replyText(t *testing.T, wk *wiki.Wiki, msg string, call func(string, wiki.JSONObj) ([]toolContent, error)) string {
 	t.Helper()
-	reply, err := toolsFor(wk).handleMCP(json.RawMessage(msg), Asker{}, call)
+	reply, err := toolsFor(wk).handleMCP(json.RawMessage(msg), wiki.Asker{}, call)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,7 +36,7 @@ func replyText(t *testing.T, wk *Wiki, msg string, call func(string, JSONObj) ([
 }
 
 // handle: the reply to msg, as JSON reads back (nil for none).
-func handle(t *testing.T, wk *Wiki, msg string, call func(string, JSONObj) ([]toolContent, error)) map[string]any {
+func handle(t *testing.T, wk *wiki.Wiki, msg string, call func(string, wiki.JSONObj) ([]toolContent, error)) map[string]any {
 	t.Helper()
 	var m map[string]any
 	if err := json.Unmarshal([]byte(replyText(t, wk, msg, call)), &m); err != nil {
@@ -55,13 +54,13 @@ func field(v any, path ...string) any {
 	return v
 }
 
-func noTools(string, JSONObj) ([]toolContent, error) { panic("not called") }
+func noTools(string, wiki.JSONObj) ([]toolContent, error) { panic("not called") }
 
 func TestMCPProtocol(t *testing.T) {
-	wk := testWiki(t, nil)
+	wk := wikitest.New(t, nil)
 	r := handle(t, wk, `{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}}`, noTools)
 	instructions, _ := field(r, "result", "instructions").(string)
-	if field(r, "result", "protocolVersion") != "2025-06-18" || field(r, "result", "serverInfo", "version") != Version ||
+	if field(r, "result", "protocolVersion") != "2025-06-18" || field(r, "result", "serverInfo", "version") != wiki.Version ||
 		!strings.Contains(instructions, "search_wiki") {
 		t.Errorf("initialize: %s", jsonobj.Text(r))
 	}
@@ -89,7 +88,7 @@ func TestMCPProtocol(t *testing.T) {
 			t.Errorf("%s: code %v", msg, c)
 		}
 	}
-	fail := func(string, JSONObj) ([]toolContent, error) { return nil, toolErr("No page 'x'") }
+	fail := func(string, wiki.JSONObj) ([]toolContent, error) { return nil, toolErr("No page 'x'") }
 	got := replyText(t, wk, `{"jsonrpc": "2.0", "id": "a", "method": "tools/call", "params": {"name": "read_page", "arguments": {"slug": "x"}}}`, fail)
 	if got != `{"jsonrpc":"2.0","id":"a","result":{"content":[{"type":"text","text":"No page 'x'"}],"isError":true}}` {
 		t.Errorf("a tool error: %s", got)
@@ -144,23 +143,23 @@ func TestMCPToolDefinitions(t *testing.T) {
 }
 
 func TestLongGuidesAreCut(t *testing.T) {
-	wk := testWiki(t, map[string]string{"wiki-guide": "# Wiki guide\n\n" + strings.Repeat("x", 100),
+	wk := wikitest.New(t, map[string]string{"wiki-guide": "# Wiki guide\n\n" + strings.Repeat("x", 100),
 		"tickets/CLAUDE": "# Tickets\n\nOne folder per ticket.\n", "tickets/bug-1": "# Bug\n"})
 	set(t, &guideChars, 20)
-	if got := toolsFor(wk).instructionsWithGuide(Asker{}); !strings.HasSuffix(got, "\n\n# Wiki guide\n\nxxxxxx\n\n[… cut here: read_page \"wiki-guide\" for the rest]") {
+	if got := toolsFor(wk).instructionsWithGuide(wiki.Asker{}); !strings.HasSuffix(got, "\n\n# Wiki guide\n\nxxxxxx\n\n[… cut here: read_page \"wiki-guide\" for the rest]") {
 		t.Errorf("instructions: %q", got[len(got)-100:])
 	}
 	set(t, &folderGuideChars, 10)
-	err := toolsFor(wk).checkGuides(JSONObj{}, []string{"tickets/bug-1"}, Asker{})
+	err := toolsFor(wk).checkGuides(wiki.JSONObj{}, []string{"tickets/bug-1"}, wiki.Asker{})
 	if err == nil || !strings.Contains(err.Error(), "# Tickets\n\n\n[… cut here: read_page \"tickets/CLAUDE\" for the rest]") {
 		t.Errorf("refusal: %v", err)
 	}
 }
 
 func TestToolListNamesGuidedFolders(t *testing.T) {
-	wk := testWiki(t, nil)
+	wk := wikitest.New(t, nil)
 	desc := func() string {
-		for _, tool := range toolsFor(wk).toolList(Asker{}) {
+		for _, tool := range toolsFor(wk).toolList(wiki.Asker{}) {
 			if tool["name"] == "read_guides" {
 				return tool["description"].(string)
 			}
@@ -170,7 +169,7 @@ func TestToolListNamesGuidedFolders(t *testing.T) {
 	if strings.Contains(desc(), "Guides in this wiki") {
 		t.Error("guides named without any")
 	}
-	wk = testWiki(t, map[string]string{"a/CLAUDE": "# A\n", "b/CLAUDE": "# B\n"})
+	wk = wikitest.New(t, map[string]string{"a/CLAUDE": "# A\n", "b/CLAUDE": "# B\n"})
 	set(t, &guidedShown, 1)
 	if d := desc(); !strings.HasSuffix(d, " Guides in this wiki:\n- a/: A\n- … and 1 more folders") {
 		t.Errorf("description: %q", d)
@@ -178,98 +177,22 @@ func TestToolListNamesGuidedFolders(t *testing.T) {
 }
 
 func TestLinkedFromIsCut(t *testing.T) {
-	wk := testWiki(t, map[string]string{"golf": "# Golf\n", "c": "[[golf]]\n", "d": "[[golf]]\n", "e": "[[golf]]\n"})
+	wk := wikitest.New(t, map[string]string{"golf": "# Golf\n", "c": "[[golf]]\n", "d": "[[golf]]\n", "e": "[[golf]]\n"})
 	set(t, &backlinksShown, 2)
-	if got := toolsFor(wk).mcpPageLinks("golf", "# Golf\n", Asker{}); !strings.HasSuffix(got, "Linked from (3): c, d, … and 1 more") {
+	if got := toolsFor(wk).mcpPageLinks("golf", "# Golf\n", wiki.Asker{}); !strings.HasSuffix(got, "Linked from (3): c, d, … and 1 more") {
 		t.Errorf("got %q", got)
-	}
-}
-
-func TestQueryLogMovesAsideWhenFull(t *testing.T) {
-	wk := testWiki(t, map[string]string{"golf": "# Golf\n\nMechaniker, Bremsen.\n"})
-	wk.Settings().QueryLog = true
-	set(t, &QueryLogMax, 10)
-	for _, q := range []string{"git push", "Mechaniker", "Bremsen"} {
-		wk.LogQuery(q, "", nil)
-	}
-	log, _ := os.ReadFile(wk.QueryLogPath())
-	old, _ := os.ReadFile(filepath.Join(filepath.Dir(wk.QueryLogPath()), "queries.1.jsonl"))
-	if strings.Count(string(log), "\n") != 1 || !strings.Contains(string(log), `"Bremsen"`) || !strings.Contains(string(old), `"Mechaniker"`) {
-		t.Errorf("log %q, moved aside %q", log, old)
-	}
-}
-
-// Zonewiki's own state that holds users' words is its owner's alone to read on
-// the host, as the settings file is: the query log (every user's queries,
-// and the private pages they found), a task archive's records (private
-// tasks' titles), what a user has seen, the semantic cache's pages, who
-// pasted a file for a task not made yet.
-func TestStateWithUsersWordsIsOwnerOnly(t *testing.T) {
-	wk := testWiki(t, map[string]string{"golf": "# Golf\n"})
-	wk.Settings().QueryLog = true
-	old := filepath.Join(filepath.Dir(wk.QueryLogPath()), "queries.jsonl")
-	if err := os.MkdirAll(filepath.Dir(old), 0o777); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(old, []byte("{}\n"), 0o644); err != nil { // a log from before
-		t.Fatal(err)
-	}
-	wk.LogQuery("golf", "", nil)
-	archive := filepath.Join(wk.Cfg.Data, "private/alice/_tasks/closed-2001-01.json")
-	wk.SaveArchiveDocs(archive, "stamp", nil)
-	seen := wk.SeenPath("alice")
-	if err := os.MkdirAll(filepath.Dir(seen), 0o777); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(seen, []byte("{}\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	wk.MarkSeen("alice", &Task{ID: "t1"})
-	withUsers(t, wk, "alice")
-	if !wk.ClaimUnsaved(AsUser("alice"), "0a1b2c3d-0000-4000-8000-00000000abcd") {
-		t.Fatal("no claim")
-	}
-	for _, path := range []string{wk.QueryLogPath(), wk.ArchiveDocsPath(archive), seen, wk.StatePath("unsaved-files.json")} {
-		if st, err := os.Stat(path); err != nil || st.Mode().Perm()&0o077 != 0 {
-			t.Errorf("%s: %v %v", path, st.Mode(), err)
-		}
 	}
 }
 
 // A pattern that backtracks for ages in Python (Python ran it in a process
 // of its own, killed after a timeout) is linear in RE2.
 func TestCatastrophicRegexIsFast(t *testing.T) {
-	wk := testWiki(t, map[string]string{"slow": "# Slow\n\n" + strings.Repeat("a", 5000) + "!\n"})
+	wk := wikitest.New(t, map[string]string{"slow": "# Slow\n\n" + strings.Repeat("a", 5000) + "!\n"})
 	start := time.Now()
 	args, _ := jsonobj.Parse([]byte(`{"find": "(a+)+$", "replace": "x", "regex": true, "dry_run": false}`))
-	out, err := toolsFor(wk).replaceInPages(args, "", Asker{})
+	out, err := toolsFor(wk).replaceInPages(args, "", wiki.Asker{})
 	if err != nil || out != `Nothing matches "(a+)+$" outside code.` || time.Since(start) > 2*time.Second {
 		t.Errorf("%q %v in %v", out, err, time.Since(start))
-	}
-}
-
-func TestGrepTimeout(t *testing.T) {
-	wk := testWiki(t, map[string]string{"a": "# A\n"})
-	wk.Cfg.GitEnabled = true
-	set(t, &GrepTimeout, time.Nanosecond)
-	if _, err := wk.GrepPages(Asker{}, "(a+)+$", false); err == nil || !strings.Contains(err.Error(), "took longer than") {
-		t.Errorf("err %v", err)
-	}
-}
-
-// git grep is told folders as patterns: one whose name holds a wildcard is
-// itself, and what is below Zonewiki's own folders (_…, .…) isn't searched.
-func TestGrepFoldersAreThemselves(t *testing.T) {
-	wk := testWiki(t, map[string]string{"top": "needle", "a[1]*?/x": "needle", "a1/x": "hay", "notes/_drafts/y": "needle",
-		"notes/.old/z": "needle", "notes/n": "needle"})
-	wk.Cfg.GitEnabled = true
-	hits, err := wk.GrepPages(Asker{}, "needle", false)
-	var slugs []string
-	for _, h := range hits {
-		slugs = append(slugs, h.Slug)
-	}
-	if sort.Strings(slugs); err != nil || strings.Join(slugs, " ") != "a[1]*?/x notes/n top" {
-		t.Errorf("%v %v", slugs, err)
 	}
 }
 
@@ -326,12 +249,12 @@ func TestReplaceLinesLeavesCodeAlone(t *testing.T) {
 // mcpKnows names the methods handleMCP answers, no more and no fewer: a
 // later version's probe of one it doesn't is refused by it (laterVersion).
 func TestMCPKnowsWhatItAnswers(t *testing.T) {
-	wk := testWiki(t, nil)
-	call := func(string, JSONObj) ([]toolContent, error) { return textContent("ok"), nil }
+	wk := wikitest.New(t, nil)
+	call := func(string, wiki.JSONObj) ([]toolContent, error) { return textContent("ok"), nil }
 	for _, method := range []string{"initialize", "ping", "tools/list", "tools/call", "server/discover",
 		"resources/list", "prompts/list", "subscriptions/listen", "logging/setLevel", "completion/complete"} {
 		msg := `{"jsonrpc":"2.0","id":1,"method":"` + method + `","params":{"name":"zone_help","arguments":{}}}`
-		reply, err := toolsFor(wk).handleMCP(json.RawMessage(msg), Asker{}, call)
+		reply, err := toolsFor(wk).handleMCP(json.RawMessage(msg), wiki.Asker{}, call)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -346,15 +269,15 @@ func TestMCPKnowsWhatItAnswers(t *testing.T) {
 // within its five minutes, and no user's assistants hold more than
 // TicketsPerUser at once.
 func TestUploadTickets(t *testing.T) {
-	wk := testWiki(t, nil)
+	wk := wikitest.New(t, nil)
 	at := clock(t, wk, time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC))
 	with := func(method, path, bearer string) *http.Request {
 		r := httptest.NewRequest(method, path, nil)
 		r.Header.Set("Authorization", "Bearer "+bearer)
 		return r
 	}
-	ticket := wk.NewUploadTicket(UploadTicket{Name: "a.png", Page: "plans"})
-	if !strings.HasPrefix(ticket, TicketPrefix) {
+	ticket := wk.NewUploadTicket(wiki.UploadTicket{Name: "a.png", Page: "plans"})
+	if !strings.HasPrefix(ticket, wiki.TicketPrefix) {
 		t.Fatalf("ticket %q", ticket)
 	}
 	// Only the upload route takes it, and asking elsewhere doesn't spend it.
@@ -369,23 +292,23 @@ func TestUploadTickets(t *testing.T) {
 	if _, ok := web(wk).takeUploadTicket(with("POST", "/api/upload", ticket)); ok {
 		t.Error("a ticket works twice")
 	}
-	late := wk.NewUploadTicket(UploadTicket{Name: "b.png"})
-	*at = at.Add(TicketLifetime)
+	late := wk.NewUploadTicket(wiki.UploadTicket{Name: "b.png"})
+	*at = at.Add(wiki.TicketLifetime)
 	if _, ok := web(wk).takeUploadTicket(with("POST", "/api/upload", late)); ok {
 		t.Error("a ticket works after its five minutes")
 	}
-	if _, ok := web(wk).takeUploadTicket(with("POST", "/api/upload", TicketPrefix)); ok {
+	if _, ok := web(wk).takeUploadTicket(with("POST", "/api/upload", wiki.TicketPrefix)); ok {
 		t.Error("no ticket is a ticket")
 	}
 	// One more than a user may hold ends their oldest, nobody else's; those
 	// that ran out are forgotten.
-	theirs := wk.NewUploadTicket(UploadTicket{User: AsUser("bob"), Name: "bobs.png"})
+	theirs := wk.NewUploadTicket(wiki.UploadTicket{User: wiki.AsUser("bob"), Name: "bobs.png"})
 	var mine []string
-	for range TicketsPerUser + 1 {
+	for range wiki.TicketsPerUser + 1 {
 		*at = at.Add(time.Second)
-		mine = append(mine, wk.NewUploadTicket(UploadTicket{Name: "c.png"}))
+		mine = append(mine, wk.NewUploadTicket(wiki.UploadTicket{Name: "c.png"}))
 	}
-	if len(wk.UploadTickets.ByHash) != TicketsPerUser+1 {
+	if len(wk.UploadTickets.ByHash) != wiki.TicketsPerUser+1 {
 		t.Errorf("%d tickets held", len(wk.UploadTickets.ByHash))
 	}
 	if _, ok := web(wk).takeUploadTicket(with("POST", "/api/upload", mine[0])); ok {
@@ -406,22 +329,22 @@ func TestUploadTickets(t *testing.T) {
 // is every 1 from the due date, and a repeat_from the tool doesn't know
 // is refused.
 func TestRepeatFieldsKeepWhatIsntGiven(t *testing.T) {
-	task := &Task{Recurrence: &Recurrence{Type: "weekly", Interval: 2, From: "completion"}}
-	data := JSONObj{}
-	if err := repeatFields(JSONObj{"repeat_every": json.RawMessage(`3`)}, task, data); err != nil {
+	task := &wiki.Task{Recurrence: &wiki.Recurrence{Type: "weekly", Interval: 2, From: "completion"}}
+	data := wiki.JSONObj{}
+	if err := repeatFields(wiki.JSONObj{"repeat_every": json.RawMessage(`3`)}, task, data); err != nil {
 		t.Fatal(err)
 	}
 	if got := string(data["rec_type"]) + " " + string(data["rec_interval"]) + " " + string(data["rec_from"]); got != `"weekly" 3 "completion"` {
 		t.Errorf("repeat_every on a weekly task: %s", got)
 	}
-	data = JSONObj{}
-	if err := repeatFields(JSONObj{"repeat": json.RawMessage(`"daily"`)}, nil, data); err != nil {
+	data = wiki.JSONObj{}
+	if err := repeatFields(wiki.JSONObj{"repeat": json.RawMessage(`"daily"`)}, nil, data); err != nil {
 		t.Fatal(err)
 	}
 	if got := string(data["rec_type"]) + " " + string(data["rec_interval"]) + " " + string(data["rec_from"]); got != `"daily" 1 "due"` {
 		t.Errorf("repeat on a new task: %s", got)
 	}
-	err := repeatFields(JSONObj{"repeat": json.RawMessage(`"daily"`), "repeat_from": json.RawMessage(`"start"`)}, nil, JSONObj{})
+	err := repeatFields(wiki.JSONObj{"repeat": json.RawMessage(`"daily"`), "repeat_from": json.RawMessage(`"start"`)}, nil, wiki.JSONObj{})
 	if err == nil || err.Error() != "repeat_from must be due or completion" {
 		t.Errorf("an unknown repeat_from: %v", err)
 	}
@@ -433,9 +356,9 @@ func TestRepeatFieldsKeepWhatIsntGiven(t *testing.T) {
 // arguments the one checked first is the one reported: the list before
 // the status, the status before the order.
 func TestTaskSearchIsAskedBeforeItSearches(t *testing.T) {
-	wk := testWiki(t, nil)
-	user := Asker{}
-	s, err := toolsFor(wk).taskSearchAsked(JSONObj{"tag": json.RawMessage(`"#Work, home,"`), "status": json.RawMessage(`"updated"`)}, user)
+	wk := wikitest.New(t, nil)
+	user := wiki.Asker{}
+	s, err := toolsFor(wk).taskSearchAsked(wiki.JSONObj{"tag": json.RawMessage(`"#Work, home,"`), "status": json.RawMessage(`"updated"`)}, user)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -446,12 +369,12 @@ func TestTaskSearchIsAskedBeforeItSearches(t *testing.T) {
 		t.Errorf("asked: status %q updated %v order %q limit %d scope %q", s.status, s.updated, s.order, s.limit, s.scope)
 	}
 	for _, c := range []struct {
-		args JSONObj
+		args wiki.JSONObj
 		want string
 	}{
-		{JSONObj{"list": json.RawMessage(`"nosuch"`), "status": json.RawMessage(`"gone"`)}, "No list #nosuch (list_tags shows the lists)"},
-		{JSONObj{"status": json.RawMessage(`"gone"`), "order": json.RawMessage(`"title"`)}, "status must be open, closed, all or updated"},
-		{JSONObj{"order": json.RawMessage(`"title"`)}, "order must be deadline or manual"},
+		{wiki.JSONObj{"list": json.RawMessage(`"nosuch"`), "status": json.RawMessage(`"gone"`)}, "No list #nosuch (list_tags shows the lists)"},
+		{wiki.JSONObj{"status": json.RawMessage(`"gone"`), "order": json.RawMessage(`"title"`)}, "status must be open, closed, all or updated"},
+		{wiki.JSONObj{"order": json.RawMessage(`"title"`)}, "order must be deadline or manual"},
 	} {
 		if _, err := toolsFor(wk).taskSearchAsked(c.args, user); err == nil || err.Error() != c.want {
 			t.Errorf("%v: %v, want %q", c.args, err, c.want)
@@ -461,7 +384,7 @@ func TestTaskSearchIsAskedBeforeItSearches(t *testing.T) {
 
 // What the MCP tools take for a section: the parser's headings too.
 func TestSectionLinesGoByTheParser(t *testing.T) {
-	wk := NewWiki()
+	wk := wiki.NewWiki()
 	lines := func(s string) []string { return mdtext.SplitLines(s) }
 	cases := []struct {
 		name, text, heading string

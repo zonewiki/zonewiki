@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"io"
 	"net/http"
+	"zonewiki/internal/wiki"
 )
 
 // writesPages runs a route that writes pages under PagesMu. Its body is
@@ -36,13 +37,13 @@ func (sv *server) writesPages(h http.HandlerFunc) http.HandlerFunc {
 // pageFailed answers a route whose operation failed: a refusal as its
 // status, anything else as a 500.
 func pageFailed(w http.ResponseWriter, r *http.Request, err error) {
-	pe, ok := RefusalOf(err)
+	pe, ok := wiki.RefusalOf(err)
 	switch {
 	case !ok:
 		serverError(w, r, err)
-	case pe.Kind == RefusedNotFound:
+	case pe.Kind == wiki.RefusedNotFound:
 		http.NotFound(w, r)
-	case pe.Kind == RefusedFull, pe.Kind == RefusedReadOnly, pe.Kind == RefusedConflict, pe.Kind == RefusedTooLarge:
+	case pe.Kind == wiki.RefusedFull, pe.Kind == wiki.RefusedReadOnly, pe.Kind == wiki.RefusedConflict, pe.Kind == wiki.RefusedTooLarge:
 		http.Error(w, pe.Text(), refusalStatus(pe.Kind)) // the status that says its kind (refusalStatus)
 	default:
 		badRequestPage(w)
@@ -50,17 +51,17 @@ func pageFailed(w http.ResponseWriter, r *http.Request, err error) {
 }
 
 // refusalStatus: the HTTP status that says a refusal of kind k.
-func refusalStatus(k Refusal) int {
+func refusalStatus(k wiki.Refusal) int {
 	switch k {
-	case RefusedNotFound:
+	case wiki.RefusedNotFound:
 		return http.StatusNotFound
-	case RefusedFull:
+	case wiki.RefusedFull:
 		return http.StatusInsufficientStorage
-	case RefusedReadOnly:
+	case wiki.RefusedReadOnly:
 		return http.StatusForbidden
-	case RefusedConflict:
+	case wiki.RefusedConflict:
 		return http.StatusConflict
-	case RefusedTooLarge:
+	case wiki.RefusedTooLarge:
 		return http.StatusRequestEntityTooLarge
 	}
 	return http.StatusBadRequest

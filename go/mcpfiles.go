@@ -15,6 +15,7 @@ import (
 	"unicode/utf8"
 
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/wiki"
 )
 
 // What passes through a tool call: the whole file is in the assistant's
@@ -39,12 +40,12 @@ const ticketHint = "With a shell, call upload_file with the filename (and page) 
 // uploadFileTool: a file into the uploads, from its text or its bytes as
 // base64; the answer is the markdown that links it. As the browser's upload
 // (apiUpload), but it asks nobody: a taken name gets a number.
-func (tl *tools) uploadFileTool(args JSONObj, base string, user Asker) (string, error) {
+func (tl *tools) uploadFileTool(args wiki.JSONObj, base string, user wiki.Asker) (string, error) {
 	name, err := strArg(args, "filename", true)
 	if err != nil {
 		return "", err
 	}
-	if name = UploadName(name); name == "" {
+	if name = wiki.UploadName(name); name == "" {
 		return "", toolErr("filename must be a file's name, e.g. 'report.pdf'")
 	}
 	text, err := strArg(args, "text", false)
@@ -79,12 +80,12 @@ func (tl *tools) uploadFileTool(args JSONObj, base string, user Asker) (string, 
 		// No content: the file is on the assistant's disk, which sends it
 		// itself, with a ticket for this one upload.
 		via, _ := jsonobj.As[string](args[viaArg])
-		ticket := tl.wk.NewUploadTicket(UploadTicket{User: user, Via: via, Name: name, Page: page, Task: task})
-		return "Nothing uploaded yet. Send the file from a shell within " + Itoa(int(TicketLifetime.Minutes())) + " minutes, PATH being where it is on disk:\n" +
+		ticket := tl.wk.NewUploadTicket(wiki.UploadTicket{User: user, Via: via, Name: name, Page: page, Task: task})
+		return "Nothing uploaded yet. Send the file from a shell within " + wiki.Itoa(int(wiki.TicketLifetime.Minutes())) + " minutes, PATH being where it is on disk:\n" +
 			"curl -H 'Authorization: Bearer " + ticket + "' -F file=@PATH " + base + "/api/upload\n" +
-			"This works once, for this file alone (at most " + FormatSize(tl.wk.Settings().UploadLimit()) + "): it is saved as " + name +
-			" (a taken name gets a number; " + WhoOpens(owner) + "), and the answer has the markdown that links it. " +
-			"Without a shell, call again with the file as text or content_base64 (at most " + FormatSize(toolUploadMax) + ").", nil
+			"This works once, for this file alone (at most " + wiki.FormatSize(tl.wk.Settings().UploadLimit()) + "): it is saved as " + name +
+			" (a taken name gets a number; " + wiki.WhoOpens(owner) + "), and the answer has the markdown that links it. " +
+			"Without a shell, call again with the file as text or content_base64 (at most " + wiki.FormatSize(toolUploadMax) + ").", nil
 	}
 	data := []byte(text)
 	if args.Has("content_base64") {
@@ -104,21 +105,21 @@ func (tl *tools) uploadFileTool(args JSONObj, base string, user Asker) (string, 
 		return "", toolErr("The file is empty")
 	}
 	if limit := min(int64(toolUploadMax), tl.wk.Settings().UploadLimit()); int64(len(data)) > limit {
-		return "", toolErr("Too large to pass in a tool call: at most " + FormatSize(limit) + ". " + ticketHint)
+		return "", toolErr("Too large to pass in a tool call: at most " + wiki.FormatSize(limit) + ". " + ticketHint)
 	}
 	name = tl.wk.FreeUploadName(owner, name)
 	if err := tl.wk.StoreUpload(user, owner, name, bytes.NewReader(data), mcpMark(args)); err != nil {
 		return "", err
 	}
-	return "Uploaded " + name + " (" + FormatSize(int64(len(data))) + "; " + WhoOpens(owner) + "). " +
+	return "Uploaded " + name + " (" + wiki.FormatSize(int64(len(data))) + "; " + wiki.WhoOpens(owner) + "). " +
 		"It shows on a page or in a task once linked there, as markdown:\n" + uploadMarkdown(owner, name), nil
 }
 
 // uploadMarkdown: the markdown that links the upload name of owner: an
 // image shown, any other file linked.
-func uploadMarkdown(owner Place, name string) string {
-	link := "[" + name + "](" + UploadURL(owner, name) + ")"
-	if strings.HasPrefix(MediaType(name), "image/") {
+func uploadMarkdown(owner wiki.Place, name string) string {
+	link := "[" + name + "](" + wiki.UploadURL(owner, name) + ")"
+	if strings.HasPrefix(wiki.MediaType(name), "image/") {
 		link = "!" + link
 	}
 	return link
@@ -133,15 +134,15 @@ var shortTaskRefRE = regexp.MustCompile(`^[0-9a-f]{8}[0-9a-f-]{0,28}$`)
 // [[task:…]] reference or a /tasks?task=… link, when no page goes by the
 // name, resolved among the tasks user sees (none, or several, refused:
 // never a file for a task the assistant meant left with everyone's).
-func (tl *tools) uploadTaskRef(user Asker, page string) (id string, isTask bool, err error) {
+func (tl *tools) uploadTaskRef(user wiki.Asker, page string) (id string, isTask bool, err error) {
 	ref := strings.ToLower(strings.TrimSpace(page))
-	if UUID4RE.MatchString(ref) {
+	if wiki.UUID4RE.MatchString(ref) {
 		return ref, true, nil
 	}
 	if !shortTaskRefRE.MatchString(ref) && !taskLinkRE.MatchString(ref) {
 		return "", false, nil
 	}
-	if p := tl.wk.SafePath(strings.Trim(page, "/")); p != "" && Exists(p) {
+	if p := tl.wk.SafePath(strings.Trim(page, "/")); p != "" && wiki.Exists(p) {
 		return "", false, nil // a page by that name: the file is for it
 	}
 	t, err := tl.findTask(ref, user)
@@ -155,27 +156,27 @@ func (tl *tools) uploadTaskRef(user Asker, page string) (id string, isTask bool,
 // user's or a group's folder, PrivateUploadRE).
 var (
 	sharedUploadRE = regexp.MustCompile(`^/_assets/([^/\\]+)$`)
-	taskUploadRE   = regexp.MustCompile(`^/` + TaskFilesDir + `/([^/\\]+)/_assets/([^/\\]+)$`)
+	taskUploadRE   = regexp.MustCompile(`^/` + wiki.TaskFilesDir + `/([^/\\]+)/_assets/([^/\\]+)$`)
 )
 
 // uploadFile: the file a link's target names (as a page has it:
 // "/_assets/My%20Deck.pdf", with or without the wiki's address before it),
 // for user: a shared upload, one of their own private ones, or one of a
 // group they are in. ok false: no such file, as for one that isn't theirs.
-func (tl *tools) uploadFile(target string, user Asker) (path, name string, ok bool) {
+func (tl *tools) uploadFile(target string, user wiki.Asker) (path, name string, ok bool) {
 	if u, err := url.Parse(strings.TrimSpace(target)); err == nil {
 		target = u.Path // unescaped, without address, query and fragment
 	}
-	var owner Place // no one's, until the target says whose
+	var owner wiki.Place // no one's, until the target says whose
 	if m := sharedUploadRE.FindStringSubmatch(target); m != nil {
-		owner, name = Everyone(), m[1]
-	} else if m := PrivateUploadRE.FindStringSubmatch(target); m != nil {
+		owner, name = wiki.Everyone(), m[1]
+	} else if m := wiki.PrivateUploadRE.FindStringSubmatch(target); m != nil {
 		// Its place as its path says it (the name as written: "Alice" is no one's folder here).
 		if p, ok := tl.wk.PlaceAt(m[1] + "/" + m[2]); ok && p.Theirs(tl.wk, user) {
 			owner, name = p, m[3]
 		}
 	} else if m := taskUploadRE.FindStringSubmatch(target); m != nil {
-		if p := PlaceOfTask(m[1]); p.Sees(tl.wk, user) {
+		if p := wiki.PlaceOfTask(m[1]); p.Sees(tl.wk, user) {
 			owner, name = p, m[2]
 		}
 	}
@@ -195,7 +196,7 @@ var toolImages = map[string]bool{"image/png": true, "image/jpeg": true, "image/g
 // readFileTool: an upload for the assistant: an image as an image, a text
 // file as its text; anything else (a PDF, an archive) is only named, with
 // the way to fetch it.
-func (tl *tools) readFileTool(args JSONObj, base string, user Asker) ([]toolContent, error) {
+func (tl *tools) readFileTool(args wiki.JSONObj, base string, user wiki.Asker) ([]toolContent, error) {
 	target, err := strArg(args, "url", true)
 	if err != nil {
 		return nil, err
@@ -209,11 +210,11 @@ func (tl *tools) readFileTool(args JSONObj, base string, user Asker) ([]toolCont
 	if err != nil {
 		return nil, err
 	}
-	kind, size := MediaType(name), st.Size()
-	about := name + " (" + kind + ", " + FormatSize(size) + ")"
+	kind, size := wiki.MediaType(name), st.Size()
+	about := name + " (" + kind + ", " + wiki.FormatSize(size) + ")"
 	if toolImages[kind] {
 		if size > toolImageMax {
-			return textContent(about + ": too large to show here (at most " + FormatSize(toolImageMax) + "). " + fileRoutesHint(base)), nil
+			return textContent(about + ": too large to show here (at most " + wiki.FormatSize(toolImageMax) + "). " + fileRoutesHint(base)), nil
 		}
 		data, err := os.ReadFile(path)
 		if err != nil {
@@ -242,7 +243,7 @@ func (tl *tools) readFileTool(args JSONObj, base string, user Asker) ([]toolCont
 	}
 	text := about + ":\n\n" + string(head)
 	if cut {
-		text += "\n\n[cut off after " + FormatSize(toolTextMax) + ". " + fileRoutesHint(base) + "]"
+		text += "\n\n[cut off after " + wiki.FormatSize(toolTextMax) + ". " + fileRoutesHint(base) + "]"
 	}
 	return textContent(text), nil
 }

@@ -10,15 +10,17 @@ import (
 	"testing"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/wiki"
+	"zonewiki/internal/wiki/wikitest"
 )
 
 // The checks a task route makes of its request before it writes: each
 // handler, called as tasksRoute calls it, refuses as invalid (a 400 with
 // {"error": …}) in the words tasks.js shows, and the task stays as it was.
 func TestTaskRouteRefusesItsRequest(t *testing.T) {
-	wk := testWiki(t, nil)
+	wk := wikitest.New(t, nil)
 	withUsers(t, wk, "alice")
-	task, err := wk.CreateTask(AsUser("alice"), JSONObj{
+	task, err := wk.CreateTask(wiki.AsUser("alice"), wiki.JSONObj{
 		"title":       json.RawMessage(`"Pack"`),
 		"description": json.RawMessage(`"- [x] tent"`),
 		"tags":        json.RawMessage(`["trip"]`),
@@ -42,7 +44,7 @@ func TestTaskRouteRefusesItsRequest(t *testing.T) {
 		{web(wk).apiClosed(w, asked("GET", "/api/tasks/closed?year=26&limit=5", "")), "year must be YYYY"},
 		{web(wk).apiBatchTag(w, asked("POST", "/api/tasks/batch-tag", `{"ids": ["`+task.ID+`"], "add": "x"}`)), "add/remove must be lists of strings"},
 	} {
-		if rf, ok := RefusalOf(c.err); !ok || rf.Kind != RefusedInvalid || rf.Text() != c.msg {
+		if rf, ok := wiki.RefusalOf(c.err); !ok || rf.Kind != wiki.RefusedInvalid || rf.Text() != c.msg {
 			t.Errorf("%v, want refused as invalid: %q", c.err, c.msg)
 		}
 	}
@@ -64,7 +66,7 @@ func TestAnImportsPlanWritesNothing(t *testing.T) {
 	wk := importOpWiki(t)
 	mustList(t, wk, "alice", "shop", false)
 	milk := newTestTask(t, wk, "alice", "Milk", false, "list", "shop")
-	alice := AsUser("alice")
+	alice := wiki.AsUser("alice")
 	data, ok := jsonobj.Parse([]byte(`{"list": "shop", "also": "moved", "file": {"zone_tasks": 1, "tasks": [
 		{"id": "` + milk.ID + `", "title": "Milk"},
 		{"title": "Bread", "tags": ["food"]},
@@ -98,7 +100,7 @@ func TestAnImportsPlanWritesNothing(t *testing.T) {
 	if plan.skipped != 1 || len(plan.ids) != 2 || plan.general || plan.unassigned != 0 {
 		t.Fatalf("plan: %+v", plan)
 	}
-	byTitle := map[string]*Task{}
+	byTitle := map[string]*wiki.Task{}
 	for _, task := range plan.active {
 		if slices.Contains(plan.ids, task.ID) {
 			byTitle[task.Title] = task

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/wiki"
 )
 
 func (sv *server) gettingStartedRoutes(mux *http.ServeMux) {
@@ -24,8 +25,8 @@ type gettingStartedView struct {
 // when it isn't shown: only the wiki's home, only while it holds nothing
 // below its title (frontmatter aside), only to who may change it, never
 // in sharing mode.
-func (sv *server) gettingStarted(rq *Req, slug, content string) *gettingStartedView {
-	if slug != "index" || rq.Sharing || rq.User.Name == Visitor || !sv.wk.CanWrite(rq.User, slug) {
+func (sv *server) gettingStarted(rq *wiki.Req, slug, content string) *gettingStartedView {
+	if slug != "index" || rq.Sharing || rq.User.Name == wiki.Visitor || !sv.wk.CanWrite(rq.User, slug) {
 		return nil
 	}
 	if _, body := mdtext.ParseFrontmatter(content); strings.TrimSpace(mdtext.StripH1(body)) != "" {
@@ -33,7 +34,7 @@ func (sv *server) gettingStarted(rq *Req, slug, content string) *gettingStartedV
 	}
 	s := sv.wk.Settings()
 	return &gettingStartedView{
-		Examples: !Exists(sv.wk.SafePath(ExamplesIndex)) && sv.wk.CanWrite(rq.User, ExamplesIndex),
+		Examples: !wiki.Exists(sv.wk.SafePath(wiki.ExamplesIndex)) && sv.wk.CanWrite(rq.User, wiki.ExamplesIndex),
 		Invite:   s.Users != nil && s.IsAdmin(rq.User.Name),
 	}
 }
@@ -41,11 +42,11 @@ func (sv *server) gettingStarted(rq *Req, slug, content string) *gettingStartedV
 // examplePagesRoute: Add example pages, then their index. Example pages
 // there already (a second click, another tab) open as they are.
 func (sv *server) examplePagesRoute(w http.ResponseWriter, r *http.Request) {
-	if !Exists(sv.wk.SafePath(ExamplesIndex)) {
+	if !wiki.Exists(sv.wk.SafePath(wiki.ExamplesIndex)) {
 		if err := sv.wk.ExamplePagesOp(userOf(r)); err != nil {
 			pageFailed(w, r, err)
 			return
 		}
 	}
-	http.Redirect(w, r, mdtext.PathURL("page", ExamplesIndex), http.StatusSeeOther)
+	http.Redirect(w, r, mdtext.PathURL("page", wiki.ExamplesIndex), http.StatusSeeOther)
 }

@@ -11,6 +11,7 @@ import (
 	"errors"
 	"slices"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/wiki"
 )
 
 // Versions this server speaks; it answers with the client's if listed here,
@@ -53,7 +54,7 @@ const mcpInstructions = "Zonewiki is the user's personal wiki: their pages in ma
 // makes one for a call through its wiki (server.tools), and a test where
 // it calls a tool (toolsFor, in the tests).
 type tools struct {
-	wk *Wiki
+	wk *wiki.Wiki
 }
 
 //go:embed mcp_tools.json
@@ -169,7 +170,7 @@ func mcpKnows(method string) bool {
 // id, or no method) get nil: the transport answers those with 202 and no
 // body. callTool runs a tool, its error a toolError for the model; any
 // other error (a failed write) is returned, for a 500.
-func (tl *tools) handleMCP(message json.RawMessage, user Asker, callTool func(name string, args JSONObj) ([]toolContent, error)) (*rpcResponse, error) {
+func (tl *tools) handleMCP(message json.RawMessage, user wiki.Asker, callTool func(name string, args wiki.JSONObj) ([]toolContent, error)) (*rpcResponse, error) {
 	msg, ok := jsonobj.Parse(message)
 	if v, _ := jsonobj.As[string](msg["jsonrpc"]); !ok || v != "2.0" {
 		return rpcError(nil, -32600, "Invalid Request"), nil
@@ -182,7 +183,7 @@ func (tl *tools) handleMCP(message json.RawMessage, user Asker, callTool func(na
 	if !hasID {
 		return nil, nil // a notification, e.g. notifications/initialized
 	}
-	params := JSONObj{}
+	params := wiki.JSONObj{}
 	if !msg.Null("params") {
 		if params, ok = jsonobj.Parse(msg["params"]); !ok {
 			return rpcError(id, -32602, "params must be an object"), nil
@@ -195,7 +196,7 @@ func (tl *tools) handleMCP(message json.RawMessage, user Asker, callTool func(na
 		if v, _ := jsonobj.As[string](params["protocolVersion"]); slices.Contains(protocolVersions, v) {
 			res.ProtocolVersion = v
 		}
-		res.ServerInfo.Name, res.ServerInfo.Title, res.ServerInfo.Version = "zonewiki", "Zonewiki", Version
+		res.ServerInfo.Name, res.ServerInfo.Title, res.ServerInfo.Version = "zonewiki", "Zonewiki", wiki.Version
 		res.Instructions = tl.instructionsWithGuide(user)
 		return rpcResult(id, res), nil
 	case "ping":
@@ -210,19 +211,19 @@ func (tl *tools) handleMCP(message json.RawMessage, user Asker, callTool func(na
 			}
 			return rpcError(id, -32602, "Unknown tool: "+name), nil
 		}
-		args := JSONObj{}
+		args := wiki.JSONObj{}
 		if !params.Null("arguments") {
 			if args, ok = jsonobj.Parse(params["arguments"]); !ok {
 				return rpcError(id, -32602, "arguments must be an object"), nil
 			}
 		}
-		tl.wk.CountUsage(func(d *UsageDay) { d.MCPCalls++ })
+		tl.wk.CountUsage(func(d *wiki.UsageDay) { d.MCPCalls++ })
 		tl.wk.UsageActive(user.Name)
 		content, err := callTool(name, args)
 		isError := false
 		if err != nil {
 			var te *toolError
-			var ce *WriteError
+			var ce *wiki.WriteError
 			switch {
 			case errors.As(err, &te):
 				content = textContent(te.msg)

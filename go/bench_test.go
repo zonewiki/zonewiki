@@ -5,14 +5,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"runtime"
-	"strings"
 	"testing"
-	"time"
-	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/wiki"
+	"zonewiki/internal/wiki/wikitest"
 )
 
 // How Zonewiki's requests grow with the wiki: a page view walks the wiki's
@@ -25,9 +22,9 @@ import (
 //
 // benchWiki: a wiki of n pages in folders of 100, each linking two others,
 // with open and closed tasks, a tenth of the open ones linking a page.
-func benchWiki(b *testing.B, pages, open, closed int) (*Wiki, http.Handler) {
+func benchWiki(b *testing.B, pages, open, closed int) (*wiki.Wiki, http.Handler) {
 	b.Helper()
-	wk := testWiki(b, nil)
+	wk := wikitest.New(b, nil)
 	for i := range pages {
 		dir := filepath.Join(wk.Cfg.Data, fmt.Sprintf("f%03d", i/100))
 		_ = os.MkdirAll(dir, 0o777)
@@ -39,10 +36,10 @@ func benchWiki(b *testing.B, pages, open, closed int) (*Wiki, http.Handler) {
 		}
 	}
 	_ = os.WriteFile(filepath.Join(wk.Cfg.Data, "index.md"), []byte("# Home\n\n[[f000/p0]]\n"), 0o666)
-	mk := func(n int, done bool) []*Task {
-		out := make([]*Task, n)
+	mk := func(n int, done bool) []*wiki.Task {
+		out := make([]*wiki.Task, n)
 		for i := range out {
-			t := &Task{ID: fmt.Sprintf("%08d-0000-4000-8000-%012d", i, n), Title: fmt.Sprintf("Task %d", i),
+			t := &wiki.Task{ID: fmt.Sprintf("%08d-0000-4000-8000-%012d", i, n), Title: fmt.Sprintf("Task %d", i),
 				Description: "Notes of the task, a line or two.", Tags: []string{"bench"}, CreatedAt: "2026-01-02T10:00:00"}
 			if i%10 == 0 {
 				t.Title += fmt.Sprintf(" for [[f%03d/p%d]]", (i%pages)/100, i%pages)
@@ -54,7 +51,7 @@ func benchWiki(b *testing.B, pages, open, closed int) (*Wiki, http.Handler) {
 		}
 		return out
 	}
-	for path, tasks := range map[string][]*Task{wk.TaskFiles.OpenPath(""): mk(open, false), wk.TaskFiles.ClosedPath(""): mk(closed, true)} {
+	for path, tasks := range map[string][]*wiki.Task{wk.TaskFiles.OpenPath(""): mk(open, false), wk.TaskFiles.ClosedPath(""): mk(closed, true)} {
 		text, err := taskmodel.Encode(tasks)
 		if err != nil {
 			b.Fatal(err)
@@ -119,128 +116,4 @@ func BenchmarkPageList(b *testing.B) {
 			benchGet(b, h, "/api/pages-list")
 		})
 	}
-}
-
-// BenchmarkWhoChanged: what saying who changed a page last costs a search
-// (lastchange.go): the scan of the history that the first search starts
-// (a history whose pages weren't all changed since its first commit, so
-// read to its start), the commits since that a search after a commit asks
-// git for, and a search when nothing moved; and git's log alone, which is
-// most of the scan. Also the memory the pages' last commits take.
-func BenchmarkWhoChanged(b *testing.B) {
-	for _, size := range [][2]int{{1000, 5000}, {20000, 100000}} {
-		pages, commits := size[0], size[1]
-		b.Run(fmt.Sprintf("pages=%d,commits=%d", pages, commits), func(b *testing.B) {
-			wk := benchHistory(b, pages, commits)
-			rq := func() *Req { return &Req{User: AsUser("alice")} }
-			old := LastCommitWait
-			LastCommitWait = time.Hour
-			b.Cleanup(func() { LastCommitWait = old })
-			b.Run("scan", func(b *testing.B) {
-				var before, after runtime.MemStats
-				for range b.N {
-					wk.LastCommits.Lock()
-					wk.LastCommits.Wiki, wk.LastCommits.Pages = "", nil
-					wk.LastCommits.Unlock()
-					runtime.GC()
-					runtime.ReadMemStats(&before)
-					if wk.WhoChanged(rq()) == nil {
-						b.Fatal("not known")
-					}
-					runtime.GC()
-					runtime.ReadMemStats(&after)
-				}
-				b.ReportMetric(float64(after.HeapAlloc-min(before.HeapAlloc, after.HeapAlloc))/float64(pages), "heap-bytes/page")
-			})
-			b.Run("git-log-alone", func(b *testing.B) { // what of the scan is git's
-				for range b.N {
-					wk.RunGit("log", "-z", "--name-status", "--no-renames", LastCommitFormat, "HEAD", "--")
-				}
-			})
-			b.Run("after-a-commit", func(b *testing.B) {
-				for i := range b.N {
-					b.StopTimer()
-					path := filepath.Join(wk.Cfg.Data, fmt.Sprintf("f%d/page-%d.md", i%50, i))
-					_ = os.WriteFile(path, []byte(fmt.Sprintf("# Page\n\nChange %d\n", i)), 0o666)
-					if err := wk.GitCommit("alice", "Update", path); err != nil {
-						b.Fatal(err)
-					}
-					b.StartTimer()
-					if wk.WhoChanged(rq()) == nil {
-						b.Fatal("not known")
-					}
-				}
-			})
-			b.Run("nothing-moved", func(b *testing.B) {
-				for range b.N {
-					if wk.WhoChanged(rq()) == nil {
-						b.Fatal("not known")
-					}
-				}
-			})
-		})
-	}
-}
-
-// benchHistory: a wiki in git of n pages, all made by one commit, and then
-// commits more of a page each (by alice, bob or carol, every fifth by an
-// assistant), most of them to a fifth of the pages; its files as old as
-// that, and the users.
-func benchHistory(b *testing.B, pages, commits int) *Wiki {
-	b.Helper()
-	if _, err := exec.LookPath("git"); err != nil {
-		b.Skip("no git")
-	}
-	wk := testWiki(b, nil)
-	if err := settingsfile.Write(wk.ConfigPath(), "[user alice]\n[user bob]\n[user carol]\n"); err != nil {
-		b.Fatal(err)
-	}
-	if f, err := ReadConfigFile(wk.ConfigPath()); err == nil {
-		if s, err := LoadSettings(f); err == nil {
-			wk.Current.Store(s)
-		}
-	}
-	wk.Cfg.GitEnabled = true
-	if r := wk.RunGit("init", "-q", "-b", "main"); r.Code != 0 {
-		b.Fatal(r.Stderr)
-	}
-	name := func(i int) string { return fmt.Sprintf("f%d/page-%d.md", i%50, i) }
-	var stream strings.Builder
-	at := time.Now().Add(-time.Duration(commits+1) * time.Minute).Unix()
-	data := func(s string) { fmt.Fprintf(&stream, "data %d\n%s\n", len(s), s) }
-	fmt.Fprintf(&stream, "commit refs/heads/main\nauthor Zonewiki <zonewiki@localhost> %d +0000\ncommitter Zonewiki <zonewiki@localhost> %d +0000\n", at, at)
-	data("Initial import")
-	for i := range pages {
-		fmt.Fprintf(&stream, "M 100644 inline %s\n", name(i))
-		data(fmt.Sprintf("# Page %d\n\nSome text.\n", i))
-	}
-	users := []string{"alice", "bob", "carol"}
-	for c := range commits {
-		at += 60
-		page := (c * 7919) % (pages / 5)
-		if c%5 == 4 {
-			page = (c * 104729) % pages
-		}
-		msg := "Update " + name(page)
-		if c%5 == 0 {
-			msg += " (MCP)" + CommitTrailers("Claude", "")
-		}
-		u := users[c%3]
-		fmt.Fprintf(&stream, "commit refs/heads/main\nauthor %s <%s@zone> %d +0000\ncommitter Zonewiki <zonewiki@localhost> %d +0000\n", u, u, at, at)
-		data(msg)
-		fmt.Fprintf(&stream, "M 100644 inline %s\n", name(page))
-		data(fmt.Sprintf("# Page %d\n\nChange %d.\n", page, c))
-	}
-	if r := wk.RunGitIn(GitTimeout, stream.String(), "fast-import", "--quiet"); r.Code != 0 {
-		b.Fatal(r.Stderr)
-	}
-	if r := wk.RunGit("checkout", "-q", "-f", "main"); r.Code != 0 {
-		b.Fatal(r.Stderr)
-	}
-	wk.SetCommitter()
-	past := time.Unix(at-3600*24*365, 0)
-	for i := range pages {
-		_ = os.Chtimes(filepath.Join(wk.Cfg.Data, name(i)), past, past)
-	}
-	return wk
 }

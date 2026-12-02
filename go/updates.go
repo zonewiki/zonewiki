@@ -12,6 +12,7 @@ import (
 	"bytes"
 	"html/template"
 	"net/http"
+	"zonewiki/internal/wiki"
 )
 
 func (sv *server) updatesRoutes(mux *http.ServeMux) {
@@ -27,12 +28,12 @@ type updatesView struct {
 	view
 	BreadcrumbHTML template.HTML
 	// Mentions: the pages that mention the user, the latest first.
-	Mentions []ShownMention
+	Mentions []wiki.ShownMention
 	// Watches: they can watch pages (MayWatch, with git); Watched: the
 	// watched pages with news, the latest change first, and WatchedMore:
 	// how many more there are.
 	Watches     bool
-	Watched     []ShownWatched
+	Watched     []wiki.ShownWatched
 	WatchedMore int
 	// TaskNews: how many tasks have news for them (the Tasks section is
 	// there from the first paint; the task app says how many it shows).
@@ -49,7 +50,7 @@ func (v *updatesView) Any() bool { return v.Unread || v.TaskNews > 0 }
 
 // updatesCount: how many things are new for the request's user: what the
 // top bar's bell says, and Updates shows.
-func (sv *server) updatesCount(rq *Req) int {
+func (sv *server) updatesCount(rq *wiki.Req) int {
 	if !rq.HasUpdates(sv.wk) {
 		return 0
 	}
@@ -114,7 +115,7 @@ func (sv *server) updatesPage(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Query().Get("rows") != "" {
 		var b bytes.Buffer
 		if err := views["updates.html"].ExecuteTemplate(&b, "updates_rows", v); err != nil {
-			Logf("rendering the rows of Updates: %v", err)
+			wiki.Logf("rendering the rows of Updates: %v", err)
 			http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 			return
 		}
@@ -124,8 +125,8 @@ func (sv *server) updatesPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v.TaskNews = sv.taskCountsOnce(rq).New
-	v.TasksHTML = htmlOf(sv.buildTasksEmbed(rq, updatesParams, 0, false, "", sv.tasksInitial(rq, UpdatesScope)))
-	v.BreadcrumbHTML = sv.breadcrumb(rq, []Crumb{{"Updates", ""}}, UpdatesHref, true, "Updates", "")
+	v.TasksHTML = htmlOf(sv.buildTasksEmbed(rq, updatesParams, 0, false, "", sv.tasksInitial(rq, wiki.UpdatesScope)))
+	v.BreadcrumbHTML = sv.breadcrumb(rq, []wiki.Crumb{{Label: "Updates", Href: ""}}, wiki.UpdatesHref, true, "Updates", "")
 	sv.page(w, rq, http.StatusOK, "updates.html", "Updates", shell{}, v)
 }
 

@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"zonewiki/internal/wiki"
 )
 
 const (
@@ -31,8 +32,8 @@ func (sv *server) changesView(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
-	of := ChangesOf{Under: CleanFolder(q.Get("under")), By: strings.TrimSpace(q.Get("user")),
-		Via: OnOneLine(q.Get("via"), ClientNameMost), Assistant: q.Get("assistant") != "", Outside: q.Get("outside") != "",
+	of := wiki.ChangesOf{Under: wiki.CleanFolder(q.Get("under")), By: strings.TrimSpace(q.Get("user")),
+		Via: wiki.OnOneLine(q.Get("via"), wiki.ClientNameMost), Assistant: q.Get("assistant") != "", Outside: q.Get("outside") != "",
 		Sharing: rq.Sharing}
 	if since := strings.TrimSpace(q.Get("since")); dayRE.MatchString(since) {
 		of.Since = since
@@ -55,7 +56,7 @@ func (sv *server) changesView(w http.ResponseWriter, r *http.Request) {
 	// What the reader watches: a row is marked while its change is news to
 	// them (a watched page changed by someone else since their last look).
 	watches := sv.wk.MayWatch(rq.User) && !rq.Sharing
-	var fresh func(LogEntry) bool
+	var fresh func(wiki.LogEntry) bool
 	if watches {
 		fresh = sv.wk.FreshFor(rq.User, sv.wk.WatchNews(rq))
 	}
@@ -64,14 +65,14 @@ func (sv *server) changesView(w http.ResponseWriter, r *http.Request) {
 		Back: changesURL(of, shown), Undone: q.Get("undone"), UndoError: q.Get("undo_error"),
 		Filtered:       of.Since != "" || of.Under != "" || of.By != "" || of.Via != "" || of.Assistant || of.Outside || of.Watched,
 		Watches:        watches,
-		BreadcrumbHTML: sv.breadcrumb(rq, []Crumb{{"Changes", ""}}, "", false, "", "")}
+		BreadcrumbHTML: sv.breadcrumb(rq, []wiki.Crumb{{Label: "Changes", Href: ""}}, "", false, "", "")}
 	if watches {
 		v.News = rq.WatchCount(sv.wk)
 		if of.Watched {
 			v.Watching = sv.wk.WatchedItems(rq.User)
 		}
 		if of.Under != "" && sv.wk.SafePath(of.Under+"/page") != "" {
-			_, v.FolderWatched = sv.wk.WatchesOf(rq.User.Name).Watch[FolderKey(of.Under)]
+			_, v.FolderWatched = sv.wk.WatchesOf(rq.User.Name).Watch[wiki.FolderKey(of.Under)]
 			v.WatchFolder = of.Under
 		}
 	}
@@ -85,20 +86,20 @@ func (sv *server) changesView(w http.ResponseWriter, r *http.Request) {
 // own (grantsOf, and TokenVia when they have an MCP token: the wiki's,
 // without users), the ones the commits listed name (which user sees on
 // them), and the one asked for. None where there are none.
-func (sv *server) changesVias(user Asker, of ChangesOf, entries []LogEntry) []string {
+func (sv *server) changesVias(user wiki.Asker, of wiki.ChangesOf, entries []wiki.LogEntry) []string {
 	var names []string
 	add := func(name string) {
 		if name != "" && !slices.Contains(names, name) {
 			names = append(names, name)
 		}
 	}
-	if user.Name != Visitor {
+	if user.Name != wiki.Visitor {
 		for _, g := range sv.grantsOf(user.Name) {
-			add(ClientName(g.Client))
+			add(wiki.ClientName(g.Client))
 		}
 		s := sv.wk.Settings()
 		if u := s.Users[user.Name]; s.Users == nil && s.MCPToken != "" || u != nil && u.MCPToken != "" {
-			add(TokenVia)
+			add(wiki.TokenVia)
 		}
 	}
 	for _, e := range entries {
@@ -110,7 +111,7 @@ func (sv *server) changesVias(user Asker, of ChangesOf, entries []LogEntry) []st
 }
 
 // changesURL: /changes with these filters, showing n (0: as many as it does unasked).
-func changesURL(of ChangesOf, n int) string {
+func changesURL(of wiki.ChangesOf, n int) string {
 	q := url.Values{}
 	set := func(key, value string) {
 		if value != "" {
@@ -142,20 +143,20 @@ func changesURL(of ChangesOf, n int) string {
 // changesPageView: the wiki's commits by day (history/changes.html).
 type changesPageView struct {
 	view
-	Of             ChangesOf
+	Of             wiki.ChangesOf
 	Users          []string // for the filter by user; none without users
 	Vias           []string // for the filter by connection (changesVias)
 	Days           []changeDay
-	Filtered       bool          // a filter is set
-	More           string        // where the list goes on: the same with more commits
-	Back           string        // this list's address, where an undo comes back to
-	Undone         string        // what an undo just did, in words
-	UndoError      string        // or why it didn't
-	Watches        bool          // the reader can watch pages: the Watched filter is offered
-	Watching       []WatchedItem // what they watch, listed with the watched changes
-	News           int           // how many watched pages have news for them (Mark all read)
-	WatchFolder    string        // the folder the list is of, which they can watch
-	FolderWatched  bool          // and whether they do
+	Filtered       bool               // a filter is set
+	More           string             // where the list goes on: the same with more commits
+	Back           string             // this list's address, where an undo comes back to
+	Undone         string             // what an undo just did, in words
+	UndoError      string             // or why it didn't
+	Watches        bool               // the reader can watch pages: the Watched filter is offered
+	Watching       []wiki.WatchedItem // what they watch, listed with the watched changes
+	News           int                // how many watched pages have news for them (Mark all read)
+	WatchFolder    string             // the folder the list is of, which they can watch
+	FolderWatched  bool               // and whether they do
 	BreadcrumbHTML template.HTML
 }
 
@@ -174,8 +175,8 @@ type changeRow struct {
 	Assistant               bool
 	Via                     string // which assistant, when the commit says
 	Source                  string // where its text is from, when the assistant said
-	Items                   []ChangeItem
-	UndoOffer
+	Items                   []wiki.ChangeItem
+	wiki.UndoOffer
 }
 
 // undoChangesRoute: POST /changes/undo: the changes named by sha (one, or
@@ -196,8 +197,8 @@ func (sv *server) undoChangesRoute(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	done, err := sv.wk.UndoChangesOp(userOf(r), r.Form["sha"], "", nil)
-	if rf, refused := RefusalOf(err); refused {
-		if rf.Kind == RefusedNotFound || rf.Kind == RefusedReadOnly {
+	if rf, refused := wiki.RefusalOf(err); refused {
+		if rf.Kind == wiki.RefusedNotFound || rf.Kind == wiki.RefusedReadOnly {
 			pageFailed(w, r, err)
 			return
 		}
@@ -206,7 +207,7 @@ func (sv *server) undoChangesRoute(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	} else {
-		back.Set("undone", UndoneSays(done))
+		back.Set("undone", wiki.UndoneSays(done))
 	}
 	http.Redirect(w, r, "/changes?"+back.Encode(), http.StatusSeeOther)
 }
@@ -214,7 +215,7 @@ func (sv *server) undoChangesRoute(w http.ResponseWriter, r *http.Request) {
 // changeDays: commits, newest first, as the rows of their days, each with
 // what it offers to undo and the tasks it changed as ct has them; fresh
 // says whether a commit is news to its reader (nil: none is).
-func (sv *server) changeDays(entries []LogEntry, now time.Time, offers map[string]UndoOffer, ct ChangedTasks, fresh func(LogEntry) bool) []changeDay {
+func (sv *server) changeDays(entries []wiki.LogEntry, now time.Time, offers map[string]wiki.UndoOffer, ct wiki.ChangedTasks, fresh func(wiki.LogEntry) bool) []changeDay {
 	today, yesterday := now.Format("2006-01-02"), now.AddDate(0, 0, -1).Format("2006-01-02")
 	var days []changeDay
 	last := ""
@@ -231,7 +232,7 @@ func (sv *server) changeDays(entries []LogEntry, now time.Time, offers map[strin
 			days, last = append(days, changeDay{Label: label}), day
 		}
 		row := changeRow{Time: clock, Rel: e.Rel, Author: e.Author, Assistant: e.ByAssistant(), Via: e.Via(), Source: e.Source,
-			UndoOffer: offers[e.Sha], What: CommitWhat(e.Msg, e.CommitMark), Items: sv.wk.ChangeItems(e, ct),
+			UndoOffer: offers[e.Sha], What: wiki.CommitWhat(e.Msg, e.CommitMark), Items: sv.wk.ChangeItems(e, ct),
 			New: fresh != nil && fresh(e)}
 		days[len(days)-1].Rows = append(days[len(days)-1].Rows, row)
 	}

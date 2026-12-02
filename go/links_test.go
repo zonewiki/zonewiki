@@ -9,13 +9,15 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"zonewiki/internal/wiki"
+	"zonewiki/internal/wiki/wikitest"
 )
 
 // The address of an invite or sign-up link: on the base-url setting when
 // there is one; else the admin's link on the address their request came in
 // on (https when a proxy says so), and a sign-up mail's the path alone.
 func TestLinkAddresses(t *testing.T) {
-	wk := testWiki(t, nil)
+	wk := wikitest.New(t, nil)
 	withUsers(t, wk, "alice")
 	shown := regexp.MustCompile(`<code class="users-link">([^<]*)</code>`)
 	for i, c := range []struct {
@@ -26,7 +28,7 @@ func TestLinkAddresses(t *testing.T) {
 		{"https://wiki.example.org", "", "https://wiki.example.org/welcome/"},
 	} {
 		wk.Settings().BaseURL = c.base
-		form := url.Values{"name": {"dave" + Itoa(i)}, "role": {"editor"}}
+		form := url.Values{"name": {"dave" + wiki.Itoa(i)}, "role": {"editor"}}
 		r := httptest.NewRequest("POST", "http://wiki.local/admin/users/invite", strings.NewReader(form.Encode()))
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		if c.proto != "" {
@@ -39,7 +41,7 @@ func TestLinkAddresses(t *testing.T) {
 			t.Errorf("base %q, proto %q: %d %q, want %s<token>", c.base, c.proto, w.Code, m, c.want)
 		}
 	}
-	wk.Cfg.Mail = MailConfig{Spool: true}
+	wk.Cfg.Mail = wiki.MailConfig{Spool: true}
 	outbox := filepath.Join(wk.Cfg.Data, ".zone", "outbox")
 	for i, c := range []struct{ base, want string }{
 		{"", "\n\n/welcome/"},
@@ -47,7 +49,7 @@ func TestLinkAddresses(t *testing.T) {
 	} {
 		wk.Settings().BaseURL = c.base
 		_ = os.RemoveAll(outbox)
-		if err := wk.MailSignup(wk.Settings(), "eve"+Itoa(i)+"@example.org"); err != nil {
+		if err := wk.MailSignup(wk.Settings(), "eve"+wiki.Itoa(i)+"@example.org"); err != nil {
 			t.Fatal(err)
 		}
 		files, _ := os.ReadDir(outbox)
@@ -55,7 +57,7 @@ func TestLinkAddresses(t *testing.T) {
 			t.Fatalf("base %q: %d mails", c.base, len(files))
 		}
 		b, _ := os.ReadFile(filepath.Join(outbox, files[0].Name()))
-		var mail SpooledMail
+		var mail wiki.SpooledMail
 		if err := json.Unmarshal(b, &mail); err != nil {
 			t.Fatal(err)
 		}

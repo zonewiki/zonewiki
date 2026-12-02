@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"time"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/wiki"
 )
 
 func (sv *server) signedOutPath() string { return sv.wk.StatePath("signed-out") }
@@ -34,7 +35,7 @@ func (sv *server) loadSignedOut() {
 	if err != nil {
 		// Unreadable: those sessions work again, which is said, not
 		// a reason to refuse everyone.
-		fmt.Fprintf(os.Stderr, "Zonewiki: %s: %v\n", filepath.Base(StateDirIn(sv.wk.Cfg.Data))+"/signed-out", err)
+		fmt.Fprintf(os.Stderr, "Zonewiki: %s: %v\n", filepath.Base(wiki.StateDirIn(sv.wk.Cfg.Data))+"/signed-out", err)
 		sv.wk.SignedOut.Until = map[string]time.Time{}
 	}
 }

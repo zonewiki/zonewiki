@@ -18,6 +18,7 @@ import (
 	"zonewiki/internal/mdtext"
 
 	"zonewiki/internal/mdimport"
+	"zonewiki/internal/wiki"
 )
 
 func (sv *server) importRoutes(mux *http.ServeMux) {
@@ -55,19 +56,19 @@ type importSection struct {
 }
 
 // showImport renders /import: v's form or report, its error with status.
-func (sv *server) showImport(w http.ResponseWriter, rq *Req, status int, v *importView) {
+func (sv *server) showImport(w http.ResponseWriter, rq *wiki.Req, status int, v *importView) {
 	if v.Report == nil {
 		v.Groups = sv.wk.GroupsFor(rq.User)
 	}
-	v.MaxUpload = FormatSize(sv.wk.Settings().UploadLimit())
-	v.BreadcrumbHTML = sv.breadcrumb(rq, []Crumb{{"Import pages", ""}}, "/import", false, "Import pages", "")
+	v.MaxUpload = wiki.FormatSize(sv.wk.Settings().UploadLimit())
+	v.BreadcrumbHTML = sv.breadcrumb(rq, []wiki.Crumb{{Label: "Import pages", Href: ""}}, "/import", false, "Import pages", "")
 	sv.page(w, rq, status, "import.html", "Import pages", shell{}, v)
 }
 
 // importFailed: the form again, with what refused the upload or the
 // import.
 func (sv *server) importFailed(w http.ResponseWriter, r *http.Request, v *importView, err error) {
-	pe, ok := RefusalOf(err)
+	pe, ok := wiki.RefusalOf(err)
 	if !ok {
 		serverError(w, r, err)
 		return
@@ -107,12 +108,12 @@ func (sv *server) importUpload(w http.ResponseWriter, r *http.Request) {
 		badRequestPage(w)
 		return
 	}
-	id, err := NewImportID()
+	id, err := wiki.NewImportID()
 	if err != nil {
 		serverError(w, r, err)
 		return
 	}
-	wi := WaitingImport{User: user.Name, ID: id}
+	wi := wiki.WaitingImport{User: user.Name, ID: id}
 	if err := os.MkdirAll(wi.Dir(sv.wk), 0o700); err != nil {
 		serverError(w, r, err)
 		return
@@ -127,7 +128,7 @@ func (sv *server) importUpload(w http.ResponseWriter, r *http.Request) {
 	zipName, size, fields, err := sv.readImportForm(mr, zip)
 	if err != nil {
 		if errors.Is(err, errImportTooBig) {
-			sv.importFailed(w, r, v, RefuseAs(RefusedTooLarge, MsgImportZipTooLarge, FormatSize(sv.wk.Settings().UploadLimit())))
+			sv.importFailed(w, r, v, wiki.RefuseAs(wiki.RefusedTooLarge, wiki.MsgImportZipTooLarge, wiki.FormatSize(sv.wk.Settings().UploadLimit())))
 			return
 		}
 		badRequestPage(w)
@@ -135,7 +136,7 @@ func (sv *server) importUpload(w http.ResponseWriter, r *http.Request) {
 	}
 	v.For, v.Folder = sv.wk.ImportFor(user, fields["for"], fields["private"]), fields["folder"]
 	if zipName == "" || size == 0 {
-		sv.importFailed(w, r, v, Refuse(MsgImportChooseZip))
+		sv.importFailed(w, r, v, wiki.Refuse(wiki.MsgImportChooseZip))
 		return
 	}
 	wi.Folder = sv.wk.ImportFolder(user, v.For, v.Folder, zipName)
@@ -145,7 +146,7 @@ func (sv *server) importUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sv.wk.DropImportsOf(user, id) // the new one takes its place
-	err = sv.wk.UnpackImport(&wi, zip, size, strings.TrimSuffix(BaseName(zipName), filepath.Ext(zipName)))
+	err = sv.wk.UnpackImport(&wi, zip, size, strings.TrimSuffix(wiki.BaseName(zipName), filepath.Ext(zipName)))
 	if rmErr := os.Remove(zip); rmErr != nil && !errors.Is(rmErr, os.ErrNotExist) && err == nil {
 		err = rmErr
 	}
@@ -158,7 +159,7 @@ func (sv *server) importUpload(w http.ResponseWriter, r *http.Request) {
 		sv.importFailed(w, r, v, err)
 		return
 	}
-	if err := sv.wk.CheckRoom(PlanSize(plan, os.DirFS(wi.Notes(sv.wk)))); err != nil {
+	if err := sv.wk.CheckRoom(wiki.PlanSize(plan, os.DirFS(wi.Notes(sv.wk)))); err != nil {
 		sv.importFailed(w, r, v, err)
 		return
 	}
@@ -229,7 +230,7 @@ func (sv *server) readImportForm(mr *multipart.Reader, zip string) (name string,
 }
 
 // reportOf: the report of what wi's plan imports.
-func (sv *server) reportOf(rq *Req, wi WaitingImport, plan *mdimport.Plan) *importReport {
+func (sv *server) reportOf(rq *wiki.Req, wi wiki.WaitingImport, plan *mdimport.Plan) *importReport {
 	rep := &importReport{ID: wi.ID, Folder: wi.Folder, Name: wi.Name, Obsidian: plan.Report.Obsidian,
 		Pages: len(plan.Pages), Files: len(plan.Files)}
 	for _, sec := range []struct {
@@ -297,7 +298,7 @@ func (sv *server) importApply(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, err := sv.wk.ImportOp(user, wi.Folder, plan, os.DirFS(wi.Notes(sv.wk)), wi.Name, ""); err != nil {
-		if pe, ok := RefusalOf(err); ok {
+		if pe, ok := wiki.RefusalOf(err); ok {
 			v.Report, v.Error = sv.reportOf(sv.newReq(r), wi, plan), pe.Text()
 			sv.showImport(w, sv.newReq(r), refusalStatus(pe.Kind), v)
 			return

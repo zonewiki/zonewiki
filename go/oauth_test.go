@@ -8,10 +8,12 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/wiki"
+	"zonewiki/internal/wiki/wikitest"
 )
 
 func TestOAuthClientID(t *testing.T) {
-	wk := NewWiki()
+	wk := wiki.NewWiki()
 	old := wk.SessionKey
 	wk.SessionKey = []byte("a key for the test")
 	defer func() { wk.SessionKey = old }()
@@ -109,10 +111,10 @@ func TestPKCE(t *testing.T) {
 }
 
 func TestAuthCodes(t *testing.T) {
-	wk := NewWiki()
+	wk := wiki.NewWiki()
 	at := time.Date(2026, 11, 13, 12, 0, 0, 0, time.UTC)
 	set(t, &wk.Clock, func() time.Time { return at })
-	code := web(wk).newCode(AuthCode{User: "alice"})
+	code := web(wk).newCode(wiki.AuthCode{User: "alice"})
 	if c, ok, _ := web(wk).takeCode(code); !ok || c.User != "alice" {
 		t.Fatalf("takeCode = %+v, %v", c, ok)
 	}
@@ -125,7 +127,7 @@ func TestAuthCodes(t *testing.T) {
 	}
 	// Used again after: the connection made with it, for the caller to end,
 	// also after the code's minute.
-	other := web(wk).newCode(AuthCode{User: "alice"})
+	other := web(wk).newCode(wiki.AuthCode{User: "alice"})
 	web(wk).takeCode(other)
 	if !web(wk).spendCode(other, "g2") {
 		t.Error("a code used once is told as copied")
@@ -134,7 +136,7 @@ func TestAuthCodes(t *testing.T) {
 	if _, ok, copied := web(wk).takeCode(other); ok || copied != "g2" {
 		t.Errorf("a code used again gives %q", copied)
 	}
-	late := web(wk).newCode(AuthCode{User: "alice"})
+	late := web(wk).newCode(wiki.AuthCode{User: "alice"})
 	at = at.Add(codeLifetime)
 	if _, ok, _ := web(wk).takeCode(late); ok {
 		t.Error("a code works after a minute")
@@ -148,11 +150,11 @@ func TestAuthCodes(t *testing.T) {
 // it (chooseReach), and which change gives it more (beyond): what its user
 // may take away without the password and give only with it.
 func TestAConnectionsReach(t *testing.T) {
-	wk := testWiki(t, nil)
+	wk := wikitest.New(t, nil)
 	withUsers(t, wk, "alice", "carol")
 	wk.Settings().Users["alice"].In = []string{"dev", "ops"}
-	wk.Settings().Users["carol"].Role = RoleViewer
-	alice := AsUser("alice")
+	wk.Settings().Users["carol"].Role = wiki.RoleViewer
+	alice := wiki.AsUser("alice")
 	groups := func(g ...string) *[]string {
 		g = append([]string{}, g...)
 		return &g
@@ -160,22 +162,22 @@ func TestAConnectionsReach(t *testing.T) {
 	form := func(may string, see ...string) url.Values {
 		return url.Values{"may": {may}, "choose": {"1"}, "see": see}
 	}
-	everything := Less{}
+	everything := wiki.Less{}
 	for _, c := range []struct {
 		name string
-		had  Less
+		had  wiki.Less
 		form url.Values
-		want Less
+		want wiki.Less
 	}{
-		{"nothing posted: as it is", Less{ReadOnly: true, Groups: groups("dev")}, nil, Less{ReadOnly: true, Groups: groups("dev")}},
+		{"nothing posted: as it is", wiki.Less{ReadOnly: true, Groups: groups("dev")}, nil, wiki.Less{ReadOnly: true, Groups: groups("dev")}},
 		{"all ticked on Allow: every group, also later", everything, form("write", "private", "group:dev", "group:ops"), everything},
-		{"one left out", everything, form("write", "private", "group:dev"), Less{Groups: groups("dev")}},
-		{"none", everything, form("read"), Less{ReadOnly: true, NoPrivate: true, Groups: groups()}},
-		{"a group she isn't in is no group", everything, form("write", "private", "group:dev", "group:hr"), Less{Groups: groups("dev")}},
-		{"the one it lacked ticked again: every group", Less{Groups: groups("dev")}, form("write", "private", "group:dev", "group:ops"), everything},
+		{"one left out", everything, form("write", "private", "group:dev"), wiki.Less{Groups: groups("dev")}},
+		{"none", everything, form("read"), wiki.Less{ReadOnly: true, NoPrivate: true, Groups: groups()}},
+		{"a group she isn't in is no group", everything, form("write", "private", "group:dev", "group:hr"), wiki.Less{Groups: groups("dev")}},
+		{"the one it lacked ticked again: every group", wiki.Less{Groups: groups("dev")}, form("write", "private", "group:dev", "group:ops"), everything},
 		// It had both of hers (and one she has left): all ticked, nothing
 		// new, so it isn't handed the groups she joins later.
-		{"all ticked, none new", Less{Groups: groups("dev", "ops", "qa")}, form("write", "private", "group:dev", "group:ops"), Less{Groups: groups("dev", "ops")}},
+		{"all ticked, none new", wiki.Less{Groups: groups("dev", "ops", "qa")}, form("write", "private", "group:dev", "group:ops"), wiki.Less{Groups: groups("dev", "ops")}},
 	} {
 		_, got := web(wk).chooseReach(wk.Settings(), alice, c.had, c.form)
 		if !reflect.DeepEqual(got, c.want) {
@@ -183,30 +185,30 @@ func TestAConnectionsReach(t *testing.T) {
 		}
 	}
 	// A viewer's only reads, whatever the form says.
-	if f, got := web(wk).chooseReach(wk.Settings(), AsUser("carol"), everything, form("write", "private")); !got.ReadOnly || !f.Viewer || !f.ReadOnly {
+	if f, got := web(wk).chooseReach(wk.Settings(), wiki.AsUser("carol"), everything, form("write", "private")); !got.ReadOnly || !f.Viewer || !f.ReadOnly {
 		t.Errorf("a viewer's connection: %+v", got)
 	}
 	// Without users only what it may do is asked.
 	wk.Settings().Users = nil
-	if f, got := web(wk).chooseReach(wk.Settings(), Asker{}, everything, url.Values{"may": {"read"}, "see": {"private"}}); f.Users || got != (Less{ReadOnly: true}) {
+	if f, got := web(wk).chooseReach(wk.Settings(), wiki.Asker{}, everything, url.Values{"may": {"read"}, "see": {"private"}}); f.Users || got != (wiki.Less{ReadOnly: true}) {
 		t.Errorf("without users: %+v %+v", f, got)
 	}
 
 	for _, c := range []struct {
 		name    string
-		had, to Less
+		had, to wiki.Less
 		gives   bool
 	}{
-		{"the same", Less{Groups: groups("dev")}, Less{Groups: groups("dev")}, false},
-		{"to only read", everything, Less{ReadOnly: true}, false},
-		{"read and change again", Less{ReadOnly: true}, everything, true},
-		{"without the private place", everything, Less{NoPrivate: true}, false},
-		{"the private place again", Less{NoPrivate: true}, everything, true},
-		{"fewer groups", everything, Less{Groups: groups("dev")}, false},
-		{"no group", Less{Groups: groups("dev")}, Less{Groups: groups()}, false},
-		{"a group it hadn't", Less{Groups: groups("dev")}, Less{Groups: groups("dev", "ops")}, true},
-		{"every group, where it had some", Less{Groups: groups("dev", "ops")}, everything, true},
-		{"mixed: only read, with the private place", Less{NoPrivate: true}, Less{ReadOnly: true}, true},
+		{"the same", wiki.Less{Groups: groups("dev")}, wiki.Less{Groups: groups("dev")}, false},
+		{"to only read", everything, wiki.Less{ReadOnly: true}, false},
+		{"read and change again", wiki.Less{ReadOnly: true}, everything, true},
+		{"without the private place", everything, wiki.Less{NoPrivate: true}, false},
+		{"the private place again", wiki.Less{NoPrivate: true}, everything, true},
+		{"fewer groups", everything, wiki.Less{Groups: groups("dev")}, false},
+		{"no group", wiki.Less{Groups: groups("dev")}, wiki.Less{Groups: groups()}, false},
+		{"a group it hadn't", wiki.Less{Groups: groups("dev")}, wiki.Less{Groups: groups("dev", "ops")}, true},
+		{"every group, where it had some", wiki.Less{Groups: groups("dev", "ops")}, everything, true},
+		{"mixed: only read, with the private place", wiki.Less{NoPrivate: true}, wiki.Less{ReadOnly: true}, true},
 	} {
 		if got := c.to.Beyond(c.had); got != c.gives {
 			t.Errorf("%s: beyond %v, want %v", c.name, got, c.gives)

@@ -15,6 +15,7 @@ import (
 	"strings"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/wiki"
 )
 
 func (sv *server) groupsRoutes(mux *http.ServeMux) {
@@ -92,7 +93,7 @@ func (sv *server) groupsRoute(w http.ResponseWriter, r *http.Request) {
 	}
 	q := r.URL.Query()
 	done := sv.groupsDone(userOf(r), q.Get("done"), q.Get("group"), q.Get("left"))
-	if g := q.Get("group"); q.Get("done") == "left" && GroupNameRE.MatchString(g) && !sv.wk.LatestSettings().MemberOf(userOf(r).Name, g) {
+	if g := q.Get("group"); q.Get("done") == "left" && wiki.GroupNameRE.MatchString(g) && !sv.wk.LatestSettings().MemberOf(userOf(r).Name, g) {
 		done = "You are no longer in " + g + ": what is for @" + g + " you no longer see. Its owners can put you back."
 	}
 	if q.Get("done") == "removed" {
@@ -106,22 +107,22 @@ func (sv *server) groupsRoute(w http.ResponseWriter, r *http.Request) {
 // and only to who the Groups page shows the group's people anyway: who is
 // in it, its owners and an admin. To anyone else the link says nothing,
 // not even that there is such a group.
-func (sv *server) groupsDone(user Asker, done, group, left string) string {
+func (sv *server) groupsDone(user wiki.Asker, done, group, left string) string {
 	s := sv.wk.LatestSettings()
 	if !s.IsAdmin(user.Name) && !s.OwnerOf(user.Name, group) && !s.MemberOf(user.Name, group) {
 		return ""
 	}
 	// A group an admin made of no groups any more may be gone: that is said.
-	if !GroupNameRE.MatchString(group) || (done != "includes" && !slices.Contains(KnownGroups(s), group)) {
+	if !wiki.GroupNameRE.MatchString(group) || (done != "includes" && !slices.Contains(wiki.KnownGroups(s), group)) {
 		return ""
 	}
 	switch done {
 	case "made":
 		return "Made the group " + group + ": only its people see its pages and the task lists that are for it. New list beside it starts a list for it, and a link on its home a page."
 	case "renamed":
-		return "The group is called " + group + " now. Its people see its pages and its lists as before: what was for it is for @" + group + " (its folder is " + GroupFolder(group) + "/)."
+		return "The group is called " + group + " now. Its people see its pages and its lists as before: what was for it is for @" + group + " (its folder is " + wiki.GroupFolder(group) + "/)."
 	case "people", "includes":
-		out := GroupLine(s, group) + "."
+		out := wiki.GroupLine(s, group) + "."
 		var gone []string
 		for _, n := range strings.Split(left, ",") {
 			if s.Users[n] != nil && !s.MemberOf(n, group) {
@@ -141,10 +142,10 @@ func (sv *server) showGroups(w http.ResponseWriter, r *http.Request, status int,
 	s, user := sv.wk.LatestSettings(), userOf(r)
 	rq := sv.newReq(r)
 	admin := s.IsAdmin(user.Name) && !user.ReadOnly && !s.IsViewer(sv.wk, user.Name)
-	v := &groupsView{BreadcrumbHTML: sv.breadcrumb(rq, []Crumb{{"Groups", ""}}, "/groups", true, "Groups", ""),
+	v := &groupsView{BreadcrumbHTML: sv.breadcrumb(rq, []wiki.Crumb{{Label: "Groups", Href: ""}}, "/groups", true, "Groups", ""),
 		MayMake: sv.wk.MayMakeGroup(s, user), Admin: admin, Done: done, Error: refused, NewName: newName, NewPeople: newPeople}
 	mine := slices.Clone(s.GroupsOf(user.Name))
-	for _, g := range SortedKeys(s.Owners) {
+	for _, g := range wiki.SortedKeys(s.Owners) {
 		if s.OwnerOf(user.Name, g) && !slices.Contains(mine, g) {
 			mine = append(mine, g)
 		}
@@ -153,17 +154,17 @@ func (sv *server) showGroups(w http.ResponseWriter, r *http.Request, status int,
 	v.Groups = sv.groupLinks(rq, s, user, mine)
 	if admin {
 		var others []string
-		for _, g := range KnownGroups(s) {
+		for _, g := range wiki.KnownGroups(s) {
 			if !slices.Contains(mine, g) {
 				others = append(others, g)
 			}
 		}
 		v.Others = sv.groupLinks(rq, s, user, others)
-		v.AllGroups = KnownGroups(s)
+		v.AllGroups = wiki.KnownGroups(s)
 		v.Stray = sv.wk.StrayGroups()
 	}
 	if v.MayMake {
-		for _, name := range SortedKeys(s.Users) {
+		for _, name := range wiki.SortedKeys(s.Users) {
 			if u := s.Users[name]; !u.Disabled {
 				v.People = append(v.People, name)
 			}
@@ -173,12 +174,12 @@ func (sv *server) showGroups(w http.ResponseWriter, r *http.Request, status int,
 }
 
 // groupLinks: the groups named, as /groups lists them for user.
-func (sv *server) groupLinks(rq *Req, s *Settings, user Asker, groups []string) []groupLink {
+func (sv *server) groupLinks(rq *wiki.Req, s *wiki.Settings, user wiki.Asker, groups []string) []groupLink {
 	var out []groupLink
 	for _, g := range groups {
 		who := s.GroupMembers(g)
 		link := groupLink{Name: g, Count: len(who), Includes: s.Includes[g], Owners: s.Owners[g],
-			Folder: IsDir(filepath.Join(sv.wk.Cfg.Data, GroupFolder(g))),
+			Folder: wiki.IsDir(filepath.Join(sv.wk.Cfg.Data, wiki.GroupFolder(g))),
 			Member: s.MemberOf(user.Name, g), Manages: s.ManagesGroup(sv.wk, user.Name, g), Leaves: sv.wk.MayLeave(s, user, g)}
 		for _, name := range who {
 			if slices.Contains(s.Users[name].Groups, g) {
@@ -194,7 +195,7 @@ func (sv *server) groupLinks(rq *Req, s *Settings, user Asker, groups []string) 
 			link.Direct, link.Counted = nil, true
 		}
 		if link.Member {
-			link.Pages = len(sv.wk.PagesIn(rq, GroupFolder(g)))
+			link.Pages = len(sv.wk.PagesIn(rq, wiki.GroupFolder(g)))
 		}
 		if link.Manages {
 			if err := sv.wk.GroupKept(s, user, g); err != nil {
@@ -212,8 +213,8 @@ func (sv *server) groupLinks(rq *Req, s *Settings, user Asker, groups []string) 
 // refusal's own status, 409 for anything else).
 func (sv *server) refuseGroups(w http.ResponseWriter, r *http.Request, err error, newName, newPeople string) {
 	status := http.StatusConflict
-	if ref, ok := RefusalOf(err); ok {
-		if ref.Kind == RefusedNotFound {
+	if ref, ok := wiki.RefusalOf(err); ok {
+		if ref.Kind == wiki.RefusedNotFound {
 			http.NotFound(w, r)
 			return
 		}
@@ -232,10 +233,10 @@ func (sv *server) groupRemoveRoute(w http.ResponseWriter, r *http.Request) {
 	group := r.PathValue("group")
 	folder, err := sv.wk.RemoveGroupOp(userOf(r), group, r.PostFormValue("pages"), r.PostFormValue("folder"))
 	pages := ""
-	if folder == "" && r.PostFormValue("pages") == PagesDelete {
-		pages = PagesDelete
+	if folder == "" && r.PostFormValue("pages") == wiki.PagesDelete {
+		pages = wiki.PagesDelete
 	}
-	if err != nil && WrittenAnyway(err) {
+	if err != nil && wiki.WrittenAnyway(err) {
 		// Removed, but not all of it is committed: the page says both.
 		sv.showGroups(w, r, http.StatusInternalServerError, sv.groupRemoved(group, folder, pages), err.Error(), "", "")
 		return
@@ -251,13 +252,13 @@ func (sv *server) groupRemoveRoute(w http.ResponseWriter, r *http.Request) {
 // folder's (a link can't make the page say anything else): "" unless the
 // group is gone, and the folder named is one of the wiki's.
 func (sv *server) groupRemoved(group, folder, pages string) string {
-	if !GroupNameRE.MatchString(group) || slices.Contains(KnownGroups(sv.wk.LatestSettings()), group) {
+	if !wiki.GroupNameRE.MatchString(group) || slices.Contains(wiki.KnownGroups(sv.wk.LatestSettings()), group) {
 		return ""
 	}
 	switch {
-	case folder != "" && folder == mdtext.ToSlug(folder) && sv.wk.PlaceOf(folder+"/page").Shared() && IsDir(filepath.Join(sv.wk.Cfg.Data, filepath.FromSlash(folder))):
+	case folder != "" && folder == mdtext.ToSlug(folder) && sv.wk.PlaceOf(folder+"/page").Shared() && wiki.IsDir(filepath.Join(sv.wk.Cfg.Data, filepath.FromSlash(folder))):
 		return "Removed the group " + group + ": its pages are in " + folder + "/ now, for everyone who uses the wiki."
-	case pages == PagesDelete:
+	case pages == wiki.PagesDelete:
 		return "Removed the group " + group + ", and deleted its pages (they are in git still, on the host)."
 	}
 	return "Removed the group " + group + "."
@@ -285,7 +286,7 @@ func (sv *server) newGroupRoute(w http.ResponseWriter, r *http.Request) {
 		sv.refuseGroups(w, r, err, r.PostFormValue("name"), r.PostFormValue("people"))
 		return
 	}
-	http.Redirect(w, r, GroupHomeURL(name)+"?made", http.StatusSeeOther)
+	http.Redirect(w, r, wiki.GroupHomeURL(name)+"?made", http.StatusSeeOther)
 }
 
 // groupPeopleRoute: POST /groups/{group}/people: who is in the group by
@@ -325,33 +326,33 @@ func (sv *server) groupLeaveRoute(w http.ResponseWriter, r *http.Request) {
 // them is in it (Groups in docs/spec/users.md). The answer says who is in
 // it now, and who no longer is.
 func (sv *server) groupIncludesRoute(w http.ResponseWriter, r *http.Request) {
-	group, err := OneGroupName(r.PostFormValue("group"))
+	group, err := wiki.OneGroupName(r.PostFormValue("group"))
 	if err != nil {
 		sv.refuseGroups(w, r, err, "", "")
 		return
 	}
 	before := sv.wk.LatestSettings()
-	known := slices.Contains(KnownGroups(before), group)
+	known := slices.Contains(wiki.KnownGroups(before), group)
 	// new: the form that makes a group of groups. It makes one, and never
 	// changes what a group there is includes (Manage… does).
 	if r.PostFormValue("new") == "1" && known {
-		sv.refuseGroups(w, r, RefuseAs(RefusedExists, MsgGroupExists, group), "", "")
+		sv.refuseGroups(w, r, wiki.RefuseAs(wiki.RefusedExists, wiki.MsgGroupExists, group), "", "")
 		return
 	}
 	// A group that isn't there is made, by either form (Manage… of one that
 	// went meanwhile too), and takes no name something goes by, as no new
 	// group does.
 	if !known && sv.wk.GroupNameTaken(before, group, "") {
-		sv.refuseGroups(w, r, RefuseSaid(RefusedExists, GroupTakenMsg(group)), "", "")
+		sv.refuseGroups(w, r, wiki.RefuseSaid(wiki.RefusedExists, wiki.GroupTakenMsg(group)), "", "")
 		return
 	}
-	includes, err := GroupsNamed(r.PostFormValue("includes"), KnownGroups(before))
+	includes, err := wiki.GroupsNamed(r.PostFormValue("includes"), wiki.KnownGroups(before))
 	if err != nil {
 		sv.refuseGroups(w, r, err, "", "")
 		return
 	}
 	if err := sv.wk.ChangeSettings(userOf(r).Name, func(f *settingsfile.File) error {
-		SetIncludes(f, group, includes)
+		wiki.SetIncludes(f, group, includes)
 		return nil
 	}); err != nil {
 		sv.refuseGroups(w, r, err, "", "")
@@ -359,7 +360,7 @@ func (sv *server) groupIncludesRoute(w http.ResponseWriter, r *http.Request) {
 	}
 	// Who left it, by name.
 	http.Redirect(w, r, "/groups?done=includes&group="+url.QueryEscape(group)+
-		"&left="+url.QueryEscape(strings.Join(LeftGroup(before, sv.wk.LatestSettings(), group), ",")), http.StatusSeeOther)
+		"&left="+url.QueryEscape(strings.Join(wiki.LeftGroup(before, sv.wk.LatestSettings(), group), ",")), http.StatusSeeOther)
 }
 
 // groupRenameRoute: POST /groups/{group}/rename: the group's new name

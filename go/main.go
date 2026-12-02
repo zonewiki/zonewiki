@@ -22,6 +22,7 @@ import (
 	"strings"
 	"time"
 	"zonefiles"
+	"zonewiki/internal/wiki"
 )
 
 const usage = `Usage: zonewiki [--addr ADDRESS] [--init] [--public FOLDER] [--docs FOLDER]
@@ -93,10 +94,10 @@ func printFlags(fs *flag.FlagSet) {
 }
 
 func main() {
-	wk := NewWiki() // the wiki this process serves
+	wk := wiki.NewWiki() // the wiki this process serves
 	addr := flag.String("addr", ":5080", "the `address` to listen on (:PORT: on localhost, on every interface with ZONE_ALLOW_REMOTE; 0.0.0.0:PORT: every interface; 127.0.0.1:0: a free port; unix:PATH: a Unix socket; fd:3: the socket systemd hands over)")
 	public := flag.String("public", "", "the `folder` of the browser code (default: public/ next to the binary or in its checkout, else the copy built into it)")
-	flag.StringVar(&DocsDir, "docs", "", "the `folder` of README.md and docs/ (the manual, the spec), for /help and zone_help (default: beside the browser code's folder, else the copy built into the binary)")
+	flag.StringVar(&wiki.DocsDir, "docs", "", "the `folder` of README.md and docs/ (the manual, the spec), for /help and zone_help (default: beside the browser code's folder, else the copy built into the binary)")
 	initWiki := flag.Bool("init", false, "make the wiki's folder a wiki though it holds files already (ZONE_INIT=1 does the same): its files become the wiki's pages and its first commit")
 	semanticTest := flag.String("semantic-test", "", "the tests' embedder and index state, as `JSON` (internal/semantic/embedtest.go)")
 	flag.Usage = printUsage
@@ -109,8 +110,8 @@ func main() {
 	s := wk.OpenFolder(*initWiki)
 	*addr = listenAddress(wk, *addr)
 	format := wk.StartFromSettings(s)
-	if PublicDir = *public; PublicDir == "" {
-		PublicDir = FindPublic()
+	if wiki.PublicDir = *public; wiki.PublicDir == "" {
+		wiki.PublicDir = wiki.FindPublic()
 	}
 	sv := newWeb(wk) // the routes it serves the wiki on
 	sv.logStartWarnings(s)
@@ -128,7 +129,7 @@ func main() {
 
 // listenAddress: the address --addr names, as Zonewiki listens on it
 // (listenAddr); one beyond loopback marks the wiki published.
-func listenAddress(wk *Wiki, addr string) string {
+func listenAddress(wk *wiki.Wiki, addr string) string {
 	addr = listenAddr(addr, wk.Cfg.AllowRemote)
 	if !wk.Cfg.PortMapped && beyondLoopback(addr) {
 		wk.Cfg.Published = true // started by hand on the network: a login first (needsSetup)
@@ -140,8 +141,8 @@ func listenAddress(wk *Wiki, addr string) string {
 // the wiki and the arguments after NAME, returning the exit code. A first
 // argument that names none is no command: Zonewiki starts and takes it as
 // its flags. Only read, never changed.
-var commands = map[string]func(wk *Wiki, args []string) int{
-	"help": func(wk *Wiki, args []string) int {
+var commands = map[string]func(wk *wiki.Wiki, args []string) int{
+	"help": func(wk *wiki.Wiki, args []string) int {
 		flag.CommandLine.SetOutput(os.Stdout)
 		printUsage()
 		return 0
@@ -149,49 +150,49 @@ var commands = map[string]func(wk *Wiki, args []string) int{
 	"version":   versionMain,
 	"--version": versionMain,
 	"-version":  versionMain,
-	"eval": func(wk *Wiki, args []string) int {
+	"eval": func(wk *wiki.Wiki, args []string) int {
 		return evalMain(wk, args, os.Stdout, os.Stderr)
 	},
-	"manual": func(wk *Wiki, args []string) int {
+	"manual": func(wk *wiki.Wiki, args []string) int {
 		return (&server{wk: wk}).manualMain(args, os.Stdout, os.Stderr)
 	},
-	"licenses": func(wk *Wiki, args []string) int {
+	"licenses": func(wk *wiki.Wiki, args []string) int {
 		return licensesMain(args, os.Stdout, os.Stderr)
 	},
-	"health": func(wk *Wiki, args []string) int {
+	"health": func(wk *wiki.Wiki, args []string) int {
 		if len(args) > 0 && isHelp(args[0]) {
 			fmt.Println(healthUsage)
 			return 0
 		}
 		return health(healthClient(args), healthURL(args))
 	},
-	"user": func(wk *Wiki, args []string) int {
-		restore := EchoOff()
-		code := userMain(wk, args, Environ, os.Stdin, os.Stdout, os.Stderr)
+	"user": func(wk *wiki.Wiki, args []string) int {
+		restore := wiki.EchoOff()
+		code := userMain(wk, args, wiki.Environ, os.Stdin, os.Stdout, os.Stderr)
 		restore()
 		return code
 	},
-	"group": func(wk *Wiki, args []string) int {
-		return groupMain(wk, args, Environ, os.Stdout, os.Stderr)
+	"group": func(wk *wiki.Wiki, args []string) int {
+		return groupMain(wk, args, wiki.Environ, os.Stdout, os.Stderr)
 	},
-	"config": func(wk *Wiki, args []string) int {
-		restore := EchoOff()
-		code := configMain(wk, args, Environ, os.Stdin, os.Stdout, os.Stderr)
+	"config": func(wk *wiki.Wiki, args []string) int {
+		restore := wiki.EchoOff()
+		code := configMain(wk, args, wiki.Environ, os.Stdin, os.Stdout, os.Stderr)
 		restore()
 		return code
 	},
-	"export": func(wk *Wiki, args []string) int {
-		return exportMain(wk, args, Environ, os.Stdout, os.Stderr)
+	"export": func(wk *wiki.Wiki, args []string) int {
+		return exportMain(wk, args, wiki.Environ, os.Stdout, os.Stderr)
 	},
-	"import": func(wk *Wiki, args []string) int {
-		return importMain(wk, args, Environ, os.Stdin, os.Stdout, os.Stderr)
+	"import": func(wk *wiki.Wiki, args []string) int {
+		return importMain(wk, args, wiki.Environ, os.Stdin, os.Stdout, os.Stderr)
 	},
 }
 
 // versionMain: zonewiki version (--version, -version): this binary's version
 // and build.
-func versionMain(wk *Wiki, args []string) int {
-	fmt.Printf("Zonewiki %s (%s)\n", Version, wk.BuildOf(Environ))
+func versionMain(wk *wiki.Wiki, args []string) int {
+	fmt.Printf("Zonewiki %s (%s)\n", wiki.Version, wk.BuildOf(wiki.Environ))
 	return 0
 }
 

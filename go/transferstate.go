@@ -18,6 +18,7 @@ import (
 	"strings"
 	"time"
 	"zonewiki/internal/atomicfile"
+	"zonewiki/internal/wiki"
 	"zonewiki/internal/wikiarchive"
 )
 
@@ -42,7 +43,7 @@ func userFileName(user string) string {
 // clone an export writes, and says how many users have one. A file that
 // isn't there is nobody's loss; Zonewiki writes each whole, by a rename, so
 // one read while it runs is never half of it.
-func exportUserFiles(wk *Wiki, clone string, users []string) (int, error) {
+func exportUserFiles(wk *wiki.Wiki, clone string, users []string) (int, error) {
 	have := map[string]bool{}
 	for _, folder := range wikiarchive.UserFolders {
 		for _, user := range users {
@@ -54,7 +55,7 @@ func exportUserFiles(wk *Wiki, clone string, users []string) (int, error) {
 			if err != nil || len(raw) == 0 || len(raw) > wikiarchive.UserFileMax {
 				continue
 			}
-			if err := atomicfile.WriteOwnerOnly(filepath.Join(clone, StateDirName, folder, name), string(raw)); err != nil {
+			if err := atomicfile.WriteOwnerOnly(filepath.Join(clone, wiki.StateDirName, folder, name), string(raw)); err != nil {
 				return 0, err
 			}
 			have[user] = true
@@ -92,7 +93,7 @@ func readUserFiles(src string, users []string) userFiles {
 			if name == "" {
 				continue
 			}
-			path := filepath.Join(src, StateDirName, folder, name)
+			path := filepath.Join(src, wiki.StateDirName, folder, name)
 			if st, err := os.Lstat(path); err != nil || !st.Mode().IsRegular() || st.Size() > wikiarchive.UserFileMax {
 				continue
 			}
@@ -115,7 +116,7 @@ func readUserFiles(src string, users []string) userFiles {
 func (f userFiles) write(dir string) error {
 	for folder, files := range f {
 		for user, text := range files {
-			if err := atomicfile.WriteOwnerOnly(filepath.Join(dir, StateDirName, folder, userFileName(user)), text); err != nil {
+			if err := atomicfile.WriteOwnerOnly(filepath.Join(dir, wiki.StateDirName, folder, userFileName(user)), text); err != nil {
 				return err
 			}
 		}
@@ -150,11 +151,11 @@ var (
 // of what could be a page, by what could be a user. "" for nothing to keep.
 // (Which kinds a user may have is asked when a mail goes out: mails.)
 func importedWatch(raw []byte) string {
-	var in Watched
+	var in wiki.Watched
 	if json.Unmarshal(raw, &in) != nil {
 		return ""
 	}
-	out := Watched{Watch: map[string]int64{}, Seen: map[string]SeenAt{}}
+	out := wiki.Watched{Watch: map[string]int64{}, Seen: map[string]wiki.SeenAt{}}
 	for _, key := range slices.Sorted(maps.Keys(in.Watch)) {
 		if at := in.Watch[key]; watchKeyOK(key) && at > 0 && len(out.Watch) < importedWatches {
 			out.Watch[key] = at
@@ -162,27 +163,27 @@ func importedWatch(raw []byte) string {
 	}
 	for _, slug := range slices.Sorted(maps.Keys(in.Seen)) {
 		at := in.Seen[slug]
-		if _, covered := out.Covers(slug); !covered || !watchKeyOK(slug) || at.At < 0 || at.Sha != "" && !ShaRE.MatchString(at.Sha) ||
+		if _, covered := out.Covers(slug); !covered || !watchKeyOK(slug) || at.At < 0 || at.Sha != "" && !wiki.ShaRE.MatchString(at.Sha) ||
 			len(out.Seen) >= importedWatches {
 			continue
 		}
 		out.Seen[slug] = at
 	}
-	for _, kind := range MailKinds {
+	for _, kind := range wiki.MailKinds {
 		if slices.Contains(in.Mail, kind) {
 			out.Mail = append(out.Mail, kind)
 		}
 	}
 	for _, slug := range slices.Sorted(maps.Keys(in.Mentions)) {
 		m := in.Mentions[slug]
-		if !watchKeyOK(slug) || strings.HasSuffix(slug, "/") || m.At <= 0 || !UserNameRE.MatchString(m.By) ||
-			m.Sha != "" && !ShaRE.MatchString(m.Sha) || len(out.Mentions) >= importedWatches {
+		if !watchKeyOK(slug) || strings.HasSuffix(slug, "/") || m.At <= 0 || !wiki.UserNameRE.MatchString(m.By) ||
+			m.Sha != "" && !wiki.ShaRE.MatchString(m.Sha) || len(out.Mentions) >= importedWatches {
 			continue
 		}
 		if out.Mentions == nil {
-			out.Mentions = map[string]PageMention{}
+			out.Mentions = map[string]wiki.PageMention{}
 		}
-		m.Note = TellNote(m.Note)
+		m.Note = wiki.TellNote(m.Note)
 		out.Mentions[slug] = m
 	}
 	if out.Empty() {
@@ -198,11 +199,11 @@ func importedWatch(raw []byte) string {
 // importedSeen: a seen file as an import writes it, from an archive's
 // bytes: the looks at what could be a task, each as Zonewiki writes one.
 func importedSeen(raw []byte) string {
-	var in map[string]Look
+	var in map[string]wiki.Look
 	if json.Unmarshal(raw, &in) != nil {
 		return ""
 	}
-	out := map[string]Look{}
+	out := map[string]wiki.Look{}
 	for _, id := range slices.Sorted(maps.Keys(in)) {
 		at := in[id]
 		if _, err := time.Parse("2006-01-02T15:04", at.At); err != nil || !taskIDRE.MatchString(id) || len(out) >= importedLooks ||

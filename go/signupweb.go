@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"zonewiki/internal/wiki"
 )
 
 // signupView: the sign-up page (signup.html).
@@ -41,18 +42,18 @@ func (sv *server) signupRoute(w http.ResponseWriter, r *http.Request) {
 			v.Email = local + "@" + strings.ToLower(domain)
 		}
 		switch {
-		case !ValidEmail(v.Email):
+		case !wiki.ValidEmail(v.Email):
 			v.Error, status = "That isn't a mail address. Write it as name@example.org.", http.StatusBadRequest
-		case !DomainAllowed(s, v.Email):
-			v.Error, status = "This wiki takes sign-ups only with an address at "+OrList(s.SignupDomains)+".",
+		case !wiki.DomainAllowed(s, v.Email):
+			v.Error, status = "This wiki takes sign-ups only with an address at "+wiki.OrList(s.SignupDomains)+".",
 				http.StatusBadRequest
 		case !sv.wk.SignupsByClient.Take(sv.wk, sv.clientKey(r)) || !sv.wk.SignupsInAll.Take(sv.wk, ""):
 			v.Error, status = "Too many sign-ups in the last hour: try again later.", http.StatusTooManyRequests
 		default:
 			if err := sv.wk.MailSignup(s, v.Email); err != nil {
-				Logf("sign-up mail to %s: %v", v.Email, err)
+				wiki.Logf("sign-up mail to %s: %v", v.Email, err)
 				v.Error, status = "Zonewiki couldn't send the mail: try again later.", http.StatusBadGateway
-				if errors.Is(err, ErrTooManySignups) {
+				if errors.Is(err, wiki.ErrTooManySignups) {
 					v.Error, status = "Too many sign-ups are waiting: try again later.", http.StatusTooManyRequests
 				}
 				break
