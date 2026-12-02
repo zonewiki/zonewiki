@@ -46,11 +46,13 @@ func (sv *Server) deletedPagesView(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	// Sharing mode: a deleted page's tags are gone with it; its folder still counts.
-	var pages []wiki.DeletedPage
+	// Sharing mode: a deleted page's tags are gone with it; its folder still
+	// counts. One whose past alone is the user's (SeesPast: a page deleted
+	// in private/ or groups/, before spaces/) can't come back there.
+	var pages []deletedRow
 	for _, p := range sv.wk.ListDeletedPages() {
-		if !sv.wk.HiddenPage(rq, p.Slug) {
-			pages = append(pages, p)
+		if shown, past := sv.wk.SeesPast(rq, p.Slug); shown {
+			pages = append(pages, deletedRow{DeletedPage: p, Past: past})
 		}
 	}
 	sv.page(w, rq, http.StatusOK, "history/deleted.html", "Deleted Pages", shell{}, &deletedListView{Pages: pages,
@@ -60,8 +62,15 @@ func (sv *Server) deletedPagesView(w http.ResponseWriter, r *http.Request) {
 // deletedListView: the pages deleted in git history (history/deleted.html).
 type deletedListView struct {
 	view
-	Pages          []wiki.DeletedPage
+	Pages          []deletedRow
 	BreadcrumbHTML template.HTML
+}
+
+// deletedRow: a deleted page, Past when only its past is the user's
+// (SeesPast), which offers no Restore.
+type deletedRow struct {
+	wiki.DeletedPage
+	Past bool
 }
 
 // historyListView: a page's versions (history/history.html).
@@ -87,6 +96,7 @@ type revisionPageView struct {
 	view
 	Slug, Sha, RestoreSha, PageTitle, When string // RestoreSha: Sha's parent for a deletion
 	PageExists, Current                    bool
+	Past                                   bool // only its past is the user's (SeesPast): no Restore
 	Entries                                []wiki.GitEntry
 	I                                      int  // Sha's place in Entries, 0 if HasI is false
 	HasI                                   bool // Sha is in the page's log
@@ -125,9 +135,23 @@ type uncommittedDiffView struct {
 	BreadcrumbHTML      template.HTML
 }
 
+// refusePast: refusePage for the doors that read a page's past alone (its
+// versions, a version, a diff): past when only its past is the user's
+// (SeesPast: a page of theirs in private/ or groups/ from before spaces/),
+// read then as a page that isn't there, so nothing of a file at its path
+// is read. Refused: answered (404, the hidden page).
+func (sv *Server) refusePast(w http.ResponseWriter, r *http.Request, rq *wiki.Req, slug string) (past, refused bool) {
+	shown, past := sv.wk.SeesPast(rq, slug)
+	if !shown {
+		return false, sv.refusePage(w, r, rq, slug)
+	}
+	return past, false
+}
+
 func (sv *Server) historyView(w http.ResponseWriter, r *http.Request) {
 	rq, slug := sv.newReq(r), r.PathValue("slug")
-	if sv.refusePage(w, r, rq, slug) {
+	past, refused := sv.refusePast(w, r, rq, slug)
+	if refused {
 		return
 	}
 	if !sv.wk.Cfg.GitEnabled {
@@ -139,7 +163,7 @@ func (sv *Server) historyView(w http.ResponseWriter, r *http.Request) {
 		badRequestPage(w)
 		return
 	}
-	pageExists := wiki.Exists(path)
+	pageExists := !past && wiki.Exists(path)
 	title := mdtext.SlugDisplayName(slug)
 	if pageExists {
 		text, _ := wiki.ReadText(path)
@@ -150,7 +174,7 @@ func (sv *Server) historyView(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	current := sv.wk.IsCurrent(path, entries)
+	current := pageExists && sv.wk.IsCurrent(path, entries)
 	var rows []historyRow
 	for i, e := range entries {
 		href := mdtext.PathURL("revision", slug) + "/" + e.Sha
@@ -170,27 +194,32 @@ func (sv *Server) historyView(w http.ResponseWriter, r *http.Request) {
 
 // versionArg: the page and the version a /revision/ or /diff/ URL names,
 // and the page's file; answered (404, 400, the hidden page) when there are none.
-func (sv *Server) versionArg(w http.ResponseWriter, r *http.Request, rq *wiki.Req) (slug, sha, path string, ok bool) {
+// past: only its past is the user's (refusePast), so the page is read as
+// one that isn't there.
+func (sv *Server) versionArg(w http.ResponseWriter, r *http.Request, rq *wiki.Req) (slug, sha, path string, past, ok bool) {
 	slug, sha, ok = slugAndSha(r.PathValue("rest"))
-	switch {
-	case !ok:
+	if !ok {
 		http.NotFound(w, r)
-	case sv.refusePage(w, r, rq, slug):
+		return "", "", "", false, false
+	}
+	past, refused := sv.refusePast(w, r, rq, slug)
+	switch {
+	case refused:
 	case !sv.wk.Cfg.GitEnabled:
 		http.NotFound(w, r)
 	default:
 		if path = sv.wk.SafePath(slug); !wiki.ShaRE.MatchString(sha) || path == "" {
 			badRequestPage(w)
-			return "", "", "", false
+			return "", "", "", false, false
 		}
-		return slug, sha, path, true
+		return slug, sha, path, past, true
 	}
-	return "", "", "", false
+	return "", "", "", false, false
 }
 
 func (sv *Server) revisionView(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
-	slug, sha, path, ok := sv.versionArg(w, r, rq)
+	slug, sha, path, past, ok := sv.versionArg(w, r, rq)
 	if !ok {
 		return
 	}
@@ -210,8 +239,8 @@ func (sv *Server) revisionView(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	title := mdtext.PageTitle(content, slug)
-	pageExists := wiki.Exists(path)
-	current := sv.wk.IsCurrent(path, entries)
+	pageExists := !past && wiki.Exists(path)
+	current := pageExists && sv.wk.IsCurrent(path, entries)
 	when := mdtext.RunePrefix(sha, 7)
 	if i >= 0 {
 		when = entries[i].Time
@@ -229,14 +258,14 @@ func (sv *Server) revisionView(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	sv.page(w, rq, http.StatusOK, "history/revision.html", when+" — "+title, shell{}, &revisionPageView{Slug: slug, Sha: sha,
-		RestoreSha: restoreSha, PageTitle: title, PageExists: pageExists, Entries: entries,
+		RestoreSha: restoreSha, PageTitle: title, PageExists: pageExists, Past: past, Entries: entries,
 		I: max(i, 0), HasI: i >= 0, Current: current, When: when, Back: back,
 		ArticleHTML: htmlOf(sv.renderMd(rq, mdtext.StripH1(content), RenderOpts{})), BreadcrumbHTML: bc})
 }
 
 func (sv *Server) diffView(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
-	slug, sha, path, ok := sv.versionArg(w, r, rq)
+	slug, sha, path, past, ok := sv.versionArg(w, r, rq)
 	if !ok {
 		return
 	}
@@ -259,9 +288,9 @@ func (sv *Server) diffView(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	title := mdtext.SlugDisplayName(slug)
-	pageExists := wiki.Exists(path)
+	pageExists := !past && wiki.Exists(path)
 	// What the page's last change did is a look at the page as it is.
-	if sv.wk.LastCommitIs(slug, sha) {
+	if !past && sv.wk.LastCommitIs(slug, sha) {
 		sv.wk.LookedAt(rq, slug)
 	}
 	when, what := mdtext.RunePrefix(sha, 7), ""

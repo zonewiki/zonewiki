@@ -479,12 +479,9 @@ type noshareEntry struct {
 // IsNoshare: a page the noshare setting names: in a noshare folder, or with a
 // noshare tag in its frontmatter.
 func (wk *Wiki) IsNoshare(slug string) bool {
-	low := strings.ToLower(slug)
 	s := wk.Settings()
-	for _, f := range s.NoshareFolder {
-		if strings.HasPrefix(low, f) || low == f[:len(f)-1] {
-			return true
-		}
+	if wk.inNoshareFolder(slug) {
+		return true
 	}
 	if len(s.NoshareTags) == 0 {
 		return false
@@ -522,6 +519,36 @@ func (wk *Wiki) IsNoshare(slug string) bool {
 // page (CanSee), or sharing mode is on and the page is not for sharing.
 func (wk *Wiki) HiddenPage(rq *Req, slug string) bool {
 	return rq != nil && (!wk.CanSee(rq.User, slug) || rq.Sharing && wk.IsNoshare(slug))
+}
+
+// inNoshareFolder: slug is in a folder not for sharing (IsNoshare, its
+// folders alone).
+func (wk *Wiki) inNoshareFolder(slug string) bool {
+	low := strings.ToLower(slug)
+	for _, f := range wk.Settings().NoshareFolder {
+		if strings.HasPrefix(low, f) || low == f[:len(f)-1] {
+			return true
+		}
+	}
+	return false
+}
+
+// SeesPast: how rq's user reads the past of the page slug, for the doors
+// that read nothing else (its versions, a version, a diff; Deleted Pages):
+// shown, as a page they see now (HiddenPage), or only in its past (past),
+// where the history keeps it in a place of theirs but they don't see what
+// lies there now (CanSeeInHistory: what git holds in private/ and groups/
+// from before spaces/). A page seen only in its past is read as one that
+// isn't there: nothing of a file at its path is read for it, its tags
+// neither (in sharing mode only its folder hides it, as a deleted page's).
+func (wk *Wiki) SeesPast(rq *Req, slug string) (shown, past bool) {
+	if wk.CanSee(rq.User, slug) {
+		return !wk.HiddenPage(rq, slug), false
+	}
+	if !wk.CanSeeInHistory(rq.User, slug) || rq.Sharing && wk.inNoshareFolder(slug) {
+		return false, false
+	}
+	return true, true
 }
 
 // PageTaskRefs: the ids of the tasks a page refers to with [[task:…]],

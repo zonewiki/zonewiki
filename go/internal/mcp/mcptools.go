@@ -369,8 +369,13 @@ func (tl *Tools) history(args jsonobj.Obj, base string, user asker.Asker) (strin
 		return tl.recentChanges(of, limit, user), nil
 	}
 	slug, err := tl.pageOrSeenSlug(raw, user) // a deleted page has a history too
+	past := false
 	if err != nil {
-		return "", err
+		// A page whose past alone is the user's (SeesPast: theirs in private/
+		// or groups/, from before spaces/) is read as one that isn't there.
+		if slug, past = tl.pastSlug(raw, user); !past {
+			return "", err
+		}
 	}
 	path := tl.wk.SafePath(slug)
 	entries := tl.wk.PageLog(user, path)
@@ -390,7 +395,9 @@ func (tl *Tools) history(args jsonobj.Obj, base string, user asker.Asker) (strin
 		shown = fmt.Sprintf("%d of %d", len(rows), len(entries))
 	}
 	state := ""
-	if !wiki.Exists(path) {
+	if past {
+		state = " (from a folder no one sees now: its versions are read here, and restore_page can't bring it back there)"
+	} else if !wiki.Exists(path) {
 		state = " (deleted: restore_page brings back a version)"
 	} else if tl.wk.IsUncommitted(path) {
 		state = " (it has changes not committed yet, newer than the first version listed)"
@@ -398,6 +405,18 @@ func (tl *Tools) history(args jsonobj.Obj, base string, user asker.Asker) (strin
 	return "Versions of " + slug + state + ", newest first (" + shown + "); version | when | lines added and " +
 		"removed | what (\"through …\" after it: written by an assistant). history with a version shows " +
 		"what it changed:\n" + strings.Join(rows, "\n"), nil
+}
+
+// pastSlug: the page raw names, where only its past is user's (SeesPast:
+// a page of theirs in private/ or groups/, from before spaces/); past
+// false for any other.
+func (tl *Tools) pastSlug(raw string, user asker.Asker) (slug string, past bool) {
+	slug, err := tl.pageName(raw)
+	if err != nil {
+		return "", false
+	}
+	shown, past := tl.wk.SeesPast(&wiki.Req{User: user}, slug)
+	return slug, shown && past
 }
 
 // byAuthor: " (by alice)" after a commit's message, " (by alice through

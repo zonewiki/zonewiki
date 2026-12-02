@@ -32,7 +32,8 @@
 // name are read, and a place is made with its fields only in the first
 // two: access.go and the rest of the server's Go code ask the place what
 // they want to know, get a place from PlaceOf, PlaceAt, OwnerPlace,
-// PlaceOfTask or Everyone(), and say a place in words or marks with a
+// PlaceOfTask or Everyone() (HistoryPlaceOf for what the history holds),
+// and say a place in words or marks with a
 // function of placewords.go (access_guard_test.go).
 
 package wiki
@@ -61,8 +62,9 @@ const userMark = "~"
 
 // closedDirs: the folders at the wiki's top where, before spaces/, a user's
 // pages were kept (private/<user>/) and a group's (groups/<group>/): with
-// users no one's, whatever lies in them, so what is left there, and what
-// the history names there, is shown to no one.
+// users no one's, whatever lies in them, so what is left there is shown to
+// no one; what the history holds there is its former place's
+// (HistoryPlaceOf).
 var closedDirs = []string{closedPrivate, closedGroups}
 
 // closedPrivate, closedGroups: the two closedDirs by name, the second for
@@ -208,6 +210,40 @@ func (wk *Wiki) PlaceOf(rel string) Place {
 		return Place{OfGroup, name}
 	}
 	return Place{Kind: OfNoOne}
+}
+
+// HistoryPlaceOf: the place whose people read what the history holds at
+// rel (a file as git names it, or a slug): PlaceOf's, but a path in
+// private/<user>/ or groups/<group>/, where a user's and a group's pages
+// were kept before spaces/, is in the place it became, as PlaceOf judged
+// it there before: a user's of that name now (one removed and added again
+// has it again), a group's of that name (whoever is in it now; a name a
+// group went by before is no group's). Cleaned and in any case, as PlaceOf;
+// anything else there no one's. For the doors that read the past alone
+// (CanSeeInHistory): what lies in those folders now is PlaceOf's, no one's.
+func (wk *Wiki) HistoryPlaceOf(rel string) Place {
+	s := wk.Settings()
+	dir, rest, _ := strings.Cut(path.Clean(rel), "/")
+	name, _, inside := strings.Cut(strings.ToLower(rest), "/")
+	switch {
+	case s == nil || s.Users == nil || !inside:
+	case strings.EqualFold(dir, closedPrivate) && s.Users[name] != nil:
+		return Place{OfUser, name}
+	case strings.EqualFold(dir, closedGroups) && GroupNameRE.MatchString(name):
+		return Place{OfGroup, name}
+	}
+	return wk.PlaceOf(rel)
+}
+
+// UserFolders, GroupFolders: every folder the history may hold the user's
+// (or the group's) pages in under the name: its folder in spaces/, and the
+// one before spaces/ (private/<name>, groups/<name>), whose history is its
+// too (HistoryPlaceOf). For what asks whether a name left a history.
+func UserFolders(name string) []string { return []string{UserFolder(name), closedPrivate + "/" + name} }
+
+// GroupFolders: the group's, as UserFolders the user's.
+func GroupFolders(group string) []string {
+	return []string{GroupFolder(group), closedGroups + "/" + group}
 }
 
 // PlaceAt: the place whose folder (Place.Folder) is folder, exactly as it

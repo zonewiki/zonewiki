@@ -190,7 +190,9 @@ func OrList(items []string) string {
 // userNameHasHistory: a user went by name in this wiki before (one removed,
 // whose private folder, tasks, lists and history Zonewiki keeps): Zonewiki noted
 // them removed (.zone/removed-users), their private folder is there or was
-// (in git), a commit names them as its author, Zonewiki keeps a draft or the
+// (in git, in any case; also the one from before spaces/, private/<name>/,
+// whose history a user of the name reads: UserFolders), a commit names them
+// as its author, Zonewiki keeps a draft or the
 // news they had seen under the name, or a list or task names them (a
 // list's members or owners, also what a deleted list left; a task's
 // assignee or follower), all of which a member who only read leaves, and
@@ -199,14 +201,19 @@ func OrList(items []string) string {
 // lists, and their comments to change. An admin may still give it again
 // (user add, an invite).
 func (wk *Wiki) userNameHasHistory(name string) bool {
-	if wk.wasRemoved(name) || Exists(filepath.Join(wk.Cfg.Data, UserFolder(name))) ||
-		Exists(filepath.Join(wk.leftDraftsDir(), name)) || Exists(wk.SeenPath(name)) || Exists(wk.watchPath(name)) || wk.namedInTasks(name) {
+	if wk.wasRemoved(name) || Exists(filepath.Join(wk.leftDraftsDir(), name)) || Exists(wk.SeenPath(name)) ||
+		Exists(wk.watchPath(name)) || wk.namedInTasks(name) {
 		return true
+	}
+	for _, folder := range UserFolders(name) {
+		if Exists(filepath.Join(wk.Cfg.Data, filepath.FromSlash(folder))) {
+			return true
+		}
 	}
 	if !wk.Cfg.GitEnabled {
 		return false
 	}
-	return strings.TrimSpace(wk.RunGit("log", "-1", "--format=%H", "--", UserFolder(name)).Stdout) != "" ||
+	return wk.folderHasHistory(UserFolders(name)...) ||
 		strings.TrimSpace(wk.RunGit("log", "-1", "--format=%H", "--fixed-strings", "--author=<"+name+"@zone>").Stdout) != ""
 }
 

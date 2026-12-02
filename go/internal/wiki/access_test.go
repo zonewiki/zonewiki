@@ -279,7 +279,9 @@ func TestHideNames(t *testing.T) {
 		t.Errorf("FoldersWithin: %q", got)
 	}
 	// A path in private/ or groups/, where users' and groups' pages were
-	// kept before spaces/, is no one's: named to no one, its user neither.
+	// kept before spaces/, is named as the history names it to who is in
+	// the place it became (HistoryPlaceOf: alice's own, in any case), and
+	// to no one else; a group's there to no one here, who is in none.
 	for msg, want := range map[string]string{
 		"Create private/alice/plan":            "Create a private page",
 		"Move PRIVATE/alice/plans/ to notes/":  "Move a private page to notes/",
@@ -287,6 +289,10 @@ func TestHideNames(t *testing.T) {
 		"Edit notes/private/alice/x":           "Edit notes/private/alice/x",
 	} {
 		for _, user := range []string{"alice", "bob"} {
+			want := want
+			if user == "alice" && strings.Contains(strings.ToLower(msg), " private/alice/") {
+				want = msg
+			}
 			if got := wk.HideNames(wiki.AsUser(user), msg, nil); got != want {
 				t.Errorf("%s: %q: %q, want %q", user, msg, got, want)
 			}

@@ -1160,6 +1160,8 @@ func (a *undoAsk) take(wk *Wiki, user Asker, v string) error {
 	}
 	changes := wk.commitChanges(sha)
 	for _, c := range changes {
+		// As what lies on disk: an undo writes there (a change in private/
+		// or groups/, from before spaces/, is no one's to undo).
 		if !wk.CanSeePath(user, c.Path) {
 			return none
 		}

@@ -238,7 +238,7 @@ func (of ChangesOf) takes(author string, m CommitMark) bool {
 
 // WikiChanges: the wiki's latest commits, newest first, as user sees them,
 // for every door that lists them (Changes in the browser, the MCP tool
-// history): of a commit only the files they may see (CanSeePath; of the
+// history): of a commit only the files they may see (CanSeeInHistory; of the
 // watched changes only the pages they watch), not a
 // commit that changed none of those, and its message without the names of
 // what they don't see (HideNames), which are taken from all the commit's
@@ -249,7 +249,7 @@ func (of ChangesOf) takes(author string, m CommitMark) bool {
 // a filter's paths leave out.
 func (wk *Wiki) WikiChanges(user Asker, of ChangesOf, limit int) []LogEntry {
 	shown := func(path string) bool {
-		if !wk.CanSeePath(user, path) {
+		if !wk.CanSeeInHistory(user, path) {
 			return false
 		}
 		slug, isPage := strings.CutSuffix(path, ".md")
@@ -291,7 +291,7 @@ func (wk *Wiki) WikiChanges(user Asker, of ChangesOf, limit int) []LogEntry {
 		// the files outside aren't asked about.
 		if namesKeptDir(e.Msg) {
 			for _, c := range e.Outside {
-				if !wk.CanSeePath(user, c.Path) {
+				if !wk.CanSeeInHistory(user, c.Path) {
 					hidden = append(hidden, c.Path)
 				}
 			}
@@ -301,18 +301,20 @@ func (wk *Wiki) WikiChanges(user Asker, of ChangesOf, limit int) []LogEntry {
 	return entries
 }
 
-// PageLog: a page's versions (GitLog) user may see: not those from when
-// it was another user's private page, before a rename.
+// PageLog: a page's versions (GitLog) user may see (CanSeeInHistory):
+// not those from when it was another user's private page, before a
+// rename; those from when it was in private/ or groups/, before spaces/,
+// to who is in the place it became.
 func (wk *Wiki) PageLog(user Asker, path string) []GitEntry {
 	var out []GitEntry
 	for _, e := range wk.GitLog(path, 0) {
-		if wk.CanSeePath(user, e.Path) {
+		if wk.CanSeeInHistory(user, e.Path) {
 			// The names of the commit's files user may not see, for a message that
 			// may name one: asked of git only then.
 			var hidden []string
 			if namesKeptDir(e.Msg) {
 				for _, c := range wk.commitChanges(e.Sha) {
-					if !wk.CanSeePath(user, c.Path) {
+					if !wk.CanSeeInHistory(user, c.Path) {
 						hidden = append(hidden, c.Path)
 					}
 				}
@@ -511,7 +513,10 @@ func (wk *Wiki) undoneTogether(run []LogEntry, latest recentCommits) bool {
 // whole: the commit with all its files, as the list of all changes has it
 // for user: the files a narrower list left out (those it doesn't show of
 // the paths it asked git for, and those outside them) are its files too
-// where user sees them, and hidden ones where not.
+// where user sees them, and hidden ones where not. Seen as what lies on
+// disk is (CanSeePath), as an undo writes them: one in private/ or groups/
+// is hidden, and one the list showed there is no page user writes
+// (undoable), so such a commit is no undo's.
 func (e LogEntry) whole(wk *Wiki, user Asker) LogEntry {
 	if len(e.hidden)+len(e.Outside) == 0 {
 		return e

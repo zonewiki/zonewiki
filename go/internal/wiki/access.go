@@ -5,7 +5,8 @@
 // connection that only reads), a guide by an admin alone. Every route and
 // tool that shows or changes a page, a task or a list asks here (CanSee,
 // CanWrite, CanSeePath, CanSeeTask, CanSeeList, CanWriteList,
-// CanManageList), so the rule lives in one place.
+// CanManageList; CanSeeInHistory for what reads the past alone), so the
+// rule lives in one place.
 // A write asks with what it writes (CanWrite the page, CanWriteList the
 // list, Place.Writes and MayWriteTasksAt the place), never of the user
 // alone: ChangesNothing and MayWriteTasks are this file's, and each use
@@ -368,11 +369,34 @@ func (wk *Wiki) seesIn(user Asker, folder string) bool {
 // password hashes), and whatever else the history holds in one. Nor does
 // anyone see what isn't a clean path (cleanPath): a slip in reading git's
 // output hides a file rather than showing it.
+//
+// It is the rule for every door to what is on disk now, and for the doors
+// that read the past (a page's versions, a version, a diff, Changes,
+// Deleted Pages, a commit's message) everywhere but in private/ and groups/
+// at the wiki's top: those ask CanSeeInHistory.
 func (wk *Wiki) CanSeePath(user Asker, rel string) bool {
+	return wk.seesPathIn(user, rel, wk.PlaceOf(rel))
+}
+
+// CanSeeInHistory: user may see the file rel as the history names it, for
+// the doors that read the past alone (a page's versions, a version's text,
+// a diff, Changes, Deleted Pages, the names in a commit's message, the news
+// of a watched page): CanSeePath, but of the place the history's path is
+// in (HistoryPlaceOf), so what git holds in private/<user>/ and
+// groups/<group>/ from before spaces/ is read by who is in the place it
+// became, a connection's limits applied as for that place now, and by no
+// one else. Never asked by a door that shows or writes what lies on disk,
+// where private/ and groups/ are no one's (CanSeePath).
+func (wk *Wiki) CanSeeInHistory(user Asker, rel string) bool {
+	return wk.seesPathIn(user, rel, wk.HistoryPlaceOf(rel))
+}
+
+// seesPathIn: CanSeePath's rule, of the place p the path rel is in.
+func (wk *Wiki) seesPathIn(user Asker, rel string, p Place) bool {
 	if !cleanPath(rel) || strings.HasPrefix(rel, ".") && strings.Contains(rel, "/") || strings.Contains(rel, "/.") {
 		return false
 	}
-	if p := wk.PlaceOf(rel); !p.Shared() {
+	if !p.Shared() {
 		return p.Sees(wk, user)
 	}
 	// A task's files: who sees the task.
@@ -551,7 +575,9 @@ func pathRune(r rune) bool {
 // as "a private page" ("a group's page", "a task's file"): a commit that
 // moved a page out of a private folder, or rewrote links in one, is in the
 // shared page's history too. hidden: the names of the commit's files user
-// may not see (CanSeePath), as git gives them, which are taken out whole
+// may not see (CanSeeInHistory: a message is the history's, and names a
+// path in private/ or groups/ to who reads what the history holds there),
+// as git gives them, which are taken out whole
 // whatever they hold (a space, a comma, a parenthesis), and with them the
 // folders such a file is in, inside its place, as a message writes a
 // folder, with its "/" ("Move spaces/~alice/how to quit/ to notes/x/" reads
@@ -581,7 +607,7 @@ func (wk *Wiki) HideNames(user Asker, msg string, hidden []string) string {
 	}
 	names := map[string]string{} // a name to hide, and what stands for it
 	for _, f := range hidden {
-		if wk.PlaceOf(f).Shared() && !taskFile(f) {
+		if wk.HistoryPlaceOf(f).Shared() && !taskFile(f) {
 			continue
 		}
 		as := hiddenAs(f)
@@ -590,7 +616,7 @@ func (wk *Wiki) HideNames(user Asker, msg string, hidden []string) string {
 		// user doesn't see that place (hidden may hold more than that: what
 		// a list of the watched pages doesn't list, and a file no one is
 		// shown, a dot file, in a place of the reader's own).
-		if !taskFile(f) && !wk.PlaceOf(f).Sees(wk, user) {
+		if !taskFile(f) && !wk.HistoryPlaceOf(f).Sees(wk, user) {
 			for _, folder := range FoldersWithin(f) {
 				// With its "/", as Zonewiki writes a folder, and without,
 				// as someone's own commit may ("moved spaces/~alice/a b
@@ -613,7 +639,7 @@ func (wk *Wiki) HideNames(user Asker, msg string, hidden []string) string {
 		}
 		name, end := msg[m[4]:m[5]], m[5]
 		out.WriteString(msg[last:m[4]])
-		if wk.CanSeePath(user, strings.TrimSuffix(name, ".md")) {
+		if wk.CanSeeInHistory(user, strings.TrimSuffix(name, ".md")) {
 			out.WriteString(name)
 		} else {
 			for nameGoesOn(msg[end:]) {

@@ -1,0 +1,295 @@
+package wiki_test
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"zonewiki/internal/asker"
+	"zonewiki/internal/wiki"
+	"zonewiki/internal/wiki/wikitest"
+)
+
+// The history from before spaces/ (docs/spec/users.md, Private pages,
+// History and commits): what git holds in private/<user>/ and
+// groups/<group>/ is read by who is in the place it became, exactly as the
+// same asker read it before the folders moved, and by no one else; what
+// lies there now is no one's. The answers before are the old rule's, as
+// Zonewiki gave them for this history at c4c07170 (the commit before
+// spaces/), asked of every asker below and written here by hand.
+
+// oldLayoutAskers: who asks, by name.
+var oldLayoutAskers = []struct {
+	name string
+	a    asker.Asker
+}{
+	{"alice", wiki.AsUser("alice")}, {"bob", wiki.AsUser("bob")}, {"carol", wiki.AsUser("carol")}, {"vera", wiki.AsUser("vera")},
+	{"visitor", wiki.AsUser(wiki.Visitor)},
+	{"alice without her private place", asker.Asker{Name: "alice", NoPrivate: true}},
+	{"alice given only artemis", asker.Asker{Name: "alice", OnlyGroups: true, Groups: "artemis"}},
+	{"alice given only dev", asker.Asker{Name: "alice", OnlyGroups: true, Groups: "dev"}},
+}
+
+// oldLayoutPaths: the files of wikitest.OldLayout's history, as git named
+// them before the folders moved, and where each is now ("" where it
+// stayed).
+var oldLayoutPaths = []struct{ was, now string }{
+	{"private/alice/diary.md", "spaces/~alice/diary.md"}, {"private/alice/old.md", ""}, {"private/bob/b.md", "spaces/~bob/b.md"},
+	{"groups/dev/plan.md", "spaces/dev/plan.md"}, {"groups/dev/gone.md", ""}, {"groups/apollo/a.md", ""}, {"private/ghost/g.md", ""},
+	{"groups/nobody/n.md", ""}, {"Private/Alice/caps.md", ""}, {"private/alice.md", ""}, {"groups/x_y/z.md", ""},
+	{"notes/shared.md", ""}, {"notes/moved.md", ""}, {"notes/out.md", ""},
+}
+
+// What each asker read before the folders moved, per asker: the files of
+// oldLayoutPaths they saw (CanSeePath then), how many versions each page's
+// history showed them (PageLog), the deleted pages they were shown, and
+// the messages of the commits Changes listed for them.
+var oldLayoutBefore = map[string]struct {
+	seen     string
+	versions []int
+	deleted  string
+	changes  string
+}{
+	"alice": {"private/alice/diary.md private/alice/old.md groups/dev/plan.md groups/dev/gone.md Private/Alice/caps.md notes/shared.md notes/moved.md notes/out.md",
+		[]int{2, 2, 0, 2, 2, 0, 0, 0, 1, 0, 0, 1, 2, 2}, "groups/dev/gone private/alice/old",
+		"Rename groups/dev/out to notes/out | Create groups/dev/out | Rename private/alice/moved to notes/moved | Create private/alice/moved | Create notes/shared | Create Private/Alice/caps | Delete groups/dev/gone | Create groups/dev/gone | Update groups/dev/plan | Create groups/dev/plan | Delete private/alice/old | Create private/alice/old | Update private/alice/diary | Create private/alice/diary"},
+	"bob": {"private/bob/b.md notes/shared.md notes/moved.md notes/out.md",
+		[]int{0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1}, "",
+		"Rename a group's page to notes/out | Rename a private page to notes/moved | Create notes/shared | Create private/bob/b"},
+	"carol": {"notes/shared.md notes/moved.md notes/out.md",
+		[]int{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1}, "",
+		"Rename a group's page to notes/out | Rename a private page to notes/moved | Create notes/shared"},
+	"vera": {"groups/dev/plan.md groups/dev/gone.md notes/shared.md notes/moved.md notes/out.md",
+		[]int{0, 0, 0, 2, 2, 0, 0, 0, 0, 0, 0, 1, 1, 2}, "groups/dev/gone",
+		"Rename groups/dev/out to notes/out | Create groups/dev/out | Rename a private page to notes/moved | Create notes/shared | Delete groups/dev/gone | Create groups/dev/gone | Update groups/dev/plan | Create groups/dev/plan"},
+	"visitor": {"notes/shared.md notes/moved.md notes/out.md",
+		[]int{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1}, "",
+		"Rename a group's page to notes/out | Rename a private page to notes/moved | Create notes/shared"},
+	"alice without her private place": {"groups/dev/plan.md groups/dev/gone.md notes/shared.md notes/moved.md notes/out.md",
+		[]int{0, 0, 0, 2, 2, 0, 0, 0, 0, 0, 0, 1, 1, 2}, "groups/dev/gone",
+		"Rename groups/dev/out to notes/out | Create groups/dev/out | Rename a private page to notes/moved | Create notes/shared | Delete groups/dev/gone | Create groups/dev/gone | Update groups/dev/plan | Create groups/dev/plan"},
+	"alice given only artemis": {"private/alice/diary.md private/alice/old.md Private/Alice/caps.md notes/shared.md notes/moved.md notes/out.md",
+		[]int{2, 2, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 2, 1}, "private/alice/old",
+		"Rename a group's page to notes/out | Rename private/alice/moved to notes/moved | Create private/alice/moved | Create notes/shared | Create Private/Alice/caps | Delete private/alice/old | Create private/alice/old | Update private/alice/diary | Create private/alice/diary"},
+	"alice given only dev": {"private/alice/diary.md private/alice/old.md groups/dev/plan.md groups/dev/gone.md Private/Alice/caps.md notes/shared.md notes/moved.md notes/out.md",
+		[]int{2, 2, 0, 2, 2, 0, 0, 0, 1, 0, 0, 1, 2, 2}, "groups/dev/gone private/alice/old",
+		"Rename groups/dev/out to notes/out | Create groups/dev/out | Rename private/alice/moved to notes/moved | Create private/alice/moved | Create notes/shared | Create Private/Alice/caps | Delete groups/dev/gone | Create groups/dev/gone | Update groups/dev/plan | Create groups/dev/plan | Delete private/alice/old | Create private/alice/old | Update private/alice/diary | Create private/alice/diary"},
+}
+
+// Every asker reads of the history from before spaces/ what they read
+// before the folders moved: the files, a page's versions (the moved page's
+// from before the move too, and one deleted before it under its old
+// name), the deleted pages and Changes with each commit's message, the
+// old paths named to who reads them and hidden from everyone else.
+func TestTheHistoryBeforeSpacesIsReadAsBefore(t *testing.T) {
+	wk := wikitest.OldLayout(t)
+	wk.Cfg.Public = wiki.PublicView
+	at := func(rel string) string { return filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel)) }
+	for _, a := range oldLayoutAskers {
+		before := oldLayoutBefore[a.name]
+		var seen []string
+		for i, p := range oldLayoutPaths {
+			if wk.CanSeeInHistory(a.a, p.was) {
+				seen = append(seen, p.was)
+			}
+			// What lies at an old path now is no one's, whoever asks.
+			if strings.Contains(strings.ToLower(p.was), "/") && !strings.HasPrefix(p.was, "notes/") && wk.CanSeePath(a.a, p.was) {
+				t.Errorf("%s sees %s as it lies there now", a.name, p.was)
+			}
+			want, now := before.versions[i], p.was
+			if p.now != "" {
+				now = p.now
+				if want > 0 {
+					want++ // the move, under its new name
+				}
+			}
+			if got := len(wk.PageLog(a.a, at(now))); got != want {
+				t.Errorf("%s: %d versions of %s, want %d", a.name, got, now, want)
+			}
+		}
+		if got := strings.Join(seen, " "); got != before.seen {
+			t.Errorf("%s reads\n %s\nwant\n %s", a.name, got, before.seen)
+		}
+		var deleted []string
+		for _, d := range wk.ListDeletedPages() {
+			if shown, _ := wk.SeesPast(&wiki.Req{User: a.a}, d.Slug); shown {
+				deleted = append(deleted, d.Slug)
+			}
+		}
+		slices.Sort(deleted)
+		if got := strings.Join(deleted, " "); got != before.deleted {
+			t.Errorf("%s: deleted pages %q, want %q", a.name, got, before.deleted)
+		}
+		var msgs []string
+		for _, e := range wk.WikiChanges(a.a, wiki.ChangesOf{}, 100) {
+			if e.Msg != "Initial import" {
+				msgs = append(msgs, e.Msg)
+			}
+		}
+		want := before.changes
+		if before.seen != "notes/shared.md notes/moved.md notes/out.md" { // something of theirs moved
+			want = wikitest.OldLayoutMove + " | " + want
+		}
+		if got := strings.Join(msgs, " | "); got != want {
+			t.Errorf("%s: Changes\n %s\nwant\n %s", a.name, got, want)
+		}
+	}
+	// A removed user (ghost) added again reads their folder's past again, as
+	// before.
+	wk.Settings().Users["ghost"] = &wiki.User{Name: "ghost"}
+	if !wk.CanSeeInHistory(wiki.AsUser("ghost"), "private/ghost/g.md") || len(wk.PageLog(wiki.AsUser("ghost"), at("private/ghost/g.md"))) != 1 {
+		t.Error("ghost, added again, doesn't read their folder's past")
+	}
+}
+
+// The moved page's history reads on across the move: a version from before
+// it is its text there, a diff of it is what that save changed, and
+// restoring it writes the page where it is now. A page deleted before the
+// move is read under its old name, and stays in the history: restored to
+// where it was, it would be a page no one sees, so restoring is refused,
+// and so is undoing a change from before the move (it would write there).
+func TestThePastBeforeSpacesIsReadNotWritten(t *testing.T) {
+	wk := wikitest.OldLayout(t)
+	alice := wiki.AsUser("alice")
+	at := func(rel string) string { return filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel)) }
+	diary := wk.PageLog(alice, at("spaces/~alice/diary.md"))
+	if len(diary) != 3 || diary[2].Path != "private/alice/diary.md" {
+		t.Fatalf("diary's versions: %+v", diary)
+	}
+	first := diary[2].Sha
+	if text, ok := wk.GitShow(first, wk.VersionPath(at("spaces/~alice/diary.md"), diary, first)); !ok || text != "# Diary\n\nfirst\n" {
+		t.Errorf("the first version: %q %v", text, ok)
+	}
+	if diff, ok := wk.VersionDiff(at("spaces/~alice/diary.md"), diary, diary[1].Sha); !ok || !strings.Contains(diff, "+second") {
+		t.Errorf("the second version's diff: %q", diff)
+	}
+	if _, _, err := wk.RestorePageOp(alice, "spaces/~alice/diary", first, ""); err != nil {
+		t.Fatal(err)
+	}
+	if text := wikitest.FileText(t, at("spaces/~alice/diary.md")); text != "# Diary\n\nfirst\n" {
+		t.Errorf("restored: %q", text)
+	}
+	if wk.PageLog(wiki.AsUser("bob"), at("spaces/~alice/diary.md")) != nil {
+		t.Error("bob reads alice's versions")
+	}
+	old := wk.PageLog(alice, at("private/alice/old.md"))
+	if len(old) != 2 {
+		t.Fatalf("the page deleted before the move: %+v", old)
+	}
+	if shown, past := wk.SeesPast(&wiki.Req{User: alice}, "private/alice/old"); !shown || !past {
+		t.Errorf("alice reads her deleted page's past: %v, only its past: %v", shown, past)
+	}
+	if shown, past := wk.SeesPast(&wiki.Req{User: alice}, "spaces/~alice/diary"); !shown || past {
+		t.Errorf("alice reads her page as it is: %v, only its past: %v", shown, past)
+	}
+	if _, _, err := wk.RestorePageOp(alice, "private/alice/old", old[1].Sha, ""); err == nil || wiki.Exists(at("private/alice/old.md")) {
+		t.Errorf("restored where no one sees it: %v", err)
+	}
+	if _, err := wk.UndoChangesOp(alice, []string{old[0].Sha}, "", nil); err == nil || wiki.Exists(at("private/alice/old.md")) {
+		t.Errorf("a deletion from before the move undone: %v", err)
+	}
+	if _, err := wk.UndoChangesOp(alice, []string{diary[1].Sha}, "", nil); err == nil {
+		t.Error("a change from before the move undone")
+	}
+}
+
+// What lies in private/ or groups/ now is no one's through every door to
+// what is on disk, though its history is its former place's: alice doesn't
+// see her own old folder's file as a page, in a search, in the
+// uncommitted list or in grep, and doesn't write it.
+func TestWhatLiesInTheOldFoldersStaysNoOnes(t *testing.T) {
+	wk := wikitest.OldLayout(t)
+	alice := wiki.AsUser("alice")
+	if err := os.WriteFile(filepath.Join(wk.Cfg.Data, "Private", "Alice", "caps.md"), []byte("# Caps\n\nsecretlivewords\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	for _, slug := range []string{"Private/Alice/caps", "private/alice/old", "groups/apollo/a", "groups/dev/plan"} {
+		if wk.CanSee(alice, slug) || wk.CanWrite(alice, slug) || slices.ContainsFunc(wk.VisiblePages(alice), func(p wiki.PageFile) bool { return p.Slug == slug }) {
+			t.Errorf("alice sees or writes %s as it lies there now", slug)
+		}
+	}
+	if err := wk.CreatePageOp(alice, "private/alice/new", "# New\n", ""); err == nil {
+		t.Error("alice made a page in her old folder")
+	}
+	if hits, _ := wk.GrepPages(alice, "secretlivewords", false); len(hits) > 0 {
+		t.Errorf("grep: %+v", hits)
+	}
+	for _, f := range wk.GitUncommittedFiles() {
+		if wk.CanSeePath(alice, f.Filepath) && strings.Contains(strings.ToLower(f.Filepath), "private/") {
+			t.Errorf("uncommitted: %s", f.Filepath)
+		}
+	}
+	// Past only: nothing of the file lying there is read for her.
+	if shown, past := wk.SeesPast(&wiki.Req{User: alice}, "Private/Alice/caps"); !shown || !past {
+		t.Errorf("the caps page's past: %v %v", shown, past)
+	}
+}
+
+// No name is handed a past it didn't make: a new group named like one
+// whose folder the history holds in groups/ (an ended group, a group
+// renamed) is refused as taken, as before; so is a new user's sign-up
+// under the name of one whose private folder the history holds in
+// private/ (internal: TestASignupNameWithAnOldFolderIsTaken). In any
+// case, as HistoryPlaceOf reads it.
+func TestANameWithAnOldFoldersHistoryIsTaken(t *testing.T) {
+	wk := wikitest.OldLayout(t)
+	s := wk.Settings()
+	for name, want := range map[string]bool{"nobody": true, "apollo": true, "dev": true, "x": false, "fresh": false, "ghost": false} {
+		if got := wk.GroupNameTaken(s, name, ""); got != want {
+			t.Errorf("GroupNameTaken(%s) = %v", name, got)
+		}
+	}
+	p := filepath.Join(wk.Cfg.Data, "Groups", "Later", "x.md")
+	_ = os.MkdirAll(filepath.Dir(p), 0o777)
+	_ = os.WriteFile(p, []byte("# X\n"), 0o666)
+	if err := wk.GitCommit("", "Save", p); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.RemoveAll(filepath.Dir(filepath.Dir(p)))
+	if err := wk.GitCommit("", "Delete", p); err != nil {
+		t.Fatal(err)
+	}
+	if !wk.GroupNameTaken(s, "later", "") {
+		t.Error("a name whose folder the history holds in another case")
+	}
+}
+
+// HistoryPlaceOf differs from PlaceOf only in private/<name>/ and
+// groups/<name>/ at the wiki's top, as PlaceOf judged them before spaces/,
+// so the doors that read the past ask the rule of the doors to what is on
+// disk everywhere else; without users it is everyone's, as PlaceOf.
+func TestTheHistorysPlaceIsTheLiveOneButInTheOldFolders(t *testing.T) {
+	wk := wikitest.New(t, nil)
+	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob")
+	for rel, want := range map[string]wiki.Place{
+		"private/alice/x": {Kind: wiki.OfUser, Name: "alice"}, "Private/Alice/x": {Kind: wiki.OfUser, Name: "alice"},
+		"PRIVATE/alice/a/b.md": {Kind: wiki.OfUser, Name: "alice"}, "private/bob/../alice/x": {Kind: wiki.OfUser, Name: "alice"},
+		"groups/dev/x": {Kind: wiki.OfGroup, Name: "dev"}, "Groups/DEV/x": {Kind: wiki.OfGroup, Name: "dev"},
+		"groups/ghost/x":  {Kind: wiki.OfGroup, Name: "ghost"}, // a group nobody is in: its folder's past is read by nobody
+		"private/carol/x": {}, "private/alice": {}, "private/alice.md": {}, "private": {}, "private/x.md": {},
+		"private/~alice/x": {}, "groups/~alice/x": {}, "groups/x_y/z": {}, "groups/Not_A_Group/x": {},
+		"private/../spaces/~alice/x": {Kind: wiki.OfUser, Name: "alice"}, "notes/private/alice/x": wiki.Everyone(),
+	} {
+		if got := wk.HistoryPlaceOf(rel); got != want {
+			t.Errorf("HistoryPlaceOf(%q) = %+v, want %+v", rel, got, want)
+		}
+	}
+	for _, rel := range []string{"index", "notes/x.md", "spaces/~alice/x", "spaces/~bob/x", "spaces/dev/x", "spaces/x_y/z", "spaces/~ghost/x",
+		"spaces", "Spaces/~Alice/x", "_tasks/tasks.json", "_tasks/files/abc/_assets/a.png", ".zone/config", "privately/alice/x", "groupsx/dev/x"} {
+		if wk.HistoryPlaceOf(rel) != wk.PlaceOf(rel) {
+			t.Errorf("%s: the history's place isn't PlaceOf's", rel)
+		}
+		for _, name := range []string{"alice", "bob", wiki.Visitor} {
+			if wk.CanSeeInHistory(wiki.AsUser(name), rel) != wk.CanSeePath(wiki.AsUser(name), rel) {
+				t.Errorf("%s, %s: the history's rule isn't CanSeePath's", name, rel)
+			}
+		}
+	}
+	plain := wikitest.New(t, nil)
+	for _, rel := range []string{"private/alice/x", "groups/dev/x", "private"} {
+		if !plain.HistoryPlaceOf(rel).Shared() || !plain.CanSeeInHistory(wiki.Asker{}, rel+".md") {
+			t.Errorf("without users %s isn't everyone's", rel)
+		}
+	}
+}

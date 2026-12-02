@@ -113,6 +113,7 @@ It updates 80ms after the highlight settles.
 
 **`/page/_deleted`** — special auto-generated page listing all pages that exist in git history but not on disk (deleted pages), newest deletion first.
 Each entry shows title, slug, deletion date, and a one-click Restore button that calls `POST /restore/<slug>/<sha>`.
+A page deleted in `private/<user>/` or `groups/<group>/` before `spaces/` is listed to who is in the place it became, without Restore (`SeesPast`; History from before spaces/ in `docs/spec/users.md`).
 Only available when `cfg.GitEnabled`.
 Navigating to a deleted page's URL directly also shows a restore prompt instead of redirecting to the editor.
 It is in the search modal as "Deleted Pages" (Built-in pages, above).

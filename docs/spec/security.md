@@ -322,6 +322,7 @@ For a `:` and a device's name, which a person may type (a page called "Aux"), th
 `spaces/` is judged in any case, as a case-insensitive volume folds it: `SPACES/~alice/x` and `spaceſ/dev/x` are alice's and dev's.
 With users, `private/` and `groups/` at the wiki's top, in any case, are no one's, and so is a page named `spaces`, `private` or `groups` there.
 Whatever reads a path's first folders as text reads them in the same case folding (`EqualFold`, which RE2's `(?i)` shares): a commit message's paths (`namesKeptDir`, `privateNameRE`, `hiddenAs`) and a task's files (`taskFileOf`: `_TASKS/files/`, `_taſks/files/` are the task's).
+What the history holds in `private/<user>/` and `groups/<group>/`, from before `spaces/`, is read by who is in the place it became, and only by the doors that read the past (The history from before spaces/, below).
 
 **An upload likewise** (`UploadPath`, which every door to an upload asks: the routes that serve and write one, `read_file` and `upload_file`, a page's files taken along when it moves).
 Its name is one plain part: no `/`, no `\` (which leads out of the folder on Windows), no dot file, no end in `.` or a space, no device's name (`nul.png`).
@@ -335,7 +336,7 @@ Its file is the one the name says, so an upload reached through a symlink (the f
 With users, another user's private pages and tasks (`spaces/~<user>/`, tasks in `spaces/~<user>/_tasks/`, `docs/spec/users.md`) are left out of every list, count and search.
 Opened directly they are 404, also when they don't exist (`refusePage`; an unknown task id likewise), so nothing tells what is in someone's folder.
 
-The rules are in `go/internal/wiki/access.go` alone (`CanSee`, `CanWrite`, `CanSeePath`, `CanSeeTask`).
+The rules are in `go/internal/wiki/access.go` alone (`CanSee`, `CanWrite`, `CanSeePath`, `CanSeeTask`; `CanSeeInHistory` for what reads the past alone).
 Each asks the place of what is asked for (`Place`: everyone's, a user's, a group's, a task's files, no one's): who sees what is kept there (`Place.Sees`), and who writes there (`Place.Writes`).
 Who sees a place is who is in it, and that is one question, `Place.member(asker)`, asked of the place's member list (`Place.members`, worked out from the place, not kept in it).
 An entry of a list is everyone, a user or a group, and the asker is in the place when an entry takes them in: everyone any asker (a visitor, and Zonewiki itself, which has no name), a user the asker of that name, a group who is in it (`MemberOf`, by way of the groups it is made of too, and not disabled).
@@ -369,6 +370,15 @@ the task store is told where an owner's files are (`OwnerFolder`, `FolderOwner`)
 The routes are spelled where they are registered (`/private`, `/groups/{group}`, `/spaces/{space}/_assets/{file}`), and so are the templates' links to them.
 `tests/test_places.py` probes every route and MCP tool for leaks, of a user's private place and (the probes that have to do with pages and files) of a group's folder, and fails for a new one that isn't probed.
 Private is hidden inside Zonewiki, not encrypted: the files, the git history and a git remote hold everything.
+
+### The history from before spaces/
+
+What git holds in `private/<user>/` is read by that user, a user of that name now, and what it holds in `groups/<group>/` by who is in that group now (a connection's limits applied as for `spaces/<group>/`); by no one else, and anything else there by no one (`HistoryPlaceOf` in `go/internal/wiki/place.go`, judged in any case and cleaned, as before `spaces/`).
+Only the doors that read the past ask it, through one function, `CanSeeInHistory`: a page's versions (`PageLog`), a version, a diff, Changes and the MCP tool `history` (`WikiChanges`), the names in a commit's message (`HideNames`), Deleted Pages (`SeesPast`) and a watched page's news.
+Every door to what is on disk asks `CanSeePath`, which `PlaceOf` answers: there `private/` and `groups/` are no one's, so a file lying there is seen, found and written by nobody, and a page whose past alone is the user's is read as one that isn't there.
+Restore and undo write, so they ask `CanWrite` and `CanSeePath`: nothing from the history comes back into those folders.
+A name whose old folder the history holds is taken for a new group and a sign-up (`GroupNameTaken`, `userNameHasHistory`), so no one is handed another's past.
+Tests: `go/internal/wiki/history_layout_test.go`, `go/internal/web/history_layout_test.go`, `go/internal/mcp/history_layout_test.go`.
 
 ### Who asks is an asker
 

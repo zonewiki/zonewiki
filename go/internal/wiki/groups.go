@@ -93,7 +93,8 @@ func (wk *Wiki) MayMakeGroup(s *Settings, user Asker) bool {
 //
 // And what a group of that name left behind: its folder's history (a group
 // renamed or ended: its pages' versions are still read at spaces/<name>/…,
-// by who is in a group of that name). A new group of the name would be
+// and at groups/<name>/… from before spaces/, by who is in a group of that
+// name: GroupFolders, HistoryPlaceOf). A new group of the name would be
 // shown it, so the name stays taken; but for the group that went by it
 // (as: the group being renamed, whose was names it), which takes its own
 // name back, and which alone does: a name in any group's was is taken for
@@ -116,7 +117,7 @@ func (wk *Wiki) GroupNameTaken(s *Settings, name, as string) bool {
 	if as != "" && slices.Contains(s.Was[as], name) {
 		return false
 	}
-	return wk.folderHasHistory(GroupFolder(name))
+	return wk.folderHasHistory(GroupFolders(name)...)
 }
 
 // groupNameUsed: something goes by the name now (GroupNameTaken).

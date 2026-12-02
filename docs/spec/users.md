@@ -19,6 +19,7 @@ Three rules; the rest of this file is how they are kept.
    `spaces/<group>/` holds a group's pages and their uploads: its members see and change them, and to anyone else they are not there (Group pages, below).
    Everything outside `spaces/` is shared, and every user may change it, but a viewer, who changes nothing (Roles, below).
    `private/` and `groups/` at the wiki's top are no one's: what lies there no one sees.
+   What the history holds there, from before `spaces/`, is read by who is in the place it became (History from before spaces/, below).
    (Hidden inside Zonewiki, not encrypted: whoever has the wiki's folder or git repository has it all.)
 2. **Where something is kept is who sees it.**
    Not its tags, not its links, not its name.
@@ -701,7 +702,7 @@ and not for who manages it (Manage… is their way, where a group keeps an owner
 ### A name that is taken
 
 A new group's name is refused when it is taken (`GroupNameTaken`): a group there is, a name a group is said to include, or a folder in `spaces/` (a group nobody is in keeps its folder, and a new group of that name would get its pages and its task lists).
-**And a name a group went by before**: the history of `spaces/<name>/` (the versions and deleted pages and tasks of a group renamed since, which are read under that path by who is in a group of that name) stays its former group's, so a new group of the name would be shown it: the name stays taken.
+**And a name a group went by before**: the history of `spaces/<name>/` and of `groups/<name>/` from before `spaces/` (the versions and deleted pages and tasks of a group renamed or ended since, which are read under that path by who is in a group of that name) stays its former group's, so a new group of the name would be shown it: the name stays taken (in any case, as the history's paths are read).
 The group that went by it takes it back (`was = apollo` in its section, which a rename writes: the names it had), so a rename can be undone.
 **A name in a group's `was` is taken for every other group**, whether its folder has a history yet or not: a group renamed before it had a page would otherwise leave the name to the next group, and take it back, with that group's past, once that one moved on.
 Two groups that went by one name take it back neither, and nobody else gets it: the folder's history then holds both their pasts, and either would be shown the other's.
@@ -1078,7 +1079,7 @@ A name that is taken, by a user or an open invite, is refused there ("The user n
 **Each name refused counts as a wrong try** (`WelcomeThrottle`, under the link, apart from the check of the link itself, which a link that works passes): after 5 in a row the page waits a minute, doubling up to an hour (429, "Too many wrong attempts …"), and the client's total over every link and every wrong one bounds the rest (Throttling in `docs/spec/security.md`), so a link is no way to try every name to learn which are taken.
 So is the name of a user who was removed (`userNameHasHistory`):
 Zonewiki noted them removed (`.zone/removed-users`, written by the Users tab's Remove and by `zonewiki user remove`),
-their private folder is there or in the history, a commit names them as its author,
+their private folder is there or in the history (in any case; also `private/<name>/` from before `spaces/`, whose history a user of the name reads), a commit names them as its author,
 Zonewiki keeps a draft of theirs, what news they had seen or what they watched (`.zone/drafts/<name>/`, `.zone/seen/<name>.json`, `.zone/watch/<name>.json`),
 or a list or a task names them: a list's owners (a shared or a group's list), a task's assignee or follower, which is all a member who only read leaves.
 An address that got an account meanwhile is refused too ("There is an account with your address already: sign in with it.").
@@ -1271,7 +1272,7 @@ create_task's tag hints.
 
 ### An assistant's history
 
-`history` of a page lists it as `PageLog` gives it (versions from before a page was yours are left out);
+`history` of a page lists it as `PageLog` gives it (versions from before a page was yours are left out; those from before `spaces/` as History from before spaces/ says, a page whose past alone is yours with its versions, which `restore_page` doesn't bring back);
 recent changes (`history` without a slug) show of each commit only the files you may see and leave out a commit with none of them, asking git for more until `limit` are found (`GitLogAll(…, see)`);
 the uncommitted files likewise.
 A commit message naming another user's private page (`Promote spaces/~alice/…_idea to idea`) names it "a private page" (`HideNames`), here and in the browser's history, whole whatever its name holds (Git's lists of files are read as they are in `docs/spec/security.md`); one naming a list for some its user isn't one of is "A list for some changed".
@@ -1392,7 +1393,8 @@ Without users nothing is private, and `spaces/` is an ordinary folder.
 **The rule lives in one place** (the access code: `go/internal/wiki/place.go`, `go/internal/wiki/membership.go`, `go/internal/wiki/access.go`): `PlaceOf(slug)` (the page's place: everyone's, one user's, a group's or no one's; `Place.Sees`, `Place.Own`, and `Place.Within`: whoever sees this place sees that one, which a link's mark and a move ask),
 `CanSee(user, slug)`,
 `CanWrite(user, slug)` (the same pages: everything shared is editable),
-`CanSeePath(user, rel)` for files as git names them (pages, a user's uploads and tasks in `spaces/~<user>/_assets/` and `_tasks/`, which the private folder covers, and a group's pages and uploads in `spaces/<group>/`: Group pages, below).
+`CanSeePath(user, rel)` for files as git names them (pages, a user's uploads and tasks in `spaces/~<user>/_assets/` and `_tasks/`, which the private folder covers, and a group's pages and uploads in `spaces/<group>/`: Group pages, below),
+`CanSeeInHistory(user, rel)` for what the doors that read the past alone read (History from before spaces/, below).
 Names compare in lower case (`spaces/`, `private/` and `groups/` in any case, as a case-insensitive volume folds them), and a path is judged as it is opened, cleaned (`spaces/~bob/../~alice/x` is alice's):
 a page is opened only by the path it was judged by, never through a symlink nor by a name the file system reads as another (A page is the file its name says in `docs/spec/security.md`).
 
@@ -1422,9 +1424,24 @@ folder suggestions,
 link counts (the search modal's, "unlinked" in search: `AllBacklinkCounts(rq)` counts links only from pages you may see);
 a wikilink to one renders as its words without a link.
 
-**History and commits**: a page's history, its versions and diffs leave out versions from when the page was another user's private page, before a rename (`PageLog`, `CanSeePath` on the version's path).
+**History and commits**: a page's history, its versions and diffs leave out versions from when the page was another user's private page, before a rename (`PageLog`, `CanSeeInHistory` on the version's path).
 The uncommitted list shows, and Commit all commits, only files you may see (`visibleUncommitted`): another user's draft stays uncommitted until they commit it.
 A commit puts a page's text in the history under a name, so it is a write: a page you may not write (a guide, for an editor) is not yours to commit (`mayCommit`): Commit answers 403 with why, and Commit all leaves it.
+
+### History from before spaces/
+
+Before `spaces/`, a user's pages were kept in `private/<user>/` and a group's in `groups/<group>/`, and a wiki moved to `spaces/` keeps their past there in its history.
+**What the history holds in `private/<user>/` is read by that user** (a user of that name now: one removed and added again reads it again, as before) **and by no one else; what it holds in `groups/<group>/` by who is in the group's place now** (its members, a connection's limits applied as for `spaces/<group>/`), and by no one else.
+It is judged as before: in any case (`Private/Alice/x` is alice's), cleaned, and anything else there is no one's (`private/<name>.md`, a folder of no user, `groups/x_y/` of no group's name, a group nobody is in).
+A name a group went by before (`was`) is no group's there, as it was before: the history of `groups/<old name>/` is read by no one, as that of `spaces/<old name>/` is (A name that is taken, above).
+`HistoryPlaceOf(rel)` in `go/internal/wiki/place.go` gives the place such a path's history belongs to (`PlaceOf`'s everywhere else, everyone's without users), and `CanSeeInHistory(user, rel)` in `go/internal/wiki/access.go` asks it as `CanSeePath` asks `PlaceOf`.
+
+**Only the doors that read the past ask it**: a page's history (`PageLog`: a moved page's versions from before the move read on), a version, a diff, Changes and the MCP tool `history` (a commit's files, `WikiChanges`), the names in a commit's message (`HideNames`: an old path is named to who reads it, "a private page" or "a group's page" to everyone else), Deleted Pages and the news of a watched page (`changesSince`).
+**What lies in `private/` or `groups/` now stays no one's**: every door to what is on disk asks `CanSeePath` (a page's view and editor, search, grep, the uncommitted list and Commit all, uploads, guides, watching), so a file left there, or put there by hand, is seen and written by nobody.
+A page whose past alone is the user's (`SeesPast`: one deleted in `private/alice/` before the move, `/history/private/alice/old`) is read as a page that isn't there: its history, versions and diffs open, and nothing of a file at its path is read (its title, its text, whether it is current, its tags: in sharing mode only its folder hides it).
+**Nothing is written there**: restoring such a page, or undoing a change from before the move, would make a page in a folder no one sees, so it is refused (404, as for no page; Deleted Pages and its versions offer no Restore, and `restore_page` and `undo_changes` refuse it), and a commit whose files lie there is no undo's (`undoable`, `UndoChangesOp` ask `CanSeePath`).
+A moved page is restored where it is now to a version from before the move as to any other.
+**No name inherits that past**: a new group's name is taken while the history holds its folder in `spaces/` or in `groups/` (`GroupNameTaken`, `GroupFolders`), and a sign-up's while it holds the user's in `spaces/` or in `private/`, or one lies there (`userNameHasHistory`, `UserFolders`), each folder in any case.
 
 ### Tests of private pages
 
@@ -1476,6 +1493,7 @@ A visitor of a public wiki is in no group.
 
 **To anyone else it isn't there**: opening or changing a page of the group (view, editor, history, a version, a diff, the preview, a save, a rename into or out of it, a delete, a restore) is a 404, as for no page at all, by every route and MCP tool.
 Its pages are left out of search, the page list, Deleted Pages, the uncommitted list, Backlinks, Links to and Related, and a link to one renders as its words; a commit message that names one says "a group's page" (`HideNames`).
+What the history holds in `groups/<group>/` from before `spaces/` is its members' as the folder is, and no one else's (History from before spaces/, in Private pages above).
 A rename or a new page aimed at a group you aren't in is refused with "that folder is a group's you aren't in", which says nothing of whether there is such a group.
 
 **The folder is the group's whoever is in it**: `spaces/nobody/`, of a group nobody is in, is seen by no one, and so is anything in `spaces/` outside a group's or a user's folder (a page in `spaces/` itself, a folder no group can be named as).

@@ -553,6 +553,9 @@ The newest such commit ends what is the page's under this name, and its history 
 a commit that made the file anew (a page deleted and made again) is no end, as for `--follow`.
 The diff of a rename passes both names (`gitDiff(sha, paths…)`, `-M`), so a pure rename shows no change instead of the whole page as new.
 
+Which versions a reader sees is asked of each version's path (`PageLog`, `CanSeeInHistory`): one from when the page was another user's private page is left out, and one from before `spaces/`, in `private/<user>/` or `groups/<group>/`, is read by who is in the place it became, so a private or group page moved to `spaces/` keeps its versions from before the move (History from before spaces/ in `docs/spec/users.md`).
+A page deleted there before the move is read under its old name (`/history/private/alice/old`, its versions and diffs) by its place's people as a page that isn't there, and offers no Restore: it would come back in a folder no one sees (`SeesPast`).
+
 ### Changes (`/changes`)
 
 **`/changes`** (Changes, `go/internal/web/changesweb.go`) lists the wiki's commits, newest first, under a heading per day (Today, Yesterday, then the date; 50, **Show more** doubles them up to 500, `?n=`).

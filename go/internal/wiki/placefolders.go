@@ -20,11 +20,19 @@ import (
 	"strings"
 )
 
-// folderHasHistory: git has a commit that touched something in the folder
-// (a place's, by the name it is kept under), whatever is there now; false
-// without git.
-func (wk *Wiki) folderHasHistory(folder string) bool {
-	return wk.Cfg.GitEnabled && strings.TrimSpace(wk.RunGit("log", "-1", "--format=%H", "--", folder).Stdout) != ""
+// folderHasHistory: git has a commit that touched something in one of the
+// folders (a place's, by the names it is or was kept under: GroupFolders,
+// UserFolders), in any case, as PlaceOf and HistoryPlaceOf read a path
+// ("Groups/Dev/x" is dev's), whatever is there now; false without git.
+func (wk *Wiki) folderHasHistory(folders ...string) bool {
+	if !wk.Cfg.GitEnabled {
+		return false
+	}
+	args := []string{"log", "-1", "--format=%H", "--"}
+	for _, f := range folders {
+		args = append(args, ":(icase,literal)"+f)
+	}
+	return strings.TrimSpace(wk.RunGitEnv(GitTimeout, "", []string{"GIT_LITERAL_PATHSPECS=0"}, args...).Stdout) != ""
 }
 
 // folderMoveRefused: why the pages in the folder from can't move to to
