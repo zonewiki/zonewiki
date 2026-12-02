@@ -21,30 +21,30 @@ func TestRenderFrontmatterHTML(t *testing.T) {
 	if !strings.HasPrefix(html, `<details class="page-frontmatter">`) || strings.Contains(strings.Split(html, "<summary>")[0], " open") {
 		t.Errorf("not collapsed: %q", html)
 	}
-	expectIn(t, html, `<p class="page-tldr">Summary here</p>`, `class="task-tag page-tag"`,
+	wikitest.ExpectIn(t, html, `<p class="page-tldr">Summary here</p>`, `class="task-tag page-tag"`,
 		`href="/search?q=%23work"`, `href="/search?q=%23urgent"`)
 	html = renderFrontmatterHTML(both, false, true)
-	expectIn(t, html, `<p class="page-tldr">Summary here</p>`)
+	wikitest.ExpectIn(t, html, `<p class="page-tldr">Summary here</p>`)
 	expectNot(t, html, "task-tag")
 	html = renderFrontmatterHTML(both, true, false)
-	expectIn(t, html, `class="task-tag page-tag"`)
+	wikitest.ExpectIn(t, html, `class="task-tag page-tag"`)
 	expectNot(t, html, "page-tldr")
 	if renderFrontmatterHTML(mdtext.Frontmatter{Tags: []string{"work"}}, false, true) != "" ||
 		renderFrontmatterHTML(mdtext.Frontmatter{Tldr: "Summary"}, true, false) != "" {
 		t.Error("nothing left to show should render nothing")
 	}
 	html = renderFrontmatterHTML(mdtext.Frontmatter{Tldr: "<script>alert(1)</script>"}, true, true)
-	expectIn(t, html, "&lt;script&gt;")
+	wikitest.ExpectIn(t, html, "&lt;script&gt;")
 	expectNot(t, html, "<script>")
 }
 func TestRenderTagsPills(t *testing.T) {
 	if renderTagsPillsHTML(nil) != "" {
 		t.Error("no tags should render nothing")
 	}
-	expectIn(t, renderTagsPillsHTML([]string{"work", "urgent"}), `class="task-tag page-tag"`,
+	wikitest.ExpectIn(t, renderTagsPillsHTML([]string{"work", "urgent"}), `class="task-tag page-tag"`,
 		`href="/search?q=%23work"`, `href="/search?q=%23urgent"`)
 	// A tag with a space stays a word search.
-	expectIn(t, renderTagsPillsHTML([]string{"my tag"}), `href="/search?q=my+tag"`)
+	wikitest.ExpectIn(t, renderTagsPillsHTML([]string{"my tag"}), `href="/search?q=my+tag"`)
 }
 
 // The Nth rendered checkbox is the Nth line the toggle counts.

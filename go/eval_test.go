@@ -17,19 +17,11 @@ import (
 // zonewiki eval (eval.go): ranks, targets, the report, and that it leaves the
 // wiki alone.
 
-func evalWiki(t *testing.T) *wiki.Wiki {
-	wk := wikitest.New(t, map[string]string{
-		"golf":       "# Golf\n\n## Werkstatt\n\nTermin beim Mechaniker, Bremsen quietschen.\n\n## Reifen\n\nWinterreifen im Keller.\n",
-		"git-remote": "# Git remote\n\nSet ZONE_GIT_REMOTE, then push to copy every commit.\n",
-	})
-	return wk
-}
-
 // A page target matches any of its sections, a section target only its own.
 func TestEvalRank(t *testing.T) {
-	wk := evalWiki(t)
+	wk := wikitest.EvalWiki(t)
 	byHeading := map[string]*wiki.SearchDoc{}
-	for _, d := range docsOf(wk.ChunkIndex(nil)) {
+	for _, d := range wikitest.DocsOf(wk.ChunkIndex(nil)) {
 		if d.Slug == "golf" {
 			byHeading[d.Heading(wk)] = d
 		}
@@ -53,7 +45,7 @@ func TestEvalRank(t *testing.T) {
 }
 
 func TestEvalRunRanksByKeywords(t *testing.T) {
-	wk := evalWiki(t)
+	wk := wikitest.EvalWiki(t)
 	got := evalRun(wk, []question{{"Mechaniker Termin", []string{"golf#werkstatt"}},
 		{"Winterreifen", []string{"golf#werkstatt"}}, {"push commits", []string{"git-remote"}}}, 8)
 	if !reflect.DeepEqual(got, []int{1, 0, 1}) {
@@ -62,7 +54,7 @@ func TestEvalRunRanksByKeywords(t *testing.T) {
 }
 
 func TestEvalUnknownTargets(t *testing.T) {
-	wk := evalWiki(t)
+	wk := wikitest.EvalWiki(t)
 	if err := os.MkdirAll(filepath.Join(wk.Cfg.Data, "_tasks"), 0o777); err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +73,7 @@ func TestEvalUnknownTargets(t *testing.T) {
 func TestEvalReport(t *testing.T) {
 	out := evalReport([]question{{Q: "one"}, {Q: "two"}, {Q: "three"}}, []string{"keyword", "hybrid"},
 		map[string][]int{"keyword": {1, 3, 0}, "hybrid": {1, 1, 2}}, 8)
-	expectIn(t, out, "hit@1          1/3       2/3", "MRR           0.44      0.83", "       3       1  two", "       -       2  three")
+	wikitest.ExpectIn(t, out, "hit@1          1/3       2/3", "MRR           0.44      0.83", "       3       1  two", "       -       2  three")
 	if strings.Contains(strings.Split(out, "Not first")[1], "one") {
 		t.Errorf("a question first in every mode listed:\n%s", out)
 	}
@@ -124,7 +116,7 @@ not json
 // items; none is said on stderr; both are exit code 0, a questions' file
 // that isn't JSON 1.
 func TestEvalNewQueriesOutput(t *testing.T) {
-	wk := evalWiki(t)
+	wk := wikitest.EvalWiki(t)
 	f := filepath.Join(t.TempDir(), "q.json")
 	_ = os.WriteFile(f, []byte(`[{"q": "golf bremsen", "expect": ["golf"]}]`), 0o666)
 	var out, errOut strings.Builder
@@ -152,7 +144,7 @@ func TestEvalNewQueriesOutput(t *testing.T) {
 }
 
 func TestEvalCommand(t *testing.T) {
-	wk := evalWiki(t)
+	wk := wikitest.EvalWiki(t)
 	t.Setenv("ZONE_DATA", wk.Cfg.Data)
 	t.Setenv("ZONE_SEMANTIC_SEARCH", "")
 	f := filepath.Join(t.TempDir(), "q.json")
@@ -161,9 +153,9 @@ func TestEvalCommand(t *testing.T) {
 	if code := evalMain(wk, []string{f, "--k", "3"}, &out, &errOut); code != 0 {
 		t.Fatalf("exit %d: %s", code, errOut.String())
 	}
-	expectIn(t, out.String(), "           keyword\nhit@1          1/2\nhit@3          1/2\nMRR           0.50\n",
+	wikitest.ExpectIn(t, out.String(), "           keyword\nhit@1          1/2\nhit@3          1/2\nMRR           0.50\n",
 		"1 question(s) without targets skipped.")
-	expectIn(t, errOut.String(), "Not in the wiki:\n  nope  (in: push)")
+	wikitest.ExpectIn(t, errOut.String(), "Not in the wiki:\n  nope  (in: push)")
 }
 
 func TestEvalFloors(t *testing.T) {
@@ -194,7 +186,7 @@ func TestEvalFloors(t *testing.T) {
 }
 
 func TestEvalCommandHoldsAFloor(t *testing.T) {
-	wk := evalWiki(t)
+	wk := wikitest.EvalWiki(t)
 	t.Setenv("ZONE_DATA", wk.Cfg.Data)
 	t.Setenv("ZONE_SEMANTIC_SEARCH", "")
 	dir := t.TempDir()
@@ -253,8 +245,8 @@ func TestRetrievalHoldsItsFloor(t *testing.T) {
 	floor := filepath.Join(t.TempDir(), "floors.json")
 	_ = os.WriteFile(floor, keyword, 0o666)
 	old, oldSettings := wk.Cfg, wk.Settings()
-	t.Cleanup(func() { wk.Cfg = old; wk.Current.Store(oldSettings); restartSearch(wk) })
-	restartSearch(wk)
+	t.Cleanup(func() { wk.Cfg = old; wk.Current.Store(oldSettings); wikitest.RestartSearch(wk) })
+	wikitest.RestartSearch(wk)
 	t.Setenv("ZONE_DATA", dir)
 	t.Setenv("ZONE_SEMANTIC_SEARCH", "")
 	var out, errOut bytes.Buffer

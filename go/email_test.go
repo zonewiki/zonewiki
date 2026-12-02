@@ -15,7 +15,7 @@ func TestConfirmToken(t *testing.T) {
 	defer func() { wk.SessionKey = oldKey }()
 	wk.SessionKey = []byte("a key for the test")
 	at := time.Date(2026, 11, 25, 12, 0, 0, 0, time.UTC)
-	set(t, &wk.Clock, func() time.Time { return at })
+	wikitest.Set(t, &wk.Clock, func() time.Time { return at })
 	token := web(wk).confirmToken("bob", "bob@example.org", at.Add(confirmLifetime))
 	if !web(wk).confirms(token, "bob", "bob@example.org") {
 		t.Fatal("the link doesn't confirm")
@@ -55,7 +55,7 @@ func TestConfirmToken(t *testing.T) {
 func TestCountConfirm(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	at := time.Date(2026, 11, 25, 12, 0, 0, 0, time.UTC)
-	set(t, &wk.Clock, func() time.Time { return at })
+	wikitest.Set(t, &wk.Clock, func() time.Time { return at })
 	count := func(name string) bool {
 		t.Helper()
 		ok, err := web(wk).countConfirm(name)

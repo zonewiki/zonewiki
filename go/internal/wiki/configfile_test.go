@@ -1,4 +1,4 @@
-package wiki
+package wiki_test
 
 import (
 	"fmt"
@@ -9,18 +9,20 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/wiki"
+	"zonewiki/internal/wiki/wikitest"
 )
 
 func TestLoadSettingsFromFile(t *testing.T) {
-	hash := HashPassword("pw")
-	tok := HashToken("tok")
-	load := func(text string) (*Settings, error) {
+	hash := wiki.HashPassword("pw")
+	tok := wiki.HashToken("tok")
+	load := func(text string) (*wiki.Settings, error) {
 		t.Helper()
-		f, err := ParseConfig(text)
+		f, err := wiki.ParseConfig(text)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return LoadSettings(f)
+		return wiki.LoadSettings(f)
 	}
 	s, err := load("locale = de-AT\ndate-format = ISO\nhosts = Wiki.Example.org:443, nas.local\nbase-url = http://x/\n" +
 		"noshare = #People, personal/\nquery-log = yes\ngit-remote = r\nsemantic-min-score = 0.3\n[user alice]\n" +
@@ -89,67 +91,33 @@ func TestLoadSettingsFromFile(t *testing.T) {
 // the file without its reading, or read twice, fails here.
 func TestEveryKeyHasAParser(t *testing.T) {
 	parsers := map[string]int{}
-	for _, p := range SettingParsers {
+	for _, p := range wiki.SettingParsers {
 		parsers[p.Key]++
-		if !KnownKey(p.Key) {
+		if !wiki.KnownKey(p.Key) {
 			t.Errorf("%s has a parser but isn't in ConfigKeys", p.Key)
 		}
 	}
-	for _, key := range ConfigKeys {
+	for _, key := range wiki.ConfigKeys {
 		if parsers[key] != 1 {
 			t.Errorf("%s has %d parsers, want 1", key, parsers[key])
 		}
 	}
 }
 
-// configWiki: a test wiki with this settings file, Zonewiki started on it.
-func configWiki(t *testing.T, text string) (*Wiki, string) {
-	t.Helper()
-	wk := testWiki(t, nil)
-	path := wk.ConfigPath()
-	if text != "" {
-		if err := settingsfile.Write(path, text); err != nil {
-			t.Fatal(err)
-		}
-	}
-	f, err := ReadConfigFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	s, err := LoadSettings(f)
-	if err != nil {
-		t.Fatal(err)
-	}
-	oldEvery := ReloadEvery
-	ReloadEvery = 0
-	t.Cleanup(func() { ReloadEvery = oldEvery })
-	wk.StartSettings(s)
-	return wk, path
-}
-
-// rewrite gives the file new text, and a new mtime and size (the reload
-// looks at both).
-func rewrite(t *testing.T, path, text string) {
-	t.Helper()
-	if err := settingsfile.Write(path, text); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func TestReloadSettings(t *testing.T) {
-	wk, path := configWiki(t, "locale = de\n")
+	wk, path := wikitest.ConfigWiki(t, "locale = de\n")
 	if wk.Settings().Locale != "de" {
 		t.Fatal("start")
 	}
-	hash := HashPassword("pw")
-	rewrite(t, path, "locale = en-GB\n[user alice]\npassword = "+hash+"\n")
+	hash := wiki.HashPassword("pw")
+	wikitest.Rewrite(t, path, "locale = en-GB\n[user alice]\npassword = "+hash+"\n")
 	wk.ReloadSettings()
 	if s := wk.Settings(); s.Locale != "en-GB" || s.Users["alice"] == nil || wk.SettingsError() != "" {
 		t.Fatalf("reload: %+v %q", s, wk.SettingsError())
 	}
 	// A broken file keeps the settings from before, and says why.
 	before := wk.Settings()
-	rewrite(t, path, "locale = en-GB\n[user alice]\npasword = "+hash+"\n")
+	wikitest.Rewrite(t, path, "locale = en-GB\n[user alice]\npasword = "+hash+"\n")
 	wk.ReloadSettings()
 	if wk.Settings() != before || !strings.Contains(wk.SettingsError(), "line 3") ||
 		!strings.Contains(wk.SettingsError(), "keeps its settings") {
@@ -160,19 +128,19 @@ func TestReloadSettings(t *testing.T) {
 	if wk.SettingsError() == "" {
 		t.Fatal("error forgotten")
 	}
-	rewrite(t, path, "locale = fr\n[user alice]\npassword = "+hash+"\n")
+	wikitest.Rewrite(t, path, "locale = fr\n[user alice]\npassword = "+hash+"\n")
 	wk.ReloadSettings()
 	if s := wk.Settings(); s.Locale != "fr" || s.Users["alice"] == nil || wk.SettingsError() != "" {
 		t.Fatalf("fixed: %+v %q", s, wk.SettingsError())
 	}
 	// No users and no password: no login, which only a restart takes.
 	before = wk.Settings()
-	rewrite(t, path, "locale = fr\n")
+	wikitest.Rewrite(t, path, "locale = fr\n")
 	wk.ReloadSettings()
 	if wk.Settings() != before || !strings.Contains(wk.SettingsError(), "without a login") {
 		t.Fatalf("login off: %q", wk.SettingsError())
 	}
-	rewrite(t, path, "password = "+hash+"\n")
+	wikitest.Rewrite(t, path, "password = "+hash+"\n")
 	wk.ReloadSettings()
 	if s := wk.Settings(); s.Users != nil || s.PasswordHash != hash || wk.SettingsError() != "" {
 		t.Fatalf("users to a password: %+v %q", s, wk.SettingsError())
@@ -184,14 +152,14 @@ func TestReloadSettings(t *testing.T) {
 	if wk.Settings() != before || !strings.Contains(wk.SettingsError(), "was removed") {
 		t.Fatalf("removed: %q", wk.SettingsError())
 	}
-	rewrite(t, path, "locale = it\npassword = "+hash+"\n")
+	wikitest.Rewrite(t, path, "locale = it\npassword = "+hash+"\n")
 	wk.ReloadSettings()
 	if wk.Settings().Locale != "it" || wk.SettingsError() != "" {
 		t.Fatal("back")
 	}
 	// At most once per ReloadEvery.
-	ReloadEvery = 1 << 62
-	rewrite(t, path, "locale = es\n")
+	wiki.ReloadEvery = 1 << 62
+	wikitest.Rewrite(t, path, "locale = es\n")
 	wk.ReloadSettings()
 	if wk.Settings().Locale != "it" {
 		t.Error("looked again too soon")
@@ -201,11 +169,11 @@ func TestReloadSettings(t *testing.T) {
 // A reload's commit waits for the other commits (CommitMu), and the other
 // requests don't wait for it: reloadMu is free while it runs.
 func TestReloadDoesNotCommit(t *testing.T) {
-	wk, path := configWiki(t, "locale = de\n")
+	wk, path := wikitest.ConfigWiki(t, "locale = de\n")
 	wk.Cfg.GitEnabled = true
 	wk.CommitMu.Lock() // a reload needs no git: the file isn't in it
 	defer wk.CommitMu.Unlock()
-	rewrite(t, path, "locale = fr\n")
+	wikitest.Rewrite(t, path, "locale = fr\n")
 	done := make(chan bool)
 	go func() { wk.ReloadSettings(); close(done) }()
 	select {
@@ -219,13 +187,13 @@ func TestReloadDoesNotCommit(t *testing.T) {
 }
 
 func TestReloadClearsNoshare(t *testing.T) {
-	wk, path := configWiki(t, "noshare = #secret\n")
+	wk, path := wikitest.ConfigWiki(t, "noshare = #secret\n")
 	p := filepath.Join(wk.Cfg.Data, "a.md")
 	_ = os.WriteFile(p, []byte("---\ntags: [diary]\n---\n# A\n"), 0o666)
 	if wk.IsNoshare("a") {
 		t.Fatal("hidden before")
 	}
-	rewrite(t, path, "noshare = #diary\n")
+	wikitest.Rewrite(t, path, "noshare = #diary\n")
 	wk.ReloadSettings()
 	if !wk.IsNoshare("a") {
 		t.Error("the noshare cache kept the old answer")
@@ -237,16 +205,16 @@ func TestReloadClearsNoshare(t *testing.T) {
 // on through what those include.
 func TestGroupsOfGroups(t *testing.T) {
 	user := func(name, more string) string {
-		return "[user " + name + "]\npassword = " + HashPassword("p") + "\n" + more
+		return "[user " + name + "]\npassword = " + wiki.HashPassword("p") + "\n" + more
 	}
 	text := user("alice", "groups = dev\nrole = admin\n") + user("bob", "groups = design\n") + user("carol", "groups = sales, product\n") +
 		user("dan", "groups = dev\ndisabled = yes\n") + user("eve", "") +
 		"[group product]\nincludes = Dev, @design\n[group company]\nincludes = product, nobody-yet\n"
-	f, err := ParseConfig(text)
+	f, err := wiki.ParseConfig(text)
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := LoadSettings(f)
+	s, err := wiki.LoadSettings(f)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -280,8 +248,8 @@ func TestGroupsOfGroups(t *testing.T) {
 		t.Errorf("members of an empty group %v", got)
 	}
 	// The log says what changed.
-	old, _ := LoadSettings(mustParse(t, user("alice", "groups = dev\n")+"[group product]\nincludes = dev\n[group old]\nincludes = dev\n"))
-	if got := SettingsChange(old, s); !strings.Contains(got, "company includes nobody-yet, product") ||
+	old, _ := wiki.LoadSettings(wikitest.MustParse(t, user("alice", "groups = dev\n")+"[group product]\nincludes = dev\n[group old]\nincludes = dev\n"))
+	if got := wiki.SettingsChange(old, s); !strings.Contains(got, "company includes nobody-yet, product") ||
 		!strings.Contains(got, "product includes design, dev") || !strings.Contains(got, "old includes no group") {
 		t.Errorf("the change's line: %s", got)
 	}
@@ -295,48 +263,39 @@ func TestGroupsOfGroups(t *testing.T) {
 		"[group a]\nmembers = alice\n":                                                   "line 4: \"members\" isn't a group's setting",
 		"[group A B]\n":                                                                  "line 3: \"A B\" isn't a group's name",
 	} {
-		f, err := ParseConfig(user("alice", "") + more)
+		f, err := wiki.ParseConfig(user("alice", "") + more)
 		if err == nil {
-			_, err = LoadSettings(f)
+			_, err = wiki.LoadSettings(f)
 		}
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%q: %v, want %q", more, err, want)
 		}
 	}
 	// A group with a section and nothing in it is a group nobody is in.
-	if s := SettingsOf(user("alice", "") + "[group a]\n"); s.Users == nil || s.MemberOf("alice", "a") || !slices.Equal(s.Groups(), []string{"a"}) {
+	if s := wiki.SettingsOf(user("alice", "") + "[group a]\n"); s.Users == nil || s.MemberOf("alice", "a") || !slices.Equal(s.Groups(), []string{"a"}) {
 		t.Error("an empty section")
 	}
-}
-
-func mustParse(t *testing.T, text string) *settingsfile.File {
-	t.Helper()
-	f, err := ParseConfig(text)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return f
 }
 
 // notice: a line every page shows; one line, trimmed, at most NoticeMax
 // characters (not bytes), and a change of it named so.
 func TestTheNotice(t *testing.T) {
-	s, err := LoadSettings(mustParse(t, "notice =   Put back at every full hour  \n"))
+	s, err := wiki.LoadSettings(wikitest.MustParse(t, "notice =   Put back at every full hour  \n"))
 	if err != nil || s.Notice != "Put back at every full hour" {
 		t.Fatalf("%q, %v", s.Notice, err)
 	}
-	none, _ := LoadSettings(mustParse(t, ""))
+	none, _ := wiki.LoadSettings(wikitest.MustParse(t, ""))
 	if none.Notice != "" {
 		t.Errorf("none: %q", none.Notice)
 	}
-	if got := SettingsChange(none, s); got != "Change settings: notice" {
+	if got := wiki.SettingsChange(none, s); got != "Change settings: notice" {
 		t.Errorf("change: %q", got)
 	}
-	long := strings.Repeat("ä", NoticeMax)
-	if s, err := LoadSettings(mustParse(t, "notice = "+long+"\n")); err != nil || s.Notice != long {
-		t.Errorf("%d characters, more bytes: %v", NoticeMax, err)
+	long := strings.Repeat("ä", wiki.NoticeMax)
+	if s, err := wiki.LoadSettings(wikitest.MustParse(t, "notice = "+long+"\n")); err != nil || s.Notice != long {
+		t.Errorf("%d characters, more bytes: %v", wiki.NoticeMax, err)
 	}
-	_, err = LoadSettings(mustParse(t, "\nnotice = "+long+"x\n"))
+	_, err = wiki.LoadSettings(wikitest.MustParse(t, "\nnotice = "+long+"x\n"))
 	if err == nil || !strings.Contains(err.Error(), "line 2: notice = … is 201 characters: a notice is one line of at most 200") {
 		t.Errorf("too long: %v", err)
 	}
@@ -345,47 +304,47 @@ func TestTheNotice(t *testing.T) {
 // imprint, privacy: an http(s) address or a path in the wiki, trimmed;
 // anything else is an error that names the line, and a change is named.
 func TestTheLegalLinks(t *testing.T) {
-	s, err := LoadSettings(mustParse(t, "imprint =  https://example.org/imprint.html \nprivacy = /page/privacy\n"))
+	s, err := wiki.LoadSettings(wikitest.MustParse(t, "imprint =  https://example.org/imprint.html \nprivacy = /page/privacy\n"))
 	if err != nil || s.Imprint != "https://example.org/imprint.html" || s.Privacy != "/page/privacy" {
 		t.Fatalf("%q, %q, %v", s.Imprint, s.Privacy, err)
 	}
-	none, _ := LoadSettings(mustParse(t, ""))
+	none, _ := wiki.LoadSettings(wikitest.MustParse(t, ""))
 	if none.Imprint != "" || none.Privacy != "" {
 		t.Errorf("none: %q, %q", none.Imprint, none.Privacy)
 	}
-	if got := SettingsChange(none, s); got != "Change settings: imprint, privacy" {
+	if got := wiki.SettingsChange(none, s); got != "Change settings: imprint, privacy" {
 		t.Errorf("change: %q", got)
 	}
 	for _, bad := range []string{"javascript:alert(1)", "//example.org/imprint", "example.org/imprint",
 		"mailto:a@example.org", "https://", "https://user:pw@example.org/", "https://example.org/a b",
 		"/page/a\\b", "https://example.org/" + strings.Repeat("a", 500)} {
 		for _, key := range []string{"imprint", "privacy"} {
-			_, err := LoadSettings(mustParse(t, "\n"+key+" = "+bad+"\n"))
+			_, err := wiki.LoadSettings(wikitest.MustParse(t, "\n"+key+" = "+bad+"\n"))
 			if err == nil || !strings.Contains(err.Error(), "line 2: "+key+" = ") || !strings.Contains(err.Error(), "isn't a link") {
 				t.Errorf("%s = %s: %v", key, bad, err)
 			}
 		}
 	}
 	for _, key := range []string{"imprint", "privacy"} {
-		if !slices.Contains(HostKeys, key) {
+		if !slices.Contains(wiki.HostKeys, key) {
 			t.Errorf("%s is the host's: an import leaves it out", key)
 		}
 	}
 }
 
 func TestRolesInTheFile(t *testing.T) {
-	wk := NewWiki()
-	hash := HashPassword("p")
-	f, err := ParseConfig("[user a]\npassword = " + hash + "\nrole = Admin\n\n[user b]\npassword = " + hash +
+	wk := wiki.NewWiki()
+	hash := wiki.HashPassword("p")
+	f, err := wiki.ParseConfig("[user a]\npassword = " + hash + "\nrole = Admin\n\n[user b]\npassword = " + hash +
 		"\ndisabled = yes\n\n[user c]\npassword = " + hash + "\nrole = viewer\n")
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := LoadSettings(f)
+	s, err := wiki.LoadSettings(f)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !s.IsAdmin("a") || s.IsAdmin("b") || s.Users["b"].Role != RoleEditor || !s.Users["b"].Disabled ||
+	if !s.IsAdmin("a") || s.IsAdmin("b") || s.Users["b"].Role != wiki.RoleEditor || !s.Users["b"].Disabled ||
 		!s.IsViewer(wk, "c") || s.IsViewer(wk, "a") || !s.HasAdmin() {
 		t.Errorf("%+v %+v %+v", s.Users["a"], s.Users["b"], s.Users["c"])
 	}
@@ -396,98 +355,98 @@ func TestRolesInTheFile(t *testing.T) {
 		"[user a]\npassword = " + hash + "\nrole = admin\n\n[user d]\npassword = " + hash + "\nrole = admin\nshared = yes\n": "line 8: d is shared and an admin",
 		"role = admin\n": `"role" isn't a setting Zonewiki knows`,
 	} {
-		f, err := ParseConfig(text)
+		f, err := wiki.ParseConfig(text)
 		if err == nil {
-			_, err = LoadSettings(f)
+			_, err = wiki.LoadSettings(f)
 		}
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%q: %v", text, err)
 		}
 	}
 	// A disabled admin is no admin: KeepsAdmin counts the enabled ones.
-	old, _ := LoadSettings(mustParse(t, "[user a]\npassword = "+hash+"\nrole = admin\n"))
-	now, _ := LoadSettings(mustParse(t, "[user a]\npassword = "+hash+"\nrole = admin\ndisabled = yes\n"))
-	if KeepsAdmin(old, now) == nil || KeepsAdmin(old, &Settings{}) != nil {
+	old, _ := wiki.LoadSettings(wikitest.MustParse(t, "[user a]\npassword = "+hash+"\nrole = admin\n"))
+	now, _ := wiki.LoadSettings(wikitest.MustParse(t, "[user a]\npassword = "+hash+"\nrole = admin\ndisabled = yes\n"))
+	if wiki.KeepsAdmin(old, now) == nil || wiki.KeepsAdmin(old, &wiki.Settings{}) != nil {
 		t.Error("KeepsAdmin")
 	}
-	if got := SettingsChange(old, now); got != "Change settings: disable a" {
+	if got := wiki.SettingsChange(old, now); got != "Change settings: disable a" {
 		t.Errorf("change: %q", got)
 	}
 	// A shared account: said in the file, and in what a change is called.
-	one, _ := LoadSettings(mustParse(t, "[user a]\npassword = "+hash+"\nrole = admin\n\n[user d]\npassword = "+hash+"\n"))
-	many, _ := LoadSettings(mustParse(t, "[user a]\npassword = "+hash+"\nrole = admin\n\n[user d]\npassword = "+hash+"\nshared = Yes\n"))
+	one, _ := wiki.LoadSettings(wikitest.MustParse(t, "[user a]\npassword = "+hash+"\nrole = admin\n\n[user d]\npassword = "+hash+"\n"))
+	many, _ := wiki.LoadSettings(wikitest.MustParse(t, "[user a]\npassword = "+hash+"\nrole = admin\n\n[user d]\npassword = "+hash+"\nshared = Yes\n"))
 	if one.SharedAccount("d") || !many.SharedAccount("d") || many.SharedAccount("a") || many.SharedAccount("nobody") {
 		t.Error("SharedAccount")
 	}
-	if got := SettingsChange(one, many); got != "Change settings: d is shared" {
+	if got := wiki.SettingsChange(one, many); got != "Change settings: d is shared" {
 		t.Errorf("change to shared: %q", got)
 	}
-	if got := SettingsChange(many, one); got != "Change settings: d is no longer shared" {
+	if got := wiki.SettingsChange(many, one); got != "Change settings: d is no longer shared" {
 		t.Errorf("change from shared: %q", got)
 	}
 }
 
 func TestTokenHashes(t *testing.T) {
-	kept := HashToken("secret")
-	if !IsTokenHash(kept) || IsTokenHash("secret") || IsTokenHash("sha256:abc") {
+	kept := wiki.HashToken("secret")
+	if !wiki.IsTokenHash(kept) || wiki.IsTokenHash("secret") || wiki.IsTokenHash("sha256:abc") {
 		t.Error("IsTokenHash")
 	}
-	if !TokenMatches("secret", kept) || TokenMatches("Secret", kept) || TokenMatches(kept, kept) ||
-		!TokenMatches("plain", "plain") || TokenMatches("", "") || TokenMatches("x", "") {
+	if !wiki.TokenMatches("secret", kept) || wiki.TokenMatches("Secret", kept) || wiki.TokenMatches(kept, kept) ||
+		!wiki.TokenMatches("plain", "plain") || wiki.TokenMatches("", "") || wiki.TokenMatches("x", "") {
 		t.Error("TokenMatches")
 	}
 }
 
 func TestSettingsChange(t *testing.T) {
-	u := func(name, pw, tok string) *User { return &User{Name: name, PasswordHash: pw, MCPToken: tok} }
-	old := &Settings{Locale: "de", Users: map[string]*User{"alice": u("alice", "a", ""), "bob": u("bob", "b", "t")}}
-	now := &Settings{Locale: "en", Hosts: map[string]bool{"x": true},
-		Users: map[string]*User{"alice": u("alice", "a2", ""), "bob": u("bob", "b", "t2"), "carol": u("carol", "c", "")}}
+	u := func(name, pw, tok string) *wiki.User { return &wiki.User{Name: name, PasswordHash: pw, MCPToken: tok} }
+	old := &wiki.Settings{Locale: "de", Users: map[string]*wiki.User{"alice": u("alice", "a", ""), "bob": u("bob", "b", "t")}}
+	now := &wiki.Settings{Locale: "en", Hosts: map[string]bool{"x": true},
+		Users: map[string]*wiki.User{"alice": u("alice", "a2", ""), "bob": u("bob", "b", "t2"), "carol": u("carol", "c", "")}}
 	want := "Change settings: alice's password, bob's MCP token, add user carol, hosts, locale"
-	if got := SettingsChange(old, now); got != want {
+	if got := wiki.SettingsChange(old, now); got != want {
 		t.Errorf("%q", got)
 	}
-	if got := SettingsChange(now, &Settings{Locale: "en", Hosts: map[string]bool{"x": true}}); got !=
+	if got := wiki.SettingsChange(now, &wiki.Settings{Locale: "en", Hosts: map[string]bool{"x": true}}); got !=
 		"Change settings: remove user alice, remove user bob, remove user carol" {
 		t.Errorf("%q", got)
 	}
-	if got := SettingsChange(old, old); got != "Change settings" {
+	if got := wiki.SettingsChange(old, old); got != "Change settings" {
 		t.Errorf("%q", got)
 	}
 }
 
 func TestTrustedProxies(t *testing.T) {
-	wk, _ := configWiki(t, "")
+	wk, _ := wikitest.ConfigWiki(t, "")
 	if got := fmt.Sprint(wk.Settings().TrustedProxies); got != "[127.0.0.0/8 ::1/128]" {
 		t.Errorf("default: %s", got)
 	}
-	wk, _ = configWiki(t, "trusted-proxies = 172.17.0.1, 10.1.2.3/8\n")
+	wk, _ = wikitest.ConfigWiki(t, "trusted-proxies = 172.17.0.1, 10.1.2.3/8\n")
 	if got := fmt.Sprint(wk.Settings().TrustedProxies); got != "[172.17.0.1/32 10.0.0.0/8]" {
 		t.Errorf("set: %s", got)
 	}
-	wk, _ = configWiki(t, "trusted-proxies =\n")
+	wk, _ = wikitest.ConfigWiki(t, "trusted-proxies =\n")
 	if len(wk.Settings().TrustedProxies) != 0 {
 		t.Errorf("empty: none trusted, not %v", wk.Settings().TrustedProxies)
 	}
 	f := &settingsfile.File{Top: map[string]settingsfile.Value{"trusted-proxies": {Value: "my-proxy", Line: 3}}}
-	if _, err := LoadSettings(f); err == nil || !strings.Contains(err.Error(), "line 3: trusted-proxies = my-proxy isn't an IP address") {
+	if _, err := wiki.LoadSettings(f); err == nil || !strings.Contains(err.Error(), "line 3: trusted-proxies = my-proxy isn't an IP address") {
 		t.Errorf("a name: %v", err)
 	}
 }
 
 func TestGroupOwners(t *testing.T) {
-	wk := NewWiki()
+	wk := wiki.NewWiki()
 	user := func(name, more string) string {
-		return "[user " + name + "]\npassword = " + HashPassword("p") + "\n" + more
+		return "[user " + name + "]\npassword = " + wiki.HashPassword("p") + "\n" + more
 	}
 	text := user("alice", "groups = apollo\n") + user("bob", "groups = apollo, dev\n") + user("carol", "role = viewer\n") +
 		user("dan", "disabled = yes\n") + user("eve", "role = admin\n") +
 		"[group apollo]\nowners = Alice, @carol, dan, gone\n[group all]\nincludes = apollo\nowners = bob\n"
-	f, err := ParseConfig(text)
+	f, err := wiki.ParseConfig(text)
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := LoadSettings(f)
+	s, err := wiki.LoadSettings(f)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -515,25 +474,25 @@ func TestGroupOwners(t *testing.T) {
 			t.Errorf("%s and %s: owner %v, manages %v", c.user, c.group, s.OwnerOf(c.user, c.group), s.ManagesGroup(wk, c.user, c.group))
 		}
 	}
-	if _, err := ParseConfig(user("alice", "") + "[group apollo]\nmembers = alice\n"); err == nil {
+	if _, err := wiki.ParseConfig(user("alice", "") + "[group apollo]\nmembers = alice\n"); err == nil {
 		t.Error("a key a group's section doesn't have is an error")
 	}
-	if bad, _ := ParseConfig(user("alice", "") + "[group apollo]\nowners = alice, no_name\n"); bad != nil {
-		if _, err := LoadSettings(bad); err == nil || !strings.Contains(err.Error(), "no_name") {
+	if bad, _ := wiki.ParseConfig(user("alice", "") + "[group apollo]\nowners = alice, no_name\n"); bad != nil {
+		if _, err := wiki.LoadSettings(bad); err == nil || !strings.Contains(err.Error(), "no_name") {
 			t.Errorf("an owner that is no user's name: %v", err)
 		}
 	}
 	// The line edits: a key that goes leaves the section while it says something else.
-	SetIncludes(f, "all", nil)
-	SetOwners(f, "apollo", []string{"alice"})
-	DropOwner(f, "bob")
+	wiki.SetIncludes(f, "all", nil)
+	wiki.SetOwners(f, "apollo", []string{"alice"})
+	wiki.DropOwner(f, "bob")
 	if strings.Contains(f.Text(), "[group all]") || !strings.Contains(f.Text(), "[group apollo]\nowners = alice\n") {
 		t.Errorf("after the edits:\n%s", f.Text())
 	}
 	// A rename: on the users, in what includes it, its section.
-	f, _ = ParseConfig(text)
-	RenameGroupInFile(f, SettingsOf(f.Text()), "apollo", "zeus")
-	now := SettingsOf(f.Text())
+	f, _ = wiki.ParseConfig(text)
+	wiki.RenameGroupInFile(f, wiki.SettingsOf(f.Text()), "apollo", "zeus")
+	now := wiki.SettingsOf(f.Text())
 	if !slices.Equal(now.Users["bob"].Groups, []string{"dev", "zeus"}) || !slices.Equal(now.Includes["all"], []string{"zeus"}) ||
 		!slices.Equal(now.Owners["zeus"], []string{"alice", "carol", "dan", "gone"}) || slices.Contains(now.Groups(), "apollo") {
 		t.Errorf("after the rename:\n%s", f.Text())

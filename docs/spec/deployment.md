@@ -704,7 +704,7 @@ Zonewiki itself mails only an address its owner confirmed (Mail addresses in `do
 With the folder, mail counts as set up: every kind of mail is there as with a server.
 `.zone/` is out of git and out of an export, so a mail waiting is in neither.
 
-`go/internal/wiki/spool.go`; tests: `TestTheMailFolder` in `tests/test_email.py`, `TestSpoolMail` and `TestLoadMailSpool` in `go/internal/wiki/email_test.go`.
+`go/internal/wiki/spool.go`; tests: `TestTheMailFolder` in `tests/test_email.py`, `TestSpoolMail` in `go/internal/wiki/email_ext_test.go` and `TestLoadMailSpool` in `go/internal/wiki/email_test.go`.
 
 ### Encrypted
 

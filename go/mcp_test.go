@@ -18,13 +18,6 @@ import (
 // protocol's handling, the limits long answers are cut at and the task
 // tools' parts, which the API tests (tests/test_mcp.py) can't reach.
 
-// set changes a variable for one test.
-func set[T any](t *testing.T, v *T, to T) {
-	old := *v
-	*v = to
-	t.Cleanup(func() { *v = old })
-}
-
 // replyText: the reply to msg as JSON text ("null" for none).
 func replyText(t *testing.T, wk *wiki.Wiki, msg string, call func(string, wiki.JSONObj) ([]toolContent, error)) string {
 	t.Helper()
@@ -145,11 +138,11 @@ func TestMCPToolDefinitions(t *testing.T) {
 func TestLongGuidesAreCut(t *testing.T) {
 	wk := wikitest.New(t, map[string]string{"wiki-guide": "# Wiki guide\n\n" + strings.Repeat("x", 100),
 		"tickets/CLAUDE": "# Tickets\n\nOne folder per ticket.\n", "tickets/bug-1": "# Bug\n"})
-	set(t, &guideChars, 20)
+	wikitest.Set(t, &guideChars, 20)
 	if got := toolsFor(wk).instructionsWithGuide(wiki.Asker{}); !strings.HasSuffix(got, "\n\n# Wiki guide\n\nxxxxxx\n\n[… cut here: read_page \"wiki-guide\" for the rest]") {
 		t.Errorf("instructions: %q", got[len(got)-100:])
 	}
-	set(t, &folderGuideChars, 10)
+	wikitest.Set(t, &folderGuideChars, 10)
 	err := toolsFor(wk).checkGuides(wiki.JSONObj{}, []string{"tickets/bug-1"}, wiki.Asker{})
 	if err == nil || !strings.Contains(err.Error(), "# Tickets\n\n\n[… cut here: read_page \"tickets/CLAUDE\" for the rest]") {
 		t.Errorf("refusal: %v", err)
@@ -170,7 +163,7 @@ func TestToolListNamesGuidedFolders(t *testing.T) {
 		t.Error("guides named without any")
 	}
 	wk = wikitest.New(t, map[string]string{"a/CLAUDE": "# A\n", "b/CLAUDE": "# B\n"})
-	set(t, &guidedShown, 1)
+	wikitest.Set(t, &guidedShown, 1)
 	if d := desc(); !strings.HasSuffix(d, " Guides in this wiki:\n- a/: A\n- … and 1 more folders") {
 		t.Errorf("description: %q", d)
 	}
@@ -178,7 +171,7 @@ func TestToolListNamesGuidedFolders(t *testing.T) {
 
 func TestLinkedFromIsCut(t *testing.T) {
 	wk := wikitest.New(t, map[string]string{"golf": "# Golf\n", "c": "[[golf]]\n", "d": "[[golf]]\n", "e": "[[golf]]\n"})
-	set(t, &backlinksShown, 2)
+	wikitest.Set(t, &backlinksShown, 2)
 	if got := toolsFor(wk).mcpPageLinks("golf", "# Golf\n", wiki.Asker{}); !strings.HasSuffix(got, "Linked from (3): c, d, … and 1 more") {
 		t.Errorf("got %q", got)
 	}
@@ -270,7 +263,7 @@ func TestMCPKnowsWhatItAnswers(t *testing.T) {
 // TicketsPerUser at once.
 func TestUploadTickets(t *testing.T) {
 	wk := wikitest.New(t, nil)
-	at := clock(t, wk, time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC))
+	at := wikitest.Clock(t, wk, time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC))
 	with := func(method, path, bearer string) *http.Request {
 		r := httptest.NewRequest(method, path, nil)
 		r.Header.Set("Authorization", "Bearer "+bearer)

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/wiki"
+	"zonewiki/internal/wiki/wikitest"
 )
 
 // Where the users' and the groups' folders are is asked of place.go
@@ -18,7 +19,7 @@ import (
 
 // What is said of a group's or a user's folder in words, as it was said.
 func TestTheKeptFoldersInWords(t *testing.T) {
-	wk, _ := configWiki(t, "[user alice]\npassword = "+wiki.HashPassword("alice-pw")+"\ngroups = dev, ops\n"+
+	wk, _ := wikitest.ConfigWiki(t, "[user alice]\npassword = "+wiki.HashPassword("alice-pw")+"\ngroups = dev, ops\n"+
 		"[user bob]\npassword = "+wiki.HashPassword("bob-pw")+"\n[user carol]\npassword = "+wiki.HashPassword("carol-pw")+"\ngroups = ops\n")
 	note, _, _ := strings.Cut(toolsFor(wk).groupsNote(wiki.AsUser("alice")), " the people")
 	for _, c := range []struct{ got, want string }{
@@ -52,8 +53,8 @@ func TestTheKeptFoldersInWords(t *testing.T) {
 // What the commands and the settings say of private/ without users, as
 // they said it.
 func TestTheUsersFolderInTheCommandsWords(t *testing.T) {
-	wk, _ := configWiki(t, "[user alice]\npassword = "+wiki.HashPassword("alice-pw")+"\n")
-	rewrite(t, wk.ConfigPath(), "locale = fr\n")
+	wk, _ := wikitest.ConfigWiki(t, "[user alice]\npassword = "+wiki.HashPassword("alice-pw")+"\n")
+	wikitest.Rewrite(t, wk.ConfigPath(), "locale = fr\n")
 	wk.ReloadSettings()
 	if got := wk.SettingsError(); got != ".zone/config sets no users and no password now, which leaves the wiki without a login "+
 		"(and private/ open to everyone): Zonewiki takes that only at its next start (Zonewiki keeps its settings from before)" {

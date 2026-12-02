@@ -1,13 +1,14 @@
-package wiki
+package wiki_test
 
 import (
 	"encoding/json"
 	"testing"
+	"zonewiki/internal/wiki"
 )
 
 // An asker put where a name is written reads as the name.
 func TestAnAskerIsWrittenAsItsName(t *testing.T) {
-	a := Asker{Name: "alice", ReadOnly: true}
+	a := wiki.Asker{Name: "alice", ReadOnly: true}
 	if b, _ := json.Marshal(map[string]any{"me": a}); string(b) != `{"me":"alice"}` {
 		t.Errorf("in JSON: %s", b)
 	}

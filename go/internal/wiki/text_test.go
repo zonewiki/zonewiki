@@ -1,4 +1,4 @@
-package wiki
+package wiki_test
 
 import (
 	"reflect"
@@ -6,12 +6,14 @@ import (
 	"testing"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/render"
+	"zonewiki/internal/wiki"
+	"zonewiki/internal/wiki/wikitest"
 )
 
 // [[Page#Section]] links to the page: a backlink, renamed with it.
 func TestSectionLinks(t *testing.T) {
-	wk := NewWiki()
-	if got := PageLinkTargets("[[Garden#Beds]] [[#Here]]", "x"); !reflect.DeepEqual(got, map[string]bool{"garden": true}) {
+	wk := wiki.NewWiki()
+	if got := wiki.PageLinkTargets("[[Garden#Beds]] [[#Here]]", "x"); !reflect.DeepEqual(got, map[string]bool{"garden": true}) {
 		t.Errorf("targets %v", got)
 	}
 	if got := wk.RewritePageLinks("[[garden#Beds|b]] [[Garden#Paths]] [[#garden]]", "garden", "yard", "", ""); got != "[[yard#Beds|b]] [[yard#Paths]] [[#garden]]" {
@@ -24,7 +26,7 @@ func TestSectionLinks(t *testing.T) {
 
 // Text like the masking tokens survives masking and renames as written.
 func TestMaskLookalikes(t *testing.T) {
-	wk := NewWiki()
+	wk := wiki.NewWiki()
 	text := "`a` 0 ``b`1`` 9\n```\n0\n```\n"
 	if got := mdtext.UnmaskCode(mdtext.MaskCode(text)); got != text {
 		t.Errorf("round trip %q", got)
@@ -35,20 +37,20 @@ func TestMaskLookalikes(t *testing.T) {
 }
 
 func TestToggleCheckboxCases(t *testing.T) {
-	wk := NewWiki()
+	wk := wiki.NewWiki()
 	toggle := func(content string, idx int) string {
-		return render.ToggleNthCheckbox(content, idx, true, wk.Now(), Logf)
+		return render.ToggleNthCheckbox(content, idx, true, wk.Now(), wiki.Logf)
 	}
 	// Ticking stamps the day, unticking takes it off; the created date stays.
-	expectIn(t, toggle("- [ ] task\n", 0), "<!--d:")
+	wikitest.ExpectIn(t, toggle("- [ ] task\n", 0), "<!--d:")
 	if got := toggle("- [x] task <!--d:2026-01-10T09:00:00-->\n", 0); strings.Contains(got, "<!--d:") || !strings.Contains(got, "[ ]") {
 		t.Errorf("untick %q", got)
 	}
-	expectIn(t, toggle("- [ ] task <!--t:2026-01-01T08:00:00-->\n", 0), "<!--t:2026-01-01T08:00:00 d:")
+	wikitest.ExpectIn(t, toggle("- [ ] task <!--t:2026-01-01T08:00:00-->\n", 0), "<!--t:2026-01-01T08:00:00 d:")
 	if got := toggle("- [x] task <!--t:2026-01-01T08:00:00 d:2026-01-10T09:00:00-->\n", 0); !strings.Contains(got, "<!--t:2026-01-01T08:00:00-->") || strings.Contains(got, " d:") {
 		t.Errorf("untick keeps created %q", got)
 	}
-	expectIn(t, toggle("- [X] task\n", 0), "[ ]")
+	wikitest.ExpectIn(t, toggle("- [X] task\n", 0), "[ ]")
 	if toggle("- [ ] only one\n", 5) != "- [ ] only one\n" {
 		t.Error("out of range should change nothing")
 	}
@@ -74,7 +76,7 @@ func TestToggleCheckboxCases(t *testing.T) {
 		{"---\ntags: [a, b]\ntldr: [x] marks\n---\n# T\n\n- [ ] one\n", 0, []string{"- [x] one"}},
 	}
 	for _, c := range cases {
-		expectIn(t, toggle(c.content, c.idx), c.want...)
+		wikitest.ExpectIn(t, toggle(c.content, c.idx), c.want...)
 	}
 	for _, content := range []string{"- [ ] task A\n```\n- [ ] fake checkbox\n```\n",
 		"- [ ] first\n```\n[x] fake1\n[ ] fake2\n```\n- [x] second\n```\n[ ] fake3\n```\n- [ ] third\n"} {
@@ -83,6 +85,6 @@ func TestToggleCheckboxCases(t *testing.T) {
 		}
 	}
 	for _, line := range []string{"* [ ] star", "+ [ ] plus", "1. [ ] num", "2) [ ] paren", "  - [ ] nested", "> - [ ] quoted"} {
-		expectIn(t, toggle(line+"\n", 0), "[x]")
+		wikitest.ExpectIn(t, toggle(line+"\n", 0), "[x]")
 	}
 }

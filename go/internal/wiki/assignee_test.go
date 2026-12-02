@@ -1,16 +1,17 @@
-package wiki
+package wiki_test
 
 import (
 	"strings"
 	"testing"
+	"zonewiki/internal/wiki"
 )
 
 // Who a task can be assigned to: a user who isn't disabled, pending or a
 // viewer, and isn't called by a reserved name.
 func TestAssignable(t *testing.T) {
-	s := &Settings{Users: map[string]*User{
-		"alice": {Name: "alice", Role: RoleAdmin}, "bob": {Name: "bob", Role: RoleEditor}, "ed": {Name: "ed"},
-		"carol": {Name: "carol", Role: RoleViewer}, "dan": {Name: "dan", Disabled: true},
+	s := &wiki.Settings{Users: map[string]*wiki.User{
+		"alice": {Name: "alice", Role: wiki.RoleAdmin}, "bob": {Name: "bob", Role: wiki.RoleEditor}, "ed": {Name: "ed"},
+		"carol": {Name: "carol", Role: wiki.RoleViewer}, "dan": {Name: "dan", Disabled: true},
 		"eve": {Name: "eve", Disabled: true, Pending: true},
 	}}
 	if got := strings.Join(s.AssignableUsers(), " "); got != "alice bob ed" {
@@ -22,7 +23,7 @@ func TestAssignable(t *testing.T) {
 			t.Errorf("%s: assignable %v, %q", name, s.Assignable(name), s.NotAssignable(name).String())
 		}
 	}
-	if (&Settings{}).Assignable("alice") || len((&Settings{}).AssignableUsers()) != 0 {
+	if (&wiki.Settings{}).Assignable("alice") || len((&wiki.Settings{}).AssignableUsers()) != 0 {
 		t.Error("without users no one is assignable")
 	}
 }

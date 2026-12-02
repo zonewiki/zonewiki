@@ -1,4 +1,4 @@
-package wiki
+package wiki_test
 
 import (
 	"fmt"
@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/wiki"
+	"zonewiki/internal/wiki/wikitest"
 )
 
 // BenchmarkWhoChanged: what saying who changed a page last costs a search
@@ -23,10 +25,10 @@ func BenchmarkWhoChanged(b *testing.B) {
 		pages, commits := size[0], size[1]
 		b.Run(fmt.Sprintf("pages=%d,commits=%d", pages, commits), func(b *testing.B) {
 			wk := benchHistory(b, pages, commits)
-			rq := func() *Req { return &Req{User: AsUser("alice")} }
-			old := LastCommitWait
-			LastCommitWait = time.Hour
-			b.Cleanup(func() { LastCommitWait = old })
+			rq := func() *wiki.Req { return &wiki.Req{User: wiki.AsUser("alice")} }
+			old := wiki.LastCommitWait
+			wiki.LastCommitWait = time.Hour
+			b.Cleanup(func() { wiki.LastCommitWait = old })
 			b.Run("scan", func(b *testing.B) {
 				var before, after runtime.MemStats
 				for range b.N {
@@ -45,7 +47,7 @@ func BenchmarkWhoChanged(b *testing.B) {
 			})
 			b.Run("git-log-alone", func(b *testing.B) { // what of the scan is git's
 				for range b.N {
-					wk.RunGit("log", "-z", "--name-status", "--no-renames", LastCommitFormat, "HEAD", "--")
+					wk.RunGit("log", "-z", "--name-status", "--no-renames", wiki.LastCommitFormat, "HEAD", "--")
 				}
 			})
 			b.Run("after-a-commit", func(b *testing.B) {
@@ -77,17 +79,17 @@ func BenchmarkWhoChanged(b *testing.B) {
 // commits more of a page each (by alice, bob or carol, every fifth by an
 // assistant), most of them to a fifth of the pages; its files as old as
 // that, and the users.
-func benchHistory(b *testing.B, pages, commits int) *Wiki {
+func benchHistory(b *testing.B, pages, commits int) *wiki.Wiki {
 	b.Helper()
 	if _, err := exec.LookPath("git"); err != nil {
 		b.Skip("no git")
 	}
-	wk := testWiki(b, nil)
+	wk := wikitest.New(b, nil)
 	if err := settingsfile.Write(wk.ConfigPath(), "[user alice]\n[user bob]\n[user carol]\n"); err != nil {
 		b.Fatal(err)
 	}
-	if f, err := ReadConfigFile(wk.ConfigPath()); err == nil {
-		if s, err := LoadSettings(f); err == nil {
+	if f, err := wiki.ReadConfigFile(wk.ConfigPath()); err == nil {
+		if s, err := wiki.LoadSettings(f); err == nil {
 			wk.Current.Store(s)
 		}
 	}
@@ -114,7 +116,7 @@ func benchHistory(b *testing.B, pages, commits int) *Wiki {
 		}
 		msg := "Update " + name(page)
 		if c%5 == 0 {
-			msg += " (MCP)" + CommitTrailers("Claude", "")
+			msg += " (MCP)" + wiki.CommitTrailers("Claude", "")
 		}
 		u := users[c%3]
 		fmt.Fprintf(&stream, "commit refs/heads/main\nauthor %s <%s@zone> %d +0000\ncommitter Zonewiki <zonewiki@localhost> %d +0000\n", u, u, at, at)
@@ -122,7 +124,7 @@ func benchHistory(b *testing.B, pages, commits int) *Wiki {
 		fmt.Fprintf(&stream, "M 100644 inline %s\n", name(page))
 		data(fmt.Sprintf("# Page %d\n\nChange %d.\n", page, c))
 	}
-	if r := wk.RunGitIn(GitTimeout, stream.String(), "fast-import", "--quiet"); r.Code != 0 {
+	if r := wk.RunGitIn(wiki.GitTimeout, stream.String(), "fast-import", "--quiet"); r.Code != 0 {
 		b.Fatal(r.Stderr)
 	}
 	if r := wk.RunGit("checkout", "-q", "-f", "main"); r.Code != 0 {

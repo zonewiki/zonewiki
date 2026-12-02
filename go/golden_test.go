@@ -15,6 +15,7 @@ import (
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/textsearch"
 	"zonewiki/internal/wiki"
+	"zonewiki/internal/wiki/wikitest"
 )
 
 // The text functions' answers on every string in Zonewiki's tests of 2026-10
@@ -45,7 +46,7 @@ func TestGolden(t *testing.T) {
 		t.Fatal(err)
 	}
 	at, _ := time.ParseInLocation("2006-01-02T15:04:05", golden.Now, time.Local)
-	clock(t, wk, at)
+	wikitest.Clock(t, wk, at)
 	day, _ := time.ParseInLocation("2006-01-02", golden.Today, time.Local)
 
 	update := os.Getenv("ZONE_GOLDEN_UPDATE") == "1"

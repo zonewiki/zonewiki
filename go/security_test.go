@@ -12,17 +12,9 @@ import (
 	"zonewiki/internal/wiki/wikitest"
 )
 
-// clock replaces now for a test.
-func clock(t *testing.T, wk *wiki.Wiki, at time.Time) *time.Time {
-	t.Helper()
-	cur := at
-	set(t, &wk.Clock, func() time.Time { return cur })
-	return &cur
-}
-
 func TestWrongPasswordsSlowTheGuesserDown(t *testing.T) {
 	wk := wiki.NewWiki()
-	at := clock(t, wk, time.Unix(1_000_000, 0))
+	at := wikitest.Clock(t, wk, time.Unix(1_000_000, 0))
 	th := wiki.NewThrottle()
 	for range 5 {
 		if th.Wait(wk, "x", "alice") != 0 {
@@ -77,7 +69,7 @@ func TestIsLocalPath(t *testing.T) {
 }
 
 func TestClientKey(t *testing.T) {
-	wk, _ := configWiki(t, "")
+	wk, _ := wikitest.ConfigWiki(t, "")
 	for _, c := range []struct{ remote, forwarded, want string }{
 		{"8.8.8.8:1234", "10.0.0.1", "8.8.8.8"},           // a client on the internet can't pick its own key
 		{"10.0.0.2:1234", "1.1.1.1", "10.0.0.2"},          // nor one on the LAN: no proxy of the settings'
@@ -105,7 +97,7 @@ func TestClientKey(t *testing.T) {
 		}
 	}
 	// A proxy in a container network, and one in front of it.
-	wk, _ = configWiki(t, "trusted-proxies = 172.16.0.0/12, 192.168.1.5\n")
+	wk, _ = wikitest.ConfigWiki(t, "trusted-proxies = 172.16.0.0/12, 192.168.1.5\n")
 	for _, c := range []struct{ remote, forwarded, want string }{
 		{"172.17.0.1:1234", "203.0.113.9", "203.0.113.9"},
 		{"172.17.0.1:1234", "6.6.6.6, 203.0.113.9, 192.168.1.5", "203.0.113.9"},
@@ -136,7 +128,7 @@ func TestClientKey(t *testing.T) {
 func TestSigningOut(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wk.SessionKey = []byte(strings.Repeat("k", 64))
-	at := clock(t, wk, time.Unix(1_000_000, 0))
+	at := wikitest.Clock(t, wk, time.Unix(1_000_000, 0))
 	cookieOf := func(w *httptest.ResponseRecorder) string { return w.Result().Cookies()[0].Value }
 	w := httptest.NewRecorder()
 	web(wk).setSession(w, httptest.NewRequest("GET", "/", nil), "")
@@ -188,7 +180,7 @@ func TestSigningOut(t *testing.T) {
 func TestSession(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wk.SessionKey = []byte(strings.Repeat("k", 64))
-	at := clock(t, wk, time.Unix(1_000_000, 0))
+	at := wikitest.Clock(t, wk, time.Unix(1_000_000, 0))
 	w := httptest.NewRecorder()
 	web(wk).setSession(w, httptest.NewRequest("GET", "/", nil), "")
 	cookie := w.Result().Cookies()[0]

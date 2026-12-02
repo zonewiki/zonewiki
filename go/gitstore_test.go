@@ -7,7 +7,6 @@ import (
 	"reflect"
 	"strings"
 	"testing"
-	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -35,7 +34,7 @@ func TestLastChangedAsksGitOnce(t *testing.T) {
 	wk.Cfg.GitEnabled = true
 	wk.GitSetup()
 	path := filepath.Join(wk.Cfg.Data, "p.md")
-	writeTestPage(t, wk, "p.md")
+	wikitest.WritePage(t, wk, "p.md")
 	view := func() (changed *changedView, commit *commitView, asked int64) {
 		before := wk.ChangeLookups.Load()
 		changed, commit = web(wk).lastChanged("p", path, "P")
@@ -82,16 +81,5 @@ func TestLastChangedAsksGitOnce(t *testing.T) {
 		if _, _, asked := view(); asked != 1 {
 			t.Errorf("without a reflog: asked %d", asked)
 		}
-	}
-}
-
-func writeTestPage(t *testing.T, wk *wiki.Wiki, rel string) {
-	t.Helper()
-	p := filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
-	if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(p, []byte("# P\n"), 0o666); err != nil {
-		t.Fatal(err)
 	}
 }

@@ -98,7 +98,7 @@ func TestListenAddr(t *testing.T) {
 // connect to, zonewiki health asks over it, and a socket file a killed Zonewiki
 // left is replaced, but not one still listened on, nor another file.
 func TestListenOnSocket(t *testing.T) {
-	wk, _ := configWiki(t, "")
+	wk, _ := wikitest.ConfigWiki(t, "")
 	t.Cleanup(func() { onSocket = false })
 	path := filepath.Join(t.TempDir(), "zone.sock")
 	addr := socketPrefix + path
@@ -147,7 +147,7 @@ func TestListenOnSocket(t *testing.T) {
 // X-Forwarded-For names the client, whatever trusted-proxies holds (a wiki
 // moved from a port to a socket keeps the proxy's old address there).
 func TestClientKeyOnSocket(t *testing.T) {
-	wk, _ := configWiki(t, "")
+	wk, _ := wikitest.ConfigWiki(t, "")
 	onSocket = true
 	t.Cleanup(func() { onSocket = false })
 	for _, c := range []struct{ forwarded, want string }{
@@ -164,7 +164,7 @@ func TestClientKeyOnSocket(t *testing.T) {
 			t.Errorf("%v: %q", c, got)
 		}
 	}
-	wk, _ = configWiki(t, "trusted-proxies = 172.17.0.1\n")
+	wk, _ = wikitest.ConfigWiki(t, "trusted-proxies = 172.17.0.1\n")
 	r := httptest.NewRequest("GET", "/", nil)
 	r.RemoteAddr = "@"
 	r.Header.Set("X-Forwarded-For", "203.0.113.9")
@@ -183,7 +183,7 @@ func TestClientKeyOnSocket(t *testing.T) {
 // "fd:3" doesn't say where it listens, the socket does. One on loopback,
 // and a socket Zonewiki opened itself (--addr says where), don't.
 func TestAHandedTCPSocketBeyondLoopback(t *testing.T) {
-	configWiki(t, "")
+	wikitest.ConfigWiki(t, "")
 	t.Cleanup(func() { onSocket, handedSocket = false, false })
 	for _, c := range []struct {
 		addr string
@@ -218,7 +218,7 @@ func TestAHandedTCPSocketBeyondLoopback(t *testing.T) {
 // systemd hands one to a service of a socket unit. A Unix socket's file
 // stays when Zonewiki closes its listener: it is the holder's.
 func TestListenOnAHandedSocket(t *testing.T) {
-	wk, _ := configWiki(t, "")
+	wk, _ := wikitest.ConfigWiki(t, "")
 	t.Cleanup(func() { onSocket, handedSocket = false, false })
 	path := filepath.Join(t.TempDir(), "zone.sock")
 	holder, err := net.Listen("unix", path)
@@ -269,8 +269,8 @@ func TestListenOnAHandedSocket(t *testing.T) {
 // ZONE_IDLE_EXIT; a health check isn't a request, and the minute counts
 // anew from when the morning's mails are out.
 func TestAZonewikiNobodyAskedSleepsSoon(t *testing.T) {
-	wk, _ := configWiki(t, "")
-	at := clock(t, wk, time.Unix(3_000_000, 0))
+	wk, _ := wikitest.ConfigWiki(t, "")
+	at := wikitest.Clock(t, wk, time.Unix(3_000_000, 0))
 	idle.asked.Store(false)
 	idle.last.Store(at.UnixNano()) // the start
 	t.Cleanup(func() { idle.asked.Store(false) })
@@ -315,8 +315,8 @@ func TestAZonewikiNobodyAskedSleepsSoon(t *testing.T) {
 // The server main makes hears of the morning's mails: when a run looked
 // into someone, the idle exit counts from that moment as from a request.
 func TestTheServerHearsOfTheMorningsMail(t *testing.T) {
-	wk, _ := configWiki(t, "")
-	at := clock(t, wk, time.Unix(4_000_000, 0))
+	wk, _ := wikitest.ConfigWiki(t, "")
+	at := wikitest.Clock(t, wk, time.Unix(4_000_000, 0))
 	was := idle.last.Load()
 	t.Cleanup(func() { idle.last.Store(was) })
 	if wk.DigestsSent != nil {
@@ -334,8 +334,8 @@ func TestTheServerHearsOfTheMorningsMail(t *testing.T) {
 // nothing runs, and no throttle remembers a wrong try; the healthcheck is
 // no request.
 func TestIdleLongEnough(t *testing.T) {
-	wk, _ := configWiki(t, "")
-	at := clock(t, wk, time.Unix(2_000_000, 0))
+	wk, _ := wikitest.ConfigWiki(t, "")
+	at := wikitest.Clock(t, wk, time.Unix(2_000_000, 0))
 	h := web(wk).countRequests(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if idle.busy.Load() != 1 && r.URL.Path != "/api/health" {
 			t.Errorf("%s: %d requests counted while it runs", r.URL.Path, idle.busy.Load())

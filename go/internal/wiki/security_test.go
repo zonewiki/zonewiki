@@ -1,4 +1,4 @@
-package wiki
+package wiki_test
 
 import (
 	"os"
@@ -9,21 +9,15 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/wiki"
+	"zonewiki/internal/wiki/wikitest"
 )
-
-// clock replaces now for a test.
-func clock(t *testing.T, wk *Wiki, at time.Time) *time.Time {
-	t.Helper()
-	cur := at
-	set(t, &wk.Clock, func() time.Time { return cur })
-	return &cur
-}
 
 // Tries sent at once are checked one by one: after five failures the rest
 // are refused unchecked, however many were on their way.
 func TestTriesAtOnceAreCountedOneByOne(t *testing.T) {
-	wk := NewWiki()
-	th := NewThrottle()
+	wk := wiki.NewWiki()
+	th := wiki.NewThrottle()
 	var checked atomic.Int32
 	var wg sync.WaitGroup
 	for range 50 {
@@ -46,14 +40,14 @@ func TestTriesAtOnceAreCountedOneByOne(t *testing.T) {
 	}
 	// Another client isn't held up, and a right try clears its failures.
 	th.Failed(wk, "y", "bob")
-	if ok, wait := th.Try(wk, "y", "bob", func() bool { return true }); !ok || wait != 0 || th.Fails[PairKey("y", "bob")].Count != 0 {
-		t.Fatalf("y: %v %v %v", ok, wait, th.Fails[PairKey("y", "bob")])
+	if ok, wait := th.Try(wk, "y", "bob", func() bool { return true }); !ok || wait != 0 || th.Fails[wiki.PairKey("y", "bob")].Count != 0 {
+		t.Fatalf("y: %v %v %v", ok, wait, th.Fails[wiki.PairKey("y", "bob")])
 	}
 }
 
 func TestLongestWaitIsAnHour(t *testing.T) {
-	wk := NewWiki()
-	th := NewThrottle()
+	wk := wiki.NewWiki()
+	th := wiki.NewThrottle()
 	for range 30 {
 		th.Failed(wk, "x", "alice")
 	}
@@ -63,13 +57,13 @@ func TestLongestWaitIsAnHour(t *testing.T) {
 }
 
 func TestQuietClientsAreForgotten(t *testing.T) {
-	wk := NewWiki()
-	at := clock(t, wk, time.Unix(1_000_000, 0))
-	th := NewThrottle()
+	wk := wiki.NewWiki()
+	at := wikitest.Clock(t, wk, time.Unix(1_000_000, 0))
+	th := wiki.NewThrottle()
 	th.Failed(wk, "old", "alice")
 	*at = at.Add(25 * time.Hour)
 	th.Failed(wk, "new", "alice")
-	if _, ok := th.Fails[PairKey("old", "alice")]; ok {
+	if _, ok := th.Fails[wiki.PairKey("old", "alice")]; ok {
 		t.Fatal("a client quiet for a day is kept")
 	}
 	if _, ok := th.Totals["old"]; ok {
@@ -81,9 +75,9 @@ func TestQuietClientsAreForgotten(t *testing.T) {
 // as oneself between guesses at someone else's password forgets none of
 // them (it used to clear the client: unlimited guesses for any user).
 func TestARightTryClearsOnlyItsAccount(t *testing.T) {
-	wk := NewWiki()
-	clock(t, wk, time.Unix(1_000_000, 0))
-	th := NewThrottle()
+	wk := wiki.NewWiki()
+	wikitest.Clock(t, wk, time.Unix(1_000_000, 0))
+	th := wiki.NewThrottle()
 	guesses := 0
 	for range 10 {
 		for range 4 {
@@ -108,11 +102,11 @@ func TestARightTryClearsOnlyItsAccount(t *testing.T) {
 // every try of it waits, whatever name it is for, and a right one doesn't
 // clear the total.
 func TestNamesSprayedCountTogether(t *testing.T) {
-	wk := NewWiki()
-	at := clock(t, wk, time.Unix(1_000_000, 0))
-	th := NewThrottle()
+	wk := wiki.NewWiki()
+	at := wikitest.Clock(t, wk, time.Unix(1_000_000, 0))
+	th := wiki.NewThrottle()
 	for i := range 20 {
-		if ok, wait := th.Try(wk, "x", "user"+Itoa(i), func() bool { return false }); ok || wait != 0 {
+		if ok, wait := th.Try(wk, "x", "user"+wiki.Itoa(i), func() bool { return false }); ok || wait != 0 {
 			t.Fatalf("try %d: %v %v", i, ok, wait)
 		}
 	}
@@ -143,10 +137,10 @@ func TestNamesSprayedCountTogether(t *testing.T) {
 // whenever it may: for one account, and over ever new names (or signing in
 // as itself between guesses, which the account's count ignores).
 func TestGuessesInADay(t *testing.T) {
-	wk := NewWiki()
+	wk := wiki.NewWiki()
 	count := func(next func(i int) string) int {
-		at := clock(t, wk, time.Unix(1_000_000, 0))
-		th := NewThrottle()
+		at := wikitest.Clock(t, wk, time.Unix(1_000_000, 0))
+		th := wiki.NewThrottle()
 		end, n := at.Add(24*time.Hour), 0
 		for at.Before(end) {
 			account := next(n)
@@ -160,7 +154,7 @@ func TestGuessesInADay(t *testing.T) {
 		return n
 	}
 	one := count(func(int) string { return "alice" })
-	many := count(func(i int) string { return "user" + Itoa(i) })
+	many := count(func(i int) string { return "user" + wiki.Itoa(i) })
 	t.Logf("guesses in a day: %d for one account, %d over many", one, many)
 	if one != 33 || many != 49 {
 		t.Fatalf("one account %d (want 33), many names %d (want 49): update docs/spec/security.md, Throttling", one, many)
@@ -171,47 +165,47 @@ func TestHostName(t *testing.T) {
 	for in, want := range map[string]string{
 		"Wiki.Example.org:443": "wiki.example.org", "[::1]:5000": "[::1]", "leaf.home.arpa": "leaf.home.arpa",
 	} {
-		if got := HostName(in); got != want {
+		if got := wiki.HostName(in); got != want {
 			t.Errorf("%s: %s", in, got)
 		}
 	}
 }
 
 func TestSecretKeyIsMadeOnceAndKept(t *testing.T) {
-	wiki := t.TempDir()
-	key := SecretKey(wiki)
-	path := filepath.Join(wiki, ".zone", "secret_key")
+	dir := t.TempDir()
+	key := wiki.SecretKey(dir)
+	path := filepath.Join(dir, ".zone", "secret_key")
 	b, _ := os.ReadFile(path)
 	st, _ := os.Stat(path)
 	if len(key) != 64 || string(b) != string(key) || st.Mode().Perm() != 0o600 {
 		t.Fatalf("key %q, file %q, mode %v", key, b, st.Mode())
 	}
-	if string(SecretKey(wiki)) != string(key) {
+	if string(wiki.SecretKey(dir)) != string(key) {
 		t.Fatal("a restart doesn't keep it")
 	}
 }
 
 func TestSecretKeyWithoutAWritableWiki(t *testing.T) {
-	wiki := t.TempDir()
-	_ = os.WriteFile(filepath.Join(wiki, ".zone"), []byte("not a folder"), 0o666)
-	first, second := SecretKey(wiki), SecretKey(wiki)
+	dir := t.TempDir()
+	_ = os.WriteFile(filepath.Join(dir, ".zone"), []byte("not a folder"), 0o666)
+	first, second := wiki.SecretKey(dir), wiki.SecretKey(dir)
 	if len(first) != 64 || len(second) != 64 || string(first) == string(second) {
 		t.Fatal("works, not kept")
 	}
 }
 
 func TestLoadConfig(t *testing.T) {
-	wk := NewWiki()
-	wiki := t.TempDir()
+	wk := wiki.NewWiki()
+	dir := t.TempDir()
 	env := func(kv ...string) func(string) string {
-		m := map[string]string{"ZONE_DATA": wiki}
+		m := map[string]string{"ZONE_DATA": dir}
 		for i := 0; i < len(kv); i += 2 {
 			m[kv[i]] = kv[i+1]
 		}
 		return func(k string) string { return m[k] }
 	}
 	file := func(text string) {
-		if err := settingsfile.Write(filepath.Join(wiki, ".zone", "config"), text); err != nil {
+		if err := settingsfile.Write(filepath.Join(dir, ".zone", "config"), text); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -227,7 +221,7 @@ func TestLoadConfig(t *testing.T) {
 	if !s.NoshareTags["people"] || !s.NoshareTags["private"] || len(s.NoshareFolder) != 1 || s.NoshareFolder[0] != "personal/" {
 		t.Fatalf("noshare %v %v", s.NoshareTags, s.NoshareFolder)
 	}
-	if IsDir(filepath.Join(wiki, "_assets")) {
+	if wiki.IsDir(filepath.Join(dir, "_assets")) {
 		t.Fatal("loading the settings made _assets/: the start makes it, once the folder is checked")
 	}
 	file("")
@@ -242,7 +236,7 @@ func TestLoadConfig(t *testing.T) {
 		}
 	}
 	file("")
-	if _, _, err := wk.LoadConfig(env("ZONE_DATA", filepath.Join(wiki, "missing"))); err == nil || IsDir(filepath.Join(wiki, "missing")) {
+	if _, _, err := wk.LoadConfig(env("ZONE_DATA", filepath.Join(dir, "missing"))); err == nil || wiki.IsDir(filepath.Join(dir, "missing")) {
 		t.Errorf("a missing ZONE_DATA: %v", err)
 	}
 	file("locale =  de-AT \ndate-format = ISO\nsemantic-min-score = 0.42\n")
@@ -259,23 +253,23 @@ func TestLoadConfig(t *testing.T) {
 }
 
 func TestVersionIsSemver(t *testing.T) {
-	if !regexp.MustCompile(`^\d+\.\d+\.\d+(-dev)?$`).MatchString(Version) {
-		t.Errorf("version %q", Version)
+	if !regexp.MustCompile(`^\d+\.\d+\.\d+(-dev)?$`).MatchString(wiki.Version) {
+		t.Errorf("version %q", wiki.Version)
 	}
 }
 
 func TestUploadNames(t *testing.T) {
 	for in, want := range map[string]string{"a/b.png": "b.png", "..": "..", "x/": "x", ".": "", "": ""} {
-		if got := BaseName(in); got != want {
+		if got := wiki.BaseName(in); got != want {
 			t.Errorf("BaseName(%q) = %q", in, got)
 		}
 	}
 	for in, want := range map[string]string{"a.PNG": ".PNG", ".bashrc": "", "a.": ".", "a.tar.gz": ".gz", "a": ""} {
-		if got := Suffix(in); got != want {
+		if got := wiki.Suffix(in); got != want {
 			t.Errorf("Suffix(%q) = %q", in, got)
 		}
 	}
-	if UploadExt("image/jpeg") != ".jpg" || UploadExt("image/png") != ".png" || UploadExt("x/unknown") != ".bin" {
+	if wiki.UploadExt("image/jpeg") != ".jpg" || wiki.UploadExt("image/png") != ".png" || wiki.UploadExt("x/unknown") != ".bin" {
 		t.Error("UploadExt")
 	}
 }

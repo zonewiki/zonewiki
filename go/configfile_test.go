@@ -15,47 +15,13 @@ import (
 	"zonewiki/internal/wiki/wikitest"
 )
 
-// configWiki: a test wiki with this settings file, Zonewiki started on it.
-func configWiki(t *testing.T, text string) (*wiki.Wiki, string) {
-	t.Helper()
-	wk := wikitest.New(t, nil)
-	path := wk.ConfigPath()
-	if text != "" {
-		if err := settingsfile.Write(path, text); err != nil {
-			t.Fatal(err)
-		}
-	}
-	f, err := wiki.ReadConfigFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	s, err := wiki.LoadSettings(f)
-	if err != nil {
-		t.Fatal(err)
-	}
-	oldEvery := wiki.ReloadEvery
-	wiki.ReloadEvery = 0
-	t.Cleanup(func() { wiki.ReloadEvery = oldEvery })
-	wk.StartSettings(s)
-	return wk, path
-}
-
-// rewrite gives the file new text, and a new mtime and size (the reload
-// looks at both).
-func rewrite(t *testing.T, path, text string) {
-	t.Helper()
-	if err := settingsfile.Write(path, text); err != nil {
-		t.Fatal(err)
-	}
-}
-
 // A change takes effect between requests, so each sees one set of users
 // from its session check to its answer: while one runs, the reload returns
 // at once (nothing waits for it) and the change comes when the request
 // ends, before the next one begins; a newer change replaces the one waiting; a request that doesn't
 // end holds it up at most DrainWait. The checks count every request.
 func TestReloadBetweenRequests(t *testing.T) {
-	wk, path := configWiki(t, "locale = de\n")
+	wk, path := wikitest.ConfigWiki(t, "locale = de\n")
 	locale := func(want string) bool {
 		t.Helper()
 		for deadline := time.Now().Add(2 * time.Second); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
@@ -66,7 +32,7 @@ func TestReloadBetweenRequests(t *testing.T) {
 		return false
 	}
 	wk.BeginRequest()
-	rewrite(t, path, "locale = fr-CH\n")
+	wikitest.Rewrite(t, path, "locale = fr-CH\n")
 	done := make(chan bool)
 	go func() { wk.ReloadSettings(); close(done) }()
 	select {
@@ -78,7 +44,7 @@ func TestReloadBetweenRequests(t *testing.T) {
 	if wk.Settings().Locale != "de" {
 		t.Error("changed while a request ran")
 	}
-	rewrite(t, path, "locale = pt-BR\n")
+	wikitest.Rewrite(t, path, "locale = pt-BR\n")
 	wk.ReloadSettings()
 	wk.EndRequest()
 	// At once, before the next request begins: else that one would hold
@@ -93,7 +59,7 @@ func TestReloadBetweenRequests(t *testing.T) {
 	wiki.DrainWait = 50 * time.Millisecond
 	t.Cleanup(func() { wiki.DrainWait = oldWait })
 	wk.BeginRequest()
-	rewrite(t, path, "locale = it\n")
+	wikitest.Rewrite(t, path, "locale = it\n")
 	wk.ReloadSettings()
 	if !locale("it") {
 		t.Error("a request that doesn't end held the reload up for good")
@@ -466,15 +432,6 @@ func TestUserRoles(t *testing.T) {
 	}
 }
 
-func mustParse(t *testing.T, text string) *settingsfile.File {
-	t.Helper()
-	f, err := wiki.ParseConfig(text)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return f
-}
-
 // zonewiki group includes NAME +dev -design, zonewiki group list.
 func TestGroupCommand(t *testing.T) {
 	wk := wiki.NewWiki()
@@ -742,7 +699,7 @@ func TestConfigCommands(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.Set("", "locale", "fr")
-	rewrite(t, filepath.Join(wiki2, ".zone", "config"), "locale = it\n")
+	wikitest.Rewrite(t, filepath.Join(wiki2, ".zone", "config"), "locale = it\n")
 	if err := wk.SaveConfig(f); err == nil || !strings.Contains(err.Error(), "changed while this command ran") {
 		t.Errorf("changed meanwhile: %v", err)
 	}
@@ -757,14 +714,14 @@ func TestConfigCommands(t *testing.T) {
 
 // zonewiki health fails while the settings file's last change wasn't taken.
 func TestHealthSettingsError(t *testing.T) {
-	wk, path := configWiki(t, "locale = de\n")
+	wk, path := wikitest.ConfigWiki(t, "locale = de\n")
 	wk.Cfg.AllowRemote = true // the test server's Host
 	srv := httptest.NewServer(web(wk).newHandler())
 	defer srv.Close()
 	if code := health(healthClient(nil), srv.URL+"/api/health"); code != 0 {
 		t.Fatal("healthy")
 	}
-	rewrite(t, path, "locale = de_AT\n")
+	wikitest.Rewrite(t, path, "locale = de_AT\n")
 	if code := health(healthClient(nil), srv.URL+"/api/health"); code != 1 || !strings.Contains(wk.SettingsError(), "line 1") {
 		t.Errorf("broken: %d", code)
 	}

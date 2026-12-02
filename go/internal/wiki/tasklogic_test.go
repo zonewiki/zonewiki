@@ -1,4 +1,4 @@
-package wiki
+package wiki_test
 
 import (
 	"encoding/json"
@@ -12,14 +12,16 @@ import (
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/wiki"
+	"zonewiki/internal/wiki/wikitest"
 )
 
 // A task's last activity: its completion, history, comments, creation.
 func TestLastActivity(t *testing.T) {
 	// As a file has them: a junk history entry is no event.
-	task := func(s string) *Task { o, _ := jsonobj.Parse([]byte(s)); return taskmodel.FromJSON(o) }
+	task := func(s string) *wiki.Task { o, _ := jsonobj.Parse([]byte(s)); return taskmodel.FromJSON(o) }
 	for _, c := range []struct {
-		t    *Task
+		t    *wiki.Task
 		want string
 	}{
 		{task(`{"created_at": "2026-01-02T10:00:00"}`), "2026-01-02"},
@@ -29,7 +31,7 @@ func TestLastActivity(t *testing.T) {
 		{task(`{"created_at": "2026-01-02T10:00:00", "comments": [{"at": "2026-04-01T09:00", "text": "x"}]}`), "2026-04-01"},
 		{task(`{}`), ""},
 	} {
-		if got := LastActivity(c.t); got != c.want {
+		if got := wiki.LastActivity(c.t); got != c.want {
 			t.Errorf("LastActivity(%+v) = %q, want %q", c.t, got, c.want)
 		}
 	}
@@ -43,59 +45,13 @@ func TestParseTasksParams(t *testing.T) {
 		"list=groceries":     {"list": "groceries"},
 		"Tag=work VIEW=plan": {"tag": "work", "view": "plan"},
 	} {
-		if got := ParseTasksParams(raw).M; !reflect.DeepEqual(got, want) {
+		if got := wiki.ParseTasksParams(raw).M; !reflect.DeepEqual(got, want) {
 			t.Errorf("ParseTasksParams(%q) = %v, want %v", raw, got, want)
 		}
 	}
 }
 
-// ownList: user's private list "own", made when it isn't there.
-func ownList(t *testing.T, wk *Wiki, user string) string {
-	t.Helper()
-	if _, ok := wk.TaskLists(AsUser(user))["own"]; !ok {
-		if _, err := wk.CreateListOp(AsUser(user), "own", true, false, "", ""); err != nil {
-			t.Fatal(err)
-		}
-	}
-	return "own"
-}
-
-// teamList: the shared list "team", made when it isn't there.
-func teamList(t *testing.T, wk *Wiki, user string) string {
-	t.Helper()
-	if _, ok := ResolveList("team", wk.TaskLists(AsUser(user))); !ok {
-		if _, err := wk.CreateListOp(AsUser(user), "team", false, false, "", ""); err != nil {
-			t.Fatal(err)
-		}
-	}
-	return "team"
-}
-
-// newTestTask creates a task as user through the API's path; private asks
-// for it to be theirs alone: in their private list "own". With users a
-// shared task is always in a list: one that isn't private and names none
-// (more: "list") is in the shared list "team"; pass "list", "" for the
-// user's Inbox. Without users it is in no list.
-func newTestTask(t *testing.T, wk *Wiki, user, title string, private bool, more ...string) *Task {
-	t.Helper()
-	data := JSONObj{}
-	data.Set("title", title)
-	if private {
-		data.Set("list", ownList(t, wk, user))
-	} else if wk.InboxOwner(AsUser(user)) != "" && !slices.Contains(more, "list") {
-		data.Set("list", teamList(t, wk, user))
-	}
-	for i := 0; i+1 < len(more); i += 2 {
-		data.Set(more[i], more[i+1])
-	}
-	task, err := wk.CreateTask(AsUser(user), data, "Create task")
-	if err != nil {
-		t.Fatal(err)
-	}
-	return task
-}
-
-func titles(tasks []*Task) []string {
+func titles(tasks []*wiki.Task) []string {
 	out := []string{}
 	for _, t := range tasks {
 		out = append(out, t.Title)
@@ -104,36 +60,27 @@ func titles(tasks []*Task) []string {
 	return out
 }
 
-func fileText(t *testing.T, path string) string {
-	t.Helper()
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return ""
-	}
-	return string(b)
-}
-
 // With users, a private task lives in its user's own files, which only
 // they read; the files never say "private" (whose files they are does),
 // the API does.
 func TestPrivateTasksInTheirUsersFiles(t *testing.T) {
-	wk := testWiki(t, nil)
-	withUsers(t, wk, "alice", "bob")
-	newTestTask(t, wk, "alice", "Shared one", false)
-	mine := newTestTask(t, wk, "alice", "Alice's own", true)
+	wk := wikitest.New(t, nil)
+	wikitest.WithUsers(t, wk, "alice", "bob")
+	wikitest.NewTask(t, wk, "alice", "Shared one", false)
+	mine := wikitest.NewTask(t, wk, "alice", "Alice's own", true)
 	if mine.Owner != "alice" {
 		t.Fatalf("owner %q", mine.Owner)
 	}
-	if got := titles(wk.TaskFiles.Open(AsUser("alice"))); !reflect.DeepEqual(got, []string{"Alice's own", "Shared one"}) {
+	if got := titles(wk.TaskFiles.Open(wiki.AsUser("alice"))); !reflect.DeepEqual(got, []string{"Alice's own", "Shared one"}) {
 		t.Errorf("alice sees %v", got)
 	}
-	if got := titles(wk.TaskFiles.Open(AsUser("bob"))); !reflect.DeepEqual(got, []string{"Shared one"}) {
+	if got := titles(wk.TaskFiles.Open(wiki.AsUser("bob"))); !reflect.DeepEqual(got, []string{"Shared one"}) {
 		t.Errorf("bob sees %v", got)
 	}
-	if got := titles(wk.TaskFiles.Open(Asker{})); !reflect.DeepEqual(got, []string{"Shared one"}) {
+	if got := titles(wk.TaskFiles.Open(wiki.Asker{})); !reflect.DeepEqual(got, []string{"Shared one"}) {
 		t.Errorf("Zonewiki sees %v", got)
 	}
-	shared, own := fileText(t, wk.TaskFiles.PathIn("", teamList(t, wk, "alice"), "tasks.json")), fileText(t, wk.TaskFiles.PathIn("alice", ownList(t, wk, "alice"), "tasks.json"))
+	shared, own := wikitest.FileText(t, wk.TaskFiles.PathIn("", wikitest.TeamList(t, wk, "alice"), "tasks.json")), wikitest.FileText(t, wk.TaskFiles.PathIn("alice", wikitest.OwnList(t, wk, "alice"), "tasks.json"))
 	if strings.Contains(shared, "Alice's own") || !strings.Contains(own, "Alice's own") ||
 		strings.Contains(own, "Shared one") || strings.Contains(own+shared, `"private"`) {
 		t.Errorf("files:\n%s\n%s", shared, own)
@@ -141,29 +88,29 @@ func TestPrivateTasksInTheirUsersFiles(t *testing.T) {
 	if _, err := os.Stat(wk.TaskFiles.OpenPath("bob")); err == nil {
 		t.Error("bob got files of his own for no task")
 	}
-	b, _ := json.Marshal(APITask{mine, wk})
+	b, _ := json.Marshal(wiki.APITask{Task: mine, Wk: wk})
 	if !strings.Contains(string(b), `"private":true`) {
 		t.Errorf("API JSON %s", b)
 	}
 	// Another user's private task is no task at all.
 	for _, err := range []error{
-		func() error { _, err := wk.UpdateTask(AsUser("bob"), mine.ID, JSONObj{}, ""); return err }(),
-		func() error { _, err := wk.AddComment(AsUser("bob"), mine.ID, "hi", "c"); return err }(),
+		func() error { _, err := wk.UpdateTask(wiki.AsUser("bob"), mine.ID, wiki.JSONObj{}, ""); return err }(),
+		func() error { _, err := wk.AddComment(wiki.AsUser("bob"), mine.ID, "hi", "c"); return err }(),
 	} {
-		if err != ErrNotFound {
+		if err != wiki.ErrNotFound {
 			t.Errorf("bob's write: %v", err)
 		}
 	}
-	if err := wk.DeleteTask(AsUser("bob"), mine.ID, "d"); err != nil || len(wk.TaskFiles.Open(AsUser("alice"))) != 2 {
+	if err := wk.DeleteTask(wiki.AsUser("bob"), mine.ID, "d"); err != nil || len(wk.TaskFiles.Open(wiki.AsUser("alice"))) != 2 {
 		t.Errorf("bob's delete took alice's task: %v", err)
 	}
-	if len(wk.FindTasks(AsUser("bob"), strings.ToLower(mine.ID[:8]))) != 0 || len(wk.FindTasks(AsUser("alice"), mine.ID)) != 1 {
+	if len(wk.FindTasks(wiki.AsUser("bob"), strings.ToLower(mine.ID[:8]))) != 0 || len(wk.FindTasks(wiki.AsUser("alice"), mine.ID)) != 1 {
 		t.Error("FindTasks")
 	}
-	if refs := wk.ResolveTaskRefs(AsUser("bob"), []string{mine.ID[:8]}); refs[mine.ID[:8]] != nil {
+	if refs := wk.ResolveTaskRefs(wiki.AsUser("bob"), []string{mine.ID[:8]}); refs[mine.ID[:8]] != nil {
 		t.Error("bob resolves alice's [[task:…]]")
 	}
-	if refs := wk.ResolveTaskRefs(AsUser("alice"), []string{mine.ID[:8]}); refs[mine.ID[:8]] == nil {
+	if refs := wk.ResolveTaskRefs(wiki.AsUser("alice"), []string{mine.ID[:8]}); refs[mine.ID[:8]] == nil {
 		t.Error("alice doesn't resolve her own [[task:…]]")
 	}
 }
@@ -173,49 +120,49 @@ func TestPrivateTasksInTheirUsersFiles(t *testing.T) {
 // its private list leaves it in its user's Inbox, private still; into a
 // shared list it moves to the shared files, when the write says share.
 func TestPrivateTaskMovesAndCompletes(t *testing.T) {
-	wk := testWiki(t, nil)
-	withUsers(t, wk, "alice", "bob")
-	task := newTestTask(t, wk, "alice", "Water plants", true, "due_date", IsoDay(wk.Today()), "rec_type", "weekly")
-	if titles(wk.TaskFiles.Open(AsUser("bob"))); len(wk.TaskFiles.Open(AsUser("bob"))) != 0 || len(wk.TaskFiles.Open(AsUser("alice"))) != 1 {
-		t.Fatalf("after private: bob %v, alice %v", titles(wk.TaskFiles.Open(AsUser("bob"))), titles(wk.TaskFiles.Open(AsUser("alice"))))
+	wk := wikitest.New(t, nil)
+	wikitest.WithUsers(t, wk, "alice", "bob")
+	task := wikitest.NewTask(t, wk, "alice", "Water plants", true, "due_date", wiki.IsoDay(wk.Today()), "rec_type", "weekly")
+	if titles(wk.TaskFiles.Open(wiki.AsUser("bob"))); len(wk.TaskFiles.Open(wiki.AsUser("bob"))) != 0 || len(wk.TaskFiles.Open(wiki.AsUser("alice"))) != 1 {
+		t.Fatalf("after private: bob %v, alice %v", titles(wk.TaskFiles.Open(wiki.AsUser("bob"))), titles(wk.TaskFiles.Open(wiki.AsUser("alice"))))
 	}
-	if strings.Contains(fileText(t, wk.TaskFiles.OpenPath("")), "Water") {
+	if strings.Contains(wikitest.FileText(t, wk.TaskFiles.OpenPath("")), "Water") {
 		t.Error("still in the shared file")
 	}
-	done := JSONObj{}
+	done := wiki.JSONObj{}
 	done.Set("completed", true)
-	if _, err := wk.UpdateTask(AsUser("alice"), task.ID, done, ""); err != nil {
+	if _, err := wk.UpdateTask(wiki.AsUser("alice"), task.ID, done, ""); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(fileText(t, wk.TaskFiles.PathIn("alice", ownList(t, wk, "alice"), "closed.json")), task.ID) || strings.Contains(fileText(t, wk.TaskFiles.ClosedPath("")), "Water") {
+	if !strings.Contains(wikitest.FileText(t, wk.TaskFiles.PathIn("alice", wikitest.OwnList(t, wk, "alice"), "closed.json")), task.ID) || strings.Contains(wikitest.FileText(t, wk.TaskFiles.ClosedPath("")), "Water") {
 		t.Error("completed into the wrong file")
 	}
-	open := wk.TaskFiles.Open(AsUser("alice"))
-	if len(open) != 1 || open[0].SpawnedFrom != task.ID || open[0].Owner != "alice" || open[0].List != "own" || len(wk.TaskFiles.Open(AsUser("bob"))) != 0 {
+	open := wk.TaskFiles.Open(wiki.AsUser("alice"))
+	if len(open) != 1 || open[0].SpawnedFrom != task.ID || open[0].Owner != "alice" || open[0].List != "own" || len(wk.TaskFiles.Open(wiki.AsUser("bob"))) != 0 {
 		t.Errorf("next occurrence %+v", open)
 	}
-	if got := wk.TaskFiles.ClosedInYear(AsUser("bob"), wk.TaskFiles.CurrentYear()); len(got) != 0 {
+	if got := wk.TaskFiles.ClosedInYear(wiki.AsUser("bob"), wk.TaskFiles.CurrentYear()); len(got) != 0 {
 		t.Errorf("bob's Completed %v", titles(got))
 	}
-	inbox := JSONObj{}
+	inbox := wiki.JSONObj{}
 	inbox.Set("list", "")
-	if got, err := wk.UpdateTask(AsUser("alice"), open[0].ID, inbox, ""); err != nil || got.List != "" || got.Owner != "alice" {
+	if got, err := wk.UpdateTask(wiki.AsUser("alice"), open[0].ID, inbox, ""); err != nil || got.List != "" || got.Owner != "alice" {
 		t.Fatalf("into her Inbox: %+v, %v", got, err)
 	}
-	if len(wk.TaskFiles.Open(AsUser("bob"))) != 0 || !strings.Contains(fileText(t, wk.TaskFiles.OpenPath("alice")), "Water") || strings.Contains(fileText(t, wk.TaskFiles.OpenPath("")), "Water") {
+	if len(wk.TaskFiles.Open(wiki.AsUser("bob"))) != 0 || !strings.Contains(wikitest.FileText(t, wk.TaskFiles.OpenPath("alice")), "Water") || strings.Contains(wikitest.FileText(t, wk.TaskFiles.OpenPath("")), "Water") {
 		t.Error("a task in her Inbox left her files")
 	}
-	shared := JSONObj{}
-	shared.Set("list", teamList(t, wk, "alice"))
-	if _, err := wk.UpdateTask(AsUser("alice"), open[0].ID, shared, ""); err == nil {
+	shared := wiki.JSONObj{}
+	shared.Set("list", wikitest.TeamList(t, wk, "alice"))
+	if _, err := wk.UpdateTask(wiki.AsUser("alice"), open[0].ID, shared, ""); err == nil {
 		t.Fatal("shared without saying so")
 	}
 	shared.Set("share", true)
-	if _, err := wk.UpdateTask(AsUser("alice"), open[0].ID, shared, ""); err != nil {
+	if _, err := wk.UpdateTask(wiki.AsUser("alice"), open[0].ID, shared, ""); err != nil {
 		t.Fatal(err)
 	}
-	if len(wk.TaskFiles.Open(AsUser("bob"))) != 1 || fileText(t, wk.TaskFiles.OpenPath("alice")) != "[]\n" {
-		t.Errorf("back to shared: bob %v, alice's file %q", titles(wk.TaskFiles.Open(AsUser("bob"))), fileText(t, wk.TaskFiles.OpenPath("alice")))
+	if len(wk.TaskFiles.Open(wiki.AsUser("bob"))) != 1 || wikitest.FileText(t, wk.TaskFiles.OpenPath("alice")) != "[]\n" {
+		t.Errorf("back to shared: bob %v, alice's file %q", titles(wk.TaskFiles.Open(wiki.AsUser("bob"))), wikitest.FileText(t, wk.TaskFiles.OpenPath("alice")))
 	}
 }
 
@@ -224,22 +171,22 @@ func TestPrivateTaskMovesAndCompletes(t *testing.T) {
 func TestReadsSeeAMovingTask(t *testing.T) {
 	const n = 100
 	// The store's methods, not bound to a store: each run's is its wiki's.
-	for name, read := range map[string]func(*taskfiles.Store, Asker) []*Task{"Open": (*taskfiles.Store).Open, "All": (*taskfiles.Store).All} {
-		wk := testWiki(t, nil)
-		withUsers(t, wk, "alice")
+	for name, read := range map[string]func(*taskfiles.Store, wiki.Asker) []*wiki.Task{"Open": (*taskfiles.Store).Open, "All": (*taskfiles.Store).All} {
+		wk := wikitest.New(t, nil)
+		wikitest.WithUsers(t, wk, "alice")
 		var ids []string
 		for i := range n {
-			ids = append(ids, newTestTask(t, wk, "alice", "Scarf "+strconv.Itoa(i), true).ID)
+			ids = append(ids, wikitest.NewTask(t, wk, "alice", "Scarf "+strconv.Itoa(i), true).ID)
 		}
-		teamList(t, wk, "alice")
+		wikitest.TeamList(t, wk, "alice")
 		stop := make(chan struct{})
 		go func() {
 			defer close(stop)
 			for _, id := range ids {
-				data := JSONObj{}
+				data := wiki.JSONObj{}
 				data.Set("list", "team")
 				data.Set("share", true)
-				if _, err := wk.UpdateTask(AsUser("alice"), id, data, ""); err != nil {
+				if _, err := wk.UpdateTask(wiki.AsUser("alice"), id, data, ""); err != nil {
 					t.Error(err)
 					return
 				}
@@ -252,7 +199,7 @@ func TestReadsSeeAMovingTask(t *testing.T) {
 				break reading
 			default:
 			}
-			if got := read(wk.TaskFiles, AsUser("alice")); len(got) != n {
+			if got := read(wk.TaskFiles, wiki.AsUser("alice")); len(got) != n {
 				<-stop
 				t.Fatalf("%s: %d tasks while they move", name, len(got))
 			}
@@ -263,18 +210,18 @@ func TestReadsSeeAMovingTask(t *testing.T) {
 // Without users nothing is private: no private list is made, and the API's
 // JSON is as before (no "private"). private is no field of a write.
 func TestNoPrivateTasksWithoutUsers(t *testing.T) {
-	wk := testWiki(t, nil)
-	if _, err := wk.CreateListOp(Asker{}, "mine", true, false, "", ""); err == nil {
+	wk := wikitest.New(t, nil)
+	if _, err := wk.CreateListOp(wiki.Asker{}, "mine", true, false, "", ""); err == nil {
 		t.Error("a private list without users")
 	}
-	data := JSONObj{}
+	data := wiki.JSONObj{}
 	data.Set("title", "x")
 	data.Set("private", true)
-	if _, err := wk.CreateTask(Asker{}, data, "c"); err == nil {
+	if _, err := wk.CreateTask(wiki.Asker{}, data, "c"); err == nil {
 		t.Error("private taken as a field of a write")
 	}
-	task := newTestTask(t, wk, "", "y", false)
-	if b, _ := json.Marshal(APITask{task, wk}); strings.Contains(string(b), "private") {
+	task := wikitest.NewTask(t, wk, "", "y", false)
+	if b, _ := json.Marshal(wiki.APITask{Task: task, Wk: wk}); strings.Contains(string(b), "private") {
 		t.Errorf("JSON %s", b)
 	}
 }
@@ -282,30 +229,30 @@ func TestNoPrivateTasksWithoutUsers(t *testing.T) {
 // What Zonewiki does over all task lists reaches every user's files: a rename's
 // links, the archive of closed tasks, the search index.
 func TestEveryUsersFiles(t *testing.T) {
-	wk := testWiki(t, map[string]string{"old": "# Old\n"})
-	withUsers(t, wk, "alice", "bob")
-	mine := newTestTask(t, wk, "alice", "See [[old]]", true)
-	changed, err := wk.RenamePageRefs(func(_ Owner, s string) string { return strings.ReplaceAll(s, "[[old]]", "[[new]]") })
-	if err != nil || len(changed) != 1 || !strings.Contains(fileText(t, wk.TaskFiles.PathIn("alice", ownList(t, wk, "alice"), "tasks.json")), "[[new]]") {
+	wk := wikitest.New(t, map[string]string{"old": "# Old\n"})
+	wikitest.WithUsers(t, wk, "alice", "bob")
+	mine := wikitest.NewTask(t, wk, "alice", "See [[old]]", true)
+	changed, err := wk.RenamePageRefs(func(_ wiki.Owner, s string) string { return strings.ReplaceAll(s, "[[old]]", "[[new]]") })
+	if err != nil || len(changed) != 1 || !strings.Contains(wikitest.FileText(t, wk.TaskFiles.PathIn("alice", wikitest.OwnList(t, wk, "alice"), "tasks.json")), "[[new]]") {
 		t.Errorf("rename: %v %v", changed, err)
 	}
-	last := JSONObj{}
+	last := wiki.JSONObj{}
 	last.Set("completed", true)
-	if _, err := wk.UpdateTask(AsUser("alice"), mine.ID, last, ""); err != nil {
+	if _, err := wk.UpdateTask(wiki.AsUser("alice"), mine.ID, last, ""); err != nil {
 		t.Fatal(err)
 	}
 	// Closed years ago: the start of Zonewiki files it into her archive, that month's.
-	own := func(file string) string { return wk.TaskFiles.PathIn("alice", ownList(t, wk, "alice"), file) }
+	own := func(file string) string { return wk.TaskFiles.PathIn("alice", wikitest.OwnList(t, wk, "alice"), file) }
 	done := taskfiles.ReadLenient(own("closed.json"))
 	done[0].ClosedAt = "2001-05-01T10:00:00"
 	if err := taskfiles.Write(own("closed.json"), done); err != nil {
 		t.Fatal(err)
 	}
 	wk.TaskFiles.ArchiveOldClosed()
-	if !strings.Contains(fileText(t, own("closed-2001-05.json")), mine.ID) || Exists(own("closed.json")) {
+	if !strings.Contains(wikitest.FileText(t, own("closed-2001-05.json")), mine.ID) || wiki.Exists(own("closed.json")) {
 		t.Error("not archived in alice's files")
 	}
-	if Exists(wk.TaskFiles.ArchivePath("", "2001-05")) || Exists(wk.TaskFiles.ArchivePath("bob", "2001-05")) {
+	if wiki.Exists(wk.TaskFiles.ArchivePath("", "2001-05")) || wiki.Exists(wk.TaskFiles.ArchivePath("bob", "2001-05")) {
 		t.Error("archived in someone else's files")
 	}
 	found := false
@@ -323,48 +270,48 @@ func TestEveryUsersFiles(t *testing.T) {
 // A shared task stays shared, whoever asks: it never goes into a private
 // list; a private one can be shared, and then stays so.
 func TestASharedTaskStaysShared(t *testing.T) {
-	wk := testWiki(t, map[string]string{})
-	withUsers(t, wk, "alice", "bob")
-	task := newTestTask(t, wk, "bob", "Errand", false)
-	private := JSONObj{}
-	private.Set("list", ownList(t, wk, "alice"))
-	if _, err := wk.UpdateTask(AsUser("alice"), task.ID, private, ""); err == nil {
+	wk := wikitest.New(t, map[string]string{})
+	wikitest.WithUsers(t, wk, "alice", "bob")
+	task := wikitest.NewTask(t, wk, "bob", "Errand", false)
+	private := wiki.JSONObj{}
+	private.Set("list", wikitest.OwnList(t, wk, "alice"))
+	if _, err := wk.UpdateTask(wiki.AsUser("alice"), task.ID, private, ""); err == nil {
 		t.Fatal("alice made bob's shared task private")
 	}
-	if got := titles(wk.TaskFiles.Open(AsUser("bob"))); !reflect.DeepEqual(got, []string{"Errand"}) || len(wk.TaskFiles.Open(AsUser("alice"))) != 1 {
+	if got := titles(wk.TaskFiles.Open(wiki.AsUser("bob"))); !reflect.DeepEqual(got, []string{"Errand"}) || len(wk.TaskFiles.Open(wiki.AsUser("alice"))) != 1 {
 		t.Errorf("bob sees %v", got)
 	}
-	mine := newTestTask(t, wk, "alice", "Mine", true)
+	mine := wikitest.NewTask(t, wk, "alice", "Mine", true)
 	// Into no list is into her Inbox: that shares nothing, share or not.
-	inbox := JSONObj{}
+	inbox := wiki.JSONObj{}
 	inbox.Set("list", nil)
 	inbox.Set("share", true)
-	if got, err := wk.UpdateTask(AsUser("alice"), mine.ID, inbox, ""); err != nil || got.Owner != "alice" || len(wk.TaskFiles.Open(AsUser("bob"))) != 1 {
+	if got, err := wk.UpdateTask(wiki.AsUser("alice"), mine.ID, inbox, ""); err != nil || got.Owner != "alice" || len(wk.TaskFiles.Open(wiki.AsUser("bob"))) != 1 {
 		t.Fatalf("into her Inbox with share: %+v, %v", got, err)
 	}
-	shared := JSONObj{}
+	shared := wiki.JSONObj{}
 	shared.Set("list", "team")
 	shared.Set("share", true)
-	got, err := wk.UpdateTask(AsUser("alice"), mine.ID, shared, "")
+	got, err := wk.UpdateTask(wiki.AsUser("alice"), mine.ID, shared, "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	// Shared, and given to who shared it.
-	if len(wk.TaskFiles.Open(AsUser("bob"))) != 2 || got.History[len(got.History)-2].Event != "shared" || got.Assignee != "alice" {
-		t.Errorf("bob sees %v; history %+v", titles(wk.TaskFiles.Open(AsUser("bob"))), got.History)
+	if len(wk.TaskFiles.Open(wiki.AsUser("bob"))) != 2 || got.History[len(got.History)-2].Event != "shared" || got.Assignee != "alice" {
+		t.Errorf("bob sees %v; history %+v", titles(wk.TaskFiles.Open(wiki.AsUser("bob"))), got.History)
 	}
-	if _, err := wk.UpdateTask(AsUser("alice"), mine.ID, private, ""); err == nil {
+	if _, err := wk.UpdateTask(wiki.AsUser("alice"), mine.ID, private, ""); err == nil {
 		t.Error("shared, then private again")
 	}
 	// Nor into an Inbox, hers or (asked by him) bob's: a shared task is
 	// always in a list.
 	for _, who := range []string{"alice", "bob"} {
-		if _, err := wk.UpdateTask(AsUser(who), mine.ID, inbox, ""); err != ErrSharedListed {
+		if _, err := wk.UpdateTask(wiki.AsUser(who), mine.ID, inbox, ""); err != wiki.ErrSharedListed {
 			t.Errorf("%s put a shared task into an Inbox: %v", who, err)
 		}
 	}
-	if len(wk.TaskFiles.Open(AsUser("bob"))) != 2 || len(wk.TaskFiles.Open(Asker{})) != 2 {
-		t.Errorf("bob sees %v", titles(wk.TaskFiles.Open(AsUser("bob"))))
+	if len(wk.TaskFiles.Open(wiki.AsUser("bob"))) != 2 || len(wk.TaskFiles.Open(wiki.Asker{})) != 2 {
+		t.Errorf("bob sees %v", titles(wk.TaskFiles.Open(wiki.AsUser("bob"))))
 	}
 }
 
@@ -372,7 +319,7 @@ func TestASharedTaskStaysShared(t *testing.T) {
 // browser's rule runs through too (newsFor in tasks-core.js,
 // tests/test_tasks_core.py).
 func TestNewsCases(t *testing.T) {
-	wk := testWiki(t, nil)
+	wk := wikitest.New(t, nil)
 	raw, err := os.ReadFile("../../testdata/news_cases.json")
 	if err != nil {
 		t.Fatal(err)
@@ -385,8 +332,8 @@ func TestNewsCases(t *testing.T) {
 			Followers []string
 			ClosedAt  string `json:"closed_at"`
 			Private   bool
-			History   []HistoryEntry
-			Comments  []Comment
+			History   []wiki.HistoryEntry
+			Comments  []wiki.Comment
 		}
 		Want string
 		// Text: what NewsText says of all the task has (the cases that have it).
@@ -400,20 +347,20 @@ func TestNewsCases(t *testing.T) {
 	// anna asks.
 	texts := 0
 	for _, c := range cases {
-		task := &Task{Assignee: c.Task.Assignee, CreatedBy: c.Task.CreatedBy, Followers: c.Task.Followers, ClosedAt: c.Task.ClosedAt, History: c.Task.History, Comments: c.Task.Comments}
+		task := &wiki.Task{Assignee: c.Task.Assignee, CreatedBy: c.Task.CreatedBy, Followers: c.Task.Followers, ClosedAt: c.Task.ClosedAt, History: c.Task.History, Comments: c.Task.Comments}
 		if c.Task.Private {
 			task.Owner = "anna"
 		}
-		news := wk.NewsFor(task, AsUser("anna"))
+		news := wk.NewsFor(task, wiki.AsUser("anna"))
 		if !task.Private() {
-			news = NewsIn(task, task.History, AsUser("anna"), c.ListSince) // the looks are in the case's history
+			news = wiki.NewsIn(task, task.History, wiki.AsUser("anna"), c.ListSince) // the looks are in the case's history
 		}
 		if got := news.Kind; got != c.Want {
 			t.Errorf("%s: %q, want %q", c.Name, got, c.Want)
 		}
 		if c.Text != nil && !task.Private() {
 			texts++
-			if got := NewsText(NewsAllIn(task, task.History, AsUser("anna"), c.ListSince), "you", " · "); got != *c.Text {
+			if got := wiki.NewsText(wiki.NewsAllIn(task, task.History, wiki.AsUser("anna"), c.ListSince), "you", " · "); got != *c.Text {
 				t.Errorf("%s: says %q, want %q", c.Name, got, *c.Text)
 			}
 		}
@@ -428,7 +375,7 @@ func TestNewsCases(t *testing.T) {
 // asked (a skip only of an open task), and moving a task between the open
 // and the closed ones writes nothing until the update writes them.
 func TestATasksStatusIsWorkedOutBeforeTheWrite(t *testing.T) {
-	ask := func(text string) JSONObj {
+	ask := func(text string) wiki.JSONObj {
 		data, ok := jsonobj.Parse([]byte(text))
 		if !ok {
 			t.Fatalf("not JSON: %s", text)
@@ -450,41 +397,41 @@ func TestATasksStatusIsWorkedOutBeforeTheWrite(t *testing.T) {
 		{`{"wont_do": true, "completed": true}`, false, "Close task as won't do"},
 	} {
 		data := ask(c.data)
-		st, err := StatusAsked(data)
+		st, err := wiki.StatusAsked(data)
 		if err != nil {
 			t.Fatalf("%s: %v", c.data, err)
 		}
-		if got := StatusMessage(data, st, c.didSkip); got != c.want {
+		if got := wiki.StatusMessage(data, st, c.didSkip); got != c.want {
 			t.Errorf("%s (skipped %v): %q, want %q", c.data, c.didSkip, got, c.want)
 		}
 	}
-	if _, err := StatusAsked(ask(`{"completed": "maybe"}`)); err == nil {
+	if _, err := wiki.StatusAsked(ask(`{"completed": "maybe"}`)); err == nil {
 		t.Error("a status that is no yes or no was taken")
 	}
 
-	wk := testWiki(t, nil)
-	mow := newTestTask(t, wk, "", "Mow", false)
+	wk := wikitest.New(t, nil)
+	mow := wikitest.NewTask(t, wk, "", "Mow", false)
 	path := wk.TaskFiles.OpenPath("")
-	before := fileText(t, path)
+	before := wikitest.FileText(t, path)
 	wk.TaskFiles.Lock()
 	defer wk.TaskFiles.Unlock()
-	active, closed, task, err := wk.FindForWriteLocked(Asker{}, mow.ID)
+	active, closed, task, err := wk.FindForWriteLocked(wiki.Asker{}, mow.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	done := ask(`{"completed": true}`)
-	st, _ := StatusAsked(done)
-	active, closed = wk.MoveStatus(Asker{}, task, done, st, active, closed)
-	has := func(tasks []*Task) bool { return slices.Contains(tasks, task) }
+	st, _ := wiki.StatusAsked(done)
+	active, closed = wk.MoveStatus(wiki.Asker{}, task, done, st, active, closed)
+	has := func(tasks []*wiki.Task) bool { return slices.Contains(tasks, task) }
 	if task.IsOpen() || has(active) || !has(closed) {
 		t.Errorf("completed: open %v, in the open tasks %v, in the closed %v", task.IsOpen(), has(active), has(closed))
 	}
-	if fileText(t, path) != before {
+	if wikitest.FileText(t, path) != before {
 		t.Error("moving the task wrote it")
 	}
 	again := ask(`{"completed": false}`)
-	st, _ = StatusAsked(again)
-	active, closed = wk.MoveStatus(Asker{}, task, again, st, active, closed)
+	st, _ = wiki.StatusAsked(again)
+	active, closed = wk.MoveStatus(wiki.Asker{}, task, again, st, active, closed)
 	if !task.IsOpen() || !has(active) || has(closed) {
 		t.Errorf("reopened: open %v, in the open tasks %v, in the closed %v", task.IsOpen(), has(active), has(closed))
 	}

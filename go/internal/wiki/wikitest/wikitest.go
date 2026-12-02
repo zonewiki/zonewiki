@@ -1,12 +1,23 @@
 // Package wikitest gives the tests of the packages above the wiki (package
-// main's: the tools, the web, the commands) a wiki of their own, made as
-// the wiki package's own tests make theirs (wiki.NewWikiIn). A test file
-// can't be imported, so this is a package; the wiki's tests can't import
-// it (it imports the wiki), so they have their testWiki.
+// main's: the tools, the web, the commands) and the wiki's external tests
+// (package wiki_test) a wiki of their own, made as the wiki's internal tests
+// make theirs (wiki.NewWikiIn), and the helpers they share. A test file
+// can't be imported, so this is a package; the wiki's internal tests can't
+// import it (it imports the wiki), so they keep copies of the helpers they
+// call (internal/wiki/helpers_test.go), which a guard holds to these.
 package wikitest
 
 import (
+	"encoding/json"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
+	"time"
+	"zonewiki/internal/semantic"
+	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/wiki"
 )
 
@@ -22,4 +33,314 @@ func New(t testing.TB, pages map[string]string) *wiki.Wiki {
 	}
 	t.Cleanup(wk.Settle)
 	return wk
+}
+
+// WithUsers: the wiki's users are these names alone, without groups or
+// roles, as a settings file with a [user …] section each would give them.
+func WithUsers(t *testing.T, wk *wiki.Wiki, names ...string) {
+	t.Helper()
+	wk.Settings().Users = map[string]*wiki.User{}
+	for _, n := range names {
+		wk.Settings().Users[n] = &wiki.User{Name: n}
+	}
+}
+
+// WithGroups: users as "name" or "name:group,group", and the groups made of
+// groups (group → what it includes), as a settings file would give them.
+func WithGroups(t *testing.T, wk *wiki.Wiki, includes map[string][]string, users ...string) {
+	t.Helper()
+	s := wk.Settings()
+	s.Users, s.Includes = map[string]*wiki.User{}, includes
+	for _, u := range users {
+		name, groups, _ := strings.Cut(u, ":")
+		s.Users[name] = &wiki.User{Name: name}
+		if groups != "" {
+			s.Users[name].Groups = strings.Split(groups, ",")
+		}
+	}
+	s.JoinGroups()
+}
+
+// ConfigWiki: a test wiki with this settings file, Zonewiki started on it.
+func ConfigWiki(t *testing.T, text string) (*wiki.Wiki, string) {
+	t.Helper()
+	wk := New(t, nil)
+	path := wk.ConfigPath()
+	if text != "" {
+		if err := settingsfile.Write(path, text); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f, err := wiki.ReadConfigFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := wiki.LoadSettings(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldEvery := wiki.ReloadEvery
+	wiki.ReloadEvery = 0
+	t.Cleanup(func() { wiki.ReloadEvery = oldEvery })
+	wk.StartSettings(s)
+	return wk, path
+}
+
+// Rewrite gives the file new text, and a new mtime and size (the reload
+// looks at both).
+func Rewrite(t *testing.T, path, text string) {
+	t.Helper()
+	if err := settingsfile.Write(path, text); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// MustParse: the settings file of this text, parsed; the test fails if it
+// isn't one.
+func MustParse(t *testing.T, text string) *settingsfile.File {
+	t.Helper()
+	f, err := wiki.ParseConfig(text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+// EvalWiki: a wiki of two pages for zonewiki eval's tests, golf (in
+// German, with two sections) and git-remote.
+func EvalWiki(t *testing.T) *wiki.Wiki {
+	wk := New(t, map[string]string{
+		"golf":       "# Golf\n\n## Werkstatt\n\nTermin beim Mechaniker, Bremsen quietschen.\n\n## Reifen\n\nWinterreifen im Keller.\n",
+		"git-remote": "# Git remote\n\nSet ZONE_GIT_REMOTE, then push to copy every commit.\n",
+	})
+	return wk
+}
+
+// WritePage: a file at rel in the wiki's folder (a page "# P"), its folders
+// made, written past the wiki's operations.
+func WritePage(t *testing.T, wk *wiki.Wiki, rel string) {
+	t.Helper()
+	p := filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
+	if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte("# P\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// ImportOpWiki: a wiki with git and users: alice in the group dev, bob, and
+// vera a viewer; its home page committed.
+func ImportOpWiki(t *testing.T) *wiki.Wiki {
+	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	user := func(name, more string) string {
+		return "[user " + name + "]\npassword = " + wiki.HashPassword(name+"-pw") + "\n" + more
+	}
+	wk, _ := ConfigWiki(t, user("alice", "groups = dev\n")+user("bob", "")+user("vera", "role = viewer\n"))
+	if err := os.WriteFile(filepath.Join(wk.Cfg.Data, "index.md"), []byte("# Home\n\nWelcome.\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	wk.Cfg.GitEnabled = true
+	wk.GitSetup()
+	return wk
+}
+
+// HeadSHA: the commit the wiki's repository is at.
+func HeadSHA(t *testing.T, wk *wiki.Wiki) string {
+	t.Helper()
+	return strings.TrimSpace(wk.RunGit("rev-parse", "HEAD").Stdout)
+}
+
+// Set changes a variable for one test.
+func Set[T any](t *testing.T, v *T, to T) {
+	old := *v
+	*v = to
+	t.Cleanup(func() { *v = old })
+}
+
+// ExpectIn: each of want is in html; the test fails for each that isn't.
+func ExpectIn(t *testing.T, html string, want ...string) {
+	t.Helper()
+	for _, w := range want {
+		if !strings.Contains(html, w) {
+			t.Errorf("missing %q in\n%s", w, html)
+		}
+	}
+}
+
+// RestartSearch: search's caches as a start finds them, empty, but for the
+// index files in .zone/index.
+func RestartSearch(wk *wiki.Wiki) {
+	wk.SearchDocCache = wiki.PageCache[*wiki.SearchDoc]{}
+	wk.ChunkDocCache = wiki.PageCache[[]*wiki.SearchDoc]{}
+	wk.SearchIndexCache = wiki.IndexCache{File: "pages.idx"}
+	wk.ChunkIndexCache = wiki.IndexCache{File: "sections.idx"}
+	wk.DocTexts = wiki.TextCache{}
+}
+
+// SharedDocs: the shared place's pages (those that say no task's title).
+var SharedDocs = wiki.DocPlace{Place: wiki.Everyone()}
+
+// SharedIn: the shared place's pages in c with their index, as the cache has
+// them among its places (none yet: an empty one).
+func SharedIn(c *wiki.IndexCache) *wiki.PlaceDocs {
+	if p := c.Places[SharedDocs]; p != nil {
+		return p
+	}
+	return &wiki.PlaceDocs{}
+}
+
+// DocsOf: the docs an index is over, in order.
+func DocsOf(x *wiki.DocIndex) []*wiki.SearchDoc {
+	var docs []*wiki.SearchDoc
+	for _, d := range x.All() {
+		docs = append(docs, d)
+	}
+	return docs
+}
+
+// WritePageNow: a page's file written, at another mtime each time.
+func WritePageNow(t *testing.T, wk *wiki.Wiki, slug, content string) {
+	t.Helper()
+	path := filepath.Join(wk.Cfg.Data, filepath.FromSlash(slug)+".md")
+	if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	at := time.Now().Add(time.Duration(wk.PageReads.Add(1)) * time.Second)
+	if err := os.Chtimes(path, at, at); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Clock replaces now for a test.
+func Clock(t *testing.T, wk *wiki.Wiki, at time.Time) *time.Time {
+	t.Helper()
+	cur := at
+	Set(t, &wk.Clock, func() time.Time { return cur })
+	return &cur
+}
+
+// Concepts: the tests' embedder's words and their concepts (as
+// tests/semantic.py's), so texts sharing no words can still be similar.
+var Concepts = map[string]int{
+	"backup": 0, "remote": 0, "push": 0, "copy": 0, "git": 0,
+	"car": 1, "repair": 1, "werkstatt": 1, "mechaniker": 1, "bremsen": 1, "golf": 1,
+	"sleep": 2, "bed": 2, "tired": 2, "evening": 2, "routine": 2,
+	"money": 3, "budget": 3, "rent": 3, "savings": 3, "insurance": 3,
+}
+
+// CachePath: where the semantic index of wk keeps its vectors.
+func CachePath(wk *wiki.Wiki) string {
+	return filepath.Join(wk.Cfg.Data, ".zone", "index", "embeddings.json")
+}
+
+// SemanticIndex: an index of the tests' embedder (semantic.ForTest) over what
+// wk hands it but its tasks, its floors 0.5, not synced yet.
+func SemanticIndex(t *testing.T, wk *wiki.Wiki) *semantic.Index {
+	t.Helper()
+	spec, _ := json.Marshal(map[string]any{"name": "fake:concepts", "model_name": "fake", "concepts": Concepts, "dim": 4,
+		"min_score": 0.5, "related_min_score": 0.5, "task_min_score": 0.5})
+	src := wk.SemanticSource()
+	src.Tasks = nil
+	x, err := semantic.ForTest(string(spec), CachePath(wk), src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return x
+}
+
+// SemanticPages: pages each of a concept of Concepts but one (money), for
+// the semantic index's tests.
+var SemanticPages = map[string]string{
+	"git-remote": "# Git remote\n\nSet ZONE_GIT_REMOTE, then push to copy every commit.\n",
+	"golf":       "# Golf\n\n## Werkstatt\n\nTermin beim Mechaniker, Bremsen quietschen.\n",
+	"evening":    "# Evening routine\n\nNo screens late, bed by eleven.\n",
+	"money":      "# Budget\n\nRent and savings.\n",
+}
+
+// OpenByID: the open tasks user sees, by id.
+func OpenByID(wk *wiki.Wiki, user string) map[string]*wiki.Task {
+	out := map[string]*wiki.Task{}
+	for _, t := range wk.TaskFiles.Open(wiki.AsUser(user)) {
+		out[t.ID] = t
+	}
+	return out
+}
+
+// MustList makes a list, unpinned (as an assistant's create_task_list does).
+func MustList(t *testing.T, wk *wiki.Wiki, user, name string, private bool) string {
+	t.Helper()
+	ref, err := wk.CreateListOp(wiki.AsUser(user), name, private, false, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ref
+}
+
+// RefusedWith: err is a refusal of this kind.
+func RefusedWith(err error, kind wiki.Refusal) bool {
+	rf, ok := wiki.RefusalOf(err)
+	return ok && rf.Kind == kind
+}
+
+// OwnList: user's private list "own", made when it isn't there.
+func OwnList(t *testing.T, wk *wiki.Wiki, user string) string {
+	t.Helper()
+	if _, ok := wk.TaskLists(wiki.AsUser(user))["own"]; !ok {
+		if _, err := wk.CreateListOp(wiki.AsUser(user), "own", true, false, "", ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return "own"
+}
+
+// TeamList: the shared list "team", made when it isn't there.
+func TeamList(t *testing.T, wk *wiki.Wiki, user string) string {
+	t.Helper()
+	if _, ok := wiki.ResolveList("team", wk.TaskLists(wiki.AsUser(user))); !ok {
+		if _, err := wk.CreateListOp(wiki.AsUser(user), "team", false, false, "", ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return "team"
+}
+
+// NewTask creates a task as user through the API's path; private asks
+// for it to be theirs alone: in their private list "own". With users a
+// shared task is always in a list: one that isn't private and names none
+// (more: "list") is in the shared list "team"; pass "list", "" for the
+// user's Inbox. Without users it is in no list.
+func NewTask(t *testing.T, wk *wiki.Wiki, user, title string, private bool, more ...string) *wiki.Task {
+	t.Helper()
+	data := wiki.JSONObj{}
+	data.Set("title", title)
+	if private {
+		data.Set("list", OwnList(t, wk, user))
+	} else if wk.InboxOwner(wiki.AsUser(user)) != "" && !slices.Contains(more, "list") {
+		data.Set("list", TeamList(t, wk, user))
+	}
+	for i := 0; i+1 < len(more); i += 2 {
+		data.Set(more[i], more[i+1])
+	}
+	task, err := wk.CreateTask(wiki.AsUser(user), data, "Create task")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return task
+}
+
+// FileText: the file's text, "" when it can't be read.
+func FileText(t *testing.T, path string) string {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+	return string(b)
 }

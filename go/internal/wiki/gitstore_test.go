@@ -1,4 +1,4 @@
-package wiki
+package wiki_test
 
 import (
 	"fmt"
@@ -12,11 +12,13 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/gitrepo"
+	"zonewiki/internal/wiki"
+	"zonewiki/internal/wiki/wikitest"
 )
 
 func TestRelativeTime(t *testing.T) {
-	wk := NewWiki()
-	at := clock(t, wk, time.Date(2026, 5, 1, 12, 0, 0, 0, time.Local))
+	wk := wiki.NewWiki()
+	at := wikitest.Clock(t, wk, time.Date(2026, 5, 1, 12, 0, 0, 0, time.Local))
 	for _, c := range []struct {
 		ago  time.Duration
 		want string
@@ -36,7 +38,7 @@ func TestCommitMessage(t *testing.T) {
 	for path, want := range map[string]string{
 		"notes.md": "Save notes", "journal/day.md": "Save journal/day", "_assets/a.png": "Update _assets/a.png",
 	} {
-		if got := CommitMessage(path); got != want {
+		if got := wiki.CommitMessage(path); got != want {
 			t.Errorf("CommitMessage(%q) = %q, want %q", path, got, want)
 		}
 	}
@@ -49,7 +51,7 @@ func TestGitDoesNotDetach(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	wk := testWiki(t, nil)
+	wk := wikitest.New(t, nil)
 	for _, key := range []string{"maintenance.autoDetach", "gc.autoDetach"} {
 		if r := wk.RunGit("config", "--get", key); strings.TrimSpace(r.Stdout) != "false" {
 			t.Errorf("%s: %q", key, r.Stdout)
@@ -64,7 +66,7 @@ func TestGitDoesNotDetach(t *testing.T) {
 }
 
 // packed waits for a pack that runs to end (at most limit); false: one still runs.
-func packed(wk *Wiki, limit time.Duration) bool {
+func packed(wk *wiki.Wiki, limit time.Duration) bool {
 	for end := time.Now().Add(limit); ; time.Sleep(5 * time.Millisecond) {
 		wk.Packing.Lock()
 		running := wk.Packing.Running
@@ -76,7 +78,7 @@ func packed(wk *Wiki, limit time.Duration) bool {
 }
 
 // gitObjects: the wiki's loose objects and packs.
-func gitObjects(t *testing.T, wk *Wiki) (loose, packs int) {
+func gitObjects(t *testing.T, wk *wiki.Wiki) (loose, packs int) {
 	t.Helper()
 	r := wk.RunGit("count-objects", "-v")
 	if r.Code != 0 {
@@ -104,7 +106,7 @@ func TestPackSoon(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	wk := testWiki(t, nil)
+	wk := wikitest.New(t, nil)
 	wk.Cfg.GitEnabled = true
 	wk.GitSetup()
 	if !packed(wk, 10*time.Second) {
@@ -125,7 +127,7 @@ func TestPackSoon(t *testing.T) {
 		t.Helper()
 		n++
 		name := fmt.Sprintf("p%d.md", n)
-		writeTestPage(t, wk, name)
+		wikitest.WritePage(t, wk, name)
 		if err := wk.GitCommit("", "Add "+name, filepath.Join(wk.Cfg.Data, name)); err != nil {
 			t.Fatal(err)
 		}
@@ -147,24 +149,24 @@ func TestPackSoon(t *testing.T) {
 		t.Errorf("a commit of nothing counted: %d", c)
 	}
 	// Up to the one before PackEvery: nothing.
-	set(PackEvery-2, false)
+	set(wiki.PackEvery-2, false)
 	commit()
-	if c, running := state(); c != PackEvery-1 || running {
+	if c, running := state(); c != wiki.PackEvery-1 || running {
 		t.Fatalf("one before: counted %d, running %v", c, running)
 	}
 	// While a pack runs (here: one that never ends), the next starts none.
-	set(PackEvery-1, true)
+	set(wiki.PackEvery-1, true)
 	commit()
 	commit()
 	time.Sleep(100 * time.Millisecond)
-	if c, running := state(); c != PackEvery+1 || !running {
+	if c, running := state(); c != wiki.PackEvery+1 || !running {
 		t.Errorf("while one runs: counted %d, running %v", c, running)
 	}
 	if l, p := gitObjects(t, wk); p != 0 || l <= loose {
 		t.Errorf("a second pack ran beside the first: %d loose objects, %d packs", l, p)
 	}
 	// It ended: the next commit packs, what it made too or not (it runs beside).
-	set(PackEvery+1, false)
+	set(wiki.PackEvery+1, false)
 	commit()
 	if !packed(wk, 30*time.Second) {
 		t.Fatal("the pack didn't end")
@@ -176,7 +178,7 @@ func TestPackSoon(t *testing.T) {
 		t.Errorf("after the pack: %d loose objects, %d packs", l, p)
 	}
 	// The PackEvery-th commit packs, counted from there.
-	for range PackEvery - 1 {
+	for range wiki.PackEvery - 1 {
 		wk.Packing.Lock()
 		wk.Packing.Commits++ // a commit, without git
 		wk.Packing.Unlock()
@@ -186,7 +188,7 @@ func TestPackSoon(t *testing.T) {
 	}
 	commit()
 	if c, running := state(); c != 0 || !packed(wk, 30*time.Second) {
-		t.Errorf("the %dth commit: counted %d, running %v", PackEvery, c, running)
+		t.Errorf("the %dth commit: counted %d, running %v", wiki.PackEvery, c, running)
 	}
 	if _, p := gitObjects(t, wk); p != 2 {
 		t.Errorf("packs after the second: %d", p)
@@ -224,11 +226,11 @@ func TestPackSoon(t *testing.T) {
 	if !packed(wk, 30*time.Second) {
 		t.Fatal("the start's look didn't end")
 	}
-	if l, p := gitObjects(t, wk); l < 4 || l >= PackLoose || p != 3 || wk.LooseObjects() != l {
+	if l, p := gitObjects(t, wk); l < 4 || l >= wiki.PackLoose || p != 3 || wk.LooseObjects() != l {
 		t.Errorf("a start with few loose objects: %d (counted %d), %d packs", l, wk.LooseObjects(), p)
 	}
 	// many are packed.
-	for i := range PackLoose {
+	for i := range wiki.PackLoose {
 		if err := os.WriteFile(filepath.Join(wk.Cfg.Data, fmt.Sprintf("loose%d.md", i)), []byte(fmt.Sprintf("# %d\n", i)), 0o666); err != nil {
 			t.Fatal(err)
 		}
@@ -236,7 +238,7 @@ func TestPackSoon(t *testing.T) {
 	if r := wk.RunGit("add", "-A"); r.Code != 0 {
 		t.Fatalf("add: %s", r.Stderr)
 	}
-	if got := wk.LooseObjects(); got < PackLoose {
+	if got := wk.LooseObjects(); got < wiki.PackLoose {
 		t.Fatalf("loose objects before a start: %d", got)
 	}
 	wk.PackAtStart()
@@ -297,12 +299,12 @@ func TestPackSoon(t *testing.T) {
 	}
 	// A wiki without git packs nothing, at the start or later.
 	wk.Cfg.GitEnabled = false
-	set(PackEvery-1, false)
+	set(wiki.PackEvery-1, false)
 	wk.PackAtStart()
 	if err := wk.GitCommit("", "No git", filepath.Join(wk.Cfg.Data, "p1.md")); err != nil {
 		t.Fatal(err)
 	}
-	if c, running := state(); c != PackEvery-1 || running {
+	if c, running := state(); c != wiki.PackEvery-1 || running {
 		t.Errorf("without git: counted %d, running %v", c, running)
 	}
 }
@@ -312,7 +314,7 @@ func TestHungGitCountsAsFailed(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	wk := testWiki(t, nil)
+	wk := wikitest.New(t, nil)
 	start := time.Now()
 	r := wk.RunGitFor(50*time.Millisecond, "-c", "alias.hang=!sleep 5", "hang")
 	if r.Code != 124 || !strings.Contains(r.Stderr, "timed out") || time.Since(start) > 3*time.Second {
@@ -326,7 +328,7 @@ func TestGitLogAllFillsTheLimit(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	wk := testWiki(t, nil)
+	wk := wikitest.New(t, nil)
 	wk.Cfg.GitEnabled = true
 	wk.GitSetup()
 	var want []string
@@ -336,7 +338,7 @@ func TestGitLogAllFillsTheLimit(t *testing.T) {
 			name = fmt.Sprintf("p%d.md", i)
 			want = append([]string{name}, want...)
 		}
-		writeTestPage(t, wk, name)
+		wikitest.WritePage(t, wk, name)
 		wk.GitCommit("", "Add "+name, filepath.Join(wk.Cfg.Data, name))
 	}
 	see := func(path string) bool { return !strings.HasPrefix(path, "hidden/") }
@@ -359,13 +361,13 @@ func TestGitLogAllOfPathsKnowsTheOtherFiles(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	wk := testWiki(t, nil)
+	wk := wikitest.New(t, nil)
 	wk.Cfg.GitEnabled = true
 	wk.GitSetup()
 	all := []string{"notes.md", "notes/a.md", "notes/sub/b.md", "notesx/c.md", "private/alice/how to quit.md"}
 	var files []string
 	for _, name := range all {
-		writeTestPage(t, wk, name)
+		wikitest.WritePage(t, wk, name)
 		files = append(files, filepath.Join(wk.Cfg.Data, name))
 	}
 	wk.GitCommit("", "Add them", files...)
@@ -384,7 +386,7 @@ func TestGitLogAllOfPathsKnowsTheOtherFiles(t *testing.T) {
 			continue
 		}
 		if len(entries) != 1 || !slices.Equal(entries[0].Files, want) || entries[0].Hidden != 0 ||
-			len(entries[0].Files)+len(entries[0].Outside) != len(all) || slices.ContainsFunc(entries[0].Outside, func(c FileChange) bool { return slices.Contains(want, c.Path) }) {
+			len(entries[0].Files)+len(entries[0].Outside) != len(all) || slices.ContainsFunc(entries[0].Outside, func(c wiki.FileChange) bool { return slices.Contains(want, c.Path) }) {
 			t.Errorf("%q: %+v, want the files %q", paths, entries, want)
 		}
 	}
@@ -402,14 +404,14 @@ func TestGitLogAllTakesAFolderOnlyWithItsSlash(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	wk := testWiki(t, nil)
+	wk := wikitest.New(t, nil)
 	wk.Cfg.GitEnabled = true
 	wk.GitSetup()
 	commit := func(msg string, names ...string) {
 		t.Helper()
 		var files []string
 		for _, name := range names {
-			writeTestPage(t, wk, name)
+			wikitest.WritePage(t, wk, name)
 			files = append(files, filepath.Join(wk.Cfg.Data, name))
 		}
 		if err := wk.GitCommit("", msg, files...); err != nil {
@@ -447,7 +449,7 @@ func TestGitLogAllTakesAFolderOnlyWithItsSlash(t *testing.T) {
 			}
 		}
 	}
-	if e := wk.GitLogAll("", []string{"other.md"}, 1, nil, nil); len(e) != 1 || !slices.Equal(e[0].Outside, []FileChange{{"groups/dev/c to d.md", 'A'}, {"private/alice/a, b.md", 'A'}, {"solo", 'A'}}) {
+	if e := wk.GitLogAll("", []string{"other.md"}, 1, nil, nil); len(e) != 1 || !slices.Equal(e[0].Outside, []wiki.FileChange{{Path: "groups/dev/c to d.md", Kind: 'A'}, {Path: "private/alice/a, b.md", Kind: 'A'}, {Path: "solo", Kind: 'A'}}) {
 		t.Errorf("the files outside other.md: %+v", e)
 	}
 }
@@ -458,7 +460,7 @@ func BenchmarkPathSetTakes(b *testing.B) {
 	paths, files := benchPaths()
 	b.ResetTimer()
 	for range b.N {
-		set, n := PathsOf(paths), 0
+		set, n := wiki.PathsOf(paths), 0
 		for _, f := range files {
 			if set.Takes(f) {
 				n++
@@ -503,12 +505,12 @@ func TestGitLogsNameFilesAsTheyAre(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	wk := testWiki(t, nil)
+	wk := wikitest.New(t, nil)
 	wk.Cfg.GitEnabled = true
 	wk.GitSetup()
 	odd := []string{"notes/Kündigung an Chef.md", "notes/Brief, Kopie (1).md", "_assets/Arztbrief März.pdf"}
 	for _, name := range odd {
-		writeTestPage(t, wk, name)
+		wikitest.WritePage(t, wk, name)
 		wk.GitCommit("", "Add "+name, filepath.Join(wk.Cfg.Data, name))
 	}
 	var files []string
@@ -546,11 +548,11 @@ func TestGitLogsNameFilesAsTheyAre(t *testing.T) {
 // writer would choose.
 func TestLogRecordsStartAfterANul(t *testing.T) {
 	out := "\x1eaaa\x1falice\x1fRename tag #x\x1ebbb\x1fdana\x1fy\x00\nM\x00notes/a.md\x00\x1eccc\x1fbob\x1fEmpty\x00"
-	want := []LogRecord{
-		{"aaa\x1falice\x1fRename tag #x\x1ebbb\x1fdana\x1fy", []string{"M", "notes/a.md"}},
-		{"ccc\x1fbob\x1fEmpty", nil},
+	want := []wiki.LogRecord{
+		{Head: "aaa\x1falice\x1fRename tag #x\x1ebbb\x1fdana\x1fy", Fields: []string{"M", "notes/a.md"}},
+		{Head: "ccc\x1fbob\x1fEmpty", Fields: nil},
 	}
-	if got := LogRecords(out); !reflect.DeepEqual(got, want) {
+	if got := wiki.LogRecords(out); !reflect.DeepEqual(got, want) {
 		t.Errorf("%q", got)
 	}
 }
@@ -561,12 +563,12 @@ func TestCommitDrafts(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	wk, _ := configWiki(t, "[user alice]\npassword = "+HashPassword("alice-pw")+"\n[user bob]\npassword = "+HashPassword("bob-pw")+"\n")
+	wk, _ := wikitest.ConfigWiki(t, "[user alice]\npassword = "+wiki.HashPassword("alice-pw")+"\n[user bob]\npassword = "+wiki.HashPassword("bob-pw")+"\n")
 	wk.Cfg.GitEnabled = true
 	wk.GitSetup()
 	t.Cleanup(func() { wk.ForgetDrafts("p.md", "q.md") })
 	for _, rel := range []string{"p.md", "q.md"} {
-		writeTestPage(t, wk, rel)
+		wikitest.WritePage(t, wk, rel)
 	}
 	wk.NoteDraft(filepath.Join(wk.Cfg.Data, "p.md"), "alice")
 	wk.CommitDrafts()
@@ -581,39 +583,28 @@ func TestCommitDrafts(t *testing.T) {
 	}
 }
 
-func writeTestPage(t *testing.T, wk *Wiki, rel string) {
-	t.Helper()
-	p := filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
-	if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(p, []byte("# P\n"), 0o666); err != nil {
-		t.Fatal(err)
-	}
-}
-
 // A wiki whose history has users' commits but no settings file lost its
 // users (a clone of its remote): Zonewiki won't start on it, open.
 func TestMissingUsers(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	wk := testWiki(t, nil)
+	wk := wikitest.New(t, nil)
 	_ = os.Remove(wk.ConfigPath()) // testWiki's
 	wk.Cfg.GitEnabled = true
 	wk.GitSetup()
-	writeTestPage(t, wk, "p.md")
+	wikitest.WritePage(t, wk, "p.md")
 	wk.GitCommit("", "By Zonewiki", filepath.Join(wk.Cfg.Data, "p.md"))
 	if err := wk.MissingUsers(); err != nil {
 		t.Errorf("no users ever: %v", err)
 	}
-	writeTestPage(t, wk, "q.md")
+	wikitest.WritePage(t, wk, "q.md")
 	wk.GitCommit("maria", "By maria", filepath.Join(wk.Cfg.Data, "q.md"))
 	err := wk.MissingUsers()
 	if err == nil || !strings.Contains(err.Error(), "maria made changes") || !strings.Contains(err.Error(), "create an empty") {
 		t.Fatalf("users in history: %v", err)
 	}
-	writeTestPage(t, wk, ".zone/config") // any file, an empty one too: on purpose
+	wikitest.WritePage(t, wk, ".zone/config") // any file, an empty one too: on purpose
 	if err := wk.MissingUsers(); err != nil {
 		t.Errorf("with a file: %v", err)
 	}
@@ -623,10 +614,10 @@ func TestMissingUsers(t *testing.T) {
 // when it packs (NoDeltaForUploads): its own attributes, in no commit,
 // written once and beside what is there.
 func TestNoDeltaForUploads(t *testing.T) {
-	wk := testWiki(t, map[string]string{"p": "# P\n"})
+	wk := wikitest.New(t, map[string]string{"p": "# P\n"})
 	wk.Cfg.GitEnabled = true
 	wk.GitSetup()
-	if !IsDir(filepath.Join(wk.Cfg.Data, ".git")) {
+	if !wiki.IsDir(filepath.Join(wk.Cfg.Data, ".git")) {
 		t.Fatal("no repository")
 	}
 	path := filepath.Join(wk.Cfg.Data, ".git", "info", "attributes")
@@ -636,13 +627,13 @@ func TestNoDeltaForUploads(t *testing.T) {
 	if err := os.WriteFile(path, []byte("*.psd binary"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	NoDeltaForUploads(wk.Cfg.Data)
-	NoDeltaForUploads(wk.Cfg.Data)
+	wiki.NoDeltaForUploads(wk.Cfg.Data)
+	wiki.NoDeltaForUploads(wk.Cfg.Data)
 	b, _ := os.ReadFile(path)
 	if want := "*.psd binary\n_assets/** -delta\nprivate/*/_assets/** -delta\ngroups/*/_assets/** -delta\n_tasks/files/*/_assets/** -delta\n"; string(b) != want {
 		t.Errorf("attributes: %q, want %q", b, want)
 	}
-	if out := wk.RunGitEnv(GitTimeout, "", []string{"GIT_LITERAL_PATHSPECS=0"}, "check-attr", "delta", "--", "_assets/photo.png", "private/anna/_assets/a.pdf", "p.md").Stdout; !strings.Contains(out, "_assets/photo.png: delta: unset") ||
+	if out := wk.RunGitEnv(wiki.GitTimeout, "", []string{"GIT_LITERAL_PATHSPECS=0"}, "check-attr", "delta", "--", "_assets/photo.png", "private/anna/_assets/a.pdf", "p.md").Stdout; !strings.Contains(out, "_assets/photo.png: delta: unset") ||
 		!strings.Contains(out, "private/anna/_assets/a.pdf: delta: unset") || !strings.Contains(out, "p.md: delta: unspecified") {
 		t.Errorf("git reads them as: %s", out)
 	}
@@ -655,11 +646,11 @@ func TestNoDeltaForUploads(t *testing.T) {
 // change, as Zonewiki's page writes do (rel: a file's path in the wiki).
 type gitWrites struct{ t *testing.T }
 
-func (g gitWrites) at(wk *Wiki, rel string) string {
+func (g gitWrites) at(wk *wiki.Wiki, rel string) string {
 	return filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
 }
 
-func (g gitWrites) write(wk *Wiki, rel, text string) {
+func (g gitWrites) write(wk *wiki.Wiki, rel, text string) {
 	g.t.Helper()
 	if err := os.MkdirAll(filepath.Dir(g.at(wk, rel)), 0o777); err != nil {
 		g.t.Fatal(err)
@@ -672,7 +663,7 @@ func (g gitWrites) write(wk *Wiki, rel, text string) {
 	}
 }
 
-func (g gitWrites) move(wk *Wiki, from, to string) {
+func (g gitWrites) move(wk *wiki.Wiki, from, to string) {
 	g.t.Helper()
 	if err := os.MkdirAll(filepath.Dir(g.at(wk, to)), 0o777); err != nil {
 		g.t.Fatal(err)
@@ -685,7 +676,7 @@ func (g gitWrites) move(wk *Wiki, from, to string) {
 	}
 }
 
-func (g gitWrites) remove(wk *Wiki, rel string) {
+func (g gitWrites) remove(wk *wiki.Wiki, rel string) {
 	g.t.Helper()
 	if err := os.Remove(g.at(wk, rel)); err != nil {
 		g.t.Fatal(err)
@@ -707,7 +698,7 @@ func TestGitLogFollowsRenamesAsGitDoes(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	wk := testWiki(t, nil)
+	wk := wikitest.New(t, nil)
 	wk.Cfg.GitEnabled = true
 	wk.GitSetup()
 	g := gitWrites{t}
@@ -742,7 +733,7 @@ func TestGitLogFollowsRenamesAsGitDoes(t *testing.T) {
 	follow := func(rel string) []string {
 		t.Helper()
 		var out []string
-		for _, record := range LogRecords(wk.RunGit("log", "--follow", "-z", "--numstat", "--format=\x1e%H", "--", rel).Stdout) {
+		for _, record := range wiki.LogRecords(wk.RunGit("log", "--follow", "-z", "--numstat", "--format=\x1e%H", "--", rel).Stdout) {
 			name, added, deleted := "", 0, 0
 			for i := 0; i < len(record.Fields); i++ {
 				cols := strings.SplitN(record.Fields[i], "\t", 3)
@@ -791,7 +782,7 @@ func TestDeletedPagesReadWhatIsNew(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	wk := testWiki(t, nil)
+	wk := wikitest.New(t, nil)
 	wk.Cfg.GitEnabled = true
 	wk.GitSetup()
 	g := gitWrites{t}
@@ -848,7 +839,7 @@ func TestTheCommitGraphIsWritten(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	wk := testWiki(t, nil)
+	wk := wikitest.New(t, nil)
 	wk.Cfg.GitEnabled = true
 	wk.GitSetup()
 	if !packed(wk, 10*time.Second) {
@@ -887,10 +878,10 @@ func TestAWikiInsideAnotherRepository(t *testing.T) {
 			t.Fatalf("git %v: %v %s", args, err, out)
 		}
 	}
-	start := func(wiki string) error {
+	start := func(dir string) error {
 		t.Helper()
-		wk := testWiki(t, nil)
-		real, err := filepath.EvalSymlinks(wiki)
+		wk := wikitest.New(t, nil)
+		real, err := filepath.EvalSymlinks(dir)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -957,8 +948,8 @@ func TestAWikiInsideAnotherRepository(t *testing.T) {
 // TestZonewikisOwnCommitsShowNoName: Zonewiki's own commits show no author,
 // under its name now and under "Zone", the name older wikis' commits carry.
 func TestZonewikisOwnCommitsShowNoName(t *testing.T) {
-	wk := testWiki(t, nil)
-	withUsers(t, wk, "alice")
+	wk := wikitest.New(t, nil)
+	wikitest.WithUsers(t, wk, "alice")
 	for name, want := range map[string]string{"Zonewiki": "", "Zone": "", "alice": "alice"} {
 		if got := wk.CommitAuthor(name); got != want {
 			t.Errorf("CommitAuthor(%q) = %q, want %q", name, got, want)

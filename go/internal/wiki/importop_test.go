@@ -2,7 +2,6 @@ package wiki
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -10,25 +9,6 @@ import (
 	"testing/fstest"
 	"zonewiki/internal/mdimport"
 )
-
-// importOpWiki: a wiki with git and users: alice in the group dev, bob, and
-// vera a viewer; its home page committed.
-func importOpWiki(t *testing.T) *Wiki {
-	t.Helper()
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("no git")
-	}
-	user := func(name, more string) string {
-		return "[user " + name + "]\npassword = " + HashPassword(name+"-pw") + "\n" + more
-	}
-	wk, _ := configWiki(t, user("alice", "groups = dev\n")+user("bob", "")+user("vera", "role = viewer\n"))
-	if err := os.WriteFile(filepath.Join(wk.Cfg.Data, "index.md"), []byte("# Home\n\nWelcome.\n"), 0o666); err != nil {
-		t.Fatal(err)
-	}
-	wk.Cfg.GitEnabled = true
-	wk.GitSetup()
-	return wk
-}
 
 // The files of a vault: a picture with CR LF and NUL in it, which must
 // arrive byte for byte, and a PDF.
@@ -48,11 +28,6 @@ func vaultPlan(folder string) *mdimport.Plan {
 		Index: mdimport.Page{Slug: folder + "/index", Text: "# My Vault\n\n- [[" + folder + "/garden]]\n- [[" + folder + "/deep/notes]]\n"},
 		Files: []mdimport.File{{Src: "My Vault/attachments/pic.png", Name: "pic.png"}, {Src: "My Vault/deck.pdf", Name: "deck.pdf"}},
 	}
-}
-
-func headSHA(t *testing.T, wk *Wiki) string {
-	t.Helper()
-	return strings.TrimSpace(wk.RunGit("rev-parse", "HEAD").Stdout)
 }
 
 func dataFile(t *testing.T, wk *Wiki, rel string) (string, bool) {

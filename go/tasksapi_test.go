@@ -19,7 +19,7 @@ import (
 // {"error": …}) in the words tasks.js shows, and the task stays as it was.
 func TestTaskRouteRefusesItsRequest(t *testing.T) {
 	wk := wikitest.New(t, nil)
-	withUsers(t, wk, "alice")
+	wikitest.WithUsers(t, wk, "alice")
 	task, err := wk.CreateTask(wiki.AsUser("alice"), wiki.JSONObj{
 		"title":       json.RawMessage(`"Pack"`),
 		"description": json.RawMessage(`"- [x] tent"`),
@@ -51,7 +51,7 @@ func TestTaskRouteRefusesItsRequest(t *testing.T) {
 	if w.Body.Len() != 0 {
 		t.Errorf("answered %q", w.Body)
 	}
-	now := openByID(wk, "alice")[task.ID]
+	now := wikitest.OpenByID(wk, "alice")[task.ID]
 	if now == nil || now.Description != "- [x] tent" || !slices.Equal(now.Tags, []string{"trip"}) {
 		t.Errorf("the task changed: %+v", now)
 	}
@@ -63,9 +63,9 @@ func TestTaskRouteRefusesItsRequest(t *testing.T) {
 // private, in the importer's Inbox; one whose id is here already is
 // skipped.
 func TestAnImportsPlanWritesNothing(t *testing.T) {
-	wk := importOpWiki(t)
-	mustList(t, wk, "alice", "shop", false)
-	milk := newTestTask(t, wk, "alice", "Milk", false, "list", "shop")
+	wk := wikitest.ImportOpWiki(t)
+	wikitest.MustList(t, wk, "alice", "shop", false)
+	milk := wikitest.NewTask(t, wk, "alice", "Milk", false, "list", "shop")
 	alice := wiki.AsUser("alice")
 	data, ok := jsonobj.Parse([]byte(`{"list": "shop", "also": "moved", "file": {"zone_tasks": 1, "tasks": [
 		{"id": "` + milk.ID + `", "title": "Milk"},
@@ -79,9 +79,9 @@ func TestAnImportsPlanWritesNothing(t *testing.T) {
 		t.Fatalf("asked: %d tasks, tags %v, %v", len(snaps), add, err)
 	}
 	shared, own := wk.TaskFiles.OpenPath(""), wk.TaskFiles.OpenPath("alice")
-	before, ownBefore, sha := fileText(t, shared), "", headSHA(t, wk)
+	before, ownBefore, sha := wikitest.FileText(t, shared), "", wikitest.HeadSHA(t, wk)
 	if _, err := os.Stat(own); err == nil {
-		ownBefore = fileText(t, own)
+		ownBefore = wikitest.FileText(t, own)
 	}
 
 	wk.TaskFiles.Lock()
@@ -115,9 +115,9 @@ func TestAnImportsPlanWritesNothing(t *testing.T) {
 	// Nothing is written yet.
 	ownAfter := ""
 	if _, err := os.Stat(own); err == nil {
-		ownAfter = fileText(t, own)
+		ownAfter = wikitest.FileText(t, own)
 	}
-	if fileText(t, shared) != before || ownAfter != ownBefore || headSHA(t, wk) != sha {
+	if wikitest.FileText(t, shared) != before || ownAfter != ownBefore || wikitest.HeadSHA(t, wk) != sha {
 		t.Error("planning the import wrote something")
 	}
 }

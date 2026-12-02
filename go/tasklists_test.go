@@ -10,30 +10,6 @@ import (
 	"zonewiki/internal/wiki/wikitest"
 )
 
-// openByID: the open tasks user sees, by id.
-func openByID(wk *wiki.Wiki, user string) map[string]*wiki.Task {
-	out := map[string]*wiki.Task{}
-	for _, t := range wk.TaskFiles.Open(wiki.AsUser(user)) {
-		out[t.ID] = t
-	}
-	return out
-}
-
-// mustList makes a list, unpinned (as an assistant's create_task_list does).
-func mustList(t *testing.T, wk *wiki.Wiki, user, name string, private bool) string {
-	t.Helper()
-	ref, err := wk.CreateListOp(wiki.AsUser(user), name, private, false, "", "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	return ref
-}
-
-func refusedWith(err error, kind wiki.Refusal) bool {
-	rf, ok := wiki.RefusalOf(err)
-	return ok && rf.Kind == kind
-}
-
 // My tasks on a wiki: what is the user's: their own tasks (the Inbox, their
 // private lists) and the shared ones assigned to them; without users every
 // task. A list left out (home=off) is out of it; pins change nothing. Its
@@ -42,7 +18,7 @@ func TestMyTasks(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	day := wiki.IsoDay(wk.Today())
 	// Without lists and users: every task.
-	newTestTask(t, wk, "", "Loose", false, "due_date", day)
+	wikitest.NewTask(t, wk, "", "Loose", false, "due_date", day)
 	all := func(u string) []string {
 		in, out := wk.MineFilter(wiki.AsUser(u), wk.TaskLists(wiki.AsUser(u))), []string{}
 		for _, task := range wk.TaskFiles.Open(wiki.AsUser(u)) {
@@ -63,10 +39,10 @@ func TestMyTasks(t *testing.T) {
 		t.Errorf("without lists: %v", got)
 	}
 	// Without users: every list's tasks, pinned or not.
-	mustList(t, wk, "", "work", false)
-	mustList(t, wk, "", "shop", false)
-	newTestTask(t, wk, "", "Report", false, "list", "work")
-	newTestTask(t, wk, "", "Milk", false, "list", "shop", "due_date", day)
+	wikitest.MustList(t, wk, "", "work", false)
+	wikitest.MustList(t, wk, "", "shop", false)
+	wikitest.NewTask(t, wk, "", "Report", false, "list", "work")
+	wikitest.NewTask(t, wk, "", "Milk", false, "list", "shop", "due_date", day)
 	if got := all(""); !slices.Equal(got, []string{"Loose", "Milk", "Report"}) {
 		t.Errorf("nothing pinned: %v", got)
 	}
@@ -87,21 +63,21 @@ func TestMyTasks(t *testing.T) {
 	if c := web(wk).taskCounts(&wiki.Req{}); c.Count != 1 {
 		t.Errorf("the Tasks links count %+v, want the one due task not left out", c)
 	}
-	if err := wk.SetListSettingsOp(wiki.Asker{}, "shop", map[string]string{"home": "maybe"}); !refusedWith(err, wiki.RefusedInvalid) {
+	if err := wk.SetListSettingsOp(wiki.Asker{}, "shop", map[string]string{"home": "maybe"}); !wikitest.RefusedWith(err, wiki.RefusedInvalid) {
 		t.Errorf("home=maybe: %v", err)
 	}
 	// With users: a shared task is in My tasks of whom it is assigned to,
 	// wherever it is (in a list left out too), and in nobody else's; one's own
 	// tasks are, but those of a list left out.
-	withUsers(t, wk, "alice", "bob", "vera")
+	wikitest.WithUsers(t, wk, "alice", "bob", "vera")
 	wk.Settings().Users["vera"].Role = wiki.RoleViewer
-	mustList(t, wk, "alice", "diary", true)
-	mustList(t, wk, "alice", "someday", true)
-	newTestTask(t, wk, "alice", "Bob's report", false, "list", "work", "assignee", "bob")
-	newTestTask(t, wk, "alice", "Alice's milk", false, "list", "shop", "assignee", "alice")
-	capture := newTestTask(t, wk, "alice", "Capture", false, "list", "")
-	newTestTask(t, wk, "alice", "Entry", false, "list", "diary")
-	newTestTask(t, wk, "alice", "Maybe", false, "list", "someday")
+	wikitest.MustList(t, wk, "alice", "diary", true)
+	wikitest.MustList(t, wk, "alice", "someday", true)
+	wikitest.NewTask(t, wk, "alice", "Bob's report", false, "list", "work", "assignee", "bob")
+	wikitest.NewTask(t, wk, "alice", "Alice's milk", false, "list", "shop", "assignee", "alice")
+	capture := wikitest.NewTask(t, wk, "alice", "Capture", false, "list", "")
+	wikitest.NewTask(t, wk, "alice", "Entry", false, "list", "diary")
+	wikitest.NewTask(t, wk, "alice", "Maybe", false, "list", "someday")
 	if capture.Owner != "alice" || capture.List != "" {
 		t.Fatalf("a capture: %+v", capture)
 	}
@@ -145,8 +121,8 @@ func TestMyTasks(t *testing.T) {
 // a new task gets.
 func TestMyTasksSettings(t *testing.T) {
 	wk := wikitest.New(t, nil)
-	withUsers(t, wk, "alice", "bob")
-	mustList(t, wk, "alice", "work", false)
+	wikitest.WithUsers(t, wk, "alice", "bob")
+	wikitest.MustList(t, wk, "alice", "work", false)
 	if p := wk.MineParams(wiki.AsUser("alice")); p.Src == nil || p.Src.Raw != "" || p.Get("mine") != "1" {
 		t.Fatalf("unset: %v %+v", p.M, p.Src)
 	}
@@ -160,8 +136,8 @@ func TestMyTasksSettings(t *testing.T) {
 	if q := wk.MineParams(wiki.AsUser("bob")); q.Has("view") || q.Has("limit") {
 		t.Errorf("bob has alice's settings: %v", q.M)
 	}
-	if !strings.Contains(fileText(t, wk.TaskFiles.ListsPath("alice")), `"mine": {"view": "open", "limit": "5"}`) {
-		t.Errorf("her registry:\n%s", fileText(t, wk.TaskFiles.ListsPath("alice")))
+	if !strings.Contains(wikitest.FileText(t, wk.TaskFiles.ListsPath("alice")), `"mine": {"view": "open", "limit": "5"}`) {
+		t.Errorf("her registry:\n%s", wikitest.FileText(t, wk.TaskFiles.ListsPath("alice")))
 	}
 	if err := wk.SetMineParams(wiki.AsUser("alice"), "", map[string]string{"limit": "9"}); err != wiki.ErrEmbedChanged {
 		t.Errorf("a save from an old dialog: %v", err)
@@ -173,7 +149,7 @@ func TestMyTasksSettings(t *testing.T) {
 		t.Errorf("after taking the limit out: %v", p.M)
 	}
 	for _, bad := range []map[string]string{{"new": "x"}, {"keep": "1"}, {"tag": "x"}, {"view": "week"}} {
-		if err := wk.SetMineParams(wiki.AsUser("alice"), wk.MineParams(wiki.AsUser("alice")).Src.Raw, bad); !refusedWith(err, wiki.RefusedInvalid) {
+		if err := wk.SetMineParams(wiki.AsUser("alice"), wk.MineParams(wiki.AsUser("alice")).Src.Raw, bad); !wikitest.RefusedWith(err, wiki.RefusedInvalid) {
 			t.Errorf("%v: %v", bad, err)
 		}
 	}
@@ -184,7 +160,7 @@ func TestMyTasksSettings(t *testing.T) {
 // list called so, from before the name was kept, it is that list.
 func TestInboxScope(t *testing.T) {
 	wk := wikitest.New(t, nil)
-	mustList(t, wk, "", "shop", false)
+	wikitest.MustList(t, wk, "", "shop", false)
 	lists := wk.TaskLists(wiki.Asker{})
 	filed, loose := &wiki.Task{ID: "1", Title: "Filed", List: "shop"}, &wiki.Task{ID: "2", Title: "Loose"}
 	if !wiki.IsInbox(" Inbox ", lists) || !wiki.IsInbox(" None ", lists) || wiki.IsInbox("shop", lists) || wiki.IsInbox("", lists) {
@@ -220,7 +196,7 @@ func TestInboxScope(t *testing.T) {
 // titled by the name it gave.
 func TestTasksPageCaseOfAList(t *testing.T) {
 	wk := wikitest.New(t, map[string]string{"plan": "# Plan\n\n[[tasks: list=team]]\n"})
-	ref := teamList(t, wk, "")
+	ref := wikitest.TeamList(t, wk, "")
 	rq := web(wk).newReq(httptest.NewRequest("GET", "/tasks", nil))
 	c := web(wk).listTasksCase(rq, ref)
 	if c.list == nil || c.list.Name != "team" || c.place != "list:"+c.list.Ref || c.title != "List: team" || c.missing != "" {

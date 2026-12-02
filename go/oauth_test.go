@@ -113,7 +113,7 @@ func TestPKCE(t *testing.T) {
 func TestAuthCodes(t *testing.T) {
 	wk := wiki.NewWiki()
 	at := time.Date(2026, 11, 13, 12, 0, 0, 0, time.UTC)
-	set(t, &wk.Clock, func() time.Time { return at })
+	wikitest.Set(t, &wk.Clock, func() time.Time { return at })
 	code := web(wk).newCode(wiki.AuthCode{User: "alice"})
 	if c, ok, _ := web(wk).takeCode(code); !ok || c.User != "alice" {
 		t.Fatalf("takeCode = %+v, %v", c, ok)
@@ -151,7 +151,7 @@ func TestAuthCodes(t *testing.T) {
 // may take away without the password and give only with it.
 func TestAConnectionsReach(t *testing.T) {
 	wk := wikitest.New(t, nil)
-	withUsers(t, wk, "alice", "carol")
+	wikitest.WithUsers(t, wk, "alice", "carol")
 	wk.Settings().Users["alice"].In = []string{"dev", "ops"}
 	wk.Settings().Users["carol"].Role = wiki.RoleViewer
 	alice := wiki.AsUser("alice")

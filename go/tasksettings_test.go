@@ -12,8 +12,8 @@ import (
 // none of them, there is no dialog.
 func TestWhereAnEmbedsSettingsGo(t *testing.T) {
 	wk := wikitest.New(t, nil)
-	withUsers(t, wk, "alice", "bob")
-	mustList(t, wk, "alice", "gifts", true)
+	wikitest.WithUsers(t, wk, "alice", "bob")
+	wikitest.MustList(t, wk, "alice", "gifts", true)
 	alice, bob := wiki.AsUser("alice"), wiki.AsUser("bob")
 	embed := func(raw string, index int) wiki.TasksParams {
 		p := wiki.ParseTasksParams(raw)

@@ -6,20 +6,11 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
-
-func withUsers(t *testing.T, wk *wiki.Wiki, names ...string) {
-	t.Helper()
-	wk.Settings().Users = map[string]*wiki.User{}
-	for _, n := range names {
-		wk.Settings().Users[n] = &wiki.User{Name: n}
-	}
-}
 
 // A visit to Private whose home is there doesn't wait for a page write.
 func TestPrivateHomeDoesntWaitForWrites(t *testing.T) {
@@ -47,28 +38,12 @@ func TestPrivateHomeDoesntWaitForWrites(t *testing.T) {
 	}
 }
 
-// withGroups: users as "name" or "name:group,group", and the groups made of
-// groups (group → what it includes), as a settings file would give them.
-func withGroups(t *testing.T, wk *wiki.Wiki, includes map[string][]string, users ...string) {
-	t.Helper()
-	s := wk.Settings()
-	s.Users, s.Includes = map[string]*wiki.User{}, includes
-	for _, u := range users {
-		name, groups, _ := strings.Cut(u, ":")
-		s.Users[name] = &wiki.User{Name: name}
-		if groups != "" {
-			s.Users[name].Groups = strings.Split(groups, ",")
-		}
-	}
-	s.JoinGroups()
-}
-
 // An asker that only reads (an assistant's read-only connection) sees what
 // its user sees and changes nothing: the permission model says so itself,
 // whichever door asks.
 func TestAReadOnlyAskerChangesNothing(t *testing.T) {
 	wk := wikitest.New(t, map[string]string{"plans": "# Plans\n", "private/alice/diary": "# Diary\n", "private/bob/own": "# Own\n"})
-	withUsers(t, wk, "alice", "bob")
+	wikitest.WithUsers(t, wk, "alice", "bob")
 	alice, reading := wiki.AsUser("alice"), wiki.Asker{Name: "alice", ReadOnly: true}
 	for _, slug := range []string{"plans", "private/alice/diary"} {
 		if !wk.CanSee(reading, slug) || !wk.CanWrite(alice, slug) {
@@ -103,7 +78,7 @@ func TestAReadOnlyAskerChangesNothing(t *testing.T) {
 	if _, err := wk.CreateTask(reading, wiki.JSONObj{"title": json.RawMessage(`"x"`)}, "Create task"); err == nil {
 		t.Error("a task made by an asker that only reads")
 	}
-	if _, err := wk.ReorderTasks(reading, nil, wiki.OrderPos{At: "top"}, "Reorder tasks"); !refusedWith(err, wiki.RefusedReadOnly) {
+	if _, err := wk.ReorderTasks(reading, nil, wiki.OrderPos{At: "top"}, "Reorder tasks"); !wikitest.RefusedWith(err, wiki.RefusedReadOnly) {
 		t.Errorf("tasks moved in the manual order by an asker that only reads: %v", err)
 	}
 	for _, tool := range toolsFor(wk).toolList(reading) {
@@ -119,7 +94,7 @@ func TestAReadOnlyAskerChangesNothing(t *testing.T) {
 // through a symlink; validName refuses a '\' too.
 func TestUploadPathIsTheNamesOwnFile(t *testing.T) {
 	wk := wikitest.New(t, nil)
-	withUsers(t, wk, "alice", "bob")
+	wikitest.WithUsers(t, wk, "alice", "bob")
 	root := wk.Cfg.Data
 	for _, dir := range []string{"_assets", "private/alice/_assets", "private/bob"} {
 		if err := os.MkdirAll(filepath.Join(root, dir), 0o777); err != nil {

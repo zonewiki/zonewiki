@@ -286,24 +286,41 @@ var wikiImports = map[string]string{
 	"zonewiki/internal/wikiarchive":  "a whole wiki as one file, for export and import",
 }
 
+// wikiTestImports: what of Zonewiki the wiki's external tests (package
+// wiki_test, in its folder) and wikitest (go/internal/wiki/wikitest, the
+// tests' wiki and helpers) may import besides wikiImports, each with why.
+// Nothing of package main's side either: a test's wiki is made below the
+// layers that use it.
+var wikiTestImports = map[string]string{
+	"zonewiki/internal/wiki":          "the wiki itself, which they test (external tests) or make for a test (wikitest)",
+	"zonewiki/internal/wiki/wikitest": "a test's wiki and the helpers the tests of both packages share (external tests only)",
+}
+
 // TestWikiImportsOnlyThoseBelow: the wiki's files, its tests too, import of
 // Zonewiki only what wikiImports names, and nothing of net/http: it is below
-// the web layer, which reads requests and writes answers for it.
+// the web layer, which reads requests and writes answers for it. Its
+// external tests and wikitest may import the wiki and wikitest as well
+// (wikiTestImports), wikitest not itself.
 func TestWikiImportsOnlyThoseBelow(t *testing.T) {
 	names, _ := filepath.Glob("internal/wiki/*.go")
-	if len(names) == 0 {
-		t.Fatal("no files in internal/wiki: the guard would pass whatever the wiki imports")
+	helpers, _ := filepath.Glob("internal/wiki/wikitest/*.go")
+	if len(names) == 0 || len(helpers) == 0 {
+		t.Fatal("no files in internal/wiki or internal/wiki/wikitest: the guard would pass whatever they import")
 	}
 	fset := token.NewFileSet()
-	for _, name := range names {
+	for _, name := range append(names, helpers...) {
 		f, err := parser.ParseFile(fset, name, nil, parser.ImportsOnly)
 		if err != nil {
 			t.Fatal(err)
 		}
+		ofTests := f.Name.Name == "wiki_test" || f.Name.Name == "wikitest"
 		for _, im := range f.Imports {
 			path, _ := strconv.Unquote(im.Path.Value)
-			if (path == "zonewiki" || path == "zonefiles" || strings.HasPrefix(path, "zonewiki/")) && wikiImports[path] == "" {
-				t.Errorf("%s imports %s: the wiki imports of Zonewiki only the packages below it that wikiImports names (layers_guard_test.go). "+
+			allowed := wikiImports[path] != "" ||
+				ofTests && wikiTestImports[path] != "" && !(f.Name.Name == "wikitest" && path == "zonewiki/internal/wiki/wikitest")
+			if (path == "zonewiki" || path == "zonefiles" || strings.HasPrefix(path, "zonewiki/")) && !allowed {
+				t.Errorf("%s imports %s: the wiki imports of Zonewiki only the packages below it that wikiImports names, "+
+					"its external tests and wikitest also the wiki and wikitest (wikiTestImports, layers_guard_test.go). "+
 					"What a tool or a handler does with an operation's answer stays in package main; "+
 					"a pure helper the wiki needs lives in it or in a leaf package.", name, path)
 			}

@@ -1,37 +1,39 @@
-package wiki
+package wiki_test
 
 import (
 	"runtime"
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/wiki"
+	"zonewiki/internal/wiki/wikitest"
 )
 
 func TestPasswordHash(t *testing.T) {
-	h := HashPassword("correct horse ✓")
+	h := wiki.HashPassword("correct horse ✓")
 	if !strings.HasPrefix(h, "pbkdf2-sha256:600000:") || strings.Contains(h, "$") {
 		t.Fatalf("hash %q", h)
 	}
-	if !CheckPassword("correct horse ✓", h) || CheckPassword("correct horse", h) || CheckPassword("", h) {
+	if !wiki.CheckPassword("correct horse ✓", h) || wiki.CheckPassword("correct horse", h) || wiki.CheckPassword("", h) {
 		t.Error("CheckPassword")
 	}
-	if h == HashPassword("correct horse ✓") {
+	if h == wiki.HashPassword("correct horse ✓") {
 		t.Error("no salt")
 	}
 	for _, bad := range []string{"", "plain", "pbkdf2-sha256:0:AA:AA", "pbkdf2-sha256:1:!!:AA", "bcrypt:1:AA:AA",
 		"pbkdf2-sha256:1::AA"} {
-		if _, _, _, err := ParseHash(bad); err == nil {
+		if _, _, _, err := wiki.ParseHash(bad); err == nil {
 			t.Errorf("%q parses", bad)
 		}
-		if CheckPassword("", bad) {
+		if wiki.CheckPassword("", bad) {
 			t.Errorf("%q checks", bad)
 		}
 	}
 }
 
 func TestAuthenticate(t *testing.T) {
-	wk := testWiki(t, nil)
-	wk.Settings().Users = map[string]*User{"alice": {Name: "alice", PasswordHash: HashPassword("pw")}}
+	wk := wikitest.New(t, nil)
+	wk.Settings().Users = map[string]*wiki.User{"alice": {Name: "alice", PasswordHash: wiki.HashPassword("pw")}}
 	if u, right := wk.Authenticate(" Alice ", "pw"); u == nil || u.Name != "alice" || !right {
 		t.Error("alice")
 	}
@@ -45,18 +47,18 @@ func TestAuthenticate(t *testing.T) {
 // Key derivations run in a few slots at once, wiki-wide: with every slot
 // taken a check waits, and goes on once one is free (not refused).
 func TestKeyDerivationsWaitForASlot(t *testing.T) {
-	hash := HashPassword("pw")
-	for range cap(KeySlots) {
-		KeySlots <- struct{}{}
+	hash := wiki.HashPassword("pw")
+	for range cap(wiki.KeySlots) {
+		wiki.KeySlots <- struct{}{}
 	}
 	done := make(chan bool, 1)
-	go func() { done <- CheckPassword("pw", hash) }()
+	go func() { done <- wiki.CheckPassword("pw", hash) }()
 	select {
 	case <-done:
 		t.Fatal("a check ran with every slot taken")
 	case <-time.After(200 * time.Millisecond):
 	}
-	<-KeySlots
+	<-wiki.KeySlots
 	select {
 	case ok := <-done:
 		if !ok {
@@ -65,11 +67,11 @@ func TestKeyDerivationsWaitForASlot(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("the check still waits with a slot free")
 	}
-	for range cap(KeySlots) - 1 {
-		<-KeySlots
+	for range cap(wiki.KeySlots) - 1 {
+		<-wiki.KeySlots
 	}
-	if cap(KeySlots) > max(1, runtime.NumCPU()/2) {
-		t.Errorf("%d slots on %d cores", cap(KeySlots), runtime.NumCPU())
+	if cap(wiki.KeySlots) > max(1, runtime.NumCPU()/2) {
+		t.Errorf("%d slots on %d cores", cap(wiki.KeySlots), runtime.NumCPU())
 	}
 }
 
@@ -77,15 +79,15 @@ func TestKeyDerivationsWaitForASlot(t *testing.T) {
 // checked against parses, with a real hash's iterations and key length, and
 // matches no password, the empty one included.
 func TestDummyHash(t *testing.T) {
-	iterations, salt, key, err := ParseHash(DummyHash)
-	if err != nil || iterations != HashIterations || len(salt) != 16 || len(key) != HashLen {
-		t.Fatalf("DummyHash %q: %d iterations, salt %d, key %d, %v", DummyHash, iterations, len(salt), len(key), err)
+	iterations, salt, key, err := wiki.ParseHash(wiki.DummyHash)
+	if err != nil || iterations != wiki.HashIterations || len(salt) != 16 || len(key) != wiki.HashLen {
+		t.Fatalf("DummyHash %q: %d iterations, salt %d, key %d, %v", wiki.DummyHash, iterations, len(salt), len(key), err)
 	}
-	_, _, realKey, _ := ParseHash(HashPassword("pw"))
+	_, _, realKey, _ := wiki.ParseHash(wiki.HashPassword("pw"))
 	if len(realKey) != len(key) {
 		t.Errorf("key %d bytes, a real hash's %d", len(key), len(realKey))
 	}
-	if CheckPassword("", DummyHash) || CheckPassword("pw", DummyHash) {
+	if wiki.CheckPassword("", wiki.DummyHash) || wiki.CheckPassword("pw", wiki.DummyHash) {
 		t.Error("the dummy hash matches")
 	}
 }

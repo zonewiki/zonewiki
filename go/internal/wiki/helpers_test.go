@@ -1,0 +1,220 @@
+package wiki
+
+// The helpers the wiki's internal tests call, each a copy of its twin in
+// wikitest (go/internal/wiki/wikitest), which these tests can't import,
+// since it imports the wiki: TestTheWikisHelpersAreWikitests
+// (go/twins_guard_test.go) holds each to its twin, so a change to one is
+// made to both. The external tests (package wiki_test) use wikitest's.
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+	"zonewiki/internal/settingsfile"
+)
+
+func withUsers(t *testing.T, wk *Wiki, names ...string) {
+	t.Helper()
+	wk.Settings().Users = map[string]*User{}
+	for _, n := range names {
+		wk.Settings().Users[n] = &User{Name: n}
+	}
+}
+
+// withGroups: users as "name" or "name:group,group", and the groups made of
+// groups (group → what it includes), as a settings file would give them.
+func withGroups(t *testing.T, wk *Wiki, includes map[string][]string, users ...string) {
+	t.Helper()
+	s := wk.Settings()
+	s.Users, s.Includes = map[string]*User{}, includes
+	for _, u := range users {
+		name, groups, _ := strings.Cut(u, ":")
+		s.Users[name] = &User{Name: name}
+		if groups != "" {
+			s.Users[name].Groups = strings.Split(groups, ",")
+		}
+	}
+	s.JoinGroups()
+}
+
+// configWiki: a test wiki with this settings file, Zonewiki started on it.
+func configWiki(t *testing.T, text string) (*Wiki, string) {
+	t.Helper()
+	wk := testWiki(t, nil)
+	path := wk.ConfigPath()
+	if text != "" {
+		if err := settingsfile.Write(path, text); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f, err := ReadConfigFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := LoadSettings(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldEvery := ReloadEvery
+	ReloadEvery = 0
+	t.Cleanup(func() { ReloadEvery = oldEvery })
+	wk.StartSettings(s)
+	return wk, path
+}
+
+func mustParse(t *testing.T, text string) *settingsfile.File {
+	t.Helper()
+	f, err := ParseConfig(text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+func writeTestPage(t *testing.T, wk *Wiki, rel string) {
+	t.Helper()
+	p := filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
+	if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte("# P\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// importOpWiki: a wiki with git and users: alice in the group dev, bob, and
+// vera a viewer; its home page committed.
+func importOpWiki(t *testing.T) *Wiki {
+	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	user := func(name, more string) string {
+		return "[user " + name + "]\npassword = " + HashPassword(name+"-pw") + "\n" + more
+	}
+	wk, _ := configWiki(t, user("alice", "groups = dev\n")+user("bob", "")+user("vera", "role = viewer\n"))
+	if err := os.WriteFile(filepath.Join(wk.Cfg.Data, "index.md"), []byte("# Home\n\nWelcome.\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	wk.Cfg.GitEnabled = true
+	wk.GitSetup()
+	return wk
+}
+
+func headSHA(t *testing.T, wk *Wiki) string {
+	t.Helper()
+	return strings.TrimSpace(wk.RunGit("rev-parse", "HEAD").Stdout)
+}
+
+// set changes a variable for one test.
+func set[T any](t *testing.T, v *T, to T) {
+	old := *v
+	*v = to
+	t.Cleanup(func() { *v = old })
+}
+
+// testWiki gives the test a wiki of its own: a fresh folder with these pages
+// (slug → text; pages under secret/ are not for sharing), and a new Wiki
+// with its config pointed at it and its settings, which it returns
+// (NewWikiIn; wikitest.New makes package main's tests theirs the same way).
+// When the test ends, what that wiki still had running has ended (Settle).
+func testWiki(t testing.TB, pages map[string]string) *Wiki {
+	t.Helper()
+	wk, err := NewWikiIn(t.TempDir(), pages, "noshare = #noshare, secret/\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(wk.Settle)
+	return wk
+}
+
+// clock replaces now for a test.
+func clock(t *testing.T, wk *Wiki, at time.Time) *time.Time {
+	t.Helper()
+	cur := at
+	set(t, &wk.Clock, func() time.Time { return cur })
+	return &cur
+}
+
+// openByID: the open tasks user sees, by id.
+func openByID(wk *Wiki, user string) map[string]*Task {
+	out := map[string]*Task{}
+	for _, t := range wk.TaskFiles.Open(AsUser(user)) {
+		out[t.ID] = t
+	}
+	return out
+}
+
+// mustList makes a list, unpinned (as an assistant's create_task_list does).
+func mustList(t *testing.T, wk *Wiki, user, name string, private bool) string {
+	t.Helper()
+	ref, err := wk.CreateListOp(AsUser(user), name, private, false, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ref
+}
+
+func refusedWith(err error, kind Refusal) bool {
+	rf, ok := RefusalOf(err)
+	return ok && rf.Kind == kind
+}
+
+// ownList: user's private list "own", made when it isn't there.
+func ownList(t *testing.T, wk *Wiki, user string) string {
+	t.Helper()
+	if _, ok := wk.TaskLists(AsUser(user))["own"]; !ok {
+		if _, err := wk.CreateListOp(AsUser(user), "own", true, false, "", ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return "own"
+}
+
+// teamList: the shared list "team", made when it isn't there.
+func teamList(t *testing.T, wk *Wiki, user string) string {
+	t.Helper()
+	if _, ok := ResolveList("team", wk.TaskLists(AsUser(user))); !ok {
+		if _, err := wk.CreateListOp(AsUser(user), "team", false, false, "", ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return "team"
+}
+
+// newTestTask creates a task as user through the API's path; private asks
+// for it to be theirs alone: in their private list "own". With users a
+// shared task is always in a list: one that isn't private and names none
+// (more: "list") is in the shared list "team"; pass "list", "" for the
+// user's Inbox. Without users it is in no list.
+func newTestTask(t *testing.T, wk *Wiki, user, title string, private bool, more ...string) *Task {
+	t.Helper()
+	data := JSONObj{}
+	data.Set("title", title)
+	if private {
+		data.Set("list", ownList(t, wk, user))
+	} else if wk.InboxOwner(AsUser(user)) != "" && !slices.Contains(more, "list") {
+		data.Set("list", teamList(t, wk, user))
+	}
+	for i := 0; i+1 < len(more); i += 2 {
+		data.Set(more[i], more[i+1])
+	}
+	task, err := wk.CreateTask(AsUser(user), data, "Create task")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return task
+}
+
+func fileText(t *testing.T, path string) string {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+	return string(b)
+}

@@ -18,7 +18,7 @@ import (
 // on (https when a proxy says so), and a sign-up mail's the path alone.
 func TestLinkAddresses(t *testing.T) {
 	wk := wikitest.New(t, nil)
-	withUsers(t, wk, "alice")
+	wikitest.WithUsers(t, wk, "alice")
 	shown := regexp.MustCompile(`<code class="users-link">([^<]*)</code>`)
 	for i, c := range []struct {
 		base, proto, want string
