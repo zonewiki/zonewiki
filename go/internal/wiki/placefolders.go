@@ -35,6 +35,29 @@ func (wk *Wiki) folderHasHistory(folders ...string) bool {
 	return strings.TrimSpace(wk.RunGitEnv(GitTimeout, "", []string{"GIT_LITERAL_PATHSPECS=0"}, args...).Stdout) != ""
 }
 
+// folderLies: one of the folders (each two names, as place.go gives them:
+// GroupFolders, UserFolders) lies on disk in the wiki, in any case
+// (EqualFold, wider than git's ASCII: on disk more names are taken, never
+// fewer), whatever is in it: for whether a name is taken.
+func (wk *Wiki) folderLies(folders ...string) bool {
+	top, _ := os.ReadDir(wk.Cfg.Data)
+	for _, f := range folders {
+		dir, name, _ := strings.Cut(f, "/")
+		for _, d := range top {
+			if !d.IsDir() || !strings.EqualFold(d.Name(), dir) {
+				continue
+			}
+			inside, _ := os.ReadDir(filepath.Join(wk.Cfg.Data, d.Name()))
+			for _, e := range inside {
+				if strings.EqualFold(e.Name(), name) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
 // folderMoveRefused: why the pages in the folder from can't move to to
 // (where they would be the same path below it) for user, who moves a
 // place's folder whole: one would land where SafePath opens no page (a

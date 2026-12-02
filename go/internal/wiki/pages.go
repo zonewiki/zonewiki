@@ -14,6 +14,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -379,6 +380,17 @@ func (wk *Wiki) IterPages() []PageFile {
 		return nil
 	})
 	return out
+}
+
+// pagesToRewrite: the pages a change rewrites wherever they are, for
+// whoever makes it (links re-pointed for a rename, a folder's move or a
+// note appended; a tag or a list renamed in embeds): IterPages, but for
+// what lies in private/ or groups/ from before spaces/ (inFormerFolders),
+// which no one sees: written and committed, it would be read in the
+// history by its former place's people. The move into spaces/ itself
+// (spacesmove.go) reads IterPages.
+func (wk *Wiki) pagesToRewrite() []PageFile {
+	return slices.DeleteFunc(wk.IterPages(), func(p PageFile) bool { return wk.inFormerFolders(p.Slug) })
 }
 
 // SortedPages: every page of the wiki (IterPages), by slug, whoever may see
@@ -1107,7 +1119,7 @@ func (wk *Wiki) rewriteLinksSeenBy(text, oldSlug, newSlug, source, section strin
 func (wk *Wiki) updateReferences(oldSlug, newSlug, section string) ([]string, error) {
 	var modified []string
 	var errs []error
-	for _, p := range wk.IterPages() {
+	for _, p := range wk.pagesToRewrite() {
 		content, err := ReadText(p.Path)
 		if err != nil {
 			errs = append(errs, err)
@@ -1465,7 +1477,7 @@ func (wk *Wiki) rewriteMovedLinks(moves map[string]string) ([]string, error) {
 			modified = append(modified, p)
 		}
 	}
-	for _, p := range wk.IterPages() {
+	for _, p := range wk.pagesToRewrite() {
 		source := p.Slug
 		if o, ok := inverse[p.Slug]; ok {
 			source = o

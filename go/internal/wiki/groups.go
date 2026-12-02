@@ -131,7 +131,7 @@ func (wk *Wiki) groupNameUsed(s *Settings, name string) bool {
 			return true
 		}
 	}
-	return false
+	return wk.folderLies(GroupFolders(name)...)
 }
 
 // GroupTakenMsg: what who asks for a name that is taken is told.

@@ -205,10 +205,8 @@ func (wk *Wiki) userNameHasHistory(name string) bool {
 		Exists(wk.watchPath(name)) || wk.namedInTasks(name) {
 		return true
 	}
-	for _, folder := range UserFolders(name) {
-		if Exists(filepath.Join(wk.Cfg.Data, filepath.FromSlash(folder))) {
-			return true
-		}
+	if wk.folderLies(UserFolders(name)...) {
+		return true
 	}
 	if !wk.Cfg.GitEnabled {
 		return false

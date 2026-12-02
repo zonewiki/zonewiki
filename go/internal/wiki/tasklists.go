@@ -1045,7 +1045,7 @@ func (p *listRenamePlan) scanTasks(wk *Wiki) error {
 // whose registries name the list, each with its new text; those user sees
 // are what the rename will say it changed.
 func (p *listRenamePlan) scanPages(wk *Wiki, user Asker) error {
-	for _, page := range wk.IterPages() {
+	for _, page := range wk.pagesToRewrite() {
 		o, private := wk.PlaceOf(page.Slug).listsOwner(), !wk.PlaceOf(page.Slug).Shared()
 		if private && !slices.Contains(p.owners, o) || p.l.Private() && o != p.l.Owner {
 			continue

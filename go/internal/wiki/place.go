@@ -296,21 +296,47 @@ func (wk *Wiki) keptNowhere(rel string) (folder string, spaces, ok bool) {
 // were kept before spaces/, is in the place it became, as PlaceOf judged
 // it there before: a user's of that name now (one removed and added again
 // has it again), a group's of that name (whoever is in it now; a name a
-// group went by before is no group's). Cleaned and in any case, as PlaceOf;
-// anything else there no one's. For the doors that read the past alone
-// (CanSeeInHistory): what lies in those folders now is PlaceOf's, no one's.
+// group went by before is no group's). Cleaned, and in any ASCII case,
+// as git's icase pathspec finds a folder for the name checks
+// (folderHasHistory): a letter only Unicode folds to one of theirs (the
+// Kelvin sign, ſ) makes the path no one's, so no name check misses what
+// is read here; anything else there no one's too. For the doors that read
+// the past alone (CanSeeInHistory): what lies in those folders now is
+// PlaceOf's, no one's.
 func (wk *Wiki) HistoryPlaceOf(rel string) Place {
 	s := wk.Settings()
 	dir, rest, _ := strings.Cut(path.Clean(rel), "/")
-	name, _, inside := strings.Cut(strings.ToLower(rest), "/")
+	name, _, inside := strings.Cut(asciiLower(rest), "/")
 	switch {
 	case s == nil || s.Users == nil || !inside:
-	case strings.EqualFold(dir, closedPrivate) && s.Users[name] != nil:
+	case asciiLower(dir) == closedPrivate && s.Users[name] != nil:
 		return Place{OfUser, name}
-	case strings.EqualFold(dir, closedGroups) && GroupNameRE.MatchString(name):
+	case asciiLower(dir) == closedGroups && GroupNameRE.MatchString(name):
 		return Place{OfGroup, name}
 	}
 	return wk.PlaceOf(rel)
+}
+
+// asciiLower: s with A–Z in small letters, every other letter as it is.
+func asciiLower(s string) string {
+	return strings.Map(func(r rune) rune {
+		if 'A' <= r && r <= 'Z' {
+			return r + 'a' - 'A'
+		}
+		return r
+	}, s)
+}
+
+// inFormerFolders: with users, rel (a slug, or a file as git names it)
+// lies in private/ or groups/ at the wiki's top, in any case as PlaceOf
+// reads it: what is left there is no one's, and no one's change writes it
+// (pagesToRewrite). A page of the name at the top is no part of it.
+func (wk *Wiki) inFormerFolders(rel string) bool {
+	if s := wk.Settings(); s == nil || s.Users == nil {
+		return false
+	}
+	dir, _, found := strings.Cut(path.Clean(rel), "/")
+	return found && slices.ContainsFunc(closedDirs, func(c string) bool { return strings.EqualFold(dir, c) })
 }
 
 // UserFolders, GroupFolders: every folder the history may hold the user's

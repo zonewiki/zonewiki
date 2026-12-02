@@ -293,3 +293,187 @@ func TestTheHistorysPlaceIsTheLiveOneButInTheOldFolders(t *testing.T) {
 		}
 	}
 }
+
+// What someone else's change rewrites on every page (links re-pointed for
+// a rename, a folder's move, a note appended or a group renamed; a tag or
+// a list renamed in embeds) leaves what lies in private/ or groups/ alone:
+// not written, not committed, so its former place's people don't read it
+// in the history, and the commit holds only what its writer sees (bob
+// undoes his own tag's rename). Elsewhere a no one's page is
+// rewritten as before (a link in spaces/~ghost/, of a removed user).
+func TestOthersWritesLeaveTheOldFoldersAlone(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		do   func(t *testing.T, wk *wiki.Wiki) (sha string)
+	}{
+		{"a rename", func(t *testing.T, wk *wiki.Wiki) string {
+			if _, _, err := wk.RenamePageOp(wiki.AsUser("bob"), "notes/shared", "notes/shared2", "", wiki.MoveSure{Wider: true, Narrower: true}); err != nil {
+				t.Fatal(err)
+			}
+			return wikitest.HeadSHA(t, wk)
+		}},
+		{"a folder's move", func(t *testing.T, wk *wiki.Wiki) string {
+			if _, _, _, err := wk.MoveFolderOp(wiki.AsUser("bob"), "notes", "notes2", "", wiki.MoveSure{Wider: true, Narrower: true}); err != nil {
+				t.Fatal(err)
+			}
+			return wikitest.HeadSHA(t, wk)
+		}},
+		{"a note appended", func(t *testing.T, wk *wiki.Wiki) string {
+			note, err := wk.CreateQuicknote(wiki.AsUser("bob"), "Idea", nil, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, rel := range []string{"Private/Alice/caps.md", "groups/apollo/a.md", "spaces/~ghost/g.md"} {
+				p := filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
+				text := wikitest.FileText(t, p)
+				if err := os.WriteFile(p, []byte(text+" [["+note+"]]\n"), 0o666); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if _, _, _, err := wk.AppendQuicknote(wiki.AsUser("bob"), note, "notes/shared", "Idea", ""); err != nil {
+				t.Fatal(err)
+			}
+			return wikitest.HeadSHA(t, wk)
+		}},
+		{"a tag renamed", func(t *testing.T, wk *wiki.Wiki) string {
+			if _, err := wk.RenameTagOp(wiki.AsUser("bob"), "foo", "bar", false, ""); err != nil {
+				t.Fatal(err)
+			}
+			sha := wikitest.HeadSHA(t, wk)
+			if _, err := wk.UndoChangesOp(wiki.AsUser("bob"), []string{sha}, "", nil); err != nil {
+				t.Errorf("bob can't undo his tag's rename: %v", err)
+			}
+			return sha
+		}},
+		{"a list renamed", func(t *testing.T, wk *wiki.Wiki) string {
+			if _, err := wk.RenameListOp(wiki.AsUser("bob"), "team", "crew", ""); err != nil {
+				t.Fatal(err)
+			}
+			return wikitest.HeadSHA(t, wk)
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			wk := wikitest.OldLayout(t)
+			wikitest.TeamList(t, wk, "bob")
+			at := func(rel string) string { return filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel)) }
+			embeds := " [[notes/shared]] [[tasks: tag=foo]] [[tasks: list=team]]\n"
+			left := map[string]string{
+				"Private/Alice/caps.md": "# Caps\n\nsecretlivewords" + embeds,
+				"groups/apollo/a.md":    "# A\n\napollowords" + embeds,
+			}
+			for rel, text := range left {
+				if err := os.WriteFile(at(rel), []byte(text), 0o666); err != nil {
+					t.Fatal(err)
+				}
+			}
+			wikitest.WritePage(t, wk, "spaces/~ghost/g.md")
+			if err := os.WriteFile(at("spaces/~ghost/g.md"), []byte("# G\n\n[[notes/shared]]\n"), 0o666); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(at("notes/shared.md"), []byte("# Shared\n\n[[tasks: tag=foo]] [[tasks: list=team]]\n"), 0o666); err != nil {
+				t.Fatal(err)
+			}
+			if err := wk.GitCommit("bob", "Save", at("notes/shared.md"), at("spaces/~ghost/g.md")); err != nil {
+				t.Fatal(err)
+			}
+			setup := wikitest.HeadSHA(t, wk)
+			before := len(wk.PageLog(wiki.AsUser("alice"), at("Private/Alice/caps.md")))
+			ghost := wikitest.FileText(t, at("spaces/~ghost/g.md"))
+			sha := c.do(t, wk)
+			for rel, text := range left {
+				if got := wikitest.FileText(t, at(rel)); !strings.HasPrefix(got, text) {
+					t.Errorf("%s rewritten: %q", rel, got)
+				}
+			}
+			for _, f := range wk.GitUncommittedFiles() {
+				delete(left, f.Filepath)
+			}
+			if len(left) > 0 {
+				t.Errorf("committed: %v", left)
+			}
+			if n := len(wk.PageLog(wiki.AsUser("alice"), at("Private/Alice/caps.md"))); n != before {
+				t.Errorf("alice's old page gained %d versions", n-before)
+			}
+			for _, e := range wk.WikiChanges(wiki.AsUser("alice"), wiki.ChangesOf{}, 5) {
+				if e.Sha == setup {
+					break
+				}
+				for _, f := range e.Files {
+					if strings.HasPrefix(strings.ToLower(f), "private/") || strings.HasPrefix(f, "groups/") {
+						t.Errorf("alice's Changes: %s in %s", f, e.Msg)
+					}
+				}
+			}
+			if out := wk.RunGit("show", "--name-only", "--format=", sha).Stdout; strings.Contains(strings.ToLower(out), "private/") || strings.Contains(out, "groups/") {
+				t.Errorf("the commit holds %q", out)
+			}
+			if (c.name == "a rename" || c.name == "a folder's move") && wikitest.FileText(t, at("spaces/~ghost/g.md")) == ghost {
+				t.Error("a no one's page elsewhere is no longer rewritten")
+			}
+		})
+	}
+}
+
+// The history's place and the name checks read a folder's spelling alike,
+// closed: the top folder and the name in any ASCII case, as git's icase
+// pathspec finds them (GroupNameTaken, userNameHasHistory); a letter that
+// only Unicode folds to one of theirs (the Kelvin sign, ſ) makes the path
+// no one's in the history, so no name check misses a folder the history
+// reads as a place's. A folder lying on disk in groups/, never committed,
+// takes its name too, in any case, as a user's in private/ does.
+func TestTheHistorysSpellingsAreTheNameChecks(t *testing.T) {
+	const kelvin = "K" // the Kelvin sign, which Unicode folds to k
+	wk := wikitest.OldLayout(t)
+	s := wk.Settings()
+	s.Users["kate"] = &wiki.User{Name: "kate"}
+	for rel, want := range map[string]wiki.Place{
+		"groups/" + kelvin + "it/x": {}, "groupſ/dev/x": {}, "private/" + kelvin + "ate/x": {}, "privatE/alice/x": {Kind: wiki.OfUser, Name: "alice"},
+		"GROUPS/Dev/x": {Kind: wiki.OfGroup, Name: "dev"}, "Groups/KIT/x": {Kind: wiki.OfGroup, Name: "kit"}, "PRIVATE/Kate/x": {Kind: wiki.OfUser, Name: "kate"},
+	} {
+		if got := wk.HistoryPlaceOf(rel); got != want {
+			t.Errorf("HistoryPlaceOf(%q) = %+v, want %+v", rel, got, want)
+		}
+	}
+	p := filepath.Join(wk.Cfg.Data, "groups", kelvin+"it", "x.md")
+	_ = os.MkdirAll(filepath.Dir(p), 0o777)
+	_ = os.WriteFile(p, []byte("# X\n"), 0o666)
+	if err := wk.GitCommit("", "Save", p); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.RemoveAll(filepath.Dir(p))
+	if err := wk.GitCommit("", "Delete", p); err != nil {
+		t.Fatal(err)
+	}
+	taken := wk.GroupNameTaken(s, "kit", "")
+	s.Users["kate"].Groups = []string{"kit"} // the new group kit, had it been let
+	s.JoinGroups()
+	if !taken && wk.CanSeeInHistory(wiki.AsUser("kate"), "groups/"+kelvin+"it/x.md") {
+		t.Error("a new group kit reads a past its name check doesn't find")
+	}
+	for _, rel := range []string{"groups/foo/x.md", "Groups/Bar/x.md"} {
+		wikitest.WritePage(t, wk, rel)
+	}
+	for _, name := range []string{"foo", "bar"} {
+		if !wk.GroupNameTaken(s, name, "") {
+			t.Errorf("a folder groups/%s lying there doesn't take the name", name)
+		}
+	}
+}
+
+// In sharing mode, Changes asks a page in private/ or groups/ from before
+// spaces/ by its folder alone (as Deleted Pages does, SeesPast): the tags
+// of a file lying there now are not read.
+func TestChangesReadNoTagOfAFileLyingInTheOldFolders(t *testing.T) {
+	wk := wikitest.OldLayout(t)
+	wk.Settings().NoshareTags = map[string]bool{"noshare": true}
+	if err := os.WriteFile(filepath.Join(wk.Cfg.Data, "Private", "Alice", "caps.md"), []byte("---\ntags: [noshare]\n---\n# Caps\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, e := range wk.WikiChanges(wiki.AsUser("alice"), wiki.ChangesOf{Sharing: true}, 100) {
+		found = found || e.Msg == "Create Private/Alice/caps"
+	}
+	if !found {
+		t.Error("the commit is hidden by the tag of the file lying there now")
+	}
+}

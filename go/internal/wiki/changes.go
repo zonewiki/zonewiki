@@ -253,7 +253,15 @@ func (wk *Wiki) WikiChanges(user Asker, of ChangesOf, limit int) []LogEntry {
 			return false
 		}
 		slug, isPage := strings.CutSuffix(path, ".md")
-		return !(of.Sharing && isPage && wk.IsNoshare(slug))
+		if !of.Sharing || !isPage {
+			return true
+		}
+		// One lying in private/ or groups/ now is no page of theirs: its
+		// past is asked by its folder alone, as SeesPast asks it.
+		if wk.inFormerFolders(slug) {
+			return !wk.inNoshareFolder(slug)
+		}
+		return !wk.IsNoshare(slug)
 	}
 	see := shown
 	keep := func(e LogEntry) bool {

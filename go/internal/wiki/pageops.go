@@ -575,7 +575,7 @@ func (wk *Wiki) CheckTagRename(user Asker, tag, newName string, merge bool) (*ta
 			taken = taken || visible && tags[strings.ToLower(name)]
 		}
 	}
-	pages := wk.IterPages()
+	pages := wk.pagesToRewrite()
 	texts := make([]string, len(pages))
 	for i, p := range pages {
 		text, err := ReadText(p.Path)
