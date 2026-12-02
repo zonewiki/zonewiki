@@ -1,6 +1,6 @@
 """Math in pages over HTTP: what is math is no link, and display math is no
 section. The parser and the source-side counts have Go tests
-(go/math_test.go); rendering with KaTeX, tests/e2e/test_figures.py."""
+(go/internal/render/math_test.go); rendering with KaTeX, tests/e2e/test_figures.py."""
 
 import re
 

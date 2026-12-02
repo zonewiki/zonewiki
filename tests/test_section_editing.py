@@ -1,6 +1,7 @@
 """Section editing through the /edit and /api/save routes: a section's
 editor, saving it into the page, conflicts, auto-save's anchors. How pages
-split into sections and the splicing have Go tests (go/sections_test.go)."""
+split into sections and the splicing have Go tests
+(go/internal/render/sections_test.go)."""
 
 import html
 import re

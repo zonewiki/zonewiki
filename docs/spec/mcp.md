@@ -508,7 +508,7 @@ The commits name no page and no count: the pages may be the writer's private one
 #### `append_to_page`
 
 Adds at the end of the page, or at the end of the section under a heading
-(`appendAt`: the headings the markdown parser finds, `pageHeadings`, so setext ones too and not a `##` in a comment or the frontmatter; any level, compared as plain text without case and leading `#`s;
+(`appendAt`: the headings the markdown parser finds, `render.PageHeadings`, so setext ones too and not a `##` in a comment or the frontmatter; any level, compared as plain text without case and leading `#`s;
 the section ends before the next heading of its level or higher, headings in fenced code don't count; subsections belong to it).
 A missing heading is an error that lists the page's headings.
 For logs: no read of the page first.

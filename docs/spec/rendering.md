@@ -158,7 +158,7 @@ The text stays `@name`: the chip is how it is shown, nothing is written into the
 | Who isn't signed in, a wiki without users | no chips at all |
 | In a heading, in a link's text | a chip too; the heading's id and its label in the side column are of the text as written |
 
-How: `@name` is an inline of its own (`mentionParser` in `go/markdown.go`, triggered by `@` after a space, a bracket or a line's start, as `mentionRE` reads a mention), whose node holds the text as its child, so every reading of a heading's or a link's text reads the name as written.
+How: `@name` is an inline of its own (`mentionParser` in `go/internal/render/markdown.go`, triggered by `@` after a space, a bracket or a line's start, as `mentionRE` reads a mention), whose node holds the text as its child, so every reading of a heading's or a link's text reads the name as written.
 The renderer puts the chip around it where `Env.Mention` says so (`mentionChips` in `go/mentions.go`), and nothing where it doesn't: without it a render is what it was.
 Tests: `test_a_name_that_tells_is_a_chip` in `tests/test_page_mentions.py`.
 
@@ -242,7 +242,7 @@ A page's own text that looks like such a token (`\ue000N\ue001`, or `\ue002N\ue0
 ### How wikilinks are parsed
 
 - Wikilinks are an inline of goldmark's (`wikilinkParser`, before its links, an inline like a link; one line, no bracket inside), written by the renderer as links through `Env.Wikilink` (`wikilinker` in `go/render.go`), so code spans, math and raw HTML (an attribute's `[[…]]`) keep theirs as text.
-- A table splits its rows at `|` before inlines are parsed: `escapeWikilinkPipes` writes the `|` of a wikilink on a table's lines as `\|` (GFM's pipe in a cell) before the parse, and the parser reads it back; elsewhere it stays as written.
+- A table splits its rows at `|` before inlines are parsed: `render.EscapeWikilinkPipes` writes the `|` of a wikilink on a table's lines as `\|` (GFM's pipe in a cell) before the parse, and the parser reads it back; elsewhere it stays as written.
 - An HTML block is raw to goldmark: its wikilinks are linked in its text between the tags (`wikilinksInHTML`), not in its attributes.
 - `mdtext.SplitWikilink` parses all forms (server), `wikilinkHref` in `js/mdtext.js` the same for the editor's Enter-on-a-wikilink (task descriptions render on the server, `renderNotes`).
 - `/api/preview` renders them the same way, so the live editor preview shows wikilinks as the page does.
@@ -423,7 +423,7 @@ Task descriptions and comments are rendered as pages are (`renderNotes`), displa
 
 #### How math is kept and rendered
 
-The server (`go/math.go`, a goldmark extension) keeps the TeX as written,
+The server (`go/internal/render/math.go`, a goldmark extension) keeps the TeX as written,
 so `_`,
 `*`,
 `--` and quotes inside it are never emphasis or typography,
@@ -665,10 +665,10 @@ It asks first, saying how many, by which assistant and from when to when; the re
 
 ### The render pipeline
 
-`viewPage` (`go/routes.go`) reads `<slug>.md`, `renderMd()` (`go/render.go`) converts it to HTML with goldmark (`go/markdown.go`), and `page(…, "view.html", …)` renders it into the page (see Templates).
+`viewPage` (`go/routes.go`) reads `<slug>.md`, `renderMd()` (`go/render.go`) converts it to HTML with goldmark (`go/internal/render/markdown.go`), and `page(…, "view.html", …)` renders it into the page (see Templates).
 A path with a slug in it is built with `mdtext.PathURL()`, which percent-encodes it, so a file named with a quote, `#` or space still gets a working link that is safe in an attribute.
 
-One goldmark set up with Zonewiki's rules is built per kind (block, inline) and reused from a pool (`mdRenderer` in `go/markdown.go`), bound to one render's `Env` at a time;
+One goldmark set up with Zonewiki's rules is built per kind (block, inline) and reused from a pool (`mdRenderer` in `go/internal/render/markdown.go`), bound to one render's `Env` at a time;
 how headings carry their ids is the renderer's (`Env.HeadingIDs`: `id` on a page, `data-pid` in the search preview, none in task descriptions and comments), not a rewrite of its output.
 
 ### Heading ids
@@ -676,24 +676,24 @@ how headings carry their ids is the renderer's (`Env.HeadingIDs`: `id` on a page
 **A heading's id is `mdtext.HeadingID`** of its text, the same function a `[[page#Section]]` link's anchor comes from (`SectionAnchor`) and the browser's `headingId` is held to (`tests/test_text_parity.py`):
 what is no letter, digit, `_`, `-` or space goes, then the ends are trimmed, so "& more" is `more`.
 
-**Unless it is one of Zonewiki's own ids** (`zonewikiID` in `go/elementids.go`): then it gets `user-content-` in front, as an id in a page's raw HTML does (Raw HTML, above), so `## Modal` is `user-content-modal`.
+**Unless it is one of Zonewiki's own ids** (`zonewikiID` in `go/internal/render/elementids.go`): then it gets `user-content-` in front, as an id in a page's raw HTML does (Raw HTML, above), so `## Modal` is `user-content-modal`.
 A heading must not stand in for one of Zonewiki's elements: its scripts find them by id (`## Task edit id` ahead of a task list was the field the task dialog saves from), its styles select them (`## Img lightbox` was hidden), and an id is a global (`## Mermaid` was `window.mermaid`).
 Zonewiki's ids are those its templates, scripts and styles name, and the globals its scripts read, listed in `zonewikiIDList`; one ending in `-<number>` counts as its first part (a list embedded twice has `tasks-app-2`).
 `TestZonewikisIDsAreNoHeadingsIDs` finds them in the source and fails for one missing from the list.
-Where a heading's id is needed elsewhere it is asked the same way (`headingID`, `sectionAnchor`): a `[[Page#Modal]]` link, the side column's contents, a search result's or a linked task's section, a section's ☑ chip.
+Where a heading's id is needed elsewhere it is asked the same way (`render.HeadingID`, `render.SectionAnchor`): a `[[Page#Modal]]` link, the side column's contents, a search result's or a linked task's section, a section's ☑ chip.
 A `#modal` written by hand still finds the heading (`hashTarget` in `js/util.js`: a heading of the rendered text first, then an element with `user-content-` in front, then Zonewiki's own).
 
 ### Section headings and HTML post-processing
 
 Zonewiki's additions to goldmark's output work on the parsed document,
-not by regexes over the HTML (`go/markdown.go`):
+not by regexes over the HTML (`go/internal/render/markdown.go`):
 
 - the `heading` render function wraps each `##`/`###` directly in the page (not one in a quote, a list or a footnote: `sectionHeading`) in `.section-header` with its ✎ link when `renderMd` gets `EditSlug` (the page view;
-  numbered as `pageSections` in `go/sections.go` cuts sections, from the same parser),
+  numbered as `PageSections` in `go/internal/render/sections.go` cuts sections, from the same parser),
   and adds the `☑ N` chip from `SectionTasks` to any `##`/`###`;
 - `taskDates` turns the task-date comments (`<!--t:… d:…-->`, written by `mdtext.ToggleCheckbox`) into chips;
 - `zoneTransformer` handles image widths and `img-block` paragraphs;
-- `taskTransformer` gives a list item starting `[ ]`/`[x]` a checkbox; the server ticks the boxes it made, found in the same parse (`taskItems` in `go/checkboxes.go`, Checkbox index mapping in `docs/spec/editor.md`).
+- `taskTransformer` gives a list item starting `[ ]`/`[x]` a checkbox; the server ticks the boxes it made, found in the same parse (`taskItems` in `go/internal/render/checkboxes.go`, Checkbox index mapping in `docs/spec/editor.md`).
 
 ### Templates
 

@@ -198,11 +198,11 @@ The formatting bar's Task list shows **List settings**, the dialog a list's ⋯ 
 
 ### Task list checkboxes
 
-`- [ ] task` and `- [x] task` render as interactive checkboxes in page view (Zonewiki's `checkbox` node in `go/markdown.go`, rendered without `disabled`).
+`- [ ] task` and `- [x] task` render as interactive checkboxes in page view (Zonewiki's `checkbox` node in `go/internal/render/markdown.go`, rendered without `disabled`).
 
 - Clicking a checkbox in page view toggles the `[ ]`/`[x]` in the `.md` file and shows an **undo toast** ("Checked “…” · Undo"; undo is a second toggle).
 - Ticking also records when: it appends `<!--d:YYYY-MM-DDTHH:MM:SS-->` (or adds ` d:…` to an existing `<!--t:<created>-->`), unticking takes it out again;
-  the page shows these comments as small date chips (`taskDates` in `go/markdown.go`).
+  the page shows these comments as small date chips (`taskDates` in `go/internal/render/markdown.go`).
 - In the editor, clicking a checkbox in the live preview edits the textarea via `execCommand('insertText')` (undoable, triggers preview/auto-save).
 
 #### How a tick is saved
@@ -212,7 +212,7 @@ The tick is written to the file as an auto-save is, and not committed (`writeDra
 The toggle requests are chained (`toggleCheckboxOnServer`), so an undo can never overtake the toggle it reverts.
 
 **A page changed since the view loaded** (someone added an item above, an edit elsewhere):
-the article carries a key per checkbox (`data-task-keys`: `taskLineKeys`, its line without the mark and the tick's stamps, so it stays the same once ticked),
+the article carries a key per checkbox (`data-task-keys`: `render.TaskLineKeys`, its line without the mark and the tick's stamps, so it stays the same once ticked),
 and a toggle sends its index and its key;
 the server ticks the item at that index if its line has that key, else the one item whose line has it (the page changed since the view loaded),
 and if none or several do, answers 409 and the toast says "The page changed: reload to tick this" with a Reload button (the checkbox goes back).
@@ -228,11 +228,11 @@ All programmatic text insertions (list continuation, formatting bar, snippets, w
 Each `##`/`###` directly in the page has a ✎ button linking to `/edit/<slug>?section=N&h=<key>`.
 The editor loads only that section's text, from its heading up to the next `##` or `###`.
 
-- **A ✎ from a page view older than the page** still opens its own section: `h` is a short hash of the heading's line (`sectionKeys`), and `findSection` takes section N if its heading is still that one, else the one section with that heading.
+- **A ✎ from a page view older than the page** still opens its own section: `h` is a short hash of the heading's line (`render.SectionKeys`), and `render.FindSection` takes section N if its heading is still that one, else the one section with that heading.
   Gone, or several and none at N: the whole page opens.
   A link without `h` goes by the number.
 - **What is a section** is the markdown parser's answer,
-  for the ✎s and the editor alike (`pageSections`, `sectionHeading` in `go/sections.go`),
+  for the ✎s and the editor alike (`render.PageSections`, `sectionHeading` in `go/internal/render/sections.go`),
   so the Nth ✎ opens the Nth section: a setext heading (a text line, then `---`) is one,
   a `##` in an HTML comment or a code block isn't,
   and the frontmatter is none of it (it stays in the text before the first section).
@@ -535,7 +535,7 @@ A save onto a page that changed since the editor loaded it is merged line by lin
   `by` whose change it met, with users: the draft's author or the file's last commit's;
   `sent_hash` the save's own text as a whole page, kept as a base).
 - Done merges too and commits the result.
-- A section edit is spliced into the text it came from, merged as a whole page, and gets its new range: the one section whose heading line is the one the editor's text starts with (`findSection`).
+- A section edit is spliced into the text it came from, merged as a whole page, and gets its new range: the one section whose heading line is the one the editor's text starts with (`render.FindSection`).
 
 **No merge** (409 or Done's `?conflict=1`, as before; the 409 says `by`, gives the file's hash, kept as a base, and for a whole page `conflict`, the merged text with git's markers) when:
 the same lines changed on both sides,
@@ -569,7 +569,7 @@ It offers three buttons.
 
 #### Reload theirs
 
-First commits your text as yours (`set_aside=1` on `/api/save`: your text, whole or spliced in where its section is now (`spliceIntoPage`;
+First commits your text as yours (`set_aside=1` on `/api/save`: your text, whole or spliced in where its section is now (`render.SpliceIntoPage`;
 at the page's end if that can't be told, so nothing is replaced), committed as `Set aside an edit of <slug>`, then the page back as it was, `Reload <slug>`;
 without git nothing to commit),
 then reloads,
@@ -579,7 +579,7 @@ not lost.
 #### Keep mine
 
 Overwrites (`force_section` for a section, or no hash; `overwrite=1`).
-A section goes where its heading is now, the line the editor keeps in `section_heading`, found by `findSection`: never by its number alone, as a section added above moves the numbers;
+A section goes where its heading is now, the line the editor keeps in `section_heading`, found by `render.FindSection`: never by its number alone, as a section added above moves the numbers;
 if that can't be told, the heading gone or several like it, nothing is written, a 409 `section_gone` the banner explains.
 Whatever the page held that was never in git is committed first (only for `overwrite=1` or `force_section`, so a new page's saves, which have no hash yet, commit nothing),
 by its author or Zonewiki (`keepPending`, as before a delete, restore or rename: Commits in `docs/spec/users.md`).
@@ -596,7 +596,7 @@ The save on `pagehide` sends `leaving=1` (and a section's `section_idx`);
 with the banner up or markers left it sends `keep_left=1` instead, which keeps the text the same way without writing the page;
 refused, its text can't wait for a banner, and writing it would lose the other's change.
 So it is kept for its user (`keepLeftDraft`, `leaveDraft` in `go/merge.go`): `.zone/drafts/<user>/<slug>.json` (`_` without users; not a page, not in git, shown to no one else),
-the whole page as left (a section spliced into the text it came from, else into the page where its section is now, or at the end: `spliceIntoPage`) with that text as its base.
+the whole page as left (a section spliced into the text it came from, else into the page where its section is now, or at the end: `render.SpliceIntoPage`) with that text as its base.
 
 The user's next `/edit` of the page (a section editor redirects to the whole page) shows the banner: "You left changes here (date) that clash with a change made since.",
 with Reload theirs (the left text set aside into git),
@@ -651,11 +651,11 @@ and ticking a preview's checkbox (`toggleCheckboxInTextarea`).
 
 **The server ticks the boxes the page shows, by construction.**
 Only task-list items get a box: a list item whose first paragraph starts with `[ ]`/`[x]`, whitespace and text (`taskTransformer`); brackets in prose or later on the same line are not checkboxes.
-The server finds them in the parse the page renders from, as `go/sections.go` finds headings (`taskItems` in `go/checkboxes.go`: the parser's `checkbox` nodes, each mapped back to its mark in the file), and numbers, keys (`taskLineKeys`) and ticks (`toggleNthCheckbox`) by that, for a page view and a task's notes alike.
+The server finds them in the parse the page renders from, as `go/internal/render/sections.go` finds headings (`taskItems` in `go/internal/render/checkboxes.go`: the parser's `checkbox` nodes, each mapped back to its mark in the file), and numbers, keys (`render.TaskLineKeys`) and ticks (`render.ToggleNthCheckbox`) by that, for a page view and a task's notes alike.
 So a `- [ ]` line the page shows no box for (in an HTML comment, raw HTML, indented code, a fence inside a quote or a list item, as well as fenced code, display math and the frontmatter) shifts no number: the first ones once did, when the server counted lines, and a tick went to the hidden line before the box ticked.
 
 **The editor's preview, and a task's description preview, tick the box the server rendered too.**
-With what it renders the server says where each box's mark is in the text it was sent (`taskMarkOffsets`, from the same parse, counted in the browser's characters, UTF-16 code units): `/api/preview` in the header `Zone-Task-Marks` (`12,57`), `/api/render-notes` as `marks`, one list a note.
+With what it renders the server says where each box's mark is in the text it was sent (`render.TaskMarkOffsets`, from the same parse, counted in the browser's characters, UTF-16 code units): `/api/preview` in the header `Zone-Task-Marks` (`12,57`), `/api/render-notes` as `marks`, one list a note.
 A click on the Nth box of the preview ticks the textarea at the Nth mark (`toggleCheckboxInTextarea` in `js/mdedit.js`, `toggleCheckboxText` in `js/mdtext.js` for the description, whose preview is of the trimmed text).
 When the text has changed since the preview was made (typed in the moment before), the click changes nothing and the box goes back: the preview that follows the text has its own marks.
 The browser counts boxes itself only for a card's count of subtasks (`taskCheckboxOffsets` in `js/mdtext.js`, by lines: fenced code, display math and a leading frontmatter block skipped, but not a comment, raw HTML, indented code or a fence in a quote), which ticks nothing.

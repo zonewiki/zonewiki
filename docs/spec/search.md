@@ -487,7 +487,7 @@ Where its speed and memory were measured is the commits' messages (`git log go/i
 
 ### Chunks
 
-Each page is split at its headings, as the markdown parser finds them (`chunkSections`, `headingsIn`: setext and indented ones too, not those in code, comments, quotes or lists), long sections further at paragraphs (`maxChunkChars`).
+Each page is split at its headings, as the markdown parser finds them (`chunkSections`, `render.HeadingsIn`: setext and indented ones too, not those in code, comments, quotes or lists), long sections further at paragraphs (`maxChunkChars`).
 Each chunk is embedded as `title\nheading path\nbody`, the path being the heading after the ones it sits under (`Problems › Windows`, `chunkText`): a section headed "Windows" or "Next steps" says little on its own.
 The BM25 section index (`pageChunks`) keeps the section's own heading
 (with the path in its tokens too, every parent word repeated across sibling sections cost keyword ranking on a test set: `./run.sh eval`),

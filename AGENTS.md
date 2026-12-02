@@ -92,7 +92,7 @@ Links are written for the files (`tasks.md#lists`, `../screenshots/page.png`), a
 | Concern             | Choice                                       |
 |---------------------|----------------------------------------------|
 | Server              | Go (`net/http`), one process, one binary (`go/`) |
-| Markdown render     | `goldmark` (server renders to HTML), with Zonewiki's rules (`go/markdown.go`) |
+| Markdown render     | `goldmark` (server renders to HTML), with Zonewiki's rules (`go/internal/render/markdown.go`) |
 | HTML views          | Go `html/template` in `go/templates` (embedded in the binary), auto-escaped; what every page's layout shows is a typed `pageShell` (`.Shell`), a view's data a struct embedding `view` (`pageView`, `editView`, `historyListView` …; `page()` takes nothing else) |
 | Syntax highlight    | `highlight.js` (vendored in `public/vendor/`, no CDN) |
 | Math, diagrams      | KaTeX and Mermaid, vendored in `public/vendor/`, loaded by a page that has math or a diagram |
@@ -330,8 +330,9 @@ Where a guard is named, it fails for a forgotten step; where none is, only the r
   The server's code has no variable that holds a wiki: `main` makes the one it serves, and a Go test holds one of its own in a local `wk`, from `testWiki`, and hands it to its helpers; no variable of the tests holds one either.
   In the browser's code HTML is not put together as text in new places (`innerHTML = …`), and the code passes ESLint.
   Guards: `TestTheProcessKeepsNoNewState`, `TestNoFunctionGetsLonger` (`go/structure_guard_test.go`), `tests/test_js_guards.py`.
-- **A file has a layer** (render, search, wiki, mcp, web, main, from the bottom; the table in `go/layers_guard_test.go`): a declaration names nothing a file of a layer above its own declares, and below the web layer nothing of `net/http`; a new file goes in the layer of what it holds, and a declaration in a file of its layer.
-  Guard: `TestNoLayerNamesOneAbove`, with a count per file of what is named above today, which only gets less.
+- **A file has a layer** (search, wiki, mcp, web, main, from the bottom; the table in `go/layers_guard_test.go`): a declaration names nothing a file of a layer above its own declares, and below the web layer nothing of `net/http`; a new file goes in the layer of what it holds, and a declaration in a file of its layer.
+  Under them all is the markdown renderer, a package (`go/internal/render`): it knows no wiki (what a render needs of one comes in `render.Env`, set by `Wiki.markdown`) and imports of Zonewiki only the leaf packages its guard names.
+  Guards: `TestNoLayerNamesOneAbove`, with a count per file of what is named above today, which only gets less; `TestRenderImportsOnlyLeaves`.
 - **What an operation refuses with is a catalog** (the comments of `go/messages.go` and `go/refusal.go`): a refusal is `refuse(key, values…)`, `refuseAs(kind, key, values…)` or `refuseSaid(kind, said)`, and a question asked first `&askError{key.with(…)}`.
   The text is a `message` constant in its area's `go/messages_*.go`, under the operation it belongs to; one that more than one area uses is in `go/messages.go`, named without an area's noun.
   The values are names and numbers as they are at the call, or a `said` for words; a helper that says why something can't be done (`readOnlyWhy`), or a part of a sentence (`placeWho`), returns a `said` (`msgNoPage.with(slug)`).
