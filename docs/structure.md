@@ -62,7 +62,8 @@ What each file and folder of the repository is for.
 │   ├── admin.go            # The admin page (/admin, admins), its Wiki tab (the wiki's timezone) and its Users tab: roles, each user's groups (of those there are; groups themselves are on /groups), disable, remove, writing the settings file as the commands do (settingsedit.go)
 │   ├── links.go            # Invite and reset links: .zone/links, a link made, found, used and revoked
 │   ├── linksweb.go         # The links in the browser: the Users tab's open links, its invite, reset and revoke routes, the welcome page /welcome/<token>
-│   ├── signup.go           # Sign-up: /signup, the mail with its link, the account a sign-up link makes, the names it may not take (.zone/removed-users)
+│   ├── signup.go           # Sign-up: whether it is on, the mail with its link, the account a sign-up link makes, the names it may not take (.zone/removed-users)
+│   ├── signupweb.go        # The sign-up page /signup: the form, and what it says back
 │   ├── mail.go             # Mail through the deployment's SMTP server (ZONE_SMTP_*) or into the mail folder, for sign-up, confirming an address, the tasks' news and the morning's mail
 │   ├── spool.go            # The mail folder (ZONE_MAIL_SPOOL): each mail a file in .zone/outbox/, which the host sends
 │   ├── email.go            # Settings, Notifications (/notifications): which mail you want, a box a kind; and your mail address: set in the browser with your password, an admin's on the Users tab, confirmed by a mailed link before any mail goes to it; .zone/confirms

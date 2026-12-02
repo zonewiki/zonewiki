@@ -1,0 +1,64 @@
+// The sign-up page (/signup, docs/spec/users.md, Sign-up): the form that
+// takes a mail address, and what it says back, the same whatever the
+// address; the mail and the account are signup.go's.
+package main
+
+import (
+	"errors"
+	"net/http"
+	"strings"
+)
+
+// signupView: the sign-up page (signup.html).
+type signupView struct {
+	view
+	Email, Error string
+	Sent         bool // the mail went out: check your inbox
+	Domains      []string
+}
+
+func (wk *Wiki) signupRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /signup", wk.signupRoute)
+	mux.HandleFunc("POST /signup", wk.signupRoute)
+}
+
+// signupRoute: GET /signup shows the form, POST /signup mails the link.
+func (wk *Wiki) signupRoute(w http.ResponseWriter, r *http.Request) {
+	s := wk.settings()
+	if !wk.signupOn(s) {
+		http.NotFound(w, r)
+		return
+	}
+	if _, ok, _ := wk.signedIn(r); ok {
+		http.Redirect(w, r, "/", http.StatusFound)
+		return
+	}
+	v := &signupView{Domains: s.SignupDomains}
+	status := http.StatusOK
+	if r.Method == http.MethodPost {
+		v.Email = strings.TrimSpace(r.PostFormValue("email"))
+		if local, domain, ok := strings.Cut(v.Email, "@"); ok {
+			v.Email = local + "@" + strings.ToLower(domain)
+		}
+		switch {
+		case !validEmail(v.Email):
+			v.Error, status = "That isn't a mail address. Write it as name@example.org.", http.StatusBadRequest
+		case !domainAllowed(s, v.Email):
+			v.Error, status = "This wiki takes sign-ups only with an address at "+orList(s.SignupDomains)+".",
+				http.StatusBadRequest
+		case !wk.signupsByClient.take(wk, wk.clientKey(r)) || !wk.signupsInAll.take(wk, ""):
+			v.Error, status = "Too many sign-ups in the last hour: try again later.", http.StatusTooManyRequests
+		default:
+			if err := wk.mailSignup(s, v.Email); err != nil {
+				logf("sign-up mail to %s: %v", v.Email, err)
+				v.Error, status = "Zonewiki couldn't send the mail: try again later.", http.StatusBadGateway
+				if errors.Is(err, errTooManySignups) {
+					v.Error, status = "Too many sign-ups are waiting: try again later.", http.StatusTooManyRequests
+				}
+				break
+			}
+			v.Sent = true
+		}
+	}
+	wk.page(w, newReq(r), status, "signup.html", "Sign up", shell{noActions: true}, v)
+}
