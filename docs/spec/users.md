@@ -577,6 +577,7 @@ Tests: `TestGuidesAreAnAdmins` in `tests/test_roles.py`.
 #### Guides in private and group folders
 
 A guide in a user's private folder is theirs: only their own assistant reads it.
+A guide no one sees (in `private/` or `groups/` at the top, in a folder in `spaces/` of no user or no group, or straight in `spaces/`) steers no assistant, so what it pulls in stays every editor's to write: only a shared guide's and a group's guide's lines `@other.md` make a page an admin's (`guideImports`, `othersFollow`).
 A guide in a group's folder (`spaces/dev/AGENTS.md`, and what it pulls in) steers the assistant of everyone in the group, so it is an admin's too, and of the admins only one who is in the group sees it:
 the others in the group read it and are told "Only an admin of this wiki who is in the group can change this page … Ask an admin to join the group." (`groupGuideMsg`).
 A group with no admin in it has guides nobody changes until one joins.
@@ -1455,7 +1456,7 @@ There is nothing to set up for the folder itself: it is the folder of the group 
 ### A group's home
 
 The way in (`go/internal/web/privateweb.go`) is a pill in the switcher, for whoever is in a group (Modules in `docs/spec/navigation.md`; **g g**): called by the group for who is in one, **Groups** with a menu of them for who is in several.
-`/groups/<group>` opens the group's home, `spaces/<group>/index`, and makes it on the first visit of someone in the group who may write, from a small template (`# dev`, a line in italics that asks what the group is for, a team or a project, a line that the pages in this folder are seen and changed by whoever is in the group, a `## Links` heading; committed in their name, `Create spaces/dev/index`; `GroupHomeText`).
+`/groups/<group>` opens the group's home, `spaces/<group>/index` (`GroupPlace`: a group's name only, so `/groups/~alice` is a 404 and writes nothing), and makes it on the first visit of someone in the group who may write, from a small template (`# dev`, a line in italics that asks what the group is for, a team or a project, a line that the pages in this folder are seen and changed by whoever is in the group, a `## Links` heading; committed in their name, `Create spaces/dev/index`; `GroupHomeText`).
 A rename rewrites a home that is still the template, as Zonewiki writes it now or wrote it before it asked (`isGroupHomeText`), and leaves one its people changed.
 It is an ordinary page of the group; like the wiki's home and a private one it can't be renamed or deleted (`isGroupHome`, `IsProtected`).
 To anyone not in the group the address is a 404 that makes nothing, and so it is to a member who may not write (a viewer) while the home isn't made yet.

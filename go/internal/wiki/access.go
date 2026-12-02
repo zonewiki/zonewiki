@@ -139,7 +139,7 @@ func (wk *Wiki) adminsOnly(user Asker, slug string) bool {
 	// A group's guide steers the assistant of every member, as a shared one
 	// does everyone's: an admin's too, and of those only one who is in the
 	// group sees it at all (CanSee).
-	if p := wk.PlaceOf(slug); !p.Shared() && !p.ForMembers() {
+	if !othersFollow(wk.PlaceOf(slug)) {
 		return false
 	}
 	return wk.guidePage(slug)
@@ -157,6 +157,10 @@ func (wk *Wiki) guidePage(slug string) bool {
 	p := wk.SafePath(slug)
 	return p != "" && wk.guideImports()[p]
 }
+
+// othersFollow: a guide kept at p steers more assistants than its own
+// writer's: everyone's or a group's (adminsOnly's question).
+func othersFollow(p Place) bool { return p.Shared() || p.ForMembers() }
 
 func (wk *Wiki) guideImports() map[string]bool {
 	wk.imports.Lock()
@@ -188,18 +192,25 @@ func (wk *Wiki) guideImports() map[string]bool {
 		if err != nil {
 			return nil
 		}
+		rel, _ := RelInside(root, p)
+		rel = filepath.ToSlash(rel)
 		if d.IsDir() {
 			name := d.Name()
-			// Not a user's folder: a guide there is its user's. A group's is
-			// walked: a group's guides, and what they pull in, are admins'
-			// too, and so is a folder that is no one's.
 			if p != root && (strings.HasPrefix(name, "_") || strings.HasPrefix(name, ".")) {
 				return filepath.SkipDir
 			}
-			if rel, ok := RelInside(root, p); ok && p != root && wk.PlaceOf(filepath.ToSlash(rel)+"/x").Personal() {
+			// Only where other assistants follow a guide, as adminsOnly asks:
+			// everyone's folders and a group's. A user's guide is its user's,
+			// and one no one sees (private/, groups/, a folder in spaces/ of no
+			// user or group) steers no one. spaces/ itself is walked for the
+			// groups' folders in it.
+			if p != root && !strings.EqualFold(rel, SpacesFolder()) && !othersFollow(wk.PlaceOf(rel+"/x")) {
 				return filepath.SkipDir
 			}
 			return nil
+		}
+		if !othersFollow(wk.PlaceOf(strings.TrimSuffix(rel, ".md"))) {
+			return nil // a guide straight in spaces/ itself: no one's
 		}
 		if GuideFiles[strings.ToLower(d.Name())] || filepath.Dir(p) == root && d.Name() == GuideSlug+".md" {
 			follow(p, 0)
@@ -483,6 +494,21 @@ func (wk *Wiki) seenFolders(user Asker) []string {
 			if folder := name + "/" + f.Name(); f.IsDir() && wk.PlaceOf(folder+"/page").Sees(wk, user) {
 				out = append(out, folder)
 			}
+		}
+	}
+	return out
+}
+
+// unseenAtTop: the files of the pages at the wiki's top user doesn't see,
+// by their names on disk ("private.md": with users a page named spaces,
+// private or groups is no one's), for what reads the top's pages itself
+// (grepSpecs) and must leave these out.
+func (wk *Wiki) unseenAtTop(user Asker) []string {
+	var out []string
+	top, _ := os.ReadDir(wk.Cfg.Data)
+	for _, e := range top {
+		if slug, ok := strings.CutSuffix(e.Name(), ".md"); ok && !e.IsDir() && !wk.CanSee(user, slug) {
+			out = append(out, e.Name())
 		}
 	}
 	return out

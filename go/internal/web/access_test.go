@@ -163,3 +163,40 @@ func TestSpaceUploadsAreServedToWhoSeesThePlace(t *testing.T) {
 		}
 	}
 }
+
+// GET /groups/{group} opens a group's home and nothing else: a user's
+// folder named there ("~alice", as spaces/~alice is hers) is no group's,
+// so it is a 404 and nothing is written, to its user too.
+func TestAGroupsHomeRouteTakesNoUsersFolder(t *testing.T) {
+	wk := wikitest.New(t, nil)
+	wikitest.WithGroups(t, wk, nil, "alice:dev")
+	wk.SessionKey = []byte(strings.Repeat("k", 64))
+	srv := httptest.NewServer(web(wk).NewHandler())
+	defer srv.Close()
+	get := func(path string) int {
+		t.Helper()
+		w := httptest.NewRecorder()
+		web(wk).setSession(w, httptest.NewRequest("GET", "/", nil), "alice")
+		req, _ := http.NewRequest("GET", srv.URL+path, nil)
+		req.Host = "localhost:5000" // the Host check's
+		req.AddCookie(w.Result().Cookies()[0])
+		client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+		resp, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		return resp.StatusCode
+	}
+	for _, path := range []string{"/groups/~alice", "/groups/%7Ealice", "/groups/~alice?made"} {
+		if code := get(path); code == http.StatusFound || code == http.StatusOK || code == http.StatusSeeOther {
+			t.Errorf("GET %s: %d", path, code)
+		}
+	}
+	if wiki.Exists(filepath.Join(wk.Cfg.Data, "spaces", "~alice", "index.md")) {
+		t.Error("a group's home written into alice's folder")
+	}
+	if code := get("/groups/dev"); code != http.StatusFound {
+		t.Errorf("GET /groups/dev: %d", code)
+	}
+}

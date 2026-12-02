@@ -406,7 +406,7 @@ func (wk *Wiki) RenameGroupOp(user Asker, old, nameText string) (string, error) 
 func (wk *Wiki) GroupKept(s *Settings, user Asker, group string) error {
 	var named []string
 	hidden := 0
-	at, _ := wk.PlaceAt(GroupFolder(group)) // no one's for what is no group's name, and without users
+	at, _ := wk.GroupPlace(group) // no one's for what is no group's name, and without users
 	for _, l := range wk.TaskFiles.ReadLists(taskmodel.GroupOwner(group)).Lists {
 		if at.Sees(wk, user) {
 			named = append(named, "#"+l.Name)

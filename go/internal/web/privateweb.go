@@ -49,7 +49,7 @@ func (sv *Server) privateRoute(w http.ResponseWriter, r *http.Request) {
 func (sv *Server) groupRoute(w http.ResponseWriter, r *http.Request) {
 	user, group := userOf(r), r.PathValue("group")
 	slug := wiki.GroupHomeSlug(group)
-	if p, ok := sv.wk.PlaceAt(wiki.GroupFolder(group)); !ok || !p.Sees(sv.wk, user) {
+	if p, ok := sv.wk.GroupPlace(group); !ok || !p.Sees(sv.wk, user) {
 		// Just made (?made, after Make the group): settings take effect
 		// between requests, so with another request still running the maker
 		// may not be in it yet. The Groups page then says it was made, of a

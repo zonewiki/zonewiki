@@ -224,6 +224,18 @@ func (wk *Wiki) PlaceAt(folder string) (Place, bool) {
 	return Place{}, false
 }
 
+// GroupPlace: the place of the group named group, as a route, a form or a
+// tool names it: its folder's (PlaceAt of GroupFolder), when that is a
+// group's place. ok false for any other name, and the place no one's: a
+// name no group can have, and above all a user's folder ("~alice", whose
+// GroupFolder is spaces/~alice, hers), which is never a group's.
+func (wk *Wiki) GroupPlace(group string) (Place, bool) {
+	if p, ok := wk.PlaceAt(GroupFolder(group)); ok && p.Kind == OfGroup {
+		return p, true
+	}
+	return Place{}, false
+}
+
 // Shared: everyone's.
 func (p Place) Shared() bool { return p.Kind == OfEveryone }
 
@@ -448,16 +460,14 @@ var privateNameRE = regexp.MustCompile(`(?i)(^|[^` + nameClass + `./~-])((?:` + 
 const nameClass = `\p{L}\p{N}\p{M}_`
 
 // namesKeptDir: msg may name a path in a user's or a group's folder (or in
-// private/ or groups/), or a task's file.
-func namesKeptDir(msg string) bool {
-	low := strings.ToLower(msg)
-	for _, dir := range append([]string{SpacesDir, TaskFilesDir}, closedDirs...) {
-		if strings.Contains(low, dir+"/") {
-			return true
-		}
-	}
-	return false
-}
+// private/ or groups/), or a task's file, in any case as PlaceOf folds it
+// (EqualFold's, which RE2's (?i) shares: "ſpaces/" and "_tasKs/files/",
+// with the Kelvin sign, are such paths, as strings.ToLower doesn't say).
+func namesKeptDir(msg string) bool { return keptDirRE.MatchString(msg) }
+
+// keptDirRE: a folder of keptDirs or the tasks' files, with its "/", in any
+// case (namesKeptDir).
+var keptDirRE = regexp.MustCompile(`(?i)(?:` + keptDirs + `|` + TaskFilesDir + `)/`)
 
 // The other ways a user's or a group's folder is spelled in a text, as
 // patterns, each beside what reads it.
@@ -494,38 +504,56 @@ func UploadFolderGlobs() []string {
 }
 
 // taskFile: rel is a task's file (_tasks/files/<id>/…), whose place is the
-// task's (seesTaskFiles), not the folder's.
+// task's (seesTaskFiles), not the folder's: in any case, as EqualFold
+// folds it (taskFileOf).
 func taskFile(rel string) bool {
 	_, ok := taskFileOf(rel)
 	return ok
 }
 
-// taskFileOf: what follows the tasks' files' folder in rel
-// ("<id>/_assets/scan.png" of "_tasks/files/<id>/_assets/scan.png"), ok
-// false for a path outside it. The folder's two names in any case, as
-// EqualFold folds them and PlaceOf reads a place's: where file names don't
-// tell case apart, _TASKS/Files/ is that folder too.
+// taskFileOf: what follows _tasks/files/ in rel ("<id>/_assets/scan.png"),
+// its two first names compared as EqualFold compares them (as PlaceOf
+// compares spaces/, and a case-insensitive volume a folder's name:
+// "_TASKS/Files/", "_taſks/files/" with ſ, "_tasKs/" with the Kelvin sign);
+// ok false for any other path.
 func taskFileOf(rel string) (rest string, ok bool) {
 	dir, files, _ := strings.Cut(TaskFilesDir, "/")
-	first, after, in := strings.Cut(rel, "/")
-	second, rest, deeper := strings.Cut(after, "/")
-	if in && deeper && strings.EqualFold(first, dir) && strings.EqualFold(second, files) {
+	first, after, ok1 := strings.Cut(rel, "/")
+	second, rest, ok2 := strings.Cut(after, "/")
+	if ok1 && ok2 && strings.EqualFold(first, dir) && strings.EqualFold(second, files) {
 		return rest, true
 	}
 	return "", false
 }
 
-// inTasksDir: rel is in the tasks' folder (_tasks/, the folder of the task
-// files, their lists and the tasks' own files), its name in any case as
-// taskFileOf reads it.
+// inTasksDir: rel is in the tasks' folder (_tasks/, any case as EqualFold
+// folds it): a task file or a task's file, which no visitor sees.
 func inTasksDir(rel string) bool {
-	first, _, in := strings.Cut(rel, "/")
-	return in && strings.EqualFold(first, taskfiles.DirName)
+	dir, _, _ := strings.Cut(TaskFilesDir, "/")
+	first, _, found := strings.Cut(rel, "/")
+	return found && strings.EqualFold(first, dir)
+}
+
+// foldTop: p with its first name as Zonewiki spells the folder it folds to
+// (spaces, private, groups), as EqualFold folds it ("ſPACES/dev" is
+// spaces/dev), for what reads that name as text (hiddenAs); any other
+// first name as it is.
+func foldTop(p string) string {
+	dir, rest, found := strings.Cut(p, "/")
+	for _, d := range append([]string{SpacesDir}, closedDirs...) {
+		if strings.EqualFold(dir, d) {
+			dir = d
+		}
+	}
+	if !found {
+		return dir
+	}
+	return dir + "/" + rest
 }
 
 // hiddenAs: what a commit message says for a path user may not see.
 func hiddenAs(name string) string {
-	switch low := strings.ToLower(name); {
+	switch low := strings.ToLower(foldTop(name)); {
 	case InGroupFolder(low), strings.HasPrefix(low, closedGroups+"/"):
 		return "a group's page"
 	case taskFile(name):

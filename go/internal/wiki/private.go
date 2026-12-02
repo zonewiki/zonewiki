@@ -157,7 +157,7 @@ func (wk *Wiki) ShareTargets(user Asker, slug string) []ShareTarget {
 		}
 	}
 	for _, g := range wk.GroupsFor(user) {
-		if to, ok := wk.PlaceAt(GroupFolder(g)); ok && to != from && from.Within(wk, to) {
+		if to, ok := wk.GroupPlace(g); ok && to != from && from.Within(wk, to) {
 			offer(ShareTarget{to.Folder() + "/" + rest, g, wk.PlaceSeers(to)})
 		}
 	}
@@ -177,7 +177,7 @@ func (wk *Wiki) GroupOffered(user Asker, who string) (group, folder string, ok b
 	if !named || !NewFromRE.MatchString(who) {
 		return "", "", false
 	}
-	if p, there := wk.PlaceAt(GroupFolder(g)); there && p.Sees(wk, user) {
+	if p, there := wk.GroupPlace(g); there && p.Sees(wk, user) {
 		return g, p.Folder(), true
 	}
 	return "", "", false

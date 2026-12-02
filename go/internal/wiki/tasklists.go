@@ -694,7 +694,7 @@ func (wk *Wiki) pinOwner(user Asker) Owner {
 // (GroupsFor), or a list they would no longer see.
 func (wk *Wiki) cleanGroup(user Asker, text string) (string, error) {
 	g := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(text)), "@")
-	at, _ := wk.PlaceAt(GroupFolder(g)) // no one's for what is no group's name
+	at, _ := wk.GroupPlace(g) // no one's for what is no group's name
 	switch {
 	case g == "" || g == noGroupsName:
 		return "", nil

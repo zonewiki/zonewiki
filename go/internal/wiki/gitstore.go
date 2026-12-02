@@ -1398,6 +1398,27 @@ type GrepHit struct {
 	Line   string
 }
 
+// grepSpecs: what git grep is told to read for user (GrepPages), as
+// pathspecs: the folders of seenFolders, Zonewiki's own (_…, .…) left out
+// below them too, and at the wiki's top its pages but those user doesn't
+// see (unseenAtTop: with users a page named spaces, private or groups is
+// no one's). The pathspecs are patterns (package gitrepo takes paths
+// literally): git's, since Zonewiki wrote them, a name escaped.
+func (wk *Wiki) grepSpecs(user Asker) []string {
+	specs := []string{":(exclude,glob)**/_*/**", ":(exclude,glob)**/.*/**"}
+	for _, folder := range wk.seenFolders(user) {
+		if folder == "" {
+			specs = append(specs, ":(glob)*.md")
+			for _, name := range wk.unseenAtTop(user) {
+				specs = append(specs, ":(exclude,glob)"+globEscapeRE.ReplaceAllString(name, `\$0`))
+			}
+		} else {
+			specs = append(specs, ":(glob)"+globEscapeRE.ReplaceAllString(folder, `\$0`)+"/**/*.md")
+		}
+	}
+	return specs
+}
+
 // GrepPages: every line of every page user sees matching a regex, in file
 // order. git matches (git grep --no-index, so pages not yet committed count
 // too) in its own process, which a timeout can kill. Without git, the
@@ -1405,7 +1426,7 @@ type GrepHit struct {
 // or that takes too long is a refusal.
 //
 // The regex never reads a file user may not see: git is given only the
-// folders of seenFolders, Zonewiki's own (_…, .…) left out below them too.
+// folders of seenFolders and the pages at the top user sees (grepSpecs).
 // Hits it doesn't return still tell: a pattern that gives up on a line
 // holding a word (PCRE's match limit, or the timeout) is an error only
 // where that word is, so a search over everything, its hits filtered
@@ -1445,16 +1466,7 @@ func (wk *Wiki) GrepPages(user Asker, pattern string, ignoreCase bool) ([]GrepHi
 		tries = []bool{grepPerl.perl}
 	}
 	grepPerl.Unlock()
-	// The pathspecs are patterns (package gitrepo takes paths literally):
-	// git's, since Zonewiki wrote them, a folder's name escaped.
-	specs := []string{":(exclude,glob)**/_*/**", ":(exclude,glob)**/.*/**"}
-	for _, folder := range wk.seenFolders(user) {
-		if folder == "" {
-			specs = append(specs, ":(glob)*.md")
-		} else {
-			specs = append(specs, ":(glob)"+globEscapeRE.ReplaceAllString(folder, `\$0`)+"/**/*.md")
-		}
-	}
+	specs := wk.grepSpecs(user)
 	var r GitResult
 	for _, perl := range tries {
 		args := []string{"grep", "--no-index", "--no-color", "-I", "-n", "-z", "-E"}

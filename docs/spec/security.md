@@ -321,6 +321,7 @@ For a `:` and a device's name, which a person may type (a page called "Aux"), th
 
 `spaces/` is judged in any case, as a case-insensitive volume folds it: `SPACES/~alice/x` and `spaceſ/dev/x` are alice's and dev's.
 With users, `private/` and `groups/` at the wiki's top, in any case, are no one's, and so is a page named `spaces`, `private` or `groups` there.
+Whatever reads a path's first folders as text reads them in the same case folding (`EqualFold`, which RE2's `(?i)` shares): a commit message's paths (`namesKeptDir`, `privateNameRE`, `hiddenAs`) and a task's files (`taskFileOf`: `_TASKS/files/`, `_taſks/files/` are the task's).
 
 **An upload likewise** (`UploadPath`, which every door to an upload asks: the routes that serve and write one, `read_file` and `upload_file`, a page's files taken along when it moves).
 Its name is one plain part: no `/`, no `\` (which leads out of the folder on Windows), no dot file, no end in `.` or a space, no device's name (`nul.png`).

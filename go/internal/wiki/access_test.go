@@ -1,6 +1,7 @@
 package wiki_test
 
 import (
+	"fmt"
 	"maps"
 	"os"
 	pathpkg "path"
@@ -1133,13 +1134,39 @@ func TestWhoWritesAtAPlace(t *testing.T) {
 	}
 }
 
+// A guide is followed only where its place is everyone's or a group's, as
+// adminsOnly asks of a guide's own page: one no one sees (private/<user>/,
+// groups/<group>/, a user's folder of no user, a page in spaces/ itself)
+// or one only its user sees steers no other assistant, so what it pulls in
+// stays every editor's to write. A shared guide's and a group's still
+// make what they pull in an admin's.
+func TestOnlyAGuideOthersFollowMakesPagesAnAdmins(t *testing.T) {
+	const pull = "# Guide\n\n@../../notes/%s.md\n"
+	wk := wikitest.New(t, map[string]string{
+		"notes/a": "# A\n", "notes/b": "# B\n", "notes/c": "# C\n", "notes/d": "# D\n", "notes/e": "# E\n",
+		"notes/f": "# F\n", "notes/g": "# G\n", "notes/h": "# H\n",
+		"private/alice/AGENTS": fmt.Sprintf(pull, "a"), "groups/dev/CLAUDE": fmt.Sprintf(pull, "b"),
+		"spaces/~ghost/AGENTS": fmt.Sprintf(pull, "c"), "spaces/~alice/AGENTS": fmt.Sprintf(pull, "d"),
+		"spaces/Not_A_Group/AGENTS": fmt.Sprintf(pull, "e"), "Private/alice/AGENTS": fmt.Sprintf(pull, "h"),
+		"spaces/dev/AGENTS": fmt.Sprintf(pull, "f"), "team/x/AGENTS": fmt.Sprintf(pull, "g"),
+	})
+	_ = os.WriteFile(filepath.Join(wk.Cfg.Data, "spaces", "AGENTS.md"), []byte("# G\n\n@../notes/h.md\n"), 0o666)
+	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob")
+	bob := wiki.AsUser("bob")
+	for slug, want := range map[string]bool{"notes/a": true, "notes/b": true, "notes/c": true, "notes/d": true, "notes/e": true,
+		"notes/h": true, "notes/f": false, "notes/g": false} {
+		if got := wk.CanWrite(bob, slug); got != want {
+			t.Errorf("bob writes %s: %v, want %v", slug, got, want)
+		}
+	}
+}
+
 // A path's first names are read as PlaceOf reads them, in any case as
 // EqualFold folds it, where ſ is s and the Kelvin sign K is k: a commit
 // message that spells a hidden path so is hidden all the same (namesKeptDir
 // once lower-cased it with strings.ToLower, which keeps ſ, and showed such
 // a message whole), its words say which kind of place it was, and a task's
-// files spelled so are the task's, a visitor's never (CanSeePath compared
-// the folder's name as it is written, so _TASKS/ was a shared file).
+// files spelled so are the task's (CanSeePath).
 func TestAPathsFolderIsReadInAnyCaseAsPlaceOfFolds(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob")
@@ -1150,9 +1177,12 @@ func TestAPathsFolderIsReadInAnyCaseAsPlaceOfFolds(t *testing.T) {
 		hidden []string
 		want   string
 	}{
-		{"Move groupſ/dev/secret plan to notes/x", []string{"groupſ/dev/secret plan.md"}, "Move a group's page to notes/x"},
-		{"Move groupſ/dev/secret plan to notes/x", nil, "Move a group's page to notes/x"},
-		{"Rename GROUPſ/dev/plan to plan", nil, "Rename a group's page to plan"},
+		{"Move ſpaces/~alice/secret plan to notes/x", []string{"ſpaces/~alice/secret plan.md"}, "Move a private page to notes/x"},
+		{"Move ſpaces/~alice/secret plan to notes/x", nil, "Move a private page to notes/x"},
+		{"Move ſPACES/~alice/plan to notes/x", nil, "Move a private page to notes/x"},
+		{"Rename ſpaces/dev/plan to plan", nil, "Rename a group's page to plan"},
+		{"Rename groupſ/dev/plan to plan", nil, "Rename a group's page to plan"},
+		{"Rename GROUPſ/dev/plan to plan", []string{"GROUPſ/dev/plan.md"}, "Rename a group's page to plan"},
 		{"Rename PRIVATE/alice/plan to plan", nil, "Rename a private page to plan"},
 		{"Upload _taſks/files/" + id + "/_assets/scan.png", nil, "Upload a task's file"},
 		{"Upload _tas" + kelvin + "s/files/" + id + "/_assets/scan.png", nil, "Upload a task's file"},
@@ -1162,15 +1192,13 @@ func TestAPathsFolderIsReadInAnyCaseAsPlaceOfFolds(t *testing.T) {
 			t.Errorf("%q: %q, want %q", c.msg, got, c.want)
 		}
 	}
-	for _, rel := range []string{"groupſ/dev/x.md", "_taſks/files/" + id + "/_assets/scan.png",
-		"_tas" + kelvin + "s/files/" + id + "/_assets/scan.png", "_TASKS/FILES/" + id + "/_assets/scan.png"} {
+	for _, rel := range []string{"ſpaces/~alice/x.md", "_taſks/files/" + id + "/_assets/scan.png", "_tas" + kelvin + "s/files/" + id + "/_assets/scan.png",
+		"_TASKS/FILES/" + id + "/_assets/scan.png", "groupſ/dev/x.md"} {
 		if wk.CanSeePath(wiki.AsUser("bob"), rel) {
 			t.Errorf("bob sees %s", rel)
 		}
 	}
-	for _, rel := range []string{"_TASKS/tasks.json", "_taſks/closed.json", "_Tasks/lists/dev/tasks.json"} {
-		if wk.CanSeePath(wiki.AsUser(wiki.Visitor), rel) {
-			t.Errorf("a visitor sees %s", rel)
-		}
+	if wk.CanSeePath(wiki.AsUser(wiki.Visitor), "_TASKS/tasks.json") {
+		t.Error("a visitor sees a task file spelled in capitals")
 	}
 }

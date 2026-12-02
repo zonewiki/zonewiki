@@ -147,6 +147,13 @@ func TestWhatAPlaceAnswers(t *testing.T) {
 			t.Errorf("PlaceAt(%q) = %+v, %v; want %+v", folder, p, ok, want)
 		}
 	}
+	// GroupPlace: a group's place by the group's name, never a user's folder.
+	for name, want := range map[string]Place{"dev": wk.PlaceOf("spaces/dev/x"), "nobody": wk.PlaceOf("spaces/nobody/x"),
+		"alice": wk.PlaceOf("spaces/alice/x"), "~alice": {}, "%7Ealice": {}, "~": {}, "Dev": {}, "Not_A_Group": {}, "": {}, "dev/x": {}, "../~alice": {}} {
+		if p, ok := wk.GroupPlace(name); p != want || ok != (want != Place{}) {
+			t.Errorf("GroupPlace(%q) = %+v, %v; want %+v", name, p, ok, want)
+		}
+	}
 }
 
 // What every reader of a place sees of the tasks a page there names
