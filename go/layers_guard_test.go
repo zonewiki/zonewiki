@@ -60,6 +60,10 @@ import (
 // leaves out here (ctime_other.go): it is in the table, and read as the
 // files of its system are.
 //
+// TestTheTypesAgreeWithTheLayers holds the types to the table: what the
+// web layer has of the wiki it has through its own type, server, so Go
+// refuses an operation's call to a handler before any guard runs.
+//
 // layerDebt is today's exceptions, as the other guards' lists: a count
 // that rises fails, and so does one that falls without its entry
 // following it, so the table only gets shorter.
@@ -302,6 +306,45 @@ func TestEveryFileHasALayer(t *testing.T) {
 				"Its declarations name only what is declared in its layer and those below it, and below the web layer nothing of net/http; "+
 				"what holds two layers' code is two files.", name)
 		}
+	}
+}
+
+// TestTheTypesAgreeWithTheLayers: the web layer's functions that reach the
+// wiki are methods of *server (server.go), and the other layers' are
+// methods of *Wiki: every method of server is declared in a web file, and
+// no web file declares a method of Wiki. So Go itself refuses what the
+// table forbids most often, an operation calling a handler: an operation
+// has a *Wiki, and a *Wiki has no server.
+func TestTheTypesAgreeWithTheLayers(t *testing.T) {
+	s, _ := readTypedSource(t)
+	layer := fileLayers()
+	servers := 0
+	for _, name := range sortedKeys(packageFiles(s)) {
+		for _, d := range s.files[name].Decls {
+			fn, ok := d.(*ast.FuncDecl)
+			if !ok || fn.Recv == nil || len(fn.Recv.List) != 1 {
+				continue
+			}
+			at := s.fset.Position(fn.Pos())
+			switch receiver(fn.Recv.List[0].Type) {
+			case "server":
+				servers++
+				if layer[name].name != "web" {
+					t.Errorf("%s:%d: %s is a method of server in a file of the %s layer. The server is the web layer's: "+
+						"a function of another layer that reaches the wiki is a method of *Wiki, and one that serves a route goes in a web file.",
+						name, at.Line, fn.Name.Name, layer[name].name)
+				}
+			case "Wiki":
+				if layer[name].name == "web" {
+					t.Errorf("%s:%d: %s is a method of Wiki in a web file. A function of the web layer that reaches the wiki "+
+						"is a method of *server, its receiver sv, and asks the wiki as sv.wk; an operation the other layers call goes in a file of the wiki layer.",
+						name, at.Line, fn.Name.Name)
+				}
+			}
+		}
+	}
+	if servers == 0 {
+		t.Fatal("no method of server found: the guard would pass whatever the source says")
 	}
 }
 

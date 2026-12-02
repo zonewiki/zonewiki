@@ -33,6 +33,14 @@ import (
 //     encoding/json), the value keeps its wiki in a field, set where the
 //     value is made (apiTask, shownMention, the markdown renderer for the
 //     length of a render).
+//   - In a web file (layerFiles in layers_guard_test.go) the same holds one
+//     layer up: a function that reaches the wiki is a method of *server
+//     (server.go), its receiver called sv, and asks the wiki as sv.wk
+//     (sv.wk.canSee(…)) and the web layer as sv (sv.pageViewOf(…)); a
+//     method of another type there that calls one of them takes sv *server
+//     first, and one that only asks the wiki takes wk *Wiki. An operation
+//     has no server, so it can't call a handler
+//     (TestTheTypesAgreeWithTheLayers).
 //   - No variable of the server's holds a wiki: main makes the one the
 //     process serves, and a command works on that one. So a goroutine or a
 //     timer has the wiki that started it, whatever else is served by the
