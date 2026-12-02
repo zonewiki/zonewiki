@@ -127,7 +127,6 @@ var layerFiles = []layerOfFiles{
 		"searchdocs.go",
 		"secret.go",
 		"settingsedit.go",
-		"signout.go",
 		"signup.go",
 		"spool.go",
 		"storage.go",
@@ -188,6 +187,7 @@ var layerFiles = []layerOfFiles{
 		"security.go",
 		"server.go",
 		"setup.go",
+		"signout.go",
 		"signupweb.go",
 		"stalls.go",
 		"static.go",
@@ -232,7 +232,6 @@ var layerDebt = map[string]layerCount{
 	"searchindex.go": {92, 0},
 	"searchrank.go":  {37, 0},
 	"sections.go":    {8, 0},
-	"signout.go":     {1, 0},
 	"wiki.go":        {8, 0},
 }
 
