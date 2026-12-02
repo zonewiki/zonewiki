@@ -1,19 +1,20 @@
-// What the wiki hands the semantic index (embed.go): its pages on disk and
-// their texts as embedded, its tasks, the settings' floor; the index that
-// ZONE_SEMANTIC_SEARCH or --semantic-test asks for, and how content search
-// works now, for the search dialog.
+// What the wiki hands the semantic index (go/internal/semantic): its
+// pages on disk and their texts as embedded, its tasks, the settings'
+// floor; the index that ZONE_SEMANTIC_SEARCH or --semantic-test asks for,
+// and how content search works now, for the search dialog.
 package main
 
 import (
 	"math"
 	"os"
+	"zonewiki/internal/semantic"
 )
 
 // semanticSource: what the semantic index is handed of the wiki. Each is
 // asked when the index needs it, so a page saved, a task changed or a
 // reload of the settings is seen.
-func (wk *Wiki) semanticSource() semSource {
-	return semSource{Files: wk.semanticFiles, ReadText: readText, Text: wk.semanticText,
+func (wk *Wiki) semanticSource() semantic.Source {
+	return semantic.Source{Files: wk.semanticFiles, ReadText: readText, Text: wk.semanticText,
 		TaskRefs: taskRefRE.MatchString, Tasks: wk.semanticTasks, MinScore: wk.semanticMinScore}
 }
 
@@ -28,15 +29,15 @@ func (wk *Wiki) semanticMinScore() *float64 {
 
 // semanticFiles: the wiki's pages that are on disk, by slug, and their
 // slugs in the order iterPages gives them. It touches no index state.
-func (wk *Wiki) semanticFiles() (map[string]semFile, []string) {
-	current := map[string]semFile{}
+func (wk *Wiki) semanticFiles() (map[string]semantic.File, []string) {
+	current := map[string]semantic.File{}
 	var order []string
 	for _, p := range wk.iterPages() {
 		st, err := os.Stat(p.Path)
 		if err != nil {
 			continue
 		}
-		current[p.Slug] = semFile{p.Path, mtimeSeconds(st.ModTime())}
+		current[p.Slug] = semantic.File{Path: p.Path, Mtime: semantic.MtimeSeconds(st.ModTime())}
 		order = append(order, p.Slug)
 	}
 	return current, order
@@ -44,11 +45,11 @@ func (wk *Wiki) semanticFiles() (map[string]semFile, []string) {
 
 // semanticTasks: every task for the index, each embedded as its
 // search text (title, notes and #tags).
-func (wk *Wiki) semanticTasks() []semTask {
+func (wk *Wiki) semanticTasks() []semantic.Task {
 	docs := wk.taskSearchDocs()
-	out := make([]semTask, len(docs))
+	out := make([]semantic.Task, len(docs))
 	for i, d := range docs {
-		out[i] = semTask{d.taskID(), d.tk.sem, func() string { text, _ := d.taskText(); return text }}
+		out[i] = semantic.Task{ID: d.taskID(), Hash: d.tk.sem, Text: func() string { text, _ := d.taskText(); return text }}
 	}
 	return out
 }
@@ -57,19 +58,19 @@ func (wk *Wiki) semanticTasks() []semTask {
 // started, or nil (keywords only). A bad setting is logged, not fatal; the
 // model is loaded (and, where its files are missing, downloaded) when the
 // index first embeds.
-func (wk *Wiki) semanticFromEnv(getenv func(string) string) *semanticIndex {
-	model, err := parseSemanticSpec(getenv("ZONE_SEMANTIC_SEARCH"))
+func (wk *Wiki) semanticFromEnv(getenv func(string) string) *semantic.Index {
+	model, err := semantic.ParseSpec(getenv("ZONE_SEMANTIC_SEARCH"))
 	if err != nil {
-		semLog("%v", err)
+		semantic.Logf("%v", err)
 		return nil
 	}
 	if model == "" {
 		return nil
 	}
-	emb := newModelEmbedder(modelDir(getenv))
-	semLog("semantic search on, model %s", emb.Name())
-	return newSemanticIndex(emb, wk.statePath("index", "embeddings.json"),
-		wk.semanticSource(), math.NaN(), math.NaN(), math.NaN(), relatedMinChars)
+	emb := semantic.NewModelEmbedder(semantic.ModelDir(getenv))
+	semantic.Logf("semantic search on, model %s", emb.Name())
+	return semantic.NewIndex(emb, wk.statePath("index", "embeddings.json"),
+		wk.semanticSource(), math.NaN(), math.NaN(), math.NaN(), semantic.RelatedMinChars)
 }
 
 // semanticStatus: how content search works now, for the search dialog:
@@ -80,16 +81,16 @@ func (wk *Wiki) semanticStatus() string {
 	switch {
 	case wk.semantic == nil:
 		return "off"
-	case wk.semantic.failing():
+	case wk.semantic.Failing():
 		return "failed"
-	case wk.semantic.ready.Load():
+	case wk.semantic.Ready():
 		return "on"
 	}
 	return "indexing"
 }
 
 // semanticForTest: the index --semantic-test's spec asks for
-// (embedtest.go), its cache file the wiki's.
-func (wk *Wiki) semanticForTest(spec string) (*semanticIndex, error) {
-	return indexForTest(spec, wk.statePath("index", "embeddings.json"), wk.semanticSource())
+// (semantic.ForTest), its cache file the wiki's.
+func (wk *Wiki) semanticForTest(spec string) (*semantic.Index, error) {
+	return semantic.ForTest(spec, wk.statePath("index", "embeddings.json"), wk.semanticSource())
 }

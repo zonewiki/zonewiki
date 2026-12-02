@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 	"unsafe"
+	"zonewiki/internal/semantic"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/textsearch"
@@ -49,12 +50,12 @@ func TestUnreadablePagesAreSkipped(t *testing.T) {
 
 func TestChunkSections(t *testing.T) {
 	text := "Intro [link](http://x) text\n\n# Top\n\nOne\n\n```\n# not a heading\n```\n\n## Sub ##\n\nTwo\n\n#### Deep\n\nThree\n\n## Empty\n"
-	got := chunkSections(text, maxChunkChars)
-	want := []chunkSection{
-		{"", "Intro [link] text", 0, ""},
-		{"Top", "One\n\n```\n# not a heading\n```", 1, "Top"},
-		{"Sub", "Two", 2, "Top › Sub"},
-		{"Deep", "Three", 4, "Top › Sub › Deep"},
+	got := semantic.ChunkSections(text, semantic.MaxChunkChars)
+	want := []semantic.ChunkSection{
+		{Heading: "", Body: "Intro [link] text", Level: 0, Path: ""},
+		{Heading: "Top", Body: "One\n\n```\n# not a heading\n```", Level: 1, Path: "Top"},
+		{Heading: "Sub", Body: "Two", Level: 2, Path: "Top › Sub"},
+		{Heading: "Deep", Body: "Three", Level: 4, Path: "Top › Sub › Deep"},
 	}
 	if len(got) != len(want) {
 		t.Fatalf("got %+v", got)
@@ -66,24 +67,6 @@ func TestChunkSections(t *testing.T) {
 	}
 	if a := sectionAnchorOf("Deep", 4); a != "" {
 		t.Errorf("an h4 has no anchor: %q", a)
-	}
-}
-
-func TestSplitLong(t *testing.T) {
-	long := ""
-	for i := 0; i < 30; i++ {
-		long += "wörd "
-	}
-	eight := "wörd wörd wörd wörd wörd wörd wörd wörd"
-	got := splitLong("short\n\n  \n"+long, 40) // Python's: embed._split_long
-	want := []string{"short", eight, eight, eight, "wörd wörd wörd wörd wörd wörd"}
-	if len(got) != len(want) {
-		t.Fatalf("got %q", got)
-	}
-	for i := range want {
-		if got[i] != want[i] {
-			t.Errorf("%d: got %q, want %q", i, got[i], want[i])
-		}
 	}
 }
 
@@ -525,11 +508,11 @@ func TestPhrasesInTheFileAsInMemory(t *testing.T) {
 // is: its heading, path, anchor and semantic key come from its page split
 // again, and are what the split gives, a long section's parts too.
 func TestSectionDocsReadWhatTheyShow(t *testing.T) {
-	long := strings.Repeat("Many words in a long section. ", maxChunkChars/20)
+	long := strings.Repeat("Many words in a long section. ", semantic.MaxChunkChars/20)
 	page := "# Garden\n\nIntro.\n\n## Roses\n\nRed.\n\n### Pruning\n\nIn March.\n\n#### Tools\n\nShears.\n\n## Long\n\n" + long + "\n"
 	wk := testWiki(t, map[string]string{"garden": page})
 	title, body := wk.semanticText(page, "garden")
-	want := chunkSections(body, maxChunkChars)
+	want := semantic.ChunkSections(body, semantic.MaxChunkChars)
 	var docs []*SearchDoc
 	for _, d := range wk.chunkIndex(nil).all() {
 		if d.Slug == "garden" {
@@ -542,7 +525,7 @@ func TestSectionDocsReadWhatTheyShow(t *testing.T) {
 	for i, s := range want {
 		d := docs[i]
 		if d.heading(wk) != s.Heading || d.path(wk) != s.Path || d.anchor(wk) != sectionAnchorOf(s.Heading, s.Level) ||
-			d.semKey(wk) != chunkKey(title, chunkText(s.Path, s.Body)) {
+			d.semKey(wk) != semantic.ChunkKey(title, semantic.ChunkText(s.Path, s.Body)) {
 			t.Errorf("section %d: %q %q %q, want %+v", i, d.heading(wk), d.path(wk), d.anchor(wk), s)
 		}
 	}
@@ -565,8 +548,8 @@ func TestSearchDocStaysSmall(t *testing.T) {
 // pages hit.
 func TestRetrieveFindsSectionsByMeaning(t *testing.T) {
 	wk := testWiki(t, semanticPages)
-	x := testIndex(wk, newRecorder(), nil)
-	x.sync()
+	x := testIndex(t, wk)
+	x.Sync()
 	wk.semantic = x
 	var got []string
 	for _, d := range wk.retrieve(&Req{}, "car repair", 8, "", false) {
@@ -591,8 +574,8 @@ func TestVectorsThatSayATasksTitleRankNoDocWithoutOne(t *testing.T) {
 	wk.cfg.Public = publicView
 	restartSearch(wk)
 	t.Cleanup(func() { restartSearch(wk) })
-	x := testIndex(wk, newRecorder(), nil)
-	x.sync()
+	x := testIndex(t, wk)
+	x.Sync()
 	wk.semantic = x
 	found := func(who string) (pages, sections []string) {
 		for _, r := range web(wk).doSearch(&Req{user: asUser(who)}, "car repair", false, 10, false) {
@@ -610,7 +593,7 @@ func TestVectorsThatSayATasksTitleRankNoDocWithoutOne(t *testing.T) {
 		t.Errorf("with its reference, a visitor: pages %v, sections %v", p, s)
 	}
 	putPage(t, wk, "plan", "# Plan\n\nSee the list.\n") // saved without it, not embedded again
-	if !x.pages["plan"].TaskRefs {
+	if len(x.SearchWhere("car repair", func(slug string, tasks bool) bool { return slug == "plan" && tasks }, 1)) == 0 {
 		t.Fatal("the test should have the page's vectors be those of its text with the reference")
 	}
 	for _, who := range []string{visitor, "alice"} {
@@ -618,7 +601,7 @@ func TestVectorsThatSayATasksTitleRankNoDocWithoutOne(t *testing.T) {
 			t.Errorf("%s, vectors of the text with the reference: pages %v, sections %v, want golf alone", who, p, s)
 		}
 	}
-	x.sync()
+	x.Sync()
 	for _, who := range []string{visitor, "alice"} {
 		if p, s := found(who); !slices.Equal(p, []string{"golf"}) || !slices.Equal(s, []string{"golf"}) {
 			t.Errorf("%s, embedded again: pages %v, sections %v, want golf alone", who, p, s)
@@ -1542,7 +1525,9 @@ func TestSearchKeepsNoIndexForEveryoneApart(t *testing.T) {
 	today := map[string]int{
 		"searchindex.go indexCache.placePath": 1, // its files are in the index folder itself, a group's in a folder there
 	}
-	searchFiles := []string{"retrieval.go", "retrievalweb.go", "searchdocs.go", "searchindex.go", "searchrank.go", "embed.go", "semantic.go"}
+	// The semantic index is a package (go/internal/semantic), which can't
+	// name the shared place; semantic.go is what the wiki hands it.
+	searchFiles := []string{"retrieval.go", "retrievalweb.go", "searchdocs.go", "searchindex.go", "searchrank.go", "semantic.go"}
 	s := readSource(t)
 	found := s.outside(nil, func(n ast.Node) bool {
 		return s.named(n, "everyone", "sharedDocs") || s.of(n, "place", "shared")

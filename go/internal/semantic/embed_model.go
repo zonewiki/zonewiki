@@ -1,16 +1,26 @@
+package semantic
+
 // The model, run by Zonewiki itself (internal/encoder: the model's network
 // in Go, on the weights in its safetensors file), with its tokenizer
 // (internal/tokenizer). Nothing else is loaded: no runtime, no library.
 // Until 2026-11 onnxruntime ran it; the vectors are the same to seven
 // digits (a cosine of 0.9999999 and more between the two), so a cache from
 // then stays valid.
-package main
+//
+// Where its files are missing, they are downloaded (downloadModel): an HTTP
+// client for the model's files, the package's one use of net/http.
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
+	"io"
 	"math"
+	"net/http"
+	"os"
 	"path/filepath"
 	"sync"
+	"time"
 	"zonewiki/internal/encoder"
 	"zonewiki/internal/tokenizer"
 )
@@ -30,10 +40,10 @@ type modelEmbedder struct {
 	model *encoder.Model
 }
 
-// newModelEmbedder: the model in folder, loaded on first use (under a
+// NewModelEmbedder: the model in folder, loaded on first use (under a
 // second); downloaded first when its files are missing (a local run; the
 // image has them).
-func newModelEmbedder(folder string) embedder {
+func NewModelEmbedder(folder string) Embedder {
 	return &modelEmbedder{folder: folder}
 }
 
@@ -50,7 +60,7 @@ func (e *modelEmbedder) load() (*tokenizer.Tokenizer, *encoder.Model, error) {
 		return e.tok, e.model, nil
 	}
 	if !modelPresent(e.folder) {
-		semLog("downloading %s to %s", defaultModel, e.folder)
+		Logf("downloading %s to %s", defaultModel, e.folder)
 		if err := downloadModel(e.folder); err != nil {
 			return nil, nil, err
 		}
@@ -67,7 +77,7 @@ func (e *modelEmbedder) load() (*tokenizer.Tokenizer, *encoder.Model, error) {
 		return nil, nil, fmt.Errorf("%s: vectors of %d dimensions, not %d", e.folder, model.Dim(), embedDim)
 	}
 	if !encoder.Vectorised {
-		semLog("built without GOEXPERIMENT=simd: the model runs without vector arithmetic, many times slower")
+		Logf("built without GOEXPERIMENT=simd: the model runs without vector arithmetic, many times slower")
 	}
 	e.tok, e.model = tok, model
 	return tok, model, nil
@@ -137,4 +147,58 @@ func meanPooled(h []float32, n, d int) []float32 {
 		v[j] = float32(sum[j] / norm)
 	}
 	return v
+}
+
+// modelURL: where a model file is downloaded from (a variable for the tests).
+var modelURL = func(name string) string {
+	return "https://huggingface.co/" + defaultModel + "/resolve/" + modelRevision + "/" + name
+}
+
+// downloadModel fetches the model files the folder doesn't have yet, each
+// checked against its hash before it takes its name (a half download or a
+// changed file never counts as the model).
+func downloadModel(folder string) error {
+	client := &http.Client{Transport: &http.Transport{
+		Proxy: http.ProxyFromEnvironment, ResponseHeaderTimeout: 60 * time.Second}}
+	for _, f := range modelFiles {
+		dest := filepath.Join(folder, f.name)
+		if _, err := os.Stat(dest); err == nil {
+			continue
+		}
+		if err := os.MkdirAll(filepath.Dir(dest), 0o777); err != nil {
+			return err
+		}
+		url := modelURL(f.name)
+		resp, err := client.Get(url)
+		if err != nil {
+			return err
+		}
+		tmp := dest + ".part"
+		out, err := os.Create(tmp)
+		if err != nil {
+			resp.Body.Close()
+			return err
+		}
+		digest := sha256.New()
+		if resp.StatusCode != http.StatusOK {
+			err = fmt.Errorf("%s: %s", url, resp.Status)
+		} else {
+			_, err = io.Copy(io.MultiWriter(out, digest), resp.Body)
+		}
+		resp.Body.Close()
+		if cerr := out.Close(); err == nil {
+			err = cerr
+		}
+		if got := hex.EncodeToString(digest.Sum(nil)); err == nil && got != f.sha256 {
+			err = fmt.Errorf("%s: SHA-256 %s, expected %s", url, got, f.sha256)
+		}
+		if err == nil {
+			err = os.Rename(tmp, dest)
+		}
+		if err != nil {
+			os.Remove(tmp)
+			return err
+		}
+	}
+	return nil
 }

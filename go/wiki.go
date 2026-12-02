@@ -8,6 +8,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"zonewiki/internal/semantic"
 	"zonewiki/internal/taskfiles"
 )
 
@@ -57,7 +58,7 @@ type Wiki struct {
 	// off: then search is by keywords only and pages have no Related
 	// section. Set once, before the wiki answers a request (main; a test,
 	// before it searches); the index has its own locks.
-	semantic *semanticIndex
+	semantic *semantic.Index
 
 	// Page writes: the locks, and what waits for a write.
 

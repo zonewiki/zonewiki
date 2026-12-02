@@ -35,6 +35,7 @@ import (
 	"sort"
 	"strings"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/semantic"
 )
 
 type question struct {
@@ -430,18 +431,18 @@ func evalSummary(ranks []int, k int) [][2]string {
 // evalSemanticIndex: the wiki's semantic index, brought up to date in a
 // temporary cache; nil without ZONE_SEMANTIC_SEARCH or its model (the log
 // says why).
-func (wk *Wiki) evalSemanticIndex() *semanticIndex {
+func (wk *Wiki) evalSemanticIndex() *semantic.Index {
 	x := wk.semanticFromEnv(environ)
 	if x == nil {
 		return nil
 	}
 	dir, err := os.MkdirTemp("", "zonewiki-eval-")
 	if err != nil {
-		semLog("%v", err)
+		semantic.Logf("%v", err)
 		return nil
 	}
-	x.cachePath = filepath.Join(dir, "embeddings.json")
-	x.sync()
+	x.CachePath = filepath.Join(dir, "embeddings.json")
+	x.Sync()
 	return x
 }
 

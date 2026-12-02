@@ -125,7 +125,7 @@ func (sv *server) relatedSection(rq *Req, slug, path string, backlinks []PageRef
 	if sv.wk.semantic == nil || sv.wk.visitorSkips(rq, slug) {
 		return nil
 	}
-	sv.wk.semantic.poke()
+	sv.wk.semantic.Poke()
 	// And a page's vector may be of an earlier text than the page's now, so
 	// the vectors are asked too: none of a text that says tasks' titles is
 	// compared for a visitor, whatever the page says now.
@@ -143,7 +143,7 @@ func (sv *server) relatedSection(rq *Req, slug, path string, backlinks []PageRef
 		exclude[b.Slug] = true
 	}
 	var related []PageRef
-	for _, r := range sv.wk.semantic.relatedWhere(slug, func(other string, tasks bool) bool { return known[other] && !(plain && tasks) }, exclude, 5) {
+	for _, r := range sv.wk.semantic.RelatedWhere(slug, func(other string, tasks bool) bool { return known[other] && !(plain && tasks) }, exclude, 5) {
 		title, _ := sv.wk.pageMeta(files[r.ID], r.ID)
 		related = append(related, PageRef{Slug: r.ID, Title: title})
 	}

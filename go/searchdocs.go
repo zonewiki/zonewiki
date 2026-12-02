@@ -31,6 +31,7 @@ import (
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/render"
+	"zonewiki/internal/semantic"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/textsearch"
@@ -240,13 +241,13 @@ func (d *SearchDoc) bodyNow(wk *Wiki) (body string, same, ok bool) {
 
 // section: a section's place in its page as its file has it now (its
 // heading, path, level, text); none for a page or task, or a page gone.
-func (d *SearchDoc) section(wk *Wiki) chunkSection {
+func (d *SearchDoc) section(wk *Wiki) semantic.ChunkSection {
 	if !d.Section || d.file == nil {
-		return chunkSection{}
+		return semantic.ChunkSection{}
 	}
 	t, ok := d.read(wk)
 	if !ok || int(d.nth) >= len(t.secs) {
-		return chunkSection{}
+		return semantic.ChunkSection{}
 	}
 	return t.secs[d.nth]
 }
@@ -264,10 +265,10 @@ func (d *SearchDoc) anchor(wk *Wiki) string {
 }
 
 // semKey: a section's key in the semantic index, the hash its vector has
-// (chunkKey).
+// (semantic.ChunkKey).
 func (d *SearchDoc) semKey(wk *Wiki) string {
 	s := d.section(wk)
-	return chunkKey(d.Title, chunkText(s.Path, s.Body))
+	return semantic.ChunkKey(d.Title, semantic.ChunkText(s.Path, s.Body))
 }
 
 // text: the searchable text.
@@ -344,7 +345,7 @@ type textCache struct {
 // titles (SearchDoc.read).
 type fileTexts struct {
 	texts    []string
-	secs     []chunkSection // a section's file: its sections (texts: their bodies)
+	secs     []semantic.ChunkSection // a section's file: its sections (texts: their bodies)
 	same     bool
 	taskRefs bool
 }
@@ -741,7 +742,7 @@ func ownerRank(owner Owner) int {
 // task file at path and owner's.
 func taskDoc(t *Task, path string, owner Owner) *SearchDoc {
 	text := taskSearchText(t)
-	return newTaskDoc(taskRecord(t, owner), &taskDocInfo{path: path, edited: lastActivity(t), sem: sha1Hex(text)},
+	return newTaskDoc(taskRecord(t, owner), &taskDocInfo{path: path, edited: lastActivity(t), sem: semantic.SHA1Hex(text)},
 		docKey("task", t.ID, mdtext.PlainTaskTitle(t.Title), text))
 }
 
@@ -892,12 +893,12 @@ func sectionAnchorOf(heading string, level int) string {
 }
 
 // searchSections: a page's sections as the section index has them
-// (chunkSections of semanticText), at least one.
-func (wk *Wiki) searchSections(slug, content string) []chunkSection {
+// (semantic.ChunkSections of semanticText), at least one.
+func (wk *Wiki) searchSections(slug, content string) []semantic.ChunkSection {
 	_, body := wk.semanticText(content, slug)
-	sections := chunkSections(body, maxChunkChars)
+	sections := semantic.ChunkSections(body, semantic.MaxChunkChars)
 	if len(sections) == 0 {
-		sections = []chunkSection{{}}
+		sections = []semantic.ChunkSection{{}}
 	}
 	return sections
 }

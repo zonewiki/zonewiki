@@ -156,7 +156,7 @@ func (sv *server) startSemantic(spec string) {
 			fatal(fmt.Errorf("--semantic-test: %w", err))
 		}
 	} else if sv.wk.semantic = sv.wk.semanticFromEnv(environ); sv.wk.semantic != nil {
-		sv.wk.semantic.start()
+		sv.wk.semantic.Start()
 	}
 }
 

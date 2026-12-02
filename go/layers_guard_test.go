@@ -16,26 +16,30 @@ import (
 
 // The package's files are in layers, each file in one, and a declaration
 // names only what its own layer and the layers below it declare, never one
-// above: an operation doesn't call a handler, the search index doesn't
-// reach into the wiki, a tool doesn't build a page's view. So what a layer
-// holds can be read, tested and changed without the layers above it, as
-// if each were a package that imports only those below. Under them all is
-// the markdown renderer, a layer once and a package now
-// (go/internal/render): markdown to HTML, math, element ids, a page's
-// headings, sections and checkboxes as the parser finds them. Every layer
-// may use it; Go keeps it from naming anything of package main, and
-// TestRenderImportsOnlyLeaves keeps it from importing more of Zonewiki
-// than the leaf packages renderImports names, or net/http. From the
-// bottom:
+// above: an operation doesn't call a handler, a tool doesn't build a
+// page's view. So what a layer holds can be read, tested and changed
+// without the layers above it, as if each were a package that imports only
+// those below. Under them all are two layers of once, packages now, which
+// every layer may use and Go keeps from naming anything of package main:
 //
-//   - search: the semantic index and its model.
+//   - the markdown renderer (go/internal/render): markdown to HTML, math,
+//     element ids, a page's headings, sections and checkboxes as the
+//     parser finds them. TestRenderImportsOnlyLeaves keeps it from
+//     importing more of Zonewiki than the leaf packages renderImports
+//     names, or net/http.
+//   - the semantic index (go/internal/semantic): a page's sections as
+//     vectors of its model, kept fresh in the background, searched by
+//     meaning. TestSemanticImportsOnlyLeaves keeps it from importing more
+//     of Zonewiki than semanticImports names, and from net/http but for
+//     the client that downloads its model.
+//
+// The layers of package main, from the bottom:
+//
 //   - wiki: the operations: pages, tasks, lists, notes, places and access,
 //     history, undo, refusals and their catalog, settings, users, mail,
 //     the files Zonewiki keeps beside the pages, and the wiki's own
-//     search: its indexes per place, who sees a document, the ranking. It
-//     names search.
-//   - mcp: the assistants' tools and their table. It names wiki and
-//     search.
+//     search: its indexes per place, who sees a document, the ranking.
+//   - mcp: the assistants' tools and their table. It names wiki.
 //   - web: the routes and their handlers, the views and templates, login,
 //     sessions, OAuth, the browser's files, the HTTP door of the
 //     assistants (/mcp). It names every layer but main.
@@ -75,11 +79,6 @@ import (
 // layerFiles: the layers from the bottom, each with its files. Every file of
 // the package but its tests is in one, also those of another system.
 var layerFiles = []layerOfFiles{
-	{"search", []string{
-		"embed.go",
-		"embed_model.go",
-		"embedtest.go",
-	}},
 	{"wiki", []string{
 		"access.go",
 		"changes.go",
@@ -257,6 +256,89 @@ func TestRenderImportsOnlyLeaves(t *testing.T) {
 	}
 }
 
+// semanticImports: the packages of Zonewiki the semantic index
+// (go/internal/semantic) imports, each with why: leaf packages, which
+// import nothing of Zonewiki themselves, and the renderer, which imports
+// only leaves. Not package main, nor a package of the wiki, the tools or
+// the web: the index is handed what it needs of the wiki (semantic.Source).
+var semanticImports = map[string]string{
+	"zonewiki/internal/encoder":    "the model's network, which turns a text's tokens into vectors",
+	"zonewiki/internal/mdtext":     "markdown source text: the white space a paragraph and a link end at, and a page's title in the tests' stand-in for a wiki",
+	"zonewiki/internal/render":     "a page's headings as the parser finds them, where its sections are cut (ChunkSections)",
+	"zonewiki/internal/textsearch": "what a word is (prose is counted in word runes), a text's length in runes, and the words the tests' embedder knows",
+	"zonewiki/internal/tokenizer":  "the model's tokenizer, a text as its tokens",
+}
+
+// semanticHTTP: what of net/http each file of the semantic index may
+// import: the file that downloads the model is an HTTP client for its files
+// (downloadModel), and its test serves them; no other file names net/http.
+var semanticHTTP = map[string][]string{
+	"embed_model.go":      {"net/http"},
+	"embed_model_test.go": {"net/http", "net/http/httptest"},
+}
+
+// semanticHTTPNames: the names of net/http the file that downloads the
+// model may use: a client, its transport and proxy, and the status of an
+// answer. No server, handler, request or response writer.
+var semanticHTTPNames = []string{"Client", "ProxyFromEnvironment", "StatusOK", "Transport"}
+
+// TestSemanticImportsOnlyLeaves: the semantic index's files, its tests
+// too, import of Zonewiki only what semanticImports names, and of net/http
+// only what semanticHTTP gives the file; its files but the tests name no
+// more of net/http than semanticHTTPNames.
+func TestSemanticImportsOnlyLeaves(t *testing.T) {
+	names, _ := filepath.Glob("internal/semantic/*.go")
+	if len(names) == 0 {
+		t.Fatal("no files in internal/semantic: the guard would pass whatever the semantic index imports")
+	}
+	fset := token.NewFileSet()
+	for _, name := range names {
+		f, err := parser.ParseFile(fset, name, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		httpName := ""
+		for _, im := range f.Imports {
+			path, _ := strconv.Unquote(im.Path.Value)
+			if (path == "zonewiki" || strings.HasPrefix(path, "zonewiki/")) && semanticImports[path] == "" {
+				t.Errorf("%s imports %s: the semantic index imports of Zonewiki only the packages semanticImports names (layers_guard_test.go). "+
+					"What it needs of the wiki is handed to it in semantic.Source (a function the wiki sets, as Files or MinScore), "+
+					"and a pure helper it needs lives in it or in a leaf package.", name, path)
+			}
+			if path == "net/http" || strings.HasPrefix(path, "net/http/") {
+				if !slices.Contains(semanticHTTP[filepath.Base(name)], path) {
+					t.Errorf("%s imports %s: below the web layer nothing names net/http, the semantic index neither, "+
+						"but for the client that downloads the model's files (downloadModel, embed_model.go) and the test that serves them.", name, path)
+				}
+				if path == "net/http" {
+					httpName = "http"
+					if im.Name != nil {
+						httpName = im.Name.Name
+					}
+				}
+			}
+		}
+		if httpName == "" || strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		ast.Inspect(f, func(n ast.Node) bool {
+			if sel, ok := n.(*ast.SelectorExpr); ok {
+				if id, ok := sel.X.(*ast.Ident); ok && id.Name == httpName && !slices.Contains(semanticHTTPNames, sel.Sel.Name) {
+					t.Errorf("%s names http.%s: the semantic index is an HTTP client for its model's files and no more "+
+						"(semanticHTTPNames: %s); serving, a handler or reading a request is the web layer's.",
+						fset.Position(sel.Pos()), sel.Sel.Name, strings.Join(semanticHTTPNames, ", "))
+				}
+			}
+			return true
+		})
+	}
+	for path := range semanticImports {
+		if !strings.HasPrefix(path, "zonewiki/internal/") {
+			t.Errorf("semanticImports names %s, which is no package of go/internal/", path)
+		}
+	}
+}
+
 // layerOfFiles: a layer by its name, and its files.
 type layerOfFiles struct {
 	layer string
@@ -272,7 +354,6 @@ type layerCount struct{ up, http int }
 // counts them. A file that names neither has no entry.
 var layerDebt = map[string]layerCount{
 	"digest.go": {2, 0},
-	"embed.go":  {0, 11},
 	"pages.go":  {2, 2},
 	"wiki.go":   {8, 0},
 }

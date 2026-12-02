@@ -1,8 +1,9 @@
+package semantic
+
 // The tests' embedder (--semantic-test): tests/semantic.py's fake, which
 // maps words to a few "concepts", so texts sharing no words can still be
 // similar, deterministically and without a model. tests/goserver.py hands
 // the server its embedder, floors and state as this flag.
-package main
 
 import (
 	"encoding/json"
@@ -65,20 +66,20 @@ type semanticTestSpec struct {
 	Synced          bool           `json:"synced"`
 }
 
-// indexForTest: the index spec (--semantic-test's JSON) asks for, its
+// ForTest: the index spec (--semantic-test's JSON) asks for, its
 // cache file at cachePath, over what src hands it; synced once when the
 // spec says so.
-func indexForTest(spec, cachePath string, src semSource) (*semanticIndex, error) {
+func ForTest(spec, cachePath string, src Source) (*Index, error) {
 	var s semanticTestSpec
 	if err := json.Unmarshal([]byte(spec), &s); err != nil {
 		return nil, err
 	}
 	emb := &conceptEmbedder{s.Name, s.ModelName, s.Concepts, s.Dim, s.Fail}
-	x := newSemanticIndex(emb, cachePath, src,
+	x := NewIndex(emb, cachePath, src,
 		s.MinScore, s.RelatedMinScore, s.TaskMinScore, s.RelatedMinChars)
 	x.lookupMinScore = s.LookupMinScore
 	if s.Synced {
-		x.sync()
+		x.Sync()
 	}
 	return x, nil
 }

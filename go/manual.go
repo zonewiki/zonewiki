@@ -17,6 +17,7 @@ import (
 	"strings"
 	"sync"
 	"zonewiki/internal/render"
+	"zonewiki/internal/semantic"
 	"zonewiki/internal/textsearch"
 )
 
@@ -162,7 +163,7 @@ func (wk *Wiki) manualFind(query string, limit int) []manualDoc {
 				continue
 			}
 			title := wk.manualTitle(t.name, text)
-			for _, s := range chunkSections(text, manualChunkChars) {
+			for _, s := range semantic.ChunkSections(text, manualChunkChars) {
 				docs = append(docs, manualDoc{t.name, title, s.Heading, s.Body})
 				tokens = append(tokens, append(textsearch.Tokenize(s.Heading+"\n"+s.Body),
 					repeatTokens(t.name+" "+title+" "+s.Heading, textsearch.TitleWeight)...))

@@ -18,6 +18,7 @@ import (
 	"time"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/semantic"
 	"zonewiki/internal/textsearch"
 )
 
@@ -47,13 +48,13 @@ func (wk *Wiki) mcpPageLinks(slug, content string, user asker) string {
 	if wk.semantic != nil {
 		// As the page view's Related: pages close in meaning that aren't
 		// linked either way, the connections not written down yet.
-		wk.semantic.poke()
+		wk.semantic.Poke()
 		_, targets := wk.pageMeta(wk.safePath(slug), slug)
 		linked := maps.Clone(targets)
 		for _, s := range linking {
 			linked[s] = true
 		}
-		if related := wk.semantic.related(slug, wk.visibleSlugs(user), linked, 5); len(related) > 0 {
+		if related := wk.semantic.Related(slug, wk.visibleSlugs(user), linked, 5); len(related) > 0 {
 			out += "\nRelated, not linked (close in meaning): " + joinIDs(related)
 		}
 	}
@@ -804,7 +805,7 @@ var mcpToolTable = map[string]mcpTool{
 // writeTool: the tool changes the wiki (pages, notes, tasks).
 func writeTool(name string) bool { return mcpToolTable[name].writes != toolWritesNothing }
 
-func joinIDs(hits []idScore) string {
+func joinIDs(hits []semantic.IDScore) string {
 	ids := make([]string, len(hits))
 	for i, h := range hits {
 		ids[i] = h.ID

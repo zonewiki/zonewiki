@@ -1,8 +1,14 @@
-package main
+package semantic
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"math"
+	"net/http"
+	"net/http/httptest"
 	"os"
+	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -34,7 +40,7 @@ func TestMeanPooled(t *testing.T) {
 // model's files (ZONE_MODEL_DIR, as in an image with semantic search, or
 // ~/.cache/zonewiki); skipped without, never downloading them.
 func TestModelVectorsAreOnnxruntimes(t *testing.T) {
-	dir := modelDir(os.Getenv)
+	dir := ModelDir(os.Getenv)
 	if !modelPresent(dir) {
 		t.Skipf("no model in %s", dir)
 	}
@@ -50,7 +56,7 @@ func TestModelVectorsAreOnnxruntimes(t *testing.T) {
 		{0.010394662, -0.024974164, 0.057378996, -0.012328721, -0.016501945, 0.008030963},
 		{0.02263759, -0.02401325, -0.06701673, -0.012396742, -0.043436375, 0.0011556448},
 	}
-	emb := newModelEmbedder(dir)
+	emb := NewModelEmbedder(dir)
 	vecs, err := emb.EmbedDocs(texts)
 	if err != nil {
 		t.Fatal(err)
@@ -93,4 +99,45 @@ func TestModelVectorsAreOnnxruntimes(t *testing.T) {
 	if none, err := emb.EmbedDocs(nil); err != nil || none != nil {
 		t.Errorf("no texts: %v, %v", none, err)
 	}
+}
+
+// The model's files are checked against their hashes, and those there are
+// not fetched again.
+func TestDownloadModel(t *testing.T) {
+	files := map[string]string{"sub/model.safetensors": "weights", "tokenizer.json": "vocab"}
+	var fetched []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		name := strings.TrimPrefix(r.URL.Path, "/")
+		fetched = append(fetched, name)
+		w.Write([]byte(files[name]))
+	}))
+	defer srv.Close()
+	oldURL, oldFiles := modelURL, modelFiles
+	t.Cleanup(func() { modelURL, modelFiles = oldURL, oldFiles })
+	modelURL = func(name string) string { return srv.URL + "/" + name }
+	sum := func(s string) string { h := sha256.Sum256([]byte(s)); return hex.EncodeToString(h[:]) }
+	modelFiles = []struct{ name, sha256 string }{
+		{"sub/model.safetensors", sum("weights")}, {"tokenizer.json", sum("vocab")}}
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "tokenizer.json"), []byte("vocab"), 0o666)
+	if err := downloadModel(dir); err != nil || !reflect.DeepEqual(fetched, []string{"sub/model.safetensors"}) {
+		t.Fatalf("fetched %v: %v", fetched, err)
+	}
+	if readFile(t, filepath.Join(dir, "sub", "model.safetensors")) != "weights" || !modelPresent(dir) {
+		t.Error("not downloaded")
+	}
+
+	files["sub/model.safetensors"] = "tampered"
+	dir = t.TempDir()
+	if err := downloadModel(dir); err == nil || !strings.Contains(err.Error(), "SHA-256") {
+		t.Errorf("a changed file: %v", err)
+	}
+	if exists(filepath.Join(dir, "sub", "model.safetensors")) || exists(filepath.Join(dir, "sub", "model.safetensors.part")) {
+		t.Error("a changed file kept")
+	}
+}
+
+func exists(p string) bool {
+	_, err := os.Stat(p)
+	return err == nil
 }

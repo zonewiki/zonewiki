@@ -152,12 +152,12 @@ func TestEvalNewQueriesOutput(t *testing.T) {
 // The semantic index is read from the wiki's cache, written elsewhere.
 func TestEvalNeverWritesTheWikisCache(t *testing.T) {
 	wk := evalWiki(t)
-	x := testIndex(wk, newRecorder(), nil)
-	live := x.cachePath
+	x := testIndex(t, wk)
+	live := x.CachePath
 	dir := t.TempDir()
-	x.cachePath = filepath.Join(dir, "embeddings.json")
-	x.sync()
-	if exists(live) || !exists(x.cachePath) {
+	x.CachePath = filepath.Join(dir, "embeddings.json")
+	x.Sync()
+	if exists(live) || !exists(x.CachePath) {
 		t.Error("the wiki's cache was written")
 	}
 }

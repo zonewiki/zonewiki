@@ -4,6 +4,8 @@ package main
 
 import (
 	"cmp"
+	"crypto/sha1"
+	"encoding/hex"
 	"encoding/json"
 	"maps"
 	"os"
@@ -18,6 +20,12 @@ import (
 // lookAfter: how a look names the history entry it came after: a few
 // characters that another entry of the task doesn't have.
 func lookAfter(taskID string, e HistoryEntry) string { return sha1Hex(historyKey(taskID, e))[:12] }
+
+// sha1Hex: the SHA-1 of s, in hex.
+func sha1Hex(s string) string {
+	h := sha1.Sum([]byte(s))
+	return hex.EncodeToString(h[:])
+}
 
 // seenKept: how many tasks a user's file names before those that can have
 // no news anymore are taken out (canHaveNews).

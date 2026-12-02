@@ -6,7 +6,7 @@
 // its title and the query log. What is indexed, the docs made from pages and
 // tasks, is in searchdocs.go; the index of each place's docs, and which a
 // search reads, in searchindex.go; how the rankings, by words and by
-// meaning (embed.go), become one list in searchrank.go.
+// meaning (go/internal/semantic), become one list in searchrank.go.
 package main
 
 import (
@@ -216,7 +216,7 @@ func (wk *Wiki) retrieve(rq *Req, raw string, limit int, under string, quicknote
 	}
 	ranked := wk.bm25(x, q, fuseDepth, keep)
 	if wk.semantic != nil {
-		wk.semantic.poke()
+		wk.semantic.Poke()
 		text := q.RankingText()
 		bySlug, says, tasks := map[string][]*SearchDoc{}, map[string]bool{}, map[string]*SearchDoc{}
 		passes := x.filter(wk, q, nil)
@@ -233,7 +233,7 @@ func (wk *Wiki) retrieve(rq *Req, raw string, limit int, under string, quicknote
 		// its page (semKey): only for the pages hit.
 		var hits, tHits []docScore
 		keyed := map[string]map[string]*SearchDoc{}
-		for _, h := range wk.semantic.searchChunksWhere(text, vectorsFor(says), fuseDepth) {
+		for _, h := range wk.semantic.SearchChunksWhere(text, vectorsFor(says), fuseDepth) {
 			byKey := keyed[h.Slug]
 			if byKey == nil {
 				byKey = map[string]*SearchDoc{}

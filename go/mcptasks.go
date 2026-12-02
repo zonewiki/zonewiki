@@ -337,7 +337,7 @@ func (wk *Wiki) rankTasks(q *textsearch.Query, docs []*SearchDoc, user asker) []
 	}
 	ranked := x.searchWhere(q.Text, max(len(docs), 1), func(d *SearchDoc) bool { return among[d] })
 	if wk.semantic != nil {
-		wk.semantic.poke()
+		wk.semantic.Poke()
 		byID := map[string]*SearchDoc{}
 		for _, d := range docs {
 			byID[d.taskID()] = d
