@@ -36,7 +36,8 @@ func noStalls(next http.Handler) http.Handler {
 	})
 }
 
-// steadyBody: a request's body, each read with its own deadline.
+// steadyBody: a request's body, each read with its own deadline (Read,
+// an io.Reader's).
 type steadyBody struct {
 	io.ReadCloser
 	rc *http.ResponseController
@@ -54,7 +55,9 @@ func (b *steadyBody) Read(p []byte) (int, error) {
 	return n, err
 }
 
-// steadyWriter: a response, each write with its own deadline.
+// steadyWriter: a response, each write with its own deadline. It is an
+// http.ResponseWriter: WriteHeader and Write set the deadline first, and
+// Unwrap gives the writer it wraps (http.ResponseController).
 type steadyWriter struct {
 	http.ResponseWriter
 	rc *http.ResponseController

@@ -207,12 +207,6 @@ const SocketPrefix = "unix:"
 // is the reverse proxy the socket is for (clientAddr).
 var OnSocket bool
 
-// listen: the listener of --addr, a TCP address or unix:PATH. A socket is
-// for a reverse proxy on the same machine, with no port for anyone else: who
-// may connect is who may reach the path, so the socket itself is open to all
-// (0666, as a port on localhost is to every local user) and the folder it is
-// in decides. A socket file a Zonewiki that was killed left is replaced; one
-// something still listens on, or a file that is no socket, is refused.
 // ListenAddr: the address Zonewiki listens on for --addr. A port alone
 // (":5080", the default) is this machine's alone (127.0.0.1), unless
 // ZONE_ALLOW_REMOTE opens Zonewiki to the network: a Zonewiki started by hand has
@@ -256,6 +250,13 @@ func HandedBeyondLoopback(ln net.Listener) bool {
 	return ok && !tcp.IP.IsLoopback()
 }
 
+// Listen: the listener of --addr, a TCP address, unix:PATH, or fd:N, a
+// socket Zonewiki was handed (handedListener). A Unix socket is for a
+// reverse proxy on the same machine, with no port for anyone else: who
+// may connect is who may reach the path, so the socket itself is open to all
+// (0666, as a port on localhost is to every local user) and the folder it is
+// in decides. A socket file a Zonewiki that was killed left is replaced; one
+// something still listens on, or a file that is no socket, is refused.
 func Listen(addr string) (net.Listener, error) {
 	if fd, handed := strings.CutPrefix(addr, fdPrefix); handed {
 		return handedListener(fd)
@@ -419,6 +420,10 @@ func ListenName(ln net.Listener) string {
 	return ln.Addr().String()
 }
 
+// NewHandler: the wiki's routes, each with the gates it needs, inside those
+// every request passes (checks: Host, Origin, the login gate and the page
+// policy; then visitors', viewers', usage, stalls): what HTTPServer serves,
+// and what a test serves as it is.
 func (sv *Server) NewHandler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
@@ -696,6 +701,8 @@ func authExempt(r *http.Request) bool {
 }
 
 // policyWriter gives a response the page policy's headers as it starts.
+// It is an http.ResponseWriter: WriteHeader and Write set the headers
+// first, and Unwrap gives the writer it wraps (http.ResponseController).
 type policyWriter struct {
 	http.ResponseWriter
 	started bool
@@ -761,7 +768,8 @@ func gzipTasks(next http.Handler) http.Handler {
 	})
 }
 
-// gzipOK: a response writeJSON may gzip (takesGzip).
+// gzipOK: a response writeJSON may gzip (takesGzip). Unwrap gives the
+// writer it marks, for takesGzip and http.ResponseController.
 type gzipOK struct{ http.ResponseWriter }
 
 func (g *gzipOK) Unwrap() http.ResponseWriter { return g.ResponseWriter }
@@ -785,6 +793,8 @@ func limitListener(l net.Listener, n int) net.Listener {
 	return &limited{Listener: l, sem: make(chan struct{}, n)}
 }
 
+// limited: a net.Listener whose Accept waits while n connections are
+// open (limitListener).
 type limited struct {
 	net.Listener
 	sem chan struct{}
@@ -800,6 +810,8 @@ func (l *limited) Accept() (net.Conn, error) {
 	return &limitedConn{Conn: c, release: func() { <-l.sem }}, nil
 }
 
+// limitedConn: a connection limited accepted, whose Close frees its
+// place, once.
 type limitedConn struct {
 	net.Conn
 	once    sync.Once

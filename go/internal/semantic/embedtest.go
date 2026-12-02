@@ -18,7 +18,10 @@ type conceptEmbedder struct {
 	fail        bool
 }
 
-func (e *conceptEmbedder) Name() string      { return e.name }
+// Name: the name the tests gave it, its cache file's.
+func (e *conceptEmbedder) Name() string { return e.name }
+
+// ModelName: the model the tests named, whose floors they set.
 func (e *conceptEmbedder) ModelName() string { return e.model }
 
 func (e *conceptEmbedder) vec(text string) []float32 {
@@ -31,6 +34,8 @@ func (e *conceptEmbedder) vec(text string) []float32 {
 	return v
 }
 
+// EmbedDocs: each text's count of each concept's words; an error for every
+// text while the tests have it fail, as a model that can't be had.
 func (e *conceptEmbedder) EmbedDocs(texts []string) ([][]float32, error) {
 	if e.fail {
 		return nil, errors.New("model unavailable")
@@ -42,6 +47,7 @@ func (e *conceptEmbedder) EmbedDocs(texts []string) ([][]float32, error) {
 	return out, nil
 }
 
+// EmbedQuery: a query's vector, as EmbedDocs makes a text's.
 func (e *conceptEmbedder) EmbedQuery(text string) ([]float32, error) {
 	if e.fail {
 		return nil, errors.New("model unavailable")

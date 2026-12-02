@@ -41,11 +41,11 @@ import (
 // (EditSlug: ✎ per section), the ☑ N chips by heading id, and the
 // request's Host (links to it are not external).
 type Env struct {
-	EditSlug     string
-	SectionKeys  []string
-	SectionChips map[string]string
-	Host         string
-	HeadingIDs   HeadingIDs // what a heading's id becomes
+	EditSlug     string            // the page whose sections get ✎ links; "": none
+	SectionKeys  []string          // a key per section, for its ✎ link (SectionKeys)
+	SectionChips map[string]string // the ☑ N chip's HTML after a heading, by its id
+	Host         string            // the request's Host: a link to it isn't external
+	HeadingIDs   HeadingIDs        // what a heading's id becomes
 	// Wikilink: a [[link]]'s HTML around its label, inner what is between
 	// the brackets; nil: wikilinks stay text.
 	Wikilink func(inner string) (open, label, close string)
@@ -175,7 +175,8 @@ var urlRE = regexp.MustCompile(`^(?:http|https|ftp)://[-a-zA-Z0-9@:%._\+~#=]{1,2
 
 // alertTransformer: a blockquote whose first line is [!NOTE], [!TIP],
 // [!IMPORTANT], [!WARNING] or [!CAUTION], alone on it, is a callout; the
-// marker line goes. It looks at the line before inlines are parsed.
+// marker line goes. It looks at the line before inlines are parsed
+// (Transform: a goldmark parser.ParagraphTransformer).
 type alertTransformer struct{}
 
 var alertTypes = map[string]bool{"NOTE": true, "TIP": true, "IMPORTANT": true, "WARNING": true, "CAUTION": true}
@@ -209,7 +210,8 @@ func (alertTransformer) Transform(p *ast.Paragraph, reader text.Reader, pc parse
 // taskTransformer: a list item whose first paragraph starts "[ ]", "[x]" or
 // "[X]" and then whitespace and text gets a checkbox; ticking the Nth
 // toggles the Nth box the parser finds (taskItems in checkboxes.go).
-// (goldmark's tasklist also takes "- [ ]" alone.)
+// (goldmark's tasklist also takes "- [ ]" alone.) Transform: a goldmark
+// parser.ParagraphTransformer.
 type taskTransformer struct{}
 
 func (taskTransformer) Transform(p *ast.Paragraph, reader text.Reader, pc parser.Context) {
@@ -230,6 +232,8 @@ func (taskTransformer) Transform(p *ast.Paragraph, reader text.Reader, pc parser
 
 var kindCheckbox = ast.NewNodeKind("ZoneCheckbox")
 
+// checkbox: a task item's box, ticked or not, before its text: a goldmark
+// node (Kind, Dump).
 type checkbox struct {
 	ast.BaseInline
 	Checked bool
@@ -238,7 +242,8 @@ type checkbox struct {
 func (n *checkbox) Kind() ast.NodeKind         { return kindCheckbox }
 func (n *checkbox) Dump(src []byte, level int) { ast.DumpHelper(n, src, level, nil, nil) }
 
-// zoneTransformer, after parsing: checkboxes, heading ids, images, links.
+// zoneTransformer, after parsing: checkboxes, heading ids, images, links
+// (Transform: a goldmark parser.ASTTransformer).
 type zoneTransformer struct {
 	env *Env
 }
@@ -538,7 +543,8 @@ func uniqueSlug(slug string, seen map[string]bool) string {
 }
 
 // zoneRenderer: headings (✎, ☑ N), callouts, checkboxes, a page's raw
-// HTML (defuseHTML); goldmark's renderers do the rest.
+// HTML (defuseHTML); goldmark's renderers do the rest. RegisterFuncs:
+// a goldmark renderer.NodeRenderer.
 type zoneRenderer struct {
 	env      *Env
 	sections int
@@ -838,7 +844,8 @@ func attrBytes(v any) []byte {
 
 var kindMention = ast.NewNodeKind("ZoneMention")
 
-// mentionNode: @Name, the text itself its child.
+// mentionNode: @Name, the text itself its child: a goldmark node (Kind,
+// Dump).
 type mentionNode struct {
 	ast.BaseInline
 	Name string // without the @, lowercase
@@ -847,12 +854,16 @@ type mentionNode struct {
 func (n *mentionNode) Kind() ast.NodeKind         { return kindMention }
 func (n *mentionNode) Dump(src []byte, level int) { ast.DumpHelper(n, src, level, nil, nil) }
 
+// mentionExtension adds mentionParser to a goldmark parser (Extend: a
+// goldmark.Extender).
 type mentionExtension struct{}
 
 func (mentionExtension) Extend(m goldmark.Markdown) {
 	m.Parser().AddOptions(parser.WithInlineParsers(util.Prioritized(mentionParser{}, 950)))
 }
 
+// mentionParser reads an @name where one may begin (Trigger, Parse: a
+// goldmark parser.InlineParser).
 type mentionParser struct{}
 
 func (mentionParser) Trigger() []byte { return []byte{'@'} }
@@ -916,7 +927,7 @@ func (r *zoneRenderer) mention(w util.BufWriter, src []byte, node ast.Node, ente
 
 var kindWikilink = ast.NewNodeKind("ZoneWikilink")
 
-// wikilinkNode: [[Inner]].
+// wikilinkNode: [[Inner]]: a goldmark node (Kind, Dump).
 type wikilinkNode struct {
 	ast.BaseInline
 	Inner string
@@ -925,6 +936,8 @@ type wikilinkNode struct {
 func (n *wikilinkNode) Kind() ast.NodeKind         { return kindWikilink }
 func (n *wikilinkNode) Dump(src []byte, level int) { ast.DumpHelper(n, src, level, nil, nil) }
 
+// wikilinkExtension adds wikilinkParser to a goldmark parser (Extend: a
+// goldmark.Extender).
 type wikilinkExtension struct{}
 
 func (wikilinkExtension) Extend(m goldmark.Markdown) {
@@ -932,6 +945,8 @@ func (wikilinkExtension) Extend(m goldmark.Markdown) {
 	m.Parser().AddOptions(parser.WithInlineParsers(util.Prioritized(wikilinkParser{}, 190)))
 }
 
+// wikilinkParser reads a [[wikilink]], or ![[one]] (Trigger, Parse: a
+// goldmark parser.InlineParser).
 type wikilinkParser struct{}
 
 func (wikilinkParser) Trigger() []byte { return []byte{'[', '!'} }

@@ -77,11 +77,15 @@ var mcpTools = func() []map[string]any {
 
 // toolError is a tool failing in a way the model should see (bad slug, …):
 // a result with isError, not a protocol error, so the model can correct
-// itself.
+// itself. As an error it says msg.
 type toolError struct{ msg string }
 
 func (e *toolError) Error() string { return e.msg }
 
+// ToolErr: a tool's failure that the model reads and can correct itself by
+// (a bad slug, a missing argument), msg its words: HandleMCP answers it as a
+// result with isError, not as a JSON-RPC error. A tool's own words, not the
+// refusals' catalog.
 func ToolErr(msg string) error { return &toolError{msg} }
 
 // RPCResponse: a JSON-RPC answer, its id the request's (null when it had
@@ -98,6 +102,9 @@ type rpcFault struct {
 	Message string `json:"message"`
 }
 
+// RPCError: a JSON-RPC error answer to the request id (nil where it had
+// none that could be read), code as JSON-RPC numbers them (-32600 an
+// invalid request, -32602 bad params …).
 func RPCError(id json.RawMessage, code int, message string) *RPCResponse {
 	return &RPCResponse{JSONRPC: "2.0", ID: id, Error: &rpcFault{code, message}}
 }
@@ -122,12 +129,13 @@ type initializeResult struct {
 }
 
 // ToolContent: a part of a tool's answer: text, or an image (read_file),
-// its bytes base64 in Data.
+// its bytes base64 in Data. Its JSON, MCP's, is MarshalJSON's
+// (json.Marshaler): an image's without its text, a text's without data.
 type ToolContent struct {
-	Type     string
-	Text     string
-	Data     string
-	MimeType string
+	Type     string // "text" or "image"
+	Text     string // a text's
+	Data     string // an image's bytes, base64
+	MimeType string // an image's type (image/png …)
 }
 
 func (c ToolContent) MarshalJSON() ([]byte, error) {

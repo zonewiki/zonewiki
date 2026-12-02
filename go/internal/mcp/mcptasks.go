@@ -433,7 +433,8 @@ func manualBefore(a, b *wiki.Task) bool {
 
 var (
 	taskLinkRE = regexp.MustCompile(`task[:=]([0-9a-f-]{4,36})`)
-	TaskIDRE   = regexp.MustCompile(`^[0-9a-f][0-9a-f-]{3,35}$`)
+	// TaskIDRE: a task's id or the start of one, as findTask takes it.
+	TaskIDRE = regexp.MustCompile(`^[0-9a-f][0-9a-f-]{3,35}$`)
 )
 
 // findTask: the task a reference names: its id or a prefix of it (the

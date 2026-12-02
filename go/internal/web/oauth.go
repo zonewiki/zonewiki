@@ -539,7 +539,8 @@ func pkceMatches(verifier, challenge string) bool {
 	return hmac.Equal([]byte(base64.RawURLEncoding.EncodeToString(sum[:])), []byte(challenge))
 }
 
-// tokenRefusal: why /oauth/token gives no tokens.
+// tokenRefusal: why /oauth/token gives no tokens: an OAuth error's code
+// and its description, which is what it says as an error.
 type tokenRefusal struct{ code, description string }
 
 func (e *tokenRefusal) Error() string { return e.description }

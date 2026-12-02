@@ -182,6 +182,9 @@ func ChunkKey(title, chunk string) string {
 // emptyTextHash: the hash of no text: a task with none is not embedded.
 var emptyTextHash = SHA1Hex("")
 
+// SHA1Hex: s's SHA-1 in hex: the key a chunk's vector is kept under
+// (ChunkKey), and how a task's text is told to have changed. Not for
+// anything secret.
 func SHA1Hex(s string) string {
 	h := sha1.Sum([]byte(s))
 	return hex.EncodeToString(h[:])

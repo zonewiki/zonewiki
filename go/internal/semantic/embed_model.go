@@ -50,7 +50,10 @@ func NewModelEmbedder(folder string) Embedder {
 // Name is what the cache file is kept under: the name it had when
 // fastembed ran the model, whose vectors these are (to seven digits), so a
 // cache stays valid.
-func (e *modelEmbedder) Name() string      { return "fastembed:" + defaultModel }
+func (e *modelEmbedder) Name() string { return "fastembed:" + defaultModel }
+
+// ModelName: the model's own name, which the similarity floors are kept
+// by.
 func (e *modelEmbedder) ModelName() string { return defaultModel }
 
 func (e *modelEmbedder) load() (*tokenizer.Tokenizer, *encoder.Model, error) {
@@ -83,6 +86,8 @@ func (e *modelEmbedder) load() (*tokenizer.Tokenizer, *encoder.Model, error) {
 	return tok, model, nil
 }
 
+// EmbedDocs: a vector for each text, the model loaded first where it isn't
+// yet (load); nil for no text, without loading it.
 func (e *modelEmbedder) EmbedDocs(texts []string) ([][]float32, error) {
 	if len(texts) == 0 {
 		return nil, nil
@@ -90,6 +95,8 @@ func (e *modelEmbedder) EmbedDocs(texts []string) ([][]float32, error) {
 	return e.embed(texts)
 }
 
+// EmbedQuery: a query's vector, made as a passage's is: the model takes no
+// prefixes.
 func (e *modelEmbedder) EmbedQuery(text string) ([]float32, error) {
 	vecs, err := e.embed([]string{text})
 	if err != nil {

@@ -760,6 +760,8 @@ func (tl *Tools) anyPageIn(folder string, user asker.Asker) bool {
 type toolWrites int
 
 const (
+	// ToolWritesNothing: a tool that only reads, which a viewer and a
+	// connection that only reads may call.
 	ToolWritesNothing toolWrites = iota
 	toolWritesTasks              // tasks only: no pages, so not under PagesMu
 	ToolWritesPages              // pages (and maybe tasks): run under PagesMu, as the routes that do are (writesPages)

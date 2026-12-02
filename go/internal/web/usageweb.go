@@ -27,7 +27,9 @@ func usageSearch(d *wiki.UsageDay, r *http.Request) {
 	}
 }
 
-// statusWriter notes the status a route answers with.
+// statusWriter notes the status a route answers with. It is an
+// http.ResponseWriter: WriteHeader and Write note it as they pass, and
+// Unwrap gives the writer it wraps (http.ResponseController).
 type statusWriter struct {
 	http.ResponseWriter
 	status int

@@ -379,7 +379,9 @@ func rpcCalls(v any) []string {
 }
 
 // oauthLogWriter: the answer's status, its headers as sent, and the start
-// of an error's body (an OAuth error's code and description).
+// of an error's body (an OAuth error's code and description). It is an
+// http.ResponseWriter: WriteHeader and Write note them as they pass, and
+// Unwrap gives the writer it wraps (http.ResponseController).
 type oauthLogWriter struct {
 	http.ResponseWriter
 	status  int

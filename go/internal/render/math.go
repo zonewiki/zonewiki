@@ -26,7 +26,8 @@ import (
 var kindMathInline = ast.NewNodeKind("ZoneMathInline")
 var kindMathBlock = ast.NewNodeKind("ZoneMathBlock")
 
-// mathInline: $tex$, or $$tex$$ in running text (Display).
+// mathInline: $tex$, or $$tex$$ in running text (Display): a goldmark
+// node (Kind, Dump).
 type mathInline struct {
 	ast.BaseInline
 	TeX     []byte
@@ -37,7 +38,8 @@ func (n *mathInline) Kind() ast.NodeKind         { return kindMathInline }
 func (n *mathInline) Dump(src []byte, level int) { ast.DumpHelper(n, src, level, nil, nil) }
 
 // mathBlock: lines between a $$ line and the next line ending in $$
-// (closed: $$tex$$ on one line, done when opened).
+// (closed: $$tex$$ on one line, done when opened): a goldmark node (Kind,
+// Dump), raw (IsRaw: its lines are TeX, not markdown).
 type mathBlock struct {
 	ast.BaseBlock
 	closed bool
@@ -48,7 +50,7 @@ func (n *mathBlock) IsRaw() bool                { return true }
 func (n *mathBlock) Dump(src []byte, level int) { ast.DumpHelper(n, src, level, nil, nil) }
 
 // mathExtension adds the parsers; block: $$ lines too (not in a render of
-// one paragraph's inline content).
+// one paragraph's inline content). Extend: a goldmark.Extender.
 type mathExtension struct{ block bool }
 
 func (e mathExtension) Extend(m goldmark.Markdown) {
@@ -60,6 +62,8 @@ func (e mathExtension) Extend(m goldmark.Markdown) {
 	}
 }
 
+// mathInlineParser reads $tex$ and $$tex$$ in running text (Trigger,
+// Parse: a goldmark parser.InlineParser).
 type mathInlineParser struct{}
 
 func (mathInlineParser) Trigger() []byte { return []byte{'$'} }
@@ -86,6 +90,7 @@ func (mathInlineParser) Parse(parent ast.Node, block text.Reader, pc parser.Cont
 // display math, which runs to a line ending in $$ (or the end, as an
 // unclosed fence does); $$tex$$ alone on its line is display math in one.
 // A paragraph line that only starts with $$ ("$$100 bills") stays text.
+// Its methods are a goldmark parser.BlockParser's.
 type mathBlockParser struct{}
 
 func (mathBlockParser) Trigger() []byte { return []byte{'$'} }
@@ -128,7 +133,8 @@ func (mathBlockParser) Close(node ast.Node, reader text.Reader, pc parser.Contex
 func (mathBlockParser) CanInterruptParagraph() bool                                { return true }
 func (mathBlockParser) CanAcceptIndentedLine() bool                                { return false }
 
-// mathFenceTransformer: a ```math fence is display math, as $$…$$ is.
+// mathFenceTransformer: a ```math fence is display math, as $$…$$ is
+// (Transform: a goldmark parser.ASTTransformer).
 type mathFenceTransformer struct{}
 
 func (mathFenceTransformer) Transform(doc *ast.Document, reader text.Reader, pc parser.Context) {
