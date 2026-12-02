@@ -1,0 +1,477 @@
+# Spaces
+
+Who sees a page, an upload, a task list and its tasks: every one of them is kept in a space, and the people in a space see what is in it.
+This file says what a space is, how one is made and managed, how a page moves between spaces, what follows a space (uploads, search, history, links, lists, guides, assistants), and how spaces are kept and decided in the code.
+Accounts, roles, groups' people and signing in are in `docs/spec/users.md`; tasks and lists in `docs/spec/tasks.md`.
+
+## The three rules of spaces
+
+The rest of this file is how they are kept.
+
+1. **Everything is in one space, and whoever is in a space sees everything in it.**
+   A page under `spaces/<name>/` is in the space of that name; any other page is in the wiki's **main space**.
+   `spaces/~<you>/` is your **personal space**: you alone are in it, for good.
+   To anyone who is not in a space its pages, uploads, task lists and history are not there.
+   One thing is kept apart from every space: the wiki's guide, a place of its own that every user reads (Guides in a space, below).
+2. **Where something is kept is who sees it.**
+   Not its tags, not its links, not its name, and nothing written on the page.
+   Folders inside a space only organise: a space is never inside a space, and no folder has readers of its own.
+   No page has a list of its own, nothing is inherited, and nothing is denied to one person in a space that the others have.
+3. **A space has a member list: people, groups, `everyone` and `admins`, each with a role.**
+   Reads, writes or owns.
+   A group is a named set of people and nothing else: it has no folder (Groups in `docs/spec/users.md`).
+   Who is taken in by several entries (by name, through a group, as `everyone`) has the highest of their roles.
+
+(Hidden inside Zonewiki, not encrypted: whoever has the wiki's folder or git repository has it all.)
+
+## The kinds of space
+
+| Space | Folder | Member list | Made by |
+|-------|--------|-------------|---------|
+| Main | the wiki's top, all but `spaces/` | `everyone:writes, admins:owns` at first; its owners change it | there from the start; can't be removed |
+| Personal | `spaces/~<user>/` | its user, who owns; fixed | with the user |
+| Made | `spaces/<name>/` | as its owners say | anyone who may write |
+
+A wiki without users has the main space only.
+
+## Members and roles
+
+A member list is made of **entries**; a space's **members** are the people its entries take in.
+
+| Entry | Takes in |
+|-------|----------|
+| `anna` | that user |
+| `@family` | whoever is in the group, a group made of groups counted through |
+| `everyone` | every user of the wiki, those who join later too |
+| `admins` | whoever has the admin role |
+
+| Role | May |
+|------|-----|
+| reads | see everything in the space: pages, uploads, lists and tasks, history, its member list |
+| writes | also change it: pages, uploads, tasks, lists; move a page in or out (Moving a page to another space) |
+| owns | also say who is in it and as what, change its title, archive it, end it, write its guide, manage its lists |
+
+Any entry can have any role, but `everyone`, which never owns.
+`everyone` and `admins` can be in the main space and in any made space, never in a personal one.
+So a handbook is a space with `everyone:reads, @hr:owns`,
+and a space owned by `@leads` is managed by whoever is in that group as people come and go.
+The highest role wins, so nobody in a group that writes can be made to only read: who should read less is taken out of that group, or the group's entry is lowered.
+A user who is disabled, or waits for approval, is in no space, whatever names them.
+
+A space's members see its member list: as it is written, and as the people it comes to.
+
+### The account's role is a cap
+
+The account's role (admin, editor, viewer: Roles in `docs/spec/users.md`) limits what its user does anywhere.
+A viewer reads in the spaces they are in and changes nothing, whatever a space says: an owner's changes to a space are changes too.
+A connection that only reads is capped the same way (A connection given less, below).
+A role in a space never gives more than the account may.
+
+### A space keeps an owner
+
+A space's list has at least one entry that owns.
+An owner can't take the last such entry out, or lower it, before another is named.
+A space is **without an owner** when no entry that owns takes in anyone who may change things: its owning users removed, disabled or made viewers, its owning group ended or empty.
+It is then an admin's to hand on (What an admin does, below), and stays as it is for its other members until then.
+
+### Visitors of a public wiki
+
+A public wiki's visitors (`ZONE_PUBLIC`, Public wikis in `docs/spec/security.md`) read the main space's pages and the main space's uploads they show while `everyone` is in it.
+Where the wiki is public to edit they change them while `everyone` writes there: a visitor never has more than `everyone`'s role.
+They reach nothing else: no made space, also one `everyone` is in, no upload of another space, no task, no list.
+A main space without `everyone` shows a visitor nothing but the sign-in page.
+
+## Using a space
+
+### Making a space
+
+On **Spaces** (`/spaces`: a tab of the user menu's **Settings** beside **Groups**; **All your spaces** in the space switcher) whoever may write makes a space: a name, a title if it should read otherwise, and who else is in it, each with a role.
+They own it.
+**Make the space** goes to its home, `spaces/<name>/index`, which asks what the space is for.
+The name is the space's address for good (A space's name, below); what people call it is its title, which its owners change.
+Not for a viewer, a visitor, or a wiki without users.
+
+### Making a folder a space
+
+**Make this a space…** in a folder's menu (the folder view; a page's ⋯ menu for its folder) asks for a name and the members and moves the folder to `spaces/<name>/`, links following, in one commit.
+It is a move to another space and asked as one (Moving a page to another space, below): the dialog says who sees the pages now and who will.
+From your personal space it is how a folder gets a second reader.
+
+### Managing a space
+
+An owner sees **Manage…** beside the space on **Spaces**: its members with their roles, its title, **Archive**, **Remove**.
+Adding an entry shows the people it takes in the whole space and its history at their next request; the dialog says so.
+Taking one out, or lowering a role, asks first and says whom it takes what from ("Yes, take out bob"; for a group, `everyone` or `admins`, the people who lose it, more than eight by their number); it holds at their next request.
+Someone named in the list leaves by **Leave…**, unless theirs is the last entry that owns; who is in a space only through a group, `everyone` or `admins` leaves by leaving that.
+
+| Action | Who may | Where |
+|--------|---------|-------|
+| Make a space | whoever may write | Spaces, Make this a space… |
+| See a space, its pages, lists and member list | its members | everywhere |
+| Change its pages, uploads, tasks, lists | members who write or own | everywhere |
+| Change its member list or title; archive or end it | its owners; an admin | Manage… on Spaces |
+| Write its guide; manage its lists | its owners | the guide's page; a list's ⋯ menu |
+| Leave it | who is named in its list, but its last owner | Leave… on Spaces |
+| See that it exists | its members; admins; every user, where it is listed | Spaces |
+
+### A listed space
+
+A space is hidden from whoever isn't in it, its name too, unless its owners mark it **Listed** under Manage….
+A listed space shows every user its name, its title and its owners on **Spaces**, with **Ask to join**, which tells its owners who asks; what is in it stays closed.
+So a space for a topic can be found before a second one is made.
+
+### A space archived
+
+**Archive** under Manage… is for a space that has done its work and should be kept:
+nobody changes its pages, uploads, lists or tasks any more, and nothing moves in or out,
+its pages and lists stay readable and searchable for its members,
+and it leaves the space switcher for **Archived** on **Spaces**.
+Its owners still change its member list and title, and bring it back (**Unarchive**).
+
+### A space ended
+
+**Remove** asks what becomes of its pages: **Move them to another space** you write in (asked as a move is) or **Delete them**.
+Its lists go the same way; a list whose name the other space has is moved under a name the dialog asks for.
+A space with nothing in it is removed after a plain question.
+Its name leaves every connection's limit, pin and followed list, and stays taken (A space's name, below).
+**An ended space is kept, closed**: its member list stays as it was, its members still read its history and its Deleted Pages, and nobody changes anything in it.
+An owner of it, or an admin, brings it back (**Restore the space** under **Ended** on **Spaces**), with the pages its Deleted Pages hold to restore.
+
+### What an admin does
+
+An admin manages every space and reads only those they are in.
+On **Spaces** an admin sees every space there is, with its member list, when it was last changed and how many pages it holds, and may change its members and title, archive it and end it.
+The list is searched by name and title and filtered: no owner, nothing changed for a time, empty.
+No link leads to the pages of a space an admin isn't in, and its pages, lists, search results and history are as closed to them as to anyone outside it.
+An admin who adds themselves, or `admins`, or a group they are in, is seen to: the space's member list shows the entry,
+and **Manage…** lists for the space's members, with the changes to its member list, who came into it and left it by a change elsewhere: to a group it names, or to who is an admin where it names `admins`.
+An admin ends a space they aren't in only by deleting its pages: moving them elsewhere is a move by someone who writes there.
+On **Spaces** an admin also sees the spaces without an owner, the folders in `spaces/` that are no space, the entries that name no one, and how much each space stores.
+On **Users** an admin sees for each user the spaces they are in, through which entry and as what.
+
+### The personal space
+
+`/private` opens `spaces/~<you>/index`.
+Notes, the task Inbox and your private lists are kept there.
+Its member list can't be changed, by its user neither: what leaves it leaves by a move.
+A viewer changes nothing, so a viewer's personal space is offered nowhere; what is in it from before they were a viewer stays theirs to read.
+A removed user's personal space is no one's; an admin deletes it from **Users**, and a user added again under the name has it again.
+
+### The main space
+
+It is a space like the others, with a member list and a title, but that its folder is the wiki's top and it can't be ended.
+Its list is `everyone:writes, admins:owns` when the wiki is made, and is its owners' to change from then on.
+Changing `everyone` to fewer people asks first and says how many pages and how many people it takes them from.
+**With no entry but its owners' it is theirs alone; with none that reads or writes it is off for everyone else:** the space switcher then starts at your personal space or the space you used last, and search and the folder view leave it out.
+The wiki's guide is not part of it (Guides in a space, below).
+
+### The mark and the space switcher
+
+A page shows beside its title who sees it: 🔒 in your personal space, **👥 title** in a made space and in a main space that `everyone` isn't in, and nothing where `everyone` is in the main space.
+The mark's tooltip, and on a phone a line under the title, give the member list as it is written ("Recipes: @family and bob see this page"; "Handbook: everyone reads, @hr writes"), more than eight entries by their number.
+The breadcrumb starts with the space's title, not the path.
+The space switcher lists your spaces by title, the main and the personal one first, and searches them by name and title once there are more than fit; archived spaces are on **Spaces** only.
+A page you may not change says why where Edit would be ("You read in Recipes: its owners, anna and @leads, say who writes"; "A viewer changes nothing").
+
+## Moving a page to another space
+
+A page changes readers only by moving to another space: a rename, Share…, Move to wiki, a folder move, Make this a space…, an assistant's `rename_page`.
+One rule holds for all of them.
+
+| Rule | |
+|------|--|
+| Who may | whoever writes in the space the page leaves and in the one it enters |
+| Asked first | always, with who will see the page and who no longer will |
+| Seen afterwards | by the space it left, as a delete is |
+| Brought back | by anyone who writes in the space it left, who restores the page as it was there; a folder's move, or Make this a space…, whole from its one line in Changes |
+
+There is no further rule for a move "to fewer people": whoever writes a page can delete it, and whoever reads it can copy it, so a rule could only keep a page from going quietly, and that is kept by showing the move.
+
+### What the question says
+
+The question names the two spaces by their member lists and, of the people, who gains the page and who loses it:
+"“spaces/recipes/pasta” will be seen by everyone (the main space). Now @family and bob see it."
+"bob will no longer see “plans”: in Dev, @dev sees it. He keeps its versions up to now in the history."
+Where the same people are in both, it says so.
+An assistant is told the same in the refusal of its first try and passes `confirm=<the new name>` with the second; a yes to one name is none to another.
+
+### What the space it left keeps
+
+The move is in its Changes ("bob moved “plans” out of this space") and the page in its **Deleted Pages**, from where anyone who writes there restores the version the space last had.
+A restore puts that version back at its old name, as a page of its own: the page that moved stays where it went, and the two go on apart.
+Where it went is named only to those who see that space: the line in Changes is Zonewiki's words, not the mover's, for anyone who doesn't see both spaces.
+**A page's history doesn't cross spaces.**
+Its versions up to the move stay in the history of the space it left, under its old name, for that space's members;
+in the space it entered its history starts with the move, so nobody there reads what was written or removed before.
+The question says so ("its earlier versions stay with Dev").
+
+### What a move does to links
+
+A move to another space re-points the links to the page on pages of the space it enters, and no others.
+On pages of the space it left, and of any other space, a link to it keeps the old name and reads as a link to a page that isn't there, for everyone alike; restored, the page answers them again.
+So no page's text names a space its readers may not see, and nothing is written into a space the mover isn't in.
+
+### What a move takes along
+
+A page that moves takes copies of the uploads it shows along, of those kept in the space it leaves only: the files stay there for the other pages that show them, and a file of any other space is not copied.
+A folder that holds a guide, or a page the mover may not move, doesn't move in part: the move is refused, naming what stops it.
+
+### Share… between spaces
+
+**Share…** on a page offers the spaces you write in, each with who sees the page then; it is the same move.
+
+## What follows a space
+
+| Part | Rule |
+|------|------|
+| Uploads | kept in the space (`spaces/<name>/_assets/`, the main space's in `_assets/`) and served to who reads it |
+| Search | each space has its own index, its pages apart from its tasks, read only by its members' searches; `in:<space>`, `in:private` and `in:main` filter; search by meaning and Related go by the same spaces |
+| History, Changes, Deleted Pages | only the files of your spaces; a commit that changed files of a space you aren't in shows with words of Zonewiki's for your part of it, never with its author's message |
+| Watching | a page or folder of a space you are in; a watch of one you are no longer in is kept and says nothing until you are back |
+| Links | wikilinks are paths from the wiki's top, in every space; a link to a page of another space is marked with that space for who sees it, and for the others is what a link to a page that isn't there is, in the page, in `check_links` and in every list of broken links |
+| Backlinks, "not linked from anywhere" | count only links on pages the asker sees |
+| New pages | **New page** makes it in the space you are in; a link to a page that isn't there offers the space the link's path names, if you write there |
+| Notes | private until moved; Move to wiki offers the spaces you write in, and a note's text added to a page is a write to that page's space |
+| Import | a folder of notes is imported into one space you write in |
+| Mentions and Tell… | reach only people who see the page; mail is decided when it is sent, by who sees the page then |
+
+## Task lists in a space
+
+A list belongs to a space and is kept in it (`spaces/<name>/_tasks/`, the main space's in `_tasks/`); its members see its tasks, and those who write may change them.
+**New list…** asks which space it is **For**, of the spaces you write in.
+
+### A list's address
+
+A list's name is unique in its space, not across the wiki: no name runs out, and a refused name never says that a list is somewhere you don't see.
+**A list is named with its space by a slash, never by `#`**, which is a tag's.
+
+| Written | Means |
+|---------|-------|
+| `todo` | the list `todo` of the space the page is in; where there is no page (the Tasks page, the API, a tool, a filter), of the main space |
+| `recipes/todo` | the list `todo` of the space `recipes` |
+| `private/todo` | the list `todo` of your personal space |
+| `main/todo` | the list `todo` of the main space |
+
+So it reads `[[tasks: list=recipes/todo]]` on a page, `list:recipes/todo` in the filter, `/tasks?list=recipes/todo` in an address, and `recipes/todo` in the API's and the tools' `list`.
+A plain name never falls back to a list of another space: what a name means doesn't depend on which other lists there are.
+The Tasks page shows every list but the main space's with its space.
+A new task's title takes no list: `#` in a title is a tag, always, and the list is chosen in the List field.
+A list of a space you aren't in is no list: its address says what it says of a name no list has.
+
+### Managing a list in a space
+
+A list is managed (renamed, deleted, its settings changed, moved to another space) by the list's own owners, who made it, and by its space's owners; everyone else who writes in the space changes its tasks and leaves the list as it is.
+A list moves to another space as a page does: by who manages it and writes in both, asked first with who gains and who loses it.
+
+### Tasks and the people of a space
+
+| Part | Rule |
+|------|------|
+| Assigning | a task is given to whoever writes in its list's space; the task of someone who no longer does keeps the name and counts as no one's |
+| Moving a task | to a list of another space as a page moves: by whoever writes in both, asked first with who loses it; the list it left keeps it under **Moved out**, where anyone who writes there restores it as it was, comments included |
+| A task's files | kept in its space (`_tasks/files/<id>/` there), and copied with a task that moves |
+| The list `general` | each space's own, made when it is first needed: for a task whose list is deleted, a restored or an imported task |
+| Discuss… | the List field offers the page's space's lists first |
+| The manual order | each space's own, for the tasks of its lists: a drag writes that space's files and no other's. My tasks keeps your own order; a view over several spaces shows them space by space, each in its order |
+| Pins, My tasks, followed lists | name a list by its address |
+| Deleting a task for good | who made it, and its space's owners |
+| Removing anyone's comment | its space's owners |
+
+## Guides in a space
+
+| Guide | Written by | Read by |
+|-------|-----------|---------|
+| The wiki's (`wiki-guide`, the `AGENTS.md`/`CLAUDE.md` at the top, and what they pull in) | admins | every signed-in user and their assistant |
+| A space's (`spaces/<name>/AGENTS.md`, a folder's in it, and what they pull in) | its owners | its members |
+| A folder's in the main space | the main space's owners | the main space's members |
+| Your personal space's | you | your assistant |
+
+**The wiki's guide is a place of its own, with a fixed list, as a personal space is**: everyone reads, admins write.
+It is kept at the wiki's top, but who is in the main space says nothing about it: it is read when the main space is narrowed or off, and by a connection given only some spaces.
+It is in no search result, list or history of someone outside the main space.
+A guide pulls in only pages of its own place, and a page it pulls in is written by who writes the guide: else whoever writes the page would write the guide.
+A guide, and a page it pulls in, is written, renamed, moved, deleted, or made by a rename or a move, only by who may write that guide.
+**A space's guide is its owners'**: an assistant is given it for a page or folder of that space, and never for work elsewhere, and is told whose it is ("the guide of the space Recipes, written by its owners").
+It still steers an assistant that reaches everything its user does, so a space's guide is read as its owners' word, not the wiki's: what the wiki's guide says holds over it.
+
+## Assistants and spaces
+
+An assistant sees and changes what its user does, by the same rules and the same operations.
+Every answer about a page that isn't everyone's says who sees it ("seen by: the space Recipes (@family, bob)"), by the space's member list.
+
+### A connection given less
+
+A connection can be given less than its user has: only reading, not the personal space, only some spaces (also none).
+
+| Given | Reaches |
+|-------|---------|
+| everything | every space its user is in, those joined later too |
+| only some spaces | those, while its user is in them, and no space joined later |
+| not the personal space | all but `spaces/~<user>/` |
+| only reading | what it reaches, changing nothing |
+
+The main space is a space here too: a connection can be given only `recipes`, without the main space.
+A limit names spaces by name; a space's end takes its name out of every limit, where "only this space" becomes "no space", never "all".
+The instructions name the spaces the connection reaches, and no other.
+A page or list of a space the connection doesn't reach is "No page …", as for one that doesn't exist, and so is one of a space that doesn't exist; `in:` with such a space's name finds nothing, either way.
+A write aimed at one is refused with the spaces that are its own, which says nothing of what is there.
+A connection given no space at all still reads the wiki's guide.
+
+### Tools that name a space
+
+| Tool | Argument |
+|------|----------|
+| `create_task_list` | `space`: a space's name, `private` or `main` |
+| the tools' `list` | a list's address (A list's address) |
+| `search_wiki`, `search_tasks` | `in:<space>`, `in:private`, `in:main` in the query |
+| `write_page`, `rename_page` | the path says the space |
+
+## A space's name
+
+A name is lowercase letters, digits and hyphens, starts with a letter or digit, and is at most 40 long.
+**It is set when the space is made and never changes**: it is the space's folder, its address in links, lists and limits, and the path its history is read under.
+What changes is the title, which is all the screen shows but in addresses.
+A space that should have another address is a new space its pages are moved to.
+Names are flat: a space's name holds no slash, and a title says where a space belongs ("Engineering: Platform").
+
+| Name | Is |
+|------|----|
+| one a space has or ever had, or a folder in `spaces/` has | taken, for good: its history is read under that path |
+| `private`, `main`, `everyone`, `admins` | no space's and no group's name: they stand for your personal space, the main space, every user and the admins wherever a space or an entry is named (`in:private`, `main/todo`, `everyone:reads`) |
+| a user's name | free: a personal space's folder starts with `~`, which no space's name does |
+| a group's name | free: `@family` is the people, `spaces/family/` the place |
+
+**Names of spaces you aren't in are not shown**, and nothing lists them but **Spaces** for an admin, unless a space is listed (A listed space, above).
+Asking for a name that is taken says "taken", which tells that a space of the name is or was: that much is known to whoever may make a space, and the tries are throttled.
+A space `everyone` is in is every user's, so its name is no secret.
+
+## How spaces are kept
+
+### A space's file
+
+Each space's member list is a file of its own, `.zone/spaces/<name>`, outside git with Zonewiki's other settings; the main space's is `.zone/spaces/main`.
+
+```ini
+title = Recipes
+members = @family:writes, bob:reads, anna:owns
+```
+
+| Key | Does | Values | Default |
+|-----|------|--------|---------|
+| `members` | Who is in it and as what | users, `@groups`, `everyone` and `admins`, each with `:reads`, `:writes` or `:owns` (`:writes` when left out; `everyone` never `:owns`) | none: no one's |
+| `title` | What it is called on the screen | a line | its name; the main space's: Wiki |
+| `archived` | Nobody writes in it; it is out of the space switcher (A space archived) | `yes`/`no` | no |
+| `listed` | Its name, title and owners are shown to every user (A listed space) | `yes`/`no` | no |
+| `ended` | It is ended: closed to every change, read by its members (A space ended) | `yes`/`no` | no |
+
+A personal space has no file: it is there with its user.
+The main space's file is written when the wiki is made, and at the upgrade; **a main space whose file is missing or can't be read is no one's**, like any other, and never falls back to everyone.
+A change to one space writes that file alone, so two owners' changes to two spaces never meet, and Zonewiki takes it up between requests without reading the other settings again.
+A space is made file first, then its folder; a folder's move into it comes last, so a stop in between leaves a space without pages, never pages without their space.
+Every change is a line of `.zone/spaces.log`: when, who, which space, the entries added, taken out and changed.
+No page write, undo or push to the wiki's repository reaches these files.
+They are part of a backup of `.zone/` and of `zonewiki export`; `zonewiki import` reads them as it reads any file from outside, and a wiki imported without them has its made spaces and its main space as no one's until an admin says who is in them (Backups and Moving a wiki in `docs/spec/deployment.md`).
+
+| Command on the host | Does |
+|---------------------|------|
+| `zonewiki space list` | every space with its member list; with `--member bob`, the spaces a user is in |
+| `zonewiki space add NAME` | makes a space |
+| `zonewiki space members NAME +bob:reads -anna` | changes its member list |
+| `zonewiki space title NAME TEXT` | changes its title |
+| `zonewiki space archive NAME`, `unarchive` | archives it, brings it back |
+
+### Entries that name no one
+
+Removing a user, or ending a group, takes its entries out of every space's list in the same operation, the last entry that owns too, which leaves that space without an owner.
+Making a user or a group takes out first any entry that already names it, left by a change made by hand or a file from a backup: a new user or group is in no space by its name alone.
+A group's rename carries its name in every list.
+An entry that names no user and no group counts for no one, and one that can't be read (an unknown role, `everyone:owns`) is left out alone; both are listed on **Spaces** for an admin, and neither stops a start or opens anything.
+A file that can't be read leaves its space as no one's and says so in the log and to an admin.
+A folder in `spaces/` without a file is no one's too.
+
+### A place is a space
+
+A place (`Place` in `go/internal/wiki/place.go`) is what a path is kept in: a space (the main one, a personal one, a made one), the wiki's guide, or no one's.
+`PlaceOf` reads it from the path alone, and nothing in that file takes an asker: what a place is doesn't depend on who asks.
+**What can't say its place is no one's**: the zero value of a place is closed.
+A space's folder is its place whoever is in it, so emptying a member list publishes nothing, and what one reader sees never depends on another's memberships.
+A page's name holds `~` only as the first letter of a personal space's folder, `spaces/~<user>/`.
+With users, `spaces`, `private` and `groups` are no page's or folder's name at the wiki's top; a path under `spaces/` that is no space's is no one's.
+
+### Every place answers from its member list
+
+Who is in a place is one question, `Place.member` in `go/internal/wiki/membership.go`, and it answers from the place's member list.
+The main space's and a made space's lists are their files'; a personal space's is its user, who owns; the wiki's guide's is `everyone:reads, admins:writes`; no one's place has the empty list.
+The answer says as what (reads, writes, owns: the highest of the entries that take the asker in), and every door asks through it: `Place.Sees`, `Place.Writes`, `CanSee`, `CanWrite`, `CanSeeList`, `CanWriteList`.
+What a connection was given less is applied there and nowhere else, to the place, before its list is read.
+The account's cap (`ChangesNothing`) is applied where a write is asked, beside the role, and a change to a space's member list is a write.
+Every write asks with the place or the list it changes, never of the user alone;
+the reason a write is refused comes from the place ("you read here"), the account ("a viewer changes nothing") or the connection.
+A refusal reads the same for a space that isn't there, one the asker isn't in, and a page that isn't there.
+
+### Member lists at the size of a company
+
+The lists are read into lookups when they change, not per request: each user's groups with the groups those are part of, each group's people, each space's people with their roles, and each user's spaces.
+A request asks them; nothing walks the users, the groups or the spaces to answer who sees a page.
+`everyone` and `admins` stay words in them: no list is spread out to its people.
+The spaces an asker is in are worked out once per request and shared by the space switcher, search's view and the task store.
+
+| Part | What it costs follows |
+|------|------------------------|
+| Who sees a page | one lookup |
+| A search | the spaces the asker is in: a view is put together per search from their indexes, nothing is kept per viewer, and search by meaning scores the vectors of those spaces only |
+| Changes and history | the commits that touched the asker's spaces, from a list of each commit's spaces that is kept as commits are made |
+| Open tasks on a page view | the asker's spaces, each space's read once and kept until its files change |
+| A space's member change | that space's file and lookups |
+
+### Tasks' files and owners in a space
+
+What the code calls a task's or a list's owner (`taskmodel.Owner`, the place it is kept in, not who owns a space) names its space: the main one, a user's personal one, or a made one by its name; `OwnerPlace` gives its place and `OwnerFolder` its folder.
+The task store reads for an asker the files of the spaces they are in (`Store.Owners`), and refuses a write to any other; the manual order's numbers are a space's own.
+A followed list is kept in the user's watch file by its address.
+
+### The upgrade to spaces
+
+The first start on a wiki with users and the earlier layout moves it, in one commit by Zonewiki:
+
+| Earlier | As spaces |
+|---------|-----------|
+| `private/<user>/` | `spaces/~<user>/` |
+| `groups/<group>/` | `spaces/<group>/`, a space with `@<group>:writes` and the group's owners as its owners; where it had none, no owner, and an admin's to hand on |
+| the shared wiki | the main space, `everyone:writes, admins:owns` |
+| links to either folder, on pages and in tasks | re-pointed |
+| a list for `@<group>` | a list of the space of that name |
+| a list named on a page, in a pin or a filter (`todo`, `shared/todo`) | its address, where the plain name would now mean another list |
+| the names a group went by before | no space's: their history is read with the space the group became |
+| a connection given only some groups | given the spaces of those names and the main space |
+| pins, followed lists, My tasks' settings | named by the lists' addresses |
+| the search index, watch files' paths | made again, re-pointed |
+
+The history under `private/<user>/` and `groups/<group>/` is read by who is in the space it became, and by no one else: the two folders stay no one's at the wiki's top.
+A top-level folder `spaces` of the wiki's own, or a group called `private`, `main`, `everyone` or `admins`, stops the start with what to rename.
+The spaces' files are written first and the commit that moves the folders last; a start that was stopped in between goes on from where it was.
+`zonewiki upgrade --dry-run` on the host says beforehand what the start would move and what would stop it, and changes nothing.
+Addresses of the earlier layout answer as a page that isn't there.
+Without users nothing moves; a wiki that gets its first user is upgraded then, and a `spaces/` folder it has stops that with what to rename.
+
+## The folder view of a space
+
+Each space's pages as a tree, from its home and the space switcher: folders with a count, pages with title and summary line, sorted by name or last edit, filtered by tag or by "not linked from anywhere".
+**New page** in a folder makes it there.
+The main space's tree leaves out `spaces/`.
+Its layout and routes are in `docs/spec/navigation.md`.
+
+## Tests of spaces
+
+`tests/test_places.py` probes a space: a page (committed, deleted, uncommitted), an upload, a guide, a list and tasks holding a word no answer to someone outside may contain, asked by every route and MCP tool as an editor and as an admin who are not in it, and by a connection given less; every registered route and tool is covered or listed as exempt.
+
+| Beside it | Tried |
+|-----------|-------|
+| Roles | a member who reads tries every write; a viewer who owns tries every change to the space |
+| Entries | `everyone` in a made space, as reads and as writes; `admins`; a group that owns; a disabled user named in a list |
+| The main space | narrowed and off, with its uploads; its file missing; the wiki's guide read through all of it; a visitor against each, and against `everyone:reads` on a wiki public to edit |
+| Moves | the question's people; a moved page in the Deleted Pages of the space it left and restored there; a folder's move brought back whole; the history on each side of a move; links on pages of each space after it; an upload of a third space named on a moved page; a move to and away from a guide's name; a task moved out and restored |
+| Names | a listed space as someone outside it; the same name as user, group and space; the names that can't be used; an ended space's name; a removed user's and an ended group's entries |
+| Connections | a space's end against their limits; the instructions of one given only some |
+| History | the earlier folders' history after the upgrade, as a member and as someone outside |
+| The closed default | a path that names no place; a space's file that can't be read; a folder in `spaces/` without a file |
