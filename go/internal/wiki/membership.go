@@ -32,7 +32,8 @@ import (
 // answers who may see or change something takes one, so a limit a
 // connection has holds wherever the question is asked; a function that
 // only needs to know who someone is (a commit's author, whose Inbox) takes
-// the name, Asker.Name.
+// the name, Asker.Name. The packages above the wiki name the type as
+// asker.Asker; the wiki's exported functions take it under this name.
 type Asker = askerpkg.Asker
 
 // AsUser: the user name themselves, with all they may: what Zonewiki asks

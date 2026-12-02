@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"zonewiki/internal/asker"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mcp"
 	"zonewiki/internal/taskfiles"
@@ -57,16 +58,16 @@ func (sv *Server) tools() *mcp.Tools { return mcp.For(sv.wk) }
 // the user, read-only as a connection told to only read is). via: that
 // connection's name, for what it writes (CommitTrailers). The one place a
 // token becomes an asker.
-func (sv *Server) mcpAuthorized(r *http.Request) (user wiki.Asker, via string, ok bool) {
+func (sv *Server) mcpAuthorized(r *http.Request) (user asker.Asker, via string, ok bool) {
 	auth := r.Header.Get("Authorization")
 	if !strings.HasPrefix(auth, "Bearer ") {
-		return wiki.Asker{}, "", false
+		return asker.Asker{}, "", false
 	}
 	given := strings.TrimSpace(auth[len("Bearer "):])
 	s := sv.wk.Settings()
 	if s.Users == nil {
 		if wiki.TokenMatches(given, s.MCPToken) {
-			return wiki.Asker{}, "", true
+			return asker.Asker{}, "", true
 		}
 		if wiki.TokenMatches(given, s.MCPReadToken) {
 			return wiki.Less{ReadOnly: true}.Asker(""), "", true
@@ -91,14 +92,14 @@ func (sv *Server) mcpAuthorized(r *http.Request) (user wiki.Asker, via string, o
 // whose user may still have one: that user, with what the connection was
 // given less, and the name its client gave (ClientName: never "", which
 // is an MCP token's).
-func (sv *Server) connectionUser(s *wiki.Settings, given string) (user wiki.Asker, via string, ok bool) {
+func (sv *Server) connectionUser(s *wiki.Settings, given string) (user asker.Asker, via string, ok bool) {
 	if !oauthOn(s) {
-		return wiki.Asker{}, "", false
+		return asker.Asker{}, "", false
 	}
 	if g := sv.wk.GrantOf(given); g != nil && validGrantUser(s, g.User) {
 		return g.Asker(g.User), wiki.ClientName(g.Client), true
 	}
-	return wiki.Asker{}, "", false
+	return asker.Asker{}, "", false
 }
 
 // mcpOn: some token is set, so /mcp answers.
@@ -148,7 +149,7 @@ func (sv *Server) mcpEndpoint(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "Unauthorized: wrong or missing bearer token"})
 		return
 	}
-	user, via := wiki.Asker{}, ""
+	user, via := asker.Asker{}, ""
 	ok, wait := sv.wk.MCPThrottle.Try(sv.wk, sv.clientKey(r), "", func() (ok bool) { // a token names no account
 		user, via, ok = sv.mcpAuthorized(r)
 		return ok
@@ -178,7 +179,7 @@ func (sv *Server) mcpEndpoint(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, mcp.RPCError(nil, -32700, "Parse error"))
 		return
 	}
-	call := func(name string, args wiki.JSONObj) ([]mcp.ToolContent, error) { return sv.callMCPTool(r, name, args) }
+	call := func(name string, args jsonobj.Obj) ([]mcp.ToolContent, error) { return sv.callMCPTool(r, name, args) }
 	if batch, ok := jsonobj.As[[]json.RawMessage](body); ok { // a batch (protocol 2025-03-26)
 		if len(batch) > mcpBatchMost {
 			writeJSON(w, http.StatusBadRequest, mcp.RPCError(nil, -32600, "Invalid Request: a batch holds at most "+wiki.Itoa(mcpBatchMost)+" messages"))
@@ -221,7 +222,7 @@ func (sv *Server) mcpEndpoint(w http.ResponseWriter, r *http.Request) {
 // callMCPTool runs a tool for the request r, as its token's user: links in
 // its answer use base-url (the settings file), else the address the client reached Zonewiki at,
 // https behind a proxy that says so (siteURL, as every other address Zonewiki hands out).
-func (sv *Server) callMCPTool(r *http.Request, name string, args wiki.JSONObj) ([]mcp.ToolContent, error) {
+func (sv *Server) callMCPTool(r *http.Request, name string, args jsonobj.Obj) ([]mcp.ToolContent, error) {
 	base := siteURL(sv.wk.Settings().BaseURL, r, "")
 	tool, ok := mcp.ToolTable[name]
 	if !ok {

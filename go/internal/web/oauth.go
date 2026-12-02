@@ -23,6 +23,7 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+	"zonewiki/internal/asker"
 	"zonewiki/internal/wiki"
 )
 
@@ -288,7 +289,7 @@ type reachGroup struct {
 // ticked is every group of theirs, also one they join later, unless that
 // would give a connection that had some of them a group it didn't have:
 // then it keeps the ones it has.
-func (sv *Server) chooseReach(s *wiki.Settings, user wiki.Asker, had wiki.Less, form url.Values) (reach, wiki.Less) {
+func (sv *Server) chooseReach(s *wiki.Settings, user asker.Asker, had wiki.Less, form url.Values) (reach, wiki.Less) {
 	f := reach{Users: s.Users != nil, Viewer: s.IsViewer(sv.wk, user.Name), ReadOnly: had.ReadOnly, Private: !had.NoPrivate,
 		HadWrite: !had.ReadOnly, HadOwn: !had.NoPrivate}
 	if form != nil {

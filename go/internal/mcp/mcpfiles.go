@@ -15,6 +15,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"zonewiki/internal/asker"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/wiki"
 )
@@ -41,7 +42,7 @@ const ticketHint = "With a shell, call upload_file with the filename (and page) 
 // uploadFileTool: a file into the uploads, from its text or its bytes as
 // base64; the answer is the markdown that links it. As the browser's upload
 // (apiUpload), but it asks nobody: a taken name gets a number.
-func (tl *Tools) uploadFileTool(args wiki.JSONObj, base string, user wiki.Asker) (string, error) {
+func (tl *Tools) uploadFileTool(args jsonobj.Obj, base string, user asker.Asker) (string, error) {
 	name, err := strArg(args, "filename", true)
 	if err != nil {
 		return "", err
@@ -135,7 +136,7 @@ var shortTaskRefRE = regexp.MustCompile(`^[0-9a-f]{8}[0-9a-f-]{0,28}$`)
 // [[task:…]] reference or a /tasks?task=… link, when no page goes by the
 // name, resolved among the tasks user sees (none, or several, refused:
 // never a file for a task the assistant meant left with everyone's).
-func (tl *Tools) uploadTaskRef(user wiki.Asker, page string) (id string, isTask bool, err error) {
+func (tl *Tools) uploadTaskRef(user asker.Asker, page string) (id string, isTask bool, err error) {
 	ref := strings.ToLower(strings.TrimSpace(page))
 	if wiki.UUID4RE.MatchString(ref) {
 		return ref, true, nil
@@ -164,7 +165,7 @@ var (
 // "/_assets/My%20Deck.pdf", with or without the wiki's address before it),
 // for user: a shared upload, one of their own private ones, or one of a
 // group they are in. ok false: no such file, as for one that isn't theirs.
-func (tl *Tools) UploadFile(target string, user wiki.Asker) (path, name string, ok bool) {
+func (tl *Tools) UploadFile(target string, user asker.Asker) (path, name string, ok bool) {
 	if u, err := url.Parse(strings.TrimSpace(target)); err == nil {
 		target = u.Path // unescaped, without address, query and fragment
 	}
@@ -197,7 +198,7 @@ var toolImages = map[string]bool{"image/png": true, "image/jpeg": true, "image/g
 // readFileTool: an upload for the assistant: an image as an image, a text
 // file as its text; anything else (a PDF, an archive) is only named, with
 // the way to fetch it.
-func (tl *Tools) readFileTool(args wiki.JSONObj, base string, user wiki.Asker) ([]ToolContent, error) {
+func (tl *Tools) readFileTool(args jsonobj.Obj, base string, user asker.Asker) ([]ToolContent, error) {
 	target, err := strArg(args, "url", true)
 	if err != nil {
 		return nil, err

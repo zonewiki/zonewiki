@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"path/filepath"
 	"strings"
+	"zonewiki/internal/asker"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/wiki"
@@ -369,7 +370,7 @@ func (sv *Server) visibleUncommitted(rq *wiki.Req, files []wiki.UncommittedFile)
 // (a commit puts its text in the history under a name, so it is a write:
 // not a guide's by an editor, CanWrite), any other file they see (uploads,
 // task files: CanSeePath, which visibleUncommitted asked).
-func (sv *Server) mayCommit(user wiki.Asker, f wiki.UncommittedFile) bool {
+func (sv *Server) mayCommit(user asker.Asker, f wiki.UncommittedFile) bool {
 	slug, page := strings.CutSuffix(f.Filepath, ".md")
 	return !page || sv.wk.SafePath(slug) == "" || sv.wk.CanWrite(user, slug)
 }

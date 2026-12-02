@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"zonewiki/internal/asker"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/wiki"
@@ -22,7 +23,7 @@ import (
 
 func unixNano(n int64) time.Time { return time.Unix(0, n) }
 
-func (tl *Tools) writePage(args wiki.JSONObj, base string, user wiki.Asker) (string, error) {
+func (tl *Tools) writePage(args jsonobj.Obj, base string, user asker.Asker) (string, error) {
 	content, err := strArg(args, "content", true)
 	if err != nil {
 		return "", err
@@ -100,7 +101,7 @@ func (tl *Tools) writePage(args wiki.JSONObj, base string, user wiki.Asker) (str
 // model read it (base_hash, from read_page), merged as the editor's saves
 // are; an error the model sees when the lines clash (with them) or there
 // is nothing to merge from.
-func (tl *Tools) mergeWrite(slug, path, current, content, baseHash string, user wiki.Asker) (string, error) {
+func (tl *Tools) mergeWrite(slug, path, current, content, baseHash string, user asker.Asker) (string, error) {
 	again := " Read it again with read_page and write from that, or change the lines you mean with edit_page."
 	base, kept := tl.wk.BaseText(baseHash)
 	if !kept {
@@ -125,7 +126,7 @@ func (tl *Tools) mergeWrite(slug, path, current, content, baseHash string, user 
 
 // writeQuicknote: write_page with quicknote, a new note, named by slug
 // (any words; Zonewiki puts the time in front) or else by the content's title.
-func (tl *Tools) writeQuicknote(args wiki.JSONObj, content, base string, user wiki.Asker) (string, error) {
+func (tl *Tools) writeQuicknote(args jsonobj.Obj, content, base string, user asker.Asker) (string, error) {
 	if jsonobj.True(args["overwrite"]) {
 		return "", ToolErr("A note is always a new one: overwrite doesn't apply. " +
 			"Change an existing note with edit_page.")
@@ -169,7 +170,7 @@ func (tl *Tools) writeQuicknote(args wiki.JSONObj, content, base string, user wi
 
 // fileNote: the note's Move to wiki (name, folder,
 // keep_date) or Append to page (page, heading), as in the browser.
-func (tl *Tools) fileNote(args wiki.JSONObj, base string, user wiki.Asker) (string, error) {
+func (tl *Tools) fileNote(args jsonobj.Obj, base string, user asker.Asker) (string, error) {
 	slug, path, err := tl.existingPage(args, "slug", user)
 	if err != nil {
 		return "", err
@@ -253,7 +254,7 @@ func (tl *Tools) fileNote(args wiki.JSONObj, base string, user wiki.Asker) (stri
 // applyEdit: content with one edit applied (old_string → new_string,
 // replace_all), and how many places it changed. which names the edit in
 // errors.
-func applyEdit(content, slug string, edit wiki.JSONObj, which string) (string, int, error) {
+func applyEdit(content, slug string, edit jsonobj.Obj, which string) (string, int, error) {
 	old, err := strArg(edit, "old_string", true)
 	if err != nil {
 		return "", 0, err
@@ -277,7 +278,7 @@ func applyEdit(content, slug string, edit wiki.JSONObj, which string) (string, i
 	return strings.ReplaceAll(content, old, repl), count, nil
 }
 
-func (tl *Tools) editPageTool(args wiki.JSONObj, base string, user wiki.Asker) (string, error) {
+func (tl *Tools) editPageTool(args jsonobj.Obj, base string, user asker.Asker) (string, error) {
 	slug, _, err := tl.existingPage(args, "slug", user)
 	if err != nil {
 		return "", err
@@ -285,7 +286,7 @@ func (tl *Tools) editPageTool(args wiki.JSONObj, base string, user wiki.Asker) (
 	if err := tl.checkGuides(args, []string{slug}, user); err != nil {
 		return "", err
 	}
-	edits := []wiki.JSONObj{args}
+	edits := []jsonobj.Obj{args}
 	several := !args.Null("edits")
 	if several {
 		l, ok := jsonobj.As[[]json.RawMessage](args["edits"])
@@ -294,7 +295,7 @@ func (tl *Tools) editPageTool(args wiki.JSONObj, base string, user wiki.Asker) (
 		}
 		edits = nil
 		for _, e := range l {
-			o, ok := jsonobj.As[wiki.JSONObj](e)
+			o, ok := jsonobj.As[jsonobj.Obj](e)
 			if !ok {
 				return "", ToolErr("edits must be a non-empty list of {old_string, new_string, replace_all}")
 			}
@@ -357,7 +358,7 @@ func (tl *Tools) appendAt(content, addition, heading string) (string, bool) {
 	return out, true
 }
 
-func (tl *Tools) appendToPage(args wiki.JSONObj, base string, user wiki.Asker) (string, error) {
+func (tl *Tools) appendToPage(args jsonobj.Obj, base string, user asker.Asker) (string, error) {
 	slug, _, err := tl.existingPage(args, "slug", user)
 	if err != nil {
 		return "", err
@@ -403,7 +404,7 @@ func (tl *Tools) appendToPage(args wiki.JSONObj, base string, user wiki.Asker) (
 // folderArg: the folder rename_page's slug names, if it names one: a
 // trailing "/" ("projects/"), or no page by that name but pages below it.
 // "" for a page.
-func (tl *Tools) folderArg(raw string, user wiki.Asker) string {
+func (tl *Tools) folderArg(raw string, user asker.Asker) string {
 	folder := wiki.CleanFolder(raw)
 	if folder == "" || !strings.HasSuffix(strings.TrimSpace(raw), "/") && tl.mcpPageSlug(raw, user) != "" {
 		return ""
@@ -419,7 +420,7 @@ func (tl *Tools) folderArg(raw string, user wiki.Asker) string {
 // A list of moved pages in rename_page's result stops after this many.
 const movesShown = 20
 
-func (tl *Tools) renameFolder(folder string, args wiki.JSONObj, base string, user wiki.Asker) (string, error) {
+func (tl *Tools) renameFolder(folder string, args jsonobj.Obj, base string, user asker.Asker) (string, error) {
 	raw, err := strArg(args, "new_slug", true)
 	if err != nil {
 		return "", err
@@ -462,7 +463,7 @@ func (tl *Tools) renameFolder(folder string, args wiki.JSONObj, base string, use
 }
 
 // renameTaskTag: the Rename… of /tasks?list=<name>, a list or a plain tag.
-func (tl *Tools) renameTaskTag(args wiki.JSONObj, base string, user wiki.Asker) (string, error) {
+func (tl *Tools) renameTaskTag(args jsonobj.Obj, base string, user asker.Asker) (string, error) {
 	tag, err := strArg(args, "tag", true)
 	if err != nil {
 		return "", err
@@ -504,7 +505,7 @@ func (tl *Tools) renameTaskTag(args wiki.JSONObj, base string, user wiki.Asker) 
 // moveArg: what a rename_page has been asked already: a move to more people
 // is what its user asked for; one to fewer wants narrow=true, said by who
 // knows whom it takes the page from (the refusal names them).
-func moveArg(args wiki.JSONObj) (wiki.MoveSure, error) {
+func moveArg(args jsonobj.Obj) (wiki.MoveSure, error) {
 	narrow, err := boolArg(args, "narrow")
 	return wiki.MoveSure{Wider: true, Narrower: narrow}, err
 }
@@ -517,7 +518,7 @@ func narrowHint(err error) error {
 	return err
 }
 
-func (tl *Tools) renamePageTool(args wiki.JSONObj, base string, user wiki.Asker) (string, error) {
+func (tl *Tools) renamePageTool(args jsonobj.Obj, base string, user asker.Asker) (string, error) {
 	raw, err := strArg(args, "slug", true)
 	if err != nil {
 		return "", err
@@ -566,7 +567,7 @@ func (tl *Tools) renamePageTool(args wiki.JSONObj, base string, user wiki.Asker)
 	return "Renamed page " + slug + " to " + newS + "." + refs + "\n" + tl.pageInfo(newS, base) + wiki.PendingNote(slug, kept) + left, nil
 }
 
-func (tl *Tools) deletePageTool(args wiki.JSONObj, base string, user wiki.Asker) (string, error) {
+func (tl *Tools) deletePageTool(args jsonobj.Obj, base string, user asker.Asker) (string, error) {
 	slug, _, err := tl.existingPage(args, "slug", user)
 	if err != nil {
 		return "", err
@@ -606,7 +607,7 @@ func (tl *Tools) deletePageTool(args wiki.JSONObj, base string, user wiki.Asker)
 	return out + pending, nil
 }
 
-func (tl *Tools) restorePage(args wiki.JSONObj, base string, user wiki.Asker) (string, error) {
+func (tl *Tools) restorePage(args jsonobj.Obj, base string, user asker.Asker) (string, error) {
 	if !tl.wk.Cfg.GitEnabled {
 		return "", noGit()
 	}
@@ -655,7 +656,7 @@ const undoPageLines = 20
 
 // undoChangesTool: undo_changes, the browser's Undo on Changes
 // (UndoChangesOp): the changes named by their versions undone together.
-func (tl *Tools) undoChangesTool(args wiki.JSONObj, base string, user wiki.Asker) (string, error) {
+func (tl *Tools) undoChangesTool(args jsonobj.Obj, base string, user asker.Asker) (string, error) {
 	if !tl.wk.Cfg.GitEnabled {
 		return "", noGit()
 	}

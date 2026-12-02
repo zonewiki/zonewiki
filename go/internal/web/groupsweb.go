@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"zonewiki/internal/asker"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/wiki"
@@ -108,7 +109,7 @@ func (sv *Server) groupsRoute(w http.ResponseWriter, r *http.Request) {
 // and only to who the Groups page shows the group's people anyway: who is
 // in it, its owners and an admin. To anyone else the link says nothing,
 // not even that there is such a group.
-func (sv *Server) groupsDone(user wiki.Asker, done, group, left string) string {
+func (sv *Server) groupsDone(user asker.Asker, done, group, left string) string {
 	s := sv.wk.LatestSettings()
 	if !s.IsAdmin(user.Name) && !s.OwnerOf(user.Name, group) && !s.MemberOf(user.Name, group) {
 		return ""
@@ -175,7 +176,7 @@ func (sv *Server) showGroups(w http.ResponseWriter, r *http.Request, status int,
 }
 
 // groupLinks: the groups named, as /groups lists them for user.
-func (sv *Server) groupLinks(rq *wiki.Req, s *wiki.Settings, user wiki.Asker, groups []string) []groupLink {
+func (sv *Server) groupLinks(rq *wiki.Req, s *wiki.Settings, user asker.Asker, groups []string) []groupLink {
 	var out []groupLink
 	for _, g := range groups {
 		who := s.GroupMembers(g)

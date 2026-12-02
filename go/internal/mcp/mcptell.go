@@ -7,14 +7,15 @@ package mcp
 import (
 	"strconv"
 	"strings"
+	"zonewiki/internal/asker"
+	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
-	"zonewiki/internal/wiki"
 )
 
 // tellTool: the MCP tool tell: the user tells others about a page. A tool
 // that writes, though nothing of the wiki (toolWritesOwn): a connection
 // that only reads tells nobody either.
-func (tl *Tools) tellTool(args wiki.JSONObj, base string, user wiki.Asker) (string, error) {
+func (tl *Tools) tellTool(args jsonobj.Obj, base string, user asker.Asker) (string, error) {
 	if !tl.wk.MayWatch(user) {
 		return "", ToolErr("This wiki has no users: there is nobody to tell.")
 	}

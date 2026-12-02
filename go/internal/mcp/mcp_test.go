@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/asker"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/wiki"
@@ -21,9 +22,9 @@ import (
 func toolsFor(wk *wiki.Wiki) *Tools { return &Tools{wk: wk} }
 
 // replyText: the reply to msg as JSON text ("null" for none).
-func replyText(t *testing.T, wk *wiki.Wiki, msg string, call func(string, wiki.JSONObj) ([]ToolContent, error)) string {
+func replyText(t *testing.T, wk *wiki.Wiki, msg string, call func(string, jsonobj.Obj) ([]ToolContent, error)) string {
 	t.Helper()
-	reply, err := toolsFor(wk).HandleMCP(json.RawMessage(msg), wiki.Asker{}, call)
+	reply, err := toolsFor(wk).HandleMCP(json.RawMessage(msg), asker.Asker{}, call)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,7 +32,7 @@ func replyText(t *testing.T, wk *wiki.Wiki, msg string, call func(string, wiki.J
 }
 
 // handle: the reply to msg, as JSON reads back (nil for none).
-func handle(t *testing.T, wk *wiki.Wiki, msg string, call func(string, wiki.JSONObj) ([]ToolContent, error)) map[string]any {
+func handle(t *testing.T, wk *wiki.Wiki, msg string, call func(string, jsonobj.Obj) ([]ToolContent, error)) map[string]any {
 	t.Helper()
 	var m map[string]any
 	if err := json.Unmarshal([]byte(replyText(t, wk, msg, call)), &m); err != nil {
@@ -49,7 +50,7 @@ func field(v any, path ...string) any {
 	return v
 }
 
-func noTools(string, wiki.JSONObj) ([]ToolContent, error) { panic("not called") }
+func noTools(string, jsonobj.Obj) ([]ToolContent, error) { panic("not called") }
 
 func TestMCPProtocol(t *testing.T) {
 	wk := wikitest.New(t, nil)
@@ -83,7 +84,7 @@ func TestMCPProtocol(t *testing.T) {
 			t.Errorf("%s: code %v", msg, c)
 		}
 	}
-	fail := func(string, wiki.JSONObj) ([]ToolContent, error) { return nil, ToolErr("No page 'x'") }
+	fail := func(string, jsonobj.Obj) ([]ToolContent, error) { return nil, ToolErr("No page 'x'") }
 	got := replyText(t, wk, `{"jsonrpc": "2.0", "id": "a", "method": "tools/call", "params": {"name": "read_page", "arguments": {"slug": "x"}}}`, fail)
 	if got != `{"jsonrpc":"2.0","id":"a","result":{"content":[{"type":"text","text":"No page 'x'"}],"isError":true}}` {
 		t.Errorf("a tool error: %s", got)
@@ -141,11 +142,11 @@ func TestLongGuidesAreCut(t *testing.T) {
 	wk := wikitest.New(t, map[string]string{"wiki-guide": "# Wiki guide\n\n" + strings.Repeat("x", 100),
 		"tickets/CLAUDE": "# Tickets\n\nOne folder per ticket.\n", "tickets/bug-1": "# Bug\n"})
 	wikitest.Set(t, &guideChars, 20)
-	if got := toolsFor(wk).instructionsWithGuide(wiki.Asker{}); !strings.HasSuffix(got, "\n\n# Wiki guide\n\nxxxxxx\n\n[… cut here: read_page \"wiki-guide\" for the rest]") {
+	if got := toolsFor(wk).instructionsWithGuide(asker.Asker{}); !strings.HasSuffix(got, "\n\n# Wiki guide\n\nxxxxxx\n\n[… cut here: read_page \"wiki-guide\" for the rest]") {
 		t.Errorf("instructions: %q", got[len(got)-100:])
 	}
 	wikitest.Set(t, &folderGuideChars, 10)
-	err := toolsFor(wk).checkGuides(wiki.JSONObj{}, []string{"tickets/bug-1"}, wiki.Asker{})
+	err := toolsFor(wk).checkGuides(jsonobj.Obj{}, []string{"tickets/bug-1"}, asker.Asker{})
 	if err == nil || !strings.Contains(err.Error(), "# Tickets\n\n\n[… cut here: read_page \"tickets/CLAUDE\" for the rest]") {
 		t.Errorf("refusal: %v", err)
 	}
@@ -154,7 +155,7 @@ func TestLongGuidesAreCut(t *testing.T) {
 func TestToolListNamesGuidedFolders(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	desc := func() string {
-		for _, tool := range toolsFor(wk).toolList(wiki.Asker{}) {
+		for _, tool := range toolsFor(wk).toolList(asker.Asker{}) {
 			if tool["name"] == "read_guides" {
 				return tool["description"].(string)
 			}
@@ -174,7 +175,7 @@ func TestToolListNamesGuidedFolders(t *testing.T) {
 func TestLinkedFromIsCut(t *testing.T) {
 	wk := wikitest.New(t, map[string]string{"golf": "# Golf\n", "c": "[[golf]]\n", "d": "[[golf]]\n", "e": "[[golf]]\n"})
 	wikitest.Set(t, &backlinksShown, 2)
-	if got := toolsFor(wk).mcpPageLinks("golf", "# Golf\n", wiki.Asker{}); !strings.HasSuffix(got, "Linked from (3): c, d, … and 1 more") {
+	if got := toolsFor(wk).mcpPageLinks("golf", "# Golf\n", asker.Asker{}); !strings.HasSuffix(got, "Linked from (3): c, d, … and 1 more") {
 		t.Errorf("got %q", got)
 	}
 }
@@ -185,7 +186,7 @@ func TestCatastrophicRegexIsFast(t *testing.T) {
 	wk := wikitest.New(t, map[string]string{"slow": "# Slow\n\n" + strings.Repeat("a", 5000) + "!\n"})
 	start := time.Now()
 	args, _ := jsonobj.Parse([]byte(`{"find": "(a+)+$", "replace": "x", "regex": true, "dry_run": false}`))
-	out, err := toolsFor(wk).replaceInPages(args, "", wiki.Asker{})
+	out, err := toolsFor(wk).replaceInPages(args, "", asker.Asker{})
 	if err != nil || out != `Nothing matches "(a+)+$" outside code.` || time.Since(start) > 2*time.Second {
 		t.Errorf("%q %v in %v", out, err, time.Since(start))
 	}
@@ -245,11 +246,11 @@ func TestReplaceLinesLeavesCodeAlone(t *testing.T) {
 // later version's probe of one it doesn't is refused by it (laterVersion).
 func TestAnswersIsWhatHandleMCPAnswers(t *testing.T) {
 	wk := wikitest.New(t, nil)
-	call := func(string, wiki.JSONObj) ([]ToolContent, error) { return TextContent("ok"), nil }
+	call := func(string, jsonobj.Obj) ([]ToolContent, error) { return TextContent("ok"), nil }
 	for _, method := range []string{"initialize", "ping", "tools/list", "tools/call", "server/discover",
 		"resources/list", "prompts/list", "subscriptions/listen", "logging/setLevel", "completion/complete"} {
 		msg := `{"jsonrpc":"2.0","id":1,"method":"` + method + `","params":{"name":"zone_help","arguments":{}}}`
-		reply, err := toolsFor(wk).HandleMCP(json.RawMessage(msg), wiki.Asker{}, call)
+		reply, err := toolsFor(wk).HandleMCP(json.RawMessage(msg), asker.Asker{}, call)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -267,21 +268,21 @@ func TestAnswersIsWhatHandleMCPAnswers(t *testing.T) {
 // is refused.
 func TestRepeatFieldsKeepWhatIsntGiven(t *testing.T) {
 	task := &wiki.Task{Recurrence: &wiki.Recurrence{Type: "weekly", Interval: 2, From: "completion"}}
-	data := wiki.JSONObj{}
-	if err := repeatFields(wiki.JSONObj{"repeat_every": json.RawMessage(`3`)}, task, data); err != nil {
+	data := jsonobj.Obj{}
+	if err := repeatFields(jsonobj.Obj{"repeat_every": json.RawMessage(`3`)}, task, data); err != nil {
 		t.Fatal(err)
 	}
 	if got := string(data["rec_type"]) + " " + string(data["rec_interval"]) + " " + string(data["rec_from"]); got != `"weekly" 3 "completion"` {
 		t.Errorf("repeat_every on a weekly task: %s", got)
 	}
-	data = wiki.JSONObj{}
-	if err := repeatFields(wiki.JSONObj{"repeat": json.RawMessage(`"daily"`)}, nil, data); err != nil {
+	data = jsonobj.Obj{}
+	if err := repeatFields(jsonobj.Obj{"repeat": json.RawMessage(`"daily"`)}, nil, data); err != nil {
 		t.Fatal(err)
 	}
 	if got := string(data["rec_type"]) + " " + string(data["rec_interval"]) + " " + string(data["rec_from"]); got != `"daily" 1 "due"` {
 		t.Errorf("repeat on a new task: %s", got)
 	}
-	err := repeatFields(wiki.JSONObj{"repeat": json.RawMessage(`"daily"`), "repeat_from": json.RawMessage(`"start"`)}, nil, wiki.JSONObj{})
+	err := repeatFields(jsonobj.Obj{"repeat": json.RawMessage(`"daily"`), "repeat_from": json.RawMessage(`"start"`)}, nil, jsonobj.Obj{})
 	if err == nil || err.Error() != "repeat_from must be due or completion" {
 		t.Errorf("an unknown repeat_from: %v", err)
 	}
@@ -294,8 +295,8 @@ func TestRepeatFieldsKeepWhatIsntGiven(t *testing.T) {
 // the status, the status before the order.
 func TestTaskSearchIsAskedBeforeItSearches(t *testing.T) {
 	wk := wikitest.New(t, nil)
-	user := wiki.Asker{}
-	s, err := toolsFor(wk).taskSearchAsked(wiki.JSONObj{"tag": json.RawMessage(`"#Work, home,"`), "status": json.RawMessage(`"updated"`)}, user)
+	user := asker.Asker{}
+	s, err := toolsFor(wk).taskSearchAsked(jsonobj.Obj{"tag": json.RawMessage(`"#Work, home,"`), "status": json.RawMessage(`"updated"`)}, user)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -306,12 +307,12 @@ func TestTaskSearchIsAskedBeforeItSearches(t *testing.T) {
 		t.Errorf("asked: status %q updated %v order %q limit %d scope %q", s.status, s.updated, s.order, s.limit, s.scope)
 	}
 	for _, c := range []struct {
-		args wiki.JSONObj
+		args jsonobj.Obj
 		want string
 	}{
-		{wiki.JSONObj{"list": json.RawMessage(`"nosuch"`), "status": json.RawMessage(`"gone"`)}, "No list #nosuch (list_tags shows the lists)"},
-		{wiki.JSONObj{"status": json.RawMessage(`"gone"`), "order": json.RawMessage(`"title"`)}, "status must be open, closed, all or updated"},
-		{wiki.JSONObj{"order": json.RawMessage(`"title"`)}, "order must be deadline or manual"},
+		{jsonobj.Obj{"list": json.RawMessage(`"nosuch"`), "status": json.RawMessage(`"gone"`)}, "No list #nosuch (list_tags shows the lists)"},
+		{jsonobj.Obj{"status": json.RawMessage(`"gone"`), "order": json.RawMessage(`"title"`)}, "status must be open, closed, all or updated"},
+		{jsonobj.Obj{"order": json.RawMessage(`"title"`)}, "order must be deadline or manual"},
 	} {
 		if _, err := toolsFor(wk).taskSearchAsked(c.args, user); err == nil || err.Error() != c.want {
 			t.Errorf("%v: %v, want %q", c.args, err, c.want)

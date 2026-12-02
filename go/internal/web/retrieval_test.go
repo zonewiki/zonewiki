@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"zonewiki/internal/asker"
+	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/textsearch"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -122,10 +124,10 @@ func TestAVisitorsSearchReadsNothingOfATask(t *testing.T) {
 	// browser's results, those no page links to and the notes among them,
 	// search_wiki's sections, and what each of the asker's indexes finds,
 	// with its scores.
-	sections := func(user wiki.Asker, q string) []string {
+	sections := func(user asker.Asker, q string) []string {
 		return targets(wk.Retrieve(&wiki.Req{User: user}, q, 10, "", false))
 	}
-	answers := func(user wiki.Asker) string {
+	answers := func(user asker.Asker) string {
 		var b strings.Builder
 		for _, q := range queries {
 			fmt.Fprintf(&b, "%q: %v\n  %v\n  unlinked %v\n  notes %v\n  pages %s\n  sections %s\n", q, sections(user, q),
@@ -134,7 +136,7 @@ func TestAVisitorsSearchReadsNothingOfATask(t *testing.T) {
 		}
 		return b.String()
 	}
-	slugs := func(user wiki.Asker, q string) []string {
+	slugs := func(user asker.Asker, q string) []string {
 		var out []string
 		for _, r := range web(wk).doSearch(&wiki.Req{User: user}, q, false, 10, false) {
 			if r["type"] != "task" {
@@ -145,7 +147,7 @@ func TestAVisitorsSearchReadsNothingOfATask(t *testing.T) {
 	}
 	// Each index rq searches is over exactly the docs it should be, and
 	// finds what an index built over those alone finds, score for score.
-	asIfAlone := func(who string, user wiki.Asker, mine func(*wiki.SearchDoc) bool) {
+	asIfAlone := func(who string, user asker.Asker, mine func(*wiki.SearchDoc) bool) {
 		t.Helper()
 		for name, index := range map[string]func(*wiki.Req) *wiki.DocIndex{"pages": wk.SearchIndex, "sections": wk.ChunkIndex} {
 			var want []*wiki.SearchDoc
@@ -395,7 +397,7 @@ func TestAVisitorsSearchReadsNothingOfATask(t *testing.T) {
 		}
 	}
 	for i, st := range sharedTasks {
-		data := wiki.JSONObj{}
+		data := jsonobj.Obj{}
 		data.Set("title", fmt.Sprintf("Zebrinxa plan beta %d", i))
 		if _, err := wk.UpdateTask(alice, st.ID, data, ""); err != nil {
 			t.Fatal(err)
@@ -589,7 +591,7 @@ func TestAPagesSectionsFollowItsTasks(t *testing.T) {
 	}
 	rename := func(title string) {
 		t.Helper()
-		data := wiki.JSONObj{}
+		data := jsonobj.Obj{}
 		data.Set("title", title)
 		if _, err := wk.UpdateTask(wiki.AsUser("alice"), task.ID, data, ""); err != nil {
 			t.Fatal(err)

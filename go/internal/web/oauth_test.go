@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/asker"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -190,7 +191,7 @@ func TestAConnectionsReach(t *testing.T) {
 	}
 	// Without users only what it may do is asked.
 	wk.Settings().Users = nil
-	if f, got := web(wk).chooseReach(wk.Settings(), wiki.Asker{}, everything, url.Values{"may": {"read"}, "see": {"private"}}); f.Users || got != (wiki.Less{ReadOnly: true}) {
+	if f, got := web(wk).chooseReach(wk.Settings(), asker.Asker{}, everything, url.Values{"may": {"read"}, "see": {"private"}}); f.Users || got != (wiki.Less{ReadOnly: true}) {
 		t.Errorf("without users: %+v %+v", f, got)
 	}
 

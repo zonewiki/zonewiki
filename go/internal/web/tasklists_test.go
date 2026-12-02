@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/asker"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -46,7 +47,7 @@ func TestMyTasks(t *testing.T) {
 	if got := all(""); !slices.Equal(got, []string{"Loose", "Milk", "Report"}) {
 		t.Errorf("nothing pinned: %v", got)
 	}
-	if err := wk.PinListOp(wiki.Asker{}, "work", "1"); err != nil {
+	if err := wk.PinListOp(asker.Asker{}, "work", "1"); err != nil {
 		t.Fatal(err)
 	}
 	if got := all(""); !slices.Equal(got, []string{"Loose", "Milk", "Report"}) {
@@ -63,7 +64,7 @@ func TestMyTasks(t *testing.T) {
 	if c := web(wk).taskCounts(&wiki.Req{}); c.Count != 1 {
 		t.Errorf("the Tasks links count %+v, want the one due task not left out", c)
 	}
-	if err := wk.SetListSettingsOp(wiki.Asker{}, "shop", map[string]string{"home": "maybe"}); !wikitest.RefusedWith(err, wiki.RefusedInvalid) {
+	if err := wk.SetListSettingsOp(asker.Asker{}, "shop", map[string]string{"home": "maybe"}); !wikitest.RefusedWith(err, wiki.RefusedInvalid) {
 		t.Errorf("home=maybe: %v", err)
 	}
 	// With users: a shared task is in My tasks of whom it is assigned to,
@@ -161,7 +162,7 @@ func TestMyTasksSettings(t *testing.T) {
 func TestInboxScope(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.MustList(t, wk, "", "shop", false)
-	lists := wk.TaskLists(wiki.Asker{})
+	lists := wk.TaskLists(asker.Asker{})
 	filed, loose := &wiki.Task{ID: "1", Title: "Filed", List: "shop"}, &wiki.Task{ID: "2", Title: "Loose"}
 	if !wiki.IsInbox(" Inbox ", lists) || !wiki.IsInbox(" None ", lists) || wiki.IsInbox("shop", lists) || wiki.IsInbox("", lists) {
 		t.Error("IsInbox")
@@ -174,14 +175,14 @@ func TestInboxScope(t *testing.T) {
 	if !wiki.InScope(filed, "shop", lists) || wiki.InScope(loose, "shop", lists) {
 		t.Error("InScope")
 	}
-	if c := web(wk).countTasks(wiki.Asker{}, []*wiki.Task{filed, loose, {ID: "3", Title: "Due", DueDate: wiki.IsoDay(wk.Today())}}, lists, web(wk).inboxParams()); c.Count != 1 || c.Focus != 1 {
+	if c := web(wk).countTasks(asker.Asker{}, []*wiki.Task{filed, loose, {ID: "3", Title: "Due", DueDate: wiki.IsoDay(wk.Today())}}, lists, web(wk).inboxParams()); c.Count != 1 || c.Focus != 1 {
 		t.Errorf("the Inbox's counts %+v", c)
 	}
 	for _, name := range []string{"none", "inbox"} {
 		if err := os.WriteFile(wk.TaskFiles.ListsPath(""), []byte(`{"version": 2, "lists": [{"name": "`+name+`"}, {"name": "shop"}]}`), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		lists = wk.TaskLists(wiki.Asker{})
+		lists = wk.TaskLists(asker.Asker{})
 		own := &wiki.Task{ID: "4", Title: "In the list", List: name}
 		if wiki.IsInbox(name, lists) || !wiki.InScope(own, name, lists) || wiki.InScope(loose, name, lists) {
 			t.Errorf("a list called %s is that list", name)

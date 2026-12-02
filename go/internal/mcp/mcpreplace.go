@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+	"zonewiki/internal/asker"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/wiki"
@@ -212,7 +213,7 @@ type replaceSpec struct {
 
 // replaceArgs reads replace_in_pages' arguments, or says what is wrong
 // with them.
-func (tl *Tools) replaceArgs(args wiki.JSONObj, user wiki.Asker) (*replaceSpec, error) {
+func (tl *Tools) replaceArgs(args jsonobj.Obj, user asker.Asker) (*replaceSpec, error) {
 	spec := &replaceSpec{dryRun: true}
 	var err error
 	if spec.find, err = strArg(args, "find", true); err != nil {
@@ -274,7 +275,7 @@ func (tl *Tools) replaceArgs(args wiki.JSONObj, user wiki.Asker) (*replaceSpec, 
 
 // hits: the pages under spec.under that user may write and the replacement
 // changes, each with its new text, and how many occurrences in all.
-func (spec *replaceSpec) hits(wk *wiki.Wiki, user wiki.Asker) ([]replaceHit, int, error) {
+func (spec *replaceSpec) hits(wk *wiki.Wiki, user asker.Asker) ([]replaceHit, int, error) {
 	var parts []templatePart // parsed at the first match, as Python does
 	parsed := false
 	repl := func(body string, m []int) (string, error) {
@@ -343,7 +344,7 @@ func (spec *replaceSpec) dryRunReport(hits []replaceHit, what string) string {
 	return head + "\n" + strings.Join(out, "\n")
 }
 
-func (tl *Tools) replaceInPages(args wiki.JSONObj, base string, user wiki.Asker) (string, error) {
+func (tl *Tools) replaceInPages(args jsonobj.Obj, base string, user asker.Asker) (string, error) {
 	spec, err := tl.replaceArgs(args, user)
 	if err != nil {
 		return "", err
@@ -411,7 +412,7 @@ func (tl *Tools) replaceInPages(args wiki.JSONObj, base string, user wiki.Asker)
 // closest to it in meaning, which a similar name doesn't catch (a crash
 // analysis written up anew when the ticket's page already covers it).
 // Pages it links to, or already named for a similar name, are left out.
-func (tl *Tools) closeInContent(slug, content string, named map[string]bool, user wiki.Asker) string {
+func (tl *Tools) closeInContent(slug, content string, named map[string]bool, user asker.Asker) string {
 	if tl.wk.Semantic == nil {
 		return ""
 	}

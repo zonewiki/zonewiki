@@ -3,6 +3,8 @@ package mcp
 import (
 	"encoding/json"
 	"testing"
+	"zonewiki/internal/asker"
+	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -13,7 +15,7 @@ import (
 func TestAReadOnlyAskerChangesNothing(t *testing.T) {
 	wk := wikitest.New(t, map[string]string{"plans": "# Plans\n", "private/alice/diary": "# Diary\n", "private/bob/own": "# Own\n"})
 	wikitest.WithUsers(t, wk, "alice", "bob")
-	alice, reading := wiki.AsUser("alice"), wiki.Asker{Name: "alice", ReadOnly: true}
+	alice, reading := wiki.AsUser("alice"), asker.Asker{Name: "alice", ReadOnly: true}
 	for _, slug := range []string{"plans", "private/alice/diary"} {
 		if !wk.CanSee(reading, slug) || !wk.CanWrite(alice, slug) {
 			t.Errorf("%s: alice writes it, and reading she sees it", slug)
@@ -44,7 +46,7 @@ func TestAReadOnlyAskerChangesNothing(t *testing.T) {
 	if _, _, _, err := wk.ChangePageOp(reading, "plans", "Update", "", func(string) (string, error) { return "# Changed\n", nil }); err == nil {
 		t.Error("a page changed by an asker that only reads")
 	}
-	if _, err := wk.CreateTask(reading, wiki.JSONObj{"title": json.RawMessage(`"x"`)}, "Create task"); err == nil {
+	if _, err := wk.CreateTask(reading, jsonobj.Obj{"title": json.RawMessage(`"x"`)}, "Create task"); err == nil {
 		t.Error("a task made by an asker that only reads")
 	}
 	if _, err := wk.ReorderTasks(reading, nil, wiki.OrderPos{At: "top"}, "Reorder tasks"); !wikitest.RefusedWith(err, wiki.RefusedReadOnly) {

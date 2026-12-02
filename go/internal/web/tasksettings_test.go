@@ -2,6 +2,7 @@ package web
 
 import (
 	"testing"
+	"zonewiki/internal/asker"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -31,7 +32,7 @@ func TestWhereAnEmbedsSettingsGo(t *testing.T) {
 	if at := web(wk).embedSettingsFor(bob, all, "", wiki.ListInfo{}, false); at == nil || at.Embed || at.Mine || at.Raw != "view=open" || at.Index != -1 {
 		t.Errorf("All tasks: %+v", at)
 	}
-	if at := web(wk).embedSettingsFor(wiki.Asker{Name: "bob", ReadOnly: true}, all, "", wiki.ListInfo{}, false); at != nil {
+	if at := web(wk).embedSettingsFor(asker.Asker{Name: "bob", ReadOnly: true}, all, "", wiki.ListInfo{}, false); at != nil {
 		t.Errorf("All tasks for a connection that only reads: %+v", at)
 	}
 	gifts, ok := wiki.ResolveList("gifts", wk.TaskLists(alice))

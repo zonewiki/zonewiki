@@ -432,7 +432,7 @@ func TestAConnectionsLimitsDecideInOnePlace(t *testing.T) {
 			_, imported := s.info.Uses[id].(*types.PkgName)
 			return !imported
 		case *ast.CompositeLit:
-			if !s.named(s.bare(x.Type), "Asker") {
+			if !s.named(s.bare(x.Type), "Asker") && !s.imported(x.Type, "zonewiki/internal/asker", "Asker") {
 				return false
 			}
 			for _, e := range x.Elts {

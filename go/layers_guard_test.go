@@ -271,6 +271,7 @@ func TestWikiImportsOnlyThoseBelow(t *testing.T) {
 // main (Go refuses that anyway), nor the web, which imports them: the
 // tools answer a JSON-RPC message, and the web brings it to them over HTTP.
 var mcpImports = map[string]string{
+	"zonewiki/internal/asker":      "who asks: the asker a tool is called for, which every question of the wiki takes",
 	"zonewiki/internal/jsonobj":    "JSON read a member at a time: a tool's arguments, a JSON-RPC message",
 	"zonewiki/internal/mdtext":     "markdown source text: slugs, titles, headings, tags, wikilinks, code, lines",
 	"zonewiki/internal/render":     "a page's headings and their anchors as the parser finds them, for a tool that reads a section",
@@ -331,6 +332,7 @@ func TestMCPImportsOnlyThoseBelow(t *testing.T) {
 // renderer. Not package main (Go refuses that anyway): main makes the web's
 // server and serves it.
 var webImports = map[string]string{
+	"zonewiki/internal/asker":        "who asks: the asker a request's session or token makes, which every question of the wiki takes",
 	"zonewiki/internal/jsonobj":      "JSON read a member at a time: a request's body, the task API's requests",
 	"zonewiki/internal/mcp":          "the assistants' tools, whose HTTP door, /mcp, the web is (mcpweb.go)",
 	"zonewiki/internal/mdimport":     "a folder of markdown notes as Import pages plans it, for the form that shows the plan",

@@ -3,6 +3,7 @@ package web
 import (
 	"strings"
 	"testing"
+	"zonewiki/internal/asker"
 	"zonewiki/internal/mcp"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -35,7 +36,7 @@ func TestTheKeptFoldersInWords(t *testing.T) {
 		{wiki.GroupHomeSlug("dev"), "groups/dev/index"},
 		{note, "\n\nWhere a page is kept is who sees it: private/alice/ only this user, groups/dev/, groups/ops/"},
 		{mcp.For(wk).GroupsNote(wiki.AsUser("bob")), ""},
-		{mcp.For(wk).NotYours("private/carol/x", wiki.Asker{Name: "bob", NoPrivate: true}), `"private/carol/x": private/ holds the users' private folders, and this connection wasn't given yours`},
+		{mcp.For(wk).NotYours("private/carol/x", asker.Asker{Name: "bob", NoPrivate: true}), `"private/carol/x": private/ holds the users' private folders, and this connection wasn't given yours`},
 		{mcp.For(wk).NotYours("private/carol/x", wiki.AsUser("")), `"private/carol/x": private/ holds the users' private folders, which only their users see`},
 		{wiki.GroupHomeURL("dev"), "/groups/dev"},
 		{wiki.GroupFolder("dev"), "groups/dev"},

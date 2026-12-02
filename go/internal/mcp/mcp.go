@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"zonewiki/internal/asker"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/wiki"
 )
@@ -175,7 +176,7 @@ func Answers(method string) bool {
 // id, or no method) get nil: the transport answers those with 202 and no
 // body. callTool runs a tool, its error a toolError for the model; any
 // other error (a failed write) is returned, for a 500.
-func (tl *Tools) HandleMCP(message json.RawMessage, user wiki.Asker, callTool func(name string, args wiki.JSONObj) ([]ToolContent, error)) (*RPCResponse, error) {
+func (tl *Tools) HandleMCP(message json.RawMessage, user asker.Asker, callTool func(name string, args jsonobj.Obj) ([]ToolContent, error)) (*RPCResponse, error) {
 	msg, ok := jsonobj.Parse(message)
 	if v, _ := jsonobj.As[string](msg["jsonrpc"]); !ok || v != "2.0" {
 		return RPCError(nil, -32600, "Invalid Request"), nil
@@ -188,7 +189,7 @@ func (tl *Tools) HandleMCP(message json.RawMessage, user wiki.Asker, callTool fu
 	if !hasID {
 		return nil, nil // a notification, e.g. notifications/initialized
 	}
-	params := wiki.JSONObj{}
+	params := jsonobj.Obj{}
 	if !msg.Null("params") {
 		if params, ok = jsonobj.Parse(msg["params"]); !ok {
 			return RPCError(id, -32602, "params must be an object"), nil
@@ -216,7 +217,7 @@ func (tl *Tools) HandleMCP(message json.RawMessage, user wiki.Asker, callTool fu
 			}
 			return RPCError(id, -32602, "Unknown tool: "+name), nil
 		}
-		args := wiki.JSONObj{}
+		args := jsonobj.Obj{}
 		if !params.Null("arguments") {
 			if args, ok = jsonobj.Parse(params["arguments"]); !ok {
 				return RPCError(id, -32602, "arguments must be an object"), nil

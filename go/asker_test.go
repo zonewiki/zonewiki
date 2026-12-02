@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -79,7 +80,7 @@ func TestAskersAreMadeInFewPlaces(t *testing.T) {
 						}
 					}
 				case *ast.CompositeLit:
-					if wikiName(x.Type) == "Asker" && len(x.Elts) > 0 {
+					if (wikiName(x.Type) == "Asker" || importedName(f, x.Type, "zonewiki/internal/asker") == "Asker") && len(x.Elts) > 0 {
 						if !slices.Contains(literals, fn.Name.Name) {
 							literals = append(literals, fn.Name.Name)
 						}
@@ -152,6 +153,33 @@ func wikiName(e ast.Expr) string {
 	case *ast.SelectorExpr:
 		if id, ok := x.X.(*ast.Ident); ok && (id.Name == "wiki" || id.Name == "mcp" || id.Name == "web") {
 			return x.Sel.Name
+		}
+	}
+	return ""
+}
+
+// importedName: the name e is where it is a name of the package imported
+// in f from path, written with the package's name (asker.Asker: Asker; ""
+// for anything else). The packages above the wiki name the asker's type
+// so, the wiki by its own name for it (wiki.Asker, Asker).
+func importedName(f *ast.File, e ast.Expr, path string) string {
+	sel, ok := e.(*ast.SelectorExpr)
+	if !ok {
+		return ""
+	}
+	id, ok := sel.X.(*ast.Ident)
+	if !ok {
+		return ""
+	}
+	for _, im := range f.Imports {
+		if p, _ := strconv.Unquote(im.Path.Value); p == path {
+			name := filepath.Base(p)
+			if im.Name != nil {
+				name = im.Name.Name
+			}
+			if id.Name == name {
+				return sel.Sel.Name
+			}
 		}
 	}
 	return ""

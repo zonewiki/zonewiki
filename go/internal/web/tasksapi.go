@@ -18,6 +18,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"zonewiki/internal/asker"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
@@ -91,7 +92,7 @@ func newListFields(r *http.Request) (name string, private bool, err error) {
 
 // jsonObject is the request's JSON body, which must be an object (any
 // content type: text/plain bodies too).
-func jsonObject(r *http.Request) (wiki.JSONObj, error) {
+func jsonObject(r *http.Request) (jsonobj.Obj, error) {
 	body, err := io.ReadAll(r.Body)
 	if tooLarge(err) {
 		return nil, wiki.RefuseAs(wiki.RefusedTooLarge, wiki.MsgTaskBodyTooLarge, bodyMax>>20)
@@ -514,7 +515,7 @@ func (sv *Server) apiRestore(w http.ResponseWriter, r *http.Request) error {
 	restored := []*wiki.Task{}
 	lists, general := sv.wk.TaskLists(user), false
 	for _, s := range snaps {
-		snap, ok := jsonobj.As[wiki.JSONObj](s)
+		snap, ok := jsonobj.As[jsonobj.Obj](s)
 		if !ok {
 			continue
 		}
@@ -661,10 +662,10 @@ func notExport() error { return wiki.Refuse(wiki.MsgTaskNotExport) }
 // (an export's, or a bare list), at most importMax, and the tags they get
 // (new, else those of tag as a new task in that view gets them, and also,
 // the user's own for this import).
-func importAsked(data wiki.JSONObj) (snaps []json.RawMessage, add []string, err error) {
+func importAsked(data jsonobj.Obj) (snaps []json.RawMessage, add []string, err error) {
 	snaps, ok := jsonobj.As[[]json.RawMessage](data["file"])
 	if !ok {
-		file, isObj := jsonobj.As[wiki.JSONObj](data["file"])
+		file, isObj := jsonobj.As[jsonobj.Obj](data["file"])
 		if snaps, ok = jsonobj.As[[]json.RawMessage](file["tasks"]); !isObj || !ok {
 			return nil, nil, notExport()
 		}
@@ -694,7 +695,7 @@ type importTarget struct {
 // importTargetOf: where the tasks of user's import into the list ref (""
 // none) go, under the task files' lock, which the caller holds: refused
 // when ref is no list user may write.
-func (sv *Server) importTargetOf(user wiki.Asker, ref string) (importTarget, error) {
+func (sv *Server) importTargetOf(user asker.Asker, ref string) (importTarget, error) {
 	to := importTarget{lists: sv.wk.TaskLists(user)}
 	to.inbox = wiki.IsInbox(ref, to.lists)
 	if ref := wiki.CleanList(ref); ref != "" && !to.inbox {
@@ -725,7 +726,7 @@ type taskImport struct {
 // files' lock, which the caller holds until it is written. A task keeps its
 // id unless it is no UUID; one whose id is here already is skipped. It
 // writes no file; refused when a task can't be read.
-func (sv *Server) planImport(user wiki.Asker, snaps []json.RawMessage, add []string, to importTarget) (*taskImport, error) {
+func (sv *Server) planImport(user asker.Asker, snaps []json.RawMessage, add []string, to importTarget) (*taskImport, error) {
 	active, closed, err := sv.wk.TaskFiles.ReadForWriteLocked(user)
 	if err != nil {
 		return nil, err
@@ -733,7 +734,7 @@ func (sv *Server) planImport(user wiki.Asker, snaps []json.RawMessage, add []str
 	plan := &taskImport{ids: []string{}}
 	existing := sv.wk.TaskFiles.IDsLocked() // every owner's: ids stay unique across the files
 	for _, s := range snaps {
-		snap, _ := jsonobj.As[wiki.JSONObj](s)
+		snap, _ := jsonobj.As[jsonobj.Obj](s)
 		t := sv.wk.SanitizeSnapshot(snap)
 		if t == nil {
 			return nil, notExport()
@@ -783,7 +784,7 @@ func (sv *Server) planImport(user wiki.Asker, snaps []json.RawMessage, add []str
 // says (PlaceSnapshot); true when that is general. A task exported private
 // stays private, wherever it is imported: into a shared list it goes to the
 // importer's Inbox instead.
-func (sv *Server) placeImported(user wiki.Asker, t *wiki.Task, snap wiki.JSONObj, to importTarget) (general bool) {
+func (sv *Server) placeImported(user asker.Asker, t *wiki.Task, snap jsonobj.Obj, to importTarget) (general bool) {
 	into := to.list
 	switch private := jsonobj.True(snap["private"]) && sv.wk.PrivateFolder(user) != ""; {
 	case to.inbox && sv.wk.PrivateFolder(user) != "":
@@ -901,7 +902,7 @@ func (sv *Server) apiReorder(w http.ResponseWriter, r *http.Request) error {
 	rawMoves, ok := wiki.ListField(data, "moves")
 	placed := make([]wiki.TaskMove, len(rawMoves))
 	for i, raw := range rawMoves {
-		m, isObj := jsonobj.As[wiki.JSONObj](raw)
+		m, isObj := jsonobj.As[jsonobj.Obj](raw)
 		ok = ok && isObj
 		placed[i].ID, _ = jsonobj.As[string](m["id"])
 		placed[i].After, _ = jsonobj.As[string](m["after"])
@@ -946,9 +947,9 @@ func (sv *Server) apiBatchUpdate(w http.ResponseWriter, r *http.Request) error {
 	}
 	raw, ok := jsonobj.As[[]json.RawMessage](data["tasks"])
 	valid := ok && len(raw) > 0
-	changes := make([]wiki.JSONObj, len(raw))
+	changes := make([]jsonobj.Obj, len(raw))
 	for i, c := range raw {
-		o, isObj := jsonobj.As[wiki.JSONObj](c)
+		o, isObj := jsonobj.As[jsonobj.Obj](c)
 		if _, isStr := jsonobj.As[string](o["id"]); !isObj || !isStr {
 			valid = false
 			break

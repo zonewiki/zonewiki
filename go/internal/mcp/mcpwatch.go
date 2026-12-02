@@ -7,12 +7,14 @@ package mcp
 import (
 	"strconv"
 	"strings"
+	"zonewiki/internal/asker"
+	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/wiki"
 )
 
 // followListTool: watch_page with '#name': the user follows the task list
 // (FollowListOp), or no longer.
-func (tl *Tools) followListTool(user wiki.Asker, ref string, on bool) (string, error) {
+func (tl *Tools) followListTool(user asker.Asker, ref string, on bool) (string, error) {
 	l, err := tl.wk.FollowListOp(user, wiki.CleanList(ref), on)
 	if err != nil {
 		return "", ToolErr(err.Error() + ". search_tasks lists the lists by their names.")
@@ -30,7 +32,7 @@ const noWatchMsg = "This wiki has no users, so there is nobody else whose change
 // folder (with a slash after it), or with watch false no longer. A tool
 // that writes, though nothing of the wiki: a connection that only reads
 // doesn't change what its user watches either.
-func (tl *Tools) watchPageTool(args wiki.JSONObj, base string, user wiki.Asker) (string, error) {
+func (tl *Tools) watchPageTool(args jsonobj.Obj, base string, user asker.Asker) (string, error) {
 	if !tl.wk.MayWatch(user) {
 		return "", ToolErr(noWatchMsg)
 	}

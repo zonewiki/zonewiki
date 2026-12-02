@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"zonewiki/internal/asker"
 	"zonewiki/internal/wiki"
 )
 
@@ -87,7 +88,7 @@ func (sv *Server) changesView(w http.ResponseWriter, r *http.Request) {
 // own (grantsOf, and TokenVia when they have an MCP token: the wiki's,
 // without users), the ones the commits listed name (which user sees on
 // them), and the one asked for. None where there are none.
-func (sv *Server) changesVias(user wiki.Asker, of wiki.ChangesOf, entries []wiki.LogEntry) []string {
+func (sv *Server) changesVias(user asker.Asker, of wiki.ChangesOf, entries []wiki.LogEntry) []string {
 	var names []string
 	add := func(name string) {
 		if name != "" && !slices.Contains(names, name) {

@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"zonewiki/internal/asker"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/render"
@@ -22,7 +23,7 @@ import (
 
 // ── Arguments ───────────────────────────────────────────────────────────────
 
-func underArg(args wiki.JSONObj) (string, error) {
+func underArg(args jsonobj.Obj) (string, error) {
 	s, err := strArg(args, "under", false)
 	return wiki.CleanFolder(s), err
 }
@@ -38,7 +39,7 @@ func underWhere(under string) string {
 var digitsRE = regexp.MustCompile(`^\d+$`)
 
 // mcpInt: a whole-number argument (a string of digits too), clamped to 1…top.
-func mcpInt(args wiki.JSONObj, name string, def, top int) (int, error) {
+func mcpInt(args jsonobj.Obj, name string, def, top int) (int, error) {
 	if !args.Has(name) {
 		return def, nil
 	}
@@ -55,7 +56,7 @@ func mcpInt(args wiki.JSONObj, name string, def, top int) (int, error) {
 
 // strArg: a string argument with CRLF line ends as LF; a required one
 // non-empty. Missing or null is "".
-func strArg(args wiki.JSONObj, name string, required bool) (string, error) {
+func strArg(args jsonobj.Obj, name string, required bool) (string, error) {
 	s, ok := jsonobj.As[string](args[name])
 	if !ok && !args.Null(name) {
 		return "", ToolErr(name + " must be a string")
@@ -69,7 +70,7 @@ func strArg(args wiki.JSONObj, name string, required bool) (string, error) {
 
 // queryArg: a search's query, at most textsearch.MaxQueryChars long (a
 // search is a few words; textsearch says what a longer one costs).
-func queryArg(args wiki.JSONObj, required bool) (string, error) {
+func queryArg(args jsonobj.Obj, required bool) (string, error) {
 	q, err := strArg(args, "query", required)
 	if err == nil && textsearch.RuneLen(q) > textsearch.MaxQueryChars {
 		err = ToolErr("query must be at most " + strconv.Itoa(textsearch.MaxQueryChars) + " characters: search with a few words")
@@ -78,7 +79,7 @@ func queryArg(args wiki.JSONObj, required bool) (string, error) {
 }
 
 // boolArg: true or false; missing or null is false.
-func boolArg(args wiki.JSONObj, name string) (bool, error) {
+func boolArg(args jsonobj.Obj, name string) (bool, error) {
 	b, ok := jsonobj.As[bool](args[name])
 	if !ok && !args.Null(name) {
 		return false, ToolErr(name + " must be true or false")
@@ -88,7 +89,7 @@ func boolArg(args wiki.JSONObj, name string) (bool, error) {
 
 // listArg: a list of strings, or one string split by split; missing or
 // null is none.
-func listArg(args wiki.JSONObj, name, msg string, split func(string) []string) ([]string, error) {
+func listArg(args jsonobj.Obj, name, msg string, split func(string) []string) ([]string, error) {
 	if args.Null(name) {
 		return nil, nil
 	}
@@ -109,7 +110,7 @@ func listArg(args wiki.JSONObj, name, msg string, split func(string) []string) (
 }
 
 // idsArg: a list of ids (guide ids), a comma- or space-separated string too.
-func idsArg(args wiki.JSONObj, name, msg string) (map[string]bool, error) {
+func idsArg(args jsonobj.Obj, name, msg string) (map[string]bool, error) {
 	l, err := listArg(args, name, msg, func(s string) []string { return strings.Fields(strings.ReplaceAll(s, ",", " ")) })
 	set := map[string]bool{}
 	for _, s := range l {
@@ -123,7 +124,7 @@ func idsArg(args wiki.JSONObj, name, msg string) (map[string]bool, error) {
 // mcpPageSlug: the existing page a slug-ish string names (a slug,
 // "/page/<slug>", a full URL, "<slug>.md", or the page's name, "Git
 // Remote"); "" when none, or when user may not see it.
-func (tl *Tools) mcpPageSlug(raw string, user wiki.Asker) string {
+func (tl *Tools) mcpPageSlug(raw string, user asker.Asker) string {
 	raw = strings.TrimSuffix(strings.Trim(slugInput(raw), "/"), ".md")
 	for _, slug := range []string{raw, mdtext.ToSlug(raw)} {
 		if slug == "" {
@@ -169,7 +170,7 @@ func readPageText(path string) (string, error) {
 	return strings.ToValidUTF8(text, "�"), err
 }
 
-func (tl *Tools) existingPage(args wiki.JSONObj, name string, user wiki.Asker) (string, string, error) {
+func (tl *Tools) existingPage(args jsonobj.Obj, name string, user asker.Asker) (string, string, error) {
 	raw, err := strArg(args, name, true)
 	if err != nil {
 		return "", "", err
@@ -202,7 +203,7 @@ func (tl *Tools) pageName(raw string) (string, error) {
 // newSlug: the slug a new page gets from a name or slug (pageName), also
 // refused where user may not write: in private/ outside their own folder,
 // a guide for anyone but an admin, anything for a viewer.
-func (tl *Tools) newSlug(raw string, user wiki.Asker) (string, error) {
+func (tl *Tools) newSlug(raw string, user asker.Asker) (string, error) {
 	slug, err := tl.pageName(raw)
 	if err != nil {
 		return "", err
@@ -220,7 +221,7 @@ func (tl *Tools) newSlug(raw string, user wiki.Asker) (string, error) {
 // page: the [[wikilinks]] (as rendering decides it: the name as a slug,
 // else slugified) and the markdown links (MdLinkMisses). Each link as
 // written → the name or slug it was meant for, to suggest a near match.
-func (tl *Tools) missingLinks(content string, slugs map[string]bool, slug string, user wiki.Asker) map[string]string {
+func (tl *Tools) missingLinks(content string, slugs map[string]bool, slug string, user asker.Asker) map[string]string {
 	masked, _ := mdtext.MaskCode(content)
 	masked = wiki.TaskRefRE.ReplaceAllString(wiki.TasksRE.ReplaceAllString(masked, ""), "")
 	missing := map[string]string{}
@@ -244,7 +245,7 @@ func (tl *Tools) missingLinks(content string, slugs map[string]bool, slug string
 }
 
 // newMissing: the links of missingLinks in new that old didn't have, A–Z.
-func (tl *Tools) newMissing(slug, old, new string, user wiki.Asker, slugs map[string]bool) []string {
+func (tl *Tools) newMissing(slug, old, new string, user asker.Asker, slugs map[string]bool) []string {
 	before := tl.missingLinks(old, slugs, slug, user)
 	var added []string
 	for k := range tl.missingLinks(new, slugs, slug, user) {
@@ -258,7 +259,7 @@ func (tl *Tools) newMissing(slug, old, new string, user wiki.Asker, slugs map[st
 
 // linkWarning: a note on the links a write added that lead nowhere, so the
 // model can fix a typo or create the page.
-func (tl *Tools) linkWarning(slug, old, new string, user wiki.Asker) string {
+func (tl *Tools) linkWarning(slug, old, new string, user asker.Asker) string {
 	added := tl.newMissing(slug, old, new, user, tl.wk.SlugSet())
 	if len(added) == 0 {
 		return ""
@@ -276,7 +277,7 @@ func lastPart(slug string) string { return slug[strings.LastIndex(slug, "/")+1:]
 
 // pageOrNewSlug: the existing page raw names, else the slug a new page of
 // that name would get (a deleted page's, say), for a tool that writes it.
-func (tl *Tools) pageOrNewSlug(raw string, user wiki.Asker) (string, error) {
+func (tl *Tools) pageOrNewSlug(raw string, user asker.Asker) (string, error) {
 	if slug := tl.mcpPageSlug(raw, user); slug != "" {
 		return slug, nil
 	}
@@ -288,7 +289,7 @@ func (tl *Tools) pageOrNewSlug(raw string, user wiki.Asker) (string, error) {
 // see, not one they may write, so a viewer or a connection that only reads
 // asks too. One they may not see is refused as newSlug refuses it, saying
 // nothing of whether it is there.
-func (tl *Tools) pageOrSeenSlug(raw string, user wiki.Asker) (string, error) {
+func (tl *Tools) pageOrSeenSlug(raw string, user asker.Asker) (string, error) {
 	if slug := tl.mcpPageSlug(raw, user); slug != "" {
 		return slug, nil
 	}
@@ -302,7 +303,7 @@ func (tl *Tools) pageOrSeenSlug(raw string, user wiki.Asker) (string, error) {
 // NotYours: the refusal of a page in private/ that isn't in user's own
 // folder, or in groups/ and in no folder of a group they are in (which
 // says nothing of whether it exists).
-func (tl *Tools) NotYours(slug string, user wiki.Asker) string {
+func (tl *Tools) NotYours(slug string, user asker.Asker) string {
 	if wiki.InGroupsFolder(strings.ToLower(path.Clean(slug))) && tl.wk.Settings().Users != nil {
 		if in := tl.wk.GroupPlaces(user); len(in) > 0 {
 			folders := make([]string, len(in))
@@ -326,7 +327,7 @@ func (tl *Tools) NotYours(slug string, user wiki.Asker) string {
 // similarPages: existing pages whose title or file name is close to a new
 // page's, so the model notices it may be extending a page rather than
 // starting one.
-func (tl *Tools) similarPages(slug, title string, user wiki.Asker) []wiki.PageRef {
+func (tl *Tools) similarPages(slug, title string, user asker.Asker) []wiki.PageRef {
 	norm := func(names ...string) []string {
 		var out []string
 		for _, n := range names {
@@ -379,13 +380,13 @@ const ViaArg = "\x00via"
 // mcpMark: what ends the message of a commit a tool makes: " (MCP)", and
 // the trailers naming its connection (or the token) and, when the call
 // says, where its text is from (source).
-func mcpMark(args wiki.JSONObj) string {
+func mcpMark(args jsonobj.Obj) string {
 	via, _ := jsonobj.As[string](args[ViaArg])
 	source, _ := jsonobj.As[string](args["source"])
 	return " " + wiki.AssistantMark + wiki.CommitTrailers(via, source)
 }
 
-func msgSuffix(args wiki.JSONObj) (string, error) {
+func msgSuffix(args jsonobj.Obj) (string, error) {
 	s, err := strArg(args, "summary", false)
 	if err != nil {
 		return "", err
@@ -396,7 +397,7 @@ func msgSuffix(args wiki.JSONObj) (string, error) {
 	return mcpMark(args), nil
 }
 
-func commitMsg(action string, args wiki.JSONObj) (string, error) {
+func commitMsg(action string, args jsonobj.Obj) (string, error) {
 	s, err := msgSuffix(args)
 	return action + s, err
 }

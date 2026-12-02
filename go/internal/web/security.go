@@ -19,6 +19,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"zonewiki/internal/asker"
 	"zonewiki/internal/wiki"
 )
 
@@ -320,7 +321,7 @@ func withUser(r *http.Request, name string) *http.Request {
 type viaKey struct{}
 
 // withAsker: r as asked by user, through the connection called via.
-func withAsker(r *http.Request, user wiki.Asker, via string) *http.Request {
+func withAsker(r *http.Request, user asker.Asker, via string) *http.Request {
 	ctx := context.WithValue(r.Context(), askerKey{}, user)
 	if via != "" {
 		ctx = context.WithValue(ctx, viaKey{}, via)
@@ -329,11 +330,11 @@ func withAsker(r *http.Request, user wiki.Asker, via string) *http.Request {
 }
 
 // userOf: who asks with the request r (r nil: Zonewiki itself).
-func userOf(r *http.Request) wiki.Asker {
+func userOf(r *http.Request) asker.Asker {
 	if r == nil {
-		return wiki.Asker{}
+		return asker.Asker{}
 	}
-	user, _ := r.Context().Value(askerKey{}).(wiki.Asker)
+	user, _ := r.Context().Value(askerKey{}).(asker.Asker)
 	return user
 }
 

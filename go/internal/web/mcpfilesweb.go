@@ -9,6 +9,7 @@ import (
 	"context"
 	"net/http"
 	"strings"
+	"zonewiki/internal/asker"
 	"zonewiki/internal/mcp"
 	"zonewiki/internal/wiki"
 )
@@ -76,7 +77,7 @@ func byToken(r *http.Request) bool {
 // or as the asker its upload ticket was made for: a wrong one is 401 and
 // counts against the client like a wrong password. ok false: answered.
 func (sv *Server) tokenRequest(w http.ResponseWriter, r *http.Request) (*http.Request, bool) {
-	user, via := wiki.Asker{}, ""
+	user, via := asker.Asker{}, ""
 	ticket, ticketed := wiki.UploadTicket{}, false
 	ok, wait := sv.wk.MCPThrottle.Try(sv.wk, sv.clientKey(r), "", func() (ok bool) {
 		if ticket, ticketed = sv.takeUploadTicket(r); ticketed {

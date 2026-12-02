@@ -17,6 +17,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"zonewiki/internal/asker"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/render"
@@ -648,7 +649,7 @@ func (sv *Server) apiSave(w http.ResponseWriter, r *http.Request) {
 	write := sv.wk.WriteDraft
 	if isForce || r.PostFormValue("overwrite") == "1" {
 		// Keep mine: whatever the page holds, but never what was never in git.
-		write = func(user wiki.Asker, slug, path string, current *string, text string, _ bool) error {
+		write = func(user asker.Asker, slug, path string, current *string, text string, _ bool) error {
 			return sv.wk.KeepMineOp(user, slug, path, current, text)
 		}
 	}

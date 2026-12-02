@@ -16,6 +16,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/semantic"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/wiki"
@@ -318,7 +319,7 @@ func TeamList(t *testing.T, wk *wiki.Wiki, user string) string {
 // user's Inbox. Without users it is in no list.
 func NewTask(t *testing.T, wk *wiki.Wiki, user, title string, private bool, more ...string) *wiki.Task {
 	t.Helper()
-	data := wiki.JSONObj{}
+	data := jsonobj.Obj{}
 	data.Set("title", title)
 	if private {
 		data.Set("list", OwnList(t, wk, user))

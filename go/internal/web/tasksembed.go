@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"zonewiki/internal/asker"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/taskmodel"
@@ -209,7 +210,7 @@ func (sv *Server) buildTasksEmbed(rq *wiki.Req, params wiki.TasksParams, instanc
 // page, My tasks' or All tasks' when the view is no page's embed and user
 // may write where they are kept, and the settings of the list it shows
 // (list, when shown) when user may manage it. nil: nowhere.
-func (sv *Server) embedSettingsFor(user wiki.Asker, params wiki.TasksParams, page string, list wiki.ListInfo, shown bool) *embedSettingsAt {
+func (sv *Server) embedSettingsFor(user asker.Asker, params wiki.TasksParams, page string, list wiki.ListInfo, shown bool) *embedSettingsAt {
 	at := &embedSettingsAt{Index: -1}
 	src := params.Src
 	// The settings of a view that is no page's embed: My tasks' are kept
@@ -289,7 +290,7 @@ type listChoice struct {
 
 // listChoicesJSON: the lists user sees, by their refs in order, as JSON
 // (tasksEmbedView.ListsJSON).
-func (sv *Server) listChoicesJSON(user wiki.Asker, lists map[string]wiki.ListInfo) string {
+func (sv *Server) listChoicesJSON(user asker.Asker, lists map[string]wiki.ListInfo) string {
 	choices := []listChoice{}
 	follows := sv.wk.FollowsList(user, lists)
 	for _, ref := range wiki.SortedKeys(lists) {
@@ -334,7 +335,7 @@ func (sv *Server) allTasksParams() wiki.TasksParams {
 
 // setAllTasksParams writes the settings of All tasks with those of set
 // changed, in a commit by user; was: the params as the dialog saw them.
-func (sv *Server) setAllTasksParams(user wiki.Asker, was string, set map[string]string) error {
+func (sv *Server) setAllTasksParams(user asker.Asker, was string, set map[string]string) error {
 	// They are in the shared registry: everyone's.
 	if err := sv.wk.MayWriteTasksAt(user, wiki.Everyone()); err != nil {
 		return err
@@ -362,7 +363,7 @@ func (sv *Server) setAllTasksParams(user wiki.Asker, was string, set map[string]
 
 // setEmbedParamsOp changes the params of the index-th [[tasks: …]] of the
 // page slug (SetEmbedParams), in a commit by user.
-func (sv *Server) setEmbedParamsOp(user wiki.Asker, slug string, index int, was string, set map[string]string) error {
+func (sv *Server) setEmbedParamsOp(user asker.Asker, slug string, index int, was string, set map[string]string) error {
 	set, err := wiki.CheckEmbedSettings(set, wiki.EmbedSettingKeys)
 	if err != nil {
 		return err
@@ -502,7 +503,7 @@ func (sv *Server) assignablePeople(r *http.Request) map[string]any {
 
 // peopleToAssign: assignablePeople of a request in sharing mode or not,
 // by user.
-func (sv *Server) peopleToAssign(sharing bool, user wiki.Asker) map[string]any {
+func (sv *Server) peopleToAssign(sharing bool, user asker.Asker) map[string]any {
 	names := []string{}
 	if !sharing {
 		names = sv.wk.Settings().AssignableUsers()
@@ -532,7 +533,7 @@ func (sv *Server) tasksInitial(rq *wiki.Req, scopes ...string) string {
 	if sv.wk.Settings().Users != nil {
 		// The request's sharing mode and user as newReq read them: none
 		// for a Req made without a request.
-		sharing, user := false, wiki.Asker{}
+		sharing, user := false, asker.Asker{}
 		if rq.Asked != nil {
 			sharing, user = rq.Sharing, rq.User
 		}
@@ -641,7 +642,7 @@ func (sv *Server) assigneeParam(p wiki.TasksParams) string {
 
 // countTasks: taskCounts of the open tasks the views with params show
 // user (any of them; none: every task); lists: those user sees.
-func (sv *Server) countTasks(user wiki.Asker, tasks []*wiki.Task, lists map[string]wiki.ListInfo, params ...wiki.TasksParams) wiki.TaskCounts {
+func (sv *Server) countTasks(user asker.Asker, tasks []*wiki.Task, lists map[string]wiki.ListInfo, params ...wiki.TasksParams) wiki.TaskCounts {
 	day := wiki.IsoDay(sv.wk.Today())
 	in := make([]func(*wiki.Task) bool, len(params))
 	for i, p := range params {
