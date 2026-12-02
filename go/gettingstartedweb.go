@@ -10,8 +10,8 @@ import (
 	"zonewiki/internal/mdtext"
 )
 
-func (wk *Wiki) gettingStartedRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("POST /example-pages", wk.writesPages(wk.examplePagesRoute))
+func (sv *server) gettingStartedRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("POST /example-pages", sv.writesPages(sv.examplePagesRoute))
 }
 
 // gettingStartedView: the panel on an empty home page (view.html).
@@ -24,25 +24,25 @@ type gettingStartedView struct {
 // when it isn't shown: only the wiki's home, only while it holds nothing
 // below its title (frontmatter aside), only to who may change it, never
 // in sharing mode.
-func (wk *Wiki) gettingStarted(rq *Req, slug, content string) *gettingStartedView {
-	if slug != "index" || rq.sharing || rq.user.Name == visitor || !wk.canWrite(rq.user, slug) {
+func (sv *server) gettingStarted(rq *Req, slug, content string) *gettingStartedView {
+	if slug != "index" || rq.sharing || rq.user.Name == visitor || !sv.wk.canWrite(rq.user, slug) {
 		return nil
 	}
 	if _, body := mdtext.ParseFrontmatter(content); strings.TrimSpace(mdtext.StripH1(body)) != "" {
 		return nil
 	}
-	s := wk.settings()
+	s := sv.wk.settings()
 	return &gettingStartedView{
-		Examples: !exists(wk.safePath(examplesIndex)) && wk.canWrite(rq.user, examplesIndex),
+		Examples: !exists(sv.wk.safePath(examplesIndex)) && sv.wk.canWrite(rq.user, examplesIndex),
 		Invite:   s.Users != nil && s.isAdmin(rq.user.Name),
 	}
 }
 
 // examplePagesRoute: Add example pages, then their index. Example pages
 // there already (a second click, another tab) open as they are.
-func (wk *Wiki) examplePagesRoute(w http.ResponseWriter, r *http.Request) {
-	if !exists(wk.safePath(examplesIndex)) {
-		if err := wk.examplePagesOp(userOf(r)); err != nil {
+func (sv *server) examplePagesRoute(w http.ResponseWriter, r *http.Request) {
+	if !exists(sv.wk.safePath(examplesIndex)) {
+		if err := sv.wk.examplePagesOp(userOf(r)); err != nil {
 			pageFailed(w, r, err)
 			return
 		}

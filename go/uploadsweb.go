@@ -21,41 +21,41 @@ import (
 const svgCSP = "sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'"
 
 // serveUpload: a shared upload, a file straight in _assets/.
-func (wk *Wiki) serveUpload(w http.ResponseWriter, r *http.Request) {
-	wk.serveUploadFile(w, r, everyone(), r.PathValue("path"))
+func (sv *server) serveUpload(w http.ResponseWriter, r *http.Request) {
+	sv.serveUploadFile(w, r, everyone(), r.PathValue("path"))
 }
 
 // servePrivateUpload: a user's private upload, to that user only (404 for
 // anyone else, as for a file that isn't there).
-func (wk *Wiki) servePrivateUpload(w http.ResponseWriter, r *http.Request) {
-	p, ok := wk.placeAt(userFolder(r.PathValue("user")))
-	if !ok || !p.sees(wk, userOf(r)) {
+func (sv *server) servePrivateUpload(w http.ResponseWriter, r *http.Request) {
+	p, ok := sv.wk.placeAt(userFolder(r.PathValue("user")))
+	if !ok || !p.sees(sv.wk, userOf(r)) {
 		http.NotFound(w, r)
 		return
 	}
-	wk.serveUploadFile(w, r, p, r.PathValue("file"))
+	sv.serveUploadFile(w, r, p, r.PathValue("file"))
 }
 
 // serveGroupUpload: a group's upload, to its members only (404 for anyone
 // else, as for a file that isn't there, and for a group that isn't).
-func (wk *Wiki) serveGroupUpload(w http.ResponseWriter, r *http.Request) {
-	p, ok := wk.placeAt(groupFolder(r.PathValue("group")))
-	if !ok || !p.sees(wk, userOf(r)) {
+func (sv *server) serveGroupUpload(w http.ResponseWriter, r *http.Request) {
+	p, ok := sv.wk.placeAt(groupFolder(r.PathValue("group")))
+	if !ok || !p.sees(sv.wk, userOf(r)) {
 		http.NotFound(w, r)
 		return
 	}
-	wk.serveUploadFile(w, r, p, r.PathValue("file"))
+	sv.serveUploadFile(w, r, p, r.PathValue("file"))
 }
 
 // serveTaskUpload: a task's file, to who sees the task (404 for anyone
 // else, as for a file that isn't there).
-func (wk *Wiki) serveTaskUpload(w http.ResponseWriter, r *http.Request) {
+func (sv *server) serveTaskUpload(w http.ResponseWriter, r *http.Request) {
 	p := taskPlace(r.PathValue("task"))
-	if !p.sees(wk, userOf(r)) {
+	if !p.sees(sv.wk, userOf(r)) {
 		http.NotFound(w, r)
 		return
 	}
-	wk.serveUploadFile(w, r, p, r.PathValue("file"))
+	sv.serveUploadFile(w, r, p, r.PathValue("file"))
 }
 
 // inlineTypes: the media types an upload is shown inline as, what a page's
@@ -77,8 +77,8 @@ var inlineTypes = func() map[string]bool {
 
 // serveUploadFile: filename in the uploads of p (uploadPath: no other
 // file, 404 for a name that is none there), inline only as one of inlineTypes.
-func (wk *Wiki) serveUploadFile(w http.ResponseWriter, r *http.Request, p place, filename string) {
-	path, ok := wk.uploadPath(p, filename)
+func (sv *server) serveUploadFile(w http.ResponseWriter, r *http.Request, p place, filename string) {
+	path, ok := sv.wk.uploadPath(p, filename)
 	if !ok {
 		http.NotFound(w, r)
 		return
@@ -105,10 +105,10 @@ func (wk *Wiki) serveUploadFile(w http.ResponseWriter, r *http.Request, p place,
 	servePath(w, r, path, filename, disposition)
 }
 
-func (wk *Wiki) apiUpload(w http.ResponseWriter, r *http.Request) {
+func (sv *server) apiUpload(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseMultipartForm(32 << 20); err != nil {
 		if tooLarge(err) {
-			tooLargeError(w, wk.settings().uploadMax())
+			tooLargeError(w, sv.wk.settings().uploadMax())
 			return
 		}
 		http.Error(w, "Bad Request", http.StatusBadRequest)
@@ -133,20 +133,20 @@ func (wk *Wiki) apiUpload(w http.ResponseWriter, r *http.Request) {
 	if ticketed {
 		page, task, requested, unique = ticket.page, ticket.task, ticket.name, false
 	}
-	owner, ours := wk.uploadPlace(userOf(r), page)
+	owner, ours := sv.wk.uploadPlace(userOf(r), page)
 	// task: the file is for a task (its id; the dialog's, for a new one).
 	if id := task; id != "" {
 		var ok bool
-		if owner, ok = wk.taskUploadPlace(userOf(r), id); !ok {
+		if owner, ok = sv.wk.taskUploadPlace(userOf(r), id); !ok {
 			http.Error(w, "No such task", http.StatusNotFound)
 			return
 		}
 	} else if !ours {
-		http.Error(w, wk.notYours(strings.Trim(page, "/"), userOf(r)), http.StatusNotFound)
+		http.Error(w, sv.wk.notYours(strings.Trim(page, "/"), userOf(r)), http.StatusNotFound)
 		return
 	}
-	if !owner.writes(wk, userOf(r)) {
-		http.Error(w, wk.noChangeMsg(userOf(r)).String(), http.StatusForbidden)
+	if !owner.writes(sv.wk, userOf(r)) {
+		http.Error(w, sv.wk.noChangeMsg(userOf(r)).String(), http.StatusForbidden)
 		return
 	}
 	// unique=1: a random file name (clipboard screenshots).
@@ -158,7 +158,7 @@ func (wk *Wiki) apiUpload(w http.ResponseWriter, r *http.Request) {
 		raw := make([]byte, 16)
 		_, _ = rand.Read(raw)
 		filename := hex.EncodeToString(raw) + ext
-		if !wk.saveUpload(w, r, f, owner, filename) {
+		if !sv.saveUpload(w, r, f, owner, filename) {
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]string{"url": uploadURL(owner, filename)})
@@ -176,9 +176,9 @@ func (wk *Wiki) apiUpload(w http.ResponseWriter, r *http.Request) {
 	// An assistant with its token has no dialog to answer: its file gets a
 	// free name, and never replaces one (mcpfiles.go).
 	if byToken(r) {
-		filename = wk.freeUploadName(owner, filename)
+		filename = sv.wk.freeUploadName(owner, filename)
 	}
-	dest, ok := wk.uploadPath(owner, filename)
+	dest, ok := sv.wk.uploadPath(owner, filename)
 	if !ok {
 		http.Error(w, "Bad Request", http.StatusBadRequest) // a link there, or no name an upload can have
 		return
@@ -187,7 +187,7 @@ func (wk *Wiki) apiUpload(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusConflict, map[string]any{"conflict": true, "filename": filename})
 		return
 	}
-	if !wk.saveUpload(w, r, f, owner, filename) {
+	if !sv.saveUpload(w, r, f, owner, filename) {
 		return
 	}
 	answer := map[string]string{"url": uploadURL(owner, filename)}
@@ -201,12 +201,12 @@ func (wk *Wiki) apiUpload(w http.ResponseWriter, r *http.Request) {
 // saveUpload: storeUpload for the route, which answers what went wrong.
 // An assistant's upload with its token is marked as an assistant's, as
 // upload_file's is (mcpMark).
-func (wk *Wiki) saveUpload(w http.ResponseWriter, r *http.Request, src io.ReadSeeker, owner place, filename string) bool {
+func (sv *server) saveUpload(w http.ResponseWriter, r *http.Request, src io.ReadSeeker, owner place, filename string) bool {
 	via := ""
 	if byToken(r) {
 		via = " " + assistantMark + commitTrailers(viaOf(r), "")
 	}
-	err := wk.storeUpload(userOf(r), owner, filename, src, via)
+	err := sv.wk.storeUpload(userOf(r), owner, filename, src, via)
 	if pe, ok := refusalOf(err); ok {
 		http.Error(w, pe.text(), pe.kind.status())
 		return false

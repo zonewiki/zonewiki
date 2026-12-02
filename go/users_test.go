@@ -67,7 +67,7 @@ func TestOneCheckATry(t *testing.T) {
 		r.RemoteAddr = "203.0.113." + itoa(len(c.name)+len(c.password)) + ":1"
 		w := httptest.NewRecorder()
 		before := keysDerived.Load()
-		wk.login(w, r)
+		web(wk).login(w, r)
 		if n := keysDerived.Load() - before; n != 1 {
 			t.Errorf("%s/%s: %d checks", c.name, c.password, n)
 		}

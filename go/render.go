@@ -32,9 +32,9 @@ import (
 // target, wikilink-group with 👥 for a group's), since the others see it as
 // plain text. A section's
 // anchor is made from its code as written ([[Page#Run `make` now]]).
-func (wk *Wiki) wikilinker(rq *Req, slugs map[string]bool, from string) func(inner string) (open, label, close string) {
+func (sv *server) wikilinker(rq *Req, slugs map[string]bool, from string) func(inner string) (open, label, close string) {
 	if slugs == nil {
-		slugs = rq.slugSet(wk)
+		slugs = rq.slugSet(sv.wk)
 	}
 	return func(inner string) (string, string, string) {
 		page, section, label := mdtext.SplitWikilink(inner)
@@ -52,12 +52,12 @@ func (wk *Wiki) wikilinker(rq *Req, slugs map[string]bool, from string) func(inn
 		if !slugs[page] {
 			slug = mdtext.ToSlug(page)
 		}
-		if wk.hiddenPage(rq, slug) {
+		if sv.wk.hiddenPage(rq, slug) {
 			// Sharing mode: the words stay (they are this page's), the link goes.
 			return `<span class="wikilink-hidden">`, label, `</span>`
 		}
 		css, query, title := "wikilink", "", ""
-		target, source := wk.placeOf(slug), wk.placeOf(from)
+		target, source := sv.wk.placeOf(slug), sv.wk.placeOf(from)
 		if !slugs[slug] {
 			css += " wikilink-missing"
 			// on: the page the link is on, so the new page's editor can offer
@@ -70,7 +70,7 @@ func (wk *Wiki) wikilinker(rq *Req, slugs map[string]bool, from string) func(inn
 				css += " wikilink-shared-new"
 				query, title = "?from="+newFrom(source)+"&amp;on="+url.QueryEscape(from), ` title="Creates a shared page"`
 			}
-		} else if from != "" && !source.within(wk, target) {
+		} else if from != "" && !source.within(sv.wk, target) {
 			// Not every reader of this page sees the target: marked for who does.
 			// 🔒 is what is the reader's alone, 👥 a group's, as on the pages.
 			css, title = linkMark(target)
@@ -85,9 +85,9 @@ func (wk *Wiki) wikilinker(rq *Req, slugs map[string]bool, from string) func(inn
 // that moment (render.Env.LoadsFrom), a problem told in the log
 // (render.Env.Logf). env is the caller's, which keeps its own; inline as
 // render.Markdown's.
-func (wk *Wiki) markdown(src string, env *render.Env, inline bool) string {
+func (sv *server) markdown(src string, env *render.Env, inline bool) string {
 	e := *env
-	e.LoadsFrom = func(host string) bool { return wk.settings().loadsFrom(host) }
+	e.LoadsFrom = func(host string) bool { return sv.wk.settings().loadsFrom(host) }
 	e.Logf = logf
 	return render.Markdown(encodeUploadLinks(src), &e, inline)
 }
@@ -107,33 +107,33 @@ type RenderOpts struct {
 }
 
 // renderMd renders a page's markdown.
-func (wk *Wiki) renderMd(rq *Req, text string, o RenderOpts) string {
+func (sv *server) renderMd(rq *Req, text string, o RenderOpts) string {
 	meta, text := mdtext.ParseFrontmatter(text)
 	fmHTML := renderFrontmatterHTML(meta, !o.HideTags, !o.HideTldr)
 	text, stash := mdtext.MaskCode(text)
-	text, embeds := wk.processTasksEmbeds(rq, text, o.Page, o.EditSlug != "" && o.EditSlug == o.Page)
+	text, embeds := sv.processTasksEmbeds(rq, text, o.Page, o.EditSlug != "" && o.EditSlug == o.Page)
 	text, refs := maskTaskRefs(text)
 	text = mdtext.UnmaskCode(render.EscapeWikilinkPipes(text), stash)
-	env := &render.Env{EditSlug: o.EditSlug, SectionKeys: o.SectionKeys, SectionChips: wk.sectionTaskChips(rq, o.SectionTasks), Host: requestHost(rq),
-		HeadingIDs: o.HeadingIDs, Wikilink: wk.wikilinker(rq, nil, o.Page), TOC: o.TOC, Links: o.Links}
+	env := &render.Env{EditSlug: o.EditSlug, SectionKeys: o.SectionKeys, SectionChips: sv.sectionTaskChips(rq, o.SectionTasks), Host: requestHost(rq),
+		HeadingIDs: o.HeadingIDs, Wikilink: sv.wikilinker(rq, nil, o.Page), TOC: o.TOC, Links: o.Links}
 	if o.Page != "" { // on a page: who reads it is known
-		env.Mention = wk.mentionChips(rq, o.Page)
+		env.Mention = sv.wk.mentionChips(rq, o.Page)
 	}
-	result := wk.markdown(text, env, false)
-	result = wk.injectTaskRefs(rq, result, refs)
+	result := sv.markdown(text, env, false)
+	result = sv.injectTaskRefs(rq, result, refs)
 	if o.TOC != nil {
-		wk.tocTaskRefs(rq, *o.TOC, refs)
+		sv.tocTaskRefs(rq, *o.TOC, refs)
 	}
 	if len(embeds) > 0 {
 		result = injectTasksEmbeds(result, embeds)
 	}
-	return fmHTML + result + wk.renderSourcesHTML(rq, meta.Sources, result, o.HeadingIDs, o.TOC)
+	return fmHTML + result + sv.renderSourcesHTML(rq, meta.Sources, result, o.HeadingIDs, o.TOC)
 }
 
 // tocTaskRefs: a [[task:…]] in a heading as its task's title in the side
 // column's label (the article has its chip), text that only looked like
 // a reference as it was written.
-func (wk *Wiki) tocTaskRefs(rq *Req, toc []render.TOCEntry, refs []string) {
+func (sv *server) tocTaskRefs(rq *Req, toc []render.TOCEntry, refs []string) {
 	for i, e := range toc {
 		if !taskRefTokenRE.MatchString(e.Label) {
 			continue
@@ -147,7 +147,7 @@ func (wk *Wiki) tocTaskRefs(rq *Req, toc []render.TOCEntry, refs []string) {
 			if strings.HasPrefix(ref, "\ue002") {
 				return html.EscapeString(ref)
 			}
-			if t := wk.resolveTaskRefs(rq.who(), []string{ref})[ref]; t != nil {
+			if t := sv.wk.resolveTaskRefs(rq.who(), []string{ref})[ref]; t != nil {
 				return html.EscapeString(mdtext.PlainTaskTitle(t.Title))
 			}
 			return "task " + html.EscapeString(ref)
@@ -166,15 +166,15 @@ func requestHost(rq *Req) string {
 // without heading ids, which would clash with the page's own, and with a
 // <style> as text (render.Env.NoStyle). With
 // lineBreaks (comments) each line of a paragraph is a line, as it was typed.
-func (wk *Wiki) renderNotes(rq *Req, texts []string, lineBreaks bool) []string {
-	links, chips := wk.wikilinker(rq, nil, ""), wk.mentionChips(rq, "")
+func (sv *server) renderNotes(rq *Req, texts []string, lineBreaks bool) []string {
+	links, chips := sv.wikilinker(rq, nil, ""), sv.wk.mentionChips(rq, "")
 	out := make([]string, len(texts))
 	for i, text := range texts {
 		text, stash := mdtext.MaskCode(text)
 		text, refs := maskTaskRefs(text)
 		text = mdtext.UnmaskCode(render.EscapeWikilinkPipes(text), stash)
-		result := wk.markdown(text, &render.Env{Host: requestHost(rq), HeadingIDs: render.HeadingNoID, Wikilink: links, Mention: chips, LineBreaks: lineBreaks, NoStyle: true}, false)
-		out[i] = wk.injectTaskRefs(rq, result, refs)
+		result := sv.markdown(text, &render.Env{Host: requestHost(rq), HeadingIDs: render.HeadingNoID, Wikilink: links, Mention: chips, LineBreaks: lineBreaks, NoStyle: true}, false)
+		out[i] = sv.injectTaskRefs(rq, result, refs)
 	}
 	return out
 }
@@ -204,7 +204,7 @@ func maskTaskRefs(text string) (string, []string) {
 	return text, refs
 }
 
-func (wk *Wiki) injectTaskRefs(rq *Req, html string, refs []string) string {
+func (sv *server) injectTaskRefs(rq *Req, html string, refs []string) string {
 	if len(refs) == 0 {
 		return html
 	}
@@ -214,8 +214,8 @@ func (wk *Wiki) injectTaskRefs(rq *Req, html string, refs []string) string {
 			ids = append(ids, r)
 		}
 	}
-	tasks := wk.resolveTaskRefs(rq.who(), ids)
-	day := isoDay(wk.today())
+	tasks := sv.wk.resolveTaskRefs(rq.who(), ids)
+	day := isoDay(sv.wk.today())
 	// <li> before a reference alone in its item: <li class="task-ref-item">.
 	var b strings.Builder
 	for {
@@ -232,7 +232,7 @@ func (wk *Wiki) injectTaskRefs(rq *Req, html string, refs []string) string {
 		}
 		html = html[i+4:]
 	}
-	lists := rq.taskLists(wk)
+	lists := rq.taskLists(sv.wk)
 	return taskRefTokenRE.ReplaceAllStringFunc(b.String(), func(m string) string {
 		i, err := strconv.Atoi(taskRefTokenRE.FindStringSubmatch(m)[1])
 		if err != nil || i >= len(refs) {
@@ -242,20 +242,20 @@ func (wk *Wiki) injectTaskRefs(rq *Req, html string, refs []string) string {
 		if strings.HasPrefix(ref, "") {
 			return ref
 		}
-		return wk.taskRefHTML(ref, tasks[ref], day, lists)
+		return sv.taskRefHTML(ref, tasks[ref], day, lists)
 	})
 }
 
 // shortDate: "Oct 5" (this year) or "Oct 5, 2025", as the task app's cards show
 // dates, in a <time class="local-date"> the browser rewrites in the locale
 // setting (js/util.js localizeDates); "2025-10-05" with date-format = iso.
-func (wk *Wiki) shortDate(iso, day string) string {
+func (sv *server) shortDate(iso, day string) string {
 	d, err := time.Parse("2006-01-02", mdtext.RunePrefix(iso, 10))
 	if err != nil {
 		return html.EscapeString(iso)
 	}
 	text := d.Format("Jan 2")
-	if wk.settings().DateFormat == "iso" {
+	if sv.wk.settings().DateFormat == "iso" {
 		text = d.Format("2006-01-02")
 	} else if mdtext.RunePrefix(iso, 4) != mdtext.RunePrefix(day, 4) {
 		text += d.Format(", 2006")
@@ -265,14 +265,14 @@ func (wk *Wiki) shortDate(iso, day string) string {
 
 // taskRefHTML: a task as an inline chip: its checkbox (completes it, js/page.js),
 // its title linking to it in the tasks, badges for what its card shows.
-func (wk *Wiki) taskRefHTML(ref string, t *Task, day string, lists map[string]ListInfo) string {
+func (sv *server) taskRefHTML(ref string, t *Task, day string, lists map[string]ListInfo) string {
 	if t == nil {
 		return `<span class="task-ref task-ref-missing" title="No task with id ` + html.EscapeString(ref) + `">task ` + html.EscapeString(ref) + `?</span>`
 	}
 	title := html.EscapeString(mdtext.PlainTaskTitle(t.Title))
 	done, wont := !t.IsOpen(), t.WontDo
 	list := taskList(t, lists) // a link to a task opens it in its list
-	href := html.EscapeString(wk.taskLink(t, list))
+	href := html.EscapeString(sv.wk.taskLink(t, list))
 	cls := "task-ref"
 	var badges []string
 	if done {
@@ -283,7 +283,7 @@ func (wk *Wiki) taskRefHTML(ref string, t *Task, day string, lists map[string]Li
 		} else {
 			cls += " task-ref-done"
 		}
-		badges = append(badges, `<span class="task-ref-badge">`+mark+" "+wk.shortDate(t.ClosedAt, day)+`</span>`)
+		badges = append(badges, `<span class="task-ref-badge">`+mark+" "+sv.shortDate(t.ClosedAt, day)+`</span>`)
 	} else {
 		due, start := t.DueDate, t.StartDate
 		if due != "" {
@@ -293,10 +293,10 @@ func (wk *Wiki) taskRefHTML(ref string, t *Task, day string, lists map[string]Li
 			} else if due == day {
 				state = " due-today"
 			}
-			badges = append(badges, `<span class="task-ref-badge task-ref-due`+state+`" title="Due `+html.EscapeString(due)+`">⏰ `+wk.shortDate(due, day)+`</span>`)
+			badges = append(badges, `<span class="task-ref-badge task-ref-due`+state+`" title="Due `+html.EscapeString(due)+`">⏰ `+sv.shortDate(due, day)+`</span>`)
 		}
 		if start != "" && start >= day {
-			state, label := " start-later", wk.shortDate(start, day)
+			state, label := " start-later", sv.shortDate(start, day)
 			if start == day {
 				state, label = " start-today", "today"
 			}
@@ -308,7 +308,7 @@ func (wk *Wiki) taskRefHTML(ref string, t *Task, day string, lists map[string]Li
 		if t.Keep {
 			last := ""
 			if t.LastDone != "" {
-				last = " ✓ " + wk.shortDate(t.LastDone, day)
+				last = " ✓ " + sv.shortDate(t.LastDone, day)
 			}
 			badges = append(badges, `<span class="task-ref-badge" title="Keep task: stays after done">⟲`+last+`</span>`)
 		}
@@ -330,7 +330,7 @@ func (wk *Wiki) taskRefHTML(ref string, t *Task, day string, lists map[string]Li
 
 // sectionTaskChips: {heading id: its ☑ N chip}: a section that tasks link
 // to lists them in a <details> after its heading.
-func (wk *Wiki) sectionTaskChips(rq *Req, tasks []TaskLink) map[string]string {
+func (sv *server) sectionTaskChips(rq *Req, tasks []TaskLink) map[string]string {
 	var order []string
 	byAnchor := map[string][]TaskLink{}
 	for _, t := range tasks {
@@ -345,13 +345,13 @@ func (wk *Wiki) sectionTaskChips(rq *Req, tasks []TaskLink) map[string]string {
 	if len(order) == 0 {
 		return chips
 	}
-	lists := rq.taskLists(wk)
+	lists := rq.taskLists(sv.wk)
 	for _, anchor := range order {
 		ts := byAnchor[anchor]
 		var items strings.Builder
 		for _, t := range ts {
 			here := ""
-			if wk.opensTaskHere(rq, t) {
+			if sv.opensTaskHere(rq, t) {
 				here = ` data-task="` + html.EscapeString(t.ID) + `"`
 			}
 			fmt.Fprintf(&items, `<li><a href="%s"%s>%s</a>%s</li>`,
@@ -411,7 +411,7 @@ func renderFrontmatterHTML(meta mdtext.Frontmatter, showTags, showTldr bool) str
 // each inline markdown, under a ## heading with id "sources" (unless the
 // article has one of that id), carried as ids says (data-pid in a preview),
 // and in toc after the article's headings.
-func (wk *Wiki) renderSourcesHTML(rq *Req, sources []string, article string, ids render.HeadingIDs, toc *[]render.TOCEntry) string {
+func (sv *server) renderSourcesHTML(rq *Req, sources []string, article string, ids render.HeadingIDs, toc *[]render.TOCEntry) string {
 	if len(sources) == 0 {
 		return ""
 	}
@@ -421,10 +421,10 @@ func (wk *Wiki) renderSourcesHTML(rq *Req, sources []string, article string, ids
 	for n := 1; attr != "" && strings.Contains(article, attr+`="`+hid+`"`); n++ {
 		hid = "sources-" + strconv.Itoa(n)
 	}
-	env := &render.Env{Host: requestHost(rq), Wikilink: wk.wikilinker(rq, nil, "")}
+	env := &render.Env{Host: requestHost(rq), Wikilink: sv.wikilinker(rq, nil, "")}
 	var items strings.Builder
 	for _, s := range sources {
-		items.WriteString("<li>" + wk.markdown(s, env, true) + "</li>")
+		items.WriteString("<li>" + sv.markdown(s, env, true) + "</li>")
 	}
 	h2 := "<h2>"
 	if attr != "" {

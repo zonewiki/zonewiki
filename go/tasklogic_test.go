@@ -44,12 +44,12 @@ func TestShortDate(t *testing.T) {
 		{"2025-10-05T09:30", "2026-10-18", `<time class="local-date" datetime="2025-10-05">Oct 5, 2025</time>`},
 		{"<b>", "2026-10-18", "&lt;b&gt;"},
 	} {
-		if got := wk.shortDate(c[0], c[1]); got != c[2] {
+		if got := web(wk).shortDate(c[0], c[1]); got != c[2] {
 			t.Errorf("shortDate(%q) = %q, want %q", c[0], got, c[2])
 		}
 	}
 	wk.settings().DateFormat = "iso"
-	if got := wk.shortDate("2026-10-05T09:30", "2026-10-18"); got != `<time class="local-date" datetime="2026-10-05">2026-10-05</time>` {
+	if got := web(wk).shortDate("2026-10-05T09:30", "2026-10-18"); got != `<time class="local-date" datetime="2026-10-05">2026-10-05</time>` {
 		t.Errorf("iso: %q", got)
 	}
 }

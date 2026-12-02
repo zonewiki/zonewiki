@@ -36,13 +36,13 @@ import (
 // (nas.local, the machine's) then goes in hosts; the refusal says so.
 var allowedHosts = map[string]bool{"localhost": true, "127.0.0.1": true, "[::1]": true}
 
-func (wk *Wiki) hostAllowed(host string) bool {
-	hosts := wk.settings().Hosts
+func (sv *server) hostAllowed(host string) bool {
+	hosts := sv.wk.settings().Hosts
 	name := hostName(host)
 	if allowedHosts[name] || hosts[name] {
 		return true
 	}
-	if wk.cfg.AllowRemote && len(hosts) == 0 {
+	if sv.wk.cfg.AllowRemote && len(hosts) == 0 {
 		_, err := netip.ParseAddr(strings.TrimSuffix(strings.TrimPrefix(name, "["), "]"))
 		return err == nil || strings.HasSuffix(name, ".internal")
 	}
@@ -52,14 +52,14 @@ func (wk *Wiki) hostAllowed(host string) bool {
 // hostRefused: what a request whose Host isn't let in is answered (400),
 // and the log is told, once a name (the first hostsLogMax): the name to
 // put in the hosts setting if it is one of the wiki's.
-func (wk *Wiki) hostRefused(w http.ResponseWriter, host string) {
+func (sv *server) hostRefused(w http.ResponseWriter, host string) {
 	name := hostName(host)
-	wk.refusedHosts.Lock()
-	if !wk.refusedHosts.seen[name] && len(wk.refusedHosts.seen) < hostsLogMax {
-		wk.refusedHosts.seen[name] = true
+	sv.wk.refusedHosts.Lock()
+	if !sv.wk.refusedHosts.seen[name] && len(sv.wk.refusedHosts.seen) < hostsLogMax {
+		sv.wk.refusedHosts.seen[name] = true
 		logf("refused a request for host %q: if Zonewiki is reached by that name, add it to hosts in .zone/config (zonewiki config set hosts %s, with the names it has, comma-separated)", name, name)
 	}
-	wk.refusedHosts.Unlock()
+	sv.wk.refusedHosts.Unlock()
 	http.Error(w, "Bad Request: Zonewiki isn't reached by the name "+strconv.Quote(name)+
 		". If it is this wiki's, an admin adds it to hosts in the wiki's settings file (zonewiki config set hosts …).", http.StatusBadRequest)
 }
@@ -170,7 +170,7 @@ func (s *Settings) loadsFrom(host string) bool {
 	return false
 }
 
-func (wk *Wiki) contentPolicy(h http.Header) {
+func (sv *server) contentPolicy(h http.Header) {
 	ancestors := "'none'"
 	if h.Get("X-Frame-Options") == "SAMEORIGIN" { // frameableBySelf
 		ancestors = "'self'"
@@ -179,7 +179,7 @@ func (wk *Wiki) contentPolicy(h http.Header) {
 	}
 	csp := h.Get("Content-Security-Policy")
 	if csp == "" {
-		h.Set("Content-Security-Policy", pageCSP(wk.settings())+"; frame-ancestors "+ancestors)
+		h.Set("Content-Security-Policy", pageCSP(sv.wk.settings())+"; frame-ancestors "+ancestors)
 	} else if !strings.Contains(csp, "frame-ancestors") {
 		h.Set("Content-Security-Policy", csp+"; frame-ancestors "+ancestors)
 	}
@@ -253,32 +253,32 @@ type session struct {
 // passwordStamp: what a session of user ("": the wiki's password) holds of
 // the password: a MAC of its hash, which has a salt of its own, so even
 // the same password set again makes a new one.
-func (wk *Wiki) passwordStamp(user string) string {
-	s := wk.settings()
+func (sv *server) passwordStamp(user string) string {
+	s := sv.wk.settings()
 	hash := s.PasswordHash
 	if u := s.Users[user]; u != nil {
 		hash = u.PasswordHash
 	}
-	return wk.stampOf(hash)
+	return sv.stampOf(hash)
 }
 
-func (wk *Wiki) stampOf(hash string) string { return wk.sign("password:" + hash)[:16] }
+func (sv *server) stampOf(hash string) string { return sv.sign("password:" + hash)[:16] }
 
-func (wk *Wiki) sign(payload string) string {
-	m := hmac.New(sha256.New, wk.sessionKey)
+func (sv *server) sign(payload string) string {
+	m := hmac.New(sha256.New, sv.wk.sessionKey)
 	m.Write([]byte(payload))
 	return base64.RawURLEncoding.EncodeToString(m.Sum(nil))
 }
 
 // readSession: the session of the request's cookie, if Zonewiki signed it. A
 // session without an id is none: it couldn't be signed out.
-func (wk *Wiki) readSession(r *http.Request) (s session, ok bool) {
+func (sv *server) readSession(r *http.Request) (s session, ok bool) {
 	c, err := r.Cookie(sessionCookie)
 	if err != nil {
 		return s, false
 	}
 	payload, sig, found := strings.Cut(c.Value, ".")
-	if !found || !hmac.Equal([]byte(sig), []byte(wk.sign(payload))) {
+	if !found || !hmac.Equal([]byte(sig), []byte(sv.sign(payload))) {
 		return s, false
 	}
 	raw, err := base64.RawURLEncoding.DecodeString(payload)
@@ -295,17 +295,17 @@ func (wk *Wiki) readSession(r *http.Request) (s session, ok bool) {
 // switching between a password and users signs everyone out; a changed
 // password signs out the sessions of the old one; and a session signed
 // out is over, whoever holds a copy of its cookie.
-func (wk *Wiki) signedIn(r *http.Request) (user string, ok, renew bool) {
-	s, ok := wk.readSession(r)
+func (sv *server) signedIn(r *http.Request) (user string, ok, renew bool) {
+	s, ok := sv.readSession(r)
 	if !ok {
 		return "", false, false
 	}
-	users := wk.settings().Users
+	users := sv.wk.settings().Users
 	if users != nil && (users[s.User] == nil || users[s.User].Disabled) || users == nil && s.User != "" ||
-		!hmac.Equal([]byte(s.Pw), []byte(wk.passwordStamp(s.User))) || wk.isSignedOut(s.ID) {
+		!hmac.Equal([]byte(s.Pw), []byte(sv.passwordStamp(s.User))) || sv.isSignedOut(s.ID) {
 		return "", false, false
 	}
-	age := wk.now().Sub(time.Unix(s.Issued, 0))
+	age := sv.wk.now().Sub(time.Unix(s.Issued, 0))
 	return s.User, age < sessionLifetime, age > 24*time.Hour
 }
 
@@ -313,36 +313,36 @@ func (wk *Wiki) signedIn(r *http.Request) (user string, ok, renew bool) {
 // behind an HTTPS proxy the browser never sends it in the clear; over plain
 // http (localhost, the LAN) it still works. A client faking the header only
 // gets a cookie its own http requests leave out.
-func (wk *Wiki) setSession(w http.ResponseWriter, r *http.Request, user string) {
-	wk.setSessionHash(w, r, user, "")
+func (sv *server) setSession(w http.ResponseWriter, r *http.Request, user string) {
+	sv.setSessionHash(w, r, user, "")
 }
 
 // setSessionHash: setSession with the password's hash given (a password
 // set by a welcome link, whose settings take effect only once the request
 // has ended); "": the user's hash as the settings have it.
-func (wk *Wiki) setSessionHash(w http.ResponseWriter, r *http.Request, user, hash string) {
-	stamp := wk.passwordStamp(user)
+func (sv *server) setSessionHash(w http.ResponseWriter, r *http.Request, user, hash string) {
+	stamp := sv.passwordStamp(user)
 	if hash != "" {
-		stamp = wk.stampOf(hash)
+		stamp = sv.stampOf(hash)
 	}
-	wk.writeSession(w, r, session{User: user, Pw: stamp, ID: newToken()[:16]})
-	wk.countUsage(func(d *usageDay) { d.Logins++ })
+	sv.writeSession(w, r, session{User: user, Pw: stamp, ID: newToken()[:16]})
+	sv.wk.countUsage(func(d *usageDay) { d.Logins++ })
 }
 
 // renewSession: the request's session with a new date, still the same one.
-func (wk *Wiki) renewSession(w http.ResponseWriter, r *http.Request) {
-	if s, ok := wk.readSession(r); ok {
-		wk.writeSession(w, r, s)
+func (sv *server) renewSession(w http.ResponseWriter, r *http.Request) {
+	if s, ok := sv.readSession(r); ok {
+		sv.writeSession(w, r, s)
 	}
 }
 
-func (wk *Wiki) writeSession(w http.ResponseWriter, r *http.Request, s session) {
-	s.Auth, s.Issued = true, wk.now().Unix()
+func (sv *server) writeSession(w http.ResponseWriter, r *http.Request, s session) {
+	s.Auth, s.Issued = true, sv.wk.now().Unix()
 	raw, _ := json.Marshal(s)
 	payload := base64.RawURLEncoding.EncodeToString(raw)
 	http.SetCookie(w, &http.Cookie{
-		Name: sessionCookie, Value: payload + "." + wk.sign(payload), Path: "/",
-		Expires: wk.now().Add(sessionLifetime), HttpOnly: true, Secure: isHTTPS(r),
+		Name: sessionCookie, Value: payload + "." + sv.sign(payload), Path: "/",
+		Expires: sv.wk.now().Add(sessionLifetime), HttpOnly: true, Secure: isHTTPS(r),
 		SameSite: http.SameSiteLaxMode,
 	})
 }
@@ -412,7 +412,7 @@ func clearSession(w http.ResponseWriter, r *http.Request) {
 // trusted-proxies says: it has no address for the setting to name, and only
 // what is on this machine and may reach the socket connects. Without the
 // header it counts as localhost.
-func (wk *Wiki) clientKey(r *http.Request) string { return network(wk.clientAddr(r)) }
+func (sv *server) clientKey(r *http.Request) string { return network(sv.clientAddr(r)) }
 
 // network: an address as the throttle counts it: an IPv6 address by its
 // /64, the network a client is given and may take any address of (each a
@@ -427,7 +427,7 @@ func network(key string) string {
 }
 
 // clientAddr: the client's address (clientKey).
-func (wk *Wiki) clientAddr(r *http.Request) string {
+func (sv *server) clientAddr(r *http.Request) string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		host = r.RemoteAddr
@@ -440,8 +440,8 @@ func (wk *Wiki) clientAddr(r *http.Request) string {
 	if err != nil || header == "" {
 		return host
 	}
-	if !onSocket && !wk.trustedProxy(peer) {
-		wk.untrustedForwarder(peer)
+	if !onSocket && !sv.trustedProxy(peer) {
+		sv.untrustedForwarder(peer)
 		return host
 	}
 	key := host
@@ -459,7 +459,7 @@ func (wk *Wiki) clientAddr(r *http.Request) string {
 			break
 		}
 		key = addr.String()
-		if !wk.trustedProxy(addr) {
+		if !sv.trustedProxy(addr) {
 			break
 		}
 	}
@@ -481,9 +481,9 @@ func forwardedAddr(entry string) (netip.Addr, bool) {
 }
 
 // trustedProxy: addr is a proxy whose X-Forwarded-For counts.
-func (wk *Wiki) trustedProxy(addr netip.Addr) bool {
+func (sv *server) trustedProxy(addr netip.Addr) bool {
 	addr = addr.Unmap()
-	for _, p := range wk.settings().TrustedProxies {
+	for _, p := range sv.wk.settings().TrustedProxies {
 		if p.Contains(addr) {
 			return true
 		}
@@ -494,16 +494,16 @@ func (wk *Wiki) trustedProxy(addr netip.Addr) bool {
 // untrustedForwarder: a peer not in trusted-proxies sent X-Forwarded-For;
 // one on a private network is likely a reverse proxy left out, so the log
 // says, once, how to trust it (its clients count as one meanwhile).
-func (wk *Wiki) untrustedForwarder(peer netip.Addr) {
+func (sv *server) untrustedForwarder(peer netip.Addr) {
 	if !peer.IsPrivate() && !peer.IsLoopback() {
 		return
 	}
-	wk.forwarders.Lock()
-	defer wk.forwarders.Unlock()
-	if wk.forwarders.seen[peer] || len(wk.forwarders.seen) > 100 {
+	sv.wk.forwarders.Lock()
+	defer sv.wk.forwarders.Unlock()
+	if sv.wk.forwarders.seen[peer] || len(sv.wk.forwarders.seen) > 100 {
 		return
 	}
-	wk.forwarders.seen[peer] = true
+	sv.wk.forwarders.seen[peer] = true
 	logf("requests from %s carry X-Forwarded-For, which Zonewiki ignores from it: if %s is your reverse proxy, "+
 		"add it to trusted-proxies in %s (zonewiki config set trusted-proxies %s), so its clients are told apart "+
 		"when wrong passwords are throttled", peer, peer, configName(), peer)

@@ -36,7 +36,7 @@ func TestOAuthLogNamesNoSecret(t *testing.T) {
 	wk, _ := configWiki(t, "oauth-log = yes\n")
 	lines := logged(t)
 	var bodies []string
-	h := wk.oauthLog(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	h := web(wk).oauthLog(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body) // the route gets the whole body
 		bodies = append(bodies, string(b))
 		switch r.URL.Path {
@@ -150,7 +150,7 @@ func TestOAuthLogNamesNoSecret(t *testing.T) {
 func TestOAuthLogIsOffAndNarrow(t *testing.T) {
 	wk, _ := configWiki(t, "")
 	lines := logged(t)
-	h := wk.oauthLog(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	h := web(wk).oauthLog(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
 	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("POST", "/oauth/token", strings.NewReader("code=x")))
 	if len(*lines) != 0 {
 		t.Errorf("off, but %v", *lines)

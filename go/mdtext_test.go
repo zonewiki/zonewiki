@@ -19,7 +19,7 @@ var sharing = &Req{sharing: true}
 // swapped for placeholders, wikilinks' pipes escaped, code back.
 func prepare(wk *Wiki, text string) (string, []tasksEmbed, []string) {
 	text, stash := mdtext.MaskCode(text)
-	text, embeds := wk.processTasksEmbeds(nil, text, "", false)
+	text, embeds := web(wk).processTasksEmbeds(nil, text, "", false)
 	text, refs := maskTaskRefs(text)
 	return mdtext.UnmaskCode(render.EscapeWikilinkPipes(text), stash), embeds, refs
 }
@@ -66,6 +66,10 @@ func testWiki(t testing.TB, pages map[string]string) *Wiki {
 	return wk
 }
 
+// web gives the test the web layer of its wiki: what serves wk's routes,
+// whose methods are the handlers and the views (server.go).
+func web(wk *Wiki) *server { return &server{wk: wk} }
+
 func TestWikilinks(t *testing.T) {
 	wk := testWiki(t, nil)
 	slugs := map[string]bool{"index": true, "notes/my-page": true, "secret": true, "Odd Name": true}
@@ -87,13 +91,13 @@ func TestWikilinks(t *testing.T) {
 		"[[a\nb]]": "[[a\nb]]",
 	}
 	for in, want := range cases {
-		got := wk.markdown(render.EscapeWikilinkPipes(in), &render.Env{Wikilink: wk.wikilinker(sharing, slugs, "")}, true)
+		got := web(wk).markdown(render.EscapeWikilinkPipes(in), &render.Env{Wikilink: web(wk).wikilinker(sharing, slugs, "")}, true)
 		if got != want {
 			t.Errorf("%s:\n got %s\nwant %s", in, got, want)
 		}
 	}
 	// Without render.Env.Wikilink, a wikilink is its text.
-	if got := wk.markdown("[[index]]", &render.Env{}, true); got != "[[index]]" {
+	if got := web(wk).markdown("[[index]]", &render.Env{}, true); got != "[[index]]" {
 		t.Errorf("no Wikilink: %s", got)
 	}
 }
@@ -102,7 +106,7 @@ func TestWikilinks(t *testing.T) {
 func TestWikilinkInTable(t *testing.T) {
 	wk := testWiki(t, nil)
 	src := "| a | b |\n|---|---|\n| [[index|Home]] | [[x#S|y]] `p\\|q` |\n"
-	got := wk.markdown(render.EscapeWikilinkPipes(src), &render.Env{Wikilink: wk.wikilinker(nil, map[string]bool{"index": true}, "")}, false)
+	got := web(wk).markdown(render.EscapeWikilinkPipes(src), &render.Env{Wikilink: web(wk).wikilinker(nil, map[string]bool{"index": true}, "")}, false)
 	for _, want := range []string{
 		`<td><a href="/page/index" class="wikilink">Home</a></td>`,
 		`<td><a href="/page/x#s" class="wikilink wikilink-missing">y</a> <code>p|q</code></td>`,
@@ -120,7 +124,7 @@ func TestWikilinkInTable(t *testing.T) {
 // block, code, across a line break.
 func TestWikilinkPipesOnlyInTables(t *testing.T) {
 	wk := testWiki(t, nil)
-	env := &render.Env{Wikilink: wk.wikilinker(nil, map[string]bool{"page": true}, "")}
+	env := &render.Env{Wikilink: web(wk).wikilinker(nil, map[string]bool{"page": true}, "")}
 	for src, want := range map[string]string{
 		"<span title=\"[[a|b]]\">t</span>\n": `<span title="[[a|b]]">t</span>`,
 		// An HTML block's text: links, as before; its attributes: as written.
@@ -128,7 +132,7 @@ func TestWikilinkPipesOnlyInTables(t *testing.T) {
 		"    [[a|b]]\n":                      "<pre><code>[[a|b]]",
 		"[[page|\nLabel]]\n\n| x |\n|---|\n": "[[page|\nLabel]]",
 	} {
-		got := wk.markdown(render.EscapeWikilinkPipes(src), env, false)
+		got := web(wk).markdown(render.EscapeWikilinkPipes(src), env, false)
 		if !strings.Contains(got, want) || strings.Contains(got, `\|`) {
 			t.Errorf("%q:\n%s\nwant %s", src, got, want)
 		}
@@ -138,7 +142,7 @@ func TestWikilinkPipesOnlyInTables(t *testing.T) {
 // A heading's id has a wikilink's label, as [[Page#Section]] makes it.
 func TestWikilinkInHeading(t *testing.T) {
 	wk := testWiki(t, nil)
-	got := wk.markdown("## See [[index|the **home**]]\n", &render.Env{Wikilink: wk.wikilinker(nil, map[string]bool{"index": true}, "")}, false)
+	got := web(wk).markdown("## See [[index|the **home**]]\n", &render.Env{Wikilink: web(wk).wikilinker(nil, map[string]bool{"index": true}, "")}, false)
 	if want := mdtext.SectionAnchor("See [[index|the **home**]]"); !strings.Contains(got, `id="`+want+`"`) || want != "see-the-home" {
 		t.Errorf("%s (want id %s)", got, want)
 	}

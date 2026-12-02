@@ -6,7 +6,7 @@ import (
 	"zonewiki/internal/render"
 )
 
-// The renderer as the wiki hands it what it needs (Wiki.markdown, renderMd
+// The renderer as the wiki hands it what it needs (server.markdown, renderMd
 // in render.go): the external-content setting's image policy, a page's
 // boxes. The renderer's own tests are go/internal/render's.
 
@@ -32,7 +32,7 @@ func expectNot(t *testing.T, html string, unwanted ...string) {
 // it, unless the external-content setting names its host.
 func TestExternalImages(t *testing.T) {
 	wk, _ := configWiki(t, "external-content = img.example.org, *.wikimedia.org\n")
-	html := wk.markdown("![cat|100](https://elsewhere.example/cat.png) ![](HTTP://user@Elsewhere.example:8080/x.png)\n\n"+
+	html := web(wk).markdown("![cat|100](https://elsewhere.example/cat.png) ![](HTTP://user@Elsewhere.example:8080/x.png)\n\n"+
 		"![ok](https://img.example.org/a.png) ![ok](//upload.wikimedia.org/b.png) ![own](https://wiki.test/c.png) ![rel](d.png)\n",
 		&render.Env{Host: "wiki.test"}, false)
 	expectIn(t, html, `<a href="https://elsewhere.example/cat.png" title="An image on another site: not loaded (the external-content setting)" class="external-image" target="_blank" rel="noopener noreferrer">cat</a>`,
@@ -53,15 +53,15 @@ func TestExternalImages(t *testing.T) {
 }
 
 // The image policy is the settings' as they are at each render: a reload
-// between two renders is seen by the second (Wiki.markdown asks the wiki,
+// between two renders is seen by the second (server.markdown asks the wiki,
 // not the settings it had).
 func TestExternalImagesFollowAReload(t *testing.T) {
 	wk, path := configWiki(t, "external-content = img.example.org\n")
 	src := "![a](https://img.example.org/a.png) ![b](https://other.example/b.png)\n"
-	expectIn(t, wk.markdown(src, &render.Env{}, false), `<img src="https://img.example.org/a.png"`, `<a href="https://other.example/b.png" title=`)
+	expectIn(t, web(wk).markdown(src, &render.Env{}, false), `<img src="https://img.example.org/a.png"`, `<a href="https://other.example/b.png" title=`)
 	rewrite(t, path, "external-content = other.example\n")
 	wk.reloadSettings()
-	expectIn(t, wk.markdown(src, &render.Env{}, false), `<img src="https://other.example/b.png"`, `<a href="https://img.example.org/a.png" title=`)
+	expectIn(t, web(wk).markdown(src, &render.Env{}, false), `<img src="https://other.example/b.png"`, `<a href="https://img.example.org/a.png" title=`)
 }
 
 // The boxes the server ticks are the boxes the page shows: the Nth tick
@@ -85,7 +85,7 @@ func TestCheckboxesAreThoseRendered(t *testing.T) {
 		if name == "frontmatter" {
 			content = "---\ntags: [a]\ntldr: - [ ] hidden\n---\n" + content
 		}
-		html := wk.renderMd(&Req{}, content, RenderOpts{})
+		html := web(wk).renderMd(&Req{}, content, RenderOpts{})
 		keys := render.TaskLineKeys(content, logf)
 		if n := strings.Count(html, `class="task-list-item-checkbox"`); n != 4 || len(keys) != 4 {
 			t.Fatalf("%s: %d boxes rendered, %d found, want 4", name, n, len(keys))

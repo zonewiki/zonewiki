@@ -64,7 +64,7 @@ func benchWiki(b *testing.B, pages, open, closed int) (*Wiki, http.Handler) {
 			b.Fatal(err)
 		}
 	}
-	return wk, wk.newHandler()
+	return wk, web(wk).newHandler()
 }
 
 func benchGet(b *testing.B, h http.Handler, path string) {

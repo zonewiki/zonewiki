@@ -36,11 +36,11 @@ func TestTaskRouteRefusesItsRequest(t *testing.T) {
 		err error
 		msg string
 	}{
-		{wk.apiToggleCheck(w, asked("POST", "/api/tasks/"+task.ID+"/toggle-check", `{"idx": -1}`)), "idx must not be negative"},
-		{wk.apiClosed(w, asked("GET", "/api/tasks/closed?limit=0", "")), "limit must be a number from 1"},
-		{wk.apiClosed(w, asked("GET", "/api/tasks/closed?limit=x", "")), "limit must be a number from 1"},
-		{wk.apiClosed(w, asked("GET", "/api/tasks/closed?year=26&limit=5", "")), "year must be YYYY"},
-		{wk.apiBatchTag(w, asked("POST", "/api/tasks/batch-tag", `{"ids": ["`+task.ID+`"], "add": "x"}`)), "add/remove must be lists of strings"},
+		{web(wk).apiToggleCheck(w, asked("POST", "/api/tasks/"+task.ID+"/toggle-check", `{"idx": -1}`)), "idx must not be negative"},
+		{web(wk).apiClosed(w, asked("GET", "/api/tasks/closed?limit=0", "")), "limit must be a number from 1"},
+		{web(wk).apiClosed(w, asked("GET", "/api/tasks/closed?limit=x", "")), "limit must be a number from 1"},
+		{web(wk).apiClosed(w, asked("GET", "/api/tasks/closed?year=26&limit=5", "")), "year must be YYYY"},
+		{web(wk).apiBatchTag(w, asked("POST", "/api/tasks/batch-tag", `{"ids": ["`+task.ID+`"], "add": "x"}`)), "add/remove must be lists of strings"},
 	} {
 		if rf, ok := refusalOf(c.err); !ok || rf.kind != refusedInvalid || rf.text() != c.msg {
 			t.Errorf("%v, want refused as invalid: %q", c.err, c.msg)
@@ -84,14 +84,14 @@ func TestAnImportsPlanWritesNothing(t *testing.T) {
 
 	wk.taskFiles.Lock()
 	defer wk.taskFiles.Unlock()
-	if _, err := wk.importTargetOf(alice, "garden"); err == nil || err.Error() != "No list #garden" {
+	if _, err := web(wk).importTargetOf(alice, "garden"); err == nil || err.Error() != "No list #garden" {
 		t.Errorf("into a list that isn't there: %v", err)
 	}
-	to, err := wk.importTargetOf(alice, "shop")
+	to, err := web(wk).importTargetOf(alice, "shop")
 	if err != nil || to.list == nil || to.list.Name != "shop" || to.inbox {
 		t.Fatalf("into shop: %+v, %v", to, err)
 	}
-	plan, err := wk.planImport(alice, snaps, add, to)
+	plan, err := web(wk).planImport(alice, snaps, add, to)
 	if err != nil {
 		t.Fatal(err)
 	}

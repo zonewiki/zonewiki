@@ -106,22 +106,23 @@ func main() {
 		}
 	}
 	flag.Parse()
-	s := wk.openFolder(*initWiki)
-	*addr = wk.listenAddress(*addr)
-	format := wk.startFromSettings(s)
+	sv := &server{wk: wk} // the routes it serves the wiki on
+	s := sv.openFolder(*initWiki)
+	*addr = sv.listenAddress(*addr)
+	format := sv.startFromSettings(s)
 	if publicDir = *public; publicDir == "" {
 		publicDir = findPublic()
 	}
-	wk.logStartWarnings(s)
-	wk.makeReady(format)
+	sv.logStartWarnings(s)
+	sv.makeReady(format)
 	// The semantic index's worker reads tasks: after the task files are set up.
-	wk.startSemantic(*semanticTest)
-	ln := wk.listenOn(*addr)
+	sv.startSemantic(*semanticTest)
+	ln := sv.listenOn(*addr)
 	wk.startUsage() // what the start itself committed is no one's use
 	wk.startDigests()
-	srv := wk.newServer()
-	wk.printStarted(ln, s.BaseURL)
-	wk.idleExit(srv, *addr)
+	srv := sv.newServer()
+	sv.printStarted(ln, s.BaseURL)
+	sv.idleExit(srv, *addr)
 	serve(srv, ln)
 }
 
@@ -142,7 +143,7 @@ var commands = map[string]func(wk *Wiki, args []string) int{
 		return wk.evalMain(args, os.Stdout, os.Stderr)
 	},
 	"manual": func(wk *Wiki, args []string) int {
-		return wk.manualMain(args, os.Stdout, os.Stderr)
+		return (&server{wk: wk}).manualMain(args, os.Stdout, os.Stderr)
 	},
 	"licenses": func(wk *Wiki, args []string) int {
 		return licensesMain(args, os.Stdout, os.Stderr)

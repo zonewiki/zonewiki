@@ -33,7 +33,7 @@ func TestLinkAddresses(t *testing.T) {
 			r.Header.Set("X-Forwarded-Proto", c.proto)
 		}
 		w := httptest.NewRecorder()
-		wk.inviteRoute(w, withUser(r, "alice"))
+		web(wk).inviteRoute(w, withUser(r, "alice"))
 		m := shown.FindStringSubmatch(w.Body.String())
 		if w.Code != 200 || m == nil || !regexp.MustCompile(`^`+regexp.QuoteMeta(c.want)+`[0-9a-f]{64}$`).MatchString(m[1]) {
 			t.Errorf("base %q, proto %q: %d %q, want %s<token>", c.base, c.proto, w.Code, m, c.want)

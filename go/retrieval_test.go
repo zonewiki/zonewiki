@@ -596,7 +596,7 @@ func TestVectorsThatSayATasksTitleRankNoDocWithoutOne(t *testing.T) {
 	x.sync(wk)
 	wk.semantic = x
 	found := func(who string) (pages, sections []string) {
-		for _, r := range wk.doSearch(&Req{user: asUser(who)}, "car repair", false, 10, false) {
+		for _, r := range web(wk).doSearch(&Req{user: asUser(who)}, "car repair", false, 10, false) {
 			pages = append(pages, r["slug"].(string))
 		}
 		for _, d := range wk.retrieve(&Req{user: asUser(who)}, "car repair", 8, "", false) {
@@ -1877,14 +1877,14 @@ func TestAVisitorsSearchReadsNothingOfATask(t *testing.T) {
 		var b strings.Builder
 		for _, q := range queries {
 			fmt.Fprintf(&b, "%q: %v\n  %v\n  unlinked %v\n  notes %v\n  pages %s\n  sections %s\n", q, sections(user, q),
-				wk.doSearch(&Req{user: user}, q, false, 50, false), wk.doSearch(&Req{user: user}, q, true, 50, false), wk.doSearch(&Req{user: user}, q, false, notesFilterLimit, true),
+				web(wk).doSearch(&Req{user: user}, q, false, 50, false), web(wk).doSearch(&Req{user: user}, q, true, 50, false), web(wk).doSearch(&Req{user: user}, q, false, notesFilterLimit, true),
 				scored(wk, wk.searchIndex(&Req{user: user}), q), scored(wk, wk.chunkIndex(&Req{user: user}), q))
 		}
 		return b.String()
 	}
 	slugs := func(user asker, q string) []string {
 		var out []string
-		for _, r := range wk.doSearch(&Req{user: user}, q, false, 10, false) {
+		for _, r := range web(wk).doSearch(&Req{user: user}, q, false, 10, false) {
 			if r["type"] != "task" {
 				out = append(out, r["slug"].(string))
 			}
@@ -1930,10 +1930,10 @@ func TestAVisitorsSearchReadsNothingOfATask(t *testing.T) {
 	if got := slugs(guest, "beta gamma"); !slices.Equal(got, []string{"a", "b"}) {
 		t.Fatalf("beta gamma without tasks: %v", got)
 	}
-	if got := wk.doSearch(&Req{user: guest}, "omega", true, 50, false); len(got) != 2 {
+	if got := web(wk).doSearch(&Req{user: guest}, "omega", true, 50, false); len(got) != 2 {
 		t.Fatalf("omega, where no page links to: %v, want d and the note", got)
 	}
-	if got := wk.doSearch(&Req{user: guest}, "omega", false, notesFilterLimit, true); len(got) != 1 {
+	if got := web(wk).doSearch(&Req{user: guest}, "omega", false, notesFilterLimit, true); len(got) != 1 {
 		t.Fatalf("omega among the notes: %v", got)
 	}
 	alone := answers(guest)
@@ -2281,7 +2281,7 @@ func TestAPageSavedDuringASearchGivesAVisitorNoTask(t *testing.T) {
 	}
 	// Through both doors, with the page as it is at the end.
 	for _, q := range []string{"plan", "more", "elk", "plain"} {
-		if got := wk.doSearch(guest(), q, false, 10, false); len(got) != 0 {
+		if got := web(wk).doSearch(guest(), q, false, 10, false); len(got) != 0 {
 			t.Errorf("a visitor's search for %q: %v", q, got)
 		}
 		if got := wk.retrieve(guest(), q, 10, "", false); len(got) != 0 {
@@ -2311,7 +2311,7 @@ func TestAPagesSectionsFollowItsTasks(t *testing.T) {
 		return out
 	}
 	opens := func(q string) string { // what the page's result opens, in the browser
-		for _, r := range wk.doSearch(alice(), q, false, 10, false) {
+		for _, r := range web(wk).doSearch(alice(), q, false, 10, false) {
 			if r["slug"] == "plan" {
 				return r["href"].(string)
 			}

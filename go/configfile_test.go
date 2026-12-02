@@ -253,7 +253,7 @@ func TestReloadBetweenRequests(t *testing.T) {
 	wk.endRequest()
 
 	running := -1
-	h := wk.checks(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	h := web(wk).checks(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		wk.flightMu.Lock()
 		running = wk.inFlight
 		wk.flightMu.Unlock()
@@ -1131,7 +1131,7 @@ func TestConfigCommands(t *testing.T) {
 func TestHealthSettingsError(t *testing.T) {
 	wk, path := configWiki(t, "locale = de\n")
 	wk.cfg.AllowRemote = true // the test server's Host
-	srv := httptest.NewServer(wk.newHandler())
+	srv := httptest.NewServer(web(wk).newHandler())
 	defer srv.Close()
 	if code := health(healthClient(nil), srv.URL+"/api/health"); code != 0 {
 		t.Fatal("healthy")

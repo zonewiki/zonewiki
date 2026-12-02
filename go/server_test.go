@@ -121,7 +121,7 @@ func TestListenOnSocket(t *testing.T) {
 	if got := listenName(ln); got != addr {
 		t.Errorf("listenName: %q", got)
 	}
-	go http.Serve(ln, wk.newHandler())
+	go http.Serve(ln, web(wk).newHandler())
 	if code := health(healthClient([]string{addr}), healthURL([]string{addr})); code != 0 {
 		t.Errorf("health over the socket: %d", code)
 	}
@@ -159,7 +159,7 @@ func TestClientKeyOnSocket(t *testing.T) {
 		if c.forwarded != "" {
 			r.Header.Set("X-Forwarded-For", c.forwarded)
 		}
-		if got := wk.clientKey(r); got != c.want {
+		if got := web(wk).clientKey(r); got != c.want {
 			t.Errorf("%v: %q", c, got)
 		}
 	}
@@ -167,12 +167,12 @@ func TestClientKeyOnSocket(t *testing.T) {
 	r := httptest.NewRequest("GET", "/", nil)
 	r.RemoteAddr = "@"
 	r.Header.Set("X-Forwarded-For", "203.0.113.9")
-	if got := wk.clientKey(r); got != "203.0.113.9" {
+	if got := web(wk).clientKey(r); got != "203.0.113.9" {
 		t.Errorf("trusted-proxies without localhost: %q", got)
 	}
 	// The setting still says which entries before the last are proxies too.
 	r.Header.Set("X-Forwarded-For", "6.6.6.6, 203.0.113.9, 172.17.0.1")
-	if got := wk.clientKey(r); got != "203.0.113.9" {
+	if got := web(wk).clientKey(r); got != "203.0.113.9" {
 		t.Errorf("a proxy in front of the proxy: %q", got)
 	}
 }
@@ -239,7 +239,7 @@ func TestListenOnAHandedSocket(t *testing.T) {
 	if got := listenName(ln); got != socketPrefix+path {
 		t.Errorf("listenName: %q", got)
 	}
-	go http.Serve(ln, wk.newHandler())
+	go http.Serve(ln, web(wk).newHandler())
 	addr := socketPrefix + path
 	if code := health(healthClient([]string{addr}), healthURL([]string{addr})); code != 0 {
 		t.Errorf("health over the handed socket: %d", code)
@@ -273,7 +273,7 @@ func TestAZonewikiNobodyAskedSleepsSoon(t *testing.T) {
 	idle.asked.Store(false)
 	idle.last.Store(at.UnixNano()) // the start
 	t.Cleanup(func() { idle.asked.Store(false) })
-	h := wk.countRequests(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	h := web(wk).countRequests(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	ask := func(path string) { h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", path, nil)) }
 	const setting = 15 * time.Minute
 	if idleAfter(setting) != time.Minute || idleAfter(2*time.Second) != 2*time.Second {
@@ -281,32 +281,32 @@ func TestAZonewikiNobodyAskedSleepsSoon(t *testing.T) {
 	}
 	ask("/api/health")
 	*at = at.Add(59 * time.Second)
-	if wk.idleLongEnough(idleAfter(setting)) {
+	if web(wk).idleLongEnough(idleAfter(setting)) {
 		t.Error("idle before its minute is over")
 	}
 	*at = at.Add(time.Second)
-	if !wk.idleLongEnough(idleAfter(setting)) {
+	if !web(wk).idleLongEnough(idleAfter(setting)) {
 		t.Error("not idle a minute after a start nobody asked for")
 	}
 	// While the morning's mails go out it stays, and its minute counts from
 	// their end.
 	wk.digestsRunning.Store(true)
-	if wk.idleLongEnough(idleAfter(setting)) {
+	if web(wk).idleLongEnough(idleAfter(setting)) {
 		t.Error("idle while the morning's mails go out")
 	}
 	wk.digestsRunning.Store(false)
 	idle.last.Store(at.UnixNano())
-	if wk.idleLongEnough(idleAfter(setting)) {
+	if web(wk).idleLongEnough(idleAfter(setting)) {
 		t.Error("idle right after the morning's mails")
 	}
 	// Someone came: the setting's time from then on.
 	ask("/page/index")
 	*at = at.Add(14 * time.Minute)
-	if idleAfter(setting) != setting || wk.idleLongEnough(idleAfter(setting)) {
+	if idleAfter(setting) != setting || web(wk).idleLongEnough(idleAfter(setting)) {
 		t.Errorf("after a request: %s", idleAfter(setting))
 	}
 	*at = at.Add(time.Minute)
-	if !wk.idleLongEnough(idleAfter(setting)) {
+	if !web(wk).idleLongEnough(idleAfter(setting)) {
 		t.Error("not idle 15 minutes after the request")
 	}
 }
@@ -317,7 +317,7 @@ func TestAZonewikiNobodyAskedSleepsSoon(t *testing.T) {
 func TestIdleLongEnough(t *testing.T) {
 	wk, _ := configWiki(t, "")
 	at := clock(t, wk, time.Unix(2_000_000, 0))
-	h := wk.countRequests(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	h := web(wk).countRequests(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if idle.busy.Load() != 1 && r.URL.Path != "/api/health" {
 			t.Errorf("%s: %d requests counted while it runs", r.URL.Path, idle.busy.Load())
 		}
@@ -325,33 +325,33 @@ func TestIdleLongEnough(t *testing.T) {
 	ask := func(path string) { h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", path, nil)) }
 	const after = 15 * time.Minute
 	ask("/page/index")
-	if wk.idleLongEnough(after) {
+	if web(wk).idleLongEnough(after) {
 		t.Error("idle right after a request")
 	}
 	*at = at.Add(14 * time.Minute)
 	ask("/api/health")
 	*at = at.Add(time.Minute)
-	if !wk.idleLongEnough(after) {
+	if !web(wk).idleLongEnough(after) {
 		t.Error("not idle 15 minutes after the last request, with a healthcheck between")
 	}
 	idle.busy.Add(1)
-	if wk.idleLongEnough(after) {
+	if web(wk).idleLongEnough(after) {
 		t.Error("idle while a request runs")
 	}
 	idle.busy.Add(-1)
 	wk.loginThrottle.failed(wk, "203.0.113.9", "alice")
 	*at = at.Add(23 * time.Hour)
-	if wk.idleLongEnough(after) {
+	if web(wk).idleLongEnough(after) {
 		t.Error("idle while the throttle remembers a wrong password")
 	}
 	*at = at.Add(2 * time.Hour)
-	if !wk.idleLongEnough(after) {
+	if !web(wk).idleLongEnough(after) {
 		t.Error("not idle a day after the wrong password")
 	}
 	wk.loginThrottle.failed(wk, "203.0.113.9", "alice")
 	wk.loginThrottle.succeeded("203.0.113.9", "alice")
 	*at = at.Add(after)
-	if !wk.idleLongEnough(after) {
+	if !web(wk).idleLongEnough(after) {
 		t.Error("not idle after the right password cleared the account")
 	}
 	// Nor while the repository is packed: a join stopped halfway starts anew.
@@ -362,11 +362,11 @@ func TestIdleLongEnough(t *testing.T) {
 	}
 	setPacking(true)
 	t.Cleanup(func() { setPacking(false) })
-	if wk.idleLongEnough(after) {
+	if web(wk).idleLongEnough(after) {
 		t.Error("idle while the repository is packed")
 	}
 	setPacking(false)
-	if !wk.idleLongEnough(after) {
+	if !web(wk).idleLongEnough(after) {
 		t.Error("not idle after the pack ended")
 	}
 }
@@ -428,14 +428,14 @@ func TestOpenURL(t *testing.T) {
 	}
 	defer ln.Close()
 	port := strconv.Itoa(ln.Addr().(*net.TCPAddr).Port)
-	if got := wk.openURL(ln, ""); got != "http://localhost:"+port {
+	if got := web(wk).openURL(ln, ""); got != "http://localhost:"+port {
 		t.Errorf("%q", got)
 	}
-	if got := wk.openURL(ln, "https://wiki.example.org"); got != "https://wiki.example.org" {
+	if got := web(wk).openURL(ln, "https://wiki.example.org"); got != "https://wiki.example.org" {
 		t.Errorf("base-url: %q", got)
 	}
 	wk.cfg.PortMapped = true
-	if got := wk.openURL(ln, ""); got != "" {
+	if got := web(wk).openURL(ln, ""); got != "" {
 		t.Errorf("behind compose: %q", got)
 	}
 	wk.cfg.PortMapped = false
@@ -444,7 +444,7 @@ func TestOpenURL(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer sock.Close()
-	if got := wk.openURL(sock, ""); got != "" {
+	if got := web(wk).openURL(sock, ""); got != "" {
 		t.Errorf("a socket: %q", got)
 	}
 	for bind, mapped := range map[string]bool{"": false, "127.0.0.1": true, "0.0.0.0": true} {

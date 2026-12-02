@@ -582,7 +582,7 @@ func TestLastChangedAsksGitOnce(t *testing.T) {
 	writeTestPage(t, wk, "p.md")
 	view := func() (changed *changedView, commit *commitView, asked int64) {
 		before := wk.changeLookups.Load()
-		changed, commit = wk.lastChanged("p", path, "P")
+		changed, commit = web(wk).lastChanged("p", path, "P")
 		return changed, commit, wk.changeLookups.Load() - before
 	}
 	if changed, commit, asked := view(); changed == nil || commit == nil || commit.Filepath != "p.md" || asked != 1 {

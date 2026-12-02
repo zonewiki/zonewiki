@@ -13,7 +13,7 @@ import (
 
 // writesPages runs a route that writes pages under pagesMu. Its body is
 // read first, so a slow client doesn't hold every other write up.
-func (wk *Wiki) writesPages(h http.HandlerFunc) http.HandlerFunc {
+func (sv *server) writesPages(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Body != nil {
 			body, err := io.ReadAll(r.Body)
@@ -27,8 +27,8 @@ func (wk *Wiki) writesPages(h http.HandlerFunc) http.HandlerFunc {
 			}
 			r.Body = io.NopCloser(bytes.NewReader(body))
 		}
-		wk.pagesMu.Lock()
-		defer wk.pagesMu.Unlock()
+		sv.wk.pagesMu.Lock()
+		defer sv.wk.pagesMu.Unlock()
 		h(w, r)
 	}
 }

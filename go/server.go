@@ -24,6 +24,22 @@ import (
 	"time"
 )
 
+// server is the web layer of one wiki: what serves its routes. Every
+// function of a web file (layerFiles in layers_guard_test.go) that reaches
+// the wiki is a method of *server, its receiver called sv, and reaches the
+// wiki as sv.wk: sv.wk.canSee(…) asks the wiki, sv.page(…) is a handler.
+// A method of another type in a web file that calls one of them takes
+// sv *server first. An operation has a *Wiki and no server, so Go itself
+// refuses a call from an operation to a handler.
+//
+// It holds nothing but its wiki, set where it is made and never changed:
+// a goroutine or a closure that has sv has the same wiki for as long as it
+// runs. It is cheap to make: main makes one for the wiki it serves, and a
+// test one where it calls a handler (web, in the tests).
+type server struct {
+	wk *Wiki
+}
+
 // isHelp: whether arg asks for a command's usage.
 func isHelp(arg string) bool {
 	return arg == "-h" || arg == "-help" || arg == "--help" || arg == "help"
@@ -32,30 +48,30 @@ func isHelp(arg string) bool {
 // openFolder: the settings (the environment's and the wiki's settings file),
 // then the wiki's folder checked before Zonewiki writes anything in it, and
 // the uploads' folder made; it returns the settings file.
-func (wk *Wiki) openFolder(initWiki bool) *Settings {
-	c, s, err := wk.loadConfig(environ)
+func (sv *server) openFolder(initWiki bool) *Settings {
+	c, s, err := sv.wk.loadConfig(environ)
 	if err != nil {
 		fatal(err)
 	}
-	wk.cfg = c
-	wk.cfg.Init = wk.cfg.Init || initWiki
+	sv.wk.cfg = c
+	sv.wk.cfg.Init = sv.wk.cfg.Init || initWiki
 	// Before Zonewiki writes anything in the wiki's folder (.zone/, _assets/):
 	// a folder it won't use is left as it was.
-	for _, check := range []func() error{wk.wikiFolderError, wk.unfinishedImport, wk.newWikiError} {
+	for _, check := range []func() error{sv.wk.wikiFolderError, sv.wk.unfinishedImport, sv.wk.newWikiError} {
 		if err := check(); err != nil {
 			fatal(err)
 		}
 	}
-	_ = os.Mkdir(wk.cfg.Uploads, 0o777)
+	_ = os.Mkdir(sv.wk.cfg.Uploads, 0o777)
 	return s
 }
 
 // listenAddress: the address --addr names, as Zonewiki listens on it
 // (listenAddr); one beyond loopback marks the wiki published.
-func (wk *Wiki) listenAddress(addr string) string {
-	addr = listenAddr(addr, wk.cfg.AllowRemote)
-	if !wk.cfg.PortMapped && beyondLoopback(addr) {
-		wk.cfg.Published = true // started by hand on the network: a login first (needsSetup)
+func (sv *server) listenAddress(addr string) string {
+	addr = listenAddr(addr, sv.wk.cfg.AllowRemote)
+	if !sv.wk.cfg.PortMapped && beyondLoopback(addr) {
+		sv.wk.cfg.Published = true // started by hand on the network: a login first (needsSetup)
 	}
 	return addr
 }
@@ -63,48 +79,48 @@ func (wk *Wiki) listenAddress(addr string) string {
 // startFromSettings: the settings file taken, the wiki's format checked
 // (a newer one stops the start) and the links of admins demoted while
 // Zonewiki was down ended; it returns the format the wiki was in.
-func (wk *Wiki) startFromSettings(s *Settings) int {
-	wk.startSettings(s)
-	format, err := wk.checkWikiFormat() // a wiki a newer Zonewiki wrote isn't touched (wikiformat.go)
+func (sv *server) startFromSettings(s *Settings) int {
+	sv.wk.startSettings(s)
+	format, err := sv.wk.checkWikiFormat() // a wiki a newer Zonewiki wrote isn't touched (wikiformat.go)
 	if err != nil {
 		fatal(err)
 	}
-	wk.endFormerAdminsLinks(s) // demoted or removed while Zonewiki was down
+	sv.wk.endFormerAdminsLinks(s) // demoted or removed while Zonewiki was down
 	return format
 }
 
 // logStartWarnings: what a start warns of: no login where other devices
 // reach the wiki, sign-up, a public wiki, pages in the users' and the
 // groups' folders that no one sees.
-func (wk *Wiki) logStartWarnings(s *Settings) {
-	if wk.needsSetup() {
+func (sv *server) logStartWarnings(s *Settings) {
+	if sv.needsSetup() {
 		logf("other devices can reach this wiki and it has no login: Zonewiki asks for a password in the browser " +
 			"before it shows anything (/setup). To run it without a login on purpose: zonewiki config set no-login yes")
 	}
-	if why := wk.signupOffReason(s); why != "" {
+	if why := sv.wk.signupOffReason(s); why != "" {
 		logf("%s", why)
-	} else if wk.signupOn(s) {
+	} else if sv.wk.signupOn(s) {
 		logf("sign-up is on: anyone%s can make an account at %s/signup, as %s", signupWho(s), s.BaseURL, s.SignupRole)
 	}
-	if wk.cfg.Public != "" && s.Users[visitorAuthor] != nil {
+	if sv.wk.cfg.Public != "" && s.Users[visitorAuthor] != nil {
 		logf("The user %q has the name a public wiki's visitors commit under (ZONE_PUBLIC): the history "+
 			"can't tell their changes from a visitor's. Give them another name.", visitorAuthor)
 	}
 	switch {
-	case wk.cfg.Public != "" && s.Users == nil:
+	case sv.wk.cfg.Public != "" && s.Users == nil:
 		logf("ZONE_PUBLIC=%s does nothing yet: a public wiki needs users, to tell its visitors from "+
-			"(zonewiki user add NAME). Until then the wiki is as its settings file says.", wk.cfg.Public)
-	case wk.cfg.Public == publicView:
+			"(zonewiki user add NAME). Until then the wiki is as its settings file says.", sv.wk.cfg.Public)
+	case sv.wk.cfg.Public == publicView:
 		logf("this wiki is public: anyone reads its shared pages without signing in (ZONE_PUBLIC=view)")
-	case wk.cfg.Public == publicEdit:
+	case sv.wk.cfg.Public == publicEdit:
 		logf("this wiki is public: anyone reads and edits its shared pages without signing in (ZONE_PUBLIC=edit)")
 	}
-	for _, p := range wk.strayGroups() {
+	for _, p := range sv.wk.strayGroups() {
 		logf("%s is in %s/ but the folder of no group anyone is in: no one sees it. %s/<group>/ holds the pages of a "+
 			"group's members: put someone in the group (zonewiki user group NAME +GROUP), or move it out of %s/.",
 			p, groupsFolder(), groupsFolder(), groupsFolder())
 	}
-	for _, p := range wk.strayPrivate() {
+	for _, p := range sv.wk.strayPrivate() {
 		logf("%s is in %s/ but no user's folder there: no one sees it (a removed user's?). "+
 			"Move it to a user's folder (%s/<name>/) or out of %s/.", p, usersFolder(), usersFolder(), usersFolder())
 	}
@@ -113,40 +129,40 @@ func (wk *Wiki) logStartWarnings(s *Settings) {
 // makeReady: the wiki made ready to serve: the session key, git, the
 // users' folders, the excludes, the home page, what an earlier run left
 // (drafts, imports), the task files, the format note and the packing.
-func (wk *Wiki) makeReady(format int) {
-	wk.sessionKey = secretKey(wk.cfg.Data)
-	if err := wk.gitSetup(); err != nil {
+func (sv *server) makeReady(format int) {
+	sv.wk.sessionKey = secretKey(sv.wk.cfg.Data)
+	if err := sv.wk.gitSetup(); err != nil {
 		fatal(err)
 	}
-	if err := wk.missingUsers(); err != nil {
+	if err := sv.wk.missingUsers(); err != nil {
 		fatal(err)
 	}
-	excludeState(wk.cfg.Data) // .zone/: the settings file, the secret key, the caches
-	noDeltaForUploads(wk.cfg.Data)
-	wk.ensureHomePage()
-	wk.cleanLeftDrafts()
-	wk.clearImports() // what waited when Zonewiki stopped (imports.go)
-	wk.setUpTasks()   // the task files as this Zonewiki keeps them (tasksetup.go)
-	wk.noteWikiFormat(format)
-	wk.packAtStart() // the repository's loose objects, in the background (gitstore.go)
+	excludeState(sv.wk.cfg.Data) // .zone/: the settings file, the secret key, the caches
+	noDeltaForUploads(sv.wk.cfg.Data)
+	sv.ensureHomePage()
+	sv.wk.cleanLeftDrafts()
+	sv.wk.clearImports() // what waited when Zonewiki stopped (imports.go)
+	sv.wk.setUpTasks()   // the task files as this Zonewiki keeps them (tasksetup.go)
+	sv.wk.noteWikiFormat(format)
+	sv.wk.packAtStart() // the repository's loose objects, in the background (gitstore.go)
 }
 
 // startSemantic: the semantic index, the tests' (--semantic-test) or the
 // one ZONE_SEMANTIC_SEARCH asks for, with its worker started.
-func (wk *Wiki) startSemantic(spec string) {
+func (sv *server) startSemantic(spec string) {
 	var err error
 	if spec != "" {
-		if wk.semantic, err = wk.semanticForTest(spec); err != nil {
+		if sv.wk.semantic, err = sv.wk.semanticForTest(spec); err != nil {
 			fatal(fmt.Errorf("--semantic-test: %w", err))
 		}
-	} else if wk.semantic = wk.semanticFromEnv(environ); wk.semantic != nil {
-		wk.semantic.start(wk)
+	} else if sv.wk.semantic = sv.wk.semanticFromEnv(environ); sv.wk.semantic != nil {
+		sv.wk.semantic.start(sv.wk)
 	}
 }
 
 // listenOn: the listener at addr; a handed socket other devices reach
 // marks the wiki published, as --addr beyond loopback does.
-func (wk *Wiki) listenOn(addr string) net.Listener {
+func (sv *server) listenOn(addr string) net.Listener {
 	// Localhost by default (listenAddr); in the container every interface
 	// (the Containerfile's --addr 0.0.0.0:5080), so its network bridge can
 	// forward connections, and exposure is the port mapping's (the compose files'
@@ -159,8 +175,8 @@ func (wk *Wiki) listenOn(addr string) net.Listener {
 	if handedBeyondLoopback(ln) {
 		// A TCP socket Zonewiki was handed (--addr fd:3) that other devices
 		// reach: a login first, as with --addr beyond loopback (needsSetup).
-		wk.cfg.Published = true
-		if wk.needsSetup() {
+		sv.wk.cfg.Published = true
+		if sv.needsSetup() {
 			logf("the socket Zonewiki was handed (%s) is open to other devices and the wiki has no login: Zonewiki asks for "+
 				"a password in the browser before it shows anything (/setup)", ln.Addr())
 		}
@@ -169,9 +185,9 @@ func (wk *Wiki) listenOn(addr string) net.Listener {
 }
 
 // newServer: the server of the wiki's routes, its requests counted.
-func (wk *Wiki) newServer() *http.Server {
+func (sv *server) newServer() *http.Server {
 	return &http.Server{
-		Handler: wk.countRequests(wk.newHandler()),
+		Handler: sv.countRequests(sv.newHandler()),
 		// A slow or idle client doesn't hold a connection for long: the
 		// headers come in 10 s, and a body or a response that stands
 		// still for a minute fails (stalls.go).
@@ -182,25 +198,25 @@ func (wk *Wiki) newServer() *http.Server {
 
 // printStarted: the start's first lines on stdout: the version and where
 // Zonewiki listens, then where to open it.
-func (wk *Wiki) printStarted(ln net.Listener, baseURL string) {
-	started := fmt.Sprintf("Zonewiki %s (%s) listening on %s\n", version, wk.cfg.Build, listenName(ln))
-	if u := wk.openURL(ln, baseURL); u != "" {
-		started += fmt.Sprintf("Open %s in a browser. The wiki is %s\n", u, wk.cfg.Data)
+func (sv *server) printStarted(ln net.Listener, baseURL string) {
+	started := fmt.Sprintf("Zonewiki %s (%s) listening on %s\n", version, sv.wk.cfg.Build, listenName(ln))
+	if u := sv.openURL(ln, baseURL); u != "" {
+		started += fmt.Sprintf("Open %s in a browser. The wiki is %s\n", u, sv.wk.cfg.Data)
 	}
 	fmt.Print(started) // one write: whoever reads the first line has the second
 }
 
 // idleExit: with ZONE_IDLE_EXIT, Zonewiki exits after that long without a
 // request, on a socket systemd handed it (--addr fd:3) alone.
-func (wk *Wiki) idleExit(srv *http.Server, addr string) {
+func (sv *server) idleExit(srv *http.Server, addr string) {
 	switch {
-	case wk.cfg.IdleExit == 0:
+	case sv.wk.cfg.IdleExit == 0:
 	case !handedSocket:
 		logf("ZONE_IDLE_EXIT is set, but Zonewiki opened its own socket (--addr %s): nothing would start it again, so it stays. "+
 			"It is for a Zonewiki that systemd starts on a socket it holds (--addr fd:3).", addr)
 	default:
-		idle.last.Store(wk.now().UnixNano())
-		go wk.exitWhenIdle(srv, wk.cfg.IdleExit)
+		idle.last.Store(sv.wk.now().UnixNano())
+		go sv.exitWhenIdle(srv, sv.wk.cfg.IdleExit)
 	}
 }
 
@@ -221,12 +237,12 @@ func serve(srv *http.Server, ln net.Listener) {
 // address it listens on, when that is one of the machine's others); "" on
 // a socket, and behind compose's port mapping, whose host port Zonewiki
 // doesn't know (cfg.PortMapped).
-func (wk *Wiki) openURL(ln net.Listener, baseURL string) string {
+func (sv *server) openURL(ln net.Listener, baseURL string) string {
 	if baseURL != "" {
 		return baseURL
 	}
 	addr, ok := ln.Addr().(*net.TCPAddr)
-	if !ok || wk.cfg.PortMapped {
+	if !ok || sv.wk.cfg.PortMapped {
 		return ""
 	}
 	host := "localhost"
@@ -401,7 +417,7 @@ func idleAfter(after time.Duration) time.Duration {
 }
 
 // countRequests keeps idle up to date around next.
-func (wk *Wiki) countRequests(next http.Handler) http.Handler {
+func (sv *server) countRequests(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api/health" {
 			next.ServeHTTP(w, r)
@@ -409,10 +425,10 @@ func (wk *Wiki) countRequests(next http.Handler) http.Handler {
 		}
 		idle.busy.Add(1)
 		idle.asked.Store(true)
-		idle.last.Store(wk.now().UnixNano())
+		idle.last.Store(sv.wk.now().UnixNano())
 		defer func() {
-			wk.flushUsageSoon()
-			idle.last.Store(wk.now().UnixNano())
+			sv.wk.flushUsageSoon()
+			idle.last.Store(sv.wk.now().UnixNano())
 			idle.busy.Add(-1)
 		}()
 		next.ServeHTTP(w, r)
@@ -427,9 +443,9 @@ func (wk *Wiki) countRequests(next http.Handler) http.Handler {
 // is its work lost, and done again from the start the next time. Nor while
 // the morning's mails go out (digest.go): a Zonewiki started for them
 // sends them all first.
-func (wk *Wiki) idleLongEnough(after time.Duration) bool {
-	return idle.busy.Load() == 0 && wk.now().Sub(time.Unix(0, idle.last.Load())) >= after &&
-		!wk.loginThrottle.remembers(wk) && !wk.mcpThrottle.remembers(wk) && !wk.packingNow() && !wk.digestsRunning.Load()
+func (sv *server) idleLongEnough(after time.Duration) bool {
+	return idle.busy.Load() == 0 && sv.wk.now().Sub(time.Unix(0, idle.last.Load())) >= after &&
+		!sv.wk.loginThrottle.remembers(sv.wk) && !sv.wk.mcpThrottle.remembers(sv.wk) && !sv.wk.packingNow() && !sv.wk.digestsRunning.Load()
 }
 
 // exitWhenIdle ends Zonewiki, with exit code 0, once idleLongEnough: requests
@@ -441,11 +457,11 @@ func (wk *Wiki) idleLongEnough(after time.Duration) bool {
 // (a conflict to settle by hand, if the page changed meanwhile). Who wrote
 // the drafts not yet committed is the one thing only memory has: they are
 // committed in their authors' names first (commitDrafts).
-func (wk *Wiki) exitWhenIdle(srv *http.Server, after time.Duration) {
+func (sv *server) exitWhenIdle(srv *http.Server, after time.Duration) {
 	for {
 		time.Sleep(min(after/4, 15*time.Second))
 		wait := idleAfter(after)
-		if !wk.idleLongEnough(wait) {
+		if !sv.idleLongEnough(wait) {
 			continue
 		}
 		if idle.asked.Load() {
@@ -453,12 +469,12 @@ func (wk *Wiki) exitWhenIdle(srv *http.Server, after time.Duration) {
 		} else {
 			logf("no request since the start, %s ago or more: exiting; the next one starts Zonewiki again", wait)
 		}
-		wk.writeWake(wk.now())
+		sv.wk.writeWake(sv.wk.now())
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 		srv.Shutdown(ctx)
 		cancel()
-		wk.commitDrafts()
-		wk.flushUsage()
+		sv.wk.commitDrafts()
+		sv.wk.flushUsage()
 		os.Exit(0)
 	}
 }
@@ -479,51 +495,51 @@ func fatal(err error) {
 
 // ensureHomePage gives a wiki without index.md (a new one) its home page,
 // committed: "/" opens it, and it can't be renamed or deleted.
-func (wk *Wiki) ensureHomePage() {
-	path := filepath.Join(wk.cfg.Data, "index.md")
+func (sv *server) ensureHomePage() {
+	path := filepath.Join(sv.wk.cfg.Data, "index.md")
 	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
 		if os.WriteFile(path, []byte("# Home\n\n"), 0o666) == nil {
-			wk.gitCommit("", "Create index", path)
+			sv.wk.gitCommit("", "Create index", path)
 		}
 	}
 }
 
-func (wk *Wiki) newHandler() http.Handler {
+func (sv *server) newHandler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/page/index", http.StatusFound)
 	})
-	mux.HandleFunc("GET /login", wk.login)
-	mux.HandleFunc("POST /login", wk.login)
-	mux.HandleFunc("POST /logout", wk.logout)
-	mux.HandleFunc("GET /setup", wk.setupRoute)
-	mux.HandleFunc("POST /setup", wk.setupRoute)
+	mux.HandleFunc("GET /login", sv.login)
+	mux.HandleFunc("POST /login", sv.login)
+	mux.HandleFunc("POST /logout", sv.logout)
+	mux.HandleFunc("GET /setup", sv.setupRoute)
+	mux.HandleFunc("POST /setup", sv.setupRoute)
 	mux.HandleFunc("GET /api/version", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]string{"version": version, "build": wk.cfg.Build})
+		writeJSON(w, http.StatusOK, map[string]string{"version": version, "build": sv.wk.cfg.Build})
 	})
-	mux.HandleFunc("GET /api/health", wk.apiHealth)
-	mux.HandleFunc("POST /api/upload", wk.apiUpload)
+	mux.HandleFunc("GET /api/health", sv.apiHealth)
+	mux.HandleFunc("POST /api/upload", sv.apiUpload)
 	mux.HandleFunc("GET /public/{path...}", servePublic)
-	mux.HandleFunc("GET /_assets/{path...}", wk.serveUpload)
-	mux.HandleFunc("GET /private/{user}/_assets/{file}", wk.servePrivateUpload)
-	mux.HandleFunc("GET /groups/{group}/_assets/{file}", wk.serveGroupUpload)
-	mux.HandleFunc("GET /_tasks/files/{task}/_assets/{file}", wk.serveTaskUpload)
-	mux.HandleFunc("/mcp", wk.mcpEndpoint)
-	wk.pageRoutes(mux)
-	wk.helpRoutes(mux)
-	wk.historyRoutes(mux)
-	wk.tasksRoutes(mux)
-	wk.adminRoutes(mux)
-	wk.signupRoutes(mux)
-	wk.assistantRoutes(mux)
-	wk.passwordRoutes(mux)
-	wk.emailRoutes(mux)
-	wk.updatesRoutes(mux)
-	wk.usageRoutes(mux)
-	wk.oauthRoutes(mux)
-	wk.importRoutes(mux)
-	wk.gettingStartedRoutes(mux)
-	return noStalls(wk.oauthLog(wk.checks(wk.visitorGate(mux, wk.usageGate(mux, gzipTasks(wk.viewerGate(mux)))))))
+	mux.HandleFunc("GET /_assets/{path...}", sv.serveUpload)
+	mux.HandleFunc("GET /private/{user}/_assets/{file}", sv.servePrivateUpload)
+	mux.HandleFunc("GET /groups/{group}/_assets/{file}", sv.serveGroupUpload)
+	mux.HandleFunc("GET /_tasks/files/{task}/_assets/{file}", sv.serveTaskUpload)
+	mux.HandleFunc("/mcp", sv.mcpEndpoint)
+	sv.pageRoutes(mux)
+	sv.helpRoutes(mux)
+	sv.historyRoutes(mux)
+	sv.tasksRoutes(mux)
+	sv.adminRoutes(mux)
+	sv.signupRoutes(mux)
+	sv.assistantRoutes(mux)
+	sv.passwordRoutes(mux)
+	sv.emailRoutes(mux)
+	sv.updatesRoutes(mux)
+	sv.usageRoutes(mux)
+	sv.oauthRoutes(mux)
+	sv.importRoutes(mux)
+	sv.gettingStartedRoutes(mux)
+	return noStalls(sv.oauthLog(sv.checks(sv.visitorGate(mux, sv.usageGate(mux, gzipTasks(sv.viewerGate(mux)))))))
 }
 
 // visitorRoutes: what a visitor of a public wiki (ZONE_PUBLIC; access.go)
@@ -556,11 +572,11 @@ var visitorEdits = map[string]bool{
 // visitorGate lets a visitor through to the routes that are a visitor's
 // (visitorRoutes, and visitorEdits where visitors edit); any other sends
 // them to sign in, before the route runs.
-func (wk *Wiki) visitorGate(mux *http.ServeMux, next http.Handler) http.Handler {
+func (sv *server) visitorGate(mux *http.ServeMux, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if userOf(r).Name == visitor {
 			_, pattern := mux.Handler(r)
-			if !visitorRoutes[pattern] && !(wk.publicMode() == publicEdit && visitorEdits[pattern]) {
+			if !visitorRoutes[pattern] && !(sv.wk.publicMode() == publicEdit && visitorEdits[pattern]) {
 				toLogin(w, r)
 				return
 			}
@@ -602,11 +618,11 @@ var viewerWrites = map[string]bool{
 
 // viewerGate refuses a viewer's write (POST, PUT, PATCH, DELETE) to a
 // route not in viewerWrites: 403, before the route runs.
-func (wk *Wiki) viewerGate(mux *http.ServeMux) http.Handler {
+func (sv *server) viewerGate(mux *http.ServeMux) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
 		case "POST", "PUT", "PATCH", "DELETE":
-			if wk.settings().isViewer(wk, userOf(r).Name) {
+			if sv.wk.settings().isViewer(sv.wk, userOf(r).Name) {
 				if _, pattern := mux.Handler(r); pattern != "" && !viewerWrites[pattern] {
 					http.Error(w, msgReadOnly.with().String(), http.StatusForbidden)
 					return
@@ -622,9 +638,9 @@ func (wk *Wiki) viewerGate(mux *http.ServeMux) http.Handler {
 // zonewiki health. It needs no login, and the error may name users: the error
 // itself only to whoever may read the wiki, everyone else is pointed to
 // the log.
-func (wk *Wiki) apiHealth(w http.ResponseWriter, r *http.Request) {
-	if msg := wk.settingsError(); msg != "" {
-		if _, ok, _ := wk.signedIn(r); wk.settings().authOn() && !ok {
+func (sv *server) apiHealth(w http.ResponseWriter, r *http.Request) {
+	if msg := sv.wk.settingsError(); msg != "" {
+		if _, ok, _ := sv.signedIn(r); sv.wk.settings().authOn() && !ok {
 			msg = configName() + " has an error, or a change Zonewiki doesn't take while it runs: see Zonewiki's log " +
 				"(./run.sh logs), or run zonewiki config check"
 		}
@@ -636,14 +652,14 @@ func (wk *Wiki) apiHealth(w http.ResponseWriter, r *http.Request) {
 
 // checks runs the request checks before every route (Host, Origin, the
 // login gate) and gives every response the page policy.
-func (wk *Wiki) checks(next http.Handler) http.Handler {
+func (sv *server) checks(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w = &policyWriter{ResponseWriter: w, wk: wk}
-		wk.reloadSettings()
-		wk.beginRequest()
-		defer wk.endRequest()
-		if !wk.hostAllowed(r.Host) {
-			wk.hostRefused(w, r.Host)
+		w = &policyWriter{ResponseWriter: w, sv: sv}
+		sv.wk.reloadSettings()
+		sv.wk.beginRequest()
+		defer sv.wk.endRequest()
+		if !sv.hostAllowed(r.Host) {
+			sv.hostRefused(w, r.Host)
 			return
 		}
 		if dotSegments(r.URL.Path) {
@@ -663,14 +679,14 @@ func (wk *Wiki) checks(next http.Handler) http.Handler {
 		limit := int64(bodyMax)
 		switch {
 		case r.URL.Path == "/api/upload":
-			limit = wk.settings().uploadMax()
+			limit = sv.wk.settings().uploadMax()
 		case r.URL.Path == "/import" && r.Method == "POST":
 			// A zip of notes, and the form's few fields (imports.go).
-			limit = wk.settings().uploadMax() + importFormMax
+			limit = sv.wk.settings().uploadMax() + importFormMax
 		}
 		if r.ContentLength > limit {
 			if r.URL.Path == "/import" {
-				http.Error(w, "The zip is too large: an upload may be at most "+formatSize(wk.settings().uploadMax())+
+				http.Error(w, "The zip is too large: an upload may be at most "+formatSize(sv.wk.settings().uploadMax())+
 					" (upload-max in the wiki's settings).", http.StatusRequestEntityTooLarge)
 				return
 			}
@@ -678,7 +694,7 @@ func (wk *Wiki) checks(next http.Handler) http.Handler {
 			return
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, limit)
-		if wk.needsSetup() && !setupExempt(r) {
+		if sv.needsSetup() && !setupExempt(r) {
 			// Reachable from other devices, and no login yet: nothing is
 			// shown or changed before one is set (setup.go).
 			if r.Method == "GET" && !strings.HasPrefix(r.URL.Path, "/api/") {
@@ -692,19 +708,19 @@ func (wk *Wiki) checks(next http.Handler) http.Handler {
 			// An assistant's upload or download, with its MCP token in
 			// place of a session (mcpfiles.go).
 			var ok bool
-			if r, ok = wk.tokenRequest(w, r); !ok {
+			if r, ok = sv.tokenRequest(w, r); !ok {
 				return
 			}
-		} else if wk.settings().authOn() && !authExempt(r) {
-			user, ok, renew := wk.signedIn(r)
+		} else if sv.wk.settings().authOn() && !authExempt(r) {
+			user, ok, renew := sv.signedIn(r)
 			switch {
 			case ok:
 				if renew {
-					wk.renewSession(w, r)
+					sv.renewSession(w, r)
 				}
-				wk.usageActive(user)
+				sv.wk.usageActive(user)
 				r = withUser(r, user)
-			case wk.publicMode() != "":
+			case sv.wk.publicMode() != "":
 				// A public wiki: a visitor, for the routes visitorGate lets
 				// them reach.
 				r = withUser(r, visitor)
@@ -768,13 +784,13 @@ func authExempt(r *http.Request) bool {
 type policyWriter struct {
 	http.ResponseWriter
 	started bool
-	wk      *Wiki // the wiki answering, whose policy it is
+	sv      *server // the server answering, whose policy it is
 }
 
 func (p *policyWriter) WriteHeader(status int) {
 	if !p.started {
 		p.started = true
-		p.wk.contentPolicy(p.Header())
+		p.sv.contentPolicy(p.Header())
 	}
 	p.ResponseWriter.WriteHeader(status)
 }

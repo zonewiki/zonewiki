@@ -129,7 +129,7 @@ func TestToggleMatchesRenderedCheckboxes(t *testing.T) {
 	wk := testWiki(t, nil)
 	content := "Intro with [x] and [ ] in prose.\n\n- [ ] first\n- plain [ ] item\n  - [x] second (nested)\n" +
 		"\n```\n- [ ] in code\n```\n\n1. [ ] third\n> - [ ] fourth\n- [ ] fifth [x] trailing\n"
-	html := wk.renderMd(&Req{}, content, RenderOpts{})
+	html := web(wk).renderMd(&Req{}, content, RenderOpts{})
 	if n := strings.Count(html, "task-list-item-checkbox"); n != 5 {
 		t.Fatalf("%d checkboxes rendered, want 5", n)
 	}

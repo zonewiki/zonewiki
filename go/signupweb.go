@@ -17,19 +17,19 @@ type signupView struct {
 	Domains      []string
 }
 
-func (wk *Wiki) signupRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("GET /signup", wk.signupRoute)
-	mux.HandleFunc("POST /signup", wk.signupRoute)
+func (sv *server) signupRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /signup", sv.signupRoute)
+	mux.HandleFunc("POST /signup", sv.signupRoute)
 }
 
 // signupRoute: GET /signup shows the form, POST /signup mails the link.
-func (wk *Wiki) signupRoute(w http.ResponseWriter, r *http.Request) {
-	s := wk.settings()
-	if !wk.signupOn(s) {
+func (sv *server) signupRoute(w http.ResponseWriter, r *http.Request) {
+	s := sv.wk.settings()
+	if !sv.wk.signupOn(s) {
 		http.NotFound(w, r)
 		return
 	}
-	if _, ok, _ := wk.signedIn(r); ok {
+	if _, ok, _ := sv.signedIn(r); ok {
 		http.Redirect(w, r, "/", http.StatusFound)
 		return
 	}
@@ -46,10 +46,10 @@ func (wk *Wiki) signupRoute(w http.ResponseWriter, r *http.Request) {
 		case !domainAllowed(s, v.Email):
 			v.Error, status = "This wiki takes sign-ups only with an address at "+orList(s.SignupDomains)+".",
 				http.StatusBadRequest
-		case !wk.signupsByClient.take(wk, wk.clientKey(r)) || !wk.signupsInAll.take(wk, ""):
+		case !sv.wk.signupsByClient.take(sv.wk, sv.clientKey(r)) || !sv.wk.signupsInAll.take(sv.wk, ""):
 			v.Error, status = "Too many sign-ups in the last hour: try again later.", http.StatusTooManyRequests
 		default:
-			if err := wk.mailSignup(s, v.Email); err != nil {
+			if err := sv.wk.mailSignup(s, v.Email); err != nil {
 				logf("sign-up mail to %s: %v", v.Email, err)
 				v.Error, status = "Zonewiki couldn't send the mail: try again later.", http.StatusBadGateway
 				if errors.Is(err, errTooManySignups) {
@@ -60,5 +60,5 @@ func (wk *Wiki) signupRoute(w http.ResponseWriter, r *http.Request) {
 			v.Sent = true
 		}
 	}
-	wk.page(w, newReq(r), status, "signup.html", "Sign up", shell{noActions: true}, v)
+	sv.page(w, newReq(r), status, "signup.html", "Sign up", shell{noActions: true}, v)
 }

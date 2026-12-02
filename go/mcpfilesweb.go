@@ -14,17 +14,17 @@ import (
 // once: it is spent by being shown, whatever becomes of the upload. None
 // for any other route, for one that ran out, and for one whose user is no
 // more (removed or disabled since).
-func (wk *Wiki) takeUploadTicket(r *http.Request) (uploadTicket, bool) {
+func (sv *server) takeUploadTicket(r *http.Request) (uploadTicket, bool) {
 	given := bearerOf(r)
 	if r.Method != http.MethodPost || r.URL.Path != "/api/upload" || !strings.HasPrefix(given, ticketPrefix) {
 		return uploadTicket{}, false
 	}
-	wk.uploadTickets.Lock()
-	defer wk.uploadTickets.Unlock()
+	sv.wk.uploadTickets.Lock()
+	defer sv.wk.uploadTickets.Unlock()
 	hash := hashToken(given)
-	t, found := wk.uploadTickets.byHash[hash]
-	delete(wk.uploadTickets.byHash, hash)
-	if !found || !wk.now().Before(t.expires) || !validGrantUser(wk.settings(), t.user.Name) {
+	t, found := sv.wk.uploadTickets.byHash[hash]
+	delete(sv.wk.uploadTickets.byHash, hash)
+	if !found || !sv.wk.now().Before(t.expires) || !validGrantUser(sv.wk.settings(), t.user.Name) {
 		return uploadTicket{}, false
 	}
 	return t, true
@@ -72,15 +72,15 @@ func byToken(r *http.Request) bool {
 // tokenRequest: r as its token's user, as /mcp takes the token (mcpEndpoint),
 // or as the asker its upload ticket was made for: a wrong one is 401 and
 // counts against the client like a wrong password. ok false: answered.
-func (wk *Wiki) tokenRequest(w http.ResponseWriter, r *http.Request) (*http.Request, bool) {
+func (sv *server) tokenRequest(w http.ResponseWriter, r *http.Request) (*http.Request, bool) {
 	user, via := asker{}, ""
 	ticket, ticketed := uploadTicket{}, false
-	ok, wait := wk.mcpThrottle.try(wk, wk.clientKey(r), "", func() (ok bool) {
-		if ticket, ticketed = wk.takeUploadTicket(r); ticketed {
+	ok, wait := sv.wk.mcpThrottle.try(sv.wk, sv.clientKey(r), "", func() (ok bool) {
+		if ticket, ticketed = sv.takeUploadTicket(r); ticketed {
 			user, via = ticket.user, ticket.via
 			return true
 		}
-		user, via, ok = wk.mcpAuthorized(r)
+		user, via, ok = sv.mcpAuthorized(r)
 		return ok
 	})
 	if wait > 0 {

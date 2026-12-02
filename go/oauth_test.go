@@ -16,20 +16,20 @@ func TestOAuthClientID(t *testing.T) {
 	wk.sessionKey = []byte("a key for the test")
 	defer func() { wk.sessionKey = old }()
 	c := oauthClient{Name: "Claude", Redirects: []string{"https://claude.ai/api/mcp/auth_callback"}}
-	id := c.id(wk)
-	got, ok := wk.clientOf(id)
+	id := c.id(web(wk))
+	got, ok := web(wk).clientOf(id)
 	if !ok || got.Name != c.Name || len(got.Redirects) != 1 || got.Redirects[0] != c.Redirects[0] {
 		t.Fatalf("clientOf(%q) = %+v, %v", id, got, ok)
 	}
-	evil := oauthClient{Name: "Claude", Redirects: []string{"https://evil.example/cb"}}.id(wk)
+	evil := oauthClient{Name: "Claude", Redirects: []string{"https://evil.example/cb"}}.id(web(wk))
 	forged := evil[:strings.LastIndex(evil, ".")] + id[strings.LastIndex(id, "."):]
 	for _, bad := range []string{"", "zc1.", "zc1.x.y", id[:len(id)-1], forged, strings.TrimPrefix(id, clientIDPrefix)} {
-		if _, ok := wk.clientOf(bad); ok {
+		if _, ok := web(wk).clientOf(bad); ok {
 			t.Errorf("clientOf(%q) is a client", bad)
 		}
 	}
 	wk.sessionKey = []byte("another wiki's key")
-	if _, ok := wk.clientOf(id); ok {
+	if _, ok := web(wk).clientOf(id); ok {
 		t.Error("a client id signed with another key is a client")
 	}
 }
@@ -112,34 +112,34 @@ func TestAuthCodes(t *testing.T) {
 	wk := newWiki()
 	at := time.Date(2026, 11, 13, 12, 0, 0, 0, time.UTC)
 	set(t, &wk.clock, func() time.Time { return at })
-	code := wk.newCode(authCode{user: "alice"})
-	if c, ok, _ := wk.takeCode(code); !ok || c.user != "alice" {
+	code := web(wk).newCode(authCode{user: "alice"})
+	if c, ok, _ := web(wk).takeCode(code); !ok || c.user != "alice" {
 		t.Fatalf("takeCode = %+v, %v", c, ok)
 	}
 	// Used again while its connection is made: spendCode says so.
-	if _, ok, copied := wk.takeCode(code); ok || copied != "" {
+	if _, ok, copied := web(wk).takeCode(code); ok || copied != "" {
 		t.Error("a code works twice")
 	}
-	if wk.spendCode(code, "g1") {
+	if web(wk).spendCode(code, "g1") {
 		t.Error("a code used again while its connection was made isn't told")
 	}
 	// Used again after: the connection made with it, for the caller to end,
 	// also after the code's minute.
-	other := wk.newCode(authCode{user: "alice"})
-	wk.takeCode(other)
-	if !wk.spendCode(other, "g2") {
+	other := web(wk).newCode(authCode{user: "alice"})
+	web(wk).takeCode(other)
+	if !web(wk).spendCode(other, "g2") {
 		t.Error("a code used once is told as copied")
 	}
 	at = at.Add(codeLifetime)
-	if _, ok, copied := wk.takeCode(other); ok || copied != "g2" {
+	if _, ok, copied := web(wk).takeCode(other); ok || copied != "g2" {
 		t.Errorf("a code used again gives %q", copied)
 	}
-	late := wk.newCode(authCode{user: "alice"})
+	late := web(wk).newCode(authCode{user: "alice"})
 	at = at.Add(codeLifetime)
-	if _, ok, _ := wk.takeCode(late); ok {
+	if _, ok, _ := web(wk).takeCode(late); ok {
 		t.Error("a code works after a minute")
 	}
-	if _, ok, _ := wk.takeCode(""); ok {
+	if _, ok, _ := web(wk).takeCode(""); ok {
 		t.Error("no code is a code")
 	}
 }
@@ -177,18 +177,18 @@ func TestAConnectionsReach(t *testing.T) {
 		// new, so it isn't handed the groups she joins later.
 		{"all ticked, none new", less{Groups: groups("dev", "ops", "qa")}, form("write", "private", "group:dev", "group:ops"), less{Groups: groups("dev", "ops")}},
 	} {
-		_, got := wk.chooseReach(wk.settings(), alice, c.had, c.form)
+		_, got := web(wk).chooseReach(wk.settings(), alice, c.had, c.form)
 		if !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%s: %+v, want %+v", c.name, got, c.want)
 		}
 	}
 	// A viewer's only reads, whatever the form says.
-	if f, got := wk.chooseReach(wk.settings(), asUser("carol"), everything, form("write", "private")); !got.ReadOnly || !f.Viewer || !f.ReadOnly {
+	if f, got := web(wk).chooseReach(wk.settings(), asUser("carol"), everything, form("write", "private")); !got.ReadOnly || !f.Viewer || !f.ReadOnly {
 		t.Errorf("a viewer's connection: %+v", got)
 	}
 	// Without users only what it may do is asked.
 	wk.settings().Users = nil
-	if f, got := wk.chooseReach(wk.settings(), asker{}, everything, url.Values{"may": {"read"}, "see": {"private"}}); f.Users || got != (less{ReadOnly: true}) {
+	if f, got := web(wk).chooseReach(wk.settings(), asker{}, everything, url.Values{"may": {"read"}, "see": {"private"}}); f.Users || got != (less{ReadOnly: true}) {
 		t.Errorf("without users: %+v %+v", f, got)
 	}
 

@@ -24,14 +24,14 @@ import (
 // address beyond loopback, as --addr 0.0.0.0:5080: Config.Published), it has
 // no login, and that isn't on purpose (no-login = yes). On localhost alone
 // Zonewiki needs no login, as ever.
-func (wk *Wiki) needsSetup() bool {
-	s := wk.settings()
-	return !s.authOn() && !s.NoLogin && wk.reachable(s)
+func (sv *server) needsSetup() bool {
+	s := sv.wk.settings()
+	return !s.authOn() && !s.NoLogin && sv.reachable(s)
 }
 
 // reachable: other devices reach Zonewiki (needsSetup's three ways).
-func (wk *Wiki) reachable(s *Settings) bool {
-	return wk.cfg.AllowRemote || wk.cfg.Published || len(s.Hosts) > 0
+func (sv *server) reachable(s *Settings) bool {
+	return sv.wk.cfg.AllowRemote || sv.wk.cfg.Published || len(s.Hosts) > 0
 }
 
 // maySetLogin: the form answers: the wiki has no login, and either waits
@@ -39,19 +39,19 @@ func (wk *Wiki) reachable(s *Settings) bool {
 // reads and changes everything anyway and now may give it a login. Not a
 // wiki open to the network on purpose (no-login = yes): there anyone on
 // the network would lock everyone else out; its login is set on the host.
-func (wk *Wiki) maySetLogin() bool {
-	s := wk.settings()
-	return !s.authOn() && (!wk.reachable(s) || !s.NoLogin)
+func (sv *server) maySetLogin() bool {
+	s := sv.wk.settings()
+	return !s.authOn() && (!sv.reachable(s) || !s.NoLogin)
 }
 
 // setLoginHref: where the menu's Set a login leads in a wiki without a
 // login: the form, or where it doesn't answer the manual's section on
 // setting one on the host; "" with a login.
-func (wk *Wiki) setLoginHref() string {
+func (sv *server) setLoginHref() string {
 	switch {
-	case wk.settings().authOn():
+	case sv.wk.settings().authOn():
 		return ""
-	case wk.maySetLogin():
+	case sv.maySetLogin():
 		return "/setup"
 	}
 	return "/help/self-hosting#setting-a-login"
@@ -89,12 +89,12 @@ type setupView struct {
 // written: of two people sending the form at once, one sets the login,
 // the other is told to sign in), and only where it may be set in the
 // browser (maySetLogin).
-func (wk *Wiki) setupRoute(w http.ResponseWriter, r *http.Request) {
-	if !wk.maySetLogin() {
+func (sv *server) setupRoute(w http.ResponseWriter, r *http.Request) {
+	if !sv.maySetLogin() {
 		http.Redirect(w, r, "/", http.StatusFound)
 		return
 	}
-	v := &setupView{ConfigName: configName(), Asked: wk.needsSetup(), HasToken: wk.settings().MCPToken != "" || wk.settings().MCPReadToken != ""}
+	v := &setupView{ConfigName: configName(), Asked: sv.needsSetup(), HasToken: sv.wk.settings().MCPToken != "" || sv.wk.settings().MCPReadToken != ""}
 	if r.Method == http.MethodPost {
 		name := strings.ToLower(strings.TrimSpace(r.PostFormValue("username")))
 		password := r.PostFormValue("password")
@@ -110,7 +110,7 @@ func (wk *Wiki) setupRoute(w http.ResponseWriter, r *http.Request) {
 			v.Error = "The passwords differ."
 		default:
 			hash := hashPassword(password)
-			err := wk.changeSettings(name, func(f *settingsfile.File) error {
+			err := sv.wk.changeSettings(name, func(f *settingsfile.File) error {
 				if _, ok := f.Top["password"]; ok || len(f.Users) > 0 {
 					return errHasLogin
 				}
@@ -133,8 +133,8 @@ func (wk *Wiki) setupRoute(w http.ResponseWriter, r *http.Request) {
 				serverError(w, r, err)
 				return
 			}
-			logf("the wiki's login was set in the browser (/setup), from %s", wk.clientKey(r))
-			wk.setSessionHash(w, r, name, hash)
+			logf("the wiki's login was set in the browser (/setup), from %s", sv.clientKey(r))
+			sv.setSessionHash(w, r, name, hash)
 			http.Redirect(w, r, "/", http.StatusSeeOther)
 			return
 		}
@@ -147,7 +147,7 @@ func (wk *Wiki) setupRoute(w http.ResponseWriter, r *http.Request) {
 	if !v.Asked {
 		title = "Set a login"
 	}
-	wk.page(w, newReq(r), status, "setup.html", title, shell{noActions: true}, v)
+	sv.page(w, newReq(r), status, "setup.html", title, shell{noActions: true}, v)
 }
 
 // errHasLogin: the settings file has a login already (setupRoute).

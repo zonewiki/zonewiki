@@ -20,17 +20,17 @@ type linkRow struct {
 
 // openLinks: the open links an admin made, for the Users tab, by name
 // (sign-ups' are no one's to revoke: they expire within a day).
-func (wk *Wiki) openLinks() []linkRow {
-	links, err := wk.readLinks()
+func (sv *server) openLinks() []linkRow {
+	links, err := sv.wk.readLinks()
 	if err != nil {
 		logf("%v", err)
 	}
-	links = slices.DeleteFunc(links, func(l welcomeLink) bool { return l.Kind == "signup" || !madeByAdmin(wk.settings(), l) })
+	links = slices.DeleteFunc(links, func(l welcomeLink) bool { return l.Kind == "signup" || !madeByAdmin(sv.wk.settings(), l) })
 	sort.Slice(links, func(i, j int) bool { return links[i].User < links[j].User })
 	var rows []linkRow
 	for _, l := range links {
 		rows = append(rows, linkRow{User: l.User, Kind: l.Kind, Role: l.Role, By: l.By,
-			Expires: l.Expires.In(wk.zone()).Format("2 Jan 2006 15:04")})
+			Expires: l.Expires.In(sv.wk.zone()).Format("2 Jan 2006 15:04")})
 	}
 	return rows
 }
@@ -39,38 +39,38 @@ func (wk *Wiki) openLinks() []linkRow {
 
 // inviteRoute: POST /admin/users/invite, name and role: the Users tab with the
 // link, shown once.
-func (wk *Wiki) inviteRoute(w http.ResponseWriter, r *http.Request) {
-	wk.linkRoute(w, r, "invite", r.PostFormValue("name"), r.PostFormValue("role"))
+func (sv *server) inviteRoute(w http.ResponseWriter, r *http.Request) {
+	sv.linkRoute(w, r, "invite", r.PostFormValue("name"), r.PostFormValue("role"))
 }
 
 // resetRoute: POST /admin/users/{name}/reset.
-func (wk *Wiki) resetRoute(w http.ResponseWriter, r *http.Request) {
-	if wk.targetUser(w, r) == nil {
+func (sv *server) resetRoute(w http.ResponseWriter, r *http.Request) {
+	if sv.targetUser(w, r) == nil {
 		return
 	}
-	wk.linkRoute(w, r, "reset", r.PathValue("name"), "")
+	sv.linkRoute(w, r, "reset", r.PathValue("name"), "")
 }
 
-func (wk *Wiki) linkRoute(w http.ResponseWriter, r *http.Request, kind, name, role string) {
-	if !wk.mayMakeLink(userOf(r).Name) {
-		wk.showUsers(w, r, http.StatusTooManyRequests, "", fmt.Sprintf("You made %d links in the last hour: "+
+func (sv *server) linkRoute(w http.ResponseWriter, r *http.Request, kind, name, role string) {
+	if !sv.wk.mayMakeLink(userOf(r).Name) {
+		sv.showUsers(w, r, http.StatusTooManyRequests, "", fmt.Sprintf("You made %d links in the last hour: "+
 			"try again later.", linksPerHour))
 		return
 	}
-	token, err := wk.makeLink(wk.latestSettings(), kind, name, role, userOf(r).Name)
+	token, err := sv.wk.makeLink(sv.wk.latestSettings(), kind, name, role, userOf(r).Name)
 	if err != nil {
-		wk.showUsers(w, r, http.StatusConflict, "", "not made: "+err.Error())
+		sv.showUsers(w, r, http.StatusConflict, "", "not made: "+err.Error())
 		return
 	}
-	v := wk.usersData(r)
-	v.Link, v.LinkUser, v.LinkKind = linkURL(siteURL(wk.settings().BaseURL, r, ""), token), name, kind
-	wk.page(w, newReq(r), http.StatusOK, "users.html", "Admin · Users", shell{}, v)
+	v := sv.usersData(r)
+	v.Link, v.LinkUser, v.LinkKind = linkURL(siteURL(sv.wk.settings().BaseURL, r, ""), token), name, kind
+	sv.page(w, newReq(r), http.StatusOK, "users.html", "Admin · Users", shell{}, v)
 }
 
 // revokeRoute: POST /admin/users/{name}/revoke, name's open link.
-func (wk *Wiki) revokeRoute(w http.ResponseWriter, r *http.Request) {
+func (sv *server) revokeRoute(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
-	found, err := wk.revokeLink(name)
+	found, err := sv.wk.revokeLink(name)
 	if err != nil {
 		serverError(w, r, err)
 		return
@@ -95,19 +95,19 @@ type welcomeView struct {
 	Waiting           bool   // a sign-up done, waiting for an admin's approval
 }
 
-func (wk *Wiki) welcomeRoute(w http.ResponseWriter, r *http.Request) {
+func (sv *server) welcomeRoute(w http.ResponseWriter, r *http.Request) {
 	// The address holds the token: no other site is told it (every page's
 	// Referrer-Policy: same-origin, contentPolicy). Not no-referrer: under
 	// it a browser sends the form with "Origin: null", which the Origin
 	// check refuses, and the link wouldn't work.
-	rq, key := newReq(r), wk.clientKey(r)
+	rq, key := newReq(r), sv.clientKey(r)
 	dead := func(status int, msg string) {
-		wk.page(w, rq, status, "welcome.html", "Link", shell{noActions: true}, &welcomeView{Dead: true, Error: msg})
+		sv.page(w, rq, status, "welcome.html", "Link", shell{noActions: true}, &welcomeView{Dead: true, Error: msg})
 	}
 	var link *welcomeLink
-	ok, wait := wk.welcomeThrottle.try(wk, key, "", func() bool {
-		link = wk.findLink(r.PathValue("token"))
-		return link != nil && wk.settings().Users != nil && (link.Kind != "signup" || wk.signupOn(wk.settings()))
+	ok, wait := sv.wk.welcomeThrottle.try(sv.wk, key, "", func() bool {
+		link = sv.wk.findLink(r.PathValue("token"))
+		return link != nil && sv.wk.settings().Users != nil && (link.Kind != "signup" || sv.wk.signupOn(sv.wk.settings()))
 	})
 	if wait > 0 {
 		dead(http.StatusTooManyRequests, waitMessage(wait))
@@ -138,8 +138,8 @@ func (wk *Wiki) welcomeRoute(w http.ResponseWriter, r *http.Request) {
 			var hash string
 			var pending bool
 			var err error
-			_, wait := wk.welcomeThrottle.try(wk, key, "names "+link.Hash, func() bool {
-				hash, pending, err = wk.useSignup(link, v.User, password)
+			_, wait := sv.wk.welcomeThrottle.try(sv.wk, key, "names "+link.Hash, func() bool {
+				hash, pending, err = sv.wk.useSignup(link, v.User, password)
 				return err == nil
 			})
 			if wait > 0 {
@@ -154,16 +154,16 @@ func (wk *Wiki) welcomeRoute(w http.ResponseWriter, r *http.Request) {
 				v.Waiting = true
 				break
 			}
-			wk.setSessionHash(w, r, v.User, hash)
+			sv.setSessionHash(w, r, v.User, hash)
 			http.Redirect(w, r, "/", http.StatusSeeOther)
 			return
 		default:
-			hash, err := wk.useLink(link, password)
+			hash, err := sv.wk.useLink(link, password)
 			if err != nil {
 				v.Error = err.Error()
 				break
 			}
-			wk.setSessionHash(w, r, link.User, hash)
+			sv.setSessionHash(w, r, link.User, hash)
 			http.Redirect(w, r, "/", http.StatusSeeOther)
 			return
 		}
@@ -175,5 +175,5 @@ func (wk *Wiki) welcomeRoute(w http.ResponseWriter, r *http.Request) {
 	case "signup":
 		title = "Sign up"
 	}
-	wk.page(w, rq, status, "welcome.html", title, shell{noActions: true}, v)
+	sv.page(w, rq, status, "welcome.html", title, shell{noActions: true}, v)
 }

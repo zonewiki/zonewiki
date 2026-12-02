@@ -763,7 +763,7 @@ func TestMyTasks(t *testing.T) {
 	if got := all(""); !slices.Equal(got, []string{"Loose", "Milk", "Report"}) {
 		t.Errorf("work pinned: %v", got)
 	}
-	if c := wk.taskCounts(&Req{}); c.Count != 2 {
+	if c := web(wk).taskCounts(&Req{}); c.Count != 2 {
 		t.Errorf("the Tasks links count %+v, want the two due tasks", c)
 	}
 	// But a list that is left out.
@@ -771,7 +771,7 @@ func TestMyTasks(t *testing.T) {
 	if got := all(""); !slices.Equal(got, []string{"Loose", "Report"}) {
 		t.Errorf("shop left out: %v", got)
 	}
-	if c := wk.taskCounts(&Req{}); c.Count != 1 {
+	if c := web(wk).taskCounts(&Req{}); c.Count != 1 {
 		t.Errorf("the Tasks links count %+v, want the one due task not left out", c)
 	}
 	if err := wk.setListSettingsOp(asker{}, "shop", map[string]string{"home": "maybe"}); !refusedWith(err, refusedInvalid) {
@@ -1038,7 +1038,7 @@ func TestInboxScope(t *testing.T) {
 	if !inScope(filed, "shop", lists) || inScope(loose, "shop", lists) {
 		t.Error("inScope")
 	}
-	if c := wk.countTasks(asker{}, []*Task{filed, loose, {ID: "3", Title: "Due", DueDate: isoDay(wk.today())}}, lists, wk.inboxParams()); c.Count != 1 || c.Focus != 1 {
+	if c := web(wk).countTasks(asker{}, []*Task{filed, loose, {ID: "3", Title: "Due", DueDate: isoDay(wk.today())}}, lists, web(wk).inboxParams()); c.Count != 1 || c.Focus != 1 {
 		t.Errorf("the Inbox's counts %+v", c)
 	}
 	for _, name := range []string{"none", "inbox"} {
@@ -1650,17 +1650,17 @@ func TestTasksPageCaseOfAList(t *testing.T) {
 	wk := testWiki(t, map[string]string{"plan": "# Plan\n\n[[tasks: list=team]]\n"})
 	ref := teamList(t, wk, "")
 	rq := newReq(httptest.NewRequest("GET", "/tasks", nil))
-	c := wk.listTasksCase(rq, ref)
+	c := web(wk).listTasksCase(rq, ref)
 	if c.list == nil || c.list.Name != "team" || c.place != "list:"+c.list.Ref || c.title != "List: team" || c.missing != "" {
 		t.Errorf("a list: list %v place %q title %q missing %q", c.list, c.place, c.title, c.missing)
 	}
 	if len(c.sections) != 1 || c.sections[0].ID != "backlinks" || c.chip == "" {
 		t.Errorf("a list's backlinks: %v", c.sections)
 	}
-	if c := wk.listTasksCase(rq, inboxRef); !c.inbox || c.list != nil || c.place != inboxRef || c.title != "Inbox" || c.crumbs[1].Label != "Inbox" {
+	if c := web(wk).listTasksCase(rq, inboxRef); !c.inbox || c.list != nil || c.place != inboxRef || c.title != "Inbox" || c.crumbs[1].Label != "Inbox" {
 		t.Errorf("the Inbox: %+v", c)
 	}
-	c = wk.listTasksCase(rq, "nosuch")
+	c = web(wk).listTasksCase(rq, "nosuch")
 	if c.missing != "nosuch" || c.list != nil || c.inbox || c.place != "" || c.title != "List: nosuch" || c.key != "/tasks?list=nosuch" || c.crumbs[1].Label != "nosuch" {
 		t.Errorf("a list that isn't there: %+v", c)
 	}

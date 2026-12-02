@@ -359,22 +359,22 @@ func TestUploadTickets(t *testing.T) {
 	}
 	// Only the upload route takes it, and asking elsewhere doesn't spend it.
 	for _, r := range []*http.Request{with("GET", "/api/upload", ticket), with("POST", "/mcp", ticket), with("GET", "/_assets/a.png", ticket)} {
-		if _, ok := wk.takeUploadTicket(r); ok {
+		if _, ok := web(wk).takeUploadTicket(r); ok {
 			t.Errorf("%s %s takes a ticket", r.Method, r.URL.Path)
 		}
 	}
-	if got, ok := wk.takeUploadTicket(with("POST", "/api/upload", ticket)); !ok || got.name != "a.png" || got.page != "plans" {
+	if got, ok := web(wk).takeUploadTicket(with("POST", "/api/upload", ticket)); !ok || got.name != "a.png" || got.page != "plans" {
 		t.Fatalf("takeUploadTicket = %+v, %v", got, ok)
 	}
-	if _, ok := wk.takeUploadTicket(with("POST", "/api/upload", ticket)); ok {
+	if _, ok := web(wk).takeUploadTicket(with("POST", "/api/upload", ticket)); ok {
 		t.Error("a ticket works twice")
 	}
 	late := wk.newUploadTicket(uploadTicket{name: "b.png"})
 	*at = at.Add(ticketLifetime)
-	if _, ok := wk.takeUploadTicket(with("POST", "/api/upload", late)); ok {
+	if _, ok := web(wk).takeUploadTicket(with("POST", "/api/upload", late)); ok {
 		t.Error("a ticket works after its five minutes")
 	}
-	if _, ok := wk.takeUploadTicket(with("POST", "/api/upload", ticketPrefix)); ok {
+	if _, ok := web(wk).takeUploadTicket(with("POST", "/api/upload", ticketPrefix)); ok {
 		t.Error("no ticket is a ticket")
 	}
 	// One more than a user may hold ends their oldest, nobody else's; those
@@ -388,14 +388,14 @@ func TestUploadTickets(t *testing.T) {
 	if len(wk.uploadTickets.byHash) != ticketsPerUser+1 {
 		t.Errorf("%d tickets held", len(wk.uploadTickets.byHash))
 	}
-	if _, ok := wk.takeUploadTicket(with("POST", "/api/upload", mine[0])); ok {
+	if _, ok := web(wk).takeUploadTicket(with("POST", "/api/upload", mine[0])); ok {
 		t.Error("the oldest ticket outlived one too many")
 	}
-	if _, ok := wk.takeUploadTicket(with("POST", "/api/upload", mine[1])); !ok {
+	if _, ok := web(wk).takeUploadTicket(with("POST", "/api/upload", mine[1])); !ok {
 		t.Error("a ticket within the limit is gone")
 	}
 	// bob isn't a user of this wiki (it has none): his ticket is none.
-	if _, ok := wk.takeUploadTicket(with("POST", "/api/upload", theirs)); ok {
+	if _, ok := web(wk).takeUploadTicket(with("POST", "/api/upload", theirs)); ok {
 		t.Error("a ticket of a user who is no more works")
 	}
 }

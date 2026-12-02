@@ -331,7 +331,7 @@ Where a guard is named, it fails for a forgotten step; where none is, only the r
   In the browser's code HTML is not put together as text in new places (`innerHTML = …`), and the code passes ESLint.
   Guards: `TestTheProcessKeepsNoNewState`, `TestNoFunctionGetsLonger` (`go/structure_guard_test.go`), `tests/test_js_guards.py`.
 - **A file has a layer** (search, wiki, mcp, web, main, from the bottom; the table in `go/layers_guard_test.go`): a declaration names nothing a file of a layer above its own declares, and below the web layer nothing of `net/http`; a new file goes in the layer of what it holds, and a declaration in a file of its layer.
-  Under them all is the markdown renderer, a package (`go/internal/render`): it knows no wiki (what a render needs of one comes in `render.Env`, set by `Wiki.markdown`) and imports of Zonewiki only the leaf packages its guard names.
+  Under them all is the markdown renderer, a package (`go/internal/render`): it knows no wiki (what a render needs of one comes in `render.Env`, set by `server.markdown`) and imports of Zonewiki only the leaf packages its guard names.
   Guards: `TestNoLayerNamesOneAbove`, with a count per file of what is named above today, which only gets less; `TestRenderImportsOnlyLeaves`.
 - **What an operation refuses with is a catalog** (the comments of `go/messages.go` and `go/refusal.go`): a refusal is `refuse(key, values…)`, `refuseAs(kind, key, values…)` or `refuseSaid(kind, said)`, and a question asked first `&askError{key.with(…)}`.
   The text is a `message` constant in its area's `go/messages_*.go`, under the operation it belongs to; one that more than one area uses is in `go/messages.go`, named without an area's noun.

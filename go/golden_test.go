@@ -83,7 +83,7 @@ func TestGolden(t *testing.T) {
 		check("section_char_range", text, ranges, c["section_char_range"])
 		// Whatever the text, each ✎ has its section.
 		_, shown := mdtext.ParseFrontmatter(mdtext.StripH1(text))
-		if n := strings.Count(wk.markdown(shown, &render.Env{EditSlug: "p"}, false), `class="section-edit-btn"`); n != len(sections)-1 {
+		if n := strings.Count(web(wk).markdown(shown, &render.Env{EditSlug: "p"}, false), `class="section-edit-btn"`); n != len(sections)-1 {
 			t.Errorf("%d ✎ for %d sections: %q", n, len(sections)-1, text)
 		}
 		meta, body := mdtext.ParseFrontmatter(text)

@@ -22,9 +22,9 @@ import (
 	"zonewiki/internal/render"
 )
 
-func (wk *Wiki) helpRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("GET /help", wk.helpPage)
-	mux.HandleFunc("GET /help/{name...}", wk.helpPage)
+func (sv *server) helpRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /help", sv.helpPage)
+	mux.HandleFunc("GET /help/{name...}", sv.helpPage)
 }
 
 // specDocs: the spec's files, by name.
@@ -63,7 +63,7 @@ func findHelpDoc(name string) (helpDoc, bool) {
 
 // helpText: a document's markdown; the spec's list is made from the spec's
 // titles.
-func (wk *Wiki) helpText(d helpDoc) (string, error) {
+func (sv *server) helpText(d helpDoc) (string, error) {
 	if d.path != "" {
 		return readDoc(d.path)
 	}
@@ -76,7 +76,7 @@ func (wk *Wiki) helpText(d helpDoc) (string, error) {
 			continue
 		}
 		name := strings.TrimPrefix(s.name, "spec/")
-		fmt.Fprintf(&b, "- [%s](%s.md)\n", wk.manualTitle(name, text), name)
+		fmt.Fprintf(&b, "- [%s](%s.md)\n", sv.wk.manualTitle(name, text), name)
 	}
 	return b.String(), nil
 }
@@ -129,8 +129,8 @@ func docLinks(html, folder string, to func(target, fragment string) string) stri
 
 // renderHelp: a document's HTML, its links pointed by to (docLinks), its
 // ## and ### headings in toc (nil: not wanted).
-func (wk *Wiki) renderHelp(d helpDoc, text, host string, to func(target, fragment string) string, toc *[]render.TOCEntry) string {
-	html := wk.markdown(text, &render.Env{Host: host, HeadingIDs: render.HeadingAsID, TOC: toc}, false)
+func (sv *server) renderHelp(d helpDoc, text, host string, to func(target, fragment string) string, toc *[]render.TOCEntry) string {
+	html := sv.markdown(text, &render.Env{Host: host, HeadingIDs: render.HeadingAsID, TOC: toc}, false)
 	return docLinks(html, helpFolder(d), to)
 }
 
@@ -157,7 +157,7 @@ type helpView struct {
 }
 
 // helpPage: GET /help and /help/<name>: the manual, the spec, a screenshot.
-func (wk *Wiki) helpPage(w http.ResponseWriter, r *http.Request) {
+func (sv *server) helpPage(w http.ResponseWriter, r *http.Request) {
 	rq := newReq(r)
 	name := strings.Trim(r.PathValue("name"), "/")
 	if shot, ok := strings.CutPrefix(name, "screenshots/"); ok {
@@ -170,8 +170,8 @@ func (wk *Wiki) helpPage(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(manualPages()) == 0 && name == "" {
 		v := &helpView{Missing: true}
-		v.BreadcrumbHTML = wk.breadcrumb(rq, []crumb{{"Help", ""}}, "", false, "", "")
-		wk.page(w, rq, http.StatusOK, "help.html", "Help", shell{}, v)
+		v.BreadcrumbHTML = sv.breadcrumb(rq, []crumb{{"Help", ""}}, "", false, "", "")
+		sv.page(w, rq, http.StatusOK, "help.html", "Help", shell{}, v)
 		return
 	}
 	d, ok := findHelpDoc(name)
@@ -179,14 +179,14 @@ func (wk *Wiki) helpPage(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	text, err := wk.helpText(d)
+	text, err := sv.helpText(d)
 	if err != nil {
 		http.NotFound(w, r)
 		return
 	}
-	title := wk.manualTitle(name, text)
+	title := sv.wk.manualTitle(name, text)
 	var toc []render.TOCEntry
-	article := wk.renderHelp(d, text, r.Host, helpHref, &toc)
+	article := sv.renderHelp(d, text, r.Host, helpHref, &toc)
 	crumbs := []crumb{{"Help", "/help"}}
 	if strings.HasPrefix(d.name, "spec/") {
 		crumbs = append(crumbs, crumb{"Spec", "/help/spec"})
@@ -196,16 +196,16 @@ func (wk *Wiki) helpPage(w http.ResponseWriter, r *http.Request) {
 	} else {
 		crumbs = append(crumbs, crumb{title, ""})
 	}
-	v := &helpView{BreadcrumbHTML: wk.breadcrumb(rq, crumbs, "", false, "", ""),
+	v := &helpView{BreadcrumbHTML: sv.breadcrumb(rq, crumbs, "", false, "", ""),
 		RailTocHTML: railToc(toc), ArticleHTML: template.HTML(article)}
-	v.Prev, v.Next = wk.manualNeighbours(d.name, func(n string) string { return helpHref(n, "") })
-	wk.page(w, rq, http.StatusOK, "help.html", title, shell{wide: true}, v)
+	v.Prev, v.Next = sv.manualNeighbours(d.name, func(n string) string { return helpHref(n, "") })
+	sv.page(w, rq, http.StatusOK, "help.html", title, shell{wide: true}, v)
 }
 
 // manualNeighbours: the manual's pages before and after name in reading
 // order, as links made by href (nil at either end, and for what isn't a
 // page of the manual).
-func (wk *Wiki) manualNeighbours(name string, href func(string) string) (prev, next *crumb) {
+func (sv *server) manualNeighbours(name string, href func(string) string) (prev, next *crumb) {
 	pages := manualPages()
 	for i, p := range pages {
 		if p.name != name {
@@ -213,7 +213,7 @@ func (wk *Wiki) manualNeighbours(name string, href func(string) string) (prev, n
 		}
 		link := func(d helpDoc) *crumb {
 			text, _ := readDoc(d.path)
-			label := wk.manualTitle(d.name, text)
+			label := sv.wk.manualTitle(d.name, text)
 			if d.name == "" {
 				label = "Contents"
 			}
@@ -256,7 +256,7 @@ func manualFile(target string) string {
 }
 
 // manualMain: zonewiki manual DIR.
-func (wk *Wiki) manualMain(args []string, stdout, stderr io.Writer) int {
+func (sv *server) manualMain(args []string, stdout, stderr io.Writer) int {
 	var out string
 	for i := 0; i < len(args); i++ {
 		switch a := strings.TrimPrefix(args[i], "-"); {
@@ -298,14 +298,14 @@ func (wk *Wiki) manualMain(args []string, stdout, stderr io.Writer) int {
 	var list []entry
 	docs := append(append(pages, helpDoc{name: "spec"}), specDocs()...)
 	for _, d := range docs {
-		text, err := wk.helpText(d)
+		text, err := sv.helpText(d)
 		if err != nil {
 			fmt.Fprintln(stderr, "zonewiki manual:", err)
 			return 1
 		}
 		file := manualFile(d.name)
 		from := path.Dir(file)
-		html := wk.renderHelp(d, text, "", func(target, fragment string) string {
+		html := sv.renderHelp(d, text, "", func(target, fragment string) string {
 			rel, _ := filepath.Rel(from, manualFile(target))
 			if fragment != "" {
 				rel += "#" + fragment
@@ -316,7 +316,7 @@ func (wk *Wiki) manualMain(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintln(stderr, "zonewiki manual:", err)
 			return 1
 		}
-		list = append(list, entry{d.name, file, wk.manualTitle(d.name, text), helpFolder(d) == "manual"})
+		list = append(list, entry{d.name, file, sv.wk.manualTitle(d.name, text), helpFolder(d) == "manual"})
 	}
 	shots, _ := fs.Glob(docsRoot(), "docs/screenshots/*.png")
 	for _, s := range shots {

@@ -311,7 +311,7 @@ func TestPrivateHomeDoesntWaitForWrites(t *testing.T) {
 	done := make(chan int)
 	go func() {
 		mux := http.NewServeMux()
-		wk.pageRoutes(mux) // as the route is registered
+		web(wk).pageRoutes(mux) // as the route is registered
 		w := httptest.NewRecorder()
 		mux.ServeHTTP(w, withUser(httptest.NewRequest("GET", "/private", nil), "alice"))
 		done <- w.Code

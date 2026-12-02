@@ -15,15 +15,15 @@ import (
 // the page, which says who was told (told) or why nobody was (tell_error).
 // A page they don't see, or one that isn't there, is not found; in sharing
 // mode nobody is told.
-func (wk *Wiki) tellRoute(w http.ResponseWriter, r *http.Request) {
+func (sv *server) tellRoute(w http.ResponseWriter, r *http.Request) {
 	rq := newReq(r)
 	slug := r.PathValue("slug")
-	if p := wk.safePath(slug); p == "" || !exists(p) || rq.sharing || !wk.mayWatch(rq.who()) || !wk.canSee(rq.who(), slug) || r.ParseForm() != nil {
+	if p := sv.wk.safePath(slug); p == "" || !exists(p) || rq.sharing || !sv.wk.mayWatch(rq.who()) || !sv.wk.canSee(rq.who(), slug) || r.ParseForm() != nil {
 		http.NotFound(w, r)
 		return
 	}
 	q := url.Values{}
-	told, err := wk.tellPage(rq.who(), slug, formNames(r.PostForm["user"]), formNames(r.PostForm["group"]), r.PostFormValue("note"))
+	told, err := sv.wk.tellPage(rq.who(), slug, formNames(r.PostForm["user"]), formNames(r.PostForm["group"]), r.PostFormValue("note"))
 	if err != nil {
 		q.Set("tell_error", err.Error())
 	} else {

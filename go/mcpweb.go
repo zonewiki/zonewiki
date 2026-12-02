@@ -49,13 +49,13 @@ func laterVersion(r *http.Request, body []byte) (*rpcResponse, bool) {
 // the user, read-only as a connection told to only read is). via: that
 // connection's name, for what it writes (commitTrailers). The one place a
 // token becomes an asker.
-func (wk *Wiki) mcpAuthorized(r *http.Request) (user asker, via string, ok bool) {
+func (sv *server) mcpAuthorized(r *http.Request) (user asker, via string, ok bool) {
 	auth := r.Header.Get("Authorization")
 	if !strings.HasPrefix(auth, "Bearer ") {
 		return asker{}, "", false
 	}
 	given := strings.TrimSpace(auth[len("Bearer "):])
-	s := wk.settings()
+	s := sv.wk.settings()
 	if s.Users == nil {
 		if tokenMatches(given, s.MCPToken) {
 			return asker{}, "", true
@@ -63,7 +63,7 @@ func (wk *Wiki) mcpAuthorized(r *http.Request) (user asker, via string, ok bool)
 		if tokenMatches(given, s.MCPReadToken) {
 			return less{ReadOnly: true}.asker(""), "", true
 		}
-		return wk.connectionUser(s, given)
+		return sv.connectionUser(s, given)
 	}
 	for _, u := range s.Users {
 		if u.Disabled {
@@ -76,26 +76,26 @@ func (wk *Wiki) mcpAuthorized(r *http.Request) (user asker, via string, ok bool)
 			return less{ReadOnly: true}.asker(u.Name), "", true
 		}
 	}
-	return wk.connectionUser(s, given)
+	return sv.connectionUser(s, given)
 }
 
 // connectionUser: given is the access token of a connection (grants.go),
 // whose user may still have one: that user, with what the connection was
 // given less, and the name its client gave (clientName: never "", which
 // is an MCP token's).
-func (wk *Wiki) connectionUser(s *Settings, given string) (user asker, via string, ok bool) {
+func (sv *server) connectionUser(s *Settings, given string) (user asker, via string, ok bool) {
 	if !oauthOn(s) {
 		return asker{}, "", false
 	}
-	if g := wk.grantOf(given); g != nil && validGrantUser(s, g.User) {
+	if g := sv.wk.grantOf(given); g != nil && validGrantUser(s, g.User) {
 		return g.asker(g.User), clientName(g.Client), true
 	}
 	return asker{}, "", false
 }
 
 // mcpOn: some token is set, so /mcp answers.
-func (wk *Wiki) mcpOn() bool {
-	s := wk.settings()
+func (sv *server) mcpOn() bool {
+	s := sv.wk.settings()
 	if s.Users == nil {
 		return s.MCPToken != "" || s.MCPReadToken != ""
 	}
@@ -116,16 +116,16 @@ const mcpBatchMost = 20
 // mcpEndpoint: MCP over HTTP, one JSON-RPC message (or a batch) per POST,
 // answered with JSON. GET (a server-sent event stream) and DELETE (ending
 // a session) aren't offered: there are no notifications and no sessions.
-func (wk *Wiki) mcpEndpoint(w http.ResponseWriter, r *http.Request) {
+func (sv *server) mcpEndpoint(w http.ResponseWriter, r *http.Request) {
 	// With OAuth a client that sends no token is told where to get one (a
 	// 401 naming the metadata, RFC 9728), token set or not.
 	challenge := "Bearer"
-	if s := wk.settings(); oauthOn(s) {
+	if s := sv.wk.settings(); oauthOn(s) {
 		challenge = `Bearer resource_metadata="` + resourceMetaURL(s, r) + `", scope="` + oauthScope + `"`
-	} else if !wk.mcpOn() {
+	} else if !sv.mcpOn() {
 		msg := "MCP is off: make a token at /assistant in the browser (or on the host: zonewiki config token, " +
 			"with run.sh ./run.sh config token) and send it as 'Authorization: Bearer <token>'"
-		if wk.settings().Users != nil {
+		if sv.wk.settings().Users != nil {
 			msg = "MCP is off: a user makes their token at /assistant in the browser (or on the host: zonewiki user token NAME, " +
 				"with run.sh ./run.sh user token NAME) and sends it as 'Authorization: Bearer <token>'"
 		}
@@ -141,8 +141,8 @@ func (wk *Wiki) mcpEndpoint(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	user, via := asker{}, ""
-	ok, wait := wk.mcpThrottle.try(wk, wk.clientKey(r), "", func() (ok bool) { // a token names no account
-		user, via, ok = wk.mcpAuthorized(r)
+	ok, wait := sv.wk.mcpThrottle.try(sv.wk, sv.clientKey(r), "", func() (ok bool) { // a token names no account
+		user, via, ok = sv.mcpAuthorized(r)
 		return ok
 	})
 	if wait > 0 {
@@ -170,7 +170,7 @@ func (wk *Wiki) mcpEndpoint(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, rpcError(nil, -32700, "Parse error"))
 		return
 	}
-	call := func(name string, args jsonObj) ([]toolContent, error) { return wk.callMCPTool(r, name, args) }
+	call := func(name string, args jsonObj) ([]toolContent, error) { return sv.callMCPTool(r, name, args) }
 	if batch, ok := jsonobj.As[[]json.RawMessage](body); ok { // a batch (protocol 2025-03-26)
 		if len(batch) > mcpBatchMost {
 			writeJSON(w, http.StatusBadRequest, rpcError(nil, -32600, "Invalid Request: a batch holds at most "+itoa(mcpBatchMost)+" messages"))
@@ -178,7 +178,7 @@ func (wk *Wiki) mcpEndpoint(w http.ResponseWriter, r *http.Request) {
 		}
 		replies := []*rpcResponse{}
 		for _, m := range batch {
-			reply, err := wk.handleMCP(m, user, call)
+			reply, err := sv.wk.handleMCP(m, user, call)
 			if err != nil {
 				serverError(w, r, err)
 				return
@@ -198,7 +198,7 @@ func (wk *Wiki) mcpEndpoint(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, refusal)
 		return
 	}
-	reply, err := wk.handleMCP(body, user, call)
+	reply, err := sv.wk.handleMCP(body, user, call)
 	if err != nil {
 		serverError(w, r, err)
 		return
@@ -213,21 +213,21 @@ func (wk *Wiki) mcpEndpoint(w http.ResponseWriter, r *http.Request) {
 // callMCPTool runs a tool for the request r, as its token's user: links in
 // its answer use base-url (the settings file), else the address the client reached Zonewiki at,
 // https behind a proxy that says so (siteURL, as every other address Zonewiki hands out).
-func (wk *Wiki) callMCPTool(r *http.Request, name string, args jsonObj) ([]toolContent, error) {
-	base := siteURL(wk.settings().BaseURL, r, "")
+func (sv *server) callMCPTool(r *http.Request, name string, args jsonObj) ([]toolContent, error) {
+	base := siteURL(sv.wk.settings().BaseURL, r, "")
 	tool, ok := mcpToolTable[name]
 	if !ok {
 		return nil, toolErr("Unknown tool: " + name)
 	}
 	if tool.writes == toolWritesPages {
-		wk.pagesMu.Lock()
-		defer wk.pagesMu.Unlock()
+		sv.wk.pagesMu.Lock()
+		defer sv.wk.pagesMu.Unlock()
 	}
 	// Asked here first, for an answer that says why before the tool looks
 	// at anything; the operations refuse the same on their own (canWrite,
 	// mayWriteTasks).
-	if tool.writes != toolWritesNothing && wk.changesNothing(userOf(r)) {
-		return nil, toolErr(wk.noChangeMsg(userOf(r)).String())
+	if tool.writes != toolWritesNothing && sv.wk.changesNothing(userOf(r)) {
+		return nil, toolErr(sv.wk.noChangeMsg(userOf(r)).String())
 	}
 	// Which connection the call came through goes with the arguments, for
 	// the commit's message (mcpMark); whatever a client sent under that
@@ -239,10 +239,10 @@ func (wk *Wiki) callMCPTool(r *http.Request, name string, args jsonObj) ([]toolC
 	var out []toolContent
 	var err error
 	if tool.content != nil {
-		out, err = tool.content(wk, args, base, userOf(r))
+		out, err = tool.content(sv.wk, args, base, userOf(r))
 	} else {
 		var text string
-		text, err = tool.run(wk, args, base, userOf(r))
+		text, err = tool.run(sv.wk, args, base, userOf(r))
 		out = textContent(text)
 	}
 	// What an operation refused (a bad date, a page that isn't there, a

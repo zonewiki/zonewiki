@@ -113,13 +113,13 @@ func paramsScope(p TasksParams) string {
 // something can be written: the page's embed, the list it shows, the
 // settings of All tasks; not for a viewer nor in sharing mode. The ⋯ menu
 // itself is for whoever sees the tasks (Export tasks), not in sharing mode.
-func (wk *Wiki) buildTasksEmbed(rq *Req, params TasksParams, instance int, headless bool, page, data string) string {
+func (sv *server) buildTasksEmbed(rq *Req, params TasksParams, instance int, headless bool, page, data string) string {
 	user := rq.who()
-	lists := rq.taskLists(wk)
+	lists := rq.taskLists(sv.wk)
 	list, shown := resolveList(params.Get("list"), lists)
 	var settingsAt *embedSettingsAt
 	if !headless && rq != nil && !rq.sharing {
-		settingsAt = wk.embedSettingsFor(user, params, page, list, shown)
+		settingsAt = sv.embedSettingsFor(user, params, page, list, shown)
 	}
 	// view=: the tab; group=: how the Open tab shows its tasks.
 	view, group := embedView(params), embedGroup(params)
@@ -138,12 +138,12 @@ func (wk *Wiki) buildTasksEmbed(rq *Req, params TasksParams, instance int, headl
 		Limit: limit, Labels: labels, InstanceID: instance, Sfx: sfx, Headless: headless,
 		Keep: keep, Home: scope == mineScope || isInbox(scope, lists),
 		NewTags:       strings.Join(newTaskTags(params), ","),
-		CanAssign:     wk.settings().Users != nil,
-		Assignee:      wk.assigneeParam(params),
-		PrivateFolder: wk.privateFolder(user),
-		ListsJSON:     wk.listChoicesJSON(user, lists),
-		Unfollowed:    strings.Join(wk.watchesOf(user.Name).Unfollowed, ","),
-		InboxPrivate:  !wk.inboxOwner(user).Shared(),
+		CanAssign:     sv.wk.settings().Users != nil,
+		Assignee:      sv.assigneeParam(params),
+		PrivateFolder: sv.wk.privateFolder(user),
+		ListsJSON:     sv.listChoicesJSON(user, lists),
+		Unfollowed:    strings.Join(sv.wk.watchesOf(user.Name).Unfollowed, ","),
+		InboxPrivate:  !sv.wk.inboxOwner(user).Shared(),
 		Data:          template.HTML(data),
 		// The ⋯ menu where there are settings, or where the tasks are shown
 		// for themselves: on /tasks, or an embed on its page's own view, not
@@ -154,9 +154,9 @@ func (wk *Wiki) buildTasksEmbed(rq *Req, params TasksParams, instance int, headl
 	// asks: into the list shown (canWriteList), else each where its own list
 	// says, which is no one place.
 	if shown {
-		v.Writes = v.Menu && wk.canWriteList(user, list)
+		v.Writes = v.Menu && sv.wk.canWriteList(user, list)
 	} else {
-		v.Writes = v.Menu && wk.mayWriteTasks(user) == nil
+		v.Writes = v.Menu && sv.wk.mayWriteTasks(user) == nil
 	}
 	// What is yours to do opens on Today: My tasks, a list of your own, a
 	// view of every task where that is the Tasks links' (a wiki without
@@ -165,7 +165,7 @@ func (wk *Wiki) buildTasksEmbed(rq *Req, params TasksParams, instance int, headl
 	// with or without a date), and All tasks beside My tasks.
 	allTasksPage := page == "" && !headless && scope == "" && len(lists) > 0 // /tasks, where the Tasks links go to My tasks
 	switch {
-	case shown && !list.Private() && wk.settings().Users != nil, isInbox(scope, lists), allTasksPage:
+	case shown && !list.Private() && sv.wk.settings().Users != nil, isInbox(scope, lists), allTasksPage:
 		v.DefaultView = "open"
 	}
 	if scope == updatesScope {
@@ -173,7 +173,7 @@ func (wk *Wiki) buildTasksEmbed(rq *Req, params TasksParams, instance int, headl
 		// Writes: Mark all read, for who may write tasks (what they have read
 		// is kept with no list, in Zonewiki's own folder: no place's).
 		v.Updates, v.Menu, v.Settings, v.DefaultView = true, false, nil, "open"
-		v.Writes = !headless && rq != nil && wk.mayWriteTasks(user) == nil
+		v.Writes = !headless && rq != nil && sv.wk.mayWriteTasks(user) == nil
 	} else if scope == mineScope {
 		// My tasks: the browser needs the lists left out of it and whether
 		// assignment counts (TasksCore.inMine, as mineFilter).
@@ -184,7 +184,7 @@ func (wk *Wiki) buildTasksEmbed(rq *Req, params TasksParams, instance int, headl
 			}
 		}
 		v.Out, v.Mine = strings.Join(refs, "|"), "lists"
-		if wk.mineAssigns(user) {
+		if sv.wk.mineAssigns(user) {
 			v.Mine = "assign"
 		}
 	} else if shown {
@@ -205,26 +205,26 @@ func (wk *Wiki) buildTasksEmbed(rq *Req, params TasksParams, instance int, headl
 // page, My tasks' or All tasks' when the view is no page's embed and user
 // may write where they are kept, and the settings of the list it shows
 // (list, when shown) when user may manage it. nil: nowhere.
-func (wk *Wiki) embedSettingsFor(user asker, params TasksParams, page string, list ListInfo, shown bool) *embedSettingsAt {
+func (sv *server) embedSettingsFor(user asker, params TasksParams, page string, list ListInfo, shown bool) *embedSettingsAt {
 	at := &embedSettingsAt{Index: -1}
 	src := params.src
 	// The settings of a view that is no page's embed: My tasks' are kept
 	// with the user's own lists (setMineParams), All tasks' in the shared
 	// registry, which is everyone's (setAllTasksParams).
 	mine := paramsScope(params) == mineScope
-	sets := wk.mayWriteTasksAt(user, everyone()) == nil
+	sets := sv.wk.mayWriteTasksAt(user, everyone()) == nil
 	if mine {
-		sets = wk.mayWriteTasksAt(user, wk.ownerPlace(wk.mineOwner(user))) == nil
+		sets = sv.wk.mayWriteTasksAt(user, sv.wk.ownerPlace(sv.wk.mineOwner(user))) == nil
 	}
 	switch {
-	case src != nil && src.index >= 0 && page != "" && wk.canWrite(user, page):
+	case src != nil && src.index >= 0 && page != "" && sv.wk.canWrite(user, page):
 		at.Page, at.Index, at.Raw, at.Embed = page, src.index, src.raw, true
 	case src != nil && src.index < 0 && page == "" && sets:
 		at.Raw, at.Mine = src.raw, mine
 	default:
 		at = nil
 	}
-	if shown && wk.canManageList(user, list) {
+	if shown && sv.wk.canManageList(user, list) {
 		if at == nil {
 			at = &embedSettingsAt{Index: -1}
 		}
@@ -239,7 +239,7 @@ func (wk *Wiki) embedSettingsFor(user asker, params TasksParams, page string, li
 		}
 		at.List, at.ListSettings = list.Ref, jsonobj.Text(set)
 		// Left out of My tasks counts for a list that is the user's own.
-		at.Home = list.Private() || !wk.mineAssigns(user)
+		at.Home = list.Private() || !sv.wk.mineAssigns(user)
 	}
 	return at
 }
@@ -285,12 +285,12 @@ type listChoice struct {
 
 // listChoicesJSON: the lists user sees, by their refs in order, as JSON
 // (tasksEmbedView.ListsJSON).
-func (wk *Wiki) listChoicesJSON(user asker, lists map[string]ListInfo) string {
+func (sv *server) listChoicesJSON(user asker, lists map[string]ListInfo) string {
 	choices := []listChoice{}
-	follows := wk.followsList(user, lists)
+	follows := sv.wk.followsList(user, lists)
 	for _, ref := range sortedKeys(lists) {
 		l := lists[ref]
-		choices = append(choices, listChoice{Ref: ref, Private: l.Private(), Group: l.Group(), Members: wk.listMembers(l), Following: follows[ref]})
+		choices = append(choices, listChoice{Ref: ref, Private: l.Private(), Group: l.Group(), Members: sv.wk.listMembers(l), Following: follows[ref]})
 	}
 	return jsonobj.Text(choices)
 }
@@ -299,7 +299,7 @@ func (wk *Wiki) listChoicesJSON(user asker, lists map[string]ListInfo) string {
 // list has (for whoever looks): a line that says so, and for who may make
 // lists a button that makes it; instance: which embed of the page (its
 // id, by which js/forms.js knows its form is Zonewiki's).
-func (wk *Wiki) noListHTML(rq *Req, name string, instance int) string {
+func (sv *server) noListHTML(rq *Req, name string, instance int) string {
 	sfx := ""
 	if instance > 0 {
 		sfx = "-" + strconv.Itoa(instance)
@@ -307,7 +307,7 @@ func (wk *Wiki) noListHTML(rq *Req, name string, instance int) string {
 	var b bytes.Buffer
 	err := partials.ExecuteTemplate(&b, "tasks_no_list", map[string]any{
 		// The form makes a shared list: everyone's.
-		"Name": name, "Sfx": sfx, "Create": rq != nil && !rq.sharing && wk.mayWriteTasksAt(rq.who(), everyone()) == nil})
+		"Name": name, "Sfx": sfx, "Create": rq != nil && !rq.sharing && sv.wk.mayWriteTasksAt(rq.who(), everyone()) == nil})
 	if err != nil {
 		logf("task list embed: %v", err)
 	}
@@ -320,8 +320,8 @@ func (wk *Wiki) noListHTML(rq *Req, name string, instance int) string {
 // [[tasks: …]] holds: they are in the shared registry ("all": the params
 // an embed would have, allSettingKeys). A value that can't be read is left
 // out, the others stay (validSettings).
-func (wk *Wiki) allTasksParams() TasksParams {
-	set := validSettings(wk.taskFiles.ReadLists(taskmodel.SharedOwner).All, allSettingKeys, wk.taskFiles.ListsPath(taskmodel.SharedOwner))
+func (sv *server) allTasksParams() TasksParams {
+	set := validSettings(sv.wk.taskFiles.ReadLists(taskmodel.SharedOwner).All, allSettingKeys, sv.wk.taskFiles.ListsPath(taskmodel.SharedOwner))
 	raw := setEmbedArgs("", set)
 	p := parseTasksParams(raw)
 	p.src = &embedSrc{-1, raw}
@@ -330,40 +330,40 @@ func (wk *Wiki) allTasksParams() TasksParams {
 
 // setAllTasksParams writes the settings of All tasks with those of set
 // changed, in a commit by user; was: the params as the dialog saw them.
-func (wk *Wiki) setAllTasksParams(user asker, was string, set map[string]string) error {
+func (sv *server) setAllTasksParams(user asker, was string, set map[string]string) error {
 	// They are in the shared registry: everyone's.
-	if err := wk.mayWriteTasksAt(user, everyone()); err != nil {
+	if err := sv.wk.mayWriteTasksAt(user, everyone()); err != nil {
 		return err
 	}
 	set, err := checkEmbedSettings(set, allSettingKeys)
 	if err != nil {
 		return err
 	}
-	wk.taskFiles.Lock()
-	defer wk.taskFiles.Unlock()
-	if wk.allTasksParams().src.raw != was {
+	sv.wk.taskFiles.Lock()
+	defer sv.wk.taskFiles.Unlock()
+	if sv.allTasksParams().src.raw != was {
 		return errEmbedChanged
 	}
-	reg, err := wk.taskFiles.ReadListsStrict(taskmodel.SharedOwner)
+	reg, err := sv.wk.taskFiles.ReadListsStrict(taskmodel.SharedOwner)
 	if err != nil {
 		return err
 	}
 	reg.All = parseTasksParams(setEmbedArgs(was, set)).m
-	path, err := wk.taskFiles.WriteListsLocked(user, taskmodel.SharedOwner, reg)
+	path, err := sv.wk.taskFiles.WriteListsLocked(user, taskmodel.SharedOwner, reg)
 	if err != nil {
 		return err
 	}
-	return wk.commitLists(user, "Change the settings of All tasks", path)
+	return sv.wk.commitLists(user, "Change the settings of All tasks", path)
 }
 
 // setEmbedParamsOp changes the params of the index-th [[tasks: …]] of the
 // page slug (setEmbedParams), in a commit by user.
-func (wk *Wiki) setEmbedParamsOp(user asker, slug string, index int, was string, set map[string]string) error {
+func (sv *server) setEmbedParamsOp(user asker, slug string, index int, was string, set map[string]string) error {
 	set, err := checkEmbedSettings(set, embedSettingKeys)
 	if err != nil {
 		return err
 	}
-	_, _, _, err = wk.changePageOp(user, slug, "Change the task list's settings on", "", func(old string) (string, error) {
+	_, _, _, err = sv.wk.changePageOp(user, slug, "Change the task list's settings on", "", func(old string) (string, error) {
 		text, err := setEmbedParams(old, index, was, set)
 		if err == nil && text == old {
 			return "", refuseAs(refusedUnchanged, msgTaskEmbedNothingToChange)
@@ -381,7 +381,7 @@ func (wk *Wiki) setEmbedParamsOp(user asker, slug string, index int, was string,
 // was, set} for the user's My tasks, {list, set} for a list's own settings
 // (list: its ref); set: the params to change, "" taking one out. Answers
 // {ok} or {error}.
-func (wk *Wiki) tasksSettingsRoute(w http.ResponseWriter, r *http.Request) {
+func (sv *server) tasksSettingsRoute(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Page  string            `json:"page"`
 		Index int               `json:"index"`
@@ -398,13 +398,13 @@ func (wk *Wiki) tasksSettingsRoute(w http.ResponseWriter, r *http.Request) {
 	}
 	user := userOf(r)
 	if body.List != "" {
-		err = wk.setListSettingsOp(user, body.List, body.Set)
+		err = sv.wk.setListSettingsOp(user, body.List, body.Set)
 	} else if body.Mine {
-		err = wk.setMineParams(user, body.Was, body.Set)
+		err = sv.wk.setMineParams(user, body.Was, body.Set)
 	} else if body.All {
-		err = wk.setAllTasksParams(user, body.Was, body.Set)
+		err = sv.setAllTasksParams(user, body.Was, body.Set)
 	} else {
-		err = wk.setEmbedParamsOp(user, body.Page, body.Index, body.Was, body.Set)
+		err = sv.setEmbedParamsOp(user, body.Page, body.Index, body.Was, body.Set)
 	}
 	rf, refused := refusalOf(err)
 	switch {
@@ -427,12 +427,12 @@ type tasksEmbed struct{ placeholder, html string }
 // page has it (listOnPage), and a name no list has a line that says so.
 // settings: text is that page's as its file has it (a page view, not a
 // preview or an old version), so the embeds get the settings dialog.
-func (wk *Wiki) processTasksEmbeds(rq *Req, text, page string, settings bool) (string, []tasksEmbed) {
+func (sv *server) processTasksEmbeds(rq *Req, text, page string, settings bool) (string, []tasksEmbed) {
 	at := ""
 	if settings {
 		at = page
 	}
-	lists := rq.taskLists(wk)
+	lists := rq.taskLists(sv.wk)
 	var embeds []tasksEmbed
 	if rq.who().Name == visitor {
 		// A public wiki's visitor sees no task, so no task list: the page
@@ -456,17 +456,17 @@ func (wk *Wiki) processTasksEmbeds(rq *Req, text, page string, settings bool) (s
 			// No list=: All tasks, or My tasks with mine=1; list=inbox: the
 			// Inbox (the tasks in no list). Each with its own settings, as
 			// /tasks shows it.
-			shown := wk.allTasksParams()
+			shown := sv.allTasksParams()
 			switch {
 			case paramsScope(params) == mineScope:
-				shown = wk.mineParams(rq.who())
+				shown = sv.wk.mineParams(rq.who())
 			case name != "":
-				shown = wk.inboxParams()
+				shown = sv.inboxParams()
 			}
 			shown = onPage(shown, params)
 			found = append(found, embedded{params: shown})
 			scopes = append(scopes, paramsScope(shown))
-		} else if l, ok := wk.listOnPage(name, page, rq.who(), lists); ok {
+		} else if l, ok := sv.wk.listOnPage(name, page, rq.who(), lists); ok {
 			shown := listEmbedParams(l, params)
 			found = append(found, embedded{params: shown})
 			scopes = append(scopes, paramsScope(shown))
@@ -477,12 +477,12 @@ func (wk *Wiki) processTasksEmbeds(rq *Req, text, page string, settings bool) (s
 	})
 	data := ""
 	if settings && len(scopes) > 0 {
-		data = wk.tasksInitial(rq, scopes...)
+		data = sv.tasksInitial(rq, scopes...)
 	}
 	for i, e := range found {
-		html := wk.noListHTML(rq, e.missing, i)
+		html := sv.noListHTML(rq, e.missing, i)
 		if e.missing == "" {
-			html = wk.buildTasksEmbed(rq, e.params, i, false, at, data)
+			html = sv.buildTasksEmbed(rq, e.params, i, false, at, data)
 			data = ""
 		}
 		embeds = append(embeds, tasksEmbed{tasksPlaceholder + "_" + strconv.Itoa(i), html})
@@ -492,10 +492,10 @@ func (wk *Wiki) processTasksEmbeds(rq *Req, text, page string, settings bool) (s
 
 // assignablePeople: who a task can be assigned to, and who asks ("me"): for
 // the browser's completion, its cards and its @me. No names in sharing mode.
-func (wk *Wiki) assignablePeople(r *http.Request) map[string]any {
+func (sv *server) assignablePeople(r *http.Request) map[string]any {
 	names := []string{}
 	if !sharingOn(r) {
-		names = wk.settings().assignableUsers()
+		names = sv.wk.settings().assignableUsers()
 	}
 	return map[string]any{"users": names, "me": userOf(r).Name}
 }
@@ -513,14 +513,14 @@ func (wk *Wiki) assignablePeople(r *http.Request) map[string]any {
 // one list doesn't carry every open task the user sees, with every
 // description rendered. A list of every task ("": All tasks, a tag's view)
 // takes them all.
-func (wk *Wiki) tasksInitial(rq *Req, scopes ...string) string {
-	word := wk.tasksWord(rq.who(), scopes...) // of these tasks: read before them (tasksapi.go, Zone-Tasks)
-	tasks := wk.viewTasks(rq.who(), rq.openTasks(wk), rq.taskLists(wk), func() []*Task { return rq.recentClosed(wk) }, scopes...)
+func (sv *server) tasksInitial(rq *Req, scopes ...string) string {
+	word := sv.wk.tasksWord(rq.who(), scopes...) // of these tasks: read before them (tasksapi.go, Zone-Tasks)
+	tasks := sv.wk.viewTasks(rq.who(), rq.openTasks(sv.wk), rq.taskLists(sv.wk), func() []*Task { return rq.recentClosed(sv.wk) }, scopes...)
 	block := map[string]any{}
 	// With users, who a task can be assigned to and who looks, as GET
 	// /api/tasks/assignable answers (js/taskutil.js setPeople).
-	if wk.settings().Users != nil {
-		block["people"] = wk.assignablePeople(rq.r)
+	if sv.wk.settings().Users != nil {
+		block["people"] = sv.assignablePeople(rq.r)
 	}
 	// Not a long list: its tasks are megabytes, and a page goes as it is
 	// while GET /api/tasks answers gzipped (gzipTasks), a tenth of it. The
@@ -539,8 +539,8 @@ func (wk *Wiki) tasksInitial(rq *Req, scopes ...string) string {
 			comments = append(comments, c.Text)
 		}
 	}
-	block["word"], block["order"], block["tasks"] = word, wk.mineOrder(rq.who()), wk.apiTasks(tasks)
-	block["notes"], block["comments"] = wk.renderNotes(rq, notes, false), wk.renderNotes(rq, comments, true)
+	block["word"], block["order"], block["tasks"] = word, sv.wk.mineOrder(rq.who()), sv.wk.apiTasks(tasks)
+	block["notes"], block["comments"] = sv.renderNotes(rq, notes, false), sv.renderNotes(rq, comments, true)
 	return taskData(block)
 }
 
@@ -578,12 +578,12 @@ func injectTasksEmbeds(html string, embeds []tasksEmbed) string {
 // taskCounts: the open tasks in Focus (started, or due today or earlier)
 // and of those how many are overdue or due today, of My tasks (mineFilter):
 // what the Tasks links open. With no list in the wiki that is every task.
-func (wk *Wiki) taskCounts(rq *Req) TaskCounts {
-	return rq.keptCounts(wk, "mine", func() TaskCounts {
-		c := wk.countTasks(rq.who(), rq.openTasks(wk), rq.taskLists(wk), mineScopeParams)
+func (sv *server) taskCounts(rq *Req) TaskCounts {
+	return rq.keptCounts(sv.wk, "mine", func() TaskCounts {
+		c := sv.countTasks(rq.who(), rq.openTasks(sv.wk), rq.taskLists(sv.wk), mineScopeParams)
 		// New: every task with news for the user, wherever it is and also one
 		// closed lately: what they gave away is not in My tasks.
-		c.New = len(wk.updatesFor(rq.who(), rq.openTasks(wk), rq.recentClosed(wk)))
+		c.New = len(sv.wk.updatesFor(rq.who(), rq.openTasks(sv.wk), rq.recentClosed(sv.wk)))
 		return c
 	})
 }
@@ -659,8 +659,8 @@ func (rq *Req) leftOutLinks(wk *Wiki) []listLink {
 
 // assigneeParam: an embed's assignee= as the browser gets it: lowercase,
 // without "@", and nothing without users (there '@' is no filter word).
-func (wk *Wiki) assigneeParam(p TasksParams) string {
-	if wk.settings().Users == nil {
+func (sv *server) assigneeParam(p TasksParams) string {
+	if sv.wk.settings().Users == nil {
 		return ""
 	}
 	return strings.ReplaceAll(strings.ToLower(strings.TrimSpace(p.Get("assignee"))), "@", "")
@@ -668,16 +668,16 @@ func (wk *Wiki) assigneeParam(p TasksParams) string {
 
 // countTasks: taskCounts of the open tasks the views with params show
 // user (any of them; none: every task); lists: those user sees.
-func (wk *Wiki) countTasks(user asker, tasks []*Task, lists map[string]ListInfo, params ...TasksParams) TaskCounts {
-	day := isoDay(wk.today())
+func (sv *server) countTasks(user asker, tasks []*Task, lists map[string]ListInfo, params ...TasksParams) TaskCounts {
+	day := isoDay(sv.wk.today())
 	in := make([]func(*Task) bool, len(params))
 	for i, p := range params {
-		in[i] = wk.scopeFilter(user, paramsScope(p), lists)
+		in[i] = sv.wk.scopeFilter(user, paramsScope(p), lists)
 	}
 	shows := func(t *Task) bool {
 		for i, p := range params {
 			if in[i](t) && tagParamMatches(t, p.Get("tag")) &&
-				wk.assigneeParamMatches(t, p.Get("assignee"), user) {
+				sv.wk.assigneeParamMatches(t, p.Get("assignee"), user) {
 				return true
 			}
 		}
@@ -718,25 +718,25 @@ type TaskPlace struct {
 // /tasks?list=, each with its counts; in sharing mode not a list that is
 // not for sharing, nor a user's Inbox. What isn't pinned is under More
 // (taskMore).
-func (rq *Req) taskPlaces(wk *Wiki) []TaskPlace {
+func (rq *Req) taskPlaces(sv *server) []TaskPlace {
 	user := rq.who()
-	pinned, lists := rq.pinnedLists(wk), rq.taskLists(wk)
+	pinned, lists := rq.pinnedLists(sv.wk), rq.taskLists(sv.wk)
 	title := "Every task but those of the lists left out of My tasks"
-	if wk.mineAssigns(user) {
+	if sv.wk.mineAssigns(user) {
 		title = "Your own tasks and what is assigned to you"
 	}
 	// My tasks: the Tasks links' counts but the news, which is Updates'.
-	mine := wk.taskCounts(rq)
+	mine := sv.taskCounts(rq)
 	updates := TaskCounts{New: mine.New}
 	mine.New = 0
 	out := []TaskPlace{{Key: "mine", Label: "My tasks", Title: title, Href: mineHref, Counts: mine}}
-	if rq.hasUpdates(wk) {
+	if rq.hasUpdates(sv.wk) {
 		out = append(out, TaskPlace{Key: updatesPlace, Label: "Updates", Title: "What is new for you: opens Updates, a page of its own", Href: updatesHref, Counts: updates})
 	}
-	if rq.hasInbox(wk) {
+	if rq.hasInbox(sv.wk) {
 		p := TaskPlace{Key: inboxRef, Label: "Inbox", Title: "Inbox: new tasks land here", Href: listHref(inboxRef),
-			Private: !wk.inboxOwner(user).Shared(),
-			Counts:  rq.keptCounts(wk, inboxRef, func() TaskCounts { return wk.countTasks(user, rq.openTasks(wk), lists, wk.inboxParams()) })}
+			Private: !sv.wk.inboxOwner(user).Shared(),
+			Counts:  rq.keptCounts(sv.wk, inboxRef, func() TaskCounts { return sv.countTasks(user, rq.openTasks(sv.wk), lists, sv.inboxParams()) })}
 		out = append(out, p)
 	}
 	for _, l := range pinned {
@@ -745,7 +745,7 @@ func (rq *Req) taskPlaces(wk *Wiki) []TaskPlace {
 		}
 		out = append(out, TaskPlace{Key: "list:" + l.Ref, Label: l.Name, Title: "Pinned list #" + l.Name, Href: listHref(l.Ref),
 			Pinned: true, Private: l.Private(), Group: l.Group(),
-			Counts: rq.keptCounts(wk, "list:"+l.Ref, func() TaskCounts { return wk.countTasks(user, rq.openTasks(wk), lists, l.Params) })})
+			Counts: rq.keptCounts(sv.wk, "list:"+l.Ref, func() TaskCounts { return sv.countTasks(user, rq.openTasks(sv.wk), lists, l.Params) })})
 	}
 	return out
 }
@@ -861,17 +861,17 @@ func (rq *Req) hasInbox(wk *Wiki) bool {
 // inboxParams: the params of the Inbox's view (/tasks?list=inbox): All
 // tasks' own, of the tasks in no list. It has no settings of its own, so no
 // settings dialog (no src).
-func (wk *Wiki) inboxParams() TasksParams {
-	p := wk.allTasksParams().With("list", inboxRef)
+func (sv *server) inboxParams() TasksParams {
+	p := sv.allTasksParams().With("list", inboxRef)
 	p.src = nil
 	return p
 }
 
 // placeCounts: each place's counts by its key (GET /api/tasks/due-count?places=1):
 // the pills'.
-func (rq *Req) placeCounts(wk *Wiki) map[string]TaskCounts {
+func (rq *Req) placeCounts(sv *server) map[string]TaskCounts {
 	out := map[string]TaskCounts{}
-	for _, p := range rq.taskPlaces(wk) {
+	for _, p := range rq.taskPlaces(sv) {
 		out[p.Key] = p.Counts
 	}
 	return out
