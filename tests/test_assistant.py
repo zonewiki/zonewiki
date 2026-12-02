@@ -90,7 +90,7 @@ class TestWithUsers:
         # Kept as its hash, in bob's section; the assistant acts as bob.
         assert kept(token) in section(wiki_dir, "bob") and token not in config(wiki_dir)
         status, text = mcp(bob, token, "write_page", note=True, slug="From the assistant", content="Hello\n")
-        assert status == 200 and list((wiki_dir / "private/bob").glob("*from-the-assistant*")), text
+        assert status == 200 and list((wiki_dir / "spaces/~bob").glob("*from-the-assistant*")), text
         # Shown once: the page says there is one, and how to end it.
         body = bob.get("/assistant", headers=HOST).data.decode()
         assert "You have a token" in body and token not in body and "Revoke the token" in body
@@ -272,13 +272,13 @@ class TestATokenThatOnlyReads:
         assert "Make a read-only token" in body and '<input type="hidden" name="kind" value="read">' in body
 
     def test_it_reads_as_its_user_and_changes_nothing(self, bob, wiki_dir):
-        (wiki_dir / "private/bob").mkdir(parents=True)
-        (wiki_dir / "private/bob/diary.md").write_text("Bob's own\n")
+        (wiki_dir / "spaces/~bob").mkdir(parents=True)
+        (wiki_dir / "spaces/~bob/diary.md").write_text("Bob's own\n")
         resp, token = make_read(bob, "bob-pw")
         assert resp.status_code == 200 and token and "Your new token that only reads" in resp.data.decode()
         assert kept_read(token) in section(wiki_dir, "bob") and "mcp-token" not in section(wiki_dir, "bob")
         # It sees what bob sees, his private pages too, and is offered no writing tool.
-        status, text = mcp(bob, token, "read_page", slug="private/bob/diary")
+        status, text = mcp(bob, token, "read_page", slug="spaces/~bob/diary")
         assert status == 200 and "Bob's own" in text
         names = tools(bob, token)
         assert "search_wiki" in names and "write_page" not in names and "create_task" not in names

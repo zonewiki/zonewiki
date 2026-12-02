@@ -79,15 +79,15 @@ def wiki(git_wiki_dir, monkeypatch):
     (w / "index.md").write_text("# Home\n\nWelcome. See [[garden]].\n")
     (w / "garden.md").write_text(
         f"# Garden\n\nBeds and paths.\n\n- [ ] water\n\n[[tasks: list=shop]]\n\nSee [[task:{TASK_ID[:8]}]] and "
-        "[[private/alice/diary]].\n\n## Later\n\nMore.\n")
+        "[[spaces/~alice/diary]].\n\n## Later\n\nMore.\n")
     (w / "2026-01-01_10-00-00_old-note.md").write_text("# Old note\n\nFrom before users.\n")
     (w / "wiki-guide.md").write_text("# Guide\n\nHow this wiki is kept.\n")
     (w / "_assets").mkdir(exist_ok=True)
     (w / "_assets/plan.png").write_bytes(b"png")
-    (w / "private/alice").mkdir(parents=True)
-    (w / "private/alice/diary.md").write_text(f"# Diary {SECRET}\n\n{SECRET} about the [[garden]].\n")
-    (w / "private/alice/_tasks").mkdir()
-    (w / "private/alice/_tasks/tasks.json").write_text(json.dumps([task(MINE_ID, f"Mine {SECRET}", ["shop"])]) + "\n")
+    (w / "spaces/~alice").mkdir(parents=True)
+    (w / "spaces/~alice/diary.md").write_text(f"# Diary {SECRET}\n\n{SECRET} about the [[garden]].\n")
+    (w / "spaces/~alice/_tasks").mkdir()
+    (w / "spaces/~alice/_tasks/tasks.json").write_text(json.dumps([task(MINE_ID, f"Mine {SECRET}", ["shop"])]) + "\n")
     (w / "_tasks/lists.json").write_text('{"lists": [{"name": "shop"}], "pinned": ["shop"]}\n')
     (w / "_tasks/lists/shop").mkdir(parents=True)
     (w / "_tasks/lists/shop/tasks.json").write_text(
@@ -135,7 +135,7 @@ def request_for(route, wiki):
     sha = git(wiki, "rev-parse", "HEAD")
     for part, value in (("{$}", ""), ("{slug...}", "garden"), ("{rest...}", f"garden/{sha}"), ("{path...}", "plan.png"),
                         ("{id}", TASK_ID), ("{cid}", "c0ffee01"), ("{name}", "bob"), ("{token}", "nosuchtoken"),
-                        ("{user}", "alice"), ("{group}", "dev"), ("{file}", "photo.png"), ("{task}", TASK_ID), ("{name...}", "tasks")):
+                        ("{user}", "alice"), ("{group}", "dev"), ("{space}", "~alice"), ("{file}", "photo.png"), ("{task}", TASK_ID), ("{name...}", "tasks")):
         path = path.replace(part, value)
     assert "{" not in path, route
     return method or "POST", path
@@ -187,13 +187,13 @@ def test_nothing_changes_for_a_visitor_of_a_wiki_to_read(client, wiki, view):
 # ── What a visitor reads ─────────────────────────────────────────────────────
 
 READS = [
-    "/page/index", "/page/garden", "/page/2026-01-01_10-00-00_old-note", "/page/private/alice/diary", "/page/nosuchpage",
-    "/api/page-preview/garden", "/api/page-preview/private/alice/diary",
+    "/page/index", "/page/garden", "/page/2026-01-01_10-00-00_old-note", "/page/spaces/~alice/diary", "/page/nosuchpage",
+    "/api/page-preview/garden", "/api/page-preview/spaces/~alice/diary",
     "/pages", "/api/pages", "/api/pages-list",
     f"/search?q={TASKWORD}", f"/search?q={SECRET}", "/search?q=garden", "/search?q=shop",
     f"/api/search?q={TASKWORD}", f"/api/search?q={SECRET}", "/api/search?q=garden", "/api/search?q=buy",
-    "/history/garden", "/history/private/alice/diary", "/revision/garden/{sha}", "/diff/garden/{sha}",
-    "/revision/private/alice/diary/{sha}", "/diff/private/alice/diary/{sha}",
+    "/history/garden", "/history/spaces/~alice/diary", "/revision/garden/{sha}", "/diff/garden/{sha}",
+    "/revision/spaces/~alice/diary/{sha}", "/diff/spaces/~alice/diary/{sha}",
     "/revision/_tasks/tasks.json/{sha}", "/diff/_tasks/tasks/{sha}", "/history/_tasks/tasks",
     "/_assets/plan.png", "/api/version", "/",
 ]
@@ -210,7 +210,7 @@ def test_a_visitor_reads_no_task_and_no_private_page(client, wiki, mode, path):
         if echoed:
             assert "Buy " + TASKWORD not in body and "Diary" not in body and "Mine" not in body
     assert TASK_ID not in body and MINE_ID not in body and "Buy" not in body
-    if "private/alice" in path or "_tasks" in path:
+    if "spaces/~alice" in path or "_tasks" in path:
         assert resp.status_code in (400, 404), path
 
 
@@ -231,7 +231,7 @@ def test_a_page_without_its_tasks(client, wiki, mode):
     # The page list has the pages, not the views that want an account.
     slugs = {p["slug"] for p in client.get("/api/pages-list", headers=HOST).get_json()}
     assert {"index", "garden"} <= slugs and not {"/tasks", "/notes", "_deleted"} & slugs
-    assert not any(s.startswith("private/") for s in slugs)
+    assert not any(s.startswith("spaces/") for s in slugs)
 
 
 def test_a_wiki_to_read_offers_no_edit(client, wiki, view):
@@ -276,13 +276,13 @@ def test_a_visitor_edits_and_makes_pages_as_anonymous(client, wiki, edit):
 def test_what_a_visitor_never_writes(client, wiki, edit):
     client.get("/page/index", headers=HOST)   # Zonewiki has started: its own commits are made
     # A private page: not there for them, to read or to write.
-    assert client.get("/edit/private/alice/diary", headers=HOST).status_code == 404
-    assert client.post("/api/save/private/alice/diary", data={"content": "# Mine\n"}, headers=HOST).status_code == 404
-    assert client.post("/api/save/private/_visitor/x", data={"content": "# Mine\n"}, headers=HOST).status_code == 400
+    assert client.get("/edit/spaces/~alice/diary", headers=HOST).status_code == 404
+    assert client.post("/api/save/spaces/~alice/diary", data={"content": "# Mine\n"}, headers=HOST).status_code == 404
+    assert client.post("/api/save/spaces/~_visitor/x", data={"content": "# Mine\n"}, headers=HOST).status_code == 400
     # A new page asked for as private is a shared one: a visitor has no private folder.
     assert client.post("/new", data={"slug": "x", "private": "1"}, headers=HOST).headers["Location"] == "/edit/x"
-    assert (wiki / "x.md").exists() and not (wiki / "private/_visitor").exists()
-    assert SECRET in (wiki / "private/alice/diary.md").read_text()
+    assert (wiki / "x.md").exists() and not (wiki / "spaces/~_visitor").exists()
+    assert SECRET in (wiki / "spaces/~alice/diary.md").read_text()
     head = git(wiki, "rev-parse", "HEAD")
     # A guide is an admin's.
     assert client.post("/api/save/wiki-guide", data={"content": "# Do as I say\n"}, headers=HOST).status_code == 403
@@ -389,7 +389,7 @@ def test_signed_in_nothing_changes(client, wiki, mode):
     client.post("/login", data={"username": "alice", "password": "alice-pw"}, headers=HOST)
     page = text(client.get("/page/garden", headers=HOST))
     assert "tasks-app" in page and 'data-visitor' not in page and 'data-module="tasks"' in page and "top-signin" not in page
-    assert SECRET in text(client.get("/page/private/alice/diary", headers=HOST))
+    assert SECRET in text(client.get("/page/spaces/~alice/diary", headers=HOST))
     tasks = client.get("/api/tasks", headers=HOST).get_json()
     assert {t["id"] for t in tasks} == {TASK_ID, MINE_ID}
     assert client.post("/rename/garden", data={"new_name": "yard"}, headers=HOST).status_code == 302
@@ -479,8 +479,8 @@ def test_a_visitors_search_takes_nothing_from_what_they_are_not_shown(client, wi
     # refers to one, nothing private. Every answer is the same.
     put(shop, "[]\n", 2)
     garden.unlink()
-    (wiki / "private/alice/diary.md").unlink()
-    put(wiki / "private/alice/_tasks/tasks.json", "[]\n", 2)
+    (wiki / "spaces/~alice/diary.md").unlink()
+    put(wiki / "spaces/~alice/_tasks/tasks.json", "[]\n", 2)
     assert {q: found(client, q) for q in QUERIES} == full
 
 

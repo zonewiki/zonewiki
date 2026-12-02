@@ -78,7 +78,7 @@ def test_a_removed_user_is_signed_out(client, config):
 
 
 def test_removing_every_user_keeps_the_login_until_a_restart(client, config):
-    """No users and no password would open the wiki, and private/ with it:
+    """No users and no password would open the wiki, and spaces/ with it:
     a running Zonewiki doesn't take that from a reload."""
     login(client, "alice", "alice-pw")
     write(config, "locale = de-AT\n")
@@ -261,7 +261,7 @@ def test_an_upload_ticket_has_no_more_than_its_user_has_now(client, config, wiki
     def ticket():
         resp = client.post("/mcp", headers={**HOST, "Authorization": "Bearer alice-token"}, json={
             "jsonrpc": "2.0", "id": 1, "method": "tools/call",
-            "params": {"name": "upload_file", "arguments": {"filename": "plan.txt", "page": "private/alice/diary"}}})
+            "params": {"name": "upload_file", "arguments": {"filename": "plan.txt", "page": "spaces/~alice/diary"}}})
         text = resp.get_json()["result"]["content"][0]["text"]
         assert "only alice can open it" in text
         return text.split("Bearer ")[1].split("'")[0]
@@ -271,11 +271,11 @@ def test_an_upload_ticket_has_no_more_than_its_user_has_now(client, config, wiki
                            headers={**HOST, "Authorization": f"Bearer {ticket}"})
 
     first, second, third = ticket(), ticket(), ticket()
-    assert send(first).get_json()["url"] == "/private/alice/_assets/plan.txt"
+    assert send(first).get_json()["url"] == "/spaces/~alice/_assets/plan.txt"
     write(config, user("alice", "alice-pw", "alice-token") + "role = viewer\n" + user("bob", "bob-pw") + "role = admin\n")
     assert until(lambda: mcp(client, "alice-token").status_code == 200)
     assert send(second).status_code == 403
     write(config, user("alice", "alice-pw", "alice-token") + "disabled = true\n" + user("bob", "bob-pw") + "role = admin\n")
     assert until(lambda: mcp(client, "alice-token").status_code == 401)
     assert send(third).status_code == 401
-    assert sorted(p.name for p in (wiki_dir / "private/alice/_assets").iterdir()) == ["plan.txt"]
+    assert sorted(p.name for p in (wiki_dir / "spaces/~alice/_assets").iterdir()) == ["plan.txt"]

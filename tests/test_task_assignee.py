@@ -498,7 +498,7 @@ class TestMyTasks:
         in it again. On a shared list it changes nothing for who can be
         given tasks: a shared task is in My tasks by its assignee."""
         assert self.home(team, "own", "off").status_code == 200
-        assert '{"name": "own", "home": "off"}' in (wiki_dir / "private/alice/_tasks/lists.json").read_text()
+        assert '{"name": "own", "home": "off"}' in (wiki_dir / "spaces/~alice/_tasks/lists.json").read_text()
         assert self.titles(team) == ["A1", "A2", "I1"] and self.count(team) == 3
         html = self.page(team, "/tasks?mine=1")
         assert 'data-init-out="own|someday"' in html
@@ -581,7 +581,7 @@ class TestMyTasks:
         # Until 2026-11 "mine": true in a user's registry narrowed Pinned to
         # their own tasks, set by POST /tasks/pin-list with mine. It is read
         # as nothing and written back no more; the route takes no mine.
-        path = wiki_dir / "private/alice/_tasks/lists.json"
+        path = wiki_dir / "spaces/~alice/_tasks/lists.json"
         path.write_text(path.read_text().replace("\n}\n", ',\n  "mine": true\n}\n'))
         assert '"mine": true' in path.read_text()
         assert self.titles(team) == ["A1", "A2", "I1", "P1"]
@@ -592,7 +592,7 @@ class TestMyTasks:
     def test_its_settings_are_each_users_own(self, team, wiki_dir):
         save = lambda: team.post("/api/tasks/settings", json={"mine": True, "was": "", "set": {"view": "open"}}, headers=HOST)
         assert save().status_code == 200
-        assert '"mine": {"view": "open"}' in (wiki_dir / "private/alice/_tasks/lists.json").read_text()
+        assert '"mine": {"view": "open"}' in (wiki_dir / "spaces/~alice/_tasks/lists.json").read_text()
         assert '"mine"' not in (wiki_dir / "_tasks/lists.json").read_text()
         assert 'data-init-view="open"' in self.page(team, "/tasks?mine=1")
         login(team, "bob")
@@ -721,7 +721,7 @@ class TestASharedTaskIsInAList:
                        "Private, a shared list's name": (None, True, None), "Shared, her list's name": ("general", False, None)}
         # #general is made, shared; no list "private" is made for her any more.
         assert '{"name": "general"}' in (wiki_dir / "_tasks/lists.json").read_text()
-        assert '"private"' not in (wiki_dir / "private/alice/_tasks/lists.json").read_text()
+        assert '"private"' not in (wiki_dir / "spaces/~alice/_tasks/lists.json").read_text()
         shared = (wiki_dir / "_tasks/tasks.json").read_text()
         assert "Own gone" not in shared and '"Inbox"' not in shared and "Private, a shared" not in shared
         login(alice, "bob")
@@ -756,7 +756,7 @@ class TestASharedTaskIsInAList:
         pinned for the wiki; a user's own without a list is their Inbox."""
         mine = new(alice, title="Hers", list="")
         path = wiki_dir / "_tasks" / "tasks.json"
-        stray = {**json.loads((wiki_dir / "private/alice/_tasks/tasks.json").read_text())[0], "id": "stray-1", "title": "Stray"}
+        stray = {**json.loads((wiki_dir / "spaces/~alice/_tasks/tasks.json").read_text())[0], "id": "stray-1", "title": "Stray"}
         path.write_text(json.dumps(json.loads(path.read_text()) + [stray]))
         assert "list" not in self.tasks(alice)["Stray"] and self.tasks(alice)["Stray"]["private"] is False
         # Until then it is no one's: in nobody's My tasks.

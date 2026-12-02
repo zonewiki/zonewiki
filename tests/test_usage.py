@@ -108,7 +108,7 @@ class TestWhatIsCounted:
         login(client, "bob")
         for _ in range(3):
             assert client.get("/page/index", headers=HOST).status_code == 200
-        assert client.get("/page/private/alice/diary", headers=HOST).status_code != 200   # not shown: not counted
+        assert client.get("/page/spaces/~alice/diary", headers=HOST).status_code != 200   # not shown: not counted
         assert client.get("/api/search?q=welcome", headers=HOST).status_code == 200
         assert client.get("/search?q=welcome", headers=HOST).status_code == 200
         assert client.get("/api/search?q=", headers=HOST).status_code == 200          # nothing asked

@@ -250,18 +250,18 @@ class TestSigningOut:
 
 
 class TestPrivateHome:
-    """/private opens the signed-in user's private home, private/<user>/index
+    """/private opens the signed-in user's private home, spaces/~<user>/index
     (docs/spec/users.md, Private pages): made on the first visit, never
     renamed or deleted."""
 
     def test_opens_your_own_home_and_makes_it_once(self, client, git_wiki_dir, users):
         login(client, "alice", "alice-pw")
         resp = client.get("/private", headers=HOST)
-        assert resp.status_code == 302 and resp.headers["Location"] == "/page/private/alice/index"
-        home = git_wiki_dir / "private/alice/index.md"
+        assert resp.status_code == 302 and resp.headers["Location"] == "/page/spaces/~alice/index"
+        home = git_wiki_dir / "spaces/~alice/index.md"
         assert home.read_text().startswith("# Private\n") and "## Links" in home.read_text()
-        assert authors(git_wiki_dir)[0] == ("alice", "Create private/alice/index")
-        assert "hidden from the other users of this wiki." in client.get("/page/private/alice/index", headers=HOST).data.decode()
+        assert authors(git_wiki_dir)[0] == ("alice", "Create spaces/~alice/index")
+        assert "hidden from the other users of this wiki." in client.get("/page/spaces/~alice/index", headers=HOST).data.decode()
         home.write_text("# Mine\n\n[[plans]]\n")
         client.get("/private", headers=HOST)
         assert home.read_text() == "# Mine\n\n[[plans]]\n"   # a later visit leaves it alone
@@ -272,8 +272,8 @@ class TestPrivateHome:
         client.post("/logout", headers=HOST)
         login(client, "bob", "bob-pw")
         resp = client.get("/private", headers=HOST)
-        assert resp.headers["Location"] == "/page/private/bob/index"
-        assert (git_wiki_dir / "private/bob/index.md").exists()
+        assert resp.headers["Location"] == "/page/spaces/~bob/index"
+        assert (git_wiki_dir / "spaces/~bob/index.md").exists()
 
     def test_needs_a_login(self, client, users):
         resp = client.get("/private", headers=HOST)
@@ -281,30 +281,30 @@ class TestPrivateHome:
 
     def test_there_is_no_private_home_without_users(self, client, wiki_dir):
         assert client.get("/private", headers=HOST).status_code == 404
-        assert not (wiki_dir / "private").exists()
+        assert not (wiki_dir / "spaces").exists()
 
     def test_it_is_never_renamed_or_deleted(self, client, wiki_dir, users):
         login(client, "alice", "alice-pw")
         client.get("/private", headers=HOST)
-        home = wiki_dir / "private/alice/index.md"
-        assert client.post("/delete/private/alice/index", headers=HOST).status_code == 400
-        assert client.post("/rename/private/alice/index", data={"new_name": "private/alice/start"},
+        home = wiki_dir / "spaces/~alice/index.md"
+        assert client.post("/delete/spaces/~alice/index", headers=HOST).status_code == 400
+        assert client.post("/rename/spaces/~alice/index", data={"new_name": "spaces/~alice/start"},
                            headers=HOST).status_code == 400
-        for tool, args in [("delete_page", {"slug": "private/alice/index"}),
-                           ("rename_page", {"slug": "private/alice/index", "new_slug": "private/alice/start"})]:
+        for tool, args in [("delete_page", {"slug": "spaces/~alice/index"}),
+                           ("rename_page", {"slug": "spaces/~alice/index", "new_slug": "spaces/~alice/start"})]:
             body = mcp(client, "alice-token", tool, **args).get_json()
             assert "can't be" in str(body), tool
-        assert home.exists() and not (wiki_dir / "private/alice/start.md").exists()
+        assert home.exists() and not (wiki_dir / "spaces/~alice/start.md").exists()
         # Another page in the folder is an ordinary private page.
-        write = wiki_dir / "private/alice/diary.md"
+        write = wiki_dir / "spaces/~alice/diary.md"
         write.write_text("# Diary\n")
-        assert client.post("/delete/private/alice/diary", headers=HOST).status_code in (200, 302)
+        assert client.post("/delete/spaces/~alice/diary", headers=HOST).status_code in (200, 302)
 
     def test_without_users_private_index_is_an_ordinary_page(self, client, wiki_dir):
-        (wiki_dir / "private/alice").mkdir(parents=True)
-        (wiki_dir / "private/alice/index.md").write_text("# Index\n")
-        assert client.post("/delete/private/alice/index", headers=HOST).status_code in (200, 302)
-        assert not (wiki_dir / "private/alice/index.md").exists()
+        (wiki_dir / "spaces/~alice").mkdir(parents=True)
+        (wiki_dir / "spaces/~alice/index.md").write_text("# Index\n")
+        assert client.post("/delete/spaces/~alice/index", headers=HOST).status_code in (200, 302)
+        assert not (wiki_dir / "spaces/~alice/index.md").exists()
 
 
 class TestMakeShared:
@@ -330,10 +330,10 @@ class TestMakeShared:
         assert "Make private" not in body and "Make shared" not in body and 'class="lock"' not in body
 
     def test_a_private_page_offers_make_shared_and_has_a_lock(self, alice, git_wiki_dir):
-        (git_wiki_dir / "private/alice").mkdir(parents=True)
-        (git_wiki_dir / "private/alice/notes/deep.md").parent.mkdir()
-        (git_wiki_dir / "private/alice/notes/deep.md").write_text("# Deep\n")
-        body = self.view(alice, "private/alice/notes/deep")
+        (git_wiki_dir / "spaces/~alice").mkdir(parents=True)
+        (git_wiki_dir / "spaces/~alice/notes/deep.md").parent.mkdir()
+        (git_wiki_dir / "spaces/~alice/notes/deep.md").write_text("# Deep\n")
+        body = self.view(alice, "spaces/~alice/notes/deep")
         assert "Make shared…" in body and "Make private" not in body
         assert 'name="new_name" value="notes/deep"' in body
         assert '<h1>Deep <span class="lock"' in body
@@ -341,12 +341,12 @@ class TestMakeShared:
     def test_not_offered_for_homes_quicknotes_or_without_users(self, alice, client, wiki_dir, monkeypatch):
         alice.get("/private", headers=HOST)
         note = alice.post("/api/notes", data={"title": "Idea"}, headers=HOST).get_json()["slug"]
-        for slug in ("index", "private/alice/index", note):
+        for slug in ("index", "spaces/~alice/index", note):
             body = self.view(alice, slug)
             assert "Make shared" not in body, slug
         monkeypatch.setattr(settings, "USERS", {})
         monkeypatch.setattr(settings, "CONFIG_FILE", "# no login, on purpose\n")   # else: MissingUsers
-        assert "Make shared" not in self.view(client, "private/alice/index")
+        assert "Make shared" not in self.view(client, "spaces/~alice/index")
 
     def test_a_shared_page_cannot_be_renamed_into_the_folder(self, alice, git_wiki_dir):
         """Others have seen it, and link to it: it isn't one editor's to take
@@ -355,80 +355,80 @@ class TestMakeShared:
         before = (git_wiki_dir / "plans.md").read_text()
         head = authors(git_wiki_dir)[0]
         for url, back in (("/rename/ideas", "/edit/ideas"), ("/rename/ideas", "/page/ideas")):
-            data = {"new_name": "private/alice/ideas"}
+            data = {"new_name": "spaces/~alice/ideas"}
             if back == "/page/ideas":
                 data["from"] = "page"
             resp = alice.post(url, data=data, headers=HOST)
             loc = resp.headers["Location"]
-            assert resp.status_code == 302 and loc.startswith(back + "?rename_name=private/alice/ideas&rename_error=")
+            assert resp.status_code == 302 and loc.startswith(back + "?rename_name=spaces/~alice/ideas&rename_error=")
             assert "Ask+an+admin" in loc or "Ask%20an%20admin" in loc
-        assert (git_wiki_dir / "ideas.md").exists() and not (git_wiki_dir / "private/alice/ideas.md").exists()
+        assert (git_wiki_dir / "ideas.md").exists() and not (git_wiki_dir / "spaces/~alice/ideas.md").exists()
         assert (git_wiki_dir / "plans.md").read_text() == before and authors(git_wiki_dir)[0] == head
-        body = alice.get("/page/ideas?rename_error=x&rename_name=private/alice/ideas", headers=HOST).get_data(as_text=True)
+        body = alice.get("/page/ideas?rename_error=x&rename_name=spaces/~alice/ideas", headers=HOST).get_data(as_text=True)
         assert 'name="unlink"' not in body
 
     def test_making_it_shared_takes_its_private_images_along(self, alice, git_wiki_dir):
-        """Others can't open /private/alice/_assets/…: the page gets copies in
+        """Others can't open /spaces/~alice/_assets/…: the page gets copies in
         _assets/ (a taken name gets a number), her own files stay."""
-        mine = git_wiki_dir / "private/alice/_assets"
+        mine = git_wiki_dir / "spaces/~alice/_assets"
         mine.mkdir(parents=True)
         (mine / "a.png").write_bytes(b"A")
         (mine / "b.png").write_bytes(b"B")
         (mine / "my map.png").write_bytes(b"M")
         (git_wiki_dir / "_assets").mkdir(exist_ok=True)
         (git_wiki_dir / "_assets/b.png").write_bytes(b"other b")        # a different file by that name
-        (git_wiki_dir / "private/alice/trip.md").write_text(
-            "# Trip\n\n![a](/private/alice/_assets/a.png) ![b](/private/alice/_assets/b.png)\n"
-            "`/private/alice/_assets/a.png`\n![m](/private/alice/_assets/my%20map.png)\n")
-        (git_wiki_dir / "private/alice/other.md").write_text("# Other\n\n![a](/private/alice/_assets/a.png)\n")
+        (git_wiki_dir / "spaces/~alice/trip.md").write_text(
+            "# Trip\n\n![a](/spaces/~alice/_assets/a.png) ![b](/spaces/~alice/_assets/b.png)\n"
+            "`/spaces/~alice/_assets/a.png`\n![m](/spaces/~alice/_assets/my%20map.png)\n")
+        (git_wiki_dir / "spaces/~alice/other.md").write_text("# Other\n\n![a](/spaces/~alice/_assets/a.png)\n")
         subprocess.run(["git", "add", "-A"], cwd=git_wiki_dir, check=True, env=settings.GIT_ENV)
         subprocess.run(["git", "commit", "-qm", "Her pages"], cwd=git_wiki_dir, check=True, env=settings.GIT_ENV)
-        resp = alice.post("/rename/private/alice/trip", data={"from": "page", "new_name": "trip", "confirmed": "share"}, headers=HOST)
+        resp = alice.post("/rename/spaces/~alice/trip", data={"from": "page", "new_name": "trip", "confirmed": "share"}, headers=HOST)
         assert resp.headers["Location"] == "/page/trip"
         assert (git_wiki_dir / "trip.md").read_text() == (
-            "# Trip\n\n![a](/_assets/a.png) ![b](/_assets/b-2.png)\n`/private/alice/_assets/a.png`\n"
+            "# Trip\n\n![a](/_assets/a.png) ![b](/_assets/b-2.png)\n`/spaces/~alice/_assets/a.png`\n"
             "![m](/_assets/my%20map.png)\n")
         assert (git_wiki_dir / "_assets/my map.png").read_bytes() == b"M"   # a name with a space, encoded in its link
         assert (git_wiki_dir / "_assets/a.png").read_bytes() == b"A"
         assert (git_wiki_dir / "_assets/b-2.png").read_bytes() == b"B"
         assert (git_wiki_dir / "_assets/b.png").read_bytes() == b"other b"
-        assert (mine / "a.png").exists() and "/private/alice/_assets/a.png" in (git_wiki_dir / "private/alice/other.md").read_text()
+        assert (mine / "a.png").exists() and "/spaces/~alice/_assets/a.png" in (git_wiki_dir / "spaces/~alice/other.md").read_text()
         # One commit, with the copies.
-        shown = subprocess.run(["git", "log", "-1", "--grep=Rename private/alice/trip", "--name-only", "--format="],
+        shown = subprocess.run(["git", "log", "-1", "--grep=Rename spaces/~alice/trip", "--name-only", "--format="],
                                cwd=git_wiki_dir, capture_output=True, text=True, check=True).stdout
         assert "_assets/b-2.png" in shown and "_assets/a.png" in shown and "trip.md" in shown
 
     def test_making_it_shared_re_points_every_link(self, alice, git_wiki_dir):
         """Her own pages and tasks, and the shared page that linked to her private
         one (marked 🔒 for her, plain text for the others), now reach it."""
-        (git_wiki_dir / "private/alice").mkdir(parents=True)
-        (git_wiki_dir / "private/alice/ideas.md").write_text("# Ideas\n")
-        links = "[[private/alice/ideas]] [[private/alice/ideas|Our ideas]] [x](/page/private/alice/ideas) `[[private/alice/ideas]]`\n"
-        (git_wiki_dir / "private/alice/diary.md").write_text("# Diary\n\n" + links)
+        (git_wiki_dir / "spaces/~alice").mkdir(parents=True)
+        (git_wiki_dir / "spaces/~alice/ideas.md").write_text("# Ideas\n")
+        links = "[[spaces/~alice/ideas]] [[spaces/~alice/ideas|Our ideas]] [x](/page/spaces/~alice/ideas) `[[spaces/~alice/ideas]]`\n"
+        (git_wiki_dir / "spaces/~alice/diary.md").write_text("# Diary\n\n" + links)
         (git_wiki_dir / "plans.md").write_text("# Plans\n\n" + links)
         alice.post("/tasks/new-list", data={"name": "own", "private": "1"}, headers=HOST)
-        mine = alice.post("/api/tasks", json={"title": "Think about [[private/alice/ideas]]", "list": "own"}).get_json()["id"]
-        alice.post("/rename/private/alice/ideas", data={"from": "page", "new_name": "shared-ideas", "confirmed": "share"}, headers=HOST)
-        want = "# {}\n\n[[shared-ideas]] [[shared-ideas|Our ideas]] [x](/page/shared-ideas) `[[private/alice/ideas]]`\n"
-        assert (git_wiki_dir / "private/alice/diary.md").read_text() == want.format("Diary")
+        mine = alice.post("/api/tasks", json={"title": "Think about [[spaces/~alice/ideas]]", "list": "own"}).get_json()["id"]
+        alice.post("/rename/spaces/~alice/ideas", data={"from": "page", "new_name": "shared-ideas", "confirmed": "share"}, headers=HOST)
+        want = "# {}\n\n[[shared-ideas]] [[shared-ideas|Our ideas]] [x](/page/shared-ideas) `[[spaces/~alice/ideas]]`\n"
+        assert (git_wiki_dir / "spaces/~alice/diary.md").read_text() == want.format("Diary")
         assert (git_wiki_dir / "plans.md").read_text() == want.format("Plans")
         titles = {t["id"]: t["title"] for t in alice.get("/api/tasks", headers=HOST).get_json()}
         assert titles[mine] == "Think about [[shared-ideas]]"
 
     def test_a_name_taken_comes_back_with_the_error(self, alice, git_wiki_dir):
-        (git_wiki_dir / "private/alice").mkdir(parents=True)
-        (git_wiki_dir / "private/alice/ideas.md").write_text("# Mine\n")
-        resp = alice.post("/rename/ideas", data={"from": "page", "new_name": "private/alice/ideas"}, headers=HOST)
+        (git_wiki_dir / "spaces/~alice").mkdir(parents=True)
+        (git_wiki_dir / "spaces/~alice/ideas.md").write_text("# Mine\n")
+        resp = alice.post("/rename/ideas", data={"from": "page", "new_name": "spaces/~alice/ideas"}, headers=HOST)
         assert "rename_error=A+page+named" in resp.headers["Location"] and (git_wiki_dir / "ideas.md").exists()
 
     def test_page_lists_and_search_mark_private_pages(self, alice, git_wiki_dir):
-        (git_wiki_dir / "private/alice").mkdir(parents=True)
-        (git_wiki_dir / "private/alice/diary.md").write_text("# Diary\n\nzebracorn\n")
+        (git_wiki_dir / "spaces/~alice").mkdir(parents=True)
+        (git_wiki_dir / "spaces/~alice/diary.md").write_text("# Diary\n\nzebracorn\n")
         (git_wiki_dir / "ideas.md").write_text("# Ideas\n\nzebracorn\n")
         pages = {p["slug"]: p for p in alice.get("/api/pages-list", headers=HOST).get_json()}
-        assert pages["private/alice/diary"]["private"] is True and pages["ideas"]["private"] is False
+        assert pages["spaces/~alice/diary"]["private"] is True and pages["ideas"]["private"] is False
         hits = {r["slug"]: r for r in alice.get("/api/search?q=zebracorn", headers=HOST).get_json()}
-        assert hits["private/alice/diary"]["meta"].startswith("🔒 ") and "🔒" not in hits["ideas"]["meta"]
+        assert hits["spaces/~alice/diary"]["meta"].startswith("🔒 ") and "🔒" not in hits["ideas"]["meta"]
 
 
 class TestModuleMenu:
@@ -475,8 +475,8 @@ class TestModuleMenu:
         # The task list switcher lists a private list of yours with a lock;
         # another user doesn't see it at all.
         (wiki_dir / "shop.md").write_text("# Shop\n\n[[tasks: list=shop]]\n", encoding="utf-8")
-        (wiki_dir / "private/alice").mkdir(parents=True)
-        (wiki_dir / "private/alice/gifts.md").write_text("# Gifts\n\n[[tasks: list=gifts]]\n", encoding="utf-8")
+        (wiki_dir / "spaces/~alice").mkdir(parents=True)
+        (wiki_dir / "spaces/~alice/gifts.md").write_text("# Gifts\n\n[[tasks: list=gifts]]\n", encoding="utf-8")
         login(client, "alice", "alice-pw")
         make_list(client, "shop", headers=HOST)
         make_list(client, "gifts", private=True, headers=HOST)
@@ -491,7 +491,7 @@ class TestModuleMenu:
         body = client.get("/tasks", headers=HOST).data.decode()
         assert 'data-place="list:shop"' in body and "gifts" not in body
         # alice's page embedding a shared list is no Backlink of it for bob.
-        (wiki_dir / "private/alice/errands.md").write_text("# Errands\n\n[[tasks: list=shop]]\n", encoding="utf-8")
+        (wiki_dir / "spaces/~alice/errands.md").write_text("# Errands\n\n[[tasks: list=shop]]\n", encoding="utf-8")
         body = client.get("/tasks?list=shop", headers=HOST).data.decode()
         assert 'href="/page/shop"' in body and "errands" not in body
         assert "gifts" not in str(client.get("/api/tasks/due-count?places=1").get_json())
@@ -526,10 +526,10 @@ class TestModuleMenu:
     def test_the_pills_are_current_in_private_and_quicknote_views(self, client, git_wiki_dir, users):
         login(client, "alice", "alice-pw")
         client.get("/private", headers=HOST)
-        (git_wiki_dir / "private/alice/diary.md").write_text("# Diary\n")
+        (git_wiki_dir / "spaces/~alice/diary.md").write_text("# Diary\n")
         note = client.post("/api/notes", data={"title": "Idea"}, headers=HOST).get_json()["slug"]
         (git_wiki_dir / "plans.md").write_text("# Plans\n")
-        for url, module in [("/page/private/alice/index", "private"), ("/page/private/alice/diary", "private"),
+        for url, module in [("/page/spaces/~alice/index", "private"), ("/page/spaces/~alice/diary", "private"),
                             ("/notes", "notes"), (f"/page/{note}", "notes"),
                             ("/page/plans", "wiki"), ("/tasks", "tasks")]:
             body = client.get(url, headers=HOST).data.decode()
@@ -547,9 +547,9 @@ class TestSharedNewPage:
 
     @pytest.fixture()
     def alice(self, client, git_wiki_dir, users):
-        (git_wiki_dir / "private/alice").mkdir(parents=True)
-        (git_wiki_dir / "private/alice/diary.md").write_text(
-            "# Diary\n\n[[Garden]] [[garden#beds|Beds]] [[Plans]] [[private/alice/later]] [[private/bob/x]]\n")
+        (git_wiki_dir / "spaces/~alice").mkdir(parents=True)
+        (git_wiki_dir / "spaces/~alice/diary.md").write_text(
+            "# Diary\n\n[[Garden]] [[garden#beds|Beds]] [[Plans]] [[spaces/~alice/later]] [[spaces/~bob/x]]\n")
         (git_wiki_dir / "plans.md").write_text("# Plans\n\n[[Garden]]\n")
         login(client, "alice", "alice-pw")
         return client
@@ -558,39 +558,39 @@ class TestSharedNewPage:
         return client.get(f"/page/{slug}", headers=HOST).data.decode()
 
     def test_a_link_to_a_new_shared_page_is_marked(self, alice):
-        body = self.view(alice, "private/alice/diary")
-        on = "&amp;on=private%2Falice%2Fdiary"                  # the page the link is on (Make it private)
+        body = self.view(alice, "spaces/~alice/diary")
+        on = "&amp;on=spaces%2F~alice%2Fdiary"                  # the page the link is on (Make it private)
         assert (f'<a href="/page/garden?from=private{on}" class="wikilink wikilink-missing wikilink-shared-new" '
                 'title="Creates a shared page">Garden</a>') in body
         assert f'<a href="/page/garden?from=private{on}#beds" class="wikilink wikilink-missing wikilink-shared-new"' in body
         # an existing page, a new private page, another user's: nothing to warn of
         assert '<a href="/page/plans" class="wikilink">Plans</a>' in body
-        assert 'href="/page/private/alice/later?on=private%2Falice%2Fdiary" class="wikilink wikilink-missing">' in body
+        assert 'href="/page/spaces/~alice/later?on=spaces%2F~alice%2Fdiary" class="wikilink wikilink-missing">' in body
         assert body.count("wikilink-shared-new") == 2
 
     def test_a_shared_page_marks_nothing(self, alice):
         assert "wikilink-shared-new" not in self.view(alice, "plans") and "from=private" not in self.view(alice, "plans")
 
     def test_without_users_nothing_is_marked(self, client, wiki_dir):
-        (wiki_dir / "private/alice").mkdir(parents=True)
-        (wiki_dir / "private/alice/diary.md").write_text("# Diary\n\n[[Garden]]\n")
-        assert "wikilink-shared-new" not in self.view(client, "private/alice/diary")
+        (wiki_dir / "spaces/~alice").mkdir(parents=True)
+        (wiki_dir / "spaces/~alice/diary.md").write_text("# Diary\n\n[[Garden]]\n")
+        assert "wikilink-shared-new" not in self.view(client, "spaces/~alice/diary")
 
     def test_the_preview_marks_by_the_page_it_is_for(self, alice):
         def preview(query):
             return alice.post(f"/api/preview{query}", data="[[Garden]]", headers=HOST).data.decode()
-        assert "wikilink-shared-new" in preview("?page=private/alice/diary")
+        assert "wikilink-shared-new" in preview("?page=spaces/~alice/diary")
         assert "wikilink-shared-new" not in preview("")
         assert "wikilink-shared-new" not in preview("?page=plans")
-        assert "wikilink-shared-new" not in preview("?page=private/bob/x")   # not hers
+        assert "wikilink-shared-new" not in preview("?page=spaces/~bob/x")   # not hers
 
     def test_the_missing_page_opens_its_editor_with_the_hint(self, alice):
         resp = alice.get("/page/garden?from=private", headers=HOST)
         assert resp.status_code == 302 and resp.headers["Location"] == "/edit/garden?from=private"
         assert alice.get("/page/garden", headers=HOST).headers["Location"] == "/edit/garden"
         assert alice.get("/page/garden?from=nonsense", headers=HOST).headers["Location"] == "/edit/garden"
-        resp = alice.get("/page/garden?from=private&on=private/alice/diary", headers=HOST)
-        assert resp.headers["Location"] == "/edit/garden?from=private&on=private%2Falice%2Fdiary"
+        resp = alice.get("/page/garden?from=private&on=spaces/~alice/diary", headers=HOST)
+        assert resp.headers["Location"] == "/edit/garden?from=private&on=spaces%2F~alice%2Fdiary"
 
     def test_make_it_private_points_the_link_there(self, alice, git_wiki_dir):
         """The editor of a new shared page, reached by a link on a private
@@ -598,52 +598,52 @@ class TestSharedNewPage:
         at it (POST /link-new), and the editor opens for the private page."""
         git = lambda *a: subprocess.run(["git", *a], cwd=git_wiki_dir, capture_output=True, text=True, check=True,
                                         env=settings.GIT_ENV).stdout
-        body = alice.get("/edit/garden?from=private&on=private/alice/diary", headers=HOST).data.decode()
-        assert 'action="/link-new"' in body and 'name="on" value="private/alice/diary"' in body and "Make it private" in body
-        assert "<code>private/alice/garden</code>" not in body          # nothing to do by hand
+        body = alice.get("/edit/garden?from=private&on=spaces/~alice/diary", headers=HOST).data.decode()
+        assert 'action="/link-new"' in body and 'name="on" value="spaces/~alice/diary"' in body and "Make it private" in body
+        assert "<code>spaces/~alice/garden</code>" not in body          # nothing to do by hand
         # A page that isn't hers, a shared one, one that isn't there: the note only says how.
-        for on in ("private/bob/x", "plans", "private/alice/nope"):
+        for on in ("spaces/~bob/x", "plans", "spaces/~alice/nope"):
             body = alice.get(f"/edit/garden?from=private&on={on}", headers=HOST).data.decode()
-            assert 'action="/link-new"' not in body and "<code>private/alice/garden</code>" in body, on
-        resp = alice.post("/link-new", data={"slug": "garden", "on": "private/alice/diary"}, headers=HOST)
-        assert resp.status_code == 303 and resp.headers["Location"] == "/edit/private/alice/garden"
-        after = (git_wiki_dir / "private/alice/diary.md").read_text()
-        assert "[[Garden]]" not in after and "[[garden#" not in after and after.count("private/alice/garden") == 2, after
+            assert 'action="/link-new"' not in body and "<code>spaces/~alice/garden</code>" in body, on
+        resp = alice.post("/link-new", data={"slug": "garden", "on": "spaces/~alice/diary"}, headers=HOST)
+        assert resp.status_code == 303 and resp.headers["Location"] == "/edit/spaces/~alice/garden"
+        after = (git_wiki_dir / "spaces/~alice/diary.md").read_text()
+        assert "[[Garden]]" not in after and "[[garden#" not in after and after.count("spaces/~alice/garden") == 2, after
         assert "[[Plans]]" in after and not (git_wiki_dir / "garden.md").exists()
-        assert "private/alice/garden" in git("log", "-1", "--format=%s")
+        assert "spaces/~alice/garden" in git("log", "-1", "--format=%s")
         assert "diary" not in git("status", "--porcelain")
         # Nothing to point: refused, nothing written.
-        again = alice.post("/link-new", data={"slug": "garden", "on": "private/alice/diary"}, headers=HOST)
-        assert again.status_code == 400 and (git_wiki_dir / "private/alice/diary.md").read_text() == after
+        again = alice.post("/link-new", data={"slug": "garden", "on": "spaces/~alice/diary"}, headers=HOST)
+        assert again.status_code == 400 and (git_wiki_dir / "spaces/~alice/diary.md").read_text() == after
 
     def test_the_editor_warns_and_names_the_private_page(self, alice, git_wiki_dir):
         body = alice.get("/edit/garden?from=private", headers=HOST).data.decode()
-        assert 'id="shared-new-banner"' in body and "<code>private/alice/garden</code>" in body
+        assert 'id="shared-new-banner"' in body and "<code>spaces/~alice/garden</code>" in body
         assert "This new page is shared" in body
         for url in ("/edit/garden", "/edit/garden?from=other", "/edit/plans?from=private",   # no hint; a page that exists
-                    "/edit/private/alice/garden?from=private"):                               # private already
+                    "/edit/spaces/~alice/garden?from=private"):                               # private already
             assert "shared-new-banner" not in alice.get(url, headers=HOST).data.decode(), url
-        (git_wiki_dir / "private/alice/garden.md").write_text("# Mine\n")
+        (git_wiki_dir / "spaces/~alice/garden.md").write_text("# Mine\n")
         assert "shared-new-banner" not in alice.get("/edit/garden?from=private", headers=HOST).data.decode()
 
     def test_did_you_mean_offers_only_what_the_user_sees(self, alice, git_wiki_dir):
         """A missing link's editor offers pages of its name elsewhere (Did
         you mean): her private garden to her, from her diary and from the
         shared plans; to bob never, and he can't point a link at it."""
-        (git_wiki_dir / "private/alice/garden.md").write_text("# Mine\n")
-        for on in ("private/alice/diary", "plans"):
+        (git_wiki_dir / "spaces/~alice/garden.md").write_text("# Mine\n")
+        for on in ("spaces/~alice/diary", "plans"):
             body = alice.get(f"/edit/garden?on={on}", headers=HOST).data.decode()
-            assert 'name="target" value="private/alice/garden"' in body, on
+            assert 'name="target" value="spaces/~alice/garden"' in body, on
         login(alice, "bob", "bob-pw")
         bob = alice
         body = bob.get("/edit/garden?on=plans", headers=HOST).data.decode()
-        assert "same-name-banner" not in body and "private/alice/garden" not in body
-        resp = bob.post("/relink", data={"slug": "garden", "on": "plans", "target": "private/alice/garden"}, headers=HOST)
-        nothing = bob.post("/relink", data={"slug": "garden", "on": "plans", "target": "private/alice/nothing"}, headers=HOST)
+        assert "same-name-banner" not in body and "spaces/~alice/garden" not in body
+        resp = bob.post("/relink", data={"slug": "garden", "on": "plans", "target": "spaces/~alice/garden"}, headers=HOST)
+        nothing = bob.post("/relink", data={"slug": "garden", "on": "plans", "target": "spaces/~alice/nothing"}, headers=HOST)
         assert resp.status_code == nothing.status_code == 400 and resp.data == nothing.data.replace(b"nothing", b"garden")
         assert (git_wiki_dir / "plans.md").read_text() == "# Plans\n\n[[Garden]]\n"
         # Her page, by way of the link on it: not his to change.
-        assert bob.post("/relink", data={"slug": "garden", "on": "private/alice/diary", "target": "garden"},
+        assert bob.post("/relink", data={"slug": "garden", "on": "spaces/~alice/diary", "target": "garden"},
                         headers=HOST).status_code == 404
 
     def test_the_editor_does_not_warn_without_users(self, client, wiki_dir):
@@ -653,15 +653,15 @@ class TestSharedNewPage:
         """Saved, the page is shared; who made it takes it into their folder
         while nobody else has changed it (Rename asks first), not after."""
         alice.post("/api/save/garden", data={"content": "# Garden\n\nbeds\n"}, headers=HOST)
-        resp = alice.post("/rename/garden", data={"new_name": "private/alice/garden"}, headers=HOST)
+        resp = alice.post("/rename/garden", data={"new_name": "spaces/~alice/garden"}, headers=HOST)
         assert "rename_ask=" in resp.headers["Location"] and "bob" in resp.headers["Location"]
-        assert (git_wiki_dir / "garden.md").exists() and not (git_wiki_dir / "private/alice/garden.md").exists()
+        assert (git_wiki_dir / "garden.md").exists() and not (git_wiki_dir / "spaces/~alice/garden.md").exists()
         login(alice, "bob", "bob-pw")
         alice.post("/api/save/garden", data={"content": "# Garden\n\nbeds and bob's\n"}, headers=HOST)
         login(alice, "alice", "alice-pw")
-        resp = alice.post("/rename/garden", data={"new_name": "private/alice/garden", "confirmed": "private/alice/garden"}, headers=HOST)
+        resp = alice.post("/rename/garden", data={"new_name": "spaces/~alice/garden", "confirmed": "spaces/~alice/garden"}, headers=HOST)
         assert "rename_error=" in resp.headers["Location"] and "Ask" in resp.headers["Location"]
-        assert (git_wiki_dir / "garden.md").exists() and not (git_wiki_dir / "private/alice/garden.md").exists()
+        assert (git_wiki_dir / "garden.md").exists() and not (git_wiki_dir / "spaces/~alice/garden.md").exists()
 
 
 class TestLinkToPrivateFromShared:
@@ -670,10 +670,10 @@ class TestLinkToPrivateFromShared:
 
     @pytest.fixture()
     def alice(self, client, git_wiki_dir, users):
-        (git_wiki_dir / "private/alice").mkdir(parents=True)
-        (git_wiki_dir / "private/alice/diary.md").write_text("# Diary\n\n[[private/alice/other]] [[plans]]\n")
-        (git_wiki_dir / "private/alice/other.md").write_text("# Other\n")
-        (git_wiki_dir / "plans.md").write_text("# Plans\n\n[[private/alice/diary]] [[index]]\n")
+        (git_wiki_dir / "spaces/~alice").mkdir(parents=True)
+        (git_wiki_dir / "spaces/~alice/diary.md").write_text("# Diary\n\n[[spaces/~alice/other]] [[plans]]\n")
+        (git_wiki_dir / "spaces/~alice/other.md").write_text("# Other\n")
+        (git_wiki_dir / "plans.md").write_text("# Plans\n\n[[spaces/~alice/diary]] [[index]]\n")
         login(client, "alice", "alice-pw")
         return client
 
@@ -682,30 +682,30 @@ class TestLinkToPrivateFromShared:
 
     def test_the_author_sees_the_mark(self, alice):
         body = self.view(alice, "plans")
-        assert ('<a href="/page/private/alice/diary" class="wikilink wikilink-private" '
-                'title="Links to a private page: others see plain text">private/alice/diary</a>') in body
+        assert ('<a href="/page/spaces/~alice/diary" class="wikilink wikilink-private" '
+                'title="Links to a private page: others see plain text">spaces/~alice/diary</a>') in body
         assert body.count("wikilink-private") == 1   # [[index]] is a shared page
 
     def test_private_pages_link_privately_without_a_mark(self, alice):
-        assert "wikilink-private" not in self.view(alice, "private/alice/diary")
+        assert "wikilink-private" not in self.view(alice, "spaces/~alice/diary")
 
     def test_others_see_plain_text_and_no_mark(self, alice):
         alice.post("/logout", headers=HOST)
         login(alice, "bob", "bob-pw")
         body = self.view(alice, "plans")
-        assert "wikilink-private" not in body and 'href="/page/private/alice/diary"' not in body
+        assert "wikilink-private" not in body and 'href="/page/spaces/~alice/diary"' not in body
 
     def test_the_preview_marks_by_the_page_it_is_for(self, alice):
         def preview(query):
-            return alice.post(f"/api/preview{query}", data="[[private/alice/diary]]", headers=HOST).data.decode()
+            return alice.post(f"/api/preview{query}", data="[[spaces/~alice/diary]]", headers=HOST).data.decode()
         assert "wikilink-private" in preview("?page=plans")
-        assert "wikilink-private" not in preview("?page=private/alice/other")
+        assert "wikilink-private" not in preview("?page=spaces/~alice/other")
         assert "wikilink-private" not in preview("")
 
     def test_without_users_nothing_is_marked(self, client, wiki_dir):
-        (wiki_dir / "private/alice").mkdir(parents=True)
-        (wiki_dir / "private/alice/diary.md").write_text("# Diary\n")
-        (wiki_dir / "plans.md").write_text("# Plans\n\n[[private/alice/diary]]\n")
+        (wiki_dir / "spaces/~alice").mkdir(parents=True)
+        (wiki_dir / "spaces/~alice/diary.md").write_text("# Diary\n")
+        (wiki_dir / "plans.md").write_text("# Plans\n\n[[spaces/~alice/diary]]\n")
         assert "wikilink-private" not in client.get("/page/plans", headers=HOST).data.decode()
 
 
@@ -715,10 +715,10 @@ class TestLinkToPrivateFromShared:
 
     @pytest.fixture()
     def alice(self, client, git_wiki_dir, users):
-        (git_wiki_dir / "private/alice").mkdir(parents=True)
-        (git_wiki_dir / "private/alice/diary.md").write_text("# Diary\n\n[[private/alice/other]] [[plans]]\n")
-        (git_wiki_dir / "private/alice/other.md").write_text("# Other\n")
-        (git_wiki_dir / "plans.md").write_text("# Plans\n\n[[private/alice/diary]] [[index]]\n")
+        (git_wiki_dir / "spaces/~alice").mkdir(parents=True)
+        (git_wiki_dir / "spaces/~alice/diary.md").write_text("# Diary\n\n[[spaces/~alice/other]] [[plans]]\n")
+        (git_wiki_dir / "spaces/~alice/other.md").write_text("# Other\n")
+        (git_wiki_dir / "plans.md").write_text("# Plans\n\n[[spaces/~alice/diary]] [[index]]\n")
         login(client, "alice", "alice-pw")
         return client
 
@@ -727,30 +727,30 @@ class TestLinkToPrivateFromShared:
 
     def test_the_author_sees_the_mark(self, alice):
         body = self.view(alice, "plans")
-        assert ('<a href="/page/private/alice/diary" class="wikilink wikilink-private" '
-                'title="Links to a private page: others see plain text">private/alice/diary</a>') in body
+        assert ('<a href="/page/spaces/~alice/diary" class="wikilink wikilink-private" '
+                'title="Links to a private page: others see plain text">spaces/~alice/diary</a>') in body
         assert body.count("wikilink-private") == 1   # [[index]] is a shared page
 
     def test_private_pages_link_privately_without_a_mark(self, alice):
-        assert "wikilink-private" not in self.view(alice, "private/alice/diary")
+        assert "wikilink-private" not in self.view(alice, "spaces/~alice/diary")
 
     def test_others_see_plain_text_and_no_mark(self, alice):
         alice.post("/logout", headers=HOST)
         login(alice, "bob", "bob-pw")
         body = self.view(alice, "plans")
-        assert "wikilink-private" not in body and 'href="/page/private/alice/diary"' not in body
+        assert "wikilink-private" not in body and 'href="/page/spaces/~alice/diary"' not in body
 
     def test_the_preview_marks_by_the_page_it_is_for(self, alice):
         def preview(query):
-            return alice.post(f"/api/preview{query}", data="[[private/alice/diary]]", headers=HOST).data.decode()
+            return alice.post(f"/api/preview{query}", data="[[spaces/~alice/diary]]", headers=HOST).data.decode()
         assert "wikilink-private" in preview("?page=plans")
-        assert "wikilink-private" not in preview("?page=private/alice/other")
+        assert "wikilink-private" not in preview("?page=spaces/~alice/other")
         assert "wikilink-private" not in preview("")
 
     def test_without_users_nothing_is_marked(self, client, wiki_dir):
-        (wiki_dir / "private/alice").mkdir(parents=True)
-        (wiki_dir / "private/alice/diary.md").write_text("# Diary\n")
-        (wiki_dir / "plans.md").write_text("# Plans\n\n[[private/alice/diary]]\n")
+        (wiki_dir / "spaces/~alice").mkdir(parents=True)
+        (wiki_dir / "spaces/~alice/diary.md").write_text("# Diary\n")
+        (wiki_dir / "plans.md").write_text("# Plans\n\n[[spaces/~alice/diary]]\n")
         assert "wikilink-private" not in client.get("/page/plans", headers=HOST).data.decode()
 
 

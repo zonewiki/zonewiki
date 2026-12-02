@@ -65,25 +65,25 @@ def wiki(client, git_wiki_dir, monkeypatch):
 
 def test_an_admin_moves_a_page_to_fewer_people_and_is_asked_first(client, wiki):
     sign_in(client, "dana")
-    resp = rename(client, "plans", "groups/dev/plans")
+    resp = rename(client, "plans", "spaces/dev/plans")
     said = asked(resp)
     # Who loses it, by name, and who has it then.
     assert "bob, erin will no longer see “plans”" in said and "@dev (alice, carol, dana)" in said, said
-    assert (wiki / "plans.md").exists() and not (wiki / "groups/dev/plans.md").exists()
+    assert (wiki / "plans.md").exists() and not (wiki / "spaces/dev/plans.md").exists()
     # The dialog comes back open with the question, and the form confirms that name.
     body = client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True)
-    assert 'name="confirmed" value="groups/dev/plans"' in body and "Yes, move it" in body and "will no longer see" in body
+    assert 'name="confirmed" value="spaces/dev/plans"' in body and "Yes, move it" in body and "will no longer see" in body
     # A yes to another name is no yes to this one.
-    assert asked(rename(client, "plans", "groups/dev/plans", confirmed="groups/dev/other"))
-    assert asked(rename(client, "plans", "groups/dev/plans", confirmed="share"))        # Share…'s is for more people
+    assert asked(rename(client, "plans", "spaces/dev/plans", confirmed="spaces/dev/other"))
+    assert asked(rename(client, "plans", "spaces/dev/plans", confirmed="share"))        # Share…'s is for more people
     assert (wiki / "plans.md").exists()
-    resp = rename(client, "plans", "groups/dev/plans", confirmed="groups/dev/plans")
-    assert resp.headers["Location"] == "/page/groups/dev/plans"
-    assert (wiki / "groups/dev/plans.md").exists() and not (wiki / "plans.md").exists()
-    assert "[[groups/dev/plans|plans]]" in (wiki / "notes/b.md").read_text()             # links follow, in their words
+    resp = rename(client, "plans", "spaces/dev/plans", confirmed="spaces/dev/plans")
+    assert resp.headers["Location"] == "/page/spaces/dev/plans"
+    assert (wiki / "spaces/dev/plans.md").exists() and not (wiki / "plans.md").exists()
+    assert "[[spaces/dev/plans|plans]]" in (wiki / "notes/b.md").read_text()             # links follow, in their words
     # Into her own folder too, from the group's.
-    assert "alice, carol will no longer see" in asked(rename(client, "groups/dev/plans", "private/dana/plans"))
-    assert rename(client, "groups/dev/plans", "private/dana/plans", confirmed="private/dana/plans").headers["Location"] == "/page/private/dana/plans"
+    assert "alice, carol will no longer see" in asked(rename(client, "spaces/dev/plans", "spaces/~dana/plans"))
+    assert rename(client, "spaces/dev/plans", "spaces/~dana/plans", confirmed="spaces/~dana/plans").headers["Location"] == "/page/spaces/~dana/plans"
 
 
 def test_an_admin_moves_only_where_they_may_write(client, wiki, monkeypatch):
@@ -95,11 +95,11 @@ def test_an_admin_moves_only_where_they_may_write(client, wiki, monkeypatch):
     for _ in range(50):
         if "ops" in client.get("/groups", headers=HOST).get_data(as_text=True):
             break
-    assert "aren't in" in refused(rename(client, "plans", "groups/ops/plans", confirmed="groups/ops/plans"))
+    assert "aren't in" in refused(rename(client, "plans", "spaces/ops/plans", confirmed="spaces/ops/plans"))
     assert (wiki / "plans.md").exists()
 
 
-@pytest.mark.parametrize("new", ["groups/dev/plans", "private/alice/plans"])
+@pytest.mark.parametrize("new", ["spaces/dev/plans", "spaces/~alice/plans"])
 def test_an_editor_takes_no_page_from_the_others(client, wiki, new):
     sign_in(client, "alice")
     for more in ({}, {"confirmed": new}, {"from": "page", "confirmed": new}):
@@ -114,26 +114,26 @@ def test_an_editor_takes_no_page_from_the_others(client, wiki, new):
 
 def test_who_shared_a_page_takes_it_back_while_nobody_else_changed_it(client, wiki):
     sign_in(client, "alice")
-    client.post("/api/save/private/alice/draft", data={"content": "# Draft\n\nHers.\n"}, headers=HOST)
+    client.post("/api/save/spaces/~alice/draft", data={"content": "# Draft\n\nHers.\n"}, headers=HOST)
     # To more people: Rename says who will see it and asks (Share… says it itself).
-    said = asked(rename(client, "private/alice/draft", "draft"))
+    said = asked(rename(client, "spaces/~alice/draft", "draft"))
     assert "will be seen and changed by everyone who uses this wiki" in said and "Now only alice sees it" in said, said
-    assert rename(client, "private/alice/draft", "draft", confirmed="draft").headers["Location"] == "/page/draft"
+    assert rename(client, "spaces/~alice/draft", "draft", confirmed="draft").headers["Location"] == "/page/draft"
     # A minute later: back, asked first, to where it was or to a group she is in.
-    assert "bob, carol, dana and 1 others will no longer see “draft”" in asked(rename(client, "draft", "private/alice/draft")) or \
-        "will no longer see “draft”" in asked(rename(client, "draft", "private/alice/draft"))
-    assert asked(rename(client, "draft", "groups/dev/draft"))
-    assert rename(client, "draft", "private/alice/draft", confirmed="private/alice/draft").headers["Location"] == "/page/private/alice/draft"
+    assert "bob, carol, dana and 1 others will no longer see “draft”" in asked(rename(client, "draft", "spaces/~alice/draft")) or \
+        "will no longer see “draft”" in asked(rename(client, "draft", "spaces/~alice/draft"))
+    assert asked(rename(client, "draft", "spaces/dev/draft"))
+    assert rename(client, "draft", "spaces/~alice/draft", confirmed="spaces/~alice/draft").headers["Location"] == "/page/spaces/~alice/draft"
     # Shared again and changed by bob: no longer hers alone to take.
-    assert rename(client, "private/alice/draft", "draft", confirmed="share").status_code == 302
+    assert rename(client, "spaces/~alice/draft", "draft", confirmed="share").status_code == 302
     sign_in(client, "bob")
     assert client.post("/api/save/draft", data={"content": "# Draft\n\nHers, and bob's.\n"}, headers=HOST).status_code == 200
     sign_in(client, "alice")
-    assert "Ask an admin" in refused(rename(client, "draft", "private/alice/draft", confirmed="private/alice/draft"))
+    assert "Ask an admin" in refused(rename(client, "draft", "spaces/~alice/draft", confirmed="spaces/~alice/draft"))
     assert (wiki / "draft.md").exists()
     # Nor is a page someone else shared, untouched as it is.
     sign_in(client, "bob")
-    assert "Ask an admin" in refused(rename(client, "plans", "private/bob/plans", confirmed="private/bob/plans"))
+    assert "Ask an admin" in refused(rename(client, "plans", "spaces/~bob/plans", confirmed="spaces/~bob/plans"))
 
 
 def commit_as(wiki, who, path, text, message):
@@ -149,48 +149,48 @@ def test_a_long_run_of_ones_own_edits_doesnt_make_a_page_yours(client, wiki):
     for i in range(51):
         commit_as(wiki, "bob", "plans.md", f"# Plans\n\nbob's edit {i}\n", "Update plans")
     sign_in(client, "bob")
-    assert "Ask an admin" in refused(rename(client, "plans", "private/bob/plans", confirmed="private/bob/plans"))
-    out = mcp(client, "bob", "rename_page", slug="plans", new_slug="private/bob/plans", narrow=True)
+    assert "Ask an admin" in refused(rename(client, "plans", "spaces/~bob/plans", confirmed="spaces/~bob/plans"))
+    out = mcp(client, "bob", "rename_page", slug="plans", new_slug="spaces/~bob/plans", narrow=True)
     assert "Not renamed" in out and "Ask an admin" in out
-    assert (wiki / "plans.md").exists() and not (wiki / "private/bob/plans.md").exists()
+    assert (wiki / "plans.md").exists() and not (wiki / "spaces/~bob/plans.md").exists()
     # A page he made himself and only he changed since, however often, is his.
     for i in range(51):
         commit_as(wiki, "bob", "notes/mine.md", f"# Mine\n\nEdit {i}\n", "Update notes/mine")
-    resp = rename(client, "notes/mine", "private/bob/mine", confirmed="private/bob/mine")
-    assert resp.headers["Location"] == "/page/private/bob/mine"
+    resp = rename(client, "notes/mine", "spaces/~bob/mine", confirmed="spaces/~bob/mine")
+    assert resp.headers["Location"] == "/page/spaces/~bob/mine"
 
 
 def test_what_those_left_out_keep(client, wiki):
     """The question says they keep the page's versions up to now: they do
     (its history is read by its path), and nothing of what comes after."""
     sign_in(client, "dana")
-    assert rename(client, "plans", "groups/dev/plans", confirmed="groups/dev/plans").status_code == 302
-    client.post("/api/save/groups/dev/plans", data={"content": "# Plans\n\nOnly dev reads this now.\n"}, headers=HOST)
+    assert rename(client, "plans", "spaces/dev/plans", confirmed="spaces/dev/plans").status_code == 302
+    client.post("/api/save/spaces/dev/plans", data={"content": "# Plans\n\nOnly dev reads this now.\n"}, headers=HOST)
     sign_in(client, "bob")
-    assert client.get("/page/groups/dev/plans", headers=HOST).status_code == 404
+    assert client.get("/page/spaces/dev/plans", headers=HOST).status_code == 404
     first = git(wiki, "log", "--format=%h", "--diff-filter=A", "--", "plans.md").split()[-1]
     assert "The first version" in client.get(f"/revision/plans/{first}", headers=HOST).get_data(as_text=True)
-    for path in ("/history/plans", "/page/plans", "/page/_deleted", "/api/search?q=reads", f"/revision/groups/dev/plans/{first}"):
+    for path in ("/history/plans", "/page/plans", "/page/_deleted", "/api/search?q=reads", f"/revision/spaces/dev/plans/{first}"):
         body = client.get(path, headers=HOST, follow_redirects=True).get_data(as_text=True)
         assert "Only dev reads this now" not in body, path
     # The link keeps its words, which are all he reads of it: not the page's path in a folder he doesn't see.
-    assert "[[groups/dev/plans|plans]]" in (wiki / "notes/b.md").read_text()
+    assert "[[spaces/dev/plans|plans]]" in (wiki / "notes/b.md").read_text()
     body = client.get("/page/notes/b", headers=HOST).get_data(as_text=True)
-    assert '<span class="wikilink-hidden">plans</span>' in body and "groups/dev/plans" not in body
+    assert '<span class="wikilink-hidden">plans</span>' in body and "spaces/dev/plans" not in body
 
 
 def test_an_admins_assistant_is_asked_too(client, wiki):
-    out = mcp(client, "dana", "rename_page", slug="plans", new_slug="groups/dev/plans")
+    out = mcp(client, "dana", "rename_page", slug="plans", new_slug="spaces/dev/plans")
     assert "Not moved" in out and "bob, erin will no longer see" in out and "narrow=true" in out and (wiki / "plans.md").exists()
-    out = mcp(client, "dana", "rename_page", slug="plans", new_slug="groups/dev/plans", narrow=True)
-    assert "Renamed page" in out and (wiki / "groups/dev/plans.md").exists()
+    out = mcp(client, "dana", "rename_page", slug="plans", new_slug="spaces/dev/plans", narrow=True)
+    assert "Renamed page" in out and (wiki / "spaces/dev/plans.md").exists()
     # A folder: every page of it, asked once.
-    out = mcp(client, "dana", "rename_page", slug="notes/", new_slug="groups/dev/notes")
+    out = mcp(client, "dana", "rename_page", slug="notes/", new_slug="spaces/dev/notes")
     assert "Not moved" in out and "2 pages" in out and (wiki / "notes/a.md").exists()
-    out = mcp(client, "dana", "rename_page", slug="notes/", new_slug="groups/dev/notes", narrow=True)
-    assert (wiki / "groups/dev/notes/a.md").exists() and not (wiki / "notes").exists(), out
+    out = mcp(client, "dana", "rename_page", slug="notes/", new_slug="spaces/dev/notes", narrow=True)
+    assert (wiki / "spaces/dev/notes/a.md").exists() and not (wiki / "notes").exists(), out
     # To more people an assistant moves as before: its user asked for it.
-    out = mcp(client, "dana", "rename_page", slug="groups/dev/plans", new_slug="plans")
+    out = mcp(client, "dana", "rename_page", slug="spaces/dev/plans", new_slug="plans")
     assert "Renamed page" in out and (wiki / "plans.md").exists()
 
 
@@ -198,21 +198,21 @@ def test_a_page_moved_to_fewer_people_takes_its_files_there_not_to_everyone(clie
     """A group's page taken into a private folder (or into another group's)
     copies the files it shows to that folder's _assets/, never to the
     shared one, where every user (and a visitor) could open them."""
-    (wiki / "groups/dev/_assets").mkdir(parents=True)
-    (wiki / "groups/dev/_assets/photo.png").write_bytes(b"dev's photo")
-    (wiki / "groups/dev/plans.md").write_text("# Plans\n\n![photo](/groups/dev/_assets/photo.png)\n")
+    (wiki / "spaces/dev/_assets").mkdir(parents=True)
+    (wiki / "spaces/dev/_assets/photo.png").write_bytes(b"dev's photo")
+    (wiki / "spaces/dev/plans.md").write_text("# Plans\n\n![photo](/spaces/dev/_assets/photo.png)\n")
     git(wiki, "add", "-A")
     git(wiki, "commit", "-qm", "dev's plans")
     sign_in(client, "dana")
-    assert rename(client, "groups/dev/plans", "private/dana/plans", confirmed="private/dana/plans").headers["Location"] == "/page/private/dana/plans"
+    assert rename(client, "spaces/dev/plans", "spaces/~dana/plans", confirmed="spaces/~dana/plans").headers["Location"] == "/page/spaces/~dana/plans"
     assert not (wiki / "_assets/photo.png").exists()
-    assert (wiki / "private/dana/_assets/photo.png").read_bytes() == b"dev's photo"
-    assert "/private/dana/_assets/photo.png" in (wiki / "private/dana/plans.md").read_text()
-    assert client.get("/private/dana/_assets/photo.png", headers=HOST).data == b"dev's photo"
-    assert "private/dana/_assets/photo.png" in git(wiki, "show", "--name-only", "--format=", "HEAD")    # in the move's commit
+    assert (wiki / "spaces/~dana/_assets/photo.png").read_bytes() == b"dev's photo"
+    assert "/spaces/~dana/_assets/photo.png" in (wiki / "spaces/~dana/plans.md").read_text()
+    assert client.get("/spaces/~dana/_assets/photo.png", headers=HOST).data == b"dev's photo"
+    assert "spaces/~dana/_assets/photo.png" in git(wiki, "show", "--name-only", "--format=", "HEAD")    # in the move's commit
     sign_in(client, "bob")
     assert client.get("/_assets/photo.png", headers=HOST).status_code == 404
-    assert client.get("/private/dana/_assets/photo.png", headers=HOST).status_code == 404
+    assert client.get("/spaces/~dana/_assets/photo.png", headers=HOST).status_code == 404
 
 
 def test_a_rename_within_a_place_asks_nothing(client, wiki):

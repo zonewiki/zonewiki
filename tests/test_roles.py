@@ -101,7 +101,7 @@ WRITES = [
     ("POST /link-new", "POST", "/link-new", {"data": {"slug": "garden", "on": "plans"}}),
     ("POST /relink", "POST", "/relink", {"data": {"slug": "garden", "on": "plans", "target": "x/garden"}}),
     ("POST /rename/{slug...}", "POST", "/rename/plans", {"data": {"new_name": "renamed"}}),
-    ("POST /rename/{slug...}", "POST", "/rename/plans", {"data": {"new_name": "private/carol/plans"}}),
+    ("POST /rename/{slug...}", "POST", "/rename/plans", {"data": {"new_name": "spaces/~carol/plans"}}),
     ("POST /delete/{slug...}", "POST", "/delete/plans", {}),
     ("POST /restore/{rest...}", "POST", "/restore/plans/HEAD", {}),
     ("POST /changes/undo", "POST", "/changes/undo?sha=abcdef1", {}),
@@ -250,7 +250,7 @@ MCP_WRITES = [
     ("update_task", {"id": "{task}", "position": "top"}),
     ("update_task", {"ids": ["{task}"], "position": "bottom"}),
     ("create_task", {"title": "Carol's", "list": "team", "position": "top"}),
-    ("write_page", {"slug": "private/carol/x", "content": "# X\n"}),
+    ("write_page", {"slug": "spaces/~carol/x", "content": "# X\n"}),
     ("write_page", {"note": True, "slug": "Mine", "content": "Mine\n"}),
     ("create_task", {"title": "Mine", "list": "carols-own"}),
     ("update_task", {"id": "{mine}", "list": "team", "share": True}),
@@ -321,10 +321,10 @@ class TestWhatTheyAreTold:
 
     def test_the_refusal_tells_nothing_of_another_users_folder(self, client, wiki):
         """The gate refuses before the route looks: alice's folder answers as anywhere."""
-        a = client.post("/api/save/private/alice/x", data={"content": "# C\n"}, headers=HOST)
+        a = client.post("/api/save/spaces/~alice/x", data={"content": "# C\n"}, headers=HOST)
         b = client.post("/api/save/nothing-here", data={"content": "# C\n"}, headers=HOST)
         assert (a.status_code, a.data) == (b.status_code, b.data) == (403, b.data)
-        assert client.get("/page/private/alice/x", headers=HOST).status_code == 404
+        assert client.get("/page/spaces/~alice/x", headers=HOST).status_code == 404
 
     def test_she_reads_everything_shared(self, client, wiki):
         assert "shared words" in client.get("/page/plans", headers=HOST).data.decode()
@@ -338,7 +338,7 @@ class TestWhatTheyAreTold:
         text = mcp(client, "history", slug="folder/a")
         assert "Versions of folder/a (deleted" in text and "Delete folder/a" in text
         assert mcp(client, "read_guides", slug="folder/new-page").startswith("No guides apply to folder/new-page")
-        assert "only your own folder" in mcp(client, "history", slug="private/alice/x")
+        assert "only your own folder" in mcp(client, "history", slug="spaces/~alice/x")
 
     def test_she_has_no_inbox_to_fill(self, client, wiki):
         """A viewer makes no task, so the switcher offers her no Inbox; what
@@ -415,7 +415,7 @@ def guides(client, git_wiki_dir, monkeypatch):
     for slug, text in {"wiki-guide": "# Guide\n\nkeep it short\n", "plans": "# Plans\n\nkeep it short\n",
                        "tickets/AGENTS": "# Tickets\n\n@style.md\n@later.md\n\nkeep it short\n",
                        "tickets/style": "# Style\n\nkeep it short\n", "tickets/t1": "# T1\n\nkeep it short\n",
-                       "tickets/deep/claude": "# Deep\n", "private/bob/AGENTS": "# Bob's own\n"}.items():
+                       "tickets/deep/claude": "# Deep\n", "spaces/~bob/AGENTS": "# Bob's own\n"}.items():
         (wiki / f"{slug}.md").parent.mkdir(parents=True, exist_ok=True)
         (wiki / f"{slug}.md").write_text(text)
     git(wiki, "add", "-A")
@@ -471,8 +471,8 @@ class TestGuidesAreAnAdmins:
 
     def test_an_editor_writes_the_other_pages_and_their_own_guide(self, client, guides):
         assert client.post("/api/save/tickets/t1", data={"content": "# T1\n\nmine\n"}, headers=HOST).status_code == 200
-        assert client.post("/api/save/private/bob/AGENTS", data={"content": "# Mine\n"}, headers=HOST).status_code == 200
-        assert (guides / "private/bob/AGENTS.md").read_text() == "# Mine\n"
+        assert client.post("/api/save/spaces/~bob/AGENTS", data={"content": "# Mine\n"}, headers=HOST).status_code == 200
+        assert (guides / "spaces/~bob/AGENTS.md").read_text() == "# Mine\n"
 
     def test_an_editor_commits_no_guide(self, client, guides):
         """A commit puts a page's text in the history under a name: a guide

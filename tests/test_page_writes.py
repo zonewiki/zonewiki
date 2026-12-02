@@ -230,35 +230,35 @@ class TestAnotherUsersPrivatePage:
         monkeypatch.setattr(settings, "MCP_TOKEN", "")
         monkeypatch.setattr(settings, "USERS", {"alice": ("alice-pw", "alice-token"), "bob": ("bob-pw", "")})
         client.post("/login", data={"username": "alice", "password": "alice-pw"}, headers=HOST)
-        v1 = commit(wiki, "private/bob/diary", "# Diary\n\nv1\n")
-        commit(wiki, "private/bob/diary", "# Diary\n\nv2\n")
+        v1 = commit(wiki, "spaces/~bob/diary", "# Diary\n\nv1\n")
+        commit(wiki, "spaces/~bob/diary", "# Diary\n\nv2\n")
         return v1
 
     def test_delete_rename_restore(self, client, wiki, door, bobs):
         head = subjects(wiki)
-        assert not delete(client, door, "private/bob/diary", "alice-token")
-        assert not rename(client, door, "private/bob/diary", "diary", "alice-token")
-        assert not restore(client, door, "private/bob/diary", bobs, "alice-token")
-        assert (wiki / "private/bob/diary.md").read_text() == "# Diary\n\nv2\n"
+        assert not delete(client, door, "spaces/~bob/diary", "alice-token")
+        assert not rename(client, door, "spaces/~bob/diary", "diary", "alice-token")
+        assert not restore(client, door, "spaces/~bob/diary", bobs, "alice-token")
+        assert (wiki / "spaces/~bob/diary.md").read_text() == "# Diary\n\nv2\n"
         assert subjects(wiki) == head
 
     def test_create_in_bobs_folder(self, client, wiki, door, bobs):
-        create(client, door, "private/bob/mine", "alice-token")
-        assert not (wiki / "private/bob/mine.md").exists()
+        create(client, door, "spaces/~bob/mine", "alice-token")
+        assert not (wiki / "spaces/~bob/mine.md").exists()
 
     def test_rename_into_bobs_folder(self, client, wiki, door, bobs):
         commit(wiki, "p", "# P\n")
-        assert not rename(client, door, "p", "private/bob/p", "alice-token")
-        assert (wiki / "p.md").exists() and not (wiki / "private/bob/p.md").exists()
+        assert not rename(client, door, "p", "spaces/~bob/p", "alice-token")
+        assert (wiki / "p.md").exists() and not (wiki / "spaces/~bob/p.md").exists()
 
     def test_answers_dont_tell_it_exists(self, client, wiki, door, bobs):
         """The same answer as for a page that isn't there."""
         if door == "browser":
-            for url in ("/delete/private/bob/diary", "/rename/private/bob/diary", f"/restore/private/bob/diary/{bobs}"):
+            for url in ("/delete/spaces/~bob/diary", "/rename/spaces/~bob/diary", f"/restore/spaces/~bob/diary/{bobs}"):
                 assert client.post(url, data={"new_name": "x"}, headers=HOST).status_code == 404, url
         else:
-            text, _ = mcp(client, "delete_page", "alice-token", slug="private/bob/diary")
-            missing, _ = mcp(client, "delete_page", "alice-token", slug="private/bob/nothing")
+            text, _ = mcp(client, "delete_page", "alice-token", slug="spaces/~bob/diary")
+            missing, _ = mcp(client, "delete_page", "alice-token", slug="spaces/~bob/nothing")
             assert text == missing.replace("nothing", "diary")
 
 
@@ -1054,13 +1054,13 @@ class TestUndoAnUploadWithUsers:
     @pytest.mark.parametrize("door", DOORS)
     def test_hers_is_no_change_to_bob(self, client, wiki, door):
         client.post("/login", data={"username": "alice", "password": "alice-pw"}, headers=HOST)
-        assert upload(client, "secret.png", PICTURE, page="private/alice/diary") == "/private/alice/_assets/secret.png"
+        assert upload(client, "secret.png", PICTURE, page="spaces/~alice/diary") == "/spaces/~alice/_assets/secret.png"
         hers = head(wiki)
         client.post("/login", data={"username": "bob", "password": "bob-pw"}, headers=HOST)
         nothing = undo(client, door, "abcdef1", token="bob-token")
         said = undo(client, door, hers, token="bob-token")
         assert said is not True and said == nothing.replace("abcdef1", hers)   # as a change that isn't there
-        assert (wiki / "private/alice/_assets/secret.png").read_bytes() == PICTURE
+        assert (wiki / "spaces/~alice/_assets/secret.png").read_bytes() == PICTURE
         # A shared upload of hers is his to undo, as he may upload there.
         client.post("/login", data={"username": "alice", "password": "alice-pw"}, headers=HOST)
         upload(client, "map.png", PICTURE, page="garden")
@@ -1070,7 +1070,7 @@ class TestUndoAnUploadWithUsers:
         # And hers she undoes herself.
         client.post("/login", data={"username": "alice", "password": "alice-pw"}, headers=HOST)
         assert undo(client, door, hers, token="alice-token") is True
-        assert not (wiki / "private/alice/_assets/secret.png").exists()
+        assert not (wiki / "spaces/~alice/_assets/secret.png").exists()
 
     @pytest.mark.parametrize("door", DOORS)
     def test_a_viewer_undoes_none(self, client, wiki, door):
@@ -1084,12 +1084,12 @@ class TestUndoAnUploadWithUsers:
         assert (wiki / "_assets/map.png").read_bytes() == PICTURE
         # Another's private upload: no change to her, not a read-only one (that would say the change is there).
         client.post("/login", data={"username": "alice", "password": "alice-pw"}, headers=HOST)
-        upload(client, "secret.png", PICTURE, page="private/alice/diary")
+        upload(client, "secret.png", PICTURE, page="spaces/~alice/diary")
         hers = head(wiki)
         client.post("/login", data={"username": "carol", "password": "carol-pw"}, headers=HOST)
         nothing = undo(client, door, "abcdef1", token="carol-token")
         assert undo(client, door, hers, token="carol-token") == nothing.replace("abcdef1", hers)
-        assert (wiki / "private/alice/_assets/secret.png").read_bytes() == PICTURE
+        assert (wiki / "spaces/~alice/_assets/secret.png").read_bytes() == PICTURE
 
 
 class TestUndoAnothersPages:
@@ -1290,7 +1290,7 @@ class TestUndoAnothersTasks:
     def test_who_doesnt_see_them_all_finds_no_change(self, client, wiki, door):
         self.sign_in(client, "alice")
         t = new_task(client, title="Alice's own")                         # her Inbox: private
-        assert all_tasks(wiki)[t["id"]]["file"].startswith("private/alice/")
+        assert all_tasks(wiki)[t["id"]]["file"].startswith("spaces/~alice/")
         put_task(client, t["id"], title="Alice's own, renamed")
         hers = head(wiki)
         self.sign_in(client, "bob")

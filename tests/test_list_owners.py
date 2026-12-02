@@ -46,7 +46,7 @@ def test_a_shared_list_is_its_makers(client, wiki):
     assert entry(wiki, "ops") == {"name": "ops", "owners": ["bob"]}
     # A private list has no owners to name: it is its user's.
     assert client.post("/tasks/new-list", data={"name": "mine", "private": "1"}, headers=HOST).status_code == 302
-    assert '"owners"' not in (wiki / "private/bob/_tasks/lists.json").read_text()
+    assert '"owners"' not in (wiki / "spaces/~bob/_tasks/lists.json").read_text()
     # Made shared, it is theirs to manage.
     assert client.post("/tasks/share-list", data={"list": "mine"}, headers=HOST).status_code == 302
     assert entry(wiki, "mine") == {"name": "mine", "owners": ["bob"]}

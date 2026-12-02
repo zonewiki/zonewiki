@@ -58,7 +58,7 @@ def source(git_wiki_dir, monkeypatch, tmp_path_factory):
     monkeypatch.setattr(settings, "CONFIG_FILE", "storage-max = 1GB\nnotice = Moving soon\n")
     wiki = git_wiki_dir
     write_page(wiki, "garden/roses", "# Roses\n\nPrune in March.\n")
-    write_page(wiki, "private/alice/secret", "# Secret\n\nOnly Alice.\n")
+    write_page(wiki, "spaces/~alice/secret", "# Secret\n\nOnly Alice.\n")
     (wiki / "_assets" / "pic.bin").write_bytes(bytes(range(256)) * 4)
     with GoClient(tmp_path_factory.mktemp("go") / "source.log") as c:
         c.live.ensure()
@@ -120,7 +120,7 @@ class TestExport:
         assert "hashes of their passwords" in r.stdout.decode()
         assert stat.S_IMODE(archive.stat().st_mode) == 0o600
         held = names(archive)
-        for name in ("wiki/.git/HEAD", "wiki/index.md", "wiki/garden/roses.md", "wiki/private/alice/secret.md",
+        for name in ("wiki/.git/HEAD", "wiki/index.md", "wiki/garden/roses.md", "wiki/spaces/~alice/secret.md",
                      "wiki/_assets/pic.bin", "wiki/.zone-format", "wiki/.zone/config"):
             assert name in held, name
         # Of .zone/, the settings file alone: no session key, no index.
@@ -220,7 +220,7 @@ class TestImport:
             assert c.get("/page/garden/roses", headers=HOST).status_code == 302   # nobody is signed in
             assert login(c, "alice").status_code == 302
             assert b"Prune in March" in c.get("/page/garden/roses", headers=HOST).data
-            assert b"Only Alice" in c.get("/page/private/alice/secret", headers=HOST).data
+            assert b"Only Alice" in c.get("/page/spaces/~alice/secret", headers=HOST).data
             assert b"Water the roses" in c.get("/api/tasks", headers=HOST).data
             assert c.get("/history/garden/roses", headers=HOST).status_code == 200
             mcp = c.post("/mcp", headers={**HOST, "Authorization": "Bearer alice-token"}, json={
@@ -229,7 +229,7 @@ class TestImport:
             assert mcp.status_code == 200 and b"Prune in March" in mcp.data
             assert login(c, "bob").status_code == 302
             assert b"Prune in March" in c.get("/page/garden/roses", headers=HOST).data
-            private = c.get("/page/private/alice/secret", headers=HOST)
+            private = c.get("/page/spaces/~alice/secret", headers=HOST)
             assert private.status_code in (403, 404) and b"Only Alice" not in private.data
 
     def test_from_stdin(self, source, out):

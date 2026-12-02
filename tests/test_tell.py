@@ -93,7 +93,7 @@ def test_a_group_tells_each_member_who_reads_the_page(alice, wiki_dir):
 
 def test_only_who_reads_it_is_told(alice, wiki_dir):
     save(alice, "roadmap", "# Roadmap\n")
-    save(alice, "private/alice/diary", "# Diary\n")
+    save(alice, "spaces/~alice/diary", "# Diary\n")
     # Someone who is no user, or a group she isn't in: nobody is told.
     where, said = tell(alice, "roadmap", user="bob, zed")
     assert where == "/page/roadmap" and "zed" in said["tell_error"] and "told" not in said
@@ -101,12 +101,12 @@ def test_only_who_reads_it_is_told(alice, wiki_dir):
     assert tell(alice, "roadmap", user="", note="hi")[1]["tell_error"] == "Nobody was named to tell."
     assert kept(wiki_dir, "bob") == {}
     # Her private page: nobody else reads it, so the menu has no Tell…, and the route tells nobody.
-    assert "nobody else" in tell(alice, "private/alice/diary", user="bob")[1]["tell_error"]
-    assert 'data-action="tell"' not in alice.get("/page/private/alice/diary", headers=HOST).get_data(as_text=True)
+    assert "nobody else" in tell(alice, "spaces/~alice/diary", user="bob")[1]["tell_error"]
+    assert 'data-action="tell"' not in alice.get("/page/spaces/~alice/diary", headers=HOST).get_data(as_text=True)
     assert kept(wiki_dir, "bob") == {}
     # bob about her private page, or a page that isn't there: not found, as if there were none.
     login(alice, "bob")
-    assert tell(alice, "private/alice/diary", user="dan") == (404, {})
+    assert tell(alice, "spaces/~alice/diary", user="dan") == (404, {})
     assert tell(alice, "no-such-page", user="dan") == (404, {})
     assert kept(wiki_dir, "dan") == {}
 
@@ -123,7 +123,7 @@ def test_the_menu_offers_who_reads_the_page(alice):
 
 def test_an_assistant_tells_for_its_user(alice, wiki_dir):
     save(alice, "roadmap", "# Roadmap\n")
-    save(alice, "private/alice/diary", "# Diary\n")
+    save(alice, "spaces/~alice/diary", "# Diary\n")
     before = commit_messages(wiki_dir)
     text, err = tool(alice, "tell", slug="roadmap", to=["bob"], groups=["dev"], note="Q1 is in")
     assert not err and text.startswith("Told bob, dan that the user wants them to see ") and "/page/roadmap" in text
@@ -131,7 +131,7 @@ def test_an_assistant_tells_for_its_user(alice, wiki_dir):
     text, err = tool(alice, "tell", slug="roadmap", to=["zed"])
     assert err and "zed" in text
     # bob's assistant doesn't find her private page; a viewer's assistant tells nobody.
-    text, err = tool(alice, "tell", token="bob-token", slug="private/alice/diary", to=["dan"])
-    assert err and text.startswith("No page") and kept(wiki_dir, "dan").get("private/alice/diary") is None
+    text, err = tool(alice, "tell", token="bob-token", slug="spaces/~alice/diary", to=["dan"])
+    assert err and text.startswith("No page") and kept(wiki_dir, "dan").get("spaces/~alice/diary") is None
     text, err = tool(alice, "tell", token="carol-token", slug="roadmap", to=["dan"])
     assert err and kept(wiki_dir, "dan")["roadmap"]["by"] == "alice"

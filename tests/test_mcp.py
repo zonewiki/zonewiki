@@ -1200,7 +1200,7 @@ class TestUploadTicket:
         (wiki_dir / "_assets/a.txt").write_text("kept")
         ticket = self.ticket(client, filename="a.txt")
         resp = self.send(client, ticket, b"new", name="other.bin", filename="evil.txt", overwrite="1",
-                         unique="1", page="private/alice/diary", task="0" * 8)
+                         unique="1", page="spaces/~alice/diary", task="0" * 8)
         assert resp.get_json()["url"] == "/_assets/a-2.txt"   # a taken name gets a number, when it is sent
         assert (wiki_dir / "_assets/a.txt").read_text() == "kept"
         assert sorted(p.name for p in (wiki_dir / "_assets").iterdir()) == ["a-2.txt", "a.txt"]
@@ -1261,7 +1261,7 @@ class TestReadFile:
         (wiki_dir / "_assets/sub/a.txt").write_text("x")
         for url in ("/_assets/missing.png", "/_assets/../index.md", "/_assets/..%2Findex.md", "/index.md", "/page/index",
                     "/_assets/.hidden", "/_assets/sub/a.txt", "/_assets/sub", "/_assets/", "/_tasks/tasks.json",
-                    "/private/x/_assets/a.txt"):
+                    "/spaces/~x/_assets/a.txt"):
             text, err = call(client, "read_file", url=url)
             assert err and text.startswith("No such file"), url
         assert call(client, "read_file", url="")[1] and call(client, "read_file")[1]
@@ -1994,7 +1994,7 @@ class TestCreateTask:
         assert all(f"Task: {t}" in text for t in ("Report", "Fix", "Y", "Loose", "Tagged"))
         assert "Task: Milk" not in text and "Task: Listed" not in text and "Task: For bob" not in text
         files = json.loads((wiki_dir / "_tasks/tasks.json").read_text())
-        assert {t["title"]: t.get("list") for t in files}["Report"] is None and not (wiki_dir / "private").exists()
+        assert {t["title"]: t.get("list") for t in files}["Report"] is None and not (wiki_dir / "spaces").exists()
         # Moved with update_task, and back into the Inbox (without users nothing is shared or private).
         tid = _task_id(call(client, "create_task", title="Moves")[0])
         assert "list: groceries" in call(client, "update_task", id=tid, list="groceries")[0]

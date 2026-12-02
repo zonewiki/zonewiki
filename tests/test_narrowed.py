@@ -79,7 +79,7 @@ def without_private(client, private_wiki):
 def test_without_the_private_place_it_reads_nothing_private(client, private_wiki, without_private, tool, args):
     text = call(client, without_private, tool, **args)
     named = text.replace(args.get("slug", "\0"), "").replace(f"[[{P.DIARY}", "")
-    assert P.SECRET not in text and "private/alice" not in named
+    assert P.SECRET not in text and "spaces/~alice" not in named
     assert P.TASK_ID[:8] not in text.replace(f"[[task:{P.TASK_ID[:8]}]]", "") and "secretlist" not in text
     assert P.sha(private_wiki)[:7] not in text or tool == "history" and not args, "the diary's versions"
 
@@ -91,7 +91,7 @@ def test_without_the_private_place_it_changes_nothing_private(client, private_wi
     text = call(client, without_private, tool, **args)
     assert P._alices_files(private_wiki) == before, text
     for commit in P.git(private_wiki, "log", "--format=%H", f"{log.split()[0]}..HEAD").split():
-        assert "private/alice" not in P.git(private_wiki, "show", "--stat", "--format=", commit)
+        assert "spaces/~alice" not in P.git(private_wiki, "show", "--stat", "--format=", commit)
     assert P.SECRET not in text
 
 
@@ -99,7 +99,7 @@ def test_it_makes_nothing_private_and_says_why(client, private_wiki, without_pri
     """No note, no private page, no task in the Inbox: none of them would be seen by it again."""
     before = P._alices_files(private_wiki)
     for tool, args in (("write_page", {"note": True, "slug": "An idea", "content": "x\n"}),
-                       ("write_page", {"slug": "private/alice/new", "content": "# New\n"}),
+                       ("write_page", {"slug": "spaces/~alice/new", "content": "# New\n"}),
                        ("create_task", {"title": "Into the Inbox"}),
                        ("create_task_list", {"name": "mine", "private": True})):
         resp = client.post("/mcp", headers={**HOST, "Authorization": f"Bearer {without_private}"}, json={
@@ -113,7 +113,7 @@ def test_it_makes_nothing_private_and_says_why(client, private_wiki, without_pri
 
 
 def test_without_the_private_place_its_grep_reads_none_of_it(client, private_wiki, without_private):
-    (private_wiki / "private/alice/long.md").write_text(f"{P.SECRET}page{P.LONG}")
+    (private_wiki / "spaces/~alice/long.md").write_text(f"{P.SECRET}page{P.LONG}")
     assert not P.grep_fails(client, P.SECRET + "page", without_private)
     assert P.grep_fails(client, P.SECRET + "page", "alice-token")
 
@@ -162,11 +162,11 @@ def test_ordinary_work_on_what_is_shared_goes_on(client, private_wiki, without_p
     assert P._alices_files(private_wiki) == before
     # Her private upload isn't served to its token, and an upload for a private page of hers isn't kept with it.
     auth = {**HOST, "Authorization": f"Bearer {a}"}
-    assert client.get("/private/alice/_assets/photo.png", headers=auth).status_code == 404
-    assert client.get("/private/alice/_assets/photo.png", headers={**HOST, "Authorization": "Bearer alice-token"}).status_code == 200
+    assert client.get("/spaces/~alice/_assets/photo.png", headers=auth).status_code == 404
+    assert client.get("/spaces/~alice/_assets/photo.png", headers={**HOST, "Authorization": "Bearer alice-token"}).status_code == 200
     text, refused = errors(client, a, "upload_file", filename="smuggled.txt", text="x", page=P.DIARY)
     assert refused and "this connection wasn't given yours" in text, text
-    assert not (private_wiki / "private/alice/_assets/smuggled.txt").exists()
+    assert not (private_wiki / "spaces/~alice/_assets/smuggled.txt").exists()
     assert not (private_wiki / "_assets/smuggled.txt").exists()     # nor left with everyone's
 
 
@@ -198,7 +198,7 @@ def without_the_group(client, group_wiki):
 def test_without_the_group_it_reads_nothing_of_it(client, group_wiki, without_the_group, tool, args):
     text = call(client, without_the_group, tool, **{k: ITS.fill(v, group_wiki) if isinstance(v, str) else v for k, v in args.items()})
     named = text.replace(args.get("slug", "\0"), "").replace(args.get("url", "\0"), "").replace(f"[[{G.DIARY}", "")
-    assert G.SECRET not in text and "groups/dev" not in named
+    assert G.SECRET not in text and "spaces/dev" not in named
     assert G.sha(group_wiki)[:7] not in text or tool == "history" and not args, "the diary's versions"
 
 
@@ -223,15 +223,15 @@ def test_given_the_group_it_reads_it_and_is_told_of_no_other(client, group_wiki,
     monkeypatch.setattr(settings, "USER_SETTINGS", {**settings.USER_SETTINGS, "alice": {"groups": "dev, ops"}})
     only_dev = connect(client, "alice", "alice-pw", see=["group:dev"])
     assert G.SECRET in call(client, only_dev, "read_page", slug=G.DIARY)
-    (group_wiki / "groups/ops").mkdir(parents=True)
-    (group_wiki / "groups/ops/runbook.md").write_text("# Runbook quollfeather\n")
+    (group_wiki / "spaces/ops").mkdir(parents=True)
+    (group_wiki / "spaces/ops/runbook.md").write_text("# Runbook quollfeather\n")
     assert "quollfeather" not in call(client, only_dev, "search_wiki", query="quollfeather")
     listed = call(client, only_dev, "list_pages")
-    assert "groups/dev/" in listed and "groups/ops" not in listed
+    assert "spaces/dev/" in listed and "spaces/ops" not in listed
     # A group it wasn't given is none of its groups, in what it is told too.
     resp = client.post("/mcp", headers={**HOST, "Authorization": f"Bearer {only_dev}"},
                        json={"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}).get_json()["result"]
-    assert "groups/dev/" in resp["instructions"] and "ops" not in resp["instructions"]
+    assert "spaces/dev/" in resp["instructions"] and "ops" not in resp["instructions"]
     # All of them chosen: every group, also one joined later.
     every = connect(client, "alice", "alice-pw", see=["private", "group:dev", "group:ops"])
     assert "quollfeather" in call(client, every, "search_wiki", query="quollfeather")
@@ -253,10 +253,10 @@ def test_it_watches_and_unwatches_only_a_folder_it_reaches(client, group_wiki, m
 
     # In the browser she watches her private folder and the folder of ops.
     assert client.post("/login", data={"username": "alice", "password": "alice-pw"}, headers=HOST).status_code == 302
-    for folder in ("private/alice", "groups/ops"):
+    for folder in ("spaces/~alice", "spaces/ops"):
         assert client.post("/watch", data={"folder": folder}, headers=HOST).status_code == 303
     client.post("/logout", headers=HOST)
-    hers = ["groups/ops/", "private/alice/"]
+    hers = ["spaces/ops/", "spaces/~alice/"]
     assert watches() == hers
 
     def none(access, slug):
@@ -271,28 +271,28 @@ def test_it_watches_and_unwatches_only_a_folder_it_reaches(client, group_wiki, m
         assert (file.read_bytes(), file.stat().st_mtime_ns) == before, slug
 
     # Her group that it wasn't given, a group that isn't, her private folder, another's, and no user's: all alike.
-    for slug in ("groups/ops/", "groups/nosuch/", "private/alice/", "private/bob/", "private/nobody/",
-                 "groups/ops/minutes/", "private/", "groups/", "Groups/OPS/", "groups/dev/../ops/", "/page/groups/ops/"):
+    for slug in ("spaces/ops/", "spaces/nosuch/", "spaces/~alice/", "spaces/~bob/", "spaces/~nobody/",
+                 "spaces/ops/minutes/", "spaces/", "private/", "groups/", "Spaces/OPS/", "spaces/dev/../ops/", "/page/spaces/ops/"):
         none(only_dev, slug)
-    for slug in ("groups/dev/", "groups/ops/", "groups/nosuch/", "private/bob/", "private/nobody/"):
+    for slug in ("spaces/dev/", "spaces/ops/", "spaces/nosuch/", "spaces/~bob/", "spaces/~nobody/"):
         none(only_private, slug)
     # What it reaches it watches and unwatches: its group's folder, a shared one, her private one where it was given.
-    for access, slug in ((only_dev, "groups/dev/"), (only_dev, "notes/"), (only_private, "private/alice/drafts/")):
+    for access, slug in ((only_dev, "spaces/dev/"), (only_dev, "notes/"), (only_private, "spaces/~alice/drafts/")):
         text, refused = errors(client, access, "watch_page", slug=slug)
         assert not refused and f"the folder {slug}" in text and watches() == sorted(hers + [slug]), text
         assert not errors(client, access, "watch_page", slug=slug, watch=False)[1] and watches() == hers
     # A connection given everything is alice: a folder is watched whatever is in it, and hers is unwatched.
-    assert not errors(client, full, "watch_page", slug="private/bob/")[1]
-    assert not errors(client, full, "watch_page", slug="private/alice/", watch=False)[1]
-    assert not errors(client, full, "watch_page", slug="groups/ops/", watch=False)[1]
-    assert watches() == ["private/bob/"]
+    assert not errors(client, full, "watch_page", slug="spaces/~bob/")[1]
+    assert not errors(client, full, "watch_page", slug="spaces/~alice/", watch=False)[1]
+    assert not errors(client, full, "watch_page", slug="spaces/ops/", watch=False)[1]
+    assert watches() == ["spaces/~bob/"]
 
 
 def test_a_folder_it_moves_takes_no_watch_to_where_it_doesnt_reach(client, group_wiki, monkeypatch):
     """A folder's move carries the watches of what moved, to where the mover
     could have set them: a connection given one group moves a folder to
-    groups/, its pages into that group, and no watch of alice's lands on
-    the folder of her other group, nor on groups/ itself."""
+    spaces/, its pages into that group, and no watch of alice's lands on
+    the folder of her other group, nor on spaces/ itself."""
     monkeypatch.setattr(settings, "USER_SETTINGS", {**settings.USER_SETTINGS, "alice": {"groups": "dev, ops"}})
     only_dev = connect(client, "alice", "alice-pw", see=["group:dev"])
     file = group_wiki / ".zone/watch/alice.json"
@@ -300,17 +300,17 @@ def test_a_folder_it_moves_takes_no_watch_to_where_it_doesnt_reach(client, group
     assert not errors(client, only_dev, "write_page", slug="x/dev/a", content="# A\n")[1]
     for slug in ("x/", "x/dev/", "x/ops/"):
         assert not errors(client, only_dev, "watch_page", slug=slug)[1], slug
-    text, refused = errors(client, only_dev, "rename_page", slug="x/", new_slug="groups", narrow=True)
-    assert not refused and (group_wiki / "groups/dev/a.md").exists(), text
-    assert watches() == ["groups/dev/", "x/", "x/ops/"]
+    text, refused = errors(client, only_dev, "rename_page", slug="x/", new_slug="spaces", narrow=True)
+    assert not refused and (group_wiki / "spaces/dev/a.md").exists(), text
+    assert watches() == ["spaces/dev/", "x/", "x/ops/"]
     # A connection given everything moves as a person does: the folder's own watch goes along.
     full = connect(client, "alice", "alice-pw")
     assert not errors(client, full, "write_page", slug="y/dev/b", content="# B\n")[1]
     for slug in ("y/", "y/ops/"):
         assert not errors(client, full, "watch_page", slug=slug)[1], slug
-    text, refused = errors(client, full, "rename_page", slug="y/", new_slug="groups", narrow=True)
+    text, refused = errors(client, full, "rename_page", slug="y/", new_slug="spaces", narrow=True)
     assert not refused, text
-    assert watches() == ["groups/", "groups/dev/", "x/", "x/ops/", "y/ops/"]
+    assert watches() == ["spaces/", "spaces/dev/", "x/", "x/ops/", "y/ops/"]
 
 
 def test_what_she_watches_where_it_doesnt_reach_is_nothing_to_it(client, group_wiki):
@@ -323,37 +323,38 @@ def test_what_she_watches_where_it_doesnt_reach_is_nothing_to_it(client, group_w
     assert nothing.endswith("The user watches nothing: watch_page watches a page or a folder for them.")
     assert "The user watches nothing" in call(client, full, "history", watched=True)
     assert client.post("/login", data={"username": "alice", "password": "alice-pw"}, headers=HOST).status_code == 302
-    assert client.post("/watch", data={"folder": "private/alice"}, headers=HOST).status_code == 303
+    assert client.post("/watch", data={"folder": "spaces/~alice"}, headers=HOST).status_code == 303
     client.post("/logout", headers=HOST)
     assert call(client, only_dev, "history", watched=True) == nothing              # as before she watched it
     assert "The user watches nothing" not in call(client, full, "history", watched=True)
-    # A watch of all her groups' folders, groups/, covers what it reaches: told to both, and listed for her.
+    # A watch of spaces/, the folder of her groups' folders and her private one, covers what it reaches:
+    # told to both, and listed for her.
     assert client.post("/login", data={"username": "alice", "password": "alice-pw"}, headers=HOST).status_code == 302
-    assert client.post("/watch", data={"folder": "private/alice", "on": "0"}, headers=HOST).status_code == 303
-    assert 'name="folder" value="groups"' not in client.get("/changes?watched=1", headers=HOST).get_data(as_text=True)
-    assert client.post("/watch", data={"folder": "groups"}, headers=HOST).status_code == 303
-    assert 'name="folder" value="groups"' in client.get("/changes?watched=1", headers=HOST).get_data(as_text=True)
+    assert client.post("/watch", data={"folder": "spaces/~alice", "on": "0"}, headers=HOST).status_code == 303
+    assert 'name="folder" value="spaces"' not in client.get("/changes?watched=1", headers=HOST).get_data(as_text=True)
+    assert client.post("/watch", data={"folder": "spaces"}, headers=HOST).status_code == 303
+    assert 'name="folder" value="spaces"' in client.get("/changes?watched=1", headers=HOST).get_data(as_text=True)
     client.post("/logout", headers=HOST)
     for access in (only_dev, full):
         assert "The user watches nothing" not in call(client, access, "history", watched=True)
     only_private = connect(client, "alice", "alice-pw", see=["private"])         # none of her groups
-    assert "The user watches nothing" in call(client, only_private, "history", watched=True)
-    # A watch of private/, which covers her private place: told to who has it, listed for her, ended there.
+    assert "The user watches nothing" not in call(client, only_private, "history", watched=True)   # spaces/ has her private place too
+    # A watch of spaces/~alice/, which covers her private place: told to who has it, listed for her, ended there.
     assert client.post("/login", data={"username": "alice", "password": "alice-pw"}, headers=HOST).status_code == 302
-    assert client.post("/watch", data={"folder": "groups", "on": "0"}, headers=HOST).status_code == 303
-    assert client.post("/watch", data={"folder": "private"}, headers=HOST).status_code == 303
-    assert 'name="folder" value="private"' in client.get("/changes?watched=1", headers=HOST).get_data(as_text=True)
+    assert client.post("/watch", data={"folder": "spaces", "on": "0"}, headers=HOST).status_code == 303
+    assert client.post("/watch", data={"folder": "spaces/~alice"}, headers=HOST).status_code == 303
+    assert 'name="folder" value="spaces/~alice"' in client.get("/changes?watched=1", headers=HOST).get_data(as_text=True)
     client.post("/logout", headers=HOST)
     assert "The user watches nothing" in call(client, only_dev, "history", watched=True)
     for access in (only_private, full):
         assert "The user watches nothing" not in call(client, access, "history", watched=True)
     assert client.post("/login", data={"username": "alice", "password": "alice-pw"}, headers=HOST).status_code == 302
-    assert client.post("/watch", data={"folder": "private", "on": "0"}, headers=HOST).status_code == 303
-    assert 'name="folder" value="private"' not in client.get("/changes?watched=1", headers=HOST).get_data(as_text=True)
+    assert client.post("/watch", data={"folder": "spaces/~alice", "on": "0"}, headers=HOST).status_code == 303
+    assert 'name="folder" value="spaces/~alice"' not in client.get("/changes?watched=1", headers=HOST).get_data(as_text=True)
     client.post("/logout", headers=HOST)
     # What it reaches and she watches is told as ever.
     assert "The user watches nothing" in call(client, only_private, "history", watched=True)
-    assert not errors(client, only_private, "watch_page", slug="private/alice/drafts/")[1]
+    assert not errors(client, only_private, "watch_page", slug="spaces/~alice/drafts/")[1]
     assert "The user watches nothing" not in call(client, only_private, "history", watched=True)
 
 
@@ -395,13 +396,13 @@ def test_without_the_group_her_private_page_names_no_task_of_its_list(client, li
     group: search reads a page with its references as the tasks' titles, and
     her connection without the group read the title in search_wiki's
     passage, where read_page and search_tasks hid the task."""
-    (list_wiki / "private/carol").mkdir(parents=True, exist_ok=True)
-    (list_wiki / "private/carol/notes.md").write_text(f"# Notes\n\nThe quokkaflute plan: [[task:{L.IDS['open'][:8]}]]\n")
+    (list_wiki / "spaces/~carol").mkdir(parents=True, exist_ok=True)
+    (list_wiki / "spaces/~carol/notes.md").write_text(f"# Notes\n\nThe quokkaflute plan: [[task:{L.IDS['open'][:8]}]]\n")
     narrowed = connect(client, "carol", "carol-pw", see=["private"])
     for query in ("quokkaflute", L.SECRET):
         out = call(client, narrowed, "search_wiki", query=query)
         assert not any(m in out for m in L.MARKS) and L.SECRET not in out, out
-    assert "private/carol/notes" in call(client, narrowed, "search_wiki", query="quokkaflute")
+    assert "spaces/~carol/notes" in call(client, narrowed, "search_wiki", query="quokkaflute")
 
 
 # ── The question and the page ───────────────────────────────────────────────
@@ -438,8 +439,8 @@ def test_change_gives_a_group_only_hers_and_only_with_her_password(client, group
     one; and the token the connection has is asked with it from its next
     call."""
     monkeypatch.setattr(settings, "USER_SETTINGS", {**settings.USER_SETTINGS, "alice": {"groups": "dev, ops"}})
-    (group_wiki / "groups/ops").mkdir(parents=True)
-    (group_wiki / "groups/ops/runbook.md").write_text("# Runbook quollfeather\n")
+    (group_wiki / "spaces/ops").mkdir(parents=True)
+    (group_wiki / "spaces/ops/runbook.md").write_text("# Runbook quollfeather\n")
     access = connect(client, "alice", "alice-pw")                    # everything: every group, also later ones
     client.post("/login", data={"username": "alice", "password": "alice-pw"}, headers=HOST)
     gid = test_oauth.grants(group_wiki)[-1]["id"]
@@ -495,11 +496,11 @@ def test_a_group_of_an_ended_ones_name_is_not_reached_by_its_connection(client, 
     assert test_oauth.grants(group_wiki)[-1]["groups"] is None
     # zeus again: alice's, not the old connection's.
     assert until(lambda: client.post("/groups", data={"name": "zeus"}, headers=HOST).status_code == 303)
-    assert until(lambda: client.post("/api/save/groups/zeus/plan", data={"content": "# Plan wombatquill\n"}, headers=HOST).status_code == 200)
-    assert "wombatquill" in client.get("/page/groups/zeus/plan", headers=HOST).get_data(as_text=True)
-    assert "wombatquill" not in call(client, only_apollo, "read_page", slug="groups/zeus/plan")
+    assert until(lambda: client.post("/api/save/spaces/zeus/plan", data={"content": "# Plan wombatquill\n"}, headers=HOST).status_code == 200)
+    assert "wombatquill" in client.get("/page/spaces/zeus/plan", headers=HOST).get_data(as_text=True)
+    assert "wombatquill" not in call(client, only_apollo, "read_page", slug="spaces/zeus/plan")
     assert "wombatquill" not in call(client, only_apollo, "search_wiki", query="wombatquill")
-    assert "wombatquill" in call(client, everything, "read_page", slug="groups/zeus/plan")
+    assert "wombatquill" in call(client, everything, "read_page", slug="spaces/zeus/plan")
 
 
 def test_without_users_there_is_nothing_to_choose(client, git_wiki_dir, monkeypatch):

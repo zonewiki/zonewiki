@@ -97,7 +97,7 @@ class TestChanges:
         # Who belongs together is said on the users: the Groups field sets a
         # user's groups (cleaned, A–Z), empty takes them out of every one. It
         # takes the groups there are: a new one is made on Groups.
-        (git_wiki_dir / "groups" / "ghosts").mkdir(parents=True)       # a folder nobody sees: its group can be given
+        (git_wiki_dir / "spaces" / "ghosts").mkdir(parents=True)       # a folder nobody sees: its group can be given
         resp = post(admin, "/admin/users/carol/groups", groups="Ghosts, @ghosts")
         assert resp.status_code == 303 and "groups = ghosts" in section(git_wiki_dir, "carol")
         post(admin, "/admin/users/carol/groups", groups="")
@@ -168,8 +168,8 @@ class TestChanges:
             resp = post(admin, "/groups/includes", group=name, includes="design", new="1")
             assert resp.status_code in (400, 409) and why in resp.data.decode(), name
             assert config(git_wiki_dir) == before
-        (git_wiki_dir / "groups/ghosts").mkdir(parents=True)
-        (git_wiki_dir / "groups/ghosts/x.md").write_text("# X\n")
+        (git_wiki_dir / "spaces/ghosts").mkdir(parents=True)
+        (git_wiki_dir / "spaces/ghosts/x.md").write_text("# X\n")
         resp = post(admin, "/groups/includes", group="ghosts", includes="dev", new="1")
         assert resp.status_code in (400, 409) and "is taken" in resp.data.decode() and config(git_wiki_dir) == before
         # Nor does the form without new (Manage…'s), which would make a group that isn't there all the same.
@@ -210,13 +210,13 @@ class TestChanges:
         assert "role = viewer" in section(git_wiki_dir, "bob")
 
     def test_remove_says_their_files_stay(self, admin, git_wiki_dir):
-        (git_wiki_dir / "private" / "carol").mkdir(parents=True)
-        (git_wiki_dir / "private" / "carol" / "x.md").write_text("# X\n")
+        (git_wiki_dir / "spaces" / "~carol").mkdir(parents=True)
+        (git_wiki_dir / "spaces" / "~carol" / "x.md").write_text("# X\n")
         resp = post(admin, "/admin/users/carol/remove")
         assert resp.status_code == 303 and section(git_wiki_dir, "carol") is None
         body = admin.get(resp.headers["Location"], headers=HOST).data.decode()
-        assert "Removed carol." in body and "private/carol/" in body
-        assert (git_wiki_dir / "private" / "carol" / "x.md").exists()
+        assert "Removed carol." in body and "spaces/~carol/" in body
+        assert (git_wiki_dir / "spaces" / "~carol" / "x.md").exists()
 
     def test_the_change_is_logged_with_the_admin_and_not_committed(self, admin, client, git_wiki_dir):
         post(admin, "/admin/users/bob/role", role="viewer")

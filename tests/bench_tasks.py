@@ -126,7 +126,7 @@ def team(git_wiki_dir, monkeypatch):
     (root / "_tasks/lists.json").write_text(json.dumps(
         {"lists": [{"name": n} for n in lists], "pinned": lists[:3]}), encoding="utf-8")
     for u in users:      # everyone's Inbox
-        dump(root / f"private/{u}/_tasks/tasks.json", [task(rng, users, lists, private=True) for _ in range(10)])
+        dump(root / f"spaces/~{u}/_tasks/tasks.json", [task(rng, users, lists, private=True) for _ in range(10)])
     (root / "plain.md").write_text("# Plain\n\nNo task list here.\n", encoding="utf-8")
     git = lambda *args: subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
     git("add", "-A")
@@ -443,9 +443,9 @@ def paged(team, monkeypatch):
         path.parent.mkdir(exist_ok=True)
         path.write_text(page(f"Page {i}", "[[plain]]"), encoding="utf-8")
     for g in groups:
-        (root / "groups" / g).mkdir(parents=True)
+        (root / "spaces" / g).mkdir(parents=True)
         for i in range(GROUP_PAGES):
-            (root / f"groups/{g}/note{i:03d}.md").write_text(page(f"{g} note {i}", f"Only for {g}: word{g}."), encoding="utf-8")
+            (root / f"spaces/{g}/note{i:03d}.md").write_text(page(f"{g} note {i}", f"Only for {g}: word{g}."), encoding="utf-8")
     (root / "AGENTS.md").write_text("# Guide\n\n@area00/page0000.md\n", encoding="utf-8")
     git = lambda *args: subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
     git("add", "-A")
@@ -499,12 +499,12 @@ def test_pages_and_groups_at_a_teams_size(paged, client):
     assert search(me, "invoice+budget").status_code == 200
     got["the first search: the index made (ms)"] = (time.perf_counter() - start) * 1000
     # A group's word is found by who is in the group, and by nobody else.
-    assert any(r.get("slug", "").startswith(f"groups/{mine}/") for r in search(me, f"word{mine}").get_json())
-    assert not [r for r in search(me, f"word{other}").get_json() if r.get("slug", "").startswith(f"groups/{other}/")]
-    assert me.get(f"/page/groups/{other}/note000", headers=HOST).status_code == 404
+    assert any(r.get("slug", "").startswith(f"spaces/{mine}/") for r in search(me, f"word{mine}").get_json())
+    assert not [r for r in search(me, f"word{other}").get_json() if r.get("slug", "").startswith(f"spaces/{other}/")]
+    assert me.get(f"/page/spaces/{other}/note000", headers=HOST).status_code == 404
 
     get = lambda url: (lambda: me.get(url, headers=HOST))
-    ms, resp = timed(get(f"/page/groups/{mine}/note000"))
+    ms, resp = timed(get(f"/page/spaces/{mine}/note000"))
     assert resp.status_code == 200
     got["a group's page (ms)"] = ms
     ms, resp = timed(get("/api/pages-list"))
@@ -611,7 +611,7 @@ def test_a_large_group(team, monkeypatch, client):
         path.parent.mkdir(exist_ok=True)
         path.write_text(page(f"Page {i}"), encoding="utf-8")
     for i in range(LARGE_GROUP):
-        path = root / f"groups/big/f{i % 50:02d}/note{i:05d}.md"
+        path = root / f"spaces/big/f{i % 50:02d}/note{i:05d}.md"
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(page(f"big note {i}", "Only for big: wordbig."), encoding="utf-8")
     git = lambda *args: subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
@@ -633,7 +633,7 @@ def test_a_large_group(team, monkeypatch, client):
     def edited(n):
         """A page of the group written anew, its mtime another than before."""
         time.sleep(1.1)
-        (root / f"groups/big/f00/note{n * 50:05d}.md").write_text(page("Edited", f"zzedited{n}"), encoding="utf-8")
+        (root / f"spaces/big/f00/note{n * 50:05d}.md").write_text(page("Edited", f"zzedited{n}"), encoding="utf-8")
 
     got = {}
     out, member = signed_in(users[0]), signed_in(users[1])
@@ -643,7 +643,7 @@ def test_a_large_group(team, monkeypatch, client):
         edited(n)
         took, resp = ms(member, f"zzedited{n}")
         times.append(took)
-        assert any(r.get("slug", "").startswith("groups/big/") for r in resp.get_json()), "the edit isn't found"
+        assert any(r.get("slug", "").startswith("spaces/big/") for r in resp.get_json()), "the edit isn't found"
         assert not ms(out, f"zzedited{n}")[1].get_json(), "found by who is not in the group"
     got["a large group: a member's search after an edit there (ms)"] = statistics.median(times)
 
@@ -655,7 +655,7 @@ def test_a_large_group(team, monkeypatch, client):
     member = signed_in(users[1])
     took, resp = ms(member, "wordbig")
     got["a large group: a member's first after a start, nobody before (ms)"] = took
-    assert any(r.get("slug", "").startswith("groups/big/") for r in resp.get_json())
+    assert any(r.get("slug", "").startswith("spaces/big/") for r in resp.get_json())
     files = sum(f.stat().st_size for f in (root / ".zone/index/groups").rglob("*.idx")) / 1e6
     got["a large group: its index files (MB)"] = files
 

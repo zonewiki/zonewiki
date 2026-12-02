@@ -439,15 +439,15 @@ def test_a_filtered_list_offers_undo_where_the_whole_list_does(client, wiki_dir,
         client.post("/logout", headers=HOST)
         assert client.post("/login", data={"username": name, "password": f"{name}-pw"}, headers=HOST).status_code == 302
     login("alice")
-    for slug in ("notes/a", "notes/b", "notes/c", "notes/d", "garden", "shed", "private/alice/diary", "private/alice/log"):
+    for slug in ("notes/a", "notes/b", "notes/c", "notes/d", "garden", "shed", "spaces/~alice/diary", "spaces/~alice/log"):
         save(client, slug, "# P\n")
-    client.post("/api/upload", data={"file": (BytesIO(b"x"), "scan.png"), "page": "private/alice/diary"}, headers=HOST)
+    client.post("/api/upload", data={"file": (BytesIO(b"x"), "scan.png"), "page": "spaces/~alice/diary"}, headers=HOST)
     with_other = one_commit(wiki_dir, "A page and a file of another kind", **{"notes/a.md": "# A\n", "data.txt": "1\n"})
     with_later = one_commit(wiki_dir, "Two pages, one changed again", **{"notes/b.md": "# B\n", "garden.md": "# Garden\n"})
     one_commit(wiki_dir, "The garden again", **{"garden.md": "# Garden\n\nBeds.\n"})
-    with_hers = one_commit(wiki_dir, "A page and one of hers", **{"notes/c.md": "# C\n", "private/alice/diary.md": "# Diary\n"})
+    with_hers = one_commit(wiki_dir, "A page and one of hers", **{"notes/c.md": "# C\n", "spaces/~alice/diary.md": "# Diary\n"})
     both = one_commit(wiki_dir, "Two pages", **{"notes/d.md": "# D\n", "shed.md": "# Shed\n"})
-    hers = one_commit(wiki_dir, "Her page and her file", **{"private/alice/log.md": "# Log\n", "private/alice/_assets/scan.png": "y"})
+    hers = one_commit(wiki_dir, "Her page and her file", **{"spaces/~alice/log.md": "# Log\n", "spaces/~alice/_assets/scan.png": "y"})
     mine = ["A page and a file of another kind", "Two pages, one changed again", "A page and one of hers", "Two pages", "Her page and her file"]
 
     def offered(**query):
@@ -461,7 +461,7 @@ def test_a_filtered_list_offers_undo_where_the_whole_list_does(client, wiki_dir,
         return out
     for name in ("bob", "alice"):
         login(name)
-        for folder in ("notes", "private/alice"):
+        for folder in ("notes", "spaces/~alice"):
             client.post("/watch", data={"folder": folder, "on": "1"}, headers=HOST)
         whole = offered()
         assert whole["A page and a file of another kind"] == [] and whole["Two pages, one changed again"] == [], name
@@ -473,7 +473,7 @@ def test_a_filtered_list_offers_undo_where_the_whole_list_does(client, wiki_dir,
             assert listed == {what: one for what, one in whole.items() if what in listed}, (name, query, listed)
             assert set(mine[:4]) <= set(listed), (name, query)
         if name == "alice":       # her upload, which the watched list doesn't show, goes back with her page
-            assert offered(watched="1")["Her page and her file"] == [hers] == offered(under="private/alice")["Her page and her file"]
+            assert offered(watched="1")["Her page and her file"] == [hers] == offered(under="spaces/~alice")["Her page and her file"]
     # The undo from the folder's list takes back the page elsewhere too.
     resp = client.post("/changes/undo", data={"sha": both, "back": "/changes?under=notes"}, headers=HOST)
     assert resp.status_code == 303 and "undone=" in resp.headers["Location"]
@@ -662,10 +662,10 @@ def test_her_private_upload_is_offered_to_her_alone(client, wiki_dir, monkeypatc
     monkeypatch.setattr(settings, "MCP_TOKEN", "")
     monkeypatch.setattr(settings, "USERS", {"alice": ("alice-pw", ""), "bob": ("bob-pw", "")})
     client.post("/login", data={"username": "alice", "password": "alice-pw"}, headers=HOST)
-    client.post("/api/upload", data={"file": (BytesIO(b"x"), "secret.png"), "page": "private/alice/diary"}, headers=HOST)
+    client.post("/api/upload", data={"file": (BytesIO(b"x"), "secret.png"), "page": "spaces/~alice/diary"}, headers=HOST)
     client.post("/api/upload", data={"file": (BytesIO(b"y"), "map.png"), "page": "garden"}, headers=HOST)
     rows = offers(client)
-    assert [(what, bool(one)) for what, one, _ in rows[:2]] == [("Upload map.png", True), ("Upload private/alice/_assets/secret.png", True)]
+    assert [(what, bool(one)) for what, one, _ in rows[:2]] == [("Upload map.png", True), ("Upload spaces/~alice/_assets/secret.png", True)]
     client.post("/login", data={"username": "bob", "password": "bob-pw"}, headers=HOST)
     body = client.get("/changes", headers=HOST).get_data(as_text=True)
     assert "secret.png" not in body
@@ -678,7 +678,7 @@ def test_a_viewer_is_offered_no_undo(client, wiki_dir, monkeypatch):
     monkeypatch.setattr(settings, "USER_SETTINGS", {"carol": {"role": "viewer"}})
     client.post("/login", data={"username": "alice", "password": "alice-pw"}, headers=HOST)
     save(client, "garden", "# Garden\n")
-    save(client, "private/alice/diary", "# Diary\n")
+    save(client, "spaces/~alice/diary", "# Diary\n")
     assert offers(client)[0][1] and offers(client)[1][1]
     client.post("/login", data={"username": "carol", "password": "carol-pw"}, headers=HOST)
     rows = offers(client)

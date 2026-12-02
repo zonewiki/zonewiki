@@ -275,10 +275,10 @@ def test_room_is_made_among_tasks_of_others_and_all_keep_their_order(client, tea
     numbers = [t["sort_order"] for t in _tasks(client).values()]
     assert len(set(numbers)) == len(numbers)
     # Her file was written in a commit that is not bob's, and names no task.
-    log = _git(team, "log", "--format=%an|%s", "--", "private/alice/_tasks/tasks.json").splitlines()
+    log = _git(team, "log", "--format=%an|%s", "--", "spaces/~alice/_tasks/tasks.json").splitlines()
     assert log[0].endswith("|Make room in the tasks' order") and not log[0].startswith("bob|")
-    commit = _git(team, "log", "-1", "--format=%H", "--", "private/alice/_tasks/tasks.json").strip()
-    assert _git(team, "show", "--format=", "--name-only", commit).split() == ["private/alice/_tasks/tasks.json"]
+    commit = _git(team, "log", "-1", "--format=%H", "--", "spaces/~alice/_tasks/tasks.json").strip()
+    assert _git(team, "show", "--format=", "--name-only", commit).split() == ["spaces/~alice/_tasks/tasks.json"]
     assert "Task:" not in _git(team, "show", "-s", "--format=%B", commit)
     _sign_in(client, "bob")
     assert "Make room" not in client.get("/changes", headers=HOST).get_data(as_text=True)

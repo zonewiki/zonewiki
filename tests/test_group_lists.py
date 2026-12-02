@@ -1,5 +1,5 @@
 """A group's lists (docs/spec/tasks.md): a shared list can be a group's,
-kept in the group's folder (groups/<group>/_tasks/) as its pages are. The
+kept in the group's folder (spaces/<group>/_tasks/) as its pages are. The
 group's members see it, change its tasks and are who its tasks are given
 to; to anyone else it is no list, as another user's private list: no pill,
 no task in any view, count, search, history or assistant's answer. An admin
@@ -24,7 +24,7 @@ USERS = {name: (f"{name}-pw", f"{name}-token") for name in ("alice", "bob", "car
 SECRET = "zebrafinch"          # a word only the list's tasks have
 MARKS = ("Offer for the", "Interview the", "Call the", "About the")   # what its tasks and comment say
 LIST = "hiring"
-FOLDER = f"groups/hiring/_tasks/lists/{LIST}"     # the list's folder, in the group's
+FOLDER = f"spaces/hiring/_tasks/lists/{LIST}"     # the list's folder, in the group's
 
 
 def sign_in(client, name):
@@ -90,7 +90,7 @@ def test_a_list_named_outside_ascii_is_named_to_no_one_else(client, wiki):
 
 def test_it_is_kept_in_the_groups_folder(wiki):
     assert LIST not in (wiki / "_tasks/lists.json").read_text()
-    assert {"name": LIST, "owners": ["alice"]} in json.loads((wiki / "groups/hiring/_tasks/lists.json").read_text())["lists"]
+    assert {"name": LIST, "owners": ["alice"]} in json.loads((wiki / "spaces/hiring/_tasks/lists.json").read_text())["lists"]
     assert SECRET in (wiki / FOLDER / "tasks.json").read_text() and SECRET in (wiki / FOLDER / "closed.json").read_text()
     assert not (wiki / f"_tasks/lists/{LIST}").exists()
 
@@ -300,7 +300,7 @@ def test_who_sees_it_is_its_owners_to_say(client, wiki):
     # folder, its tasks with it, one commit.
     assert client.post("/tasks/list-for", data={"list": LIST, "for": ""}, headers=HOST).headers["Location"] == f"/tasks?list={LIST}"
     assert {"name": LIST, "owners": ["alice"]} in json.loads((wiki / "_tasks/lists.json").read_text())["lists"]
-    assert LIST not in (wiki / "groups/hiring/_tasks/lists.json").read_text()
+    assert LIST not in (wiki / "spaces/hiring/_tasks/lists.json").read_text()
     assert SECRET in (wiki / f"_tasks/lists/{LIST}/tasks.json").read_text() and not (wiki / FOLDER / "tasks.json").exists()
     assert git(wiki, "log", "-1", "--format=%s").strip() == f"Move list #{LIST} to everyone"
     sign_in(client, "bob")
@@ -330,13 +330,13 @@ def test_a_group_changed_shows_at_the_next_request(client, wiki):
 def test_renamed_and_deleted_it_stays_in_the_groups_folder(client, wiki):
     sign_in(client, "alice")
     assert client.post("/tasks/rename-list", data={"list": LIST, "new_name": "recruiting"}, headers=HOST).headers["Location"] == "/tasks?list=recruiting"
-    assert SECRET in (wiki / "groups/hiring/_tasks/lists/recruiting/tasks.json").read_text()
+    assert SECRET in (wiki / "spaces/hiring/_tasks/lists/recruiting/tasks.json").read_text()
     assert SECRET in client.get("/api/tasks", headers=HOST).get_data(as_text=True)
     sign_in(client, "bob")
     assert SECRET not in client.get("/api/tasks", headers=HOST).get_data(as_text=True)
-    for line in git(wiki, "log", "--format=%H", "--", "groups/hiring/_tasks").splitlines():
+    for line in git(wiki, "log", "--format=%H", "--", "spaces/hiring/_tasks").splitlines():
         for f in ("lists/recruiting/tasks.json", f"lists/{LIST}/tasks.json"):
-            assert SECRET not in client.get(f"/diff/groups/hiring/_tasks/{f}/{line}", headers=HOST).get_data(as_text=True)
+            assert SECRET not in client.get(f"/diff/spaces/hiring/_tasks/{f}/{line}", headers=HOST).get_data(as_text=True)
     # Deleted, its tasks to the list for everyone (which she says by moving them there).
     sign_in(client, "alice")
     assert client.post("/tasks/delete-list", data={"list": "recruiting", "to": "team"}, headers=HOST).headers["Location"] == "/tasks?list=team"
@@ -436,7 +436,7 @@ def test_a_groups_list_needs_users_and_a_group_you_are_in(client, git_wiki_dir, 
     # An assistant makes one with group.
     out = mcp(client, "alice", "create_task_list", name="deals", group="hiring", summary="x")
     assert "the group hiring's: only its members see it" in out
-    assert "deals" in (git_wiki_dir / "groups/hiring/_tasks/lists.json").read_text()
+    assert "deals" in (git_wiki_dir / "spaces/hiring/_tasks/lists.json").read_text()
     assert "group ops" in mcp(client, "alice", "create_task_list", name="other", group="ops", summary="x").replace("&#39;", "'") or True
     # Its name is taken for everyone, though not everyone sees it.
     sign_in(client, "carol")
@@ -461,14 +461,14 @@ def test_a_list_you_are_one_of_is_under_your_lists_until_you_pin_it(client, wiki
     page = client.get(f"/tasks?list={LIST}", headers=HOST).get_data(as_text=True)
     assert 'id="list-pin-btn"' in page and 'id="list-unpin-btn"' not in page
     assert client.post("/tasks/pin-list", data={"list": LIST, "pin": "1"}, headers=HOST).status_code == 302
-    own = json.loads((wiki / "private/carol/_tasks/lists.json").read_text())
+    own = json.loads((wiki / "spaces/~carol/_tasks/lists.json").read_text())
     assert own["pinned"] == [LIST]
     assert places(client)[0] == ["mine", "updates", "inbox", f"list:{LIST}"]
     # Renamed, her pin follows it.
     sign_in(client, "alice")
     assert client.post("/tasks/rename-list", data={"list": LIST, "new_name": "recruiting"}, headers=HOST).status_code == 302
     sign_in(client, "carol")
-    assert json.loads((wiki / "private/carol/_tasks/lists.json").read_text())["pinned"] == ["recruiting"]
+    assert json.loads((wiki / "spaces/~carol/_tasks/lists.json").read_text())["pinned"] == ["recruiting"]
     assert places(client)[0] == ["mine", "updates", "inbox", "list:recruiting"]
 
 
@@ -505,7 +505,7 @@ def test_a_pin_is_only_the_users_own(client, wiki):
     before = (wiki / "_tasks/lists.json").read_text()
     assert client.post("/tasks/pin-list", data={"list": "team", "pin": "1", "everyone": "1"}, headers=HOST).status_code == 302
     assert (wiki / "_tasks/lists.json").read_text() == before
-    assert json.loads((wiki / "private/alice/_tasks/lists.json").read_text())["pinned"][-1] == "team"
+    assert json.loads((wiki / "spaces/~alice/_tasks/lists.json").read_text())["pinned"][-1] == "team"
     assert git(wiki, "log", "-1", "--format=%s").strip() == "Pin list #team"
     sign_in(client, "bob")
     assert places(client)[0] == ["mine", "updates", "inbox"]
@@ -522,7 +522,7 @@ def test_a_list_is_of_groups_there_are(client, wiki):
     assert SECRET in (wiki / FOLDER / "tasks.json").read_text()
     out = mcp(client, "alice", "create_task_list", name="ghosts", group="nosuch", summary="x")
     assert "is no group's name" in out.replace("&#39;", "'")
-    assert not (wiki / "groups/nosuch").exists()
+    assert not (wiki / "spaces/nosuch").exists()
     # So the name is free for a group.
     assert client.post("/groups", data={"name": "nosuch", "people": ""}, headers=HOST).status_code == 303
 
@@ -541,7 +541,7 @@ def test_narrowing_says_whose_tasks_leave_their_sight(client, wiki):
     # Save again: the group's, and nobody unassigned.
     resp = client.post("/tasks/list-for", data={"list": "team", "for": "group:hiring", "confirm": "1"}, headers=HOST)
     assert resp.headers["Location"] == "/tasks?list=team"
-    assert "team" in (wiki / "groups/hiring/_tasks/lists.json").read_text()
+    assert "team" in (wiki / "spaces/hiring/_tasks/lists.json").read_text()
     who = {t["title"]: t.get("assignee") for t in client.get("/api/tasks", query_string={"list": "team"}, headers=HOST).get_json()}
     assert who["One"] == "bob" and who["Three"] == "dana"
     # To its members they count as no one's: the list's line, the closed view's @none, an assistant's answer.
@@ -596,7 +596,7 @@ def test_a_follower_who_no_longer_sees_the_list_is_told_nothing(client, wiki):
     assert client.post(f"/api/tasks/{IDS['shared']}/comments", json={"text": "Chairs ordered"}, headers=HOST).status_code == 201
     (task,) = [t for t in client.get("/api/tasks", query_string={"list": "team"}, headers=HOST).get_json() if t["id"] == IDS["shared"]]
     assert "followers" not in task                                              # not named: he is told nothing
-    assert '"followers": [\n      "bob"' in (wiki / "groups/hiring/_tasks/lists/team/tasks.json").read_text()   # kept
+    assert '"followers": [\n      "bob"' in (wiki / "spaces/hiring/_tasks/lists/team/tasks.json").read_text()   # kept
     sign_in(client, "bob")
     assert count() == 0
     assert client.put(f"/api/tasks/{IDS['shared']}", json={"follow": False}, headers=HOST).status_code == 404

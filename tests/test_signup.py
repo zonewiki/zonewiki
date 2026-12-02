@@ -179,13 +179,13 @@ class TestSignup:
         stranger signing up under the name would get them."""
         w = git_wiki_dir
         run = lambda *a: subprocess.run(["git", *a], cwd=w, check=True, capture_output=True, env=settings.GIT_ENV)
-        (w / "private/bo").mkdir(parents=True)                  # there now, not committed
-        (w / "private/bo/diary.md").write_text("# Diary\n")
-        (w / "private/cy").mkdir(parents=True)                  # deleted, in the history
-        (w / "private/cy/diary.md").write_text("# Diary\n")
-        run("add", "private/cy")
+        (w / "spaces/~bo").mkdir(parents=True)                  # there now, not committed
+        (w / "spaces/~bo/diary.md").write_text("# Diary\n")
+        (w / "spaces/~cy").mkdir(parents=True)                  # deleted, in the history
+        (w / "spaces/~cy/diary.md").write_text("# Diary\n")
+        run("add", "spaces/~cy")
         run("commit", "-qm", "cy's diary")
-        run("rm", "-rq", "private/cy")
+        run("rm", "-rq", "spaces/~cy")
         run("commit", "-qm", "gone")
         (w / "notes.md").write_text("# Notes\n")                 # a commit by dee, nothing private
         run("add", "notes.md")

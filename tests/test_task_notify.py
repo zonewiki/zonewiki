@@ -153,7 +153,7 @@ def test_the_mail_is_turned_on_and_off_under_notifications(alice, smtp, wiki_dir
     assert resp.status_code == 400
     mail_on(alice, "bob", "")
     assert not (wiki_dir / ".zone" / "watch" / "bob.json").exists()
-    assert not (wiki_dir / "private/bob/_tasks/lists.json").exists()   # nothing of it in his task lists
+    assert not (wiki_dir / "spaces/~bob/_tasks/lists.json").exists()   # nothing of it in his task lists
     new(alice, title="Quietly", assignee="bob")
     mails(smtp, 0)
     mail_on(alice, "bob", "comments,assigned,nonsense")           # the kinds Zonewiki knows, in its order
@@ -174,7 +174,7 @@ def test_a_choice_left_in_my_tasks_settings_says_nothing(alice, smtp, wiki_dir):
     such a line is passed over, and no mail goes out for it."""
     make_list(alice, "team", headers=HOST)
     mail_on(alice, "bob", "")
-    path = wiki_dir / "private/bob/_tasks/lists.json"
+    path = wiki_dir / "spaces/~bob/_tasks/lists.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text('{"lists": {}, "mine": {"mail": "assigned,digest", "limit": "4"}}\n')
     login(alice, "bob")

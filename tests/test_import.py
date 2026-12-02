@@ -69,29 +69,29 @@ def test_a_private_import_shows_its_report_and_imports_on_import(client, wiki):
     assert resp.status_code == 200, body[:500]
     assert "Import “My Vault”" in body and "<strong>2 pages</strong>" in body and "<strong>1 file</strong>" in body
     assert "It is an Obsidian vault" in body   # its .obsidian/ left out, but seen
-    assert "<code>private/alice/my-vault/</code>" in body
+    assert "<code>spaces/~alice/my-vault/</code>" in body
     # Nothing in the wiki yet; what waits is what was unpacked, never the zip.
-    assert not (wiki / "private/alice/my-vault").exists()
+    assert not (wiki / "spaces/~alice/my-vault").exists()
     id = import_id(resp)
     assert waiting(wiki) == {id: ["import.json", "notes/My Vault/Garden.md", "notes/My Vault/Roses.md",
                                   "notes/My Vault/pic.png"]}
     assert json.loads((wiki / ".zone/imports" / id / "import.json").read_text())["user"] == "alice"
     resp = client.post("/import/apply", data={"id": id}, headers=HOST)
-    assert resp.status_code == 303 and resp.headers["Location"] == "/page/private/alice/my-vault/index"
-    assert "[[private/alice/my-vault/roses|Roses]]" in (wiki / "private/alice/my-vault/garden.md").read_text()
-    assert (wiki / "private/alice/_assets/pic.png").read_bytes() == b"\x89PNG\r\n\x1a\n"
+    assert resp.status_code == 303 and resp.headers["Location"] == "/page/spaces/~alice/my-vault/index"
+    assert "[[spaces/~alice/my-vault/roses|Roses]]" in (wiki / "spaces/~alice/my-vault/garden.md").read_text()
+    assert (wiki / "spaces/~alice/_assets/pic.png").read_bytes() == b"\x89PNG\r\n\x1a\n"
     assert git(wiki, "log", "-1", "--format=%s %an") == "Import 2 pages and 1 file from My Vault alice\n"
     assert waiting(wiki) == {}
-    assert client.get("/page/private/alice/my-vault/index", headers=HOST).status_code == 200
+    assert client.get("/page/spaces/~alice/my-vault/index", headers=HOST).status_code == 200
 
 
 def test_a_groups_import_and_one_into_the_shared_wiki(client, wiki):
     sign_in(client, "alice")
     resp = upload(client, **{"for": "group:dev"})
-    assert "<code>groups/dev/my-vault/</code>" in resp.get_data(as_text=True)
+    assert "<code>spaces/dev/my-vault/</code>" in resp.get_data(as_text=True)
     assert client.post("/import/apply", data={"id": import_id(resp)}, headers=HOST).headers["Location"] == \
-        "/page/groups/dev/my-vault/index"
-    assert (wiki / "groups/dev/my-vault/roses.md").exists() and (wiki / "groups/dev/_assets/pic.png").exists()
+        "/page/spaces/dev/my-vault/index"
+    assert (wiki / "spaces/dev/my-vault/roses.md").exists() and (wiki / "spaces/dev/_assets/pic.png").exists()
     # A group she isn't in is no choice: the shared wiki, as /new does.
     sign_in(client, "bob")
     resp = upload(client, folder="Notes/From Home", **{"for": "group:dev"})
@@ -149,7 +149,7 @@ def test_a_folder_there_already_is_refused(client, wiki):
     resp = upload(client)
     assert resp.status_code == 409 or resp.status_code == 400
     assert "is there already" in resp.get_data(as_text=True) and waiting(wiki) == {}
-    resp = upload(client, folder="private/bob/x")
+    resp = upload(client, folder="spaces/~bob/x")
     assert resp.status_code == 404 and waiting(wiki) == {}
 
 
