@@ -317,6 +317,27 @@ func (wk *Wiki) HistoryPlaceOf(rel string) Place {
 	return wk.PlaceOf(rel)
 }
 
+// FormerPathNow: the path rel (slash-separated) had in private/<user>/ or
+// groups/<group>/ before spaces/ became in spaces/: spaces/~<user>/… or
+// spaces/<group>/…, its folders' names read as the history reads them
+// (A–Z in any case, nothing else folded: HistoryPlaceOf), the rest as it
+// is; false for a path anywhere else, or of a name no user or group can
+// have. For what follows a path there to where it went (noshare's folders,
+// sharing mode's judgement of the past) and the move into spaces/.
+func FormerPathNow(rel string) (string, bool) {
+	dir, rest, _ := strings.Cut(path.Clean(rel), "/")
+	name, after, inside := strings.Cut(rest, "/")
+	name = asciiLower(name)
+	switch {
+	case !inside:
+	case asciiLower(dir) == closedPrivate && UserNameRE.MatchString(name):
+		return UserFolder(name) + "/" + after, true
+	case asciiLower(dir) == closedGroups && GroupNameRE.MatchString(name):
+		return GroupFolder(name) + "/" + after, true
+	}
+	return "", false
+}
+
 // asciiLower: s with A–Z in small letters, every other letter as it is.
 func asciiLower(s string) string {
 	return strings.Map(func(r rune) rune {

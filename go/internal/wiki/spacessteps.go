@@ -1,0 +1,623 @@
+// The move into spaces/'s steps (spacesmove.go says which wiki is moved
+// and when): the pages' new texts worked out before anything changes,
+// then, each done again by a start that finds the journal, the format on
+// disk, the folders moved (whole, or file by file into a place's folder
+// there), the pages written, the tasks re-pointed, what .zone/ keeps by a
+// page's path followed, the commit, and the journal removed once the
+// commit is there.
+
+package wiki
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"maps"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"zonewiki/internal/mdtext"
+	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/taskfiles"
+)
+
+// spacesSteps: the move's steps after its journal, in their order, each of
+// which a start that finds the journal does again, done or not: the format
+// on disk first, then the folders, the pages, the tasks, .zone/, the
+// commit, and the journal removed once the commit is there.
+func (wk *Wiki) spacesSteps(m *spacesMove) []func() error {
+	return []func() error{
+		func() error {
+			if _, err := wk.writeWikiFormat(spacesFormat); err != nil {
+				return fmt.Errorf("%s can't be written (%v), so nothing is moved into spaces/; mend it and start again", FormatFileName, err)
+			}
+			return nil
+		},
+		func() error { return wk.renameFormerFolders(m) },
+		func() error { return wk.writeSpacesPages(m) },
+		func() error { wk.tasksToSpaces(m); return nil },
+		func() error { wk.stateToSpaces(m); return nil },
+		func() error { return wk.commitSpacesMove(m) },
+		func() error { return wk.finishSpacesMove(m) },
+	}
+}
+
+// collisions: the paths (below the folders) that f's old folder and its
+// place in spaces/ both hold (an empty folder holds nothing; the place's
+// home, while it is the text Zonewiki made, gives way to the old one:
+// homeAsMade). With plan (before anything moved), _tasks/ first when both
+// hold task files, which Zonewiki doesn't merge; a start that goes on
+// with a move asks each file alone, as the plan checked _tasks/ before a
+// file of it moved.
+func (wk *Wiki) collisions(f folderMove, plan bool) []string {
+	from, to := filepath.Join(wk.Cfg.Data, f.From), filepath.Join(wk.Cfg.Data, f.To)
+	if _, err := os.Lstat(to); err != nil {
+		return nil
+	}
+	var both []string
+	tasksBoth := plan && !emptyFolder(filepath.Join(from, taskfiles.DirName)) && IsDir(filepath.Join(from, taskfiles.DirName)) &&
+		!emptyFolder(filepath.Join(to, taskfiles.DirName)) && IsDir(filepath.Join(to, taskfiles.DirName))
+	if tasksBoth {
+		both = append(both, taskfiles.DirName+"/")
+	}
+	_ = filepath.WalkDir(from, func(p string, d fs.DirEntry, err error) error {
+		rel, _ := filepath.Rel(from, p)
+		switch {
+		case err != nil || d.IsDir() && rel == taskfiles.DirName && tasksBoth:
+			return filepath.SkipDir
+		case d.IsDir(), rel == "index.md" && wk.homeAsMade(f):
+			return nil
+		}
+		if st, err := os.Lstat(filepath.Join(to, rel)); err == nil && !(st.IsDir() && emptyFolder(filepath.Join(to, rel))) {
+			both = append(both, filepath.ToSlash(rel))
+		}
+		return nil
+	})
+	return both
+}
+
+// homeAsMade: f's place in spaces/ has a home (index.md) that still says
+// what Zonewiki made it with (a user who opened /private, a member who
+// opened the group's home, after the users came), and its old folder has
+// one too: the old one is the place's home, and the made one gives way.
+func (wk *Wiki) homeAsMade(f folderMove) bool {
+	if !Exists(filepath.Join(wk.Cfg.Data, f.From, "index.md")) {
+		return false
+	}
+	text, err := ReadText(filepath.Join(wk.Cfg.Data, f.To, "index.md"))
+	if err != nil {
+		return false
+	}
+	if f.User != "" {
+		return text == privateHomeText
+	}
+	return isGroupHomeText(text, strings.TrimPrefix(f.From, FormerGroupsFolder()+"/"))
+}
+
+// moved: where the path p (relative to the wiki, slash-separated; a
+// folder's watch key ends in "/") is after the move: under the new folder
+// for a path in a folder that moves, false for any other.
+func (m *spacesMove) moved(p string) (string, bool) {
+	if m.byFrom == nil {
+		m.byFrom = map[string]folderMove{}
+		for _, f := range m.Folders {
+			m.byFrom[f.From] = f
+		}
+	}
+	parts := strings.SplitN(p, "/", 3)
+	if len(parts) < 3 {
+		return "", false
+	}
+	f, ok := m.byFrom[parts[0]+"/"+parts[1]]
+	if !ok {
+		return "", false
+	}
+	return f.To + "/" + parts[2], true
+}
+
+// moves: the pages of the folders that move, from where each was to where
+// it goes (still in the old folder) or went (in the new one).
+func (m *spacesMove) moves(wk *Wiki) map[string]string {
+	byTo := map[string]folderMove{}
+	for _, f := range m.Folders {
+		byTo[f.To] = f
+	}
+	out := map[string]string{}
+	for _, p := range wk.IterPages() {
+		if to, ok := m.moved(p.Slug); ok {
+			out[p.Slug] = to
+			continue
+		}
+		if parts := strings.SplitN(p.Slug, "/", 3); len(parts) == 3 {
+			if f, ok := byTo[parts[0]+"/"+parts[1]]; ok {
+				out[f.From+"/"+parts[2]] = p.Slug
+			}
+		}
+	}
+	return out
+}
+
+// newTexts: the text each page will have after the move, where it is not
+// the text it has (and a hash of the one it has): its links re-pointed as
+// a rename's are (RebaseLinks: to the pages and the files that move, and a
+// moved page's own from where it will be), its images' relative links,
+// which a rename's leave (imageLinks), and its links to the moving
+// folders' uploads by their routes (uploadLinks); by the page's path after
+// the move. Read before anything is changed.
+func (m *spacesMove) newTexts(wk *Wiki) error {
+	moves := m.moves(wk)
+	links := maps.Clone(moves)
+	for _, f := range m.Folders {
+		from := filepath.Join(wk.Cfg.Data, f.From)
+		_ = filepath.WalkDir(from, func(p string, d fs.DirEntry, err error) error {
+			if err == nil && !d.IsDir() && !strings.HasSuffix(p, ".md") {
+				rel, _ := filepath.Rel(from, p)
+				links[f.From+"/"+filepath.ToSlash(rel)] = f.To + "/" + filepath.ToSlash(rel)
+			}
+			return nil
+		})
+	}
+	for _, p := range wk.IterPages() {
+		to, moved := moves[p.Slug]
+		if !moved {
+			to = p.Slug
+		}
+		text, err := ReadText(p.Path)
+		if err != nil {
+			return err
+		}
+		if n := m.uploadLinks(m.imageLinks(wk.RebaseLinks(text, p.Slug, to, links), p.Slug, to)); n != text {
+			m.Pages[to+".md"], m.Before[to+".md"] = n, textHash(text)
+		}
+	}
+	return nil
+}
+
+// relativeImageRE: an image's link in a page's text (![alt](target),
+// ![alt](<target>)), or a reference's definition ([ref]: target), which a
+// link or an image may use: group 1 up to the target, group 2 the target.
+var relativeImageRE = regexp.MustCompile(`(?m)(!\[[^\]\n]*\]\(<?|^ {0,3}\[[^\]\n]+\]:[ \t]*<?)([^)\s>]+)`)
+
+// imageLinks: text, written by the page source that will be at newSource,
+// with its images' and its references' relative links to what moves
+// pointed at where it will be, from where the page will be (RebaseLinks
+// leaves both alone); code is left alone, and so is raw HTML.
+func (m *spacesMove) imageLinks(text, source, newSource string) string {
+	if !strings.Contains(text, "![") && !strings.Contains(text, "]:") {
+		return text
+	}
+	masked, stash := mdtext.MaskCode(text)
+	out := relativeImageRE.ReplaceAllStringFunc(masked, func(s string) string {
+		g := relativeImageRE.FindStringSubmatch(s)
+		if hasAnyPrefix(g[2], "http://", "https://", "//", "/", "#") || strings.Contains(g[2], ":") {
+			return s
+		}
+		target := resolveRelativeLink(g[2], source)
+		if to, ok := m.moved(target); ok {
+			target = to
+		} else if source == newSource {
+			return s
+		}
+		return g[1] + relPath(target, posixDir(newSource))
+	})
+	if out == masked {
+		return text
+	}
+	return mdtext.UnmaskCode(out, stash)
+}
+
+// uploadLinks: text with its links to an upload of a folder that moves
+// ("/private/alice/_assets/f.png", FormerUploadRE) pointed at the folder's
+// place in spaces/ ("/spaces/~alice/_assets/f.png"); code is left alone,
+// as a rename leaves it.
+func (m *spacesMove) uploadLinks(text string) string {
+	if !strings.Contains(text, "/_assets/") {
+		return text
+	}
+	masked, stash := mdtext.MaskCode(text)
+	out := FormerUploadRE.ReplaceAllStringFunc(masked, func(s string) string {
+		g := FormerUploadRE.FindStringSubmatch(s)
+		if to, ok := m.moved(FormerFolder(g[2], g[3]) + "/_assets/x"); ok {
+			return g[1] + "/" + strings.TrimSuffix(to, "x")
+		}
+		return s
+	})
+	if out == masked {
+		return text
+	}
+	return mdtext.UnmaskCode(out, stash)
+}
+
+// namesFormer: text may link to a folder that moves (any case, as a
+// wikilink may be written): what a task's text is looked at for first.
+func (m *spacesMove) namesFormer(text string) bool {
+	low := strings.ToLower(text)
+	return slices.ContainsFunc(m.Folders, func(f folderMove) bool { return strings.Contains(low, f.From+"/") })
+}
+
+// saveFormerDrafts: what a user has uncommitted in their folder, the old
+// one and their place in spaces/ that is there already (an auto-save not
+// committed, a file edited on disk), is committed first, in their name, as
+// Zonewiki commits it before another's write (CommitOthersDrafts): so the
+// move's commit carries no text of theirs. In a group's folder, or a
+// removed user's, it goes with the move, as Zonewiki's.
+func (wk *Wiki) saveFormerDrafts(m *spacesMove) error {
+	for _, f := range m.Folders {
+		if f.User == "" || wk.Settings().Users[f.User] == nil {
+			continue
+		}
+		for _, dir := range []string{f.From, f.To} {
+			files := wk.GitUncommittedFiles(dir)
+			if len(files) == 0 {
+				continue
+			}
+			msg := CommitMessage(files[0].Filepath)
+			if len(files) > 1 {
+				msg = "Save " + strconv.Itoa(len(files)) + " files in " + dir
+			}
+			paths := make([]string, len(files))
+			for i, file := range files {
+				paths[i] = filepath.Join(wk.Cfg.Data, filepath.FromSlash(file.Filepath))
+			}
+			if err := wk.GitCommit(f.User, msg, paths...); err != nil {
+				return fmt.Errorf("the users' and groups' folders can't move from private/ and groups/ into spaces/: what %s has uncommitted in %s/ can't be committed first (%v); "+
+					"nothing is moved (what was committed before it stays committed)", f.User, dir, err)
+			}
+		}
+	}
+	return nil
+}
+
+// renameFormerFolders moves each folder of m that isn't moved yet to its
+// place in spaces/, whole, or file by file into a place's folder that is
+// there (collisions: a path in both stops it), with the task files in it
+// (held, as a task write is), and removes private/ and groups/ once they
+// are empty.
+func (wk *Wiki) renameFormerFolders(m *spacesMove) error {
+	wk.TaskFiles.Lock()
+	defer wk.TaskFiles.Unlock()
+	wk.TaskFiles.Hold()
+	defer wk.TaskFiles.Release()
+	for _, f := range m.Folders {
+		from, to := filepath.Join(wk.Cfg.Data, f.From), filepath.Join(wk.Cfg.Data, f.To)
+		if _, err := os.Lstat(from); errors.Is(err, fs.ErrNotExist) {
+			continue // moved by the start that stopped
+		}
+		err := os.MkdirAll(filepath.Dir(to), 0o777)
+		if _, there := os.Lstat(to); err == nil && there != nil {
+			err = os.Rename(from, to)
+		} else if err == nil {
+			err = wk.mergeFolder(f)
+		}
+		if err != nil {
+			return fmt.Errorf("%s/ can't be moved to %s/ (%v). %s says 2 and the folders before it are moved; mend what stops it and start "+
+				"Zonewiki again, and it goes on from there (%s says what it moves)", f.From, f.To, err, FormatFileName, wk.spacesJournal())
+		}
+	}
+	for _, dir := range []string{FormerUsersFolder(), FormerGroupsFolder()} {
+		_ = os.Remove(filepath.Join(wk.Cfg.Data, dir)) // fails when something is left there
+	}
+	return nil
+}
+
+// mergeFolder moves the files of f's old folder into its place in spaces/,
+// which is there, each where no file is (else an error naming it; a home
+// as Zonewiki made it gives way to the old one, homeAsMade), and removes
+// the old folder's emptied folders.
+func (wk *Wiki) mergeFolder(f folderMove) error {
+	if both := wk.collisions(f, false); len(both) > 0 {
+		return fmt.Errorf("both hold %s", namesOr(both, 5))
+	}
+	from, to := filepath.Join(wk.Cfg.Data, f.From), filepath.Join(wk.Cfg.Data, f.To)
+	if wk.homeAsMade(f) {
+		if err := os.Remove(filepath.Join(to, "index.md")); err != nil {
+			return err
+		}
+	}
+	var dirs []string
+	err := filepath.WalkDir(from, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			dirs = append(dirs, p)
+			return nil
+		}
+		rel, _ := filepath.Rel(from, p)
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(to, rel)), 0o777); err != nil {
+			return err
+		}
+		return os.Rename(p, filepath.Join(to, rel))
+	})
+	for i := len(dirs) - 1; i >= 0; i-- {
+		_ = os.Remove(dirs[i])
+	}
+	return err
+}
+
+// writeSpacesPages writes each page's new text (newTexts) where it is now:
+// where it holds the text it had before the move (or the new one, which a
+// start that stopped wrote). One changed since the move began (by hand,
+// between two starts) stops the start the first time, naming it, and is
+// kept as it is from then on (Kept), its links as they are.
+func (wk *Wiki) writeSpacesPages(m *spacesMove) error {
+	var changed []string
+	for _, rel := range SortedKeys(m.Pages) {
+		path := wk.SafePath(strings.TrimSuffix(rel, ".md"))
+		if path == "" || !Exists(path) || slices.Contains(m.Kept, rel) {
+			continue // no page there now, or kept: nothing to re-point
+		}
+		text, err := ReadText(path)
+		switch {
+		case err == nil && text == m.Pages[rel]:
+			continue
+		case err == nil && m.Before[rel] != "" && textHash(text) != m.Before[rel]:
+			changed = append(changed, rel)
+			continue
+		}
+		if err := WriteText(path, m.Pages[rel]); err != nil {
+			return fmt.Errorf("the links on %s can't be re-pointed (%v). The folders are moved; mend what stops it and start "+
+				"Zonewiki again, and it goes on from there (%s says what it moves)", rel, err, wk.spacesJournal())
+		}
+	}
+	if len(changed) == 0 {
+		return nil
+	}
+	m.Kept = append(m.Kept, changed...)
+	if err := wk.writeSpacesJournal(m); err != nil {
+		return fmt.Errorf("%s can't be written: %v", wk.spacesJournal(), err)
+	}
+	return fmt.Errorf("%s changed since the move into spaces/ began, so their links to private/ and groups/ aren't re-pointed: "+
+		"the next start keeps them as they are and finishes the move (re-point their links by hand then); to have them re-pointed instead, "+
+		"take the change back first (git diff says it)", namesOr(changed, 5))
+}
+
+// tasksToSpaces re-points the links in the tasks (titles and notes) to the
+// pages that moved as a rename does (RenamePageRefs, rewriteLinksSeenBy),
+// and those to the moved folders' uploads. A file that can't be read is
+// said in the log and keeps its links.
+func (wk *Wiki) tasksToSpaces(m *spacesMove) {
+	moves := m.moves(wk)
+	byFolder := map[string][]string{}
+	for _, o := range SortedKeys(moves) {
+		parts := strings.SplitN(o, "/", 3)
+		byFolder[parts[0]+"/"+parts[1]] = append(byFolder[parts[0]+"/"+parts[1]], o)
+	}
+	_, err := wk.RenamePageRefs(func(owner Owner, text string) string {
+		if !m.namesFormer(text) {
+			return text
+		}
+		readers, low := wk.TaskReaders(owner), strings.ToLower(text)
+		for _, f := range m.Folders {
+			if strings.Contains(low, f.From+"/") {
+				for _, o := range byFolder[f.From] {
+					text = wk.rewriteLinksSeenBy(text, o, moves[o], "", "", readers)
+				}
+			}
+		}
+		return m.uploadLinks(text)
+	})
+	if err != nil {
+		Logf("moving private/ and groups/ into spaces/: the links in a task file can't be re-pointed: %v", err)
+	}
+}
+
+// spacesCommitPaths: what the move's commit takes: both places of every folder,
+// every page with a new text, every task file of the store (one not
+// changed adds nothing), and .zone-format.
+func (wk *Wiki) spacesCommitPaths(m *spacesMove) []string {
+	var paths []string
+	for _, f := range m.Folders {
+		paths = append(paths, filepath.Join(wk.Cfg.Data, f.From), filepath.Join(wk.Cfg.Data, f.To))
+	}
+	for _, rel := range SortedKeys(m.Pages) {
+		if path := wk.SafePath(strings.TrimSuffix(rel, ".md")); path != "" && Exists(path) {
+			paths = append(paths, path)
+		}
+	}
+	for _, f := range wk.TaskFiles.Files(wk.TaskFiles.EveryOwner()) {
+		if Exists(f.Path) {
+			paths = append(paths, f.Path)
+		}
+	}
+	return append(paths, wk.formatPath())
+}
+
+// commitSpacesMove makes the move's one commit; one that fails stops the
+// start, the format on disk saying 2 and the journal kept, and the next
+// start commits.
+func (wk *Wiki) commitSpacesMove(m *spacesMove) error {
+	if wk.spacesCommitted(m) {
+		return nil // made by the start that stopped
+	}
+	// An old folder's files staged as gone (a git add killed before its
+	// commit) are no longer in git's index, where GitCommit looks for a
+	// deletion to commit: back in the index as the last commit has them.
+	if wk.Cfg.GitEnabled {
+		args := []string{"reset", "-q", "--"}
+		for _, f := range m.Folders {
+			args = append(args, f.From)
+		}
+		wk.RunGit(args...)
+	}
+	if err := wk.gitCommitQuiet("", "Move the users' and the groups' folders into spaces/", wk.spacesCommitPaths(m)...); err != nil {
+		return fmt.Errorf("the users' and groups' folders are moved from private/ and groups/ into spaces/, but the move can't be committed (%v). "+
+			"Make git commit again (a stale .git/index.lock, a full disk) and start Zonewiki: it commits the move then (%s says what it moves). "+
+			"Where git refuses for good (a hook), commit it by hand instead, as one commit: what git status shows in %s, the pages and task files it shows "+
+			"as changed, and %s; the next start finds it there and goes on", err, wk.spacesJournal(), wk.spacesFoldersNamed(m), FormatFileName)
+	}
+	return nil
+}
+
+// finishSpacesMove: once the move's commit is there (spacesCommitted), the
+// journal and the mark of a move due go, and the log says what moved and
+// what stayed.
+func (wk *Wiki) finishSpacesMove(m *spacesMove) error {
+	if !wk.spacesCommitted(m) {
+		return fmt.Errorf("the users' and groups' folders are moved from private/ and groups/ into spaces/, but the move's commit isn't there: "+
+			"git status says what isn't committed; start Zonewiki again to commit it (%s says what it moves)", wk.spacesJournal())
+	}
+	_ = os.Remove(wk.spacesJournal())
+	_ = os.Remove(wk.spacesDue())
+	for _, f := range m.Folders {
+		Logf("moved %s/ to %s/", f.From, f.To)
+	}
+	for _, l := range m.left {
+		Logf("left %s where it is, seen by no one: no user's or group's folder can be named so", l)
+	}
+	wk.forgetUsage()
+	return nil
+}
+
+// spacesCommitted: the move's commit is in the history: the last
+// commit's .zone-format says spacesFormat, it holds nothing in the old
+// folders, and it holds every folder's place in spaces/ that holds a file.
+// What is uncommitted after it is ordinary work, no part of the move.
+// Without git there is no commit to wait for.
+func (wk *Wiki) spacesCommitted(m *spacesMove) bool {
+	if !wk.Cfg.GitEnabled {
+		return true
+	}
+	if strings.TrimSpace(wk.RunGit("show", "HEAD:"+FormatFileName).Stdout) != strconv.Itoa(spacesFormat) {
+		return false
+	}
+	for _, f := range m.Folders {
+		inHead := func(dir string) bool {
+			return strings.TrimSpace(wk.RunGit("ls-tree", "-r", "--name-only", "HEAD", "--", dir).Stdout) != ""
+		}
+		if inHead(f.From) || !emptyFolder(filepath.Join(wk.Cfg.Data, f.To)) && IsDir(filepath.Join(wk.Cfg.Data, f.To)) && !inHead(f.To) {
+			return false
+		}
+	}
+	return true
+}
+
+// spacesFoldersNamed: the move's folders, old and new, as a commit by hand
+// names them.
+func (wk *Wiki) spacesFoldersNamed(m *spacesMove) string {
+	var names []string
+	for _, f := range m.Folders {
+		names = append(names, f.From+"/", f.To+"/")
+	}
+	return strings.Join(names, ", ")
+}
+
+// stateToSpaces: what .zone/ keeps by a page's path follows the folders
+// (watchesToSpaces, draftsToSpaces, indexesToSpaces, noshareToSpaces).
+func (wk *Wiki) stateToSpaces(m *spacesMove) {
+	wk.watchesToSpaces(m)
+	wk.draftsToSpaces(m)
+	wk.indexesToSpaces(m)
+	wk.noshareToSpaces()
+}
+
+// watchesToSpaces: every user's watches of what moved, what they have seen
+// of it and the mentions on its pages follow it, as a group's folder's do
+// when it is renamed (WatchesMoved), each key under its new path.
+func (wk *Wiki) watchesToSpaces(m *spacesMove) {
+	for _, user := range wk.watchers() {
+		wk.changeWatches(user, func(w *Watched) bool {
+			changed := moveKeys(w.Watch, m.moved)
+			changed = moveKeys(w.Seen, m.moved) || changed
+			changed = moveKeys(w.Mentions, m.moved) || changed
+			if w.Read != nil {
+				changed = moveKeys(w.Read.Mentions, m.moved) || changed
+				changed = moveKeys(w.Read.Seen, m.moved) || changed
+			}
+			return changed
+		})
+	}
+}
+
+// draftsToSpaces: the texts left in a conflict (.zone/drafts/<user>/, by
+// the page's path) of the pages that moved go with them.
+func (wk *Wiki) draftsToSpaces(m *spacesMove) {
+	users, _ := os.ReadDir(wk.leftDraftsDir())
+	for _, u := range users {
+		if !u.IsDir() {
+			continue
+		}
+		base := filepath.Join(wk.leftDraftsDir(), u.Name())
+		for _, f := range m.Folders {
+			from, to := filepath.Join(base, filepath.FromSlash(f.From)), filepath.Join(base, filepath.FromSlash(f.To))
+			if !IsDir(from) {
+				continue
+			}
+			if Exists(to) {
+				Logf("moving private/ and groups/ into spaces/: the texts %s left in a conflict stay at %s, as %s is there already", u.Name(), from, to)
+				continue
+			}
+			err := os.MkdirAll(filepath.Dir(to), 0o700)
+			if err == nil {
+				err = os.Rename(from, to)
+			}
+			if err != nil {
+				Logf("moving private/ and groups/ into spaces/: the texts %s left in a conflict in %s/ stay by the old path: %v", u.Name(), f.From, err)
+			}
+		}
+		for _, dir := range []string{FormerUsersFolder(), FormerGroupsFolder()} {
+			_ = os.Remove(filepath.Join(base, dir))
+		}
+	}
+}
+
+// indexesToSpaces removes the search's files kept by the folders' old
+// paths: the groups' index files in .zone/index/groups/ (nothing reads
+// them now: a group's are in .zone/index/spaces/, made again when first
+// searched), and the saved docs of each closed tasks' archive that moved
+// (made again by its new path).
+func (wk *Wiki) indexesToSpaces(m *spacesMove) {
+	_ = os.RemoveAll(wk.StatePath("index", FormerIndexFolder()))
+	for _, f := range m.Folders {
+		to := filepath.Join(wk.Cfg.Data, f.To)
+		_ = filepath.WalkDir(filepath.Join(to, taskfiles.DirName), func(p string, d fs.DirEntry, err error) error {
+			if err == nil && !d.IsDir() && taskfiles.IsArchive(p) {
+				rel, _ := filepath.Rel(to, p)
+				if file := wk.ArchiveDocsPath(filepath.Join(wk.Cfg.Data, f.From, rel)); file != "" {
+					_ = os.Remove(file)
+				}
+			}
+			return nil
+		})
+	}
+}
+
+// noshareToSpaces: each folder that noshare names in private/ or groups/
+// (left out in sharing mode) is named in spaces/ too, by name, whether or
+// not it moved or is there (private/alice/x/ is spaces/~alice/x/ too), so
+// what sharing mode left out it still does, and private/ or groups/ whole
+// is spaces/ whole too, the users' and the groups' folders of now and of
+// later (never fewer than before: noshare can't name all users' folders
+// alone). The old names stay, for the history from before (pastNoshare).
+func (wk *Wiki) noshareToSpaces() {
+	s := wk.Settings()
+	var items []string
+	for _, tag := range SortedKeys(s.NoshareTags) {
+		items = append(items, "#"+tag)
+	}
+	items = append(items, s.NoshareFolder...)
+	added := false
+	for _, folder := range s.NoshareFolder {
+		now, ok := FormerPathNow(folder + "x")
+		now = strings.TrimSuffix(now, "x")
+		if folder == FormerUsersFolder()+"/" || folder == FormerGroupsFolder()+"/" {
+			now, ok = TopNamesKept()[0]+"/", true
+		}
+		if ok && !slices.Contains(items, now) {
+			items, added = append(items, now), true
+		}
+	}
+	if !added {
+		return
+	}
+	if err := wk.ChangeSettings("", func(f *settingsfile.File) error {
+		f.Set("", "noshare", strings.Join(items, ", "))
+		return nil
+	}); err != nil {
+		Logf("noshare in %s names folders in private/ and groups/ alone, and sharing mode shows what is in their places in spaces/: "+
+			"add them (zonewiki config set noshare …): %v", ConfigName(), err)
+	}
+}
