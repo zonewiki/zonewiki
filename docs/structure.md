@@ -89,7 +89,8 @@ What each file and folder of the repository is for.
 │   ├── privateweb.go       # The ways in: /private and /groups/<group> open the private home and a group's, making it on the first visit
 │   ├── routes.go           # The wiki's routes: pages, the editor, notes, search, previews
 │   ├── pageops.go          # Page writes the routes and the MCP tools share (delete, rename, restore, create, save, undo, a markdown import: importOp, importOptions): checks, text not yet in git kept
-│   ├── imports.go          # Import pages (/import): a zip of notes uploaded, unpacked to wait in .zone/imports/<id>/ for its uploader's Import (importOp) or Cancel, its report; the waiting folders swept after an hour and cleared at a start
+│   ├── imports.go          # Import pages: a zip of notes unpacked to wait in .zone/imports/<id>/ for its uploader's Import (importOp) or Cancel, converted to a plan; the waiting folders swept after an hour and cleared at a start
+│   ├── importsweb.go       # Import pages in the browser (/import): the form, the zip uploaded, its report, Import and Cancel
 │   ├── gettingstarted.go   # Getting started: the panel on an empty home page (shown, never written), Add example pages (POST /example-pages: examples/tour/ and the home page's line, one commit)
 │   ├── examples/tour/      # The example pages Add example pages writes into tour/ (embedded)
 │   ├── refusal.go          # What an operation refuses with (refusalError: a kind, a message's key and its values; text() the message), for pages and tasks alike; each door answers it its way. refuse and refuseAs refuse with a key of the catalog and its values, refuseSaid with what a helper said (a said)

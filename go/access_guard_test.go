@@ -98,8 +98,8 @@ import (
 func TestAWriteIsAskedWithWhatItWrites(t *testing.T) {
 	today := map[string]int{
 		"changes.go undoOffers":         1, // no Undo at all, before a commit is looked at: the commits are of many places
-		"imports.go importForm":         1, // Import pages' form, on which the place is chosen
-		"imports.go importUpload":       1, // before the upload is read, which says the place
+		"importsweb.go importForm":      1, // Import pages' form, on which the place is chosen
+		"importsweb.go importUpload":    1, // before the upload is read, which says the place
 		"mcpguides.go toolList":         1, // which tools a connection is given: a tool is of no place
 		"mcpweb.go callMCPTool":         1, // a writing tool, refused before it reads what it is to write
 		"pageops.go renameTagOp":        1, // a tag is in no one list: its rename writes every place's tasks
@@ -374,7 +374,7 @@ func TestMembershipIsAskedInOnePlace(t *testing.T) {
 		"users.go Settings.memberOf":     1, // the same
 	}
 	names := map[string]int{
-		"imports.go showImport":     1, // Import pages' form: the groups it offers
+		"importsweb.go showImport":  1, // Import pages' form: the groups it offers
 		"oauth.go chooseReach":      1, // the groups a connection can be given: a grant keeps their names
 		"private.go shareTargets":   1, // Share…'s dialog names the group a page would go to
 		"routes.go pageRoutes":      1, // New page's form: the groups it offers
