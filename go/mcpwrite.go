@@ -94,6 +94,33 @@ func (wk *Wiki) writePage(args jsonObj, base string, user asker) (string, error)
 	return out + pending + wk.linkWarning(slug, old, content, user) + wk.guideNote(slug, user), nil
 }
 
+// mergeWrite: write_page's content for a page that changed since the
+// model read it (base_hash, from read_page), merged as the editor's saves
+// are; an error the model sees when the lines clash (with them) or there
+// is nothing to merge from.
+func (wk *Wiki) mergeWrite(slug, path, current, content, baseHash string, user asker) (string, error) {
+	again := " Read it again with read_page and write from that, or change the lines you mean with edit_page."
+	base, kept := wk.baseText(baseHash)
+	if !kept {
+		return "", toolErr("Nothing written: " + slug + " changed since you read it (hash " + baseHash +
+			"), and Zonewiki no longer has that version to merge from." + again)
+	}
+	label := wk.otherAuthor(path, user.Name)
+	if label == "" {
+		label = "theirs"
+	}
+	merged, clean, err := wk.mergeText(base, current, content, label)
+	if err != nil {
+		return "", toolErr("Nothing written: " + slug + " changed since you read it, and Zonewiki can't merge (" +
+			err.Error() + ")." + again)
+	}
+	if !clean {
+		return "", toolErr("Nothing written: " + slug + " changed since you read it, in lines you changed too. " +
+			"Where they clash (yours, then the page's now):\n\n" + conflictBlocks(merged) + "\n" + again)
+	}
+	return merged, nil
+}
+
 // writeQuicknote: write_page with quicknote, a new note, named by slug
 // (any words; Zonewiki puts the time in front) or else by the content's title.
 func (wk *Wiki) writeQuicknote(args jsonObj, content, base string, user asker) (string, error) {

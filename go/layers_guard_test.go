@@ -229,7 +229,6 @@ var layerDebt = map[string]layerCount{
 	"mcpfiles.go":       {6, 27},
 	"mcptasks.go":       {6, 0},
 	"mcptools.go":       {3, 1},
-	"merge.go":          {1, 0},
 	"notify.go":         {1, 0},
 	"pageops.go":        {7, 8},
 	"pages.go":          {3, 2},
