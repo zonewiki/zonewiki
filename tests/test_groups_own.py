@@ -153,6 +153,32 @@ def test_a_group_is_not_made_of_a_name_that_is_taken(client, wiki, name, people,
     assert config(wiki) == before
 
 
+def test_everyone_is_no_groups_name(client, wiki):
+    """A list for everyone is a shared list, and in:everyone the shared
+    wiki, so a group called everyone would be read as everyone: no door
+    makes one or renames a group to it, and the name is said to be one that
+    can't be used, not taken. An assistant's list for @everyone is the
+    shared list it always meant."""
+    sign_in(client, "alice")
+    assert make(client, "apollo").status_code == 303
+    before = config(wiki)
+    for resp in (make(client, "Everyone", "bob"), make(client, "@everyone"),
+                 client.post("/groups/apollo/rename", data={"name": "everyone"}, headers=HOST)):
+        body = html.unescape(resp.get_data(as_text=True))
+        assert resp.status_code == 400 and "can't be a group's name: a task list for everyone is a shared list" in body and "is taken" not in body
+    sign_in(client, "dana")
+    for data in ({"group": "everyone", "includes": "dev", "new": "1"}, {"group": "product", "includes": "dev, everyone"}):
+        resp = client.post("/groups/includes", data=data, headers=HOST)
+        assert resp.status_code == 400 and "can't be a group's name" in html.unescape(resp.get_data(as_text=True)), data
+    assert config(wiki) == before
+    resp = client.post("/mcp", headers={**HOST, "Authorization": f"Bearer {USERS['alice'][1]}"}, json={
+        "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+        "params": {"name": "create_task_list", "arguments": {"name": "all-hands", "group": "@everyone", "summary": "x"}}})
+    out = "".join(c["text"] for c in resp.get_json()["result"]["content"])
+    assert "shared: everyone who uses the wiki sees it" in out
+    assert not (wiki / "groups/everyone").exists()
+
+
 def test_a_name_a_group_went_by_is_taken_for_any_other(client, wiki):
     """bob makes finance, with no page yet, and renames it zzz: finance is
     zzz's to take back, and nobody else's, or alice could make her own

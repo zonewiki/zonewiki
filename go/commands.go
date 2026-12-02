@@ -396,7 +396,7 @@ func (c *userCommand) setGroups(wk *wiki.Wiki) int {
 		add, out := strings.HasPrefix(arg, "+"), strings.HasPrefix(arg, "-")
 		named, bad := wiki.ParseGroups(arg[min(1, len(arg)):])
 		if !add && !out || bad != "" || len(named) != 1 {
-			return c.fail("%q isn't +GROUP or -GROUP (a group's name: %s).", arg, wiki.MsgGroupNameRule.With().String())
+			return c.fail("%s", groupWordWhy(bad, fmt.Sprintf("%q isn't +GROUP or -GROUP (a group's name: %s).", arg, wiki.MsgGroupNameRule.With().String())))
 		}
 		groups = slices.DeleteFunc(groups, func(g string) bool { return g == named[0] })
 		if add {
@@ -416,6 +416,16 @@ func (c *userCommand) setGroups(wk *wiki.Wiki) int {
 		fmt.Fprintf(c.stdout, "%s is in: %s.\n", c.name, strings.Join(groups, ", "))
 	}
 	return 0
+}
+
+// groupWordWhy: what a command says of a word that names no group (bad,
+// ParseGroups'): the name no group may have as such (GroupNameWhy), and
+// anything else as usual says it.
+func groupWordWhy(bad, usual string) string {
+	if wiki.NoGroupsName(bad) {
+		return wiki.GroupNameWhy(bad).String()
+	}
+	return usual
 }
 
 // groupMain: zonewiki group includes NAME +dev -design, zonewiki group list
@@ -456,7 +466,7 @@ func groupMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdout,
 	}
 	named, bad := wiki.ParseGroups(args[1])
 	if bad != "" || len(named) != 1 {
-		return fail("%q isn't a group's name: %s.", args[1], wiki.MsgGroupNameRule.With().String())
+		return fail("%s", groupWordWhy(bad, fmt.Sprintf("%q isn't a group's name: %s.", args[1], wiki.MsgGroupNameRule.With().String())))
 	}
 	name := named[0]
 	before := wiki.SettingsOf(f.Read)
@@ -495,7 +505,7 @@ func groupMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdout,
 		add, out := strings.HasPrefix(arg, "+"), strings.HasPrefix(arg, "-")
 		g, bad := wiki.ParseGroups(arg[min(1, len(arg)):])
 		if !add && !out || bad != "" || len(g) != 1 {
-			return fail("%q isn't +GROUP or -GROUP (a group's name: %s).", arg, wiki.MsgGroupNameRule.With().String())
+			return fail("%s", groupWordWhy(bad, fmt.Sprintf("%q isn't +GROUP or -GROUP (a group's name: %s).", arg, wiki.MsgGroupNameRule.With().String())))
 		}
 		now = slices.DeleteFunc(now, func(in string) bool { return in == g[0] })
 		if add {

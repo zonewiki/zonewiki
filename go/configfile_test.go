@@ -320,6 +320,11 @@ func TestUserRoles(t *testing.T) {
 			t.Errorf("%v went through", bad)
 		}
 	}
+	// everyone is no group's name: a list for everyone is a shared one.
+	before := readFile(t, path)
+	if code, _, errs := run("", "group", "bob", "+Everyone"); code == 0 || !strings.Contains(errs, "can't be a group's name") || readFile(t, path) != before {
+		t.Errorf("group +everyone: %d %q", code, errs)
+	}
 	if code, out, _ := run("", "group", "bob", "-dev", "-hiring"); code != 0 || out != "bob is in no group.\n" ||
 		strings.Contains(readFile(t, path), "groups") {
 		t.Errorf("group -: %d %q", code, out)
@@ -334,7 +339,7 @@ func TestUserRoles(t *testing.T) {
 		t.Errorf("a bad group's name: %v", err)
 	}
 	// Never back to no admin: the last one can't be demoted, disabled or removed.
-	before := readFile(t, path)
+	before = readFile(t, path)
 	for _, args := range [][]string{{"role", "alice", "editor"}, {"disable", "alice"}, {"remove", "alice"}} {
 		if code, _, errs := run("", args...); code == 0 || !strings.Contains(errs, "without an admin") {
 			t.Errorf("%v: %d %q", args, code, errs)
@@ -438,6 +443,12 @@ func TestGroupCommand(t *testing.T) {
 		{"includes", "Pro duct", "+dev"}, {"list", "x"}, {"rename", "a", "b"}, {}} {
 		if code, _, _ := run(bad...); code == 0 || readFile(t, path) != before {
 			t.Errorf("%v went through", bad)
+		}
+	}
+	// everyone is no group's name, to make, to include or to give owners.
+	for _, args := range [][]string{{"includes", "everyone", "+dev"}, {"includes", "product", "+@Everyone"}, {"owners", "everyone", "+alice"}} {
+		if code, _, errs := run(args...); code != 1 || !strings.Contains(errs, "can't be a group's name") || readFile(t, path) != before {
+			t.Errorf("%v: %d %q", args, code, errs)
 		}
 	}
 	if code, out, _ := run("--help"); code != 0 || !strings.Contains(out, "includes NAME") {

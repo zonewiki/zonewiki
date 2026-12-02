@@ -277,6 +277,61 @@ func TestGroupsOfGroups(t *testing.T) {
 	}
 }
 
+// everyone is no group's name (docs/spec/users.md, A name that is taken): a
+// task list for everyone is a shared list, and in:everyone the shared wiki,
+// so a group of the name would be read as everyone. Refused as a name that
+// can't be used, never as taken: by the field that names groups, a new
+// group, a rename, and the settings file, which then keeps the settings
+// from before, as for any word that is no group's name.
+func TestEveryoneIsNoGroupsName(t *testing.T) {
+	for _, value := range []string{"everyone", "dev, @Everyone", "EVERYONE"} {
+		if _, bad := wiki.ParseGroups(value); !wiki.NoGroupsName(bad) {
+			t.Errorf("ParseGroups(%q): bad %q", value, bad)
+		}
+	}
+	if got, bad := wiki.ParseGroups("everyones, every-one"); bad != "" || len(got) != 2 {
+		t.Errorf("names that only hold it: %v, %q", got, bad)
+	}
+	cantBe := func(how string, err error) {
+		t.Helper()
+		if err == nil || !strings.Contains(err.Error(), "can't be a group's name") || strings.Contains(err.Error(), "taken") {
+			t.Errorf("%s: %v", how, err)
+		}
+	}
+	_, err := wiki.OneGroupName("everyone")
+	cantBe("OneGroupName", err)
+	_, err = wiki.GroupsNamed("dev, everyone", []string{"dev", "everyone"})
+	cantBe("GroupsNamed", err)
+	user := func(name, more string) string {
+		return "[user " + name + "]\npassword = " + wiki.HashPassword("p") + "\n" + more
+	}
+	for more, line := range map[string]string{
+		user("bob", "groups = dev, everyone\n"):             "line 7:",
+		"[group everyone]\nowners = alice\n":                "line 5:",
+		"[group product]\nincludes = dev, @everyone\n":      "line 6:",
+		"[group product]\nincludes = dev\nwas = everyone\n": "line 7:",
+	} {
+		f, err := wiki.ParseConfig(user("alice", "groups = dev\nrole = admin\n") + more)
+		if err == nil {
+			_, err = wiki.LoadSettings(f)
+		}
+		cantBe(more, err)
+		if err != nil && !strings.Contains(err.Error(), line) {
+			t.Errorf("%q: %v, not on its %s", more, err, line)
+		}
+	}
+	// The doors that make a group or rename one.
+	wk, path := wikitest.ConfigWiki(t, user("alice", "groups = dev\nrole = admin\n"))
+	before := wikitest.FileText(t, path)
+	_, err = wk.MakeGroupOp(wiki.AsUser("alice"), "Everyone", "")
+	cantBe("MakeGroupOp", err)
+	_, err = wk.RenameGroupOp(wiki.AsUser("alice"), "dev", "@everyone")
+	cantBe("RenameGroupOp", err)
+	if wikitest.FileText(t, path) != before {
+		t.Errorf("a refused name changed the settings:\n%s", wikitest.FileText(t, path))
+	}
+}
+
 // notice: a line every page shows; one line, trimmed, at most NoticeMax
 // characters (not bytes), and a change of it named so.
 func TestTheNotice(t *testing.T) {

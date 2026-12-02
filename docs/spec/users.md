@@ -200,7 +200,8 @@ a user's key outside a section or the wiki's inside one,
 a group that includes itself,
 a key or a section given twice,
 a line that isn't `key = value`,
-`password`, `mcp-token` or `mcp-read-token` of the wiki together with users (each has their own; a shared one would make the user unknown).
+`password`, `mcp-token` or `mcp-read-token` of the wiki together with users (each has their own; a shared one would make the user unknown),
+a group called `everyone` (No group is called everyone, below).
 Messages never repeat a password or token.
 A running Zonewiki keeps its settings when a changed file has an error (Reloading, below).
 
@@ -585,7 +586,7 @@ An admin's assistant is an admin: if it reads a prompt injection, it can write a
 **Who belongs together is said once**: on the users, or by the groups a group is made of.
 
 `groups = dev, hiring` in a user's section puts them in groups (`User.Groups`, `ParseGroups` in `go/internal/wiki/users.go`; commas or spaces between them, a leading `@` allowed, written A–Z).
-A group is its name (lowercase letters, digits and hyphens, starting with a letter or digit, at most 40; `GroupNameRE`): there is no list of groups to keep, a group exists while someone is in it or it has a section (`Settings.Groups`), and one nobody is in has no members, which is no error.
+A group is its name (lowercase letters, digits and hyphens, starting with a letter or digit, at most 40; `GroupNameRE`), but never `everyone` (No group is called everyone, below): there is no list of groups to keep, a group exists while someone is in it or it has a section (`Settings.Groups`), and one nobody is in has no members, which is no error.
 A name that is none is an error of the settings file, which then keeps the settings from before.
 
 ### Who is in a group
@@ -655,6 +656,15 @@ A name still in the box when the form is sent (a phone's button takes no focus, 
 The field itself is hidden and holds the names (`anna, bo`), so the form sends what it always did;
 without JavaScript it is a text field, and the server refuses a name that is no user's or no group's either (`usersNamed`, `GroupsNamed`, against `KnownGroups`).
 
+#### No group is called everyone
+
+`everyone` matches a group's name but is none (`noGroupsName`, `NoGroupsName` in `go/internal/wiki/users.go`):
+a task list for `@everyone` is a shared list (`cleanGroup`; New list…, Make shared…, `create_task_list`'s `group`), and `in:everyone` in search is the shared wiki, so a group of that name would be read as everyone, its list seen by every user.
+`ParseGroups` takes it as no group's name, so every door that names a group refuses it: a new group, a rename, a group of groups and what a group includes, the users' Groups field, `zonewiki user group` and `zonewiki group`.
+They say it is a name that can't be used, not that it is taken ("\"everyone\" can't be a group's name: a task list for everyone is a shared list, and in:everyone in search means the shared wiki. Choose another."; `GroupNameWhy`).
+In the settings file `groups = everyone`, `includes = everyone`, `was = everyone` and a section `[group everyone]` are errors naming their line, as a word that is no group's name is (Errors in the file, above): Zonewiki doesn't start on one, and a running Zonewiki keeps the settings it has, so a file that names such a group never locks anyone out of what they had nor opens anything.
+Only the word `everyone` is kept so; `private`, the other word of `in:`, is a group's name that `in:` can't name.
+
 ### A group's owners
 
 On `/groups` a group is a line: its name, who is in it, how many pages it has, and at the line's end **New list**, **Leave…** and **Manage…** as far as they are yours;
@@ -688,7 +698,7 @@ The group that went by it takes it back (`was = apollo` in its section, which a 
 **A name in a group's `was` is taken for every other group**, whether its folder has a history yet or not: a group renamed before it had a page would otherwise leave the name to the next group, and take it back, with that group's past, once that one moved on.
 Two groups that went by one name take it back neither, and nobody else gets it: the folder's history then holds both their pasts, and either would be shown the other's.
 Only the host writes two such `was` (a hand edit, or a group made there of a name another went by, then renamed), never the browser, where a name in a group's `was` is taken for every other; the host's admin settles it by taking the name out of the `was` of the group whose past may be shown to the other.
-On the host nobody is asked: `zonewiki user group` and a hand edit of the file make a group of any name.
+On the host nobody is asked: `zonewiki user group` and a hand edit of the file make a group of any name but `everyone` (No group is called everyone, above).
 The groups' names are no secret among a wiki's users (the users' Groups field and Groups list them), so "taken" tells nothing new.
 
 ### An admin on Groups

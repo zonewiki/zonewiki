@@ -53,13 +53,36 @@ type User struct {
 // A group is its name; one nobody is in has no members, and is no error.
 var GroupNameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,39}$`)
 
+// noGroupsName: what no group is called, though it matches GroupNameRE: a
+// task list "for everyone" is a shared list (cleanGroup), and search's
+// in:everyone the shared place, so a group of the name would be read as
+// everyone. ParseGroups takes it as no group's name, so every door that
+// makes, renames or names a group refuses it, and so does the settings
+// file.
+const noGroupsName = "everyone"
+
+// NoGroupsName: word (as ParseGroups reads one: a leading @, any case) is
+// the name no group may have (noGroupsName).
+func NoGroupsName(word string) bool {
+	return strings.ToLower(strings.TrimPrefix(word, "@")) == noGroupsName
+}
+
+// GroupNameWhy: why word, which ParseGroups gave as bad, is no group's
+// name: the name no group may have, or not one at all.
+func GroupNameWhy(word string) said {
+	if NoGroupsName(word) {
+		return msgGroupNameEveryone.With(word)
+	}
+	return msgGroupNameInvalid.With(word, MsgGroupNameRule.With())
+}
+
 // ParseGroups: the groups a groups value names (commas or spaces between
 // them, a leading @ allowed), cleaned, A–Z, each once; the first word that
-// is no group's name as bad.
+// is no group's name (noGroupsName among them) as bad.
 func ParseGroups(value string) (groups []string, bad string) {
 	for _, w := range strings.FieldsFunc(value, func(r rune) bool { return r == ',' || unicode.IsSpace(r) }) {
 		name := strings.ToLower(strings.TrimPrefix(w, "@"))
-		if !GroupNameRE.MatchString(name) {
+		if !GroupNameRE.MatchString(name) || name == noGroupsName {
 			return nil, w
 		}
 		if !slices.Contains(groups, name) {

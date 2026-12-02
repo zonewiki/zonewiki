@@ -65,7 +65,7 @@ func (wk *Wiki) StrayGroupNames() []string {
 func GroupsNamed(text string, known []string) ([]string, error) {
 	named, bad := ParseGroups(text)
 	if bad != "" {
-		return nil, Refuse(msgGroupNameInvalid, bad, MsgGroupNameRule.With())
+		return nil, RefuseSaid(RefusedInvalid, GroupNameWhy(bad))
 	}
 	for _, g := range named {
 		if !slices.Contains(known, g) {
@@ -141,6 +141,9 @@ func GroupTakenMsg(name string) said {
 // OneGroupName: the one group's name text names, or why it is none.
 func OneGroupName(text string) (string, error) {
 	named, bad := ParseGroups(text)
+	if NoGroupsName(bad) {
+		return "", RefuseSaid(RefusedInvalid, GroupNameWhy(bad))
+	}
 	if bad != "" || len(named) != 1 {
 		return "", Refuse(msgGroupNameInvalid, strings.TrimSpace(text), MsgGroupNameRule.With())
 	}

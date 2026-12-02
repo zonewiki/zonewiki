@@ -10,6 +10,8 @@ const (
 	// says it, and the commands and the settings file's errors too.
 	MsgGroupNameRule message = "lowercase letters, digits and hyphens, at most 40"
 	msgNoGroup       message = "There is no group called %s. A group is made on Groups first."
+	// msgGroupNameEveryone: the name no group may have (noGroupsName).
+	msgGroupNameEveryone message = "\"%s\" can't be a group's name: a task list for everyone is a shared list, and in:everyone in search means the shared wiki. Choose another."
 )
 
 // The people named for a group (usersNamed, MakeGroupOp).

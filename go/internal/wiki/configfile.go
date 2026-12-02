@@ -613,6 +613,9 @@ func fileUsers(f *settingsfile.File) (map[string]*User, error) {
 			return nil, lineError(waiting.Line, "%s's email-pending %s isn't a mail address.", u.Name, waiting.Value)
 		}
 		groups, bad := ParseGroups(u.Values["groups"].Value)
+		if NoGroupsName(bad) {
+			return nil, lineError(u.Values["groups"].Line, "%s's group %s", u.Name, GroupNameWhy(bad).String())
+		}
 		if bad != "" {
 			return nil, lineError(u.Values["groups"].Line, "%s's group %s isn't a group's name: %s (groups = dev, hiring).", u.Name, bad, MsgGroupNameRule.With().String())
 		}
@@ -636,8 +639,16 @@ func fileGroups(f *settingsfile.File) (includes, owners, was map[string][]string
 	}
 	includes, owners, was = map[string][]string{}, map[string][]string{}, map[string][]string{}
 	for _, g := range f.Groups {
+		// The section's own name is held to GroupNameRE by the parser; the
+		// name no group may have is refused here, as in groups = …
+		if NoGroupsName(g.Name) {
+			return nil, nil, nil, lineError(g.Line, "[group %s]: %s", g.Name, GroupNameWhy(g.Name).String())
+		}
 		v := g.Values["includes"]
 		named, bad := ParseGroups(v.Value)
+		if NoGroupsName(bad) {
+			return nil, nil, nil, lineError(v.Line, "[group %s] includes %s", g.Name, GroupNameWhy(bad).String())
+		}
 		if bad != "" {
 			return nil, nil, nil, lineError(v.Line, "[group %s] includes %s, which isn't a group's name: %s (includes = dev, design).", g.Name, bad, MsgGroupNameRule.With().String())
 		}
@@ -654,6 +665,9 @@ func fileGroups(f *settingsfile.File) (includes, owners, was map[string][]string
 		}
 		if v, set := g.Values["was"]; set {
 			names, bad := ParseGroups(v.Value)
+			if NoGroupsName(bad) {
+				return nil, nil, nil, lineError(v.Line, "[group %s] was %s", g.Name, GroupNameWhy(bad).String())
+			}
 			if bad != "" {
 				return nil, nil, nil, lineError(v.Line, "[group %s] was %s, which isn't a group's name (was = apollo).", g.Name, bad)
 			}

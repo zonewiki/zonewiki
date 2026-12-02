@@ -142,7 +142,7 @@ Beside each is **New list**, for a task list only that group sees.
 ### Making a group
 
 Anyone who may write can make a group, without waiting for an admin.
-Under **Make a group**, type a name (lowercase letters, digits and hyphens, at most 40), pick the other people, and click **Make the group**.
+Under **Make a group**, type a name (lowercase letters, digits and hyphens, at most 40; not `everyone`, which means a list for everyone), pick the other people, and click **Make the group**.
 
 You are in the group and are its **owner**, so you say who else is in it.
 Zonewiki then opens the group's home page, which asks what the group is for: edit it to say so in a line or two, for its people and their assistants.
