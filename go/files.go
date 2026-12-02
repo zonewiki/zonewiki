@@ -23,6 +23,10 @@ var builtInPublic = func() fs.FS {
 	return sub
 }()
 
+// publicDir holds the browser code and styles (public/), served as is;
+// "": the copy built into the binary (publicFiles).
+var publicDir string
+
 // publicFiles: the browser code, from the folder publicDir (--public, or
 // public/ found from the binary: findPublic), else the binary's copy.
 func publicFiles() fs.FS {

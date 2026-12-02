@@ -222,26 +222,21 @@ type layerCount struct{ up, http int }
 // counts them. A file that names neither has no entry.
 var layerDebt = map[string]layerCount{
 	"checkboxes.go":  {5, 0},
-	"config.go":      {1, 0},
-	"digest.go":      {5, 0},
+	"digest.go":      {2, 0},
 	"embed.go":       {40, 11},
 	"embedtest.go":   {2, 0},
-	"files.go":       {2, 0},
 	"grants.go":      {1, 0},
 	"links.go":       {1, 1},
 	"markdown.go":    {12, 0},
-	"notify.go":      {1, 0},
 	"pageops.go":     {6, 8},
 	"pages.go":       {3, 2},
-	"placewords.go":  {1, 0},
 	"refusal.go":     {0, 6},
 	"retrieval.go":   {7, 0},
 	"searchindex.go": {92, 0},
 	"searchrank.go":  {37, 0},
 	"sections.go":    {8, 0},
-	"server.go":      {1, 0},
 	"signout.go":     {1, 0},
-	"tasklogic.go":   {1, 4},
+	"tasklogic.go":   {0, 4},
 	"wiki.go":        {8, 0},
 }
 

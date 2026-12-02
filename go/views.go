@@ -323,9 +323,6 @@ func (wk *Wiki) currentModule(rq *Req) string {
 	return "wiki"
 }
 
-// crumb is a breadcrumb's step: a label and, unless it is where you are, a link.
-type crumb struct{ Label, Href string }
-
 // breadcrumbView: what the breadcrumb template shows.
 type breadcrumbView struct {
 	Crumbs      []crumb

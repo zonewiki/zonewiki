@@ -14,9 +14,6 @@ import (
 	"net/http"
 )
 
-// updatesHref: where Updates is.
-const updatesHref = "/updates"
-
 func (wk *Wiki) updatesRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /updates", wk.updatesPage)
 	mux.HandleFunc("POST /updates/read", wk.updatesReadRoute)

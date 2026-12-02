@@ -24,10 +24,6 @@ import (
 	"time"
 )
 
-// publicDir holds the browser code and styles (public/), served as is;
-// "": the copy built into the binary (publicFiles).
-var publicDir string
-
 // isHelp: whether arg asks for a command's usage.
 func isHelp(arg string) bool {
 	return arg == "-h" || arg == "-help" || arg == "--help" || arg == "help"

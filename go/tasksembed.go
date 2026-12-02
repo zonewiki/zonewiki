@@ -564,25 +564,6 @@ func taskData(block map[string]any) string {
 // number).
 const lazyTextsFrom = 150
 
-// scopedTasks: those of tasks that a view of any of scopes shows user
-// (scopeFilter); every task when one of them is "" (every task).
-func (wk *Wiki) scopedTasks(user asker, tasks []*Task, lists map[string]ListInfo, scopes ...string) []*Task {
-	if slices.Contains(scopes, "") {
-		return tasks
-	}
-	in := make([]func(*Task) bool, len(scopes))
-	for i, s := range scopes {
-		in[i] = wk.scopeFilter(user, s, lists)
-	}
-	out := []*Task{}
-	for _, t := range tasks {
-		if slices.ContainsFunc(in, func(f func(*Task) bool) bool { return f(t) }) {
-			out = append(out, t)
-		}
-	}
-	return out
-}
-
 // injectTasksEmbeds: the last first, as _1 is a prefix of _10.
 func injectTasksEmbeds(html string, embeds []tasksEmbed) string {
 	for i := len(embeds) - 1; i >= 0; i-- {
@@ -670,9 +651,6 @@ var updatesParams = TasksParams{}.With("updates", "1")
 // (mineParams has those), for counting.
 var mineScopeParams = TasksParams{}.With("mine", "1")
 
-// mineHref: My tasks, where the Tasks links go.
-const mineHref = "/tasks?mine=1"
-
 // listLink: a list as a link under a heading: the list at /tasks?list=
 // ("#name").
 type listLink struct{ Href, Label string }
@@ -734,16 +712,6 @@ func (wk *Wiki) countTasks(user asker, tasks []*Task, lists map[string]ListInfo,
 	c.Count = c.Overdue + c.Today
 	return c
 }
-
-// taskFocus: the task is for today (the Today tab, the Tasks links' count):
-// started, or due today or earlier. taskOverdue: its due date has passed.
-// The browser's rule is TasksCore.isFocus and isOverdue: both run through
-// go/testdata/focus_cases.json.
-func taskFocus(t *Task, day string) bool {
-	return t.StartDate != "" && t.StartDate <= day || t.DueDate != "" && t.DueDate <= day
-}
-
-func taskOverdue(t *Task, day string) bool { return t.DueDate != "" && t.DueDate < day }
 
 // TaskPlace is an entry of the task list switcher (tasks_page.html): a
 // list, or My tasks. Key names it for the counts' refresh (js/chrome.js):

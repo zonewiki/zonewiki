@@ -339,11 +339,11 @@ var processOwn = map[string]string{
 // where they go (which of them is a wiki's, which the listener's). This
 // list only gets shorter.
 var processState = []string{
+	"files.go publicDir",
 	"manual.go docsDir",
 	"server.go handedSocket",
 	"server.go idle",
 	"server.go onSocket",
-	"server.go publicDir",
 }
 
 // longFuncs: today's functions over maxFuncLines lines, each with the

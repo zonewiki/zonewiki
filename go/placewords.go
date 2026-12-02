@@ -174,6 +174,9 @@ func folderLabel(p place, dir string) string {
 	return dir
 }
 
+// crumb is a breadcrumb's step: a label and, unless it is where you are, a link.
+type crumb struct{ Label, Href string }
+
 // placeCrumb: the first crumb of a page kept at p, in its folder, for user
 // (buildBreadcrumb): the place itself, leading to its home, where it is
 // theirs: "🔒 Private" in their own, "👥 dev" in a group's they see. ok

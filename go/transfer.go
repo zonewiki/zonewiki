@@ -52,17 +52,6 @@ const importUsage = `Usage: zonewiki import [--max-size SIZE] [--users-only] [--
 // take: the clone, the fetch or the checkout of a whole wiki.
 const transferTimeout = time.Hour
 
-// importDirName: the folder in ZONE_DATA an import puts the wiki together
-// in. It is there from the import's first step to its last, so a folder
-// that holds it holds an import that didn't finish: Zonewiki doesn't start
-// there (unfinishedImport), and the next import starts over.
-const importDirName = ".zone-import"
-
-// importedName: the file in .zone/ an import leaves, which says the folder
-// is a wiki though it may have no .zone-format yet (an archive from before
-// that file): newWikiError.
-const importedName = "imported"
-
 // transferGit runs git in dir, for as long as a whole wiki takes.
 func transferGit(dir string, env []string, args ...string) gitResult {
 	return gitrepo.Repo{Dir: dir}.Run(context.Background(), gitrepo.Call{Timeout: transferTimeout, Env: env}, args...)
@@ -842,14 +831,4 @@ func countPages(dir string) int {
 		return nil
 	})
 	return n
-}
-
-// unfinishedImport: why Zonewiki doesn't start in a folder an import didn't
-// finish in: it holds part of a wiki.
-func (wk *Wiki) unfinishedImport() error {
-	if _, err := os.Lstat(filepath.Join(wk.cfg.Data, importDirName)); err != nil {
-		return nil
-	}
-	return fmt.Errorf("an import didn't finish in %s (it holds %s/): the wiki there isn't whole. "+
-		"Run zonewiki import again, which starts over", wk.cfg.Data, importDirName)
 }

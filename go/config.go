@@ -1,6 +1,8 @@
 // Zonewiki's deployment settings: from the environment (.env through run.sh),
-// and the wiki's directories, read once at start. The wiki's own settings
-// are in its settings file (configfile.go).
+// and the wiki's directories, read once at start, with what a start checks
+// of the wiki's folder before it writes there (unfinishedImport,
+// newWikiError). The wiki's own settings are in its settings file
+// (configfile.go).
 package main
 
 import (
@@ -238,6 +240,27 @@ func isSourceCheckout(dir string) bool {
 	_, err1 := os.Lstat(filepath.Join(dir, "zonefiles.go"))
 	_, err2 := os.Lstat(filepath.Join(dir, "go", "go.mod"))
 	return err1 == nil && err2 == nil
+}
+
+// importDirName: the folder in ZONE_DATA an import puts the wiki together
+// in. It is there from the import's first step to its last, so a folder
+// that holds it holds an import that didn't finish: Zonewiki doesn't start
+// there (unfinishedImport), and the next import starts over.
+const importDirName = ".zone-import"
+
+// importedName: the file in .zone/ an import leaves, which says the folder
+// is a wiki though it may have no .zone-format yet (an archive from before
+// that file): newWikiError.
+const importedName = "imported"
+
+// unfinishedImport: why Zonewiki doesn't start in a folder an import didn't
+// finish in: it holds part of a wiki.
+func (wk *Wiki) unfinishedImport() error {
+	if _, err := os.Lstat(filepath.Join(wk.cfg.Data, importDirName)); err != nil {
+		return nil
+	}
+	return fmt.Errorf("an import didn't finish in %s (it holds %s/): the wiki there isn't whole. "+
+		"Run zonewiki import again, which starts over", wk.cfg.Data, importDirName)
 }
 
 // newWikiError: why Zonewiki doesn't make the wiki's folder a wiki without

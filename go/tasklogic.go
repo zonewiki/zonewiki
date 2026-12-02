@@ -163,6 +163,12 @@ func givenToOthers(user asker, open []*Task) int {
 // tasks from them that are not theirs to do, a section per person.
 const givenHref = "/tasks?view=open&group=person&from=me&assignee=-me,-none"
 
+// mineHref: My tasks, where the Tasks links go.
+const mineHref = "/tasks?mine=1"
+
+// updatesHref: where Updates is.
+const updatesHref = "/updates"
+
 // News: what someone else did on a task that user has to do with and
 // hasn't seen: its kind, who did it and when ("" kind: nothing).
 type News struct{ Kind, By, At string }
@@ -496,6 +502,25 @@ func (wk *Wiki) recentUpdates(user asker) []*Task {
 		return nil
 	}
 	return wk.taskFiles.RecentClosed(user, func(t *Task) bool { return wk.newsFor(t, user).Kind != "" })
+}
+
+// scopedTasks: those of tasks that a view of any of scopes shows user
+// (scopeFilter); every task when one of them is "" (every task).
+func (wk *Wiki) scopedTasks(user asker, tasks []*Task, lists map[string]ListInfo, scopes ...string) []*Task {
+	if slices.Contains(scopes, "") {
+		return tasks
+	}
+	in := make([]func(*Task) bool, len(scopes))
+	for i, s := range scopes {
+		in[i] = wk.scopeFilter(user, s, lists)
+	}
+	out := []*Task{}
+	for _, t := range tasks {
+		if slices.ContainsFunc(in, func(f func(*Task) bool) bool { return f(t) }) {
+			out = append(out, t)
+		}
+	}
+	return out
 }
 
 // viewTasks: the tasks the views of scopes hold for user (scopedTasks of
@@ -1167,3 +1192,13 @@ func (wk *Wiki) sanitizeSnapshot(snap jsonObj) *Task {
 func isTaskFile(fp string) bool {
 	return strings.HasPrefix(fp, taskfiles.DirName+"/") || strings.Contains(fp, "/"+taskfiles.DirName+"/")
 }
+
+// taskFocus: the task is for today (the Today tab, the Tasks links' count):
+// started, or due today or earlier. taskOverdue: its due date has passed.
+// The browser's rule is TasksCore.isFocus and isOverdue: both run through
+// go/testdata/focus_cases.json.
+func taskFocus(t *Task, day string) bool {
+	return t.StartDate != "" && t.StartDate <= day || t.DueDate != "" && t.DueDate <= day
+}
+
+func taskOverdue(t *Task, day string) bool { return t.DueDate != "" && t.DueDate < day }
