@@ -129,7 +129,7 @@ type Wiki struct {
 		sync.Mutex
 		busy map[string]bool
 	}
-	// uploadTickets: the open upload tickets (uploadTicket, mcpfiles.go),
+	// uploadTickets: the open upload tickets (uploadTicket, uploadtickets.go),
 	// by the hash of each; its own lock.
 	uploadTickets struct {
 		sync.Mutex

@@ -101,7 +101,7 @@ func TestAWriteIsAskedWithWhatItWrites(t *testing.T) {
 		"imports.go importForm":         1, // Import pages' form, on which the place is chosen
 		"imports.go importUpload":       1, // before the upload is read, which says the place
 		"mcpguides.go toolList":         1, // which tools a connection is given: a tool is of no place
-		"mcptools.go callMCPTool":       1, // a writing tool, refused before it reads what it is to write
+		"mcpweb.go callMCPTool":         1, // a writing tool, refused before it reads what it is to write
 		"pageops.go renameTagOp":        1, // a tag is in no one list: its rename writes every place's tasks
 		"routes.go apiPagesList":        1, // is Import pages listed: its place is chosen on the form
 		"routes.go tasksPageViewOf":     2, // the Tasks page's menu: pins, New list…, Rename tag…, of no one place

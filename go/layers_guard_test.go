@@ -140,6 +140,7 @@ var layerFiles = []layerOfFiles{
 		"tasksyntax.go",
 		"tell.go",
 		"uploads.go",
+		"uploadtickets.go",
 		"usage.go",
 		"users.go",
 		"watch.go",
@@ -169,6 +170,8 @@ var layerFiles = []layerOfFiles{
 		"history.go",
 		"linksweb.go",
 		"login.go",
+		"mcpfilesweb.go",
+		"mcpweb.go",
 		"oauth.go",
 		"oauthlog.go",
 		"pagesweb.go",
@@ -225,10 +228,7 @@ var layerDebt = map[string]layerCount{
 	"links.go":          {1, 1},
 	"manual.go":         {3, 0},
 	"markdown.go":       {12, 0},
-	"mcp.go":            {14, 23},
-	"mcpfiles.go":       {6, 27},
 	"mcptasks.go":       {6, 0},
-	"mcptools.go":       {3, 1},
 	"notify.go":         {1, 0},
 	"pageops.go":        {7, 8},
 	"pages.go":          {3, 2},
@@ -242,8 +242,8 @@ var layerDebt = map[string]layerCount{
 	"server.go":         {7, 0},
 	"signout.go":        {1, 0},
 	"tasklogic.go":      {1, 4},
-	"uploads.go":        {19, 35},
-	"wiki.go":           {10, 0},
+	"uploads.go":        {16, 35},
+	"wiki.go":           {8, 0},
 }
 
 // TestEveryFileHasALayer: every file of the package but its tests is in

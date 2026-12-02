@@ -1,0 +1,106 @@
+// The upload door of the assistants: the file routes (POST /api/upload,
+// GET /_assets/…) with the MCP token in place of a session, as /mcp takes
+// it (mcpweb.go), or with an upload ticket from upload_file
+// (uploadtickets.go), spent here (takeUploadTicket).
+package main
+
+import (
+	"context"
+	"net/http"
+	"strings"
+)
+
+// takeUploadTicket: the ticket the request brings as its bearer token,
+// once: it is spent by being shown, whatever becomes of the upload. None
+// for any other route, for one that ran out, and for one whose user is no
+// more (removed or disabled since).
+func (wk *Wiki) takeUploadTicket(r *http.Request) (uploadTicket, bool) {
+	given := bearerOf(r)
+	if r.Method != http.MethodPost || r.URL.Path != "/api/upload" || !strings.HasPrefix(given, ticketPrefix) {
+		return uploadTicket{}, false
+	}
+	wk.uploadTickets.Lock()
+	defer wk.uploadTickets.Unlock()
+	hash := hashToken(given)
+	t, found := wk.uploadTickets.byHash[hash]
+	delete(wk.uploadTickets.byHash, hash)
+	if !found || !wk.now().Before(t.expires) || !validGrantUser(wk.settings(), t.user.Name) {
+		return uploadTicket{}, false
+	}
+	return t, true
+}
+
+func bearerOf(r *http.Request) string {
+	given, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	return strings.TrimSpace(given)
+}
+
+type uploadTicketKey struct{}
+
+// ticketOf: the ticket the request was let in with, which says what it
+// uploads and where: nothing in its form does (apiUpload).
+func ticketOf(r *http.Request) (uploadTicket, bool) {
+	t, ok := r.Context().Value(uploadTicketKey{}).(uploadTicket)
+	return t, ok
+}
+
+// tokenForFiles: the request is an upload or the download of one, and
+// brings a bearer token: an assistant's, not a browser's.
+func tokenForFiles(r *http.Request) bool {
+	if !strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") {
+		return false
+	}
+	p := r.URL.Path
+	switch r.Method {
+	case http.MethodPost:
+		return p == "/api/upload"
+	case http.MethodGet, http.MethodHead:
+		return sharedUploadRE.MatchString(p) || privateUploadRE.MatchString(p) || taskUploadRE.MatchString(p)
+	}
+	return false
+}
+
+type byTokenKey struct{}
+
+// byToken: the request came with an MCP token or an upload ticket, not a
+// session.
+func byToken(r *http.Request) bool {
+	ok, _ := r.Context().Value(byTokenKey{}).(bool)
+	return ok
+}
+
+// tokenRequest: r as its token's user, as /mcp takes the token (mcpEndpoint),
+// or as the asker its upload ticket was made for: a wrong one is 401 and
+// counts against the client like a wrong password. ok false: answered.
+func (wk *Wiki) tokenRequest(w http.ResponseWriter, r *http.Request) (*http.Request, bool) {
+	user, via := asker{}, ""
+	ticket, ticketed := uploadTicket{}, false
+	ok, wait := wk.mcpThrottle.try(wk, wk.clientKey(r), "", func() (ok bool) {
+		if ticket, ticketed = wk.takeUploadTicket(r); ticketed {
+			user, via = ticket.user, ticket.via
+			return true
+		}
+		user, via, ok = wk.mcpAuthorized(r)
+		return ok
+	})
+	if wait > 0 {
+		w.Header().Set("Retry-After", itoa(int(wait.Seconds())+1))
+		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": waitMessage(wait)})
+		return r, false
+	}
+	if !ok {
+		msg := "Unauthorized: wrong bearer token"
+		if strings.HasPrefix(bearerOf(r), ticketPrefix) {
+			msg = "Unauthorized: this upload ticket was used or ran out. Call upload_file again for a new one"
+		}
+		w.Header().Set("WWW-Authenticate", `Bearer error="invalid_token"`)
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": msg})
+		return r, false
+	}
+	r = withAsker(r, user, via)
+	ctx := context.WithValue(r.Context(), byTokenKey{}, true)
+	if ticketed {
+		ctx = context.WithValue(ctx, uploadTicketKey{}, ticket)
+	}
+	return r.WithContext(ctx), true
+}

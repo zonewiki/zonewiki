@@ -1,17 +1,14 @@
 // The MCP tools that read (search_wiki, grep_wiki, read_page, list_pages,
 // check_links, list_tags, history, zone_help), and the table of all the
-// tools with their dispatch (mcpToolTable, callMCPTool). The tools that
-// write pages are in mcpwrite.go and mcpreplace.go, the task tools in
-// mcptasks.go, read_guides in mcpguides.go, what they share in mcpargs.go;
-// the protocol is in mcp.go.
+// tools (mcpToolTable), which callMCPTool (mcpweb.go) runs them by. The
+// tools that write pages are in mcpwrite.go and mcpreplace.go, the task
+// tools in mcptasks.go, read_guides in mcpguides.go, what they share in
+// mcpargs.go; the protocol is in mcp.go.
 package main
 
 import (
-	"encoding/json"
-	"errors"
 	"fmt"
 	"maps"
-	"net/http"
 	"os"
 	"path"
 	"slices"
@@ -21,7 +18,6 @@ import (
 	"time"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
-	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/textsearch"
 )
 
@@ -807,52 +803,6 @@ var mcpToolTable = map[string]mcpTool{
 
 // writeTool: the tool changes the wiki (pages, notes, tasks).
 func writeTool(name string) bool { return mcpToolTable[name].writes != toolWritesNothing }
-
-// callMCPTool runs a tool for the request r, as its token's user: links in
-// its answer use base-url (the settings file), else the address the client reached Zonewiki at,
-// https behind a proxy that says so (siteURL, as every other address Zonewiki hands out).
-func (wk *Wiki) callMCPTool(r *http.Request, name string, args jsonObj) ([]toolContent, error) {
-	base := siteURL(wk.settings().BaseURL, r, "")
-	tool, ok := mcpToolTable[name]
-	if !ok {
-		return nil, toolErr("Unknown tool: " + name)
-	}
-	if tool.writes == toolWritesPages {
-		wk.pagesMu.Lock()
-		defer wk.pagesMu.Unlock()
-	}
-	// Asked here first, for an answer that says why before the tool looks
-	// at anything; the operations refuse the same on their own (canWrite,
-	// mayWriteTasks).
-	if tool.writes != toolWritesNothing && wk.changesNothing(userOf(r)) {
-		return nil, toolErr(wk.noChangeMsg(userOf(r)).String())
-	}
-	// Which connection the call came through goes with the arguments, for
-	// the commit's message (mcpMark); whatever a client sent under that
-	// name is replaced.
-	delete(args, viaArg)
-	if via := viaOf(r); via != "" {
-		args[viaArg], _ = json.Marshal(via)
-	}
-	var out []toolContent
-	var err error
-	if tool.content != nil {
-		out, err = tool.content(wk, args, base, userOf(r))
-	} else {
-		var text string
-		text, err = tool.run(wk, args, base, userOf(r))
-		out = textContent(text)
-	}
-	// What an operation refused (a bad date, a page that isn't there, a
-	// viewer's change to something shared), from wherever in the tool, is
-	// the tool's error, which the model can correct.
-	if rf, ok := refusalOf(err); ok {
-		err = toolErr(rf.text())
-	} else if errors.Is(err, taskfiles.ErrCorrupt) {
-		err = toolErr("The tasks' storage can't be read right now; try again")
-	}
-	return out, err
-}
 
 func joinIDs(hits []idScore) string {
 	ids := make([]string, len(hits))

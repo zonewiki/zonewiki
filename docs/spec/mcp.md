@@ -241,7 +241,7 @@ Without JavaScript the row's `<details>` unfolds the form instead of the dialog 
   Every group ticked is every group of theirs, also one they join later, as on Allow, unless the connection had only some and none is new: then it keeps those it has, so ticking nothing new never hands it the groups its user joins later.
 - **What it has is what the change is judged by**, when it is posted, not what the page showed: a second tab that still shows Read and change can't give it back to a connection the first made read-only without the password.
   A change made meanwhile between that read and the write is a 409 (`errGrantChanged`).
-- **It holds for the tokens it has**, from their next call: the asker of a connection's call is made from its grant at every call (`connectionUser` in `go/mcp.go`), and a refresh keeps what it was given.
+- **It holds for the tokens it has**, from their next call: the asker of a connection's call is made from its grant at every call (`connectionUser` in `go/mcpweb.go`), and a refresh keeps what it was given.
 - Only the user's own: another user's connection, or one that isn't there, is a 404.
 
 ## Tools
@@ -718,7 +718,7 @@ curl -H 'Authorization: Bearer upload-…' -F file=@PATH https://wiki.example.or
 
 The answer is `{"url": …, "markdown": …}`, the markdown being what `upload_file` gives: the assistant puts it on the page or in the task.
 
-A tool call carries a file only as text the model writes out, and the token routes (below) want the MCP token, which an assistant connected over OAuth never holds: the ticket is the door for it, and far less than a token (`uploadTicket` in `go/mcpfiles.go`):
+A tool call carries a file only as text the model writes out, and the token routes (below) want the MCP token, which an assistant connected over OAuth never holds: the ticket is the door for it, and far less than a token (`uploadTicket` in `go/uploadtickets.go`):
 
 - **One upload**: it is spent when `POST /api/upload` takes it, whatever becomes of the upload; a second use is 401 and says to ask for a new one.
 - **Five minutes** (`ticketLifetime`).
@@ -851,7 +851,7 @@ Tasks have none.
 ### Protocol
 
 Protocol in `go/mcp.go` (JSON-RPC; the tool definitions as clients see them in `go/mcp_tools.json`),
-route `mcpEndpoint`,
+route `mcpEndpoint` (`go/mcpweb.go`),
 tools in `go/mcp*.go` (those that read in `mcptools.go`, that write pages in `mcpwrite.go` and `mcpreplace.go`, the task tools in `mcptasks.go`, guides in `mcpguides.go`),
 each with what it writes in one table (`mcpToolTable`: nothing, tasks, or pages, which puts it under `pagesMu`; a tool that writes is refused to a viewer and to a connection that only reads; a test holds the table against each definition's `readOnlyHint`, so a new writing tool can't be left out).
 MCP's Streamable HTTP transport, reduced to what tools need: each POST carries one message (or a batch) and is answered with plain JSON; notifications get 202; no event stream (GET → 405), no sessions.
