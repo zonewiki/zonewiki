@@ -43,7 +43,7 @@ func TestWritePagesOpWritesAMixedList(t *testing.T) {
 			{slug: "a", text: "# A\n\nnew a\n"},
 			{slug: "new", text: "# New\n", isNew: true},
 			{slug: "b", text: "# B\n\nnew b\n"},
-			{slug: "private/alice/deep/mine", text: "# Mine\n", isNew: true},
+			{slug: "spaces/~alice/deep/mine", text: "# Mine\n", isNew: true},
 		},
 		message: "Import pages (MCP)",
 		what:    "pages before the import",
@@ -52,14 +52,14 @@ func TestWritePagesOpWritesAMixedList(t *testing.T) {
 		t.Fatalf("kept %d, %v", kept, err)
 	}
 	for rel, want := range map[string]string{
-		"a.md": "# A\n\nnew a\n", "new.md": "# New\n", "b.md": "# B\n\nnew b\n", "private/alice/deep/mine.md": "# Mine\n",
+		"a.md": "# A\n\nnew a\n", "new.md": "# New\n", "b.md": "# B\n\nnew b\n", "spaces/~alice/deep/mine.md": "# Mine\n",
 	} {
 		if got := fileText(t, filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))); got != want {
 			t.Errorf("%s: %q, want %q", rel, got, want)
 		}
 	}
 	msg, files := headCommit(t, wk)
-	if want := []string{"a.md", "b.md", "new.md", "private/alice/deep/mine.md"}; msg != "Import pages (MCP)" || !slices.Equal(files, want) {
+	if want := []string{"a.md", "b.md", "new.md", "spaces/~alice/deep/mine.md"}; msg != "Import pages (MCP)" || !slices.Equal(files, want) {
 		t.Errorf("the commit: %q %v, want %v", msg, files, want)
 	}
 	if r := wk.RunGit("log", "-1", "--format=%s", "HEAD~1", "--", "a.md"); strings.TrimSpace(r.Stdout) != "Save pages before the import" {
@@ -80,7 +80,7 @@ func TestWritePagesOpWritesAMixedList(t *testing.T) {
 func TestWritePagesOpIsRefusedWhole(t *testing.T) {
 	wk := lastCommitsWiki(t, true)
 	commitPage(t, wk, "a.md", "bob", "Update a")
-	commitPage(t, wk, "private/bob/b.md", "bob", "Update b")
+	commitPage(t, wk, "spaces/~bob/b.md", "bob", "Update b")
 	writePageSaying(t, wk, "a.md", "typed, not saved")
 	head := strings.TrimSpace(wk.RunGit("rev-parse", "HEAD").Stdout)
 	ok := []pageWrite{{slug: "a", text: "# A\n\nnew\n"}, {slug: "fresh", text: "# Fresh\n", isNew: true}}
@@ -91,8 +91,8 @@ func TestWritePagesOpIsRefusedWhole(t *testing.T) {
 	}{
 		{"a new page that is there", pageWrite{slug: "a", text: "x", isNew: true}, RefusedExists},
 		{"a page that isn't there", pageWrite{slug: "missing", text: "x"}, RefusedNotFound},
-		{"another user's private page", pageWrite{slug: "private/bob/b", text: "x"}, RefusedNotFound},
-		{"a new page in another user's folder", pageWrite{slug: "private/bob/c", text: "x", isNew: true}, RefusedNotFound},
+		{"another user's private page", pageWrite{slug: "spaces/~bob/b", text: "x"}, RefusedNotFound},
+		{"a new page in another user's folder", pageWrite{slug: "spaces/~bob/c", text: "x", isNew: true}, RefusedNotFound},
 		{"a new page in a hidden folder", pageWrite{slug: "_assets/c", text: "x", isNew: true}, RefusedInvalid},
 		{"a page named twice", pageWrite{slug: "fresh", text: "again", isNew: true}, RefusedInvalid},
 	} {

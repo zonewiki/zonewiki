@@ -130,8 +130,8 @@ func TestWhoIsInAPlace(t *testing.T) {
 				t.Errorf("%s is in %q, want %q", name, got, want)
 			}
 		}
-		if p := wk.PlaceOf("private/alice/diary"); !p.Shared() || !p.member(wk, Asker{}).in() {
-			t.Error("a path in private/ without users: everyone's, with everyone in it")
+		if p := wk.PlaceOf("spaces/~alice/diary"); !p.Shared() || !p.member(wk, Asker{}).in() {
+			t.Error("a path in spaces/ without users: everyone's, with everyone in it")
 		}
 	})
 }

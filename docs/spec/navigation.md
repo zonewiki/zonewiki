@@ -239,7 +239,7 @@ The **module switcher** (`switch` in `templates/partials/modules.html`, `.breadc
 On desktop it is set apart from the trail as a control: bordered white pills (`--surface`) with the current module shaded, and the first separator drawn as a thin vertical divider instead of `›` (`.module-switch + .breadcrumb-sep`).
 On phones and in the editor only the logo shows (the way home).
 
-The navigation trail leaves out the modules' own pages (`index`, `/notes`, `/tasks`, your private home `private/<you>/index`, and whatever the Tasks link points at).
+The navigation trail leaves out the modules' own pages (`index`, `/notes`, `/tasks`, your private home `spaces/~<you>/index`, and whatever the Tasks link points at).
 Where the row has no room for every page of the trail (a window narrower than the side columns' 1320px leaves it two or three names next to the switcher and the top actions), the oldest pages leave the row until each name left shows whole or at least 72px of it (`fitTrail`, `.trail-off`; the page itself always stays, and the pages stay in the list: a wider window shows them again).
 The trail itself is added by `js/chrome.js` from `sessionStorage` after the page is drawn, so until it has run (`.trail-ready` on the breadcrumb) `style.css` keeps the crumbs after the switcher invisible (they keep their room, so nothing jumps), showing them after a second should the script fail.
 
@@ -458,7 +458,7 @@ It is the pages' side of what following is for a task (Following a task in `docs
 | watch a folder | open its changes (**In the folder** on Changes, `/changes?under=<folder>`) and press **Watch this folder**: every page in it and in its folders, those made later too |
 | see what you watch | **Watched pages** in the user menu: the list **You watch N things** above the changes, each with **Unwatch** |
 
-The list holds what you watch of what you see (`WatchedItems`): a page you see, and a folder you see pages in or below (`seesIn` in `go/internal/wiki/access.go`), so `groups/` for who is in a group and `private/` for who has their private pages.
+The list holds what you watch of what you see (`WatchedItems`): a page you see, and a folder you see pages in or below (`seesIn` in `go/internal/wiki/access.go`), so `spaces/` for who is in a group or has their private pages.
 A watch of a folder you see nothing in (another user's, a group's you aren't in) isn't in the list; it is ended where it was set, on that folder's changes.
 A page in a watched folder says so in its menu, **Watched with projects/**, which leads to the list where the folder is unwatched.
 A note has no Watch: it is yours alone.
@@ -521,7 +521,7 @@ A viewer watches as anyone (both are in `viewerWrites`): it changes nothing of t
 **A watch follows its page**: a rename, a folder's move and a group's rename carry every user's watches along (`WatchesMoved`, from `movePage`, `moveFolder`, `RenameGroupOp` and `moveFolderToShared`), as the links follow.
 With a folder's move, what follows is what moved: the watch of each page, of the folder itself, and of a folder in it that held a page that moved. A watch of a folder in it that held no page stays under its old name (`test_a_folders_move_carries_the_watches_of_what_moved` in `tests/test_watch.py`): nothing of it moved, and under the new name it could be a watch of a place the mover has nothing in (`x/ops/`, when `x/` moves to `groups`).
 The watch of a page there that was deleted before the move stays too, with what was seen of it: it is restored where it was.
-Nor does a folder's watch follow from or to a name its mover couldn't have named to watch (`watchesFolder`): an assistant's connection given less to see carries none to a folder it doesn't reach, nor away from one, `groups/` itself among them (`test_a_folder_it_moves_takes_no_watch_to_where_it_doesnt_reach` in `tests/test_narrowed.py`).
+Nor does a folder's watch follow from or to a name its mover couldn't have named to watch (`watchesFolder`): an assistant's connection given less to see carries none to a folder it doesn't reach, nor away from one, `spaces/` itself among them (`test_a_folder_it_moves_takes_no_watch_to_where_it_doesnt_reach` in `tests/test_narrowed.py`).
 A group's rename, and a group ended with its pages moved to the wiki, move the whole place, so every watch in its folder follows (`test_a_groups_rename_carries_every_watch_along` and `test_a_groups_end_carries_every_watch_to_the_wiki` in `tests/test_groups_own.py`).
 A page deleted keeps its watch, for when it is restored.
 
@@ -576,13 +576,13 @@ Quick notes: written down now, filed into the wiki later (Move to wiki, Append t
 **c** then **n** creates a note (see Keyboard Shortcuts); so do the phone's action bar's Note (see Action bar) and **+ New** in the Notes page's header (`.notes-new`, also when there are no notes yet; not shown to a viewer).
 
 The user types a title and submits → `POST /api/notes` → the server creates `<YYYY-MM-DD_HH-MM-SS>_<slug>.md` (local time;
-with users in your private folder, `private/<you>/…`, so notes are your own: see `docs/spec/users.md`) with `# Title\n\n` (`CreateQuicknote`;
+with users in your private folder, `spaces/~<you>/…`, so notes are your own: see `docs/spec/users.md`) with `# Title\n\n` (`CreateQuicknote`;
 a `/` in the title is a hyphen in the name, so it makes no folder, and a second note of the same name in the same second takes the next second) and returns `{ slug }` → the browser navigates to `/edit/<slug>`.
 The editor opens with the cursor under the title, ready for the body, as for a brand-new page: a page that holds only its `# Title` line (`onlyTitle` in `editViewOf`, `data-cursor="end"` on the textarea) starts with the cursor at its end; any other page at its start.
 
 ### Note filenames
 
-**Note filenames** match `QuicknoteRE` (`^\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}_(.+)$`, optionally after `private/<user>/`) e.g. `2026-03-24_18-50-08_my-note.md`.
+**Note filenames** match `QuicknoteRE` (`^\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}_(.+)$`, optionally after `spaces/~<user>/`) e.g. `2026-03-24_18-50-08_my-note.md`.
 `IsQuicknote(slug)` identifies them: at the top level, or with users at the top of a user's private folder.
 
 ### The Notes page

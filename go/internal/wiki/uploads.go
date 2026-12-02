@@ -1,5 +1,5 @@
-// Uploads: _assets/ (a private page's in private/<user>/_assets/, a
-// group's in groups/<group>/_assets/, a task's in
+// Uploads: _assets/ (a private page's in spaces/~<user>/_assets/, a
+// group's in spaces/<group>/_assets/, a task's in
 // _tasks/files/<id>/_assets/): where a file is kept and under what name,
 // and how it is written; served and saved in the browser by uploadsweb.go.
 
@@ -22,10 +22,10 @@ import (
 )
 
 // uploadDir: where the uploads of a place are kept: _assets/ for the shared
-// ones, private/<user>/_assets/ for a user's private ones and
-// groups/<group>/_assets/ for a group's, in the folder like its pages. Their
-// URLs follow the folders: /_assets/<file>, /private/<user>/_assets/<file>,
-// /groups/<group>/_assets/<file>. "" for no one's, which keeps none
+// ones, spaces/~<user>/_assets/ for a user's private ones and
+// spaces/<group>/_assets/ for a group's, in the folder like its pages. Their
+// URLs follow the folders: /_assets/<file>, /spaces/~<user>/_assets/<file>,
+// /spaces/<group>/_assets/<file>. "" for no one's, which keeps none
 // (Place.uploads).
 func (wk *Wiki) uploadDir(p Place) string {
 	if p.Shared() {
@@ -180,7 +180,7 @@ func (wk *Wiki) dropUnsaved(id string) {
 }
 
 // uploadRel: file in a place's uploads, as its path in the wiki
-// ("groups/dev/_assets/a.png"); "" for no one's, which keeps none.
+// ("spaces/dev/_assets/a.png"); "" for no one's, which keeps none.
 func uploadRel(p Place, file string) string {
 	folder, ok := p.uploads()
 	if !ok {
@@ -191,8 +191,8 @@ func uploadRel(p Place, file string) string {
 
 // UploadOf: the place and name of the upload at rel (a path in the wiki,
 // as git names it), as uploadRel makes one: a file straight in the shared
-// _assets/, a user's private/<user>/_assets/ or a group's
-// groups/<group>/_assets/, by a name an upload can have. ok false for any
+// _assets/, a user's spaces/~<user>/_assets/ or a group's
+// spaces/<group>/_assets/, by a name an upload can have. ok false for any
 // other file, a task's files among them (_tasks/files/<id>/_assets/).
 func (wk *Wiki) UploadOf(rel string) (Place, string, bool) {
 	name := BaseName(rel)

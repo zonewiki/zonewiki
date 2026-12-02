@@ -190,10 +190,13 @@ func (wk *Wiki) guideImports() map[string]bool {
 		}
 		if d.IsDir() {
 			name := d.Name()
-			// Not private/: a guide there is its user's. groups/ is walked: a
-			// group's guides, and what they pull in, are admins' too.
-			if p != root && (strings.HasPrefix(name, "_") || strings.HasPrefix(name, ".") ||
-				filepath.Dir(p) == root && strings.EqualFold(name, UsersFolder())) {
+			// Not a user's folder: a guide there is its user's. A group's is
+			// walked: a group's guides, and what they pull in, are admins'
+			// too, and so is a folder that is no one's.
+			if p != root && (strings.HasPrefix(name, "_") || strings.HasPrefix(name, ".")) {
+				return filepath.SkipDir
+			}
+			if rel, ok := RelInside(root, p); ok && p != root && wk.PlaceOf(filepath.ToSlash(rel)+"/x").Personal() {
 				return filepath.SkipDir
 			}
 			return nil
@@ -330,9 +333,9 @@ func (wk *Wiki) InQuicknote(user Asker, slug string) bool {
 }
 
 // seesIn: user sees pages that can be in the folder or below it: the
-// folder is in a place they see, or it is the users' or the groups' folder
-// itself, which is no one's place but holds theirs (their private place
-// where it is there for them, a group's they are in). The folder as it was
+// folder is in a place they see, or it is spaces/ itself, which is no
+// one's place but holds theirs (their private place where it is there for
+// them, a group's they are in). The folder as it was
 // typed: cleaned and without regard to case here, as PlaceOf takes a page.
 // For a folder's watch, which covers every page below it: whether it is
 // one the asker has anything of (WatchedItems).
@@ -340,17 +343,15 @@ func (wk *Wiki) seesIn(user Asker, folder string) bool {
 	switch top := strings.ToLower(path.Clean(folder)); {
 	case wk.CanSee(user, folder+"/page"):
 		return true
-	case top == UsersFolder():
-		return wk.hasPrivate(user)
-	case top == GroupsFolder():
-		return len(wk.GroupPlaces(user)) > 0
+	case top == SpacesFolder():
+		return wk.hasPrivate(user) || len(wk.GroupPlaces(user)) > 0
 	}
 	return false
 }
 
 // CanSeePath: user may see the file rel (relative to the wiki, slash-
 // separated), as git names it in the history: a page by its slug, anything
-// else in private/ (a user's uploads and tasks in private/<user>/_assets/
+// else in spaces/ (a user's uploads and tasks in spaces/~<user>/_assets/
 // and _tasks/ too) like a page there. What lies in a hidden folder no one
 // sees in Zonewiki: its own files in .zone/ (the settings file, with its
 // password hashes), and whatever else the history holds in one. Nor does
@@ -398,7 +399,7 @@ func (wk *Wiki) seenFiles(user Asker, files []string) []string {
 // no control character or backslash in it (mdtext.BadNameRune) and no
 // double quote at its start. Without -z git quotes a name that holds a byte
 // outside ASCII, a quote, a backslash or a control character: in double
-// quotes, with backslashes ("private/alice/K\303\274ndigung.pdf"), and that
+// quotes, with backslashes ("spaces/~alice/K\303\274ndigung.pdf"), and that
 // text, read as a path, starts with no private folder: Changes showed
 // other users' private files to everyone (2026-11).
 func cleanPath(rel string) bool {
@@ -456,9 +457,9 @@ func (wk *Wiki) VisibleSlugs(user Asker) map[string]bool {
 // seenFolders: the folders whose pages user sees, for what opens the files
 // itself rather than through VisiblePages (grep_wiki's git grep, which is
 // told these and no other): "" for the wiki's top (a page there is
-// everyone's), each folder at the top that is everyone's, and in private/
-// and groups/ the folders of the places user sees (PlaceOf, which judges
-// in lower case: a hand-made Private/Alice/ is alice's, and only alice's).
+// everyone's), each folder at the top that is everyone's, and in spaces/
+// the folders of the places user sees (PlaceOf, which judges in lower
+// case: a hand-made Spaces/~Alice/ is alice's, and only alice's).
 // Slash-separated, relative to the wiki, as they are on disk. Zonewiki's own
 // folders (_…, .…) are none of them, and the caller leaves them out below
 // these too. Listed from what is there: a folder made since isn't searched,
@@ -475,7 +476,8 @@ func (wk *Wiki) seenFolders(user Asker) []string {
 			out = append(out, name)
 			continue
 		}
-		// private/ or groups/: its folders are places, each its own.
+		// spaces/ (or private/, groups/, whose folders are no one's): its
+		// folders are places, each its own.
 		inside, _ := os.ReadDir(filepath.Join(wk.Cfg.Data, name))
 		for _, f := range inside {
 			if folder := name + "/" + f.Name(); f.IsDir() && wk.PlaceOf(folder+"/page").Sees(wk, user) {
@@ -488,7 +490,7 @@ func (wk *Wiki) seenFolders(user Asker) []string {
 
 // nameGoesOn: after a path privateNameRE found in a commit message, at a
 // space, the name goes on: an upload's name may hold spaces ("Upload
-// private/alice/_assets/Arztbrief März.pdf"), so the words after it are
+// spaces/~alice/_assets/Arztbrief März.pdf"), so the words after it are
 // its until one that goes on with Zonewiki's message (" to ", " (MCP)" …).
 func nameGoesOn(rest string) bool {
 	if !strings.HasPrefix(rest, " ") || len(rest) < 2 {
@@ -526,7 +528,7 @@ func pathRune(r rune) bool {
 // may not see (CanSeePath), as git gives them, which are taken out whole
 // whatever they hold (a space, a comma, a parenthesis), and with them the
 // folders such a file is in, inside its place, as a message writes a
-// folder, with its "/" ("Move private/alice/how to quit/ to notes/x/" reads
+// folder, with its "/" ("Move spaces/~alice/how to quit/ to notes/x/" reads
 // "Move a private page to notes/x/": a folder reads as a page does, and
 // tells no more) or, in a commit made by hand, without it, each in
 // whatever case the message has it (ReplaceName); then any other path in a private or a group's folder, or
@@ -565,7 +567,7 @@ func (wk *Wiki) HideNames(user Asker, msg string, hidden []string) string {
 		if !taskFile(f) && !wk.PlaceOf(f).Sees(wk, user) {
 			for _, folder := range FoldersWithin(f) {
 				// With its "/", as Zonewiki writes a folder, and without,
-				// as someone's own commit may ("moved private/alice/a b
+				// as someone's own commit may ("moved spaces/~alice/a b
 				// into notes").
 				names[folder], names[strings.TrimSuffix(folder, "/")] = as, as
 			}
@@ -605,8 +607,8 @@ func (wk *Wiki) HideNames(user Asker, msg string, hidden []string) string {
 // FoldersWithin: the folders a file kept in a user's or a group's folder
 // is in, below that folder (the place's own is its user's or group's name,
 // which privateNameRE takes whole), each with its "/" as a commit message
-// writes a folder: of private/alice/a b/c/d.md, private/alice/a b/ and
-// private/alice/a b/c/.
+// writes a folder: of spaces/~alice/a b/c/d.md, spaces/~alice/a b/ and
+// spaces/~alice/a b/c/.
 func FoldersWithin(file string) []string {
 	var folders []string
 	depth := 0

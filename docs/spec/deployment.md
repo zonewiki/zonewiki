@@ -835,11 +835,11 @@ The check runs at start before Zonewiki writes anything in the folder, after the
 ### Layout
 
 - `$ZONE_DATA/*.md` — markdown files live directly in the data directory (edit on the host; changes are live immediately)
-- `$ZONE_DATA/private/<user>/` — with users, each user's private pages (`docs/spec/users.md`); without users an ordinary folder
+- `$ZONE_DATA/spaces/~<user>/` — with users, each user's private pages, and `spaces/<group>/` each group's (`docs/spec/users.md`); without users an ordinary folder
 - `$ZONE_DATA/_assets/` — uploaded images, served at `/_assets/<filename>` (created automatically);
-  a group's page's in `groups/<group>/_assets/`, a private page's in `private/<user>/_assets/`, a task's (with users) in `_tasks/files/<task id>/_assets/`
+  a group's page's in `spaces/<group>/_assets/`, a private page's in `spaces/~<user>/_assets/`, a task's (with users) in `_tasks/files/<task id>/_assets/`
 - `$ZONE_DATA/_tasks/` — the tasks (`tasks.json`, `closed.json`, `closed-YYYY-MM.json`, each list's in `lists/<name>/`, and `lists.json`, the lists' registry, with the settings of All tasks; see Storage in `docs/spec/tasks.md`);
-  each user's private tasks in `private/<user>/_tasks/`
+  each user's private tasks in `spaces/~<user>/_tasks/`
 - `$ZONE_DATA/.git/` — the wiki's history: Zonewiki makes the folder a git repository at its first start (`GitSetup`) and commits every change made through it (Packing the repository, below).
   A folder inside another repository's working tree is made one only where that repository ignores it (`git check-ignore`; a home folder kept in git for its dotfiles, which ignores the rest): otherwise Zonewiki doesn't start, leaves the folder as it was (it checks before it writes anything there), and says to use a folder outside it or to add the folder to that repository's `.gitignore` (`outerRepo`), since a repository of the wiki's own would hide its files from the outer one, whose `git add` records a pointer, not the pages.
   A folder that is a repository already is the wiki's, wherever it lies.
@@ -871,7 +871,7 @@ Zonewiki's own state, none of it in git (`.git/info/exclude` has `/.zone/*`, `Ex
 - `drafts/<user>/` — an editor's text left in a conflict when its tab closed, for its user's next edit, 30 days at most (`docs/spec/editor.md`)
 - `tmp/` — a three-way merge's scratch files, removed after each merge
 - `imports/<id>/` — a zip of notes uploaded to import, unpacked, waiting for its uploader's Import or Cancel, an hour at most, and all removed at a start (The waiting import in `docs/spec/editor.md`)
-- `index/` — search's files: `pages.idx` and `sections.idx` (the BM25 indexes of the shared pages), `tasks-pages.idx` and `tasks-sections.idx` (those of the shared tasks and the pages that refer to one, which no visitor's search reads), `groups/<group>/` (the same for each group's pages and its lists' tasks, read by its members' searches alone), `tasks/<hash>.gob` (each closed tasks' archive's search docs) and `embeddings.json` (the semantic search cache) (`docs/spec/search.md`)
+- `index/` — search's files: `pages.idx` and `sections.idx` (the BM25 indexes of the shared pages), `tasks-pages.idx` and `tasks-sections.idx` (those of the shared tasks and the pages that refer to one, which no visitor's search reads), `spaces/<group>/` (the same for each group's pages and its lists' tasks, read by its members' searches alone), `tasks/<hash>.gob` (each closed tasks' archive's search docs) and `embeddings.json` (the semantic search cache) (`docs/spec/search.md`)
 - `queries.jsonl` — the query log, only with `query-log = yes`
 - `tasks-checked` — the mark that a start has checked the task files, so later starts skip it while git says they haven't changed (Storage in `docs/spec/tasks.md`)
 - `imported` — a line `zonewiki import` leaves, with its date and version: the folder is a wiki that was moved here (Moving a wiki, below)
@@ -906,7 +906,7 @@ A change to what Zonewiki keeps in git that an older Zonewiki would misread rais
 Readers stay lenient all the same: the number says which steps Zonewiki ran, not that every file is as Zonewiki wrote it (a file edited by hand or pulled from elsewhere is read as before).
 The settings file and the rest of `.zone/` aren't covered: they are no wiki data (What is in .zone/, above).
 
-What holds users' words or secrets is written readable by Zonewiki's user alone (0600), whatever the umask: `config`, `secret_key`, `signed-out`, `links`, `grants`, `seen/`, `watch/`, `digest.json`, `usage/users.json`, `unsaved-files.json`, `drafts/`, the index files (the groups' in `index/groups/` among them, with their pages' words), `index/tasks/` (private tasks' titles among them), `embeddings.json` (every page's slug) and `queries.jsonl` (every user's queries and what they found) (`atomicfile.WriteOwnerOnly`; a file from before is made so at its next write).
+What holds users' words or secrets is written readable by Zonewiki's user alone (0600), whatever the umask: `config`, `secret_key`, `signed-out`, `links`, `grants`, `seen/`, `watch/`, `digest.json`, `usage/users.json`, `unsaved-files.json`, `drafts/`, the index files (the groups' in `index/spaces/` among them, with their pages' words), `index/tasks/` (private tasks' titles among them), `embeddings.json` (every page's slug) and `queries.jsonl` (every user's queries and what they found) (`atomicfile.WriteOwnerOnly`; a file from before is made so at its next write).
 The pages themselves, in the wiki, keep the umask's mode, as a file made in an editor does.
 
 ### A git remote
@@ -921,7 +921,7 @@ Zonewiki doesn't push by itself (Backups, below).
 The simplest backup is a copy of that folder taken while Zonewiki is stopped (`./run.sh down`), or a snapshot of the file system it is on (a NAS's snapshots, ZFS, btrfs).
 Zonewiki writes each file whole (a reader never sees half of one), but a copy taken file by file while Zonewiki runs can catch a git commit or a task write half done across files.
 
-- **What git holds**: the pages, the uploads (`_assets/` and the private and groups' ones), the tasks and their lists (`_tasks/`, `private/<user>/_tasks/`), each with its history.
+- **What git holds**: the pages, the uploads (`_assets/` and the private and groups' ones), the tasks and their lists (`_tasks/`, `spaces/~<user>/_tasks/`), each with its history.
   With `git-remote` set (A git remote, above), `git -C "$ZONE_DATA" push origin` copies that elsewhere (Zonewiki doesn't push by itself); a change made on disk and not committed yet is in no commit.
 - **What git doesn't hold, and a clone of the remote lacks**: `.zone/`, above all
   `config` (the users, their roles, groups, mail addresses and password hashes, the MCP tokens' hashes and every setting: without it, or emptied, a wiki with users won't start, `MissingUsers`),
@@ -1161,7 +1161,7 @@ The task files' format makes no difference worth having (indented or a task a li
 ### Uploads
 
 **Uploads are left out of the comparing** (`NoDeltaForUploads`):
-`_assets/** -delta`, `private/*/_assets/** -delta`, `groups/*/_assets/** -delta` and `_tasks/files/*/_assets/** -delta` in the repository's own `.git/info/attributes`, which is in no commit, written at start beside what is there.
+`_assets/** -delta`, `spaces/*/_assets/** -delta` and `_tasks/files/*/_assets/** -delta` in the repository's own `.git/info/attributes`, which is in no commit, written at start beside what is there.
 Images and PDFs have no differences worth finding, and comparing them makes a join many times slower.
 
 ## How big a wiki can be

@@ -213,11 +213,11 @@ A place that wasn't given is, to that connection, what another user's private fo
 It holds because the limit is in the one question everything asks (`Place.member` in `go/internal/wiki/membership.go`, which `Place.Sees`, `CanSeeTask` and `CanSeeList` ask; the task store is told by it which owners' files to read), not in the tools.
 What is made once for all of a page's readers asks for the least of them: search reads a page with its `[[task:…]]` as the tasks' titles, and names there no task of a list for a group (`taskRefsAsTitles`), else a private page that refers to one would give its title to a connection given the private place but not the group.
 
-**Without the private place** it makes nothing private either, since it couldn't see it again: a note, a page under `private/`, a private list, a task without a list (which would go to the Inbox) and a move into the Inbox are refused, saying so ("This connection wasn't given your private pages, notes and tasks …: use a shared page or a shared list").
+**Without the private place** it makes nothing private either, since it couldn't see it again: a note, a page under `spaces/`, a private list, a task without a list (which would go to the Inbox) and a move into the Inbox are refused, saying so ("This connection wasn't given your private pages, notes and tasks …: use a shared page or a shared list").
 A list it makes isn't pinned (pins are kept with the user's own lists), and My tasks' own order and settings aren't read.
 
 **What the user watches** is one file for their browser and all their connections, so with `watch_page` (below) a connection given less sets and ends a folder's watch only where it reaches: not of the user's private folder without the private place, not of the folder of a group it wasn't given.
-Nor is it told of a watch there: `history` with `watched` answers "The user watches nothing" when nothing they watch is the asker's to see (`WatchedItems`, the list Changes shows: a page it sees, a folder it sees pages in or below, `seesIn` in `go/internal/wiki/access.go`, so `groups/` for who is in a group and `private/` for who has their private place), as it does when they watch nothing at all (`test_what_she_watches_where_it_doesnt_reach_is_nothing_to_it` in `tests/test_narrowed.py`).
+Nor is it told of a watch there: `history` with `watched` answers "The user watches nothing" when nothing they watch is the asker's to see (`WatchedItems`, the list Changes shows: a page it sees, a folder it sees pages in or below, `seesIn` in `go/internal/wiki/access.go`, so `spaces/` for who is in a group or has their private place), as it does when they watch nothing at all (`test_what_she_watches_where_it_doesnt_reach_is_nothing_to_it` in `tests/test_narrowed.py`).
 
 A list that names the user themselves (`for = alice`) is theirs whatever groups the connection has; one for `@dev` goes with the group dev.
 
@@ -357,7 +357,7 @@ A bad pattern is a tool error that says what is wrong with it; the timeout, or t
 Without git, the pattern is matched as plain text and the result says so.
 
 **The regex reads only what its asker sees.**
-git is given the folders of `seenFolders` (`go/internal/wiki/access.go`) as pathspecs, and no other: the wiki's top, its shared folders, and in `private/` and `groups/` the folders of the places the asker sees (judged as `PlaceOf` judges, in lower case), with Zonewiki's own folders (`_…`, `.…`) left out at every depth.
+git is given the folders of `seenFolders` (`go/internal/wiki/access.go`) as pathspecs, and no other: the wiki's top, its shared folders, and in `spaces/` the folders of the places the asker sees (judged as `PlaceOf` judges, in lower case), with Zonewiki's own folders (`_…`, `.…`) left out at every depth.
 A folder made since they were listed isn't searched.
 Filtering the hits afterwards wasn't enough: a pattern that gives up only on a line holding a word (`^(?=.*word)(?:.|.)*(*FAIL)`) failed only where that word was, so the error read other users' pages, uploads and drafts a guess at a time.
 
@@ -708,8 +708,8 @@ The name is the last part of `filename` (no dot files); **a taken name gets a nu
 
 Where it goes, by `page`:
 
-- with users, a file for a page in the user's private folder goes to `private/<user>/_assets/` and only they can open it;
-- one for a page of a group they are in to `groups/<group>/_assets/`, for the group;
+- with users, a file for a page in the user's private folder goes to `spaces/~<user>/_assets/` and only they can open it;
+- one for a page of a group they are in to `spaces/<group>/_assets/`, for the group;
 - a task's id as `page` makes it the task's file, in `_tasks/files/<id>/_assets/`, seen by who sees the task (A task's files in `docs/spec/tasks.md`; "No task with this id" for one the user doesn't see);
 - one for a shared page, or for none, is shared;
 - one for a page in a place that isn't the user's (another user's private folder, a group's they aren't in, one the connection wasn't given) is refused with which folders are theirs (`UploadPlace`), rather than left with everyone's: judged by the place alone, so it says nothing of whether the page is there.
@@ -744,7 +744,7 @@ A ticket outlives the end of the connection that asked for it by at most its fiv
 
 #### Over HTTP with the token
 
-For an assistant that holds its MCP token: `POST /api/upload` (multipart, the field `file`, optionally `page`; the answer is `{"url": …}`) and `GET /_assets/<file>`, `/private/<user>/_assets/<file>`, `/groups/<group>/_assets/<file>` or `/_tasks/files/<id>/_assets/<file>` take the MCP token (or a connection's access token) as `Authorization: Bearer …` in place of a session (`tokenForFiles`, `tokenRequest` in the request checks).
+For an assistant that holds its MCP token: `POST /api/upload` (multipart, the field `file`, optionally `page`; the answer is `{"url": …}`) and `GET /_assets/<file>`, `/spaces/~<user>/_assets/<file>`, `/spaces/<group>/_assets/<file>` or `/_tasks/files/<id>/_assets/<file>` take the MCP token (or a connection's access token) as `Authorization: Bearer …` in place of a session (`tokenForFiles`, `tokenRequest` in the request checks).
 The token is checked as `/mcp` checks it: a wrong one is 401 and counts against the client (`MCPThrottle`); the request then runs as the token's user, so a viewer's upload is refused (403) and a private upload is its owner's.
 Its commit is an assistant's, as `upload_file`'s is (`saveUpload`: "Upload <name> (MCP)" and the `Assistant` trailer).
 An upload sent this way takes a free name like the tool's, whatever `overwrite` says (`byToken`).
@@ -840,11 +840,11 @@ A refusal costs one call and sends each guide once per conversation, before the 
 ## Who sees a page
 
 With users (Group pages in `docs/spec/users.md`): for a user who is in a group the instructions say, before the guide, that where a page is kept is who sees it,
-and name their folders (`GroupsNote`: "private/alice/ only this user, groups/dev/ the people in that group, anywhere else everyone who uses the wiki … a page moves to more people; back to fewer only by an admin, or by whoever shared it while nobody else has changed it").
+and name their folders (`GroupsNote`: "spaces/~alice/ only this user, spaces/dev/ the people in that group, anywhere else everyone who uses the wiki … a page moves to more people; back to fewer only by an admin, or by whoever shared it while nobody else has changed it").
 Every answer about a page that isn't everyone's says it with the page's facts
-(`pageInfo`, `PageSeenBy`: after `url:` and `file:` a line `seen by: the group @dev only (anna, bo and carol; its folder is groups/dev/). Not for a page or task outside the group`, or `seen by: only alice (a private page, in private/alice/)`),
+(`pageInfo`, `PageSeenBy`: after `url:` and `file:` a line `seen by: the group @dev only (anna, bo and carol; its folder is spaces/dev/). Not for a page or task outside the group`, or `seen by: only alice (a private page, in spaces/~alice/)`),
 from `read_page` and from every write, so an assistant knows it before it quotes the page elsewhere.
-A page is made for a group by its slug (`write_page` with `groups/dev/…`), and a write into a group the user isn't in is refused with which folders are theirs (`NotYours`), which says nothing of what is there.
+A page is made for a group by its slug (`write_page` with `spaces/dev/…`), and a write into a group the user isn't in is refused with which folders are theirs (`NotYours`), which says nothing of what is there.
 The tools' descriptions say only that a move to fewer readers is an admin's, or that of whoever shared the page while nobody else changed it, with `narrow` (`rename_page`): they are loaded by every session and kept under the budget of Size of the tool list (below).
 
 ## Links and file paths

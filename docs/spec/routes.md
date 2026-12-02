@@ -116,12 +116,11 @@ Version history is in `docs/spec/rendering.md`.
 |--------|-----------------------|-------------------------------------------------|
 | POST   | `/api/upload`         | Upload a file (multipart, `file`); returns `{ url }` for insertion into markdown (the file's name percent-encoded); its fields below |
 | GET    | `/_assets/<file>`     | A shared upload |
-| GET    | `/private/<user>/_assets/<file>` | A private upload, for that user only (404 for anyone else) |
-| GET    | `/groups/<group>/_assets/<file>` | A group's upload, for its members only (404 for anyone else; Group pages in `docs/spec/users.md`) |
+| GET    | `/spaces/<space>/_assets/<file>` | An upload kept in a user's folder (`<space>` is `~<user>`, the `~` as written or `%7E`), for that user only, or in a group's (`<space>` is the group's name), for its members only (404 for anyone else, and for a folder that is no one's; Group pages in `docs/spec/users.md`) |
 | GET    | `/_tasks/files/<id>/_assets/<file>` | A task's file, for who sees the task only (404 for anyone else; A task's files in `docs/spec/tasks.md`) |
 
 `POST /api/upload` takes:
-- `page`: the page it is for (a private page's are kept in `private/<user>/_assets/`, a group's in its folder's);
+- `page`: the page it is for (a private page's are kept in `spaces/~<user>/_assets/`, a group's in its folder's);
 - `task`: the task it is for, by its id (kept in `_tasks/files/<id>/_assets/`; 404 for a task the user doesn't see);
 - `unique=1`: a random name (a pasted screenshot);
 - `filename`: the name to keep it under; a name already taken answers 409 `{ conflict: true, filename }` unless `overwrite=1` (an MCP token's upload gets a free name instead); a name starting with `.` or holding a control character or a backslash is refused (400).
@@ -145,7 +144,7 @@ What a user sees, the report and the waiting folder are in Importing pages in `d
 
 | Method | Path                  | Description                                     |
 |--------|-----------------------|-------------------------------------------------|
-| GET    | `/private`            | With users: your private home `private/<you>/index` (made on the first visit); 404 without users |
+| GET    | `/private`            | With users: your private home `spaces/~<you>/index` (made on the first visit); 404 without users |
 | GET    | `/groups`             | Your groups: those you are in and those you own, with who is in each; the form that makes one, and Manage… for those you own; more for an admin (below); 404 without users |
 | POST   | `/groups`             | Makes a group (`name`, `people`): you are in it and own it; refused for a name that is taken, 403 for a viewer |
 | POST   | `/groups/includes`    | What a group includes (`group`, `includes`: groups there are; a new `group` makes a group of groups); admins only, 404 for anyone else |
@@ -153,7 +152,7 @@ What a user sees, the report and the waiting folder are in Importing pages in `d
 | POST   | `/groups/<group>/rename` | The group's new name (`name`): its folder (its pages and task lists), the links to its pages and the settings follow; for its owners and admins, 404 for anyone else |
 | POST   | `/groups/<group>/remove` | Ends the group, for its owners and an admin, its pages moved or deleted (below); refused while a task list is for it (A group ended in `docs/spec/users.md`) |
 | POST   | `/groups/<group>/leave` | Whoever asks is no longer in the group: its name goes from their groups (a group named on them that has owners and that they don't manage; 404 otherwise) |
-| GET    | `/groups/<group>`     | A group's home `groups/<group>/index` (made on the first visit of someone in the group who may write); 404 for anyone not in it |
+| GET    | `/groups/<group>`     | A group's home `spaces/<group>/index` (made on the first visit of someone in the group who may write); 404 for anyone not in it |
 
 For an admin `/groups` also lists every other group, what each includes, the form for a group of groups and the folders no one sees (Groups in `docs/spec/users.md`).
 After a change the page says what was done (`?done=…&group=…`: the group's people, who is no longer in it), to who sees that group's people on the page anyway: who is in it, its owners and an admin.

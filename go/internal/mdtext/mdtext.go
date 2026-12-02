@@ -77,13 +77,20 @@ var toSlugRE = regexp.MustCompile(`[^a-z0-9_]+`)
 func BadNameRune(r rune) bool { return unicode.IsControl(r) || r == '\\' }
 
 // ToSlug slugifies a name, keeping "/" between folders: each part
-// lowercased, runs of other characters a hyphen.
+// lowercased, runs of other characters a hyphen. A "~" stays only where a
+// user's folder has it, first in the part after spaces at the top
+// ("Spaces/~Alice/Notes" is spaces/~alice/notes, as the wiki's
+// UserFolder spells it: place.go); anywhere else it is a character like
+// the others.
 func ToSlug(name string) string {
 	var parts []string
 	for _, part := range strings.Split(strings.TrimSpace(name), "/") {
-		s := strings.Trim(toSlugRE.ReplaceAllString(strings.ToLower(strings.TrimSpace(part)), "-"), "-")
-		if s != "" {
-			parts = append(parts, s)
+		p, mark := strings.ToLower(strings.TrimSpace(part)), ""
+		if len(parts) == 1 && parts[0] == "spaces" && strings.HasPrefix(p, "~") {
+			p, mark = p[1:], "~"
+		}
+		if s := strings.Trim(toSlugRE.ReplaceAllString(p, "-"), "-"); s != "" {
+			parts = append(parts, mark+s)
 		}
 	}
 	return strings.Join(parts, "/")

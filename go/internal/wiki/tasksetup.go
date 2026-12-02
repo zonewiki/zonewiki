@@ -174,7 +174,7 @@ func (wk *Wiki) noteTaskCommit(changed []string, sha string) {
 	touches := false
 	for _, f := range changed {
 		touches = touches || f == taskfiles.DirName || strings.HasPrefix(f, taskfiles.DirName+"/") ||
-			InUsersFolder(f) && strings.Contains(f, "/"+taskfiles.DirName+"/")
+			InUserFolder(f) && strings.Contains(f, "/"+taskfiles.DirName+"/")
 	}
 	if !touches {
 		return

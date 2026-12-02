@@ -450,8 +450,9 @@ func (c *IndexCache) elsewhere(wk *Wiki, p DocPlace, keys map[textsearch.DocKey]
 // index without a name).
 func (c *IndexCache) hasFiles(wk *Wiki) bool { return wk.Cfg.Data != "" && c.File != "" }
 
-// groupIndexes: the folder of the groups' index files, a folder a group.
-const groupIndexes = "groups"
+// groupIndexes: the folder of the groups' index files, a folder a group
+// (.zone/index/spaces/<group>/, as its pages are in spaces/<group>/).
+const groupIndexes = "spaces"
 
 // groupIndexDirs: the names of the folders among the groups' index files.
 // Only a folder is one: a link there (which Zonewiki never makes) would
@@ -501,7 +502,7 @@ func (wk *Wiki) throughLink(path string) bool {
 // PlacePath: where the index of a place's docs is kept: the shared
 // place's in .zone/index/ itself (its pages', and its tasks' beside it,
 // which no visitor's search opens), a group's pages' and its lists' tasks' in
-// the group's folder in .zone/index/groups/, read by its members' searches
+// the group's folder in .zone/index/spaces/, read by its members' searches
 // alone. "": in memory, as what is one user's own always is.
 func (c *IndexCache) PlacePath(wk *Wiki, p DocPlace) string {
 	if !c.hasFiles(wk) {

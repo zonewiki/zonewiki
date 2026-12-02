@@ -82,13 +82,17 @@ func (sv *Server) LogStartWarnings(s *wiki.Settings) {
 		wiki.Logf("this wiki is public: anyone reads and edits its shared pages without signing in (ZONE_PUBLIC=edit)")
 	}
 	for _, p := range sv.wk.StrayGroups() {
-		wiki.Logf("%s is in %s/ but the folder of no group anyone is in: no one sees it. %s/<group>/ holds the pages of a "+
+		wiki.Logf("%s is in %s/ but the folder of no group anyone is in: no one sees it. %s/ holds the pages of a "+
 			"group's members: put someone in the group (zonewiki user group NAME +GROUP), or move it out of %s/.",
-			p, wiki.GroupsFolder(), wiki.GroupsFolder(), wiki.GroupsFolder())
+			p, wiki.SpacesFolder(), wiki.GroupFolder("<group>"), wiki.SpacesFolder())
 	}
 	for _, p := range sv.wk.StrayPrivate() {
 		wiki.Logf("%s is in %s/ but no user's folder there: no one sees it (a removed user's?). "+
-			"Move it to a user's folder (%s/<name>/) or out of %s/.", p, wiki.UsersFolder(), wiki.UsersFolder(), wiki.UsersFolder())
+			"Move it to a user's folder (%s/) or out of %s/.", p, wiki.SpacesFolder(), wiki.UserFolder("<name>"), wiki.SpacesFolder())
+	}
+	for _, f := range sv.wk.ClosedFolders() {
+		wiki.Logf("%s/ is no one's in a wiki with users: no one sees what lies there. A user's pages are kept in %s/, "+
+			"a group's in %s/.", f, wiki.UserFolder("<name>"), wiki.GroupFolder("<group>"))
 	}
 }
 
@@ -441,8 +445,7 @@ func (sv *Server) NewHandler() http.Handler {
 	mux.HandleFunc("POST /api/upload", sv.apiUpload)
 	mux.HandleFunc("GET /public/{path...}", servePublic)
 	mux.HandleFunc("GET /_assets/{path...}", sv.serveUpload)
-	mux.HandleFunc("GET /private/{user}/_assets/{file}", sv.servePrivateUpload)
-	mux.HandleFunc("GET /groups/{group}/_assets/{file}", sv.serveGroupUpload)
+	mux.HandleFunc("GET /spaces/{space}/_assets/{file}", sv.serveSpaceUpload)
 	mux.HandleFunc("GET /_tasks/files/{task}/_assets/{file}", sv.serveTaskUpload)
 	mux.HandleFunc("/mcp", sv.mcpEndpoint)
 	sv.pageRoutes(mux)

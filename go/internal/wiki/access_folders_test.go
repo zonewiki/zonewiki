@@ -20,16 +20,16 @@ func TestTheKeptFoldersPatterns(t *testing.T) {
 		re   *regexp.Regexp
 		want string
 	}{
-		{"PrivateUploadRE", wiki.PrivateUploadRE, `^/(private|groups)/([^/\\]+)/_assets/([^/\\]+)$`},
-		{"OwnUploadRE", wiki.OwnUploadRE, `/(private|groups)/([a-z0-9-]+)/_assets/([^\s)"'<>/]+)`},
-		{"SpacedUploadRE", wiki.SpacedUploadRE, `(\]\()(/(?:(?:private|groups)/[a-z0-9-]+/)?_assets/[^\n<>"]*?\.[A-Za-z0-9]{1,8})(\))`},
-		{"QuicknoteRE", wiki.QuicknoteRE, `^(?:private/[a-z0-9-]+/)?(\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2})_(.+)$`},
+		{"PrivateUploadRE", wiki.PrivateUploadRE, `^/(spaces)/([^/\\]+)/_assets/([^/\\]+)$`},
+		{"OwnUploadRE", wiki.OwnUploadRE, `/(spaces)/(~?[a-z0-9-]+)/_assets/([^\s)"'<>/]+)`},
+		{"SpacedUploadRE", wiki.SpacedUploadRE, `(\]\()(/(?:spaces/~?[a-z0-9-]+/)?_assets/[^\n<>"]*?\.[A-Za-z0-9]{1,8})(\))`},
+		{"QuicknoteRE", wiki.QuicknoteRE, `^(?:spaces/~[a-z0-9-]+/)?(\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2})_(.+)$`},
 	} {
 		if got := c.re.String(); got != c.want {
 			t.Errorf("%s: %s, want %s", c.name, got, c.want)
 		}
 	}
-	if got := wiki.UploadFolderGlobs(); !slices.Equal(got, []string{"_assets", "private/*/_assets", "groups/*/_assets", "_tasks/files/*/_assets"}) {
+	if got := wiki.UploadFolderGlobs(); !slices.Equal(got, []string{"_assets", "spaces/*/_assets", "_tasks/files/*/_assets"}) {
 		t.Errorf("the uploads' folders: %q", got)
 	}
 }
@@ -42,10 +42,10 @@ func TestANoteIsInTheUsersFolderAsSpelled(t *testing.T) {
 	for slug, want := range map[string]bool{
 		"2026-03-01_10-00-00_idea":                 true,
 		"2026-03-01_10-00-00_idea/x":               true,
-		"private/alice/2026-03-01_10-00-00_idea":   true,
-		"private/carol/2026-03-01_10-00-00_idea":   false, // no user's folder
-		"Private/alice/2026-03-01_10-00-00_idea":   false, // the pattern is in lower case
-		"private/alice/x/2026-03-01_10-00-00_idea": false,
+		"spaces/~alice/2026-03-01_10-00-00_idea":   true,
+		"spaces/~carol/2026-03-01_10-00-00_idea":   false, // no user's folder
+		"Spaces/~alice/2026-03-01_10-00-00_idea":   false, // the pattern is in lower case
+		"spaces/~alice/x/2026-03-01_10-00-00_idea": false,
 		"notes/2026-03-01_10-00-00_idea":           false,
 	} {
 		if got := wk.IsQuicknote(slug); got != want {
@@ -63,9 +63,9 @@ func TestTheTaskStoreKeepsEachOwnerWhereItDid(t *testing.T) {
 	wasDir := func(owner string) string {
 		base := wk.Cfg.Data
 		if g, ok := strings.CutPrefix(owner, "@"); ok && g != "" {
-			base = filepath.Join(base, "groups", g)
+			base = filepath.Join(base, "spaces", g)
 		} else if owner != "" {
-			base = filepath.Join(base, "private", owner)
+			base = filepath.Join(base, "spaces", "~"+owner)
 		}
 		return filepath.Join(base, "_tasks")
 	}
@@ -78,9 +78,9 @@ func TestTheTaskStoreKeepsEachOwnerWhereItDid(t *testing.T) {
 		switch {
 		case len(dir) == 1 && dir[0] == "_tasks":
 			return "", true
-		case len(dir) == 3 && dir[2] == "_tasks" && dir[0] == "private" && dir[1] != "" && !strings.HasPrefix(dir[1], "@"):
-			return dir[1], true
-		case len(dir) == 3 && dir[2] == "_tasks" && dir[0] == "groups" && dir[1] != "":
+		case len(dir) == 3 && dir[2] == "_tasks" && dir[0] == "spaces" && len(dir[1]) > 1 && dir[1][0] == '~' && dir[1][1] != '@':
+			return dir[1][1:], true
+		case len(dir) == 3 && dir[2] == "_tasks" && dir[0] == "spaces" && dir[1] != "" && dir[1][0] != '~':
 			return "@" + dir[1], true
 		}
 		return "", false
@@ -88,9 +88,9 @@ func TestTheTaskStoreKeepsEachOwnerWhereItDid(t *testing.T) {
 	owners := []string{"", "alice", "carol", "Alice", "@dev", "@ops", "@", "@@dev", "@Not_A_Group", "@dev/../alice",
 		"a/../../x", "../x", "x y", "@ſ", "private", "groups", "alice/", "@dev/"}
 	var rels []string
-	for _, folder := range []string{"", "private/alice", "private/carol", "private/@dev", "private/", "private", "groups/dev",
-		"groups/Not_A_Group", "groups/", "groups", "Private/alice", "GROUPS/dev", "groupſ/dev", "notes/x", "private/alice/sub",
-		"groups/dev/sub", "x/private/alice", "notes"} {
+	for _, folder := range []string{"", "spaces/~alice", "spaces/~carol", "spaces/~@dev", "spaces/~", "spaces/", "spaces", "spaces/dev",
+		"spaces/Not_A_Group", "spaces/alice", "Spaces/~alice", "SPACES/dev", "spaceſ/dev", "notes/x", "spaces/~alice/sub",
+		"spaces/dev/sub", "x/spaces/~alice", "notes", "private/alice", "groups/dev"} {
 		for _, file := range []string{"_tasks/tasks.json", "_tasks/closed.json", "_tasks/lists/l/tasks.json",
 			"_tasks/lists/diary/closed-2025-01.json"} {
 			rels = append(rels, strings.TrimPrefix(folder+"/"+file, "/"))
@@ -124,8 +124,8 @@ func TestOthersFilesInAGroupsFolderAreSavedUnderItsName(t *testing.T) {
 		t.Skip("no git")
 	}
 	for _, c := range []struct{ files, want string }{
-		{"groups/dev/a.md groups/dev/b.md", "Save 2 files in groups/dev"},
-		{"private/alice/a.md private/alice/notes/b.md", "Save 2 files in private/alice"},
+		{"spaces/dev/a.md spaces/dev/b.md", "Save 2 files in spaces/dev"},
+		{"spaces/~alice/a.md spaces/~alice/notes/b.md", "Save 2 files in spaces/~alice"},
 	} {
 		wk, _ := wikitest.ConfigWiki(t, "[user alice]\npassword = "+wiki.HashPassword("alice-pw")+"\ngroups = dev\n[user bob]\npassword = "+wiki.HashPassword("bob-pw")+"\n")
 		wk.Cfg.GitEnabled = true
@@ -142,59 +142,59 @@ func TestOthersFilesInAGroupsFolderAreSavedUnderItsName(t *testing.T) {
 	}
 }
 
-// Whether a path is in the users' or the groups' folder: its first name, as
-// spelled (who folds case or cleans the path does so first). Each caller
-// answers as it did when it spelled the folder itself: IsQuicknote and
-// noteTaskCommit asked for "private/" first, NotYours and NotYoursFolder
-// for the first name of the path in lower case.
+// Whether a path is in a user's or a group's folder: its first name spaces
+// and its second's first letter, as spelled (who folds case or cleans the
+// path does so first). IsQuicknote and noteTaskCommit ask for a user's
+// folder, NotYours and NotYoursFolder for a group's, of the path in lower
+// case.
 func TestAPathIsInTheUsersOrTheGroupsFolder(t *testing.T) {
 	for _, c := range []struct {
 		p             string
 		users, groups bool
 	}{
-		{"private", true, false},
-		{"private/", true, false},
-		{"private/alice/x", true, false},
-		{"privatex/alice", false, false},
-		{"Private/alice", false, false},
-		{"PRIVATE", false, false},
+		{"spaces/~alice/x", true, false},
+		{"spaces/~alice", true, false},
+		{"spaces/~", true, false},
+		{"spaces", false, false},
+		{"spaces/", false, false},
+		{"spaces/dev/x", false, true},
+		{"spaces/dev", false, true},
+		{"spaces/alice/x", false, true}, // a group's name, whatever user has it too
+		{"spacesx/~alice", false, false},
+		{"Spaces/~alice", false, false},
+		{"SPACES/x", false, false},
+		{"spaceſ/x", false, false},
 		{"", false, false},
-		{"/private/alice", false, false},
-		{"x/private/alice", false, false},
-		{"groups", false, true},
-		{"groups/", false, true},
-		{"groups/dev/x", false, true},
-		{"GROUPS/x", false, false},
-		{"groupſ/x", false, false},
-		{"groupsx/dev", false, false},
+		{"/spaces/~alice", false, false},
+		{"x/spaces/~alice", false, false},
+		{"notes/~alice", false, false},
+		{"private/alice/x", false, false},
+		{"groups/dev/x", false, false},
 		{"_tasks/tasks.json", false, false},
 	} {
-		if got := wiki.InUsersFolder(c.p); got != c.users {
-			t.Errorf("InUsersFolder(%q): %v", c.p, got)
+		if got := wiki.InUserFolder(c.p); got != c.users {
+			t.Errorf("InUserFolder(%q): %v", c.p, got)
 		}
-		if got := wiki.InGroupsFolder(c.p); got != c.groups {
-			t.Errorf("InGroupsFolder(%q): %v", c.p, got)
+		if got := wiki.InGroupFolder(c.p); got != c.groups {
+			t.Errorf("InGroupFolder(%q): %v", c.p, got)
 		}
-		// noteTaskCommit's test of a user's task file, as it was spelled.
-		if got, was := wiki.InUsersFolder(c.p) && strings.Contains(c.p, "/_tasks/"), strings.HasPrefix(c.p, "private/") && strings.Contains(c.p, "/_tasks/"); got != was {
-			t.Errorf("a user's task file %q: %v, was %v", c.p, got, was)
-		}
+		// noteTaskCommit's test of a user's task file.
 		for _, f := range []string{c.p, c.p + "/_tasks/tasks.json"} {
-			if got, was := wiki.InUsersFolder(f) && strings.Contains(f, "/_tasks/"), strings.HasPrefix(f, "private/") && strings.Contains(f, "/_tasks/"); got != was {
-				t.Errorf("a user's task file %q: %v, was %v", f, got, was)
+			if got, want := wiki.InUserFolder(f) && strings.Contains(f, "/_tasks/"), strings.HasPrefix(f, "spaces/~") && strings.Contains(f, "/_tasks/"); got != want {
+				t.Errorf("a user's task file %q: %v, want %v", f, got, want)
 			}
 		}
 	}
 }
 
-// A group's home is linked by its route, which for every name a group can
-// have is what the links spelled from the folder's name were.
+// A group's home is linked by its route, /groups/<group>, for every name a
+// group can have, whatever folder its pages are kept in.
 func TestAGroupsHomeIsLinkedByItsRoute(t *testing.T) {
 	for _, g := range []string{"dev", "a", "0", "a-b", "ops-2", strings.Repeat("z", 40), "abcdefghijklmnopqrstuvwxyz0123456789-"} {
 		if !wiki.GroupNameRE.MatchString(g) {
 			t.Fatalf("%s is no group's name", g)
 		}
-		if got, was := wiki.GroupHomeURL(g), "/"+wiki.GroupFolder(g); got != was {
+		if got, was := wiki.GroupHomeURL(g), "/groups/"+g; got != was {
 			t.Errorf("%s: %s, was %s", g, got, was)
 		}
 	}
@@ -208,7 +208,7 @@ func TestAGroupsHomeIsLinkedByItsRoute(t *testing.T) {
 // The task store's folders, as Zonewiki tells it (OwnerFolder, FolderOwner),
 // for each folder the store's own TestFileOwner asks about.
 func TestTheTaskStoresFolders(t *testing.T) {
-	for owner, want := range map[wiki.Owner]string{"": "", "alice": "private/alice", "@dev": "groups/dev", "@": "private/@", "@@dev": "groups/@dev"} {
+	for owner, want := range map[wiki.Owner]string{"": "", "alice": "spaces/~alice", "@dev": "spaces/dev", "@": "spaces/~@", "@@dev": "spaces/@dev"} {
 		if got := wiki.OwnerFolder(owner); got != want {
 			t.Errorf("OwnerFolder(%q): %q, want %q", owner, got, want)
 		}
@@ -218,14 +218,18 @@ func TestTheTaskStoresFolders(t *testing.T) {
 		owner  wiki.Owner
 		ok     bool
 	}{
-		{"private/alice", "alice", true},
-		{"groups/dev", "@dev", true},
-		{"private/@dev", "", false},
+		{"spaces/~alice", "alice", true},
+		{"spaces/dev", "@dev", true},
+		{"spaces/alice", "@alice", true},
+		{"spaces/~@dev", "", false},
+		{"spaces/~", "", false},
 		{"notes/x", "", false},
-		{"private/", "", false},
-		{"groups/", "", false},
-		{"Private/alice", "", false},
-		{"private/alice/sub", "", false},
+		{"spaces/", "", false},
+		{"spaces", "", false},
+		{"Spaces/~alice", "", false},
+		{"spaces/~alice/sub", "", false},
+		{"private/alice", "", false},
+		{"groups/dev", "", false},
 	} {
 		if owner, ok := wiki.FolderOwner(c.folder); owner != c.owner || ok != c.ok {
 			t.Errorf("FolderOwner(%q): %q %v, want %q %v", c.folder, owner, ok, c.owner, c.ok)

@@ -3,7 +3,7 @@
 Part of Zonewiki's spec (see `AGENTS.md` for the index).
 
 Several people on one wiki: each signs in with their own name and password, their changes are committed in their name, and an assistant connected with their MCP token acts as them.
-Everything in the wiki is shared and editable by every user, except each user's private folder, `private/<name>/`, and their private tasks, which only they see, and a group's folder, `groups/<group>/`, which only its members see.
+Everything in the wiki is shared and editable by every user, except each user's private folder, `spaces/~<name>/`, and their private tasks, which only they see, and a group's folder, `spaces/<group>/`, which only its members see.
 
 Users are `[user NAME]` sections of the wiki's settings file, `.zone/config` (below).
 Without them none of this applies: one password (or none) and one MCP token, and Zonewiki commits as itself.
@@ -15,13 +15,14 @@ This file says first how the settings file and its commands are used, then roles
 Three rules; the rest of this file is how they are kept.
 
 1. **A folder is yours, a group's, or everyone's.**
-   `private/<you>/` holds your private pages, your uploads (`_assets/`) and your private tasks (`_tasks/`): no one else sees it in Zonewiki, in search, in history, or through their assistant.
-   `groups/<group>/` holds a group's pages and their uploads: its members see and change them, and to anyone else they are not there (Group pages, below).
-   Everything outside the two is shared, and every user may change it, but a viewer, who changes nothing (Roles, below).
+   `spaces/~<you>/` holds your private pages, your uploads (`_assets/`) and your private tasks (`_tasks/`): no one else sees it in Zonewiki, in search, in history, or through their assistant.
+   `spaces/<group>/` holds a group's pages and their uploads: its members see and change them, and to anyone else they are not there (Group pages, below).
+   Everything outside `spaces/` is shared, and every user may change it, but a viewer, who changes nothing (Roles, below).
+   `private/` and `groups/` at the wiki's top are no one's: what lies there no one sees.
    (Hidden inside Zonewiki, not encrypted: whoever has the wiki's folder or git repository has it all.)
 2. **Where something is kept is who sees it.**
    Not its tags, not its links, not its name.
-   A new page starts where it is made: from a link to `private/<you>/…` or `groups/<group>/…`.
+   A new page starts where it is made: from a link to `spaces/~<you>/…` or `spaces/<group>/…`.
    A task is kept where its list is: one in a private list of yours in your folder, any other with the shared tasks.
 3. **To more people by whoever may write; to fewer by an admin.**
    A private page goes to a group you are in or to everyone, a group's page to a group that includes its own or to everyone, by a rename out of the folder (Share…);
@@ -217,7 +218,7 @@ A running Zonewiki keeps its settings when a changed file has an error (Reloadin
 A refusal (`CheckRoom`, `RefusedFull`) is 507 Insufficient Storage, "The wiki is full: 5.0 GB of 5 GB used. Delete pages or files to make room.", and an MCP tool's error.
 The browser shows the refusal of an upload or a new note (`alert`); the editor never opens on a new page, so nothing typed is refused.
 
-What counts is every file in the data directory but `.git/` and Zonewiki's own `.zone/` (the settings file, the session key, the search cache): the user's pages, uploads (`_assets/`, `private/<user>/_assets/`), tasks and any other files there.
+What counts is every file in the data directory but `.git/` and Zonewiki's own `.zone/` (the settings file, the session key, the search cache): the user's pages, uploads (`_assets/`, `spaces/~<user>/_assets/`), tasks and any other files there.
 Not the history: a deleted file still in git frees its space, and the history, mostly text, is the host's to plan for.
 
 #### How storage is counted
@@ -268,27 +269,8 @@ Zonewiki refuses to start,
 naming one of them,
 and says to restore the file from a backup,
 add the users again,
-or set `no-login = yes` (`zonewiki config set no-login yes`) to run without a login on purpose.
-It doesn't matter whether the file is missing (a clone of its git remote), empty (a failed write, a truncation, a bad restore), of comments only, or holds only other keys: only `no-login = yes` says no login on purpose.
-Settings with a login (users or a password) ask no git.
-A new wiki has no such commits and starts as before, with or without a settings file.
-A history git can't read (an object lost, a git that can't start) refuses the start too, with git's error: it can't say there were no users.
-So does a `.git` that can't be looked at, and a `.git` with no git on the PATH to read it, which says to install git, restore the file, or set `no-login = yes`.
-Only a data folder without `.git` has no history; a `.git` file pointing at the repository (a worktree, `git clone --separate-git-dir`) is read as git reads it.
-A `.git` symlink to nothing (its repository's volume unmounted) stops every start, with or without the settings file, and no new repository is made in its place.
-A `.git` git doesn't take for a repository (an empty folder: its volume unmounted; one with only `HEAD`, half written) stops every start too, with or without the settings file, before anything is written (`wikiFolderError`): else git's calls would find a repository above the data folder and write in it.
-Zonewiki says to restore the repository or remove the `.git` to start a new history.
-A bare repository as `.git` (`git clone --mirror` into it) stops the start there too: it has no working tree for the wiki's files, and Zonewiki says to clone it without `--mirror` or `--bare`.
-The history read is the `.git`'s own too, so such a `.git` isn't read as the history of a repository above.
-Every branch counts, not only the one checked out.
-What the repository's own files and config say doesn't hide a user's commit from these reads: no mailmap (a `.mailmap`, `mailmap.file`, `mailmap.blob`), no replace refs (`git replace`), and no conversion before the author is matched, whatever `i18n.logOutputEncoding` or `i18n.commitEncoding` says or a commit's own header names (`git commit` writes `i18n.commitEncoding` there without converting the bytes, so one made under UTF-16 is still a user's: the message then says "someone").
-Where the branches show no user, so do the commits no branch or other ref reaches, among all the repository's objects (`userInObjects`): a user's commit there refuses the start as above, so refs lost (a botched copy) or only partly (a tag or a stash left) can't open the wiki.
-A pack in the repository's own packs folder that lost its index (a `.pack` without its `.idx`), whose objects git passes over, refuses the start too, saying to restore the repository or the file from a backup, or set `no-login = yes`; what else lies in the packs' folder (an interrupted `gc`'s `tmp_pack_*`, a stray file) doesn't.
-A wiki without users and without a login in its settings is refused so too while a `.pack` stands without its `.idx` (a crash, or the moment of a repack), and starts with `no-login = yes`.
-So does anything git says on stderr as it lists the objects (an `.idx` empty or corrupt, a damaged object), which it passes over with success; only a partial clone's warning of its promisor remote doesn't.
-A repository without users whose commits no ref reaches (undo's leftovers, a detached `HEAD` whose branch was deleted) starts, and so does one with no commit yet, or only files added.
-This search runs at every start of a wiki whose settings set no login and no `no-login = yes`, and whose branches show no user; on a repository of 100,000 commits it takes about half a second.
-These reads name their repository (`--git-dir`), which git reads whoever owns it (`safe.directory` is passed too): a folder another user owns (root in a container on the host user's folder) starts as before, or is refused for its lost settings file.
+or create an empty `.zone/config` to run without a login on purpose.
+A new wiki has no such commits and starts as before.
 
 ### Commands
 
@@ -359,7 +341,7 @@ A start whose file still has both (written before this) logs the line to remove,
 
 The first `user add` replaces the wiki's `password`, `mcp-token` and `mcp-read-token` (with users each has their own) and says so.
 The last user goes only with `user remove NAME --password` (asks for the wiki's password, set in the same write) or `--open` (no login: it writes `no-login = yes`, so the wiki shows no first-run page), else it is refused:
-without users private/ is an ordinary folder everyone sees, and without a password the wiki has no login.
+without users spaces/ is an ordinary folder everyone sees, and without a password the wiki has no login.
 
 #### Never back to no admin
 
@@ -424,17 +406,15 @@ Changes go to the log, not the history: each reload that took a change logs what
 
 The request checks (`checks` in `go/internal/web/server.go`) call `ReloadSettings`, which looks at the file at most once a second (`ReloadEvery`: its time, size and whether it is still the same file, as an editor may replace it); a change reads it again.
 No file watcher.
-The work after a change (`applySettings`: the git remote, the `noshare` cache, the links of who is no admin, the connections of who is no user; `tookSettings`: the log line) runs outside the lock (`takeSettings`), so the other requests don't wait for it.
+The work after a change (`applySettings`: the git remote, the `noshare` cache; `tookSettings`: the log line) runs outside the lock (`takeSettings`), so the other requests don't wait for it.
 The settings are held behind an atomic pointer (`Settings()`, `Settings`); what is fixed for the process stays in `Cfg`.
 
 **A change takes effect between requests**: the checks count the requests running (`BeginRequest`, `EndRequest`),
 and a change takes effect only while none is running (`betweenRequests`): at once when none is,
 else when the last one ends (`EndRequest` takes it under the lock `BeginRequest` takes, so no request begins in between and holds it up again; a goroutine only sees to the time limit below);
 until then requests go on with the settings before, so nothing waits for the change, and a newer change replaces one still waiting.
-So a request sees one set of settings from its session check to its answer: else one whose session was checked against the users before the change could be judged by the ones after (a switch from users to a password makes `private/` an ordinary folder, for a user who no longer has a login).
+So a request sees one set of settings from its session check to its answer: else one whose session was checked against the users before the change could be judged by the ones after (a switch from users to a password makes `spaces/` an ordinary folder, for a user who no longer has a login).
 A request still running after 10 s (`DrainWait`: a slow download) doesn't hold the change up longer; the log says so.
-A request answers from the set it began with, but what a welcome link, a sign-up or an OAuth token call writes is judged again as it is written: a welcome link against the settings file and the links (still there, its maker still an admin: `linkOpens`), a sign-up besides that sign-up is still on and with the role and approval the file has now, and an OAuth connection against the newest settings under the connections' lock (`NewGrant`, `RefreshGrant`), so a removal that ends the user's connections after it ends this one too; a form held open as long as its sender likes changes nothing that was taken back meanwhile.
-A user who is no longer in the settings, however they went (the admin page, `zonewiki user remove`, the file edited by hand, a switch to a password), loses their connections as the change takes effect, and one taken out of the file while Zonewiki was down at the next start (`endGoneUsersGrants`), so none comes alive again for a user later made under that name (not at a start refused because the settings file of a wiki that had users is gone, `MissingUsers`: restored from a backup, it finds its users' connections, and its admins' links, as they were); a disabled user keeps theirs, refused while they are. A file saved for a moment with a user left out ends that user's connections too: they connect again.
 
 ## Roles
 
@@ -597,7 +577,7 @@ Tests: `TestGuidesAreAnAdmins` in `tests/test_roles.py`.
 #### Guides in private and group folders
 
 A guide in a user's private folder is theirs: only their own assistant reads it.
-A guide in a group's folder (`groups/dev/AGENTS.md`, and what it pulls in) steers the assistant of everyone in the group, so it is an admin's too, and of the admins only one who is in the group sees it:
+A guide in a group's folder (`spaces/dev/AGENTS.md`, and what it pulls in) steers the assistant of everyone in the group, so it is an admin's too, and of the admins only one who is in the group sees it:
 the others in the group read it and are told "Only an admin of this wiki who is in the group can change this page … Ask an admin to join the group." (`groupGuideMsg`).
 A group with no admin in it has guides nobody changes until one joins.
 Without users there are no admins: the wiki's one user writes its guides.
@@ -619,7 +599,7 @@ A name that is none is an error of the settings file, which then keeps the setti
 ### Who is in a group
 
 Set who is in a group with `zonewiki user group NAME +dev -hiring` (alone it says which groups the user is in; `user list` names them: `bob (in dev, hiring)`), in the Users tab's **Groups** field (Managing users, below), or by hand in the file.
-The field takes only groups there are (and the name of a folder in `groups/` no one sees, which gives it its people again); a new group is made on **Groups** (A group of your own, below).
+The field takes only groups there are (and the name of a folder in `spaces/` no one sees, which gives it its people again); a new group is made on **Groups** (A group of your own, below).
 Who may write makes one there too; on the host anyone with access makes a group of any name.
 
 A group is for what is for some and not for all.
@@ -662,7 +642,7 @@ A group without a section is its name on users, as above.
 
 A project is six names from three teams, and nobody should wait for an admin to have a place for it (`go/internal/wiki/groups.go`, `groups.html`).
 On **Groups** (`/groups`: a tab of the user menu's **Settings**, **All your groups** in the pill's menu, a link in the shortcuts dialog) whoever may write makes a group: a name, and who else is in it.
-They are in it and are its **owner**; from the next request `groups/<name>/` is its people's and a task list can be for `@<name>`, as with any group.
+They are in it and are its **owner**; from the next request `spaces/<name>/` is its people's and a task list can be for `@<name>`, as with any group.
 **Make the group** then goes to the group's home (`/groups/<name>?made`, which makes it: A group's home in Group pages, below), where they say what the group is for and start its first page.
 Should the settings not be in effect yet (they change between requests, and another request may still run), `?made` goes to `/groups` instead, saying "Made the group …" (`groupsDone`, of a group there is only), never to a 404.
 The page says what a group is for in the words people use: a team's or a project's own place, which only its people see;
@@ -719,8 +699,8 @@ and not for who manages it (Manage… is their way, where a group keeps an owner
 
 ### A name that is taken
 
-A new group's name is refused when it is taken (`GroupNameTaken`): a group there is, a name a group is said to include, or a folder in `groups/` (a group nobody is in keeps its folder, and a new group of that name would get its pages and its task lists).
-**And a name a group went by before**: the history of `groups/<name>/` (the versions and deleted pages and tasks of a group renamed since, which are read under that path by who is in a group of that name) stays its former group's, so a new group of the name would be shown it: the name stays taken.
+A new group's name is refused when it is taken (`GroupNameTaken`): a group there is, a name a group is said to include, or a folder in `spaces/` (a group nobody is in keeps its folder, and a new group of that name would get its pages and its task lists).
+**And a name a group went by before**: the history of `spaces/<name>/` (the versions and deleted pages and tasks of a group renamed since, which are read under that path by who is in a group of that name) stays its former group's, so a new group of the name would be shown it: the name stays taken.
 The group that went by it takes it back (`was = apollo` in its section, which a rename writes: the names it had), so a rename can be undone.
 **A name in a group's `was` is taken for every other group**, whether its folder has a history yet or not: a group renamed before it had a page would otherwise leave the name to the next group, and take it back, with that group's past, once that one moved on.
 Two groups that went by one name take it back neither, and nobody else gets it: the folder's history then holds both their pasts, and either would be shown the other's.
@@ -737,7 +717,7 @@ The groups' names are no secret among a wiki's users (the users' Groups field an
 | **Other groups** (`#others`) | under their own, every other group there is (`KnownGroups`: someone is in it, it has a section, or a group includes it), each with who is in it and by which way, "owned by anna" when it has owners, "has pages" when its folder is there, and **Manage…** |
 | **Everyone in** (under every group's Manage…) | beside People, Owners and Name: the groups it includes (pills of the groups there are, not itself; empty: none, and the key goes), and **Save** |
 | **A group of groups** | below: a new group's name and the groups it includes (**Make a group of groups**) |
-| **Seen by no one** | the folders in `groups/` of a group nobody is in (`StrayGroups`) |
+| **Seen by no one** | the folders in `spaces/` of a group nobody is in (`StrayGroups`) |
 
 The admin sees who is in the other groups, not their pages: there is no link to a group's home they aren't in.
 
@@ -756,7 +736,7 @@ The new name must be free, as a new group's, or one the group went by before (`w
 There is no command for it: a rename writes pages and task files, which only the running server does (One process, in `AGENTS.md`).
 
 What is the group's by its name goes along, so nobody loses anything:
-the folder `groups/old/` becomes `groups/new/`, every link to its pages re-pointed on pages and in tasks, the files its pages show and those no page shows along (its task lists and their tasks among them, in `_tasks/`, moved under the task store's lock), and a home that still says what Zonewiki wrote says the new name;
+the folder `spaces/old/` becomes `spaces/new/`, every link to its pages re-pointed on pages and in tasks, the files its pages show and those no page shows along (its task lists and their tasks among them, in `_tasks/`, moved under the task store's lock), and a home that still says what Zonewiki wrote says the new name;
 then the settings name it anew, on the users, in the groups that include it and its own section;
 then every assistant's connection given only some groups, this one among them, is given it by its new name (A group's limit follows the group, in `docs/spec/mcp.md`).
 It is up to two commits (the folder with its links, the files no page shows), by whoever renamed it; an admin who is not in the group moves its pages without seeing any.
@@ -786,11 +766,11 @@ There is no command for it, as for a rename.
 
 | Choice | What becomes of the pages |
 |--------|---------------------------|
-| **Move the pages to the wiki** (`pages=move`, `folder`) | `groups/dev/…` becomes `dev/…`, a folder of the shared wiki whose name can be typed (the group's by default; `groups/dev/roadmap` → `dev/roadmap`, the home → `dev/index`), every link re-pointed and the files they show copied along (`moveFolder`, `shareUploads`) |
+| **Move the pages to the wiki** (`pages=move`, `folder`) | `spaces/dev/…` becomes `dev/…`, a folder of the shared wiki whose name can be typed (the group's by default; `spaces/dev/roadmap` → `dev/roadmap`, the home → `dev/index`), every link re-pointed and the files they show copied along (`moveFolder`, `shareUploads`) |
 | **Delete the pages** (`pages=delete`) | the pages and their files are deleted, in one commit ("Remove the group dev: its pages") |
 
 A move to the wiki is a move to more people, asked as such: the form says how many pages everyone who uses the wiki will see.
-A folder of that name in the wiki already is refused ("give the pages' folder another name"), as is one in `private/` or `groups/`, or one Zonewiki skips.
+A folder of that name in the wiki already is refused ("give the pages' folder another name"), as is one in `spaces/`, `private/` or `groups/`, or one Zonewiki skips.
 Files in the folder that no page shows go with the folder; they stay in git.
 Deleted pages can't be brought back in the browser (Deleted Pages goes by the path, and nobody is in a group of that name), and stay in git on the host.
 Links to them are links to pages there aren't.
@@ -844,7 +824,7 @@ A Save takes no room until its field is edited.
 An open link is who it is for with **Revoke** beside it, then what it is and "Works until …" (`.users-list`, `.users-links` in `style.css`).
 
 Below the users a line says that groups are made and managed on **Groups** (`/groups`), where an admin manages every group (An admin on Groups, above).
-The "Seen by no one" note here names the folders in `private/` of a user who is gone (`StrayPrivate`), by their paths alone; those in `groups/` are on Groups.
+The "Seen by no one" note here names the users' folders in `spaces/` of a user who is gone (`StrayPrivate`), by their paths alone; the other folders there no one sees are on Groups.
 
 ### What an admin changes on a user
 
@@ -866,12 +846,12 @@ The address as it is changes nothing, and what is no address is refused (400).
 Without mail in the deployment the Users tab shows a confirmed address as text, and has no field.
 
 The Groups field posts to `POST /admin/users/{name}/groups` (`userGroupsRoute`), the field `groups` as the file writes them, `dev, hiring`;
-it takes the groups there are and the folders in `groups/` no one sees, which gives such a folder its people again (`groupChoices`);
+it takes the groups there are and the folders in `spaces/` no one sees, which gives such a folder its people again (`groupChoices`);
 any other name is refused and nothing changes: a new group is made on Groups.
 
 Remove…'s dialog is opened by `js/admin.js` with what the row's `<details>` holds, and without JavaScript the `<details>` unfolds instead:
-their private pages, notes and tasks stay in `private/NAME/`, seen by no one, and someone added again under that name gets them back;
-an open link of theirs goes too, and their assistants' connections end (`RevokeGrantsOf`), as with `zonewiki user remove` and with a hand edit of the file that leaves them out (`endGoneUsersGrants`).
+their private pages, notes and tasks stay in `spaces/~NAME/`, seen by no one, and someone added again under that name gets them back;
+an open link of theirs goes too, and their assistants' connections end (`RevokeGrantsOf`), as with `zonewiki user remove`.
 
 ### Not yourself
 
@@ -1017,7 +997,7 @@ While an invite is open its name is taken: `user add` of it is refused.
 A link is valid 7 days (an invite) or 24 hours (a reset), **once**.
 A new link for the same name replaces the old one; **Revoke** on the Users tab (open links: for whom, what, by whom, until when) deletes it.
 Expired links go at the next change.
-**A link is as good as its maker**: one an admin made on the Users tab ends when they are an admin no longer (demoted, disabled or removed, on the Users tab, by a command or in the settings file by hand), for good, so making them admin again doesn't bring it back (`MadeByAdmin`, `endFormerAdminsLinks`, at start and with every change of the settings); otherwise an invite as an admin outlived the admin who made it. A link whose maker is demoted while they make it isn't made (asked again of the newest settings as it is written).
+**A link is as good as its maker**: one an admin made on the Users tab ends when they are an admin no longer (demoted, disabled or removed, on the Users tab, by a command or in the settings file by hand), for good, so making them admin again doesn't bring it back (`MadeByAdmin`, `endFormerAdminsLinks`, at start and with every change of the settings); otherwise an invite as an admin outlived the admin who made it.
 A link made on the host (`zonewiki user invite`, `reset`) has no maker and stays.
 The Users tab makes 10 links per admin in an hour at most (`LinksPerHour`, in memory; 429 "You made 10 links in the last hour: try again later."), so a stolen session can't fill the list; the commands aren't capped.
 
@@ -1269,10 +1249,10 @@ An assistant sees and changes what its user does in the browser, no more (`docs/
 ### Another user's private page is no page
 
 `read_page`, `edit_page`, `append_to_page`, `rename_page`, `delete_page`, `file_note` answer "No page …" for it, as for a page that doesn't exist (`mcpPageSlug(raw, user)`, `existingPage`).
-A new slug in `private/` outside your own folder (`write_page`, a rename's or a restore's target, `history` or `read_guides` of a page there) is refused with "of private/,
-only your own folder private/<you>/ is yours to read or write",
+A new slug in `spaces/` outside your own folder (`write_page`, a rename's or a restore's target, `history` or `read_guides` of a page there) is refused with "of spaces/,
+only your own folder spaces/~<you>/ is yours to read or write",
 whether or not anything is there (`newSlug(raw, user)`, `NotYours`).
-`rename_page` of a folder holding pages you may not move (`private/` itself) moves nothing.
+`rename_page` of a folder holding pages you may not move (`spaces/` itself) moves nothing.
 
 ### What an assistant's lists leave out
 
@@ -1293,12 +1273,12 @@ create_task's tag hints.
 `history` of a page lists it as `PageLog` gives it (versions from before a page was yours are left out);
 recent changes (`history` without a slug) show of each commit only the files you may see and leave out a commit with none of them, asking git for more until `limit` are found (`GitLogAll(…, see)`);
 the uncommitted files likewise.
-A commit message naming another user's private page (`Promote private/alice/…_idea to idea`) names it "a private page" (`HideNames`), here and in the browser's history, whole whatever its name holds (Git's lists of files are read as they are in `docs/spec/security.md`); one naming a list for some its user isn't one of is "A list for some changed".
+A commit message naming another user's private page (`Promote spaces/~alice/…_idea to idea`) names it "a private page" (`HideNames`), here and in the browser's history, whole whatever its name holds (Git's lists of files are read as they are in `docs/spec/security.md`); one naming a list for some its user isn't one of is "A list for some changed".
 `restore_page` takes only versions `PageLog` lists.
 
 ### An assistant's notes and guides
 
-Notes from `write_page` with `note` go to your folder (its guides apply: `checkGuides` with `private/<you>/note`).
+Notes from `write_page` with `note` go to your folder (its guides apply: `checkGuides` with `spaces/~<you>/note`).
 A `CLAUDE.md`/`AGENTS.md` in another user's folder isn't a guide for you (`folderGuides(slug, user)`, `CanSeePath`), not listed in read_guides' description (`toolList(user)`), and a guide's `@import` of a page you can't see stays as written (`guideText`).
 
 ### An assistant's tasks
@@ -1317,11 +1297,11 @@ The task text says "private" among its facts.
 
 ## Private pages
 
-Pages in `private/<name>/` (and its subfolders) are that user's: only they see and change them.
+Pages in `spaces/~<name>/` (and its subfolders) are that user's: only they see and change them.
 
 ### Making a private page
 
-Make one from a link to it (`[[private/alice/diary]]` on one of your pages: the missing link opens its editor), by moving a note there (Move to wiki, folder `private/alice`), or by linking to it from a private page (A new shared page from a private page, below);
+Make one from a link to it (`[[spaces/~alice/diary]]` on one of your pages: the missing link opens its editor), by moving a note there (Move to wiki, folder `spaces/~alice`), or by linking to it from a private page (A new shared page from a private page, below);
 on a private page `[[` completion offers a new private page (Wikilink autocomplete in `docs/spec/editor.md`);
 `/new` (the form without JavaScript) has a **Private** box too (`private=1` puts the slug in your folder; the box shows only with users).
 Rename it out of the folder, or use **Make shared…** in its ⋯ menu, to share it.
@@ -1332,12 +1312,12 @@ A new page is made private from the start.
 
 ### Private home
 
-`/private` opens `private/<you>/index` (`go/internal/web/privateweb.go`),
+`/private` opens `spaces/~<you>/index` (`go/internal/web/privateweb.go`),
 the hub of your own sub-wiki,
-and makes it on the first visit from a small template (`# Private`, a line that the pages in your private folder are hidden from the other users of this wiki, a `## Links` heading; committed in your name, `Create private/<you>/index`).
+and makes it on the first visit from a small template (`# Private`, a line that the pages in your private folder are hidden from the other users of this wiki, a `## Links` heading; committed in your name, `Create spaces/~<you>/index`).
 It is an ordinary page: edit it, link your private pages from it (a missing `[[link]]` on it opens the editor), put what you like on it.
 Like the wiki's own `index`, it can't be renamed or deleted (`IsProtected`: 400 in the routes, "can't be …" from `rename_page` and `delete_page`); should it vanish anyway, `/private` makes it again.
-Signed out it goes to the login; a viewer has no private home (404); without users there is none either (404, and `private/<x>/index` is an ordinary page).
+Signed out it goes to the login; a viewer has no private home (404); without users there is none either (404, and `spaces/~<x>/index` is an ordinary page).
 
 ### The Private module and the user menu
 
@@ -1355,7 +1335,7 @@ A private page shows 🔒 (`.lock`) beside its title, in the search modal's page
 
 ### Make shared
 
-**Make shared…** (the ⋯ menu of your own private page, `ShareTargets` in `go/internal/wiki/private.go`, `#page-privacy-dialog`) moves it out of your folder (`private/alice/notes/x` → `notes/x`).
+**Make shared…** (the ⋯ menu of your own private page, `ShareTargets` in `go/internal/wiki/private.go`, `#page-privacy-dialog`) moves it out of your folder (`spaces/~alice/notes/x` → `notes/x`).
 In a group, the entry is **Share…** and offers your groups' folders too (Share… under Group pages, below).
 The dialog says where it goes and that everyone who uses the wiki then sees and changes it,
 and submits the ordinary rename (`POST /rename/<slug>` with `from=page`: links re-point on pages and in tasks, the uploads it shows are copied to `_assets/` (Private uploads, below), one commit `Rename <old> to <new>`; a refusal comes back in the Rename dialog; a place whose name is taken isn't offered).
@@ -1372,15 +1352,15 @@ Links never have to be unlinked: a move *out* of a private folder re-points the 
 On a page in your private folder a link to a page that doesn't exist and isn't private is marked (`wikilinker`'s `from` in `go/internal/web/render.go`, `SharedNewOffer` in `go/internal/wiki/private.go`; `.wikilink-shared-new`: a 🌐 after it, tooltip "Creates a shared page";
 the live preview marks them too, the editor sending `?page=` to `/api/preview`) and carries `?from=private` (`/page/<slug>?from=private`, kept by the redirect to `/edit/<slug>?from=private`).
 The link also says which page it is on (`&on=<slug>`), so that editor (a new page only) shows a note above the text, **🌐 This new page is shared: everyone who uses the wiki will see it.**, with **Make it private** and **Keep shared** (just dismisses it, not remembered).
-**Make it private** (`POST /link-new` with `slug` and `on`; `LinkNewOp` in `go/internal/wiki/pageops.go`) points the link you clicked at the page in your folder (`[[Garden]]` becomes `[[private/<you>/garden|Garden]]`, every link to it on that page, one commit "Link to private/<you>/garden on <page>") and opens the editor for that page, which is made when it is first saved.
+**Make it private** (`POST /link-new` with `slug` and `on`; `LinkNewOp` in `go/internal/wiki/pageops.go`) points the link you clicked at the page in your folder (`[[Garden]]` becomes `[[spaces/~<you>/garden|Garden]]`, every link to it on that page, one commit "Link to spaces/~<you>/garden on <page>") and opens the editor for that page, which is made when it is first saved.
 Nothing of the shared name was written, so nothing moves.
-Without a page it can point (the link carries none, or one that isn't yours to change) the note says how instead: "For a private page, link to `private/<you>/<name>` instead."
+Without a page it can point (the link carries none, or one that isn't yours to change) the note says how instead: "For a private page, link to `spaces/~<you>/<name>` instead."
 No note when the page is private already, a private page of that name exists, there are no users, or the link was on a shared page.
 
 ### Notes are private
 
 With users the New note dialog says "New private note" and "Only you see it, until you move it to the wiki";
-a new note goes to the top of your folder, `private/<you>/<timestamp>_<name>` (`CreateQuicknote`, `PrivateFolder`);
+a new note goes to the top of your folder, `spaces/~<you>/<timestamp>_<name>` (`CreateQuicknote`, `PrivateFolder`);
 Notes lists only yours, under a 🔒 like a private page (an empty Notes says "Notes are private: only you see them, until you move one to the wiki"; `ListQuicknote`, `InQuicknote`; so do Notes filter and `list_pages`/`search_wiki` with `notes`).
 A top-level note from before users stays a shared page: it opens by its link and shows in search and the page list, but is not in anyone's Notes (move it into your folder, or use Move to wiki).
 Move to wiki and Append to page take a note out of your folder (to the folder you name, the top level by default; to the page); an old shared note (from before users) goes into your private folder by Move to wiki as by a rename (Who may move a page to other readers, below).
@@ -1388,12 +1368,12 @@ Move to wiki and Append to page take a note out of your folder (to the folder yo
 
 ### Private uploads
 
-Uploads for a private page are private: the editor sends the page's slug with an upload (`page`, `markdownEditor`'s `page` option), and a file for a page in your own folder is kept in `private/<you>/_assets/` (`uploadDir`; URL `/private/<you>/_assets/<file>`, the folder's own path);
+Uploads for a private page are private: the editor sends the page's slug with an upload (`page`, `markdownEditor`'s `page` option), and a file for a page in your own folder is kept in `spaces/~<you>/_assets/` (`uploadDir`; URL `/spaces/~<you>/_assets/<file>`, the folder's own path);
 a shared page's uploads go to `_assets/` as before.
 A file sent for a page in a place that isn't yours (another user's private folder, a group's you aren't in, one your assistant's connection wasn't given) is refused, 404 with which folders are yours (`UploadPlace`), whether or not the page is there: kept with the shared ones it would be everyone's, which whoever sent it for that page didn't mean.
-`GET /_assets/<file>` serves `_assets/<file>` (a file straight in it, no subfolder), and `GET /private/<user>/_assets/<file>` only to that user (404 for anyone else, and for any other subfolder).
+`GET /_assets/<file>` serves `_assets/<file>` (a file straight in it, no subfolder), and `GET /spaces/~<user>/_assets/<file>` only to that user (404 for anyone else, and for any other subfolder; `serveSpaceUpload`, the one route of a user's and a group's uploads, takes the `~` as written or as `%7E`).
 
-**A page taken out of your folder takes the uploads it shows with it** (`shareUploads`, in the rename's commit): each `/private/<you>/_assets/<file>` it links,
+**A page taken out of your folder takes the uploads it shows with it** (`shareUploads`, in the rename's commit): each `/spaces/~<you>/_assets/<file>` it links,
 outside code,
 is copied to `_assets/` (your other pages keep their own; a name taken by a different file there gets `-2`, `-3` …) and the page points at the copy.
 A file goes only where the page goes: a page moved into a group's folder takes its files to the group's `_assets/`, and one taken into a private folder (by an admin, or back by whoever shared it) to that folder's, never to the shared `_assets/`.
@@ -1404,19 +1384,23 @@ Hidden inside Zonewiki, from other users and their assistants.
 Not encrypted, and not hidden from whoever has the wiki's folder or its git repository: the files, their history and a git remote hold everything.
 Search finds your private pages for you alone, and another user's words take no part in your ranking, nor in what a typo matches (Who searches what in `docs/spec/search.md`).
 The query log (`query-log`) is the wiki owner's file in `.zone/`, never shown in Zonewiki: with users it holds every user's queries and the private pages they found.
-Without users nothing is private, and `private/` is an ordinary folder.
+Without users nothing is private, and `spaces/` is an ordinary folder.
 
 ### How private pages are kept
 
 **The rule lives in one place** (the access code: `go/internal/wiki/place.go`, `go/internal/wiki/membership.go`, `go/internal/wiki/access.go`): `PlaceOf(slug)` (the page's place: everyone's, one user's, a group's or no one's; `Place.Sees`, `Place.Own`, and `Place.Within`: whoever sees this place sees that one, which a link's mark and a move ask),
 `CanSee(user, slug)`,
 `CanWrite(user, slug)` (the same pages: everything shared is editable),
-`CanSeePath(user, rel)` for files as git names them (pages, a user's uploads and tasks in `private/<user>/_assets/` and `_tasks/`, which the private folder covers, and a group's pages and uploads in `groups/<group>/`: Group pages, below).
-Names compare in lower case (`private/` and `groups/` in any case, as a case-insensitive volume folds them), and a path is judged as it is opened, cleaned (`private/bob/../alice/x` is alice's):
+`CanSeePath(user, rel)` for files as git names them (pages, a user's uploads and tasks in `spaces/~<user>/_assets/` and `_tasks/`, which the private folder covers, and a group's pages and uploads in `spaces/<group>/`: Group pages, below).
+Names compare in lower case (`spaces/`, `private/` and `groups/` in any case, as a case-insensitive volume folds them), and a path is judged as it is opened, cleaned (`spaces/~bob/../~alice/x` is alice's):
 a page is opened only by the path it was judged by, never through a symlink nor by a name the file system reads as another (A page is the file its name says in `docs/spec/security.md`).
 
-**No one's pages**: anything under `private/` outside a user's folder (a page in `private/` itself, `private/alice.md` beside the folder, the folder of a user no longer there) is seen by no one;
-Zonewiki logs each such entry when it starts (`StrayPrivate`), and the admin page's Users tab names them (Managing users, above), so the admin can move them.
+**A user's folder starts with `~`**: `spaces/~alice/` is the user alice's, and `spaces/alice/` is the folder of a group alice (Group pages, below), never the user's: no group's name starts with `~`, so the two are never taken for each other.
+A page's name holds `~` nowhere else: `mdtext.ToSlug` keeps it only as the first letter of the folder after `spaces/` (and `public/js/mdtext.js` the same), and `SafePath` opens no other such name, nor does `IterPages` list one (`UserMarkPlaced` in `go/internal/wiki/place.go`), with users or without.
+
+**No one's pages**: anything under `spaces/` outside a user's or a group's folder (a page in `spaces/` itself, `spaces/~alice.md` beside the folder, the folder of a user no longer there, `spaces/~` of no name) is seen by no one;
+Zonewiki logs each such entry of a user's folder when it starts (`StrayPrivate`), and the admin page's Users tab names them (Managing users, above), so the admin can move them.
+So is everything under `private/` and `groups/` at the wiki's top, the folders a user's and a group's pages were kept in before `spaces/`, and a page of the name `spaces`, `private` or `groups` at the top: Zonewiki names those folders in a line of its log when it starts (`ClosedFolders`).
 
 **Opening another user's page** (view, editor, history, a version, a diff, the search preview) is a plain 404, the same as for a page that doesn't exist, for every slug in their folder (`refusePage`), so it doesn't tell what exists there.
 Sharing mode's "Hidden page" stays for pages `noshare` hides.
@@ -1456,13 +1440,13 @@ Further tests in `tests/test_privacy.py` cover what alice does with her own (not
 
 ## Group pages
 
-Pages in `groups/<group>/` (and its subfolders) are that group's: whoever is in the group sees and changes them, and to anyone else there is no such page, as with another user's private page.
+Pages in `spaces/<group>/` (and its subfolders) are that group's: whoever is in the group sees and changes them, and to anyone else there is no such page, as with another user's private page.
 A team inside a larger wiki keeps there what only the team should read.
 
 ### Using a group's folder
 
-Make a group on **Groups** (`/groups`, a tab of the user menu's **Settings**: a name and who is in it; you own it and say who else joins), or have an admin put the people in one (`zonewiki user group anna +dev`, or the Users tab; a group can be made of other groups, so `groups/product/` is for whoever is in dev or in design: Groups, above).
-From then on `groups/dev/` is theirs: make a page there from a link on one of its pages (`[[` offers "New page for @dev"; a link to a page there isn't asks, Make it a page of @dev),
+Make a group on **Groups** (`/groups`, a tab of the user menu's **Settings**: a name and who is in it; you own it and say who else joins), or have an admin put the people in one (`zonewiki user group anna +dev`, or the Users tab; a group can be made of other groups, so `spaces/product/` is for whoever is in dev or in design: Groups, above).
+From then on `spaces/dev/` is theirs: make a page there from a link on one of its pages (`[[` offers "New page for @dev"; a link to a page there isn't asks, Make it a page of @dev),
 by sharing one of your private pages with it (Share…),
 or through an assistant (`write_page` with that slug).
 **New list** beside the group on Groups opens New list… with For at the group (`/tasks?newlist_for=@dev`).
@@ -1471,14 +1455,14 @@ There is nothing to set up for the folder itself: it is the folder of the group 
 ### A group's home
 
 The way in (`go/internal/web/privateweb.go`) is a pill in the switcher, for whoever is in a group (Modules in `docs/spec/navigation.md`; **g g**): called by the group for who is in one, **Groups** with a menu of them for who is in several.
-`/groups/<group>` opens the group's home, `groups/<group>/index`, and makes it on the first visit of someone in the group who may write, from a small template (`# dev`, a line in italics that asks what the group is for, a team or a project, a line that the pages in this folder are seen and changed by whoever is in the group, a `## Links` heading; committed in their name, `Create groups/dev/index`; `GroupHomeText`).
+`/groups/<group>` opens the group's home, `spaces/<group>/index`, and makes it on the first visit of someone in the group who may write, from a small template (`# dev`, a line in italics that asks what the group is for, a team or a project, a line that the pages in this folder are seen and changed by whoever is in the group, a `## Links` heading; committed in their name, `Create spaces/dev/index`; `GroupHomeText`).
 A rename rewrites a home that is still the template, as Zonewiki writes it now or wrote it before it asked (`isGroupHomeText`), and leaves one its people changed.
 It is an ordinary page of the group; like the wiki's home and a private one it can't be renamed or deleted (`isGroupHome`, `IsProtected`).
 To anyone not in the group the address is a 404 that makes nothing, and so it is to a member who may not write (a viewer) while the home isn't made yet.
 
 `/groups` lists your groups, those you are in and those you own: who is in each and by which way (the people it is named on, then each group it includes with that group's people: "anna, and everyone in dev (alice, carol)"; by name up to eight, a larger one by its number, "23 people (everyone in dev and design, and 2 named on it)"), its owners, how many pages its folder holds;
 and it is where a group is made, managed and renamed (A group of your own, above).
-It says of each group whether it has pages (its folder is there), and for an admin names the folders in `groups/` that **no one sees** (the folder of a group nobody is in).
+It says of each group whether it has pages (its folder is there), and for an admin names the folders in `spaces/` that **no one sees** (the folder of a group nobody is in).
 Taking the last person out of a group says that its pages stay, seen by no one.
 
 ### Who sees a group's folder
@@ -1493,28 +1477,28 @@ A visitor of a public wiki is in no group.
 Its pages are left out of search, the page list, Deleted Pages, the uncommitted list, Backlinks, Links to and Related, and a link to one renders as its words; a commit message that names one says "a group's page" (`HideNames`).
 A rename or a new page aimed at a group you aren't in is refused with "that folder is a group's you aren't in", which says nothing of whether there is such a group.
 
-**The folder is the group's whoever is in it**: `groups/nobody/`, of a group nobody is in, is seen by no one, and so is anything in `groups/` outside a group's folder (a page in `groups/` itself, a folder no group can be named as).
-Zonewiki logs each such entry when it starts (`StrayGroups`).
+**The folder is the group's whoever is in it**: `spaces/nobody/`, of a group nobody is in, is seen by no one, and so is anything in `spaces/` outside a group's or a user's folder (a page in `spaces/` itself, a folder no group can be named as).
+Zonewiki logs each such entry when it starts (`StrayGroups`; a user's folder of no user is `StrayPrivate`'s).
 So emptying a group never publishes its pages, and what is shared doesn't depend on who is in which group.
-A wiki that already had a folder `groups/` when it got users, or when Zonewiki got group folders, finds its pages there seen only by the groups of those names, or by no one: move them out on disk, or put people in a group of the folder's name.
-Without users `groups/` is an ordinary folder.
+A wiki that already had a folder `spaces/` when it got users finds its pages there seen only by the users and groups of those names, or by no one: move them out on disk, or put people in a group of the folder's name.
+Without users `spaces/` is an ordinary folder.
 
 ### The group's mark
 
 A group's page shows **👥 dev** beside its title (`.group-mark`, a link to the group's home; its tooltip says who sees the page: "@dev: anna, bo and carol see this page", a group of more than eight by its number), 👥 in the search modal's page list (`group` in `/api/pages-list`), on a search result (`ResultMeta`: "👥 dev · edited …", the group named, not its path) and before a group's page in `[[` completion.
 🔒 stays what is yours alone; a shared page has no mark.
 **The breadcrumb names the place, not the path** (`buildBreadcrumb`): "👥 dev › Roadmap" and "🔒 Private › Diary", the first crumb leading to the place's home (in a browser the navigation trail takes the crumbs' place: `docs/spec/navigation.md`).
-**Where a folder is chosen** (Move to wiki's folder field: `FolderChoices`) your places come first and are named, "👥 dev" for `groups/dev/` and "🔒 Private" for your own folder, then the wiki's folders; what is typed and saved is the path.
+**Where a folder is chosen** (Move to wiki's folder field: `FolderChoices`) your places come first and are named, "👥 dev" for `spaces/dev/` and "🔒 Private" for your own folder, then the wiki's folders; what is typed and saved is the path.
 
 ### Share…
 
-**Share…** (the ⋯ menu, `ShareTargets` in `go/internal/wiki/private.go`, `#page-privacy-dialog`): on one of your private pages it offers each group you are in and everyone, on a group's page the groups that include its own and everyone, each with who sees the page then and where it goes (the same path below the folder: `private/alice/notes/x` → `groups/dev/notes/x` → `notes/x`).
+**Share…** (the ⋯ menu, `ShareTargets` in `go/internal/wiki/private.go`, `#page-privacy-dialog`): on one of your private pages it offers each group you are in and everyone, on a group's page the groups that include its own and everyone, each with who sees the page then and where it goes (the same path below the folder: `spaces/~alice/notes/x` → `spaces/dev/notes/x` → `notes/x`).
 The choice submits the ordinary rename (with `confirmed=share`, a yes to a move to more people only): links re-point, the files it shows go with it, one commit.
 The dialog says that taking it back is an admin's, or yours while nobody else has changed it (Who may move a page to other readers, below).
 A private page of someone in no group keeps the plain **Make shared…**; a viewer, a shared page, a private home, a note and a guide that isn't yours to change are offered nothing.
-**A note** is filed into a group's folder with Move to wiki: its folder field offers the folders of your groups, also one with no page in it yet (`pageFolders`), and not `groups/` itself.
+**A note** is filed into a group's folder with Move to wiki: its folder field offers the folders of your groups, also one with no page in it yet (`pageFolders`), and not `spaces/` itself.
 
-A move to more people is by whoever may write, to fewer by an admin (`Place.Within`, `checkReaders` in `go/internal/wiki/pages.go`; Who may move a page to other readers, below): one of your private pages moves into a group you are in, a group's page into the folder of a group that includes its own (`groups/dev/x` → `groups/product/x` while product includes dev) or out to everyone.
+A move to more people is by whoever may write, to fewer by an admin (`Place.Within`, `checkReaders` in `go/internal/wiki/pages.go`; Who may move a page to other readers, below): one of your private pages moves into a group you are in, a group's page into the folder of a group that includes its own (`spaces/dev/x` → `spaces/product/x` while product includes dev) or out to everyone.
 A shared page into a group's folder, and a group's page into a private folder or another group's, is to fewer people: an admin's move (into a group they are in), or that of whoever shared it while nobody else changed it.
 Between groups it goes by how they are made, not by who happens to be in them.
 
@@ -1524,13 +1508,13 @@ Between groups it goes by how they are made, not by who happens to be in them.
 Not within the group, and not into a group that includes it.
 To the others the link is its words.
 
-**A new page from a group's page** (`NewFrom`, `SharedNewOffer`): a link there to a page that doesn't exist and would be shared is marked 🌐 ("Creates a shared page") and carries `?from=group:<name>`; the editor it opens says **🌐 This new page is shared …**, with **Make it a page of @dev** (the link is pointed at `groups/dev/<name>` and the editor opens for that page) and **Keep shared**, as from a private page.
+**A new page from a group's page** (`NewFrom`, `SharedNewOffer`): a link there to a page that doesn't exist and would be shared is marked 🌐 ("Creates a shared page") and carries `?from=group:<name>`; the editor it opens says **🌐 This new page is shared …**, with **Make it a page of @dev** (the link is pointed at `spaces/dev/<name>` and the editor opens for that page) and **Keep shared**, as from a private page.
 **`[[` completion** on a group's page offers a new page in the group's folder first ("New page for @dev: …"), and of the pages there are those every reader of the page sees: the shared ones and that group's, not your private ones nor another group's; on a shared page nothing of a group's (`js/completion.js`).
 **`/new`** (the form without JavaScript) asks someone in a group whom the page is **For**: everyone, one of their groups, only them (`for=group:<name>`, `for=private`; `createPage`); someone in no group has the Private box, as before.
 
 ### A group's uploads
 
-Uploads for a group's page are the group's: the file is kept in `groups/<group>/_assets/` (`UploadPlace`, `uploadDir`; URL `/groups/<group>/_assets/<file>`) and served to its members only, 404 for anyone else and for any other subfolder (`serveGroupUpload`);
+Uploads for a group's page are the group's: the file is kept in `spaces/<group>/_assets/` (`UploadPlace`, `uploadDir`; URL `/spaces/<group>/_assets/<file>`) and served to its members only, 404 for anyone else and for any other subfolder (`serveSpaceUpload`);
 an assistant reads and adds them with `read_file` and `upload_file` (`page`), or over HTTP with its user's token.
 A file for a page of a group you aren't in is refused, as for another user's private page (Private uploads, above).
 A page that leaves the folder takes the uploads it shows with it (`shareUploads`), as one that leaves a private folder does: to `_assets/` for everyone, to another group's or a private folder's `_assets/` when it goes there (a move to fewer), never to more people than the page.
@@ -1538,16 +1522,16 @@ A page that leaves the folder takes the uploads it shows with it (`shareUploads`
 ### A group's search, guides and tasks
 
 **Search**: a group's pages are searched by its members and nobody else, as a user's private pages are by them, and a group's words take part in no one else's ranking (Who searches what in `docs/spec/search.md`).
-**Guides**: a group's guides are an admin's who is in the group (`adminsOnly`): `groups/dev/AGENTS.md` and what it pulls in steer the assistant of everyone in dev, so the others in the group read them and don't change them (Guides in private and group folders, above).
-**Its task lists are kept there too**: a group's lists and their tasks are in `groups/<group>/_tasks/` (A group's lists in `docs/spec/tasks.md`), which a page anywhere can show (`[[tasks: list=dev]]`, to who sees the list).
+**Guides**: a group's guides are an admin's who is in the group (`adminsOnly`): `spaces/dev/AGENTS.md` and what it pulls in steer the assistant of everyone in dev, so the others in the group read them and don't change them (Guides in private and group folders, above).
+**Its task lists are kept there too**: a group's lists and their tasks are in `spaces/<group>/_tasks/` (A group's lists in `docs/spec/tasks.md`), which a page anywhere can show (`[[tasks: list=dev]]`, to who sees the list).
 A `[[task:…]]` on a group's page counts as its title in search only for a task everyone sees, as on a shared page.
 
 ### A group's pages and assistants
 
-A group's page is a page at a path, so there is nothing new to call (`docs/spec/mcp.md`): `write_page` with `groups/dev/…` makes one, `rename_page` moves one (to fewer people only by an admin or by whoever shared it while nobody else changed it, with `narrow`), `upload_file` with `page` keeps a file with it.
+A group's page is a page at a path, so there is nothing new to call (`docs/spec/mcp.md`): `write_page` with `spaces/dev/…` makes one, `rename_page` moves one (to fewer people only by an admin or by whoever shared it while nobody else changed it, with `narrow`), `upload_file` with `page` keeps a file with it.
 An assistant is told who sees a page with every answer about one that isn't everyone's ("seen by: the group @dev only …"), and the instructions name the folders of the groups its user is in.
 
-**What Zonewiki didn't see saved** in a group's folder (written on disk) has no known author: before a write by someone who isn't in the group re-points links there, it is committed as Zonewiki's ("Save 3 files in groups/dev"), so nobody's commit carries text they don't see (`CommitOthersDrafts`).
+**What Zonewiki didn't see saved** in a group's folder (written on disk) has no known author: before a write by someone who isn't in the group re-points links there, it is committed as Zonewiki's ("Save 3 files in spaces/dev"), so nobody's commit carries text they don't see (`CommitOthersDrafts`).
 
 ### What a group's folder is not
 
@@ -1580,7 +1564,7 @@ a move is to more people when everyone who sees the page now still does (`Place.
 ### A move to more people
 
 Share… says who will see it.
-A rename that takes the page to another place comes back with the question, "“groups/dev/roadmap” will be seen and changed by everyone who uses this wiki. Now @dev (anna, bo) sees it.", and **Yes, move it** (`rename_ask`; the form sent again with `confirmed=<that name>` is the yes, and a yes to one name is none to another).
+A rename that takes the page to another place comes back with the question, "“spaces/dev/roadmap” will be seen and changed by everyone who uses this wiki. Now @dev (anna, bo) sees it.", and **Yes, move it** (`rename_ask`; the form sent again with `confirmed=<that name>` is the yes, and a yes to one name is none to another).
 An assistant's move to more people isn't asked again: its user asked for it.
 
 ### A move to fewer people
@@ -1597,7 +1581,7 @@ Zonewiki reads the page's commits back to that move or its first commit, however
 a long run of one's own edits says nothing of whose the page was before it, so fifty edits don't make someone else's page yours.
 Without git nobody takes a page back.
 
-**Anyone else is refused**, and told whose move it is: "“groups/dev/plans” is seen by fewer people than “plans” is now (bob, erin would no longer see it). A page goes to fewer people by an admin, or by whoever shared it while nobody else has changed it. Ask an admin."
+**Anyone else is refused**, and told whose move it is: "“spaces/dev/plans” is seen by fewer people than “plans” is now (bob, erin would no longer see it). A page goes to fewer people by an admin, or by whoever shared it while nobody else has changed it. Ask an admin."
 In the browser the rename dialog (and the editor's rename bar) comes back with the name typed and that message.
 
 **What those left out keep** is what they had: the page's history is read by its path, so its versions up to the move are theirs to read (and a link to it on a page they see is plain text from then on); nothing written after reaches them.
@@ -1661,12 +1645,12 @@ A pin decides nothing about who sees a task or whose it is.
 
 ### How private tasks are kept
 
-A user's private tasks are in `private/<user>/_tasks/`, in the same files and folders as the shared ones in `_tasks/`, beside their lists' registry;
+A user's private tasks are in `spaces/~<user>/_tasks/`, in the same files and folders as the shared ones in `_tasks/`, beside their lists' registry;
 a write that puts a task in a list sets where it is kept (`applyList` in `go/internal/wiki/tasks.go`), and the task moves between the files in one commit (Private tasks' files in `docs/spec/tasks.md`).
 **Restoring a deleted task** (undo) puts it back where it was (`PlaceSnapshot`: in its list, when you still have one of that name that is as private as the task was; a private task whose list is gone in your Inbox; a shared one whose list is gone in the shared list `general`, made for it; never a shared task into a private list, nor a private one into the open).
 **A series' next occurrence** stays in its list, so private (`spawnRecurring`).
 **A private task's pasted files are private too**: a file pasted in a task's dialog is the task's, kept in `_tasks/files/<id>/_assets/` and seen by who sees the task (the editor sends the task's id with the upload, which wins over its page; A task's files in `docs/spec/tasks.md`).
-**History**: `private/<user>/_tasks/` files (the task files and `lists.json`) show only to that user in history views (`CanSeePath`); the commit messages of task writes ("Update task") name no task.
+**History**: `spaces/~<user>/_tasks/` files (the task files and `lists.json`) show only to that user in history views (`CanSeePath`); the commit messages of task writes ("Update task") name no task.
 A private list's own commits name it ("Create list #gifts", in your files): they show to you alone.
 
 ## Assigning tasks
@@ -1860,7 +1844,7 @@ Text whose author Zonewiki doesn't know (edited on disk, or auto-saved before a 
 
 The folder says whose it is: a rename,
 folder move or Append that rewrites links first commits every uncommitted file there in its owner's name,
-one commit per owner (`Save private/alice/diary`, or `Save 5 files in private/alice`; `CommitOthersDrafts`),
+one commit per owner (`Save spaces/~alice/diary`, or `Save 5 files in spaces/~alice`; `CommitOthersDrafts`),
 so a rename of a shared page never carries their unfinished text in its commit.
 
 ### In the history

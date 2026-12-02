@@ -94,7 +94,7 @@ func (wk *Wiki) CommitOthersDrafts(user Asker) error {
 	// the group would commit there is committed first, as Zonewiki's (one commit
 	// per group), so no one's commit carries text they don't see.
 	byOwner, byGroup := map[string][]string{}, map[string][]string{}
-	for _, f := range wk.GitUncommittedFiles(UsersFolder(), GroupsFolder()) {
+	for _, f := range wk.GitUncommittedFiles(SpacesFolder()) {
 		p := wk.PlaceOf(f.Filepath)
 		if owner := p.author(); owner != "" && owner != user.Name {
 			byOwner[owner] = append(byOwner[owner], f.Filepath)

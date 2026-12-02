@@ -180,7 +180,9 @@ func (wk *Wiki) IsProtected(slug string) bool {
 // no ':' and none of its devices' names (pagePart), and no short 8.3 name or other case that it would find
 // another folder by (the path resolved is the path asked for).
 //
-// Nor for a name with a control character or a backslash
+// Nor for a "~" anywhere but first in a user's folder in spaces/
+// (UserMarkPlaced), where mdtext.ToSlug keeps it and nowhere else, and for
+// a name with a control character or a backslash
 // (mdtext.BadNameRune) or a double quote at its start: a line break in a
 // name started a commit message's next line, where git reads trailers
 // ("Assistant: Claude"), and git quotes such a name where it lists files
@@ -190,6 +192,9 @@ func (wk *Wiki) SafePath(slug string) string {
 		return ""
 	}
 	clean := path.Clean(slug)
+	if !UserMarkPlaced(clean) {
+		return ""
+	}
 	parts := strings.Split(clean, "/")
 	for i, part := range parts {
 		if part == ".." || !pagePart(part) || i < len(parts)-1 && (strings.HasPrefix(part, "_") || strings.HasPrefix(part, ".")) {
@@ -350,7 +355,8 @@ type PageFile struct{ Path, Slug string }
 // IterPages lists every page, skipping _* folders (assets, the tasks) and
 // hidden ones (.zone, .git), which it doesn't walk into, and what SafePath
 // opens no page by: a symlink (to a file or a folder; whoever reads the
-// list reads its files), a name the file system wouldn't read as written.
+// list reads its files), a name the file system wouldn't read as written,
+// a "~" anywhere but first in a user's folder (UserMarkPlaced).
 func (wk *Wiki) IterPages() []PageFile {
 	wk.PageWalks.Add(1)
 	var out []PageFile
@@ -359,15 +365,16 @@ func (wk *Wiki) IterPages() []PageFile {
 		if err != nil || p != root && d.Type()&fs.ModeSymlink != 0 {
 			return nil
 		}
+		rel, _ := filepath.Rel(root, p)
+		rel = filepath.ToSlash(rel)
 		if d.IsDir() {
-			if p != root && (strings.HasPrefix(d.Name(), "_") || strings.HasPrefix(d.Name(), ".") || !pagePart(d.Name())) {
+			if p != root && (strings.HasPrefix(d.Name(), "_") || strings.HasPrefix(d.Name(), ".") || !pagePart(d.Name()) || !UserMarkPlaced(rel)) {
 				return filepath.SkipDir
 			}
 			return nil
 		}
-		if strings.HasSuffix(d.Name(), ".md") && pagePart(strings.TrimSuffix(d.Name(), ".md")) {
-			rel, _ := filepath.Rel(root, p)
-			out = append(out, PageFile{p, strings.TrimSuffix(filepath.ToSlash(rel), ".md")})
+		if slug, ok := strings.CutSuffix(rel, ".md"); ok && pagePart(strings.TrimSuffix(d.Name(), ".md")) && UserMarkPlaced(slug) {
+			out = append(out, PageFile{p, slug})
 		}
 		return nil
 	})
@@ -1164,7 +1171,7 @@ func Partly(err error) (note string, _ error) {
 // place isn't the user's: another user's folder, or a group's they aren't in
 // (which says nothing of whether there is such a group).
 func (wk *Wiki) NotYoursFolder(slug string) said {
-	if InGroupsFolder(strings.ToLower(path.Clean(slug))) && wk.Settings().Users != nil {
+	if InGroupFolder(strings.ToLower(path.Clean(slug))) && wk.Settings().Users != nil {
 		return msgFolderGroupNotYours.With()
 	}
 	return msgFolderUserNotYours.With()
@@ -1459,7 +1466,7 @@ func (wk *Wiki) FolderChoices(rq *Req) []FolderChoice {
 		case p.Shared():
 			wiki = append(wiki, FolderChoice{Path: f})
 		case p.Folder() == "":
-			// private/ or groups/ itself: what is put there no one sees.
+			// spaces/ itself, or private/ or groups/: what is put there no one sees.
 		default:
 			own = append(own, FolderChoice{Path: f})
 		}
@@ -1487,9 +1494,9 @@ func (wk *Wiki) pageFolders(rq *Req) []string {
 			set[p.Folder()] = true
 		}
 	}
-	// groups/ itself is no place for a page: what is put there no one sees.
+	// spaces/ itself is no place for a page: what is put there no one sees.
 	if wk.Settings().Users != nil {
-		delete(set, GroupsFolder())
+		delete(set, SpacesFolder())
 	}
 	return SortedKeys(set)
 }

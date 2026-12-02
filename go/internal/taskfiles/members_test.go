@@ -9,7 +9,7 @@ import (
 )
 
 // groupsStore: alice, bob and carol; alice and carol are in the group ops,
-// whose list hiring (in groups/ops/_tasks/) has an open task, one closed
+// whose list hiring (in spaces/ops/_tasks/) has an open task, one closed
 // this month and one archived; the shared list team has a task; one task is
 // in no list.
 func groupsStore(t *testing.T) *fixture {
@@ -55,16 +55,16 @@ func TestAGroupsTasksAreKeptInItsFolder(t *testing.T) {
 	if g, ok := Owner("alice").Group(); ok || g != "" {
 		t.Error("a user's files are a group's")
 	}
-	if !strings.Contains(f.text(t, "groups/ops/_tasks/lists.json"), `{"name": "hiring", "view": "open", "owners": ["alice"]}`) {
-		t.Errorf("the group's registry: %s", f.text(t, "groups/ops/_tasks/lists.json"))
+	if !strings.Contains(f.text(t, "spaces/ops/_tasks/lists.json"), `{"name": "hiring", "view": "open", "owners": ["alice"]}`) {
+		t.Errorf("the group's registry: %s", f.text(t, "spaces/ops/_tasks/lists.json"))
 	}
 	if strings.Contains(f.text(t, "_tasks/lists.json"), "hiring") {
 		t.Error("the group's list is in the registry everyone reads")
 	}
-	if got := f.ids(t, "groups/ops/_tasks/lists/hiring/tasks.json"); !slices.Equal(got, []string{"h1"}) {
+	if got := f.ids(t, "spaces/ops/_tasks/lists/hiring/tasks.json"); !slices.Equal(got, []string{"h1"}) {
 		t.Errorf("its open tasks: %v", got)
 	}
-	if got := f.ids(t, "groups/ops/_tasks/lists/hiring/closed-2026-03.json"); !slices.Equal(got, []string{"h3"}) {
+	if got := f.ids(t, "spaces/ops/_tasks/lists/hiring/closed-2026-03.json"); !slices.Equal(got, []string{"h3"}) {
 		t.Errorf("its archive: %v", got)
 	}
 	if got := f.ReadLists(taskmodel.GroupOwner("ops")).Find("hiring"); got == nil || got.Owner != "@ops" {
@@ -107,7 +107,7 @@ func TestOnlyAGroupsMembersReadItsTasks(t *testing.T) {
 	if err == nil {
 		t.Error("bob wrote into the group's folder")
 	}
-	if got := f.ids(t, "groups/ops/_tasks/lists/hiring/tasks.json"); !slices.Equal(got, []string{"h1"}) {
+	if got := f.ids(t, "spaces/ops/_tasks/lists/hiring/tasks.json"); !slices.Equal(got, []string{"h1"}) {
 		t.Errorf("the group's tasks after: %v", got)
 	}
 }

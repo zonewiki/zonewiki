@@ -81,9 +81,9 @@ func TestUserCommands(t *testing.T) {
 	if code, out, _ = run("", "list"); code != 0 || out != "  alice (admin)\n  bob (MCP token, read-only MCP token)\n" {
 		t.Errorf("list: %q", out)
 	}
-	_ = os.MkdirAll(filepath.Join(dir, "private", "bob"), 0o777)
+	_ = os.MkdirAll(filepath.Join(dir, "spaces", "~bob"), 0o777)
 	if code, out, _ = run("", "remove", "bob"); code != 0 || read().User("bob") != nil ||
-		!strings.Contains(out, "private/bob/") {
+		!strings.Contains(out, "spaces/~bob/") {
 		t.Errorf("remove: %d %q", code, out)
 	}
 	// Noted removed: no stranger signs up by the name (userNameHasHistory).

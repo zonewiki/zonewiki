@@ -585,7 +585,7 @@ func (c *userCommand) remove(wk *wiki.Wiki) int {
 	case last && !c.passwordFlag && !c.openFlag:
 		return c.fail("%s is the last user. Without users the wiki has no login and %s/ is an "+
 			"ordinary folder everyone sees. Remove them with --password to set the wiki's password "+
-			"instead, or with --open for no login.", c.name, wiki.UsersFolder())
+			"instead, or with --open for no login.", c.name, wiki.SpacesFolder())
 	case !last && (c.passwordFlag || c.openFlag):
 		return c.fail("--password and --open are for the last user; there are others.")
 	}
@@ -621,10 +621,10 @@ func (c *userCommand) remove(wk *wiki.Wiki) int {
 	}
 	switch {
 	case c.openFlag:
-		fmt.Fprintln(c.stdout, "No users and no password now: the wiki has no login, and "+wiki.UsersFolder()+"/ is an "+
+		fmt.Fprintln(c.stdout, "No users and no password now: the wiki has no login, and "+wiki.SpacesFolder()+"/ is an "+
 			"ordinary folder. A running Zonewiki takes this only at its next start (restart it).")
 	case c.passwordFlag:
-		fmt.Fprintln(c.stdout, "No users now: the wiki's password signs in, and "+wiki.UsersFolder()+"/ is an ordinary folder.")
+		fmt.Fprintln(c.stdout, "No users now: the wiki's password signs in, and "+wiki.SpacesFolder()+"/ is an ordinary folder.")
 	}
 	dir := wiki.UserFolder(c.name)
 	if !wiki.IsDir(filepath.Join(wk.Cfg.Data, dir)) {

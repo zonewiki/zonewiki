@@ -652,11 +652,11 @@ func (wk *Wiki) UnreadWatched(rq *Req, slugs ...string) {
 // page, of the folder itself and of every folder inside it that held a
 // page that moved. A watch of a folder in it that held none stays where it
 // is (nothing of it moved, and under its new name it could be a watch of a
-// place the mover has nothing in: x/ops/, x/ moved to groups), and so does
+// place the mover has nothing in: x/ops/, x/ moved to spaces), and so does
 // a page's that is no more (deleted: it is restored where it was). Nor
 // does a folder's watch follow from or to a name the mover couldn't have
 // named to watch (watchesFolder): an assistant's connection given less
-// carries none to a folder it doesn't reach, nor away from one (groups/
+// carries none to a folder it doesn't reach, nor away from one (spaces/
 // itself, moved with its one group's pages). all: the folder is a place's
 // own and moved whole (a group renamed, or ended with its pages moved to
 // the wiki): every watch in it follows.
@@ -760,7 +760,7 @@ type WatchedItem struct {
 }
 
 // WatchedItems: what user watches, A–Z, of what they see: a page they see,
-// a folder they see pages in or below (seesIn: private/ and groups/ too,
+// a folder they see pages in or below (seesIn: spaces/ itself too,
 // for who has a place there).
 func (wk *Wiki) WatchedItems(user Asker) []WatchedItem {
 	var items []WatchedItem

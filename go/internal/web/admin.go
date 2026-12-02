@@ -63,11 +63,12 @@ type usersView struct {
 	Done  string // what the last change did ("" none), said above the list
 	Error string // why the last change was refused
 	Roles []string
-	// Groups: every group there is, and the folders in groups/ no one sees,
+	// Groups: every group there is, and the folders in spaces/ no one sees,
 	// for the Groups fields to choose from (they take nothing else).
 	Groups []string
-	// Stray: what lies in private/ that no one sees (the folder of a user
-	// who is gone), by its path alone. Those in groups/ are on /groups.
+	// Stray: what lies in spaces/ as a user's folder that no one sees (the
+	// folder of a user who is gone), by its path alone. The rest of what no
+	// one sees in spaces/ is on /groups.
 	Stray []string
 	Tabs  []adminTab // the admin page's section tabs
 	Tab   string     // the one shown
@@ -248,7 +249,7 @@ func (sv *Server) userRoleRoute(w http.ResponseWriter, r *http.Request) {
 
 // userGroupsRoute: POST /admin/users/{name}/groups: the groups the user is
 // in from now, as the field names them (groups = dev, hiring; empty: none):
-// groups there are, or a folder in groups/ no one sees (groupChoices). A
+// groups there are, or a folder in spaces/ no one sees (groupChoices). A
 // new group is made on /groups.
 func (sv *Server) userGroupsRoute(w http.ResponseWriter, r *http.Request) {
 	u := sv.targetUser(w, r)

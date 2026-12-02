@@ -11,7 +11,7 @@ package mdimport
 // decided in one place.
 type Options struct {
 	// Folder: the slug of the folder the pages go into, which isn't there
-	// yet ("my-vault", "private/alice/my-vault", "groups/dev/my-vault").
+	// yet ("my-vault", "spaces/~alice/my-vault", "spaces/dev/my-vault").
 	Folder string
 	// Name: the folder's name as its owner knows it (the vault's, the
 	// archive's), the index page's title; "" for one from Folder.

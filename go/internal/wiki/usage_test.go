@@ -51,7 +51,7 @@ func TestUsageCommitsByKind(t *testing.T) {
 	wk.usageCommit("Update index", []string{"index.md"})
 	wk.usageCommit("Add a file", []string{"_assets/a.png", "notes/a.md"})
 	wk.usageCommit("Update task", []string{"_tasks/tasks.json"})
-	wk.usageCommit("Update task", []string{"private/ana/_tasks/tasks.json", "groups/dev/_tasks/lists/x/tasks.json"})
+	wk.usageCommit("Update task", []string{"spaces/~ana/_tasks/tasks.json", "spaces/dev/_tasks/lists/x/tasks.json"})
 	wk.usageCommit("Rename a page", []string{"a.md", "_tasks/tasks.json"}) // a rename re-points tasks: a page's change
 	wk.usageCommit("Update index (MCP)"+CommitTrailers("Claude", ""), []string{"index.md"})
 	wk.usageCommit("Update task (MCP)"+CommitTrailers("", ""), []string{"_tasks/tasks.json"})

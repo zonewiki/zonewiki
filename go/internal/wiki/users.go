@@ -352,7 +352,7 @@ func KeepsAdmin(old, s *Settings) error {
 	return nil
 }
 
-// A user's name is a folder name (private/<name>/), so letters, digits and
+// A user's name is a folder name (spaces/~<name>/), so letters, digits and
 // inner hyphens.
 var UserNameRE = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 

@@ -49,7 +49,7 @@ import (
 //   - a place's folder, or a path, taken apart as text
 //     (strings.HasPrefix(p.Folder(), …)), or asked which folder of them all
 //     it is in to tell a group's from a user's (NotYours and NotYoursFolder
-//     choose their words by InGroupsFolder);
+//     choose their words by InGroupFolder);
 //   - an owner read as a place's kind (Owner.Group, Owner.Personal,
 //     Task.Private, ListInfo.Group), which TestAnOwnerIsAskedNotSpelled
 //     holds to asking the owner;
@@ -74,7 +74,7 @@ import (
 //     so a route's pattern or URL ("GET /groups/{group}", "/groups/" + g):
 //     the routes are spelled where they are registered, not asked of
 //     place.go;
-//   - a listed use of UsersFolder() or GroupsFolder() changed, at the same
+//   - a listed use of SpacesFolder() changed, at the same
 //     count, from naming the folder to joining a name to it.
 //
 // The bare word isn't counted wherever it stands, since it is also a form's
@@ -180,28 +180,34 @@ func TestAWriteIsAskedWithItsOwnPlace(t *testing.T) {
 }
 
 // Where the users' and the groups' folders are is place.go's to say: a
-// place's folder (Place.Folder, UserFolder, GroupFolder, OwnerFolder;
-// PrivateFolder, an asker's own, is made of UserFolder), whether a path is
-// in one of the two (InUsersFolder, InGroupsFolder), whose a path is
-// (PlaceOf), and every pattern that spells such a path. A path put together
-// elsewhere from PrivateDir or GroupsDir, in access.go and membership.go
-// too, is a second copy of the rule. Counted: PrivateDir, GroupsDir, keptDirs, a
-// field PrivateDir or GroupsDir (as the task store once had), a string that
-// starts with "private/" or "groups/", and the bare word "private" or
-// "groups" where a path is put together from it (handed to path.Join,
-// filepath.Join or fmt.Sprint, Sprintf or Sprintln, or added with +).
+// place's folder (Place.Folder, UserFolder, GroupFolder, SpaceFolder,
+// OwnerFolder; PrivateFolder, an asker's own, is made of UserFolder),
+// whether a path is in a user's or a group's (InUserFolder, InGroupFolder),
+// whose a path is (PlaceOf), and every pattern that spells such a path. A
+// path put together elsewhere from SpacesDir, in access.go and membership.go
+// too, is a second copy of the rule. Counted: SpacesDir, keptDirs,
+// closedDirs, a field of those names (as the task store once had PrivateDir
+// and GroupsDir), a string that starts with "spaces/", and the bare word
+// "spaces" where a path is put together from it (handed to path.Join,
+// filepath.Join or fmt.Sprint, Sprintf or Sprintln, or added with +). And
+// so for "private" and "groups", where a user's and a group's pages were
+// kept before spaces/: with users they are no one's (closedDirs), and code
+// that still builds a path there reads or writes where no one sees, or
+// names to everyone what the history holds there, so it is caught as a
+// path into spaces/ is.
 //
-// The name of the folder of them all (UsersFolder, GroupsFolder) is for
-// what takes that folder whole: lists it, compares with it, names it in a
-// message. Every use of either outside the access files is listed, however
-// it is written (called, handed on as a function value), so a new one is
-// looked at when it is added: whatever joins a name to one (+ "/" + g, a
-// Sprintf, strings.Join, a variable, a nested Join) fails as a use the list
-// doesn't have, with no guess at how a path is spelled. What the list can't
-// tell is a listed use changed, at the same count, from naming the folder
-// to joining a name.
+// The name of the folder of them all (SpacesFolder) is for what takes that
+// folder whole: lists it, compares with it, names it in a message. Every
+// use of it outside the access files is listed, however it is written
+// (called, handed on as a function value), so a new one is looked at when
+// it is added: whatever joins a name to it (+ "/" + g, a Sprintf,
+// strings.Join, a variable, a nested Join) fails as a use the list doesn't
+// have, with no guess at how a path is spelled. What the list can't tell is
+// a listed use changed, at the same count, from naming the folder to
+// joining a name.
 func TestTheKeptFoldersAreBuiltInOnePlace(t *testing.T) {
 	s := readSource(t)
+	dirs := []string{wiki.SpacesDir, "private", "groups"}
 	parts := map[ast.Expr]bool{} // what a path is put together from: seen before its literals are
 	found := s.outside(placeFile, func(n ast.Node) bool {
 		switch x := n.(type) {
@@ -224,33 +230,32 @@ func TestTheKeptFoldersAreBuiltInOnePlace(t *testing.T) {
 			if x.Kind != token.STRING || err != nil {
 				return false
 			}
-			return strings.HasPrefix(v, wiki.PrivateDir+"/") || strings.HasPrefix(v, wiki.GroupsDir+"/") ||
-				parts[x] && (v == wiki.PrivateDir || v == wiki.GroupsDir)
+			return slices.ContainsFunc(dirs, func(d string) bool { return strings.HasPrefix(v, d+"/") || parts[x] && v == d })
 		case *ast.Ident:
 			// The task store's fields, by their names: they are another package's.
-			return x.Name == "PrivateDir" || x.Name == "GroupsDir" || s.named(n, "PrivateDir", "GroupsDir", "keptDirs")
+			return x.Name == "SpacesDir" || x.Name == "PrivateDir" || x.Name == "GroupsDir" || s.named(n, "SpacesDir", "keptDirs", "closedDirs")
 		}
 		return false
 	})
-	holdTo(t, placeFile, found, map[string]int{}, "PrivateDir, GroupsDir or keptDirs (or a path spelled out), from which a kept folder is put together",
-		"Ask place.go: PlaceOf(path) for whose a path is, Place.Folder(), PrivateFolder(user), UserFolder(name), GroupFolder(group) "+
-			"or OwnerFolder(owner) for where a place keeps its pages, InUsersFolder or InGroupsFolder for whether a path is in one; "+
+	holdTo(t, placeFile, found, map[string]int{}, "SpacesDir, keptDirs or closedDirs (or a path spelled out), from which a kept folder is put together",
+		"Ask place.go: PlaceOf(path) for whose a path is, Place.Folder(), PrivateFolder(user), UserFolder(name), GroupFolder(group), "+
+			"SpaceFolder(name) or OwnerFolder(owner) for where a place keeps its pages, InUserFolder or InGroupFolder for whether a path is in one; "+
 			"a pattern that spells such a path goes in place.go, beside privateNameRE. What is missing is a function in place.go, beside them.")
 
 	today := map[string]int{
-		"commands.go userCommand.remove":                 3, // its messages: without users private/ is an ordinary folder
+		"commands.go userCommand.remove":                 3, // its messages: without users spaces/ is an ordinary folder
 		"internal/wiki/configfile.go takeSettings":       1, // the same, why a change waits for a restart
-		"internal/wiki/groups.go groupNameUsed":          1, // the folders in groups/, by their names
+		"internal/wiki/groups.go groupNameUsed":          1, // the folders in spaces/, by their names
 		"internal/wiki/groups.go GroupTakenMsg":          1, // a message
 		"internal/mcp/mcpargs.go Tools.NotYours":         5, // a refusal, naming the folder
-		"internal/wiki/merge.go CommitOthersDrafts":      2, // what lies uncommitted in the two folders
-		"internal/wiki/pages.go pageFolders":             1, // groups/ itself, no folder for a page
-		"internal/web/server.go Server.LogStartWarnings": 6, // the start's warnings
+		"internal/wiki/merge.go CommitOthersDrafts":      1, // what lies uncommitted in the folder
+		"internal/wiki/pages.go pageFolders":             1, // spaces/ itself, no folder for a page
+		"internal/web/server.go Server.LogStartWarnings": 4, // the start's warnings
 	}
-	found = s.outside(accessFiles, func(n ast.Node) bool { return s.named(n, "UsersFolder", "GroupsFolder") })
-	holdTo(t, accessFiles, found, today, "UsersFolder() or GroupsFolder(), the name of the folder of them all",
-		"Name or list that folder whole only: a place's folder is UserFolder(name) or GroupFolder(group), "+
-			"whether a path is in it InUsersFolder or InGroupsFolder, never one of these with a name joined to it or compared with a part of a path.")
+	found = s.outside(accessFiles, func(n ast.Node) bool { return s.named(n, "SpacesFolder") })
+	holdTo(t, accessFiles, found, today, "SpacesFolder(), the name of the folder of them all",
+		"Name or list that folder whole only: a place's folder is UserFolder(name), GroupFolder(group) or SpaceFolder(name), "+
+			"whether a path is in one InUserFolder or InGroupFolder, never this with a name joined to it or compared with a part of a path.")
 }
 
 // Which kind a place is (a user's, a group's, everyone's, no one's, a
@@ -503,7 +508,7 @@ func holdTo(t *testing.T, inside []string, found map[string][]string, today map[
 
 // source: the package's source but its tests, parsed and its names resolved
 // (go/types), so that a guard asks what a name is, not how it is spelled:
-// p.Kind of a place, not the Kind of a refusal; PrivateDir the constant, not
+// p.Kind of a place, not the Kind of a refusal; SpacesDir the constant, not
 // a variable someone called so. pkg is package main; wiki is the wiki
 // (go/internal/wiki), whose operations most of what the guards hold are,
 // mcp the assistants' tools (go/internal/mcp) and web the web

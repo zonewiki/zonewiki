@@ -9,12 +9,18 @@
 // ── Slugs, headings, wikilinks ───────────────────────────────────────────────
 
 // mdtext.ToSlug: each part between "/" lowercase, runs of anything but
-// [a-z0-9_] a hyphen.
+// [a-z0-9_] a hyphen; a "~" kept only first in the part after spaces at the
+// top, where a user's folder has it (spaces/~alice).
 export function toSlug(name) {
-  return name.trim().split('/')
-    .map(p => p.trim().toLowerCase().replace(/[^a-z0-9_]+/g, '-').replace(/^-+|-+$/g, ''))
-    .filter(Boolean)
-    .join('/');
+  const parts = [];
+  for (const part of name.trim().split('/')) {
+    let p = part.trim().toLowerCase();
+    let mark = '';
+    if (parts.length === 1 && parts[0] === 'spaces' && p.startsWith('~')) [p, mark] = [p.slice(1), '~'];
+    const s = p.replace(/[^a-z0-9_]+/g, '-').replace(/^-+|-+$/g, '');
+    if (s) parts.push(mark + s);
+  }
+  return parts.join('/');
 }
 
 // cleanList (go/internal/wiki/tasksyntax.go): a task list's name as stored and matched:

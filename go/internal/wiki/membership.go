@@ -344,7 +344,7 @@ func (wk *Wiki) ListMembers(l ListInfo) []string {
 	return wk.PlaceSeers(wk.OwnerPlace(l.Owner))
 }
 
-// PrivateFolder: user's private folder ("private/alice", UserFolder of
+// PrivateFolder: user's private folder ("spaces/~alice", UserFolder of
 // their name), "" without users (or for Zonewiki itself, which has no
 // user, and for a visitor).
 func (wk *Wiki) PrivateFolder(user Asker) string {
@@ -369,19 +369,19 @@ func (wk *Wiki) hasPrivate(user Asker) bool {
 	return wk.PrivateFolder(user) != "" && Place{OfUser, user.Name}.Own(wk, user)
 }
 
-// StrayGroups: what lies in groups/ that no one sees, for a warning at
-// start (and for a wiki that had a folder groups/ before group folders:
-// docs/spec/users.md, Group pages): the folder of a group nobody is in, a
-// folder no group can be named as, a page put in groups/ itself.
+// StrayGroups: what lies in spaces/ outside the users' folders that no one
+// sees, for a warning at start: the folder of a group nobody is in, a
+// folder no group can be named as, a page put in spaces/ itself (a user's
+// folder of no user is StrayPrivate's).
 func (wk *Wiki) StrayGroups() []string {
 	s := wk.Settings()
 	if s.Users == nil {
 		return nil
 	}
-	entries, _ := os.ReadDir(filepath.Join(wk.Cfg.Data, GroupsFolder()))
+	entries, _ := os.ReadDir(filepath.Join(wk.Cfg.Data, SpacesFolder()))
 	var stray []string
 	for _, e := range entries {
-		if strings.HasPrefix(e.Name(), ".") {
+		if strings.HasPrefix(e.Name(), ".") || InUserFolder(SpaceFolder(e.Name())) {
 			continue
 		}
 		if !e.IsDir() || len(s.GroupMembers(strings.ToLower(e.Name()))) == 0 {

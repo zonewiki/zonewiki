@@ -15,8 +15,8 @@ import (
 )
 
 // The lists: lists.json beside the task files, the shared lists in _tasks/,
-// a user's private ones in private/<user>/_tasks/, a group's in
-// groups/<group>/_tasks/. A list is a name and its
+// a user's private ones in spaces/~<user>/_tasks/, a group's in
+// spaces/<group>/_tasks/. A list is a name and its
 // settings; a task is in one by naming it (Task.List), and a task's file
 // says which registry that name is in. A registry also holds the pins
 // (pinned: a user's own in their file, the wiki's in the shared one), the

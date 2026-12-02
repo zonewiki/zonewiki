@@ -180,8 +180,8 @@ func TestTheMorningsMailIsForWhoSeesIt(t *testing.T) {
 	mailOn(t, wk, "bob", "digest")
 	// alice's private page, which bob watches by its folder, and her
 	// private task: nothing of either is bob's news.
-	wk.SetWatch(AsUser("bob"), FolderKey("private/alice"), true)
-	commitPage(t, wk, "private/alice/diary.md", "alice", "Update private/alice/diary")
+	wk.SetWatch(AsUser("bob"), FolderKey("spaces/~alice"), true)
+	commitPage(t, wk, "spaces/~alice/diary.md", "alice", "Update spaces/~alice/diary")
 	digestTaskBy(t, wk, "alice", map[string]string{"title": "Her private errand", "due_date": IsoDay(morning)})
 	wk.sendDigests(morning.Add(30 * time.Minute))
 	n, mail := smtp.mailsSent()

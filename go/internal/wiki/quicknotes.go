@@ -21,7 +21,7 @@ func (wk *Wiki) IsQuicknote(slug string) bool {
 	if !QuicknoteRE.MatchString(slug) {
 		return false
 	}
-	if !InUsersFolder(slug) {
+	if !InUserFolder(slug) {
 		return true
 	}
 	return wk.PlaceOf(slug).Personal()

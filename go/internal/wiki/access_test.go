@@ -3,12 +3,14 @@ package wiki_test
 import (
 	"maps"
 	"os"
+	pathpkg "path"
 	"path/filepath"
 	"reflect"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
+	"zonewiki/internal/mdtext"
 	"zonewiki/internal/textsearch"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -16,12 +18,12 @@ import (
 
 func TestAccessWithoutUsers(t *testing.T) {
 	wk := wikitest.New(t, nil)
-	for _, slug := range []string{"index", "private/alice/diary", "private/x"} {
+	for _, slug := range []string{"index", "spaces/~alice/diary", "spaces/~x"} {
 		if p := wk.PlaceOf(slug); p.User() != "" || !p.Shared() || !wk.CanSee(wiki.Asker{}, slug) || !wk.CanWrite(wiki.Asker{}, slug) {
 			t.Errorf("%s: private without users", slug)
 		}
 	}
-	if !wk.CanSeePath(wiki.Asker{}, "private/alice/_tasks/tasks.json") || !wk.CanSeePath(wiki.Asker{}, "private/alice/_assets/a.png") ||
+	if !wk.CanSeePath(wiki.Asker{}, "spaces/~alice/_tasks/tasks.json") || !wk.CanSeePath(wiki.Asker{}, "spaces/~alice/_assets/a.png") ||
 		wk.CanSeePath(wiki.Asker{}, ".leaf/config") || wk.CanSeePath(wiki.Asker{}, ".zone/config") || wk.CanSeePath(wiki.Asker{}, ".zone/secret_key") {
 		t.Error("paths")
 	}
@@ -36,20 +38,36 @@ func TestAccessWithUsers(t *testing.T) {
 		alice, bob  bool
 	}{
 		{"index", "", false, true, true},
-		{"private", "", false, true, true}, // a page named private, not in the folder
+		{"private", "", true, false, false}, // the name of a closed folder at the top: no one's, a page too
+		{"spaces", "", true, false, false},
 		{"privately/x", "", false, true, true},
-		{"notes/private/alice/x", "", false, true, true},
-		{"private/alice/diary", "alice", true, true, false},
-		{"Private/Alice/Diary", "alice", true, true, false},
-		{"private/alice", "", true, false, false}, // a page beside the folders: no one's
-		{"private/carol/x", "", true, false, false},
-		{"private/mary-ann/x", "mary-ann", true, false, false},
+		{"spacesx/~alice/x", "", false, true, true},
+		{"notes/spaces/~alice/x", "", false, true, true},
+		{"spaces/~alice/diary", "alice", true, true, false},
+		{"Spaces/~Alice/Diary", "alice", true, true, false},
+		{"spaces/~alice", "", true, false, false}, // a page beside the folders: no one's
+		{"spaces/~carol/x", "", true, false, false},
+		{"spaces/~mary-ann/x", "mary-ann", true, false, false},
+		{"spaces/alice/x", "", true, false, false}, // a group's folder, of the group alice: no user's
+		{"spaces/~", "", true, false, false},
+		{"spaces/~/x", "", true, false, false},
+		{"spaces/~~alice/x", "", true, false, false},
+		{"spaces/%7Ealice/x", "", true, false, false}, // a path is judged as the file system names it: percent-encoding is a route's
+		{"Spaces/~ALICE/x", "alice", true, true, false},
+		{"spaces//~alice/diary", "alice", true, true, false},
+		// Where a user's pages were kept before spaces/: no one's, whoever it names.
+		{"private/alice/diary", "", true, false, false},
+		{"Private/Alice/Diary", "", true, false, false},
+		{"private/~alice/diary", "", true, false, false},
+		{"groups/alice/diary", "", true, false, false},
+		{"GROUPS/x", "", true, false, false},
 		// Judged as SafePath opens them, cleaned.
-		{"private/bob/../alice/diary", "alice", true, true, false},
-		{"private/alice/../bob/x", "", true, false, false},
-		{"private/alice/./diary", "alice", true, true, false},
-		{"notes/../private/alice/x", "alice", true, true, false},
-		{"private/alice/../../index", "", false, true, true},
+		{"spaces/~bob/../~alice/diary", "alice", true, true, false},
+		{"spaces/~alice/../~bob/x", "", true, false, false},
+		{"spaces/~alice/../../private/alice/x", "", true, false, false},
+		{"spaces/~alice/./diary", "alice", true, true, false},
+		{"notes/../spaces/~alice/x", "alice", true, true, false},
+		{"spaces/~alice/../../index", "", false, true, true},
 	} {
 		if p := wk.PlaceOf(c.slug); p.User() != c.owner || p.Shared() == c.private {
 			t.Errorf("PlaceOf(%s) = %+v", c.slug, p)
@@ -62,10 +80,12 @@ func TestAccessWithUsers(t *testing.T) {
 		}
 	}
 	for path, want := range map[string]bool{
-		"index.md": true, "private/alice/diary.md": true, "private/bob/x.md": false, "private/alice/img.png": true,
-		"_assets/a.png": true, "private/alice/_assets/a.png": true, "private/mary-ann/_assets/a.png": false,
-		"private/_assets/a.png": false, "_tasks/tasks.json": true, "private/alice/_tasks/tasks.json": true,
-		"private/mary-ann/_tasks/tasks.json": false, "_tasks/users.json": true,
+		"index.md": true, "spaces/~alice/diary.md": true, "spaces/~bob/x.md": false, "spaces/~alice/img.png": true,
+		"_assets/a.png": true, "spaces/~alice/_assets/a.png": true, "spaces/~mary-ann/_assets/a.png": false,
+		"spaces/_assets/a.png": false, "_tasks/tasks.json": true, "spaces/~alice/_tasks/tasks.json": true,
+		"spaces/~mary-ann/_tasks/tasks.json": false, "_tasks/users.json": true,
+		"private/alice/diary.md": false, "private/alice/_assets/a.png": false, "private/alice/_tasks/tasks.json": false,
+		"Private/alice/diary.md": false, "groups/x/a.md": false, "spaces/alice/a.md": false,
 	} {
 		if wk.CanSeePath(wiki.AsUser("alice"), path) != want {
 			t.Errorf("CanSeePath(alice, %s) != %v", path, want)
@@ -77,48 +97,67 @@ func TestHiddenPageAndSharing(t *testing.T) {
 	wk := wikitest.New(t, map[string]string{"secret/x": "# X\n"}) // noshare secret/ (testWiki)
 	wikitest.WithUsers(t, wk, "alice")
 	alice, aliceSharing := &wiki.Req{User: wiki.AsUser("alice")}, &wiki.Req{User: wiki.AsUser("alice"), Sharing: true}
-	if wk.HiddenPage(alice, "private/alice/x") || !wk.HiddenPage(&wiki.Req{User: wiki.AsUser("bob")}, "private/alice/x") {
+	if wk.HiddenPage(alice, "spaces/~alice/x") || !wk.HiddenPage(&wiki.Req{User: wiki.AsUser("bob")}, "spaces/~alice/x") {
 		t.Error("private")
 	}
-	if wk.HiddenPage(alice, "secret/x") || !wk.HiddenPage(aliceSharing, "secret/x") || !wk.HiddenPage(aliceSharing, "private/bob/x") {
+	if wk.HiddenPage(alice, "secret/x") || !wk.HiddenPage(aliceSharing, "secret/x") || !wk.HiddenPage(aliceSharing, "spaces/~bob/x") {
 		t.Error("sharing")
 	}
-	if wk.HiddenPage(nil, "private/bob/x") {
+	if wk.HiddenPage(nil, "spaces/~bob/x") {
 		t.Error("no request (Zonewiki itself) sees everything")
 	}
 }
 
 func TestStrayPrivate(t *testing.T) {
-	wk := wikitest.New(t, map[string]string{"private/alice/a": "# A\n", "private/carol/c": "# C\n", "private/loose": "# L\n"})
+	wk := wikitest.New(t, map[string]string{"spaces/~alice/a": "# A\n", "spaces/~carol/c": "# C\n", "spaces/~loose": "# L\n"})
 	if wk.StrayPrivate() != nil {
 		t.Error("without users")
 	}
 	wikitest.WithUsers(t, wk, "alice")
-	_ = os.WriteFile(filepath.Join(wk.Cfg.Data, wiki.PrivateDir, ".DS_Store"), nil, 0o666)
-	if got := wk.StrayPrivate(); !slices.Equal(got, []string{"private/carol", "private/loose.md"}) {
+	_ = os.WriteFile(filepath.Join(wk.Cfg.Data, wiki.SpacesDir, ".DS_Store"), nil, 0o666)
+	if got := wk.StrayPrivate(); !slices.Equal(got, []string{"spaces/~carol", "spaces/~loose.md"}) {
 		t.Errorf("%v", got)
+	}
+}
+
+// What lies in spaces/ outside the users' folders that no one sees is
+// StrayGroups', a user's folder never among it; and private/ and groups/ at
+// the wiki's top are named for a warning with users, as they are no one's.
+func TestStrayGroupsAndClosedFolders(t *testing.T) {
+	wk := wikitest.New(t, map[string]string{"spaces/~alice/a": "# A\n", "spaces/~carol/c": "# C\n", "spaces/dev/x": "# X\n",
+		"spaces/nobody/x": "# X\n", "spaces/Not_A_Group/x": "# X\n", "spaces/loose": "# L\n", "private/alice/a": "# A\n",
+		"Groups/dev/x": "# X\n", "notes/private/x": "# X\n"})
+	if wk.StrayGroups() != nil || wk.ClosedFolders() != nil {
+		t.Error("without users")
+	}
+	wikitest.WithGroups(t, wk, nil, "alice:dev")
+	if got := wk.StrayGroups(); !slices.Equal(got, []string{"spaces/Not_A_Group", "spaces/loose.md", "spaces/nobody"}) {
+		t.Errorf("StrayGroups: %v", got)
+	}
+	if got := wk.ClosedFolders(); !slices.Equal(got, []string{"Groups", "private"}) {
+		t.Errorf("ClosedFolders: %v", got)
 	}
 }
 
 func TestQuicknoteNotesInPrivateFolders(t *testing.T) {
 	wk := wikitest.New(t, nil)
-	note := "private/alice/2026-10-27_12-00-00_idea"
+	note := "spaces/~alice/2026-10-27_12-00-00_idea"
 	if !wk.IsQuicknote("2026-10-27_12-00-00_idea") || wk.IsQuicknote(note) {
 		t.Error("without users only top-level notes are notes")
 	}
 	wikitest.WithUsers(t, wk, "alice")
-	if !wk.IsQuicknote(note) || wk.IsQuicknote("private/carol/2026-10-27_12-00-00_idea") ||
-		wk.IsQuicknote("private/alice/x/2026-10-27_12-00-00_idea") || wk.IsQuicknote("notes/2026-10-27_12-00-00_idea") {
+	if !wk.IsQuicknote(note) || wk.IsQuicknote("spaces/~carol/2026-10-27_12-00-00_idea") ||
+		wk.IsQuicknote("spaces/~alice/x/2026-10-27_12-00-00_idea") || wk.IsQuicknote("notes/2026-10-27_12-00-00_idea") {
 		t.Error("with users: at the top of a user's folder")
 	}
-	if wiki.NoteDate(note) != "2026-10-27" || wk.PrivateFolder(wiki.AsUser("alice")) != "private/alice" || wk.PrivateFolder(wiki.Asker{}) != "" {
+	if wiki.NoteDate(note) != "2026-10-27" || wk.PrivateFolder(wiki.AsUser("alice")) != "spaces/~alice" || wk.PrivateFolder(wiki.Asker{}) != "" {
 		t.Error("NoteDate, PrivateFolder")
 	}
 }
 
 func TestInQuicknote(t *testing.T) {
 	wk := wikitest.New(t, nil)
-	old, mine, theirs := "2026-10-27_12-00-00_idea", "private/alice/2026-10-27_12-00-00_idea", "private/carol/2026-10-27_12-00-00_idea"
+	old, mine, theirs := "2026-10-27_12-00-00_idea", "spaces/~alice/2026-10-27_12-00-00_idea", "spaces/~carol/2026-10-27_12-00-00_idea"
 	if !wk.InQuicknote(wiki.Asker{}, old) || wk.InQuicknote(wiki.Asker{}, "notes") {
 		t.Error("without users: the top-level notes")
 	}
@@ -130,7 +169,7 @@ func TestInQuicknote(t *testing.T) {
 
 func TestHideNames(t *testing.T) {
 	wk := wikitest.New(t, nil)
-	msg := "Promote private/alice/2026-10-27_12-00-00_idea to idea (MCP)"
+	msg := "Promote spaces/~alice/2026-10-27_12-00-00_idea to idea (MCP)"
 	if wk.HideNames(wiki.AsUser("bob"), msg, nil) != msg {
 		t.Error("without users nothing is private")
 	}
@@ -144,15 +183,15 @@ func TestHideNames(t *testing.T) {
 		}
 	}
 	// Someone's own commit: a folder without its "/", and in another case.
-	files := []string{"private/alice/how to quit/a.md", "private/alice/how to quit/deep and down/b.md"}
+	files := []string{"spaces/~alice/how to quit/a.md", "spaces/~alice/how to quit/deep and down/b.md"}
 	for msg, want := range map[string]string{
-		"moved private/alice/how to quit into notes":             "moved a private page into notes",
-		"Move PRIVATE/Alice/how to quit/ to notes/x/":            "Move a private page to notes/x/",
-		"moved PRIVATE/alice/how to quit/deep and down to notes": "moved a private page to notes",
-		"private/alice/how to quitting stays as the pattern has": "a private page to quitting stays as the pattern has",
+		"moved spaces/~alice/how to quit into notes":             "moved a private page into notes",
+		"Move SPACES/~Alice/how to quit/ to notes/x/":            "Move a private page to notes/x/",
+		"moved SPACES/~alice/how to quit/deep and down to notes": "moved a private page to notes",
+		"spaces/~alice/how to quitting stays as the pattern has": "a private page to quitting stays as the pattern has",
 		// Letters whose small form takes fewer bytes, or more, leave every place where it is.
-		"İ moved private/alice/how to quit into notes Ⱥ": "İ moved a private page into notes Ⱥ",
-		"Ⱥ moved PRIVATE/alice/how to quit into notes ẞ": "Ⱥ moved a private page into notes ẞ",
+		"İ moved spaces/~alice/how to quit into notes Ⱥ": "İ moved a private page into notes Ⱥ",
+		"Ⱥ moved SPACES/~alice/how to quit into notes ẞ": "Ⱥ moved a private page into notes ẞ",
 	} {
 		if got := wk.HideNames(wiki.AsUser("bob"), msg, files); got != want {
 			t.Errorf("%q: %q, want %q", msg, got, want)
@@ -161,31 +200,31 @@ func TestHideNames(t *testing.T) {
 			t.Errorf("alice reads her own: %q", got)
 		}
 	}
-	if got := wiki.ReplaceName("İ éprivate/alice/x (1)  Ⱥ", "private/alice/x (1)", "a private page"); got != "İ éprivate/alice/x (1)  Ⱥ" {
+	if got := wiki.ReplaceName("İ éspaces/~alice/x (1)  Ⱥ", "spaces/~alice/x (1)", "a private page"); got != "İ éspaces/~alice/x (1)  Ⱥ" {
 		t.Errorf("a name that doesn't stand whole: %q", got)
 	}
 	// A folder of the reader's own stays named, whatever else of it is hidden (a file no one is shown).
-	own := "Move private/bob/x y/ to private/bob/z/"
-	if got := wk.HideNames(wiki.AsUser("bob"), own, []string{"private/bob/x y/.DS_Store", "private/bob/x y/a.md"}); got != own {
+	own := "Move spaces/~bob/x y/ to spaces/~bob/z/"
+	if got := wk.HideNames(wiki.AsUser("bob"), own, []string{"spaces/~bob/x y/.DS_Store", "spaces/~bob/x y/a.md"}); got != own {
 		t.Errorf("bob's own folder: %q", got)
 	}
 	for msg, want := range map[string]string{
-		"Rename private/bob/a to private/alice/b.": "Rename private/bob/a to a private page.",
+		"Rename spaces/~bob/a to spaces/~alice/b.": "Rename spaces/~bob/a to a private page.",
 		// Only a path that starts there.
-		"Rename notprivate/x to archive/x":       "Rename notprivate/x to archive/x",
-		"Edit notes/private/alice/x":             "Edit notes/private/alice/x",
-		"Upload private/alice/_assets/photo.png": "Upload a private page",
-		"Move (private/alice/a) to x":            "Move (a private page) to x",
-		"private/alice/a, private/bob/b":         "a private page, private/bob/b",
+		"Rename notspaces/x to archive/x":        "Rename notspaces/x to archive/x",
+		"Edit notes/spaces/~alice/x":             "Edit notes/spaces/~alice/x",
+		"Upload spaces/~alice/_assets/photo.png": "Upload a private page",
+		"Move (spaces/~alice/a) to x":            "Move (a private page) to x",
+		"spaces/~alice/a, spaces/~bob/b":         "a private page, spaces/~bob/b",
 		// A folder made by hand in another case is the same user's (PlaceOf).
-		"Rename Private/alice/a to x": "Rename a private page to x",
+		"Rename Spaces/~alice/a to x": "Rename a private page to x",
 		// A name in any script, with spaces: hidden whole, up to what goes on
 		// with the message.
-		"Rename private/alice/gehälter-übersicht to notes":      "Rename a private page to notes",
-		"Upload private/alice/_assets/Arztbrief März.pdf":       "Upload a private page",
-		"Upload private/alice/_assets/Arztbrief März.pdf (MCP)": "Upload a private page (MCP)",
-		"Move private/alice/a b/ to private/alice/c d/":         "Move a private page to a private page",
-		"Rename private/alice/a to notes, then private/bob/b":   "Rename a private page to notes, then private/bob/b",
+		"Rename spaces/~alice/gehälter-übersicht to notes":      "Rename a private page to notes",
+		"Upload spaces/~alice/_assets/Arztbrief März.pdf":       "Upload a private page",
+		"Upload spaces/~alice/_assets/Arztbrief März.pdf (MCP)": "Upload a private page (MCP)",
+		"Move spaces/~alice/a b/ to spaces/~alice/c d/":         "Move a private page to a private page",
+		"Rename spaces/~alice/a to notes, then spaces/~bob/b":   "Rename a private page to notes, then spaces/~bob/b",
 		// A task's file, of a task no one has (made yet, or any more): its
 		// id and its name are no one's to read.
 		"Upload _tasks/files/0a1b2c3d-0000-4000-8000-00000000abcd/_assets/scan.png": "Upload a task's file",
@@ -202,29 +241,29 @@ func TestHideNames(t *testing.T) {
 		hidden []string
 		want   string
 	}{
-		{"Upload private/alice/_assets/Brief to Mom (Kopie).pdf", []string{"private/alice/_assets/Brief to Mom (Kopie).pdf"},
+		{"Upload spaces/~alice/_assets/Brief to Mom (Kopie).pdf", []string{"spaces/~alice/_assets/Brief to Mom (Kopie).pdf"},
 			"Upload a private page"},
-		{"Rename private/alice/Brief, 1 to brief", []string{"private/alice/Brief, 1.md"}, "Rename a private page to brief"},
-		{"Rename private/alice/ab to private/alice/a", []string{"private/alice/a.md"}, "Rename a private page to a private page"},
-		{"Share groups/dev/plan (alt) to plan", []string{"groups/dev/plan (alt).md"}, "Share a group's page to plan"},
+		{"Rename spaces/~alice/Brief, 1 to brief", []string{"spaces/~alice/Brief, 1.md"}, "Rename a private page to brief"},
+		{"Rename spaces/~alice/ab to spaces/~alice/a", []string{"spaces/~alice/a.md"}, "Rename a private page to a private page"},
+		{"Share spaces/dev/plan (alt) to plan", []string{"spaces/dev/plan (alt).md"}, "Share a group's page to plan"},
 		// A folder such a file is in, as a message writes one, reads as a
 		// page does: whole too, the folders in it as well, and for several
 		// files in one message.
-		{"Move private/alice/how to quit/ to notes/x/ (MCP)",
-			[]string{"private/alice/how to quit/a.md", "private/alice/how to quit/sub, two/b.md"}, "Move a private page to notes/x/ (MCP)"},
-		{"Move groups/dev/how to quit/ to notes/x/", []string{"groups/dev/how to quit/a.md"}, "Move a group's page to notes/x/"},
-		{"Move groups/dev/a, b (c)/ to groups/dev/“d” and 'é'/", []string{"groups/dev/a, b (c)/x.md", "groups/dev/“d” and 'é'/x.md", "groups/dev/“d” and 'é'/y.md"},
+		{"Move spaces/~alice/how to quit/ to notes/x/ (MCP)",
+			[]string{"spaces/~alice/how to quit/a.md", "spaces/~alice/how to quit/sub, two/b.md"}, "Move a private page to notes/x/ (MCP)"},
+		{"Move spaces/dev/how to quit/ to notes/x/", []string{"spaces/dev/how to quit/a.md"}, "Move a group's page to notes/x/"},
+		{"Move spaces/dev/a, b (c)/ to spaces/dev/“d” and 'é'/", []string{"spaces/dev/a, b (c)/x.md", "spaces/dev/“d” and 'é'/x.md", "spaces/dev/“d” and 'é'/y.md"},
 			"Move a group's page to a group's page"},
-		{"Save private/alice/how to quit/sub, two/", []string{"private/alice/how to quit/sub, two/b.md"}, "Save a private page"},
-		{"Move private/alice/in a/ to private/alice/in a/b and c/", []string{"private/alice/in a/x.md", "private/alice/in a/b and c/x.md"},
+		{"Save spaces/~alice/how to quit/sub, two/", []string{"spaces/~alice/how to quit/sub, two/b.md"}, "Save a private page"},
+		{"Move spaces/~alice/in a/ to spaces/~alice/in a/b and c/", []string{"spaces/~alice/in a/x.md", "spaces/~alice/in a/b and c/x.md"},
 			"Move a private page to a private page"},
 		// Not the folder of a file that is everyone's, nor a part of a path.
-		{"Move notes/how to/ to private/alice/x/", []string{"notes/how to/a.md", "private/alice/x/a.md"}, "Move notes/how to/ to a private page"},
-		{"Move xprivate/alice/a b/ to notes/", []string{"private/alice/a b/x.md"}, "Move xprivate/alice/a b/ to notes/"},
+		{"Move notes/how to/ to spaces/~alice/x/", []string{"notes/how to/a.md", "spaces/~alice/x/a.md"}, "Move notes/how to/ to a private page"},
+		{"Move xspaces/~alice/a b/ to notes/", []string{"spaces/~alice/a b/x.md"}, "Move xspaces/~alice/a b/ to notes/"},
 		// A place's own folder is its user's or group's name: by the pattern.
-		{"The group dev is called ops: groups/dev/ is groups/ops/", []string{"groups/dev/a.md", "groups/ops/a.md"},
+		{"The group dev is called ops: spaces/dev/ is spaces/ops/", []string{"spaces/dev/a.md", "spaces/ops/a.md"},
 			"The group dev is called ops: a group's page"},
-		{"Save 2 files in private/alice", []string{"private/alice/a b.md", "private/alice/c.md"}, "Save 2 files in a private page"},
+		{"Save 2 files in spaces/~alice", []string{"spaces/~alice/a b.md", "spaces/~alice/c.md"}, "Save 2 files in a private page"},
 	} {
 		if got := wk.HideNames(wiki.AsUser("bob"), c.msg, c.hidden); got != c.want {
 			t.Errorf("%q, %q: %q", c.msg, c.hidden, got)
@@ -232,14 +271,28 @@ func TestHideNames(t *testing.T) {
 	}
 	// Whose folder it is reads its name, also where the list of files holds
 	// one of theirs (the watched changes' list: what they don't list).
-	if msg := "Move private/alice/how to quit/ to notes/x/"; wk.HideNames(wiki.AsUser("alice"), msg, []string{"private/alice/how to quit/photo.png"}) != msg {
+	if msg := "Move spaces/~alice/how to quit/ to notes/x/"; wk.HideNames(wiki.AsUser("alice"), msg, []string{"spaces/~alice/how to quit/photo.png"}) != msg {
 		t.Error("alice's own folder")
 	}
-	if got := wiki.FoldersWithin("private/alice/a b/c/d.md"); !slices.Equal(got, []string{"private/alice/a b/", "private/alice/a b/c/"}) || wiki.FoldersWithin("private/alice/d.md") != nil {
+	if got := wiki.FoldersWithin("spaces/~alice/a b/c/d.md"); !slices.Equal(got, []string{"spaces/~alice/a b/", "spaces/~alice/a b/c/"}) || wiki.FoldersWithin("spaces/~alice/d.md") != nil {
 		t.Errorf("FoldersWithin: %q", got)
 	}
+	// A path in private/ or groups/, where users' and groups' pages were
+	// kept before spaces/, is no one's: named to no one, its user neither.
+	for msg, want := range map[string]string{
+		"Create private/alice/plan":            "Create a private page",
+		"Move PRIVATE/alice/plans/ to notes/":  "Move a private page to notes/",
+		"Rename groups/dev/roadmap to roadmap": "Rename a group's page to roadmap",
+		"Edit notes/private/alice/x":           "Edit notes/private/alice/x",
+	} {
+		for _, user := range []string{"alice", "bob"} {
+			if got := wk.HideNames(wiki.AsUser(user), msg, nil); got != want {
+				t.Errorf("%s: %q: %q, want %q", user, msg, got, want)
+			}
+		}
+	}
 	// alice sees her own names.
-	if msg := "Upload private/alice/_assets/Arztbrief März.pdf"; wk.HideNames(wiki.AsUser("alice"), msg, nil) != msg {
+	if msg := "Upload spaces/~alice/_assets/Arztbrief März.pdf"; wk.HideNames(wiki.AsUser("alice"), msg, nil) != msg {
 		t.Error("alice's own upload")
 	}
 }
@@ -251,16 +304,16 @@ func TestCanSeePathOnlyOfCleanPaths(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice", "bob")
 	for path, want := range map[string]bool{
-		"private/alice/_assets/Arztbrief März.pdf": true, "private/alice/notes/": true, "notes/a b.md": true,
+		"spaces/~alice/_assets/Arztbrief März.pdf": true, "spaces/~alice/notes/": true, "notes/a b.md": true,
 		`_assets/Offer "final".pdf`: true, `"notes".md`: false,
-		`"private/alice/_assets/Arztbrief M\303\244rz.pdf"`: false, `"notes/K\303\274che.md"`: false,
-		`notes/a\b.md`: false, "notes/a\nb.md": false, "notes/a\x1eb.md": false, "notes/../private/alice/x.md": false,
+		`"spaces/~alice/_assets/Arztbrief M\303\244rz.pdf"`: false, `"notes/K\303\274che.md"`: false,
+		`notes/a\b.md`: false, "notes/a\nb.md": false, "notes/a\x1eb.md": false, "notes/../spaces/~alice/x.md": false,
 		"notes/./x.md": false, "/notes/x.md": false, "notes//x.md": false, "": false,
 	} {
 		if got := wk.CanSeePath(wiki.AsUser("alice"), path); got != want {
 			t.Errorf("CanSeePath(alice, %q) = %v", path, got)
 		}
-		if strings.HasPrefix(path, "private/alice") && wk.CanSeePath(wiki.AsUser("bob"), path) {
+		if strings.HasPrefix(path, "spaces/~alice") && wk.CanSeePath(wiki.AsUser("bob"), path) {
 			t.Errorf("CanSeePath(bob, %q)", path)
 		}
 	}
@@ -274,19 +327,19 @@ func TestNarrowedBy(t *testing.T) {
 		from, to string
 		want     bool
 	}{
-		{"ideas", "private/alice/ideas", true},
+		{"ideas", "spaces/~alice/ideas", true},
 		{"ideas", "notes/ideas", false},
-		{"private/alice/x", "private/alice/y", false},
-		{"private/alice/x", "shared/x", false},
-		{"ideas", "private/carol/ideas", true}, // no one's: hidden from everyone
+		{"spaces/~alice/x", "spaces/~alice/y", false},
+		{"spaces/~alice/x", "shared/x", false},
+		{"ideas", "spaces/~carol/ideas", true}, // no one's: hidden from everyone
 	} {
 		if got := len(wk.NarrowedBy(map[string]string{c.from: c.to})) > 0; got != c.want {
 			t.Errorf("%s → %s: %v", c.from, c.to, got)
 		}
 	}
 	wk.Settings().Users = nil
-	if len(wk.NarrowedBy(map[string]string{"ideas": "private/alice/ideas"})) > 0 {
-		t.Error("without users private/ is an ordinary folder")
+	if len(wk.NarrowedBy(map[string]string{"ideas": "spaces/~alice/ideas"})) > 0 {
+		t.Error("without users spaces/ is an ordinary folder")
 	}
 }
 
@@ -294,7 +347,7 @@ func TestNarrowedBy(t *testing.T) {
 func TestPlaceWithin(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice", "bob")
-	shared, alice, bob, none := wk.PlaceOf("notes/x"), wk.PlaceOf("private/alice/x"), wk.PlaceOf("private/bob/x"), wk.PlaceOf("private/carol/x")
+	shared, alice, bob, none := wk.PlaceOf("notes/x"), wk.PlaceOf("spaces/~alice/x"), wk.PlaceOf("spaces/~bob/x"), wk.PlaceOf("spaces/~carol/x")
 	if !shared.Shared() || alice.User() != "alice" || !alice.Own(wk, wiki.AsUser("alice")) || alice.Own(wk, wiki.AsUser("bob")) || none.User() != "" || none.Shared() ||
 		none.Sees(wk, wiki.AsUser("alice")) || none.Sees(wk, wiki.Asker{}) || shared.Own(wk, wiki.AsUser("alice")) {
 		t.Errorf("places %+v %+v %+v", shared, alice, none)
@@ -305,7 +358,7 @@ func TestPlaceWithin(t *testing.T) {
 		want bool
 	}{
 		{"shared in shared", shared, shared, true}, {"alice in shared", alice, shared, true}, {"no one's in shared", none, shared, true},
-		{"alice in alice", alice, wk.PlaceOf("private/alice/deep/y"), true},
+		{"alice in alice", alice, wk.PlaceOf("spaces/~alice/deep/y"), true},
 		{"shared in alice", shared, alice, false}, {"alice in bob", alice, bob, false}, {"alice in no one's", alice, none, false},
 		{"shared in no one's", shared, none, false},
 	} {
@@ -315,8 +368,8 @@ func TestPlaceWithin(t *testing.T) {
 	}
 }
 
-// A group's folder (docs/spec/users.md, Group pages): groups/<group>/ is
-// its members', whoever they are now; anything else in groups/ no one's.
+// A group's folder (docs/spec/users.md, Group pages): spaces/<group>/ is
+// its members', whoever they are now; anything else in spaces/ no one's.
 func TestGroupFolders(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithGroups(t, wk, map[string][]string{"product": {"dev", "design"}}, "alice:dev", "bob:design", "carol", "dana:ops", "eve:dev")
@@ -328,18 +381,26 @@ func TestGroupFolders(t *testing.T) {
 		group              string
 		alice, bob, others bool
 	}{
-		{"groups/dev/roadmap", wiki.OfGroup, "dev", true, false, false},
-		{"Groups/Dev/Roadmap", wiki.OfGroup, "dev", true, false, false},
-		{"groups/dev/deep/down/x", wiki.OfGroup, "dev", true, false, false},
-		{"groups/design/x", wiki.OfGroup, "design", false, true, false},
-		{"groups/product/x", wiki.OfGroup, "product", true, true, false}, // by way of dev, of design
-		{"groups/nobody/x", wiki.OfGroup, "nobody", false, false, false}, // a group nobody is in: its folder all the same
-		{"groups/dev", wiki.OfNoOne, "", false, false, false},            // a page beside the folders
-		{"groups/Not_A_Group/x", wiki.OfNoOne, "", false, false, false},
-		{"groups/ops/../dev/x", wiki.OfGroup, "dev", true, false, false}, // judged as it is opened, cleaned
-		{"groups/dev/../../index", wiki.OfEveryone, "", true, true, true},
-		{"groups", wiki.OfEveryone, "", true, true, true}, // a page named groups
-		{"notes/groups/dev/x", wiki.OfEveryone, "", true, true, true},
+		{"spaces/dev/roadmap", wiki.OfGroup, "dev", true, false, false},
+		{"Spaces/Dev/Roadmap", wiki.OfGroup, "dev", true, false, false},
+		{"spaces/dev/deep/down/x", wiki.OfGroup, "dev", true, false, false},
+		{"spaces/design/x", wiki.OfGroup, "design", false, true, false},
+		{"spaces/product/x", wiki.OfGroup, "product", true, true, false}, // by way of dev, of design
+		{"spaces/nobody/x", wiki.OfGroup, "nobody", false, false, false}, // a group nobody is in: its folder all the same
+		{"spaces/dev", wiki.OfNoOne, "", false, false, false},            // a page beside the folders
+		{"spaces/Not_A_Group/x", wiki.OfNoOne, "", false, false, false},
+		{"spaces/ops/../dev/x", wiki.OfGroup, "dev", true, false, false}, // judged as it is opened, cleaned
+		{"spaces/dev/../../index", wiki.OfEveryone, "", true, true, true},
+		{"groups", wiki.OfNoOne, "", false, false, false}, // the name of a closed folder at the top: no one's, a page too
+		{"spaces", wiki.OfNoOne, "", false, false, false},
+		{"notes/spaces/dev/x", wiki.OfEveryone, "", true, true, true},
+		{"spaces/~spaces/dev/x", wiki.OfNoOne, "", false, false, false},
+		{"spaces/~dev/x", wiki.OfNoOne, "", false, false, false}, // a user's folder, of no user: never the group's
+		{"spaces//dev/x", wiki.OfGroup, "dev", true, false, false},
+		{"spaces/dev/~x/y", wiki.OfGroup, "dev", true, false, false},
+		// Where a group's pages were kept before spaces/: no one's.
+		{"groups/dev/roadmap", wiki.OfNoOne, "", false, false, false},
+		{"Groups/Dev/Roadmap", wiki.OfNoOne, "", false, false, false},
 		{"private/groups/dev/x", wiki.OfNoOne, "", false, false, false},
 	} {
 		p := wk.PlaceOf(c.slug)
@@ -357,8 +418,8 @@ func TestGroupFolders(t *testing.T) {
 		}
 	}
 	for path, want := range map[string]bool{
-		"groups/dev/roadmap.md": true, "groups/dev/_assets/a.png": true, "groups/design/_assets/a.png": false,
-		"groups/_assets/a.png": false, "groups/product/x.md": true, "groups/nobody/x.md": false, "groups/loose.md": false,
+		"spaces/dev/roadmap.md": true, "spaces/dev/_assets/a.png": true, "spaces/design/_assets/a.png": false,
+		"spaces/_assets/a.png": false, "spaces/product/x.md": true, "spaces/nobody/x.md": false, "spaces/loose.md": false,
 	} {
 		if wk.CanSeePath(wiki.AsUser("alice"), path) != want {
 			t.Errorf("CanSeePath(alice, %s) != %v", path, want)
@@ -368,8 +429,8 @@ func TestGroupFolders(t *testing.T) {
 		}
 	}
 	// Whoever sees one place sees the other: to more people, never to fewer.
-	shared, hers, dev, design, product, ops := wk.PlaceOf("x"), wk.PlaceOf("private/alice/x"), wk.PlaceOf("groups/dev/x"), wk.PlaceOf("groups/design/x"),
-		wk.PlaceOf("groups/product/x"), wk.PlaceOf("groups/ops/x")
+	shared, hers, dev, design, product, ops := wk.PlaceOf("x"), wk.PlaceOf("spaces/~alice/x"), wk.PlaceOf("spaces/dev/x"), wk.PlaceOf("spaces/design/x"),
+		wk.PlaceOf("spaces/product/x"), wk.PlaceOf("spaces/ops/x")
 	for _, c := range []struct {
 		name string
 		p, q wiki.Place
@@ -377,19 +438,19 @@ func TestGroupFolders(t *testing.T) {
 	}{
 		{"hers in her group's", hers, dev, true}, {"hers in a group that includes hers", hers, product, true},
 		{"hers in a group she isn't in", hers, design, false}, {"hers in shared", hers, shared, true},
-		{"dev in shared", dev, shared, true}, {"dev in dev", dev, wk.PlaceOf("groups/dev/sub/y"), true},
+		{"dev in shared", dev, shared, true}, {"dev in dev", dev, wk.PlaceOf("spaces/dev/sub/y"), true},
 		{"dev in product", dev, product, true}, {"design in product", design, product, true},
 		{"product in dev", product, dev, false}, {"dev in design", dev, design, false}, {"dev in ops", dev, ops, false},
 		{"dev in hers", dev, hers, false}, {"shared in dev", shared, dev, false}, {"shared in product", shared, product, false},
-		{"no one's in dev", wk.PlaceOf("groups/loose"), dev, false},
+		{"no one's in dev", wk.PlaceOf("spaces/loose"), dev, false},
 	} {
 		if got := c.p.Within(wk, c.q); got != c.want {
 			t.Errorf("%s: %v", c.name, got)
 		}
 	}
 	// A commit message names no page of a group to who isn't in it.
-	msg := "Rename groups/dev/roadmap to roadmap, and notgroups/dev/x"
-	if got := wk.HideNames(wiki.AsUser("carol"), msg, nil); got != "Rename a group's page to roadmap, and notgroups/dev/x" {
+	msg := "Rename spaces/dev/roadmap to roadmap, and notspaces/dev/x"
+	if got := wk.HideNames(wiki.AsUser("carol"), msg, nil); got != "Rename a group's page to roadmap, and notspaces/dev/x" {
 		t.Errorf("HideNames for carol: %q", got)
 	}
 	if got := wk.HideNames(wiki.AsUser("alice"), msg, nil); got != msg {
@@ -399,32 +460,32 @@ func TestGroupFolders(t *testing.T) {
 	wikitest.WithGroups(t, wk, nil, "alice:dev", "dana:dev", "frank")
 	wk.Settings().Users["dana"].Role, wk.Settings().Users["frank"].Role = wiki.RoleAdmin, wiki.RoleAdmin
 	for who, want := range map[string]bool{"alice": false, "dana": true, "frank": false} {
-		if wk.CanWrite(wiki.AsUser(who), "groups/dev/AGENTS") != want || wk.CanWrite(wiki.AsUser(who), "groups/dev/sub/claude") != want {
+		if wk.CanWrite(wiki.AsUser(who), "spaces/dev/AGENTS") != want || wk.CanWrite(wiki.AsUser(who), "spaces/dev/sub/claude") != want {
 			t.Errorf("%s writes the group's guide: %v", who, !want)
 		}
 	}
-	if !wk.CanSee(wiki.AsUser("alice"), "groups/dev/AGENTS") || !wk.ReadOnly(wiki.AsUser("alice"), "groups/dev/AGENTS") || wk.ReadOnly(wiki.AsUser("frank"), "groups/dev/AGENTS") ||
-		!wk.CanWrite(wiki.AsUser("alice"), "groups/dev/roadmap") || wk.ReadOnlyWhy(wiki.AsUser("alice"), "groups/dev/AGENTS").String() != wiki.MsgGroupGuide.With().String() {
+	if !wk.CanSee(wiki.AsUser("alice"), "spaces/dev/AGENTS") || !wk.ReadOnly(wiki.AsUser("alice"), "spaces/dev/AGENTS") || wk.ReadOnly(wiki.AsUser("frank"), "spaces/dev/AGENTS") ||
+		!wk.CanWrite(wiki.AsUser("alice"), "spaces/dev/roadmap") || wk.ReadOnlyWhy(wiki.AsUser("alice"), "spaces/dev/AGENTS").String() != wiki.MsgGroupGuide.With().String() {
 		t.Error("the group's guide for an editor in it")
 	}
-	// Without users groups/ is an ordinary folder.
+	// Without users spaces/ is an ordinary folder.
 	wk.Settings().Users = nil
-	if p := wk.PlaceOf("groups/dev/x"); !p.Shared() || !wk.CanSee(wiki.Asker{}, "groups/dev/x") {
-		t.Error("groups/ without users")
+	if p := wk.PlaceOf("spaces/dev/x"); !p.Shared() || !wk.CanSee(wiki.Asker{}, "spaces/dev/x") {
+		t.Error("spaces/ without users")
 	}
 }
 
 // An asker that was given less than its user sees: not their private place,
 // or only some of their groups. Each only ever takes away.
 func TestANarrowedAskerSeesLess(t *testing.T) {
-	wk := wikitest.New(t, map[string]string{"plans": "# Plans\n", "private/alice/diary": "# Diary\n",
-		"groups/dev/roadmap": "# Roadmap\n", "groups/ops/runbook": "# Runbook\n", "groups/hr/files": "# Files\n"})
+	wk := wikitest.New(t, map[string]string{"plans": "# Plans\n", "spaces/~alice/diary": "# Diary\n",
+		"spaces/dev/roadmap": "# Roadmap\n", "spaces/ops/runbook": "# Runbook\n", "spaces/hr/files": "# Files\n"})
 	wikitest.WithUsers(t, wk, "alice", "bob")
 	wk.Settings().Users["alice"].In = []string{"dev", "ops"}
 	alice := wiki.AsUser("alice")
 	sees := func(user wiki.Asker) string {
 		var out []string
-		for _, slug := range []string{"plans", "private/alice/diary", "groups/dev/roadmap", "groups/ops/runbook", "groups/hr/files"} {
+		for _, slug := range []string{"plans", "spaces/~alice/diary", "spaces/dev/roadmap", "spaces/ops/runbook", "spaces/hr/files"} {
 			if wk.CanSee(user, slug) != wk.CanWrite(user, slug) {
 				t.Errorf("%s: seen and written differ for %+v", slug, user)
 			}
@@ -441,11 +502,11 @@ func TestANarrowedAskerSeesLess(t *testing.T) {
 		user wiki.Asker
 		want string
 	}{
-		{alice, "plans private/alice/diary groups/dev/roadmap groups/ops/runbook"},
-		{wiki.Asker{Name: "alice", NoPrivate: true}, "plans groups/dev/roadmap groups/ops/runbook"},
-		{alice.WithGroups([]string{"dev"}), "plans private/alice/diary groups/dev/roadmap"},
-		{alice.WithGroups(nil), "plans private/alice/diary"},
-		{alice.WithGroups([]string{"hr", "dev"}), "plans private/alice/diary groups/dev/roadmap"}, // given a group she isn't in: nothing
+		{alice, "plans spaces/~alice/diary spaces/dev/roadmap spaces/ops/runbook"},
+		{wiki.Asker{Name: "alice", NoPrivate: true}, "plans spaces/dev/roadmap spaces/ops/runbook"},
+		{alice.WithGroups([]string{"dev"}), "plans spaces/~alice/diary spaces/dev/roadmap"},
+		{alice.WithGroups(nil), "plans spaces/~alice/diary"},
+		{alice.WithGroups([]string{"hr", "dev"}), "plans spaces/~alice/diary spaces/dev/roadmap"}, // given a group she isn't in: nothing
 		{wiki.Asker{Name: "alice", NoPrivate: true}.WithGroups(nil), "plans"},
 	} {
 		if got := sees(c.user); got != c.want {
@@ -456,7 +517,7 @@ func TestANarrowedAskerSeesLess(t *testing.T) {
 	if got := wk.GroupsFor(narrowed); !reflect.DeepEqual(got, []string{"dev"}) {
 		t.Errorf("GroupsFor: %v", got)
 	}
-	if !wk.LacksPrivate(narrowed) || wk.LacksPrivate(alice) || wk.PlaceOf("private/alice/diary").Own(wk, narrowed) {
+	if !wk.LacksPrivate(narrowed) || wk.LacksPrivate(alice) || wk.PlaceOf("spaces/~alice/diary").Own(wk, narrowed) {
 		t.Error("the private place of an asker that wasn't given it")
 	}
 	// A folder's watch (WatchKey): who was given less than its user sees
@@ -466,20 +527,20 @@ func TestANarrowedAskerSeesLess(t *testing.T) {
 		user    wiki.Asker
 		folders string // of the six below, those it names
 	}{
-		{alice, "plans private/alice groups/dev groups/ops groups/hr private/bob"},
-		{wiki.AsUser("bob"), "plans private/alice groups/dev groups/ops groups/hr private/bob"},
-		{wiki.Asker{Name: "alice", ReadOnly: true}, "plans private/alice groups/dev groups/ops groups/hr private/bob"},
-		{wiki.Asker{Name: "alice", NoPrivate: true}, "plans groups/dev groups/ops"},
-		{alice.WithGroups([]string{"dev"}), "plans private/alice groups/dev"},
-		{alice.WithGroups([]string{"ops", "dev"}), "plans private/alice groups/dev groups/ops"},
-		{alice.WithGroups([]string{"dev", "ops", "hr"}), "plans private/alice groups/dev groups/ops"},
-		{alice.WithGroups(nil), "plans private/alice"},
-		{narrowed, "plans groups/dev"},
+		{alice, "plans spaces/~alice spaces/dev spaces/ops spaces/hr spaces/~bob"},
+		{wiki.AsUser("bob"), "plans spaces/~alice spaces/dev spaces/ops spaces/hr spaces/~bob"},
+		{wiki.Asker{Name: "alice", ReadOnly: true}, "plans spaces/~alice spaces/dev spaces/ops spaces/hr spaces/~bob"},
+		{wiki.Asker{Name: "alice", NoPrivate: true}, "plans spaces/dev spaces/ops"},
+		{alice.WithGroups([]string{"dev"}), "plans spaces/~alice spaces/dev"},
+		{alice.WithGroups([]string{"ops", "dev"}), "plans spaces/~alice spaces/dev spaces/ops"},
+		{alice.WithGroups([]string{"dev", "ops", "hr"}), "plans spaces/~alice spaces/dev spaces/ops"},
+		{alice.WithGroups(nil), "plans spaces/~alice"},
+		{narrowed, "plans spaces/dev"},
 		{wiki.Asker{Name: "bob", NoPrivate: true}, "plans"},
-		{wiki.AsUser("bob").WithGroups(nil), "plans private/bob"},
+		{wiki.AsUser("bob").WithGroups(nil), "plans spaces/~bob"},
 	} {
 		var got []string
-		for _, folder := range []string{"plans", "private/alice", "groups/dev", "groups/ops", "groups/hr", "private/bob"} {
+		for _, folder := range []string{"plans", "spaces/~alice", "spaces/dev", "spaces/ops", "spaces/hr", "spaces/~bob"} {
 			if key := wk.WatchKey(c.user, "", folder); key == folder+"/" {
 				got = append(got, folder)
 			} else if key != "" {
@@ -491,27 +552,27 @@ func TestANarrowedAskerSeesLess(t *testing.T) {
 		}
 	}
 	// A folder's move (WatchesMoved) carries a folder's watch only from and
-	// to a name its mover could have named: alice's watch of groups/ and of
-	// ops's folder stay when one given dev alone moves groups/ away, and
+	// to a name its mover could have named: alice's watch of spaces/ and of
+	// ops's folder stay when one given dev alone moves spaces/ away, and
 	// what it reaches follows; she herself carries all that moved.
 	keys := func() string {
 		got := slices.Sorted(maps.Keys(wk.WatchesOf("alice").Watch))
 		return strings.Join(got, " ")
 	}
-	for _, key := range []string{"groups/", "groups/dev/", "groups/ops/"} {
+	for _, key := range []string{"spaces/", "spaces/dev/", "spaces/ops/"} {
 		wk.SetWatch(alice, key, true)
 	}
 	onlyDev := alice.WithGroups([]string{"dev"})
-	moved := map[string]string{"groups/dev/roadmap": "z/dev/roadmap"}
-	if wk.WatchesMoved(onlyDev, moved, "groups", "z", false); keys() != "groups/ groups/ops/ z/dev/" {
-		t.Errorf("after one given dev moved groups/ to z/: %s", keys())
+	moved := map[string]string{"spaces/dev/roadmap": "z/dev/roadmap"}
+	if wk.WatchesMoved(onlyDev, moved, "spaces", "z", false); keys() != "spaces/ spaces/ops/ z/dev/" {
+		t.Errorf("after one given dev moved spaces/ to z/: %s", keys())
 	}
-	back := map[string]string{"z/dev/roadmap": "groups/dev/roadmap"}
-	if wk.WatchesMoved(onlyDev, back, "z", "groups", false); keys() != "groups/ groups/dev/ groups/ops/" {
+	back := map[string]string{"z/dev/roadmap": "spaces/dev/roadmap"}
+	if wk.WatchesMoved(onlyDev, back, "z", "spaces", false); keys() != "spaces/ spaces/dev/ spaces/ops/" {
 		t.Errorf("and back: %s", keys())
 	}
-	if wk.WatchesMoved(alice, moved, "groups", "z", false); keys() != "groups/ops/ z/ z/dev/" {
-		t.Errorf("after alice moved groups/ to z/: %s", keys())
+	if wk.WatchesMoved(alice, moved, "spaces", "z", false); keys() != "spaces/ops/ z/ z/dev/" {
+		t.Errorf("after alice moved spaces/ to z/: %s", keys())
 	}
 	// Lists and tasks follow the places: a private one with the private
 	// place, a group's with the group, a shared one always.
@@ -531,19 +592,76 @@ func TestANarrowedAskerSeesLess(t *testing.T) {
 	}
 }
 
+// A "~" in a page's name is only the first letter of a user's folder in
+// spaces/ (spaces/~alice/), with users or without: SafePath opens no other
+// such name, IterPages lists none, and mdtext.ToSlug makes none, so no
+// page's name looks like a user's folder where it isn't one. A group's name
+// never starts with "~", so no group's folder is a user's, and a user's
+// name is never a group's folder: spaces/alice/ is the group alice's.
+func TestATildeIsOnlyAUsersFolders(t *testing.T) {
+	for _, users := range []bool{false, true} {
+		wk := wikitest.New(t, map[string]string{"spaces/~alice/diary": "# Diary\n", "notes/a": "# A\n"})
+		if users {
+			wikitest.WithUsers(t, wk, "alice")
+		}
+		for slug, opens := range map[string]bool{
+			"spaces/~alice/diary": true, "spaces/~alice/new": true, "Spaces/~Alice/x": true, "spaces/~ghost/x": true,
+			"spaces//~alice/x": true, "spaces/~bob/../~alice/x": true, "spaces/~alice/sub/x": true,
+			"notes/~x": false, "~alice": false, "~alice/x": false, "spaces/dev/~x": false, "spaces/~alice/~x": false,
+			"spaces/~~alice/x": false, "spaces/a~b/x": false, "spaces/~alice/x~": false, "x/spaces/~alice/y": false,
+			"spaces/~alice/../dev/~x": false,
+		} {
+			if got := wk.SafePath(slug) != ""; got != opens {
+				t.Errorf("users %v: SafePath(%q) opens: %v", users, slug, got)
+			}
+			if wiki.UserMarkPlaced(pathpkg.Clean(slug)) != opens {
+				t.Errorf("users %v: UserMarkPlaced(%q): %v", users, slug, !opens)
+			}
+		}
+		for _, rel := range []string{"notes/~x.md", "~top.md", "spaces/dev/~x/y.md", "spaces/~alice/~x.md", "notes~/x.md"} {
+			if err := os.MkdirAll(filepath.Join(wk.Cfg.Data, filepath.Dir(rel)), 0o777); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(wk.Cfg.Data, rel), []byte("# X\n"), 0o666); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var slugs []string
+		for _, p := range wk.IterPages() {
+			slugs = append(slugs, p.Slug)
+		}
+		if slices.Sort(slugs); !slices.Equal(slugs, []string{"notes/a", "spaces/~alice/diary"}) {
+			t.Errorf("users %v: IterPages %q", users, slugs)
+		}
+	}
+	// The names of the two kinds can't be taken for each other.
+	for _, name := range []string{"~alice", "~", "~dev"} {
+		if wiki.GroupNameRE.MatchString(name) || wiki.UserNameRE.MatchString(name) {
+			t.Errorf("%q is a group's or a user's name", name)
+		}
+	}
+	if wiki.UserFolder("alice") == wiki.GroupFolder("alice") || !wiki.InUserFolder(wiki.UserFolder("alice")) || wiki.InUserFolder(wiki.GroupFolder("alice")) ||
+		!wiki.InGroupFolder(wiki.GroupFolder("alice")) || wiki.InGroupFolder(wiki.UserFolder("alice")) {
+		t.Errorf("a user's folder %s and a group's %s of the same name", wiki.UserFolder("alice"), wiki.GroupFolder("alice"))
+	}
+	if mdtext.ToSlug(wiki.UserFolder("alice")+"/My Notes") != wiki.UserFolder("alice")+"/my-notes" {
+		t.Error("mdtext.ToSlug and UserFolder spell a user's folder apart")
+	}
+}
+
 // What SafePath opens is the file the slug names, which PlaceOf judged: no
 // symlink on the way to it (a shared name linking to a private page, a
 // folder linking to a private folder, a link out of the wiki), no name a
 // file system reads as another (Windows' '\', its dropped trailing '.' and
 // ' ', its ':' and its devices' names: TestWindowsReadsNoNameAsAnother);
 // IterPages lists none of those; and PlaceOf folds the case of
-// private/ and groups/ as a case-insensitive volume does.
+// spaces/ (and of private/ and groups/) as a case-insensitive volume does.
 func TestSafePathOpensWhatPlaceOfJudged(t *testing.T) {
-	wk := wikitest.New(t, map[string]string{"notes/a": "# A\n", "private/alice/diary": "# Diary\n", "odd./x": "# Odd\n", "dots.": "# Dots\n"})
+	wk := wikitest.New(t, map[string]string{"notes/a": "# A\n", "spaces/~alice/diary": "# Diary\n", "odd./x": "# Odd\n", "dots.": "# Dots\n"})
 	wikitest.WithUsers(t, wk, "alice", "bob")
 	root := wk.Cfg.Data
 	for link, target := range map[string]string{
-		"leak.md": filepath.Join(root, "private/alice/diary.md"), "peek": filepath.Join(root, "private/alice"),
+		"leak.md": filepath.Join(root, "spaces/~alice/diary.md"), "peek": filepath.Join(root, "spaces/~alice"),
 		"notes/passwd.md": "/etc/passwd", "state": filepath.Join(root, ".zone"), "dangling.md": filepath.Join(root, "nowhere.md"),
 	} {
 		if err := os.Symlink(target, filepath.Join(root, link)); err != nil {
@@ -558,20 +676,20 @@ func TestSafePathOpensWhatPlaceOfJudged(t *testing.T) {
 		}
 	}
 	for slug, file := range map[string]string{"notes/a": "notes/a.md", "notes/new": "notes/new.md", "notes/": "notes.md",
-		"notes//a": "notes/a.md", "private/alice/./diary": "private/alice/diary.md", "private/alice/..": "private.md"} {
+		"notes//a": "notes/a.md", "spaces/~alice/./diary": "spaces/~alice/diary.md", "spaces/~alice/..": "spaces.md"} {
 		if p := wk.SafePath(slug); p != filepath.Join(root, filepath.FromSlash(file)) {
 			t.Errorf("SafePath(%q) = %q, want %s", slug, p, file)
 		}
 	}
-	// What a slug ending in .. opens (private.md, beside the folders) is what it is judged as.
-	if !wk.PlaceOf("private/alice/..").Shared() {
-		t.Error("private/alice/.. is judged other than the page it opens")
+	// What a slug ending in .. opens (spaces.md, beside the folders) is what it is judged as.
+	if p := wk.PlaceOf("spaces/~alice/.."); p != wk.PlaceOf("spaces") || p.Shared() || p.Folder() != "" {
+		t.Error("spaces/~alice/.. is judged other than the page it opens")
 	}
 	var slugs []string
 	for _, p := range wk.IterPages() {
 		slugs = append(slugs, p.Slug)
 	}
-	if slices.Sort(slugs); !slices.Equal(slugs, []string{"notes/a", "private/alice/diary"}) {
+	if slices.Sort(slugs); !slices.Equal(slugs, []string{"notes/a", "spaces/~alice/diary"}) {
 		t.Errorf("IterPages: %q", slugs)
 	}
 	// A wiki whose folder is a symlink finds its pages all the same.
@@ -584,8 +702,9 @@ func TestSafePathOpensWhatPlaceOfJudged(t *testing.T) {
 		t.Errorf("through a linked wiki folder: %q", p)
 	}
 	wk.Cfg.Data = root
-	for rel, want := range map[string]wiki.Place{"PRIVATE/alice/x": {Kind: wiki.OfUser, Name: "alice"}, "Private/Alice/x": {Kind: wiki.OfUser, Name: "alice"},
-		"Groups/Dev/x": {Kind: wiki.OfGroup, Name: "dev"}, "groupſ/dev/x": {Kind: wiki.OfGroup, Name: "dev"}, "privateſ/alice/x": wiki.Everyone()} {
+	for rel, want := range map[string]wiki.Place{"SPACES/~alice/x": {Kind: wiki.OfUser, Name: "alice"}, "Spaces/~Alice/x": {Kind: wiki.OfUser, Name: "alice"},
+		"Spaces/Dev/x": {Kind: wiki.OfGroup, Name: "dev"}, "spaceſ/dev/x": {Kind: wiki.OfGroup, Name: "dev"}, "spacesſ/~alice/x": wiki.Everyone(),
+		"PRIVATE/alice/x": {}, "privateſ/alice/x": wiki.Everyone(), "groupſ/dev/x": {}, "Groups/Dev/x": {}} {
 		if p := wk.PlaceOf(rel); p != want {
 			t.Errorf("PlaceOf(%q) = %+v, want %+v", rel, p, want)
 		}
@@ -764,7 +883,7 @@ func TestAPlaceNobodyNamedIsNoOnes(t *testing.T) {
 		if path, ok := wk.UploadPath(p, "a.png"); ok {
 			t.Errorf("%s: its upload is %s", how, path)
 		}
-		for _, q := range []wiki.Place{wiki.Everyone(), wk.PlaceOf("private/alice/x"), wk.PlaceOf("groups/dev/x"), wiki.PlaceOfTask("t1"), p} {
+		for _, q := range []wiki.Place{wiki.Everyone(), wk.PlaceOf("spaces/~alice/x"), wk.PlaceOf("spaces/dev/x"), wiki.PlaceOfTask("t1"), p} {
 			if q.Within(wk, p) {
 				t.Errorf("%s: %+v is within it", how, q)
 			}
@@ -779,7 +898,7 @@ func TestAPlaceNobodyNamedIsNoOnes(t *testing.T) {
 			}
 		}
 		if !p.Shared() || p != wiki.Everyone() || p == (wiki.Place{}) || p.Folder() != "" || wiki.PlaceName(p) != textsearch.PlaceEveryone ||
-			!p.Within(wk, wiki.Everyone()) || !wk.PlaceOf("private/alice/x").Within(wk, p) {
+			!p.Within(wk, wiki.Everyone()) || !wk.PlaceOf("spaces/~alice/x").Within(wk, p) {
 			t.Errorf("%s: %+v isn't everyone's", how, p)
 		}
 		if path, ok := wk.UploadPath(p, "a.png"); !ok || path != filepath.Join(root, "_assets/a.png") {
@@ -807,7 +926,8 @@ func TestAPlaceNobodyNamedIsNoOnes(t *testing.T) {
 	for how, p := range unnamed() {
 		noOnes("without users, "+how, p)
 	}
-	for _, slug := range []string{"index", "notes/x", "notes/deep/down/x", "private", "groups", "private/alice/diary", "private/x", "groups/dev/x", "groups/x"} {
+	for _, slug := range []string{"index", "notes/x", "notes/deep/down/x", "private", "groups", "spaces", "spaces/~alice/diary", "spaces/~x", "spaces/dev/x", "spaces/x",
+		"private/alice/diary", "groups/dev/x"} {
 		everyones("without users, "+slug, wk.PlaceOf(slug))
 		everyones("without users, the doc "+slug, wk.PlaceOfDoc(&wiki.SearchDoc{Slug: slug}).Place)
 		if !wk.CanSee(wiki.Asker{}, slug) || !wk.CanWrite(wiki.Asker{}, slug) || !wk.CanSeePath(wiki.Asker{}, slug+".md") || !wk.PlaceOfDoc(&wiki.SearchDoc{Slug: slug}).Shared() {
@@ -833,14 +953,15 @@ func TestAPlaceNobodyNamedIsNoOnes(t *testing.T) {
 	for how, p := range unnamed() {
 		noOnes(how, p)
 	}
-	if p, ok := wk.UploadPlace(wiki.AsUser("bob"), "private/alice/x"); ok {
+	if p, ok := wk.UploadPlace(wiki.AsUser("bob"), "spaces/~alice/x"); ok {
 		t.Error("bob uploads for alice's page")
 	} else {
 		noOnes("an upload that is refused", p)
 	}
 	// A path that names no place is no one's, as it was.
-	for _, slug := range []string{"private/x", "private/carol/x", "private/alice", "private/groups/dev/x", "groups/x", "groups/dev",
-		"groups/Not_A_Group/x", "private/alice/../bob/../x"} {
+	for _, slug := range []string{"spaces/~x", "spaces/~carol/x", "spaces/~alice", "spaces/~spaces/dev/x", "spaces/~x/y", "spaces/dev",
+		"spaces/Not_A_Group/x", "spaces/~alice/../~bob/../x", "spaces", "spaces/x.md", "private", "groups", "private/x", "private/alice/diary",
+		"private/groups/dev/x", "groups/x", "groups/dev/x", "groups/Not_A_Group/x"} {
 		noOnes(slug, wk.PlaceOf(slug))
 		noOnes("the doc "+slug, wk.PlaceOfDoc(&wiki.SearchDoc{Slug: slug}).Place)
 		for _, user := range askers() {
@@ -856,7 +977,7 @@ func TestAPlaceNobodyNamedIsNoOnes(t *testing.T) {
 		}
 	}
 	// And what is everyone's still is.
-	for _, slug := range []string{"index", "notes/x", "notes/deep/down/x", "private", "groups", "notes/private/alice/x", "privately/x"} {
+	for _, slug := range []string{"index", "notes/x", "notes/deep/down/x", "notes/spaces/~alice/x", "notes/private/alice/x", "privately/x", "spacesx/~alice/x"} {
 		everyones(slug, wk.PlaceOf(slug))
 		everyones("the doc "+slug, wk.PlaceOfDoc(&wiki.SearchDoc{Slug: slug}).Place)
 		for _, user := range askers() {
@@ -884,22 +1005,22 @@ func TestAPlaceNobodyNamedIsNoOnes(t *testing.T) {
 // (CanWrite, CanWriteList), never instead. Asked here of each kind of place
 // as each kind of asker: the answer is the asker's, whichever the place.
 func TestWhoWritesAtAPlace(t *testing.T) {
-	wk := wikitest.New(t, map[string]string{"plans": "# Plans\n", "private/alice/diary": "# Diary\n", "private/bob/own": "# Own\n",
-		"groups/dev/roadmap": "# Roadmap\n", "groups/ops/runbook": "# Runbook\n"})
+	wk := wikitest.New(t, map[string]string{"plans": "# Plans\n", "spaces/~alice/diary": "# Diary\n", "spaces/~bob/own": "# Own\n",
+		"spaces/dev/roadmap": "# Roadmap\n", "spaces/ops/runbook": "# Runbook\n"})
 	places := []struct {
 		what string
 		p    func() wiki.Place
 	}{
 		{"everyone's", wiki.Everyone},
-		{"alice's own", func() wiki.Place { return wk.PlaceOf("private/alice/diary") }},
-		{"bob's own", func() wiki.Place { return wk.PlaceOf("private/bob/own") }},
-		{"the group dev's", func() wiki.Place { return wk.PlaceOf("groups/dev/roadmap") }},
-		{"the group ops's", func() wiki.Place { return wk.PlaceOf("groups/ops/runbook") }},
+		{"alice's own", func() wiki.Place { return wk.PlaceOf("spaces/~alice/diary") }},
+		{"bob's own", func() wiki.Place { return wk.PlaceOf("spaces/~bob/own") }},
+		{"the group dev's", func() wiki.Place { return wk.PlaceOf("spaces/dev/roadmap") }},
+		{"the group ops's", func() wiki.Place { return wk.PlaceOf("spaces/ops/runbook") }},
 		{"a shared list's", func() wiki.Place { return wk.OwnerPlace("") }},
 		{"alice's tasks'", func() wiki.Place { return wk.OwnerPlace("alice") }},
 		{"the group dev's tasks'", func() wiki.Place { return wk.OwnerPlace("@dev") }},
 		{"a task's files'", func() wiki.Place { return wiki.PlaceOfTask("t1") }},
-		{"no one's", func() wiki.Place { return wk.PlaceOf("private/nobody/x") }},
+		{"no one's", func() wiki.Place { return wk.PlaceOf("spaces/~nobody/x") }},
 		{"no one's, unnamed", func() wiki.Place { return wiki.Place{} }},
 	}
 	type who struct {
@@ -937,7 +1058,7 @@ func TestWhoWritesAtAPlace(t *testing.T) {
 
 	// Without users: everyone writes everywhere.
 	check("without users", []who{{"the wiki's one user", wiki.Asker{}, true, ""}})
-	for _, slug := range []string{"plans", "private/alice/diary", "groups/dev/roadmap"} {
+	for _, slug := range []string{"plans", "spaces/~alice/diary", "spaces/dev/roadmap"} {
 		if !wk.CanWrite(wiki.Asker{}, slug) {
 			t.Errorf("without users, %s isn't written", slug)
 		}
@@ -975,17 +1096,17 @@ func TestWhoWritesAtAPlace(t *testing.T) {
 		sees  bool
 	}{
 		{alice, "plans", "", true},
-		{alice, "private/alice/diary", "alice", true},
-		{alice, "private/bob/own", "bob", false},
-		{alice, "groups/dev/roadmap", "@dev", true},
-		{alice, "groups/ops/runbook", "@ops", false},
-		{wiki.AsUser("dana"), "groups/dev/roadmap", "@dev", false},
+		{alice, "spaces/~alice/diary", "alice", true},
+		{alice, "spaces/~bob/own", "bob", false},
+		{alice, "spaces/dev/roadmap", "@dev", true},
+		{alice, "spaces/ops/runbook", "@ops", false},
+		{wiki.AsUser("dana"), "spaces/dev/roadmap", "@dev", false},
 		{wiki.AsUser("vera"), "plans", "", true},
-		{wiki.AsUser("vera"), "groups/dev/roadmap", "@dev", true},
-		{wiki.Asker{Name: "alice", ReadOnly: true}, "private/alice/diary", "alice", true},
-		{wiki.Asker{Name: "alice", NoPrivate: true}, "private/alice/diary", "alice", false},
+		{wiki.AsUser("vera"), "spaces/dev/roadmap", "@dev", true},
+		{wiki.Asker{Name: "alice", ReadOnly: true}, "spaces/~alice/diary", "alice", true},
+		{wiki.Asker{Name: "alice", NoPrivate: true}, "spaces/~alice/diary", "alice", false},
 		{wiki.Asker{Name: "alice", NoPrivate: true}, "plans", "", true},
-		{wiki.Asker{Name: "alice", OnlyGroups: true}, "groups/dev/roadmap", "@dev", false},
+		{wiki.Asker{Name: "alice", OnlyGroups: true}, "spaces/dev/roadmap", "@dev", false},
 	} {
 		p, l := wk.PlaceOf(c.slug), wiki.ListInfo{Name: "l", Owner: c.owner}
 		if wk.CanSee(c.user, c.slug) != c.sees || wk.CanSeeList(c.user, l) != c.sees {
@@ -1003,7 +1124,7 @@ func TestWhoWritesAtAPlace(t *testing.T) {
 	}
 	// A visitor edits what is everyone's, and no task.
 	wk.Cfg.Public = wiki.PublicEdit
-	if v := wiki.AsUser(wiki.Visitor); !wk.CanWrite(v, "plans") || wk.CanWrite(v, "groups/dev/roadmap") || wk.CanWriteList(v, wiki.ListInfo{Name: "l"}) {
+	if v := wiki.AsUser(wiki.Visitor); !wk.CanWrite(v, "plans") || wk.CanWrite(v, "spaces/dev/roadmap") || wk.CanWriteList(v, wiki.ListInfo{Name: "l"}) {
 		t.Error("a visitor of a wiki public to edit: the shared page, and nothing else")
 	}
 	wk.Cfg.Public = wiki.PublicView

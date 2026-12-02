@@ -114,7 +114,7 @@ func TestListsPerOwner(t *testing.T) {
 		t.Fatal(err1, err2)
 	}
 	if !slices.Equal(p1, []string{filepath.Join(f.root, "_tasks", "lists.json")}) ||
-		!slices.Equal(p2, []string{filepath.Join(f.root, "private", "alice", "_tasks", "lists.json")}) {
+		!slices.Equal(p2, []string{filepath.Join(f.root, "spaces", "~alice", "_tasks", "lists.json")}) {
 		t.Errorf("written to %q and %q", p1, p2)
 	}
 	if l := f.ReadLists("alice").Find("gifts"); l == nil || l.Owner != "alice" || l.Settings["view"] != "open" {

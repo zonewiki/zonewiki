@@ -448,7 +448,7 @@ func (wk *Wiki) CheckFolderMove(user Asker, folder, newFolder string, sure MoveS
 		}
 		n := newFolder + p.Slug[len(folder):]
 		if !wk.CanWrite(user, p.Slug) || !wk.CanWrite(user, n) {
-			// private/ itself, say: it holds other users' folders.
+			// spaces/ itself, say: it holds other users' folders.
 			return nil, Refuse(msgFolderMoveNotYours, folder)
 		}
 		np := wk.SafePath(n)
@@ -728,7 +728,7 @@ type ImportInto struct {
 // markdown import, ImportOp): a folder of pages they may write (the shared
 // wiki, their private folder, a group's they are in; a viewer or a
 // read-only connection nowhere), inside its place but not the place's own
-// folder (private/alice itself holds her home), whose uploads they may add
+// folder (spaces/~alice itself holds her home), whose uploads they may add
 // to (UploadPlace), and not there yet, so nothing an import writes clashes
 // with what is there. One that isn't theirs answers as missing, as
 // notWritable does.

@@ -785,7 +785,7 @@ func (wk *Wiki) ReloadSettings() {
 // A request sees one set of settings from its checks to its answer: else
 // one whose session was checked against the users before a change could
 // be judged by the ones after (a switch from users to a password makes
-// private/ an ordinary folder, for a user who no longer has a login). So
+// spaces/ an ordinary folder, for a user who no longer has a login). So
 // the checks count the requests running (BeginRequest, EndRequest), and a
 // change takes effect only when none is (betweenRequests): at once if none
 // is, else when the last one ends, at most DrainWait later. Until then the
@@ -936,14 +936,9 @@ func (wk *Wiki) takeSettings() (s *Settings) {
 	}
 	if old := wk.LatestSettings(); err == nil && old.AuthOn() && !s.AuthOn() {
 		// The users (or the password) gone: everyone could get in, and
-		// private/ would be an ordinary folder. Only on purpose, a restart,
-		// which a wiki with users in its history takes only with no-login =
-		// yes (MissingUsers). The wiki had a login a moment ago, so that is
-		// known without git: whatever the file says, no-login = yes too
-		// (an emptied file, a truncation, is never taken).
+		// spaces/ would be an ordinary folder. Only on purpose, a restart.
 		err = fmt.Errorf("%s sets no users and no password now, which leaves the wiki without a login "+
-			"(and %s/ open to everyone): Zonewiki takes that only at its next start, "+
-			"and where its history has users' changes only with no-login = yes", ConfigName(), UsersFolder())
+			"(and %s/ open to everyone): Zonewiki takes that only at its next start", ConfigName(), SpacesFolder())
 	}
 	if err != nil {
 		wk.settingsFailed(err)

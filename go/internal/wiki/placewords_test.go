@@ -80,54 +80,55 @@ func TestWhatAPlaceAnswers(t *testing.T) {
 
 	// Without users everything is everyone's but a task's files and the place nobody named.
 	alice := AsUser("alice")
-	for _, slug := range []string{"notes/x", "private/alice/x", "groups/dev/x", "private/zed/x"} {
+	for _, slug := range []string{"notes/x", "spaces/~alice/x", "spaces/dev/x", "spaces/~zed/x"} {
 		check("without users", slug, wk.PlaceOf(slug), alice, "notes", shared)
 	}
 	check("without users", "a shared list's tasks", wk.OwnerPlace("alice"), alice, "notes", shared)
 	check("without users", "a task's files", PlaceOfTask("t1"), alice, "notes", task)
 	check("without users", "place{}", Place{}, alice, "notes", noOne)
-	for _, folder := range []string{"private/alice", "groups/dev", "notes", ""} {
+	for _, folder := range []string{"spaces/~alice", "spaces/dev", "notes", ""} {
 		if p, ok := wk.PlaceAt(folder); ok || p != (Place{}) {
 			t.Errorf("without users, PlaceAt(%q) = %+v, %v", folder, p, ok)
 		}
 	}
 
 	withGroups(t, wk, nil, "alice:dev", "bob:ops", "dana:dev")
-	own := placeAnswers{personal: true, author: "alice", listsOwner: "alice", from: "private", home: "private/alice/index",
-		uploads: "private/alice/_assets", who: "only alice", opens: "private: only alice can open it", name: textsearch.PlacePrivate,
+	own := placeAnswers{personal: true, author: "alice", listsOwner: "alice", from: "private", home: "spaces/~alice/index",
+		uploads: "spaces/~alice/_assets", who: "only alice", opens: "private: only alice can open it", name: textsearch.PlacePrivate,
 		icon: "🔒", mark: [2]string{"🔒", "Private: only you see this page"}, private: true, label: "🔒 Private/notes",
-		crumb: Crumb{"🔒 Private", "/private"}, homeText: privateHomeText, uploadRel: "private/alice/_assets/a b.png",
-		uploadURL: "/private/alice/_assets/a%20b.png", uploadDir: "private/alice/_assets", linkClass: privateLink[0], linkTitle: privateLink[1]}
-	check("with users", "alice's own", wk.PlaceOf("private/alice/x"), alice, "private/alice/notes", own)
-	check("with users", "alice's tasks", wk.OwnerPlace("alice"), alice, "private/alice/notes", own)
-	bobs := placeAnswers{personal: true, author: "bob", listsOwner: "bob", from: "private", home: "private/bob/index",
-		uploads: "private/bob/_assets", who: "only bob", opens: "private: only bob can open it", name: textsearch.PlacePrivate,
+		crumb: Crumb{"🔒 Private", "/private"}, homeText: privateHomeText, uploadRel: "spaces/~alice/_assets/a b.png",
+		uploadURL: "/spaces/~alice/_assets/a%20b.png", uploadDir: "spaces/~alice/_assets", linkClass: privateLink[0], linkTitle: privateLink[1]}
+	check("with users", "alice's own", wk.PlaceOf("spaces/~alice/x"), alice, "spaces/~alice/notes", own)
+	check("with users", "alice's tasks", wk.OwnerPlace("alice"), alice, "spaces/~alice/notes", own)
+	bobs := placeAnswers{personal: true, author: "bob", listsOwner: "bob", from: "private", home: "spaces/~bob/index",
+		uploads: "spaces/~bob/_assets", who: "only bob", opens: "private: only bob can open it", name: textsearch.PlacePrivate,
 		icon: "🔒", mark: [2]string{"🔒", "Private: only you see this page"}, private: true, label: "🔒 Private/notes",
-		homeText: privateHomeText, uploadRel: "private/bob/_assets/a b.png", uploadURL: "/private/bob/_assets/a%20b.png",
-		uploadDir: "private/bob/_assets", linkClass: privateLink[0], linkTitle: privateLink[1]}
-	check("with users", "bob's, to alice", wk.PlaceOf("private/bob/x"), alice, "private/bob/notes", bobs)
-	check("with users", "alice's own, to a connection without it", wk.PlaceOf("private/alice/x"), Asker{Name: "alice", NoPrivate: true},
-		"private/alice/notes", func() placeAnswers { a := own; a.crumb = Crumb{}; return a }())
-	dev := placeAnswers{forMembers: true, from: "group:dev", home: "groups/dev/index", uploads: "groups/dev/_assets", indexName: "dev",
+		homeText: privateHomeText, uploadRel: "spaces/~bob/_assets/a b.png", uploadURL: "/spaces/~bob/_assets/a%20b.png",
+		uploadDir: "spaces/~bob/_assets", linkClass: privateLink[0], linkTitle: privateLink[1]}
+	check("with users", "bob's, to alice", wk.PlaceOf("spaces/~bob/x"), alice, "spaces/~bob/notes", bobs)
+	check("with users", "alice's own, to a connection without it", wk.PlaceOf("spaces/~alice/x"), Asker{Name: "alice", NoPrivate: true},
+		"spaces/~alice/notes", func() placeAnswers { a := own; a.crumb = Crumb{}; return a }())
+	dev := placeAnswers{forMembers: true, from: "group:dev", home: "spaces/dev/index", uploads: "spaces/dev/_assets", indexName: "dev",
 		who: "@dev (alice, dana)", opens: "the group's: only who is in @dev can open it", name: "dev", icon: "👥",
 		mark: [2]string{"👥", "@dev: alice and dana see this page"}, group: "dev", label: "👥 dev/specs",
-		crumb: Crumb{"👥 dev", "/groups/dev"}, homeText: GroupHomeText("dev"), uploadRel: "groups/dev/_assets/a b.png",
-		uploadURL: "/groups/dev/_assets/a%20b.png", uploadDir: "groups/dev/_assets",
+		crumb: Crumb{"👥 dev", "/groups/dev"}, homeText: GroupHomeText("dev"), uploadRel: "spaces/dev/_assets/a b.png",
+		uploadURL: "/spaces/dev/_assets/a%20b.png", uploadDir: "spaces/dev/_assets",
 		linkClass: "wikilink wikilink-group", linkTitle: ` title="Links to a page of @dev: others see plain text"`}
-	check("with users", "dev's, alice's group", wk.PlaceOf("groups/dev/x"), alice, "groups/dev/specs", dev)
-	check("with users", "dev's tasks", wk.OwnerPlace("@dev"), alice, "groups/dev/specs", dev)
-	check("with users", "dev's, to a connection given only ops", wk.PlaceOf("groups/dev/x"), alice.WithGroups([]string{"ops"}),
-		"groups/dev/specs", func() placeAnswers { a := dev; a.crumb = Crumb{}; return a }())
-	ops := placeAnswers{forMembers: true, from: "group:ops", home: "groups/ops/index", uploads: "groups/ops/_assets", indexName: "ops",
+	check("with users", "dev's, alice's group", wk.PlaceOf("spaces/dev/x"), alice, "spaces/dev/specs", dev)
+	check("with users", "dev's tasks", wk.OwnerPlace("@dev"), alice, "spaces/dev/specs", dev)
+	check("with users", "dev's, to a connection given only ops", wk.PlaceOf("spaces/dev/x"), alice.WithGroups([]string{"ops"}),
+		"spaces/dev/specs", func() placeAnswers { a := dev; a.crumb = Crumb{}; return a }())
+	ops := placeAnswers{forMembers: true, from: "group:ops", home: "spaces/ops/index", uploads: "spaces/ops/_assets", indexName: "ops",
 		who: "@ops (bob)", opens: "the group's: only who is in @ops can open it", name: "ops", icon: "👥",
 		mark: [2]string{"👥", "@ops: bob sees this page"}, group: "ops", label: "👥 ops", homeText: GroupHomeText("ops"),
-		uploadRel: "groups/ops/_assets/a b.png", uploadURL: "/groups/ops/_assets/a%20b.png", uploadDir: "groups/ops/_assets",
+		uploadRel: "spaces/ops/_assets/a b.png", uploadURL: "/spaces/ops/_assets/a%20b.png", uploadDir: "spaces/ops/_assets",
 		linkClass: "wikilink wikilink-group", linkTitle: ` title="Links to a page of @ops: others see plain text"`}
-	check("with users", "ops's, a group alice isn't in", wk.PlaceOf("groups/ops/x"), alice, "groups/ops", ops)
+	check("with users", "ops's, a group alice isn't in", wk.PlaceOf("spaces/ops/x"), alice, "spaces/ops", ops)
 	check("with users", "everyone's", wk.PlaceOf("notes/x"), alice, "notes", shared)
 	check("with users", "a shared list's tasks", wk.OwnerPlace(""), alice, "notes", shared)
 	check("with users", "a task's files", PlaceOfTask("t1"), alice, "notes", task)
-	for _, slug := range []string{"private/zed/x", "private/x", "groups/x", "groups/Not_A_Group/x"} {
+	for _, slug := range []string{"spaces/~zed/x", "spaces/~x", "spaces/x", "spaces/Not_A_Group/x", "spaces/~/x", "spaces/~dev/x",
+		"private/alice/x", "groups/dev/x", "private", "spaces"} {
 		check("with users", "no one's: "+slug, wk.PlaceOf(slug), alice, "private", noOne)
 	}
 	check("with users", "the tasks of what can be no group", wk.OwnerPlace("@Not_A_Group"), alice, "private", noOne)
@@ -135,10 +136,12 @@ func TestWhatAPlaceAnswers(t *testing.T) {
 	check("with users", "place{}, to a visitor", Place{}, AsUser(Visitor), "private", noOne)
 
 	// PlaceAt: a place by its folder exactly as spelled, else no one's.
-	for folder, want := range map[string]Place{"private/alice": wk.PlaceOf("private/alice/x"), "groups/dev": wk.PlaceOf("groups/dev/x"),
-		"groups/nobody": wk.PlaceOf("groups/nobody/x"), // a group's name, nobody in it: its folder all the same
-		"private/Alice": {}, "Groups/dev": {}, "private/zed": {}, "groups/Not_A_Group": {}, "groups/dev/x": {}, "private": {},
-		"groups": {}, "notes": {}, "": {}, "private/../groups/dev": {}, "groups/./dev": {}, "_tasks/files/t1": {}} {
+	for folder, want := range map[string]Place{"spaces/~alice": wk.PlaceOf("spaces/~alice/x"), "spaces/dev": wk.PlaceOf("spaces/dev/x"),
+		"spaces/nobody": wk.PlaceOf("spaces/nobody/x"), // a group's name, nobody in it: its folder all the same
+		"spaces/~Alice": {}, "Spaces/dev": {}, "spaces/~zed": {}, "spaces/Not_A_Group": {}, "spaces/dev/x": {}, "private": {},
+		"groups": {}, "notes": {}, "": {}, "spaces/../spaces/dev": {}, "spaces/./dev": {}, "_tasks/files/t1": {},
+		"spaces/alice":  wk.PlaceOf("spaces/alice/x"), // the group alice's, never the user's
+		"private/alice": {}, "groups/dev": {}, "spaces/~dev": {}, "spaces": {}, "spaces/%7Ealice": {}} {
 		p, ok := wk.PlaceAt(folder)
 		if p != want || ok != (want != Place{}) {
 			t.Errorf("PlaceAt(%q) = %+v, %v; want %+v", folder, p, ok, want)
@@ -151,8 +154,8 @@ func TestWhatAPlaceAnswers(t *testing.T) {
 // user's own and the shared ones, never by way of a group; elsewhere the
 // shared ones alone; without users all.
 func TestWhatEveryReaderOfAPlaceSees(t *testing.T) {
-	slugs := []string{"notes/x", "private/alice/x", "Private/Alice/x", "private/bob/x", "private/zed/x", "private/x",
-		"groups/dev/x", "groups/ops/x", "groups/nobody/x", "groups/Not_A_Group/x"}
+	slugs := []string{"notes/x", "spaces/~alice/x", "Spaces/~Alice/x", "spaces/~bob/x", "spaces/~zed/x", "spaces/~x",
+		"spaces/dev/x", "spaces/ops/x", "spaces/nobody/x", "spaces/Not_A_Group/x"}
 	seen := func(wk *Wiki, slug string, tasks []*Task) []string {
 		refs := make([]string, 0, 2*len(tasks)+1)
 		for _, task := range tasks {
@@ -194,8 +197,8 @@ func TestWhatEveryReaderOfAPlaceSees(t *testing.T) {
 			newTestTask(t, wk, "bob", "Ops's", false, "list", opsList)}
 		shared := []string{"Shared by id", "Shared by start"}
 		alices := []string{"Alice's by id", "Alice's by start", "Shared by id", "Shared by start"}
-		want := map[string][]string{"private/alice/x": alices, "Private/Alice/x": alices,
-			"private/bob/x": {"Bob's by id", "Bob's by start", "Shared by id", "Shared by start"}}
+		want := map[string][]string{"spaces/~alice/x": alices, "Spaces/~Alice/x": alices,
+			"spaces/~bob/x": {"Bob's by id", "Bob's by start", "Shared by id", "Shared by start"}}
 		for _, when := range []string{"alice in dev", "alice in no group"} {
 			if when == "alice in no group" {
 				withGroups(t, wk, nil, "alice", "bob:ops", "carol:dev")

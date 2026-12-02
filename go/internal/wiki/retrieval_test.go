@@ -72,7 +72,7 @@ func TestIndexCacheFollowsTheUsers(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	docs := []*wiki.SearchDoc{
 		{Slug: "plans", Tokens: fixedTokens("plans", "quokkaflute")},
-		{Slug: "private/alice/diary", Tokens: fixedTokens("diary", "secretword")},
+		{Slug: "spaces/~alice/diary", Tokens: fixedTokens("diary", "secretword")},
 	}
 	var c wiki.IndexCache
 	bob := &wiki.Req{User: wiki.AsUser("bob")}
@@ -120,12 +120,12 @@ func indexCacheStaysAsIfBuiltAfresh(t *testing.T, file string) {
 		serial++
 		switch r.Intn(8) {
 		case 6: // a group's page, a group's that includes it, a group's nobody is in, no one's
-			folder := []string{"groups/dev", "groups/all", "groups/empty", "private/nobody"}[r.Intn(4)]
+			folder := []string{"spaces/dev", "spaces/all", "spaces/empty", "spaces/~nobody"}[r.Intn(4)]
 			return &wiki.SearchDoc{Slug: fmt.Sprintf("%s/g%d", folder, serial), Tokens: fixedTokens(tokens()...)}
 		case 0:
-			return &wiki.SearchDoc{Slug: fmt.Sprintf("private/alice/a%d", serial), Tokens: fixedTokens(tokens()...)}
+			return &wiki.SearchDoc{Slug: fmt.Sprintf("spaces/~alice/a%d", serial), Tokens: fixedTokens(tokens()...)}
 		case 1:
-			return &wiki.SearchDoc{Slug: fmt.Sprintf("private/bob/b%d", serial), Tokens: fixedTokens(tokens()...)}
+			return &wiki.SearchDoc{Slug: fmt.Sprintf("spaces/~bob/b%d", serial), Tokens: fixedTokens(tokens()...)}
 		case 2:
 			owner := []wiki.Owner{"", "alice", "bob"}[r.Intn(3)]
 			return &wiki.SearchDoc{Slug: taskfiles.DirName, Task: &wiki.Task{ID: fmt.Sprintf("t%d", serial), Owner: owner}, Tokens: fixedTokens(tokens()...)}
@@ -349,7 +349,7 @@ func TestUsersWithNothingPrivateShareAnIndex(t *testing.T) {
 	wikitest.WithUsers(t, wk, "alice", "bob", "carol")
 	docs := []*wiki.SearchDoc{
 		{Slug: "p1", Tokens: fixedTokens("apple")}, {Slug: "p2", Tokens: fixedTokens("pear")},
-		{Slug: "private/alice/a", Tokens: fixedTokens("fig")},
+		{Slug: "spaces/~alice/a", Tokens: fixedTokens("fig")},
 	}
 	var c wiki.IndexCache
 	c.Get(wk, &wiki.Req{User: wiki.AsUser("bob")}, docs)
@@ -641,13 +641,13 @@ func TestStartReadsNoPages(t *testing.T) {
 // there is the same file after, not one written anew with the same bytes),
 // whether its name is a group's or no one's.
 func TestALinkAmongTheGroupsIndexFoldersIsRemoved(t *testing.T) {
-	wk := wikitest.New(t, map[string]string{"a": "# Ay\n\nalpha\n", "groups/dev/d": "# Dee\n\nalpha\n"})
+	wk := wikitest.New(t, map[string]string{"a": "# Ay\n\nalpha\n", "spaces/dev/d": "# Dee\n\nalpha\n"})
 	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob")
 	wikitest.RestartSearch(wk)
 	t.Cleanup(func() { wikitest.RestartSearch(wk) })
 	wk.SearchIndex(nil)
 	wk.ChunkIndex(nil)
-	real := wk.StatePath("index", "groups", "dev")
+	real := wk.StatePath("index", "spaces", "dev")
 	if _, err := os.Stat(filepath.Join(real, "pages.idx")); err != nil {
 		t.Fatalf("the group's index file: %v", err)
 	}
@@ -681,7 +681,7 @@ func TestALinkAmongTheGroupsIndexFoldersIsRemoved(t *testing.T) {
 	if err := os.RemoveAll(real); err != nil {
 		t.Fatal(err)
 	}
-	links := []string{real, wk.StatePath("index", "groups", "nobody")}
+	links := []string{real, wk.StatePath("index", "spaces", "nobody")}
 	for _, l := range links {
 		if err := os.Symlink(outside, l); err != nil {
 			t.Skip("no symlinks here:", err)
@@ -732,14 +732,14 @@ func TestALinkAmongTheGroupsIndexFoldersIsRemoved(t *testing.T) {
 // removed where the link points, and a member finds the group's pages from
 // memory.
 func TestALinkPutAmongTheGroupsIndexFoldersLaterIsNotFollowed(t *testing.T) {
-	wk := wikitest.New(t, map[string]string{"a": "# Ay\n\nalpha\n", "groups/dev/d": "# Dee\n\nalpha\n"})
+	wk := wikitest.New(t, map[string]string{"a": "# Ay\n\nalpha\n", "spaces/dev/d": "# Dee\n\nalpha\n"})
 	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob")
 	wikitest.RestartSearch(wk)
 	t.Cleanup(func() { wikitest.RestartSearch(wk) })
 	alice := &wiki.Req{User: wiki.AsUser("alice")}
 	wk.SearchIndex(alice)
 	wk.ChunkIndex(alice)
-	real := wk.StatePath("index", "groups", "dev")
+	real := wk.StatePath("index", "spaces", "dev")
 	outside := t.TempDir()
 	files := []string{"pages.idx", "sections.idx", "tasks-pages.idx", "tasks-sections.idx"}
 	want, was := map[string][]byte{}, map[string]os.FileInfo{}
@@ -788,7 +788,7 @@ func TestALinkPutAmongTheGroupsIndexFoldersLaterIsNotFollowed(t *testing.T) {
 	// More pages than an index takes as changes: it is built again.
 	n := wiki.MaxChanges(0) + 8
 	for i := range n {
-		wikitest.WritePageNow(t, wk, fmt.Sprintf("groups/dev/n%d", i), fmt.Sprintf("# N %d\n\nalpha %d\n\n## More\n\nbeta %d\n", i, i, i))
+		wikitest.WritePageNow(t, wk, fmt.Sprintf("spaces/dev/n%d", i), fmt.Sprintf("# N %d\n\nalpha %d\n\n## More\n\nbeta %d\n", i, i, i))
 	}
 	alice = &wiki.Req{User: wiki.AsUser("alice")}
 	if got := len(wk.SearchIndex(alice).Search("alpha", 1000)); got != n+2 {
@@ -800,7 +800,7 @@ func TestALinkPutAmongTheGroupsIndexFoldersLaterIsNotFollowed(t *testing.T) {
 	untouched("after the group's indexes were built again")
 
 	// The group's pages gone: its index files would be removed.
-	if err := os.RemoveAll(filepath.Join(wk.Cfg.Data, "groups", "dev")); err != nil {
+	if err := os.RemoveAll(filepath.Join(wk.Cfg.Data, "spaces", "dev")); err != nil {
 		t.Fatal(err)
 	}
 	alice = &wiki.Req{User: wiki.AsUser("alice")}
@@ -818,8 +818,8 @@ func TestALinkPutAmongTheGroupsIndexFoldersLaterIsNotFollowed(t *testing.T) {
 func TestStartReadsNoPagesOfAGroupWithoutMembers(t *testing.T) {
 	pages := map[string]string{"a": "# Ay\n\nalpha\n"}
 	for i := range 10 {
-		pages[fmt.Sprintf("groups/ops/n%d", i)] = fmt.Sprintf("# N %d\n\nalpha %d\n\n## More\n\nbeta %d\n", i, i, i)
-		pages[fmt.Sprintf("groups/dev/d%d", i)] = fmt.Sprintf("# D %d\n\nalpha %d\n", i, i)
+		pages[fmt.Sprintf("spaces/ops/n%d", i)] = fmt.Sprintf("# N %d\n\nalpha %d\n\n## More\n\nbeta %d\n", i, i, i)
+		pages[fmt.Sprintf("spaces/dev/d%d", i)] = fmt.Sprintf("# D %d\n\nalpha %d\n", i, i)
 	}
 	wk := wikitest.New(t, pages)
 	wikitest.WithGroups(t, wk, nil, "alice:dev,ops", "bob")
@@ -831,7 +831,7 @@ func TestStartReadsNoPagesOfAGroupWithoutMembers(t *testing.T) {
 	wk.SearchIndex(nil)
 	wk.ChunkIndex(nil)
 	for _, f := range []string{"pages.idx", "sections.idx"} {
-		if _, err := os.Stat(wk.StatePath("index", "groups", "ops", f)); err != nil {
+		if _, err := os.Stat(wk.StatePath("index", "spaces", "ops", f)); err != nil {
 			t.Fatalf("the group's index file is kept while its folder has pages: %v", err)
 		}
 	}
@@ -935,7 +935,7 @@ func TestAnEditInAGroupReadsOnlyThatPage(t *testing.T) {
 		var docs []*wiki.SearchDoc
 		for i := range 100 {
 			docs = append(docs, doc(fmt.Sprintf("p%d", i), "apple", fmt.Sprintf("w%d", i%7)))
-			docs = append(docs, doc(fmt.Sprintf("groups/dev/g%d", i), "apple", "pear", fmt.Sprintf("w%d", i%5)))
+			docs = append(docs, doc(fmt.Sprintf("spaces/dev/g%d", i), "apple", "pear", fmt.Sprintf("w%d", i%5)))
 		}
 		alice := &wiki.Req{User: wiki.AsUser("alice")}
 		c := &wiki.IndexCache{File: file}
@@ -948,9 +948,9 @@ func TestAnEditInAGroupReadsOnlyThatPage(t *testing.T) {
 		fresh := func() []*wiki.SearchDoc { return wk.NewDocIndex(docs).Search("apple pear w3 plum", 1000) }
 
 		asked = 0
-		docs[7] = doc("groups/dev/g3", "apple", "plum", "w3")
-		docs = slices.Delete(docs, 21, 22) // groups/dev/g10 is deleted
-		docs = slices.Insert(docs, 40, doc("groups/dev/new", "plum", "plum"))
+		docs[7] = doc("spaces/dev/g3", "apple", "plum", "w3")
+		docs = slices.Delete(docs, 21, 22) // spaces/dev/g10 is deleted
+		docs = slices.Insert(docs, 40, doc("spaces/dev/new", "plum", "plum"))
 		got := c.Get(wk, alice, docs).Search("apple pear w3 plum", 1000)
 		if asked != 2 || dev.Base != group || len(dev.Dead) != 2 || len(dev.Delta) != 2 || wikitest.SharedIn(c).Base != shared || len(wikitest.SharedIn(c).Dead)+len(wikitest.SharedIn(c).Delta) != 0 {
 			t.Errorf("%q: after three changes in the group: %d docs' tokens asked for (want the 2 new), the group's index made anew: %v, %d dead and %d new in it, %d changes to the shared one",
@@ -968,7 +968,7 @@ func TestAnEditInAGroupReadsOnlyThatPage(t *testing.T) {
 
 		edits := 0
 		for i, d := range docs { // past MaxChanges: the group's is built again
-			if edits < 40 && strings.HasPrefix(d.Slug, "groups/dev/g") && d.Slug != "groups/dev/g3" {
+			if edits < 40 && strings.HasPrefix(d.Slug, "spaces/dev/g") && d.Slug != "spaces/dev/g3" {
 				docs[i] = doc(d.Slug, "apple", "quince", fmt.Sprintf("w%d", i%3))
 				edits++
 			}
@@ -992,7 +992,7 @@ func TestAnEditInAGroupReadsOnlyThatPage(t *testing.T) {
 }
 
 // A group's index is a file of its own in the group's folder under
-// .zone/index/groups/ (its pages', and its lists' tasks'), made when a
+// .zone/index/spaces/ (its pages', and its lists' tasks'), made when a
 // member first searches: the shared file has nothing of the group, a start
 // finds the group's there and asks no doc for its tokens, what is one
 // user's own is in no file, and a group's files go when its docs do.
@@ -1008,13 +1008,13 @@ func TestAGroupsIndexIsAFileOfItsOwn(t *testing.T) {
 	var docs []*wiki.SearchDoc
 	for i := range 20 {
 		docs = append(docs, doc(fmt.Sprintf("p%d", i), nil, "apple", fmt.Sprintf("w%d", i%7)))
-		docs = append(docs, doc(fmt.Sprintf("groups/dev/g%d", i), nil, "apple", "ocelotharp", fmt.Sprintf("w%d", i%5)))
+		docs = append(docs, doc(fmt.Sprintf("spaces/dev/g%d", i), nil, "apple", "ocelotharp", fmt.Sprintf("w%d", i%5)))
 	}
-	docs = append(docs, doc("private/alice/diary", nil, "apple", "annasword"))
+	docs = append(docs, doc("spaces/~alice/diary", nil, "apple", "annasword"))
 	docs = append(docs, doc(taskfiles.DirName, &wiki.Task{ID: "t1", Owner: taskmodel.GroupOwner("dev")}, "apple", "devtask"))
 	docs = append(docs, doc(taskfiles.DirName, &wiki.Task{ID: "t2", Owner: "alice"}, "apple", "ownt"))
 	alice, bob, carol := &wiki.Req{User: wiki.AsUser("alice")}, &wiki.Req{User: wiki.AsUser("bob")}, &wiki.Req{User: wiki.AsUser("carol")}
-	sharedFile, pagesFile, tasksFile := wk.StatePath("index", "pages.idx"), wk.StatePath("index", "groups", "dev", "pages.idx"), wk.StatePath("index", "groups", "dev", "tasks-pages.idx")
+	sharedFile, pagesFile, tasksFile := wk.StatePath("index", "pages.idx"), wk.StatePath("index", "spaces", "dev", "pages.idx"), wk.StatePath("index", "spaces", "dev", "tasks-pages.idx")
 	exists := func(path string) bool { _, err := os.Stat(path); return err == nil }
 
 	// Who is not in the group makes no file of it.
@@ -1057,9 +1057,9 @@ func TestAGroupsIndexIsAFileOfItsOwn(t *testing.T) {
 			}
 		}
 	}
-	entries, _ := os.ReadDir(wk.StatePath("index", "groups"))
+	entries, _ := os.ReadDir(wk.StatePath("index", "spaces"))
 	if len(entries) != 1 {
-		t.Errorf("%d folders in index/groups, want the one of dev", len(entries))
+		t.Errorf("%d folders in index/spaces, want the one of dev", len(entries))
 	}
 	if info, err := os.Stat(pagesFile); err != nil || info.Mode().Perm() != 0o600 {
 		t.Errorf("the group's file is readable by more than Zonewiki's user: %v", info.Mode().Perm())
@@ -1083,7 +1083,7 @@ func TestAGroupsIndexIsAFileOfItsOwn(t *testing.T) {
 
 	// A page edited while Zonewiki was down is the one change to the
 	// group's index a start finds.
-	docs[3] = doc("groups/dev/g1", nil, "apple", "ocelotharp", "plum")
+	docs[3] = doc("spaces/dev/g1", nil, "apple", "ocelotharp", "plum")
 	asked = 0
 	c = &wiki.IndexCache{File: "pages.idx"}
 	got := c.Get(wk, alice, docs).Search("plum ocelotharp", 1000)
@@ -1098,7 +1098,7 @@ func TestAGroupsIndexIsAFileOfItsOwn(t *testing.T) {
 	if exists(tasksFile) || !exists(pagesFile) {
 		t.Errorf("the group's tasks gone: their file is there %v, the pages' %v", exists(tasksFile), exists(pagesFile))
 	}
-	none := slices.DeleteFunc(slices.Clone(noTasks), func(d *wiki.SearchDoc) bool { return strings.HasPrefix(d.Slug, "groups/") })
+	none := slices.DeleteFunc(slices.Clone(noTasks), func(d *wiki.SearchDoc) bool { return strings.HasPrefix(d.Slug, "spaces/") })
 	c.Get(wk, alice, none)
 	if exists(pagesFile) || exists(filepath.Dir(pagesFile)) {
 		t.Errorf("the group's pages gone: their file is there %v, its folder %v", exists(pagesFile), exists(filepath.Dir(pagesFile)))
@@ -1107,7 +1107,7 @@ func TestAGroupsIndexIsAFileOfItsOwn(t *testing.T) {
 	// Files left by a group that went while Zonewiki was down go at the
 	// start's first search; another index's files there are left alone.
 	c.Get(wk, alice, docs)
-	other := wk.StatePath("index", "groups", "dev", "sections.idx")
+	other := wk.StatePath("index", "spaces", "dev", "sections.idx")
 	if err := os.WriteFile(other, []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -1137,10 +1137,10 @@ func TestAGroupsPagesAreInItsMembersIndexAlone(t *testing.T) {
 		{Slug: "p3", Tokens: fixedTokens("apple", "ocelotharq")},
 	}
 	groups := []*wiki.SearchDoc{
-		{Slug: "groups/dev/a", Tokens: fixedTokens("ocelotharp", "apple", "apple", "apple")},
-		{Slug: "groups/dev/b", Tokens: fixedTokens("ocelotharp", "pear", "pear", "pear", "pear", "pear", "pear")},
-		{Slug: "groups/product/c", Tokens: fixedTokens("ocelotharp", "plum")},
-		{Slug: "groups/nobody/d", Tokens: fixedTokens("ocelotharp")},
+		{Slug: "spaces/dev/a", Tokens: fixedTokens("ocelotharp", "apple", "apple", "apple")},
+		{Slug: "spaces/dev/b", Tokens: fixedTokens("ocelotharp", "pear", "pear", "pear", "pear", "pear", "pear")},
+		{Slug: "spaces/product/c", Tokens: fixedTokens("ocelotharp", "plum")},
+		{Slug: "spaces/nobody/d", Tokens: fixedTokens("ocelotharp")},
 	}
 	docs := slices.Concat(shared[:2], groups, shared[2:])
 	var c wiki.IndexCache
@@ -1240,7 +1240,7 @@ func TestASearchHidesWhatHiddenDocDoes(t *testing.T) {
 	docs := []*wiki.SearchDoc{
 		task("t1", "", ""), task("t2", "", "team"), task("h1", "@hiring", "hiring"), task("t3", "", "team"),
 		task("h2", "@hiring", "hiring"), task("a1", "alice", ""), task("b1", "bob", "mine"),
-		{Slug: "p1"}, {Slug: "private/alice/notes"}, {Slug: "groups/hiring/plan"},
+		{Slug: "p1"}, {Slug: "spaces/~alice/notes"}, {Slug: "spaces/hiring/plan"},
 	}
 	for _, rq := range []*wiki.Req{nil, {User: wiki.AsUser("alice")}, {User: wiki.AsUser("bob")}, {User: wiki.AsUser("carol")}, {User: wiki.AsUser(wiki.Visitor)}} {
 		hidden := wk.DocHider(rq)
@@ -1284,7 +1284,7 @@ func TestAMembersIndexOfALargeGroup(t *testing.T) {
 	for i := 0; i < 4000; i++ {
 		slug := fmt.Sprintf("p%d", i)
 		if i%2 == 0 {
-			slug = "groups/dev/" + slug
+			slug = "spaces/dev/" + slug
 		}
 		docs = append(docs, &wiki.SearchDoc{Slug: slug, Tokens: fixedTokens(text()...)})
 	}
@@ -1338,9 +1338,9 @@ func TestTheSharedIndexIsChosenByItsPlace(t *testing.T) {
 		docs = append(docs, doc(fmt.Sprintf("p%d", i), nil, "apple", "sharedword", fmt.Sprintf("w%d", i)))
 	}
 	for i := range 6 {
-		docs = append(docs, doc(fmt.Sprintf("groups/dev/g%d", i), nil, "apple", "ocelotharp", fmt.Sprintf("w%d", i%4)))
+		docs = append(docs, doc(fmt.Sprintf("spaces/dev/g%d", i), nil, "apple", "ocelotharp", fmt.Sprintf("w%d", i%4)))
 	}
-	docs = append(docs, doc("private/alice/diary", nil, "apple", "annasword"))
+	docs = append(docs, doc("spaces/~alice/diary", nil, "apple", "annasword"))
 	sharedTask := doc(taskfiles.DirName, &wiki.Task{ID: "t0"}, "apple", "sharedtask")
 	docs = append(docs, sharedTask)
 	docs = append(docs, doc(taskfiles.DirName, &wiki.Task{ID: "t1", Owner: taskmodel.GroupOwner("dev")}, "apple", "devtask"))
@@ -1474,14 +1474,15 @@ func TestEveryAskerReadsTheIndexesOfTheirPlaces(t *testing.T) {
 		pages(group+"'s", wiki.GroupFolder(group)+"/")
 		task(group+"'s", taskmodel.GroupOwner(group))
 	}
-	// No one's: a group nobody is in, a user there isn't, the users' and the
-	// groups' folders themselves.
+	// No one's: a group nobody is in, a user there isn't, spaces/ itself, and
+	// private/ and groups/, where users' and groups' pages were kept before.
 	pages("no one's", wiki.GroupFolder("nobody")+"/")
 	task("no one's", taskmodel.GroupOwner("nobody"))
 	pages("no one's", wiki.UserFolder("ghost")+"/")
 	task("no one's", taskmodel.UserOwner("ghost"))
-	pages("no one's", wiki.UsersFolder()+"/")
-	pages("no one's", wiki.GroupsFolder()+"/")
+	pages("no one's", wiki.SpacesFolder()+"/")
+	pages("no one's", "private/alice/")
+	pages("no one's", "groups/dev/")
 	// Under the visitor's name: its folder is no user's, and its tasks'
 	// place is one that takes the visitor.
 	pages("no one's", wiki.UserFolder(wiki.Visitor)+"/")
@@ -1570,7 +1571,7 @@ func TestTheSharedPlaceWithoutDocsHasNoIndex(t *testing.T) {
 		return d
 	}
 	none := []*wiki.SearchDoc{
-		doc("groups/dev/a", "apple", "ocelotharp"), doc("groups/dev/b", "apple", "pear", "pear"), doc("private/alice/c", "apple", "fig"),
+		doc("spaces/dev/a", "apple", "ocelotharp"), doc("spaces/dev/b", "apple", "pear", "pear"), doc("spaces/~alice/c", "apple", "fig"),
 	}
 	with := slices.Concat([]*wiki.SearchDoc{doc("p1", "apple", "sharedword"), doc("p2", "pear", "sharedword", "plum")}, none)
 	alice, bob := &wiki.Req{User: wiki.AsUser("alice")}, &wiki.Req{User: wiki.AsUser("bob")}

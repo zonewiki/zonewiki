@@ -1,6 +1,6 @@
 // Task lists: a list is a place a task is in, kept in a registry beside the
 // task files (lists.json; package taskfiles): the shared lists in _tasks/,
-// a user's private ones in private/<user>/_tasks/. A task names its list
+// a user's private ones in spaces/~<user>/_tasks/. A task names its list
 // (Task.List), and its file says which registry that name is in, so a task
 // in a private list is its user's alone and every other task is shared.
 // Here: the lists a user sees, their pins, and the operations on lists

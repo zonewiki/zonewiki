@@ -52,7 +52,12 @@ func TestSplitLines(t *testing.T) {
 }
 
 func TestToSlug(t *testing.T) {
-	for in, want := range map[string]string{" Notes / My Page! ": "notes/my-page", "Ärger": "rger", "a//b": "a/b"} {
+	for in, want := range map[string]string{" Notes / My Page! ": "notes/my-page", "Ärger": "rger", "a//b": "a/b",
+		// "~" only first in the part after spaces at the top, a user's folder.
+		"spaces/~Alice/Notes": "spaces/~alice/notes", "Spaces/~alice": "spaces/~alice", " spaces / ~ bob /x": "spaces/~bob/x",
+		"/spaces//~alice/x": "spaces/~alice/x", "spaces/~~alice": "spaces/~alice", "spaces/a~b": "spaces/a-b",
+		"spaces/~": "spaces", "spaces/~/x": "spaces/x", "spaces/dev/~x": "spaces/dev/x", "notes/~x": "notes/x", "~alice": "alice",
+		"a/spaces/~b": "a/spaces/b", "spaces~/x": "spaces/x", "spaceſ/~a": "space/a", "spaces/~alice/~x~": "spaces/~alice/x"} {
 		if got := ToSlug(in); got != want {
 			t.Errorf("%q: got %q, want %q", in, got, want)
 		}

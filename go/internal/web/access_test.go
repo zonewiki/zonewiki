@@ -1,10 +1,12 @@
 package web
 
 import (
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 	"zonewiki/internal/wiki"
@@ -13,7 +15,7 @@ import (
 
 // A visit to Private whose home is there doesn't wait for a page write.
 func TestPrivateHomeDoesntWaitForWrites(t *testing.T) {
-	wk := wikitest.New(t, map[string]string{"private/alice/index": "# Alice\n"})
+	wk := wikitest.New(t, map[string]string{"spaces/~alice/index": "# Alice\n"})
 	s := *wk.Settings()
 	s.Users = map[string]*wiki.User{"alice": {Name: "alice"}}
 	wk.Current.Store(&s)
@@ -45,19 +47,19 @@ func TestUploadPathIsTheNamesOwnFile(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice", "bob")
 	root := wk.Cfg.Data
-	for _, dir := range []string{"_assets", "private/alice/_assets", "private/bob"} {
+	for _, dir := range []string{"_assets", "spaces/~alice/_assets", "spaces/~bob"} {
 		if err := os.MkdirAll(filepath.Join(root, dir), 0o777); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := os.WriteFile(filepath.Join(root, "private/alice/_assets/photo.png"), []byte("hers"), 0o666); err != nil {
+	if err := os.WriteFile(filepath.Join(root, "spaces/~alice/_assets/photo.png"), []byte("hers"), 0o666); err != nil {
 		t.Fatal(err)
 	}
 	for link, target := range map[string]string{
-		"_assets/leak.png":    filepath.Join(root, "private/alice/_assets/photo.png"),
+		"_assets/leak.png":    filepath.Join(root, "spaces/~alice/_assets/photo.png"),
 		"_assets/passwd.txt":  "/etc/passwd",
 		"_assets/gone.png":    filepath.Join(root, "nowhere.png"),
-		"private/bob/_assets": filepath.Join(root, "private/alice/_assets"),
+		"spaces/~bob/_assets": filepath.Join(root, "spaces/~alice/_assets"),
 	} {
 		if err := os.Symlink(target, filepath.Join(root, link)); err != nil {
 			t.Fatal(err)
@@ -76,7 +78,7 @@ func TestUploadPathIsTheNamesOwnFile(t *testing.T) {
 			t.Errorf("UploadPath(%v, %q) = %s", c.p, c.name, p)
 		}
 	}
-	if p, ok := wk.UploadPath(alice, "photo.png"); !ok || p != filepath.Join(root, "private/alice/_assets/photo.png") {
+	if p, ok := wk.UploadPath(alice, "photo.png"); !ok || p != filepath.Join(root, "spaces/~alice/_assets/photo.png") {
 		t.Errorf("her own upload: %q %v", p, ok)
 	}
 	if p, ok := wk.UploadPath(shared, "new.png"); !ok || p != filepath.Join(root, "_assets/new.png") {
@@ -87,5 +89,77 @@ func TestUploadPathIsTheNamesOwnFile(t *testing.T) {
 	}
 	if validName(`..\..\etc\passwd`) {
 		t.Error(`validName takes a '\'`)
+	}
+}
+
+// The uploads kept in a user's or a group's folder are served by one route,
+// GET /spaces/{space}/_assets/{file}, to who sees the place and to no one
+// else (404, as for a file that isn't there): a user's folder by its "~",
+// as the link spells it or percent-encoded, a group's by its name. The
+// links Zonewiki writes (UploadURL) are what the route serves, and what
+// lies in private/ or groups/ at the wiki's top is served to no one.
+func TestSpaceUploadsAreServedToWhoSeesThePlace(t *testing.T) {
+	wk := wikitest.New(t, nil)
+	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob")
+	wk.SessionKey = []byte(strings.Repeat("k", 64))
+	root := wk.Cfg.Data
+	for rel, text := range map[string]string{
+		"spaces/~alice/_assets/a b.png": "hers", "spaces/dev/_assets/d.png": "the group's",
+		"spaces/alice/_assets/g.png": "the group alice's", "spaces/~ghost/_assets/x.png": "no one's",
+		"private/alice/_assets/a b.png": "from before", "groups/dev/_assets/d.png": "from before",
+	} {
+		if err := os.MkdirAll(filepath.Join(root, filepath.Dir(rel)), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, rel), []byte(text), 0o666); err != nil {
+			t.Fatal(err)
+		}
+	}
+	srv := httptest.NewServer(web(wk).NewHandler())
+	defer srv.Close()
+	get := func(user, path string) (int, string) {
+		t.Helper()
+		w := httptest.NewRecorder()
+		web(wk).setSession(w, httptest.NewRequest("GET", "/", nil), user)
+		req, _ := http.NewRequest("GET", srv.URL+path, nil)
+		req.Host = "localhost:5000" // the Host check's
+		req.AddCookie(w.Result().Cookies()[0])
+		client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+		resp, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		body, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, string(body)
+	}
+	hers := wiki.UploadURL(wk.PlaceOf("spaces/~alice/x"), "a b.png")
+	devs := wiki.UploadURL(wk.PlaceOf("spaces/dev/x"), "d.png")
+	if hers != "/spaces/~alice/_assets/a%20b.png" || devs != "/spaces/dev/_assets/d.png" {
+		t.Fatalf("the links: %s, %s", hers, devs)
+	}
+	for _, c := range []struct {
+		user, path string
+		want       string // "" for a 404 (or anything but the file)
+	}{
+		{"alice", hers, "hers"},
+		{"alice", "/spaces/%7Ealice/_assets/a%20b.png", "hers"},
+		{"alice", "/spaces/%7ealice/_assets/a%20b.png", "hers"},
+		{"bob", hers, ""},
+		{"bob", "/spaces/%7Ealice/_assets/a%20b.png", ""},
+		{"bob", "/spaces/~bob/../~alice/_assets/a%20b.png", ""},
+		{"alice", "/spaces/~Alice/_assets/a%20b.png", ""}, // a folder only folded to hers: as a link spells it, or not at all
+		{"alice", "/spaces/alice/_assets/g.png", ""},      // the group alice's, which she isn't in
+		{"alice", "/spaces/~ghost/_assets/x.png", ""},     // of no user
+		{"alice", devs, "the group's"},
+		{"bob", devs, ""},
+		{"alice", "/spaces/~dev/_assets/d.png", ""},
+		{"alice", "/private/alice/_assets/a%20b.png", ""},
+		{"alice", "/groups/dev/_assets/d.png", ""},
+	} {
+		code, body := get(c.user, c.path)
+		if c.want == "" && code == http.StatusOK || c.want != "" && (code != http.StatusOK || body != c.want) {
+			t.Errorf("%s GET %s: %d %q, want %q", c.user, c.path, code, body, c.want)
+		}
 	}
 }

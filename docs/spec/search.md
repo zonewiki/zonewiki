@@ -631,8 +631,8 @@ docs in another order than the file's (a task moved in its list) keep their numb
 
 ### A group's index files
 
-A group's docs are in files of the group's own, in its folder `.zone/index/groups/<group>/`:
-`pages.idx` and `sections.idx` for the pages in `groups/<group>/`, `tasks-pages.idx` and `tasks-sections.idx` for its lists' tasks and its pages that say tasks' titles (each index ranks tasks with its docs, so each has the tasks' words).
+A group's docs are in files of the group's own, in its folder `.zone/index/spaces/<group>/`:
+`pages.idx` and `sections.idx` for the pages in `spaces/<group>/`, `tasks-pages.idx` and `tasks-sections.idx` for its lists' tasks and its pages that say tasks' titles (each index ranks tasks with its docs, so each has the tasks' words).
 They are index files like the shared ones (the same format, written, merged, mapped and checked the same way, readable by Zonewiki's user alone),
 made when a member first searches and written anew when the group's changes pass `MaxChanges`.
 The shared files have nothing of a group, and a group's files are opened for its members' searches alone (`PlacePath`, `PlaceDocs.prepare`),

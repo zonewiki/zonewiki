@@ -28,21 +28,12 @@ func (sv *Server) serveUpload(w http.ResponseWriter, r *http.Request) {
 	sv.serveUploadFile(w, r, wiki.Everyone(), r.PathValue("path"))
 }
 
-// servePrivateUpload: a user's private upload, to that user only (404 for
-// anyone else, as for a file that isn't there).
-func (sv *Server) servePrivateUpload(w http.ResponseWriter, r *http.Request) {
-	p, ok := sv.wk.PlaceAt(wiki.UserFolder(r.PathValue("user")))
-	if !ok || !p.Sees(sv.wk, userOf(r)) {
-		http.NotFound(w, r)
-		return
-	}
-	sv.serveUploadFile(w, r, p, r.PathValue("file"))
-}
-
-// serveGroupUpload: a group's upload, to its members only (404 for anyone
-// else, as for a file that isn't there, and for a group that isn't).
-func (sv *Server) serveGroupUpload(w http.ResponseWriter, r *http.Request) {
-	p, ok := sv.wk.PlaceAt(wiki.GroupFolder(r.PathValue("group")))
+// serveSpaceUpload: an upload kept in a user's folder (spaces/~<user>/),
+// to that user only, or in a group's (spaces/<group>/), to its members
+// only: 404 for anyone else, as for a file that isn't there, and for a
+// folder that is no one's (of no user, of no group's name).
+func (sv *Server) serveSpaceUpload(w http.ResponseWriter, r *http.Request) {
+	p, ok := sv.wk.PlaceAt(wiki.SpaceFolder(r.PathValue("space")))
 	if !ok || !p.Sees(sv.wk, userOf(r)) {
 		http.NotFound(w, r)
 		return

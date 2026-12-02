@@ -201,7 +201,7 @@ func (tl *Tools) pageName(raw string) (string, error) {
 }
 
 // newSlug: the slug a new page gets from a name or slug (pageName), also
-// refused where user may not write: in private/ outside their own folder,
+// refused where user may not write: in spaces/ outside their own folder,
 // a guide for anyone but an admin, anything for a viewer.
 func (tl *Tools) newSlug(raw string, user asker.Asker) (string, error) {
 	slug, err := tl.pageName(raw)
@@ -300,28 +300,28 @@ func (tl *Tools) pageOrSeenSlug(raw string, user asker.Asker) (string, error) {
 	return slug, err
 }
 
-// NotYours: the refusal of a page in private/ that isn't in user's own
-// folder, or in groups/ and in no folder of a group they are in (which
-// says nothing of whether it exists).
+// NotYours: the refusal of a page in spaces/ that isn't in user's own
+// folder, or in a group's folder of a group they aren't in (which says
+// nothing of whether it exists).
 func (tl *Tools) NotYours(slug string, user asker.Asker) string {
-	if wiki.InGroupsFolder(strings.ToLower(path.Clean(slug))) && tl.wk.Settings().Users != nil {
+	if wiki.InGroupFolder(strings.ToLower(path.Clean(slug))) && tl.wk.Settings().Users != nil {
 		if in := tl.wk.GroupPlaces(user); len(in) > 0 {
 			folders := make([]string, len(in))
 			for i, p := range in {
 				folders[i] = p.Folder()
 			}
-			return strconv.Quote(slug) + ": of " + wiki.GroupsFolder() + "/, only the folders of the groups you are in are yours to read or write (" +
+			return strconv.Quote(slug) + ": of " + wiki.SpacesFolder() + "/, only the folders of the groups you are in are yours to read or write (" +
 				strings.Join(folders, "/, ") + "/)"
 		}
-		return strconv.Quote(slug) + ": " + wiki.GroupsFolder() + "/ holds the groups' folders, which only a group's members see, and you are in no group"
+		return strconv.Quote(slug) + ": " + wiki.SpacesFolder() + "/ holds the groups' folders, which only a group's members see, and you are in no group"
 	}
 	if tl.wk.LacksPrivate(user) {
-		return strconv.Quote(slug) + ": " + wiki.UsersFolder() + "/ holds the users' private folders, and this connection wasn't given yours"
+		return strconv.Quote(slug) + ": " + wiki.SpacesFolder() + "/ holds the users' private folders, and this connection wasn't given yours"
 	}
 	if own := tl.wk.PrivateFolder(user); own != "" {
-		return strconv.Quote(slug) + ": of " + wiki.UsersFolder() + "/, only your own folder " + own + "/ is yours to read or write"
+		return strconv.Quote(slug) + ": of " + wiki.SpacesFolder() + "/, only your own folder " + own + "/ is yours to read or write"
 	}
-	return strconv.Quote(slug) + ": " + wiki.UsersFolder() + "/ holds the users' private folders, which only their users see"
+	return strconv.Quote(slug) + ": " + wiki.SpacesFolder() + "/ holds the users' private folders, which only their users see"
 }
 
 // similarPages: existing pages whose title or file name is close to a new

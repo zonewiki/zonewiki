@@ -504,7 +504,7 @@ one there already must be the asker's to write (`writablePage`), and what it hel
 One page that isn't the asker's or isn't as it was said to be (a new one there already, one there already missing, a page named twice), or a wiki without room, refuses the whole write: nothing is written or committed, not even the text kept first.
 `CreatePageOp` (a new page in the browser, `write_page`) is a call of it with one new page, `ReplacePagesOp` (`replace_in_pages`) with pages all there already, so the rules of making a page are written once.
 
-A markdown import (`ImportOp`) writes the converter's plan (`mdimport.Plan`) into a folder that isn't there yet: its files into the place's uploads, then its pages, the folder's index and a line on the place's home page (`index`, `private/<user>/index`, `groups/<group>/index`) that links the index, in one commit, "Import 214 pages and 87 files from my-vault".
+A markdown import (`ImportOp`) writes the converter's plan (`mdimport.Plan`) into a folder that isn't there yet: its files into the place's uploads, then its pages, the folder's index and a line on the place's home page (`index`, `spaces/~<user>/index`, `spaces/<group>/index`) that links the index, in one commit, "Import 214 pages and 87 files from my-vault".
 The pages go through `writePagesOp`, new, with the home there already (its text not yet in git kept first, "Save index"), and the files' paths in its commit (`pagesWrite.also`); a home not there yet is made first in its own commit, as a visit makes it, so the import's undo never deletes a home.
 Who may: anyone who may write pages in the folder (`checkImportFolder`: the shared wiki, their private folder, a group's they are in; not a place's own folder; a viewer or visitor nowhere) and upload to its place (`UploadPlace`); another user's folder answers as missing, a folder that is there is refused, so nothing clashes.
 Under the uploads' lock (`uploadMu`, after the task files' lock, before `CommitMu`) each file's name is checked again: one taken since the plan was made refuses the import, as the pages' links name it (an upload is never overwritten nor an imported file renamed).
@@ -643,7 +643,7 @@ An import of 5,000 notes is undone in about a second so (`tests/bench_import.py`
 
 #### Uploads undone
 
-**An upload is undone like a page**: a file straight in a place's `_assets/` (the shared `_assets/`, `private/<user>/_assets/`, `groups/<group>/_assets/`: `UploadOf`) that the change added is deleted again, one it replaced or deleted is written back as it was before the change, byte for byte (`gitBlob`: `git cat-file blob`, not the text a page's undo reads, which would make a picture's CR LF a LF).
+**An upload is undone like a page**: a file straight in a place's `_assets/` (the shared `_assets/`, `spaces/~<user>/_assets/`, `spaces/<group>/_assets/`: `UploadOf`) that the change added is deleted again, one it replaced or deleted is written back as it was before the change, byte for byte (`gitBlob`: `git cat-file blob`, not the text a page's undo reads, which would make a picture's CR LF a LF).
 So a file uploaded by mistake is taken away from Changes, and a change that adds pages and files together (a markdown import, How a page write is made) goes back whole.
 
 - **Who**: whoever sees the file and may upload there (`mayUndoUpload`: the place's rule, as `UploadPlace` asks of an upload; a viewer or a read-only connection none).

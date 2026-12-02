@@ -1,5 +1,5 @@
 // The private home (docs/spec/users.md, Private pages): with users, each
-// user's private folder has an index page, private/<user>/index, the hub of
+// user's private folder has an index page, spaces/~<user>/index, the hub of
 // their own sub-wiki. /private opens it (privateweb.go), making it first if
 // it is missing (EnsurePrivateHome).
 
@@ -20,7 +20,7 @@ import (
 // privateHomeText is what a new private home holds.
 const privateHomeText = "# Private\n\nPages in your private folder are hidden from the other users of this wiki.\n\n## Links\n\n"
 
-// PrivateHomeSlug: user's private home ("private/alice/index"), "" without users.
+// PrivateHomeSlug: user's private home ("spaces/~alice/index"), "" without users.
 func (wk *Wiki) PrivateHomeSlug(user Asker) string {
 	if folder := wk.PrivateFolder(user); folder != "" {
 		return folder + "/index"
@@ -29,7 +29,7 @@ func (wk *Wiki) PrivateHomeSlug(user Asker) string {
 }
 
 // isPrivateHome: slug is some user's private home (never renamed or deleted,
-// like the wiki's own home). Without users private/ is an ordinary folder.
+// like the wiki's own home). Without users spaces/ is an ordinary folder.
 func (wk *Wiki) isPrivateHome(slug string) bool {
 	p := wk.PlaceOf(slug)
 	return p.Personal() && slug == p.home()
@@ -71,7 +71,7 @@ func isGroupHomeText(text, group string) bool {
 		", and by no one else in this wiki.\n\n## Links\n\n"
 }
 
-// GroupHomeSlug: the home of a group's folder ("groups/dev/index").
+// GroupHomeSlug: the home of a group's folder ("spaces/dev/index").
 func GroupHomeSlug(group string) string { return GroupFolder(group) + "/index" }
 
 // GroupHomeURL: the URL of a group's home, the route GET /groups/{group}
@@ -81,7 +81,7 @@ func GroupHomeSlug(group string) string { return GroupFolder(group) + "/index" }
 func GroupHomeURL(group string) string { return "/groups/" + url.PathEscape(group) }
 
 // isGroupHome: slug is a group's home (never renamed or deleted, like the
-// wiki's own home and a private one). Without users groups/ is an ordinary
+// wiki's own home and a private one). Without users spaces/ is an ordinary
 // folder.
 func (wk *Wiki) isGroupHome(slug string) bool {
 	p := wk.PlaceOf(slug)
@@ -122,7 +122,7 @@ func (wk *Wiki) GroupWho(group string) string {
 // ShareTarget: a place a page can be shared to, as the page menu's dialog
 // offers it: the name it would have there, and who sees it then.
 type ShareTarget struct {
-	Slug  string   // where the page goes ("groups/dev/notes/x", "notes/x")
+	Slug  string   // where the page goes ("spaces/dev/notes/x", "notes/x")
 	Group string   // the group it is then for; "": everyone
 	Who   []string // the group's members now
 }

@@ -365,7 +365,7 @@ func TestGitLogAllOfPathsKnowsTheOtherFiles(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wk.Cfg.GitEnabled = true
 	wk.GitSetup()
-	all := []string{"notes.md", "notes/a.md", "notes/sub/b.md", "notesx/c.md", "private/alice/how to quit.md"}
+	all := []string{"notes.md", "notes/a.md", "notes/sub/b.md", "notesx/c.md", "spaces/~alice/how to quit.md"}
 	var files []string
 	for _, name := range all {
 		wikitest.WritePage(t, wk, name)
@@ -419,7 +419,7 @@ func TestGitLogAllTakesAFolderOnlyWithItsSlash(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	commit("The file", "solo", "other.md", "private/alice/a, b.md", "groups/dev/c to d.md")
+	commit("The file", "solo", "other.md", "spaces/~alice/a, b.md", "spaces/dev/c to d.md")
 	if err := os.Remove(filepath.Join(wk.Cfg.Data, "solo")); err != nil {
 		t.Fatal(err)
 	}
@@ -450,7 +450,7 @@ func TestGitLogAllTakesAFolderOnlyWithItsSlash(t *testing.T) {
 			}
 		}
 	}
-	if e := wk.GitLogAll("", []string{"other.md"}, 1, nil, nil); len(e) != 1 || !slices.Equal(e[0].Outside, []wiki.FileChange{{Path: "groups/dev/c to d.md", Kind: 'A'}, {Path: "private/alice/a, b.md", Kind: 'A'}, {Path: "solo", Kind: 'A'}}) {
+	if e := wk.GitLogAll("", []string{"other.md"}, 1, nil, nil); len(e) != 1 || !slices.Equal(e[0].Outside, []wiki.FileChange{{Path: "solo", Kind: 'A'}, {Path: "spaces/dev/c to d.md", Kind: 'A'}, {Path: "spaces/~alice/a, b.md", Kind: 'A'}}) {
 		t.Errorf("the files outside other.md: %+v", e)
 	}
 }
@@ -1188,11 +1188,11 @@ func TestNoDeltaForUploads(t *testing.T) {
 	wiki.NoDeltaForUploads(wk.Cfg.Data)
 	wiki.NoDeltaForUploads(wk.Cfg.Data)
 	b, _ := os.ReadFile(path)
-	if want := "*.psd binary\n_assets/** -delta\nprivate/*/_assets/** -delta\ngroups/*/_assets/** -delta\n_tasks/files/*/_assets/** -delta\n"; string(b) != want {
+	if want := "*.psd binary\n_assets/** -delta\nspaces/*/_assets/** -delta\n_tasks/files/*/_assets/** -delta\n"; string(b) != want {
 		t.Errorf("attributes: %q, want %q", b, want)
 	}
-	if out := wk.RunGitEnv(wiki.GitTimeout, "", []string{"GIT_LITERAL_PATHSPECS=0"}, "check-attr", "delta", "--", "_assets/photo.png", "private/anna/_assets/a.pdf", "p.md").Stdout; !strings.Contains(out, "_assets/photo.png: delta: unset") ||
-		!strings.Contains(out, "private/anna/_assets/a.pdf: delta: unset") || !strings.Contains(out, "p.md: delta: unspecified") {
+	if out := wk.RunGitEnv(wiki.GitTimeout, "", []string{"GIT_LITERAL_PATHSPECS=0"}, "check-attr", "delta", "--", "_assets/photo.png", "spaces/~anna/_assets/a.pdf", "p.md").Stdout; !strings.Contains(out, "_assets/photo.png: delta: unset") ||
+		!strings.Contains(out, "spaces/~anna/_assets/a.pdf: delta: unset") || !strings.Contains(out, "p.md: delta: unspecified") {
 		t.Errorf("git reads them as: %s", out)
 	}
 	if out := wk.RunGit("status", "--porcelain").Stdout; strings.Contains(out, "attributes") {

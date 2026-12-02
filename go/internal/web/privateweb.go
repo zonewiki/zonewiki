@@ -41,7 +41,7 @@ func (sv *Server) privateRoute(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, mdtext.PathURL("page", slug), http.StatusFound)
 }
 
-// groupRoute: GET /groups/<group> opens the group's home, groups/<group>/
+// groupRoute: GET /groups/<group> opens the group's home, spaces/<group>/
 // index, and makes it on the first visit of someone in the group who may
 // write (committed in their name); 404 to anyone who isn't in the group,
 // as for a group that isn't, and without users. Only a visit that makes

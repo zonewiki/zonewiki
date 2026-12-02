@@ -37,8 +37,8 @@ func TestRenameList(t *testing.T) {
 	wk := testWiki(t, map[string]string{
 		"shopping":            "# Shopping\n\n[[tasks: list=shop view=open]]\n\nAlso [here](/tasks?list=shop&view=open), `[[tasks: list=shop]]`.\n",
 		"other":               "# Other\n\n[[tasks: list=shopping tag=shop]]\n",
-		"private/alice/gifts": "# Mine\n\n[[tasks: list=gifts]] and [[tasks: list=shop]]\n",
-		"private/bob/gifts":   "# Bob's\n\n[[tasks: list=gifts]]\n",
+		"spaces/~alice/gifts": "# Mine\n\n[[tasks: list=gifts]] and [[tasks: list=shop]]\n",
+		"spaces/~bob/gifts":   "# Bob's\n\n[[tasks: list=gifts]]\n",
 	})
 	withUsers(t, wk, "alice", "bob")
 	mustList(t, wk, "alice", "shop", false)
@@ -67,7 +67,7 @@ func TestRenameList(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if done.Ref != "market" || done.Tasks != 1 || !slices.Equal(done.Pages, []string{"private/alice/gifts", "shopping"}) {
+	if done.Ref != "market" || done.Tasks != 1 || !slices.Equal(done.Pages, []string{"shopping", "spaces/~alice/gifts"}) {
 		t.Errorf("renamed: %+v", done)
 	}
 	got := openByID(wk, "alice")[milk.ID]
@@ -81,7 +81,7 @@ func TestRenameList(t *testing.T) {
 	if text, _ := ReadText(wk.SafePath("other")); !strings.Contains(text, "list=shopping tag=shop") {
 		t.Errorf("another list's page: %s", text)
 	}
-	if text, _ := ReadText(wk.SafePath("private/alice/gifts")); !strings.Contains(text, "[[tasks: list=gifts]] and [[tasks: list=market]]") {
+	if text, _ := ReadText(wk.SafePath("spaces/~alice/gifts")); !strings.Contains(text, "[[tasks: list=gifts]] and [[tasks: list=market]]") {
 		t.Errorf("her page: %s", text)
 	}
 	for _, u := range []string{"alice", "bob"} {
@@ -96,10 +96,10 @@ func TestRenameList(t *testing.T) {
 	if openByID(wk, "alice")[cake.ID].List != "presents" || openByID(wk, "bob")[bobs.ID].List != "gifts" {
 		t.Error("the private rename's tasks")
 	}
-	if text, _ := ReadText(wk.SafePath("private/alice/gifts")); !strings.Contains(text, "list=presents") {
+	if text, _ := ReadText(wk.SafePath("spaces/~alice/gifts")); !strings.Contains(text, "list=presents") {
 		t.Errorf("her page: %s", text)
 	}
-	if text, _ := ReadText(wk.SafePath("private/bob/gifts")); !strings.Contains(text, "list=gifts") {
+	if text, _ := ReadText(wk.SafePath("spaces/~bob/gifts")); !strings.Contains(text, "list=gifts") {
 		t.Errorf("bob's page: %s", text)
 	}
 	if got := refsOf(wk.PinnedLists(AsUser("alice"), wk.TaskLists(AsUser("alice")))); !slices.Equal(got, []string{"market", "presents"}) {
@@ -120,7 +120,7 @@ func TestAListRenamesPlanWritesNothing(t *testing.T) {
 	milk := newTestTask(t, wk, "alice", "Milk", false, "list", "shop")
 	pages := map[string]string{
 		"shopping":          "# Shopping\n\n[[tasks: list=shop view=open]]\n",
-		"private/bob/notes": "# Notes\n\nSee [the shop](/tasks?list=shop&view=open).\n",
+		"spaces/~bob/notes": "# Notes\n\nSee [the shop](/tasks?list=shop&view=open).\n",
 		"other":             "# Other\n\n[[tasks: list=shopping]]\n",
 	}
 	var paths []string
@@ -163,7 +163,7 @@ func TestAListRenamesPlanWritesNothing(t *testing.T) {
 	}
 	if want := map[string]string{
 		"shopping":          "# Shopping\n\n[[tasks: list=market view=open]]\n",
-		"private/bob/notes": "# Notes\n\nSee [the shop](/tasks?list=market&view=open).\n",
+		"spaces/~bob/notes": "# Notes\n\nSee [the shop](/tasks?list=market&view=open).\n",
 	}; !maps.Equal(texts, want) {
 		t.Errorf("the pages: %v", texts)
 	}
@@ -198,7 +198,7 @@ func TestAListRenamesPlanWritesNothing(t *testing.T) {
 		t.Error("the list or its task wasn't renamed")
 	}
 	subject, files := headCommit(t, wk)
-	if subject != "Rename list #shop to #market (test)" || !slices.Contains(files, "shopping.md") || !slices.Contains(files, "private/bob/notes.md") {
+	if subject != "Rename list #shop to #market (test)" || !slices.Contains(files, "shopping.md") || !slices.Contains(files, "spaces/~bob/notes.md") {
 		t.Errorf("the rename's commit: %q %v", subject, files)
 	}
 	if wk.IsUncommitted(filepath.Join(wk.Cfg.Data, "shopping.md")) {

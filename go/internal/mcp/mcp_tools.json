@@ -889,7 +889,7 @@
     },
     "group": {
      "type": "string",
-     "description": "With users: a group the user is in whose list it is, e.g. \"hiring\": only its members see it and its tasks (kept in groups/<group>/). Omit: everyone."
+     "description": "With users: a group the user is in whose list it is, e.g. \"hiring\": only its members see it and its tasks (kept in spaces/<group>/). Omit: everyone."
     },
     "summary": {
      "type": "string"

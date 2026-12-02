@@ -4,7 +4,7 @@
 // The shared tasks are in _tasks/ (tasks.json: the open ones;
 // closed.json: this month's closed; closed-YYYY-MM.json: an earlier
 // month's), a user's private ones in the same files under
-// private/<user>/_tasks/: private because they lie in their folder, like
+// spaces/~<user>/_tasks/: private because they lie in their folder, like
 // their pages. A task's file says whose it is (Task.Owner: the shared
 // owner, a user's, a group's), and a write files it there.
 //
@@ -215,8 +215,8 @@ func (s *Store) Release() {
 
 // Dir: the folder of owner's task files: _tasks/ in owner's Folder (the
 // wiki itself for the shared tasks, taskmodel.SharedOwner), such as
-// private/<user>/_tasks/ for a user's private ones (taskmodel.UserOwner)
-// and groups/<group>/_tasks/ for a group's (taskmodel.GroupOwner).
+// spaces/~<user>/_tasks/ for a user's private ones (taskmodel.UserOwner)
+// and spaces/<group>/_tasks/ for a group's (taskmodel.GroupOwner).
 // Where a task is kept is who sees it, as for a page: the place's folder.
 func (s *Store) Dir(owner Owner) string {
 	return filepath.Join(s.Root(), s.Folder(owner), DirName)

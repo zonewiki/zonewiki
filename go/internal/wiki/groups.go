@@ -2,7 +2,7 @@
 // named people, without an admin: they are its owner (owners in its
 // [group …] section), and its owners say who is in it and what it is
 // called. An admin manages every group there, also what it includes (a
-// group made of groups), and the folders in groups/ no one sees are found
+// group made of groups), and the folders in spaces/ no one sees are found
 // for them. Who is in a group is still said in one place, on the users
 // (groups in their sections): an owner's change writes it there, for their
 // group alone, as an admin's does for any. A rename takes the group's
@@ -47,7 +47,7 @@ func KnownGroups(s *Settings) []string {
 	return out
 }
 
-// StrayGroupNames: the groups whose folder in groups/ no one sees, by the
+// StrayGroupNames: the groups whose folder in spaces/ no one sees, by the
 // folder's name: an admin puts someone in one of them, and the folder is
 // that group's again.
 func (wk *Wiki) StrayGroupNames() []string {
@@ -84,7 +84,7 @@ func (wk *Wiki) MayMakeGroup(s *Settings, user Asker) bool {
 
 // GroupNameTaken: something goes by the group name already, so a new group
 // (or one renamed) can't take it: a group there is (someone is in it, or it
-// has a section), a name a group is said to include, a folder in groups/
+// has a section), a name a group is said to include, a folder in spaces/
 // (whose pages would be the new group's: a group nobody is in keeps its
 // folder), or a task list that is for it (which would be the new group's
 // too). The names of the groups are no secret among a wiki's users (a
@@ -92,7 +92,7 @@ func (wk *Wiki) MayMakeGroup(s *Settings, user Asker) bool {
 // nothing new.
 //
 // And what a group of that name left behind: its folder's history (a group
-// renamed or ended: its pages' versions are still read at groups/<name>/…,
+// renamed or ended: its pages' versions are still read at spaces/<name>/…,
 // by who is in a group of that name). A new group of the name would be
 // shown it, so the name stays taken; but for the group that went by it
 // (as: the group being renamed, whose was names it), which takes its own
@@ -124,7 +124,7 @@ func (wk *Wiki) groupNameUsed(s *Settings, name string) bool {
 	if s.isGroup(name) {
 		return true
 	}
-	entries, _ := os.ReadDir(filepath.Join(wk.Cfg.Data, GroupsFolder()))
+	entries, _ := os.ReadDir(filepath.Join(wk.Cfg.Data, SpacesFolder()))
 	for _, e := range entries {
 		if strings.ToLower(e.Name()) == name {
 			return true
@@ -135,7 +135,7 @@ func (wk *Wiki) groupNameUsed(s *Settings, name string) bool {
 
 // GroupTakenMsg: what who asks for a name that is taken is told.
 func GroupTakenMsg(name string) said {
-	return msgGroupNameTaken.With(name, GroupsFolder())
+	return msgGroupNameTaken.With(name, SpacesFolder())
 }
 
 // OneGroupName: the one group's name text names, or why it is none.
@@ -321,7 +321,7 @@ func RenameGroupInFile(f *settingsfile.File, s *Settings, old, name string) {
 // RenameGroupOp gives the group old the name nameText, for one who manages
 // it: what is the group's by its name follows, so nobody loses anything.
 // The lists that are for it are for the new name (one commit), its folder
-// groups/<old>/ moves to groups/<name>/ with every link to its pages
+// spaces/<old>/ moves to spaces/<name>/ with every link to its pages
 // re-pointed and its files along (moveFolder's commit, and one for the
 // files no page shows), and then the settings name it anew (the users, the
 // groups that include it, its section). Until that last step nobody is in
@@ -365,7 +365,7 @@ func (wk *Wiki) RenameGroupOp(user Asker, old, nameText string) (string, error) 
 	// made but for its commit (WrittenAnyway) is made: the rename goes on,
 	// since stopping there would leave the group's lists or pages under a
 	// name the settings don't know, seen by no one, and says so at the end.
-	// The group's lists and tasks are in its folder (groups/<group>/_tasks/),
+	// The group's lists and tasks are in its folder (spaces/<group>/_tasks/),
 	// so they go along with it.
 	var uncommitted error
 	if err := wk.moveGroupFolder(user, old, name); err != nil {
@@ -463,7 +463,7 @@ const (
 
 // RemoveGroupOp ends the group, for one who manages it. What is in its
 // folder goes first, as pages says: **move** takes the pages to the folder
-// folderText of the shared wiki (the group's name when empty: groups/dev/x
+// folderText of the shared wiki (the group's name when empty: spaces/dev/x
 // is dev/x, its home dev/index), with every link re-pointed and the files
 // they show, so everyone who uses the wiki sees them; **delete** deletes
 // the pages and their files (they stay in git). A folder with anything in

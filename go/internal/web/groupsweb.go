@@ -1,6 +1,6 @@
 // The Groups page (/groups, docs/spec/users.md, Groups): the groups a
 // user is in or owns, and an admin's every group and the folders in
-// groups/ no one sees; the forms that make a group, set its people, its
+// spaces/ no one sees; the forms that make a group, set its people, its
 // owners, its name and what it includes, leave it and end it, each a
 // route that asks an operation of groups.go and says what it did or why
 // it refused.
@@ -45,7 +45,7 @@ type groupsView struct {
 	MayMake        bool        // the user may write: the form that makes a group
 	People         []string    // the wiki's users, for the fields to choose from
 	AllGroups      []string    // every group there is, for an admin's fields to choose from
-	Stray          []string    // an admin's: folders in groups/ that no one sees
+	Stray          []string    // an admin's: folders in spaces/ that no one sees
 	Done, Error    string      // what the last change did, or why it was refused
 	// What the form that makes a group held when it was refused.
 	NewName, NewPeople string
@@ -65,7 +65,7 @@ type groupLink struct {
 	Counted  bool // too many to name: Count says it
 	Includes []string
 	Pages    int
-	Folder   bool // groups/<name>/ is there (said to an admin who isn't in it)
+	Folder   bool // spaces/<name>/ is there (said to an admin who isn't in it)
 	Member   bool // the user is in it (an owner may be none: no way to its pages then)
 	Owners   []string
 	Manages  bool

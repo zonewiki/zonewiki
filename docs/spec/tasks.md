@@ -1615,7 +1615,7 @@ Every reader asks `CanSeeList` (through `TaskLists(user)`, which gives only the 
 
 ### A group's lists
 
-With users a shared list is everyone's or a group's, as a page is (Group pages in `docs/spec/users.md`): **a group's list is kept in the group's folder** (`groups/<group>/_tasks/`: its registry `lists.json` and a folder per list, as `_tasks/` holds the shared ones), so who sees it and its tasks is who is in the group, by the one rule for places (`OwnerPlace`, `Place.Sees` in `go/internal/wiki/access.go`): a group made of groups (`@product` for who is in dev or in design: Groups in `docs/spec/users.md`) counts as it does for pages.
+With users a shared list is everyone's or a group's, as a page is (Group pages in `docs/spec/users.md`): **a group's list is kept in the group's folder** (`spaces/<group>/_tasks/`: its registry `lists.json` and a folder per list, as `_tasks/` holds the shared ones), so who sees it and its tasks is who is in the group, by the one rule for places (`OwnerPlace`, `Place.Sees` in `go/internal/wiki/access.go`): a group made of groups (`@product` for who is in dev or in design: Groups in `docs/spec/users.md`) counts as it does for pages.
 
 Its members see the list and its tasks, and change them.
 To anyone else it is no list, as another user's private list is: no pill, no entry under More, no task of it in All tasks, My tasks, a tag's view, the counts, search, Linked tasks, a `[[task:…]]` chip, an export, the history, or an assistant's answers; its address (`/tasks?list=<name>`) and an embed of it say what they say of a name no list has, and a write that names it or one of its tasks finds nothing.
@@ -1747,7 +1747,7 @@ There is no way back.
 
 **The Inbox** (`InboxRef`, `isInbox`, `InboxOwner` in `go/internal/wiki/tasklists.go`; `inboxView` in `tasks.js`) is the list every user has without making it: **the tasks without a `list`**.
 **A new task goes there unless it is made in a list's view or names a list**: from `c t`, New task, My tasks' **+ New**, an assistant's `create_task`, `POST /api/tasks` without `list`.
-With users it is yours alone (the task is kept in your files, `private/<user>/_tasks/`): what you capture is seen by nobody until you file it.
+With users it is yours alone (the task is kept in your files, `spaces/~<user>/_tasks/`): what you capture is seen by nobody until you file it.
 Without users it is the wiki's: the tasks in no list, in the shared files.
 
 **Filing** is moving a task to a list: the List field, **Move to list…**, `m`.
@@ -1995,7 +1995,7 @@ A list left out of My tasks says so there too ("Left out of My tasks", a link).
 With users, a file pasted, dropped or attached in a task's dialog (its description, a comment) is the task's: kept in `_tasks/files/<task id>/_assets/`, at `/_tasks/files/<id>/_assets/<file>`, and **seen by who sees the task** (`PlaceOfTask` in `go/internal/wiki/place.go`, `seesTaskFiles` in `go/internal/wiki/membership.go`; `serveTaskUpload`), 404 for anyone else as for a file that isn't there.
 Nothing moves with a task: a private task's file is its owner's alone, shared with the task it is everyone's or its list's members', and a task that goes to another list, or whose list is narrowed, widened or renamed, takes its files along by being the same task.
 Without users a task's file goes to `_assets/` like any other.
-A file attached before task files were kept apart (in `_assets/`, or in `private/<you>/_assets/` for a private task) stays where it is.
+A file attached before task files were kept apart (in `_assets/`, or in `spaces/~<you>/_assets/` for a private task) stays where it is.
 
 The dialog sends the task's id with an upload (`task`, `markdownEditor`'s `task` option); for a new task it makes one up (a version 4 UUID) and creates the task with it (`id` in `POST /api/tasks`: only an id of that form that no task has), so the files pasted before the first Save are the task's from the start.
 Until there is a task of that id (the dialog is open), its files are who put the first one there's alone, as their private place is (`ClaimUnsaved`, `unsavedBy`: a record in `.zone/unsaved-files.json`, out of git, forgotten after 30 days, as of a dialog closed without a Save): nobody else opens them, adds a file or replaces one, and the history names them to nobody else.
@@ -2198,8 +2198,8 @@ The due count is My tasks'.
 
 ### The registry
 
-The lists are in `lists.json` beside the task files (`go/internal/taskfiles/lists.go`; `ListsName`), the shared ones in `_tasks/lists.json`, a user's private ones in `private/<user>/_tasks/lists.json`, read and written under the task files' lock, atomically, committed to git.
-A group's lists are in its folder's own registry, `groups/<group>/_tasks/lists.json` (How a group's list is kept).
+The lists are in `lists.json` beside the task files (`go/internal/taskfiles/lists.go`; `ListsName`), the shared ones in `_tasks/lists.json`, a user's private ones in `spaces/~<user>/_tasks/lists.json`, read and written under the task files' lock, atomically, committed to git.
+A group's lists are in its folder's own registry, `spaces/<group>/_tasks/lists.json` (How a group's list is kept).
 
 ```json
 {
@@ -2234,8 +2234,8 @@ The tasks are plain JSON files in the wiki, committed to git; this is where they
 
 #### The task files
 
-- `_tasks/lists.json` is the lists' registry: the shared lists with their settings, the pins (without users) and the settings of All tasks; with users each user's own in `private/<user>/_tasks/lists.json` (their private lists, their pins, their settings of My tasks), and each group's in `groups/<group>/_tasks/lists.json` (its lists). It is no tasks file (The registry).
-- The tasks' files live in the `_tasks/` folder (with users each user's private tasks in `private/<user>/_tasks/`, and a group's lists' tasks in `groups/<group>/_tasks/`, the same files: Private tasks' files, below): open tasks in `tasks.json`,
+- `_tasks/lists.json` is the lists' registry: the shared lists with their settings, the pins (without users) and the settings of All tasks; with users each user's own in `spaces/~<user>/_tasks/lists.json` (their private lists, their pins, their settings of My tasks), and each group's in `spaces/<group>/_tasks/lists.json` (its lists). It is no tasks file (The registry).
+- The tasks' files live in the `_tasks/` folder (with users each user's private tasks in `spaces/~<user>/_tasks/`, and a group's lists' tasks in `spaces/<group>/_tasks/`, the same files: Private tasks' files, below): open tasks in `tasks.json`,
   closed ones in `closed.json` (flat JSON arrays, committed to git on change).
 - **Each list has its files in a folder of its own**, `lists/<name>/` in its owner's `_tasks/` (`_tasks/lists/shop/tasks.json`, `closed.json`, `closed-YYYY-MM.json`; `dirOf` in `go/internal/taskfiles`); the tasks in no list (an Inbox's) are in `_tasks/` itself.
   A file is written whole and kept whole in git at every change, so a write costs what its list weighs, not what the wiki weighs (the bench, `tests/bench_tasks.py`: The bench in `docs/spec/testing.md`, measures it at a team's size; Packing the repository in `docs/spec/deployment.md` keeps the repository small).
@@ -2297,7 +2297,7 @@ What a month's end leaves to file is seen without that (`Unfiled`: the files' na
 
 With users, a user's private tasks (Private tasks in `docs/spec/users.md`) are kept apart from the shared ones, and nothing reads them for anyone else.
 
-Shared tasks are in `_tasks/` (`tasks.json`, `closed.json`, `closed-YYYY-MM.json`, each list's in its folder `lists/<name>/`: The task files, above); a user's private ones are in the same files and folders in `private/<user>/_tasks/` (`TaskFiles.Dir(owner)`), created on their first private task, beside their lists' registry (`lists.json`: their private lists and their pins).
+Shared tasks are in `_tasks/` (`tasks.json`, `closed.json`, `closed-YYYY-MM.json`, each list's in its folder `lists/<name>/`: The task files, above); a user's private ones are in the same files and folders in `spaces/~<user>/_tasks/` (`TaskFiles.Dir(owner)`), created on their first private task, beside their lists' registry (`lists.json`: their private lists and their pins).
 A task's file says whose it is: the task's `Owner` (`taskmodel.Owner`, The code, above) is not written into it, it is set from the folder a task was read from (`eachOwner`), and the API shows it as `"private": true|false` (only with users: without them the API's JSON has no such key).
 Nor is it in a registry, an export or the search index's saved records (`.zone/index/tasks/`, where whose the tasks are is the archive's folder): an owner's text is kept only as the start of a followed list's key in a user's watch file (`@sales#leads`, `ListFollowKey`).
 A write that puts a task in a list sets where it is kept (`applyList` in `go/internal/wiki/tasks.go`), and the task moves between the files in one commit.
