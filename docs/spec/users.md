@@ -908,7 +908,7 @@ The page only shows: there is nothing to set, and no way to turn the counting of
 | No login | anyone who reaches the wiki, by the address `/usage` and the shortcuts dialog's link (there are no Settings there) |
 
 A visitor of a public wiki never sees it (`/usage` sends them to sign in), and no MCP tool reads it.
-`seesUsage` in `go/usage.go` is the one place that says so.
+`seesUsage` in `go/usageweb.go` is the one place that says so.
 
 ### What is counted
 

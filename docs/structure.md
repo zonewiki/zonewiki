@@ -74,7 +74,8 @@ What each file and folder of the repository is for.
 │   ├── oauthlog.go         # The OAuth log (oauth-log = yes): a line on stderr for each request of a connect, its secrets as their length
 │   ├── grants.go           # Connections: the assistants users let in through OAuth, their token hashes in .zone/grants; a client's name as Zonewiki shows it (clientName)
 │   ├── password.go         # Change password (/password): your password changed in the browser, with the one you have
-│   ├── usage.go            # Usage (/usage): how much the wiki is used, as counts a day (sign-ins, people active, page views, searches, changes, assistants' calls), kept 8 weeks in .zone/usage/ (counts.json without a name, users.json each user's last active day)
+│   ├── usage.go            # Usage: how much the wiki is used, as counts a day (sign-ins, people active, page views, searches, changes, assistants' calls), kept 8 weeks in .zone/usage/ (counts.json without a name, users.json each user's last active day)
+│   ├── usageweb.go         # Usage in the browser: the routes counted as they are answered (usageGate), who may see the counts (seesUsage), the page /usage
 │   ├── signout.go          # Sessions signed out: .zone/signed-out
 │   ├── stalls.go           # A request body or response that stands still for a minute fails (noStalls)
 │   ├── setup.go            # The first-run page: /setup, a first login for a wiki other devices reach
