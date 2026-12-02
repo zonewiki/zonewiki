@@ -16,10 +16,10 @@ import (
 	"zonewiki/internal/wiki"
 )
 
-func (sv *server) signedOutPath() string { return sv.wk.StatePath("signed-out") }
+func (sv *Server) signedOutPath() string { return sv.wk.StatePath("signed-out") }
 
 // loadSignedOut reads the file once per data folder; the caller holds the lock.
-func (sv *server) loadSignedOut() {
+func (sv *Server) loadSignedOut() {
 	path := sv.signedOutPath()
 	if sv.wk.SignedOut.Until != nil && sv.wk.SignedOut.Path == path {
 		return
@@ -41,7 +41,7 @@ func (sv *server) loadSignedOut() {
 }
 
 // isSignedOut: the session with this id was signed out.
-func (sv *server) isSignedOut(id string) bool {
+func (sv *Server) isSignedOut(id string) bool {
 	sv.wk.SignedOut.Lock()
 	defer sv.wk.SignedOut.Unlock()
 	sv.loadSignedOut()
@@ -53,7 +53,7 @@ func (sv *server) isSignedOut(id string) bool {
 // for a session's lifetime, after which every cookie of it issued until
 // now has expired (and none was issued since: a signed-out one isn't
 // renewed). Those past their time are dropped from the file.
-func (sv *server) signOut(id string) error {
+func (sv *Server) signOut(id string) error {
 	sv.wk.SignedOut.Lock()
 	defer sv.wk.SignedOut.Unlock()
 	sv.loadSignedOut()

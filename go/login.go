@@ -21,7 +21,7 @@ func isLocalPath(u string) bool {
 		!strings.ContainsFunc(u, func(c rune) bool { return c < 0x20 || c == 0x7f || c == '\\' || unicode.IsSpace(c) })
 }
 
-func (sv *server) login(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) login(w http.ResponseWriter, r *http.Request) {
 	s := sv.wk.Settings()
 	if !s.AuthOn() {
 		http.Redirect(w, r, "/", http.StatusFound)
@@ -88,7 +88,7 @@ type loginView struct {
 // checkLogin: the user the login form names (nil without users, or for
 // a name that is none) and whether its password is right, theirs or the
 // wiki's (without users): one check whoever is named, disabled or not.
-func (sv *server) checkLogin(r *http.Request) (named *wiki.User, right bool) {
+func (sv *Server) checkLogin(r *http.Request) (named *wiki.User, right bool) {
 	s := sv.wk.Settings()
 	if s.Users == nil {
 		return nil, wiki.CheckPassword(r.PostFormValue("password"), s.PasswordHash)
@@ -99,7 +99,7 @@ func (sv *server) checkLogin(r *http.Request) (named *wiki.User, right bool) {
 // loginAccount: whose password the login form tries, for the throttle: the
 // user it names (with users), as a name is compared; "?" for what is no
 // user's name, so made-up ones count together; "" for the wiki's password.
-func (sv *server) loginAccount(r *http.Request) string {
+func (sv *Server) loginAccount(r *http.Request) string {
 	if sv.wk.Settings().Users == nil {
 		return ""
 	}
@@ -112,7 +112,7 @@ func (sv *server) loginAccount(r *http.Request) string {
 
 // logout ends the session, not only this browser's cookie of it: a copy
 // of the cookie taken before stops working too (signout.go).
-func (sv *server) logout(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) logout(w http.ResponseWriter, r *http.Request) {
 	if s, ok := sv.readSession(r); ok {
 		if err := sv.signOut(s.ID); err != nil {
 			fmt.Fprintln(os.Stderr, "Zonewiki: signing out:", err)

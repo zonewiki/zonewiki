@@ -14,7 +14,7 @@ import (
 
 // writesPages runs a route that writes pages under PagesMu. Its body is
 // read first, so a slow client doesn't hold every other write up.
-func (sv *server) writesPages(h http.HandlerFunc) http.HandlerFunc {
+func (sv *Server) writesPages(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Body != nil {
 			body, err := io.ReadAll(r.Body)

@@ -53,7 +53,7 @@ func fetch(t *testing.T, srv *httptest.Server, path string, headers ...string) (
 func TestServesTheBuiltInBrowserCode(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	builtInOnly(t)
-	srv := httptest.NewServer(web(wk).newHandler())
+	srv := httptest.NewServer(web(wk).NewHandler())
 	defer srv.Close()
 
 	// Each file as the folder serves it: the same type, headers and bytes.
@@ -158,7 +158,7 @@ func TestAFolderWinsOverTheBuiltInCopy(t *testing.T) {
 	os.WriteFile(filepath.Join(public, "style.css"), []byte("body{}"), 0o666)
 	os.WriteFile(filepath.Join(public, "vendor", "x.js"), []byte("let x = 1;"), 0o666)
 	wiki.PublicDir = public
-	srv := httptest.NewServer(web(wk).newHandler())
+	srv := httptest.NewServer(web(wk).NewHandler())
 	defer srv.Close()
 	if resp, body := fetch(t, srv, "/public/style.css"); resp.StatusCode != 200 || string(body) != "body{}" {
 		t.Errorf("style.css: %d %q", resp.StatusCode, body)
@@ -199,7 +199,7 @@ func TestAFolderWinsOverTheBuiltInCopy(t *testing.T) {
 func TestTheBuiltInDocs(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	builtInOnly(t)
-	srv := httptest.NewServer(web(wk).newHandler())
+	srv := httptest.NewServer(web(wk).NewHandler())
 	defer srv.Close()
 	onDisk, _ := filepath.Glob(filepath.Join("..", "docs", "manual", "*.md"))
 	if pages := wiki.ManualPages(); len(pages) != len(onDisk) || len(pages) < 10 {

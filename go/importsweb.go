@@ -21,7 +21,7 @@ import (
 	"zonewiki/internal/wiki"
 )
 
-func (sv *server) importRoutes(mux *http.ServeMux) {
+func (sv *Server) importRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /import", sv.importForm)
 	mux.HandleFunc("POST /import", sv.importUpload) // writes no page: only into .zone/imports/
 	mux.HandleFunc("POST /import/apply", sv.writesPages(sv.importApply))
@@ -56,7 +56,7 @@ type importSection struct {
 }
 
 // showImport renders /import: v's form or report, its error with status.
-func (sv *server) showImport(w http.ResponseWriter, rq *wiki.Req, status int, v *importView) {
+func (sv *Server) showImport(w http.ResponseWriter, rq *wiki.Req, status int, v *importView) {
 	if v.Report == nil {
 		v.Groups = sv.wk.GroupsFor(rq.User)
 	}
@@ -67,7 +67,7 @@ func (sv *server) showImport(w http.ResponseWriter, rq *wiki.Req, status int, v 
 
 // importFailed: the form again, with what refused the upload or the
 // import.
-func (sv *server) importFailed(w http.ResponseWriter, r *http.Request, v *importView, err error) {
+func (sv *Server) importFailed(w http.ResponseWriter, r *http.Request, v *importView, err error) {
 	pe, ok := wiki.RefusalOf(err)
 	if !ok {
 		serverError(w, r, err)
@@ -78,7 +78,7 @@ func (sv *server) importFailed(w http.ResponseWriter, r *http.Request, v *import
 }
 
 // importForm: GET /import, the form (Import pages in the search list).
-func (sv *server) importForm(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) importForm(w http.ResponseWriter, r *http.Request) {
 	sv.wk.SweepImports()
 	user := userOf(r)
 	if sv.wk.ChangesNothing(user) {
@@ -95,7 +95,7 @@ func (sv *server) importForm(w http.ResponseWriter, r *http.Request) {
 // there or not the user's, a zip too big or not a zip of notes, a wiki
 // without room) answers the form again with why, its folder removed
 // first; the zip is deleted as soon as it is unpacked, before the report.
-func (sv *server) importUpload(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) importUpload(w http.ResponseWriter, r *http.Request) {
 	sv.wk.SweepImports()
 	user := userOf(r)
 	if sv.wk.ChangesNothing(user) {
@@ -181,7 +181,7 @@ var errImportTooBig = errors.New("the zip is too big")
 // file) into the file zip, at most upload-max of it, and the other
 // fields (folder, for, private), a few KB each; returns the zip's name
 // as the browser gave it and its size.
-func (sv *server) readImportForm(mr *multipart.Reader, zip string) (name string, size int64, fields map[string]string, err error) {
+func (sv *Server) readImportForm(mr *multipart.Reader, zip string) (name string, size int64, fields map[string]string, err error) {
 	fields = map[string]string{}
 	max := sv.wk.Settings().UploadLimit()
 	for {
@@ -230,7 +230,7 @@ func (sv *server) readImportForm(mr *multipart.Reader, zip string) (name string,
 }
 
 // reportOf: the report of what wi's plan imports.
-func (sv *server) reportOf(rq *wiki.Req, wi wiki.WaitingImport, plan *mdimport.Plan) *importReport {
+func (sv *Server) reportOf(rq *wiki.Req, wi wiki.WaitingImport, plan *mdimport.Plan) *importReport {
 	rep := &importReport{ID: wi.ID, Folder: wi.Folder, Name: wi.Name, Obsidian: plan.Report.Obsidian,
 		Pages: len(plan.Pages), Files: len(plan.Files)}
 	for _, sec := range []struct {
@@ -261,7 +261,7 @@ func (sv *server) reportOf(rq *wiki.Req, wi wiki.WaitingImport, plan *mdimport.P
 // opens. The waiting folder goes once the commit is made; one that
 // failed is left, for Import again. Another's, or one past its hour,
 // answers 404.
-func (sv *server) importApply(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) importApply(w http.ResponseWriter, r *http.Request) {
 	id := r.PostFormValue("id")
 	sv.wk.SweepImports()
 	user := userOf(r)
@@ -312,7 +312,7 @@ func (sv *server) importApply(w http.ResponseWriter, r *http.Request) {
 
 // importCancel: POST /import/cancel, Cancel on the report: the user's
 // waiting import removed at once; back to the form.
-func (sv *server) importCancel(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) importCancel(w http.ResponseWriter, r *http.Request) {
 	id := r.PostFormValue("id")
 	sv.wk.SweepImports()
 	sv.wk.ImportsMu.Lock()

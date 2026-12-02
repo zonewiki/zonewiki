@@ -25,7 +25,7 @@ var dayRE = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
 
 // changesView: the page /changes. Its filters are the query: user, under,
 // since, assistant=1, via, outside=1, watched=1; n how many to show.
-func (sv *server) changesView(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) changesView(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
 	if !sv.wk.Cfg.GitEnabled {
 		http.NotFound(w, r)
@@ -86,7 +86,7 @@ func (sv *server) changesView(w http.ResponseWriter, r *http.Request) {
 // own (grantsOf, and TokenVia when they have an MCP token: the wiki's,
 // without users), the ones the commits listed name (which user sees on
 // them), and the one asked for. None where there are none.
-func (sv *server) changesVias(user wiki.Asker, of wiki.ChangesOf, entries []wiki.LogEntry) []string {
+func (sv *Server) changesVias(user wiki.Asker, of wiki.ChangesOf, entries []wiki.LogEntry) []string {
 	var names []string
 	add := func(name string) {
 		if name != "" && !slices.Contains(names, name) {
@@ -182,7 +182,7 @@ type changeRow struct {
 // undoChangesRoute: POST /changes/undo: the changes named by sha (one, or
 // a session's) undone (UndoChangesOp); back to the list it came from,
 // which says what was done or why not.
-func (sv *server) undoChangesRoute(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) undoChangesRoute(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseForm(); err != nil {
 		badRequestPage(w)
 		return
@@ -215,7 +215,7 @@ func (sv *server) undoChangesRoute(w http.ResponseWriter, r *http.Request) {
 // changeDays: commits, newest first, as the rows of their days, each with
 // what it offers to undo and the tasks it changed as ct has them; fresh
 // says whether a commit is news to its reader (nil: none is).
-func (sv *server) changeDays(entries []wiki.LogEntry, now time.Time, offers map[string]wiki.UndoOffer, ct wiki.ChangedTasks, fresh func(wiki.LogEntry) bool) []changeDay {
+func (sv *Server) changeDays(entries []wiki.LogEntry, now time.Time, offers map[string]wiki.UndoOffer, ct wiki.ChangedTasks, fresh func(wiki.LogEntry) bool) []changeDay {
 	today, yesterday := now.Format("2006-01-02"), now.AddDate(0, 0, -1).Format("2006-01-02")
 	var days []changeDay
 	last := ""

@@ -52,14 +52,14 @@ const mcpInstructions = "Zonewiki is the user's personal wiki: their pages in ma
 // It holds nothing but its wiki, set where it is made and never changed:
 // a goroutine or a closure that has tl has the same wiki for as long as it
 // runs. It is cheap to make, so it is made where it is used: the web makes
-// one for a call through its wiki (For, in server.tools), and a test where
+// one for a call through its wiki (For, in Server.tools), and a test where
 // it calls a tool (toolsFor in this package's tests, For in the others').
 type Tools struct {
 	wk *wiki.Wiki
 }
 
 // For: the assistants' tools of the wiki wk, where they are used: the
-// web's for a call (server.tools), a test's where it calls a tool.
+// web's for a call (Server.tools), a test's where it calls a tool.
 func For(wk *wiki.Wiki) *Tools { return &Tools{wk: wk} }
 
 //go:embed mcp_tools.json

@@ -74,7 +74,7 @@ import (
 // TestTheTypesAgreeWithTheLayers holds the types to the table: a method is
 // declared in the layer of its type, as Go will want it in its type's
 // package; what the web layer has of the wiki it has through its own type,
-// server, so Go refuses a call from a command to a handler before any guard
+// Server, so Go refuses a call from a command to a handler before any guard
 // runs.
 
 // layerFiles: the layers from the bottom, each with its files. Every file of
@@ -436,7 +436,7 @@ func TestEveryFileHasALayer(t *testing.T) {
 // a method in its type's package, so this is what the layers need to become
 // packages; and with each layer's functions on its own type, Go itself
 // refuses what the table forbids most often. The web layer's functions that
-// reach the wiki are methods of *server (server.go), and the main layer, the
+// reach the wiki are methods of *Server (server.go), and the main layer, the
 // top, keeps nothing of its own and has no type: its functions take
 // wk *wiki.Wiki first. The methods of the wiki and of the tools are their
 // packages', as Go wants. No exceptions.
@@ -469,20 +469,20 @@ func TestTheTypesAgreeWithTheLayers(t *testing.T) {
 			}
 			var how string
 			switch {
-			case typ == "server":
+			case typ == "Server":
 				how = "The server is the web layer's: a function of the main layer that reaches the wiki takes wk *wiki.Wiki first, " +
 					"and one that serves a route goes in a web file."
 			default:
 				how = fmt.Sprintf("If it names nothing of the %s layer, move it, whole, to a file of the %s layer (%s, or where it fits); "+
 					"if it does, it is the %s layer's: a function that takes the %s first, or in the web layer "+
-					"a method of *server.", mine.name, its.name, from, mine.name, typ)
+					"a method of *Server.", mine.name, its.name, from, mine.name, typ)
 			}
 			t.Errorf("%s:%d: %s is a method of %s, which %s declares in the %s layer, in a file of the %s layer. "+
 				"A method is declared in the layer of its type, as Go wants it in its type's package. %s",
 				name, at.Line, fn.Name.Name, typ, from, its.name, mine.name, how)
 		}
 	}
-	for _, typ := range []string{"server"} {
+	for _, typ := range []string{"Server"} {
 		if count[typ] == 0 {
 			t.Fatalf("no method of %s found: the guard would pass whatever the source says", typ)
 		}
@@ -632,7 +632,7 @@ func layerRefs(s *source) []layerRef {
 }
 
 // fieldOwners: the named struct types of the package and of net/http by
-// their fields, so that a field is named with its type (server.wk,
+// their fields, so that a field is named with its type (Server.wk,
 // http.Request.URL).
 func fieldOwners(s *source) map[*types.Var]string {
 	owners := map[*types.Var]string{}
@@ -669,8 +669,8 @@ func fieldOwners(s *source) map[*types.Var]string {
 }
 
 // objName: how a reference names what it names: a function, type, variable
-// or constant by its name, a method or field with its type's (server.page,
-// server.wk), what is another package's with its name in front (wiki.Logf,
+// or constant by its name, a method or field with its type's (Server.page,
+// Server.wk), what is another package's with its name in front (wiki.Logf,
 // wiki.Wiki.Now), net/http's as "http.".
 func objName(obj types.Object, owners map[*types.Var]string) string {
 	name := obj.Name()

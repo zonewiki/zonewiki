@@ -95,7 +95,7 @@ type oauthLogBody struct {
 
 // oauthLog writes the OAuth log's line for each request oauthLogged names,
 // while oauth-log is on.
-func (sv *server) oauthLog(next http.Handler) http.Handler {
+func (sv *Server) oauthLog(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !oauthLogged(r) {
 			next.ServeHTTP(w, r)

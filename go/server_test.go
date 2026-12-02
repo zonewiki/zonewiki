@@ -87,9 +87,9 @@ func TestListenAddr(t *testing.T) {
 		{"fd:3", false, "fd:3", false},
 		{"nonsense", false, "nonsense", false},
 	} {
-		got := listenAddr(c.addr, c.remote)
-		if got != c.want || beyondLoopback(got) != c.beyond {
-			t.Errorf("%q remote=%v: %q, beyond loopback %v", c.addr, c.remote, got, beyondLoopback(got))
+		got := ListenAddr(c.addr, c.remote)
+		if got != c.want || BeyondLoopback(got) != c.beyond {
+			t.Errorf("%q remote=%v: %q, beyond loopback %v", c.addr, c.remote, got, BeyondLoopback(got))
 		}
 	}
 }
@@ -99,9 +99,9 @@ func TestListenAddr(t *testing.T) {
 // left is replaced, but not one still listened on, nor another file.
 func TestListenOnSocket(t *testing.T) {
 	wk, _ := wikitest.ConfigWiki(t, "")
-	t.Cleanup(func() { onSocket = false })
+	t.Cleanup(func() { OnSocket = false })
 	path := filepath.Join(t.TempDir(), "zone.sock")
-	addr := socketPrefix + path
+	addr := SocketPrefix + path
 
 	// What a killed Zonewiki leaves: the file, and nobody listening.
 	dead, err := net.Listen("unix", path)
@@ -111,7 +111,7 @@ func TestListenOnSocket(t *testing.T) {
 	dead.(*net.UnixListener).SetUnlinkOnClose(false)
 	dead.Close()
 
-	ln, err := listen(addr)
+	ln, err := Listen(addr)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -119,26 +119,26 @@ func TestListenOnSocket(t *testing.T) {
 	if st, err := os.Stat(path); err != nil || st.Mode().Perm() != 0o666 {
 		t.Errorf("the socket's mode: %v, %v", st.Mode(), err)
 	}
-	if got := listenName(ln); got != addr {
+	if got := ListenName(ln); got != addr {
 		t.Errorf("listenName: %q", got)
 	}
-	go http.Serve(ln, web(wk).newHandler())
+	go http.Serve(ln, web(wk).NewHandler())
 	if code := health(healthClient([]string{addr}), healthURL([]string{addr})); code != 0 {
 		t.Errorf("health over the socket: %d", code)
 	}
-	if _, err := listen(addr); err == nil || !strings.Contains(err.Error(), "listens") {
+	if _, err := Listen(addr); err == nil || !strings.Contains(err.Error(), "listens") {
 		t.Errorf("a second Zonewiki on the socket: %v", err)
 	}
 
 	file := filepath.Join(t.TempDir(), "notes.md")
 	os.WriteFile(file, []byte("text"), 0o600)
-	if _, err := listen(socketPrefix + file); err == nil || !strings.Contains(err.Error(), "no socket") {
+	if _, err := Listen(SocketPrefix + file); err == nil || !strings.Contains(err.Error(), "no socket") {
 		t.Errorf("a file in the socket's place: %v", err)
 	}
 	if text, _ := os.ReadFile(file); string(text) != "text" {
 		t.Error("the file in the socket's place was touched")
 	}
-	if _, err := listen(socketPrefix); err == nil {
+	if _, err := Listen(SocketPrefix); err == nil {
 		t.Error("unix: without a path")
 	}
 }
@@ -148,8 +148,8 @@ func TestListenOnSocket(t *testing.T) {
 // moved from a port to a socket keeps the proxy's old address there).
 func TestClientKeyOnSocket(t *testing.T) {
 	wk, _ := wikitest.ConfigWiki(t, "")
-	onSocket = true
-	t.Cleanup(func() { onSocket = false })
+	OnSocket = true
+	t.Cleanup(func() { OnSocket = false })
 	for _, c := range []struct{ forwarded, want string }{
 		{"203.0.113.9", "203.0.113.9"},
 		{"6.6.6.6, 203.0.113.9", "203.0.113.9"},
@@ -184,7 +184,7 @@ func TestClientKeyOnSocket(t *testing.T) {
 // and a socket Zonewiki opened itself (--addr says where), don't.
 func TestAHandedTCPSocketBeyondLoopback(t *testing.T) {
 	wikitest.ConfigWiki(t, "")
-	t.Cleanup(func() { onSocket, handedSocket = false, false })
+	t.Cleanup(func() { OnSocket, HandedSocket = false, false })
 	for _, c := range []struct {
 		addr string
 		want bool
@@ -197,16 +197,16 @@ func TestAHandedTCPSocketBeyondLoopback(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		handedSocket = false
-		if handedBeyondLoopback(holder) {
+		HandedSocket = false
+		if HandedBeyondLoopback(holder) {
 			t.Errorf("%s, opened by Zonewiki: counted as handed", c.addr)
 		}
-		ln, err := listen("fd:" + strconv.Itoa(int(f.Fd())))
+		ln, err := Listen("fd:" + strconv.Itoa(int(f.Fd())))
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := handedBeyondLoopback(ln); got != c.want || onSocket {
-			t.Errorf("%s handed: beyond loopback %v, onSocket %v", c.addr, got, onSocket)
+		if got := HandedBeyondLoopback(ln); got != c.want || OnSocket {
+			t.Errorf("%s handed: beyond loopback %v, onSocket %v", c.addr, got, OnSocket)
 		}
 		ln.Close()
 		f.Close()
@@ -219,7 +219,7 @@ func TestAHandedTCPSocketBeyondLoopback(t *testing.T) {
 // stays when Zonewiki closes its listener: it is the holder's.
 func TestListenOnAHandedSocket(t *testing.T) {
 	wk, _ := wikitest.ConfigWiki(t, "")
-	t.Cleanup(func() { onSocket, handedSocket = false, false })
+	t.Cleanup(func() { OnSocket, HandedSocket = false, false })
 	path := filepath.Join(t.TempDir(), "zone.sock")
 	holder, err := net.Listen("unix", path)
 	if err != nil {
@@ -230,18 +230,18 @@ func TestListenOnAHandedSocket(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ln, err := listen("fd:" + strconv.Itoa(int(f.Fd())))
+	ln, err := Listen("fd:" + strconv.Itoa(int(f.Fd())))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !handedSocket || !onSocket || handedBeyondLoopback(ln) {
-		t.Errorf("handedSocket %v, onSocket %v, beyond loopback %v", handedSocket, onSocket, handedBeyondLoopback(ln))
+	if !HandedSocket || !OnSocket || HandedBeyondLoopback(ln) {
+		t.Errorf("handedSocket %v, onSocket %v, beyond loopback %v", HandedSocket, OnSocket, HandedBeyondLoopback(ln))
 	}
-	if got := listenName(ln); got != socketPrefix+path {
+	if got := ListenName(ln); got != SocketPrefix+path {
 		t.Errorf("listenName: %q", got)
 	}
-	go http.Serve(ln, web(wk).newHandler())
-	addr := socketPrefix + path
+	go http.Serve(ln, web(wk).NewHandler())
+	addr := SocketPrefix + path
 	if code := health(healthClient([]string{addr}), healthURL([]string{addr})); code != 0 {
 		t.Errorf("health over the handed socket: %d", code)
 	}
@@ -250,7 +250,7 @@ func TestListenOnAHandedSocket(t *testing.T) {
 		t.Errorf("the holder's socket file went with Zonewiki's listener: %v", err)
 	}
 	for _, bad := range []string{"fd:", "fd:x", "fd:2", "fd:987"} {
-		if _, err := listen(bad); err == nil {
+		if _, err := Listen(bad); err == nil {
 			t.Errorf("%s was taken", bad)
 		}
 	}
@@ -259,7 +259,7 @@ func TestListenOnAHandedSocket(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer file.Close()
-	if _, err := listen("fd:" + strconv.Itoa(int(file.Fd()))); err == nil || !strings.Contains(err.Error(), "listening socket") {
+	if _, err := Listen("fd:" + strconv.Itoa(int(file.Fd()))); err == nil || !strings.Contains(err.Error(), "listening socket") {
 		t.Errorf("a file that is no socket: %v", err)
 	}
 }
@@ -322,7 +322,7 @@ func TestTheServerHearsOfTheMorningsMail(t *testing.T) {
 	if wk.DigestsSent != nil {
 		t.Fatal("a wiki no server was made for tells someone of its mails")
 	}
-	newWeb(wk)
+	New(wk)
 	*at = at.Add(time.Minute)
 	wk.DigestsSent()
 	if got := idle.last.Load(); got != at.UnixNano() {
@@ -434,7 +434,7 @@ func TestPortTaken(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer ln.Close()
-	_, err = listen(ln.Addr().String())
+	_, err = Listen(ln.Addr().String())
 	if err == nil || !strings.Contains(portTaken(err).Error(), "zonewiki --addr :5081") {
 		t.Errorf("%v", portTaken(err))
 	}

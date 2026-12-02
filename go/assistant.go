@@ -24,7 +24,7 @@ import (
 	"zonewiki/internal/wiki"
 )
 
-func (sv *server) assistantRoutes(mux *http.ServeMux) {
+func (sv *Server) assistantRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /assistant", sv.assistantPage)
 	mux.HandleFunc("POST /assistant/token", sv.assistantTokenRoute)
 	mux.HandleFunc("POST /assistant/revoke", sv.assistantRevokeRoute)
@@ -64,7 +64,7 @@ type grantRow struct {
 }
 
 // grantsOf: user's connections, for the page, newest first.
-func (sv *server) grantsOf(user string) []grantRow {
+func (sv *Server) grantsOf(user string) []grantRow {
 	grants, err := sv.wk.ReadGrants()
 	if err != nil {
 		wiki.Logf("%v", err)
@@ -102,13 +102,13 @@ func siteURL(base string, r *http.Request, path string) string {
 // tokenOwner: whose token the request's is about, as the latest settings
 // have them: the user signed in, or with no users the wiki ("", s's own
 // token). ok false: the user is no longer there.
-func (sv *server) tokenOwner(r *http.Request) (s *wiki.Settings, name, kept string, ok bool) {
+func (sv *Server) tokenOwner(r *http.Request) (s *wiki.Settings, name, kept string, ok bool) {
 	s, name, kept, _, ok = sv.tokensOwner(r)
 	return s, name, kept, ok
 }
 
 // tokensOwner: tokenOwner, with the owner's token that only reads too.
-func (sv *server) tokensOwner(r *http.Request) (s *wiki.Settings, name, kept, keptRead string, ok bool) {
+func (sv *Server) tokensOwner(r *http.Request) (s *wiki.Settings, name, kept, keptRead string, ok bool) {
 	s = sv.wk.LatestSettings()
 	if s.Users == nil {
 		return s, "", s.MCPToken, s.MCPReadToken, true
@@ -123,7 +123,7 @@ func (sv *server) tokensOwner(r *http.Request) (s *wiki.Settings, name, kept, ke
 // readKind: the form is about the token that only reads (kind=read).
 func readKind(r *http.Request) bool { return r.PostFormValue("kind") == "read" }
 
-func (sv *server) assistantData(r *http.Request) *assistantView {
+func (sv *Server) assistantData(r *http.Request) *assistantView {
 	s, name, kept, keptRead, _ := sv.tokensOwner(r)
 	v := &assistantView{URL: siteURL(s.BaseURL, r, "/mcp"), User: name, Has: kept != "", HasRead: keptRead != "",
 		Shared:      s.SharedAccount(name),
@@ -143,7 +143,7 @@ func (sv *server) assistantData(r *http.Request) *assistantView {
 	return v
 }
 
-func (sv *server) showAssistant(w http.ResponseWriter, r *http.Request, status int, v *assistantView) {
+func (sv *Server) showAssistant(w http.ResponseWriter, r *http.Request, status int, v *assistantView) {
 	// The page may hold a token: no cache keeps it.
 	w.Header().Set("Cache-Control", "no-store")
 	sv.page(w, sv.newReq(r), status, "assistant.html", "Connect an assistant", shell{settings: "assistant"}, v)
@@ -151,7 +151,7 @@ func (sv *server) showAssistant(w http.ResponseWriter, r *http.Request, status i
 
 // assistantPage: GET /assistant. ?done=revoke (revoke-read) says so, from a fixed set
 // (a link can't make the page say anything else).
-func (sv *server) assistantPage(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) assistantPage(w http.ResponseWriter, r *http.Request) {
 	if _, _, _, ok := sv.tokenOwner(r); !ok {
 		http.NotFound(w, r)
 		return
@@ -176,7 +176,7 @@ func (sv *server) assistantPage(w http.ResponseWriter, r *http.Request) {
 // else got hold of mustn't be enough. A wrong one counts against the
 // client like a wrong login, so these pages guess a password no faster
 // than the login page does; wait > 0: it must wait first (right false).
-func (sv *server) passwordAgain(r *http.Request, s *wiki.Settings, name string) (right bool, wait time.Duration) {
+func (sv *Server) passwordAgain(r *http.Request, s *wiki.Settings, name string) (right bool, wait time.Duration) {
 	hash := s.PasswordHash
 	if s.Users != nil {
 		hash = ""
@@ -197,7 +197,7 @@ func sharedTokenMsg(name string) string {
 
 // refusedShared answers a change to a shared account's token (403, the
 // page saying why), before any password is looked at; false: not shared.
-func (sv *server) refusedShared(w http.ResponseWriter, r *http.Request, s *wiki.Settings, name string) bool {
+func (sv *Server) refusedShared(w http.ResponseWriter, r *http.Request, s *wiki.Settings, name string) bool {
 	if !s.SharedAccount(name) {
 		return false
 	}
@@ -209,7 +209,7 @@ func (sv *server) refusedShared(w http.ResponseWriter, r *http.Request, s *wiki.
 
 // setToken writes the owner's token (hash; "": none) to the settings
 // file: the one that reads and changes, or (read) the one that only reads.
-func (sv *server) setToken(r *http.Request, name, hash string, read bool) error {
+func (sv *Server) setToken(r *http.Request, name, hash string, read bool) error {
 	return sv.wk.ChangeSettings(userOf(r).Name, func(f *settingsfile.File) error {
 		if name != "" && f.User(name) != nil && wiki.Truthy(f.User(name).Values["shared"].Value) {
 			return errors.New(sharedTokenMsg(name)) // made shared meanwhile
@@ -228,7 +228,7 @@ func (sv *server) setToken(r *http.Request, name, hash string, read bool) error 
 // reads, replacing that one. With a login it takes the password
 // again; a wrong one counts against the client like a wrong login, so the
 // page guesses a password no faster than the login page does.
-func (sv *server) assistantTokenRoute(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) assistantTokenRoute(w http.ResponseWriter, r *http.Request) {
 	s, name, _, ok := sv.tokenOwner(r)
 	if !ok {
 		http.NotFound(w, r)
@@ -263,7 +263,7 @@ func (sv *server) assistantTokenRoute(w http.ResponseWriter, r *http.Request) {
 
 // assistantRevokeRoute: POST /assistant/revoke takes the token away (with
 // kind=read the one that only reads). No password: it only ends access.
-func (sv *server) assistantRevokeRoute(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) assistantRevokeRoute(w http.ResponseWriter, r *http.Request) {
 	s, name, _, ok := sv.tokenOwner(r)
 	if !ok {
 		http.NotFound(w, r)
@@ -288,7 +288,7 @@ func (sv *server) assistantRevokeRoute(w http.ResponseWriter, r *http.Request) {
 // assistantDisconnectRoute: POST /assistant/connections/{id}/revoke ends
 // one of the owner's connections (no other's: 404). No password: it only
 // ends access.
-func (sv *server) assistantDisconnectRoute(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) assistantDisconnectRoute(w http.ResponseWriter, r *http.Request) {
 	_, name, _, ok := sv.tokenOwner(r)
 	if !ok {
 		http.NotFound(w, r)
@@ -314,7 +314,7 @@ func (sv *server) assistantDisconnectRoute(w http.ResponseWriter, r *http.Reques
 // or more, a mixed change too, takes it again, as Allow does (refused: the
 // page with the form open as chosen, and why). Its tokens stay, and the
 // next call with them is asked with what was chosen.
-func (sv *server) assistantChangeRoute(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) assistantChangeRoute(w http.ResponseWriter, r *http.Request) {
 	s, name, _, ok := sv.tokenOwner(r)
 	if !ok {
 		http.NotFound(w, r)

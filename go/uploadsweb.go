@@ -23,13 +23,13 @@ import (
 const svgCSP = "sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'"
 
 // serveUpload: a shared upload, a file straight in _assets/.
-func (sv *server) serveUpload(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) serveUpload(w http.ResponseWriter, r *http.Request) {
 	sv.serveUploadFile(w, r, wiki.Everyone(), r.PathValue("path"))
 }
 
 // servePrivateUpload: a user's private upload, to that user only (404 for
 // anyone else, as for a file that isn't there).
-func (sv *server) servePrivateUpload(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) servePrivateUpload(w http.ResponseWriter, r *http.Request) {
 	p, ok := sv.wk.PlaceAt(wiki.UserFolder(r.PathValue("user")))
 	if !ok || !p.Sees(sv.wk, userOf(r)) {
 		http.NotFound(w, r)
@@ -40,7 +40,7 @@ func (sv *server) servePrivateUpload(w http.ResponseWriter, r *http.Request) {
 
 // serveGroupUpload: a group's upload, to its members only (404 for anyone
 // else, as for a file that isn't there, and for a group that isn't).
-func (sv *server) serveGroupUpload(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) serveGroupUpload(w http.ResponseWriter, r *http.Request) {
 	p, ok := sv.wk.PlaceAt(wiki.GroupFolder(r.PathValue("group")))
 	if !ok || !p.Sees(sv.wk, userOf(r)) {
 		http.NotFound(w, r)
@@ -51,7 +51,7 @@ func (sv *server) serveGroupUpload(w http.ResponseWriter, r *http.Request) {
 
 // serveTaskUpload: a task's file, to who sees the task (404 for anyone
 // else, as for a file that isn't there).
-func (sv *server) serveTaskUpload(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) serveTaskUpload(w http.ResponseWriter, r *http.Request) {
 	p := wiki.PlaceOfTask(r.PathValue("task"))
 	if !p.Sees(sv.wk, userOf(r)) {
 		http.NotFound(w, r)
@@ -79,7 +79,7 @@ var inlineTypes = func() map[string]bool {
 
 // serveUploadFile: filename in the uploads of p (UploadPath: no other
 // file, 404 for a name that is none there), inline only as one of inlineTypes.
-func (sv *server) serveUploadFile(w http.ResponseWriter, r *http.Request, p wiki.Place, filename string) {
+func (sv *Server) serveUploadFile(w http.ResponseWriter, r *http.Request, p wiki.Place, filename string) {
 	path, ok := sv.wk.UploadPath(p, filename)
 	if !ok {
 		http.NotFound(w, r)
@@ -107,7 +107,7 @@ func (sv *server) serveUploadFile(w http.ResponseWriter, r *http.Request, p wiki
 	servePath(w, r, path, filename, disposition)
 }
 
-func (sv *server) apiUpload(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) apiUpload(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseMultipartForm(32 << 20); err != nil {
 		if tooLarge(err) {
 			tooLargeError(w, sv.wk.Settings().UploadLimit())
@@ -203,7 +203,7 @@ func (sv *server) apiUpload(w http.ResponseWriter, r *http.Request) {
 // saveUpload: StoreUpload for the route, which answers what went wrong.
 // An assistant's upload with its token is marked as an assistant's, as
 // upload_file's is (mcpMark).
-func (sv *server) saveUpload(w http.ResponseWriter, r *http.Request, src io.ReadSeeker, owner wiki.Place, filename string) bool {
+func (sv *Server) saveUpload(w http.ResponseWriter, r *http.Request, src io.ReadSeeker, owner wiki.Place, filename string) bool {
 	via := ""
 	if byToken(r) {
 		via = " " + wiki.AssistantMark + wiki.CommitTrailers(viaOf(r), "")

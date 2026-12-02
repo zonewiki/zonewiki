@@ -16,7 +16,7 @@ import (
 // once: it is spent by being shown, whatever becomes of the upload. None
 // for any other route, for one that ran out, and for one whose user is no
 // more (removed or disabled since).
-func (sv *server) takeUploadTicket(r *http.Request) (wiki.UploadTicket, bool) {
+func (sv *Server) takeUploadTicket(r *http.Request) (wiki.UploadTicket, bool) {
 	given := bearerOf(r)
 	if r.Method != http.MethodPost || r.URL.Path != "/api/upload" || !strings.HasPrefix(given, wiki.TicketPrefix) {
 		return wiki.UploadTicket{}, false
@@ -74,7 +74,7 @@ func byToken(r *http.Request) bool {
 // tokenRequest: r as its token's user, as /mcp takes the token (mcpEndpoint),
 // or as the asker its upload ticket was made for: a wrong one is 401 and
 // counts against the client like a wrong password. ok false: answered.
-func (sv *server) tokenRequest(w http.ResponseWriter, r *http.Request) (*http.Request, bool) {
+func (sv *Server) tokenRequest(w http.ResponseWriter, r *http.Request) (*http.Request, bool) {
 	user, via := wiki.Asker{}, ""
 	ticket, ticketed := wiki.UploadTicket{}, false
 	ok, wait := sv.wk.MCPThrottle.Try(sv.wk, sv.clientKey(r), "", func() (ok bool) {

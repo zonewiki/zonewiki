@@ -15,7 +15,7 @@ import (
 	"zonewiki/internal/wiki"
 )
 
-func (sv *server) updatesRoutes(mux *http.ServeMux) {
+func (sv *Server) updatesRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /updates", sv.updatesPage)
 	mux.HandleFunc("POST /updates/read", sv.updatesReadRoute)
 	mux.HandleFunc("POST /updates/unread", sv.updatesUnreadRoute)
@@ -50,7 +50,7 @@ func (v *updatesView) Any() bool { return v.Unread || v.TaskNews > 0 }
 
 // updatesCount: how many things are new for the request's user: what the
 // top bar's bell says, and Updates shows.
-func (sv *server) updatesCount(rq *wiki.Req) int {
+func (sv *Server) updatesCount(rq *wiki.Req) int {
 	if !rq.HasUpdates(sv.wk) {
 		return 0
 	}
@@ -63,7 +63,7 @@ func (sv *server) updatesCount(rq *wiki.Req) int {
 // every mention and every watched page's news: Mark all read (the tasks'
 // news the task app reads itself). The user's own, and nothing of the
 // wiki: no commit. What was read is kept for a day, for /updates/unread.
-func (sv *server) updatesReadRoute(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) updatesReadRoute(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
 	if !rq.HasUpdates(sv.wk) || r.ParseForm() != nil {
 		http.NotFound(w, r)
@@ -84,7 +84,7 @@ func (sv *server) updatesReadRoute(w http.ResponseWriter, r *http.Request) {
 // watched pages' news (watched) that the user marked read on Updates are
 // unread again: Mark unread on a row, and Undo after Mark all read. Only
 // what /updates/read took, within a day; anything else is left as it is.
-func (sv *server) updatesUnreadRoute(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) updatesUnreadRoute(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
 	if !rq.HasUpdates(sv.wk) || r.ParseForm() != nil {
 		http.NotFound(w, r)
@@ -100,7 +100,7 @@ func (sv *server) updatesUnreadRoute(w http.ResponseWriter, r *http.Request) {
 // With rows=1 only the page's own rows (the mentions and the watched
 // pages, the template updates_rows): what an open page asks for when the
 // bell's number says they changed (js/updates.js).
-func (sv *server) updatesPage(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) updatesPage(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
 	if !rq.HasUpdates(sv.wk) {
 		http.Redirect(w, r, "/", http.StatusFound)
@@ -135,7 +135,7 @@ func (sv *server) updatesPage(w http.ResponseWriter, r *http.Request) {
 // for the editor's completion: who reads the page, without who asks; with
 // no page (a task's text) who a task can be given to. No names in sharing
 // mode, for a page the asker doesn't see, without users or for a visitor.
-func (sv *server) mentionableRoute(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) mentionableRoute(w http.ResponseWriter, r *http.Request) {
 	slug := r.URL.Query().Get("page")
 	names := []string{}
 	if !sharingOn(r) && (slug == "" || sv.wk.SafePath(slug) != "") {

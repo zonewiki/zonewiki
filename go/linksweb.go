@@ -21,7 +21,7 @@ type linkRow struct {
 
 // openLinks: the open links an admin made, for the Users tab, by name
 // (sign-ups' are no one's to revoke: they expire within a day).
-func (sv *server) openLinks() []linkRow {
+func (sv *Server) openLinks() []linkRow {
 	links, err := sv.wk.ReadLinks()
 	if err != nil {
 		wiki.Logf("%v", err)
@@ -40,19 +40,19 @@ func (sv *server) openLinks() []linkRow {
 
 // inviteRoute: POST /admin/users/invite, name and role: the Users tab with the
 // link, shown once.
-func (sv *server) inviteRoute(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) inviteRoute(w http.ResponseWriter, r *http.Request) {
 	sv.linkRoute(w, r, "invite", r.PostFormValue("name"), r.PostFormValue("role"))
 }
 
 // resetRoute: POST /admin/users/{name}/reset.
-func (sv *server) resetRoute(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) resetRoute(w http.ResponseWriter, r *http.Request) {
 	if sv.targetUser(w, r) == nil {
 		return
 	}
 	sv.linkRoute(w, r, "reset", r.PathValue("name"), "")
 }
 
-func (sv *server) linkRoute(w http.ResponseWriter, r *http.Request, kind, name, role string) {
+func (sv *Server) linkRoute(w http.ResponseWriter, r *http.Request, kind, name, role string) {
 	if !sv.wk.MayMakeLink(userOf(r).Name) {
 		sv.showUsers(w, r, http.StatusTooManyRequests, "", fmt.Sprintf("You made %d links in the last hour: "+
 			"try again later.", wiki.LinksPerHour))
@@ -69,7 +69,7 @@ func (sv *server) linkRoute(w http.ResponseWriter, r *http.Request, kind, name, 
 }
 
 // revokeRoute: POST /admin/users/{name}/revoke, name's open link.
-func (sv *server) revokeRoute(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) revokeRoute(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
 	found, err := sv.wk.RevokeLink(name)
 	if err != nil {
@@ -96,7 +96,7 @@ type welcomeView struct {
 	Waiting           bool   // a sign-up done, waiting for an admin's approval
 }
 
-func (sv *server) welcomeRoute(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) welcomeRoute(w http.ResponseWriter, r *http.Request) {
 	// The address holds the token: no other site is told it (every page's
 	// Referrer-Policy: same-origin, contentPolicy). Not no-referrer: under
 	// it a browser sends the form with "Origin: null", which the Origin

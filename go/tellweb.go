@@ -16,7 +16,7 @@ import (
 // the page, which says who was told (told) or why nobody was (tell_error).
 // A page they don't see, or one that isn't there, is not found; in sharing
 // mode nobody is told.
-func (sv *server) tellRoute(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) tellRoute(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
 	slug := r.PathValue("slug")
 	if p := sv.wk.SafePath(slug); p == "" || !wiki.Exists(p) || rq.Sharing || !sv.wk.MayWatch(rq.Who()) || !sv.wk.CanSee(rq.Who(), slug) || r.ParseForm() != nil {

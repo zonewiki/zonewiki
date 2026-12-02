@@ -12,7 +12,7 @@ import (
 	"zonewiki/internal/wiki"
 )
 
-func (sv *server) historyRoutes(mux *http.ServeMux) {
+func (sv *Server) historyRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /page/_deleted", sv.deletedPagesView)
 	mux.HandleFunc("GET /changes", sv.changesView)
 	mux.HandleFunc("POST /changes/undo", sv.writesPages(sv.undoChangesRoute))
@@ -38,7 +38,7 @@ func slugAndSha(rest string) (string, string, bool) {
 	return rest[:i], rest[i+1:], true
 }
 
-func (sv *server) deletedPagesView(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) deletedPagesView(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
 	if !sv.wk.Cfg.GitEnabled {
 		http.NotFound(w, r)
@@ -123,7 +123,7 @@ type uncommittedDiffView struct {
 	BreadcrumbHTML      template.HTML
 }
 
-func (sv *server) historyView(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) historyView(w http.ResponseWriter, r *http.Request) {
 	rq, slug := sv.newReq(r), r.PathValue("slug")
 	if sv.refusePage(w, r, rq, slug) {
 		return
@@ -168,7 +168,7 @@ func (sv *server) historyView(w http.ResponseWriter, r *http.Request) {
 
 // versionArg: the page and the version a /revision/ or /diff/ URL names,
 // and the page's file; answered (404, 400, the hidden page) when there are none.
-func (sv *server) versionArg(w http.ResponseWriter, r *http.Request, rq *wiki.Req) (slug, sha, path string, ok bool) {
+func (sv *Server) versionArg(w http.ResponseWriter, r *http.Request, rq *wiki.Req) (slug, sha, path string, ok bool) {
 	slug, sha, ok = slugAndSha(r.PathValue("rest"))
 	switch {
 	case !ok:
@@ -186,7 +186,7 @@ func (sv *server) versionArg(w http.ResponseWriter, r *http.Request, rq *wiki.Re
 	return "", "", "", false
 }
 
-func (sv *server) revisionView(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) revisionView(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
 	slug, sha, path, ok := sv.versionArg(w, r, rq)
 	if !ok {
@@ -232,7 +232,7 @@ func (sv *server) revisionView(w http.ResponseWriter, r *http.Request) {
 		ArticleHTML: htmlOf(sv.renderMd(rq, mdtext.StripH1(content), RenderOpts{})), BreadcrumbHTML: bc})
 }
 
-func (sv *server) diffView(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) diffView(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
 	slug, sha, path, ok := sv.versionArg(w, r, rq)
 	if !ok {
@@ -275,7 +275,7 @@ func (sv *server) diffView(w http.ResponseWriter, r *http.Request) {
 		When: when, What: what, DiffLines: diffLines(diff), BreadcrumbHTML: bc, Saves: saves, Since: since})
 }
 
-func (sv *server) restoreRevision(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) restoreRevision(w http.ResponseWriter, r *http.Request) {
 	slug, sha, ok := slugAndSha(r.PathValue("rest"))
 	if !ok || !sv.wk.Cfg.GitEnabled {
 		http.NotFound(w, r)
@@ -295,7 +295,7 @@ func (sv *server) restoreRevision(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, mdtext.PathURL("page", slug), http.StatusFound)
 }
 
-func (sv *server) uncommittedView(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) uncommittedView(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
 	if !sv.wk.Cfg.GitEnabled {
 		http.NotFound(w, r)
@@ -306,7 +306,7 @@ func (sv *server) uncommittedView(w http.ResponseWriter, r *http.Request) {
 		BreadcrumbHTML: sv.buildBreadcrumb(rq, "uncommitted", "Uncommitted Changes", "", "")})
 }
 
-func (sv *server) diffUncommitted(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) diffUncommitted(w http.ResponseWriter, r *http.Request) {
 	rq, slug := sv.newReq(r), r.PathValue("slug")
 	if sv.refusePage(w, r, rq, slug) {
 		return
@@ -339,7 +339,7 @@ func (sv *server) diffUncommitted(w http.ResponseWriter, r *http.Request) {
 			wiki.Crumb{Label: title, Href: "/uncommitted"}, wiki.Crumb{Label: "Diff", Href: ""})})
 }
 
-func (sv *server) apiUncommitted(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) apiUncommitted(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
 	out := []M{}
 	for _, f := range sv.visibleUncommitted(rq, sv.wk.UncommittedEntries()) {
@@ -354,7 +354,7 @@ func (sv *server) apiUncommitted(w http.ResponseWriter, r *http.Request) {
 
 // visibleUncommitted: the uncommitted files the request may see: pages
 // as HiddenPage says, other files (uploads, tasks files) as CanSeePath.
-func (sv *server) visibleUncommitted(rq *wiki.Req, files []wiki.UncommittedFile) []wiki.UncommittedFile {
+func (sv *Server) visibleUncommitted(rq *wiki.Req, files []wiki.UncommittedFile) []wiki.UncommittedFile {
 	var out []wiki.UncommittedFile
 	for _, f := range files {
 		if sv.wk.CanSeePath(rq.User, f.Filepath) && (f.Slug == "" || !sv.wk.HiddenPage(rq, f.Slug)) {
@@ -368,14 +368,14 @@ func (sv *server) visibleUncommitted(rq *wiki.Req, files []wiki.UncommittedFile)
 // (a commit puts its text in the history under a name, so it is a write:
 // not a guide's by an editor, CanWrite), any other file they see (uploads,
 // task files: CanSeePath, which visibleUncommitted asked).
-func (sv *server) mayCommit(user wiki.Asker, f wiki.UncommittedFile) bool {
+func (sv *Server) mayCommit(user wiki.Asker, f wiki.UncommittedFile) bool {
 	slug, page := strings.CutSuffix(f.Filepath, ".md")
 	return !page || sv.wk.SafePath(slug) == "" || sv.wk.CanWrite(user, slug)
 }
 
 // apiCommitAll commits every uncommitted file the user may see and, a page,
 // may write (mayCommit), one commit each.
-func (sv *server) apiCommitAll(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) apiCommitAll(w http.ResponseWriter, r *http.Request) {
 	if !sv.wk.Cfg.GitEnabled {
 		writeJSON(w, http.StatusBadRequest, M{"error": "Git not enabled"})
 		return
@@ -397,7 +397,7 @@ func (sv *server) apiCommitAll(w http.ResponseWriter, r *http.Request) {
 
 // apiCommitFile commits one file of the uncommitted list (the message is
 // the server's; the client sends only the path).
-func (sv *server) apiCommitFile(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) apiCommitFile(w http.ResponseWriter, r *http.Request) {
 	if !sv.wk.Cfg.GitEnabled {
 		writeJSON(w, http.StatusBadRequest, M{"error": "Git not enabled"})
 		return

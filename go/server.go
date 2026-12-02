@@ -26,42 +26,42 @@ import (
 	"zonewiki/internal/wiki"
 )
 
-// server is the web layer of one wiki: what serves its routes. Every
+// Server is the web layer of one wiki: what serves its routes. Every
 // function of a web file (layerFiles in layers_guard_test.go) that reaches
-// the wiki is a method of *server, its receiver called sv, and reaches the
+// the wiki is a method of *Server, its receiver called sv, and reaches the
 // wiki as sv.wk: sv.wk.CanSee(…) asks the wiki, sv.page(…) is a handler.
 // A method of another type in a web file that calls one of them takes
-// sv *server first. An operation has a *Wiki and no server, so Go itself
+// sv *Server first. An operation has a *Wiki and no server, so Go itself
 // refuses a call from an operation to a handler.
 //
 // It holds nothing but its wiki, set where it is made and never changed:
 // a goroutine or a closure that has sv has the same wiki for as long as it
 // runs. It is cheap to make: main makes one for the wiki it serves
-// (newWeb), and a test one where it calls a handler (web, in the tests).
-type server struct {
+// (New), and a test one where it calls a handler (web, in the tests).
+type Server struct {
 	wk *wiki.Wiki
 }
 
-// newWeb: the server of the wiki main serves. It is the one server that
+// New: the server of the wiki main serves. It is the one server that
 // hears of the wiki's own work: when the morning's mails looked into
 // someone, the idle exit counts from then as from a request
 // (Wiki.DigestsSent). Made before the mails' loop starts, so the loop
 // finds it set.
-func newWeb(wk *wiki.Wiki) *server {
-	sv := &server{wk: wk}
+func New(wk *wiki.Wiki) *Server {
+	sv := &Server{wk: wk}
 	wk.DigestsSent = func() { idle.last.Store(sv.wk.Now().UnixNano()) }
 	return sv
 }
 
-// isHelp: whether arg asks for a command's usage.
-func isHelp(arg string) bool {
+// IsHelp: whether arg asks for a command's usage.
+func IsHelp(arg string) bool {
 	return arg == "-h" || arg == "-help" || arg == "--help" || arg == "help"
 }
 
-// logStartWarnings: what a start warns of: no login where other devices
+// LogStartWarnings: what a start warns of: no login where other devices
 // reach the wiki, sign-up, a public wiki, pages in the users' and the
 // groups' folders that no one sees.
-func (sv *server) logStartWarnings(s *wiki.Settings) {
+func (sv *Server) LogStartWarnings(s *wiki.Settings) {
 	if sv.needsSetup() {
 		wiki.Logf("other devices can reach this wiki and it has no login: Zonewiki asks for a password in the browser " +
 			"before it shows anything (/setup). To run it without a login on purpose: zonewiki config set no-login yes")
@@ -95,19 +95,19 @@ func (sv *server) logStartWarnings(s *wiki.Settings) {
 	}
 }
 
-// listenOn: the listener at addr; a handed socket other devices reach
+// ListenOn: the listener at addr; a handed socket other devices reach
 // marks the wiki published, as --addr beyond loopback does.
-func (sv *server) listenOn(addr string) net.Listener {
-	// Localhost by default (listenAddr); in the container every interface
+func (sv *Server) ListenOn(addr string) net.Listener {
+	// Localhost by default (ListenAddr); in the container every interface
 	// (the Containerfile's --addr 0.0.0.0:5080), so its network bridge can
 	// forward connections, and exposure is the port mapping's (the compose files'
 	// ZONE_BIND, 127.0.0.1 = localhost only). The Host check is the
 	// DNS-rebinding defence, not a door. Or a Unix socket, for a reverse proxy.
-	ln, err := listen(addr)
+	ln, err := Listen(addr)
 	if err != nil {
 		wiki.Fatal(portTaken(err))
 	}
-	if handedBeyondLoopback(ln) {
+	if HandedBeyondLoopback(ln) {
 		// A TCP socket Zonewiki was handed (--addr fd:3) that other devices
 		// reach: a login first, as with --addr beyond loopback (needsSetup).
 		sv.wk.Cfg.Published = true
@@ -119,10 +119,10 @@ func (sv *server) listenOn(addr string) net.Listener {
 	return ln
 }
 
-// newServer: the server of the wiki's routes, its requests counted.
-func (sv *server) newServer() *http.Server {
+// HTTPServer: the server of the wiki's routes, its requests counted.
+func (sv *Server) HTTPServer() *http.Server {
 	return &http.Server{
-		Handler: sv.countRequests(sv.newHandler()),
+		Handler: sv.countRequests(sv.NewHandler()),
 		// A slow or idle client doesn't hold a connection for long: the
 		// headers come in 10 s, and a body or a response that stands
 		// still for a minute fails (stalls.go).
@@ -131,22 +131,22 @@ func (sv *server) newServer() *http.Server {
 	}
 }
 
-// printStarted: the start's first lines on stdout: the version and where
+// PrintStarted: the start's first lines on stdout: the version and where
 // Zonewiki listens, then where to open it.
-func (sv *server) printStarted(ln net.Listener, baseURL string) {
-	started := fmt.Sprintf("Zonewiki %s (%s) listening on %s\n", wiki.Version, sv.wk.Cfg.Build, listenName(ln))
+func (sv *Server) PrintStarted(ln net.Listener, baseURL string) {
+	started := fmt.Sprintf("Zonewiki %s (%s) listening on %s\n", wiki.Version, sv.wk.Cfg.Build, ListenName(ln))
 	if u := sv.openURL(ln, baseURL); u != "" {
 		started += fmt.Sprintf("Open %s in a browser. The wiki is %s\n", u, sv.wk.Cfg.Data)
 	}
 	fmt.Print(started) // one write: whoever reads the first line has the second
 }
 
-// idleExit: with ZONE_IDLE_EXIT, Zonewiki exits after that long without a
+// IdleExit: with ZONE_IDLE_EXIT, Zonewiki exits after that long without a
 // request, on a socket systemd handed it (--addr fd:3) alone.
-func (sv *server) idleExit(srv *http.Server, addr string) {
+func (sv *Server) IdleExit(srv *http.Server, addr string) {
 	switch {
 	case sv.wk.Cfg.IdleExit == 0:
-	case !handedSocket:
+	case !HandedSocket:
 		wiki.Logf("ZONE_IDLE_EXIT is set, but Zonewiki opened its own socket (--addr %s): nothing would start it again, so it stays. "+
 			"It is for a Zonewiki that systemd starts on a socket it holds (--addr fd:3).", addr)
 	default:
@@ -156,7 +156,7 @@ func (sv *server) idleExit(srv *http.Server, addr string) {
 }
 
 // serve: srv answers on ln until Zonewiki ends.
-func serve(srv *http.Server, ln net.Listener) {
+func Serve(srv *http.Server, ln net.Listener) {
 	// One process: the task app's lock, the caches, the login throttle and the
 	// semantic-search worker live in its memory. At most 100 connections,
 	// those beyond the limit wait.
@@ -172,7 +172,7 @@ func serve(srv *http.Server, ln net.Listener) {
 // address it listens on, when that is one of the machine's others); "" on
 // a socket, and behind compose's port mapping, whose host port Zonewiki
 // doesn't know (cfg.PortMapped).
-func (sv *server) openURL(ln net.Listener, baseURL string) string {
+func (sv *Server) openURL(ln net.Listener, baseURL string) string {
 	if baseURL != "" {
 		return baseURL
 	}
@@ -203,12 +203,12 @@ func portTaken(err error) error {
 		"start Zonewiki on another one, as zonewiki --addr :5081", err, who)
 }
 
-// socketPrefix: an --addr that names a Unix socket's path, not a TCP address.
-const socketPrefix = "unix:"
+// SocketPrefix: an --addr that names a Unix socket's path, not a TCP address.
+const SocketPrefix = "unix:"
 
-// onSocket: Zonewiki listens on a Unix socket. Its peers have no address: each
+// OnSocket: Zonewiki listens on a Unix socket. Its peers have no address: each
 // is the reverse proxy the socket is for (clientAddr).
-var onSocket bool
+var OnSocket bool
 
 // listen: the listener of --addr, a TCP address or unix:PATH. A socket is
 // for a reverse proxy on the same machine, with no port for anyone else: who
@@ -216,14 +216,14 @@ var onSocket bool
 // (0666, as a port on localhost is to every local user) and the folder it is
 // in decides. A socket file a Zonewiki that was killed left is replaced; one
 // something still listens on, or a file that is no socket, is refused.
-// listenAddr: the address Zonewiki listens on for --addr. A port alone
+// ListenAddr: the address Zonewiki listens on for --addr. A port alone
 // (":5080", the default) is this machine's alone (127.0.0.1), unless
 // ZONE_ALLOW_REMOTE opens Zonewiki to the network: a Zonewiki started by hand has
 // no login, and the Host check wouldn't keep the network out (a client on
 // the LAN sends Host: localhost). An address with a host, a socket or a
 // handed one (fd:N) is taken as written.
-func listenAddr(addr string, remote bool) string {
-	if remote || strings.HasPrefix(addr, fdPrefix) || strings.HasPrefix(addr, socketPrefix) {
+func ListenAddr(addr string, remote bool) string {
+	if remote || strings.HasPrefix(addr, fdPrefix) || strings.HasPrefix(addr, SocketPrefix) {
 		return addr
 	}
 	if host, port, err := net.SplitHostPort(addr); err == nil && host == "" {
@@ -232,12 +232,12 @@ func listenAddr(addr string, remote bool) string {
 	return addr
 }
 
-// beyondLoopback: whether other devices can reach Zonewiki listening on addr
-// (as listenAddr made it): a TCP address that isn't this machine's
+// BeyondLoopback: whether other devices can reach Zonewiki listening on addr
+// (as ListenAddr made it): a TCP address that isn't this machine's
 // loopback, every interface (no host) or a name included. A socket, or one
 // handed over, is its owner's to open, and isn't counted.
-func beyondLoopback(addr string) bool {
-	if strings.HasPrefix(addr, fdPrefix) || strings.HasPrefix(addr, socketPrefix) {
+func BeyondLoopback(addr string) bool {
+	if strings.HasPrefix(addr, fdPrefix) || strings.HasPrefix(addr, SocketPrefix) {
 		return false
 	}
 	host, _, err := net.SplitHostPort(addr)
@@ -248,22 +248,22 @@ func beyondLoopback(addr string) bool {
 	return err != nil || !ip.IsLoopback()
 }
 
-// handedBeyondLoopback: ln is a TCP socket Zonewiki was handed (--addr fd:N)
-// and other devices reach it: beyondLoopback can't tell from "fd:3", only
+// HandedBeyondLoopback: ln is a TCP socket Zonewiki was handed (--addr fd:N)
+// and other devices reach it: BeyondLoopback can't tell from "fd:3", only
 // the socket says where it listens. A Unix socket is its owner's to open.
-func handedBeyondLoopback(ln net.Listener) bool {
-	if !handedSocket {
+func HandedBeyondLoopback(ln net.Listener) bool {
+	if !HandedSocket {
 		return false
 	}
 	tcp, ok := ln.Addr().(*net.TCPAddr)
 	return ok && !tcp.IP.IsLoopback()
 }
 
-func listen(addr string) (net.Listener, error) {
+func Listen(addr string) (net.Listener, error) {
 	if fd, handed := strings.CutPrefix(addr, fdPrefix); handed {
 		return handedListener(fd)
 	}
-	path, socket := strings.CutPrefix(addr, socketPrefix)
+	path, socket := strings.CutPrefix(addr, SocketPrefix)
 	if !socket {
 		return net.Listen("tcp", addr)
 	}
@@ -290,7 +290,7 @@ func listen(addr string) (net.Listener, error) {
 		ln.Close()
 		return nil, err
 	}
-	onSocket = true
+	OnSocket = true
 	return ln, nil
 }
 
@@ -299,10 +299,10 @@ func listen(addr string) (net.Listener, error) {
 // starts for a socket unit (socket activation), also into a container.
 const fdPrefix = "fd:"
 
-// handedSocket: Zonewiki listens on a socket it was handed (--addr fd:N), not
+// HandedSocket: Zonewiki listens on a socket it was handed (--addr fd:N), not
 // one it opened: whoever holds it starts Zonewiki again when a connection
 // comes, so Zonewiki may exit while nobody asks (ZONE_IDLE_EXIT).
-var handedSocket bool
+var HandedSocket bool
 
 // handedListener: the listener on file descriptor fd, which must be a
 // listening socket. A Unix socket's peers are the proxy's, as with
@@ -321,8 +321,8 @@ func handedListener(fd string) (net.Listener, error) {
 	if err != nil {
 		return nil, fmt.Errorf("--addr fd:%s: not a listening socket Zonewiki was started with (%v)", fd, err)
 	}
-	handedSocket = true
-	onSocket = ln.Addr().Network() == "unix"
+	HandedSocket = true
+	OnSocket = ln.Addr().Network() == "unix"
 	return ln, nil
 }
 
@@ -352,7 +352,7 @@ func idleAfter(after time.Duration) time.Duration {
 }
 
 // countRequests keeps idle up to date around next.
-func (sv *server) countRequests(next http.Handler) http.Handler {
+func (sv *Server) countRequests(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api/health" {
 			next.ServeHTTP(w, r)
@@ -378,7 +378,7 @@ func (sv *server) countRequests(next http.Handler) http.Handler {
 // is its work lost, and done again from the start the next time. Nor while
 // the morning's mails go out (digest.go): a Zonewiki started for them
 // sends them all first.
-func (sv *server) idleLongEnough(after time.Duration) bool {
+func (sv *Server) idleLongEnough(after time.Duration) bool {
 	return idle.busy.Load() == 0 && sv.wk.Now().Sub(time.Unix(0, idle.last.Load())) >= after &&
 		!sv.wk.LoginThrottle.Remembers(sv.wk) && !sv.wk.MCPThrottle.Remembers(sv.wk) && !sv.wk.PackingNow() && !sv.wk.DigestsRunning.Load()
 }
@@ -392,7 +392,7 @@ func (sv *server) idleLongEnough(after time.Duration) bool {
 // (a conflict to settle by hand, if the page changed meanwhile). Who wrote
 // the drafts not yet committed is the one thing only memory has: they are
 // committed in their authors' names first (CommitDrafts).
-func (sv *server) exitWhenIdle(srv *http.Server, after time.Duration) {
+func (sv *Server) exitWhenIdle(srv *http.Server, after time.Duration) {
 	for {
 		time.Sleep(min(after/4, 15*time.Second))
 		wait := idleAfter(after)
@@ -414,15 +414,15 @@ func (sv *server) exitWhenIdle(srv *http.Server, after time.Duration) {
 	}
 }
 
-// listenName: where ln listens, as --addr takes it.
-func listenName(ln net.Listener) string {
+// ListenName: where ln listens, as --addr takes it.
+func ListenName(ln net.Listener) string {
 	if ln.Addr().Network() == "unix" {
-		return socketPrefix + ln.Addr().String()
+		return SocketPrefix + ln.Addr().String()
 	}
 	return ln.Addr().String()
 }
 
-func (sv *server) newHandler() http.Handler {
+func (sv *Server) NewHandler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/page/index", http.StatusFound)
@@ -490,7 +490,7 @@ var visitorEdits = map[string]bool{
 // visitorGate lets a visitor through to the routes that are a visitor's
 // (visitorRoutes, and visitorEdits where visitors edit); any other sends
 // them to sign in, before the route runs.
-func (sv *server) visitorGate(mux *http.ServeMux, next http.Handler) http.Handler {
+func (sv *Server) visitorGate(mux *http.ServeMux, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if userOf(r).Name == wiki.Visitor {
 			_, pattern := mux.Handler(r)
@@ -536,7 +536,7 @@ var viewerWrites = map[string]bool{
 
 // viewerGate refuses a viewer's write (POST, PUT, PATCH, DELETE) to a
 // route not in viewerWrites: 403, before the route runs.
-func (sv *server) viewerGate(mux *http.ServeMux) http.Handler {
+func (sv *Server) viewerGate(mux *http.ServeMux) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
 		case "POST", "PUT", "PATCH", "DELETE":
@@ -556,7 +556,7 @@ func (sv *server) viewerGate(mux *http.ServeMux) http.Handler {
 // zonewiki health. It needs no login, and the error may name users: the error
 // itself only to whoever may read the wiki, everyone else is pointed to
 // the log.
-func (sv *server) apiHealth(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) apiHealth(w http.ResponseWriter, r *http.Request) {
 	if msg := sv.wk.SettingsError(); msg != "" {
 		if _, ok, _ := sv.signedIn(r); sv.wk.Settings().AuthOn() && !ok {
 			msg = wiki.ConfigName() + " has an error, or a change Zonewiki doesn't take while it runs: see Zonewiki's log " +
@@ -570,7 +570,7 @@ func (sv *server) apiHealth(w http.ResponseWriter, r *http.Request) {
 
 // checks runs the request checks before every route (Host, Origin, the
 // login gate) and gives every response the page policy.
-func (sv *server) checks(next http.Handler) http.Handler {
+func (sv *Server) checks(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w = &policyWriter{ResponseWriter: w, sv: sv}
 		sv.wk.ReloadSettings()
@@ -702,7 +702,7 @@ func authExempt(r *http.Request) bool {
 type policyWriter struct {
 	http.ResponseWriter
 	started bool
-	sv      *server // the server answering, whose policy it is
+	sv      *Server // the server answering, whose policy it is
 }
 
 func (p *policyWriter) WriteHeader(status int) {

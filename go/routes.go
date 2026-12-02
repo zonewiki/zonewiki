@@ -23,7 +23,7 @@ import (
 	"zonewiki/internal/wiki"
 )
 
-func (sv *server) pageRoutes(mux *http.ServeMux) {
+func (sv *Server) pageRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /private", sv.privateRoute) // PagesMu only to make the home (privateRoute)
 	sv.groupsRoutes(mux)
 	mux.HandleFunc("GET /groups/{group}", sv.groupRoute) // PagesMu only to make the home (groupRoute)
@@ -104,7 +104,7 @@ func htmlOf(s string) template.HTML { return template.HTML(s) }
 func quote(s string) string { return mdtext.PathURL(s)[1:] }
 
 // apiNewNote: a new note titled by the form's title; answers its slug.
-func (sv *server) apiNewNote(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) apiNewNote(w http.ResponseWriter, r *http.Request) {
 	slug, err := sv.wk.CreateQuicknote(userOf(r), r.PostFormValue("title"), nil, "")
 	if pe, ok := wiki.RefusalOf(err); ok {
 		http.Error(w, pe.Text(), refusalStatus(pe.Kind))
@@ -119,7 +119,7 @@ func (sv *server) apiNewNote(w http.ResponseWriter, r *http.Request) {
 
 // notesPage: the notes. Its filter runs the search over them
 // (js/search.js initNotesFilter); ?q= keeps the query.
-func (sv *server) notesPage(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) notesPage(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
 	sv.page(w, rq, http.StatusOK, "notes.html", "Notes", shell{}, &notesView{Notes: sv.wk.ListQuicknote(rq),
 		Private: sv.wk.PrivateFolder(rq.User) != "", Q: r.URL.Query().Get("q"), BreadcrumbHTML: sv.breadcrumb(rq, []wiki.Crumb{{Label: "Notes", Href: ""}}, "/notes", true, "Notes", "")})
@@ -137,7 +137,7 @@ type notesView struct {
 // apiPagePreview: a page for the search modal's preview pane, {title, html}:
 // heading ids become data-pid (the page underneath has its own), tasks
 // embeds are left out.
-func (sv *server) apiPagePreview(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) apiPagePreview(w http.ResponseWriter, r *http.Request) {
 	rq, slug := sv.newReq(r), r.PathValue("slug")
 	path := sv.wk.SafePath(slug)
 	if path == "" || !wiki.Exists(path) || sv.wk.HiddenPage(rq, slug) {
@@ -155,7 +155,7 @@ func (sv *server) apiPagePreview(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, M{"title": mdtext.PageTitle(content, slug), "html": out})
 }
 
-func (sv *server) viewPage(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) viewPage(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
 	slug := strings.TrimSuffix(r.PathValue("slug"), ".md")
 	path := sv.wk.SafePath(slug)
@@ -182,7 +182,7 @@ func (sv *server) viewPage(w http.ResponseWriter, r *http.Request) {
 // pageNotThere answers the view of a page with no file: one deleted in
 // git history offers to come back; any other opens its editor, which makes
 // it.
-func (sv *server) pageNotThere(w http.ResponseWriter, r *http.Request, rq *wiki.Req, slug string) {
+func (sv *Server) pageNotThere(w http.ResponseWriter, r *http.Request, rq *wiki.Req, slug string) {
 	if parent, date, ok := sv.wk.LastDeletion(slug); ok {
 		title := sv.wk.DeletedTitle(parent, slug)
 		sv.page(w, rq, http.StatusOK, "deleted_page.html", title, shell{}, &deletedPageView{Slug: slug, Sha: parent,
@@ -208,7 +208,7 @@ func (sv *server) pageNotThere(w http.ResponseWriter, r *http.Request, rq *wiki.
 // pageViewOf: the data of the view of the page slug (its file at path, its
 // text content) as u asks for it. Building it marks the page's news read
 // (LookedAt), unless it is opened from the uncommitted-changes list.
-func (sv *server) pageViewOf(rq *wiki.Req, u *url.URL, slug, path, content string) *pageView {
+func (sv *Server) pageViewOf(rq *wiki.Req, u *url.URL, slug, path, content string) *pageView {
 	title := mdtext.PageTitle(content, slug)
 	backlinks := sv.visibleBacklinks(rq, slug)
 	headings := render.PageHeadings(content)
@@ -259,7 +259,7 @@ func (sv *server) pageViewOf(rq *wiki.Req, u *url.URL, slug, path, content strin
 }
 
 // visibleBacklinks: the pages that link to slug, those the user sees.
-func (sv *server) visibleBacklinks(rq *wiki.Req, slug string) []wiki.PageRef {
+func (sv *Server) visibleBacklinks(rq *wiki.Req, slug string) []wiki.PageRef {
 	var backlinks []wiki.PageRef
 	for _, b := range sv.wk.FindBacklinksIn(rq.PageFiles(sv.wk), slug) {
 		if !sv.wk.HiddenPage(rq, b.Slug) {
@@ -271,7 +271,7 @@ func (sv *server) visibleBacklinks(rq *wiki.Req, slug string) []wiki.PageRef {
 
 // pageLinkedTasks: the open tasks that link to the page slug (its text
 // content, its headings), for Linked tasks and its sections' tasks.
-func (sv *server) pageLinkedTasks(rq *wiki.Req, slug, content string, headings []render.PageHeading) []wiki.TaskLink {
+func (sv *Server) pageLinkedTasks(rq *wiki.Req, slug, content string, headings []render.PageHeading) []wiki.TaskLink {
 	// Tasks the page shows inline already aren't repeated under Linked tasks.
 	inline := sv.wk.PageTaskRefs(rq.User, content)
 	// A section a task links to is named as the page's heading says it.
@@ -364,7 +364,7 @@ func formInt(r *http.Request, name string) (int, bool) {
 
 var onlyTitleRE = regexp.MustCompile(`^# [^\n]*\n*$`)
 
-func (sv *server) editPage(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) editPage(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
 	a, ok := sv.readEditAsked(w, r, rq)
 	if !ok {
@@ -406,7 +406,7 @@ type editAsked struct {
 // readEditAsked reads what the editor is opened on, or answers it (a bad
 // name, a page the user doesn't see or may not change, a full wiki, an
 // error).
-func (sv *server) readEditAsked(w http.ResponseWriter, r *http.Request, rq *wiki.Req) (*editAsked, bool) {
+func (sv *Server) readEditAsked(w http.ResponseWriter, r *http.Request, rq *wiki.Req) (*editAsked, bool) {
 	a := &editAsked{slug: r.PathValue("slug")}
 	if a.path = sv.wk.SafePath(a.slug); a.path == "" {
 		badPageName(w, a.slug)
@@ -438,7 +438,7 @@ func (sv *server) readEditAsked(w http.ResponseWriter, r *http.Request, rq *wiki
 
 // editViewOf: the editor's data for what a asks, left the changes the user
 // left here in conflict (nil: none).
-func (sv *server) editViewOf(rq *wiki.Req, a *editAsked, left *leftDraftView) *editView {
+func (sv *Server) editViewOf(rq *wiki.Req, a *editAsked, left *leftDraftView) *editView {
 	slug, q, isNew := a.slug, a.q, a.isNew
 	content, section, hasSection := a.content, a.section, a.hasSection
 	fileHash, start, end, heading := "", 0, 0, ""
@@ -496,7 +496,7 @@ type newPageOffer struct {
 
 // newPageOfferOf: the offers of the editor of the new page slug, opened
 // from a link (q: from, the link's page's folder; on, the link's page).
-func (sv *server) newPageOfferOf(rq *wiki.Req, slug string, q url.Values) newPageOffer {
+func (sv *Server) newPageOfferOf(rq *wiki.Req, slug string, q url.Values) newPageOffer {
 	var o newPageOffer
 	// A new page from a link on a private page, or a group's: shared, unless
 	// it is made in that folder.
@@ -521,7 +521,7 @@ func (sv *server) newPageOfferOf(rq *wiki.Req, slug string, q url.Values) newPag
 
 // editorTasksHTML: the editor's hidden task app, for Make task; none for a
 // public wiki's visitor, who makes no tasks.
-func (sv *server) editorTasksHTML(rq *wiki.Req, slug string) template.HTML {
+func (sv *Server) editorTasksHTML(rq *wiki.Req, slug string) template.HTML {
 	if rq.User.Name == wiki.Visitor {
 		return ""
 	}
@@ -534,7 +534,7 @@ func postedContent(r *http.Request) string {
 }
 
 // readEditorSave reads the editor's post, or answers it (bad slug, error).
-func (sv *server) readEditorSave(w http.ResponseWriter, r *http.Request) (*wiki.EditorSave, bool) {
+func (sv *Server) readEditorSave(w http.ResponseWriter, r *http.Request) (*wiki.EditorSave, bool) {
 	s := &wiki.EditorSave{Slug: r.PathValue("slug")}
 	if s.Path = sv.wk.SafePath(s.Slug); s.Path == "" {
 		badPageName(w, s.Slug)
@@ -560,7 +560,7 @@ func (sv *server) readEditorSave(w http.ResponseWriter, r *http.Request) (*wiki.
 // page on (one of the user's private pages, or a group's), is made in on's
 // folder instead of shared: the link on on points there, and the editor
 // opens for the page in that folder (LinkNewOp).
-func (sv *server) linkNew(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) linkNew(w http.ResponseWriter, r *http.Request) {
 	target, err := sv.wk.LinkNewOp(userOf(r), r.PostFormValue("on"), r.PostFormValue("slug"))
 	if err != nil && !wiki.WrittenAnyway(err) {
 		pageFailed(w, r, err)
@@ -572,7 +572,7 @@ func (sv *server) linkNew(w http.ResponseWriter, r *http.Request) {
 // relink: POST /relink: the editor of the missing page slug, opened from a
 // link on the page on, offered target, a page of that name elsewhere (Did
 // you mean): the link on on points there (RelinkOp), and target is shown.
-func (sv *server) relink(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) relink(w http.ResponseWriter, r *http.Request) {
 	target := r.PostFormValue("target")
 	if err := sv.wk.RelinkOp(sv.newReq(r), r.PostFormValue("on"), r.PostFormValue("slug"), target); err != nil && !wiki.WrittenAnyway(err) {
 		pageFailed(w, r, err)
@@ -581,7 +581,7 @@ func (sv *server) relink(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, mdtext.PathURL("page", mdtext.ToSlug(target)), http.StatusSeeOther)
 }
 
-func (sv *server) savePage(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) savePage(w http.ResponseWriter, r *http.Request) {
 	s, ok := sv.readEditorSave(w, r)
 	if !ok {
 		return
@@ -622,7 +622,7 @@ func (sv *server) savePage(w http.ResponseWriter, r *http.Request) {
 // save onto a file that changed since is merged when the editor takes a
 // merged answer (merge=1: it puts the merged text into its textarea) and
 // the lines don't clash; else 409.
-func (sv *server) apiSave(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) apiSave(w http.ResponseWriter, r *http.Request) {
 	s, ok := sv.readEditorSave(w, r)
 	if !ok {
 		return
@@ -674,7 +674,7 @@ type savedText struct {
 // the file's hash, or the whole page; a change made since merged when it
 // can be. ok false when it was answered (the file or section gone, a
 // conflict).
-func (sv *server) checkSave(w http.ResponseWriter, r *http.Request, s *wiki.EditorSave, force int, isForce bool) (*savedText, bool) {
+func (sv *Server) checkSave(w http.ResponseWriter, r *http.Request, s *wiki.EditorSave, force int, isForce bool) (*savedText, bool) {
 	t := &savedText{}
 	switch {
 	case isForce:
@@ -708,7 +708,7 @@ func (sv *server) checkSave(w http.ResponseWriter, r *http.Request, s *wiki.Edit
 // saveConflict: the file changed since the editor loaded it. Merged into
 // t if it can be and the editor takes a merged answer (false), else a 409
 // (true).
-func (sv *server) saveConflict(w http.ResponseWriter, r *http.Request, s *wiki.EditorSave, t *savedText) bool {
+func (sv *Server) saveConflict(w http.ResponseWriter, r *http.Request, s *wiki.EditorSave, t *savedText) bool {
 	m, ok := sv.wk.MergeSave(s, userOf(r))
 	if ok && m.Clean && r.PostFormValue("merge") == "1" {
 		t.merged, t.content = &m, m.Content
@@ -763,7 +763,7 @@ func (t *savedText) answer(s *wiki.EditorSave, isForce bool) M {
 // page, or a section by index) committed as the user's first, then the
 // page back as it is now, so what was typed is in the page's history, not
 // lost. {set_aside: false}: without git there is no history to keep it in.
-func (sv *server) setAside(w http.ResponseWriter, r *http.Request, s *wiki.EditorSave, section int) {
+func (sv *Server) setAside(w http.ResponseWriter, r *http.Request, s *wiki.EditorSave, section int) {
 	if s.Current == nil {
 		http.NotFound(w, r)
 		return
@@ -789,7 +789,7 @@ func (sv *server) setAside(w http.ResponseWriter, r *http.Request, s *wiki.Edito
 // refused: its text, as a whole page, is kept for its user (LeaveDraft).
 // A section goes into the text it came from, or, that not kept, into the
 // page as it is now at its index (section_idx).
-func (sv *server) keepLeftDraft(r *http.Request, s *wiki.EditorSave) {
+func (sv *Server) keepLeftDraft(r *http.Request, s *wiki.EditorSave) {
 	base, _ := sv.wk.BaseText(s.FileHash)
 	whole := s.Text
 	if s.Section {
@@ -821,7 +821,7 @@ type newPageView struct {
 // links to them; this is its form without JavaScript); private=1 (or
 // for=private) puts the page in the user's private folder, for=group:<name>
 // in the folder of a group they are in.
-func (sv *server) createPage(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) createPage(w http.ResponseWriter, r *http.Request) {
 	raw := r.PostFormValue("slug")
 	slug := mdtext.ToSlug(raw)
 	who := r.PostFormValue("for")
@@ -846,7 +846,7 @@ func (sv *server) createPage(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, mdtext.PathURL("edit", slug), http.StatusFound)
 }
 
-func (sv *server) renamePage(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) renamePage(w http.ResponseWriter, r *http.Request) {
 	slug := r.PathValue("slug")
 	// Back to where the rename was asked for: the editor, or the page view's
 	// ⋯ menu (which reopens its dialog with the error).
@@ -886,7 +886,7 @@ func (sv *server) renamePage(w http.ResponseWriter, r *http.Request) {
 
 // quicknoteArg: the note a Move to wiki or Append route acts on
 // (400 for another page, 404 for none).
-func (sv *server) quicknoteArg(w http.ResponseWriter, r *http.Request) (string, bool) {
+func (sv *Server) quicknoteArg(w http.ResponseWriter, r *http.Request) (string, bool) {
 	slug := r.PathValue("slug")
 	if _, err := sv.wk.NotePath(userOf(r), slug); err != nil {
 		pageFailed(w, r, err)
@@ -907,7 +907,7 @@ func quicknoteFailed(w http.ResponseWriter, r *http.Request, back string, err er
 
 // promotePage moves a note into the wiki (the Move to wiki dialog),
 // links to it following, with its own commit message.
-func (sv *server) promotePage(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) promotePage(w http.ResponseWriter, r *http.Request) {
 	slug, ok := sv.quicknoteArg(w, r)
 	if !ok {
 		return
@@ -950,7 +950,7 @@ func (sv *server) promotePage(w http.ResponseWriter, r *http.Request) {
 
 // appendPage appends a note to a page as a section and deletes the
 // note; links to the note point at that section, all in one commit.
-func (sv *server) appendPage(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) appendPage(w http.ResponseWriter, r *http.Request) {
 	slug, ok := sv.quicknoteArg(w, r)
 	if !ok {
 		return
@@ -979,7 +979,7 @@ func (sv *server) appendPage(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, mdtext.PathURL("page", target)+"#"+anchor, http.StatusFound)
 }
 
-func (sv *server) deletePage(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) deletePage(w http.ResponseWriter, r *http.Request) {
 	slug := r.PathValue("slug")
 	if _, err := sv.wk.DeletePageOp(userOf(r), slug, ""); err != nil {
 		pageFailed(w, r, err)
@@ -995,7 +995,7 @@ func (sv *server) deletePage(w http.ResponseWriter, r *http.Request) {
 // apiPagesList: every page for the search modal's list, and the built-in
 // ones: Tasks and Notes are modules (typing finds them); Changes and
 // Deleted Pages are pinned to the top of the empty query's list (special).
-func (sv *server) apiPagesList(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) apiPagesList(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
 	counts := sv.wk.AllBacklinkCounts(rq)
 	pages := []M{}
@@ -1046,7 +1046,7 @@ func (sv *server) apiPagesList(w http.ResponseWriter, r *http.Request) {
 // the user's home view (mineFilter); with ?tag= every task, filtered by the tag (tasks.js
 // reads it). Every link to "the tasks" goes here; [[tasks: …]] embeds are
 // for views on ordinary pages.
-func (sv *server) tasksPage(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) tasksPage(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
 	q := r.URL.Query()
 	var c tasksCase
@@ -1096,20 +1096,20 @@ type tasksCase struct {
 }
 
 // allTasksCase: /tasks, every task.
-func (sv *server) allTasksCase() tasksCase {
+func (sv *Server) allTasksCase() tasksCase {
 	return tasksCase{params: sv.allTasksParams(), title: "Tasks", heading: "All tasks",
 		crumbs: []wiki.Crumb{{Label: "Tasks", Href: ""}}, key: "/tasks", place: "all"}
 }
 
 // mineTasksCase: ?mine=1, My tasks.
-func (sv *server) mineTasksCase(rq *wiki.Req) tasksCase {
+func (sv *Server) mineTasksCase(rq *wiki.Req) tasksCase {
 	return tasksCase{params: sv.wk.MineParams(rq.Who()), title: "My tasks", heading: "My tasks", mine: true,
 		crumbs: []wiki.Crumb{{Label: "Tasks", Href: "/tasks"}, {Label: "My tasks", Href: ""}}, key: wiki.MineHref, place: "mine"}
 }
 
 // listTasksCase: ?list=<ref>: the list of that ref, the Inbox (?list=inbox,
 // the tasks in no list), or, when there is neither, the name it gave.
-func (sv *server) listTasksCase(rq *wiki.Req, ref string) tasksCase {
+func (sv *Server) listTasksCase(rq *wiki.Req, ref string) tasksCase {
 	c := tasksCase{key: "/tasks?list=" + ref}
 	name := ref
 	if l, ok := wiki.ResolveList(ref, rq.TaskLists(sv.wk)); ok {
@@ -1132,7 +1132,7 @@ func (sv *server) listTasksCase(rq *wiki.Req, ref string) tasksCase {
 
 // tasksPageViewOf: the data of /tasks for the view c: its tasks, the list
 // switcher, the ⋯ menu and its dialogs (q: a dialog back from a refusal).
-func (sv *server) tasksPageViewOf(rq *wiki.Req, q url.Values, c tasksCase) *tasksPageView {
+func (sv *Server) tasksPageViewOf(rq *wiki.Req, q url.Values, c tasksCase) *tasksPageView {
 	var tasksHTML string
 	if c.missing != "" {
 		tasksHTML = sv.noListHTML(rq, c.missing, 0)
@@ -1173,7 +1173,7 @@ func (sv *server) tasksPageViewOf(rq *wiki.Req, q url.Values, c tasksCase) *task
 
 // listMenuOf: the part of v that a list's view has: the list, what its ⋯
 // menu offers the user and its dialogs (q: one back from a refusal).
-func (sv *server) listMenuOf(rq *wiki.Req, q url.Values, v *tasksPageView, list *wiki.ListInfo) {
+func (sv *Server) listMenuOf(rq *wiki.Req, q url.Values, v *tasksPageView, list *wiki.ListInfo) {
 	v.List = list
 	v.Manage = sv.wk.CanManageList(rq.Who(), *list)
 	v.ForError, v.Members = q.Get("for_error"), sv.wk.ListMembers(*list)
@@ -1242,7 +1242,7 @@ func listBack(w http.ResponseWriter, r *http.Request, ref string, params ...stri
 // renameTagRoute: the Rename tag… dialog of /tasks?tag=<tag>. A refusal
 // goes back to the dialog with the message; a new name in use, there with
 // the offer to merge.
-func (sv *server) renameTagRoute(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) renameTagRoute(w http.ResponseWriter, r *http.Request) {
 	tag, name := r.PostFormValue("tag"), strings.TrimSpace(r.PostFormValue("new_name"))
 	back := "/tasks?tag=" + url.QueryEscape(strings.TrimLeft(strings.TrimSpace(tag), "#"))
 	_, err := sv.wk.RenameTagOp(userOf(r), tag, name, r.PostFormValue("merge") != "", "")
@@ -1286,7 +1286,7 @@ func listRefused(w http.ResponseWriter, r *http.Request, err error, ref, param s
 // under an embed of a list that isn't there. The new list is pinned for who
 // made it (pin=0: not; no dialog sends that) and opens; a refusal
 // that another name would mend goes back to the dialog with the message.
-func (sv *server) newListRoute(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) newListRoute(w http.ResponseWriter, r *http.Request) {
 	name := strings.TrimSpace(r.PostFormValue("name"))
 	user := userOf(r)
 	private, group := placeField(r.PostFormValue("for"))
@@ -1304,7 +1304,7 @@ func (sv *server) newListRoute(w http.ResponseWriter, r *http.Request) {
 
 // pinOrderRoute: the pinned lists in a new order (the row's pills, dragged:
 // js/listsrow.js): every list field a ref, in the order wanted.
-func (sv *server) pinOrderRoute(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) pinOrderRoute(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseForm(); err != nil {
 		badRequestPage(w)
 		return
@@ -1317,7 +1317,7 @@ func (sv *server) pinOrderRoute(w http.ResponseWriter, r *http.Request) {
 }
 
 // renameListRoute: a list's Rename… dialog (/tasks?list=<ref>).
-func (sv *server) renameListRoute(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) renameListRoute(w http.ResponseWriter, r *http.Request) {
 	ref, name := wiki.CleanList(r.PostFormValue("list")), strings.TrimSpace(r.PostFormValue("new_name"))
 	done, err := sv.wk.RenameListOp(userOf(r), ref, name, "")
 	if err != nil {
@@ -1330,7 +1330,7 @@ func (sv *server) renameListRoute(w http.ResponseWriter, r *http.Request) {
 // deleteListRoute: a list's Delete… dialog: its tasks go to another list
 // (to) or to none; share: a private list's tasks may become shared so;
 // close: its open tasks are closed as won't do.
-func (sv *server) deleteListRoute(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) deleteListRoute(w http.ResponseWriter, r *http.Request) {
 	ref, to := wiki.CleanList(r.PostFormValue("list")), wiki.CleanList(r.PostFormValue("to"))
 	// confirm: the list the dialog asked about (its tasks to someone who
 	// doesn't see it), said yes to; a yes for another list is none.
@@ -1380,7 +1380,7 @@ func forValue(v string) string {
 
 // listForRoute: a shared or group's list's Who sees it… dialog (its
 // owners'): for everyone, or for a group of theirs (for: "group:<g>").
-func (sv *server) listForRoute(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) listForRoute(w http.ResponseWriter, r *http.Request) {
 	ref := wiki.CleanList(r.PostFormValue("list"))
 	_, group := placeField(r.PostFormValue("for"))
 	err := sv.wk.SetListPlaceOp(userOf(r), ref, group, r.PostFormValue("confirm") != "")
@@ -1398,7 +1398,7 @@ func (sv *server) listForRoute(w http.ResponseWriter, r *http.Request) {
 
 // shareListRoute: a private list's Make shared… dialog: for everyone, or for
 // a group of theirs (for: "group:<g>").
-func (sv *server) shareListRoute(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) shareListRoute(w http.ResponseWriter, r *http.Request) {
 	ref := wiki.CleanList(r.PostFormValue("list"))
 	_, group := placeField(r.PostFormValue("for"))
 	name, err := sv.wk.ShareListOp(userOf(r), ref, group, "")
@@ -1413,7 +1413,7 @@ func (sv *server) shareListRoute(w http.ResponseWriter, r *http.Request) {
 // (its pill first) or 0. Back to the list.
 // followListRoute: POST /tasks/follow-list: who asks follows the list
 // (list), or with follow=0 no longer (FollowListOp); back to the list.
-func (sv *server) followListRoute(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) followListRoute(w http.ResponseWriter, r *http.Request) {
 	ref := wiki.CleanList(r.PostFormValue("list"))
 	if _, err := sv.wk.FollowListOp(userOf(r), ref, r.PostFormValue("follow") != "0"); err != nil {
 		pageFailed(w, r, err)
@@ -1422,7 +1422,7 @@ func (sv *server) followListRoute(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, wiki.ListHref(ref), http.StatusFound)
 }
 
-func (sv *server) pinListRoute(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) pinListRoute(w http.ResponseWriter, r *http.Request) {
 	ref := wiki.CleanList(r.PostFormValue("list"))
 	if err := sv.wk.PinListOp(userOf(r), ref, r.PostFormValue("pin")); err != nil {
 		pageFailed(w, r, err)
@@ -1494,7 +1494,7 @@ func (v *tasksPageView) HasPins() bool {
 	return false
 }
 
-func (sv *server) apiToggleCheckbox(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) apiToggleCheckbox(w http.ResponseWriter, r *http.Request) {
 	path := sv.wk.SafePath(r.PathValue("slug"))
 	if path == "" || !wiki.Exists(path) || sv.refuseWrite(w, r, r.PathValue("slug")) {
 		if path == "" || !wiki.Exists(path) {
@@ -1545,7 +1545,7 @@ func (sv *server) apiToggleCheckbox(w http.ResponseWriter, r *http.Request) {
 
 // apiPreview renders posted markdown (the editor's live preview, a task
 // chip re-rendered alone: js/page.js rerenderTaskRef).
-func (sv *server) apiPreview(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) apiPreview(w http.ResponseWriter, r *http.Request) {
 	body, err := io.ReadAll(r.Body)
 	if tooLarge(err) {
 		tooLargeError(w, bodyMax)
@@ -1576,7 +1576,7 @@ func joinInts(ns []int) string {
 // apiRenderNotes: task notes and comments as HTML, as pages render:
 // {"notes": [text…], "comments": [text…]} → the same with HTML. A comment
 // keeps its lines: a line's end is a line break.
-func (sv *server) apiRenderNotes(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) apiRenderNotes(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
 	data, err := jsonObject(r)
 	if err != nil {
@@ -1608,7 +1608,7 @@ func (sv *server) apiRenderNotes(w http.ResponseWriter, r *http.Request) {
 
 // apiSearch: the search modal's results (?limit=, ?unlinked=1; ?notes=1:
 // notes only, for the Notes page's filter).
-func (sv *server) apiSearch(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) apiSearch(w http.ResponseWriter, r *http.Request) {
 	args := r.URL.Query()
 	q := strings.TrimSpace(args.Get("q"))
 	if q == "" {
@@ -1632,7 +1632,7 @@ func (sv *server) apiSearch(w http.ResponseWriter, r *http.Request) {
 
 // searchPage: /search, up to SearchPageLimit results (the modal's "All
 // results").
-func (sv *server) searchPage(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) searchPage(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
 	unlinked := r.URL.Query().Get("unlinked") == "1"

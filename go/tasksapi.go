@@ -52,7 +52,7 @@ func tasksRoute(h func(w http.ResponseWriter, r *http.Request) error) http.Handl
 // the New list… dialog of /tasks does (CreateListOp) and answers how the
 // user names it. It is pinned as every new list is, last (a pin is a pill
 // of the switcher and nothing else). A refusal is {"error": …}.
-func (sv *server) apiNewList(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) apiNewList(w http.ResponseWriter, r *http.Request) {
 	user := userOf(r)
 	name, private, err := newListFields(r)
 	var ref string
@@ -103,9 +103,9 @@ func jsonObject(r *http.Request) (wiki.JSONObj, error) {
 }
 
 // tasksRoutes registers the task API's routes, each handler a method of
-// *server (those that serve no other route follow it, in the order of their
+// *Server (those that serve no other route follow it, in the order of their
 // routes).
-func (sv *server) tasksRoutes(mux *http.ServeMux) {
+func (sv *Server) tasksRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/tasks", tasksRoute(sv.apiListTasks))
 	// A hidden task app, for a page without one that wants its edit modal
 	// (js/actions.js openDefaultTask: c t, the New task button).
@@ -164,7 +164,7 @@ func queryScope(r *http.Request) string {
 
 // apiListTasks answers GET /api/tasks: the tasks the user sees, as a
 // task list asks for them.
-func (sv *server) apiListTasks(w http.ResponseWriter, r *http.Request) error {
+func (sv *Server) apiListTasks(w http.ResponseWriter, r *http.Request) error {
 	// Zone-Tasks: the word of the tasks the page holds (TasksWord of ?held=, read
 	// before them: a write in between only shows as one more change).
 	w.Header().Set("Zone-Tasks", sv.wk.TasksWord(userOf(r), heldScopes(r)...))
@@ -187,7 +187,7 @@ func (sv *server) apiListTasks(w http.ResponseWriter, r *http.Request) error {
 }
 
 // apiHeadless answers GET /api/tasks/headless: the page of a hidden task app.
-func (sv *server) apiHeadless(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) apiHeadless(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	rq := sv.newReq(r)
 	_, _ = io.WriteString(w, sv.buildTasksEmbed(rq, wiki.TasksParams{}, 0, true, "", ""))
@@ -195,14 +195,14 @@ func (sv *server) apiHeadless(w http.ResponseWriter, r *http.Request) {
 
 // apiAssignable: who a task can be assigned to, and who asks ("me"): for
 // the browser's completion and its @me. No names in sharing mode.
-func (sv *server) apiAssignable(w http.ResponseWriter, r *http.Request) error {
+func (sv *Server) apiAssignable(w http.ResponseWriter, r *http.Request) error {
 	writeJSON(w, http.StatusOK, sv.assignablePeople(r))
 	return nil
 }
 
 // apiClosed answers GET /api/tasks/closed: the closed tasks of a year
 // (?year=: yearArg).
-func (sv *server) apiClosed(w http.ResponseWriter, r *http.Request) error {
+func (sv *Server) apiClosed(w http.ResponseWriter, r *http.Request) error {
 	year, err := sv.yearArg(r)
 	if err != nil {
 		return err
@@ -234,14 +234,14 @@ func (sv *server) apiClosed(w http.ResponseWriter, r *http.Request) error {
 
 // apiClosedYears answers GET /api/tasks/closed-years: the years that have
 // closed tasks of the scope the request names.
-func (sv *server) apiClosedYears(w http.ResponseWriter, r *http.Request) error {
+func (sv *Server) apiClosedYears(w http.ResponseWriter, r *http.Request) error {
 	writeJSON(w, http.StatusOK, map[string]any{"years": sv.wk.ClosedYearsIn(userOf(r), queryScope(r))})
 	return nil
 }
 
 // apiClosedCount answers GET /api/tasks/closed-count: how many tasks of the
 // scope the request names were closed this year.
-func (sv *server) apiClosedCount(w http.ResponseWriter, r *http.Request) error {
+func (sv *Server) apiClosedCount(w http.ResponseWriter, r *http.Request) error {
 	in := sv.wk.ScopeFilter(userOf(r), queryScope(r), sv.wk.TaskLists(userOf(r)))
 	n := sv.wk.TaskFiles.CountClosedInYear(userOf(r), sv.wk.TaskFiles.CurrentYear(), in)
 	writeJSON(w, http.StatusOK, map[string]int{"count": n})
@@ -250,7 +250,7 @@ func (sv *server) apiClosedCount(w http.ResponseWriter, r *http.Request) error {
 
 // apiDueCount answers GET /api/tasks/due-count, which every page asks once
 // a minute: the user's task counts, and whether the tasks it holds changed.
-func (sv *server) apiDueCount(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) apiDueCount(w http.ResponseWriter, r *http.Request) {
 	// ?places=1: also each place's counts, for the list switcher.
 	// Zone-Tasks: a word that changes with every write to the lists the
 	// page holds (?held=: TasksWord). A page knows the word of the tasks it holds
@@ -288,7 +288,7 @@ func (sv *server) apiDueCount(w http.ResponseWriter, r *http.Request) {
 }
 
 // apiCreateTask answers POST /api/tasks: a new task (CreateTask).
-func (sv *server) apiCreateTask(w http.ResponseWriter, r *http.Request) error {
+func (sv *Server) apiCreateTask(w http.ResponseWriter, r *http.Request) error {
 	data, err := jsonObject(r)
 	if err != nil {
 		return err
@@ -303,7 +303,7 @@ func (sv *server) apiCreateTask(w http.ResponseWriter, r *http.Request) error {
 
 // apiUpdateTask answers PUT /api/tasks/{id}: a change of a task's fields
 // (UpdateTask).
-func (sv *server) apiUpdateTask(w http.ResponseWriter, r *http.Request) error {
+func (sv *Server) apiUpdateTask(w http.ResponseWriter, r *http.Request) error {
 	data, err := jsonObject(r)
 	if err != nil {
 		return err
@@ -318,7 +318,7 @@ func (sv *server) apiUpdateTask(w http.ResponseWriter, r *http.Request) error {
 
 // apiToggleCheck answers POST /api/tasks/{id}/toggle-check: ticks or
 // unticks the checkbox {idx} of the task's notes (ToggleNoteCheck).
-func (sv *server) apiToggleCheck(w http.ResponseWriter, r *http.Request) error {
+func (sv *Server) apiToggleCheck(w http.ResponseWriter, r *http.Request) error {
 	data, err := jsonObject(r)
 	if err != nil {
 		return err
@@ -340,7 +340,7 @@ func (sv *server) apiToggleCheck(w http.ResponseWriter, r *http.Request) error {
 
 // apiAddComment answers POST /api/tasks/{id}/comments: a comment {text}
 // added to the task (AddComment).
-func (sv *server) apiAddComment(w http.ResponseWriter, r *http.Request) error {
+func (sv *Server) apiAddComment(w http.ResponseWriter, r *http.Request) error {
 	data, err := jsonObject(r)
 	if err != nil {
 		return err
@@ -358,7 +358,7 @@ func (sv *server) apiAddComment(w http.ResponseWriter, r *http.Request) error {
 }
 
 // apiDeleteTask answers DELETE /api/tasks/{id} (DeleteTask).
-func (sv *server) apiDeleteTask(w http.ResponseWriter, r *http.Request) error {
+func (sv *Server) apiDeleteTask(w http.ResponseWriter, r *http.Request) error {
 	if err := sv.wk.DeleteTask(userOf(r), r.PathValue("id"), "Delete task"); err != nil {
 		return err
 	}
@@ -368,7 +368,7 @@ func (sv *server) apiDeleteTask(w http.ResponseWriter, r *http.Request) error {
 
 // apiBatchTag answers POST /api/tasks/batch-tag: tags {add, remove} for
 // the tasks {ids} (TagTasks).
-func (sv *server) apiBatchTag(w http.ResponseWriter, r *http.Request) error {
+func (sv *Server) apiBatchTag(w http.ResponseWriter, r *http.Request) error {
 	data, err := jsonObject(r)
 	if err != nil {
 		return err
@@ -402,7 +402,7 @@ var yearArgRE = regexp.MustCompile(`^\d{4}$`)
 // closedPageMax: the most closed tasks the Closed view is answered at once.
 const closedPageMax = 2000
 
-func (sv *server) yearArg(r *http.Request) (string, error) {
+func (sv *Server) yearArg(r *http.Request) (string, error) {
 	year := r.URL.Query().Get("year")
 	if year == "" {
 		year = sv.wk.TaskFiles.CurrentYear()
@@ -413,7 +413,7 @@ func (sv *server) yearArg(r *http.Request) (string, error) {
 	return year, nil
 }
 
-func (sv *server) apiEditComment(w http.ResponseWriter, r *http.Request) error {
+func (sv *Server) apiEditComment(w http.ResponseWriter, r *http.Request) error {
 	data, err := jsonObject(r)
 	if err != nil {
 		return err
@@ -447,7 +447,7 @@ func (sv *server) apiEditComment(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-func (sv *server) apiDeleteComment(w http.ResponseWriter, r *http.Request) error {
+func (sv *Server) apiDeleteComment(w http.ResponseWriter, r *http.Request) error {
 	sv.wk.TaskFiles.Lock()
 	defer sv.wk.TaskFiles.Unlock()
 	active, closed, t, err := sv.wk.FindForWriteLocked(userOf(r), r.PathValue("id"))
@@ -470,7 +470,7 @@ func (sv *server) apiDeleteComment(w http.ResponseWriter, r *http.Request) error
 	return nil
 }
 
-func (sv *server) apiBatchDelete(w http.ResponseWriter, r *http.Request) error {
+func (sv *Server) apiBatchDelete(w http.ResponseWriter, r *http.Request) error {
 	data, err := jsonObject(r)
 	if err != nil {
 		return err
@@ -493,7 +493,7 @@ func (sv *server) apiBatchDelete(w http.ResponseWriter, r *http.Request) error {
 
 // apiRestore re-inserts task snapshots (undo after delete), their ids and
 // dates kept; ids that exist already are skipped.
-func (sv *server) apiRestore(w http.ResponseWriter, r *http.Request) error {
+func (sv *Server) apiRestore(w http.ResponseWriter, r *http.Request) error {
 	data, err := jsonObject(r)
 	if err != nil {
 		return err
@@ -563,7 +563,7 @@ var importIDRE = regexp.MustCompile(`^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-f
 // none: every task the user sees), open and closed of every year,
 // as a file to save: {zone_tasks: 1, list, tag, exported_at, tasks}, each
 // task as the API shows it (with the list it is in). apiImport reads it back.
-func (sv *server) apiExport(w http.ResponseWriter, r *http.Request) error {
+func (sv *Server) apiExport(w http.ResponseWriter, r *http.Request) error {
 	list, tag := queryScope(r), strings.TrimSpace(r.URL.Query().Get("tag"))
 	lists := sv.wk.TaskLists(userOf(r))
 	assignee := r.URL.Query().Get("assignee")
@@ -605,7 +605,7 @@ func (sv *server) apiExport(w http.ResponseWriter, r *http.Request) error {
 // more tags for them, the user's own for this import. Answers {added,
 // skipped, ids}: ids, the added tasks', for the notice's Undo
 // (batch-delete).
-func (sv *server) apiImport(w http.ResponseWriter, r *http.Request) error {
+func (sv *Server) apiImport(w http.ResponseWriter, r *http.Request) error {
 	data, err := jsonObject(r)
 	if err != nil {
 		return err
@@ -693,7 +693,7 @@ type importTarget struct {
 // importTargetOf: where the tasks of user's import into the list ref (""
 // none) go, under the task files' lock, which the caller holds: refused
 // when ref is no list user may write.
-func (sv *server) importTargetOf(user wiki.Asker, ref string) (importTarget, error) {
+func (sv *Server) importTargetOf(user wiki.Asker, ref string) (importTarget, error) {
 	to := importTarget{lists: sv.wk.TaskLists(user)}
 	to.inbox = wiki.IsInbox(ref, to.lists)
 	if ref := wiki.CleanList(ref); ref != "" && !to.inbox {
@@ -724,7 +724,7 @@ type taskImport struct {
 // files' lock, which the caller holds until it is written. A task keeps its
 // id unless it is no UUID; one whose id is here already is skipped. It
 // writes no file; refused when a task can't be read.
-func (sv *server) planImport(user wiki.Asker, snaps []json.RawMessage, add []string, to importTarget) (*taskImport, error) {
+func (sv *Server) planImport(user wiki.Asker, snaps []json.RawMessage, add []string, to importTarget) (*taskImport, error) {
 	active, closed, err := sv.wk.TaskFiles.ReadForWriteLocked(user)
 	if err != nil {
 		return nil, err
@@ -782,7 +782,7 @@ func (sv *server) planImport(user wiki.Asker, snaps []json.RawMessage, add []str
 // says (PlaceSnapshot); true when that is general. A task exported private
 // stays private, wherever it is imported: into a shared list it goes to the
 // importer's Inbox instead.
-func (sv *server) placeImported(user wiki.Asker, t *wiki.Task, snap wiki.JSONObj, to importTarget) (general bool) {
+func (sv *Server) placeImported(user wiki.Asker, t *wiki.Task, snap wiki.JSONObj, to importTarget) (general bool) {
 	into := to.list
 	switch private := jsonobj.True(snap["private"]) && sv.wk.PrivateFolder(user) != ""; {
 	case to.inbox && sv.wk.PrivateFolder(user) != "":
@@ -805,7 +805,7 @@ func (sv *server) placeImported(user wiki.Asker, t *wiki.Task, snap wiki.JSONObj
 	return false
 }
 
-func (sv *server) apiBatchComplete(w http.ResponseWriter, r *http.Request) error {
+func (sv *Server) apiBatchComplete(w http.ResponseWriter, r *http.Request) error {
 	data, err := jsonObject(r)
 	if err != nil {
 		return err
@@ -889,7 +889,7 @@ func (sv *server) apiBatchComplete(w http.ResponseWriter, r *http.Request) error
 	return nil
 }
 
-func (sv *server) apiReorder(w http.ResponseWriter, r *http.Request) error {
+func (sv *Server) apiReorder(w http.ResponseWriter, r *http.Request) error {
 	data, err := jsonObject(r)
 	if err != nil {
 		return err
@@ -938,7 +938,7 @@ func (sv *server) apiReorder(w http.ResponseWriter, r *http.Request) error {
 // apiBatchUpdate changes fields of several tasks in one commit: tasks is a
 // list of {id, …fields as PUT takes them}; status changes are refused, ids
 // no longer there skipped.
-func (sv *server) apiBatchUpdate(w http.ResponseWriter, r *http.Request) error {
+func (sv *Server) apiBatchUpdate(w http.ResponseWriter, r *http.Request) error {
 	data, err := jsonObject(r)
 	if err != nil {
 		return err

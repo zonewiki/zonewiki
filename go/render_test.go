@@ -8,7 +8,7 @@ import (
 	"zonewiki/internal/wiki/wikitest"
 )
 
-// The renderer as the wiki hands it what it needs (server.markdown, renderMd
+// The renderer as the wiki hands it what it needs (Server.markdown, renderMd
 // in render.go): the external-content setting's image policy, a page's
 // boxes. The renderer's own tests are go/internal/render's.
 
@@ -46,7 +46,7 @@ func TestExternalImages(t *testing.T) {
 }
 
 // The image policy is the settings' as they are at each render: a reload
-// between two renders is seen by the second (server.markdown asks the wiki,
+// between two renders is seen by the second (Server.markdown asks the wiki,
 // not the settings it had).
 func TestExternalImagesFollowAReload(t *testing.T) {
 	wk, path := wikitest.ConfigWiki(t, "external-content = img.example.org\n")

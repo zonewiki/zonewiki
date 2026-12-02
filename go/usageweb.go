@@ -50,7 +50,7 @@ func (s *statusWriter) Unwrap() http.ResponseWriter { return s.ResponseWriter }
 
 // usageGate counts the routes of usagePatterns that answered with a page
 // or a result (200), before next.
-func (sv *server) usageGate(mux *http.ServeMux, next http.Handler) http.Handler {
+func (sv *Server) usageGate(mux *http.ServeMux, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, pattern := mux.Handler(r)
 		count := usagePatterns[pattern]
@@ -69,7 +69,7 @@ func (sv *server) usageGate(mux *http.ServeMux, next http.Handler) http.Handler 
 // seesUsage: who asks may see the wiki's usage: an admin, and in a wiki
 // without users whoever is let in (signed in with its one password, or
 // anyone where it has no login); never a visitor.
-func (sv *server) seesUsage(rq *wiki.Req) bool {
+func (sv *Server) seesUsage(rq *wiki.Req) bool {
 	if rq == nil || rq.Asked == nil {
 		return false
 	}
@@ -80,7 +80,7 @@ func (sv *server) seesUsage(rq *wiki.Req) bool {
 	return s.IsAdmin(rq.User.Name)
 }
 
-func (sv *server) usageRoutes(mux *http.ServeMux) {
+func (sv *Server) usageRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /usage", sv.usagePage)
 }
 
@@ -115,7 +115,7 @@ type usageUser struct{ Name, Last string }
 
 // usagePage: /usage, for whoever seesUsage; anyone else gets a 404, as for
 // a page that isn't there.
-func (sv *server) usagePage(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) usagePage(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
 	if !sv.seesUsage(rq) {
 		http.NotFound(w, r)

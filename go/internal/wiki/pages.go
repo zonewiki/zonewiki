@@ -28,7 +28,7 @@ import (
 // however many parts of a page view list them), the task lists and the
 // pinned lists they declare. A request that writes pages and then lists
 // them would see the list from before: none does. The web makes it from
-// the request (server.newReq); it holds nothing of HTTP.
+// the request (Server.newReq); it holds nothing of HTTP.
 type Req struct {
 	User       Asker // who is asking (userOf): its Name "" without users
 	Sharing    bool
@@ -149,7 +149,7 @@ func (rq *Req) TaskLists(wk *Wiki) map[string]ListInfo {
 // session holds, a cookie), by functions the web sets.
 type RequestFacts struct {
 	Host, Path string                           // the request's Host and URL.Path
-	SignedIn   func() bool                      // it comes with a session that holds (server.isSignedIn)
+	SignedIn   func() bool                      // it comes with a session that holds (Server.isSignedIn)
 	Cookie     func(name string) (string, bool) // the value of its cookie name, if it has one
 }
 

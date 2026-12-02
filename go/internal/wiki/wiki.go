@@ -38,10 +38,10 @@ import (
 //     value is made (APITask, ShownMention, the markdown renderer for the
 //     length of a render).
 //   - In a web file (layerFiles in layers_guard_test.go) the same holds one
-//     layer up: a function that reaches the wiki is a method of *server
+//     layer up: a function that reaches the wiki is a method of *Server
 //     (server.go), its receiver called sv, and asks the wiki as sv.wk
 //     (sv.wk.CanSee(…)) and the web layer as sv (sv.pageViewOf(…)); a
-//     method of another type there that calls one of them takes sv *server
+//     method of another type there that calls one of them takes sv *Server
 //     first, and one that only asks the wiki takes wk *Wiki. An operation
 //     has no server, so it can't call a handler
 //     (TestTheTypesAgreeWithTheLayers).
@@ -350,7 +350,7 @@ type Wiki struct {
 	// DigestsSent: told when a run of the morning's mails looked into
 	// someone, so that a Zonewiki nobody asked counts its minute to sleep
 	// from then (the web's idle exit, exitWhenIdle). Set once, where main
-	// makes the web's server (newWeb), before the mails' loop starts
+	// makes the web's server (New), before the mails' loop starts
 	// (StartDigests); nil where no server was made, as in most tests:
 	// then no one is told.
 	DigestsSent func()

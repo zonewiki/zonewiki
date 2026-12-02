@@ -11,7 +11,7 @@ import (
 	"zonewiki/internal/wiki"
 )
 
-func (sv *server) gettingStartedRoutes(mux *http.ServeMux) {
+func (sv *Server) gettingStartedRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /example-pages", sv.writesPages(sv.examplePagesRoute))
 }
 
@@ -25,7 +25,7 @@ type gettingStartedView struct {
 // when it isn't shown: only the wiki's home, only while it holds nothing
 // below its title (frontmatter aside), only to who may change it, never
 // in sharing mode.
-func (sv *server) gettingStarted(rq *wiki.Req, slug, content string) *gettingStartedView {
+func (sv *Server) gettingStarted(rq *wiki.Req, slug, content string) *gettingStartedView {
 	if slug != "index" || rq.Sharing || rq.User.Name == wiki.Visitor || !sv.wk.CanWrite(rq.User, slug) {
 		return nil
 	}
@@ -41,7 +41,7 @@ func (sv *server) gettingStarted(rq *wiki.Req, slug, content string) *gettingSta
 
 // examplePagesRoute: Add example pages, then their index. Example pages
 // there already (a second click, another tab) open as they are.
-func (sv *server) examplePagesRoute(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) examplePagesRoute(w http.ResponseWriter, r *http.Request) {
 	if !wiki.Exists(sv.wk.SafePath(wiki.ExamplesIndex)) {
 		if err := sv.wk.ExamplePagesOp(userOf(r)); err != nil {
 			pageFailed(w, r, err)

@@ -25,13 +25,13 @@ import (
 // address beyond loopback, as --addr 0.0.0.0:5080: Config.Published), it has
 // no login, and that isn't on purpose (no-login = yes). On localhost alone
 // Zonewiki needs no login, as ever.
-func (sv *server) needsSetup() bool {
+func (sv *Server) needsSetup() bool {
 	s := sv.wk.Settings()
 	return !s.AuthOn() && !s.NoLogin && sv.reachable(s)
 }
 
 // reachable: other devices reach Zonewiki (needsSetup's three ways).
-func (sv *server) reachable(s *wiki.Settings) bool {
+func (sv *Server) reachable(s *wiki.Settings) bool {
 	return sv.wk.Cfg.AllowRemote || sv.wk.Cfg.Published || len(s.Hosts) > 0
 }
 
@@ -40,7 +40,7 @@ func (sv *server) reachable(s *wiki.Settings) bool {
 // reads and changes everything anyway and now may give it a login. Not a
 // wiki open to the network on purpose (no-login = yes): there anyone on
 // the network would lock everyone else out; its login is set on the host.
-func (sv *server) maySetLogin() bool {
+func (sv *Server) maySetLogin() bool {
 	s := sv.wk.Settings()
 	return !s.AuthOn() && (!sv.reachable(s) || !s.NoLogin)
 }
@@ -48,7 +48,7 @@ func (sv *server) maySetLogin() bool {
 // setLoginHref: where the menu's Set a login leads in a wiki without a
 // login: the form, or where it doesn't answer the manual's section on
 // setting one on the host; "" with a login.
-func (sv *server) setLoginHref() string {
+func (sv *Server) setLoginHref() string {
 	switch {
 	case sv.wk.Settings().AuthOn():
 		return ""
@@ -90,7 +90,7 @@ type setupView struct {
 // written: of two people sending the form at once, one sets the login,
 // the other is told to sign in), and only where it may be set in the
 // browser (maySetLogin).
-func (sv *server) setupRoute(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) setupRoute(w http.ResponseWriter, r *http.Request) {
 	if !sv.maySetLogin() {
 		http.Redirect(w, r, "/", http.StatusFound)
 		return

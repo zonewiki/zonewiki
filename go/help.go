@@ -23,7 +23,7 @@ import (
 	"zonewiki/internal/wiki"
 )
 
-func (sv *server) helpRoutes(mux *http.ServeMux) {
+func (sv *Server) helpRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /help", sv.helpPage)
 	mux.HandleFunc("GET /help/{name...}", sv.helpPage)
 }
@@ -64,7 +64,7 @@ func findHelpDoc(name string) (wiki.HelpDoc, bool) {
 
 // helpText: a document's markdown; the spec's list is made from the spec's
 // titles.
-func (sv *server) helpText(d wiki.HelpDoc) (string, error) {
+func (sv *Server) helpText(d wiki.HelpDoc) (string, error) {
 	if d.Path != "" {
 		return wiki.ReadDoc(d.Path)
 	}
@@ -130,7 +130,7 @@ func docLinks(html, folder string, to func(target, fragment string) string) stri
 
 // renderHelp: a document's HTML, its links pointed by to (docLinks), its
 // ## and ### headings in toc (nil: not wanted).
-func (sv *server) renderHelp(d wiki.HelpDoc, text, host string, to func(target, fragment string) string, toc *[]render.TOCEntry) string {
+func (sv *Server) renderHelp(d wiki.HelpDoc, text, host string, to func(target, fragment string) string, toc *[]render.TOCEntry) string {
 	html := sv.markdown(text, &render.Env{Host: host, HeadingIDs: render.HeadingAsID, TOC: toc}, false)
 	return docLinks(html, helpFolder(d), to)
 }
@@ -158,7 +158,7 @@ type helpView struct {
 }
 
 // helpPage: GET /help and /help/<name>: the manual, the spec, a screenshot.
-func (sv *server) helpPage(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) helpPage(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
 	name := strings.Trim(r.PathValue("name"), "/")
 	if shot, ok := strings.CutPrefix(name, "screenshots/"); ok {
@@ -206,7 +206,7 @@ func (sv *server) helpPage(w http.ResponseWriter, r *http.Request) {
 // manualNeighbours: the manual's pages before and after name in reading
 // order, as links made by href (nil at either end, and for what isn't a
 // page of the manual).
-func (sv *server) manualNeighbours(name string, href func(string) string) (prev, next *wiki.Crumb) {
+func (sv *Server) manualNeighbours(name string, href func(string) string) (prev, next *wiki.Crumb) {
 	pages := wiki.ManualPages()
 	for i, p := range pages {
 		if p.Name != name {
@@ -256,12 +256,12 @@ func manualFile(target string) string {
 	return target + ".html"
 }
 
-// manualMain: zonewiki manual DIR.
-func (sv *server) manualMain(args []string, stdout, stderr io.Writer) int {
+// ManualMain: zonewiki manual DIR.
+func (sv *Server) ManualMain(args []string, stdout, stderr io.Writer) int {
 	var out string
 	for i := 0; i < len(args); i++ {
 		switch a := strings.TrimPrefix(args[i], "-"); {
-		case isHelp(args[i]):
+		case IsHelp(args[i]):
 			fmt.Fprintln(stdout, manualUsage)
 			return 0
 		case a == "-docs" || a == "docs":

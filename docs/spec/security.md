@@ -57,7 +57,7 @@ What someone running Zonewiki should know (the README sends them here).
 
 Out of the box Zonewiki listens on localhost only:
 with `run.sh` and compose, the container's port is published on the host's loopback (`ZONE_BIND=127.0.0.1`);
-the binary run by hand listens on `127.0.0.1:5080`, as a port alone in `--addr` (`:5080`, the default) means localhost unless `ZONE_ALLOW_REMOTE` is set (`listenAddr` in `go/server.go`).
+the binary run by hand listens on `127.0.0.1:5080`, as a port alone in `--addr` (`:5080`, the default) means localhost unless `ZONE_ALLOW_REMOTE` is set (`ListenAddr` in `go/server.go`).
 It refuses a foreign `Host` header (DNS rebinding) and cross-site writes.
 Anything reachable beyond localhost belongs behind HTTPS, with a login (`./run.sh config passwd`, or users).
 
@@ -234,9 +234,9 @@ The Host check is no login: a client on the LAN sends `Host: localhost`.
 - `hosts` names a host,
 - the container's port is published beyond localhost, which compose tells Zonewiki in `ZONE_BIND` (`Config.Published`).
   `compose.build.yaml` and `compose.yaml` hand on the `${ZONE_BIND:-127.0.0.1}` their port is published on,
-- without `ZONE_BIND`, Zonewiki listens beyond loopback: `--addr` names every interface (`0.0.0.0:5080`, `[::]:5080`), another address of the machine, or a name (`beyondLoopback`, also `Config.Published`).
+- without `ZONE_BIND`, Zonewiki listens beyond loopback: `--addr` names every interface (`0.0.0.0:5080`, `[::]:5080`), another address of the machine, or a name (`BeyondLoopback`, also `Config.Published`).
   The image's own command is `--addr 0.0.0.0:5080`, so a container started without compose (`docker run -p 5080:5080`) asks for a login too.
-- Zonewiki was handed a TCP socket that listens beyond loopback (`--addr fd:3` with systemd's `ListenStream=5080`): `fd:3` doesn't say where it listens, so the socket is asked (`handedBeyondLoopback`, also `Config.Published`).
+- Zonewiki was handed a TCP socket that listens beyond loopback (`--addr fd:3` with systemd's `ListenStream=5080`): `fd:3` doesn't say where it listens, so the socket is asked (`HandedBeyondLoopback`, also `Config.Published`).
 
 On localhost alone Zonewiki needs no login: a port alone in `--addr` listens on `127.0.0.1`, and a Unix socket (`unix:PATH`, or one handed over as `fd:N`) is its owner's to open.
 
@@ -971,7 +971,7 @@ It is taken by its address alone (`forwardedAddr`):
 Anyone else's `X-Forwarded-For` is ignored.
 A client on the LAN reaches Zonewiki without a proxy, and could otherwise send a new one with every guess and never be throttled.
 
-**On a Unix socket** (`--addr unix:PATH`, A Unix socket in `docs/spec/deployment.md`) the peer is the proxy, whatever `trusted-proxies` says (`onSocket`).
+**On a Unix socket** (`--addr unix:PATH`, A Unix socket in `docs/spec/deployment.md`) the peer is the proxy, whatever `trusted-proxies` says (`OnSocket`).
 It has no address for the setting to name, and only what is on the machine and may reach the socket's path connects there.
 Without the header it counts as `127.0.0.1`.
 

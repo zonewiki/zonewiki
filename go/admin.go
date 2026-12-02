@@ -23,7 +23,7 @@ import (
 	"zonewiki/internal/wiki"
 )
 
-func (sv *server) adminRoutes(mux *http.ServeMux) {
+func (sv *Server) adminRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /admin", sv.adminOnly(func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, adminTabs[0].Href, http.StatusFound) // the first tab
 	}))
@@ -44,7 +44,7 @@ func (sv *server) adminRoutes(mux *http.ServeMux) {
 
 // adminOnly: the route answers admins only; anyone else gets a 404, as for
 // a page that isn't there.
-func (sv *server) adminOnly(h http.HandlerFunc) http.HandlerFunc {
+func (sv *Server) adminOnly(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if !sv.wk.Settings().IsAdmin(userOf(r).Name) {
 			http.NotFound(w, r)
@@ -109,7 +109,7 @@ var adminTabs = []adminTab{{"users", "Users", "/admin/users"}, {"wiki", "Wiki", 
 
 // usersPage: GET /admin/users, the list. ?done= says what the change before did,
 // from a fixed set (a link can't make the page say anything else).
-func (sv *server) usersPage(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) usersPage(w http.ResponseWriter, r *http.Request) {
 	if !sv.wk.Settings().IsAdmin(userOf(r).Name) {
 		http.NotFound(w, r)
 		return
@@ -152,14 +152,14 @@ func (sv *server) usersPage(w http.ResponseWriter, r *http.Request) {
 // showUsers renders the Users tab, with what was done or refused. It
 // lists the users as the latest settings have them: a change made by this
 // admin a moment ago may still wait for the requests running.
-func (sv *server) showUsers(w http.ResponseWriter, r *http.Request, status int, done, refused string) {
+func (sv *Server) showUsers(w http.ResponseWriter, r *http.Request, status int, done, refused string) {
 	v := sv.usersData(r)
 	v.Done, v.Error = done, refused
 	sv.page(w, sv.newReq(r), status, "users.html", "Admin · Users", shell{}, v)
 }
 
 // usersData: what the Users tab lists, the users and the open links.
-func (sv *server) usersData(r *http.Request) *usersView {
+func (sv *Server) usersData(r *http.Request) *usersView {
 	s, me := sv.wk.LatestSettings(), userOf(r)
 	v := &usersView{Me: me.Name, Mail: sv.wk.Cfg.Mail.On(), Roles: wiki.Roles, Groups: sv.groupChoices(s), Links: sv.openLinks(), Tabs: adminTabs, Tab: "users",
 		Signup: sv.wk.SignupOn(s), SignupRole: s.SignupRole, SignupDomains: s.SignupDomains, SignupApproval: s.SignupApproval,
@@ -183,7 +183,7 @@ func (sv *server) usersData(r *http.Request) *usersView {
 // groupChoices: what a user's Groups field takes: every group there is,
 // and the groups whose folder no one sees (putting someone in one gives
 // the folder its people again).
-func (sv *server) groupChoices(s *wiki.Settings) []string {
+func (sv *Server) groupChoices(s *wiki.Settings) []string {
 	out := wiki.KnownGroups(s)
 	for _, g := range sv.wk.StrayGroupNames() {
 		if !slices.Contains(out, g) {
@@ -196,7 +196,7 @@ func (sv *server) groupChoices(s *wiki.Settings) []string {
 
 // targetUser: the user a POST /admin/users/{name}/… names, nil if there is none
 // (the page answers 404, as for a page that isn't there).
-func (sv *server) targetUser(w http.ResponseWriter, r *http.Request) *wiki.User {
+func (sv *Server) targetUser(w http.ResponseWriter, r *http.Request) *wiki.User {
 	u := sv.wk.LatestSettings().Users[r.PathValue("name")]
 	if u == nil {
 		http.NotFound(w, r)
@@ -207,7 +207,7 @@ func (sv *server) targetUser(w http.ResponseWriter, r *http.Request) *wiki.User 
 // afterChange: back to the list, saying what was done; to the wiki's home
 // if the admin is an admin no longer (they demoted themselves), as the
 // list is no longer theirs.
-func (sv *server) afterChange(w http.ResponseWriter, r *http.Request, done, name string) {
+func (sv *Server) afterChange(w http.ResponseWriter, r *http.Request, done, name string) {
 	to := "/admin/users?done=" + url.QueryEscape(done) + "&user=" + url.QueryEscape(name)
 	if !sv.wk.LatestSettings().IsAdmin(userOf(r).Name) {
 		to = "/"
@@ -216,7 +216,7 @@ func (sv *server) afterChange(w http.ResponseWriter, r *http.Request, done, name
 }
 
 // refuseChange: the change wasn't made; the list again, saying why.
-func (sv *server) refuseChange(w http.ResponseWriter, r *http.Request, err error) {
+func (sv *Server) refuseChange(w http.ResponseWriter, r *http.Request, err error) {
 	status := http.StatusConflict // what the settings file itself refuses (SaveConfig): no refusal of a kind
 	if ref, ok := wiki.RefusalOf(err); ok {
 		status = refusalStatus(ref.Kind)
@@ -224,7 +224,7 @@ func (sv *server) refuseChange(w http.ResponseWriter, r *http.Request, err error
 	sv.showUsers(w, r, status, "", err.Error())
 }
 
-func (sv *server) userRoleRoute(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) userRoleRoute(w http.ResponseWriter, r *http.Request) {
 	u := sv.targetUser(w, r)
 	if u == nil {
 		return
@@ -249,7 +249,7 @@ func (sv *server) userRoleRoute(w http.ResponseWriter, r *http.Request) {
 // in from now, as the field names them (groups = dev, hiring; empty: none):
 // groups there are, or a folder in groups/ no one sees (groupChoices). A
 // new group is made on /groups.
-func (sv *server) userGroupsRoute(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) userGroupsRoute(w http.ResponseWriter, r *http.Request) {
 	u := sv.targetUser(w, r)
 	if u == nil {
 		return
@@ -270,7 +270,7 @@ func (sv *server) userGroupsRoute(w http.ResponseWriter, r *http.Request) {
 }
 
 // userDisableRoute: POST /admin/users/{name}/disable or /enable.
-func (sv *server) userDisableRoute(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) userDisableRoute(w http.ResponseWriter, r *http.Request) {
 	u := sv.targetUser(w, r)
 	if u == nil {
 		return
@@ -295,7 +295,7 @@ func (sv *server) userDisableRoute(w http.ResponseWriter, r *http.Request) {
 	sv.afterChange(w, r, done, u.Name)
 }
 
-func (sv *server) userRemoveRoute(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) userRemoveRoute(w http.ResponseWriter, r *http.Request) {
 	u := sv.targetUser(w, r)
 	if u == nil {
 		return
@@ -356,7 +356,7 @@ var commonZones = []string{"UTC", "Europe/London", "Europe/Lisbon", "Europe/Dubl
 	"America/Sao_Paulo", "America/Argentina/Buenos_Aires", "America/Santiago"}
 
 // adminWikiPage: GET /admin/wiki.
-func (sv *server) adminWikiPage(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) adminWikiPage(w http.ResponseWriter, r *http.Request) {
 	done := ""
 	if r.URL.Query().Get("done") == "timezone" {
 		if tz := sv.wk.LatestSettings().Timezone; tz != "" {
@@ -368,7 +368,7 @@ func (sv *server) adminWikiPage(w http.ResponseWriter, r *http.Request) {
 	sv.showAdminWiki(w, r, http.StatusOK, done, "", "")
 }
 
-func (sv *server) showAdminWiki(w http.ResponseWriter, r *http.Request, status int, done, refused, typed string) {
+func (sv *Server) showAdminWiki(w http.ResponseWriter, r *http.Request, status int, done, refused, typed string) {
 	s := sv.wk.LatestSettings()
 	loc := wiki.ServerZone()
 	if s.Zone != nil {
@@ -386,7 +386,7 @@ func (sv *server) showAdminWiki(w http.ResponseWriter, r *http.Request, status i
 
 // timezoneRoute: POST /admin/wiki/timezone: the wiki's timezone from now
 // (timezone = Europe/Vienna; empty: the server's again).
-func (sv *server) timezoneRoute(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) timezoneRoute(w http.ResponseWriter, r *http.Request) {
 	name := strings.TrimSpace(r.PostFormValue("timezone"))
 	if name != "" {
 		if _, err := wiki.LoadZone(name); err != nil || len(name) > 64 {

@@ -44,7 +44,7 @@ func laterVersion(r *http.Request, body []byte) (*mcp.RPCResponse, bool) {
 // tools: the assistants' tools of the server's wiki, for one call. They hold
 // nothing but the wiki, so one made per call is the same as one kept, and
 // the server keeps nothing beside its wiki.
-func (sv *server) tools() *mcp.Tools { return mcp.For(sv.wk) }
+func (sv *Server) tools() *mcp.Tools { return mcp.For(sv.wk) }
 
 // mcpAuthorized: the request carries the wiki's MCP token as a bearer
 // token, or with users one user's token (configfile.go): the tools act
@@ -56,7 +56,7 @@ func (sv *server) tools() *mcp.Tools { return mcp.For(sv.wk) }
 // the user, read-only as a connection told to only read is). via: that
 // connection's name, for what it writes (CommitTrailers). The one place a
 // token becomes an asker.
-func (sv *server) mcpAuthorized(r *http.Request) (user wiki.Asker, via string, ok bool) {
+func (sv *Server) mcpAuthorized(r *http.Request) (user wiki.Asker, via string, ok bool) {
 	auth := r.Header.Get("Authorization")
 	if !strings.HasPrefix(auth, "Bearer ") {
 		return wiki.Asker{}, "", false
@@ -90,7 +90,7 @@ func (sv *server) mcpAuthorized(r *http.Request) (user wiki.Asker, via string, o
 // whose user may still have one: that user, with what the connection was
 // given less, and the name its client gave (ClientName: never "", which
 // is an MCP token's).
-func (sv *server) connectionUser(s *wiki.Settings, given string) (user wiki.Asker, via string, ok bool) {
+func (sv *Server) connectionUser(s *wiki.Settings, given string) (user wiki.Asker, via string, ok bool) {
 	if !oauthOn(s) {
 		return wiki.Asker{}, "", false
 	}
@@ -101,7 +101,7 @@ func (sv *server) connectionUser(s *wiki.Settings, given string) (user wiki.Aske
 }
 
 // mcpOn: some token is set, so /mcp answers.
-func (sv *server) mcpOn() bool {
+func (sv *Server) mcpOn() bool {
 	s := sv.wk.Settings()
 	if s.Users == nil {
 		return s.MCPToken != "" || s.MCPReadToken != ""
@@ -123,7 +123,7 @@ const mcpBatchMost = 20
 // mcpEndpoint: MCP over HTTP, one JSON-RPC message (or a batch) per POST,
 // answered with JSON. GET (a server-sent event stream) and DELETE (ending
 // a session) aren't offered: there are no notifications and no sessions.
-func (sv *server) mcpEndpoint(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) mcpEndpoint(w http.ResponseWriter, r *http.Request) {
 	// With OAuth a client that sends no token is told where to get one (a
 	// 401 naming the metadata, RFC 9728), token set or not.
 	challenge := "Bearer"
@@ -220,7 +220,7 @@ func (sv *server) mcpEndpoint(w http.ResponseWriter, r *http.Request) {
 // callMCPTool runs a tool for the request r, as its token's user: links in
 // its answer use base-url (the settings file), else the address the client reached Zonewiki at,
 // https behind a proxy that says so (siteURL, as every other address Zonewiki hands out).
-func (sv *server) callMCPTool(r *http.Request, name string, args wiki.JSONObj) ([]mcp.ToolContent, error) {
+func (sv *Server) callMCPTool(r *http.Request, name string, args wiki.JSONObj) ([]mcp.ToolContent, error) {
 	base := siteURL(sv.wk.Settings().BaseURL, r, "")
 	tool, ok := mcp.MCPToolTable[name]
 	if !ok {

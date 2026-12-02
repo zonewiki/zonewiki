@@ -77,7 +77,7 @@ func userMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdin io
 		fmt.Fprintln(stderr, userUsage)
 		return 2
 	}
-	if isHelp(args[0]) {
+	if IsHelp(args[0]) {
 		fmt.Fprintln(stdout, userUsage)
 		return 0
 	}
@@ -429,7 +429,7 @@ func groupMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdout,
 		fmt.Fprintln(stderr, groupUsage)
 		return 2
 	}
-	if isHelp(args[0]) {
+	if IsHelp(args[0]) {
 		fmt.Fprintln(stdout, groupUsage)
 		return 0
 	}
@@ -654,7 +654,7 @@ func userLine(u *wiki.User) string {
 }
 
 func configMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdin io.Reader, stdout, stderr io.Writer) int {
-	if isHelp(firstOf(args)) {
+	if IsHelp(firstOf(args)) {
 		fmt.Fprintln(stdout, configUsage)
 		return 0
 	}

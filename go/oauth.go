@@ -25,7 +25,7 @@ import (
 	"zonewiki/internal/wiki"
 )
 
-func (sv *server) oauthRoutes(mux *http.ServeMux) {
+func (sv *Server) oauthRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /.well-known/oauth-protected-resource", sv.oauthResourceMeta)
 	mux.HandleFunc("GET /.well-known/oauth-protected-resource/mcp", sv.oauthResourceMeta)
 	mux.HandleFunc("GET /.well-known/oauth-authorization-server", sv.oauthServerMeta)
@@ -55,7 +55,7 @@ func oauthOpen(path string) bool {
 const oauthScope = "mcp"
 
 // oauthOff answers 404 where OAuth is off; true if it did.
-func (sv *server) oauthOff(w http.ResponseWriter, r *http.Request) bool {
+func (sv *Server) oauthOff(w http.ResponseWriter, r *http.Request) bool {
 	if oauthOn(sv.wk.Settings()) {
 		return false
 	}
@@ -74,7 +74,7 @@ func resourceMetaURL(s *wiki.Settings, r *http.Request) string {
 }
 
 // oauthResourceMeta: the protected resource metadata (RFC 9728).
-func (sv *server) oauthResourceMeta(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) oauthResourceMeta(w http.ResponseWriter, r *http.Request) {
 	if sv.oauthOff(w, r) {
 		return
 	}
@@ -89,7 +89,7 @@ func (sv *server) oauthResourceMeta(w http.ResponseWriter, r *http.Request) {
 }
 
 // oauthServerMeta: the authorization server metadata (RFC 8414).
-func (sv *server) oauthServerMeta(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) oauthServerMeta(w http.ResponseWriter, r *http.Request) {
 	if sv.oauthOff(w, r) {
 		return
 	}
@@ -129,14 +129,14 @@ type oauthClient struct {
 
 const clientIDPrefix = "zc1."
 
-func (c oauthClient) id(sv *server) string {
+func (c oauthClient) id(sv *Server) string {
 	raw, _ := json.Marshal(c)
 	payload := base64.RawURLEncoding.EncodeToString(raw)
 	return clientIDPrefix + payload + "." + sv.sign("oauth-client:"+payload)
 }
 
 // clientOf: the client a client id names, if Zonewiki signed it.
-func (sv *server) clientOf(id string) (c oauthClient, ok bool) {
+func (sv *Server) clientOf(id string) (c oauthClient, ok bool) {
 	rest, found := strings.CutPrefix(id, clientIDPrefix)
 	payload, sig, cut := strings.Cut(rest, ".")
 	if !found || !cut || !hmac.Equal([]byte(sig), []byte(sv.sign("oauth-client:"+payload))) {
@@ -190,7 +190,7 @@ func (c oauthClient) allows(uri string) bool {
 
 // oauthRegister: POST /oauth/register (RFC 7591), for public clients:
 // the name and redirect URIs come back with a client id that holds them.
-func (sv *server) oauthRegister(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) oauthRegister(w http.ResponseWriter, r *http.Request) {
 	if sv.oauthOff(w, r) {
 		return
 	}
@@ -287,7 +287,7 @@ type reachGroup struct {
 // ticked is every group of theirs, also one they join later, unless that
 // would give a connection that had some of them a group it didn't have:
 // then it keeps the ones it has.
-func (sv *server) chooseReach(s *wiki.Settings, user wiki.Asker, had wiki.Less, form url.Values) (reach, wiki.Less) {
+func (sv *Server) chooseReach(s *wiki.Settings, user wiki.Asker, had wiki.Less, form url.Values) (reach, wiki.Less) {
 	f := reach{Users: s.Users != nil, Viewer: s.IsViewer(sv.wk, user.Name), ReadOnly: had.ReadOnly, Private: !had.NoPrivate,
 		HadWrite: !had.ReadOnly, HadOwn: !had.NoPrivate}
 	if form != nil {
@@ -332,7 +332,7 @@ func (sv *server) chooseReach(s *wiki.Settings, user wiki.Asker, had wiki.Less, 
 // as them; POST is their answer. A client or redirect URI Zonewiki doesn't
 // know gets a page, never a redirect: the answer goes only where a
 // registration said.
-func (sv *server) oauthAuthorize(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) oauthAuthorize(w http.ResponseWriter, r *http.Request) {
 	if sv.oauthOff(w, r) {
 		return
 	}
@@ -469,7 +469,7 @@ const (
 	spentFor     = 10 * time.Minute
 )
 
-func (sv *server) newCode(c wiki.AuthCode) string {
+func (sv *Server) newCode(c wiki.AuthCode) string {
 	code := wiki.NewToken()
 	c.Expires = sv.wk.Now().Add(codeLifetime)
 	sv.wk.AuthCodes.Lock()
@@ -486,7 +486,7 @@ func (sv *server) newCode(c wiki.AuthCode) string {
 // takeCode: the code's request, once. A code used before is none, and
 // copied: copied is the connection made with it, which the caller ends
 // ("" when that is still being made: spendCode ends it then).
-func (sv *server) takeCode(code string) (c wiki.AuthCode, ok bool, copied string) {
+func (sv *Server) takeCode(code string) (c wiki.AuthCode, ok bool, copied string) {
 	sv.wk.AuthCodes.Lock()
 	defer sv.wk.AuthCodes.Unlock()
 	hash := wiki.HashToken(code)
@@ -506,7 +506,7 @@ func (sv *server) takeCode(code string) (c wiki.AuthCode, ok bool, copied string
 
 // spendCode: the connection id was made with the code; false when the code
 // was used again meanwhile (copied: the caller ends the connection).
-func (sv *server) spendCode(code, id string) bool {
+func (sv *Server) spendCode(code, id string) bool {
 	sv.wk.AuthCodes.Lock()
 	defer sv.wk.AuthCodes.Unlock()
 	hash := wiki.HashToken(code)
@@ -520,7 +520,7 @@ func (sv *server) spendCode(code, id string) bool {
 }
 
 // endCopied ends the connection id, made with a code that was used again.
-func (sv *server) endCopied(id string) {
+func (sv *Server) endCopied(id string) {
 	if n, err := sv.wk.RevokeGrants(func(g wiki.Grant) bool { return g.ID == id }); err != nil {
 		wiki.Logf("ending connection %s: %v", id, err)
 	} else if n > 0 {
@@ -545,7 +545,7 @@ func (e *tokenRefusal) Error() string { return e.description }
 // oauthToken: POST /oauth/token: a code for a connection's first tokens,
 // or a refresh token for its next. What fails counts against the client
 // as a wrong MCP token does.
-func (sv *server) oauthToken(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) oauthToken(w http.ResponseWriter, r *http.Request) {
 	if sv.oauthOff(w, r) {
 		return
 	}
@@ -577,7 +577,7 @@ func (sv *server) oauthToken(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func (sv *server) grantTokensFor(r *http.Request) (wiki.GrantTokens, error) {
+func (sv *Server) grantTokensFor(r *http.Request) (wiki.GrantTokens, error) {
 	s := sv.wk.Settings()
 	none := wiki.GrantTokens{}
 	clientID := r.PostFormValue("client_id")
@@ -627,7 +627,7 @@ func (sv *server) grantTokensFor(r *http.Request) (wiki.GrantTokens, error) {
 // was one (the RFC's rule), so the route tells a guesser nothing; only a
 // call without a token is told so. A client id sent along must be the
 // token's client: another client's ends nothing.
-func (sv *server) oauthRevoke(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) oauthRevoke(w http.ResponseWriter, r *http.Request) {
 	if sv.oauthOff(w, r) {
 		return
 	}

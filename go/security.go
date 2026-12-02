@@ -32,7 +32,7 @@ import (
 // (nas.local, the machine's) then goes in hosts; the refusal says so.
 var allowedHosts = map[string]bool{"localhost": true, "127.0.0.1": true, "[::1]": true}
 
-func (sv *server) hostAllowed(host string) bool {
+func (sv *Server) hostAllowed(host string) bool {
 	hosts := sv.wk.Settings().Hosts
 	name := wiki.HostName(host)
 	if allowedHosts[name] || hosts[name] {
@@ -48,7 +48,7 @@ func (sv *server) hostAllowed(host string) bool {
 // hostRefused: what a request whose Host isn't let in is answered (400),
 // and the log is told, once a name (the first hostsLogMax): the name to
 // put in the hosts setting if it is one of the wiki's.
-func (sv *server) hostRefused(w http.ResponseWriter, host string) {
+func (sv *Server) hostRefused(w http.ResponseWriter, host string) {
 	name := wiki.HostName(host)
 	sv.wk.RefusedHosts.Lock()
 	if !sv.wk.RefusedHosts.Seen[name] && len(sv.wk.RefusedHosts.Seen) < hostsLogMax {
@@ -144,7 +144,7 @@ func pageCSP(s *wiki.Settings) string {
 // upload's, shown in a page's <iframe>); contentPolicy reads the mark.
 func frameableBySelf(h http.Header) { h.Set("X-Frame-Options", "SAMEORIGIN") }
 
-func (sv *server) contentPolicy(h http.Header) {
+func (sv *Server) contentPolicy(h http.Header) {
 	ancestors := "'none'"
 	if h.Get("X-Frame-Options") == "SAMEORIGIN" { // frameableBySelf
 		ancestors = "'self'"
@@ -204,7 +204,7 @@ type session struct {
 // passwordStamp: what a session of user ("": the wiki's password) holds of
 // the password: a MAC of its hash, which has a salt of its own, so even
 // the same password set again makes a new one.
-func (sv *server) passwordStamp(user string) string {
+func (sv *Server) passwordStamp(user string) string {
 	s := sv.wk.Settings()
 	hash := s.PasswordHash
 	if u := s.Users[user]; u != nil {
@@ -213,9 +213,9 @@ func (sv *server) passwordStamp(user string) string {
 	return sv.stampOf(hash)
 }
 
-func (sv *server) stampOf(hash string) string { return sv.sign("password:" + hash)[:16] }
+func (sv *Server) stampOf(hash string) string { return sv.sign("password:" + hash)[:16] }
 
-func (sv *server) sign(payload string) string {
+func (sv *Server) sign(payload string) string {
 	m := hmac.New(sha256.New, sv.wk.SessionKey)
 	m.Write([]byte(payload))
 	return base64.RawURLEncoding.EncodeToString(m.Sum(nil))
@@ -223,7 +223,7 @@ func (sv *server) sign(payload string) string {
 
 // readSession: the session of the request's cookie, if Zonewiki signed it. A
 // session without an id is none: it couldn't be signed out.
-func (sv *server) readSession(r *http.Request) (s session, ok bool) {
+func (sv *Server) readSession(r *http.Request) (s session, ok bool) {
 	c, err := r.Cookie(sessionCookie)
 	if err != nil {
 		return s, false
@@ -246,7 +246,7 @@ func (sv *server) readSession(r *http.Request) (s session, ok bool) {
 // switching between a password and users signs everyone out; a changed
 // password signs out the sessions of the old one; and a session signed
 // out is over, whoever holds a copy of its cookie.
-func (sv *server) signedIn(r *http.Request) (user string, ok, renew bool) {
+func (sv *Server) signedIn(r *http.Request) (user string, ok, renew bool) {
 	s, ok := sv.readSession(r)
 	if !ok {
 		return "", false, false
@@ -264,14 +264,14 @@ func (sv *server) signedIn(r *http.Request) (user string, ok, renew bool) {
 // behind an HTTPS proxy the browser never sends it in the clear; over plain
 // http (localhost, the LAN) it still works. A client faking the header only
 // gets a cookie its own http requests leave out.
-func (sv *server) setSession(w http.ResponseWriter, r *http.Request, user string) {
+func (sv *Server) setSession(w http.ResponseWriter, r *http.Request, user string) {
 	sv.setSessionHash(w, r, user, "")
 }
 
 // setSessionHash: setSession with the password's hash given (a password
 // set by a welcome link, whose settings take effect only once the request
 // has ended); "": the user's hash as the settings have it.
-func (sv *server) setSessionHash(w http.ResponseWriter, r *http.Request, user, hash string) {
+func (sv *Server) setSessionHash(w http.ResponseWriter, r *http.Request, user, hash string) {
 	stamp := sv.passwordStamp(user)
 	if hash != "" {
 		stamp = sv.stampOf(hash)
@@ -281,13 +281,13 @@ func (sv *server) setSessionHash(w http.ResponseWriter, r *http.Request, user, h
 }
 
 // renewSession: the request's session with a new date, still the same one.
-func (sv *server) renewSession(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) renewSession(w http.ResponseWriter, r *http.Request) {
 	if s, ok := sv.readSession(r); ok {
 		sv.writeSession(w, r, s)
 	}
 }
 
-func (sv *server) writeSession(w http.ResponseWriter, r *http.Request, s session) {
+func (sv *Server) writeSession(w http.ResponseWriter, r *http.Request, s session) {
 	s.Auth, s.Issued = true, sv.wk.Now().Unix()
 	raw, _ := json.Marshal(s)
 	payload := base64.RawURLEncoding.EncodeToString(raw)
@@ -363,7 +363,7 @@ func clearSession(w http.ResponseWriter, r *http.Request) {
 // trusted-proxies says: it has no address for the setting to name, and only
 // what is on this machine and may reach the socket connects. Without the
 // header it counts as localhost.
-func (sv *server) clientKey(r *http.Request) string { return network(sv.clientAddr(r)) }
+func (sv *Server) clientKey(r *http.Request) string { return network(sv.clientAddr(r)) }
 
 // network: an address as the throttle counts it: an IPv6 address by its
 // /64, the network a client is given and may take any address of (each a
@@ -378,12 +378,12 @@ func network(key string) string {
 }
 
 // clientAddr: the client's address (clientKey).
-func (sv *server) clientAddr(r *http.Request) string {
+func (sv *Server) clientAddr(r *http.Request) string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		host = r.RemoteAddr
 	}
-	if onSocket {
+	if OnSocket {
 		host = "127.0.0.1"
 	}
 	header := strings.Join(r.Header.Values("X-Forwarded-For"), ",")
@@ -391,7 +391,7 @@ func (sv *server) clientAddr(r *http.Request) string {
 	if err != nil || header == "" {
 		return host
 	}
-	if !onSocket && !sv.trustedProxy(peer) {
+	if !OnSocket && !sv.trustedProxy(peer) {
 		sv.untrustedForwarder(peer)
 		return host
 	}
@@ -432,7 +432,7 @@ func forwardedAddr(entry string) (netip.Addr, bool) {
 }
 
 // trustedProxy: addr is a proxy whose X-Forwarded-For counts.
-func (sv *server) trustedProxy(addr netip.Addr) bool {
+func (sv *Server) trustedProxy(addr netip.Addr) bool {
 	addr = addr.Unmap()
 	for _, p := range sv.wk.Settings().TrustedProxies {
 		if p.Contains(addr) {
@@ -445,7 +445,7 @@ func (sv *server) trustedProxy(addr netip.Addr) bool {
 // untrustedForwarder: a peer not in trusted-proxies sent X-Forwarded-For;
 // one on a private network is likely a reverse proxy left out, so the log
 // says, once, how to trust it (its clients count as one meanwhile).
-func (sv *server) untrustedForwarder(peer netip.Addr) {
+func (sv *Server) untrustedForwarder(peer netip.Addr) {
 	if !peer.IsPrivate() && !peer.IsLoopback() {
 		return
 	}

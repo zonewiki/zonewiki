@@ -17,7 +17,7 @@ import (
 // doSearch: search results for the browser, at most limit. unlinked keeps
 // only pages no other page links to (the search modal's "Unlinked only"),
 // no tasks; quicknote only notes (Notes page's filter).
-func (sv *server) doSearch(rq *wiki.Req, raw string, unlinked bool, limit int, quicknote bool) []M {
+func (sv *Server) doSearch(rq *wiki.Req, raw string, unlinked bool, limit int, quicknote bool) []M {
 	results := []M{}
 	if strings.TrimSpace(raw) == "" {
 		return results
@@ -118,7 +118,7 @@ func (sv *server) doSearch(rq *wiki.Req, raw string, unlinked bool, limit int, q
 // relatedSection: the "Related" section, the pages most similar in
 // meaning (semantic search only). Pages already linked either way are left
 // out; the point is connections you haven't written down.
-func (sv *server) relatedSection(rq *wiki.Req, slug, path string, backlinks []wiki.PageRef) *linkSection {
+func (sv *Server) relatedSection(rq *wiki.Req, slug, path string, backlinks []wiki.PageRef) *linkSection {
 	// A page with [[task:…]] has its tasks' titles in its vector
 	// (SemanticText): to a visitor, who sees no task, it is related to
 	// nothing and nothing to it (VisitorSkips), or what is next to what would

@@ -15,7 +15,7 @@ import (
 // privateRoute: GET /private opens the signed-in user's private home; 404
 // without users (there is nothing private then). Only a visit that makes
 // the home takes PagesMu, as a page write: the others don't wait for one.
-func (sv *server) privateRoute(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) privateRoute(w http.ResponseWriter, r *http.Request) {
 	user := userOf(r)
 	home := sv.wk.PrivateHomeSlug(user)
 	if home == "" || !sv.wk.PlaceOf(home).Writes(sv.wk, user) {
@@ -45,7 +45,7 @@ func (sv *server) privateRoute(w http.ResponseWriter, r *http.Request) {
 // write (committed in their name); 404 to anyone who isn't in the group,
 // as for a group that isn't, and without users. Only a visit that makes
 // the home takes PagesMu, as a page write.
-func (sv *server) groupRoute(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) groupRoute(w http.ResponseWriter, r *http.Request) {
 	user, group := userOf(r), r.PathValue("group")
 	slug := wiki.GroupHomeSlug(group)
 	if p, ok := sv.wk.PlaceAt(wiki.GroupFolder(group)); !ok || !p.Sees(sv.wk, user) {

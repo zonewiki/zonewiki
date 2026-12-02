@@ -18,13 +18,13 @@ type signupView struct {
 	Domains      []string
 }
 
-func (sv *server) signupRoutes(mux *http.ServeMux) {
+func (sv *Server) signupRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /signup", sv.signupRoute)
 	mux.HandleFunc("POST /signup", sv.signupRoute)
 }
 
 // signupRoute: GET /signup shows the form, POST /signup mails the link.
-func (sv *server) signupRoute(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) signupRoute(w http.ResponseWriter, r *http.Request) {
 	s := sv.wk.Settings()
 	if !sv.wk.SignupOn(s) {
 		http.NotFound(w, r)

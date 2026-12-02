@@ -261,7 +261,7 @@ In Windows PowerShell: `cd go; go build -o zonewiki.exe .; cd ..`, then `$env:ZO
 For semantic search at full speed, build with Go's vector arithmetic, `(cd go && GOEXPERIMENT=simd go build -o zonewiki .)` (an experiment of Go 1.27, which the images and the release binaries are built with); a plain build embeds many times slower (Running the model in `docs/spec/search.md`).
 It needs Go 1.27 itself: an older `go` that fetches 1.27 for the plain build (`GOTOOLCHAIN=auto`) fails on the unknown experiment before it switches (seen with 1.24).
 At the repository's root, `go build` builds the package of Zonewiki's built-in files instead, and writes an archive named `zonewiki` that doesn't run.
-It listens on localhost only: a port alone in `--addr` (`:5080`, the default; `:5081`) is `127.0.0.1`'s unless `ZONE_ALLOW_REMOTE` is set, which opens it on every interface (`listenAddr` in `go/server.go`).
+It listens on localhost only: a port alone in `--addr` (`:5080`, the default; `:5081`) is `127.0.0.1`'s unless `ZONE_ALLOW_REMOTE` is set, which opens it on every interface (`ListenAddr` in `go/server.go`).
 An address with a host is taken as written (`--addr 0.0.0.0:5080`), and asks for a login first, as `ZONE_ALLOW_REMOTE` does (First run in `docs/spec/security.md`).
 A port another program has stops Zonewiki with what to do (`portTaken` in `go/server.go`): the default is not 5000, which a Mac's AirPlay Receiver and a Synology's DSM use, but another program may have 5080 too, most often a Zonewiki started before: `--addr :5081`.
 The message asks whether a Zonewiki runs already, and names AirPlay Receiver only for port 5000.
@@ -582,7 +582,7 @@ Caddy reaches it with `reverse_proxy unix//run/zone/zone.sock`, nginx with `prox
 
 Who may connect is who may reach the path: the socket itself is open to every local user (mode 0666, as a port on localhost is), so the folder it is in decides, and the proxy's user must be able to enter that folder.
 Zonewiki replaces a socket file that a Zonewiki that was killed left behind;
-it doesn't start when something still listens there, or when the path is a file of another kind (`listen` in `go/server.go`).
+it doesn't start when something still listens there, or when the path is a file of another kind (`Listen` in `go/server.go`).
 
 Whoever connects has no address and is taken for the proxy: its `X-Forwarded-For` names the client, whatever `trusted-proxies` holds (Throttling in `docs/spec/security.md`).
 `hosts` and the rest of a proxy's setup stay as with a port.

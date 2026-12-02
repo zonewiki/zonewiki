@@ -15,7 +15,7 @@ import (
 	"zonewiki/internal/wiki"
 )
 
-func (sv *server) passwordRoutes(mux *http.ServeMux) {
+func (sv *Server) passwordRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /password", sv.passwordPage)
 	mux.HandleFunc("POST /password", sv.passwordRoute)
 }
@@ -34,7 +34,7 @@ type passwordView struct {
 // settings have them: the user signed in, or with no users the wiki ("").
 // ok false: there is no login, or the user is no longer there. shared: an
 // account several people sign in to, whose password isn't changed here.
-func (sv *server) passwordOwner(r *http.Request) (name, hash string, shared, ok bool) {
+func (sv *Server) passwordOwner(r *http.Request) (name, hash string, shared, ok bool) {
 	s := sv.wk.LatestSettings()
 	if s.Users == nil {
 		return "", s.PasswordHash, false, s.AuthOn()
@@ -52,7 +52,7 @@ func sharedPasswordMsg(name string) string {
 	return name + " is an account several people sign in to: its password is set by whoever runs this wiki, not here."
 }
 
-func (sv *server) showPassword(w http.ResponseWriter, r *http.Request, status int, v *passwordView) {
+func (sv *Server) showPassword(w http.ResponseWriter, r *http.Request, status int, v *passwordView) {
 	v.BreadcrumbHTML = sv.breadcrumb(sv.newReq(r), sv.settingsCrumb(sv.newReq(r), "Password"), "", false, "", "")
 	title := "Change the password"
 	if v.User != "" {
@@ -63,7 +63,7 @@ func (sv *server) showPassword(w http.ResponseWriter, r *http.Request, status in
 
 // passwordPage: GET /password. ?done says it was changed (a link can make
 // the page say only that).
-func (sv *server) passwordPage(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) passwordPage(w http.ResponseWriter, r *http.Request) {
 	name, _, shared, ok := sv.passwordOwner(r)
 	if !ok {
 		http.NotFound(w, r)
@@ -76,7 +76,7 @@ func (sv *server) passwordPage(w http.ResponseWriter, r *http.Request) {
 // one twice (password, again). A wrong current one counts against the
 // client like a wrong login, so the page guesses a password no faster than
 // the login page does.
-func (sv *server) passwordRoute(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) passwordRoute(w http.ResponseWriter, r *http.Request) {
 	name, old, shared, ok := sv.passwordOwner(r)
 	if !ok {
 		http.NotFound(w, r)

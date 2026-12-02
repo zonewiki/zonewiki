@@ -18,7 +18,7 @@ import (
 	"zonewiki/internal/wiki"
 )
 
-func (sv *server) groupsRoutes(mux *http.ServeMux) {
+func (sv *Server) groupsRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /groups", sv.groupsRoute)
 	mux.HandleFunc("POST /groups", sv.newGroupRoute)
 	mux.HandleFunc("POST /groups/includes", sv.adminOnly(sv.groupIncludesRoute))
@@ -86,7 +86,7 @@ type groupVia struct {
 // they own, each with who is in it; for who manages one the fields that set
 // its people, its owners and its name, and for who may write the form that
 // makes one. 404 without users (and for a visitor, who is no user).
-func (sv *server) groupsRoute(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) groupsRoute(w http.ResponseWriter, r *http.Request) {
 	if u := sv.wk.LatestSettings().Users[userOf(r).Name]; u == nil || u.Disabled {
 		http.NotFound(w, r)
 		return
@@ -107,7 +107,7 @@ func (sv *server) groupsRoute(w http.ResponseWriter, r *http.Request) {
 // and only to who the Groups page shows the group's people anyway: who is
 // in it, its owners and an admin. To anyone else the link says nothing,
 // not even that there is such a group.
-func (sv *server) groupsDone(user wiki.Asker, done, group, left string) string {
+func (sv *Server) groupsDone(user wiki.Asker, done, group, left string) string {
 	s := sv.wk.LatestSettings()
 	if !s.IsAdmin(user.Name) && !s.OwnerOf(user.Name, group) && !s.MemberOf(user.Name, group) {
 		return ""
@@ -138,7 +138,7 @@ func (sv *server) groupsDone(user wiki.Asker, done, group, left string) string {
 }
 
 // showGroups renders /groups, with what was done or refused.
-func (sv *server) showGroups(w http.ResponseWriter, r *http.Request, status int, done, refused, newName, newPeople string) {
+func (sv *Server) showGroups(w http.ResponseWriter, r *http.Request, status int, done, refused, newName, newPeople string) {
 	s, user := sv.wk.LatestSettings(), userOf(r)
 	rq := sv.newReq(r)
 	admin := s.IsAdmin(user.Name) && !user.ReadOnly && !s.IsViewer(sv.wk, user.Name)
@@ -174,7 +174,7 @@ func (sv *server) showGroups(w http.ResponseWriter, r *http.Request, status int,
 }
 
 // groupLinks: the groups named, as /groups lists them for user.
-func (sv *server) groupLinks(rq *wiki.Req, s *wiki.Settings, user wiki.Asker, groups []string) []groupLink {
+func (sv *Server) groupLinks(rq *wiki.Req, s *wiki.Settings, user wiki.Asker, groups []string) []groupLink {
 	var out []groupLink
 	for _, g := range groups {
 		who := s.GroupMembers(g)
@@ -211,7 +211,7 @@ func (sv *server) groupLinks(rq *wiki.Req, s *wiki.Settings, user wiki.Asker, gr
 
 // refuseGroups: the change wasn't made; /groups again, saying why (a
 // refusal's own status, 409 for anything else).
-func (sv *server) refuseGroups(w http.ResponseWriter, r *http.Request, err error, newName, newPeople string) {
+func (sv *Server) refuseGroups(w http.ResponseWriter, r *http.Request, err error, newName, newPeople string) {
 	status := http.StatusConflict
 	if ref, ok := wiki.RefusalOf(err); ok {
 		if ref.Kind == wiki.RefusedNotFound {
@@ -226,7 +226,7 @@ func (sv *server) refuseGroups(w http.ResponseWriter, r *http.Request, err error
 // groupRemoveRoute: POST /groups/{group}/remove: the group ends, and its
 // pages go to the wiki (pages=move, folder) or are deleted (pages=delete)
 // (RemoveGroupOp).
-func (sv *server) groupRemoveRoute(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) groupRemoveRoute(w http.ResponseWriter, r *http.Request) {
 	if sv.noGroupsHere(w, r) {
 		return
 	}
@@ -251,7 +251,7 @@ func (sv *server) groupRemoveRoute(w http.ResponseWriter, r *http.Request) {
 // groupRemoved: what a removal did, from names that are a group's and a
 // folder's (a link can't make the page say anything else): "" unless the
 // group is gone, and the folder named is one of the wiki's.
-func (sv *server) groupRemoved(group, folder, pages string) string {
+func (sv *Server) groupRemoved(group, folder, pages string) string {
 	if !wiki.GroupNameRE.MatchString(group) || slices.Contains(wiki.KnownGroups(sv.wk.LatestSettings()), group) {
 		return ""
 	}
@@ -266,7 +266,7 @@ func (sv *server) groupRemoved(group, folder, pages string) string {
 
 // noGroupsHere: the request is by no user who can use the wiki (a wiki
 // without users has no groups): answered 404, as GET /groups is.
-func (sv *server) noGroupsHere(w http.ResponseWriter, r *http.Request) bool {
+func (sv *Server) noGroupsHere(w http.ResponseWriter, r *http.Request) bool {
 	if u := sv.wk.LatestSettings().Users[userOf(r).Name]; u == nil || u.Disabled {
 		http.NotFound(w, r)
 		return true
@@ -277,7 +277,7 @@ func (sv *server) noGroupsHere(w http.ResponseWriter, r *http.Request) bool {
 // newGroupRoute: POST /groups: a new group, name and people (MakeGroupOp),
 // and then its home, where its first page and list are started (groupRoute,
 // which makes the home; ?made says the group was just made).
-func (sv *server) newGroupRoute(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) newGroupRoute(w http.ResponseWriter, r *http.Request) {
 	if sv.noGroupsHere(w, r) {
 		return
 	}
@@ -291,7 +291,7 @@ func (sv *server) newGroupRoute(w http.ResponseWriter, r *http.Request) {
 
 // groupPeopleRoute: POST /groups/{group}/people: who is in the group by
 // name, and its owners (GroupPeopleOp).
-func (sv *server) groupPeopleRoute(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) groupPeopleRoute(w http.ResponseWriter, r *http.Request) {
 	if sv.noGroupsHere(w, r) {
 		return
 	}
@@ -307,7 +307,7 @@ func (sv *server) groupPeopleRoute(w http.ResponseWriter, r *http.Request) {
 
 // groupLeaveRoute: POST /groups/{group}/leave: whoever asks is no longer
 // in the group (LeaveGroupOp).
-func (sv *server) groupLeaveRoute(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) groupLeaveRoute(w http.ResponseWriter, r *http.Request) {
 	if sv.noGroupsHere(w, r) {
 		return
 	}
@@ -325,7 +325,7 @@ func (sv *server) groupLeaveRoute(w http.ResponseWriter, r *http.Request) {
 // is. `group` may be a new name: a group made of groups. Who is in one of
 // them is in it (Groups in docs/spec/users.md). The answer says who is in
 // it now, and who no longer is.
-func (sv *server) groupIncludesRoute(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) groupIncludesRoute(w http.ResponseWriter, r *http.Request) {
 	group, err := wiki.OneGroupName(r.PostFormValue("group"))
 	if err != nil {
 		sv.refuseGroups(w, r, err, "", "")
@@ -365,7 +365,7 @@ func (sv *server) groupIncludesRoute(w http.ResponseWriter, r *http.Request) {
 
 // groupRenameRoute: POST /groups/{group}/rename: the group's new name
 // (RenameGroupOp).
-func (sv *server) groupRenameRoute(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) groupRenameRoute(w http.ResponseWriter, r *http.Request) {
 	if sv.noGroupsHere(w, r) {
 		return
 	}

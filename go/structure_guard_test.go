@@ -342,9 +342,9 @@ var processOwn = map[string]string{
 var processState = []string{
 	"internal/wiki/files.go PublicDir",
 	"internal/wiki/manual.go DocsDir",
-	"server.go handedSocket",
+	"server.go HandedSocket",
 	"server.go idle",
-	"server.go onSocket",
+	"server.go OnSocket",
 }
 
 // longFuncs: today's functions over maxFuncLines lines, each with the

@@ -716,7 +716,7 @@ func TestConfigCommands(t *testing.T) {
 func TestHealthSettingsError(t *testing.T) {
 	wk, path := wikitest.ConfigWiki(t, "locale = de\n")
 	wk.Cfg.AllowRemote = true // the test server's Host
-	srv := httptest.NewServer(web(wk).newHandler())
+	srv := httptest.NewServer(web(wk).NewHandler())
 	defer srv.Close()
 	if code := health(healthClient(nil), srv.URL+"/api/health"); code != 0 {
 		t.Fatal("healthy")

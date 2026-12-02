@@ -96,21 +96,21 @@ import (
 func TestAWriteIsAskedWithWhatItWrites(t *testing.T) {
 	today := map[string]int{
 		"internal/wiki/changes.go UndoOffers":      1, // no Undo at all, before a commit is looked at: the commits are of many places
-		"importsweb.go server.importForm":          1, // Import pages' form, on which the place is chosen
-		"importsweb.go server.importUpload":        1, // before the upload is read, which says the place
+		"importsweb.go Server.importForm":          1, // Import pages' form, on which the place is chosen
+		"importsweb.go Server.importUpload":        1, // before the upload is read, which says the place
 		"internal/mcp/mcpguides.go Tools.toolList": 1, // which tools a connection is given: a tool is of no place
-		"mcpweb.go server.callMCPTool":             1, // a writing tool, refused before it reads what it is to write
+		"mcpweb.go Server.callMCPTool":             1, // a writing tool, refused before it reads what it is to write
 		"internal/wiki/pageops.go RenameTagOp":     1, // a tag is in no one list: its rename writes every place's tasks
-		"routes.go server.apiPagesList":            1, // is Import pages listed: its place is chosen on the form
-		"routes.go server.tasksPageViewOf":         2, // the Tasks page's menu: pins, New list…, Rename tag…, of no one place
+		"routes.go Server.apiPagesList":            1, // is Import pages listed: its place is chosen on the form
+		"routes.go Server.tasksPageViewOf":         2, // the Tasks page's menu: pins, New list…, Rename tag…, of no one place
 		"internal/wiki/tasklists.go CreateListOp":  1, // before the name is checked and the list's owner chosen
 		"internal/wiki/tasklists.go listForWrite":  1, // its message, also for a list that isn't there
 		"internal/wiki/tasklogic.go newTaskStore":  1, // handed to the task store, which asks it at every write, of several owners' files at once
 		"internal/wiki/tasks.go ReorderTasks":      1, // before the tasks are read
 		"internal/wiki/tasks.go taskUndoLocked":    1, // before the tasks are read
-		"tasksapi.go server.apiImport":             1, // before the file's lists are known
-		"tasksembed.go server.buildTasksEmbed":     2, // Import… in a view of no one list; Updates' Mark all read, kept in no place
-		"views.go server.mayDiscuss":               1, // is Discuss… offered: the task's list is chosen in its dialog
+		"tasksapi.go Server.apiImport":             1, // before the file's lists are known
+		"tasksembed.go Server.buildTasksEmbed":     2, // Import… in a view of no one list; Updates' Mark all read, kept in no place
+		"views.go Server.mayDiscuss":               1, // is Discuss… offered: the task's list is chosen in its dialog
 	}
 	s := readSource(t)
 	found := s.outside(accessFile, func(n ast.Node) bool { return s.named(n, "ChangesNothing", "MayWriteTasks") })
@@ -146,9 +146,9 @@ var (
 // in a variable.
 func TestAWriteIsAskedWithItsOwnPlace(t *testing.T) {
 	today := map[string]int{
-		"tasksembed.go server.embedSettingsFor":  1, // All tasks' settings, as setAllTasksParams asks
-		"tasksembed.go server.noListHTML":        1, // the form makes a shared list
-		"tasksembed.go server.setAllTasksParams": 1, // All tasks' settings are in the shared registry
+		"tasksembed.go Server.embedSettingsFor":  1, // All tasks' settings, as setAllTasksParams asks
+		"tasksembed.go Server.noListHTML":        1, // the form makes a shared list
+		"tasksembed.go Server.setAllTasksParams": 1, // All tasks' settings are in the shared registry
 	}
 	s := readSource(t)
 	madeUp := func(e ast.Expr) bool {
@@ -245,7 +245,7 @@ func TestTheKeptFoldersAreBuiltInOnePlace(t *testing.T) {
 		"internal/mcp/mcpargs.go Tools.NotYours":    5, // a refusal, naming the folder
 		"internal/wiki/merge.go CommitOthersDrafts": 2, // what lies uncommitted in the two folders
 		"internal/wiki/pages.go pageFolders":        1, // groups/ itself, no folder for a page
-		"server.go server.logStartWarnings":         6, // the start's warnings
+		"server.go Server.LogStartWarnings":         6, // the start's warnings
 	}
 	found = s.outside(accessFiles, func(n ast.Node) bool { return s.named(n, "UsersFolder", "GroupsFolder") })
 	holdTo(t, accessFiles, found, today, "UsersFolder() or GroupsFolder(), the name of the folder of them all",
@@ -311,14 +311,14 @@ func TestAPlacesKindIsNamedInOnePlace(t *testing.T) {
 	whose := map[string]int{
 		"internal/wiki/merge.go CommitOthersDrafts":           1, // author: whose a draft found uncommitted is, for its commit
 		"internal/wiki/pageops.go LinkNewOp":                  1, // NewFrom: the place a link's new page is offered from
-		"render.go server.wikilinker":                         1, // NewFrom: the same, in the link to a page that isn't there
+		"render.go Server.wikilinker":                         1, // NewFrom: the same, in the link to a page that isn't there
 		"internal/wiki/retrieval.go AcceptsWhere":             1, // PlaceName: the place search's in: names
 		"internal/wiki/searchindex.go IndexCache.PlacePath":   1, // indexName: where a group's index files are kept
-		"routes.go server.apiPagesList":                       1, // MarkedAs: the page list's marks
-		"routes.go server.newPageOfferOf":                     1, // NewFrom: is the offer the one the link made
-		"routes.go server.pageViewOf":                         1, // MarkedAs: the page view's marks
+		"routes.go Server.apiPagesList":                       1, // MarkedAs: the page list's marks
+		"routes.go Server.newPageOfferOf":                     1, // NewFrom: is the offer the one the link made
+		"routes.go Server.pageViewOf":                         1, // MarkedAs: the page view's marks
 		"internal/wiki/tasklists.go listRenamePlan.scanPages": 1, // listsOwner: whose pages a list's rename rewrites
-		"views.go server.pageMenu":                            1, // MarkedAs: the page menu's group, its Share… from it
+		"views.go Server.pageMenu":                            1, // MarkedAs: the page menu's group, its Share… from it
 	}
 	found = s.outside(kindFiles, func(n ast.Node) bool {
 		return s.named(n, "MarkedAs", "PlaceName", "NewFrom") || s.of(n, "Place", "author", "listsOwner", "indexName")
@@ -362,24 +362,24 @@ func TestMembershipIsAskedInOnePlace(t *testing.T) {
 	people := map[string]int{
 		"internal/wiki/settingsedit.go GroupLine":      1, // a group in a line, of the settings handed in: zonewiki group list, the Groups page's message after a change
 		"internal/wiki/settingsedit.go LeftGroup":      2, // who a change to a group takes out: between the settings before and after
-		"groupsweb.go server.groupLinks":               3, // the Groups page: each group's people, and whether the person in the browser is one, as the latest settings have it
-		"groupsweb.go server.groupsDone":               2, // the Groups page's messages: to who is in the group by the latest settings, and who of those named left it
-		"groupsweb.go server.groupsRoute":              1, // the same, after leaving: no longer in it by the latest settings
-		"groupsweb.go server.showGroups":               1, // the Groups page: the groups of the person in the browser first, by the latest settings
+		"groupsweb.go Server.groupLinks":               3, // the Groups page: each group's people, and whether the person in the browser is one, as the latest settings have it
+		"groupsweb.go Server.groupsDone":               2, // the Groups page's messages: to who is in the group by the latest settings, and who of those named left it
+		"groupsweb.go Server.groupsRoute":              1, // the same, after leaving: no longer in it by the latest settings
+		"groupsweb.go Server.showGroups":               1, // the Groups page: the groups of the person in the browser first, by the latest settings
 		"internal/wiki/private.go GroupWho":            1, // a group's people, in words, by the group's name
 		"internal/wiki/tell.go Tellables":              1, // who of a page's readers is in a group: people known by name, not who asks
 		"internal/wiki/users.go Settings.GroupMembers": 1, // how the settings work it out
 		"internal/wiki/users.go Settings.MemberOf":     1, // the same
 	}
 	names := map[string]int{
-		"importsweb.go server.showImport":       1, // Import pages' form: the groups it offers
-		"oauth.go server.chooseReach":           1, // the groups a connection can be given: a grant keeps their names
+		"importsweb.go Server.showImport":       1, // Import pages' form: the groups it offers
+		"oauth.go Server.chooseReach":           1, // the groups a connection can be given: a grant keeps their names
 		"internal/wiki/private.go ShareTargets": 1, // Share…'s dialog names the group a page would go to
-		"routes.go server.pageRoutes":           1, // New page's form: the groups it offers
-		"routes.go server.tasksPageViewOf":      1, // New list…'s form: the groups it offers
+		"routes.go Server.pageRoutes":           1, // New page's form: the groups it offers
+		"routes.go Server.tasksPageViewOf":      1, // New list…'s form: the groups it offers
 		"internal/wiki/tell.go Tellables":       1, // Tell…'s menu names the groups
-		"views.go server.moduleLinks":           1, // the Groups module's link and its tip
-		"views.go server.page":                  1, // every page's layout: search's Where menu
+		"views.go Server.moduleLinks":           1, // the Groups module's link and its tip
+		"views.go Server.page":                  1, // every page's layout: search's Where menu
 	}
 	s := readSource(t)
 	found := s.outside(membershipFile, func(n ast.Node) bool {
@@ -587,14 +587,14 @@ func (s *source) lookup(name string) types.Object {
 
 // function: a function of the package by its name: one declared at its top,
 // a method of Wiki, which is what a function that reaches a wiki's state
-// is (wiki.go), a method of server, which is what one of a web file is
+// is (wiki.go), a method of Server, which is what one of a web file is
 // (server.go), or a method of Tools, which is what one of an mcp file is
 // (mcp.go). nil when there is none.
 func (s *source) function(name string) types.Object {
 	if obj, ok := s.lookup(name).(*types.Func); ok {
 		return obj
 	}
-	for _, typ := range []string{"Wiki", "server", "Tools"} {
+	for _, typ := range []string{"Wiki", "Server", "Tools"} {
 		if obj, ok := s.member(typ, name).(*types.Func); ok {
 			return obj
 		}
@@ -690,9 +690,9 @@ func declared(d ast.Decl) []declaration {
 		name := x.Name.Name
 		// A method of Wiki is a function that is handed its wiki: named as
 		// a function, so that a list's entry stays what it was when one
-		// becomes the other. A method of server, a web file's (server.go),
+		// becomes the other. A method of Server, a web file's (server.go),
 		// or of Tools, an mcp file's (mcp.go), is named with its type as any
-		// other method: server.page, Tools.readPage.
+		// other method: Server.page, Tools.readPage.
 		if x.Recv != nil && len(x.Recv.List) == 1 && receiver(x.Recv.List[0].Type) != "Wiki" {
 			name = receiver(x.Recv.List[0].Type) + "." + name
 		}

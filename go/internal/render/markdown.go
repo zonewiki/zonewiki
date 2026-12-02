@@ -10,7 +10,7 @@
 //
 // It knows no wiki: what a render needs of one (which hosts a page may load
 // images from, where a problem is logged) is handed to it in Env, and the
-// links to uploads are the wiki's to encode before (server.markdown in
+// links to uploads are the wiki's to encode before (Server.markdown in
 // package main). Of Zonewiki it imports only leaf packages
 // (TestRenderImportsOnlyLeaves).
 package render

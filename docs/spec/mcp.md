@@ -979,7 +979,7 @@ Not in the settings file: tokens change by the hour, and a change there is a cha
 
 #### What the OAuth log writes
 
-The OAuth log (above) is `oauthLog` in `go/oauthlog.go`, around the request checks (`newHandler`), so it sees a request they refuse too; it looks at the settings file first (`ReloadSettings`), so a change counts from the request that finds it.
+The OAuth log (above) is `oauthLog` in `go/oauthlog.go`, around the request checks (`NewHandler`), so it sees a request they refuse too; it looks at the settings file first (`ReloadSettings`), so a change counts from the request that finds it.
 
 - **Values only where there is no secret**: a parameter's value (of the query, a form, a JSON body's top level, an address's query) is written only for the parameters known to carry none (`oauthLogShown`): `response_type`, `response_mode`, `client_id`, `client_name`, `redirect_uri`, `redirect_uris`, `code_challenge`, `code_challenge_method`, `scope`, `resource`, `audience`, `prompt`, `grant_type`, `grant_types`, `response_types`, `token_endpoint_auth_method`, `token_type_hint`, `application_type`, `client_uri`, `logo_uri`, `software_id`, `software_version`, `iss`, `error`, `error_description`, the login's `next`, Allow's `answer` and `may`, and a JSON-RPC message's `jsonrpc`, `method` and `id`.
   Every other one is written as its length, `"(hidden, 64 bytes)"`, or for JSON its kind (`"(hidden, object)"`): a `code`, `code_verifier`, `client_secret`, `access_token`, `refresh_token`, a revoke's `token`, a `password`, a `username`, a `state`, and whatever a client sends that Zonewiki doesn't know.

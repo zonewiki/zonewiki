@@ -44,7 +44,7 @@ const (
 	confirmsPerWikiHour = 10
 )
 
-func (sv *server) emailRoutes(mux *http.ServeMux) {
+func (sv *Server) emailRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /notifications", sv.emailPage)
 	mux.HandleFunc("POST /notifications", sv.mailChoicesRoute)
 	mux.HandleFunc("POST /email", sv.emailRoute)
@@ -93,7 +93,7 @@ func (v *emailView) Has(kind string) *mailChoice {
 // emailOwner: whose address the request is about, as the latest settings
 // have them. ok false: there is nobody to mail (no users, a visitor, a
 // user no longer there) or no mail to send.
-func (sv *server) emailOwner(r *http.Request) (s *wiki.Settings, u *wiki.User, ok bool) {
+func (sv *Server) emailOwner(r *http.Request) (s *wiki.Settings, u *wiki.User, ok bool) {
 	s = sv.wk.LatestSettings()
 	if !sv.wk.Cfg.Mail.On() || s.Users == nil {
 		return s, nil, false
@@ -104,7 +104,7 @@ func (sv *server) emailOwner(r *http.Request) (s *wiki.Settings, u *wiki.User, o
 
 // hasMailTab: the settings pages have a Notifications tab for who asks: a
 // user of a wiki that sends mail.
-func (sv *server) hasMailTab(rq *wiki.Req) bool {
+func (sv *Server) hasMailTab(rq *wiki.Req) bool {
 	return sv.wk.Cfg.Mail.On() && sv.wk.Settings().Users[rq.User.Name] != nil
 }
 
@@ -112,7 +112,7 @@ func sharedEmailMsg(name string) string {
 	return name + " is an account several people sign in to: its mail address is set by whoever runs this wiki, not here."
 }
 
-func (sv *server) showEmail(w http.ResponseWriter, r *http.Request, status int, u *wiki.User, done, refused string) {
+func (sv *Server) showEmail(w http.ResponseWriter, r *http.Request, status int, u *wiki.User, done, refused string) {
 	rq := sv.newReq(r)
 	// As the latest settings have them: a change made a moment ago may
 	// still wait for the requests running.
@@ -149,7 +149,7 @@ var emailDone = map[string]string{
 // mail names each kind turned on (a ticked box), the others of theirs are
 // off. As watching a page, it is their own and changes nothing of the wiki:
 // no password again, no commit. A 404 for who has no kind to choose.
-func (sv *server) mailChoicesRoute(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) mailChoicesRoute(w http.ResponseWriter, r *http.Request) {
 	s, u, ok := sv.emailOwner(r)
 	if !ok || len(s.MailChoices(u.Name)) == 0 {
 		http.NotFound(w, r)
@@ -164,7 +164,7 @@ func (sv *server) mailChoicesRoute(w http.ResponseWriter, r *http.Request) {
 }
 
 // emailPage: GET /notifications.
-func (sv *server) emailPage(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) emailPage(w http.ResponseWriter, r *http.Request) {
 	_, u, ok := sv.emailOwner(r)
 	if !ok {
 		http.NotFound(w, r)
@@ -179,7 +179,7 @@ func cleanEmail(s string) string { return strings.ToLower(strings.TrimSpace(s)) 
 // setPending writes name's address to confirm into the settings file
 // (email "": none at all), taking the confirmed one out: what a user's
 // mail goes to is never an address they replaced.
-func (sv *server) setPending(by, name, email string) error {
+func (sv *Server) setPending(by, name, email string) error {
 	return sv.wk.ChangeSettings(by, func(f *settingsfile.File) error {
 		if f.User(name) == nil {
 			return errors.New("there is no user " + name + " any more.")
@@ -196,7 +196,7 @@ func (sv *server) setPending(by, name, email string) error {
 
 // emailRoute: POST /email: the address (email) and the password they have
 // (password); remove=1 takes the address out.
-func (sv *server) emailRoute(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) emailRoute(w http.ResponseWriter, r *http.Request) {
 	s, u, ok := sv.emailOwner(r)
 	if !ok {
 		http.NotFound(w, r)
@@ -240,7 +240,7 @@ func (sv *server) emailRoute(w http.ResponseWriter, r *http.Request) {
 // emailResendRoute: POST /email/resend mails the link for the address that
 // waits once more. No password: it sends what was asked for with one, to
 // the address given then, and at most confirmsPerUserDay a day.
-func (sv *server) emailResendRoute(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) emailResendRoute(w http.ResponseWriter, r *http.Request) {
 	s, u, ok := sv.emailOwner(r)
 	if !ok || u.EmailPending == "" {
 		http.NotFound(w, r)
@@ -251,7 +251,7 @@ func (sv *server) emailResendRoute(w http.ResponseWriter, r *http.Request) {
 
 // confirmToken: the token of a link that confirms email as name's until
 // expires.
-func (sv *server) confirmToken(name, email string, expires time.Time) string {
+func (sv *Server) confirmToken(name, email string, expires time.Time) string {
 	at := strconv.FormatInt(expires.Unix(), 10)
 	// The name's length first: no name and address read as another pair.
 	return at + "." + sv.sign(fmt.Sprintf("email-confirm:%d:%s\n%s\n%s", len(name), name, email, at))
@@ -259,7 +259,7 @@ func (sv *server) confirmToken(name, email string, expires time.Time) string {
 
 // confirms: token is a link Zonewiki made for name and email that still
 // works.
-func (sv *server) confirms(token, name, email string) bool {
+func (sv *Server) confirms(token, name, email string) bool {
 	at, _, found := strings.Cut(token, ".")
 	expires, err := strconv.ParseInt(at, 10, 64)
 	if !found || err != nil || email == "" || !sv.wk.Now().Before(time.Unix(expires, 0)) {
@@ -271,7 +271,7 @@ func (sv *server) confirms(token, name, email string) bool {
 // mailConfirm mails email the link that confirms it as name's, unless the
 // wiki sent too many; what happened, as the page says it (emailDone):
 // "sent", "unsent" or "failed".
-func (sv *server) mailConfirm(s *wiki.Settings, r *http.Request, name, email string) string {
+func (sv *Server) mailConfirm(s *wiki.Settings, r *http.Request, name, email string) string {
 	ok, err := sv.countConfirm(name)
 	if err != nil {
 		wiki.Logf("counting the confirmation links: %v", err)
@@ -298,7 +298,7 @@ func (sv *server) mailConfirm(s *wiki.Settings, r *http.Request, name, email str
 // emailConfirmRoute: /email/confirm/<token>. Opening it changes nothing
 // (mail scanners open links); its button confirms. Signed out, the login
 // page comes first and comes back here.
-func (sv *server) emailConfirmRoute(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) emailConfirmRoute(w http.ResponseWriter, r *http.Request) {
 	_, u, ok := sv.emailOwner(r)
 	if !ok {
 		http.NotFound(w, r)
@@ -343,7 +343,7 @@ func (sv *server) emailConfirmRoute(w http.ResponseWriter, r *http.Request) {
 // userEmailRoute: POST /admin/users/{name}/email: an admin sets a user's
 // address (email; empty: none). It counts as not confirmed, the admin's
 // own too: the address gets the link, and its owner confirms.
-func (sv *server) userEmailRoute(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) userEmailRoute(w http.ResponseWriter, r *http.Request) {
 	u := sv.targetUser(w, r)
 	if u == nil {
 		return
@@ -398,12 +398,12 @@ type confirmSent struct {
 	At   time.Time `json:"at"`
 }
 
-func (sv *server) confirmsPath() string { return sv.wk.StatePath("confirms") }
+func (sv *Server) confirmsPath() string { return sv.wk.StatePath("confirms") }
 
 // countConfirm counts a confirmation link for name; false when name had
 // confirmsPerUserDay in the last day, or the wiki confirmsPerWikiHour in
 // the last hour.
-func (sv *server) countConfirm(name string) (bool, error) {
+func (sv *Server) countConfirm(name string) (bool, error) {
 	sv.wk.ConfirmsMu.Lock()
 	defer sv.wk.ConfirmsMu.Unlock()
 	if err := os.MkdirAll(filepath.Dir(sv.confirmsPath()), 0o777); err != nil {
