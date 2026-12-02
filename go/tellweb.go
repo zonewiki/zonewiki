@@ -1,0 +1,42 @@
+// Telling someone about a page in the browser (Telling someone about a
+// page in docs/spec/navigation.md): POST /tell/{slug...}, the form of Tell…
+// in a page's menu, on tellPage in tell.go.
+package main
+
+import (
+	"net/http"
+	"net/url"
+	"strings"
+)
+
+// tellRoute: POST /tell/{slug...}: who asks tells the users (user) and
+// groups (group) about the page, with a line (note), and is sent back to
+// the page, which says who was told (told) or why nobody was (tell_error).
+// A page they don't see, or one that isn't there, is not found; in sharing
+// mode nobody is told.
+func (wk *Wiki) tellRoute(w http.ResponseWriter, r *http.Request) {
+	rq := newReq(r)
+	slug := r.PathValue("slug")
+	if p := wk.safePath(slug); p == "" || !exists(p) || rq.sharing || !wk.mayWatch(rq.who()) || !wk.canSee(rq.who(), slug) || r.ParseForm() != nil {
+		http.NotFound(w, r)
+		return
+	}
+	q := url.Values{}
+	told, err := wk.tellPage(rq.who(), slug, formNames(r.PostForm["user"]), formNames(r.PostForm["group"]), r.PostFormValue("note"))
+	if err != nil {
+		q.Set("tell_error", err.Error())
+	} else {
+		q.Set("told", strings.Join(told, ","))
+	}
+	http.Redirect(w, r, pathURL("page", slug)+"?"+q.Encode(), http.StatusSeeOther)
+}
+
+// formNames: the names a form's fields hold, each field one or several
+// separated by commas or spaces (a name field's pills send "anna, bo").
+func formNames(values []string) []string {
+	var out []string
+	for _, v := range values {
+		out = append(out, strings.Fields(strings.ReplaceAll(v, ",", " "))...)
+	}
+	return out
+}

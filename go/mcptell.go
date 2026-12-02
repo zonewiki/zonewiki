@@ -1,0 +1,44 @@
+// The MCP tool tell (Telling someone about a page in
+// docs/spec/navigation.md): the user tells others about a page, on tellPage
+// in tell.go.
+package main
+
+import (
+	"strconv"
+	"strings"
+)
+
+// tellTool: the MCP tool tell: the user tells others about a page. A tool
+// that writes, though nothing of the wiki (toolWritesOwn): a connection
+// that only reads tells nobody either.
+func (wk *Wiki) tellTool(args jsonObj, base string, user asker) (string, error) {
+	if !wk.mayWatch(user) {
+		return "", toolErr("This wiki has no users: there is nobody to tell.")
+	}
+	raw, err := strArg(args, "slug", true)
+	if err != nil {
+		return "", err
+	}
+	names, err := listArg(args, "to", "to must be a list of user names", splitComma)
+	if err != nil {
+		return "", err
+	}
+	groups, err := listArg(args, "groups", "groups must be a list of group names", splitComma)
+	if err != nil {
+		return "", err
+	}
+	note, err := strArg(args, "note", false)
+	if err != nil {
+		return "", err
+	}
+	slug := wk.mcpPageSlug(strings.TrimSpace(raw), user)
+	if slug == "" {
+		return "", toolErr("No page " + strconv.Quote(raw) + ". Use list_pages to find its slug.")
+	}
+	told, err := wk.tellPage(user, slug, names, groups, note)
+	if err != nil {
+		return "", toolErr(err.Error())
+	}
+	return "Told " + strings.Join(told, ", ") + " that the user wants them to see " + base + pathURL("page", slug) +
+		": on their Updates, and by mail for who turned that on. Nothing was written into the page.", nil
+}

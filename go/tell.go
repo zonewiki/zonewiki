@@ -9,10 +9,7 @@ package main
 
 import (
 	"errors"
-	"net/http"
-	"net/url"
 	"slices"
-	"strconv"
 	"strings"
 	"zonewiki/internal/mdtext"
 )
@@ -142,71 +139,4 @@ func (wk *Wiki) tellMail(s *Settings, name, by, slug, note string) {
 			logf("mail to %s about the page %s: %v", name, slug, err)
 		}
 	}()
-}
-
-// tellRoute: POST /tell/{slug...}: who asks tells the users (user) and
-// groups (group) about the page, with a line (note), and is sent back to
-// the page, which says who was told (told) or why nobody was (tell_error).
-// A page they don't see, or one that isn't there, is not found; in sharing
-// mode nobody is told.
-func (wk *Wiki) tellRoute(w http.ResponseWriter, r *http.Request) {
-	rq := newReq(r)
-	slug := r.PathValue("slug")
-	if p := wk.safePath(slug); p == "" || !exists(p) || rq.sharing || !wk.mayWatch(rq.who()) || !wk.canSee(rq.who(), slug) || r.ParseForm() != nil {
-		http.NotFound(w, r)
-		return
-	}
-	q := url.Values{}
-	told, err := wk.tellPage(rq.who(), slug, formNames(r.PostForm["user"]), formNames(r.PostForm["group"]), r.PostFormValue("note"))
-	if err != nil {
-		q.Set("tell_error", err.Error())
-	} else {
-		q.Set("told", strings.Join(told, ","))
-	}
-	http.Redirect(w, r, pathURL("page", slug)+"?"+q.Encode(), http.StatusSeeOther)
-}
-
-// formNames: the names a form's fields hold, each field one or several
-// separated by commas or spaces (a name field's pills send "anna, bo").
-func formNames(values []string) []string {
-	var out []string
-	for _, v := range values {
-		out = append(out, strings.Fields(strings.ReplaceAll(v, ",", " "))...)
-	}
-	return out
-}
-
-// tellTool: the MCP tool tell: the user tells others about a page. A tool
-// that writes, though nothing of the wiki (toolWritesOwn): a connection
-// that only reads tells nobody either.
-func (wk *Wiki) tellTool(args jsonObj, base string, user asker) (string, error) {
-	if !wk.mayWatch(user) {
-		return "", toolErr("This wiki has no users: there is nobody to tell.")
-	}
-	raw, err := strArg(args, "slug", true)
-	if err != nil {
-		return "", err
-	}
-	names, err := listArg(args, "to", "to must be a list of user names", splitComma)
-	if err != nil {
-		return "", err
-	}
-	groups, err := listArg(args, "groups", "groups must be a list of group names", splitComma)
-	if err != nil {
-		return "", err
-	}
-	note, err := strArg(args, "note", false)
-	if err != nil {
-		return "", err
-	}
-	slug := wk.mcpPageSlug(strings.TrimSpace(raw), user)
-	if slug == "" {
-		return "", toolErr("No page " + strconv.Quote(raw) + ". Use list_pages to find its slug.")
-	}
-	told, err := wk.tellPage(user, slug, names, groups, note)
-	if err != nil {
-		return "", toolErr(err.Error())
-	}
-	return "Told " + strings.Join(told, ", ") + " that the user wants them to see " + base + pathURL("page", slug) +
-		": on their Updates, and by mail for who turned that on. Nothing was written into the page.", nil
 }

@@ -440,7 +440,7 @@ To tell someone who is no user, **Copy link**.
 On a task, **Tell…** in its ⋯ menu opens its comment field with `@` typed: a comment that names someone tells them (Mentions in `docs/spec/tasks.md`), and its history keeps it.
 An assistant tells for its user with `tell` (`docs/spec/mcp.md`).
 
-How: `go/tell.go`.
+How: `go/tell.go`, the route in `go/tellweb.go`, the tool in `go/mcptell.go`.
 `POST /tell/{slug...}` (fields `user` and `group`, each one name or several separated by commas, and `note`) asks `tellPage`, which checks each name and group against `tellables` and notes in each one's watch file a mention with `told` and `note` (`pageMention`), and mails it (`tellMail`), as `tellMentions` does for a name written on a page; back on the page `?told=` or `?tell_error=` is shown as a toast and dropped from the address (`js/pagemenu.js`).
 The dialog is `#page-tell-dialog` in `templates/partials/page.html`, its fields name pickers (`js/namepick.js`).
 Tests: `tests/test_tell.py`, `TestTheMorningsMailHasThePagesYouWereToldOf` in `go/digest_test.go`, `test_tell_tells_someone_of_a_page`, `test_tell_takes_a_name_still_in_the_box` and `test_tell_on_a_task_starts_a_comment_naming_someone` in `tests/e2e/test_task_assignee.py`.
