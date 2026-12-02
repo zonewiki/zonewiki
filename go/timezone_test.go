@@ -72,14 +72,14 @@ func TestTheWikisDayIsItsTimezones(t *testing.T) {
 	}
 }
 
-// The wiki's zone is asked in one place (zone, serverZone in security.go):
+// The wiki's zone is asked in one place (zone, serverZone in clock.go):
 // code that reads time.Local or calls .Local() shows the process's time
 // where the wiki's is meant.
 func TestTheZoneIsAskedInOnePlace(t *testing.T) {
 	local := regexp.MustCompile(`\btime\.Local\b|\.Local\(\)`)
 	files, _ := filepath.Glob("*.go")
 	for _, name := range files {
-		if strings.HasSuffix(name, "_test.go") || name == "security.go" {
+		if strings.HasSuffix(name, "_test.go") || name == "clock.go" {
 			continue
 		}
 		src, err := os.ReadFile(name)

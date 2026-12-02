@@ -74,10 +74,6 @@ func setupExempt(r *http.Request) bool {
 	return false
 }
 
-// passwordMin: the fewest characters of a password, set on a page or by a
-// command (askPassword).
-const passwordMin = 8
-
 // setupView: the first-run page (setup.html).
 type setupView struct {
 	view

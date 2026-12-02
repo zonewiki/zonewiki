@@ -29,6 +29,7 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -181,7 +182,7 @@ type Settings struct {
 	TrustedProxies   []netip.Prefix // whose X-Forwarded-For names the client (clientKey); unset: loopback
 	UploadMax        int64          // the biggest upload in bytes; 0: 100 MB (uploadMax)
 	StorageMax       int64          // what the wiki may hold in bytes (storage.go); 0: no limit
-	External         []string       // the hosts pages may load images, media and frames from (security.go: externalRE); "*": any
+	External         []string       // the hosts pages may load images, media and frames from (externalRE); "*": any
 	Notice           string         // a line every page shows at the top, for everyone (layout.html); "": none
 	Imprint, Privacy string         // where the wiki's imprint and privacy policy are (legalLink), shown to whoever isn't signed in; "": none
 	NoLogin          bool           // no login on purpose, though other devices reach Zonewiki: no first-run page (setup.go)
@@ -484,6 +485,10 @@ func sizeSetting(field func(s *Settings) *int64) func(*Settings, setting) error 
 		return nil
 	}
 }
+
+// externalRE: a host of the external-content setting, as a policy's source:
+// a name, with "*." for its subdomains, maybe a port; or "*", any host.
+var externalRE = regexp.MustCompile(`^(\*|(\*\.)?[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*(:\d+)?)$`)
 
 func parseExternalContent(s *Settings, v setting) error {
 	for _, h := range strings.Split(v.text, ",") {

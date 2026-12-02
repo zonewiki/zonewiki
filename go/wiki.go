@@ -456,7 +456,7 @@ type Wiki struct {
 	// since what a change does besides (tookSettings) reads cfg.
 	draining sync.WaitGroup
 
-	// clock: the time a test wants it to be (now, security.go); nil, as it
+	// clock: the time a test wants it to be (now, clock.go); nil, as it
 	// is but in a test: the machine's.
 	clock func() time.Time
 

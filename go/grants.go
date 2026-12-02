@@ -17,6 +17,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 	"zonewiki/internal/settingsfile"
 )
 
@@ -44,6 +46,28 @@ type grant struct {
 	PrevRefresh    string    `json:"refresh_before"`  // the one before: seen again, it was copied
 	RefreshExpires time.Time `json:"refresh_expires"` //
 }
+
+// clientName: the name a client gave, as Zonewiki shows it: one line, short.
+// None, or what an MCP token's commits name (tokenVia), is noClientName:
+// a client can't make its changes read as a token's.
+func clientName(name string) string {
+	name = strings.Join(strings.FieldsFunc(name, func(r rune) bool {
+		return unicode.IsControl(r) || unicode.IsSpace(r)
+	}), " ")
+	if utf8.RuneCountInString(name) > clientNameMost {
+		name = string([]rune(name)[:clientNameMost])
+	}
+	if name == "" || strings.EqualFold(name, tokenVia) {
+		return noClientName
+	}
+	return name
+}
+
+// clientNameMost: how long a client's name may be, in characters.
+const clientNameMost = 80
+
+// noClientName: what a client that gave no name is called.
+const noClientName = "An MCP client"
 
 // less: what a connection was given less than its user has, as its user
 // chose when they let it in (oauth.go): all zero, it acts as they do.

@@ -33,10 +33,6 @@ import (
 // "": the copy built into the binary (publicFiles).
 var publicDir string
 
-func logf(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "Zonewiki: "+format+"\n", args...)
-}
-
 const usage = `Usage: zonewiki [--addr ADDRESS] [--init] [--public FOLDER] [--docs FOLDER]
   serve the wiki in ZONE_DATA (http://localhost:5080, this machine alone unless ZONE_ALLOW_REMOTE;
   --addr unix:PATH: on a Unix socket, for a reverse proxy on this machine)

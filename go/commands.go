@@ -10,8 +10,6 @@
 package main
 
 import (
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -59,13 +57,6 @@ const configUsage = `Usage: zonewiki config COMMAND
   passwd           set the wiki's password, without users (asks for it)
   token [--read]   give the wiki a new MCP token, without users (the old one stops working);
                    --read: its token that only reads, beside it`
-
-// newToken: an MCP token, 32 random bytes as hex.
-func newToken() string {
-	raw := make([]byte, 32)
-	_, _ = rand.Read(raw)
-	return hex.EncodeToString(raw)
-}
 
 // openConfig: the wiki (cfg) and its settings file (empty if there is none).
 func (wk *Wiki) openConfig(getenv func(string) string) (*settingsfile.File, error) {
@@ -799,14 +790,6 @@ func userLine(u *User) string {
 		return "  " + u.Name
 	}
 	return "  " + u.Name + " (" + strings.Join(facts, ", ") + ")"
-}
-
-// withArticle: "an admin", "an editor", "a viewer".
-func withArticle(role string) string {
-	if role == roleViewer {
-		return "a " + role
-	}
-	return "an " + role
 }
 
 func (wk *Wiki) configMain(args []string, getenv func(string) string, stdin io.Reader, stdout, stderr io.Writer) int {

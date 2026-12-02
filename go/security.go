@@ -8,7 +8,6 @@ import (
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
-	"crypto/subtle"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -20,36 +19,11 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 )
-
-// now is Zonewiki's clock, in the wiki's timezone (zone): what day it is,
-// what is due, when the morning is. A test sets the wiki's clock instead
-// (Wiki.clock).
-func (wk *Wiki) now() time.Time {
-	if wk.clock != nil {
-		return wk.clock()
-	}
-	return time.Now().In(wk.zone())
-}
-
-// zone: the wiki's timezone, the setting timezone; unset, the process's
-// (TZ). Every time Zonewiki shows, and every day it reckons, is in it:
-// asked here, never as time.Local.
-func (wk *Wiki) zone() *time.Location {
-	if s := wk.current.Load(); s != nil && s.Zone != nil {
-		return s.Zone
-	}
-	return serverZone()
-}
-
-// serverZone: the process's timezone (TZ), which a wiki without the
-// setting keeps.
-func serverZone() *time.Location { return time.Local }
 
 // DNS rebinding: a page on evil.example whose name later resolves to
 // 127.0.0.1 reaches Zonewiki with "Host: evil.example". Only localhost, and the
@@ -172,10 +146,6 @@ func pageCSP(s *Settings) string {
 // frameableBySelf: the response may be framed by Zonewiki's own pages (an
 // upload's, shown in a page's <iframe>); contentPolicy reads the mark.
 func frameableBySelf(h http.Header) { h.Set("X-Frame-Options", "SAMEORIGIN") }
-
-// externalRE: a host of the external-content setting, as a policy's source:
-// a name, with "*." for its subdomains, maybe a port; or "*", any host.
-var externalRE = regexp.MustCompile(`^(\*|(\*\.)?[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*(:\d+)?)$`)
 
 // loadsFrom: a page may load from host (a URL's, maybe with a port), as
 // the external-content setting says.
@@ -423,11 +393,6 @@ func viaOf(r *http.Request) string {
 func clearSession(w http.ResponseWriter, r *http.Request) {
 	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "", Path: "/", MaxAge: -1,
 		HttpOnly: true, Secure: isHTTPS(r), SameSite: http.SameSiteLaxMode})
-}
-
-// sameSecret compares in constant time, as bytes, so non-ASCII passwords work.
-func sameSecret(given, secret string) bool {
-	return subtle.ConstantTimeCompare([]byte(given), []byte(secret)) == 1
 }
 
 // clientKey is who is guessing, for the throttle: the client's address.

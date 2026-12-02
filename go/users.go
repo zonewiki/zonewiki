@@ -221,6 +221,14 @@ const (
 
 var roles = []string{roleAdmin, roleEditor, roleViewer}
 
+// withArticle: "an admin", "an editor", "a viewer".
+func withArticle(role string) string {
+	if role == roleViewer {
+		return "a " + role
+	}
+	return "an " + role
+}
+
 // isAdmin: name is an admin, and not disabled.
 func (s *Settings) isAdmin(name string) bool {
 	u := s.Users[name]
@@ -402,6 +410,10 @@ func (wk *Wiki) authenticate(name, password string) (named *User, right bool) {
 	}
 	return u, checkPassword(password, u.PasswordHash)
 }
+
+// passwordMin: the fewest characters of a password, set on a page or by a
+// command (askPassword).
+const passwordMin = 8
 
 // askPassword asks for a new password twice; false (and why, on stderr) if
 // none was given, it is shorter than passwordMin (as on the pages that set

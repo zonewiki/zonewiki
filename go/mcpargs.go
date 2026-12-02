@@ -12,7 +12,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"unicode/utf8"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/textsearch"
@@ -124,21 +123,6 @@ func idsArg(args jsonObj, name, msg string) (map[string]bool, error) {
 		set[strings.TrimSpace(s)] = true
 	}
 	return set, err
-}
-
-// cutRunes: s to its first n characters, with tail when it was longer.
-func cutRunes(s string, n int, tail string) string {
-	if utf8.RuneCountInString(s) <= n {
-		return s
-	}
-	return string([]rune(s)[:n]) + tail
-}
-
-func plural(n int, word string) string {
-	if n > 1 {
-		return word + "s"
-	}
-	return word
 }
 
 // ── Pages ───────────────────────────────────────────────────────────────────
@@ -468,5 +452,3 @@ func (wk *Wiki) noHeading(slug, content, heading string) string {
 	}
 	return slug + " has no heading " + strconv.Quote(heading) + ". Its headings: " + list + "."
 }
-
-func trimNewlines(s string) string { return strings.TrimRight(s, "\n") }

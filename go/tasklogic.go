@@ -1161,3 +1161,9 @@ func (wk *Wiki) sanitizeSnapshot(snap jsonObj) *Task {
 	}
 	return t
 }
+
+// isTaskFile: a file (relative to the wiki) in a tasks folder, the shared
+// one or a user's.
+func isTaskFile(fp string) bool {
+	return strings.HasPrefix(fp, taskfiles.DirName+"/") || strings.Contains(fp, "/"+taskfiles.DirName+"/")
+}

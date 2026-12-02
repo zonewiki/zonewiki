@@ -312,12 +312,6 @@ func fileLabel(fp string) string {
 	return strings.TrimSuffix(fp, ".md")
 }
 
-// isTaskFile: a file (relative to the wiki) in a tasks folder, the shared
-// one or a user's.
-func isTaskFile(fp string) bool {
-	return strings.HasPrefix(fp, taskfiles.DirName+"/") || strings.Contains(fp, "/"+taskfiles.DirName+"/")
-}
-
 func noGit() error { return toolErr("There is no history: git isn't installed where Zonewiki runs.") }
 
 func (wk *Wiki) history(args jsonObj, base string, user asker) (string, error) {

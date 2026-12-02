@@ -999,5 +999,3 @@ func (wk *Wiki) changeStamp(page os.FileInfo) (string, bool) {
 	}
 	return stamp, true
 }
-
-func itoa(n int) string { return strconv.Itoa(n) }

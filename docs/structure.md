@@ -41,6 +41,7 @@ What each file and folder of the repository is for.
 ├── go/                     # The server: package main, a file per area; pure code without Zonewiki's state in go/internal/. Each file is in a layer, from the bottom: render (markdown to HTML, sections, checkboxes), search (the indexes, the ranking, the semantic index), wiki (the operations: pages, tasks, lists, notes, places and access, history, settings, users, mail), mcp (the assistants' tools), web (routes, handlers, views, login, sessions, OAuth, the browser's files, the HTTP door of /mcp), main (flags, start-up, the commands); a file names nothing a layer above its own declares, nor net/http below web (go/layers_guard_test.go: the table of files, and what each still names above it)
 │   ├── go.mod, go.sum      # Go modules, exact versions (goldmark, x/text), and zonefiles from ../
 │   ├── server.go           # main: flags, start-up, the routes' mux, the request checks around them; zonewiki eval, zonewiki health, zonewiki manual, zonewiki licenses, zonewiki user, zonewiki group, zonewiki config, zonewiki export, zonewiki import
+│   ├── log.go              # Zonewiki's log: logf, a line on stderr with "Zonewiki: " in front
 │   ├── login.go            # The login gate's routes: /login, /logout
 │   ├── static.go           # public/ served as it is (gzipped, kept by the browser), from the folder or the binary's copy; a file sent with its type
 │   ├── files.go            # Zonewiki's own files: public/ and the docs from a folder on disk (--public, --docs, found from the binary when it is the user's own: ownfolder_*.go) or the binary's copies (zonefiles); zonewiki licenses
@@ -50,7 +51,9 @@ What each file and folder of the repository is for.
 │   ├── configfile.go       # The settings file .zone/config: its keys, Settings (settings(), reloaded when the file changes), the line edits
 │   ├── storage.go          # upload-max and storage-max: sizes (25MB), what the wiki holds (not .git/, .zone/), checkRoom
 │   ├── commands.go         # zonewiki user (add, passwd, token, role, email, group, disable, enable, invite, reset, remove, list), zonewiki group (includes, owners, list) and zonewiki config (check, set, unset, passwd, token), which edit the settings file (filelock_*.go: one at a time)
-│   ├── security.go         # Host and Origin checks, the page policy, login, signed session (and its user), throttles; the clock in the wiki's timezone (now, zone)
+│   ├── security.go         # Host and Origin checks, the page policy, login, signed session (and its user), throttles
+│   ├── clock.go            # The wiki's clock and timezone: now, zone (the timezone setting; unset, the process's: serverZone), the one place time.Local is asked (TestTheZoneIsAskedInOnePlace)
+│   ├── secret.go           # Secrets: a new random token (newToken: a connection's, a link's, a session's id), one given compared with the one kept in constant time (sameSecret)
 │   ├── users.go            # Users: roles, groups (who is in which, also by way of a group made of groups), password hashes, sign-in, the password prompt, who a task can be assigned to (assignable, the reserved names me and none)
 │   ├── groups.go           # Groups in the browser (/groups): a group made by whoever may write, who owns it; its owners say who is in it (written on the users, as an admin's change), a member leaves by themselves; a group renamed, its folder, the lists for it and the settings along; an admin's every group there, what each includes (groups made of groups), the folders no one sees; a group ended, its pages moved to the wiki or deleted; a group's name never reused (groupNameTaken); who may do which, and the settings file's edits; what is done to the group's folder it asks of placefolders.go
 │   ├── placefolders.go     # What is done to a place's folder, given the folder and the caller's words: moved to another place's folder with its pages' links, its files, task lists and home (movePlaceFolder), its pages moved to the shared wiki or deleted when the place ends, whether it has a history (folderHasHistory); it names nothing groups.go declares (placefolders_test.go)
@@ -65,7 +68,7 @@ What each file and folder of the repository is for.
 │   ├── assistant.go        # Connect an assistant (/assistant): your MCP token made and revoked in the browser, with your password again; your assistants' connections changed (less without the password, more with it) or ended
 │   ├── oauth.go            # OAuth for /mcp: the metadata, client registration (nothing kept), the consent page /oauth/authorize, /oauth/token, /oauth/revoke
 │   ├── oauthlog.go         # The OAuth log (oauth-log = yes): a line on stderr for each request of a connect, its secrets as their length
-│   ├── grants.go           # Connections: the assistants users let in through OAuth, their token hashes in .zone/grants
+│   ├── grants.go           # Connections: the assistants users let in through OAuth, their token hashes in .zone/grants; a client's name as Zonewiki shows it (clientName)
 │   ├── password.go         # Change password (/password): your password changed in the browser, with the one you have
 │   ├── usage.go            # Usage (/usage): how much the wiki is used, as counts a day (sign-ins, people active, page views, searches, changes, assistants' calls), kept 8 weeks in .zone/usage/ (counts.json without a name, users.json each user's last active day)
 │   ├── signout.go          # Sessions signed out: .zone/signed-out
@@ -88,6 +91,7 @@ What each file and folder of the repository is for.
 │   ├── messages_notes.go   # The texts of the notes' refusals (quicknotes.go), message constants alone
 │   ├── messages_tasks.go   # The texts of the tasks' refusals (tasks.go, tasksapi.go, taskby.go, tasksyntax.go, tasksembed.go), message constants alone
 │   ├── messages_lists.go   # The texts of the task lists' refusals (tasklists.go, listfollow.go), message constants alone
+│   ├── words.go            # Small helpers for text that every layer uses: a text cut short (cutRunes), a word for a count (plural), trailing newlines off (trimNewlines), a number as text (itoa)
 │   ├── views.go            # The page shell, breadcrumb, modules, menus, the settings pages' tabs (settingsTabs), side columns; templates/ (embedded)
 │   ├── pages.go            # The wiki's files: slugs, listing, sharing mode, link graph, renames, the pages that embed a list
 │   ├── markdown.go         # Markdown → HTML on goldmark, with Zonewiki's rules (checkboxes, callouts, heading ids …)
