@@ -1,6 +1,8 @@
 // Who is in a place (docs/spec/users.md; place.go says what a place is):
 // everyone in everyone's, a user in their own, a group's members in the
 // group's, who sees a task in the place of its files, no one in no one's.
+// A place answers it from its member list (Place.members), but a task's
+// files, which ask the task.
 // It is one question, Place.member, asked for an asker (who is asking: a
 // user, or an assistant's connection that was given less than its user
 // has), and what a connection was given less is applied in it and nowhere
@@ -91,38 +93,102 @@ const (
 // in: the asker is in the place, as whatever.
 func (m membership) in() bool { return m != notIn }
 
+// memberEntry: one entry of a place's member list (Place.members): who it
+// takes in (everyone, a user by name, or a group's members) and as what.
+type memberEntry struct {
+	who  entryKind
+	name string // the user (aUser) or the group (aGroup), else ""
+	as   memberRole
+}
+
+// entryKind: whom a member list's entry takes in.
+type entryKind int
+
+const (
+	anyone entryKind = iota // every asker: a user, a visitor, Zonewiki itself
+	aUser                   // the user of that name
+	aGroup                  // who is in the group (the settings' MemberOf)
+)
+
+// memberRole: as what an entry takes its people in. Nothing decides by it:
+// who writes is the account's (Place.Writes, ChangesNothing).
+type memberRole int
+
+const (
+	roleWrites memberRole = iota + 1 // reads and writes what is kept there
+	roleOwns                         // and it is theirs
+)
+
+// members: the place's member list, worked out from the place: everyone's
+// [everyone, writes], a user's [that user, owns], a group's [@group,
+// writes] (so whoever is in the group now, nobody too), no one's the empty
+// list. ok false for a task's files, which have no list of their own: who
+// sees the task is in them (seesTaskFiles).
+func (p Place) members() (list []memberEntry, ok bool) {
+	switch p.Kind {
+	case OfEveryone:
+		return []memberEntry{{anyone, "", roleWrites}}, true
+	case OfUser:
+		return []memberEntry{{aUser, p.Name, roleOwns}}, true
+	case OfGroup:
+		return []memberEntry{{aGroup, p.Name, roleWrites}}, true
+	case ofTask:
+		return nil, false
+	}
+	return nil, true
+}
+
+// takesIn: the entry takes user in: everyone any asker (a visitor, and
+// Zonewiki itself, which has no name, too); a user the asker of that name;
+// a group who is in it (MemberOf: named on them or by way of a group theirs
+// is part of, and not disabled).
+func (e memberEntry) takesIn(wk *Wiki, user Asker) bool {
+	switch e.who {
+	case aUser:
+		return e.name == user.Name
+	case aGroup:
+		return wk.Settings().MemberOf(user.Name, e.name)
+	}
+	return true
+}
+
 // member: how user is in the place p, the one question about who is in a
-// place: everyone is in everyone's; a user in their own; who is in a group
-// (the settings' MemberOf: named on them or by way of a group theirs is
-// part of, and not disabled) in the group's; who sees a task in the place
-// of its files (seesTaskFiles); no one in no one's. Everything that asks
+// place, answered from the place's member list (members): an entry of it
+// takes them in (takesIn), so everyone is in everyone's; a user in their
+// own; who is in a group (the settings' MemberOf: named on them or by way
+// of a group theirs is part of, and not disabled) in the group's; no one
+// in no one's, whose list is empty. A task's files have no list: who sees
+// the task is in them (seesTaskFiles). Everything that asks
 // who sees a place, whose it is, which places are an asker's and who a
 // place's people are is built on this (sees, own, theirs, inGroup,
 // GroupPlaces, GroupsFor, hasPrivate, LacksPrivate, taskGroups; PlaceSeers,
 // losers, ListMembers), so the rule is said once.
 //
 // What a connection was given less than its user sees is applied here and
-// nowhere else: not their private place (HasPrivate), only some of their
-// groups (HasGroup). GroupPlaces asks the settings for the user's groups
+// nowhere else, to the place before its list is read: not their private
+// place (HasPrivate), only some of their groups (HasGroup). The answer
+// doesn't go by an entry's role: who writes is Place.Writes'. GroupPlaces
+// asks the settings for the user's groups
 // only to know which to put to this question. Elsewhere the settings are
 // asked who is in a group with the name of who asks only on the Groups page
 // (groups.go), which a session reaches and no connection's token does:
 // anywhere a connection comes, that would give a narrowed asker its user's
 // groups back.
 func (p Place) member(wk *Wiki, user Asker) membership {
-	in := false
-	switch p.Kind {
-	case OfEveryone:
-		in = true
-	case OfUser:
-		in = p.Name == user.Name && user.HasPrivate()
-	case OfGroup:
-		in = user.HasGroup(p.Name) && wk.Settings().MemberOf(user.Name, p.Name)
-	case ofTask:
-		in = wk.seesTaskFiles(user, p.Name)
+	list, ok := p.members()
+	switch {
+	case !ok:
+		if wk.seesTaskFiles(user, p.Name) {
+			return asMember
+		}
+		return notIn
+	case p.Kind == OfUser && !user.HasPrivate(), p.Kind == OfGroup && !user.HasGroup(p.Name):
+		return notIn
 	}
-	if in {
-		return asMember
+	for _, e := range list {
+		if e.takesIn(wk, user) {
+			return asMember
+		}
 	}
 	return notIn
 }

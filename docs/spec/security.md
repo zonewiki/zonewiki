@@ -334,9 +334,13 @@ Opened directly they are 404, also when they don't exist (`refusePage`; an unkno
 
 The rules are in `go/internal/wiki/access.go` alone (`CanSee`, `CanWrite`, `CanSeePath`, `CanSeeTask`).
 Each asks the place of what is asked for (`Place`: everyone's, a user's, a group's, a task's files, no one's): who sees what is kept there (`Place.Sees`), and who writes there (`Place.Writes`).
-Who sees a place is who is in it, and that is one question, `Place.member(asker)`: everyone is in everyone's, a user in their own, a group's members in the group's, who sees a task in the place of its files, and no one in no one's.
+Who sees a place is who is in it, and that is one question, `Place.member(asker)`, asked of the place's member list (`Place.members`, worked out from the place, not kept in it).
+An entry of a list is everyone, a user or a group, each with a role (writes, owns), and the asker is in the place when an entry takes them in: everyone any asker (a visitor, and Zonewiki itself, which has no name), a user the asker of that name, a group who is in it (`MemberOf`, by way of the groups it is made of too, and not disabled).
+Everyone's list is everyone, who writes; a user's that user, who owns; a group's the group, who writes, whoever is in it now (nobody too: emptying a group publishes nothing); no one's is empty, so no one is in it.
+A task's files have no list of their own: who sees the task is in the place of its files (`seesTaskFiles`).
+Nothing decides by an entry's role: who writes is the account's question (`Place.Writes`, below).
 Its answer says as what (`membership`: `notIn` or `asMember`, the one way there is to be in a place), and a door asks through `Place.Sees`, `Place.Own` or `Place.Theirs`, which ask it.
-What a connection was given less than its user sees (Who asks is an asker, below) is applied in that function and decides in no other.
+What a connection was given less than its user sees (Who asks is an asker, below) is applied in that function, to the place before its list is read, and decides in no other.
 On it are built the groups' places an asker is in (`GroupPlaces`; `GroupsFor` for their names, where a name is shown), whether their own private place is there for them (`hasPrivate`, `LacksPrivate`), which owners' task files the store reads for them (its hooks `hasPrivate` and `taskGroups`), and a place's people (`PlaceSeers`: the users who can sign in and are in it, each asked as themselves; `losers`, `ListMembers`).
 Who is in a group is another question: the settings' fact about people, asked by a name (`MemberOf`, `GroupsOf`, `GroupMembers` in `go/internal/wiki/users.go`), which knows no connection.
 A user whose connection was given less is still a member of their groups, and is told, mailed and given tasks as one; that fact is never asked to decide which page, task or list an asker sees.
