@@ -91,7 +91,8 @@ What each file and folder of the repository is for.
 │   ├── pageops.go          # Page writes the routes and the MCP tools share (delete, rename, restore, create, save, undo, a markdown import: importOp, importOptions): checks, text not yet in git kept
 │   ├── imports.go          # Import pages: a zip of notes unpacked to wait in .zone/imports/<id>/ for its uploader's Import (importOp) or Cancel, converted to a plan; the waiting folders swept after an hour and cleared at a start
 │   ├── importsweb.go       # Import pages in the browser (/import): the form, the zip uploaded, its report, Import and Cancel
-│   ├── gettingstarted.go   # Getting started: the panel on an empty home page (shown, never written), Add example pages (POST /example-pages: examples/tour/ and the home page's line, one commit)
+│   ├── gettingstarted.go   # Getting started: Add example pages (examples/tour/ and the home page's line, one commit)
+│   ├── gettingstartedweb.go # Getting started in the browser: the panel on an empty home page (shown, never written), POST /example-pages
 │   ├── examples/tour/      # The example pages Add example pages writes into tour/ (embedded)
 │   ├── refusal.go          # What an operation refuses with (refusalError: a kind, a message's key and its values; text() the message), for pages and tasks alike; each door answers it its way. refuse and refuseAs refuse with a key of the catalog and its values, refuseSaid with what a helper said (a said)
 │   ├── messages.go         # The catalog of the texts an operation refuses with or asks first with, and of the words a helper hands to one as a value (placeWho, namesOr …): the type message (a text, a format its values go into), the type said (a text with its values, made by with, put together by String()), the texts several areas use; go/messages_guard_test.go holds the calls to it

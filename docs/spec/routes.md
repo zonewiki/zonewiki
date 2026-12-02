@@ -428,7 +428,7 @@ A click with a modifier key, a viewer's and one in sharing mode follow the link.
 
 ### Getting started
 
-The wiki's home page (`index`) with nothing below its title shows a **Getting started** panel under the page (`gettingStarted`, `go/gettingstarted.go`; the `getting_started` template in `view.html`).
+The wiki's home page (`index`) with nothing below its title shows a **Getting started** panel under the page (`gettingStarted`, `go/gettingstartedweb.go`; the `getting_started` template in `view.html`).
 A new wiki's home page is just `# Home` (`ensureHomePage`, A new wiki in `docs/spec/deployment.md`), so this is what a new wiki opens on.
 Empty means nothing but whitespace once the frontmatter and the title are taken off: a tag in the frontmatter still shows the panel, a line of text doesn't.
 
