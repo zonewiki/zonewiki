@@ -27,13 +27,13 @@ func TestCheckboxesAreThoseRendered(t *testing.T) {
 			content = "---\ntags: [a]\ntldr: - [ ] hidden\n---\n" + content
 		}
 		html := wk.renderMd(&Req{}, content, RenderOpts{})
-		items := wk.taskItems(content, true)
+		items := taskItems(content, true, logf)
 		if n := strings.Count(html, `class="task-list-item-checkbox"`); n != 4 || len(items) != 4 {
 			t.Fatalf("%s: %d boxes rendered, %d found, want 4", name, n, len(items))
 		}
 		before := strings.Split(content, "\n")
 		for i, label := range []string{"first", "second", "third", "fourth"} {
-			after := strings.Split(wk.toggleNthCheckbox(content, i, true, wk.now()), "\n")
+			after := strings.Split(toggleNthCheckbox(content, i, true, wk.now(), logf), "\n")
 			var changed []string
 			for j := range before {
 				if before[j] != after[j] {
@@ -44,7 +44,7 @@ func TestCheckboxesAreThoseRendered(t *testing.T) {
 				t.Errorf("%s: box %d changed %q", name, i, changed)
 			}
 		}
-		if wk.toggleNthCheckbox(content, 4, true, wk.now()) != content {
+		if toggleNthCheckbox(content, 4, true, wk.now(), logf) != content {
 			t.Errorf("%s: a box past the last changed the text", name)
 		}
 	}
@@ -56,14 +56,14 @@ func TestCheckboxesAreThoseRendered(t *testing.T) {
 func TestNotesCheckboxes(t *testing.T) {
 	wk := newWiki()
 	notes := "---\n- [ ] one\n---\n<!-- - [ ] not -->\n- [ ] two\r\n- [ ] three"
-	if n := len(wk.taskItems(notes, false)); n != 3 {
+	if n := len(taskItems(notes, false, logf)); n != 3 {
 		t.Fatalf("%d boxes, want 3", n)
 	}
-	got := wk.toggleNthCheckbox(notes, 2, false, wk.now())
+	got := toggleNthCheckbox(notes, 2, false, wk.now(), logf)
 	if !strings.Contains(got, "- [x] three <!--d:") || !strings.Contains(got, "- [ ] two\r\n") {
 		t.Errorf("%q", got)
 	}
-	if got := wk.toggleNthCheckbox(notes, 1, false, wk.now()); !strings.HasPrefix(got[strings.Index(got, "- [x] two"):], "- [x] two <!--d:") {
+	if got := toggleNthCheckbox(notes, 1, false, wk.now(), logf); !strings.HasPrefix(got[strings.Index(got, "- [x] two"):], "- [x] two <!--d:") {
 		t.Errorf("%q", got)
 	}
 }

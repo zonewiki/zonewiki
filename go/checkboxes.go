@@ -10,7 +10,6 @@ package main
 // the browser (js/mdtext.js taskCheckboxOffsets).
 
 import (
-	"strconv"
 	"strings"
 	"time"
 	"unicode/utf16"
@@ -24,8 +23,9 @@ import (
 // taskItems: content's checkboxes in rendered order, each as its line
 // (mdtext.SplitLines) and the bytes of its mark there. frontmatter: a
 // page's text, whose leading frontmatter is no markdown (its render leaves
-// it out too); a task's notes have none.
-func (wk *Wiki) taskItems(content string, frontmatter bool) []mdtext.TaskLine {
+// it out too); a task's notes have none. logf: where a box the parser has
+// without its mark in the text is told (none should be).
+func taskItems(content string, frontmatter bool, logf func(format string, args ...any)) []mdtext.TaskLine {
 	if !strings.Contains(content, "[ ]") && !strings.Contains(content, "[x]") && !strings.Contains(content, "[X]") {
 		return nil // no box, and no parse for it (a page view asks for its keys)
 	}
@@ -36,9 +36,9 @@ func (wk *Wiki) taskItems(content string, frontmatter bool) []mdtext.TaskLine {
 	offset := len(content) - len(body)
 	m := blockRenderers.Get().(*mdRenderer)
 	defer blockRenderers.Put(m)
-	m.transformer.env, m.transformer.wk = &Env{}, wk
+	m.transformer.env = &Env{}
 	doc := m.md.Parser().Parse(text.NewReader([]byte(body)))
-	m.transformer.env, m.transformer.wk = nil, nil
+	m.transformer.env = nil
 	var marks []int // in content
 	_ = ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
 		if _, ok := n.(*checkbox); !entering || !ok {
@@ -76,12 +76,13 @@ func (wk *Wiki) taskItems(content string, frontmatter bool) []mdtext.TaskLine {
 // taskMarkOffsets: where content's checkboxes' marks are, in rendered
 // order, as the browser counts a text's characters (UTF-16 code units): an
 // editor's preview ticks the Nth box it shows at the Nth of them
-// (js/mdedit.js toggleCheckboxInTextarea, js/taskmodal.js).
-func (wk *Wiki) taskMarkOffsets(content string, frontmatter bool) []int {
+// (js/mdedit.js toggleCheckboxInTextarea, js/taskmodal.js). logf as
+// taskItems.
+func taskMarkOffsets(content string, frontmatter bool, logf func(format string, args ...any)) []int {
 	lines := mdtext.SplitLines(content)
 	out := []int{}
 	units, line := 0, 0 // the units before line
-	for _, it := range wk.taskItems(content, frontmatter) {
+	for _, it := range taskItems(content, frontmatter, logf) {
 		for ; line < it.Index; line++ {
 			units += len(utf16.Encode([]rune(lines[line])))
 		}
@@ -90,26 +91,18 @@ func (wk *Wiki) taskMarkOffsets(content string, frontmatter bool) []int {
 	return out
 }
 
-// joinInts: numbers as "1,2,3", for a header.
-func joinInts(ns []int) string {
-	parts := make([]string, len(ns))
-	for i, n := range ns {
-		parts[i] = strconv.Itoa(n)
-	}
-	return strings.Join(parts, ",")
-}
-
 // taskLineKeys: a key per checkbox of a page, in rendered order, for the
-// page view (data-task-keys) and its ticks (mdtext.TaskLineKeys).
-func (wk *Wiki) taskLineKeys(content string) []string {
-	return mdtext.TaskLineKeys(content, wk.taskItems(content, true))
+// page view (data-task-keys) and its ticks (mdtext.TaskLineKeys). logf as
+// taskItems.
+func taskLineKeys(content string, logf func(format string, args ...any)) []string {
+	return mdtext.TaskLineKeys(content, taskItems(content, true, logf))
 }
 
 // toggleNthCheckbox ticks or unticks the Nth checkbox (0-based) the text
 // renders, recording when it was done (at); an index past the last
-// changes nothing. frontmatter as taskItems.
-func (wk *Wiki) toggleNthCheckbox(content string, idx int, frontmatter bool, at time.Time) string {
-	items := wk.taskItems(content, frontmatter)
+// changes nothing. frontmatter and logf as taskItems.
+func toggleNthCheckbox(content string, idx int, frontmatter bool, at time.Time, logf func(format string, args ...any)) string {
+	items := taskItems(content, frontmatter, logf)
 	if idx >= len(items) {
 		return content
 	}

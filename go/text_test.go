@@ -72,7 +72,7 @@ func TestMaskLookalikes(t *testing.T) {
 }
 func TestToggleCheckboxCases(t *testing.T) {
 	wk := newWiki()
-	toggle := func(content string, idx int) string { return wk.toggleNthCheckbox(content, idx, true, wk.now()) }
+	toggle := func(content string, idx int) string { return toggleNthCheckbox(content, idx, true, wk.now(), logf) }
 	// Ticking stamps the day, unticking takes it off; the created date stays.
 	expectIn(t, toggle("- [ ] task\n", 0), "<!--d:")
 	if got := toggle("- [x] task <!--d:2026-01-10T09:00:00-->\n", 0); strings.Contains(got, "<!--d:") || !strings.Contains(got, "[ ]") {
@@ -145,5 +145,5 @@ func TestToggleMatchesRenderedCheckboxes(t *testing.T) {
 	}
 }
 func toggle1(wk *Wiki, content string, idx int) string {
-	return wk.toggleNthCheckbox(content, idx, true, wk.now())
+	return toggleNthCheckbox(content, idx, true, wk.now(), logf)
 }

@@ -118,7 +118,7 @@ type headingLevel struct {
 // headings, as the parser finds them, long sections further at paragraphs;
 // link targets dropped, their text kept.
 func (wk *Wiki) chunkSections(text string, maxChars int) []chunkSection {
-	headings := wk.headingsIn(text)
+	headings := headingsIn(text)
 	textUntil := func(i int) int {
 		if i < len(headings) {
 			return headings[i].start

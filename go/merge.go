@@ -328,7 +328,7 @@ func (wk *Wiki) mergeSave(s *editorSave, user asker) (m mergeOutcome, ok bool) {
 		return m, false
 	}
 	if s.section && m.clean {
-		if _, m.start, m.end, ok = wk.findSection(m.content, 0, headingKey(mdtext.FirstLine(s.text))); !ok {
+		if _, m.start, m.end, ok = findSection(m.content, 0, headingKey(mdtext.FirstLine(s.text))); !ok {
 			return m, false
 		}
 	}

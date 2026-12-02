@@ -90,10 +90,10 @@ func TestMathHeadingID(t *testing.T) {
 func TestMathBlockIsAFence(t *testing.T) {
 	wk := newWiki()
 	text := "# T\n\n## One\n\n$$\n## not a heading\n- [ ] not a task\nx\n---\n$$\n\n$$- [ ] y$$\n\n- [ ] real\n\n## Two\n"
-	if got := len(wk.pageSections(text)); got != 3 { // the intro, One, Two
-		t.Errorf("%d sections, want 3: %q", got, wk.pageSections(text))
+	if got := len(pageSections(text)); got != 3 { // the intro, One, Two
+		t.Errorf("%d sections, want 3: %q", got, pageSections(text))
 	}
-	if got := len(wk.taskItems(text, false)); got != 1 {
+	if got := len(taskItems(text, false, logf)); got != 1 {
 		t.Errorf("%d task lines, want 1", got)
 	}
 	html := render(t, wk, text, Env{})
@@ -104,7 +104,7 @@ func TestMathBlockIsAFence(t *testing.T) {
 		t.Errorf("%d checkboxes, want 1:\n%s", n, html)
 	}
 	// Unclosed: the rest of the page is math, to both.
-	if got, want := len(wk.pageSections("## A\n\n$$\n## B\n")), len(wk.pageSections("## A\n")); got != want {
+	if got, want := len(pageSections("## A\n\n$$\n## B\n")), len(pageSections("## A\n")); got != want {
 		t.Errorf("unclosed $$: %d sections, want %d", got, want)
 	}
 }

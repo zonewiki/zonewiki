@@ -949,7 +949,7 @@ func (wk *Wiki) toggleNoteCheck(user asker, id string, idx int) (*Task, error) {
 		return nil, err
 	}
 	text := t.Description
-	toggled := wk.toggleNthCheckbox(text, idx, false, wk.now())
+	toggled := toggleNthCheckbox(text, idx, false, wk.now(), logf)
 	if toggled == text {
 		return t, nil
 	}

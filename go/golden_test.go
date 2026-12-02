@@ -69,11 +69,11 @@ func TestGolden(t *testing.T) {
 		var text string
 		_ = json.Unmarshal(c["text"], &text)
 		slug := "folder/sub/page"
-		sections := wk.pageSections(text)
+		sections := pageSections(text)
 		check("split_sections", text, sections, c["split_sections"])
 		var ranges []any
 		for i := 0; i <= len(sections); i++ {
-			if s, e, ok := wk.sectionRange(text, i); ok {
+			if s, e, ok := sectionRange(text, i); ok {
 				ranges = append(ranges, []int{s, e})
 			} else {
 				ranges = append(ranges, nil)

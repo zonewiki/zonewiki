@@ -339,3 +339,15 @@ func TestExternalImages(t *testing.T) {
 		}
 	}
 }
+
+// The image policy is the settings' as they are at each render: a reload
+// between two renders is seen by the second (Wiki.markdown asks the wiki,
+// not the settings it had).
+func TestExternalImagesFollowAReload(t *testing.T) {
+	wk, path := configWiki(t, "external-content = img.example.org\n")
+	src := "![a](https://img.example.org/a.png) ![b](https://other.example/b.png)\n"
+	expectIn(t, render(t, wk, src, Env{}), `<img src="https://img.example.org/a.png"`, `<a href="https://other.example/b.png" title=`)
+	rewrite(t, path, "external-content = other.example\n")
+	wk.reloadSettings()
+	expectIn(t, render(t, wk, src, Env{}), `<img src="https://other.example/b.png"`, `<a href="https://img.example.org/a.png" title=`)
+}

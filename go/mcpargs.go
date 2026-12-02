@@ -414,7 +414,7 @@ func (wk *Wiki) sectionLines(lines []string, heading string) (int, int, bool) {
 		}
 		return len(lines)
 	}
-	headings := wk.pageHeadings(strings.Join(lines, ""))
+	headings := pageHeadings(strings.Join(lines, ""))
 	for i, h := range headings {
 		if strings.ToLower(mdtext.PlainHeading(h.text)) != want {
 			continue
@@ -433,7 +433,7 @@ func (wk *Wiki) sectionLines(lines []string, heading string) (int, int, bool) {
 // it has.
 func (wk *Wiki) noHeading(slug, content, heading string) string {
 	var names []string
-	for _, h := range wk.pageHeadings(content) {
+	for _, h := range pageHeadings(content) {
 		names = append(names, strconv.Quote(h.text))
 	}
 	list := strings.Join(names, ", ")

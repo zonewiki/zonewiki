@@ -77,6 +77,18 @@ func (wk *Wiki) wikilinker(rq *Req, slugs map[string]bool, from string) func(inn
 	}
 }
 
+// markdown renders src as markdown.go does, for this wiki: a link to an
+// upload written with spaces in it encoded first (encodeUploadLinks), an
+// image on another site loaded as the external-content setting says at
+// that moment (Env.LoadsFrom), a problem told in the log (Env.Logf). env
+// is the caller's, which keeps its own; inline as markdown's.
+func (wk *Wiki) markdown(src string, env *Env, inline bool) string {
+	e := *env
+	e.LoadsFrom = func(host string) bool { return wk.settings().loadsFrom(host) }
+	e.Logf = logf
+	return markdown(encodeUploadLinks(src), &e, inline)
+}
+
 // RenderOpts: what a page view adds to a render. EditSlug gives each ## and
 // ### heading its ✎, SectionTasks (findTaskBacklinks) a heading tasks link
 // to its ☑ N chip.

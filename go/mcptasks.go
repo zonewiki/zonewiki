@@ -177,7 +177,7 @@ func (wk *Wiki) mcpTaskRefs(content, base string, user asker) string {
 func (wk *Wiki) mcpLinkedTasks(slug, content, base string, user asker) string {
 	inline := wk.pageTaskRefs(user, content)
 	names := map[string]string{}
-	for _, h := range wk.pageHeadings(content) {
+	for _, h := range pageHeadings(content) {
 		if h.startsSection() {
 			names[sectionAnchor(h.text)] = mdtext.PlainHeading(h.text)
 		}

@@ -35,13 +35,13 @@ var atxLineRE = regexp.MustCompile(`^ {0,3}#{1,6}(?:[ \t\r\n]|$)`)
 
 // headingsIn: the headings of markdown without frontmatter, not those in a
 // quote, a list or a footnote.
-func (wk *Wiki) headingsIn(body string) []pageHeading {
+func headingsIn(body string) []pageHeading {
 	src := []byte(body)
 	m := blockRenderers.Get().(*mdRenderer)
 	defer blockRenderers.Put(m)
-	m.transformer.env, m.transformer.wk = &Env{}, wk
+	m.transformer.env = &Env{}
 	doc := m.md.Parser().Parse(text.NewReader(src))
-	m.transformer.env, m.transformer.wk = nil, nil
+	m.transformer.env = nil
 	lineEnd := func(at int) int {
 		if i := strings.IndexByte(body[at:], '\n'); i >= 0 {
 			return at + i + 1
@@ -75,10 +75,10 @@ func (wk *Wiki) headingsIn(body string) []pageHeading {
 
 // pageHeadings: the headings of a page; offsets are into content. The
 // frontmatter is no markdown: a page's render leaves it out too.
-func (wk *Wiki) pageHeadings(content string) []pageHeading {
+func pageHeadings(content string) []pageHeading {
 	_, body := mdtext.ParseFrontmatter(content)
 	offset := len(content) - len(body)
-	found := wk.headingsIn(body)
+	found := headingsIn(body)
 	for i := range found {
 		found[i].start += offset
 		found[i].body += offset
@@ -92,10 +92,10 @@ func (h pageHeading) startsSection() bool { return h.level == 2 || h.level == 3 
 
 // pageSections cuts content at its sections: [preamble, section1, section2,
 // …]. The preamble holds the frontmatter; the parts join to content again.
-func (wk *Wiki) pageSections(content string) []string {
+func pageSections(content string) []string {
 	var sections []string
 	cut := 0
-	for _, h := range wk.pageHeadings(content) {
+	for _, h := range pageHeadings(content) {
 		if h.startsSection() {
 			sections = append(sections, content[cut:h.start])
 			cut = h.start
@@ -106,8 +106,8 @@ func (wk *Wiki) pageSections(content string) []string {
 
 // sectionRange: the start and end (characters) of section idx (1-based; 0,
 // the preamble, is no section); ok false for an invalid index.
-func (wk *Wiki) sectionRange(content string, idx int) (start, end int, ok bool) {
-	sections := wk.pageSections(content)
+func sectionRange(content string, idx int) (start, end int, ok bool) {
+	sections := pageSections(content)
 	if idx < 1 || idx > len(sections)-1 {
 		return 0, 0, false
 	}
@@ -122,9 +122,9 @@ func (wk *Wiki) sectionRange(content string, idx int) (start, end int, ok bool) 
 // heading still has the key, else the one section whose heading has it (a
 // section added above moves the numbers). ok false if none, or several and
 // the number isn't one of them. Idx 0 goes by the key alone.
-func (wk *Wiki) findSection(content string, idx int, key string) (found, start, end int, ok bool) {
+func findSection(content string, idx int, key string) (found, start, end int, ok bool) {
 	at, matches := 0, 0
-	for i, section := range wk.pageSections(content) {
+	for i, section := range pageSections(content) {
 		size := utf8.RuneCountInString(section)
 		if i > 0 && headingKey(mdtext.FirstLine(section)) == key {
 			if i == idx {
@@ -141,8 +141,8 @@ func (wk *Wiki) findSection(content string, idx int, key string) (found, start, 
 // spliceIntoPage: content with text in the place of the section that had
 // heading at number idx. ok false, and text added at the page's end, when
 // that section can't be told: nothing of the page is replaced then.
-func (wk *Wiki) spliceIntoPage(content string, idx int, heading, text string) (merged string, ok bool) {
-	_, start, end, found := wk.findSection(content, idx, headingKey(heading))
+func spliceIntoPage(content string, idx int, heading, text string) (merged string, ok bool) {
+	_, start, end, found := findSection(content, idx, headingKey(heading))
 	if !found {
 		return strings.TrimRight(content, "\r\n") + "\n\n" + strings.TrimRight(text, "\r\n") + "\n", false
 	}

@@ -209,7 +209,7 @@ func (wk *Wiki) pageNotThere(w http.ResponseWriter, r *http.Request, rq *Req, sl
 func (wk *Wiki) pageViewOf(rq *Req, u *url.URL, slug, path, content string) *pageView {
 	title := mdtext.PageTitle(content, slug)
 	backlinks := wk.visibleBacklinks(rq, slug)
-	headings := wk.pageHeadings(content)
+	headings := pageHeadings(content)
 	tasks := wk.pageLinkedTasks(rq, slug, content, headings)
 	sections := wk.linkSections(rq, backlinks, tasks)
 	if rel := wk.relatedSection(rq, slug, path, backlinks); rel != nil {
@@ -251,7 +251,7 @@ func (wk *Wiki) pageViewOf(rq *Req, u *url.URL, slug, path, content string) *pag
 	}
 	private, group := markedAs(wk.placeOf(slug))
 	return &pageView{Title: title, Slug: slug,
-		FromUncommitted: fromUncommitted, Private: private, Group: group, GroupTitle: wk.groupTitle(slug), ReadOnly: wk.readOnly(rq.user, slug), TaskKeys: strings.Join(wk.taskLineKeys(content), ","),
+		FromUncommitted: fromUncommitted, Private: private, Group: group, GroupTitle: wk.groupTitle(slug), ReadOnly: wk.readOnly(rq.user, slug), TaskKeys: strings.Join(taskLineKeys(content, logf), ","),
 		BreadcrumbHTML: bc, DeleteDialogHTML: wk.buildDeleteDialog(slug, title), RailTocHTML: railToc(toc),
 		MetaRowHTML: metaRow, ArticleHTML: article, LinkSections: sections, Outlinks: wk.outlinks(rq, slug, path), Files: wk.pageFiles(rq, links), Menu: menu, Start: start}
 }
@@ -445,9 +445,9 @@ func (wk *Wiki) editViewOf(rq *Req, a *editAsked, left *leftDraftView) *editView
 		if key := q.Get("h"); key != "" {
 			// A ✎ from a page view older than the page: the section it was
 			// on, wherever that is by now.
-			section, s, e, ok = wk.findSection(content, section, key)
+			section, s, e, ok = findSection(content, section, key)
 		} else {
-			s, e, ok = wk.sectionRange(content, section)
+			s, e, ok = sectionRange(content, section)
 		}
 		if ok {
 			fileHash, start, end = mdtext.ContentHash(content), s, e
@@ -687,7 +687,7 @@ func (wk *Wiki) checkSave(w http.ResponseWriter, r *http.Request, s *editorSave,
 			http.NotFound(w, r)
 			return nil, false
 		}
-		_, start, end, ok := wk.findSection(*s.current, force, headingKey(r.PostFormValue("section_heading")))
+		_, start, end, ok := findSection(*s.current, force, headingKey(r.PostFormValue("section_heading")))
 		if !ok {
 			writeJSON(w, http.StatusConflict, M{"error": "section_gone", "file_hash": wk.keepGivenBase(*s.current)})
 			return nil, false
@@ -775,7 +775,7 @@ func (wk *Wiki) setAside(w http.ResponseWriter, r *http.Request, s *editorSave, 
 	if section >= 1 {
 		// Only for the page's history, so a section that can't be told loses
 		// nothing: the text is added at the end there.
-		mine, _ = wk.spliceIntoPage(theirs, section, r.PostFormValue("section_heading"), s.text)
+		mine, _ = spliceIntoPage(theirs, section, r.PostFormValue("section_heading"), s.text)
 	}
 	if !wk.cfg.GitEnabled || mine == theirs {
 		writeJSON(w, http.StatusOK, M{"set_aside": false})
@@ -802,7 +802,7 @@ func (wk *Wiki) keepLeftDraft(r *http.Request, s *editorSave) {
 			whole, _, _, _, ok = mdtext.SpliceSection(&base, s.fileHash, s.start, s.end, s.text)
 		case hasIdx && s.current != nil:
 			// A section that can't be told: at the end, for the banner's choices.
-			whole, _ = wk.spliceIntoPage(*s.current, idx, r.PostFormValue("section_heading"), s.text)
+			whole, _ = spliceIntoPage(*s.current, idx, r.PostFormValue("section_heading"), s.text)
 			ok = true
 		}
 		if !ok {
@@ -1520,7 +1520,7 @@ func (wk *Wiki) apiToggleCheckbox(w http.ResponseWriter, r *http.Request) {
 	// there once. Checked on every tick: a view that ticked an item found
 	// elsewhere still counts its items as it did.
 	if key := r.PostFormValue("key"); key != "" {
-		keys := wk.taskLineKeys(content)
+		keys := taskLineKeys(content, logf)
 		if idx >= len(keys) || keys[idx] != key {
 			idx = -1
 			for i, k := range keys {
@@ -1538,7 +1538,7 @@ func (wk *Wiki) apiToggleCheckbox(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	toggled := wk.toggleNthCheckbox(content, idx, true, wk.now())
+	toggled := toggleNthCheckbox(content, idx, true, wk.now(), logf)
 	if err := wk.writeDraft(userOf(r), r.PathValue("slug"), path, &content, toggled, false); err != nil {
 		pageFailed(w, r, err)
 		return
@@ -1556,7 +1556,7 @@ func (wk *Wiki) apiPreview(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	// Where the boxes it shows are in the text: the editor ticks there.
-	w.Header().Set("Zone-Task-Marks", joinInts(wk.taskMarkOffsets(string(body), true)))
+	w.Header().Set("Zone-Task-Marks", joinInts(taskMarkOffsets(string(body), true, logf)))
 	// ?page=: the page being edited, for what depends on where the text is
 	// (a private folder, or shared); only pages the user may see count.
 	rq := newReq(r)
@@ -1565,6 +1565,15 @@ func (wk *Wiki) apiPreview(w http.ResponseWriter, r *http.Request) {
 		page = ""
 	}
 	_, _ = io.WriteString(w, wk.renderMd(rq, string(body), RenderOpts{Page: page}))
+}
+
+// joinInts: numbers as "1,2,3", for a header.
+func joinInts(ns []int) string {
+	parts := make([]string, len(ns))
+	for i, n := range ns {
+		parts[i] = strconv.Itoa(n)
+	}
+	return strings.Join(parts, ",")
 }
 
 // apiRenderNotes: task notes and comments as HTML, as pages render:
@@ -1592,7 +1601,7 @@ func (wk *Wiki) apiRenderNotes(w http.ResponseWriter, r *http.Request) {
 			// Where each one's boxes are in its text: the dialog ticks there.
 			marks := make([][]int, len(texts))
 			for i, text := range texts {
-				marks[i] = wk.taskMarkOffsets(text, false)
+				marks[i] = taskMarkOffsets(text, false, logf)
 			}
 			out["marks"] = marks
 		}
