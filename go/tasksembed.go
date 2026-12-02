@@ -574,19 +574,6 @@ func injectTasksEmbeds(html string, embeds []tasksEmbed) string {
 	return html
 }
 
-// TaskCounts is what the Tasks module links show.
-type TaskCounts struct {
-	Count   int `json:"count"`
-	Overdue int `json:"overdue"`
-	Today   int `json:"today"`
-	Focus   int `json:"focus"`
-	// New: the tasks with news for the user (updatesFor): the Tasks links'
-	// and Updates' pill's alone. Such a task often has no date, and may not
-	// be the user's to do, so it is in neither of the counts above.
-	New   int    `json:"new,omitempty"`
-	Title string `json:"-"`
-}
-
 // taskCounts: the open tasks in Focus (started, or due today or earlier)
 // and of those how many are overdue or due today, of My tasks (mineFilter):
 // what the Tasks links open. With no list in the wiki that is every task.

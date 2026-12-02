@@ -228,7 +228,7 @@ var layerDebt = map[string]layerCount{
 	"embed.go":       {40, 11},
 	"embedtest.go":   {2, 0},
 	"markdown.go":    {12, 0},
-	"pages.go":       {3, 2},
+	"pages.go":       {2, 2},
 	"searchindex.go": {92, 0},
 	"searchrank.go":  {37, 0},
 	"sections.go":    {8, 0},

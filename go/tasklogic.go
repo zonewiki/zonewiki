@@ -1164,6 +1164,19 @@ func isTaskFile(fp string) bool {
 	return strings.HasPrefix(fp, taskfiles.DirName+"/") || strings.Contains(fp, "/"+taskfiles.DirName+"/")
 }
 
+// TaskCounts is what the Tasks module links show.
+type TaskCounts struct {
+	Count   int `json:"count"`
+	Overdue int `json:"overdue"`
+	Today   int `json:"today"`
+	Focus   int `json:"focus"`
+	// New: the tasks with news for the user (updatesFor): the Tasks links'
+	// and Updates' pill's alone. Such a task often has no date, and may not
+	// be the user's to do, so it is in neither of the counts above.
+	New   int    `json:"new,omitempty"`
+	Title string `json:"-"`
+}
+
 // taskFocus: the task is for today (the Today tab, the Tasks links' count):
 // started, or due today or earlier. taskOverdue: its due date has passed.
 // The browser's rule is TasksCore.isFocus and isOverdue: both run through
