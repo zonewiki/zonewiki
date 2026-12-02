@@ -151,7 +151,7 @@ It is hidden with `visibility`, keeping its place: taken out, the page would jum
 With `ZONE_ALLOW_REMOTE`, the login page shows the 🌐 remote-access badge in its form's heading row (it has no breadcrumb for the badge to sit beside).
 
 **The session key** signs the cookies.
-Zonewiki makes it once and keeps it in `$ZONE_DATA/.zone/secret_key` (mode 0600, `secretKey()`), so a restart signs no one out.
+Zonewiki makes it once and keeps it in `$ZONE_DATA/.zone/secret_key` (mode 0600, `SecretKey()`), so a restart signs no one out.
 It is listed in `.git/info/exclude`, so it never reaches git or a git remote.
 A wiki folder Zonewiki can't write to gets a new key per start.
 
@@ -213,7 +213,7 @@ An MCP token and the OAuth connections a user allowed go on working after Change
 So whoever fears an account was taken over also ends its assistants:
 
 - Revoke the token and End each connection on Connect an assistant (`/assistant`),
-- or have an admin send a reset link, whose new password ends the OAuth connections too (`revokeGrantsOf`; the static token stays even then, to be revoked there).
+- or have an admin send a reset link, whose new password ends the OAuth connections too (`RevokeGrantsOf`; the static token stays even then, to be revoked there).
 
 Disabling or removing a user stops both: a removed user's connections are ended, a disabled user's token and connections are refused.
 
@@ -240,7 +240,7 @@ The Host check is no login: a client on the LAN sends `Host: localhost`.
 
 On localhost alone Zonewiki needs no login: a port alone in `--addr` listens on `127.0.0.1`, and a Unix socket (`unix:PATH`, or one handed over as `fd:N`) is its owner's to open.
 
-**The form** (`GET`/`POST /setup`, `setup.html`) takes a password twice (at least 8 characters, `passwordMin`) and, optionally, a user name.
+**The form** (`GET`/`POST /setup`, `setup.html`) takes a password twice (at least 8 characters, `PasswordMin`) and, optionally, a user name.
 Without a name the wiki gets its password (as `zonewiki config passwd`); with one, its first user, an admin (as `zonewiki user add`; a wiki MCP token gives way).
 
 - The settings file is checked again as it is written, so the form sets a login only where there is none: sent twice, or to a wiki with a login, it changes nothing (302).
@@ -271,11 +271,11 @@ The tests' own server has `no-login = yes` (`settings.NO_LOGIN`).
 
 ### The settings file is never shown
 
-The settings file `.zone/config` holds password hashes and MCP tokens, the tokens only as SHA-256 hashes (`tokenMatches`).
+The settings file `.zone/config` holds password hashes and MCP tokens, the tokens only as SHA-256 hashes (`TokenMatches`).
 
 - **Out of git**, with the rest of `.zone/` and the session key above all, also before a new wiki's first commit (Kept out of git in `docs/spec/users.md`).
   Zonewiki won't start on a clone whose history has users but no settings file.
-- **Never shown**: `canSeePath` is false for `.zone/`, and `safePath` refuses it to every page route.
+- **Never shown**: `CanSeePath` is false for `.zone/`, and `SafePath` refuses it to every page route.
   `.zone/` also holds the editor's texts left in conflict (`.zone/drafts/<user>/`), shown only to their user in their editor: no history view, uncommitted list or MCP tool shows them.
 - **Owner-only**: `zonewiki user`, `zonewiki config` and the Users tab write it 0600, and Zonewiki logs a warning when others may read it.
 - **A broken edit changes nothing**: a reload with an error keeps the settings from before, so it neither locks everyone out nor opens the wiki; so does removing the file while Zonewiki runs (Reloading in `docs/spec/users.md`).
@@ -285,7 +285,7 @@ The settings file `.zone/config` holds password hashes and MCP tokens, the token
 ### Zonewiki's own folders are not served
 
 `.zone/` (the session key, the settings file, the semantic cache), `.git/`, `_tasks/` and every other folder starting with `_` or `.` hold no pages.
-`safePath()` refuses slugs in them, so no page route reads or writes there (Routes in `docs/spec/routes.md`).
+`SafePath()` refuses slugs in them, so no page route reads or writes there (Routes in `docs/spec/routes.md`).
 
 Uploads are served only from an `_assets/` folder, by name, and the client code only from `public/`:
 
@@ -299,10 +299,10 @@ Uploads are served only from an `_assets/` folder, by name, and the client code 
 ### A page is the file its name says
 
 What a route or tool opens for a page is the file its slug names and no other.
-So the place that was judged (`placeOf`: whose it is) is the place of the file that is read or written (`safePath`).
+So the place that was judged (`PlaceOf`: whose it is) is the place of the file that is read or written (`SafePath`).
 
 **A symlink is no page.**
-A link made on the host, to a file or a folder, inside the wiki or out of it, is left out of every list and of search (`iterPages`, which search, the backlinks and the page lists read).
+A link made on the host, to a file or a folder, inside the wiki or out of it, is left out of every list and of search (`IterPages`, which search, the backlinks and the page lists read).
 It opens nothing and nothing writes through it (400).
 So a shared name linking to another user's private page, or to a file outside the wiki, shows nothing of it.
 The wiki's own folder may be a symlink: Zonewiki follows it once, at start.
@@ -316,11 +316,11 @@ The wiki's own folder may be a symlink: Zonewiki follows it once, at start.
 - a short 8.3 name, or a case by which the file system would find another folder (the path it resolves is not the path asked for).
 
 Zonewiki refuses these on every system, not only on Windows (where it doesn't run but in WSL2): a wiki is plain files that are copied, synced and cloned, and a page that one system can't store is no page.
-For a `:` and a device's name, which a person may type (a page called "Aux"), the answer says why and to pick another name (`nameRefused`), in the browser and to an assistant.
+For a `:` and a device's name, which a person may type (a page called "Aux"), the answer says why and to pick another name (`NameRefused`), in the browser and to an assistant.
 
 `private/` and `groups/` are judged in any case, as a case-insensitive volume folds them: `PRIVATE/alice/x` and `groupſ/dev/x` are alice's and dev's.
 
-**An upload likewise** (`uploadPath`, which every door to an upload asks: the routes that serve and write one, `read_file` and `upload_file`, a page's files taken along when it moves).
+**An upload likewise** (`UploadPath`, which every door to an upload asks: the routes that serve and write one, `read_file` and `upload_file`, a page's files taken along when it moves).
 Its name is one plain part: no `/`, no `\` (which leads out of the folder on Windows), no dot file, no end in `.` or a space, no device's name (`nul.png`).
 A `:` an upload may have: screenshots are named by the time, and no system Zonewiki runs on minds it.
 Its file is the one the name says, so an upload reached through a symlink (the file, or the `_assets/` folder) is none: no door serves it, reads it or writes through it.
@@ -332,31 +332,31 @@ Its file is the one the name says, so an upload reached through a symlink (the f
 With users, another user's private pages and tasks (`private/<user>/`, tasks in `private/<user>/_tasks/`, `docs/spec/users.md`) are left out of every list, count and search.
 Opened directly they are 404, also when they don't exist (`refusePage`; an unknown task id likewise), so nothing tells what is in someone's folder.
 
-The rules are in `go/access.go` alone (`canSee`, `canWrite`, `canSeePath`, `canSeeTask`).
-Each asks the place of what is asked for (`place`: everyone's, a user's, a group's, a task's files, no one's): who sees what is kept there (`place.sees`), and who writes there (`place.writes`).
-Who sees a place is who is in it, and that is one question, `place.member(asker)`: everyone is in everyone's, a user in their own, a group's members in the group's, who sees a task in the place of its files, and no one in no one's.
-Its answer says as what (`membership`: `notIn` or `asMember`, the one way there is to be in a place), and a door asks through `place.sees`, `place.own` or `place.theirs`, which ask it.
+The rules are in `go/access.go` alone (`CanSee`, `CanWrite`, `CanSeePath`, `CanSeeTask`).
+Each asks the place of what is asked for (`Place`: everyone's, a user's, a group's, a task's files, no one's): who sees what is kept there (`Place.Sees`), and who writes there (`Place.Writes`).
+Who sees a place is who is in it, and that is one question, `Place.member(asker)`: everyone is in everyone's, a user in their own, a group's members in the group's, who sees a task in the place of its files, and no one in no one's.
+Its answer says as what (`membership`: `notIn` or `asMember`, the one way there is to be in a place), and a door asks through `Place.Sees`, `Place.Own` or `Place.Theirs`, which ask it.
 What a connection was given less than its user sees (Who asks is an asker, below) is applied in that function and decides in no other.
-On it are built the groups' places an asker is in (`groupPlaces`; `groupsFor` for their names, where a name is shown), whether their own private place is there for them (`hasPrivate`, `lacksPrivate`), which owners' task files the store reads for them (its hooks `hasPrivate` and `taskGroups`), and a place's people (`placeSeers`: the users who can sign in and are in it, each asked as themselves; `losers`, `listMembers`).
-Who is in a group is another question: the settings' fact about people, asked by a name (`memberOf`, `groupsOf`, `groupMembers` in `go/users.go`), which knows no connection.
+On it are built the groups' places an asker is in (`GroupPlaces`; `GroupsFor` for their names, where a name is shown), whether their own private place is there for them (`hasPrivate`, `LacksPrivate`), which owners' task files the store reads for them (its hooks `hasPrivate` and `taskGroups`), and a place's people (`PlaceSeers`: the users who can sign in and are in it, each asked as themselves; `losers`, `ListMembers`).
+Who is in a group is another question: the settings' fact about people, asked by a name (`MemberOf`, `GroupsOf`, `GroupMembers` in `go/users.go`), which knows no connection.
 A user whose connection was given less is still a member of their groups, and is told, mailed and given tasks as one; that fact is never asked to decide which page, task or list an asker sees.
 The Groups page (`go/groupsweb.go`) shows its own parts by it (a group's people, its link to the pages), to the person signed in by a session; no connection's token reaches it.
-Whether every reader of one place sees another (`place.within`) is a third: it goes by how groups are made (`groupIn`), not by who is in them now, and a user's place is within a group's while that user is in the group.
-A place nobody named is no one's: `place`'s zero value (`place{}`, a variable or a field left unset, a key a map doesn't have) is seen by no one, is not shared and keeps no uploads, so code that forgets to say whose something is shows it to nobody.
-What is everyone's says so, with `everyone()` (`TestAPlaceNobodyNamedIsNoOnes`).
-In the server's Go code a place's kind and its name (`place.kind`, `place.name`, `ofUser` …) are read in three files of the access code alone: `go/place.go` (what a place is), `go/membership.go` (who is in one) and `go/placewords.go` (how a place is said and shown); `go/access.go`, which decides who may see and change what, asks the place as any other code does (the templates and the browser's code draw the marks themselves).
-Code elsewhere asks the place what it wants to know: whether it is everyone's, one user's or a group's members' (`place.shared`, `place.personal`, `place.forMembers`), who sees it (`place.sees`, `place.own`, `place.theirs`, `place.within`),
-where it keeps its pages, its home page, its uploads and its search index (`place.folder`, `place.home`, `place.uploads`, `place.indexName`),
-who made a change found there unseen, whose lists a page there names, and which of the tasks a page names every reader of it sees (`place.author`, `place.listsOwner`, `place.tasksEveryReaderSees`).
-It says a place in words or marks with a function of `go/placewords.go` (`placeWho`, `pageSeenBy`, `whoOpens`, `placeName`, `placeIcon`, `placeMark`, `groupTitle`, `linkMark`, `folderLabel`, `placeCrumb`, `homeText`, `newFrom` for a link to a new page),
-and hands it to the templates and the browser's code, which draw the marks themselves, as `markedAs` tells it.
-What says whose a place is under a name of its own (`place.author`, `place.listsOwner`, `place.indexName`, `markedAs`, `placeName`, `newFrom`) is listed wherever it is used outside the access code, so a use that reads the kind back from one is looked at.
-A place comes from `placeOf(path)`, `placeAt(folder)` (a user's or a group's folder exactly as a route or a link spells it), `ownerPlace(owner)`, `taskPlace(id)` or `everyone()`; outside the access code no `place` is written out with its fields, or converted from a value of its fields' type (`TestAPlacesKindIsNamedInOnePlace`, `TestWhatAPlaceAnswers`).
-What is told apart without a place is not held to this: a path's first folder (`inGroupsFolder`, where a refusal chooses its words for a group's folder or a user's), a task's or a list's owner (`Owner.Group`, `Owner.Personal`, `Task.Private`, `ListInfo.Private`, `ListInfo.Group`), and a link's `?from=` read back (`group:<name>`).
-A task's or a list's owner is a type, `taskmodel.Owner` (`go/internal/taskmodel/owner.go`), which alone knows how an owner is written: outside that file an owner is made by its constructors and asked by its methods, never compared with a string or taken apart (`TestAnOwnerIsAskedNotSpelled`), and the place it is in is `ownerPlace(owner)`'s to say.
+Whether every reader of one place sees another (`Place.Within`) is a third: it goes by how groups are made (`groupIn`), not by who is in them now, and a user's place is within a group's while that user is in the group.
+A place nobody named is no one's: `Place`'s zero value (`Place{}`, a variable or a field left unset, a key a map doesn't have) is seen by no one, is not shared and keeps no uploads, so code that forgets to say whose something is shows it to nobody.
+What is everyone's says so, with `Everyone()` (`TestAPlaceNobodyNamedIsNoOnes`).
+In the server's Go code a place's kind and its name (`Place.Kind`, `Place.Name`, `OfUser` …) are read in three files of the access code alone: `go/place.go` (what a place is), `go/membership.go` (who is in one) and `go/placewords.go` (how a place is said and shown); `go/access.go`, which decides who may see and change what, asks the place as any other code does (the templates and the browser's code draw the marks themselves).
+Code elsewhere asks the place what it wants to know: whether it is everyone's, one user's or a group's members' (`Place.Shared`, `Place.Personal`, `Place.ForMembers`), who sees it (`Place.Sees`, `Place.Own`, `Place.Theirs`, `Place.Within`),
+where it keeps its pages, its home page, its uploads and its search index (`Place.Folder`, `Place.home`, `Place.uploads`, `Place.indexName`),
+who made a change found there unseen, whose lists a page there names, and which of the tasks a page names every reader of it sees (`Place.author`, `Place.listsOwner`, `Place.tasksEveryReaderSees`).
+It says a place in words or marks with a function of `go/placewords.go` (`PlaceWho`, `PageSeenBy`, `WhoOpens`, `PlaceName`, `placeIcon`, `placeMark`, `GroupTitle`, `LinkMark`, `folderLabel`, `PlaceCrumb`, `homeText`, `NewFrom` for a link to a new page),
+and hands it to the templates and the browser's code, which draw the marks themselves, as `MarkedAs` tells it.
+What says whose a place is under a name of its own (`Place.author`, `Place.listsOwner`, `Place.indexName`, `MarkedAs`, `PlaceName`, `NewFrom`) is listed wherever it is used outside the access code, so a use that reads the kind back from one is looked at.
+A place comes from `PlaceOf(path)`, `PlaceAt(folder)` (a user's or a group's folder exactly as a route or a link spells it), `OwnerPlace(owner)`, `PlaceOfTask(id)` or `Everyone()`; outside the access code no `Place` is written out with its fields, or converted from a value of its fields' type (`TestAPlacesKindIsNamedInOnePlace`, `TestWhatAPlaceAnswers`).
+What is told apart without a place is not held to this: a path's first folder (`InGroupsFolder`, where a refusal chooses its words for a group's folder or a user's), a task's or a list's owner (`Owner.Group`, `Owner.Personal`, `Task.Private`, `ListInfo.Private`, `ListInfo.Group`), and a link's `?from=` read back (`group:<name>`).
+A task's or a list's owner is a type, `taskmodel.Owner` (`go/internal/taskmodel/owner.go`), which alone knows how an owner is written: outside that file an owner is made by its constructors and asked by its methods, never compared with a string or taken apart (`TestAnOwnerIsAskedNotSpelled`), and the place it is in is `OwnerPlace(owner)`'s to say.
 Where a place is kept is said in `go/place.go`: in the server's Go code no place's folder (`private/<user>`, `groups/<group>`) is put together outside it, and a path into one starts from the folder it gives; the templates' texts and the browser's code spell the names themselves.
-Code elsewhere asks for a place's folder (`place.folder()`, `privateFolder`, `userFolder(name)`, `groupFolder(group)`, which are folders, not places: whose a path is stays `placeOf`'s), asks whether a path is in the users' or the groups' folder (`inUsersFolder`, `inGroupsFolder`), and asks for that folder's name where it lists it whole or names it in a message (`usersFolder()`, `groupsFolder()`);
-the task store is told where an owner's files are (`ownerFolder`, `folderOwner`), and a pattern that spells such a path (an upload's link, a note's name, a commit message's path) is defined in `go/place.go` (`TestTheKeptFoldersAreBuiltInOnePlace`); what `go/place.go` says doesn't depend on who asks, so nothing in it takes an asker (`TestAPlaceIsWhatItIsWhoeverAsks`).
+Code elsewhere asks for a place's folder (`Place.Folder()`, `PrivateFolder`, `UserFolder(name)`, `GroupFolder(group)`, which are folders, not places: whose a path is stays `PlaceOf`'s), asks whether a path is in the users' or the groups' folder (`InUsersFolder`, `InGroupsFolder`), and asks for that folder's name where it lists it whole or names it in a message (`UsersFolder()`, `GroupsFolder()`);
+the task store is told where an owner's files are (`OwnerFolder`, `FolderOwner`), and a pattern that spells such a path (an upload's link, a note's name, a commit message's path) is defined in `go/place.go` (`TestTheKeptFoldersAreBuiltInOnePlace`); what `go/place.go` says doesn't depend on who asks, so nothing in it takes an asker (`TestAPlaceIsWhatItIsWhoeverAsks`).
 The routes are spelled where they are registered (`/private`, `/groups/{group}`, `/private/{user}/_assets/{file}`, `/groups/{group}/_assets/{file}`), and so are the templates' links to them.
 `tests/test_places.py` probes every route and MCP tool for leaks, of a user's private place and (the probes that have to do with pages and files) of a group's folder, and fails for a new one that isn't probed.
 Private is hidden inside Zonewiki, not encrypted: the files, the git history and a git remote hold everything.
@@ -365,47 +365,47 @@ Private is hidden inside Zonewiki, not encrypted: the files, the git history and
 
 This section is for whoever changes Zonewiki's code.
 
-A function that answers who may see or change something, or reads for someone, takes an **asker** (`asker` in `go/membership.go`, package `internal/asker`), not a name.
-A request's asker is `userOf(r)` / `rq.user`: the user, with what an assistant's connection was given less.
+A function that answers who may see or change something, or reads for someone, takes an **asker** (`Asker` in `go/membership.go`, package `internal/asker`), not a name.
+A request's asker is `userOf(r)` / `rq.User`: the user, with what an assistant's connection was given less.
 
 | Narrower asker | The connection gets |
 |----------------|---------------------|
-| `asker.NoPrivate` | Not the user's private place |
-| `asker.OnlyGroups` | Only some of the user's groups |
-| `asker.ReadOnly` | Nothing written |
+| `Asker.NoPrivate` | Not the user's private place |
+| `Asker.OnlyGroups` | Only some of the user's groups |
+| `Asker.ReadOnly` | Nothing written |
 
 **Name or asker.**
-A function that only needs to know who someone is takes `asker.Name`: a commit's author, whose folder, a settings lookup.
+A function that only needs to know who someone is takes `Asker.Name`: a commit's author, whose folder, a settings lookup.
 Where a name is written (JSON, a file, a message) it is the `Name`, never the asker.
 
-**`asUser(name)`** is the person with all they may.
+**`AsUser(name)`** is the person with all they may.
 It is for what Zonewiki asks about a user it knows by name (whom a task is given to, who gets a mail), never for a request.
-`TestAskersAreMadeInFewPlaces` lists the functions that may call it and fails for `asUser(user.Name)`.
+`TestAskersAreMadeInFewPlaces` lists the functions that may call it and fails for `AsUser(user.Name)`.
 
-**Whose a thing is** and who is in a place are answered in `go/membership.go` alone, where one function answers (`place.member`, The permission model above): through `place.own`/`sees`/`theirs`, `canSeeTask`, `canSeeList`, `groupPlaces` for the groups' places an asker is in, and `hasPrivate`/`lacksPrivate` for their own private place, as where something private would be made.
-What a connection was given less than its user sees (`HasPrivate`, `HasGroup`) decides in `place.member` and nowhere else.
-Where a connection is made or shown, its limits are data: `less.asker` in `go/grants.go` makes the asker from the grant, and `go/oauth.go` and the Assistants page read and write the grant (`less`), not the asker.
+**Whose a thing is** and who is in a place are answered in `go/membership.go` alone, where one function answers (`Place.member`, The permission model above): through `Place.Own`/`sees`/`theirs`, `CanSeeTask`, `CanSeeList`, `GroupPlaces` for the groups' places an asker is in, and `hasPrivate`/`LacksPrivate` for their own private place, as where something private would be made.
+What a connection was given less than its user sees (`HasPrivate`, `HasGroup`) decides in `Place.member` and nowhere else.
+Where a connection is made or shown, its limits are data: `Less.Asker` in `go/grants.go` makes the asker from the grant, and `go/oauth.go` and the Assistants page read and write the grant (`Less`), not the asker.
 `TestAConnectionsLimitsDecideInOnePlace` counts every read of them, in `go/membership.go` too, and lists the four functions that have one. One of them is outside the access code and asks only whether there is a limit at all, not what it reaches: `watchesFolder`, where a person names any folder to watch and a connection given less only one it sees, asked for a watch set or ended and for one a folder's move would carry (Watching pages in `docs/spec/navigation.md`).
 Code elsewhere never compares an owner with `user.Name` or asks the settings for an asker's groups (`TestWhatIsTheirsIsAskedInOnePlace`, a narrow regex: Guards in `docs/spec/testing.md`).
 Outside `go/membership.go` the settings are still asked who is in a group where the question is about people, not about what an asker sees: the Groups page and the `zonewiki group` commands (which read the settings handed to them, a change that waits included), a group's people in words, and who of a page's readers is in a group.
-An asker's groups are still asked by their names (`groupsFor`) where a name is all that is shown or kept: a form's choices, a menu, the groups a connection can be given.
+An asker's groups are still asked by their names (`GroupsFor`) where a name is all that is shown or kept: a form's choices, a menu, the groups a connection can be given.
 Where code outside the file that says it (the settings' group facts: `go/membership.go`; a write asked of the user alone: `go/access.go`; an asker's groups by name: those two and `go/place.go`) asks one of these, it is on a list in `go/access_guard_test.go`, and so is a use, outside the three files that read a place's kind, of a function that says whose a place is:
 the lists are today's exceptions and only get shorter, and a new use of one of those names fails there;
 a kept folder's path built outside `go/place.go`, or a place's kind named outside `go/place.go`, `go/membership.go` and `go/placewords.go`, is on no list, and fails.
 That holds the names, not the rule: code that decides by calling a function on a list, or that says the same another way, passes, so a review still has to look (Guards in `docs/spec/testing.md` says what the guards don't see).
 A shared task is everyone's or a group's, so "is it private" is `Task.Private()` or the owner's `Personal()`, never a comparison of the owner with a string, which `TestAnOwnerIsAskedNotSpelled` counts.
 
-**Task reads** take the asker (`taskFiles.Open(user)` …, `Store.Owners`): the shared files, their own and their groups'.
-`taskfiles.Everyone` is only for what Zonewiki does over all tasks and filters later (the search index, with `canSeeTask`).
+**Task reads** take the asker (`TaskFiles.Open(user)` …, `Store.Owners`): the shared files, their own and their groups'.
+`taskfiles.Everyone` is only for what Zonewiki does over all tasks and filters later (the search index, with `CanSeeTask`).
 
-**A write** asks with what it writes: `canWrite(user, slug)` for a page, `canWriteList(user, l)` for a list and its tasks, which ask who sees its place and who writes there.
-A door that knows only where it writes (a place's uploads, a user's own pins and My tasks, a registry, the file a commit changed) asks the place: `place.writes(user)` for pages and files, `mayWriteTasksAt(user, place)` for tasks and lists, which refuses a visitor too and says why.
+**A write** asks with what it writes: `CanWrite(user, slug)` for a page, `CanWriteList(user, l)` for a list and its tasks, which ask who sees its place and who writes there.
+A door that knows only where it writes (a place's uploads, a user's own pins and My tasks, a registry, the file a commit changed) asks the place: `Place.Writes(user)` for pages and files, `MayWriteTasksAt(user, place)` for tasks and lists, which refuses a visitor too and says why.
 What offers a write (Undo, the Inbox, a list's Import…, the groups New page offers) asks the same question, of the same page, list or place.
-Who writes at a place is, in every place, who changes anything at all: not a viewer and not a connection that only reads (`changesNothing`; never `isViewer` alone).
-`place.writes` says nothing of who sees the place: it is asked beside `place.sees`, as `canWrite` does, never instead.
-A write is asked of the user alone (`changesNothing`, `mayWriteTasks`) only where there is no place to ask with: before a door has read what it is to write, for what spans places (a tag's rename, the Tasks page's menu, which tools a connection is given), and by the task store, which writes several owners' files at once.
-`TestAWriteIsAskedWithWhatItWrites` lists those, each with its reason, and `TestAWriteIsAskedWithItsOwnPlace` holds the place asked with to the one written: not `everyone()` made up on the spot.
-The doors an assistant comes in by ask first, for the message (`noChangeMsg`: `callMCPTool`, the upload with a token).
+Who writes at a place is, in every place, who changes anything at all: not a viewer and not a connection that only reads (`ChangesNothing`; never `IsViewer` alone).
+`Place.Writes` says nothing of who sees the place: it is asked beside `Place.Sees`, as `CanWrite` does, never instead.
+A write is asked of the user alone (`ChangesNothing`, `MayWriteTasks`) only where there is no place to ask with: before a door has read what it is to write, for what spans places (a tag's rename, the Tasks page's menu, which tools a connection is given), and by the task store, which writes several owners' files at once.
+`TestAWriteIsAskedWithWhatItWrites` lists those, each with its reason, and `TestAWriteIsAskedWithItsOwnPlace` holds the place asked with to the one written: not `Everyone()` made up on the spot.
+The doors an assistant comes in by ask first, for the message (`NoChangeMsg`: `callMCPTool`, the upload with a token).
 
 **A token** becomes an asker in one place (`mcpAuthorized`); a new door for a token takes it from there with `withAsker`.
 A connection is only ever made narrower without the password.
@@ -457,11 +457,11 @@ the admin and account pages,
 and `/mcp`, which wants a token as ever.
 Renaming, deleting and uploading stay out of `edit` on purpose: an anonymous edit is undone from the page's history, a deleted page or a wiki filled with files less easily.
 
-**Search** leaves out, for a visitor, a page that refers to tasks (`[[task:…]]`; `visitorSkips` in `go/retrieval.go`).
+**Search** leaves out, for a visitor, a page that refers to tasks (`[[task:…]]`; `VisitorSkips` in `go/retrieval.go`).
 Search reads such a page with the tasks' titles in place of the references, so a match or an excerpt would give a title away.
 The page itself they open and read.
 Nor do the tasks and those pages take part in what a visitor does find:
-they are in an index of their own, which a visitor's search doesn't read (`placeOfDoc`, `seesTasksAt`; Who searches what in `docs/spec/search.md`),
+they are in an index of their own, which a visitor's search doesn't read (`PlaceOfDoc`, `seesTasksAt`; Who searches what in `docs/spec/search.md`),
 so a visitor's ranking, and which prefix or typo matches for them, are those of a wiki holding only the pages they are shown.
 Counted along, a task's word would show in both (a typo stops matching when a task has a word that starts so), and tell what the tasks hold to whoever asks word by word.
 With semantic search, such a page is in no visitor's Related, and has none for a visitor: its vector has the titles too.
@@ -478,21 +478,21 @@ and vectors made of a text with a task's title in it are no visitor's while the 
 
 ### Who a visitor is
 
-The checks give a request without a session the user `visitor` (`_visitor`, which is no user's name: names have no `_`).
+The checks give a request without a session the user `Visitor` (`_visitor`, which is no user's name: names have no `_`).
 They do so only while the wiki is public, and only on its way to the gate.
 
 The rules in `go/access.go` then answer for it as for a stranger:
-no private page (`canSee`), no private folder (`privateFolder`),
-no task at all (`canSeeTask`, and the task store's `NoTasks`, which every read of the task files asks: `Owners`),
-no task write (`mayWriteTasks`).
-With `view` a visitor is a viewer (`isViewer`), so every rule that keeps a viewer from changing anything holds for them too.
+no private page (`CanSee`), no private folder (`PrivateFolder`),
+no task at all (`CanSeeTask`, and the task store's `NoTasks`, which every read of the task files asks: `Owners`),
+no task write (`MayWriteTasks`).
+With `view` a visitor is a viewer (`IsViewer`), so every rule that keeps a viewer from changing anything holds for them too.
 With `edit` they write the shared pages as an editor does, but never a guide (`adminsOnly`).
 
 **No user's name** is shown to a visitor:
 
-- a page's history shows when it changed and what, not who (`pageLog`; a visitor's own changes say "anonymous");
+- a page's history shows when it changed and what, not who (`PageLog`; a visitor's own changes say "anonymous");
 - a search result says whether an assistant made the last change, but not for whom (`changedBy`; Who changed a page last in `docs/spec/search.md`);
-- a merge names no one (`otherAuthor`).
+- a merge names no one (`OtherAuthor`).
 
 Names in a page's text are the page's.
 
@@ -505,11 +505,11 @@ There is no public part of a wiki yet: keep what isn't for everyone in a private
 
 ### A visitor's edits
 
-A visitor's edits are committed as **anonymous** (`visitorAuthor`).
+A visitor's edits are committed as **anonymous** (`VisitorAuthor`).
 Every visitor is the same one to Zonewiki: two of them on one page merge as one user's two tabs do.
 `storage-max` bounds what they can add.
 
-- No draft is kept for a visitor who leaves a page in conflict (`leaveDraft`): it would be shown to the next one.
+- No draft is kept for a visitor who leaves a page in conflict (`LeaveDraft`): it would be shown to the next one.
 - A user called `anonymous` can't be told from them in the history (Zonewiki says so at start).
 - A user whose session ends is a visitor from then on: where visitors edit, an editor left open saves as anonymous.
 
@@ -566,7 +566,7 @@ Registration keeps nothing (the client id is signed), so strangers can't fill th
 **Least privilege for a connection**: its user can give it only some of their places (not their private pages and tasks, only some of their groups; Connections given less to see in `docs/spec/mcp.md`).
 With `watch_page` such a connection watches and unwatches only a folder it reaches, so the tool doesn't change what its user watches of a place it wasn't given; nor does a folder it moves carry a watch to one or away from one (A watch follows its page in `docs/spec/navigation.md`).
 They can also let it only read, on the consent page or later with Change… on Connect an assistant.
-The permission model refuses such a connection every write (`changesNothing` in `go/access.go`; Read-only connections in `docs/spec/mcp.md`).
+The permission model refuses such a connection every write (`ChangesNothing` in `go/access.go`; Read-only connections in `docs/spec/mcp.md`).
 
 **A connection is only ever made narrower without the password.**
 Change… gives anything back or more (read and change, the private place, a group) only with the password again, throttled as a login, also when the same change takes something away.
@@ -595,7 +595,7 @@ The request checks around every route (`checks` in `go/server.go`) first validat
 | `hosts` set (the settings file, comma-separated) | Those, and the names in `hosts` |
 | `ZONE_ALLOW_REMOTE=1` in `.env`, no `hosts` | Those, and any IP address and names in `.internal` |
 
-Each is let in at any port (Zonewiki may listen on another, `--addr :8080`) and without case (`hostName`).
+Each is let in at any port (Zonewiki may listen on another, `--addr :8080`) and without case (`HostName`).
 
 `ZONE_ALLOW_REMOTE=1` without `hosts` lets in LAN access by IP with nothing to set up, and `host.containers.internal`, as an assistant in a container reaches Zonewiki.
 No other name gets in: rebinding needs a name its attacker controls, and an address can't be rebound, nor a name in `.internal`, which is never handed out.
@@ -758,7 +758,7 @@ A frame from elsewhere can show a sign-in form that isn't Zonewiki's.
 - **`<link>` in a page's raw HTML shows as text** (`defusedTagRE`): `rel=dns-prefetch` makes the browser look a host name up, which no policy stops.
   And every response says `X-DNS-Prefetch-Control: off`, so the browser doesn't look up the hosts of a page's links on its own either.
 - **`Referrer-Policy: same-origin`** on every response: what a page does load from elsewhere isn't told which page asked.
-- **`external-content`** (the settings file) names hosts that images, media and frames may come from all the same: `upload.wikimedia.org, *.example.org`, or `*` for any (`Settings.loadsFrom`).
+- **`external-content`** (the settings file) names hosts that images, media and frames may come from all the same: `upload.wikimedia.org, *.example.org`, or `*` for any (`Settings.LoadsFrom`).
   It takes host names only (`externalRE`), so the setting can't add a rule to the policy.
   Scripts, styles and fonts never come from elsewhere.
 - **Links stay links**: following one is the reader's own doing.
@@ -786,7 +786,7 @@ Anything else goes to `/` (Delete's to the home page).
 A browser reads `//elsewhere.example` as another site, drops tabs and line breaks from an address (`/<tab>/elsewhere.example` is `//elsewhere.example`), and reads `\` as `/`.
 So a link to the login page with such a `next` would send whoever signs in on to a page that only looks like Zonewiki's.
 
-The other redirects build their target from a page's or a list's name (`mdtext.PathURL`, `listHref`), and OAuth's answer goes only to a redirect URI its client registered (OAuth for `/mcp`, above).
+The other redirects build their target from a page's or a list's name (`mdtext.PathURL`, `ListHref`), and OAuth's answer goes only to a redirect URI its client registered (OAuth for `/mcp`, above).
 
 ### A page's name is never a pattern to git
 
@@ -795,13 +795,13 @@ Git reads a path it is handed as a pathspec, where such a name matches other fil
 `git show <sha> -- '*.md'` is every page's diff, another user's private pages among them, and likewise a page's log, its uncommitted changes and the commit that deleted it.
 
 So every git Zonewiki runs has `GIT_LITERAL_PATHSPECS=1` (git's `--literal-pathspecs`, in the environment `go/internal/gitrepo` gives it): a path names that one file.
-Two calls turn it off: `grepPages`, whose `*.md` is Zonewiki's own pattern, and `check-ignore`, which takes names as they are and refuses the setting.
+Two calls turn it off: `GrepPages`, whose `*.md` is Zonewiki's own pattern, and `check-ignore`, which takes names as they are and refuses the setting.
 `tests/test_privacy.py` asks for the history, versions, changes and deleted page of names that match alice's files.
 
 ### A name holds no line break
 
-A page's name may hold anything a file's may but a control character or a backslash, and doesn't start with a double quote (`safePath` refuses it to every route and tool, `mdtext.BadNameRune`).
-Nor does an upload's name (`uploadName`) or a list's (`checkListName`).
+A page's name may hold anything a file's may but a control character or a backslash, and doesn't start with a double quote (`SafePath` refuses it to every route and tool, `mdtext.BadNameRune`).
+Nor does an upload's name (`UploadName`) or a list's (`checkListName`).
 A page so named on disk, made by hand, isn't opened by Zonewiki.
 
 A name goes into a commit message as it is ("Update <slug>").
@@ -813,16 +813,16 @@ Test: `test_no_name_starts_a_commit_messages_next_line` in `tests/test_changes.p
 
 ### Git's lists of files are read as they are
 
-Where git lists the files of commits, Zonewiki has it print them with `-z` (`logRecords` in `go/gitstore.go`), so a name comes as the file's own, whatever it holds.
+Where git lists the files of commits, Zonewiki has it print them with `-z` (`LogRecords` in `go/gitstore.go`), so a name comes as the file's own, whatever it holds.
 That is Changes and the tool `history`, a page's history across a rename, the deleted pages, and what Undo looks at.
 
 Without `-z`, git quotes a name with a letter outside ASCII, a quote, a backslash or a control character (`"private/alice/_assets/K\303\274ndigung.pdf"`).
 That text, read as a path, starts with no private folder, so Changes would show other users' private files, groups' files and the folders of lists for some so named to everyone.
 
-- **What isn't a clean path is no one's to see** (`cleanPath` in `canSeePath`: relative, no part empty, `.` or `..`, no control character or backslash, not starting with a double quote).
+- **What isn't a clean path is no one's to see** (`cleanPath` in `CanSeePath`: relative, no part empty, `.` or `..`, no control character or backslash, not starting with a double quote).
   So a slip in reading git's output hides a file rather than showing it.
 - **A commit starts in that output only after a NUL**, which no message holds, so a subject can't start another commit in the list.
-- **A commit message names a file its reader may not see as "a private page" or "a group's page"**, whole (`hideNames`).
+- **A commit message names a file its reader may not see as "a private page" or "a group's page"**, whole (`HideNames`).
   That is the commit's own such files by their names, whatever those hold (a space, a comma, a parenthesis, a quote),
   the folders such a file is in, below its user's or group's own, as a message writes a folder, with its `/`, or without it,
   and any other path in such a folder, in any script's letters.
@@ -831,7 +831,7 @@ That text, read as a path, starts with no private folder, so Changes would show 
   Such a name goes on past a space until a word that goes on with the message (` to `, ` (MCP)` …).
   A folder reads as a page does, so the words tell nothing of what moved: "Move private/alice/how to quit/ to notes/x/" reads "Move a private page to notes/x/", as "Rename private/alice/how to quit to notes/plan" reads "Rename a private page to notes/plan".
   A user's or a group's own folder (`groups/dev/`, in the messages of a group renamed or removed) holds no such word and is taken by the pattern.
-  The commit's own files are all of them, whatever filter chose the commit: a history of the watched pages or of a folder asks git for the commits of those paths, which then lists of each commit only the files in them, so git is asked for the whole list all the same (`--full-diff` in `gitLogAll`, one `git log` as before), and the files outside the filter are not listed but hidden in the message as any other (`wikiChanges`).
+  The commit's own files are all of them, whatever filter chose the commit: a history of the watched pages or of a folder asks git for the commits of those paths, which then lists of each commit only the files in them, so git is asked for the whole list all the same (`--full-diff` in `GitLogAll`, one `git log` as before), and the files outside the filter are not listed but hidden in the message as any other (`WikiChanges`).
   Which of a commit's files the paths take is decided as git decides it (`pathSet`: a path with a `/` after it is a folder only, never a file of that name), by looking the file and the folders around it up among the paths, so a long watch list costs a commit of many files no more than a short one.
   Tests: `TestHideNames` in `go/access_test.go` (the names, the folders, several in one message);
   `test_a_filtered_history_hides_the_same_names`, `test_a_filtered_history_hides_a_name_whatever_it_holds` and `test_a_folders_move_names_no_folder_its_reader_doesnt_see` in `tests/test_group_pages.py` (a page and a folder, a user's and a group's, moved to a watched folder: the tool's `watched` and `under`, Changes with each, a moved page's own history);
@@ -841,12 +841,12 @@ That text, read as a path, starts with no private folder, so Changes would show 
 
 ### A task snapshot's ids and times
 
-A task snapshot's ids and times are checked (`sanitizeSnapshot` in `go/tasklogic.go`), on `POST /api/tasks/restore` and `/api/tasks/import`:
+A task snapshot's ids and times are checked (`SanitizeSnapshot` in `go/tasklogic.go`), on `POST /api/tasks/restore` and `/api/tasks/import`:
 
 | Field | Allowed | Otherwise |
 |-------|---------|-----------|
 | `id`, `spawned_from` | Letters, digits, `-` and `_`, at most 64 | A new id, no `spawned_from` |
-| `created_at`, `closed_at` | As `timestamp()` writes them, or a day alone | Now |
+| `created_at`, `closed_at` | As `Timestamp()` writes them, or a day alone | Now |
 | A comment's id | As `id` | A new one |
 | `by` on a comment or history entry | What could be a user's name | No one |
 
@@ -854,7 +854,7 @@ The browser builds the task cards from these, so markup in them would be an elem
 The cards escape them as well (`esc()` in `public/js/taskrender.js`), as a tasks file written by hand may hold anything.
 
 **Nobody is brought in by a snapshot.**
-With users, a `by` other than the sender's own stays only on what Zonewiki has seen under that name (`checkBy`, `checkArrived` in `go/taskby.go`; Who made a change in `docs/spec/users.md`).
+With users, a `by` other than the sender's own stays only on what Zonewiki has seen under that name (`checkBy`, `CheckArrived` in `go/taskby.go`; Who made a change in `docs/spec/users.md`).
 Else a user could restore or import a task with a comment "by" a colleague.
 And Zonewiki keeps only what it has had:
 
@@ -907,7 +907,7 @@ The zip and what it holds are untrusted, so:
   A vault's `.obsidian/`, `.trash/` and `.git/` are never written out, so no git config or hook of the zip's is ever on disk.
 - **Its sizes are capped**: the zip itself by upload-max (its body by upload-max and 64 KB for the form, on `Content-Length` before it is read, and counted as it is written), what it unpacks to by four times upload-max and by the room storage-max leaves (what waits in `.zone/` isn't counted by storage-max, so it is held to it on arrival), its entries by 20,000.
 - **It waits where no route reaches**: in `.zone/imports/<random id>/`, out of git and out of an export, the zip deleted as soon as it is unpacked; only its uploader's requests find it (`uploadedBy` in `go/access.go`; another's id is 404, as one that isn't there), and it is gone after an hour, at Cancel, at the uploader's next upload, and at a start (The waiting import in `docs/spec/editor.md`).
-- **What it writes goes through the wiki's rules**: the folder is checked as a page's is (`checkImportFolder`: a place the uploader may write, not there yet), every page's path by `safePath`, every file's name as an upload's, the whole write is one operation under the page lock (`importOp`, `writesPages`), and a note can't become a folder's guide (Guides are an admin's to write, above).
+- **What it writes goes through the wiki's rules**: the folder is checked as a page's is (`checkImportFolder`: a place the uploader may write, not there yet), every page's path by `SafePath`, every file's name as an upload's, the whole write is one operation under the page lock (`ImportOp`, `writesPages`), and a note can't become a folder's guide (Guides are an admin's to write, above).
   The pages are markdown like any other: rendered under the page policy, their raw HTML defused.
 - **The routes are closed to viewers and visitors** (not in `viewerWrites`, `visitorRoutes`), and the Origin check holds for the upload, Import and Cancel as for every POST.
 
@@ -925,22 +925,22 @@ The account is the user name the login form names, or whose password Change pass
 | One account, guessed from one client | 33 guesses in the first day (`TestGuessesInADay`) |
 | A client's total over all accounts | Past 20, every try waits as above; drops by one an hour |
 | Many names, guessed from one client | 49 guesses in the first day, one an hour after |
-| Forgotten | An account's count a day after its last wrong try, a client's total once it is down to none (`Throttle.failed` sweeps them); all at a restart |
+| Forgotten | An account's count a day after its last wrong try, a client's total once it is down to none (`Throttle.Failed` sweeps them); all at a restart |
 
 A success clears that account's count and no other, so signing in as oneself between guesses at someone else's password forgets none of them.
 The client's total is never cleared by a success.
 There is no count of an account over all clients: anyone anywhere could then lock its user out, an admin too.
-Secrets are compared as bytes (`sameSecret`), so non-ASCII passwords work.
+Secrets are compared as bytes (`SameSecret`), so non-ASCII passwords work.
 
 ### Three counts
 
-Each with the same numbers (`newThrottle`):
+Each with the same numbers (`NewThrottle`):
 
 | Count | What it counts |
 |-------|----------------|
-| The password's (`loginThrottle`) | The login page, Change password, a token made on Connect an assistant, Allow on OAuth's consent page |
-| The token's (`mcpThrottle`) | `/mcp`, the file routes with a token or an upload ticket, OAuth's `/oauth/token` |
-| The welcome links' (`welcomeThrottle`) | A link that doesn't work (`/welcome/<token>`); a user name the sign-up link's form refuses, counted under that link |
+| The password's (`LoginThrottle`) | The login page, Change password, a token made on Connect an assistant, Allow on OAuth's consent page |
+| The token's (`MCPThrottle`) | `/mcp`, the file routes with a token or an upload ticket, OAuth's `/oauth/token` |
+| The welcome links' (`WelcomeThrottle`) | A link that doesn't work (`/welcome/<token>`); a user name the sign-up link's form refuses, counted under that link |
 
 So an assistant's mistakes don't lock its user's browser out.
 Sign-up has caps of its own: 5 mails a client and 50 in all an hour (Sign-up in `docs/spec/users.md`).
@@ -948,11 +948,11 @@ Sign-up has caps of its own: 5 mails a client and 50 in all an hour (Sign-up in 
 ### A few password checks at a time
 
 A check, and a new password's hash, is 600,000 rounds of PBKDF2 on a core.
-They run on at most half the cores at once, wiki-wide (`keySlots`, at least one).
+They run on at most half the cores at once, wiki-wide (`KeySlots`, at least one).
 So clients guessing from many addresses, each with its free tries, can't keep every core busy.
 A try past the bound waits its turn, briefly, rather than fail.
 
-A client's tries are also checked one at a time (`Throttle.try`: the wait, the check and the count as one step).
+A client's tries are also checked one at a time (`Throttle.Try`: the wait, the check and the count as one step).
 Otherwise tries sent at once would all be let in before the first counts as a failure, and a hundred connections would be a hundred guesses per wait.
 
 ### Who the client is
@@ -978,7 +978,7 @@ Without the header it counts as `127.0.0.1`.
 **An untrusted proxy**: a peer on a private network that sends the header without being trusted (likely a proxy in a container network, `172.17.0.1`) is named once in the log, with the `config set trusted-proxies` that trusts it.
 Until then its clients count as one.
 
-**Idle exit**: a Zonewiki that exits when idle (`ZONE_IDLE_EXIT`, Started by systemd in `docs/spec/deployment.md`) stays up while a throttle remembers a wrong try (`Throttle.remembers`), so the count isn't lost to an exit.
+**Idle exit**: a Zonewiki that exits when idle (`ZONE_IDLE_EXIT`, Started by systemd in `docs/spec/deployment.md`) stays up while a throttle remembers a wrong try (`Throttle.Remembers`), so the count isn't lost to an exit.
 
 ## Limits
 
@@ -994,10 +994,10 @@ Until then its clients count as one.
 Request bodies are capped (`checks`), so one request can't fill the server's memory or disk:
 
 - at most 16 MB (`bodyMax`: a page, a task, an MCP call);
-- an upload (`/api/upload`) 100 MB, or the settings' `upload-max` (`Settings.uploadMax`; reloaded with them, so a change needs no restart).
-- a zip of notes to import (`POST /import`) `upload-max` and 64 KB for the form's other fields (`importFormMax`), its zip itself `upload-max` (An uploaded zip of notes, above).
+- an upload (`/api/upload`) 100 MB, or the settings' `upload-max` (`Settings.UploadLimit`; reloaded with them, so a change needs no restart).
+- a zip of notes to import (`POST /import`) `upload-max` and 64 KB for the form's other fields (`ImportFormMax`), its zip itself `upload-max` (An uploaded zip of notes, above).
 
-A body over it is refused with 413 (`Too large: at most 16 MB`, the size as `formatSize` writes it) on its `Content-Length`, before it is read.
+A body over it is refused with 413 (`Too large: at most 16 MB`, the size as `FormatSize` writes it) on its `Content-Length`, before it is read.
 One sent without a length (chunked) is cut at the limit (`http.MaxBytesReader`, `tooLarge`), and the routes that read whole bodies (the page writes, `/mcp`, the preview, the tasks API) answer that with 413 too.
 What the whole wiki may hold is `storage-max` (Storage limit in `docs/spec/users.md`).
 
@@ -1049,7 +1049,7 @@ Zonewiki's checks are its own functions, which CodeQL can't judge, so two files 
 
 | File | Says |
 |------|------|
-| `.github/codeql/extensions/zone-go/models.yml` | Which functions make a value safe, and for what: `safePath`, `uploadPath`, `uploadName`, `placeOf`, `mdtext.ToSlug`, a list's folder and an archive's month for a path, `renderMd` for HTML, `isLocalPath` for a redirect |
+| `.github/codeql/extensions/zone-go/models.yml` | Which functions make a value safe, and for what: `SafePath`, `UploadPath`, `UploadName`, `PlaceOf`, `mdtext.ToSlug`, a list's folder and an archive's month for a path, `renderMd` for HTML, `isLocalPath` for a redirect |
 | `.github/codeql/codeql-config.yml` | What is not scanned: `tests/`, whose test doubles read as flaws and ship nowhere |
 
 A row in the models stops CodeQL from looking behind that function, so only one that really checks or cleans goes there, never one that trusts its caller.
@@ -1057,7 +1057,7 @@ A new check gets a row when its alerts show it is needed; a renamed one takes it
 
 Some checks can't be said this way, and their alerts are dismissed by hand on GitHub, each with its reason:
 a name looked up in the settings or compared with a list of known ones,
-a check inside the function that is the check (`safePath` asks the file system about the path it judges),
+a check inside the function that is the check (`SafePath` asks the file system about the path it judges),
 and browser code, whose functions the models don't reach.
 
 It is a workflow of its own because GitHub's default setup reads neither file from the repository; default setup stays off in the repository's settings, or GitHub refuses the workflow's results.

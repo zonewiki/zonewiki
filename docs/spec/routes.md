@@ -11,9 +11,9 @@ In a public wiki (`ZONE_PUBLIC`; Public wikis in `docs/spec/security.md`) a visi
 
 ### Slugs that name no page
 
-A `<slug>` in a folder starting with `_` or `.` (`_assets/`, `_tasks/`, `.zone/`, `.git/`, `a/_drafts/` …) names no page: `safePath()` refuses it (also after `..`), so no route reads or writes a `.md` file there, even by direct URL (400, or 404 for the page preview).
-These are the folders `iterPages()` skips.
-Nor does a slug name a page through a symlink (a linked file or folder: 400), or with a `\`, a `:`, a folder or page name ending in `.` or a space, or one of Windows' device names (`aux`, `nul` …), which some file systems read as another name (A page is the file its name says in `docs/spec/security.md`); `iterPages()` lists none of them.
+A `<slug>` in a folder starting with `_` or `.` (`_assets/`, `_tasks/`, `.zone/`, `.git/`, `a/_drafts/` …) names no page: `SafePath()` refuses it (also after `..`), so no route reads or writes a `.md` file there, even by direct URL (400, or 404 for the page preview).
+These are the folders `IterPages()` skips.
+Nor does a slug name a page through a symlink (a linked file or folder: 400), or with a `\`, a `:`, a folder or page name ending in `.` or a space, or one of Windows' device names (`aux`, `nul` …), which some file systems read as another name (A page is the file its name says in `docs/spec/security.md`); `IterPages()` lists none of them.
 For a `:` or a device's name the 400 says why, and to pick another name.
 A file name starting with `_` (`_notes`, `a/_notes`) is still a page.
 
@@ -31,9 +31,9 @@ A file name starting with `_` (`_notes`, `a/_notes`) is still a page.
 | POST   | `/api/preview`        | Render posted markdown to HTML (for live editor preview); `?page=` the page being edited (your own private page: its links to new shared pages are marked) |
 | GET    | `/new`                | A form for a new page's name and, with users, whom it is for (`for=group:<name>` or `for=private`: where For starts); no page links to it: a page is made from a link to it, and this is the way without JavaScript |
 | POST   | `/new`                | Create `<slug>.md` and redirect to it; `private=1` or `for=private` (with users): in your private folder; `for=group:<name>`: in the folder of a group you are in |
-| POST   | `/link-new`           | A new page a link on a private page or a group's asks for, made in that folder instead of shared (`linkNewOp`); see below |
+| POST   | `/link-new`           | A new page a link on a private page or a group's asks for, made in that folder instead of shared (`LinkNewOp`); see below |
 | POST   | `/example-pages`      | Add example pages, from the Getting started panel: the tour's pages and the home page's line to them in one commit, then the tour (Getting started, below) |
-| POST   | `/relink`             | A missing page's link pointed at a page of its name elsewhere, the editor's Did you mean (`relinkOp`); see below |
+| POST   | `/relink`             | A missing page's link pointed at a page of its name elsewhere, the editor's Did you mean (`RelinkOp`); see below |
 | POST   | `/rename/<slug>`      | Rename a page: moves the file, redirects to new slug; a name in another place is asked first (below) |
 | POST   | `/delete/<slug>`      | Delete a page file; redirects to the page visited before it (`next`, from the trail), or home. Forbidden for `index`. |
 
@@ -343,7 +343,7 @@ With `wont_do: true` the open ones are closed undone instead, as `PUT`'s `wont_d
 `POST /api/tasks/batch-update` gives each task its own fields (a selection's Start today, the undo of a bulk tag or start).
 Status keys (`completed`, `wont_do`, `skip`) are refused (400); ids no longer in the tasks are skipped.
 It returns the updated tasks.
-Each change is one task's update (`changeTaskFields`): `was` makes a text changed meanwhile a conflict (409, nothing written), and who a description names now is logged and told.
+Each change is one task's update (`ChangeTaskFields`): `was` makes a text changed meanwhile a conflict (409, nothing written), and who a description names now is logged and told.
 
 ### Restoring snapshots
 
@@ -394,7 +394,7 @@ A trail that could not shrink once made the page wider than a phone, which pushe
 
 ### Backlinks
 
-A section at the bottom lists all pages that link to the current page (`findBacklinks`, `pageLinkTargets`).
+A section at the bottom lists all pages that link to the current page (`FindBacklinks`, `PageLinkTargets`).
 It shows "No pages link here." when empty.
 A link is a `[[wikilink]]`, or a markdown link that is relative (`page`, `../dir/page`, `page.md`) or absolute (`/page/<slug>`), with or without an `#anchor` or a title;
 the forms a rename re-points.
@@ -416,9 +416,9 @@ Absent when none clears the similarity floor.
 ### Linked tasks
 
 Open tasks whose title/description link to the page.
-Each entry is a single link to that task in the tasks (`/tasks?task=<id>&view=open`, plus `&list=<name>` for a task in a separate list — `taskHref()`); links inside the task title are flattened to their labels (`mdtext.PlainTaskTitle`) so anchors are never nested.
+Each entry is a single link to that task in the tasks (`/tasks?task=<id>&view=open`, plus `&list=<name>` for a task in a separate list — `TaskHref()`); links inside the task title are flattened to their labels (`mdtext.PlainTaskTitle`) so anchors are never nested.
 
-A task linking to a section (`[[Page#Section]]`, or `/page/<slug>#anchor`; `findTaskBacklinks` returns its `section` and `anchor`) names it after its title (`§ Section`, linking to the heading, named as the page's heading says),
+A task linking to a section (`[[Page#Section]]`, or `/page/<slug>#anchor`; `FindTaskBacklinks` returns its `section` and `anchor`) names it after its title (`§ Section`, linking to the heading, named as the page's heading says),
 and that heading gets a `☑ N` chip (`RenderOpts.SectionTasks`, a `<details>` after the heading, no JS) listing the section's tasks.
 
 A task with comments says how many, in the section and in a heading's chip (`💬 2`, `.task-bl-comments`, `commentsNote`): what was said on a point raised on the page (Discussing a page in `docs/spec/tasks.md`).
@@ -452,7 +452,7 @@ Under them, **Markdown in a minute** (a `<details>`, closed) lists the syntax a 
 **Add example pages** writes the pages in `go/examples/tour/` (built into the binary) into the folder `tour/`:
 `tour/index` (what the tour is, what to do next, how to remove it), `tour/writing` (the Markdown, a table, callouts, code, a diagram, math, frontmatter), `tour/linking` (wikilinks, a link to a page not written yet, a section, backlinks) and `tour/tasks` (an embed of `tag=tour`, checkboxes).
 With them it adds the line `- [[tour/index|A tour of Zonewiki]]` to the home page (`withLine`), so the tour is linked from somewhere and the panel goes.
-All of it is one commit, "Add the example pages" (`examplePagesOp`, through `writePagesOp`: one page there already or not the user's to write refuses all of it), so the **Undo** on its row in Changes takes the pages and the line back, and the panel shows again.
+All of it is one commit, "Add the example pages" (`ExamplePagesOp`, through `writePagesOp`: one page there already or not the user's to write refuses all of it), so the **Undo** on its row in Changes takes the pages and the line back, and the panel shows again.
 The route answers with the tour; when `tour/index` is there already (a second click, another tab) it writes nothing and opens it as it is.
 Only who may write reaches it (403 for a viewer, the login page for a visitor).
 

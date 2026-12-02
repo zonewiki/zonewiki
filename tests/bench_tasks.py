@@ -459,7 +459,7 @@ BUDGETS.update({
     "the page list (KB)": 500,
     "a search, the same person again (ms)": 150,                # 38 (71 when each task's list was looked at)
     # Nothing is kept per searcher: who sees a place searches its one layer
-    # (indexCache in go/searchindex.go), so thirty in turn take what one does
+    # (IndexCache in go/searchindex.go), so thirty in turn take what one does
     # again, and at once they wait for no index to be made. (With an index
     # per viewer, eight of them kept: 118 ms in turn, 559 at once.)
     f"a search, {SEARCHERS} people in turn (ms)": 150,          # 41
@@ -670,7 +670,7 @@ HISTORY = {"small": 10000, "team": 100000}[os.environ.get("ZONE_BENCH_SIZE", "te
 BUDGETS.update({
     # A log of one path asks the commit-graph's filters (WriteGraph in
     # package gitrepo); without them, or with --follow, it reads every
-    # commit: 1 to 2 s at 200,000 (gitLog in go/gitstore.go).
+    # commit: 1 to 2 s at 200,000 (GitLog in go/gitstore.go).
     "a page's history, long history (ms)": 200,                 # measured 82
     "a renamed page's history (ms)": 200,                       # 99
     "a page that isn't there (ms)": 100,                        # 42

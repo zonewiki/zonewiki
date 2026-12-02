@@ -843,7 +843,7 @@ def test_grep_wiki_reads_no_file_he_may_not_see(client, wiki):
     assert grep_fails(client, "bobseesthis"), "the pattern gives up where it reads the word"
     for word in ("page", "upload", "taskfile", "byhand", "draft"):
         assert not grep_fails(client, SECRET + word), word
-    # She sees her own, by hand in capitals too (placeOf judges in lower case).
+    # She sees her own, by hand in capitals too (PlaceOf judges in lower case).
     assert grep_fails(client, SECRET + "page", "alice-token") and grep_fails(client, SECRET + "byhand", "alice-token")
     # A pattern git can't read is said; the regex giving up only that it did.
     text = mcp(client, "grep_wiki", pattern="(")

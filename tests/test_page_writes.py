@@ -889,7 +889,7 @@ def test_rename_tag_under_a_guide_needs_its_id(client, shop):
     assert err and text.startswith("Nothing was written") and tasks_file(shop)[0]["tags"][0] == "shop"
 
 
-# ── Undo: changes of pages taken back whole (undoChangesOp) ─────────────────
+# ── Undo: changes of pages taken back whole (UndoChangesOp) ─────────────────
 
 def undo(client, door, *shas, token=TOKEN):
     """Undo the changes; True when done, else what the refusal said."""

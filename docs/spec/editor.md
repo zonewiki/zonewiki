@@ -183,7 +183,7 @@ Add more by extending the `snippets` object in `js/mdedit.js` (the task app's de
 The formatting bar's Task list shows **List settings**, the dialog a list's ⋯ menu shows, instead of leaving the params to be typed
 (Settings in `docs/spec/tasks.md`: one template, `task_settings_dialog`, and one set of fields, `settingsForm` and `changedParams` in `js/tasksettings.js`; the editor's part is `taskListDialog` in `js/tasklist.js`).
 
-- In the editor it has one field more, **List** first: which list the embed shows (the lists there are to choose from, `editView.TaskLists`; cleaned as `cleanList` does; none: all tasks).
+- In the editor it has one field more, **List** first: which list the embed shows (the lists there are to choose from, `editView.TaskLists`; cleaned as `CleanList` does; none: all tasks).
   A name no list has is written as typed: the embed then says so on the page, with a button that makes the list.
 - It has no pin (a list is pinned on the Tasks page, by whoever pins it).
 - Only what a page says is offered: which tasks, the tab, the grouping and the filter (Task list embed in `docs/spec/tasks.md`).
@@ -208,7 +208,7 @@ The formatting bar's Task list shows **List settings**, the dialog a list's ⋯ 
 #### How a tick is saved
 
 A click POSTs to `POST /api/toggle-checkbox/<path:slug>` with `idx` (0-based checkbox index), which toggles the mark and answers the file's new hash (`{file_hash}`) (400 for a missing/non-integer/negative idx).
-The tick is written to the file as an auto-save is, and not committed (`writeDraft`): it stays among the page's uncommitted changes until the next commit of the page (Done in the editor, or any other write that commits it), so a burst of ticks is no burst of commits.
+The tick is written to the file as an auto-save is, and not committed (`WriteDraft`): it stays among the page's uncommitted changes until the next commit of the page (Done in the editor, or any other write that commits it), so a burst of ticks is no burst of commits.
 The toggle requests are chained (`toggleCheckboxOnServer`), so an undo can never overtake the toggle it reverts.
 
 **A page changed since the view loaded** (someone added an item above, an edit elsewhere):
@@ -264,13 +264,13 @@ anyone else is refused (Who may move a page to other readers in `docs/spec/users
 If the new slug already exists, nothing is overwritten: the server redirects back with `?rename_name=…&rename_error=…`
 (to the editor, which shows the rename bar with the error and the name typed, or with `from=page` to the page view, whose rename dialog reopens with them);
 so does a name in a folder Zonewiki skips (`_…`, `.…`) or another user's private folder.
-The new slug is validated with `safePath()` before renaming.
-The browser and the MCP tool `rename_page` refuse alike (`renamePageOp` in `go/pageops.go`),
+The new slug is validated with `SafePath()` before renaming.
+The browser and the MCP tool `rename_page` refuse alike (`RenamePageOp` in `go/pageops.go`),
 and text the page held that wasn't committed yet is committed first (`Save <slug>`), so the rename's commit only moves the page.
 
 ### Links
 
-When a page is renamed, every link to it is re-pointed (`rewritePageLinks()` via `updateReferences()`), so nothing that backlinks count is left broken:
+When a page is renamed, every link to it is re-pointed (`RewritePageLinks()` via `updateReferences()`), so nothing that backlinks count is left broken:
 
 - `[[Old Name]]` / `[[Old Name|Label]]` — matched by comparing the raw or slugified page name to the old slug; only the page-name part is replaced, the `|Label` is kept.
 - **A link keeps its words where not all its readers see the page** (`keepWords`): `[[Old Name]]` on a page whose readers don't all see where the page is now (a shared page linking to one moved into a group's folder or renamed there, or to someone's private page) becomes `[[groups/dev/new-name|Old Name]]`,
@@ -283,7 +283,7 @@ When a page is renamed, every link to it is re-pointed (`rewritePageLinks()` via
 - A page that can't be read or written keeps its links: the rename is done and committed all the same
   (`linksLeft`; the browser goes on to the new page, Zonewiki's log names the page and why, the MCP tools add a note that names neither, as the page may be one the user doesn't see; `check_links` finds what is left).
 - **Moved pages keep their own links.** A page that moves into another folder (a rename into a folder, a folder move, a note promoted into a folder) has its relative links re-based,
-  through `rewriteMovedLinks()` (`rebaseLinks()` per page): each still reaches the same page or file from where the page is now,
+  through `rewriteMovedLinks()` (`RebaseLinks()` per page): each still reaches the same page or file from where the page is now,
   including links to other pages that moved too.
   Wikilinks name pages, so they only change when their target moves.
 
@@ -309,7 +309,7 @@ The upload route uses the original filename when available (falling back to MIME
 A pasted image (a screenshot) gets a random name (`unique=1`), so it never clashes.
 If a file with that name already exists in the place's `_assets/`, the route answers 409 `{ conflict, filename }` and the editor asks (`askConflict` in `js/mdedit.js`):
 keep the name to overwrite the file (`overwrite=1`), type another (`filename`), or cancel.
-Only an assistant's upload with its token, which nobody can ask, gets a numeric suffix instead (`freeUploadName`: `file-2.pdf`, `file-3.pdf`, …); it never replaces a file.
+Only an assistant's upload with its token, which nobody can ask, gets a numeric suffix instead (`FreeUploadName`: `file-2.pdf`, `file-3.pdf`, …); it never replaces a file.
 
 ### Where the file goes
 
@@ -322,7 +322,7 @@ The file keeps its name; the URL the route answers with has it percent-encoded (
 `/_assets/My%20Deck%20%28v2%29.pdf` for "My Deck (v2).pdf", because a space in a markdown link's target ends the link and a bracket may.
 Links written before that, with the name as it is (`[Deck](/_assets/My Deck (v2).pdf)`, which markdown reads as text), are links all the same:
 the renderer encodes the target of a link to `/_assets/…` or `/private/<user>/_assets/…` that has a space in it, up to the file's extension before the closing bracket
-(`encodeUploadLinks` in `go/uploads.go`, for pages, previews, task notes and comments; code aside; the file on disk stays as written).
+(`EncodeUploadLinks` in `go/uploads.go`, for pages, previews, task notes and comments; code aside; the file on disk stays as written).
 
 ## Importing pages
 
@@ -345,7 +345,7 @@ The server's own rules come to it as callbacks (`Options`): which part a page's 
    A folder that is there already, or not one you may write into, is refused before the zip is unpacked, so nothing clashes; a folder holding only empty folders (what an undone import leaves) counts as not there.
 3. The answer is the report, and **Import** and **Cancel**: nothing is in the wiki yet.
    It says how many pages and files will go into which folder, whether it is an Obsidian vault, and the report's lines under the headings of the index page (The import's index page, below): names changed and clashes, links with several targets and the one chosen, links to nothing, what was lost, files left out.
-4. **Import** writes the pages, in one commit (`importOp`: "Import 214 pages and 87 files from My Vault"), and opens the folder's index page; the home page of the place gets a line linking it.
+4. **Import** writes the pages, in one commit (`ImportOp`: "Import 214 pages and 87 files from My Vault"), and opens the folder's index page; the home page of the place gets a line linking it.
    **Undo** on Changes takes the whole import back.
    **Cancel** drops what was uploaded and goes back to the form.
 
@@ -389,7 +389,7 @@ Import converts it again, so a file's name in the uploads is the one free then.
 | Neither clicked for an hour | Removed: looked for at every request to an import route |
 | Zonewiki stopped or crashed meanwhile | Removed at the next start, with all of `.zone/imports/` |
 
-There is no timer of its own: the next import request, or the next start, does it (`sweepImports`, `clearImports` in `go/imports.go`).
+There is no timer of its own: the next import request, or the next start, does it (`SweepImports`, `clearImports` in `go/imports.go`).
 
 ### What an import converts
 
@@ -463,7 +463,7 @@ A wikilink in a table's row, written with `\|`, keeps `\|` in what it becomes.
 ### Imported files
 
 Only a file a note links to is copied, into the uploads of the place the pages go to (`_assets/`, `private/<you>/_assets/`, `groups/<group>/_assets/`).
-It gets its name there once, in the order of the paths: the same file linked twice is one file, and two files of the same name in different folders get `pic.png` and `pic-2.png` (the server's `freeUploadName`).
+It gets its name there once, in the order of the paths: the same file linked twice is one file, and two files of the same name in different folders get `pic.png` and `pic-2.png` (the server's `FreeUploadName`).
 A file with no name an upload can have is left out and reported, and links to it stay as written.
 A file no note links to is left out and reported.
 
@@ -548,10 +548,10 @@ Then the banner shows (A clash, below).
 
 Zonewiki keeps the texts behind recent hashes (`go/merge.go`) in two lists,
 so a busy page's auto-saves don't push out the text an idle editor started from:
-the texts handed out (`keepGivenBase`: every text `/edit` gives, read_page's, a conflict's) and the texts saves write (`keepBase`),
+the texts handed out (`KeepGivenBase`: every text `/edit` gives, read_page's, a conflict's) and the texts saves write (`KeepBase`),
 each the 200 most recent,
 at most 20 MB,
-and merges with `git merge-file` (`mergeText`, `mergeSave`).
+and merges with `git merge-file` (`MergeText`, `MergeSave`).
 
 ### A merged save in the editor
 
@@ -595,14 +595,14 @@ Done with markers left asks first.
 The save on `pagehide` sends `leaving=1` (and a section's `section_idx`);
 with the banner up or markers left it sends `keep_left=1` instead, which keeps the text the same way without writing the page;
 refused, its text can't wait for a banner, and writing it would lose the other's change.
-So it is kept for its user (`keepLeftDraft`, `leaveDraft` in `go/merge.go`): `.zone/drafts/<user>/<slug>.json` (`_` without users; not a page, not in git, shown to no one else),
+So it is kept for its user (`keepLeftDraft`, `LeaveDraft` in `go/merge.go`): `.zone/drafts/<user>/<slug>.json` (`_` without users; not a page, not in git, shown to no one else),
 the whole page as left (a section spliced into the text it came from, else into the page where its section is now, or at the end: `render.SpliceIntoPage`) with that text as its base.
 
 The user's next `/edit` of the page (a section editor redirects to the whole page) shows the banner: "You left changes here (date) that clash with a change made since.",
 with Reload theirs (the left text set aside into git),
 Keep mine (the left text over the page) and Merge by hand (the left text merged with the page from its base, with markers; also after a restart, as the base is in the file).
 Any save of the page by the user takes the kept text away (as does a page that holds it already);
-after 30 days it goes by itself (`draftLeft`, and `cleanLeftDrafts` at start).
+after 30 days it goes by itself (`DraftLeft`, and `cleanLeftDrafts` at start).
 
 ### Another user's draft
 

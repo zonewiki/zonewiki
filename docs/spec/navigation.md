@@ -54,7 +54,7 @@ It applies while the query is empty; a sort picked by hand is remembered in `loc
 The **Unlinked only** checkbox keeps pages with zero incoming wikilinks,
 in the title list and in the Content matches: the modal sends `/api/search?…&unlinked=1`,
 and the server keeps only such pages,
-no tasks (`doSearch(…, unlinked=true, …)`, same counts as the list's, `allBacklinkCounts`) before it cuts the results to 15.
+no tasks (`doSearch(…, unlinked=true, …)`, same counts as the list's, `AllBacklinkCounts`) before it cuts the results to 15.
 Toggling it re-runs the content search.
 
 ### Filters
@@ -64,7 +64,7 @@ A row under the input (`.search-filters`) narrows the results by kind and by pla
 | Control | Writes | Shown |
 |---------|--------|-------|
 | **All** · **Pages** · **Tasks** · **Notes** (chips) | `is:page`, `is:task`, `is:note`; **All** none | always; **Tasks** and **Notes** not for a public wiki's visitor |
-| **Where** menu: **Anywhere**, **Everyone's**, **🔒 Private**, **👥 *group*** for each of your groups (`pageShell.Groups`, `groupsFor`) | `in:everyone`, `in:private`, `in:<group>`; **Anywhere** none | with users; hidden in sharing mode, which shows no group's name |
+| **Where** menu: **Anywhere**, **Everyone's**, **🔒 Private**, **👥 *group*** for each of your groups (`pageShell.Groups`, `GroupsFor`) | `in:everyone`, `in:private`, `in:<group>`; **Anywhere** none | with users; hidden in sharing mode, which shows no group's name |
 | **Unlinked only** | `&unlinked=1` (Unlinked only, above) | always |
 
 **The query is the filter** (`withFilter`, `queryWhere` in `js/mdtext.js`): a chip or a pick in the menu replaces the query's `is:` (or `in:`) with its own, at the end, and puts the cursor back in the input;
@@ -79,7 +79,7 @@ any filter leaves the built-in pages out, and **Tasks** leaves the title list em
 
 **Search mode** (`#search-mode`, right of the controls) says whether Content matches are found by meaning too.
 A dot and a word: "Keywords + meaning" (dot in the accent colour), "Meaning: indexing…" (the wiki isn't embedded yet, e.g. after a start with a new model or chunking; dot faded), or "Keywords only" (semantic search off, or its model failing; grey); the tooltip says why and what turns it on.
-The page renders the state (`semanticStatus`: on, indexing, failed, off) as `data-state`, every `/api/search` response says the current one in `X-Zone-Semantic`, and `js/search.js` words it (`SEARCH_MODES`), so "indexing" turns into "on" with the next search.
+The page renders the state (`SemanticStatus`: on, indexing, failed, off) as `data-state`, every `/api/search` response says the current one in `X-Zone-Semantic`, and `js/search.js` words it (`SEARCH_MODES`), so "indexing" turns into "on" with the next search.
 
 ### Built-in pages
 
@@ -117,7 +117,7 @@ Only available when `cfg.GitEnabled`.
 Navigating to a deleted page's URL directly also shows a restore prompt instead of redirecting to the editor.
 It is in the search modal as "Deleted Pages" (Built-in pages, above).
 
-The list is read from the whole history once after Zonewiki starts (every commit, which takes seconds in a long one), and after that only from what was committed since (`listDeletedPages`; a history rewritten is read anew); the titles, from each page's last version, are asked of git in one call and kept.
+The list is read from the whole history once after Zonewiki starts (every commit, which takes seconds in a long one), and after that only from what was committed since (`ListDeletedPages`; a history rewritten is read anew); the titles, from each page's last version, are asked of git in one call and kept.
 
 ---
 
@@ -168,10 +168,10 @@ It goes to My tasks again in a new browser session, and whenever you no longer s
 A list's address that names no list (`/tasks?list=nosuch`) changes nothing.
 
 How it works: `tasksPage` sets the cookie `zone-tasks-place` (`rememberTasksPlace` in `go/views.go`; a session cookie, `HttpOnly`, `SameSite=Lax`, `Secure` over HTTPS) to the switcher's key of the view (`mine`, `inbox`, `list:<ref>`, `all`).
-The cookie holds nothing but that key, and `placeHref` asks each time whether the user sees the view now (`resolveList` on the lists they see, `listHidden`, `hasInbox`), so a cookie that names a list someone else's, or one gone, links nothing.
+The cookie holds nothing but that key, and `PlaceHref` asks each time whether the user sees the view now (`ResolveList` on the lists they see, `ListHidden`, `HasInbox`), so a cookie that names a list someone else's, or one gone, links nothing.
 A cookie, not the browser's storage: the server draws the link, so it is right at first paint and in a browser without JavaScript.
 A new task goes to the **Inbox** (with users your own, private; The Inbox in `docs/spec/tasks.md`).
-The lists you pinned are pills of the list switcher, and nothing else (Pins in `docs/spec/tasks.md`; `pinnedLists`, from your pins in your lists' registry (without users the wiki's), in their order; `rq.pinnedLists()` looks them up once per request).
+The lists you pinned are pills of the list switcher, and nothing else (Pins in `docs/spec/tasks.md`; `PinnedLists`, from your pins in your lists' registry (without users the wiki's), in their order; `rq.PinnedLists()` looks them up once per request).
 Your other lists and all tasks are one click from there, in the task app's **list switcher** (Lists in `docs/spec/tasks.md`).
 `/tasks` stays the view of every task that search results, task links and `g a` open.
 
@@ -317,9 +317,9 @@ They replaced the separate due badge at the top left.
 |-------|-------|------|
 | Due | `.module-due`, orange | tasks due today or overdue |
 | Today | `.module-focus`, muted | tasks in Today (`TasksCore.isFocus`: started, or due today or earlier) |
-| New | `.module-new`, filled in the accent | with users, how many tasks have news for you (`updatesFor`: given to you, commented on, a mention, closed or reopened …; News on your tasks in `docs/spec/tasks.md`), open or recently closed: such a task often has no date and is in neither of the others. **Not on the Tasks links**: it is the list switcher's Updates pill's, and part of the bell's count (Updates, below) |
+| New | `.module-new`, filled in the accent | with users, how many tasks have news for you (`UpdatesFor`: given to you, commented on, a mention, closed or reopened …; News on your tasks in `docs/spec/tasks.md`), open or recently closed: such a task often has no date and is in neither of the others. **Not on the Tasks links**: it is the list switcher's Updates pill's, and part of the bell's count (Updates, below) |
 
-`taskCounts()` counts My tasks (`mineFilter`), which is every task in a wiki without lists.
+`taskCounts()` counts My tasks (`MineFilter`), which is every task in a wiki without lists.
 
 #### How they show
 
@@ -380,8 +380,8 @@ It is grouped by kind, not one list by time: a kind is read as a whole, as in th
 The list switcher of Tasks keeps its **Updates** entry, which leads here, and `/tasks?updates=1` redirects here.
 
 How: `go/updates.go` (`updatesPage`, `updatesCount`: the tasks with news, the mentions and the watched pages with news together), `templates/updates.html`; the bell is the page shell's (`pageShell.Updates`, `partials/top_actions.html`), and its number comes with the Tasks counts every minute and after a write (`updates` in `GET /api/tasks/due-count`, `refreshDueBadge` in `js/chrome.js`).
-**The rows** are `mentionsShown` (`go/mentions.go`: `shownTitle` reads the page's heading, `mentionSaid` the line that names the user, as plain text, at most 240 characters around the name) and `watchedShown` (`go/watch.go`: `changesSince` reads the page's latest 50 commits back to the one seen, for who changed it, how often, and the version the diff starts from).
-**Reading**: `POST /updates/read` reads the mentions (`mention`, once a page) and the watched pages (`watched`) it names, all of them with none named; what it took is kept in the user's watch file under `read` (`readBack`: the mentions as they were, and what the user had seen of each page before), for a day after the last of them, and `POST /updates/unread` puts back from there what it names (`markMentionsRead`, `unreadMentions`, `readWatched`, `unreadWatched`).
+**The rows** are `MentionsShown` (`go/mentions.go`: `shownTitle` reads the page's heading, `mentionSaid` the line that names the user, as plain text, at most 240 characters around the name) and `WatchedShown` (`go/watch.go`: `changesSince` reads the page's latest 50 commits back to the one seen, for who changed it, how often, and the version the diff starts from).
+**Reading**: `POST /updates/read` reads the mentions (`mention`, once a page) and the watched pages (`watched`) it names, all of them with none named; what it took is kept in the user's watch file under `read` (`readBack`: the mentions as they were, and what the user had seen of each page before), for a day after the last of them, and `POST /updates/unread` puts back from there what it names (`MarkMentionsRead`, `UnreadMentions`, `ReadWatched`, `UnreadWatched`).
 A page opened is read for good: nothing of it is kept.
 The tasks' news the task app reads itself (Updates in `docs/spec/tasks.md`).
 **In the browser** `js/updates.js` keeps the page: the sections shown, their counts, the line for nothing new, the heading's button (**Mark all read**, or **Undo** with what it read: the rows' slugs and the tasks' ids);
@@ -412,11 +412,11 @@ A name that tells nobody (no such user, one who doesn't see the page) is the tex
 Not built: a mention in a note or a file's name.
 
 How: `go/mentions.go`.
-Every commit of pages goes through `gitCommit`, which asks before it commits who the changed pages named in `HEAD` (`mentionsBefore`: all of them together, so a page that moves names nobody anew) and afterwards who they name now (`tellMentions`); a name that is new, of a user who sees the page (`canSee`, asked as that user), is noted in their own file, `.zone/watch/<user>.json` (`mentions`, by the page's slug: when, by whom, the commit), beside what they watch: no commit, nothing in the page.
+Every commit of pages goes through `GitCommit`, which asks before it commits who the changed pages named in `HEAD` (`mentionsBefore`: all of them together, so a page that moves names nobody anew) and afterwards who they name now (`tellMentions`); a name that is new, of a user who sees the page (`CanSee`, asked as that user), is noted in their own file, `.zone/watch/<user>.json` (`mentions`, by the page's slug: when, by whom, the commit), beside what they watch: no commit, nothing in the page.
 Most commits read nothing more for it: only a page whose text has an `@` is compared.
 `gitCommitQuiet` is the commit that tells nobody (an import's, `pagesWrite.quiet`).
-`mentionsFor` is what every door shows: the mentions of pages that are there and that the user sees.
-`mentionableOn` says who a text on a page can name, as its asker may know them: who sees the page (`placeSeers`) and can be told; the chips (`mentionChips`) and the editor's list (`GET /api/mentionable`) ask it.
+`MentionsFor` is what every door shows: the mentions of pages that are there and that the user sees.
+`MentionableOn` says who a text on a page can name, as its asker may know them: who sees the page (`PlaceSeers`) and can be told; the chips (`MentionChips`) and the editor's list (`GET /api/mentionable`) ask it.
 Tests: `tests/test_page_mentions.py`, `TestTheMorningsMailHasTheMentions` in `go/digest_test.go`, `test_updates_has_the_pages_that_mention_you` in `tests/e2e/test_task_assignee.py`.
 
 ## Telling someone about a page
@@ -426,8 +426,8 @@ Pick people in **People**, and groups of yours in **Groups**, as pills; **A line
 
 | | |
 |---|---|
-| Who can be told | who reads the page and can be told, as for a mention (`mentionableOn`: a viewer too; not one who is disabled or waiting, never yourself). The menu offers only them |
-| A group | a group you are in (`groupsFor`) with someone in it who reads the page: each such member is told. The menu shows who that is |
+| Who can be told | who reads the page and can be told, as for a mention (`MentionableOn`: a viewer too; not one who is disabled or waiting, never yourself). The menu offers only them |
+| A group | a group you are in (`GroupsFor`) with someone in it who reads the page: each such member is told. The menu shows who that is |
 | What they are told | as a mention on a page: a row on their Updates ("**anna** wants you to see this", the line under it), a number on their bell, a mail for who ticked **someone mentions me (@name)**, the morning's mail's **Mentions** part ("anna wants you to see this", the line in quotes). The row and the mail lead to the page |
 | Read | as a mention: opening the page, **Mark read**, **Mark all read** (Updates, above) |
 | Nothing of the page | no commit, nothing in its text or its history; told again, the latest telling (or a mention) is what they see, once |
@@ -441,7 +441,7 @@ On a task, **Tell…** in its ⋯ menu opens its comment field with `@` typed: a
 An assistant tells for its user with `tell` (`docs/spec/mcp.md`).
 
 How: `go/tell.go`, the route in `go/tellweb.go`, the tool in `go/mcptell.go`.
-`POST /tell/{slug...}` (fields `user` and `group`, each one name or several separated by commas, and `note`) asks `tellPage`, which checks each name and group against `tellables` and notes in each one's watch file a mention with `told` and `note` (`pageMention`), and mails it (`tellMail`), as `tellMentions` does for a name written on a page; back on the page `?told=` or `?tell_error=` is shown as a toast and dropped from the address (`js/pagemenu.js`).
+`POST /tell/{slug...}` (fields `user` and `group`, each one name or several separated by commas, and `note`) asks `TellPage`, which checks each name and group against `Tellables` and notes in each one's watch file a mention with `told` and `note` (`PageMention`), and mails it (`tellMail`), as `tellMentions` does for a name written on a page; back on the page `?told=` or `?tell_error=` is shown as a toast and dropped from the address (`js/pagemenu.js`).
 The dialog is `#page-tell-dialog` in `templates/partials/page.html`, its fields name pickers (`js/namepick.js`).
 Tests: `tests/test_tell.py`, `TestTheMorningsMailHasThePagesYouWereToldOf` in `go/digest_test.go`, `test_tell_tells_someone_of_a_page`, `test_tell_takes_a_name_still_in_the_box` and `test_tell_on_a_task_starts_a_comment_naming_someone` in `tests/e2e/test_task_assignee.py`.
 
@@ -458,7 +458,7 @@ It is the pages' side of what following is for a task (Following a task in `docs
 | watch a folder | open its changes (**In the folder** on Changes, `/changes?under=<folder>`) and press **Watch this folder**: every page in it and in its folders, those made later too |
 | see what you watch | **Watched pages** in the user menu: the list **You watch N things** above the changes, each with **Unwatch** |
 
-The list holds what you watch of what you see (`watchedItems`): a page you see, and a folder you see pages in or below (`seesIn` in `go/access.go`), so `groups/` for who is in a group and `private/` for who has their private pages.
+The list holds what you watch of what you see (`WatchedItems`): a page you see, and a folder you see pages in or below (`seesIn` in `go/access.go`), so `groups/` for who is in a group and `private/` for who has their private pages.
 A watch of a folder you see nothing in (another user's, a group's you aren't in) isn't in the list; it is ended where it was set, on that folder's changes.
 A page in a watched folder says so in its menu, **Watched with projects/**, which leads to the list where the folder is unwatched.
 A note has no Watch: it is yours alone.
@@ -474,7 +474,7 @@ A watched page has news for you when its last change is someone else's, made sin
 | Your assistant's change | news: what an assistant did for you is seen (its commit says so by its `Assistant` trailer) |
 | A rename, a move, a restore, an undo | a change like any other, by who made it |
 | A change not committed yet | none until it is committed: the news is the history's |
-| A page you no longer see | none: not its changes, not that it moved there (`canSee`) |
+| A page you no longer see | none: not its changes, not that it moved there (`CanSee`) |
 | Sharing mode | no count and no marks, as Updates isn't shown |
 
 **Looking reads it**: opening the page, opening what its last change did (its diff, where Changes' rows lead, and Updates' **What changed**, which is that diff or the one of everything since you looked), **Mark read** on its row on Updates, or **Mark all read** there and on the watched changes.
@@ -504,21 +504,21 @@ Beside them `read` keeps, for a day, what **Mark read** on Updates took (the men
 A watch makes no commit and changes no page, so nobody's page loads again because someone watches it, and no reader is a commit's author.
 Lost with Zonewiki's folder, nobody watches anything, and nothing else happens.
 
-**The rule** is asked of the pages' last commits, which Zonewiki keeps in memory for the search results (`lastCommits`, a field of `Wiki` in `go/wiki.go`, filled by `go/lastchange.go`, by path: author, assistant, time, hash), so the count costs no walk of the history:
-`watched.news` for a page (`covers`: the page's own watch or a folder's around it; `newer`: after the watch began and after the commit seen, and not `ownChange`), `newsIn` for all of a user's.
+**The rule** is asked of the pages' last commits, which Zonewiki keeps in memory for the search results (`LastCommits`, a field of `Wiki` in `go/wiki.go`, filled by `go/lastchange.go`, by path: author, assistant, time, hash), so the count costs no walk of the history:
+`Watched.news` for a page (`Covers`: the page's own watch or a folder's around it; `newer`: after the watch began and after the commit seen, and not `ownChange`), `newsIn` for all of a user's.
 With a watched folder every page's last commit is asked, with none only the pages watched.
-`rq.watchCount()` counts once a request, for the bell's number (`updatesCount`) and for `GET /api/tasks/due-count`, which answers `watched` beside the tasks' counts and `updates`, the bell's, so an open page asks once a minute, not twice (`refreshDueBadge` in `js/chrome.js`).
+`rq.WatchCount()` counts once a request, for the bell's number (`updatesCount`) and for `GET /api/tasks/due-count`, which answers `watched` beside the tasks' counts and `updates`, the bell's, so an open page asks once a minute, not twice (`refreshDueBadge` in `js/chrome.js`).
 
-**The list** is Changes' own (`wikiChanges` with `changesOf.Watched`): git is asked for the watched pages and folders alone (`watched.pathspecs`), of a watched folder only its pages are listed (not its task files or uploads), and each file as its reader may see it, as ever.
-`freshFor` marks a row: it changed a page that has news, after the commit seen.
+**The list** is Changes' own (`WikiChanges` with `ChangesOf.Watched`): git is asked for the watched pages and folders alone (`Watched.pathspecs`), of a watched folder only its pages are listed (not its task files or uploads), and each file as its reader may see it, as ever.
+`FreshFor` marks a row: it changed a page that has news, after the commit seen.
 
 **The routes**: `POST /watch` (`page` or `folder`, `on=0` to stop, `back`) and `POST /watch/read`, both for a user alone (404 without users and for a visitor).
 A page must be one the asker sees, and there; a folder is any path pages can be in, and its watch tells nothing of what is in it.
-An assistant's connection that was given less than its user sees (not their private place, or only some groups) names only a folder it reaches (`watchesFolder`, which asks `canSee` of a page in it): what a user watches is theirs, one file for all their connections, and a watch set or ended there would change something of a place the connection wasn't let into.
+An assistant's connection that was given less than its user sees (not their private place, or only some groups) names only a folder it reaches (`watchesFolder`, which asks `CanSee` of a page in it): what a user watches is theirs, one file for all their connections, and a watch set or ended there would change something of a place the connection wasn't let into.
 Every other folder is none to it (the tool's "No page …"; the route is a session's, which is never such a connection), whether it is its user's own, a group's they are in, or of no group or user at all, so the answer says nothing of their other places (`test_it_watches_and_unwatches_only_a_folder_it_reaches` in `tests/test_narrowed.py`).
 A viewer watches as anyone (both are in `viewerWrites`): it changes nothing of the wiki.
 
-**A watch follows its page**: a rename, a folder's move and a group's rename carry every user's watches along (`watchesMoved`, from `movePage`, `moveFolder`, `renameGroupOp` and `moveFolderToShared`), as the links follow.
+**A watch follows its page**: a rename, a folder's move and a group's rename carry every user's watches along (`WatchesMoved`, from `movePage`, `moveFolder`, `RenameGroupOp` and `moveFolderToShared`), as the links follow.
 With a folder's move, what follows is what moved: the watch of each page, of the folder itself, and of a folder in it that held a page that moved. A watch of a folder in it that held no page stays under its old name (`test_a_folders_move_carries_the_watches_of_what_moved` in `tests/test_watch.py`): nothing of it moved, and under the new name it could be a watch of a place the mover has nothing in (`x/ops/`, when `x/` moves to `groups`).
 The watch of a page there that was deleted before the move stays too, with what was seen of it: it is restored where it was.
 Nor does a folder's watch follow from or to a name its mover couldn't have named to watch (`watchesFolder`): an assistant's connection given less to see carries none to a folder it doesn't reach, nor away from one, `groups/` itself among them (`test_a_folder_it_moves_takes_no_watch_to_where_it_doesnt_reach` in `tests/test_narrowed.py`).
@@ -558,7 +558,7 @@ Which pages are not for sharing is the setting `noshare` in the settings file (`
 | unset | `#noshare` |
 | set but empty (`noshare =`) | nothing |
 
-`isNoshare(slug)` (folders by slug, tags from the frontmatter, cached by mtime), `hiddenPage(rq, slug)` = sharing mode on and noshare.
+`IsNoshare(slug)` (folders by slug, tags from the frontmatter, cached by mtime), `HiddenPage(rq, slug)` = sharing mode on and noshare.
 
 - Such a page's view, editor, history, revisions and diffs (`/diff`, `/diff-uncommitted`) show "Hidden page" (`hiddenPageView()`: neither title nor text, no trail stop);
 - `/api/page-preview` 404s;
@@ -576,14 +576,14 @@ Quick notes: written down now, filed into the wiki later (Move to wiki, Append t
 **c** then **n** creates a note (see Keyboard Shortcuts); so do the phone's action bar's Note (see Action bar) and **+ New** in the Notes page's header (`.notes-new`, also when there are no notes yet; not shown to a viewer).
 
 The user types a title and submits → `POST /api/notes` → the server creates `<YYYY-MM-DD_HH-MM-SS>_<slug>.md` (local time;
-with users in your private folder, `private/<you>/…`, so notes are your own: see `docs/spec/users.md`) with `# Title\n\n` (`createQuicknote`;
+with users in your private folder, `private/<you>/…`, so notes are your own: see `docs/spec/users.md`) with `# Title\n\n` (`CreateQuicknote`;
 a `/` in the title is a hyphen in the name, so it makes no folder, and a second note of the same name in the same second takes the next second) and returns `{ slug }` → the browser navigates to `/edit/<slug>`.
 The editor opens with the cursor under the title, ready for the body, as for a brand-new page: a page that holds only its `# Title` line (`onlyTitle` in `editViewOf`, `data-cursor="end"` on the textarea) starts with the cursor at its end; any other page at its start.
 
 ### Note filenames
 
-**Note filenames** match `quicknoteRE` (`^\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}_(.+)$`, optionally after `private/<user>/`) e.g. `2026-03-24_18-50-08_my-note.md`.
-`isQuicknote(slug)` identifies them: at the top level, or with users at the top of a user's private folder.
+**Note filenames** match `QuicknoteRE` (`^\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}_(.+)$`, optionally after `private/<user>/`) e.g. `2026-03-24_18-50-08_my-note.md`.
+`IsQuicknote(slug)` identifies them: at the top level, or with users at the top of a user's private folder.
 
 ### The Notes page
 
@@ -598,7 +598,7 @@ stemming,
 typos,
 semantic hits and the query syntax (`"phrase"`, `-word`, `#tag`, `edited:` …) are the search's.
 Matches show in ranked order with their excerpt (marked), linking to the matching section with `?hl=` highlights, plus a count ("2 of 30"); everything else is hidden.
-`notes=1` lifts the limit to `notesFilterLimit` (1000), so every match is listed.
+`notes=1` lifts the limit to `NotesFilterLimit` (1000), so every match is listed.
 The query is kept in `?q=` (`history.replaceState`), so Back returns to the filtered list and `/notes?q=…` links work.
 Enter opens the first match; Esc clears the box (a second Esc leaves it); an empty box restores the newest-first list.
 No filter when there are no notes.
@@ -612,7 +612,7 @@ No filter when there are no notes.
 The dialog asks for a **folder** (a `<datalist>` of the existing ones, `pageFolders()`),
 the **name** (pre-filled with the note's title, not its timestamped slug; a `/` in it is a hyphen) and whether to **keep the date** (`YYYY-MM-DD_` in front of the name, as in `conversations/2026-07-08_…`),
 and previews the slug (`promotedSlug` in `js/pagemenu.js` mirrors `mdtext.PromotedSlug()`, its `toSlug` mirrors `mdtext.ToSlug`).
-The page fields of both dialogs (this and Append to page) suggest from one `<datalist id="wiki-pages">` (`WikiPages` from `pageMenu`: every page but notes) and take a slug, `/page/<slug>` or a name (`pageFromInput`).
+The page fields of both dialogs (this and Append to page) suggest from one `<datalist id="wiki-pages">` (`WikiPages` from `pageMenu`: every page but notes) and take a slug, `/page/<slug>` or a name (`PageFromInput`).
 An empty name, a taken one or one that would still be a quicknote name goes back to the note with `?promote_error=…` and the dialog open.
 
 #### Link from
@@ -634,7 +634,7 @@ It is a rename underneath: links to the note follow (`updateReferences`), one co
 ### Append to page
 
 **Append to page** (the note's ⋯ menu, `#page-append-dialog`, `append_dialog` in `templates/partials/page.html`; `POST /append/<slug>`) is for a note that belongs on an existing page (meeting notes on a person's page).
-The dialog asks for the page (the shared `#wiki-pages` suggestions) and the section heading (`Title (YYYY-MM-DD)`, `appendHeading`; `[`, `]` and `|` are dropped, they would break wikilinks to it).
+The dialog asks for the page (the shared `#wiki-pages` suggestions) and the section heading (`Title (YYYY-MM-DD)`, `AppendHeading`; `[`, `]` and `|` are dropped, they would break wikilinks to it).
 Refused (no page, the note itself, no heading, a heading the page already has) → back to the note with `?append_error=…`, the dialog open.
 
 #### What the append does
@@ -643,11 +643,11 @@ Refused (no page, the note itself, no heading, a heading the page already has) �
 its frontmatter tags join the page's (`mdtext.AddFrontmatterTags`, adding the line or block).
 The section goes at the end of the page,
 the note is deleted (so Deleted Pages can restore it),
-and links to it point at the section (`updateReferences(old, new, section)` → `rewritePageLinks(…, section)`: a link with its own `#anchor` keeps it, since the note's headings keep their text),
+and links to it point at the section (`updateReferences(old, new, section)` → `RewritePageLinks(…, section)`: a link with its own `#anchor` keeps it, since the note's headings keep their text),
 pages and tasks alike,
 in one commit `Append <note> to <page>` (the note's text not committed yet first, `Save <note>`);
 the page's history calls it "Note appended".
-What the page held that wasn't in git yet gets its own commit first ("Save <page>"), as the note's does, by the dialog as by an assistant's `file_note` (`appendQuicknote` keeps both: `keepPending`), so the append's commit holds the append alone.
+What the page held that wasn't in git yet gets its own commit first ("Save <page>"), as the note's does, by the dialog as by an assistant's `file_note` (`AppendQuicknote` keeps both: `keepPending`), so the append's commit holds the append alone.
 
 ### Notes for assistants
 

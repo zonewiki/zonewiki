@@ -45,15 +45,15 @@ Each such word is compared with every word of the index, so before these limits 
 
 ### Kinds and places
 
-`is:` and `in:` say which docs a search wants, by what they are, where they are kept and, for a task, how far it is (`Query.Kinds`, `Places`, `Statuses` and their exclusions, parsed by `ParseQuery`; `acceptsWhere` in `go/retrieval.go` asks them of a doc):
+`is:` and `in:` say which docs a search wants, by what they are, where they are kept and, for a task, how far it is (`Query.Kinds`, `Places`, `Statuses` and their exclusions, parsed by `ParseQuery`; `AcceptsWhere` in `go/retrieval.go` asks them of a doc):
 
-- **The kind** is a task's for a task, a note's for a page whose slug is a note's (`isQuicknote`: at the top level or at the top of a user's private folder, as the Notes page lists them), a page's for any other page or section.
-- **The status** is a task's alone: `open` while it isn't done (`Task.IsOpen`), `done` once it is done or closed as won't do, as the search's results say it (`taskStatus`).
+- **The kind** is a task's for a task, a note's for a page whose slug is a note's (`IsQuicknote`: at the top level or at the top of a user's private folder, as the Notes page lists them), a page's for any other page or section.
+- **The status** is a task's alone: `open` while it isn't done (`Task.IsOpen`), `done` once it is done or closed as won't do, as the search's results say it (`TaskStatus`).
   So `is:open` and `is:done` keep tasks only, and `-is:done` leaves the done tasks out and every page in.
-- **The place** is a page's (`placeOf`) or a task's (`ownerPlace`, its list's): `everyone` for what everyone sees (and everything in a wiki without users), `private` for a user's own, the group's name for a group's, nothing for no one's, which no `in:` names.
+- **The place** is a page's (`PlaceOf`) or a task's (`OwnerPlace`, its list's): `everyone` for what everyone sees (and everything in a wiki without users), `private` for a user's own, the group's name for a group's, nothing for no one's, which no `in:` names.
 - **Several of one are either**: `is:page is:note` keeps pages and notes, `in:dev in:private` the group's and your own.
   A `-` one leaves its kind or place out, whatever else the query says.
-- **They only narrow**: what the asker may not see is left out before (`docHider`), so `in:dev` finds nothing for someone outside dev, as it would if there were no such group, and `in:private` is always the asker's own.
+- **They only narrow**: what the asker may not see is left out before (`DocHider`), so `in:dev` finds nothing for someone outside dev, as it would if there were no such group, and `in:private` is always the asker's own.
   `everyone` and `private` are words of the syntax: a group of either name can't be named by `in:`.
 
 They are filters like the others (What ranks and what filters): they rank nothing, an excerpt marks nothing of them, and the semantic hits obey them too.
@@ -61,10 +61,10 @@ The search modal's chips and Where menu write them (Filters in `docs/spec/naviga
 
 ### Date filters
 
-A page's date is its last edit, a task's its last activity (`lastActivity`: the latest of completion, history events, comments and creation).
+A page's date is its last edit, a task's its last activity (`LastActivity`: the latest of completion, history events, comments and creation).
 Partial dates compare as prefixes, so `before:2026-08` is July and earlier.
-Undated docs fail a date filter (`SearchDoc.date`).
-A query of only filters lists everything passing, newest first (`rankedDocs`, `Query.Lists`), e.g. `edited:2026-09` or `is:task in:dev`, as long as one of them is a date, a kind or a place to keep: only tags rank by the tag words, and only exclusions find nothing.
+Undated docs fail a date filter (`SearchDoc.Date`).
+A query of only filters lists everything passing, newest first (`RankedDocs`, `Query.Lists`), e.g. `edited:2026-09` or `is:task in:dev`, as long as one of them is a date, a kind or a place to keep: only tags rank by the tag words, and only exclusions find nothing.
 
 ### What ranks and what filters
 
@@ -72,7 +72,7 @@ A query of only filters lists everything passing, newest first (`rankedDocs`, `Q
 the rest are filters (`Accepts`, applied before ranking, so meaning hits obey them too).
 A query of only tags ranks by the tag words (`RankingText`); one of only exclusions finds nothing.
 `search_tasks` is the exception: a query without words (only `-word`, `#tag`, date, `is:` or `in:` filters) filters the tasks asked for and keeps the tool's `order`, so one of only exclusions lists the tasks without them.
-Docs carry lowercased `Tags` for this (`mdtext.PageTags`, `taskSearchDocs`).
+Docs carry lowercased `Tags` for this (`mdtext.PageTags`, `TaskSearchDocs`).
 
 In the search modal the instant title filter fuzzy-matches only the query's words (`queryWords` in `js/mdtext.js`, mirroring `Query`: quotes dropped, `-…`, `#tag`, date-filter, `is:` and `in:` parts left out, so a query of only `#tag` shows no title hits),
 while Content matches get the raw query.
@@ -104,25 +104,25 @@ Excerpts don't mark them either; a phrase match still marks the whole phrase.
 A document containing the query's words as a phrase (case, accents and spacing ignored, stopwords included) moves to the front (`Phrase`, `phraseFirst`),
 in BM25 order,
 even one the ranking had cut off: "alex again" puts the note saying "Alex again" above notes with both words apart.
-Browser search and `search_wiki` alike; the result opens the section with the phrase (`bestSections`).
-The squashed text is checked in the index file (`TextHas`, The index on disk), or for a doc not in it, read again and kept for a while (`docTexts`).
+Browser search and `search_wiki` alike; the result opens the section with the phrase (`BestSections`).
+The squashed text is checked in the index file (`TextHas`, The index on disk), or for a doc not in it, read again and kept for a while (`DocTexts`).
 
 ## Results
 
 ### The result list
 
 `GET /api/search?q=...` collects every page **and** all task titles/descriptions as documents, ranks them, and returns JSON: `[{ slug, title, excerpt, href, meta, type? }]`.
-It returns up to 15 results (pages + tasks combined; `searchLimit`), or `&limit=N` (1–100, `searchMaxLimit`).
+It returns up to 15 results (pages + tasks combined; `SearchLimit`), or `&limit=N` (1–100, `SearchMaxLimit`).
 `href` is the server-computed destination URL for the result; task results have `type: "task"` and `task_id` fields.
-With semantic search each ranking goes as deep as the list must be long (`rankedDocs`, `depth`).
+With semantic search each ranking goes as deep as the list must be long (`RankedDocs`, `depth`).
 
 The search modal asks for 16: when the 16th comes back it shows 15 and an **All results →** link (`.search-more`) to `/search?q=…` (plus `&unlinked=1` when that box is checked),
-which lists up to 50 (`searchPageLimit`) under a count ("17 results", "The first 50 results").
+which lists up to 50 (`SearchPageLimit`) under a count ("17 results", "The first 50 results").
 `GET /search?q=...` renders a full results page for direct links / no-JS fallback.
 
 ### The line under a result
 
-`meta` (`resultMeta`) is the small line under a result's title in the modal and on `/search`, telling alike titles apart:
+`meta` (`ResultMeta`) is the small line under a result's title in the modal and on `/search`, telling alike titles apart:
 a page's folder and last edit (`conversations/2026-07-08_alex-sam-debrief · edited 2026-10-02`), and who made that edit where git says (`· edited 2026-10-02 by anna`: Who changed a page last, below),
 a task's list and status (`Tasks › zoo · done 2026-05-01`).
 
@@ -149,18 +149,18 @@ The date is the file's (Date filters, above); the name is its last commit's, and
 so a draft auto-saved and not committed,
 an edit on disk or a checkout is never put in the name of whoever committed before.
 A rename is a change: a page's last commit is then its rename.
-Whether an assistant made it, and which, is asked of the commit as everywhere else, by its `Assistant` trailer (`commitMarkOf`: Which assistant in `docs/spec/mcp.md`; a token's is "anna's assistant"), and the name is the one a page's history shows (`commitAuthor`: nobody without users, and not Zonewiki).
+Whether an assistant made it, and which, is asked of the commit as everywhere else, by its `Assistant` trailer (`commitMarkOf`: Which assistant in `docs/spec/mcp.md`; a token's is "anna's assistant"), and the name is the one a page's history shows (`CommitAuthor`: nobody without users, and not Zonewiki).
 
 **Who learns it**: whoever finds the result, which shows only to who may see the page.
-A public wiki's visitor learns no user's name, as in a page's history (`pageLog`): an assistant's change says `by an assistant through Claude`, a visitor's `by anonymous`, a user's nothing more.
+A public wiki's visitor learns no user's name, as in a page's history (`PageLog`): an assistant's change says `by an assistant through Claude`, a visitor's `by anonymous`, a user's nothing more.
 Sharing mode names them, as Changes and a page's history do; it leaves out the pages not for sharing, as for every result.
 
 #### How who changed a page is known
 
-**Each page's last commit is kept in memory** by the page's path (`lastCommits`, a field of `Wiki` in `go/wiki.go`, filled by `go/lastchange.go`: its author, its time, whether an assistant made it and which), so a search asks git nothing per result:
+**Each page's last commit is kept in memory** by the page's path (`LastCommits`, a field of `Wiki` in `go/wiki.go`, filled by `go/lastchange.go`: its author, its time, whether an assistant made it and which), so a search asks git nothing per result:
 
 - **The first search scans the history** (`scanLastCommits`): one `git log --name-status` from the newest commit back, read as git writes it and stopped once every page on disk is seen (so to the history's start when a page was never committed or not changed since the first commit).
-  The search starts it before it ranks (`lastCommitsSoon`), and it runs on beside it; a search waits for it until a second after it started (`lastCommitWait`), and until it is done results go without names.
+  The search starts it before it ranks (`LastCommitsSoon`), and it runs on beside it; a search waits for it until a second after it started (`LastCommitWait`), and until it is done results go without names.
 - **After that, a search looks at the reflog** (`.git/logs/HEAD`, its time and size: one `stat`), which every commit, reset, checkout and pull writes, Zonewiki's and a terminal's alike.
   When it moved, git is asked for the commits since (`lastCommitsSince`: `rev-parse`, `merge-base --is-ancestor`, then `log` of those alone): a page they changed takes the newest, a page they deleted has none.
   When the commit it knew is no longer in the history (a reset, a rewrite), the history is scanned again.
@@ -171,13 +171,13 @@ What it costs (the scan, a search after a commit, a search when nothing moved, t
 
 ### Results open the matching section
 
-A page result's `href` gets the anchor of the section the query matched, and its excerpt comes from that section, so the excerpt shows what the link jumps to (`bestSections`, `doSearch`).
+A page result's `href` gets the anchor of the section the query matched, and its excerpt comes from that section, so the excerpt shows what the link jumps to (`BestSections`, `doSearch`).
 The section is one whose own text has the query as a phrase,
 else the best BM25-scored one whose own text (heading and body, not the page title) has a query word (`matches`),
 else, for a page found by meaning, its most similar section.
 A page matched only by its title gets no anchor (every section would match equally),
-nor does a match before the first heading or under a `####`+ heading, which has no id (`sectionAnchorOf`: h1–h3 only).
-Sections come from the same split as retrieval (`pageChunks`).
+nor does a match before the first heading or under a `####`+ heading, which has no id (`SectionAnchorOf`: h1–h3 only).
+Sections come from the same split as retrieval (`PageChunks`).
 
 ### Excerpts
 
@@ -212,12 +212,12 @@ plus `&year=YYYY` for a task in an earlier year's archive,
 with that task selected,
 scrolled into view and briefly highlighted (`.task-flash`) — rather than the bare `_tasks` storage slug.
 The link is by id, not title: titles can repeat or contain a `#word` the filter field would read as a tag.
-Built by `taskHref` (the search modal uses the result's `href`).
+Built by `TaskHref` (the search modal uses the result's `href`).
 A page's "Linked tasks" entries use the same link.
 
 ### Three sections of a page at most
 
-**`search_wiki` gives at most three sections of a page** (`sectionsPerPage`, `capPerPage` in `retrieve`): a page about the query filled the list with its sections,
+**`search_wiki` gives at most three sections of a page** (`sectionsPerPage`, `capPerPage` in `Retrieve`): a page about the query filled the list with its sections,
 where an assistant wants to see what else there is and can read the page for more.
 The sections after a page's first three are left out and the next results move up, so the list is as long as asked for.
 Tasks aren't counted.
@@ -226,10 +226,10 @@ Tasks aren't counted.
 
 With users, a search finds what its user may see and nothing else, and what they may not see takes no part in how their results rank (Private pages and Group pages in `docs/spec/users.md`).
 
-- **An index per place, and a search reads those of the places its asker sees**: search's keyword index (BM25) is kept place by place (`indexCache`, `placeOfDoc`):
+- **An index per place, and a search reads those of the places its asker sees**: search's keyword index (BM25) is kept place by place (`IndexCache`, `PlaceOfDoc`):
   the shared pages, the shared tasks, a user's private pages, their private tasks, a group's folder, a group's lists' tasks.
-  A search asks each place whether who asks sees it (`docPlace.seenBy`: `place.sees`, the permission model's one question, and of a place's tasks `seesTasksAt`, which no visitor passes) and reads the indexes of those that say so, together
-  (`indexCache.view`, `textsearch.Layer`, `Index.View`;
+  A search asks each place whether who asks sees it (`DocPlace.SeenBy`: `Place.Sees`, the permission model's one question, and of a place's tasks `seesTasksAt`, which no visitor passes) and reads the indexes of those that say so, together
+  (`IndexCache.View`, `textsearch.Layer`, `Index.View`;
   their document counts, frequencies and lengths are joined at query time, so they rank exactly as if one index held what the viewer sees),
   while another user's words,
   counts and lengths take no part in anyone's ranking,
@@ -239,11 +239,11 @@ With users, a search finds what its user may see and nothing else, and what they
   (a public wiki's visitor too), and the shared tasks because it says who asks sees its tasks, which it says to everyone but a visitor;
   a search for someone it didn't take would read nothing of it (`TestTheSharedIndexIsChosenByItsPlace` in `go/retrieval_test.go`),
   and `TestEveryAskerReadsTheIndexesOfTheirPlaces` holds which places' indexes each kind of asker reads.
-  The shared place's docs are kept among the others' (`indexCache.places`), with no field, key or function of the cache their own;
+  The shared place's docs are kept among the others' (`IndexCache.Places`), with no field, key or function of the cache their own;
   `TestSearchKeepsNoIndexForEveryoneApart` holds the one spot where search's code names the shared place
   (its files are in the index folder itself).
 - **What says a task's words is with the tasks**: a place's tasks have an index beside its pages', the shared place's as a user's and a group's,
-  and a page with `[[task:…]]` is in it too, with its sections (`placeOfDoc`, `SearchDoc.TaskRefs`):
+  and a page with `[[task:…]]` is in it too, with its sections (`PlaceOfDoc`, `SearchDoc.TaskRefs`):
   such a page is indexed with the tasks' titles in the references' place (`taskRefsAsTitles`), so its words are a task's.
   Who sees the place's tasks reads that index, and who doesn't reads nothing of it.
   That is a public wiki's visitor (Public wikis in `docs/spec/security.md`): their search is over the shared pages without a task reference and nothing else,
@@ -256,13 +256,13 @@ With users, a search finds what its user may see and nothing else, and what they
   A save in between may have put a `[[task:…]]` into the page, and then the text read says the task's title.
   So each read tells whether the file as read has a reference, and a doc that was made from a file without one gets nothing of it, nor the other way round (`SearchDoc.read`):
   no text, token, heading or excerpt, whenever the save came and whatever the file's time says (two saves within one tick of the file system's clock leave it the same).
-  The doc keeps what it was made with (its title, its slug's words), and the next search makes the page's docs anew, in the index they belong to (`pageFile.stale`).
+  The doc keeps what it was made with (its title, its slug's words), and the next search makes the page's docs anew, in the index they belong to (`DocFile.stale`).
   On a wiki that visitors edit they make such saves themselves, and a reference needs only the first characters of a task's id.
   For someone signed in, a page whose save during their search gave it its first reference, or took its last, is missing from that one search; any other save shows in it as before
   (`TestAPageSavedDuringASearchGivesAVisitorNoTask` in `go/retrieval_test.go`).
 - **A group's pages** are one index, a layer of the view (or what the view starts from, where the group has more docs than any other place the asker reads): the keyword index of the shared pages has nothing of a group's;
   its pages are searched along with the shared ones by its members and nobody else, as a user's private pages are by them
-  (`placeOfDoc`, `docPlace`, `Index.View`; with the group's lists' tasks, A group's lists in `docs/spec/tasks.md`),
+  (`PlaceOfDoc`, `DocPlace`, `Index.View`; with the group's lists' tasks, A group's lists in `docs/spec/tasks.md`),
   so a group's words, counts and lengths take part in no one else's ranking, and a typo of a word only the group has suggests nothing to anyone else.
   Its index is made when a member first searches, for all of them, and kept in files of the group's own (A group's index files):
   every further member's search finds it there, a start too,
@@ -283,14 +283,14 @@ With users, a search finds what its user may see and nothing else, and what they
 
 ### Nothing is kept per viewer
 
-The docs are kept by their place (`indexCache.view`, `arrange`; `docPlace`: the shared pages, the shared tasks, a user's private pages, a user's private tasks, a group's folder, a group's lists' tasks, no one's),
-each place's with an index of its own (`placeDocs`, a `docSet`: its docs' lengths and postings, numbered among themselves),
+The docs are kept by their place (`IndexCache.View`, `arrange`; `DocPlace`: the shared pages, the shared tasks, a user's private pages, a user's private tasks, a group's folder, a group's lists' tasks, no one's),
+each place's with an index of its own (`PlaceDocs`, a `DocSet`: its docs' lengths and postings, numbered among themselves),
 made when someone who sees the place first searches, and kept.
 A place's tasks have an index beside its pages', with the place's pages that say tasks' titles (Who searches what).
 A doc of the place that changes after is a change to that index (Keeping the index current):
-the docs gone from it are left out, the new ones are a small layer beside it, and only past `maxChanges` is the place's index built again.
+the docs gone from it are left out, the new ones are a small layer beside it, and only past `MaxChanges` is the place's index built again.
 So an edit in a group's folder costs the next member's search that one page, read and tokenized, whatever the folder's size, and costs no one else anything.
-Who sees one page of a place sees them all, and so with its tasks (`canSee` and `canSeeTask` ask the place), so a search asks once per place and kind.
+Who sees one page of a place sees them all, and so with its tasks (`CanSee` and `CanSeeTask` ask the place), so a search asks once per place and kind.
 Its view is the index of one of the places its viewer sees with the others' as layers of it
 (`Index.View`; `Index.Layer`, `textsearch.Layer`: an index's documents, some left out, numbered on from the documents before), put together per search: a few words, whatever the wiki's size,
 since what the views share (each doc's place in the order, a place's docs with their numbers, what the changed docs take from its base's statistics) is worked out once per change of the place, not per viewer.
@@ -309,13 +309,13 @@ Pages and tasks are scored in **one combined index** so their relevance scores a
 
 ### What is indexed
 
-- **Pages**, and their sections for `search_wiki` and section links (`pageChunks`).
-  A page's documents are made once and cached in `searchDocCache` keyed by slug, its sections in `chunkDocCache`, invalidated per-file on `mtime` change (so on-disk edits stay reflected).
+- **Pages**, and their sections for `search_wiki` and section links (`PageChunks`).
+  A page's documents are made once and cached in `SearchDocCache` keyed by slug, its sections in `ChunkDocCache`, invalidated per-file on `mtime` change (so on-disk edits stay reflected).
   A page with `[[task:…]]` is indexed with its tasks' titles in the references' place, its sections as its own doc,
   so both are made anew when the tasks change too (`freshDoc`, `freshChunks`; `tasksMtimes`): a section is found by the title its task has now, and by none it had.
-  One read of the file makes a page's doc and its sections, whichever of the two a search lists first (`pageSearchDocs`, `chunkDocs`, `pageCache.take`), so a change costs a read, not two
+  One read of the file makes a page's doc and its sections, whichever of the two a search lists first (`PageSearchDocs`, `ChunkDocs`, `PageCache.take`), so a change costs a read, not two
   (`TestAPagesSectionsFollowItsTasks` in `go/retrieval_test.go`).
-- **Tasks**: their docs come from `taskSearchDocs()`: title, description, comments, tags (as `#tag` words in the text, and as a `tags` list for the `#tag` filter) and the name of its list (`taskSearchText`).
+- **Tasks**: their docs come from `TaskSearchDocs()`: title, description, comments, tags (as `#tag` words in the text, and as a `tags` list for the `#tag` filter) and the name of its list (`taskSearchText`).
 
 ### A task's record
 
@@ -330,15 +330,15 @@ and the rest its id, title and times;
 its short words (a list's name, a user's, a tag, a day) are one string for all records that say them (`same`).
 Smaller than that would be another kind of doc for the search itself, not a leaner record.
 
-**Made file by file** (`taskDocs.files`): when a task file changes, that file's docs are made anew, from what the store has parsed, without a copy of the tasks (`taskfiles.Look`);
+**Made file by file** (`TaskDocs.files`): when a task file changes, that file's docs are made anew, from what the store has parsed, without a copy of the tasks (`taskfiles.Look`);
 every other file's stay, unread.
 A task that didn't change keeps its doc, which is how the index tells what did.
 
-**An archive's docs are kept in Zonewiki's folder** (`.zone/index/tasks/<hash>.gob`: `archiveDocs`, `saveArchiveDocs`; the records with their keys, as made from the file with that time and size),
+**An archive's docs are kept in Zonewiki's folder** (`.zone/index/tasks/<hash>.gob`: `archiveDocs`, `SaveArchiveDocs`; the records with their keys, as made from the file with that time and size),
 so a start knows the closed tasks of earlier months without reading them: its first search reads no archive but for a hit in one.
 Whose a task is never comes from there: it is the folder its archive is in.
 
-Ranking tasks for an assistant (`search_tasks` with a query, the tag hints of `create_task`) goes through this index too, among the tasks asked for (`searchWhere`),
+Ranking tasks for an assistant (`search_tasks` with a query, the tag hints of `create_task`) goes through this index too, among the tasks asked for (`SearchWhere`),
 not through an index built over them each time, which read every one of them.
 So an assistant's tasks are ranked as the browser's search ranks tasks: a word's weight is by how rare it is in the wiki the user sees, pages included, not among the tasks asked for.
 
@@ -348,11 +348,11 @@ A page's or section's doc keeps only what all of its page's docs share (slug, ti
 not its text, its tokens, nor a section's heading, path, anchor or semantic key.
 Those are read from its file again when asked for (`body`, `tokens`, `section`: a section's from its page split again),
 which a search does only for the docs it shows or checks,
-through `docTexts`,
+through `DocTexts`,
 which keeps the texts and splits read again (and the texts squashed of docs not in an index file) up to 16 MB (`docTextsMax`) and then starts over.
 A big wiki has hundreds of thousands of sections, and their docs were most of its memory: a doc is 136 bytes (`TestSearchDocStaysSmall`).
 A task's own fields (its text, status, year, last activity) hang off its doc (`taskDocInfo`), so a page's or section's doesn't carry them.
-`search_wiki`'s fusion with semantic search matches a section by its key (`semKey`), worked out only for the pages its semantic hits are on (each hit names its page).
+`search_wiki`'s fusion with semantic search matches a section by its key (`SemKey`), worked out only for the pages its semantic hits are on (each hit names its page).
 
 So excerpts, highlights, section links and `search_wiki`'s passages read the files of the docs they show;
 a page gone since is left out of the results, a page changed since gives its text now (the next search makes its doc anew).
@@ -362,22 +362,22 @@ a `-word` filter asks the postings (`DocsWith`),
 and leaving out a changed page takes one pass over them (`Without`), once per change.
 What that costs: a page that was edited is read and tokenized once, for the changes of its place's index (Nothing is kept per viewer),
 a page that is one user's own once more at each start, when they first search (it is in no file),
-and a rebuild past `maxChanges` reads, splits and tokenizes everything, its tokens and its text squashed from one fold (`indexed`, `TokensAndSquash`).
+and a rebuild past `MaxChanges` reads, splits and tokenizes everything, its tokens and its text squashed from one fold (`Indexed`, `TokensAndSquash`).
 
 ### Keeping the index current
 
-The BM25 index itself is cached (`searchIndex()`, `indexCache`), keyed by the identities of the cached docs.
+The BM25 index itself is cached (`SearchIndex()`, `IndexCache`), keyed by the identities of the cached docs.
 A change to a page or task does not build it again: the cache keeps the index made at the last rebuild,
 leaves out the docs that are gone from it and adds the new ones (`Index.View`: what is left out, `Without`, and a layer of the new ones),
 searched with the statistics of the docs that are left,
 so hits,
 scores and the order of equal scores are exactly those of an index built over them (tests compare the two on random edits);
 a task that didn't change keeps its doc, so only what changed counts.
-Only when the changes pass 2% of the docs (`maxChanges`, at least 32) is it built again, so an edit costs a few percent of a rebuild on average.
-Each place's index is kept this way, the shared place's as any other's, each for itself (`docSet`: `update`, `settle`, `build`): a change in one is no change to another.
+Only when the changes pass 2% of the docs (`MaxChanges`, at least 32) is it built again, so an edit costs a few percent of a rebuild on average.
+Each place's index is kept this way, the shared place's as any other's, each for itself (`DocSet`: `update`, `settle`, `build`): a change in one is no change to another.
 
-`iterPages` walks the wiki skipping `_*` and hidden folders (`SkipDir`), instead of walking `.git`'s objects;
-a search lists the pages and their files' mtimes once (`rq.pageStats`), for both its indexes and its results' task lists, instead of walking and checking every file three times.
+`IterPages` walks the wiki skipping `_*` and hidden folders (`SkipDir`), instead of walking `.git`'s objects;
+a search lists the pages and their files' mtimes once (`rq.PageStats`), for both its indexes and its results' task lists, instead of walking and checking every file three times.
 Likewise it looks at the task files' times once for what its page docs and their sections are held to (`rq.tasksKey`): both indexes of one search go by the same tasks.
 
 ## Ranking
@@ -489,11 +489,11 @@ Where its speed and memory were measured is the commits' messages (`git log go/i
 
 Each page is split at its headings, as the markdown parser finds them (`semantic.ChunkSections`, `render.HeadingsIn`: setext and indented ones too, not those in code, comments, quotes or lists), long sections further at paragraphs (`maxChunkChars`).
 Each chunk is embedded as `title\nheading path\nbody`, the path being the heading after the ones it sits under (`Problems › Windows`, `semantic.ChunkText`): a section headed "Windows" or "Next steps" says little on its own.
-The BM25 section index (`pageChunks`) keeps the section's own heading
+The BM25 section index (`PageChunks`) keeps the section's own heading
 (with the path in its tokens too, every parent word repeated across sibling sections cost keyword ranking on a test set: `./run.sh eval`),
 and `search_wiki` shows the path (`Page › Problems › Windows`);
 the anchor stays the section's own heading's.
-`semanticText` drops the frontmatter block, the H1 and the `[[tasks: …]]` directives (markup, not content: pages holding only a task list embed came out as each other's closest match) and puts tldr and tags first.
+`SemanticText` drops the frontmatter block, the H1 and the `[[tasks: …]]` directives (markup, not content: pages holding only a task list embed came out as each other's closest match) and puts tldr and tags first.
 
 **Tasks** are embedded too, one vector each, from their search text (title, description, comments, `#tags` and list; `semanticTasks`, the index's tasks function, started in `main` once the task files are set up),
 keyed by a hash of it in the same cache (`"tasks"`: id → hash), so only new or edited tasks are embedded.
@@ -501,7 +501,7 @@ keyed by a hash of it in the same cache (`"tasks"`: id → hash), so only new or
 ### The vector cache
 
 No vector database.
-Vectors are in memory and cached in `$ZONE_DATA/.zone/index/embeddings.json` (rebuildable, listed in `.git/info/exclude` so it never shows as uncommitted; `iterPages` skips hidden dirs).
+Vectors are in memory and cached in `$ZONE_DATA/.zone/index/embeddings.json` (rebuildable, listed in `.git/info/exclude` so it never shows as uncommitted; `IterPages` skips hidden dirs).
 The cache is content-addressed (chunk text hash → vector) and per model: editing one section re-embeds only that section, a model change starts over.
 
 **Which pages refer to tasks**: the cache says of each page whether the file its chunks were made from had a `[[task:…]]` (`task_refs`; Who searches what).
@@ -527,9 +527,9 @@ Tasks have their own, higher floor (0.3 for the default model): short texts let 
 
 ### Hybrid ranking
 
-`rankedDocs` merges the BM25 list and the semantic list (page hits and task hits, ordered by similarity together, `bySimilarity`) by reciprocal rank fusion
+`RankedDocs` merges the BM25 list and the semantic list (page hits and task hits, ordered by similarity together, `BySimilarity`) by reciprocal rank fusion
 (`Fuse`, `rrfK = 60`, ranks only, so the two score scales never need normalising).
-Then two rules, both in `hybrid`, in the browser's search, `search_wiki` and `search_tasks`' query alike:
+Then two rules, both in `Hybrid`, in the browser's search, `search_wiki` and `search_tasks`' query alike:
 
 | Query | Is | Its results |
 |-------|----|-------------|
@@ -542,7 +542,7 @@ Zonewiki's floor holds both rankings to what they find (Zonewiki's own floor bel
 
 #### Ties
 
-**Ties go by meaning for a question, by BM25 for a lookup** (`hybrid`): each by the ranking that kind of query trusts.
+**Ties go by meaning for a question, by BM25 for a lookup** (`Hybrid`): each by the ranking that kind of query trusts.
 Ties are common, since the fusion knows ranks alone:
 two docs whose ranks are swapped between the rankings (first and second, second and third),
 and the best doc by words alone against the best by meaning alone.
@@ -587,7 +587,7 @@ pages and sections,
 is a file,
 `.zone/index/pages.idx` and `.zone/index/sections.idx` for its pages,
 `tasks-pages.idx` and `tasks-sections.idx` beside them for its tasks and the pages that say tasks' titles (each index ranks tasks with its docs, so each has the tasks' words)
-(where a place's index is kept is `placePath`'s to say: the shared place's there, a group's in A group's index files, a user's own in memory;
+(where a place's index is kept is `PlacePath`'s to say: the shared place's there, a group's in A group's index files, a user's own in memory;
 a place without docs has no index and writes no file, the shared place too, in a wiki where every page and task is a user's or a group's; a file of the shared place that an earlier start left stays and is read by no one),
 mapped into memory read-only (`syscall.Mmap`; where there is none, as on Windows, read into memory),
 so it isn't in Go's heap and the kernel can drop its pages and read them again.
@@ -606,16 +606,16 @@ one Zonewiki can't read (another version, cut short, damaged, or not as the writ
 
 ### A start without a rebuild
 
-Each doc has a key in it, a hash of what its tokens are made from (`docKey`; raise `indexKeyVersion` when that changes):
-on a start, the docs whose key the file has get their numbers back and the others are changes, as after an edit, so a start doesn't build the index (past `maxChanges` it does).
-With each doc the file keeps what makes the doc again (`docMeta`: its slug, title, tags, mtime, which section it is),
+Each doc has a key in it, a hash of what its tokens are made from (`DocKey`; raise `indexKeyVersion` when that changes):
+on a start, the docs whose key the file has get their numbers back and the others are changes, as after an edit, so a start doesn't build the index (past `MaxChanges` it does).
+With each doc the file keeps what makes the doc again (`DocMeta`: its slug, title, tags, mtime, which section it is),
 so a start makes the docs of the pages whose mtime is still the one there from the file (`seedPageDocs`, `seedChunkDocs`) and reads none of them:
 its first search only lists the pages (a page with `[[task:…]]` is read, once: its doc and its sections depend on the tasks too).
 A page's sections are told from the sections' file, and whether they are a page's with `[[task:…]]` from what the pages' file says of that page (`seededPages`).
 A doc whose file changed while a rebuild read it is written under no key, so a start doesn't take its tokens for the doc.
 
 A doc of a file that no doc claims is left out, as after an edit, unless its key is that of a doc which is another place's now:
-then the file was written for another split of the docs, and it is written anew without them before a search reads it (`docSet.load`, `moved`; merged from the file, so no page is read for it).
+then the file was written for another split of the docs, and it is written anew without them before a search reads it (`DocSet.Load`, `moved`; merged from the file, so no page is read for it).
 That is what a start does with the files of a Zonewiki that kept the shared tasks in one index with the pages:
 the pages' files are written again without the tasks and the pages that refer to one, before a visitor's search reads them,
 and the tasks' files are made, which reads every shared task once.
@@ -634,10 +634,10 @@ docs in another order than the file's (a task moved in its list) keep their numb
 A group's docs are in files of the group's own, in its folder `.zone/index/groups/<group>/`:
 `pages.idx` and `sections.idx` for the pages in `groups/<group>/`, `tasks-pages.idx` and `tasks-sections.idx` for its lists' tasks and its pages that say tasks' titles (each index ranks tasks with its docs, so each has the tasks' words).
 They are index files like the shared ones (the same format, written, merged, mapped and checked the same way, readable by Zonewiki's user alone),
-made when a member first searches and written anew when the group's changes pass `maxChanges`.
-The shared files have nothing of a group, and a group's files are opened for its members' searches alone (`placePath`, `placeDocs.prepare`),
+made when a member first searches and written anew when the group's changes pass `MaxChanges`.
+The shared files have nothing of a group, and a group's files are opened for its members' searches alone (`PlacePath`, `PlaceDocs.prepare`),
 so a group's words stay out of everyone else's ranking and typo matching as they do in memory (Who searches what).
-A start finds them as it finds the shared ones (`startFiles`, which asks `placePath` where each place's files are, the shared place's and each group's, a group no one is in any more included while its folder of index files is there; `seedPageDocs`; every file is opened once, a place's tasks' too): a member's first search reads no page of the group that hasn't changed since,
+A start finds them as it finds the shared ones (`startFiles`, which asks `PlacePath` where each place's files are, the shared place's and each group's, a group no one is in any more included while its folder of index files is there; `seedPageDocs`; every file is opened once, a place's tasks' too): a member's first search reads no page of the group that hasn't changed since,
 and nor does anyone else's (the group's docs come from the files' metas for every search, since listing the docs comes before asking who sees them).
 A phrase is checked in a group's file as in the shared one (`TextHas`).
 The files of a group whose pages or tasks are gone (the group removed or renamed, the folder emptied, users turned off) are removed at the next search, and at a start whatever is there for no group's docs (`sweep`).
@@ -647,7 +647,7 @@ What is one user's own (their private pages and private tasks) has no file: it i
 
 ## Measuring retrieval
 
-`zonewiki eval` (`go/eval.go`) measures how well `search_wiki`'s retrieval (`retrieve`, sections rather than pages) finds the answers in your own wiki,
+`zonewiki eval` (`go/eval.go`) measures how well `search_wiki`'s retrieval (`Retrieve`, sections rather than pages) finds the answers in your own wiki,
 so a change to chunking, ranking or the model can be judged by numbers rather than by feel.
 
 ### The questions
@@ -665,15 +665,15 @@ Tasks are results as in `search_wiki`.
 
 ### The report
 
-Per mode (`keyword`, BM25 alone; `hybrid`, fused with semantic search when `ZONE_SEMANTIC_SEARCH` is on): hit@1, hit@3, hit@k (default 8, `search_wiki`'s default limit) and MRR (mean of 1/rank, 0 when not found).
+Per mode (`keyword`, BM25 alone; `Hybrid`, fused with semantic search when `ZONE_SEMANTIC_SEARCH` is on): hit@1, hit@3, hit@k (default 8, `search_wiki`'s default limit) and MRR (mean of 1/rank, 0 when not found).
 A question is found at the rank of the first result matching one of its targets; a page target matches any of its sections.
 Then the questions not ranked first in every mode, with their rank per mode (`-` = not in the top k).
 
 ### The query log
 
-With `query-log = yes` in the settings file (off by default), `search_wiki` appends each query to `.zone/queries.jsonl` (`logQuery`),
-one JSON line: `at` (local time), `q`, `under` when given, and `results`, what it found as targets (`slug#anchor`, `task:<id>`, `resultTarget`).
-In `.zone/`, so never in git, and readable by Zonewiki's user alone (0600); past 1 MB (`queryLogMax`) the file moves to `queries.1.jsonl`, replacing the one before.
+With `query-log = yes` in the settings file (off by default), `search_wiki` appends each query to `.zone/queries.jsonl` (`LogQuery`),
+one JSON line: `at` (local time), `q`, `under` when given, and `results`, what it found as targets (`slug#anchor`, `task:<id>`, `ResultTarget`).
+In `.zone/`, so never in git, and readable by Zonewiki's user alone (0600); past 1 MB (`QueryLogMax`) the file moves to `queries.1.jsonl`, replacing the one before.
 A write that fails is logged (`[queries] …`) and doesn't fail the search.
 Only `search_wiki`: the browser's search runs as you type, so its queries are fragments.
 
@@ -703,5 +703,5 @@ The floor says what search does, not what it should.
 
 ### Read-only
 
-The semantic cache is read from the wiki (`.zone/index/embeddings.json`), sections changed since are embedded into a temporary copy, never written back (`semanticFromEnv`, the index without its worker).
-The keyword indexes' files are read, never written: a rebuild stays in memory (`writeIndexFiles`).
+The semantic cache is read from the wiki (`.zone/index/embeddings.json`), sections changed since are embedded into a temporary copy, never written back (`SemanticFromEnv`, the index without its worker).
+The keyword indexes' files are read, never written: a rebuild stays in memory (`WriteIndexFiles`).

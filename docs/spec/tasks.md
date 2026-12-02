@@ -19,7 +19,7 @@ Syntax: `[[tasks: param=value param2=value2]]`.
 
 The colon makes it an embed: `[[Tasks]]` stays a link to a page called Tasks.
 Case doesn't matter (`[[Tasks:]]`), nor a space after the colon (`[[tasks:list=shop]]`).
-(`tasksRE`, `embedArgs`.)
+(`TasksRE`, `EmbedArgs`.)
 
 ```markdown
 [[tasks:]]
@@ -56,7 +56,7 @@ A new task made there goes into it.
 On a shared page the name is the shared list; on a page in your private folder your own list of that name first.
 A name no list has shows a line that says so, with a button that makes the list (A list that isn't there).
 `list=inbox` shows the Inbox, the tasks in no list: with users whoever looks their own (Lists → The Inbox; `list=none` says the same).
-The name is cleaned like tags, lowercased (`cleanList`).
+The name is cleaned like tags, lowercased (`CleanList`).
 
 `mine=1` shows My tasks, with your settings of it, and a new task made there goes into the Inbox; an embed of no list is All tasks, with its settings.
 Over the settings of what an embed shows, its `view`, `group`, `tag` and `assignee` are this page's.
@@ -141,7 +141,7 @@ A task has two independent dates; changing one never moves the other.
 A past start date is not overdue, it means "available since" (cards show "since Sep 21").
 
 **A date is kept as `YYYY-MM-DD`**, its month and day zero-padded (`due_date`, `start_date`, `last_done`): every comparison of dates, in the server and in the browser, compares the text, so `2026-1-5` would sort after `2026-10-01` and be on no day's tab.
-The API reads a month or a day of one digit and keeps it padded (`cleanDay` in `go/tasks.go`; Task API in `docs/spec/routes.md`), and so does an import or an undo that brings a task back (`sanitizeSnapshot`); quick-add and an assistant's `due`/`start` take `YYYY-MM-DD` with two digits each, or a date word.
+The API reads a month or a day of one digit and keeps it padded (`cleanDay` in `go/tasks.go`; Task API in `docs/spec/routes.md`), and so does an import or an undo that brings a task back (`SanitizeSnapshot`); quick-add and an assistant's `due`/`start` take `YYYY-MM-DD` with two digits each, or a date word.
 Dates stored unpadded by the API before 2026-11-20 aren't rewritten at start: only a client sending such a date by hand could have made one (the browser and the MCP tools always sent two digits), and setting the date again mends it.
 
 The edit modal's "Days before due" is just another way to enter the start date (`start = due − N`) and is not stored; the dialog shows it once asked for ("+ Days before due", with a due date).
@@ -167,7 +167,7 @@ It doesn't block saving.
 Unset: US-English dates and weeks from Monday (an explicit `en-US` starts them on Sunday).
 Only dates: Today, Tomorrow, Tmrw, the shortcuts' labels and the rest of the UI stay English.
 
-`loadSettings` refuses a value that isn't a tag shape (`localeRE`);
+`LoadSettings` refuses a value that isn't a tag shape (`localeRE`);
 `layout.html` puts it on `<body data-locale>`,
 and `js/taskutil.js` (`LOCALE`, `DATES`) passes it to `tasks-core.js`'s helpers: `shortDate` (every date a card, a toast and the dialog write that isn't Today, Tomorrow or Yesterday: `formatDate` in `js/taskutil.js`, so a card's ⏰ and 📅, "since …", Closed's "done:" with the ISO date as its tooltip, history, comments; "Oct 5" or "5. Okt.", the year added when it isn't this year; or ISO, below),
 `fullDayLabel` (the Plan board's days after Tomorrow),
@@ -221,7 +221,7 @@ A tag sorts tasks; it never puts one in a list.
 ### A task's list
 
 `list` is the list's name, after the tags (`"list": "shop"`), and no key at all when the task is in the Inbox (see Lists).
-Which list of that name is the task's file's to say: a task in a user's files is in one of their private lists (without `list`: in their Inbox), any other in a shared one (`taskList`).
+Which list of that name is the task's file's to say: a task in a user's files is in one of their private lists (without `list`: in their Inbox), any other in a shared one (`TaskListRef`).
 So a name has to be unique only within one registry, and nobody learns another user's names from it.
 
 A write takes a list as the user names it (its name, or `shared/<name>`: List names), `""`, `null` or `inbox` for the Inbox (with users not for a shared task, which is always in a list: 400); a name no list has is a 400.
@@ -233,7 +233,7 @@ With users the API also answers `"private": true|false`, from where the task is 
 No key at all when there is none: in the file and in the API's answers, so a wiki that assigns nothing keeps its files as they were.
 A write takes a user's name, `me` (whoever writes) or `""`/`null`/`none` (no one); a leading `@` and the case don't matter.
 
-`created_by` is the user who made the task (`Task.CreatedBy`, set by `createTask`, carried on by a series' next occurrence).
+`created_by` is the user who made the task (`Task.CreatedBy`, set by `CreateTask`, carried on by a series' next occurrence).
 No key in the file without one: a wiki without users, or a task written by hand.
 It is not taken from a write.
 
@@ -476,7 +476,7 @@ The filter carries over into Closed, so a click shows the closed tasks it matche
 
 **Closed shows a page, which the server answers** (`GET /api/tasks/closed?limit=`, `Store.ClosedPage`, `loadClosed` in `js/taskdata.js`): of the year's closed tasks of the list's scope that the filter field's words take, the latest closed first, the first 50, and how many there are (`{tasks, total}`).
 **Show more (N remaining)** asks for 50 more, a change of the filter asks again (a moment after the last key: `closedStale`), and a link to a closed task (`?task=`) gets that task among them however far down.
-The server reads the filter as the browser does (`parseTaskFilter`, `taskFilter.matches` in `go/tasksyntax.go`: every word of Filtering), and looks through the year's tasks without copying them, so it copies and sends the page alone (at most 2,000 at once, `closedPageMax`): a team's year of closed tasks is too much for one answer.
+The server reads the filter as the browser does (`ParseTaskFilter`, `taskFilter.matches` in `go/tasksyntax.go`: every word of Filtering), and looks through the year's tasks without copying them, so it copies and sends the page alone (at most 2,000 at once, `closedPageMax`): a team's year of closed tasks is too much for one answer.
 Without `?limit=` the route still answers every closed task of the year the user sees.
 `/api/tasks` returns open tasks only, so closed tasks are fetched only when Closed is opened (`fetchClosed`, one request at a time); `tasksGen` refetches if `fetchTasks` replaced the list meanwhile.
 
@@ -503,7 +503,7 @@ A task without a place (`sort_order` null: a file edited by hand, an import, an 
 
 #### A move is saved as a move
 
-A list tells the server each moved task with the task now before it and the next one after it that didn't move (`TasksCore.orderMoves`, `placeShown` in `js/taskorder.js`; `POST /api/tasks/reorder` with `moves: [{id, after, before}]`), and the server gives the task a number between those two's as it has them by then (`placeTasks`, `placeBetween` in `go/tasks.go`; `sort_order` is a number, not a count), writing no other task.
+A list tells the server each moved task with the task now before it and the next one after it that didn't move (`TasksCore.orderMoves`, `placeShown` in `js/taskorder.js`; `POST /api/tasks/reorder` with `moves: [{id, after, before}]`), and the server gives the task a number between those two's as it has them by then (`PlaceTasks`, `placeBetween` in `go/tasks.go`; `sort_order` is a number, not a count), writing no other task.
 So a list that is stale in someone's browser doesn't put its old order back over what a colleague ranked meanwhile; neighbours that are no longer in that order leave `after` to say where.
 My tasks' order, which is one user's own, is changed by moves too, so that a phone doesn't put its old order back over what was ranked at the desk (My tasks' own order).
 
@@ -521,7 +521,7 @@ Tasks you don't see may stand in that spot, the order being one for all: their n
 #### A position in the order
 
 A task can also be given its place by naming it: `position` on `POST /api/tasks` and `PUT /api/tasks/<id>` (Updating a task in `docs/spec/routes.md`), and an assistant's `create_task` and `update_task` (`position`, `after`, `before`; `create_task` in `docs/spec/mcp.md`).
-`top` puts the task above the first task, `bottom` below the last, `{after: id}` and `{before: id}` right next to that task: the server finds the neighbour on the other side in the order it has, and the task gets the number between the two as a drop does (`movesTo`, then `placeTasks`), in the write's own commit.
+`top` puts the task above the first task, `bottom` below the last, `{after: id}` and `{before: id}` right next to that task: the server finds the neighbour on the other side in the order it has, and the task gets the number between the two as a drop does (`movesTo`, then `PlaceTasks`), in the write's own commit.
 Several tasks given one position (an assistant's `update_task` with `ids`) go there one after the other, in the order given, as a drop of several selected tasks.
 The task to put it by must be open, and one the user sees: one they don't is refused in the words for a task that isn't there.
 The order is one for all tasks, so the place holds in every view that shows both tasks; My tasks' own order is left as it is, as a drop in a list's view leaves it.
@@ -601,8 +601,8 @@ The app says where its settings go in `data-settings-*` on `.tasks-app`, from `b
 |------|---------|---------|
 | A list's own settings | the registry (The registry), wherever the dialog was opened: on `/tasks?list=<name>` or on a page that shows the list; they hold wherever the list shows | `{"name": "shop", "limit": "8"}` |
 | An embed on a page | that `[[tasks: …]]`: the tab, the grouping and the filter, and nothing else | `[[tasks: tag=work view=open]]` |
-| All tasks (`/tasks`) | the shared registry's `all` (`allTasksParams`), for everyone; no pin and no filter (`allSettingKeys`) | `"all": {"view": "open", "limit": "5"}` |
-| My tasks (`/tasks?mine=1`) | your registry's `mine` (`mineParams`, `setMineParams`, `mineSettingKeys`; without users the shared registry's), for you alone; no pin and no filter | `"mine": {"view": "today", "limit": "5"}` |
+| All tasks (`/tasks`) | the shared registry's `all` (`allTasksParams`), for everyone; no pin and no filter (`AllSettingKeys`) | `"all": {"view": "open", "limit": "5"}` |
+| My tasks (`/tasks?mine=1`) | your registry's `mine` (`MineParams`, `SetMineParams`, `mineSettingKeys`; without users the shared registry's), for you alone; no pin and no filter | `"mine": {"view": "today", "limit": "5"}` |
 
 My tasks' dialog says "For My tasks: yours alone." (without users "For My tasks.")
 Unset, it opens on Today, with Plan on the Open tab and no limit.
@@ -614,22 +614,22 @@ The dialog sends only what was changed (`changedParams`) to `POST /api/tasks/set
 
 | Body | Writes |
 |------|--------|
-| `{list, set}` | a list's settings (`setListSettingsOp`) |
+| `{list, set}` | a list's settings (`SetListSettingsOp`) |
 | `{page, index, was, set}` | an embed on a page |
 | `{all: true, was, set}` | All tasks |
 | `{mine: true, was, set}` | My tasks |
 
 `set` maps a setting to its new value, `""` taking it out; `was` is an embed's params as the dialog saw them.
 So saving without a change writes nothing, and a param the dialog doesn't know stays as written.
-The server checks each value (`checkEmbedSettings`: one word without `[`, `]` or a backtick; `view` a view, `group` one of `none`, `day`, `person`, `list`, `limit` 1–99, `new` cleaned like tags, `keep` and `noshare` a yes, `home` `off`, `assignee` words of the filter, `mail` the kinds of mail, and only where a task can be given to you; a list takes only its own settings, `listSettingKeys`, an embed only an embed's, `embedSettingKeys`: `list` and `pin` are refused).
+The server checks each value (`CheckEmbedSettings`: one word without `[`, `]` or a backtick; `view` a view, `group` one of `none`, `day`, `person`, `list`, `limit` 1–99, `new` cleaned like tags, `keep` and `noshare` a yes, `home` `off`, `assignee` words of the filter, `mail` the kinds of mail, and only where a task can be given to you; a list takes only its own settings, `ListSettingKeys`, an embed only an embed's, `EmbedSettingKeys`: `list` and `pin` are refused).
 
-An embed's params are rewritten in place (`setEmbedParams`, `setEmbedArgs`): a param keeps its place,
+An embed's params are rewritten in place (`SetEmbedParams`, `SetEmbedArgs`): a param keeps its place,
 a new one goes last,
 one written twice is written once;
 the rest of the page is untouched.
 Opens on is written as `view=` (`today`, `open`), and what the Open tab shows as `group=`: each when it was changed or was written already (`changedParams`); on a page both are the page's, on `/tasks?list=` the list's.
 
-A page is changed in one commit, "Change the task list's settings on <slug>" (`changePageOp`: what it held uncommitted is committed first), a list in "Change the settings of list #<name>", All tasks in "Change the settings of All tasks", My tasks in "Change the settings of My tasks".
+A page is changed in one commit, "Change the task list's settings on <slug>" (`ChangePageOp`: what it held uncommitted is committed first), a list in "Change the settings of list #<name>", All tasks in "Change the settings of All tasks", My tasks in "Change the settings of My tasks".
 When the `[[tasks: …]]` is no longer as the dialog saw it (the page was edited meanwhile), nothing is written: 409, "The page has changed since.
 Reload it and try again."
 Other refusals: 400 with the reason, 403 for a viewer, 404 for a page or a list you can't see; the dialog shows the message.
@@ -641,7 +641,7 @@ A list's tasks can be saved as a file, to keep a copy, move a list to another wi
 **Export tasks** and **Import tasks…** are in the list's **⋯ menu** in the toolbar, under List settings… (`#task-more-btn`, `.tasks-more-btn`; the cards' menu, `showMenu` in `js/taskmenu.js`, a bottom sheet on phones; the code in `js/tasksettings.js`).
 The ⋯ menu is there for whoever sees the tasks, not only where a list has settings (`Menu` in `buildTasksEmbed`): not in sharing mode, nor in the headless app or for a name no list has.
 **Export tasks** is in it for whoever sees the tasks, a viewer and a list's member who doesn't manage it too (the route answers what they see);
-**Import tasks…** for who may write the tasks (`data-writes`: not a viewer), as the route asks: `mayWriteTasks`, and `canWriteList` for the list imported into.
+**Import tasks…** for who may write the tasks (`data-writes`: not a viewer), as the route asks: `MayWriteTasks`, and `CanWriteList` for the list imported into.
 
 ### Export tasks
 
@@ -688,7 +688,7 @@ The dialog's field (optional; `also`) gives the imported tasks a tag too, on top
 
 #### Names in comments and history
 
-With users (`checkArrived` in `go/taskby.go`) a non-admin's import keeps their own name on a comment or a history entry and blanks everyone else's (by no one), as the file could say anything, unless Zonewiki has seen that comment, with that text, or that entry under that name on that task since it started, and the task comes back as Zonewiki had it (a task deleted and imported back, its title and description as they were); an admin's keeps the file's names (a wiki moved, a backup put back; Who made a change in `docs/spec/users.md`).
+With users (`CheckArrived` in `go/taskby.go`) a non-admin's import keeps their own name on a comment or a history entry and blanks everyone else's (by no one), as the file could say anything, unless Zonewiki has seen that comment, with that text, or that entry under that name on that task since it started, and the task comes back as Zonewiki had it (a task deleted and imported back, its title and description as they were); an admin's keeps the file's names (a wiki moved, a backup put back; Who made a change in `docs/spec/users.md`).
 
 ## Interaction
 
@@ -840,7 +840,7 @@ A press outside only closes it: `pointerdown` in the capture phase, then `swallo
 
 ### A task's link
 
-**Copy link** in a task's ⋯ menu puts the task's full URL in the clipboard (`taskHref`, as `taskLink` builds it: `/tasks?task=<id>&view=open`, `view=closed` (with `&year=` from an earlier year's archive) for a done task, `&list=` for a task in a list).
+**Copy link** in a task's ⋯ menu puts the task's full URL in the clipboard (`TaskHref`, as `TaskLink` builds it: `/tasks?task=<id>&view=open`, `view=closed` (with `&year=` from an earlier year's archive) for a done task, `&list=` for a task in a list).
 Paste it anywhere: chat, mail, a page.
 `?task=<id>` selects, scrolls to and flashes (`.task-flash`) that task; a missing task gets a notice.
 A newly created task is flashed the same way when the view shows it.
@@ -961,7 +961,7 @@ It asks first, has no undo, and takes the task out of its file in a commit ("Del
 
 Who may (`mayDeleteTask` in `go/tasks.go`; `DELETE /api/tasks/<id>` and `batch-delete` answer 403 "Only who made a task, or an admin, deletes it" otherwise): without users anyone; with users who made the task (`created_by`), an admin, its user for a private one, and anyone for a task nobody is known to have made (no `created_by`: one made without users, or written by hand).
 Others have seen a shared task, so anyone else closes it.
-The same routes take back what was just made: the tasks the page editor created (their maker's), and an import's (what a user imported is theirs to delete while Zonewiki runs: `noteBrought`).
+The same routes take back what was just made: the tasks the page editor created (their maker's), and an import's (what a user imported is theirs to delete while Zonewiki runs: `NoteBrought`).
 An assistant (MCP) deletes no task, but for one a change of its user's made, by undoing that change (`undo_changes`), which is itself undone as easily.
 
 ### Setting dates quickly
@@ -1201,14 +1201,14 @@ Code is highlighted once, when the HTML arrives.
 
 ## History
 
-The server logs what happens to a task in its history (`logEvent` in `go/tasklogic.go`; the task's `history`, oldest first).
+The server logs what happens to a task in its history (`LogEvent` in `go/tasklogic.go`; the task's `history`, oldest first).
 Only these events; title, tag or order edits are not logged.
 
 | Event | Logged when | `by` (with users) | `from` / `to` |
 |-------|-------------|-------------------|---------------|
 | `created` | a new task; not a series' next occurrence (below); its first dates and first assignee are part of it, not changes | who made it | |
 | `start`, `due` | the date actually changes (`applyTaskFields`) | who changed it | the dates, `null` none |
-| `done` | the task is completed, a keep task too (whose cleared start date and deadline are part of it: `keepDone`) | who completed it | |
+| `done` | the task is completed, a keep task too (whose cleared start date and deadline are part of it: `KeepDone`) | who completed it | |
 | `reopened` | a closed task is reopened | who reopened it | |
 | `wontdo` | the task is closed undone: Won't do, the Delete key, a list deleted with its open tasks closed | who closed it | |
 | `skipped` | an occurrence of a series is skipped (⏭) | who skipped it | |
@@ -1266,11 +1266,11 @@ The field has the description's markdown helpers (`markdownEditor`): lists go on
 
 ✎ edits a comment in place: the same field takes the comment's place, with its text (Save or Ctrl+Enter saves, Esc cancels without closing the modal); × deletes it with an undo toast.
 A comment still in its field is not lost: the modal's Save saves it with the task, and ✎ or × on another comment saves it first.
-The text comes back with a file's line ends (`commentText`: `\r\n` becomes `\n`).
+The text comes back with a file's line ends (`CommentText`: `\r\n` becomes `\n`).
 
 ### Who may change a comment
 
-A comment is its author's (with users; `mayChangeComment` in `go/taskby.go`): ✎ and × show on your own comments, × also to an admin, who may delete any; a comment by no one (from before users) is anyone's.
+A comment is its author's (with users; `MayChangeComment` in `go/taskby.go`): ✎ and × show on your own comments, × also to an admin, who may delete any; a comment by no one (from before users) is anyone's.
 The routes answer 403 "Only its author changes a comment" otherwise, and a write that sends a task's comments whole (the undo of a delete or an edit) changes only the sender's own (`othersCommentsKept`: every other comment was there with that text, and none of them is dropped but by an admin).
 
 ### Comments on a card
@@ -1286,7 +1286,7 @@ It names the occurrence before it (`spawned_from`), and its dialog's History end
 
 ### Comments in search and MCP
 
-Comment text is part of a task's search text (`taskSearchDocs`, so semantic search too), a comment counts as activity for `edited:`/`after:`/`before:` (`lastActivity`), and `mcpTaskText` lists them after the description under "Comments:" (`- YYYY-MM-DD HH:MM: text`, with users `- YYYY-MM-DD HH:MM (bob): text`, a comment's following lines indented under its first).
+Comment text is part of a task's search text (`TaskSearchDocs`, so semantic search too), a comment counts as activity for `edited:`/`after:`/`before:` (`LastActivity`), and `mcpTaskText` lists them after the description under "Comments:" (`- YYYY-MM-DD HH:MM: text`, with users `- YYYY-MM-DD HH:MM (bob): text`, a comment's following lines indented under its first).
 
 ### How comments are kept
 
@@ -1296,7 +1296,7 @@ They are kept in `comments` (`[{ id, at, by, text }]`, oldest first;
 an edit keeps it;
 shown after the time, "12 Mar 09:30 · alice", `commentStamp`).
 
-`POST /api/tasks/<id>/comments`, `PUT`/`DELETE …/comments/<cid>` each return the task, for open and closed tasks alike (`findForWriteLocked`).
+`POST /api/tasks/<id>/comments`, `PUT`/`DELETE …/comments/<cid>` each return the task, for open and closed tasks alike (`FindForWriteLocked`).
 `PUT /api/tasks/<id>` with `comments` replaces the whole list, for undoing a delete; `cleanComments` validates it (and restore snapshots), dropping bad entries and renumbering duplicate ids.
 
 ## News on your tasks
@@ -1329,7 +1329,7 @@ Not a tag, the title or the order: they are noise.
 A start date is when its assignee plans to begin: news to them when someone else changes it, since it moves the task in or out of their Today, and to nobody else, since their own planning is theirs.
 A due date moved is when you have to act, and a description rewritten is what you have to do: both change the task under you.
 History entries are in order and comments are; between the two the minute decides, and within one minute a comment of your own or your look at the task counts as the later one.
-A look names the last comment it saw (`look.Comment`; the `seen` entry's `to` in the API's answers: a comment's id, `-` for a task without one), and every comment after that one is news, whatever the minute: one written a moment after you looked is not lost.
+A look names the last comment it saw (`Look.Comment`; the `seen` entry's `to` in the API's answers: a comment's id, `-` for a task without one), and every comment after that one is news, whatever the minute: one written a moment after you looked is not lost.
 A look that names no comment (an older one), or one whose comment is gone, goes by the minute.
 
 ### Following a task
@@ -1347,7 +1347,7 @@ Who follows is kept in the task (`"followers": ["dan", "alice"]`, in the order t
 |------|---|
 | Only yourself | A write says `follow: true` or `false` and names no one (`PUT /api/tasks/<id>`, `update_task`), as nobody writes under another's name; `followers` is no field of a write |
 | Only a shared task, with users | A private one has nobody else: 400 ("A private task is yours alone: there is no one else's news to follow …"); without users: 400 ("This wiki has no users, so nobody follows a task"); a viewer: 403 |
-| Following is a look | What was said before is no news to who starts to follow, so their look is noted with it (`markSeen`) |
+| Following is a look | What was said before is no news to who starts to follow, so their look is noted with it (`MarkSeen`) |
 | Nothing in the history | That someone follows is news to no one |
 | Nothing follows by itself | Not who commented, not a former assignee; a mention reaches whoever is named anyway |
 | Only who sees a task is told | A follower who is none of its list's members anymore (a list narrowed, a group left) stays in the file, is not among the names the API answers (`followersSeen`), and has no news, count or mail of it; among them again, they follow as before |
@@ -1362,7 +1362,7 @@ A task you follow with its list says so in its dialog ("👁 Followed by you (wi
 An assistant follows a list for its user with `watch_page` and `#team` (`docs/spec/mcp.md`).
 
 How: what you follow is yours, as what you watch is (Watching pages in `docs/spec/navigation.md`): your watch file, `.zone/watch/<user>.json`, has `lists` (each by its place and name, `"#team"`, `"@sales#leads"`, with the minute you began, as a history entry writes it) and `unfollowed` (the ids of the tasks you unfollowed in them); no commit, nothing in the list's registry or its tasks (`go/listfollow.go`).
-The news rule is given that minute for the task's list (`listSince`; in the browser the list's `following` in `data-lists` and the ids in `data-unfollowed`, `people.listSince`), and counts what came from then on (`newsAllIn`, `TasksCore.newsAll`; the shared cases have it as `list_since`).
+The news rule is given that minute for the task's list (`listSince`; in the browser the list's `following` in `data-lists` and the ids in `data-unfollowed`, `people.listSince`), and counts what came from then on (`NewsAllIn`, `TasksCore.newsAll`; the shared cases have it as `list_since`).
 The server keeps an index of who follows which list, made again when a watch file changes (`listFollowsLocked`), so the rule asks no file per task.
 A comment's mail goes to who follows the list as to who follows the task (`tellComment`, `listFollowers`); there is no mail of its own for a task added: the morning's mail has it with the rest.
 
@@ -1377,7 +1377,7 @@ A comment's mail goes to who follows the list as to who follows the task (`tellC
 ### Updates
 
 **Updates** (`/updates`, with users) is where the news is: a page of its own, reached by the bell in the top bar from every page (Updates in `docs/spec/navigation.md`: the page, the bell, its count).
-Its **Tasks** section is the task app in its Updates mode, described here: **every task with news for you** (`updatesFor`, `TasksCore.newsFor`), wherever it is and whatever its dates,
+Its **Tasks** section is the task app in its Updates mode, described here: **every task with news for you** (`UpdatesFor`, `TasksCore.newsFor`), wherever it is and whatever its dates,
 the ones that aren't yours to do among them: what you gave away (someone commented, it was done), what mentions you, what you follow, a task closed this month or last.
 It is not a view of Tasks: the list switcher's **Updates**, its second entry, leads to the page, with how many tasks have news on its pill, and `/tasks?updates=1`, where it was, redirects there.
 My tasks and the lists show what is to do, and no news but the mark on a card (The marks and the counts).
@@ -1412,13 +1412,13 @@ No embed shows it (`[[tasks: updates=1]]` is All tasks).
 
 #### How Updates works
 
-It is a scope of its own, as My tasks is (`updatesScope` in `go/tasklists.go`; `paramsScope`, `queryScope`): `GET /api/tasks?updates=1` and the page's data block answer the open tasks with news and the closed ones of this month and the last (`viewTasks`, `recentUpdates`), each only where you see the task.
+It is a scope of its own, as My tasks is (`UpdatesScope` in `go/tasklists.go`; `paramsScope`, `queryScope`): `GET /api/tasks?updates=1` and the page's data block answer the open tasks with news and the closed ones of this month and the last (`ViewTasks`, `RecentUpdates`), each only where you see the task.
 The task app shows them as one view (`data-init-updates`; `st.activeView` is `updates`, which no tab names, `initUpdates` in `tasks.js`; the tabs, the grouping, the order, + New and the Closed link aren't shown: `tasks.css`), sorted by the time of the news (`inViewOrder`).
 What a task had when it came is kept while the page is open (`st.news`, `app.newsOf`): a task read since has no news by the rule, and is still in the view (`inScope`), drawn with the news it had (`.task-read`, `.task-news-read`); a reload of the list (another tab's write, the minute's check) keeps those cards as they are held (`fetchTasks`).
 **Mark read** is `markSeen`, **Mark all read** `markAllSeen`, each a `seen` in `PUT /api/tasks/<id>`, for who may write tasks (`data-writes`); **Mark unread** and **Undo** are `markUnseen`, a `seen` that is false, which takes the user's last look back (What you have seen).
 The page's button is the page's (`js/updates.js`): it asks the task app to read or put back its tasks (`zone:updates-read`, `zone:updates-unread`), and the task app says after every draw how many cards it holds and how many are unread (`zone:updates-tasks`, `tellUpdates` in `js/taskrender.js`), which the Tasks section's heading and the filter field go by.
 The line is `TasksCore.newsText` of `TasksCore.newsAll` (`.task-news`, with `.task-news-what`, `.task-news-when` and `.task-news-comment`, a row `news` of the card's grid in `tasks.css`): `newsAll` is the rule of the news (The marks and the counts) keeping everything it counts, by the minute, where `newsFor` keeps the last; a comment comes with its text.
-The server has both too (`newsAll`, `newsText` in `go/tasklogic.go`), for what `search_tasks` says of a task, and `go/testdata/news_cases.json` runs through both, the words included.
+The server has both too (`NewsAll`, `NewsText` in `go/tasklogic.go`), for what `search_tasks` says of a task, and `go/testdata/news_cases.json` runs through both, the words included.
 
 ### The marks and the counts
 
@@ -1430,7 +1430,7 @@ For a task that has no news for whoever opens it, `seen` notes nothing.
 **Mark read** and **Mark all read** in Updates see a task without opening it, and **Mark unread** and **Undo** there take that look back (Updates).
 No time takes it away: a task given to you weeks ago and never opened is the one that needs the mark.
 
-The Tasks links say how many (`TaskCounts.New`, `updatesFor`): the notifications badge of the tasks, a filled count in the accent beside the due and Today counts (`.module-new`), with "2 updates for you" in the link's tooltip, on every page: every task with news for you, wherever it is, and also one closed this month or last (`Store.RecentClosed`: the current closed files and last month's archives, which a page view may read; an older archive is never read for it, so news on a task closed longer ago isn't told).
+The Tasks links say how many (`TaskCounts.New`, `UpdatesFor`): the notifications badge of the tasks, a filled count in the accent beside the due and Today counts (`.module-new`), with "2 updates for you" in the link's tooltip, on every page: every task with news for you, wherever it is, and also one closed this month or last (`Store.RecentClosed`: the current closed files and last month's archives, which a page view may read; an older archive is never read for it, so news on a task closed longer ago isn't told).
 Updates' pill has the same number, and it is the only pill with one: news is counted where it is shown, so My tasks' pill and a list's count what is due alone.
 
 ### Mentions
@@ -1442,13 +1442,13 @@ In a task's description and comments such a name is a chip, as on a page (Mentio
 
 ### Mail
 
-Mail goes where you asked for it (`mails`, `mailKinds`): four kinds, each a box under **Mail me when** on the **Notifications** tab of your Settings (Notifications in `docs/spec/users.md`: the page, who has which boxes, where the choice is kept), **none ticked until you tick it**.
+Mail goes where you asked for it (`mails`, `MailKinds`): four kinds, each a box under **Mail me when** on the **Notifications** tab of your Settings (Notifications in `docs/spec/users.md`: the page, who has which boxes, where the choice is kept), **none ticked until you tick it**.
 The tab is there where Zonewiki sends mail (the deployment's mail server, `ZONE_SMTP_*`, or its mail folder: Mail in `docs/spec/deployment.md`), and a mail goes out only to your `email` in `.zone/config`: an address you confirmed on the same tab, or one sign-up or an admin's `zonewiki user email NAME ADDRESS` set (Mail addresses in `docs/spec/users.md`).
 
 | Box | Mail | |
 |-----|------|---|
-| a task is given to me | `tellAssigned`: "bob gave you a task: <title>" | several given in one write one mail, "bob gave you N tasks" |
-| someone mentions me (@name), on a page or in a task | `tellMentioned`: "bob mentioned you: <title>" | with the text; on a page `pageMentionMail`, with the page's link (Mentions on pages in `docs/spec/navigation.md`) |
+| a task is given to me | `TellAssigned`: "bob gave you a task: <title>" | several given in one write one mail, "bob gave you N tasks" |
+| someone mentions me (@name), on a page or in a task | `TellMentioned`: "bob mentioned you: <title>" | with the text; on a page `pageMentionMail`, with the page's link (Mentions on pages in `docs/spec/navigation.md`) |
 | someone comments on a task I have, gave or follow | `tellComment`: "bob commented: <title>" | with the comment; not to who it mentions, who gets that mail |
 | the day starts: what is new on my tasks, which pages I watch changed, and what is due today | The morning's mail, below | once a morning, and only one that has something |
 
@@ -1489,16 +1489,16 @@ They tick it where anyone does, on the **Notifications** tab of their Settings: 
 Their mail holds **Mentions** and **Pages you watch**, never a task (every list counts as a viewer's in My tasks, so what is due would be the whole wiki's), and goes out only on a morning a watched page changed or a page named them.
 It goes to a confirmed address, as every mail, and not to a viewer who is disabled or waiting for approval.
 
-How: the choice is kept as anyone's (How the choices are kept in `docs/spec/users.md`); `mailChoices` gives a viewer the kinds `mentioned` and `digest` (`mayViewerDigest` in `go/notify.go`).
+How: the choice is kept as anyone's (How the choices are kept in `docs/spec/users.md`); `MailChoices` gives a viewer the kinds `mentioned` and `digest` (`MayViewerDigest` in `go/notify.go`).
 `digestFor` leaves the tasks out for whoever can't be given one.
 
 #### How the morning's mail works
 
-`go/digest.go`: `startDigests` looks every minute, from the start on (`sendDigests`), for each user who `mails` the kind `digest` and wasn't looked into today.
+`go/digest.go`: `StartDigests` looks every minute, from the start on (`sendDigests`), for each user who `mails` the kind `digest` and wasn't looked into today.
 `.zone/digest.json` keeps, a user, the last day looked into and the moment up to which they were told (`{"alice": {"day": "2026-11-25", "at": 1764054000}}`, out of git, owner-only); it is written before the mail goes out, so a mail is rather lost than sent twice, and the first mail tells of the last 24 hours.
-`digestFor` asks everything as the user the mail goes to (`asUser`): `updatesFor` and `newsAll` for the tasks (the rule of Updates), `watchNewsFor` for the pages (the rule of the count), `mineFilter` for what is due; nothing in it that they don't see, and nothing of a task or page they see no longer.
-While the mails go out Zonewiki doesn't exit for being idle (`digestsRunning`, `idleLongEnough`).
-After each look the loop leaves `.zone/wake` as `nextWake` says (`writeWake`); a change to the settings has it look at once (`kickDigests`), and a user's change of which mail they get writes the file itself (`setMineParams`).
+`digestFor` asks everything as the user the mail goes to (`AsUser`): `UpdatesFor` and `NewsAll` for the tasks (the rule of Updates), `WatchNewsFor` for the pages (the rule of the count), `MineFilter` for what is due; nothing in it that they don't see, and nothing of a task or page they see no longer.
+While the mails go out Zonewiki doesn't exit for being idle (`DigestsRunning`, `idleLongEnough`).
+After each look the loop leaves `.zone/wake` as `nextWake` says (`WriteWake`); a change to the settings has it look at once (`kickDigests`), and a user's change of which mail they get writes the file itself (`SetMineParams`).
 A mail that fails is in Zonewiki's log, and not sent again.
 
 ### What you have seen
@@ -1542,7 +1542,7 @@ It suits a shopping list used with the task app's views: Open is the catalogue o
 Cards mark keep tasks with ⟲ (`.task-keep`).
 A list's setting Keep tasks (`keep`, List settings…) makes new tasks there keep tasks.
 
-Completing a keep task (`keepDone`, in `PUT` and in `batch-complete`) clears its start date and its deadline, and sets `last_done` to today; it stays in the open tasks' file with the same id, tags, description and place in Open's order, and Closed stays empty.
+Completing a keep task (`KeepDone`, in `PUT` and in `batch-complete`) clears its start date and its deadline, and sets `last_done` to today; it stays in the open tasks' file with the same id, tags, description and place in Open's order, and Closed stays empty.
 Closed can't reopen it: unticking its card, while it still shows ticked (Completing a task), restores the old fields (`keepSnapshot`), and so does the Undo of several completed at once.
 **Won't do** retires a staple.
 Keep and Repeat both say what happens after done, so they exclude each other: `keep` clears `recurrence`, and the edit modal doesn't offer Repeat while "Keep after done" is checked (a Repeat that shows is off, and the line under the fields says "A keep task does not repeat.").
@@ -1567,7 +1567,7 @@ Tags go across lists: `[[tasks: tag=sam]]` on Sam's page shows every task tagged
 
 ### Making a list
 
-**New list…** (`#list-new-dialog`; `POST /tasks/new-list`, `createListOp` in `go/tasklists.go`) asks for the list's name and makes it: an entry in the registry, in one commit (`Create list #shop`).
+**New list…** (`#list-new-dialog`; `POST /tasks/new-list`, `CreateListOp` in `go/tasklists.go`) asks for the list's name and makes it: an entry in the registry, in one commit (`Create list #shop`).
 A name can't hold `[ ] , | = / "`, a backslash or a control character (`checkListName`; a space or line break becomes `-`).
 No page is written.
 With users the dialog has **For**, as `/new` and Import pages have (`list_for_select`): **Everyone who uses this wiki**, each group you are in ("@dev: its members see it": A group's lists), or **Only you** (a private list).
@@ -1584,14 +1584,14 @@ Under an embed of a list that isn't there, **Create the list #<name>** does the 
 
 ### List names
 
-A list's name (`cleanList`, `checkListName`) is one word, lowercase, spaces `-`, a leading `#` dropped, at most 60 bytes, none of `[ ] , | = / "`, a backtick or a line break (they mean something in an embed or a ref).
+A list's name (`CleanList`, `checkListName`) is one word, lowercase, spaces `-`, a leading `#` dropped, at most 60 bytes, none of `[ ] , | = / "`, a backtick or a line break (they mean something in an embed or a ref).
 No list can be called `inbox` or `none`: they name the Inbox (below).
 A new name is kept composed (NFC: `café` typed with a combining accent is the `café` of a keyboard that has é).
 A name is unique among the shared lists and among one user's private lists, and so is its look: names that are one in their compatibility form, in lower case (NFKC, `listNameKey`: a full-width `ｔｅａｍ` is `team`, `ﬁ` is `fi`), are one name, so New list…, a rename or Make shared… refuses a name that looks like a list's there ("There is a list #team already").
 A shared list's name is no group's list's either, and no group's list's another's (`sharedNameTaken`): a name names one list to all who see it, whatever groups they are in, so it is refused to who doesn't see the list too; that a name is taken is all anyone else learns of it.
 A user can't make a list by a name of one they see ("There is a list #shop already"), private or shared; they can still end up with a private and a shared list of one name (someone making the shared one later, who doesn't see theirs).
-For them the plain name is their own list and the shared one is **`shared/<name>`**: that is a **ref**, how a list is named to one user (`ListInfo.Ref`, `taskLists(user)`, `resolveList`): in URLs (`/tasks?list=shared/gifts`), in pins, in the API's and the tools' `list`, in the browser.
-On a page, `[[tasks: list=gifts]]` is the shared list unless the page is in your private folder (`listOnPage`), so a shared page shows everyone the same list.
+For them the plain name is their own list and the shared one is **`shared/<name>`**: that is a **ref**, how a list is named to one user (`ListInfo.Ref`, `TaskLists(user)`, `ResolveList`): in URLs (`/tasks?list=shared/gifts`), in pins, in the API's and the tools' `list`, in the browser.
+On a page, `[[tasks: list=gifts]]` is the shared list unless the page is in your private folder (`ListOnPage`), so a shared page shows everyone the same list.
 A task's `list` is the list's name (A task's list).
 
 ### A list that isn't there
@@ -1611,11 +1611,11 @@ A new task may start in any list.
 Out of a private list into your Inbox, or the other way, it stays private, and nothing is asked.
 A private list can be made shared with **Make shared…** (Making a list shared), its tasks with it; a shared one never private.
 
-Every reader asks `canSeeList` (through `taskLists(user)`, which gives only the lists a user sees), every write to a list or to a task in it `canWriteList` (`go/access.go`): whoever sees a list and may write tasks changes its tasks, and the list itself (its name, its settings, deleting it) is its owners' and the admins' (`canManageList`; Who manages a list).
+Every reader asks `CanSeeList` (through `TaskLists(user)`, which gives only the lists a user sees), every write to a list or to a task in it `CanWriteList` (`go/access.go`): whoever sees a list and may write tasks changes its tasks, and the list itself (its name, its settings, deleting it) is its owners' and the admins' (`CanManageList`; Who manages a list).
 
 ### A group's lists
 
-With users a shared list is everyone's or a group's, as a page is (Group pages in `docs/spec/users.md`): **a group's list is kept in the group's folder** (`groups/<group>/_tasks/`: its registry `lists.json` and a folder per list, as `_tasks/` holds the shared ones), so who sees it and its tasks is who is in the group, by the one rule for places (`ownerPlace`, `place.sees` in `go/access.go`): a group made of groups (`@product` for who is in dev or in design: Groups in `docs/spec/users.md`) counts as it does for pages.
+With users a shared list is everyone's or a group's, as a page is (Group pages in `docs/spec/users.md`): **a group's list is kept in the group's folder** (`groups/<group>/_tasks/`: its registry `lists.json` and a folder per list, as `_tasks/` holds the shared ones), so who sees it and its tasks is who is in the group, by the one rule for places (`OwnerPlace`, `Place.Sees` in `go/access.go`): a group made of groups (`@product` for who is in dev or in design: Groups in `docs/spec/users.md`) counts as it does for pages.
 
 Its members see the list and its tasks, and change them.
 To anyone else it is no list, as another user's private list is: no pill, no entry under More, no task of it in All tasks, My tasks, a tag's view, the counts, search, Linked tasks, a `[[task:…]]` chip, an export, the history, or an assistant's answers; its address (`/tasks?list=<name>`) and an embed of it say what they say of a name no list has, and a write that names it or one of its tasks finds nothing.
@@ -1624,11 +1624,11 @@ Without users nothing is anyone's: a group's folder is an ordinary folder then, 
 
 #### Making a group's list
 
-You make one with **New list…** (For: a group you are in; an assistant's `create_task_list` with `group`), and its owners move it with **Who sees it…** in its ⋯ menu (`#list-for-dialog`, `POST /tasks/list-for` with `for`: `group:<g>` or empty for everyone; `setListPlaceOp`): to everyone, or to another group of theirs, its entry to that place's registry and its tasks' files to that place's folder, in one commit ("Move list #hiring to the group hiring", "… to everyone").
+You make one with **New list…** (For: a group you are in; an assistant's `create_task_list` with `group`), and its owners move it with **Who sees it…** in its ⋯ menu (`#list-for-dialog`, `POST /tasks/list-for` with `for`: `group:<g>` or empty for everyone; `SetListPlaceOp`): to everyone, or to another group of theirs, its entry to that place's registry and its tasks' files to that place's folder, in one commit ("Move list #hiring to the group hiring", "… to everyone").
 A group is offered only to who is in it (`cleanGroup`): a list they moved elsewhere they wouldn't see.
-A private list goes to a group with **Make shared…**, whose For offers your groups beside everyone (`shareListOp`), never through everyone on the way.
+A private list goes to a group with **Make shared…**, whose For offers your groups beside everyone (`ShareListOp`), never through everyone on the way.
 
-A move to fewer people asks when it takes tasks out of someone's sight (`askError` from `setListPlaceOp`): with open tasks there assigned to people not in the group, the dialog comes back saying so, "3 open tasks here are assigned to bob, dana, who will no longer see the list. The tasks keep their names and count as unassigned here, to hand on; in the group again, they are theirs as before. Save again to go on." (`for_confirm`, a hidden `confirm` in the form); Save again moves it.
+A move to fewer people asks when it takes tasks out of someone's sight (`AskError` from `SetListPlaceOp`): with open tasks there assigned to people not in the group, the dialog comes back saying so, "3 open tasks here are assigned to bob, dana, who will no longer see the list. The tasks keep their names and count as unassigned here, to hand on; in the group again, they are theirs as before. Save again to go on." (`for_confirm`, a hidden `confirm` in the form); Save again moves it.
 With nobody's task at stake it asks nothing.
 
 #### Assigning in a group's list
@@ -1657,20 +1657,20 @@ It is pinned like any other list: for who made it, and for anyone else once they
 
 #### How a group's list is kept
 
-Who sees a task is decided by where it is kept (Storage): a group's lists and tasks are the task store's owner `@<group>` (`taskmodel.GroupOwner`, `Store.Dir`), whose files are in the group's folder, and the store reads and writes a user's groups' files with theirs (`Store.Owners`, through `Groups`: `taskGroups`, the groups the asker is in, `groupsFor`), so a reader never sees, and a write never touches, the files of a group its user isn't in (a task of such a group in a write is refused by the store itself, `byOwner`).
-What holds every user's tasks (the search index, a task found by its id) asks `canSeeTask`, which asks the task's place (`ownerPlace`); `canSeePath` hides the group's folder in the history, as it hides its pages.
-Renamed with its group, the folder moves with its lists and tasks (`movePlaceFolder` in `go/placefolders.go`, under the task store's lock); a group that has lists isn't removed until its owners move or delete them (`groupKept`).
+Who sees a task is decided by where it is kept (Storage): a group's lists and tasks are the task store's owner `@<group>` (`taskmodel.GroupOwner`, `Store.Dir`), whose files are in the group's folder, and the store reads and writes a user's groups' files with theirs (`Store.Owners`, through `Groups`: `taskGroups`, the groups the asker is in, `GroupsFor`), so a reader never sees, and a write never touches, the files of a group its user isn't in (a task of such a group in a write is refused by the store itself, `byOwner`).
+What holds every user's tasks (the search index, a task found by its id) asks `CanSeeTask`, which asks the task's place (`OwnerPlace`); `CanSeePath` hides the group's folder in the history, as it hides its pages.
+Renamed with its group, the folder moves with its lists and tasks (`movePlaceFolder` in `go/placefolders.go`, under the task store's lock); a group that has lists isn't removed until its owners move or delete them (`GroupKept`).
 
-In search its tasks have the group's own index, as its pages have (`placeOfDoc` in `go/searchindex.go`; Who searches what in `docs/spec/search.md`): they are in no index but its members', so their words, counts and lengths take part in no one else's ranking and a typo of a word only the group has suggests nothing to anyone else.
+In search its tasks have the group's own index, as its pages have (`PlaceOfDoc` in `go/searchindex.go`; Who searches what in `docs/spec/search.md`): they are in no index but its members', so their words, counts and lengths take part in no one else's ranking and a typo of a word only the group has suggests nothing to anyone else.
 
-A commit about it that writes what everyone sees too (a list moved into the group writes the shared registry; a rename the pages that show it) names it to its members only (`hideNames` in `go/access.go`): to anyone else it reads "A group's list changed".
+A commit about it that writes what everyone sees too (a list moved into the group writes the shared registry; a rename the pages that show it) names it to its members only (`HideNames` in `go/access.go`): to anyone else it reads "A group's list changed".
 The tasks' word leaves it out for anyone else (`Store.Word(who, …)`): a write to it doesn't make their browser load its lists again.
 
 ### Who manages a list
 
 **A shared list has owners** (with users, everyone's or a group's; `"owners": ["anna"]` in its entry, `List.Owners` in package `taskfiles`, `ListInfo.Owners`): who made it, with **New list…** or by making a private list shared.
-**Owners and admins manage the list**: rename it, delete it, set its settings (`canManageList` in `go/access.go`; `listForManage` in the operations).
-**Everyone else who may write tasks changes its tasks and leaves the list as it is** (`canWriteList`): its ⋯ menu has no Rename…, Delete… or List settings… for them, and the routes and tools answer 403, "#ops is bob's list: its tasks are yours to change, the list itself (its name, its settings, deleting it) is theirs and an admin's."
+**Owners and admins manage the list**: rename it, delete it, set its settings (`CanManageList` in `go/access.go`; `listForManage` in the operations).
+**Everyone else who may write tasks changes its tasks and leaves the list as it is** (`CanWriteList`): its ⋯ menu has no Rename…, Delete… or List settings… for them, and the routes and tools answer 403, "#ops is bob's list: its tasks are yours to change, the list itself (its name, its settings, deleting it) is theirs and an admin's."
 Among a hundred people a list isn't everyone's to rename or delete.
 A list from before owners has none: it is the admins' ("#old is changed by an admin of this wiki …").
 A private list is its user's.
@@ -1686,7 +1686,7 @@ A private list is its user's.
 | Pin or unpin it, for yourself | whoever sees it and may write tasks | Pin, Unpin | `POST /tasks/pin-list` (`pin`: `1`, `first`, `0`) | — (`create_task_list` pins the list it makes) |
 | Follow it, for yourself (a shared or group's list) | whoever sees it and may write tasks | Follow list, Unfollow list | `POST /tasks/follow-list` (`follow`: `1`, `0`) | `watch_page` with `#name` |
 | Reorder the pins | whoever may write tasks | dragging the pills | `POST /tasks/pin-order` | — |
-| Change its tasks | whoever sees it and may write tasks (`canWriteList`) | the task app | `/api/tasks…` | `create_task`, `update_task` |
+| Change its tasks | whoever sees it and may write tasks (`CanWriteList`) | the task app | `/api/tasks…` | `create_task`, `update_task` |
 
 Without users, and in a wiki that has no admin (from before roles), "its owners and admins" is whoever may write.
 A viewer does none of these.
@@ -1715,7 +1715,7 @@ The Updates page has **Mark all read** beside its heading (Updates).
 
 #### Renaming a list
 
-**Rename…** (`#list-rename-dialog`; `POST /tasks/rename-list` with `list` and `new_name`; `renameListOp`) changes in one commit (`Rename list #shop to #food`) the list's name in its registry, the `list` of its tasks (open, closed, archived), the users' pins of it, and where pages and tasks' text name it: the `list=` of `[[tasks: …]]` embeds and the `?list=` of links to `/tasks`.
+**Rename…** (`#list-rename-dialog`; `POST /tasks/rename-list` with `list` and `new_name`; `RenameListOp`) changes in one commit (`Rename list #shop to #food`) the list's name in its registry, the `list` of its tasks (open, closed, archived), the users' pins of it, and where pages and tasks' text name it: the `list=` of `[[tasks: …]]` embeds and the `?list=` of links to `/tasks`.
 Code stays as written, and so do a tag of that name, `tag=` and `#word` in prose.
 An assistant renames a list with `rename_task_list`, the same operation.
 A name of a list you see is refused: two lists become one by deleting one into the other.
@@ -1725,7 +1725,7 @@ Text not yet in git is committed first (`keepPendingPages`).
 
 #### Deleting a list
 
-**Delete…** (`#list-delete-dialog`; `POST /tasks/delete-list` with `list`, `to`, `share`, `close` and `confirm`; `deleteListOp`): the list goes, in one commit (`Delete list #shop`); **its tasks stay**, open and closed ones, in the list `to` names.
+**Delete…** (`#list-delete-dialog`; `POST /tasks/delete-list` with `list`, `to`, `share`, `close` and `confirm`; `DeleteListOp`): the list goes, in one commit (`Delete list #shop`); **its tasks stay**, open and closed ones, in the list `to` names.
 With none named, a private list's go to your Inbox (they stay private); a shared list's, with users, to the shared list `general`, made for them when there is none (a shared task is always in a list); without users to the Inbox.
 The dialog offers those first: "Your Inbox", "#general", "The Inbox (no list)", then the other lists ("#name (private)", or "(shared)" when deleting a private list).
 `general` itself with tasks in it is deleted only with another list named for them ("With users a shared task is always in a list: name the list the tasks of #general go to"); with no other shared list the dialog says "No other shared list".
@@ -1734,18 +1734,18 @@ The dialog offers those first: "Your Inbox", "#general", "The Inbox (no list)", 
 No task is deleted by it.
 A shared list's tasks can't go into a private one, and a private list's go to a shared list only with `share` (the dialog's box: "Share its tasks if they go to a shared list").
 Into a list fewer people see (a group's list that someone who sees them now is not in) they go as any task goes there (Moving a task to fewer or more people): only when who deletes it made each of them, or is an admin, else the dialog says so ("bob, dana would no longer see the tasks of #ops: #hiring is for fewer people. Only who made a task, or an admin, moves it there: move them to a list as wide").
-And as narrowing a list does, it asks first when open tasks there would be with someone who doesn't see that list ("1 open task of #solo is assigned to bob, who doesn't see #hiring. … Delete again to go on."; `askError`, `assignedOutside`; `delete_to` and a hidden `confirm` naming that list, so a yes counts for it alone), unless they are closed on the way.
+And as narrowing a list does, it asks first when open tasks there would be with someone who doesn't see that list ("1 open task of #solo is assigned to bob, who doesn't see #hiring. … Delete again to go on."; `AskError`, `assignedOutside`; `delete_to` and a hidden `confirm` naming that list, so a yes counts for it alone), unless they are closed on the way.
 Pins of it go; pages keep their embeds of it, which then say that there is no such list.
 
 #### Making a list shared
 
-**Make shared…** (a private list; `#list-share-dialog`; `POST /tasks/share-list`; `shareListOp`) moves the list to the shared registry and its tasks to the shared files, in one commit (`Share list #gifts`), each with `shared` in its History.
+**Make shared…** (a private list; `#list-share-dialog`; `POST /tasks/share-list`; `ShareListOp`) moves the list to the shared registry and its tasks to the shared files, in one commit (`Share list #gifts`), each with `shared` in its History.
 Refused while a shared list has that name.
 There is no way back.
 
 ### The Inbox
 
-**The Inbox** (`inboxRef`, `isInbox`, `inboxOwner` in `go/tasklists.go`; `inboxView` in `tasks.js`) is the list every user has without making it: **the tasks without a `list`**.
+**The Inbox** (`InboxRef`, `isInbox`, `InboxOwner` in `go/tasklists.go`; `inboxView` in `tasks.js`) is the list every user has without making it: **the tasks without a `list`**.
 **A new task goes there unless it is made in a list's view or names a list**: from `c t`, New task, My tasks' **+ New**, an assistant's `create_task`, `POST /api/tasks` without `list`.
 With users it is yours alone (the task is kept in your files, `private/<user>/_tasks/`): what you capture is seen by nobody until you file it.
 Without users it is the wiki's: the tasks in no list, in the shared files.
@@ -1765,7 +1765,7 @@ With users there is no Inbox for a viewer (they make no task), nor in sharing mo
 
 #### The list general
 
-A shared task that loses its list (with users) goes to the shared list **`general`**, made for it when there is none (`generalListName`, `ensureGeneralLocked`): a list deleted without naming another, a restored or imported task whose list is gone, and the tasks that were in no list before the Inbox.
+A shared task that loses its list (with users) goes to the shared list **`general`**, made for it when there is none (`GeneralListName`, `EnsureGeneralLocked`): a list deleted without naming another, a restored or imported task whose list is gone, and the tasks that were in no list before the Inbox.
 It is a list like any other.
 
 ### My tasks
@@ -1778,7 +1778,7 @@ An unassigned shared task is its list's, not yours: it is in the list's view and
 So My tasks is as short for one of a hundred as for one alone, and nothing is in everyone's.
 Assigned to you is the task's `assignee`; an assignee who is no user anymore (or disabled, or a viewer now) is no one.
 
-Without users, and for one no task can be given to (a viewer; `mineAssigns`), every list is the user's own: My tasks is every task but those of a list left out.
+Without users, and for one no task can be given to (a viewer; `MineAssigns`), every list is the user's own: My tasks is every task but those of a list left out.
 With no list in the wiki it is every task, and there is no such view: `/tasks?mine=1` goes to `/tasks`, where the Tasks links go then.
 On a page, `[[tasks: mine=1]]` shows it to whoever looks.
 
@@ -1795,7 +1795,7 @@ It counts for a list that is yours (a private one; without users any); a shared 
 
 #### Given to others
 
-"Given to others: 3", in the line under the heading (`.tasks-given`; `givenToOthers`, `givenHref` in `go/tasklogic.go`), links to the open shared tasks you made that someone else has: All tasks filtered `from:me -@me -@none`, By person (`/tasks?view=open&group=person&from=me&assignee=-me,-none`; `?group=` names what the board's sections stand for, for a link).
+"Given to others: 3", in the line under the heading (`.tasks-given`; `GivenToOthers`, `GivenHref` in `go/tasklogic.go`), links to the open shared tasks you made that someone else has: All tasks filtered `from:me -@me -@none`, By person (`/tasks?view=open&group=person&from=me&assignee=-me,-none`; `?group=` names what the board's sections stand for, for a link).
 They are not yours to do, so they are not in My tasks nor in its counts; this is where you see what you are waiting for, who has it, and whether it arrived (its card says "new" until its assignee opened it).
 Not shown when there is none.
 
@@ -1809,10 +1809,10 @@ A task new to My tasks (one just given to you, a capture) is at the top, newest 
 Until you rank something in My tasks it is the shared order of your tasks, so nothing moves on the day.
 A task that is closed or gone is in no order.
 
-An assistant reads and writes it as you do: `search_tasks` with `order="manual"` and no list lists your tasks in it first, a new one on top as in the browser, and `update_task` with `mine: true` gives a task its position there (A position in the order; `positionMine`).
+An assistant reads and writes it as you do: `search_tasks` with `order="manual"` and no list lists your tasks in it first, a new one on top as in the browser, and `update_task` with `mine: true` gives a task its position there (A position in the order; `PositionMine`).
 Without `mine` an assistant's position is in the shared order, not in this one.
 
-How it works: the order is kept as task ids in your registry (`"order"`; without users the wiki's; `mineOrder`, `mineOrderOf`, `reorderMine` in `go/tasklists.go`), written by `POST /api/tasks/reorder` with `mine: true` and `moves` in a commit "Reorder My tasks": no task is written.
+How it works: the order is kept as task ids in your registry (`"order"`; without users the wiki's; `MineOrder`, `mineOrderOf`, `ReorderMine` in `go/tasklists.go`), written by `POST /api/tasks/reorder` with `mine: true` and `moves` in a commit "Reorder My tasks": no task is written.
 The moves are a list's (`{id, after, before}`): each moved task goes right after the one named `after`, else right before `before`, else first, in the order the server has (`moveIDs`), so a view that is stale on one device doesn't put its old order back.
 The view lays the order over its own copies of the tasks (`own`, `setOwnOrder` in `tasks.js`: a task's place in it stands for its `sort_order` there; a task not in it has none there, so it is on top, newest first), so the list, Today and the Plan board's sections work in My tasks as everywhere; it comes with the page's tasks (`"order"` in `tasksInitial`) and with `GET /api/tasks?with=order`, as the view shows it.
 A connection that wasn't given your private tasks can't change it: it is kept with them.
@@ -1828,7 +1828,7 @@ on the page's white sheet with it, looking as the module switcher at the top of 
 **My tasks is the first pill, with users Updates the second, then the Inbox; a pinned list is a pill; a list that isn't pinned is under More.**
 In order: **My tasks** (above), whenever there is a row;
 **Updates** (`data-place="updates"`; with users, not in sharing mode: `hasUpdates`; tooltip "What is new for you: opens Updates, a page of its own"; it leads out of Tasks, to `/updates`, and is never the current one; Updates);
-**Inbox** (`data-place="inbox"`; for who has one, `hasInbox`; tooltip "Inbox: new tasks land here", with users "… (only you see it)");
+**Inbox** (`data-place="inbox"`; for who has one, `HasInbox`; tooltip "Inbox: new tasks land here", with users "… (only you see it)");
 then **the pinned lists** in their order,
 then **More ▾**.
 **The row says which pills are views and which are lists**: My tasks, Updates and the Inbox each start with their icon, the left column's (a person, a bell, a tray; `.tasks-place-view`, drawn by `tasks.css` from `data-place`),
@@ -1879,7 +1879,7 @@ It is the browser's memory, not the wiki's: another browser marks it again.
 
 #### Dragging the pills
 
-A pinned list's pill dragged with the mouse to another place among the pinned lists puts the pins in that order (`data-reorder` on the row, for who may pin; `POST /tasks/pin-order`, `pinOrderOp`), in one commit ("Reorder the pinned lists").
+A pinned list's pill dragged with the mouse to another place among the pinned lists puts the pins in that order (`data-reorder` on the row, for who may pin; `POST /tasks/pin-order`, `PinOrderOp`), in one commit ("Reorder the pinned lists").
 Let go outside the row, it goes back.
 My tasks, Updates, the Inbox and More stay where they are.
 With a finger there is no dragging (it scrolls and taps): **Unpin** and **Pin** again puts a list last.
@@ -1909,7 +1909,7 @@ Below 1024px the column isn't there and the row of pills is, as above.
 
 ### Pins
 
-**A pin is a shortcut**: the list is a pill of your list switcher, and nothing else (`pinnedLists`, `pinListOp`; `POST /tasks/pin-list` with `list` and `pin`: `1`, `first` or `0`, anything else refused).
+**A pin is a shortcut**: the list is a pill of your list switcher, and nothing else (`PinnedLists`, `PinListOp`; `POST /tasks/pin-list` with `list` and `pin`: `1`, `first` or `0`, anything else refused).
 It doesn't say what is in My tasks (that is whose a task is), nor where a new task goes (the Inbox, or the list in view).
 You pin and unpin in a list's ⋯ menu on `/tasks?list=`: **Pin** puts it last, **Unpin** takes it out; the pills can be dragged too (Dragging the pills); `pin=first` puts it first ("Pin list #shop first"), which no menu sends.
 **A list you make starts pinned**, last, wherever it is made: New list…, the List field, the move dialog, an assistant's `create_task_list`.
@@ -1965,7 +1965,7 @@ A click shares the tasks there and makes them bob's in one write (`giveTasks`); 
 **New list…**, the last row, makes a list and moves the tasks into it, so the dialog is there with no list too (then Inbox, ticked, and New list…).
 The rows give way to the list's name (`.bulk-list-form`, `#bulk-list-name`), **Create and move** (or Enter) and **Back**; a name that won't do is said under it and the dialog stays ("There is a list #shop already").
 With users it asks **Private: only you see it and its tasks** (`#bulk-list-private`): off and not to be ticked while a shared task is selected, ticked when every selected task is private, so no task is shared by not looking; unticked with a private task selected, a line says that everyone will see it and that it can't be made private again.
-The list is made as New list… on the Tasks page makes it (`POST /api/tasks/lists`, `apiNewList`: `createListOp`), pinned, last, in a commit of its own before the move's, and the page stays: every task list on it knows the new list at once (the `zone:list-made` event, `tasks.js`), and on `/tasks` the list switcher (the row and the left column) is drawn again with it (`js/listsrow.js`).
+The list is made as New list… on the Tasks page makes it (`POST /api/tasks/lists`, `apiNewList`: `CreateListOp`), pinned, last, in a commit of its own before the move's, and the page stays: every task list on it knows the new list at once (the `zone:list-made` event, `tasks.js`), and on `/tasks` the list switcher (the row and the left column) is drawn again with it (`js/listsrow.js`).
 The toast says "3 tasks moved to the new list “shop”"; its undo takes the tasks back and leaves the list, which **Delete…** removes.
 
 ### A list on screen
@@ -1992,23 +1992,23 @@ A list left out of My tasks says so there too ("Left out of My tasks", a link).
 
 ## A task's files
 
-With users, a file pasted, dropped or attached in a task's dialog (its description, a comment) is the task's: kept in `_tasks/files/<task id>/_assets/`, at `/_tasks/files/<id>/_assets/<file>`, and **seen by who sees the task** (`taskPlace` in `go/place.go`, `seesTaskFiles` in `go/membership.go`; `serveTaskUpload`), 404 for anyone else as for a file that isn't there.
+With users, a file pasted, dropped or attached in a task's dialog (its description, a comment) is the task's: kept in `_tasks/files/<task id>/_assets/`, at `/_tasks/files/<id>/_assets/<file>`, and **seen by who sees the task** (`PlaceOfTask` in `go/place.go`, `seesTaskFiles` in `go/membership.go`; `serveTaskUpload`), 404 for anyone else as for a file that isn't there.
 Nothing moves with a task: a private task's file is its owner's alone, shared with the task it is everyone's or its list's members', and a task that goes to another list, or whose list is narrowed, widened or renamed, takes its files along by being the same task.
 Without users a task's file goes to `_assets/` like any other.
 A file attached before task files were kept apart (in `_assets/`, or in `private/<you>/_assets/` for a private task) stays where it is.
 
 The dialog sends the task's id with an upload (`task`, `markdownEditor`'s `task` option); for a new task it makes one up (a version 4 UUID) and creates the task with it (`id` in `POST /api/tasks`: only an id of that form that no task has), so the files pasted before the first Save are the task's from the start.
-Until there is a task of that id (the dialog is open), its files are who put the first one there's alone, as their private place is (`claimUnsaved`, `unsavedBy`: a record in `.zone/unsaved-files.json`, out of git, forgotten after 30 days, as of a dialog closed without a Save): nobody else opens them, adds a file or replaces one, and the history names them to nobody else.
+Until there is a task of that id (the dialog is open), its files are who put the first one there's alone, as their private place is (`ClaimUnsaved`, `unsavedBy`: a record in `.zone/unsaved-files.json`, out of git, forgotten after 30 days, as of a dialog closed without a Save): nobody else opens them, adds a file or replaces one, and the history names them to nobody else.
 Made, the task's readers see them; created with an id whose folder is another's, or a deleted task's, the task is refused ("There is a task with this id already").
 Once there is no task of that id any more (deleted for good; the files stay, for the undo), they are no one's, its maker's neither, until the undo brings the task back.
 Never a visitor's.
 A task's id in another case is no task's (`Find` matches it, `seesTaskFiles` refuses it): on a file system that ignores case (macOS, Windows) it would name the task's folder, so nobody reads or puts a file by it, and no task restored or imported takes an id another task has in any case (`IDsLocked`).
 An assistant's `upload_file` takes a task's id as `page`.
-A file's history is its task's readers' (`canSeePath`).
+A file's history is its task's readers' (`CanSeePath`).
 
 ## Renaming a tag
 
-**Rename tag…** in the ⋯ menu of `/tasks?tag=<tag>` (`#tag-rename-dialog`; `POST /tasks/rename`; the MCP tool `rename_task_tag`; `renameTagOp` in `go/pageops.go`) changes in one commit the tag on every task (open, closed, archived) and, on pages and in tasks' text, the `tag=` and `new=` of `[[tasks: …]]` embeds and the `?tag=` of links to `/tasks`.
+**Rename tag…** in the ⋯ menu of `/tasks?tag=<tag>` (`#tag-rename-dialog`; `POST /tasks/rename`; the MCP tool `rename_task_tag`; `RenameTagOp` in `go/pageops.go`) changes in one commit the tag on every task (open, closed, archived) and, on pages and in tasks' text, the `tag=` and `new=` of `[[tasks: …]]` embeds and the `?tag=` of links to `/tasks`.
 A list is no tag: one of that name, its embeds and its links stay.
 Code stays as written, and so do a `#word` in prose and the `tags:` in pages' frontmatter, which sort pages rather than tasks.
 Case doesn't matter in matching: `Shop` and `shop` are one tag, and renaming a tag to its own name evens out how it is spelled.
@@ -2135,12 +2135,12 @@ Client side is `tasks.js` (DOM, one instance per embed, its parts in `js/task*.j
 Whose tasks and lists are is a type, `taskmodel.Owner` (`go/internal/taskmodel/owner.go`): everyone's (`SharedOwner`), a user's (`UserOwner(name)`) or a group's (`GroupOwner(group)`).
 It is written as text in one way (`String`: `""`, the user's name, `@<group>`), and `ParseOwner` makes an owner of such text (nothing reads one from text now, since no file holds it: Storage), and it answers what is asked of it (`Shared`, `User`, `Group`, `Personal`, `Private`).
 Owners compare, sort and key a map as their text does.
-Outside that file nothing compares an owner with a string, converts one, or takes one apart or puts one together (`TestAnOwnerIsAskedNotSpelled`, Guards in `docs/spec/testing.md`): the task store, the access code and the rest make an owner with the constructors and ask its methods, and who sees an owner's tasks is `ownerPlace(owner)`'s question (`go/access.go`).
+Outside that file nothing compares an owner with a string, converts one, or takes one apart or puts one together (`TestAnOwnerIsAskedNotSpelled`, Guards in `docs/spec/testing.md`): the task store, the access code and the rest make an owner with the constructors and ask its methods, and who sees an owner's tasks is `OwnerPlace(owner)`'s question (`go/access.go`).
 "@" alone, which no door makes, is no group's and a user's to `User` and `Personal` (where its files would be, whose its list is) but not to `Private` (whether a task says it is private, which goes by the text's first letter), and `UserOwner("")` is the shared owner.
 
 ### The embed's HTML
 
-`go/tasksyntax.go` holds the syntax, `go/tasksembed.go` the HTML: `tasksRE` finds the directive and `parseTasksParams()` parses its `key=value` pairs.
+`go/tasksyntax.go` holds the syntax, `go/tasksembed.go` the HTML: `TasksRE` finds the directive and `ParseTasksParams()` parses its `key=value` pairs.
 `processTasksEmbeds()` swaps each one for a numbered placeholder before rendering, and `injectTasksEmbeds()` replaces each `<p>PLACEHOLDER</p>` with `buildTasksEmbed()`'s HTML (`templates/tasks_embed.html`) afterwards.
 The embed passes its params as `data-init-*` attributes; it carries no script: `tasks.js` (an ES module `zonewiki.js` imports on every page) starts every `.tasks-app` on load (`initTaskApps`, marking each `data-ready`).
 Element ids get a `-<n>` suffix after the first embed, so a page can hold several.
@@ -2168,7 +2168,7 @@ Every instance also reloads on `visibilitychange` and bfcache `pageshow`, so a t
 `refreshIfIdle` skips the reload while a drag, swipe, ⋯ menu or edit modal is in progress.
 A reload whose answer a write of a task overtook (`updateTask` answered while the tasks were on their way) is from before the write, and asks again (`wrote` in `fetchTasks`), so it never puts a task back as it was.
 
-**What someone else changed shows within a minute**, without fetching tasks to find out: the server has a word for the tasks a page holds (`tasksWord`, `Store.Word`: the start's time and a count of the writes to those lists' files and to the registries the user reads; not a file changed by hand), which `GET /api/tasks` and `GET /api/tasks/due-count` answer in the `Zone-Tasks` header and a page's own tasks bring along (`"word"` in `tasksInitial`).
+**What someone else changed shows within a minute**, without fetching tasks to find out: the server has a word for the tasks a page holds (`TasksWord`, `Store.Word`: the start's time and a count of the writes to those lists' files and to the registries the user reads; not a file changed by hand), which `GET /api/tasks` and `GET /api/tasks/due-count` answer in the `Zone-Tasks` header and a page's own tasks bring along (`"word"` in `tasksInitial`).
 It says nothing of what changed in those lists.
 
 **It is of what the page holds**: a page whose lists each show one list (or an Inbox) names them (`?held=a,b`, `pageScopes` in `js/chrome.js`), and a write to another list, or to another user's own tasks, leaves its word as it is; a page that holds more (My tasks, All tasks, a tag's view) has the word of every list its user sees.
@@ -2188,12 +2188,12 @@ Which tasks a view takes (`inScope`, `paramsScope`; `inScope` in `tasks.js`):
 |------|-------|
 | a list (`list=<name>`) | the tasks in that list |
 | the Inbox (`list=inbox`) | those in none |
-| My tasks (`mine=1`, `mineScope`) | what its rule says (My tasks) |
+| My tasks (`mine=1`, `MineScope`) | what its rule says (My tasks) |
 | several lists as one (`?lists=a\|b`, a request's: the task API's and Export's, no embed's) | those in any of them |
 | the **main task list** (an embed with neither, including `/tasks`, URL `?tag=` notwithstanding), a `tag=` embed, the main Closed count | every task |
 
 A task tagged `sam` belongs on a Sam page whatever list it is in, so a `tag=` embed takes every task.
-`scopeFilter` gives a scope's tasks for a user.
+`ScopeFilter` gives a scope's tasks for a user.
 The due count is My tasks'.
 
 ### The registry
@@ -2225,7 +2225,7 @@ So a list can be added or changed by hand in one line, and a commit shows the li
 | `all` | The settings of All tasks (the shared one) |
 | `order` | The manual order of My tasks, as task ids (the same owner as `mine`) |
 
-A setting in `mine` or `all` whose value is none of its values (`"view": "focus"`, a name from before, written by hand) is left out and logged, the settings beside it stay (`validSettings`: My tasks keeps its limit and its mail with a wrong tab); the next save of those settings writes them without it.
+A setting in `mine` or `all` whose value is none of its values (`"view": "focus"`, a name from before, written by hand) is left out and logged, the settings beside it stay (`ValidSettings`: My tasks keeps its limit and its mail with a wrong tab); the next save of those settings writes them without it.
 It is read leniently (a value of another kind as text, a list without a name left out, a name twice once, unknown keys kept and written back A–Z: `"mine": true` is no settings, a `default` of before 2026-11 is a key Zonewiki doesn't know) and written in one format; a file that is there but unreadable refuses every write (`ReadListsStrict`: never an empty registry, which would drop every list).
 
 ### Storage
@@ -2255,13 +2255,13 @@ So archived tasks can be edited, reopened and tagged like any other; Closed show
 
 #### Reading and writing
 
-All mutations go through one lock (`taskFiles.Lock`, `go/internal/taskfiles`) and atomic writes (temp file + rename, `go/internal/atomicfile`); the server handles requests concurrently.
+All mutations go through one lock (`TaskFiles.Lock`, `go/internal/taskfiles`) and atomic writes (temp file + rename, `go/internal/atomicfile`); the server handles requests concurrently.
 **A read waits for a write's files, never for its commit** (`Store.view`, `Hold`, `Release`): a write holds the lock from its read to its commit, one write at a time;
 readers (`Open`, `All`, the Closed readers) don't take it.
-They share a second lock, which a write holds alone from the first file it replaces to the last (every write of the store's takes it; code that writes a task file itself calls `Hold` first) and lets go before git runs (`CommitFiles`, `commitLists`; `Unlock` at the latest).
+They share a second lock, which a write holds alone from the first file it replaces to the last (every write of the store's takes it; code that writes a task file itself calls `Hold` first) and lets go before git runs (`CommitFiles`, `CommitLists`; `Unlock` at the latest).
 So a reader sees every file of a write or none (a task that moves between two files is never in neither), and a page view doesn't stand still while someone's task is committed, nor while a commit waits for the packing: every page view computes the Tasks links' counts.
 
-**A write of tasks reads their own files** (`ReadTasksForWriteLocked`; for one task `ReadTaskForWriteLocked`, `findForWriteLocked`: a change, a completion, a comment, a ticked subtask; for several a batch, `batch-update`, `batch-complete`, `batch-tag`, and a delete): the open tasks and, for the closed ones among them, the closed tasks of the files that hold them (this month's files are looked through first, then the archives, the newest first, until each task is found; a task no file has makes it look through them all, without copying them).
+**A write of tasks reads their own files** (`ReadTasksForWriteLocked`; for one task `ReadTaskForWriteLocked`, `FindForWriteLocked`: a change, a completion, a comment, a ticked subtask; for several a batch, `batch-update`, `batch-complete`, `batch-tag`, and a delete): the open tasks and, for the closed ones among them, the closed tasks of the files that hold them (this month's files are looked through first, then the archives, the newest first, until each task is found; a task no file has makes it look through them all, without copying them).
 It writes whole only the closed files it read; a file it has to put a task into (this month's, for one just completed) is read then, so nothing is written without what it held (`writeClosed`, the store's `scope`).
 So a change doesn't read and copy every closed task of the wiki's years, and an archive that can't be read stops only the writes that need it.
 While closed tasks wait to be filed (a month has ended: `unfiled`), a write reads every closed file (`readClosedAllStrict`) and files them.
@@ -2276,19 +2276,19 @@ A write that writes task files itself (a tag's rename, a list's, a page's rename
 **A file whose tasks a write didn't touch costs a comparison** (`holds` in `go/internal/taskfiles`): the store knows each file's tasks as it parsed or wrote them (`writeTasks`), and a write compares what it would write with that (`Task.Same`) before it reads or encodes anything.
 Changing an open task doesn't read or encode the closed files.
 
-**A file is parsed once** (`readFile` in `go/internal/taskfiles`): every page view reads the open tasks (the Tasks links' count) and a write reads every file it needs, so a file's tasks are kept as parsed and handed out as copies (`Task.Clone`: a reader may change its own) until the file is another one (its time, size or inode: Zonewiki's own writes, which also forget it, `writeText`; a hand edit).
+**A file is parsed once** (`readFile` in `go/internal/taskfiles`): every page view reads the open tasks (the Tasks links' count) and a write reads every file it needs, so a file's tasks are kept as parsed and handed out as copies (`Task.Clone`: a reader may change its own) until the file is another one (its time, size or inode: Zonewiki's own writes, which also forget it, `WriteText`; a hand edit).
 Write paths use a strict reader that fails with `taskfiles.ErrCorrupt` (503) on an unreadable file instead of treating it as empty and wiping every task.
 
 **An archive nobody read for ten minutes is no longer kept parsed** (`archiveKept`, `forgetOldArchives`); the open tasks and this month's closed ones stay.
 The Closed link's number is counted by looking at what is parsed, without a copy of the year's tasks (`CountClosedInYear`, `lookAt`), and so are the closed tasks with news for a page's user (`RecentClosed`).
 
-**The counts are kept per user until the files change** (`keptCounts` in `go/tasksembed.go`, `Store.Stamp`): the Tasks links' counts, which every page view shows and every open page asks for once a minute, and the list switcher's, by place.
+**The counts are kept per user until the files change** (`KeptCounts` in `go/tasksembed.go`, `Store.Stamp`): the Tasks links' counts, which every page view shows and every open page asks for once a minute, and the list switcher's, by place.
 They are counted anew when a task file or registry the user reads is another one (its time and size, so a change by hand counts, and Zonewiki's own writes by their number, so two within one tick of the clock are two), when the day is another one, or the settings are.
 A look at each file (`Stamp`), not a read.
 
 #### What a start reads
 
-A start reads every task file when it has to (`setUpTasks`, `tasksChecked` in `go/tasksetup.go`): filing closed tasks by month and tasks by list, writing a hand-edited file in Zonewiki's format and giving a shared task its list all read and encode every task of the wiki's years, and a hosted wiki starts whenever someone comes back to it.
+A start reads every task file when it has to (`SetUpTasks`, `TasksChecked` in `go/tasksetup.go`): filing closed tasks by month and tasks by list, writing a hand-edited file in Zonewiki's format and giving a shared task its list all read and encode every task of the wiki's years, and a hosted wiki starts whenever someone comes back to it.
 So a start leaves a mark in Zonewiki's folder (`.zone/tasks-checked`: the layout, whether the wiki has users, and the commit the task files were last Zonewiki's at, which follows Zonewiki's own commits of them: `noteTaskCommit`), and the next start does none of that while git says that nothing else wrote a task file since: none differs from what is committed, and no commit after the mark's touches one.
 A file edited by hand, a commit by hand or pulled from elsewhere, users turned on or off, no git or no mark: it reads them all.
 What a month's end leaves to file is seen without that (`Unfiled`: the files' names and a look at this month's closed files) and done.
@@ -2297,17 +2297,17 @@ What a month's end leaves to file is seen without that (`Unfiled`: the files' na
 
 With users, a user's private tasks (Private tasks in `docs/spec/users.md`) are kept apart from the shared ones, and nothing reads them for anyone else.
 
-Shared tasks are in `_tasks/` (`tasks.json`, `closed.json`, `closed-YYYY-MM.json`, each list's in its folder `lists/<name>/`: The task files, above); a user's private ones are in the same files and folders in `private/<user>/_tasks/` (`taskFiles.Dir(owner)`), created on their first private task, beside their lists' registry (`lists.json`: their private lists and their pins).
+Shared tasks are in `_tasks/` (`tasks.json`, `closed.json`, `closed-YYYY-MM.json`, each list's in its folder `lists/<name>/`: The task files, above); a user's private ones are in the same files and folders in `private/<user>/_tasks/` (`TaskFiles.Dir(owner)`), created on their first private task, beside their lists' registry (`lists.json`: their private lists and their pins).
 A task's file says whose it is: the task's `Owner` (`taskmodel.Owner`, The code, above) is not written into it, it is set from the folder a task was read from (`eachOwner`), and the API shows it as `"private": true|false` (only with users: without them the API's JSON has no such key).
-Nor is it in a registry, an export or the search index's saved records (`.zone/index/tasks/`, where whose the tasks are is the archive's folder): an owner's text is kept only as the start of a followed list's key in a user's watch file (`@sales#leads`, `listFollowKey`).
+Nor is it in a registry, an export or the search index's saved records (`.zone/index/tasks/`, where whose the tasks are is the archive's folder): an owner's text is kept only as the start of a followed list's key in a user's watch file (`@sales#leads`, `ListFollowKey`).
 A write that puts a task in a list sets where it is kept (`applyList` in `go/tasks.go`), and the task moves between the files in one commit.
-Ids are random UUIDs, unique across all files; restoring a deleted task (undo) never takes an id another file has (`taskFiles.IDsLocked`) and puts it back where it was (`placeSnapshot`, Private tasks in `docs/spec/users.md`).
+Ids are random UUIDs, unique across all files; restoring a deleted task (undo) never takes an id another file has (`TaskFiles.IDsLocked`) and puts it back where it was (`PlaceSnapshot`, Private tasks in `docs/spec/users.md`).
 
-Every reader takes the user and reads the shared files and theirs (`go/internal/taskfiles`, the wiki's store `taskFiles`, made by `newTaskStore` in `go/tasklogic.go`; `Owners(user)`: `Open`, `All`, `ReadForWriteLocked`, `ClosedInYear`, `ClosedYears`, and on top of them `findTasks`, `resolveTaskRefs`, `findTaskBacklinks`);
+Every reader takes the user and reads the shared files and theirs (`go/internal/taskfiles`, the wiki's store `TaskFiles`, made by `newTaskStore` in `go/tasklogic.go`; `Owners(user)`: `Open`, `All`, `ReadForWriteLocked`, `ClosedInYear`, `ClosedYears`, and on top of them `FindTasks`, `ResolveTaskRefs`, `FindTaskBacklinks`);
 Zonewiki itself (`""`) reads only the shared ones.
 A write splits the tasks by owner (`byOwner`) and writes the files that changed, all in one commit; a task can only be written by its own user, since another user's is never read for them.
-One lock (`taskFiles.Lock`) for all files' writes, and a second one that readers share and a write holds while it replaces its files (`Open` for `GET /api/tasks`, `All`; Reading and writing, above): a task that is shared moves between two files, and a read between their writes would miss it.
-What Zonewiki does over every task list covers every user's files (`EveryOwner`): the closed tasks' filing by month at start (`ArchiveOldClosed`), a rename's links in tasks (`renamePageRefs`), a shared list's rename, the search index (`Every`, filtered per user by `canSeeTask`, `hiddenDoc`).
+One lock (`TaskFiles.Lock`) for all files' writes, and a second one that readers share and a write holds while it replaces its files (`Open` for `GET /api/tasks`, `All`; Reading and writing, above): a task that is shared moves between two files, and a read between their writes would miss it.
+What Zonewiki does over every task list covers every user's files (`EveryOwner`): the closed tasks' filing by month at start (`ArchiveOldClosed`), a rename's links in tasks (`RenamePageRefs`), a shared list's rename, the search index (`Every`, filtered per user by `CanSeeTask`, `HiddenDoc`).
 
 #### The files' format
 
@@ -2324,13 +2324,13 @@ A file is read leniently: a value of the wrong kind is its field's default (a nu
 A write changes only the files whose tasks changed, so commits show only what changed.
 Files in another format (hand-edited: keys in another order, unknown keys not A–Z) are rewritten once when Zonewiki starts, in a commit of their own ("Write the task files in Zonewiki's format"); the tasks' values stay as they were (`1.0` reads `1`).
 
-Request bodies are validated (`jsonObject`, `asStr`, `asInt`, `asStrList`, `idList`): bad input is a 400 with JSON `{ error }`, never a 500.
+Request bodies are validated (`jsonObject`, `AsStr`, `AsInt`, `AsStrList`, `IDList`): bad input is a 400 with JSON `{ error }`, never a 500.
 Numeric strings are accepted for integers; `tags` may be a comma-separated string.
 Reads clean the tags (`jsonobj.TextList`, `taskmodel.CleanTags`), since a file edited by hand may have `"local llm"` or `#work`.
 
 ### What a start does
 
-When the task files may have changed (What a start reads), a start sets them up as Zonewiki keeps them (`setUpTasks` in `go/tasksetup.go`); a second start changes nothing.
+When the task files may have changed (What a start reads), a start sets them up as Zonewiki keeps them (`SetUpTasks` in `go/tasksetup.go`); a second start changes nothing.
 
 | Step | Does | Commit |
 |------|------|--------|
@@ -2340,7 +2340,7 @@ When the task files may have changed (What a start reads), a start sets them up 
 | `general` | With users, puts a shared task in no list into the shared list `general`, made for it and pinned for the wiki, and files it in its folder | "Put the shared tasks without a list in #general" |
 
 The first three are one commit over every owner's files (`ArchiveOldClosed`), named "Archive closed tasks" when a month was archived.
-**With users a shared task is always in a list** (`fileInGeneral`): a wiki whose users were turned on later, or a file edited by hand, can have one in none; `general` takes it, as it takes a deleted list's tasks when no other list is named.
+**With users a shared task is always in a list** (`FileInGeneral`): a wiki whose users were turned on later, or a file edited by hand, can have one in none; `general` takes it, as it takes a deleted list's tasks when no other list is named.
 A task file that can't be read stops it before anything is written: Zonewiki runs, its log says so, and the start leaves no mark, so the next one tries again.
 
 #### Older data

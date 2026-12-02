@@ -313,7 +313,7 @@ Each `v*` tag's GitHub release carries Zonewiki as one file per platform, for a 
 
 How to use one is in the manual (With the binary in `docs/manual/self-hosting.md`): download, `chmod +x`, run, open `http://localhost:5080`.
 
-A tag is the version the binary says: `v0.5.0` for `const version = "0.5.0"` in `go/config.go` (so the tagged commit is the one without `-dev`).
+A tag is the version the binary says: `v0.5.0` for `const Version = "0.5.0"` in `go/config.go` (so the tagged commit is the one without `-dev`).
 CI's test job fails a `v*` tag that isn't (`./run.sh test`, from `GITHUB_REF`), and with it nothing of the tag is released: the image, the binaries and Forgejo's push to GitHub wait for the checks.
 A release's notes are its tag's message: the tag is annotated (`git tag -a`), and the release job makes the GitHub release with them (`gh release create --notes-from-tag`), since there are no pull requests to generate notes from.
 GitHub reads a bare `@word` in a release's notes as a mention of the account of that name, notifies it and lists it among the release's contributors, so the test job refuses a `v*` tag that isn't annotated or whose message mentions anyone outside code (`scripts/check-tag-message.sh`, which also checks a tag before it is pushed: `scripts/check-tag-message.sh v0.7.0`).
@@ -652,13 +652,13 @@ OnCalendar=*-*-* 07:05:00              Type=oneshot
 ```
 
 Zonewiki writes the file when it starts, each minute when it changed, when a user turns the morning's mail on or off, when the settings change (an address confirmed, the timezone), and before it exits for being idle;
-readable by its owner alone, and whole or not there (`writeWake`, `nextWake` in `go/digest.go`).
+readable by its owner alone, and whole or not there (`WriteWake`, `nextWake` in `go/digest.go`).
 Whoever reads it for many wikis reads it as untrusted: a wiki's admin, or whoever writes its files, can say any time.
 
 What an exit loses is what a restart loses: the caches, which are built again, and the texts an editor's save is merged from,
 so a tab left open over a sleep saves as after any restart
 (plainly if the page is as it was; with a conflict to settle if it changed meanwhile; Several editors in `docs/spec/editor.md`).
-Who wrote a draft that isn't committed yet is only in memory, so before the exit each draft is committed in its author's name (`commitDrafts` in `go/merge.go`).
+Who wrote a draft that isn't committed yet is only in memory, so before the exit each draft is committed in its author's name (`CommitDrafts` in `go/merge.go`).
 
 `ZONE_IDLE_EXIT` on a socket or port Zonewiki opened itself is ignored, with a line in the log, since nothing would start Zonewiki again.
 A Unix socket handed over is treated as one Zonewiki opened (`--addr unix:PATH`, above): its peer is the proxy; the file is the holder's and stays when Zonewiki exits.
@@ -777,7 +777,7 @@ The image has no `.git`, so `run.sh` computes the build string and passes it as 
 Without the container, the binary has the same string from what `go build` recorded of the checkout (`sourceBuild()`: the commit, its time, whether the tree had changes);
 `$ZONE_BUILD` wins when set, and with neither the modal shows the version alone.
 
-The shortcuts modal (`?`) also links to Zonewiki's source (`sourceURL` in `go/config.go`) and names its license, AGPL-3.0-or-later:
+The shortcuts modal (`?`) also links to Zonewiki's source (`SourceURL` in `go/config.go`) and names its license, AGPL-3.0-or-later:
 whoever runs a changed Zonewiki for others over a network has to offer them its source, so a fork points that constant at its own copy.
 
 ## Home-screen app
@@ -793,7 +793,7 @@ iOS Safari is more lenient.
 
 Set `ZONE_DATA` in `.env` to any host path (default: `~/zonewiki`).
 `run.sh` expands a leading `~` to your home directory before starting the container.
-A folder that `ZONE_DATA` names must exist: neither `run.sh up` nor Zonewiki creates it (`loadConfig` exits with "no wiki at …"), so a mistyped path can't start an empty wiki somewhere else.
+A folder that `ZONE_DATA` names must exist: neither `run.sh up` nor Zonewiki creates it (`LoadConfig` exits with "no wiki at …"), so a mistyped path can't start an empty wiki somewhere else.
 
 Zonewiki started with `ZONE_DATA` unset (or empty), as the binary is on a desktop, takes `~/zonewiki` (`defaultData` in `go/config.go`: `$HOME/zonewiki`),
 and makes that one folder at the first start, saying so in its log ("ZONE_DATA isn't set: made a new wiki at …");
@@ -839,7 +839,7 @@ The check runs at start before Zonewiki writes anything in the folder, after the
   a group's page's in `groups/<group>/_assets/`, a private page's in `private/<user>/_assets/`, a task's (with users) in `_tasks/files/<task id>/_assets/`
 - `$ZONE_DATA/_tasks/` — the tasks (`tasks.json`, `closed.json`, `closed-YYYY-MM.json`, each list's in `lists/<name>/`, and `lists.json`, the lists' registry, with the settings of All tasks; see Storage in `docs/spec/tasks.md`);
   each user's private tasks in `private/<user>/_tasks/`
-- `$ZONE_DATA/.git/` — the wiki's history: Zonewiki makes the folder a git repository at its first start (`gitSetup`) and commits every change made through it (Packing the repository, below).
+- `$ZONE_DATA/.git/` — the wiki's history: Zonewiki makes the folder a git repository at its first start (`GitSetup`) and commits every change made through it (Packing the repository, below).
   A folder inside another repository's working tree is made one only where that repository ignores it (`git check-ignore`; a home folder kept in git for its dotfiles, which ignores the rest): otherwise Zonewiki doesn't start, leaves the folder as it was (it checks before it writes anything there), and says to use a folder outside it or to add the folder to that repository's `.gitignore` (`outerRepo`), since a repository of the wiki's own would hide its files from the outer one, whose `git add` records a pointer, not the pages.
   A folder that is a repository already is the wiki's, wherever it lies.
   Its log says which it did at each start: "made … a git repository" (its files as they are, in one commit), "found a git repository in …" (the history goes on), or, without git on `PATH`, that the wiki keeps no history
@@ -850,15 +850,15 @@ Uploaded image URLs use `/_assets/<filename>` (served by `serveUpload` from `cfg
 
 ### What is in .zone/
 
-Zonewiki's own state, none of it in git (`.git/info/exclude` has `/.zone/*`, `excludeState`; each file's name is `statePath(…)` in the code):
+Zonewiki's own state, none of it in git (`.git/info/exclude` has `/.zone/*`, `ExcludeState`; each file's name is `StatePath(…)` in the code):
 
 - `config` — the settings file: the wiki's settings and users, password and token hashes (`docs/spec/users.md`)
-- `secret_key` — the key that signs the session cookies (0600; `secretKey`)
+- `secret_key` — the key that signs the session cookies (0600; `SecretKey`)
 - `signed-out` — the ids of sessions signed out, until their cookies expire (`docs/spec/security.md`)
 - `links` — the open invite, reset and sign-up links, their tokens as hashes (`docs/spec/users.md`)
 - `removed-users` — the names of the users removed, which no one takes by signing up (Sign-up in `docs/spec/users.md`)
 - `grants` — the assistants' OAuth connections, their tokens as hashes (`docs/spec/mcp.md`)
-- `config.lock`, `links.lock`, `grants.lock`, `removed-users.lock` — empty files the writers of those four lock (`lockFile`, flock), so two writers take turns
+- `config.lock`, `links.lock`, `grants.lock`, `removed-users.lock` — empty files the writers of those four lock (`LockFile`, flock), so two writers take turns
 - `usage/counts.json`, `usage/users.json` — how much the wiki is used, as counts a day for 8 weeks, and the day each user was last active (Usage in `docs/spec/users.md`); `counts.json` holds no name and is the one file here a host may read
 - `seen/<user>.json` — what each user has seen of the tasks' news (What you have seen, under News on your tasks in `docs/spec/tasks.md`)
 - `watch/<user>.json` — the pages and folders each user watches, what they have seen of them (Watching pages in `docs/spec/navigation.md`), the kinds of mail they turned on (Notifications in `docs/spec/users.md`), the pages that mention them or they were told of (Mentions on pages and Telling someone about a page in `docs/spec/navigation.md`), the task lists they follow and the tasks of them they unfollowed (Following a list in `docs/spec/tasks.md`) and, for a day, what they marked read on Updates (so that it can be unread again)
@@ -896,10 +896,10 @@ Start the newer Zonewiki again, or go back: revert, newest first, the commits th
 A revert of a step's commit takes back the files and the number together, and so do a `git pull` and a checkout of an older commit;
 a number in `.zone/` would still say the newer format, so the older Zonewiki would refuse the wiki, and the newer one would skip the step the revert took back.
 A backup or a copy of the folder has the file either way, and a clone of the remote has it too.
-No route or tool reads or writes it (`safePath` takes only a page's `.md`).
+No route or tool reads or writes it (`SafePath` takes only a page's `.md`).
 
-**How it works** (`go/wikiformat.go`): `checkWikiFormat` reads the file before anything at start writes, and `noteWikiFormat` writes the number into a wiki that has none, after the task files are set up (`setUpTasks`).
-A change to what Zonewiki keeps in git that an older Zonewiki would misread raises `wikiFormat`, with a step at start that takes a wiki of the format before over and writes the new number into the same commit (`writeWikiFormat`).
+**How it works** (`go/wikiformat.go`): `checkWikiFormat` reads the file before anything at start writes, and `noteWikiFormat` writes the number into a wiki that has none, after the task files are set up (`SetUpTasks`).
+A change to what Zonewiki keeps in git that an older Zonewiki would misread raises `WikiFormat`, with a step at start that takes a wiki of the format before over and writes the new number into the same commit (`writeWikiFormat`).
 Readers stay lenient all the same: the number says which steps Zonewiki ran, not that every file is as Zonewiki wrote it (a file edited by hand or pulled from elsewhere is read as before).
 The settings file and the rest of `.zone/` aren't covered: they are no wiki data (What is in .zone/, above).
 
@@ -921,7 +921,7 @@ Zonewiki writes each file whole (a reader never sees half of one), but a copy ta
 - **What git holds**: the pages, the uploads (`_assets/` and the private and groups' ones), the tasks and their lists (`_tasks/`, `private/<user>/_tasks/`), each with its history.
   With `git-remote` set (A git remote, above), `git -C "$ZONE_DATA" push origin` copies that elsewhere (Zonewiki doesn't push by itself); a change made on disk and not committed yet is in no commit.
 - **What git doesn't hold, and a clone of the remote lacks**: `.zone/`, above all
-  `config` (the users, their roles, groups, mail addresses and password hashes, the MCP tokens' hashes and every setting: without it a clone of a wiki with users won't start, `missingUsers`),
+  `config` (the users, their roles, groups, mail addresses and password hashes, the MCP tokens' hashes and every setting: without it a clone of a wiki with users won't start, `MissingUsers`),
   `secret_key` (without it everyone signs in again),
   `grants` (without it every assistant connected through OAuth connects again),
   `links` (without it the open invite and reset links stop working)
@@ -1058,7 +1058,7 @@ So nothing of it is used as it is:
    With `--max-size`, the files' sizes are asked of the history first (`git ls-tree -l`): a small history can hold files far bigger than itself.
 4. **Check the format** (`.zone-format`): a newer one is refused.
 5. **Take the settings file** through the same parser and checks a start uses (`importedSettings`); one Zonewiki wouldn't start with is refused, with the line.
-   The host's keys (`hostKeys` in `go/configfile.go`) are taken out; with `--users-only` every key but the users, the groups and `usersOnlyKeys`.
+   The host's keys (`HostKeys` in `go/configfile.go`) are taken out; with `--users-only` every key but the users, the groups and `UsersOnlyKeys`.
    It is written 0600.
    The users' files are written beside it, each anew from what was read of it, for the users these settings have (`readUserFiles`).
 6. **Move into place**: the wiki's entries are renamed up into `ZONE_DATA`, `.git` last, and `.zone-import/` is removed after that.
@@ -1089,13 +1089,13 @@ since it runs inside the commit, and the request that made it, when its turn com
 
 ### When Zonewiki packs
 
-`packSoon`, `packNow` in `go/gitstore.go`; `Repo.Pack` in package `gitrepo`.
+`packSoon`, `PackNow` in `go/gitstore.go`; `Repo.Pack` in package `gitrepo`.
 
-- Every 50 commits (`packEvery`), and once after the start, Zonewiki packs the loose objects in the background,
+- Every 50 commits (`PackEvery`), and once after the start, Zonewiki packs the loose objects in the background,
   one run at a time, beside whatever commits meanwhile.
 - At start Zonewiki packs only when an earlier run left 200 loose objects or more.
 - A pack is `git repack -l`, which leaves what is packed as it is.
-- Then, while no commit runs (`commitMu`), the loose objects that are packed now are removed
+- Then, while no commit runs (`CommitMu`), the loose objects that are packed now are removed
   (`git prune-packed`: beside a commit it would take away the folder a `git add` is writing into).
 - After each pack Zonewiki adds the new commits to the commit-graph (below), and at the start it writes one for a wiki that has none.
 
@@ -1110,7 +1110,7 @@ The first write of a long history takes a second or two at 100,000 commits; unti
 It is a cache: the repository is whole without it, and git writes another from the commits.
 
 A page's history follows renames without `git log --follow`, which reads every commit whatever the graph holds (Renames in the history in `docs/spec/rendering.md`).
-A log of every path, as Changes, the deleted pages and who changed a page last read it, gets nothing from the filters: the deleted pages are read once and after that only from what was committed since (`listDeletedPages`).
+A log of every path, as Changes, the deleted pages and who changed a page last read it, gets nothing from the filters: the deleted pages are read once and after that only from what was committed since (`ListDeletedPages`).
 
 ### Joining the packs
 
@@ -1126,7 +1126,7 @@ By weight, a young repository joins after some hundred commits,
 and a large one when what is new is half of what is joined, or after 2,500 commits at the latest,
 with the repository at most half again its joined size meanwhile.
 
-**No commit waits for the join** (`joinPacks`):
+**No commit waits for the join** (`JoinPacks`):
 the one pack is written beside whatever commits, on half of the machine's processors,
 and only the packs it stands for (`Repo.Drop`) and what is loose and packed now are removed while no commit runs, which reads no object;
 what is committed meanwhile stays loose for the next pack.
@@ -1141,7 +1141,7 @@ The task files' format makes no difference worth having (indented or a task a li
 
 ### Uploads
 
-**Uploads are left out of the comparing** (`noDeltaForUploads`):
+**Uploads are left out of the comparing** (`NoDeltaForUploads`):
 `_assets/** -delta`, `private/*/_assets/** -delta`, `groups/*/_assets/** -delta` and `_tasks/files/*/_assets/** -delta` in the repository's own `.git/info/attributes`, which is in no commit, written at start beside what is there.
 Images and PDFs have no differences worth finding, and comparing them makes a join many times slower.
 
@@ -1150,7 +1150,7 @@ Images and PDFs have no differences worth finding, and comparing them makes a jo
 Zonewiki keeps no index of the wiki's pages or tasks in memory beyond per-page caches:
 a page view walks the wiki's folders and looks at every page's links (cached by the file's mtime, so one `stat` a page) for its backlinks,
 and reads the open tasks' file whole,
-once a request (`rq.openTasks`),
+once a request (`rq.OpenTasks`),
 for the Tasks links' counts and the page's linked tasks;
 the tasks API reads the task files whole.
 So a request grows with the wiki.
@@ -1181,9 +1181,9 @@ Who changed a page last, which a search result says (Who changed a page last in 
 The pages' last commits take some 160 bytes a page in memory.
 
 A page's history, a link to a deleted page and the deleted pages in a long history (100,000 commits) are measured by the bench's `test_a_long_history` (The bench in `docs/spec/testing.md`), against the budgets in `tests/bench_tasks.py`: a page's history in some 0.1 s, as it is in a short one, with the commit-graph (above).
-Page writes run one at a time (`pagesMu`), each with its git commit (a few git processes), so a wiki is not for many people saving at once.
+Page writes run one at a time (`PagesMu`), each with its git commit (a few git processes), so a wiki is not for many people saving at once.
 Closed tasks cost nothing until they are looked at: a page view doesn't read their files.
-What would lift the ceiling, when it is needed: the pages' mtimes taken from the walk instead of a `stat` each (`pageStats`).
+What would lift the ceiling, when it is needed: the pages' mtimes taken from the walk instead of a `stat` each (`PageStats`).
 The task files are already parsed once and kept until a file's time, size or inode changes (`parsedFile` in `go/internal/taskfiles`).
 
 ## From Zonewiki 1 (or Leaf)

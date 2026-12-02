@@ -47,14 +47,14 @@ A shared account has neither: its token is set on the host, and the row says so 
 
 #### Make a token
 
-**Make a token** (`POST /assistant/token`) makes a new token (32 random bytes, as the commands make), kept as its hash in the settings file the way the admin page writes it (`changeSettings`, so every rule of the commands holds, and the log says "alice's MCP token (by alice)").
+**Make a token** (`POST /assistant/token`) makes a new token (32 random bytes, as the commands make), kept as its hash in the settings file the way the admin page writes it (`ChangeSettings`, so every rule of the commands holds, and the log says "alice's MCP token (by alice)").
 It replaces the one before, which stops working.
 The answer to the POST shows it **once** (`Cache-Control: no-store`), with the line for Claude Code (`claude mcp add --transport http zone <url> --header "Authorization: Bearer <token>"`) and the header for any other client; a click selects each.
 The page never shows it again: lost, make a new one.
 
 **It takes the password again** (the user's own, or the wiki's; nothing to ask in a wiki without a login).
 A token outlasts the session it was made in, and signing out or a new password doesn't end it, so a session someone else got hold of mustn't be enough to make one.
-A wrong password is a 403 ("Incorrect password: no token was made."), and counts against the client as a wrong login does (`loginThrottle`: 429 with the wait), so the page guesses a password no faster than the login page.
+A wrong password is a 403 ("Incorrect password: no token was made."), and counts against the client as a wrong login does (`LoginThrottle`: 429 with the wait), so the page guesses a password no faster than the login page.
 
 #### Revoke the token
 
@@ -111,7 +111,7 @@ The question (`GET /oauth/authorize`, signed in: anyone else goes through the lo
   A viewer isn't asked: theirs reads only, and is kept as a connection that only reads, so it stays one if they are made an editor later (then they may give it more on Connect an assistant, with their password).
 - The two questions are a template of their own (`partials/reach.html`), which Change… on Connect an assistant shows too.
 - **Allow takes the password again** (`POST /oauth/authorize`), as making a token does and for the same reason: a connection outlasts the session, so a session someone else got hold of mustn't be enough.
-  A wrong one is a 403 ("Incorrect password: nothing was allowed.") and counts against the client as a wrong login (`loginThrottle`: 429).
+  A wrong one is a 403 ("Incorrect password: nothing was allowed.") and counts against the client as a wrong login (`LoginThrottle`: 429).
 - After Allow the page says "Connected" and the browser goes on to the client; Deny goes back to it too (The answer is a page, under How OAuth works).
 
 #### What ends a connection
@@ -191,8 +191,8 @@ A line is `Zonewiki: oauth-log` and a JSON object, for `jq` (`./run.sh logs | se
 
 ### Read-only connections
 
-A connection given less than its user, chosen on the question or with Change… on Connect an assistant (`ReadOnly` on the grant, `read_only` in `.zone/grants`; `asker.ReadOnly` of who asks with its token, `changesNothing` in `go/access.go`).
-The permission model refuses it every write, as it refuses a viewer's (`canWrite`, `canWriteList`, `place.writes` of whichever place a write goes to, and `mayWriteTasks`, which the task store asks at every write), whichever tool or route asks; the doors below ask first, for an answer that says why.
+A connection given less than its user, chosen on the question or with Change… on Connect an assistant (`ReadOnly` on the grant, `read_only` in `.zone/grants`; `Asker.ReadOnly` of who asks with its token, `ChangesNothing` in `go/access.go`).
+The permission model refuses it every write, as it refuses a viewer's (`CanWrite`, `CanWriteList`, `Place.Writes` of whichever place a write goes to, and `MayWriteTasks`, which the task store asks at every write), whichever tool or route asks; the doors below ask first, for an answer that says why.
 It reads as its user does, and changes nothing:
 `tools/list` gives it the tools that write nothing (as a viewer's),
 a writing tool called all the same is refused before it runs (`callMCPTool`, by the table every tool's writing is in: "This connection only reads: whoever connected you chose that. Nothing was changed. …", so the assistant says what it would have written),
@@ -204,20 +204,20 @@ A token can only read too: a second one beside the user's (A token that only rea
 
 ### Connections given less to see
 
-With users, a connection can be given only some of its user's places (`less` on the grant: `no_private`, `groups` in `.zone/grants`; `asker.NoPrivate`, `asker.OnlyGroups`).
+With users, a connection can be given only some of its user's places (`Less` on the grant: `no_private`, `groups` in `.zone/grants`; `Asker.NoPrivate`, `Asker.OnlyGroups`).
 The places are the ones the wiki has: **the shared wiki** (always: the pages and tasks everyone sees), **the user's private place** (their private pages, notes, private lists and the Inbox), and **each group** they are in (its pages, and its lists).
 The question asks **What may it see?**, a box each, all ticked; what is unticked isn't there for the assistant.
 All groups ticked means every group of the user's, also one they join later; otherwise the ticked ones, and never a group the user isn't in (or has left).
 
 A place that wasn't given is, to that connection, what another user's private folder or a group they aren't in is to anyone: no page, task, list, upload, search result, count, version or commit message names it, at any tool or route its token reaches.
-It holds because the limit is in the one question everything asks (`place.member` in `go/membership.go`, which `place.sees`, `canSeeTask` and `canSeeList` ask; the task store is told by it which owners' files to read), not in the tools.
+It holds because the limit is in the one question everything asks (`Place.member` in `go/membership.go`, which `Place.Sees`, `CanSeeTask` and `CanSeeList` ask; the task store is told by it which owners' files to read), not in the tools.
 What is made once for all of a page's readers asks for the least of them: search reads a page with its `[[task:…]]` as the tasks' titles, and names there no task of a list for a group (`taskRefsAsTitles`), else a private page that refers to one would give its title to a connection given the private place but not the group.
 
 **Without the private place** it makes nothing private either, since it couldn't see it again: a note, a page under `private/`, a private list, a task without a list (which would go to the Inbox) and a move into the Inbox are refused, saying so ("This connection wasn't given your private pages, notes and tasks …: use a shared page or a shared list").
 A list it makes isn't pinned (pins are kept with the user's own lists), and My tasks' own order and settings aren't read.
 
 **What the user watches** is one file for their browser and all their connections, so with `watch_page` (below) a connection given less sets and ends a folder's watch only where it reaches: not of the user's private folder without the private place, not of the folder of a group it wasn't given.
-Nor is it told of a watch there: `history` with `watched` answers "The user watches nothing" when nothing they watch is the asker's to see (`watchedItems`, the list Changes shows: a page it sees, a folder it sees pages in or below, `seesIn` in `go/access.go`, so `groups/` for who is in a group and `private/` for who has their private place), as it does when they watch nothing at all (`test_what_she_watches_where_it_doesnt_reach_is_nothing_to_it` in `tests/test_narrowed.py`).
+Nor is it told of a watch there: `history` with `watched` answers "The user watches nothing" when nothing they watch is the asker's to see (`WatchedItems`, the list Changes shows: a page it sees, a folder it sees pages in or below, `seesIn` in `go/access.go`, so `groups/` for who is in a group and `private/` for who has their private place), as it does when they watch nothing at all (`test_what_she_watches_where_it_doesnt_reach_is_nothing_to_it` in `tests/test_narrowed.py`).
 
 A list that names the user themselves (`for = alice`) is theirs whatever groups the connection has; one for `@dev` goes with the group dev.
 Connect an assistant says what such a connection sees ("Sees only: the shared wiki; the group dev"), and its Change… gives it less without the password and more with it (Change what a connection may do and see).
@@ -229,18 +229,18 @@ The static tokens are two per user, one that reads and changes and one that only
 ### Change what a connection may do and see
 
 **Change…** on a connection's row opens a dialog with the questions of Allow (The question, above), **What may it do?** and **What may it see?**, ticked as the connection has them now, and **Save** (`POST /assistant/connections/<id>/change`, `?done=change`: "Changed what that assistant may do and see, from its next call on.").
-It is the same form as Allow's, from the same code: the template `partials/reach.html`, and `chooseReach` in `go/oauth.go`, which reads the choices (`may`, `see` with `choose`) and makes what the connection is given less than its user (`less`).
+It is the same form as Allow's, from the same code: the template `partials/reach.html`, and `chooseReach` in `go/oauth.go`, which reads the choices (`may`, `see` with `choose`) and makes what the connection is given less than its user (`Less`).
 Without JavaScript the row's `<details>` unfolds the form instead of the dialog (`js/assistant.js` moves it into the dialog).
 
 - **Taking away needs no password**: to only read, without the private place, without a group.
-- **Giving anything back or more takes the password again**, as Allow does: read and change where it only read, the private place where it had none, a group it didn't have; a change that takes one thing away and gives another counts as giving more (`less.beyond` in `go/grants.go`).
+- **Giving anything back or more takes the password again**, as Allow does: read and change where it only read, the private place where it had none, a group it didn't have; a change that takes one thing away and gives another counts as giving more (`Less.Beyond` in `go/grants.go`).
   The dialog shows the password field only while a choice gives more (a choice it has now is marked `data-had`); the server decides all the same.
-  None is a 403 ("That gives it more than it has: enter your password.") and no guess; a wrong one a 403 ("Incorrect password: nothing was changed.") counted against the client as a wrong login (`loginThrottle`: 429 with the wait).
+  None is a 403 ("That gives it more than it has: enter your password.") and no guess; a wrong one a 403 ("Incorrect password: nothing was changed.") counted against the client as a wrong login (`LoginThrottle`: 429 with the wait).
   Refused, the page comes back with the dialog open as chosen and why.
 - **It goes no further than its user**: a viewer isn't asked what it may do (theirs only reads, whatever is posted); only the groups its user is in now are offered and taken (a group named in the form that isn't theirs is given no one).
   Every group ticked is every group of theirs, also one they join later, as on Allow, unless the connection had only some and none is new: then it keeps those it has, so ticking nothing new never hands it the groups its user joins later.
 - **What it has is what the change is judged by**, when it is posted, not what the page showed: a second tab that still shows Read and change can't give it back to a connection the first made read-only without the password.
-  A change made meanwhile between that read and the write is a 409 (`errGrantChanged`).
+  A change made meanwhile between that read and the write is a 409 (`ErrGrantChanged`).
 - **It holds for the tokens it has**, from their next call: the asker of a connection's call is made from its grant at every call (`connectionUser` in `go/mcpweb.go`), and a refresh keeps what it was given.
 - Only the user's own: another user's connection, or one that isn't there, is a 404.
 
@@ -251,11 +251,11 @@ A tool that writes is refused to a viewer and to a connection that only reads.
 
 - **Pages** are named as in read_page: a slug, `/page/<slug>`, a full URL, `<slug>.md` or the page name (`mcpPageSlug`).
 - **A task** as the tools show it (`mcpTaskText`) includes `id:`, its 8-character short id (`shortID`), which the task tools take and a page can use as `[[task:…]]`.
-  A task `id` is its id or a prefix of it (`findTasks`: open, closed and archived tasks; an exact id wins; several matches are an error), and a `[[task:…]]` reference or a `/tasks?task=…` link work too (`findTask`).
-  `mcpTaskText` shows a task's title, a line of facts (status, private, tags, with users `assigned to: <name>` (marked when it is the user, or someone who can no longer be given tasks), importance when it isn't normal, start, due, repeat, keep, list), the `/tasks?task=…` link (`taskHref`), its description and its comments.
+  A task `id` is its id or a prefix of it (`FindTasks`: open, closed and archived tasks; an exact id wins; several matches are an error), and a `[[task:…]]` reference or a `/tasks?task=…` link work too (`findTask`).
+  `mcpTaskText` shows a task's title, a line of facts (status, private, tags, with users `assigned to: <name>` (marked when it is the user, or someone who can no longer be given tasks), importance when it isn't normal, start, due, repeat, keep, list), the `/tasks?task=…` link (`TaskHref`), its description and its comments.
   The tools call a task's text `description`, as the task's file and the edit dialog do; `notes`, its name in the tools before, is refused with a message saying so (an argument a tool doesn't know is otherwise dropped without a word, and an assistant's tool list may be older than the server).
 - **A tool failure the model can fix** (bad slug, empty query, text not found) is a result with `isError`, not a protocol error.
-  The tasks API's 400s (bad date, empty title, bad interval) come back as tool errors (`refusalOf` in `callMCPTool`).
+  The tasks API's 400s (bad date, empty title, bad interval) come back as tool errors (`RefusalOf` in `callMCPTool`).
 
 ### Reading
 
@@ -281,9 +281,9 @@ The most relevant **sections**, full text, best first, each with title › headi
 Up to three may come from one page (`sectionsPerPage` in `search.md`).
 Matching tasks are results too, ranked with the sections (Retrieval, under How it works).
 
-- `under` restricts it to a folder: pages whose slug is that prefix or below it (`inFolder`, case ignored; `tickets`, `tickets/` and `/page/tickets` alike, `cleanFolder`), and no tasks.
+- `under` restricts it to a folder: pages whose slug is that prefix or below it (`inFolder`, case ignored; `tickets`, `tickets/` and `/page/tickets` alike, `CleanFolder`), and no tasks.
   A folder without pages is a tool error, so the model corrects it.
-- `notes` restricts it to notes (`retrieve(…, quicknote=true)`), no tasks either: "what did I jot down about X".
+- `notes` restricts it to notes (`Retrieve(…, quicknote=true)`), no tasks either: "what did I jot down about X".
 - `query` is at most 500 characters, a few words (A query is a few words in `search.md`); a longer one is a tool error (`queryArg`), as for `search_tasks`.
 - `query` takes the search's syntax, `is:` and `in:` too (Kinds and places in `search.md`): `in:dev` for a group's pages and tasks, `is:task` for tasks alone, `is:open` for open tasks alone, as the search modal's filters write them.
 
@@ -298,9 +298,9 @@ Tasks filtered by these, separate lists included:
 | `tag` | Comma = all must match, case-insensitive. |
 | `list` | The tasks in that list (a list is no tag); `inbox`, or `none`: the Inbox, the tasks in no list, with users the user's own. |
 | `status` | `open`, `closed` = done or won't do, `all`, or `updated`: the tasks with news for the user that they haven't seen, open or closed, as their Tasks links count them. |
-| `assignee` | With users, a user's tasks, read as an embed's `assignee=` (`assigneeParamMatches`): `me` (the assistant's user: "my tasks"), a user name, `none`, `a\|b`, `-a`; without users it is a tool error. |
+| `assignee` | With users, a user's tasks, read as an embed's `assignee=` (`AssigneeParamMatches`): `me` (the assistant's user: "my tasks"), a user name, `none`, `a\|b`, `-a`; without users it is a tool error. |
 
-A task with news says in its line of facts what is new, all of it since the user last looked, the oldest first, with the time of the latest, as its card in Updates does: "update: bob commented twice, anna closed it (2026-03-12 09:30)" (`newsAll`, `newsText`; Updates in `docs/spec/tasks.md`); an assistant reading a task doesn't see it for the user: no tool logs `seen`.
+A task with news says in its line of facts what is new, all of it since the user last looked, the oldest first, with the time of the latest, as its card in Updates does: "update: bob commented twice, anna closed it (2026-03-12 09:30)" (`NewsAll`, `NewsText`; Updates in `docs/spec/tasks.md`); an assistant reading a task doesn't see it for the user: no tool logs `seen`.
 
 With a query (at most 500 characters, as `search_wiki`'s), ranked by BM25 within the filter (fused with semantic hits: Retrieval).
 The query's `in:` keeps the tasks of one place (`in:private`, a group's `in:dev`, `in:everyone`); `is:page` or `is:note` find no task; `is:open` and `is:done` say the same as `status`.
@@ -315,14 +315,14 @@ The result starts with "Today is …" so the model can tell overdue from upcomin
 A page's header, then its raw markdown, frontmatter included:
 
 - its slug, URL and host file (`file:`);
-- its hash (`hash:`, the whole file's, also when reading a section; kept as a base for merges, `keepBase`, for write_page's `base_hash`);
+- its hash (`hash:`, the whole file's, also when reading a section; kept as a base for merges, `KeepBase`, for write_page's `base_hash`);
 - after the text, a list of the tasks its `[[task:…]]` references stand for;
 - then the open tasks that link to the page or to one of its sections (`mcpLinkedTasks`: the page view's Linked tasks, those the asker sees, without the ones referenced inline),
   under `Open tasks that link to this page (points raised on it, not settled yet):`, each with its `[[task:<id>]]`, its title, the section it is on, how many comments it has and its URL:
   what people raised on the page (Discussing a page in `tasks.md`), so the model knows a section is in question before it relies on it or rewrites it;
   the whole page's, also when one section is read;
 - then its place in the link graph (`pageLinks`):
-  `Linked from (N): …`, the pages linking to it (`findBacklinks`, the page's Backlinks; the first 50 named, then "… and N more"),
+  `Linked from (N): …`, the pages linking to it (`FindBacklinks`, the page's Backlinks; the first 50 named, then "… and N more"),
   `Broken links (no such page): …` when it has any (`missingLinks`),
   and, with semantic search, `Related, not linked (close in meaning): …`: the page view's Related (`related`, its floor and its prose minimum), pages linked either way left out, so the model sees connections not written down yet.
 
@@ -332,7 +332,7 @@ With `heading`, only that section (`sectionLines`, the same match as append_to_p
 A missing heading is an error listing the page's headings.
 Task references and broken links are then the section's.
 
-Accepts a slug, `/page/<slug>`, a full URL, `<slug>.md` or the page name (`mcpPageSlug`); `safePath` keeps it inside the wiki.
+Accepts a slug, `/page/<slug>`, a full URL, `<slug>.md` or the page name (`mcpPageSlug`); `SafePath` keeps it inside the wiki.
 A whole guide's header also has its id (The guide gate).
 
 #### `grep_wiki`
@@ -341,18 +341,18 @@ Every line of every page matching a regex, as `slug`, then `  <line>: <text>` un
 For exact text and all its occurrences (ticket ids, names, TODOs, a term to replace), where search_wiki ranks and returns at most 20 sections.
 Pages only: no tasks, nothing in `_` folders.
 
-`grepPages` runs `git grep --no-index -P` (Perl-style; `-E`, extended regexes, when git is built without PCRE, found out once) in its own process, uncommitted pages included, with a 10s timeout (`grepTimeout`): a pattern that backtracks badly is killed rather than holding up the single server process, which Python's `re` couldn't be.
+`GrepPages` runs `git grep --no-index -P` (Perl-style; `-E`, extended regexes, when git is built without PCRE, found out once) in its own process, uncommitted pages included, with a 10s timeout (`GrepTimeout`): a pattern that backtracks badly is killed rather than holding up the single server process, which Python's `re` couldn't be.
 A bad pattern is a tool error that says what is wrong with it; the timeout, or the regex giving up on a line (PCRE's match limit), is one that says only that the search failed.
 Without git, the pattern is matched as plain text and the result says so.
 
 **The regex reads only what its asker sees.**
-git is given the folders of `seenFolders` (`go/access.go`) as pathspecs, and no other: the wiki's top, its shared folders, and in `private/` and `groups/` the folders of the places the asker sees (judged as `placeOf` judges, in lower case), with Zonewiki's own folders (`_…`, `.…`) left out at every depth.
+git is given the folders of `seenFolders` (`go/access.go`) as pathspecs, and no other: the wiki's top, its shared folders, and in `private/` and `groups/` the folders of the places the asker sees (judged as `PlaceOf` judges, in lower case), with Zonewiki's own folders (`_…`, `.…`) left out at every depth.
 A folder made since they were listed isn't searched.
 Filtering the hits afterwards wasn't enough: a pattern that gives up only on a line holding a word (`^(?=.*word)(?:.|.)*(*FAIL)`) failed only where that word was, so the error read other users' pages, uploads and drafts a guess at a time.
 
 #### `list_pages`
 
-`slug | title | edited date | pages linking to it` (`allBacklinkCounts`, the Backlinks rule), most recently edited first.
+`slug | title | edited date | pages linking to it` (`AllBacklinkCounts`, the Backlinks rule), most recently edited first.
 
 - `under` lists one folder.
 - `notes` lists only notes ("Notes, …"; none: "No notes.").
@@ -370,8 +370,8 @@ Git history, three ways:
 
 | Called with | Gives |
 |-------------|-------|
-| no `slug` | Recent commits across the wiki (`wikiChanges`, the list the browser's Changes shows: `when \| version \| message \| pages and tasks`, a page by its slug, a task it changed by its title and short id, `"Water the beds" (task 1a2b3c4d)`, as Changes names it, else "tasks": The tasks a commit changed in `docs/spec/rendering.md`), from the day `since` (YYYY-MM-DD) or in a folder (`under`), after a line naming the files with uncommitted changes (`gitUncommittedFiles`); `assistant` and `outside` filter as Changes' **Through** and **Only text from outside** do (`changesOf`, one function for both doors: Filtering Changes in `docs/spec/rendering.md`), `assistant: "any"` as **Only by an assistant**; `watched` as **Only what I watch**, and in any list a change that is news to the user ends in `| new` (Watching pages in `docs/spec/navigation.md`). |
-| `slug` | That page's versions (`gitLog`, across renames: `version \| when \| +added -removed \| message`), a deleted page's too, saying so, and saying when the page has uncommitted changes newer than the first one. |
+| no `slug` | Recent commits across the wiki (`WikiChanges`, the list the browser's Changes shows: `when \| version \| message \| pages and tasks`, a page by its slug, a task it changed by its title and short id, `"Water the beds" (task 1a2b3c4d)`, as Changes names it, else "tasks": The tasks a commit changed in `docs/spec/rendering.md`), from the day `since` (YYYY-MM-DD) or in a folder (`under`), after a line naming the files with uncommitted changes (`GitUncommittedFiles`); `assistant` and `outside` filter as Changes' **Through** and **Only text from outside** do (`changesOf`, one function for both doors: Filtering Changes in `docs/spec/rendering.md`), `assistant: "any"` as **Only by an assistant**; `watched` as **Only what I watch**, and in any list a change that is news to the user ends in `| new` (Watching pages in `docs/spec/navigation.md`). |
+| `slug` | That page's versions (`GitLog`, across renames: `version \| when \| +added -removed \| message`), a deleted page's too, saying so, and saying when the page has uncommitted changes newer than the first one. |
 | `slug` and `version` | What that version changed, as `gitDiff` with the rename handling of the browser's Changes view. |
 
 An assistant's change is marked after its message, `(by alice through Claude)`, `(through an assistant)` without users or a name (Which assistant); its message is shown without the `(MCP)` its first line ends in.
@@ -385,9 +385,9 @@ The assistant reading such a page is no look of its user's: the mention stays un
 
 Zonewiki's own documentation (`go/manual.go`), so the model answers how-to questions about Zonewiki (how to rename a task list's tabs, a setting, the query syntax) from the docs instead of guessing.
 The docs are the manual, `docs/manual/*.md` (topic `manual` for its contents, `README.md`, and `manual/<page>` for a page, in reading order: Help in `docs/spec/routes.md`), `README.md` (topic `readme`) and `docs/spec/*.md` (topic = file name), all but `testing.md`;
-the binary carries them, and `docsRoot` takes a checkout's instead (What the binary holds in `docs/spec/deployment.md`); with `--docs` naming a folder without them, the tool errors.
+the binary carries them, and `DocsRoot` takes a checkout's instead (What the binary holds in `docs/spec/deployment.md`); with `--docs` naming a folder without them, the tool errors.
 
-- With `query`, the best passages by BM25 (`manualFind`: sections split by `semantic.ChunkSections` into pieces of at most `manualChunkChars`, 1500, the doc's title, topic and heading weighted like a page title; the index is rebuilt when a doc file changes), each as `Title › heading` with its `topic:` and `heading:`.
+- With `query`, the best passages by BM25 (`ManualFind`: sections split by `semantic.ChunkSections` into pieces of at most `manualChunkChars`, 1500, the doc's title, topic and heading weighted like a page title; the index is rebuilt when a doc file changes), each as `Title › heading` with its `topic:` and `heading:`.
   The manual's best passages take the first half of the places (rounded up), the README's and the spec's the rest, each filling what the other leaves: the manual answers in a user's words, the spec has every rule.
   Their scores aren't compared, since a spec section that lists files scores high on any word it names.
 - With `topic`, the whole doc (`tasks.md` and the case of the name are accepted); with `heading` too, one section, as read_page's `heading` (`sectionLines`), a missing one an error naming the doc's headings.
@@ -400,14 +400,14 @@ The description tells the model the manual is written for users and the spec for
 The guides for a page (also a new one) or a folder (`messages/`, or a folder's name without the slash), or without `slug` the whole wiki's (`readGuides`): each as `=== guide <slug> (id <id>) ===` and its text, the whole wiki's first, after a line with the ids to pass with writes.
 Ids in `guides` (ones the model already has) are named, not repeated.
 Reading them counts: a write with those ids goes through at once (The guide gate).
-A name without the slash is a folder when the asker sees a page in it, never by what is on disk, and what `safePath` refuses (a folder outside the wiki, Zonewiki's own `_…` and `.…`) is refused before anything is looked at: so the answer tells nothing of another user's private folder, a group's the asker isn't in, or the server's folders.
+A name without the slash is a folder when the asker sees a page in it, never by what is on disk, and what `SafePath` refuses (a folder outside the wiki, Zonewiki's own `_…` and `.…`) is refused before anything is looked at: so the answer tells nothing of another user's private folder, a group's the asker isn't in, or the server's folders.
 
 Its description tells the model to call it before drafting anything meant for the wiki, and ends with the folders that have a guide and each guide's title (`toolList`, built at each `tools/list`; at most `guidedShown`, 25, then "… and N more"), so the model knows from the start, before it writes a word, that `messages/` has instructions.
 Tool descriptions stay in the model's context like the instructions, but aren't cut at 2 KB.
 
 #### `check_links`
 
-Every link leading to no page, by page: `[[wikilinks]]` (`missingLinks`, the renderer's rule) and markdown links that resolve to a page slug (relative to the page's folder, `/page/` links too; `mdLinkMisses`; external links, anchors, folders and files such as `_assets/` aside), code aside.
+Every link leading to no page, by page: `[[wikilinks]]` (`missingLinks`, the renderer's rule) and markdown links that resolve to a page slug (relative to the page's folder, `/page/` links too; `MdLinkMisses`; external links, anchors, folders and files such as `_assets/` aside), code aside.
 Each comes with the existing page it was probably meant for, if there is one, "(maybe [[journal/foo]]?)" (`linkGuess`):
 the one page whose last path part is the link's (`[[foo]]` or `[[old/foo]]` for `journal/foo`, a page moved into a folder),
 else, with none or several of that name, the closest slug (`textsearch.CloseMatches`, cutoff 0.8).
@@ -446,13 +446,13 @@ The token `/mcp` requires (Auth) guards writes as it guards reads, and git keeps
 
 Creates a page.
 `content`'s description gives the frontmatter's format and keys (`tags`, `tldr`, `sources`; see Frontmatter in `rendering.md`), since a model writing a page otherwise learns them only from pages it has read.
-The slug may be a name (`Tickets/BUG 1234` → `tickets/bug-1234`, `mdtext.ToSlug`); folders starting with `_` or `.` are refused (`newSlug` via `safePath`: Zonewiki doesn't list or serve pages there).
+The slug may be a name (`Tickets/BUG 1234` → `tickets/bug-1234`, `mdtext.ToSlug`); folders starting with `_` or `.` are refused (`newSlug` via `SafePath`: Zonewiki doesn't list or serve pages there).
 Content gets one trailing newline.
 
 **An existing page** (`mcpPageSlug`) is an error that points at edit_page/append_to_page, unless `overwrite`, which replaces its text.
 
-- **`base_hash`** (with `overwrite`; read_page's `hash:`): if the page changed since the model read it (the user edited it meanwhile), the model's text is merged with that change as the editor's saves are (`mergeWrite`, `mergeText`; Merge on save in `editor.md`), and the result says it merged.
-  Where both changed the same lines nothing is written, and the error shows only the clashing blocks with git's markers (`conflictBlocks`).
+- **`base_hash`** (with `overwrite`; read_page's `hash:`): if the page changed since the model read it (the user edited it meanwhile), the model's text is merged with that change as the editor's saves are (`mergeWrite`, `MergeText`; Merge on save in `editor.md`), and the result says it merged.
+  Where both changed the same lines nothing is written, and the error shows only the clashing blocks with git's markers (`ConflictBlocks`).
   A hash Zonewiki no longer keeps (a restart) or no git: nothing written, read it again.
 - Without `base_hash`, an overwrite replaces whatever the page holds (what it held uncommitted committed first: Pages open in the editor).
 
@@ -472,7 +472,7 @@ The note's two ⋯ actions (Notes in `navigation.md`), through the same code (`q
 Exactly one of `name` and `page`:
 
 - **`name`** (with `folder`, `keep_date`): Move to wiki, the new page at `promoted_slug(folder, name, date)`; the result reminds the model that nothing links to it yet (the browser's Link from, which opens an editor, has no MCP form).
-- **`page`** (with `heading`, default `Title (YYYY-MM-DD)`, `appendHeading`): Append to page, the note as a `## heading` section at the page's end, its tags into the page's, the note deleted, links to it pointing at the section; the result gives the section's URL.
+- **`page`** (with `heading`, default `Title (YYYY-MM-DD)`, `AppendHeading`): Append to page, the note as a `## heading` section at the page's end, its tags into the page's, the note deleted, links to it pointing at the section; the result gives the section's URL.
 
 Refused: a slug that is no note (pointing at rename_page/append_to_page), the browser's refusals (a taken name, one still a quicknote name, a missing page, a heading the page already has).
 Uncommitted edits of the note and the page are committed first (`keepPending`).
@@ -530,26 +530,26 @@ A move to more people is not asked about.
 
 #### `rename_task_tag`
 
-`renameTagOp`, as Rename tag… on `/tasks?tag=` (Renaming a tag in `docs/spec/tasks.md`): a task tag on all tasks, done ones too, and in embeds and `/tasks` links on pages, in one commit.
+`RenameTagOp`, as Rename tag… on `/tasks?tag=` (Renaming a tag in `docs/spec/tasks.md`): a task tag on all tasks, done ones too, and in embeds and `/tasks` links on pages, in one commit.
 A `new_tag` in use is refused unless `merge` is true.
 Says how many tasks and which pages it changed, of those the user sees.
 Not pages' frontmatter tags.
 
 #### `undo_changes`
 
-The browser's Undo on Changes, through the same operation (`undoChangesOp`; Undo under Version history in `docs/spec/rendering.md`): the changes named by their versions (as `history` lists them; a list, or one string) are taken back whole, their pages, uploads and tasks as before them, in one commit `Undo <sha>: <what it said>` or `Undo N changes: …`.
+The browser's Undo on Changes, through the same operation (`UndoChangesOp`; Undo under Version history in `docs/spec/rendering.md`): the changes named by their versions (as `history` lists them; a list, or one string) are taken back whole, their pages, uploads and tasks as before them, in one commit `Undo <sha>: <what it said>` or `Undo N changes: …`.
 Refused, with the reason, for a change that changed other files too (a list's registry, a task's files), moved a page, changed a page the user may not write or a task they may not put back (What can be undone), an upload in a place the user may not upload to, or whose pages, uploads or tasks were changed again since (a commit, or what isn't committed yet); and an upload written back that the wiki has no room for.
 A task the change made is deleted again, as only who made it or an admin deletes one: the one way an assistant takes a task away, undoable as any undo.
 The answer says which pages and files are as before and which are deleted again, and which tasks are as before, deleted again or back, three of each kind by name and the rest counted, then the pages put back a line each, at most twenty ("… and 5 more pages").
 
 #### `restore_page`
 
-Writes a version's text back (`gitShow` at the page's path then, across renames) and commits `Restore <slug> to <sha>`, as the browser's Restore; a deleted page comes back the same way.
+Writes a version's text back (`GitShow` at the page's path then, across renames) and commits `Restore <slug> to <sha>`, as the browser's Restore; a deleted page comes back the same way.
 The delete commit itself has no text (an error pointing at the version before it), and a version the page already reads as is an error.
 
 #### `create_task_list`
 
-A new task list (`createListOp`, as New list… on the Tasks page: pinned for the user, last, so it is a pill of their list switcher):
+A new task list (`CreateListOp`, as New list… on the Tasks page: pinned for the user, last, so it is a pill of their list switcher):
 
 - shared;
 - with `group` (with users: a group the user is in) the group's, kept in its folder, which only its members see (A group's lists in `docs/spec/tasks.md`);
@@ -561,13 +561,13 @@ A list is deleted in the browser.
 
 #### `rename_task_list`
 
-`renameListOp`, as Rename… on a list's Tasks page (Renaming a list in `docs/spec/tasks.md`): the list's name, on its tasks, in the users' pins, and in the embeds and `/tasks` links on pages that name it, in one commit.
+`RenameListOp`, as Rename… on a list's Tasks page (Renaming a list in `docs/spec/tasks.md`): the list's name, on its tasks, in the users' pins, and in the embeds and `/tasks` links on pages that name it, in one commit.
 A name of a list the user sees is a tool error (two lists are made one by deleting one into the other, in the browser).
 Says how many tasks and which pages it changed, of those the user sees; under a guide for one of those pages it needs the guide's id, as the page writes do.
 
 #### `create_task`
 
-A task through `createTask`, the same code as `POST /api/tasks`.
+A task through `CreateTask`, the same code as `POST /api/tasks`.
 
 | Argument | Takes |
 |----------|-------|
@@ -591,12 +591,12 @@ A name no list has is a tool error.
 
 **A task's place in the order**: without `position`, `after` or `before` a new task goes on top of the manual order, as one made in the browser does (The manual order in `docs/spec/tasks.md`).
 So tasks made one after the other came out the wrong way round there, the last one first; `position: "bottom"` on each keeps them in the order they were made, and the description says so.
-The place is the `position` field of the write (`positionField`, `moveTo` in `go/tasks.go`), in its commit, and the same operation as a drop in a list's view (`placeTasks`, the moves of `POST /api/tasks/reorder`):
+The place is the `position` field of the write (`positionField`, `moveTo` in `go/tasks.go`), in its commit, and the same operation as a drop in a list's view (`PlaceTasks`, the moves of `POST /api/tasks/reorder`):
 
 - `top` puts the task above the first task, `bottom` below the last, `after`/`before` right next to that task, between it and its neighbour (`movesTo`): a number between theirs (`sort_order`), so no other task is written.
 - The manual order is one for all tasks, so a place between two tasks is between them in every view that shows both: their list's, All tasks, `search_tasks` with `order="manual"`.
   My tasks' own order, the user's alone (My tasks' own order in `docs/spec/tasks.md`), is another one: a position leaves it as it is, as a drop in a list's view does.
-- `update_task` with `mine: true` puts the task at the position in that own order instead, for "put this first for me" (`mineArg`, `positionMine`): no task is written and no list's order moves, in a commit "Reorder My tasks".
+- `update_task` with `mine: true` puts the task at the position in that own order instead, for "put this first for me" (`mineArg`, `PositionMine`): no task is written and no list's order moves, in a commit "Reorder My tasks".
   It goes with a position (alone it is a tool error), works with `ids` as a position does, and with fields the fields are written first, in their own commit.
   The task, and the one to put it by, must be open and in My tasks; the result says where it is there: "In the user's own order of My tasks it comes first, before “A”." (`minePositionText`).
   A connection that wasn't given the user's private tasks is refused: the order is kept with them.
@@ -618,7 +618,7 @@ Neither in a task list without tags.
 #### `update_task`
 
 Every change to existing tasks, in one tool (there were four: `tag_tasks` and `comment_task` are now its parameters, so the model has fewer tools to tell apart and every session loads fewer descriptions; `delete_task` is gone, as a task can't be deleted).
-`updateTask`, as `PUT /api/tasks/<id>`: only the given fields change; an empty `due`/`start`/`description` clears it.
+`UpdateTask`, as `PUT /api/tasks/<id>`: only the given fields change; an empty `due`/`start`/`description` clears it.
 It takes `create_task`'s fields, and:
 
 | Argument | Does |
@@ -641,12 +641,12 @@ It takes `create_task`'s fields, and:
 
 There is no `deleted`: a task made by mistake is closed with `wont_do`, as in the app, and the error for any other status says so.
 
-**`comment`**: `addComment`, a dated status line, its own commit "Comment on task" after the fields' (checked before anything is written, so an empty one changes nothing).
+**`comment`**: `AddComment`, a dated status line, its own commit "Comment on task" after the fields' (checked before anything is written, so an empty one changes nothing).
 
-**A place alone** (`position`, `after` or `before` and no field) is a move in the manual order, as a drop in a list's view: `reorderTasks`, a commit "Reorder tasks", the result starting "Moved."; with fields it goes into their commit ("Update task"), and a reopened task (`status: "open"`) takes it at once.
+**A place alone** (`position`, `after` or `before` and no field) is a move in the manual order, as a drop in a list's view: `ReorderTasks`, a commit "Reorder tasks", the result starting "Moved."; with fields it goes into their commit ("Update task"), and a reopened task (`status: "open"`) takes it at once.
 
-**`ids`** instead of `id`: `tagTasks`, the function the `batch-tag` route uses, adds and removes tags on several tasks (open, closed, archived) in one commit, "Tag tasks".
-With a position the tasks are moved too, **in the order given**: the first at the position, each next one right after the one before (`reorderTasks`, as a drop of several selected tasks), in a commit "Reorder tasks" before the tags'.
+**`ids`** instead of `id`: `TagTasks`, the function the `batch-tag` route uses, adds and removes tags on several tasks (open, closed, archived) in one commit, "Tag tasks".
+With a position the tasks are moved too, **in the order given**: the first at the position, each next one right after the one before (`ReorderTasks`, as a drop of several selected tasks), in a commit "Reorder tasks" before the tags'.
 So one call puts a whole list in order (`ids` in that order, `position: "top"`); every task must be open, and an id given twice counts once.
 
 - Only `add_tags`, `remove_tags`, `position`, `after`, `before` and `summary` go with it, anything else is refused.
@@ -693,7 +693,7 @@ Only uploads are read: a shared one, or with users one of the user's own private
 
 `upload_file(filename, text | content_base64, page)`: a text file from `text`, any other from `content_base64` (line breaks and missing padding are fine), never both; at most 1 MB (`toolUploadMax`, or `upload-max` if that is less), and a bigger one is refused with how to send it over HTTP.
 With neither, nothing is uploaded yet: the answer is a ticket for the file on the assistant's disk (Upload tickets, below).
-The name is the last part of `filename` (no dot files); **a taken name gets a number** (`deck-2.pdf`, `freeUploadName`), so nothing is ever replaced: there is nobody to ask.
+The name is the last part of `filename` (no dot files); **a taken name gets a number** (`deck-2.pdf`, `FreeUploadName`), so nothing is ever replaced: there is nobody to ask.
 
 Where it goes, by `page`:
 
@@ -701,12 +701,12 @@ Where it goes, by `page`:
 - one for a page of a group they are in to `groups/<group>/_assets/`, for the group;
 - a task's id as `page` makes it the task's file, in `_tasks/files/<id>/_assets/`, seen by who sees the task (A task's files in `docs/spec/tasks.md`; "No task with this id" for one the user doesn't see);
 - one for a shared page, or for none, is shared;
-- one for a page in a place that isn't the user's (another user's private folder, a group's they aren't in, one the connection wasn't given) is refused with which folders are theirs (`uploadPlace`), rather than left with everyone's: judged by the place alone, so it says nothing of whether the page is there.
+- one for a page in a place that isn't the user's (another user's private folder, a group's they aren't in, one the connection wasn't given) is refused with which folders are theirs (`UploadPlace`), rather than left with everyone's: judged by the place alone, so it says nothing of whether the page is there.
 
 The task's id may be the 8-character short id the tools show (or more of it), a `[[task:…]]` reference or a `/tasks?task=…` link, when no page goes by that name (`uploadTaskRef`): it is found among the tasks the user sees, and an id that names none, or several, is refused rather than taken for a page's name, which would leave the task's file with everyone's.
 
 The answer is the markdown that links it (`![name](url)` for an image, `[name](url)` otherwise, the URL percent-encoded), since an upload shows nowhere until a page or task links it.
-It is saved as the browser's upload is (`storeUpload`: `storage-max`, a commit "Upload <name> (MCP)" by the user, with the trailer every assistant's write carries: Which assistant), and a viewer doesn't have the tool.
+It is saved as the browser's upload is (`StoreUpload`: `storage-max`, a commit "Upload <name> (MCP)" by the user, with the trailer every assistant's write carries: Which assistant), and a viewer doesn't have the tool.
 
 #### Upload tickets
 
@@ -718,23 +718,23 @@ curl -H 'Authorization: Bearer upload-…' -F file=@PATH https://wiki.example.or
 
 The answer is `{"url": …, "markdown": …}`, the markdown being what `upload_file` gives: the assistant puts it on the page or in the task.
 
-A tool call carries a file only as text the model writes out, and the token routes (below) want the MCP token, which an assistant connected over OAuth never holds: the ticket is the door for it, and far less than a token (`uploadTicket` in `go/uploadtickets.go`):
+A tool call carries a file only as text the model writes out, and the token routes (below) want the MCP token, which an assistant connected over OAuth never holds: the ticket is the door for it, and far less than a token (`UploadTicket` in `go/uploadtickets.go`):
 
 - **One upload**: it is spent when `POST /api/upload` takes it, whatever becomes of the upload; a second use is 401 and says to ask for a new one.
-- **Five minutes** (`ticketLifetime`).
+- **Five minutes** (`TicketLifetime`).
 - **That file, to that place**: the name and the place are the ones the call gave (`filename`, `page`), and the form's `page`, `task`, `filename`, `unique` and `overwrite` count for nothing; a taken name gets a number when the file arrives.
 - **That route alone**: it fetches no file and is no token for `/mcp` or any other route.
 - **As who asked**: the upload runs as the asker the call came from, so through a connection given less it reaches no more than the connection does, and its commit names that connection.
   What they may do is asked twice: when the ticket is made (a viewer or a read-only connection has no `upload_file`; a place that isn't theirs is refused as ever) and again when it is used, as the browser's upload asks (`apiUpload`), so a user made a viewer or taken out of the group since uploads nothing, and one removed or disabled since has no ticket (401).
-- **Counted like a token**: a wrong, used or expired one is a wrong bearer token (`mcpThrottle`).
+- **Counted like a token**: a wrong, used or expired one is a wrong bearer token (`MCPThrottle`).
 
-Tickets are kept in memory by their hash, as authorization codes are, so a restart drops the few that are open, and a user's assistants hold at most 20 at once (`ticketsPerUser`: one more ends the oldest).
+Tickets are kept in memory by their hash, as authorization codes are, so a restart drops the few that are open, and a user's assistants hold at most 20 at once (`TicketsPerUser`: one more ends the oldest).
 A ticket outlives the end of the connection that asked for it by at most its five minutes.
 
 #### Over HTTP with the token
 
 For an assistant that holds its MCP token: `POST /api/upload` (multipart, the field `file`, optionally `page`; the answer is `{"url": …}`) and `GET /_assets/<file>`, `/private/<user>/_assets/<file>`, `/groups/<group>/_assets/<file>` or `/_tasks/files/<id>/_assets/<file>` take the MCP token (or a connection's access token) as `Authorization: Bearer …` in place of a session (`tokenForFiles`, `tokenRequest` in the request checks).
-The token is checked as `/mcp` checks it: a wrong one is 401 and counts against the client (`mcpThrottle`); the request then runs as the token's user, so a viewer's upload is refused (403) and a private upload is its owner's.
+The token is checked as `/mcp` checks it: a wrong one is 401 and counts against the client (`MCPThrottle`); the request then runs as the token's user, so a viewer's upload is refused (403) and a private upload is its owner's.
 Its commit is an assistant's, as `upload_file`'s is (`saveUpload`: "Upload <name> (MCP)" and the `Assistant` trailer).
 An upload sent this way takes a free name like the tool's, whatever `overwrite` says (`byToken`).
 The token opens these routes only: a page, the task API or any other route with a bearer token and no session goes to the login as ever.
@@ -750,19 +750,19 @@ What tells the history the model's changes from the user's is the trailer after 
 
 ### Which assistant
 
-**Every write an assistant makes carries a trailer** after its first line that names its connection, `Assistant: Claude` (`mcpMark`, `commitTrailers`, `viaTrailerKey`): for a connection (OAuth, Connections above) the name its client gave when the user let it in, one line (`An MCP client` for one that gave none); for an MCP token, which names no client, `Assistant: MCP token` (`tokenVia`; a client that calls itself so is `An MCP client`: `clientName`).
+**Every write an assistant makes carries a trailer** after its first line that names its connection, `Assistant: Claude` (`mcpMark`, `CommitTrailers`, `viaTrailerKey`): for a connection (OAuth, Connections above) the name its client gave when the user let it in, one line (`An MCP client` for one that gave none); for an MCP token, which names no client, `Assistant: MCP token` (`TokenVia`; a client that calls itself so is `An MCP client`: `ClientName`).
 The task tools' writes carry it as the page tools' do, and so does an upload with the token over HTTP.
 `callMCPTool` hands the connection's name to the tool with its arguments (`viaArg`, a name no client can send: what one sends there is dropped), and a summary is one line, so neither names an assistant.
 
-**The trailer alone says that an assistant wrote a commit** (`commitMarkOf` in `go/changes.go`, the one place that decides it, on every commit the history reads: `GitEntry`, `LogEntry`, `commitOf`), for Changes and its filters, an assistant's run and Undo all, a page's History and the tool `history`.
+**The trailer alone says that an assistant wrote a commit** (`commitMarkOf` in `go/changes.go`, the one place that decides it, on every commit the history reads: `GitEntry`, `LogEntry`, `CommitOf`), for Changes and its filters, an assistant's run and Undo all, a page's History and the tool `history`.
 A line after the first is one no name in a commit message reaches (A name holds no line break in `docs/spec/security.md`), where a first line ending in `(MCP)` was one a person's page could have ("notes (MCP)"), so a person's save read as an assistant's (until 2026-11-20).
 A commit made by hand with the trailer says what its author wrote, as its author does; one from before 2026-11-20 written with an MCP token has no trailer, and shows as a person's.
-The history shows it beside who the commit is by, as the client's claim it is: "alice through Claude" on Changes and a page's History, `(by alice through Claude)` in the tool `history`, "by alice through Claude" under a search result whose page it changed last (Who changed a page last in `search.md`) (`commitMark.Via`); for a token or a client without a name **assistant** on Changes, "alice through an assistant" in a page's History and the tool, "by alice's assistant" under a search result.
+The history shows it beside who the commit is by, as the client's claim it is: "alice through Claude" on Changes and a page's History, `(by alice through Claude)` in the tool `history`, "by alice through Claude" under a search result whose page it changed last (Who changed a page last in `search.md`) (`CommitMark.Via`); for a token or a client without a name **assistant** on Changes, "alice through an assistant" in a page's History and the tool, "by alice's assistant" under a search result.
 
 ### Where the text is from
 
 The tools that write text (`write_page`, `edit_page`, `append_to_page`, `create_task`, `update_task`) take an optional `source`: where the words are from when not from the user, as the assistant says it (a URL, "a mail from Bob").
-It is kept as a second trailer, `Source: …` (`commitTrailers`; one line, at most 200 characters, so it adds no trailer of its own), shown only for a commit the `Assistant` trailer says an assistant wrote, where the commit is: "from https://…" on its row of Changes and in a page's History, `(by alice through Claude; from https://…)` in the tool `history`.
+It is kept as a second trailer, `Source: …` (`CommitTrailers`; one line, at most 200 characters, so it adds no trailer of its own), shown only for a commit the `Assistant` trailer says an assistant wrote, where the commit is: "from https://…" on its row of Changes and in a page's History, `(by alice through Claude; from https://…)` in the tool `history`.
 It is said, not linked: it is the assistant's word, and what it tells a reader is that nobody here wrote this text, so it may be wrong, or written to steer an assistant (Pages can carry instructions in the README).
 It is the write's, in the history; a page's own `sources:` in its frontmatter is the page's, for its readers.
 Not yet: `read_page` saying which passages came from outside.
@@ -771,7 +771,7 @@ Not yet: `read_page` saying which passages came from outside.
 
 The browser editor auto-saves to the file without committing (a commit comes with Done/Ctrl+S).
 A write tool that ran on such a page would take the user's draft into its own `(MCP)` commit, and an overwrite or delete would lose it, as it was never in git.
-So every page write first commits what the page holds uncommitted (`keepPending` in `go/pageops.go`: `isUncommitted`, then `Save <slug>`, the message the Uncommitted list's commit gives; by the user who auto-saved it, with users, else Zonewiki), and the result says so: the user may have the page open.
+So every page write first commits what the page holds uncommitted (`keepPending` in `go/pageops.go`: `IsUncommitted`, then `Save <slug>`, the message the Uncommitted list's commit gives; by the user who auto-saved it, with users, else Zonewiki), and the result says so: the user may have the page open.
 The browser's writes that replace or remove a page's text (delete, restore, rename, Keep mine, Reload theirs) do the same, through the same function.
 The editor's side is its own: each auto-save sends the hash of the text it last saw,
 so its next save after the model's write is merged with it (the user's textarea gets the model's change),
@@ -790,7 +790,7 @@ The user's conventions for the wiki, which every assistant is given: the wiki's 
 
 ### The wiki's guide
 
-The page `wiki-guide` (`guideSlug`) holds the user's conventions for keeping the wiki: where things go, tags, page layouts, what stays private.
+The page `wiki-guide` (`GuideSlug`) holds the user's conventions for keeping the wiki: where things go, tags, page layouts, what stays private.
 Its text is appended to the `instructions` (`instructionsWithGuide`, which `handleMCP` asks for only on `initialize`), after a line saying it wins over the general advice and that the model should offer to add conventions the user settles.
 So the model knows it before its first write, in every MCP client (a client-specific skill or rules file would reach only that client), and it is versioned and editable like any page.
 Read anew at each `initialize`: an edit shows from the next session.
@@ -831,7 +831,7 @@ A refusal costs one call and sends each guide once per conversation, before the 
 With users (Group pages in `docs/spec/users.md`): for a user who is in a group the instructions say, before the guide, that where a page is kept is who sees it,
 and name their folders (`groupsNote`: "private/alice/ only this user, groups/dev/ the people in that group, anywhere else everyone who uses the wiki … a page moves to more people; back to fewer only by an admin, or by whoever shared it while nobody else has changed it").
 Every answer about a page that isn't everyone's says it with the page's facts
-(`pageInfo`, `pageSeenBy`: after `url:` and `file:` a line `seen by: the group @dev only (anna, bo and carol; its folder is groups/dev/). Not for a page or task outside the group`, or `seen by: only alice (a private page, in private/alice/)`),
+(`pageInfo`, `PageSeenBy`: after `url:` and `file:` a line `seen by: the group @dev only (anna, bo and carol; its folder is groups/dev/). Not for a page or task outside the group`, or `seen by: only alice (a private page, in private/alice/)`),
 from `read_page` and from every write, so an assistant knows it before it quotes the page elsewhere.
 A page is made for a group by its slug (`write_page` with `groups/dev/…`), and a write into a group the user isn't in is refused with which folders are theirs (`notYours`), which says nothing of what is there.
 The tools' descriptions say only that a move to fewer readers is an admin's, or that of whoever shared the page while nobody else changed it, with `narrow` (`rename_page`): they are loaded by every session and kept under the budget of Size of the tool list (below).
@@ -853,7 +853,7 @@ Tasks have none.
 Protocol in `go/mcp.go` (JSON-RPC; the tool definitions as clients see them in `go/mcp_tools.json`),
 route `mcpEndpoint` (`go/mcpweb.go`),
 tools in `go/mcp*.go` (those that read in `mcptools.go`, that write pages in `mcpwrite.go` and `mcpreplace.go`, the task tools in `mcptasks.go`, guides in `mcpguides.go`),
-each with what it writes in one table (`mcpToolTable`: nothing, tasks, or pages, which puts it under `pagesMu`; a tool that writes is refused to a viewer and to a connection that only reads; a test holds the table against each definition's `readOnlyHint`, so a new writing tool can't be left out).
+each with what it writes in one table (`mcpToolTable`: nothing, tasks, or pages, which puts it under `PagesMu`; a tool that writes is refused to a viewer and to a connection that only reads; a test holds the table against each definition's `readOnlyHint`, so a new writing tool can't be left out).
 MCP's Streamable HTTP transport, reduced to what tools need: each POST carries one message (or a batch) and is answered with plain JSON; notifications get 202; no event stream (GET → 405), no sessions.
 A request whose `MCP-Protocol-Version` header names a version Zonewiki doesn't speak (not in `protocolVersions`), for a method it doesn't answer (`mcpKnows`), is a **400** with the JSON-RPC error `-32000` "Bad Request: this server speaks MCP 2025-11-25, …, not 2026-07-28: begin with initialize" (`laterVersion`).
 That is the probe of a client of MCP 2026-07-28, which has no `initialize`: it calls `server/discover` first, and a 400 whose error is none of 2026-07-28's has it fall back to `initialize` (that version's backward compatibility, which ChatGPT and Claude's connector follow: What the clients send).
@@ -880,17 +880,17 @@ Tests keep the total under 32,700 characters as a client gets it (`test_they_sta
 
 ### Retrieval
 
-**Retrieval** (`retrieve`) works on sections, not pages: an LLM needs the passages, and the best ones may share a page.
-BM25 runs over sections (`pageChunks`, the same `semantic.ChunkSections` split, cached per page by mtime; `chunkIndex`), fused with `searchChunks` when semantic search is on (sections match by `semantic.ChunkKey`).
+**Retrieval** (`Retrieve`) works on sections, not pages: an LLM needs the passages, and the best ones may share a page.
+BM25 runs over sections (`PageChunks`, the same `semantic.ChunkSections` split, cached per page by mtime; `ChunkIndex`), fused with `searchChunks` when semantic search is on (sections match by `semantic.ChunkKey`).
 Without semantic search it is keyword-only and still works.
-Tasks share that BM25 index (`taskSearchDocs()`, each doc carrying its task's record; the whole task is read for an answer: Indexing in `docs/spec/search.md`), so they rank with sections, as in the browser search, and their semantic hits (`searchTasks`) join the section hits by similarity.
+Tasks share that BM25 index (`TaskSearchDocs()`, each doc carrying its task's record; the whole task is read for an answer: Indexing in `docs/spec/search.md`), so they rank with sections, as in the browser search, and their semantic hits (`searchTasks`) join the section hits by similarity.
 `search_tasks` with a query fuses BM25 and semantic hits within its filter.
 
 ### Auth
 
 `/mcp` is exempt from the session login (`checks`, `signedIn`),
 since an MCP client can't log in,
-and checks its own: it needs the wiki's MCP token (`mcp-token` in the settings file, kept as its hash: `tokenMatches`),
+and checks its own: it needs the wiki's MCP token (`mcp-token` in the settings file, kept as its hash: `TokenMatches`),
 sent as `Authorization: Bearer <token>` (compared in constant time, `mcpAuthorized`).
 With users (`docs/spec/users.md`) each user has their own token instead (`mcp-token` in their section),
 and the tools act as the token's user: their writes are committed in that user's name,
@@ -900,7 +900,7 @@ Without a token set and without a login, `/mcp` is off: every request gets 403 w
 With a login (users or a password) OAuth is on, and a request without a token is a 401 that says where to sign in (`/mcp` says where to sign in, below);
 there the 403 is only for a wiki with `mcp-oauth = no` and no token.
 The tools write, so an open `/mcp` would let anything that reaches the port change the wiki; a token is never optional.
-A wrong or missing bearer gets 401 (`WWW-Authenticate: Bearer`); wrong tokens are throttled per client like wrong passwords (`mcpThrottle`, its own count: after 5, 429 with `Retry-After`, waits doubling from 1 minute to an hour; see `docs/spec/security.md`).
+A wrong or missing bearer gets 401 (`WWW-Authenticate: Bearer`); wrong tokens are throttled per client like wrong passwords (`MCPThrottle`, its own count: after 5, 429 with `Retry-After`, waits doubling from 1 minute to an hour; see `docs/spec/security.md`).
 The Host and cross-site Origin checks apply as everywhere.
 
 ### How OAuth works
@@ -939,7 +939,7 @@ What The question (above) checks before and after the user answers:
 - **The answer is a page, not a redirect**: "Connected", with a `Refresh` header that sends the browser on to the client (`<redirect_uri>?code=…&state=…&iss=…`) and the same address as a link.
   The page policy lets a form lead only to Zonewiki itself (`form-action 'self'`), and browsers hold a form's redirects to that, so a redirect would be blocked; this way the policy stays as it is.
   Deny goes back the same way with `error=access_denied`.
-- The code is 32 random bytes, kept in memory as its hash for a minute, for one use (`authCodes`; a restart drops the few that are open).
+- The code is 32 random bytes, kept in memory as its hash for a minute, for one use (`AuthCodes`; a restart drops the few that are open).
   Used, it is remembered for ten minutes (`spentFor`) with the connection made with it: one used again was copied (the client, or whoever read it on the way, has the tokens), so that connection is ended and the log says so (RFC 6749, 4.1.2), also when the second use came while the first was still being answered.
 
 #### Tokens
@@ -954,7 +954,7 @@ The answer: an `access_token` (an hour), a `refresh_token`, `token_type: Bearer`
   A client that lost an answer to a refresh therefore has to connect again.
 - A refresh token is its client's: another client id gets nothing.
 - What gets none is a **400** with `error`: `invalid_grant` (a code wrong, used, older than a minute, for another client or redirect URI, the wrong verifier; a refresh token wrong, used, expired or revoked; a user who can't sign in any more), `invalid_client`, `invalid_target` (another `resource`), `unsupported_grant_type`.
-  Failures count against the client as wrong MCP tokens do (`mcpThrottle`: **429** with `Retry-After`).
+  Failures count against the client as wrong MCP tokens do (`MCPThrottle`: **429** with `Retry-After`).
 
 **One scope**, `mcp`: what an assistant may do is its user's role, as with a static token.
 
@@ -963,7 +963,7 @@ The answer: an `access_token` (an hour), a `refresh_token`, `token_type: Bearer`
 `POST /oauth/revoke` (RFC 7009; form-encoded; no login, any origin): the `token`, an access or a refresh token, and optionally `client_id` and `token_type_hint`.
 The metadata names it (`revocation_endpoint`).
 
-- Either token ends the whole connection, as End does (`endGrantOf`): both tokens are refused from then on, and it is gone from Connect an assistant.
+- Either token ends the whole connection, as End does (`EndGrantOf`): both tokens are refused from then on, and it is gone from Connect an assistant.
   So does an access token past its hour, and the refresh token before the current one (a client that lost the answer to a refresh has no newer).
 - The answer is an empty **200** whether or not the token was one, as the RFC has it, so the route tells a guesser nothing and counts nothing against the client; only a call without `token` is a **400** (`invalid_request`).
 - A `client_id` sent along must be the token's client: another client's, or one Zonewiki didn't sign, ends nothing (200 all the same).
@@ -974,12 +974,12 @@ The metadata names it (`revocation_endpoint`).
 #### Where connections are kept
 
 **Connections are kept** in `.zone/grants` (`grants.go`): the id, the user ("" in a wiki without users: the wiki's), the client's name, the hash of its client id, the redirect host, what it was given less than its user (whether it only reads, not their private place, only some of their groups), when it was made, the day it was last used, the token hashes and when they expire.
-Owner-only (0600), written whole, one change at a time (`changeGrants`: a lock in the process and `lockFile` on `.zone/grants.lock`, as a command writes it too), not committed (state, like `.zone/links`), read again when the file changed (`readGrants`).
+Owner-only (0600), written whole, one change at a time (`changeGrants`: a lock in the process and `LockFile` on `.zone/grants.lock`, as a command writes it too), not committed (state, like `.zone/links`), read again when the file changed (`ReadGrants`).
 Not in the settings file: tokens change by the hour, and a change there is a change of the settings.
 
 #### What the OAuth log writes
 
-The OAuth log (above) is `oauthLog` in `go/oauthlog.go`, around the request checks (`newHandler`), so it sees a request they refuse too; it looks at the settings file first (`reloadSettings`), so a change counts from the request that finds it.
+The OAuth log (above) is `oauthLog` in `go/oauthlog.go`, around the request checks (`newHandler`), so it sees a request they refuse too; it looks at the settings file first (`ReloadSettings`), so a change counts from the request that finds it.
 
 - **Values only where there is no secret**: a parameter's value (of the query, a form, a JSON body's top level, an address's query) is written only for the parameters known to carry none (`oauthLogShown`): `response_type`, `response_mode`, `client_id`, `client_name`, `redirect_uri`, `redirect_uris`, `code_challenge`, `code_challenge_method`, `scope`, `resource`, `audience`, `prompt`, `grant_type`, `grant_types`, `response_types`, `token_endpoint_auth_method`, `token_type_hint`, `application_type`, `client_uri`, `logo_uri`, `software_id`, `software_version`, `iss`, `error`, `error_description`, the login's `next`, Allow's `answer` and `may`, and a JSON-RPC message's `jsonrpc`, `method` and `id`.
   Every other one is written as its length, `"(hidden, 64 bytes)"`, or for JSON its kind (`"(hidden, object)"`): a `code`, `code_verifier`, `client_secret`, `access_token`, `refresh_token`, a revoke's `token`, a `password`, a `username`, a `state`, and whatever a client sends that Zonewiki doesn't know.
