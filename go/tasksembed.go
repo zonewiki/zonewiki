@@ -9,7 +9,6 @@ import (
 	"html/template"
 	"io"
 	"net/http"
-	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -677,9 +676,6 @@ const mineHref = "/tasks?mine=1"
 // listLink: a list as a link under a heading: the list at /tasks?list=
 // ("#name").
 type listLink struct{ Href, Label string }
-
-// listHref: the Tasks page of the list the user names ref.
-func listHref(ref string) string { return "/tasks?list=" + url.QueryEscape(ref) }
 
 // leftOutLinks: the lists left out of the user's My tasks (LeftOut), as far
 // as that counts for them: their own (private ones; without users, or for

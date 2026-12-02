@@ -131,6 +131,7 @@ var layerFiles = []layerOfFiles{
 		"signup.go",
 		"spool.go",
 		"storage.go",
+		"taskaddress.go",
 		"taskalias.go",
 		"taskby.go",
 		"tasklists.go",
@@ -215,7 +216,6 @@ type layerCount struct{ up, http int }
 // the web layer today, each with how many, as TestNoLayerNamesOneAbove
 // counts them. A file that names neither has no entry.
 var layerDebt = map[string]layerCount{
-	"changes.go":        {1, 0},
 	"checkboxes.go":     {5, 0},
 	"config.go":         {1, 0},
 	"digest.go":         {5, 0},
@@ -228,14 +228,13 @@ var layerDebt = map[string]layerCount{
 	"links.go":          {1, 1},
 	"manual.go":         {3, 0},
 	"markdown.go":       {12, 0},
-	"mcptasks.go":       {6, 0},
 	"notify.go":         {1, 0},
 	"pageops.go":        {7, 8},
 	"pages.go":          {3, 2},
 	"placewords.go":     {1, 0},
 	"private.go":        {4, 13},
 	"refusal.go":        {0, 6},
-	"retrieval.go":      {8, 0},
+	"retrieval.go":      {7, 0},
 	"searchindex.go":    {92, 0},
 	"searchrank.go":     {37, 0},
 	"sections.go":       {8, 0},

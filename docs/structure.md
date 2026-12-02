@@ -107,6 +107,7 @@ What each file and folder of the repository is for.
 │   ├── sections.go         # Headings and sections as the parser finds them, for the ✎s, the editor, the MCP tools and search (pageHeadings, pageSections, findSection)
 │   ├── checkboxes.go       # Checkboxes as the parser finds them, so a tick goes to the box the page shows (taskItems, taskLineKeys, toggleNthCheckbox)
 │   ├── render.go           # A page's render: wikilinks, [[tasks:]], [[task:…]], frontmatter, sources
+│   ├── taskaddress.go      # The addresses of tasks and lists on the Tasks page (taskHref, taskLink, listHref), which renders, views, the changes and the MCP tools give
 │   ├── gitstore.go         # Git: setup, commits, moves, grep over pages, a page's log, versions, diffs, deleted pages
 │   ├── history.go          # History, revisions, diffs, restore, deleted pages, uncommitted changes
 │   ├── changes.go          # The wiki's commits as their reader may see them (wikiChanges, which Changes and the MCP tool history list), filtered by user, assistant, folder and day, and a page's versions (pageLog); whether an assistant wrote a commit and which (its trailer alone: commitMarkOf); what a row offers to undo (undoOffers; undoChangesOp in pageops.go does it)

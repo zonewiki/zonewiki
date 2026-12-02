@@ -353,11 +353,6 @@ func (wk *Wiki) sectionTaskChips(rq *Req, tasks []TaskLink) map[string]string {
 	return chips
 }
 
-// taskLinkObj is a TaskLink as a task, for taskList.
-func taskLinkObj(t TaskLink) *Task {
-	return &Task{ID: t.ID, Title: t.Title, List: t.List, Owner: t.Owner}
-}
-
 // renderTagsPillsHTML: tags as pills searching #tag (pages and tasks with
 // that tag); a tag with a space in it can't be #tag and stays a word search.
 func renderTagsPillsHTML(tags []string) string {
@@ -424,26 +419,4 @@ func (wk *Wiki) renderSourcesHTML(rq *Req, sources []string, article string, ids
 		*toc = append(*toc, tocEntry{2, hid, "Sources"})
 	}
 	return `<section class="page-sources">` + h2 + `Sources</h2><ul>` + items.String() + `</ul></section>`
-}
-
-// taskHref: the link that opens one task in the tasks on tab; year: the
-// Closed year of a task in an earlier year's archive.
-func taskHref(id, tab, list, year string) string {
-	q := []string{"task=" + url.QueryEscape(id), "view=" + url.QueryEscape(tab)}
-	if list != "" {
-		q = append(q, "list="+url.QueryEscape(list))
-	}
-	if year != "" {
-		q = append(q, "year="+url.QueryEscape(year))
-	}
-	return "/tasks?" + strings.Join(q, "&")
-}
-
-// taskLink: taskHref for a task as it is now: open on Open, done on
-// Closed (in its year's archive for an earlier year).
-func (wk *Wiki) taskLink(t *Task, list string) string {
-	if t.IsOpen() {
-		return taskHref(t.ID, "open", list, "")
-	}
-	return taskHref(t.ID, "closed", list, wk.taskFiles.PastYear(t))
 }
