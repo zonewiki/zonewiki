@@ -2,7 +2,7 @@
 definitions, and the tools (search_wiki, search_tasks, read_page,
 list_pages, grep_wiki, check_links, the writing tools). The protocol's
 handling and the limits Zonewiki cuts long answers at have Go tests
-(go/mcp_test.go).
+(go/internal/mcp/mcp_test.go).
 """
 
 import base64
@@ -75,7 +75,7 @@ class TestToolDefinitions:
         # (29250 until rename_page got narrow, 29400 until undo_changes, 30200 until source,
         # 30750 until a task's place, 31400 until history's assistant and outside,
         # 31700 until update_task's mine, 31950 until watch_page and history's watched,
-        # 32700 until watch_page's lists, 32750 until tell; go/mcp_test.go caps the file.)
+        # 32700 until watch_page's lists, 32750 until tell; go/internal/mcp/mcp_test.go caps the file.)
         assert len(json.dumps(list(tools.values()))) < 33650
         props = tools["write_page"]["inputSchema"]["properties"]
         assert len(props["summary"]["description"]) < 100 and len(props["guides"]["description"]) < 100

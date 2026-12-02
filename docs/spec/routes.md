@@ -215,7 +215,7 @@ To anyone else such a link says nothing, not even that there is such a group (`g
 ### Help
 
 Zonewiki's manual, `docs/manual/`, is written for users: how to do things, in what they see and click, with links to the spec for the full rules.
-`/help` shows it in the browser (`go/help.go`, `help.html`), as a page is shown: the document's `#` heading as its title, its headings on the left on big screens, and at its end the pages before and after it.
+`/help` shows it in the browser (`go/internal/web/help.go`, `help.html`), as a page is shown: the document's `#` heading as its title, its headings on the left on big screens, and at its end the pages before and after it.
 The reading order is the contents' (`docs/manual/README.md`): the pages in the order its links name them, then any it doesn't name.
 Links between the docs are written for the files (`tasks.md#views`, `../spec/users.md`, `../screenshots/page.png`, as they read on GitHub) and pointed at `/help/…` when shown.
 It is linked from the menu at the top right (the user menu; without users, the three lines), the search modal's page list (Help, beside Tasks and Notes) and the shortcuts dialog (`?`).
@@ -428,7 +428,7 @@ A click with a modifier key, a viewer's and one in sharing mode follow the link.
 
 ### Getting started
 
-The wiki's home page (`index`) with nothing below its title shows a **Getting started** panel under the page (`gettingStarted`, `go/gettingstartedweb.go`; the `getting_started` template in `view.html`).
+The wiki's home page (`index`) with nothing below its title shows a **Getting started** panel under the page (`gettingStarted`, `go/internal/web/gettingstartedweb.go`; the `getting_started` template in `view.html`).
 A new wiki's home page is just `# Home` (`ensureHomePage`, A new wiki in `docs/spec/deployment.md`), so this is what a new wiki opens on.
 Empty means nothing but whitespace once the frontmatter and the title are taken off: a tag in the frontmatter still shows the panel, a line of text doesn't.
 
@@ -507,7 +507,7 @@ Before each name a small line icon in the muted text colour says its kind (`icon
 At the page's end the files are a line like the other sections', a comma after each but the last (after its size, so a wrapped line doesn't start with one).
 A page has no files of its own (File paste and drag & drop in `docs/spec/editor.md`): an upload is the page's while the page links to it, as a page that moves takes along the uploads it links (`shareUploads`).
 Its targets are the links, images and autolinks the render parses (`Env.Links`, `RenderOpts.Links`), so a link in code or in raw HTML is none;
-a target counts when it names a file straight in an `_assets/` folder, as a path or with the wiki's own address before it (`pageFiles` in `go/views.go`), not another site's.
+a target counts when it names a file straight in an `_assets/` folder, as a path or with the wiki's own address before it (`pageFiles` in `go/internal/web/views.go`), not another site's.
 Only the uploads the reader may open are listed (`UploadFile`, which an assistant's `read_file` asks too: a shared one, their own private ones, a group's they are in, a task's they see),
 and a link to an upload that isn't there is left out just as one to another's, so the list says nothing of files the reader can't open.
 No files, no section.

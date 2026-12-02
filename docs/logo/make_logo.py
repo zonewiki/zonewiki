@@ -5,7 +5,7 @@ The mark: a green rounded square, and in it a white square frame drawn in one
 line, its top-right corner left open with a small square in it (an area of one's
 own, open to whom one lets in). It replaced a white Z in November 2026:
 a lone bold Z on a square looks like the symbol of Russia's war against Ukraine.
-The page bar's copy (icon_zone in go/templates/partials/icons.html) and the
+The page bar's copy (icon_zone in go/internal/web/templates/partials/icons.html) and the
 website's and Zonewiki CP's are the same drawing: `python3 docs/logo/make_logo.py --inner`
 prints its lines on the 16-unit grid, to paste there.
 "Zonewiki" is Source Serif 4 (public/vendor/source-serif) at weight 600,

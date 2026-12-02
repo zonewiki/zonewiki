@@ -32,7 +32,7 @@ A second token of the same owner only reads (A token that only reads, below).
 
 ### Connect an assistant
 
-The page `/assistant` (`go/assistant.go`, `assistant.html`): the token made in the browser, without a shell on the host.
+The page `/assistant` (`go/internal/web/assistant.go`, `assistant.html`): the token made in the browser, without a shell on the host.
 With users it is what **Settings** in the user menu opens (its first tab, **Assistant**; The settings pages in `docs/spec/navigation.md`) and makes the token of whoever is signed in, never another user's (no field names one);
 without users it is in the menu at the top right all the same (three lines: **Settings**, or **Connect an assistant** in a wiki without a login; The user menu in `docs/spec/navigation.md`) and makes the wiki's token, and anyone who can open the wiki can open it (the shortcuts dialog links to it in every wiki too: "Connect an AI assistant").
 A viewer may make one too: their assistant reads, and its writing tools are refused.
@@ -85,7 +85,7 @@ With OAuth, the page says how an assistant signs in (the address to paste; the l
 
 ### Connecting with OAuth
 
-`go/oauth.go`, `go/internal/wiki/grants.go`, `oauth.html`.
+`go/internal/web/oauth.go`, `go/internal/wiki/grants.go`, `oauth.html`.
 What Claude's apps (web, Desktop, mobile: a "custom connector"), Claude Code (`claude mcp add --transport http zone <address>`, then `/mcp`) and ChatGPT (a connector, in developer mode) do with a remote MCP server: the user pastes the address of `/mcp`, a browser opens, they sign in to Zonewiki and click Allow.
 Zonewiki is its own authorization server, on the same address, as the MCP authorization spec (2025-11-25) has it; nothing but Go's standard library.
 How it is built (the metadata, registration, codes, tokens, where connections are kept) is in How OAuth works, at the end.
@@ -229,7 +229,7 @@ The static tokens are two per user, one that reads and changes and one that only
 ### Change what a connection may do and see
 
 **Change…** on a connection's row opens a dialog with the questions of Allow (The question, above), **What may it do?** and **What may it see?**, ticked as the connection has them now, and **Save** (`POST /assistant/connections/<id>/change`, `?done=change`: "Changed what that assistant may do and see, from its next call on.").
-It is the same form as Allow's, from the same code: the template `partials/reach.html`, and `chooseReach` in `go/oauth.go`, which reads the choices (`may`, `see` with `choose`) and makes what the connection is given less than its user (`Less`).
+It is the same form as Allow's, from the same code: the template `partials/reach.html`, and `chooseReach` in `go/internal/web/oauth.go`, which reads the choices (`may`, `see` with `choose`) and makes what the connection is given less than its user (`Less`).
 Without JavaScript the row's `<details>` unfolds the form instead of the dialog (`js/assistant.js` moves it into the dialog).
 
 - **Taking away needs no password**: to only read, without the private place, without a group.
@@ -241,12 +241,12 @@ Without JavaScript the row's `<details>` unfolds the form instead of the dialog 
   Every group ticked is every group of theirs, also one they join later, as on Allow, unless the connection had only some and none is new: then it keeps those it has, so ticking nothing new never hands it the groups its user joins later.
 - **What it has is what the change is judged by**, when it is posted, not what the page showed: a second tab that still shows Read and change can't give it back to a connection the first made read-only without the password.
   A change made meanwhile between that read and the write is a 409 (`ErrGrantChanged`).
-- **It holds for the tokens it has**, from their next call: the asker of a connection's call is made from its grant at every call (`connectionUser` in `go/mcpweb.go`), and a refresh keeps what it was given.
+- **It holds for the tokens it has**, from their next call: the asker of a connection's call is made from its grant at every call (`connectionUser` in `go/internal/web/mcpweb.go`), and a refresh keeps what it was given.
 - Only the user's own: another user's connection, or one that isn't there, is a 404.
 
 ## Tools
 
-The tools are defined in `go/mcp_tools.json` and listed below in two tables, those that read and those that write, each followed by a section per tool; uploads have their own section (Files).
+The tools are defined in `go/internal/mcp/mcp_tools.json` and listed below in two tables, those that read and those that write, each followed by a section per tool; uploads have their own section (Files).
 A tool that writes is refused to a viewer and to a connection that only reads.
 
 - **Pages** are named as in read_page: a slug, `/page/<slug>`, a full URL, `<slug>.md` or the page name (`mcpPageSlug`).
@@ -677,7 +677,7 @@ It writes nothing of the wiki, only the told users' watch files (`.zone/watch/`)
 
 ### Files
 
-Uploads (`_assets/`, File paste and drag & drop in `docs/spec/editor.md`) are read and added by assistants too (`go/mcpfiles.go`), in two ways, since a file that passes through a tool call is in the model's context whole: the tools for small files, and the routes over HTTP for any size (to send one, with a ticket from `upload_file`; to fetch one, with the token).
+Uploads (`_assets/`, File paste and drag & drop in `docs/spec/editor.md`) are read and added by assistants too (`go/internal/mcp/mcpfiles.go`), in two ways, since a file that passes through a tool call is in the model's context whole: the tools for small files, and the routes over HTTP for any size (to send one, with a ticket from `upload_file`; to fetch one, with the token).
 
 #### `read_file`
 
@@ -850,8 +850,8 @@ Tasks have none.
 
 ### Protocol
 
-Protocol in `go/mcp.go` (JSON-RPC; the tool definitions as clients see them in `go/mcp_tools.json`),
-route `mcpEndpoint` (`go/mcpweb.go`),
+Protocol in `go/internal/mcp/mcp.go` (JSON-RPC; the tool definitions as clients see them in `go/internal/mcp/mcp_tools.json`),
+route `mcpEndpoint` (`go/internal/web/mcpweb.go`),
 tools in `go/mcp*.go` (those that read in `mcptools.go`, that write pages in `mcpwrite.go` and `mcpreplace.go`, the task tools in `mcptasks.go`, guides in `mcpguides.go`),
 each with what it writes in one table (`MCPToolTable`: nothing, tasks, or pages, which puts it under `PagesMu`; a tool that writes is refused to a viewer and to a connection that only reads; a test holds the table against each definition's `readOnlyHint`, so a new writing tool can't be left out).
 MCP's Streamable HTTP transport, reduced to what tools need: each POST carries one message (or a batch) and is answered with plain JSON; notifications get 202; no event stream (GET → 405), no sessions.
@@ -979,7 +979,7 @@ Not in the settings file: tokens change by the hour, and a change there is a cha
 
 #### What the OAuth log writes
 
-The OAuth log (above) is `oauthLog` in `go/oauthlog.go`, around the request checks (`NewHandler`), so it sees a request they refuse too; it looks at the settings file first (`ReloadSettings`), so a change counts from the request that finds it.
+The OAuth log (above) is `oauthLog` in `go/internal/web/oauthlog.go`, around the request checks (`NewHandler`), so it sees a request they refuse too; it looks at the settings file first (`ReloadSettings`), so a change counts from the request that finds it.
 
 - **Values only where there is no secret**: a parameter's value (of the query, a form, a JSON body's top level, an address's query) is written only for the parameters known to carry none (`oauthLogShown`): `response_type`, `response_mode`, `client_id`, `client_name`, `redirect_uri`, `redirect_uris`, `code_challenge`, `code_challenge_method`, `scope`, `resource`, `audience`, `prompt`, `grant_type`, `grant_types`, `response_types`, `token_endpoint_auth_method`, `token_type_hint`, `application_type`, `client_uri`, `logo_uri`, `software_id`, `software_version`, `iss`, `error`, `error_description`, the login's `next`, Allow's `answer` and `may`, and a JSON-RPC message's `jsonrpc`, `method` and `id`.
   Every other one is written as its length, `"(hidden, 64 bytes)"`, or for JSON its kind (`"(hidden, object)"`): a `code`, `code_verifier`, `client_secret`, `access_token`, `refresh_token`, a revoke's `token`, a `password`, a `username`, a `state`, and whatever a client sends that Zonewiki doesn't know.
@@ -996,4 +996,4 @@ The OAuth log (above) is `oauthLog` in `go/oauthlog.go`, around the request chec
 
 #### OAuth's tests
 
-`tests/test_oauth.py` plays the client over HTTP (`TestRevoke`: a client's disconnect; `TestChange`: Change… through the tokens a connection has; `TestOAuthLog`: a whole connect logged, and no secret of it in the log); `go/oauthlog_test.go` holds what each kind of value is written as; `tests/e2e/test_oauth.py` holds that Allow and Deny get the browser back to the client under the page policy, and that Change… opens in its dialog and asks for the password only to give more.
+`tests/test_oauth.py` plays the client over HTTP (`TestRevoke`: a client's disconnect; `TestChange`: Change… through the tokens a connection has; `TestOAuthLog`: a whole connect logged, and no secret of it in the log); `go/internal/web/oauthlog_test.go` holds what each kind of value is written as; `tests/e2e/test_oauth.py` holds that Allow and Deny get the browser back to the client under the page policy, and that Change… opens in its dialog and asks for the password only to give more.

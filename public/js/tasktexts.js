@@ -1,5 +1,5 @@
 // Notes and comments, rendered as pages are (for every task app on the page).
-// The server renders them (POST /api/render-notes, renderNotes in go/render.go: the
+// The server renders them (POST /api/render-notes, renderNotes in go/internal/web/render.go: the
 // page renderer, so headings, lists, tables, code, wikilinks and task chips
 // look as on a page). The HTML is kept per text for the page's life and
 // shared by every task list app on it, so each text is fetched once.

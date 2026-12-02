@@ -2,7 +2,7 @@
 
 Each of them does in the browser what a Go function does on the server (a
 slug, a heading's id, a wikilink's parts, the checkboxes of a text, a tick,
-a query's words and its is:/in: filters). go/golden_test.go holds the Go
+a query's words and its is:/in: filters). go/internal/web/golden_test.go holds the Go
 functions to the answers in go/testdata/golden.json.gz; this holds the
 JavaScript to the same file, in Node, so a change on one side fails until
 the other follows.

@@ -18,7 +18,7 @@ function addDays(dateStr, n) {
 //   start_date — the day the task becomes available; a past one just means
 //                "available since", never overdue.
 // The server counts by the same rule (taskFocus, taskOverdue in
-// go/tasksembed.go, for the Tasks links); both run through
+// go/internal/web/tasksembed.go, for the Tasks links); both run through
 // go/testdata/focus_cases.json.
 
 function isOverdue(t, today) {

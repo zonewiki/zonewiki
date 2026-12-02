@@ -30,7 +30,7 @@ MINE_ID = "a11ce000-0000-4000-8000-000000000001"
 
 USERS = {"alice": ("alice-pw", "alice-token"), "bob": ("bob-pw", "")}
 
-# What a visitor reaches, as go/server.go lists it (test_the_lists_are_the_servers).
+# What a visitor reaches, as go/internal/web/server.go lists it (test_the_lists_are_the_servers).
 VISITOR = {
     "GET /{$}", "GET /page/{slug...}", "GET /api/page-preview/{slug...}",
     "GET /pages", "GET /api/pages-list", "GET /api/pages",

@@ -38,48 +38,63 @@ What each file and folder of the repository is for.
 ├── .github/codeql/            # What CodeQL scans (codeql-config.yml: not tests/) and Zonewiki's own checks told to it (extensions/zone-go/models.yml)
 ├── .forgejo/issue_template/   # Issue templates: bug.md, feature.md
 ├── .github/ISSUE_TEMPLATE/    # The same two for GitHub, and config.yml (a security problem goes to a private report)
-├── go/                     # The server: package main, a file per area; pure code without Zonewiki's state in go/internal/, the markdown renderer, the semantic index and the wiki among it (internal/render, internal/semantic, internal/wiki, under every layer). The wiki is the operations: pages, tasks, lists, notes, places and access, history, settings, users, mail, and the wiki's own search: the indexes, the ranking; the wiki's start, startup.go. Each file of package main is in a layer, from the bottom: mcp (the assistants' tools), web (routes, handlers, views, login, sessions, OAuth, the browser's files, the HTTP door of /mcp), main (flags, the order of the start, the commands); a file names nothing a layer above its own declares, nor net/http below web (go/layers_guard_test.go: the table of files, with no exceptions, and what the renderer, the semantic index and the wiki import)
+├── go/                     # The server: package main, the flags, the order of the start and the commands, and the packages under it in go/internal/, from the bottom: pure code without Zonewiki's state (the leaf packages), the markdown renderer and the semantic index (internal/render, internal/semantic), the wiki (internal/wiki: the operations: pages, tasks, lists, notes, places and access, history, settings, users, mail, and the wiki's own search: the indexes, the ranking; the wiki's start, startup.go), the assistants' tools (internal/mcp) and the web (internal/web: routes, handlers, views, login, sessions, OAuth, the browser's files, the HTTP door of /mcp); each imports of Zonewiki only what its list says, and only the web serves HTTP (go/layers_guard_test.go)
 │   ├── go.mod, go.sum      # Go modules, exact versions (goldmark, x/text), and zonefiles from ../
 │   ├── main.go             # main: the flags (the address to listen on: listenAddress), the usage, the table of commands (zonewiki eval, manual, user, group, config, export, import, each in its file); zonewiki version, zonewiki health, zonewiki licenses
-│   ├── server.go           # The web server: the type Server, the web layer of one wiki, whose methods every function of a web file that reaches the wiki is; listening, the start's warnings and first lines, the idle exit, the routes' mux, the request checks around them
-│   ├── login.go            # The login gate's routes: /login, /logout
-│   ├── static.go           # public/ served as it is (gzipped, kept by the browser), from the folder or the binary's copy; a file sent with its type
-│   ├── uploadsweb.go       # Uploads in the browser: _assets/ served to who sees them, inline only as passive media, and saved (POST /api/upload)
 │   ├── commands.go         # zonewiki user (add, passwd, token, role, email, group, disable, enable, invite, reset, remove, list), zonewiki group (includes, owners, list) and zonewiki config (check, set, unset, passwd, token), which edit the settings file as settingsedit.go does
-│   ├── security.go         # Host and Origin checks, the page policy, login, signed session (and its user), the wait a throttled client is told (waitMessage)
-│   ├── groupsweb.go        # The Groups page (/groups): the groups a user is in or owns, an admin's every group there and the folders no one sees, and the routes that make, change, leave and end a group
-│   ├── admin.go            # The admin page (/admin, admins), its Wiki tab (the wiki's timezone) and its Users tab: roles, each user's groups (of those there are; groups themselves are on /groups), disable, remove, writing the settings file as the commands do (settingsedit.go)
-│   ├── linksweb.go         # The links in the browser: the Users tab's open links, its invite, reset and revoke routes, the welcome page /welcome/<token>
-│   ├── signupweb.go        # The sign-up page /signup: the form, and what it says back
-│   ├── email.go            # Settings, Notifications (/notifications): which mail you want, a box a kind; and your mail address: set in the browser with your password, an admin's on the Users tab, confirmed by a mailed link before any mail goes to it; .zone/confirms
-│   ├── assistant.go        # Connect an assistant (/assistant): your MCP token made and revoked in the browser, with your password again; your assistants' connections as the page lists them (grantsOf), changed (less without the password, more with it) or ended
-│   ├── oauth.go            # OAuth for /mcp: the metadata, client registration (nothing kept), the consent page /oauth/authorize, /oauth/token, /oauth/revoke
-│   ├── oauthlog.go         # The OAuth log (oauth-log = yes): a line on stderr for each request of a connect, its secrets as their length
-│   ├── password.go         # Change password (/password): your password changed in the browser, with the one you have
-│   ├── usageweb.go         # Usage in the browser: the routes counted as they are answered (usageGate), who may see the counts (seesUsage), the page /usage
-│   ├── signout.go          # Sessions signed out: .zone/signed-out
-│   ├── stalls.go           # A request body or response that stands still for a minute fails (noStalls)
-│   ├── setup.go            # The first-run page: /setup, a first login for a wiki other devices reach
-│   ├── privateweb.go       # The ways in: /private and /groups/<group> open the private home and a group's, making it on the first visit
-│   ├── routes.go           # The wiki's routes: pages, the editor, notes, search, previews
-│   ├── pageopsweb.go       # The page writes' door in the browser: a route that writes pages under PagesMu (writesPages), a refusal answered with its status (pageFailed, refusalStatus)
-│   ├── importsweb.go       # Import pages in the browser (/import): the form, the zip uploaded, its report, Import and Cancel
-│   ├── gettingstartedweb.go # Getting started in the browser: the panel on an empty home page (shown, never written), POST /example-pages
-│   ├── views.go            # The page shell, breadcrumb, modules, menus, the settings pages' tabs (settingsTabs), side columns; templates/ (embedded)
-│   ├── pagesweb.go         # A page refused in the browser: 404, 403 for a viewer's change to a shared page, sharing mode's Hidden page (refusePage, refuseWrite)
-│   ├── render.go           # A page's render: wikilinks, [[tasks:]], [[task:…]], frontmatter, sources; Server.markdown, the one way into the renderer (internal/render): upload links encoded, the image policy and the log handed in
-│   ├── history.go          # History, revisions, diffs, restore, deleted pages, uncommitted changes
-│   ├── changesweb.go       # Changes (/changes): the commits by day, the filters, Show more, and the route that undoes (POST /changes/undo)
-│   ├── watchweb.go         # Watching pages in the browser: POST /watch and /watch/read, and where they go back to
-│   ├── mcpwatch.go         # The MCP tool watch_page: a page or folder watched, or a task list followed (followListTool)
-│   ├── tellweb.go          # Telling someone about a page in the browser: POST /tell/{slug...}, the names its form's fields hold
-│   ├── mcptell.go          # The MCP tool tell
-│   ├── updates.go          # Updates (/updates): what is new for the user, a page of its own with a section a kind (the pages that mention them, the watched pages that changed; the task app in its Updates mode), a row marked read and unread again; the top bar's bell and its count
 │   ├── transferstate.go    # What each user keeps beside the wiki, in an export and an import: their watches, looks and mail choices, read as anyone's making and written anew
 │   ├── transfer.go         # zonewiki export (the whole wiki in one file: a clone, the settings file and the users' own files) and zonewiki import (a wiki from such a file, in an empty folder: the history fetched into a repository of its own, the host's settings left out)
-│   ├── tasksapi.go         # The /api/tasks routes
-│   ├── tasksembed.go       # The [[tasks:]] embed: its HTML, its settings dialog, the counts the Tasks links show
-│   ├── internal/wiki/    # Package wiki, the wiki layer: the operations (pages, tasks, lists, notes, places and access, history, undo, refusals and their catalog, settings, users, mail, the wiki's own search, the wiki's start), under package main's layers, which name it as wiki.X; it imports of Zonewiki only the packages below it (TestWikiImportsOnlyThoseBelow)
+│   ├── internal/mcp/     # Package mcp, the assistants' tools: the MCP protocol, the tools and their table, under the web, which names them as mcp.X and makes them for a call (For); it imports of Zonewiki only the wiki and the packages below it, and nothing of net/http (TestMCPImportsOnlyThoseBelow)
+│   │   ├── doc.go          # The package's comment: what the tools are
+│   │   ├── mcp.go          # MCP protocol (JSON-RPC) for /mcp, and the type Tools, whose methods are the tools; mcp_tools.json the tool definitions
+│   │   ├── mcpwatch.go     # The MCP tool watch_page: a page or folder watched, or a task list followed (followListTool)
+│   │   ├── mcptell.go      # The MCP tool tell
+│   │   ├── mcpfiles.go     # Uploads for assistants: read_file, upload_file
+│   │   ├── mcptools.go     # The MCP tools that read, and the table of all tools (MCPToolTable); mcpwrite.go and mcpreplace.go those that write pages, mcptasks.go the task tools, mcpguides.go the guides, mcpargs.go what they share
+│   │   ├── mcp_tools.json  # The tool definitions as clients see them (tools/list), embedded by mcp.go
+│   │   └── *_test.go       # The tools' tests (go test ./internal/mcp/): those that name nothing of the web or main, package mcp, as each names the tools' inside or reaches it through their helpers (toolsFor)
+│   ├── internal/web/     # Package web, the web: the routes and their handlers, the views and templates, login, sessions, OAuth, the browser's files, the HTTP door of /mcp, all through its Server (server.go), which main makes (New) and serves; it imports of Zonewiki only the tools, the wiki and the packages below them (TestWebImportsOnlyThoseBelow), and is the one package that serves HTTP (TestOnlyTheWebServesHTTP)
+│   │   ├── doc.go          # The package's comment: what the web is
+│   │   ├── server.go       # The web server: the type Server, the web of one wiki, whose methods every function of the package that reaches the wiki is; listening, the start's warnings and first lines, the idle exit, the routes' mux, the request checks around them
+│   │   ├── login.go        # The login gate's routes: /login, /logout
+│   │   ├── static.go       # public/ served as it is (gzipped, kept by the browser), from the folder or the binary's copy; a file sent with its type
+│   │   ├── uploadsweb.go   # Uploads in the browser: _assets/ served to who sees them, inline only as passive media, and saved (POST /api/upload)
+│   │   ├── security.go     # Host and Origin checks, the page policy, login, signed session (and its user), the wait a throttled client is told (waitMessage)
+│   │   ├── groupsweb.go    # The Groups page (/groups): the groups a user is in or owns, an admin's every group there and the folders no one sees, and the routes that make, change, leave and end a group
+│   │   ├── admin.go        # The admin page (/admin, admins), its Wiki tab (the wiki's timezone) and its Users tab: roles, each user's groups (of those there are; groups themselves are on /groups), disable, remove, writing the settings file as the commands do (settingsedit.go)
+│   │   ├── linksweb.go     # The links in the browser: the Users tab's open links, its invite, reset and revoke routes, the welcome page /welcome/<token>
+│   │   ├── signupweb.go    # The sign-up page /signup: the form, and what it says back
+│   │   ├── email.go        # Settings, Notifications (/notifications): which mail you want, a box a kind; and your mail address: set in the browser with your password, an admin's on the Users tab, confirmed by a mailed link before any mail goes to it; .zone/confirms
+│   │   ├── assistant.go    # Connect an assistant (/assistant): your MCP token made and revoked in the browser, with your password again; your assistants' connections as the page lists them (grantsOf), changed (less without the password, more with it) or ended
+│   │   ├── oauth.go        # OAuth for /mcp: the metadata, client registration (nothing kept), the consent page /oauth/authorize, /oauth/token, /oauth/revoke
+│   │   ├── oauthlog.go     # The OAuth log (oauth-log = yes): a line on stderr for each request of a connect, its secrets as their length
+│   │   ├── password.go     # Change password (/password): your password changed in the browser, with the one you have
+│   │   ├── usageweb.go     # Usage in the browser: the routes counted as they are answered (usageGate), who may see the counts (seesUsage), the page /usage
+│   │   ├── signout.go      # Sessions signed out: .zone/signed-out
+│   │   ├── stalls.go       # A request body or response that stands still for a minute fails (noStalls)
+│   │   ├── setup.go        # The first-run page: /setup, a first login for a wiki other devices reach
+│   │   ├── privateweb.go   # The ways in: /private and /groups/<group> open the private home and a group's, making it on the first visit
+│   │   ├── routes.go       # The wiki's routes: pages, the editor, notes, search, previews
+│   │   ├── pageopsweb.go   # The page writes' door in the browser: a route that writes pages under PagesMu (writesPages), a refusal answered with its status (pageFailed, refusalStatus)
+│   │   ├── importsweb.go   # Import pages in the browser (/import): the form, the zip uploaded, its report, Import and Cancel
+│   │   ├── gettingstartedweb.go # Getting started in the browser: the panel on an empty home page (shown, never written), POST /example-pages
+│   │   ├── views.go        # The page shell, breadcrumb, modules, menus, the settings pages' tabs (settingsTabs), side columns; templates/ (embedded)
+│   │   ├── pagesweb.go     # A page refused in the browser: 404, 403 for a viewer's change to a shared page, sharing mode's Hidden page (refusePage, refuseWrite)
+│   │   ├── render.go       # A page's render: wikilinks, [[tasks:]], [[task:…]], frontmatter, sources; Server.markdown, the one way into the renderer (internal/render): upload links encoded, the image policy and the log handed in
+│   │   ├── history.go      # History, revisions, diffs, restore, deleted pages, uncommitted changes
+│   │   ├── changesweb.go   # Changes (/changes): the commits by day, the filters, Show more, and the route that undoes (POST /changes/undo)
+│   │   ├── watchweb.go     # Watching pages in the browser: POST /watch and /watch/read, and where they go back to
+│   │   ├── tellweb.go      # Telling someone about a page in the browser: POST /tell/{slug...}, the names its form's fields hold
+│   │   ├── updates.go      # Updates (/updates): what is new for the user, a page of its own with a section a kind (the pages that mention them, the watched pages that changed; the task app in its Updates mode), a row marked read and unread again; the top bar's bell and its count
+│   │   ├── tasksapi.go     # The /api/tasks routes
+│   │   ├── tasksembed.go   # The [[tasks:]] embed: its HTML, its settings dialog, the counts the Tasks links show
+│   │   ├── retrievalweb.go # Search as the browser shows it: the results of the search modal and the /search page (doSearch), a page's Related section (relatedSection)
+│   │   ├── mcpweb.go       # The HTTP door of /mcp: the route (mcpEndpoint), who a bearer token is (mcpAuthorized, connectionUser), a later version's probe (laterVersion), a tool run for a request (callMCPTool)
+│   │   ├── mcpfilesweb.go  # The file routes taking the MCP token or an upload ticket (tokenRequest), the ticket spent (takeUploadTicket)
+│   │   ├── help.go         # Help: the manual and the spec in the browser (/help), and zonewiki manual DIR (them as HTML for a website)
+│   │   ├── templates/      # The pages' HTML templates, embedded by views.go
+│   │   └── *_test.go       # The web's tests (go test ./internal/web/): those that name nothing of main; package web_test (server_ext_test.go) where they name only what the web exports, package web where they need its inside or the tests' helper web
+│   ├── internal/wiki/    # Package wiki, the wiki layer: the operations (pages, tasks, lists, notes, places and access, history, undo, refusals and their catalog, settings, users, mail, the wiki's own search, the wiki's start), under the tools, the web and package main, which name it as wiki.X; it imports of Zonewiki only the packages below it (TestWikiImportsOnlyThoseBelow)
 │   │   ├── doc.go          # The package's comment: what the wiki is
 │   │   ├── startup.go      # A wiki's start before it is served: its folder opened and checked, the settings file taken and the format checked, the wiki made ready (git, the home page, what an earlier run left, the task files), the semantic index started; fatal
 │   │   ├── log.go          # Zonewiki's log: logf, a line on stderr with "Zonewiki: " in front
@@ -150,7 +165,7 @@ What each file and folder of the repository is for.
 │   │   ├── semantic.go     # What the wiki hands the semantic index (internal/semantic): its pages on disk and their texts, its tasks, the settings' floor (SemanticSource); the index ZONE_SEMANTIC_SEARCH or --semantic-test asks for, and the search dialog's status (SemanticStatus)
 │   │   ├── uploadtickets.go # Upload tickets: what one allows (UploadTicket), made for upload_file and kept in memory (NewUploadTicket)
 │   │   ├── manual.go       # Zonewiki's own docs (the manual, README, docs/spec) searched by section, for the MCP tool zone_help; the manual's pages in reading order (ManualPages), which /help shows too
-│   │   ├── wikitest/       # Package wikitest: a wiki of its own for each test of package main and each external test of the wiki (New, made by NewWikiIn and ended by Settle), and the helpers they share
+│   │   ├── wikitest/       # Package wikitest: a wiki of its own for each test of package main, the tools and the web and each external test of the wiki (New, made by NewWikiIn and ended by Settle), and the helpers they share
 │   │   ├── helpers_test.go # The helpers the wiki's internal tests call, copies of their twins in wikitest (which they can't import), held to them by TestTheWikisHelpersAreWikitests (go/twins_guard_test.go)
 │   │   └── *_test.go       # The wiki's tests (go test ./internal/wiki/): those that name nothing above it; package wiki_test (x_test.go, or x_ext_test.go beside an internal x_test.go) where they name only what the wiki exports, package wiki where they need its inside; the shared case files are go/testdata/
 │   ├── internal/taskfiles/ # Package taskfiles, without Zonewiki's state (what it keeps itself is by a file's or folder's path: the parsed files, the counts of writes): the tasks on disk: _tasks/ files (users' private ones in private/<user>/_tasks/, a group's in groups/<group>/_tasks/) read and written under one lock, filed by owner (taskmodel.Owner) and month (parsed once, and a file a write didn't touch skipped), each user reading and writing the owners they see (`Owners`), and the lists' registries beside them (lists.json: lists.go); a Store is handed the wiki's folder, where each owner's files are kept (Folder, FolderOwner), its users, the clock, who may write and how a write is committed
@@ -168,13 +183,6 @@ What each file and folder of the repository is for.
 │   ├── internal/tokenizer/ # Package tokenizer: the embedding model's tokenizer (byte-level BPE from its tokenizer.json)
 │   ├── internal/encoder/   # Package encoder: the embedding model run in Go, a JinaBERT encoder on the weights in its safetensors file, kept in float16 (encoder.go, attention.go; safetensors.go reads the file, half.go is float16; arena_mmap.go, arena_heap.go hold the weights, workspace.go a pass's working memory; matmul.go the products, kernels_simd.go in vectors with GOEXPERIMENT=simd, kernels_plain.go without)
 │   ├── internal/wikiarchive/  # Package wikiarchive: the file a whole wiki moves in (a gzipped tar of a clone and the settings file), written, and read as untrusted: only the history's objects and refs and the settings file, as plain files (wikiarchive.go); a source of entries, a gzipped tar or a zip (source.go), and one unpacking with every check, told by its caller what to keep (unpack.go)
-│   ├── retrievalweb.go     # Search as the browser shows it: the results of the search modal and the /search page (doSearch), a page's Related section (relatedSection)
-│   ├── mcp.go              # MCP protocol (JSON-RPC) for /mcp, and the type Tools, whose methods are the tools; mcp_tools.json the tool definitions
-│   ├── mcpweb.go           # The HTTP door of /mcp: the route (mcpEndpoint), who a bearer token is (mcpAuthorized, connectionUser), a later version's probe (laterVersion), a tool run for a request (callMCPTool)
-│   ├── mcpfiles.go         # Uploads for assistants: read_file, upload_file
-│   ├── mcpfilesweb.go      # The file routes taking the MCP token or an upload ticket (tokenRequest), the ticket spent (takeUploadTicket)
-│   ├── mcptools.go         # The MCP tools that read, and the table of all tools (MCPToolTable); mcpwrite.go and mcpreplace.go those that write pages, mcptasks.go the task tools, mcpguides.go the guides, mcpargs.go what they share
-│   ├── help.go             # Help: the manual and the spec in the browser (/help), and zonewiki manual DIR (them as HTML for a website)
 │   ├── eval.go             # zonewiki eval: measures search_wiki's retrieval on your wiki against your questions (./run.sh eval)
 │   └── *_test.go, testdata/  # Go tests (go test ./...)
 ├── tests/                  # pytest over HTTP against the server (conftest.py, goserver.py, settings.py); e2e/ in a browser; bench_tasks.py measures the tasks at a team's size (not in the suites: ./run.sh bench, a job of CI's); retrieval/ a sample wiki, questions and the least search must find for them (its README.md)

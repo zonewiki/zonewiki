@@ -590,8 +590,8 @@ func (s *source) lookup(name string) types.Object {
 
 // function: a function of the package by its name: one declared at its top,
 // a method of Wiki, which is what a function that reaches a wiki's state
-// is (wiki.go), a method of Server, which is what one of a web file is
-// (server.go), or a method of Tools, which is what one of an mcp file is
+// is (wiki.go), a method of Server, which is what one of the web is
+// (server.go), or a method of Tools, which is what one of the tools is
 // (mcp.go). nil when there is none.
 func (s *source) function(name string) types.Object {
 	if obj, ok := s.lookup(name).(*types.Func); ok {
@@ -693,9 +693,9 @@ func declared(d ast.Decl) []declaration {
 		name := x.Name.Name
 		// A method of Wiki is a function that is handed its wiki: named as
 		// a function, so that a list's entry stays what it was when one
-		// becomes the other. A method of Server, a web file's (server.go),
-		// or of Tools, an mcp file's (mcp.go), is named with its type as any
-		// other method: Server.page, Tools.readPage.
+		// becomes the other. A method of Server, the web's (server.go), or
+		// of Tools, the tools' (mcp.go), is named with its type as any other
+		// method: Server.page, Tools.readPage.
 		if x.Recv != nil && len(x.Recv.List) == 1 && receiver(x.Recv.List[0].Type) != "Wiki" {
 			name = receiver(x.Recv.List[0].Type) + "." + name
 		}

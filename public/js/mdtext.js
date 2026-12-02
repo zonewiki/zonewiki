@@ -3,7 +3,7 @@
 // at each): a slug, a heading's id, a wikilink's parts, which lines are
 // checkboxes, a tick. No DOM and no imports, so Node runs them:
 // tests/test_text_parity.py holds each against the server's answers on the
-// same texts (go/testdata/golden.json.gz, which go/golden_test.go holds the
+// same texts (go/testdata/golden.json.gz, which go/internal/web/golden_test.go holds the
 // Go side to). Change one side and that test fails until the other follows.
 
 // ── Slugs, headings, wikilinks ───────────────────────────────────────────────
@@ -45,7 +45,7 @@ export function splitWikilink(inner) {
   return { page, section, label };
 }
 
-// A wikilink's inside → { href, label }, as processWikilinks (go/render.go)
+// A wikilink's inside → { href, label }, as processWikilinks (go/internal/web/render.go)
 // links it. The section's anchor is its text's id: the server first takes
 // inline markdown out of it (mdtext.SectionAnchor), which a link written
 // here seldom has.

@@ -42,7 +42,7 @@ Case doesn't matter (`[[Tasks:]]`), nor a space after the colon (`[[tasks:list=s
 | `view` | `today`, `open`, `closed` | by the view (Which tab a page opens on) | Which tab it opens on |
 | `group` | `none`, `day`, `person`, `list` | by the view | How the Open tab shows its tasks (Views) |
 
-**An embed says which tasks it shows and how this page looks at them, nothing else** (`onPage` in `go/tasksembed.go`): which tasks by `list`, `mine`, `tag` and `assignee`; how by `view` and `group`.
+**An embed says which tasks it shows and how this page looks at them, nothing else** (`onPage` in `go/internal/web/tasksembed.go`): which tasks by `list`, `mine`, `tag` and `assignee`; how by `view` and `group`.
 What the tasks shown are, their WIP limit, tab names, a new task's tags and keep (Settings), is said once, where they are: a list's in the list's settings, My tasks' in yours, the Inbox's and every other embed's in All tasks', as `/tasks` shows them.
 An embed's own `limit`, `labels`, `new`, `keep` or `pin` (from before) is ignored, and stays as written.
 
@@ -116,7 +116,7 @@ On a group's page, a list that others see says so under the title: "Adds to the 
 (another group's list: "Not the same people as see the page (the group dev).").
 Nobody is told by a point alone: name who should answer in **Assignee**, or with `@name` in the text (Mentions), or let them follow the list (Following a list).
 
-Discuss… is there with users, for who may make tasks, on a page others read (`mayDiscuss` in `go/views.go`):
+Discuss… is there with users, for who may make tasks, on a page others read (`mayDiscuss` in `go/internal/web/views.go`):
 not on a private page or a note (a task of your own that links to it is made as any task is), not for a viewer, not in sharing mode, and not in a wiki without users, where there is nobody to discuss with.
 A link to a page in any task does the same, however the task was made: an assistant raises a point with `create_task` and the link in `description`, and reads the points on a page with `read_page` (`docs/spec/mcp.md`).
 
@@ -1193,7 +1193,7 @@ The modal always opens in Edit.
 
 The task app asks the server for the texts it hasn't rendered yet, in one request (`renderTexts`, `renderedHtml` in `js/tasktexts.js`; `{ notes: [...], comments: [...] }`), and keeps the HTML per text for the page's life, shared by every task list app on it.
 
-A long list renders a text when it is opened (over 150 tasks: `LAZY_FROM` in `js/taskdata.js`, `lazyTextsFrom` in `go/tasksembed.go`): the page brings such a list's tasks without their texts' HTML, and the list doesn't ask for all of them; a card's description and comments have their places empty and marked (`data-lazy`, not shown), and opening its details fetches that task's texts and draws the list again (`setExpanded` in `js/taskview.js`).
+A long list renders a text when it is opened (over 150 tasks: `LAZY_FROM` in `js/taskdata.js`, `lazyTextsFrom` in `go/internal/web/tasksembed.go`): the page brings such a list's tasks without their texts' HTML, and the list doesn't ask for all of them; a card's description and comments have their places empty and marked (`data-lazy`, not shown), and opening its details fetches that task's texts and draws the list again (`setExpanded` in `js/taskview.js`).
 So no card shows markdown as plain text, and All tasks of a large wiki doesn't render and carry every description to show a list of titles.
 
 Loading tasks (`fetchTasks`, Closed) and each write wait for it before drawing, so cards never flash plain text (the tasks a page brings along come with their HTML: A page brings its tasks along); a text that arrives some other way shows as plain text until its HTML is there (`htmlOf`), and a failed request caches nothing.
@@ -1823,7 +1823,7 @@ The page gets the lists left out and whether assignment counts (`data-init-out`,
 
 ### The list switcher
 
-`/tasks` opens with a row of pills above its heading (from 1024px wide the left column instead: The lists in the left column, below) (`.tasks-places` in `templates/tasks_page.html`, `taskPlaces` and `taskMore` in `go/tasksembed.go`, `js/listsrow.js`),
+`/tasks` opens with a row of pills above its heading (from 1024px wide the left column instead: The lists in the left column, below) (`.tasks-places` in `templates/tasks_page.html`, `taskPlaces` and `taskMore` in `go/internal/web/tasksembed.go`, `js/listsrow.js`),
 on the page's white sheet with it, looking as the module switcher at the top of the page does (`.tasks-places-group`: one white capsule with a border, the pills inside it without one, in its type and height, the current one shaded).
 **My tasks is the first pill, with users Updates the second, then the Inbox; a pinned list is a pill; a list that isn't pinned is under More.**
 In order: **My tasks** (above), whenever there is a row;
@@ -2128,8 +2128,8 @@ What the task app is built on: its code, how a page brings its tasks and keeps t
 
 ### The code
 
-Server side is `go/tasksapi.go` (the `/api/tasks/*` routes, `tasksRoutes`),
-`go/internal/wiki/tasks.go` (the writes, which the MCP tools share) and `go/tasksembed.go` (the embed's HTML, `taskCounts`) on top of `go/internal/taskfiles` (the files: where they are, read and written under one lock), `go/internal/taskmodel` (a task and its file's format) and `go/internal/wiki/tasklogic.go` (recurrence, completing, history, comments, task backlinks) and `go/internal/wiki/tasksyntax.go` (the syntax in page text).
+Server side is `go/internal/web/tasksapi.go` (the `/api/tasks/*` routes, `tasksRoutes`),
+`go/internal/wiki/tasks.go` (the writes, which the MCP tools share) and `go/internal/web/tasksembed.go` (the embed's HTML, `taskCounts`) on top of `go/internal/taskfiles` (the files: where they are, read and written under one lock), `go/internal/taskmodel` (a task and its file's format) and `go/internal/wiki/tasklogic.go` (recurrence, completing, history, comments, task backlinks) and `go/internal/wiki/tasksyntax.go` (the syntax in page text).
 Client side is `tasks.js` (DOM, one instance per embed, its parts in `js/task*.js`: The task app's modules in `docs/spec/rendering.md`) plus `tasks-core.js` (pure logic, tested under Node).
 
 Whose tasks and lists are is a type, `taskmodel.Owner` (`go/internal/taskmodel/owner.go`): everyone's (`SharedOwner`), a user's (`UserOwner(name)`) or a group's (`GroupOwner(group)`).
@@ -2140,7 +2140,7 @@ Outside that file nothing compares an owner with a string, converts one, or take
 
 ### The embed's HTML
 
-`go/internal/wiki/tasksyntax.go` holds the syntax, `go/tasksembed.go` the HTML: `TasksRE` finds the directive and `ParseTasksParams()` parses its `key=value` pairs.
+`go/internal/wiki/tasksyntax.go` holds the syntax, `go/internal/web/tasksembed.go` the HTML: `TasksRE` finds the directive and `ParseTasksParams()` parses its `key=value` pairs.
 `processTasksEmbeds()` swaps each one for a numbered placeholder before rendering, and `injectTasksEmbeds()` replaces each `<p>PLACEHOLDER</p>` with `buildTasksEmbed()`'s HTML (`templates/tasks_embed.html`) afterwards.
 The embed passes its params as `data-init-*` attributes; it carries no script: `tasks.js` (an ES module `zonewiki.js` imports on every page) starts every `.tasks-app` on load (`initTaskApps`, marking each `data-ready`).
 Element ids get a `-<n>` suffix after the first embed, so a page can hold several.
@@ -2155,7 +2155,7 @@ and their notes' and comments' HTML as `POST /api/render-notes` would (`tasksIni
 The block is the first child of the page's first list's own element (`.tasks-app`), where `js/taskdata.js` looks for it: not by an id, which a page's raw HTML could give one of its elements first, handing the lists tasks of its own whose notes' "rendered HTML" would go into the cards as it is; and a page's raw HTML makes no `<script>` (Raw HTML in `docs/spec/rendering.md`).
 **Up to 150 tasks** (`lazyTextsFrom`): a page whose lists show more brings none of them, and each list asks for its tasks when it starts, as below.
 
-A team's All tasks is megabytes of JSON; a page is sent as it is, while **what `GET /api/tasks…` answers goes gzipped** to a browser that takes it (`gzipTasks`, `writeJSON` in `go/server.go`: an answer of 1 KB or more).
+A team's All tasks is megabytes of JSON; a page is sent as it is, while **what `GET /api/tasks…` answers goes gzipped** to a browser that takes it (`gzipTasks`, `writeJSON` in `go/internal/web/server.go`: an answer of 1 KB or more).
 Only those answers: they hold the user's text and nothing secret beside it (no token, no form's field), which is what compressing the two together would give away; pages go uncompressed.
 
 The lists the page starts with draw from it, each from its own copy, with no request (`initialTasks` in `js/taskdata.js`, `keepRendered` in `js/tasktexts.js`), so the list is there when the page is rather than two round trips later.
@@ -2282,7 +2282,7 @@ Write paths use a strict reader that fails with `taskfiles.ErrCorrupt` (503) on 
 **An archive nobody read for ten minutes is no longer kept parsed** (`archiveKept`, `forgetOldArchives`); the open tasks and this month's closed ones stay.
 The Closed link's number is counted by looking at what is parsed, without a copy of the year's tasks (`CountClosedInYear`, `lookAt`), and so are the closed tasks with news for a page's user (`RecentClosed`).
 
-**The counts are kept per user until the files change** (`KeptCounts` in `go/tasksembed.go`, `Store.Stamp`): the Tasks links' counts, which every page view shows and every open page asks for once a minute, and the list switcher's, by place.
+**The counts are kept per user until the files change** (`KeptCounts` in `go/internal/web/tasksembed.go`, `Store.Stamp`): the Tasks links' counts, which every page view shows and every open page asks for once a minute, and the list switcher's, by place.
 They are counted anew when a task file or registry the user reads is another one (its time and size, so a change by hand counts, and Zonewiki's own writes by their number, so two within one tick of the clock are two), when the day is another one, or the settings are.
 A look at each file (`Stamp`), not a read.
 

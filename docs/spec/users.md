@@ -396,7 +396,7 @@ Changes go to the log, not the history: each reload that took a change logs what
 
 #### How reloading works
 
-The request checks (`checks` in `go/server.go`) call `ReloadSettings`, which looks at the file at most once a second (`ReloadEvery`: its time, size and whether it is still the same file, as an editor may replace it); a change reads it again.
+The request checks (`checks` in `go/internal/web/server.go`) call `ReloadSettings`, which looks at the file at most once a second (`ReloadEvery`: its time, size and whether it is still the same file, as an editor may replace it); a change reads it again.
 No file watcher.
 The work after a change (`applySettings`: the git remote, the `noshare` cache; `tookSettings`: the log line) runs outside the lock (`takeSettings`), so the other requests don't wait for it.
 The settings are held behind an atomic pointer (`Settings()`, `Settings`); what is fixed for the process stays in `Cfg`.
@@ -495,7 +495,7 @@ Signing out ends only the session it is done in.
 #### How a shared account is kept from changing its login
 
 `Settings.SharedAccount` (`go/internal/wiki/users.go`) is the one place that says an account is shared.
-The password page and the token's two routes ask it before they look at a password (`passwordRoute`, `refusedShared` in `go/assistant.go`), so a refusal tells a right password from a wrong one in nothing and counts against no client;
+The password page and the token's two routes ask it before they look at a password (`passwordRoute`, `refusedShared` in `go/internal/web/assistant.go`), so a refusal tells a right password from a wrong one in nothing and counts against no client;
 each also looks at the file it is about to change (`ChangeSettings`), for an account made shared meanwhile.
 The menu's entry follows `pageShell.ChangePassword`.
 Tests: `TestASharedAccount` in `tests/test_password.py` and `tests/test_assistant.py`, the Users tab in `tests/test_admin.py`, the command and the file in `go/configfile_test.go` and `go/internal/wiki/configfile_test.go`.
@@ -530,7 +530,7 @@ Ask an admin of this wiki." (`MsgReadOnly`, `RefusedReadOnly`).
 Every task write passes `MayWriteTasks` (the store's `MayWrite`, asked in `WriteOpenLocked` and `WriteBothLocked` of `go/internal/taskfiles`), which refuses a viewer the same way (as JSON, so the task app shows it): no route or tool can change a task for them, whatever it does.
 Uploads and tag renames (`RenameTagOp`) are refused too.
 
-**The gate** (`viewerGate` in `go/server.go`): a viewer's POST, PUT, PATCH or DELETE to a route not listed in `viewerWrites` is refused (403) before the route runs, whatever it names (another user's folder answers as anywhere else).
+**The gate** (`viewerGate` in `go/internal/web/server.go`): a viewer's POST, PUT, PATCH or DELETE to a route not listed in `viewerWrites` is refused (403) before the route runs, whatever it names (another user's folder answers as anywhere else).
 Listed are only those that change nothing of the wiki: sign in and out, the welcome link, the previews, `/mcp` (which refuses a viewer's writing tools itself),
 and what is the viewer's own: their password (`/password`), their mail address (`/email`, `/email/resend`, `/email/confirm/…`) and which mail they want (`/notifications`), their MCP token (`/assistant/token`, `/assistant/revoke`) and their assistants' connections (OAuth's `/oauth/authorize`, `/oauth/token`, `/oauth/register`, `/oauth/revoke`; End and Change… on Connect an assistant), whose writing tools are refused all the same.
 A new write route is so closed to viewers until it is listed.
@@ -772,7 +772,7 @@ A step that is made but for its commit counts as made (`WrittenAnyway`): the rem
 
 ## Managing users
 
-**The admin page** (`/admin`, `go/admin.go`) is the admins' way to manage the wiki in the browser, as `zonewiki user` is on the host.
+**The admin page** (`/admin`, `go/internal/web/admin.go`) is the admins' way to manage the wiki in the browser, as `zonewiki user` is on the host.
 "Admin" in the user menu opens it (on a phone too), shown to admins only; for anyone else, and in a wiki without users, `/admin` and everything under it is a 404, as for a page that isn't there.
 It has section tabs (`adminTabs`): **Users** (`/admin/users`, `users.html`), which `/admin` opens, and **Wiki** (`/admin/wiki`, `admin_wiki.html`), which has the wiki's timezone (The wiki's timezone, below).
 
@@ -816,7 +816,7 @@ The "Seen by no one" note here names the folders in `private/` of a user who is 
 
 There is no field to type another user's password: the admin never knows it.
 
-The mail address posts to `POST /admin/users/{name}/email` (`userEmailRoute` in `go/email.go`), the field `email`:
+The mail address posts to `POST /admin/users/{name}/email` (`userEmailRoute` in `go/internal/web/email.go`), the field `email`:
 it writes `email-pending`, takes `email` out, and mails the address its link; the page says "Sent bob a link to confirm the address: no mail goes to it until they did."
 The address as it is changes nothing, and what is no address is refused (400).
 Without mail in the deployment the Users tab shows a confirmed address as text, and has no field.
@@ -908,7 +908,7 @@ The page only shows: there is nothing to set, and no way to turn the counting of
 | No login | anyone who reaches the wiki, by the address `/usage` and the shortcuts dialog's link (there are no Settings there) |
 
 A visitor of a public wiki never sees it (`/usage` sends them to sign in), and no MCP tool reads it.
-`seesUsage` in `go/usageweb.go` is the one place that says so.
+`seesUsage` in `go/internal/web/usageweb.go` is the one place that says so.
 
 ### What is counted
 
@@ -1137,7 +1137,7 @@ Not built: choosing per page or per list what is mailed.
 The kinds turned on are `"mail": ["assigned", "digest"]` in the user's watch file, `.zone/watch/<user>.json`, beside what they watch (Watching pages in `docs/spec/navigation.md`): theirs alone, out of git, the same for a viewer as for an editor (`SetMails`; a file with no watch and no mail is removed).
 `mails` is the one question every mail asks before it goes out: the deployment sends mail, the user has a confirmed address, the kind is one of theirs to have, and they turned it on.
 So a viewer made an editor keeps the morning's mail and can tick the others, and an editor made a viewer keeps the morning's mail alone, whatever their file still names.
-`POST /notifications` (`mailChoicesRoute` in `go/email.go`) takes `mail` once for each box ticked and passes over what is no kind of the user's; it is among the writes a viewer may make (`viewerWrites`), and 404 for who has no kind to choose.
+`POST /notifications` (`mailChoicesRoute` in `go/internal/web/email.go`) takes `mail` once for each box ticked and passes over what is no kind of the user's; it is among the writes a viewer may make (`viewerWrites`), and 404 for who has no kind to choose.
 The file moves with the wiki: an export takes it along, and an import reads it as anyone's making and keeps the kinds Zonewiki knows (What each user keeps in `docs/spec/deployment.md`).
 
 Tests: `test_the_mail_is_turned_on_and_off_under_notifications` in `tests/test_task_notify.py`, `TestAViewersMorningsMail` in `tests/test_email.py`, `TestAViewersMorningsMail` in `go/internal/wiki/digest_test.go`, `test_notifications_turn_the_mails_on` in `tests/e2e/test_task_assignee.py`.
@@ -1173,7 +1173,7 @@ So a mistyped address, or one typed for someone, gets one mail with a text nobod
 
 #### How an address is kept and confirmed
 
-`go/email.go`, `email.html`.
+`go/internal/web/email.go`, `email.html`.
 `POST /email` (`email`, `password`; `remove=1` takes it out) checks the password as Change password does, counted against the client like a wrong login, and writes the address, lowercase, as the user's `email-pending` in the settings file, taking `email` out (`setPending`).
 `POST /email/resend` mails the link for the address that waits once more; it takes no password, since it sends what was asked for with one, to the address given then.
 The link is `/email/confirm/<token>`, on `base-url`, or where that isn't set on the address the request came in on (which the Host check let in).
@@ -1183,11 +1183,11 @@ The links sent are counted in `.zone/confirms` (who for and when, a day back; ow
 A viewer has the tab too: their address is theirs, and nothing of the wiki (`viewerWrites`).
 Without mail in the deployment, or without users, `/notifications`, `/email` and what is under it are 404.
 
-Tests: `tests/test_email.py` (each door, that no mail goes out before, the link's user and address, the caps), `TestConfirmToken` and `TestCountConfirm` in `go/email_test.go`, `test_users_only_brings_addresses_not_confirmed` in `tests/test_transfer.py`.
+Tests: `tests/test_email.py` (each door, that no mail goes out before, the link's user and address, the caps), `TestConfirmToken` and `TestCountConfirm` in `go/internal/web/email_test.go`, `test_users_only_brings_addresses_not_confirmed` in `tests/test_transfer.py`.
 
 ### Change password
 
-`GET`/`POST /password` (`go/password.go`, `password.html`): whoever is signed in sets a new password in the browser, without a shell on the host.
+`GET`/`POST /password` (`go/internal/web/password.go`, `password.html`): whoever is signed in sets a new password in the browser, without a shell on the host.
 With users it is the **Password** tab of the user menu's **Settings** (The settings pages in `docs/spec/navigation.md`) and changes the password of whoever is signed in, never another user's (no field names one; an admin gives someone else a reset link);
 without users, with the wiki's one password, it is the same tab of the menu at the top right and changes that, for everyone (as `zonewiki config passwd`).
 The shortcuts dialog (`?`) links to it too, wherever there is a login, which is how a phone reaches it.
@@ -1209,7 +1209,7 @@ Tests: `tests/test_password.py`, and from the menu in a browser in `tests/e2e/te
 
 ### How a request knows its user
 
-The request checks (`checks` in `go/server.go`) put the session's user into the request's context (`withUser`), `userOf(r)` reads it, and `newReq` keeps it as `rq.User`.
+The request checks (`checks` in `go/internal/web/server.go`) put the session's user into the request's context (`withUser`), `userOf(r)` reads it, and `newReq` keeps it as `rq.User`.
 "" means no users (or no one signed in).
 
 ## MCP
@@ -1288,7 +1288,7 @@ A new page is made private from the start.
 
 ### Private home
 
-`/private` opens `private/<you>/index` (`go/privateweb.go`),
+`/private` opens `private/<you>/index` (`go/internal/web/privateweb.go`),
 the hub of your own sub-wiki,
 and makes it on the first visit from a small template (`# Private`, a line that the pages in your private folder are hidden from the other users of this wiki, a `## Links` heading; committed in your name, `Create private/<you>/index`).
 It is an ordinary page: edit it, link your private pages from it (a missing `[[link]]` on it opens the editor), put what you like on it.
@@ -1325,7 +1325,7 @@ Links never have to be unlinked: a move *out* of a private folder re-points the 
 
 #### A new shared page from a private page
 
-On a page in your private folder a link to a page that doesn't exist and isn't private is marked (`wikilinker`'s `from` in `go/render.go`, `SharedNewOffer` in `go/internal/wiki/private.go`; `.wikilink-shared-new`: a 🌐 after it, tooltip "Creates a shared page";
+On a page in your private folder a link to a page that doesn't exist and isn't private is marked (`wikilinker`'s `from` in `go/internal/web/render.go`, `SharedNewOffer` in `go/internal/wiki/private.go`; `.wikilink-shared-new`: a 🌐 after it, tooltip "Creates a shared page";
 the live preview marks them too, the editor sending `?page=` to `/api/preview`) and carries `?from=private` (`/page/<slug>?from=private`, kept by the redirect to `/edit/<slug>?from=private`).
 The link also says which page it is on (`&on=<slug>`), so that editor (a new page only) shows a note above the text, **🌐 This new page is shared: everyone who uses the wiki will see it.**, with **Make it private** and **Keep shared** (just dismisses it, not remembered).
 **Make it private** (`POST /link-new` with `slug` and `on`; `LinkNewOp` in `go/internal/wiki/pageops.go`) points the link you clicked at the page in your folder (`[[Garden]]` becomes `[[private/<you>/garden|Garden]]`, every link to it on that page, one commit "Link to private/<you>/garden on <page>") and opens the editor for that page, which is made when it is first saved.
@@ -1426,7 +1426,7 @@ There is nothing to set up for the folder itself: it is the folder of the group 
 
 ### A group's home
 
-The way in (`go/privateweb.go`) is a pill in the switcher, for whoever is in a group (Modules in `docs/spec/navigation.md`; **g g**): called by the group for who is in one, **Groups** with a menu of them for who is in several.
+The way in (`go/internal/web/privateweb.go`) is a pill in the switcher, for whoever is in a group (Modules in `docs/spec/navigation.md`; **g g**): called by the group for who is in one, **Groups** with a menu of them for who is in several.
 `/groups/<group>` opens the group's home, `groups/<group>/index`, and makes it on the first visit of someone in the group who may write, from a small template (`# dev`, a line in italics that asks what the group is for, a team or a project, a line that the pages in this folder are seen and changed by whoever is in the group, a `## Links` heading; committed in their name, `Create groups/dev/index`; `GroupHomeText`).
 A rename rewrites a home that is still the template, as Zonewiki writes it now or wrote it before it asked (`isGroupHomeText`), and leaves one its people changed.
 It is an ordinary page of the group; like the wiki's home and a private one it can't be renamed or deleted (`isGroupHome`, `IsProtected`).

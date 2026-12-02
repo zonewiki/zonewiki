@@ -37,31 +37,26 @@ import (
 //     encoding/json), the value keeps its wiki in a field, set where the
 //     value is made (APITask, ShownMention, the markdown renderer for the
 //     length of a render).
-//   - In a web file (layerFiles in layers_guard_test.go) the same holds one
-//     layer up: a function that reaches the wiki is a method of *Server
-//     (server.go), its receiver called sv, and asks the wiki as sv.wk
-//     (sv.wk.CanSee(…)) and the web layer as sv (sv.pageViewOf(…)); a
-//     method of another type there that calls one of them takes sv *Server
-//     first, and one that only asks the wiki takes wk *Wiki. An operation
-//     has no server, so it can't call a handler
-//     (TestTheTypesAgreeWithTheLayers).
-//   - In an mcp file it holds the same way for the assistants' tools: a
-//     function that reaches the wiki is a method of *Tools (mcp.go), its
-//     receiver called tl, and asks the wiki as tl.wk (tl.wk.CanSee(…)) and
-//     the tools as tl (tl.readPage(…)). An operation has no tools, so it
-//     can't call a tool; the web reaches them as sv.tools().
-//   - In a main file (the flags, the start-up, the commands) a function
+//   - In the web (go/internal/web) the same holds one package up: a
+//     function that reaches the wiki is a method of *Server (server.go),
+//     its receiver called sv, and asks the wiki as sv.wk (sv.wk.CanSee(…))
+//     and the web as sv (sv.pageViewOf(…)); a method of another type there
+//     that calls one of them takes sv *Server first, and one that only asks
+//     the wiki takes wk *Wiki. An operation has no server, so it can't call
+//     a handler.
+//   - In the tools (go/internal/mcp) it holds the same way: a function that
+//     reaches the wiki is a method of *Tools (mcp.go), its receiver called
+//     tl, and asks the wiki as tl.wk (tl.wk.CanSee(…)) and the tools as tl
+//     (tl.readPage(…)). An operation has no tools, so it can't call a tool;
+//     the web reaches them as sv.tools() (mcp.For).
+//   - In package main (the flags, the start-up, the commands) a function
 //     that reaches the wiki takes wk *Wiki as its first parameter
-//     (userMain(wk, …)): the main layer is the top and keeps nothing of
-//     its own, so it has no type, and a method of *Wiki belongs to the
-//     layer that declares Wiki.
-//   - So every method is in the layer of its type, as Go will want it in
-//     its type's package (TestTheTypesAgreeWithTheLayers): a method of
-//     Wiki, Req or another wiki-layer type only in a wiki-layer file, of
-//     tools only in an mcp file, of server only in a web file. What a
-//     layer above does with a wiki-layer value is a function of its own
-//     that takes the value first, or a method of its own type
-//     (sv.taskPlaces(rq)).
+//     (userMain(wk, …)): package main is the top and keeps nothing of its
+//     own, so it has no type.
+//   - Every method is in its type's package, as Go wants: a method of Wiki,
+//     Req or another of the wiki's types only here. What a package above
+//     does with a value of the wiki is a function of its own that takes
+//     the value first, or a method of its own type (sv.taskPlaces(rq)).
 //   - No variable of the server's holds a wiki: main makes the one the
 //     process serves, and a command works on that one. So a goroutine or a
 //     timer has the wiki that started it, whatever else is served by the

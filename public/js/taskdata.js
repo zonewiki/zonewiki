@@ -11,7 +11,7 @@ import { keepRendered, renderTexts, textsOf } from './tasktexts.js';
 
 const { matchesFilter, parseFilter } = TasksCore;
 
-// The open tasks a page view brings along (go/tasksembed.go tasksInitial),
+// The open tasks a page view brings along (go/internal/web/tasksembed.go tasksInitial),
 // with their notes' and comments' HTML: the task lists the page starts with
 // draw from them, with no request. Each gets its own copy, as each would
 // from /api/tasks. Only at the page's start (tasks.js forgets them once its
@@ -94,7 +94,7 @@ function triggerUndo() {
 // each card's texts are fetched when its details are opened
 // (taskview.js setExpanded), and the list is there without every
 // description of the wiki rendered and sent. (The page does the same with
-// the tasks it brings along: tasksInitial in go/tasksembed.go.)
+// the tasks it brings along: tasksInitial in go/internal/web/tasksembed.go.)
 const LAZY_FROM = 150;
 const lazyTexts = list => list.length > LAZY_FROM ? Promise.resolve(false) : renderTexts(textsOf(list));
 let tasksGen = 0;

@@ -1469,7 +1469,7 @@ html:not(.sharing) .breadcrumb > .trail-off { display: none; }
 .task-list-item { list-style: none; margin-left: -1.25rem; }
 .task-list-item-checkbox { cursor: pointer; margin-right: .4rem; accent-color: var(--link); }
 
-/* ── Task references ([[task:…]], taskRefHTML in go/render.go) ─────────────────── */
+/* ── Task references ([[task:…]], taskRefHTML in go/internal/web/render.go) ─────────────────── */
 
 /* Inline: a small chip in the sentence. Alone in a list item: a checklist
    row (no box), so a list of references reads like a checklist. */

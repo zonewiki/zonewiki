@@ -124,7 +124,7 @@ The list is read from the whole history once after Zonewiki starts (every commit
 ## Modules
 
 Zonewiki's modules sit where the eye already goes; there is still no nav bar.
-They are, in this order (`modules` in `go/views.go`):
+They are, in this order (`modules` in `go/internal/web/views.go`):
 
 | Module | Home | Who has it |
 |--------|------|------------|
@@ -167,7 +167,7 @@ The link goes to the view of the list switcher `/tasks` showed last in this brow
 It goes to My tasks again in a new browser session, and whenever you no longer see that view there: a list deleted or no longer shared with you, one left out in sharing mode.
 A list's address that names no list (`/tasks?list=nosuch`) changes nothing.
 
-How it works: `tasksPage` sets the cookie `zone-tasks-place` (`rememberTasksPlace` in `go/views.go`; a session cookie, `HttpOnly`, `SameSite=Lax`, `Secure` over HTTPS) to the switcher's key of the view (`mine`, `inbox`, `list:<ref>`, `all`).
+How it works: `tasksPage` sets the cookie `zone-tasks-place` (`rememberTasksPlace` in `go/internal/web/views.go`; a session cookie, `HttpOnly`, `SameSite=Lax`, `Secure` over HTTPS) to the switcher's key of the view (`mine`, `inbox`, `list:<ref>`, `all`).
 The cookie holds nothing but that key, and `PlaceHref` asks each time whether the user sees the view now (`ResolveList` on the lists they see, `ListHidden`, `HasInbox`), so a cookie that names a list someone else's, or one gone, links nothing.
 A cookie, not the browser's storage: the server draws the link, so it is right at first paint and in a browser without JavaScript.
 A new task goes to the **Inbox** (with users your own, private; The Inbox in `docs/spec/tasks.md`).
@@ -217,7 +217,7 @@ The breadcrumb of Connect an assistant, Change password and Usage says Settings;
 Help and Sign out are not settings and stay in the menu, as Admin does: it is about the wiki's people, not about you.
 
 How it works: each tab is a page of its own at the address it always had, so a link to one, the back button and a browser without JavaScript need nothing new, and there is no `/settings` route.
-`settingsTabs` in `go/views.go` says which pages who asks has; the page shell carries them (`Settings`) for the menu, and the view that is one of them says which (`shell{settings: …}`, `SettingsTab`), for the row (`settings_tabs` in `templates/partials/settings_tabs.html`, the admin page's `.admin-tabs`).
+`settingsTabs` in `go/internal/web/views.go` says which pages who asks has; the page shell carries them (`Settings`) for the menu, and the view that is one of them says which (`shell{settings: …}`, `SettingsTab`), for the row (`settings_tabs` in `templates/partials/settings_tabs.html`, the admin page's `.admin-tabs`).
 With fewer than two pages there is no row and no Settings: the menu names the one page.
 A wiki without a login is that case: its Usage page has no tab, and is reached by its address and from the shortcuts dialog.
 **One look**: the settings pages and the admin page's tabs are `.sheet.settings` (`style.css`):
@@ -379,7 +379,7 @@ With users such a view has no Sign out: it is in the menu of the page one comes 
 It is grouped by kind, not one list by time: a kind is read as a whole, as in the morning's mail.
 The list switcher of Tasks keeps its **Updates** entry, which leads here, and `/tasks?updates=1` redirects here.
 
-How: `go/updates.go` (`updatesPage`, `updatesCount`: the tasks with news, the mentions and the watched pages with news together), `templates/updates.html`; the bell is the page shell's (`pageShell.Updates`, `partials/top_actions.html`), and its number comes with the Tasks counts every minute and after a write (`updates` in `GET /api/tasks/due-count`, `refreshDueBadge` in `js/chrome.js`).
+How: `go/internal/web/updates.go` (`updatesPage`, `updatesCount`: the tasks with news, the mentions and the watched pages with news together), `templates/updates.html`; the bell is the page shell's (`pageShell.Updates`, `partials/top_actions.html`), and its number comes with the Tasks counts every minute and after a write (`updates` in `GET /api/tasks/due-count`, `refreshDueBadge` in `js/chrome.js`).
 **The rows** are `MentionsShown` (`go/internal/wiki/mentions.go`: `shownTitle` reads the page's heading, `mentionSaid` the line that names the user, as plain text, at most 240 characters around the name) and `WatchedShown` (`go/internal/wiki/watch.go`: `changesSince` reads the page's latest 50 commits back to the one seen, for who changed it, how often, and the version the diff starts from).
 **Reading**: `POST /updates/read` reads the mentions (`mention`, once a page) and the watched pages (`watched`) it names, all of them with none named; what it took is kept in the user's watch file under `read` (`readBack`: the mentions as they were, and what the user had seen of each page before), for a day after the last of them, and `POST /updates/unread` puts back from there what it names (`MarkMentionsRead`, `UnreadMentions`, `ReadWatched`, `UnreadWatched`).
 A page opened is read for good: nothing of it is kept.
@@ -440,7 +440,7 @@ To tell someone who is no user, **Copy link**.
 On a task, **Tell…** in its ⋯ menu opens its comment field with `@` typed: a comment that names someone tells them (Mentions in `docs/spec/tasks.md`), and its history keeps it.
 An assistant tells for its user with `tell` (`docs/spec/mcp.md`).
 
-How: `go/internal/wiki/tell.go`, the route in `go/tellweb.go`, the tool in `go/mcptell.go`.
+How: `go/internal/wiki/tell.go`, the route in `go/internal/web/tellweb.go`, the tool in `go/internal/mcp/mcptell.go`.
 `POST /tell/{slug...}` (fields `user` and `group`, each one name or several separated by commas, and `note`) asks `TellPage`, which checks each name and group against `Tellables` and notes in each one's watch file a mention with `told` and `note` (`PageMention`), and mails it (`tellMail`), as `tellMentions` does for a name written on a page; back on the page `?told=` or `?tell_error=` is shown as a toast and dropped from the address (`js/pagemenu.js`).
 The dialog is `#page-tell-dialog` in `templates/partials/page.html`, its fields name pickers (`js/namepick.js`).
 Tests: `tests/test_tell.py`, `TestTheMorningsMailHasThePagesYouWereToldOf` in `go/internal/wiki/digest_test.go`, `test_tell_tells_someone_of_a_page`, `test_tell_takes_a_name_still_in_the_box` and `test_tell_on_a_task_starts_a_comment_naming_someone` in `tests/e2e/test_task_assignee.py`.

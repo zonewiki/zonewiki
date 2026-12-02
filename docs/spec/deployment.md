@@ -261,9 +261,9 @@ In Windows PowerShell: `cd go; go build -o zonewiki.exe .; cd ..`, then `$env:ZO
 For semantic search at full speed, build with Go's vector arithmetic, `(cd go && GOEXPERIMENT=simd go build -o zonewiki .)` (an experiment of Go 1.27, which the images and the release binaries are built with); a plain build embeds many times slower (Running the model in `docs/spec/search.md`).
 It needs Go 1.27 itself: an older `go` that fetches 1.27 for the plain build (`GOTOOLCHAIN=auto`) fails on the unknown experiment before it switches (seen with 1.24).
 At the repository's root, `go build` builds the package of Zonewiki's built-in files instead, and writes an archive named `zonewiki` that doesn't run.
-It listens on localhost only: a port alone in `--addr` (`:5080`, the default; `:5081`) is `127.0.0.1`'s unless `ZONE_ALLOW_REMOTE` is set, which opens it on every interface (`ListenAddr` in `go/server.go`).
+It listens on localhost only: a port alone in `--addr` (`:5080`, the default; `:5081`) is `127.0.0.1`'s unless `ZONE_ALLOW_REMOTE` is set, which opens it on every interface (`ListenAddr` in `go/internal/web/server.go`).
 An address with a host is taken as written (`--addr 0.0.0.0:5080`), and asks for a login first, as `ZONE_ALLOW_REMOTE` does (First run in `docs/spec/security.md`).
-A port another program has stops Zonewiki with what to do (`portTaken` in `go/server.go`): the default is not 5000, which a Mac's AirPlay Receiver and a Synology's DSM use, but another program may have 5080 too, most often a Zonewiki started before: `--addr :5081`.
+A port another program has stops Zonewiki with what to do (`portTaken` in `go/internal/web/server.go`): the default is not 5000, which a Mac's AirPlay Receiver and a Synology's DSM use, but another program may have 5080 too, most often a Zonewiki started before: `--addr :5081`.
 The message asks whether a Zonewiki runs already, and names AirPlay Receiver only for port 5000.
 `zonewiki --help` lists the flags, the commands (`user`, `group`, `config`, `eval`, `health`, `manual`, `licenses`; each takes `--help` too) and the environment.
 `zonewiki version` (or `--version`) prints the version and the build, as the start-up line does (`Zonewiki 0.5.0 (c28ec9e 2026-09-26 19:22)`), without a wiki.
@@ -288,7 +288,7 @@ And only when the folder and that file are whoever runs Zonewiki's, or root's, a
 the browser runs what is in it as Zonewiki's own code, so a binary started in a shared place (`/tmp`) doesn't take a `public/` another user put beside it.
 A folder passed over is named in the log, and the binary's copy is served; `--public` takes any folder.
 
-Both are served alike (`go/static.go`): a file's type by its extension, `Last-Modified` (for the binary's copies, which have no time of their own, the time of the binary's file, so a browser asks again after an update),
+Both are served alike (`go/internal/web/static.go`): a file's type by its extension, `Last-Modified` (for the binary's copies, which have no time of their own, the time of the binary's file, so a browser asks again after an update),
 `/public/vendor/` scripts and styles gzipped,
 a folder or a missing file a 404,
 and a name with `..`, an empty part or a NUL refused before it is looked up.
@@ -582,7 +582,7 @@ Caddy reaches it with `reverse_proxy unix//run/zone/zone.sock`, nginx with `prox
 
 Who may connect is who may reach the path: the socket itself is open to every local user (mode 0666, as a port on localhost is), so the folder it is in decides, and the proxy's user must be able to enter that folder.
 Zonewiki replaces a socket file that a Zonewiki that was killed left behind;
-it doesn't start when something still listens there, or when the path is a file of another kind (`Listen` in `go/server.go`).
+it doesn't start when something still listens there, or when the path is a file of another kind (`Listen` in `go/internal/web/server.go`).
 
 Whoever connects has no address and is taken for the proxy: its `X-Forwarded-For` names the client, whatever `trusted-proxies` holds (Throttling in `docs/spec/security.md`).
 `hosts` and the rest of a proxy's setup stay as with a port.
@@ -601,7 +601,7 @@ ListenStream=/run/zone/zone.sock       Environment=ZONE_DATA=/srv/wiki ZONE_IDLE
                                        ExecStart=/usr/local/bin/zonewiki --addr fd:3
 ```
 
-With `ZONE_IDLE_EXIT` (a duration: `15m`, `1h`; unset or `off`: never) Zonewiki exits, with exit code 0, once no request came for that long (`exitWhenIdle` in `go/server.go`),
+With `ZONE_IDLE_EXIT` (a duration: `15m`, `1h`; unset or `off`: never) Zonewiki exits, with exit code 0, once no request came for that long (`exitWhenIdle` in `go/internal/web/server.go`),
 and uses no memory until the next one starts it again:
 that one waits in the socket for the start, a fraction of a second, since the search index is in its files.
 
@@ -615,7 +615,7 @@ Zonewiki stays up:
 - while it packs the repository (Packing the repository, below): a join of the packs stopped halfway is done again from the start;
 - while the morning's mails go out (below).
 
-**A Zonewiki that nobody asked sleeps again after a minute**, not after `ZONE_IDLE_EXIT`: one that no request reached since its start was started for its own work, by a health check or for the morning's mail, and that isn't someone using the wiki (`idleAfter`, `unaskedIdle` in `go/server.go`).
+**A Zonewiki that nobody asked sleeps again after a minute**, not after `ZONE_IDLE_EXIT`: one that no request reached since its start was started for its own work, by a health check or for the morning's mail, and that isn't someone using the wiki (`idleAfter`, `unaskedIdle` in `go/internal/web/server.go`).
 The minute counts from its start, and anew from when the morning's mails are out; what keeps a Zonewiki up, above, still does.
 A Zonewiki started by a request is as before: the request waits in the socket and is the first thing answered, and from then on the setting's time holds.
 
@@ -741,7 +741,7 @@ Set `ZONE_ALLOW_REMOTE=1` in `.env` (and restart with `./run.sh up`) to bind on 
 Phones on the same network reach Zonewiki at `http://<host-LAN-IP>:5080`.
 
 A wiki other devices can reach and that has no login yet answers only `/setup`, where the first login is chosen,
-unless `no-login = yes` says it is open on purpose (First run in `docs/spec/security.md`, `go/setup.go`);
+unless `no-login = yes` says it is open on purpose (First run in `docs/spec/security.md`, `go/internal/web/setup.go`);
 a password (`./run.sh config passwd`) or users (`./run.sh user add NAME`) set from the terminal do the same.
 
 The UI is responsive down to phone widths and the editor works on mobile.
@@ -1154,7 +1154,7 @@ once a request (`rq.OpenTasks`),
 for the Tasks links' counts and the page's linked tasks;
 the tasks API reads the task files whole.
 So a request grows with the wiki.
-Measured through the real handlers (`go/bench_test.go`; `go test -run '^$' -bench . -benchtime 20x` in `go/`), warm, on a 16-core desktop in 2026-11:
+Measured through the real handlers (`go/internal/web/bench_test.go`; `go test -run '^$' -bench . -benchtime 20x` in `go/`), warm, on a 16-core desktop in 2026-11:
 
 | Request | Wiki | Time |
 |---------|------|------|

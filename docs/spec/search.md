@@ -251,7 +251,7 @@ With users, a search finds what its user may see and nothing else, and what they
   (In one index with the pages, a task's word stopped a visitor's typo from matching and moved their ranking: asked word by word, that told what the tasks hold.)
   For everyone else the two indexes are read together and rank as one.
   A page moves between them when it gets or loses its first reference, with its next search, as any edit is followed (Keeping the index current)
-  (`TestAVisitorsSearchReadsNothingOfATask` in `go/retrieval_test.go`, `test_a_visitors_search_takes_nothing_from_what_they_are_not_shown` in `tests/test_public.py`).
+  (`TestAVisitorsSearchReadsNothingOfATask` in `go/internal/web/retrieval_test.go`, `test_a_visitors_search_takes_nothing_from_what_they_are_not_shown` in `tests/test_public.py`).
 - **A page saved while a search runs gives nothing of a task either**: a doc is made when the search lists the pages, and its text is read from the file again after, for its tokens and for what a result shows (What is indexed).
   A save in between may have put a `[[task:…]]` into the page, and then the text read says the task's title.
   So each read tells whether the file as read has a reference, and a doc that was made from a file without one gets nothing of it, nor the other way round (`SearchDoc.read`):
@@ -259,7 +259,7 @@ With users, a search finds what its user may see and nothing else, and what they
   The doc keeps what it was made with (its title, its slug's words), and the next search makes the page's docs anew, in the index they belong to (`DocFile.stale`).
   On a wiki that visitors edit they make such saves themselves, and a reference needs only the first characters of a task's id.
   For someone signed in, a page whose save during their search gave it its first reference, or took its last, is missing from that one search; any other save shows in it as before
-  (`TestAPageSavedDuringASearchGivesAVisitorNoTask` in `go/retrieval_test.go`).
+  (`TestAPageSavedDuringASearchGivesAVisitorNoTask` in `go/internal/web/retrieval_test.go`).
 - **A group's pages** are one index, a layer of the view (or what the view starts from, where the group has more docs than any other place the asker reads): the keyword index of the shared pages has nothing of a group's;
   its pages are searched along with the shared ones by its members and nobody else, as a user's private pages are by them
   (`PlaceOfDoc`, `DocPlace`, `Index.View`; with the group's lists' tasks, A group's lists in `docs/spec/tasks.md`),
@@ -314,7 +314,7 @@ Pages and tasks are scored in **one combined index** so their relevance scores a
   A page with `[[task:…]]` is indexed with its tasks' titles in the references' place, its sections as its own doc,
   so both are made anew when the tasks change too (`freshDoc`, `freshChunks`; `tasksMtimes`): a section is found by the title its task has now, and by none it had.
   One read of the file makes a page's doc and its sections, whichever of the two a search lists first (`PageSearchDocs`, `ChunkDocs`, `PageCache.take`), so a change costs a read, not two
-  (`TestAPagesSectionsFollowItsTasks` in `go/retrieval_test.go`).
+  (`TestAPagesSectionsFollowItsTasks` in `go/internal/web/retrieval_test.go`).
 - **Tasks**: their docs come from `TaskSearchDocs()`: title, description, comments, tags (as `#tag` words in the text, and as a `tags` list for the `#tag` filter) and the name of its list (`taskSearchText`).
 
 ### A task's record

@@ -1,5 +1,5 @@
-// Package wikitest gives the tests of the packages above the wiki (package
-// main's: the tools, the web, the commands) and the wiki's external tests
+// Package wikitest gives the tests of the packages above the wiki (the
+// tools, the web, package main's commands) and the wiki's external tests
 // (package wiki_test) a wiki of their own, made as the wiki's internal tests
 // make theirs (wiki.NewWikiIn), and the helpers they share. A test file
 // can't be imported, so this is a package; the wiki's internal tests can't

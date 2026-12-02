@@ -141,7 +141,7 @@ import { whileUsed } from './util.js';
 
 // ── Side columns: the section being read ─────────────────────────────────────
 // On big screens a page's table of contents is the left column (railToc in
-// go/views.go, templates/partials/page.html); it marks the section whose heading was scrolled past
+// go/internal/web/views.go, templates/partials/page.html); it marks the section whose heading was scrolled past
 // last, and at the end of the page the last one that came into view.
 
 (function () {
@@ -252,7 +252,7 @@ const tasksLinks = document.querySelectorAll('.module-link[data-module="tasks"]'
 // the page, js/listsrow.js.)
 const placesNow = () => document.querySelectorAll('.tasks-place[data-place], .lists-rail-place[data-place]');
 
-// Same as taskCountsTitle in go/views.go.
+// Same as taskCountsTitle in go/internal/web/views.go.
 function taskCountsTitle({ focus, overdue, today }) {
   const parts = [];
   if (focus > 0) parts.push(`${focus} for today`);

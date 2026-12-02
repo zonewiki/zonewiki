@@ -224,7 +224,7 @@ Clicking a missing wikilink redirects to `/edit/<slug>` so the page can be creat
 
 A link is a path from the root and never resolves by a page's name alone, so `[[foo]]` is missing though `journal/foo` is there.
 The editor helps to fix it instead:
-a missing link on a page carries that page (`?on=<slug>`, `wikilinker` in `go/render.go`, kept by the redirect to `/edit/<slug>?on=<slug>`),
+a missing link on a page carries that page (`?on=<slug>`, `wikilinker` in `go/internal/web/render.go`, kept by the redirect to `/edit/<slug>?on=<slug>`),
 and when you may change that page and it links to the missing one, the editor of the new page lists the pages whose last part is the missing one's (`SameNamePages` in `go/internal/wiki/pages.go`: only pages you see, and sharing mode shows; at most five, by path):
 **Did you mean `journal/foo`?** with a **Link to journal/foo** button for each, and **Write a new page** (just dismisses it, not remembered).
 **Link to …** (`POST /relink` with `slug`, `on` and `target`; `RelinkOp` in `go/internal/wiki/pageops.go`) points every link to the missing page on that page at the one chosen, in one commit "Link to journal/foo on <page>", and opens it.
@@ -241,7 +241,7 @@ A page's own text that looks like such a token (`\ue000N\ue001`, or `\ue002N\ue0
 
 ### How wikilinks are parsed
 
-- Wikilinks are an inline of goldmark's (`wikilinkParser`, before its links, an inline like a link; one line, no bracket inside), written by the renderer as links through `Env.Wikilink` (`wikilinker` in `go/render.go`), so code spans, math and raw HTML (an attribute's `[[…]]`) keep theirs as text.
+- Wikilinks are an inline of goldmark's (`wikilinkParser`, before its links, an inline like a link; one line, no bracket inside), written by the renderer as links through `Env.Wikilink` (`wikilinker` in `go/internal/web/render.go`), so code spans, math and raw HTML (an attribute's `[[…]]`) keep theirs as text.
 - A table splits its rows at `|` before inlines are parsed: `render.EscapeWikilinkPipes` writes the `|` of a wikilink on a table's lines as `\|` (GFM's pipe in a cell) before the parse, and the parser reads it back; elsewhere it stays as written.
 - An HTML block is raw to goldmark: its wikilinks are linked in its text between the tags (`wikilinksInHTML`), not in its attributes.
 - `mdtext.SplitWikilink` parses all forms (server), `wikilinkHref` in `js/mdtext.js` the same for the editor's Enter-on-a-wikilink (task descriptions render on the server, `renderNotes`).
@@ -378,7 +378,7 @@ It uses a small negative top margin (`margin: -1.1rem 0 1.5rem`) to sit close un
 #### Last changed
 
 The line says only how long ago: "Changed 3 days ago", in Zonewiki's own words, in a `<time>` whose `title` holds the day and time (`2026-11-24 14:05`, the server's time zone), shown on hover and, on paper, after the words.
-What git says of the page for that line (`lastChanged` in `go/views.go`: changes not committed, so the file's time, or the last commit's time) is kept per page while neither the page's file nor the repository changed (`changeStamp`: the file's time and size, and those of `.git/logs/HEAD` and `.git/index`, which Zonewiki's commits write and so do a commit, pull or checkout in a terminal),
+What git says of the page for that line (`lastChanged` in `go/internal/web/views.go`: changes not committed, so the file's time, or the last commit's time) is kept per page while neither the page's file nor the repository changed (`changeStamp`: the file's time and size, and those of `.git/logs/HEAD` and `.git/index`, which Zonewiki's commits write and so do a commit, pull or checkout in a terminal),
 so a view of a page seen before starts no git process;
 a repository without a reflog is asked at every view.
 
@@ -555,7 +555,7 @@ The diff of a rename passes both names (`gitDiff(sha, paths…)`, `-M`), so a pu
 
 ### Changes (`/changes`)
 
-**`/changes`** (Changes, `go/changesweb.go`) lists the wiki's commits, newest first, under a heading per day (Today, Yesterday, then the date; 50, **Show more** doubles them up to 500, `?n=`).
+**`/changes`** (Changes, `go/internal/web/changesweb.go`) lists the wiki's commits, newest first, under a heading per day (Today, Yesterday, then the date; 50, **Show more** doubles them up to 500, `?n=`).
 Each row shows:
 
 - the time, what the commit says, who made it (with users; on a phone the name and the assistant's mark stand under the text, what it changed under that with Undo at the right, all beside the time's column);
@@ -665,7 +665,7 @@ It asks first, saying how many, by which assistant and from when to when; the re
 
 ### The render pipeline
 
-`viewPage` (`go/routes.go`) reads `<slug>.md`, `renderMd()` (`go/render.go`) converts it to HTML with goldmark (`go/internal/render/markdown.go`), and `page(…, "view.html", …)` renders it into the page (see Templates).
+`viewPage` (`go/internal/web/routes.go`) reads `<slug>.md`, `renderMd()` (`go/internal/web/render.go`) converts it to HTML with goldmark (`go/internal/render/markdown.go`), and `page(…, "view.html", …)` renders it into the page (see Templates).
 A path with a slug in it is built with `mdtext.PathURL()`, which percent-encodes it, so a file named with a quote, `#` or space still gets a working link that is safe in an attribute.
 
 One goldmark set up with Zonewiki's rules is built per kind (block, inline) and reused from a pool (`mdRenderer` in `go/internal/render/markdown.go`), bound to one render's `Env` at a time;
@@ -697,11 +697,11 @@ not by regexes over the HTML (`go/internal/render/markdown.go`):
 
 ### Templates
 
-Every view is a Go `html/template` in `go/templates` (embedded in the binary) that fills the blocks of `layout.html` (head, the dialogs the client code opens, the status badges, top actions and action bar), rendered by `page(w, rq, status, template, title, …)` (`go/views.go`).
+Every view is a Go `html/template` in `go/internal/web/templates` (embedded in the binary) that fills the blocks of `layout.html` (head, the dialogs the client code opens, the status badges, top actions and action bar), rendered by `page(w, rq, status, template, title, …)` (`go/internal/web/views.go`).
 Templates escape by context; their functions (`funcs`) include `url` (`mdtext.PathURL`) and `dict` (a template's arguments).
 HTML that Zonewiki built itself is passed as `template.HTML` (rendered markdown, an excerpt with `<mark>`s), anything else is escaped.
 Reusable parts are named templates in `templates/partials/` (`page.html`: the ⋯ menu and dialogs, link sections, side columns, meta row; `history.html`; `modules.html`; `icons.html`), which Go code renders with `macro(name, data)` (the breadcrumb, the task list embed).
-Markdown-level fragments (task chips, ☑ chips) stay in `go/render.go`.
+Markdown-level fragments (task chips, ☑ chips) stay in `go/internal/web/render.go`.
 
 ## Client code
 

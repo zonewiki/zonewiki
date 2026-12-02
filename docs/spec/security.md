@@ -5,7 +5,7 @@ Part of Zonewiki's spec (see `AGENTS.md` for the index).
 How Zonewiki protects the wiki.
 The first two sections are for whoever runs Zonewiki: the rules it keeps, and what to know before opening it to a network.
 The rest says how each protection works.
-Each rule has tests in `tests/test_routes.py` or `tests/test_mcp.py`, and `go/security_test.go` and `go/internal/wiki/security_test.go`.
+Each rule has tests in `tests/test_routes.py` or `tests/test_mcp.py`, and `go/internal/web/security_test.go`, `go/security_test.go` and `go/internal/wiki/security_test.go`.
 
 | Threat | What stops it | Section |
 |--------|---------------|---------|
@@ -57,7 +57,7 @@ What someone running Zonewiki should know (the README sends them here).
 
 Out of the box Zonewiki listens on localhost only:
 with `run.sh` and compose, the container's port is published on the host's loopback (`ZONE_BIND=127.0.0.1`);
-the binary run by hand listens on `127.0.0.1:5080`, as a port alone in `--addr` (`:5080`, the default) means localhost unless `ZONE_ALLOW_REMOTE` is set (`ListenAddr` in `go/server.go`).
+the binary run by hand listens on `127.0.0.1:5080`, as a port alone in `--addr` (`:5080`, the default) means localhost unless `ZONE_ALLOW_REMOTE` is set (`ListenAddr` in `go/internal/web/server.go`).
 It refuses a foreign `Host` header (DNS rebinding) and cross-site writes.
 Anything reachable beyond localhost belongs behind HTTPS, with a login (`./run.sh config passwd`, or users).
 
@@ -157,7 +157,7 @@ A wiki folder Zonewiki can't write to gets a new key per start.
 
 ### The session cookie
 
-The session cookie (`session`, `writeSession` in `go/security.go`):
+The session cookie (`session`, `writeSession` in `go/internal/web/security.go`):
 
 | Property | Why |
 |----------|-----|
@@ -179,7 +179,7 @@ Over plain http (localhost, LAN) the cookie works without it.
 
 ### Signing out
 
-Signing out ends the session wherever a copy of its cookie is (`go/signout.go`).
+Signing out ends the session wherever a copy of its cookie is (`go/internal/web/signout.go`).
 The session is a signed cookie, so without this a copy of it would work on, and be renewed, long after its owner signed out: one taken from a shared computer, a backup of a browser profile or a proxy's log.
 
 How it works:
@@ -192,16 +192,16 @@ How it works:
 - A session without an id is refused (`readSession`), since it couldn't be signed out: its user signs in again.
 
 The user's other sessions, on other devices, go on; a new password ends them all.
-Tests: `TestSigningOut` in `go/security_test.go` and in `tests/test_users.py`.
+Tests: `TestSigningOut` in `go/internal/web/security_test.go` and in `tests/test_users.py`.
 
 #### A new password
 
-A new password is set on the host (`zonewiki user passwd`, `zonewiki config passwd`), by a reset link, or in the browser on Change password (`/password`, `go/password.go`).
+A new password is set on the host (`zonewiki user passwd`, `zonewiki config passwd`), by a reset link, or in the browser on Change password (`/password`, `go/internal/web/password.go`).
 Change password asks for the password one has, throttled as the login is, so a stolen session alone doesn't take the account over (Signing in in `docs/spec/users.md`).
 
 #### A mail address
 
-A user's mail address is where what they are told goes, so it changes as their password does: in the browser only one's own, with the password again (`/email`, `go/email.go`), throttled as the login is.
+A user's mail address is where what they are told goes, so it changes as their password does: in the browser only one's own, with the password again (`/email`, `go/internal/web/email.go`), throttled as the login is.
 And Zonewiki mails no address until its owner confirmed it, by a link that works for that user, signed in, and that address alone, for a day (Mail addresses in `docs/spec/users.md`):
 a mistyped address, or one an admin typed for someone, gets that one link and nothing of the wiki.
 A wiki sends at most 3 such links a user a day and 10 an hour, so the form is no way to flood a stranger's inbox.
@@ -219,7 +219,7 @@ Disabling or removing a user stops both: a removed user's connections are ended,
 
 ### First run
 
-A wiki that other devices can reach and that has no login shows and changes nothing until one is set (`go/setup.go`, `needsSetup`).
+A wiki that other devices can reach and that has no login shows and changes nothing until one is set (`go/internal/web/setup.go`, `needsSetup`).
 Every page leads to `/setup` (302).
 Everything else answers 403 "This wiki has no login yet: open it in a browser and set a password first."
 Only these answer (`setupExempt`): the form itself, `/public/`, `/api/health`, and `/mcp` (its own token, or off).
@@ -259,7 +259,7 @@ With a name, the wiki's MCP token gives way, and the form says so when the wiki 
 
 **Not in a wiki open to the network on purpose** (`no-login = yes` and reachable from other devices): anyone on the network would set a login and lock everyone else out, which is more than they could do before.
 There `/setup` answers as in a wiki with a login (302, nothing set), and the menu's entry leads to the manual's section on setting a login on the host.
-`maySetLogin` in `go/setup.go` is the one place that says where the form answers.
+`maySetLogin` in `go/internal/web/setup.go` is the one place that says where the form answers.
 
 **No login on purpose**: `no-login = yes` in the settings file (`zonewiki config set no-login yes`; `zonewiki user remove NAME --open` writes it).
 At start the log says when Zonewiki waits for a login.
@@ -340,7 +340,7 @@ What a connection was given less than its user sees (Who asks is an asker, below
 On it are built the groups' places an asker is in (`GroupPlaces`; `GroupsFor` for their names, where a name is shown), whether their own private place is there for them (`hasPrivate`, `LacksPrivate`), which owners' task files the store reads for them (its hooks `hasPrivate` and `taskGroups`), and a place's people (`PlaceSeers`: the users who can sign in and are in it, each asked as themselves; `losers`, `ListMembers`).
 Who is in a group is another question: the settings' fact about people, asked by a name (`MemberOf`, `GroupsOf`, `GroupMembers` in `go/internal/wiki/users.go`), which knows no connection.
 A user whose connection was given less is still a member of their groups, and is told, mailed and given tasks as one; that fact is never asked to decide which page, task or list an asker sees.
-The Groups page (`go/groupsweb.go`) shows its own parts by it (a group's people, its link to the pages), to the person signed in by a session; no connection's token reaches it.
+The Groups page (`go/internal/web/groupsweb.go`) shows its own parts by it (a group's people, its link to the pages), to the person signed in by a session; no connection's token reaches it.
 Whether every reader of one place sees another (`Place.Within`) is a third: it goes by how groups are made (`groupIn`), not by who is in them now, and a user's place is within a group's while that user is in the group.
 A place nobody named is no one's: `Place`'s zero value (`Place{}`, a variable or a field left unset, a key a map doesn't have) is seen by no one, is not shared and keeps no uploads, so code that forgets to say whose something is shows it to nobody.
 What is everyone's says so, with `Everyone()` (`TestAPlaceNobodyNamedIsNoOnes`).
@@ -384,7 +384,7 @@ It is for what Zonewiki asks about a user it knows by name (whom a task is given
 
 **Whose a thing is** and who is in a place are answered in `go/internal/wiki/membership.go` alone, where one function answers (`Place.member`, The permission model above): through `Place.Own`/`sees`/`theirs`, `CanSeeTask`, `CanSeeList`, `GroupPlaces` for the groups' places an asker is in, and `hasPrivate`/`LacksPrivate` for their own private place, as where something private would be made.
 What a connection was given less than its user sees (`HasPrivate`, `HasGroup`) decides in `Place.member` and nowhere else.
-Where a connection is made or shown, its limits are data: `Less.Asker` in `go/internal/wiki/grants.go` makes the asker from the grant, and `go/oauth.go` and the Assistants page read and write the grant (`Less`), not the asker.
+Where a connection is made or shown, its limits are data: `Less.Asker` in `go/internal/wiki/grants.go` makes the asker from the grant, and `go/internal/web/oauth.go` and the Assistants page read and write the grant (`Less`), not the asker.
 `TestAConnectionsLimitsDecideInOnePlace` counts every read of them, in `go/internal/wiki/membership.go` too, and lists the four functions that have one. One of them is outside the access code and asks only whether there is a limit at all, not what it reaches: `watchesFolder`, where a person names any folder to watch and a connection given less only one it sees, asked for a watch set or ended and for one a folder's move would carry (Watching pages in `docs/spec/navigation.md`).
 Code elsewhere never compares an owner with `user.Name` or asks the settings for an asker's groups (`TestWhatIsTheirsIsAskedInOnePlace`, a narrow regex: Guards in `docs/spec/testing.md`).
 Outside `go/internal/wiki/membership.go` the settings are still asked who is in a group where the question is about people, not about what an asker sees: the Groups page and the `zonewiki group` commands (which read the settings handed to them, a change that waits included), a group's people in words, and who of a page's readers is in a group.
@@ -417,7 +417,7 @@ Every user's assistant is told to follow them, so an editor writing one, or an a
 
 ## Public wikis
 
-A wiki with users can be shown to people who haven't signed in, **visitors** (`ZONE_PUBLIC` in `.env`; `go/internal/wiki/access.go`, `visitorGate` in `go/server.go`).
+A wiki with users can be shown to people who haven't signed in, **visitors** (`ZONE_PUBLIC` in `.env`; `go/internal/wiki/access.go`, `visitorGate` in `go/internal/web/server.go`).
 
 | `ZONE_PUBLIC` | Visitors |
 |---------------|----------|
@@ -543,7 +543,7 @@ It is kept in memory as its hash, counted like a token when wrong, and reads not
 
 ### OAuth for `/mcp`
 
-With OAuth an assistant is let in by its user, in the browser, with their password again (`go/oauth.go`, Connecting with OAuth in `docs/spec/mcp.md`).
+With OAuth an assistant is let in by its user, in the browser, with their password again (`go/internal/web/oauth.go`, Connecting with OAuth in `docs/spec/mcp.md`).
 It is on only with a login, and off with `mcp-oauth = no`.
 
 What keeps it safe, and isn't to be weakened:
@@ -587,7 +587,7 @@ It goes only to stderr, where Zonewiki's other output goes, and no route serves 
 ### The Host check
 
 The `Host` check stops DNS rebinding: a rebinding page's `Host` is its own name.
-The request checks around every route (`checks` in `go/server.go`) first validate the `Host` header (`hostAllowed`).
+The request checks around every route (`checks` in `go/internal/web/server.go`) first validate the `Host` header (`hostAllowed`).
 
 | Setting | Hosts let in |
 |---------|--------------|
@@ -620,7 +620,7 @@ Behind a reverse proxy the proxy must pass the original `Host` through, or same-
 ## The page policy
 
 Pages render their raw HTML as written, and pages are also written by AI clients over MCP, which may have read a prompt injection in a mail or a web page.
-So every response carries a `Content-Security-Policy` that limits what a page can run, load and send (`pageCSP`, `contentPolicy` in `go/security.go`).
+So every response carries a `Content-Security-Policy` that limits what a page can run, load and send (`pageCSP`, `contentPolicy` in `go/internal/web/security.go`).
 Zonewiki defuses what a policy can't stop.
 
 ### The policy
@@ -662,7 +662,7 @@ This holds in the editor's and search's previews too, which insert rendered HTML
 
 - `X-Content-Type-Options: nosniff` on every response, so no JSON or text response runs as one.
 - An upload not shown inline goes out as `application/octet-stream` (`serveUpload`), so an uploaded `.js` can't be loaded by `<script src>`.
-- An upload is shown inline only as a type on a list (`inlineTypes` in `go/uploadsweb.go`): the common pictures, sound and film, PDF, plain text, and SVG with a sandbox policy of its own, which runs none of its scripts.
+- An upload is shown inline only as a type on a list (`inlineTypes` in `go/internal/web/uploadsweb.go`): the common pictures, sound and film, PDF, plain text, and SVG with a sandbox policy of its own, which runs none of its scripts.
   Never as whatever else the host's mime table names (`image/svg+xml-compressed` for `.svgz`): that is a download.
 
 ### No form in a page posts to Zonewiki
@@ -696,7 +696,7 @@ A link's `ping` becomes `data-defused-ping`, wherever `ping` is a name of its ow
 A followed link posts to each URL in its `ping`, same-origin and with the viewer's cookie (Chromium and Safari send pings by default).
 So `<a href="/page/index" ping="/delete/plans">Read on</a>` would delete a page with the click that reads on.
 
-The request checks also refuse a ping that gets past the render (403 "A link's ping changes nothing"; `isPing` in `go/security.go`): a request with a `Ping-To` or `Ping-From` header, or of type `text/ping`.
+The request checks also refuse a ping that gets past the render (403 "A link's ping changes nothing"; `isPing` in `go/internal/web/security.go`): a request with a `Ping-To` or `Ping-From` header, or of type `text/ping`.
 
 #### A diagram makes no form either
 
@@ -1014,7 +1014,7 @@ Without these limits one GET of `/api/search` as long as an address may be (a me
 
 ### Slow clients
 
-A client that stands still doesn't hold a connection (`noStalls` in `go/stalls.go`, around every route).
+A client that stands still doesn't hold a connection (`noStalls` in `go/internal/web/stalls.go`, around every route).
 Zonewiki serves at most 100 connections at a time (`limitListener`), so a hundred clients that sent half a request and then nothing, or asked for a large file and never read it, would otherwise take all of them.
 
 | What | Time |
@@ -1030,7 +1030,7 @@ Nor is there one on what a route does between reading and answering (a search, a
 
 This ends stalled connections, the forgotten and the careless.
 A client that sends a byte a minute on a hundred connections still holds them: on a wiki open to the internet, that is the reverse proxy's to limit.
-Tests: `go/stalls_test.go`.
+Tests: `go/internal/web/stalls_test.go`.
 
 ## Supply chain
 
