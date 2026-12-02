@@ -208,7 +208,7 @@ func (sv *server) saveUpload(w http.ResponseWriter, r *http.Request, src io.Read
 	}
 	err := sv.wk.storeUpload(userOf(r), owner, filename, src, via)
 	if pe, ok := refusalOf(err); ok {
-		http.Error(w, pe.text(), pe.kind.status())
+		http.Error(w, pe.text(), refusalStatus(pe.kind))
 		return false
 	}
 	if err != nil {

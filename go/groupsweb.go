@@ -217,7 +217,7 @@ func (sv *server) refuseGroups(w http.ResponseWriter, r *http.Request, err error
 			http.NotFound(w, r)
 			return
 		}
-		status = ref.kind.status()
+		status = refusalStatus(ref.kind)
 	}
 	sv.showGroups(w, r, status, "", err.Error(), newName, newPeople)
 }

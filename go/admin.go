@@ -218,7 +218,7 @@ func (sv *server) afterChange(w http.ResponseWriter, r *http.Request, done, name
 func (sv *server) refuseChange(w http.ResponseWriter, r *http.Request, err error) {
 	status := http.StatusConflict // what the settings file itself refuses (saveConfig): no refusal of a kind
 	if ref, ok := refusalOf(err); ok {
-		status = ref.kind.status()
+		status = refusalStatus(ref.kind)
 	}
 	sv.showUsers(w, r, status, "", err.Error())
 }

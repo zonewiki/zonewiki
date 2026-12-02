@@ -144,8 +144,8 @@ func taskCountsTitle(c TaskCounts) string {
 	return "Tasks: " + strings.Join(parts, " · ")
 }
 
-// taskCounts once per request, with its tooltip.
-func (rq *Req) taskCounts(sv *server) TaskCounts {
+// taskCountsOnce: taskCounts once per request, with its tooltip.
+func (sv *server) taskCountsOnce(rq *Req) TaskCounts {
 	if rq.counts == nil {
 		c := sv.taskCounts(rq)
 		c.Title = taskCountsTitle(c)
@@ -158,8 +158,8 @@ func (rq *Req) taskCounts(sv *server) TaskCounts {
 // switcher /tasks showed last in this browser (tasksPlaceCookie), while
 // the user still sees it there; else My tasks (/tasks?mine=1). With no
 // list in the wiki /tasks, which is the same tasks.
-func (rq *Req) tasksLinkHref(wk *Wiki) string {
-	if len(rq.taskLists(wk)) == 0 {
+func (sv *server) tasksLinkHref(rq *Req) string {
+	if len(rq.taskLists(sv.wk)) == 0 {
 		return "/tasks"
 	}
 	place := rq.tasksPlace // on /tasks the view it shows, else the cookie's
@@ -168,7 +168,7 @@ func (rq *Req) tasksLinkHref(wk *Wiki) string {
 			place, _ = url.QueryUnescape(value)
 		}
 	}
-	if href := rq.placeHref(wk, place); href != "" {
+	if href := rq.placeHref(sv.wk, place); href != "" {
 		return href
 	}
 	return mineHref
@@ -237,7 +237,7 @@ func (sv *server) moduleLinks(rq *Req) []moduleLink {
 		}
 		href := m[2]
 		if m[0] == "tasks" {
-			href = rq.tasksLinkHref(sv.wk)
+			href = sv.tasksLinkHref(rq)
 		}
 		own := users && (m[0] == "private" || m[0] == "notes")
 		link := moduleLink{Key: m[0], Label: m[1], Href: href, Current: current == m[0], Group: group, Own: own}
@@ -250,7 +250,7 @@ func (sv *server) moduleLinks(rq *Req) []moduleLink {
 			}
 		}
 		if m[0] == "tasks" {
-			counts := rq.taskCounts(sv)
+			counts := sv.taskCountsOnce(rq)
 			counts.New = 0 // the news is Updates', on the top bar's bell
 			link.Counts = &counts
 		}
@@ -443,7 +443,7 @@ func (sv *server) page(w http.ResponseWriter, rq *Req, status int, name, title s
 		sh.ModuleLinks = sv.moduleLinks(rq)
 		sh.Changes = sv.wk.cfg.GitEnabled
 		if sh.Updates = rq.hasUpdates(sv.wk); sh.Updates {
-			sh.UpdatesNew, sh.UpdatesOpen = rq.updatesCount(sv), rq.asked != nil && rq.asked.path == updatesHref
+			sh.UpdatesNew, sh.UpdatesOpen = sv.updatesCount(rq), rq.asked != nil && rq.asked.path == updatesHref
 		}
 		sh.Watches = sv.wk.mayWatch(rq.user) && sv.wk.cfg.GitEnabled
 	}

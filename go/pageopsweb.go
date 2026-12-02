@@ -1,7 +1,7 @@
 // The page operations' door in the browser: a route that writes pages runs
 // under pagesMu with its body read first (writesPages), and a refusal of
 // an operation (refusal.go) is answered with the HTTP status that says its
-// kind (pageFailed, refusal.status), which every route that answers a
+// kind (pageFailed, refusalStatus), which every route that answers a
 // refusal shares.
 package main
 
@@ -43,14 +43,14 @@ func pageFailed(w http.ResponseWriter, r *http.Request, err error) {
 	case pe.kind == refusedNotFound:
 		http.NotFound(w, r)
 	case pe.kind == refusedFull, pe.kind == refusedReadOnly, pe.kind == refusedConflict, pe.kind == refusedTooLarge:
-		http.Error(w, pe.text(), pe.kind.status()) // the status that says its kind (refusal.status)
+		http.Error(w, pe.text(), refusalStatus(pe.kind)) // the status that says its kind (refusalStatus)
 	default:
 		badRequestPage(w)
 	}
 }
 
-// status: the HTTP status that says a refusal of this kind.
-func (k refusal) status() int {
+// refusalStatus: the HTTP status that says a refusal of kind k.
+func refusalStatus(k refusal) int {
 	switch k {
 	case refusedNotFound:
 		return http.StatusNotFound

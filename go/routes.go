@@ -106,7 +106,7 @@ func quote(s string) string { return mdtext.PathURL(s)[1:] }
 func (sv *server) apiNewNote(w http.ResponseWriter, r *http.Request) {
 	slug, err := sv.wk.createQuicknote(userOf(r), r.PostFormValue("title"), nil, "")
 	if pe, ok := refusalOf(err); ok {
-		http.Error(w, pe.text(), pe.kind.status())
+		http.Error(w, pe.text(), refusalStatus(pe.kind))
 		return
 	}
 	if err != nil {
@@ -1140,10 +1140,10 @@ func (sv *server) tasksPageViewOf(rq *Req, q url.Values, c tasksCase) *tasksPage
 	}
 	// The list switcher: the pills, this view's the current one; a view
 	// that has no pill is under More, which then names it.
-	more := rq.taskMore(sv.wk, c.place)
+	more := sv.taskMore(rq, c.place)
 	var places []TaskPlace
 	if more != nil {
-		places = rq.taskPlaces(sv)
+		places = sv.taskPlaces(rq)
 		for i := range places {
 			places[i].Current = places[i].Key == c.place
 		}
@@ -1155,7 +1155,7 @@ func (sv *server) tasksPageViewOf(rq *Req, q url.Values, c tasksCase) *tasksPage
 		Places: places, More: more, TasksHTML: htmlOf(tasksHTML), LinkSections: c.sections,
 		BreadcrumbHTML: sv.breadcrumb(rq, c.crumbs, c.key, true, c.title, c.chip)}
 	if c.mine {
-		v.LeftOutLists = rq.leftOutLinks(sv.wk)
+		v.LeftOutLists = sv.leftOutLinks(rq)
 		if v.MineAssigns {
 			v.Given, v.GivenHref = givenToOthers(rq.who(), rq.openTasks(sv.wk)), givenHref
 		}

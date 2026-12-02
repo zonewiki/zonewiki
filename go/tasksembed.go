@@ -411,7 +411,7 @@ func (sv *server) tasksSettingsRoute(w http.ResponseWriter, r *http.Request) {
 	case err == nil:
 		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 	case refused:
-		writeJSON(w, rf.kind.status(), map[string]string{"error": rf.text()})
+		writeJSON(w, refusalStatus(rf.kind), map[string]string{"error": rf.text()})
 	default:
 		// Written, but not committed (notCommitted): the page has the change.
 		logf("%s %s: %v", r.Method, r.URL.Path, err)
@@ -615,9 +615,9 @@ type listLink struct{ Href, Label string }
 // leftOutLinks: the lists left out of the user's My tasks (LeftOut), as far
 // as that counts for them: their own (private ones; without users, or for
 // one no task is assigned to, any), A–Z.
-func (rq *Req) leftOutLinks(wk *Wiki) []listLink {
+func (sv *server) leftOutLinks(rq *Req) []listLink {
 	var links []listLink
-	lists, assigns := rq.taskLists(wk), wk.mineAssigns(rq.who())
+	lists, assigns := rq.taskLists(sv.wk), sv.wk.mineAssigns(rq.who())
 	for _, ref := range sortedKeys(lists) {
 		if l := lists[ref]; l.LeftOut() && (l.Private() || !assigns) && !rq.listHidden(l) {
 			links = append(links, listLink{listHref(l.Ref), "#" + l.Name})
@@ -687,7 +687,7 @@ type TaskPlace struct {
 // /tasks?list=, each with its counts; in sharing mode not a list that is
 // not for sharing, nor a user's Inbox. What isn't pinned is under More
 // (taskMore).
-func (rq *Req) taskPlaces(sv *server) []TaskPlace {
+func (sv *server) taskPlaces(rq *Req) []TaskPlace {
 	user := rq.who()
 	pinned, lists := rq.pinnedLists(sv.wk), rq.taskLists(sv.wk)
 	title := "Every task but those of the lists left out of My tasks"
@@ -746,10 +746,10 @@ const moreFilterFrom = 8
 // taskMore: More for a page whose view is place (a TaskPlace's key, "all",
 // or "" for none); nil when the wiki has no list to switch between, and so
 // no switcher.
-func (rq *Req) taskMore(wk *Wiki, place string) *TasksMore {
-	lists := rq.taskLists(wk)
+func (sv *server) taskMore(rq *Req, place string) *TasksMore {
+	lists := rq.taskLists(sv.wk)
 	isPinned := map[string]bool{}
-	for _, l := range rq.pinnedLists(wk) {
+	for _, l := range rq.pinnedLists(sv.wk) {
 		isPinned[l.Ref] = true
 	}
 	more := &TasksMore{Label: "More"}
@@ -776,9 +776,9 @@ func (rq *Req) taskMore(wk *Wiki, place string) *TasksMore {
 	// With users: which of them are the user's.
 	user := rq.who()
 	var has map[string]bool
-	if wk.privateFolder(user) != "" {
+	if sv.wk.privateFolder(user) != "" {
 		has = map[string]bool{}
-		for _, t := range rq.openTasks(wk) {
+		for _, t := range rq.openTasks(sv.wk) {
 			if !t.Owner.Personal() && t.Assignee == user.Name {
 				has[taskList(t, lists)] = true
 			}
@@ -814,9 +814,9 @@ func (sv *server) inboxParams() TasksParams {
 
 // placeCounts: each place's counts by its key (GET /api/tasks/due-count?places=1):
 // the pills'.
-func (rq *Req) placeCounts(sv *server) map[string]TaskCounts {
+func (sv *server) placeCounts(rq *Req) map[string]TaskCounts {
 	out := map[string]TaskCounts{}
-	for _, p := range rq.taskPlaces(sv) {
+	for _, p := range sv.taskPlaces(rq) {
 		out[p.Key] = p.Counts
 	}
 	return out

@@ -49,11 +49,11 @@ func (v *updatesView) Any() bool { return v.Unread || v.TaskNews > 0 }
 
 // updatesCount: how many things are new for the request's user: what the
 // top bar's bell says, and Updates shows.
-func (rq *Req) updatesCount(sv *server) int {
+func (sv *server) updatesCount(rq *Req) int {
 	if !rq.hasUpdates(sv.wk) {
 		return 0
 	}
-	return rq.taskCounts(sv).New + len(sv.wk.mentionsFor(rq.who())) + rq.watchCount(sv.wk)
+	return sv.taskCountsOnce(rq).New + len(sv.wk.mentionsFor(rq.who())) + rq.watchCount(sv.wk)
 }
 
 // updatesReadRoute: POST /updates/read: the mentions on the pages named
@@ -123,7 +123,7 @@ func (sv *server) updatesPage(w http.ResponseWriter, r *http.Request) {
 		w.Write(b.Bytes())
 		return
 	}
-	v.TaskNews = rq.taskCounts(sv).New
+	v.TaskNews = sv.taskCountsOnce(rq).New
 	v.TasksHTML = htmlOf(sv.buildTasksEmbed(rq, updatesParams, 0, false, "", sv.tasksInitial(rq, updatesScope)))
 	v.BreadcrumbHTML = sv.breadcrumb(rq, []crumb{{"Updates", ""}}, updatesHref, true, "Updates", "")
 	sv.page(w, rq, http.StatusOK, "updates.html", "Updates", shell{}, v)

@@ -36,9 +36,9 @@ func tasksRoute(h func(w http.ResponseWriter, r *http.Request) error) http.Handl
 			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": err.Error()})
 		case refused && (rf.kind == refusedInvalid || rf.kind == refusedReadOnly || rf.kind == refusedConflict):
 			// tasks.js shows the error (a viewer's: msgReadOnly).
-			writeJSON(w, rf.kind.status(), map[string]string{"error": rf.text()})
+			writeJSON(w, refusalStatus(rf.kind), map[string]string{"error": rf.text()})
 		case refused:
-			http.Error(w, rf.text(), rf.kind.status())
+			http.Error(w, rf.text(), refusalStatus(rf.kind))
 		default:
 			logf("%s %s: %v", r.Method, r.URL.Path, err)
 			http.Error(w, "Internal Server Error", http.StatusInternalServerError)
@@ -64,7 +64,7 @@ func (sv *server) apiNewList(w http.ResponseWriter, r *http.Request) {
 	case err == nil:
 		writeJSON(w, http.StatusCreated, map[string]any{"ref": ref, "private": private, "pinned": pin})
 	case refused:
-		writeJSON(w, rf.kind.status(), map[string]string{"error": rf.text()})
+		writeJSON(w, refusalStatus(rf.kind), map[string]string{"error": rf.text()})
 	default:
 		// Written, but not committed (notCommitted), or a registry unreadable.
 		logf("%s %s: %v", r.Method, r.URL.Path, err)
@@ -268,16 +268,16 @@ func (sv *server) apiDueCount(w http.ResponseWriter, r *http.Request) {
 			TaskCounts
 			Watched int `json:"watched,omitempty"`
 			Updates int `json:"updates,omitempty"`
-		}{sv.taskCounts(rq), rq.watchCount(sv.wk), rq.updatesCount(sv)})
+		}{sv.taskCounts(rq), rq.watchCount(sv.wk), sv.updatesCount(rq)})
 		return
 	}
 	c := sv.taskCounts(rq)
-	out := map[string]any{"count": c.Count, "overdue": c.Overdue, "today": c.Today, "focus": c.Focus, "places": rq.placeCounts(sv)}
+	out := map[string]any{"count": c.Count, "overdue": c.Overdue, "today": c.Today, "focus": c.Focus, "places": sv.placeCounts(rq)}
 	if c.New > 0 {
 		out["new"] = c.New
 	}
 	// updates: what is new for the user, of every kind: the top bar's bell.
-	if n := rq.updatesCount(sv); n > 0 {
+	if n := sv.updatesCount(rq); n > 0 {
 		out["updates"] = n
 	}
 	if n := rq.watchCount(sv.wk); n > 0 {
