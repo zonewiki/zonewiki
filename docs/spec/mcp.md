@@ -220,11 +220,22 @@ A list it makes isn't pinned (pins are kept with the user's own lists), and My t
 Nor is it told of a watch there: `history` with `watched` answers "The user watches nothing" when nothing they watch is the asker's to see (`WatchedItems`, the list Changes shows: a page it sees, a folder it sees pages in or below, `seesIn` in `go/internal/wiki/access.go`, so `groups/` for who is in a group and `private/` for who has their private place), as it does when they watch nothing at all (`test_what_she_watches_where_it_doesnt_reach_is_nothing_to_it` in `tests/test_narrowed.py`).
 
 A list that names the user themselves (`for = alice`) is theirs whatever groups the connection has; one for `@dev` goes with the group dev.
+
 Connect an assistant says what such a connection sees ("Sees only: the shared wiki; the group dev"), and its Change… gives it less without the password and more with it (Change what a connection may do and see).
 
 Not offered: a connection without the shared wiki, or with one folder or list of it.
 A shared folder is no place: commit messages, links and counts name shared pages to everyone who sees any; a folder or list for an assistant alone is made a group's.
 The static tokens are two per user, one that reads and changes and one that only reads, and stay so: several assistants are several connections.
+
+#### A group's limit follows the group
+
+The groups a connection was given are kept by name, so they follow the group (`regroupGrants` in `go/internal/wiki/grants.go`, in every connection of `.zone/grants` and every open authorization code):
+**renamed** (`RenameGroupOp`), the group is given by its new name;
+**ended** (`RemoveGroupOp`), its name and the names it went by leave every limit, and a connection given only that group is given no group (an empty list, never `null`, which would be every group).
+So a later group of an ended one's name (one without pages frees its name: A name that is taken in `docs/spec/users.md`) is not reached by a connection that was given the old one, its user joining it or not (`test_a_group_of_an_ended_ones_name_is_not_reached_by_its_connection` in `tests/test_narrowed.py`).
+A connection given every group (`null`) stays so.
+When each happens, and what a limit that can't be written does, is said with the rename and the end (How a rename is ordered, How an end is ordered in `docs/spec/users.md`).
+A group ended by a hand edit of the settings file (its name taken off its people, its section gone), or one without a section that ends when its last member is taken out, is out of reach of this: no operation sees it end, so the limits keep its name, and a later group of that name is reached by those connections once their user is in it.
 
 ### Change what a connection may do and see
 

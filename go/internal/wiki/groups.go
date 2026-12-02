@@ -384,6 +384,16 @@ func (wk *Wiki) RenameGroupOp(user Asker, old, nameText string) (string, error) 
 		}
 		return "", err
 	}
+	// The connections given the group are given it by its new name, after
+	// the settings: until then nobody is in a group of the new name, and
+	// the old one stays this group's (was), so a connection lacks the group
+	// a moment, never reaches more. Limits that can't be written leave
+	// those connections without the group (their users give it back with
+	// Change…), which is logged: the rename stands, and the old name, kept
+	// in was, is no other group's.
+	if err := wk.regroupGrants([]string{old}, name); err != nil {
+		Logf("renaming the group %s to %s: the connections given only some groups still name %s, and lack the group: %v", old, name, old, err)
+	}
 	wk.WatchesMoved(user, nil, GroupFolder(old), GroupFolder(name), true) // who watches its pages watches them where they are now
 	return name, uncommitted
 }
@@ -490,6 +500,16 @@ func (wk *Wiki) RemoveGroupOp(user Asker, group, pages, folderText string) (fold
 		}
 	default:
 		return "", Refuse(msgGroupHasPages)
+	}
+	// Its names (and those it went by) leave every connection's limit
+	// before the settings forget it: once it is gone the name may be a new
+	// group's, which a connection given only this one must not reach. Until
+	// then such a connection lacks the group a moment early, never reaches
+	// more. Limits that can't be written stop the end there, as settings
+	// that can't be written do: the group stays, its pages where the step
+	// before put them.
+	if err := wk.regroupGrants(append([]string{group}, s.Was[group]...), ""); err != nil {
+		return folder, writeFailed("The group isn't removed: the connections given only some groups can't be changed", err)
 	}
 	if err := wk.ChangeSettings(user.Name, func(f *settingsfile.File) error {
 		now := SettingsOf(f.Text())

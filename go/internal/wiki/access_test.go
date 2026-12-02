@@ -653,6 +653,69 @@ func TestANameAGroupWentByIsTakenForOthers(t *testing.T) {
 	}
 }
 
+// A connection given only some of its user's groups keeps them by name (in
+// .zone/grants, and an open authorization code in memory): a rename
+// carries the name, and a group's end takes it out, so a later group of
+// that name isn't the old connection's. "Only it" becomes no group, an
+// empty list, never nil, which is every group; a limit of every group
+// stays nil.
+func TestAGroupsEndAndRenameReachTheConnectionsGivenIt(t *testing.T) {
+	wk, _ := wikitest.ConfigWiki(t, "[user alice]\npassword = "+wiki.HashPassword("p")+"\ngroups = dev, ops\nrole = admin\n")
+	alice := wiki.AsUser("alice")
+	only := func(g ...string) wiki.Less { return wiki.Less{Groups: &g} }
+	for client, l := range map[string]wiki.Less{"dev": only("dev"), "both": only("dev", "ops"), "ops": only("ops"), "all": {NoPrivate: true}} {
+		if _, _, err := wk.NewGrant("alice", client, wiki.HashToken(client), "example.org", l); err != nil {
+			t.Fatal(err)
+		}
+	}
+	wk.AuthCodes.ByHash["code"] = wiki.AuthCode{User: "alice", Less: only("dev")}
+	limits := func(want map[string][]string) {
+		t.Helper()
+		grants, err := wk.ReadGrants()
+		if err != nil || len(grants) != 4 {
+			t.Fatalf("%v, %v", grants, err)
+		}
+		for _, g := range grants {
+			w, limited := want[g.Client]
+			switch {
+			case !limited && g.Groups != nil:
+				t.Errorf("%s: every group became %v", g.Client, *g.Groups)
+			case limited && (g.Groups == nil || !slices.Equal(*g.Groups, w) || *g.Groups == nil):
+				t.Errorf("%s: %v, want %q", g.Client, g.Groups, w)
+			}
+			if g.Client == "all" && !g.NoPrivate {
+				t.Errorf("all: lost what else it was given less")
+			}
+		}
+		if c := wk.AuthCodes.ByHash["code"].Less; c.Groups == nil || !slices.Equal(*c.Groups, want["dev"]) || *c.Groups == nil {
+			t.Errorf("the open code: %v, want %q", c.Groups, want["dev"])
+		}
+	}
+	if _, err := wk.RenameGroupOp(alice, "ops", "apollo"); err != nil {
+		t.Fatal(err)
+	}
+	limits(map[string][]string{"dev": {"dev"}, "both": {"dev", "apollo"}, "ops": {"apollo"}})
+	if _, err := wk.RemoveGroupOp(alice, "dev", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	limits(map[string][]string{"dev": {}, "both": {"apollo"}, "ops": {"apollo"}})
+	// A new group of the ended one's name: alice is in it, and the
+	// connection that was given only the old one doesn't reach it.
+	if _, err := wk.MakeGroupOp(alice, "dev", ""); err != nil {
+		t.Fatal(err)
+	}
+	dev, _ := wk.PlaceAt(wiki.GroupFolder("dev"))
+	grants, _ := wk.ReadGrants()
+	for _, g := range grants {
+		if reaches := dev.Sees(wk, g.Less.Asker("alice")); reaches != (g.Client == "all") {
+			t.Errorf("%s reaches the new dev: %v", g.Client, reaches)
+		}
+	}
+	if !dev.Sees(wk, alice) {
+		t.Error("alice doesn't see her new group")
+	}
+}
+
 // A place nobody named is no one's (place's zero value), so code that
 // forgets whose something is shows it to nobody: in each way the code comes
 // by such a place, no asker sees it, with users and without, and it is

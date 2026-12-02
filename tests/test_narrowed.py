@@ -9,6 +9,7 @@ must be a stranger's.
 
 import json
 import re
+import time
 from urllib.parse import urlencode
 
 import pytest
@@ -459,6 +460,46 @@ def test_change_gives_a_group_only_hers_and_only_with_her_password(client, group
     resp = test_oauth.change(client, gid, see=["private", "group:dev", "group:ops", "group:hr"], password="alice-pw")
     assert resp.status_code == 303 and test_oauth.reach(group_wiki, gid) == (False, False, None)   # all of hers again
     assert G.SECRET in call(client, access, "read_page", slug=G.DIARY)
+
+
+def test_a_group_of_an_ended_ones_name_is_not_reached_by_its_connection(client, group_wiki):
+    """alice gives a connection only her group apollo. Renamed, the group is
+    the connection's by its new name; ended, its name leaves the connection's
+    limit (only it: no group, never every group), so when she makes a group
+    of that name again (a group without pages frees its name), the old
+    connection reaches nothing of it, though she does."""
+    def signed_in():
+        client.post("/logout", headers=HOST)
+        client.post("/login", data={"username": "alice", "password": "alice-pw"}, headers=HOST)
+
+    def until(check):
+        for _ in range(60):          # a change of the settings waits for the requests running
+            if check():
+                return True
+            time.sleep(0.1)
+        return check()
+
+    signed_in()
+    assert client.post("/groups", data={"name": "apollo"}, headers=HOST).status_code == 303
+    assert until(lambda: '<option value="group:apollo">' in client.get("/tasks", headers=HOST).get_data(as_text=True))   # in effect
+    only_apollo = connect(client, "alice", "alice-pw", see=["private", "group:apollo"])
+    everything = connect(client, "alice", "alice-pw")
+    gid = test_oauth.grants(group_wiki)[-2]["id"]
+    assert test_oauth.reach(group_wiki, gid) == (False, False, ["apollo"])
+    signed_in()
+    assert until(lambda: client.post("/groups/apollo/rename", data={"name": "zeus"}, headers=HOST).status_code == 303)
+    assert test_oauth.reach(group_wiki, gid) == (False, False, ["zeus"])
+    assert test_oauth.grants(group_wiki)[-1]["groups"] is None
+    assert until(lambda: client.post("/groups/zeus/remove", headers=HOST).status_code == 303)
+    assert test_oauth.reach(group_wiki, gid) == (False, False, [])
+    assert test_oauth.grants(group_wiki)[-1]["groups"] is None
+    # zeus again: alice's, not the old connection's.
+    assert until(lambda: client.post("/groups", data={"name": "zeus"}, headers=HOST).status_code == 303)
+    assert until(lambda: client.post("/api/save/groups/zeus/plan", data={"content": "# Plan wombatquill\n"}, headers=HOST).status_code == 200)
+    assert "wombatquill" in client.get("/page/groups/zeus/plan", headers=HOST).get_data(as_text=True)
+    assert "wombatquill" not in call(client, only_apollo, "read_page", slug="groups/zeus/plan")
+    assert "wombatquill" not in call(client, only_apollo, "search_wiki", query="wombatquill")
+    assert "wombatquill" in call(client, everything, "read_page", slug="groups/zeus/plan")
 
 
 def test_without_users_there_is_nothing_to_choose(client, git_wiki_dir, monkeypatch):

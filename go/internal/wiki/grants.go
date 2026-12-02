@@ -145,6 +145,51 @@ func (l Less) Beyond(had Less) bool {
 	return false
 }
 
+// regroup: l with the groups names called to in its Groups, as a rename
+// carries a group's name; to "": they ended, and go, so "only them" is no
+// group (an empty list, never nil, which would be every group). nil, every
+// group, stays nil.
+func (l Less) regroup(names []string, to string) Less {
+	if l.Groups == nil {
+		return l
+	}
+	out := []string{}
+	for _, g := range *l.Groups {
+		if slices.Contains(names, g) {
+			if g = to; g == "" {
+				continue
+			}
+		}
+		if !slices.Contains(out, g) {
+			out = append(out, g)
+		}
+	}
+	l.Groups = &out
+	return l
+}
+
+// regroupGrants gives every stored limit that names one of the groups
+// names (the connections in .zone/grants, the open authorization codes)
+// the group to instead (regroup; "": none, they ended). A wiki that never
+// had a connection has no file, and gets none.
+func (wk *Wiki) regroupGrants(names []string, to string) error {
+	wk.AuthCodes.Lock()
+	for hash, c := range wk.AuthCodes.ByHash {
+		c.Less = c.Less.regroup(names, to)
+		wk.AuthCodes.ByHash[hash] = c
+	}
+	wk.AuthCodes.Unlock()
+	if _, err := os.Stat(wk.grantsPath()); errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	return wk.changeGrants(func(grants []Grant) ([]Grant, error) {
+		for i := range grants {
+			grants[i].Less = grants[i].Less.regroup(names, to)
+		}
+		return grants, nil
+	})
+}
+
 func (wk *Wiki) grantsPath() string { return wk.StatePath("grants") }
 
 // ReadGrants: the connections whose refresh token hasn't expired, oldest

@@ -730,7 +730,8 @@ There is no command for it: a rename writes pages and task files, which only the
 
 What is the group's by its name goes along, so nobody loses anything:
 the folder `groups/old/` becomes `groups/new/`, every link to its pages re-pointed on pages and in tasks, the files its pages show and those no page shows along (its task lists and their tasks among them, in `_tasks/`, moved under the task store's lock), and a home that still says what Zonewiki wrote says the new name;
-then the settings name it anew, on the users, in the groups that include it and its own section.
+then the settings name it anew, on the users, in the groups that include it and its own section;
+then every assistant's connection given only some groups, this one among them, is given it by its new name (A group's limit follows the group, in `docs/spec/mcp.md`).
 It is up to two commits (the folder with its links, the files no page shows), by whoever renamed it; an admin who is not in the group moves its pages without seeing any.
 The folder's move is `movePlaceFolder` in `go/internal/wiki/placefolders.go`, handed the two folders and the group's words for its commits: what is done to a place's folder knows nothing of who is in the group.
 Who manages a group moves its pages whoever wrote them, so where they come from isn't asked, but where they land is, as for any move: a page that would land where a shared guide pulls a page in (Guides, above), or where `SafePath` opens no page, stops the rename before anything changes (`folderMoveRefused`).
@@ -741,13 +742,16 @@ The order is that one: until the settings change nobody is in the new name's gro
 **A step that fails** puts the ones before it back and the rename stops, everything as it was (a page of the group with text not in git yet that can't be committed first: nothing has moved).
 **A step that is made but for its commit** counts as made (`WrittenAnyway`): the rename goes on to the settings, or the group's pages were in a folder no group is named as, seen by no one.
 The page then says both, that the group has its new name and that the change is written but not committed (500), and the files are in the Uncommitted list, as after any write whose commit failed.
+**The connections' limits** follow last, after the settings: until then nobody is in the new name's group and the old name stays this group's (`was`), so a connection given the group lacks it for that moment, never reaches more.
+Limits that can't be written are logged and the rename stands: those connections lack the group, as a connection given less does, until their users give it back with Change…; the old name they still name is in the group's `was`, no other group's, and leaves them when the group ends.
 **A file that can't follow the pages** (something is in its way in the new folder, or it can't be moved) stays in the old folder while the rest moves: the rename goes on likewise, and the page says that the group has its new name and that a file stayed in the old folder, naming both (500). A task list of the group's among what stayed is seen by no one until it is moved there by hand (`test_a_rename_says_that_a_file_stayed_behind` in `tests/test_groups_own.py`).
 
 ### A group ended
 
 **Remove** at the foot of Manage… on `/groups` ends a group (`RemoveGroupOp` in `go/internal/wiki/groups.go`), for its owners and an admin (`POST /groups/<group>/remove`).
 What becomes of its folder is `go/internal/wiki/placefolders.go`'s (`moveFolderToShared`, `deletePlaceFolder`).
-A group that was made by mistake, or has done its work, goes: its name comes off its people, out of the groups made of it, and its section goes.
+A group that was made by mistake, or has done its work, goes: its name comes off its people, out of the groups made of it, and its section goes;
+and it leaves every assistant's connection given only some groups, so one given only it is given no group, never every group (A group's limit follows the group, in `docs/spec/mcp.md`).
 A group without a folder is removed without a question.
 There is no command for it, as for a rename.
 
@@ -773,6 +777,9 @@ Links to them are links to pages there aren't.
 #### How an end is ordered
 
 The pages go first, the settings last, so nothing is in a folder no group is named as while the group is still there.
+Between them the group's name, and the names it went by, leave the connections' limits: before the settings forget it, since once it is gone its name may be a new group's; for that moment a connection given it lacks it early, never reaches more.
+Limits that can't be written stop the end there, as settings that can't be written do (409, saying so): the group stays, with its pages where the step before put them, and Remove can be asked again.
+A group removed by a hand edit of the settings file keeps its name in the limits (A group's limit follows the group, in `docs/spec/mcp.md`).
 A step that is made but for its commit counts as made (`WrittenAnyway`): the removal goes on, and the page says both that the group is removed and that a change isn't committed.
 **Its name stays taken** while its folder has a history (A name that is taken, above): a group that never had a page frees its name.
 
