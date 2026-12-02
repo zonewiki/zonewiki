@@ -335,10 +335,9 @@ Opened directly they are 404, also when they don't exist (`refusePage`; an unkno
 The rules are in `go/internal/wiki/access.go` alone (`CanSee`, `CanWrite`, `CanSeePath`, `CanSeeTask`).
 Each asks the place of what is asked for (`Place`: everyone's, a user's, a group's, a task's files, no one's): who sees what is kept there (`Place.Sees`), and who writes there (`Place.Writes`).
 Who sees a place is who is in it, and that is one question, `Place.member(asker)`, asked of the place's member list (`Place.members`, worked out from the place, not kept in it).
-An entry of a list is everyone, a user or a group, each with a role (writes, owns), and the asker is in the place when an entry takes them in: everyone any asker (a visitor, and Zonewiki itself, which has no name), a user the asker of that name, a group who is in it (`MemberOf`, by way of the groups it is made of too, and not disabled).
-Everyone's list is everyone, who writes; a user's that user, who owns; a group's the group, who writes, whoever is in it now (nobody too: emptying a group publishes nothing); no one's is empty, so no one is in it.
+An entry of a list is everyone, a user or a group, and the asker is in the place when an entry takes them in: everyone any asker (a visitor, and Zonewiki itself, which has no name), a user the asker of that name, a group who is in it (`MemberOf`, by way of the groups it is made of too, and not disabled).
+Everyone's list is everyone; a user's that user; a group's the group, whoever is in it now (nobody too: emptying a group publishes nothing); no one's is empty, so no one is in it.
 A task's files have no list of their own: who sees the task is in the place of its files (`seesTaskFiles`).
-Nothing decides by an entry's role: who writes is the account's question (`Place.Writes`, below).
 Its answer says as what (`membership`: `notIn` or `asMember`, the one way there is to be in a place), and a door asks through `Place.Sees`, `Place.Own` or `Place.Theirs`, which ask it.
 What a connection was given less than its user sees (Who asks is an asker, below) is applied in that function, to the place before its list is read, and decides in no other.
 On it are built the groups' places an asker is in (`GroupPlaces`; `GroupsFor` for their names, where a name is shown), whether their own private place is there for them (`hasPrivate`, `LacksPrivate`), which owners' task files the store reads for them (its hooks `hasPrivate` and `taskGroups`), and a place's people (`PlaceSeers`: the users who can sign in and are in it, each asked as themselves; `losers`, `ListMembers`).
@@ -348,7 +347,7 @@ The Groups page (`go/internal/web/groupsweb.go`) shows its own parts by it (a gr
 Whether every reader of one place sees another (`Place.Within`) is a third: it goes by how groups are made (`groupIn`), not by who is in them now, and a user's place is within a group's while that user is in the group.
 It is asked of the two member lists: every entry of the one is covered by an entry of the other.
 Everyone covers every entry, a group itself, the groups it is made of and a user while that user is in it, a user only themselves.
-Every place is within everyone's, no one's and a task's files too; short of that, no one's (an empty list) and a task's files (no list) are within no place, and no place is within them.
+Every place, no one's and a task's files too, is within everyone's; short of that, no one's (an empty list) and a task's files (no list) are within no place, and no place is within them.
 A place nobody named is no one's: `Place`'s zero value (`Place{}`, a variable or a field left unset, a key a map doesn't have) is seen by no one, is not shared and keeps no uploads, so code that forgets to say whose something is shows it to nobody.
 What is everyone's says so, with `Everyone()` (`TestAPlaceNobodyNamedIsNoOnes`).
 In the server's Go code a place's kind and its name (`Place.Kind`, `Place.Name`, `OfUser` …) are read in three files of the access code alone: `go/internal/wiki/place.go` (what a place is), `go/internal/wiki/membership.go` (who is in one) and `go/internal/wiki/placewords.go` (how a place is said and shown); `go/internal/wiki/access.go`, which decides who may see and change what, asks the place as any other code does (the templates and the browser's code draw the marks themselves).

@@ -95,44 +95,36 @@ const (
 func (m membership) in() bool { return m != notIn }
 
 // memberEntry: one entry of a place's member list (Place.members): who it
-// takes in (everyone, a user by name, or a group's members) and as what.
+// takes in (everyone, a user by name, or a group's members). Its zero value
+// takes in no one and covers nothing.
 type memberEntry struct {
 	who  entryKind
 	name string // the user (aUser) or the group (aGroup), else ""
-	as   memberRole
 }
 
 // entryKind: whom a member list's entry takes in.
 type entryKind int
 
 const (
-	anyone entryKind = iota // every asker: a user, a visitor, Zonewiki itself
-	aUser                   // the user of that name
-	aGroup                  // who is in the group (the settings' MemberOf)
-)
-
-// memberRole: as what an entry takes its people in. Nothing decides by it:
-// who writes is the account's (Place.Writes, ChangesNothing).
-type memberRole int
-
-const (
-	roleWrites memberRole = iota + 1 // reads and writes what is kept there
-	roleOwns                         // and it is theirs
+	noEntry entryKind = iota // the zero value: no one
+	anyone                   // every asker: a user, a visitor, Zonewiki itself
+	aUser                    // the user of that name
+	aGroup                   // who is in the group (the settings' MemberOf)
 )
 
 // members: the place's member list, worked out from the place: everyone's
-// [everyone, writes], a user's [that user, owns], a group's [@group,
-// writes] (so whoever is in the group now, nobody too), no one's the empty
-// list. ok false for a task's files, which have no list of their own: who
-// sees the task is in them (seesTaskFiles).
+// [everyone], a user's [that user], a group's [@group] (so whoever is in
+// the group now, nobody too), no one's (and a place of a kind it doesn't
+// know) the empty list. ok false for a task's files, which have no list of
+// their own: who sees the task is in them (seesTaskFiles).
 func (p Place) members() (list []memberEntry, ok bool) {
 	switch p.Kind {
 	case OfEveryone:
-		return []memberEntry{{anyone, "", roleWrites}}, true
+		return []memberEntry{{anyone, ""}}, true
 	case OfUser:
-		return []memberEntry{{aUser, p.Name, roleOwns}}, true
+		return []memberEntry{{aUser, p.Name}}, true
 	case OfGroup:
-		return []memberEntry{{aGroup, p.Name, roleWrites}}, true
+		return []memberEntry{{aGroup, p.Name}}, true
 	case ofTask:
 		return nil, false
 	}
@@ -145,12 +137,14 @@ func (p Place) members() (list []memberEntry, ok bool) {
 // is part of, and not disabled).
 func (e memberEntry) takesIn(wk *Wiki, user Asker) bool {
 	switch e.who {
+	case anyone:
+		return true
 	case aUser:
 		return e.name == user.Name
 	case aGroup:
 		return wk.Settings().MemberOf(user.Name, e.name)
 	}
-	return true
+	return false
 }
 
 // member: how user is in the place p, the one question about who is in a
@@ -167,10 +161,8 @@ func (e memberEntry) takesIn(wk *Wiki, user Asker) bool {
 //
 // What a connection was given less than its user sees is applied here and
 // nowhere else, to the place before its list is read: not their private
-// place (HasPrivate), only some of their groups (HasGroup). The answer
-// doesn't go by an entry's role: who writes is Place.Writes'. GroupPlaces
-// asks the settings for the user's groups
-// only to know which to put to this question. Elsewhere the settings are
+// place (HasPrivate), only some of their groups (HasGroup). GroupPlaces
+// asks the settings for the user's groups only to know which to put to this question. Elsewhere the settings are
 // asked who is in a group with the name of who asks only on the Groups page
 // (groups.go), which a session reaches and no connection's token does:
 // anywhere a connection comes, that would give a narrowed asker its user's
@@ -297,8 +289,8 @@ func (wk *Wiki) losers(from, to Place) []string {
 //
 // It is asked of the member lists (members): every entry of p's is covered
 // by an entry of q's (covers). A list with everyone in it takes in every
-// reader there is, so every place is within everyone's, no one's and a
-// task's files too. Short of that, an empty list (no one's) is within no
+// reader there is, so every place, no one's and a task's files too, is
+// within everyone's. Short of that, an empty list (no one's) is within no
 // place, as a list that is no list (a task's files) is, and no place is
 // within either: a move out of no one's is to more people only when it is
 // to everyone's.
@@ -322,19 +314,21 @@ func (p Place) Within(wk *Wiki, q Place) bool {
 // covers: whoever the entry inner takes in, now or whoever joins, e takes
 // in too: everyone covers every entry; a group itself, the groups it is
 // made of (groupIn) and a user while that user is in it (MemberOf); a user
-// only themselves.
+// only themselves; an entry of no kind (the zero value) nothing, and only
+// everyone covers it.
 func (e memberEntry) covers(wk *Wiki, inner memberEntry) bool {
 	switch e.who {
 	case anyone:
 		return true
 	case aUser:
 		return inner.who == aUser && inner.name == e.name
-	}
-	switch inner.who {
 	case aGroup:
-		return inner.name == e.name || wk.Settings().groupIn(inner.name, e.name)
-	case aUser:
-		return wk.Settings().MemberOf(inner.name, e.name)
+		switch inner.who {
+		case aGroup:
+			return inner.name == e.name || wk.Settings().groupIn(inner.name, e.name)
+		case aUser:
+			return wk.Settings().MemberOf(inner.name, e.name)
+		}
 	}
 	return false
 }
