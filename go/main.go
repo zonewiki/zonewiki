@@ -106,7 +106,7 @@ func main() {
 		}
 	}
 	flag.Parse()
-	sv := &server{wk: wk} // the routes it serves the wiki on
+	sv := newWeb(wk) // the routes it serves the wiki on
 	s := sv.openFolder(*initWiki)
 	*addr = sv.listenAddress(*addr)
 	format := sv.startFromSettings(s)

@@ -327,6 +327,13 @@ type Wiki struct {
 	// digestsRunning: the morning's mails are being made or sent: Zonewiki
 	// doesn't exit for being idle meanwhile (idleLongEnough).
 	digestsRunning atomic.Bool
+	// digestsSent: told when a run of the morning's mails looked into
+	// someone, so that a Zonewiki nobody asked counts its minute to sleep
+	// from then (the web's idle exit, exitWhenIdle). Set once, where main
+	// makes the web's server (newWeb), before the mails' loop starts
+	// (startDigests); nil where no server was made, as in most tests:
+	// then no one is told.
+	digestsSent func()
 	// digestKick: the loop looks again now instead of within the minute: the
 	// settings changed (an address was confirmed, the wiki's timezone set).
 	digestKick chan struct{}

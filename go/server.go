@@ -34,10 +34,21 @@ import (
 //
 // It holds nothing but its wiki, set where it is made and never changed:
 // a goroutine or a closure that has sv has the same wiki for as long as it
-// runs. It is cheap to make: main makes one for the wiki it serves, and a
-// test one where it calls a handler (web, in the tests).
+// runs. It is cheap to make: main makes one for the wiki it serves
+// (newWeb), and a test one where it calls a handler (web, in the tests).
 type server struct {
 	wk *Wiki
+}
+
+// newWeb: the server of the wiki main serves. It is the one server that
+// hears of the wiki's own work: when the morning's mails looked into
+// someone, the idle exit counts from then as from a request
+// (Wiki.digestsSent). Made before the mails' loop starts, so the loop
+// finds it set.
+func newWeb(wk *Wiki) *server {
+	sv := &server{wk: wk}
+	wk.digestsSent = func() { idle.last.Store(sv.wk.now().UnixNano()) }
+	return sv
 }
 
 // isHelp: whether arg asks for a command's usage.

@@ -311,6 +311,24 @@ func TestAZonewikiNobodyAskedSleepsSoon(t *testing.T) {
 	}
 }
 
+// The server main makes hears of the morning's mails: when a run looked
+// into someone, the idle exit counts from that moment as from a request.
+func TestTheServerHearsOfTheMorningsMail(t *testing.T) {
+	wk, _ := configWiki(t, "")
+	at := clock(t, wk, time.Unix(4_000_000, 0))
+	was := idle.last.Load()
+	t.Cleanup(func() { idle.last.Store(was) })
+	if wk.digestsSent != nil {
+		t.Fatal("a wiki no server was made for tells someone of its mails")
+	}
+	newWeb(wk)
+	*at = at.Add(time.Minute)
+	wk.digestsSent()
+	if got := idle.last.Load(); got != at.UnixNano() {
+		t.Errorf("the idle exit counts from %s, want %s", time.Unix(0, got), *at)
+	}
+}
+
 // Zonewiki is idle long enough to exit when nothing was asked for that long,
 // nothing runs, and no throttle remembers a wrong try; the healthcheck is
 // no request.

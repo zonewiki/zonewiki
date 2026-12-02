@@ -88,9 +88,9 @@ func (wk *Wiki) sendDigests(t time.Time) {
 	wk.digestsRunning.Store(true)
 	looked := false
 	defer func() {
-		if looked {
+		if looked && wk.digestsSent != nil {
 			// From here a Zonewiki nobody asked counts its minute (exitWhenIdle).
-			idle.last.Store(wk.now().UnixNano())
+			wk.digestsSent()
 		}
 		wk.digestsRunning.Store(false)
 	}()

@@ -71,6 +71,28 @@ func (s *fakeSMTP) mailsSent() (int, string) {
 	return n, strings.ReplaceAll(s.data, "\r\n", "\n")
 }
 
+// A run of the morning's mails that looked into someone tells whoever
+// listens (the web's idle exit, Wiki.digestsSent), once per run; a run
+// outside the morning, or one that finds everyone looked into today,
+// tells no one.
+func TestTheMorningsMailTellsWhenItLooked(t *testing.T) {
+	wk, _, morning := digestWiki(t)
+	told := 0
+	wk.digestsSent = func() { told++ }
+	wk.sendDigests(morning.Add(-time.Minute))
+	if told != 0 {
+		t.Fatalf("told %d times before the morning", told)
+	}
+	wk.sendDigests(morning.Add(30 * time.Minute))
+	if told != 1 {
+		t.Fatalf("told %d times after alice's morning's mail, want 1", told)
+	}
+	wk.sendDigests(morning.Add(40 * time.Minute))
+	if told != 1 {
+		t.Fatalf("told %d times after a run that looked into no one, want still 1", told)
+	}
+}
+
 func TestTheMorningsMail(t *testing.T) {
 	wk, smtp, morning := digestWiki(t)
 	day := isoDay(morning)

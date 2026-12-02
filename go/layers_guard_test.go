@@ -354,8 +354,7 @@ type layerCount struct{ up, http int }
 // the web layer today, each with how many, as TestNoLayerNamesOneAbove
 // counts them. A file that names neither has no entry.
 var layerDebt = map[string]layerCount{
-	"digest.go": {2, 0},
-	"pages.go":  {2, 2},
+	"pages.go": {2, 2},
 }
 
 // TestEveryFileHasALayer: every file of the package but its tests is in
