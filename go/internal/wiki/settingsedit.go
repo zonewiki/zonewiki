@@ -5,6 +5,7 @@
 // was read (SaveConfig), and a change the running Zonewiki takes at once
 // (ChangeSettings). And a group in a line, and who a change took out of
 // one.
+
 package wiki
 
 import (

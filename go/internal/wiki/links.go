@@ -5,6 +5,7 @@
 // way they like. Zonewiki keeps only the token's hash, in .zone/links (owner
 // only, not committed: it is state, like the session key), with whom it is
 // for, what it does, who made it and when it expires.
+
 package wiki
 
 import (

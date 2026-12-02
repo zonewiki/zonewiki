@@ -5,6 +5,7 @@
 // ZONE_MAIL_SPOOL into a folder of the wiki (spool.go). Go's net/smtp, no dependency. The connection is
 // encrypted unless ZONE_SMTP_TLS=none says otherwise: STARTTLS, which the
 // server must offer (587), or TLS from the start (465).
+
 package wiki
 
 import (

@@ -3,6 +3,7 @@
 // tasks' links, and what pages need from tasks (links to pages, [[task:…]]
 // references). A task is a *Task (package taskmodel); its files, their lock
 // and their writes are package taskfiles' (TaskFiles, below).
+
 package wiki
 
 import (

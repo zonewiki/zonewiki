@@ -19,6 +19,7 @@
 // kept folders are place.go's and who is in a place membership.go's. Of the
 // guards in access_guard_test.go only the kind guard leaves this file out;
 // the others hold it as any other file.
+
 package wiki
 
 import (

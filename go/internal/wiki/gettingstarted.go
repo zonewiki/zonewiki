@@ -7,6 +7,7 @@
 // example pages writes the pages in examples/tour/ and a line on the home
 // page that links them, in one commit, so one Undo on Changes takes them
 // all back.
+
 package wiki
 
 import (

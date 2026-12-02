@@ -7,6 +7,7 @@
 // tasks, is in searchdocs.go; the index of each place's docs, and which a
 // search reads, in searchindex.go; how the rankings, by words and by
 // meaning (go/internal/semantic), become one list in searchrank.go.
+
 package wiki
 
 import (

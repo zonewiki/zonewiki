@@ -10,6 +10,7 @@
 // it, who may rename or end it and which names are taken are groups.go's,
 // which decides and calls here (a group renamed: its folder moved); this
 // file uses nothing groups.go declares (TestAPlacesFolderNeedsNoGroupsPage).
+
 package wiki
 
 import (

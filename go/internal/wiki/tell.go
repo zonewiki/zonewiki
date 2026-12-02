@@ -5,6 +5,7 @@
 // into the page and nothing is committed: it is noted in each one's watch
 // file as a mention that was told (PageMention.Told), so it shows, is read
 // and is mailed as a mention on a page does (mentions.go).
+
 package wiki
 
 import (

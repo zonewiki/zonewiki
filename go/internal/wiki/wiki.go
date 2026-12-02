@@ -1,5 +1,6 @@
 // One wiki, as a running Zonewiki has it: the type Wiki, which holds what
 // the process keeps of a wiki beside its files.
+
 package wiki
 
 import (

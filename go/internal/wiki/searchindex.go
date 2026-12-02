@@ -5,6 +5,7 @@
 // view of the places an asker sees (IndexCache.Get) that a search reads.
 // The docs themselves are made in searchdocs.go; what a search calls is
 // in retrieval.go, how its rankings become one list in searchrank.go.
+
 package wiki
 
 import (

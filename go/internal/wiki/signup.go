@@ -7,6 +7,7 @@
 // address is confirmed before any account exists, and the form says the
 // same whatever the address: it tells no one who has an account. The
 // form is signupweb.go's.
+
 package wiki
 
 import (

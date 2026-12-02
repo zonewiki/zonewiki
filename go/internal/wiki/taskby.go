@@ -6,6 +6,7 @@
 // comment, with that text, on that task; that entry of that task's history;
 // and on a task that comes back (restored, imported) only when it comes back
 // as Zonewiki had it (CheckArrived), not as another task under its id.
+
 package wiki
 
 import (

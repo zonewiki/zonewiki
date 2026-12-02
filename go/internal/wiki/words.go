@@ -1,6 +1,7 @@
 // Small helpers for text, which code of every kind uses: a text cut to
 // its first characters, a word for a count, a count with its word, a text
 // without its trailing newlines, a number as text.
+
 package wiki
 
 import (

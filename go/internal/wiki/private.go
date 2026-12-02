@@ -2,6 +2,7 @@
 // user's private folder has an index page, private/<user>/index, the hub of
 // their own sub-wiki. /private opens it (privateweb.go), making it first if
 // it is missing (EnsurePrivateHome).
+
 package wiki
 
 import (

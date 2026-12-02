@@ -1,6 +1,7 @@
 // Storage: the settings upload-max (the biggest upload) and storage-max
 // (how much the wiki may hold), their sizes ("25MB"), and what the wiki
 // holds as storage-max counts it.
+
 package wiki
 
 import (

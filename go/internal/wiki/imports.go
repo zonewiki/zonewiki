@@ -5,6 +5,7 @@
 // (ImportOp), Cancel drops it. The zip itself is deleted as soon as it is
 // unpacked; what was unpacked waits for its uploader alone, an hour at
 // most, and nothing of it is in git or shown by any route.
+
 package wiki
 
 import (

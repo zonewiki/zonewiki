@@ -19,6 +19,7 @@
 // placewords.go (how a place is said and shown) the access code. This file
 // asks a place as any other code does: a place's kind and name are not read
 // here, and no kept folder is put together here (access_guard_test.go).
+
 package wiki
 
 import (

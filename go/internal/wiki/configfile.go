@@ -17,6 +17,7 @@
 // SafePath's reach and, like all of .zone/, out of git: it holds the
 // users (account data stays out of git), its MCP tokens only as hashes,
 // passwords as PBKDF2 hashes.
+
 package wiki
 
 import (

@@ -6,6 +6,7 @@
 // token stays in the settings file; these change by the hour, and a change
 // here is no change of the settings. The authorization codes a connection
 // is made with are kept in memory (AuthCode).
+
 package wiki
 
 import (

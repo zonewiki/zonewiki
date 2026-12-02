@@ -5,6 +5,7 @@
 // and then from the commits since, which a search asks git for once the
 // repository moved: never git per result, nor the history per search.
 // Beside it what git says of a page for its view (ChangeFacts).
+
 package wiki
 
 import (

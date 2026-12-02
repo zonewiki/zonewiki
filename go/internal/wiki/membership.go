@@ -16,6 +16,7 @@
 // about people, each use on a list (TestMembershipIsAskedInOnePlace,
 // TestWhatIsTheirsIsAskedInOnePlace). Who may see and change what is kept
 // in a place is access.go's, which asks here.
+
 package wiki
 
 import (

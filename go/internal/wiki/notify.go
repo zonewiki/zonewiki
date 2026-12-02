@@ -6,6 +6,7 @@
 // address, or to one who didn't turn that mail on (mails; Settings,
 // Notifications). In the app such a task is marked on its card and
 // counted on the Tasks links (NewsFor), from the task alone.
+
 package wiki
 
 import (

@@ -5,6 +5,7 @@
 // capped, and the section a page's result opens (BestSections). The docs
 // are made in searchdocs.go and indexed in searchindex.go; what a search
 // calls, and what of its results an asker may see, is in retrieval.go.
+
 package wiki
 
 import (

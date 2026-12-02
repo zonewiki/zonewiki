@@ -1,5 +1,6 @@
 // The format of the wiki's files, in .zone-format at its root (The data
 // format in docs/spec/deployment.md).
+
 package wiki
 
 import (

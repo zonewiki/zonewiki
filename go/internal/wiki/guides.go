@@ -2,6 +2,7 @@
 // AGENTS.md or CLAUDE.md, and the files they pull in with a line
 // "@other.md". Who may change one is access.go's (guidePage); what the
 // assistants read of them, and the check before a write, mcpguides.go's.
+
 package wiki
 
 import (

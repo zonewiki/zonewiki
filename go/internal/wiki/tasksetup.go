@@ -1,5 +1,6 @@
 // What a start does over every task file, and when it can be left out
 // (Storage in docs/spec/tasks.md).
+
 package wiki
 
 import (

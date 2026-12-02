@@ -1,6 +1,7 @@
 // Secrets: a new one, random (a token, a link's, a session's id), one that
 // is given compared with the one kept, in constant time, and the key the
 // session cookies are signed with, kept in the wiki's folder.
+
 package wiki
 
 import (

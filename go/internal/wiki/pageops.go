@@ -5,6 +5,7 @@
 // *refusalError (refusal.go), which the routes turn into a status or a
 // dialog's message, the tools into a tool error. suffix follows a commit's message (the MCP
 // tools' summary and "(MCP)").
+
 package wiki
 
 import (

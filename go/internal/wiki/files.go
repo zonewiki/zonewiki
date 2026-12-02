@@ -3,6 +3,7 @@
 // built into the binary (package zonefiles, at the repository's root). A
 // folder wins: a checkout serves its files as they are edited, and a
 // binary on its own serves what it was built with.
+
 package wiki
 
 import (

@@ -2,6 +2,7 @@
 // with a password of their own and owning a private folder: the settings
 // file's [user …] sections (configfile.go). Without them Zonewiki has no users:
 // one password (or none) and one MCP token, everything shared.
+
 package wiki
 
 import (

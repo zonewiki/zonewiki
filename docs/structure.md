@@ -80,6 +80,7 @@ What each file and folder of the repository is for.
 │   ├── tasksapi.go         # The /api/tasks routes
 │   ├── tasksembed.go       # The [[tasks:]] embed: its HTML, its settings dialog, the counts the Tasks links show
 │   ├── internal/wiki/    # Package wiki, the wiki layer: the operations (pages, tasks, lists, notes, places and access, history, undo, refusals and their catalog, settings, users, mail, the wiki's own search, the wiki's start), under package main's layers, which name it as wiki.X; it imports of Zonewiki only the packages below it (TestWikiImportsOnlyThoseBelow)
+│   │   ├── doc.go          # The package's comment: what the wiki is
 │   │   ├── startup.go      # A wiki's start before it is served: its folder opened and checked, the settings file taken and the format checked, the wiki made ready (git, the home page, what an earlier run left, the task files), the semantic index started; fatal
 │   │   ├── log.go          # Zonewiki's log: logf, a line on stderr with "Zonewiki: " in front
 │   │   ├── files.go        # Zonewiki's own files: public/ and the docs from a folder on disk (--public, --docs, found from the binary when it is the user's own: ownfolder_*.go) or the binary's copies (zonefiles); zonewiki licenses

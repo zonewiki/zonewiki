@@ -6,6 +6,7 @@
 // Here: the lists a user sees, their pins, and the operations on lists
 // (make, rename, delete, share, pin, settings), which the routes and the
 // MCP tools share.
+
 package wiki
 
 import (

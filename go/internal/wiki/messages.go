@@ -25,6 +25,7 @@
 // names say themselves in any language and stay strings (a nameList where
 // the same value is a said at other times: namesOr).
 // TestMessagesAreTheCatalogs holds the calls and the texts to this.
+
 package wiki
 
 import "fmt"

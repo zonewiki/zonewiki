@@ -4,6 +4,7 @@
 // same way; what a commit's trailers say (whether an assistant wrote it,
 // which, where its text is from, the tasks it changed), and what a row of
 // Changes offers to undo.
+
 package wiki
 
 import (

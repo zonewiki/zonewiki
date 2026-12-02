@@ -7,6 +7,7 @@
 // a write of many pages at once tell nobody. A mention is kept with what
 // its user watches (Watched.Mentions), theirs alone, until they open the
 // page or mark everything read.
+
 package wiki
 
 import (

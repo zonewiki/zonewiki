@@ -4,6 +4,7 @@
 // morning's mail (digest.go). What a user watches is theirs, kept beside
 // the wiki in Zonewiki's folder as their looks at tasks are (taskseen.go),
 // not in the pages: a watch makes no commit and changes no page.
+
 package wiki
 
 import (

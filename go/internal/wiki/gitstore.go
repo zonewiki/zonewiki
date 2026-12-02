@@ -1,5 +1,6 @@
 // Version history in git: setting the wiki's repository
 // up, commits.
+
 package wiki
 
 import (

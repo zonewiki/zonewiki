@@ -5,6 +5,7 @@
 // nothing. It is a listing made of the same rules the app shows by
 // (NewsFor, Watched.news, MineFilter), asked for the user it goes to:
 // nothing in it that they don't see.
+
 package wiki
 
 import (

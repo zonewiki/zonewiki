@@ -4,6 +4,7 @@
 // to it. Opt-in, theirs alone: kept in their watch file (watch.go), beside
 // the pages they watch, not in the list's registry; following makes no
 // commit. A task of a followed list can be unfollowed on its own.
+
 package wiki
 
 import (

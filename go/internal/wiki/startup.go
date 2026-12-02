@@ -3,6 +3,7 @@
 // users' folders, the home page, what an earlier run left, the task
 // files), the semantic index started; and what stops a start (fatal).
 // main calls them in that order before it makes the server (server.go).
+
 package wiki
 
 import (

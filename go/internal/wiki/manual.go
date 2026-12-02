@@ -6,6 +6,7 @@
 // manual's passages come first: they say it in a user's words. Which pages
 // the manual has, in reading order (ManualPages), is here too: /help shows
 // the same (help.go).
+
 package wiki
 
 import (

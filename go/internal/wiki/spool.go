@@ -6,6 +6,7 @@
 // folder, then renamed into it), owner-only, and named so that the oldest
 // sorts first. Nobody fetching them mustn't fill the wiki: with
 // SpoolMax files waiting, a new mail is dropped, and the log says so.
+
 package wiki
 
 import (

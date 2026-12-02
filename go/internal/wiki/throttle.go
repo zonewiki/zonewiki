@@ -3,6 +3,7 @@
 // and how long its next try must wait. The wiki keeps one per door
 // (LoginThrottle, MCPThrottle, WelcomeThrottle); the handlers that check a
 // try ask it (security.go, login.go, oauth.go …).
+
 package wiki
 
 import (

@@ -3,6 +3,7 @@
 // of the wiki's folder before it writes there (unfinishedImport,
 // newWikiError). The wiki's own settings are in its settings file
 // (configfile.go).
+
 package wiki
 
 import (

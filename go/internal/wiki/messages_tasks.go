@@ -1,5 +1,6 @@
 // Messages of the tasks (tasks.go, tasksapi.go, taskby.go, tasksyntax.go,
 // tasksembed.go), in the order of their calls.
+
 package wiki
 
 // Reading a write's fields (AsStr, AsBool, AsInt, AsStrList, IDList,

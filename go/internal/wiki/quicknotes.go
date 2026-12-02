@@ -3,6 +3,7 @@
 // page. The web routes and the MCP tools share these, so both make the same
 // files and commits; suffix follows a commit's message (the MCP tools'
 // summary and "(MCP)").
+
 package wiki
 
 import (

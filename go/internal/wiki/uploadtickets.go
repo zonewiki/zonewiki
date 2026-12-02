@@ -1,6 +1,7 @@
 // Upload tickets: the right to send one file over HTTP, which upload_file
 // (mcpfiles.go) hands an assistant, kept by the wiki in memory until the
 // upload door spends it (takeUploadTicket, mcpfilesweb.go).
+
 package wiki
 
 import "time"

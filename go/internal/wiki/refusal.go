@@ -15,6 +15,7 @@
 // RefuseAs(RefusedNotFound, msgNoNote, slug). What a helper says, for a
 // refusal and other doors too (ReadOnlyWhy), is a said, refused with whole:
 // RefuseSaid(RefusedReadOnly, wk.ReadOnlyWhy(user, slug)).
+
 package wiki
 
 import "errors"

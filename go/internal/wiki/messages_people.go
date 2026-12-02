@@ -1,5 +1,6 @@
 // Messages of people: groups (groups.go), signing up (signup.go) and the
 // admin's users page (admin.go), in the order of their calls.
+
 package wiki
 
 // A group's name and the groups a group includes (GroupsNamed, OneGroupName).

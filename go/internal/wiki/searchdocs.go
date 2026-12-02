@@ -6,6 +6,7 @@
 // them (DocMeta, seedPageDocs). A doc is the same whoever searches. The
 // index of each place's docs is in searchindex.go; what a search calls is
 // in retrieval.go, how its rankings become one list in searchrank.go.
+
 package wiki
 
 import (

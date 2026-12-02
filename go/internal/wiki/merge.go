@@ -2,6 +2,7 @@
 // wrote a page's uncommitted text, so it is committed in their name before
 // someone else's write to the page; the texts the editors started from
 // (bases), and the three-way merge of a save onto a page that changed.
+
 package wiki
 
 import (

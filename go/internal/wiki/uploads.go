@@ -2,6 +2,7 @@
 // group's in groups/<group>/_assets/, a task's in
 // _tasks/files/<id>/_assets/): where a file is kept and under what name,
 // and how it is written; served and saved in the browser by uploadsweb.go.
+
 package wiki
 
 import (

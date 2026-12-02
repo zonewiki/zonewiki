@@ -32,6 +32,7 @@
 // they want to know, get a place from PlaceOf, PlaceAt, OwnerPlace,
 // PlaceOfTask or Everyone(), and say a place in words or marks with a
 // function of placewords.go (access_guard_test.go).
+
 package wiki
 
 import (
