@@ -535,7 +535,7 @@ Listed are only those that change nothing of the wiki: sign in and out, the welc
 and what is the viewer's own: their password (`/password`), their mail address (`/email`, `/email/resend`, `/email/confirm/…`) and which mail they want (`/notifications`), their MCP token (`/assistant/token`, `/assistant/revoke`) and their assistants' connections (OAuth's `/oauth/authorize`, `/oauth/token`, `/oauth/register`, `/oauth/revoke`; End and Change… on Connect an assistant), whose writing tools are refused all the same.
 A new write route is so closed to viewers until it is listed.
 
-**MCP**: a viewer's token works for reading: `tools/list` leaves out the tools that write (`writeTool`: those that write pages or tasks in `MCPToolTable`), and calling one answers with the message (`callMCPTool`).
+**MCP**: a viewer's token works for reading: `tools/list` leaves out the tools that write (`writeTool`: those that write pages or tasks in `ToolTable`), and calling one answers with the message (`callMCPTool`).
 
 ### Visitors
 

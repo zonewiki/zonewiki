@@ -301,7 +301,7 @@ Where a guard is named, it fails for a forgotten step; where none is, only the r
   Never the user alone (`ChangesNothing`, `MayWriteTasks`: for where there is no place to ask with, each use listed with its reason), never `IsViewer`, and never a place made up to have one (`Everyone()` where what is written isn't everyone's).
   `Place.Writes` doesn't ask who sees the place: ask `Place.Sees` too, or `CanWrite`/`CanWriteList`, which ask both.
   Guards: `TestAWriteIsAskedWithWhatItWrites`, `TestAWriteIsAskedWithItsOwnPlace`.
-  Viewers and read-only connections write nowhere (`ChangesNothing`); a writing MCP tool says so in `MCPToolTable`; a token becomes an asker only in `mcpAuthorized`.
+  Viewers and read-only connections write nowhere (`ChangesNothing`); a writing MCP tool says so in `ToolTable`; a token becomes an asker only in `mcpAuthorized`.
   A new write route gets a probe in `tests/test_roles.py`.
 - **A task's owner is a type** (`taskmodel.Owner`, `go/internal/taskmodel/owner.go`; The code in `docs/spec/tasks.md`): whose tasks and lists are is made by `SharedOwner`, `UserOwner(name)`, `GroupOwner(group)` or `ParseOwner(text)` and asked by its methods (`Shared`, `User`, `Group`, `Personal`, `Private`), and written as text only with `String` (a key, a message).
   Outside that file, the task store and the access code too, an owner is never compared with a string, converted, or taken apart or put together as text (`owner == ""`, `"@" + g`, `strings.HasPrefix(owner, "@")`); who sees an owner's tasks is `OwnerPlace(owner)`.

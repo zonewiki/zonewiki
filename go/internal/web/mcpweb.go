@@ -35,7 +35,7 @@ func laterVersion(r *http.Request, body []byte) (*mcp.RPCResponse, bool) {
 	msg, ok := jsonobj.Parse(body)
 	method, _ := jsonobj.As[string](msg["method"])
 	id, hasID := msg["id"]
-	if !ok || !hasID || method == "" || mcp.MCPKnows(method) {
+	if !ok || !hasID || method == "" || mcp.Answers(method) {
 		return nil, false
 	}
 	return mcp.RPCError(id, -32000, "Bad Request: this server speaks MCP "+strings.Join(mcp.ProtocolVersions, ", ")+
@@ -223,7 +223,7 @@ func (sv *Server) mcpEndpoint(w http.ResponseWriter, r *http.Request) {
 // https behind a proxy that says so (siteURL, as every other address Zonewiki hands out).
 func (sv *Server) callMCPTool(r *http.Request, name string, args wiki.JSONObj) ([]mcp.ToolContent, error) {
 	base := siteURL(sv.wk.Settings().BaseURL, r, "")
-	tool, ok := mcp.MCPToolTable[name]
+	tool, ok := mcp.ToolTable[name]
 	if !ok {
 		return nil, mcp.ToolErr("Unknown tool: " + name)
 	}

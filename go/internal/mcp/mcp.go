@@ -161,9 +161,9 @@ func knownTool(name string) bool {
 	return false
 }
 
-// MCPKnows: the JSON-RPC methods HandleMCP answers (a test holds the two
+// Answers: the JSON-RPC methods HandleMCP answers (a test holds the two
 // together).
-func MCPKnows(method string) bool {
+func Answers(method string) bool {
 	switch method {
 	case "initialize", "ping", "tools/list", "tools/call":
 		return true

@@ -84,7 +84,7 @@ type Wiki struct {
 	// one of them. The doors take it, not the operations, as a route's
 	// checks before its operation count too: the routes that write pages
 	// through writesPages, the MCP tools that do in callMCPTool
-	// (ToolWritesPages in MCPToolTable). Go's mutex isn't reentrant: code
+	// (ToolWritesPages in ToolTable). Go's mutex isn't reentrant: code
 	// under it never takes it again. Lock order: PagesMu, then TaskFiles'
 	// lock (a rename's links in tasks), then CommitMu.
 	PagesMu sync.Mutex

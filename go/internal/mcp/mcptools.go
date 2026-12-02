@@ -1,6 +1,6 @@
 // The MCP tools that read (search_wiki, grep_wiki, read_page, list_pages,
 // check_links, list_tags, history, zone_help), and the table of all the
-// tools (MCPToolTable), which callMCPTool (mcpweb.go) runs them by. The
+// tools (ToolTable), which callMCPTool (mcpweb.go) runs them by. The
 // tools that write pages are in mcpwrite.go and mcpreplace.go, the task
 // tools in mcptasks.go, read_guides in mcpguides.go, what they share in
 // mcpargs.go; the protocol is in mcp.go.
@@ -774,8 +774,8 @@ type mcpTool struct {
 	Content func(tl *Tools, args wiki.JSONObj, base string, user wiki.Asker) ([]ToolContent, error)
 }
 
-// MCPToolTable: every tool mcp_tools.json defines, by name.
-var MCPToolTable = map[string]mcpTool{
+// ToolTable: every tool mcp_tools.json defines, by name.
+var ToolTable = map[string]mcpTool{
 	"search_wiki":      {Run: (*Tools).searchWiki},
 	"search_tasks":     {Run: (*Tools).searchTasks},
 	"grep_wiki":        {Run: (*Tools).grepWiki},
@@ -807,7 +807,7 @@ var MCPToolTable = map[string]mcpTool{
 }
 
 // writeTool: the tool changes the wiki (pages, notes, tasks).
-func writeTool(name string) bool { return MCPToolTable[name].Writes != ToolWritesNothing }
+func writeTool(name string) bool { return ToolTable[name].Writes != ToolWritesNothing }
 
 func joinIDs(hits []semantic.IDScore) string {
 	ids := make([]string, len(hits))

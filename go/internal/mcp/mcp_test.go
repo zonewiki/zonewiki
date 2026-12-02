@@ -95,7 +95,7 @@ func TestMCPToolDefinitions(t *testing.T) {
 	for _, tool := range mcpTools {
 		name, _ := tool["name"].(string)
 		names = append(names, name)
-		row, ok := MCPToolTable[name]
+		row, ok := ToolTable[name]
 		if !ok || row.Run == nil && row.Content == nil {
 			t.Errorf("%s has no function", name)
 		}
@@ -108,10 +108,10 @@ func TestMCPToolDefinitions(t *testing.T) {
 			t.Errorf("%s: no readOnlyHint", name)
 		}
 		if readOnly != (row.Writes == ToolWritesNothing) {
-			t.Errorf("%s: readOnlyHint %v, but mcpToolTable says it writes %d", name, readOnly, row.Writes)
+			t.Errorf("%s: readOnlyHint %v, but ToolTable says it writes %d", name, readOnly, row.Writes)
 		}
 	}
-	if len(names) != len(MCPToolTable) || names[0] != "search_wiki" || names[len(names)-1] != "tell" {
+	if len(names) != len(ToolTable) || names[0] != "search_wiki" || names[len(names)-1] != "tell" {
 		t.Errorf("tools: %q", names)
 	}
 	// Raised from 34000 for rename_page's narrow (2026-11): a move that takes
@@ -241,9 +241,9 @@ func TestReplaceLinesLeavesCodeAlone(t *testing.T) {
 	}
 }
 
-// MCPKnows names the methods HandleMCP answers, no more and no fewer: a
+// Answers names the methods HandleMCP answers, no more and no fewer: a
 // later version's probe of one it doesn't is refused by it (laterVersion).
-func TestMCPKnowsWhatItAnswers(t *testing.T) {
+func TestAnswersIsWhatHandleMCPAnswers(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	call := func(string, wiki.JSONObj) ([]ToolContent, error) { return TextContent("ok"), nil }
 	for _, method := range []string{"initialize", "ping", "tools/list", "tools/call", "server/discover",
@@ -254,8 +254,8 @@ func TestMCPKnowsWhatItAnswers(t *testing.T) {
 			t.Fatal(err)
 		}
 		notFound := reply.Error != nil && reply.Error.Code == -32601
-		if notFound == MCPKnows(method) {
-			t.Errorf("%s: method not found %v, mcpKnows %v", method, notFound, MCPKnows(method))
+		if notFound == Answers(method) {
+			t.Errorf("%s: method not found %v, Answers %v", method, notFound, Answers(method))
 		}
 	}
 }

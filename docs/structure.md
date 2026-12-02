@@ -50,7 +50,7 @@ What each file and folder of the repository is for.
 │   │   ├── mcpwatch.go     # The MCP tool watch_page: a page or folder watched, or a task list followed (followListTool)
 │   │   ├── mcptell.go      # The MCP tool tell
 │   │   ├── mcpfiles.go     # Uploads for assistants: read_file, upload_file
-│   │   ├── mcptools.go     # The MCP tools that read, and the table of all tools (MCPToolTable); mcpwrite.go and mcpreplace.go those that write pages, mcptasks.go the task tools, mcpguides.go the guides, mcpargs.go what they share
+│   │   ├── mcptools.go     # The MCP tools that read, and the table of all tools (ToolTable); mcpwrite.go and mcpreplace.go those that write pages, mcptasks.go the task tools, mcpguides.go the guides, mcpargs.go what they share
 │   │   ├── mcp_tools.json  # The tool definitions as clients see them (tools/list), embedded by mcp.go
 │   │   └── *_test.go       # The tools' tests (go test ./internal/mcp/): those that name nothing of the web or main, package mcp, as each names the tools' inside or reaches it through their helpers (toolsFor)
 │   ├── internal/web/     # Package web, the web: the routes and their handlers, the views and templates, login, sessions, OAuth, the browser's files, the HTTP door of /mcp, all through its Server (server.go), which main makes (New) and serves; it imports of Zonewiki only the tools, the wiki and the packages below them (TestWebImportsOnlyThoseBelow), and is the one package that serves HTTP (TestOnlyTheWebServesHTTP)
