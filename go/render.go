@@ -1,5 +1,6 @@
 // A page's markdown to HTML: Zonewiki's directives
-// (wikilinks, [[tasks:]], [[task:…]]) around markdown.go, and the HTML after
+// (wikilinks, [[tasks:]], [[task:…]]) around the renderer
+// (go/internal/render), and the HTML after
 // it (task chips, task list embeds, the frontmatter block, sources).
 package main
 
@@ -13,9 +14,10 @@ import (
 	"time"
 	"unicode"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/render"
 )
 
-// wikilinker: Env.Wikilink for a render, [[Page]], [[Page|Label]],
+// wikilinker: render.Env.Wikilink for a render, [[Page]], [[Page|Label]],
 // [[Page#Section]], [[#Section]] as links; to a missing page with class
 // wikilink-missing, to a page hidden in sharing mode as its label only.
 // slugs: the wiki's pages (nil: listed now). from: the page the text is on
@@ -38,7 +40,7 @@ func (wk *Wiki) wikilinker(rq *Req, slugs map[string]bool, from string) func(inn
 		page, section, label := mdtext.SplitWikilink(inner)
 		anchor := ""
 		if section != "" {
-			anchor = "#" + html.EscapeString(sectionAnchor(section))
+			anchor = "#" + html.EscapeString(render.SectionAnchor(section))
 		}
 		if page == "" {
 			if anchor == "" {
@@ -77,16 +79,17 @@ func (wk *Wiki) wikilinker(rq *Req, slugs map[string]bool, from string) func(inn
 	}
 }
 
-// markdown renders src as markdown.go does, for this wiki: a link to an
+// markdown renders src with render.Markdown, for this wiki: a link to an
 // upload written with spaces in it encoded first (encodeUploadLinks), an
 // image on another site loaded as the external-content setting says at
-// that moment (Env.LoadsFrom), a problem told in the log (Env.Logf). env
-// is the caller's, which keeps its own; inline as markdown's.
-func (wk *Wiki) markdown(src string, env *Env, inline bool) string {
+// that moment (render.Env.LoadsFrom), a problem told in the log
+// (render.Env.Logf). env is the caller's, which keeps its own; inline as
+// render.Markdown's.
+func (wk *Wiki) markdown(src string, env *render.Env, inline bool) string {
 	e := *env
 	e.LoadsFrom = func(host string) bool { return wk.settings().loadsFrom(host) }
 	e.Logf = logf
-	return markdown(encodeUploadLinks(src), &e, inline)
+	return render.Markdown(encodeUploadLinks(src), &e, inline)
 }
 
 // RenderOpts: what a page view adds to a render. EditSlug gives each ## and
@@ -96,11 +99,11 @@ type RenderOpts struct {
 	Page               string // the page rendered, "" none: an embed's list=<name> is the list of that name as the page has it, its links are marked by where it is (a preview gets it as ?page=)
 	HideTags, HideTldr bool
 	EditSlug           string
-	SectionKeys        []string // a key per section, for its ✎ link (sectionKeys)
+	SectionKeys        []string // a key per section, for its ✎ link (render.SectionKeys)
 	SectionTasks       []TaskLink
-	HeadingIDs         headingIDs  // as data-pid in a preview (Env.HeadingIDs)
-	TOC                *[]tocEntry // where the ## and ### headings go, for the side column (railToc); nil: not wanted
-	Links              *[]string   // where the page's link and image targets go, for its Files (pageFiles); nil: not wanted
+	HeadingIDs         render.HeadingIDs  // as data-pid in a preview (render.Env.HeadingIDs)
+	TOC                *[]render.TOCEntry // where the ## and ### headings go, for the side column (railToc); nil: not wanted
+	Links              *[]string          // where the page's link and image targets go, for its Files (pageFiles); nil: not wanted
 }
 
 // renderMd renders a page's markdown.
@@ -110,8 +113,8 @@ func (wk *Wiki) renderMd(rq *Req, text string, o RenderOpts) string {
 	text, stash := mdtext.MaskCode(text)
 	text, embeds := wk.processTasksEmbeds(rq, text, o.Page, o.EditSlug != "" && o.EditSlug == o.Page)
 	text, refs := maskTaskRefs(text)
-	text = mdtext.UnmaskCode(escapeWikilinkPipes(text), stash)
-	env := &Env{EditSlug: o.EditSlug, SectionKeys: o.SectionKeys, SectionChips: wk.sectionTaskChips(rq, o.SectionTasks), Host: requestHost(rq),
+	text = mdtext.UnmaskCode(render.EscapeWikilinkPipes(text), stash)
+	env := &render.Env{EditSlug: o.EditSlug, SectionKeys: o.SectionKeys, SectionChips: wk.sectionTaskChips(rq, o.SectionTasks), Host: requestHost(rq),
 		HeadingIDs: o.HeadingIDs, Wikilink: wk.wikilinker(rq, nil, o.Page), TOC: o.TOC, Links: o.Links}
 	if o.Page != "" { // on a page: who reads it is known
 		env.Mention = wk.mentionChips(rq, o.Page)
@@ -130,7 +133,7 @@ func (wk *Wiki) renderMd(rq *Req, text string, o RenderOpts) string {
 // tocTaskRefs: a [[task:…]] in a heading as its task's title in the side
 // column's label (the article has its chip), text that only looked like
 // a reference as it was written.
-func (wk *Wiki) tocTaskRefs(rq *Req, toc []tocEntry, refs []string) {
+func (wk *Wiki) tocTaskRefs(rq *Req, toc []render.TOCEntry, refs []string) {
 	for i, e := range toc {
 		if !taskRefTokenRE.MatchString(e.Label) {
 			continue
@@ -161,7 +164,7 @@ func requestHost(rq *Req) string {
 
 // renderNotes renders task notes or comments as a page is, without what only a page has (frontmatter, [[tasks:]], ✎),
 // without heading ids, which would clash with the page's own, and with a
-// <style> as text (Env.NoStyle). With
+// <style> as text (render.Env.NoStyle). With
 // lineBreaks (comments) each line of a paragraph is a line, as it was typed.
 func (wk *Wiki) renderNotes(rq *Req, texts []string, lineBreaks bool) []string {
 	links, chips := wk.wikilinker(rq, nil, ""), wk.mentionChips(rq, "")
@@ -169,8 +172,8 @@ func (wk *Wiki) renderNotes(rq *Req, texts []string, lineBreaks bool) []string {
 	for i, text := range texts {
 		text, stash := mdtext.MaskCode(text)
 		text, refs := maskTaskRefs(text)
-		text = mdtext.UnmaskCode(escapeWikilinkPipes(text), stash)
-		result := wk.markdown(text, &Env{Host: requestHost(rq), HeadingIDs: headingNoID, Wikilink: links, Mention: chips, LineBreaks: lineBreaks, NoStyle: true}, false)
+		text = mdtext.UnmaskCode(render.EscapeWikilinkPipes(text), stash)
+		result := wk.markdown(text, &render.Env{Host: requestHost(rq), HeadingIDs: render.HeadingNoID, Wikilink: links, Mention: chips, LineBreaks: lineBreaks, NoStyle: true}, false)
 		out[i] = wk.injectTaskRefs(rq, result, refs)
 	}
 	return out
@@ -408,17 +411,17 @@ func renderFrontmatterHTML(meta mdtext.Frontmatter, showTags, showTldr bool) str
 // each inline markdown, under a ## heading with id "sources" (unless the
 // article has one of that id), carried as ids says (data-pid in a preview),
 // and in toc after the article's headings.
-func (wk *Wiki) renderSourcesHTML(rq *Req, sources []string, article string, ids headingIDs, toc *[]tocEntry) string {
+func (wk *Wiki) renderSourcesHTML(rq *Req, sources []string, article string, ids render.HeadingIDs, toc *[]render.TOCEntry) string {
 	if len(sources) == 0 {
 		return ""
 	}
-	// Its id as the article's headings have theirs (Env.HeadingIDs).
-	attr := map[headingIDs]string{headingAsID: "id", headingPID: "data-pid"}[ids]
+	// Its id as the article's headings have theirs (render.Env.HeadingIDs).
+	attr := map[render.HeadingIDs]string{render.HeadingAsID: "id", render.HeadingPID: "data-pid"}[ids]
 	hid := "sources"
 	for n := 1; attr != "" && strings.Contains(article, attr+`="`+hid+`"`); n++ {
 		hid = "sources-" + strconv.Itoa(n)
 	}
-	env := &Env{Host: requestHost(rq), Wikilink: wk.wikilinker(rq, nil, "")}
+	env := &render.Env{Host: requestHost(rq), Wikilink: wk.wikilinker(rq, nil, "")}
 	var items strings.Builder
 	for _, s := range sources {
 		items.WriteString("<li>" + wk.markdown(s, env, true) + "</li>")
@@ -427,8 +430,8 @@ func (wk *Wiki) renderSourcesHTML(rq *Req, sources []string, article string, ids
 	if attr != "" {
 		h2 = `<h2 ` + attr + `="` + hid + `">`
 	}
-	if toc != nil && ids == headingAsID {
-		*toc = append(*toc, tocEntry{2, hid, "Sources"})
+	if toc != nil && ids == render.HeadingAsID {
+		*toc = append(*toc, render.TOCEntry{Level: 2, ID: hid, Label: "Sources"})
 	}
 	return `<section class="page-sources">` + h2 + `Sources</h2><ul>` + items.String() + `</ul></section>`
 }

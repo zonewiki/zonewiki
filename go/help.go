@@ -19,6 +19,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"zonewiki/internal/render"
 )
 
 func (wk *Wiki) helpRoutes(mux *http.ServeMux) {
@@ -128,8 +129,8 @@ func docLinks(html, folder string, to func(target, fragment string) string) stri
 
 // renderHelp: a document's HTML, its links pointed by to (docLinks), its
 // ## and ### headings in toc (nil: not wanted).
-func (wk *Wiki) renderHelp(d helpDoc, text, host string, to func(target, fragment string) string, toc *[]tocEntry) string {
-	html := wk.markdown(text, &Env{Host: host, HeadingIDs: headingAsID, TOC: toc}, false)
+func (wk *Wiki) renderHelp(d helpDoc, text, host string, to func(target, fragment string) string, toc *[]render.TOCEntry) string {
+	html := wk.markdown(text, &render.Env{Host: host, HeadingIDs: render.HeadingAsID, TOC: toc}, false)
 	return docLinks(html, helpFolder(d), to)
 }
 
@@ -184,7 +185,7 @@ func (wk *Wiki) helpPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	title := wk.manualTitle(name, text)
-	var toc []tocEntry
+	var toc []render.TOCEntry
 	article := wk.renderHelp(d, text, r.Host, helpHref, &toc)
 	crumbs := []crumb{{"Help", "/help"}}
 	if strings.HasPrefix(d.name, "spec/") {

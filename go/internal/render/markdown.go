@@ -1,11 +1,19 @@
-// Markdown to HTML on goldmark: goldmark's own output where Zonewiki doesn't care
-// (footnotes, deflists, entities, URL escaping), Zonewiki's rules where a
-// feature depends on them: checkboxes the page can tick (counted as mdtext
-// counts them), callouts, heading ids that [[Page#Section]] points at, ✎
-// and ☑ N per section, image width and img-block, external links in a new
-// tab, task-date chips, math (math.go). docs/spec/rendering.md has the
-// differences.
-package main
+// Package render is Zonewiki's markdown to HTML, on goldmark: goldmark's own
+// output where Zonewiki doesn't care (footnotes, deflists, entities, URL
+// escaping), Zonewiki's rules where a feature depends on them: checkboxes
+// the page can tick (counted as mdtext counts them), callouts, heading ids
+// that [[Page#Section]] points at, ✎ and ☑ N per section, image width and
+// img-block, external links in a new tab, task-date chips, math (math.go).
+// docs/spec/rendering.md has the differences. And a page's headings,
+// sections (sections.go) and checkboxes (checkboxes.go) as the same parser
+// finds them, and the ids a heading may take (elementids.go).
+//
+// It knows no wiki: what a render needs of one (which hosts a page may load
+// images from, where a problem is logged) is handed to it in Env, and the
+// links to uploads are the wiki's to encode before (Wiki.markdown in
+// package main). Of Zonewiki it imports only leaf packages
+// (TestRenderImportsOnlyLeaves).
+package render
 
 import (
 	"bytes"
@@ -37,7 +45,7 @@ type Env struct {
 	SectionKeys  []string
 	SectionChips map[string]string
 	Host         string
-	HeadingIDs   headingIDs // what a heading's id becomes
+	HeadingIDs   HeadingIDs // what a heading's id becomes
 	// Wikilink: a [[link]]'s HTML around its label, inner what is between
 	// the brackets; nil: wikilinks stay text.
 	Wikilink func(inner string) (open, label, close string)
@@ -46,13 +54,13 @@ type Env struct {
 	LineBreaks bool
 	// TOC: where the render puts the ## and ### headings it parses, for
 	// the side column's "On this page" (railToc); nil: nowhere.
-	TOC *[]tocEntry
+	TOC *[]TOCEntry
 	// Links: where the render puts the targets of the links, images and
 	// autolinks it parses, in the page's order, for the page's Files
 	// (pageFiles); nil: nowhere.
 	Links *[]string
 	// Mention: whether @name is shown as a chip: the name of a user who is
-	// told by it (mentionChips in mentions.go), and whether that is the
+	// told by it (mentionChips in go/mentions.go), and whether that is the
 	// reader themselves; nil: a name stays text.
 	Mention func(name string) (chip, me bool)
 	// NoStyle: a <style> in the raw HTML shows as text (a task's notes and
@@ -70,32 +78,32 @@ type Env struct {
 	Logf func(format string, args ...any)
 }
 
-// tocEntry: a ## or ### heading as the side column lists it: its level,
+// TOCEntry: a ## or ### heading as the side column lists it: its level,
 // its id, and its label as HTML made from the parsed heading (tocLabel).
-type tocEntry struct {
+type TOCEntry struct {
 	Level int
 	ID    string
 	Label string
 }
 
-// headingIDs: how headings carry their ids: as id (a page), as data-pid
+// HeadingIDs: how headings carry their ids: as id (a page), as data-pid
 // (the search modal's preview, over a page with its own ids), or not at
 // all (task notes and comments, inside a page).
-type headingIDs int
+type HeadingIDs int
 
 const (
-	headingAsID headingIDs = iota
-	headingPID
-	headingNoID
+	HeadingAsID HeadingIDs = iota // as id: a page
+	HeadingPID                    // as data-pid: the search modal's preview
+	HeadingNoID                   // none: task notes and comments
 )
 
 // typographer: curly quotes, dashes and the ellipsis; not « » for << >>.
 var typographer = extension.NewTypographer(extension.WithTypographicSubstitutions(
 	extension.TypographicSubstitutions{extension.LeftAngleQuote: []byte("&lt;&lt;"), extension.RightAngleQuote: []byte("&gt;&gt;")}))
 
-// markdown renders src; inline renders it as one paragraph's inline
+// Markdown renders src; inline renders it as one paragraph's inline
 // content (no headings, lists, quotes …).
-func markdown(src string, env *Env, inline bool) string {
+func Markdown(src string, env *Env, inline bool) string {
 	pool := &blockRenderers
 	if inline {
 		pool = &inlineRenderers
@@ -323,7 +331,7 @@ func (t *zoneTransformer) Transform(doc *ast.Document, reader text.Reader, pc pa
 				id := uniqueSlug(mdtext.HeadingID(headingTitle(n, src)), slugs)
 				n.SetAttributeString("id", id)
 				if t.env.TOC != nil && n.Level >= 2 {
-					*t.env.TOC = append(*t.env.TOC, tocEntry{n.Level, id, tocLabel(n, src)})
+					*t.env.TOC = append(*t.env.TOC, TOCEntry{n.Level, id, tocLabel(n, src)})
 				}
 			}
 		case *ast.Text:
@@ -518,12 +526,12 @@ func tocLabel(h ast.Node, src []byte) string {
 	return strings.TrimSpace(b.String())
 }
 
-// uniqueSlug: a heading's id on the page (headingID), with -1, -2 … after
+// uniqueSlug: a heading's id on the page (HeadingID), with -1, -2 … after
 // it when one before has it already.
 func uniqueSlug(slug string, seen map[string]bool) string {
-	u := headingID(slug)
+	u := HeadingID(slug)
 	for i := 1; seen[u]; i++ {
-		u = headingID(fmt.Sprintf("%s-%d", slug, i))
+		u = HeadingID(fmt.Sprintf("%s-%d", slug, i))
 	}
 	seen[u] = true
 	return u
@@ -555,7 +563,7 @@ func attr(n ast.Node, name string) string {
 }
 
 // heading: a section's heading on the page view sits in a section header
-// with the ✎ that edits the section (numbered as pageSections cuts them),
+// with the ✎ that edits the section (numbered as PageSections cuts them),
 // after its ☑ N chip when tasks link to it, which any ## or ### may have.
 func (r *zoneRenderer) heading(w util.BufWriter, src []byte, node ast.Node, entering bool) (ast.WalkStatus, error) {
 	n := node.(*ast.Heading)
@@ -566,7 +574,7 @@ func (r *zoneRenderer) heading(w util.BufWriter, src []byte, node ast.Node, ente
 			fmt.Fprintf(w, `<div class="section-header section-header-%s">`, tag)
 		}
 		w.WriteString("<" + tag)
-		if r.env.HeadingIDs == headingAsID {
+		if r.env.HeadingIDs == HeadingAsID {
 			html.RenderAttributes(w, n, html.HeadingAttributeFilter)
 		} else {
 			id, hasID := n.AttributeString("id")
@@ -575,7 +583,7 @@ func (r *zoneRenderer) heading(w util.BufWriter, src []byte, node ast.Node, ente
 					fmt.Fprintf(w, ` %s="%s"`, a.Name, util.EscapeHTML(attrBytes(a.Value)))
 				}
 			}
-			if hasID && r.env.HeadingIDs == headingPID {
+			if hasID && r.env.HeadingIDs == HeadingPID {
 				fmt.Fprintf(w, ` data-pid="%s"`, util.EscapeHTML(attrBytes(id)))
 			}
 		}
@@ -822,7 +830,7 @@ func attrBytes(v any) []byte {
 // A mention (@name; Mentions on pages in docs/spec/navigation.md) is an
 // inline of its own, parsed where goldmark parses inlines, so code spans,
 // math, raw HTML and a mail address keep their @ as text. It is what
-// mentionRE (tasklogic.go) finds in the text: @ after a space, a bracket or
+// mentionRE (go/tasklogic.go) finds in the text: @ after a space, a bracket or
 // a line's start, then a name. The node holds the text as its child, so
 // whatever reads a heading's or a link's text reads the name as written;
 // the renderer puts a chip around it where Env.Mention says the name is a
@@ -902,7 +910,7 @@ func (r *zoneRenderer) mention(w util.BufWriter, src []byte, node ast.Node, ente
 // Wikilinks ([[Page]], [[Page|Label]], [[Page#Section]], [[#Section]]) are
 // an inline of their own, parsed where goldmark parses links, so code spans,
 // math and raw HTML keep theirs as text. A table splits its rows at "|"
-// before inlines are parsed: escapeWikilinkPipes writes a wikilink's "|"
+// before inlines are parsed: EscapeWikilinkPipes writes a wikilink's "|"
 // as "\|" before the parse, GFM's pipe in a cell, and the parser reads it
 // back.
 
@@ -959,11 +967,11 @@ func wikilinkAt(line []byte) (int, bool) {
 	return 2 + end + 2, true
 }
 
-// escapeWikilinkPipes: text with the "|" of every wikilink in a table
+// EscapeWikilinkPipes: text with the "|" of every wikilink in a table
 // written "\\|", so the table doesn't split a cell at it (code masked: its
 // text stays as it is). A table is a run of lines without a blank one that
 // has a delimiter row (|---|:--:|); elsewhere a "\\|" would show.
-func escapeWikilinkPipes(text string) string {
+func EscapeWikilinkPipes(text string) string {
 	if !strings.Contains(text, "|") || !strings.Contains(text, "-") {
 		return text
 	}
@@ -1016,5 +1024,5 @@ func renderLabel(label string, env *Env) string {
 	if plainLabelRE.MatchString(label) && !strings.Contains(label, "--") && !strings.Contains(label, "...") {
 		return gohtml.EscapeString(label)
 	}
-	return markdown(gohtml.EscapeString(label), &Env{Host: env.Host, HeadingIDs: headingNoID, LoadsFrom: env.LoadsFrom, Logf: env.Logf}, true)
+	return Markdown(gohtml.EscapeString(label), &Env{Host: env.Host, HeadingIDs: HeadingNoID, LoadsFrom: env.LoadsFrom, Logf: env.Logf}, true)
 }

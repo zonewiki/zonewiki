@@ -13,6 +13,7 @@ import (
 	"strings"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/render"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/textsearch"
 )
@@ -177,9 +178,9 @@ func (wk *Wiki) mcpTaskRefs(content, base string, user asker) string {
 func (wk *Wiki) mcpLinkedTasks(slug, content, base string, user asker) string {
 	inline := wk.pageTaskRefs(user, content)
 	names := map[string]string{}
-	for _, h := range pageHeadings(content) {
-		if h.startsSection() {
-			names[sectionAnchor(h.text)] = mdtext.PlainHeading(h.text)
+	for _, h := range render.PageHeadings(content) {
+		if h.StartsSection() {
+			names[render.SectionAnchor(h.Text)] = mdtext.PlainHeading(h.Text)
 		}
 	}
 	lists := wk.taskLists(user)

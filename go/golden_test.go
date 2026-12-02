@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/render"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/textsearch"
 )
@@ -69,11 +70,11 @@ func TestGolden(t *testing.T) {
 		var text string
 		_ = json.Unmarshal(c["text"], &text)
 		slug := "folder/sub/page"
-		sections := pageSections(text)
+		sections := render.PageSections(text)
 		check("split_sections", text, sections, c["split_sections"])
 		var ranges []any
 		for i := 0; i <= len(sections); i++ {
-			if s, e, ok := sectionRange(text, i); ok {
+			if s, e, ok := render.SectionRange(text, i); ok {
 				ranges = append(ranges, []int{s, e})
 			} else {
 				ranges = append(ranges, nil)
@@ -82,7 +83,7 @@ func TestGolden(t *testing.T) {
 		check("section_char_range", text, ranges, c["section_char_range"])
 		// Whatever the text, each ✎ has its section.
 		_, shown := mdtext.ParseFrontmatter(mdtext.StripH1(text))
-		if n := strings.Count(wk.markdown(shown, &Env{EditSlug: "p"}, false), `class="section-edit-btn"`); n != len(sections)-1 {
+		if n := strings.Count(wk.markdown(shown, &render.Env{EditSlug: "p"}, false), `class="section-edit-btn"`); n != len(sections)-1 {
 			t.Errorf("%d ✎ for %d sections: %q", n, len(sections)-1, text)
 		}
 		meta, body := mdtext.ParseFrontmatter(text)

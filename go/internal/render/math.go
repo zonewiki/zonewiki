@@ -1,3 +1,5 @@
+package render
+
 // Math in pages: $…$ inline, $$…$$ for display, on goldmark. The TeX is
 // kept as written (no emphasis, typographer or escapes inside it) and goes
 // out as text in a .math element, which js/figures.js renders with KaTeX
@@ -7,7 +9,6 @@
 // $$ block as a fence (sections, checkboxes), mdtext.MaskCode masks math with a
 // [[ in it as it masks code (no wikilinks in it), mdtext.PlainHeading keeps its
 // TeX (anchors).
-package main
 
 import (
 	"bytes"

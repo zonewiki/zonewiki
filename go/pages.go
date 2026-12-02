@@ -17,6 +17,7 @@ import (
 	"time"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/render"
 )
 
 // Req is what a response depends on besides the wiki: the request (its
@@ -929,7 +930,7 @@ func (wk *Wiki) rewriteLinksSeenBy(text, oldSlug, newSlug, source, section strin
 	sourceDir := posixDir(source)
 	anchor := ""
 	if section != "" {
-		anchor = "#" + sectionAnchor(section)
+		anchor = "#" + render.SectionAnchor(section)
 	}
 	text = replaceMdLinks(text, func(m mdLinkMatch) string {
 		rest := m.rest

@@ -40,6 +40,7 @@ import (
 	"sync/atomic"
 	"time"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/render"
 	"zonewiki/internal/textsearch"
 )
 
@@ -118,10 +119,10 @@ type headingLevel struct {
 // headings, as the parser finds them, long sections further at paragraphs;
 // link targets dropped, their text kept.
 func (wk *Wiki) chunkSections(text string, maxChars int) []chunkSection {
-	headings := headingsIn(text)
+	headings := render.HeadingsIn(text)
 	textUntil := func(i int) int {
 		if i < len(headings) {
-			return headings[i].start
+			return headings[i].Start
 		}
 		return len(text)
 	}
@@ -130,7 +131,7 @@ func (wk *Wiki) chunkSections(text string, maxChars int) []chunkSection {
 	for i := -1; i < len(headings); i++ {
 		heading, level, from := "", 0, 0
 		if i >= 0 {
-			heading, level, from = headings[i].text, headings[i].level, headings[i].body
+			heading, level, from = headings[i].Text, headings[i].Level, headings[i].Body
 			var kept []headingLevel
 			for _, p := range parents {
 				if p.level < level {

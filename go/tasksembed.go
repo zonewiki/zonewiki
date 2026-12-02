@@ -549,7 +549,7 @@ func (wk *Wiki) tasksInitial(rq *Req, scopes ...string) string {
 // (buildTasksEmbed's data), where js/taskdata.js looks for it. Not found
 // by an id: a page's raw HTML could give one of its elements that id
 // first, with tasks of its own whose notes' "rendered HTML" would go
-// into the cards as it is, and it can't make a <script> (defuseHTML).
+// into the cards as it is, and it can't make a <script> (the renderer's defuseHTML).
 func taskData(block map[string]any) string {
 	data, err := json.Marshal(block)
 	if err != nil {

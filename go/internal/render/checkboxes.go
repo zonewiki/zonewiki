@@ -1,4 +1,4 @@
-package main
+package render
 
 // A text's checkboxes as the markdown parser finds them, as sections.go
 // finds headings: the Nth box a page (or a task's notes) shows is the Nth
@@ -6,7 +6,7 @@ package main
 // the reader sees. A "- [ ]" line the render shows no box for (in an HTML
 // comment, raw HTML, indented code, a fence in a quote or a list) shifts no
 // number. The editor's previews tick by the same marks
-// (taskMarkOffsets); only a card's count of subtasks counts by lines, in
+// (TaskMarkOffsets); only a card's count of subtasks counts by lines, in
 // the browser (js/mdtext.js taskCheckboxOffsets).
 
 import (
@@ -73,12 +73,12 @@ func taskItems(content string, frontmatter bool, logf func(format string, args .
 	return items
 }
 
-// taskMarkOffsets: where content's checkboxes' marks are, in rendered
+// TaskMarkOffsets: where content's checkboxes' marks are, in rendered
 // order, as the browser counts a text's characters (UTF-16 code units): an
 // editor's preview ticks the Nth box it shows at the Nth of them
 // (js/mdedit.js toggleCheckboxInTextarea, js/taskmodal.js). logf as
 // taskItems.
-func taskMarkOffsets(content string, frontmatter bool, logf func(format string, args ...any)) []int {
+func TaskMarkOffsets(content string, frontmatter bool, logf func(format string, args ...any)) []int {
 	lines := mdtext.SplitLines(content)
 	out := []int{}
 	units, line := 0, 0 // the units before line
@@ -91,17 +91,17 @@ func taskMarkOffsets(content string, frontmatter bool, logf func(format string, 
 	return out
 }
 
-// taskLineKeys: a key per checkbox of a page, in rendered order, for the
+// TaskLineKeys: a key per checkbox of a page, in rendered order, for the
 // page view (data-task-keys) and its ticks (mdtext.TaskLineKeys). logf as
 // taskItems.
-func taskLineKeys(content string, logf func(format string, args ...any)) []string {
+func TaskLineKeys(content string, logf func(format string, args ...any)) []string {
 	return mdtext.TaskLineKeys(content, taskItems(content, true, logf))
 }
 
-// toggleNthCheckbox ticks or unticks the Nth checkbox (0-based) the text
+// ToggleNthCheckbox ticks or unticks the Nth checkbox (0-based) the text
 // renders, recording when it was done (at); an index past the last
 // changes nothing. frontmatter and logf as taskItems.
-func toggleNthCheckbox(content string, idx int, frontmatter bool, at time.Time, logf func(format string, args ...any)) string {
+func ToggleNthCheckbox(content string, idx int, frontmatter bool, at time.Time, logf func(format string, args ...any)) string {
 	items := taskItems(content, frontmatter, logf)
 	if idx >= len(items) {
 		return content

@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/mdtext"
 )
 
 // The MCP server (mcp.go, mcptools.go, mcpwrite.go, mcptasks.go): the
@@ -455,5 +456,39 @@ func TestTaskSearchIsAskedBeforeItSearches(t *testing.T) {
 		if _, err := wk.taskSearchAsked(c.args, user); err == nil || err.Error() != c.want {
 			t.Errorf("%v: %v, want %q", c.args, err, c.want)
 		}
+	}
+}
+
+// What the MCP tools take for a section: the parser's headings too.
+func TestSectionLinesGoByTheParser(t *testing.T) {
+	wk := newWiki()
+	lines := func(s string) []string { return mdtext.SplitLines(s) }
+	cases := []struct {
+		name, text, heading string
+		start, end          int
+	}{
+		{"a setext heading ends a section", "# P\n\n## A\n\na\n\nB\n---\n\nb\n", "A", 2, 6},
+		{"a setext heading is one", "## A\n\nB title\n---\n\nb\n\n## C\n", "B title", 2, 7},
+		{"not one in a comment", "## A\n\n<!--\n## hidden\n-->\n\nb\n\n## C\n", "A", 0, 8},
+		{"not one in frontmatter", "---\n## note\ntags: a\n---\n\n## note\n\nreal\n", "note", 5, 8},
+		{"after inline code at a line's start", "```x``` y\n\n## After\n\nb\n", "After", 2, 5},
+		{"subsections belong to it", "## A\n\n### B\n\nb\n\n## C\n", "A", 0, 6},
+		{"a page break in the text", "## A\n\nx\fy\n\n## B\n", "A", 0, 5},
+	}
+	for _, c := range cases {
+		start, end, ok := wk.sectionLines(lines(c.text), c.heading)
+		if !ok || start != c.start || end != c.end {
+			t.Errorf("%s: %d-%d %v, want %d-%d", c.name, start, end, ok, c.start, c.end)
+		}
+	}
+	if _, _, ok := wk.sectionLines(lines("<!--\n## hidden\n-->\n"), "hidden"); ok {
+		t.Error("a ## in a comment is no heading")
+	}
+	got, ok := wk.appendAt("## A\n\na\n\n<!--\n## hidden\n-->\n\nb\n\n## C\n", "ADDED", "A")
+	if !ok || got != "## A\n\na\n\n<!--\n## hidden\n-->\n\nb\n\nADDED\n\n## C\n" {
+		t.Errorf("%v %q", ok, got)
+	}
+	if got := wk.noHeading("p", "---\n## no\n---\nT\n---\n\n## A ##\n", "x"); got != `p has no heading "x". Its headings: "T", "A".` {
+		t.Error(got)
 	}
 }

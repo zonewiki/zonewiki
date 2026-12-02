@@ -1,4 +1,4 @@
-package main
+package render
 
 import (
 	"regexp"
@@ -107,20 +107,20 @@ func zonewikiID(id string) bool {
 	return zonewikiIDSet[id] || zonewikiIDSet[numberedRE.ReplaceAllString(id, "")]
 }
 
-// headingID: the id a heading gets on a page for the id its text makes
+// HeadingID: the id a heading gets on a page for the id its text makes
 // (mdtext.HeadingID): that id, or with "user-content-" in front where it
 // is one of Zonewiki's own (zonewikiID). A heading "Modal" ahead of the
 // search modal (id "modal") would stand in for it: a script finding it by
 // id gets the heading, a style for #modal hides it. So no heading's id is
 // Zonewiki's, as no id in a page's raw HTML is (defuseHTML); a #modal link
 // written by hand still finds it (hashTarget in js/util.js).
-func headingID(slug string) string {
+func HeadingID(slug string) string {
 	if zonewikiID(slug) {
 		return "user-content-" + slug
 	}
 	return slug
 }
 
-// sectionAnchor: the id of the heading a [[Page#Section]] link points at,
+// SectionAnchor: the id of the heading a [[Page#Section]] link points at,
 // as the page renders it.
-func sectionAnchor(section string) string { return headingID(mdtext.SectionAnchor(section)) }
+func SectionAnchor(section string) string { return HeadingID(mdtext.SectionAnchor(section)) }

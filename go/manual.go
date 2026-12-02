@@ -16,6 +16,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"zonewiki/internal/render"
 	"zonewiki/internal/textsearch"
 )
 
@@ -116,8 +117,8 @@ type docHeading struct {
 // manualHeadings: a doc's headings.
 func (wk *Wiki) manualHeadings(text string) []docHeading {
 	var out []docHeading
-	for _, h := range pageHeadings(text) {
-		out = append(out, docHeading{h.level, h.text})
+	for _, h := range render.PageHeadings(text) {
+		out = append(out, docHeading{h.Level, h.Text})
 	}
 	return out
 }

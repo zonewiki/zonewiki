@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/render"
 	"zonewiki/internal/settingsfile"
 )
 
@@ -20,7 +21,7 @@ func prepare(wk *Wiki, text string) (string, []tasksEmbed, []string) {
 	text, stash := mdtext.MaskCode(text)
 	text, embeds := wk.processTasksEmbeds(nil, text, "", false)
 	text, refs := maskTaskRefs(text)
-	return mdtext.UnmaskCode(escapeWikilinkPipes(text), stash), embeds, refs
+	return mdtext.UnmaskCode(render.EscapeWikilinkPipes(text), stash), embeds, refs
 }
 
 // testWiki gives the test a wiki of its own: a fresh folder with these pages
@@ -86,13 +87,13 @@ func TestWikilinks(t *testing.T) {
 		"[[a\nb]]": "[[a\nb]]",
 	}
 	for in, want := range cases {
-		got := wk.markdown(escapeWikilinkPipes(in), &Env{Wikilink: wk.wikilinker(sharing, slugs, "")}, true)
+		got := wk.markdown(render.EscapeWikilinkPipes(in), &render.Env{Wikilink: wk.wikilinker(sharing, slugs, "")}, true)
 		if got != want {
 			t.Errorf("%s:\n got %s\nwant %s", in, got, want)
 		}
 	}
-	// Without Env.Wikilink, a wikilink is its text.
-	if got := wk.markdown("[[index]]", &Env{}, true); got != "[[index]]" {
+	// Without render.Env.Wikilink, a wikilink is its text.
+	if got := wk.markdown("[[index]]", &render.Env{}, true); got != "[[index]]" {
 		t.Errorf("no Wikilink: %s", got)
 	}
 }
@@ -101,7 +102,7 @@ func TestWikilinks(t *testing.T) {
 func TestWikilinkInTable(t *testing.T) {
 	wk := testWiki(t, nil)
 	src := "| a | b |\n|---|---|\n| [[index|Home]] | [[x#S|y]] `p\\|q` |\n"
-	got := wk.markdown(escapeWikilinkPipes(src), &Env{Wikilink: wk.wikilinker(nil, map[string]bool{"index": true}, "")}, false)
+	got := wk.markdown(render.EscapeWikilinkPipes(src), &render.Env{Wikilink: wk.wikilinker(nil, map[string]bool{"index": true}, "")}, false)
 	for _, want := range []string{
 		`<td><a href="/page/index" class="wikilink">Home</a></td>`,
 		`<td><a href="/page/x#s" class="wikilink wikilink-missing">y</a> <code>p|q</code></td>`,
@@ -119,7 +120,7 @@ func TestWikilinkInTable(t *testing.T) {
 // block, code, across a line break.
 func TestWikilinkPipesOnlyInTables(t *testing.T) {
 	wk := testWiki(t, nil)
-	env := &Env{Wikilink: wk.wikilinker(nil, map[string]bool{"page": true}, "")}
+	env := &render.Env{Wikilink: wk.wikilinker(nil, map[string]bool{"page": true}, "")}
 	for src, want := range map[string]string{
 		"<span title=\"[[a|b]]\">t</span>\n": `<span title="[[a|b]]">t</span>`,
 		// An HTML block's text: links, as before; its attributes: as written.
@@ -127,7 +128,7 @@ func TestWikilinkPipesOnlyInTables(t *testing.T) {
 		"    [[a|b]]\n":                      "<pre><code>[[a|b]]",
 		"[[page|\nLabel]]\n\n| x |\n|---|\n": "[[page|\nLabel]]",
 	} {
-		got := wk.markdown(escapeWikilinkPipes(src), env, false)
+		got := wk.markdown(render.EscapeWikilinkPipes(src), env, false)
 		if !strings.Contains(got, want) || strings.Contains(got, `\|`) {
 			t.Errorf("%q:\n%s\nwant %s", src, got, want)
 		}
@@ -137,7 +138,7 @@ func TestWikilinkPipesOnlyInTables(t *testing.T) {
 // A heading's id has a wikilink's label, as [[Page#Section]] makes it.
 func TestWikilinkInHeading(t *testing.T) {
 	wk := testWiki(t, nil)
-	got := wk.markdown("## See [[index|the **home**]]\n", &Env{Wikilink: wk.wikilinker(nil, map[string]bool{"index": true}, "")}, false)
+	got := wk.markdown("## See [[index|the **home**]]\n", &render.Env{Wikilink: wk.wikilinker(nil, map[string]bool{"index": true}, "")}, false)
 	if want := mdtext.SectionAnchor("See [[index|the **home**]]"); !strings.Contains(got, `id="`+want+`"`) || want != "see-the-home" {
 		t.Errorf("%s (want id %s)", got, want)
 	}
@@ -186,12 +187,12 @@ func TestTextLikeTokens(t *testing.T) {
 func TestTaskLineKeys(t *testing.T) {
 	wk := newWiki()
 	text := "---\n- [ ] not one\n---\n- [ ] a\n```\n- [ ] code\n```\n> - [x] b <!--t:2026-01-01T10:00:00 d:2026-01-02T10:00:00-->\n- [ ] c\n"
-	keys := taskLineKeys(text, logf)
+	keys := render.TaskLineKeys(text, logf)
 	if len(keys) != 3 || keys[0] == keys[1] || keys[1] == keys[2] || len(keys[0]) != 8 {
 		t.Fatalf("%v", keys)
 	}
 	for i := range keys {
-		ticked := taskLineKeys(toggleNthCheckbox(text, i, true, wk.now(), logf), logf)
+		ticked := render.TaskLineKeys(render.ToggleNthCheckbox(text, i, true, wk.now(), logf), logf)
 		if !slices.Equal(ticked, keys) {
 			t.Errorf("toggling %d: %v, was %v", i, ticked, keys)
 		}
@@ -200,12 +201,12 @@ func TestTaskLineKeys(t *testing.T) {
 func TestToggleNthCheckbox(t *testing.T) {
 	wk := newWiki()
 	text := "---\n- [ ] not one\n---\n- [ ] a\n```\n- [ ] code\n```\n> - [x] b <!--t:2026-01-01T10:00:00 d:2026-01-02T10:00:00-->\n- [ ]\n"
-	got := toggleNthCheckbox(text, 1, true, wk.now(), logf)
+	got := render.ToggleNthCheckbox(text, 1, true, wk.now(), logf)
 	if !strings.Contains(got, "> - [ ] b <!--t:2026-01-01T10:00:00-->\n") {
 		t.Errorf("untick: %q", got)
 	}
-	got = toggleNthCheckbox(text, 0, true, wk.now(), logf)
-	if !strings.Contains(got, "- [x] a <!--d:") || toggleNthCheckbox(text, 2, true, wk.now(), logf) != text {
+	got = render.ToggleNthCheckbox(text, 0, true, wk.now(), logf)
+	if !strings.Contains(got, "- [x] a <!--d:") || render.ToggleNthCheckbox(text, 2, true, wk.now(), logf) != text {
 		t.Errorf("tick: %q", got)
 	}
 }

@@ -16,6 +16,7 @@ import (
 	"time"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/render"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
@@ -921,7 +922,7 @@ func findTaskBacklinks(open []*Task, slug string) []TaskLink {
 			if page != "" && (page == slug || mdtext.ToSlug(page) == slug) {
 				found = true
 				if sec != "" && section == "" {
-					section, anchor = sec, sectionAnchor(sec)
+					section, anchor = sec, render.SectionAnchor(sec)
 				}
 			}
 		}
@@ -930,7 +931,7 @@ func findTaskBacklinks(open []*Task, slug string) []TaskLink {
 			if page == slug {
 				found = true
 				if frag != "" && section == "" {
-					section, anchor = strings.ReplaceAll(frag, "-", " "), headingID(frag)
+					section, anchor = strings.ReplaceAll(frag, "-", " "), render.HeadingID(frag)
 				}
 			}
 		}

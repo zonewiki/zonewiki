@@ -14,6 +14,7 @@ import (
 	"strings"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/render"
 	"zonewiki/internal/textsearch"
 )
 
@@ -414,17 +415,17 @@ func (wk *Wiki) sectionLines(lines []string, heading string) (int, int, bool) {
 		}
 		return len(lines)
 	}
-	headings := pageHeadings(strings.Join(lines, ""))
+	headings := render.PageHeadings(strings.Join(lines, ""))
 	for i, h := range headings {
-		if strings.ToLower(mdtext.PlainHeading(h.text)) != want {
+		if strings.ToLower(mdtext.PlainHeading(h.Text)) != want {
 			continue
 		}
 		for _, next := range headings[i+1:] {
-			if next.level <= h.level {
-				return lineAt(h.start), lineAt(next.start), true
+			if next.Level <= h.Level {
+				return lineAt(h.Start), lineAt(next.Start), true
 			}
 		}
-		return lineAt(h.start), len(lines), true
+		return lineAt(h.Start), len(lines), true
 	}
 	return -1, len(lines), false
 }
@@ -433,8 +434,8 @@ func (wk *Wiki) sectionLines(lines []string, heading string) (int, int, bool) {
 // it has.
 func (wk *Wiki) noHeading(slug, content, heading string) string {
 	var names []string
-	for _, h := range pageHeadings(content) {
-		names = append(names, strconv.Quote(h.text))
+	for _, h := range render.PageHeadings(content) {
+		names = append(names, strconv.Quote(h.Text))
 	}
 	list := strings.Join(names, ", ")
 	if list == "" {

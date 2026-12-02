@@ -94,7 +94,8 @@ func crossSite(r *http.Request) bool {
 // isPing: the request is a link's ping (hyperlink auditing: a POST the
 // browser sends, same-origin and with the session's cookie, to each URL in
 // an <a ping=…> that is followed), which Zonewiki answers with nothing. The
-// render renames the attribute in a page's raw HTML (pingRE); this holds
+// render renames the attribute in a page's raw HTML (pingRE in
+// go/internal/render); this holds
 // for one that gets past it. Browsers mark a ping by its headers and type.
 func isPing(r *http.Request) bool {
 	if r.Header.Get("Ping-To") != "" || r.Header.Get("Ping-From") != "" {
@@ -192,7 +193,7 @@ func (wk *Wiki) contentPolicy(h http.Header) {
 	// Nor does the browser look up the host names a page links to before
 	// they are followed (Chromium may, on plain http): the name asked for
 	// can carry what the page's writer wants sent, as <link
-	// rel=dns-prefetch> could (defusedTagRE).
+	// rel=dns-prefetch> could (the renderer's defusedTagRE).
 	h.Set("X-DNS-Prefetch-Control", "off")
 	if strings.Contains(h.Get("Content-Type"), "text/html") {
 		h.Set("Cache-Control", "no-store")

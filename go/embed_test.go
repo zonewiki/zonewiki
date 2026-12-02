@@ -719,3 +719,17 @@ func TestSearchFloor(t *testing.T) {
 func semTaskOf(id, text string) semTask {
 	return semTask{id, sha1Hex(text), func() string { return text }}
 }
+
+// Search's chunks and the names of sections tasks link to: the same headings.
+func TestChunksGoByTheParser(t *testing.T) {
+	wk := newWiki()
+	got := wk.chunkSections("Intro\n\nTwo\nlines\n---\n\nbody\n\n   ## Indented\n\nmore\n\n##\u00a0no heading\n\n<!--\n## hidden\n-->\n", maxChunkChars)
+	want := []chunkSection{
+		{"", "Intro", 0, ""},
+		{"Two lines", "body", 2, "Two lines"},
+		{"Indented", "more\n\n##\u00a0no heading\n\n<!--\n## hidden\n-->", 2, "Indented"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v", got)
+	}
+}

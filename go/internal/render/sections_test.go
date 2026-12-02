@@ -1,4 +1,4 @@
-package main
+package render
 
 import (
 	"math/rand"
@@ -60,12 +60,12 @@ func TestPageSectionsCases(t *testing.T) {
 		{"pre\n\n  ## A\n\nbody a\n\n  ## B\n\nbody b\n", []string{"pre\n\n", "  ## A\n\nbody a\n\n", "  ## B\n\nbody b\n"}},
 	}
 	for _, c := range cases {
-		got := pageSections(c.content)
+		got := PageSections(c.content)
 		if !reflect.DeepEqual(got, c.want) {
-			t.Errorf("pageSections(%q):\n got %q\nwant %q", c.content, got, c.want)
+			t.Errorf("PageSections(%q):\n got %q\nwant %q", c.content, got, c.want)
 		}
 		if strings.Join(got, "") != c.content {
-			t.Errorf("pageSections(%q) doesn't join to the text", c.content)
+			t.Errorf("PageSections(%q) doesn't join to the text", c.content)
 		}
 	}
 }
@@ -76,7 +76,6 @@ var sectionHeadingHTML = regexp.MustCompile(`(?s)<div class="section-header[^>]*
 // Each ✎ opens the section of its own heading, whatever else the page holds:
 // heads are the headings with a ✎, in order.
 func TestEachPencilOpensItsSection(t *testing.T) {
-	wk := newWiki()
 	cases := []struct {
 		name, src string
 		heads     []string
@@ -117,8 +116,8 @@ func TestEachPencilOpensItsSection(t *testing.T) {
 	}
 	for _, c := range cases {
 		_, shown := mdtext.ParseFrontmatter(mdtext.StripH1(c.src))
-		found := sectionHeadingHTML.FindAllStringSubmatch(wk.markdown(shown, &Env{EditSlug: "p"}, false), -1)
-		sections := pageSections(c.src)
+		found := sectionHeadingHTML.FindAllStringSubmatch(Markdown(shown, &Env{EditSlug: "p"}, false), -1)
+		sections := PageSections(c.src)
 		if strings.Join(sections, "") != c.src {
 			t.Errorf("%s: %q doesn't join to the text", c.name, sections)
 		}
@@ -141,7 +140,6 @@ func TestEachPencilOpensItsSection(t *testing.T) {
 // Pages put together at random from what trips a line-based reading: as many
 // ✎ as sections, always, and the sections join to the page.
 func TestPencilsAndSectionsAgreeOnAnyPage(t *testing.T) {
-	wk := newWiki()
 	blocks := []string{"## A\n", "### B\n", "##\n", "##\tC\n", "# H\n", "#### D\n", "text\n", "text\n---\n", "---\n", "===\n", "\n", "\n",
 		"- item\n", "  ## in item\n", "1. one\n", "> ## quote\n", "> q\n", "```\n", "~~~\n", "    code\n", "$$\n", "<div>\n", "</div>\n",
 		"<!--\n", "-->\n", "| a |\n", "|---|\n", "[^1]: note\n", "[^1]\n", "Term\n", ": def\n", "```x``` y\n", "tags: a\n", "é😀\n", "a\r\n", "## E ##\r\n"}
@@ -152,12 +150,12 @@ func TestPencilsAndSectionsAgreeOnAnyPage(t *testing.T) {
 			b.WriteString(blocks[rng.Intn(len(blocks))])
 		}
 		src := b.String()
-		sections := pageSections(src)
+		sections := PageSections(src)
 		if strings.Join(sections, "") != src {
 			t.Fatalf("%q doesn't join to the text: %q", src, sections)
 		}
 		_, shown := mdtext.ParseFrontmatter(mdtext.StripH1(src))
-		if n := strings.Count(wk.markdown(shown, &Env{EditSlug: "p"}, false), `class="section-edit-btn"`); n != len(sections)-1 {
+		if n := strings.Count(Markdown(shown, &Env{EditSlug: "p"}, false), `class="section-edit-btn"`); n != len(sections)-1 {
 			t.Fatalf("%d ✎ for %d sections: %q", n, len(sections)-1, src)
 		}
 	}
@@ -166,19 +164,19 @@ func TestPencilsAndSectionsAgreeOnAnyPage(t *testing.T) {
 func TestSectionRange(t *testing.T) {
 	content := "pre\n\n## A\n\na body\n\n## B\n\nb body\n\n## C\n\nc body\n"
 	for _, idx := range []int{0, 4} {
-		if _, _, ok := sectionRange(content, idx); ok {
+		if _, _, ok := SectionRange(content, idx); ok {
 			t.Errorf("section %d shouldn't exist", idx)
 		}
 	}
-	s, e, _ := sectionRange(content, 2)
+	s, e, _ := SectionRange(content, 2)
 	if got := mdtext.RuneSlice(content, s, e); got != "## B\n\nb body\n\n" {
 		t.Errorf("section 2 is %q", got)
 	}
 	// The preamble and the sections' ranges cover the text.
-	parts := pageSections(content)
+	parts := PageSections(content)
 	whole := parts[0]
 	for i := 1; i < len(parts); i++ {
-		s, e, _ := sectionRange(content, i)
+		s, e, _ := SectionRange(content, i)
 		whole += mdtext.RuneSlice(content, s, e)
 	}
 	if whole != content {
@@ -187,9 +185,9 @@ func TestSectionRange(t *testing.T) {
 }
 
 // splice puts a section's new text in at its range on the page as loaded.
-func splice(t *testing.T, wk *Wiki, content string, idx int, text string) (string, string, int, int) {
+func splice(t *testing.T, content string, idx int, text string) (string, string, int, int) {
 	t.Helper()
-	s, e, ok := sectionRange(content, idx)
+	s, e, ok := SectionRange(content, idx)
 	if !ok {
 		t.Fatalf("no section %d", idx)
 	}
@@ -201,7 +199,6 @@ func splice(t *testing.T, wk *Wiki, content string, idx int, text string) (strin
 }
 
 func TestSpliceSection(t *testing.T) {
-	wk := newWiki()
 	content := "pre\n\n## A\n\nbody\n"
 	hash := mdtext.ContentHash(content)
 	// Refused: no file, the file changed (another hash), a range past the end.
@@ -215,39 +212,39 @@ func TestSpliceSection(t *testing.T) {
 		t.Error("splice past the end")
 	}
 	changed := "pre\n\n## A\n\nSOMEONE ELSE EDITED\n"
-	s, e, _ := sectionRange(content, 1)
+	s, e, _ := SectionRange(content, 1)
 	if _, _, _, _, ok := mdtext.SpliceSection(&changed, hash, s, e, "## A\n\nmy edit\n"); ok {
 		t.Error("splice into a file changed since")
 	}
 
 	three := "pre\n\n## Alpha\n\nContent alpha.\n\n## Beta\n\nContent beta.\n\n## Gamma\n\nContent gamma.\n"
-	merged, _, _, _ := splice(t, wk, three, 2, "## Beta\n\nUpdated beta.\n")
+	merged, _, _, _ := splice(t, three, 2, "## Beta\n\nUpdated beta.\n")
 	if merged != "pre\n\n## Alpha\n\nContent alpha.\n\n## Beta\n\nUpdated beta.\n\n## Gamma\n\nContent gamma.\n" {
 		t.Errorf("middle section: %q", merged)
 	}
-	merged, _, _, _ = splice(t, wk, three, 1, "## Alpha\n\nnew\n")
+	merged, _, _, _ = splice(t, three, 1, "## Alpha\n\nnew\n")
 	if !strings.HasPrefix(merged, "pre\n\n## Alpha\n\nnew\n") || strings.Count(merged, "## Beta") != 1 || !strings.Contains(merged, "Content gamma.") {
 		t.Errorf("first section: %q", merged)
 	}
-	merged, _, _, _ = splice(t, wk, three, 3, "## Gamma\n\nupdated 3\n")
+	merged, _, _, _ = splice(t, three, 3, "## Gamma\n\nupdated 3\n")
 	if !strings.Contains(merged, "Content alpha.") || !strings.Contains(merged, "Content beta.") || !strings.HasSuffix(merged, "updated 3\n") {
 		t.Errorf("last section: %q", merged)
 	}
 	// A section's own text back changes nothing.
-	parts := pageSections(three)
+	parts := PageSections(three)
 	for i := 1; i < len(parts); i++ {
-		if merged, _, _, _ := splice(t, wk, three, i, parts[i]); merged != three {
+		if merged, _, _, _ := splice(t, three, i, parts[i]); merged != three {
 			t.Errorf("round trip of section %d: %q", i, merged)
 		}
 	}
 	// The page keeps its last newline.
-	if merged, _, _, _ := splice(t, wk, content, 1, "## A\n\nupdated"); !strings.HasSuffix(merged, "\n") {
+	if merged, _, _, _ := splice(t, content, 1, "## A\n\nupdated"); !strings.HasSuffix(merged, "\n") {
 		t.Errorf("trailing newline: %q", merged)
 	}
 
 	// The new hash and range let the next save (auto-save) splice again.
 	page := "pre\n\n## A\n\nshort\n\n## B\n\nb\n"
-	merged, h1, s1, e1 := splice(t, wk, page, 1, "## A\n\nmuch longer replacement content\n")
+	merged, h1, s1, e1 := splice(t, page, 1, "## A\n\nmuch longer replacement content\n")
 	if h1 != mdtext.ContentHash(merged) || !strings.HasPrefix(mdtext.RuneSlice(merged, s1, e1), "## A\n\nmuch longer replacement content") {
 		t.Errorf("anchors %q %d %d of %q", h1, s1, e1, merged)
 	}
@@ -275,9 +272,9 @@ func TestFindSection(t *testing.T) {
 		{1, "", 0, ""},                  // no heading given
 	}
 	for _, c := range cases {
-		found, s, e, ok := findSection(text, c.idx, headingKey(c.heading))
+		found, s, e, ok := FindSection(text, c.idx, HeadingKey(c.heading))
 		if ok != (c.found > 0) || (ok && (found != c.found || mdtext.RuneSlice(text, s, e) != c.text)) {
-			t.Errorf("findSection(%d, %q) = %d %q %v", c.idx, c.heading, found, mdtext.RuneSlice(text, s, e), ok)
+			t.Errorf("FindSection(%d, %q) = %d %q %v", c.idx, c.heading, found, mdtext.RuneSlice(text, s, e), ok)
 		}
 	}
 }
@@ -286,7 +283,7 @@ func TestFindSection(t *testing.T) {
 // an empty heading's line still has its #s.
 func TestEmptyHeadingIsNoEmptyLine(t *testing.T) {
 	for _, text := range []string{"##\n\nx\n", "\n##\n\nx\n", "pre\n\n## \n\nx\n", "pre\n\n##\n"} {
-		if _, _, _, ok := findSection(text, 1, headingKey("")); ok {
+		if _, _, _, ok := FindSection(text, 1, HeadingKey("")); ok {
 			t.Errorf("%q: found a section with no heading given", text)
 		}
 	}
@@ -296,60 +293,12 @@ func TestEmptyHeadingIsNoEmptyLine(t *testing.T) {
 // splice keeps the breaks before the next heading.
 func TestSectionsOnACRLFPage(t *testing.T) {
 	text := "## A\r\n\r\nx\r\n\r\n## B\r\n"
-	_, s, e, ok := findSection(text, 0, headingKey("## A"))
+	_, s, e, ok := FindSection(text, 0, HeadingKey("## A"))
 	if !ok || mdtext.RuneSlice(text, s, e) != "## A\r\n\r\nx\r\n\r\n" {
 		t.Fatalf("%d %d %v", s, e, ok)
 	}
 	merged, _, _, _, _ := mdtext.SpliceSection(&text, mdtext.ContentHash(text), s, e, "## A\n\nnew\n")
 	if merged != "## A\n\nnew\r\n\r\n## B\r\n" {
 		t.Errorf("%q", merged)
-	}
-}
-
-// What the MCP tools take for a section: the parser's headings too.
-func TestSectionLinesGoByTheParser(t *testing.T) {
-	wk := newWiki()
-	lines := func(s string) []string { return mdtext.SplitLines(s) }
-	cases := []struct {
-		name, text, heading string
-		start, end          int
-	}{
-		{"a setext heading ends a section", "# P\n\n## A\n\na\n\nB\n---\n\nb\n", "A", 2, 6},
-		{"a setext heading is one", "## A\n\nB title\n---\n\nb\n\n## C\n", "B title", 2, 7},
-		{"not one in a comment", "## A\n\n<!--\n## hidden\n-->\n\nb\n\n## C\n", "A", 0, 8},
-		{"not one in frontmatter", "---\n## note\ntags: a\n---\n\n## note\n\nreal\n", "note", 5, 8},
-		{"after inline code at a line's start", "```x``` y\n\n## After\n\nb\n", "After", 2, 5},
-		{"subsections belong to it", "## A\n\n### B\n\nb\n\n## C\n", "A", 0, 6},
-		{"a page break in the text", "## A\n\nx\fy\n\n## B\n", "A", 0, 5},
-	}
-	for _, c := range cases {
-		start, end, ok := wk.sectionLines(lines(c.text), c.heading)
-		if !ok || start != c.start || end != c.end {
-			t.Errorf("%s: %d-%d %v, want %d-%d", c.name, start, end, ok, c.start, c.end)
-		}
-	}
-	if _, _, ok := wk.sectionLines(lines("<!--\n## hidden\n-->\n"), "hidden"); ok {
-		t.Error("a ## in a comment is no heading")
-	}
-	got, ok := wk.appendAt("## A\n\na\n\n<!--\n## hidden\n-->\n\nb\n\n## C\n", "ADDED", "A")
-	if !ok || got != "## A\n\na\n\n<!--\n## hidden\n-->\n\nb\n\nADDED\n\n## C\n" {
-		t.Errorf("%v %q", ok, got)
-	}
-	if got := wk.noHeading("p", "---\n## no\n---\nT\n---\n\n## A ##\n", "x"); got != `p has no heading "x". Its headings: "T", "A".` {
-		t.Error(got)
-	}
-}
-
-// Search's chunks and the names of sections tasks link to: the same headings.
-func TestChunksGoByTheParser(t *testing.T) {
-	wk := newWiki()
-	got := wk.chunkSections("Intro\n\nTwo\nlines\n---\n\nbody\n\n   ## Indented\n\nmore\n\n##\u00a0no heading\n\n<!--\n## hidden\n-->\n", maxChunkChars)
-	want := []chunkSection{
-		{"", "Intro", 0, ""},
-		{"Two lines", "body", 2, "Two lines"},
-		{"Indented", "more\n\n##\u00a0no heading\n\n<!--\n## hidden\n-->", 2, "Indented"},
-	}
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("got %+v", got)
 	}
 }

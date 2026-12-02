@@ -1,4 +1,4 @@
-package main
+package render
 
 // A page's sections, as the section editor cuts them and the ✎ buttons count
 // them. Both go by the markdown parser's headings (sectionHeading), so the
@@ -23,19 +23,19 @@ func sectionHeading(n *ast.Heading) bool {
 	return (n.Level == 2 || n.Level == 3) && n.Parent() != nil && n.Parent().Kind() == ast.KindDocument
 }
 
-// pageHeading: a heading directly in a text, as the parser reads it: its
+// PageHeading: a heading directly in a text, as the parser reads it: its
 // level and text, the offset of the line it starts on and of what follows it.
-type pageHeading struct {
-	level       int
-	text        string
-	start, body int
+type PageHeading struct {
+	Level       int
+	Text        string
+	Start, Body int
 }
 
 var atxLineRE = regexp.MustCompile(`^ {0,3}#{1,6}(?:[ \t\r\n]|$)`)
 
-// headingsIn: the headings of markdown without frontmatter, not those in a
+// HeadingsIn: the headings of markdown without frontmatter, not those in a
 // quote, a list or a footnote.
-func headingsIn(body string) []pageHeading {
+func HeadingsIn(body string) []PageHeading {
 	src := []byte(body)
 	m := blockRenderers.Get().(*mdRenderer)
 	defer blockRenderers.Put(m)
@@ -48,7 +48,7 @@ func headingsIn(body string) []pageHeading {
 		}
 		return len(body)
 	}
-	var found []pageHeading
+	var found []PageHeading
 	for n := doc.FirstChild(); n != nil; n = n.NextSibling() {
 		h, ok := n.(*ast.Heading)
 		if !ok {
@@ -68,46 +68,46 @@ func headingsIn(body string) []pageHeading {
 		if !atxLineRE.MatchString(body[start:]) { // setext: its underline too
 			after = lineEnd(after)
 		}
-		found = append(found, pageHeading{h.Level, strings.Join(words, " "), start, after})
+		found = append(found, PageHeading{h.Level, strings.Join(words, " "), start, after})
 	}
 	return found
 }
 
-// pageHeadings: the headings of a page; offsets are into content. The
+// PageHeadings: the headings of a page; offsets are into content. The
 // frontmatter is no markdown: a page's render leaves it out too.
-func pageHeadings(content string) []pageHeading {
+func PageHeadings(content string) []PageHeading {
 	_, body := mdtext.ParseFrontmatter(content)
 	offset := len(content) - len(body)
-	found := headingsIn(body)
+	found := HeadingsIn(body)
 	for i := range found {
-		found[i].start += offset
-		found[i].body += offset
+		found[i].Start += offset
+		found[i].Body += offset
 	}
 	return found
 }
 
-// startsSection: pageHeadings has only headings directly in the page, so its
+// StartsSection: PageHeadings has only headings directly in the page, so its
 // level tells (sectionHeading, for the parser's nodes).
-func (h pageHeading) startsSection() bool { return h.level == 2 || h.level == 3 }
+func (h PageHeading) StartsSection() bool { return h.Level == 2 || h.Level == 3 }
 
-// pageSections cuts content at its sections: [preamble, section1, section2,
+// PageSections cuts content at its sections: [preamble, section1, section2,
 // …]. The preamble holds the frontmatter; the parts join to content again.
-func pageSections(content string) []string {
+func PageSections(content string) []string {
 	var sections []string
 	cut := 0
-	for _, h := range pageHeadings(content) {
-		if h.startsSection() {
-			sections = append(sections, content[cut:h.start])
-			cut = h.start
+	for _, h := range PageHeadings(content) {
+		if h.StartsSection() {
+			sections = append(sections, content[cut:h.Start])
+			cut = h.Start
 		}
 	}
 	return append(sections, content[cut:])
 }
 
-// sectionRange: the start and end (characters) of section idx (1-based; 0,
+// SectionRange: the start and end (characters) of section idx (1-based; 0,
 // the preamble, is no section); ok false for an invalid index.
-func sectionRange(content string, idx int) (start, end int, ok bool) {
-	sections := pageSections(content)
+func SectionRange(content string, idx int) (start, end int, ok bool) {
+	sections := PageSections(content)
 	if idx < 1 || idx > len(sections)-1 {
 		return 0, 0, false
 	}
@@ -117,16 +117,16 @@ func sectionRange(content string, idx int) (start, end int, ok bool) {
 	return start, start + utf8.RuneCountInString(sections[idx]), true
 }
 
-// findSection: the section meant by a number from an older look at the page
-// and by the key of its heading line then (headingKey): that number if its
+// FindSection: the section meant by a number from an older look at the page
+// and by the key of its heading line then (HeadingKey): that number if its
 // heading still has the key, else the one section whose heading has it (a
 // section added above moves the numbers). ok false if none, or several and
 // the number isn't one of them. Idx 0 goes by the key alone.
-func findSection(content string, idx int, key string) (found, start, end int, ok bool) {
+func FindSection(content string, idx int, key string) (found, start, end int, ok bool) {
 	at, matches := 0, 0
-	for i, section := range pageSections(content) {
+	for i, section := range PageSections(content) {
 		size := utf8.RuneCountInString(section)
-		if i > 0 && headingKey(mdtext.FirstLine(section)) == key {
+		if i > 0 && HeadingKey(mdtext.FirstLine(section)) == key {
 			if i == idx {
 				return i, at, at + size, true
 			}
@@ -138,11 +138,11 @@ func findSection(content string, idx int, key string) (found, start, end int, ok
 	return found, start, end, matches == 1
 }
 
-// spliceIntoPage: content with text in the place of the section that had
+// SpliceIntoPage: content with text in the place of the section that had
 // heading at number idx. ok false, and text added at the page's end, when
 // that section can't be told: nothing of the page is replaced then.
-func spliceIntoPage(content string, idx int, heading, text string) (merged string, ok bool) {
-	_, start, end, found := findSection(content, idx, headingKey(heading))
+func SpliceIntoPage(content string, idx int, heading, text string) (merged string, ok bool) {
+	_, start, end, found := FindSection(content, idx, HeadingKey(heading))
 	if !found {
 		return strings.TrimRight(content, "\r\n") + "\n\n" + strings.TrimRight(text, "\r\n") + "\n", false
 	}
@@ -150,19 +150,19 @@ func spliceIntoPage(content string, idx int, heading, text string) (merged strin
 	return merged, true
 }
 
-// sectionKeys: a key per section of a page, for its ✎ link, by which a link
+// SectionKeys: a key per section of a page, for its ✎ link, by which a link
 // from a page view loaded before the page changed still finds its section
-// (editViewOf). The headings are the page's (pageHeadings).
-func sectionKeys(content string, headings []pageHeading) []string {
+// (editViewOf). The headings are the page's (PageHeadings).
+func SectionKeys(content string, headings []PageHeading) []string {
 	var keys []string
 	for _, h := range headings {
-		if h.startsSection() {
-			keys = append(keys, headingKey(mdtext.FirstLine(content[h.start:])))
+		if h.StartsSection() {
+			keys = append(keys, HeadingKey(mdtext.FirstLine(content[h.Start:])))
 		}
 	}
 	return keys
 }
 
-// headingKey: a short hash of a section's heading line (mdtext.FirstLine). A section
+// HeadingKey: a short hash of a section's heading line (mdtext.FirstLine). A section
 // always has a heading line, so the key of an empty one matches none.
-func headingKey(line string) string { return mdtext.ContentHash(line)[:8] }
+func HeadingKey(line string) string { return mdtext.ContentHash(line)[:8] }

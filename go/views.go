@@ -21,6 +21,7 @@ import (
 	"time"
 	"unicode/utf8"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/render"
 )
 
 //go:embed templates
@@ -657,10 +658,11 @@ func commentsNote(n int) string {
 const railTocMinHeadings = 3
 
 // railToc: the left column's "On this page": the page's ## and ###
-// headings as its render parsed them (Env.TOC, tocLabel: their links
+// headings as its render parsed them (render.Env.TOC, the renderer's
+// tocLabel: their links
 // flattened, no link inside a link) when there are at least three (""
 // otherwise; the column stays).
-func railToc(toc []tocEntry) template.HTML {
+func railToc(toc []render.TOCEntry) template.HTML {
 	if len(toc) < railTocMinHeadings {
 		return ""
 	}

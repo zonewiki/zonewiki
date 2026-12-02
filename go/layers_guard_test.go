@@ -3,32 +3,38 @@ package main
 import (
 	"fmt"
 	"go/ast"
+	"go/parser"
+	"go/token"
 	"go/types"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
 
 // The package's files are in layers, each file in one, and a declaration
 // names only what its own layer and the layers below it declare, never one
-// above: an operation doesn't call a handler, the markdown renderer doesn't
+// above: an operation doesn't call a handler, the search index doesn't
 // reach into the wiki, a tool doesn't build a page's view. So what a layer
 // holds can be read, tested and changed without the layers above it, as
-// if each were a package that imports only those below. From the bottom:
+// if each were a package that imports only those below. Under them all is
+// the markdown renderer, a layer once and a package now
+// (go/internal/render): markdown to HTML, math, element ids, a page's
+// headings, sections and checkboxes as the parser finds them. Every layer
+// may use it; Go keeps it from naming anything of package main, and
+// TestRenderImportsOnlyLeaves keeps it from importing more of Zonewiki
+// than the leaf packages renderImports names, or net/http. From the
+// bottom:
 //
-//   - render: markdown to HTML, math, element ids, a page's headings,
-//     sections and checkboxes as the parser finds them. It names nothing
-//     of the package's other layers.
 //   - search: the index machinery, the ranking, the semantic index and
-//     its model. It names render.
+//     its model.
 //   - wiki: the operations: pages, tasks, lists, notes, places and access,
 //     history, undo, refusals and their catalog, settings, users, mail,
-//     the files Zonewiki keeps beside the pages. It names search and
-//     render.
-//   - mcp: the assistants' tools and their table. It names wiki, search
-//     and render.
+//     the files Zonewiki keeps beside the pages. It names search.
+//   - mcp: the assistants' tools and their table. It names wiki and
+//     search.
 //   - web: the routes and their handlers, the views and templates, login,
 //     sessions, OAuth, the browser's files, the HTTP door of the
 //     assistants (/mcp). It names every layer but main.
@@ -64,13 +70,6 @@ import (
 // layerFiles: the layers from the bottom, each with its files. Every file of
 // the package but its tests is in one, also those of another system.
 var layerFiles = []layerOfFiles{
-	{"render", []string{
-		"checkboxes.go",
-		"elementids.go",
-		"markdown.go",
-		"math.go",
-		"sections.go",
-	}},
 	{"search", []string{
 		"embed.go",
 		"embed_model.go",
@@ -207,6 +206,49 @@ var layerFiles = []layerOfFiles{
 		"transfer.go",
 		"transferstate.go",
 	}},
+}
+
+// renderImports: the packages of Zonewiki the renderer (go/internal/render)
+// imports, each with why: leaf packages, which import nothing of Zonewiki
+// themselves. Not package main (Go refuses that anyway), nor a package of
+// the wiki, the tools or the web: the renderer is handed what it needs of
+// them (render.Env).
+var renderImports = map[string]string{
+	"zonewiki/internal/mdtext": "markdown source text, which the parser agrees with: math, headings and their anchors, wikilinks, checkboxes, frontmatter",
+}
+
+// TestRenderImportsOnlyLeaves: the renderer's files, its tests too, import
+// of Zonewiki only what renderImports names, and nothing of net/http (it is
+// below the web layer, as every layer is).
+func TestRenderImportsOnlyLeaves(t *testing.T) {
+	names, _ := filepath.Glob("internal/render/*.go")
+	if len(names) == 0 {
+		t.Fatal("no files in internal/render: the guard would pass whatever the renderer imports")
+	}
+	fset := token.NewFileSet()
+	for _, name := range names {
+		f, err := parser.ParseFile(fset, name, nil, parser.ImportsOnly)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, im := range f.Imports {
+			path, _ := strconv.Unquote(im.Path.Value)
+			if (path == "zonewiki" || strings.HasPrefix(path, "zonewiki/")) && renderImports[path] == "" {
+				t.Errorf("%s imports %s: the renderer imports of Zonewiki only the leaf packages renderImports names (layers_guard_test.go). "+
+					"What it needs of the wiki is handed to it in render.Env (a function the wiki sets, as LoadsFrom), "+
+					"and a pure helper it needs lives in it or in a leaf package.", name, path)
+			}
+			if path == "net/http" || strings.HasPrefix(path, "net/http/") {
+				t.Errorf("%s imports %s: below the web layer nothing names net/http, the renderer neither. "+
+					"What it needs of a request (the host it came in on) is handed to it in render.Env.", name, path)
+			}
+		}
+	}
+	for path := range renderImports {
+		if !strings.HasPrefix(path, "zonewiki/internal/") {
+			t.Errorf("renderImports names %s, which is no package of go/internal/", path)
+		}
+	}
 }
 
 // layerOfFiles: a layer by its name, and its files.

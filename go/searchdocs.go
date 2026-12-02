@@ -30,6 +30,7 @@ import (
 	"unique"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/render"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/textsearch"
@@ -887,7 +888,7 @@ func sectionAnchorOf(heading string, level int) string {
 	if heading == "" || level > 3 {
 		return ""
 	}
-	return "#" + sectionAnchor(heading)
+	return "#" + render.SectionAnchor(heading)
 }
 
 // searchSections: a page's sections as the section index has them
