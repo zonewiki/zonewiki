@@ -662,7 +662,7 @@ This holds in the editor's and search's previews too, which insert rendered HTML
 
 - `X-Content-Type-Options: nosniff` on every response, so no JSON or text response runs as one.
 - An upload not shown inline goes out as `application/octet-stream` (`serveUpload`), so an uploaded `.js` can't be loaded by `<script src>`.
-- An upload is shown inline only as a type on a list (`inlineTypes` in `go/uploads.go`): the common pictures, sound and film, PDF, plain text, and SVG with a sandbox policy of its own, which runs none of its scripts.
+- An upload is shown inline only as a type on a list (`inlineTypes` in `go/uploadsweb.go`): the common pictures, sound and film, PDF, plain text, and SVG with a sandbox policy of its own, which runs none of its scripts.
   Never as whatever else the host's mime table names (`image/svg+xml-compressed` for `.svgz`): that is a download.
 
 ### No form in a page posts to Zonewiki

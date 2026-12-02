@@ -45,7 +45,8 @@ What each file and folder of the repository is for.
 │   ├── login.go            # The login gate's routes: /login, /logout
 │   ├── static.go           # public/ served as it is (gzipped, kept by the browser), from the folder or the binary's copy; a file sent with its type
 │   ├── files.go            # Zonewiki's own files: public/ and the docs from a folder on disk (--public, --docs, found from the binary when it is the user's own: ownfolder_*.go) or the binary's copies (zonefiles); zonewiki licenses
-│   ├── uploads.go          # Uploads: _assets/ served (a private page's and a group's from their folders, a task's from _tasks/files/<id>/), POST /api/upload
+│   ├── uploads.go          # Uploads: _assets/ (a private page's and a group's in their folders, a task's in _tasks/files/<id>/), a file's name and path, a file stored and committed
+│   ├── uploadsweb.go       # Uploads in the browser: _assets/ served to who sees them, inline only as passive media, and saved (POST /api/upload)
 │   ├── config.go           # What is fixed for the process, from the environment (read once into the wiki's cfg)
 │   ├── wiki.go             # One wiki as a running Zonewiki has it: the type Wiki, which holds what the process keeps of a wiki beside its files (the config from the environment, the settings in effect and their reloading, the page writes' locks, the page and search caches, the semantic index, the task store and what is kept beside the task files, sessions, throttles, connections, the morning's mail's state, the usage counts, the watches), and newWiki. A function that reaches any of it is a method of *Wiki, in the file of its area; main makes the wiki the process serves, a test makes its own (testWiki), and no variable holds one
 │   ├── configfile.go       # The settings file .zone/config: its keys, Settings (settings(), reloaded when the file changes), the line edits

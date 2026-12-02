@@ -191,6 +191,7 @@ var layerFiles = []layerOfFiles{
 		"tasksembed.go",
 		"tellweb.go",
 		"updates.go",
+		"uploadsweb.go",
 		"usageweb.go",
 		"views.go",
 		"watchweb.go",
@@ -240,7 +241,6 @@ var layerDebt = map[string]layerCount{
 	"server.go":         {7, 0},
 	"signout.go":        {1, 0},
 	"tasklogic.go":      {1, 4},
-	"uploads.go":        {16, 35},
 	"wiki.go":           {8, 0},
 }
 
