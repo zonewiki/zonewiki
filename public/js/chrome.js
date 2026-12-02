@@ -30,7 +30,7 @@ import { whileUsed } from './util.js';
   const tasksHref = bc.querySelector('.module-link[data-module="tasks"]')?.getAttribute('href');
   const intermediates = hist.slice(0, -1)
     .filter(p => !['index', '/notes', '/tasks', tasksHref].includes(p.slug)
-      && !/^private\/[^/]+\/index$/.test(p.slug) && (p.url || '').split('?')[0] !== tasksHref)
+      && !/^spaces\/~[^/]+\/index$/.test(p.slug) && (p.url || '').split('?')[0] !== tasksHref)
                             .slice(-maxPrev);
   const homeEl = bc.querySelector('.breadcrumb-home');
   if (!intermediates.length || !homeEl) return ready();

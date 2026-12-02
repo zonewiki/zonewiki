@@ -6,9 +6,9 @@ import { toSlug } from './mdtext.js';
 // `tasks: true`, the editor) and `[text](` pages as /page/ links. One
 // implementation for the editor and the task app's task fields (tasks.js). `page`
 // (its slug, or a function giving it; '' for text that is on no page, such as
-// a shared task's; null: unknown) says where the text is. On a page in a private folder, or in a group's
-// (groups/<group>/), `[[` also offers a new page in that folder: wikilinks
-// are absolute, so the page is named in full, `[[private/alice/idea|Idea]]`.
+// a shared task's; null: unknown) says where the text is. On a page in a private folder
+// (spaces/~<user>/), or in a group's (spaces/<group>/), `[[` also offers a new page in that folder: wikilinks
+// are absolute, so the page is named in full, `[[spaces/~alice/idea|Idea]]`.
 // What is offered is what every reader of the text sees: on a shared page no
 // private page and no group's, on a group's page that group's and the shared
 // ones: the others couldn't follow a link to anything else.
@@ -181,8 +181,9 @@ export function linkAutocomplete(ta, { tasks = false, page = null } = {}) {
     return [null];
   }
 
-  // With users (<body data-users>) private/ holds the users' private pages;
-  // without, it is an ordinary folder.
+  // With users (<body data-users>) spaces/ holds the users' private pages
+  // (spaces/~<user>/, the "~" a user's folder starts with) and the groups'
+  // (spaces/<group>/); without, it is an ordinary folder.
   const users = () => document.body.dataset.users === '1';
 
   // The page the text is on ('' for none, null: not known).
@@ -193,17 +194,17 @@ export function linkAutocomplete(ta, { tasks = false, page = null } = {}) {
   // group's; on a shared page (or text on no page) the shared ones.
   function offered() {
     const slug = typeof page === 'function' ? page() : page;
-    if (!users() || slug === null || slug.startsWith('private/')) return wikiPages;
+    if (!users() || slug === null || slug.startsWith('spaces/~')) return wikiPages;
     const own = privateFolder();   // a group's folder here, or ''
-    return wikiPages.filter(p => !/^(private|groups)\//.test(p) || own && p.startsWith(own + '/'));
+    return wikiPages.filter(p => !p.startsWith('spaces/') || own && p.startsWith(own + '/'));
   }
 
   // The folder of the private or the group's page being edited
-  // ("private/alice", "groups/dev"), or ''.
+  // ("spaces/~alice", "spaces/dev"), or ''.
   function privateFolder() {
     if (!users()) return '';
     const slug = typeof page === 'function' ? page() : page;
-    const m = /^(?:private|groups)\/[^/]+(?=\/)/.exec(slug || '');
+    const m = /^spaces\/[^/]+(?=\/)/.exec(slug || '');
     return m ? m[0] : '';
   }
 
@@ -213,10 +214,10 @@ export function linkAutocomplete(ta, { tasks = false, page = null } = {}) {
   // in the folder.
   function newPrivate(q, found) {
     const folder = privateFolder(), name = q.trim();
-    if (!folder || !name || /[|#]/.test(name) || /^(private|groups)\//i.test(name)) return found;
+    if (!folder || !name || /[|#]/.test(name) || /^spaces\//i.test(name)) return found;
     const slug = `${folder}/${toSlug(name)}`;
     if (slug === `${folder}/` || wikiPages.includes(slug)) return found;
-    const group = folder.startsWith('groups/') ? folder.slice('groups/'.length) : '';
+    const space = folder.slice('spaces/'.length), group = space.startsWith('~') ? '' : space;
     const offer = { value: `${slug}|${name}`, label: group ? `New page for @${group}: ${name}` : `New private page: ${name}`, meta: slug };
     const exact = toSlug(name);
     return found.includes(exact) ? [exact, offer, ...found.filter(p => p !== exact)] : [offer, ...found];
@@ -271,7 +272,7 @@ export function linkAutocomplete(ta, { tasks = false, page = null } = {}) {
       item.dataset.value = value;
       item.textContent = typeof m === 'string' ? m : m.label;
       // A page of a group: its mark before the slug.
-      if (typeof m === 'string' && users() && mode !== 'emoji' && mode !== 'task' && mode !== 'mention' && /^groups\/[^/]+\//.test(m)) {
+      if (typeof m === 'string' && users() && mode !== 'emoji' && mode !== 'task' && mode !== 'mention' && /^spaces\/[^~/][^/]*\//.test(m)) {
         item.textContent = `👥 ${m}`;
       }
       if (m.meta) {

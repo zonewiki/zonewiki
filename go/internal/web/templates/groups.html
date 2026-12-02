@@ -3,7 +3,7 @@
     that say who is in it, who owns it and what it is called; and for who
     may write the form that makes a group. An admin sees every group here
     (Other groups), says what a group includes and makes a group of groups,
-    and is told of folders in groups/ no one sees (groups.go;
+    and is told of folders in spaces/ no one sees (groups.go;
     docs/spec/users.md, Groups). A field that takes users or groups offers
     only those there are, as pills (js/namepick.js); without JavaScript it
     is text, and the server takes nothing else either. */ -}}
@@ -17,7 +17,7 @@
       {{- if .G.Via}}{{if .G.Direct}}, and {{end}}everyone in {{range $i, $v := .G.Via}}{{if $i}} and {{end}}<span class="group-via">{{$v.Name}}</span> <span class="user-you">({{range $k, $m := $v.Members}}{{if $k}}, {{end}}{{$m}}{{else}}nobody{{end}})</span>{{end}}
       {{- else if not .G.Direct}}nobody{{end}}
       {{- end}}{{with .G.Owners}} <span class="user-you group-owners">· owned by {{range $i, $o := .}}{{if $i}}, {{end}}{{$o}}{{end}}</span>{{end}}</span>
-    <span class="group-pages">{{if not .G.Member}}{{if .G.Folder}}<span title="Its folder groups/{{.G.Name}}/, which only its members see">has pages</span>{{end}}{{else if .G.Pages}}{{.G.Pages}} page{{if ne .G.Pages 1}}s{{end}}{{else}}no page yet{{end}}</span>
+    <span class="group-pages">{{if not .G.Member}}{{if .G.Folder}}<span title="Its folder spaces/{{.G.Name}}/, which only its members see">has pages</span>{{end}}{{else if .G.Pages}}{{.G.Pages}} page{{if ne .G.Pages 1}}s{{end}}{{else}}no page yet{{end}}</span>
     {{- /* What a group is for: a page only its members see, a task list only they see. */}}
     {{- if and .G.Member .Writes}}
     <span class="group-new"><a class="btn" href="/tasks?newlist_for=@{{.G.Name}}" title="A task list only {{.G.Name}} sees">New list</a></span>
@@ -117,7 +117,7 @@
 <p class="users-help">Whoever is in one of its groups is in it, also who joins one later.</p>
 <datalist id="all-groups">{{range .AllGroups}}<option value="{{.}}">{{end}}</datalist>
 {{- with .Stray}}
-<p class="users-help groups-stray" role="note"><strong>Seen by no one:</strong> {{range $i, $p := .}}{{if $i}}, {{end}}<code>{{$p}}</code>{{end}}. A folder in <code>groups/</code> is for the group of its name: put someone in that group (their Groups field on the <a href="/admin/users">admin page</a>), or move the folder on the host.</p>
+<p class="users-help groups-stray" role="note"><strong>Seen by no one:</strong> {{range $i, $p := .}}{{if $i}}, {{end}}<code>{{$p}}</code>{{end}}. A folder <code>spaces/&lt;name&gt;/</code> is for the group of that name: put someone in that group (their Groups field on the <a href="/admin/users">admin page</a>), or move the folder on the host.</p>
 {{- end}}
 {{- end}}
 </div>

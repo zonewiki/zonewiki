@@ -155,7 +155,7 @@
 {{.TasksHTML}}</article>
 </div>
 {{- end}}
-{{- /* A list's For, as a new page's: everyone, a group the user is in (its folder: groups/<g>/), only you (Private). */}}
+{{- /* A list's For, as a new page's: everyone, a group the user is in (its folder: spaces/<g>/), only you (Private). */}}
 {{define "list_for_select"}}<select name="{{.Name}}" id="{{.ID}}" title="Who sees the list and its tasks: where it is kept, as for a page">
 <option value="">Everyone who uses this wiki</option>
 {{- range .Groups}}<option value="group:{{.}}"{{if eq $.Value (print "group:" .)}} selected{{end}}>@{{.}}: its members see it</option>{{end}}
