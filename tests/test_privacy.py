@@ -364,9 +364,14 @@ def test_the_folders_before_spaces_are_no_ones(client, wiki):
         for slug in LEFT:
             resp = client.get(f"/page/{slug}", headers=HOST)
             assert resp.status_code == 404 and LEFT_WORD not in resp.get_data(as_text=True), (who, slug)
-        for path in ("/api/search?q=" + QUERY, "/search?q=" + QUERY, "/api/pages-list", "/pages", "/changes"):
+        for path in ("/api/search?q=" + QUERY, "/search?q=" + QUERY, "/api/pages-list", "/pages"):
             body = client.get(path, headers=HOST).get_data(as_text=True)
             assert LEFT_WORD not in body and "/left" not in body, (who, path)
+        # The past is another matter: what the history holds in private/alice/
+        # is alice's to read, and no one else's; no group dev, so no one's there.
+        changes = client.get("/changes", headers=HOST).get_data(as_text=True)
+        assert LEFT_WORD not in changes and "groups/dev/left" not in changes, who
+        assert ("private/alice/left" in changes) == (who == "alice"), who
         token = USERS[who][1]
         for tool, args in (("read_page", {"slug": "private/alice/left"}), ("read_page", {"slug": "groups"}),
                            ("search_wiki", {"query": QUERY}), ("grep_wiki", {"pattern": QUERY}), ("list_pages", {})):
