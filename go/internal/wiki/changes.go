@@ -257,9 +257,10 @@ func (wk *Wiki) WikiChanges(user Asker, of ChangesOf, limit int) []LogEntry {
 			return true
 		}
 		// One lying in private/ or groups/ now is no page of theirs: its
-		// past is asked by its folder alone, as SeesPast asks it.
+		// past is asked by its folder and by what it became, as SeesPast
+		// asks it (pastNoshare).
 		if wk.inFormerFolders(slug) {
-			return !wk.inNoshareFolder(slug)
+			return !wk.pastNoshare(slug)
 		}
 		return !wk.IsNoshare(slug)
 	}

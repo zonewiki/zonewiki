@@ -300,19 +300,29 @@ func (wk *Wiki) keptNowhere(rel string) (folder string, spaces, ok bool) {
 // as git's icase pathspec finds a folder for the name checks
 // (folderHasHistory): a letter only Unicode folds to one of theirs (the
 // Kelvin sign, ſ) makes the path no one's, so no name check misses what
-// is read here; anything else there no one's too. For the doors that read
-// the past alone (CanSeeInHistory): what lies in those folders now is
-// PlaceOf's, no one's.
+// is read here; anything else there no one's too. What the history holds
+// in spaces/ is read the same way, a user's (~) and a group's folder alike,
+// where PlaceOf, for what is on disk, folds every case: ſpaces/kit/ or a
+// Kelvin-sign Kit is no one's in the past. For the doors that read the past
+// alone (CanSeeInHistory): what lies in those folders now is PlaceOf's, no
+// one's.
 func (wk *Wiki) HistoryPlaceOf(rel string) Place {
 	s := wk.Settings()
 	dir, rest, _ := strings.Cut(path.Clean(rel), "/")
 	name, _, inside := strings.Cut(asciiLower(rest), "/")
+	user, mine := strings.CutPrefix(name, userMark)
 	switch {
-	case s == nil || s.Users == nil || !inside:
-	case asciiLower(dir) == closedPrivate && s.Users[name] != nil:
-		return Place{OfUser, name}
-	case asciiLower(dir) == closedGroups && GroupNameRE.MatchString(name):
+	case s == nil || s.Users == nil:
+	case asciiLower(dir) == SpacesDir && !inside:
+		return Place{Kind: OfNoOne}
+	case asciiLower(dir) == closedPrivate && inside && s.Users[name] != nil,
+		asciiLower(dir) == SpacesDir && mine && UserNameRE.MatchString(user) && s.Users[user] != nil:
+		return Place{OfUser, strings.TrimPrefix(name, userMark)}
+	case asciiLower(dir) == closedGroups && inside && GroupNameRE.MatchString(name),
+		asciiLower(dir) == SpacesDir && !mine && GroupNameRE.MatchString(name):
 		return Place{OfGroup, name}
+	case asciiLower(dir) == SpacesDir, strings.EqualFold(dir, SpacesDir):
+		return Place{Kind: OfNoOne} // a spelling the name check (:(icase), A–Z alone) can't find
 	}
 	return wk.PlaceOf(rel)
 }

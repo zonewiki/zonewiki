@@ -374,6 +374,7 @@ Private is hidden inside Zonewiki, not encrypted: the files, the git history and
 ### The history from before spaces/
 
 What git holds in `private/<user>/` is read by that user, a user of that name now, and what it holds in `groups/<group>/` by who is in that group now (a connection's limits applied as for `spaces/<group>/`); by no one else, and anything else there by no one (`HistoryPlaceOf` in `go/internal/wiki/place.go`, cleaned as before `spaces/`, the folder and the name in any ASCII case: what the name checks find with git's icase, and no letter only Unicode folds to theirs).
+What it holds in `spaces/` is read the same way (`ſpaces/kit/` is no one's in the history), so a group's or a user's name that the checks find free has no past there for its new people to read.
 Only the doors that read the past ask it, through one function, `CanSeeInHistory`: a page's versions (`PageLog`), a version, a diff, Changes and the MCP tool `history` (`WikiChanges`), the names in a commit's message (`HideNames`), Deleted Pages (`SeesPast`) and a watched page's news.
 Every door to what is on disk asks `CanSeePath`, which `PlaceOf` answers: there `private/` and `groups/` are no one's, so a file lying there is seen, found and written by nobody, and a page whose past alone is the user's is read as one that isn't there.
 Restore and undo write, so they ask `CanWrite` and `CanSeePath`: nothing from the history comes back into those folders.

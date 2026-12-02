@@ -545,6 +545,20 @@ func (wk *Wiki) inNoshareFolder(slug string) bool {
 	return false
 }
 
+// pastNoshare: in sharing mode, the past of slug, a page nobody sees now
+// (deleted, or in private/ or groups/ from before spaces/), is left out:
+// its folder is not for sharing, by its name or by the name it became in
+// spaces/ (FormerPathNow), or the page lying now where it became is not
+// (IsNoshare of that page: its own tags). Nothing of a file lying at slug
+// itself is read.
+func (wk *Wiki) pastNoshare(slug string) bool {
+	if wk.inNoshareFolder(slug) {
+		return true
+	}
+	now, ok := FormerPathNow(slug)
+	return ok && wk.IsNoshare(now)
+}
+
 // SeesPast: how rq's user reads the past of the page slug, for the doors
 // that read nothing else (its versions, a version, a diff; Deleted Pages):
 // shown, as a page they see now (HiddenPage), or only in its past (past),
@@ -552,12 +566,13 @@ func (wk *Wiki) inNoshareFolder(slug string) bool {
 // lies there now (CanSeeInHistory: what git holds in private/ and groups/
 // from before spaces/). A page seen only in its past is read as one that
 // isn't there: nothing of a file at its path is read for it, its tags
-// neither (in sharing mode only its folder hides it, as a deleted page's).
+// neither (in sharing mode only its folder hides it, as a deleted page's,
+// and what it became: pastNoshare).
 func (wk *Wiki) SeesPast(rq *Req, slug string) (shown, past bool) {
 	if wk.CanSee(rq.User, slug) {
 		return !wk.HiddenPage(rq, slug), false
 	}
-	if !wk.CanSeeInHistory(rq.User, slug) || rq.Sharing && wk.inNoshareFolder(slug) {
+	if !wk.CanSeeInHistory(rq.User, slug) || rq.Sharing && wk.pastNoshare(slug) {
 		return false, false
 	}
 	return true, true

@@ -1044,3 +1044,18 @@ func TestMoveToSpacesDryRunStates(t *testing.T) {
 	}
 	sameFiles(t, before, wikiFiles(t, wk))
 }
+
+// Sharing mode judges a past in private/ or groups/ by its folders' names
+// and by the page lying now where it became, never by a file lying at the
+// old path: a tag there hides nothing, and its absence shows nothing.
+func TestPastNoshareReadsNothingAtTheOldPath(t *testing.T) {
+	wk := layoutWiki(t, "2", "private/alice/x.md", "---\ntags: [noshare]\n---\n# X\n", "private/alice/y.md", "# Y\n",
+		"spaces/~alice/y.md", "---\ntags: [noshare]\n---\n# Y\n")
+	wk.Settings().NoshareTags = map[string]bool{"noshare": true}
+	if wk.pastNoshare("private/alice/x") {
+		t.Error("the tag of a file at the old path was read")
+	}
+	if !wk.pastNoshare("private/alice/y") || !wk.pastNoshare("Private/Alice/y") {
+		t.Error("the page now where it became isn't asked")
+	}
+}
