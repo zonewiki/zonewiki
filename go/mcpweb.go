@@ -39,6 +39,11 @@ func laterVersion(r *http.Request, body []byte) (*rpcResponse, bool) {
 		", not "+v+": begin with initialize"), true
 }
 
+// tools: the assistants' tools of the server's wiki, for one call. They hold
+// nothing but the wiki, so one made per call is the same as one kept, and
+// the server keeps nothing beside its wiki.
+func (sv *server) tools() *tools { return &tools{wk: sv.wk} }
+
 // mcpAuthorized: the request carries the wiki's MCP token as a bearer
 // token, or with users one user's token (configfile.go): the tools act
 // as that user. The tools write (pages, tasks), so /mcp is off until a
@@ -178,7 +183,7 @@ func (sv *server) mcpEndpoint(w http.ResponseWriter, r *http.Request) {
 		}
 		replies := []*rpcResponse{}
 		for _, m := range batch {
-			reply, err := sv.wk.handleMCP(m, user, call)
+			reply, err := sv.tools().handleMCP(m, user, call)
 			if err != nil {
 				serverError(w, r, err)
 				return
@@ -198,7 +203,7 @@ func (sv *server) mcpEndpoint(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, refusal)
 		return
 	}
-	reply, err := sv.wk.handleMCP(body, user, call)
+	reply, err := sv.tools().handleMCP(body, user, call)
 	if err != nil {
 		serverError(w, r, err)
 		return
@@ -239,10 +244,10 @@ func (sv *server) callMCPTool(r *http.Request, name string, args jsonObj) ([]too
 	var out []toolContent
 	var err error
 	if tool.content != nil {
-		out, err = tool.content(sv.wk, args, base, userOf(r))
+		out, err = tool.content(sv.tools(), args, base, userOf(r))
 	} else {
 		var text string
-		text, err = tool.run(sv.wk, args, base, userOf(r))
+		text, err = tool.run(sv.tools(), args, base, userOf(r))
 		out = textContent(text)
 	}
 	// What an operation refused (a bad date, a page that isn't there, a

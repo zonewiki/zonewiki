@@ -70,6 +70,10 @@ func testWiki(t testing.TB, pages map[string]string) *Wiki {
 // whose methods are the handlers and the views (server.go).
 func web(wk *Wiki) *server { return &server{wk: wk} }
 
+// toolsFor gives the test the assistants' tools of its wiki: what answers
+// the MCP protocol for wk, whose methods are the tools (mcp.go).
+func toolsFor(wk *Wiki) *tools { return &tools{wk: wk} }
+
 func TestWikilinks(t *testing.T) {
 	wk := testWiki(t, nil)
 	slugs := map[string]bool{"index": true, "notes/my-page": true, "secret": true, "Odd Name": true}

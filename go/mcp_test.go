@@ -29,7 +29,7 @@ func set[T any](t *testing.T, v *T, to T) {
 // replyText: the reply to msg as JSON text ("null" for none).
 func replyText(t *testing.T, wk *Wiki, msg string, call func(string, jsonObj) ([]toolContent, error)) string {
 	t.Helper()
-	reply, err := wk.handleMCP(json.RawMessage(msg), asker{}, call)
+	reply, err := toolsFor(wk).handleMCP(json.RawMessage(msg), asker{}, call)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -147,11 +147,11 @@ func TestLongGuidesAreCut(t *testing.T) {
 	wk := testWiki(t, map[string]string{"wiki-guide": "# Wiki guide\n\n" + strings.Repeat("x", 100),
 		"tickets/CLAUDE": "# Tickets\n\nOne folder per ticket.\n", "tickets/bug-1": "# Bug\n"})
 	set(t, &guideChars, 20)
-	if got := wk.instructionsWithGuide(asker{}); !strings.HasSuffix(got, "\n\n# Wiki guide\n\nxxxxxx\n\n[… cut here: read_page \"wiki-guide\" for the rest]") {
+	if got := toolsFor(wk).instructionsWithGuide(asker{}); !strings.HasSuffix(got, "\n\n# Wiki guide\n\nxxxxxx\n\n[… cut here: read_page \"wiki-guide\" for the rest]") {
 		t.Errorf("instructions: %q", got[len(got)-100:])
 	}
 	set(t, &folderGuideChars, 10)
-	err := wk.checkGuides(jsonObj{}, []string{"tickets/bug-1"}, asker{})
+	err := toolsFor(wk).checkGuides(jsonObj{}, []string{"tickets/bug-1"}, asker{})
 	if err == nil || !strings.Contains(err.Error(), "# Tickets\n\n\n[… cut here: read_page \"tickets/CLAUDE\" for the rest]") {
 		t.Errorf("refusal: %v", err)
 	}
@@ -160,7 +160,7 @@ func TestLongGuidesAreCut(t *testing.T) {
 func TestToolListNamesGuidedFolders(t *testing.T) {
 	wk := testWiki(t, nil)
 	desc := func() string {
-		for _, tool := range wk.toolList(asker{}) {
+		for _, tool := range toolsFor(wk).toolList(asker{}) {
 			if tool["name"] == "read_guides" {
 				return tool["description"].(string)
 			}
@@ -180,7 +180,7 @@ func TestToolListNamesGuidedFolders(t *testing.T) {
 func TestLinkedFromIsCut(t *testing.T) {
 	wk := testWiki(t, map[string]string{"golf": "# Golf\n", "c": "[[golf]]\n", "d": "[[golf]]\n", "e": "[[golf]]\n"})
 	set(t, &backlinksShown, 2)
-	if got := wk.mcpPageLinks("golf", "# Golf\n", asker{}); !strings.HasSuffix(got, "Linked from (3): c, d, … and 1 more") {
+	if got := toolsFor(wk).mcpPageLinks("golf", "# Golf\n", asker{}); !strings.HasSuffix(got, "Linked from (3): c, d, … and 1 more") {
 		t.Errorf("got %q", got)
 	}
 }
@@ -242,7 +242,7 @@ func TestCatastrophicRegexIsFast(t *testing.T) {
 	wk := testWiki(t, map[string]string{"slow": "# Slow\n\n" + strings.Repeat("a", 5000) + "!\n"})
 	start := time.Now()
 	args, _ := jsonobj.Parse([]byte(`{"find": "(a+)+$", "replace": "x", "regex": true, "dry_run": false}`))
-	out, err := wk.replaceInPages(args, "", asker{})
+	out, err := toolsFor(wk).replaceInPages(args, "", asker{})
 	if err != nil || out != `Nothing matches "(a+)+$" outside code.` || time.Since(start) > 2*time.Second {
 		t.Errorf("%q %v in %v", out, err, time.Since(start))
 	}
@@ -331,7 +331,7 @@ func TestMCPKnowsWhatItAnswers(t *testing.T) {
 	for _, method := range []string{"initialize", "ping", "tools/list", "tools/call", "server/discover",
 		"resources/list", "prompts/list", "subscriptions/listen", "logging/setLevel", "completion/complete"} {
 		msg := `{"jsonrpc":"2.0","id":1,"method":"` + method + `","params":{"name":"zone_help","arguments":{}}}`
-		reply, err := wk.handleMCP(json.RawMessage(msg), asker{}, call)
+		reply, err := toolsFor(wk).handleMCP(json.RawMessage(msg), asker{}, call)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -435,7 +435,7 @@ func TestRepeatFieldsKeepWhatIsntGiven(t *testing.T) {
 func TestTaskSearchIsAskedBeforeItSearches(t *testing.T) {
 	wk := testWiki(t, nil)
 	user := asker{}
-	s, err := wk.taskSearchAsked(jsonObj{"tag": json.RawMessage(`"#Work, home,"`), "status": json.RawMessage(`"updated"`)}, user)
+	s, err := toolsFor(wk).taskSearchAsked(jsonObj{"tag": json.RawMessage(`"#Work, home,"`), "status": json.RawMessage(`"updated"`)}, user)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -453,7 +453,7 @@ func TestTaskSearchIsAskedBeforeItSearches(t *testing.T) {
 		{jsonObj{"status": json.RawMessage(`"gone"`), "order": json.RawMessage(`"title"`)}, "status must be open, closed, all or updated"},
 		{jsonObj{"order": json.RawMessage(`"title"`)}, "order must be deadline or manual"},
 	} {
-		if _, err := wk.taskSearchAsked(c.args, user); err == nil || err.Error() != c.want {
+		if _, err := toolsFor(wk).taskSearchAsked(c.args, user); err == nil || err.Error() != c.want {
 			t.Errorf("%v: %v, want %q", c.args, err, c.want)
 		}
 	}
@@ -476,19 +476,19 @@ func TestSectionLinesGoByTheParser(t *testing.T) {
 		{"a page break in the text", "## A\n\nx\fy\n\n## B\n", "A", 0, 5},
 	}
 	for _, c := range cases {
-		start, end, ok := wk.sectionLines(lines(c.text), c.heading)
+		start, end, ok := toolsFor(wk).sectionLines(lines(c.text), c.heading)
 		if !ok || start != c.start || end != c.end {
 			t.Errorf("%s: %d-%d %v, want %d-%d", c.name, start, end, ok, c.start, c.end)
 		}
 	}
-	if _, _, ok := wk.sectionLines(lines("<!--\n## hidden\n-->\n"), "hidden"); ok {
+	if _, _, ok := toolsFor(wk).sectionLines(lines("<!--\n## hidden\n-->\n"), "hidden"); ok {
 		t.Error("a ## in a comment is no heading")
 	}
-	got, ok := wk.appendAt("## A\n\na\n\n<!--\n## hidden\n-->\n\nb\n\n## C\n", "ADDED", "A")
+	got, ok := toolsFor(wk).appendAt("## A\n\na\n\n<!--\n## hidden\n-->\n\nb\n\n## C\n", "ADDED", "A")
 	if !ok || got != "## A\n\na\n\n<!--\n## hidden\n-->\n\nb\n\nADDED\n\n## C\n" {
 		t.Errorf("%v %q", ok, got)
 	}
-	if got := wk.noHeading("p", "---\n## no\n---\nT\n---\n\n## A ##\n", "x"); got != `p has no heading "x". Its headings: "T", "A".` {
+	if got := toolsFor(wk).noHeading("p", "---\n## no\n---\nT\n---\n\n## A ##\n", "x"); got != `p has no heading "x". Its headings: "T", "A".` {
 		t.Error(got)
 	}
 }

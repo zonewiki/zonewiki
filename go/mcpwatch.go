@@ -10,8 +10,8 @@ import (
 
 // followListTool: watch_page with '#name': the user follows the task list
 // (followListOp), or no longer.
-func (wk *Wiki) followListTool(user asker, ref string, on bool) (string, error) {
-	l, err := wk.followListOp(user, cleanList(ref), on)
+func (tl *tools) followListTool(user asker, ref string, on bool) (string, error) {
+	l, err := tl.wk.followListOp(user, cleanList(ref), on)
 	if err != nil {
 		return "", toolErr(err.Error() + ". search_tasks lists the lists by their names.")
 	}
@@ -28,8 +28,8 @@ const noWatchMsg = "This wiki has no users, so there is nobody else whose change
 // folder (with a slash after it), or with watch false no longer. A tool
 // that writes, though nothing of the wiki: a connection that only reads
 // doesn't change what its user watches either.
-func (wk *Wiki) watchPageTool(args jsonObj, base string, user asker) (string, error) {
-	if !wk.mayWatch(user) {
+func (tl *tools) watchPageTool(args jsonObj, base string, user asker) (string, error) {
+	if !tl.wk.mayWatch(user) {
 		return "", toolErr(noWatchMsg)
 	}
 	raw, err := strArg(args, "slug", true)
@@ -44,18 +44,18 @@ func (wk *Wiki) watchPageTool(args jsonObj, base string, user asker) (string, er
 	}
 	raw = strings.TrimSpace(raw)
 	if list, isList := strings.CutPrefix(raw, "#"); isList {
-		return wk.followListTool(user, list, on)
+		return tl.followListTool(user, list, on)
 	}
 	key := ""
 	if strings.HasSuffix(raw, "/") {
-		key = wk.watchKey(user, "", raw)
-	} else if slug := wk.mcpPageSlug(raw, user); slug != "" {
-		key = wk.watchKey(user, slug, "")
+		key = tl.wk.watchKey(user, "", raw)
+	} else if slug := tl.mcpPageSlug(raw, user); slug != "" {
+		key = tl.wk.watchKey(user, slug, "")
 	}
 	if key == "" {
 		return "", toolErr("No page " + strconv.Quote(raw) + ". Use list_pages to find its slug; a folder takes a slash after it ('projects/').")
 	}
-	wk.setWatch(user, key, on)
+	tl.wk.setWatch(user, key, on)
 	what := "the page " + key
 	if strings.HasSuffix(key, "/") {
 		what = "the folder " + key + " (every page in it, those made later too)"

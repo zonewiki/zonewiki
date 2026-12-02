@@ -509,7 +509,7 @@ func TestAReadOnlyAskerChangesNothing(t *testing.T) {
 	if _, err := wk.reorderTasks(reading, nil, orderPos{At: "top"}, "Reorder tasks"); !refusedWith(err, refusedReadOnly) {
 		t.Errorf("tasks moved in the manual order by an asker that only reads: %v", err)
 	}
-	for _, tool := range wk.toolList(reading) {
+	for _, tool := range toolsFor(wk).toolList(reading) {
 		if name := tool["name"].(string); writeTool(name) {
 			t.Errorf("an asker that only reads is given %s", name)
 		}

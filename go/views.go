@@ -776,7 +776,7 @@ func (sv *server) pageFiles(rq *Req, targets []string) []shownFile {
 			u.Host != "" && !strings.EqualFold(u.Host, requestHost(rq)) {
 			continue
 		}
-		path, name, ok := sv.wk.uploadFile(u.Path, rq.user)
+		path, name, ok := sv.tools().uploadFile(u.Path, rq.user)
 		if !ok || seen[path] {
 			continue
 		}

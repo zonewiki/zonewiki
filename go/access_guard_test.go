@@ -100,7 +100,7 @@ func TestAWriteIsAskedWithWhatItWrites(t *testing.T) {
 		"changes.go undoOffers":                1, // no Undo at all, before a commit is looked at: the commits are of many places
 		"importsweb.go server.importForm":      1, // Import pages' form, on which the place is chosen
 		"importsweb.go server.importUpload":    1, // before the upload is read, which says the place
-		"mcpguides.go toolList":                1, // which tools a connection is given: a tool is of no place
+		"mcpguides.go tools.toolList":          1, // which tools a connection is given: a tool is of no place
 		"mcpweb.go server.callMCPTool":         1, // a writing tool, refused before it reads what it is to write
 		"pageops.go renameTagOp":               1, // a tag is in no one list: its rename writes every place's tasks
 		"routes.go server.apiPagesList":        1, // is Import pages listed: its place is chosen on the form
@@ -244,7 +244,7 @@ func TestTheKeptFoldersAreBuiltInOnePlace(t *testing.T) {
 		"configfile.go takeSettings":        1, // the same, why a change waits for a restart
 		"groups.go groupNameUsed":           1, // the folders in groups/, by their names
 		"groups.go groupTakenMsg":           1, // a message
-		"mcpargs.go notYours":               5, // a refusal, naming the folder
+		"mcpargs.go tools.notYours":         5, // a refusal, naming the folder
 		"merge.go commitOthersDrafts":       2, // what lies uncommitted in the two folders
 		"pages.go pageFolders":              1, // groups/ itself, no folder for a page
 		"server.go server.logStartWarnings": 6, // the start's warnings
@@ -569,13 +569,14 @@ func (s *source) named(n ast.Node, names ...string) bool {
 
 // function: a function of the package by its name: one declared at its top,
 // a method of Wiki, which is what a function that reaches a wiki's state
-// is (wiki.go), or a method of server, which is what one of a web file is
-// (server.go). nil when there is none.
+// is (wiki.go), a method of server, which is what one of a web file is
+// (server.go), or a method of tools, which is what one of an mcp file is
+// (mcp.go). nil when there is none.
 func (s *source) function(name string) types.Object {
 	if obj, ok := s.pkg.Scope().Lookup(name).(*types.Func); ok {
 		return obj
 	}
-	for _, typ := range []string{"Wiki", "server"} {
+	for _, typ := range []string{"Wiki", "server", "tools"} {
 		if obj, ok := s.member(typ, name).(*types.Func); ok {
 			return obj
 		}
@@ -672,7 +673,8 @@ func declared(d ast.Decl) []declaration {
 		// A method of Wiki is a function that is handed its wiki: named as
 		// a function, so that a list's entry stays what it was when one
 		// becomes the other. A method of server, a web file's (server.go),
-		// is named with its type as any other method: server.page.
+		// or of tools, an mcp file's (mcp.go), is named with its type as any
+		// other method: server.page, tools.readPage.
 		if x.Recv != nil && len(x.Recv.List) == 1 && receiver(x.Recv.List[0].Type) != "Wiki" {
 			name = receiver(x.Recv.List[0].Type) + "." + name
 		}

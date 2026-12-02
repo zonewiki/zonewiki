@@ -142,7 +142,7 @@ func (sv *server) apiUpload(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	} else if !ours {
-		http.Error(w, sv.wk.notYours(strings.Trim(page, "/"), userOf(r)), http.StatusNotFound)
+		http.Error(w, sv.tools().notYours(strings.Trim(page, "/"), userOf(r)), http.StatusNotFound)
 		return
 	}
 	if !owner.writes(sv.wk, userOf(r)) {

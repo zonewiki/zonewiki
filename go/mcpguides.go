@@ -41,13 +41,13 @@ var (
 // guideText: a guide file's text with its imports in place. Files in seen
 // (already part of another guide) are left out; an import that isn't a page
 // of the wiki, or one user may not see, stays as written.
-func (wk *Wiki) guideText(path string, user asker, seen map[string]bool, depth int) string {
+func (tl *tools) guideText(path string, user asker, seen map[string]bool, depth int) string {
 	seen[path] = true
 	text, err := readPageText(path)
 	if err != nil {
 		return ""
 	}
-	root := resolvePath(wk.cfg.Data)
+	root := resolvePath(tl.wk.cfg.Data)
 	var out []string
 	for _, line := range mdtext.SplitLines(text) {
 		line = mdtext.LineBody(line)
@@ -55,10 +55,10 @@ func (wk *Wiki) guideText(path string, user asker, seen map[string]bool, depth i
 			target := resolvePath(filepath.Join(filepath.Dir(path), m[1]))
 			if rel, ok := relInside(root, target); ok {
 				if st, err := os.Stat(target); err == nil && st.Mode().IsRegular() &&
-					wk.safePath(strings.TrimSuffix(filepath.ToSlash(rel), ".md")) == target &&
-					wk.canSeePath(user, filepath.ToSlash(rel)) {
+					tl.wk.safePath(strings.TrimSuffix(filepath.ToSlash(rel), ".md")) == target &&
+					tl.wk.canSeePath(user, filepath.ToSlash(rel)) {
 					if !seen[target] {
-						out = append(out, wk.guideText(target, user, seen, depth+1))
+						out = append(out, tl.guideText(target, user, seen, depth+1))
 					}
 					continue
 				}
@@ -74,8 +74,8 @@ type guide struct{ id, slug, text string }
 // folderGuides: the guides for a page at slug: the wiki's first, then each
 // folder's on the way down to the page's. Those user may see: not the
 // guide in another user's private folder.
-func (wk *Wiki) folderGuides(slug string, user asker) []guide {
-	root := resolvePath(wk.cfg.Data)
+func (tl *tools) folderGuides(slug string, user asker) []guide {
+	root := resolvePath(tl.wk.cfg.Data)
 	parts := strings.Split(slug, "/")
 	parts = parts[:len(parts)-1]
 	seen := map[string]bool{}
@@ -105,10 +105,10 @@ func (wk *Wiki) folderGuides(slug string, user asker) []guide {
 			if !ok {
 				continue // a link to a file outside the wiki
 			}
-			if seen[p] || !wk.canSeePath(user, filepath.ToSlash(rel)) {
+			if seen[p] || !tl.wk.canSeePath(user, filepath.ToSlash(rel)) {
 				continue
 			}
-			if text := wk.guideText(p, user, seen, 0); text != "" {
+			if text := tl.guideText(p, user, seen, 0); text != "" {
 				sum := sha256.Sum256([]byte(text))
 				g := strings.TrimSuffix(filepath.ToSlash(rel), filepath.Ext(rel))
 				found = append(found, guide{g + ":" + hex.EncodeToString(sum[:])[:8], g, text})
@@ -124,13 +124,13 @@ func cutGuide(g guide) string {
 
 // checkGuides refuses a write to these pages while a guide for them isn't
 // among the ids in args' guides: the error gives the missing guides' text.
-func (wk *Wiki) checkGuides(args jsonObj, slugs []string, user asker) error {
+func (tl *tools) checkGuides(args jsonObj, slugs []string, user asker) error {
 	// A page user may read but not change (a viewer's, a guide for anyone
 	// but an admin) is refused here already: not after the guides were
 	// read and the call sent again.
 	for _, slug := range slugs {
-		if wk.readOnly(user, slug) && wk.safePath(slug) != "" {
-			return toolErr(wk.readOnlyWhy(user, slug).String())
+		if tl.wk.readOnly(user, slug) && tl.wk.safePath(slug) != "" {
+			return toolErr(tl.wk.readOnlyWhy(user, slug).String())
 		}
 	}
 	given, err := idsArg(args, "guides", "guides must be a list of guide ids")
@@ -140,7 +140,7 @@ func (wk *Wiki) checkGuides(args jsonObj, slugs []string, user asker) error {
 	var needed []guide
 	ids := map[string]bool{}
 	for _, slug := range slugs {
-		for _, g := range wk.folderGuides(slug, user) {
+		for _, g := range tl.folderGuides(slug, user) {
 			if !ids[g.id] {
 				ids[g.id] = true
 				needed = append(needed, g)
@@ -179,8 +179,8 @@ func guideFolder(g string) string {
 
 // guidedFolders: the folders with a guide of their own, as (folder, the
 // guide's title), the root ("") first; those user may see.
-func (wk *Wiki) guidedFolders(user asker) [][2]string {
-	root := resolvePath(wk.cfg.Data)
+func (tl *tools) guidedFolders(user asker) [][2]string {
+	root := resolvePath(tl.wk.cfg.Data)
 	var folders []string
 	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil || !d.IsDir() {
@@ -205,7 +205,7 @@ func (wk *Wiki) guidedFolders(user asker) [][2]string {
 		if folder != "" {
 			page = folder + "/page"
 		}
-		for _, g := range wk.folderGuides(page, user) {
+		for _, g := range tl.folderGuides(page, user) {
 			if guideFolder(g.slug) == folder {
 				title := cutRunes(mdtext.PageTitle(g.text, ""), 60, "")
 				if title == "" {
@@ -223,12 +223,12 @@ func (wk *Wiki) guidedFolders(user asker) [][2]string {
 // folders that have guides, so the model knows to read one before drafting
 // for it. Who changes nothing (a viewer, a connection that only reads) is
 // given no tool that writes.
-func (wk *Wiki) toolList(user asker) []map[string]any {
+func (tl *tools) toolList(user asker) []map[string]any {
 	all := mcpTools
-	if wk.changesNothing(user) {
+	if tl.wk.changesNothing(user) {
 		all = slices.DeleteFunc(slices.Clone(all), func(t map[string]any) bool { return writeTool(t["name"].(string)) })
 	}
-	folders := wk.guidedFolders(user)
+	folders := tl.guidedFolders(user)
 	if len(folders) == 0 {
 		return all
 	}
@@ -254,7 +254,7 @@ func (wk *Wiki) toolList(user asker) []map[string]any {
 	return tools
 }
 
-func (wk *Wiki) readGuides(args jsonObj, base string, user asker) (string, error) {
+func (tl *tools) readGuides(args jsonObj, base string, user asker) (string, error) {
 	raw, err := strArg(args, "slug", false)
 	if err != nil {
 		return "", err
@@ -264,30 +264,30 @@ func (wk *Wiki) readGuides(args jsonObj, base string, user asker) (string, error
 	// A folder is one by the pages user sees in it, never by what is on
 	// disk: whether another user's private folder, a group's they aren't
 	// in, or a folder outside the wiki is there is none of their business.
-	if folder != "" && wk.safePath(folder+"/page") == "" {
+	if folder != "" && tl.wk.safePath(folder+"/page") == "" {
 		return "", toolErr(strconv.Quote(folder) + " is no page or folder of this wiki")
 	}
 	var slug string
 	switch {
 	case folder == "":
 		slug = "page"
-	case strings.HasSuffix(raw, "/") || slices.ContainsFunc(wk.visiblePages(user), func(p PageFile) bool {
+	case strings.HasSuffix(raw, "/") || slices.ContainsFunc(tl.wk.visiblePages(user), func(p PageFile) bool {
 		return strings.HasPrefix(p.Slug, folder+"/")
 	}):
 		slug = folder + "/page"
 	default:
-		if slug, err = wk.pageOrSeenSlug(folder, user); err != nil {
+		if slug, err = tl.pageOrSeenSlug(folder, user); err != nil {
 			return "", err
 		}
 	}
-	if !wk.canSee(user, slug) {
-		return "", toolErr(wk.notYours(folder+"/", user))
+	if !tl.wk.canSee(user, slug) {
+		return "", toolErr(tl.notYours(folder+"/", user))
 	}
 	known, err := idsArg(args, "guides", "guides must be a list of guide ids")
 	if err != nil {
 		return "", err
 	}
-	found := wk.folderGuides(slug, user)
+	found := tl.folderGuides(slug, user)
 	where := "the wiki"
 	if folder != "" && slug == folder+"/page" {
 		where = folder + "/"
@@ -316,8 +316,8 @@ func (wk *Wiki) readGuides(args jsonObj, base string, user asker) (string, error
 // guideIDLine: for read_page of a whole guide, its id, as reading it counts
 // as reading the guide. Not when it imports other pages, which the model
 // hasn't seen then.
-func (wk *Wiki) guideIDLine(slug, content string, user asker) string {
-	for _, g := range wk.folderGuides(slug, user) {
+func (tl *tools) guideIDLine(slug, content string, user asker) string {
+	for _, g := range tl.folderGuides(slug, user) {
 		if g.slug == slug {
 			if g.text != strings.TrimSpace(content) {
 				return "guide: yes; it imports other pages, read_guides shows it whole\n"
@@ -333,8 +333,8 @@ func (wk *Wiki) guideIDLine(slug, content string, user asker) string {
 }
 
 // guideNote: after a write to a guide, its new id, which the next writes pass.
-func (wk *Wiki) guideNote(slug string, user asker) string {
-	for _, g := range wk.folderGuides(slug, user) {
+func (tl *tools) guideNote(slug string, user asker) string {
+	for _, g := range tl.folderGuides(slug, user) {
 		if g.slug == slug {
 			return "\nNote: " + slug + " is a guide; its id is now " + g.id + ": pass that one from now on."
 		}
@@ -344,15 +344,15 @@ func (wk *Wiki) guideNote(slug string, user asker) string {
 
 // instructionsWithGuide: the server's instructions for initialize, plus the
 // wiki's guide, or, without one, a nudge to start it.
-func (wk *Wiki) instructionsWithGuide(user asker) string {
-	return wk.instructionsFor(mcpInstructions + wk.groupsNote(user))
+func (tl *tools) instructionsWithGuide(user asker) string {
+	return tl.instructionsFor(mcpInstructions + tl.groupsNote(user))
 }
 
 // groupsNote: for a user who is in a group, where its pages are and who
 // sees them, said with the instructions: an assistant that files a page
 // must know that the folder decides who reads it.
-func (wk *Wiki) groupsNote(user asker) string {
-	in := wk.groupPlaces(user)
+func (tl *tools) groupsNote(user asker) string {
+	in := tl.wk.groupPlaces(user)
 	if len(in) == 0 {
 		return ""
 	}
@@ -368,9 +368,9 @@ func (wk *Wiki) groupsNote(user asker) string {
 
 // instructionsFor: base (the server's instructions, with what holds for
 // this user) and the wiki's guide, or the nudge to start one.
-func (wk *Wiki) instructionsFor(base string) string {
+func (tl *tools) instructionsFor(base string) string {
 	guide := ""
-	if p := wk.safePath(guideSlug); p != "" {
+	if p := tl.wk.safePath(guideSlug); p != "" {
 		if text, err := readPageText(p); err == nil {
 			guide = strings.TrimSpace(text)
 		}

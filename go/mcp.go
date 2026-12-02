@@ -40,6 +40,22 @@ const mcpInstructions = "Zonewiki is the user's personal wiki: their pages in ma
 	"folder's CLAUDE.md or AGENTS.md) say where things go and how to write them: " +
 	"call read_guides before drafting, and pass their ids as guides when writing."
 
+// tools is the assistants' tools of one wiki: what answers the MCP
+// protocol and runs a tool. Every function of an mcp file (layerFiles in
+// layers_guard_test.go) that reaches the wiki is a method of *tools, its
+// receiver called tl, and reaches the wiki as tl.wk: tl.wk.canSee(…) asks
+// the wiki, tl.readPage(…) is a tool. An operation has a *Wiki and no
+// tools, so Go itself refuses a call from an operation to a tool.
+//
+// It holds nothing but its wiki, set where it is made and never changed:
+// a goroutine or a closure that has tl has the same wiki for as long as it
+// runs. It is cheap to make, so it is made where it is used: the web layer
+// makes one for a call through its wiki (server.tools), and a test where
+// it calls a tool (toolsFor, in the tests).
+type tools struct {
+	wk *Wiki
+}
+
 //go:embed mcp_tools.json
 var mcpToolsJSON []byte
 
@@ -153,7 +169,7 @@ func mcpKnows(method string) bool {
 // id, or no method) get nil: the transport answers those with 202 and no
 // body. callTool runs a tool, its error a toolError for the model; any
 // other error (a failed write) is returned, for a 500.
-func (wk *Wiki) handleMCP(message json.RawMessage, user asker, callTool func(name string, args jsonObj) ([]toolContent, error)) (*rpcResponse, error) {
+func (tl *tools) handleMCP(message json.RawMessage, user asker, callTool func(name string, args jsonObj) ([]toolContent, error)) (*rpcResponse, error) {
 	msg, ok := jsonobj.Parse(message)
 	if v, _ := jsonobj.As[string](msg["jsonrpc"]); !ok || v != "2.0" {
 		return rpcError(nil, -32600, "Invalid Request"), nil
@@ -180,12 +196,12 @@ func (wk *Wiki) handleMCP(message json.RawMessage, user asker, callTool func(nam
 			res.ProtocolVersion = v
 		}
 		res.ServerInfo.Name, res.ServerInfo.Title, res.ServerInfo.Version = "zonewiki", "Zonewiki", version
-		res.Instructions = wk.instructionsWithGuide(user)
+		res.Instructions = tl.instructionsWithGuide(user)
 		return rpcResult(id, res), nil
 	case "ping":
 		return rpcResult(id, struct{}{}), nil
 	case "tools/list":
-		return rpcResult(id, map[string]any{"tools": wk.toolList(user)}), nil
+		return rpcResult(id, map[string]any{"tools": tl.toolList(user)}), nil
 	case "tools/call":
 		name, isStr := jsonobj.As[string](params["name"])
 		if !isStr || !knownTool(name) {
@@ -200,8 +216,8 @@ func (wk *Wiki) handleMCP(message json.RawMessage, user asker, callTool func(nam
 				return rpcError(id, -32602, "arguments must be an object"), nil
 			}
 		}
-		wk.countUsage(func(d *usageDay) { d.MCPCalls++ })
-		wk.usageActive(user.Name)
+		tl.wk.countUsage(func(d *usageDay) { d.MCPCalls++ })
+		tl.wk.usageActive(user.Name)
 		content, err := callTool(name, args)
 		isError := false
 		if err != nil {

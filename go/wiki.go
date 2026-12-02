@@ -42,6 +42,11 @@ import (
 //     first, and one that only asks the wiki takes wk *Wiki. An operation
 //     has no server, so it can't call a handler
 //     (TestTheTypesAgreeWithTheLayers).
+//   - In an mcp file it holds the same way for the assistants' tools: a
+//     function that reaches the wiki is a method of *tools (mcp.go), its
+//     receiver called tl, and asks the wiki as tl.wk (tl.wk.canSee(…)) and
+//     the tools as tl (tl.readPage(…)). An operation has no tools, so it
+//     can't call a tool; the web reaches them as sv.tools().
 //   - No variable of the server's holds a wiki: main makes the one the
 //     process serves, and a command works on that one. So a goroutine or a
 //     timer has the wiki that started it, whatever else is served by the

@@ -127,24 +127,24 @@ func TestTheTaskStoreKeepsEachOwnerWhereItDid(t *testing.T) {
 func TestTheKeptFoldersInWords(t *testing.T) {
 	wk, _ := configWiki(t, "[user alice]\npassword = "+hashPassword("alice-pw")+"\ngroups = dev, ops\n"+
 		"[user bob]\npassword = "+hashPassword("bob-pw")+"\n[user carol]\npassword = "+hashPassword("carol-pw")+"\ngroups = ops\n")
-	note, _, _ := strings.Cut(wk.groupsNote(asUser("alice")), " the people")
+	note, _, _ := strings.Cut(toolsFor(wk).groupsNote(asUser("alice")), " the people")
 	for _, c := range []struct{ got, want string }{
 		{groupTakenMsg("dev").String(), "The name dev is taken (by a group, a folder in groups/ or a task list that is for it, now or before). Choose another."},
 		{web(wk).groupsDone(asUser("alice"), "renamed", "dev", ""), "The group is called dev now. Its people see its pages and its lists as before: " +
 			"what was for it is for @dev (its folder is groups/dev/)."},
-		{wk.notYours("groups/x/y", asUser("alice")), `"groups/x/y": of groups/, only the folders of the groups you are in are yours to read or write (groups/dev/, groups/ops/)`},
-		{wk.notYours("Groups/x", asUser("carol")), `"Groups/x": of groups/, only the folders of the groups you are in are yours to read or write (groups/ops/)`},
-		{wk.notYours("groups/x/y", asUser("bob")), `"groups/x/y": groups/ holds the groups' folders, which only a group's members see, and you are in no group`},
-		{wk.notYours("groupſ/x/y", asUser("bob")), `"groupſ/x/y": of private/, only your own folder private/bob/ is yours to read or write`}, // ToLower keeps ſ
-		{wk.notYours("private/carol/x", asUser("bob")), `"private/carol/x": of private/, only your own folder private/bob/ is yours to read or write`},
+		{toolsFor(wk).notYours("groups/x/y", asUser("alice")), `"groups/x/y": of groups/, only the folders of the groups you are in are yours to read or write (groups/dev/, groups/ops/)`},
+		{toolsFor(wk).notYours("Groups/x", asUser("carol")), `"Groups/x": of groups/, only the folders of the groups you are in are yours to read or write (groups/ops/)`},
+		{toolsFor(wk).notYours("groups/x/y", asUser("bob")), `"groups/x/y": groups/ holds the groups' folders, which only a group's members see, and you are in no group`},
+		{toolsFor(wk).notYours("groupſ/x/y", asUser("bob")), `"groupſ/x/y": of private/, only your own folder private/bob/ is yours to read or write`}, // ToLower keeps ſ
+		{toolsFor(wk).notYours("private/carol/x", asUser("bob")), `"private/carol/x": of private/, only your own folder private/bob/ is yours to read or write`},
 		{wk.notYoursFolder("groups/dev/x").String(), "that folder is a group's you aren't in"},
 		{wk.notYoursFolder("GROUPS").String(), "that folder is a group's you aren't in"},
 		{wk.notYoursFolder("private/carol/x").String(), "that folder is another user's"},
 		{groupHomeSlug("dev"), "groups/dev/index"},
 		{note, "\n\nWhere a page is kept is who sees it: private/alice/ only this user, groups/dev/, groups/ops/"},
-		{wk.groupsNote(asUser("bob")), ""},
-		{wk.notYours("private/carol/x", asker{Name: "bob", NoPrivate: true}), `"private/carol/x": private/ holds the users' private folders, and this connection wasn't given yours`},
-		{wk.notYours("private/carol/x", asUser("")), `"private/carol/x": private/ holds the users' private folders, which only their users see`},
+		{toolsFor(wk).groupsNote(asUser("bob")), ""},
+		{toolsFor(wk).notYours("private/carol/x", asker{Name: "bob", NoPrivate: true}), `"private/carol/x": private/ holds the users' private folders, and this connection wasn't given yours`},
+		{toolsFor(wk).notYours("private/carol/x", asUser("")), `"private/carol/x": private/ holds the users' private folders, which only their users see`},
 		{groupHomeURL("dev"), "/groups/dev"},
 		{groupFolder("dev"), "groups/dev"},
 		{userFolder("carol"), "private/carol"},

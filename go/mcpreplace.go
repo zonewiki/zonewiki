@@ -210,7 +210,7 @@ type replaceSpec struct {
 
 // replaceArgs reads replace_in_pages' arguments, or says what is wrong
 // with them.
-func (wk *Wiki) replaceArgs(args jsonObj, user asker) (*replaceSpec, error) {
+func (tl *tools) replaceArgs(args jsonObj, user asker) (*replaceSpec, error) {
 	spec := &replaceSpec{dryRun: true}
 	var err error
 	if spec.find, err = strArg(args, "find", true); err != nil {
@@ -250,7 +250,7 @@ func (wk *Wiki) replaceArgs(args jsonObj, user asker) (*replaceSpec, error) {
 	if spec.under, err = underArg(args); err != nil {
 		return nil, err
 	}
-	if spec.under != "" && !wk.anyPageIn(spec.under, user) {
+	if spec.under != "" && !tl.anyPageIn(spec.under, user) {
 		return nil, toolErr("No pages under " + strconv.Quote(spec.under) + ". list_pages shows the slugs.")
 	}
 	if spec.maxPages, err = mcpInt(args, "max_pages", 50, 1000); err != nil {
@@ -341,12 +341,12 @@ func (spec *replaceSpec) dryRunReport(hits []replaceHit, what string) string {
 	return head + "\n" + strings.Join(out, "\n")
 }
 
-func (wk *Wiki) replaceInPages(args jsonObj, base string, user asker) (string, error) {
-	spec, err := wk.replaceArgs(args, user)
+func (tl *tools) replaceInPages(args jsonObj, base string, user asker) (string, error) {
+	spec, err := tl.replaceArgs(args, user)
 	if err != nil {
 		return "", err
 	}
-	hits, total, err := spec.hits(wk, user)
+	hits, total, err := spec.hits(tl.wk, user)
 	if err != nil {
 		return "", err
 	}
@@ -370,7 +370,7 @@ func (wk *Wiki) replaceInPages(args jsonObj, base string, user asker) (string, e
 		slugs = append(slugs, h.slug)
 		paths = append(paths, h.path)
 	}
-	if err := wk.checkGuides(args, slugs, user); err != nil {
+	if err := tl.checkGuides(args, slugs, user); err != nil {
 		return "", err
 	}
 	// The commits name no page and no count: whoever reads the history sees
@@ -386,15 +386,15 @@ func (wk *Wiki) replaceInPages(args jsonObj, base string, user asker) (string, e
 	for i, h := range hits {
 		pages[i] = pageNewText{h.slug, h.new}
 	}
-	keptPages, err := wk.replacePagesOp(user, pages, msg, what)
+	keptPages, err := tl.wk.replacePagesOp(user, pages, msg, what)
 	if err != nil {
 		return "", err
 	}
 	pending := pendingPagesNote(keptPages, what)
-	all := wk.slugSet()
+	all := tl.wk.slugSet()
 	brokenSet := map[string]bool{}
 	for _, h := range hits {
-		for _, l := range wk.newMissing(h.slug, h.old, h.new, user, all) {
+		for _, l := range tl.newMissing(h.slug, h.old, h.new, user, all) {
 			brokenSet[l] = true
 		}
 	}
@@ -409,17 +409,17 @@ func (wk *Wiki) replaceInPages(args jsonObj, base string, user asker) (string, e
 // closest to it in meaning, which a similar name doesn't catch (a crash
 // analysis written up anew when the ticket's page already covers it).
 // Pages it links to, or already named for a similar name, are left out.
-func (wk *Wiki) closeInContent(slug, content string, named map[string]bool, user asker) string {
-	if wk.semantic == nil {
+func (tl *tools) closeInContent(slug, content string, named map[string]bool, user asker) string {
+	if tl.wk.semantic == nil {
 		return ""
 	}
-	known := wk.visibleSlugs(user)
+	known := tl.wk.visibleSlugs(user)
 	delete(known, slug)
 	exclude := maps.Clone(named)
 	for s := range pageLinkTargets(content, slug) {
 		exclude[s] = true
 	}
-	close := wk.semantic.RelatedToText(slug, content, known, exclude, 3)
+	close := tl.wk.semantic.RelatedToText(slug, content, known, exclude, 3)
 	if len(close) == 0 {
 		return ""
 	}
