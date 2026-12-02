@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"zonewiki/internal/mdtext"
 )
 
 // tellRoute: POST /tell/{slug...}: who asks tells the users (user) and
@@ -28,7 +29,7 @@ func (wk *Wiki) tellRoute(w http.ResponseWriter, r *http.Request) {
 	} else {
 		q.Set("told", strings.Join(told, ","))
 	}
-	http.Redirect(w, r, pathURL("page", slug)+"?"+q.Encode(), http.StatusSeeOther)
+	http.Redirect(w, r, mdtext.PathURL("page", slug)+"?"+q.Encode(), http.StatusSeeOther)
 }
 
 // formNames: the names a form's fields hold, each field one or several

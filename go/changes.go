@@ -636,7 +636,7 @@ func (wk *Wiki) changeItems(e LogEntry, ct changedTasks) []changeItem {
 		}
 		item := changeItem{Label: f}
 		if slug, isPage := strings.CutSuffix(f, ".md"); isPage && wk.safePath(slug) != "" {
-			item = changeItem{Label: slug, Href: pathURL("diff", slug) + "/" + e.Sha}
+			item = changeItem{Label: slug, Href: mdtext.PathURL("diff", slug) + "/" + e.Sha}
 		}
 		add(item)
 	}

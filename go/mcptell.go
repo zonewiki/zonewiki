@@ -6,6 +6,7 @@ package main
 import (
 	"strconv"
 	"strings"
+	"zonewiki/internal/mdtext"
 )
 
 // tellTool: the MCP tool tell: the user tells others about a page. A tool
@@ -39,6 +40,6 @@ func (wk *Wiki) tellTool(args jsonObj, base string, user asker) (string, error) 
 	if err != nil {
 		return "", toolErr(err.Error())
 	}
-	return "Told " + strings.Join(told, ", ") + " that the user wants them to see " + base + pathURL("page", slug) +
+	return "Told " + strings.Join(told, ", ") + " that the user wants them to see " + base + mdtext.PathURL("page", slug) +
 		": on their Updates, and by mail for who turned that on. Nothing was written into the page.", nil
 }

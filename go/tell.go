@@ -127,7 +127,7 @@ func (wk *Wiki) tellMail(s *Settings, name, by, slug, note string) {
 	var b strings.Builder
 	b.WriteString(by + " wants you to see this page on " + appName + ":\n\n  " + oneLine(title) + "\n")
 	if s.BaseURL != "" {
-		b.WriteString("  " + s.BaseURL + pathURL("page", slug) + "\n")
+		b.WriteString("  " + s.BaseURL + mdtext.PathURL("page", slug) + "\n")
 	}
 	if note != "" {
 		b.WriteString("\n" + by + " wrote: " + note + "\n")

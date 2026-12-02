@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/mdtext"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -140,7 +141,7 @@ func commentText(s string) (string, error) {
 	if s = strings.TrimSpace(s); s == "" {
 		return "", refuse(msgTaskCommentEmpty)
 	}
-	return runePrefix(s, commentMax), nil
+	return mdtext.RunePrefix(s, commentMax), nil
 }
 
 // createTask: a new open task from the fields in data (as the API takes
@@ -1526,14 +1527,14 @@ func (wk *Wiki) tasksOfCommit(sha string, files []fileChange) (map[string]*taskU
 		owner, _ := wk.taskFiles.FileOwner(rel)
 		text, ok := wk.gitShow(rev, filepath.Join(wk.cfg.Data, rel))
 		if !ok {
-			return refuseAs(refusedConflict, msgUndoTaskHistoryUnreadable, runePrefix(sha, 7))
+			return refuseAs(refusedConflict, msgUndoTaskHistoryUnreadable, mdtext.RunePrefix(sha, 7))
 		}
 		if strings.TrimSpace(text) == "" {
 			return nil
 		}
 		tasks, ok := taskmodel.Parse([]byte(text))
 		if !ok {
-			return refuseAs(refusedConflict, msgUndoTaskHistoryUnreadable, runePrefix(sha, 7))
+			return refuseAs(refusedConflict, msgUndoTaskHistoryUnreadable, mdtext.RunePrefix(sha, 7))
 		}
 		for _, t := range tasks {
 			if into[t.ID] == nil {
@@ -1605,7 +1606,7 @@ func (wk *Wiki) taskUndoPlan(shas []string, files map[string][]fileChange) ([]*t
 			}
 			for _, s := range steps {
 				if _, ok := at[s.sha]; !ok {
-					return nil, refuse(msgUndoTaskTooFarBack, runePrefix(s.sha, 7))
+					return nil, refuse(msgUndoTaskTooFarBack, mdtext.RunePrefix(s.sha, 7))
 				}
 			}
 			slices.SortFunc(steps, func(a, b step) int { return cmp.Compare(at[b.sha], at[a.sha]) }) // oldest first

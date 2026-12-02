@@ -19,7 +19,7 @@ import (
 
 var recurrenceUnits = map[string]string{"daily": "day", "weekly": "week", "monthly": "month", "yearly": "year"}
 
-func shortID(id string) string { return runePrefix(id, shortIDLen) }
+func shortID(id string) string { return mdtext.RunePrefix(id, shortIDLen) }
 
 // mcpTaskText: one task for user's LLM: title, a line of facts
 // (status, private, tags, dates, repeat, list), its link in the tasks, its
@@ -28,7 +28,7 @@ func (wk *Wiki) mcpTaskText(t *Task, base string, user asker) string {
 	status := taskStatus(t)
 	fact := "status: " + status
 	if status != "open" {
-		fact += " " + runePrefix(t.ClosedAt, 10)
+		fact += " " + mdtext.RunePrefix(t.ClosedAt, 10)
 	}
 	facts := []string{fact}
 	if t.Private() {
@@ -117,7 +117,7 @@ func taskCommentsText(t *Task) string {
 	var comments []string
 	for _, c := range t.Comments {
 		if c.Text != "" {
-			at := strings.ReplaceAll(runePrefix(c.At, 16), "T", " ")
+			at := strings.ReplaceAll(mdtext.RunePrefix(c.At, 16), "T", " ")
 			if c.By != "" {
 				at += " (" + c.By + ")"
 			}

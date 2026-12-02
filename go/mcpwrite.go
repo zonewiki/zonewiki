@@ -218,7 +218,7 @@ func (wk *Wiki) fileNote(args jsonObj, base string, user asker) (string, error) 
 		}
 		pending := pendingNote(slug, kept) + pendingNote(target, keptTarget)
 		return "Appended note " + slug + " to " + target + " as the section “" + heading + "”, and deleted " +
-			"the note; links to it now point at that section.\nurl: " + base + pathURL("page", target) + "#" + anchor +
+			"the note; links to it now point at that section.\nurl: " + base + mdtext.PathURL("page", target) + "#" + anchor +
 			"\nfile: " + wk.hostFile(target) + pending + left, nil
 	}
 	keepDate, err := boolArg(args, "keep_date")
@@ -643,7 +643,7 @@ func (wk *Wiki) restorePage(args jsonObj, base string, user asker) (string, erro
 		what, before = "Restored", *old
 	}
 	content, _ := readText(wk.safePath(slug))
-	return what + " " + slug + " as of version " + runePrefix(sha, 7) + " (" + entries[i].Time + ").\n" +
+	return what + " " + slug + " as of version " + mdtext.RunePrefix(sha, 7) + " (" + entries[i].Time + ").\n" +
 		wk.pageInfo(slug, base) + pendingNote(slug, kept) + wk.linkWarning(slug, before, content, user) + wk.guideNote(slug, user), nil
 }
 

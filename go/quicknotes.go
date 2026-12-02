@@ -32,7 +32,7 @@ func noteDate(slug string) string {
 	if m == nil {
 		return ""
 	}
-	return runePrefix(m[1], 10)
+	return mdtext.RunePrefix(m[1], 10)
 }
 
 // appendHeading: the section heading a note gets on the page it is

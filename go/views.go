@@ -30,7 +30,7 @@ var templateFS embed.FS
 type M = map[string]any
 
 var funcs = template.FuncMap{
-	"url": pathURL,
+	"url": mdtext.PathURL,
 	"dict": func(kv ...any) M {
 		m := M{}
 		for i := 0; i+1 < len(kv); i += 2 {
@@ -42,7 +42,7 @@ var funcs = template.FuncMap{
 	// text escapes only what HTML needs: html/template also writes "+" as
 	// &#43;, which reads the same but isn't the text a test looks for.
 	"text":       func(s string) template.HTML { return template.HTML(html.EscapeString(s)) },
-	"runePrefix": runePrefix,
+	"runePrefix": mdtext.RunePrefix,
 	// initial: a name's first letter, upper case (the user button's face).
 	"initial": func(s string) string {
 		if s == "" {
@@ -360,11 +360,11 @@ func (wk *Wiki) buildBreadcrumb(rq *Req, slug, title string, right template.HTML
 		if i < first {
 			continue
 		}
-		crumbs = append(crumbs, crumb{mdtext.TitleWords(strings.ReplaceAll(part, "-", " ")), pathURL("page", strings.Join(parts[:i+1], "/"))})
+		crumbs = append(crumbs, crumb{mdtext.TitleWords(strings.ReplaceAll(part, "-", " ")), mdtext.PathURL("page", strings.Join(parts[:i+1], "/"))})
 	}
 	href := ""
 	if len(extra) > 0 || query != "" {
-		href = pathURL("page", slug) + query
+		href = mdtext.PathURL("page", slug) + query
 	}
 	crumbs = append(crumbs, crumb{title, href})
 	return wk.breadcrumb(rq, append(crumbs, extra...), slug, true, title, right)
@@ -585,7 +585,7 @@ type hiddenView struct {
 func pageLinks(pages []PageRef) []pageLink {
 	out := []pageLink{}
 	for _, p := range pages {
-		out = append(out, pageLink{Href: pathURL("page", p.Slug), Title: p.Title})
+		out = append(out, pageLink{Href: mdtext.PathURL("page", p.Slug), Title: p.Title})
 	}
 	return out
 }
@@ -758,7 +758,7 @@ func (wk *Wiki) pageFiles(rq *Req, targets []string) []shownFile {
 		if err != nil {
 			continue
 		}
-		files = append(files, shownFile{Href: pathURL(strings.Split(strings.TrimPrefix(u.Path, "/"), "/")...),
+		files = append(files, shownFile{Href: mdtext.PathURL(strings.Split(strings.TrimPrefix(u.Path, "/"), "/")...),
 			Name: name, Size: formatSize(st.Size()), Kind: fileKind(name)})
 	}
 	return files

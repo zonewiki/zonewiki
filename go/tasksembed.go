@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/mdtext"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -261,7 +262,7 @@ func embedLabels(params TasksParams) []string {
 		if i >= 2 {
 			break
 		}
-		if name = runePrefix(strings.TrimSpace(strings.ReplaceAll(name, "_", " ")), 30); name != "" {
+		if name = mdtext.RunePrefix(strings.TrimSpace(strings.ReplaceAll(name, "_", " ")), 30); name != "" {
 			labels[i] = name
 		}
 	}

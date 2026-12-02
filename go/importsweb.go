@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"zonewiki/internal/mdtext"
 
 	"zonewiki/internal/mdimport"
 )
@@ -305,7 +306,7 @@ func (wk *Wiki) importApply(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = os.RemoveAll(wi.dir(wk))
-	http.Redirect(w, r, pathURL("page", plan.Index.Slug), http.StatusSeeOther)
+	http.Redirect(w, r, mdtext.PathURL("page", plan.Index.Slug), http.StatusSeeOther)
 }
 
 // importCancel: POST /import/cancel, Cancel on the report: the user's

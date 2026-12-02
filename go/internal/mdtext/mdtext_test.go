@@ -83,3 +83,24 @@ func TestSpliceCountsCharacters(t *testing.T) {
 		t.Fatalf("%q %d %d", merged, s, e)
 	}
 }
+
+// A path's parts are percent-encoded but for letters, digits and _.-~/;
+// RunePrefix and FirstLine count characters and lines as the editor does.
+func TestPathsPrefixesAndFirstLines(t *testing.T) {
+	if got := PathURL("edit", "notes/my page", "ü#?%"); got != "/edit/notes/my%20page/%C3%BC%23%3F%25" {
+		t.Errorf("PathURL: %s", got)
+	}
+	if got := PathURL(); got != "" {
+		t.Errorf("PathURL(): %q", got)
+	}
+	for s, want := range map[string]string{"äöüß": "äöü", "ab": "ab", "": ""} {
+		if got := RunePrefix(s, 3); got != want {
+			t.Errorf("RunePrefix(%q, 3) = %q", s, got)
+		}
+	}
+	for s, want := range map[string]string{"## A \t\r\nb": "## A", "one": "one", "\nnext": "", "x\r": "x"} {
+		if got := FirstLine(s); got != want {
+			t.Errorf("FirstLine(%q) = %q", s, got)
+		}
+	}
+}

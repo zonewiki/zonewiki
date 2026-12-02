@@ -47,5 +47,5 @@ func (wk *Wiki) examplePagesRoute(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	http.Redirect(w, r, pathURL("page", examplesIndex), http.StatusSeeOther)
+	http.Redirect(w, r, mdtext.PathURL("page", examplesIndex), http.StatusSeeOther)
 }

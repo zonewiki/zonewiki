@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/mdtext"
 	"zonewiki/internal/textsearch"
 )
 
@@ -136,7 +137,7 @@ func (wk *Wiki) resultMeta(d *SearchDoc, names map[string]ListInfo, by func(slug
 	if d.isTask() {
 		status := taskStatus(d.Task)
 		if status != "open" {
-			status += " " + runePrefix(d.Task.ClosedAt, 10)
+			status += " " + mdtext.RunePrefix(d.Task.ClosedAt, 10)
 		}
 		// Whose it is, as on its card and its list: 🔒 the user's own, 👥 a
 		// group's (no result shows a task of anyone else's).

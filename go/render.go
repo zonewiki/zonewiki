@@ -73,7 +73,7 @@ func (wk *Wiki) wikilinker(rq *Req, slugs map[string]bool, from string) func(inn
 			// 🔒 is what is the reader's alone, 👥 a group's, as on the pages.
 			css, title = linkMark(target)
 		}
-		return `<a href="` + pathURL("page", slug) + query + anchor + `" class="` + css + `"` + title + `>`, label, `</a>`
+		return `<a href="` + mdtext.PathURL("page", slug) + query + anchor + `" class="` + css + `"` + title + `>`, label, `</a>`
 	}
 }
 
@@ -235,14 +235,14 @@ func (wk *Wiki) injectTaskRefs(rq *Req, html string, refs []string) string {
 // dates, in a <time class="local-date"> the browser rewrites in the locale
 // setting (js/util.js localizeDates); "2025-10-05" with date-format = iso.
 func (wk *Wiki) shortDate(iso, day string) string {
-	d, err := time.Parse("2006-01-02", runePrefix(iso, 10))
+	d, err := time.Parse("2006-01-02", mdtext.RunePrefix(iso, 10))
 	if err != nil {
 		return html.EscapeString(iso)
 	}
 	text := d.Format("Jan 2")
 	if wk.settings().DateFormat == "iso" {
 		text = d.Format("2006-01-02")
-	} else if runePrefix(iso, 4) != runePrefix(day, 4) {
+	} else if mdtext.RunePrefix(iso, 4) != mdtext.RunePrefix(day, 4) {
 		text += d.Format(", 2006")
 	}
 	return `<time class="local-date" datetime="` + d.Format("2006-01-02") + `">` + text + `</time>`

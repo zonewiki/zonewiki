@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 	"zonewiki/internal/atomicfile"
+	"zonewiki/internal/mdtext"
 )
 
 // The morning: the mail goes out from digestFrom o'clock, the wiki's time
@@ -400,7 +401,7 @@ func (d digest) mail(s *Settings) (subject, body string) {
 				b.WriteString(", changed by " + p.By)
 			}
 			b.WriteString("\n")
-			link(pathURL("page", p.Slug))
+			link(mdtext.PathURL("page", p.Slug))
 		}
 		if d.OlderPages > 0 {
 			fmt.Fprintf(&b, "\n  and %d %s changed before, not looked at yet\n", d.OlderPages, plural(d.OlderPages, "page"))

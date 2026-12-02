@@ -150,9 +150,9 @@ func (wk *Wiki) historyView(w http.ResponseWriter, r *http.Request) {
 	current := wk.isCurrent(path, entries)
 	var rows []historyRow
 	for i, e := range entries {
-		href := pathURL("revision", slug) + "/" + e.Sha
+		href := mdtext.PathURL("revision", slug) + "/" + e.Sha
 		if current && i == 0 {
-			href = pathURL("page", slug)
+			href = mdtext.PathURL("page", slug)
 		}
 		rows = append(rows, historyRow{E: e, Label: versionLabel(e, entries), Current: current && i == 0, Href: href})
 	}
@@ -209,13 +209,13 @@ func (wk *Wiki) revisionView(w http.ResponseWriter, r *http.Request) {
 	title := mdtext.PageTitle(content, slug)
 	pageExists := exists(path)
 	current := wk.isCurrent(path, entries)
-	when := runePrefix(sha, 7)
+	when := mdtext.RunePrefix(sha, 7)
 	if i >= 0 {
 		when = entries[i].Time
 	}
 	bc := wk.buildBreadcrumb(rq, "_deleted", "Deleted Pages", "", "", crumb{title, ""})
 	if pageExists {
-		bc = wk.buildBreadcrumb(rq, slug, title, "", "", crumb{"History", pathURL("history", slug)}, crumb{when, ""})
+		bc = wk.buildBreadcrumb(rq, slug, title, "", "", crumb{"History", mdtext.PathURL("history", slug)}, crumb{when, ""})
 	}
 	// How many versions back (the newest is 0 while it is the page as it is now).
 	back := 0
@@ -261,13 +261,13 @@ func (wk *Wiki) diffView(w http.ResponseWriter, r *http.Request) {
 	if wk.lastCommitIs(slug, sha) {
 		wk.lookedAt(rq, slug)
 	}
-	when, what := runePrefix(sha, 7), ""
+	when, what := mdtext.RunePrefix(sha, 7), ""
 	if i >= 0 {
 		when, what = entries[i].Time, versionLabel(entries[i], entries)
 	}
-	bc := wk.buildBreadcrumb(rq, "_deleted", "Deleted Pages", "", "", crumb{title, pathURL("history", slug)}, crumb{"Changes", ""})
+	bc := wk.buildBreadcrumb(rq, "_deleted", "Deleted Pages", "", "", crumb{title, mdtext.PathURL("history", slug)}, crumb{"Changes", ""})
 	if pageExists {
-		bc = wk.buildBreadcrumb(rq, slug, title, "", "", crumb{"History", pathURL("history", slug)}, crumb{"Changes", ""})
+		bc = wk.buildBreadcrumb(rq, slug, title, "", "", crumb{"History", mdtext.PathURL("history", slug)}, crumb{"Changes", ""})
 	}
 	wk.page(w, rq, http.StatusOK, "history/diff.html", "Changes "+when+" — "+title, shell{}, &diffPageView{Slug: slug, Sha: sha,
 		PageTitle: title, PageExists: pageExists, Entries: entries, I: max(i, 0), HasI: i >= 0,
@@ -291,7 +291,7 @@ func (wk *Wiki) restoreRevision(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	http.Redirect(w, r, pathURL("page", slug), http.StatusFound)
+	http.Redirect(w, r, mdtext.PathURL("page", slug), http.StatusFound)
 }
 
 func (wk *Wiki) uncommittedView(w http.ResponseWriter, r *http.Request) {

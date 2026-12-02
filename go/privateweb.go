@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"zonewiki/internal/mdtext"
 )
 
 // privateRoute: GET /private opens the signed-in user's private home; 404
@@ -21,7 +22,7 @@ func (wk *Wiki) privateRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if wk.safePath(home) != "" && exists(wk.safePath(home)) {
-		http.Redirect(w, r, pathURL("page", home), http.StatusFound)
+		http.Redirect(w, r, mdtext.PathURL("page", home), http.StatusFound)
 		return
 	}
 	wk.pagesMu.Lock()
@@ -35,7 +36,7 @@ func (wk *Wiki) privateRoute(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
-	http.Redirect(w, r, pathURL("page", slug), http.StatusFound)
+	http.Redirect(w, r, mdtext.PathURL("page", slug), http.StatusFound)
 }
 
 // groupRoute: GET /groups/<group> opens the group's home, groups/<group>/
@@ -79,5 +80,5 @@ func (wk *Wiki) groupRoute(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	http.Redirect(w, r, pathURL("page", slug), http.StatusFound)
+	http.Redirect(w, r, mdtext.PathURL("page", slug), http.StatusFound)
 }

@@ -372,8 +372,8 @@ func (wk *Wiki) watchedShown(rq *Req) (out []shownWatched, more int) {
 	user := rq.who()
 	w := wk.watchesOf(user.Name)
 	for slug, c := range wk.watchNews(rq) {
-		out = append(out, shownWatched{wk: wk, Slug: slug, By: c.changedBy(wk, user.Name), Changes: 1, Href: pathURL("page", slug),
-			DiffHref: pathURL("diff", slug) + "/" + runePrefix(c.sha, 7), At: time.Unix(c.at, 0).In(wk.zone())})
+		out = append(out, shownWatched{wk: wk, Slug: slug, By: c.changedBy(wk, user.Name), Changes: 1, Href: mdtext.PathURL("page", slug),
+			DiffHref: mdtext.PathURL("diff", slug) + "/" + mdtext.RunePrefix(c.sha, 7), At: time.Unix(c.at, 0).In(wk.zone())})
 	}
 	sort.Slice(out, func(i, j int) bool {
 		if !out[i].At.Equal(out[j].At) {
@@ -391,7 +391,7 @@ func (wk *Wiki) watchedShown(rq *Req) (out []shownWatched, more int) {
 		if n > 1 {
 			s.Changes, s.By = n, by
 			if base != "" {
-				s.DiffHref += "?since=" + runePrefix(base, 7)
+				s.DiffHref += "?since=" + mdtext.RunePrefix(base, 7)
 			}
 		}
 	}
@@ -769,7 +769,7 @@ func (wk *Wiki) watchedItems(user asker) []watchedItem {
 				items = append(items, watchedItem{Key: folder, Label: key, Href: "/changes?under=" + url.QueryEscape(folder), Folder: true})
 			}
 		} else if wk.canSee(user, key) {
-			items = append(items, watchedItem{Key: key, Label: key, Href: pathURL("page", key)})
+			items = append(items, watchedItem{Key: key, Label: key, Href: mdtext.PathURL("page", key)})
 		}
 	}
 	sort.Slice(items, func(i, j int) bool { return items[i].Label < items[j].Label })

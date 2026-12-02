@@ -99,7 +99,7 @@ func serverError(w http.ResponseWriter, r *http.Request, err error) {
 func htmlOf(s string) template.HTML { return template.HTML(s) }
 
 // quote percent-encodes s for a URL: letters, digits, _.-~ and / stay.
-func quote(s string) string { return pathURL(s)[1:] }
+func quote(s string) string { return mdtext.PathURL(s)[1:] }
 
 // apiNewNote: a new note titled by the form's title; answers its slug.
 func (wk *Wiki) apiNewNote(w http.ResponseWriter, r *http.Request) {
@@ -196,7 +196,7 @@ func (wk *Wiki) pageNotThere(w http.ResponseWriter, r *http.Request, rq *Req, sl
 	if on := r.URL.Query().Get("on"); on != "" && on == mdtext.ToSlug(on) {
 		query = append(query, "on="+url.QueryEscape(on))
 	}
-	to := pathURL("edit", slug)
+	to := mdtext.PathURL("edit", slug)
 	if len(query) > 0 {
 		to += "?" + strings.Join(query, "&")
 	}
@@ -377,7 +377,7 @@ func (wk *Wiki) editPage(w http.ResponseWriter, r *http.Request) {
 		wk.dropDraft(rq.user.Name, a.path) // the page holds it now: nothing to offer
 	} else if ok && !a.isNew {
 		if a.hasSection {
-			http.Redirect(w, r, pathURL("edit", a.slug), http.StatusFound)
+			http.Redirect(w, r, mdtext.PathURL("edit", a.slug), http.StatusFound)
 			return
 		}
 		left = &leftDraftView{Content: d.Content, At: d.At.Format("2006-01-02 15:04")}
@@ -452,7 +452,7 @@ func (wk *Wiki) editViewOf(rq *Req, a *editAsked, left *leftDraftView) *editView
 		if ok {
 			fileHash, start, end = mdtext.ContentHash(content), s, e
 			content = strings.TrimRight(mdtext.RuneSlice(content, s, e), "\r\n")
-			heading = firstLine(content)
+			heading = mdtext.FirstLine(content)
 		} else {
 			hasSection = false // no such section: the whole page
 		}
@@ -569,7 +569,7 @@ func (wk *Wiki) linkNew(w http.ResponseWriter, r *http.Request) {
 		pageFailed(w, r, err)
 		return
 	}
-	http.Redirect(w, r, pathURL("edit", target), http.StatusSeeOther)
+	http.Redirect(w, r, mdtext.PathURL("edit", target), http.StatusSeeOther)
 }
 
 // relink: POST /relink: the editor of the missing page slug, opened from a
@@ -581,7 +581,7 @@ func (wk *Wiki) relink(w http.ResponseWriter, r *http.Request) {
 		pageFailed(w, r, err)
 		return
 	}
-	http.Redirect(w, r, pathURL("page", mdtext.ToSlug(target)), http.StatusSeeOther)
+	http.Redirect(w, r, mdtext.PathURL("page", mdtext.ToSlug(target)), http.StatusSeeOther)
 }
 
 func (wk *Wiki) savePage(w http.ResponseWriter, r *http.Request) {
@@ -590,7 +590,7 @@ func (wk *Wiki) savePage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	content := s.text
-	conflict := pathURL("edit", s.slug) + "?conflict=1"
+	conflict := mdtext.PathURL("edit", s.slug) + "?conflict=1"
 	var changed bool
 	if s.section {
 		var spliced string
@@ -616,7 +616,7 @@ func (wk *Wiki) savePage(w http.ResponseWriter, r *http.Request) {
 	}
 	wk.keepBase(content)
 	wk.dropDraft(userOf(r).Name, s.path)
-	http.Redirect(w, r, pathURL("page", s.slug), http.StatusFound)
+	http.Redirect(w, r, mdtext.PathURL("page", s.slug), http.StatusFound)
 }
 
 // apiSave: the editor's auto-save (no commit): a whole page, a section
@@ -846,16 +846,16 @@ func (wk *Wiki) createPage(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	http.Redirect(w, r, pathURL("edit", slug), http.StatusFound)
+	http.Redirect(w, r, mdtext.PathURL("edit", slug), http.StatusFound)
 }
 
 func (wk *Wiki) renamePage(w http.ResponseWriter, r *http.Request) {
 	slug := r.PathValue("slug")
 	// Back to where the rename was asked for: the editor, or the page view's
 	// ⋯ menu (which reopens its dialog with the error).
-	back := pathURL("edit", slug)
+	back := mdtext.PathURL("edit", slug)
 	if r.PostFormValue("from") == "page" {
-		back = pathURL("page", slug)
+		back = mdtext.PathURL("page", slug)
 	}
 	// mdtext.ToSlug keeps underscores, so note timestamps survive a rename.
 	newSlug := mdtext.ToSlug(strings.TrimSpace(r.PostFormValue("new_name")))
@@ -884,7 +884,7 @@ func (wk *Wiki) renamePage(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	http.Redirect(w, r, pathURL("page", newSlug), http.StatusFound)
+	http.Redirect(w, r, mdtext.PathURL("page", newSlug), http.StatusFound)
 }
 
 // quicknoteArg: the note a Move to wiki or Append route acts on
@@ -915,7 +915,7 @@ func (wk *Wiki) promotePage(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	back := pathURL("page", slug) + "?promote_error="
+	back := mdtext.PathURL("page", slug) + "?promote_error="
 	rawLink := strings.TrimSpace(r.PostFormValue("link_from"))
 	linkSlug, linkPath := "", ""
 	if rawLink != "" {
@@ -944,11 +944,11 @@ func (wk *Wiki) promotePage(w http.ResponseWriter, r *http.Request) {
 			if r.PostFormValue("copied") == "1" {
 				copied = "&copied=1"
 			}
-			http.Redirect(w, r, pathURL("edit", linkSlug)+"?paste="+quote(newSlug)+copied, http.StatusFound)
+			http.Redirect(w, r, mdtext.PathURL("edit", linkSlug)+"?paste="+quote(newSlug)+copied, http.StatusFound)
 			return
 		}
 	}
-	http.Redirect(w, r, pathURL("page", newSlug), http.StatusFound)
+	http.Redirect(w, r, mdtext.PathURL("page", newSlug), http.StatusFound)
 }
 
 // appendPage appends a note to a page as a section and deletes the
@@ -958,7 +958,7 @@ func (wk *Wiki) appendPage(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	back := pathURL("page", slug) + "?append_error="
+	back := mdtext.PathURL("page", slug) + "?append_error="
 	raw := strings.TrimSpace(r.PostFormValue("page"))
 	target := wk.pageFromInput(raw)
 	// The error names the page as typed.
@@ -979,7 +979,7 @@ func (wk *Wiki) appendPage(w http.ResponseWriter, r *http.Request) {
 		quicknoteFailed(w, r, back, err)
 		return
 	}
-	http.Redirect(w, r, pathURL("page", target)+"#"+anchor, http.StatusFound)
+	http.Redirect(w, r, mdtext.PathURL("page", target)+"#"+anchor, http.StatusFound)
 }
 
 func (wk *Wiki) deletePage(w http.ResponseWriter, r *http.Request) {

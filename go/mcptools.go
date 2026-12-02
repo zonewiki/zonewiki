@@ -376,7 +376,7 @@ func (wk *Wiki) history(args jsonObj, base string, user asker) (string, error) {
 	}
 	var rows []string
 	for _, e := range entries[:min(limit, len(entries))] {
-		rows = append(rows, fmt.Sprintf("%s | %s | +%d -%d | %s", runePrefix(e.Sha, 7), e.Time, e.Added, e.Deleted,
+		rows = append(rows, fmt.Sprintf("%s | %s | +%d -%d | %s", mdtext.RunePrefix(e.Sha, 7), e.Time, e.Added, e.Deleted,
 			commitWhat(e.Msg, e.commitMark)+byAuthor(e.Author, e.commitMark)))
 	}
 	shown := fmt.Sprintf("all %d", len(entries))
@@ -428,7 +428,7 @@ func (wk *Wiki) pageChange(slug, path string, entries []GitEntry, version string
 	if diff == "" {
 		diff = "(no changes)"
 	}
-	return slug + ", version " + runePrefix(e.Sha, 7) + " of " + e.Time + ": " + e.Msg + "\n\n" + diff, nil
+	return slug + ", version " + mdtext.RunePrefix(e.Sha, 7) + " of " + e.Time + ": " + e.Msg + "\n\n" + diff, nil
 }
 
 // recentChanges: the wiki's latest commits of, as user sees them
@@ -510,7 +510,7 @@ func (wk *Wiki) recentChanges(of changesOf, limit int, user asker) string {
 		if fresh != nil && fresh(e) {
 			news, anyNews = " | new", true
 		}
-		rows = append(rows, e.Time+" | "+runePrefix(e.Sha, 7)+" | "+commitWhat(e.Msg, e.commitMark)+byAuthor(e.Author, e.commitMark)+" | "+
+		rows = append(rows, e.Time+" | "+mdtext.RunePrefix(e.Sha, 7)+" | "+commitWhat(e.Msg, e.commitMark)+byAuthor(e.Author, e.commitMark)+" | "+
 			strings.Join(labels, ", ")+news)
 	}
 	newSays := ""
@@ -732,7 +732,7 @@ func (wk *Wiki) searchWiki(args jsonObj, base string, user asker) (string, error
 			where += " › " + path
 		}
 		out = append(out, fmt.Sprintf("[%d] %s\nslug: %s\nedited: %s\nurl: %s%s%s\nfile: %s\n\n%s", i+1, where, d.Slug,
-			wk.lastEdit(d, by), base, pathURL("page", d.Slug), d.anchor(wk), wk.hostFile(d.Slug), body))
+			wk.lastEdit(d, by), base, mdtext.PathURL("page", d.Slug), d.anchor(wk), wk.hostFile(d.Slug), body))
 	}
 	return strings.Join(out, "\n\n---\n\n"), nil
 }

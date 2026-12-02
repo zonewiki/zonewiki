@@ -786,7 +786,7 @@ Anything else goes to `/` (Delete's to the home page).
 A browser reads `//elsewhere.example` as another site, drops tabs and line breaks from an address (`/<tab>/elsewhere.example` is `//elsewhere.example`), and reads `\` as `/`.
 So a link to the login page with such a `next` would send whoever signs in on to a page that only looks like Zonewiki's.
 
-The other redirects build their target from a page's or a list's name (`pathURL`, `listHref`), and OAuth's answer goes only to a redirect URI its client registered (OAuth for `/mcp`, above).
+The other redirects build their target from a page's or a list's name (`mdtext.PathURL`, `listHref`), and OAuth's answer goes only to a redirect URI its client registered (OAuth for `/mcp`, above).
 
 ### A page's name is never a pattern to git
 

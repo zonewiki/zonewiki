@@ -666,7 +666,7 @@ It asks first, saying how many, by which assistant and from when to when; the re
 ### The render pipeline
 
 `viewPage` (`go/routes.go`) reads `<slug>.md`, `renderMd()` (`go/render.go`) converts it to HTML with goldmark (`go/markdown.go`), and `page(…, "view.html", …)` renders it into the page (see Templates).
-A path with a slug in it is built with `pathURL()`, which percent-encodes it, so a file named with a quote, `#` or space still gets a working link that is safe in an attribute.
+A path with a slug in it is built with `mdtext.PathURL()`, which percent-encodes it, so a file named with a quote, `#` or space still gets a working link that is safe in an attribute.
 
 One goldmark set up with Zonewiki's rules is built per kind (block, inline) and reused from a pool (`mdRenderer` in `go/markdown.go`), bound to one render's `Env` at a time;
 how headings carry their ids is the renderer's (`Env.HeadingIDs`: `id` on a page, `data-pid` in the search preview, none in task descriptions and comments), not a rewrite of its output.
@@ -698,7 +698,7 @@ not by regexes over the HTML (`go/markdown.go`):
 ### Templates
 
 Every view is a Go `html/template` in `go/templates` (embedded in the binary) that fills the blocks of `layout.html` (head, the dialogs the client code opens, the status badges, top actions and action bar), rendered by `page(w, rq, status, template, title, …)` (`go/views.go`).
-Templates escape by context; their functions (`funcs`) include `url` (`pathURL`) and `dict` (a template's arguments).
+Templates escape by context; their functions (`funcs`) include `url` (`mdtext.PathURL`) and `dict` (a template's arguments).
 HTML that Zonewiki built itself is passed as `template.HTML` (rendered markdown, an excerpt with `<mark>`s), anything else is escaped.
 Reusable parts are named templates in `templates/partials/` (`page.html`: the ⋯ menu and dialogs, link sections, side columns, meta row; `history.html`; `modules.html`; `icons.html`), which Go code renders with `macro(name, data)` (the breadcrumb, the task list embed).
 Markdown-level fragments (task chips, ☑ chips) stay in `go/render.go`.

@@ -157,7 +157,7 @@ func (wk *Wiki) hostFile(slug string) string {
 }
 
 func (wk *Wiki) pageInfo(slug, base string) string {
-	return "url: " + base + pathURL("page", slug) + "\nfile: " + wk.hostFile(slug) + wk.pageSeenBy(slug)
+	return "url: " + base + mdtext.PathURL("page", slug) + "\nfile: " + wk.hostFile(slug) + wk.pageSeenBy(slug)
 }
 
 // readPageText: a page's text, undecodable bytes as U+FFFD.

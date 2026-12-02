@@ -215,7 +215,7 @@ func (wk *Wiki) mayUndoUpload(user asker, rel string) bool {
 }
 
 // uploadURL: the URL of file in a place's uploads, as a markdown link takes
-// it: percent-encoded (pathURL), since a space in a link's target ends the
+// it: percent-encoded (mdtext.PathURL), since a space in a link's target ends the
 // link and a bracket may ("My Deck (v2).pdf"). "" for no one's, which keeps
 // none.
 func uploadURL(p place, file string) string {
@@ -223,7 +223,7 @@ func uploadURL(p place, file string) string {
 	if rel == "" {
 		return "" // no one's: it keeps no uploads
 	}
-	return pathURL(strings.Split(rel, "/")...)
+	return mdtext.PathURL(strings.Split(rel, "/")...)
 }
 
 // encodeUploadLinks: text with the links to uploads that are written with
@@ -243,7 +243,7 @@ func encodeUploadLinks(text string) string {
 		if err != nil {
 			target = g[2]
 		}
-		return g[1] + pathURL(target)[1:] + g[3]
+		return g[1] + mdtext.PathURL(target)[1:] + g[3]
 	})
 	if fixed == masked {
 		return text

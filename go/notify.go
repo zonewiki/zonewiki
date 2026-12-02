@@ -13,6 +13,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"zonewiki/internal/mdtext"
 )
 
 // assignedBefore: who had each task (by id) before a write; a task the
@@ -101,7 +102,7 @@ func (wk *Wiki) taskMail(s *Settings, name, subject, intro string, t *Task, text
 		b.WriteString("  " + s.BaseURL + "/tasks?task=" + t.ID + "\n")
 	}
 	if text = strings.TrimSpace(text); text != "" {
-		b.WriteString("\n" + runePrefix(text, 2000) + "\n")
+		b.WriteString("\n" + mdtext.RunePrefix(text, 2000) + "\n")
 	}
 	b.WriteString(mailFooter(s, kindLine))
 	to, body := s.Users[name].Email, b.String()
@@ -191,7 +192,7 @@ func (wk *Wiki) tellAssigned(by string, before assignedBefore, tasks ...*Task) {
 
 // oneLine: a title as a mail's subject and one line of its text.
 func oneLine(s string) string {
-	return runePrefix(strings.Join(strings.Fields(s), " "), 120)
+	return mdtext.RunePrefix(strings.Join(strings.Fields(s), " "), 120)
 }
 
 // assignedMail: the text of the mail about tasks by gave a user: each

@@ -81,7 +81,7 @@ func (wk *Wiki) restorePageOp(user asker, slug, sha, suffix string) (old *string
 	if path == "" {
 		return nil, false, wk.notWritable(user, slug, msgNoPage.with(slug))
 	}
-	short := runePrefix(sha, 7)
+	short := mdtext.RunePrefix(sha, 7)
 	content, ok := wk.gitShow(sha, wk.versionPath(path, wk.pageLog(user, path), sha))
 	if !ok {
 		return nil, false, refuseAs(refusedNotFound, msgPageVersionHasNoText, short, slug)
@@ -1163,7 +1163,7 @@ func (a *undoAsk) take(wk *Wiki, user asker, v string) error {
 			return none
 		}
 	}
-	short := runePrefix(sha, 7)
+	short := mdtext.RunePrefix(sha, 7)
 	if len(changes) == 0 {
 		return refuse(msgUndoNoPageChanged, short)
 	}
@@ -1242,11 +1242,11 @@ func (p *undoPlan) shas() []string {
 // message: the undo's commit message, without what the door adds to it.
 func (p *undoPlan) message() string {
 	if len(p.commits) == 1 {
-		return "Undo " + runePrefix(p.commits[0].sha, 7) + ": " + p.commits[0].subject
+		return "Undo " + mdtext.RunePrefix(p.commits[0].sha, 7) + ": " + p.commits[0].subject
 	}
 	shas := p.shas()
 	for i, sha := range shas {
-		shas[i] = runePrefix(sha, 7)
+		shas[i] = mdtext.RunePrefix(sha, 7)
 	}
 	return fmt.Sprintf("Undo %d changes: %s", len(p.commits), strings.Join(shas, " "))
 }

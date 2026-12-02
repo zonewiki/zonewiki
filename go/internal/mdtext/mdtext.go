@@ -1,6 +1,7 @@
 // Package mdtext is markdown source text: frontmatter, fenced code, code
 // and math masking, headings and their anchors, wikilink syntax, splicing a
-// section's text, task-list checkboxes, slugs. Pure functions on strings, no files and no
+// section's text, task-list checkboxes, slugs and the paths of Zonewiki's
+// URLs made from them. Pure functions on strings, no files and no
 // Zonewiki state. Offsets into a text (sections, splices) count characters
 // (runes): the editor sends them back.
 package mdtext
@@ -25,6 +26,27 @@ const (
 )
 
 var WikilinkRE = regexp.MustCompile(`\[\[([^\[\]]+)\]\]`)
+
+// PathURL is a path in Zonewiki from its parts, each percent-encoded: all but
+// letters, digits and _.-~/.
+func PathURL(parts ...string) string {
+	var b strings.Builder
+	for _, p := range parts {
+		b.WriteByte('/')
+		for i := 0; i < len(p); i++ {
+			c := p[i]
+			if c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || strings.IndexByte("_.-~/", c) >= 0 {
+				b.WriteByte(c)
+			} else {
+				const hexd = "0123456789ABCDEF"
+				b.WriteByte('%')
+				b.WriteByte(hexd[c>>4])
+				b.WriteByte(hexd[c&15])
+			}
+		}
+	}
+	return b.String()
+}
 
 // SlugDisplayName is a title from a slug ("my-page" → "My Page").
 func SlugDisplayName(slug string) string {
@@ -516,6 +538,25 @@ func ContentHash(text string) string {
 func RuneSlice(s string, a, b int) string {
 	r := []rune(s)
 	return string(r[a:b])
+}
+
+// RunePrefix is s[:n] in characters.
+func RunePrefix(s string, n int) string {
+	i := 0
+	for j := range s {
+		if i == n {
+			return s[:j]
+		}
+		i++
+	}
+	return s
+}
+
+// FirstLine: text's first line, without the spaces, tabs and carriage
+// return at its end.
+func FirstLine(text string) string {
+	line, _, _ := strings.Cut(text, "\n")
+	return strings.TrimRight(line, " \t\r")
 }
 
 // SpliceSection replaces content[start:end] (characters), guarded by a

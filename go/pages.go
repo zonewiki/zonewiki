@@ -149,27 +149,6 @@ func (rq *Req) who() asker {
 	return rq.user
 }
 
-// pathURL is a path in Zonewiki from its parts, each percent-encoded: all but
-// letters, digits and _.-~/.
-func pathURL(parts ...string) string {
-	var b strings.Builder
-	for _, p := range parts {
-		b.WriteByte('/')
-		for i := 0; i < len(p); i++ {
-			c := p[i]
-			if c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || strings.IndexByte("_.-~/", c) >= 0 {
-				b.WriteByte(c)
-			} else {
-				const hexd = "0123456789ABCDEF"
-				b.WriteByte('%')
-				b.WriteByte(hexd[c>>4])
-				b.WriteByte(hexd[c&15])
-			}
-		}
-	}
-	return b.String()
-}
-
 // isProtected: the home page, a user's private home and a group's home, never renamed or deleted.
 func (wk *Wiki) isProtected(slug string) bool {
 	return slug == "index" || wk.isPrivateHome(slug) || wk.isGroupHome(slug)

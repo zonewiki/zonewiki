@@ -7,6 +7,7 @@ package main
 import (
 	"net/http"
 	"strings"
+	"zonewiki/internal/mdtext"
 )
 
 // watchRoute: POST /watch: the page (page) or folder (folder) is watched
@@ -33,7 +34,7 @@ func watchBack(r *http.Request, key string) string {
 		return back
 	}
 	if key != "" && !strings.HasSuffix(key, "/") {
-		return pathURL("page", key)
+		return mdtext.PathURL("page", key)
 	}
 	return watchedHref
 }

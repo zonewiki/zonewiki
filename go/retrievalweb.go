@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strings"
 	"time"
+	"zonewiki/internal/mdtext"
 	"zonewiki/internal/textsearch"
 )
 
@@ -94,7 +95,7 @@ func (wk *Wiki) doSearch(rq *Req, raw string, unlinked bool, limit int, quicknot
 			}
 			r["href"] = taskHref(d.taskID(), tab, list, d.taskYear(wk))
 		} else {
-			href := pathURL("page", d.Slug)
+			href := mdtext.PathURL("page", d.Slug)
 			// The page highlights what matched (js/search.js); before the #anchor.
 			if words := textsearch.MatchedWords(body, text, 10); len(words) > 0 {
 				hl := make([]string, len(words))

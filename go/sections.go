@@ -126,7 +126,7 @@ func (wk *Wiki) findSection(content string, idx int, key string) (found, start, 
 	at, matches := 0, 0
 	for i, section := range wk.pageSections(content) {
 		size := utf8.RuneCountInString(section)
-		if i > 0 && headingKey(firstLine(section)) == key {
+		if i > 0 && headingKey(mdtext.FirstLine(section)) == key {
 			if i == idx {
 				return i, at, at + size, true
 			}
@@ -157,12 +157,12 @@ func sectionKeys(content string, headings []pageHeading) []string {
 	var keys []string
 	for _, h := range headings {
 		if h.startsSection() {
-			keys = append(keys, headingKey(firstLine(content[h.start:])))
+			keys = append(keys, headingKey(mdtext.FirstLine(content[h.start:])))
 		}
 	}
 	return keys
 }
 
-// headingKey: a short hash of a section's heading line (firstLine). A section
+// headingKey: a short hash of a section's heading line (mdtext.FirstLine). A section
 // always has a heading line, so the key of an empty one matches none.
 func headingKey(line string) string { return mdtext.ContentHash(line)[:8] }

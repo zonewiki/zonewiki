@@ -309,7 +309,7 @@ func newsAllIn(t *Task, history []HistoryEntry, user asker, since string) []News
 }
 
 // minuteOf: a history entry's or comment's time, to the minute.
-func minuteOf(at string) string { return runePrefix(at, 16) }
+func minuteOf(at string) string { return mdtext.RunePrefix(at, 16) }
 
 // newsReader: what newsAllIn reads a task's news for one user by: who
 // they are to the task, and what they last did on it.
@@ -543,18 +543,6 @@ func (wk *Wiki) logMentions(t *Task, user asker, before, text string) []string {
 // timestamp is the current time as tasks store it (created_at, closed_at).
 func (wk *Wiki) timestamp() string { return wk.now().Format("2006-01-02T15:04:05") }
 
-// runePrefix is s[:n] in characters.
-func runePrefix(s string, n int) string {
-	i := 0
-	for j := range s {
-		if i == n {
-			return s[:j]
-		}
-		i++
-	}
-	return s
-}
-
 // uuid4 is a random (version 4) UUID, in its usual 36-character form.
 func uuid4() string {
 	b := make([]byte, 16)
@@ -735,7 +723,7 @@ func cleanHistory(raw json.RawMessage) []HistoryEntry {
 			continue
 		}
 		by, _ := jsonobj.As[string](e["by"])
-		entry := HistoryEntry{At: runePrefix(at, 16), Event: event, By: byUser(by)}
+		entry := HistoryEntry{At: mdtext.RunePrefix(at, 16), Event: event, By: byUser(by)}
 		if taskmodel.DatedEvents[event] {
 			if s, ok := jsonobj.As[string](e["from"]); ok && isoDateRE.MatchString(s) {
 				entry.From = s
@@ -796,8 +784,8 @@ func cleanCommentList(cs []Comment) []Comment {
 			id = newCommentID()
 		}
 		seen[id] = true
-		out = append(out, Comment{ID: id, At: runePrefix(c.At, 16), By: c.By,
-			Text: runePrefix(strings.TrimSpace(c.Text), commentMax)})
+		out = append(out, Comment{ID: id, At: mdtext.RunePrefix(c.At, 16), By: c.By,
+			Text: mdtext.RunePrefix(strings.TrimSpace(c.Text), commentMax)})
 	}
 	return out
 }
@@ -1075,7 +1063,7 @@ func lastActivity(t *Task) string {
 	best := ""
 	for _, s := range stamps {
 		if ymdPrefixRE.MatchString(s) {
-			if d := runePrefix(s, 10); d > best {
+			if d := mdtext.RunePrefix(s, 10); d > best {
 				best = d
 			}
 		}

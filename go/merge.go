@@ -328,7 +328,7 @@ func (wk *Wiki) mergeSave(s *editorSave, user asker) (m mergeOutcome, ok bool) {
 		return m, false
 	}
 	if s.section && m.clean {
-		if _, m.start, m.end, ok = wk.findSection(m.content, 0, headingKey(firstLine(s.text))); !ok {
+		if _, m.start, m.end, ok = wk.findSection(m.content, 0, headingKey(mdtext.FirstLine(s.text))); !ok {
 			return m, false
 		}
 	}
@@ -358,11 +358,6 @@ func (wk *Wiki) otherAuthor(path, user string) string {
 		return log[0].Author
 	}
 	return ""
-}
-
-func firstLine(text string) string {
-	line, _, _ := strings.Cut(text, "\n")
-	return strings.TrimRight(line, " \t\r")
 }
 
 // Leaving a page in conflict: the editor's save on pagehide can't show a

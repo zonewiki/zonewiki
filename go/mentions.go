@@ -172,7 +172,7 @@ func (wk *Wiki) pageMentionMail(s *Settings, name, by, slug string) {
 // scrolls to the text and marks it (a text fragment; one that doesn't know
 // them opens the page).
 func mentionHref(slug, name string) string {
-	return pathURL("page", slug) + "#:~:text=%40" + name
+	return mdtext.PathURL("page", slug) + "#:~:text=%40" + name
 }
 
 // shownMention: a mention as Updates and the morning's mail show it.
@@ -261,7 +261,7 @@ func (wk *Wiki) mentionsFor(user asker) []shownMention {
 		}
 		href := mentionHref(slug, user.Name)
 		if m.Told { // the page, not a place in it
-			href = pathURL("page", slug)
+			href = mdtext.PathURL("page", slug)
 		}
 		out = append(out, shownMention{wk: wk, Slug: slug, Title: mdtext.SlugDisplayName(slug), By: m.By,
 			Href: href, At: time.Unix(m.At, 0), Told: m.Told, Note: m.Note})

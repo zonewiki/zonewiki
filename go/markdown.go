@@ -588,7 +588,7 @@ func (r *zoneRenderer) heading(w util.BufWriter, src []byte, node ast.Node, ente
 			key = "&amp;h=" + r.env.SectionKeys[r.sections-1]
 		}
 		fmt.Fprintf(w, `<a href="%s?section=%d%s" class="section-edit-btn" title="Edit section">✎</a></div>`,
-			pathURL("edit", r.env.EditSlug), r.sections, key)
+			mdtext.PathURL("edit", r.env.EditSlug), r.sections, key)
 	}
 	w.WriteString("\n")
 	return ast.WalkContinue, nil
@@ -625,7 +625,7 @@ func (r *zoneRenderer) checkbox(w util.BufWriter, src []byte, node ast.Node, ent
 // Task metadata comments (mdtext.TaskMetaSrcRE, mdtext.TaskDoneOnlyRE) as date chips.
 func taskDates(s string) string {
 	chip := func(kind, title, d string) string {
-		return fmt.Sprintf(`<span class="task-date task-date-%s" title="%s %s">%s</span>`, kind, title, d, runePrefix(d, 10))
+		return fmt.Sprintf(`<span class="task-date task-date-%s" title="%s %s">%s</span>`, kind, title, d, mdtext.RunePrefix(d, 10))
 	}
 	s = mdtext.TaskMetaSrcRE.ReplaceAllStringFunc(s, func(m string) string {
 		g := mdtext.TaskMetaSrcRE.FindStringSubmatch(m)
