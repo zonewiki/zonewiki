@@ -536,6 +536,8 @@ A move to more people is not asked about.
 
 - Every page in it and its subfolders moves to `new_slug` + the rest of its slug, links to each following as for one page, all in one commit `Move <folder>/ to <new>/`, after the pages' uncommitted changes are committed as `Save <folder>/`.
 - Refused, before anything moves: a target page that exists (all named), a folder into itself (`tickets` → `tickets/old`), a target in a `_`/`.` folder.
+- Each page is judged by where it lands, as one page's move is (who sees and writes there, a move to fewer readers, a connection's limits), never the target folder's own name as a page's: `spaces` takes `x/dev/a` to `spaces/dev/a`, the group dev's, for its members.
+- A page that would land where the asker may not write refuses the whole move: in `spaces/` itself, in a folder there that is no one's or not theirs, or with users in `private/` or `groups/` at the top (so `private` and `groups` as targets too).
 - Other files in the folder (images) stay where they are; subfolders left empty are removed.
 - The result lists the moves (the first 20), and counts the files whose links changed as for one page.
 

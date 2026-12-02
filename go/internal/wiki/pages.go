@@ -1194,10 +1194,30 @@ func Partly(err error) (note string, _ error) {
 	return "", err
 }
 
+// NoOnesFolder: what is said of slug, a page or a folder no one may write
+// whoever asks, by its name alone (keptNowhere): the name of spaces/
+// itself, or private/ or groups/ at the top, where with users nothing is
+// kept. It tells nothing of whether anything lies there. ok false for any
+// other slug, which is a user's or a group's folder to the refusal.
+func (wk *Wiki) NoOnesFolder(slug string) (why said, ok bool) {
+	folder, spaces, ok := wk.keptNowhere(slug)
+	switch {
+	case !ok:
+		return why, false
+	case spaces:
+		return msgFolderSpacesItself.With(folder), true
+	}
+	return msgFolderClosed.With(folder), true
+}
+
 // NotYoursFolder: what is said of a folder a page can't go to because its
 // place isn't the user's: another user's folder, or a group's they aren't in
-// (which says nothing of whether there is such a group).
+// (which says nothing of whether there is such a group); or what is no one's
+// by its name alone, whoever asks (NoOnesFolder).
 func (wk *Wiki) NotYoursFolder(slug string) said {
+	if why, ok := wk.NoOnesFolder(slug); ok {
+		return why
+	}
 	if InGroupFolder(strings.ToLower(path.Clean(slug))) && wk.Settings().Users != nil {
 		return msgFolderGroupNotYours.With()
 	}

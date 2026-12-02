@@ -2,6 +2,9 @@ package mcp
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/jsonobj"
@@ -87,5 +90,84 @@ func TestAnUploadIsReadByItsLinkInItsPlace(t *testing.T) {
 		if _, _, ok := toolsFor(wk).UploadFile(c.link, wiki.AsUser(c.user)); ok != c.ok {
 			t.Errorf("%s reads %s: %v", c.user, c.link, ok)
 		}
+	}
+}
+
+// A folder's move is judged by where its pages go, each by the rules a
+// page's move has (docs/spec/mcp.md, A folder), never by the target
+// folder's own name as a page's: a connection given only the group dev
+// moves x/ to spaces, its one page landing in dev's folder, as it moved
+// one to groups before spaces/. Nothing lands in spaces/ itself, in a
+// folder there that is no one's or not the connection's, or in private/
+// or groups/ at the top, the bare names too; and nothing is moved then.
+func TestAFolderMoveIsJudgedByWhereItsPagesGo(t *testing.T) {
+	wk := wikitest.New(t, nil)
+	wikitest.WithGroups(t, wk, nil, "alice:dev,ops", "bob")
+	wk.Settings().Users["alice"].Role = wiki.RoleAdmin // she moves to fewer readers
+	tl := toolsFor(wk)
+	onlyDev := asker.Asker{Name: "alice", NoPrivate: true, OnlyGroups: true, Groups: "dev"}
+	for _, slug := range []string{"x/dev/a", "y/a"} {
+		if err := wk.CreatePageOp(wiki.AsUser("alice"), slug, "# A\n", ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	there := func(rel string) bool {
+		_, err := os.Stat(filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel)))
+		return err == nil
+	}
+	move := func(who asker.Asker, folder, to string) (string, error) {
+		return tl.renamePageTool(jsonobj.Obj{"slug": json.RawMessage(`"` + folder + `"`),
+			"new_slug": json.RawMessage(`"` + to + `"`), "narrow": json.RawMessage(`true`)}, "", who)
+	}
+	if got, err := move(onlyDev, "x/", "spaces"); err != nil || !there("spaces/dev/a.md") {
+		t.Fatalf("x/ to spaces: %q, %v", got, err)
+	}
+	for _, to := range []string{"spaces", "spaces/~ghost", "spaces/x_y", "spaces/ops", "spaces/~alice", "spaces/~bob",
+		"private", "groups", "private/alice", "groups/dev", "Private", "GROUPS/dev"} {
+		if got, err := move(onlyDev, "y/", to); err == nil {
+			t.Errorf("y/ to %s: %q", to, got)
+		}
+		if to == "spaces/ops" || to == "spaces/~alice" {
+			continue // hers, given her whole
+		}
+		if got, err := move(wiki.AsUser("alice"), "y/", to); err == nil {
+			t.Errorf("alice moves y/ to %s: %q", to, got)
+		}
+		if !there("y/a.md") {
+			t.Fatalf("y/a moved to %s", to)
+		}
+	}
+	// Given her whole, she moves it into her other group, as she would a page.
+	if got, err := move(wiki.AsUser("alice"), "y/", "spaces/ops"); err != nil || !there("spaces/ops/a.md") {
+		t.Errorf("alice moves y/ to spaces/ops: %q, %v", got, err)
+	}
+}
+
+// What can't be written where with users nothing is kept (spaces itself,
+// a name it holds directly or not; anything in private/ or groups/ at the
+// top, and those names) is refused as what it is, not as another user's
+// folder or one this connection wasn't given; what may be a user's or a
+// group's is refused alike whether or not there is one.
+func TestNoOnesFolderIsSaidAsNoOnes(t *testing.T) {
+	wk := wikitest.New(t, nil)
+	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob")
+	tl := toolsFor(wk)
+	onlyDev := asker.Asker{Name: "alice", NoPrivate: true, OnlyGroups: true, Groups: "dev"}
+	for _, who := range []asker.Asker{onlyDev, wiki.AsUser("alice"), wiki.AsUser("bob")} {
+		for _, slug := range []string{"spaces", "Spaces", "private", "groups", "private/x", "groups/x", "private/alice/x", "groups/dev/x"} {
+			got := tl.NotYours(slug, who)
+			if strings.Contains(got, "private folder") || strings.Contains(got, "another user") || strings.Contains(got, "groups you are in") || strings.Contains(got, "wasn't given") {
+				t.Errorf("%s, %s: %q", who.Name, slug, got)
+			}
+			if said := wk.NotYoursFolder(slug).String(); strings.Contains(said, "another user") || strings.Contains(said, "a group's you aren't in") {
+				t.Errorf("%s: %q", slug, said)
+			}
+		}
+		if a, b := tl.NotYours("spaces/~ghost/x", who), tl.NotYours("spaces/~bob/x", who); strings.ReplaceAll(a, "ghost", "bob") != b {
+			t.Errorf("%s told whether bob is a user: %q, %q", who.Name, a, b)
+		}
+	}
+	if got, err := tl.writePage(jsonobj.Obj{"slug": json.RawMessage(`"spaces"`), "content": json.RawMessage(`"# S\n"`)}, "", onlyDev); err == nil || strings.Contains(err.Error(), "wasn't given") {
+		t.Errorf("write_page spaces: %q, %v", got, err)
 	}
 }

@@ -366,7 +366,8 @@ func (wk *Wiki) seesIn(user Asker, folder string) bool {
 // else in spaces/ (a user's uploads and tasks in spaces/~<user>/_assets/
 // and _tasks/ too) like a page there. What lies in a hidden folder no one
 // sees in Zonewiki: its own files in .zone/ (the settings file, with its
-// password hashes), and whatever else the history holds in one. Nor does
+// password hashes), and whatever else the history holds in one, behind a
+// user's mark too (spaces/~.x/, markedHidden). Nor does
 // anyone see what isn't a clean path (cleanPath): a slip in reading git's
 // output hides a file rather than showing it.
 //
@@ -393,7 +394,7 @@ func (wk *Wiki) CanSeeInHistory(user Asker, rel string) bool {
 
 // seesPathIn: CanSeePath's rule, of the place p the path rel is in.
 func (wk *Wiki) seesPathIn(user Asker, rel string, p Place) bool {
-	if !cleanPath(rel) || strings.HasPrefix(rel, ".") && strings.Contains(rel, "/") || strings.Contains(rel, "/.") {
+	if !cleanPath(rel) || strings.HasPrefix(rel, ".") && strings.Contains(rel, "/") || strings.Contains(rel, "/.") || markedHidden(rel) {
 		return false
 	}
 	if !p.Shared() {

@@ -425,9 +425,16 @@ func (tl *Tools) renameFolder(folder string, args jsonobj.Obj, base string, user
 	if err != nil {
 		return "", err
 	}
-	newFolder, err := tl.newSlug(raw, user)
+	// The target is a folder's name, not a page's: where each page lands is
+	// judged by CheckFolderMove, by who writes there (so spaces takes a
+	// folder's pages into the groups' folders, and nothing into spaces/
+	// itself). What a viewer or a guide's name refuses is said as before.
+	newFolder, err := tl.pageName(raw)
 	if err != nil {
 		return "", err
+	}
+	if tl.wk.ReadOnly(user, newFolder) {
+		return "", ToolErr(tl.wk.ReadOnlyWhy(user, newFolder).String())
 	}
 	asked, err := moveArg(args)
 	if err != nil {

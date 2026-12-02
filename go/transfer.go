@@ -820,7 +820,7 @@ func importedSettings(text string, usersOnly bool) (out string, users, left []st
 
 // countPages: the pages in the wiki at dir, for what an import says: its
 // .md files, outside the folders Zonewiki keeps for itself (_assets/, _tasks/,
-// hidden ones).
+// hidden ones) and those IterPages skips for a "~" (spaces/~_x/).
 func countPages(dir string) int {
 	n := 0
 	_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
@@ -828,7 +828,8 @@ func countPages(dir string) int {
 			return nil
 		}
 		name := d.Name()
-		if d.IsDir() && path != dir && (strings.HasPrefix(name, "_") || strings.HasPrefix(name, ".")) {
+		rel, _ := filepath.Rel(dir, path)
+		if d.IsDir() && path != dir && (strings.HasPrefix(name, "_") || strings.HasPrefix(name, ".") || !wiki.UserMarkPlaced(filepath.ToSlash(rel))) {
 			return filepath.SkipDir
 		}
 		if !d.IsDir() && strings.HasSuffix(name, ".md") {

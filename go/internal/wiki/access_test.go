@@ -656,6 +656,56 @@ func TestATildeIsOnlyAUsersFolders(t *testing.T) {
 	}
 }
 
+// The "~" of a user's folder hides no name that would be refused without
+// it: after spaces/~ a name that starts with "_" or "." (Zonewiki's own
+// folders, as spaces/_x/ is no page's folder) or is empty is no page's
+// name, with users or without: SafePath opens none (spaces/~_visitor/x was
+// a visitor's way to a private folder, as private/_visitor/x was refused),
+// IterPages lists none, and mdtext.ToSlug makes no such name it doesn't make
+// without the "~" (_x it keeps, for a note's timestamp, as everywhere).
+func TestATildeHidesNoRefusedName(t *testing.T) {
+	for _, users := range []bool{false, true} {
+		wk := wikitest.New(t, map[string]string{"spaces/~alice/diary": "# Diary\n"})
+		if users {
+			wikitest.WithUsers(t, wk, "alice")
+		}
+		for _, slug := range []string{"spaces/~_visitor/x", "spaces/~_visitor", "spaces/~.git/x", "spaces/~.zone",
+			"spaces/~/x", "spaces/~", "Spaces/~_x/y", "spaces/~alice/../~_x/y"} {
+			if wk.SafePath(slug) != "" || wiki.UserMarkPlaced(pathpkg.Clean(slug)) {
+				t.Errorf("users %v: %q opens", users, slug)
+			}
+		}
+		for _, rel := range []string{"spaces/~_x/y.md", "spaces/~.x/y.md", "spaces/~/y.md", "spaces/~_top.md", "spaces/~.top.md"} {
+			wikitest.WritePage(t, wk, rel)
+		}
+		var slugs []string
+		for _, p := range wk.IterPages() {
+			slugs = append(slugs, p.Slug)
+		}
+		if !slices.Equal(slugs, []string{"spaces/~alice/diary"}) {
+			t.Errorf("users %v: IterPages %q", users, slugs)
+		}
+		// A hidden folder is no one's to see, behind the mark too, as .git/ is.
+		for rel, sees := range map[string]bool{"spaces/~.git/config": false, "Spaces/~.zone/config": false, "notes/.git/config": false,
+			"spaces/~alice/_assets/a.png": true, "spaces/~alice/.x/y": false} {
+			if wk.CanSeePath(wiki.AsUser("alice"), rel) != sees {
+				t.Errorf("users %v: CanSeePath(%q): %v", users, rel, !sees)
+			}
+		}
+	}
+	// Nor does the task store read such a folder as a user's.
+	for folder, ok := range map[string]bool{"spaces/~alice": true, "spaces/~_visitor": false, "spaces/~.x": false, "spaces/~": false} {
+		if _, got := wiki.FolderOwner(folder); got != ok {
+			t.Errorf("FolderOwner(%q): %v", folder, got)
+		}
+	}
+	for _, name := range []string{"spaces/~.x/y", "spaces/~/y", "spaces/~ /y", "spaces/~-x/y"} {
+		if s := mdtext.ToSlug(name); !wiki.UserMarkPlaced(s) && !strings.Contains(s, "/_") {
+			t.Errorf("mdtext.ToSlug(%q) = %q", name, s)
+		}
+	}
+}
+
 // What SafePath opens is the file the slug names, which PlaceOf judged: no
 // symlink on the way to it (a shared name linking to a private page, a
 // folder linking to a private folder, a link out of the wiki), no name a

@@ -51,10 +51,14 @@ const (
 )
 
 // A folder that isn't the user's, the part after its name (NotYoursFolder):
-// a group's they aren't in, another user's.
+// a group's they aren't in, another user's; or, with users, what is no
+// one's by its name alone (keptNowhere): the name of spaces/ itself,
+// private/ or groups/ at the wiki's top.
 const (
 	msgFolderGroupNotYours message = "that folder is a group's you aren't in"
 	msgFolderUserNotYours  message = "that folder is another user's"
+	msgFolderSpacesItself  message = "%s/ holds only the users' and the groups' folders: nothing is kept in it itself, nor under its name"
+	msgFolderClosed        message = "%s/ at the wiki's top is no one's: no one sees what lies there or under its name, and nothing can be kept there"
 )
 
 // Moving a folder (CheckFolderMove).
@@ -63,7 +67,7 @@ const (
 	msgFolderIntoItself       message = "%s/ can't move into a folder inside itself"
 	msgPageHiddenFolderQuoted message = "%q: pages can't go in folders starting with '_' or '.'"
 	msgNoFolder               message = "No folder %q"
-	msgFolderMoveNotYours     message = "Nothing was moved: %s/ holds pages that aren't yours to move, or they would land in a private folder not yours, or in the folder of a group you aren't in. Move the pages one by one."
+	msgFolderMoveNotYours     message = "Nothing was moved: %s/ holds pages that aren't yours to move, or they would land in a private folder not yours, in the folder of a group you aren't in, or in a folder no one sees (spaces/ itself, private/ or groups/ at the top). Move the pages one by one."
 	msgFolderMoveCantBePage   message = "Nothing was moved: %s can't be a page (a folder on the way is a link, or a name the files can't have)"
 	msgFolderMovePagesExist   message = "These pages already exist, so nothing was moved: %s"
 	msgFolderNothingMoved     message = "Nothing was moved: %s"

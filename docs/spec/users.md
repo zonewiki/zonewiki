@@ -1402,6 +1402,7 @@ a page is opened only by the path it was judged by, never through a symlink nor 
 
 **A user's folder starts with `~`**: `spaces/~alice/` is the user alice's, and `spaces/alice/` is the folder of a group alice (Group pages, below), never the user's: no group's name starts with `~`, so the two are never taken for each other.
 A page's name holds `~` nowhere else: `mdtext.ToSlug` keeps it only as the first letter of the folder after `spaces/` (and `public/js/mdtext.js` the same), and `SafePath` opens no other such name, nor does `IterPages` list one (`UserMarkPlaced` in `go/internal/wiki/place.go`), with users or without.
+Nor does the `~` hide a name that would be refused without it: after `spaces/~` a name that starts with `_` or `.`, or an empty one, is no page's name (`spaces/~_visitor/x` is refused as `spaces/_visitor/x` is), no file in a hidden folder behind it is seen (`CanSeePath`), and the task store reads no such folder as a user's.
 
 **No one's pages**: anything under `spaces/` outside a user's or a group's folder (a page in `spaces/` itself, `spaces/~alice.md` beside the folder, the folder of a user no longer there, `spaces/~` of no name) is seen by no one;
 Zonewiki logs each such entry of a user's folder when it starts (`StrayPrivate`), and the admin page's Users tab names them (Managing users, above), so the admin can move them.

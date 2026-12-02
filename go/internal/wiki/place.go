@@ -148,15 +148,29 @@ func InGroupFolder(p string) bool {
 // where a user's folder has it, the first letter of the second name under
 // spaces/ (in any case of spaces, as PlaceOf reads it): a page's or a
 // folder's name holds it nowhere else (SafePath, IterPages; mdtext.ToSlug
-// makes no other), with users or without.
+// makes no other), with users or without. And the mark hides no name that
+// would be refused without it: what follows it is a name, not empty
+// ("spaces/~"), and doesn't start with "_" or "." ("spaces/~_visitor/x"),
+// as Zonewiki's own folders do, which SafePath opens and IterPages lists
+// nothing in.
 func UserMarkPlaced(p string) bool {
 	if !strings.Contains(p, userMark) {
 		return true
 	}
 	dir, rest, _ := strings.Cut(p, "/")
 	name, after, _ := strings.Cut(rest, "/")
-	return strings.EqualFold(dir, SpacesDir) && strings.HasPrefix(name, userMark) &&
-		!strings.Contains(name[len(userMark):], userMark) && !strings.Contains(after, userMark)
+	user, mine := strings.CutPrefix(name, userMark)
+	return strings.EqualFold(dir, SpacesDir) && mine && user != "" && !strings.HasPrefix(user, "_") && !strings.HasPrefix(user, ".") &&
+		!strings.Contains(user, userMark) && !strings.Contains(after, userMark)
+}
+
+// markedHidden: the path rel (slash-separated, cleaned) is in a hidden
+// folder behind a user's mark, or is one ("spaces/~.git/config"), in any
+// case of spaces: what a "/." in a path is (CanSeePath), a "~" before it
+// changing nothing, with users or without (UserMarkPlaced).
+func markedHidden(rel string) bool {
+	dir, rest, _ := strings.Cut(rel, "/")
+	return strings.EqualFold(dir, SpacesDir) && strings.HasPrefix(rest, userMark+".")
 }
 
 // Place: whose a page or a file is, which its path alone says (where
@@ -247,6 +261,33 @@ func (wk *Wiki) PlaceOf(rel string) Place {
 		return Place{OfGroup, name}
 	}
 	return Place{Kind: OfNoOne}
+}
+
+// keptNowhere: what with users nothing can be kept at rel (slash-separated,
+// relative to the wiki), by its name alone, whoever asks and whoever the
+// users are: the name spaces itself (a page or a file of that name at the
+// top, never in it), and private/ and groups/ at the top, those names too,
+// in any case as PlaceOf reads them. The folder it is in (or is), as
+// Zonewiki spells it, and whether rel is the name of spaces/. Not a path in
+// spaces/ that is no one's (spaces/~ghost/x, spaces/x_y/z): whether that is
+// a user's depends on who the users are, which a refusal doesn't tell.
+func (wk *Wiki) keptNowhere(rel string) (folder string, spaces, ok bool) {
+	if s := wk.Settings(); s == nil || s.Users == nil {
+		return "", false, false
+	}
+	dir, _, found := strings.Cut(path.Clean(rel), "/")
+	if !found {
+		dir = strings.TrimSuffix(dir, ".md")
+	}
+	for _, c := range closedDirs {
+		if strings.EqualFold(dir, c) {
+			return c, false, true
+		}
+	}
+	if !found && strings.EqualFold(dir, SpacesDir) {
+		return SpacesDir, true, true
+	}
+	return "", false, false
 }
 
 // HistoryPlaceOf: the place whose people read what the history holds at
@@ -460,7 +501,8 @@ func OwnerFolder(owner Owner) string {
 // FolderOwner: whose task files a folder (relative to the wiki, two names:
 // "spaces/~alice") holds, as OwnerFolder files them (Store.FolderOwner):
 // a user's folder that user's (of a name that reads as a user's,
-// Owner.Private: one starting with "@" no user's), a group's that group's;
+// Owner.Private: one starting with "@" no user's, nor one UserMarkPlaced
+// refuses, "~_visitor"), a group's that group's;
 // false for any other folder. As spelled, not in any case: the store reads
 // back what it wrote.
 func FolderOwner(folder string) (Owner, bool) {
@@ -469,7 +511,7 @@ func FolderOwner(folder string) (Owner, bool) {
 	switch {
 	case dir != SpacesDir || name == "" || strings.Contains(name, "/"):
 		return taskmodel.SharedOwner, false
-	case mine && user != "" && taskmodel.UserOwner(user).Private():
+	case mine && UserMarkPlaced(folder) && taskmodel.UserOwner(user).Private():
 		return taskmodel.UserOwner(user), true
 	case !mine:
 		return taskmodel.GroupOwner(name), true

@@ -302,8 +302,12 @@ func (tl *Tools) pageOrSeenSlug(raw string, user asker.Asker) (string, error) {
 
 // NotYours: the refusal of a page in spaces/ that isn't in user's own
 // folder, or in a group's folder of a group they aren't in (which says
-// nothing of whether it exists).
+// nothing of whether it exists); or of what no one may write whoever asks
+// (wiki.NoOnesFolder: the name of spaces/ itself, private/, groups/).
 func (tl *Tools) NotYours(slug string, user asker.Asker) string {
+	if why, ok := tl.wk.NoOnesFolder(slug); ok {
+		return strconv.Quote(slug) + ": " + why.String()
+	}
 	if wiki.InGroupFolder(strings.ToLower(path.Clean(slug))) && tl.wk.Settings().Users != nil {
 		if in := tl.wk.GroupPlaces(user); len(in) > 0 {
 			folders := make([]string, len(in))
