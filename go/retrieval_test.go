@@ -1543,7 +1543,7 @@ func TestSearchKeepsNoIndexForEveryoneApart(t *testing.T) {
 	today := map[string]int{
 		"searchindex.go indexCache.placePath": 1, // its files are in the index folder itself, a group's in a folder there
 	}
-	searchFiles := []string{"retrieval.go", "searchdocs.go", "searchindex.go", "searchrank.go", "embed.go"}
+	searchFiles := []string{"retrieval.go", "retrievalweb.go", "searchdocs.go", "searchindex.go", "searchrank.go", "embed.go"}
 	s := readSource(t)
 	found := s.outside(nil, func(n ast.Node) bool {
 		return s.named(n, "everyone", "sharedDocs") || s.of(n, "place", "shared")

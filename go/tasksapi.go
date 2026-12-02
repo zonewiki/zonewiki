@@ -133,6 +133,34 @@ func (wk *Wiki) tasksRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/tasks/batch-update", tasksRoute(wk.apiBatchUpdate))
 }
 
+// heldScopes: the scopes of the lists a page holds, as its requests name
+// them (?held=a,b: js/chrome.js pageScopes); none: every task.
+func heldScopes(r *http.Request) []string {
+	var out []string
+	for _, s := range strings.Split(r.URL.Query().Get("held"), ",") {
+		if s = cleanList(s); s != "" {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// queryScope: the scope a request names: ?mine=1 My tasks (mineScope),
+// ?updates=1 Updates (updatesScope), ?list= one list (by its ref), ?lists=
+// several ("|" between), as scopeFilter takes them; "" for every task.
+func queryScope(r *http.Request) string {
+	if isTrue(r.URL.Query().Get("mine")) {
+		return mineScope
+	}
+	if isTrue(r.URL.Query().Get("updates")) {
+		return updatesScope
+	}
+	if s := strings.TrimSpace(r.URL.Query().Get("lists")); s != "" {
+		return strings.ToLower(s)
+	}
+	return cleanList(r.URL.Query().Get("list"))
+}
+
 // apiListTasks answers GET /api/tasks: the tasks the user sees, as a
 // task list asks for them.
 func (wk *Wiki) apiListTasks(w http.ResponseWriter, r *http.Request) error {

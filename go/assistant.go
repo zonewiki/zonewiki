@@ -18,6 +18,7 @@ import (
 	"errors"
 	"html/template"
 	"net/http"
+	"slices"
 	"time"
 	"zonewiki/internal/settingsfile"
 )
@@ -47,6 +48,38 @@ type assistantView struct {
 	OAuth          bool   // assistants can sign in through the browser (oauth.go)
 	Connections    []grantRow
 	Changes        string // where what assistants changed is listed (changes.go); "" without git
+}
+
+// grantRow: a connection as Connect an assistant lists it.
+type grantRow struct {
+	ID, Client, Redirect, Made, Used string
+	ReadOnly                         bool
+	Sees                             string // what it sees, when that is less than its user does ("": all of it; less.sees)
+	had                              less   // what it was given less than its user has
+	Reach                            reach  // Change…'s choices (assistantData)
+	Open                             bool   // Change… comes back open: a change was refused (Error)
+	Error                            string // why
+	Changes                          string // what it changed, on Changes (assistantData); "" without git
+}
+
+// grantsOf: user's connections, for the page, newest first.
+func (wk *Wiki) grantsOf(user string) []grantRow {
+	grants, err := wk.readGrants()
+	if err != nil {
+		logf("%v", err)
+	}
+	var rows []grantRow
+	for _, g := range slices.Backward(grants) {
+		if g.User == user {
+			used := g.Used
+			if day, err := time.Parse("2006-01-02", g.Used); err == nil {
+				used = day.Format("2 Jan 2006")
+			}
+			rows = append(rows, grantRow{ID: g.ID, Client: g.Client, Redirect: g.Redirect,
+				Made: g.Made.In(wk.zone()).Format("2 Jan 2006"), Used: used, ReadOnly: g.ReadOnly, Sees: g.sees(), had: g.less})
+		}
+	}
+	return rows
 }
 
 // siteURL: path as an address to copy: on base (the base-url setting), or
