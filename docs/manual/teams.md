@@ -72,8 +72,8 @@ Not its tags, not its links, not its name.
 
 | Where | Who sees and changes it | Mark |
 |-------|-------------------------|------|
-| `private/<you>/` | only you | 🔒 |
-| `groups/<name>/` | whoever is in the group | 👥 name |
+| `spaces/~<you>/` | only you | 🔒 |
+| `spaces/<name>/` | whoever is in the group | 👥 name |
 | anywhere else | everyone who uses the wiki | none |
 
 To anyone who may not see a page, it isn't there: it's left out of search, lists, backlinks and history, and opening its address says there is no such page.
@@ -91,7 +91,7 @@ Link your private pages from it: a link to a page that doesn't exist yet opens t
 
 Other ways to make a private page:
 
-- Link to it by its path from any page you write, for example `[[private/anna/diary]]`.
+- Link to it by its path from any page you write, for example `[[spaces/~anna/diary]]`.
 - Write a link on your private home and click it: the editor offers **Make it private**.
 - File a note into your private folder ([Notes](notes.md)).
 
@@ -106,7 +106,7 @@ Files you upload to a private page are private too.
 
 ### A group's pages
 
-A group has a folder, `groups/<name>/`, that only its members see and change.
+A group has a folder, `spaces/<name>/`, that only its members see and change.
 If you're in a group, it has a pill in the module switcher (`g g`), which opens the group's home page.
 
 Make a page for the group from a link on one of its pages: there `[[` offers "New page for @dev", and a red link's editor offers **Make it a page of @dev**.
@@ -327,7 +327,7 @@ Setting a new password with it signs them out everywhere and ends the connection
 **Enable** undoes it.
 
 **Remove…** asks first, then removes the account.
-Their private pages, notes and tasks stay in `private/<name>/`, seen by no one; someone added again under that name gets them back.
+Their private pages, notes and tasks stay in `spaces/~<name>/`, seen by no one; someone added again under that name gets them back.
 Their open invite or reset link goes too.
 
 Tasks still assigned to a disabled user or a viewer show under their name as "2 open tasks to hand on", linked to the list where you select them and **Assign…** them to someone else.

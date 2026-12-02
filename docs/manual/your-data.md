@@ -14,10 +14,10 @@ In it:
 | Pages | Anywhere in the folder, `garden/roses.md` is the page `garden/roses` | Markdown |
 | Folders | Ordinary folders: a page's folder is the part of its name before the last `/` | Folders |
 | Notes | `2026-03-24_18-50-08_call-anna.md` at the top, or in your private folder with users | Markdown |
-| Private pages | `private/<you>/`, with users | Markdown |
-| A group's pages | `groups/<name>/` | Markdown |
-| Uploads | `_assets/` at the top (a private page's in `private/<you>/_assets/`, a group's in `groups/<name>/_assets/`) | The files as uploaded |
-| Tasks | `_tasks/` (your private ones in `private/<you>/_tasks/`) | JSON |
+| Private pages | `spaces/~<you>/`, with users | Markdown |
+| A group's pages | `spaces/<name>/` | Markdown |
+| Uploads | `_assets/` at the top (a private page's in `spaces/~<you>/_assets/`, a group's in `spaces/<name>/_assets/`) | The files as uploaded |
+| Tasks | `_tasks/` (your private ones in `spaces/~<you>/_tasks/`, a group's lists in `spaces/<name>/_tasks/`) | JSON |
 | History | `.git/` | A git repository |
 | The data format | `.zone-format` | A number, in git |
 | Zonewiki's own state | `.zone/` | Settings and indexes, kept out of git |
@@ -28,7 +28,8 @@ A page is a `.md` file and nothing more.
 Its first `# Heading` is its title, and links between pages are `[[wikilinks]]` in the text.
 An image or file you upload goes into an `_assets/` folder and the page links to it by name.
 
-Who sees a page is decided by where it is kept: `private/<you>/` is yours, `groups/<name>/` is that group's, and everything else is shared (see [Teams](teams.md)).
+Who sees a page is decided by where it is kept: `spaces/~<you>/` is yours, `spaces/<name>/` is that group's, and everything else is shared (see [Teams](teams.md)).
+With users, anything else in `spaces/`, anything in a folder `private/` or `groups/` at the top, and a page named `spaces`, `private` or `groups` there, is seen by no one.
 
 ### Tasks
 

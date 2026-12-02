@@ -15,7 +15,8 @@ Pages can live in **folders**.
 `projects/garden-shed.md` is the page `projects/garden-shed`, and you link to it by that name.
 A folder needs no setting up: it exists as soon as a page is in it.
 Some folders are special when your wiki has several users:
-`private/<you>/` holds pages only you see, and `groups/<name>/` holds a group's pages (see [Teams](teams.md)).
+`spaces/~<you>/` holds pages only you see, and `spaces/<name>/` holds a group's pages (see [Teams](teams.md)).
+Anything else in `spaces/`, anything in a folder `private/` or `groups/` at the top, and a page named `spaces`, `private` or `groups` there, is seen by no one.
 
 Because pages are plain files, you can also edit them in any text editor on disk.
 Zonewiki picks up the change (see [uncommitted changes](history.md#uncommitted-changes)).
@@ -209,7 +210,7 @@ It's an ordinary page: put on it whatever helps you find your way, such as links
 While it has nothing on it but its title, it shows a **Getting started** box ([A new wiki](getting-started.md#a-new-wiki)).
 It can't be renamed or deleted.
 
-With several users, your private home (`private/<you>/index`) and each group's home (`groups/<name>/index`) work the same way.
+With several users, your private home (`spaces/~<you>/index`) and each group's home (`spaces/<name>/index`) work the same way.
 Zonewiki makes each the first time you open it.
 
 ## Frontmatter

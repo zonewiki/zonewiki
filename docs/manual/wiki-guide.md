@@ -50,8 +50,8 @@ With users, only an admin may change the wiki's guide and a shared folder's guid
 Everyone else reads them like a viewer.
 The reason: a guide steers every user's assistant, so whoever writes one could tell all of them what to do.
 
-- A guide in a group's folder, such as `groups/garden/AGENTS.md`, steers everyone in the group, so it is an admin's too, and only an admin who is in the group can change it.
-- A guide in your own private folder, such as `private/<you>/AGENTS.md`, is yours: only your own assistant reads it.
+- A guide in a group's folder, such as `spaces/garden/AGENTS.md`, steers everyone in the group, so it is an admin's too, and only an admin who is in the group can change it.
+- A guide in your own private folder, such as `spaces/~<you>/AGENTS.md`, is yours: only your own assistant reads it.
 
 See [Teams](teams.md) for roles.
 
