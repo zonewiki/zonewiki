@@ -20,7 +20,7 @@ def alice(page, wiki, monkeypatch):
     monkeypatch.setattr(settings, "USERS", {name: ("pw", "") for name in ("alice", "bob")})
     monkeypatch.setattr(settings, "USER_SETTINGS", {"alice": {"groups": "dev"}})
     wiki.write("garden", GARDEN)
-    wiki.write("groups/dev/plan", "# Plan\n\n## Goals\n\nShip.\n")
+    wiki.write("spaces/dev/plan", "# Plan\n\n## Goals\n\nShip.\n")
     page.request.post("/login", form={"username": "alice", "password": "pw"})
     make_list(page, "team")
     return page
@@ -125,17 +125,17 @@ def test_a_headings_bubble_discusses_its_section_and_quotes_the_selection(alice)
 
 
 def test_a_point_on_a_groups_page_says_when_more_people_see_the_list(alice):
-    alice.goto("/page/groups/dev/plan")
+    alice.goto("/page/spaces/dev/plan")
     modal = discuss(alice)
-    expect(modal.locator("#task-edit-desc")).to_have_value("[[groups/dev/plan]]\n")
+    expect(modal.locator("#task-edit-desc")).to_have_value("[[spaces/dev/plan]]\n")
     modal.locator("#task-edit-list").select_option("team")
     expect(modal.locator("#task-edit-target")).to_have_text(
         "Adds to the list team: everyone sees it. That is more people than see the page (the group dev).")
 
 
 def test_a_page_of_your_own_has_no_discuss(alice, wiki):
-    wiki.write("private/alice/diary", "# Diary\n\n## Monday\n\nMine.\n")
-    alice.goto("/page/private/alice/diary")
+    wiki.write("spaces/~alice/diary", "# Diary\n\n## Monday\n\nMine.\n")
+    alice.goto("/page/spaces/~alice/diary")
     alice.locator(".page-header .page-menu-btn").click()
     expect(alice.get_by_role("menuitem", name="Print…")).to_be_visible()
     expect(alice.get_by_role("menuitem", name="Discuss…")).to_have_count(0)

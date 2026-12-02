@@ -373,13 +373,13 @@ def test_a_refused_upload_says_why(page, wiki, monkeypatch):
 def test_attach_to_a_private_page_keeps_the_file_private(page, wiki, monkeypatch):
     monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "token")})
     page.request.post("/login", form={"username": "alice", "password": "pw"})
-    wiki.write("private/alice/fmt", "# Fmt\n\n")
-    page.goto("/edit/private/alice/fmt")
+    wiki.write("spaces/~alice/fmt", "# Fmt\n\n")
+    page.goto("/edit/spaces/~alice/fmt")
     page.locator("#fmt-attach-input").set_input_files(
         {"name": "notes.txt", "mimeType": "text/plain", "buffer": b"hello"})
     expect(page.locator("#editor-textarea")).to_have_value(
-        "# Fmt\n\n[notes.txt](/private/alice/_assets/notes.txt)")
-    assert (wiki.root / "private/alice/_assets/notes.txt").read_bytes() == b"hello"
+        "# Fmt\n\n[notes.txt](/spaces/~alice/_assets/notes.txt)")
+    assert (wiki.root / "spaces/~alice/_assets/notes.txt").read_bytes() == b"hello"
 
 
 def test_phone_bar_is_finger_sized_and_scrolls_sideways(new_page, wiki):

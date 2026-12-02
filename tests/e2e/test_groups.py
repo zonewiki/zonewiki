@@ -20,11 +20,11 @@ def alice(page, wiki, monkeypatch):
 
 
 def test_share_a_private_page_with_a_group(alice, wiki):
-    wiki.write("private/alice/ideas", "# Ideas\n\nOne.\n")
-    wiki.write("plans", "# Plans\n\nSee [[private/alice/ideas]].\n")
+    wiki.write("spaces/~alice/ideas", "# Ideas\n\nOne.\n")
+    wiki.write("plans", "# Plans\n\nSee [[spaces/~alice/ideas]].\n")
     wiki.git("add", "-A")
     wiki.git("commit", "-qm", "seed")
-    alice.goto("/page/private/alice/ideas")
+    alice.goto("/page/spaces/~alice/ideas")
     alice.locator(".page-menu-btn").first.click()
     expect(alice.get_by_role("menuitem", name="Make shared…")).to_have_count(0)
     alice.get_by_role("menuitem", name="Share…").click()
@@ -36,13 +36,13 @@ def test_share_a_private_page_with_a_group(alice, wiki):
     expect(dialog.get_by_role("radio").first).to_be_checked()      # the smaller step first
     dialog.get_by_role("button", name="Cancel").click()
     expect(dialog).to_be_hidden()
-    assert (wiki.root / "private/alice/ideas.md").exists()
+    assert (wiki.root / "spaces/~alice/ideas.md").exists()
     alice.locator(".page-menu-btn").first.click()
     alice.get_by_role("menuitem", name="Share…").click()
     dialog.get_by_role("button", name="Share").click()
-    alice.wait_for_url("**/page/groups/dev/ideas")
+    alice.wait_for_url("**/page/spaces/dev/ideas")
     # plans is everyone's, the page now @dev's: the link keeps its words.
-    assert "[[groups/dev/ideas|private/alice/ideas]]" in wiki.read("plans")
+    assert "[[spaces/dev/ideas|spaces/~alice/ideas]]" in wiki.read("plans")
     # From the group's folder it can still go on to everyone.
     alice.locator(".page-menu-btn").first.click()
     alice.get_by_role("menuitem", name="Share…").click()
@@ -57,32 +57,32 @@ def test_share_a_private_page_with_a_group(alice, wiki):
 def test_rename_to_other_readers_asks_first(alice, wiki):
     """Rename… into another place changes who sees the page: the dialog comes
     back saying who will, and the second click is the yes."""
-    wiki.write("groups/dev/roadmap", "# Roadmap\n\nNext.\n")
+    wiki.write("spaces/dev/roadmap", "# Roadmap\n\nNext.\n")
     wiki.git("add", "-A")
     wiki.git("commit", "-qm", "seed")
-    alice.goto("/page/groups/dev/roadmap")
+    alice.goto("/page/spaces/dev/roadmap")
     alice.locator(".page-menu-btn").first.click()
     alice.get_by_role("menuitem", name="Rename…").click()
     dialog = alice.locator("#page-rename-dialog")
     dialog.locator("#page-rename-input").fill("roadmap")
     dialog.get_by_role("button", name="Rename").click()
-    alice.wait_for_url("**/page/groups/dev/roadmap?**")
+    alice.wait_for_url("**/page/spaces/dev/roadmap?**")
     expect(dialog).to_be_visible()
     expect(dialog.locator(".rename-ask")).to_contain_text("will be seen and changed by everyone who uses this wiki")
     expect(dialog.locator(".rename-ask")).to_contain_text("Now @dev (alice, carol) sees it")
-    assert (wiki.root / "groups/dev/roadmap.md").exists()
+    assert (wiki.root / "spaces/dev/roadmap.md").exists()
     dialog.get_by_role("button", name="Yes, move it").click()
     alice.wait_for_url("**/page/roadmap")
     assert (wiki.root / "roadmap.md").exists()
     # Back is to fewer people: hers to take back, as she shared it and nobody changed it since; asked first.
     alice.locator(".page-menu-btn").first.click()
     alice.get_by_role("menuitem", name="Rename…").click()
-    dialog.locator("#page-rename-input").fill("groups/dev/roadmap")
+    dialog.locator("#page-rename-input").fill("spaces/dev/roadmap")
     dialog.get_by_role("button", name="Rename").click()
     expect(dialog).to_be_visible()
     expect(dialog.locator(".rename-ask")).to_contain_text("bob will no longer see “roadmap”")
     dialog.get_by_role("button", name="Yes, move it").click()
-    alice.wait_for_url("**/page/groups/dev/roadmap")
+    alice.wait_for_url("**/page/spaces/dev/roadmap")
 
 
 # ── [[ completion ────────────────────────────────────────────────────────────
@@ -92,45 +92,45 @@ def test_completion_offers_what_every_reader_of_the_page_sees(alice, wiki):
     and the group's; not her private ones, nor another group's. On a shared
     page nothing of a group's."""
     wiki.write("secretplans", "# Shared\n")
-    wiki.write("groups/dev/secretroadmap", "# Roadmap\n")
-    wiki.write("groups/dev/standup", "# Standup\n\n")
-    wiki.write("private/alice/secretdiary", "# Diary\n\n")
+    wiki.write("spaces/dev/secretroadmap", "# Roadmap\n")
+    wiki.write("spaces/dev/standup", "# Standup\n\n")
+    wiki.write("spaces/~alice/secretdiary", "# Diary\n\n")
     wiki.write("notes", "# Notes\n\n")
     items = alice.locator(".wikilink-ac-item")
-    alice.goto("/edit/groups/dev/standup")
+    alice.goto("/edit/spaces/dev/standup")
     alice.keyboard.press("Control+End")
     alice.keyboard.type("[[secret")
-    expect(items).to_have_text([re.compile("^New page for @dev: secret"), "👥 groups/dev/secretroadmap", "secretplans"])
+    expect(items).to_have_text([re.compile("^New page for @dev: secret"), "secretplans", "👥 spaces/dev/secretroadmap"])
     alice.keyboard.press("Enter")
-    expect(alice.locator("#editor-textarea")).to_have_value(re.compile(r"\[\[groups/dev/secret\|secret\]\]"))
+    expect(alice.locator("#editor-textarea")).to_have_value(re.compile(r"\[\[spaces/dev/secret\|secret\]\]"))
     alice.goto("/edit/notes")
     alice.keyboard.press("Control+End")
     alice.keyboard.type("[[secret")
     expect(items).to_have_text(["secretplans"])
-    alice.goto("/edit/private/alice/secretdiary")       # hers alone: all she sees
+    alice.goto("/edit/spaces/~alice/secretdiary")       # hers alone: all she sees
     alice.keyboard.press("Control+End")
     alice.keyboard.type("[[secretr")
-    expect(items).to_have_text([re.compile("^New private page: secretr"), "👥 groups/dev/secretroadmap"])
+    expect(items).to_have_text([re.compile("^New private page: secretr"), "👥 spaces/dev/secretroadmap"])
 
 
 def test_a_new_shared_page_from_a_groups_page_says_so(alice, wiki):
     """A link on a group's page to a page there isn't opens the editor of a
     shared page, which says so and makes it the group's with one click: the
     link is pointed at the page in the group's folder."""
-    wiki.write("groups/dev/standup", "# Standup\n\nSee [[Garden]] and [[Orchard]].\n")
-    alice.goto("/page/groups/dev/standup")
+    wiki.write("spaces/dev/standup", "# Standup\n\nSee [[Garden]] and [[Orchard]].\n")
+    alice.goto("/page/spaces/dev/standup")
     link = alice.locator("a.wikilink-shared-new").first
     expect(link).to_have_attribute("title", "Creates a shared page")
     link.click()
-    alice.wait_for_url("**/edit/garden?from=group:dev&on=groups%2Fdev%2Fstandup")
+    alice.wait_for_url("**/edit/garden?from=group:dev&on=spaces%2Fdev%2Fstandup")
     banner = alice.locator("#shared-new-banner")
     expect(banner).to_contain_text("This new page is shared")
     banner.get_by_role("button", name="Make it a page of @dev").click()
-    alice.wait_for_url("**/edit/groups/dev/garden")
+    alice.wait_for_url("**/edit/spaces/dev/garden")
     expect(alice.locator("#shared-new-banner")).to_have_count(0)
-    assert wiki.read("groups/dev/standup") == "# Standup\n\nSee [[groups/dev/garden|Garden]] and [[Orchard]].\n"
+    assert wiki.read("spaces/dev/standup") == "# Standup\n\nSee [[spaces/dev/garden|Garden]] and [[Orchard]].\n"
     # Keep shared: the note goes, the page is everyone's.
-    alice.goto("/page/groups/dev/standup")
+    alice.goto("/page/spaces/dev/standup")
     alice.locator("a.wikilink-shared-new").click()
     alice.wait_for_url("**/edit/orchard?**")
     banner = alice.locator("#shared-new-banner")
@@ -149,20 +149,20 @@ def test_groups_in_the_switcher_leads_to_the_groups_home(alice, wiki):
     expect(switch).to_have_text(["Wiki", "dev", "Private", "Tasks", "Notes"])
     expect(alice.locator(".groups-menu")).to_have_count(0)
     switch.nth(1).click()
-    alice.wait_for_url("**/page/groups/dev/index")
+    alice.wait_for_url("**/page/spaces/dev/index")
     expect(alice.locator("h1")).to_contain_text("dev")
     expect(alice.locator('.module-switch .module-link[data-module="groups"]')).to_have_attribute("aria-current", "page")
     expect(alice.locator('.module-switch .module-link[data-module="wiki"]')).not_to_have_attribute("aria-current", "page")
-    wiki.write("groups/dev/roadmap", "# Roadmap\n\nQ1.\n")
-    alice.goto("/page/groups/dev/roadmap")
+    wiki.write("spaces/dev/roadmap", "# Roadmap\n\nQ1.\n")
+    alice.goto("/page/spaces/dev/roadmap")
     mark = alice.locator("h1 .group-mark")
     expect(mark).to_have_text("👥 dev")
     expect(mark).to_have_attribute("title", "@dev: alice and carol see this page")
     mark.click()
-    alice.wait_for_url("**/page/groups/dev/index")
+    alice.wait_for_url("**/page/spaces/dev/index")
     alice.goto("/page/index")
     alice.keyboard.press("g"); alice.keyboard.press("g")
-    alice.wait_for_url("**/page/groups/dev/index")
+    alice.wait_for_url("**/page/spaces/dev/index")
 
 
 def test_no_groups_for_who_is_in_none(page, wiki, monkeypatch):
@@ -202,7 +202,7 @@ def test_several_groups_are_listed(page, wiki, monkeypatch):
     assert page.url.endswith("/page/index")
     pill.click()
     menu.get_by_role("menuitem", name="👥 ops").click()
-    page.wait_for_url("**/page/groups/ops/index")
+    page.wait_for_url("**/page/spaces/ops/index")
     expect(page.locator(".module-switch .module-link[data-module='groups']")).to_have_attribute("aria-current", "page")
     # The list of them is the menu's last entry (and where g g, a phone's tab and a browser without JavaScript go).
     page.locator('.module-switch .module-link[data-module="groups"]').click()
@@ -211,7 +211,7 @@ def test_several_groups_are_listed(page, wiki, monkeypatch):
     expect(page.locator(".groups-list .group-name")).to_have_text(["👥 dev", "👥 ops", "👥 product"])
     expect(page.locator(".groups-list li").last).to_contain_text("everyone in design (bob) and dev (alice)")   # by which way
     page.locator(".groups-list li").last.locator("a").first.click()
-    page.wait_for_url("**/page/groups/product/index")
+    page.wait_for_url("**/page/spaces/product/index")
     expect(page.locator("h1 .group-mark")).to_have_text("👥 product")
 
 
@@ -225,7 +225,7 @@ def test_the_phones_bar_has_groups(alice, wiki):
     last = box_of(alice.locator(".action-buttons .action-search"))
     assert last["x"] + last["width"] <= box["x"] + box["width"] + 1 and box["width"] <= 391     # nothing pushed off the screen
     alice.locator('.action-buttons .action-module[data-module="groups"]').click()
-    alice.wait_for_url("**/page/groups/dev/index")
+    alice.wait_for_url("**/page/spaces/dev/index")
 
 
 # ── A group of your own ──────────────────────────────────────────────────────
@@ -248,7 +248,7 @@ def test_make_a_group_say_who_is_in_it_and_rename_it(page, wiki, monkeypatch):
     page.get_by_role("combobox", name="Who else is in it").press("Enter")              # the user offered: a pill
     expect(page.locator(".groups-new .pick-pill")).to_have_attribute("data-name", "alice")
     page.get_by_role("button", name="Make the group").click()
-    page.wait_for_url("**/page/groups/apollo/index")                                   # on to its home, which asks what it is for
+    page.wait_for_url("**/page/spaces/apollo/index")                                   # on to its home, which asks what it is for
     expect(page.locator(".page-content em").first).to_have_text("What is this group for? A team, a project: say it here in a line or two.")
     page.goto("/groups")
     row = page.locator('.groups-list li[data-group="apollo"]')
@@ -257,8 +257,8 @@ def test_make_a_group_say_who_is_in_it_and_rename_it(page, wiki, monkeypatch):
     expect(page.locator('.module-switch .module-link[data-module="groups"] .module-label')).to_have_text("apollo")   # the pill, by its name
     # Its home, and a page there.
     row.get_by_role("link", name="apollo").click()
-    page.wait_for_url("**/page/groups/apollo/index")
-    wiki.write("groups/apollo/roadmap", "# Roadmap\n")
+    page.wait_for_url("**/page/spaces/apollo/index")
+    wiki.write("spaces/apollo/roadmap", "# Roadmap\n")
     # Manage…: carol in, alice out; then another name.
     page.goto("/groups")
     row.locator("summary").click()
@@ -280,8 +280,8 @@ def test_make_a_group_say_who_is_in_it_and_rename_it(page, wiki, monkeypatch):
     row.get_by_role("button", name="Rename").click()
     expect(page.locator(".users-done")).to_contain_text("The group is called artemis now")
     expect(page.locator(".groups-list .group-name")).to_have_text(["👥 artemis"])
-    assert (wiki.root / "groups/artemis/roadmap.md").exists() and not (wiki.root / "groups/apollo").exists()
-    page.goto("/page/groups/artemis/roadmap")
+    assert (wiki.root / "spaces/artemis/roadmap.md").exists() and not (wiki.root / "spaces/apollo").exists()
+    page.goto("/page/spaces/artemis/roadmap")
     expect(page.locator("h1 .group-mark")).to_have_text("👥 artemis")
 
 
@@ -320,7 +320,7 @@ def test_a_name_field_takes_only_users_and_groups_there_are(page, wiki, monkeypa
     expect(form.locator(".pick-pill")).to_have_count(2)
     assert form.locator('input[name="people"]').input_value() == "bob, carol"
     form.get_by_role("button", name="Make the group").click()
-    page.wait_for_url("**/page/groups/apollo/index")
+    page.wait_for_url("**/page/spaces/apollo/index")
     page.goto("/groups")
     wait_ready(page)   # a new page: its pickers take focus once its code runs
     assert "groups = apollo" in (wiki.root / ".zone/config").read_text().split("[user carol]")[1]
@@ -345,7 +345,7 @@ def test_remove_a_group_and_move_its_pages_to_the_wiki(page, wiki, monkeypatch):
     page.request.post("/login", form={"username": "alice", "password": "pw"})
     assert page.request.post("/groups", form={"name": "apollo", "people": "bob"}).ok
     page.goto("/groups/apollo")                               # its home, made on the first visit
-    page.wait_for_url("**/page/groups/apollo/index")
+    page.wait_for_url("**/page/spaces/apollo/index")
     page.goto("/groups")
     row = page.locator('.groups-list li[data-group="apollo"]')
     row.locator("summary").click()                            # Manage…
@@ -358,4 +358,4 @@ def test_remove_a_group_and_move_its_pages_to_the_wiki(page, wiki, monkeypatch):
     form.get_by_role("button", name="Remove apollo").click()
     expect(page.locator(".users-done")).to_contain_text("Removed the group apollo: its pages are in space/ now")
     expect(page.locator('.groups-list li[data-group="apollo"]')).to_have_count(0)
-    assert (wiki.root / "space/index.md").exists() and not (wiki.root / "groups/apollo").exists()
+    assert (wiki.root / "space/index.md").exists() and not (wiki.root / "spaces/apollo").exists()

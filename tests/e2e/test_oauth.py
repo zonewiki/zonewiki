@@ -134,9 +134,9 @@ def test_what_it_sees_is_chosen_on_the_question(page, wiki, monkeypatch):
     from tests.e2e.conftest import SCREENSHOT_DIR
     monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "")})
     monkeypatch.setattr(settings, "USER_SETTINGS", {"alice": {"groups": "dev, ops"}})
-    wiki.write("private/alice/diary", "# Diary\n\nwombatquill\n")
-    wiki.write("groups/dev/roadmap", "# Roadmap\n\nwombatquill\n")
-    wiki.write("groups/ops/runbook", "# Runbook\n\nwombatquill\n")
+    wiki.write("spaces/~alice/diary", "# Diary\n\nwombatquill\n")
+    wiki.write("spaces/dev/roadmap", "# Roadmap\n\nwombatquill\n")
+    wiki.write("spaces/ops/runbook", "# Runbook\n\nwombatquill\n")
     client_side(page)
     _, address = ask(page)
     page.goto(address)
@@ -162,7 +162,7 @@ def test_what_it_sees_is_chosen_on_the_question(page, wiki, monkeypatch):
     found = page.request.post("/mcp", headers={"Authorization": f"Bearer {tokens['access_token']}"}, data={
         "jsonrpc": "2.0", "id": 1, "method": "tools/call",
         "params": {"name": "grep_wiki", "arguments": {"pattern": "wombatquill"}}}).json()["result"]["content"][0]["text"]
-    assert "groups/dev/roadmap" in found and "diary" not in found and "runbook" not in found
+    assert "spaces/dev/roadmap" in found and "diary" not in found and "runbook" not in found
     page.set_viewport_size({"width": 1280, "height": 800})
     page.goto("/assistant")
     expect(page.locator(".assistant-sees")).to_have_text("Sees only: the shared wiki; the group dev")

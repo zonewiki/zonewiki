@@ -2955,8 +2955,8 @@ def test_a_task_in_a_private_list_is_private(page, wiki, monkeypatch):
     monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "token")})
     page.request.post("/login", form={"username": "alice", "password": "pw"})
     make_list(page, "team")
-    list_page(page, wiki, "private/alice/todo", "# Todo\n\n[[tasks: list=mine view=open group=none]]\n")
-    page.goto("/page/private/alice/todo")
+    list_page(page, wiki, "spaces/~alice/todo", "# Todo\n\n[[tasks: list=mine view=open group=none]]\n")
+    page.goto("/page/spaces/~alice/todo")
     page.locator("#task-add-btn").click()
     lists, note = page.locator("#task-edit-list"), page.locator("#task-edit-list-note")
     expect(lists).to_have_value("mine")
@@ -2968,7 +2968,7 @@ def test_a_task_in_a_private_list_is_private(page, wiki, monkeypatch):
     page.locator("#task-edit-form button[type=submit]").click()
     expect(card(page, "Gift for Bob").locator(".task-private")).to_be_visible()
     wait_for_field(page, "Gift for Bob", "private", True)
-    assert "Gift for Bob" in (wiki.root / "private/alice/_tasks/lists/mine/tasks.json").read_text()
+    assert "Gift for Bob" in (wiki.root / "spaces/~alice/_tasks/lists/mine/tasks.json").read_text()
 
     page.keyboard.press("Enter")   # the new task is selected: edit it
     expect(lists).to_have_value("mine")
@@ -2989,7 +2989,7 @@ def test_a_task_in_a_private_list_is_private(page, wiki, monkeypatch):
     expect(card(page, "Gift for Bob").locator(".task-private")).to_have_count(0)
     assert "Gift for Bob" in (wiki.root / "_tasks/lists/team/tasks.json").read_text()
     # No undo of a share: the toast that says where it went has none to take it back.
-    assert not (wiki.root / "private/alice/_tasks/lists/mine/tasks.json").exists()
+    assert not (wiki.root / "spaces/~alice/_tasks/lists/mine/tasks.json").exists()
     # A shared task doesn't go back: neither her list nor her Inbox is offered.
     open_edit(page, "Gift for Bob")
     expect(lists.locator("option[value=mine]")).to_have_attribute("disabled", "")
@@ -3053,7 +3053,7 @@ def test_c_t_makes_a_private_task_in_the_users_inbox(page, wiki, monkeypatch):
     wait_for_field(page, "Call the bank", "private", True)
     made = task_by_title(page, "Call the bank")
     assert "list" not in made and "assignee" not in made
-    assert "Call the bank" in (wiki.root / "private/alice/_tasks/tasks.json").read_text()
+    assert "Call the bank" in (wiki.root / "spaces/~alice/_tasks/tasks.json").read_text()
     assert "Call the bank" not in (wiki.root / "_tasks/tasks.json").read_text()
     # The Tasks link counts it; My tasks and her Inbox show it, with a lock.
     link = page.locator(".breadcrumb .module-link[data-module=tasks]")

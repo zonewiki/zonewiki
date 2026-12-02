@@ -195,7 +195,7 @@ def test_pages_and_tools_are_a_pill_each(alice):
     assert g0["x"] + g0["width"] < g1["x"] and abs(g0["y"] - g1["y"]) < 1   # two pills in a row
     expect(alice.locator(".top-user")).not_to_have_attribute("aria-current", "page")
     alice.get_by_role("link", name="Private").click()
-    alice.wait_for_url("**/page/private/alice/index")
+    alice.wait_for_url("**/page/spaces/~alice/index")
     expect(alice.locator(".breadcrumb .module-link[data-module=private]")).to_have_attribute("aria-current", "page")
     expect(alice.locator("h1")).to_contain_text("Private")
     expect(alice.locator("h1 .lock")).to_be_visible()
@@ -211,7 +211,7 @@ def test_quicknote_pill_and_g_p_goes_home(alice):
     expect(alice.locator(".breadcrumb .module-link[data-module=notes]")).to_have_attribute("aria-current", "page")
     alice.keyboard.press("g")
     alice.keyboard.press("p")
-    alice.wait_for_url("**/page/private/alice/index")
+    alice.wait_for_url("**/page/spaces/~alice/index")
 
 
 def test_sign_out_is_in_the_menu_on_desktop(alice):
@@ -281,23 +281,23 @@ def test_the_phone_has_private_and_quicknote_tabs(new_page, wiki, monkeypatch):
     expect(phone.locator(".top-search")).to_be_hidden()
     expect(phone.get_by_role("button", name="Sign out")).to_be_hidden()
     bar.get_by_role("link", name="Private").tap()
-    phone.wait_for_url("**/page/private/alice/index")
+    phone.wait_for_url("**/page/spaces/~alice/index")
     expect(bar.locator(".module-link[data-module=private]")).to_have_attribute("aria-current", "page")
 
 
 # ── Make shared ──────────────────────────────────────────────────────────────
 
 def test_make_shared_from_the_page_menu(alice, wiki):
-    wiki.write("plans", "# Plans\n\nSee [[private/alice/ideas]].\n")
-    wiki.write("private/alice/ideas", "# Ideas\n\nOne.\n")
-    wiki.write("private/alice/diary", "# Diary\n\nSee [[private/alice/ideas]].\n")
+    wiki.write("plans", "# Plans\n\nSee [[spaces/~alice/ideas]].\n")
+    wiki.write("spaces/~alice/ideas", "# Ideas\n\nOne.\n")
+    wiki.write("spaces/~alice/diary", "# Diary\n\nSee [[spaces/~alice/ideas]].\n")
     wiki.git("add", "-A")
     wiki.git("commit", "-qm", "seed")
     alice.goto("/page/ideas")   # a shared page: no move offered, no lock
     alice.goto("/page/plans")
     alice.locator(".page-menu-btn").first.click()
     expect(alice.get_by_role("menuitem", name="Make shared…")).to_have_count(0)
-    alice.goto("/page/private/alice/ideas")
+    alice.goto("/page/spaces/~alice/ideas")
     expect(alice.locator("h1 .lock")).to_be_visible()
     alice.locator(".page-menu-btn").first.click()
     expect(alice.get_by_role("menuitem", name="Make private…")).to_have_count(0)
@@ -307,18 +307,18 @@ def test_make_shared_from_the_page_menu(alice, wiki):
     expect(dialog).to_contain_text("ideas")
     dialog.get_by_role("button", name="Cancel").click()
     expect(dialog).to_be_hidden()
-    assert (wiki.root / "private/alice/ideas.md").exists()
+    assert (wiki.root / "spaces/~alice/ideas.md").exists()
     alice.locator(".page-menu-btn").first.click()
     alice.get_by_role("menuitem", name="Make shared…").click()
     dialog.get_by_role("button", name="Make shared").click()
     alice.wait_for_url("**/page/ideas")
     expect(alice.locator("h1 .lock")).to_have_count(0)
     # The links to it follow, on her private pages and on the shared one.
-    assert "[[ideas]]" in wiki.read("plans") and "[[ideas]]" in wiki.read("private/alice/diary")
+    assert "[[ideas]]" in wiki.read("plans") and "[[ideas]]" in wiki.read("spaces/~alice/diary")
 
 
 def test_the_page_list_and_search_mark_private_pages(alice, wiki):
-    wiki.write("private/alice/diary", "# Diary\n\nzebracorn\n")
+    wiki.write("spaces/~alice/diary", "# Diary\n\nzebracorn\n")
     wiki.write("ideas", "# Ideas\n\nzebracorn\n")
     alice.goto("/page/index")
     alice.keyboard.press("Control+p")
@@ -334,14 +334,14 @@ def test_the_page_list_and_search_mark_private_pages(alice, wiki):
 # ── [[ completion ────────────────────────────────────────────────────────────
 
 def test_completion_offers_a_new_private_page_on_a_private_page(alice, wiki):
-    wiki.write("private/alice/diary", "# Diary\n\n")
-    alice.goto("/edit/private/alice/diary")
+    wiki.write("spaces/~alice/diary", "# Diary\n\n")
+    alice.goto("/edit/spaces/~alice/diary")
     alice.keyboard.press("Control+End")
     alice.keyboard.type("See [[Garden beds")
     item = alice.locator(".wikilink-ac-item")
     expect(item).to_have_text(re.compile(r"New private page: Garden beds"))
     alice.keyboard.press("Enter")
-    expect(alice.locator("#editor-textarea")).to_have_value(re.compile(r"See \[\[private/alice/garden-beds\|Garden beds\]\]"))
+    expect(alice.locator("#editor-textarea")).to_have_value(re.compile(r"See \[\[spaces/~alice/garden-beds\|Garden beds\]\]"))
 
 
 def test_the_offer_comes_first_unless_the_name_is_an_existing_page(alice, wiki):
@@ -349,15 +349,15 @@ def test_the_offer_comes_first_unless_the_name_is_an_existing_page(alice, wiki):
     wiki.write("gardening", "# Gardening\n")
     wiki.write("old-plans", "# Old plans\n")
     wiki.write("plans", "# Plans\n")
-    wiki.write("private/alice/diary", "# Diary\n\n")
-    alice.goto("/edit/private/alice/diary")
+    wiki.write("spaces/~alice/diary", "# Diary\n\n")
+    alice.goto("/edit/spaces/~alice/diary")
     alice.keyboard.press("Control+End")
     items = alice.locator(".wikilink-ac-item")
     # Partly typed: the offer first, so Enter makes the private page.
     alice.keyboard.type("[[gard")
     expect(items).to_have_text([re.compile("^New private page: gard"), "garden", "gardening"])
     alice.keyboard.press("Enter")
-    expect(alice.locator("#editor-textarea")).to_have_value(re.compile(r"\[\[private/alice/gard\|gard\]\]"))
+    expect(alice.locator("#editor-textarea")).to_have_value(re.compile(r"\[\[spaces/~alice/gard\|gard\]\]"))
     # A whole page name: that page first (even when others sort before it), the offer second.
     alice.keyboard.type(" [[plans")
     expect(items).to_have_text(["plans", re.compile("^New private page: plans"), "old-plans"])
@@ -377,10 +377,10 @@ def test_a_shared_page_gets_no_offer(alice, wiki):
 
 @pytest.fixture()
 def diary(alice, wiki):
-    wiki.write("private/alice/diary", "# Diary\n\nSee [[Garden]].\n")
+    wiki.write("spaces/~alice/diary", "# Diary\n\nSee [[Garden]].\n")
     wiki.git("add", "-A")
     wiki.git("commit", "-qm", "seed")
-    alice.goto("/page/private/alice/diary")
+    alice.goto("/page/spaces/~alice/diary")
     return alice
 
 
@@ -402,8 +402,8 @@ def test_the_link_is_marked_and_opens_a_warning_editor(diary):
 
 
 def test_the_editors_preview_marks_the_link_too(alice, wiki):
-    wiki.write("private/alice/diary", "# Diary\n\n")
-    alice.goto("/edit/private/alice/diary")
+    wiki.write("spaces/~alice/diary", "# Diary\n\n")
+    alice.goto("/edit/spaces/~alice/diary")
     alice.keyboard.press("Control+End")
     alice.keyboard.type("See [[Garden]]")
     expect(alice.locator("#editor-preview a.wikilink-shared-new")).to_have_count(1)
@@ -413,38 +413,38 @@ def test_the_editors_preview_marks_the_link_too(alice, wiki):
 
 def test_completion_lists_private_pages_only_on_private_pages(alice, wiki):
     wiki.write("secretplans", "# Shared\n")
-    wiki.write("private/alice/secretdiary", "# Diary\n\n")
+    wiki.write("spaces/~alice/secretdiary", "# Diary\n\n")
     wiki.write("notes", "# Notes\n\n")
     items = alice.locator(".wikilink-ac-item")
     alice.goto("/edit/notes")
     alice.keyboard.press("Control+End")
     alice.keyboard.type("[[secret")
     expect(items).to_have_text(["secretplans"])
-    alice.goto("/edit/private/alice/secretdiary")
+    alice.goto("/edit/spaces/~alice/secretdiary")
     alice.keyboard.press("Control+End")
     alice.keyboard.type("[[secret")
-    expect(items).to_have_text([re.compile("^New private page: secret"), "private/alice/secretdiary", "secretplans"])
+    expect(items).to_have_text([re.compile("^New private page: secret"), "secretplans", "spaces/~alice/secretdiary"])
 
 
 def test_a_typed_link_from_a_shared_page_to_a_private_one_is_marked(alice, wiki):
-    wiki.write("private/alice/diary", "# Diary\n")
+    wiki.write("spaces/~alice/diary", "# Diary\n")
     wiki.write("notes", "# Notes\n\n")
     alice.goto("/edit/notes")
     alice.keyboard.press("Control+End")
-    alice.keyboard.type("[[private/alice/diary]]")
+    alice.keyboard.type("[[spaces/~alice/diary]]")
     link = alice.locator("#editor-preview a.wikilink-private")
     expect(link).to_have_attribute("title", "Links to a private page: others see plain text")
 
 
 def test_without_users_private_is_an_ordinary_folder_for_completion(page, wiki):
-    wiki.write("private/diary", "# Diary\n\n")
+    wiki.write("spaces/diary", "# Diary\n\n")
     wiki.write("notes", "# Notes\n\n")
     items = page.locator(".wikilink-ac-item")
     page.goto("/edit/notes")
     page.keyboard.press("Control+End")
     page.keyboard.type("[[dia")
-    expect(items).to_have_text(["private/diary"])
-    page.goto("/edit/private/diary")
+    expect(items).to_have_text(["spaces/diary"])
+    page.goto("/edit/spaces/diary")
     page.keyboard.press("Control+End")
     page.keyboard.type("[[note")
     expect(items).to_have_text(["notes"])   # no "New private page" offer

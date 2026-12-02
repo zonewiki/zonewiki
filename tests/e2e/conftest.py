@@ -159,7 +159,7 @@ def list_page(page, wiki: "Wiki", slug: str, content: str) -> Path:
     """wiki.write, and the lists the page's [[tasks: list=…]] embeds show,
     made through the routes the browser uses (as tests/conftest.py's
     list_page): each list if it isn't there yet (private for a page in
-    private/), with the embed's list settings (view, keep, limit, plan,
+    spaces/~<user>/), with the embed's list settings (view, keep, limit, plan,
     labels, new) when it was made here, and pinned as a pin= in the embed
     says. A list is no longer declared by a page nor pinned by one: pin= in
     the text means nothing to Zonewiki, it tells this helper what the test
@@ -172,7 +172,7 @@ def list_page(page, wiki: "Wiki", slug: str, content: str) -> Path:
         if not name:
             continue
         # Redirects not followed, as in make_list: the browser hasn't been on the list.
-        made = page.request.post("/tasks/new-list", form={"name": name, "pin": "0", **({"private": "1"} if slug.startswith("private/") else {})},
+        made = page.request.post("/tasks/new-list", form={"name": name, "pin": "0", **({"private": "1"} if slug.startswith("spaces/~") else {})},
                                  max_redirects=0)
         own = {k: p[k] for k in ("view", "keep", "limit", "plan", "labels", "new") if k in p}
         if own and "newlist_error" not in made.headers.get("location", ""):

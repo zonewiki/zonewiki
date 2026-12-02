@@ -239,7 +239,7 @@ def test_leave_out_of_my_tasks_is_a_setting_of_your_own_lists(alice, wiki):
     expect(word).to_be_hidden()
     with alice.expect_navigation():
         dialog.get_by_role("button", name="Save").click()
-    registry = wiki.root / "private/alice/_tasks/lists.json"
+    registry = wiki.root / "spaces/~alice/_tasks/lists.json"
     assert '"home": "off"' in registry.read_text()
     # The list says so, keeps its pill and its tasks; My tasks and the Tasks link are without them.
     facts = alice.locator(".tasks-list-facts")
