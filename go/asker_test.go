@@ -113,7 +113,7 @@ func TestWhatIsTheirsIsAskedInOnePlace(t *testing.T) {
 	allowed := map[string][]string{
 		"merge.go":      {`owner != "" && owner != user.Name`},                                                                                                 // whose a draft is: its author, for the commit
 		"tasksyntax.go": {`t.Assignee == user.Name || t.Owner == taskmodel.UserOwner(user.Name)`},                                                              // "me" in a filter, of tasks already seen
-		"groups.go":     {"latestSettings().memberOf(userOf(r).Name, g)", "s.groupsOf(user.Name)", "s.memberOf(user.Name, g)", "s.memberOf(user.Name, group)"}, // the Groups page: who is in which, for the person in the browser
+		"groupsweb.go":  {"latestSettings().memberOf(userOf(r).Name, g)", "s.groupsOf(user.Name)", "s.memberOf(user.Name, g)", "s.memberOf(user.Name, group)"}, // the Groups page: who is in which, for the person in the browser
 	}
 	// An owner made of an asker's name (taskmodel.UserOwner) and compared is
 	// the same question as the name compared, and so is an owner's user

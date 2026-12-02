@@ -364,10 +364,10 @@ func TestMembershipIsAskedInOnePlace(t *testing.T) {
 	people := map[string]int{
 		"settingsedit.go groupLine":      1, // a group in a line, of the settings handed in: zonewiki group list, the Groups page's message after a change
 		"settingsedit.go leftGroup":      2, // who a change to a group takes out: between the settings before and after
-		"groups.go groupLinks":           3, // the Groups page: each group's people, and whether the person in the browser is one, as the latest settings have it
-		"groups.go groupsDone":           2, // the Groups page's messages: to who is in the group by the latest settings, and who of those named left it
-		"groups.go groupsRoute":          1, // the same, after leaving: no longer in it by the latest settings
-		"groups.go showGroups":           1, // the Groups page: the groups of the person in the browser first, by the latest settings
+		"groupsweb.go groupLinks":        3, // the Groups page: each group's people, and whether the person in the browser is one, as the latest settings have it
+		"groupsweb.go groupsDone":        2, // the Groups page's messages: to who is in the group by the latest settings, and who of those named left it
+		"groupsweb.go groupsRoute":       1, // the same, after leaving: no longer in it by the latest settings
+		"groupsweb.go showGroups":        1, // the Groups page: the groups of the person in the browser first, by the latest settings
 		"private.go groupWho":            1, // a group's people, in words, by the group's name
 		"tell.go tellables":              1, // who of a page's readers is in a group: people known by name, not who asks
 		"users.go Settings.groupMembers": 1, // how the settings work it out

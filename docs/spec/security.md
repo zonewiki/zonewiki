@@ -340,7 +340,7 @@ What a connection was given less than its user sees (Who asks is an asker, below
 On it are built the groups' places an asker is in (`groupPlaces`; `groupsFor` for their names, where a name is shown), whether their own private place is there for them (`hasPrivate`, `lacksPrivate`), which owners' task files the store reads for them (its hooks `hasPrivate` and `taskGroups`), and a place's people (`placeSeers`: the users who can sign in and are in it, each asked as themselves; `losers`, `listMembers`).
 Who is in a group is another question: the settings' fact about people, asked by a name (`memberOf`, `groupsOf`, `groupMembers` in `go/users.go`), which knows no connection.
 A user whose connection was given less is still a member of their groups, and is told, mailed and given tasks as one; that fact is never asked to decide which page, task or list an asker sees.
-The Groups page (`go/groups.go`) shows its own parts by it (a group's people, its link to the pages), to the person signed in by a session; no connection's token reaches it.
+The Groups page (`go/groupsweb.go`) shows its own parts by it (a group's people, its link to the pages), to the person signed in by a session; no connection's token reaches it.
 Whether every reader of one place sees another (`place.within`) is a third: it goes by how groups are made (`groupIn`), not by who is in them now, and a user's place is within a group's while that user is in the group.
 A place nobody named is no one's: `place`'s zero value (`place{}`, a variable or a field left unset, a key a map doesn't have) is seen by no one, is not shared and keeps no uploads, so code that forgets to say whose something is shows it to nobody.
 What is everyone's says so, with `everyone()` (`TestAPlaceNobodyNamedIsNoOnes`).
