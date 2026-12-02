@@ -253,7 +253,7 @@ func (c *userCommand) link(wk *Wiki) int {
 			"(shown only now; it works once):\n", c.name)
 	}
 	base := settingsOf(c.f.Read).BaseURL
-	fmt.Fprintln(c.stdout, linkURL(base, nil, token))
+	fmt.Fprintln(c.stdout, linkURL(base, token))
 	if base == "" {
 		fmt.Fprintln(c.stdout, "Put Zonewiki's address in front of it (or set base-url: zonewiki config set base-url https://…).")
 	}

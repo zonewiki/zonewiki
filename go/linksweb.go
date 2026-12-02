@@ -63,7 +63,7 @@ func (wk *Wiki) linkRoute(w http.ResponseWriter, r *http.Request, kind, name, ro
 		return
 	}
 	v := wk.usersData(r)
-	v.Link, v.LinkUser, v.LinkKind = linkURL(wk.settings().BaseURL, r, token), name, kind
+	v.Link, v.LinkUser, v.LinkKind = linkURL(siteURL(wk.settings().BaseURL, r, ""), token), name, kind
 	wk.page(w, newReq(r), http.StatusOK, "users.html", "Admin · Users", shell{}, v)
 }
 

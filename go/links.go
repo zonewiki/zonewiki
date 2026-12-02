@@ -11,7 +11,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -174,11 +173,11 @@ func (wk *Wiki) findLink(token string) *welcomeLink {
 	return nil
 }
 
-// linkURL: the link as the admin copies it: on base (the base-url
-// setting), or the address the admin's request came in on (r nil: the
-// path alone).
-func linkURL(base string, r *http.Request, token string) string {
-	return siteURL(base, r, "/welcome/"+token)
+// linkURL: the link as the admin copies it, on base: the base-url
+// setting, or the address the admin's request came in on (siteURL); base
+// "" gives the path alone.
+func linkURL(base, token string) string {
+	return base + "/welcome/" + token
 }
 
 // A stolen admin session could fill the list with links: at most

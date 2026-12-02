@@ -166,7 +166,7 @@ func (wk *Wiki) mailSignup(s *Settings, email string) error {
 		"Someone, maybe you, asked for an account on %s (%s) with this address.\n\n"+
 			"To make it, open this link within 24 hours and choose your user name and password:\n\n%s\n\n"+
 			"If it wasn't you, you can ignore this mail: no account is made.\n",
-		app, s.BaseURL, linkURL(s.BaseURL, nil, token)))
+		app, s.BaseURL, linkURL(s.BaseURL, token)))
 	if err != nil {
 		_ = wk.changeLinks(func(links []welcomeLink) ([]welcomeLink, error) {
 			return slices.DeleteFunc(links, func(l welcomeLink) bool { return l.Hash == hashToken(token) }), nil
