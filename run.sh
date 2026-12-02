@@ -308,8 +308,8 @@ case "${1:-up}" in
     # lightweight, without its message: it is fetched as it is first.
     case "${GITHUB_REF:-}" in
       refs/tags/v*)
-        if ! grep -qxF "const version = \"${GITHUB_REF#refs/tags/v}\"" go/config.go; then
-          echo "The tag ${GITHUB_REF#refs/tags/} isn't the version in go/config.go ($(grep '^const version = ' go/config.go)):" \
+        if ! grep -qxF "const Version = \"${GITHUB_REF#refs/tags/v}\"" go/config.go; then
+          echo "The tag ${GITHUB_REF#refs/tags/} isn't the version in go/config.go ($(grep '^const Version = ' go/config.go)):" \
                "raise the version in a commit, then tag that commit." >&2
           exit 1
         fi

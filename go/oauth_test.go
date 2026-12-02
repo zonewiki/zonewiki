@@ -11,10 +11,10 @@ import (
 )
 
 func TestOAuthClientID(t *testing.T) {
-	wk := newWiki()
-	old := wk.sessionKey
-	wk.sessionKey = []byte("a key for the test")
-	defer func() { wk.sessionKey = old }()
+	wk := NewWiki()
+	old := wk.SessionKey
+	wk.SessionKey = []byte("a key for the test")
+	defer func() { wk.SessionKey = old }()
 	c := oauthClient{Name: "Claude", Redirects: []string{"https://claude.ai/api/mcp/auth_callback"}}
 	id := c.id(web(wk))
 	got, ok := web(wk).clientOf(id)
@@ -28,7 +28,7 @@ func TestOAuthClientID(t *testing.T) {
 			t.Errorf("clientOf(%q) is a client", bad)
 		}
 	}
-	wk.sessionKey = []byte("another wiki's key")
+	wk.SessionKey = []byte("another wiki's key")
 	if _, ok := web(wk).clientOf(id); ok {
 		t.Error("a client id signed with another key is a client")
 	}
@@ -109,11 +109,11 @@ func TestPKCE(t *testing.T) {
 }
 
 func TestAuthCodes(t *testing.T) {
-	wk := newWiki()
+	wk := NewWiki()
 	at := time.Date(2026, 11, 13, 12, 0, 0, 0, time.UTC)
-	set(t, &wk.clock, func() time.Time { return at })
-	code := web(wk).newCode(authCode{user: "alice"})
-	if c, ok, _ := web(wk).takeCode(code); !ok || c.user != "alice" {
+	set(t, &wk.Clock, func() time.Time { return at })
+	code := web(wk).newCode(AuthCode{User: "alice"})
+	if c, ok, _ := web(wk).takeCode(code); !ok || c.User != "alice" {
 		t.Fatalf("takeCode = %+v, %v", c, ok)
 	}
 	// Used again while its connection is made: spendCode says so.
@@ -125,7 +125,7 @@ func TestAuthCodes(t *testing.T) {
 	}
 	// Used again after: the connection made with it, for the caller to end,
 	// also after the code's minute.
-	other := web(wk).newCode(authCode{user: "alice"})
+	other := web(wk).newCode(AuthCode{User: "alice"})
 	web(wk).takeCode(other)
 	if !web(wk).spendCode(other, "g2") {
 		t.Error("a code used once is told as copied")
@@ -134,7 +134,7 @@ func TestAuthCodes(t *testing.T) {
 	if _, ok, copied := web(wk).takeCode(other); ok || copied != "g2" {
 		t.Errorf("a code used again gives %q", copied)
 	}
-	late := web(wk).newCode(authCode{user: "alice"})
+	late := web(wk).newCode(AuthCode{User: "alice"})
 	at = at.Add(codeLifetime)
 	if _, ok, _ := web(wk).takeCode(late); ok {
 		t.Error("a code works after a minute")
@@ -150,9 +150,9 @@ func TestAuthCodes(t *testing.T) {
 func TestAConnectionsReach(t *testing.T) {
 	wk := testWiki(t, nil)
 	withUsers(t, wk, "alice", "carol")
-	wk.settings().Users["alice"].In = []string{"dev", "ops"}
-	wk.settings().Users["carol"].Role = roleViewer
-	alice := asUser("alice")
+	wk.Settings().Users["alice"].In = []string{"dev", "ops"}
+	wk.Settings().Users["carol"].Role = RoleViewer
+	alice := AsUser("alice")
 	groups := func(g ...string) *[]string {
 		g = append([]string{}, g...)
 		return &g
@@ -160,55 +160,55 @@ func TestAConnectionsReach(t *testing.T) {
 	form := func(may string, see ...string) url.Values {
 		return url.Values{"may": {may}, "choose": {"1"}, "see": see}
 	}
-	everything := less{}
+	everything := Less{}
 	for _, c := range []struct {
 		name string
-		had  less
+		had  Less
 		form url.Values
-		want less
+		want Less
 	}{
-		{"nothing posted: as it is", less{ReadOnly: true, Groups: groups("dev")}, nil, less{ReadOnly: true, Groups: groups("dev")}},
+		{"nothing posted: as it is", Less{ReadOnly: true, Groups: groups("dev")}, nil, Less{ReadOnly: true, Groups: groups("dev")}},
 		{"all ticked on Allow: every group, also later", everything, form("write", "private", "group:dev", "group:ops"), everything},
-		{"one left out", everything, form("write", "private", "group:dev"), less{Groups: groups("dev")}},
-		{"none", everything, form("read"), less{ReadOnly: true, NoPrivate: true, Groups: groups()}},
-		{"a group she isn't in is no group", everything, form("write", "private", "group:dev", "group:hr"), less{Groups: groups("dev")}},
-		{"the one it lacked ticked again: every group", less{Groups: groups("dev")}, form("write", "private", "group:dev", "group:ops"), everything},
+		{"one left out", everything, form("write", "private", "group:dev"), Less{Groups: groups("dev")}},
+		{"none", everything, form("read"), Less{ReadOnly: true, NoPrivate: true, Groups: groups()}},
+		{"a group she isn't in is no group", everything, form("write", "private", "group:dev", "group:hr"), Less{Groups: groups("dev")}},
+		{"the one it lacked ticked again: every group", Less{Groups: groups("dev")}, form("write", "private", "group:dev", "group:ops"), everything},
 		// It had both of hers (and one she has left): all ticked, nothing
 		// new, so it isn't handed the groups she joins later.
-		{"all ticked, none new", less{Groups: groups("dev", "ops", "qa")}, form("write", "private", "group:dev", "group:ops"), less{Groups: groups("dev", "ops")}},
+		{"all ticked, none new", Less{Groups: groups("dev", "ops", "qa")}, form("write", "private", "group:dev", "group:ops"), Less{Groups: groups("dev", "ops")}},
 	} {
-		_, got := web(wk).chooseReach(wk.settings(), alice, c.had, c.form)
+		_, got := web(wk).chooseReach(wk.Settings(), alice, c.had, c.form)
 		if !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%s: %+v, want %+v", c.name, got, c.want)
 		}
 	}
 	// A viewer's only reads, whatever the form says.
-	if f, got := web(wk).chooseReach(wk.settings(), asUser("carol"), everything, form("write", "private")); !got.ReadOnly || !f.Viewer || !f.ReadOnly {
+	if f, got := web(wk).chooseReach(wk.Settings(), AsUser("carol"), everything, form("write", "private")); !got.ReadOnly || !f.Viewer || !f.ReadOnly {
 		t.Errorf("a viewer's connection: %+v", got)
 	}
 	// Without users only what it may do is asked.
-	wk.settings().Users = nil
-	if f, got := web(wk).chooseReach(wk.settings(), asker{}, everything, url.Values{"may": {"read"}, "see": {"private"}}); f.Users || got != (less{ReadOnly: true}) {
+	wk.Settings().Users = nil
+	if f, got := web(wk).chooseReach(wk.Settings(), Asker{}, everything, url.Values{"may": {"read"}, "see": {"private"}}); f.Users || got != (Less{ReadOnly: true}) {
 		t.Errorf("without users: %+v %+v", f, got)
 	}
 
 	for _, c := range []struct {
 		name    string
-		had, to less
+		had, to Less
 		gives   bool
 	}{
-		{"the same", less{Groups: groups("dev")}, less{Groups: groups("dev")}, false},
-		{"to only read", everything, less{ReadOnly: true}, false},
-		{"read and change again", less{ReadOnly: true}, everything, true},
-		{"without the private place", everything, less{NoPrivate: true}, false},
-		{"the private place again", less{NoPrivate: true}, everything, true},
-		{"fewer groups", everything, less{Groups: groups("dev")}, false},
-		{"no group", less{Groups: groups("dev")}, less{Groups: groups()}, false},
-		{"a group it hadn't", less{Groups: groups("dev")}, less{Groups: groups("dev", "ops")}, true},
-		{"every group, where it had some", less{Groups: groups("dev", "ops")}, everything, true},
-		{"mixed: only read, with the private place", less{NoPrivate: true}, less{ReadOnly: true}, true},
+		{"the same", Less{Groups: groups("dev")}, Less{Groups: groups("dev")}, false},
+		{"to only read", everything, Less{ReadOnly: true}, false},
+		{"read and change again", Less{ReadOnly: true}, everything, true},
+		{"without the private place", everything, Less{NoPrivate: true}, false},
+		{"the private place again", Less{NoPrivate: true}, everything, true},
+		{"fewer groups", everything, Less{Groups: groups("dev")}, false},
+		{"no group", Less{Groups: groups("dev")}, Less{Groups: groups()}, false},
+		{"a group it hadn't", Less{Groups: groups("dev")}, Less{Groups: groups("dev", "ops")}, true},
+		{"every group, where it had some", Less{Groups: groups("dev", "ops")}, everything, true},
+		{"mixed: only read, with the private place", Less{NoPrivate: true}, Less{ReadOnly: true}, true},
 	} {
-		if got := c.to.beyond(c.had); got != c.gives {
+		if got := c.to.Beyond(c.had); got != c.gives {
 			t.Errorf("%s: beyond %v, want %v", c.name, got, c.gives)
 		}
 	}

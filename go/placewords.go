@@ -5,13 +5,13 @@
 // the templates and the browser's code are told it, which draw the marks
 // themselves. Each of these tells the kinds of place apart, so in the
 // server's Go code they are said here, beside place.go and membership.go,
-// and nowhere else: elsewhere code asks the place (place.shared, personal,
-// forMembers, folder, home, uploads in place.go; own, sees, theirs, within
+// and nowhere else: elsewhere code asks the place (Place.Shared, Personal,
+// ForMembers, Folder, home, uploads in place.go; Own, Sees, Theirs, Within
 // in membership.go) or calls one of these, and a place's kind is read in
 // these three files alone. A kind added or changed is changed here, in the
 // templates and the browser's code,
-// which draw what markedAs tells them, and wherever kinds are told apart
-// without a place (a path's first folder, a task's owner, newFrom's ?from=
+// which draw what MarkedAs tells them, and wherever kinds are told apart
+// without a place (a path's first folder, a task's owner, NewFrom's ?from=
 // read back by its "group:"; access_guard_test.go says what it doesn't
 // see).
 //
@@ -26,64 +26,64 @@ import (
 	"zonewiki/internal/textsearch"
 )
 
-// placeWho: who sees what is kept at p, in words: "everyone who uses this
+// PlaceWho: who sees what is kept at p, in words: "everyone who uses this
 // wiki", "@dev (anna, bo)", "only alice", "nobody".
-func (wk *Wiki) placeWho(p place) said {
-	switch p.kind {
-	case ofEveryone:
-		return msgPlaceWhoEveryone.with()
-	case ofUser:
-		return msgPlaceWhoUser.with(p.name)
-	case ofGroup:
-		if seers := wk.placeSeers(p); len(seers) > 0 {
-			return msgPlaceWhoGroup.with(p.name, namesOr(seers, 8))
+func (wk *Wiki) PlaceWho(p Place) said {
+	switch p.Kind {
+	case OfEveryone:
+		return msgPlaceWhoEveryone.With()
+	case OfUser:
+		return msgPlaceWhoUser.With(p.Name)
+	case OfGroup:
+		if seers := wk.PlaceSeers(p); len(seers) > 0 {
+			return msgPlaceWhoGroup.With(p.Name, namesOr(seers, 8))
 		}
-		return msgPlaceWhoGroup.with(p.name, msgPlaceWhoNobody.with())
+		return msgPlaceWhoGroup.With(p.Name, msgPlaceWhoNobody.With())
 	}
-	return msgPlaceWhoNobody.with()
+	return msgPlaceWhoNobody.With()
 }
 
-// pageSeenBy: a line saying who sees the page slug, when it isn't everyone
+// PageSeenBy: a line saying who sees the page slug, when it isn't everyone
 // ("" for a shared page): what an assistant must know before it quotes the
 // page elsewhere, or links to it from a page more people read.
-func (wk *Wiki) pageSeenBy(slug string) string {
-	switch p := wk.placeOf(slug); p.kind {
-	case ofUser:
-		return "\nseen by: only " + p.name + " (a private page, in " + p.folder() + "/)"
-	case ofGroup:
-		return "\nseen by: the group @" + p.name + " only (" + strings.TrimSuffix(strings.TrimSuffix(wk.groupWho(p.name), " sees"), " see") +
-			"; its folder is " + p.folder() + "/). Not for a page or task outside the group"
+func (wk *Wiki) PageSeenBy(slug string) string {
+	switch p := wk.PlaceOf(slug); p.Kind {
+	case OfUser:
+		return "\nseen by: only " + p.Name + " (a private page, in " + p.Folder() + "/)"
+	case OfGroup:
+		return "\nseen by: the group @" + p.Name + " only (" + strings.TrimSuffix(strings.TrimSuffix(wk.GroupWho(p.Name), " sees"), " see") +
+			"; its folder is " + p.Folder() + "/). Not for a page or task outside the group"
 	}
 	return ""
 }
 
-// whoOpens: who can open an upload of owner, in words for a tool's answer:
+// WhoOpens: who can open an upload of owner, in words for a tool's answer:
 // everyone for the shared ones, no one for a place that keeps none (no
-// one's: uploadPath refuses it before anything is said).
-func whoOpens(owner place) string {
-	switch owner.kind {
-	case ofEveryone:
+// one's: UploadPath refuses it before anything is said).
+func WhoOpens(owner Place) string {
+	switch owner.Kind {
+	case OfEveryone:
 		return "everyone who uses the wiki can open it"
-	case ofUser:
-		return "private: only " + owner.name + " can open it"
-	case ofGroup:
-		return "the group's: only who is in @" + owner.name + " can open it"
+	case OfUser:
+		return "private: only " + owner.Name + " can open it"
+	case OfGroup:
+		return "the group's: only who is in @" + owner.Name + " can open it"
 	case ofTask:
 		return "the task's: who sees the task can open it"
 	}
 	return "no one can open it"
 }
 
-// placeName: a place as in: names it: everyone, private (a user's own) or
+// PlaceName: a place as in: names it: everyone, private (a user's own) or
 // the group's name; "" for no one's.
-func placeName(p place) string {
-	switch p.kind {
-	case ofEveryone:
+func PlaceName(p Place) string {
+	switch p.Kind {
+	case OfEveryone:
 		return textsearch.PlaceEveryone
-	case ofUser:
+	case OfUser:
 		return textsearch.PlacePrivate
-	case ofGroup:
-		return p.name
+	case OfGroup:
+		return p.Name
 	}
 	return ""
 }
@@ -91,11 +91,11 @@ func placeName(p place) string {
 // placeIcon: the sign of a place that isn't everyone's, as a page, a task
 // or a search result carries it: 🔒 a user's own, 👥 a group's; "" for any
 // other.
-func placeIcon(p place) string {
-	switch p.kind {
-	case ofUser:
+func placeIcon(p Place) string {
+	switch p.Kind {
+	case OfUser:
 		return "🔒"
-	case ofGroup:
+	case OfGroup:
 		return "👥"
 	}
 	return ""
@@ -105,57 +105,57 @@ func placeIcon(p place) string {
 // its name, and what it says: 🔒 for the user's own private page, 👥 and
 // the group for a group's ("@dev: anna, bo and carol see this page"; a large
 // group is said by its number).
-func (wk *Wiki) placeMark(p place) (icon, title string) {
-	switch p.kind {
-	case ofUser:
+func (wk *Wiki) placeMark(p Place) (icon, title string) {
+	switch p.Kind {
+	case OfUser:
 		return "🔒", "Private: only you see this page"
-	case ofGroup:
-		return "👥", "@" + p.name + ": " + wk.groupWho(p.name) + " this page"
+	case OfGroup:
+		return "👥", "@" + p.Name + ": " + wk.GroupWho(p.Name) + " this page"
 	}
 	return "", ""
 }
 
-// groupTitle: what the 👥 beside the title of a group's page says ("" for
+// GroupTitle: what the 👥 beside the title of a group's page says ("" for
 // any other page).
-func (wk *Wiki) groupTitle(slug string) string {
-	if p := wk.placeOf(slug); p.kind == ofGroup {
+func (wk *Wiki) GroupTitle(slug string) string {
+	if p := wk.PlaceOf(slug); p.Kind == OfGroup {
 		_, title := wk.placeMark(p)
 		return title
 	}
 	return ""
 }
 
-// markedAs: a place as the templates and the browser's code are told it,
+// MarkedAs: a place as the templates and the browser's code are told it,
 // which draw its mark themselves (the page view, the page list, the page
 // menu, a link to a new page): private for a user's own (🔒), group the
 // group's name for a group's (👥, and its home's link); neither for
 // everyone's, a task's or no one's.
-func markedAs(p place) (private bool, group string) {
-	switch p.kind {
-	case ofUser:
+func MarkedAs(p Place) (private bool, group string) {
+	switch p.Kind {
+	case OfUser:
 		return true, ""
-	case ofGroup:
-		return false, p.name
+	case OfGroup:
+		return false, p.Name
 	}
 	return false, ""
 }
 
-// newFrom: how a link to a new page says where it was (?from=…, read back
-// by newFromRE in private.go): "private" on one of the user's private
+// NewFrom: how a link to a new page says where it was (?from=…, read back
+// by NewFromRE in private.go): "private" on one of the user's private
 // pages, "group:<name>" on a group's.
-func newFrom(source place) string {
-	if g := source.group(); g != "" {
+func NewFrom(source Place) string {
+	if g := source.Group(); g != "" {
 		return "group:" + g
 	}
 	return "private"
 }
 
-// linkMark: the class and title of a link to a page kept at p that not
+// LinkMark: the class and title of a link to a page kept at p that not
 // every reader of the page it is on sees (render.go wikilinker): a group's
 // names the group; any other is private to whoever sees it.
-func linkMark(p place) (class, title string) {
-	if p.kind == ofGroup {
-		return "wikilink wikilink-group", ` title="Links to a page of @` + p.name + `: others see plain text"`
+func LinkMark(p Place) (class, title string) {
+	if p.Kind == OfGroup {
+		return "wikilink wikilink-group", ` title="Links to a page of @` + p.Name + `: others see plain text"`
 	}
 	return "wikilink wikilink-private", ` title="Links to a private page: others see plain text"`
 }
@@ -164,42 +164,42 @@ func linkMark(p place) (class, title string) {
 // to whoever's place it is (a search result's line, the folders a note can
 // be filed in): "🔒 Private" and "🔒 Private/notes" in a user's own, "👥
 // dev" and "👥 dev/specs" in a group's; dir as it is anywhere else.
-func folderLabel(p place, dir string) string {
-	switch p.kind {
-	case ofUser:
-		return "🔒 Private" + strings.TrimPrefix(dir, p.folder())
-	case ofGroup:
-		return "👥 " + p.name + strings.TrimPrefix(dir, p.folder())
+func folderLabel(p Place, dir string) string {
+	switch p.Kind {
+	case OfUser:
+		return "🔒 Private" + strings.TrimPrefix(dir, p.Folder())
+	case OfGroup:
+		return "👥 " + p.Name + strings.TrimPrefix(dir, p.Folder())
 	}
 	return dir
 }
 
-// crumb is a breadcrumb's step: a label and, unless it is where you are, a link.
-type crumb struct{ Label, Href string }
+// Crumb is a breadcrumb's step: a label and, unless it is where you are, a link.
+type Crumb struct{ Label, Href string }
 
-// placeCrumb: the first crumb of a page kept at p, in its folder, for user
+// PlaceCrumb: the first crumb of a page kept at p, in its folder, for user
 // (buildBreadcrumb): the place itself, leading to its home, where it is
 // theirs: "🔒 Private" in their own, "👥 dev" in a group's they see. ok
 // false anywhere else: the page's folders are crumbs as in the wiki.
-func (wk *Wiki) placeCrumb(p place, user asker) (crumb, bool) {
+func (wk *Wiki) PlaceCrumb(p Place, user Asker) (Crumb, bool) {
 	switch {
-	case p.own(wk, user):
-		return crumb{"🔒 Private", "/private"}, true
-	case p.kind == ofGroup && p.sees(wk, user):
-		return crumb{"👥 " + p.name, groupHomeURL(p.name)}, true
+	case p.Own(wk, user):
+		return Crumb{"🔒 Private", "/private"}, true
+	case p.Kind == OfGroup && p.Sees(wk, user):
+		return Crumb{"👥 " + p.Name, GroupHomeURL(p.Name)}, true
 	}
-	return crumb{}, false
+	return Crumb{}, false
 }
 
-// homeText: what a place's home page (place.home) holds when Zonewiki
+// homeText: what a place's home page (Place.home) holds when Zonewiki
 // makes it: a user's private home's text, a group's (which asks what the
 // group is for), and for any other a heading alone.
-func homeText(p place) string {
-	switch p.kind {
-	case ofUser:
+func homeText(p Place) string {
+	switch p.Kind {
+	case OfUser:
 		return privateHomeText
-	case ofGroup:
-		return groupHomeText(p.name)
+	case OfGroup:
+		return GroupHomeText(p.Name)
 	}
 	return "# Home\n\n"
 }

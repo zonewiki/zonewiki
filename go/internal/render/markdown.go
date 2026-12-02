@@ -60,7 +60,7 @@ type Env struct {
 	// (pageFiles); nil: nowhere.
 	Links *[]string
 	// Mention: whether @name is shown as a chip: the name of a user who is
-	// told by it (mentionChips in go/mentions.go), and whether that is the
+	// told by it (MentionChips in go/mentions.go), and whether that is the
 	// reader themselves; nil: a name stays text.
 	Mention func(name string) (chip, me bool)
 	// NoStyle: a <style> in the raw HTML shows as text (a task's notes and

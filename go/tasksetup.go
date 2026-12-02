@@ -14,39 +14,39 @@ import (
 	"zonewiki/internal/taskmodel"
 )
 
-// setUpTasks: what a start does over the task files: closed tasks filed by
+// SetUpTasks: what a start does over the task files: closed tasks filed by
 // month, tasks filed by list and files written in Zonewiki's format
 // (ArchiveOldClosed), and with users a shared task in no list given the
-// list "general" (fileInGeneral). All of that reads and encodes every task
+// list "general" (FileInGeneral). All of that reads and encodes every task
 // of the wiki's years, so it is done when something may need it, not at
-// every start: when the task files are as a start left them (tasksChecked)
-// only what a month's end leaves to file is done (taskFiles.Unfiled).
-func (wk *Wiki) setUpTasks() {
-	checked := wk.tasksChecked()
-	if !checked || wk.taskFiles.Unfiled() {
-		wk.taskFiles.ArchiveOldClosed()
+// every start: when the task files are as a start left them (TasksChecked)
+// only what a month's end leaves to file is done (TaskFiles.Unfiled).
+func (wk *Wiki) SetUpTasks() {
+	checked := wk.TasksChecked()
+	if !checked || wk.TaskFiles.Unfiled() {
+		wk.TaskFiles.ArchiveOldClosed()
 	}
 	ok := true
 	if !checked {
-		if err := wk.fileInGeneral(); err != nil {
+		if err := wk.FileInGeneral(); err != nil {
 			ok = false
-			logf("The shared tasks without a list couldn't be given the list #%s (the next start tries again): %v", generalListName, err)
+			Logf("The shared tasks without a list couldn't be given the list #%s (the next start tries again): %v", GeneralListName, err)
 		}
 	}
 	wk.markTasksChecked(ok)
 }
 
-// fileInGeneral: with users a shared task is always in a list. One in none
+// FileInGeneral: with users a shared task is always in a list. One in none
 // (a wiki whose users were turned on later, a file edited by hand) goes to
 // the shared list "general", made for it and pinned for the wiki, and is
 // filed in its folder, in one commit by Zonewiki. A task file that can't be
 // read stops it before anything is written.
-func (wk *Wiki) fileInGeneral() error {
-	if wk.settings().Users == nil {
+func (wk *Wiki) FileInGeneral() error {
+	if wk.Settings().Users == nil {
 		return nil
 	}
-	wk.taskFiles.Lock()
-	defer wk.taskFiles.Unlock()
+	wk.TaskFiles.Lock()
+	defer wk.TaskFiles.Unlock()
 	type taskFile struct {
 		path    string
 		tasks   []*Task
@@ -54,7 +54,7 @@ func (wk *Wiki) fileInGeneral() error {
 	}
 	var files []*taskFile
 	moved := 0
-	for _, f := range wk.taskFiles.Files([]Owner{taskmodel.SharedOwner}) {
+	for _, f := range wk.TaskFiles.Files([]Owner{taskmodel.SharedOwner}) {
 		tasks, err := taskfiles.ReadStrict(f.Path)
 		if err != nil {
 			return errors.New(f.Path + ": " + err.Error())
@@ -62,7 +62,7 @@ func (wk *Wiki) fileInGeneral() error {
 		tf := &taskFile{path: f.Path, tasks: tasks}
 		for _, t := range tasks {
 			if t.List == "" {
-				t.List, tf.changed, moved = generalListName, true, moved+1
+				t.List, tf.changed, moved = GeneralListName, true, moved+1
 			}
 		}
 		files = append(files, tf)
@@ -70,11 +70,11 @@ func (wk *Wiki) fileInGeneral() error {
 	if moved == 0 {
 		return nil
 	}
-	shared, err := wk.taskFiles.ReadListsStrict(taskmodel.SharedOwner)
+	shared, err := wk.TaskFiles.ReadListsStrict(taskmodel.SharedOwner)
 	if err != nil {
 		return err
 	}
-	wk.taskFiles.Hold()
+	wk.TaskFiles.Hold()
 	var written []string
 	for _, f := range files {
 		if f.changed {
@@ -84,41 +84,41 @@ func (wk *Wiki) fileInGeneral() error {
 			written = append(written, f.path)
 		}
 	}
-	if shared.Find(generalListName) == nil {
-		shared.Lists = append(shared.Lists, &taskfiles.List{Name: generalListName, Settings: map[string]string{}})
-		if !slices.Contains(shared.Pinned, generalListName) {
-			shared.Pinned, shared.PinsSet = append(shared.Pinned, generalListName), true
+	if shared.Find(GeneralListName) == nil {
+		shared.Lists = append(shared.Lists, &taskfiles.List{Name: GeneralListName, Settings: map[string]string{}})
+		if !slices.Contains(shared.Pinned, GeneralListName) {
+			shared.Pinned, shared.PinsSet = append(shared.Pinned, GeneralListName), true
 		}
-		path, err := wk.taskFiles.WriteListsOf(taskmodel.SharedOwner, shared)
+		path, err := wk.TaskFiles.WriteListsOf(taskmodel.SharedOwner, shared)
 		if err != nil {
 			return err
 		}
 		written = append(written, path...)
 	}
-	written = append(written, wk.taskFiles.FileByListLocked([]Owner{taskmodel.SharedOwner})...)
-	logf("lists: %d shared tasks without a list are in #%s", moved, generalListName)
-	return wk.commitLists(asker{}, "Put the shared tasks without a list in #"+generalListName, written)
+	written = append(written, wk.TaskFiles.FileByListLocked([]Owner{taskmodel.SharedOwner})...)
+	Logf("lists: %d shared tasks without a list are in #%s", moved, GeneralListName)
+	return wk.CommitLists(Asker{}, "Put the shared tasks without a list in #"+GeneralListName, written)
 }
 
-// tasksCheckedPath: the mark that the task files are as a start of this
+// TasksCheckedPath: the mark that the task files are as a start of this
 // Zonewiki leaves them, in Zonewiki's folder of the wiki (out of git).
-func (wk *Wiki) tasksCheckedPath() string { return wk.statePath("tasks-checked") }
+func (wk *Wiki) TasksCheckedPath() string { return wk.StatePath("tasks-checked") }
 
 // tasksCheckedMark: what the mark says: the layout a start leaves (2: each
 // list's tasks in its folder), whether the wiki has users (with users a
 // shared task is always in a list, which a start sees to), and the commit
 // the repository was at.
 func (wk *Wiki) tasksCheckedMark(head string) string {
-	return "2 users=" + strconv.FormatBool(wk.settings().Users != nil) + " head=" + head + "\n"
+	return "2 users=" + strconv.FormatBool(wk.Settings().Users != nil) + " head=" + head + "\n"
 }
 
 // taskDirs: the folders of the task files, as git names them: the wiki's
 // and each user's that is there.
 func (wk *Wiki) taskDirs() []string {
 	var dirs []string
-	for _, o := range wk.taskFiles.EveryOwner() {
-		if dir := wk.taskFiles.Dir(o); isDir(dir) {
-			if rel, ok := wk.wikiRel(dir); ok {
+	for _, o := range wk.TaskFiles.EveryOwner() {
+		if dir := wk.TaskFiles.Dir(o); IsDir(dir) {
+			if rel, ok := wk.WikiRel(dir); ok {
 				dirs = append(dirs, rel)
 			}
 		}
@@ -126,7 +126,7 @@ func (wk *Wiki) taskDirs() []string {
 	return dirs
 }
 
-// tasksChecked: the task files are as a start of this Zonewiki left them, so
+// TasksChecked: the task files are as a start of this Zonewiki left them, so
 // this start needn't read them all to file tasks by month and list, write
 // hand-edited files in Zonewiki's format and give a shared task its list. The
 // mark says that a start did all of that, for a wiki with users or without
@@ -136,32 +136,32 @@ func (wk *Wiki) taskDirs() []string {
 // committed (a file edited by hand, a write whose commit failed), and no
 // commit after the mark's touches one (a commit by hand, one pulled from
 // elsewhere). Without git, or without the mark, they are read. What a
-// month's end leaves to file is seen without that (taskFiles.Unfiled).
-func (wk *Wiki) tasksChecked() bool {
-	mark, err := os.ReadFile(wk.tasksCheckedPath())
-	if err != nil || !wk.cfg.GitEnabled || !isDir(filepath.Join(wk.cfg.Data, ".git")) {
+// month's end leaves to file is seen without that (TaskFiles.Unfiled).
+func (wk *Wiki) TasksChecked() bool {
+	mark, err := os.ReadFile(wk.TasksCheckedPath())
+	if err != nil || !wk.Cfg.GitEnabled || !IsDir(filepath.Join(wk.Cfg.Data, ".git")) {
 		return false
 	}
 	head, found := strings.CutPrefix(strings.TrimSpace(string(mark)), strings.TrimSpace(wk.tasksCheckedMark("")))
-	if !found || !shaRE.MatchString(head) {
+	if !found || !ShaRE.MatchString(head) {
 		return false
 	}
 	dirs := wk.taskDirs()
 	if len(dirs) == 0 {
 		return true
 	}
-	r := wk.runGit(append([]string{"status", "--porcelain", "--untracked-files=all", "--"}, dirs...)...)
+	r := wk.RunGit(append([]string{"status", "--porcelain", "--untracked-files=all", "--"}, dirs...)...)
 	if r.Code != 0 || strings.TrimSpace(r.Stdout) != "" {
 		return false
 	}
 	// (An error: the mark's commit is no longer there.)
-	r = wk.runGit(append([]string{"log", "--format=%H", head + "..HEAD", "--"}, dirs...)...)
+	r = wk.RunGit(append([]string{"log", "--format=%H", head + "..HEAD", "--"}, dirs...)...)
 	return r.Code == 0 && strings.TrimSpace(r.Stdout) == ""
 }
 
-// taskMarkDelay: how long after a commit of task files the mark follows it
+// TaskMarkDelay: how long after a commit of task files the mark follows it
 // (once for the commits of a burst).
-var taskMarkDelay = 3 * time.Second
+var TaskMarkDelay = 3 * time.Second
 
 // noteTaskCommit: Zonewiki made the commit sha of these files (as git names
 // them). When a task file is among them, the mark moves to that commit
@@ -173,52 +173,52 @@ func (wk *Wiki) noteTaskCommit(changed []string, sha string) {
 	touches := false
 	for _, f := range changed {
 		touches = touches || f == taskfiles.DirName || strings.HasPrefix(f, taskfiles.DirName+"/") ||
-			inUsersFolder(f) && strings.Contains(f, "/"+taskfiles.DirName+"/")
+			InUsersFolder(f) && strings.Contains(f, "/"+taskfiles.DirName+"/")
 	}
 	if !touches {
 		return
 	}
-	wk.tasksSetUp.Lock()
-	defer wk.tasksSetUp.Unlock()
-	wiki := wk.cfg.Data
-	if wk.tasksSetUp.wiki != wiki {
+	wk.TasksSetUp.Lock()
+	defer wk.TasksSetUp.Unlock()
+	wiki := wk.Cfg.Data
+	if wk.TasksSetUp.Wiki != wiki {
 		return
 	}
-	wk.tasksSetUp.commit = sha
-	if wk.tasksSetUp.timer == nil {
+	wk.TasksSetUp.commit = sha
+	if wk.TasksSetUp.Timer == nil {
 		// The mark is written under the lock: once whoever ends the wiki
 		// (a test, when its folder goes) has taken the lock and said that
 		// no task files are set up any more, nothing is written there.
-		wk.tasksSetUp.timer = time.AfterFunc(taskMarkDelay, func() {
-			wk.tasksSetUp.Lock()
-			defer wk.tasksSetUp.Unlock()
-			wk.tasksSetUp.timer = nil
-			if wk.tasksSetUp.wiki == wiki {
-				wk.writeTasksMark(wk.tasksSetUp.commit)
+		wk.TasksSetUp.Timer = time.AfterFunc(TaskMarkDelay, func() {
+			wk.TasksSetUp.Lock()
+			defer wk.TasksSetUp.Unlock()
+			wk.TasksSetUp.Timer = nil
+			if wk.TasksSetUp.Wiki == wiki {
+				wk.writeTasksMark(wk.TasksSetUp.commit)
 			}
 		})
 	}
 }
 
 // markTasksChecked notes that this start left the task files as it leaves
-// them (tasksChecked), at the commit the repository is at; not when it
+// them (TasksChecked), at the commit the repository is at; not when it
 // couldn't (ok false): the next start reads them again.
 func (wk *Wiki) markTasksChecked(ok bool) {
 	if !ok {
-		_ = os.Remove(wk.tasksCheckedPath())
+		_ = os.Remove(wk.TasksCheckedPath())
 		return
 	}
-	wk.tasksSetUp.Lock()
-	wk.tasksSetUp.wiki = wk.cfg.Data
-	wk.tasksSetUp.Unlock()
+	wk.TasksSetUp.Lock()
+	wk.TasksSetUp.Wiki = wk.Cfg.Data
+	wk.TasksSetUp.Unlock()
 	head := ""
-	if wk.cfg.GitEnabled {
-		head = strings.TrimSpace(wk.runGit("rev-parse", "HEAD").Stdout)
+	if wk.Cfg.GitEnabled {
+		head = strings.TrimSpace(wk.RunGit("rev-parse", "HEAD").Stdout)
 	}
 	wk.writeTasksMark(head)
 }
 
 func (wk *Wiki) writeTasksMark(commit string) {
-	_ = os.MkdirAll(filepath.Dir(wk.tasksCheckedPath()), 0o777)
-	_ = os.WriteFile(wk.tasksCheckedPath(), []byte(wk.tasksCheckedMark(commit)), 0o666)
+	_ = os.MkdirAll(filepath.Dir(wk.TasksCheckedPath()), 0o777)
+	_ = os.WriteFile(wk.TasksCheckedPath(), []byte(wk.tasksCheckedMark(commit)), 0o666)
 }

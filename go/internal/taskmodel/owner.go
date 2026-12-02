@@ -43,7 +43,7 @@ func ParseOwner(s string) Owner { return Owner(s) }
 // String: the owner as text (ParseOwner makes it an owner again): "" the
 // shared one, a user's name, "@<group>" a group's. For a key (a watched
 // list's) or a message; no path is made of it (where an owner's files are
-// is the server's ownerFolder, from User and Group).
+// is the server's OwnerFolder, from User and Group).
 func (o Owner) String() string { return string(o) }
 
 // Shared: the tasks and lists are everyone's.

@@ -2,7 +2,7 @@
 // a zip of a folder of markdown notes, an Obsidian vault for one, is
 // uploaded (importsweb.go), unpacked into .zone/imports/<id>/ and
 // converted to a plan, which the report shows; Import writes it
-// (importOp), Cancel drops it. The zip itself is deleted as soon as it is
+// (ImportOp), Cancel drops it. The zip itself is deleted as soon as it is
 // unpacked; what was unpacked waits for its uploader alone, an hour at
 // most, and nothing of it is in git or shown by any route.
 package main
@@ -42,73 +42,73 @@ const (
 	importUnpackRate = 4
 )
 
-// importFormMax: the most the form's fields take besides the zip, in
+// ImportFormMax: the most the form's fields take besides the zip, in
 // POST /import's body, whose cap is upload-max plus this (checks).
-const importFormMax = 64 << 10
+const ImportFormMax = 64 << 10
 
 // importLeftOut: the folders of a vault an import never unpacks, with
 // all in them (the converter leaves them out too: skippedDirs), and
 // __MACOSX, the resource forks a Mac's zip puts beside the files.
 var importLeftOut = map[string]bool{".obsidian": true, ".trash": true, ".git": true}
 
-// waitingImport: an upload unpacked, waiting in .zone/imports/<id>/: its
+// WaitingImport: an upload unpacked, waiting in .zone/imports/<id>/: its
 // file import.json, beside the folder notes/ that holds what was unpacked.
-type waitingImport struct {
+type WaitingImport struct {
 	User     string    `json:"user"`     // who uploaded it, and the only one who sees it (uploadedBy)
 	Folder   string    `json:"folder"`   // the folder the pages go into, checked at the upload, again at Import
 	Name     string    `json:"name"`     // what was imported (the zip's one folder, else the zip): the index's title
 	Root     string    `json:"root"`     // the notes' folder in notes/: "" or the zip's one folder
 	Obsidian bool      `json:"obsidian"` // .obsidian/ was there, and left out
 	At       time.Time `json:"at"`       // when it was uploaded
-	id       string
+	ID       string    `json:"-"`        // its folder's name, which import.json doesn't hold
 }
 
 var waitingIDRE = regexp.MustCompile(`^[0-9a-f]{32}$`)
 
-func (wk *Wiki) importsDir() string { return wk.statePath(importsDirName) }
+func (wk *Wiki) importsDir() string { return wk.StatePath(importsDirName) }
 
-func (wi waitingImport) dir(wk *Wiki) string { return filepath.Join(wk.importsDir(), wi.id) }
-func (wi waitingImport) notes(wk *Wiki) string {
-	return filepath.Join(wi.dir(wk), "notes", filepath.FromSlash(wi.Root))
+func (wi WaitingImport) Dir(wk *Wiki) string { return filepath.Join(wk.importsDir(), wi.ID) }
+func (wi WaitingImport) Notes(wk *Wiki) string {
+	return filepath.Join(wi.Dir(wk), "notes", filepath.FromSlash(wi.Root))
 }
 
 // clearImports: everything under .zone/imports/, at a start: what waited
 // when Zonewiki stopped or crashed is gone.
 func (wk *Wiki) clearImports() {
 	if err := os.RemoveAll(wk.importsDir()); err != nil {
-		logf("removing the waiting imports: %v", err)
+		Logf("removing the waiting imports: %v", err)
 	}
 }
 
 // readWaiting: the import with that id, if it is there, whole, and not
 // past its hour.
-func (wk *Wiki) readWaiting(id string) (waitingImport, bool) {
+func (wk *Wiki) readWaiting(id string) (WaitingImport, bool) {
 	if !waitingIDRE.MatchString(id) {
-		return waitingImport{}, false
+		return WaitingImport{}, false
 	}
 	b, err := os.ReadFile(filepath.Join(wk.importsDir(), id, "import.json"))
 	if err != nil {
-		return waitingImport{}, false
+		return WaitingImport{}, false
 	}
-	var wi waitingImport
-	if json.Unmarshal(b, &wi) != nil || wk.now().Sub(wi.At) > importWait {
-		return waitingImport{}, false
+	var wi WaitingImport
+	if json.Unmarshal(b, &wi) != nil || wk.Now().Sub(wi.At) > importWait {
+		return WaitingImport{}, false
 	}
-	wi.id = id
+	wi.ID = id
 	return wi, true
 }
 
-// sweepImports removes the imports past their hour, and folders without
+// SweepImports removes the imports past their hour, and folders without
 // an import.json (an upload under way) older than that, but not those
 // being imported. Every import route runs it first: there is no timer of
 // its own.
-func (wk *Wiki) sweepImports() {
-	wk.importsMu.Lock()
-	defer wk.importsMu.Unlock()
+func (wk *Wiki) SweepImports() {
+	wk.ImportsMu.Lock()
+	defer wk.ImportsMu.Unlock()
 	entries, _ := os.ReadDir(wk.importsDir())
 	for _, e := range entries {
 		id := e.Name()
-		if wk.importsMu.busy[id] {
+		if wk.ImportsMu.Busy[id] {
 			continue
 		}
 		if _, ok := wk.readWaiting(id); ok {
@@ -116,77 +116,77 @@ func (wk *Wiki) sweepImports() {
 		}
 		dir := filepath.Join(wk.importsDir(), id)
 		_, err := os.Stat(filepath.Join(dir, "import.json"))
-		if info, ierr := e.Info(); errors.Is(err, os.ErrNotExist) && ierr == nil && wk.now().Sub(info.ModTime()) <= importWait {
+		if info, ierr := e.Info(); errors.Is(err, os.ErrNotExist) && ierr == nil && wk.Now().Sub(info.ModTime()) <= importWait {
 			continue // an upload being unpacked
 		}
 		_ = os.RemoveAll(dir)
 	}
 }
 
-// dropImportsOf removes the user's waiting imports but keep: one waits
+// DropImportsOf removes the user's waiting imports but keep: one waits
 // per user, the last uploaded.
-func (wk *Wiki) dropImportsOf(user asker, keep string) {
-	wk.importsMu.Lock()
-	defer wk.importsMu.Unlock()
+func (wk *Wiki) DropImportsOf(user Asker, keep string) {
+	wk.ImportsMu.Lock()
+	defer wk.ImportsMu.Unlock()
 	entries, _ := os.ReadDir(wk.importsDir())
 	for _, e := range entries {
-		if wi, ok := wk.readWaiting(e.Name()); ok && wi.id != keep && !wk.importsMu.busy[wi.id] && uploadedBy(user, wi.User) {
-			_ = os.RemoveAll(wi.dir(wk))
+		if wi, ok := wk.readWaiting(e.Name()); ok && wi.ID != keep && !wk.ImportsMu.Busy[wi.ID] && uploadedBy(user, wi.User) {
+			_ = os.RemoveAll(wi.Dir(wk))
 		}
 	}
 }
 
-// userImport: the import id names, if it waits and is user's; another's
+// UserImport: the import id names, if it waits and is user's; another's
 // answers as one that isn't there.
-func (wk *Wiki) userImport(user asker, id string) (waitingImport, bool) {
+func (wk *Wiki) UserImport(user Asker, id string) (WaitingImport, bool) {
 	wi, ok := wk.readWaiting(id)
 	if !ok || !uploadedBy(user, wi.User) {
-		return waitingImport{}, false
+		return WaitingImport{}, false
 	}
 	return wi, true
 }
 
-// importFor: what For says, from the form or the query (as /new takes
+// ImportFor: what For says, from the form or the query (as /new takes
 // it: for=private, for=group:<name>, private=1), "" for anything the
 // user can't choose.
-func (wk *Wiki) importFor(user asker, who, private string) string {
+func (wk *Wiki) ImportFor(user Asker, who, private string) string {
 	if private == "1" && who == "" {
 		who = "private"
 	}
-	if who == "private" && wk.privateFolder(user) != "" {
+	if who == "private" && wk.PrivateFolder(user) != "" {
 		return who
 	}
-	if _, _, ok := wk.groupOffered(user, who); ok {
+	if _, _, ok := wk.GroupOffered(user, who); ok {
 		return who
 	}
 	return ""
 }
 
-// importFolder: the folder an import goes into: the one typed, else one
+// ImportFolder: the folder an import goes into: the one typed, else one
 // named after the zip, as a slug, in the place For says (as /new puts a
 // page there), "" when there is no name to make one of.
-func (wk *Wiki) importFolder(user asker, who, typed, zip string) string {
+func (wk *Wiki) ImportFolder(user Asker, who, typed, zip string) string {
 	folder := mdtext.ToSlug(typed)
 	if folder == "" {
-		folder = mdtext.ToSlug(strings.TrimSuffix(baseName(zip), filepath.Ext(zip)))
+		folder = mdtext.ToSlug(strings.TrimSuffix(BaseName(zip), filepath.Ext(zip)))
 	}
 	if folder == "" {
 		folder = "imported-notes"
 	}
 	switch g, isGroup := strings.CutPrefix(who, "group:"); {
 	case who == "private":
-		if own := wk.privateFolder(user); !strings.HasPrefix(folder+"/", own+"/") {
+		if own := wk.PrivateFolder(user); !strings.HasPrefix(folder+"/", own+"/") {
 			folder = own + "/" + folder
 		}
 	case isGroup:
-		if own := groupFolder(g); !strings.HasPrefix(folder+"/", own+"/") {
+		if own := GroupFolder(g); !strings.HasPrefix(folder+"/", own+"/") {
 			folder = own + "/" + folder
 		}
 	}
 	return folder
 }
 
-func newImportID() (string, error) {
+func NewImportID() (string, error) {
 	b := make([]byte, 16)
 	if _, err := rand.Read(b); err != nil {
 		return "", err
@@ -194,7 +194,7 @@ func newImportID() (string, error) {
 	return hex.EncodeToString(b), nil
 }
 
-// unpackImport unpacks the zip into wi's notes/ (wikiarchive.Unpack,
+// UnpackImport unpacks the zip into wi's notes/ (wikiarchive.Unpack,
 // every name checked): the notes and files, not the folders a vault
 // keeps for itself (importLeftOut, though whether .obsidian/ was there is
 // noted) nor links; at most importMaxEntries entries and importUnpackRate
@@ -202,23 +202,23 @@ func newImportID() (string, error) {
 // waits isn't counted in storage-max, so it is held to it here). A zip
 // holding one folder (a vault zipped as its folder) is that folder's
 // notes, named after it; else named zipName.
-func (wk *Wiki) unpackImport(wi *waitingImport, zip string, size int64, zipName string) error {
+func (wk *Wiki) UnpackImport(wi *WaitingImport, zip string, size int64, zipName string) error {
 	f, err := os.Open(zip)
 	if err != nil {
 		return err
 	}
 	defer f.Close()
-	max, full := wk.settings().uploadMax()*importUnpackRate, false
-	if s := wk.settings(); s.StorageMax > 0 {
+	max, full := wk.Settings().UploadLimit()*importUnpackRate, false
+	if s := wk.Settings(); s.StorageMax > 0 {
 		if room := s.StorageMax - wk.usedBytes(true); room < max {
 			max, full = room, true
 		}
 	}
 	if max <= 0 {
-		return wk.checkRoom(1) // the wiki is full: its words
+		return wk.CheckRoom(1) // the wiki is full: its words
 	}
 	obsidian := map[string]bool{}
-	notes := filepath.Join(wi.dir(wk), "notes")
+	notes := filepath.Join(wi.Dir(wk), "notes")
 	if err := os.Mkdir(notes, 0o700); err != nil {
 		return err
 	}
@@ -246,15 +246,15 @@ func (wk *Wiki) unpackImport(wi *waitingImport, zip string, size int64, zipName 
 	case errors.As(err, &tooMany):
 		// Said so it can be done: an import in parts loses the links
 		// between them (each part's notes are all an import resolves).
-		return refuseAs(refusedTooLarge, msgImportTooManyFiles, tooMany.Max)
+		return RefuseAs(RefusedTooLarge, msgImportTooManyFiles, tooMany.Max)
 	case errors.Is(err, wikiarchive.ErrTooBig) && full:
-		return refuseAs(refusedFull, msgImportNoRoom, formatSize(max))
+		return RefuseAs(RefusedFull, msgImportNoRoom, FormatSize(max))
 	case errors.Is(err, wikiarchive.ErrTooBig):
-		return refuseAs(refusedTooLarge, msgImportUnpacksTooMuch, formatSize(max))
+		return RefuseAs(RefusedTooLarge, msgImportUnpacksTooMuch, FormatSize(max))
 	case err != nil:
 		// Unpack's words: what is wrong with the archive (a name, a
 		// link, not a zip at all, cut off).
-		return refuse(msgImportZipBroken, err.Error())
+		return Refuse(msgImportZipBroken, err.Error())
 	}
 	wi.Name = zipName
 	if entries, err := os.ReadDir(notes); err == nil && len(entries) == 1 && entries[0].IsDir() {
@@ -264,19 +264,19 @@ func (wk *Wiki) unpackImport(wi *waitingImport, zip string, size int64, zipName 
 	return nil
 }
 
-// convertImport: the plan of wi's notes, made with opts (importOptions).
-func (wk *Wiki) convertImport(wi waitingImport, opts mdimport.Options) (*mdimport.Plan, error) {
+// ConvertImport: the plan of wi's notes, made with opts (importOptions).
+func (wk *Wiki) ConvertImport(wi WaitingImport, opts mdimport.Options) (*mdimport.Plan, error) {
 	opts.Name, opts.Obsidian = wi.Name, wi.Obsidian
-	plan, err := mdimport.Convert(os.DirFS(wi.notes(wk)), opts)
+	plan, err := mdimport.Convert(os.DirFS(wi.Notes(wk)), opts)
 	if errors.Is(err, mdimport.ErrNoNotes) {
-		return nil, refuse(msgImportNoNotes)
+		return nil, Refuse(msgImportNoNotes)
 	}
 	return plan, err
 }
 
-// planSize: the bytes a plan writes, its pages and its files, as
-// importOp counts them for room.
-func planSize(plan *mdimport.Plan, src fs.FS) int64 {
+// PlanSize: the bytes a plan writes, its pages and its files, as
+// ImportOp counts them for room.
+func PlanSize(plan *mdimport.Plan, src fs.FS) int64 {
 	n := int64(len(plan.Index.Text))
 	for _, p := range plan.Pages {
 		n += int64(len(p.Text))

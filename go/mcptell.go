@@ -1,5 +1,5 @@
 // The MCP tool tell (Telling someone about a page in
-// docs/spec/navigation.md): the user tells others about a page, on tellPage
+// docs/spec/navigation.md): the user tells others about a page, on TellPage
 // in tell.go.
 package main
 
@@ -12,8 +12,8 @@ import (
 // tellTool: the MCP tool tell: the user tells others about a page. A tool
 // that writes, though nothing of the wiki (toolWritesOwn): a connection
 // that only reads tells nobody either.
-func (tl *tools) tellTool(args jsonObj, base string, user asker) (string, error) {
-	if !tl.wk.mayWatch(user) {
+func (tl *tools) tellTool(args JSONObj, base string, user Asker) (string, error) {
+	if !tl.wk.MayWatch(user) {
 		return "", toolErr("This wiki has no users: there is nobody to tell.")
 	}
 	raw, err := strArg(args, "slug", true)
@@ -36,7 +36,7 @@ func (tl *tools) tellTool(args jsonObj, base string, user asker) (string, error)
 	if slug == "" {
 		return "", toolErr("No page " + strconv.Quote(raw) + ". Use list_pages to find its slug.")
 	}
-	told, err := tl.wk.tellPage(user, slug, names, groups, note)
+	told, err := tl.wk.TellPage(user, slug, names, groups, note)
 	if err != nil {
 		return "", toolErr(err.Error())
 	}

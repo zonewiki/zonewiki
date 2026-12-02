@@ -250,7 +250,7 @@ func (s *Store) FileOwner(rel string) (owner Owner, ok bool) {
 const ListsDirName = "lists"
 
 // listDirRE: a list's name that is its folder's name as it is: lowercase
-// words as cleanList leaves them. Any other name (a dot first, a path
+// words as CleanList leaves them. Any other name (a dot first, a path
 // separator: none a list has, but a file edited by hand may) has no folder,
 // and its tasks are kept with the Inbox's.
 var listDirRE = regexp.MustCompile(`^[^./\\\x00][^/\\\x00]{0,99}$`)

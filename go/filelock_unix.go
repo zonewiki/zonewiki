@@ -7,9 +7,9 @@ import (
 	"syscall"
 )
 
-// lockFile takes an exclusive lock on path (made if missing), held until
+// LockFile takes an exclusive lock on path (made if missing), held until
 // unlock: the settings commands, one at a time (commands.go).
-func lockFile(path string) (unlock func(), err error) {
+func LockFile(path string) (unlock func(), err error) {
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return nil, err

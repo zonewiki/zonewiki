@@ -1,6 +1,6 @@
 // Import pages in the browser (Importing pages in docs/spec/editor.md):
 // the form (GET /import), the zip uploaded with it (POST /import) and its
-// report, Import (POST /import/apply, importOp) and Cancel (POST
+// report, Import (POST /import/apply, ImportOp) and Cancel (POST
 // /import/cancel). What waits in .zone/imports/<id>/ and how it is
 // unpacked and converted is imports.go's.
 package main
@@ -57,35 +57,35 @@ type importSection struct {
 // showImport renders /import: v's form or report, its error with status.
 func (sv *server) showImport(w http.ResponseWriter, rq *Req, status int, v *importView) {
 	if v.Report == nil {
-		v.Groups = sv.wk.groupsFor(rq.user)
+		v.Groups = sv.wk.GroupsFor(rq.User)
 	}
-	v.MaxUpload = formatSize(sv.wk.settings().uploadMax())
-	v.BreadcrumbHTML = sv.breadcrumb(rq, []crumb{{"Import pages", ""}}, "/import", false, "Import pages", "")
+	v.MaxUpload = FormatSize(sv.wk.Settings().UploadLimit())
+	v.BreadcrumbHTML = sv.breadcrumb(rq, []Crumb{{"Import pages", ""}}, "/import", false, "Import pages", "")
 	sv.page(w, rq, status, "import.html", "Import pages", shell{}, v)
 }
 
 // importFailed: the form again, with what refused the upload or the
 // import.
 func (sv *server) importFailed(w http.ResponseWriter, r *http.Request, v *importView, err error) {
-	pe, ok := refusalOf(err)
+	pe, ok := RefusalOf(err)
 	if !ok {
 		serverError(w, r, err)
 		return
 	}
-	v.Error = pe.text()
-	sv.showImport(w, sv.newReq(r), refusalStatus(pe.kind), v)
+	v.Error = pe.Text()
+	sv.showImport(w, sv.newReq(r), refusalStatus(pe.Kind), v)
 }
 
 // importForm: GET /import, the form (Import pages in the search list).
 func (sv *server) importForm(w http.ResponseWriter, r *http.Request) {
-	sv.wk.sweepImports()
+	sv.wk.SweepImports()
 	user := userOf(r)
-	if sv.wk.changesNothing(user) {
-		http.Error(w, sv.wk.noChangeMsg(user).String(), http.StatusForbidden)
+	if sv.wk.ChangesNothing(user) {
+		http.Error(w, sv.wk.NoChangeMsg(user).String(), http.StatusForbidden)
 		return
 	}
 	q := r.URL.Query()
-	sv.showImport(w, sv.newReq(r), http.StatusOK, &importView{For: sv.wk.importFor(user, q.Get("for"), q.Get("private"))})
+	sv.showImport(w, sv.newReq(r), http.StatusOK, &importView{For: sv.wk.ImportFor(user, q.Get("for"), q.Get("private"))})
 }
 
 // importUpload: POST /import, the zip and where its pages go: unpacked
@@ -95,10 +95,10 @@ func (sv *server) importForm(w http.ResponseWriter, r *http.Request) {
 // without room) answers the form again with why, its folder removed
 // first; the zip is deleted as soon as it is unpacked, before the report.
 func (sv *server) importUpload(w http.ResponseWriter, r *http.Request) {
-	sv.wk.sweepImports()
+	sv.wk.SweepImports()
 	user := userOf(r)
-	if sv.wk.changesNothing(user) {
-		http.Error(w, sv.wk.noChangeMsg(user).String(), http.StatusForbidden)
+	if sv.wk.ChangesNothing(user) {
+		http.Error(w, sv.wk.NoChangeMsg(user).String(), http.StatusForbidden)
 		return
 	}
 	v := &importView{}
@@ -107,45 +107,45 @@ func (sv *server) importUpload(w http.ResponseWriter, r *http.Request) {
 		badRequestPage(w)
 		return
 	}
-	id, err := newImportID()
+	id, err := NewImportID()
 	if err != nil {
 		serverError(w, r, err)
 		return
 	}
-	wi := waitingImport{User: user.Name, id: id}
-	if err := os.MkdirAll(wi.dir(sv.wk), 0o700); err != nil {
+	wi := WaitingImport{User: user.Name, ID: id}
+	if err := os.MkdirAll(wi.Dir(sv.wk), 0o700); err != nil {
 		serverError(w, r, err)
 		return
 	}
 	kept := false
 	defer func() {
 		if !kept {
-			_ = os.RemoveAll(wi.dir(sv.wk))
+			_ = os.RemoveAll(wi.Dir(sv.wk))
 		}
 	}()
-	zip := filepath.Join(wi.dir(sv.wk), "upload.zip")
+	zip := filepath.Join(wi.Dir(sv.wk), "upload.zip")
 	zipName, size, fields, err := sv.readImportForm(mr, zip)
 	if err != nil {
 		if errors.Is(err, errImportTooBig) {
-			sv.importFailed(w, r, v, refuseAs(refusedTooLarge, msgImportZipTooLarge, formatSize(sv.wk.settings().uploadMax())))
+			sv.importFailed(w, r, v, RefuseAs(RefusedTooLarge, MsgImportZipTooLarge, FormatSize(sv.wk.Settings().UploadLimit())))
 			return
 		}
 		badRequestPage(w)
 		return
 	}
-	v.For, v.Folder = sv.wk.importFor(user, fields["for"], fields["private"]), fields["folder"]
+	v.For, v.Folder = sv.wk.ImportFor(user, fields["for"], fields["private"]), fields["folder"]
 	if zipName == "" || size == 0 {
-		sv.importFailed(w, r, v, refuse(msgImportChooseZip))
+		sv.importFailed(w, r, v, Refuse(MsgImportChooseZip))
 		return
 	}
-	wi.Folder = sv.wk.importFolder(user, v.For, v.Folder, zipName)
-	opts, err := sv.wk.importOptions(user, wi.Folder)
+	wi.Folder = sv.wk.ImportFolder(user, v.For, v.Folder, zipName)
+	opts, err := sv.wk.ImportOptions(user, wi.Folder)
 	if err != nil {
 		sv.importFailed(w, r, v, err)
 		return
 	}
-	sv.wk.dropImportsOf(user, id) // the new one takes its place
-	err = sv.wk.unpackImport(&wi, zip, size, strings.TrimSuffix(baseName(zipName), filepath.Ext(zipName)))
+	sv.wk.DropImportsOf(user, id) // the new one takes its place
+	err = sv.wk.UnpackImport(&wi, zip, size, strings.TrimSuffix(BaseName(zipName), filepath.Ext(zipName)))
 	if rmErr := os.Remove(zip); rmErr != nil && !errors.Is(rmErr, os.ErrNotExist) && err == nil {
 		err = rmErr
 	}
@@ -153,23 +153,23 @@ func (sv *server) importUpload(w http.ResponseWriter, r *http.Request) {
 		sv.importFailed(w, r, v, err)
 		return
 	}
-	plan, err := sv.wk.convertImport(wi, opts)
+	plan, err := sv.wk.ConvertImport(wi, opts)
 	if err != nil {
 		sv.importFailed(w, r, v, err)
 		return
 	}
-	if err := sv.wk.checkRoom(planSize(plan, os.DirFS(wi.notes(sv.wk)))); err != nil {
+	if err := sv.wk.CheckRoom(PlanSize(plan, os.DirFS(wi.Notes(sv.wk)))); err != nil {
 		sv.importFailed(w, r, v, err)
 		return
 	}
-	wi.At = sv.wk.now()
+	wi.At = sv.wk.Now()
 	b, _ := json.Marshal(wi)
-	if err := os.WriteFile(filepath.Join(wi.dir(sv.wk), "import.json"), b, 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(wi.Dir(sv.wk), "import.json"), b, 0o600); err != nil {
 		serverError(w, r, err)
 		return
 	}
 	kept = true
-	sv.wk.dropImportsOf(user, id) // one uploaded meanwhile
+	sv.wk.DropImportsOf(user, id) // one uploaded meanwhile
 	sv.showImport(w, sv.newReq(r), http.StatusOK, &importView{Report: sv.reportOf(sv.newReq(r), wi, plan)})
 }
 
@@ -182,7 +182,7 @@ var errImportTooBig = errors.New("the zip is too big")
 // as the browser gave it and its size.
 func (sv *server) readImportForm(mr *multipart.Reader, zip string) (name string, size int64, fields map[string]string, err error) {
 	fields = map[string]string{}
-	max := sv.wk.settings().uploadMax()
+	max := sv.wk.Settings().UploadLimit()
 	for {
 		part, err := mr.NextPart()
 		if errors.Is(err, io.EOF) {
@@ -229,8 +229,8 @@ func (sv *server) readImportForm(mr *multipart.Reader, zip string) (name string,
 }
 
 // reportOf: the report of what wi's plan imports.
-func (sv *server) reportOf(rq *Req, wi waitingImport, plan *mdimport.Plan) *importReport {
-	rep := &importReport{ID: wi.id, Folder: wi.Folder, Name: wi.Name, Obsidian: plan.Report.Obsidian,
+func (sv *server) reportOf(rq *Req, wi WaitingImport, plan *mdimport.Plan) *importReport {
+	rep := &importReport{ID: wi.ID, Folder: wi.Folder, Name: wi.Name, Obsidian: plan.Report.Obsidian,
 		Pages: len(plan.Pages), Files: len(plan.Files)}
 	for _, sec := range []struct {
 		title string
@@ -255,57 +255,57 @@ func (sv *server) reportOf(rq *Req, wi waitingImport, plan *mdimport.Plan) *impo
 }
 
 // importApply: POST /import/apply, Import on the report: the user's
-// waiting import (id) written into its folder (importOp, one commit),
+// waiting import (id) written into its folder (ImportOp, one commit),
 // converted again so a file's name is free now; the folder's index
 // opens. The waiting folder goes once the commit is made; one that
 // failed is left, for Import again. Another's, or one past its hour,
 // answers 404.
 func (sv *server) importApply(w http.ResponseWriter, r *http.Request) {
 	id := r.PostFormValue("id")
-	sv.wk.sweepImports()
+	sv.wk.SweepImports()
 	user := userOf(r)
-	sv.wk.importsMu.Lock()
-	wi, ok := sv.wk.userImport(user, id)
-	if ok && sv.wk.importsMu.busy[id] {
+	sv.wk.ImportsMu.Lock()
+	wi, ok := sv.wk.UserImport(user, id)
+	if ok && sv.wk.ImportsMu.Busy[id] {
 		ok = false
 	}
 	if ok {
-		if sv.wk.importsMu.busy == nil {
-			sv.wk.importsMu.busy = map[string]bool{}
+		if sv.wk.ImportsMu.Busy == nil {
+			sv.wk.ImportsMu.Busy = map[string]bool{}
 		}
-		sv.wk.importsMu.busy[id] = true
+		sv.wk.ImportsMu.Busy[id] = true
 	}
-	sv.wk.importsMu.Unlock()
+	sv.wk.ImportsMu.Unlock()
 	if !ok {
 		http.NotFound(w, r)
 		return
 	}
 	defer func() {
-		sv.wk.importsMu.Lock()
-		delete(sv.wk.importsMu.busy, id)
-		sv.wk.importsMu.Unlock()
+		sv.wk.ImportsMu.Lock()
+		delete(sv.wk.ImportsMu.Busy, id)
+		sv.wk.ImportsMu.Unlock()
 	}()
 	v := &importView{For: "", Folder: wi.Folder}
-	opts, err := sv.wk.importOptions(user, wi.Folder)
+	opts, err := sv.wk.ImportOptions(user, wi.Folder)
 	if err != nil {
 		sv.importFailed(w, r, v, err)
 		return
 	}
-	plan, err := sv.wk.convertImport(wi, opts)
+	plan, err := sv.wk.ConvertImport(wi, opts)
 	if err != nil {
 		sv.importFailed(w, r, v, err)
 		return
 	}
-	if _, err := sv.wk.importOp(user, wi.Folder, plan, os.DirFS(wi.notes(sv.wk)), wi.Name, ""); err != nil {
-		if pe, ok := refusalOf(err); ok {
-			v.Report, v.Error = sv.reportOf(sv.newReq(r), wi, plan), pe.text()
-			sv.showImport(w, sv.newReq(r), refusalStatus(pe.kind), v)
+	if _, err := sv.wk.ImportOp(user, wi.Folder, plan, os.DirFS(wi.Notes(sv.wk)), wi.Name, ""); err != nil {
+		if pe, ok := RefusalOf(err); ok {
+			v.Report, v.Error = sv.reportOf(sv.newReq(r), wi, plan), pe.Text()
+			sv.showImport(w, sv.newReq(r), refusalStatus(pe.Kind), v)
 			return
 		}
 		serverError(w, r, err)
 		return
 	}
-	_ = os.RemoveAll(wi.dir(sv.wk))
+	_ = os.RemoveAll(wi.Dir(sv.wk))
 	http.Redirect(w, r, mdtext.PathURL("page", plan.Index.Slug), http.StatusSeeOther)
 }
 
@@ -313,14 +313,14 @@ func (sv *server) importApply(w http.ResponseWriter, r *http.Request) {
 // waiting import removed at once; back to the form.
 func (sv *server) importCancel(w http.ResponseWriter, r *http.Request) {
 	id := r.PostFormValue("id")
-	sv.wk.sweepImports()
-	sv.wk.importsMu.Lock()
-	wi, ok := sv.wk.userImport(userOf(r), id)
-	if ok && !sv.wk.importsMu.busy[id] {
-		_ = os.RemoveAll(wi.dir(sv.wk))
+	sv.wk.SweepImports()
+	sv.wk.ImportsMu.Lock()
+	wi, ok := sv.wk.UserImport(userOf(r), id)
+	if ok && !sv.wk.ImportsMu.Busy[id] {
+		_ = os.RemoveAll(wi.Dir(sv.wk))
 	}
-	busy := sv.wk.importsMu.busy[id]
-	sv.wk.importsMu.Unlock()
+	busy := sv.wk.ImportsMu.Busy[id]
+	sv.wk.ImportsMu.Unlock()
 	switch {
 	case !ok:
 		http.NotFound(w, r)

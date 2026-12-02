@@ -53,7 +53,7 @@ const importUsage = `Usage: zonewiki import [--max-size SIZE] [--users-only] [--
 const transferTimeout = time.Hour
 
 // transferGit runs git in dir, for as long as a whole wiki takes.
-func transferGit(dir string, env []string, args ...string) gitResult {
+func transferGit(dir string, env []string, args ...string) GitResult {
 	return gitrepo.Repo{Dir: dir}.Run(context.Background(), gitrepo.Call{Timeout: transferTimeout, Env: env}, args...)
 }
 
@@ -156,17 +156,17 @@ func exportWiki(wk *Wiki, r *exportRun, getenv func(string) string) error {
 // repository for. The wiki's config is set here, so a command run twice
 // (the tests) works on the folder it was given the second time.
 func (r *exportRun) openWiki(wk *Wiki, getenv func(string) string) error {
-	c, err := wk.loadWiki(getenv)
+	c, err := wk.LoadWiki(getenv)
 	if err != nil {
 		return err
 	}
-	wk.cfg = c
-	if !wk.cfg.GitEnabled {
+	wk.Cfg = c
+	if !wk.Cfg.GitEnabled {
 		return errors.New("git isn't installed (not on PATH), and an export is a copy of the wiki's git repository.")
 	}
-	if !isDir(filepath.Join(wk.cfg.Data, ".git")) {
+	if !IsDir(filepath.Join(wk.Cfg.Data, ".git")) {
 		return fmt.Errorf("%s keeps no history (it is no git repository), so there is nothing to export but the folder: "+
-			"copy it, with Zonewiki stopped.", wk.cfg.Data)
+			"copy it, with Zonewiki stopped.", wk.Cfg.Data)
 	}
 	return nil
 }
@@ -204,7 +204,7 @@ func (r *exportRun) destination() error {
 func (r *exportRun) makeTmp(wk *Wiki) error {
 	parent := r.work
 	if parent == "" && r.toStdout {
-		parent = stateDirIn(wk.cfg.Data)
+		parent = StateDirIn(wk.Cfg.Data)
 		if err := os.MkdirAll(parent, 0o777); err != nil {
 			return err
 		}
@@ -226,34 +226,34 @@ func (r *exportRun) cloneWiki(wk *Wiki) error {
 	// are plain ones (a link in the history is a file that names its
 	// target), as an import's are.
 	r.clone = filepath.Join(r.tmp, wikiarchive.Top)
-	if res := transferGit(r.tmp, nil, "clone", "--quiet", "--no-local", "-c", "core.symlinks=false", wk.cfg.Data, r.clone); res.Code != 0 {
+	if res := transferGit(r.tmp, nil, "clone", "--quiet", "--no-local", "-c", "core.symlinks=false", wk.Cfg.Data, r.clone); res.Code != 0 {
 		return fmt.Errorf("the wiki's repository couldn't be copied: %s", strings.TrimSpace(res.Stderr))
 	}
 	// origin would name the folder the wiki was in.
 	if res := transferGit(r.clone, nil, "remote", "remove", "origin"); res.Code != 0 {
 		return fmt.Errorf("the copy of the repository couldn't be finished: %s", strings.TrimSpace(res.Stderr))
 	}
-	excludeState(r.clone)
+	ExcludeState(r.clone)
 	return nil
 }
 
 // addSettings: the settings file into the clone, if the wiki has one, and
 // what its users keep beside the wiki.
 func (r *exportRun) addSettings(wk *Wiki) error {
-	b, err := os.ReadFile(wk.configPath())
+	b, err := os.ReadFile(wk.ConfigPath())
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	} else if err != nil {
-		return fmt.Errorf("%s: %v", configName(), err)
+		return fmt.Errorf("%s: %v", ConfigName(), err)
 	}
 	// Zonewiki writes the file whole, by a rename: never half of it.
-	if err := settingsfile.Write(filepath.Join(r.clone, stateDirName, "config"), string(b)); err != nil {
+	if err := settingsfile.Write(filepath.Join(r.clone, StateDirName, "config"), string(b)); err != nil {
 		return err
 	}
 	r.hasConfig = true
 	// What the users keep beside the wiki; of users the file doesn't
 	// name (one removed since) nothing.
-	if f, err := parseConfig(string(b)); err == nil {
+	if f, err := ParseConfig(string(b)); err == nil {
 		var names []string
 		for _, u := range f.Users {
 			names = append(names, u.Name)
@@ -281,7 +281,7 @@ func (r *exportRun) report(wk *Wiki) {
 	if pending := notInGit(wk); len(pending) > 0 {
 		fmt.Fprintf(r.stderr, "zonewiki export: %s that aren't committed yet, and those changes aren't in the export: %s. "+
 			"Zonewiki commits a page's text at Done or at its next change: open and save what should come along, then export again.\n",
-			counted(len(pending), "file holds changes", "files hold changes"), shownNames(pending))
+			Counted(len(pending), "file holds changes", "files hold changes"), shownNames(pending))
 	}
 	what := "its pages, uploads, tasks and history"
 	private := "every user's private pages"
@@ -294,7 +294,7 @@ func (r *exportRun) report(wk *Wiki) {
 	}
 	where := "to stdout"
 	if !r.toStdout {
-		where = fmt.Sprintf("to %s (%s)", r.output, formatSize(r.size))
+		where = fmt.Sprintf("to %s (%s)", r.output, FormatSize(r.size))
 	}
 	fmt.Fprintf(r.said, "Exported the wiki %s: %s.\nKeep the file as private as the wiki: it holds %s.\n", where, what, private)
 }
@@ -338,7 +338,7 @@ func writeArchiveFile(path, dir string) (int64, error) {
 // an export, is without them. Read without taking git's locks, which a
 // running Zonewiki's commits need.
 func notInGit(wk *Wiki) []string {
-	r := transferGit(wk.cfg.Data, []string{"GIT_OPTIONAL_LOCKS=0"}, "status", "--porcelain", "--untracked-files=all")
+	r := transferGit(wk.Cfg.Data, []string{"GIT_OPTIONAL_LOCKS=0"}, "status", "--porcelain", "--untracked-files=all")
 	var names []string
 	for _, line := range strings.Split(r.Stdout, "\n") {
 		if len(line) > 3 {
@@ -369,7 +369,7 @@ type importRun struct {
 	stdout    io.Writer
 	stderr    io.Writer
 
-	stage    string // the folder in ZONE_DATA the wiki is put together in (importDirName)
+	stage    string // the folder in ZONE_DATA the wiki is put together in (ImportDirName)
 	moving   bool   // the wiki is being moved into place: a failure keeps the stage
 	unpacked string // the folder the archive is unpacked in
 	found    wikiarchive.Found
@@ -421,7 +421,7 @@ func importOptions(args []string, stdin io.Reader, stdout, stderr io.Writer) (*i
 	}
 	r := &importRun{usersOnly: *usersOnly, work: *work, file: fl.Arg(0), stdin: stdin, stdout: stdout, stderr: stderr}
 	if *maxSize != "" {
-		n, err := parseSize(*maxSize)
+		n, err := ParseSize(*maxSize)
 		if err != nil {
 			return nil, 1, fmt.Errorf("--max-size %s isn't a size (500MB, 1GB).", *maxSize)
 		}
@@ -486,12 +486,12 @@ func (r *importRun) openWiki(wk *Wiki, getenv func(string) string) error {
 			}
 		}
 	}
-	c, err := wk.loadWiki(getenv)
+	c, err := wk.LoadWiki(getenv)
 	if err != nil {
 		return err
 	}
-	wk.cfg = c
-	if !wk.cfg.GitEnabled {
+	wk.Cfg = c
+	if !wk.Cfg.GitEnabled {
 		return errors.New("git isn't installed (not on PATH), and an import reads the wiki's history with it.")
 	}
 	return nil
@@ -501,15 +501,15 @@ func (r *importRun) openWiki(wk *Wiki, getenv func(string) string) error {
 // folder; one an import didn't finish in is emptied: all it holds is that
 // import's.
 func (r *importRun) makeStage(wk *Wiki) error {
-	r.stage = filepath.Join(wk.cfg.Data, importDirName)
-	entries, err := os.ReadDir(wk.cfg.Data)
+	r.stage = filepath.Join(wk.Cfg.Data, ImportDirName)
+	entries, err := os.ReadDir(wk.Cfg.Data)
 	if err != nil {
 		return err
 	}
 	var others []string
 	unfinished := false
 	for _, e := range entries {
-		if e.Name() == importDirName {
+		if e.Name() == ImportDirName {
 			unfinished = true
 		} else {
 			others = append(others, e.Name())
@@ -517,12 +517,12 @@ func (r *importRun) makeStage(wk *Wiki) error {
 	}
 	if len(others) > 0 && !unfinished {
 		return fmt.Errorf("%s isn't empty (it holds %s). An import makes a whole wiki and never adds to one: "+
-			"empty the folder, or set ZONE_DATA to a new one.", wk.cfg.Data, shownNames(others))
+			"empty the folder, or set ZONE_DATA to a new one.", wk.Cfg.Data, shownNames(others))
 	}
 	if unfinished {
-		fmt.Fprintf(r.stderr, "zonewiki import: an import didn't finish in %s: starting over.\n", wk.cfg.Data)
-		for _, name := range append(others, importDirName) {
-			if err := os.RemoveAll(filepath.Join(wk.cfg.Data, name)); err != nil {
+		fmt.Fprintf(r.stderr, "zonewiki import: an import didn't finish in %s: starting over.\n", wk.Cfg.Data)
+		for _, name := range append(others, ImportDirName) {
+			if err := os.RemoveAll(filepath.Join(wk.Cfg.Data, name)); err != nil {
 				return err
 			}
 		}
@@ -556,11 +556,11 @@ func (r *importRun) makeUnpacked() error {
 
 // tooBig: the refusal of a wiki bigger than --max-size.
 func (r *importRun) tooBig() error {
-	return fmt.Errorf("the wiki in the archive takes more than %s (--max-size).", formatSize(r.max))
+	return fmt.Errorf("the wiki in the archive takes more than %s (--max-size).", FormatSize(r.max))
 }
 
 // historyError: the refusal of a history git couldn't read.
-func historyError(res gitResult) error {
+func historyError(res GitResult) error {
 	return fmt.Errorf("the archive's history can't be read: %s", strings.TrimSpace(res.Stderr))
 }
 
@@ -583,7 +583,7 @@ func (r *importRun) unpack(in io.Reader) error {
 // what the users kept beside the wiki.
 func (r *importRun) readSettings() error {
 	if r.found.Config {
-		b, err := os.ReadFile(filepath.Join(r.src, stateDirName, "config"))
+		b, err := os.ReadFile(filepath.Join(r.src, StateDirName, "config"))
 		if err != nil {
 			return err
 		}
@@ -646,30 +646,30 @@ func (r *importRun) fetchHistory() error {
 // the pages written into the stage: the settings file, the users' files,
 // what git leaves out and the note that the wiki was imported.
 func (r *importRun) writeState() error {
-	format, err := readFormatFile(filepath.Join(r.wiki, formatFileName))
+	format, err := ReadFormatFile(filepath.Join(r.wiki, FormatFileName))
 	if err != nil {
-		return fmt.Errorf("the archive's %s can't be read (%v).", formatFileName, err)
+		return fmt.Errorf("the archive's %s can't be read (%v).", FormatFileName, err)
 	}
 	r.format = format
-	if format > wikiFormat {
+	if format > WikiFormat {
 		return fmt.Errorf("the wiki in the archive is in format %d (%s), which a newer Zonewiki wrote; this one (%s) knows format %d "+
-			"and would misread it. Import it with the newer Zonewiki.", format, formatFileName, version, wikiFormat)
+			"and would misread it. Import it with the newer Zonewiki.", format, FormatFileName, Version, WikiFormat)
 	}
 	if r.found.Config {
-		if err := settingsfile.Write(filepath.Join(r.wiki, stateDirName, "config"), r.config); err != nil {
+		if err := settingsfile.Write(filepath.Join(r.wiki, StateDirName, "config"), r.config); err != nil {
 			return err
 		}
 	}
 	if err := r.theirs.write(r.wiki); err != nil {
 		return err
 	}
-	excludeState(r.wiki)
-	noDeltaForUploads(r.wiki)
-	note := fmt.Sprintf("Imported by Zonewiki %s on %s.\n", version, time.Now().UTC().Format(time.RFC3339))
-	if err := os.MkdirAll(filepath.Join(r.wiki, stateDirName), 0o777); err != nil {
+	ExcludeState(r.wiki)
+	NoDeltaForUploads(r.wiki)
+	note := fmt.Sprintf("Imported by Zonewiki %s on %s.\n", Version, time.Now().UTC().Format(time.RFC3339))
+	if err := os.MkdirAll(filepath.Join(r.wiki, StateDirName), 0o777); err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(r.wiki, stateDirName, importedName), []byte(note), 0o666); err != nil {
+	if err := os.WriteFile(filepath.Join(r.wiki, StateDirName, ImportedName), []byte(note), 0o666); err != nil {
 		return err
 	}
 	r.pages = countPages(r.wiki)
@@ -692,7 +692,7 @@ func (r *importRun) moveIntoPlace(wk *Wiki) error {
 		}
 	}
 	for _, name := range append(names, ".git") {
-		if err := os.Rename(filepath.Join(r.wiki, name), filepath.Join(wk.cfg.Data, name)); err != nil {
+		if err := os.Rename(filepath.Join(r.wiki, name), filepath.Join(wk.Cfg.Data, name)); err != nil {
 			return fmt.Errorf("%v. Run the import again.", err)
 		}
 	}
@@ -704,13 +704,13 @@ func (r *importRun) moveIntoPlace(wk *Wiki) error {
 
 // report: what the command says when the wiki is in place.
 func (r *importRun) report(wk *Wiki) {
-	said := fmt.Sprintf("Imported the wiki into %s: %s", wk.cfg.Data, counted(r.pages, "page", "pages"))
+	said := fmt.Sprintf("Imported the wiki into %s: %s", wk.Cfg.Data, Counted(r.pages, "page", "pages"))
 	if r.format > 0 {
 		said += fmt.Sprintf(", in format %d", r.format)
 	}
 	switch {
 	case len(r.users) > 0:
-		said += fmt.Sprintf(", with %s (%s).", counted(len(r.users), "user", "users"), shownNames(r.users))
+		said += fmt.Sprintf(", with %s (%s).", Counted(len(r.users), "user", "users"), shownNames(r.users))
 	case r.found.Config:
 		said += ", with its settings and no users."
 	default:
@@ -722,7 +722,7 @@ func (r *importRun) report(wk *Wiki) {
 			strings.Join(r.left, ", "))
 	}
 	if n := r.theirs.users(); n > 0 {
-		fmt.Fprintf(r.stdout, "What they watch, have read and want mailed came along (%s).\n", counted(n, "user", "users"))
+		fmt.Fprintf(r.stdout, "What they watch, have read and want mailed came along (%s).\n", Counted(n, "user", "users"))
 	}
 	if len(r.users) > 0 {
 		fmt.Fprintln(r.stdout, "Everyone signs in again, with the password they had. An assistant that was connected by "+
@@ -770,20 +770,20 @@ func checkedOutSize(wiki string) (int64, error) {
 }
 
 // importedSettings: the settings file an import writes, from the archive's
-// text: without the settings that are a host's (hostKeys), and with
-// usersOnly without any but the users, the groups and usersOnlyKeys. Also
+// text: without the settings that are a host's (HostKeys), and with
+// usersOnly without any but the users, the groups and UsersOnlyKeys. Also
 // the users' names and the keys left out. An error for a file Zonewiki
 // wouldn't start with, as it stands after that.
 func importedSettings(text string, usersOnly bool) (out string, users, left []string, err error) {
-	f, err := parseConfig(text)
+	f, err := ParseConfig(text)
 	if err != nil {
 		return "", nil, nil, err
 	}
-	for _, key := range configKeys {
+	for _, key := range ConfigKeys {
 		if _, set := f.Top[key]; !set {
 			continue
 		}
-		if slices.Contains(hostKeys, key) || usersOnly && !slices.Contains(usersOnlyKeys, key) {
+		if slices.Contains(HostKeys, key) || usersOnly && !slices.Contains(UsersOnlyKeys, key) {
 			f.Unset("", key)
 			left = append(left, key)
 		}
@@ -800,8 +800,8 @@ func importedSettings(text string, usersOnly bool) (out string, users, left []st
 		}
 	}
 	out = f.Text()
-	if f, err = parseConfig(out); err == nil {
-		_, err = loadSettings(f)
+	if f, err = ParseConfig(out); err == nil {
+		_, err = LoadSettings(f)
 	}
 	if err != nil {
 		return "", nil, nil, err

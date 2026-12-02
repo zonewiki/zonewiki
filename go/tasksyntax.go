@@ -17,68 +17,68 @@ import (
 
 var spaceRunRE = regexp.MustCompile(mdtext.SpaceClass + `+`)
 
-// cleanList: a list name as stored and matched: trimmed, lowercase, one
+// CleanList: a list name as stored and matched: trimmed, lowercase, one
 // word, no leading "#"; "" for no list.
-func cleanList(name string) string {
+func CleanList(name string) string {
 	return strings.Trim(spaceRunRE.ReplaceAllString(strings.ToLower(strings.TrimSpace(strings.TrimLeft(strings.TrimSpace(name), "#"))), "-"), "-")
 }
 
 var (
 	// [[tasks: …]], with a colon so a link [[Tasks]] stays a link.
-	tasksRE   = regexp.MustCompile(`(?i)\[\[tasks:` + mdtext.SpaceClass + `*([^\]]*)\]\]`)
-	taskRefRE = regexp.MustCompile(`\[\[task:([0-9a-fA-F][0-9a-fA-F-]{3,35})\]\]`)
+	TasksRE   = regexp.MustCompile(`(?i)\[\[tasks:` + mdtext.SpaceClass + `*([^\]]*)\]\]`)
+	TaskRefRE = regexp.MustCompile(`\[\[task:([0-9a-fA-F][0-9a-fA-F-]{3,35})\]\]`)
 	mdLinkRE  = regexp.MustCompile(`\[([^\]]*)\]\(/page/([^)]+)\)`)
 )
 
 // TasksParams are an embed's key=value pairs, in order. src: where they are
 // written, for the settings dialog (nil: nowhere it can change).
 type TasksParams struct {
-	keys []string
-	m    map[string]string
-	src  *embedSrc
+	Keys []string
+	M    map[string]string
+	Src  *EmbedSrc
 }
 
-// embedSrc: where an embed's params are written: the index-th [[tasks: …]]
+// EmbedSrc: where an embed's params are written: the index-th [[tasks: …]]
 // of a page, outside code (-1: the settings of All tasks, allTasksFile),
 // and the params as written there.
-type embedSrc struct {
-	index int
-	raw   string
+type EmbedSrc struct {
+	Index int
+	Raw   string
 }
 
-func (p TasksParams) Get(k string) string { return p.m[k] }
+func (p TasksParams) Get(k string) string { return p.M[k] }
 
-func (p TasksParams) Has(k string) bool { _, ok := p.m[k]; return ok }
+func (p TasksParams) Has(k string) bool { _, ok := p.M[k]; return ok }
 
 // With is a copy with k set (last when new).
 func (p TasksParams) With(k, v string) TasksParams {
-	c := TasksParams{keys: append([]string(nil), p.keys...), m: map[string]string{}, src: p.src}
-	for key, val := range p.m {
-		c.m[key] = val
+	c := TasksParams{Keys: append([]string(nil), p.Keys...), M: map[string]string{}, Src: p.Src}
+	for key, val := range p.M {
+		c.M[key] = val
 	}
-	if _, ok := c.m[k]; !ok {
-		c.keys = append(c.keys, k)
+	if _, ok := c.M[k]; !ok {
+		c.Keys = append(c.Keys, k)
 	}
-	c.m[k] = v
+	c.M[k] = v
 	return c
 }
 
-// embedArgs: what follows "tasks:" in a tasksRE match.
-func embedArgs(m []string) string { return m[1] }
+// EmbedArgs: what follows "tasks:" in a TasksRE match.
+func EmbedArgs(m []string) string { return m[1] }
 
-// parseTasksParams reads [[tasks: key=val …]]'s pairs.
-func parseTasksParams(raw string) TasksParams {
-	p := TasksParams{m: map[string]string{}}
+// ParseTasksParams reads [[tasks: key=val …]]'s pairs.
+func ParseTasksParams(raw string) TasksParams {
+	p := TasksParams{M: map[string]string{}}
 	for _, token := range strings.Fields(raw) {
 		k, v, ok := strings.Cut(token, "=")
 		if !ok {
 			continue
 		}
 		k = strings.ToLower(strings.TrimSpace(k))
-		if _, seen := p.m[k]; !seen {
-			p.keys = append(p.keys, k)
+		if _, seen := p.M[k]; !seen {
+			p.Keys = append(p.Keys, k)
 		}
-		p.m[k] = strings.TrimSpace(v)
+		p.M[k] = strings.TrimSpace(v)
 	}
 	return p
 }
@@ -149,8 +149,8 @@ func renameInTasksURL(query, old, name string) string {
 // as it does for a page's links.
 func renameTagInText(text, old, name string) string {
 	masked, stash := mdtext.MaskCode(text)
-	masked = tasksRE.ReplaceAllStringFunc(masked, func(m string) string {
-		at := tasksRE.FindStringSubmatchIndex(m) // at[2:4]: the args
+	masked = TasksRE.ReplaceAllStringFunc(masked, func(m string) string {
+		at := TasksRE.FindStringSubmatchIndex(m) // at[2:4]: the args
 		return m[:at[2]] + renameInEmbed(m[at[2]:at[3]], old, name) + m[at[3]:]
 	})
 	masked = tasksURLRE.ReplaceAllStringFunc(masked, func(m string) string {
@@ -165,12 +165,12 @@ func renameTagInText(text, old, name string) string {
 // that is (its limit, tab names, new tasks' tags) is its own, the list's, My
 // tasks' or All tasks' (onPage). Those of All tasks, which has no filter.
 // Not list=: which list an embed shows is the page's to say, and a list is
-// renamed by renameListOp. A list's own settings are listSettingKeys.
-// paramOrder: the order new params are written in (setEmbedArgs), wherever
+// renamed by RenameListOp. A list's own settings are ListSettingKeys.
+// paramOrder: the order new params are written in (SetEmbedArgs), wherever
 // they are written: an embed, All tasks', My tasks'.
 var (
-	embedSettingKeys = []string{"tag", "assignee", "view", "group"}
-	allSettingKeys   = []string{"new", "view", "group", "limit", "labels"}
+	EmbedSettingKeys = []string{"tag", "assignee", "view", "group"}
+	AllSettingKeys   = []string{"new", "view", "group", "limit", "labels"}
 	paramOrder       = []string{"tag", "assignee", "new", "view", "group", "limit", "labels"}
 	embedValueRE     = regexp.MustCompile(`^[^\[\]` + "`" + `]*$`)
 )
@@ -179,15 +179,15 @@ var (
 // none, joined as tag= joins tags (a|b, a,-b).
 var assigneeParamRE = regexp.MustCompile(`^-?[a-z0-9]+(-[a-z0-9]+)*([|,]-?[a-z0-9]+(-[a-z0-9]+)*)*$`)
 
-// checkEmbedSettings: set as params the dialog may write, each value
+// CheckEmbedSettings: set as params the dialog may write, each value
 // trimmed; "" takes a param out. keys: those allowed.
-func checkEmbedSettings(set map[string]string, keys []string) (map[string]string, error) {
+func CheckEmbedSettings(set map[string]string, keys []string) (map[string]string, error) {
 	out := map[string]string{}
 	for k, v := range set {
 		v = strings.TrimSpace(v)
-		bad := func() error { return refuse(msgTaskEmbedValueInvalid, k, v) }
+		bad := func() error { return Refuse(msgTaskEmbedValueInvalid, k, v) }
 		if !slices.Contains(keys, k) {
-			return nil, refuse(msgTaskEmbedNotSetting, k)
+			return nil, Refuse(msgTaskEmbedNotSetting, k)
 		}
 		if len(v) > 300 || !embedValueRE.MatchString(v) || len(strings.Fields(v)) > 1 {
 			return nil, bad()
@@ -204,22 +204,22 @@ func checkEmbedSettings(set map[string]string, keys []string) (map[string]string
 				}
 			case "limit":
 				if n, err := strconv.Atoi(v); err != nil || n < 1 || n > 99 {
-					return nil, refuse(msgTaskEmbedLimitInvalid)
+					return nil, Refuse(msgTaskEmbedLimitInvalid)
 				}
 			case "keep", "noshare":
-				if !isTrue(v) {
+				if !IsTrue(v) {
 					return nil, bad()
 				}
 				v = "1"
 			case "home":
 				if v = strings.ToLower(v); v != "off" {
-					return nil, refuse(msgTaskEmbedHomeInvalid)
+					return nil, Refuse(msgTaskEmbedHomeInvalid)
 				}
 			case "new":
 				v = strings.Join(taskmodel.CleanTags(strings.Split(v, ",")), ",")
 			case "assignee":
 				if v = strings.ReplaceAll(strings.ToLower(v), "@", ""); !assigneeParamRE.MatchString(v) {
-					return nil, refuse(msgTaskEmbedAssigneeInvalid)
+					return nil, Refuse(msgTaskEmbedAssigneeInvalid)
 				}
 			}
 		}
@@ -228,16 +228,16 @@ func checkEmbedSettings(set map[string]string, keys []string) (map[string]string
 	return out, nil
 }
 
-// validSettings: of the settings set as a registry holds them, those
-// checkEmbedSettings takes, each on its own: a value that is wrong (a
+// ValidSettings: of the settings set as a registry holds them, those
+// CheckEmbedSettings takes, each on its own: a value that is wrong (a
 // registry edited by hand, a name from before) is left out and logged, the
 // settings beside it stay. where: the file, for the log.
-func validSettings(set map[string]string, keys []string, where string) map[string]string {
+func ValidSettings(set map[string]string, keys []string, where string) map[string]string {
 	out := map[string]string{}
 	for _, k := range slices.Sorted(maps.Keys(set)) {
-		one, err := checkEmbedSettings(map[string]string{k: set[k]}, keys)
+		one, err := CheckEmbedSettings(map[string]string{k: set[k]}, keys)
 		if err != nil {
-			logf("%s: %v", where, err)
+			Logf("%s: %v", where, err)
 			continue
 		}
 		out[k] = one[k]
@@ -245,10 +245,10 @@ func validSettings(set map[string]string, keys []string, where string) map[strin
 	return out
 }
 
-// setEmbedArgs: an embed's params as written with those of set changed: a
-// param keeps its place, a new one goes last (in embedSettingKeys' order),
+// SetEmbedArgs: an embed's params as written with those of set changed: a
+// param keeps its place, a new one goes last (in EmbedSettingKeys' order),
 // one set to "" goes; the others stay as written.
-func setEmbedArgs(args string, set map[string]string) string {
+func SetEmbedArgs(args string, set map[string]string) string {
 	var out []string
 	done := map[string]bool{}
 	for _, word := range strings.Fields(args) {
@@ -271,24 +271,24 @@ func setEmbedArgs(args string, set map[string]string) string {
 	return strings.Join(out, " ")
 }
 
-// errEmbedChanged: the embed isn't written as the dialog saw it.
-var errEmbedChanged = refuseAs(refusedConflict, msgTaskEmbedPageChanged)
+// ErrEmbedChanged: the embed isn't written as the dialog saw it.
+var ErrEmbedChanged = RefuseAs(RefusedConflict, msgTaskEmbedPageChanged)
 
-// setEmbedParams: text with the params of its n-th [[tasks: …]] outside
-// code changed (setEmbedArgs); was: the params as the caller saw them, and
-// anything else there is errEmbedChanged.
-func setEmbedParams(text string, n int, was string, set map[string]string) (string, error) {
+// SetEmbedParams: text with the params of its n-th [[tasks: …]] outside
+// code changed (SetEmbedArgs); was: the params as the caller saw them, and
+// anything else there is ErrEmbedChanged.
+func SetEmbedParams(text string, n int, was string, set map[string]string) (string, error) {
 	masked, stash := mdtext.MaskCode(text)
-	all := tasksRE.FindAllStringSubmatchIndex(masked, -1)
+	all := TasksRE.FindAllStringSubmatchIndex(masked, -1)
 	if n < 0 || n >= len(all) {
-		return "", errEmbedChanged
+		return "", ErrEmbedChanged
 	}
 	at := all[n]
 	from, to := at[2], at[3] // the args
 	if masked[from:to] != was {
-		return "", errEmbedChanged
+		return "", ErrEmbedChanged
 	}
-	args := setEmbedArgs(was, set)
+	args := SetEmbedArgs(was, set)
 	if args != "" {
 		args = " " + args
 	}
@@ -301,9 +301,9 @@ func setEmbedParams(text string, n int, was string, set map[string]string) (stri
 // section per list (list).
 var tasksGroups = []string{"none", "day", "person", "list"}
 
-// embedGroup: what a view says its Open tab shows: its group=, "" when it
+// EmbedGroup: what a view says its Open tab shows: its group=, "" when it
 // says none (the board by day then).
-func embedGroup(p TasksParams) string {
+func EmbedGroup(p TasksParams) string {
 	if v := strings.ToLower(strings.TrimSpace(p.Get("group"))); slices.Contains(tasksGroups, v) {
 		return v
 	}
@@ -315,8 +315,8 @@ func embedGroup(p TasksParams) string {
 // group= says); closed: the closed ones.
 var tasksViews = []string{"today", "open", "closed"}
 
-// embedView: the view an embed opens on, "" for the default or an unknown name.
-func embedView(p TasksParams) string {
+// EmbedView: the view an embed opens on, "" for the default or an unknown name.
+func EmbedView(p TasksParams) string {
 	v := strings.ToLower(strings.TrimSpace(p.Get("view")))
 	for _, name := range tasksViews {
 		if v == name {
@@ -326,10 +326,10 @@ func embedView(p TasksParams) string {
 	return ""
 }
 
-// isTrue: a yes/no param (keep=1, home=yes).
-func isTrue(v string) bool { return truthy(strings.TrimSpace(v)) }
+// IsTrue: a yes/no param (keep=1, home=yes).
+func IsTrue(v string) bool { return Truthy(strings.TrimSpace(v)) }
 
-func taskTagsLower(t *Task) map[string]bool {
+func TaskTagsLower(t *Task) map[string]bool {
 	out := map[string]bool{}
 	for _, tag := range t.Tags {
 		out[strings.ToLower(tag)] = true
@@ -337,9 +337,9 @@ func taskTagsLower(t *Task) map[string]bool {
 	return out
 }
 
-// retag: tags with those of add it lacks appended and those of remove taken
+// Retag: tags with those of add it lacks appended and those of remove taken
 // off, case ignored (a tag it has keeps its spelling).
-func retag(tags, add, remove []string) []string {
+func Retag(tags, add, remove []string) []string {
 	all := append([]string{}, tags...)
 	have := map[string]bool{}
 	for _, t := range tags {
@@ -364,14 +364,14 @@ func retag(tags, add, remove []string) []string {
 	return out
 }
 
-// tagParamMatches: a task passes an embed's tag= (TasksCore.tagParamToQuery):
+// TagParamMatches: a task passes an embed's tag= (TasksCore.tagParamToQuery):
 // `a|b` any of them, else comma-separated tags all there, `-tag` excluding.
-func tagParamMatches(t *Task, raw string) bool {
+func TagParamMatches(t *Task, raw string) bool {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
 		return true
 	}
-	tags := taskTagsLower(t)
+	tags := TaskTagsLower(t)
 	if strings.Contains(raw, "|") {
 		for _, x := range strings.Split(raw, "|") {
 			if strings.TrimSpace(x) != "" && tags[strings.ToLower(strings.TrimLeft(strings.TrimSpace(x), "#"))] {
@@ -393,35 +393,35 @@ func tagParamMatches(t *Task, raw string) bool {
 	return true
 }
 
-// assigneeGone: the shared task's assignee no longer has it
+// AssigneeGone: the shared task's assignee no longer has it
 // (TasksCore.assigneeGone): someone who can no longer be given tasks, or
 // who doesn't see it (a group's list, of a group they left, or that the
 // list moved to since). The name stays on the task: back in the group, it is
 // theirs as before; until then it counts as no one's.
-func (wk *Wiki) assigneeGone(t *Task) bool {
-	return t.Assignee != "" && (!wk.settings().assignable(t.Assignee) || !wk.ownerPlace(t.Owner).sees(wk, asUser(t.Assignee)))
+func (wk *Wiki) AssigneeGone(t *Task) bool {
+	return t.Assignee != "" && (!wk.Settings().Assignable(t.Assignee) || !wk.OwnerPlace(t.Owner).Sees(wk, AsUser(t.Assignee)))
 }
 
 // assigneeIs: t's assignee is what word names, for user: a user's name,
 // "me" (user) or "none": no one, or someone who can no longer be given
 // tasks (TasksCore.assigneeIs). A private task has no assignee and is its
 // user's own: it is "me" to them, and not "none".
-func (wk *Wiki) assigneeIs(t *Task, word string, user asker) bool {
+func (wk *Wiki) assigneeIs(t *Task, word string, user Asker) bool {
 	switch word {
 	case "none":
-		return !t.Private() && (t.Assignee == "" || wk.assigneeGone(t))
+		return !t.Private() && (t.Assignee == "" || wk.AssigneeGone(t))
 	case "me":
 		return user.Name != "" && (t.Assignee == user.Name || t.Owner == taskmodel.UserOwner(user.Name))
 	}
 	return t.Assignee == word
 }
 
-// assigneeParamMatches: a task passes an embed's assignee= for user, read
-// as tag= is (tagParamMatches): `a|b` either's, else each word must hold,
+// AssigneeParamMatches: a task passes an embed's assignee= for user, read
+// as tag= is (TagParamMatches): `a|b` either's, else each word must hold,
 // `-a` not theirs. Without users every task passes.
-func (wk *Wiki) assigneeParamMatches(t *Task, raw string, user asker) bool {
+func (wk *Wiki) AssigneeParamMatches(t *Task, raw string, user Asker) bool {
 	raw = strings.ToLower(strings.TrimSpace(raw))
-	if raw == "" || wk.settings().Users == nil {
+	if raw == "" || wk.Settings().Users == nil {
 		return true
 	}
 	word := func(x string) string { return strings.TrimPrefix(strings.TrimSpace(x), "@") }
@@ -446,10 +446,10 @@ func (wk *Wiki) assigneeParamMatches(t *Task, raw string, user asker) bool {
 	return true
 }
 
-// newTaskTags: the tags a new task gets in an embed with these params:
+// NewTaskTags: the tags a new task gets in an embed with these params:
 // those of new=, else the single tags of tag= (not an a|b group, not -tag).
 // Its list is no tag: the task is in it (Task.List).
-func newTaskTags(p TasksParams) []string {
+func NewTaskTags(p TasksParams) []string {
 	if tags := taskmodel.CleanTags(strings.Split(p.Get("new"), ",")); len(tags) > 0 {
 		return tags
 	}
@@ -471,27 +471,27 @@ var (
 
 var weekdays = []string{"monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"}
 
-// parseDateWord: a date as quick-add reads one (TasksCore.parseDateWord),
+// ParseDateWord: a date as quick-add reads one (TasksCore.parseDateWord),
 // YYYY-MM-DD, "" when it isn't one: today · tomorrow/tmrw · mon…sun (the
 // next one, never today) · +3 / +3d / +2w · 2026-10-03.
-func (wk *Wiki) parseDateWord(word string, today time.Time) string {
+func (wk *Wiki) ParseDateWord(word string, today time.Time) string {
 	w := strings.ToLower(strings.TrimSpace(word))
 	switch w {
 	case "today":
-		return isoDay(today)
+		return IsoDay(today)
 	case "tomorrow", "tmrw":
-		return isoDay(today.AddDate(0, 0, 1))
+		return IsoDay(today.AddDate(0, 0, 1))
 	}
 	if m := plusDaysRE.FindStringSubmatch(w); m != nil {
 		n, _ := strconv.Atoi(m[1]) // at most three digits
 		if m[2] == "w" {
 			n *= 7
 		}
-		return isoDay(today.AddDate(0, 0, n))
+		return IsoDay(today.AddDate(0, 0, n))
 	}
 	if isoDateRE.MatchString(w) {
 		if d, ok := wk.parseDay(w); ok {
-			return isoDay(d)
+			return IsoDay(d)
 		}
 		return ""
 	}
@@ -499,31 +499,31 @@ func (wk *Wiki) parseDateWord(word string, today time.Time) string {
 		for i, name := range weekdays {
 			if strings.HasPrefix(name, w) {
 				wd := (int(today.Weekday()) + 6) % 7
-				return isoDay(today.AddDate(0, 0, (i-wd+6)%7+1))
+				return IsoDay(today.AddDate(0, 0, (i-wd+6)%7+1))
 			}
 		}
 	}
 	return ""
 }
 
-func isoDay(t time.Time) string { return t.Format("2006-01-02") }
+func IsoDay(t time.Time) string { return t.Format("2006-01-02") }
 
 // parseDay reads YYYY-MM-DD (ASCII digits, a real day).
 func (wk *Wiki) parseDay(s string) (time.Time, bool) {
-	t, err := time.ParseInLocation("2006-01-02", s, wk.zone())
+	t, err := time.ParseInLocation("2006-01-02", s, wk.Zone())
 	return t, err == nil
 }
 
-// today is the wiki's date (zone).
-func (wk *Wiki) today() time.Time {
-	n := wk.now().In(wk.zone())
-	return time.Date(n.Year(), n.Month(), n.Day(), 0, 0, 0, 0, wk.zone())
+// Today is the wiki's date (zone).
+func (wk *Wiki) Today() time.Time {
+	n := wk.Now().In(wk.Zone())
+	return time.Date(n.Year(), n.Month(), n.Day(), 0, 0, 0, 0, wk.Zone())
 }
 
-// shortIDLen: [[task:…]] names a task by this many characters of its id.
-const shortIDLen = 8
+// ShortIDLen: [[task:…]] names a task by this many characters of its id.
+const ShortIDLen = 8
 
-func sortedKeys[V any](m map[string]V) []string {
+func SortedKeys[V any](m map[string]V) []string {
 	keys := make([]string, 0, len(m))
 	for k := range m {
 		keys = append(keys, k)
@@ -553,11 +553,11 @@ type taskFilter struct {
 	updated, following          bool
 }
 
-// parseTaskFilter: the filter the words of q make: #tag (#a|b either),
+// ParseTaskFilter: the filter the words of q make: #tag (#a|b either),
 // -#tag, list:name, -list:name, !high and !low, is:updated, is:following, with users
 // @name and from:name (and their -), the rest text.
-func (wk *Wiki) parseTaskFilter(q string) taskFilter {
-	users := wk.settings().Users != nil
+func (wk *Wiki) ParseTaskFilter(q string) taskFilter {
+	users := wk.Settings().Users != nil
 	var f taskFilter
 	var text []string
 	parts := func(w, sigil string) []string {
@@ -629,22 +629,22 @@ func (wk *Wiki) parseTaskFilter(q string) taskFilter {
 	return f
 }
 
-// matches: the task passes the filter, for user (TasksCore.matchesFilter).
+// Matches: the task passes the filter, for user (TasksCore.matchesFilter).
 // t is only read.
-func (f taskFilter) matches(wk *Wiki, t *Task, user asker) bool {
+func (f taskFilter) Matches(wk *Wiki, t *Task, user Asker) bool {
 	if f.importance != "" && t.Importance != f.importance {
 		return false
 	}
-	if f.updated && wk.newsFor(t, user).Kind == "" {
+	if f.updated && wk.NewsFor(t, user).Kind == "" {
 		return false
 	}
-	if f.following && !slices.Contains(t.Followers, user.Name) && wk.listSince(t, user.Name) == "" {
+	if f.following && !slices.Contains(t.Followers, user.Name) && wk.ListSince(t, user.Name) == "" {
 		return false
 	}
 	if f.text != "" && !strings.Contains(strings.ToLower(t.Title), f.text) && !strings.Contains(strings.ToLower(t.Description), f.text) {
 		return false
 	}
-	tags := taskTagsLower(t)
+	tags := TaskTagsLower(t)
 	for _, tag := range f.excludeTags {
 		if tags[tag] {
 			return false

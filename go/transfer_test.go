@@ -12,10 +12,10 @@ import (
 // name ending in / is a folder), for an import's steps that look at it.
 func importFolder(t *testing.T, names ...string) *Wiki {
 	t.Helper()
-	wk := newWiki()
-	wk.cfg = &Config{Data: t.TempDir()}
+	wk := NewWiki()
+	wk.Cfg = &Config{Data: t.TempDir()}
 	for _, name := range names {
-		p := filepath.Join(wk.cfg.Data, name)
+		p := filepath.Join(wk.Cfg.Data, name)
 		var err error
 		if name[len(name)-1] == '/' {
 			err = os.MkdirAll(p, 0o777)
@@ -49,12 +49,12 @@ func TestImportRefusesAFolderThatIsNotEmpty(t *testing.T) {
 	var said bytes.Buffer
 	r := &importRun{stderr: &said}
 	err := r.makeStage(wk)
-	want := wk.cfg.Data + " isn't empty (it holds _assets, a.md, b.md and 1 more). An import makes a whole wiki and never adds to one: " +
+	want := wk.Cfg.Data + " isn't empty (it holds _assets, a.md, b.md and 1 more). An import makes a whole wiki and never adds to one: " +
 		"empty the folder, or set ZONE_DATA to a new one."
 	if err == nil || err.Error() != want {
 		t.Fatalf("makeStage: %v, want %q", err, want)
 	}
-	if got := folderNames(t, wk.cfg.Data); !slices.Equal(got, []string{"_assets", "a.md", "b.md", "c.md"}) {
+	if got := folderNames(t, wk.Cfg.Data); !slices.Equal(got, []string{"_assets", "a.md", "b.md", "c.md"}) {
 		t.Errorf("the folder holds %v after the refusal", got)
 	}
 	if said.Len() > 0 {
@@ -65,16 +65,16 @@ func TestImportRefusesAFolderThatIsNotEmpty(t *testing.T) {
 // A folder an import didn't finish in is emptied, what the import left
 // beside its stage too, and a new stage made.
 func TestImportStartsOverInAnUnfinishedOne(t *testing.T) {
-	wk := importFolder(t, importDirName+"/archive/", "page.md", ".git/")
+	wk := importFolder(t, ImportDirName+"/archive/", "page.md", ".git/")
 	var said bytes.Buffer
 	r := &importRun{stderr: &said}
 	if err := r.makeStage(wk); err != nil {
 		t.Fatal(err)
 	}
-	if want := "zonewiki import: an import didn't finish in " + wk.cfg.Data + ": starting over.\n"; said.String() != want {
+	if want := "zonewiki import: an import didn't finish in " + wk.Cfg.Data + ": starting over.\n"; said.String() != want {
 		t.Errorf("said %q, want %q", said.String(), want)
 	}
-	if got := folderNames(t, wk.cfg.Data); !slices.Equal(got, []string{importDirName}) {
+	if got := folderNames(t, wk.Cfg.Data); !slices.Equal(got, []string{ImportDirName}) {
 		t.Errorf("the folder holds %v, want only the stage", got)
 	}
 	if got := folderNames(t, r.stage); len(got) > 0 {

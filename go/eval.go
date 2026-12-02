@@ -51,8 +51,8 @@ func evalMain(wk *Wiki, args []string, stdout, stderr io.Writer) int {
 	newOnly := fs.Bool("new", false, "list logged search_wiki queries not in the file yet, as stubs to paste")
 	floorFile := fs.String("floor", "", "`FILE` of the least each mode must reach (JSON); exit 1 when one falls under it")
 	// The wiki stays as it is (Read-only, docs/spec/search.md).
-	defer func(was bool) { wk.writeIndexFiles = was }(wk.writeIndexFiles)
-	wk.writeIndexFiles = false
+	defer func(was bool) { wk.WriteIndexFiles = was }(wk.WriteIndexFiles)
+	wk.WriteIndexFiles = false
 	fs.Usage = func() {
 		fmt.Fprintln(stderr, "Usage: zonewiki eval [--k N] [--new] [--floor FLOORS.json] QUESTIONS.json")
 		printFlags(fs)
@@ -75,12 +75,12 @@ func evalMain(wk *Wiki, args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	fail := func(err error) int { fmt.Fprintln(stderr, err); return 1 }
-	c, s, err := wk.loadConfig(environ)
+	c, s, err := wk.LoadConfig(Environ)
 	if err != nil {
 		return fail(err)
 	}
-	wk.cfg = c
-	wk.current.Store(s)
+	wk.Cfg = c
+	wk.Current.Store(s)
 	path := files[0]
 	if *newOnly {
 		return evalNewQueries(wk, path, stdout, stderr)
@@ -101,10 +101,10 @@ func evalMain(wk *Wiki, args []string, stdout, stderr io.Writer) int {
 	}
 	modes := []string{"keyword"}
 	byMode := map[string][]int{}
-	wk.semantic = nil
+	wk.Semantic = nil
 	byMode["keyword"] = evalRun(wk, questions, *k)
 	if x := evalSemanticIndex(wk); x != nil {
-		wk.semantic = x
+		wk.Semantic = x
 		modes = append(modes, "hybrid")
 		byMode["hybrid"] = evalRun(wk, questions, *k)
 	}
@@ -137,7 +137,7 @@ func evalMain(wk *Wiki, args []string, stdout, stderr io.Writer) int {
 // doesn't have yet, as stubs on stdout; its exit code: 1 when a file can't
 // be read, 0 also when there are none.
 func evalNewQueries(wk *Wiki, path string, stdout, stderr io.Writer) int {
-	log := wk.queryLogPath()
+	log := wk.QueryLogPath()
 	stubs, err := newQueries(path, []string{strings.TrimSuffix(log, ".jsonl") + ".1.jsonl", log})
 	if err != nil {
 		fmt.Fprintln(stderr, err)
@@ -201,13 +201,13 @@ func evalNumbers(ranks []int, k int) map[string]float64 {
 // mode with a floor that didn't run (hybrid without its model) is under it:
 // a floor nobody measured holds nothing.
 func (f evalFloors) check(modes []string, byMode map[string][]int, k int) (under, over []string) {
-	for _, mode := range sortedKeys(f) {
+	for _, mode := range SortedKeys(f) {
 		if !slices.Contains(modes, mode) {
 			under = append(under, mode+" didn't run (semantic search needs ZONE_SEMANTIC_SEARCH and its model)")
 			continue
 		}
 		got := evalNumbers(byMode[mode], k)
-		for _, measure := range sortedKeys(f[mode]) {
+		for _, measure := range SortedKeys(f[mode]) {
 			floor, have, known := f[mode][measure], got[measure], false
 			if _, known = got[measure]; !known {
 				under = append(under, fmt.Sprintf("%s %s: not a measure of this run (hit@1, hit@3, hit@%d, MRR)", mode, measure, k))
@@ -343,10 +343,10 @@ func newQueries(path string, logs []string) ([]queryStub, error) {
 // section of the page.
 func matchesTarget(wk *Wiki, d *SearchDoc, target string) bool {
 	if id, ok := strings.CutPrefix(target, "task:"); ok {
-		return d.isTask() && d.taskID() == id
+		return d.IsTask() && d.TaskID() == id
 	}
 	slug, anchor, _ := strings.Cut(target, "#")
-	return !d.isTask() && d.Slug == slug && (anchor == "" || d.anchor(wk) == "#"+anchor)
+	return !d.IsTask() && d.Slug == slug && (anchor == "" || d.Anchor(wk) == "#"+anchor)
 }
 
 // rankOf: the 1-based rank of the first result matching a target, 0 if none does.
@@ -365,11 +365,11 @@ func rankOf(wk *Wiki, results []*SearchDoc, expect []string) int {
 // (typos, renames): such a question could never be found.
 func unknownTargets(wk *Wiki, questions []question) []string {
 	sections, slugs, tasks := map[string]bool{}, map[string]bool{}, map[string]bool{}
-	for _, d := range wk.chunkIndex(nil).all() {
-		if d.isTask() {
-			tasks[d.taskID()] = true
+	for _, d := range wk.ChunkIndex(nil).All() {
+		if d.IsTask() {
+			tasks[d.TaskID()] = true
 		} else {
-			sections[d.Slug+"#"+strings.TrimPrefix(d.anchor(wk), "#")] = true
+			sections[d.Slug+"#"+strings.TrimPrefix(d.Anchor(wk), "#")] = true
 			slugs[d.Slug] = true
 		}
 	}
@@ -395,7 +395,7 @@ func unknownTargets(wk *Wiki, questions []question) []string {
 func evalRun(wk *Wiki, questions []question, k int) []int {
 	ranks := make([]int, len(questions))
 	for i, q := range questions {
-		ranks[i] = rankOf(wk, wk.retrieve(nil, q.Q, k, "", false), q.Expect)
+		ranks[i] = rankOf(wk, wk.Retrieve(nil, q.Q, k, "", false), q.Expect)
 	}
 	return ranks
 }
@@ -432,7 +432,7 @@ func evalSummary(ranks []int, k int) [][2]string {
 // temporary cache; nil without ZONE_SEMANTIC_SEARCH or its model (the log
 // says why).
 func evalSemanticIndex(wk *Wiki) *semantic.Index {
-	x := wk.semanticFromEnv(environ)
+	x := wk.SemanticFromEnv(Environ)
 	if x == nil {
 		return nil
 	}
@@ -483,7 +483,7 @@ func evalReport(questions []question, modes []string, byMode map[string][]int, k
 			for _, m := range modes {
 				r := "-"
 				if byMode[m][i] > 0 {
-					r = itoa(byMode[m][i])
+					r = Itoa(byMode[m][i])
 				}
 				line += fmt.Sprintf("%8s", r)
 			}

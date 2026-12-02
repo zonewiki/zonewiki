@@ -18,7 +18,7 @@ import (
 func TestTaskRouteRefusesItsRequest(t *testing.T) {
 	wk := testWiki(t, nil)
 	withUsers(t, wk, "alice")
-	task, err := wk.createTask(asUser("alice"), jsonObj{
+	task, err := wk.CreateTask(AsUser("alice"), JSONObj{
 		"title":       json.RawMessage(`"Pack"`),
 		"description": json.RawMessage(`"- [x] tent"`),
 		"tags":        json.RawMessage(`["trip"]`),
@@ -42,7 +42,7 @@ func TestTaskRouteRefusesItsRequest(t *testing.T) {
 		{web(wk).apiClosed(w, asked("GET", "/api/tasks/closed?year=26&limit=5", "")), "year must be YYYY"},
 		{web(wk).apiBatchTag(w, asked("POST", "/api/tasks/batch-tag", `{"ids": ["`+task.ID+`"], "add": "x"}`)), "add/remove must be lists of strings"},
 	} {
-		if rf, ok := refusalOf(c.err); !ok || rf.kind != refusedInvalid || rf.text() != c.msg {
+		if rf, ok := RefusalOf(c.err); !ok || rf.Kind != RefusedInvalid || rf.Text() != c.msg {
 			t.Errorf("%v, want refused as invalid: %q", c.err, c.msg)
 		}
 	}
@@ -64,7 +64,7 @@ func TestAnImportsPlanWritesNothing(t *testing.T) {
 	wk := importOpWiki(t)
 	mustList(t, wk, "alice", "shop", false)
 	milk := newTestTask(t, wk, "alice", "Milk", false, "list", "shop")
-	alice := asUser("alice")
+	alice := AsUser("alice")
 	data, ok := jsonobj.Parse([]byte(`{"list": "shop", "also": "moved", "file": {"zone_tasks": 1, "tasks": [
 		{"id": "` + milk.ID + `", "title": "Milk"},
 		{"title": "Bread", "tags": ["food"]},
@@ -76,14 +76,14 @@ func TestAnImportsPlanWritesNothing(t *testing.T) {
 	if err != nil || len(snaps) != 3 || !slices.Contains(add, "moved") {
 		t.Fatalf("asked: %d tasks, tags %v, %v", len(snaps), add, err)
 	}
-	shared, own := wk.taskFiles.OpenPath(""), wk.taskFiles.OpenPath("alice")
+	shared, own := wk.TaskFiles.OpenPath(""), wk.TaskFiles.OpenPath("alice")
 	before, ownBefore, sha := fileText(t, shared), "", headSHA(t, wk)
 	if _, err := os.Stat(own); err == nil {
 		ownBefore = fileText(t, own)
 	}
 
-	wk.taskFiles.Lock()
-	defer wk.taskFiles.Unlock()
+	wk.TaskFiles.Lock()
+	defer wk.TaskFiles.Unlock()
 	if _, err := web(wk).importTargetOf(alice, "garden"); err == nil || err.Error() != "No list #garden" {
 		t.Errorf("into a list that isn't there: %v", err)
 	}

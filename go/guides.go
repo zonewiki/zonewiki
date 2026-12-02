@@ -9,14 +9,14 @@ import (
 	"zonewiki/internal/mdtext"
 )
 
-// guideSlug: the user's guide for keeping this wiki, a page like any other.
+// GuideSlug: the user's guide for keeping this wiki, a page like any other.
 // Its text is part of the instructions a client gets when it connects.
-const guideSlug = "wiki-guide"
+const GuideSlug = "wiki-guide"
 
-var guideFiles = map[string]bool{"agents.md": true, "claude.md": true}
+var GuideFiles = map[string]bool{"agents.md": true, "claude.md": true}
 
 // A line "@other.md" in a guide stands for that file's text (Claude Code's
 // import), relative to the guide's folder, nested this deep at most.
-var importRE = regexp.MustCompile(`^@(` + mdtext.NonSpaceClass + `+\.md)$`)
+var ImportRE = regexp.MustCompile(`^@(` + mdtext.NonSpaceClass + `+\.md)$`)
 
-const importDepth = 3
+const ImportDepth = 3

@@ -21,8 +21,8 @@ func isLocalPath(u string) bool {
 }
 
 func (sv *server) login(w http.ResponseWriter, r *http.Request) {
-	s := sv.wk.settings()
-	if !s.authOn() {
+	s := sv.wk.Settings()
+	if !s.AuthOn() {
 		http.Redirect(w, r, "/", http.StatusFound)
 		return
 	}
@@ -31,7 +31,7 @@ func (sv *server) login(w http.ResponseWriter, r *http.Request) {
 		// Refused unchecked while the client must wait, even the right
 		// password: guessing doesn't go on in the meantime.
 		var named *User // the user the form names, whose password it has
-		ok, wait := sv.wk.loginThrottle.try(sv.wk, sv.clientKey(r), sv.loginAccount(r), func() bool {
+		ok, wait := sv.wk.LoginThrottle.Try(sv.wk, sv.clientKey(r), sv.loginAccount(r), func() bool {
 			var right bool
 			named, right = sv.checkLogin(r)
 			if !right {
@@ -73,7 +73,7 @@ func (sv *server) login(w http.ResponseWriter, r *http.Request) {
 	}
 	sv.page(w, sv.newReq(r), status, "login.html", "Sign in", shell{noActions: true, badgeInForm: true}, &loginView{
 		Error: errorText, NextURL: r.URL.Query().Get("next"), Username: r.PostFormValue("username"),
-		Signup: sv.wk.signupOn(s)})
+		Signup: sv.wk.SignupOn(s)})
 }
 
 // loginView: the login form (login.html); the shell says whether it asks
@@ -88,22 +88,22 @@ type loginView struct {
 // a name that is none) and whether its password is right, theirs or the
 // wiki's (without users): one check whoever is named, disabled or not.
 func (sv *server) checkLogin(r *http.Request) (named *User, right bool) {
-	s := sv.wk.settings()
+	s := sv.wk.Settings()
 	if s.Users == nil {
-		return nil, checkPassword(r.PostFormValue("password"), s.PasswordHash)
+		return nil, CheckPassword(r.PostFormValue("password"), s.PasswordHash)
 	}
-	return sv.wk.authenticate(r.PostFormValue("username"), r.PostFormValue("password"))
+	return sv.wk.Authenticate(r.PostFormValue("username"), r.PostFormValue("password"))
 }
 
 // loginAccount: whose password the login form tries, for the throttle: the
 // user it names (with users), as a name is compared; "?" for what is no
 // user's name, so made-up ones count together; "" for the wiki's password.
 func (sv *server) loginAccount(r *http.Request) string {
-	if sv.wk.settings().Users == nil {
+	if sv.wk.Settings().Users == nil {
 		return ""
 	}
 	name := strings.ToLower(strings.TrimSpace(r.PostFormValue("username")))
-	if len(name) > 64 || !userNameRE.MatchString(name) {
+	if len(name) > 64 || !UserNameRE.MatchString(name) {
 		return "?"
 	}
 	return name

@@ -3,12 +3,12 @@
 // the order of their calls.
 package main
 
-// Deleting a page (deletePageOp).
+// Deleting a page (DeletePageOp).
 const (
 	msgPageHomeNotDeleted message = "%s is the home page; it can't be deleted"
 )
 
-// Putting a page back to a version (restorePageOp).
+// Putting a page back to a version (RestorePageOp).
 const (
 	msgPageNoHistory        message = "There is no history: git isn't installed where Zonewiki runs."
 	msgPageVersionHasNoText message = "Version %s of %s has no text (the page was deleted then); pick the version before it."
@@ -22,13 +22,13 @@ const (
 	msgPageNamedTwice   message = "“%s” is named twice"
 )
 
-// Linking to a new page in a folder (linkNewOp).
+// Linking to a new page in a folder (LinkNewOp).
 const (
 	msgNoPage            message = "No page %q"
 	msgPageNothingToMake message = "There is nothing to make there: the page is there already, or it isn't a shared page's name"
 )
 
-// Pointing a link at another page (relinkOp).
+// Pointing a link at another page (RelinkOp).
 const (
 	msgPageNotLookedFor message = "“%s” isn't a page of the name “%s” was looking for"
 )
@@ -38,7 +38,7 @@ const (
 	msgPageNoLinkTo message = "“%s” has no link to “%s”"
 )
 
-// Renaming a page (checkRename).
+// Renaming a page (CheckRename).
 const (
 	msgPageHomeNotRenamed message = "%s is the home page; it can't be renamed"
 	msgPageAlreadyCalled  message = "The page is already called %s"
@@ -49,14 +49,14 @@ const (
 	msgPageFolderNotYours message = "“%s”: %s"
 )
 
-// A folder that isn't the user's, the part after its name (notYoursFolder):
+// A folder that isn't the user's, the part after its name (NotYoursFolder):
 // a group's they aren't in, another user's.
 const (
 	msgFolderGroupNotYours message = "that folder is a group's you aren't in"
 	msgFolderUserNotYours  message = "that folder is another user's"
 )
 
-// Moving a folder (checkFolderMove).
+// Moving a folder (CheckFolderMove).
 const (
 	msgFolderAlreadyCalled    message = "The folder is already called %s"
 	msgFolderIntoItself       message = "%s/ can't move into a folder inside itself"
@@ -68,7 +68,7 @@ const (
 	msgFolderNothingMoved     message = "Nothing was moved: %s"
 )
 
-// Renaming a tag (checkTagRename).
+// Renaming a tag (CheckTagRename).
 const (
 	msgTagRenameWhich     message = "Which tag? The name is empty"
 	msgTagRenameNewEmpty  message = "The new name is empty"
@@ -85,7 +85,7 @@ const (
 	msgImportFolderExists  message = "A folder named “%s” is there already: import into a new one, so nothing clashes"
 )
 
-// Writing what is imported (importOp).
+// Writing what is imported (ImportOp).
 const (
 	msgImportNothing           message = "There is nothing to import"
 	msgImportPageOutside       message = "Nothing was imported: “%s” isn't in %s/"
@@ -94,7 +94,7 @@ const (
 	msgImportNoSuchFile        message = "Nothing was imported: %q is no file of what was imported"
 )
 
-// Undoing changes (undoChangesOp).
+// Undoing changes (UndoChangesOp).
 const (
 	msgUndoHowMany message = "Name one change to undo, or up to %d"
 )
@@ -136,11 +136,11 @@ const (
 
 // Uploading a zip to import (importUpload).
 const (
-	msgImportZipTooLarge message = "The zip is too large: an upload may be at most %s (upload-max in the wiki's settings)."
-	msgImportChooseZip   message = "Choose the zip file to import."
+	MsgImportZipTooLarge message = "The zip is too large: an upload may be at most %s (upload-max in the wiki's settings)."
+	MsgImportChooseZip   message = "Choose the zip file to import."
 )
 
-// Unpacking the zip (unpackImport).
+// Unpacking the zip (UnpackImport).
 const (
 	msgImportTooManyFiles   message = "The zip holds more than %d files and folders, more than one import takes. Import its folders in parts, each into a folder of its own; links between the parts then lead nowhere until you point them again."
 	msgImportNoRoom         message = "The wiki has no room for what the zip holds: it has room for %s more."
@@ -148,7 +148,7 @@ const (
 	msgImportZipBroken      message = "Nothing was imported: %s."
 )
 
-// Converting the zip's notes (convertImport).
+// Converting the zip's notes (ConvertImport).
 const (
 	msgImportNoNotes message = "The zip holds no markdown notes (.md files): there is nothing to import."
 )
@@ -165,7 +165,7 @@ const (
 	msgShareFolderExists    message = "There is a folder %q in the wiki already: give the pages' folder another name."
 )
 
-// Searching the pages' text (grepPages).
+// Searching the pages' text (GrepPages).
 const (
 	msgGrepTookTooLong message = "the search took longer than %ds; try a simpler pattern"
 	msgGrepTooHard     message = "the search failed: the pattern is too hard to match; try a simpler one"
@@ -175,39 +175,39 @@ const (
 	msgGrepBadPattern message = "%s"
 )
 
-// Storing an upload (storeUpload).
+// Storing an upload (StoreUpload).
 const (
 	msgUploadBadName message = "%q can't be an upload's name there"
 )
 
-// Room in the wiki (checkRoom).
+// Room in the wiki (CheckRoom).
 const (
 	msgStorageFull message = "The wiki is full: %s of %s used. Delete pages or files to make room."
 )
 
-// Adding the example pages (examplePagesOp).
+// Adding the example pages (ExamplePagesOp).
 const (
 	msgPageNoHome message = "No home page"
 )
 
-// Changing a guide (readOnlyWhy).
+// Changing a guide (ReadOnlyWhy).
 const (
 	// msgGuide: what an editor is told when they try to change a guide.
 	msgGuide message = "Only an admin of this wiki can change this page: it is a guide, which every user's assistant " +
 		"follows (or a page a guide pulls in). Ask an admin of this wiki."
-	// msgGroupGuide: the same of a group's guide, which only an admin who is in
+	// MsgGroupGuide: the same of a group's guide, which only an admin who is in
 	// the group changes.
-	msgGroupGuide message = "Only an admin of this wiki who is in the group can change this page: it is a guide, which the " +
+	MsgGroupGuide message = "Only an admin of this wiki who is in the group can change this page: it is a guide, which the " +
 		"assistant of everyone in the group follows (or a page a guide pulls in). Ask an admin to join the group."
 )
 
-// A page's name a person may have typed (nameRefused).
+// A page's name a person may have typed (NameRefused).
 const (
 	msgPageNameDevice message = "A page or folder can't be named %q: Windows reads that as a device's name, so the wiki's files couldn't be copied there. Pick another name."
 	msgPageNameColon  message = "A page or folder can't have a ':' in its name (%q): Windows can't store such a file. Pick another name."
 )
 
-// Who sees what is kept in a place (placeWho): everyone, one user, a
+// Who sees what is kept in a place (PlaceWho): everyone, one user, a
 // group (its name and its people, or nobody), nobody.
 const (
 	msgPlaceWhoEveryone message = "everyone who uses this wiki"

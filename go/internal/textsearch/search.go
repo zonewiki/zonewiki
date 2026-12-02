@@ -230,7 +230,7 @@ var (
 	dateFilterRE = regexp.MustCompile(`^(?i)(edited|after|before):(\p{Nd}{4}(?:-\p{Nd}{2}(?:-\p{Nd}{2})?)?)$`)
 	kindFilterRE = regexp.MustCompile(`^(?i)is:(page|task|note|open|done)$`)
 	// placeFilterRE: in:everyone, in:private or a group's name (as a group
-	// is named: users.go's groupNameRE, in any case).
+	// is named: users.go's GroupNameRE, in any case).
 	placeFilterRE = regexp.MustCompile(`^(?i)in:([a-z0-9][a-z0-9-]{0,39})$`)
 )
 

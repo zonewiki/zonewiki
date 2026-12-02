@@ -12,20 +12,20 @@ import (
 // viewer, and isn't called by a reserved name.
 func TestAssignable(t *testing.T) {
 	s := &Settings{Users: map[string]*User{
-		"alice": {Name: "alice", Role: roleAdmin}, "bob": {Name: "bob", Role: roleEditor}, "ed": {Name: "ed"},
-		"carol": {Name: "carol", Role: roleViewer}, "dan": {Name: "dan", Disabled: true},
+		"alice": {Name: "alice", Role: RoleAdmin}, "bob": {Name: "bob", Role: RoleEditor}, "ed": {Name: "ed"},
+		"carol": {Name: "carol", Role: RoleViewer}, "dan": {Name: "dan", Disabled: true},
 		"eve": {Name: "eve", Disabled: true, Pending: true},
 	}}
-	if got := strings.Join(s.assignableUsers(), " "); got != "alice bob ed" {
-		t.Errorf("assignableUsers: %q", got)
+	if got := strings.Join(s.AssignableUsers(), " "); got != "alice bob ed" {
+		t.Errorf("AssignableUsers: %q", got)
 	}
 	for name, why := range map[string]string{"zed": "is not a user", "carol": "is a viewer", "dan": "is disabled",
 		"eve": "waiting for an admin"} {
-		if s.assignable(name) || !strings.Contains(s.notAssignable(name).String(), why) {
-			t.Errorf("%s: assignable %v, %q", name, s.assignable(name), s.notAssignable(name).String())
+		if s.Assignable(name) || !strings.Contains(s.NotAssignable(name).String(), why) {
+			t.Errorf("%s: assignable %v, %q", name, s.Assignable(name), s.NotAssignable(name).String())
 		}
 	}
-	if (&Settings{}).assignable("alice") || len((&Settings{}).assignableUsers()) != 0 {
+	if (&Settings{}).Assignable("alice") || len((&Settings{}).AssignableUsers()) != 0 {
 		t.Error("without users no one is assignable")
 	}
 }
@@ -33,7 +33,7 @@ func TestAssignable(t *testing.T) {
 // No new user is called me, none or anonymous: zonewiki user add and an
 // invite refuse.
 func TestReservedUserNames(t *testing.T) {
-	wk := newWiki()
+	wk := NewWiki()
 	wiki := t.TempDir()
 	env := map[string]string{"ZONE_DATA": wiki}
 	getenv := func(k string) string { return env[k] }
@@ -58,13 +58,13 @@ func TestReservedUserNames(t *testing.T) {
 		t.Errorf("add men: %d %q", code, errs)
 	}
 	// Nor does a settings file written by hand have one: it is refused, naming the line.
-	hash := hashPassword("p")
+	hash := HashPassword("p")
 	for _, name := range []string{"me", "none", "anonymous"} {
-		f, err := parseConfig("[user alice]\npassword = " + hash + "\n\n[user " + name + "]\npassword = " + hash + "\n")
+		f, err := ParseConfig("[user alice]\npassword = " + hash + "\n\n[user " + name + "]\npassword = " + hash + "\n")
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := loadSettings(f); err == nil || !strings.Contains(err.Error(), "can't be a user name") || !strings.Contains(err.Error(), "line 4") {
+		if _, err := LoadSettings(f); err == nil || !strings.Contains(err.Error(), "can't be a user name") || !strings.Contains(err.Error(), "line 4") {
 			t.Errorf("a file with [user %s]: %v", name, err)
 		}
 	}
@@ -72,7 +72,7 @@ func TestReservedUserNames(t *testing.T) {
 
 // Disabling or removing a user says how many open tasks they still have.
 func TestUserCommandsNameTheTasksToHandOn(t *testing.T) {
-	wk := newWiki()
+	wk := NewWiki()
 	wiki := t.TempDir()
 	env := map[string]string{"ZONE_DATA": wiki}
 	getenv := func(k string) string { return env[k] }

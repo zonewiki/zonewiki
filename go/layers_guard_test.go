@@ -57,7 +57,7 @@ import (
 // in a declaration of a file F that denotes a function, method, type,
 // variable, constant or field declared in a file G of the package, G's
 // layer above F's, is one reference; a method or field counts in the file
-// that declares it (Wiki.now in clock.go, a field of Wiki in wiki.go).
+// that declares it (Wiki.Now in clock.go, a field of Wiki in wiki.go).
 // One declaration naming one thing several times is one reference. Not
 // seen: what is reached without being named (a method called through an
 // interface, a value of a type above handed through), and a file go build
@@ -367,7 +367,7 @@ func TestEveryFileHasALayer(t *testing.T) {
 			}
 		}
 	}
-	for _, name := range sortedKeys(there) {
+	for _, name := range SortedKeys(there) {
 		if seen[name] == "" {
 			t.Errorf("%s has no layer: put it in layerFiles (layers_guard_test.go), in the layer of what it holds. "+
 				"Its declarations name only what is declared in its layer and those below it, and below the web layer nothing of net/http; "+
@@ -390,7 +390,7 @@ func TestTheTypesAgreeWithTheLayers(t *testing.T) {
 	s, _ := readTypedSource(t)
 	layer := fileLayers()
 	count := map[string]int{}
-	for _, name := range sortedKeys(packageFiles(s)) {
+	for _, name := range SortedKeys(packageFiles(s)) {
 		mine, ok := layer[name]
 		if !ok {
 			continue // a test's file, or one TestEveryFileHasALayer reports
@@ -464,7 +464,7 @@ func TestNoLayerNamesOneAbove(t *testing.T) {
 		found[r.file] = c
 	}
 	layer := fileLayers()
-	for _, name := range sortedKeys(found) {
+	for _, name := range SortedKeys(found) {
 		has, at := found[name], layer[name]
 		if has.up > 0 {
 			t.Errorf("%s (%s layer): %s to a layer above:\n%s\n"+
@@ -590,7 +590,7 @@ func layerRefs(s *source) []layerRef {
 }
 
 // fieldOwners: the named struct types of the package and of net/http by
-// their fields, so that a field is named with its type (Wiki.cfg,
+// their fields, so that a field is named with its type (Wiki.Cfg,
 // http.Request.URL).
 func fieldOwners(s *source) map[*types.Var]string {
 	owners := map[*types.Var]string{}
@@ -609,7 +609,7 @@ func fieldOwners(s *source) map[*types.Var]string {
 			if p, ok := t.(*types.Pointer); ok {
 				t = p.Elem()
 			}
-			if inner, ok := t.(*types.Struct); ok { // a struct written in place: Wiki.searchDocCache.mu
+			if inner, ok := t.(*types.Struct); ok { // a struct written in place: Wiki.SearchDocCache.mu
 				walk(owner+"."+field.Name(), inner)
 			}
 		}
@@ -627,8 +627,8 @@ func fieldOwners(s *source) map[*types.Var]string {
 }
 
 // objName: how a reference names what it names: a function, type, variable
-// or constant by its name, a method or field with its type's (Wiki.now,
-// Wiki.cfg), and what is net/http's with "http." in front.
+// or constant by its name, a method or field with its type's (Wiki.Now,
+// Wiki.Cfg), and what is net/http's with "http." in front.
 func objName(obj types.Object, owners map[*types.Var]string) string {
 	name := obj.Name()
 	switch x := obj.(type) {

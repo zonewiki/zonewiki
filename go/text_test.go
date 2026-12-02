@@ -48,11 +48,11 @@ func TestRenderTagsPills(t *testing.T) {
 
 // [[Page#Section]] links to the page: a backlink, renamed with it.
 func TestSectionLinks(t *testing.T) {
-	wk := newWiki()
-	if got := pageLinkTargets("[[Garden#Beds]] [[#Here]]", "x"); !reflect.DeepEqual(got, map[string]bool{"garden": true}) {
+	wk := NewWiki()
+	if got := PageLinkTargets("[[Garden#Beds]] [[#Here]]", "x"); !reflect.DeepEqual(got, map[string]bool{"garden": true}) {
 		t.Errorf("targets %v", got)
 	}
-	if got := wk.rewritePageLinks("[[garden#Beds|b]] [[Garden#Paths]] [[#garden]]", "garden", "yard", "", ""); got != "[[yard#Beds|b]] [[yard#Paths]] [[#garden]]" {
+	if got := wk.RewritePageLinks("[[garden#Beds|b]] [[Garden#Paths]] [[#garden]]", "garden", "yard", "", ""); got != "[[yard#Beds|b]] [[yard#Paths]] [[#garden]]" {
 		t.Errorf("rename %q", got)
 	}
 	if got := mdtext.PlainTaskTitle("Weed [[Garden#Beds]] and [[Yard|the yard]]"); got != "Weed Garden › Beds and the yard" {
@@ -62,19 +62,19 @@ func TestSectionLinks(t *testing.T) {
 
 // Text like the masking tokens survives masking and renames as written.
 func TestMaskLookalikes(t *testing.T) {
-	wk := newWiki()
+	wk := NewWiki()
 	text := "`a` 0 ``b`1`` 9\n```\n0\n```\n"
 	if got := mdtext.UnmaskCode(mdtext.MaskCode(text)); got != text {
 		t.Errorf("round trip %q", got)
 	}
-	if got := wk.rewritePageLinks("`code` 0 [[old]]\n", "old", "new", "", ""); got != "`code` 0 [[new]]\n" {
+	if got := wk.RewritePageLinks("`code` 0 [[old]]\n", "old", "new", "", ""); got != "`code` 0 [[new]]\n" {
 		t.Errorf("rename %q", got)
 	}
 }
 func TestToggleCheckboxCases(t *testing.T) {
-	wk := newWiki()
+	wk := NewWiki()
 	toggle := func(content string, idx int) string {
-		return render.ToggleNthCheckbox(content, idx, true, wk.now(), logf)
+		return render.ToggleNthCheckbox(content, idx, true, wk.Now(), Logf)
 	}
 	// Ticking stamps the day, unticking takes it off; the created date stays.
 	expectIn(t, toggle("- [ ] task\n", 0), "<!--d:")
@@ -148,5 +148,5 @@ func TestToggleMatchesRenderedCheckboxes(t *testing.T) {
 	}
 }
 func toggle1(wk *Wiki, content string, idx int) string {
-	return render.ToggleNthCheckbox(content, idx, true, wk.now(), logf)
+	return render.ToggleNthCheckbox(content, idx, true, wk.Now(), Logf)
 }

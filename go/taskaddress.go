@@ -1,7 +1,7 @@
 // The addresses of tasks and lists on the Tasks page: a task's
-// (taskHref; taskLink for a task as it is now) and a list's (listHref),
+// (TaskHref; TaskLink for a task as it is now) and a list's (ListHref),
 // which a page's render, the views, the changes and the MCP tools' answers
-// all give. A TaskLink is turned into a task (taskLinkObj) for the list its
+// all give. A TaskLink is turned into a task (TaskLinkObj) for the list its
 // address names.
 package main
 
@@ -10,14 +10,14 @@ import (
 	"strings"
 )
 
-// taskLinkObj is a TaskLink as a task, for taskList.
-func taskLinkObj(t TaskLink) *Task {
+// TaskLinkObj is a TaskLink as a task, for TaskListRef.
+func TaskLinkObj(t TaskLink) *Task {
 	return &Task{ID: t.ID, Title: t.Title, List: t.List, Owner: t.Owner}
 }
 
-// taskHref: the link that opens one task in the tasks on tab; year: the
+// TaskHref: the link that opens one task in the tasks on tab; year: the
 // Closed year of a task in an earlier year's archive.
-func taskHref(id, tab, list, year string) string {
+func TaskHref(id, tab, list, year string) string {
 	q := []string{"task=" + url.QueryEscape(id), "view=" + url.QueryEscape(tab)}
 	if list != "" {
 		q = append(q, "list="+url.QueryEscape(list))
@@ -28,14 +28,14 @@ func taskHref(id, tab, list, year string) string {
 	return "/tasks?" + strings.Join(q, "&")
 }
 
-// taskLink: taskHref for a task as it is now: open on Open, done on
+// TaskLink: TaskHref for a task as it is now: open on Open, done on
 // Closed (in its year's archive for an earlier year).
-func (wk *Wiki) taskLink(t *Task, list string) string {
+func (wk *Wiki) TaskLink(t *Task, list string) string {
 	if t.IsOpen() {
-		return taskHref(t.ID, "open", list, "")
+		return TaskHref(t.ID, "open", list, "")
 	}
-	return taskHref(t.ID, "closed", list, wk.taskFiles.PastYear(t))
+	return TaskHref(t.ID, "closed", list, wk.TaskFiles.PastYear(t))
 }
 
-// listHref: the Tasks page of the list the user names ref.
-func listHref(ref string) string { return "/tasks?list=" + url.QueryEscape(ref) }
+// ListHref: the Tasks page of the list the user names ref.
+func ListHref(ref string) string { return "/tasks?list=" + url.QueryEscape(ref) }

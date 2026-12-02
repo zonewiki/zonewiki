@@ -2,7 +2,7 @@
 // whoever is signed in, in one place, a section a kind: the pages that
 // mention them (mentions.go), the pages they watch that changed (watch.go),
 // and the tasks with news for them, which is
-// the task app in its Updates mode (tasksembed.go: updatesScope), embedded
+// the task app in its Updates mode (tasksembed.go: UpdatesScope), embedded
 // as it is in a page. It is a page of its own, not
 // a view of Tasks: what it tells of is not tasks alone. The top bar's bell
 // leads here and says how many there are (updatesCount).
@@ -27,12 +27,12 @@ type updatesView struct {
 	view
 	BreadcrumbHTML template.HTML
 	// Mentions: the pages that mention the user, the latest first.
-	Mentions []shownMention
-	// Watches: they can watch pages (mayWatch, with git); Watched: the
+	Mentions []ShownMention
+	// Watches: they can watch pages (MayWatch, with git); Watched: the
 	// watched pages with news, the latest change first, and WatchedMore:
 	// how many more there are.
 	Watches     bool
-	Watched     []shownWatched
+	Watched     []ShownWatched
 	WatchedMore int
 	// TaskNews: how many tasks have news for them (the Tasks section is
 	// there from the first paint; the task app says how many it shows).
@@ -50,10 +50,10 @@ func (v *updatesView) Any() bool { return v.Unread || v.TaskNews > 0 }
 // updatesCount: how many things are new for the request's user: what the
 // top bar's bell says, and Updates shows.
 func (sv *server) updatesCount(rq *Req) int {
-	if !rq.hasUpdates(sv.wk) {
+	if !rq.HasUpdates(sv.wk) {
 		return 0
 	}
-	return sv.taskCountsOnce(rq).New + len(sv.wk.mentionsFor(rq.who())) + rq.watchCount(sv.wk)
+	return sv.taskCountsOnce(rq).New + len(sv.wk.MentionsFor(rq.Who())) + rq.WatchCount(sv.wk)
 }
 
 // updatesReadRoute: POST /updates/read: the mentions on the pages named
@@ -64,17 +64,17 @@ func (sv *server) updatesCount(rq *Req) int {
 // wiki: no commit. What was read is kept for a day, for /updates/unread.
 func (sv *server) updatesReadRoute(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
-	if !rq.hasUpdates(sv.wk) || r.ParseForm() != nil {
+	if !rq.HasUpdates(sv.wk) || r.ParseForm() != nil {
 		http.NotFound(w, r)
 		return
 	}
 	mentions, watched := r.PostForm["mention"], r.PostForm["watched"]
 	all := len(mentions)+len(watched) == 0
 	if all || len(mentions) > 0 {
-		sv.wk.markMentionsRead(rq.who().Name, mentions...)
+		sv.wk.MarkMentionsRead(rq.Who().Name, mentions...)
 	}
 	if all || len(watched) > 0 {
-		sv.wk.readWatched(rq, watched...)
+		sv.wk.ReadWatched(rq, watched...)
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -85,12 +85,12 @@ func (sv *server) updatesReadRoute(w http.ResponseWriter, r *http.Request) {
 // what /updates/read took, within a day; anything else is left as it is.
 func (sv *server) updatesUnreadRoute(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
-	if !rq.hasUpdates(sv.wk) || r.ParseForm() != nil {
+	if !rq.HasUpdates(sv.wk) || r.ParseForm() != nil {
 		http.NotFound(w, r)
 		return
 	}
-	sv.wk.unreadMentions(rq.who().Name, r.PostForm["mention"]...)
-	sv.wk.unreadWatched(rq, r.PostForm["watched"]...)
+	sv.wk.UnreadMentions(rq.Who().Name, r.PostForm["mention"]...)
+	sv.wk.UnreadWatched(rq, r.PostForm["watched"]...)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -101,20 +101,20 @@ func (sv *server) updatesUnreadRoute(w http.ResponseWriter, r *http.Request) {
 // bell's number says they changed (js/updates.js).
 func (sv *server) updatesPage(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
-	if !rq.hasUpdates(sv.wk) {
+	if !rq.HasUpdates(sv.wk) {
 		http.Redirect(w, r, "/", http.StatusFound)
 		return
 	}
 	v := &updatesView{
-		Mentions: sv.wk.mentionsShown(rq.who()),
-		Watches:  sv.wk.mayWatch(rq.who()) && sv.wk.cfg.GitEnabled,
+		Mentions: sv.wk.MentionsShown(rq.Who()),
+		Watches:  sv.wk.MayWatch(rq.Who()) && sv.wk.Cfg.GitEnabled,
 	}
-	v.Watched, v.WatchedMore = sv.wk.watchedShown(rq)
+	v.Watched, v.WatchedMore = sv.wk.WatchedShown(rq)
 	v.Unread = len(v.Mentions)+len(v.Watched) > 0
 	if r.URL.Query().Get("rows") != "" {
 		var b bytes.Buffer
 		if err := views["updates.html"].ExecuteTemplate(&b, "updates_rows", v); err != nil {
-			logf("rendering the rows of Updates: %v", err)
+			Logf("rendering the rows of Updates: %v", err)
 			http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 			return
 		}
@@ -124,8 +124,8 @@ func (sv *server) updatesPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v.TaskNews = sv.taskCountsOnce(rq).New
-	v.TasksHTML = htmlOf(sv.buildTasksEmbed(rq, updatesParams, 0, false, "", sv.tasksInitial(rq, updatesScope)))
-	v.BreadcrumbHTML = sv.breadcrumb(rq, []crumb{{"Updates", ""}}, updatesHref, true, "Updates", "")
+	v.TasksHTML = htmlOf(sv.buildTasksEmbed(rq, updatesParams, 0, false, "", sv.tasksInitial(rq, UpdatesScope)))
+	v.BreadcrumbHTML = sv.breadcrumb(rq, []Crumb{{"Updates", ""}}, UpdatesHref, true, "Updates", "")
 	sv.page(w, rq, http.StatusOK, "updates.html", "Updates", shell{}, v)
 }
 
@@ -137,8 +137,8 @@ func (sv *server) updatesPage(w http.ResponseWriter, r *http.Request) {
 func (sv *server) mentionableRoute(w http.ResponseWriter, r *http.Request) {
 	slug := r.URL.Query().Get("page")
 	names := []string{}
-	if !sharingOn(r) && (slug == "" || sv.wk.safePath(slug) != "") {
-		names = append(names, sv.wk.mentionableOn(userOf(r), slug, false)...)
+	if !sharingOn(r) && (slug == "" || sv.wk.SafePath(slug) != "") {
+		names = append(names, sv.wk.MentionableOn(userOf(r), slug, false)...)
 	}
 	writeJSON(w, http.StatusOK, M{"names": names})
 }

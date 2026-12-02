@@ -10,11 +10,11 @@ import "net/http"
 // exists; another user's private folder is 404 throughout), "Hidden page"
 // for one sharing mode hides. False: go ahead.
 func (sv *server) refusePage(w http.ResponseWriter, r *http.Request, rq *Req, slug string) bool {
-	if !sv.wk.canSee(rq.user, slug) {
+	if !sv.wk.CanSee(rq.User, slug) {
 		http.NotFound(w, r)
 		return true
 	}
-	if sv.wk.hiddenPage(rq, slug) {
+	if sv.wk.HiddenPage(rq, slug) {
 		sv.hiddenPageView(w, rq)
 		return true
 	}
@@ -26,10 +26,10 @@ func (sv *server) refusePage(w http.ResponseWriter, r *http.Request, rq *Req, sl
 // False: go ahead.
 func (sv *server) refuseWrite(w http.ResponseWriter, r *http.Request, slug string) bool {
 	switch {
-	case sv.wk.readOnly(userOf(r), slug):
-		http.Error(w, sv.wk.readOnlyWhy(userOf(r), slug).String(), http.StatusForbidden)
+	case sv.wk.ReadOnly(userOf(r), slug):
+		http.Error(w, sv.wk.ReadOnlyWhy(userOf(r), slug).String(), http.StatusForbidden)
 		return true
-	case !sv.wk.canWrite(userOf(r), slug):
+	case !sv.wk.CanWrite(userOf(r), slug):
 		http.NotFound(w, r)
 		return true
 	}

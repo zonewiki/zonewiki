@@ -32,12 +32,12 @@ import (
 var allowedHosts = map[string]bool{"localhost": true, "127.0.0.1": true, "[::1]": true}
 
 func (sv *server) hostAllowed(host string) bool {
-	hosts := sv.wk.settings().Hosts
-	name := hostName(host)
+	hosts := sv.wk.Settings().Hosts
+	name := HostName(host)
 	if allowedHosts[name] || hosts[name] {
 		return true
 	}
-	if sv.wk.cfg.AllowRemote && len(hosts) == 0 {
+	if sv.wk.Cfg.AllowRemote && len(hosts) == 0 {
 		_, err := netip.ParseAddr(strings.TrimSuffix(strings.TrimPrefix(name, "["), "]"))
 		return err == nil || strings.HasSuffix(name, ".internal")
 	}
@@ -48,13 +48,13 @@ func (sv *server) hostAllowed(host string) bool {
 // and the log is told, once a name (the first hostsLogMax): the name to
 // put in the hosts setting if it is one of the wiki's.
 func (sv *server) hostRefused(w http.ResponseWriter, host string) {
-	name := hostName(host)
-	sv.wk.refusedHosts.Lock()
-	if !sv.wk.refusedHosts.seen[name] && len(sv.wk.refusedHosts.seen) < hostsLogMax {
-		sv.wk.refusedHosts.seen[name] = true
-		logf("refused a request for host %q: if Zonewiki is reached by that name, add it to hosts in .zone/config (zonewiki config set hosts %s, with the names it has, comma-separated)", name, name)
+	name := HostName(host)
+	sv.wk.RefusedHosts.Lock()
+	if !sv.wk.RefusedHosts.Seen[name] && len(sv.wk.RefusedHosts.Seen) < hostsLogMax {
+		sv.wk.RefusedHosts.Seen[name] = true
+		Logf("refused a request for host %q: if Zonewiki is reached by that name, add it to hosts in .zone/config (zonewiki config set hosts %s, with the names it has, comma-separated)", name, name)
 	}
-	sv.wk.refusedHosts.Unlock()
+	sv.wk.RefusedHosts.Unlock()
 	http.Error(w, "Bad Request: Zonewiki isn't reached by the name "+strconv.Quote(name)+
 		". If it is this wiki's, an admin adds it to hosts in the wiki's settings file (zonewiki config set hosts …).", http.StatusBadRequest)
 }
@@ -152,7 +152,7 @@ func (sv *server) contentPolicy(h http.Header) {
 	}
 	csp := h.Get("Content-Security-Policy")
 	if csp == "" {
-		h.Set("Content-Security-Policy", pageCSP(sv.wk.settings())+"; frame-ancestors "+ancestors)
+		h.Set("Content-Security-Policy", pageCSP(sv.wk.Settings())+"; frame-ancestors "+ancestors)
 	} else if !strings.Contains(csp, "frame-ancestors") {
 		h.Set("Content-Security-Policy", csp+"; frame-ancestors "+ancestors)
 	}
@@ -204,7 +204,7 @@ type session struct {
 // the password: a MAC of its hash, which has a salt of its own, so even
 // the same password set again makes a new one.
 func (sv *server) passwordStamp(user string) string {
-	s := sv.wk.settings()
+	s := sv.wk.Settings()
 	hash := s.PasswordHash
 	if u := s.Users[user]; u != nil {
 		hash = u.PasswordHash
@@ -215,7 +215,7 @@ func (sv *server) passwordStamp(user string) string {
 func (sv *server) stampOf(hash string) string { return sv.sign("password:" + hash)[:16] }
 
 func (sv *server) sign(payload string) string {
-	m := hmac.New(sha256.New, sv.wk.sessionKey)
+	m := hmac.New(sha256.New, sv.wk.SessionKey)
 	m.Write([]byte(payload))
 	return base64.RawURLEncoding.EncodeToString(m.Sum(nil))
 }
@@ -250,12 +250,12 @@ func (sv *server) signedIn(r *http.Request) (user string, ok, renew bool) {
 	if !ok {
 		return "", false, false
 	}
-	users := sv.wk.settings().Users
+	users := sv.wk.Settings().Users
 	if users != nil && (users[s.User] == nil || users[s.User].Disabled) || users == nil && s.User != "" ||
 		!hmac.Equal([]byte(s.Pw), []byte(sv.passwordStamp(s.User))) || sv.isSignedOut(s.ID) {
 		return "", false, false
 	}
-	age := sv.wk.now().Sub(time.Unix(s.Issued, 0))
+	age := sv.wk.Now().Sub(time.Unix(s.Issued, 0))
 	return s.User, age < sessionLifetime, age > 24*time.Hour
 }
 
@@ -275,8 +275,8 @@ func (sv *server) setSessionHash(w http.ResponseWriter, r *http.Request, user, h
 	if hash != "" {
 		stamp = sv.stampOf(hash)
 	}
-	sv.writeSession(w, r, session{User: user, Pw: stamp, ID: newToken()[:16]})
-	sv.wk.countUsage(func(d *usageDay) { d.Logins++ })
+	sv.writeSession(w, r, session{User: user, Pw: stamp, ID: NewToken()[:16]})
+	sv.wk.CountUsage(func(d *UsageDay) { d.Logins++ })
 }
 
 // renewSession: the request's session with a new date, still the same one.
@@ -287,12 +287,12 @@ func (sv *server) renewSession(w http.ResponseWriter, r *http.Request) {
 }
 
 func (sv *server) writeSession(w http.ResponseWriter, r *http.Request, s session) {
-	s.Auth, s.Issued = true, sv.wk.now().Unix()
+	s.Auth, s.Issued = true, sv.wk.Now().Unix()
 	raw, _ := json.Marshal(s)
 	payload := base64.RawURLEncoding.EncodeToString(raw)
 	http.SetCookie(w, &http.Cookie{
 		Name: sessionCookie, Value: payload + "." + sv.sign(payload), Path: "/",
-		Expires: sv.wk.now().Add(sessionLifetime), HttpOnly: true, Secure: isHTTPS(r),
+		Expires: sv.wk.Now().Add(sessionLifetime), HttpOnly: true, Secure: isHTTPS(r),
 		SameSite: http.SameSiteLaxMode,
 	})
 }
@@ -309,7 +309,7 @@ func withUser(r *http.Request, name string) *http.Request {
 	if name == "" {
 		return r
 	}
-	return withAsker(r, asUser(name), "")
+	return withAsker(r, AsUser(name), "")
 }
 
 // viaKey: the name of the connection a request came through, as its client
@@ -318,7 +318,7 @@ func withUser(r *http.Request, name string) *http.Request {
 type viaKey struct{}
 
 // withAsker: r as asked by user, through the connection called via.
-func withAsker(r *http.Request, user asker, via string) *http.Request {
+func withAsker(r *http.Request, user Asker, via string) *http.Request {
 	ctx := context.WithValue(r.Context(), askerKey{}, user)
 	if via != "" {
 		ctx = context.WithValue(ctx, viaKey{}, via)
@@ -327,11 +327,11 @@ func withAsker(r *http.Request, user asker, via string) *http.Request {
 }
 
 // userOf: who asks with the request r (r nil: Zonewiki itself).
-func userOf(r *http.Request) asker {
+func userOf(r *http.Request) Asker {
 	if r == nil {
-		return asker{}
+		return Asker{}
 	}
-	user, _ := r.Context().Value(askerKey{}).(asker)
+	user, _ := r.Context().Value(askerKey{}).(Asker)
 	return user
 }
 
@@ -433,7 +433,7 @@ func forwardedAddr(entry string) (netip.Addr, bool) {
 // trustedProxy: addr is a proxy whose X-Forwarded-For counts.
 func (sv *server) trustedProxy(addr netip.Addr) bool {
 	addr = addr.Unmap()
-	for _, p := range sv.wk.settings().TrustedProxies {
+	for _, p := range sv.wk.Settings().TrustedProxies {
 		if p.Contains(addr) {
 			return true
 		}
@@ -448,15 +448,15 @@ func (sv *server) untrustedForwarder(peer netip.Addr) {
 	if !peer.IsPrivate() && !peer.IsLoopback() {
 		return
 	}
-	sv.wk.forwarders.Lock()
-	defer sv.wk.forwarders.Unlock()
-	if sv.wk.forwarders.seen[peer] || len(sv.wk.forwarders.seen) > 100 {
+	sv.wk.Forwarders.Lock()
+	defer sv.wk.Forwarders.Unlock()
+	if sv.wk.Forwarders.Seen[peer] || len(sv.wk.Forwarders.Seen) > 100 {
 		return
 	}
-	sv.wk.forwarders.seen[peer] = true
-	logf("requests from %s carry X-Forwarded-For, which Zonewiki ignores from it: if %s is your reverse proxy, "+
+	sv.wk.Forwarders.Seen[peer] = true
+	Logf("requests from %s carry X-Forwarded-For, which Zonewiki ignores from it: if %s is your reverse proxy, "+
 		"add it to trusted-proxies in %s (zonewiki config set trusted-proxies %s), so its clients are told apart "+
-		"when wrong passwords are throttled", peer, peer, configName(), peer)
+		"when wrong passwords are throttled", peer, peer, ConfigName(), peer)
 }
 
 func waitMessage(d time.Duration) string {

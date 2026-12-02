@@ -41,12 +41,12 @@ func TestExternalImages(t *testing.T) {
 	expectNot(t, html, `<img src="https://elsewhere`, "img-block")
 	for host, want := range map[string]bool{"img.example.org": true, "IMG.example.org:443": true, "example.org": false,
 		"a.b.wikimedia.org": true, "wikimedia.org": false, "evilwikimedia.org": false, "elsewhere.example": false} {
-		if got := wk.settings().loadsFrom(host); got != want {
+		if got := wk.Settings().LoadsFrom(host); got != want {
 			t.Errorf("%s: %v", host, got)
 		}
 	}
 	for _, bad := range []string{"https://x.org", "x.org/path", "'unsafe-inline'", "data:", "x.org; script-src *", "*.*"} {
-		if _, err := loadSettings(mustParse(t, "external-content = "+bad+"\n")); err == nil {
+		if _, err := LoadSettings(mustParse(t, "external-content = "+bad+"\n")); err == nil {
 			t.Errorf("%q was taken", bad)
 		}
 	}
@@ -60,7 +60,7 @@ func TestExternalImagesFollowAReload(t *testing.T) {
 	src := "![a](https://img.example.org/a.png) ![b](https://other.example/b.png)\n"
 	expectIn(t, web(wk).markdown(src, &render.Env{}, false), `<img src="https://img.example.org/a.png"`, `<a href="https://other.example/b.png" title=`)
 	rewrite(t, path, "external-content = other.example\n")
-	wk.reloadSettings()
+	wk.ReloadSettings()
 	expectIn(t, web(wk).markdown(src, &render.Env{}, false), `<img src="https://other.example/b.png"`, `<a href="https://img.example.org/a.png" title=`)
 }
 
@@ -86,13 +86,13 @@ func TestCheckboxesAreThoseRendered(t *testing.T) {
 			content = "---\ntags: [a]\ntldr: - [ ] hidden\n---\n" + content
 		}
 		html := web(wk).renderMd(&Req{}, content, RenderOpts{})
-		keys := render.TaskLineKeys(content, logf)
+		keys := render.TaskLineKeys(content, Logf)
 		if n := strings.Count(html, `class="task-list-item-checkbox"`); n != 4 || len(keys) != 4 {
 			t.Fatalf("%s: %d boxes rendered, %d found, want 4", name, n, len(keys))
 		}
 		before := strings.Split(content, "\n")
 		for i, label := range []string{"first", "second", "third", "fourth"} {
-			after := strings.Split(render.ToggleNthCheckbox(content, i, true, wk.now(), logf), "\n")
+			after := strings.Split(render.ToggleNthCheckbox(content, i, true, wk.Now(), Logf), "\n")
 			var changed []string
 			for j := range before {
 				if before[j] != after[j] {
@@ -103,7 +103,7 @@ func TestCheckboxesAreThoseRendered(t *testing.T) {
 				t.Errorf("%s: box %d changed %q", name, i, changed)
 			}
 		}
-		if render.ToggleNthCheckbox(content, 4, true, wk.now(), logf) != content {
+		if render.ToggleNthCheckbox(content, 4, true, wk.Now(), Logf) != content {
 			t.Errorf("%s: a box past the last changed the text", name)
 		}
 	}

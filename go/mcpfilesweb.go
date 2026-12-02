@@ -14,18 +14,18 @@ import (
 // once: it is spent by being shown, whatever becomes of the upload. None
 // for any other route, for one that ran out, and for one whose user is no
 // more (removed or disabled since).
-func (sv *server) takeUploadTicket(r *http.Request) (uploadTicket, bool) {
+func (sv *server) takeUploadTicket(r *http.Request) (UploadTicket, bool) {
 	given := bearerOf(r)
-	if r.Method != http.MethodPost || r.URL.Path != "/api/upload" || !strings.HasPrefix(given, ticketPrefix) {
-		return uploadTicket{}, false
+	if r.Method != http.MethodPost || r.URL.Path != "/api/upload" || !strings.HasPrefix(given, TicketPrefix) {
+		return UploadTicket{}, false
 	}
-	sv.wk.uploadTickets.Lock()
-	defer sv.wk.uploadTickets.Unlock()
-	hash := hashToken(given)
-	t, found := sv.wk.uploadTickets.byHash[hash]
-	delete(sv.wk.uploadTickets.byHash, hash)
-	if !found || !sv.wk.now().Before(t.expires) || !validGrantUser(sv.wk.settings(), t.user.Name) {
-		return uploadTicket{}, false
+	sv.wk.UploadTickets.Lock()
+	defer sv.wk.UploadTickets.Unlock()
+	hash := HashToken(given)
+	t, found := sv.wk.UploadTickets.ByHash[hash]
+	delete(sv.wk.UploadTickets.ByHash, hash)
+	if !found || !sv.wk.Now().Before(t.Expires) || !validGrantUser(sv.wk.Settings(), t.User.Name) {
+		return UploadTicket{}, false
 	}
 	return t, true
 }
@@ -39,8 +39,8 @@ type uploadTicketKey struct{}
 
 // ticketOf: the ticket the request was let in with, which says what it
 // uploads and where: nothing in its form does (apiUpload).
-func ticketOf(r *http.Request) (uploadTicket, bool) {
-	t, ok := r.Context().Value(uploadTicketKey{}).(uploadTicket)
+func ticketOf(r *http.Request) (UploadTicket, bool) {
+	t, ok := r.Context().Value(uploadTicketKey{}).(UploadTicket)
 	return t, ok
 }
 
@@ -55,7 +55,7 @@ func tokenForFiles(r *http.Request) bool {
 	case http.MethodPost:
 		return p == "/api/upload"
 	case http.MethodGet, http.MethodHead:
-		return sharedUploadRE.MatchString(p) || privateUploadRE.MatchString(p) || taskUploadRE.MatchString(p)
+		return sharedUploadRE.MatchString(p) || PrivateUploadRE.MatchString(p) || taskUploadRE.MatchString(p)
 	}
 	return false
 }
@@ -73,24 +73,24 @@ func byToken(r *http.Request) bool {
 // or as the asker its upload ticket was made for: a wrong one is 401 and
 // counts against the client like a wrong password. ok false: answered.
 func (sv *server) tokenRequest(w http.ResponseWriter, r *http.Request) (*http.Request, bool) {
-	user, via := asker{}, ""
-	ticket, ticketed := uploadTicket{}, false
-	ok, wait := sv.wk.mcpThrottle.try(sv.wk, sv.clientKey(r), "", func() (ok bool) {
+	user, via := Asker{}, ""
+	ticket, ticketed := UploadTicket{}, false
+	ok, wait := sv.wk.MCPThrottle.Try(sv.wk, sv.clientKey(r), "", func() (ok bool) {
 		if ticket, ticketed = sv.takeUploadTicket(r); ticketed {
-			user, via = ticket.user, ticket.via
+			user, via = ticket.User, ticket.Via
 			return true
 		}
 		user, via, ok = sv.mcpAuthorized(r)
 		return ok
 	})
 	if wait > 0 {
-		w.Header().Set("Retry-After", itoa(int(wait.Seconds())+1))
+		w.Header().Set("Retry-After", Itoa(int(wait.Seconds())+1))
 		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": waitMessage(wait)})
 		return r, false
 	}
 	if !ok {
 		msg := "Unauthorized: wrong bearer token"
-		if strings.HasPrefix(bearerOf(r), ticketPrefix) {
+		if strings.HasPrefix(bearerOf(r), TicketPrefix) {
 			msg = "Unauthorized: this upload ticket was used or ran out. Call upload_file again for a new one"
 		}
 		w.Header().Set("WWW-Authenticate", `Bearer error="invalid_token"`)

@@ -4,7 +4,7 @@
 // answers questions about Zonewiki itself (how to rename a task list's tabs, a
 // setting, the query syntax) from the docs rather than from guesses. The
 // manual's passages come first: they say it in a user's words. Which pages
-// the manual has, in reading order (manualPages), is here too: /help shows
+// the manual has, in reading order (ManualPages), is here too: /help shows
 // the same (help.go).
 package main
 
@@ -21,10 +21,10 @@ import (
 	"zonewiki/internal/textsearch"
 )
 
-// docsDir holds README.md and docs/spec/ (the --docs flag); "" finds them
+// DocsDir holds README.md and docs/spec/ (the --docs flag); "" finds them
 // next to the browser code's folder (public/) in a checkout, else takes the
-// binary's copy (docsRoot in files.go).
-var docsDir string
+// binary's copy (DocsRoot in files.go).
+var DocsDir string
 
 // How Zonewiki is tested: nothing a user asks about.
 var manualSkip = map[string]bool{"testing": true}
@@ -34,20 +34,20 @@ var manualSkip = map[string]bool{"testing": true}
 // whole long section.
 const manualChunkChars = 1500
 
-// helpDoc is one document of the help: a page of the manual, the manual's
+// HelpDoc is one document of the help: a page of the manual, the manual's
 // contents (README.md, name ""), a spec file, or the spec's list.
-type helpDoc struct {
-	name string // "", "tasks", "spec", "spec/tasks"
-	path string // the file; "" for the spec's list, which is made
+type HelpDoc struct {
+	Name string // "", "tasks", "spec", "spec/tasks"
+	Path string // the file; "" for the spec's list, which is made
 }
 
-var helpNameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
+var HelpNameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
 
-// manualPages: the manual's pages in reading order: the contents
+// ManualPages: the manual's pages in reading order: the contents
 // (README.md) first, then the pages in the order its links name them, then
 // any it doesn't link, by name.
-func manualPages() []helpDoc {
-	root := docsRoot()
+func ManualPages() []HelpDoc {
+	root := DocsRoot()
 	if root == nil {
 		return nil
 	}
@@ -56,22 +56,22 @@ func manualPages() []helpDoc {
 	if !fsExists(root, readme) {
 		return nil
 	}
-	out := []helpDoc{{"", readme}}
+	out := []HelpDoc{{"", readme}}
 	seen := map[string]bool{}
-	text, _ := readDoc(readme)
+	text, _ := ReadDoc(readme)
 	for _, m := range manualLinkRE.FindAllStringSubmatch(text, -1) {
 		name := m[1]
 		if p := path.Join(dir, name+".md"); !seen[name] && fsExists(root, p) {
 			seen[name] = true
-			out = append(out, helpDoc{name, p})
+			out = append(out, HelpDoc{name, p})
 		}
 	}
 	paths, _ := fs.Glob(root, path.Join(dir, "*.md"))
 	sort.Strings(paths)
 	for _, p := range paths {
 		name := strings.TrimSuffix(filepath.Base(p), ".md")
-		if name != "README" && !seen[name] && helpNameRE.MatchString(name) {
-			out = append(out, helpDoc{name, p})
+		if name != "README" && !seen[name] && HelpNameRE.MatchString(name) {
+			out = append(out, HelpDoc{name, p})
 		}
 	}
 	return out
@@ -79,23 +79,23 @@ func manualPages() []helpDoc {
 
 var manualLinkRE = regexp.MustCompile(`\]\(([a-z0-9][a-z0-9-]*)\.md(?:#[^)]*)?\)`)
 
-type manualTopic struct{ name, path string }
+type manualTopic struct{ Name, Path string }
 
-// manualTopics: the docs by topic name: the manual ("manual", its
+// ManualTopics: the docs by topic name: the manual ("manual", its
 // contents, then "manual/tasks" … in reading order), "readme", then each
 // spec file's name ("tasks", "editor", …), in that order.
-func manualTopics() []manualTopic {
-	root := docsRoot()
+func ManualTopics() []manualTopic {
+	root := DocsRoot()
 	if root == nil {
 		return nil
 	}
 	var found []manualTopic
-	for _, d := range manualPages() {
+	for _, d := range ManualPages() {
 		name := "manual"
-		if d.name != "" {
-			name += "/" + d.name
+		if d.Name != "" {
+			name += "/" + d.Name
 		}
-		found = append(found, manualTopic{name, d.path})
+		found = append(found, manualTopic{name, d.Path})
 	}
 	if fsExists(root, "README.md") {
 		found = append(found, manualTopic{"readme", "README.md"})
@@ -111,12 +111,12 @@ func manualTopics() []manualTopic {
 }
 
 type docHeading struct {
-	level int
-	text  string
+	Level int
+	Text  string
 }
 
-// manualHeadings: a doc's headings.
-func (wk *Wiki) manualHeadings(text string) []docHeading {
+// ManualHeadings: a doc's headings.
+func (wk *Wiki) ManualHeadings(text string) []docHeading {
 	var out []docHeading
 	for _, h := range render.PageHeadings(text) {
 		out = append(out, docHeading{h.Level, h.Text})
@@ -124,16 +124,16 @@ func (wk *Wiki) manualHeadings(text string) []docHeading {
 	return out
 }
 
-// manualTitle: a doc's first heading ("Tasks"), else the topic name.
-func (wk *Wiki) manualTitle(topic, text string) string {
-	if h := wk.manualHeadings(text); len(h) > 0 {
-		return h[0].text
+// ManualTitle: a doc's first heading ("Tasks"), else the topic name.
+func (wk *Wiki) ManualTitle(topic, text string) string {
+	if h := wk.ManualHeadings(text); len(h) > 0 {
+		return h[0].Text
 	}
 	return topic
 }
 
 // manualDoc is a passage of the docs.
-type manualDoc struct{ topic, title, heading, text string }
+type manualDoc struct{ Topic, Title, Heading, Text string }
 
 var manualIndex struct {
 	mu   sync.Mutex
@@ -142,14 +142,14 @@ var manualIndex struct {
 	ix   *textsearch.Index
 }
 
-// manualFind: the passages most relevant to the query, best first. The
+// ManualFind: the passages most relevant to the query, best first. The
 // BM25 index over every doc's sections is rebuilt when a doc file changes.
-func (wk *Wiki) manualFind(query string, limit int) []manualDoc {
-	topics, root := manualTopics(), docsRoot()
+func (wk *Wiki) ManualFind(query string, limit int) []manualDoc {
+	topics, root := ManualTopics(), DocsRoot()
 	var key strings.Builder
 	for _, t := range topics {
-		if st, err := fs.Stat(root, t.path); err == nil {
-			key.WriteString(t.path + "\x00" + st.ModTime().String() + "\x00")
+		if st, err := fs.Stat(root, t.Path); err == nil {
+			key.WriteString(t.Path + "\x00" + st.ModTime().String() + "\x00")
 		}
 	}
 	manualIndex.mu.Lock()
@@ -158,15 +158,15 @@ func (wk *Wiki) manualFind(query string, limit int) []manualDoc {
 		var docs []manualDoc
 		var tokens [][]string
 		for _, t := range topics {
-			text, err := readDoc(t.path)
+			text, err := ReadDoc(t.Path)
 			if err != nil {
 				continue
 			}
-			title := wk.manualTitle(t.name, text)
+			title := wk.ManualTitle(t.Name, text)
 			for _, s := range semantic.ChunkSections(text, manualChunkChars) {
-				docs = append(docs, manualDoc{t.name, title, s.Heading, s.Body})
+				docs = append(docs, manualDoc{t.Name, title, s.Heading, s.Body})
 				tokens = append(tokens, append(textsearch.Tokenize(s.Heading+"\n"+s.Body),
-					repeatTokens(t.name+" "+title+" "+s.Heading, textsearch.TitleWeight)...))
+					repeatTokens(t.Name+" "+title+" "+s.Heading, textsearch.TitleWeight)...))
 			}
 		}
 		manualIndex.key, manualIndex.docs, manualIndex.ix = key.String(), docs, textsearch.NewIndex(tokens)
@@ -176,7 +176,7 @@ func (wk *Wiki) manualFind(query string, limit int) []manualDoc {
 	// other leaves: a user's question gets the manual's answer first and
 	// the spec's details after it. Their scores aren't compared: a spec
 	// section that lists files scores high on any word it names.
-	isManual := func(doc int) bool { return isManualTopic(manualIndex.docs[doc].topic) }
+	isManual := func(doc int) bool { return isManualTopic(manualIndex.docs[doc].Topic) }
 	manual := manualIndex.ix.SearchWhere(query, limit, isManual)
 	rest := manualIndex.ix.SearchWhere(query, limit, func(doc int) bool { return !isManual(doc) })
 	n := min(len(manual), max((limit+1)/2, limit-len(rest)))

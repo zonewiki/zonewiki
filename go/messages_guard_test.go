@@ -13,24 +13,24 @@ import (
 )
 
 // The texts an operation refuses with are a catalog (messages.go): an
-// operation refuses with a key and its values, refuse(msgNoNote, slug), and
+// operation refuses with a key and its values, Refuse(msgNoNote, slug), and
 // the sentence is the key's text; a helper that says why for a refusal and
-// other doors returns the key with its values, msgNoPage.with(slug) (a
+// other doors returns the key with its values, msgNoPage.With(slug) (a
 // said). A guard holds the code to it, in the package's source but its
 // tests.
 //
 // TestMessagesAreTheCatalogs: the catalog is the messages*.go files, and a
-// key handed to refuse or refuseAs, or given its values by with, is one of
+// key handed to refuse or RefuseAs, or given its values by with, is one of
 // its constants with values that fit its text. The compiler lets a string
-// literal through where a key is wanted (refuse("Choose a page") compiles:
+// literal through where a key is wanted (Refuse("Choose a page") compiles:
 // an untyped constant becomes a message), and lets any values through;
 // this guard doesn't. A said is made by with alone: one written as a
 // composite literal (said{key, values}) would carry a key past the check.
 //
-// Not seen: refuse, refuseAs or with called through a function value
+// Not seen: refuse, RefuseAs or with called through a function value
 // (f := refuse), and a key or values handed to them through a slice
-// (refuse(key, values...)), which the guard refuses as well; refuse and
-// refuseAs themselves hand their key and values on to with that way, and
+// (Refuse(key, values...)), which the guard refuses as well; refuse and
+// RefuseAs themselves hand their key and values on to with that way, and
 // are held to the catalog at their own calls instead.
 
 // wholeTexts: the keys whose text is "%s" alone, a text from outside the
@@ -43,7 +43,7 @@ var wholeTexts = map[string]string{
 // TestMessagesAreTheCatalogs: a message constant is declared in a
 // messages*.go file, and such a file declares nothing else (messages.go
 // also the types message and said and their methods); every key handed to
-// refuse or refuseAs, or given its values by with, is the name of one, with
+// refuse or RefuseAs, or given its values by with, is the name of one, with
 // as many values as its text has verbs, each of the verb's kind (%d an
 // integer; %s and %q a string, an error or a Stringer); a text has no other
 // verb, isn't empty, isn't "%s" alone but for wholeTexts, is used, and is
@@ -53,13 +53,13 @@ func TestMessagesAreTheCatalogs(t *testing.T) {
 	s, _ := readTypedSource(t)
 	tn, ok := s.pkg.Scope().Lookup("message").(*types.TypeName)
 	sn, okSaid := s.pkg.Scope().Lookup("said").(*types.TypeName)
-	if !ok || !okSaid || s.function("refuse") == nil || s.function("refuseAs") == nil {
-		t.Fatal("the type message or said, refuse or refuseAs isn't there: the guard would pass whatever the source says")
+	if !ok || !okSaid || s.function("Refuse") == nil || s.function("RefuseAs") == nil {
+		t.Fatal("the type message or said, refuse or RefuseAs isn't there: the guard would pass whatever the source says")
 	}
 	msg := tn.Type()
-	with, _, _ := types.LookupFieldOrMethod(msg, false, s.pkg, "with")
+	with, _, _ := types.LookupFieldOrMethod(msg, false, s.pkg, "With")
 	if with == nil {
-		t.Fatal("message has no method with: the guard would pass whatever the source says")
+		t.Fatal("message has no method With: the guard would pass whatever the source says")
 	}
 	keys := map[types.Object]bool{}
 	for name, f := range packageFiles(s) {
@@ -84,7 +84,7 @@ func TestMessagesAreTheCatalogs(t *testing.T) {
 		text := constant.StringVal(key.(*types.Const).Val())
 		byText[text] = append(byText[text], key.Name())
 	}
-	for _, text := range sortedKeys(byText) {
+	for _, text := range SortedKeys(byText) {
 		if names := byText[text]; len(names) > 1 {
 			sort.Strings(names)
 			t.Errorf("%s have the same text, %q: one text is one key. Refuse with one of them everywhere "+
@@ -109,7 +109,7 @@ func TestMessagesAreTheCatalogs(t *testing.T) {
 			t.Errorf("%s: %s is used nowhere: take it out.", s.fset.Position(key.Pos()), key.Name())
 		}
 	}
-	for _, name := range sortedKeys(wholeTexts) {
+	for _, name := range SortedKeys(wholeTexts) {
 		if c, ok := s.pkg.Scope().Lookup(name).(*types.Const); !ok || !keys[c] || constant.StringVal(c.Val()) != "%s" {
 			t.Errorf("%s is listed in wholeTexts, and is no key of the catalog whose text is \"%%s\": take it out of the list.", name)
 		}
@@ -118,12 +118,12 @@ func TestMessagesAreTheCatalogs(t *testing.T) {
 		ast.Inspect(f, func(n ast.Node) bool {
 			switch x := n.(type) {
 			case *ast.FuncDecl:
-				// refuse and refuseAs hand their key and values on to with,
+				// refuse and RefuseAs hand their key and values on to with,
 				// and are held to the catalog at their own calls.
-				return x.Recv != nil || x.Name.Name != "refuse" && x.Name.Name != "refuseAs"
+				return x.Recv != nil || x.Name.Name != "Refuse" && x.Name.Name != "RefuseAs"
 			case *ast.CompositeLit:
 				if typ := s.info.Types[x].Type; typ != nil && types.Identical(typ, sn.Type()) && name != "messages.go" {
-					t.Errorf("%s: a said written as a composite literal: make it with with, msgNoPage.with(slug), "+
+					t.Errorf("%s: a said written as a composite literal: make it with with, msgNoPage.With(slug), "+
 						"so that its key and values are held to the catalog.", s.fset.Position(x.Pos()))
 				}
 			case *ast.CallExpr:
@@ -139,12 +139,12 @@ func TestMessagesAreTheCatalogs(t *testing.T) {
 }
 
 // saysText: call says a text of the catalog, and its key and values:
-// refuse(key, values…), refuseAs(kind, key, values…), key.with(values…).
+// Refuse(key, values…), RefuseAs(kind, key, values…), key.With(values…).
 func saysText(s *source, with types.Object, call *ast.CallExpr) (key ast.Expr, values []ast.Expr, ok bool) {
 	switch {
-	case s.calls(call, "refuse") && len(call.Args) > 0:
+	case s.calls(call, "Refuse") && len(call.Args) > 0:
 		return call.Args[0], call.Args[1:], true
-	case s.calls(call, "refuseAs") && len(call.Args) > 1:
+	case s.calls(call, "RefuseAs") && len(call.Args) > 1:
 		return call.Args[1], call.Args[2:], true
 	}
 	if sel, isSel := ast.Unparen(call.Fun).(*ast.SelectorExpr); isSel && s.info.Uses[sel.Sel] == with {
@@ -212,7 +212,7 @@ func textWith(s *source, keys map[types.Object]bool, call *ast.CallExpr, keyExpr
 	if key == nil || !keys[key] {
 		return []string{fmt.Sprintf("said with %s, which isn't the name of a message of the catalog. "+
 			"Put the text in its area's messages file (messages_notes.go …) and say it by the constant's name: "+
-			"refuse(msgNoNote, slug), msgNoNote.with(slug).", types.ExprString(keyExpr))}
+			"Refuse(msgNoNote, slug), msgNoNote.With(slug).", types.ExprString(keyExpr))}
 	}
 	want, _ := verbs(constant.StringVal(key.Val()))
 	if len(values) != len(want) {

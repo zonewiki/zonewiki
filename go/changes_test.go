@@ -20,8 +20,8 @@ func TestCommitTrailers(t *testing.T) {
 		{"mcp TOKEN", "", "\n\nAssistant: An MCP client"},
 		{"An MCP client", " ", "\n\nAssistant: An MCP client"},
 	} {
-		if got := commitTrailers(c.via, c.source); got != c.want {
-			t.Errorf("commitTrailers(%q, %q) = %q, want %q", c.via, c.source, got, c.want)
+		if got := CommitTrailers(c.via, c.source); got != c.want {
+			t.Errorf("CommitTrailers(%q, %q) = %q, want %q", c.via, c.source, got, c.want)
 		}
 	}
 	if got := withTrailers("Update task", []string{"Task: a"}); got != "Update task\n\nTask: a" {
@@ -43,23 +43,23 @@ func TestAnAssistantsCommitIsToldByItsTrailer(t *testing.T) {
 		t.Skip("no git")
 	}
 	wk := testWiki(t, nil)
-	wk.cfg.GitEnabled = true
-	wk.gitSetup()
+	wk.Cfg.GitEnabled = true
+	wk.GitSetup()
 	commit := func(rel, message string) {
 		t.Helper()
-		p := filepath.Join(wk.cfg.Data, filepath.FromSlash(rel))
+		p := filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
 		old, _ := os.ReadFile(p)
 		_ = os.MkdirAll(filepath.Dir(p), 0o777)
 		if err := os.WriteFile(p, append(old, rel+": more\n"...), 0o666); err != nil {
 			t.Fatal(err)
 		}
-		if err := wk.gitCommit("", message, p); err != nil {
+		if err := wk.GitCommit("", message, p); err != nil {
 			t.Fatal(err)
 		}
 	}
 	commit("notes (MCP).md", "Update notes (MCP)")
-	commit("p.md", "Update p (MCP)"+commitTrailers("", ""))
-	commit("p.md", "Append to p: from the mail (MCP)"+commitTrailers("Claude", "https://example.org/x"))
+	commit("p.md", "Update p (MCP)"+CommitTrailers("", ""))
+	commit("p.md", "Append to p: from the mail (MCP)"+CommitTrailers("Claude", "https://example.org/x"))
 	commit("_tasks/tasks.json", withTrailers("Update task", []string{"Task: 1"}))
 	type seen struct {
 		what, assistant, via, source string
@@ -71,12 +71,12 @@ func TestAnAssistantsCommitIsToldByItsTrailer(t *testing.T) {
 		{"Update p", "MCP token", "", "", true},
 		{"Update notes (MCP)", "", "", "", false},
 	}
-	entries := wk.gitLogAll("", nil, 4, nil, nil)
+	entries := wk.GitLogAll("", nil, 4, nil, nil)
 	if len(entries) != 4 {
 		t.Fatalf("%d commits", len(entries))
 	}
 	for i, e := range entries {
-		got := seen{commitWhat(e.Msg, e.commitMark), e.Assistant, e.Via(), e.Source, e.ByAssistant()}
+		got := seen{CommitWhat(e.Msg, e.CommitMark), e.Assistant, e.Via(), e.Source, e.ByAssistant()}
 		if got != want[i] {
 			t.Errorf("commit %d: %+v, want %+v", i, got, want[i])
 		}
@@ -84,20 +84,20 @@ func TestAnAssistantsCommitIsToldByItsTrailer(t *testing.T) {
 	if !reflect.DeepEqual(entries[0].Tasks, []string{"1"}) || entries[1].Tasks != nil {
 		t.Errorf("the tasks named: %q, %q", entries[0].Tasks, entries[1].Tasks)
 	}
-	// A page's own log reads it the same way, and so does commitOf.
-	versions := wk.gitLog(filepath.Join(wk.cfg.Data, "notes (MCP).md"), 0)
-	if len(versions) != 1 || versions[0].ByAssistant() || versionLabel(versions[0], versions) != "Update notes (MCP)" {
+	// A page's own log reads it the same way, and so does CommitOf.
+	versions := wk.GitLog(filepath.Join(wk.Cfg.Data, "notes (MCP).md"), 0)
+	if len(versions) != 1 || versions[0].ByAssistant() || VersionLabel(versions[0], versions) != "Update notes (MCP)" {
 		t.Errorf("the page named so: %+v", versions)
 	}
-	versions = wk.gitLog(filepath.Join(wk.cfg.Data, "p.md"), 0)
-	if len(versions) != 2 || !versions[1].ByAssistant() || versionLabel(versions[1], versions) != "Edited" {
+	versions = wk.GitLog(filepath.Join(wk.Cfg.Data, "p.md"), 0)
+	if len(versions) != 2 || !versions[1].ByAssistant() || VersionLabel(versions[1], versions) != "Edited" {
 		t.Errorf("the token's edit: %+v", versions)
 	}
-	if _, what, ok := wk.commitOf(entries[2].Sha); !ok || what != "Update p" {
-		t.Errorf("commitOf: %q %v", what, ok)
+	if _, what, ok := wk.CommitOf(entries[2].Sha); !ok || what != "Update p" {
+		t.Errorf("CommitOf: %q %v", what, ok)
 	}
-	if _, what, ok := wk.commitOf(entries[3].Sha); !ok || what != "Update notes (MCP)" {
-		t.Errorf("commitOf a person's: %q %v", what, ok)
+	if _, what, ok := wk.CommitOf(entries[3].Sha); !ok || what != "Update notes (MCP)" {
+		t.Errorf("CommitOf a person's: %q %v", what, ok)
 	}
 }
 
@@ -140,7 +140,7 @@ func TestWhatIsUndoneTogether(t *testing.T) {
 	wk := testWiki(t, nil)
 	tasks := "_tasks/tasks.json"
 	latest := recentCommits{
-		files: map[string][]string{"garden.md": {"c3", "c1"}, tasks: {"c4", "c2"}},
+		Files: map[string][]string{"garden.md": {"c3", "c1"}, tasks: {"c4", "c2"}},
 		tasks: map[string]taskMark{"c4": {Tasks: []string{"b"}}, "c2": {Tasks: []string{"a"}}},
 	}
 	commit := func(sha, file string, named ...string) LogEntry {
@@ -157,9 +157,9 @@ func TestWhatIsUndoneTogether(t *testing.T) {
 		{"the page's latest change", []LogEntry{commit("c3", "garden.md")}, latest, true},
 		{"a task file changed since for another task", []LogEntry{commit("c2", tasks, "a")}, latest, true},
 		{"a task file changed since for the same task", []LogEntry{commit("c2", tasks, "a")},
-			recentCommits{files: latest.files, tasks: map[string]taskMark{"c4": {Tasks: []string{"a"}}}}, false},
+			recentCommits{Files: latest.Files, tasks: map[string]taskMark{"c4": {Tasks: []string{"a"}}}}, false},
 		{"a task file changed since by a commit that names not all it changed", []LogEntry{commit("c2", tasks, "a")},
-			recentCommits{files: latest.files, tasks: map[string]taskMark{"c4": {Tasks: []string{"b"}, MoreTasks: 3}}}, false},
+			recentCommits{Files: latest.Files, tasks: map[string]taskMark{"c4": {Tasks: []string{"b"}, MoreTasks: 3}}}, false},
 		{"a file the latest commits don't have", []LogEntry{commit("c0", "shed.md")}, latest, false},
 	} {
 		if got := wk.undoneTogether(c.run, c.latest); got != c.want {

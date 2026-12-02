@@ -21,32 +21,32 @@ import (
 	"zonewiki/internal/taskmodel"
 )
 
-func asStr(raw json.RawMessage, name string) (string, error) {
+func AsStr(raw json.RawMessage, name string) (string, error) {
 	s, ok := jsonobj.As[string](raw)
 	if !ok {
-		return "", refuse(msgTaskFieldNotString, name)
+		return "", Refuse(msgTaskFieldNotString, name)
 	}
 	return s, nil
 }
 
-func asBool(raw json.RawMessage, name string) (bool, error) {
+func AsBool(raw json.RawMessage, name string) (bool, error) {
 	b, ok := jsonobj.As[bool](raw)
 	if !ok {
-		return false, refuse(msgTaskFieldNotBool, name)
+		return false, Refuse(msgTaskFieldNotBool, name)
 	}
 	return b, nil
 }
 
-// boolField: data's k as true or false; false when it is missing.
-func boolField(data jsonObj, k string) (bool, error) {
+// BoolField: data's k as true or false; false when it is missing.
+func BoolField(data JSONObj, k string) (bool, error) {
 	if !data.Has(k) {
 		return false, nil
 	}
-	return asBool(data[k], k)
+	return AsBool(data[k], k)
 }
 
-// asInt: a whole number, or a string of one ("12", " -3 ").
-func asInt(raw json.RawMessage, name string) (int, error) {
+// AsInt: a whole number, or a string of one ("12", " -3 ").
+func AsInt(raw json.RawMessage, name string) (int, error) {
 	if n, ok := jsonobj.WholeNumber(raw); ok {
 		return n, nil
 	}
@@ -55,18 +55,18 @@ func asInt(raw json.RawMessage, name string) (int, error) {
 			return n, nil
 		}
 	}
-	return 0, refuse(msgTaskFieldNotInteger, name)
+	return 0, Refuse(msgTaskFieldNotInteger, name)
 }
 
-// asStrList: a list of strings, or one string split on commas; stripped,
+// AsStrList: a list of strings, or one string split on commas; stripped,
 // empties left out.
-func asStrList(raw json.RawMessage, name string) ([]string, error) {
+func AsStrList(raw json.RawMessage, name string) ([]string, error) {
 	items, ok := jsonobj.As[[]string](raw)
 	if s, isStr := jsonobj.As[string](raw); isStr {
 		items, ok = strings.Split(s, ","), true
 	}
 	if !ok {
-		return nil, refuse(msgTaskFieldNotStrings, name)
+		return nil, Refuse(msgTaskFieldNotStrings, name)
 	}
 	out := []string{}
 	for _, s := range items {
@@ -77,23 +77,23 @@ func asStrList(raw json.RawMessage, name string) ([]string, error) {
 	return out, nil
 }
 
-// listField: data's k as a list, [] when it is missing; ok false when it
+// ListField: data's k as a list, [] when it is missing; ok false when it
 // is something else.
-func listField(data jsonObj, k string) ([]json.RawMessage, bool) {
+func ListField(data JSONObj, k string) ([]json.RawMessage, bool) {
 	if !data.Has(k) {
 		return []json.RawMessage{}, true
 	}
 	return jsonobj.As[[]json.RawMessage](data[k])
 }
 
-// idList: the body's ids, a list of task-id strings.
-func idList(data jsonObj) ([]string, error) {
+// IDList: the body's ids, a list of task-id strings.
+func IDList(data JSONObj) ([]string, error) {
 	if !data.Has("ids") {
 		return []string{}, nil
 	}
 	ids, ok := jsonobj.As[[]string](data["ids"])
 	if !ok {
-		return nil, refuse(msgTaskIdsNotList)
+		return nil, Refuse(msgTaskIdsNotList)
 	}
 	return ids, nil
 }
@@ -130,56 +130,56 @@ func validateDate(raw json.RawMessage) (string, error) {
 	}
 	day, valid := cleanDay(s)
 	if !ok || !valid {
-		return "", refuse(msgTaskDateInvalid)
+		return "", Refuse(msgTaskDateInvalid)
 	}
 	return day, nil
 }
 
-// commentText: a comment's text, stripped and capped; empty is refused.
-func commentText(s string) (string, error) {
+// CommentText: a comment's text, stripped and capped; empty is refused.
+func CommentText(s string) (string, error) {
 	// Lines as a file keeps them, whatever the browser's form sent.
 	s = strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", "\n"), "\r", "\n")
 	if s = strings.TrimSpace(s); s == "" {
-		return "", refuse(msgTaskCommentEmpty)
+		return "", Refuse(msgTaskCommentEmpty)
 	}
 	return mdtext.RunePrefix(s, commentMax), nil
 }
 
-// createTask: a new open task from the fields in data (as the API takes
+// CreateTask: a new open task from the fields in data (as the API takes
 // them); the MCP tools share it.
-func (wk *Wiki) createTask(user asker, data jsonObj, message string) (*Task, error) {
+func (wk *Wiki) CreateTask(user Asker, data JSONObj, message string) (*Task, error) {
 	title := ""
 	if data.Has("title") {
 		var err error
-		if title, err = asStr(data["title"], "title"); err != nil {
+		if title, err = AsStr(data["title"], "title"); err != nil {
 			return nil, err
 		}
 	}
 	if strings.TrimSpace(title) == "" {
-		return nil, refuse(msgTaskTitleEmpty)
+		return nil, Refuse(msgTaskTitleEmpty)
 	}
 	pos, positioned, err := positionField(data)
 	if err != nil {
 		return nil, err
 	}
-	wk.taskFiles.Lock()
-	defer wk.taskFiles.Unlock()
+	wk.TaskFiles.Lock()
+	defer wk.TaskFiles.Unlock()
 	t := wk.newTask()
 	// id: the id its dialog made up, so that the files pasted there before
-	// it was saved are its files (taskUploadPlace). One of Zonewiki's form, that
+	// it was saved are its files (TaskUploadPlace). One of Zonewiki's form, that
 	// no task has, and whose folder, if it has one, is user's: the files
 	// they pasted (seesTaskFiles), not another's nor a deleted task's.
 	if data.Has("id") && !data.Null("id") {
-		id, err := asStr(data["id"], "id")
+		id, err := AsStr(data["id"], "id")
 		if err != nil {
 			return nil, err
 		}
-		if !uuid4RE.MatchString(id) {
-			return nil, refuse(msgTaskIdNotNew)
+		if !UUID4RE.MatchString(id) {
+			return nil, Refuse(msgTaskIdNotNew)
 		}
-		_, err = os.Stat(filepath.Join(wk.cfg.Data, filepath.FromSlash(taskFilesDir), id))
-		if wk.taskFiles.IDsLocked()[id] || err == nil && !wk.seesTaskFiles(user, id) {
-			return nil, refuseAs(refusedExists, msgTaskIdExists)
+		_, err = os.Stat(filepath.Join(wk.Cfg.Data, filepath.FromSlash(TaskFilesDir), id))
+		if wk.TaskFiles.IDsLocked()[id] || err == nil && !wk.seesTaskFiles(user, id) {
+			return nil, RefuseAs(RefusedExists, msgTaskIdExists)
 		}
 		t.ID = id
 	}
@@ -187,12 +187,12 @@ func (wk *Wiki) createTask(user asker, data jsonObj, message string) (*Task, err
 		return nil, err
 	}
 	t.History = []HistoryEntry{} // its first dates are not changes
-	wk.logEvent(t, user.Name, "created", "", "")
-	if wk.settings().Users != nil {
+	wk.LogEvent(t, user.Name, "created", "", "")
+	if wk.Settings().Users != nil {
 		t.CreatedBy = user.Name // who gave it, when it is someone else's to do
 	}
 	named := wk.logMentions(t, user, "", t.Description)
-	active, err := wk.taskFiles.ReadOpenStrict(user)
+	active, err := wk.TaskFiles.ReadOpenStrict(user)
 	if err != nil {
 		return nil, err
 	}
@@ -200,25 +200,25 @@ func (wk *Wiki) createTask(user asker, data jsonObj, message string) (*Task, err
 	// position: where it goes in the manual order; without, at the top, as
 	// a new task goes.
 	if !positioned && t.SortOrder == nil {
-		pos, positioned = orderPos{At: "top"}, true
+		pos, positioned = OrderPos{At: "top"}, true
 	}
 	if positioned {
 		if err := wk.moveTo(user, active, []string{t.ID}, pos); err != nil {
 			return nil, err
 		}
 	}
-	if err := wk.taskFiles.WriteOpenLocked(user, active, message); err != nil {
+	if err := wk.TaskFiles.WriteOpenLocked(user, active, message); err != nil {
 		return t, err
 	}
 	wk.dropUnsaved(t.ID) // its files, if any were pasted before, are its readers' now
-	wk.tellAssigned(user.Name, nil, t)
-	wk.tellMentioned(user.Name, t, named)
+	wk.TellAssigned(user.Name, nil, t)
+	wk.TellMentioned(user.Name, t, named)
 	return t, nil
 }
 
 // applyTaskFields applies the field changes in data (not completion); fresh:
 // t is a task being created, the only time it may go into a private list.
-func (wk *Wiki) applyTaskFields(user asker, t *Task, data jsonObj, fresh bool) error {
+func (wk *Wiki) applyTaskFields(user Asker, t *Task, data JSONObj, fresh bool) error {
 	oldDue, oldStart, oldRec, oldDesc := t.DueDate, t.StartDate, t.Recurrence, t.Description
 	if oldRec == nil {
 		oldRec = &Recurrence{}
@@ -250,38 +250,38 @@ func (wk *Wiki) applyTaskFields(user asker, t *Task, data jsonObj, fresh bool) e
 }
 
 // logDescribed logs "described" when a write changed a shared task's
-// description, with users: news for who has to do with the task (newsFor).
+// description, with users: news for who has to do with the task (NewsFor).
 // Several in a row by one user are one entry, at the latest: a description
 // reworked in three saves is one change to tell. A new task's history
-// starts after its fields (createTask), so its first description is none.
-func (wk *Wiki) logDescribed(user asker, t *Task, old string) {
-	if t.Description == old || wk.settings().Users == nil || t.Private() {
+// starts after its fields (CreateTask), so its first description is none.
+func (wk *Wiki) logDescribed(user Asker, t *Task, old string) {
+	if t.Description == old || wk.Settings().Users == nil || t.Private() {
 		return
 	}
 	if l := len(t.History) - 1; l >= 0 && t.History[l].Event == "described" && t.History[l].By == user.Name {
 		t.History = slices.Clone(t.History)
-		t.History[l].At = wk.now().Format("2006-01-02T15:04")
+		t.History[l].At = wk.Now().Format("2006-01-02T15:04")
 		return
 	}
-	wk.logEvent(t, user.Name, "described", "", "")
+	wk.LogEvent(t, user.Name, "described", "", "")
 }
 
 // applyText: a write's title, description, tags and comments.
-func (wk *Wiki) applyText(user asker, t *Task, data jsonObj) error {
+func (wk *Wiki) applyText(user Asker, t *Task, data JSONObj) error {
 	if data.Has("title") {
-		s, err := asStr(data["title"], "title")
+		s, err := AsStr(data["title"], "title")
 		if err != nil {
 			return err
 		}
 		if s = strings.TrimSpace(s); s == "" {
-			return refuse(msgTaskTitleEmpty)
+			return Refuse(msgTaskTitleEmpty)
 		}
 		t.Title = s
 	}
 	if data.Has("description") {
 		t.Description = ""
 		if !data.Null("description") {
-			s, err := asStr(data["description"], "description")
+			s, err := AsStr(data["description"], "description")
 			if err != nil {
 				return err
 			}
@@ -291,7 +291,7 @@ func (wk *Wiki) applyText(user asker, t *Task, data jsonObj) error {
 	if data.Has("tags") {
 		t.Tags = []string{}
 		if !data.Null("tags") {
-			tags, err := asStrList(data["tags"], "tags")
+			tags, err := AsStrList(data["tags"], "tags")
 			if err != nil {
 				return err
 			}
@@ -300,7 +300,7 @@ func (wk *Wiki) applyText(user asker, t *Task, data jsonObj) error {
 	}
 	if data.Has("comments") { // the whole list, for undoing a comment's delete or edit
 		if _, ok := jsonobj.As[[]json.RawMessage](data["comments"]); !ok {
-			return refuse(msgTaskCommentsNotList)
+			return Refuse(msgTaskCommentsNotList)
 		}
 		old := t.Comments
 		t.Comments = cleanComments(data["comments"])
@@ -316,7 +316,7 @@ func (wk *Wiki) applyText(user asker, t *Task, data jsonObj) error {
 
 // applyDate: a write's date key into field; a change is logged as event
 // ("": not logged).
-func (wk *Wiki) applyDate(user asker, t *Task, data jsonObj, key, event string, field *string) error {
+func (wk *Wiki) applyDate(user Asker, t *Task, data JSONObj, key, event string, field *string) error {
 	if !data.Has(key) {
 		return nil
 	}
@@ -327,19 +327,19 @@ func (wk *Wiki) applyDate(user asker, t *Task, data jsonObj, key, event string, 
 	old := *field
 	*field = d
 	if event != "" && d != old {
-		wk.logEvent(t, user.Name, event, old, d)
+		wk.LogEvent(t, user.Name, event, old, d)
 	}
 	return nil
 }
 
 // applyOrder: a write's keep and importance. Not a sort_order: a task's
 // place in the manual order is given as a position or a move (moveTo,
-// placeTasks), which place it by its neighbours as the server has them; a
+// PlaceTasks), which place it by its neighbours as the server has them; a
 // number sent with a task (one read earlier and sent back whole) is left
 // aside.
-func applyOrder(t *Task, data jsonObj) error {
+func applyOrder(t *Task, data JSONObj) error {
 	if data.Has("keep") {
-		keep, err := asBool(data["keep"], "keep")
+		keep, err := AsBool(data["keep"], "keep")
 		if err != nil {
 			return err
 		}
@@ -353,7 +353,7 @@ func applyOrder(t *Task, data jsonObj) error {
 		case ok && (s == "high" || s == "low" || s == "normal" || s == ""):
 			t.Importance = taskmodel.CleanImportance(s)
 		default:
-			return refuse(msgTaskImportanceInvalid)
+			return Refuse(msgTaskImportanceInvalid)
 		}
 	}
 	return nil
@@ -368,39 +368,39 @@ func applyOrder(t *Task, data jsonObj) error {
 // list), and a private task leaves for a shared list only when the write
 // says share. Only a change is checked. private is no field of a write: a
 // task is private by its list.
-func (wk *Wiki) applyList(user asker, t *Task, data jsonObj, fresh bool) error {
+func (wk *Wiki) applyList(user Asker, t *Task, data JSONObj, fresh bool) error {
 	if data.Has("private") {
-		return refuse(msgTaskPrivateNotSet)
+		return Refuse(msgTaskPrivateNotSet)
 	}
 	if !data.Has("list") {
 		if fresh {
-			if wk.lacksPrivate(user) {
-				return refuse(msgNoPrivate)
+			if wk.LacksPrivate(user) {
+				return Refuse(msgNoPrivate)
 			}
-			t.List, t.Owner = "", wk.inboxOwner(user)
+			t.List, t.Owner = "", wk.InboxOwner(user)
 		}
 		return nil
 	}
 	ref := ""
 	if !data.Null("list") {
-		s, err := asStr(data["list"], "list")
+		s, err := AsStr(data["list"], "list")
 		if err != nil {
 			return err
 		}
-		ref = cleanList(s)
+		ref = CleanList(s)
 	}
-	share, err := boolField(data, "share")
+	share, err := BoolField(data, "share")
 	if err != nil {
 		return err
 	}
-	lists := wk.taskLists(user)
-	name, owner := "", wk.inboxOwner(user)
-	if ref != "" && !isInbox(ref, lists) {
-		l, ok := resolveList(ref, lists)
+	lists := wk.TaskLists(user)
+	name, owner := "", wk.InboxOwner(user)
+	if ref != "" && !IsInbox(ref, lists) {
+		l, ok := ResolveList(ref, lists)
 		if !ok {
-			return refuse(msgNoList, ref)
+			return Refuse(MsgNoList, ref)
 		}
-		if !wk.canWriteList(user, l) {
+		if !wk.CanWriteList(user, l) {
 			return errReadOnly
 		}
 		name, owner = l.Name, l.Owner
@@ -408,19 +408,19 @@ func (wk *Wiki) applyList(user asker, t *Task, data jsonObj, fresh bool) error {
 	if !fresh && name == t.List && owner == t.Owner {
 		return nil
 	}
-	if owner.Personal() && wk.lacksPrivate(user) {
-		return refuse(msgNoPrivate) // into the Inbox: the lists it sees are shared ones
+	if owner.Personal() && wk.LacksPrivate(user) {
+		return Refuse(msgNoPrivate) // into the Inbox: the lists it sees are shared ones
 	}
 	// A shared task is everyone's or a group's (the place of its list).
 	toPrivate, fromPrivate := owner.Personal(), t.Owner.Personal()
 	switch {
 	case fresh:
 	case toPrivate && !fromPrivate && name == "":
-		return errSharedListed
+		return ErrSharedListed
 	case toPrivate && !fromPrivate:
 		return errSharedStays
 	case !toPrivate && fromPrivate && !share:
-		return shareNeeded(msgShareTheTask.with())
+		return shareNeeded(msgShareTheTask.With())
 	case !toPrivate && fromPrivate:
 		t.Owner = owner
 		wk.sharedBy(t, user.Name, !data.Has("assignee"))
@@ -428,7 +428,7 @@ func (wk *Wiki) applyList(user asker, t *Task, data jsonObj, fresh bool) error {
 		// Between shared lists: to a list fewer people see only by who made
 		// the task or an admin, as a page goes to fewer people (checkReaders).
 		if lost := wk.taskLosers(t.Owner, owner); len(lost) > 0 && !wk.mayNarrowTask(user, t) {
-			return refuseAs(refusedReadOnly, msgTaskListNarrows, namesOr(lost, 3), name)
+			return RefuseAs(RefusedReadOnly, msgTaskListNarrows, namesOr(lost, 3), name)
 		}
 	}
 	t.List, t.Owner = name, owner
@@ -439,9 +439,9 @@ func (wk *Wiki) applyList(user asker, t *Task, data jsonObj, fresh bool) error {
 // a group's place) and wouldn't in to's (a group they are none of), A–Z;
 // none without users, and when to is everyone's.
 func (wk *Wiki) taskLosers(from, to Owner) []string {
-	s := wk.settings()
-	fp, tp := wk.ownerPlace(from), wk.ownerPlace(to)
-	if s.Users == nil || tp.shared() {
+	s := wk.Settings()
+	fp, tp := wk.OwnerPlace(from), wk.OwnerPlace(to)
+	if s.Users == nil || tp.Shared() {
 		return nil
 	}
 	return wk.losers(fp, tp)
@@ -450,8 +450,8 @@ func (wk *Wiki) taskLosers(from, to Owner) []string {
 // mayNarrowTask: user may move the shared task t to a list fewer people
 // see: who made it (a task nobody is known to have made: anyone, as for
 // deleting it), or an admin.
-func (wk *Wiki) mayNarrowTask(user asker, t *Task) bool {
-	return t.CreatedBy == user.Name || t.CreatedBy == "" || wk.settings().isAdmin(user.Name)
+func (wk *Wiki) mayNarrowTask(user Asker, t *Task) bool {
+	return t.CreatedBy == user.Name || t.CreatedBy == "" || wk.Settings().IsAdmin(user.Name)
 }
 
 // sharedBy: the private task t (its Owner set to none already) is shared
@@ -461,9 +461,9 @@ func (wk *Wiki) mayNarrowTask(user asker, t *Task) bool {
 // or deleted into a shared one, an assistant). A write that names an
 // assignee, or says none, decides for itself (applyAssignee runs next).
 func (wk *Wiki) sharedBy(t *Task, user string, takes bool) {
-	wk.logEvent(t, user, "shared", "", "")
-	if takes && t.Assignee == "" && wk.settings().Users != nil && wk.settings().assignable(user) {
-		wk.logEvent(t, user, "assigned", "", user)
+	wk.LogEvent(t, user, "shared", "", "")
+	if takes && t.Assignee == "" && wk.Settings().Users != nil && wk.Settings().Assignable(user) {
+		wk.LogEvent(t, user, "assigned", "", user)
 		t.Assignee = user
 	}
 }
@@ -476,13 +476,13 @@ func (wk *Wiki) sharedBy(t *Task, user string, takes bool) {
 // in the same write (applyList runs first). A name the task had
 // before (its history says so) is taken back as it is, so an undo of the
 // change that replaced a former assignee goes through.
-func (wk *Wiki) applyAssignee(user asker, t *Task, data jsonObj) error {
+func (wk *Wiki) applyAssignee(user Asker, t *Task, data JSONObj) error {
 	if !data.Has("assignee") {
 		return nil
 	}
 	name := ""
 	if !data.Null("assignee") {
-		s, err := asStr(data["assignee"], "assignee")
+		s, err := AsStr(data["assignee"], "assignee")
 		if err != nil {
 			return err
 		}
@@ -497,44 +497,44 @@ func (wk *Wiki) applyAssignee(user asker, t *Task, data jsonObj) error {
 	if name == t.Assignee {
 		return nil
 	}
-	s := wk.settings()
+	s := wk.Settings()
 	switch {
 	case name == "":
 	case s.Users == nil:
-		return refuse(msgTaskNoUsersToAssign)
+		return Refuse(msgTaskNoUsersToAssign)
 	case t.Owner.Personal() && name == user.Name:
 		return nil // its user's own already: a private task is theirs, and no name is written
 	case t.Owner.Personal():
-		return refuse(msgTaskPrivateNotGiven, name)
-	case !s.assignable(name) && !hadAssignee(t, name):
-		return refuseSaid(refusedInvalid, s.notAssignable(name))
-	case !wk.ownerPlace(t.Owner).sees(wk, asUser(name)) && !hadAssignee(t, name):
+		return Refuse(msgTaskPrivateNotGiven, name)
+	case !s.Assignable(name) && !hadAssignee(t, name):
+		return RefuseSaid(RefusedInvalid, s.NotAssignable(name))
+	case !wk.OwnerPlace(t.Owner).Sees(wk, AsUser(name)) && !hadAssignee(t, name):
 		// A group's list: a task there is given only to one of its members
 		// (anyone else wouldn't see it).
 		g, _ := t.Owner.Group()
-		return refuse(msgTaskAssigneeNotInGroup, name, g, t.List)
+		return Refuse(msgTaskAssigneeNotInGroup, name, g, t.List)
 	}
-	wk.logEvent(t, user.Name, "assigned", t.Assignee, name)
+	wk.LogEvent(t, user.Name, "assigned", t.Assignee, name)
 	t.Assignee = name
 	return nil
 }
 
 // applyFollow: a write's follow: true, who writes follows the task from now
 // on; false, no longer. To follow a task is to be told of its news as who
-// made it is (newsFor, tellComment), without it being one's own to do: it
+// made it is (NewsFor, tellComment), without it being one's own to do: it
 // is in no My tasks for it. Only oneself, as nobody writes under another's
 // name (taskby.go): the write names no one. Only a shared task, with users:
 // a private one has nobody else. Who follows is the task's (Followers, in
 // its file): the news' rule and the mail read the task alone.
 //
 // Following is a look at the task: what was said before is no news to who
-// starts to follow now, so their look is noted (markSeen), which writes no
+// starts to follow now, so their look is noted (MarkSeen), which writes no
 // task. Nothing in the history: that someone follows is news to no one.
-func (wk *Wiki) applyFollow(user asker, t *Task, data jsonObj) error {
+func (wk *Wiki) applyFollow(user Asker, t *Task, data JSONObj) error {
 	if !data.Has("follow") {
 		return nil
 	}
-	follow, err := asBool(data["follow"], "follow")
+	follow, err := AsBool(data["follow"], "follow")
 	if err != nil {
 		return err
 	}
@@ -555,36 +555,36 @@ func (wk *Wiki) applyFollow(user asker, t *Task, data jsonObj) error {
 		if len(t.Followers) == 0 {
 			t.Followers = nil
 		}
-	case wk.settings().Users == nil || user.Name == "":
-		return refuse(msgTaskNoUsersToFollow)
+	case wk.Settings().Users == nil || user.Name == "":
+		return Refuse(msgTaskNoUsersToFollow)
 	case t.Owner.Personal():
-		return refuse(msgTaskPrivateNotFollowed)
+		return Refuse(msgTaskPrivateNotFollowed)
 	default:
 		t.Followers = append(slices.Clone(t.Followers), user.Name)
-		wk.markSeen(user.Name, t)
+		wk.MarkSeen(user.Name, t)
 	}
 	return nil
 }
 
-// followersSeen: of the task's followers those who see it (canSeeTask):
+// followersSeen: of the task's followers those who see it (CanSeeTask):
 // who is told of its news, and whose names are shown. One who no longer
 // sees its list (a list narrowed, a group left) stays in the file and is
-// told nothing, as an assignee who doesn't (assigneeGone).
+// told nothing, as an assignee who doesn't (AssigneeGone).
 func (wk *Wiki) followersSeen(t *Task) []string {
 	var out []string
 	for _, name := range t.Followers {
-		if wk.canSeeTask(asUser(name), t) && wk.settings().Users[name] != nil {
+		if wk.CanSeeTask(AsUser(name), t) && wk.Settings().Users[name] != nil {
 			out = append(out, name)
 		}
 	}
 	return out
 }
 
-// assignedOpen: how many open shared tasks each name is assigned, read
+// AssignedOpen: how many open shared tasks each name is assigned, read
 // from the file (the user commands have no running Zonewiki).
-func (wk *Wiki) assignedOpen() map[string]int {
+func (wk *Wiki) AssignedOpen() map[string]int {
 	n := map[string]int{}
-	for _, t := range wk.taskFiles.OpenOf(taskmodel.SharedOwner) {
+	for _, t := range wk.TaskFiles.OpenOf(taskmodel.SharedOwner) {
 		if t.Assignee != "" && t.IsOpen() {
 			n[t.Assignee]++
 		}
@@ -592,10 +592,10 @@ func (wk *Wiki) assignedOpen() map[string]int {
 	return n
 }
 
-// handOnNote: what disabling or removing name says of the open tasks
+// HandOnNote: what disabling or removing name says of the open tasks
 // they are assigned; "" when they have none.
-func (wk *Wiki) handOnNote(name string) string {
-	n := wk.assignedOpen()[name]
+func (wk *Wiki) HandOnNote(name string) string {
+	n := wk.AssignedOpen()[name]
 	if n == 0 {
 		return ""
 	}
@@ -621,7 +621,7 @@ func hadAssignee(t *Task, name string) bool {
 // or the whole recurrence an undo sends), and what a changed date does to
 // the one the task has. oldDue, oldStart, oldRec: the task's before the
 // write.
-func applyRecurrence(t *Task, data jsonObj, oldDue, oldStart string, oldRec *Recurrence) error {
+func applyRecurrence(t *Task, data JSONObj, oldDue, oldStart string, oldRec *Recurrence) error {
 	if data.Has("rec_type") {
 		rtype, _ := jsonobj.As[string](data["rec_type"])
 		switch rtype {
@@ -629,13 +629,13 @@ func applyRecurrence(t *Task, data jsonObj, oldDue, oldStart string, oldRec *Rec
 			n := 1
 			if data.Has("rec_interval") {
 				var err error
-				if n, err = asInt(data["rec_interval"], "rec_interval"); err != nil {
+				if n, err = AsInt(data["rec_interval"], "rec_interval"); err != nil {
 					return err
 				}
 			}
 			n = max(1, n)
 			if n > taskmodel.RecIntervalMax {
-				return refuse(msgTaskRecIntervalTooLarge, taskmodel.RecIntervalMax)
+				return Refuse(msgTaskRecIntervalTooLarge, taskmodel.RecIntervalMax)
 			}
 			from := "due"
 			if s, _ := jsonobj.As[string](data["rec_from"]); s == "completion" {
@@ -644,8 +644,8 @@ func applyRecurrence(t *Task, data jsonObj, oldDue, oldStart string, oldRec *Rec
 			rec := &Recurrence{Type: rtype, Interval: n, From: from}
 			// Re-saving the modal re-sends the recurrence: keep the series'
 			// day of month unless its type or primary date changed …
-			oldPrimary := firstNonEmpty(oldDue, oldStart)
-			newPrimary := firstNonEmpty(t.DueDate, t.StartDate)
+			oldPrimary := FirstNonEmpty(oldDue, oldStart)
+			newPrimary := FirstNonEmpty(t.DueDate, t.StartDate)
 			if oldRec.Day > 0 && oldRec.Type == rtype && newPrimary == oldPrimary {
 				rec.Day = oldRec.Day
 			}
@@ -665,7 +665,7 @@ func applyRecurrence(t *Task, data jsonObj, oldDue, oldStart string, oldRec *Rec
 		if rec.Lead != nil && (t.DueDate != oldDue || t.StartDate != oldStart) {
 			rec.Lead = nil
 		}
-		if rec.Day > 0 && firstNonEmpty(t.DueDate, t.StartDate) != firstNonEmpty(oldDue, oldStart) {
+		if rec.Day > 0 && FirstNonEmpty(t.DueDate, t.StartDate) != FirstNonEmpty(oldDue, oldStart) {
 			rec.Day = 0
 		}
 	}
@@ -674,26 +674,26 @@ func applyRecurrence(t *Task, data jsonObj, oldDue, oldStart string, oldRec *Rec
 		rec := taskmodel.CleanRecurrence(data["recurrence"])
 		t.Recurrence = rec
 		if rec == nil && !data.Null("recurrence") {
-			return refuse(msgTaskRecurrenceNoType)
+			return Refuse(msgTaskRecurrenceNoType)
 		}
 	}
 	return nil
 }
 
-// firstNonEmpty: a, or b when a is empty.
-func firstNonEmpty(a, b string) string {
+// FirstNonEmpty: a, or b when a is empty.
+func FirstNonEmpty(a, b string) string {
 	if a != "" {
 		return a
 	}
 	return b
 }
 
-// findForWriteLocked: the task with id (404 when user sees none such), and
+// FindForWriteLocked: the task with id (404 when user sees none such), and
 // what a write of it takes: the open tasks user sees and, when it is a
-// closed one, the closed tasks of its file (taskFiles.ReadTaskForWriteLocked):
+// closed one, the closed tasks of its file (TaskFiles.ReadTaskForWriteLocked):
 // not every closed task of the wiki.
-func (wk *Wiki) findForWriteLocked(user asker, id string) (active, closed []*Task, task *Task, err error) {
-	if active, closed, err = wk.taskFiles.ReadTaskForWriteLocked(user, id); err != nil {
+func (wk *Wiki) FindForWriteLocked(user Asker, id string) (active, closed []*Task, task *Task, err error) {
+	if active, closed, err = wk.TaskFiles.ReadTaskForWriteLocked(user, id); err != nil {
 		return
 	}
 	for _, t := range slices.Concat(active, closed) {
@@ -701,13 +701,13 @@ func (wk *Wiki) findForWriteLocked(user asker, id string) (active, closed []*Tas
 			return active, closed, t, nil
 		}
 	}
-	return nil, nil, nil, errNotFound
+	return nil, nil, nil, ErrNotFound
 }
 
-func without(tasks []*Task, id string) []*Task { return withoutIDs(tasks, map[string]bool{id: true}) }
+func without(tasks []*Task, id string) []*Task { return WithoutIDs(tasks, map[string]bool{id: true}) }
 
-// withoutIDs: tasks but those with an id in ids.
-func withoutIDs(tasks []*Task, ids map[string]bool) []*Task {
+// WithoutIDs: tasks but those with an id in ids.
+func WithoutIDs(tasks []*Task, ids map[string]bool) []*Task {
 	out := make([]*Task, 0, len(tasks))
 	for _, t := range tasks {
 		if !ids[t.ID] {
@@ -717,23 +717,23 @@ func withoutIDs(tasks []*Task, ids map[string]bool) []*Task {
 	return out
 }
 
-// updateTask changes a task's fields and status (complete, won't do, skip,
+// UpdateTask changes a task's fields and status (complete, won't do, skip,
 // reopen) from data as the API takes it; suffix follows the commit message
 // (the MCP tools' summary).
-func (wk *Wiki) updateTask(user asker, id string, data jsonObj, suffix string) (*Task, error) {
-	wk.taskFiles.Lock()
-	defer wk.taskFiles.Unlock()
+func (wk *Wiki) UpdateTask(user Asker, id string, data JSONObj, suffix string) (*Task, error) {
+	wk.TaskFiles.Lock()
+	defer wk.TaskFiles.Unlock()
 	return wk.updateTaskLocked(user, id, data, suffix)
 }
 
-// changeTaskFields: the fields in data on the task t, as every write that
+// ChangeTaskFields: the fields in data on the task t, as every write that
 // changes a task's fields makes them, one task's (updateTaskLocked) or
 // several's (the batch update): the text is the one the change started
 // from (textUnchanged: or it is a conflict), the fields are applied, and
 // who the description names now is logged. Returns them, to be told once
-// the task is written (tellMentioned).
-func (wk *Wiki) changeTaskFields(user asker, t *Task, data jsonObj) (named []string, err error) {
-	wk.rememberBy(t) // an undo sends its comments and history back (taskby.go)
+// the task is written (TellMentioned).
+func (wk *Wiki) ChangeTaskFields(user Asker, t *Task, data JSONObj) (named []string, err error) {
+	wk.RememberBy(t) // an undo sends its comments and history back (taskby.go)
 	if err := textUnchanged(t, data); err != nil {
 		return nil, err
 	}
@@ -744,24 +744,24 @@ func (wk *Wiki) changeTaskFields(user asker, t *Task, data jsonObj) (named []str
 	return wk.logMentions(t, user, described, t.Description), nil
 }
 
-// sentBack: an undo sends the old history back with the old fields: of
+// SentBack: an undo sends the old history back with the old fields: of
 // the entries Zonewiki has had for the task (knownHistory). Who made it is
 // the task's created_by, which no history sent changes.
-func (wk *Wiki) sentBack(user asker, t *Task, data jsonObj) {
+func (wk *Wiki) SentBack(user Asker, t *Task, data JSONObj) {
 	if data.Has("history") {
 		t.History = wk.knownHistory(t.ID, sentHistory(cleanHistory(data["history"]), t.History), t.History)
 		wk.checkBy(user.Name, t)
 	}
 }
 
-// updateTaskLocked: updateTask under the task files' lock, which the caller
+// updateTaskLocked: UpdateTask under the task files' lock, which the caller
 // holds: what is asked is read (the status, the position), the task found,
 // a look at it noted or taken back (applySeen), its fields changed, its
-// status moved (moveStatus) and its place in the order; then it is written
-// in a commit that says what changed (statusMessage), and who it was given
+// status moved (MoveStatus) and its place in the order; then it is written
+// in a commit that says what changed (StatusMessage), and who it was given
 // to and who it names are told.
-func (wk *Wiki) updateTaskLocked(user asker, id string, data jsonObj, suffix string) (*Task, error) {
-	st, err := statusAsked(data)
+func (wk *Wiki) updateTaskLocked(user Asker, id string, data JSONObj, suffix string) (*Task, error) {
+	st, err := StatusAsked(data)
 	if err != nil {
 		return nil, err
 	}
@@ -769,20 +769,20 @@ func (wk *Wiki) updateTaskLocked(user asker, id string, data jsonObj, suffix str
 	if err != nil {
 		return nil, err
 	}
-	active, closed, t, err := wk.findForWriteLocked(user, id)
+	active, closed, t, err := wk.FindForWriteLocked(user, id)
 	if err != nil {
 		return nil, err
 	}
-	before := assignedBefore{t.ID: t.Assignee}
+	before := AssignedBefore{t.ID: t.Assignee}
 	if err := wk.applySeen(user, t, data); err != nil {
 		return nil, err
 	}
-	named, err := wk.changeTaskFields(user, t, data)
+	named, err := wk.ChangeTaskFields(user, t, data)
 	if err != nil {
 		return nil, err
 	}
 	didSkip := st.skip && t.IsOpen()
-	active, closed = wk.moveStatus(user, t, data, st, active, closed)
+	active, closed = wk.MoveStatus(user, t, data, st, active, closed)
 	// position: its place in the manual order, which only an open task has
 	// (still, or reopened by this write).
 	if positioned {
@@ -790,12 +790,12 @@ func (wk *Wiki) updateTaskLocked(user asker, id string, data jsonObj, suffix str
 			return nil, err
 		}
 	}
-	wk.sentBack(user, t, data)
-	if err := wk.taskFiles.WriteBothLocked(user, active, closed, statusMessage(data, st, didSkip)+suffix); err != nil {
+	wk.SentBack(user, t, data)
+	if err := wk.TaskFiles.WriteBothLocked(user, active, closed, StatusMessage(data, st, didSkip)+suffix); err != nil {
 		return t, err
 	}
-	wk.tellAssigned(user.Name, before, t)
-	wk.tellMentioned(user.Name, t, named)
+	wk.TellAssigned(user.Name, before, t)
+	wk.TellMentioned(user.Name, t, named)
 	return t, nil
 }
 
@@ -804,13 +804,13 @@ func (wk *Wiki) updateTaskLocked(user asker, id string, data jsonObj, suffix str
 // asked of the data).
 type statusChange struct{ skip, wontDo, done bool }
 
-// statusAsked: the status data asks for, refused where one of its fields
+// StatusAsked: the status data asks for, refused where one of its fields
 // is no yes or no.
-func statusAsked(data jsonObj) (statusChange, error) {
+func StatusAsked(data JSONObj) (statusChange, error) {
 	var status [3]bool
 	for i, k := range []string{"skip", "wont_do", "completed"} {
 		var err error
-		if status[i], err = boolField(data, k); err != nil {
+		if status[i], err = BoolField(data, k); err != nil {
 			return statusChange{}, err
 		}
 	}
@@ -822,15 +822,15 @@ func statusAsked(data jsonObj) (statusChange, error) {
 // longer new to them, and whoever gave it reads in its History that it
 // arrived. For any other task it says nothing. Refused where seen is no
 // yes or no.
-func (wk *Wiki) applySeen(user asker, t *Task, data jsonObj) error {
-	seen, err := boolField(data, "seen")
+func (wk *Wiki) applySeen(user Asker, t *Task, data JSONObj) error {
+	seen, err := BoolField(data, "seen")
 	if err != nil {
 		return err
 	}
-	if seen && wk.newsFor(t, user).Kind != "" {
+	if seen && wk.NewsFor(t, user).Kind != "" {
 		// Their look is theirs: kept beside the tasks (taskseen.go), so this
 		// writes no task and commits nothing.
-		wk.markSeen(user.Name, t)
+		wk.MarkSeen(user.Name, t)
 	}
 	// seen false: that look taken back (Mark unread and Undo on Updates):
 	// the task has the news again that it had before it.
@@ -840,19 +840,19 @@ func (wk *Wiki) applySeen(user asker, t *Task, data jsonObj) error {
 	return nil
 }
 
-// moveStatus: the task t with the status st that data asks for, between
+// MoveStatus: the task t with the status st that data asks for, between
 // the open tasks (active) and the closed ones, which it returns: skipped
 // (the next occurrence spawned), closed as won't do, completed (a keep task
 // back in the pool), or reopened. A status it has already changes nothing.
-func (wk *Wiki) moveStatus(user asker, t *Task, data jsonObj, st statusChange, active, closed []*Task) ([]*Task, []*Task) {
+func (wk *Wiki) MoveStatus(user Asker, t *Task, data JSONObj, st statusChange, active, closed []*Task) ([]*Task, []*Task) {
 	id := t.ID
 	switch {
 	case st.skip && t.IsOpen():
 		// Skip this occurrence: archived as won't-do, the next one spawned
 		// (a plain won't-do ends the series).
-		wk.logEvent(t, user.Name, "skipped", "", "")
+		wk.LogEvent(t, user.Name, "skipped", "", "")
 		spawned := wk.spawnRecurring(user, t, active, true)
-		t.ClosedAt = wk.timestamp()
+		t.ClosedAt = wk.Timestamp()
 		t.WontDo = true
 		active = without(active, id)
 		closed = append(closed, t)
@@ -862,30 +862,30 @@ func (wk *Wiki) moveStatus(user asker, t *Task, data jsonObj, st statusChange, a
 	case data.Has("wont_do"):
 		if st.wontDo && t.IsOpen() {
 			// Won't do: to closed, abandoned; no next occurrence.
-			t.ClosedAt = wk.timestamp()
+			t.ClosedAt = wk.Timestamp()
 			t.WontDo = true
-			wk.logEvent(t, user.Name, "wontdo", "", "")
+			wk.LogEvent(t, user.Name, "wontdo", "", "")
 			active = without(active, id)
 			closed = append(closed, t)
 		} else if !st.wontDo && !t.IsOpen() {
 			// Reopen (also takes away what a skip spawned).
-			active = wk.uncompleteTask(user, t, active, nil)
+			active = wk.UncompleteTask(user, t, active, nil)
 			closed = without(closed, id)
 			active = append(active, t)
 		}
 	case data.Has("completed"):
 		switch {
 		case st.done && t.Keep && t.IsOpen():
-			wk.keepDone(user, t) // stays open, back in the pool
+			wk.KeepDone(user, t) // stays open, back in the pool
 		case st.done && t.IsOpen():
-			spawned := wk.completeTask(user, t, "", active)
+			spawned := wk.CompleteTask(user, t, "", active)
 			active = without(active, id)
 			closed = append(closed, t)
 			if spawned != nil {
 				active = append(active, spawned)
 			}
 		case !st.done && !t.IsOpen():
-			active = wk.uncompleteTask(user, t, active, nil)
+			active = wk.UncompleteTask(user, t, active, nil)
 			closed = without(closed, id)
 			active = append(active, t)
 		}
@@ -893,9 +893,9 @@ func (wk *Wiki) moveStatus(user asker, t *Task, data jsonObj, st statusChange, a
 	return active, closed
 }
 
-// statusMessage: the commit message of a task's update, by the status
+// StatusMessage: the commit message of a task's update, by the status
 // data asked for (didSkip: it was skipped).
-func statusMessage(data jsonObj, st statusChange, didSkip bool) string {
+func StatusMessage(data JSONObj, st statusChange, didSkip bool) string {
 	switch {
 	case didSkip:
 		return "Skip task"
@@ -919,13 +919,13 @@ func statusMessage(data jsonObj, st statusChange, didSkip bool) string {
 // meanwhile, and writing would take their change away. Refused (409), with
 // nothing written: the dialog keeps what was typed. Fields are merged by
 // writing only what changed; a text can't be.
-func textUnchanged(t *Task, data jsonObj) error {
+func textUnchanged(t *Task, data JSONObj) error {
 	if !data.Has("was") {
 		return nil
 	}
-	was, ok := jsonobj.As[jsonObj](data["was"])
+	was, ok := jsonobj.As[JSONObj](data["was"])
 	if !ok {
-		return refuse(msgTaskWasNotObject)
+		return Refuse(msgTaskWasNotObject)
 	}
 	for k, now := range map[string]string{"title": t.Title, "description": t.Description} {
 		if !was.Has(k) || !data.Has(k) {
@@ -933,73 +933,73 @@ func textUnchanged(t *Task, data jsonObj) error {
 		}
 		if s, _ := jsonobj.As[string](was[k]); strings.TrimSpace(s) != now {
 			if k == "title" {
-				return refuseAs(refusedConflict, msgTaskTitleChangedWhileEditing)
+				return RefuseAs(RefusedConflict, msgTaskTitleChangedWhileEditing)
 			}
-			return refuseAs(refusedConflict, msgTaskDescriptionChangedWhileEditing)
+			return RefuseAs(RefusedConflict, msgTaskDescriptionChangedWhileEditing)
 		}
 	}
 	return nil
 }
 
-// toggleNoteCheck ticks or unticks the Nth checkbox of a task's notes.
-func (wk *Wiki) toggleNoteCheck(user asker, id string, idx int) (*Task, error) {
-	wk.taskFiles.Lock()
-	defer wk.taskFiles.Unlock()
-	_, _, t, err := wk.findForWriteLocked(user, id)
+// ToggleNoteCheck ticks or unticks the Nth checkbox of a task's notes.
+func (wk *Wiki) ToggleNoteCheck(user Asker, id string, idx int) (*Task, error) {
+	wk.TaskFiles.Lock()
+	defer wk.TaskFiles.Unlock()
+	_, _, t, err := wk.FindForWriteLocked(user, id)
 	if err != nil {
 		return nil, err
 	}
 	text := t.Description
-	toggled := render.ToggleNthCheckbox(text, idx, false, wk.now(), logf)
+	toggled := render.ToggleNthCheckbox(text, idx, false, wk.Now(), Logf)
 	if toggled == text {
 		return t, nil
 	}
-	data := jsonObj{}
+	data := JSONObj{}
 	data.Set("description", toggled)
 	return wk.updateTaskLocked(user, id, data, "")
 }
 
-// addComment adds a comment (a status line) to a task, open or done.
-func (wk *Wiki) addComment(user asker, id string, text string, message string) (*Task, error) {
-	s, err := commentText(text)
+// AddComment adds a comment (a status line) to a task, open or done.
+func (wk *Wiki) AddComment(user Asker, id string, text string, message string) (*Task, error) {
+	s, err := CommentText(text)
 	if err != nil {
 		return nil, err
 	}
-	wk.taskFiles.Lock()
-	defer wk.taskFiles.Unlock()
-	active, closed, t, err := wk.findForWriteLocked(user, id)
+	wk.TaskFiles.Lock()
+	defer wk.TaskFiles.Unlock()
+	active, closed, t, err := wk.FindForWriteLocked(user, id)
 	if err != nil {
 		return nil, err
 	}
 	t.Comments = append(cleanCommentList(t.Comments),
-		Comment{ID: newCommentID(), At: wk.now().Format("2006-01-02T15:04"), By: user.Name, Text: s})
+		Comment{ID: newCommentID(), At: wk.Now().Format("2006-01-02T15:04"), By: user.Name, Text: s})
 	named := wk.logMentions(t, user, "", s)
-	if err := wk.taskFiles.WriteBothLocked(user, active, closed, message); err != nil {
+	if err := wk.TaskFiles.WriteBothLocked(user, active, closed, message); err != nil {
 		return t, err
 	}
 	wk.tellComment(user.Name, t, s, named)
 	return t, nil
 }
 
-// taskComment: the index of a task's comment by id (its comments cleaned
+// TaskComment: the index of a task's comment by id (its comments cleaned
 // first).
-func taskComment(t *Task, cid string) (int, error) {
+func TaskComment(t *Task, cid string) (int, error) {
 	t.Comments = cleanCommentList(t.Comments)
 	for i, c := range t.Comments {
 		if c.ID == cid {
 			return i, nil
 		}
 	}
-	return 0, errNotFound
+	return 0, ErrNotFound
 }
 
 // errNotYours: a task only its maker or an admin deletes.
-var errNotYours = refuseAs(refusedReadOnly, msgTaskDeleteNotYours)
+var errNotYours = RefuseAs(RefusedReadOnly, msgTaskDeleteNotYours)
 
 const broughtMax = 20000
 
-// noteBrought: user imported the tasks ids.
-func (wk *Wiki) noteBrought(user string, ids []string) {
+// NoteBrought: user imported the tasks ids.
+func (wk *Wiki) NoteBrought(user string, ids []string) {
 	wk.brought.Lock()
 	defer wk.brought.Unlock()
 	for _, id := range ids {
@@ -1021,9 +1021,9 @@ func (wk *Wiki) noteBrought(user string, ids []string) {
 // also what takes back a task just made: the editor's Make task); an admin
 // any; and what they imported, while Zonewiki runs (the import's undo). A task
 // someone else made is closed (Won't do), not deleted: others have seen it.
-func (wk *Wiki) mayDeleteTask(user asker, t *Task) bool {
-	s := wk.settings()
-	if s.Users == nil || t.Owner.Personal() || t.CreatedBy == user.Name || t.CreatedBy == "" || s.isAdmin(user.Name) {
+func (wk *Wiki) mayDeleteTask(user Asker, t *Task) bool {
+	s := wk.Settings()
+	if s.Users == nil || t.Owner.Personal() || t.CreatedBy == user.Name || t.CreatedBy == "" || s.IsAdmin(user.Name) {
 		return true
 	}
 	wk.brought.Lock()
@@ -1031,14 +1031,14 @@ func (wk *Wiki) mayDeleteTask(user asker, t *Task) bool {
 	return wk.brought.by[t.ID] == user.Name
 }
 
-func (wk *Wiki) deleteTask(user asker, id, message string) error {
-	wk.taskFiles.Lock()
-	defer wk.taskFiles.Unlock()
-	return wk.deleteTasksLocked(user, map[string]bool{id: true}, message)
+func (wk *Wiki) DeleteTask(user Asker, id, message string) error {
+	wk.TaskFiles.Lock()
+	defer wk.TaskFiles.Unlock()
+	return wk.DeleteTasksLocked(user, map[string]bool{id: true}, message)
 }
 
-func (wk *Wiki) deleteTasksLocked(user asker, ids map[string]bool, message string) error {
-	active, closed, err := wk.taskFiles.ReadTasksForWriteLocked(user, ids)
+func (wk *Wiki) DeleteTasksLocked(user Asker, ids map[string]bool, message string) error {
+	active, closed, err := wk.TaskFiles.ReadTasksForWriteLocked(user, ids)
 	if err != nil {
 		return err
 	}
@@ -1047,13 +1047,13 @@ func (wk *Wiki) deleteTasksLocked(user asker, ids map[string]bool, message strin
 			if !wk.mayDeleteTask(user, t) {
 				return errNotYours
 			}
-			wk.rememberBy(t) // the undo restores it
+			wk.RememberBy(t) // the undo restores it
 		}
 	}
-	return wk.taskFiles.WriteBothLocked(user, withoutIDs(active, ids), withoutIDs(closed, ids), message)
+	return wk.TaskFiles.WriteBothLocked(user, WithoutIDs(active, ids), WithoutIDs(closed, ids), message)
 }
 
-func idSet(ids []string) map[string]bool {
+func IDSet(ids []string) map[string]bool {
 	set := map[string]bool{}
 	for _, id := range ids {
 		set[id] = true
@@ -1061,8 +1061,8 @@ func idSet(ids []string) map[string]bool {
 	return set
 }
 
-// selectTasks: the tasks that pass keep, and their ids.
-func selectTasks(tasks []*Task, keep func(*Task) bool) ([]*Task, map[string]bool) {
+// SelectTasks: the tasks that pass keep, and their ids.
+func SelectTasks(tasks []*Task, keep func(*Task) bool) ([]*Task, map[string]bool) {
 	var out []*Task
 	ids := map[string]bool{}
 	for _, t := range tasks {
@@ -1074,18 +1074,18 @@ func selectTasks(tasks []*Task, keep func(*Task) bool) ([]*Task, map[string]bool
 	return out, ids
 }
 
-// tagTasks adds the tags add to the tasks ids and takes remove off them
+// TagTasks adds the tags add to the tasks ids and takes remove off them
 // (case ignored; a tag a task has keeps its spelling), open and closed,
 // in one commit; the batch-tag route and the MCP tools share it.
-func (wk *Wiki) tagTasks(user asker, ids, add, remove []string, message string) ([]*Task, error) {
-	set := idSet(ids)
+func (wk *Wiki) TagTasks(user Asker, ids, add, remove []string, message string) ([]*Task, error) {
+	set := IDSet(ids)
 	addTags, removeTags := taskmodel.CleanTags(add), taskmodel.CleanTags(remove)
 	if len(set) == 0 || len(addTags) == 0 && len(removeTags) == 0 {
-		return nil, refuse(msgTaskTagsMissing)
+		return nil, Refuse(msgTaskTagsMissing)
 	}
-	wk.taskFiles.Lock()
-	defer wk.taskFiles.Unlock()
-	active, closed, err := wk.taskFiles.ReadTasksForWriteLocked(user, set)
+	wk.TaskFiles.Lock()
+	defer wk.TaskFiles.Unlock()
+	active, closed, err := wk.TaskFiles.ReadTasksForWriteLocked(user, set)
 	if err != nil {
 		return nil, err
 	}
@@ -1094,20 +1094,20 @@ func (wk *Wiki) tagTasks(user asker, ids, add, remove []string, message string) 
 		if !set[t.ID] {
 			continue
 		}
-		t.Tags = retag(t.Tags, addTags, removeTags)
+		t.Tags = Retag(t.Tags, addTags, removeTags)
 		updated = append(updated, t)
 	}
-	return updated, wk.taskFiles.WriteBothLocked(user, active, closed, message)
+	return updated, wk.TaskFiles.WriteBothLocked(user, active, closed, message)
 }
 
 // ---- the manual order ----
 
-// taskMove: a task given its place in the manual order between two tasks,
+// TaskMove: a task given its place in the manual order between two tasks,
 // named by their ids: After, the one now before it ("": none), and Before,
 // the next one after it that doesn't move ("": none). What a list sends
 // for a drop (TasksCore.orderMoves), and what a position comes to
 // (movesTo).
-type taskMove struct{ ID, After, Before string }
+type TaskMove struct{ ID, After, Before string }
 
 // manualOrder: the manual order as a write places tasks in it. The order is
 // one for every open task of the wiki, and a user sees their part of it:
@@ -1116,7 +1116,7 @@ type taskMove struct{ ID, After, Before string }
 // two ends (a task put on top is above every task), and, where room has to
 // be made, their places (others, read then).
 type manualOrder struct {
-	user   asker
+	user   Asker
 	active []*Task
 	// The ends of the others' part of the order (any: they have one).
 	lo, hi float64
@@ -1129,9 +1129,9 @@ type manualOrder struct {
 
 // orderFor: the manual order for a write by user that has the open tasks
 // active (under the task lock).
-func (wk *Wiki) orderFor(user asker, active []*Task) *manualOrder {
+func (wk *Wiki) orderFor(user Asker, active []*Task) *manualOrder {
 	o := &manualOrder{user: user, active: active}
-	o.lo, o.hi, o.any = wk.taskFiles.OthersOrderEnds(user)
+	o.lo, o.hi, o.any = wk.TaskFiles.OthersOrderEnds(user)
 	return o
 }
 
@@ -1154,13 +1154,13 @@ func (o *manualOrder) ends(t *Task) (lo, hi float64, any bool) {
 	return lo, hi, any
 }
 
-// placeTasks gives each moved task of active (the open tasks a write by
+// PlaceTasks gives each moved task of active (the open tasks a write by
 // user has) its place between its two (placeBetween), one after the other,
 // in the order the server has by then: so a list that is stale in a browser
 // doesn't put its old order back over what someone ranked meanwhile. A
 // task or neighbour that isn't among active counts as none. A task not yet
 // placed is placed first where it is shown (placeUnplaced).
-func (wk *Wiki) placeTasks(user asker, active []*Task, moves []taskMove) {
+func (wk *Wiki) PlaceTasks(user Asker, active []*Task, moves []TaskMove) {
 	if len(moves) == 0 {
 		return
 	}
@@ -1259,7 +1259,7 @@ const (
 // else of them is read here.
 func (o *manualOrder) makeRoom(wk *Wiki, t *Task, lo float64) float64 {
 	if !o.loaded {
-		o.others, o.loaded = wk.taskFiles.OthersOpenLocked(o.user), true
+		o.others, o.loaded = wk.TaskFiles.OthersOpenLocked(o.user), true
 	}
 	var ranked []*Task
 	for _, x := range slices.Concat(o.active, o.others) {
@@ -1305,7 +1305,7 @@ func (o *manualOrder) makeRoom(wk *Wiki, t *Task, lo float64) float64 {
 		}
 	}
 	if changed {
-		wk.taskFiles.WriteOthersLocked(o.others)
+		wk.TaskFiles.WriteOthersLocked(o.others)
 	}
 	// The others' ends are their places now.
 	o.lo, o.hi, o.any = 0, 0, false
@@ -1323,12 +1323,12 @@ func (o *manualOrder) makeRoom(wk *Wiki, t *Task, lo float64) float64 {
 	return from + step*float64(at-a+1)
 }
 
-// orderPos: a position in the manual order that a write puts tasks at: At
+// OrderPos: a position in the manual order that a write puts tasks at: At
 // "top" or "bottom", or "after" or "before" the task Task (its id).
-type orderPos struct{ At, Task string }
+type OrderPos struct{ At, Task string }
 
-// field: pos as a write's position (positionField).
-func (pos orderPos) field() any {
+// Field: pos as a write's position (positionField).
+func (pos OrderPos) Field() any {
 	if pos.Task == "" {
 		return pos.At
 	}
@@ -1338,30 +1338,30 @@ func (pos orderPos) field() any {
 // positionField: a write's position in the manual order, data's
 // "position": "top", "bottom", {"after": id} or {"before": id}; has is
 // false without one.
-func positionField(data jsonObj) (pos orderPos, has bool, err error) {
+func positionField(data JSONObj) (pos OrderPos, has bool, err error) {
 	if !data.Has("position") || data.Null("position") {
 		return pos, false, nil
 	}
-	bad := refuse(msgTaskPositionInvalid)
+	bad := Refuse(msgTaskPositionInvalid)
 	if s, ok := jsonobj.As[string](data["position"]); ok {
 		if s != "top" && s != "bottom" {
 			return pos, false, bad
 		}
-		return orderPos{At: s}, true, nil
+		return OrderPos{At: s}, true, nil
 	}
-	o, ok := jsonobj.As[jsonObj](data["position"])
+	o, ok := jsonobj.As[JSONObj](data["position"])
 	if !ok || len(o) != 1 {
 		return pos, false, bad
 	}
 	for _, at := range []string{"after", "before"} {
 		if id, ok := jsonobj.As[string](o[at]); ok && id != "" {
-			return orderPos{At: at, Task: id}, true, nil
+			return OrderPos{At: at, Task: id}, true, nil
 		}
 	}
 	return pos, false, bad
 }
 
-// movesTo: the moves (placeTasks) that put the tasks ids, in that order, at
+// movesTo: the moves (PlaceTasks) that put the tasks ids, in that order, at
 // pos in the manual order of active, the open tasks the user sees: the
 // first right after pos's task, right before it, above the first task or
 // below the last; each next one right after the one before it. Every task
@@ -1369,19 +1369,19 @@ func positionField(data jsonObj) (pos orderPos, has bool, err error) {
 // The manual order is one for all tasks (sort_order), so a position
 // between two tasks there is between them in every view that shows both:
 // their list's, All tasks, search_tasks'. My tasks' own order, the user's
-// alone once they rank there (mineOrder), is another: as a move in a
+// alone once they rank there (MineOrder), is another: as a move in a
 // list's view does, this leaves it as it is. A task that is closed, or
 // that the user doesn't see, is none of active: refused in the same words
 // either way.
-func movesTo(active []*Task, ids []string, pos orderPos) ([]taskMove, error) {
+func movesTo(active []*Task, ids []string, pos OrderPos) ([]TaskMove, error) {
 	byID := make(map[string]*Task, len(active))
 	for _, t := range active {
 		byID[t.ID] = t
 	}
-	moving := idSet(ids)
+	moving := IDSet(ids)
 	for _, id := range ids {
 		if byID[id] == nil {
-			return nil, refuse(msgTaskPositionNotOpen)
+			return nil, Refuse(msgTaskPositionNotOpen)
 		}
 	}
 	// The ranked tasks that stay where they are, top first.
@@ -1406,9 +1406,9 @@ func movesTo(active []*Task, ids []string, pos orderPos) ([]taskMove, error) {
 		by := byID[pos.Task]
 		switch {
 		case by == nil:
-			return nil, refuse(msgTaskPositionTargetGone)
+			return nil, Refuse(msgTaskPositionTargetGone)
 		case moving[by.ID]:
-			return nil, refuse(msgPositionItself)
+			return nil, Refuse(msgPositionItself)
 		}
 		// Its neighbour on that side: the nearest task with another number
 		// (there is no number between two of the same).
@@ -1431,12 +1431,12 @@ func movesTo(active []*Task, ids []string, pos orderPos) ([]taskMove, error) {
 			}
 		}
 	default:
-		return nil, refuse(msgPositionUnknown)
+		return nil, Refuse(msgPositionUnknown)
 	}
-	moves := make([]taskMove, 0, len(ids))
+	moves := make([]TaskMove, 0, len(ids))
 	for _, id := range ids {
-		if !slices.ContainsFunc(moves, func(m taskMove) bool { return m.ID == id }) {
-			moves = append(moves, taskMove{ID: id, After: after, Before: before})
+		if !slices.ContainsFunc(moves, func(m TaskMove) bool { return m.ID == id }) {
+			moves = append(moves, TaskMove{ID: id, After: after, Before: before})
 			after = id
 		}
 	}
@@ -1444,27 +1444,27 @@ func movesTo(active []*Task, ids []string, pos orderPos) ([]taskMove, error) {
 }
 
 // moveTo puts the tasks ids, in that order, at pos in the manual order of
-// active (movesTo, placeTasks), or refuses with nothing changed.
-func (wk *Wiki) moveTo(user asker, active []*Task, ids []string, pos orderPos) error {
+// active (movesTo, PlaceTasks), or refuses with nothing changed.
+func (wk *Wiki) moveTo(user Asker, active []*Task, ids []string, pos OrderPos) error {
 	wk.orderFor(user, active).placeUnplaced()
 	moves, err := movesTo(active, ids, pos)
 	if err == nil {
-		wk.placeTasks(user, active, moves)
+		wk.PlaceTasks(user, active, moves)
 	}
 	return err
 }
 
-// reorderTasks puts the open tasks ids, in that order, at pos in the manual
+// ReorderTasks puts the open tasks ids, in that order, at pos in the manual
 // order (moveTo: what a move in a list's view does, POST
 // /api/tasks/reorder's moves), in one commit by user; the MCP tools'
 // update_task. Returns those tasks, as written, in that order.
-func (wk *Wiki) reorderTasks(user asker, ids []string, pos orderPos, message string) ([]*Task, error) {
-	if err := wk.mayWriteTasks(user); err != nil {
+func (wk *Wiki) ReorderTasks(user Asker, ids []string, pos OrderPos, message string) ([]*Task, error) {
+	if err := wk.MayWriteTasks(user); err != nil {
 		return nil, err
 	}
-	wk.taskFiles.Lock()
-	defer wk.taskFiles.Unlock()
-	active, err := wk.taskFiles.ReadOpenStrict(user)
+	wk.TaskFiles.Lock()
+	defer wk.TaskFiles.Unlock()
+	active, err := wk.TaskFiles.ReadOpenStrict(user)
 	if err != nil {
 		return nil, err
 	}
@@ -1481,7 +1481,7 @@ func (wk *Wiki) reorderTasks(user asker, ids []string, pos orderPos, message str
 			moved = append(moved, t)
 		}
 	}
-	return moved, wk.taskFiles.WriteOpenLocked(user, active, message)
+	return moved, wk.TaskFiles.WriteOpenLocked(user, active, message)
 }
 
 // ---- undoing changes of tasks (Changes' Undo, undo_changes) ----
@@ -1503,9 +1503,9 @@ func (u *taskUndo) title() said {
 		t = u.left
 	}
 	if title := shortTitle(t); title != "" {
-		return msgQuoted.with(title)
+		return msgQuoted.With(title)
 	}
-	return msgUndoTaskUntitled.with()
+	return msgUndoTaskUntitled.With()
 }
 
 // sameTask: a and b are the same task, alike in their file and kept by
@@ -1522,20 +1522,20 @@ func sameTask(a, b *Task) bool {
 // it left it, read from the history (git show of the commit and its
 // parent): only at undo time, never to list Changes. A task that only
 // went into another file unchanged (its month's archive) is none of them.
-func (wk *Wiki) tasksOfCommit(sha string, files []fileChange) (map[string]*taskUndo, error) {
+func (wk *Wiki) tasksOfCommit(sha string, files []FileChange) (map[string]*taskUndo, error) {
 	before, after := map[string]*Task{}, map[string]*Task{}
 	read := func(rev, rel string, into map[string]*Task) error {
-		owner, _ := wk.taskFiles.FileOwner(rel)
-		text, ok := wk.gitShow(rev, filepath.Join(wk.cfg.Data, rel))
+		owner, _ := wk.TaskFiles.FileOwner(rel)
+		text, ok := wk.GitShow(rev, filepath.Join(wk.Cfg.Data, rel))
 		if !ok {
-			return refuseAs(refusedConflict, msgUndoTaskHistoryUnreadable, mdtext.RunePrefix(sha, 7))
+			return RefuseAs(RefusedConflict, msgUndoTaskHistoryUnreadable, mdtext.RunePrefix(sha, 7))
 		}
 		if strings.TrimSpace(text) == "" {
 			return nil
 		}
 		tasks, ok := taskmodel.Parse([]byte(text))
 		if !ok {
-			return refuseAs(refusedConflict, msgUndoTaskHistoryUnreadable, mdtext.RunePrefix(sha, 7))
+			return RefuseAs(RefusedConflict, msgUndoTaskHistoryUnreadable, mdtext.RunePrefix(sha, 7))
 		}
 		for _, t := range tasks {
 			if into[t.ID] == nil {
@@ -1577,7 +1577,7 @@ func (wk *Wiki) tasksOfCommit(sha string, files []fileChange) (map[string]*taskU
 // a commit that isn't among them changed one of the tasks in between:
 // what a later one found isn't what an earlier one left, and the undo
 // would take that along.
-func (wk *Wiki) taskUndoPlan(shas []string, files map[string][]fileChange) ([]*taskUndo, error) {
+func (wk *Wiki) taskUndoPlan(shas []string, files map[string][]FileChange) ([]*taskUndo, error) {
 	type step struct {
 		sha string
 		u   *taskUndo
@@ -1607,13 +1607,13 @@ func (wk *Wiki) taskUndoPlan(shas []string, files map[string][]fileChange) ([]*t
 			}
 			for _, s := range steps {
 				if _, ok := at[s.sha]; !ok {
-					return nil, refuse(msgUndoTaskTooFarBack, mdtext.RunePrefix(s.sha, 7))
+					return nil, Refuse(msgUndoTaskTooFarBack, mdtext.RunePrefix(s.sha, 7))
 				}
 			}
 			slices.SortFunc(steps, func(a, b step) int { return cmp.Compare(at[b.sha], at[a.sha]) }) // oldest first
 			for i := 1; i < len(steps); i++ {
 				if !sameTask(steps[i].u.to, steps[i-1].u.left) {
-					return nil, refuseAs(refusedConflict, msgUndoTaskChangedBetween, steps[i].u.title())
+					return nil, RefuseAs(RefusedConflict, msgUndoTaskChangedBetween, steps[i].u.title())
 				}
 			}
 		}
@@ -1631,7 +1631,7 @@ type taskUndoWrite struct {
 	back, gone, returned []string
 }
 
-// taskUndoLocked: the tasks of plan put back (under taskFiles.Lock), as
+// taskUndoLocked: the tasks of plan put back (under TaskFiles.Lock), as
 // the write that does it: each that is as the changes left it (Same, and
 // kept by the same owner: not changed again since, by anyone), back as it
 // was before them, whole, its history too (an undo from Changes is a
@@ -1639,15 +1639,15 @@ type taskUndoWrite struct {
 // before the change); one that already is as it was, left. Refused, before
 // anything is written, where a task was changed again since, or isn't the
 // user's to put back (mayUndoTask).
-func (wk *Wiki) taskUndoLocked(user asker, plan []*taskUndo) (*taskUndoWrite, error) {
-	if err := wk.mayWriteTasks(user); err != nil {
+func (wk *Wiki) taskUndoLocked(user Asker, plan []*taskUndo) (*taskUndoWrite, error) {
+	if err := wk.MayWriteTasks(user); err != nil {
 		return nil, err
 	}
 	ids := map[string]bool{}
 	for _, u := range plan {
 		ids[u.id] = true
 	}
-	active, closed, err := wk.taskFiles.ReadTasksForWriteLocked(user, ids)
+	active, closed, err := wk.TaskFiles.ReadTasksForWriteLocked(user, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -1658,24 +1658,24 @@ func (wk *Wiki) taskUndoLocked(user asker, plan []*taskUndo) (*taskUndoWrite, er
 		}
 	}
 	var every map[string]bool // every owner's ids: read when a task is to come back
-	lists := wk.taskLists(user)
+	lists := wk.TaskLists(user)
 	tw := &taskUndoWrite{}
 	put := map[string]bool{}
 	for _, u := range plan {
 		cur := current[u.id]
 		if cur == nil && u.left == nil {
 			if every == nil {
-				every = wk.taskFiles.IDsLocked()
+				every = wk.TaskFiles.IDsLocked()
 			}
 			if every[strings.ToLower(u.id)] { // there again, where user doesn't see it
-				return nil, refuseAs(refusedConflict, msgUndoTaskChangedSince, u.title())
+				return nil, RefuseAs(RefusedConflict, msgUndoTaskChangedSince, u.title())
 			}
 		}
 		switch {
 		case sameTask(cur, u.to):
 			continue // as it was already
 		case !sameTask(cur, u.left):
-			return nil, refuseAs(refusedConflict, msgUndoTaskChangedSince, u.title())
+			return nil, RefuseAs(RefusedConflict, msgUndoTaskChangedSince, u.title())
 		}
 		if err := wk.mayUndoTask(user, u, cur, lists); err != nil {
 			return nil, err
@@ -1690,7 +1690,7 @@ func (wk *Wiki) taskUndoLocked(user asker, plan []*taskUndo) (*taskUndoWrite, er
 			tw.back = append(tw.back, u.title().String())
 		}
 	}
-	tw.active, tw.closed = withoutIDs(active, put), withoutIDs(closed, put)
+	tw.active, tw.closed = WithoutIDs(active, put), WithoutIDs(closed, put)
 	for _, u := range plan {
 		if put[u.id] && u.to != nil {
 			if t := u.to.Clone(); t.IsOpen() {
@@ -1708,43 +1708,43 @@ func (wk *Wiki) taskUndoLocked(user asker, plan []*taskUndo) (*taskUndoWrite, er
 // tasks, asked of the place it goes back to and the one it leaves. A task
 // the changes made goes as deleting it goes (mayDeleteTask); one goes back
 // into its list only while that list is there and is the user's to write
-// (canWriteList), or into its user's own Inbox; a shared task never into
+// (CanWriteList), or into its user's own Inbox; a shared task never into
 // a private place, and into a list fewer people see only by who made it or
 // an admin (mayNarrowTask), as a move takes it there (applyList).
-func (wk *Wiki) mayUndoTask(user asker, u *taskUndo, cur *Task, lists map[string]ListInfo) error {
+func (wk *Wiki) mayUndoTask(user Asker, u *taskUndo, cur *Task, lists map[string]ListInfo) error {
 	if u.to == nil {
 		if !wk.mayDeleteTask(user, cur) {
-			return refuse(msgUndoTaskWouldDelete, u.title())
+			return Refuse(msgUndoTaskWouldDelete, u.title())
 		}
 		return nil
 	}
 	to := u.to
-	if to.Owner.Personal() && wk.lacksPrivate(user) {
-		return refuse(msgNoPrivate)
+	if to.Owner.Personal() && wk.LacksPrivate(user) {
+		return Refuse(msgNoPrivate)
 	}
 	if to.List != "" {
-		l, ok := lists[taskList(to, lists)]
+		l, ok := lists[TaskListRef(to, lists)]
 		if !ok {
-			return refuseAs(refusedConflict, msgUndoTaskListGone, u.title(), to.List)
+			return RefuseAs(RefusedConflict, msgUndoTaskListGone, u.title(), to.List)
 		}
-		if !wk.canWriteList(user, l) {
+		if !wk.CanWriteList(user, l) {
 			return errReadOnly
 		}
-	} else if wk.settings().Users != nil && !wk.ownerPlace(to.Owner).own(wk, user) {
-		return refuse(msgUndoTaskNoList, u.title())
+	} else if wk.Settings().Users != nil && !wk.OwnerPlace(to.Owner).Own(wk, user) {
+		return Refuse(msgUndoTaskNoList, u.title())
 	}
 	if cur == nil {
 		return nil
 	}
-	if l, ok := lists[taskList(cur, lists)]; ok && cur.List != "" && !wk.canWriteList(user, l) {
+	if l, ok := lists[TaskListRef(cur, lists)]; ok && cur.List != "" && !wk.CanWriteList(user, l) {
 		return errReadOnly
 	}
 	switch fromPrivate, toPrivate := cur.Owner.Personal(), to.Owner.Personal(); {
 	case toPrivate && !fromPrivate:
-		return refuse(msgUndoTaskUnshare, u.title())
+		return Refuse(msgUndoTaskUnshare, u.title())
 	case !toPrivate && !fromPrivate:
 		if lost := wk.taskLosers(cur.Owner, to.Owner); len(lost) > 0 && !wk.mayNarrowTask(user, cur) {
-			return refuse(msgUndoTaskListNarrows, namesOr(lost, 3), u.title(), to.List)
+			return Refuse(msgUndoTaskListNarrows, namesOr(lost, 3), u.title(), to.List)
 		}
 	}
 	return nil

@@ -21,16 +21,16 @@ type linkRow struct {
 // openLinks: the open links an admin made, for the Users tab, by name
 // (sign-ups' are no one's to revoke: they expire within a day).
 func (sv *server) openLinks() []linkRow {
-	links, err := sv.wk.readLinks()
+	links, err := sv.wk.ReadLinks()
 	if err != nil {
-		logf("%v", err)
+		Logf("%v", err)
 	}
-	links = slices.DeleteFunc(links, func(l welcomeLink) bool { return l.Kind == "signup" || !madeByAdmin(sv.wk.settings(), l) })
+	links = slices.DeleteFunc(links, func(l WelcomeLink) bool { return l.Kind == "signup" || !MadeByAdmin(sv.wk.Settings(), l) })
 	sort.Slice(links, func(i, j int) bool { return links[i].User < links[j].User })
 	var rows []linkRow
 	for _, l := range links {
 		rows = append(rows, linkRow{User: l.User, Kind: l.Kind, Role: l.Role, By: l.By,
-			Expires: l.Expires.In(sv.wk.zone()).Format("2 Jan 2006 15:04")})
+			Expires: l.Expires.In(sv.wk.Zone()).Format("2 Jan 2006 15:04")})
 	}
 	return rows
 }
@@ -52,25 +52,25 @@ func (sv *server) resetRoute(w http.ResponseWriter, r *http.Request) {
 }
 
 func (sv *server) linkRoute(w http.ResponseWriter, r *http.Request, kind, name, role string) {
-	if !sv.wk.mayMakeLink(userOf(r).Name) {
+	if !sv.wk.MayMakeLink(userOf(r).Name) {
 		sv.showUsers(w, r, http.StatusTooManyRequests, "", fmt.Sprintf("You made %d links in the last hour: "+
-			"try again later.", linksPerHour))
+			"try again later.", LinksPerHour))
 		return
 	}
-	token, err := sv.wk.makeLink(sv.wk.latestSettings(), kind, name, role, userOf(r).Name)
+	token, err := sv.wk.MakeLink(sv.wk.LatestSettings(), kind, name, role, userOf(r).Name)
 	if err != nil {
 		sv.showUsers(w, r, http.StatusConflict, "", "not made: "+err.Error())
 		return
 	}
 	v := sv.usersData(r)
-	v.Link, v.LinkUser, v.LinkKind = linkURL(siteURL(sv.wk.settings().BaseURL, r, ""), token), name, kind
+	v.Link, v.LinkUser, v.LinkKind = LinkURL(siteURL(sv.wk.Settings().BaseURL, r, ""), token), name, kind
 	sv.page(w, sv.newReq(r), http.StatusOK, "users.html", "Admin · Users", shell{}, v)
 }
 
 // revokeRoute: POST /admin/users/{name}/revoke, name's open link.
 func (sv *server) revokeRoute(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
-	found, err := sv.wk.revokeLink(name)
+	found, err := sv.wk.RevokeLink(name)
 	if err != nil {
 		serverError(w, r, err)
 		return
@@ -104,10 +104,10 @@ func (sv *server) welcomeRoute(w http.ResponseWriter, r *http.Request) {
 	dead := func(status int, msg string) {
 		sv.page(w, rq, status, "welcome.html", "Link", shell{noActions: true}, &welcomeView{Dead: true, Error: msg})
 	}
-	var link *welcomeLink
-	ok, wait := sv.wk.welcomeThrottle.try(sv.wk, key, "", func() bool {
-		link = sv.wk.findLink(r.PathValue("token"))
-		return link != nil && sv.wk.settings().Users != nil && (link.Kind != "signup" || sv.wk.signupOn(sv.wk.settings()))
+	var link *WelcomeLink
+	ok, wait := sv.wk.WelcomeThrottle.Try(sv.wk, key, "", func() bool {
+		link = sv.wk.FindLink(r.PathValue("token"))
+		return link != nil && sv.wk.Settings().Users != nil && (link.Kind != "signup" || sv.wk.SignupOn(sv.wk.Settings()))
 	})
 	if wait > 0 {
 		dead(http.StatusTooManyRequests, waitMessage(wait))
@@ -126,7 +126,7 @@ func (sv *server) welcomeRoute(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case link.Kind == "signup" && v.User == "":
 			v.Error = "Choose a user name."
-		case utf8.RuneCountInString(password) < passwordMin:
+		case utf8.RuneCountInString(password) < PasswordMin:
 			v.Error = "Choose a password of at least 8 characters."
 		case password != r.PostFormValue("again"):
 			v.Error = "The passwords differ."
@@ -138,8 +138,8 @@ func (sv *server) welcomeRoute(w http.ResponseWriter, r *http.Request) {
 			var hash string
 			var pending bool
 			var err error
-			_, wait := sv.wk.welcomeThrottle.try(sv.wk, key, "names "+link.Hash, func() bool {
-				hash, pending, err = sv.wk.useSignup(link, v.User, password)
+			_, wait := sv.wk.WelcomeThrottle.Try(sv.wk, key, "names "+link.Hash, func() bool {
+				hash, pending, err = sv.wk.UseSignup(link, v.User, password)
 				return err == nil
 			})
 			if wait > 0 {
@@ -158,7 +158,7 @@ func (sv *server) welcomeRoute(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, "/", http.StatusSeeOther)
 			return
 		default:
-			hash, err := sv.wk.useLink(link, password)
+			hash, err := sv.wk.UseLink(link, password)
 			if err != nil {
 				v.Error = err.Error()
 				break

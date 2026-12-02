@@ -8,6 +8,6 @@ import (
 	"os"
 )
 
-func logf(format string, args ...any) {
+func Logf(format string, args ...any) {
 	fmt.Fprintf(os.Stderr, "Zonewiki: "+format+"\n", args...)
 }

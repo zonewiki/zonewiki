@@ -2,31 +2,31 @@
 // admin's users page (admin.go), in the order of their calls.
 package main
 
-// A group's name and the groups a group includes (groupsNamed, oneGroupName).
+// A group's name and the groups a group includes (GroupsNamed, OneGroupName).
 const (
 	msgGroupNameInvalid message = "\"%s\" isn't a group's name: %s."
-	// msgGroupNameRule: what a group's name is, as every refusal of one
+	// MsgGroupNameRule: what a group's name is, as every refusal of one
 	// says it, and the commands and the settings file's errors too.
-	msgGroupNameRule message = "lowercase letters, digits and hyphens, at most 40"
+	MsgGroupNameRule message = "lowercase letters, digits and hyphens, at most 40"
 	msgNoGroup       message = "There is no group called %s. A group is made on Groups first."
 )
 
-// The people named for a group (usersNamed, makeGroupOp).
+// The people named for a group (usersNamed, MakeGroupOp).
 const (
 	msgGroupNotUser message = "\"%s\" is not a user of this wiki."
 )
 
-// Changing who is in a group (groupPeopleOp).
+// Changing who is in a group (GroupPeopleOp).
 const (
 	msgGroupKeepsOwner message = "A group keeps an owner: name who takes it over before you take yourself out."
 )
 
-// Renaming a group (renameGroupOp).
+// Renaming a group (RenameGroupOp).
 const (
 	msgGroupAlreadyCalled message = "The group is called %s already."
 )
 
-// What keeps a group from going (groupKept).
+// What keeps a group from going (GroupKept).
 const (
 	msgGroupHasTaskList message = "The group has a task list (%s): its owners move it to everyone (Who sees it…), or delete it, first."
 	// The lists in msgGroupHasTaskList: those user sees and how many more,
@@ -36,17 +36,17 @@ const (
 	msgGroupIncludedIn     message = "The group %s is made of %s among others: an admin takes it out of %s first, or removes it."
 )
 
-// Removing a group (removeGroupOp).
+// Removing a group (RemoveGroupOp).
 const (
 	msgGroupHasPages message = "The group has pages: say what becomes of them, move them to the wiki or delete them."
 )
 
 // Making a group of groups (groupIncludesRoute).
 const (
-	msgGroupExists message = "There is a group %s already. What it includes is under its Manage…."
+	MsgGroupExists message = "There is a group %s already. What it includes is under its Manage…."
 )
 
-// Signing up with a welcome link (useSignup, signup.go).
+// Signing up with a welcome link (UseSignup, signup.go).
 const (
 	msgSignupNameInvalid  message = "Use lowercase letters, digits and hyphens for your user name (e.g. alice, mary-ann)."
 	msgSignupNameTaken    message = "The user name %s is taken: choose another."
@@ -55,20 +55,20 @@ const (
 
 // Disabling a user (userDisableRoute, admin.go).
 const (
-	msgAdminNoDisablingSelf message = "not changed: you can't disable yourself here. Another admin can."
+	MsgAdminNoDisablingSelf message = "not changed: you can't disable yourself here. Another admin can."
 )
 
 // Removing a user (userRemoveRoute, admin.go).
 const (
-	msgAdminNoRemovingSelf message = "not changed: you can't remove yourself here. Another admin can, or it's done on the host: zonewiki user remove %s."
+	MsgAdminNoRemovingSelf message = "not changed: you can't remove yourself here. Another admin can, or it's done on the host: zonewiki user remove %s."
 )
 
-// A group's name that is taken (groupTakenMsg).
+// A group's name that is taken (GroupTakenMsg).
 const (
 	msgGroupNameTaken message = "The name %s is taken (by a group, a folder in %s/ or a task list that is for it, now or before). Choose another."
 )
 
-// A name that can't be a user's (reservedNameMsg, users.go): the visitors'
+// A name that can't be a user's (ReservedNameMsg, users.go): the visitors'
 // name, or one a task's assignee means otherwise.
 const (
 	msgUserNameVisitor  message = "\"%s\" can't be a user name: a public wiki's visitors change pages as \"%s\", and a user's changes would look like theirs. Choose another."

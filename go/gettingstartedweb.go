@@ -25,27 +25,27 @@ type gettingStartedView struct {
 // below its title (frontmatter aside), only to who may change it, never
 // in sharing mode.
 func (sv *server) gettingStarted(rq *Req, slug, content string) *gettingStartedView {
-	if slug != "index" || rq.sharing || rq.user.Name == visitor || !sv.wk.canWrite(rq.user, slug) {
+	if slug != "index" || rq.Sharing || rq.User.Name == Visitor || !sv.wk.CanWrite(rq.User, slug) {
 		return nil
 	}
 	if _, body := mdtext.ParseFrontmatter(content); strings.TrimSpace(mdtext.StripH1(body)) != "" {
 		return nil
 	}
-	s := sv.wk.settings()
+	s := sv.wk.Settings()
 	return &gettingStartedView{
-		Examples: !exists(sv.wk.safePath(examplesIndex)) && sv.wk.canWrite(rq.user, examplesIndex),
-		Invite:   s.Users != nil && s.isAdmin(rq.user.Name),
+		Examples: !Exists(sv.wk.SafePath(ExamplesIndex)) && sv.wk.CanWrite(rq.User, ExamplesIndex),
+		Invite:   s.Users != nil && s.IsAdmin(rq.User.Name),
 	}
 }
 
 // examplePagesRoute: Add example pages, then their index. Example pages
 // there already (a second click, another tab) open as they are.
 func (sv *server) examplePagesRoute(w http.ResponseWriter, r *http.Request) {
-	if !exists(sv.wk.safePath(examplesIndex)) {
-		if err := sv.wk.examplePagesOp(userOf(r)); err != nil {
+	if !Exists(sv.wk.SafePath(ExamplesIndex)) {
+		if err := sv.wk.ExamplePagesOp(userOf(r)); err != nil {
 			pageFailed(w, r, err)
 			return
 		}
 	}
-	http.Redirect(w, r, mdtext.PathURL("page", examplesIndex), http.StatusSeeOther)
+	http.Redirect(w, r, mdtext.PathURL("page", ExamplesIndex), http.StatusSeeOther)
 }

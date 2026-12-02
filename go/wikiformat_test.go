@@ -23,7 +23,7 @@ func TestWikiFormatRead(t *testing.T) {
 	if n, err := wk.checkWikiFormat(); n != 0 || err != nil {
 		t.Errorf("without the file: %d, %v", n, err)
 	}
-	for text, want := range map[string]int{"1\n": 1, " 1 \r\n": 1, "0\n": 0, strconv.Itoa(wikiFormat): wikiFormat} {
+	for text, want := range map[string]int{"1\n": 1, " 1 \r\n": 1, "0\n": 0, strconv.Itoa(WikiFormat): WikiFormat} {
 		writeFormatFile(t, wk, text)
 		if n, err := wk.checkWikiFormat(); n != want || err != nil {
 			t.Errorf("%q: %d, %v", text, n, err)
@@ -35,9 +35,9 @@ func TestWikiFormatRead(t *testing.T) {
 			t.Errorf("%q: %v", text, err)
 		}
 	}
-	writeFormatFile(t, wk, strconv.Itoa(wikiFormat+1)+"\n")
+	writeFormatFile(t, wk, strconv.Itoa(WikiFormat+1)+"\n")
 	_, err := wk.checkWikiFormat()
-	if err == nil || !strings.Contains(err.Error(), fmt.Sprintf("format %d (.zone-format), which a newer Zonewiki wrote", wikiFormat+1)) {
+	if err == nil || !strings.Contains(err.Error(), fmt.Sprintf("format %d (.zone-format), which a newer Zonewiki wrote", WikiFormat+1)) {
 		t.Errorf("a newer format: %v", err)
 	}
 }
@@ -52,37 +52,37 @@ func TestWikiFormatNoted(t *testing.T) {
 	}
 	page := "# Shop\n\n[[tasks: list=shop view=focus pin=1]]\n"
 	wk := testWiki(t, map[string]string{"shop": page})
-	wk.cfg.GitEnabled = true
-	wk.gitSetup()
+	wk.Cfg.GitEnabled = true
+	wk.GitSetup()
 	reg := `{"version": 1, "lists": [{"name": "work", "view": "plan"}]}`
 	writeRegistry(t, wk, "", reg)
-	wk.runGit("add", "-A")
-	wk.runGit("commit", "-q", "-m", "A wiki")
+	wk.RunGit("add", "-A")
+	wk.RunGit("commit", "-q", "-m", "A wiki")
 	start := func() {
 		t.Helper()
 		format, err := wk.checkWikiFormat()
 		if err != nil {
 			t.Fatal(err)
 		}
-		wk.setUpTasks()
+		wk.SetUpTasks()
 		wk.noteWikiFormat(format)
 	}
 	start()
-	if got := fileText(t, wk.formatPath()); got != strconv.Itoa(wikiFormat)+"\n" {
+	if got := fileText(t, wk.formatPath()); got != strconv.Itoa(WikiFormat)+"\n" {
 		t.Errorf(".zone-format says %q", got)
 	}
-	if got := strings.TrimSpace(wk.runGit("log", "--format=%s", "--", formatFileName).Stdout); got != "Note the format of the wiki's files" {
+	if got := strings.TrimSpace(wk.RunGit("log", "--format=%s", "--", FormatFileName).Stdout); got != "Note the format of the wiki's files" {
 		t.Errorf("its commits: %q", got)
 	}
-	if got := wk.runGit("status", "--porcelain", "--untracked-files=all").Stdout; got != "" {
+	if got := wk.RunGit("status", "--porcelain", "--untracked-files=all").Stdout; got != "" {
 		t.Errorf("not committed: %q", got)
 	}
-	if fileText(t, wk.safePath("shop")) != page || fileText(t, wk.taskFiles.ListsPath("")) != reg {
-		t.Errorf("taken over: page %q, registry %q", fileText(t, wk.safePath("shop")), fileText(t, wk.taskFiles.ListsPath("")))
+	if fileText(t, wk.SafePath("shop")) != page || fileText(t, wk.TaskFiles.ListsPath("")) != reg {
+		t.Errorf("taken over: page %q, registry %q", fileText(t, wk.SafePath("shop")), fileText(t, wk.TaskFiles.ListsPath("")))
 	}
-	head := wk.runGit("rev-parse", "HEAD").Stdout
+	head := wk.RunGit("rev-parse", "HEAD").Stdout
 	start()
-	if wk.runGit("rev-parse", "HEAD").Stdout != head {
-		t.Errorf("a start that found the file committed: %s", wk.runGit("log", "--format=%s", "-3").Stdout)
+	if wk.RunGit("rev-parse", "HEAD").Stdout != head {
+		t.Errorf("a start that found the file committed: %s", wk.RunGit("log", "--format=%s", "-3").Stdout)
 	}
 }

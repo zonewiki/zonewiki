@@ -3,7 +3,7 @@
 // since the last one (updates on their tasks, changes to the pages they
 // watch) and what is due today. A morning with nothing of those sends
 // nothing. It is a listing made of the same rules the app shows by
-// (newsFor, watched.news, mineFilter), asked for the user it goes to:
+// (NewsFor, Watched.news, MineFilter), asked for the user it goes to:
 // nothing in it that they don't see.
 package main
 
@@ -40,27 +40,27 @@ type digestSent struct {
 	At  int64  `json:"at"`
 }
 
-func (wk *Wiki) digestPath() string { return wk.statePath("digest.json") }
+func (wk *Wiki) digestPath() string { return wk.StatePath("digest.json") }
 
 // loadDigests reads the file once for a wiki's folder (digestState locked).
 func (wk *Wiki) loadDigests() {
-	if wk.digestState.by != nil && wk.digestState.dir == wk.cfg.Data {
+	if wk.digestState.by != nil && wk.digestState.dir == wk.Cfg.Data {
 		return
 	}
-	wk.digestState.dir, wk.digestState.by = wk.cfg.Data, map[string]digestSent{}
+	wk.digestState.dir, wk.digestState.by = wk.Cfg.Data, map[string]digestSent{}
 	if raw, err := os.ReadFile(wk.digestPath()); err == nil {
 		_ = json.Unmarshal(raw, &wk.digestState.by)
 	}
 }
 
-// startDigests looks every minute whether the morning's mail is due, from
+// StartDigests looks every minute whether the morning's mail is due, from
 // the start on: a Zonewiki that is started for it (one asleep until its
 // socket is asked) sends it then.
-func (wk *Wiki) startDigests() {
+func (wk *Wiki) StartDigests() {
 	go func() {
 		for {
-			wk.sendDigests(wk.now())
-			wk.writeWake(wk.now())
+			wk.sendDigests(wk.Now())
+			wk.WriteWake(wk.Now())
 			select {
 			case <-time.After(time.Minute):
 			case <-wk.digestKick:
@@ -81,20 +81,20 @@ func (wk *Wiki) kickDigests() {
 // A user is noted as looked into before their mail goes out: a mail is
 // rather lost than sent twice.
 func (wk *Wiki) sendDigests(t time.Time) {
-	s := wk.current.Load()
-	if !wk.cfg.Mail.on() || s.Users == nil || t.Hour() < digestFrom || t.Hour() >= digestUntil {
+	s := wk.Current.Load()
+	if !wk.Cfg.Mail.On() || s.Users == nil || t.Hour() < digestFrom || t.Hour() >= digestUntil {
 		return
 	}
-	wk.digestsRunning.Store(true)
+	wk.DigestsRunning.Store(true)
 	looked := false
 	defer func() {
-		if looked && wk.digestsSent != nil {
+		if looked && wk.DigestsSent != nil {
 			// From here a Zonewiki nobody asked counts its minute (exitWhenIdle).
-			wk.digestsSent()
+			wk.DigestsSent()
 		}
-		wk.digestsRunning.Store(false)
+		wk.DigestsRunning.Store(false)
 	}()
-	day := isoDay(t)
+	day := IsoDay(t)
 	names := make([]string, 0, len(s.Users))
 	for name := range s.Users {
 		names = append(names, name)
@@ -120,7 +120,7 @@ func (wk *Wiki) sendDigests(t time.Time) {
 		wk.digestState.Unlock()
 		if err != nil {
 			// Not noted: the mail would go out again every minute.
-			logf("the morning's mail: %s could not be written, so no mail to %s: %v", wk.digestPath(), name, err)
+			Logf("the morning's mail: %s could not be written, so no mail to %s: %v", wk.digestPath(), name, err)
 			continue
 		}
 		since := time.Unix(last.At, 0)
@@ -132,8 +132,8 @@ func (wk *Wiki) sendDigests(t time.Time) {
 			continue
 		}
 		subject, body := d.mail(s)
-		if err := wk.sendMail(wk.cfg.Mail, s.Users[name].Email, subject, body); err != nil {
-			logf("the morning's mail to %s: %v", name, err)
+		if err := wk.SendMail(wk.Cfg.Mail, s.Users[name].Email, subject, body); err != nil {
+			Logf("the morning's mail to %s: %v", name, err)
 		}
 	}
 }
@@ -147,15 +147,15 @@ func (wk *Wiki) sendDigests(t time.Time) {
 // them still waits for this morning's. With nobody who wants the mail there
 // is no file. It means "from then on": whoever starts Zonewiki sets the pace.
 
-func (wk *Wiki) wakePath() string { return wk.statePath("wake") }
+func (wk *Wiki) wakePath() string { return wk.StatePath("wake") }
 
 // nextWake: the moment the file names at t, ok false for none.
 func (wk *Wiki) nextWake(s *Settings, t time.Time) (at time.Time, ok bool) {
-	if !wk.cfg.Mail.on() || s.Users == nil {
+	if !wk.Cfg.Mail.On() || s.Users == nil {
 		return time.Time{}, false
 	}
-	t = t.In(wk.zone())
-	day := isoDay(t)
+	t = t.In(wk.Zone())
+	day := IsoDay(t)
 	wants, waits := false, false
 	wk.digestState.Lock()
 	wk.loadDigests()
@@ -169,23 +169,23 @@ func (wk *Wiki) nextWake(s *Settings, t time.Time) (at time.Time, ok bool) {
 	if !wants {
 		return time.Time{}, false
 	}
-	morning := time.Date(t.Year(), t.Month(), t.Day(), digestFrom, 0, 0, 0, wk.zone())
+	morning := time.Date(t.Year(), t.Month(), t.Day(), digestFrom, 0, 0, 0, wk.Zone())
 	if t.Hour() < digestFrom || (waits && t.Hour() < digestUntil) {
 		return morning, true
 	}
-	return time.Date(t.Year(), t.Month(), t.Day()+1, digestFrom, 0, 0, 0, wk.zone()), true
+	return time.Date(t.Year(), t.Month(), t.Day()+1, digestFrom, 0, 0, 0, wk.Zone()), true
 }
 
-// writeWake leaves .zone/wake as nextWake says at t: written when it
+// WriteWake leaves .zone/wake as nextWake says at t: written when it
 // changes, removed when nobody wants the mail.
-func (wk *Wiki) writeWake(t time.Time) {
+func (wk *Wiki) WriteWake(t time.Time) {
 	line := ""
-	if at, ok := wk.nextWake(wk.current.Load(), t); ok {
+	if at, ok := wk.nextWake(wk.Current.Load(), t); ok {
 		line = at.UTC().Format(time.RFC3339) + "\n"
 	}
 	wk.wakeWritten.Lock()
 	defer wk.wakeWritten.Unlock()
-	if wk.wakeWritten.known && wk.wakeWritten.dir == wk.cfg.Data && wk.wakeWritten.line == line {
+	if wk.wakeWritten.known && wk.wakeWritten.dir == wk.Cfg.Data && wk.wakeWritten.line == line {
 		return
 	}
 	var err error
@@ -197,10 +197,10 @@ func (wk *Wiki) writeWake(t time.Time) {
 		err = atomicfile.WriteOwnerOnly(wk.wakePath(), line)
 	}
 	if err != nil {
-		logf("when to be started: %s could not be written: %v", wk.wakePath(), err)
+		Logf("when to be started: %s could not be written: %v", wk.wakePath(), err)
 		return
 	}
-	wk.wakeWritten.dir, wk.wakeWritten.line, wk.wakeWritten.known = wk.cfg.Data, line, true
+	wk.wakeWritten.dir, wk.wakeWritten.line, wk.wakeWritten.known = wk.Cfg.Data, line, true
 }
 
 // digest: what a morning's mail tells one user.
@@ -214,7 +214,7 @@ type digest struct {
 	OlderUpdates int
 	// Mentions: the pages that mention the user since the last mail and
 	// that they haven't opened; OlderMentions: how many more from before it.
-	Mentions      []shownMention
+	Mentions      []ShownMention
 	OlderMentions int
 	// Pages: the watched pages changed since the last mail that have news;
 	// OlderPages: how many more have news from before it.
@@ -242,30 +242,30 @@ func (d digest) worthSending() bool {
 // since since. Everything is asked as that user: the tasks they see, the
 // pages they watch and see.
 func (wk *Wiki) digestFor(name string, since, t time.Time) digest {
-	user := asUser(name)
+	user := AsUser(name)
 	d := digest{user: name, since: since}
-	day, sinceMinute := isoDay(t), since.Format("2006-01-02T15:04")
+	day, sinceMinute := IsoDay(t), since.Format("2006-01-02T15:04")
 	// A viewer's is of the pages they watch alone: nothing is given to
-	// them, and every list counts as theirs (mineFilter), so what is due
+	// them, and every list counts as theirs (MineFilter), so what is due
 	// would be the whole wiki's.
-	tasks := wk.current.Load().assignable(name)
-	open := wk.taskFiles.Open(user)
+	tasks := wk.Current.Load().Assignable(name)
+	open := wk.TaskFiles.Open(user)
 	// Updates: by when their latest news came, the latest first.
 	type update struct {
 		digestTask
 		at string
 	}
 	var updates []update
-	for _, task := range wk.updatesFor(user, open, wk.recentUpdates(user)) {
+	for _, task := range wk.UpdatesFor(user, open, wk.RecentUpdates(user)) {
 		if !tasks {
 			break
 		}
-		all := wk.newsAll(task, user)
+		all := wk.NewsAll(task, user)
 		if len(all) == 0 {
 			continue
 		}
 		if at := all[len(all)-1].At; at >= sinceMinute {
-			updates = append(updates, update{digestTask{task.ID, oneLine(task.Title), newsText(all, "you", " · ")}, at})
+			updates = append(updates, update{digestTask{task.ID, oneLine(task.Title), NewsText(all, "you", " · ")}, at})
 		} else {
 			d.OlderUpdates++
 		}
@@ -275,7 +275,7 @@ func (wk *Wiki) digestFor(name string, since, t time.Time) digest {
 		d.Updates = append(d.Updates, u.digestTask)
 	}
 	// Mentions on pages, the latest first.
-	for _, m := range wk.mentionsFor(user) {
+	for _, m := range wk.MentionsFor(user) {
 		if m.At.After(since) {
 			d.Mentions = append(d.Mentions, m)
 		} else {
@@ -283,7 +283,7 @@ func (wk *Wiki) digestFor(name string, since, t time.Time) digest {
 		}
 	}
 	// Watched pages, A–Z.
-	news := wk.watchNewsFor(user, nil)
+	news := wk.WatchNewsFor(user, nil)
 	for slug, c := range news {
 		if c.at <= since.Unix() {
 			d.OlderPages++
@@ -293,7 +293,7 @@ func (wk *Wiki) digestFor(name string, since, t time.Time) digest {
 	}
 	sort.Slice(d.Pages, func(i, j int) bool { return d.Pages[i].Slug < d.Pages[j].Slug })
 	// What is due, of My tasks: the earliest first.
-	mine := wk.mineFilter(user, wk.taskLists(user))
+	mine := wk.MineFilter(user, wk.TaskLists(user))
 	var due []*Task
 	for _, task := range open {
 		if tasks && task.DueDate != "" && task.DueDate <= day && mine(task) {
@@ -302,7 +302,7 @@ func (wk *Wiki) digestFor(name string, since, t time.Time) digest {
 	}
 	slices.SortStableFunc(due, func(a, b *Task) int { return strings.Compare(a.DueDate, b.DueDate) })
 	for _, task := range due {
-		if taskOverdue(task, day) {
+		if TaskOverdue(task, day) {
 			d.Overdue = append(d.Overdue, digestTask{task.ID, oneLine(task.Title), "due " + task.DueDate})
 		} else {
 			d.DueToday = append(d.DueToday, digestTask{task.ID, oneLine(task.Title), ""})
@@ -320,14 +320,14 @@ func (d digest) subject() string {
 		if n == 1 {
 			parts = append(parts, "1 "+one)
 		} else if n > 1 {
-			parts = append(parts, itoa(n)+" "+many)
+			parts = append(parts, Itoa(n)+" "+many)
 		}
 	}
 	count(len(d.Updates), "update", "updates")
 	count(len(d.Mentions), "mention", "mentions")
 	count(len(d.Pages), "watched page changed", "watched pages changed")
 	count(len(d.DueToday), "task due today", "tasks due today")
-	return appName + ": " + strings.Join(parts, ", ")
+	return AppName + ": " + strings.Join(parts, ", ")
 }
 
 // mail: the mail's subject and text. Links only where Zonewiki knows its
@@ -357,13 +357,13 @@ func (d digest) mail(s *Settings) (subject, body string) {
 			link("/tasks?task=" + t.ID)
 		}
 	}
-	fmt.Fprintf(&b, "Good morning, %s. On %s since %s:\n", d.user, appName, d.since.Format("Jan 2, 15:04"))
+	fmt.Fprintf(&b, "Good morning, %s. On %s since %s:\n", d.user, AppName, d.since.Format("Jan 2, 15:04"))
 	tasks("UPDATES ON YOUR TASKS", d.Updates)
 	if d.OlderUpdates > 0 && len(d.Updates) > 0 {
-		fmt.Fprintf(&b, "\n  and %d %s from before, not read yet\n", d.OlderUpdates, plural(d.OlderUpdates, "update"))
+		fmt.Fprintf(&b, "\n  and %d %s from before, not read yet\n", d.OlderUpdates, Plural(d.OlderUpdates, "update"))
 	}
 	if len(d.Updates) > 0 && s.BaseURL != "" {
-		b.WriteString("\n  All of them: " + s.BaseURL + updatesHref + "\n")
+		b.WriteString("\n  All of them: " + s.BaseURL + UpdatesHref + "\n")
 	}
 	if len(d.Mentions) > 0 {
 		b.WriteString("\nMENTIONS\n")
@@ -383,10 +383,10 @@ func (d digest) mail(s *Settings) (subject, body string) {
 			link(m.Href)
 		}
 		if d.OlderMentions > 0 {
-			fmt.Fprintf(&b, "\n  and %d %s from before, not read yet\n", d.OlderMentions, plural(d.OlderMentions, "mention"))
+			fmt.Fprintf(&b, "\n  and %d %s from before, not read yet\n", d.OlderMentions, Plural(d.OlderMentions, "mention"))
 		}
 		if s.BaseURL != "" {
-			b.WriteString("\n  All of them: " + s.BaseURL + updatesHref + "\n")
+			b.WriteString("\n  All of them: " + s.BaseURL + UpdatesHref + "\n")
 		}
 	}
 	if len(d.Pages) > 0 {
@@ -404,18 +404,18 @@ func (d digest) mail(s *Settings) (subject, body string) {
 			link(mdtext.PathURL("page", p.Slug))
 		}
 		if d.OlderPages > 0 {
-			fmt.Fprintf(&b, "\n  and %d %s changed before, not looked at yet\n", d.OlderPages, plural(d.OlderPages, "page"))
+			fmt.Fprintf(&b, "\n  and %d %s changed before, not looked at yet\n", d.OlderPages, Plural(d.OlderPages, "page"))
 		}
 		if s.BaseURL != "" {
-			b.WriteString("\n  What changed: " + s.BaseURL + watchedHref + "\n")
+			b.WriteString("\n  What changed: " + s.BaseURL + WatchedHref + "\n")
 		}
 	}
 	tasks("DUE TODAY", d.DueToday)
 	tasks("OVERDUE", d.Overdue)
 	if s.BaseURL != "" && len(d.DueToday)+len(d.Overdue) > 0 {
-		b.WriteString("\n  Your tasks: " + s.BaseURL + mineHref + "\n")
+		b.WriteString("\n  Your tasks: " + s.BaseURL + MineHref + "\n")
 	}
-	if s.mayViewerDigest(d.user) {
+	if s.MayViewerDigest(d.user) {
 		b.WriteString(mailFooter(s, "on a morning when pages you watch changed or a page mentions you"))
 	} else {
 		b.WriteString(mailFooter(s, "on a morning that has something new for you or due today"))

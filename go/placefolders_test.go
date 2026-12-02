@@ -21,7 +21,7 @@ import (
 // through an interface, a field reached through an imported generic, a
 // function groups.go hands it (homeAnew), anything reached through a
 // third file, a string or a comment. Nor what another file declares
-// about groups (users.go's isGroup, managesGroup): that placefolders.go
+// about groups (users.go's isGroup, ManagesGroup): that placefolders.go
 // asks none of it is kept by reading.
 func TestAPlacesFolderNeedsNoGroupsPage(t *testing.T) {
 	const people, folders = "groups.go", "placefolders.go"
@@ -37,7 +37,7 @@ func TestAPlacesFolderNeedsNoGroupsPage(t *testing.T) {
 		}
 		if obj := s.info.Uses[id]; obj != nil && obj.Pos().IsValid() && s.fset.Position(obj.Pos()).Filename == people {
 			at := s.fset.Position(id.Pos())
-			found = append(found, id.Name+" ("+at.Filename+":"+itoa(at.Line)+")")
+			found = append(found, id.Name+" ("+at.Filename+":"+Itoa(at.Line)+")")
 		}
 		return true
 	})

@@ -84,9 +84,9 @@ func (s *fakeSMTP) serve(conn net.Conn, starttls bool) {
 	}
 }
 
-func (s *fakeSMTP) config(tlsMode string) mailConfig {
+func (s *fakeSMTP) config(tlsMode string) MailConfig {
 	host, port, _ := net.SplitHostPort(s.ln.Addr().String())
-	m, err := loadMail(envMap{"ZONE_SMTP_HOST": host, "ZONE_SMTP_PORT": port,
+	m, err := LoadMail(envMap{"ZONE_SMTP_HOST": host, "ZONE_SMTP_PORT": port,
 		"ZONE_SMTP_TLS": tlsMode, "ZONE_MAIL_FROM": "wiki@example.org"}.get)
 	if err != nil {
 		panic(err)
@@ -99,9 +99,9 @@ type envMap map[string]string
 func (e envMap) get(k string) string { return e[k] }
 
 func TestSendMail(t *testing.T) {
-	wk := newWiki()
+	wk := NewWiki()
 	s := startSMTP(t, false)
-	if err := wk.sendMail(s.config("none"), "ann@example.org", "Grüße from Zonewiki", "Line one\nline two"); err != nil {
+	if err := wk.SendMail(s.config("none"), "ann@example.org", "Grüße from Zonewiki", "Line one\nline two"); err != nil {
 		t.Fatal(err)
 	}
 	s.mu.Lock()
@@ -122,9 +122,9 @@ func TestSendMail(t *testing.T) {
 }
 
 func TestSendMailWantsSTARTTLS(t *testing.T) {
-	wk := newWiki()
+	wk := NewWiki()
 	s := startSMTP(t, false)
-	err := wk.sendMail(s.config("starttls"), "ann@example.org", "x", "y")
+	err := wk.SendMail(s.config("starttls"), "ann@example.org", "x", "y")
 	if err == nil || !strings.Contains(err.Error(), "doesn't offer STARTTLS") {
 		t.Fatalf("%v", err)
 	}
@@ -136,33 +136,33 @@ func TestSendMailWantsSTARTTLS(t *testing.T) {
 }
 
 func TestSendMailServerDown(t *testing.T) {
-	wk := newWiki()
+	wk := NewWiki()
 	ln, _ := net.Listen("tcp", "127.0.0.1:0")
 	addr := ln.Addr().String()
 	ln.Close()
 	host, port, _ := net.SplitHostPort(addr)
-	m, _ := loadMail(envMap{"ZONE_SMTP_HOST": host, "ZONE_SMTP_PORT": port, "ZONE_SMTP_TLS": "none",
+	m, _ := LoadMail(envMap{"ZONE_SMTP_HOST": host, "ZONE_SMTP_PORT": port, "ZONE_SMTP_TLS": "none",
 		"ZONE_MAIL_FROM": "w@example.org"}.get)
 	defer func(d time.Duration) { mailDialTimeout = d }(mailDialTimeout)
 	mailDialTimeout = 2 * time.Second
-	if err := wk.sendMail(m, "a@example.org", "x", "y"); err == nil || !strings.Contains(err.Error(), addr) {
+	if err := wk.SendMail(m, "a@example.org", "x", "y"); err == nil || !strings.Contains(err.Error(), addr) {
 		t.Fatalf("%v", err)
 	}
 }
 
 func TestLoadMail(t *testing.T) {
-	if m, err := loadMail(envMap{}.get); err != nil || m.Host != "" {
+	if m, err := LoadMail(envMap{}.get); err != nil || m.Host != "" {
 		t.Errorf("none: %v %+v", err, m)
 	}
-	m, err := loadMail(envMap{"ZONE_SMTP_HOST": "mail.example.org", "ZONE_MAIL_FROM": "w@example.org"}.get)
+	m, err := LoadMail(envMap{"ZONE_SMTP_HOST": "mail.example.org", "ZONE_MAIL_FROM": "w@example.org"}.get)
 	if err != nil || m.Port != 587 || m.TLS != "starttls" {
 		t.Errorf("defaults: %v %+v", err, m)
 	}
-	m, err = loadMail(envMap{"ZONE_SMTP_HOST": "m", "ZONE_SMTP_PORT": "465", "ZONE_MAIL_FROM": "w@example.org"}.get)
+	m, err = LoadMail(envMap{"ZONE_SMTP_HOST": "m", "ZONE_SMTP_PORT": "465", "ZONE_MAIL_FROM": "w@example.org"}.get)
 	if err != nil || m.TLS != "tls" {
 		t.Errorf("465: %v %+v", err, m)
 	}
-	m, err = loadMail(envMap{"ZONE_SMTP_HOST": "m", "ZONE_SMTP_TLS": "TLS", "ZONE_MAIL_FROM": "w@example.org"}.get)
+	m, err = LoadMail(envMap{"ZONE_SMTP_HOST": "m", "ZONE_SMTP_TLS": "TLS", "ZONE_MAIL_FROM": "w@example.org"}.get)
 	if err != nil || m.Port != 465 {
 		t.Errorf("tls: %v %+v", err, m)
 	}
@@ -174,7 +174,7 @@ func TestLoadMail(t *testing.T) {
 		"ZONE_SMTP_TLS=maybe":           {"ZONE_SMTP_HOST": "m", "ZONE_SMTP_TLS": "maybe", "ZONE_MAIL_FROM": "w@x.org"},
 		"ZONE_SMTP_USER isn't":          {"ZONE_SMTP_HOST": "m", "ZONE_SMTP_PASSWORD": "pw", "ZONE_MAIL_FROM": "w@x.org"},
 	} {
-		if _, err := loadMail(want.get); err == nil || !strings.Contains(err.Error(), env) {
+		if _, err := LoadMail(want.get); err == nil || !strings.Contains(err.Error(), env) {
 			t.Errorf("%v: %v, want %q", want, err, env)
 		}
 	}
@@ -187,20 +187,20 @@ func TestValidEmail(t *testing.T) {
 		"ann@example.org\r\nBcc: x@y.org": false, "ann@exa mple.org": false, "a,b@example.org": false,
 		strings.Repeat("a", 250) + "@x.org": false,
 	} {
-		if validEmail(addr) != want {
-			t.Errorf("validEmail(%q) = %v", addr, !want)
+		if ValidEmail(addr) != want {
+			t.Errorf("ValidEmail(%q) = %v", addr, !want)
 		}
 	}
 }
 
 func TestSignupSettings(t *testing.T) {
-	hash := hashPassword("p")
-	s, err := loadSettings(mustParse(t, "signup-domains = Example.org, @b.net\nsignup-role = Editor\n"+
+	hash := HashPassword("p")
+	s, err := LoadSettings(mustParse(t, "signup-domains = Example.org, @b.net\nsignup-role = Editor\n"+
 		"signup-approval = yes\n[user a]\npassword = "+hash+"\nemail = A@Example.org\npending = yes\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Join(s.SignupDomains, " ") != "example.org b.net" || s.SignupRole != roleEditor || !s.SignupApproval {
+	if strings.Join(s.SignupDomains, " ") != "example.org b.net" || s.SignupRole != RoleEditor || !s.SignupApproval {
 		t.Errorf("%+v", s)
 	}
 	if u := s.Users["a"]; !u.Pending || !u.Disabled || u.Email != "a@example.org" {
@@ -209,10 +209,10 @@ func TestSignupSettings(t *testing.T) {
 	if userWithEmail(s, "a@example.org") == nil || userWithEmail(s, "b@example.org") != nil {
 		t.Error("userWithEmail")
 	}
-	if !domainAllowed(s, "x@b.net") || domainAllowed(s, "x@c.net") || domainAllowed(s, "x@sub.example.org") {
-		t.Error("domainAllowed")
+	if !DomainAllowed(s, "x@b.net") || DomainAllowed(s, "x@c.net") || DomainAllowed(s, "x@sub.example.org") {
+		t.Error("DomainAllowed")
 	}
-	if d, _ := loadSettings(mustParse(t, "")); d.SignupRole != roleViewer || d.SignupApproval || d.SignupDomains != nil {
+	if d, _ := LoadSettings(mustParse(t, "")); d.SignupRole != RoleViewer || d.SignupApproval || d.SignupDomains != nil {
 		t.Errorf("defaults: %+v", d)
 	}
 	for text, want := range map[string]string{
@@ -222,22 +222,22 @@ func TestSignupSettings(t *testing.T) {
 		"[user a]\npassword = " + hash + "\npending = soon\n": "a's pending = soon isn't yes or no",
 		"[user a]\npassword = " + hash + "\nemail = nope\n":   "a's email nope isn't a mail address",
 	} {
-		if _, err := loadSettings(mustParse(t, text)); err == nil || !strings.Contains(err.Error(), want) {
+		if _, err := LoadSettings(mustParse(t, text)); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%q: %v", text, err)
 		}
 	}
 	// Approving: pending and disabled both go.
-	old, _ := loadSettings(mustParse(t, "[user a]\npassword = "+hash+"\npending = yes\n"))
-	now, _ := loadSettings(mustParse(t, "[user a]\npassword = "+hash+"\n"))
-	if got := settingsChange(old, now); got != "Change settings: approve a" {
+	old, _ := LoadSettings(mustParse(t, "[user a]\npassword = "+hash+"\npending = yes\n"))
+	now, _ := LoadSettings(mustParse(t, "[user a]\npassword = "+hash+"\n"))
+	if got := SettingsChange(old, now); got != "Change settings: approve a" {
 		t.Errorf("change: %q", got)
 	}
 }
 
 func TestHourlyCap(t *testing.T) {
-	wk := newWiki()
+	wk := NewWiki()
 	c := newHourlyCap(2)
-	if !c.take(wk, "a") || !c.take(wk, "a") || c.take(wk, "a") || !c.take(wk, "b") {
+	if !c.Take(wk, "a") || !c.Take(wk, "a") || c.Take(wk, "a") || !c.Take(wk, "b") {
 		t.Error("cap")
 	}
 }

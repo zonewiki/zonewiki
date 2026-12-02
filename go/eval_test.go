@@ -27,13 +27,13 @@ func evalWiki(t *testing.T) *Wiki {
 func TestEvalRank(t *testing.T) {
 	wk := evalWiki(t)
 	byHeading := map[string]*SearchDoc{}
-	for _, d := range docsOf(wk.chunkIndex(nil)) {
+	for _, d := range docsOf(wk.ChunkIndex(nil)) {
 		if d.Slug == "golf" {
-			byHeading[d.heading(wk)] = d
+			byHeading[d.Heading(wk)] = d
 		}
 	}
 	results := []*SearchDoc{byHeading["Reifen"], byHeading["Werkstatt"]}
-	if results[0] == nil || results[1] == nil || results[0].anchor(wk) != "#reifen" {
+	if results[0] == nil || results[1] == nil || results[0].Anchor(wk) != "#reifen" {
 		t.Fatalf("golf's sections: %v", byHeading)
 	}
 	for _, c := range []struct {
@@ -61,10 +61,10 @@ func TestEvalRunRanksByKeywords(t *testing.T) {
 
 func TestEvalUnknownTargets(t *testing.T) {
 	wk := evalWiki(t)
-	if err := os.MkdirAll(filepath.Join(wk.cfg.Data, "_tasks"), 0o777); err != nil {
+	if err := os.MkdirAll(filepath.Join(wk.Cfg.Data, "_tasks"), 0o777); err != nil {
 		t.Fatal(err)
 	}
-	_ = os.WriteFile(wk.taskFiles.OpenPath(""), []byte(`[{"id": "t1", "title": "Reifen wechseln", "tags": []}]`), 0o666)
+	_ = os.WriteFile(wk.TaskFiles.OpenPath(""), []byte(`[{"id": "t1", "title": "Reifen wechseln", "tags": []}]`), 0o666)
 	bad := unknownTargets(wk, []question{{"a", []string{"golf", "golf#werkstatt", "task:t1"}},
 		{"b", []string{"golfe", "golf#bremsen", "task:nope"}}})
 	var first []string
@@ -130,7 +130,7 @@ func TestEvalNewQueriesOutput(t *testing.T) {
 		!strings.HasPrefix(errOut.String(), "No new queries in the log") {
 		t.Errorf("no log: %d %q %q", code, out.String(), errOut.String())
 	}
-	log := wk.queryLogPath()
+	log := wk.QueryLogPath()
 	_ = os.MkdirAll(filepath.Dir(log), 0o755)
 	_ = os.WriteFile(log, []byte(`{"at": "2026-10-02T09:00:00", "q": "winter tyres", "results": ["golf#reifen"]}
 {"at": "2026-10-03T09:00:00", "q": "git push", "results": []}
@@ -157,14 +157,14 @@ func TestEvalNeverWritesTheWikisCache(t *testing.T) {
 	dir := t.TempDir()
 	x.CachePath = filepath.Join(dir, "embeddings.json")
 	x.Sync()
-	if exists(live) || !exists(x.CachePath) {
+	if Exists(live) || !Exists(x.CachePath) {
 		t.Error("the wiki's cache was written")
 	}
 }
 
 func TestEvalCommand(t *testing.T) {
 	wk := evalWiki(t)
-	t.Setenv("ZONE_DATA", wk.cfg.Data)
+	t.Setenv("ZONE_DATA", wk.Cfg.Data)
 	t.Setenv("ZONE_SEMANTIC_SEARCH", "")
 	f := filepath.Join(t.TempDir(), "q.json")
 	_ = os.WriteFile(f, []byte(`[{"q": "Mechaniker", "expect": "golf"}, {"q": "push", "expect": "nope"}, {"q": "open"}]`), 0o666)
@@ -206,7 +206,7 @@ func TestEvalFloors(t *testing.T) {
 
 func TestEvalCommandHoldsAFloor(t *testing.T) {
 	wk := evalWiki(t)
-	t.Setenv("ZONE_DATA", wk.cfg.Data)
+	t.Setenv("ZONE_DATA", wk.Cfg.Data)
 	t.Setenv("ZONE_SEMANTIC_SEARCH", "")
 	dir := t.TempDir()
 	q, floor := filepath.Join(dir, "q.json"), filepath.Join(dir, "floors.json")
@@ -246,7 +246,7 @@ func TestEvalCommandHoldsAFloor(t *testing.T) {
 // tokens or the ranking that loses an answer fails here, in ./run.sh test;
 // the hybrid ranking's floor needs the model (./run.sh retrieval).
 func TestRetrievalHoldsItsFloor(t *testing.T) {
-	wk := newWiki()
+	wk := NewWiki()
 	src := filepath.Join("..", "tests", "retrieval")
 	wiki := filepath.Join(t.TempDir(), "wiki")
 	if err := os.CopyFS(wiki, os.DirFS(filepath.Join(src, "wiki"))); err != nil {
@@ -263,8 +263,8 @@ func TestRetrievalHoldsItsFloor(t *testing.T) {
 	keyword, _ := json.Marshal(evalFloors{"keyword": floors["keyword"]})
 	floor := filepath.Join(t.TempDir(), "floors.json")
 	_ = os.WriteFile(floor, keyword, 0o666)
-	old, oldSettings := wk.cfg, wk.settings()
-	t.Cleanup(func() { wk.cfg = old; wk.current.Store(oldSettings); restartSearch(wk) })
+	old, oldSettings := wk.Cfg, wk.Settings()
+	t.Cleanup(func() { wk.Cfg = old; wk.Current.Store(oldSettings); restartSearch(wk) })
 	restartSearch(wk)
 	t.Setenv("ZONE_DATA", wiki)
 	t.Setenv("ZONE_SEMANTIC_SEARCH", "")

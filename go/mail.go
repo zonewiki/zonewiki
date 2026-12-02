@@ -22,9 +22,9 @@ import (
 	"time"
 )
 
-// mailConfig: how Zonewiki sends mail: through an SMTP server, or into the
+// MailConfig: how Zonewiki sends mail: through an SMTP server, or into the
 // wiki's mail folder (spool.go), which whoever runs Zonewiki sends from.
-type mailConfig struct {
+type MailConfig struct {
 	Spool          bool   // ZONE_MAIL_SPOOL: each mail is a file in .zone/outbox/
 	Host           string // the SMTP server; "" and no Spool: Zonewiki sends no mail
 	Port           int
@@ -33,23 +33,23 @@ type mailConfig struct {
 	TLS            string // "starttls", "tls" or "none"
 }
 
-// on: Zonewiki sends mail, one way or the other. What mail there is (the
+// On: Zonewiki sends mail, one way or the other. What mail there is (the
 // Notifications tab of Settings, sign-up) asks this.
-func (m mailConfig) on() bool { return m.Spool || m.Host != "" }
+func (m MailConfig) On() bool { return m.Spool || m.Host != "" }
 
-// loadMail reads ZONE_MAIL_SPOOL, or ZONE_SMTP_HOST, _PORT, _USER,
+// LoadMail reads ZONE_MAIL_SPOOL, or ZONE_SMTP_HOST, _PORT, _USER,
 // _PASSWORD, _TLS and ZONE_MAIL_FROM, or says what is wrong with them.
-func loadMail(getenv func(string) string) (mailConfig, error) {
-	if truthy(getenv("ZONE_MAIL_SPOOL")) {
+func LoadMail(getenv func(string) string) (MailConfig, error) {
+	if Truthy(getenv("ZONE_MAIL_SPOOL")) {
 		for _, key := range []string{"ZONE_SMTP_HOST", "ZONE_SMTP_PORT", "ZONE_SMTP_USER", "ZONE_SMTP_PASSWORD", "ZONE_SMTP_TLS", "ZONE_MAIL_FROM"} {
 			if getenv(key) != "" {
-				return mailConfig{}, fmt.Errorf("ZONE_MAIL_SPOOL and %s are both set: Zonewiki sends mail through a server "+
+				return MailConfig{}, fmt.Errorf("ZONE_MAIL_SPOOL and %s are both set: Zonewiki sends mail through a server "+
 					"(ZONE_SMTP_HOST …) or puts it in the wiki's mail folder (ZONE_MAIL_SPOOL), not both", key)
 			}
 		}
-		return mailConfig{Spool: true}, nil
+		return MailConfig{Spool: true}, nil
 	}
-	m := mailConfig{Host: strings.TrimSpace(getenv("ZONE_SMTP_HOST")), User: getenv("ZONE_SMTP_USER"),
+	m := MailConfig{Host: strings.TrimSpace(getenv("ZONE_SMTP_HOST")), User: getenv("ZONE_SMTP_USER"),
 		Password: getenv("ZONE_SMTP_PASSWORD"), From: strings.TrimSpace(getenv("ZONE_MAIL_FROM")),
 		TLS: strings.ToLower(strings.TrimSpace(getenv("ZONE_SMTP_TLS")))}
 	port := strings.TrimSpace(getenv("ZONE_SMTP_PORT"))
@@ -101,11 +101,11 @@ var (
 	mailTimeout     = time.Minute
 )
 
-// sendMail sends a plain-text mail to the address to: through the SMTP
-// server, or as a file in the wiki's mail folder (spoolMail).
-func (wk *Wiki) sendMail(m mailConfig, to, subject, body string) error {
+// SendMail sends a plain-text mail to the address to: through the SMTP
+// server, or as a file in the wiki's mail folder (SpoolMail).
+func (wk *Wiki) SendMail(m MailConfig, to, subject, body string) error {
 	if m.Spool {
-		return wk.spoolMail(to, subject, body)
+		return wk.SpoolMail(to, subject, body)
 	}
 	if m.Host == "" {
 		return errors.New("Zonewiki has no mail server (ZONE_SMTP_HOST)")
@@ -175,7 +175,7 @@ func (wk *Wiki) mailMessage(from, to, subject, body string) string {
 	var b strings.Builder
 	for _, h := range [][2]string{
 		{"From", from}, {"To", to}, {"Subject", mime.QEncoding.Encode("utf-8", subject)},
-		{"Date", wk.now().Format(time.RFC1123Z)},
+		{"Date", wk.Now().Format(time.RFC1123Z)},
 		{"Message-ID", "<" + hex.EncodeToString(id) + "@" + domain + ">"},
 		{"MIME-Version", "1.0"}, {"Content-Type", "text/plain; charset=utf-8"},
 		{"Content-Transfer-Encoding", "8bit"}, {"Auto-Submitted", "auto-generated"},

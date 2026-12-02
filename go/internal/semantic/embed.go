@@ -1,6 +1,6 @@
 // Package semantic is Zonewiki's semantic search: embeddings of page
 // sections, searched by meaning. Opt-in via ZONE_SEMANTIC_SEARCH (package
-// main's semanticFromEnv). Each page is cut into sections (ChunkSections),
+// main's SemanticFromEnv). Each page is cut into sections (ChunkSections),
 // each section turned into a vector by an embedding model (embed_model.go),
 // and a query is compared against every vector (cosine similarity, brute
 // force). That is plenty fast at wiki scale, so there is no vector

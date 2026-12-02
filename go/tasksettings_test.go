@@ -21,8 +21,8 @@ func TestSetEmbedArgs(t *testing.T) {
 		{"View=open list=shop view=plan", map[string]string{"view": "focus"}, "view=focus list=shop"},
 	}
 	for _, c := range cases {
-		if got := setEmbedArgs(c.args, c.set); got != c.want {
-			t.Errorf("setEmbedArgs(%q, %v) = %q, want %q", c.args, c.set, got, c.want)
+		if got := SetEmbedArgs(c.args, c.set); got != c.want {
+			t.Errorf("SetEmbedArgs(%q, %v) = %q, want %q", c.args, c.set, got, c.want)
 		}
 	}
 }
@@ -42,18 +42,18 @@ func TestSetEmbedParams(t *testing.T) {
 		{3, "tag=a", map[string]string{"tag": ""}, "[[tasks:]]"},
 	}
 	for _, c := range cases {
-		got, err := setEmbedParams(text, c.n, c.was, c.set)
+		got, err := SetEmbedParams(text, c.n, c.was, c.set)
 		if err != nil {
-			t.Errorf("setEmbedParams(%d, %q): %v", c.n, c.was, err)
+			t.Errorf("SetEmbedParams(%d, %q): %v", c.n, c.was, err)
 			continue
 		}
-		embeds := tasksRE.FindAllString(got, -1)
+		embeds := TasksRE.FindAllString(got, -1)
 		// The one in code is found here (the text isn't masked) and stays.
 		if embeds[0] != "[[tasks: tag=code]]" || embeds[c.n+1] != c.want {
-			t.Errorf("setEmbedParams(%d, %v): embeds %q, want %q", c.n, c.set, embeds, c.want)
+			t.Errorf("SetEmbedParams(%d, %v): embeds %q, want %q", c.n, c.set, embeds, c.want)
 		}
-		if len(got)-len(c.want) != len(text)-len(tasksRE.FindAllString(text, -1)[c.n+1]) {
-			t.Errorf("setEmbedParams(%d, %v) changed more than the embed: %q", c.n, c.set, got)
+		if len(got)-len(c.want) != len(text)-len(TasksRE.FindAllString(text, -1)[c.n+1]) {
+			t.Errorf("SetEmbedParams(%d, %v) changed more than the embed: %q", c.n, c.set, got)
 		}
 	}
 	// The embed isn't as the dialog saw it, or isn't there.
@@ -61,17 +61,17 @@ func TestSetEmbedParams(t *testing.T) {
 		n   int
 		was string
 	}{{0, "view=open"}, {1, "list=shop keep=1"}, {4, ""}, {-1, ""}} {
-		if _, err := setEmbedParams(text, c.n, c.was, map[string]string{"view": "open"}); !errors.Is(err, errEmbedChanged) {
-			t.Errorf("setEmbedParams(%d, %q): %v, want errEmbedChanged", c.n, c.was, err)
+		if _, err := SetEmbedParams(text, c.n, c.was, map[string]string{"view": "open"}); !errors.Is(err, ErrEmbedChanged) {
+			t.Errorf("SetEmbedParams(%d, %q): %v, want ErrEmbedChanged", c.n, c.was, err)
 		}
 	}
 }
 
 func TestCheckEmbedSettings(t *testing.T) {
-	got, err := checkEmbedSettings(map[string]string{"view": " Open ", "group": "NONE", "tag": "a|b", "assignee": "me"}, embedSettingKeys)
+	got, err := CheckEmbedSettings(map[string]string{"view": " Open ", "group": "NONE", "tag": "a|b", "assignee": "me"}, EmbedSettingKeys)
 	want := map[string]string{"view": "open", "group": "none", "tag": "a|b", "assignee": "me"}
 	if err != nil || !reflect.DeepEqual(got, want) {
-		t.Errorf("checkEmbedSettings = %v, %v, want %v", got, err, want)
+		t.Errorf("CheckEmbedSettings = %v, %v, want %v", got, err, want)
 	}
 	// An embed says which tasks and how: what they are is set where they are.
 	for _, bad := range []map[string]string{
@@ -79,24 +79,24 @@ func TestCheckEmbedSettings(t *testing.T) {
 		{"tag": "a b"}, {"tag": "a]]"}, {"keep": "1"}, {"list": "shop"},
 		{"limit": "7"}, {"labels": "To_buy,Cart"}, {"new": "a"},
 	} {
-		if _, err := checkEmbedSettings(bad, embedSettingKeys); err == nil {
-			t.Errorf("checkEmbedSettings(%v) passed", bad)
+		if _, err := CheckEmbedSettings(bad, EmbedSettingKeys); err == nil {
+			t.Errorf("CheckEmbedSettings(%v) passed", bad)
 		}
 	}
-	got, err = checkEmbedSettings(map[string]string{"view": "open", "limit": "7", "new": "#a,b", "labels": "To_buy,Cart"}, allSettingKeys)
+	got, err = CheckEmbedSettings(map[string]string{"view": "open", "limit": "7", "new": "#a,b", "labels": "To_buy,Cart"}, AllSettingKeys)
 	want = map[string]string{"view": "open", "limit": "7", "new": "a,b", "labels": "To_buy,Cart"}
 	if err != nil || !reflect.DeepEqual(got, want) {
-		t.Errorf("checkEmbedSettings for All tasks = %v, %v, want %v", got, err, want)
+		t.Errorf("CheckEmbedSettings for All tasks = %v, %v, want %v", got, err, want)
 	}
 	for _, bad := range []map[string]string{{"limit": "0"}, {"limit": "100"}, {"limit": "x"}, {"labels": "a`b"}} {
-		if _, err := checkEmbedSettings(bad, allSettingKeys); err == nil {
-			t.Errorf("checkEmbedSettings(%v) passed for All tasks", bad)
+		if _, err := CheckEmbedSettings(bad, AllSettingKeys); err == nil {
+			t.Errorf("CheckEmbedSettings(%v) passed for All tasks", bad)
 		}
 	}
 	// All tasks has no filter, list or pin.
 	for _, k := range []string{"tag", "list", "pin"} {
-		if _, err := checkEmbedSettings(map[string]string{k: "1"}, allSettingKeys); err == nil {
-			t.Errorf("checkEmbedSettings(%s) passed for All tasks", k)
+		if _, err := CheckEmbedSettings(map[string]string{k: "1"}, AllSettingKeys); err == nil {
+			t.Errorf("CheckEmbedSettings(%s) passed for All tasks", k)
 		}
 	}
 }
@@ -109,10 +109,10 @@ func TestWhereAnEmbedsSettingsGo(t *testing.T) {
 	wk := testWiki(t, nil)
 	withUsers(t, wk, "alice", "bob")
 	mustList(t, wk, "alice", "gifts", true)
-	alice, bob := asUser("alice"), asUser("bob")
+	alice, bob := AsUser("alice"), AsUser("bob")
 	embed := func(raw string, index int) TasksParams {
-		p := parseTasksParams(raw)
-		p.src = &embedSrc{index, raw}
+		p := ParseTasksParams(raw)
+		p.Src = &EmbedSrc{index, raw}
 		return p
 	}
 	onPage := embed("view=open", 0)
@@ -126,10 +126,10 @@ func TestWhereAnEmbedsSettingsGo(t *testing.T) {
 	if at := web(wk).embedSettingsFor(bob, all, "", ListInfo{}, false); at == nil || at.Embed || at.Mine || at.Raw != "view=open" || at.Index != -1 {
 		t.Errorf("All tasks: %+v", at)
 	}
-	if at := web(wk).embedSettingsFor(asker{Name: "bob", ReadOnly: true}, all, "", ListInfo{}, false); at != nil {
+	if at := web(wk).embedSettingsFor(Asker{Name: "bob", ReadOnly: true}, all, "", ListInfo{}, false); at != nil {
 		t.Errorf("All tasks for a connection that only reads: %+v", at)
 	}
-	gifts, ok := resolveList("gifts", wk.taskLists(alice))
+	gifts, ok := ResolveList("gifts", wk.TaskLists(alice))
 	if !ok {
 		t.Fatal("no list gifts")
 	}

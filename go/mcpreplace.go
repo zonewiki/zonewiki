@@ -210,7 +210,7 @@ type replaceSpec struct {
 
 // replaceArgs reads replace_in_pages' arguments, or says what is wrong
 // with them.
-func (tl *tools) replaceArgs(args jsonObj, user asker) (*replaceSpec, error) {
+func (tl *tools) replaceArgs(args JSONObj, user Asker) (*replaceSpec, error) {
 	spec := &replaceSpec{dryRun: true}
 	var err error
 	if spec.find, err = strArg(args, "find", true); err != nil {
@@ -272,7 +272,7 @@ func (tl *tools) replaceArgs(args jsonObj, user asker) (*replaceSpec, error) {
 
 // hits: the pages under spec.under that user may write and the replacement
 // changes, each with its new text, and how many occurrences in all.
-func (spec *replaceSpec) hits(wk *Wiki, user asker) ([]replaceHit, int, error) {
+func (spec *replaceSpec) hits(wk *Wiki, user Asker) ([]replaceHit, int, error) {
 	var parts []templatePart // parsed at the first match, as Python does
 	parsed := false
 	repl := func(body string, m []int) (string, error) {
@@ -290,11 +290,11 @@ func (spec *replaceSpec) hits(wk *Wiki, user asker) ([]replaceHit, int, error) {
 	}
 	var hits []replaceHit
 	total := 0
-	for _, p := range wk.sortedPages() {
-		if !inFolder(p.Slug, spec.under) || !wk.canWrite(user, p.Slug) {
+	for _, p := range wk.SortedPages() {
+		if !InFolder(p.Slug, spec.under) || !wk.CanWrite(user, p.Slug) {
 			continue
 		}
-		content, err := readText(p.Path)
+		content, err := ReadText(p.Path)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -341,7 +341,7 @@ func (spec *replaceSpec) dryRunReport(hits []replaceHit, what string) string {
 	return head + "\n" + strings.Join(out, "\n")
 }
 
-func (tl *tools) replaceInPages(args jsonObj, base string, user asker) (string, error) {
+func (tl *tools) replaceInPages(args JSONObj, base string, user Asker) (string, error) {
 	spec, err := tl.replaceArgs(args, user)
 	if err != nil {
 		return "", err
@@ -357,7 +357,7 @@ func (tl *tools) replaceInPages(args jsonObj, base string, user asker) (string, 
 	if len(hits) == 0 {
 		return "Nothing" + where + " matches " + strconv.Quote(spec.find) + code + ".", nil
 	}
-	counted := fmt.Sprintf("%d %s on %d %s", total, plural(total, "occurrence"), len(hits), plural(len(hits), "page"))
+	counted := fmt.Sprintf("%d %s on %d %s", total, Plural(total, "occurrence"), len(hits), Plural(len(hits), "page"))
 	if spec.dryRun {
 		return spec.dryRunReport(hits, counted+where+code), nil
 	}
@@ -376,22 +376,22 @@ func (tl *tools) replaceInPages(args jsonObj, base string, user asker) (string, 
 	// The commits name no page and no count: whoever reads the history sees
 	// the pages of them they may see, and how many there were in all would
 	// tell of the others.
-	find := strconv.Quote(cutRunes(spec.find, 60, "…"))
+	find := strconv.Quote(CutRunes(spec.find, 60, "…"))
 	msg, err := commitMsg("Replace "+find, args)
 	if err != nil {
 		return "", err
 	}
 	what := "pages before replacing " + find
-	pages := make([]pageNewText, len(hits))
+	pages := make([]PageNewText, len(hits))
 	for i, h := range hits {
-		pages[i] = pageNewText{h.slug, h.new}
+		pages[i] = PageNewText{h.slug, h.new}
 	}
-	keptPages, err := tl.wk.replacePagesOp(user, pages, msg, what)
+	keptPages, err := tl.wk.ReplacePagesOp(user, pages, msg, what)
 	if err != nil {
 		return "", err
 	}
-	pending := pendingPagesNote(keptPages, what)
-	all := tl.wk.slugSet()
+	pending := PendingPagesNote(keptPages, what)
+	all := tl.wk.SlugSet()
 	brokenSet := map[string]bool{}
 	for _, h := range hits {
 		for _, l := range tl.newMissing(h.slug, h.old, h.new, user, all) {
@@ -400,7 +400,7 @@ func (tl *tools) replaceInPages(args jsonObj, base string, user asker) (string, 
 	}
 	out := "Replaced " + counted + where + code + ", in one commit: " + strings.Join(slugs, ", ")
 	if len(brokenSet) > 0 {
-		out += "\nNote: these new links point to pages that don't exist (yet): " + strings.Join(sortedKeys(brokenSet), ", ")
+		out += "\nNote: these new links point to pages that don't exist (yet): " + strings.Join(SortedKeys(brokenSet), ", ")
 	}
 	return out + pending, nil
 }
@@ -409,17 +409,17 @@ func (tl *tools) replaceInPages(args jsonObj, base string, user asker) (string, 
 // closest to it in meaning, which a similar name doesn't catch (a crash
 // analysis written up anew when the ticket's page already covers it).
 // Pages it links to, or already named for a similar name, are left out.
-func (tl *tools) closeInContent(slug, content string, named map[string]bool, user asker) string {
-	if tl.wk.semantic == nil {
+func (tl *tools) closeInContent(slug, content string, named map[string]bool, user Asker) string {
+	if tl.wk.Semantic == nil {
 		return ""
 	}
-	known := tl.wk.visibleSlugs(user)
+	known := tl.wk.VisibleSlugs(user)
 	delete(known, slug)
 	exclude := maps.Clone(named)
-	for s := range pageLinkTargets(content, slug) {
+	for s := range PageLinkTargets(content, slug) {
 		exclude[s] = true
 	}
-	close := tl.wk.semantic.RelatedToText(slug, content, known, exclude, 3)
+	close := tl.wk.Semantic.RelatedToText(slug, content, known, exclude, 3)
 	if len(close) == 0 {
 		return ""
 	}

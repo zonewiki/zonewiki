@@ -25,13 +25,13 @@ import (
 // no login, and that isn't on purpose (no-login = yes). On localhost alone
 // Zonewiki needs no login, as ever.
 func (sv *server) needsSetup() bool {
-	s := sv.wk.settings()
-	return !s.authOn() && !s.NoLogin && sv.reachable(s)
+	s := sv.wk.Settings()
+	return !s.AuthOn() && !s.NoLogin && sv.reachable(s)
 }
 
 // reachable: other devices reach Zonewiki (needsSetup's three ways).
 func (sv *server) reachable(s *Settings) bool {
-	return sv.wk.cfg.AllowRemote || sv.wk.cfg.Published || len(s.Hosts) > 0
+	return sv.wk.Cfg.AllowRemote || sv.wk.Cfg.Published || len(s.Hosts) > 0
 }
 
 // maySetLogin: the form answers: the wiki has no login, and either waits
@@ -40,8 +40,8 @@ func (sv *server) reachable(s *Settings) bool {
 // wiki open to the network on purpose (no-login = yes): there anyone on
 // the network would lock everyone else out; its login is set on the host.
 func (sv *server) maySetLogin() bool {
-	s := sv.wk.settings()
-	return !s.authOn() && (!sv.reachable(s) || !s.NoLogin)
+	s := sv.wk.Settings()
+	return !s.AuthOn() && (!sv.reachable(s) || !s.NoLogin)
 }
 
 // setLoginHref: where the menu's Set a login leads in a wiki without a
@@ -49,7 +49,7 @@ func (sv *server) maySetLogin() bool {
 // setting one on the host; "" with a login.
 func (sv *server) setLoginHref() string {
 	switch {
-	case sv.wk.settings().authOn():
+	case sv.wk.Settings().AuthOn():
 		return ""
 	case sv.maySetLogin():
 		return "/setup"
@@ -94,23 +94,23 @@ func (sv *server) setupRoute(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/", http.StatusFound)
 		return
 	}
-	v := &setupView{ConfigName: configName(), Asked: sv.needsSetup(), HasToken: sv.wk.settings().MCPToken != "" || sv.wk.settings().MCPReadToken != ""}
+	v := &setupView{ConfigName: ConfigName(), Asked: sv.needsSetup(), HasToken: sv.wk.Settings().MCPToken != "" || sv.wk.Settings().MCPReadToken != ""}
 	if r.Method == http.MethodPost {
 		name := strings.ToLower(strings.TrimSpace(r.PostFormValue("username")))
 		password := r.PostFormValue("password")
 		v.Username = name
 		switch {
-		case name != "" && !userNameRE.MatchString(name):
+		case name != "" && !UserNameRE.MatchString(name):
 			v.Error = "A user name has lowercase letters, digits and hyphens (alice, mary-ann)."
-		case reservedNames[name]:
-			v.Error = reservedNameMsg(name).String()
-		case utf8.RuneCountInString(password) < passwordMin:
+		case ReservedNames[name]:
+			v.Error = ReservedNameMsg(name).String()
+		case utf8.RuneCountInString(password) < PasswordMin:
 			v.Error = "Choose a password of at least 8 characters."
 		case password != r.PostFormValue("again"):
 			v.Error = "The passwords differ."
 		default:
-			hash := hashPassword(password)
-			err := sv.wk.changeSettings(name, func(f *settingsfile.File) error {
+			hash := HashPassword(password)
+			err := sv.wk.ChangeSettings(name, func(f *settingsfile.File) error {
 				if _, ok := f.Top["password"]; ok || len(f.Users) > 0 {
 					return errHasLogin
 				}
@@ -120,7 +120,7 @@ func (sv *server) setupRoute(w http.ResponseWriter, r *http.Request) {
 					return nil
 				}
 				f.Set(name, "password", hash)
-				f.Set(name, "role", roleAdmin) // the first user manages the others
+				f.Set(name, "role", RoleAdmin) // the first user manages the others
 				f.Unset("", "mcp-token")       // with users each has their own
 				f.Unset("", "mcp-read-token")
 				return nil
@@ -133,7 +133,7 @@ func (sv *server) setupRoute(w http.ResponseWriter, r *http.Request) {
 				serverError(w, r, err)
 				return
 			}
-			logf("the wiki's login was set in the browser (/setup), from %s", sv.clientKey(r))
+			Logf("the wiki's login was set in the browser (/setup), from %s", sv.clientKey(r))
 			sv.setSessionHash(w, r, name, hash)
 			http.Redirect(w, r, "/", http.StatusSeeOther)
 			return

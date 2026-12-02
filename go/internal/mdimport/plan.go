@@ -2,7 +2,7 @@
 // one) into pages and files for a wiki: what each page's text becomes and
 // where each file goes, and a report of what changed on the way. It reads
 // the folder and writes nothing, and knows nothing of users: Convert makes
-// a Plan, and the server's importOp writes it (the import in
+// a Plan, and the server's ImportOp writes it (the import in
 // docs/spec/editor.md).
 package mdimport
 
@@ -32,7 +32,7 @@ type Options struct {
 	// FileName: the name a file the notes link to gets in the place's
 	// uploads, from the name it has (want, its base name in the vault):
 	// one an upload can have, free in the place's _assets/ and not given
-	// to another file of this import (freeUploadName, uploadNamed). ""
+	// to another file of this import (FreeUploadName, UploadNamed). ""
 	// when there is none: the file is left out and reported.
 	FileName func(want string) string
 	// FileURL: the URL a link to an upload of that name takes in a page

@@ -14,36 +14,36 @@ import (
 	"zonewiki/internal/mdtext"
 )
 
-// isQuicknote: slug is a note (quicknoteRE): at the top level, or (with
+// IsQuicknote: slug is a note (QuicknoteRE): at the top level, or (with
 // users) at the top of a user's private folder.
-func (wk *Wiki) isQuicknote(slug string) bool {
-	if !quicknoteRE.MatchString(slug) {
+func (wk *Wiki) IsQuicknote(slug string) bool {
+	if !QuicknoteRE.MatchString(slug) {
 		return false
 	}
-	if !inUsersFolder(slug) {
+	if !InUsersFolder(slug) {
 		return true
 	}
-	return wk.placeOf(slug).personal()
+	return wk.PlaceOf(slug).Personal()
 }
 
-// noteDate: the day a note was created (YYYY-MM-DD).
-func noteDate(slug string) string {
-	m := quicknoteRE.FindStringSubmatch(slug)
+// NoteDate: the day a note was created (YYYY-MM-DD).
+func NoteDate(slug string) string {
+	m := QuicknoteRE.FindStringSubmatch(slug)
 	if m == nil {
 		return ""
 	}
 	return mdtext.RunePrefix(m[1], 10)
 }
 
-// appendHeading: the section heading a note gets on the page it is
+// AppendHeading: the section heading a note gets on the page it is
 // appended to: its title and its day.
-func appendHeading(slug, title string) string { return title + " (" + noteDate(slug) + ")" }
+func AppendHeading(slug, title string) string { return title + " (" + NoteDate(slug) + ")" }
 
-// createQuicknote makes a note named after title (a / in it is a
+// CreateQuicknote makes a note named after title (a / in it is a
 // hyphen), with content, or just `# title`; returns its slug. With users
 // it goes in the user's private folder: notes are your own. Two notes of
 // one name in the same second: the second gets the next second's stamp.
-func (wk *Wiki) createQuicknote(user asker, title string, content *string, suffix string) (string, error) {
+func (wk *Wiki) CreateQuicknote(user Asker, title string, content *string, suffix string) (string, error) {
 	if title = strings.TrimSpace(title); title == "" {
 		title = "Untitled"
 	}
@@ -51,75 +51,75 @@ func (wk *Wiki) createQuicknote(user asker, title string, content *string, suffi
 	if name == "" {
 		name = "untitled"
 	}
-	folder := wk.privateFolder(user)
+	folder := wk.PrivateFolder(user)
 	if folder != "" {
 		folder += "/"
 	}
-	at := wk.now()
+	at := wk.Now()
 	var slug, path string
 	for {
 		slug = folder + at.Format("2006-01-02_15-04-05") + "_" + name
-		if path = wk.safePath(slug); path == "" {
-			return "", refuse(msgNoteNameInvalid, title)
+		if path = wk.SafePath(slug); path == "" {
+			return "", Refuse(msgNoteNameInvalid, title)
 		}
 		// A note is a page in its user's folder, and made by who may write
 		// there: not a viewer, nor an asker that wasn't given the folder.
-		if !wk.canWrite(user, slug) {
-			if wk.lacksPrivate(user) {
-				return "", refuse(msgNoPrivate)
+		if !wk.CanWrite(user, slug) {
+			if wk.LacksPrivate(user) {
+				return "", Refuse(msgNoPrivate)
 			}
-			return "", wk.notWritable(user, slug, msgNoteNotMade.with(title))
+			return "", wk.notWritable(user, slug, msgNoteNotMade.With(title))
 		}
-		if !exists(path) {
+		if !Exists(path) {
 			break
 		}
 		at = at.Add(time.Second)
 	}
 	text := "# " + title + "\n\n"
 	if content != nil {
-		text = trimNewlines(*content) + "\n"
+		text = TrimNewlines(*content) + "\n"
 	}
-	if err := wk.checkRoom(int64(len(text))); err != nil {
+	if err := wk.CheckRoom(int64(len(text))); err != nil {
 		return "", err
 	}
-	if err := writeText(path, text); err != nil {
+	if err := WriteText(path, text); err != nil {
 		return "", err
 	}
 	wk.added(int64(len(text)))
-	return slug, notCommitted(wk.gitCommit(user.Name, "Create "+slug+suffix, path))
+	return slug, NotCommitted(wk.GitCommit(user.Name, "Create "+slug+suffix, path))
 }
 
-// notePath: the file of a note user may change.
-func (wk *Wiki) notePath(user asker, slug string) (string, error) {
+// NotePath: the file of a note user may change.
+func (wk *Wiki) NotePath(user Asker, slug string) (string, error) {
 	p, err := wk.writablePage(user, slug)
 	if err != nil {
-		return "", refuseAs(refusedNotFound, msgNoNote, slug)
+		return "", RefuseAs(RefusedNotFound, msgNoNote, slug)
 	}
-	if !wk.isQuicknote(slug) {
-		return "", refuse(msgNotNote, slug)
+	if !wk.IsQuicknote(slug) {
+		return "", Refuse(msgNotNote, slug)
 	}
 	return p, nil
 }
 
-// moveQuicknote moves a note into the wiki (Move to wiki): a rename
+// MoveQuicknote moves a note into the wiki (Move to wiki): a rename
 // to folder/name, links following, with its own commit message, what the
 // note held uncommitted committed first (keepPending). Returns the new
 // slug, and whether it kept any.
-func (wk *Wiki) moveQuicknote(user asker, slug, folder, name string, keepDate bool, suffix string) (string, bool, error) {
-	oldPath, err := wk.notePath(user, slug)
+func (wk *Wiki) MoveQuicknote(user Asker, slug, folder, name string, keepDate bool, suffix string) (string, bool, error) {
+	oldPath, err := wk.NotePath(user, slug)
 	if err != nil {
 		return "", false, err
 	}
 	date := ""
 	if keepDate {
-		date = noteDate(slug)
+		date = NoteDate(slug)
 	}
 	newSlug := mdtext.PromotedSlug(folder, name, date)
 	if newSlug == "" {
-		return "", false, refuse(msgNotePageNameMissing)
+		return "", false, Refuse(msgNotePageNameMissing)
 	}
-	if wk.isQuicknote(newSlug) {
-		return "", false, refuse(msgNoteNameStillNote)
+	if wk.IsQuicknote(newSlug) {
+		return "", false, Refuse(msgNoteNameStillNote)
 	}
 	// Move to wiki says where the note goes, and that is what was asked:
 	// nothing more to ask (a shared note, one from before users, goes into a
@@ -131,7 +131,7 @@ func (wk *Wiki) moveQuicknote(user asker, slug, folder, name string, keepDate bo
 	if err != nil {
 		return "", false, err
 	}
-	_, err = wk.movePage(user, oldPath, wk.safePath(newSlug), slug, newSlug, "Promote "+slug+" to "+newSlug+suffix)
+	_, err = wk.movePage(user, oldPath, wk.SafePath(newSlug), slug, newSlug, "Promote "+slug+" to "+newSlug+suffix)
 	if _, ok := err.(*linksLeft); err != nil && !ok {
 		return "", kept, err
 	}
@@ -140,41 +140,41 @@ func (wk *Wiki) moveQuicknote(user asker, slug, folder, name string, keepDate bo
 
 var headingTextRE = regexp.MustCompile(`(?m)^#{1,6}[ \t]+(.+?)[ \t]*#*[ \t]*$`)
 
-// appendQuicknote appends a note to the page target as a `## heading`
+// AppendQuicknote appends a note to the page target as a `## heading`
 // section (its tags into the page's frontmatter) and deletes the note;
 // links to the note point at that section, all in one commit; what the
 // note and the page held uncommitted is committed first (keepPending), by
 // either door, so the commit holds only the append. Returns the section's
 // anchor, and whether it kept any of the note's (kept) and of the page's
 // (keptPage).
-func (wk *Wiki) appendQuicknote(user asker, slug, target, heading, suffix string) (anchor string, kept, keptPage bool, err error) {
-	oldPath, err := wk.notePath(user, slug)
+func (wk *Wiki) AppendQuicknote(user Asker, slug, target, heading, suffix string) (anchor string, kept, keptPage bool, err error) {
+	oldPath, err := wk.NotePath(user, slug)
 	if err != nil {
 		return "", false, false, err
 	}
 	// The page's, and those whose links to the note follow.
-	if err := wk.commitOthersDrafts(user); err != nil {
+	if err := wk.CommitOthersDrafts(user); err != nil {
 		return "", false, false, err
 	}
 	// [ ] | would break the wikilinks that now point at the section.
 	heading = strings.TrimSpace(mdtext.WikilinkBreakers.ReplaceAllString(heading, ""))
 	targetPath := ""
-	if target != "" && wk.canWrite(user, target) {
-		targetPath = wk.safePath(target)
+	if target != "" && wk.CanWrite(user, target) {
+		targetPath = wk.SafePath(target)
 	}
-	if targetPath == "" || !exists(targetPath) {
+	if targetPath == "" || !Exists(targetPath) {
 		if target == "" {
-			return "", false, false, refuse(msgNoteTargetMissing)
+			return "", false, false, Refuse(msgNoteTargetMissing)
 		}
-		return "", false, false, refuse(msgNoteNoTarget, target)
+		return "", false, false, Refuse(msgNoteNoTarget, target)
 	}
 	if target == slug {
-		return "", false, false, refuse(msgNoteTargetIsNote)
+		return "", false, false, Refuse(msgNoteTargetIsNote)
 	}
 	if heading == "" {
-		return "", false, false, refuse(msgNoteHeadingMissing)
+		return "", false, false, Refuse(msgNoteHeadingMissing)
 	}
-	pageText, err := readText(targetPath)
+	pageText, err := ReadText(targetPath)
 	if err != nil {
 		return "", false, false, err
 	}
@@ -182,7 +182,7 @@ func (wk *Wiki) appendQuicknote(user asker, slug, target, heading, suffix string
 	masked, stash := mdtext.MaskCode(pageText) // no headings in code; a heading's own code counts
 	for _, m := range headingTextRE.FindAllStringSubmatch(masked, -1) {
 		if mdtext.SectionAnchor(mdtext.UnmaskCode(m[1], stash)) == anchor {
-			return "", false, false, refuse(msgNoteSectionExists, target, heading)
+			return "", false, false, Refuse(msgNoteSectionExists, target, heading)
 		}
 	}
 	if keptPage, err = wk.keepPending(targetPath, target); err != nil {
@@ -191,20 +191,20 @@ func (wk *Wiki) appendQuicknote(user asker, slug, target, heading, suffix string
 	if kept, err = wk.keepPending(oldPath, slug); err != nil {
 		return "", false, false, err
 	}
-	note, err := readText(oldPath)
+	note, err := ReadText(oldPath)
 	if err != nil {
 		return "", false, false, err
 	}
 	section, tags := mdtext.NoteAsSection(note, heading)
 	pageText = mdtext.AddFrontmatterTags(pageText, tags)
-	if err := writeText(targetPath, trimNewlines(pageText)+"\n\n"+section); err != nil {
+	if err := WriteText(targetPath, TrimNewlines(pageText)+"\n\n"+section); err != nil {
 		return "", false, false, err
 	}
 	if err := os.Remove(oldPath); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return "", false, false, err
 	}
 	refs, linkErr := wk.updateReferences(slug, target, heading)
-	if err := notCommitted(wk.gitCommit(user.Name, "Append "+slug+" to "+target+suffix, append([]string{oldPath, targetPath}, refs...)...)); err != nil {
+	if err := NotCommitted(wk.GitCommit(user.Name, "Append "+slug+" to "+target+suffix, append([]string{oldPath, targetPath}, refs...)...)); err != nil {
 		return anchor, kept, keptPage, err
 	}
 	return anchor, kept, keptPage, linkErr

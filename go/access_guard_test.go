@@ -3,11 +3,8 @@ package main
 import (
 	"fmt"
 	"go/ast"
-	"go/parser"
 	"go/token"
 	"go/types"
-	"path"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -37,7 +34,7 @@ import (
 //
 // Not watched: a function that asks the access code is itself a door. New
 // code that decides who sees or changes something by calling one
-// (isQuicknote, isPrivateHome, isGroupHome, mayUndoUpload, uploadOf,
+// (IsQuicknote, isPrivateHome, isGroupHome, mayUndoUpload, UploadOf,
 // mayDiscuss …), or from a value such a function worked out, names nothing
 // that is counted here and passes. So a list, and such a function, is also
 // where a review looks: it answers for what it was written for, and not for
@@ -46,12 +43,12 @@ import (
 // Not seen either, so each of these passes:
 //
 //   - the packages in go/internal/ (the task store is told where an owner's
-//     files are, ownerFolder, and asks an owner itself: Owner.Shared),
+//     files are, OwnerFolder, and asks an owner itself: Owner.Shared),
 //     the templates and the browser's code;
 //   - a place's folder, or a path, taken apart as text
-//     (strings.HasPrefix(p.folder(), …)), or asked which folder of them all
-//     it is in to tell a group's from a user's (notYours and notYoursFolder
-//     choose their words by inGroupsFolder);
+//     (strings.HasPrefix(p.Folder(), …)), or asked which folder of them all
+//     it is in to tell a group's from a user's (notYours and NotYoursFolder
+//     choose their words by InGroupsFolder);
 //   - an owner read as a place's kind (Owner.Group, Owner.Personal,
 //     Task.Private, ListInfo.Group), which TestAnOwnerIsAskedNotSpelled
 //     holds to asking the owner;
@@ -60,9 +57,9 @@ import (
 //     its fields, from a variable of an unnamed struct of its fields that
 //     is filled field by field and handed on as a place, or written
 //     through package unsafe;
-//   - the settings read past the functions named here (isViewer,
-//     asker.ReadOnly, User.Groups), and the task store's hook called by its
-//     field (taskFiles.MayWrite).
+//   - the settings read past the functions named here (IsViewer,
+//     Asker.ReadOnly, User.Groups), and the task store's hook called by its
+//     field (TaskFiles.MayWrite).
 //
 // And of a kept folder's name:
 //
@@ -76,7 +73,7 @@ import (
 //     so a route's pattern or URL ("GET /groups/{group}", "/groups/" + g):
 //     the routes are spelled where they are registered, not asked of
 //     place.go;
-//   - a listed use of usersFolder() or groupsFolder() changed, at the same
+//   - a listed use of UsersFolder() or GroupsFolder() changed, at the same
 //     count, from naming the folder to joining a name to it.
 //
 // The bare word isn't counted wherever it stands, since it is also a form's
@@ -89,36 +86,36 @@ import (
 // moves its entry. So a number changes with the code now and then, after a
 // look at whether an access decision moved with it.
 
-// A write asks about what it writes: canWrite with the page, canWriteList
+// A write asks about what it writes: CanWrite with the page, CanWriteList
 // with the list, and where a door knows only where it writes (a place's
-// uploads, a user's own pins, a registry) place.writes or mayWriteTasksAt
-// with that place. changesNothing and mayWriteTasks say only that the user
+// uploads, a user's own pins, a registry) Place.Writes or MayWriteTasksAt
+// with that place. ChangesNothing and MayWriteTasks say only that the user
 // may write at all: they are left for where there is no place to ask with,
 // and the list says for each why there is none.
 func TestAWriteIsAskedWithWhatItWrites(t *testing.T) {
 	today := map[string]int{
-		"changes.go undoOffers":                1, // no Undo at all, before a commit is looked at: the commits are of many places
+		"changes.go UndoOffers":                1, // no Undo at all, before a commit is looked at: the commits are of many places
 		"importsweb.go server.importForm":      1, // Import pages' form, on which the place is chosen
 		"importsweb.go server.importUpload":    1, // before the upload is read, which says the place
 		"mcpguides.go tools.toolList":          1, // which tools a connection is given: a tool is of no place
 		"mcpweb.go server.callMCPTool":         1, // a writing tool, refused before it reads what it is to write
-		"pageops.go renameTagOp":               1, // a tag is in no one list: its rename writes every place's tasks
+		"pageops.go RenameTagOp":               1, // a tag is in no one list: its rename writes every place's tasks
 		"routes.go server.apiPagesList":        1, // is Import pages listed: its place is chosen on the form
 		"routes.go server.tasksPageViewOf":     2, // the Tasks page's menu: pins, New list…, Rename tag…, of no one place
-		"tasklists.go createListOp":            1, // before the name is checked and the list's owner chosen
+		"tasklists.go CreateListOp":            1, // before the name is checked and the list's owner chosen
 		"tasklists.go listForWrite":            1, // its message, also for a list that isn't there
 		"tasklogic.go newTaskStore":            1, // handed to the task store, which asks it at every write, of several owners' files at once
-		"tasks.go reorderTasks":                1, // before the tasks are read
+		"tasks.go ReorderTasks":                1, // before the tasks are read
 		"tasks.go taskUndoLocked":              1, // before the tasks are read
 		"tasksapi.go server.apiImport":         1, // before the file's lists are known
 		"tasksembed.go server.buildTasksEmbed": 2, // Import… in a view of no one list; Updates' Mark all read, kept in no place
 		"views.go server.mayDiscuss":           1, // is Discuss… offered: the task's list is chosen in its dialog
 	}
 	s := readSource(t)
-	found := s.outside(accessFile, func(n ast.Node) bool { return s.named(n, "changesNothing", "mayWriteTasks") })
-	holdTo(t, accessFile, found, today, "changesNothing or mayWriteTasks, which ask only whether the user may write at all",
-		"Ask canWrite(user, slug) for a page or canWriteList(user, l) for a list, which ask who sees its place too, "+
-			"or place.writes(user) / mayWriteTasksAt(user, place) with the place the write goes to; "+
+	found := s.outside(accessFile, func(n ast.Node) bool { return s.named(n, "ChangesNothing", "MayWriteTasks") })
+	holdTo(t, accessFile, found, today, "ChangesNothing or MayWriteTasks, which ask only whether the user may write at all",
+		"Ask CanWrite(user, slug) for a page or CanWriteList(user, l) for a list, which ask who sees its place too, "+
+			"or Place.Writes(user) / MayWriteTasksAt(user, place) with the place the write goes to; "+
 			"what is offered on a page is asked the same way, of the page, list or place it is offered for.")
 }
 
@@ -140,10 +137,10 @@ var (
 	kindFiles      = []string{"place.go", "membership.go", "placewords.go"}
 )
 
-// The place a write is asked with is the one it writes: placeOf(slug),
-// ownerPlace(owner), an upload's. One made up on the spot to have something
-// to ask with (everyone(), place{…}) answers for no write, so it is counted
-// where it is handed to place.writes or mayWriteTasksAt, and listed where
+// The place a write is asked with is the one it writes: PlaceOf(slug),
+// OwnerPlace(owner), an upload's. One made up on the spot to have something
+// to ask with (Everyone(), Place{…}) answers for no write, so it is counted
+// where it is handed to Place.Writes or MayWriteTasksAt, and listed where
 // what is written really is everyone's. Not seen: a made-up place handed on
 // in a variable.
 func TestAWriteIsAskedWithItsOwnPlace(t *testing.T) {
@@ -156,9 +153,9 @@ func TestAWriteIsAskedWithItsOwnPlace(t *testing.T) {
 	madeUp := func(e ast.Expr) bool {
 		switch x := ast.Unparen(e).(type) {
 		case *ast.CallExpr:
-			return s.named(x.Fun, "everyone")
+			return s.named(x.Fun, "Everyone")
 		case *ast.CompositeLit:
-			return s.named(x.Type, "place")
+			return s.named(x.Type, "Place")
 		}
 		return false
 	}
@@ -167,33 +164,33 @@ func TestAWriteIsAskedWithItsOwnPlace(t *testing.T) {
 		if !ok {
 			return false
 		}
-		if sel, ok := call.Fun.(*ast.SelectorExpr); ok && s.of(sel, "place", "writes") {
+		if sel, ok := call.Fun.(*ast.SelectorExpr); ok && s.of(sel, "Place", "Writes") {
 			return madeUp(sel.X)
 		}
 		fun := call.Fun
 		if sel, ok := fun.(*ast.SelectorExpr); ok {
-			fun = sel.Sel // wk.mayWriteTasksAt(…)
+			fun = sel.Sel // wk.MayWriteTasksAt(…)
 		}
-		return s.named(fun, "mayWriteTasksAt") && slices.ContainsFunc(call.Args, madeUp)
+		return s.named(fun, "MayWriteTasksAt") && slices.ContainsFunc(call.Args, madeUp)
 	})
-	holdTo(t, accessFile, found, today, "place.writes or mayWriteTasksAt asked with a place made up on the spot (everyone(), place{…})",
-		"Ask with the place that is written: placeOf(slug) for a page or a file, ownerPlace(owner) for a task, a list or a registry. "+
-			"Where there is none, the write is asked of the user (mayWriteTasks, changesNothing) and listed in TestAWriteIsAskedWithWhatItWrites.")
+	holdTo(t, accessFile, found, today, "Place.Writes or MayWriteTasksAt asked with a place made up on the spot (Everyone(), Place{…})",
+		"Ask with the place that is written: PlaceOf(slug) for a page or a file, OwnerPlace(owner) for a task, a list or a registry. "+
+			"Where there is none, the write is asked of the user (MayWriteTasks, ChangesNothing) and listed in TestAWriteIsAskedWithWhatItWrites.")
 }
 
 // Where the users' and the groups' folders are is place.go's to say: a
-// place's folder (place.folder, userFolder, groupFolder, ownerFolder;
-// privateFolder, an asker's own, is made of userFolder), whether a path is
-// in one of the two (inUsersFolder, inGroupsFolder), whose a path is
-// (placeOf), and every pattern that spells such a path. A path put together
-// elsewhere from privateDir or groupsDir, in access.go and membership.go
-// too, is a second copy of the rule. Counted: privateDir, groupsDir, keptDirs, a
+// place's folder (Place.Folder, UserFolder, GroupFolder, OwnerFolder;
+// PrivateFolder, an asker's own, is made of UserFolder), whether a path is
+// in one of the two (InUsersFolder, InGroupsFolder), whose a path is
+// (PlaceOf), and every pattern that spells such a path. A path put together
+// elsewhere from PrivateDir or groupsDir, in access.go and membership.go
+// too, is a second copy of the rule. Counted: PrivateDir, groupsDir, keptDirs, a
 // field PrivateDir or GroupsDir (as the task store once had), a string that
 // starts with "private/" or "groups/", and the bare word "private" or
 // "groups" where a path is put together from it (handed to path.Join,
 // filepath.Join or fmt.Sprint, Sprintf or Sprintln, or added with +).
 //
-// The name of the folder of them all (usersFolder, groupsFolder) is for
+// The name of the folder of them all (UsersFolder, GroupsFolder) is for
 // what takes that folder whole: lists it, compares with it, names it in a
 // message. Every use of either outside the access files is listed, however
 // it is written (called, handed on as a function value), so a new one is
@@ -226,51 +223,51 @@ func TestTheKeptFoldersAreBuiltInOnePlace(t *testing.T) {
 			if x.Kind != token.STRING || err != nil {
 				return false
 			}
-			return strings.HasPrefix(v, privateDir+"/") || strings.HasPrefix(v, groupsDir+"/") ||
-				parts[x] && (v == privateDir || v == groupsDir)
+			return strings.HasPrefix(v, PrivateDir+"/") || strings.HasPrefix(v, groupsDir+"/") ||
+				parts[x] && (v == PrivateDir || v == groupsDir)
 		case *ast.Ident:
 			// The task store's fields, by their names: they are another package's.
-			return x.Name == "PrivateDir" || x.Name == "GroupsDir" || s.named(n, "privateDir", "groupsDir", "keptDirs")
+			return x.Name == "PrivateDir" || x.Name == "GroupsDir" || s.named(n, "PrivateDir", "groupsDir", "keptDirs")
 		}
 		return false
 	})
-	holdTo(t, placeFile, found, map[string]int{}, "privateDir, groupsDir or keptDirs (or a path spelled out), from which a kept folder is put together",
-		"Ask place.go: placeOf(path) for whose a path is, place.folder(), privateFolder(user), userFolder(name), groupFolder(group) "+
-			"or ownerFolder(owner) for where a place keeps its pages, inUsersFolder or inGroupsFolder for whether a path is in one; "+
+	holdTo(t, placeFile, found, map[string]int{}, "PrivateDir, groupsDir or keptDirs (or a path spelled out), from which a kept folder is put together",
+		"Ask place.go: PlaceOf(path) for whose a path is, Place.Folder(), PrivateFolder(user), UserFolder(name), GroupFolder(group) "+
+			"or OwnerFolder(owner) for where a place keeps its pages, InUsersFolder or InGroupsFolder for whether a path is in one; "+
 			"a pattern that spells such a path goes in place.go, beside privateNameRE. What is missing is a function in place.go, beside them.")
 
 	today := map[string]int{
 		"commands.go userCommand.remove":    3, // its messages: without users private/ is an ordinary folder
 		"configfile.go takeSettings":        1, // the same, why a change waits for a restart
 		"groups.go groupNameUsed":           1, // the folders in groups/, by their names
-		"groups.go groupTakenMsg":           1, // a message
+		"groups.go GroupTakenMsg":           1, // a message
 		"mcpargs.go tools.notYours":         5, // a refusal, naming the folder
-		"merge.go commitOthersDrafts":       2, // what lies uncommitted in the two folders
+		"merge.go CommitOthersDrafts":       2, // what lies uncommitted in the two folders
 		"pages.go pageFolders":              1, // groups/ itself, no folder for a page
 		"server.go server.logStartWarnings": 6, // the start's warnings
 	}
-	found = s.outside(accessFiles, func(n ast.Node) bool { return s.named(n, "usersFolder", "groupsFolder") })
-	holdTo(t, accessFiles, found, today, "usersFolder() or groupsFolder(), the name of the folder of them all",
-		"Name or list that folder whole only: a place's folder is userFolder(name) or groupFolder(group), "+
-			"whether a path is in it inUsersFolder or inGroupsFolder, never one of these with a name joined to it or compared with a part of a path.")
+	found = s.outside(accessFiles, func(n ast.Node) bool { return s.named(n, "UsersFolder", "GroupsFolder") })
+	holdTo(t, accessFiles, found, today, "UsersFolder() or GroupsFolder(), the name of the folder of them all",
+		"Name or list that folder whole only: a place's folder is UserFolder(name) or GroupFolder(group), "+
+			"whether a path is in it InUsersFolder or InGroupsFolder, never one of these with a name joined to it or compared with a part of a path.")
 }
 
 // Which kind a place is (a user's, a group's, everyone's, no one's, a
 // task's) and whose, is asked in place.go, membership.go and placewords.go
-// (kindFiles): elsewhere, in access.go too, the place answers (shared,
-// personal, forMembers, own, sees, theirs, within, folder, home, uploads …)
+// (kindFiles): elsewhere, in access.go too, the place answers (Shared,
+// Personal, ForMembers, Own, Sees, Theirs, Within, Folder, home, uploads …)
 // or a function of placewords.go says it in words or marks, so in the Go
 // code a place's kind is read in those three files alone
 // (what tells kinds apart without a place, a path's first folder, a task's
 // owner or a link's ?from=, isn't seen here, nor are the templates and the
 // browser's code, which draw the marks themselves). Nor is a place made
 // elsewhere with its fields:
-// one comes from placeOf, placeAt, ownerPlace, taskPlace or everyone(), and
+// one comes from PlaceOf, PlaceAt, OwnerPlace, PlaceOfTask or Everyone(), and
 // place{} is no one's. A place made is told by its type, however that is
-// written: a literal with elements of place (place{ofGroup, g},
-// place{kind: 2}, &place{…}, the {…} of a []place, a [n]place or a
+// written: a literal with elements of place (place{OfGroup, g},
+// Place{Kind: 2}, &Place{…}, the {…} of a []Place, a [n]Place or a
 // map[k]place, a literal of another name of the type), or of a type made
-// of the same fields (type loc place, struct{kind placeKind; name string}),
+// of the same fields (type loc place, struct{kind PlaceKind; name string}),
 // and any conversion to place or *place. Not seen: a literal of a type
 // parameter whose constraint is such a struct, a variable of an unnamed
 // struct of those fields that is filled field by field and handed on as a
@@ -278,14 +275,14 @@ func TestTheKeptFoldersAreBuiltInOnePlace(t *testing.T) {
 // unsafe.
 //
 // What a place says of whose it is, under names of its own (author,
-// listsOwner, indexName; markedAs, placeName and newFrom of placewords.go,
+// listsOwner, indexName; MarkedAs, PlaceName and NewFrom of placewords.go,
 // the last read back by its "group:" where a new page is offered), is for
 // what each was written for, not a way back to the kind: every use outside
 // those files is listed, function by function, so a new one is looked at
 // when it is added.
 func TestAPlacesKindIsNamedInOnePlace(t *testing.T) {
 	s := readSource(t)
-	placeType := s.pkg.Scope().Lookup("place").Type()
+	placeType := s.pkg.Scope().Lookup("Place").Type()
 	isPlace := func(t types.Type) bool { // a place, a pointer to one, or a type of its fields
 		if t == nil {
 			return false
@@ -303,40 +300,40 @@ func TestAPlacesKindIsNamedInOnePlace(t *testing.T) {
 			fun := s.info.Types[x.Fun]
 			return fun.IsType() && isPlace(fun.Type)
 		}
-		return s.named(n, "ofUser", "ofGroup", "ofEveryone", "ofNoOne", "ofTask") || s.of(n, "place", "kind", "name", "user", "group")
+		return s.named(n, "OfUser", "OfGroup", "OfEveryone", "OfNoOne", "ofTask") || s.of(n, "Place", "Kind", "Name", "User", "Group")
 	})
-	holdTo(t, kindFiles, found, map[string]int{}, "a place's kind (ofUser, ofGroup …, p.kind), whose it is (p.name, p.user(), p.group()), or a place made with its fields (place{…}, place(…))",
-		"Ask the place what the code wants to know (shared, personal, forMembers, own, sees, theirs, within, folder, home, uploads); "+
+	holdTo(t, kindFiles, found, map[string]int{}, "a place's kind (OfUser, OfGroup …, p.Kind), whose it is (p.Name, p.User(), p.Group()), or a place made with its fields (Place{…}, Place(…))",
+		"Ask the place what the code wants to know (Shared, Personal, ForMembers, Own, Sees, Theirs, Within, Folder, home, uploads); "+
 			"what no method answers yet becomes a method of place in place.go (or, where it takes who asks, in membership.go), and what says a place in words or marks a function in placewords.go, "+
-			"never a switch on its kind elsewhere. A place comes from placeOf, placeAt, ownerPlace, taskPlace or everyone().")
+			"never a switch on its kind elsewhere. A place comes from PlaceOf, PlaceAt, OwnerPlace, PlaceOfTask or Everyone().")
 
 	whose := map[string]int{
-		"merge.go commitOthersDrafts":           1, // author: whose a draft found uncommitted is, for its commit
-		"pageops.go linkNewOp":                  1, // newFrom: the place a link's new page is offered from
-		"render.go server.wikilinker":           1, // newFrom: the same, in the link to a page that isn't there
-		"retrieval.go acceptsWhere":             1, // placeName: the place search's in: names
-		"searchindex.go indexCache.placePath":   1, // indexName: where a group's index files are kept
-		"routes.go server.apiPagesList":         1, // markedAs: the page list's marks
-		"routes.go server.newPageOfferOf":       1, // newFrom: is the offer the one the link made
-		"routes.go server.pageViewOf":           1, // markedAs: the page view's marks
+		"merge.go CommitOthersDrafts":           1, // author: whose a draft found uncommitted is, for its commit
+		"pageops.go LinkNewOp":                  1, // NewFrom: the place a link's new page is offered from
+		"render.go server.wikilinker":           1, // NewFrom: the same, in the link to a page that isn't there
+		"retrieval.go AcceptsWhere":             1, // PlaceName: the place search's in: names
+		"searchindex.go IndexCache.PlacePath":   1, // indexName: where a group's index files are kept
+		"routes.go server.apiPagesList":         1, // MarkedAs: the page list's marks
+		"routes.go server.newPageOfferOf":       1, // NewFrom: is the offer the one the link made
+		"routes.go server.pageViewOf":           1, // MarkedAs: the page view's marks
 		"tasklists.go listRenamePlan.scanPages": 1, // listsOwner: whose pages a list's rename rewrites
-		"views.go server.pageMenu":              1, // markedAs: the page menu's group, its Share… from it
+		"views.go server.pageMenu":              1, // MarkedAs: the page menu's group, its Share… from it
 	}
 	found = s.outside(kindFiles, func(n ast.Node) bool {
-		return s.named(n, "markedAs", "placeName", "newFrom") || s.of(n, "place", "author", "listsOwner", "indexName")
+		return s.named(n, "MarkedAs", "PlaceName", "NewFrom") || s.of(n, "Place", "author", "listsOwner", "indexName")
 	})
-	holdTo(t, kindFiles, found, whose, "whose a place is, under a name of its own (place.author, listsOwner, indexName, markedAs, placeName, newFrom)",
-		"Each answers for what it was written for: ask the place what the code wants to know (personal, forMembers, sees, own …), "+
+	holdTo(t, kindFiles, found, whose, "whose a place is, under a name of its own (Place.author, listsOwner, indexName, MarkedAs, PlaceName, NewFrom)",
+		"Each answers for what it was written for: ask the place what the code wants to know (Personal, ForMembers, Sees, Own …), "+
 			"or give place a method in place.go that answers it; never read whose a place is from one of these to tell its kind.")
 }
 
-// Who is in a place is one question, place.member in membership.go, which
+// Who is in a place is one question, Place.member in membership.go, which
 // answers for an asker and is where a connection's limits are applied;
-// sees, own, theirs, canSee, canSeeTask and canSeeList ask it, and so do
-// the places an asker is in (groupPlaces) and a place's people (placeSeers,
-// losers, listMembers). Who is in a group is another: the settings' fact
-// about people, asked by a name (memberOf, groupsOf, groupIn,
-// groupMembers), which knows no connection: counted wherever it is asked
+// sees, own, theirs, CanSee, CanSeeTask and CanSeeList ask it, and so do
+// the places an asker is in (GroupPlaces) and a place's people (PlaceSeers,
+// losers, ListMembers). Who is in a group is another: the settings' fact
+// about people, asked by a name (MemberOf, GroupsOf, groupIn,
+// GroupMembers), which knows no connection: counted wherever it is asked
 // outside membership.go (in place.go, access.go and placewords.go too). An
 // asker's groups by their names are counted outside the access files. Each
 // has its own list.
@@ -353,52 +350,52 @@ func TestAPlacesKindIsNamedInOnePlace(t *testing.T) {
 // with fewer exceptions: the settings are asked with an asker's name only
 // in the lines it lists.
 //
-// The groups of an asker by their names (groupsFor; inGroup, which nothing
+// The groups of an asker by their names (GroupsFor; inGroup, which nothing
 // outside the access files asks any more): the access code's own answer,
 // with the connection's limits, so no way round them; listed because a name is all
 // that a form's choices, a menu or a connection's grant can show, and
 // outside the access code a place isn't asked whose it is. What turns such
 // a name back into a place (a folder, a task owner) asks for the places
-// instead (groupPlaces, placeAt, Store.Owners).
+// instead (GroupPlaces, PlaceAt, Store.Owners).
 func TestMembershipIsAskedInOnePlace(t *testing.T) {
 	people := map[string]int{
-		"settingsedit.go groupLine":       1, // a group in a line, of the settings handed in: zonewiki group list, the Groups page's message after a change
-		"settingsedit.go leftGroup":       2, // who a change to a group takes out: between the settings before and after
+		"settingsedit.go GroupLine":       1, // a group in a line, of the settings handed in: zonewiki group list, the Groups page's message after a change
+		"settingsedit.go LeftGroup":       2, // who a change to a group takes out: between the settings before and after
 		"groupsweb.go server.groupLinks":  3, // the Groups page: each group's people, and whether the person in the browser is one, as the latest settings have it
 		"groupsweb.go server.groupsDone":  2, // the Groups page's messages: to who is in the group by the latest settings, and who of those named left it
 		"groupsweb.go server.groupsRoute": 1, // the same, after leaving: no longer in it by the latest settings
 		"groupsweb.go server.showGroups":  1, // the Groups page: the groups of the person in the browser first, by the latest settings
-		"private.go groupWho":             1, // a group's people, in words, by the group's name
-		"tell.go tellables":               1, // who of a page's readers is in a group: people known by name, not who asks
-		"users.go Settings.groupMembers":  1, // how the settings work it out
-		"users.go Settings.memberOf":      1, // the same
+		"private.go GroupWho":             1, // a group's people, in words, by the group's name
+		"tell.go Tellables":               1, // who of a page's readers is in a group: people known by name, not who asks
+		"users.go Settings.GroupMembers":  1, // how the settings work it out
+		"users.go Settings.MemberOf":      1, // the same
 	}
 	names := map[string]int{
 		"importsweb.go server.showImport":  1, // Import pages' form: the groups it offers
 		"oauth.go server.chooseReach":      1, // the groups a connection can be given: a grant keeps their names
-		"private.go shareTargets":          1, // Share…'s dialog names the group a page would go to
+		"private.go ShareTargets":          1, // Share…'s dialog names the group a page would go to
 		"routes.go server.pageRoutes":      1, // New page's form: the groups it offers
 		"routes.go server.tasksPageViewOf": 1, // New list…'s form: the groups it offers
-		"tell.go tellables":                1, // Tell…'s menu names the groups
+		"tell.go Tellables":                1, // Tell…'s menu names the groups
 		"views.go server.moduleLinks":      1, // the Groups module's link and its tip
 		"views.go server.page":             1, // every page's layout: search's Where menu
 	}
 	s := readSource(t)
 	found := s.outside(membershipFile, func(n ast.Node) bool {
-		return s.of(n, "Settings", "memberOf", "groupsOf", "groupIn", "groupMembers")
+		return s.of(n, "Settings", "MemberOf", "GroupsOf", "groupIn", "GroupMembers")
 	})
-	holdTo(t, membershipFile, found, people, "who is in a group, asked of the settings (memberOf, groupsOf, groupIn, groupMembers)",
-		"Ask the place: placeOf(slug).sees(user), canSee, canSeeTask or canSeeList for what an asker sees, placeSeers(place) or listMembers "+
+	holdTo(t, membershipFile, found, people, "who is in a group, asked of the settings (MemberOf, GroupsOf, groupIn, GroupMembers)",
+		"Ask the place: PlaceOf(slug).Sees(user), CanSee, CanSeeTask or CanSeeList for what an asker sees, PlaceSeers(place) or ListMembers "+
 			"for a place's people; what is missing is a function in membership.go, which takes the asker (never the settings with an asker's name).")
-	found = s.outside(accessFiles, func(n ast.Node) bool { return s.named(n, "inGroup", "groupsFor") })
-	holdTo(t, accessFiles, found, names, "an asker's groups by their names (groupsFor, inGroup)",
-		"Ask the place whether the asker sees it (placeAt(folder), ownerPlace(owner), placeOf(slug), then place.sees), "+
-			"and groupPlaces(user) for the places to list or whose folders are wanted; groupsFor is for a name that is shown.")
+	found = s.outside(accessFiles, func(n ast.Node) bool { return s.named(n, "inGroup", "GroupsFor") })
+	holdTo(t, accessFiles, found, names, "an asker's groups by their names (GroupsFor, inGroup)",
+		"Ask the place whether the asker sees it (PlaceAt(folder), OwnerPlace(owner), PlaceOf(slug), then Place.Sees), "+
+			"and GroupPlaces(user) for the places to list or whose folders are wanted; GroupsFor is for a name that is shown.")
 }
 
-// What a connection was given less than its user sees (asker.NoPrivate,
-// asker.OnlyGroups: HasPrivate, HasGroup, Narrowed) decides in one function,
-// place.member, which every question about who is in a place asks: read
+// What a connection was given less than its user sees (Asker.NoPrivate,
+// Asker.OnlyGroups: HasPrivate, HasGroup, Narrowed) decides in one function,
+// Place.member, which every question about who is in a place asks: read
 // anywhere else, a limit holds at that door and not at the next. Counted in
 // every file, membership.go too: a call of HasPrivate, HasGroup, Narrowed or
 // WithGroups and a read of NoPrivate or OnlyGroups on anything that isn't
@@ -406,19 +403,19 @@ func TestMembershipIsAskedInOnePlace(t *testing.T) {
 // what a connection was given, kept as data in grants.go and shown and
 // chosen in oauth.go and on the Assistants page, none of which decides who
 // sees what), and those fields set in an asker written out. Not seen:
-// asker.Groups, which says nothing without OnlyGroups, a limit read in
+// Asker.Groups, which says nothing without OnlyGroups, a limit read in
 // go/internal/ (the asker's own package), and code that decides by a
-// function that asks here (lacksPrivate, hasPrivate). One read asks only
+// function that asks here (LacksPrivate, hasPrivate). One read asks only
 // whether there is a limit, not what it reaches: watchesFolder, where a person
 // names any folder to watch and a connection given less only one it sees
-// (canSee, so place.member decides which), asked for a watch set or ended
+// (CanSee, so Place.member decides which), asked for a watch set or ended
 // and for one a folder's move would carry.
 func TestAConnectionsLimitsDecideInOnePlace(t *testing.T) {
 	today := map[string]int{
-		"membership.go place.member":               2, // the one place they decide: HasPrivate for a user's place, HasGroup for a group's
-		"membership.go place.tasksEveryReaderSees": 1, // WithGroups(nil): makes an asker of no group to ask as, for what every reader sees
-		"watch.go watchesFolder":                   1, // Narrowed: that there is a limit at all, then canSee for what it reaches; for a folder's watch alone
-		"grants.go less.asker":                     2, // makes a connection's asker from its grant: NoPrivate set, WithGroups
+		"membership.go Place.member":               2, // the one place they decide: HasPrivate for a user's place, HasGroup for a group's
+		"membership.go Place.tasksEveryReaderSees": 1, // WithGroups(nil): makes an asker of no group to ask as, for what every reader sees
+		"watch.go watchesFolder":                   1, // Narrowed: that there is a limit at all, then CanSee for what it reaches; for a folder's watch alone
+		"grants.go Less.Asker":                     2, // makes a connection's asker from its grant: NoPrivate set, WithGroups
 	}
 	s := readSource(t)
 	found := s.outside(nil, func(n ast.Node) bool {
@@ -427,14 +424,14 @@ func TestAConnectionsLimitsDecideInOnePlace(t *testing.T) {
 			if !slices.Contains([]string{"HasPrivate", "HasGroup", "Narrowed", "WithGroups", "NoPrivate", "OnlyGroups"}, x.Sel.Name) {
 				return false
 			}
-			if s.info.Selections[x] != nil {
+			if sel := s.info.Selections[x]; sel != nil && sel.Obj().Pkg() == s.pkg {
 				return false // a field of one of the package's own types: a grant's
 			}
 			id, _ := x.X.(*ast.Ident)
 			_, imported := s.info.Uses[id].(*types.PkgName)
 			return !imported
 		case *ast.CompositeLit:
-			if !s.named(x.Type, "asker") {
+			if !s.named(x.Type, "Asker") {
 				return false
 			}
 			for _, e := range x.Elts {
@@ -447,23 +444,23 @@ func TestAConnectionsLimitsDecideInOnePlace(t *testing.T) {
 		}
 		return false
 	})
-	holdTo(t, []string{"place.member (membership.go)"}, found, today, "what a connection was given less (HasPrivate, HasGroup, Narrowed, NoPrivate, OnlyGroups, WithGroups)",
-		"Ask the place: place.own or place.sees for one thing, hasPrivate or lacksPrivate for the asker's own private place, "+
-			"groupPlaces or groupsFor for their groups; a limit is applied in place.member and nowhere else.")
+	holdTo(t, []string{"Place.member (membership.go)"}, found, today, "what a connection was given less (HasPrivate, HasGroup, Narrowed, NoPrivate, OnlyGroups, WithGroups)",
+		"Ask the place: Place.Own or Place.Sees for one thing, hasPrivate or LacksPrivate for the asker's own private place, "+
+			"GroupPlaces or GroupsFor for their groups; a limit is applied in Place.member and nowhere else.")
 }
 
 // What a place is, and where it is kept, doesn't depend on who asks: place.go
 // answers for a path, an owner or a place alone, and who is in a place
 // (membership.go) and who may see or change what is kept there (access.go)
 // are asked with an asker, in those files. So nothing in place.go names an
-// asker: not the type, not asUser, not a question of place that takes one
+// asker: not the type, not AsUser, not a question of place that takes one
 // (member, sees, own, theirs, writes). Not seen: an asker that comes from a
 // function's result and is handed on without its type being written.
 func TestAPlaceIsWhatItIsWhoeverAsks(t *testing.T) {
 	s := readSource(t)
 	for _, name := range placeFile {
 		ast.Inspect(s.files[name], func(n ast.Node) bool {
-			if n != nil && (s.named(n, "asker", "asUser") || s.of(n, "place", "member", "sees", "own", "theirs", "writes")) {
+			if n != nil && (s.named(n, "Asker", "AsUser") || s.of(n, "Place", "member", "Sees", "Own", "Theirs", "Writes")) {
 				t.Errorf("%s: %s names who asks. What a place is doesn't depend on that: "+
 					"who is in a place goes in membership.go, who may see or change what is kept there in access.go.", s.fset.Position(n.Pos()), name)
 			}
@@ -505,7 +502,7 @@ func holdTo(t *testing.T, inside []string, found map[string][]string, today map[
 
 // source: the package's source but its tests, parsed and its names resolved
 // (go/types), so that a guard asks what a name is, not how it is spelled:
-// p.kind of a place, not the kind of a refusal; privateDir the constant, not
+// p.Kind of a place, not the Kind of a refusal; PrivateDir the constant, not
 // a variable someone called so.
 type source struct {
 	fset  *token.FileSet
@@ -514,38 +511,15 @@ type source struct {
 	pkg   *types.Package
 }
 
-// noImports: every import as an empty package. The guards ask about names
-// of this package alone, so what the others hold stays unknown here (and
-// what is made from it has no type: source.of says how that is read).
-type noImports struct{}
-
-func (noImports) Import(p string) (*types.Package, error) {
-	pkg := types.NewPackage(p, path.Base(p))
-	pkg.MarkComplete()
-	return pkg, nil
-}
-
+// readSource: the package's own files (not go/internal/'s) out of
+// readTypedSource, with every name resolved, the other packages' too: the
+// package's exported names are other packages' names as well (Place.Name,
+// os.DirEntry's Name), told apart by what they select.
 func readSource(t *testing.T) *source {
 	t.Helper()
-	s := &source{fset: token.NewFileSet(), files: map[string]*ast.File{}, info: &types.Info{
-		Uses: map[*ast.Ident]types.Object{}, Selections: map[*ast.SelectorExpr]*types.Selection{}, Types: map[ast.Expr]types.TypeAndValue{}}}
-	names, _ := filepath.Glob("*.go")
-	var files []*ast.File
-	for _, name := range names {
-		if strings.HasSuffix(name, "_test.go") {
-			continue
-		}
-		f, err := parser.ParseFile(s.fset, name, nil, 0)
-		if err != nil {
-			t.Fatal(err)
-		}
-		s.files[name] = f
-		files = append(files, f)
-	}
-	// Its errors are the other packages' names, which noImports doesn't have.
-	conf := types.Config{Importer: noImports{}, Error: func(error) {}}
-	s.pkg, _ = conf.Check("main", s.fset, files, s.info)
-	if s.pkg == nil || s.function("placeOf") == nil || s.member("place", "kind") == nil || s.member("Settings", "memberOf") == nil {
+	typed, _ := readTypedSource(t)
+	s := &source{fset: typed.fset, files: packageFiles(typed), info: typed.info, pkg: typed.pkg}
+	if s.pkg == nil || s.function("PlaceOf") == nil || s.member("Place", "Kind") == nil || s.member("Settings", "MemberOf") == nil {
 		t.Fatal("the package's names weren't resolved: the guards would pass whatever the source says")
 	}
 	for _, name := range slices.Concat(accessFile, placeFile, membershipFile, accessFiles, kindFiles) {
@@ -588,8 +562,8 @@ func (s *source) function(name string) types.Object {
 // field or method of that name. It is asked of what is selected, not of
 // x's type, so a member reached through a struct that embeds typ, a pointer
 // or another name of the type (type loc = place) is typ's too. Where
-// nothing is known of x here (it is made from another package's), x.name
-// counts as well: better a use to look at than one passed over.
+// nothing is known of x here (a name left unresolved), x.name counts as
+// well: better a use to look at than one passed over.
 func (s *source) of(n ast.Node, typ string, names ...string) bool {
 	sel, ok := n.(*ast.SelectorExpr)
 	if !ok || !slices.Contains(names, sel.Sel.Name) {

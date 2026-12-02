@@ -290,11 +290,11 @@ func TestAZonewikiNobodyAskedSleepsSoon(t *testing.T) {
 	}
 	// While the morning's mails go out it stays, and its minute counts from
 	// their end.
-	wk.digestsRunning.Store(true)
+	wk.DigestsRunning.Store(true)
 	if web(wk).idleLongEnough(idleAfter(setting)) {
 		t.Error("idle while the morning's mails go out")
 	}
-	wk.digestsRunning.Store(false)
+	wk.DigestsRunning.Store(false)
 	idle.last.Store(at.UnixNano())
 	if web(wk).idleLongEnough(idleAfter(setting)) {
 		t.Error("idle right after the morning's mails")
@@ -318,12 +318,12 @@ func TestTheServerHearsOfTheMorningsMail(t *testing.T) {
 	at := clock(t, wk, time.Unix(4_000_000, 0))
 	was := idle.last.Load()
 	t.Cleanup(func() { idle.last.Store(was) })
-	if wk.digestsSent != nil {
+	if wk.DigestsSent != nil {
 		t.Fatal("a wiki no server was made for tells someone of its mails")
 	}
 	newWeb(wk)
 	*at = at.Add(time.Minute)
-	wk.digestsSent()
+	wk.DigestsSent()
 	if got := idle.last.Load(); got != at.UnixNano() {
 		t.Errorf("the idle exit counts from %s, want %s", time.Unix(0, got), *at)
 	}
@@ -357,7 +357,7 @@ func TestIdleLongEnough(t *testing.T) {
 		t.Error("idle while a request runs")
 	}
 	idle.busy.Add(-1)
-	wk.loginThrottle.failed(wk, "203.0.113.9", "alice")
+	wk.LoginThrottle.Failed(wk, "203.0.113.9", "alice")
 	*at = at.Add(23 * time.Hour)
 	if web(wk).idleLongEnough(after) {
 		t.Error("idle while the throttle remembers a wrong password")
@@ -366,17 +366,17 @@ func TestIdleLongEnough(t *testing.T) {
 	if !web(wk).idleLongEnough(after) {
 		t.Error("not idle a day after the wrong password")
 	}
-	wk.loginThrottle.failed(wk, "203.0.113.9", "alice")
-	wk.loginThrottle.succeeded("203.0.113.9", "alice")
+	wk.LoginThrottle.Failed(wk, "203.0.113.9", "alice")
+	wk.LoginThrottle.Succeeded("203.0.113.9", "alice")
 	*at = at.Add(after)
 	if !web(wk).idleLongEnough(after) {
 		t.Error("not idle after the right password cleared the account")
 	}
 	// Nor while the repository is packed: a join stopped halfway starts anew.
 	setPacking := func(on bool) {
-		wk.packing.Lock()
-		wk.packing.running = on
-		wk.packing.Unlock()
+		wk.Packing.Lock()
+		wk.Packing.Running = on
+		wk.Packing.Unlock()
 	}
 	setPacking(true)
 	t.Cleanup(func() { setPacking(false) })
@@ -393,7 +393,7 @@ func TestIdleLongEnough(t *testing.T) {
 // said so), taken as it is after; one that is set must exist, and nothing
 // is made for it.
 func TestTheWikiByDefault(t *testing.T) {
-	wk := newWiki()
+	wk := NewWiki()
 	home := t.TempDir()
 	env := func(kv ...string) func(string) string {
 		m := map[string]string{"HOME": home}
@@ -402,15 +402,15 @@ func TestTheWikiByDefault(t *testing.T) {
 		}
 		return func(k string) string { return m[k] }
 	}
-	c, err := wk.loadWiki(env())
+	c, err := wk.LoadWiki(env())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want, _ := filepath.EvalSymlinks(home); c.Data != filepath.Join(want, "zonewiki") || !isDir(c.Data) {
+	if want, _ := filepath.EvalSymlinks(home); c.Data != filepath.Join(want, "zonewiki") || !IsDir(c.Data) {
 		t.Fatalf("the wiki is %s", c.Data)
 	}
 	os.WriteFile(filepath.Join(c.Data, "index.md"), []byte("# Mine\n"), 0o666)
-	if c2, err := wk.loadWiki(env("ZONE_DATA", "")); err != nil || c2.Data != c.Data {
+	if c2, err := wk.LoadWiki(env("ZONE_DATA", "")); err != nil || c2.Data != c.Data {
 		t.Fatalf("again: %v %v", c2, err)
 	}
 	if b, _ := os.ReadFile(filepath.Join(c.Data, "index.md")); string(b) != "# Mine\n" {
@@ -418,20 +418,20 @@ func TestTheWikiByDefault(t *testing.T) {
 	}
 	// A ZONE_DATA that is set and missing: refused, not made.
 	missing := filepath.Join(home, "wkii")
-	if _, err := wk.loadWiki(env("ZONE_DATA", missing)); err == nil || !strings.Contains(err.Error(), "no wiki at "+missing) || exists(missing) {
+	if _, err := wk.LoadWiki(env("ZONE_DATA", missing)); err == nil || !strings.Contains(err.Error(), "no wiki at "+missing) || Exists(missing) {
 		t.Errorf("a mistyped ZONE_DATA: %v", err)
 	}
 	// No home folder to put it in, or a file where it would go: refused.
-	if _, err := wk.loadWiki(func(string) string { return "" }); err == nil || !strings.Contains(err.Error(), "ZONE_DATA isn't set") {
+	if _, err := wk.LoadWiki(func(string) string { return "" }); err == nil || !strings.Contains(err.Error(), "ZONE_DATA isn't set") {
 		t.Errorf("no HOME: %v", err)
 	}
 	other := t.TempDir()
 	os.WriteFile(filepath.Join(other, "zonewiki"), nil, 0o666)
-	if _, err := wk.loadWiki(func(k string) string { return map[string]string{"HOME": other}[k] }); err == nil ||
+	if _, err := wk.LoadWiki(func(k string) string { return map[string]string{"HOME": other}[k] }); err == nil ||
 		!strings.Contains(err.Error(), "is a file") {
 		t.Errorf("a file at ~/zonewiki: %v", err)
 	}
-	if _, err := wk.loadWiki(func(k string) string { return map[string]string{"HOME": filepath.Join(other, "none")}[k] }); err == nil {
+	if _, err := wk.LoadWiki(func(k string) string { return map[string]string{"HOME": filepath.Join(other, "none")}[k] }); err == nil {
 		t.Error("a home folder that isn't there: made")
 	}
 }
@@ -452,11 +452,11 @@ func TestOpenURL(t *testing.T) {
 	if got := web(wk).openURL(ln, "https://wiki.example.org"); got != "https://wiki.example.org" {
 		t.Errorf("base-url: %q", got)
 	}
-	wk.cfg.PortMapped = true
+	wk.Cfg.PortMapped = true
 	if got := web(wk).openURL(ln, ""); got != "" {
 		t.Errorf("behind compose: %q", got)
 	}
-	wk.cfg.PortMapped = false
+	wk.Cfg.PortMapped = false
 	sock, err := net.Listen("unix", filepath.Join(t.TempDir(), "z.sock"))
 	if err != nil {
 		t.Fatal(err)
@@ -466,7 +466,7 @@ func TestOpenURL(t *testing.T) {
 		t.Errorf("a socket: %q", got)
 	}
 	for bind, mapped := range map[string]bool{"": false, "127.0.0.1": true, "0.0.0.0": true} {
-		c, err := wk.loadWiki(func(k string) string { return map[string]string{"ZONE_DATA": wk.cfg.Data, "ZONE_BIND": bind}[k] })
+		c, err := wk.LoadWiki(func(k string) string { return map[string]string{"ZONE_DATA": wk.Cfg.Data, "ZONE_BIND": bind}[k] })
 		if err != nil || c.PortMapped != mapped {
 			t.Errorf("ZONE_BIND=%s: %v %v", bind, c, err)
 		}

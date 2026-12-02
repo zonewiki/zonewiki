@@ -14,16 +14,16 @@ import (
 // by who asks, or with on=0 no longer; back to where it was asked (back).
 func (sv *server) watchRoute(w http.ResponseWriter, r *http.Request) {
 	user := userOf(r)
-	if !sv.wk.mayWatch(user) {
+	if !sv.wk.MayWatch(user) {
 		http.NotFound(w, r)
 		return
 	}
-	key := sv.wk.watchKey(user, r.PostFormValue("page"), r.PostFormValue("folder"))
+	key := sv.wk.WatchKey(user, r.PostFormValue("page"), r.PostFormValue("folder"))
 	if key == "" {
 		http.NotFound(w, r)
 		return
 	}
-	sv.wk.setWatch(user, key, r.PostFormValue("on") != "0")
+	sv.wk.SetWatch(user, key, r.PostFormValue("on") != "0")
 	http.Redirect(w, r, watchBack(r, key), http.StatusSeeOther)
 }
 
@@ -36,16 +36,16 @@ func watchBack(r *http.Request, key string) string {
 	if key != "" && !strings.HasSuffix(key, "/") {
 		return mdtext.PathURL("page", key)
 	}
-	return watchedHref
+	return WatchedHref
 }
 
 // watchReadRoute: POST /watch/read: every watched page's news is read.
 func (sv *server) watchReadRoute(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
-	if !sv.wk.mayWatch(rq.user) {
+	if !sv.wk.MayWatch(rq.User) {
 		http.NotFound(w, r)
 		return
 	}
-	sv.wk.readWatched(rq)
+	sv.wk.ReadWatched(rq)
 	http.Redirect(w, r, watchBack(r, ""), http.StatusSeeOther)
 }

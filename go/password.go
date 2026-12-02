@@ -24,7 +24,7 @@ type passwordView struct {
 	view
 	BreadcrumbHTML template.HTML
 	User           string // whose password it is; "": the wiki's (no users)
-	Shared         bool   // a shared account's: not changed here (sharedAccount)
+	Shared         bool   // a shared account's: not changed here (SharedAccount)
 	Done           bool   // it was just changed
 	Error          string // why it wasn't
 }
@@ -34,9 +34,9 @@ type passwordView struct {
 // ok false: there is no login, or the user is no longer there. shared: an
 // account several people sign in to, whose password isn't changed here.
 func (sv *server) passwordOwner(r *http.Request) (name, hash string, shared, ok bool) {
-	s := sv.wk.latestSettings()
+	s := sv.wk.LatestSettings()
 	if s.Users == nil {
-		return "", s.PasswordHash, false, s.authOn()
+		return "", s.PasswordHash, false, s.AuthOn()
 	}
 	u := s.Users[userOf(r).Name]
 	if u == nil {
@@ -89,8 +89,8 @@ func (sv *server) passwordRoute(w http.ResponseWriter, r *http.Request) {
 		sv.showPassword(w, r, http.StatusForbidden, v)
 		return
 	}
-	right, wait := sv.wk.loginThrottle.try(sv.wk, sv.clientKey(r), name, func() bool {
-		return checkPassword(r.PostFormValue("current"), old)
+	right, wait := sv.wk.LoginThrottle.Try(sv.wk, sv.clientKey(r), name, func() bool {
+		return CheckPassword(r.PostFormValue("current"), old)
 	})
 	if wait > 0 {
 		v.Error = waitMessage(wait)
@@ -101,7 +101,7 @@ func (sv *server) passwordRoute(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case !right:
 		v.Error = "Incorrect password: nothing was changed."
-	case utf8.RuneCountInString(password) < passwordMin:
+	case utf8.RuneCountInString(password) < PasswordMin:
 		v.Error = "Choose a password of at least 8 characters."
 	case password != r.PostFormValue("again"):
 		v.Error = "The new passwords differ."
@@ -110,14 +110,14 @@ func (sv *server) passwordRoute(w http.ResponseWriter, r *http.Request) {
 		sv.showPassword(w, r, http.StatusForbidden, v)
 		return
 	}
-	hash := hashPassword(password)
-	err := sv.wk.changeSettings(name, func(f *settingsfile.File) error {
+	hash := HashPassword(password)
+	err := sv.wk.ChangeSettings(name, func(f *settingsfile.File) error {
 		switch {
 		case name != "" && f.User(name) == nil:
 			return errors.New("there is no user " + name + " any more.")
 		case name == "" && len(f.Users) > 0:
 			return errors.New("this wiki has users now: sign in again.")
-		case name != "" && truthy(f.User(name).Values["shared"].Value):
+		case name != "" && Truthy(f.User(name).Values["shared"].Value):
 			return errors.New(sharedPasswordMsg(name)) // made shared meanwhile
 		}
 		f.Set(name, "password", hash)

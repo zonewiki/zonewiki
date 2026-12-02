@@ -4,7 +4,7 @@
 // from one pass over the history, newest first, until every page is seen,
 // and then from the commits since, which a search asks git for once the
 // repository moved: never git per result, nor the history per search.
-// Beside it what git says of a page for its view (changeFacts).
+// Beside it what git says of a page for its view (ChangeFacts).
 package main
 
 import (
@@ -21,86 +21,86 @@ import (
 
 // lastCommit: what a page's last commit says of who made it.
 type lastCommit struct {
-	author    string // the commit's author as git has it (commitAuthor says whether it is shown)
-	assistant string // the connection an assistant made it through (commitMark.Assistant), "" for none
+	author    string // the commit's author as git has it (CommitAuthor says whether it is shown)
+	assistant string // the connection an assistant made it through (CommitMark.Assistant), "" for none
 	at        int64  // when it was committed (the committer's time, unix seconds)
-	sha       string // the commit (a diff of it is a look at the page as it is: lookedAt)
+	sha       string // the commit (a diff of it is a look at the page as it is: LookedAt)
 }
 
-// lastCommitWait: how long after the scan of the history started
+// LastCommitWait: how long after the scan of the history started
 // (scanLastCommits) a search waits for it before its results go without
 // who changed them; the scan goes on, and later searches have it. A
 // history of 5,000 commits takes some 40 ms, one of 100,000 two seconds
 // (BenchmarkWhoChanged).
-var lastCommitWait = time.Second
+var LastCommitWait = time.Second
 
 // scanTimeout: the most a scan of the history may take.
 const scanTimeout = 10 * time.Minute
 
-// lastCommitFormat: what the scan and the moves read of a commit: its
+// LastCommitFormat: what the scan and the moves read of a commit: its
 // hash, its author, its time and its trailers that say whether an assistant made it
 // and which (markFormat, commitMarkOf).
-const lastCommitFormat = "--format=\x1e%H\x1f%an\x1f%ct\x1f" + markFormat
+const LastCommitFormat = "--format=\x1e%H\x1f%an\x1f%ct\x1f" + markFormat
 
-// lastCommitsSoon starts the scan of the history if it hasn't started (in
+// LastCommitsSoon starts the scan of the history if it hasn't started (in
 // this wiki), without waiting for it: a search starts it before it ranks,
 // so that the two overlap.
-func (wk *Wiki) lastCommitsSoon(rq *Req) {
-	if !wk.cfg.GitEnabled {
+func (wk *Wiki) LastCommitsSoon(rq *Req) {
+	if !wk.Cfg.GitEnabled {
 		return
 	}
-	lc := &wk.lastCommits
+	lc := &wk.LastCommits
 	lc.RLock()
-	started := lc.wiki == wk.cfg.Data && (lc.done != nil || lc.broken)
+	started := lc.Wiki == wk.Cfg.Data && (lc.done != nil || lc.broken)
 	lc.RUnlock()
 	if started {
 		return
 	}
 	lc.Lock()
 	defer lc.Unlock()
-	if lc.wiki != wk.cfg.Data {
-		lc.wiki, lc.done, lc.broken = wk.cfg.Data, nil, false
+	if lc.Wiki != wk.Cfg.Data {
+		lc.Wiki, lc.done, lc.broken = wk.Cfg.Data, nil, false
 	}
 	if lc.done == nil && !lc.broken {
-		wk.startScan(rq.pageFiles(wk))
+		wk.startScan(rq.PageFiles(wk))
 	}
 }
 
-// whoChanged: a function saying who made a page's last change (changedBy)
+// WhoChanged: a function saying who made a page's last change (changedBy)
 // to rq's user, with the pages' last commits brought up to date with the
 // repository first; nil when they aren't known (no git, or the scan is not
 // done in time).
-func (wk *Wiki) whoChanged(rq *Req) func(slug string, mtime time.Time) string {
-	if !wk.cfg.GitEnabled || !wk.lastCommitsNow(rq) {
+func (wk *Wiki) WhoChanged(rq *Req) func(slug string, mtime time.Time) string {
+	if !wk.Cfg.GitEnabled || !wk.lastCommitsNow(rq) {
 		return nil
 	}
-	who := rq.who()
+	who := rq.Who()
 	return func(slug string, mtime time.Time) string { return wk.changedBy(who, slug, mtime) }
 }
 
 // changedBy: "by anna", "by anna through Claude" (an assistant whose
-// connection gave its name, worded as on Changes: commitMark.Via), "by
+// connection gave its name, worded as on Changes: CommitMark.Via), "by
 // anna's assistant" (a token's, or one that gave none), "by an assistant":
 // who made the last commit of the page, as who may be told; "" when that
 // isn't known, when the file changed after it (text not committed, a
 // checkout: whose isn't known), or when there is nobody to name and no
-// assistant (Zonewiki's own commit, a wiki without users: commitAuthor). A
+// assistant (Zonewiki's own commit, a wiki without users: CommitAuthor). A
 // public wiki's visitor learns no user's name, as in a page's history
-// (pageLog), but whether an assistant made it, and which.
-func (wk *Wiki) changedBy(who asker, slug string, mtime time.Time) string {
-	wk.lastCommits.RLock()
-	c, ok := wk.lastCommits.pages[slug+".md"]
-	wk.lastCommits.RUnlock()
+// (PageLog), but whether an assistant made it, and which.
+func (wk *Wiki) changedBy(who Asker, slug string, mtime time.Time) string {
+	wk.LastCommits.RLock()
+	c, ok := wk.LastCommits.Pages[slug+".md"]
+	wk.LastCommits.RUnlock()
 	// Git keeps whole seconds: a file written in the second it was
 	// committed is as committed.
 	if !ok || mtime.Unix() > c.at {
 		return ""
 	}
-	name := wk.commitAuthor(c.author)
-	if who.Name == visitor && c.author != visitorAuthor {
+	name := wk.CommitAuthor(c.author)
+	if who.Name == Visitor && c.author != VisitorAuthor {
 		name = ""
 	}
-	if m := (commitMark{Assistant: c.assistant}); m.ByAssistant() {
+	if m := (CommitMark{Assistant: c.assistant}); m.ByAssistant() {
 		switch {
 		case name == "":
 			name = "an assistant"
@@ -117,23 +117,23 @@ func (wk *Wiki) changedBy(who asker, slug string, mtime time.Time) string {
 	return "by " + name
 }
 
-// lastCommitsNow brings lastCommits up to date with the repository: the
+// lastCommitsNow brings LastCommits up to date with the repository: the
 // first time, a scan of the history (scanLastCommits, waited for until its
 // deadline); after that, when the reflog moved, the commits since head
 // (lastCommitsSince), or the scan again when head is no longer in the
 // history (a reset, a rewrite). False when they aren't known.
 func (wk *Wiki) lastCommitsNow(rq *Req) bool {
-	lc := &wk.lastCommits
+	lc := &wk.LastCommits
 	lc.moves.Lock()
 	defer lc.moves.Unlock()
-	wk.lastCommitsSoon(rq)
+	wk.LastCommitsSoon(rq)
 	lc.RLock()
 	done, deadline := lc.done, lc.deadline
 	lc.RUnlock()
 	if done == nil || !waitUntil(done, deadline) {
 		return false
 	}
-	stamp, stamped := reflogStamp(wk.cfg.Data)
+	stamp, stamped := reflogStamp(wk.Cfg.Data)
 	lc.RLock()
 	head, moved, broken := lc.head, !stamped || stamp != lc.stamp, lc.broken
 	lc.RUnlock()
@@ -143,7 +143,7 @@ func (wk *Wiki) lastCommitsNow(rq *Req) bool {
 	if !moved {
 		return true
 	}
-	now := wk.headOf(wk.wikiRepo())
+	now := wk.headOf(wk.WikiRepo())
 	switch {
 	case now == head:
 	case head != "" && now != "" && wk.lastCommitGit("merge-base", "--is-ancestor", head, now).Code == 0:
@@ -152,15 +152,15 @@ func (wk *Wiki) lastCommitsNow(rq *Req) bool {
 		}
 	default:
 		lc.Lock()
-		if lc.wiki == wk.cfg.Data && !lc.broken {
-			wk.startScan(rq.pageFiles(wk))
+		if lc.Wiki == wk.Cfg.Data && !lc.broken {
+			wk.startScan(rq.PageFiles(wk))
 		}
 		done, deadline = lc.done, lc.deadline
 		lc.Unlock()
 		return waitUntil(done, deadline)
 	}
 	lc.Lock()
-	if lc.wiki == wk.cfg.Data {
+	if lc.Wiki == wk.Cfg.Data {
 		lc.head, lc.stamp = now, stamp
 	}
 	lc.Unlock()
@@ -185,34 +185,34 @@ func waitUntil(done chan struct{}, deadline time.Time) bool {
 }
 
 // startScan starts a scan of the history in the background, for these
-// pages (the ones it looks for); under lastCommits' lock. Until it is done
+// pages (the ones it looks for); under LastCommits' lock. Until it is done
 // the pages' last commits are not known.
 func (wk *Wiki) startScan(pages []PageFile) {
-	lc := &wk.lastCommits
+	lc := &wk.LastCommits
 	lc.gen++
-	gen, wiki, done := lc.gen, lc.wiki, make(chan struct{})
-	lc.done, lc.deadline, lc.pages = done, time.Now().Add(lastCommitWait), nil
+	gen, wiki, done := lc.gen, lc.Wiki, make(chan struct{})
+	lc.done, lc.deadline, lc.Pages = done, time.Now().Add(LastCommitWait), nil
 	want := make(map[string]bool, len(pages))
 	for _, p := range pages {
 		want[p.Slug+".md"] = true
 	}
 	// The repository is taken here, by its folder, before the scan starts.
-	repo := wk.wikiRepo()
+	repo := wk.WikiRepo()
 	go func() {
 		defer close(done)
 		stamp, _ := reflogStamp(repo.Dir)
 		head, pages, err := wk.scanLastCommits(repo, want)
 		lc.Lock()
 		defer lc.Unlock()
-		if lc.gen != gen || lc.wiki != wiki {
+		if lc.gen != gen || lc.Wiki != wiki {
 			return // another wiki's (a test's), or another scan's
 		}
 		if err != nil {
-			logf("could not read who changed the pages last (%v): search results don't say until Zonewiki starts again", err)
+			Logf("could not read who changed the pages last (%v): search results don't say until Zonewiki starts again", err)
 			lc.broken = true
 			return
 		}
-		lc.head, lc.stamp, lc.pages = head, stamp, pages
+		lc.head, lc.stamp, lc.Pages = head, stamp, pages
 	}()
 }
 
@@ -230,33 +230,33 @@ func (wk *Wiki) scanLastCommits(repo gitrepo.Repo, want map[string]bool) (string
 	names := map[string]string{}
 	wk.lastCommitGits.Add(1)
 	res := repo.Stream(context.Background(), gitrepo.Call{Timeout: scanTimeout}, func(out io.Reader) bool {
-		return eachLogRecord(out, func(r logRecord) bool {
+		return eachLogRecord(out, func(r LogRecord) bool {
 			wk.scannedCommits.Add(1)
-			c, ok := lastCommitOf(r.head, names)
-			for i := 0; ok && i+1 < len(r.fields); i += 2 {
-				name := r.fields[i+1]
+			c, ok := lastCommitOf(r.Head, names)
+			for i := 0; ok && i+1 < len(r.Fields); i += 2 {
+				name := r.Fields[i+1]
 				if !want[name] {
 					continue
 				}
 				delete(want, name) // seen: older commits of it are no news
-				if r.fields[i] != "D" {
+				if r.Fields[i] != "D" {
 					pages[name] = c
 				}
 			}
 			return len(want) == 0
 		})
-	}, "log", "-z", "--name-status", "--no-renames", lastCommitFormat, head, "--")
+	}, "log", "-z", "--name-status", "--no-renames", LastCommitFormat, head, "--")
 	if res.Code != 0 {
 		return "", nil, fmt.Errorf("git log: %s", strings.TrimSpace(res.Stderr))
 	}
 	return head, pages, nil
 }
 
-// lastCommitsSince takes the commits from head to now into lastCommits:
+// lastCommitsSince takes the commits from head to now into LastCommits:
 // newest first, a page's first is its last; a page deleted is no longer
 // there. False when git fails.
 func (wk *Wiki) lastCommitsSince(head, now string) bool {
-	r := wk.lastCommitGit("log", "-z", "--name-status", "--no-renames", lastCommitFormat, head+".."+now, "--")
+	r := wk.lastCommitGit("log", "-z", "--name-status", "--no-renames", LastCommitFormat, head+".."+now, "--")
 	if r.Code != 0 {
 		return false
 	}
@@ -266,33 +266,33 @@ func (wk *Wiki) lastCommitsSince(head, now string) bool {
 	}
 	changes := map[string]change{}
 	names := map[string]string{}
-	for _, record := range logRecords(r.Stdout) {
-		c, ok := lastCommitOf(record.head, names)
-		for i := 0; ok && i+1 < len(record.fields); i += 2 {
-			name := record.fields[i+1]
+	for _, record := range LogRecords(r.Stdout) {
+		c, ok := lastCommitOf(record.Head, names)
+		for i := 0; ok && i+1 < len(record.Fields); i += 2 {
+			name := record.Fields[i+1]
 			if _, seen := changes[name]; seen || !strings.HasSuffix(name, ".md") {
 				continue
 			}
-			changes[name] = change{c, record.fields[i] == "D"}
+			changes[name] = change{c, record.Fields[i] == "D"}
 		}
 	}
-	lc := &wk.lastCommits
+	lc := &wk.LastCommits
 	lc.Lock()
 	defer lc.Unlock()
-	if lc.wiki != wk.cfg.Data || lc.pages == nil {
+	if lc.Wiki != wk.Cfg.Data || lc.Pages == nil {
 		return false
 	}
 	for name, c := range changes {
 		if c.gone {
-			delete(lc.pages, name)
+			delete(lc.Pages, name)
 		} else {
-			lc.pages[name] = c.lastCommit
+			lc.Pages[name] = c.lastCommit
 		}
 	}
 	return true
 }
 
-// lastCommitOf: a commit as lastCommitFormat gives it. names keeps one
+// lastCommitOf: a commit as LastCommitFormat gives it. names keeps one
 // copy of each author's and assistant's name for all of a scan's pages.
 func lastCommitOf(head string, names map[string]string) (lastCommit, bool) {
 	parts := strings.SplitN(head, "\x1f", 5)
@@ -319,14 +319,14 @@ func lastCommitOf(head string, names map[string]string) (lastCommit, bool) {
 // headOf: the commit a repository is at; "" for none yet.
 func (wk *Wiki) headOf(repo gitrepo.Repo) string {
 	wk.lastCommitGits.Add(1)
-	r := repo.Run(context.Background(), gitrepo.Call{Timeout: gitTimeout}, "rev-parse", "-q", "--verify", "HEAD^{commit}")
+	r := repo.Run(context.Background(), gitrepo.Call{Timeout: GitTimeout}, "rev-parse", "-q", "--verify", "HEAD^{commit}")
 	return strings.TrimSpace(r.Stdout)
 }
 
-// lastCommitGit: runGit, counted.
-func (wk *Wiki) lastCommitGit(args ...string) gitResult {
+// lastCommitGit: RunGit, counted.
+func (wk *Wiki) lastCommitGit(args ...string) GitResult {
 	wk.lastCommitGits.Add(1)
-	return wk.runGit(args...)
+	return wk.RunGit(args...)
 }
 
 // reflogStamp: the time and size of the reflog of the wiki in that folder,
@@ -340,11 +340,11 @@ func reflogStamp(wiki string) (string, bool) {
 	return strconv.FormatInt(st.ModTime().UnixNano(), 10) + "/" + strconv.FormatInt(st.Size(), 10), true
 }
 
-// changeFacts: what git says of a page: it has changes not committed
+// ChangeFacts: what git says of a page: it has changes not committed
 // (dirty), or its last commit's time; neither for
 // a page git doesn't know. stamp: what they were found under.
-type changeFacts struct {
-	stamp string
-	dirty bool
-	at    time.Time
+type ChangeFacts struct {
+	Stamp string
+	Dirty bool
+	At    time.Time
 }

@@ -12,24 +12,24 @@ import (
 	"strings"
 )
 
-// newToken: an MCP token, 32 random bytes as hex.
-func newToken() string {
+// NewToken: an MCP token, 32 random bytes as hex.
+func NewToken() string {
 	raw := make([]byte, 32)
 	_, _ = rand.Read(raw)
 	return hex.EncodeToString(raw)
 }
 
-// sameSecret compares in constant time, as bytes, so non-ASCII passwords work.
-func sameSecret(given, secret string) bool {
+// SameSecret compares in constant time, as bytes, so non-ASCII passwords work.
+func SameSecret(given, secret string) bool {
 	return subtle.ConstantTimeCompare([]byte(given), []byte(secret)) == 1
 }
 
-// secretKey signs session cookies: one Zonewiki made once and keeps in
+// SecretKey signs session cookies: one Zonewiki made once and keeps in
 // .zone/secret_key in the wiki folder (owner-only, kept out of git), so a
 // restart doesn't sign everyone out. A wiki folder Zonewiki can't write to gets
 // a new key per start.
-func secretKey(dataDir string) []byte {
-	path := filepath.Join(stateDirIn(dataDir), "secret_key")
+func SecretKey(dataDir string) []byte {
+	path := filepath.Join(StateDirIn(dataDir), "secret_key")
 	if b, err := os.ReadFile(path); err == nil {
 		if k := strings.TrimSpace(string(b)); len(k) >= 32 {
 			return []byte(k)
@@ -38,9 +38,9 @@ func secretKey(dataDir string) []byte {
 	raw := make([]byte, 32)
 	_, _ = rand.Read(raw)
 	key := []byte(hex.EncodeToString(raw))
-	if os.Mkdir(filepath.Dir(path), 0o777) == nil || isDir(filepath.Dir(path)) {
+	if os.Mkdir(filepath.Dir(path), 0o777) == nil || IsDir(filepath.Dir(path)) {
 		if err := os.WriteFile(path, key, 0o600); err != nil {
-			logf("could not keep the session key in %s (%v): everyone signs in again after a restart", path, err)
+			Logf("could not keep the session key in %s (%v): everyone signs in again after a restart", path, err)
 		}
 		_ = os.Chmod(path, 0o600) // WriteFile keeps an existing file's mode
 	}

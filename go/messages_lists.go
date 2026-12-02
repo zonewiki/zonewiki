@@ -2,14 +2,14 @@
 // their calls.
 package main
 
-// Reordering My tasks (reorderMine, positionMine).
+// Reordering My tasks (ReorderMine, PositionMine).
 const (
 	msgListMineNoPrivate  message = "This connection wasn't given your private tasks, and the order of My tasks is kept with them"
 	msgListMineNotInOrder message = "Only an open task that is in My tasks has a place in its order"
 )
 
 // A write that would make private tasks shared, or move a shared task out
-// of the shared lists (shareNeeded, errSharedListed, errSharedStays).
+// of the shared lists (shareNeeded, ErrSharedListed, errSharedStays).
 const (
 	msgListShareNeeded      message = "%s would be shared: everyone who uses the wiki will see it. Say so to go on (share)"
 	msgShareTheTask         message = "The task"
@@ -33,21 +33,21 @@ const (
 	msgListGroupNotMember message = "You aren't in the group %s: a group's list is its members', and you wouldn't see it"
 )
 
-// Making a list (createListOp).
+// Making a list (CreateListOp).
 const (
 	msgListPrivateNoUsers message = "A private list needs users: this wiki has none"
 	msgListPrivateGroup   message = "A private list is yours alone: a group's list is its members'"
 	msgListExists         message = "There is a list #%s already"
 )
 
-// Renaming a list (listRenameAsked, planListRename, scanPages).
+// Renaming a list (ListRenameAsked, PlanListRename, scanPages).
 const (
 	msgListRenameUnchanged message = "The list is already called #%s"
 	msgListRenameExists    message = "There is a list #%s already. To make the two one, delete #%s and move its tasks there."
 	msgListsChanged        message = "The lists have changed since. Reload and try again."
 )
 
-// Deleting a list (listDeleteAsked, planListDelete, deleteNarrows).
+// Deleting a list (ListDeleteAsked, PlanListDelete, deleteNarrows).
 const (
 	msgListDeleteSameTarget  message = "Move its tasks to another list"
 	msgListDeleteNeedsTarget message = "With users a shared task is always in a list: name the list the tasks of #%s go to"
@@ -56,18 +56,18 @@ const (
 	msgListDeleteAskOne      message = "%s assigned to %s, who doesn't see #%s. The tasks keep their names and count as unassigned there, to hand on; for them again, they are theirs as before. Delete again to go on."
 )
 
-// Sharing a private list (shareListOp).
+// Sharing a private list (ShareListOp).
 const (
 	msgListSharedAlready message = "#%s is shared already"
 	msgListSharedExists  message = "There is a shared list #%s already: rename yours first, or delete it and move its tasks there"
 )
 
-// Pinning a list (pinListOp).
+// Pinning a list (PinListOp).
 const (
 	msgListPinInvalid message = "pin is 0, 1 or first"
 )
 
-// Giving a shared list to another place (setListPlaceOp); the place in
+// Giving a shared list to another place (SetListPlaceOp); the place in
 // words (placeWords): a group's, everyone's.
 const (
 	msgListPlacePrivate   message = "#%s is private, yours alone: Make shared… gives it to everyone or to a group"
@@ -87,7 +87,7 @@ const (
 	msgOutsideHere     message = "here"
 )
 
-// Following a list (followListOp).
+// Following a list (FollowListOp).
 const (
 	msgListFollowNoUsers message = "This wiki has no users, so nobody follows a list"
 	msgListFollowPrivate message = "#%s is a private list, yours alone: there is no one else's news to follow"

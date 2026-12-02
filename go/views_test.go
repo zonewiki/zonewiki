@@ -25,7 +25,7 @@ func TestPageViewWalksOnce(t *testing.T) {
 	})
 	srv := httptest.NewServer(web(wk).newHandler())
 	defer srv.Close()
-	before := wk.pageWalks.Load()
+	before := wk.PageWalks.Load()
 	req, _ := http.NewRequest("GET", srv.URL+"/page/a", nil)
 	req.Host = "localhost:5000" // the Host check's
 	resp, err := http.DefaultClient.Do(req)
@@ -36,7 +36,7 @@ func TestPageViewWalksOnce(t *testing.T) {
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status %d", resp.StatusCode)
 	}
-	if n := wk.pageWalks.Load() - before; n != 1 {
+	if n := wk.PageWalks.Load() - before; n != 1 {
 		t.Errorf("%d walks for one page view", n)
 	}
 }
@@ -51,7 +51,7 @@ func TestSearchWalksOnce(t *testing.T) {
 	})
 	srv := httptest.NewServer(web(wk).newHandler())
 	defer srv.Close()
-	before := wk.pageWalks.Load()
+	before := wk.PageWalks.Load()
 	req, _ := http.NewRequest("GET", srv.URL+"/api/search?q=apples", nil)
 	req.Host = "localhost:5000" // the Host check's
 	resp, err := http.DefaultClient.Do(req)
@@ -62,14 +62,14 @@ func TestSearchWalksOnce(t *testing.T) {
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status %d", resp.StatusCode)
 	}
-	if n := wk.pageWalks.Load() - before; n != 1 {
+	if n := wk.PageWalks.Load() - before; n != 1 {
 		t.Errorf("%d walks for one search", n)
 	}
-	before = wk.pageWalks.Load()
-	if hits := wk.retrieve(&Req{}, "apples", 8, "", false); len(hits) == 0 {
+	before = wk.PageWalks.Load()
+	if hits := wk.Retrieve(&Req{}, "apples", 8, "", false); len(hits) == 0 {
 		t.Error("search_wiki found nothing")
 	}
-	if n := wk.pageWalks.Load() - before; n != 1 {
+	if n := wk.PageWalks.Load() - before; n != 1 {
 		t.Errorf("%d walks for one search_wiki", n)
 	}
 }
@@ -79,31 +79,31 @@ func TestSearchWalksOnce(t *testing.T) {
 // a view asks, each time anew; a Req made without a request asks nothing.
 func TestAReqAsksItsRequestWhenAViewAsks(t *testing.T) {
 	wk := testWiki(t, nil)
-	wk.sessionKey = []byte(strings.Repeat("k", 64))
+	wk.SessionKey = []byte(strings.Repeat("k", 64))
 	w := httptest.NewRecorder()
 	web(wk).setSession(w, httptest.NewRequest("GET", "/", nil), "")
 	r := httptest.NewRequest("GET", "http://wiki.example/updates", nil)
 	r.AddCookie(w.Result().Cookies()[0])
 	r.AddCookie(&http.Cookie{Name: tasksPlaceCookie, Value: "inbox"})
 	rq := web(wk).newReq(r)
-	if rq.asked == nil || rq.asked.host != "wiki.example" || rq.asked.path != "/updates" || requestHost(rq) != "wiki.example" {
-		t.Fatalf("what newReq read of the request: %+v", rq.asked)
+	if rq.Asked == nil || rq.Asked.Host != "wiki.example" || rq.Asked.Path != "/updates" || requestHost(rq) != "wiki.example" {
+		t.Fatalf("what newReq read of the request: %+v", rq.Asked)
 	}
-	if value, ok := rq.asked.cookie(tasksPlaceCookie); !ok || value != "inbox" {
+	if value, ok := rq.Asked.Cookie(tasksPlaceCookie); !ok || value != "inbox" {
 		t.Errorf("the Tasks links' cookie: %q, %v", value, ok)
 	}
-	if _, ok := rq.asked.cookie("nosuch"); ok {
+	if _, ok := rq.Asked.Cookie("nosuch"); ok {
 		t.Error("a cookie the request doesn't have")
 	}
-	if !rq.signedIn() {
+	if !rq.SignedIn() {
 		t.Error("not signed in with the session's cookie")
 	}
-	wk.sessionKey = []byte(strings.Repeat("o", 64)) // the session no longer holds
-	if rq.signedIn() {
+	wk.SessionKey = []byte(strings.Repeat("o", 64)) // the session no longer holds
+	if rq.SignedIn() {
 		t.Error("signed in with a session that no longer holds: asked when the Req was made, not when a view asks")
 	}
-	none := &Req{user: asUser("alice")}
-	if none.signedIn() || requestHost(none) != "" || web(wk).currentModule(none) != "" || web(wk).seesUsage(none) {
+	none := &Req{User: AsUser("alice")}
+	if none.SignedIn() || requestHost(none) != "" || web(wk).currentModule(none) != "" || web(wk).seesUsage(none) {
 		t.Error("a Req made without a request answers as if it had one")
 	}
 }

@@ -13,18 +13,18 @@ import (
 // ZONE_MAIL_SPOOL is a way to send mail by itself: with it mail is on, and
 // a mail server beside it is refused.
 func TestLoadMailSpool(t *testing.T) {
-	m, err := loadMail(envMap{"ZONE_MAIL_SPOOL": "1"}.get)
-	if err != nil || !m.Spool || !m.on() || m.Host != "" {
+	m, err := LoadMail(envMap{"ZONE_MAIL_SPOOL": "1"}.get)
+	if err != nil || !m.Spool || !m.On() || m.Host != "" {
 		t.Errorf("spool: %v %+v", err, m)
 	}
-	if m, _ := loadMail(envMap{}.get); m.on() {
+	if m, _ := LoadMail(envMap{}.get); m.On() {
 		t.Error("mail is on with nothing set")
 	}
-	if m, _ := loadMail(envMap{"ZONE_SMTP_HOST": "m", "ZONE_MAIL_FROM": "w@example.org"}.get); !m.on() || m.Spool {
+	if m, _ := LoadMail(envMap{"ZONE_SMTP_HOST": "m", "ZONE_MAIL_FROM": "w@example.org"}.get); !m.On() || m.Spool {
 		t.Errorf("a server: %+v", m)
 	}
 	for _, key := range []string{"ZONE_SMTP_HOST", "ZONE_SMTP_PASSWORD", "ZONE_MAIL_FROM"} {
-		_, err := loadMail(envMap{"ZONE_MAIL_SPOOL": "yes", key: "x"}.get)
+		_, err := LoadMail(envMap{"ZONE_MAIL_SPOOL": "yes", key: "x"}.get)
 		if err == nil || !strings.Contains(err.Error(), "ZONE_MAIL_SPOOL and "+key+" are both set") {
 			t.Errorf("%s beside the folder: %v", key, err)
 		}
@@ -36,35 +36,35 @@ func TestLoadMailSpool(t *testing.T) {
 func TestSpoolMail(t *testing.T) {
 	wk := testWiki(t, nil)
 	at := time.Date(2026, 11, 25, 19, 32, 48, 5, time.UTC)
-	set(t, &wk.clock, func() time.Time { return at })
-	if err := wk.spoolMail("bob@example.org", "Two\r\nBcc: x@example.org lines", "Hello\r\nthere\n"); err != nil {
+	set(t, &wk.Clock, func() time.Time { return at })
+	if err := wk.SpoolMail("bob@example.org", "Two\r\nBcc: x@example.org lines", "Hello\r\nthere\n"); err != nil {
 		t.Fatal(err)
 	}
-	dir := filepath.Join(wk.cfg.Data, ".zone", "outbox")
+	dir := filepath.Join(wk.Cfg.Data, ".zone", "outbox")
 	files, _ := os.ReadDir(dir)
 	if len(files) != 1 || !regexp.MustCompile(`^20261125T193248\.000000005Z-[0-9a-f]{16}\.json$`).MatchString(files[0].Name()) {
 		t.Fatalf("files: %v", files)
 	}
 	b, _ := os.ReadFile(filepath.Join(dir, files[0].Name()))
-	var m spooledMail
+	var m SpooledMail
 	if err := json.Unmarshal(b, &m); err != nil {
 		t.Fatal(err)
 	}
-	want := spooledMail{To: "bob@example.org", Subject: "Two Bcc: x@example.org lines", Body: "Hello\nthere\n", At: "2026-11-25T19:32:48Z"}
+	want := SpooledMail{To: "bob@example.org", Subject: "Two Bcc: x@example.org lines", Body: "Hello\nthere\n", At: "2026-11-25T19:32:48Z"}
 	if m != want {
 		t.Errorf("mail = %+v, want %+v", m, want)
 	}
-	for i := 1; i < spoolMax; i++ {
+	for i := 1; i < SpoolMax; i++ {
 		at = at.Add(time.Second)
-		if err := wk.spoolMail("bob@example.org", "s", "b"); err != nil {
+		if err := wk.SpoolMail("bob@example.org", "s", "b"); err != nil {
 			t.Fatal(err)
 		}
 	}
-	err := wk.spoolMail("carol@example.org", "One too many", "b")
+	err := wk.SpoolMail("carol@example.org", "One too many", "b")
 	if err == nil || !strings.Contains(err.Error(), "holds 500 mails that nobody fetched: dropped the mail to carol@example.org (One too many)") {
 		t.Errorf("the 501st: %v", err)
 	}
-	if files, _ = os.ReadDir(dir); len(files) != spoolMax {
+	if files, _ = os.ReadDir(dir); len(files) != SpoolMax {
 		t.Errorf("%d files", len(files))
 	}
 	// Oldest first by name.
@@ -75,12 +75,12 @@ func TestSpoolMail(t *testing.T) {
 
 // A confirmation link is for one user and one address, for a day.
 func TestConfirmToken(t *testing.T) {
-	wk := newWiki()
-	oldKey := wk.sessionKey
-	defer func() { wk.sessionKey = oldKey }()
-	wk.sessionKey = []byte("a key for the test")
+	wk := NewWiki()
+	oldKey := wk.SessionKey
+	defer func() { wk.SessionKey = oldKey }()
+	wk.SessionKey = []byte("a key for the test")
 	at := time.Date(2026, 11, 25, 12, 0, 0, 0, time.UTC)
-	set(t, &wk.clock, func() time.Time { return at })
+	set(t, &wk.Clock, func() time.Time { return at })
 	token := web(wk).confirmToken("bob", "bob@example.org", at.Add(confirmLifetime))
 	if !web(wk).confirms(token, "bob", "bob@example.org") {
 		t.Fatal("the link doesn't confirm")
@@ -109,7 +109,7 @@ func TestConfirmToken(t *testing.T) {
 	if web(wk).confirms(token, "bob", "bob@example.org") {
 		t.Error("the link works after its day")
 	}
-	wk.sessionKey = []byte("another key")
+	wk.SessionKey = []byte("another key")
 	at = at.Add(-time.Hour)
 	if web(wk).confirms(token, "bob", "bob@example.org") {
 		t.Error("a link signed with another key confirms")
@@ -120,7 +120,7 @@ func TestConfirmToken(t *testing.T) {
 func TestCountConfirm(t *testing.T) {
 	wk := testWiki(t, nil)
 	at := time.Date(2026, 11, 25, 12, 0, 0, 0, time.UTC)
-	set(t, &wk.clock, func() time.Time { return at })
+	set(t, &wk.Clock, func() time.Time { return at })
 	count := func(name string) bool {
 		t.Helper()
 		ok, err := web(wk).countConfirm(name)

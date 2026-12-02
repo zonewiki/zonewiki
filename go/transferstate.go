@@ -50,11 +50,11 @@ func exportUserFiles(wk *Wiki, clone string, users []string) (int, error) {
 			if name == "" {
 				continue
 			}
-			raw, err := os.ReadFile(filepath.Join(wk.statePath(folder), name))
+			raw, err := os.ReadFile(filepath.Join(wk.StatePath(folder), name))
 			if err != nil || len(raw) == 0 || len(raw) > wikiarchive.UserFileMax {
 				continue
 			}
-			if err := atomicfile.WriteOwnerOnly(filepath.Join(clone, stateDirName, folder, name), string(raw)); err != nil {
+			if err := atomicfile.WriteOwnerOnly(filepath.Join(clone, StateDirName, folder, name), string(raw)); err != nil {
 				return 0, err
 			}
 			have[user] = true
@@ -92,7 +92,7 @@ func readUserFiles(src string, users []string) userFiles {
 			if name == "" {
 				continue
 			}
-			path := filepath.Join(src, stateDirName, folder, name)
+			path := filepath.Join(src, StateDirName, folder, name)
 			if st, err := os.Lstat(path); err != nil || !st.Mode().IsRegular() || st.Size() > wikiarchive.UserFileMax {
 				continue
 			}
@@ -115,7 +115,7 @@ func readUserFiles(src string, users []string) userFiles {
 func (f userFiles) write(dir string) error {
 	for folder, files := range f {
 		for user, text := range files {
-			if err := atomicfile.WriteOwnerOnly(filepath.Join(dir, stateDirName, folder, userFileName(user)), text); err != nil {
+			if err := atomicfile.WriteOwnerOnly(filepath.Join(dir, StateDirName, folder, userFileName(user)), text); err != nil {
 				return err
 			}
 		}
@@ -150,11 +150,11 @@ var (
 // of what could be a page, by what could be a user. "" for nothing to keep.
 // (Which kinds a user may have is asked when a mail goes out: mails.)
 func importedWatch(raw []byte) string {
-	var in watched
+	var in Watched
 	if json.Unmarshal(raw, &in) != nil {
 		return ""
 	}
-	out := watched{Watch: map[string]int64{}, Seen: map[string]seenAt{}}
+	out := Watched{Watch: map[string]int64{}, Seen: map[string]SeenAt{}}
 	for _, key := range slices.Sorted(maps.Keys(in.Watch)) {
 		if at := in.Watch[key]; watchKeyOK(key) && at > 0 && len(out.Watch) < importedWatches {
 			out.Watch[key] = at
@@ -162,30 +162,30 @@ func importedWatch(raw []byte) string {
 	}
 	for _, slug := range slices.Sorted(maps.Keys(in.Seen)) {
 		at := in.Seen[slug]
-		if _, covered := out.covers(slug); !covered || !watchKeyOK(slug) || at.At < 0 || at.Sha != "" && !shaRE.MatchString(at.Sha) ||
+		if _, covered := out.Covers(slug); !covered || !watchKeyOK(slug) || at.At < 0 || at.Sha != "" && !ShaRE.MatchString(at.Sha) ||
 			len(out.Seen) >= importedWatches {
 			continue
 		}
 		out.Seen[slug] = at
 	}
-	for _, kind := range mailKinds {
+	for _, kind := range MailKinds {
 		if slices.Contains(in.Mail, kind) {
 			out.Mail = append(out.Mail, kind)
 		}
 	}
 	for _, slug := range slices.Sorted(maps.Keys(in.Mentions)) {
 		m := in.Mentions[slug]
-		if !watchKeyOK(slug) || strings.HasSuffix(slug, "/") || m.At <= 0 || !userNameRE.MatchString(m.By) ||
-			m.Sha != "" && !shaRE.MatchString(m.Sha) || len(out.Mentions) >= importedWatches {
+		if !watchKeyOK(slug) || strings.HasSuffix(slug, "/") || m.At <= 0 || !UserNameRE.MatchString(m.By) ||
+			m.Sha != "" && !ShaRE.MatchString(m.Sha) || len(out.Mentions) >= importedWatches {
 			continue
 		}
 		if out.Mentions == nil {
-			out.Mentions = map[string]pageMention{}
+			out.Mentions = map[string]PageMention{}
 		}
-		m.Note = tellNote(m.Note)
+		m.Note = TellNote(m.Note)
 		out.Mentions[slug] = m
 	}
-	if out.empty() {
+	if out.Empty() {
 		return ""
 	}
 	text, err := json.MarshalIndent(out, "", "  ")
@@ -198,11 +198,11 @@ func importedWatch(raw []byte) string {
 // importedSeen: a seen file as an import writes it, from an archive's
 // bytes: the looks at what could be a task, each as Zonewiki writes one.
 func importedSeen(raw []byte) string {
-	var in map[string]look
+	var in map[string]Look
 	if json.Unmarshal(raw, &in) != nil {
 		return ""
 	}
-	out := map[string]look{}
+	out := map[string]Look{}
 	for _, id := range slices.Sorted(maps.Keys(in)) {
 		at := in[id]
 		if _, err := time.Parse("2006-01-02T15:04", at.At); err != nil || !taskIDRE.MatchString(id) || len(out) >= importedLooks ||

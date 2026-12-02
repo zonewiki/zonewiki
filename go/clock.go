@@ -5,26 +5,26 @@ package main
 
 import "time"
 
-// now is Zonewiki's clock, in the wiki's timezone (zone): what day it is,
+// Now is Zonewiki's clock, in the wiki's timezone (zone): what day it is,
 // what is due, when the morning is. A test sets the wiki's clock instead
-// (Wiki.clock).
-func (wk *Wiki) now() time.Time {
-	if wk.clock != nil {
-		return wk.clock()
+// (Wiki.Clock).
+func (wk *Wiki) Now() time.Time {
+	if wk.Clock != nil {
+		return wk.Clock()
 	}
-	return time.Now().In(wk.zone())
+	return time.Now().In(wk.Zone())
 }
 
-// zone: the wiki's timezone, the setting timezone; unset, the process's
+// Zone: the wiki's timezone, the setting timezone; unset, the process's
 // (TZ). Every time Zonewiki shows, and every day it reckons, is in it:
 // asked here, never as time.Local.
-func (wk *Wiki) zone() *time.Location {
-	if s := wk.current.Load(); s != nil && s.Zone != nil {
+func (wk *Wiki) Zone() *time.Location {
+	if s := wk.Current.Load(); s != nil && s.Zone != nil {
 		return s.Zone
 	}
-	return serverZone()
+	return ServerZone()
 }
 
-// serverZone: the process's timezone (TZ), which a wiki without the
+// ServerZone: the process's timezone (TZ), which a wiki without the
 // setting keeps.
-func serverZone() *time.Location { return time.Local }
+func ServerZone() *time.Location { return time.Local }

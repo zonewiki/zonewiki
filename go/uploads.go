@@ -25,19 +25,19 @@ import (
 // groups/<group>/_assets/ for a group's, in the folder like its pages. Their
 // URLs follow the folders: /_assets/<file>, /private/<user>/_assets/<file>,
 // /groups/<group>/_assets/<file>. "" for no one's, which keeps none
-// (place.uploads).
-func (wk *Wiki) uploadDir(p place) string {
-	if p.shared() {
-		return wk.cfg.Uploads
+// (Place.uploads).
+func (wk *Wiki) uploadDir(p Place) string {
+	if p.Shared() {
+		return wk.Cfg.Uploads
 	}
 	folder, ok := p.uploads()
 	if !ok {
 		return "" // no one's: it keeps no uploads
 	}
-	return filepath.Join(wk.cfg.Data, filepath.FromSlash(folder))
+	return filepath.Join(wk.Cfg.Data, filepath.FromSlash(folder))
 }
 
-// uploadPlace: where a file that user uploads for page is kept: with the
+// UploadPlace: where a file that user uploads for page is kept: with the
 // page, when it is in their own private folder or in a group's they are in
 // (a file is seen by who sees the page it is for), with the shared ones for
 // a shared page or none. ok false: page is in a place that isn't user's
@@ -46,34 +46,34 @@ func (wk *Wiki) uploadDir(p place) string {
 // left with the shared ones it would be everyone's, which whoever sent it
 // for that page didn't mean. Judged by the place alone, so a refusal says
 // nothing of whether the page is there.
-func (wk *Wiki) uploadPlace(user asker, page string) (place, bool) {
-	switch p := wk.placeOf(strings.Trim(page, "/")); {
-	case p.shared():
-		return everyone(), true
-	case p.theirs(wk, user):
+func (wk *Wiki) UploadPlace(user Asker, page string) (Place, bool) {
+	switch p := wk.PlaceOf(strings.Trim(page, "/")); {
+	case p.Shared():
+		return Everyone(), true
+	case p.Theirs(wk, user):
 		return p, true
 	}
-	return place{}, false
+	return Place{}, false
 }
 
-// taskUploadPlace: where a file that user uploads for the task id is kept:
-// with the task (taskPlace), when the wiki has users and they see it (a new
+// TaskUploadPlace: where a file that user uploads for the task id is kept:
+// with the task (PlaceOfTask), when the wiki has users and they see it (a new
 // task's id is the one its dialog made up, which the task then gets: the
-// first file for it makes the folder theirs until then, claimUnsaved);
+// first file for it makes the folder theirs until then, ClaimUnsaved);
 // without users with the shared ones, as nothing is anyone's. ok false: not
 // a task's id, or a task they don't see, or a folder that is another's or
 // no one's (a task deleted for good).
-func (wk *Wiki) taskUploadPlace(user asker, id string) (p place, ok bool) {
+func (wk *Wiki) TaskUploadPlace(user Asker, id string) (p Place, ok bool) {
 	if !taskFolderRE.MatchString(id) {
-		return place{}, false
+		return Place{}, false
 	}
-	if wk.settings().Users == nil {
-		return everyone(), true
+	if wk.Settings().Users == nil {
+		return Everyone(), true
 	}
-	if !wk.seesTaskFiles(user, id) && !wk.claimUnsaved(user, id) {
-		return place{}, false
+	if !wk.seesTaskFiles(user, id) && !wk.ClaimUnsaved(user, id) {
+		return Place{}, false
 	}
-	return taskPlace(id), true
+	return PlaceOfTask(id), true
 }
 
 type unsavedFile struct {
@@ -88,7 +88,7 @@ const unsavedKept = 30 * 24 * time.Hour
 // locked). A file that can't be read is no records: the folders are no
 // one's.
 func (wk *Wiki) loadUnsaved() {
-	path := wk.statePath("unsaved-files.json")
+	path := wk.StatePath("unsaved-files.json")
 	if wk.unsavedFiles.by != nil && wk.unsavedFiles.path == path {
 		return
 	}
@@ -104,7 +104,7 @@ func (wk *Wiki) loadUnsaved() {
 // locked), ok false when there is none or it is too old.
 func (wk *Wiki) unsavedRecord(id string) (unsavedFile, bool) {
 	u, ok := wk.unsavedFiles.by[id]
-	if at, err := time.ParseInLocation("2006-01-02T15:04", u.At, wk.zone()); !ok || err != nil || wk.now().Sub(at) > unsavedKept {
+	if at, err := time.ParseInLocation("2006-01-02T15:04", u.At, wk.Zone()); !ok || err != nil || wk.Now().Sub(at) > unsavedKept {
 		return unsavedFile{}, false
 	}
 	return u, true
@@ -135,15 +135,15 @@ func (wk *Wiki) writeUnsaved() error {
 	return atomicfile.WriteOwnerOnly(wk.unsavedFiles.path, string(text)+"\n") // users' names and their tasks' ids
 }
 
-// claimUnsaved: user puts the first file in the folder of the task id,
+// ClaimUnsaved: user puts the first file in the folder of the task id,
 // which no task has (in any case of the id: Find) and nothing is in yet
 // (also as the file system spells it), and which nobody claimed: it is
 // theirs from now on, until a task has the id. False for anything else: a
 // task's folder (seesTaskFiles answers for it), another's, or one with
 // files and no record (a task deleted for good, a record forgotten), and
 // for an asker that may keep no such folder (keepsUnsaved).
-func (wk *Wiki) claimUnsaved(user asker, id string) bool {
-	if !wk.keepsUnsaved(user) || wk.taskFiles.Find(id) != nil {
+func (wk *Wiki) ClaimUnsaved(user Asker, id string) bool {
+	if !wk.keepsUnsaved(user) || wk.TaskFiles.Find(id) != nil {
 		return false
 	}
 	wk.unsavedFiles.Lock()
@@ -152,12 +152,12 @@ func (wk *Wiki) claimUnsaved(user asker, id string) bool {
 	if _, ok := wk.unsavedRecord(id); ok {
 		return false
 	}
-	if _, err := os.Stat(filepath.Join(wk.cfg.Data, filepath.FromSlash(taskFilesDir), id)); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(filepath.Join(wk.Cfg.Data, filepath.FromSlash(TaskFilesDir), id)); !errors.Is(err, os.ErrNotExist) {
 		return false
 	}
-	wk.unsavedFiles.by[id] = unsavedFile{By: user.Name, At: wk.now().Format("2006-01-02T15:04")}
+	wk.unsavedFiles.by[id] = unsavedFile{By: user.Name, At: wk.Now().Format("2006-01-02T15:04")}
 	if err := wk.writeUnsaved(); err != nil {
-		logf("%s: %v", wk.unsavedFiles.path, err)
+		Logf("%s: %v", wk.unsavedFiles.path, err)
 		delete(wk.unsavedFiles.by, id)
 		return false
 	}
@@ -174,13 +174,13 @@ func (wk *Wiki) dropUnsaved(id string) {
 	}
 	delete(wk.unsavedFiles.by, id)
 	if err := wk.writeUnsaved(); err != nil {
-		logf("%s: %v", wk.unsavedFiles.path, err)
+		Logf("%s: %v", wk.unsavedFiles.path, err)
 	}
 }
 
 // uploadRel: file in a place's uploads, as its path in the wiki
 // ("groups/dev/_assets/a.png"); "" for no one's, which keeps none.
-func uploadRel(p place, file string) string {
+func uploadRel(p Place, file string) string {
 	folder, ok := p.uploads()
 	if !ok {
 		return "" // no one's: it keeps no uploads
@@ -188,37 +188,37 @@ func uploadRel(p place, file string) string {
 	return folder + "/" + file
 }
 
-// uploadOf: the place and name of the upload at rel (a path in the wiki,
+// UploadOf: the place and name of the upload at rel (a path in the wiki,
 // as git names it), as uploadRel makes one: a file straight in the shared
 // _assets/, a user's private/<user>/_assets/ or a group's
 // groups/<group>/_assets/, by a name an upload can have. ok false for any
 // other file, a task's files among them (_tasks/files/<id>/_assets/).
-func (wk *Wiki) uploadOf(rel string) (place, string, bool) {
-	name := baseName(rel)
-	p := wk.placeOf(rel)
-	if _, keeps := p.uploads(); !keeps || !uploadNamed(name) || uploadRel(p, name) != rel {
-		return place{}, "", false
+func (wk *Wiki) UploadOf(rel string) (Place, string, bool) {
+	name := BaseName(rel)
+	p := wk.PlaceOf(rel)
+	if _, keeps := p.uploads(); !keeps || !UploadNamed(name) || uploadRel(p, name) != rel {
+		return Place{}, "", false
 	}
 	return p, name, true
 }
 
-// mayUndoUpload: rel is an upload (uploadOf) that user may take away or
-// put back, as Undo does: they see it and may upload there (uploadPlace),
-// and write in its place (place.writes).
-func (wk *Wiki) mayUndoUpload(user asker, rel string) bool {
-	p, _, ok := wk.uploadOf(rel)
-	if !ok || !p.writes(wk, user) || !wk.canSeePath(user, rel) {
+// mayUndoUpload: rel is an upload (UploadOf) that user may take away or
+// put back, as Undo does: they see it and may upload there (UploadPlace),
+// and write in its place (Place.Writes).
+func (wk *Wiki) mayUndoUpload(user Asker, rel string) bool {
+	p, _, ok := wk.UploadOf(rel)
+	if !ok || !p.Writes(wk, user) || !wk.CanSeePath(user, rel) {
 		return false
 	}
-	q, ours := wk.uploadPlace(user, rel)
+	q, ours := wk.UploadPlace(user, rel)
 	return ours && q == p
 }
 
-// uploadURL: the URL of file in a place's uploads, as a markdown link takes
+// UploadURL: the URL of file in a place's uploads, as a markdown link takes
 // it: percent-encoded (mdtext.PathURL), since a space in a link's target ends the
 // link and a bracket may ("My Deck (v2).pdf"). "" for no one's, which keeps
 // none.
-func uploadURL(p place, file string) string {
+func UploadURL(p Place, file string) string {
 	rel := uploadRel(p, file)
 	if rel == "" {
 		return "" // no one's: it keeps no uploads
@@ -226,16 +226,16 @@ func uploadURL(p place, file string) string {
 	return mdtext.PathURL(strings.Split(rel, "/")...)
 }
 
-// encodeUploadLinks: text with the links to uploads that are written with
-// the file's name as it is, spaces and all (spacedUploadRE), percent-encoded,
+// EncodeUploadLinks: text with the links to uploads that are written with
+// the file's name as it is, spaces and all (SpacedUploadRE), percent-encoded,
 // so they are links (code aside). The text on disk stays as written.
-func encodeUploadLinks(text string) string {
+func EncodeUploadLinks(text string) string {
 	if !strings.Contains(text, "_assets/") {
 		return text
 	}
 	masked, stash := mdtext.MaskCode(text)
-	fixed := spacedUploadRE.ReplaceAllStringFunc(masked, func(m string) string {
-		g := spacedUploadRE.FindStringSubmatch(m)
+	fixed := SpacedUploadRE.ReplaceAllStringFunc(masked, func(m string) string {
+		g := SpacedUploadRE.FindStringSubmatch(m)
 		if !strings.Contains(g[2], " ") {
 			return m
 		}
@@ -251,23 +251,23 @@ func encodeUploadLinks(text string) string {
 	return mdtext.UnmaskCode(fixed, stash)
 }
 
-// uploadPath: the file name is in the uploads of p (uploadDir), and ok
+// UploadPath: the file name is in the uploads of p (uploadDir), and ok
 // false for a name that is no file of theirs: every door to an upload asks
 // here, the routes that serve one and write one, an assistant's read_file
 // and upload_file, a page's files taken along when it moves (shareUploads).
 // A name is one plain part: no '/' nor '\' (a folder's end on Windows,
 // which would lead out of the folder), not a dot file ("..", ".git"), no
 // end in '.' or ' ' (which Windows drops: pagePart). And the file is the
-// one the name says, as a page is (safePath): nothing on the way to it is
+// one the name says, as a page is (SafePath): nothing on the way to it is
 // a symlink, so a link made on the host, to another user's upload or out of
 // the wiki, is no upload and nothing is written through it. A place that
 // is no one's keeps no uploads: no name is a file of its.
-func (wk *Wiki) uploadPath(p place, name string) (string, bool) {
-	if _, keeps := p.uploads(); !keeps || !uploadNamed(name) {
+func (wk *Wiki) UploadPath(p Place, name string) (string, bool) {
+	if _, keeps := p.uploads(); !keeps || !UploadNamed(name) {
 		return "", false
 	}
 	path := filepath.Join(wk.wikiRoot(), filepath.FromSlash(uploadRel(p, name)))
-	if resolvePath(path) != path {
+	if ResolvePath(path) != path {
 		return "", false
 	}
 	if st, err := os.Lstat(path); err == nil && st.Mode()&fs.ModeSymlink != 0 {
@@ -276,9 +276,9 @@ func (wk *Wiki) uploadPath(p place, name string) (string, bool) {
 	return path, true
 }
 
-// mediaType is a file name's media type without parameters
+// MediaType is a file name's media type without parameters
 // ("application/octet-stream" when unknown).
-func mediaType(name string) string {
+func MediaType(name string) string {
 	t, _, err := mime.ParseMediaType(mime.TypeByExtension(strings.ToLower(filepath.Ext(name))))
 	if err != nil || t == "" {
 		return "application/octet-stream"
@@ -306,9 +306,9 @@ func init() {
 var uploadExts = map[string]string{"image/jpeg": ".jpg", "image/png": ".png", "image/gif": ".gif",
 	"image/webp": ".webp", "image/svg+xml": ".svg", "text/plain": ".txt"}
 
-// uploadExt is the extension for a media type (".bin" when unknown): what
+// UploadExt is the extension for a media type (".bin" when unknown): what
 // a pasted file without a name is saved as.
-func uploadExt(mimeType string) string {
+func UploadExt(mimeType string) string {
 	t, _, _ := mime.ParseMediaType(mimeType)
 	if ext, ok := uploadExts[t]; ok {
 		return ext
@@ -319,13 +319,13 @@ func uploadExt(mimeType string) string {
 	return ".bin"
 }
 
-// storeUpload writes an upload to a place's uploads (uploadDir) and commits
+// StoreUpload writes an upload to a place's uploads (uploadDir) and commits
 // it as user, the commit's message ending with via (" (MCP)" for a tool's).
-// A wiki with no room for it refuses (checkRoom).
-func (wk *Wiki) storeUpload(user asker, owner place, filename string, src io.ReadSeeker, via string) error {
-	dest, ok := wk.uploadPath(owner, filename)
+// A wiki with no room for it refuses (CheckRoom).
+func (wk *Wiki) StoreUpload(user Asker, owner Place, filename string, src io.ReadSeeker, via string) error {
+	dest, ok := wk.UploadPath(owner, filename)
 	if !ok {
-		return refuse(msgUploadBadName, filename)
+		return Refuse(msgUploadBadName, filename)
 	}
 	wk.uploadMu.Lock()
 	defer wk.uploadMu.Unlock()
@@ -337,7 +337,7 @@ func (wk *Wiki) storeUpload(user asker, owner place, filename string, src io.Rea
 	if st, err := os.Stat(dest); err == nil {
 		size -= st.Size()
 	}
-	if err := wk.checkRoom(size); err != nil {
+	if err := wk.CheckRoom(size); err != nil {
 		return err
 	}
 	err := os.MkdirAll(filepath.Dir(dest), 0o777)
@@ -355,50 +355,50 @@ func (wk *Wiki) storeUpload(user asker, owner place, filename string, src io.Rea
 		return err
 	}
 	name := filename
-	if !owner.shared() {
+	if !owner.Shared() {
 		name = uploadRel(owner, filename)
 	}
 	wk.added(size)
-	// Written; a commit that fails is said, as for any write (notCommitted).
-	return notCommitted(wk.gitCommit(user.Name, "Upload "+name+via, dest))
+	// Written; a commit that fails is said, as for any write (NotCommitted).
+	return NotCommitted(wk.GitCommit(user.Name, "Upload "+name+via, dest))
 }
 
-// freeUploadName: filename, or with a number before its extension
+// FreeUploadName: filename, or with a number before its extension
 // (deck-2.pdf, deck-3.pdf …) when the place's uploads have a file of that name:
 // an upload that asks nobody (an assistant's) never replaces a file.
-func (wk *Wiki) freeUploadName(owner place, filename string) string {
-	stem, ext := filename, suffix(filename)
+func (wk *Wiki) FreeUploadName(owner Place, filename string) string {
+	stem, ext := filename, Suffix(filename)
 	stem = strings.TrimSuffix(stem, ext)
 	name := filename
-	for n := 2; exists(filepath.Join(wk.uploadDir(owner), name)); n++ {
+	for n := 2; Exists(filepath.Join(wk.uploadDir(owner), name)); n++ {
 		name = stem + "-" + strconv.Itoa(n) + ext
 	}
 	return name
 }
 
-// uploadName: the name an upload is kept under, from the one it came with:
-// its last part, if it is a name an upload can have (uploadNamed). "" for
+// UploadName: the name an upload is kept under, from the one it came with:
+// its last part, if it is a name an upload can have (UploadNamed). "" for
 // none.
-func uploadName(name string) string {
-	if name = baseName(strings.TrimSpace(name)); !uploadNamed(name) {
+func UploadName(name string) string {
+	if name = BaseName(strings.TrimSpace(name)); !UploadNamed(name) {
 		return ""
 	}
 	return name
 }
 
-// uploadNamed: name is one an upload can have (uploadPath): one plain
+// UploadNamed: name is one an upload can have (UploadPath): one plain
 // part, no '/' nor '\\' nor NUL, no line break or other control
-// character (as a page's name: safePath), not a dot file ("..", ".git"
+// character (as a page's name: SafePath), not a dot file ("..", ".git"
 // and friends), no end in '.' or ' ' and no device's name (plainPart). A ':'
 // stays: screenshots are named by the time, and Zonewiki runs on no system
 // that minds.
-func uploadNamed(name string) bool {
+func UploadNamed(name string) bool {
 	return name != "" && !strings.ContainsAny(name, "/\\\x00") && !strings.ContainsFunc(name, mdtext.BadNameRune) &&
 		!strings.HasPrefix(name, ".") && plainPart(name)
 }
 
-// baseName is a slash-separated path's last part ("" for ".").
-func baseName(p string) string {
+// BaseName is a slash-separated path's last part ("" for ".").
+func BaseName(p string) string {
 	p = strings.TrimRight(p, "/")
 	if i := strings.LastIndex(p, "/"); i >= 0 {
 		p = p[i+1:]
@@ -409,9 +409,9 @@ func baseName(p string) string {
 	return p
 }
 
-// suffix is a file name's extension: "" for
+// Suffix is a file name's extension: "" for
 // ".bashrc", "." for "name.".
-func suffix(name string) string {
+func Suffix(name string) string {
 	i := strings.LastIndex(name, ".")
 	if i <= 0 || strings.Trim(name, ".") == "" {
 		return ""

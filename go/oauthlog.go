@@ -68,7 +68,7 @@ const (
 )
 
 // oauthLogWrite writes a line (a test reads it instead).
-var oauthLogWrite = func(line []byte) { logf("oauth-log %s", line) }
+var oauthLogWrite = func(line []byte) { Logf("oauth-log %s", line) }
 
 // oauthLogLine: a request and its answer, as the log writes them (JSON:
 // a value can't break the line).
@@ -102,13 +102,13 @@ func (sv *server) oauthLog(next http.Handler) http.Handler {
 		}
 		// A change to the file counts from this request on (checks would
 		// take it only after): a connect's first request matters most.
-		sv.wk.reloadSettings()
-		if !sv.wk.settings().OAuthLog {
+		sv.wk.ReloadSettings()
+		if !sv.wk.Settings().OAuthLog {
 			next.ServeHTTP(w, r)
 			return
 		}
 		start := time.Now()
-		line := &oauthLogLine{Time: sv.wk.now().UTC().Format("2006-01-02T15:04:05.000Z"), Method: r.Method,
+		line := &oauthLogLine{Time: sv.wk.Now().UTC().Format("2006-01-02T15:04:05.000Z"), Method: r.Method,
 			Path: logCut(r.URL.Path), Query: oauthLogValues(r.URL.Query()), Headers: oauthLogHeaders(r)}
 		line.Body = oauthLogBodyOf(r)
 		rec := &oauthLogWriter{ResponseWriter: w}

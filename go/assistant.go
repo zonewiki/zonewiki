@@ -39,7 +39,7 @@ type assistantView struct {
 	User           string // whose token it is; "": the wiki's (no users)
 	Has            bool   // a token is set
 	HasRead        bool   // a token that only reads is set
-	Shared         bool   // a shared account's token: not made or revoked here (sharedAccount)
+	Shared         bool   // a shared account's token: not made or revoked here (SharedAccount)
 	AskPassword    bool   // making one asks for the password (there is a login)
 	Viewer         bool   // their assistant reads, and changes nothing
 	Token          string // a token just made, shown once
@@ -54,8 +54,8 @@ type assistantView struct {
 type grantRow struct {
 	ID, Client, Redirect, Made, Used string
 	ReadOnly                         bool
-	Sees                             string // what it sees, when that is less than its user does ("": all of it; less.sees)
-	had                              less   // what it was given less than its user has
+	Sees                             string // what it sees, when that is less than its user does ("": all of it; Less.Sees)
+	had                              Less   // what it was given less than its user has
 	Reach                            reach  // Change…'s choices (assistantData)
 	Open                             bool   // Change… comes back open: a change was refused (Error)
 	Error                            string // why
@@ -64,9 +64,9 @@ type grantRow struct {
 
 // grantsOf: user's connections, for the page, newest first.
 func (sv *server) grantsOf(user string) []grantRow {
-	grants, err := sv.wk.readGrants()
+	grants, err := sv.wk.ReadGrants()
 	if err != nil {
-		logf("%v", err)
+		Logf("%v", err)
 	}
 	var rows []grantRow
 	for _, g := range slices.Backward(grants) {
@@ -76,7 +76,7 @@ func (sv *server) grantsOf(user string) []grantRow {
 				used = day.Format("2 Jan 2006")
 			}
 			rows = append(rows, grantRow{ID: g.ID, Client: g.Client, Redirect: g.Redirect,
-				Made: g.Made.In(sv.wk.zone()).Format("2 Jan 2006"), Used: used, ReadOnly: g.ReadOnly, Sees: g.sees(), had: g.less})
+				Made: g.Made.In(sv.wk.Zone()).Format("2 Jan 2006"), Used: used, ReadOnly: g.ReadOnly, Sees: g.Sees(), had: g.Less})
 		}
 	}
 	return rows
@@ -108,7 +108,7 @@ func (sv *server) tokenOwner(r *http.Request) (s *Settings, name, kept string, o
 
 // tokensOwner: tokenOwner, with the owner's token that only reads too.
 func (sv *server) tokensOwner(r *http.Request) (s *Settings, name, kept, keptRead string, ok bool) {
-	s = sv.wk.latestSettings()
+	s = sv.wk.LatestSettings()
 	if s.Users == nil {
 		return s, "", s.MCPToken, s.MCPReadToken, true
 	}
@@ -125,19 +125,19 @@ func readKind(r *http.Request) bool { return r.PostFormValue("kind") == "read" }
 func (sv *server) assistantData(r *http.Request) *assistantView {
 	s, name, kept, keptRead, _ := sv.tokensOwner(r)
 	v := &assistantView{URL: siteURL(s.BaseURL, r, "/mcp"), User: name, Has: kept != "", HasRead: keptRead != "",
-		Shared:      s.sharedAccount(name),
-		AskPassword: s.authOn(), Viewer: s.isViewer(sv.wk, name), OAuth: oauthOn(s), Connections: sv.grantsOf(name),
+		Shared:      s.SharedAccount(name),
+		AskPassword: s.AuthOn(), Viewer: s.IsViewer(sv.wk, name), OAuth: oauthOn(s), Connections: sv.grantsOf(name),
 		BreadcrumbHTML: sv.breadcrumb(sv.newReq(r), sv.settingsCrumb(sv.newReq(r), "Assistant"), "", false, "", "")}
 	for i := range v.Connections {
 		c := &v.Connections[i]
 		c.Reach, _ = sv.chooseReach(s, userOf(r), c.had, nil)
 		c.Reach.Change = true
-		if sv.wk.cfg.GitEnabled {
-			c.Changes = changesURL(changesOf{By: name, Via: clientName(c.Client)}, 0)
+		if sv.wk.Cfg.GitEnabled {
+			c.Changes = changesURL(ChangesOf{By: name, Via: ClientName(c.Client)}, 0)
 		}
 	}
-	if sv.wk.cfg.GitEnabled {
-		v.Changes = changesURL(changesOf{By: name, Assistant: true}, 0)
+	if sv.wk.Cfg.GitEnabled {
+		v.Changes = changesURL(ChangesOf{By: name, Assistant: true}, 0)
 	}
 	return v
 }
@@ -183,8 +183,8 @@ func (sv *server) passwordAgain(r *http.Request, s *Settings, name string) (righ
 			hash = u.PasswordHash
 		}
 	}
-	return sv.wk.loginThrottle.try(sv.wk, sv.clientKey(r), name, func() bool {
-		return checkPassword(r.PostFormValue("password"), hash)
+	return sv.wk.LoginThrottle.Try(sv.wk, sv.clientKey(r), name, func() bool {
+		return CheckPassword(r.PostFormValue("password"), hash)
 	})
 }
 
@@ -197,7 +197,7 @@ func sharedTokenMsg(name string) string {
 // refusedShared answers a change to a shared account's token (403, the
 // page saying why), before any password is looked at; false: not shared.
 func (sv *server) refusedShared(w http.ResponseWriter, r *http.Request, s *Settings, name string) bool {
-	if !s.sharedAccount(name) {
+	if !s.SharedAccount(name) {
 		return false
 	}
 	v := sv.assistantData(r)
@@ -209,14 +209,14 @@ func (sv *server) refusedShared(w http.ResponseWriter, r *http.Request, s *Setti
 // setToken writes the owner's token (hash; "": none) to the settings
 // file: the one that reads and changes, or (read) the one that only reads.
 func (sv *server) setToken(r *http.Request, name, hash string, read bool) error {
-	return sv.wk.changeSettings(userOf(r).Name, func(f *settingsfile.File) error {
-		if name != "" && f.User(name) != nil && truthy(f.User(name).Values["shared"].Value) {
+	return sv.wk.ChangeSettings(userOf(r).Name, func(f *settingsfile.File) error {
+		if name != "" && f.User(name) != nil && Truthy(f.User(name).Values["shared"].Value) {
 			return errors.New(sharedTokenMsg(name)) // made shared meanwhile
 		}
 		if hash == "" {
-			f.Unset(name, tokenKey(read))
+			f.Unset(name, TokenKey(read))
 		} else {
-			f.Set(name, tokenKey(read), hash)
+			f.Set(name, TokenKey(read), hash)
 		}
 		return nil
 	})
@@ -236,7 +236,7 @@ func (sv *server) assistantTokenRoute(w http.ResponseWriter, r *http.Request) {
 	if sv.refusedShared(w, r, s, name) {
 		return
 	}
-	if s.authOn() {
+	if s.AuthOn() {
 		right, wait := sv.passwordAgain(r, s, name)
 		if wait > 0 || !right {
 			v, status := sv.assistantData(r), http.StatusForbidden
@@ -248,8 +248,8 @@ func (sv *server) assistantTokenRoute(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	token := newToken()
-	if err := sv.setToken(r, name, hashToken(token), readKind(r)); err != nil {
+	token := NewToken()
+	if err := sv.setToken(r, name, HashToken(token), readKind(r)); err != nil {
 		v := sv.assistantData(r)
 		v.Error = err.Error()
 		sv.showAssistant(w, r, http.StatusConflict, v)
@@ -294,7 +294,7 @@ func (sv *server) assistantDisconnectRoute(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	id := r.PathValue("id")
-	n, err := sv.wk.revokeGrants(func(g grant) bool { return g.ID == id && g.User == name })
+	n, err := sv.wk.RevokeGrants(func(g Grant) bool { return g.ID == id && g.User == name })
 	if err != nil {
 		serverError(w, r, err)
 		return
@@ -320,7 +320,7 @@ func (sv *server) assistantChangeRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("id")
-	g, found := sv.wk.userGrant(name, id)
+	g, found := sv.wk.UserGrant(name, id)
 	if !found {
 		http.NotFound(w, r)
 		return
@@ -329,7 +329,7 @@ func (sv *server) assistantChangeRoute(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "The form can't be read.", http.StatusBadRequest)
 		return
 	}
-	chosen, to := sv.chooseReach(s, userOf(r), g.less, r.PostForm)
+	chosen, to := sv.chooseReach(s, userOf(r), g.Less, r.PostForm)
 	chosen.Change = true
 	// refuse: the page, with the connection's form open and why (kept: as
 	// chosen, else as it is now).
@@ -345,7 +345,7 @@ func (sv *server) assistantChangeRoute(w http.ResponseWriter, r *http.Request) {
 		}
 		sv.showAssistant(w, r, status, v)
 	}
-	if to.beyond(g.less) {
+	if to.Beyond(g.Less) {
 		if r.PostFormValue("password") == "" { // no guess: not counted
 			refuse(http.StatusForbidden, "That gives it more than it has: enter your password. Nothing was changed.", true)
 			return
@@ -358,9 +358,9 @@ func (sv *server) assistantChangeRoute(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	found, err := sv.wk.reachGrant(name, id, g.less, to)
+	found, err := sv.wk.ReachGrant(name, id, g.Less, to)
 	switch {
-	case errors.Is(err, errGrantChanged):
+	case errors.Is(err, ErrGrantChanged):
 		refuse(http.StatusConflict, err.Error(), false)
 		return
 	case err != nil:

@@ -39,12 +39,12 @@ const ticketHint = "With a shell, call upload_file with the filename (and page) 
 // uploadFileTool: a file into the uploads, from its text or its bytes as
 // base64; the answer is the markdown that links it. As the browser's upload
 // (apiUpload), but it asks nobody: a taken name gets a number.
-func (tl *tools) uploadFileTool(args jsonObj, base string, user asker) (string, error) {
+func (tl *tools) uploadFileTool(args JSONObj, base string, user Asker) (string, error) {
 	name, err := strArg(args, "filename", true)
 	if err != nil {
 		return "", err
 	}
-	if name = uploadName(name); name == "" {
+	if name = UploadName(name); name == "" {
 		return "", toolErr("filename must be a file's name, e.g. 'report.pdf'")
 	}
 	text, err := strArg(args, "text", false)
@@ -62,14 +62,14 @@ func (tl *tools) uploadFileTool(args jsonObj, base string, user asker) (string, 
 	if err != nil {
 		return "", err
 	}
-	owner, ours := tl.wk.uploadPlace(user, page)
+	owner, ours := tl.wk.UploadPlace(user, page)
 	// page names a task by its id: the file is the task's.
 	task, isTask, err := tl.uploadTaskRef(user, page)
 	if err != nil {
 		return "", err
 	} else if isTask {
 		var ok bool
-		if owner, ok = tl.wk.taskUploadPlace(user, task); !ok {
+		if owner, ok = tl.wk.TaskUploadPlace(user, task); !ok {
 			return "", toolErr("No task with this id")
 		}
 	} else if !ours {
@@ -79,12 +79,12 @@ func (tl *tools) uploadFileTool(args jsonObj, base string, user asker) (string, 
 		// No content: the file is on the assistant's disk, which sends it
 		// itself, with a ticket for this one upload.
 		via, _ := jsonobj.As[string](args[viaArg])
-		ticket := tl.wk.newUploadTicket(uploadTicket{user: user, via: via, name: name, page: page, task: task})
-		return "Nothing uploaded yet. Send the file from a shell within " + itoa(int(ticketLifetime.Minutes())) + " minutes, PATH being where it is on disk:\n" +
+		ticket := tl.wk.NewUploadTicket(UploadTicket{User: user, Via: via, Name: name, Page: page, Task: task})
+		return "Nothing uploaded yet. Send the file from a shell within " + Itoa(int(TicketLifetime.Minutes())) + " minutes, PATH being where it is on disk:\n" +
 			"curl -H 'Authorization: Bearer " + ticket + "' -F file=@PATH " + base + "/api/upload\n" +
-			"This works once, for this file alone (at most " + formatSize(tl.wk.settings().uploadMax()) + "): it is saved as " + name +
-			" (a taken name gets a number; " + whoOpens(owner) + "), and the answer has the markdown that links it. " +
-			"Without a shell, call again with the file as text or content_base64 (at most " + formatSize(toolUploadMax) + ").", nil
+			"This works once, for this file alone (at most " + FormatSize(tl.wk.Settings().UploadLimit()) + "): it is saved as " + name +
+			" (a taken name gets a number; " + WhoOpens(owner) + "), and the answer has the markdown that links it. " +
+			"Without a shell, call again with the file as text or content_base64 (at most " + FormatSize(toolUploadMax) + ").", nil
 	}
 	data := []byte(text)
 	if args.Has("content_base64") {
@@ -103,22 +103,22 @@ func (tl *tools) uploadFileTool(args jsonObj, base string, user asker) (string, 
 	if len(data) == 0 {
 		return "", toolErr("The file is empty")
 	}
-	if limit := min(int64(toolUploadMax), tl.wk.settings().uploadMax()); int64(len(data)) > limit {
-		return "", toolErr("Too large to pass in a tool call: at most " + formatSize(limit) + ". " + ticketHint)
+	if limit := min(int64(toolUploadMax), tl.wk.Settings().UploadLimit()); int64(len(data)) > limit {
+		return "", toolErr("Too large to pass in a tool call: at most " + FormatSize(limit) + ". " + ticketHint)
 	}
-	name = tl.wk.freeUploadName(owner, name)
-	if err := tl.wk.storeUpload(user, owner, name, bytes.NewReader(data), mcpMark(args)); err != nil {
+	name = tl.wk.FreeUploadName(owner, name)
+	if err := tl.wk.StoreUpload(user, owner, name, bytes.NewReader(data), mcpMark(args)); err != nil {
 		return "", err
 	}
-	return "Uploaded " + name + " (" + formatSize(int64(len(data))) + "; " + whoOpens(owner) + "). " +
+	return "Uploaded " + name + " (" + FormatSize(int64(len(data))) + "; " + WhoOpens(owner) + "). " +
 		"It shows on a page or in a task once linked there, as markdown:\n" + uploadMarkdown(owner, name), nil
 }
 
 // uploadMarkdown: the markdown that links the upload name of owner: an
 // image shown, any other file linked.
-func uploadMarkdown(owner place, name string) string {
-	link := "[" + name + "](" + uploadURL(owner, name) + ")"
-	if strings.HasPrefix(mediaType(name), "image/") {
+func uploadMarkdown(owner Place, name string) string {
+	link := "[" + name + "](" + UploadURL(owner, name) + ")"
+	if strings.HasPrefix(MediaType(name), "image/") {
 		link = "!" + link
 	}
 	return link
@@ -133,15 +133,15 @@ var shortTaskRefRE = regexp.MustCompile(`^[0-9a-f]{8}[0-9a-f-]{0,28}$`)
 // [[task:…]] reference or a /tasks?task=… link, when no page goes by the
 // name, resolved among the tasks user sees (none, or several, refused:
 // never a file for a task the assistant meant left with everyone's).
-func (tl *tools) uploadTaskRef(user asker, page string) (id string, isTask bool, err error) {
+func (tl *tools) uploadTaskRef(user Asker, page string) (id string, isTask bool, err error) {
 	ref := strings.ToLower(strings.TrimSpace(page))
-	if uuid4RE.MatchString(ref) {
+	if UUID4RE.MatchString(ref) {
 		return ref, true, nil
 	}
 	if !shortTaskRefRE.MatchString(ref) && !taskLinkRE.MatchString(ref) {
 		return "", false, nil
 	}
-	if p := tl.wk.safePath(strings.Trim(page, "/")); p != "" && exists(p) {
+	if p := tl.wk.SafePath(strings.Trim(page, "/")); p != "" && Exists(p) {
 		return "", false, nil // a page by that name: the file is for it
 	}
 	t, err := tl.findTask(ref, user)
@@ -152,34 +152,34 @@ func (tl *tools) uploadTaskRef(user asker, page string) (id string, isTask bool,
 }
 
 // The targets of links to uploads: a shared one, a task's (and one in a
-// user's or a group's folder, privateUploadRE).
+// user's or a group's folder, PrivateUploadRE).
 var (
 	sharedUploadRE = regexp.MustCompile(`^/_assets/([^/\\]+)$`)
-	taskUploadRE   = regexp.MustCompile(`^/` + taskFilesDir + `/([^/\\]+)/_assets/([^/\\]+)$`)
+	taskUploadRE   = regexp.MustCompile(`^/` + TaskFilesDir + `/([^/\\]+)/_assets/([^/\\]+)$`)
 )
 
 // uploadFile: the file a link's target names (as a page has it:
 // "/_assets/My%20Deck.pdf", with or without the wiki's address before it),
 // for user: a shared upload, one of their own private ones, or one of a
 // group they are in. ok false: no such file, as for one that isn't theirs.
-func (tl *tools) uploadFile(target string, user asker) (path, name string, ok bool) {
+func (tl *tools) uploadFile(target string, user Asker) (path, name string, ok bool) {
 	if u, err := url.Parse(strings.TrimSpace(target)); err == nil {
 		target = u.Path // unescaped, without address, query and fragment
 	}
-	var owner place // no one's, until the target says whose
+	var owner Place // no one's, until the target says whose
 	if m := sharedUploadRE.FindStringSubmatch(target); m != nil {
-		owner, name = everyone(), m[1]
-	} else if m := privateUploadRE.FindStringSubmatch(target); m != nil {
+		owner, name = Everyone(), m[1]
+	} else if m := PrivateUploadRE.FindStringSubmatch(target); m != nil {
 		// Its place as its path says it (the name as written: "Alice" is no one's folder here).
-		if p, ok := tl.wk.placeAt(m[1] + "/" + m[2]); ok && p.theirs(tl.wk, user) {
+		if p, ok := tl.wk.PlaceAt(m[1] + "/" + m[2]); ok && p.Theirs(tl.wk, user) {
 			owner, name = p, m[3]
 		}
 	} else if m := taskUploadRE.FindStringSubmatch(target); m != nil {
-		if p := taskPlace(m[1]); p.sees(tl.wk, user) {
+		if p := PlaceOfTask(m[1]); p.Sees(tl.wk, user) {
 			owner, name = p, m[2]
 		}
 	}
-	path, ok = tl.wk.uploadPath(owner, name)
+	path, ok = tl.wk.UploadPath(owner, name)
 	if !ok {
 		return "", "", false
 	}
@@ -195,7 +195,7 @@ var toolImages = map[string]bool{"image/png": true, "image/jpeg": true, "image/g
 // readFileTool: an upload for the assistant: an image as an image, a text
 // file as its text; anything else (a PDF, an archive) is only named, with
 // the way to fetch it.
-func (tl *tools) readFileTool(args jsonObj, base string, user asker) ([]toolContent, error) {
+func (tl *tools) readFileTool(args JSONObj, base string, user Asker) ([]toolContent, error) {
 	target, err := strArg(args, "url", true)
 	if err != nil {
 		return nil, err
@@ -209,11 +209,11 @@ func (tl *tools) readFileTool(args jsonObj, base string, user asker) ([]toolCont
 	if err != nil {
 		return nil, err
 	}
-	kind, size := mediaType(name), st.Size()
-	about := name + " (" + kind + ", " + formatSize(size) + ")"
+	kind, size := MediaType(name), st.Size()
+	about := name + " (" + kind + ", " + FormatSize(size) + ")"
 	if toolImages[kind] {
 		if size > toolImageMax {
-			return textContent(about + ": too large to show here (at most " + formatSize(toolImageMax) + "). " + fileRoutesHint(base)), nil
+			return textContent(about + ": too large to show here (at most " + FormatSize(toolImageMax) + "). " + fileRoutesHint(base)), nil
 		}
 		data, err := os.ReadFile(path)
 		if err != nil {
@@ -242,7 +242,7 @@ func (tl *tools) readFileTool(args jsonObj, base string, user asker) ([]toolCont
 	}
 	text := about + ":\n\n" + string(head)
 	if cut {
-		text += "\n\n[cut off after " + formatSize(toolTextMax) + ". " + fileRoutesHint(base) + "]"
+		text += "\n\n[cut off after " + FormatSize(toolTextMax) + ". " + fileRoutesHint(base) + "]"
 	}
 	return textContent(text), nil
 }

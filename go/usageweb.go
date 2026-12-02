@@ -13,13 +13,13 @@ import (
 
 // usagePatterns: the routes counted as they are answered, by the mux's
 // pattern: a page shown, a search asked.
-var usagePatterns = map[string]func(d *usageDay, r *http.Request){
-	"GET /page/{slug...}": func(d *usageDay, r *http.Request) { d.PageViews++ },
+var usagePatterns = map[string]func(d *UsageDay, r *http.Request){
+	"GET /page/{slug...}": func(d *UsageDay, r *http.Request) { d.PageViews++ },
 	"GET /search":         usageSearch,
 	"GET /api/search":     usageSearch,
 }
 
-func usageSearch(d *usageDay, r *http.Request) {
+func usageSearch(d *UsageDay, r *http.Request) {
 	if strings.TrimSpace(r.URL.Query().Get("q")) != "" {
 		d.Searches++
 	}
@@ -60,7 +60,7 @@ func (sv *server) usageGate(mux *http.ServeMux, next http.Handler) http.Handler 
 		sw := &statusWriter{ResponseWriter: w}
 		next.ServeHTTP(sw, r)
 		if sw.status == http.StatusOK {
-			sv.wk.countUsage(func(d *usageDay) { count(d, r) })
+			sv.wk.CountUsage(func(d *UsageDay) { count(d, r) })
 		}
 	})
 }
@@ -69,14 +69,14 @@ func (sv *server) usageGate(mux *http.ServeMux, next http.Handler) http.Handler 
 // without users whoever is let in (signed in with its one password, or
 // anyone where it has no login); never a visitor.
 func (sv *server) seesUsage(rq *Req) bool {
-	if rq == nil || rq.asked == nil {
+	if rq == nil || rq.Asked == nil {
 		return false
 	}
-	s := sv.wk.settings()
+	s := sv.wk.Settings()
 	if s.Users == nil {
-		return rq.user.Name != visitor && (!s.authOn() || rq.signedIn())
+		return rq.User.Name != Visitor && (!s.AuthOn() || rq.SignedIn())
 	}
-	return s.isAdmin(rq.user.Name)
+	return s.IsAdmin(rq.User.Name)
 }
 
 func (sv *server) usageRoutes(mux *http.ServeMux) {
@@ -91,7 +91,7 @@ type usageView struct {
 	Rows           []usageRow // a count each
 	Days           []usageDayRow
 	Users          []usageUser // with users: each one's last active day
-	Kept           int         // usageDays
+	Kept           int         // UsageDays
 	Weeks          int
 }
 
@@ -105,11 +105,11 @@ type usageRow struct {
 // usageDayRow: a day that counted something, the newest first.
 type usageDayRow struct {
 	Day string
-	usageDay
+	UsageDay
 }
 
 // usageUser: a user and the day they were last active ("": not within
-// usageDays).
+// UsageDays).
 type usageUser struct{ Name, Last string }
 
 // usagePage: /usage, for whoever seesUsage; anyone else gets a 404, as for
@@ -120,45 +120,45 @@ func (sv *server) usagePage(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	spans := []int{7, 30, usageDays}
-	v := &usageView{Spans: []string{"Last 7 days", "Last 30 days", "Last 8 weeks"}, Kept: usageDays, Weeks: usageDays / 7,
+	spans := []int{7, 30, UsageDays}
+	v := &usageView{Spans: []string{"Last 7 days", "Last 30 days", "Last 8 weeks"}, Kept: UsageDays, Weeks: UsageDays / 7,
 		BreadcrumbHTML: sv.breadcrumb(rq, sv.settingsCrumb(rq, "Usage"), "", false, "", "")}
-	sums := make([]usageDay, len(spans))
+	sums := make([]UsageDay, len(spans))
 	people := make([]int, len(spans))
-	s := sv.wk.settings()
+	s := sv.wk.Settings()
 
-	sv.wk.usageStats.Lock()
-	sv.wk.loadUsage()
-	today := sv.wk.now()
+	sv.wk.UsageStats.Lock()
+	sv.wk.LoadUsage()
+	today := sv.wk.Now()
 	for i, n := range spans {
-		first := today.AddDate(0, 0, -(n - 1)).Format(usageDateFormat)
-		for day, d := range sv.wk.usageStats.days {
+		first := today.AddDate(0, 0, -(n - 1)).Format(UsageDateFormat)
+		for day, d := range sv.wk.UsageStats.Days {
 			if day >= first {
-				sums[i].add(d)
+				sums[i].Add(d)
 			}
 		}
-		for user, day := range sv.wk.usageStats.seen {
+		for user, day := range sv.wk.UsageStats.Seen {
 			if day >= first && ((s.Users == nil && user == "") || (s.Users != nil && s.Users[user] != nil)) {
 				people[i]++
 			}
 		}
 	}
-	first := sv.wk.usageFirstDay()
-	for day, d := range sv.wk.usageStats.days {
-		if day >= first && *d != (usageDay{}) {
+	first := sv.wk.UsageFirstDay()
+	for day, d := range sv.wk.UsageStats.Days {
+		if day >= first && *d != (UsageDay{}) {
 			v.Days = append(v.Days, usageDayRow{day, *d})
 		}
 	}
 	if s.Users != nil {
 		for name := range s.Users {
-			last := sv.wk.usageStats.seen[name]
+			last := sv.wk.UsageStats.Seen[name]
 			if last < first {
 				last = ""
 			}
 			v.Users = append(v.Users, usageUser{name, last})
 		}
 	}
-	sv.wk.usageStats.Unlock()
+	sv.wk.UsageStats.Unlock()
 
 	slices.SortFunc(v.Days, func(a, b usageDayRow) int { return strings.Compare(b.Day, a.Day) })
 	slices.SortFunc(v.Users, func(a, b usageUser) int {
@@ -167,7 +167,7 @@ func (sv *server) usagePage(w http.ResponseWriter, r *http.Request) {
 		}
 		return strings.Compare(a.Name, b.Name)
 	})
-	row := func(label, hint string, of func(d *usageDay) int) {
+	row := func(label, hint string, of func(d *UsageDay) int) {
 		counts := make([]int, len(spans))
 		for i := range spans {
 			counts[i] = of(&sums[i])
@@ -175,12 +175,12 @@ func (sv *server) usagePage(w http.ResponseWriter, r *http.Request) {
 		v.Rows = append(v.Rows, usageRow{label, hint, counts})
 	}
 	v.Rows = append(v.Rows, usageRow{"People active", "signed in, or through their assistant", people})
-	row("Sign-ins", "", func(d *usageDay) int { return d.Logins })
-	row("Pages shown", "", func(d *usageDay) int { return d.PageViews })
-	row("Searches", "in the browser; the search dialog asks as you type", func(d *usageDay) int { return d.Searches })
-	row("Changes to pages", "by people", func(d *usageDay) int { return d.PageEdits })
-	row("Changes to tasks", "by people", func(d *usageDay) int { return d.TaskEdits })
-	row("Changes by assistants", "pages and tasks", func(d *usageDay) int { return d.AssistantEdits })
-	row("Calls by assistants", "every tool an assistant used, reading included", func(d *usageDay) int { return d.MCPCalls })
+	row("Sign-ins", "", func(d *UsageDay) int { return d.Logins })
+	row("Pages shown", "", func(d *UsageDay) int { return d.PageViews })
+	row("Searches", "in the browser; the search dialog asks as you type", func(d *UsageDay) int { return d.Searches })
+	row("Changes to pages", "by people", func(d *UsageDay) int { return d.PageEdits })
+	row("Changes to tasks", "by people", func(d *UsageDay) int { return d.TaskEdits })
+	row("Changes by assistants", "pages and tasks", func(d *UsageDay) int { return d.AssistantEdits })
+	row("Calls by assistants", "every tool an assistant used, reading included", func(d *UsageDay) int { return d.MCPCalls })
 	sv.page(w, rq, http.StatusOK, "usage.html", "Usage", shell{noActions: false, settings: "usage"}, v)
 }

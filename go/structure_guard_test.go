@@ -49,13 +49,13 @@ func TestTheProcessKeepsNoNewState(t *testing.T) {
 		t.Log("\n" + listed(found, func(where string) string { return fmt.Sprintf("%q,", where) }))
 	}
 	today := map[string]bool{}
-	for _, where := range slices.Concat(processState, sortedKeys(processOwn)) {
+	for _, where := range slices.Concat(processState, SortedKeys(processOwn)) {
 		if today[where] {
 			t.Errorf("%s is listed twice", where)
 		}
 		today[where] = true
 	}
-	for _, where := range sortedKeys(found) {
+	for _, where := range SortedKeys(found) {
 		if !today[where] {
 			t.Errorf("%s: a variable at the top of a file that is state of the process (%s), and not among today's.\n"+
 				"What a wiki keeps (a cache, a lock, a count, a setting) is a field of Wiki (wiki.go), "+
@@ -93,7 +93,7 @@ func TestNoFunctionGetsLonger(t *testing.T) {
 	if os.Getenv("ZONE_GUARD_LIST") != "" {
 		t.Log("\n" + listed(found, func(where string) string { return fmt.Sprintf("%q: %d,", where, found[where]) }))
 	}
-	for _, where := range sortedKeys(found) {
+	for _, where := range SortedKeys(found) {
 		lines, limit := found[where], longFuncs[where]
 		switch {
 		case limit == 0:
@@ -105,7 +105,7 @@ func TestNoFunctionGetsLonger(t *testing.T) {
 				"Put what is new in a function of its own, or take a step of this one out with it.", where, lines, limit)
 		}
 	}
-	for _, where := range sortedKeys(longFuncs) {
+	for _, where := range SortedKeys(longFuncs) {
 		if found[where] == 0 {
 			t.Errorf("%s: listed in longFuncs, and it is gone or within %d lines now. The list only gets shorter: take the entry out.",
 				where, maxFuncLines)
@@ -301,7 +301,7 @@ func holdsState(t types.Type, seen map[types.Type]bool) bool {
 // after a change that added to it.
 func listed[V any](found map[string]V, line func(where string) string) string {
 	var b strings.Builder
-	for _, where := range sortedKeys(found) {
+	for _, where := range SortedKeys(found) {
 		b.WriteString("\t" + line(where) + "\n")
 	}
 	return b.String()
@@ -327,8 +327,8 @@ var processOwn = map[string]string{
 	"static.go gzipped":                           "Zonewiki's own browser files, gzipped once: the same for every wiki",
 	"tasksembed.go mineScopeParams":               "a fixed value",
 	"tasksembed.go updatesParams":                 "a fixed value",
-	"users.go keySlots":                           "how many password hashes the machine works out at once, whoever asks",
-	"users.go keysDerived":                        "a count for the tests (a login checks one password)",
+	"users.go KeySlots":                           "how many password hashes the machine works out at once, whoever asks",
+	"users.go KeysDerived":                        "a count for the tests (a login checks one password)",
 	"views.go partials":                           "the parsed templates, fixed from the start",
 }
 
@@ -339,8 +339,8 @@ var processOwn = map[string]string{
 // where they go (which of them is a wiki's, which the listener's). This
 // list only gets shorter.
 var processState = []string{
-	"files.go publicDir",
-	"manual.go docsDir",
+	"files.go PublicDir",
+	"manual.go DocsDir",
 	"server.go handedSocket",
 	"server.go idle",
 	"server.go onSocket",

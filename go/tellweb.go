@@ -1,6 +1,6 @@
 // Telling someone about a page in the browser (Telling someone about a
 // page in docs/spec/navigation.md): POST /tell/{slug...}, the form of Tell…
-// in a page's menu, on tellPage in tell.go.
+// in a page's menu, on TellPage in tell.go.
 package main
 
 import (
@@ -18,12 +18,12 @@ import (
 func (sv *server) tellRoute(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
 	slug := r.PathValue("slug")
-	if p := sv.wk.safePath(slug); p == "" || !exists(p) || rq.sharing || !sv.wk.mayWatch(rq.who()) || !sv.wk.canSee(rq.who(), slug) || r.ParseForm() != nil {
+	if p := sv.wk.SafePath(slug); p == "" || !Exists(p) || rq.Sharing || !sv.wk.MayWatch(rq.Who()) || !sv.wk.CanSee(rq.Who(), slug) || r.ParseForm() != nil {
 		http.NotFound(w, r)
 		return
 	}
 	q := url.Values{}
-	told, err := sv.wk.tellPage(rq.who(), slug, formNames(r.PostForm["user"]), formNames(r.PostForm["group"]), r.PostFormValue("note"))
+	told, err := sv.wk.TellPage(rq.Who(), slug, formNames(r.PostForm["user"]), formNames(r.PostForm["group"]), r.PostFormValue("note"))
 	if err != nil {
 		q.Set("tell_error", err.Error())
 	} else {

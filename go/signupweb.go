@@ -24,8 +24,8 @@ func (sv *server) signupRoutes(mux *http.ServeMux) {
 
 // signupRoute: GET /signup shows the form, POST /signup mails the link.
 func (sv *server) signupRoute(w http.ResponseWriter, r *http.Request) {
-	s := sv.wk.settings()
-	if !sv.wk.signupOn(s) {
+	s := sv.wk.Settings()
+	if !sv.wk.SignupOn(s) {
 		http.NotFound(w, r)
 		return
 	}
@@ -41,18 +41,18 @@ func (sv *server) signupRoute(w http.ResponseWriter, r *http.Request) {
 			v.Email = local + "@" + strings.ToLower(domain)
 		}
 		switch {
-		case !validEmail(v.Email):
+		case !ValidEmail(v.Email):
 			v.Error, status = "That isn't a mail address. Write it as name@example.org.", http.StatusBadRequest
-		case !domainAllowed(s, v.Email):
-			v.Error, status = "This wiki takes sign-ups only with an address at "+orList(s.SignupDomains)+".",
+		case !DomainAllowed(s, v.Email):
+			v.Error, status = "This wiki takes sign-ups only with an address at "+OrList(s.SignupDomains)+".",
 				http.StatusBadRequest
-		case !sv.wk.signupsByClient.take(sv.wk, sv.clientKey(r)) || !sv.wk.signupsInAll.take(sv.wk, ""):
+		case !sv.wk.SignupsByClient.Take(sv.wk, sv.clientKey(r)) || !sv.wk.SignupsInAll.Take(sv.wk, ""):
 			v.Error, status = "Too many sign-ups in the last hour: try again later.", http.StatusTooManyRequests
 		default:
-			if err := sv.wk.mailSignup(s, v.Email); err != nil {
-				logf("sign-up mail to %s: %v", v.Email, err)
+			if err := sv.wk.MailSignup(s, v.Email); err != nil {
+				Logf("sign-up mail to %s: %v", v.Email, err)
 				v.Error, status = "Zonewiki couldn't send the mail: try again later.", http.StatusBadGateway
-				if errors.Is(err, errTooManySignups) {
+				if errors.Is(err, ErrTooManySignups) {
 					v.Error, status = "Too many sign-ups are waiting: try again later.", http.StatusTooManyRequests
 				}
 				break

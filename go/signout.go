@@ -15,37 +15,37 @@ import (
 	"zonewiki/internal/settingsfile"
 )
 
-func (sv *server) signedOutPath() string { return sv.wk.statePath("signed-out") }
+func (sv *server) signedOutPath() string { return sv.wk.StatePath("signed-out") }
 
 // loadSignedOut reads the file once per data folder; the caller holds the lock.
 func (sv *server) loadSignedOut() {
 	path := sv.signedOutPath()
-	if sv.wk.signedOut.until != nil && sv.wk.signedOut.path == path {
+	if sv.wk.SignedOut.Until != nil && sv.wk.SignedOut.Path == path {
 		return
 	}
-	sv.wk.signedOut.path, sv.wk.signedOut.until = path, map[string]time.Time{}
+	sv.wk.SignedOut.Path, sv.wk.SignedOut.Until = path, map[string]time.Time{}
 	b, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return
 	}
 	if err == nil {
-		err = json.Unmarshal(b, &sv.wk.signedOut.until)
+		err = json.Unmarshal(b, &sv.wk.SignedOut.Until)
 	}
 	if err != nil {
 		// Unreadable: those sessions work again, which is said, not
 		// a reason to refuse everyone.
-		fmt.Fprintf(os.Stderr, "Zonewiki: %s: %v\n", filepath.Base(stateDirIn(sv.wk.cfg.Data))+"/signed-out", err)
-		sv.wk.signedOut.until = map[string]time.Time{}
+		fmt.Fprintf(os.Stderr, "Zonewiki: %s: %v\n", filepath.Base(StateDirIn(sv.wk.Cfg.Data))+"/signed-out", err)
+		sv.wk.SignedOut.Until = map[string]time.Time{}
 	}
 }
 
 // isSignedOut: the session with this id was signed out.
 func (sv *server) isSignedOut(id string) bool {
-	sv.wk.signedOut.Lock()
-	defer sv.wk.signedOut.Unlock()
+	sv.wk.SignedOut.Lock()
+	defer sv.wk.SignedOut.Unlock()
 	sv.loadSignedOut()
-	until, found := sv.wk.signedOut.until[id]
-	return found && sv.wk.now().Before(until)
+	until, found := sv.wk.SignedOut.Until[id]
+	return found && sv.wk.Now().Before(until)
 }
 
 // signOut ends the session with this id, wherever a cookie of it is: kept
@@ -53,18 +53,18 @@ func (sv *server) isSignedOut(id string) bool {
 // now has expired (and none was issued since: a signed-out one isn't
 // renewed). Those past their time are dropped from the file.
 func (sv *server) signOut(id string) error {
-	sv.wk.signedOut.Lock()
-	defer sv.wk.signedOut.Unlock()
+	sv.wk.SignedOut.Lock()
+	defer sv.wk.SignedOut.Unlock()
 	sv.loadSignedOut()
-	for old, until := range sv.wk.signedOut.until {
-		if !sv.wk.now().Before(until) {
-			delete(sv.wk.signedOut.until, old)
+	for old, until := range sv.wk.SignedOut.Until {
+		if !sv.wk.Now().Before(until) {
+			delete(sv.wk.SignedOut.Until, old)
 		}
 	}
-	sv.wk.signedOut.until[id] = sv.wk.now().Add(sessionLifetime).UTC().Truncate(time.Second)
-	if err := os.MkdirAll(filepath.Dir(sv.wk.signedOut.path), 0o777); err != nil {
+	sv.wk.SignedOut.Until[id] = sv.wk.Now().Add(sessionLifetime).UTC().Truncate(time.Second)
+	if err := os.MkdirAll(filepath.Dir(sv.wk.SignedOut.Path), 0o777); err != nil {
 		return err
 	}
-	b, _ := json.MarshalIndent(sv.wk.signedOut.until, "", "  ")
-	return settingsfile.Write(sv.wk.signedOut.path, string(b)+"\n")
+	b, _ := json.MarshalIndent(sv.wk.SignedOut.Until, "", "  ")
+	return settingsfile.Write(sv.wk.SignedOut.Path, string(b)+"\n")
 }

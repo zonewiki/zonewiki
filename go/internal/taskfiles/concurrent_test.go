@@ -71,7 +71,7 @@ func TestReadersBesideWriters(t *testing.T) {
 	var writers, readers sync.WaitGroup
 	done := make(chan struct{})
 
-	// A write of one task, as updateTask does it: read for the write, change,
+	// A write of one task, as UpdateTask does it: read for the write, change,
 	// write both, commit.
 	write := func(user, id string, change func(x *Task, active, closed []*Task) ([]*Task, []*Task)) {
 		s.Lock()

@@ -9,9 +9,9 @@ import (
 )
 
 // followListTool: watch_page with '#name': the user follows the task list
-// (followListOp), or no longer.
-func (tl *tools) followListTool(user asker, ref string, on bool) (string, error) {
-	l, err := tl.wk.followListOp(user, cleanList(ref), on)
+// (FollowListOp), or no longer.
+func (tl *tools) followListTool(user Asker, ref string, on bool) (string, error) {
+	l, err := tl.wk.FollowListOp(user, CleanList(ref), on)
 	if err != nil {
 		return "", toolErr(err.Error() + ". search_tasks lists the lists by their names.")
 	}
@@ -28,8 +28,8 @@ const noWatchMsg = "This wiki has no users, so there is nobody else whose change
 // folder (with a slash after it), or with watch false no longer. A tool
 // that writes, though nothing of the wiki: a connection that only reads
 // doesn't change what its user watches either.
-func (tl *tools) watchPageTool(args jsonObj, base string, user asker) (string, error) {
-	if !tl.wk.mayWatch(user) {
+func (tl *tools) watchPageTool(args JSONObj, base string, user Asker) (string, error) {
+	if !tl.wk.MayWatch(user) {
 		return "", toolErr(noWatchMsg)
 	}
 	raw, err := strArg(args, "slug", true)
@@ -48,14 +48,14 @@ func (tl *tools) watchPageTool(args jsonObj, base string, user asker) (string, e
 	}
 	key := ""
 	if strings.HasSuffix(raw, "/") {
-		key = tl.wk.watchKey(user, "", raw)
+		key = tl.wk.WatchKey(user, "", raw)
 	} else if slug := tl.mcpPageSlug(raw, user); slug != "" {
-		key = tl.wk.watchKey(user, slug, "")
+		key = tl.wk.WatchKey(user, slug, "")
 	}
 	if key == "" {
 		return "", toolErr("No page " + strconv.Quote(raw) + ". Use list_pages to find its slug; a folder takes a slash after it ('projects/').")
 	}
-	tl.wk.setWatch(user, key, on)
+	tl.wk.SetWatch(user, key, on)
 	what := "the page " + key
 	if strings.HasSuffix(key, "/") {
 		what = "the folder " + key + " (every page in it, those made later too)"
@@ -63,6 +63,6 @@ func (tl *tools) watchPageTool(args jsonObj, base string, user asker) (string, e
 	if !on {
 		return "The user no longer watches " + what + ".", nil
 	}
-	return "The user watches " + what + " now: a change someone else makes there is news to them, in " + base + watchedHref +
+	return "The user watches " + what + " now: a change someone else makes there is news to them, in " + base + WatchedHref +
 		" and in history with watched.", nil
 }

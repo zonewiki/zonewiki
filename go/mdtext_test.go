@@ -13,7 +13,7 @@ import (
 	"zonewiki/internal/settingsfile"
 )
 
-var sharing = &Req{sharing: true}
+var sharing = &Req{Sharing: true}
 
 // prepare is renderMd up to markdown: code masked, task lists and task refs
 // swapped for placeholders, wikilinks' pipes escaped, code back.
@@ -41,27 +41,27 @@ func testWiki(t testing.TB, pages map[string]string) *Wiki {
 	if err := settingsfile.Write(filepath.Join(dir, ".zone", "config"), "noshare = #noshare, secret/\n"); err != nil {
 		t.Fatal(err)
 	}
-	wk := newWiki()
-	c, s, err := wk.loadConfig(func(k string) string { return map[string]string{"ZONE_DATA": dir}[k] })
+	wk := NewWiki()
+	c, s, err := wk.LoadConfig(func(k string) string { return map[string]string{"ZONE_DATA": dir}[k] })
 	if err != nil {
 		t.Fatal(err)
 	}
 	c.GitEnabled = false
-	wk.cfg = c
-	wk.current.Store(s)
+	wk.Cfg = c
+	wk.Current.Store(s)
 	// A pack a commit of the test started (packSoon), and a settings change
 	// waiting for the requests running, end before the folder goes.
 	t.Cleanup(func() {
 		packed(wk, 10*time.Second)
-		wk.draining.Wait()
+		wk.Draining.Wait()
 		// The mark that follows a commit of task files (noteTaskCommit) is
 		// not written into a folder that is about to go.
-		wk.tasksSetUp.Lock()
-		wk.tasksSetUp.wiki = ""
-		if wk.tasksSetUp.timer != nil {
-			wk.tasksSetUp.timer.Stop()
+		wk.TasksSetUp.Lock()
+		wk.TasksSetUp.Wiki = ""
+		if wk.TasksSetUp.Timer != nil {
+			wk.TasksSetUp.Timer.Stop()
 		}
-		wk.tasksSetUp.Unlock()
+		wk.TasksSetUp.Unlock()
 	})
 	return wk
 }
@@ -193,28 +193,28 @@ func TestTextLikeTokens(t *testing.T) {
 // A checkbox line's key stays when it is ticked and unticked (stamps and
 // all), and differs from another line's.
 func TestTaskLineKeys(t *testing.T) {
-	wk := newWiki()
+	wk := NewWiki()
 	text := "---\n- [ ] not one\n---\n- [ ] a\n```\n- [ ] code\n```\n> - [x] b <!--t:2026-01-01T10:00:00 d:2026-01-02T10:00:00-->\n- [ ] c\n"
-	keys := render.TaskLineKeys(text, logf)
+	keys := render.TaskLineKeys(text, Logf)
 	if len(keys) != 3 || keys[0] == keys[1] || keys[1] == keys[2] || len(keys[0]) != 8 {
 		t.Fatalf("%v", keys)
 	}
 	for i := range keys {
-		ticked := render.TaskLineKeys(render.ToggleNthCheckbox(text, i, true, wk.now(), logf), logf)
+		ticked := render.TaskLineKeys(render.ToggleNthCheckbox(text, i, true, wk.Now(), Logf), Logf)
 		if !slices.Equal(ticked, keys) {
 			t.Errorf("toggling %d: %v, was %v", i, ticked, keys)
 		}
 	}
 }
 func TestToggleNthCheckbox(t *testing.T) {
-	wk := newWiki()
+	wk := NewWiki()
 	text := "---\n- [ ] not one\n---\n- [ ] a\n```\n- [ ] code\n```\n> - [x] b <!--t:2026-01-01T10:00:00 d:2026-01-02T10:00:00-->\n- [ ]\n"
-	got := render.ToggleNthCheckbox(text, 1, true, wk.now(), logf)
+	got := render.ToggleNthCheckbox(text, 1, true, wk.Now(), Logf)
 	if !strings.Contains(got, "> - [ ] b <!--t:2026-01-01T10:00:00-->\n") {
 		t.Errorf("untick: %q", got)
 	}
-	got = render.ToggleNthCheckbox(text, 0, true, wk.now(), logf)
-	if !strings.Contains(got, "- [x] a <!--d:") || render.ToggleNthCheckbox(text, 2, true, wk.now(), logf) != text {
+	got = render.ToggleNthCheckbox(text, 0, true, wk.Now(), Logf)
+	if !strings.Contains(got, "- [x] a <!--d:") || render.ToggleNthCheckbox(text, 2, true, wk.Now(), Logf) != text {
 		t.Errorf("tick: %q", got)
 	}
 }

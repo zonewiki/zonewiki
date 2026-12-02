@@ -13,21 +13,21 @@ import (
 
 // privateRoute: GET /private opens the signed-in user's private home; 404
 // without users (there is nothing private then). Only a visit that makes
-// the home takes pagesMu, as a page write: the others don't wait for one.
+// the home takes PagesMu, as a page write: the others don't wait for one.
 func (sv *server) privateRoute(w http.ResponseWriter, r *http.Request) {
 	user := userOf(r)
-	home := sv.wk.privateHomeSlug(user)
-	if home == "" || !sv.wk.placeOf(home).writes(sv.wk, user) {
+	home := sv.wk.PrivateHomeSlug(user)
+	if home == "" || !sv.wk.PlaceOf(home).Writes(sv.wk, user) {
 		http.NotFound(w, r) // nothing private without users; and who writes nothing there (a viewer) has no private home
 		return
 	}
-	if sv.wk.safePath(home) != "" && exists(sv.wk.safePath(home)) {
+	if sv.wk.SafePath(home) != "" && Exists(sv.wk.SafePath(home)) {
 		http.Redirect(w, r, mdtext.PathURL("page", home), http.StatusFound)
 		return
 	}
-	sv.wk.pagesMu.Lock()
-	slug, err := sv.wk.ensurePrivateHome(user)
-	sv.wk.pagesMu.Unlock()
+	sv.wk.PagesMu.Lock()
+	slug, err := sv.wk.EnsurePrivateHome(user)
+	sv.wk.PagesMu.Unlock()
 	if slug == "" && err == nil {
 		http.NotFound(w, r)
 		return
@@ -43,38 +43,38 @@ func (sv *server) privateRoute(w http.ResponseWriter, r *http.Request) {
 // index, and makes it on the first visit of someone in the group who may
 // write (committed in their name); 404 to anyone who isn't in the group,
 // as for a group that isn't, and without users. Only a visit that makes
-// the home takes pagesMu, as a page write.
+// the home takes PagesMu, as a page write.
 func (sv *server) groupRoute(w http.ResponseWriter, r *http.Request) {
 	user, group := userOf(r), r.PathValue("group")
-	slug := groupHomeSlug(group)
-	if p, ok := sv.wk.placeAt(groupFolder(group)); !ok || !p.sees(sv.wk, user) {
+	slug := GroupHomeSlug(group)
+	if p, ok := sv.wk.PlaceAt(GroupFolder(group)); !ok || !p.Sees(sv.wk, user) {
 		// Just made (?made, after Make the group): settings take effect
 		// between requests, so with another request still running the maker
 		// may not be in it yet. The Groups page then says it was made, of a
 		// group there is only (groupsDone), and nothing of its pages.
-		if r.URL.Query().Has("made") && groupNameRE.MatchString(group) {
+		if r.URL.Query().Has("made") && GroupNameRE.MatchString(group) {
 			http.Redirect(w, r, "/groups?done=made&group="+url.QueryEscape(group), http.StatusSeeOther)
 			return
 		}
 		http.NotFound(w, r)
 		return
 	}
-	file := sv.wk.safePath(slug)
-	if file == "" || !exists(file) {
-		if !sv.wk.canWrite(user, slug) {
+	file := sv.wk.SafePath(slug)
+	if file == "" || !Exists(file) {
+		if !sv.wk.CanWrite(user, slug) {
 			http.NotFound(w, r) // a viewer makes nothing: no home until someone else made it
 			return
 		}
-		sv.wk.pagesMu.Lock()
+		sv.wk.PagesMu.Lock()
 		var err error
-		if !exists(file) {
+		if !Exists(file) {
 			if err = os.MkdirAll(filepath.Dir(file), 0o777); err == nil {
-				if err = writeText(file, groupHomeText(group)); err == nil {
-					err = notCommitted(sv.wk.gitCommit(user.Name, "Create "+slug, file))
+				if err = WriteText(file, GroupHomeText(group)); err == nil {
+					err = NotCommitted(sv.wk.GitCommit(user.Name, "Create "+slug, file))
 				}
 			}
 		}
-		sv.wk.pagesMu.Unlock()
+		sv.wk.PagesMu.Unlock()
 		if err != nil {
 			serverError(w, r, err)
 			return

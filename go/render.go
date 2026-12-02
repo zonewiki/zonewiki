@@ -22,7 +22,7 @@ import (
 // wikilink-missing, to a page hidden in sharing mode as its label only.
 // slugs: the wiki's pages (nil: listed now). from: the page the text is on
 // ("" for none, a task's notes): a link to a missing page carries it as
-// ?on=, for the editor's Did you mean (relinkOp); on one of the user's own private pages, or
+// ?on=, for the editor's Did you mean (RelinkOp); on one of the user's own private pages, or
 // a page of a group, a link to a missing page that would be shared is marked
 // (wikilink-shared-new) and carries ?from=private or ?from=group:<name>, so
 // the editor it opens warns that the new page is shared and offers it in
@@ -34,7 +34,7 @@ import (
 // anchor is made from its code as written ([[Page#Run `make` now]]).
 func (sv *server) wikilinker(rq *Req, slugs map[string]bool, from string) func(inner string) (open, label, close string) {
 	if slugs == nil {
-		slugs = rq.slugSet(sv.wk)
+		slugs = rq.SlugSet(sv.wk)
 	}
 	return func(inner string) (string, string, string) {
 		page, section, label := mdtext.SplitWikilink(inner)
@@ -52,48 +52,48 @@ func (sv *server) wikilinker(rq *Req, slugs map[string]bool, from string) func(i
 		if !slugs[page] {
 			slug = mdtext.ToSlug(page)
 		}
-		if sv.wk.hiddenPage(rq, slug) {
+		if sv.wk.HiddenPage(rq, slug) {
 			// Sharing mode: the words stay (they are this page's), the link goes.
 			return `<span class="wikilink-hidden">`, label, `</span>`
 		}
 		css, query, title := "wikilink", "", ""
-		target, source := sv.wk.placeOf(slug), sv.wk.placeOf(from)
+		target, source := sv.wk.PlaceOf(slug), sv.wk.PlaceOf(from)
 		if !slugs[slug] {
 			css += " wikilink-missing"
 			// on: the page the link is on, so the new page's editor can offer
-			// pages of its name elsewhere (relinkOp), or to make it in the
-			// page's own folder (linkNewOp), and point this link there.
+			// pages of its name elsewhere (RelinkOp), or to make it in the
+			// page's own folder (LinkNewOp), and point this link there.
 			if from != "" {
 				query = "?on=" + url.QueryEscape(from)
 			}
-			if from != "" && !source.shared() && target.shared() {
+			if from != "" && !source.Shared() && target.Shared() {
 				css += " wikilink-shared-new"
-				query, title = "?from="+newFrom(source)+"&amp;on="+url.QueryEscape(from), ` title="Creates a shared page"`
+				query, title = "?from="+NewFrom(source)+"&amp;on="+url.QueryEscape(from), ` title="Creates a shared page"`
 			}
-		} else if from != "" && !source.within(sv.wk, target) {
+		} else if from != "" && !source.Within(sv.wk, target) {
 			// Not every reader of this page sees the target: marked for who does.
 			// 🔒 is what is the reader's alone, 👥 a group's, as on the pages.
-			css, title = linkMark(target)
+			css, title = LinkMark(target)
 		}
 		return `<a href="` + mdtext.PathURL("page", slug) + query + anchor + `" class="` + css + `"` + title + `>`, label, `</a>`
 	}
 }
 
 // markdown renders src with render.Markdown, for this wiki: a link to an
-// upload written with spaces in it encoded first (encodeUploadLinks), an
+// upload written with spaces in it encoded first (EncodeUploadLinks), an
 // image on another site loaded as the external-content setting says at
 // that moment (render.Env.LoadsFrom), a problem told in the log
 // (render.Env.Logf). env is the caller's, which keeps its own; inline as
 // render.Markdown's.
 func (sv *server) markdown(src string, env *render.Env, inline bool) string {
 	e := *env
-	e.LoadsFrom = func(host string) bool { return sv.wk.settings().loadsFrom(host) }
-	e.Logf = logf
-	return render.Markdown(encodeUploadLinks(src), &e, inline)
+	e.LoadsFrom = func(host string) bool { return sv.wk.Settings().LoadsFrom(host) }
+	e.Logf = Logf
+	return render.Markdown(EncodeUploadLinks(src), &e, inline)
 }
 
 // RenderOpts: what a page view adds to a render. EditSlug gives each ## and
-// ### heading its ✎, SectionTasks (findTaskBacklinks) a heading tasks link
+// ### heading its ✎, SectionTasks (FindTaskBacklinks) a heading tasks link
 // to its ☑ N chip.
 type RenderOpts struct {
 	Page               string // the page rendered, "" none: an embed's list=<name> is the list of that name as the page has it, its links are marked by where it is (a preview gets it as ?page=)
@@ -117,7 +117,7 @@ func (sv *server) renderMd(rq *Req, text string, o RenderOpts) string {
 	env := &render.Env{EditSlug: o.EditSlug, SectionKeys: o.SectionKeys, SectionChips: sv.sectionTaskChips(rq, o.SectionTasks), Host: requestHost(rq),
 		HeadingIDs: o.HeadingIDs, Wikilink: sv.wikilinker(rq, nil, o.Page), TOC: o.TOC, Links: o.Links}
 	if o.Page != "" { // on a page: who reads it is known
-		env.Mention = sv.wk.mentionChips(rq, o.Page)
+		env.Mention = sv.wk.MentionChips(rq, o.Page)
 	}
 	result := sv.markdown(text, env, false)
 	result = sv.injectTaskRefs(rq, result, refs)
@@ -147,7 +147,7 @@ func (sv *server) tocTaskRefs(rq *Req, toc []render.TOCEntry, refs []string) {
 			if strings.HasPrefix(ref, "\ue002") {
 				return html.EscapeString(ref)
 			}
-			if t := sv.wk.resolveTaskRefs(rq.who(), []string{ref})[ref]; t != nil {
+			if t := sv.wk.ResolveTaskRefs(rq.Who(), []string{ref})[ref]; t != nil {
 				return html.EscapeString(mdtext.PlainTaskTitle(t.Title))
 			}
 			return "task " + html.EscapeString(ref)
@@ -156,10 +156,10 @@ func (sv *server) tocTaskRefs(rq *Req, toc []render.TOCEntry, refs []string) {
 }
 
 func requestHost(rq *Req) string {
-	if rq == nil || rq.asked == nil {
+	if rq == nil || rq.Asked == nil {
 		return ""
 	}
-	return rq.asked.host
+	return rq.Asked.Host
 }
 
 // renderNotes renders task notes or comments as a page is, without what only a page has (frontmatter, [[tasks:]], ✎),
@@ -167,7 +167,7 @@ func requestHost(rq *Req) string {
 // <style> as text (render.Env.NoStyle). With
 // lineBreaks (comments) each line of a paragraph is a line, as it was typed.
 func (sv *server) renderNotes(rq *Req, texts []string, lineBreaks bool) []string {
-	links, chips := sv.wikilinker(rq, nil, ""), sv.wk.mentionChips(rq, "")
+	links, chips := sv.wikilinker(rq, nil, ""), sv.wk.MentionChips(rq, "")
 	out := make([]string, len(texts))
 	for i, text := range texts {
 		text, stash := mdtext.MaskCode(text)
@@ -214,8 +214,8 @@ func (sv *server) injectTaskRefs(rq *Req, html string, refs []string) string {
 			ids = append(ids, r)
 		}
 	}
-	tasks := sv.wk.resolveTaskRefs(rq.who(), ids)
-	day := isoDay(sv.wk.today())
+	tasks := sv.wk.ResolveTaskRefs(rq.Who(), ids)
+	day := IsoDay(sv.wk.Today())
 	// <li> before a reference alone in its item: <li class="task-ref-item">.
 	var b strings.Builder
 	for {
@@ -232,7 +232,7 @@ func (sv *server) injectTaskRefs(rq *Req, html string, refs []string) string {
 		}
 		html = html[i+4:]
 	}
-	lists := rq.taskLists(sv.wk)
+	lists := rq.TaskLists(sv.wk)
 	return taskRefTokenRE.ReplaceAllStringFunc(b.String(), func(m string) string {
 		i, err := strconv.Atoi(taskRefTokenRE.FindStringSubmatch(m)[1])
 		if err != nil || i >= len(refs) {
@@ -255,7 +255,7 @@ func (sv *server) shortDate(iso, day string) string {
 		return html.EscapeString(iso)
 	}
 	text := d.Format("Jan 2")
-	if sv.wk.settings().DateFormat == "iso" {
+	if sv.wk.Settings().DateFormat == "iso" {
 		text = d.Format("2006-01-02")
 	} else if mdtext.RunePrefix(iso, 4) != mdtext.RunePrefix(day, 4) {
 		text += d.Format(", 2006")
@@ -271,8 +271,8 @@ func (sv *server) taskRefHTML(ref string, t *Task, day string, lists map[string]
 	}
 	title := html.EscapeString(mdtext.PlainTaskTitle(t.Title))
 	done, wont := !t.IsOpen(), t.WontDo
-	list := taskList(t, lists) // a link to a task opens it in its list
-	href := html.EscapeString(sv.wk.taskLink(t, list))
+	list := TaskListRef(t, lists) // a link to a task opens it in its list
+	href := html.EscapeString(sv.wk.TaskLink(t, list))
 	cls := "task-ref"
 	var badges []string
 	if done {
@@ -345,7 +345,7 @@ func (sv *server) sectionTaskChips(rq *Req, tasks []TaskLink) map[string]string 
 	if len(order) == 0 {
 		return chips
 	}
-	lists := rq.taskLists(sv.wk)
+	lists := rq.TaskLists(sv.wk)
 	for _, anchor := range order {
 		ts := byAnchor[anchor]
 		var items strings.Builder
@@ -355,7 +355,7 @@ func (sv *server) sectionTaskChips(rq *Req, tasks []TaskLink) map[string]string 
 				here = ` data-task="` + html.EscapeString(t.ID) + `"`
 			}
 			fmt.Fprintf(&items, `<li><a href="%s"%s>%s</a>%s</li>`,
-				html.EscapeString(taskHref(t.ID, "open", taskList(taskLinkObj(t), lists), "")), here,
+				html.EscapeString(TaskHref(t.ID, "open", TaskListRef(TaskLinkObj(t), lists), "")), here,
 				html.EscapeString(mdtext.PlainTaskTitle(t.Title)), commentsNote(t.Comments))
 		}
 		s := ""

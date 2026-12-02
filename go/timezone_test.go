@@ -16,7 +16,7 @@ func zoneSettings(t *testing.T, text string) (*Settings, error) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return loadSettings(f)
+	return LoadSettings(f)
 }
 
 // The setting timezone names a zone of the IANA database, which the binary
@@ -39,26 +39,26 @@ func TestTimezoneSetting(t *testing.T) {
 // With a timezone, the wiki's clock, its day and the days it reads are that
 // zone's, whatever the process's is; without, the process's.
 func TestTheWikisDayIsItsTimezones(t *testing.T) {
-	wk := newWiki()
-	old := wk.current.Load()
-	t.Cleanup(func() { wk.current.Store(old) })
+	wk := NewWiki()
+	old := wk.Current.Load()
+	t.Cleanup(func() { wk.Current.Store(old) })
 	// 23:30 UTC on the 25th: the 26th already in Vienna and in Kiritimati,
 	// still the 25th in New York.
 	at := time.Date(2026, 11, 25, 23, 30, 0, 0, time.UTC)
-	set(t, &wk.clock, func() time.Time { return at.In(wk.zone()) })
+	set(t, &wk.Clock, func() time.Time { return at.In(wk.Zone()) })
 	for name, day := range map[string]string{"Europe/Vienna": "2026-11-26", "Pacific/Kiritimati": "2026-11-26", "America/New_York": "2026-11-25", "UTC": "2026-11-25"} {
 		s, err := zoneSettings(t, "timezone = "+name+"\n")
 		if err != nil {
 			t.Fatal(err)
 		}
-		wk.current.Store(s)
-		if wk.zone().String() != name || isoDay(wk.today()) != day || wk.today().Location().String() != name {
-			t.Errorf("%s: zone %s, today %s in %s", name, wk.zone(), isoDay(wk.today()), wk.today().Location())
+		wk.Current.Store(s)
+		if wk.Zone().String() != name || IsoDay(wk.Today()) != day || wk.Today().Location().String() != name {
+			t.Errorf("%s: zone %s, today %s in %s", name, wk.Zone(), IsoDay(wk.Today()), wk.Today().Location())
 		}
-		if d, ok := wk.parseDay(day); !ok || !d.Equal(wk.today()) {
-			t.Errorf("%s: %s read as %s, today is %s", name, day, d, wk.today())
+		if d, ok := wk.parseDay(day); !ok || !d.Equal(wk.Today()) {
+			t.Errorf("%s: %s read as %s, today is %s", name, day, d, wk.Today())
 		}
-		if got := wk.fmtDate(at); got != day {
+		if got := wk.FmtDate(at); got != day {
 			t.Errorf("%s: a time shown as the day %s, not %s", name, got, day)
 		}
 		if env := wk.zoneEnv(); len(env) != 1 || env[0] != "TZ="+name {
@@ -66,13 +66,13 @@ func TestTheWikisDayIsItsTimezones(t *testing.T) {
 		}
 	}
 	s, _ := zoneSettings(t, "")
-	wk.current.Store(s)
-	if wk.zone() != time.Local || wk.zoneEnv() != nil {
-		t.Errorf("unset: zone %s, git's environment %v", wk.zone(), wk.zoneEnv())
+	wk.Current.Store(s)
+	if wk.Zone() != time.Local || wk.zoneEnv() != nil {
+		t.Errorf("unset: zone %s, git's environment %v", wk.Zone(), wk.zoneEnv())
 	}
 }
 
-// The wiki's zone is asked in one place (zone, serverZone in clock.go):
+// The wiki's zone is asked in one place (zone, ServerZone in clock.go):
 // code that reads time.Local or calls .Local() shows the process's time
 // where the wiki's is meant.
 func TestTheZoneIsAskedInOnePlace(t *testing.T) {
@@ -88,7 +88,7 @@ func TestTheZoneIsAskedInOnePlace(t *testing.T) {
 		}
 		for i, line := range strings.Split(string(src), "\n") {
 			if code, _, _ := strings.Cut(line, "//"); local.MatchString(code) {
-				t.Errorf("%s:%d asks for the process's timezone: use zone() (the wiki's), or serverZone()\n\t%s", name, i+1, strings.TrimSpace(line))
+				t.Errorf("%s:%d asks for the process's timezone: use Zone() (the wiki's), or ServerZone()\n\t%s", name, i+1, strings.TrimSpace(line))
 			}
 		}
 	}

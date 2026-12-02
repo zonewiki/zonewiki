@@ -11,7 +11,7 @@ import (
 // headCommit: the newest commit's subject and the files it changed.
 func headCommit(t *testing.T, wk *Wiki) (string, []string) {
 	t.Helper()
-	r := wk.runGit("show", "--name-only", "--format=%s", "HEAD")
+	r := wk.RunGit("show", "--name-only", "--format=%s", "HEAD")
 	if r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
@@ -38,7 +38,7 @@ func TestWritePagesOpWritesAMixedList(t *testing.T) {
 	freshUsage(t, wk)
 	before := wk.usedBytes(false)
 
-	kept, err := wk.writePagesOp(asUser("alice"), pagesWrite{
+	kept, err := wk.writePagesOp(AsUser("alice"), pagesWrite{
 		pages: []pageWrite{
 			{slug: "a", text: "# A\n\nnew a\n"},
 			{slug: "new", text: "# New\n", isNew: true},
@@ -54,7 +54,7 @@ func TestWritePagesOpWritesAMixedList(t *testing.T) {
 	for rel, want := range map[string]string{
 		"a.md": "# A\n\nnew a\n", "new.md": "# New\n", "b.md": "# B\n\nnew b\n", "private/alice/deep/mine.md": "# Mine\n",
 	} {
-		if got := fileText(t, filepath.Join(wk.cfg.Data, filepath.FromSlash(rel))); got != want {
+		if got := fileText(t, filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))); got != want {
 			t.Errorf("%s: %q, want %q", rel, got, want)
 		}
 	}
@@ -62,10 +62,10 @@ func TestWritePagesOpWritesAMixedList(t *testing.T) {
 	if want := []string{"a.md", "b.md", "new.md", "private/alice/deep/mine.md"}; msg != "Import pages (MCP)" || !slices.Equal(files, want) {
 		t.Errorf("the commit: %q %v, want %v", msg, files, want)
 	}
-	if r := wk.runGit("log", "-1", "--format=%s", "HEAD~1", "--", "a.md"); strings.TrimSpace(r.Stdout) != "Save pages before the import" {
+	if r := wk.RunGit("log", "-1", "--format=%s", "HEAD~1", "--", "a.md"); strings.TrimSpace(r.Stdout) != "Save pages before the import" {
 		t.Errorf("text kept first: %q", r.Stdout)
 	}
-	if r := wk.runGit("show", "HEAD~1:a.md"); !strings.Contains(r.Stdout, "typed, not saved") {
+	if r := wk.RunGit("show", "HEAD~1:a.md"); !strings.Contains(r.Stdout, "typed, not saved") {
 		t.Errorf("the kept text: %q", r.Stdout)
 	}
 	if got, want := wk.usedBytes(false), before+int64(len("# New\n")+len("# Mine\n")); got != want {
@@ -82,46 +82,46 @@ func TestWritePagesOpIsRefusedWhole(t *testing.T) {
 	commitPage(t, wk, "a.md", "bob", "Update a")
 	commitPage(t, wk, "private/bob/b.md", "bob", "Update b")
 	writePageSaying(t, wk, "a.md", "typed, not saved")
-	head := strings.TrimSpace(wk.runGit("rev-parse", "HEAD").Stdout)
+	head := strings.TrimSpace(wk.RunGit("rev-parse", "HEAD").Stdout)
 	ok := []pageWrite{{slug: "a", text: "# A\n\nnew\n"}, {slug: "fresh", text: "# Fresh\n", isNew: true}}
 	for _, c := range []struct {
 		name string
 		bad  pageWrite
-		kind refusal
+		kind Refusal
 	}{
-		{"a new page that is there", pageWrite{slug: "a", text: "x", isNew: true}, refusedExists},
-		{"a page that isn't there", pageWrite{slug: "missing", text: "x"}, refusedNotFound},
-		{"another user's private page", pageWrite{slug: "private/bob/b", text: "x"}, refusedNotFound},
-		{"a new page in another user's folder", pageWrite{slug: "private/bob/c", text: "x", isNew: true}, refusedNotFound},
-		{"a new page in a hidden folder", pageWrite{slug: "_assets/c", text: "x", isNew: true}, refusedInvalid},
-		{"a page named twice", pageWrite{slug: "fresh", text: "again", isNew: true}, refusedInvalid},
+		{"a new page that is there", pageWrite{slug: "a", text: "x", isNew: true}, RefusedExists},
+		{"a page that isn't there", pageWrite{slug: "missing", text: "x"}, RefusedNotFound},
+		{"another user's private page", pageWrite{slug: "private/bob/b", text: "x"}, RefusedNotFound},
+		{"a new page in another user's folder", pageWrite{slug: "private/bob/c", text: "x", isNew: true}, RefusedNotFound},
+		{"a new page in a hidden folder", pageWrite{slug: "_assets/c", text: "x", isNew: true}, RefusedInvalid},
+		{"a page named twice", pageWrite{slug: "fresh", text: "again", isNew: true}, RefusedInvalid},
 	} {
 		pages := append(slices.Clone(ok), c.bad)
-		_, err := wk.writePagesOp(asUser("alice"), pagesWrite{pages: pages, message: "Write", what: "pages"})
-		if pe, isRefusal := refusalOf(err); !isRefusal || pe.kind != c.kind {
+		_, err := wk.writePagesOp(AsUser("alice"), pagesWrite{pages: pages, message: "Write", what: "pages"})
+		if pe, isRefusal := RefusalOf(err); !isRefusal || pe.Kind != c.kind {
 			t.Errorf("%s: %v, want a refusal of kind %v", c.name, err, c.kind)
 		}
-		if exists(filepath.Join(wk.cfg.Data, "fresh.md")) || !strings.Contains(fileText(t, filepath.Join(wk.cfg.Data, "a.md")), "typed, not saved") {
+		if Exists(filepath.Join(wk.Cfg.Data, "fresh.md")) || !strings.Contains(fileText(t, filepath.Join(wk.Cfg.Data, "a.md")), "typed, not saved") {
 			t.Errorf("%s: written", c.name)
 		}
-		if now := strings.TrimSpace(wk.runGit("rev-parse", "HEAD").Stdout); now != head {
+		if now := strings.TrimSpace(wk.RunGit("rev-parse", "HEAD").Stdout); now != head {
 			t.Errorf("%s: committed", c.name)
 		}
 	}
 
 	freshUsage(t, wk)
-	s := *wk.settings()
+	s := *wk.Settings()
 	s.StorageMax = wk.usedBytes(true) + 5
-	wk.current.Store(&s)
-	_, err := wk.writePagesOp(asUser("alice"), pagesWrite{pages: ok, message: "Write", what: "pages"})
-	if pe, isRefusal := refusalOf(err); !isRefusal || pe.kind != refusedFull {
+	wk.Current.Store(&s)
+	_, err := wk.writePagesOp(AsUser("alice"), pagesWrite{pages: ok, message: "Write", what: "pages"})
+	if pe, isRefusal := RefusalOf(err); !isRefusal || pe.Kind != RefusedFull {
 		t.Errorf("no room: %v", err)
 	}
-	if exists(filepath.Join(wk.cfg.Data, "fresh.md")) || !strings.Contains(fileText(t, filepath.Join(wk.cfg.Data, "a.md")), "typed, not saved") {
+	if Exists(filepath.Join(wk.Cfg.Data, "fresh.md")) || !strings.Contains(fileText(t, filepath.Join(wk.Cfg.Data, "a.md")), "typed, not saved") {
 		t.Error("no room: written")
 	}
 	// Replacing a page's text adds nothing new: it is never refused for room.
-	if kept, err := wk.writePagesOp(asUser("alice"), pagesWrite{pages: ok[:1], message: "Write", what: "pages"}); err != nil || kept != 1 {
+	if kept, err := wk.writePagesOp(AsUser("alice"), pagesWrite{pages: ok[:1], message: "Write", what: "pages"}); err != nil || kept != 1 {
 		t.Errorf("a replacement in a full wiki: kept %d, %v", kept, err)
 	}
 }
@@ -134,14 +134,14 @@ func TestWritePagesOpIsRefusedWhole(t *testing.T) {
 // has no plan any more: the pages were changed again, by the undo.
 func TestAnUndosPlanWritesNothing(t *testing.T) {
 	wk := importOpWiki(t)
-	alice := asUser("alice")
-	home, made := filepath.Join(wk.cfg.Data, "index.md"), filepath.Join(wk.cfg.Data, "made.md")
+	alice := AsUser("alice")
+	home, made := filepath.Join(wk.Cfg.Data, "index.md"), filepath.Join(wk.Cfg.Data, "made.md")
 	for path, text := range map[string]string{home: "# Home\n\nChanged.\n", made: "# Made\n"} {
 		if err := os.WriteFile(path, []byte(text), 0o666); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := wk.gitCommit("alice", "Change the home, make a page", home, made); err != nil {
+	if err := wk.GitCommit("alice", "Change the home, make a page", home, made); err != nil {
 		t.Fatal(err)
 	}
 	sha := headSHA(t, wk)
@@ -170,7 +170,7 @@ func TestAnUndosPlanWritesNothing(t *testing.T) {
 			t.Errorf("a step: %+v", s)
 		}
 	}
-	if !slices.Equal(plan.done.back, []string{"index"}) || !slices.Equal(plan.done.gone, []string{"made"}) {
+	if !slices.Equal(plan.done.Back, []string{"index"}) || !slices.Equal(plan.done.gone, []string{"made"}) {
 		t.Errorf("what it will say: %+v", plan.done)
 	}
 	if want := "Undo " + sha[:7] + ": Change the home, make a page"; plan.message() != want {
@@ -180,7 +180,7 @@ func TestAnUndosPlanWritesNothing(t *testing.T) {
 	if got, _ := dataFile(t, wk, "index.md"); got != "# Home\n\nChanged.\n" {
 		t.Errorf("the home after planning: %q", got)
 	}
-	if _, there := dataFile(t, wk, "made.md"); !there || headSHA(t, wk) != sha || wk.isUncommitted(home) {
+	if _, there := dataFile(t, wk, "made.md"); !there || headSHA(t, wk) != sha || wk.IsUncommitted(home) {
 		t.Error("planning wrote something")
 	}
 
@@ -206,11 +206,11 @@ func TestAnUndosPlanWritesNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := wk.planUndo(asked); !refusedWith(err, refusedConflict) {
+	if _, err := wk.planUndo(asked); !refusedWith(err, RefusedConflict) {
 		t.Errorf("a plan for what was changed again: %v", err)
 	}
 	// What isn't the user's to undo is refused when asked, before any plan.
-	if _, err := wk.undoAsked(asUser("vera"), []string{sha}); !refusedWith(err, refusedReadOnly) {
+	if _, err := wk.undoAsked(AsUser("vera"), []string{sha}); !refusedWith(err, RefusedReadOnly) {
 		t.Errorf("a viewer asked: %v", err)
 	}
 }

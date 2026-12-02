@@ -52,21 +52,21 @@ func (sv *server) tools() *tools { return &tools{wk: sv.wk} }
 // what the connection it is of was given less (an MCP token is of none:
 // the user with all they may; their token that only reads, mcp-read-token:
 // the user, read-only as a connection told to only read is). via: that
-// connection's name, for what it writes (commitTrailers). The one place a
+// connection's name, for what it writes (CommitTrailers). The one place a
 // token becomes an asker.
-func (sv *server) mcpAuthorized(r *http.Request) (user asker, via string, ok bool) {
+func (sv *server) mcpAuthorized(r *http.Request) (user Asker, via string, ok bool) {
 	auth := r.Header.Get("Authorization")
 	if !strings.HasPrefix(auth, "Bearer ") {
-		return asker{}, "", false
+		return Asker{}, "", false
 	}
 	given := strings.TrimSpace(auth[len("Bearer "):])
-	s := sv.wk.settings()
+	s := sv.wk.Settings()
 	if s.Users == nil {
-		if tokenMatches(given, s.MCPToken) {
-			return asker{}, "", true
+		if TokenMatches(given, s.MCPToken) {
+			return Asker{}, "", true
 		}
-		if tokenMatches(given, s.MCPReadToken) {
-			return less{ReadOnly: true}.asker(""), "", true
+		if TokenMatches(given, s.MCPReadToken) {
+			return Less{ReadOnly: true}.Asker(""), "", true
 		}
 		return sv.connectionUser(s, given)
 	}
@@ -74,11 +74,11 @@ func (sv *server) mcpAuthorized(r *http.Request) (user asker, via string, ok boo
 		if u.Disabled {
 			continue
 		}
-		if tokenMatches(given, u.MCPToken) {
-			return asUser(u.Name), "", true
+		if TokenMatches(given, u.MCPToken) {
+			return AsUser(u.Name), "", true
 		}
-		if tokenMatches(given, u.MCPReadToken) {
-			return less{ReadOnly: true}.asker(u.Name), "", true
+		if TokenMatches(given, u.MCPReadToken) {
+			return Less{ReadOnly: true}.Asker(u.Name), "", true
 		}
 	}
 	return sv.connectionUser(s, given)
@@ -86,21 +86,21 @@ func (sv *server) mcpAuthorized(r *http.Request) (user asker, via string, ok boo
 
 // connectionUser: given is the access token of a connection (grants.go),
 // whose user may still have one: that user, with what the connection was
-// given less, and the name its client gave (clientName: never "", which
+// given less, and the name its client gave (ClientName: never "", which
 // is an MCP token's).
-func (sv *server) connectionUser(s *Settings, given string) (user asker, via string, ok bool) {
+func (sv *server) connectionUser(s *Settings, given string) (user Asker, via string, ok bool) {
 	if !oauthOn(s) {
-		return asker{}, "", false
+		return Asker{}, "", false
 	}
-	if g := sv.wk.grantOf(given); g != nil && validGrantUser(s, g.User) {
-		return g.asker(g.User), clientName(g.Client), true
+	if g := sv.wk.GrantOf(given); g != nil && validGrantUser(s, g.User) {
+		return g.Asker(g.User), ClientName(g.Client), true
 	}
-	return asker{}, "", false
+	return Asker{}, "", false
 }
 
 // mcpOn: some token is set, so /mcp answers.
 func (sv *server) mcpOn() bool {
-	s := sv.wk.settings()
+	s := sv.wk.Settings()
 	if s.Users == nil {
 		return s.MCPToken != "" || s.MCPReadToken != ""
 	}
@@ -125,12 +125,12 @@ func (sv *server) mcpEndpoint(w http.ResponseWriter, r *http.Request) {
 	// With OAuth a client that sends no token is told where to get one (a
 	// 401 naming the metadata, RFC 9728), token set or not.
 	challenge := "Bearer"
-	if s := sv.wk.settings(); oauthOn(s) {
+	if s := sv.wk.Settings(); oauthOn(s) {
 		challenge = `Bearer resource_metadata="` + resourceMetaURL(s, r) + `", scope="` + oauthScope + `"`
 	} else if !sv.mcpOn() {
 		msg := "MCP is off: make a token at /assistant in the browser (or on the host: zonewiki config token, " +
 			"with run.sh ./run.sh config token) and send it as 'Authorization: Bearer <token>'"
-		if sv.wk.settings().Users != nil {
+		if sv.wk.Settings().Users != nil {
 			msg = "MCP is off: a user makes their token at /assistant in the browser (or on the host: zonewiki user token NAME, " +
 				"with run.sh ./run.sh user token NAME) and sends it as 'Authorization: Bearer <token>'"
 		}
@@ -145,13 +145,13 @@ func (sv *server) mcpEndpoint(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "Unauthorized: wrong or missing bearer token"})
 		return
 	}
-	user, via := asker{}, ""
-	ok, wait := sv.wk.mcpThrottle.try(sv.wk, sv.clientKey(r), "", func() (ok bool) { // a token names no account
+	user, via := Asker{}, ""
+	ok, wait := sv.wk.MCPThrottle.Try(sv.wk, sv.clientKey(r), "", func() (ok bool) { // a token names no account
 		user, via, ok = sv.mcpAuthorized(r)
 		return ok
 	})
 	if wait > 0 {
-		w.Header().Set("Retry-After", itoa(int(wait.Seconds())+1))
+		w.Header().Set("Retry-After", Itoa(int(wait.Seconds())+1))
 		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": waitMessage(wait)})
 		return
 	}
@@ -175,10 +175,10 @@ func (sv *server) mcpEndpoint(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, rpcError(nil, -32700, "Parse error"))
 		return
 	}
-	call := func(name string, args jsonObj) ([]toolContent, error) { return sv.callMCPTool(r, name, args) }
+	call := func(name string, args JSONObj) ([]toolContent, error) { return sv.callMCPTool(r, name, args) }
 	if batch, ok := jsonobj.As[[]json.RawMessage](body); ok { // a batch (protocol 2025-03-26)
 		if len(batch) > mcpBatchMost {
-			writeJSON(w, http.StatusBadRequest, rpcError(nil, -32600, "Invalid Request: a batch holds at most "+itoa(mcpBatchMost)+" messages"))
+			writeJSON(w, http.StatusBadRequest, rpcError(nil, -32600, "Invalid Request: a batch holds at most "+Itoa(mcpBatchMost)+" messages"))
 			return
 		}
 		replies := []*rpcResponse{}
@@ -218,21 +218,21 @@ func (sv *server) mcpEndpoint(w http.ResponseWriter, r *http.Request) {
 // callMCPTool runs a tool for the request r, as its token's user: links in
 // its answer use base-url (the settings file), else the address the client reached Zonewiki at,
 // https behind a proxy that says so (siteURL, as every other address Zonewiki hands out).
-func (sv *server) callMCPTool(r *http.Request, name string, args jsonObj) ([]toolContent, error) {
-	base := siteURL(sv.wk.settings().BaseURL, r, "")
+func (sv *server) callMCPTool(r *http.Request, name string, args JSONObj) ([]toolContent, error) {
+	base := siteURL(sv.wk.Settings().BaseURL, r, "")
 	tool, ok := mcpToolTable[name]
 	if !ok {
 		return nil, toolErr("Unknown tool: " + name)
 	}
 	if tool.writes == toolWritesPages {
-		sv.wk.pagesMu.Lock()
-		defer sv.wk.pagesMu.Unlock()
+		sv.wk.PagesMu.Lock()
+		defer sv.wk.PagesMu.Unlock()
 	}
 	// Asked here first, for an answer that says why before the tool looks
-	// at anything; the operations refuse the same on their own (canWrite,
-	// mayWriteTasks).
-	if tool.writes != toolWritesNothing && sv.wk.changesNothing(userOf(r)) {
-		return nil, toolErr(sv.wk.noChangeMsg(userOf(r)).String())
+	// at anything; the operations refuse the same on their own (CanWrite,
+	// MayWriteTasks).
+	if tool.writes != toolWritesNothing && sv.wk.ChangesNothing(userOf(r)) {
+		return nil, toolErr(sv.wk.NoChangeMsg(userOf(r)).String())
 	}
 	// Which connection the call came through goes with the arguments, for
 	// the commit's message (mcpMark); whatever a client sent under that
@@ -253,8 +253,8 @@ func (sv *server) callMCPTool(r *http.Request, name string, args jsonObj) ([]too
 	// What an operation refused (a bad date, a page that isn't there, a
 	// viewer's change to something shared), from wherever in the tool, is
 	// the tool's error, which the model can correct.
-	if rf, ok := refusalOf(err); ok {
-		err = toolErr(rf.text())
+	if rf, ok := RefusalOf(err); ok {
+		err = toolErr(rf.Text())
 	} else if errors.Is(err, taskfiles.ErrCorrupt) {
 		err = toolErr("The tasks' storage can't be read right now; try again")
 	}

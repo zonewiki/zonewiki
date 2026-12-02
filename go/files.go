@@ -14,8 +14,8 @@ import (
 	"zonefiles"
 )
 
-// builtInPublic: the browser code built into the binary.
-var builtInPublic = func() fs.FS {
+// BuiltInPublic: the browser code built into the binary.
+var BuiltInPublic = func() fs.FS {
 	sub, err := fs.Sub(zonefiles.FS, "public")
 	if err != nil {
 		panic(err) // only for a malformed name
@@ -23,45 +23,45 @@ var builtInPublic = func() fs.FS {
 	return sub
 }()
 
-// publicDir holds the browser code and styles (public/), served as is;
-// "": the copy built into the binary (publicFiles).
-var publicDir string
+// PublicDir holds the browser code and styles (public/), served as is;
+// "": the copy built into the binary (PublicFiles).
+var PublicDir string
 
-// publicFiles: the browser code, from the folder publicDir (--public, or
-// public/ found from the binary: findPublic), else the binary's copy.
-func publicFiles() fs.FS {
-	if publicDir != "" {
-		return os.DirFS(publicDir)
+// PublicFiles: the browser code, from the folder PublicDir (--public, or
+// public/ found from the binary: FindPublic), else the binary's copy.
+func PublicFiles() fs.FS {
+	if PublicDir != "" {
+		return os.DirFS(PublicDir)
 	}
-	return builtInPublic
+	return BuiltInPublic
 }
 
-// findPublic finds public/ from the binary: next to it, or in the checkout
+// FindPublic finds public/ from the binary: next to it, or in the checkout
 // it was built in (go/zonewiki → public/); "" when there is none, for the
 // copy built into it. A folder counts when it holds Zonewiki's entry module
 // (zonewiki.js), so a downloaded binary doesn't take some other folder for
 // it (macOS's ~/Public is ../public to one in ~/Downloads).
-func findPublic() string {
+func FindPublic() string {
 	exe, err := os.Executable()
 	if err != nil {
 		return ""
 	}
-	return publicNear(filepath.Dir(exe))
+	return PublicNear(filepath.Dir(exe))
 }
 
-// publicNear: Zonewiki's public/ in dir or beside it (findPublic), or "". Only
+// PublicNear: Zonewiki's public/ in dir or beside it (FindPublic), or "". Only
 // a folder that is whoever runs Zonewiki's, or root's, and that others can't
 // write to (ownFolder): the browser runs what is in it as Zonewiki's own code,
 // so a binary started in a shared place (/tmp) doesn't take a public/
 // someone else put beside it. --public names any folder.
-func publicNear(dir string) string {
+func PublicNear(dir string) string {
 	for _, p := range []string{filepath.Join(dir, "public"), filepath.Join(dir, "..", "public")} {
 		entry := filepath.Join(p, "zonewiki.js")
-		if !exists(entry) {
+		if !Exists(entry) {
 			continue
 		}
 		if !ownFolder(p) || !ownFolder(entry) {
-			logf("not using the browser code in %s (it is another user's, or others can write to it): "+
+			Logf("not using the browser code in %s (it is another user's, or others can write to it): "+
 				"the binary's own copy is served. --public %s uses it all the same.", p, p)
 			continue
 		}
@@ -70,33 +70,33 @@ func publicNear(dir string) string {
 	return ""
 }
 
-// docsRoot: Zonewiki's docs, README.md and docs/ at their paths in the
+// DocsRoot: Zonewiki's docs, README.md and docs/ at their paths in the
 // repository: from the folder --docs names (nil when they aren't there:
-// Help says it isn't installed), else from beside publicDir's folder (a
+// Help says it isn't installed), else from beside PublicDir's folder (a
 // checkout), else the binary's copy.
-func docsRoot() fs.FS {
-	if docsDir != "" {
-		if isDir(filepath.Join(docsDir, "docs", "spec")) {
-			return os.DirFS(docsDir)
+func DocsRoot() fs.FS {
+	if DocsDir != "" {
+		if IsDir(filepath.Join(DocsDir, "docs", "spec")) {
+			return os.DirFS(DocsDir)
 		}
 		return nil
 	}
-	if publicDir != "" {
-		if root := filepath.Dir(publicDir); isDir(filepath.Join(root, "docs", "spec")) {
+	if PublicDir != "" {
+		if root := filepath.Dir(PublicDir); IsDir(filepath.Join(root, "docs", "spec")) {
 			return os.DirFS(root)
 		}
 	}
 	return zonefiles.FS
 }
 
-// readDoc: a file of the docs (a path in docsRoot), its line ends as "\n".
-func readDoc(name string) (string, error) {
-	root := docsRoot()
+// ReadDoc: a file of the docs (a path in DocsRoot), its line ends as "\n".
+func ReadDoc(name string) (string, error) {
+	root := DocsRoot()
 	if root == nil {
 		return "", fs.ErrNotExist
 	}
 	b, err := fs.ReadFile(root, name)
-	return newlines(string(b)), err
+	return Newlines(string(b)), err
 }
 
 // fsExists: name is in files.
@@ -105,9 +105,9 @@ func fsExists(files fs.FS, name string) bool {
 	return err == nil
 }
 
-// modTime: a file's time; the binary's for the files built into it, which
+// ModTime: a file's time; the binary's for the files built into it, which
 // have none of their own, so a browser keeps them until Zonewiki is updated.
-func modTime(st fs.FileInfo) time.Time {
+func ModTime(st fs.FileInfo) time.Time {
 	if t := st.ModTime(); !t.IsZero() {
 		return t
 	}

@@ -60,7 +60,7 @@ func newTestWiki(t *testing.T, pages map[string]string) *testWiki {
 }
 
 // source: what a wiki would hand the index of the folder: its pages, each
-// titled by its "# " heading (the wiki's own texts, semanticText, are
+// titled by its "# " heading (the wiki's own texts, SemanticText, are
 // package main's to test), a [[task:…]] as a reference to a task, and the
 // tasks of tasks; no settings, so the floor is the index's own.
 func (wk *testWiki) source(tasks func() []Task) Source {
@@ -548,7 +548,7 @@ func TestSemanticSettings(t *testing.T) {
 	if got, want := ModelDir(env(nil)), filepath.Join(home, ".cache/zonewiki/jinaai--jina-embeddings-v2-base-de@3f9eede87572"); got != want {
 		t.Errorf("model dir %s, want %s", got, want)
 	}
-	// The model's floors, as package main's semanticFromEnv makes its index.
+	// The model's floors, as package main's SemanticFromEnv makes its index.
 	x := NewIndex(NewModelEmbedder(ModelDir(env(nil))), filepath.Join(t.TempDir(), "c.json"), Source{},
 		math.NaN(), math.NaN(), math.NaN(), RelatedMinChars)
 	if x.minScore != 0.25 || x.relatedMinScore != 0.25 || x.taskMinScore != 0.3 || x.lookupMinScore != 0.4 {

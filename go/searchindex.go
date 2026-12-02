@@ -1,8 +1,8 @@
 // The search indexes (docs/spec/search.md): BM25 over the docs of each
-// place (docIndex, indexCache: everyone's, a group's, a user's own, a
+// place (DocIndex, IndexCache: everyone's, a group's, a user's own, a
 // place's tasks beside its pages), kept as a base and its changes
-// (docSet), in files in .zone/index/ or in memory (placePath), and the
-// view of the places an asker sees (indexCache.get) that a search reads.
+// (DocSet), in files in .zone/index/ or in memory (PlacePath), and the
+// view of the places an asker sees (IndexCache.Get) that a search reads.
 // The docs themselves are made in searchdocs.go; what a search calls is
 // in retrieval.go, how its rankings become one list in searchrank.go.
 package main
@@ -20,12 +20,12 @@ import (
 	"zonewiki/internal/textsearch"
 )
 
-// docIndex is BM25 over docs: an index, and which doc each of its numbers
-// is. A viewer's (indexCache.get) is put together from parts others share:
+// DocIndex is BM25 over docs: an index, and which doc each of its numbers
+// is. A viewer's (IndexCache.Get) is put together from parts others share:
 // the docs of each place the viewer sees.
-type docIndex struct {
-	ix    *textsearch.Index
-	own   []*SearchDoc // the docs of ix itself (not a view's layers), by number
+type DocIndex struct {
+	Ix    *textsearch.Index
+	Own   []*SearchDoc // the docs of ix itself (not a view's layers), by number
 	added []*SearchDoc // a view's: the docs added since to the place it starts from (its delta), numbered on from own
 	parts []docPart    // every doc it is over: the first part's, and what is beside them
 }
@@ -49,12 +49,12 @@ func (p *docPart) id(i int) int {
 	return p.first + i
 }
 
-func (wk *Wiki) newDocIndex(docs []*SearchDoc) *docIndex {
-	return &docIndex{own: docs, parts: []docPart{{docs: docs}}, ix: textsearch.NewIndexOf(len(docs), func(i int) []string { return docs[i].tokens(wk) })}
+func (wk *Wiki) NewDocIndex(docs []*SearchDoc) *DocIndex {
+	return &DocIndex{Own: docs, parts: []docPart{{docs: docs}}, Ix: textsearch.NewIndexOf(len(docs), func(i int) []string { return docs[i].IndexTokens(wk) })}
 }
 
-// count: how many docs it is over.
-func (x *docIndex) count() int {
+// Count: how many docs it is over.
+func (x *DocIndex) Count() int {
 	n := 0
 	for i := range x.parts {
 		n += len(x.parts[i].docs)
@@ -62,12 +62,12 @@ func (x *docIndex) count() int {
 	return n
 }
 
-// doc: the doc numbered id.
-func (x *docIndex) doc(id int) *SearchDoc {
-	if id < len(x.own) {
-		return x.own[id]
+// Doc: the doc numbered id.
+func (x *DocIndex) Doc(id int) *SearchDoc {
+	if id < len(x.Own) {
+		return x.Own[id]
 	}
-	if i := id - len(x.own); i < len(x.added) {
+	if i := id - len(x.Own); i < len(x.added) {
 		return x.added[i]
 	}
 	// One of a place's docs: the parts after the first, each numbered on
@@ -83,10 +83,10 @@ func (x *docIndex) doc(id int) *SearchDoc {
 	return p.added[id-len(p.own)]
 }
 
-// all: every doc it is over with its number, in the order the docs come in
+// All: every doc it is over with its number, in the order the docs come in
 // (pages, then tasks; what a search without words keeps). The parts are
 // each in that order: they are merged by their docs' places.
-func (x *docIndex) all() iter.Seq2[int, *SearchDoc] {
+func (x *DocIndex) All() iter.Seq2[int, *SearchDoc] {
 	return func(yield func(int, *SearchDoc) bool) {
 		if len(x.parts) == 1 {
 			p := &x.parts[0]
@@ -118,41 +118,41 @@ func (x *docIndex) all() iter.Seq2[int, *SearchDoc] {
 	}
 }
 
-// search: the best `limit` docs for the query text.
-func (x *docIndex) search(text string, limit int) []*SearchDoc {
-	return x.searchWhere(text, limit, nil)
+// Search: the best `limit` docs for the query text.
+func (x *DocIndex) Search(text string, limit int) []*SearchDoc {
+	return x.SearchWhere(text, limit, nil)
 }
 
-// searchWhere: search among the docs accept is true for (nil: all).
-func (x *docIndex) searchWhere(text string, limit int, accept func(*SearchDoc) bool) []*SearchDoc {
+// SearchWhere: search among the docs accept is true for (nil: all).
+func (x *DocIndex) SearchWhere(text string, limit int, accept func(*SearchDoc) bool) []*SearchDoc {
 	if accept == nil {
 		return x.searchWhereID(text, limit, nil)
 	}
 	return x.searchWhereID(text, limit, func(_ int, d *SearchDoc) bool { return accept(d) })
 }
 
-// searchWhereID: searchWhere, accept told each doc's number in the index too.
-func (x *docIndex) searchWhereID(text string, limit int, accept func(id int, d *SearchDoc) bool) []*SearchDoc {
+// searchWhereID: SearchWhere, accept told each doc's number in the index too.
+func (x *DocIndex) searchWhereID(text string, limit int, accept func(id int, d *SearchDoc) bool) []*SearchDoc {
 	var ok func(int) bool
 	if accept != nil {
-		ok = func(i int) bool { return accept(i, x.doc(i)) }
+		ok = func(i int) bool { return accept(i, x.Doc(i)) }
 	}
-	hits := x.ix.SearchWhere(text, limit, ok)
+	hits := x.Ix.SearchWhere(text, limit, ok)
 	out := make([]*SearchDoc, len(hits))
 	for i, h := range hits {
-		out[i] = x.doc(h.Doc)
+		out[i] = x.Doc(h.Doc)
 	}
 	return out
 }
 
-// indexCache keeps the BM25 indexes over the current docs.
+// IndexCache keeps the BM25 indexes over the current docs.
 //
-// Every doc is in a place (placeOfDoc: the shared pages, the shared tasks,
+// Every doc is in a place (PlaceOfDoc: the shared pages, the shared tasks,
 // a user's private pages, their private tasks, a group's folder, a group's
 // lists' tasks, no one's; a place's pages that say tasks' titles are with
-// its tasks), and each place's docs have an index of their own (placeDocs),
+// its tasks), and each place's docs have an index of their own (PlaceDocs),
 // the shared place's as any other's. A search reads the indexes of the places
-// its asker sees (seenBy: place.sees, seesTasksAt), and no other: the words, counts and lengths
+// its asker sees (SeenBy: Place.Sees, seesTasksAt), and no other: the words, counts and lengths
 // of what a viewer doesn't see take no part in their ranking (document
 // frequencies, lengths and the vocabulary typo matching draws on would
 // otherwise show through). No index is taken to be every asker's: the
@@ -167,27 +167,27 @@ func (x *docIndex) searchWhereID(text string, limit int, accept func(id int, d *
 // to be made because others searched since.
 //
 // A change to a page or task doesn't build its place's index again
-// (docSet): it keeps the one made at the last rebuild (base), leaves out
+// (DocSet): it keeps the one made at the last rebuild (base), leaves out
 // the docs that are gone from it (dead) and adds the new ones (delta, one
 // more layer), searched with the statistics of what is left, exactly as an
 // index built over that would. Only when the changes pass a few percent of
-// its docs (maxChanges) is it built again. Docs don't keep their tokens, so
+// its docs (MaxChanges) is it built again. Docs don't keep their tokens, so
 // a change and a rebuild work out the ones they need.
 //
-// Where a place's index is kept is placePath's to say: the shared place's
+// Where a place's index is kept is PlacePath's to say: the shared place's
 // are files in .zone/index/ (file, and its tasks' beside it), mapped into
 // memory rather than read into Go's heap, and written anew by a rebuild; a
 // group's places have files of their own in the group's folder there, which
 // only its members' searches read. What is one user's own is kept in memory. A start finds
-// the files there: the docs whose key (docKey) a file has get their numbers
+// the files there: the docs whose key (DocKey) a file has get their numbers
 // back, and the others are changes, as after an edit. Where no file can be
 // written, a base is kept in memory.
 //
 // The doc caches hand back the same docs until their file changes, so the
 // docs' pointers are the key.
-type indexCache struct {
-	file     string // the name of a place's file: in .zone/index/, a group's place's in its folder there (placePath)
-	mu       sync.Mutex
+type IndexCache struct {
+	File     string // the name of a place's file: in .zone/index/, a group's place's in its folder there (PlacePath)
+	Mu       sync.Mutex
 	started  bool                         // startFiles was asked
 	found    map[string]*textsearch.Index // the files as a start found them, by path, for load
 	swept    bool                         // the files of places that are gone were removed (sweep)
@@ -197,41 +197,41 @@ type indexCache struct {
 
 	// The docs by their places, the shared place's among them, split when
 	// a doc changes (arrange), not when someone searches.
-	places map[docPlace]*placeDocs
-	order  []docPlace // the places that have docs, in the order their first docs come
+	Places map[DocPlace]*PlaceDocs
+	order  []DocPlace // the places that have docs, in the order their first docs come
 }
 
-// docSet: an index over docs that change, without building it again for
+// DocSet: an index over docs that change, without building it again for
 // each change: the one made at the last rebuild (base, a file where path
 // names one, else in memory), the docs gone from it since (dead) and the new
 // ones (delta, searched as one more layer). The docs of each place are one.
-type docSet struct {
-	path      string            // the base's file ("": it is kept in memory)
+type DocSet struct {
+	Path      string            // the base's file ("": it is kept in memory)
 	opened    *textsearch.Index // the file as a start found it, for load
 	docs      []*SearchDoc      // the docs now, in order
-	base      *docIndex         // over the docs as they were at the last rebuild
+	Base      *DocIndex         // over the docs as they were at the last rebuild
 	baseID    map[*SearchDoc]int
-	reordered bool // base's docs (from its file) are in another order than now: ties go by the order now
+	Reordered bool // base's docs (from its file) are in another order than now: ties go by the order now
 	// The file was written for another split: it has docs that are another
 	// set's now (elsewhere says so of their keys). It is written anew before
 	// anyone searches it (update).
 	elsewhere func(keys map[textsearch.DocKey]bool) bool
-	moved     bool
-	dead      []int        // base docs no longer among docs, by number
-	delta     []*SearchDoc // docs that are not in base, in order
+	Moved     bool
+	Dead      []int        // base docs no longer among docs, by number
+	Delta     []*SearchDoc // docs that are not in base, in order
 
 	removed     *textsearch.Removed // dead, as the views leave them out (nil: none)
-	removedOf   *docIndex           // the base and the dead docs removed was made for
+	removedOf   *DocIndex           // the base and the dead docs removed was made for
 	removedDead []int
 	changes     *textsearch.Layer // delta's layer, made on first use
 	changesOf   []*SearchDoc      // the docs changes was made of
 }
 
-// docPlace: whose docs are: the place of a page (the shared one, a user's
-// private folder, a group's, no one's) or of a task (ownerPlace: the shared
+// DocPlace: whose docs are: the place of a page (the shared one, a user's
+// private folder, a group's, no one's) or of a task (OwnerPlace: the shared
 // one, a user's private tasks, a group's). Who sees one doc of a place sees
-// them all (canSee and canSeeTask ask the place), so a place's docs are
-// indexed together and searched by whoever sees them (seenBy). A place's
+// them all (CanSee and CanSeeTask ask the place), so a place's docs are
+// indexed together and searched by whoever sees them (SeenBy). A place's
 // tasks have an index beside its pages' (tasks), every place's, and with
 // them are the place's pages that say tasks' titles (a page with
 // [[task:…]], indexed with the titles in the references' place,
@@ -239,34 +239,34 @@ type docSet struct {
 // there, so a public wiki's visitor, who sees no task, searches an index
 // that has nothing of one: no word, count or length of a task or of such a
 // page takes part in what they find.
-type docPlace struct {
-	place
-	tasks bool // the place's tasks, and its pages that say tasks' titles
+type DocPlace struct {
+	Place
+	Tasks bool // the place's tasks, and its pages that say tasks' titles
 }
 
-func (wk *Wiki) placeOfDoc(d *SearchDoc) docPlace {
-	if d.isTask() {
-		return docPlace{place: wk.ownerPlace(d.Task.Owner), tasks: true}
+func (wk *Wiki) PlaceOfDoc(d *SearchDoc) DocPlace {
+	if d.IsTask() {
+		return DocPlace{Place: wk.OwnerPlace(d.Task.Owner), Tasks: true}
 	}
-	return docPlace{place: wk.placeOf(d.Slug), tasks: d.TaskRefs}
+	return DocPlace{Place: wk.PlaceOf(d.Slug), Tasks: d.TaskRefs}
 }
 
-// seenBy: user's search reads the place's docs: who sees the place, and its
+// SeenBy: user's search reads the place's docs: who sees the place, and its
 // tasks, with the pages that say tasks' titles, who sees tasks there
 // (seesTasksAt: no visitor).
-func (p docPlace) seenBy(wk *Wiki, user asker) bool {
-	if p.tasks {
-		return wk.seesTasksAt(user, p.place)
+func (p DocPlace) SeenBy(wk *Wiki, user Asker) bool {
+	if p.Tasks {
+		return wk.seesTasksAt(user, p.Place)
 	}
-	return p.sees(wk, user)
+	return p.Sees(wk, user)
 }
 
-// placeDocs: the docs of a place, in order, with their index: made when
+// PlaceDocs: the docs of a place, in order, with their index: made when
 // someone who sees them first searches, and kept: a doc that changes after
-// is a change to it (docSet), not a reason to make it again. pos is each
+// is a change to it (DocSet), not a reason to make it again. pos is each
 // doc's place among all the docs now.
-type placeDocs struct {
-	docSet
+type PlaceDocs struct {
+	DocSet
 	pos     []int32
 	current bool // the base, dead and delta are those of docs as they are
 	ready   bool // and so are part and layers
@@ -275,14 +275,14 @@ type placeDocs struct {
 	basePos []int32              // each of the base's docs' place among all the docs, by number
 	layers  []textsearch.LayerAt // the base's docs without the dead ones, then the delta's
 	layer   *textsearch.Layer    // the base as a layer
-	layerOf *docIndex            // the base and what is left out of it that layer was made for
+	layerOf *DocIndex            // the base and what is left out of it that layer was made for
 	layerRm *textsearch.Removed
 }
 
 // prepare: the place's index for its docs as they are now (under the
 // cache's lock): on first use the base is made, or read from its file;
 // after a change, only what differs from it is worked out.
-func (p *placeDocs) prepare(wk *Wiki) {
+func (p *PlaceDocs) prepare(wk *Wiki) {
 	if p.ready {
 		return
 	}
@@ -291,12 +291,12 @@ func (p *placeDocs) prepare(wk *Wiki) {
 		p.settle()
 		p.current = true
 	}
-	if p.layer == nil || p.layerOf != p.base || p.layerRm != p.removed {
-		p.layer, p.layerOf, p.layerRm = p.base.ix.Layer(p.removed), p.base, p.removed
+	if p.layer == nil || p.layerOf != p.Base || p.layerRm != p.removed {
+		p.layer, p.layerOf, p.layerRm = p.Base.Ix.Layer(p.removed), p.Base, p.removed
 	}
-	n := len(p.base.own)
-	deltaID := make(map[*SearchDoc]int32, len(p.delta))
-	for i, d := range p.delta {
+	n := len(p.Base.Own)
+	deltaID := make(map[*SearchDoc]int32, len(p.Delta))
+	for i, d := range p.Delta {
 		deltaID[d] = int32(n + i)
 	}
 	basePos := make([]int32, n)
@@ -311,74 +311,74 @@ func (p *placeDocs) prepare(wk *Wiki) {
 	}
 	p.basePos = basePos
 	p.layers = []textsearch.LayerAt{{Layer: p.layer, Pos: basePos}}
-	if len(p.delta) > 0 {
+	if len(p.Delta) > 0 {
 		p.layers = append(p.layers, textsearch.LayerAt{Layer: p.deltaLayer(wk), Pos: deltaPos})
 	}
-	p.part = docPart{docs: p.docs, ids: ids, pos: p.pos, own: p.base.own, added: p.delta}
+	p.part = docPart{docs: p.docs, ids: ids, pos: p.pos, own: p.Base.Own, added: p.Delta}
 	p.ready = true
 }
 
-// maxChanges: how many docs may differ from the base before it is built
+// MaxChanges: how many docs may differ from the base before it is built
 // again; more only slow every search down, fewer rebuild too often.
-func maxChanges(n int) int { return max(32, n/50) }
+func MaxChanges(n int) int { return max(32, n/50) }
 
 // usersKey: which users there are; what is private depends on it (nothing is
 // without users), so a settings reload that adds or removes one splits the
 // docs again though none changed.
 func (wk *Wiki) usersKey() string {
-	users := wk.settings().Users
+	users := wk.Settings().Users
 	if users == nil {
 		return ""
 	}
-	return "users:" + strings.Join(sortedKeys(users), ",")
+	return "users:" + strings.Join(SortedKeys(users), ",")
 }
 
-// get: the index rq searches (nil: Zonewiki itself, over everything): that
-// of the places rq's asker sees, each asked (docPlace.seenBy).
-func (c *indexCache) get(wk *Wiki, rq *Req, docs []*SearchDoc) *docIndex {
-	return c.view(wk, docs, func(p docPlace) bool { return rq == nil || p.seenBy(wk, rq.user) })
+// Get: the index rq searches (nil: Zonewiki itself, over everything): that
+// of the places rq's asker sees, each asked (DocPlace.SeenBy).
+func (c *IndexCache) Get(wk *Wiki, rq *Req, docs []*SearchDoc) *DocIndex {
+	return c.View(wk, docs, func(p DocPlace) bool { return rq == nil || p.SeenBy(wk, rq.User) })
 }
 
-// view: the index over the docs of the places sees takes, and of no other:
+// View: the index over the docs of the places sees takes, and of no other:
 // the index of one of them, without the docs gone from it since it was
 // built, and the others' as layers of it, with the docs added to each.
 // Nothing is kept of a view. It starts from the place with the most docs,
 // so that the many are searched as an index is and the few beside them
 // (which of them it starts from changes no hit, score or order).
-func (c *indexCache) view(wk *Wiki, docs []*SearchDoc, sees func(docPlace) bool) *docIndex {
-	c.mu.Lock()
-	defer c.mu.Unlock()
+func (c *IndexCache) View(wk *Wiki, docs []*SearchDoc, sees func(DocPlace) bool) *DocIndex {
+	c.Mu.Lock()
+	defer c.Mu.Unlock()
 	// Who the docs are split for: the users (a list moved to another place
 	// moves its tasks' files, so its docs are other ones).
 	if key := wk.usersKey(); !c.arranged || key != c.users || !slices.Equal(c.all, docs) {
 		c.users, c.all, c.arranged = key, slices.Clone(docs), true
 		c.arrange(wk)
 	}
-	var seen []*placeDocs
+	var seen []*PlaceDocs
 	start := 0
 	for _, at := range c.order {
 		if !sees(at) {
 			continue
 		}
-		p := c.places[at]
+		p := c.Places[at]
 		if len(seen) > 0 && len(p.docs) > len(seen[start].docs) {
 			start = len(seen)
 		}
 		seen = append(seen, p)
 	}
 	if len(seen) == 0 {
-		return wk.newDocIndex(nil)
+		return wk.NewDocIndex(nil)
 	}
 	first := seen[start]
 	first.prepare(wk)
-	if len(seen) == 1 && len(first.delta) == 0 && first.removed == nil && !first.reordered {
-		return first.base
+	if len(seen) == 1 && len(first.Delta) == 0 && first.removed == nil && !first.Reordered {
+		return first.Base
 	}
 	parts := make([]docPart, 1, len(seen))
 	parts[0] = first.part
 	var layers []textsearch.LayerAt
 	layers = append(layers, first.layers[1:]...) // its delta's docs, numbered on from the base's
-	next := len(first.base.own) + len(first.delta)
+	next := len(first.Base.Own) + len(first.Delta)
 	for _, p := range seen {
 		if p == first {
 			continue
@@ -388,31 +388,31 @@ func (c *indexCache) view(wk *Wiki, docs []*SearchDoc, sees func(docPlace) bool)
 		part.first = next
 		parts = append(parts, part)
 		layers = append(layers, p.layers...)
-		next += len(p.base.own) + len(p.delta)
+		next += len(p.Base.Own) + len(p.Delta)
 	}
-	return &docIndex{ix: first.base.ix.View(first.removed, first.basePos, layers), own: first.base.own, added: first.delta, parts: parts}
+	return &DocIndex{Ix: first.Base.Ix.View(first.removed, first.basePos, layers), Own: first.Base.Own, added: first.Delta, parts: parts}
 }
 
 // arrange: the docs as they are now (c.all) by their places, each with its
 // place among all the docs. A place keeps its index: the docs that are
 // other ones now are its changes, found when someone who sees it next
 // searches. One pass over the docs, once per change.
-func (c *indexCache) arrange(wk *Wiki) {
-	places, order := map[docPlace]*placeDocs{}, []docPlace(nil)
+func (c *IndexCache) arrange(wk *Wiki) {
+	places, order := map[DocPlace]*PlaceDocs{}, []DocPlace(nil)
 	for i, d := range c.all {
-		p := wk.placeOfDoc(d)
+		p := wk.PlaceOfDoc(d)
 		l := places[p]
 		if l == nil {
-			l = &placeDocs{}
+			l = &PlaceDocs{}
 			places[p], order = l, append(order, p)
 		}
 		l.docs, l.pos = append(l.docs, d), append(l.pos, int32(i))
 	}
 	for p, l := range places {
-		old := c.places[p]
+		old := c.Places[p]
 		if old == nil {
-			l.path = c.placePath(wk, p)
-			l.opened = c.takeFound(l.path)
+			l.Path = c.PlacePath(wk, p)
+			l.opened = c.takeFound(l.Path)
 			l.elsewhere = func(keys map[textsearch.DocKey]bool) bool { return c.elsewhere(wk, p, keys) }
 			continue
 		}
@@ -425,15 +425,15 @@ func (c *indexCache) arrange(wk *Wiki) {
 		places[p] = old
 	}
 	c.sweep(wk, places)
-	c.places, c.order = places, order
+	c.Places, c.order = places, order
 }
 
 // elsewhere: one of the keys is that of a doc which is in another place
 // than p now (under the cache's lock): what a place's file from an earlier
-// start may hold of docs that are no longer the place's (docSet.load).
-func (c *indexCache) elsewhere(wk *Wiki, p docPlace, keys map[textsearch.DocKey]bool) bool {
+// start may hold of docs that are no longer the place's (DocSet.Load).
+func (c *IndexCache) elsewhere(wk *Wiki, p DocPlace, keys map[textsearch.DocKey]bool) bool {
 	for _, d := range c.all {
-		if keys[d.key] && wk.placeOfDoc(d) != p {
+		if keys[d.Key] && wk.PlaceOfDoc(d) != p {
 			return true
 		}
 	}
@@ -442,7 +442,7 @@ func (c *indexCache) elsewhere(wk *Wiki, p docPlace, keys map[textsearch.DocKey]
 
 // hasFiles: the indexes are kept in files (not without a wiki, nor an
 // index without a name).
-func (c *indexCache) hasFiles(wk *Wiki) bool { return wk.cfg.Data != "" && c.file != "" }
+func (c *IndexCache) hasFiles(wk *Wiki) bool { return wk.Cfg.Data != "" && c.File != "" }
 
 // groupIndexes: the folder of the groups' index files, a folder a group.
 const groupIndexes = "groups"
@@ -452,17 +452,17 @@ const groupIndexes = "groups"
 // have a group's index read, written and removed wherever it points, so it
 // is removed, itself and nothing it points to, and a file is left alone.
 // One that isn't removed (it can't be, or nothing is to be written:
-// writeIndexFiles), or comes later, is followed by nothing (throughLink).
+// WriteIndexFiles), or comes later, is followed by nothing (throughLink).
 func (wk *Wiki) groupIndexDirs() []string {
-	entries, _ := os.ReadDir(wk.statePath("index", groupIndexes))
+	entries, _ := os.ReadDir(wk.StatePath("index", groupIndexes))
 	var names []string
 	for _, e := range entries {
 		switch {
 		case e.Type()&os.ModeSymlink != 0:
-			if !wk.writeIndexFiles {
+			if !wk.WriteIndexFiles {
 				continue
 			}
-			os.Remove(wk.statePath("index", groupIndexes, e.Name()))
+			os.Remove(wk.StatePath("index", groupIndexes, e.Name()))
 		case e.IsDir():
 			names = append(names, e.Name())
 		}
@@ -472,11 +472,11 @@ func (wk *Wiki) groupIndexDirs() []string {
 
 // placeFile: the name of the file of a place's pages' index, or of its
 // tasks' where they have one of their own, in the place's folder.
-func (c *indexCache) placeFile(tasks bool) string {
+func (c *IndexCache) placeFile(tasks bool) string {
 	if tasks {
-		return "tasks-" + c.file
+		return "tasks-" + c.File
 	}
-	return c.file
+	return c.File
 }
 
 // throughLink: whether path, a group's index file, is in a folder that is
@@ -485,27 +485,27 @@ func (c *indexCache) placeFile(tasks bool) string {
 // such a place's index is kept in memory, and nothing is done to the file.
 func (wk *Wiki) throughLink(path string) bool {
 	dir := filepath.Dir(path)
-	if filepath.Dir(dir) != wk.statePath("index", groupIndexes) {
+	if filepath.Dir(dir) != wk.StatePath("index", groupIndexes) {
 		return false
 	}
 	fi, err := os.Lstat(dir)
 	return err == nil && fi.Mode()&os.ModeSymlink != 0
 }
 
-// placePath: where the index of a place's docs is kept: the shared
+// PlacePath: where the index of a place's docs is kept: the shared
 // place's in .zone/index/ itself (its pages', and its tasks' beside it,
 // which no visitor's search opens), a group's pages' and its lists' tasks' in
 // the group's folder in .zone/index/groups/, read by its members' searches
 // alone. "": in memory, as what is one user's own always is.
-func (c *indexCache) placePath(wk *Wiki, p docPlace) string {
+func (c *IndexCache) PlacePath(wk *Wiki, p DocPlace) string {
 	if !c.hasFiles(wk) {
 		return ""
 	}
-	if p.shared() {
-		return wk.statePath("index", c.placeFile(p.tasks))
+	if p.Shared() {
+		return wk.StatePath("index", c.placeFile(p.Tasks))
 	}
 	if name := p.indexName(); name != "" {
-		if path := wk.statePath("index", groupIndexes, name, c.placeFile(p.tasks)); !wk.throughLink(path) {
+		if path := wk.StatePath("index", groupIndexes, name, c.placeFile(p.Tasks)); !wk.throughLink(path) {
 			return path
 		}
 	}
@@ -514,7 +514,7 @@ func (c *indexCache) placePath(wk *Wiki, p docPlace) string {
 
 // takeFound: the file at path as a start opened it (nil: it didn't),
 // handed over once.
-func (c *indexCache) takeFound(path string) *textsearch.Index {
+func (c *IndexCache) takeFound(path string) *textsearch.Index {
 	ix := c.found[path]
 	delete(c.found, path)
 	return ix
@@ -525,8 +525,8 @@ func (c *indexCache) takeFound(path string) *textsearch.Index {
 // among the places before that aren't among places, and once, after a
 // start, whatever is in the groups' folder for no place. Only this index's
 // files; a group's folder goes with its last one.
-func (c *indexCache) sweep(wk *Wiki, places map[docPlace]*placeDocs) {
-	if !c.hasFiles(wk) || !wk.writeIndexFiles {
+func (c *IndexCache) sweep(wk *Wiki, places map[DocPlace]*PlaceDocs) {
+	if !c.hasFiles(wk) || !wk.WriteIndexFiles {
 		return
 	}
 	drop := func(path string) {
@@ -534,9 +534,9 @@ func (c *indexCache) sweep(wk *Wiki, places map[docPlace]*placeDocs) {
 			os.Remove(filepath.Dir(path)) // when it is empty
 		}
 	}
-	for p, old := range c.places {
-		if places[p] == nil && old.path != "" {
-			drop(old.path)
+	for p, old := range c.Places {
+		if places[p] == nil && old.Path != "" {
+			drop(old.Path)
 		}
 	}
 	if c.swept {
@@ -545,13 +545,13 @@ func (c *indexCache) sweep(wk *Wiki, places map[docPlace]*placeDocs) {
 	c.swept, c.found = true, nil
 	kept := map[string]bool{}
 	for p := range places {
-		if path := c.placePath(wk, p); path != "" {
+		if path := c.PlacePath(wk, p); path != "" {
 			kept[path] = true
 		}
 	}
 	for _, dir := range wk.groupIndexDirs() {
 		for _, tasks := range []bool{false, true} {
-			if path := wk.statePath("index", groupIndexes, dir, c.placeFile(tasks)); !kept[path] {
+			if path := wk.StatePath("index", groupIndexes, dir, c.placeFile(tasks)); !kept[path] {
 				drop(path)
 			}
 		}
@@ -559,17 +559,17 @@ func (c *indexCache) sweep(wk *Wiki, places map[docPlace]*placeDocs) {
 }
 
 // update: the docs are s.docs now. Finds what differs from the base, or
-// builds it again (when that is more than maxChanges, or the file a start
+// builds it again (when that is more than MaxChanges, or the file a start
 // found has another set's docs: moved). Without a base yet, it is the
 // file's, when there is one.
-func (s *docSet) update(wk *Wiki) {
-	if s.base != nil || s.load(wk) {
+func (s *DocSet) update(wk *Wiki) {
+	if s.Base != nil || s.Load(wk) {
 		in := make(map[*SearchDoc]bool, len(s.docs))
 		for _, d := range s.docs {
 			in[d] = true
 		}
 		var dead []int
-		for id, d := range s.base.own {
+		for id, d := range s.Base.Own {
 			if !in[d] {
 				dead = append(dead, id)
 			}
@@ -580,8 +580,8 @@ func (s *docSet) update(wk *Wiki) {
 				delta = append(delta, d)
 			}
 		}
-		if !s.moved && len(dead)+len(delta) <= maxChanges(len(s.base.own)) {
-			s.dead, s.delta = dead, delta
+		if !s.Moved && len(dead)+len(delta) <= MaxChanges(len(s.Base.Own)) {
+			s.Dead, s.Delta = dead, delta
 			return
 		}
 	}
@@ -590,21 +590,21 @@ func (s *docSet) update(wk *Wiki) {
 
 // settle: what the dead docs take from the base's statistics: a pass over
 // its postings, so only when they are other docs than last time.
-func (s *docSet) settle() {
-	if s.removedOf != s.base || !slices.Equal(s.removedDead, s.dead) {
-		dead := make(map[int]bool, len(s.dead))
-		for _, id := range s.dead {
+func (s *DocSet) settle() {
+	if s.removedOf != s.Base || !slices.Equal(s.removedDead, s.Dead) {
+		dead := make(map[int]bool, len(s.Dead))
+		for _, id := range s.Dead {
 			dead[id] = true
 		}
-		s.removed, s.removedOf, s.removedDead = s.base.ix.Without(dead), s.base, s.dead
+		s.removed, s.removedOf, s.removedDead = s.Base.Ix.Without(dead), s.Base, s.Dead
 	}
 }
 
 // deltaLayer: the layer over the delta's docs, made on first use (under
 // the cache's lock) and kept while they are the same ones.
-func (s *docSet) deltaLayer(wk *Wiki) *textsearch.Layer {
-	if s.changes == nil || !slices.Equal(s.changesOf, s.delta) {
-		docs := s.delta
+func (s *DocSet) deltaLayer(wk *Wiki) *textsearch.Layer {
+	if s.changes == nil || !slices.Equal(s.changesOf, s.Delta) {
+		docs := s.Delta
 		s.changes, s.changesOf = textsearch.NewLayer(len(docs), func(i int) []string { return wk.viewTokens.of(wk, docs[i]) }), docs
 	}
 	return s.changes
@@ -614,21 +614,21 @@ func (s *docSet) deltaLayer(wk *Wiki) *textsearch.Layer {
 // it is among no docs, so it is left out (dead).
 var goneDoc = &SearchDoc{}
 
-// load: the base from its file, the docs it still has numbered as there.
+// Load: the base from its file, the docs it still has numbered as there.
 // False when there is none to use: then it is built.
-func (s *docSet) load(wk *Wiki) bool {
-	if s.path == "" || wk.throughLink(s.path) {
+func (s *DocSet) Load(wk *Wiki) bool {
+	if s.Path == "" || wk.throughLink(s.Path) {
 		s.opened = nil
 		return false
 	}
 	ix, err := s.opened, error(nil)
 	s.opened = nil
 	if ix == nil {
-		ix, err = textsearch.OpenIndex(s.path)
+		ix, err = textsearch.OpenIndex(s.Path)
 	}
 	if err != nil {
 		if !errors.Is(err, os.ErrNotExist) {
-			logf("search index: %v; building it again", err)
+			Logf("search index: %v; building it again", err)
 		}
 		return false
 	}
@@ -641,12 +641,12 @@ func (s *docSet) load(wk *Wiki) bool {
 	baseID := make(map[*SearchDoc]int, len(s.docs))
 	last, reordered := -1, false
 	for _, d := range s.docs {
-		same := ids[d.key]
+		same := ids[d.Key]
 		if len(same) == 0 {
 			continue
 		}
 		id := same[0]
-		ids[d.key] = same[1:]
+		ids[d.Key] = same[1:]
 		// In another order than now (a task moved in its list, say): equal
 		// scores go by the order now, as in an index built anew (view).
 		reordered = reordered || id < last
@@ -670,9 +670,9 @@ func (s *docSet) load(wk *Wiki) bool {
 			}
 		}
 	}
-	s.base, s.baseID, s.dead, s.delta = &docIndex{own: docs, parts: []docPart{{docs: docs}}, ix: ix}, baseID, nil, nil
-	s.reordered = reordered
-	s.moved = len(unclaimed) > 0 && s.elsewhere != nil && s.elsewhere(unclaimed)
+	s.Base, s.baseID, s.Dead, s.Delta = &DocIndex{Own: docs, parts: []docPart{{docs: docs}}, Ix: ix}, baseID, nil, nil
+	s.Reordered = reordered
+	s.Moved = len(unclaimed) > 0 && s.elsewhere != nil && s.elsewhere(unclaimed)
 	return true
 }
 
@@ -680,30 +680,30 @@ func (s *docSet) load(wk *Wiki) bool {
 // kept in memory when that fails or there is no file for it. With a base
 // from a file, the new file is merged from it (MergeIndex): only the docs
 // it doesn't have are read and tokenized.
-func (s *docSet) build(wk *Wiki) {
+func (s *DocSet) build(wk *Wiki) {
 	docs := s.docs
 	var ix *textsearch.Index
-	if s.path != "" && wk.writeIndexFiles && !wk.throughLink(s.path) {
+	if s.Path != "" && wk.WriteIndexFiles && !wk.throughLink(s.Path) {
 		indexDoc := func(d *SearchDoc) textsearch.IndexDoc {
-			if d.file != nil {
-				toks, squashed, same := d.indexed(wk)
-				key := d.key
+			if d.File != nil {
+				toks, squashed, same := d.Indexed(wk)
+				key := d.Key
 				if !same {
 					// Its file changed since the doc was made: the next search
 					// makes it anew; a start must not take these for the doc
 					// its key names (no doc has the zero key).
 					key = textsearch.DocKey{}
 				}
-				return textsearch.IndexDoc{Tokens: toks, Key: key, Text: squashed, Meta: docMeta(d)}
+				return textsearch.IndexDoc{Tokens: toks, Key: key, Text: squashed, Meta: DocMeta(d)}
 			}
-			return textsearch.IndexDoc{Tokens: d.tokens(wk), Key: d.key, Text: textsearch.Squash(d.text(wk))}
+			return textsearch.IndexDoc{Tokens: d.IndexTokens(wk), Key: d.Key, Text: textsearch.Squash(d.Text(wk))}
 		}
 		err := errors.New("no file to merge with")
-		if s.base != nil && s.base.ix.Keys() != nil {
+		if s.Base != nil && s.Base.Ix.Keys() != nil {
 			// The docs the file has already come from it: only the others
 			// are read and tokenized.
-			old := s.base
-			err = textsearch.MergeIndex(s.path, old.ix, len(docs), func(i int) textsearch.MergeDoc {
+			old := s.Base
+			err = textsearch.MergeIndex(s.Path, old.Ix, len(docs), func(i int) textsearch.MergeDoc {
 				if id, ok := s.baseID[docs[i]]; ok {
 					return textsearch.MergeDoc{Old: id}
 				}
@@ -711,24 +711,24 @@ func (s *docSet) build(wk *Wiki) {
 			})
 		}
 		if err != nil {
-			err = textsearch.WriteIndex(s.path, len(docs), func(i int) textsearch.IndexDoc { return indexDoc(docs[i]) })
+			err = textsearch.WriteIndex(s.Path, len(docs), func(i int) textsearch.IndexDoc { return indexDoc(docs[i]) })
 		}
 		if err == nil {
-			ix, err = textsearch.OpenIndex(s.path)
+			ix, err = textsearch.OpenIndex(s.Path)
 		}
 		if err != nil {
-			logf("search index: %v; kept in memory", err)
+			Logf("search index: %v; kept in memory", err)
 		}
 	}
 	if ix == nil {
 		ix = textsearch.NewIndexOf(len(docs), func(i int) []string { return wk.viewTokens.of(wk, docs[i]) })
 	}
-	s.base, s.reordered, s.moved = &docIndex{own: docs, parts: []docPart{{docs: docs}}, ix: ix}, false, false
+	s.Base, s.Reordered, s.Moved = &DocIndex{Own: docs, parts: []docPart{{docs: docs}}, Ix: ix}, false, false
 	s.baseID = make(map[*SearchDoc]int, len(docs))
 	for id, d := range docs {
 		s.baseID[d] = id
 	}
-	s.dead, s.delta = nil, nil
+	s.Dead, s.Delta = nil, nil
 }
 
 const viewTokensMax = 400_000
@@ -740,36 +740,36 @@ type tokenCache struct {
 }
 
 func (c *tokenCache) of(wk *Wiki, d *SearchDoc) []string {
-	if d.tk == nil || d.Tokens != nil {
-		return d.tokens(wk) // a page's come from the texts kept of its file (docTexts)
+	if d.Tk == nil || d.Tokens != nil {
+		return d.IndexTokens(wk) // a page's come from the texts kept of its file (DocTexts)
 	}
 	c.Lock()
-	toks, ok := c.m[d.key]
+	toks, ok := c.m[d.Key]
 	c.Unlock()
 	if ok {
 		return toks
 	}
-	toks = d.tokens(wk)
+	toks = d.IndexTokens(wk)
 	c.Lock()
 	if c.m == nil || c.n+len(toks) > viewTokensMax {
 		c.m, c.n = map[textsearch.DocKey][]string{}, 0
 	}
-	c.m[d.key] = toks
+	c.m[d.Key] = toks
 	c.n += len(toks)
 	c.Unlock()
 	return toks
 }
 
-// searchIndex: the index rq searches (nil: Zonewiki itself, over everything).
-func (wk *Wiki) searchIndex(rq *Req) *docIndex {
-	return wk.searchIndexCache.get(wk, rq, wk.searchDocs(rq))
+// SearchIndex: the index rq searches (nil: Zonewiki itself, over everything).
+func (wk *Wiki) SearchIndex(rq *Req) *DocIndex {
+	return wk.SearchIndexCache.Get(wk, rq, wk.SearchDocs(rq))
 }
 
-// chunkIndex: BM25 over page sections and tasks (a task is one
+// ChunkIndex: BM25 over page sections and tasks (a task is one
 // result, like a section), as the browser search ranks pages and tasks
 // together.
-func (wk *Wiki) chunkIndex(rq *Req) *docIndex {
-	return wk.chunkIndexCache.get(wk, rq, wk.chunkDocs(rq))
+func (wk *Wiki) ChunkIndex(rq *Req) *DocIndex {
+	return wk.ChunkIndexCache.Get(wk, rq, wk.ChunkDocs(rq))
 }
 
 // startFiles: the places' index files as a start finds them (each place's
@@ -777,25 +777,25 @@ func (wk *Wiki) chunkIndex(rq *Req) *docIndex {
 // once, so that their docs' metas make the docs (seedPageDocs,
 // seedChunkDocs) and load takes each from there without opening it again.
 // Which files there are to find is asked as load asks it: of every place
-// there is, where its index is kept (placePath: a user's own nowhere). The
+// there is, where its index is kept (PlacePath: a user's own nowhere). The
 // places are the task store's owners (everyone's, each user's, each
 // group's) and the group of each folder among the groups' index files: a
 // group no one is in any more has no lists, but its folder's pages are
 // still its place's docs, and their files are still there. None where there
 // is nothing to read.
-func (c *indexCache) startFiles(wk *Wiki) []*textsearch.Index {
-	c.mu.Lock()
-	defer c.mu.Unlock()
+func (c *IndexCache) startFiles(wk *Wiki) []*textsearch.Index {
+	c.Mu.Lock()
+	defer c.Mu.Unlock()
 	if !c.started && c.hasFiles(wk) && !c.arranged {
 		c.found = map[string]*textsearch.Index{}
-		owners := wk.taskFiles.EveryOwner()
+		owners := wk.TaskFiles.EveryOwner()
 		for _, dir := range wk.groupIndexDirs() {
 			owners = append(owners, taskmodel.GroupOwner(dir))
 		}
 		tried := map[string]bool{}
 		for _, owner := range owners {
 			for _, tasks := range []bool{false, true} {
-				path := c.placePath(wk, docPlace{place: wk.ownerPlace(owner), tasks: tasks})
+				path := c.PlacePath(wk, DocPlace{Place: wk.OwnerPlace(owner), Tasks: tasks})
 				if path == "" || tried[path] {
 					continue
 				}

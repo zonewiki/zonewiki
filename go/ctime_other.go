@@ -7,5 +7,5 @@ import (
 	"time"
 )
 
-// changeTime: elsewhere the modification time stands in for it.
-func changeTime(st os.FileInfo) time.Time { return st.ModTime() }
+// ChangeTime: elsewhere the modification time stands in for it.
+func ChangeTime(st os.FileInfo) time.Time { return st.ModTime() }

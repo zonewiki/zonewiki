@@ -1,8 +1,8 @@
-// How search ranks (docs/spec/search.md): the docs' BM25 ranking (bm25),
+// How search ranks (docs/spec/search.md): the docs' BM25 ranking (Bm25),
 // fused with their meaning hits from the semantic index (go/internal/semantic) for a
 // question, or a lookup's words first (hybrid), the docs that say the
 // query as a phrase moved to the front (phraseFirst), a page's sections
-// capped, and the section a page's result opens (bestSections). The docs
+// capped, and the section a page's result opens (BestSections). The docs
 // are made in searchdocs.go and indexed in searchindex.go; what a search
 // calls, and what of its results an asker may see, is in retrieval.go.
 package main
@@ -19,7 +19,7 @@ const fuseDepth = 30
 // phraseFirst: ranked with the docs containing the query as a phrase moved
 // to the front (in BM25 order), including ones the ranking had cut off: a
 // page saying exactly what was typed beats one that has the words apart.
-func (wk *Wiki) phraseFirst(ranked []*SearchDoc, q *textsearch.Query, x *docIndex, keep func(*SearchDoc) bool) []*SearchDoc {
+func (wk *Wiki) phraseFirst(ranked []*SearchDoc, q *textsearch.Query, x *DocIndex, keep func(*SearchDoc) bool) []*SearchDoc {
 	phrase := q.Phrase()
 	if phrase == "" {
 		return ranked
@@ -27,7 +27,7 @@ func (wk *Wiki) phraseFirst(ranked []*SearchDoc, q *textsearch.Query, x *docInde
 	var hits []*SearchDoc
 	first := map[*SearchDoc]bool{}
 	passes := x.filter(wk, q, keep)
-	for _, d := range x.searchWhereID(q.RankingText(), x.count(), func(id int, d *SearchDoc) bool {
+	for _, d := range x.searchWhereID(q.RankingText(), x.Count(), func(id int, d *SearchDoc) bool {
 		return passes(id, d) && x.hasPhrase(wk, id, d, phrase)
 	}) {
 		hits = append(hits, d)
@@ -48,7 +48,7 @@ func (wk *Wiki) phraseFirst(ranked []*SearchDoc, q *textsearch.Query, x *docInde
 // lookup of those words; a longer one is a question (hybrid).
 const lookupWords = 3
 
-// hybrid: a query's ranking from its BM25 ranking and its meaning hits (best
+// Hybrid: a query's ranking from its BM25 ranking and its meaning hits (best
 // first). A question's is the two fused. A short query's (lookupWords),
 // when docs hold every word of it (HaveAll, among the BM25 ones), starts
 // with those in BM25 order and goes on with the rest in fused order, the
@@ -72,7 +72,7 @@ const lookupWords = 3
 // one page, each with the page's title and nothing else of the question,
 // ranked by their lengths), and on the sample wiki meaning alone has the
 // answer first for 53 of 68 questions, BM25 for 44 (tests/retrieval).
-func (wk *Wiki) hybrid(ranked []*SearchDoc, hits []docScore, q *textsearch.Query, x *docIndex) []*SearchDoc {
+func (wk *Wiki) Hybrid(ranked []*SearchDoc, hits []docScore, q *textsearch.Query, x *DocIndex) []*SearchDoc {
 	meaning := make([]*SearchDoc, len(hits))
 	for i, h := range hits {
 		meaning[i] = h.doc
@@ -87,19 +87,19 @@ func (wk *Wiki) hybrid(ranked []*SearchDoc, hits []docScore, q *textsearch.Query
 		byWord[d] = true
 	}
 	var ids []int
-	for id, d := range x.all() {
+	for id, d := range x.All() {
 		if byWord[d] {
 			ids = append(ids, id)
 		}
 	}
 	first := map[*SearchDoc]bool{}
-	for id := range x.ix.HaveAll(text, ids) {
-		first[x.doc(id)] = true
+	for id := range x.Ix.HaveAll(text, ids) {
+		first[x.Doc(id)] = true
 	}
 	if len(first) == 0 {
 		return fused
 	}
-	floor := wk.semantic.LookupFloor()
+	floor := wk.Semantic.LookupFloor()
 	guess := map[*SearchDoc]bool{}
 	for _, h := range hits {
 		guess[h.doc] = !byWord[h.doc] && h.score < floor
@@ -130,7 +130,7 @@ func capPerPage(docs []*SearchDoc, n int) []*SearchDoc {
 	seen := map[string]int{}
 	var out []*SearchDoc
 	for _, d := range docs {
-		if !d.isTask() {
+		if !d.IsTask() {
 			if seen[d.Slug] >= n {
 				continue
 			}
@@ -141,21 +141,21 @@ func capPerPage(docs []*SearchDoc, n int) []*SearchDoc {
 	return out
 }
 
-// bm25: the best `depth` docs by BM25 for the query's ranking text, among
+// Bm25: the best `depth` docs by BM25 for the query's ranking text, among
 // those that pass its filters (and keep, when given).
-func (wk *Wiki) bm25(x *docIndex, q *textsearch.Query, depth int, keep func(*SearchDoc) bool) []*SearchDoc {
+func (wk *Wiki) Bm25(x *DocIndex, q *textsearch.Query, depth int, keep func(*SearchDoc) bool) []*SearchDoc {
 	text := q.RankingText()
 	if !q.HasFilters() && keep == nil {
-		return x.search(text, depth)
+		return x.Search(text, depth)
 	}
 	return x.searchWhereID(text, depth, x.filter(wk, q, keep))
 }
 
 func firstN[T any](xs []T, n int) []T { return xs[:min(n, len(xs))] }
 
-// rankedDocs: the `limit` best docs for the query by keywords. Docs that
+// RankedDocs: the `limit` best docs for the query by keywords. Docs that
 // fail the query's filters, or keep when given, take no part.
-func (wk *Wiki) rankedDocs(q *textsearch.Query, x *docIndex, keep func(*SearchDoc) bool, limit int) []*SearchDoc {
+func (wk *Wiki) RankedDocs(q *textsearch.Query, x *DocIndex, keep func(*SearchDoc) bool, limit int) []*SearchDoc {
 	if strings.TrimSpace(q.RankingText()) == "" {
 		if !q.Lists() {
 			return nil
@@ -164,32 +164,32 @@ func (wk *Wiki) rankedDocs(q *textsearch.Query, x *docIndex, keep func(*SearchDo
 		// that passes, newest first. There are no words to rank by.
 		var docs []*SearchDoc
 		passes := x.filter(wk, q, keep)
-		for id, d := range x.all() {
+		for id, d := range x.All() {
 			if passes(id, d) {
 				docs = append(docs, d)
 			}
 		}
-		sort.SliceStable(docs, func(i, j int) bool { return docs[i].date(wk) > docs[j].date(wk) })
+		sort.SliceStable(docs, func(i, j int) bool { return docs[i].Date(wk) > docs[j].Date(wk) })
 		return firstN(docs, limit)
 	}
 	// Each ranking goes as deep as the fused list must be long.
 	depth := limit
-	if wk.semantic != nil {
+	if wk.Semantic != nil {
 		depth = max(fuseDepth, limit)
 	}
-	ranked := wk.bm25(x, q, depth, keep)
-	if wk.semantic == nil {
+	ranked := wk.Bm25(x, q, depth, keep)
+	if wk.Semantic == nil {
 		return firstN(wk.phraseFirst(ranked, q, x, keep), limit)
 	}
-	wk.semantic.Poke()
+	wk.Semantic.Poke()
 	pages, tasks := map[string]*SearchDoc{}, map[string]*SearchDoc{}
 	passes := x.filter(wk, q, keep)
-	for id, d := range x.all() {
+	for id, d := range x.All() {
 		if !passes(id, d) {
 			continue
 		}
-		if d.isTask() {
-			tasks[d.taskID()] = d
+		if d.IsTask() {
+			tasks[d.TaskID()] = d
 		} else {
 			pages[d.Slug] = d
 		}
@@ -200,14 +200,14 @@ func (wk *Wiki) rankedDocs(q *textsearch.Query, x *docIndex, keep func(*SearchDo
 	for slug, d := range pages {
 		says[slug] = d.TaskRefs
 	}
-	for _, h := range wk.semantic.SearchWhere(text, vectorsFor(says), depth) {
+	for _, h := range wk.Semantic.SearchWhere(text, vectorsFor(says), depth) {
 		pageHits = append(pageHits, docScore{pages[h.Slug], h.Score})
 	}
-	tHits := wk.taskHits(text, tasks, depth)
+	tHits := wk.TaskHits(text, tasks, depth)
 	if pageHits == nil && tHits == nil {
 		return firstN(wk.phraseFirst(ranked, q, x, keep), limit)
 	}
-	return firstN(wk.phraseFirst(wk.hybrid(ranked, firstN(bySimilarity(pageHits, tHits), depth), q, x), q, x, keep), limit)
+	return firstN(wk.phraseFirst(wk.Hybrid(ranked, firstN(BySimilarity(pageHits, tHits), depth), q, x), q, x, keep), limit)
 }
 
 // vectorsFor: which of the semantic index's pages a search over docs looks
@@ -216,7 +216,7 @@ func (wk *Wiki) rankedDocs(q *textsearch.Query, x *docIndex, keep func(*SearchDo
 // that says tasks' titles only when its docs say them too. A page's vectors
 // may be of an earlier text than its docs' (the semantic index follows the
 // pages on its own, after a save): vectors with a task's title in them rank
-// a doc that only who sees tasks searches (placeOfDoc), and no other,
+// a doc that only who sees tasks searches (PlaceOfDoc), and no other,
 // whatever the page says now, so nothing of a task moves what a public
 // wiki's visitor finds by meaning either. Asked where the vectors are
 // scored, before the best are cut off, so the others are those a wiki
@@ -228,20 +228,20 @@ func vectorsFor(says map[string]bool) func(slug string, tasks bool) bool {
 	}
 }
 
-// bestSections: for each page in slugs, the section a result should open:
+// BestSections: for each page in slugs, the section a result should open:
 // one whose own text has the query as a phrase, else the best BM25-scored
 // section whose own text has a query word, else, for a page found by
 // meaning, its most similar section. A page matched only by its title gets
 // none (every section would match equally), so its link opens the top of
 // the page.
-func (wk *Wiki) bestSections(rq *Req, q *textsearch.Query, slugs map[string]bool) map[string]*SearchDoc {
+func (wk *Wiki) BestSections(rq *Req, q *textsearch.Query, slugs map[string]bool) map[string]*SearchDoc {
 	text := q.RankingText()
-	x := wk.chunkIndex(rq)
-	ranked := x.searchWhere(text, x.count(), func(d *SearchDoc) bool { return !d.isTask() && slugs[d.Slug] })
+	x := wk.ChunkIndex(rq)
+	ranked := x.SearchWhere(text, x.Count(), func(d *SearchDoc) bool { return !d.IsTask() && slugs[d.Slug] })
 	best := map[string]*SearchDoc{}
 	own := func(d *SearchDoc) string { // the section's own text
-		body, _ := d.body(wk)
-		return d.heading(wk) + "\n" + body
+		body, _ := d.Body(wk)
+		return d.Heading(wk) + "\n" + body
 	}
 	if phrase := q.Phrase(); phrase != "" {
 		for _, d := range ranked {
@@ -255,7 +255,7 @@ func (wk *Wiki) bestSections(rq *Req, q *textsearch.Query, slugs map[string]bool
 			best[d.Slug] = d
 		}
 	}
-	if wk.semantic != nil && len(best) < len(slugs) {
+	if wk.Semantic != nil && len(best) < len(slugs) {
 		rest := map[string]bool{}
 		for slug := range slugs {
 			if best[slug] == nil {
@@ -263,12 +263,12 @@ func (wk *Wiki) bestSections(rq *Req, q *textsearch.Query, slugs map[string]bool
 			}
 		}
 		byKey, says := map[string]*SearchDoc{}, map[string]bool{}
-		for _, d := range x.all() {
-			if !d.isTask() && rest[d.Slug] {
-				byKey[d.semKey(wk)], says[d.Slug] = d, d.TaskRefs
+		for _, d := range x.All() {
+			if !d.IsTask() && rest[d.Slug] {
+				byKey[d.SemKey(wk)], says[d.Slug] = d, d.TaskRefs
 			}
 		}
-		for _, h := range wk.semantic.SearchChunksWhere(text, vectorsFor(says), max(len(byKey), 1)) {
+		for _, h := range wk.Semantic.SearchChunksWhere(text, vectorsFor(says), max(len(byKey), 1)) {
 			if d := byKey[h.ID]; d != nil && best[d.Slug] == nil {
 				best[d.Slug] = d
 			}
@@ -277,10 +277,10 @@ func (wk *Wiki) bestSections(rq *Req, q *textsearch.Query, slugs map[string]bool
 	return best
 }
 
-// bySimilarity: one semantic ranking from several (doc, similarity) lists,
+// BySimilarity: one semantic ranking from several (doc, similarity) lists,
 // page sections and tasks: all come from the same model, so their cosine
 // similarities compare directly.
-func bySimilarity(hitLists ...[]docScore) []docScore {
+func BySimilarity(hitLists ...[]docScore) []docScore {
 	var all []docScore
 	for _, hits := range hitLists {
 		all = append(all, hits...)
@@ -294,10 +294,10 @@ type docScore struct {
 	score float64
 }
 
-// taskHits: the semantic index's tasks among those given, as docs.
-func (wk *Wiki) taskHits(q string, tasks map[string]*SearchDoc, limit int) []docScore {
+// TaskHits: the semantic index's tasks among those given, as docs.
+func (wk *Wiki) TaskHits(q string, tasks map[string]*SearchDoc, limit int) []docScore {
 	var hits []docScore
-	for _, h := range wk.semantic.SearchTasks(q, keySet(tasks), limit) {
+	for _, h := range wk.Semantic.SearchTasks(q, keySet(tasks), limit) {
 		hits = append(hits, docScore{tasks[h.ID], h.Score})
 	}
 	return hits

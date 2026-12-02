@@ -22,8 +22,8 @@ var examplesFS embed.FS
 // examplesFolder: where Add example pages puts them, and their index.
 const (
 	examplesFolder = "tour"
-	examplesIndex  = examplesFolder + "/index"
-	examplesLine   = "- [[" + examplesIndex + "|A tour of Zonewiki]]"
+	ExamplesIndex  = examplesFolder + "/index"
+	examplesLine   = "- [[" + ExamplesIndex + "|A tour of Zonewiki]]"
 	examplesCommit = "Add the example pages"
 )
 
@@ -45,11 +45,11 @@ func examplePages() ([]pageWrite, error) {
 	return pages, err
 }
 
-// examplePagesOp writes the example pages and the home page's line to
+// ExamplePagesOp writes the example pages and the home page's line to
 // their index, in one commit: refused, with nothing written, when one of
 // them is there already or user may not write it or the home page
 // (writePagesOp).
-func (wk *Wiki) examplePagesOp(user asker) error {
+func (wk *Wiki) ExamplePagesOp(user Asker) error {
 	pages, err := examplePages()
 	if err != nil {
 		return err
@@ -58,12 +58,12 @@ func (wk *Wiki) examplePagesOp(user asker) error {
 	if err != nil {
 		return err
 	}
-	text, err := currentText(home)
+	text, err := CurrentText(home)
 	if err != nil {
 		return err
 	}
 	if text == nil {
-		return refuseAs(refusedNotFound, msgPageNoHome)
+		return RefuseAs(RefusedNotFound, msgPageNoHome)
 	}
 	pages = append(pages, pageWrite{slug: "index", text: withLine(*text, examplesLine)})
 	_, err = wk.writePagesOp(user, pagesWrite{pages: pages, message: examplesCommit, what: "the home page"})

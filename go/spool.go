@@ -5,7 +5,7 @@
 // relay of its own. A file is whole or not there (written beside the
 // folder, then renamed into it), owner-only, and named so that the oldest
 // sorts first. Nobody fetching them mustn't fill the wiki: with
-// spoolMax files waiting, a new mail is dropped, and the log says so.
+// SpoolMax files waiting, a new mail is dropped, and the log says so.
 package main
 
 import (
@@ -22,12 +22,12 @@ import (
 // spoolDirName: the mail folder, in .zone/.
 const spoolDirName = "outbox"
 
-// spoolMax: the mails that wait in the folder, at most.
-const spoolMax = 500
+// SpoolMax: the mails that wait in the folder, at most.
+const SpoolMax = 500
 
-// spooledMail: a mail as its file holds it. Who sends it writes the
+// SpooledMail: a mail as its file holds it. Who sends it writes the
 // headers; these four fields are all Zonewiki says.
-type spooledMail struct {
+type SpooledMail struct {
 	To      string `json:"to"`      // one address
 	Subject string `json:"subject"` // one line
 	Body    string `json:"body"`    // plain text
@@ -42,11 +42,11 @@ func spoolName(t time.Time) string {
 	return t.UTC().Format("20060102T150405.000000000Z") + "-" + hex.EncodeToString(id) + ".json"
 }
 
-// spoolMail writes a mail into the mail folder.
-func (wk *Wiki) spoolMail(to, subject, body string) error {
+// SpoolMail writes a mail into the mail folder.
+func (wk *Wiki) SpoolMail(to, subject, body string) error {
 	wk.spoolMu.Lock()
 	defer wk.spoolMu.Unlock()
-	dir := wk.statePath(spoolDirName)
+	dir := wk.StatePath(spoolDirName)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
@@ -54,12 +54,12 @@ func (wk *Wiki) spoolMail(to, subject, body string) error {
 	if err != nil {
 		return err
 	}
-	if len(waiting) >= spoolMax {
+	if len(waiting) >= SpoolMax {
 		return fmt.Errorf("the mail folder %s holds %d mails that nobody fetched: dropped the mail to %s (%s)",
-			filepath.Join(stateDirName, spoolDirName), len(waiting), to, oneLine(subject))
+			filepath.Join(StateDirName, spoolDirName), len(waiting), to, oneLine(subject))
 	}
-	t := wk.now()
-	b, err := json.Marshal(spooledMail{To: to, Subject: strings.Join(strings.Fields(subject), " "),
+	t := wk.Now()
+	b, err := json.Marshal(SpooledMail{To: to, Subject: strings.Join(strings.Fields(subject), " "),
 		Body: strings.ReplaceAll(body, "\r", ""), At: t.UTC().Format(time.RFC3339)})
 	if err != nil {
 		return err
@@ -67,7 +67,7 @@ func (wk *Wiki) spoolMail(to, subject, body string) error {
 	name := spoolName(t)
 	// Beside the folder, not in it: whoever empties the folder never sees
 	// half a mail, nor a file it doesn't know.
-	tmp := wk.statePath(spoolDirName + "-" + name + ".tmp")
+	tmp := wk.StatePath(spoolDirName + "-" + name + ".tmp")
 	if err := os.WriteFile(tmp, append(b, '\n'), 0o600); err != nil {
 		return err
 	}

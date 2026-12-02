@@ -8,13 +8,13 @@ import (
 	"time"
 )
 
-// sweepImports removes an import past its hour and an upload cut off long
+// SweepImports removes an import past its hour and an upload cut off long
 // ago, and keeps one within its hour, an upload under way and one being
 // imported, whatever its age.
 func TestSweepImports(t *testing.T) {
 	wk := testWiki(t, nil)
 	at := time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC)
-	set(t, &wk.clock, func() time.Time { return at })
+	set(t, &wk.Clock, func() time.Time { return at })
 	put := func(id string, uploaded time.Time, meta bool) {
 		t.Helper()
 		dir := filepath.Join(wk.importsDir(), id)
@@ -22,7 +22,7 @@ func TestSweepImports(t *testing.T) {
 			t.Fatal(err)
 		}
 		if meta {
-			b, _ := json.Marshal(waitingImport{User: "alice", Folder: "v", At: uploaded})
+			b, _ := json.Marshal(WaitingImport{User: "alice", Folder: "v", At: uploaded})
 			if err := os.WriteFile(filepath.Join(dir, "import.json"), b, 0o600); err != nil {
 				t.Fatal(err)
 			}
@@ -43,10 +43,10 @@ func TestSweepImports(t *testing.T) {
 	put(id('c'), at.Add(-61*time.Minute), true) // past it, but being imported
 	put(id('d'), at.Add(-time.Minute), false)   // an upload under way
 	put(id('e'), at.Add(-2*time.Hour), false)   // an upload cut off
-	wk.importsMu.Lock()
-	wk.importsMu.busy = map[string]bool{id('c'): true}
-	wk.importsMu.Unlock()
-	wk.sweepImports()
+	wk.ImportsMu.Lock()
+	wk.ImportsMu.Busy = map[string]bool{id('c'): true}
+	wk.ImportsMu.Unlock()
+	wk.SweepImports()
 	for c, want := range map[byte]bool{'a': true, 'b': false, 'c': true, 'd': true, 'e': false} {
 		if _, err := os.Stat(filepath.Join(wk.importsDir(), id(c))); (err == nil) != want {
 			t.Errorf("%c: there %v, want %v", c, err == nil, want)

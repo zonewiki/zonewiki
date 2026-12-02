@@ -25,8 +25,8 @@ func TestLinkAddresses(t *testing.T) {
 		{"", "https", "https://wiki.local/welcome/"},
 		{"https://wiki.example.org", "", "https://wiki.example.org/welcome/"},
 	} {
-		wk.settings().BaseURL = c.base
-		form := url.Values{"name": {"dave" + itoa(i)}, "role": {"editor"}}
+		wk.Settings().BaseURL = c.base
+		form := url.Values{"name": {"dave" + Itoa(i)}, "role": {"editor"}}
 		r := httptest.NewRequest("POST", "http://wiki.local/admin/users/invite", strings.NewReader(form.Encode()))
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		if c.proto != "" {
@@ -39,15 +39,15 @@ func TestLinkAddresses(t *testing.T) {
 			t.Errorf("base %q, proto %q: %d %q, want %s<token>", c.base, c.proto, w.Code, m, c.want)
 		}
 	}
-	wk.cfg.Mail = mailConfig{Spool: true}
-	outbox := filepath.Join(wk.cfg.Data, ".zone", "outbox")
+	wk.Cfg.Mail = MailConfig{Spool: true}
+	outbox := filepath.Join(wk.Cfg.Data, ".zone", "outbox")
 	for i, c := range []struct{ base, want string }{
 		{"", "\n\n/welcome/"},
 		{"https://wiki.example.org", "\n\nhttps://wiki.example.org/welcome/"},
 	} {
-		wk.settings().BaseURL = c.base
+		wk.Settings().BaseURL = c.base
 		_ = os.RemoveAll(outbox)
-		if err := wk.mailSignup(wk.settings(), "eve"+itoa(i)+"@example.org"); err != nil {
+		if err := wk.MailSignup(wk.Settings(), "eve"+Itoa(i)+"@example.org"); err != nil {
 			t.Fatal(err)
 		}
 		files, _ := os.ReadDir(outbox)
@@ -55,7 +55,7 @@ func TestLinkAddresses(t *testing.T) {
 			t.Fatalf("base %q: %d mails", c.base, len(files))
 		}
 		b, _ := os.ReadFile(filepath.Join(outbox, files[0].Name()))
-		var mail spooledMail
+		var mail SpooledMail
 		if err := json.Unmarshal(b, &mail); err != nil {
 			t.Fatal(err)
 		}

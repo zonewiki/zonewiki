@@ -4,65 +4,65 @@
 // this way, and each door turns a refusal into its own answer: the page
 // routes a status or a dialog's message (pageFailed), the tasks API a
 // status with {"error": …} (tasksRoute), the MCP tools a tool error the
-// model can correct (callMCPTool), each with the refusal's text(). Anything
+// model can correct (callMCPTool), each with the refusal's Text(). Anything
 // else an operation returns is a failure: a 500, or a protocol error.
 //
 // An operation builds no sentence: it refuses with a key of the catalog
 // (messages.go, whose comment says where a new text goes) and the values
 // the key's text takes, names and numbers as they are at the call:
-// refuse(msgNoNote, slug). The kind is said at the call, not with the text,
+// Refuse(msgNoNote, slug). The kind is said at the call, not with the text,
 // since one text may be said with different kinds:
-// refuseAs(refusedNotFound, msgNoNote, slug). What a helper says, for a
-// refusal and other doors too (readOnlyWhy), is a said, refused with whole:
-// refuseSaid(refusedReadOnly, wk.readOnlyWhy(user, slug)).
+// RefuseAs(RefusedNotFound, msgNoNote, slug). What a helper says, for a
+// refusal and other doors too (ReadOnlyWhy), is a said, refused with whole:
+// RefuseSaid(RefusedReadOnly, wk.ReadOnlyWhy(user, slug)).
 package main
 
 import "errors"
 
-// refusal: why an operation refused.
-type refusal int
+// Refusal: why an operation refused.
+type Refusal int
 
 const (
-	refusedInvalid   refusal = iota // can't be done as asked: 400, or the dialog's message
-	refusedNotFound                 // no such page or task, or not one the user may see: 404
-	refusedExists                   // a page by the new name is there already
-	refusedProtected                // the home page: never deleted or renamed
-	refusedUnchanged                // the page already is what the write would make it
-	refusedFull                     // the wiki would hold more than storage-max: 507 (checkRoom)
-	refusedReadOnly                 // a viewer changing something shared, an editor a guide: 403 (readOnlyWhy)
-	refusedConflict                 // what the change started from has changed since: 409
-	refusedTooLarge                 // a request body over its limit: 413
+	RefusedInvalid   Refusal = iota // can't be done as asked: 400, or the dialog's message
+	RefusedNotFound                 // no such page or task, or not one the user may see: 404
+	RefusedExists                   // a page by the new name is there already
+	RefusedProtected                // the home page: never deleted or renamed
+	RefusedUnchanged                // the page already is what the write would make it
+	RefusedFull                     // the wiki would hold more than storage-max: 507 (CheckRoom)
+	RefusedReadOnly                 // a viewer changing something shared, an editor a guide: 403 (ReadOnlyWhy)
+	RefusedConflict                 // what the change started from has changed since: 409
+	RefusedTooLarge                 // a request body over its limit: 413
 )
 
 // refusalError: an operation refused, with a message for the user: a key
 // of the catalog and the values its text takes.
 type refusalError struct {
-	kind refusal
+	Kind Refusal
 	said
 }
 
-// text: the message for the user, the key's text with its values.
-func (e *refusalError) text() string { return e.said.String() }
+// Text: the message for the user, the key's text with its values.
+func (e *refusalError) Text() string { return e.said.String() }
 
-func (e *refusalError) Error() string { return e.text() }
+func (e *refusalError) Error() string { return e.Text() }
 
-// refuse: the operation can't be done as asked; refuseAs: refused, of kind k.
-func refuse(key message, values ...any) error {
-	return &refusalError{refusedInvalid, key.with(values...)}
+// Refuse: the operation can't be done as asked; RefuseAs: refused, of kind k.
+func Refuse(key message, values ...any) error {
+	return &refusalError{RefusedInvalid, key.With(values...)}
 }
-func refuseAs(k refusal, key message, values ...any) error {
-	return &refusalError{k, key.with(values...)}
+func RefuseAs(k Refusal, key message, values ...any) error {
+	return &refusalError{k, key.With(values...)}
 }
 
-// refuseSaid: refused, of kind k, with what a helper said (readOnlyWhy).
-func refuseSaid(k refusal, s said) error { return &refusalError{k, s} }
+// RefuseSaid: refused, of kind k, with what a helper said (ReadOnlyWhy).
+func RefuseSaid(k Refusal, s said) error { return &refusalError{k, s} }
 
-// refusalOf: err's refusal, if it is one.
-func refusalOf(err error) (*refusalError, bool) {
+// RefusalOf: err's refusal, if it is one.
+func RefusalOf(err error) (*refusalError, bool) {
 	var re *refusalError
 	ok := errors.As(err, &re)
 	return re, ok
 }
 
-// errNotFound: no such task, or not one the user may see.
-var errNotFound = refuseAs(refusedNotFound, msgNotFound)
+// ErrNotFound: no such task, or not one the user may see.
+var ErrNotFound = RefuseAs(RefusedNotFound, msgNotFound)

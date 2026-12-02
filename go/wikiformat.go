@@ -14,21 +14,21 @@ import (
 	"zonewiki/internal/atomicfile"
 )
 
-// wikiFormat: the format of the wiki's files this Zonewiki reads and writes. A
+// WikiFormat: the format of the wiki's files this Zonewiki reads and writes. A
 // change to what Zonewiki keeps in git that an older Zonewiki would misread raises
 // it, with a step at start that takes a wiki of the format before over and
 // writes the new number in that step's own commit (writeWikiFormat): so a
 // revert of the commit takes back both, and a Zonewiki that knows only an
 // older format refuses the wiki instead of misreading it (checkWikiFormat).
-const wikiFormat = 1
+const WikiFormat = 1
 
-// formatFileName: the file at the wiki's root that says which format its
+// FormatFileName: the file at the wiki's root that says which format its
 // files are in. It is in git, beside the files it speaks for: a revert, a
 // pull or a checkout moves it along with them, which .zone/ (out of git)
 // wouldn't; a backup or a copy of the folder has it either way.
-const formatFileName = ".zone-format"
+const FormatFileName = ".zone-format"
 
-func (wk *Wiki) formatPath() string { return filepath.Join(wk.cfg.Data, formatFileName) }
+func (wk *Wiki) formatPath() string { return filepath.Join(wk.Cfg.Data, FormatFileName) }
 
 // formatRE: what the file says, a number (and a newline).
 var formatRE = regexp.MustCompile(`^[0-9]{1,9}$`)
@@ -36,11 +36,11 @@ var formatRE = regexp.MustCompile(`^[0-9]{1,9}$`)
 // readWikiFormat: the format the wiki's files are in; 0 for a wiki without
 // .zone-format (a new one), which a start notes as this Zonewiki's
 // (noteWikiFormat). An error for a file that says anything but a number.
-func (wk *Wiki) readWikiFormat() (int, error) { return readFormatFile(wk.formatPath()) }
+func (wk *Wiki) readWikiFormat() (int, error) { return ReadFormatFile(wk.formatPath()) }
 
-// readFormatFile: readWikiFormat of the file at path (an import reads the
+// ReadFormatFile: readWikiFormat of the file at path (an import reads the
 // one of the wiki it is putting together: transfer.go).
-func readFormatFile(path string) (int, error) {
+func ReadFormatFile(path string) (int, error) {
 	b, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return 0, nil
@@ -64,12 +64,12 @@ func (wk *Wiki) checkWikiFormat() (int, error) {
 	if err != nil {
 		return 0, fmt.Errorf("%s can't be read (%v). It says which format the wiki's files are in: take it back "+
 			"from the history (git checkout -- %s) or, if no newer Zonewiki ran on this wiki, remove it, and Zonewiki writes "+
-			"it again", formatFileName, err, formatFileName)
+			"it again", FormatFileName, err, FormatFileName)
 	}
-	if n > wikiFormat {
+	if n > WikiFormat {
 		return 0, fmt.Errorf("the wiki's files are in format %d (%s), which a newer Zonewiki wrote; this one (%s) knows "+
 			"format %d and would misread them. Start the newer Zonewiki, or revert the commits that raised %s, newest "+
-			"first (git log -- %s)", n, formatFileName, version, wikiFormat, formatFileName, formatFileName)
+			"first (git log -- %s)", n, FormatFileName, Version, WikiFormat, FormatFileName, FormatFileName)
 	}
 	return n, nil
 }
@@ -87,10 +87,10 @@ func (wk *Wiki) noteWikiFormat(from int) {
 	if from != 0 {
 		return
 	}
-	path, err := wk.writeWikiFormat(wikiFormat)
+	path, err := wk.writeWikiFormat(WikiFormat)
 	if err != nil {
-		logf("%s couldn't be written (the next start tries again): %v", formatFileName, err)
+		Logf("%s couldn't be written (the next start tries again): %v", FormatFileName, err)
 		return
 	}
-	_ = wk.gitCommit("", "Note the format of the wiki's files", path)
+	_ = wk.GitCommit("", "Note the format of the wiki's files", path)
 }

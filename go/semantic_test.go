@@ -25,7 +25,7 @@ var testConcepts = map[string]int{
 }
 
 func cachePath(wk *Wiki) string {
-	return filepath.Join(wk.cfg.Data, ".zone", "index", "embeddings.json")
+	return filepath.Join(wk.Cfg.Data, ".zone", "index", "embeddings.json")
 }
 
 // testIndex: an index of the tests' embedder (semantic.ForTest) over what
@@ -52,7 +52,7 @@ var semanticPages = map[string]string{
 
 func putPage(t *testing.T, wk *Wiki, slug, text string) string {
 	t.Helper()
-	p := filepath.Join(wk.cfg.Data, slug+".md")
+	p := filepath.Join(wk.Cfg.Data, slug+".md")
 	if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
 		t.Fatal(err)
 	}
@@ -75,11 +75,11 @@ func readFile(t *testing.T, p string) string {
 func TestSemanticFromEnv(t *testing.T) {
 	wk := testWiki(t, nil)
 	env := func(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
-	if wk.semanticFromEnv(env(nil)) != nil || wk.semanticFromEnv(env(map[string]string{"ZONE_SEMANTIC_SEARCH": "bogus"})) != nil {
+	if wk.SemanticFromEnv(env(nil)) != nil || wk.SemanticFromEnv(env(map[string]string{"ZONE_SEMANTIC_SEARCH": "bogus"})) != nil {
 		t.Error("on without being asked")
 	}
 	t.Setenv("HOME", t.TempDir())
-	x := wk.semanticFromEnv(env(map[string]string{"ZONE_SEMANTIC_SEARCH": "on"}))
+	x := wk.SemanticFromEnv(env(map[string]string{"ZONE_SEMANTIC_SEARCH": "on"}))
 	if x == nil || x.LookupFloor() != 0.4 {
 		t.Errorf("index %+v", x)
 	}
@@ -94,7 +94,7 @@ func TestSearchFloor(t *testing.T) {
 		t.Errorf("default %v", x.LookupFloor())
 	}
 	score := 0.7
-	wk.settings().SemanticMinScore = &score
+	wk.Settings().SemanticMinScore = &score
 	if x.LookupFloor() != 0.7 {
 		t.Errorf("set %v", x.LookupFloor())
 	}
@@ -103,14 +103,14 @@ func TestSearchFloor(t *testing.T) {
 func TestSemanticText(t *testing.T) {
 	wk := testWiki(t, nil)
 	// Tasks embeds are markup: pages of only an embed were each other's closest match.
-	_, body := wk.semanticText("# Zonewiki\n\nNotes [[Tasks: tag=leaf view=open]] here.\n\n[[tasks:]]\n", "leaf")
+	_, body := wk.SemanticText("# Zonewiki\n\nNotes [[Tasks: tag=leaf view=open]] here.\n\n[[tasks:]]\n", "leaf")
 	if strings.Contains(strings.ToLower(body), "tasks") || !strings.Contains(body, "Notes  here.") {
 		t.Errorf("task list embeds: %q", body)
 	}
-	if _, body := wk.semanticText("# Zonewiki\n\n[[Tasks: tag=leaf]]\n", "leaf"); strings.TrimSpace(body) != "" {
+	if _, body := wk.SemanticText("# Zonewiki\n\n[[Tasks: tag=leaf]]\n", "leaf"); strings.TrimSpace(body) != "" {
 		t.Errorf("only an embed: %q", body)
 	}
-	title, body := wk.semanticText("---\ntags: [cars, repair]\ntldr: Notes on the car\n---\n# Golf\n\nBody.\n", "golf")
+	title, body := wk.SemanticText("---\ntags: [cars, repair]\ntldr: Notes on the car\n---\n# Golf\n\nBody.\n", "golf")
 	if title != "Golf" || !strings.HasPrefix(body, "Notes on the car\ncars repair") || strings.Contains(body, "# Golf") || strings.Contains(body, "---") {
 		t.Errorf("frontmatter: %q %q", title, body)
 	}
@@ -132,7 +132,7 @@ func TestFuse(t *testing.T) {
 // swapped between the two rankings, and the best by words alone against the
 // best by meaning alone. A doc high in both still comes first.
 func TestAQuestionsTiesGoByMeaning(t *testing.T) {
-	wk := newWiki()
+	wk := NewWiki()
 	a, b, c, d := &SearchDoc{Slug: "a"}, &SearchDoc{Slug: "b"}, &SearchDoc{Slug: "c"}, &SearchDoc{Slug: "d"}
 	slugs := func(docs []*SearchDoc) string {
 		var out []string
@@ -155,7 +155,7 @@ func TestAQuestionsTiesGoByMeaning(t *testing.T) {
 		for i, d := range c.meaning {
 			hits = append(hits, docScore{d, 0.9 - float64(i)/10})
 		}
-		if got := slugs(wk.hybrid(c.ranked, hits, q, nil)); got != c.want {
+		if got := slugs(wk.Hybrid(c.ranked, hits, q, nil)); got != c.want {
 			t.Errorf("%s: %s, want %s", c.name, got, c.want)
 		}
 	}
@@ -165,15 +165,15 @@ func TestAQuestionsTiesGoByMeaning(t *testing.T) {
 // .git/info/exclude, once.
 func TestExcludeFromGit(t *testing.T) {
 	dir := t.TempDir()
-	excludeState(dir)
-	if exists(filepath.Join(dir, ".git")) {
+	ExcludeState(dir)
+	if Exists(filepath.Join(dir, ".git")) {
 		t.Fatal("made a .git")
 	}
 	info := filepath.Join(dir, ".git", "info")
 	_ = os.MkdirAll(info, 0o777)
 	_ = os.WriteFile(filepath.Join(info, "exclude"), []byte("# *~"), 0o666)
-	excludeState(dir)
-	excludeState(dir)
+	ExcludeState(dir)
+	ExcludeState(dir)
 	if b, _ := os.ReadFile(filepath.Join(info, "exclude")); string(b) != "# *~\n/.zone/*\n" {
 		t.Errorf("exclude %q", b)
 	}

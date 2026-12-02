@@ -5,7 +5,7 @@
 // whose it is, the client's name and where its answer went. The static MCP
 // token stays in the settings file; these change by the hour, and a change
 // here is no change of the settings. The authorization codes a connection
-// is made with are kept in memory (authCode).
+// is made with are kept in memory (AuthCode).
 package main
 
 import (
@@ -27,84 +27,84 @@ import (
 // token until it is used (a new one follows), at most refreshLifetime
 // unused.
 const (
-	accessLifetime  = time.Hour
+	AccessLifetime  = time.Hour
 	refreshLifetime = 90 * 24 * time.Hour
 )
 
-// grant: a connection as .zone/grants keeps it.
-type grant struct {
+// Grant: a connection as .zone/grants keeps it.
+type Grant struct {
 	ID             string    `json:"id"`
 	User           string    `json:"user"`        // whose it is; "": the wiki's (no users)
 	Client         string    `json:"client"`      // the client's name, as it gave it
-	ClientHash     string    `json:"client_hash"` // hashToken of its client id: only it refreshes
+	ClientHash     string    `json:"client_hash"` // HashToken of its client id: only it refreshes
 	Redirect       string    `json:"redirect"`    // the host its answer went to
-	less                     // what its user gave it less than they have
+	Less                     // what its user gave it less than they have
 	Made           time.Time `json:"made"`            // when it was allowed
 	Used           string    `json:"used"`            // the day it last called /mcp or refreshed
-	Access         string    `json:"access"`          // hashToken of the access token
+	Access         string    `json:"access"`          // HashToken of the access token
 	AccessExpires  time.Time `json:"access_expires"`  //
-	Refresh        string    `json:"refresh"`         // hashToken of the refresh token
+	Refresh        string    `json:"refresh"`         // HashToken of the refresh token
 	PrevRefresh    string    `json:"refresh_before"`  // the one before: seen again, it was copied
 	RefreshExpires time.Time `json:"refresh_expires"` //
 }
 
-// clientName: the name a client gave, as Zonewiki shows it: one line, short.
-// None, or what an MCP token's commits name (tokenVia), is noClientName:
+// ClientName: the name a client gave, as Zonewiki shows it: one line, short.
+// None, or what an MCP token's commits name (TokenVia), is noClientName:
 // a client can't make its changes read as a token's.
-func clientName(name string) string {
+func ClientName(name string) string {
 	name = strings.Join(strings.FieldsFunc(name, func(r rune) bool {
 		return unicode.IsControl(r) || unicode.IsSpace(r)
 	}), " ")
-	if utf8.RuneCountInString(name) > clientNameMost {
-		name = string([]rune(name)[:clientNameMost])
+	if utf8.RuneCountInString(name) > ClientNameMost {
+		name = string([]rune(name)[:ClientNameMost])
 	}
-	if name == "" || strings.EqualFold(name, tokenVia) {
+	if name == "" || strings.EqualFold(name, TokenVia) {
 		return noClientName
 	}
 	return name
 }
 
-// clientNameMost: how long a client's name may be, in characters.
-const clientNameMost = 80
+// ClientNameMost: how long a client's name may be, in characters.
+const ClientNameMost = 80
 
 // noClientName: what a client that gave no name is called.
 const noClientName = "An MCP client"
 
-// less: what a connection was given less than its user has, as its user
+// Less: what a connection was given less than its user has, as its user
 // chose when they let it in (oauth.go): all zero, it acts as they do.
-type less struct {
+type Less struct {
 	ReadOnly  bool      `json:"read_only"`  // it reads and changes nothing
 	NoPrivate bool      `json:"no_private"` // their private pages, notes and tasks aren't there for it
 	Groups    *[]string `json:"groups"`     // of their groups only these (nil: all of them, also one they join later)
 }
 
-// authCode: an authorization code, for a minute and one use, in memory (a
+// AuthCode: an authorization code, for a minute and one use, in memory (a
 // restart drops the few that are open). Used, it is remembered a while
 // longer (spentFor), with the connection made with it: one used again was
 // copied, and the connection is ended (RFC 6749, 4.1.2).
-type authCode struct {
-	user, client, clientHash, redirectURI, redirectHost, challenge string
-	less                                                           less // what was allowed less than the user has
-	expires                                                        time.Time
-	taken                                                          bool   // used once: no code any more
-	grant                                                          string // the connection made with it ("" while it is made, or none was)
-	again                                                          bool   // used again while its connection was made
+type AuthCode struct {
+	User, Client, ClientHash, RedirectURI, RedirectHost, Challenge string
+	Less                                                           Less // what was allowed less than the user has
+	Expires                                                        time.Time
+	Taken                                                          bool   // used once: no code any more
+	Grant                                                          string // the connection made with it ("" while it is made, or none was)
+	Again                                                          bool   // used again while its connection was made
 }
 
-// asker: user through a connection that was given l less: who asks with
+// Asker: user through a connection that was given l less: who asks with
 // its token.
-func (l less) asker(user string) asker {
-	a := asker{Name: user, ReadOnly: l.ReadOnly, NoPrivate: l.NoPrivate}
+func (l Less) Asker(user string) Asker {
+	a := Asker{Name: user, ReadOnly: l.ReadOnly, NoPrivate: l.NoPrivate}
 	if l.Groups != nil {
 		a = a.WithGroups(*l.Groups)
 	}
 	return a
 }
 
-// sees: what a connection that sees less than its user does see, in words
+// Sees: what a connection that sees less than its user does see, in words
 // for the page ("the shared wiki, the group dev"); "" when it sees all
 // they do.
-func (l less) sees() string {
+func (l Less) Sees() string {
 	if !l.NoPrivate && l.Groups == nil {
 		return ""
 	}
@@ -123,11 +123,11 @@ func (l less) sees() string {
 	return strings.Join(parts, "; ")
 }
 
-// beyond: l gives something had doesn't: it changes where had only reads,
+// Beyond: l gives something had doesn't: it changes where had only reads,
 // has the private place had hadn't, or a group had hadn't (every group,
 // also one joined later, where had named some). What its user may take
 // away without the password, and give only with it.
-func (l less) beyond(had less) bool {
+func (l Less) Beyond(had Less) bool {
 	switch {
 	case had.ReadOnly && !l.ReadOnly, had.NoPrivate && !l.NoPrivate:
 		return true
@@ -144,11 +144,11 @@ func (l less) beyond(had less) bool {
 	return false
 }
 
-func (wk *Wiki) grantsPath() string { return wk.statePath("grants") }
+func (wk *Wiki) grantsPath() string { return wk.StatePath("grants") }
 
-// readGrants: the connections whose refresh token hasn't expired, oldest
+// ReadGrants: the connections whose refresh token hasn't expired, oldest
 // first. The slice is the cache's: not to be changed.
-func (wk *Wiki) readGrants() ([]grant, error) {
+func (wk *Wiki) ReadGrants() ([]Grant, error) {
 	path := wk.grantsPath()
 	st, err := os.Stat(path)
 	if errors.Is(err, os.ErrNotExist) {
@@ -165,15 +165,15 @@ func (wk *Wiki) readGrants() ([]grant, error) {
 		if err != nil {
 			return nil, err
 		}
-		var all []grant
+		var all []Grant
 		if err := json.Unmarshal(b, &all); err != nil {
-			return nil, fmt.Errorf("%s: %w", filepath.Base(stateDirIn(wk.cfg.Data))+"/grants", err)
+			return nil, fmt.Errorf("%s: %w", filepath.Base(StateDirIn(wk.Cfg.Data))+"/grants", err)
 		}
 		wk.grantsCache.path, wk.grantsCache.stamp, wk.grantsCache.all = path, stamp, all
 	}
-	live := make([]grant, 0, len(wk.grantsCache.all))
+	live := make([]Grant, 0, len(wk.grantsCache.all))
 	for _, g := range wk.grantsCache.all {
-		if wk.now().Before(g.RefreshExpires) {
+		if wk.Now().Before(g.RefreshExpires) {
 			live = append(live, g)
 		}
 	}
@@ -182,18 +182,18 @@ func (wk *Wiki) readGrants() ([]grant, error) {
 
 // changeGrants reads the connections, lets change edit them, and writes
 // them back whole (expired ones gone), owner-only.
-func (wk *Wiki) changeGrants(change func(grants []grant) ([]grant, error)) error {
+func (wk *Wiki) changeGrants(change func(grants []Grant) ([]Grant, error)) error {
 	wk.grantsMu.Lock()
 	defer wk.grantsMu.Unlock()
 	if err := os.MkdirAll(filepath.Dir(wk.grantsPath()), 0o777); err != nil {
 		return err
 	}
-	unlock, err := lockFile(wk.grantsPath() + ".lock")
+	unlock, err := LockFile(wk.grantsPath() + ".lock")
 	if err != nil {
 		return err
 	}
 	defer unlock()
-	grants, err := wk.readGrants()
+	grants, err := wk.ReadGrants()
 	if err != nil {
 		return err
 	}
@@ -201,7 +201,7 @@ func (wk *Wiki) changeGrants(change func(grants []grant) ([]grant, error)) error
 		return err
 	}
 	if grants == nil {
-		grants = []grant{}
+		grants = []Grant{}
 	}
 	b, _ := json.MarshalIndent(grants, "", "  ")
 	err = settingsfile.Write(wk.grantsPath(), string(b)+"\n")
@@ -211,69 +211,69 @@ func (wk *Wiki) changeGrants(change func(grants []grant) ([]grant, error)) error
 	return err
 }
 
-// errNoGrant: the token belongs to no connection (wrong, expired, revoked:
+// ErrNoGrant: the token belongs to no connection (wrong, expired, revoked:
 // the same).
-var errNoGrant = errors.New("no such connection")
+var ErrNoGrant = errors.New("no such connection")
 
-func sameHash(a, b string) bool {
+func SameHash(a, b string) bool {
 	return a != "" && subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1
 }
 
-func (wk *Wiki) grantDay() string { return wk.now().Format("2006-01-02") }
+func (wk *Wiki) grantDay() string { return wk.Now().Format("2006-01-02") }
 
-// grantTokens: a connection's new pair of tokens, to hand out once.
-type grantTokens struct{ Access, Refresh string }
+// GrantTokens: a connection's new pair of tokens, to hand out once.
+type GrantTokens struct{ Access, Refresh string }
 
 // renew gives g a new pair of tokens; the refresh token before is
 // remembered.
-func (g *grant) renew(wk *Wiki) grantTokens {
-	t := grantTokens{newToken(), newToken()}
+func (g *Grant) renew(wk *Wiki) GrantTokens {
+	t := GrantTokens{NewToken(), NewToken()}
 	g.PrevRefresh = g.Refresh
-	g.Access, g.AccessExpires = hashToken(t.Access), wk.now().Add(accessLifetime).UTC().Truncate(time.Second)
-	g.Refresh, g.RefreshExpires = hashToken(t.Refresh), wk.now().Add(refreshLifetime).UTC().Truncate(time.Second)
+	g.Access, g.AccessExpires = HashToken(t.Access), wk.Now().Add(AccessLifetime).UTC().Truncate(time.Second)
+	g.Refresh, g.RefreshExpires = HashToken(t.Refresh), wk.Now().Add(refreshLifetime).UTC().Truncate(time.Second)
 	g.Used = wk.grantDay()
 	return t
 }
 
-// newGrant: a connection of user's for the client (its name, the hash of
+// NewGrant: a connection of user's for the client (its name, the hash of
 // its id, the host its answer goes to; l: what it is given less than user
 // has), its first tokens, and its id.
-func (wk *Wiki) newGrant(user, client, clientHash, redirect string, l less) (grantTokens, string, error) {
-	g := grant{ID: newToken()[:16], User: user, Client: client, ClientHash: clientHash, Redirect: redirect, less: l,
-		Made: wk.now().UTC().Truncate(time.Second)}
+func (wk *Wiki) NewGrant(user, client, clientHash, redirect string, l Less) (GrantTokens, string, error) {
+	g := Grant{ID: NewToken()[:16], User: user, Client: client, ClientHash: clientHash, Redirect: redirect, Less: l,
+		Made: wk.Now().UTC().Truncate(time.Second)}
 	t := g.renew(wk)
 	g.PrevRefresh = ""
-	return t, g.ID, wk.changeGrants(func(grants []grant) ([]grant, error) { return append(grants, g), nil })
+	return t, g.ID, wk.changeGrants(func(grants []Grant) ([]Grant, error) { return append(grants, g), nil })
 }
 
-// refreshGrant: the connection's next pair of tokens for the refresh token
+// RefreshGrant: the connection's next pair of tokens for the refresh token
 // given by the client (clientHash). A refresh token used a second time was
 // copied (the client, or a thief, has a newer one): the connection ends.
 // may: the user may still have one (else nothing changes).
-func (wk *Wiki) refreshGrant(refresh, clientHash string, may func(user string) bool) (t grantTokens, user string, err error) {
-	hash := hashToken(refresh)
+func (wk *Wiki) RefreshGrant(refresh, clientHash string, may func(user string) bool) (t GrantTokens, user string, err error) {
+	hash := HashToken(refresh)
 	reused := false
-	err = wk.changeGrants(func(grants []grant) ([]grant, error) {
+	err = wk.changeGrants(func(grants []Grant) ([]Grant, error) {
 		for i := range grants {
 			g := &grants[i]
 			switch {
-			case sameHash(g.Refresh, hash) && sameHash(g.ClientHash, clientHash):
+			case SameHash(g.Refresh, hash) && SameHash(g.ClientHash, clientHash):
 				if !may(g.User) {
-					return nil, errNoGrant
+					return nil, ErrNoGrant
 				}
 				t, user = g.renew(wk), g.User
 				return grants, nil
-			case sameHash(g.PrevRefresh, hash):
+			case SameHash(g.PrevRefresh, hash):
 				reused = true
-				logf("connection %s (%s, %s): a refresh token was used twice; the connection is ended",
+				Logf("connection %s (%s, %s): a refresh token was used twice; the connection is ended",
 					g.ID, g.Client, userLabel(g.User))
 				return slices.Delete(grants, i, i+1), nil
 			}
 		}
-		return nil, errNoGrant
+		return nil, ErrNoGrant
 	})
 	if reused {
-		return grantTokens{}, "", errNoGrant
+		return GrantTokens{}, "", ErrNoGrant
 	}
 	return t, user, err
 }
@@ -285,25 +285,25 @@ func userLabel(user string) string {
 	return user + "'s"
 }
 
-// grantOf: the connection the access token belongs to, nil if none (wrong
+// GrantOf: the connection the access token belongs to, nil if none (wrong
 // or expired). The day it is used is kept, once a day.
-func (wk *Wiki) grantOf(access string) *grant {
+func (wk *Wiki) GrantOf(access string) *Grant {
 	if access == "" {
 		return nil
 	}
-	grants, err := wk.readGrants()
+	grants, err := wk.ReadGrants()
 	if err != nil {
-		logf("%v", err)
+		Logf("%v", err)
 		return nil
 	}
-	hash := hashToken(access)
+	hash := HashToken(access)
 	for i := range grants {
 		g := grants[i]
-		if !sameHash(g.Access, hash) || !wk.now().Before(g.AccessExpires) {
+		if !SameHash(g.Access, hash) || !wk.Now().Before(g.AccessExpires) {
 			continue
 		}
 		if g.Used != wk.grantDay() {
-			err := wk.changeGrants(func(grants []grant) ([]grant, error) {
+			err := wk.changeGrants(func(grants []Grant) ([]Grant, error) {
 				for i := range grants {
 					if grants[i].ID == g.ID {
 						grants[i].Used = wk.grantDay()
@@ -312,7 +312,7 @@ func (wk *Wiki) grantOf(access string) *grant {
 				return grants, nil
 			})
 			if err != nil {
-				logf("%v", err)
+				Logf("%v", err)
 			}
 		}
 		return &g
@@ -320,12 +320,12 @@ func (wk *Wiki) grantOf(access string) *grant {
 	return nil
 }
 
-// revokeGrants ends the connections gone says to; how many there were.
-func (wk *Wiki) revokeGrants(gone func(g grant) bool) (n int, err error) {
+// RevokeGrants ends the connections gone says to; how many there were.
+func (wk *Wiki) RevokeGrants(gone func(g Grant) bool) (n int, err error) {
 	if _, statErr := os.Stat(wk.grantsPath()); errors.Is(statErr, os.ErrNotExist) {
 		return 0, nil // none were ever made: no file for it
 	}
-	err = wk.changeGrants(func(grants []grant) ([]grant, error) {
+	err = wk.changeGrants(func(grants []Grant) ([]Grant, error) {
 		before := len(grants)
 		grants = slices.DeleteFunc(grants, gone)
 		n = before - len(grants)
@@ -334,83 +334,83 @@ func (wk *Wiki) revokeGrants(gone func(g grant) bool) (n int, err error) {
 	return n, err
 }
 
-// endGrantOf ends the connection token belongs to, as its access token or
+// EndGrantOf ends the connection token belongs to, as its access token or
 // its refresh token (the one before too: a client that lost the answer to a
 // refresh has no newer), also an access token past its hour. clientHash,
 // when the client named itself, must be the connection's. No such
 // connection is no error, and writes nothing.
-func (wk *Wiki) endGrantOf(token, clientHash string) error {
-	hash := hashToken(token)
-	grants, err := wk.readGrants()
+func (wk *Wiki) EndGrantOf(token, clientHash string) error {
+	hash := HashToken(token)
+	grants, err := wk.ReadGrants()
 	if err != nil {
 		return err
 	}
 	for _, g := range grants {
-		if !sameHash(g.Access, hash) && !sameHash(g.Refresh, hash) && !sameHash(g.PrevRefresh, hash) ||
-			clientHash != "" && !sameHash(g.ClientHash, clientHash) {
+		if !SameHash(g.Access, hash) && !SameHash(g.Refresh, hash) && !SameHash(g.PrevRefresh, hash) ||
+			clientHash != "" && !SameHash(g.ClientHash, clientHash) {
 			continue
 		}
-		n, err := wk.revokeGrants(func(o grant) bool { return o.ID == g.ID })
+		n, err := wk.RevokeGrants(func(o Grant) bool { return o.ID == g.ID })
 		if err != nil {
 			return err
 		}
 		if n > 0 {
-			logf("connection %s (%s, %s): ended by its client", g.ID, g.Client, userLabel(g.User))
+			Logf("connection %s (%s, %s): ended by its client", g.ID, g.Client, userLabel(g.User))
 		}
 	}
 	return nil
 }
 
-// revokeGrantsOf ends every connection of user's (they were removed, or
+// RevokeGrantsOf ends every connection of user's (they were removed, or
 // set a new password by a reset link); a failure is logged.
-func (wk *Wiki) revokeGrantsOf(user string) int {
-	n, err := wk.revokeGrants(func(g grant) bool { return g.User == user })
+func (wk *Wiki) RevokeGrantsOf(user string) int {
+	n, err := wk.RevokeGrants(func(g Grant) bool { return g.User == user })
 	if err != nil {
-		logf("ending %s connections: %v", userLabel(user), err)
+		Logf("ending %s connections: %v", userLabel(user), err)
 	}
 	return n
 }
 
-// userGrant: the connection id of user's, if there is one.
-func (wk *Wiki) userGrant(user, id string) (grant, bool) {
-	grants, err := wk.readGrants()
+// UserGrant: the connection id of user's, if there is one.
+func (wk *Wiki) UserGrant(user, id string) (Grant, bool) {
+	grants, err := wk.ReadGrants()
 	if err != nil {
-		logf("%v", err)
+		Logf("%v", err)
 	}
 	for _, g := range grants {
 		if g.ID == id && g.User == user {
 			return g, true
 		}
 	}
-	return grant{}, false
+	return Grant{}, false
 }
 
-// errGrantChanged: a connection isn't as it was when its user chose what
+// ErrGrantChanged: a connection isn't as it was when its user chose what
 // to change (another tab changed it meanwhile).
-var errGrantChanged = errors.New("that connection was changed meanwhile: look at what it has now, and choose again")
+var ErrGrantChanged = errors.New("that connection was changed meanwhile: look at what it has now, and choose again")
 
-// reachGrant gives the connection id of user's what to says it is given
+// ReachGrant gives the connection id of user's what to says it is given
 // less than its user has, if it still has had (as its user saw it when
-// they chose: else errGrantChanged); found false: none such. Its tokens
+// they chose: else ErrGrantChanged); found false: none such. Its tokens
 // stay; the next call with them is asked with the new reach
 // (connectionUser), as is every refresh. Whether the change may be made
 // (beyond, and the password) is for the caller to have asked.
-func (wk *Wiki) reachGrant(user, id string, had, to less) (found bool, err error) {
-	err = wk.changeGrants(func(grants []grant) ([]grant, error) {
+func (wk *Wiki) ReachGrant(user, id string, had, to Less) (found bool, err error) {
+	err = wk.changeGrants(func(grants []Grant) ([]Grant, error) {
 		for i := range grants {
 			g := &grants[i]
 			if g.ID != id || g.User != user {
 				continue
 			}
-			if g.less.beyond(had) || had.beyond(g.less) {
-				return nil, errGrantChanged
+			if g.Less.Beyond(had) || had.Beyond(g.Less) {
+				return nil, ErrGrantChanged
 			}
-			g.less, found = to, true
+			g.Less, found = to, true
 			return grants, nil
 		}
-		return nil, errNoGrant
+		return nil, ErrNoGrant
 	})
-	if errors.Is(err, errNoGrant) {
+	if errors.Is(err, ErrNoGrant) {
 		return false, nil
 	}
 	return found, err

@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// lastCommitsWiki: a wiki with users (alice, bob) in git, and lastCommits
+// lastCommitsWiki: a wiki with users (alice, bob) in git, and LastCommits
 // starting over in it.
 func lastCommitsWiki(t *testing.T, users bool) *Wiki {
 	t.Helper()
@@ -17,18 +17,18 @@ func lastCommitsWiki(t *testing.T, users bool) *Wiki {
 	}
 	text := ""
 	if users {
-		text = "[user alice]\npassword = " + hashPassword("alice-pw") + "\n[user bob]\npassword = " + hashPassword("bob-pw") + "\n"
+		text = "[user alice]\npassword = " + HashPassword("alice-pw") + "\n[user bob]\npassword = " + HashPassword("bob-pw") + "\n"
 	}
 	wk, _ := configWiki(t, text)
-	wk.cfg.GitEnabled = true
-	wk.gitSetup()
+	wk.Cfg.GitEnabled = true
+	wk.GitSetup()
 	return wk
 }
 
 // writePageSaying writes a page whose text is what (each change another).
 func writePageSaying(t *testing.T, wk *Wiki, rel, what string) string {
 	t.Helper()
-	path := filepath.Join(wk.cfg.Data, filepath.FromSlash(rel))
+	path := filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
 	if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil {
 		t.Fatal(err)
 	}
@@ -38,11 +38,11 @@ func writePageSaying(t *testing.T, wk *Wiki, rel, what string) string {
 	return path
 }
 
-// commitPage changes a page and commits it, by Zonewiki's gitCommit.
+// commitPage changes a page and commits it, by Zonewiki's GitCommit.
 func commitPage(t *testing.T, wk *Wiki, rel, user, msg string) string {
 	t.Helper()
 	path := writePageSaying(t, wk, rel, msg)
-	if err := wk.gitCommit(user, msg, path); err != nil {
+	if err := wk.GitCommit(user, msg, path); err != nil {
 		t.Fatal(err)
 	}
 	return path
@@ -52,24 +52,24 @@ func commitPage(t *testing.T, wk *Wiki, rel, user, msg string) string {
 func byHand(t *testing.T, wk *Wiki, rel, author string) {
 	t.Helper()
 	writePageSaying(t, wk, rel, "by hand, "+author)
-	if r := wk.runGit("add", "--", rel); r.Code != 0 {
+	if r := wk.RunGit("add", "--", rel); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
-	if r := wk.runGit("commit", "-q", "--author", author+" <"+author+"@example.com>", "-m", "by hand", "--", rel); r.Code != 0 {
+	if r := wk.RunGit("commit", "-q", "--author", author+" <"+author+"@example.com>", "-m", "by hand", "--", rel); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
 }
 
-// whoFor: who changed each page last, as whoChanged tells user.
-func whoFor(t *testing.T, wk *Wiki, user asker, slugs ...string) map[string]string {
+// whoFor: who changed each page last, as WhoChanged tells user.
+func whoFor(t *testing.T, wk *Wiki, user Asker, slugs ...string) map[string]string {
 	t.Helper()
-	by := wk.whoChanged(&Req{user: user})
+	by := wk.WhoChanged(&Req{User: user})
 	if by == nil {
 		t.Fatal("not known")
 	}
 	out := map[string]string{}
 	for _, slug := range slugs {
-		st, err := os.Stat(filepath.Join(wk.cfg.Data, slug+".md"))
+		st, err := os.Stat(filepath.Join(wk.Cfg.Data, slug+".md"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -95,12 +95,12 @@ func wantWho(t *testing.T, what string, got, want map[string]string) {
 func TestWhoChangedAPage(t *testing.T) {
 	wk := lastCommitsWiki(t, true)
 	commitPage(t, wk, "p.md", "alice", "Update p")
-	commitPage(t, wk, "q.md", "bob", "Update q (MCP)"+commitTrailers("Claude", ""))
-	commitPage(t, wk, "r.md", "alice", "Update r (MCP)"+commitTrailers("", ""))
+	commitPage(t, wk, "q.md", "bob", "Update q (MCP)"+CommitTrailers("Claude", ""))
+	commitPage(t, wk, "r.md", "alice", "Update r (MCP)"+CommitTrailers("", ""))
 	commitPage(t, wk, "s (MCP).md", "alice", "Update s (MCP)") // a person's: no trailer says an assistant's
 	commitPage(t, wk, "z.md", "", "Update z")
 	byHand(t, wk, "notes/h.md", "carol")
-	commitPage(t, wk, "v.md", visitor, "Update v")
+	commitPage(t, wk, "v.md", Visitor, "Update v")
 	later := commitPage(t, wk, "later.md", "alice", "Update later")
 	writeTestPage(t, wk, "new.md")
 	writePageSaying(t, wk, "later.md", "Changed on disk")
@@ -109,11 +109,11 @@ func TestWhoChangedAPage(t *testing.T) {
 		t.Fatal(err)
 	}
 	slugs := []string{"p", "q", "r", "s (MCP)", "z", "notes/h", "v", "later", "new"}
-	wantWho(t, "alice", whoFor(t, wk, asUser("alice"), slugs...), map[string]string{
+	wantWho(t, "alice", whoFor(t, wk, AsUser("alice"), slugs...), map[string]string{
 		"p": "by alice", "q": "by bob through Claude", "r": "by alice's assistant", "s (MCP)": "by alice", "z": "",
 		"notes/h": "by carol", "v": "by anonymous", "later": "", "new": "",
 	})
-	wantWho(t, "a visitor", whoFor(t, wk, asUser(visitor), slugs...), map[string]string{
+	wantWho(t, "a visitor", whoFor(t, wk, AsUser(Visitor), slugs...), map[string]string{
 		"p": "", "q": "by an assistant through Claude", "r": "by an assistant", "s (MCP)": "", "z": "",
 		"notes/h": "", "v": "by anonymous", "later": "", "new": "",
 	})
@@ -123,9 +123,9 @@ func TestWhoChangedAPage(t *testing.T) {
 func TestWhoChangedWithoutUsers(t *testing.T) {
 	wk := lastCommitsWiki(t, false)
 	commitPage(t, wk, "p.md", "", "Update p")
-	commitPage(t, wk, "q.md", "", "Update q (MCP)"+commitTrailers("Claude", ""))
+	commitPage(t, wk, "q.md", "", "Update q (MCP)"+CommitTrailers("Claude", ""))
 	byHand(t, wk, "h.md", "carol")
-	wantWho(t, "no users", whoFor(t, wk, asUser(""), "p", "q", "h"), map[string]string{
+	wantWho(t, "no users", whoFor(t, wk, AsUser(""), "p", "q", "h"), map[string]string{
 		"p": "", "q": "by an assistant through Claude", "h": "",
 	})
 }
@@ -138,22 +138,22 @@ func TestWhoChangedWithoutUsers(t *testing.T) {
 func TestLastCommitsFollowTheRepository(t *testing.T) {
 	wk := lastCommitsWiki(t, true)
 	a, b := writePageSaying(t, wk, "a.md", "a"), writePageSaying(t, wk, "b.md", "b")
-	if err := wk.gitCommit("bob", "Make a and b", a, b); err != nil {
+	if err := wk.GitCommit("bob", "Make a and b", a, b); err != nil {
 		t.Fatal(err)
 	}
 	for i := range 20 {
-		commitPage(t, wk, "other.md", "bob", "Update other "+itoa(i))
+		commitPage(t, wk, "other.md", "bob", "Update other "+Itoa(i))
 	}
 	commitPage(t, wk, "a.md", "alice", "Update a")
 	commitPage(t, wk, "b.md", "alice", "Update b")
-	if err := os.Remove(filepath.Join(wk.cfg.Data, "other.md")); err != nil {
+	if err := os.Remove(filepath.Join(wk.Cfg.Data, "other.md")); err != nil {
 		t.Fatal(err)
 	}
-	if err := wk.gitCommit("bob", "Delete other", filepath.Join(wk.cfg.Data, "other.md")); err != nil {
+	if err := wk.GitCommit("bob", "Delete other", filepath.Join(wk.Cfg.Data, "other.md")); err != nil {
 		t.Fatal(err)
 	}
 	before, scanned := wk.lastCommitGits.Load(), wk.scannedCommits.Load()
-	alice := asUser("alice")
+	alice := AsUser("alice")
 	wantWho(t, "scanned", whoFor(t, wk, alice, "a", "b"), map[string]string{"a": "by alice", "b": "by alice"})
 	if n := wk.scannedCommits.Load() - scanned; n != 3 {
 		t.Errorf("the scan read %d commits, want 3 (the deletion, b, a)", n)
@@ -163,7 +163,7 @@ func TestLastCommitsFollowTheRepository(t *testing.T) {
 	}
 	asked := func() int64 {
 		before := wk.lastCommitGits.Load()
-		if wk.whoChanged(&Req{user: alice}) == nil {
+		if wk.WhoChanged(&Req{User: alice}) == nil {
 			t.Fatal("not known")
 		}
 		return wk.lastCommitGits.Load() - before
@@ -171,13 +171,13 @@ func TestLastCommitsFollowTheRepository(t *testing.T) {
 	if n := asked(); n != 0 {
 		t.Errorf("nothing moved: git asked %d times", n)
 	}
-	commitPage(t, wk, "a.md", "bob", "Update a (MCP)"+commitTrailers("Claude", ""))
+	commitPage(t, wk, "a.md", "bob", "Update a (MCP)"+CommitTrailers("Claude", ""))
 	byHand(t, wk, "b.md", "carol")
 	commitPage(t, wk, "c.md", "alice", "Update c")
 	if err := os.Remove(b); err != nil {
 		t.Fatal(err)
 	}
-	if err := wk.gitCommit("bob", "Delete b", b); err != nil {
+	if err := wk.GitCommit("bob", "Delete b", b); err != nil {
 		t.Fatal(err)
 	}
 	writeTestPage(t, wk, "b.md") // there again, never committed
@@ -187,13 +187,13 @@ func TestLastCommitsFollowTheRepository(t *testing.T) {
 	if n := asked(); n != 0 {
 		t.Errorf("seen the moves: git asked %d times", n)
 	}
-	if err := os.Remove(filepath.Join(wk.cfg.Data, "b.md")); err != nil {
+	if err := os.Remove(filepath.Join(wk.Cfg.Data, "b.md")); err != nil {
 		t.Fatal(err)
 	}
 	// Back three commits (to bob's assistant's change of a): c is not in
 	// git any more, b is alice's again (its file as old as her commit: a
 	// checkout makes it newer, and then whose it is isn't said).
-	if r := wk.runGit("reset", "-q", "--hard", "HEAD~3"); r.Code != 0 {
+	if r := wk.RunGit("reset", "-q", "--hard", "HEAD~3"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
 	past := time.Now().Add(-time.Hour)

@@ -24,7 +24,7 @@ import (
 // 5.5 MB, 1.5 MB gzipped).
 func servePublic(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("path")
-	files := publicFiles()
+	files := PublicFiles()
 	if strings.HasPrefix(name, "vendor/") {
 		w.Header().Set("Cache-Control", "public, max-age=86400")
 		if ext := filepath.Ext(name); ext == ".js" || ext == ".css" {
@@ -72,7 +72,7 @@ func serveGzipped(w http.ResponseWriter, r *http.Request, files fs.FS, name stri
 	if err != nil || st.IsDir() {
 		return false
 	}
-	mtime := modTime(st)
+	mtime := ModTime(st)
 	gzipped.Lock()
 	e, ok := gzipped.m[name]
 	gzipped.Unlock()
@@ -124,7 +124,7 @@ func serveFS(w http.ResponseWriter, r *http.Request, files fs.FS, name, disposit
 	serveOpened(w, r, f, name, disposition)
 }
 
-// servePath serves the file at path (one its caller found: uploadPath), by
+// servePath serves the file at path (one its caller found: UploadPath), by
 // name, as serveFS does.
 func servePath(w http.ResponseWriter, r *http.Request, path, name, disposition string) {
 	f, err := os.Open(path)
@@ -149,5 +149,5 @@ func serveOpened(w http.ResponseWriter, r *http.Request, f fs.File, name, dispos
 		w.Header().Set("Content-Disposition",
 			mime.FormatMediaType(disposition, map[string]string{"filename": filepath.Base(name)}))
 	}
-	http.ServeContent(w, r, name, modTime(st), content)
+	http.ServeContent(w, r, name, ModTime(st), content)
 }

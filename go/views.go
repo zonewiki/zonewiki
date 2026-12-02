@@ -81,7 +81,7 @@ var views = func() map[string]*template.Template {
 func macro(name string, data any) template.HTML {
 	var b bytes.Buffer
 	if err := partials.ExecuteTemplate(&b, name, data); err != nil {
-		logf("rendering %s: %v", name, err)
+		Logf("rendering %s: %v", name, err)
 	}
 	return template.HTML(b.String())
 }
@@ -130,13 +130,13 @@ var modules = [][3]string{{"wiki", "Wiki", "/"}, {"groups", "Groups", "/groups"}
 func taskCountsTitle(c TaskCounts) string {
 	var parts []string
 	if c.Focus > 0 {
-		parts = append(parts, itoa(c.Focus)+" for today")
+		parts = append(parts, Itoa(c.Focus)+" for today")
 	}
 	if c.Overdue > 0 {
-		parts = append(parts, itoa(c.Overdue)+" overdue")
+		parts = append(parts, Itoa(c.Overdue)+" overdue")
 	}
 	if c.Today > 0 {
-		parts = append(parts, itoa(c.Today)+" due today")
+		parts = append(parts, Itoa(c.Today)+" due today")
 	}
 	if len(parts) == 0 {
 		return "Tasks"
@@ -146,12 +146,12 @@ func taskCountsTitle(c TaskCounts) string {
 
 // taskCountsOnce: taskCounts once per request, with its tooltip.
 func (sv *server) taskCountsOnce(rq *Req) TaskCounts {
-	if rq.counts == nil {
+	if rq.Counts == nil {
 		c := sv.taskCounts(rq)
 		c.Title = taskCountsTitle(c)
-		rq.counts = &c
+		rq.Counts = &c
 	}
-	return *rq.counts
+	return *rq.Counts
 }
 
 // tasksLinkHref: where the Tasks links go: back to the view of the list
@@ -159,25 +159,25 @@ func (sv *server) taskCountsOnce(rq *Req) TaskCounts {
 // the user still sees it there; else My tasks (/tasks?mine=1). With no
 // list in the wiki /tasks, which is the same tasks.
 func (sv *server) tasksLinkHref(rq *Req) string {
-	if len(rq.taskLists(sv.wk)) == 0 {
+	if len(rq.TaskLists(sv.wk)) == 0 {
 		return "/tasks"
 	}
-	place := rq.tasksPlace // on /tasks the view it shows, else the cookie's
-	if place == "" && rq.asked != nil {
-		if value, ok := rq.asked.cookie(tasksPlaceCookie); ok {
+	place := rq.TasksPlace // on /tasks the view it shows, else the cookie's
+	if place == "" && rq.Asked != nil {
+		if value, ok := rq.Asked.Cookie(tasksPlaceCookie); ok {
 			place, _ = url.QueryUnescape(value)
 		}
 	}
-	if href := rq.placeHref(sv.wk, place); href != "" {
+	if href := rq.PlaceHref(sv.wk, place); href != "" {
 		return href
 	}
-	return mineHref
+	return MineHref
 }
 
 // tasksPlaceCookie: the view /tasks showed last (a key of the list
 // switcher: "mine", "inbox", "list:<ref>", "all"), for the Tasks links to
 // go back to. A cookie of the browser's session: it holds nothing but the
-// key, and placeHref asks again whether the user sees that view.
+// key, and PlaceHref asks again whether the user sees that view.
 const tasksPlaceCookie = "zone-tasks-place"
 
 // rememberTasksPlace: /tasks shows place; the Tasks links go there from now.
@@ -217,10 +217,10 @@ type moduleLink struct {
 
 func (sv *server) moduleLinks(rq *Req) []moduleLink {
 	current := sv.currentModule(rq)
-	users := sv.wk.privateFolder(rq.who()) != ""
-	viewer := sv.wk.settings().isViewer(sv.wk, rq.who().Name)
+	users := sv.wk.PrivateFolder(rq.Who()) != ""
+	viewer := sv.wk.Settings().IsViewer(sv.wk, rq.Who().Name)
 	var out []moduleLink
-	groups := sv.wk.groupsFor(rq.who()) // the groups the user is in: Groups, for who is in one
+	groups := sv.wk.GroupsFor(rq.Who()) // the groups the user is in: Groups, for who is in one
 	for _, m := range modules {
 		if m[0] == "private" && !users || viewer && (m[0] == "private" || m[0] == "notes") {
 			continue // a viewer makes nothing: no private pages, no notes
@@ -228,7 +228,7 @@ func (sv *server) moduleLinks(rq *Req) []moduleLink {
 		if m[0] == "groups" && len(groups) == 0 {
 			continue
 		}
-		if rq.who().Name == visitor && m[0] != "wiki" {
+		if rq.Who().Name == Visitor && m[0] != "wiki" {
 			continue // a visitor has the wiki's pages alone
 		}
 		group := 0
@@ -245,7 +245,7 @@ func (sv *server) moduleLinks(rq *Req) []moduleLink {
 			// One group: its home, under its name. Several: the list of them.
 			link.Tip, link.Groups = "Your groups: "+strings.Join(groups, ", "), groups
 			if len(groups) == 1 {
-				link.Href, link.Tip = groupHomeURL(groups[0]), "@"+groups[0]+": "+sv.wk.groupWho(groups[0])+" its pages"
+				link.Href, link.Tip = GroupHomeURL(groups[0]), "@"+groups[0]+": "+sv.wk.GroupWho(groups[0])+" its pages"
 				link.Name, link.Groups = groups[0], nil
 			}
 		}
@@ -256,7 +256,7 @@ func (sv *server) moduleLinks(rq *Req) []moduleLink {
 		}
 		out = append(out, link)
 	}
-	if rq.who().Name != visitor {
+	if rq.Who().Name != Visitor {
 		out = append(out, moduleLink{Key: "menu", Label: "Account", Menu: true})
 	}
 	return out
@@ -268,10 +268,10 @@ var moduleViewRE = regexp.MustCompile(`^/(?:page|history)/(.+)$`)
 // "notes", "private" (a page in your own private folder), "wiki", or ""
 // for views of none (search results, login).
 func (sv *server) currentModule(rq *Req) string {
-	if rq == nil || rq.asked == nil {
+	if rq == nil || rq.Asked == nil {
 		return ""
 	}
-	p := rq.asked.path
+	p := rq.Asked.Path
 	switch p {
 	case "/tasks":
 		return "tasks"
@@ -286,16 +286,16 @@ func (sv *server) currentModule(rq *Req) string {
 		return ""
 	}
 	m := moduleViewRE.FindStringSubmatch(p)
-	if rq.who().Name == visitor {
+	if rq.Who().Name == Visitor {
 		return "wiki" // a public wiki's visitor has the pages alone
 	}
-	if m != nil && sv.wk.isQuicknote(m[1]) {
+	if m != nil && sv.wk.IsQuicknote(m[1]) {
 		return "notes"
 	}
-	if m != nil && sv.wk.ownPrivate(rq.who(), m[1]) {
+	if m != nil && sv.wk.OwnPrivate(rq.Who(), m[1]) {
 		return "private"
 	}
-	if m != nil && sv.wk.placeOf(m[1]).forMembers() && sv.wk.canSee(rq.who(), m[1]) {
+	if m != nil && sv.wk.PlaceOf(m[1]).ForMembers() && sv.wk.CanSee(rq.Who(), m[1]) {
 		return "groups"
 	}
 	return "wiki"
@@ -303,7 +303,7 @@ func (sv *server) currentModule(rq *Req) string {
 
 // breadcrumbView: what the breadcrumb template shows.
 type breadcrumbView struct {
-	Crumbs      []crumb
+	Crumbs      []Crumb
 	Key, Title  string // the view's name for the navigation trail
 	HasKey      bool   // false: no trail stop
 	RightHTML   template.HTML
@@ -313,9 +313,9 @@ type breadcrumbView struct {
 
 // breadcrumb: the module switcher, then crumbs. key and title name the
 // view for the navigation trail (js/chrome.js); hasKey false: no trail stop.
-func (sv *server) breadcrumb(rq *Req, crumbs []crumb, key string, hasKey bool, title string, right template.HTML) template.HTML {
+func (sv *server) breadcrumb(rq *Req, crumbs []Crumb, key string, hasKey bool, title string, right template.HTML) template.HTML {
 	return macro("breadcrumb", breadcrumbView{Crumbs: crumbs, Key: key, HasKey: hasKey, Title: title,
-		RightHTML: right, ModuleLinks: sv.moduleLinks(rq), AppName: appName})
+		RightHTML: right, ModuleLinks: sv.moduleLinks(rq), AppName: AppName})
 }
 
 // buildBreadcrumb: a page's breadcrumb: its folders, the page, and extra
@@ -325,12 +325,12 @@ func (sv *server) breadcrumb(rq *Req, crumbs []crumb, key string, hasKey bool, t
 // A page in a private or a group's folder names its place, not its path:
 // "🔒 Private › Diary" and "👥 dev › Roadmap", the first crumb leading to
 // the place's home, so such a folder is never taken for one of the wiki's.
-func (sv *server) buildBreadcrumb(rq *Req, slug, title string, right template.HTML, query string, extra ...crumb) template.HTML {
+func (sv *server) buildBreadcrumb(rq *Req, slug, title string, right template.HTML, query string, extra ...Crumb) template.HTML {
 	parts := strings.Split(slug, "/")
-	var crumbs []crumb
+	var crumbs []Crumb
 	first := 0
 	if rq != nil && len(parts) > 2 {
-		if c, ok := sv.wk.placeCrumb(sv.wk.placeOf(slug), rq.who()); ok {
+		if c, ok := sv.wk.PlaceCrumb(sv.wk.PlaceOf(slug), rq.Who()); ok {
 			crumbs, first = append(crumbs, c), 2
 		}
 	}
@@ -338,13 +338,13 @@ func (sv *server) buildBreadcrumb(rq *Req, slug, title string, right template.HT
 		if i < first {
 			continue
 		}
-		crumbs = append(crumbs, crumb{mdtext.TitleWords(strings.ReplaceAll(part, "-", " ")), mdtext.PathURL("page", strings.Join(parts[:i+1], "/"))})
+		crumbs = append(crumbs, Crumb{mdtext.TitleWords(strings.ReplaceAll(part, "-", " ")), mdtext.PathURL("page", strings.Join(parts[:i+1], "/"))})
 	}
 	href := ""
 	if len(extra) > 0 || query != "" {
 		href = mdtext.PathURL("page", slug) + query
 	}
-	crumbs = append(crumbs, crumb{title, href})
+	crumbs = append(crumbs, Crumb{title, href})
 	return sv.breadcrumb(rq, append(crumbs, extra...), slug, true, title, right)
 }
 
@@ -359,7 +359,7 @@ type pageShell struct {
 	Module             string       // the module the page is in (currentModule); "" in the editor
 	ModuleLinks        []moduleLink // the module switcher's and the action bar's links (moduleLinks)
 	Sharing, Users     bool
-	Semantic           string // semanticStatus
+	Semantic           string // SemanticStatus
 	AppName, Version   string
 	Build, SourceURL   string
 	Commit             string // the build's commit, "" when unknown
@@ -392,7 +392,7 @@ type pageShell struct {
 	// come back to this view.
 	Visitor bool
 	SignIn  string
-	// Groups: the groups whose places are theirs (groupsFor), for the
+	// Groups: the groups whose places are theirs (GroupsFor), for the
 	// search modal's Where menu; nil without users or actions.
 	Groups []string
 }
@@ -412,27 +412,27 @@ type viewData interface{ setShell(*pageShell) }
 // search or write); the editor has its own toolbar instead. wide: a page
 // view with side columns on big screens.
 func (sv *server) page(w http.ResponseWriter, rq *Req, status int, name, title string, o shell, data viewData) {
-	s := sv.wk.settings()
+	s := sv.wk.Settings()
 	sh := &pageShell{
 		Title: title, Editor: o.editor, Wide: o.wide, ShowActions: !o.noActions && !o.editor,
-		BadgeInForm: o.badgeInForm, Sharing: rq.sharing, Semantic: sv.wk.semanticStatus(),
-		AppName: appName, Version: version, Build: sv.wk.cfg.Build, SourceURL: sourceURL, AllowRemote: sv.wk.cfg.AllowRemote,
+		BadgeInForm: o.badgeInForm, Sharing: rq.Sharing, Semantic: sv.wk.SemanticStatus(),
+		AppName: AppName, Version: Version, Build: sv.wk.Cfg.Build, SourceURL: SourceURL, AllowRemote: sv.wk.Cfg.AllowRemote,
 		Locale: s.Locale, DateFormat: s.DateFormat,
 		// Only signed in: the login page has no one to sign out.
-		SignOut: s.authOn() && rq.signedIn(), ChangePassword: sv.mayChangePassword(rq), SetLogin: sv.setLoginHref(), User: rq.user.Name, Users: s.Users != nil, Admin: s.isAdmin(rq.user.Name),
-		Viewer: s.isViewer(sv.wk, rq.user.Name), Notice: s.Notice,
+		SignOut: s.AuthOn() && rq.SignedIn(), ChangePassword: sv.mayChangePassword(rq), SetLogin: sv.setLoginHref(), User: rq.User.Name, Users: s.Users != nil, Admin: s.IsAdmin(rq.User.Name),
+		Viewer: s.IsViewer(sv.wk, rq.User.Name), Notice: s.Notice,
 	}
-	if !o.editor && !rq.signedIn() {
+	if !o.editor && !rq.SignedIn() {
 		sh.Imprint, sh.Privacy = s.Imprint, s.Privacy
 	}
-	if rq.user.Name == visitor {
+	if rq.User.Name == Visitor {
 		// No name, nothing of users (private pages, assignees), nothing to
 		// make but, where visitors edit, pages.
 		sh.User, sh.Users, sh.Viewer, sh.Visitor = "", false, true, true
-		sh.SignIn = "/login?next=" + url.QueryEscape(rq.asked.path)
+		sh.SignIn = "/login?next=" + url.QueryEscape(rq.Asked.Path)
 	}
 	if sh.Users {
-		sh.Groups = sv.wk.groupsFor(rq.user)
+		sh.Groups = sv.wk.GroupsFor(rq.User)
 	}
 	sh.Settings, sh.SettingsTab = sv.settingsTabs(rq), o.settings
 	sh.Usage = sv.seesUsage(rq)
@@ -441,15 +441,15 @@ func (sv *server) page(w http.ResponseWriter, rq *Req, status int, name, title s
 	}
 	if sh.ShowActions {
 		sh.ModuleLinks = sv.moduleLinks(rq)
-		sh.Changes = sv.wk.cfg.GitEnabled
-		if sh.Updates = rq.hasUpdates(sv.wk); sh.Updates {
-			sh.UpdatesNew, sh.UpdatesOpen = sv.updatesCount(rq), rq.asked != nil && rq.asked.path == updatesHref
+		sh.Changes = sv.wk.Cfg.GitEnabled
+		if sh.Updates = rq.HasUpdates(sv.wk); sh.Updates {
+			sh.UpdatesNew, sh.UpdatesOpen = sv.updatesCount(rq), rq.Asked != nil && rq.Asked.Path == UpdatesHref
 		}
-		sh.Watches = sv.wk.mayWatch(rq.user) && sv.wk.cfg.GitEnabled
+		sh.Watches = sv.wk.MayWatch(rq.User) && sv.wk.Cfg.GitEnabled
 	}
 	// The build's commit, shown in the corner: "abc1234 2026-09-26 12:00 +dirty".
-	if fields := strings.Fields(sv.wk.cfg.Build); sv.wk.cfg.Build != "unknown" && len(fields) > 0 {
-		sh.Commit, sh.Dirty = fields[0], strings.Contains(sv.wk.cfg.Build, "+dirty")
+	if fields := strings.Fields(sv.wk.Cfg.Build); sv.wk.Cfg.Build != "unknown" && len(fields) > 0 {
+		sh.Commit, sh.Dirty = fields[0], strings.Contains(sv.wk.Cfg.Build, "+dirty")
 	}
 	if data == nil {
 		data = &view{}
@@ -457,7 +457,7 @@ func (sv *server) page(w http.ResponseWriter, rq *Req, status int, name, title s
 	data.setShell(sh)
 	var buf bytes.Buffer
 	if err := views[name].ExecuteTemplate(&buf, "layout", data); err != nil {
-		logf("rendering %s: %v", name, err)
+		Logf("rendering %s: %v", name, err)
 		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 		return
 	}
@@ -481,8 +481,8 @@ type settingsTab struct{ Key, Label, Href string }
 // mayChangePassword: who asks is signed in with a password that is theirs
 // to change in the browser (not a shared account's).
 func (sv *server) mayChangePassword(rq *Req) bool {
-	s := sv.wk.settings()
-	return s.authOn() && rq.signedIn() && !s.sharedAccount(rq.user.Name)
+	s := sv.wk.Settings()
+	return s.AuthOn() && rq.SignedIn() && !s.SharedAccount(rq.User.Name)
 }
 
 // settingsTabs: the pages about whoever is signed in (with no users, about
@@ -495,7 +495,7 @@ func (sv *server) mayChangePassword(rq *Req) bool {
 // and without a login: Usage is there by its address, and from the help
 // dialog), which the menu names instead, and for a visitor.
 func (sv *server) settingsTabs(rq *Req) []settingsTab {
-	if rq == nil || rq.asked == nil || rq.user.Name == visitor {
+	if rq == nil || rq.Asked == nil || rq.User.Name == Visitor {
 		return nil
 	}
 	tabs := []settingsTab{{"assistant", "Assistant", "/assistant"}}
@@ -505,10 +505,10 @@ func (sv *server) settingsTabs(rq *Req) []settingsTab {
 	if sv.hasMailTab(rq) {
 		tabs = append(tabs, settingsTab{"notifications", "Notifications", "/notifications"})
 	}
-	if rq.user.Name != "" {
+	if rq.User.Name != "" {
 		tabs = append(tabs, settingsTab{"groups", "Groups", "/groups"})
 	}
-	if sv.seesUsage(rq) && sv.wk.settings().authOn() {
+	if sv.seesUsage(rq) && sv.wk.Settings().AuthOn() {
 		tabs = append(tabs, settingsTab{"usage", "Usage", "/usage"})
 	}
 	if len(tabs) < 2 {
@@ -519,11 +519,11 @@ func (sv *server) settingsTabs(rq *Req) []settingsTab {
 
 // settingsCrumb: a settings page's breadcrumb: Settings where the pages are
 // tabs, the page's own name (own) where it stands alone.
-func (sv *server) settingsCrumb(rq *Req, own string) []crumb {
+func (sv *server) settingsCrumb(rq *Req, own string) []Crumb {
 	if sv.settingsTabs(rq) != nil {
-		return []crumb{{"Settings", ""}}
+		return []Crumb{{"Settings", ""}}
 	}
-	return []crumb{{own, ""}}
+	return []Crumb{{own, ""}}
 }
 
 // sharingCookie: set to 1 by a browser in sharing mode (js/actions.js).
@@ -531,13 +531,13 @@ const sharingCookie = "zone-sharing"
 
 // sharingOn: the request comes from a browser in sharing mode.
 // newReq: the Req of a request r: who asks and its sharing mode, read
-// now, and what the views ask of it later (requestFacts): its host and
+// now, and what the views ask of it later (RequestFacts): its host and
 // path read now, whether a session holds and a cookie asked of r when a
 // view asks.
 func (sv *server) newReq(r *http.Request) *Req {
-	return &Req{user: userOf(r), sharing: sharingOn(r), asked: &requestFacts{host: r.Host, path: r.URL.Path,
-		signedIn: func() bool { return sv.isSignedIn(r) },
-		cookie: func(name string) (string, bool) {
+	return &Req{User: userOf(r), Sharing: sharingOn(r), Asked: &RequestFacts{Host: r.Host, Path: r.URL.Path,
+		SignedIn: func() bool { return sv.isSignedIn(r) },
+		Cookie: func(name string) (string, bool) {
 			c, err := r.Cookie(name)
 			if err != nil {
 				return "", false
@@ -566,7 +566,7 @@ func (sv *server) isSignedIn(r *http.Request) bool {
 // neither its title nor its text.
 func (sv *server) hiddenPageView(w http.ResponseWriter, rq *Req) {
 	sv.page(w, rq, http.StatusOK, "hidden.html", "Hidden page", shell{}, &hiddenView{
-		BreadcrumbHTML: sv.breadcrumb(rq, []crumb{{"Hidden page", ""}}, "", false, "", "")})
+		BreadcrumbHTML: sv.breadcrumb(rq, []Crumb{{"Hidden page", ""}}, "", false, "", "")})
 }
 
 // hiddenView: a page not for sharing, in sharing mode (hidden.html).
@@ -610,10 +610,10 @@ func (sv *server) linkSections(rq *Req, backlinks []PageRef, tasks []TaskLink) [
 		sections = append(sections, linkSection{ID: "backlinks", Heading: "Backlinks", Links: pageLinks(backlinks)})
 	}
 	if len(tasks) > 0 {
-		lists := rq.taskLists(sv.wk)
+		lists := rq.TaskLists(sv.wk)
 		var links []pageLink
 		for _, t := range tasks {
-			l := pageLink{Href: taskHref(t.ID, "open", taskList(taskLinkObj(t), lists), ""),
+			l := pageLink{Href: TaskHref(t.ID, "open", TaskListRef(TaskLinkObj(t), lists), ""),
 				Title: mdtext.PlainTaskTitle(t.Title), Section: t.Section, Anchor: t.Anchor, Comments: t.Comments}
 			if sv.opensTaskHere(rq, t) {
 				l.Task = t.ID
@@ -630,7 +630,7 @@ func (sv *server) linkSections(rq *Req, backlinks []PageRef, tasks []TaskLink) [
 // where it is; for anyone else, and in sharing mode, the link leads to the
 // tasks.
 func (sv *server) opensTaskHere(rq *Req, t TaskLink) bool {
-	return rq != nil && !rq.sharing && sv.wk.mayWriteTasksAt(rq.who(), sv.wk.ownerPlace(t.Owner)) == nil
+	return rq != nil && !rq.Sharing && sv.wk.MayWriteTasksAt(rq.Who(), sv.wk.OwnerPlace(t.Owner)) == nil
 }
 
 // commentsNote: " 💬 N" after a linked task that has comments ("" with
@@ -673,14 +673,14 @@ func railToc(toc []render.TOCEntry) template.HTML {
 // outlinks: the right column's "Links to": the existing pages this page
 // links to, A–Z by title.
 func (sv *server) outlinks(rq *Req, slug, path string) []pageLink {
-	_, targets := sv.wk.pageMeta(path, slug)
+	_, targets := sv.wk.PageMeta(path, slug)
 	var pages []PageRef
 	for t := range targets {
-		if t == slug || sv.wk.hiddenPage(rq, t) {
+		if t == slug || sv.wk.HiddenPage(rq, t) {
 			continue
 		}
-		if p := sv.wk.safePath(t); p != "" && exists(p) {
-			title, _ := sv.wk.pageMeta(p, t)
+		if p := sv.wk.SafePath(t); p != "" && Exists(p) {
+			title, _ := sv.wk.PageMeta(p, t)
 			pages = append(pages, PageRef{t, title})
 		}
 	}
@@ -744,7 +744,7 @@ func (sv *server) pageFiles(rq *Req, targets []string) []shownFile {
 			u.Host != "" && !strings.EqualFold(u.Host, requestHost(rq)) {
 			continue
 		}
-		path, name, ok := sv.tools().uploadFile(u.Path, rq.user)
+		path, name, ok := sv.tools().uploadFile(u.Path, rq.User)
 		if !ok || seen[path] {
 			continue
 		}
@@ -754,7 +754,7 @@ func (sv *server) pageFiles(rq *Req, targets []string) []shownFile {
 			continue
 		}
 		files = append(files, shownFile{Href: mdtext.PathURL(strings.Split(strings.TrimPrefix(u.Path, "/"), "/")...),
-			Name: name, Size: formatSize(st.Size()), Kind: fileKind(name)})
+			Name: name, Size: FormatSize(st.Size()), Kind: fileKind(name)})
 	}
 	return files
 }
@@ -772,23 +772,23 @@ func (sv *server) pasteHint(rq *Req, slug string, copied bool) *pasteHintView {
 	if slug == "" {
 		return nil
 	}
-	p := sv.wk.safePath(slug)
-	if p == "" || !exists(p) || sv.wk.hiddenPage(rq, slug) {
+	p := sv.wk.SafePath(slug)
+	if p == "" || !Exists(p) || sv.wk.HiddenPage(rq, slug) {
 		return nil
 	}
-	text, _ := readText(p)
+	text, _ := ReadText(p)
 	return &pasteHintView{Link: mdtext.PageWikilink(slug, mdtext.PageTitle(text, slug)), Copied: copied}
 }
 
 // buildDeleteDialog: the page view's delete confirmation; none for the home page.
 func (sv *server) buildDeleteDialog(slug, title string) template.HTML {
-	if sv.wk.isProtected(slug) {
+	if sv.wk.IsProtected(slug) {
 		return ""
 	}
 	return macro("delete_dialog", struct {
 		Slug, Title string
 		Git         bool
-	}{slug, title, sv.wk.cfg.GitEnabled})
+	}{slug, title, sv.wk.Cfg.GitEnabled})
 }
 
 // pageMenu: what the page view's ⋯ menu and its dialogs need.
@@ -806,14 +806,14 @@ type pageMenuView struct {
 	Discuss                 bool        // Discuss…: a task about the page, for who reads it (mayDiscuss)
 	Group                   string      // the group whose page it is, "" for everyone's: what Discuss… says of a list more people see
 	TellNames               []string    // Tell…: who else reads the page and can be told of it (tell.go)
-	TellGroups              []tellGroup // and the reader's groups with some of them in
+	TellGroups              []TellGroup // and the reader's groups with some of them in
 	RenameError, RenameName string
 	RenameAsk               string        // a rename to other readers, asked first: what it would do (the form then confirms RenameName)
 	SharedTarget            string        // Make shared…: where the private page would go ("": not offered, or there are several places)
-	ShareTargets            []shareTarget // Share…: the places the page can go to, more than one, or from a group's folder
+	ShareTargets            []ShareTarget // Share…: the places the page can go to, more than one, or from a group's folder
 	ShareFrom               string        // the group whose page it is ("": the user's own private page)
 	Date                    string        // the note's date, to keep in front of its name
-	Folders                 []folderChoice
+	Folders                 []FolderChoice
 	PromoteError            string
 	AppendError             string
 	AppendHeading           string
@@ -822,33 +822,33 @@ type pageMenuView struct {
 
 func (sv *server) pageMenu(rq *Req, slug, title, renameError, promoteError, appendError, renameName, renameAsk string) *pageMenuView {
 	// A visitor moves nothing: no Rename…, Delete… or Move to wiki….
-	visits := rq.who().Name == visitor
-	m := &pageMenuView{Slug: slug, Title: title, Git: sv.wk.cfg.GitEnabled, Quicknote: sv.wk.isQuicknote(slug) && !visits,
-		Renamable: !sv.wk.isProtected(slug) && sv.wk.canWrite(rq.who(), slug) && !visits, RenameError: renameError,
+	visits := rq.Who().Name == Visitor
+	m := &pageMenuView{Slug: slug, Title: title, Git: sv.wk.Cfg.GitEnabled, Quicknote: sv.wk.IsQuicknote(slug) && !visits,
+		Renamable: !sv.wk.IsProtected(slug) && sv.wk.CanWrite(rq.Who(), slug) && !visits, RenameError: renameError,
 		RenameName: renameName, RenameAsk: renameAsk}
-	if m.Watches = sv.wk.mayWatch(rq.who()) && sv.wk.cfg.GitEnabled && !sv.wk.isQuicknote(slug); m.Watches {
-		w := sv.wk.watchesOf(rq.who().Name)
+	if m.Watches = sv.wk.MayWatch(rq.Who()) && sv.wk.Cfg.GitEnabled && !sv.wk.IsQuicknote(slug); m.Watches {
+		w := sv.wk.WatchesOf(rq.Who().Name)
 		_, m.Watching = w.Watch[slug]
-		m.WatchedBy = w.folderOf(slug)
+		m.WatchedBy = w.FolderOf(slug)
 	}
-	at := sv.wk.placeOf(slug)
-	_, group := markedAs(at)
+	at := sv.wk.PlaceOf(slug)
+	_, group := MarkedAs(at)
 	m.Discuss, m.Group = sv.mayDiscuss(rq, slug), group
-	if !rq.sharing && !sv.wk.isQuicknote(slug) {
-		m.TellNames, m.TellGroups = sv.wk.tellables(rq.who(), slug)
+	if !rq.Sharing && !sv.wk.IsQuicknote(slug) {
+		m.TellNames, m.TellGroups = sv.wk.Tellables(rq.Who(), slug)
 	}
 	// A private page with nowhere to go but to everyone keeps the plain
 	// Make shared…; with groups to go to, or from a group's folder, Share….
-	if targets := sv.wk.shareTargets(rq.who(), slug); len(targets) == 1 && targets[0].Group == "" && at.personal() {
+	if targets := sv.wk.ShareTargets(rq.Who(), slug); len(targets) == 1 && targets[0].Group == "" && at.Personal() {
 		m.SharedTarget = targets[0].Slug
 	} else if len(targets) > 0 {
 		m.ShareTargets, m.ShareFrom = targets, group
 	}
 	if m.Quicknote {
 		var wiki []PageRef
-		for _, p := range rq.pageFiles(sv.wk) {
-			if !sv.wk.isQuicknote(p.Slug) && !sv.wk.hiddenPage(rq, p.Slug) {
-				t, _ := sv.wk.pageMeta(p.Path, p.Slug)
+		for _, p := range rq.PageFiles(sv.wk) {
+			if !sv.wk.IsQuicknote(p.Slug) && !sv.wk.HiddenPage(rq, p.Slug) {
+				t, _ := sv.wk.PageMeta(p.Path, p.Slug)
 				wiki = append(wiki, PageRef{p.Slug, t})
 			}
 		}
@@ -858,10 +858,10 @@ func (sv *server) pageMenu(rq *Req, slug, title, renameError, promoteError, appe
 			}
 			return wiki[i].Title < wiki[j].Title
 		})
-		m.Date = noteDate(slug)
-		m.Folders = sv.wk.folderChoices(rq)
+		m.Date = NoteDate(slug)
+		m.Folders = sv.wk.FolderChoices(rq)
 		m.PromoteError, m.AppendError = promoteError, appendError
-		m.AppendHeading = appendHeading(slug, title)
+		m.AppendHeading = AppendHeading(slug, title)
 		m.WikiPages = wiki
 	}
 	return m
@@ -873,9 +873,9 @@ func (sv *server) pageMenu(rq *Req, slug, title, renameError, promoteError, appe
 // page and a note have nobody to discuss with, and neither has a wiki
 // without users. Not in sharing mode, which shows no names.
 func (sv *server) mayDiscuss(rq *Req, slug string) bool {
-	user := rq.who()
-	return sv.wk.settings().Users != nil && user.Name != "" && sv.wk.mayWriteTasks(user) == nil && !rq.sharing &&
-		!sv.wk.isQuicknote(slug) && !sv.wk.placeOf(slug).personal()
+	user := rq.Who()
+	return sv.wk.Settings().Users != nil && user.Name != "" && sv.wk.MayWriteTasks(user) == nil && !rq.Sharing &&
+		!sv.wk.IsQuicknote(slug) && !sv.wk.PlaceOf(slug).Personal()
 }
 
 // lastChanged: for the page's meta row, when it last changed,
@@ -897,11 +897,11 @@ type changedView struct{ At, ISO, Rel string }
 type commitView struct{ Filepath, Title string }
 
 // lastChanged: when a page last changed, and its Commit button while it has
-// changes not committed. What git says is kept per page (pageChanges) for as
+// changes not committed. What git says is kept per page (PageChanges) for as
 // long as neither the page's file nor the repository changed, so a view of a
 // page seen before starts no git.
 func (sv *server) lastChanged(slug, path, title string) (*changedView, *commitView) {
-	if !sv.wk.cfg.GitEnabled {
+	if !sv.wk.Cfg.GitEnabled {
 		return nil, nil
 	}
 	st, err := os.Stat(path)
@@ -910,74 +910,74 @@ func (sv *server) lastChanged(slug, path, title string) (*changedView, *commitVi
 	}
 	c := sv.changeOf(slug, path, st)
 	switch {
-	case c.dirty:
+	case c.Dirty:
 		return sv.changedAt(st.ModTime()), &commitView{slug + ".md", title}
-	case !c.at.IsZero():
-		return sv.changedAt(c.at), nil
+	case !c.At.IsZero():
+		return sv.changedAt(c.At), nil
 	}
 	return nil, nil
 }
 
 func (sv *server) changedAt(t time.Time) *changedView {
-	t = t.In(sv.wk.zone())
-	return &changedView{t.Format("2006-01-02 15:04"), t.Format(time.RFC3339), sv.wk.relativeTime(t)}
+	t = t.In(sv.wk.Zone())
+	return &changedView{t.Format("2006-01-02 15:04"), t.Format(time.RFC3339), sv.wk.RelativeTime(t)}
 }
 
 const changesMax = 20000
 
-// changeOf: slug's changeFacts, from pageChanges while its stamp holds.
-func (sv *server) changeOf(slug, path string, st os.FileInfo) changeFacts {
+// changeOf: slug's ChangeFacts, from PageChanges while its stamp holds.
+func (sv *server) changeOf(slug, path string, st os.FileInfo) ChangeFacts {
 	stamp, stamped := sv.changeStamp(st)
 	if stamped {
-		sv.wk.pageChanges.Lock()
-		c, ok := sv.wk.pageChanges.pages[slug]
-		sv.wk.pageChanges.Unlock()
-		if ok && c.stamp == stamp {
+		sv.wk.PageChanges.Lock()
+		c, ok := sv.wk.PageChanges.Pages[slug]
+		sv.wk.PageChanges.Unlock()
+		if ok && c.Stamp == stamp {
 			return c
 		}
 	}
-	sv.wk.changeLookups.Add(1)
-	c := changeFacts{stamp: stamp}
+	sv.wk.ChangeLookups.Add(1)
+	c := ChangeFacts{Stamp: stamp}
 	// Single-file status: much cheaper than the whole tree's. Without the
 	// optional lock, so that asking doesn't write the index it is stamped by
 	// (git refreshes it after a look, for as long as a file is as new as it).
-	if r := sv.wk.runGit("--no-optional-locks", "status", "--porcelain", "--untracked-files=all", "--", slug+".md"); strings.TrimSpace(r.Stdout) != "" {
-		c.dirty = true
-	} else if rel, ok := sv.wk.wikiRel(path); ok {
+	if r := sv.wk.RunGit("--no-optional-locks", "status", "--porcelain", "--untracked-files=all", "--", slug+".md"); strings.TrimSpace(r.Stdout) != "" {
+		c.Dirty = true
+	} else if rel, ok := sv.wk.WikiRel(path); ok {
 		// The file is as committed under this name, so its latest commit is
 		// this name's (no --follow, which walks the whole history: 0.1 s at
 		// 200,000 commits, where the commit-graph's filters answer in 5 ms).
-		out := strings.TrimSpace(sv.wk.runGit("log", "-n", "1", "--format=%at", "--", rel).Stdout)
+		out := strings.TrimSpace(sv.wk.RunGit("log", "-n", "1", "--format=%at", "--", rel).Stdout)
 		if secs, err := strconv.ParseInt(out, 10, 64); err == nil {
-			c.at = time.Unix(secs, 0)
+			c.At = time.Unix(secs, 0)
 		}
 	}
 	// The stamp is from before git was asked: a change meanwhile makes it
 	// differ at the next view, which asks again.
 	if stamped {
-		sv.wk.pageChanges.Lock()
-		if len(sv.wk.pageChanges.pages) >= changesMax {
-			sv.wk.pageChanges.pages = map[string]changeFacts{}
+		sv.wk.PageChanges.Lock()
+		if len(sv.wk.PageChanges.Pages) >= changesMax {
+			sv.wk.PageChanges.Pages = map[string]ChangeFacts{}
 		}
-		sv.wk.pageChanges.pages[slug] = c
-		sv.wk.pageChanges.Unlock()
+		sv.wk.PageChanges.Pages[slug] = c
+		sv.wk.PageChanges.Unlock()
 	}
 	return c
 }
 
-// changeStamp: what a page's changeFacts depend on, as a string that differs
+// changeStamp: what a page's ChangeFacts depend on, as a string that differs
 // when any of it changed: the page's file (its time and size), and the
 // repository's reflog and index, which every commit, checkout, pull, reset,
 // add and rm writes, Zonewiki's own and those made in a terminal. Without a
 // reflog (a repository that keeps none, or a .git that is a file) nothing is
 // kept, and git is asked at every view, as before.
 func (sv *server) changeStamp(page os.FileInfo) (string, bool) {
-	log, err := os.Stat(filepath.Join(sv.wk.cfg.Data, ".git", "logs", "HEAD"))
+	log, err := os.Stat(filepath.Join(sv.wk.Cfg.Data, ".git", "logs", "HEAD"))
 	if err != nil {
 		return "", false
 	}
 	stamp := fmt.Sprintf("%d/%d %d/%d", page.ModTime().UnixNano(), page.Size(), log.ModTime().UnixNano(), log.Size())
-	if index, err := os.Stat(filepath.Join(sv.wk.cfg.Data, ".git", "index")); err == nil {
+	if index, err := os.Stat(filepath.Join(sv.wk.Cfg.Data, ".git", "index")); err == nil {
 		stamp += fmt.Sprintf(" %d/%d", index.ModTime().UnixNano(), index.Size())
 	}
 	return stamp, true

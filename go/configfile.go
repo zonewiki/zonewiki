@@ -14,7 +14,7 @@
 //
 // The environment (.env) holds only what the deployment needs (ZONE_DATA,
 // ZONE_ALLOW_REMOTE …: Config, config.go). The file is in .zone/, out of
-// safePath's reach and, like all of .zone/, out of git: it holds the
+// SafePath's reach and, like all of .zone/, out of git: it holds the
 // users (account data stays out of git), its MCP tokens only as hashes,
 // passwords as PBKDF2 hashes.
 package main
@@ -34,17 +34,17 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	_ "time/tzdata" // the timezones by name (loadZone), on a host that has no database of them
+	_ "time/tzdata" // the timezones by name (LoadZone), on a host that has no database of them
 	"unicode/utf8"
 	"zonewiki/internal/settingsfile"
 )
 
-// configName(): the file as messages name it, relative to the wiki.
-func configName() string { return stateDirName + "/config" }
+// ConfigName(): the file as messages name it, relative to the wiki.
+func ConfigName() string { return StateDirName + "/config" }
 
-// noticeMax: the longest notice, in characters: it is one line at the top of
+// NoticeMax: the longest notice, in characters: it is one line at the top of
 // every page, cut short on a phone (the whole of it in its title).
-const noticeMax = 200
+const NoticeMax = 200
 
 // legalLink: whether the imprint or privacy setting names a place a link can
 // lead: an http(s) address with a host, or a path in the wiki (/page/imprint).
@@ -61,55 +61,55 @@ func legalLink(link string) bool {
 	return err == nil && (u.Scheme == "https" || u.Scheme == "http") && u.Host != "" && u.User == nil
 }
 
-func (wk *Wiki) configPath() string { return wk.statePath("config") }
+func (wk *Wiki) ConfigPath() string { return wk.StatePath("config") }
 
-// loadZone: the timezone a name of the IANA database means (the binary
+// LoadZone: the timezone a name of the IANA database means (the binary
 // carries the database, so a host without one knows them too). "Local"
 // isn't one: it would mean the process's again, which is what unset says.
-func loadZone(name string) (*time.Location, error) {
+func LoadZone(name string) (*time.Location, error) {
 	if name == "Local" || strings.TrimSpace(name) != name {
 		return nil, fmt.Errorf("%q isn't a timezone", name)
 	}
 	return time.LoadLocation(name)
 }
 
-// configKeys: the keys outside a [user …] section, in the order `zonewiki
+// ConfigKeys: the keys outside a [user …] section, in the order `zonewiki
 // config check` shows them.
-var configKeys = []string{"password", "mcp-token", "mcp-read-token", "hosts", "base-url", "git-remote", "noshare", "locale",
+var ConfigKeys = []string{"password", "mcp-token", "mcp-read-token", "hosts", "base-url", "git-remote", "noshare", "locale",
 	"date-format", "timezone", "query-log", "semantic-min-score", "trusted-proxies", "upload-max", "storage-max",
 	"external-content", "notice", "imprint", "privacy", "no-login", "mcp-oauth", "oauth-log", "signup-domains", "signup-role",
 	"signup-approval"}
 
-// hostKeys: the settings that say where a wiki runs, not what it is: its
+// HostKeys: the settings that say where a wiki runs, not what it is: its
 // names, its proxies, its room, its remote, who answers for it, what its
 // host logs (oauth-log). An import leaves them in the archive
 // (transfer.go): the host a wiki moves to has its own.
-var hostKeys = []string{"hosts", "base-url", "git-remote", "trusted-proxies", "storage-max", "imprint", "privacy", "oauth-log"}
+var HostKeys = []string{"hosts", "base-url", "git-remote", "trusted-proxies", "storage-max", "imprint", "privacy", "oauth-log"}
 
-// usersOnlyKeys: the settings an import with --users-only still takes,
+// UsersOnlyKeys: the settings an import with --users-only still takes,
 // besides the users and the groups: how the wiki reads, which whoever runs
 // it lets its people choose. Every other one changes what the host allows
 // (what pages may load, who may sign up, whether there is a login), and is
 // the host's to set.
-var usersOnlyKeys = []string{"noshare", "locale", "date-format", "timezone"}
+var UsersOnlyKeys = []string{"noshare", "locale", "date-format", "timezone"}
 
 // userKeys: the keys of a [user …] section.
 var userKeys = []string{"password", "mcp-token", "mcp-read-token", "role", "disabled", "email", "email-pending", "pending", "groups", "shared"}
 
-// wikisOwnKeys: the wiki's own login and tokens, which it has only without
+// WikisOwnKeys: the wiki's own login and tokens, which it has only without
 // users: with them each user has their own, and the first user ends these.
-var wikisOwnKeys = []string{"password", "mcp-token", "mcp-read-token"}
+var WikisOwnKeys = []string{"password", "mcp-token", "mcp-read-token"}
 
-// tokenKey: the settings key of an MCP token: the one that reads and
+// TokenKey: the settings key of an MCP token: the one that reads and
 // changes, or (read) the one that only reads.
-func tokenKey(read bool) string {
+func TokenKey(read bool) string {
 	if read {
 		return "mcp-read-token"
 	}
 	return "mcp-token"
 }
 
-func knownKey(key string) bool { return slices.Contains(configKeys, key) }
+func KnownKey(key string) bool { return slices.Contains(ConfigKeys, key) }
 
 // settingsKeys: what the file may set (settingsfile.Parse).
 // groupKeys: the keys of a [group …] section: the groups it is made of, and
@@ -119,53 +119,53 @@ func knownKey(key string) bool { return slices.Contains(configKeys, key) }
 //
 // was: the names the group went by before a rename (Zonewiki writes it): its
 // folder's history under those names is its own, so it may take one of
-// them back, which no other group may (groupNameTaken).
+// them back, which no other group may (GroupNameTaken).
 var groupKeys = []string{"includes", "owners", "was"}
 
-var settingsKeys = settingsfile.Keys{Top: configKeys, User: userKeys, UserName: userNameRE,
-	Group: groupKeys, GroupName: groupNameRE}
+var settingsKeys = settingsfile.Keys{Top: ConfigKeys, User: userKeys, UserName: UserNameRE,
+	Group: groupKeys, GroupName: GroupNameRE}
 
-// parseConfig reads the settings file's text (settingsfile.Parse).
-func parseConfig(text string) (*settingsfile.File, error) {
-	return settingsfile.Parse(configName(), text, settingsKeys)
+// ParseConfig reads the settings file's text (settingsfile.Parse).
+func ParseConfig(text string) (*settingsfile.File, error) {
+	return settingsfile.Parse(ConfigName(), text, settingsKeys)
 }
 
 // lineError: what is wrong on a line of the file.
 func lineError(n int, format string, args ...any) error {
-	return settingsfile.LineError(configName(), n, format, args...)
+	return settingsfile.LineError(ConfigName(), n, format, args...)
 }
 
-// readConfigFile reads the file at path; a missing file is an empty one
+// ReadConfigFile reads the file at path; a missing file is an empty one
 // (nil). Zonewiki warns when others may read it: it holds password hashes and
 // tokens.
-func readConfigFile(path string) (*settingsfile.File, error) {
+func ReadConfigFile(path string) (*settingsfile.File, error) {
 	b, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", configName(), err)
+		return nil, fmt.Errorf("%s: %w", ConfigName(), err)
 	}
-	return parseConfig(string(b))
+	return ParseConfig(string(b))
 }
 
 // warnReadable: the file is readable by others than its owner.
 func warnReadable(path string) {
 	if st, err := os.Stat(path); err == nil && st.Mode().Perm()&0o077 != 0 {
-		logf("%s can be read by others (mode %o): it holds password hashes and tokens. "+
-			"Make it the owner's only: chmod 600 %s", configName(), st.Mode().Perm(), path)
+		Logf("%s can be read by others (mode %o): it holds password hashes and tokens. "+
+			"Make it the owner's only: chmod 600 %s", ConfigName(), st.Mode().Perm(), path)
 	}
 }
 
-// Settings: what the file sets, reloaded when it changes; settings() is
+// Settings: what the file sets, reloaded when it changes; Settings() is
 // the current one.
 type Settings struct {
 	PasswordHash     string              // the login gate without users
-	MCPToken         string              // /mcp's token without users, as kept (tokenMatches); "": none
+	MCPToken         string              // /mcp's token without users, as kept (TokenMatches); "": none
 	MCPReadToken     string              // the token that only reads, without users, as kept; "": none
 	Users            map[string]*User    // users.go; nil: no users
 	Includes         map[string][]string // the groups made of groups ([group product] includes = dev, design): what each includes, A–Z
-	partOf           map[string][]string // a group, and every group it is in by way of those (joinGroups; groupIn)
+	partOf           map[string][]string // a group, and every group it is in by way of those (JoinGroups; groupIn)
 	Owners           map[string][]string // a group's owners ([group apollo] owners = anna), A–Z: they say who is in it (groups.go)
 	Was              map[string][]string // the names a group went by before ([group artemis] was = apollo): its own to take back
 	BaseURL          string              // Zonewiki's address as the user's browser knows it
@@ -180,34 +180,34 @@ type Settings struct {
 	Zone             *time.Location // Timezone's zone, nil when unset (zone)
 	SemanticMinScore *float64       // the semantic search's floor; nil: the model's
 	TrustedProxies   []netip.Prefix // whose X-Forwarded-For names the client (clientKey); unset: loopback
-	UploadMax        int64          // the biggest upload in bytes; 0: 100 MB (uploadMax)
+	UploadMax        int64          // the biggest upload in bytes; 0: 100 MB (UploadLimit)
 	StorageMax       int64          // what the wiki may hold in bytes (storage.go); 0: no limit
 	External         []string       // the hosts pages may load images, media and frames from (externalRE); "*": any
 	Notice           string         // a line every page shows at the top, for everyone (layout.html); "": none
 	Imprint, Privacy string         // where the wiki's imprint and privacy policy are (legalLink), shown to whoever isn't signed in; "": none
 	NoLogin          bool           // no login on purpose, though other devices reach Zonewiki: no first-run page (setup.go)
 	SignupDomains    []string       // the mail domains sign-up takes (signup.go), lowercase; none: any
-	SignupRole       string         // the role an account made by sign-up gets: roleViewer (default) or roleEditor
+	SignupRole       string         // the role an account made by sign-up gets: RoleViewer (default) or RoleEditor
 	SignupApproval   bool           // an account made by sign-up waits for an admin (pending)
 	NoOAuth          bool           // mcp-oauth = no: assistants connect with a static token only (oauth.go)
 	OAuthLog         bool           // oauth-log = yes: a line in the log for each request of an MCP client's connect (oauthlog.go)
 }
 
-// authOn: the wiki has a login gate, a password or users.
-func (s *Settings) authOn() bool { return s.PasswordHash != "" || s.Users != nil }
+// AuthOn: the wiki has a login gate, a password or users.
+func (s *Settings) AuthOn() bool { return s.PasswordHash != "" || s.Users != nil }
 
-func (wk *Wiki) settings() *Settings { return wk.current.Load() }
+func (wk *Wiki) Settings() *Settings { return wk.Current.Load() }
 
-// loadSettings: the settings the file f (nil: none) makes, or what is
+// LoadSettings: the settings the file f (nil: none) makes, or what is
 // wrong with them. The keys outside a section are read in the order of
-// settingParsers, so of several wrong ones the first there is the one told.
-func loadSettings(f *settingsfile.File) (*Settings, error) {
+// SettingParsers, so of several wrong ones the first there is the one told.
+func LoadSettings(f *settingsfile.File) (*Settings, error) {
 	if f == nil {
 		f = settingsfile.Empty()
 	}
 	s := &Settings{Hosts: map[string]bool{}}
-	for _, p := range settingParsers {
-		if err := p.parse(s, fileSetting(f, p.key)); err != nil {
+	for _, p := range SettingParsers {
+		if err := p.parse(s, fileSetting(f, p.Key)); err != nil {
 			return nil, err
 		}
 	}
@@ -218,11 +218,11 @@ func loadSettings(f *settingsfile.File) (*Settings, error) {
 	if s.Includes, s.Owners, s.Was, err = fileGroups(f); err != nil {
 		return nil, err
 	}
-	s.joinGroups()
+	s.JoinGroups()
 	if s.Users != nil {
 		// With users each has their own password and token: a shared one
 		// would make the user unknown.
-		for _, key := range wikisOwnKeys {
+		for _, key := range WikisOwnKeys {
 			if v, ok := f.Top[key]; ok {
 				return nil, lineError(v.Line, "%s is the wiki's, but there are users: each has their own. "+
 					"Remove this line.", key)
@@ -243,21 +243,21 @@ type setting struct {
 // fileSetting: the key as the file f has it.
 func fileSetting(f *settingsfile.File, key string) setting {
 	v, set := f.Top[key]
-	return setting{text: v.Value, set: set, where: fmt.Sprintf("%s line %d: %s = ", configName(), v.Line, key)}
+	return setting{text: v.Value, set: set, where: fmt.Sprintf("%s line %d: %s = ", ConfigName(), v.Line, key)}
 }
 
 // settingParser: a key outside a section, and how it goes into the
 // settings: parse reads its value into s, or says what is wrong with it.
 type settingParser struct {
-	key   string
+	Key   string
 	parse func(s *Settings, v setting) error
 }
 
-// settingParsers: every key of configKeys, in the order loadSettings reads
-// them (another order than configKeys', which is the one shown): with
+// SettingParsers: every key of ConfigKeys, in the order LoadSettings reads
+// them (another order than ConfigKeys', which is the one shown): with
 // several wrong keys in a file, the first here is the one a message names.
 // A key read after another may depend on it (mcp-read-token on mcp-token).
-var settingParsers = []settingParser{
+var SettingParsers = []settingParser{
 	{"password", parsePassword},
 	{"mcp-token", parseMCPToken},
 	{"mcp-read-token", parseMCPReadToken},
@@ -290,7 +290,7 @@ var settingParsers = []settingParser{
 // stays out of the log.
 func parsePassword(s *Settings, v setting) error {
 	if s.PasswordHash = v.text; v.set {
-		if _, _, _, err := parseHash(s.PasswordHash); err != nil {
+		if _, _, _, err := ParseHash(s.PasswordHash); err != nil {
 			return fmt.Errorf("%s… isn't a password hash (%v). Set the password with: zonewiki config passwd",
 				v.where, err)
 		}
@@ -299,7 +299,7 @@ func parsePassword(s *Settings, v setting) error {
 }
 
 func parseMCPToken(s *Settings, v setting) error {
-	if s.MCPToken = v.text; v.set && !isTokenHash(s.MCPToken) {
+	if s.MCPToken = v.text; v.set && !IsTokenHash(s.MCPToken) {
 		return fmt.Errorf("%s… isn't a token's hash (sha256:<64 hex digits>). Make a token with: "+
 			"zonewiki config token", v.where)
 	}
@@ -309,7 +309,7 @@ func parseMCPToken(s *Settings, v setting) error {
 // parseMCPReadToken: after mcp-token, which the token that only reads must
 // not be.
 func parseMCPReadToken(s *Settings, v setting) error {
-	if s.MCPReadToken = v.text; v.set && !isTokenHash(s.MCPReadToken) {
+	if s.MCPReadToken = v.text; v.set && !IsTokenHash(s.MCPReadToken) {
 		return fmt.Errorf("%s… isn't a token's hash (sha256:<64 hex digits>). Make a token with: "+
 			"zonewiki config token --read", v.where)
 	}
@@ -325,7 +325,7 @@ func parseMCPReadToken(s *Settings, v setting) error {
 func yesNo(field func(s *Settings) *bool) func(*Settings, setting) error {
 	return func(s *Settings, v setting) error {
 		on := field(s)
-		*on = truthy(v.text)
+		*on = Truthy(v.text)
 		if !*on && !slices.Contains([]string{"", "0", "false", "no"}, strings.ToLower(v.text)) {
 			return fmt.Errorf("%s%s isn't yes or no.", v.where, v.text)
 		}
@@ -337,8 +337,8 @@ func yesNo(field func(s *Settings) *bool) func(*Settings, setting) error {
 func parseSignupRole(s *Settings, v setting) error {
 	switch s.SignupRole = strings.ToLower(v.text); s.SignupRole {
 	case "":
-		s.SignupRole = roleViewer
-	case roleViewer, roleEditor:
+		s.SignupRole = RoleViewer
+	case RoleViewer, RoleEditor:
 	default:
 		return fmt.Errorf("%s%s isn't a role sign-up gives: viewer or editor (an admin makes admins).", v.where, v.text)
 	}
@@ -362,17 +362,17 @@ func parseSignupDomains(s *Settings, v setting) error {
 // off unless set to yes).
 func parseMCPOAuth(s *Settings, v setting) error {
 	s.NoOAuth = v.set && slices.Contains([]string{"0", "false", "no"}, strings.ToLower(v.text))
-	if !s.NoOAuth && !truthy(v.text) && v.text != "" {
+	if !s.NoOAuth && !Truthy(v.text) && v.text != "" {
 		return fmt.Errorf("%s%s isn't yes or no.", v.where, v.text)
 	}
 	return nil
 }
 
-// parseHosts: into s.Hosts, which loadSettings makes.
+// parseHosts: into s.Hosts, which LoadSettings makes.
 func parseHosts(s *Settings, v setting) error {
 	for _, h := range strings.Split(v.text, ",") {
 		if strings.TrimSpace(h) != "" {
-			s.Hosts[hostName(h)] = true
+			s.Hosts[HostName(h)] = true
 		}
 	}
 	return nil
@@ -398,7 +398,7 @@ func parseLocale(s *Settings, v setting) error {
 // parseTimezone: the name, and the zone it means.
 func parseTimezone(s *Settings, v setting) error {
 	if s.Timezone = v.text; s.Timezone != "" {
-		loc, err := loadZone(s.Timezone)
+		loc, err := LoadZone(s.Timezone)
 		if err != nil {
 			return fmt.Errorf("%s%s isn't a timezone. Use a name like Europe/Vienna or America/New_York, or UTC.", v.where, s.Timezone)
 		}
@@ -408,8 +408,8 @@ func parseTimezone(s *Settings, v setting) error {
 }
 
 func parseNotice(s *Settings, v setting) error {
-	if s.Notice = strings.TrimSpace(v.text); utf8.RuneCountInString(s.Notice) > noticeMax {
-		return fmt.Errorf("%s… is %d characters: a notice is one line of at most %d.", v.where, utf8.RuneCountInString(s.Notice), noticeMax)
+	if s.Notice = strings.TrimSpace(v.text); utf8.RuneCountInString(s.Notice) > NoticeMax {
+		return fmt.Errorf("%s… is %d characters: a notice is one line of at most %d.", v.where, utf8.RuneCountInString(s.Notice), NoticeMax)
 	}
 	return nil
 }
@@ -476,7 +476,7 @@ func parseTrustedProxies(s *Settings, v setting) error {
 func sizeSetting(field func(s *Settings) *int64) func(*Settings, setting) error {
 	return func(s *Settings, v setting) error {
 		if v.set && v.text != "" {
-			n, err := parseSize(v.text)
+			n, err := ParseSize(v.text)
 			if err != nil {
 				return fmt.Errorf("%s%s isn't a size. Use bytes, or KB, MB, GB, TB (e.g. 25MB or 5GB).", v.where, v.text)
 			}
@@ -504,9 +504,9 @@ func parseExternalContent(s *Settings, v setting) error {
 	return nil
 }
 
-// loadsFrom: a page may load from host (a URL's, maybe with a port), as
+// LoadsFrom: a page may load from host (a URL's, maybe with a port), as
 // the external-content setting says.
-func (s *Settings) loadsFrom(host string) bool {
+func (s *Settings) LoadsFrom(host string) bool {
 	if s == nil {
 		return false
 	}
@@ -537,20 +537,20 @@ func fileUsers(f *settingsfile.File) (map[string]*User, error) {
 		// No user is called by a word for a task's assignee: the one place
 		// every way into the file passes (the commands, the admin page, an
 		// invite taken, a sign-up, an edit by hand).
-		if reservedNames[u.Name] {
-			return nil, lineError(u.Line, "%s", reservedNameMsg(u.Name).String())
+		if ReservedNames[u.Name] {
+			return nil, lineError(u.Line, "%s", ReservedNameMsg(u.Name).String())
 		}
 		hash, ok := u.Values["password"]
 		if !ok || hash.Value == "" {
 			return nil, lineError(u.Line, "[user %s] has no password. Set one with: zonewiki user passwd %s",
 				u.Name, u.Name)
 		}
-		if _, _, _, err := parseHash(hash.Value); err != nil {
+		if _, _, _, err := ParseHash(hash.Value); err != nil {
 			return nil, lineError(hash.Line, "%s's password isn't a password hash (%v). Set one with: "+
 				"zonewiki user passwd %s", u.Name, err, u.Name)
 		}
 		token, hasToken := u.Values["mcp-token"]
-		if hasToken && !isTokenHash(token.Value) {
+		if hasToken && !IsTokenHash(token.Value) {
 			return nil, lineError(token.Line, "%s's mcp-token isn't a token's hash (sha256:<64 hex digits>). "+
 				"Make a token with: zonewiki user token %s", u.Name, u.Name)
 		}
@@ -562,7 +562,7 @@ func fileUsers(f *settingsfile.File) (map[string]*User, error) {
 		// The token that only reads is no user's other token either, their
 		// own included: which of the two a call came with must be certain.
 		readToken, hasReadToken := u.Values["mcp-read-token"]
-		if hasReadToken && !isTokenHash(readToken.Value) {
+		if hasReadToken && !IsTokenHash(readToken.Value) {
 			return nil, lineError(readToken.Line, "%s's mcp-read-token isn't a token's hash (sha256:<64 hex digits>). "+
 				"Make a token with: zonewiki user token %s --read", u.Name, u.Name)
 		}
@@ -571,9 +571,9 @@ func fileUsers(f *settingsfile.File) (map[string]*User, error) {
 				"own: zonewiki user token %s --read", u.Name, other, u.Name)
 		}
 		tokens[readToken.Value] = u.Name
-		role := roleEditor
+		role := RoleEditor
 		if v, ok := u.Values["role"]; ok {
-			if role = strings.ToLower(v.Value); !slices.Contains(roles, role) {
+			if role = strings.ToLower(v.Value); !slices.Contains(Roles, role) {
 				return nil, lineError(v.Line, "%s's role %s isn't one Zonewiki knows: admin, editor or viewer.",
 					u.Name, v.Value)
 			}
@@ -592,26 +592,26 @@ func fileUsers(f *settingsfile.File) (map[string]*User, error) {
 		}
 		// Whoever knows a shared account's password is many people: none
 		// of them administers the wiki.
-		if truthy(shared.Value) && role == roleAdmin {
+		if Truthy(shared.Value) && role == RoleAdmin {
 			return nil, lineError(shared.Line, "%s is shared and an admin: an account several people sign in to can't be an admin.", u.Name)
 		}
 		email := u.Values["email"]
-		if email.Value != "" && !validEmail(email.Value) {
+		if email.Value != "" && !ValidEmail(email.Value) {
 			return nil, lineError(email.Line, "%s's email %s isn't a mail address.", u.Name, email.Value)
 		}
 		waiting := u.Values["email-pending"]
-		if waiting.Value != "" && !validEmail(waiting.Value) {
+		if waiting.Value != "" && !ValidEmail(waiting.Value) {
 			return nil, lineError(waiting.Line, "%s's email-pending %s isn't a mail address.", u.Name, waiting.Value)
 		}
-		groups, bad := parseGroups(u.Values["groups"].Value)
+		groups, bad := ParseGroups(u.Values["groups"].Value)
 		if bad != "" {
-			return nil, lineError(u.Values["groups"].Line, "%s's group %s isn't a group's name: %s (groups = dev, hiring).", u.Name, bad, msgGroupNameRule.with().String())
+			return nil, lineError(u.Values["groups"].Line, "%s's group %s isn't a group's name: %s (groups = dev, hiring).", u.Name, bad, MsgGroupNameRule.With().String())
 		}
 		// Waiting for approval, a user is disabled too: every check that
 		// keeps a disabled user out keeps them out.
 		users[u.Name] = &User{Name: u.Name, PasswordHash: hash.Value, MCPToken: token.Value, MCPReadToken: readToken.Value, Role: role,
-			Disabled: truthy(disabled.Value) || truthy(pending.Value), Pending: truthy(pending.Value),
-			Email: strings.ToLower(email.Value), EmailPending: strings.ToLower(waiting.Value), Groups: groups, Shared: truthy(shared.Value)}
+			Disabled: Truthy(disabled.Value) || Truthy(pending.Value), Pending: Truthy(pending.Value),
+			Email: strings.ToLower(email.Value), EmailPending: strings.ToLower(waiting.Value), Groups: groups, Shared: Truthy(shared.Value)}
 	}
 	return users, nil
 }
@@ -628,13 +628,13 @@ func fileGroups(f *settingsfile.File) (includes, owners, was map[string][]string
 	includes, owners, was = map[string][]string{}, map[string][]string{}, map[string][]string{}
 	for _, g := range f.Groups {
 		v := g.Values["includes"]
-		named, bad := parseGroups(v.Value)
+		named, bad := ParseGroups(v.Value)
 		if bad != "" {
-			return nil, nil, nil, lineError(v.Line, "[group %s] includes %s, which isn't a group's name: %s (includes = dev, design).", g.Name, bad, msgGroupNameRule.with().String())
+			return nil, nil, nil, lineError(v.Line, "[group %s] includes %s, which isn't a group's name: %s (includes = dev, design).", g.Name, bad, MsgGroupNameRule.With().String())
 		}
 		includes[g.Name] = named
 		if v, set := g.Values["owners"]; set {
-			names, bad := parseNames(v.Value)
+			names, bad := ParseNames(v.Value)
 			if bad != "" {
 				return nil, nil, nil, lineError(v.Line, "[group %s] has the owner %s, which isn't a user's name (owners = anna, bo).",
 					g.Name, bad)
@@ -644,7 +644,7 @@ func fileGroups(f *settingsfile.File) (includes, owners, was map[string][]string
 			}
 		}
 		if v, set := g.Values["was"]; set {
-			names, bad := parseGroups(v.Value)
+			names, bad := ParseGroups(v.Value)
 			if bad != "" {
 				return nil, nil, nil, lineError(v.Line, "[group %s] was %s, which isn't a group's name (was = apollo).", g.Name, bad)
 			}
@@ -693,58 +693,58 @@ func includesItself(includes map[string][]string, group string) []string {
 // has the file (a backup, an export) nothing.
 const tokenHashPrefix = "sha256:"
 
-func hashToken(token string) string {
+func HashToken(token string) string {
 	sum := sha256.Sum256([]byte(token))
 	return tokenHashPrefix + hex.EncodeToString(sum[:])
 }
 
-func isTokenHash(kept string) bool {
+func IsTokenHash(kept string) bool {
 	h, ok := strings.CutPrefix(kept, tokenHashPrefix)
 	_, err := hex.DecodeString(h)
 	return ok && len(h) == 64 && err == nil && strings.ToLower(h) == h
 }
 
-// tokenMatches: given is the token kept (its hash; a test's may be plain);
+// TokenMatches: given is the token kept (its hash; a test's may be plain);
 // never an empty one.
-func tokenMatches(given, kept string) bool {
+func TokenMatches(given, kept string) bool {
 	if given == "" || kept == "" {
 		return false
 	}
-	if isTokenHash(kept) {
-		return subtle.ConstantTimeCompare([]byte(hashToken(given)), []byte(kept)) == 1
+	if IsTokenHash(kept) {
+		return subtle.ConstantTimeCompare([]byte(HashToken(given)), []byte(kept)) == 1
 	}
-	return sameSecret(given, kept)
+	return SameSecret(given, kept)
 }
 
-// Reloading: the request checks call reloadSettings, which looks at the
+// Reloading: the request checks call ReloadSettings, which looks at the
 // file at most once a second (no watcher: no dependency, no goroutine).
 // A file with an error keeps the settings Zonewiki has, so a broken edit
 // never locks everyone out or opens the wiki; health() reports it.
-var reloadEvery = time.Second
+var ReloadEvery = time.Second
 
-// startSettings: the settings Zonewiki starts with, and the file's state for
+// StartSettings: the settings Zonewiki starts with, and the file's state for
 // reloads.
-func (wk *Wiki) startSettings(s *Settings) {
-	wk.current.Store(s)
+func (wk *Wiki) StartSettings(s *Settings) {
+	wk.Current.Store(s)
 	wk.settingsErr.Store(nil)
 	wk.reloadMu.Lock()
-	wk.lastStat, _ = os.Stat(wk.configPath())
+	wk.lastStat, _ = os.Stat(wk.ConfigPath())
 	wk.lastLook = time.Now()
 	wk.reloadMu.Unlock()
 	if wk.lastStat != nil {
-		warnReadable(wk.configPath())
+		warnReadable(wk.ConfigPath())
 	}
 }
 
-// settingsError: why the file's last change wasn't taken ("": it was).
-func (wk *Wiki) settingsError() string {
+// SettingsError: why the file's last change wasn't taken ("": it was).
+func (wk *Wiki) SettingsError() string {
 	if e := wk.settingsErr.Load(); e != nil {
 		return *e
 	}
 	return ""
 }
 
-func (wk *Wiki) reloadSettings() {
+func (wk *Wiki) ReloadSettings() {
 	if s := wk.takeSettings(); s != nil {
 		wk.betweenRequests(s)
 	}
@@ -754,49 +754,49 @@ func (wk *Wiki) reloadSettings() {
 // one whose session was checked against the users before a change could
 // be judged by the ones after (a switch from users to a password makes
 // private/ an ordinary folder, for a user who no longer has a login). So
-// the checks count the requests running (beginRequest, endRequest), and a
+// the checks count the requests running (BeginRequest, EndRequest), and a
 // change takes effect only when none is (betweenRequests): at once if none
-// is, else when the last one ends, at most drainWait later. Until then the
+// is, else when the last one ends, at most DrainWait later. Until then the
 // requests go on with the settings before, nothing waits for the change.
-var drainWait = 10 * time.Second
+var DrainWait = 10 * time.Second
 
-func (wk *Wiki) beginRequest() {
-	wk.flightMu.Lock()
-	wk.inFlight++
-	wk.flightMu.Unlock()
+func (wk *Wiki) BeginRequest() {
+	wk.FlightMu.Lock()
+	wk.InFlight++
+	wk.FlightMu.Unlock()
 }
 
-// endRequest: the last request to end puts a change waiting in effect
-// itself, under flightMu, so no request begins in between: one that began
+// EndRequest: the last request to end puts a change waiting in effect
+// itself, under FlightMu, so no request begins in between: one that began
 // before a goroutine got to it would hold the change up again (an admin's
 // next page, right after the one that demoted them, still saw them admin).
-func (wk *Wiki) endRequest() {
-	wk.flightMu.Lock()
-	wk.inFlight--
+func (wk *Wiki) EndRequest() {
+	wk.FlightMu.Lock()
+	wk.InFlight--
 	var old, s *Settings
-	if wk.inFlight == 0 {
+	if wk.InFlight == 0 {
 		if wk.waiting != nil {
 			s, wk.waiting = wk.waiting, nil
-			old = wk.current.Swap(s)
+			old = wk.Current.Swap(s)
 		}
 		wk.flightDone.Broadcast()
 	}
-	wk.flightMu.Unlock()
+	wk.FlightMu.Unlock()
 	if s != nil {
 		wk.tookSettings(old, s)
 	}
 }
 
 // betweenRequests puts s in effect once no request is running: now if
-// none is, else when the last one ends (endRequest). A goroutine sees to
-// it that a request that doesn't end holds it up at most drainWait (it
+// none is, else when the last one ends (EndRequest). A goroutine sees to
+// it that a request that doesn't end holds it up at most DrainWait (it
 // then sees the change, as the log says). A change while one waits
 // replaces it.
 func (wk *Wiki) betweenRequests(s *Settings) {
-	wk.flightMu.Lock()
-	if wk.inFlight == 0 && wk.waiting == nil {
-		old := wk.current.Swap(s)
-		wk.flightMu.Unlock()
+	wk.FlightMu.Lock()
+	if wk.InFlight == 0 && wk.waiting == nil {
+		old := wk.Current.Swap(s)
+		wk.FlightMu.Unlock()
 		wk.tookSettings(old, s)
 		return
 	}
@@ -806,37 +806,37 @@ func (wk *Wiki) betweenRequests(s *Settings) {
 		wk.waits++
 	}
 	wait := wk.waits
-	wk.flightMu.Unlock()
+	wk.FlightMu.Unlock()
 	if already {
 		return
 	}
-	wk.draining.Add(1)
+	wk.Draining.Add(1)
 	go func() {
-		defer wk.draining.Done()
-		timer := time.AfterFunc(drainWait, func() {
-			wk.flightMu.Lock()
+		defer wk.Draining.Done()
+		timer := time.AfterFunc(DrainWait, func() {
+			wk.FlightMu.Lock()
 			wk.flightDone.Broadcast()
-			wk.flightMu.Unlock()
+			wk.FlightMu.Unlock()
 		})
 		defer timer.Stop()
-		deadline := time.Now().Add(drainWait)
-		wk.flightMu.Lock()
-		// Until endRequest took the change: then this wait is over, also
+		deadline := time.Now().Add(DrainWait)
+		wk.FlightMu.Lock()
+		// Until EndRequest took the change: then this wait is over, also
 		// when a later change already started a wait of its own.
-		for wk.waiting != nil && wk.waits == wait && wk.inFlight > 0 && time.Now().Before(deadline) {
+		for wk.waiting != nil && wk.waits == wait && wk.InFlight > 0 && time.Now().Before(deadline) {
 			wk.flightDone.Wait()
 		}
 		if wk.waiting == nil || wk.waits != wait {
-			wk.flightMu.Unlock()
+			wk.FlightMu.Unlock()
 			return
 		}
-		if wk.inFlight > 0 {
-			logf("a request still running after %s sees the settings change", drainWait)
+		if wk.InFlight > 0 {
+			Logf("a request still running after %s sees the settings change", DrainWait)
 		}
 		s := wk.waiting
 		wk.waiting = nil
-		old := wk.current.Swap(s)
-		wk.flightMu.Unlock()
+		old := wk.Current.Swap(s)
+		wk.FlightMu.Unlock()
 		wk.tookSettings(old, s)
 	}()
 }
@@ -844,29 +844,29 @@ func (wk *Wiki) betweenRequests(s *Settings) {
 // tookSettings: what a change in effect does besides (the remote, the
 // noshare cache), and its line in the log.
 func (wk *Wiki) tookSettings(old, s *Settings) {
-	logf("reloaded %s", configName())
+	Logf("reloaded %s", ConfigName())
 	wk.applySettings(old, s)
 	// Who has an address, and the wiki's timezone, say when the morning's
 	// mail is due: its loop looks again now, and says so in .zone/wake.
 	wk.kickDigests()
 	by := ""
 	if a := wk.settingsAuthor.Swap(nil); a != nil && *a != "" {
-		by = " (by " + *a + ")" // a change on the Users tab (changeSettings)
+		by = " (by " + *a + ")" // a change on the Users tab (ChangeSettings)
 	}
-	// The file isn't in git (excludeState): the log is its history, names
+	// The file isn't in git (ExcludeState): the log is its history, names
 	// and keys only, never a value.
-	logf("%s%s", settingsChange(old, s), by)
+	Logf("%s%s", SettingsChange(old, s), by)
 }
 
-// latestSettings: the settings in effect, or the change waiting for the
+// LatestSettings: the settings in effect, or the change waiting for the
 // requests running.
-func (wk *Wiki) latestSettings() *Settings {
-	wk.flightMu.Lock()
-	defer wk.flightMu.Unlock()
+func (wk *Wiki) LatestSettings() *Settings {
+	wk.FlightMu.Lock()
+	defer wk.FlightMu.Unlock()
 	if wk.waiting != nil {
 		return wk.waiting
 	}
-	return wk.current.Load()
+	return wk.Current.Load()
 }
 
 // takeSettings: a changed file's settings, to put in effect; nil if the
@@ -874,11 +874,11 @@ func (wk *Wiki) latestSettings() *Settings {
 func (wk *Wiki) takeSettings() (s *Settings) {
 	wk.reloadMu.Lock()
 	defer wk.reloadMu.Unlock()
-	if time.Since(wk.lastLook) < reloadEvery {
+	if time.Since(wk.lastLook) < ReloadEvery {
 		return nil
 	}
 	wk.lastLook = time.Now()
-	path := wk.configPath()
+	path := wk.ConfigPath()
 	st, err := os.Stat(path)
 	if err != nil {
 		st = nil
@@ -891,19 +891,19 @@ func (wk *Wiki) takeSettings() (s *Settings) {
 		// Gone (or between an editor's delete and write): keep what Zonewiki
 		// has, as taking it away could open the wiki.
 		wk.lastStat = nil
-		wk.settingsFailed(fmt.Errorf("%s was removed: Zonewiki keeps the settings it had until it is back, or a restart", configName()))
+		wk.settingsFailed(fmt.Errorf("%s was removed: Zonewiki keeps the settings it had until it is back, or a restart", ConfigName()))
 		return nil
 	}
 	wk.lastStat = st
-	f, err := readConfigFile(path)
+	f, err := ReadConfigFile(path)
 	if err == nil {
-		s, err = loadSettings(f)
+		s, err = LoadSettings(f)
 	}
-	if old := wk.latestSettings(); err == nil && old.authOn() && !s.authOn() {
+	if old := wk.LatestSettings(); err == nil && old.AuthOn() && !s.AuthOn() {
 		// The users (or the password) gone: everyone could get in, and
 		// private/ would be an ordinary folder. Only on purpose, a restart.
 		err = fmt.Errorf("%s sets no users and no password now, which leaves the wiki without a login "+
-			"(and %s/ open to everyone): Zonewiki takes that only at its next start", configName(), usersFolder())
+			"(and %s/ open to everyone): Zonewiki takes that only at its next start", ConfigName(), UsersFolder())
 	}
 	if err != nil {
 		wk.settingsFailed(err)
@@ -914,16 +914,16 @@ func (wk *Wiki) takeSettings() (s *Settings) {
 	return s
 }
 
-// settingsChange: what changed, for the log ("Change settings: add user
+// SettingsChange: what changed, for the log ("Change settings: add user
 // carol, alice's password, locale"), names and keys only.
-func settingsChange(old, s *Settings) string {
+func SettingsChange(old, s *Settings) string {
 	changes := userChanges(old, s)
-	for _, g := range sortedKeys(old.Includes) {
+	for _, g := range SortedKeys(old.Includes) {
 		if _, still := s.Includes[g]; !still && len(old.Includes[g]) > 0 {
 			changes = append(changes, g+" includes no group")
 		}
 	}
-	for _, g := range sortedKeys(s.Includes) {
+	for _, g := range SortedKeys(s.Includes) {
 		if now := s.Includes[g]; !slices.Equal(old.Includes[g], now) {
 			if len(now) == 0 {
 				changes = append(changes, g+" includes no group")
@@ -932,12 +932,12 @@ func settingsChange(old, s *Settings) string {
 			}
 		}
 	}
-	for _, g := range sortedKeys(old.Owners) {
+	for _, g := range SortedKeys(old.Owners) {
 		if len(s.Owners[g]) == 0 {
 			changes = append(changes, g+" has no owner")
 		}
 	}
-	for _, g := range sortedKeys(s.Owners) {
+	for _, g := range SortedKeys(s.Owners) {
 		if now := s.Owners[g]; !slices.Equal(old.Owners[g], now) {
 			changes = append(changes, g+"'s owners: "+strings.Join(now, ", "))
 		}
@@ -975,17 +975,17 @@ func settingsChange(old, s *Settings) string {
 	return "Change settings: " + strings.Join(changes, ", ")
 }
 
-// userChanges: settingsChange's part on the users, those removed (A–Z),
+// userChanges: SettingsChange's part on the users, those removed (A–Z),
 // then for each user now (A–Z) whether they were added or what of theirs
 // changed: password, MCP tokens, role, groups, shared, disabled.
 func userChanges(old, s *Settings) []string {
 	var changes []string
-	for _, name := range sortedKeys(old.Users) {
+	for _, name := range SortedKeys(old.Users) {
 		if s.Users[name] == nil {
 			changes = append(changes, "remove user "+name)
 		}
 	}
-	for _, name := range sortedKeys(s.Users) {
+	for _, name := range SortedKeys(s.Users) {
 		was, now := old.Users[name], s.Users[name]
 		switch {
 		case was == nil:
@@ -1031,7 +1031,7 @@ func sameFloat(a, b *float64) bool { return a == nil && b == nil || a != nil && 
 func (wk *Wiki) settingsFailed(err error) {
 	msg := err.Error() + " (Zonewiki keeps its settings from before)"
 	wk.settingsErr.Store(&msg)
-	logf("%s", msg)
+	Logf("%s", msg)
 }
 
 // applySettings: what changes with the settings beyond reading them: the

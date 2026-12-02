@@ -1,5 +1,5 @@
 // The page operations' door in the browser: a route that writes pages runs
-// under pagesMu with its body read first (writesPages), and a refusal of
+// under PagesMu with its body read first (writesPages), and a refusal of
 // an operation (refusal.go) is answered with the HTTP status that says its
 // kind (pageFailed, refusalStatus), which every route that answers a
 // refusal shares.
@@ -11,7 +11,7 @@ import (
 	"net/http"
 )
 
-// writesPages runs a route that writes pages under pagesMu. Its body is
+// writesPages runs a route that writes pages under PagesMu. Its body is
 // read first, so a slow client doesn't hold every other write up.
 func (sv *server) writesPages(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -27,8 +27,8 @@ func (sv *server) writesPages(h http.HandlerFunc) http.HandlerFunc {
 			}
 			r.Body = io.NopCloser(bytes.NewReader(body))
 		}
-		sv.wk.pagesMu.Lock()
-		defer sv.wk.pagesMu.Unlock()
+		sv.wk.PagesMu.Lock()
+		defer sv.wk.PagesMu.Unlock()
 		h(w, r)
 	}
 }
@@ -36,31 +36,31 @@ func (sv *server) writesPages(h http.HandlerFunc) http.HandlerFunc {
 // pageFailed answers a route whose operation failed: a refusal as its
 // status, anything else as a 500.
 func pageFailed(w http.ResponseWriter, r *http.Request, err error) {
-	pe, ok := refusalOf(err)
+	pe, ok := RefusalOf(err)
 	switch {
 	case !ok:
 		serverError(w, r, err)
-	case pe.kind == refusedNotFound:
+	case pe.Kind == RefusedNotFound:
 		http.NotFound(w, r)
-	case pe.kind == refusedFull, pe.kind == refusedReadOnly, pe.kind == refusedConflict, pe.kind == refusedTooLarge:
-		http.Error(w, pe.text(), refusalStatus(pe.kind)) // the status that says its kind (refusalStatus)
+	case pe.Kind == RefusedFull, pe.Kind == RefusedReadOnly, pe.Kind == RefusedConflict, pe.Kind == RefusedTooLarge:
+		http.Error(w, pe.Text(), refusalStatus(pe.Kind)) // the status that says its kind (refusalStatus)
 	default:
 		badRequestPage(w)
 	}
 }
 
 // refusalStatus: the HTTP status that says a refusal of kind k.
-func refusalStatus(k refusal) int {
+func refusalStatus(k Refusal) int {
 	switch k {
-	case refusedNotFound:
+	case RefusedNotFound:
 		return http.StatusNotFound
-	case refusedFull:
+	case RefusedFull:
 		return http.StatusInsufficientStorage
-	case refusedReadOnly:
+	case RefusedReadOnly:
 		return http.StatusForbidden
-	case refusedConflict:
+	case RefusedConflict:
 		return http.StatusConflict
-	case refusedTooLarge:
+	case RefusedTooLarge:
 		return http.StatusRequestEntityTooLarge
 	}
 	return http.StatusBadRequest

@@ -2,8 +2,8 @@
 // tasksembed.go), in the order of their calls.
 package main
 
-// Reading a write's fields (asStr, asBool, asInt, asStrList, idList,
-// validateDate, commentText).
+// Reading a write's fields (AsStr, AsBool, AsInt, AsStrList, IDList,
+// validateDate, CommentText).
 const (
 	msgTaskFieldNotString  message = "%s must be a string"
 	msgTaskFieldNotBool    message = "%s must be true or false"
@@ -14,7 +14,7 @@ const (
 	msgTaskCommentEmpty    message = "Comment cannot be empty"
 )
 
-// Making a task (createTask).
+// Making a task (CreateTask).
 const (
 	msgTaskTitleEmpty message = "Title cannot be empty"
 	msgTaskIdNotNew   message = "id must be a new task's id as Zonewiki makes them (a version 4 UUID); leave it out"
@@ -40,7 +40,7 @@ const (
 	msgTaskAssigneeNotInGroup message = "%s isn't in the group %s: a task of its list #%s is given to one of its members"
 )
 
-// Who a task can't be given to (notAssignable, users.go).
+// Who a task can't be given to (NotAssignable, users.go).
 const (
 	msgTaskAssigneeNotUser  message = "\"%s\" is not a user of this wiki"
 	msgTaskAssigneePending  message = "%s's account is waiting for an admin's approval"
@@ -72,7 +72,7 @@ const (
 	msgTaskDeleteNotYours message = "Only who made a task, or an admin, deletes it"
 )
 
-// Tagging tasks (tagTasks).
+// Tagging tasks (TagTasks).
 const (
 	msgTaskTagsMissing message = "Give task ids and tags to add or remove"
 )
@@ -102,41 +102,41 @@ const (
 
 // A request's body in the tasks API (jsonObject).
 const (
-	msgTaskBodyTooLarge  message = "Too large: at most %d MB"
-	msgTaskBodyNotObject message = "Request body must be a JSON object"
+	MsgTaskBodyTooLarge  message = "Too large: at most %d MB"
+	MsgTaskBodyNotObject message = "Request body must be a JSON object"
 )
 
 // The tasks API's arguments (apiClosed, apiToggleCheck, apiBatchTag,
 // yearArg, apiBatchDelete, apiRestore).
 const (
-	msgTaskLimitInvalid       message = "limit must be a number from 1"
-	msgTaskIdxNegative        message = "idx must not be negative"
-	msgTaskTagChangesNotLists message = "add/remove must be lists of strings"
-	msgTaskYearInvalid        message = "year must be YYYY"
-	msgTaskBadRequest         message = "Bad Request"
+	MsgTaskLimitInvalid       message = "limit must be a number from 1"
+	MsgTaskIdxNegative        message = "idx must not be negative"
+	MsgTaskTagChangesNotLists message = "add/remove must be lists of strings"
+	MsgTaskYearInvalid        message = "year must be YYYY"
+	MsgTaskBadRequest         message = "Bad Request"
 )
 
 // Importing tasks (notExport, importAsked, the import's list).
 const (
-	msgTaskNotExport     message = "Not a file of tasks exported from Zonewiki"
-	msgTaskImportTooMany message = "Too many tasks: at most %d in one import"
+	MsgTaskNotExport     message = "Not a file of tasks exported from Zonewiki"
+	MsgTaskImportTooMany message = "Too many tasks: at most %d in one import"
 )
 
 // Changing many tasks at once (apiBatchComplete, apiReorder,
 // apiBatchUpdate).
 const (
-	msgTaskWontDoNotCompleted message = "wont_do closes tasks; it can't come with completed false"
-	msgTaskMovesInvalid       message = "moves must be a list of {id, after, before}, one for each task moved"
-	msgTaskBatchNotObjects    message = "tasks must be a list of objects with an id"
-	msgTaskBatchNoStatus      message = "batch-update changes fields, not status"
+	MsgTaskWontDoNotCompleted message = "wont_do closes tasks; it can't come with completed false"
+	MsgTaskMovesInvalid       message = "moves must be a list of {id, after, before}, one for each task moved"
+	MsgTaskBatchNotObjects    message = "tasks must be a list of objects with an id"
+	MsgTaskBatchNoStatus      message = "batch-update changes fields, not status"
 )
 
-// Changing someone else's comment (errNotYourComment).
+// Changing someone else's comment (ErrNotYourComment).
 const (
 	msgTaskCommentNotYours message = "Only its author changes a comment"
 )
 
-// A task embed's settings (checkEmbedSettings, errEmbedChanged,
+// A task embed's settings (CheckEmbedSettings, ErrEmbedChanged,
 // setEmbedParamsOp).
 const (
 	msgTaskEmbedValueInvalid    message = "Not a value for %s: %q"
@@ -145,5 +145,5 @@ const (
 	msgTaskEmbedHomeInvalid     message = "home is off (the list's tasks are left out of My tasks) or not set"
 	msgTaskEmbedAssigneeInvalid message = "Not a value for assignee: user names, me or none, as a|b (either) or -a (not theirs)"
 	msgTaskEmbedPageChanged     message = "The page has changed since. Reload it and try again."
-	msgTaskEmbedNothingToChange message = "Nothing to change"
+	MsgTaskEmbedNothingToChange message = "Nothing to change"
 )

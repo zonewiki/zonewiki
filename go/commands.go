@@ -58,12 +58,12 @@ const configUsage = `Usage: zonewiki config COMMAND
 
 // openConfig: the wiki (cfg) and its settings file (empty if there is none).
 func openConfig(wk *Wiki, getenv func(string) string) (*settingsfile.File, error) {
-	c, err := wk.loadWiki(getenv)
+	c, err := wk.LoadWiki(getenv)
 	if err != nil {
 		return nil, err
 	}
-	wk.cfg = c
-	f, err := readConfigFile(wk.configPath())
+	wk.Cfg = c
+	f, err := ReadConfigFile(wk.ConfigPath())
 	if f == nil && err == nil {
 		f = settingsfile.Empty()
 	}
@@ -84,7 +84,7 @@ func userMain(wk *Wiki, args []string, getenv func(string) string, stdin io.Read
 		fmt.Fprintln(stderr, userUsage)
 		return 2
 	}
-	if c.roleFlag && !slices.Contains(roles, c.role) {
+	if c.roleFlag && !slices.Contains(Roles, c.role) {
 		return c.fail("%q isn't a role. Use admin, editor or viewer.", c.role)
 	}
 	f, err := openConfig(wk, getenv)
@@ -95,23 +95,23 @@ func userMain(wk *Wiki, args []string, getenv func(string) string, stdin io.Read
 	if c.cmd == "list" {
 		return c.list()
 	}
-	if !userNameRE.MatchString(c.name) {
+	if !UserNameRE.MatchString(c.name) {
 		return c.fail("%q isn't a user name. Use lowercase letters, digits and hyphens (e.g. alice, mary-ann).", c.name)
 	}
 	if c.cmd == "invite" || c.cmd == "reset" {
 		return c.link(wk)
 	}
 	exists := f.User(c.name) != nil
-	if links, _ := wk.readLinks(); c.cmd == "add" && linkFor(links, c.name) != nil && linkFor(links, c.name).Kind == "invite" {
+	if links, _ := wk.ReadLinks(); c.cmd == "add" && LinkFor(links, c.name) != nil && LinkFor(links, c.name).Kind == "invite" {
 		return c.fail("%s has an open invite. Wait for it, or revoke it on the Users page.", c.name)
 	}
 	switch {
-	case c.cmd == "add" && reservedNames[c.name]:
-		return c.fail("%s", reservedNameMsg(c.name).String())
+	case c.cmd == "add" && ReservedNames[c.name]:
+		return c.fail("%s", ReservedNameMsg(c.name).String())
 	case c.cmd == "add" && exists:
 		return c.fail("%s is a user already. Change the password with: zonewiki user passwd %s", c.name, c.name)
 	case c.cmd != "add" && !exists:
-		return c.fail("there is no user %s in %s.", c.name, configName())
+		return c.fail("there is no user %s in %s.", c.name, ConfigName())
 	}
 	switch c.cmd {
 	case "add", "passwd":
@@ -213,7 +213,7 @@ func (c *userCommand) parse(cmd string, args []string) bool {
 
 // save writes the settings file; false (said) when it can't.
 func (c *userCommand) save(wk *Wiki) bool {
-	if err := wk.saveConfig(c.f); err != nil {
+	if err := wk.SaveConfig(c.f); err != nil {
 		c.fail("%v", err)
 		return false
 	}
@@ -224,7 +224,7 @@ func (c *userCommand) list() int {
 	if len(c.f.Users) == 0 {
 		fmt.Fprintln(c.stdout, "No users. Add one with: zonewiki user add NAME")
 	}
-	s := settingsOf(c.f.Read)
+	s := SettingsOf(c.f.Read)
 	for _, u := range c.f.Users {
 		if user := s.Users[u.Name]; user != nil {
 			fmt.Fprintln(c.stdout, userLine(user))
@@ -239,21 +239,21 @@ func (c *userCommand) list() int {
 func (c *userCommand) link(wk *Wiki) int {
 	role := c.role
 	if role == "" {
-		role = roleEditor
+		role = RoleEditor
 	}
-	token, err := wk.makeLink(settingsOf(c.f.Read), c.cmd, c.name, role, "")
+	token, err := wk.MakeLink(SettingsOf(c.f.Read), c.cmd, c.name, role, "")
 	if err != nil {
 		return c.fail("%v", err)
 	}
 	if c.cmd == "invite" {
 		fmt.Fprintf(c.stdout, "An invite for %s, as %s, for 7 days. Send them this link (shown only now; "+
-			"it works once):\n", c.name, withArticle(role))
+			"it works once):\n", c.name, WithArticle(role))
 	} else {
 		fmt.Fprintf(c.stdout, "A link for %s to set a new password, for 24 hours. Send them this link "+
 			"(shown only now; it works once):\n", c.name)
 	}
-	base := settingsOf(c.f.Read).BaseURL
-	fmt.Fprintln(c.stdout, linkURL(base, token))
+	base := SettingsOf(c.f.Read).BaseURL
+	fmt.Fprintln(c.stdout, LinkURL(base, token))
 	if base == "" {
 		fmt.Fprintln(c.stdout, "Put Zonewiki's address in front of it (or set base-url: zonewiki config set base-url https://…).")
 	}
@@ -263,24 +263,24 @@ func (c *userCommand) link(wk *Wiki) int {
 // setPassword: add NAME and passwd NAME.
 func (c *userCommand) setPassword(wk *Wiki) int {
 	add := c.cmd == "add"
-	password, ok := askPassword(c.stdin, c.stderr)
+	password, ok := AskPassword(c.stdin, c.stderr)
 	if !ok {
 		return 1
 	}
-	c.f.Set(c.name, "password", hashPassword(password))
+	c.f.Set(c.name, "password", HashPassword(password))
 	// The first user is an admin, unless told otherwise.
 	role := c.role
 	firstAdmin := add && len(c.f.Users) == 0 && !c.roleFlag
 	if firstAdmin {
-		role = roleAdmin
+		role = RoleAdmin
 	}
-	if add && role != "" && role != roleEditor {
+	if add && role != "" && role != RoleEditor {
 		c.f.Set(c.name, "role", role)
 	}
 	// The first user: the wiki's own password and tokens give way (with
 	// users each has their own).
 	var replaced []string
-	for _, key := range wikisOwnKeys {
+	for _, key := range WikisOwnKeys {
 		if _, ok := c.f.Top[key]; ok && add {
 			c.f.Unset("", key)
 			replaced = append(replaced, key)
@@ -288,16 +288,16 @@ func (c *userCommand) setPassword(wk *Wiki) int {
 	}
 	var token string
 	if c.tokenFlag {
-		token = newToken()
-		c.f.Set(c.name, "mcp-token", hashToken(token))
+		token = NewToken()
+		c.f.Set(c.name, "mcp-token", HashToken(token))
 	}
 	if !c.save(wk) {
 		return 1
 	}
 	if firstAdmin {
-		fmt.Fprintf(c.stdout, "Added %s to %s, as an admin: the first user manages the others.\n", c.name, configName())
+		fmt.Fprintf(c.stdout, "Added %s to %s, as an admin: the first user manages the others.\n", c.name, ConfigName())
 	} else if add {
-		fmt.Fprintf(c.stdout, "Added %s to %s.\n", c.name, configName())
+		fmt.Fprintf(c.stdout, "Added %s to %s.\n", c.name, ConfigName())
 	} else {
 		fmt.Fprintf(c.stdout, "Changed %s's password.\n", c.name)
 	}
@@ -319,8 +319,8 @@ func (c *userCommand) setPassword(wk *Wiki) int {
 }
 
 func (c *userCommand) newToken(wk *Wiki) int {
-	token := newToken()
-	c.f.Set(c.name, tokenKey(c.readFlag), hashToken(token))
+	token := NewToken()
+	c.f.Set(c.name, TokenKey(c.readFlag), HashToken(token))
 	if !c.save(wk) {
 		return 1
 	}
@@ -333,11 +333,11 @@ func (c *userCommand) newToken(wk *Wiki) int {
 }
 
 func (c *userCommand) setRole(wk *Wiki) int {
-	setUserRole(c.f, c.name, c.role)
+	SetUserRole(c.f, c.name, c.role)
 	if !c.save(wk) {
 		return 1
 	}
-	fmt.Fprintf(c.stdout, "%s is %s now.\n", c.name, withArticle(c.role))
+	fmt.Fprintf(c.stdout, "%s is %s now.\n", c.name, WithArticle(c.role))
 	return 0
 }
 
@@ -369,7 +369,7 @@ func (c *userCommand) setEmail(wk *Wiki) int {
 			fmt.Fprintln(c.stdout, current)
 		}
 		return 0
-	case !validEmail(c.email):
+	case !ValidEmail(c.email):
 		return c.fail("%q isn't a mail address (name@example.org).", c.email)
 	}
 	for _, u := range c.f.Users {
@@ -390,12 +390,12 @@ func (c *userCommand) setEmail(wk *Wiki) int {
 // setGroups: group NAME +dev -hiring puts the user in groups and takes
 // them out; without a group it says which they are in.
 func (c *userCommand) setGroups(wk *Wiki) int {
-	groups, _ := parseGroups(c.f.User(c.name).Values["groups"].Value)
+	groups, _ := ParseGroups(c.f.User(c.name).Values["groups"].Value)
 	for _, arg := range c.groupArgs {
 		add, out := strings.HasPrefix(arg, "+"), strings.HasPrefix(arg, "-")
-		named, bad := parseGroups(arg[min(1, len(arg)):])
+		named, bad := ParseGroups(arg[min(1, len(arg)):])
 		if !add && !out || bad != "" || len(named) != 1 {
-			return c.fail("%q isn't +GROUP or -GROUP (a group's name: %s).", arg, msgGroupNameRule.with().String())
+			return c.fail("%q isn't +GROUP or -GROUP (a group's name: %s).", arg, MsgGroupNameRule.With().String())
 		}
 		groups = slices.DeleteFunc(groups, func(g string) bool { return g == named[0] })
 		if add {
@@ -404,7 +404,7 @@ func (c *userCommand) setGroups(wk *Wiki) int {
 	}
 	slices.Sort(groups)
 	if len(c.groupArgs) > 0 {
-		setGroups(c.f, c.name, groups)
+		SetGroups(c.f, c.name, groups)
 		if !c.save(wk) {
 			return 1
 		}
@@ -444,26 +444,26 @@ func groupMain(wk *Wiki, args []string, getenv func(string) string, stdout, stde
 		return fail("%v", err)
 	}
 	if list {
-		s := settingsOf(f.Read)
-		if len(s.groups()) == 0 {
+		s := SettingsOf(f.Read)
+		if len(s.Groups()) == 0 {
 			fmt.Fprintln(stdout, "No groups. Put a user in one with: zonewiki user group NAME +GROUP")
 		}
-		for _, g := range s.groups() {
-			fmt.Fprintln(stdout, "  "+groupLine(s, g))
+		for _, g := range s.Groups() {
+			fmt.Fprintln(stdout, "  "+GroupLine(s, g))
 		}
 		return 0
 	}
-	named, bad := parseGroups(args[1])
+	named, bad := ParseGroups(args[1])
 	if bad != "" || len(named) != 1 {
-		return fail("%q isn't a group's name: %s.", args[1], msgGroupNameRule.with().String())
+		return fail("%q isn't a group's name: %s.", args[1], MsgGroupNameRule.With().String())
 	}
 	name := named[0]
-	before := settingsOf(f.Read)
+	before := SettingsOf(f.Read)
 	if owners {
 		now := slices.Clone(before.Owners[name])
 		for _, arg := range args[2:] {
 			add, out := strings.HasPrefix(arg, "+"), strings.HasPrefix(arg, "-")
-			u, bad := parseNames(arg[min(1, len(arg)):])
+			u, bad := ParseNames(arg[min(1, len(arg)):])
 			if !add && !out || bad != "" || len(u) != 1 {
 				return fail("%q isn't +USER or -USER.", arg)
 			}
@@ -477,8 +477,8 @@ func groupMain(wk *Wiki, args []string, getenv func(string) string, stdout, stde
 		}
 		slices.Sort(now)
 		if len(args) > 2 {
-			setOwners(f, name, now)
-			if err := wk.saveConfig(f); err != nil {
+			SetOwners(f, name, now)
+			if err := wk.SaveConfig(f); err != nil {
 				return fail("%v", err)
 			}
 		}
@@ -492,9 +492,9 @@ func groupMain(wk *Wiki, args []string, getenv func(string) string, stdout, stde
 	now := slices.Clone(before.Includes[name])
 	for _, arg := range args[2:] {
 		add, out := strings.HasPrefix(arg, "+"), strings.HasPrefix(arg, "-")
-		g, bad := parseGroups(arg[min(1, len(arg)):])
+		g, bad := ParseGroups(arg[min(1, len(arg)):])
 		if !add && !out || bad != "" || len(g) != 1 {
-			return fail("%q isn't +GROUP or -GROUP (a group's name: %s).", arg, msgGroupNameRule.with().String())
+			return fail("%q isn't +GROUP or -GROUP (a group's name: %s).", arg, MsgGroupNameRule.With().String())
 		}
 		now = slices.DeleteFunc(now, func(in string) bool { return in == g[0] })
 		if add {
@@ -504,21 +504,21 @@ func groupMain(wk *Wiki, args []string, getenv func(string) string, stdout, stde
 	slices.Sort(now)
 	s := before
 	if len(args) > 2 {
-		setIncludes(f, name, now)
-		if err := wk.saveConfig(f); err != nil {
+		SetIncludes(f, name, now)
+		if err := wk.SaveConfig(f); err != nil {
 			return fail("%v", err)
 		}
-		s = settingsOf(f.Text())
+		s = SettingsOf(f.Text())
 	}
-	fmt.Fprintln(stdout, groupLine(s, name)+".")
-	if left := leftGroup(before, s, name); len(left) > 0 {
+	fmt.Fprintln(stdout, GroupLine(s, name)+".")
+	if left := LeftGroup(before, s, name); len(left) > 0 {
 		fmt.Fprintf(stdout, "No longer in %s: %s. What is for @%s they no longer see.\n", name, strings.Join(left, ", "), name)
 	}
 	return 0
 }
 
 // setShared: shared NAME makes a user an account several people sign in
-// to (sharedAccount); --remove makes it one person's again.
+// to (SharedAccount); --remove makes it one person's again.
 func (c *userCommand) setShared(wk *Wiki) int {
 	if c.removeFlag {
 		c.f.Unset(c.name, "shared")
@@ -541,14 +541,14 @@ func (c *userCommand) setShared(wk *Wiki) int {
 // setDisabled: disable NAME and enable NAME.
 func (c *userCommand) setDisabled(wk *Wiki) int {
 	disable := c.cmd == "disable"
-	setUserDisabled(c.f, c.name, disable)
+	SetUserDisabled(c.f, c.name, disable)
 	if !c.save(wk) {
 		return 1
 	}
 	if disable {
 		fmt.Fprintf(c.stdout, "Disabled %s: they can't sign in, and their MCP token no longer works. "+
 			"Their files stay. Undo it with: zonewiki user enable %s\n", c.name, c.name)
-		if note := wk.handOnNote(c.name); note != "" {
+		if note := wk.HandOnNote(c.name); note != "" {
 			fmt.Fprintln(c.stdout, note+".")
 		}
 	} else {
@@ -563,18 +563,18 @@ func (c *userCommand) remove(wk *Wiki) int {
 	case last && !c.passwordFlag && !c.openFlag:
 		return c.fail("%s is the last user. Without users the wiki has no login and %s/ is an "+
 			"ordinary folder everyone sees. Remove them with --password to set the wiki's password "+
-			"instead, or with --open for no login.", c.name, usersFolder())
+			"instead, or with --open for no login.", c.name, UsersFolder())
 	case !last && (c.passwordFlag || c.openFlag):
 		return c.fail("--password and --open are for the last user; there are others.")
 	}
-	dropOwner(c.f, c.name)
+	DropOwner(c.f, c.name)
 	c.f.RemoveUser(c.name)
 	if c.passwordFlag {
-		password, ok := askPassword(c.stdin, c.stderr)
+		password, ok := AskPassword(c.stdin, c.stderr)
 		if !ok {
 			return 1
 		}
-		c.f.Set("", "password", hashPassword(password))
+		c.f.Set("", "password", HashPassword(password))
 	}
 	if c.openFlag {
 		c.f.Set("", "no-login", "yes") // on purpose: no first-run page (setup.go)
@@ -582,30 +582,30 @@ func (c *userCommand) remove(wk *Wiki) int {
 	if !c.save(wk) {
 		return 1
 	}
-	fmt.Fprintf(c.stdout, "Removed %s from %s.\n", c.name, configName())
-	if note := wk.handOnNote(c.name); note != "" {
+	fmt.Fprintf(c.stdout, "Removed %s from %s.\n", c.name, ConfigName())
+	if note := wk.HandOnNote(c.name); note != "" {
 		fmt.Fprintln(c.stdout, note+".")
 	}
-	wk.revokeGrantsOf(c.name) // their assistants' connections (grants.go)
+	wk.RevokeGrantsOf(c.name) // their assistants' connections (grants.go)
 	// An open link of theirs (an invite not taken, a reset) is no way in for
 	// whoever is added by that name later: gone, as the admin page's Remove does.
-	if _, err := wk.revokeLink(c.name); err != nil {
+	if _, err := wk.RevokeLink(c.name); err != nil {
 		fmt.Fprintf(c.stderr, "%s's open link couldn't be removed: %v\n", c.name, err)
 	}
 	// Nor does a stranger who signs up by that name get what Zonewiki keeps
 	// of theirs (userNameHasHistory).
-	if err := wk.noteRemoved(c.name); err != nil {
-		fmt.Fprintf(c.stderr, "%s couldn't be noted as removed in %s/removed-users: %v\n", c.name, stateDirName, err)
+	if err := wk.NoteRemoved(c.name); err != nil {
+		fmt.Fprintf(c.stderr, "%s couldn't be noted as removed in %s/removed-users: %v\n", c.name, StateDirName, err)
 	}
 	switch {
 	case c.openFlag:
-		fmt.Fprintln(c.stdout, "No users and no password now: the wiki has no login, and "+usersFolder()+"/ is an "+
+		fmt.Fprintln(c.stdout, "No users and no password now: the wiki has no login, and "+UsersFolder()+"/ is an "+
 			"ordinary folder. A running Zonewiki takes this only at its next start (restart it).")
 	case c.passwordFlag:
-		fmt.Fprintln(c.stdout, "No users now: the wiki's password signs in, and "+usersFolder()+"/ is an ordinary folder.")
+		fmt.Fprintln(c.stdout, "No users now: the wiki's password signs in, and "+UsersFolder()+"/ is an ordinary folder.")
 	}
-	dir := userFolder(c.name)
-	if !isDir(filepath.Join(wk.cfg.Data, dir)) {
+	dir := UserFolder(c.name)
+	if !IsDir(filepath.Join(wk.Cfg.Data, dir)) {
 		return 0
 	}
 	if last {
@@ -620,7 +620,7 @@ func (c *userCommand) remove(wk *Wiki) int {
 // token)"); an editor's role goes unsaid, as it is the default.
 func userLine(u *User) string {
 	var facts []string
-	if u.Role != roleEditor && u.Role != "" {
+	if u.Role != RoleEditor && u.Role != "" {
 		facts = append(facts, u.Role)
 	}
 	if u.MCPToken != "" {
@@ -679,7 +679,7 @@ func configMain(wk *Wiki, args []string, getenv func(string) string, stdin io.Re
 	}
 	switch args[0] {
 	case "check":
-		s, err := loadSettings(f)
+		s, err := LoadSettings(f)
 		if err != nil {
 			return fail("%v", err)
 		}
@@ -693,7 +693,7 @@ func configMain(wk *Wiki, args []string, getenv func(string) string, stdin io.Re
 			return fail("the MCP token is made with: zonewiki config token")
 		case key == "mcp-read-token" && args[0] == "set":
 			return fail("the MCP token that only reads is made with: zonewiki config token --read")
-		case !knownKey(key):
+		case !KnownKey(key):
 			return fail("%q isn't a setting Zonewiki knows.", key)
 		}
 		if args[0] == "set" {
@@ -705,7 +705,7 @@ func configMain(wk *Wiki, args []string, getenv func(string) string, stdin io.Re
 		} else {
 			f.Unset("", key)
 		}
-		if err := wk.saveConfig(f); err != nil {
+		if err := wk.SaveConfig(f); err != nil {
 			return fail("%v", err)
 		}
 		if args[0] == "unset" && key == "password" && len(f.Users) == 0 {
@@ -717,20 +717,20 @@ func configMain(wk *Wiki, args []string, getenv func(string) string, stdin io.Re
 			return fail("with users, each has their own: zonewiki user %s NAME", args[0])
 		}
 		if args[0] == "passwd" {
-			password, ok := askPassword(stdin, stderr)
+			password, ok := AskPassword(stdin, stderr)
 			if !ok {
 				return 1
 			}
-			f.Set("", "password", hashPassword(password))
-			if err := wk.saveConfig(f); err != nil {
+			f.Set("", "password", HashPassword(password))
+			if err := wk.SaveConfig(f); err != nil {
 				return fail("%v", err)
 			}
 			fmt.Fprintln(stdout, "Changed the wiki's password.")
 			return 0
 		}
-		token := newToken()
-		f.Set("", tokenKey(read), hashToken(token))
-		if err := wk.saveConfig(f); err != nil {
+		token := NewToken()
+		f.Set("", TokenKey(read), HashToken(token))
+		if err := wk.SaveConfig(f); err != nil {
 			return fail("%v", err)
 		}
 		if read {
@@ -752,8 +752,8 @@ func firstOf(args []string) string {
 // showSettings prints the settings in effect and where each comes from,
 // hashes masked.
 func showSettings(w io.Writer, f *settingsfile.File, s *Settings) {
-	fmt.Fprintf(w, "Settings in effect (%s, else Zonewiki's default):\n", configName())
-	for _, k := range configKeys {
+	fmt.Fprintf(w, "Settings in effect (%s, else Zonewiki's default):\n", ConfigName())
+	for _, k := range ConfigKeys {
 		v, set := f.Top[k]
 		value, from := v.Value, fmt.Sprintf("line %d", v.Line)
 		if !set {
@@ -764,7 +764,7 @@ func showSettings(w io.Writer, f *settingsfile.File, s *Settings) {
 			value = "#noshare"
 		case value == "":
 			value = "(none)"
-		case slices.Contains(wikisOwnKeys, k):
+		case slices.Contains(WikisOwnKeys, k):
 			value = "(set)"
 		}
 		fmt.Fprintf(w, "  %-18s %s  [%s]\n", k, value, from)
@@ -774,7 +774,7 @@ func showSettings(w io.Writer, f *settingsfile.File, s *Settings) {
 		return
 	}
 	var names []string
-	for _, name := range sortedKeys(s.Users) {
+	for _, name := range SortedKeys(s.Users) {
 		names = append(names, strings.TrimSpace(userLine(s.Users[name])))
 	}
 	fmt.Fprintf(w, "  %-18s %s\n", "users", strings.Join(names, ", "))

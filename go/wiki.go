@@ -14,7 +14,7 @@ import (
 
 // Wiki is one wiki as Zonewiki serves it: what the process keeps of it
 // beside the files in its folder (its config and settings, an index, a
-// cache, a lock, a count). It is made by newWiki and handed on as a
+// cache, a lock, a count). It is made by NewWiki and handed on as a
 // pointer, never copied: its locks are its own.
 //
 // What a wiki keeps is a field here, not a variable at the top of a file
@@ -26,25 +26,25 @@ import (
 // How code reaches it:
 //
 //   - A function that reaches a wiki's state, itself or through what it
-//     calls, is a method of *Wiki, its receiver called wk: wk.canSee(…),
-//     wk.cfg.Data. It lives in the file of its area, not here.
+//     calls, is a method of *Wiki, its receiver called wk: wk.CanSee(…),
+//     wk.Cfg.Data. It lives in the file of its area, not here.
 //   - A method of another type that reaches it takes wk *Wiki as its first
-//     parameter (p.sees(wk, user)). Where something else calls the method
+//     parameter (p.Sees(wk, user)). Where something else calls the method
 //     by its name and can't hand it one (a template, the markdown library,
 //     encoding/json), the value keeps its wiki in a field, set where the
-//     value is made (apiTask, shownMention, the markdown renderer for the
+//     value is made (APITask, ShownMention, the markdown renderer for the
 //     length of a render).
 //   - In a web file (layerFiles in layers_guard_test.go) the same holds one
 //     layer up: a function that reaches the wiki is a method of *server
 //     (server.go), its receiver called sv, and asks the wiki as sv.wk
-//     (sv.wk.canSee(…)) and the web layer as sv (sv.pageViewOf(…)); a
+//     (sv.wk.CanSee(…)) and the web layer as sv (sv.pageViewOf(…)); a
 //     method of another type there that calls one of them takes sv *server
 //     first, and one that only asks the wiki takes wk *Wiki. An operation
 //     has no server, so it can't call a handler
 //     (TestTheTypesAgreeWithTheLayers).
 //   - In an mcp file it holds the same way for the assistants' tools: a
 //     function that reaches the wiki is a method of *tools (mcp.go), its
-//     receiver called tl, and asks the wiki as tl.wk (tl.wk.canSee(…)) and
+//     receiver called tl, and asks the wiki as tl.wk (tl.wk.CanSee(…)) and
 //     the tools as tl (tl.readPage(…)). An operation has no tools, so it
 //     can't call a tool; the web reaches them as sv.tools().
 //   - In a main file (the flags, the start-up, the commands) a function
@@ -64,47 +64,47 @@ import (
 //     timer has the wiki that started it, whatever else is served by the
 //     time it runs.
 //   - Nor does a variable of the tests': a test holds the wiki it works on
-//     in a local, wk, from testWiki (or newWiki, for one without a folder),
+//     in a local, wk, from testWiki (or NewWiki, for one without a folder),
 //     and hands it to the helpers it calls. When the test ends, what its
 //     wiki still had running has ended.
 //   - A field's zero value is ready to use where that can be; what has to
 //     be made (a map, a sync.Cond on a field's lock, the task store) is
-//     made in newWiki.
+//     made in NewWiki.
 type Wiki struct {
-	// semantic is the index ZONE_SEMANTIC_SEARCH turns on, nil when it is
+	// Semantic is the index ZONE_SEMANTIC_SEARCH turns on, nil when it is
 	// off: then search is by keywords only and pages have no Related
 	// section. Set once, before the wiki answers a request (main; a test,
 	// before it searches); the index has its own locks.
-	semantic *semantic.Index
+	Semantic *semantic.Index
 
 	// Page writes: the locks, and what waits for a write.
 
-	// pagesMu: one write to pages at a time, from the reads it decides on
+	// PagesMu: one write to pages at a time, from the reads it decides on
 	// (does the page exist, has it changed since the editor loaded it, what
-	// text does an edit start from) to its commit, as taskFiles' lock is for
+	// text does an edit start from) to its commit, as TaskFiles' lock is for
 	// the task files: two writes to one page at once would otherwise lose
 	// one of them. The doors take it, not the operations, as a route's
 	// checks before its operation count too: the routes that write pages
 	// through writesPages, the MCP tools that do in callMCPTool
 	// (toolWritesPages in mcpToolTable). Go's mutex isn't reentrant: code
-	// under it never takes it again. Lock order: pagesMu, then taskFiles'
-	// lock (a rename's links in tasks), then commitMu.
-	pagesMu sync.Mutex
-	// commitMu: one commit at a time (gitCommit), and no commit while a
-	// pack removes the loose objects it made superfluous (packNow,
-	// joinPacks).
-	commitMu sync.Mutex
-	// packing: the commits since the last pack, and whether a pack or a
+	// under it never takes it again. Lock order: PagesMu, then TaskFiles'
+	// lock (a rename's links in tasks), then CommitMu.
+	PagesMu sync.Mutex
+	// CommitMu: one commit at a time (GitCommit), and no commit while a
+	// pack removes the loose objects it made superfluous (PackNow,
+	// JoinPacks).
+	CommitMu sync.Mutex
+	// Packing: the commits since the last pack, and whether a pack or a
 	// join runs now (Packing, gitstore.go); its own lock.
-	packing struct {
+	Packing struct {
 		sync.Mutex
-		commits int
-		running bool
+		Commits int
+		Running bool
 	}
 	// deletions: every page's latest deletion in the history, newest first
 	// (Sha the deleting commit, Title not yet known), as read up to the
 	// commit head of the wiki's repository (wiki: cfg.Data then); and the
-	// titles found so far, by parent and slug. listDeletedPages reads the
+	// titles found so far, by parent and slug. ListDeletedPages reads the
 	// history once and after that only what was committed since: a look for
 	// deletions reads every commit of it, which takes seconds in a long one
 	// (3 s at 200,000 commits), and the commit-graph's filters can't help a
@@ -124,7 +124,7 @@ type Wiki struct {
 	// task had their id (a new task's dialog pastes a file for the id it
 	// made up, before its first Save), by id: who put it there, and when.
 	// Until a task has the id its files are theirs alone (seesTaskFiles);
-	// the record goes when the task is made (createTask), so the files are
+	// the record goes when the task is made (CreateTask), so the files are
 	// its readers' from then on, and a task deleted for good leaves them to
 	// no one (until an undo brings the task back). Kept in Zonewiki's
 	// folder, out of git (.zone/unsaved-files.json); one older than
@@ -136,9 +136,9 @@ type Wiki struct {
 		by   map[string]unsavedFile
 	}
 	// spoolMu: one mail is counted and written at a time, so the mail
-	// folder never holds more than spoolMax.
+	// folder never holds more than SpoolMax.
 	spoolMu sync.Mutex
-	// drafts: a page's file, as git names it (wikiRel) → the user whose
+	// drafts: a page's file, as git names it (WikiRel) → the user whose
 	// save last wrote it without a commit (the editor's auto-save, a ticked
 	// checkbox), under draftsMu. In memory, as Zonewiki is one process;
 	// after a restart an uncommitted file's author is unknown.
@@ -148,32 +148,32 @@ type Wiki struct {
 	// wrote, by their hash, for a save from an older one to be merged from
 	// (Bases, merge.go); each list has its own lock.
 	givenBases, writtenBases *baseList
-	// importsMu: the imports' folder lock, held to find, add and remove
+	// ImportsMu: the imports' folder lock, held to find, add and remove
 	// one, never while unpacking or writing; busy: those being imported
 	// now, which no sweep or Cancel removes meanwhile.
-	importsMu struct {
+	ImportsMu struct {
 		sync.Mutex
-		busy map[string]bool
+		Busy map[string]bool
 	}
-	// uploadTickets: the open upload tickets (uploadTicket, uploadtickets.go),
+	// UploadTickets: the open upload tickets (UploadTicket, uploadtickets.go),
 	// by the hash of each; its own lock.
-	uploadTickets struct {
+	UploadTickets struct {
 		sync.Mutex
-		byHash map[string]uploadTicket
+		ByHash map[string]UploadTicket
 	}
 
 	// Page and search caches: what is read of the pages, the tasks and
 	// the history, kept to be asked again.
 
 	// wikiRoots: the wiki's folder, its symlinks followed (cfg.Data is so
-	// from the start, but a test may set another), which safePath finds
+	// from the start, but a test may set another), which SafePath finds
 	// pages in (wikiRoot); its own lock.
 	wikiRoots struct {
 		sync.Mutex
 		data, root string
 	}
-	// pageWalks counts iterPages' walks of the wiki (a test's measure).
-	pageWalks atomic.Int64
+	// PageWalks counts IterPages' walks of the wiki (a test's measure).
+	PageWalks atomic.Int64
 	// noshareCache: the noshare tags of each page, by its file's mtime,
 	// under noshareMu.
 	noshareMu    sync.Mutex
@@ -187,20 +187,20 @@ type Wiki struct {
 	metaMu     sync.Mutex
 	metaCache  map[string]pageMetaEntry
 	metaPruned time.Time
-	// docTexts: the texts of pages and sections read again from their
+	// DocTexts: the texts of pages and sections read again from their
 	// files, and the docs' texts squashed; its own lock.
-	docTexts textCache
-	// searchDocCache: every page's BM25 doc (pageSearchDocs), until its
+	DocTexts TextCache
+	// SearchDocCache: every page's BM25 doc (PageSearchDocs), until its
 	// file changes; its own lock.
-	searchDocCache pageCache[*SearchDoc]
-	// taskDocs: every task's BM25 doc (taskSearchDocs), kept task file by
+	SearchDocCache PageCache[*SearchDoc]
+	// TaskDocs: every task's BM25 doc (TaskSearchDocs), kept task file by
 	// task file, as of the task files' stamp key; under mu.
-	taskDocs struct {
-		mu    sync.Mutex
+	TaskDocs struct {
+		Mu    sync.Mutex
 		key   string
-		docs  []*SearchDoc
-		files map[string]*taskDocFile // by the task file's path
-		done  bool
+		Docs  []*SearchDoc
+		Files map[string]*taskDocFile // by the task file's path
+		Done  bool
 	}
 	// viewTokens: the tokens of the task docs that are in no index file: a
 	// user's own private tasks, and what changed since a place's base was
@@ -210,52 +210,52 @@ type Wiki struct {
 	// tokens are made from), up to viewTokensMax tokens; past it, it starts
 	// over. Its own lock.
 	viewTokens tokenCache
-	// searchIndexCache, chunkIndexCache: the page search's index and the
-	// section index's (indexCache), each with the name of its places'
+	// SearchIndexCache, ChunkIndexCache: the page search's index and the
+	// section index's (IndexCache), each with the name of its places'
 	// files; each its own lock.
-	searchIndexCache, chunkIndexCache indexCache
-	// chunkDocCache: every page's sections as BM25 docs (chunkDocs), until
+	SearchIndexCache, ChunkIndexCache IndexCache
+	// ChunkDocCache: every page's sections as BM25 docs (ChunkDocs), until
 	// its file changes; its own lock.
-	chunkDocCache pageCache[[]*SearchDoc]
+	ChunkDocCache PageCache[[]*SearchDoc]
 	// queryLogMu: one line is written to the query log at a time
-	// (logQuery).
+	// (LogQuery).
 	queryLogMu sync.Mutex
-	// pageReads counts the pages read from their files for search's docs
+	// PageReads counts the pages read from their files for search's docs
 	// and their texts (a test's measure).
-	pageReads atomic.Int64
-	// writeIndexFiles: false where the wiki is only read (zonewiki eval): a
+	PageReads atomic.Int64
+	// WriteIndexFiles: false where the wiki is only read (zonewiki eval): a
 	// file there is read, but a rebuild stays in memory.
-	writeIndexFiles bool
-	// lastCommits: the pages' last commits by their paths in git, as of
+	WriteIndexFiles bool
+	// LastCommits: the pages' last commits by their paths in git, as of
 	// head.
-	lastCommits struct {
+	LastCommits struct {
 		sync.RWMutex
-		wiki     string // the wiki they are of (cfg.Data then)
+		Wiki     string // the wiki they are of (cfg.Data then)
 		gen      int    // the scan filling them; a scan of an older one is dropped
 		head     string // the commit they are as of; "" for an empty repository
 		stamp    string // the reflog's stamp when head was asked (reflogStamp)
-		pages    map[string]lastCommit
+		Pages    map[string]lastCommit
 		done     chan struct{} // closed when the scan of gen ended; nil before one started
 		deadline time.Time     // how long a search waits for that scan
 		broken   bool          // a scan failed: none again in this run (it would fail again)
 
 		moves sync.Mutex // one look at the repository's moves at a time
 	}
-	// lastCommitGits counts the git processes lastCommits started, and
+	// lastCommitGits counts the git processes LastCommits started, and
 	// scannedCommits the commits their scans read (the tests' measures).
 	lastCommitGits, scannedCommits atomic.Int64
-	// pageChanges: the pages' changeFacts by slug. A gone page's entry
+	// PageChanges: the pages' ChangeFacts by slug. A gone page's entry
 	// stays until the map is emptied, at changesMax. Its own lock.
-	pageChanges struct {
+	PageChanges struct {
 		sync.Mutex
-		pages map[string]changeFacts
+		Pages map[string]ChangeFacts
 	}
-	// changeLookups counts the times git was asked (the tests').
-	changeLookups atomic.Int64
+	// ChangeLookups counts the times git was asked (the tests').
+	ChangeLookups atomic.Int64
 	// used: what the wiki holds, in bytes, as storage-max counts it: every
 	// file in the data directory but .git/ and Zonewiki's own folder
 	// (.zone/: the settings, the session key, the search's cache), which
-	// the user doesn't control. Walked only when a write asks (checkRoom),
+	// the user doesn't control. Walked only when a write asks (CheckRoom),
 	// and then at most once a minute (a walk takes milliseconds: 20,000
 	// files in 10 ms); a write that adds a file adds it meanwhile (added),
 	// so a burst of uploads can't slip past the limit. Its own lock.
@@ -265,7 +265,7 @@ type Wiki struct {
 		at    time.Time
 	}
 	// imports: the files the shared guides pull in, looked up at most once
-	// a second (a walk of the wiki's folders): canWrite asks for every page
+	// a second (a walk of the wiki's folders): CanWrite asks for every page
 	// of a list. Its own lock.
 	imports struct {
 		sync.Mutex
@@ -276,49 +276,49 @@ type Wiki struct {
 	// People: their sessions and sign-ins, what slows down or caps what
 	// they try, their connections, mails and watches, and the wiki's use.
 
-	// sessionKey: the key session cookies are signed with (secretKey), set
+	// SessionKey: the key session cookies are signed with (SecretKey), set
 	// in main before the wiki answers a request.
-	sessionKey []byte
-	// loginThrottle slows down a guesser of passwords, mcpThrottle one of
+	SessionKey []byte
+	// LoginThrottle slows down a guesser of passwords, MCPThrottle one of
 	// MCP tokens (Throttle); each its own lock.
-	loginThrottle, mcpThrottle *Throttle
-	// forwarders: the untrusted peers that sent X-Forwarded-For, said once
+	LoginThrottle, MCPThrottle *Throttle
+	// Forwarders: the untrusted peers that sent X-Forwarded-For, said once
 	// each.
-	forwarders struct {
+	Forwarders struct {
 		sync.Mutex
-		seen map[netip.Addr]bool
+		Seen map[netip.Addr]bool
 	}
-	// refusedHosts: the names a request was refused for, each told to the
+	// RefusedHosts: the names a request was refused for, each told to the
 	// log once (hostRefused), the first hostsLogMax.
-	refusedHosts struct {
+	RefusedHosts struct {
 		sync.Mutex
-		seen map[string]bool
+		Seen map[string]bool
 	}
-	// signedOut: the sessions signed out, by id, each with the time until
+	// SignedOut: the sessions signed out, by id, each with the time until
 	// which it is kept; in memory as the file at path has them (only the
 	// server writes it).
-	signedOut struct {
+	SignedOut struct {
 		sync.Mutex
-		path  string
-		until map[string]time.Time
+		Path  string
+		Until map[string]time.Time
 	}
-	// signupsByClient, signupsInAll: the mails sent for sign-ups in the last
+	// SignupsByClient, SignupsInAll: the mails sent for sign-ups in the last
 	// hour, per client and in all (signupsPerClient, signupsPerHour).
-	signupsByClient, signupsInAll *hourlyCap
+	SignupsByClient, SignupsInAll *hourlyCap
 	// removedMu with the file lock: one change of the removed users' file
 	// at a time, the server's and a command's.
 	removedMu sync.Mutex
 	// linksMade: the welcome links each admin made in the last hour, at
-	// most linksPerHour.
+	// most LinksPerHour.
 	linksMade *hourlyCap
-	// welcomeThrottle: a client trying links that don't work is slowed down
+	// WelcomeThrottle: a client trying links that don't work is slowed down
 	// as one guessing passwords.
-	welcomeThrottle *Throttle
-	// authCodes: the open authorization codes (authCode), by the hash of
+	WelcomeThrottle *Throttle
+	// AuthCodes: the open authorization codes (AuthCode), by the hash of
 	// each; its own lock.
-	authCodes struct {
+	AuthCodes struct {
 		sync.Mutex
-		byHash map[string]authCode
+		ByHash map[string]AuthCode
 	}
 	// grantsCache: the connections as the file at path had them when it was
 	// last read (stamp: its time and size), so a call of /mcp doesn't parse
@@ -326,14 +326,14 @@ type Wiki struct {
 	grantsCache struct {
 		sync.Mutex
 		path, stamp string
-		all         []grant
+		all         []Grant
 	}
 	// grantsMu with the file lock: one change of the connections at a time,
 	// the server's and a command's.
 	grantsMu sync.Mutex
-	// confirmsMu with the file lock: one count of the confirmation links
+	// ConfirmsMu with the file lock: one count of the confirmation links
 	// sent at a time (countConfirm).
-	confirmsMu sync.Mutex
+	ConfirmsMu sync.Mutex
 	// digestState: .zone/digest.json, user → digestSent. Lost with Zonewiki's
 	// folder, the next morning's mail tells of the last day.
 	digestState struct {
@@ -341,16 +341,16 @@ type Wiki struct {
 		dir string
 		by  map[string]digestSent
 	}
-	// digestsRunning: the morning's mails are being made or sent: Zonewiki
+	// DigestsRunning: the morning's mails are being made or sent: Zonewiki
 	// doesn't exit for being idle meanwhile (idleLongEnough).
-	digestsRunning atomic.Bool
-	// digestsSent: told when a run of the morning's mails looked into
+	DigestsRunning atomic.Bool
+	// DigestsSent: told when a run of the morning's mails looked into
 	// someone, so that a Zonewiki nobody asked counts its minute to sleep
 	// from then (the web's idle exit, exitWhenIdle). Set once, where main
 	// makes the web's server (newWeb), before the mails' loop starts
-	// (startDigests); nil where no server was made, as in most tests:
+	// (StartDigests); nil where no server was made, as in most tests:
 	// then no one is told.
-	digestsSent func()
+	DigestsSent func()
 	// digestKick: the loop looks again now instead of within the minute: the
 	// settings changed (an address was confirmed, the wiki's timezone set).
 	digestKick chan struct{}
@@ -361,16 +361,16 @@ type Wiki struct {
 		dir, line string
 		known     bool
 	}
-	// usageStats: the counts in memory, as the files have them plus what
+	// UsageStats: the counts in memory, as the files have them plus what
 	// came since the last write. on: this process serves the wiki (a
 	// command's commits, a test's, count nothing). seen: each user's last
 	// active day ("" is the one person of a wiki without users).
-	usageStats struct {
+	UsageStats struct {
 		sync.Mutex
 		on      bool
 		dir     string
-		days    map[string]*usageDay
-		seen    map[string]string
+		Days    map[string]*UsageDay
+		Seen    map[string]string
 		dirty   bool
 		flushed time.Time
 		failed  bool // the last write failed, and it was said
@@ -381,7 +381,7 @@ type Wiki struct {
 	watchStore struct {
 		sync.Mutex
 		dir string
-		by  map[string]*watched
+		by  map[string]*Watched
 		// follows: who follows which list, built from by when asked
 		// (listFollowsLocked) and dropped when by changes.
 		follows *listFollowIndex
@@ -395,11 +395,11 @@ type Wiki struct {
 	// saw and brought in which tasks, of the counts shown, and of the task
 	// files' setup.
 
-	// taskFiles: the wiki's task files (package taskfiles): where they are,
+	// TaskFiles: the wiki's task files (package taskfiles): where they are,
 	// reading them, and writing them under their lock. What the store needs
 	// of Zonewiki it is handed by newTaskStore: the wiki's folder, its users,
 	// who may write, the clock, and how a write is committed.
-	taskFiles *taskfiles.Store
+	TaskFiles *taskfiles.Store
 	// seenBy: the comments and history entries Zonewiki took out of the
 	// tasks' files or was about to replace, as it had them, so the undo that
 	// sends them back is believed. In memory, the oldest forgotten past
@@ -423,9 +423,9 @@ type Wiki struct {
 	seenStore struct {
 		sync.Mutex
 		dir     string                     // the folder by was read from
-		by      map[string]map[string]look // user → task id → their look
-		byTask  map[string]map[string]look // task id → user → the same looks
-		version map[string]int64           // user → their looks since Zonewiki started (keptCounts)
+		by      map[string]map[string]Look // user → task id → their look
+		byTask  map[string]map[string]Look // task id → user → the same looks
+		version map[string]int64           // user → their looks since Zonewiki started (KeptCounts)
 	}
 	// seenWrite: one write of a user's file at a time.
 	seenWrite sync.Mutex
@@ -440,7 +440,7 @@ type Wiki struct {
 	// countsKept: the counts each user was last shown (the Tasks links' and
 	// the list switcher's, by a place's key), for as long as what they are
 	// counted from is what it was: the task files and registries the user
-	// reads (taskFiles.Stamp: a write of Zonewiki's, a change by hand), what
+	// reads (TaskFiles.Stamp: a write of Zonewiki's, a change by hand), what
 	// the user has seen (seenVersion), the day (what is due), and the
 	// settings (who is a user). Every page view shows the Tasks links'
 	// counts and every open page asks for them once a minute: counted anew
@@ -450,60 +450,60 @@ type Wiki struct {
 		sync.Mutex
 		of map[string]*userCounts
 	}
-	// tasksSetUp: the wiki whose task files this run set up (setUpTasks), so
+	// TasksSetUp: the wiki whose task files this run set up (SetUpTasks), so
 	// its mark may follow Zonewiki's commits; the commit it moves to next,
 	// and the timer that moves it.
-	tasksSetUp struct {
+	TasksSetUp struct {
 		sync.Mutex
-		wiki, commit string
-		timer        *time.Timer
+		Wiki, commit string
+		Timer        *time.Timer
 	}
 
 	// The settings: those in effect, their reloading when the file
 	// changes, and the wait for the requests running before a change takes
 	// effect (configfile.go).
 
-	// current: the settings in effect, which settings() reads; a change
-	// replaces them whole (betweenRequests, endRequest).
-	current atomic.Pointer[Settings]
-	// reloadMu locks what the reload (reloadSettings, which looks at the
-	// file at most every reloadEvery) keeps of the file: lastLook, its last
+	// Current: the settings in effect, which Settings() reads; a change
+	// replaces them whole (betweenRequests, EndRequest).
+	Current atomic.Pointer[Settings]
+	// reloadMu locks what the reload (ReloadSettings, which looks at the
+	// file at most every ReloadEvery) keeps of the file: lastLook, its last
 	// look, and lastStat. settingsErr: why the file's last change wasn't
-	// taken (settingsError).
+	// taken (SettingsError).
 	reloadMu    sync.Mutex
 	lastLook    time.Time
 	lastStat    os.FileInfo // the file as last read; nil: there was none
 	settingsErr atomic.Pointer[string]
-	// The wait for the requests running (beginRequest, endRequest,
-	// betweenRequests: a change takes effect only when none is): flightMu
-	// locks inFlight, the requests running, waiting and waits; flightDone,
-	// on flightMu, is broadcast when the last one ends or a wait's time is
+	// The wait for the requests running (BeginRequest, EndRequest,
+	// betweenRequests: a change takes effect only when none is): FlightMu
+	// locks InFlight, the requests running, waiting and waits; flightDone,
+	// on FlightMu, is broadcast when the last one ends or a wait's time is
 	// up.
-	flightMu   sync.Mutex
+	FlightMu   sync.Mutex
 	flightDone *sync.Cond
-	inFlight   int
+	InFlight   int
 	waiting    *Settings // a change waiting for the requests running; the newest
 	waits      int       // the waits begun (betweenRequests): which one is current
-	// draining: the waits running, each until it put its change in effect
+	// Draining: the waits running, each until it put its change in effect
 	// (or another did): a test's folder goes only after them (testWiki),
 	// since what a change does besides (tookSettings) reads cfg.
-	draining sync.WaitGroup
+	Draining sync.WaitGroup
 
-	// clock: the time a test wants it to be (now, clock.go); nil, as it
+	// Clock: the time a test wants it to be (now, clock.go); nil, as it
 	// is but in a test: the machine's.
-	clock func() time.Time
+	Clock func() time.Time
 
 	// The configuration (config.go).
 
-	// cfg: what is fixed for the process, from the environment (Config),
+	// Cfg: what is fixed for the process, from the environment (Config),
 	// among it Data, the wiki's folder. nil in a new wiki: it is set once,
 	// before the wiki answers anything (main, a command, a test's
 	// testWiki).
-	cfg *Config
+	Cfg *Config
 }
 
-// newWiki: a wiki that keeps nothing yet.
-func newWiki() *Wiki {
+// NewWiki: a wiki that keeps nothing yet.
+func NewWiki() *Wiki {
 	wk := &Wiki{
 		drafts:       map[string]string{},
 		givenBases:   &baseList{texts: map[string]string{}},
@@ -511,26 +511,26 @@ func newWiki() *Wiki {
 
 		noshareCache:     map[string]noshareEntry{},
 		metaCache:        map[string]pageMetaEntry{},
-		searchIndexCache: indexCache{file: "pages.idx"},
-		chunkIndexCache:  indexCache{file: "sections.idx"},
-		writeIndexFiles:  true,
+		SearchIndexCache: IndexCache{File: "pages.idx"},
+		ChunkIndexCache:  IndexCache{File: "sections.idx"},
+		WriteIndexFiles:  true,
 	}
-	wk.uploadTickets.byHash = map[string]uploadTicket{}
-	wk.pageChanges.pages = map[string]changeFacts{}
+	wk.UploadTickets.ByHash = map[string]UploadTicket{}
+	wk.PageChanges.Pages = map[string]ChangeFacts{}
 
-	wk.loginThrottle, wk.mcpThrottle = newThrottle(), newThrottle()
-	wk.forwarders.seen = map[netip.Addr]bool{}
-	wk.refusedHosts.seen = map[string]bool{}
-	wk.signupsByClient, wk.signupsInAll = newHourlyCap(signupsPerClient), newHourlyCap(signupsPerHour)
-	wk.linksMade = newHourlyCap(linksPerHour)
-	wk.welcomeThrottle = newThrottle()
-	wk.authCodes.byHash = map[string]authCode{}
+	wk.LoginThrottle, wk.MCPThrottle = NewThrottle(), NewThrottle()
+	wk.Forwarders.Seen = map[netip.Addr]bool{}
+	wk.RefusedHosts.Seen = map[string]bool{}
+	wk.SignupsByClient, wk.SignupsInAll = newHourlyCap(signupsPerClient), newHourlyCap(signupsPerHour)
+	wk.linksMade = newHourlyCap(LinksPerHour)
+	wk.WelcomeThrottle = NewThrottle()
+	wk.AuthCodes.ByHash = map[string]AuthCode{}
 	wk.digestKick = make(chan struct{}, 1)
 
-	wk.taskFiles = wk.newTaskStore()
+	wk.TaskFiles = wk.newTaskStore()
 	wk.brought.by = map[string]string{}
 	wk.countsKept.of = map[string]*userCounts{}
 
-	wk.flightDone = sync.NewCond(&wk.flightMu)
+	wk.flightDone = sync.NewCond(&wk.FlightMu)
 	return wk
 }

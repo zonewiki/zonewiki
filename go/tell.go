@@ -3,7 +3,7 @@
 // who reads a page tell other users who read it, or a group of theirs, that
 // they want them to see it, with a line of their own. Nothing is written
 // into the page and nothing is committed: it is noted in each one's watch
-// file as a mention that was told (pageMention.Told), so it shows, is read
+// file as a mention that was told (PageMention.Told), so it shows, is read
 // and is mailed as a mention on a page does (mentions.go).
 package main
 
@@ -17,39 +17,39 @@ import (
 // tellNoteMost: how long the line told with a page may be, in characters.
 const tellNoteMost = 500
 
-// tellGroup: a group a page can be told to, and who of it reads the page.
-type tellGroup struct {
+// TellGroup: a group a page can be told to, and who of it reads the page.
+type TellGroup struct {
 	Name string
 	Who  []string
 }
 
-// tellables: who user can tell about the page slug: the users who read it
-// and can be told (mentionableOn), not user, and the groups user is in
+// Tellables: who user can tell about the page slug: the users who read it
+// and can be told (MentionableOn), not user, and the groups user is in
 // with someone of those in them. Nothing for a page user doesn't see, in a
 // wiki without users, for a visitor.
-func (wk *Wiki) tellables(user asker, slug string) (names []string, groups []tellGroup) {
-	names = wk.mentionableOn(user, slug, false)
+func (wk *Wiki) Tellables(user Asker, slug string) (names []string, groups []TellGroup) {
+	names = wk.MentionableOn(user, slug, false)
 	if len(names) == 0 {
 		return nil, nil
 	}
-	s := wk.settings()
-	for _, g := range wk.groupsFor(user) {
+	s := wk.Settings()
+	for _, g := range wk.GroupsFor(user) {
 		var who []string
 		for _, name := range names {
-			if s.memberOf(name, g) {
+			if s.MemberOf(name, g) {
 				who = append(who, name)
 			}
 		}
 		if len(who) > 0 {
-			groups = append(groups, tellGroup{g, who})
+			groups = append(groups, TellGroup{g, who})
 		}
 	}
 	return names, groups
 }
 
-// tellNote: the line told with a page as it is kept: on one line, without
+// TellNote: the line told with a page as it is kept: on one line, without
 // the spaces around it, at most tellNoteMost characters.
-func tellNote(note string) string {
+func TellNote(note string) string {
 	note = strings.Join(strings.Fields(note), " ")
 	if r := []rune(note); len(r) > tellNoteMost {
 		note = strings.TrimSpace(string(r[:tellNoteMost])) + "…"
@@ -57,13 +57,13 @@ func tellNote(note string) string {
 	return note
 }
 
-// tellPage: by tells the users names and the members of the groups groups
+// TellPage: by tells the users names and the members of the groups groups
 // about the page slug, with note: each who reads it (tellables) is told
 // once, on Updates and by mail for who turned that on. told: who was told,
 // A–Z. A name or group by can't tell about this page refuses all of it,
 // saying which.
-func (wk *Wiki) tellPage(by asker, slug string, names, groups []string, note string) (told []string, err error) {
-	canNames, canGroups := wk.tellables(by, slug)
+func (wk *Wiki) TellPage(by Asker, slug string, names, groups []string, note string) (told []string, err error) {
+	canNames, canGroups := wk.Tellables(by, slug)
 	if len(canNames) == 0 {
 		return nil, errors.New("There is nobody else who reads this page to tell.")
 	}
@@ -83,7 +83,7 @@ func (wk *Wiki) tellPage(by asker, slug string, names, groups []string, note str
 	}
 	for _, g := range groups {
 		g = strings.TrimPrefix(strings.TrimSpace(g), "@")
-		i := slices.IndexFunc(canGroups, func(t tellGroup) bool { return t.Name == g })
+		i := slices.IndexFunc(canGroups, func(t TellGroup) bool { return t.Name == g })
 		if i < 0 {
 			unknown = append(unknown, "the group "+g)
 			continue
@@ -100,14 +100,14 @@ func (wk *Wiki) tellPage(by asker, slug string, names, groups []string, note str
 		return nil, errors.New("Nobody was named to tell.")
 	}
 	slices.Sort(told)
-	note = tellNote(note)
-	s := wk.settings()
+	note = TellNote(note)
+	s := wk.Settings()
 	for _, name := range told {
-		wk.changeWatches(name, func(w *watched) bool {
+		wk.changeWatches(name, func(w *Watched) bool {
 			if w.Mentions == nil {
-				w.Mentions = map[string]pageMention{}
+				w.Mentions = map[string]PageMention{}
 			}
-			w.Mentions[slug] = pageMention{At: wk.now().Unix(), By: by.Name, Told: true, Note: note}
+			w.Mentions[slug] = PageMention{At: wk.Now().Unix(), By: by.Name, Told: true, Note: note}
 			return true
 		})
 		if wk.mails(s, name, "mentioned") {
@@ -125,7 +125,7 @@ func (wk *Wiki) tellMail(s *Settings, name, by, slug, note string) {
 		title = mdtext.SlugDisplayName(slug)
 	}
 	var b strings.Builder
-	b.WriteString(by + " wants you to see this page on " + appName + ":\n\n  " + oneLine(title) + "\n")
+	b.WriteString(by + " wants you to see this page on " + AppName + ":\n\n  " + oneLine(title) + "\n")
 	if s.BaseURL != "" {
 		b.WriteString("  " + s.BaseURL + mdtext.PathURL("page", slug) + "\n")
 	}
@@ -135,8 +135,8 @@ func (wk *Wiki) tellMail(s *Settings, name, by, slug, note string) {
 	b.WriteString(mailFooter(s, "when someone mentions you or wants you to see a page"))
 	to, subject, body := s.Users[name].Email, by+" wants you to see: "+oneLine(title), b.String()
 	go func() {
-		if err := wk.sendMail(wk.cfg.Mail, to, subject, body); err != nil {
-			logf("mail to %s about the page %s: %v", name, slug, err)
+		if err := wk.SendMail(wk.Cfg.Mail, to, subject, body); err != nil {
+			Logf("mail to %s about the page %s: %v", name, slug, err)
 		}
 	}()
 }

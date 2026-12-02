@@ -155,7 +155,7 @@ func TestOAuthLogIsOffAndNarrow(t *testing.T) {
 	if len(*lines) != 0 {
 		t.Errorf("off, but %v", *lines)
 	}
-	wk.settings().OAuthLog = true
+	wk.Settings().OAuthLog = true
 	for path, want := range map[string]bool{
 		"/mcp": true, "/oauth/register": true, "/.well-known/oauth-authorization-server/mcp": true, "/token": true,
 		"/login?next=%2Foauth%2Fauthorize%3Fx%3D1": true, "/login": false, "/login?next=%2Fpage%2Fx": false,
@@ -171,27 +171,27 @@ func TestOAuthLogIsOffAndNarrow(t *testing.T) {
 
 func TestOAuthLogSetting(t *testing.T) {
 	for text, want := range map[string]bool{"": false, "oauth-log = yes\n": true, "oauth-log = no\n": false, "oauth-log = 1\n": true} {
-		f, err := parseConfig(text)
+		f, err := ParseConfig(text)
 		if err != nil {
 			t.Fatal(err)
 		}
-		s, err := loadSettings(f)
+		s, err := LoadSettings(f)
 		if err != nil || s.OAuthLog != want {
 			t.Errorf("%q: %v, %v", text, s.OAuthLog, err)
 		}
 	}
-	f, _ := parseConfig("oauth-log = sometimes\n")
-	if _, err := loadSettings(f); err == nil || !strings.Contains(err.Error(), "line 1: oauth-log = sometimes isn't yes or no") {
+	f, _ := ParseConfig("oauth-log = sometimes\n")
+	if _, err := LoadSettings(f); err == nil || !strings.Contains(err.Error(), "line 1: oauth-log = sometimes isn't yes or no") {
 		t.Errorf("sometimes: %v", err)
 	}
-	on, _ := parseConfig("oauth-log = yes\n")
-	off, _ := parseConfig("")
-	a, _ := loadSettings(off)
-	b, _ := loadSettings(on)
-	if got := settingsChange(a, b); got != "Change settings: oauth-log" {
+	on, _ := ParseConfig("oauth-log = yes\n")
+	off, _ := ParseConfig("")
+	a, _ := LoadSettings(off)
+	b, _ := LoadSettings(on)
+	if got := SettingsChange(a, b); got != "Change settings: oauth-log" {
 		t.Errorf("change: %q", got)
 	}
-	if !slices.Contains(hostKeys, "oauth-log") {
+	if !slices.Contains(HostKeys, "oauth-log") {
 		t.Error("oauth-log is the host's: an import leaves it out")
 	}
 }

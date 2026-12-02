@@ -15,7 +15,7 @@ func mergeWiki(t *testing.T) *Wiki {
 		t.Skip("no git")
 	}
 	wk := testWiki(t, nil)
-	wk.cfg.GitEnabled = true
+	wk.Cfg.GitEnabled = true
 	return wk
 }
 
@@ -40,62 +40,62 @@ func TestMergeText(t *testing.T) {
 			strings.Replace(base, "First.", "Bob's.", 1), strings.Replace(base, "First.", "Alice's.", 1),
 			"# Plans\n\n## One\n\n<<<<<<< yours\nAlice's.\n=======\nBob's.\n>>>>>>> bob\n\n## Two\n\nSecond.\n", false},
 	} {
-		got, clean, err := wk.mergeText(c.base, c.theirs, c.mine, "bob")
+		got, clean, err := wk.MergeText(c.base, c.theirs, c.mine, "bob")
 		if err != nil || got != c.want || clean != c.clean {
 			t.Errorf("%s: %q %v %v", c.name, got, clean, err)
 		}
 	}
 	// Its temporary files go.
-	if entries, _ := os.ReadDir(filepath.Join(wk.cfg.Data, ".zone", "tmp")); len(entries) != 0 {
+	if entries, _ := os.ReadDir(filepath.Join(wk.Cfg.Data, ".zone", "tmp")); len(entries) != 0 {
 		t.Errorf("left %d files", len(entries))
 	}
-	wk.cfg.GitEnabled = false
-	if _, _, err := wk.mergeText(base, base, base, "bob"); err != errNoMerge {
+	wk.Cfg.GitEnabled = false
+	if _, _, err := wk.MergeText(base, base, base, "bob"); err != errNoMerge {
 		t.Errorf("without git: %v", err)
 	}
 }
 
 func TestBases(t *testing.T) {
-	wk := newWiki()
+	wk := NewWiki()
 	oldCount, oldBytes := baseCount, baseBytes
 	t.Cleanup(func() { baseCount, baseBytes = oldCount, oldBytes })
 	baseCount, baseBytes = 3, 100
-	a := wk.keepBase("a")
-	if got, ok := wk.baseText(a); !ok || got != "a" || a != mdtext.ContentHash("a") {
+	a := wk.KeepBase("a")
+	if got, ok := wk.BaseText(a); !ok || got != "a" || a != mdtext.ContentHash("a") {
 		t.Fatal("kept")
 	}
-	wk.keepBase("b")
-	wk.keepBase("c")
-	wk.keepBase("a") // the most recent again
-	wk.keepBase("d") // b goes, the oldest
-	if _, ok := wk.baseText(mdtext.ContentHash("b")); ok {
+	wk.KeepBase("b")
+	wk.KeepBase("c")
+	wk.KeepBase("a") // the most recent again
+	wk.KeepBase("d") // b goes, the oldest
+	if _, ok := wk.BaseText(mdtext.ContentHash("b")); ok {
 		t.Error("b kept past the count")
 	}
 	for _, s := range []string{"a", "c", "d"} {
-		if _, ok := wk.baseText(mdtext.ContentHash(s)); !ok {
+		if _, ok := wk.BaseText(mdtext.ContentHash(s)); !ok {
 			t.Errorf("%s gone", s)
 		}
 	}
-	wk.keepBase(strings.Repeat("x", 100)) // past the bytes: all but it go
-	if _, ok := wk.baseText(mdtext.ContentHash("d")); ok {
+	wk.KeepBase(strings.Repeat("x", 100)) // past the bytes: all but it go
+	if _, ok := wk.BaseText(mdtext.ContentHash("d")); ok {
 		t.Error("kept past the bytes")
 	}
-	if _, ok := wk.baseText(mdtext.ContentHash(strings.Repeat("x", 100))); !ok {
+	if _, ok := wk.BaseText(mdtext.ContentHash(strings.Repeat("x", 100))); !ok {
 		t.Error("the newest gone")
 	}
-	if _, ok := wk.baseText("0123456789abcdef"); ok {
+	if _, ok := wk.BaseText("0123456789abcdef"); ok {
 		t.Error("an unknown hash")
 	}
 }
 
 // A busy page's saves don't push out the text an editor was given.
 func TestGivenBasesOutlastSaves(t *testing.T) {
-	wk := newWiki()
-	given := wk.keepGivenBase("the text an idle editor started from")
+	wk := NewWiki()
+	given := wk.KeepGivenBase("the text an idle editor started from")
 	for i := range 2 * baseCount {
-		wk.keepBase(strings.Repeat("x", i))
+		wk.KeepBase(strings.Repeat("x", i))
 	}
-	if _, ok := wk.baseText(given); !ok {
+	if _, ok := wk.BaseText(given); !ok {
 		t.Error("given base pushed out by saves")
 	}
 }
@@ -104,7 +104,7 @@ func TestGivenBasesOutlastSaves(t *testing.T) {
 func TestMergeTextWithoutAGitThatRuns(t *testing.T) {
 	wk := mergeWiki(t)
 	t.Setenv("PATH", t.TempDir())
-	if _, _, err := wk.mergeText("a\n", "b\n", "c\n", "bob"); err == nil {
+	if _, _, err := wk.MergeText("a\n", "b\n", "c\n", "bob"); err == nil {
 		t.Error("no error")
 	}
 }
