@@ -109,7 +109,7 @@ What each file and folder of the repository is for.
 │   ├── messages_lists.go   # The texts of the task lists' refusals (tasklists.go, listfollow.go), message constants alone
 │   ├── words.go            # Small helpers for text that every layer uses: a text cut short (cutRunes), a word for a count (plural), a count with its word (counted), trailing newlines off (trimNewlines), a number as text (itoa)
 │   ├── views.go            # The page shell, breadcrumb, modules, menus, the settings pages' tabs (settingsTabs), side columns; templates/ (embedded)
-│   ├── pages.go            # The wiki's files: slugs, listing, sharing mode, link graph, renames, the pages that embed a list
+│   ├── pages.go            # The wiki's files: slugs, listing, sharing mode, link graph, renames, the pages that embed a list; what a request (Req) looks up once
 │   ├── pagesweb.go         # A page refused in the browser: 404, 403 for a viewer's change to a shared page, sharing mode's Hidden page (refusePage, refuseWrite)
 │   ├── render.go           # A page's render: wikilinks, [[tasks:]], [[task:…]], frontmatter, sources; server.markdown, the one way into the renderer (internal/render): upload links encoded, the image policy and the log handed in
 │   ├── taskaddress.go      # The addresses of tasks and lists on the Tasks page (taskHref, taskLink, listHref), which renders, views, the changes and the MCP tools give

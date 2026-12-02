@@ -284,6 +284,11 @@ type editorSave struct {
 	current                    *string
 }
 
+// changedSince: the page changed since the editor loaded it (whole-page edits).
+func (s *editorSave) changedSince() bool {
+	return s.fileHash != "" && s.current != nil && mdtext.ContentHash(*s.current) != s.fileHash
+}
+
 // mergeOutcome: an editor's save merged with the file as it is now.
 type mergeOutcome struct {
 	content    string // the merged file; not clean: with conflict markers

@@ -504,6 +504,28 @@ func parseExternalContent(s *Settings, v setting) error {
 	return nil
 }
 
+// loadsFrom: a page may load from host (a URL's, maybe with a port), as
+// the external-content setting says.
+func (s *Settings) loadsFrom(host string) bool {
+	if s == nil {
+		return false
+	}
+	host = strings.ToLower(host)
+	name := host
+	if i := strings.LastIndex(host, ":"); i >= 0 && !strings.HasSuffix(host, "]") {
+		name = host[:i]
+	}
+	for _, e := range s.External {
+		switch sub, wild := strings.CutPrefix(e, "*."); {
+		case e == "*", e == host, e == name:
+			return true
+		case wild && (strings.HasSuffix(host, "."+sub) || strings.HasSuffix(name, "."+sub)):
+			return true
+		}
+	}
+	return false
+}
+
 // fileUsers: the file's [user …] sections as users; nil without any.
 func fileUsers(f *settingsfile.File) (map[string]*User, error) {
 	if len(f.Users) == 0 {

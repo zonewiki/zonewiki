@@ -143,28 +143,6 @@ func pageCSP(s *Settings) string {
 // upload's, shown in a page's <iframe>); contentPolicy reads the mark.
 func frameableBySelf(h http.Header) { h.Set("X-Frame-Options", "SAMEORIGIN") }
 
-// loadsFrom: a page may load from host (a URL's, maybe with a port), as
-// the external-content setting says.
-func (s *Settings) loadsFrom(host string) bool {
-	if s == nil {
-		return false
-	}
-	host = strings.ToLower(host)
-	name := host
-	if i := strings.LastIndex(host, ":"); i >= 0 && !strings.HasSuffix(host, "]") {
-		name = host[:i]
-	}
-	for _, e := range s.External {
-		switch sub, wild := strings.CutPrefix(e, "*."); {
-		case e == "*", e == host, e == name:
-			return true
-		case wild && (strings.HasSuffix(host, "."+sub) || strings.HasSuffix(name, "."+sub)):
-			return true
-		}
-	}
-	return false
-}
-
 func (sv *server) contentPolicy(h http.Header) {
 	ancestors := "'none'"
 	if h.Get("X-Frame-Options") == "SAMEORIGIN" { // frameableBySelf

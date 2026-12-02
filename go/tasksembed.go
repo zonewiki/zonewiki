@@ -600,43 +600,6 @@ func (sv *server) taskCounts(rq *Req) TaskCounts {
 	})
 }
 
-// keptCounts: the counts of the place key for the request's user, counted
-// by count when what was kept is no longer true.
-func (rq *Req) keptCounts(wk *Wiki, key string, count func() TaskCounts) TaskCounts {
-	user := rq.who()
-	// The stamp before the count: a write between the two gives counts kept
-	// under a stamp that is no longer the files', which are then counted anew.
-	stamp, day, set := rq.tasksStamp(wk)+itoa(int(wk.seenVersion(user.Name))), isoDay(wk.today()), wk.settings()
-	wk.countsKept.Lock()
-	kept := wk.countsKept.of[user.Name]
-	if kept == nil || kept.stamp != stamp || kept.day != day || kept.set != set {
-		kept = &userCounts{stamp: stamp, day: day, set: set, counts: map[string]TaskCounts{}}
-		wk.countsKept.of[user.Name] = kept
-	}
-	c, ok := kept.counts[key]
-	wk.countsKept.Unlock()
-	if ok {
-		return c
-	}
-	c = count()
-	wk.countsKept.Lock()
-	kept.counts[key] = c
-	wk.countsKept.Unlock()
-	return c
-}
-
-// tasksStamp: taskFiles.Stamp of the request's user, looked up once a
-// request.
-func (rq *Req) tasksStamp(wk *Wiki) string {
-	if rq == nil {
-		return wk.taskFiles.Stamp(asker{})
-	}
-	if rq.stamp == "" {
-		rq.stamp = wk.taskFiles.Stamp(rq.user) + "."
-	}
-	return rq.stamp
-}
-
 // updatesParams: the params of the task app on Updates (/updates): its
 // scope, and nothing to set.
 var updatesParams = TasksParams{}.With("updates", "1")
@@ -759,16 +722,6 @@ func (rq *Req) taskPlaces(sv *server) []TaskPlace {
 // updatesPlace: Updates' key among the switcher's places.
 const updatesPlace = "updates"
 
-// hasUpdates: the request's user has Updates to show (hasUpdates): not in
-// sharing mode, where what others wrote to them isn't shown.
-func (rq *Req) hasUpdates(wk *Wiki) bool {
-	return wk.hasUpdates(rq.who()) && !(rq != nil && rq.sharing)
-}
-
-// listHidden: in sharing mode a list that is not for sharing shows nowhere
-// in the switcher.
-func (rq *Req) listHidden(l ListInfo) bool { return rq != nil && rq.sharing && l.NoShare }
-
 // TasksMore: the switcher's last pill, More: the lists the user sees and
 // hasn't pinned (Lists, A–Z, their own before the shared one of a name; no
 // counts) and All tasks. Label: "More", or the view the page shows
@@ -848,20 +801,6 @@ func (rq *Req) taskMore(wk *Wiki, place string) *TasksMore {
 	}
 	more.Filter = len(more.Lists)+len(more.Others) >= moreFilterFrom
 	return more
-}
-
-// hasInbox: the user has an Inbox to show: anyone without users; with users
-// who may write tasks (a viewer makes none), and not in sharing mode, where
-// what is private isn't shown.
-func (rq *Req) hasInbox(wk *Wiki) bool {
-	user := rq.who()
-	if user.Name == visitor {
-		return false
-	}
-	if wk.inboxOwner(user).Shared() {
-		return true
-	}
-	return wk.mayWriteTasksAt(user, wk.ownerPlace(wk.inboxOwner(user))) == nil && !(rq != nil && rq.sharing)
 }
 
 // inboxParams: the params of the Inbox's view (/tasks?list=inbox): All

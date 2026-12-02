@@ -190,29 +190,6 @@ func rememberTasksPlace(w http.ResponseWriter, r *http.Request, place string) {
 		HttpOnly: true, Secure: isHTTPS(r), SameSite: http.SameSiteLaxMode})
 }
 
-// placeHref: where a view of the list switcher is, if the user sees it now
-// ("" if not: a list deleted or no longer theirs to see, one left out in
-// sharing mode, the Inbox where they have none).
-func (rq *Req) placeHref(wk *Wiki, place string) string {
-	switch place {
-	case "mine":
-		return mineHref
-	case "all":
-		return "/tasks"
-	case inboxRef:
-		if rq.hasInbox(wk) {
-			return listHref(inboxRef)
-		}
-		return ""
-	}
-	if ref, ok := strings.CutPrefix(place, "list:"); ok {
-		if l, ok := resolveList(ref, rq.taskLists(wk)); ok && l.Ref == ref && !rq.listHidden(l) {
-			return listHref(l.Ref)
-		}
-	}
-	return ""
-}
-
 // moduleLinks: the module links (where each goes, whether it is the current
 // view's, the Tasks's counts, the group it is shown in, whether only you see
 // it). With users Private follows Wiki, Tasks and Notes are a group of their
@@ -583,15 +560,6 @@ func (sv *server) isSignedIn(r *http.Request) bool {
 	}
 	_, ok, _ := sv.signedIn(r)
 	return ok
-}
-
-// signedIn: the request rq was made from comes with a session that holds,
-// asked now (isSignedIn); false for a Req made without a request.
-func (rq *Req) signedIn() bool {
-	if rq.asked == nil {
-		return false
-	}
-	return rq.asked.signedIn()
 }
 
 // hiddenPageView: what a page not for sharing shows in sharing mode:

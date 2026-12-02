@@ -555,11 +555,6 @@ func (sv *server) readEditorSave(w http.ResponseWriter, r *http.Request) (*edito
 	return s, true
 }
 
-// changedSince: the page changed since the editor loaded it (whole-page edits).
-func (s *editorSave) changedSince() bool {
-	return s.fileHash != "" && s.current != nil && mdtext.ContentHash(*s.current) != s.fileHash
-}
-
 // linkNew: POST /link-new: the new page slug, opened from a link on the
 // page on (one of the user's private pages, or a group's), is made in on's
 // folder instead of shared: the link on on points there, and the editor

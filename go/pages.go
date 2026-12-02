@@ -1,6 +1,8 @@
 // The wiki's pages as files: slugs and paths, listing,
 // sharing mode, the link graph (link targets, backlinks, rewriting links on
-// a rename), the task app's lists and home as pages declare them, url().
+// a rename), the task app's lists and home as pages declare them, url(),
+// and what a request (Req) looks up once: its pages, tasks and lists, the
+// counts kept for its user, whether it has Updates and an Inbox.
 package main
 
 import (
@@ -763,6 +765,99 @@ func (rq *Req) pinnedLists(wk *Wiki) []ListInfo {
 		rq.pinned, rq.pinnedDone = wk.pinnedLists(rq.user, rq.taskLists(wk)), true
 	}
 	return rq.pinned
+}
+
+// keptCounts: the counts of the place key for the request's user, counted
+// by count when what was kept is no longer true.
+func (rq *Req) keptCounts(wk *Wiki, key string, count func() TaskCounts) TaskCounts {
+	user := rq.who()
+	// The stamp before the count: a write between the two gives counts kept
+	// under a stamp that is no longer the files', which are then counted anew.
+	stamp, day, set := rq.tasksStamp(wk)+itoa(int(wk.seenVersion(user.Name))), isoDay(wk.today()), wk.settings()
+	wk.countsKept.Lock()
+	kept := wk.countsKept.of[user.Name]
+	if kept == nil || kept.stamp != stamp || kept.day != day || kept.set != set {
+		kept = &userCounts{stamp: stamp, day: day, set: set, counts: map[string]TaskCounts{}}
+		wk.countsKept.of[user.Name] = kept
+	}
+	c, ok := kept.counts[key]
+	wk.countsKept.Unlock()
+	if ok {
+		return c
+	}
+	c = count()
+	wk.countsKept.Lock()
+	kept.counts[key] = c
+	wk.countsKept.Unlock()
+	return c
+}
+
+// tasksStamp: taskFiles.Stamp of the request's user, looked up once a
+// request.
+func (rq *Req) tasksStamp(wk *Wiki) string {
+	if rq == nil {
+		return wk.taskFiles.Stamp(asker{})
+	}
+	if rq.stamp == "" {
+		rq.stamp = wk.taskFiles.Stamp(rq.user) + "."
+	}
+	return rq.stamp
+}
+
+// hasUpdates: the request's user has Updates to show (hasUpdates): not in
+// sharing mode, where what others wrote to them isn't shown.
+func (rq *Req) hasUpdates(wk *Wiki) bool {
+	return wk.hasUpdates(rq.who()) && !(rq != nil && rq.sharing)
+}
+
+// listHidden: in sharing mode a list that is not for sharing shows nowhere
+// in the switcher.
+func (rq *Req) listHidden(l ListInfo) bool { return rq != nil && rq.sharing && l.NoShare }
+
+// hasInbox: the user has an Inbox to show: anyone without users; with users
+// who may write tasks (a viewer makes none), and not in sharing mode, where
+// what is private isn't shown.
+func (rq *Req) hasInbox(wk *Wiki) bool {
+	user := rq.who()
+	if user.Name == visitor {
+		return false
+	}
+	if wk.inboxOwner(user).Shared() {
+		return true
+	}
+	return wk.mayWriteTasksAt(user, wk.ownerPlace(wk.inboxOwner(user))) == nil && !(rq != nil && rq.sharing)
+}
+
+// placeHref: where a view of the list switcher is, if the user sees it now
+// ("" if not: a list deleted or no longer theirs to see, one left out in
+// sharing mode, the Inbox where they have none).
+func (rq *Req) placeHref(wk *Wiki, place string) string {
+	switch place {
+	case "mine":
+		return mineHref
+	case "all":
+		return "/tasks"
+	case inboxRef:
+		if rq.hasInbox(wk) {
+			return listHref(inboxRef)
+		}
+		return ""
+	}
+	if ref, ok := strings.CutPrefix(place, "list:"); ok {
+		if l, ok := resolveList(ref, rq.taskLists(wk)); ok && l.Ref == ref && !rq.listHidden(l) {
+			return listHref(l.Ref)
+		}
+	}
+	return ""
+}
+
+// signedIn: the request rq was made from comes with a session that holds,
+// asked now (isSignedIn); false for a Req made without a request.
+func (rq *Req) signedIn() bool {
+	if rq.asked == nil {
+		return false
+	}
+	return rq.asked.signedIn()
 }
 
 // allBacklinkCounts: how many pages link to each slug, of those the
