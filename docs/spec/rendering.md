@@ -555,7 +555,7 @@ The diff of a rename passes both names (`gitDiff(sha, paths…)`, `-M`), so a pu
 
 ### Changes (`/changes`)
 
-**`/changes`** (Changes, `go/changes.go`) lists the wiki's commits, newest first, under a heading per day (Today, Yesterday, then the date; 50, **Show more** doubles them up to 500, `?n=`).
+**`/changes`** (Changes, `go/changesweb.go`) lists the wiki's commits, newest first, under a heading per day (Today, Yesterday, then the date; 50, **Show more** doubles them up to 500, `?n=`).
 Each row shows:
 
 - the time, what the commit says, who made it (with users; on a phone the name and the assistant's mark stand under the text, what it changed under that with Undo at the right, all beside the time's column);

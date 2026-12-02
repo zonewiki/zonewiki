@@ -28,32 +28,6 @@ func (wk *Wiki) historyRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/commit-file", wk.writesPages(wk.apiCommitFile))
 }
 
-// pageLog: a page's versions (gitLog) user may see: not those from when
-// it was another user's private page, before a rename.
-func (wk *Wiki) pageLog(user asker, path string) []GitEntry {
-	var out []GitEntry
-	for _, e := range wk.gitLog(path, 0) {
-		if wk.canSeePath(user, e.Path) {
-			// The names of the commit's files user may not see, for a message that
-			// may name one: asked of git only then.
-			var hidden []string
-			if namesKeptDir(e.Msg) {
-				for _, c := range wk.commitChanges(e.Sha) {
-					if !wk.canSeePath(user, c.Path) {
-						hidden = append(hidden, c.Path)
-					}
-				}
-			}
-			e.Msg = wk.hideNames(user, e.Msg, hidden)
-			if user.Name == visitor && e.Author != visitorAuthor {
-				e.Author = "" // a public wiki's visitor learns no user's name
-			}
-			out = append(out, e)
-		}
-	}
-	return out
-}
-
 // slugAndSha splits "<slug>/<sha>": a slug may hold "/", the sha is the last part.
 func slugAndSha(rest string) (string, string, bool) {
 	i := strings.LastIndex(rest, "/")
