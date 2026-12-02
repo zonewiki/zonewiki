@@ -19,6 +19,8 @@ import (
 	"time"
 )
 
+// AppName: Zonewiki's name where it is said to people: a mail's subject
+// and text, the layout's title, OAuth's resource name.
 const AppName = "Zonewiki"
 
 // Zonewiki's version (semver), bumped by hand when a change is worth a number:
@@ -39,7 +41,7 @@ var Environ = os.Getenv
 // wiki's settings file can set, and Zonewiki reloads, is Settings
 // (configfile.go).
 type Config struct {
-	Build       string
+	Build       string // what Zonewiki was built from, as the start's line and the shortcuts dialog show it (BuildOf)
 	HostData    string // the wiki folder as the host sees it
 	AllowRemote bool   // listen on the LAN: no Host check unless Hosts is set
 	Published   bool   // open to the network: the container's port (ZONE_BIND, from compose), or --addr beyond loopback
@@ -51,9 +53,9 @@ type Config struct {
 	// listens on a socket it was handed (--addr fd:3), which whoever
 	// handed it starts Zonewiki on again; 0: never (ZONE_IDLE_EXIT).
 	IdleExit   time.Duration
-	Data       string // the wiki (ZONE_DATA)
-	Uploads    string // Data/_assets
-	GitEnabled bool
+	Data       string     // the wiki (ZONE_DATA)
+	Uploads    string     // Data/_assets
+	GitEnabled bool       // git is on the PATH: the wiki keeps its history; without it no commit, history or undo
 	Init       bool       // ZONE_INIT, --init: the folder becomes a wiki though it holds files already (newWikiError)
 	Signup     bool       // ZONE_SIGNUP: people may make an account themselves (signup.go)
 	Public     string     // ZONE_PUBLIC: who isn't signed in reads the wiki (PublicView) or edits its pages too (PublicEdit); "": signs in first
@@ -72,6 +74,8 @@ func (wk *Wiki) StatePath(parts ...string) string {
 	return filepath.Join(append([]string{StateDirIn(wk.Cfg.Data)}, parts...)...)
 }
 
+// Truthy: a setting's value says yes: 1, true or yes, in any case. Anything
+// else is no, the empty value too.
 func Truthy(s string) bool {
 	switch strings.ToLower(s) {
 	case "1", "true", "yes":

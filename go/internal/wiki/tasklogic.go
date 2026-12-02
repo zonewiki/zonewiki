@@ -902,11 +902,11 @@ func (wk *Wiki) RenamePageRefs(rewrite func(owner Owner, text string) string) ([
 // TaskLink is an open task that links to a page: to one of its sections,
 // the first such link's section as written and its heading id (anchor).
 type TaskLink struct {
-	ID, Title       string
+	ID, Title       string // the task's
 	List            string // the list the task is in (Task.List)
 	Owner           Owner  // whose task it is (Task.Owner)
-	Section, Anchor string
-	Comments        int // how many comments it has: what was said on it
+	Section, Anchor string // the link's #section as written, and that heading's id; "" for a link to the page
+	Comments        int    // how many comments it has: what was said on it
 }
 
 // FindTaskBacklinks: those of the open tasks (a user's: rq.OpenTasks)
@@ -1156,15 +1156,15 @@ func IsTaskFile(fp string) bool {
 
 // TaskCounts is what the Tasks module links show.
 type TaskCounts struct {
-	Count   int `json:"count"`
-	Overdue int `json:"overdue"`
-	Today   int `json:"today"`
-	Focus   int `json:"focus"`
+	Count   int `json:"count"`   // overdue and due today together
+	Overdue int `json:"overdue"` // due before today (TaskOverdue)
+	Today   int `json:"today"`   // due today
+	Focus   int `json:"focus"`   // in Focus: started, or due today or earlier (TaskFocus)
 	// New: the tasks with news for the user (UpdatesFor): the Tasks links'
 	// and Updates' pill's alone. Such a task often has no date, and may not
 	// be the user's to do, so it is in neither of the counts above.
 	New   int    `json:"new,omitempty"`
-	Title string `json:"-"`
+	Title string `json:"-"` // the counts in words, the links' tooltip
 }
 
 type userCounts struct {
@@ -1181,4 +1181,6 @@ func TaskFocus(t *Task, day string) bool {
 	return t.StartDate != "" && t.StartDate <= day || t.DueDate != "" && t.DueDate <= day
 }
 
+// TaskOverdue: t was due before day (YYYY-MM-DD, the wiki's today). Due on
+// day is not overdue yet, and a task without a due date never is.
 func TaskOverdue(t *Task, day string) bool { return t.DueDate != "" && t.DueDate < day }

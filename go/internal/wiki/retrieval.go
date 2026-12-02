@@ -263,6 +263,8 @@ func (wk *Wiki) Retrieve(rq *Req, raw string, limit int, under string, quicknote
 // is dropped), so it can't grow without end.
 var QueryLogMax int64 = 1_000_000
 
+// QueryLogPath: the log of search_wiki's queries, .zone/queries.jsonl,
+// written while query-log is on and read by zonewiki eval.
 func (wk *Wiki) QueryLogPath() string { return wk.StatePath("queries.jsonl") }
 
 // ResultTarget: a result as the eval's questions name it, slug#anchor or

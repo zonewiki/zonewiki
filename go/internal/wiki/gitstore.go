@@ -46,10 +46,12 @@ func (wk *Wiki) zoneEnv() []string {
 // as failed, like a git that exits non-zero.
 func (wk *Wiki) RunGit(args ...string) GitResult { return wk.RunGitFor(GitTimeout, args...) }
 
+// RunGitFor: RunGit with its own time limit in place of GitTimeout.
 func (wk *Wiki) RunGitFor(timeout time.Duration, args ...string) GitResult {
 	return wk.RunGitIn(timeout, "", args...)
 }
 
+// RunGitIn: RunGitFor with input on git's standard input ("": none).
 func (wk *Wiki) RunGitIn(timeout time.Duration, input string, args ...string) GitResult {
 	return wk.RunGitEnv(timeout, input, nil, args...)
 }
@@ -581,6 +583,9 @@ func NoDeltaForUploads(wiki string) {
 	}
 }
 
+// ShaRE: a commit's hash as a request, a tool's argument or an imported file
+// names it: 7 to 40 lowercase hex digits. Asked before such a name is used,
+// so that nothing else (a branch, an option) is taken for one.
 var ShaRE = regexp.MustCompile(`^[0-9a-f]{7,40}$`)
 
 // committedRE: the commit git commit says it made, in its first line.

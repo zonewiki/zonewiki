@@ -220,7 +220,11 @@ func (l *baseList) get(hash string) (string, bool) {
 
 // KeepBase: a text a save wrote; KeepGivenBase: one handed to an editor
 // or an assistant. Both return its hash.
-func (wk *Wiki) KeepBase(text string) string      { return wk.writtenBases.keep(text) }
+func (wk *Wiki) KeepBase(text string) string { return wk.writtenBases.keep(text) }
+
+// KeepGivenBase: KeepBase for a text handed out to be changed (the editor's,
+// read_page's), so that a save made from it is merged with what was saved
+// since (BaseText).
 func (wk *Wiki) KeepGivenBase(text string) string { return wk.givenBases.keep(text) }
 
 // BaseText: the text behind hash, if Zonewiki still has it.
@@ -392,6 +396,10 @@ func (wk *Wiki) leftDraftPath(user, path string) string {
 	return filepath.Join(wk.leftDraftsDir(), user, filepath.FromSlash(strings.TrimSuffix(rel, ".md")+".json"))
 }
 
+// LeaveDraft keeps content, user's unsaved text of the page at path, made
+// from the text base, as their draft left behind, which their next edit of
+// the page offers (DraftLeft). Not a visitor's. A draft that can't be
+// written is lost, and the log says so.
 func (wk *Wiki) LeaveDraft(user, path, content, base string) {
 	if user == Visitor {
 		// Every visitor of a public wiki is the same one: a draft kept for

@@ -1512,7 +1512,8 @@ func (wk *Wiki) keepPending(path, slug string) (bool, error) {
 // that had to come first (keepPending), or a rename's links couldn't all be
 // re-pointed; msg says what that left. A 500 from a route, a tool error the
 // assistant reads from an MCP tool (HandleMCP). written: the change itself
-// is made, on disk, and what failed is only its commit (NotCommitted).
+// is made, on disk, and what failed is only its commit (NotCommitted). As
+// an error it says msg, then what failed.
 type WriteError struct {
 	msg     string
 	err     error
@@ -1520,6 +1521,8 @@ type WriteError struct {
 }
 
 func (e *WriteError) Error() string { return e.msg + ": " + e.err.Error() }
+
+// Unwrap: what failed (git's error, a file's), for errors.Is and errors.As.
 func (e *WriteError) Unwrap() error { return e.err }
 
 func writeFailed(msg string, err error) error { return &WriteError{msg: msg, err: err} }

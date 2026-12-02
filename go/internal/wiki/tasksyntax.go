@@ -26,7 +26,9 @@ func CleanList(name string) string {
 
 var (
 	// [[tasks: …]], with a colon so a link [[Tasks]] stays a link.
-	TasksRE   = regexp.MustCompile(`(?i)\[\[tasks:` + mdtext.SpaceClass + `*([^\]]*)\]\]`)
+	TasksRE = regexp.MustCompile(`(?i)\[\[tasks:` + mdtext.SpaceClass + `*([^\]]*)\]\]`)
+	// [[task:…]]: one task, by its id or its first characters, four or more
+	// (Zonewiki writes ShortIDLen of them).
 	TaskRefRE = regexp.MustCompile(`\[\[task:([0-9a-fA-F][0-9a-fA-F-]{3,35})\]\]`)
 	mdLinkRE  = regexp.MustCompile(`\[([^\]]*)\]\(/page/([^)]+)\)`)
 )
@@ -34,9 +36,9 @@ var (
 // TasksParams are an embed's key=value pairs, in order. src: where they are
 // written, for the settings dialog (nil: nowhere it can change).
 type TasksParams struct {
-	Keys []string
-	M    map[string]string
-	Src  *EmbedSrc
+	Keys []string          // the keys in the order written
+	M    map[string]string // each key's value
+	Src  *EmbedSrc         // where they are written (nil: nowhere they can be changed)
 }
 
 // EmbedSrc: where an embed's params are written: the index-th [[tasks: …]]
@@ -47,8 +49,10 @@ type EmbedSrc struct {
 	Raw   string
 }
 
+// Get: the value of k, "" where it isn't set.
 func (p TasksParams) Get(k string) string { return p.M[k] }
 
+// Has: k is set, to whatever value, the empty one too.
 func (p TasksParams) Has(k string) bool { _, ok := p.M[k]; return ok }
 
 // With is a copy with k set (last when new).
@@ -330,6 +334,8 @@ func EmbedView(p TasksParams) string {
 // IsTrue: a yes/no param (keep=1, home=yes).
 func IsTrue(v string) bool { return Truthy(strings.TrimSpace(v)) }
 
+// TaskTagsLower: t's tags lowercase, as a set: a tag matches whatever its
+// case.
 func TaskTagsLower(t *Task) map[string]bool {
 	out := map[string]bool{}
 	for _, tag := range t.Tags {
@@ -507,6 +513,9 @@ func (wk *Wiki) ParseDateWord(word string, today time.Time) string {
 	return ""
 }
 
+// IsoDay: the day of t as YYYY-MM-DD, in t's own location: Today's and
+// Now's are the wiki's timezone's already, any other time is put in it
+// first (t.In(Zone())).
 func IsoDay(t time.Time) string { return t.Format("2006-01-02") }
 
 // parseDay reads YYYY-MM-DD (ASCII digits, a real day).
@@ -524,6 +533,8 @@ func (wk *Wiki) Today() time.Time {
 // ShortIDLen: [[task:…]] names a task by this many characters of its id.
 const ShortIDLen = 8
 
+// SortedKeys: m's keys in order, for what must come out the same each time
+// (a list, a message, a file).
 func SortedKeys[V any](m map[string]V) []string {
 	keys := make([]string, 0, len(m))
 	for k := range m {

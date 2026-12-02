@@ -62,6 +62,8 @@ func legalLink(link string) bool {
 	return err == nil && (u.Scheme == "https" || u.Scheme == "http") && u.Host != "" && u.User == nil
 }
 
+// ConfigPath: the wiki's settings file, .zone/config in Zonewiki's folder
+// (StatePath), which is never in git.
 func (wk *Wiki) ConfigPath() string { return wk.StatePath("config") }
 
 // LoadZone: the timezone a name of the IANA database means (the binary
@@ -110,6 +112,8 @@ func TokenKey(read bool) string {
 	return "mcp-token"
 }
 
+// KnownKey: key is one of ConfigKeys, the keys outside a [user …] section,
+// which zonewiki config set and unset take.
 func KnownKey(key string) bool { return slices.Contains(ConfigKeys, key) }
 
 // settingsKeys: what the file may set (settingsfile.Parse).
@@ -171,32 +175,36 @@ type Settings struct {
 	Was              map[string][]string // the names a group went by before ([group artemis] was = apollo): its own to take back
 	BaseURL          string              // Zonewiki's address as the user's browser knows it
 	QueryLog         bool                // keep search_wiki's queries in .zone/queries.jsonl
-	GitRemote        string
-	Hosts            map[string]bool // names besides localhost, without port, lowercase
-	NoshareTags      map[string]bool
-	NoshareFolder    []string
-	Locale           string         // a BCP 47 tag for the browser's Intl
-	DateFormat       string         // "" or "iso"
-	Timezone         string         // an IANA name, as Europe/Vienna; "": the process's (TZ)
-	Zone             *time.Location // Timezone's zone, nil when unset (zone)
-	SemanticMinScore *float64       // the semantic search's floor; nil: the model's
-	TrustedProxies   []netip.Prefix // whose X-Forwarded-For names the client (clientKey); unset: loopback
-	UploadMax        int64          // the biggest upload in bytes; 0: 100 MB (UploadLimit)
-	StorageMax       int64          // what the wiki may hold in bytes (storage.go); 0: no limit
-	External         []string       // the hosts pages may load images, media and frames from (externalRE); "*": any
-	Notice           string         // a line every page shows at the top, for everyone (layout.html); "": none
-	Imprint, Privacy string         // where the wiki's imprint and privacy policy are (legalLink), shown to whoever isn't signed in; "": none
-	NoLogin          bool           // no login on purpose, though other devices reach Zonewiki: no first-run page (setup.go)
-	SignupDomains    []string       // the mail domains sign-up takes (signup.go), lowercase; none: any
-	SignupRole       string         // the role an account made by sign-up gets: RoleViewer (default) or RoleEditor
-	SignupApproval   bool           // an account made by sign-up waits for an admin (pending)
-	NoOAuth          bool           // mcp-oauth = no: assistants connect with a static token only (oauth.go)
-	OAuthLog         bool           // oauth-log = yes: a line in the log for each request of an MCP client's connect (oauthlog.go)
+	GitRemote        string              // where commits are pushed (git-remote); "": nowhere
+	Hosts            map[string]bool     // names besides localhost, without port, lowercase
+	NoshareTags      map[string]bool     // the tags whose pages sharing mode leaves out (noshare), lowercase
+	NoshareFolder    []string            // the folders whose pages it leaves out, lowercase, each ending in /
+	Locale           string              // a BCP 47 tag for the browser's Intl
+	DateFormat       string              // "" or "iso"
+	Timezone         string              // an IANA name, as Europe/Vienna; "": the process's (TZ)
+	Zone             *time.Location      // Timezone's zone, nil when unset (zone)
+	SemanticMinScore *float64            // the semantic search's floor; nil: the model's
+	TrustedProxies   []netip.Prefix      // whose X-Forwarded-For names the client (clientKey); unset: loopback
+	UploadMax        int64               // the biggest upload in bytes; 0: 100 MB (UploadLimit)
+	StorageMax       int64               // what the wiki may hold in bytes (storage.go); 0: no limit
+	External         []string            // the hosts pages may load images, media and frames from (externalRE); "*": any
+	Notice           string              // a line every page shows at the top, for everyone (layout.html); "": none
+	Imprint, Privacy string              // where the wiki's imprint and privacy policy are (legalLink), shown to whoever isn't signed in; "": none
+	NoLogin          bool                // no login on purpose, though other devices reach Zonewiki: no first-run page (setup.go)
+	SignupDomains    []string            // the mail domains sign-up takes (signup.go), lowercase; none: any
+	SignupRole       string              // the role an account made by sign-up gets: RoleViewer (default) or RoleEditor
+	SignupApproval   bool                // an account made by sign-up waits for an admin (pending)
+	NoOAuth          bool                // mcp-oauth = no: assistants connect with a static token only (oauth.go)
+	OAuthLog         bool                // oauth-log = yes: a line in the log for each request of an MCP client's connect (oauthlog.go)
 }
 
 // AuthOn: the wiki has a login gate, a password or users.
 func (s *Settings) AuthOn() bool { return s.PasswordHash != "" || s.Users != nil }
 
+// Settings: the settings in effect. A new set takes effect only between
+// requests (betweenRequests), so a request sees one set from its checks to
+// its answer. What it returns is shared by every request: read, never
+// changed.
 func (wk *Wiki) Settings() *Settings { return wk.Current.Load() }
 
 // LoadSettings: the settings the file f (nil: none) makes, or what is
@@ -694,11 +702,16 @@ func includesItself(includes map[string][]string, group string) []string {
 // has the file (a backup, an export) nothing.
 const tokenHashPrefix = "sha256:"
 
+// HashToken: how a token is kept (the MCP tokens in the settings file, an
+// OAuth code, an upload ticket, a sign-up link): sha256: and its SHA-256 in
+// hex, from which nothing finds the token again.
 func HashToken(token string) string {
 	sum := sha256.Sum256([]byte(token))
 	return tokenHashPrefix + hex.EncodeToString(sum[:])
 }
 
+// IsTokenHash: kept is a hash as HashToken writes it (sha256: and 64
+// lowercase hex digits), not a token written out plain.
 func IsTokenHash(kept string) bool {
 	h, ok := strings.CutPrefix(kept, tokenHashPrefix)
 	_, err := hex.DecodeString(h)
@@ -745,6 +758,10 @@ func (wk *Wiki) SettingsError() string {
 	return ""
 }
 
+// ReloadSettings: if the settings file changed (looked at no more often than
+// ReloadEvery), its settings take effect between requests (betweenRequests).
+// A file with an error, or one that is gone, keeps the settings from before,
+// and the log says why (settingsFailed).
 func (wk *Wiki) ReloadSettings() {
 	if s := wk.takeSettings(); s != nil {
 		wk.betweenRequests(s)
@@ -761,6 +778,9 @@ func (wk *Wiki) ReloadSettings() {
 // requests go on with the settings before, nothing waits for the change.
 var DrainWait = 10 * time.Second
 
+// BeginRequest: a request starts, counted under FlightMu until its
+// EndRequest, which every BeginRequest is paired with: a change of the
+// settings waits for it.
 func (wk *Wiki) BeginRequest() {
 	wk.FlightMu.Lock()
 	wk.InFlight++

@@ -25,6 +25,8 @@ type UploadTicket struct {
 }
 
 const (
+	// TicketLifetime: how long a ticket may be spent after upload_file handed
+	// it out.
 	TicketLifetime = 5 * time.Minute
 	// TicketPrefix tells a ticket from a token, for the refusal of a spent one.
 	TicketPrefix = "upload-"
@@ -33,6 +35,9 @@ const (
 	TicketsPerUser = 20
 )
 
+// NewUploadTicket: a ticket for t, to hand out once: the wiki keeps its hash
+// alone. It ends after TicketLifetime, and as the oldest of a user's when
+// they would hold more than TicketsPerUser. It takes UploadTickets' lock.
 func (wk *Wiki) NewUploadTicket(t UploadTicket) string {
 	ticket := TicketPrefix + NewToken()
 	t.Expires = wk.Now().Add(TicketLifetime)

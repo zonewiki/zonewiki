@@ -22,6 +22,9 @@ import (
 	"zonewiki/internal/taskmodel"
 )
 
+// AsStr: the field name of a task request (raw, its value) as a string, or
+// the refusal that says it isn't one; a field that is missing or null is
+// refused too.
 func AsStr(raw json.RawMessage, name string) (string, error) {
 	s, ok := jsonobj.As[string](raw)
 	if !ok {
@@ -30,6 +33,7 @@ func AsStr(raw json.RawMessage, name string) (string, error) {
 	return s, nil
 }
 
+// AsBool: AsStr for true or false.
 func AsBool(raw json.RawMessage, name string) (bool, error) {
 	b, ok := jsonobj.As[bool](raw)
 	if !ok {
@@ -1032,12 +1036,19 @@ func (wk *Wiki) mayDeleteTask(user Asker, t *Task) bool {
 	return wk.brought.by[t.ID] == user.Name
 }
 
+// DeleteTask deletes the task id for good, as user, in a commit with
+// message; it takes TaskFiles' lock (DeleteTasksLocked).
 func (wk *Wiki) DeleteTask(user Asker, id, message string) error {
 	wk.TaskFiles.Lock()
 	defer wk.TaskFiles.Unlock()
 	return wk.DeleteTasksLocked(user, map[string]bool{id: true}, message)
 }
 
+// DeleteTasksLocked deletes the tasks ids for good, open or closed, in one
+// commit with message; the caller holds TaskFiles' lock. If one of them is
+// one user may not delete (mayDeleteTask: a task someone else made is closed
+// instead), nothing is deleted. Each is remembered, so an undo brings it
+// back (RememberBy).
 func (wk *Wiki) DeleteTasksLocked(user Asker, ids map[string]bool, message string) error {
 	active, closed, err := wk.TaskFiles.ReadTasksForWriteLocked(user, ids)
 	if err != nil {
@@ -1054,6 +1065,7 @@ func (wk *Wiki) DeleteTasksLocked(user Asker, ids map[string]bool, message strin
 	return wk.TaskFiles.WriteBothLocked(user, WithoutIDs(active, ids), WithoutIDs(closed, ids), message)
 }
 
+// IDSet: ids as a set, as DeleteTasksLocked takes them.
 func IDSet(ids []string) map[string]bool {
 	set := map[string]bool{}
 	for _, id := range ids {

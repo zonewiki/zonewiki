@@ -220,6 +220,8 @@ const (
 	RoleViewer = "viewer"
 )
 
+// Roles: the roles a user may have, in the order the users' page offers
+// them; a role the settings file or a command names is one of them.
 var Roles = []string{RoleAdmin, RoleEditor, RoleViewer}
 
 // WithArticle: "an admin", "an editor", "a viewer".
@@ -358,6 +360,9 @@ func deriveKey(password string, salt []byte, iterations, length int) ([]byte, er
 	return pbkdf2.Key(sha256.New, password, salt, iterations, length)
 }
 
+// HashPassword: how a password is kept: PBKDF2 with SHA-256 over a new random
+// salt, HashIterations rounds, written as pbkdf2-sha256:<iterations>:<salt>:<key>
+// (base64). It waits for one of the KeySlots, and takes a core for a moment.
 func HashPassword(password string) string {
 	salt := make([]byte, 16)
 	_, _ = rand.Read(salt)
@@ -366,6 +371,9 @@ func HashPassword(password string) string {
 	return fmt.Sprintf("%s:%d:%s:%s", hashScheme, HashIterations, b64(salt), b64(key))
 }
 
+// ParseHash: the parts of a password's hash as HashPassword writes it, or
+// what is wrong with it: a settings file whose hash doesn't parse is
+// refused when it is read.
 func ParseHash(h string) (iterations int, salt, key []byte, err error) {
 	parts := strings.Split(h, ":")
 	if len(parts) != 4 || parts[0] != hashScheme {

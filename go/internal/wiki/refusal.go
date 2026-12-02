@@ -36,7 +36,8 @@ const (
 )
 
 // refusalError: an operation refused, with a message for the user: a key
-// of the catalog and the values its text takes.
+// of the catalog and the values its text takes. As an error it says its
+// Text.
 type refusalError struct {
 	Kind Refusal
 	said
@@ -51,6 +52,9 @@ func (e *refusalError) Error() string { return e.Text() }
 func Refuse(key message, values ...any) error {
 	return &refusalError{RefusedInvalid, key.With(values...)}
 }
+
+// RefuseAs: Refuse with the kind k (RefusedNotFound, RefusedReadOnly …),
+// which says how a door answers it (a 404, a 403).
 func RefuseAs(k Refusal, key message, values ...any) error {
 	return &refusalError{k, key.With(values...)}
 }

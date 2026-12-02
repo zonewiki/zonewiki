@@ -42,6 +42,9 @@ type HelpDoc struct {
 	Path string // the file; "" for the spec's list, which is made
 }
 
+// HelpNameRE: a name a page of the manual or the spec may have: lowercase
+// letters, digits and hyphens. A file in docs/manual or docs/spec with any
+// other name is left out of them.
 var HelpNameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
 
 // ManualPages: the manual's pages in reading order: the contents

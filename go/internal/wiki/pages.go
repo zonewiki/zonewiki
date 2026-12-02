@@ -30,16 +30,16 @@ import (
 // them would see the list from before: none does. The web makes it from
 // the request (Server.newReq); it holds nothing of HTTP.
 type Req struct {
-	User       Asker // who is asking (userOf): its Name "" without users
-	Sharing    bool
+	User       Asker  // who is asking (userOf): its Name "" without users
+	Sharing    bool   // sharing mode: what shows other pages around the page is hidden, pages not for sharing left out
 	stamp      string // TaskFiles.Stamp of the user (tasksStamp)
 	pinnedDone bool
-	pinned     []ListInfo // the pinned lists (PinnedLists), once
-	Counts     *TaskCounts
-	watchNews  *int       // WatchCount, once
-	files      []PageFile // IterPages, once
-	stats      []pageStat // the same with their mtimes, once
-	tasksTimes string     // tasksMtimes, once (tasksKey)
+	pinned     []ListInfo  // the pinned lists (PinnedLists), once
+	Counts     *TaskCounts // the Tasks links' counts, once (the web's taskCountsOnce)
+	watchNews  *int        // WatchCount, once
+	files      []PageFile  // IterPages, once
+	stats      []pageStat  // the same with their mtimes, once
+	tasksTimes string      // tasksMtimes, once (tasksKey)
 	slugs      map[string]bool
 	lists      map[string]ListInfo
 	open       []*Task // OpenTasks, once
@@ -66,11 +66,7 @@ func (rq *Req) PageFiles(wk *Wiki) []PageFile {
 	return rq.files
 }
 
-// OpenTasks: the open tasks the request's user sees, read once per request
-// (rq nil: read now, shared ones only): the Tasks links' counts, the task
-// places and a page's linked tasks all go by them, and reading them is
-// reading and parsing the task files whole.
-// recentClosed: the closed tasks of this month and the last that have news
+// RecentClosed: the closed tasks of this month and the last that have news
 // for the request's user (RecentUpdates), read once a request.
 func (rq *Req) RecentClosed(wk *Wiki) []*Task {
 	if rq == nil {
@@ -82,6 +78,10 @@ func (rq *Req) RecentClosed(wk *Wiki) []*Task {
 	return rq.recent
 }
 
+// OpenTasks: the open tasks the request's user sees, read once per request
+// (rq nil: read now, shared ones only): the Tasks links' counts, the task
+// places and a page's linked tasks all go by them, and reading them is
+// reading and parsing the task files whole.
 func (rq *Req) OpenTasks(wk *Wiki) []*Task {
 	if rq == nil {
 		return wk.TaskFiles.Open(Asker{})
@@ -298,11 +298,15 @@ func ResolvePath(p string) string {
 	return filepath.Join(ResolvePath(filepath.Clean(dir)), base)
 }
 
+// Exists: something is at the path p, a symlink's target included; false
+// also where that can't be told (no permission, a broken symlink).
 func Exists(p string) bool {
 	_, err := os.Stat(p)
 	return err == nil
 }
 
+// IsDir: path is a folder, or a symlink to one; false where it can't be
+// told.
 func IsDir(path string) bool {
 	st, err := os.Stat(path)
 	return err == nil && st.IsDir()
@@ -370,6 +374,8 @@ func (wk *Wiki) IterPages() []PageFile {
 	return out
 }
 
+// SortedPages: every page of the wiki (IterPages), by slug, whoever may see
+// it: what shows them to someone asks first (CanSee).
 func (wk *Wiki) SortedPages() []PageFile { return sortPages(wk.IterPages()) }
 
 // sortPages sorts pages by slug, in place.
@@ -378,6 +384,8 @@ func sortPages(pages []PageFile) []PageFile {
 	return pages
 }
 
+// AllSlugs: every page's slug, sorted, whoever may see the page
+// (SortedPages).
 func (wk *Wiki) AllSlugs() []string {
 	var out []string
 	for _, p := range wk.SortedPages() {
@@ -403,6 +411,8 @@ func (wk *Wiki) SameNamePages(rq *Req, slug string, limit int) []string {
 	return out[:min(limit, len(out))]
 }
 
+// SlugSet: every page's slug as a set, whoever may see the page: for whether
+// a page is there, not for what to show.
 func (wk *Wiki) SlugSet() map[string]bool {
 	out := map[string]bool{}
 	for _, p := range wk.IterPages() {
@@ -585,7 +595,7 @@ func relHref(target, dir string, md bool) string {
 }
 
 // wikilink is a [[…]] taken apart: its page, #section and |label, each
-// kept as written.
+// kept as written. String puts it together again (fmt.Stringer).
 type wikilink struct {
 	page, section, label string
 	hasSection, hasLabel bool
@@ -663,8 +673,8 @@ func pageTasksEmbeds(content string) []TasksParams {
 // TaskList is an embed that names a list ([[tasks: list=<name>]]): the
 // name as written (cleaned) and the embed's params.
 type TaskList struct {
-	Name   string
-	Params TasksParams
+	Name   string      // the list, as list= names it, cleaned (CleanList)
+	Params TasksParams // all of the embed's params, list= among them
 }
 
 // embedsLists: those of a page's embeds that name a list.
@@ -1118,13 +1128,16 @@ func linkErrors(errs []error) error {
 // as after a move (it is logged), the MCP tools say so (partly). What it
 // says names no file: the page that kept its link may be one its reader
 // doesn't see (another user's private page), so which it is, and why, is
-// for Zonewiki's log alone (errDetail).
+// for Zonewiki's log alone (errDetail). As an error it says only that
+// links were left.
 type linksLeft struct{ err error }
 
 func (e *linksLeft) Error() string {
 	return "not every link to it could be re-pointed (check_links finds them)"
 }
 
+// Unwrap: what kept a link from being re-pointed, for errors.As and the log
+// (errDetail).
 func (e *linksLeft) Unwrap() error { return e.err }
 
 // errDetail: err as the log says it: links left with what failed and
@@ -1292,7 +1305,8 @@ func namesOr(names []string, most int) fmt.Stringer {
 
 // nameList: names in a row (anna, bo), or a single name, as the value of a
 // text's %s where another value of the same %s is a said: what names say
-// is themselves, in any language.
+// is themselves, in any language. String gives them as they are
+// (fmt.Stringer).
 type nameList string
 
 func (n nameList) String() string { return string(n) }
@@ -1504,4 +1518,5 @@ func CleanFolder(s string) string {
 	return strings.Trim(s, "/")
 }
 
+// FmtDate: the day of t in the wiki's timezone (Zone), as YYYY-MM-DD.
 func (wk *Wiki) FmtDate(t time.Time) string { return t.In(wk.Zone()).Format("2006-01-02") }

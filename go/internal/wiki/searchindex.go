@@ -50,6 +50,8 @@ func (p *docPart) id(i int) int {
 	return p.first + i
 }
 
+// NewDocIndex: a BM25 index over docs, numbered in their order, each by the
+// tokens it is indexed by (IndexTokens).
 func (wk *Wiki) NewDocIndex(docs []*SearchDoc) *DocIndex {
 	return &DocIndex{Own: docs, parts: []docPart{{docs: docs}}, Ix: textsearch.NewIndexOf(len(docs), func(i int) []string { return docs[i].IndexTokens(wk) })}
 }
@@ -245,6 +247,9 @@ type DocPlace struct {
 	Tasks bool // the place's tasks, and its pages that say tasks' titles
 }
 
+// PlaceOfDoc: the index a doc goes in: a task's the tasks of its owner's
+// place (OwnerPlace), a page's or a section's its page's place, with the
+// tasks where it says tasks' titles.
 func (wk *Wiki) PlaceOfDoc(d *SearchDoc) DocPlace {
 	if d.IsTask() {
 		return DocPlace{Place: wk.OwnerPlace(d.Task.Owner), Tasks: true}

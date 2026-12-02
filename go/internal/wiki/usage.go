@@ -32,6 +32,7 @@ const (
 	// when the last write is this long ago, and at an idle exit. A Zonewiki
 	// that is killed loses the counts of under a minute's use.
 	usageFlushEvery = time.Minute
+	// UsageDateFormat: a day as the counts' file keys it.
 	UsageDateFormat = "2006-01-02"
 )
 
@@ -47,6 +48,7 @@ type UsageDay struct {
 	MCPCalls       int `json:"mcp_calls,omitempty"`       // tools assistants called, reads included
 }
 
+// Add adds o's counts to d's, for a sum over days.
 func (d *UsageDay) Add(o *UsageDay) {
 	d.Logins += o.Logins
 	d.Users += o.Users

@@ -45,7 +45,7 @@ import (
 // from its file again when asked for (Body, IndexTokens, section), which a search
 // does only for the docs it shows.
 type SearchDoc struct {
-	Slug, Title string
+	Slug, Title string          // the page's slug (the tasks folder's for a task), and the title a hit shows
 	Mtime       time.Time       // a page's or section's file
 	Tags        []string        // for #tag queries
 	Tokens      func() []string // a task's tokens (and a test doc's); a page's and a section's come from its file (IndexTokens)
@@ -62,7 +62,7 @@ type SearchDoc struct {
 	// assistant's answer. So a wiki's closed tasks of years are a few
 	// hundred bytes each in memory, as a page's sections are, not the tasks.
 	Task *Task
-	Tk   *taskDocInfo
+	Tk   *taskDocInfo // what a task's doc holds beside its record: its file, its last activity, its text's hash
 
 	Key textsearch.DocKey // what its tokens are made from, hashed (DocKey)
 }
@@ -163,6 +163,7 @@ func (d *SearchDoc) TaskText() (string, bool) {
 	return taskSearchText(t), true
 }
 
+// IsTask: the doc is a task's, not a page's or a section's.
 func (d *SearchDoc) IsTask() bool { return d.Task != nil }
 
 // TaskID: a task's id, "" for a page or section.
@@ -256,7 +257,11 @@ func (d *SearchDoc) section(wk *Wiki) semantic.ChunkSection {
 // Heading, path, anchor: a section's heading, its path of headings, the
 // #anchor it opens at (SectionAnchorOf); "" for a page or task.
 func (d *SearchDoc) Heading(wk *Wiki) string { return d.section(wk).Heading }
-func (d *SearchDoc) Path(wk *Wiki) string    { return d.section(wk).Path }
+
+// Path: a section's path of headings, as Heading says.
+func (d *SearchDoc) Path(wk *Wiki) string { return d.section(wk).Path }
+
+// Anchor: the #anchor a section opens at, as Heading says.
 func (d *SearchDoc) Anchor(wk *Wiki) string {
 	if !d.Section {
 		return ""
@@ -333,6 +338,11 @@ type DocFile struct {
 // it checks for a phrase, and the next search mostly the same ones.
 const docTextsMax = 16 << 20
 
+// TextCache: the texts of docs read again from their files (a page's, or each
+// of its sections'), and their squashed forms, which a search reads for the
+// hits it shows and the docs it checks for a phrase; up to docTextsMax bytes,
+// then it starts over. It has its lock: searches at once share it. The wiki
+// keeps one (DocTexts).
 type TextCache struct {
 	mu       sync.Mutex
 	files    map[*DocFile]fileTexts
@@ -785,6 +795,9 @@ type savedTaskDoc struct {
 // and this file's format.
 const savedTaskDocsVersion = indexKeyVersion + "/2"
 
+// ArchiveDocsPath: the file the docs of the task archive at path are saved
+// in, .zone/index/tasks/<hash of its path>.gob; "" for a path outside the
+// wiki, or a wiki without a folder.
 func (wk *Wiki) ArchiveDocsPath(path string) string {
 	rel, ok := wk.WikiRel(path)
 	if !ok || wk.Cfg.Data == "" {

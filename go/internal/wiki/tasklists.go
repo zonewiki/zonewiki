@@ -552,6 +552,8 @@ func shareNeeded(what said) error {
 	return Refuse(msgListShareNeeded, what)
 }
 
+// ErrSharedListed: a shared task can't be taken out of its list into its
+// user's own place (the Inbox): a shared task is always in a shared list.
 var ErrSharedListed = Refuse(msgListSharedTaskListed)
 
 var errSharedStays = Refuse(msgListSharedTaskStays)
@@ -1599,7 +1601,8 @@ func outsideTasks(n int, where said) said {
 }
 
 // AskError: an operation that wants a yes first: what it would do, said;
-// the door asks, and calls again confirmed.
+// the door asks, and calls again confirmed. As an error it says its
+// Text.
 type AskError struct{ said }
 
 // Text: the question for the user, the key's text with its values.

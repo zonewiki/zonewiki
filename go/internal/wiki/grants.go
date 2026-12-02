@@ -216,6 +216,9 @@ func (wk *Wiki) changeGrants(change func(grants []Grant) ([]Grant, error)) error
 // the same).
 var ErrNoGrant = errors.New("no such connection")
 
+// SameHash: a and b are the same hash, compared in constant time, so how long
+// it takes says nothing of where they differ; an empty one is the same as
+// none.
 func SameHash(a, b string) bool {
 	return a != "" && subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1
 }

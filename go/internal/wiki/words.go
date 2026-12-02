@@ -18,6 +18,8 @@ func CutRunes(s string, n int, tail string) string {
 	return string([]rune(s)[:n]) + tail
 }
 
+// Plural: word with an s for more than one (n > 1). For none it is the word
+// as for one: where a count may be 0, Counted says it.
 func Plural(n int, word string) string {
 	if n > 1 {
 		return word + "s"
@@ -25,6 +27,8 @@ func Plural(n int, word string) string {
 	return word
 }
 
+// Counted: n with its word, one for exactly 1, many for any other count, 0
+// too: "1 page", "0 pages".
 func Counted(n int, one, many string) string {
 	if n == 1 {
 		return "1 " + one
@@ -32,6 +36,8 @@ func Counted(n int, one, many string) string {
 	return strconv.Itoa(n) + " " + many
 }
 
+// TrimNewlines: s without the newlines at its end.
 func TrimNewlines(s string) string { return strings.TrimRight(s, "\n") }
 
+// Itoa: n in decimal, for text put together of strings.
 func Itoa(n int) string { return strconv.Itoa(n) }

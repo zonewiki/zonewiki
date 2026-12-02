@@ -131,6 +131,9 @@ func (c *hourlyCap) Take(wk *Wiki, key string) bool {
 	return true
 }
 
+// ErrTooManySignups: no new sign-up link while signupsOpen are open, so that
+// a form sent again and again fills neither the links' file nor anyone's
+// mailbox.
 var ErrTooManySignups = errors.New("too many sign-up links open")
 
 // MailSignup mails email its sign-up link; to an address that has an

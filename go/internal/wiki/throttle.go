@@ -95,6 +95,9 @@ type level struct {
 	last time.Time
 }
 
+// NewThrottle: a throttle with Zonewiki's numbers: 5 wrong tries free for an
+// account and 20 in all, then a minute's wait doubling up to an hour, a
+// client's total dropping by one an hour.
 func NewThrottle() *Throttle {
 	return &Throttle{free: 5, totalFree: 20, first: time.Minute, longest: time.Hour, leak: time.Hour,
 		Fails: map[string]failures{}, Totals: map[string]level{}}
@@ -129,6 +132,9 @@ func (t *Throttle) Total(client string, at time.Time) float64 {
 	return max(0, l.n-float64(at.Sub(l.last))/float64(t.leak))
 }
 
+// Failed counts a wrong try of client's for account, in the account's count
+// and in the client's total, and now and then forgets the clients quiet for
+// a day. It takes mu; Try calls it, after check said no.
 func (t *Throttle) Failed(wk *Wiki, client, account string) {
 	n := wk.Now()
 	t.mu.Lock()

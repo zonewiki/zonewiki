@@ -67,7 +67,10 @@ const keptDirs = PrivateDir + "|" + GroupsDir
 // GroupFolder, never one of these with a name joined to it, and whether a
 // path is in one is InUsersFolder or InGroupsFolder, never one of these
 // compared with a part of it.
-func UsersFolder() string  { return PrivateDir }
+func UsersFolder() string { return PrivateDir }
+
+// GroupsFolder: the folder of the groups' folders, as UsersFolder is of the
+// users'.
 func GroupsFolder() string { return GroupsDir }
 
 // InUsersFolder, InGroupsFolder: the path p (slash-separated, relative to
@@ -75,7 +78,10 @@ func GroupsFolder() string { return GroupsDir }
 // or the groups' or in it: its first name is that folder's, as spelled.
 // Not whose it is (PlaceOf, which cleans the path and folds its case):
 // what asks this cleans or folds p first where it means to.
-func InUsersFolder(p string) bool  { return firstName(p) == PrivateDir }
+func InUsersFolder(p string) bool { return firstName(p) == PrivateDir }
+
+// InGroupsFolder: p is the groups' folder or in it, as InUsersFolder says of
+// the users'.
 func InGroupsFolder(p string) bool { return firstName(p) == GroupsDir }
 
 // firstName: the first name of the slash-separated path p, all of it
@@ -95,10 +101,14 @@ func firstName(p string) string {
 // to say whose something is shows it to nobody; what is everyone's says so
 // (everyone).
 type Place struct {
-	Kind PlaceKind
-	Name string // the user (OfUser), the group (OfGroup) or the task (ofTask, its id) whose it is, else ""
+	Kind PlaceKind // whose it is: no one's, everyone's, a user's, a group's or a task's
+	Name string    // the user (OfUser), the group (OfGroup) or the task (ofTask, its id) whose it is, else ""
 }
 
+// PlaceKind: whose a place is: no one's, everyone's, a user's, a group's, or
+// a task's files'. Read only in place.go, membership.go and placewords.go;
+// elsewhere code asks the place what it wants to know (Place.Personal,
+// Place.Shared …).
 type PlaceKind int
 
 const (
@@ -284,7 +294,10 @@ func (p Place) Folder() string {
 // is kept there is, and who sees it, is PlaceOf's to judge (no one's for a
 // folder no group can be named as, or of no user; everyone's without
 // users). PrivateFolder(user) is the asker's own, where they have one.
-func UserFolder(name string) string   { return PrivateDir + "/" + name }
+func UserFolder(name string) string { return PrivateDir + "/" + name }
+
+// GroupFolder: the folder a group's pages are kept in, as UserFolder is a
+// user's.
 func GroupFolder(group string) string { return GroupsDir + "/" + group }
 
 // OwnerPlace: the place of the tasks and lists of owner, as the task store

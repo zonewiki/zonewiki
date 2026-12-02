@@ -68,7 +68,12 @@ var waitingIDRE = regexp.MustCompile(`^[0-9a-f]{32}$`)
 
 func (wk *Wiki) importsDir() string { return wk.StatePath(importsDirName) }
 
+// Dir: the import's folder in Zonewiki's, .zone/imports/<id>, which holds
+// import.json and what was unpacked.
 func (wi WaitingImport) Dir(wk *Wiki) string { return filepath.Join(wk.importsDir(), wi.ID) }
+
+// Notes: the folder of the notes to import: notes/ in Dir, or the zip's one
+// folder in it (Root).
 func (wi WaitingImport) Notes(wk *Wiki) string {
 	return filepath.Join(wi.Dir(wk), "notes", filepath.FromSlash(wi.Root))
 }
@@ -187,6 +192,9 @@ func (wk *Wiki) ImportFolder(user Asker, who, typed, zip string) string {
 	return folder
 }
 
+// NewImportID: a waiting import's id, the name of its folder (Dir): 16
+// random bytes in hex. An error only where the system has no randomness to
+// give.
 func NewImportID() (string, error) {
 	b := make([]byte, 16)
 	if _, err := rand.Read(b); err != nil {
