@@ -3,6 +3,7 @@ package main
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -70,5 +71,39 @@ func TestSearchWalksOnce(t *testing.T) {
 	}
 	if n := wk.pageWalks.Load() - before; n != 1 {
 		t.Errorf("%d walks for one search_wiki", n)
+	}
+}
+
+// A Req holds nothing of HTTP: newReq reads the request's host and path
+// when it is made, and asks whether its session holds, and a cookie, when
+// a view asks, each time anew; a Req made without a request asks nothing.
+func TestAReqAsksItsRequestWhenAViewAsks(t *testing.T) {
+	wk := testWiki(t, nil)
+	wk.sessionKey = []byte(strings.Repeat("k", 64))
+	w := httptest.NewRecorder()
+	web(wk).setSession(w, httptest.NewRequest("GET", "/", nil), "")
+	r := httptest.NewRequest("GET", "http://wiki.example/updates", nil)
+	r.AddCookie(w.Result().Cookies()[0])
+	r.AddCookie(&http.Cookie{Name: tasksPlaceCookie, Value: "inbox"})
+	rq := web(wk).newReq(r)
+	if rq.asked == nil || rq.asked.host != "wiki.example" || rq.asked.path != "/updates" || requestHost(rq) != "wiki.example" {
+		t.Fatalf("what newReq read of the request: %+v", rq.asked)
+	}
+	if value, ok := rq.asked.cookie(tasksPlaceCookie); !ok || value != "inbox" {
+		t.Errorf("the Tasks links' cookie: %q, %v", value, ok)
+	}
+	if _, ok := rq.asked.cookie("nosuch"); ok {
+		t.Error("a cookie the request doesn't have")
+	}
+	if !rq.signedIn() {
+		t.Error("not signed in with the session's cookie")
+	}
+	wk.sessionKey = []byte(strings.Repeat("o", 64)) // the session no longer holds
+	if rq.signedIn() {
+		t.Error("signed in with a session that no longer holds: asked when the Req was made, not when a view asks")
+	}
+	none := &Req{user: asUser("alice")}
+	if none.signedIn() || requestHost(none) != "" || web(wk).currentModule(none) != "" || web(wk).seesUsage(none) {
+		t.Error("a Req made without a request answers as if it had one")
 	}
 }

@@ -41,7 +41,7 @@ func watchBack(r *http.Request, key string) string {
 
 // watchReadRoute: POST /watch/read: every watched page's news is read.
 func (sv *server) watchReadRoute(w http.ResponseWriter, r *http.Request) {
-	rq := newReq(r)
+	rq := sv.newReq(r)
 	if !sv.wk.mayWatch(rq.user) {
 		http.NotFound(w, r)
 		return

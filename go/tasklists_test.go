@@ -1649,7 +1649,7 @@ func TestTheSearchKeepsNothingPerViewer(t *testing.T) {
 func TestTasksPageCaseOfAList(t *testing.T) {
 	wk := testWiki(t, map[string]string{"plan": "# Plan\n\n[[tasks: list=team]]\n"})
 	ref := teamList(t, wk, "")
-	rq := newReq(httptest.NewRequest("GET", "/tasks", nil))
+	rq := web(wk).newReq(httptest.NewRequest("GET", "/tasks", nil))
 	c := web(wk).listTasksCase(rq, ref)
 	if c.list == nil || c.list.Name != "team" || c.place != "list:"+c.list.Ref || c.title != "List: team" || c.missing != "" {
 		t.Errorf("a list: list %v place %q title %q missing %q", c.list, c.place, c.title, c.missing)

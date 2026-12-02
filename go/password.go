@@ -52,12 +52,12 @@ func sharedPasswordMsg(name string) string {
 }
 
 func (sv *server) showPassword(w http.ResponseWriter, r *http.Request, status int, v *passwordView) {
-	v.BreadcrumbHTML = sv.breadcrumb(newReq(r), sv.settingsCrumb(newReq(r), "Password"), "", false, "", "")
+	v.BreadcrumbHTML = sv.breadcrumb(sv.newReq(r), sv.settingsCrumb(sv.newReq(r), "Password"), "", false, "", "")
 	title := "Change the password"
 	if v.User != "" {
 		title = "Change your password"
 	}
-	sv.page(w, newReq(r), status, "password.html", title, shell{settings: "password"}, v)
+	sv.page(w, sv.newReq(r), status, "password.html", title, shell{settings: "password"}, v)
 }
 
 // passwordPage: GET /password. ?done says it was changed (a link can make

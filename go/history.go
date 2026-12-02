@@ -38,7 +38,7 @@ func slugAndSha(rest string) (string, string, bool) {
 }
 
 func (sv *server) deletedPagesView(w http.ResponseWriter, r *http.Request) {
-	rq := newReq(r)
+	rq := sv.newReq(r)
 	if !sv.wk.cfg.GitEnabled {
 		http.NotFound(w, r)
 		return
@@ -123,7 +123,7 @@ type uncommittedDiffView struct {
 }
 
 func (sv *server) historyView(w http.ResponseWriter, r *http.Request) {
-	rq, slug := newReq(r), r.PathValue("slug")
+	rq, slug := sv.newReq(r), r.PathValue("slug")
 	if sv.refusePage(w, r, rq, slug) {
 		return
 	}
@@ -186,7 +186,7 @@ func (sv *server) versionArg(w http.ResponseWriter, r *http.Request, rq *Req) (s
 }
 
 func (sv *server) revisionView(w http.ResponseWriter, r *http.Request) {
-	rq := newReq(r)
+	rq := sv.newReq(r)
 	slug, sha, path, ok := sv.versionArg(w, r, rq)
 	if !ok {
 		return
@@ -232,7 +232,7 @@ func (sv *server) revisionView(w http.ResponseWriter, r *http.Request) {
 }
 
 func (sv *server) diffView(w http.ResponseWriter, r *http.Request) {
-	rq := newReq(r)
+	rq := sv.newReq(r)
 	slug, sha, path, ok := sv.versionArg(w, r, rq)
 	if !ok {
 		return
@@ -295,7 +295,7 @@ func (sv *server) restoreRevision(w http.ResponseWriter, r *http.Request) {
 }
 
 func (sv *server) uncommittedView(w http.ResponseWriter, r *http.Request) {
-	rq := newReq(r)
+	rq := sv.newReq(r)
 	if !sv.wk.cfg.GitEnabled {
 		http.NotFound(w, r)
 		return
@@ -306,7 +306,7 @@ func (sv *server) uncommittedView(w http.ResponseWriter, r *http.Request) {
 }
 
 func (sv *server) diffUncommitted(w http.ResponseWriter, r *http.Request) {
-	rq, slug := newReq(r), r.PathValue("slug")
+	rq, slug := sv.newReq(r), r.PathValue("slug")
 	if sv.refusePage(w, r, rq, slug) {
 		return
 	}
@@ -339,7 +339,7 @@ func (sv *server) diffUncommitted(w http.ResponseWriter, r *http.Request) {
 }
 
 func (sv *server) apiUncommitted(w http.ResponseWriter, r *http.Request) {
-	rq := newReq(r)
+	rq := sv.newReq(r)
 	out := []M{}
 	for _, f := range sv.visibleUncommitted(rq, sv.wk.uncommittedEntries()) {
 		var slug any

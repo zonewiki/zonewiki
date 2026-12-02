@@ -60,5 +60,5 @@ func (sv *server) signupRoute(w http.ResponseWriter, r *http.Request) {
 			v.Sent = true
 		}
 	}
-	sv.page(w, newReq(r), status, "signup.html", "Sign up", shell{noActions: true}, v)
+	sv.page(w, sv.newReq(r), status, "signup.html", "Sign up", shell{noActions: true}, v)
 }

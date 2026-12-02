@@ -345,7 +345,7 @@ func (sv *server) oauthAuthorize(w http.ResponseWriter, r *http.Request) {
 	v := &consentView{Req: q}
 	show := func(status int) {
 		w.Header().Set("Cache-Control", "no-store")
-		sv.page(w, newReq(r), status, "oauth.html", "Connect an assistant", shell{noActions: true}, v)
+		sv.page(w, sv.newReq(r), status, "oauth.html", "Connect an assistant", shell{noActions: true}, v)
 	}
 	var known bool
 	if q.client, known = sv.clientOf(q.ClientID); !known {

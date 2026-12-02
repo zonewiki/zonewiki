@@ -188,7 +188,7 @@ func (sv *server) apiListTasks(w http.ResponseWriter, r *http.Request) error {
 // apiHeadless answers GET /api/tasks/headless: the page of a hidden task app.
 func (sv *server) apiHeadless(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	rq := newReq(r)
+	rq := sv.newReq(r)
 	_, _ = io.WriteString(w, sv.buildTasksEmbed(rq, TasksParams{}, 0, true, "", ""))
 }
 
@@ -262,7 +262,7 @@ func (sv *server) apiDueCount(w http.ResponseWriter, r *http.Request) {
 	// watched: how many watched pages have news for the user (watch.go),
 	// which the menu's button and its Watched pages show; asked with the
 	// tasks' counts, so a page asks once a minute, not twice.
-	rq := newReq(r)
+	rq := sv.newReq(r)
 	if r.URL.Query().Get("places") == "" {
 		writeJSON(w, http.StatusOK, struct {
 			TaskCounts

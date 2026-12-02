@@ -158,7 +158,7 @@ type helpView struct {
 
 // helpPage: GET /help and /help/<name>: the manual, the spec, a screenshot.
 func (sv *server) helpPage(w http.ResponseWriter, r *http.Request) {
-	rq := newReq(r)
+	rq := sv.newReq(r)
 	name := strings.Trim(r.PathValue("name"), "/")
 	if shot, ok := strings.CutPrefix(name, "screenshots/"); ok {
 		if root := docsRoot(); root != nil && strings.HasSuffix(shot, ".png") && !strings.Contains(shot, "/") {

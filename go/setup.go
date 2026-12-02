@@ -147,7 +147,7 @@ func (sv *server) setupRoute(w http.ResponseWriter, r *http.Request) {
 	if !v.Asked {
 		title = "Set a login"
 	}
-	sv.page(w, newReq(r), status, "setup.html", title, shell{noActions: true}, v)
+	sv.page(w, sv.newReq(r), status, "setup.html", title, shell{noActions: true}, v)
 }
 
 // errHasLogin: the settings file has a login already (setupRoute).

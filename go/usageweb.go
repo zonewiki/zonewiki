@@ -69,12 +69,12 @@ func (sv *server) usageGate(mux *http.ServeMux, next http.Handler) http.Handler 
 // without users whoever is let in (signed in with its one password, or
 // anyone where it has no login); never a visitor.
 func (sv *server) seesUsage(rq *Req) bool {
-	if rq == nil || rq.r == nil {
+	if rq == nil || rq.asked == nil {
 		return false
 	}
 	s := sv.wk.settings()
 	if s.Users == nil {
-		return rq.user.Name != visitor && (!s.authOn() || sv.isSignedIn(rq.r))
+		return rq.user.Name != visitor && (!s.authOn() || rq.signedIn())
 	}
 	return s.isAdmin(rq.user.Name)
 }
@@ -115,7 +115,7 @@ type usageUser struct{ Name, Last string }
 // usagePage: /usage, for whoever seesUsage; anyone else gets a 404, as for
 // a page that isn't there.
 func (sv *server) usagePage(w http.ResponseWriter, r *http.Request) {
-	rq := newReq(r)
+	rq := sv.newReq(r)
 	if !sv.seesUsage(rq) {
 		http.NotFound(w, r)
 		return

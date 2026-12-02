@@ -25,7 +25,7 @@ var dayRE = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
 // changesView: the page /changes. Its filters are the query: user, under,
 // since, assistant=1, via, outside=1, watched=1; n how many to show.
 func (sv *server) changesView(w http.ResponseWriter, r *http.Request) {
-	rq := newReq(r)
+	rq := sv.newReq(r)
 	if !sv.wk.cfg.GitEnabled {
 		http.NotFound(w, r)
 		return

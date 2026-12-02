@@ -156,10 +156,10 @@ func (sv *server) tocTaskRefs(rq *Req, toc []render.TOCEntry, refs []string) {
 }
 
 func requestHost(rq *Req) string {
-	if rq == nil || rq.r == nil {
+	if rq == nil || rq.asked == nil {
 		return ""
 	}
-	return rq.r.Host
+	return rq.asked.host
 }
 
 // renderNotes renders task notes or comments as a page is, without what only a page has (frontmatter, [[tasks:]], ✎),

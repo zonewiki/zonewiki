@@ -163,9 +163,9 @@ func (rq *Req) tasksLinkHref(wk *Wiki) string {
 		return "/tasks"
 	}
 	place := rq.tasksPlace // on /tasks the view it shows, else the cookie's
-	if place == "" && rq.r != nil {
-		if c, err := rq.r.Cookie(tasksPlaceCookie); err == nil {
-			place, _ = url.QueryUnescape(c.Value)
+	if place == "" && rq.asked != nil {
+		if value, ok := rq.asked.cookie(tasksPlaceCookie); ok {
+			place, _ = url.QueryUnescape(value)
 		}
 	}
 	if href := rq.placeHref(wk, place); href != "" {
@@ -291,10 +291,10 @@ var moduleViewRE = regexp.MustCompile(`^/(?:page|history)/(.+)$`)
 // "notes", "private" (a page in your own private folder), "wiki", or ""
 // for views of none (search results, login).
 func (sv *server) currentModule(rq *Req) string {
-	if rq == nil || rq.r == nil {
+	if rq == nil || rq.asked == nil {
 		return ""
 	}
-	p := rq.r.URL.Path
+	p := rq.asked.path
 	switch p {
 	case "/tasks":
 		return "tasks"
@@ -442,17 +442,17 @@ func (sv *server) page(w http.ResponseWriter, rq *Req, status int, name, title s
 		AppName: appName, Version: version, Build: sv.wk.cfg.Build, SourceURL: sourceURL, AllowRemote: sv.wk.cfg.AllowRemote,
 		Locale: s.Locale, DateFormat: s.DateFormat,
 		// Only signed in: the login page has no one to sign out.
-		SignOut: s.authOn() && sv.isSignedIn(rq.r), ChangePassword: sv.mayChangePassword(rq), SetLogin: sv.setLoginHref(), User: rq.user.Name, Users: s.Users != nil, Admin: s.isAdmin(rq.user.Name),
+		SignOut: s.authOn() && rq.signedIn(), ChangePassword: sv.mayChangePassword(rq), SetLogin: sv.setLoginHref(), User: rq.user.Name, Users: s.Users != nil, Admin: s.isAdmin(rq.user.Name),
 		Viewer: s.isViewer(sv.wk, rq.user.Name), Notice: s.Notice,
 	}
-	if !o.editor && !sv.isSignedIn(rq.r) {
+	if !o.editor && !rq.signedIn() {
 		sh.Imprint, sh.Privacy = s.Imprint, s.Privacy
 	}
 	if rq.user.Name == visitor {
 		// No name, nothing of users (private pages, assignees), nothing to
 		// make but, where visitors edit, pages.
 		sh.User, sh.Users, sh.Viewer, sh.Visitor = "", false, true, true
-		sh.SignIn = "/login?next=" + url.QueryEscape(rq.r.URL.Path)
+		sh.SignIn = "/login?next=" + url.QueryEscape(rq.asked.path)
 	}
 	if sh.Users {
 		sh.Groups = sv.wk.groupsFor(rq.user)
@@ -466,7 +466,7 @@ func (sv *server) page(w http.ResponseWriter, rq *Req, status int, name, title s
 		sh.ModuleLinks = sv.moduleLinks(rq)
 		sh.Changes = sv.wk.cfg.GitEnabled
 		if sh.Updates = rq.hasUpdates(sv.wk); sh.Updates {
-			sh.UpdatesNew, sh.UpdatesOpen = rq.updatesCount(sv), rq.r != nil && rq.r.URL.Path == updatesHref
+			sh.UpdatesNew, sh.UpdatesOpen = rq.updatesCount(sv), rq.asked != nil && rq.asked.path == updatesHref
 		}
 		sh.Watches = sv.wk.mayWatch(rq.user) && sv.wk.cfg.GitEnabled
 	}
@@ -505,7 +505,7 @@ type settingsTab struct{ Key, Label, Href string }
 // to change in the browser (not a shared account's).
 func (sv *server) mayChangePassword(rq *Req) bool {
 	s := sv.wk.settings()
-	return s.authOn() && sv.isSignedIn(rq.r) && !s.sharedAccount(rq.user.Name)
+	return s.authOn() && rq.signedIn() && !s.sharedAccount(rq.user.Name)
 }
 
 // settingsTabs: the pages about whoever is signed in (with no users, about
@@ -518,7 +518,7 @@ func (sv *server) mayChangePassword(rq *Req) bool {
 // and without a login: Usage is there by its address, and from the help
 // dialog), which the menu names instead, and for a visitor.
 func (sv *server) settingsTabs(rq *Req) []settingsTab {
-	if rq == nil || rq.r == nil || rq.user.Name == visitor {
+	if rq == nil || rq.asked == nil || rq.user.Name == visitor {
 		return nil
 	}
 	tabs := []settingsTab{{"assistant", "Assistant", "/assistant"}}
@@ -553,6 +553,22 @@ func (sv *server) settingsCrumb(rq *Req, own string) []crumb {
 const sharingCookie = "zone-sharing"
 
 // sharingOn: the request comes from a browser in sharing mode.
+// newReq: the Req of a request r: who asks and its sharing mode, read
+// now, and what the views ask of it later (requestFacts): its host and
+// path read now, whether a session holds and a cookie asked of r when a
+// view asks.
+func (sv *server) newReq(r *http.Request) *Req {
+	return &Req{user: userOf(r), sharing: sharingOn(r), asked: &requestFacts{host: r.Host, path: r.URL.Path,
+		signedIn: func() bool { return sv.isSignedIn(r) },
+		cookie: func(name string) (string, bool) {
+			c, err := r.Cookie(name)
+			if err != nil {
+				return "", false
+			}
+			return c.Value, true
+		}}}
+}
+
 func sharingOn(r *http.Request) bool {
 	if r == nil {
 		return false
@@ -567,6 +583,15 @@ func (sv *server) isSignedIn(r *http.Request) bool {
 	}
 	_, ok, _ := sv.signedIn(r)
 	return ok
+}
+
+// signedIn: the request rq was made from comes with a session that holds,
+// asked now (isSignedIn); false for a Req made without a request.
+func (rq *Req) signedIn() bool {
+	if rq.asked == nil {
+		return false
+	}
+	return rq.asked.signedIn()
 }
 
 // hiddenPageView: what a page not for sharing shows in sharing mode:

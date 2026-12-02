@@ -112,7 +112,7 @@ func sharedEmailMsg(name string) string {
 }
 
 func (sv *server) showEmail(w http.ResponseWriter, r *http.Request, status int, u *User, done, refused string) {
-	rq := newReq(r)
+	rq := sv.newReq(r)
 	// As the latest settings have them: a change made a moment ago may
 	// still wait for the requests running.
 	if latest := sv.wk.latestSettings().Users[u.Name]; latest != nil {
@@ -303,7 +303,7 @@ func (sv *server) emailConfirmRoute(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	rq := newReq(r)
+	rq := sv.newReq(r)
 	v := &emailView{User: u.Name, BreadcrumbHTML: sv.breadcrumb(rq, []crumb{{"Confirm your mail address", ""}}, "", false, "", "")}
 	show := func(status int) { sv.page(w, rq, status, "email.html", "Confirm your mail address", shell{}, v) }
 	if !sv.confirms(r.PathValue("token"), u.Name, u.EmailPending) {

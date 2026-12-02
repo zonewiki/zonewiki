@@ -154,7 +154,7 @@ func (sv *server) usersPage(w http.ResponseWriter, r *http.Request) {
 func (sv *server) showUsers(w http.ResponseWriter, r *http.Request, status int, done, refused string) {
 	v := sv.usersData(r)
 	v.Done, v.Error = done, refused
-	sv.page(w, newReq(r), status, "users.html", "Admin · Users", shell{}, v)
+	sv.page(w, sv.newReq(r), status, "users.html", "Admin · Users", shell{}, v)
 }
 
 // usersData: what the Users tab lists, the users and the open links.
@@ -162,7 +162,7 @@ func (sv *server) usersData(r *http.Request) *usersView {
 	s, me := sv.wk.latestSettings(), userOf(r)
 	v := &usersView{Me: me.Name, Mail: sv.wk.cfg.Mail.on(), Roles: roles, Groups: sv.groupChoices(s), Links: sv.openLinks(), Tabs: adminTabs, Tab: "users",
 		Signup: sv.wk.signupOn(s), SignupRole: s.SignupRole, SignupDomains: s.SignupDomains, SignupApproval: s.SignupApproval,
-		BreadcrumbHTML: sv.breadcrumb(newReq(r), []crumb{{"Admin", "/admin"}, {"Users", ""}}, "", false, "", "")}
+		BreadcrumbHTML: sv.breadcrumb(sv.newReq(r), []crumb{{"Admin", "/admin"}, {"Users", ""}}, "", false, "", "")}
 	v.Stray = sv.wk.strayPrivate()
 	assigned := sv.wk.assignedOpen()
 	for _, name := range sortedKeys(s.Users) {
@@ -376,11 +376,11 @@ func (sv *server) showAdminWiki(w http.ResponseWriter, r *http.Request, status i
 	v := &adminWikiView{Tabs: adminTabs, Tab: "wiki", Done: done, Error: refused, Timezone: s.Timezone, Typed: typed, Zones: commonZones,
 		Now:            time.Now().In(loc).Format("Monday 2 January 2006, 15:04"),
 		ServerZone:     time.Now().In(serverZone()).Format("UTC-07:00"),
-		BreadcrumbHTML: sv.breadcrumb(newReq(r), []crumb{{"Admin", "/admin"}, {"Wiki", ""}}, "", false, "", "")}
+		BreadcrumbHTML: sv.breadcrumb(sv.newReq(r), []crumb{{"Admin", "/admin"}, {"Wiki", ""}}, "", false, "", "")}
 	if typed == "" {
 		v.Typed = s.Timezone
 	}
-	sv.page(w, newReq(r), status, "admin_wiki.html", "Admin · Wiki", shell{}, v)
+	sv.page(w, sv.newReq(r), status, "admin_wiki.html", "Admin · Wiki", shell{}, v)
 }
 
 // timezoneRoute: POST /admin/wiki/timezone: the wiki's timezone from now

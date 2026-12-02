@@ -43,7 +43,7 @@ func (sv *server) pageRoutes(mux *http.ServeMux) {
 		if g, ok := strings.CutPrefix(who, "group:"); who != "private" && !(ok && slices.Contains(groups, g)) {
 			who = ""
 		}
-		sv.page(w, newReq(r), http.StatusOK, "new.html", "New Page", shell{}, &newPageView{Groups: groups, For: who})
+		sv.page(w, sv.newReq(r), http.StatusOK, "new.html", "New Page", shell{}, &newPageView{Groups: groups, For: who})
 	})
 	mux.HandleFunc("POST /new", sv.writesPages(sv.createPage))
 	mux.HandleFunc("POST /link-new", sv.writesPages(sv.linkNew))
@@ -72,7 +72,7 @@ func (sv *server) pageRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/preview", sv.apiPreview)
 	mux.HandleFunc("POST /api/render-notes", sv.apiRenderNotes)
 	mux.HandleFunc("GET /api/pages", func(w http.ResponseWriter, r *http.Request) {
-		rq := newReq(r)
+		rq := sv.newReq(r)
 		out := []string{}
 		for _, s := range sv.wk.allSlugs() {
 			if !sv.wk.hiddenPage(rq, s) {
@@ -119,7 +119,7 @@ func (sv *server) apiNewNote(w http.ResponseWriter, r *http.Request) {
 // notesPage: the notes. Its filter runs the search over them
 // (js/search.js initNotesFilter); ?q= keeps the query.
 func (sv *server) notesPage(w http.ResponseWriter, r *http.Request) {
-	rq := newReq(r)
+	rq := sv.newReq(r)
 	sv.page(w, rq, http.StatusOK, "notes.html", "Notes", shell{}, &notesView{Notes: sv.wk.listQuicknote(rq),
 		Private: sv.wk.privateFolder(rq.user) != "", Q: r.URL.Query().Get("q"), BreadcrumbHTML: sv.breadcrumb(rq, []crumb{{"Notes", ""}}, "/notes", true, "Notes", "")})
 }
@@ -137,7 +137,7 @@ type notesView struct {
 // heading ids become data-pid (the page underneath has its own), tasks
 // embeds are left out.
 func (sv *server) apiPagePreview(w http.ResponseWriter, r *http.Request) {
-	rq, slug := newReq(r), r.PathValue("slug")
+	rq, slug := sv.newReq(r), r.PathValue("slug")
 	path := sv.wk.safePath(slug)
 	if path == "" || !exists(path) || sv.wk.hiddenPage(rq, slug) {
 		http.NotFound(w, r)
@@ -155,7 +155,7 @@ func (sv *server) apiPagePreview(w http.ResponseWriter, r *http.Request) {
 }
 
 func (sv *server) viewPage(w http.ResponseWriter, r *http.Request) {
-	rq := newReq(r)
+	rq := sv.newReq(r)
 	slug := strings.TrimSuffix(r.PathValue("slug"), ".md")
 	path := sv.wk.safePath(slug)
 	if path == "" {
@@ -364,7 +364,7 @@ func formInt(r *http.Request, name string) (int, bool) {
 var onlyTitleRE = regexp.MustCompile(`^# [^\n]*\n*$`)
 
 func (sv *server) editPage(w http.ResponseWriter, r *http.Request) {
-	rq := newReq(r)
+	rq := sv.newReq(r)
 	a, ok := sv.readEditAsked(w, r, rq)
 	if !ok {
 		return
@@ -578,7 +578,7 @@ func (sv *server) linkNew(w http.ResponseWriter, r *http.Request) {
 // you mean): the link on on points there (relinkOp), and target is shown.
 func (sv *server) relink(w http.ResponseWriter, r *http.Request) {
 	target := r.PostFormValue("target")
-	if err := sv.wk.relinkOp(newReq(r), r.PostFormValue("on"), r.PostFormValue("slug"), target); err != nil && !writtenAnyway(err) {
+	if err := sv.wk.relinkOp(sv.newReq(r), r.PostFormValue("on"), r.PostFormValue("slug"), target); err != nil && !writtenAnyway(err) {
 		pageFailed(w, r, err)
 		return
 	}
@@ -1000,7 +1000,7 @@ func (sv *server) deletePage(w http.ResponseWriter, r *http.Request) {
 // ones: Tasks and Notes are modules (typing finds them); Changes and
 // Deleted Pages are pinned to the top of the empty query's list (special).
 func (sv *server) apiPagesList(w http.ResponseWriter, r *http.Request) {
-	rq := newReq(r)
+	rq := sv.newReq(r)
 	counts := sv.wk.allBacklinkCounts(rq)
 	pages := []M{}
 	for _, p := range rq.pageFiles(sv.wk) {
@@ -1051,7 +1051,7 @@ func (sv *server) apiPagesList(w http.ResponseWriter, r *http.Request) {
 // reads it). Every link to "the tasks" goes here; [[tasks: …]] embeds are
 // for views on ordinary pages.
 func (sv *server) tasksPage(w http.ResponseWriter, r *http.Request) {
-	rq := newReq(r)
+	rq := sv.newReq(r)
 	q := r.URL.Query()
 	var c tasksCase
 	switch ref := cleanList(q.Get("list")); {
@@ -1560,7 +1560,7 @@ func (sv *server) apiPreview(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Zone-Task-Marks", joinInts(render.TaskMarkOffsets(string(body), true, logf)))
 	// ?page=: the page being edited, for what depends on where the text is
 	// (a private folder, or shared); only pages the user may see count.
-	rq := newReq(r)
+	rq := sv.newReq(r)
 	page := r.URL.Query().Get("page")
 	if sv.wk.safePath(page) == "" || !sv.wk.canSee(rq.who(), page) {
 		page = ""
@@ -1581,7 +1581,7 @@ func joinInts(ns []int) string {
 // {"notes": [text…], "comments": [text…]} → the same with HTML. A comment
 // keeps its lines: a line's end is a line break.
 func (sv *server) apiRenderNotes(w http.ResponseWriter, r *http.Request) {
-	rq := newReq(r)
+	rq := sv.newReq(r)
 	data, err := jsonObject(r)
 	if err != nil {
 		badRequestPage(w)
@@ -1628,7 +1628,7 @@ func (sv *server) apiSearch(w http.ResponseWriter, r *http.Request) {
 	if quicknote {
 		most = notesFilterLimit
 	}
-	results := sv.doSearch(newReq(r), q, args.Get("unlinked") == "1", max(1, min(limit, most)), quicknote)
+	results := sv.doSearch(sv.newReq(r), q, args.Get("unlinked") == "1", max(1, min(limit, most)), quicknote)
 	// The search dialog's indicator (js/search.js) follows it: indexing → on.
 	w.Header().Set("X-Zone-Semantic", sv.wk.semanticStatus())
 	writeJSON(w, http.StatusOK, results)
@@ -1637,7 +1637,7 @@ func (sv *server) apiSearch(w http.ResponseWriter, r *http.Request) {
 // searchPage: /search, up to searchPageLimit results (the modal's "All
 // results").
 func (sv *server) searchPage(w http.ResponseWriter, r *http.Request) {
-	rq := newReq(r)
+	rq := sv.newReq(r)
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
 	unlinked := r.URL.Query().Get("unlinked") == "1"
 	var results []M

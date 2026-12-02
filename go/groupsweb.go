@@ -139,7 +139,7 @@ func (sv *server) groupsDone(user asker, done, group, left string) string {
 // showGroups renders /groups, with what was done or refused.
 func (sv *server) showGroups(w http.ResponseWriter, r *http.Request, status int, done, refused, newName, newPeople string) {
 	s, user := sv.wk.latestSettings(), userOf(r)
-	rq := newReq(r)
+	rq := sv.newReq(r)
 	admin := s.isAdmin(user.Name) && !user.ReadOnly && !s.isViewer(sv.wk, user.Name)
 	v := &groupsView{BreadcrumbHTML: sv.breadcrumb(rq, []crumb{{"Groups", ""}}, "/groups", true, "Groups", ""),
 		MayMake: sv.wk.mayMakeGroup(s, user), Admin: admin, Done: done, Error: refused, NewName: newName, NewPeople: newPeople}

@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"net/http"
 	"os"
 	"path"
 	"path/filepath"
@@ -20,13 +19,14 @@ import (
 	"zonewiki/internal/render"
 )
 
-// Req is what a response depends on besides the wiki: the request (its
-// sharing mode) and what is looked up once per request: the wiki's pages
-// (one walk of its folders, however many parts of a page view list them),
-// the task lists and the pinned lists they declare. A request that writes
-// pages and then lists them would see the list from before: none does.
+// Req is what a response depends on besides the wiki: who asks, the
+// sharing mode, what the views ask of the request (asked), and what is
+// looked up once per request: the wiki's pages (one walk of its folders,
+// however many parts of a page view list them), the task lists and the
+// pinned lists they declare. A request that writes pages and then lists
+// them would see the list from before: none does. The web makes it from
+// the request (server.newReq); it holds nothing of HTTP.
 type Req struct {
-	r          *http.Request
 	user       asker // who is asking (userOf): its Name "" without users
 	sharing    bool
 	stamp      string // taskFiles.Stamp of the user (tasksStamp)
@@ -44,6 +44,9 @@ type Req struct {
 	recent     []*Task // recentClosed, once
 	recentRead bool
 	tasksPlace string // the view /tasks shows (tasksPage): where its Tasks links go
+	// asked: what the views ask of the request (requestFacts); nil for a
+	// Req made without one (a tool's, a test's).
+	asked *requestFacts
 }
 
 // pageFiles: iterPages, once per request (rq nil: listed now).
@@ -137,8 +140,14 @@ func (rq *Req) taskLists(wk *Wiki) map[string]ListInfo {
 	return rq.lists
 }
 
-func newReq(r *http.Request) *Req {
-	return &Req{r: r, user: userOf(r), sharing: sharingOn(r)}
+// requestFacts: what the views ask of the request a Req was made from,
+// without the request: what it says plainly (its host, its path), read
+// when the Req is made, and what is asked when a view asks (whether a
+// session holds, a cookie), by functions the web sets.
+type requestFacts struct {
+	host, path string                           // the request's Host and URL.Path
+	signedIn   func() bool                      // it comes with a session that holds (server.isSignedIn)
+	cookie     func(name string) (string, bool) // the value of its cookie name, if it has one
 }
 
 // who: the user asking, "" for none (rq nil: Zonewiki itself, which has no

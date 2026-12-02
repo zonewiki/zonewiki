@@ -73,7 +73,7 @@ func (sv *server) importFailed(w http.ResponseWriter, r *http.Request, v *import
 		return
 	}
 	v.Error = pe.text()
-	sv.showImport(w, newReq(r), pe.kind.status(), v)
+	sv.showImport(w, sv.newReq(r), pe.kind.status(), v)
 }
 
 // importForm: GET /import, the form (Import pages in the search list).
@@ -85,7 +85,7 @@ func (sv *server) importForm(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
-	sv.showImport(w, newReq(r), http.StatusOK, &importView{For: sv.wk.importFor(user, q.Get("for"), q.Get("private"))})
+	sv.showImport(w, sv.newReq(r), http.StatusOK, &importView{For: sv.wk.importFor(user, q.Get("for"), q.Get("private"))})
 }
 
 // importUpload: POST /import, the zip and where its pages go: unpacked
@@ -170,7 +170,7 @@ func (sv *server) importUpload(w http.ResponseWriter, r *http.Request) {
 	}
 	kept = true
 	sv.wk.dropImportsOf(user, id) // one uploaded meanwhile
-	sv.showImport(w, newReq(r), http.StatusOK, &importView{Report: sv.reportOf(newReq(r), wi, plan)})
+	sv.showImport(w, sv.newReq(r), http.StatusOK, &importView{Report: sv.reportOf(sv.newReq(r), wi, plan)})
 }
 
 // errImportTooBig: the zip is over upload-max.
@@ -298,8 +298,8 @@ func (sv *server) importApply(w http.ResponseWriter, r *http.Request) {
 	}
 	if _, err := sv.wk.importOp(user, wi.Folder, plan, os.DirFS(wi.notes(sv.wk)), wi.Name, ""); err != nil {
 		if pe, ok := refusalOf(err); ok {
-			v.Report, v.Error = sv.reportOf(newReq(r), wi, plan), pe.text()
-			sv.showImport(w, newReq(r), pe.kind.status(), v)
+			v.Report, v.Error = sv.reportOf(sv.newReq(r), wi, plan), pe.text()
+			sv.showImport(w, sv.newReq(r), pe.kind.status(), v)
 			return
 		}
 		serverError(w, r, err)

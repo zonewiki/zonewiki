@@ -16,7 +16,7 @@ import (
 // A page they don't see, or one that isn't there, is not found; in sharing
 // mode nobody is told.
 func (sv *server) tellRoute(w http.ResponseWriter, r *http.Request) {
-	rq := newReq(r)
+	rq := sv.newReq(r)
 	slug := r.PathValue("slug")
 	if p := sv.wk.safePath(slug); p == "" || !exists(p) || rq.sharing || !sv.wk.mayWatch(rq.who()) || !sv.wk.canSee(rq.who(), slug) || r.ParseForm() != nil {
 		http.NotFound(w, r)

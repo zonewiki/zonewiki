@@ -64,7 +64,7 @@ func (sv *server) linkRoute(w http.ResponseWriter, r *http.Request, kind, name, 
 	}
 	v := sv.usersData(r)
 	v.Link, v.LinkUser, v.LinkKind = linkURL(siteURL(sv.wk.settings().BaseURL, r, ""), token), name, kind
-	sv.page(w, newReq(r), http.StatusOK, "users.html", "Admin · Users", shell{}, v)
+	sv.page(w, sv.newReq(r), http.StatusOK, "users.html", "Admin · Users", shell{}, v)
 }
 
 // revokeRoute: POST /admin/users/{name}/revoke, name's open link.
@@ -100,7 +100,7 @@ func (sv *server) welcomeRoute(w http.ResponseWriter, r *http.Request) {
 	// Referrer-Policy: same-origin, contentPolicy). Not no-referrer: under
 	// it a browser sends the form with "Origin: null", which the Origin
 	// check refuses, and the link wouldn't work.
-	rq, key := newReq(r), sv.clientKey(r)
+	rq, key := sv.newReq(r), sv.clientKey(r)
 	dead := func(status int, msg string) {
 		sv.page(w, rq, status, "welcome.html", "Link", shell{noActions: true}, &welcomeView{Dead: true, Error: msg})
 	}

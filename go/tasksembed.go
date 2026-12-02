@@ -493,11 +493,17 @@ func (sv *server) processTasksEmbeds(rq *Req, text, page string, settings bool) 
 // assignablePeople: who a task can be assigned to, and who asks ("me"): for
 // the browser's completion, its cards and its @me. No names in sharing mode.
 func (sv *server) assignablePeople(r *http.Request) map[string]any {
+	return sv.peopleToAssign(sharingOn(r), userOf(r))
+}
+
+// peopleToAssign: assignablePeople of a request in sharing mode or not,
+// by user.
+func (sv *server) peopleToAssign(sharing bool, user asker) map[string]any {
 	names := []string{}
-	if !sharingOn(r) {
+	if !sharing {
 		names = sv.wk.settings().assignableUsers()
 	}
-	return map[string]any{"users": names, "me": userOf(r).Name}
+	return map[string]any{"users": names, "me": user.Name}
 }
 
 // tasksInitial: what a page view with a task list brings along, so the list
@@ -520,7 +526,13 @@ func (sv *server) tasksInitial(rq *Req, scopes ...string) string {
 	// With users, who a task can be assigned to and who looks, as GET
 	// /api/tasks/assignable answers (js/taskutil.js setPeople).
 	if sv.wk.settings().Users != nil {
-		block["people"] = sv.assignablePeople(rq.r)
+		// The request's sharing mode and user as newReq read them: none
+		// for a Req made without a request.
+		sharing, user := false, asker{}
+		if rq.asked != nil {
+			sharing, user = rq.sharing, rq.user
+		}
+		block["people"] = sv.peopleToAssign(sharing, user)
 	}
 	// Not a long list: its tasks are megabytes, and a page goes as it is
 	// while GET /api/tasks answers gzipped (gzipTasks), a tenth of it. The

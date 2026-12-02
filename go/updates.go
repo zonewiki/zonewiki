@@ -63,7 +63,7 @@ func (rq *Req) updatesCount(sv *server) int {
 // news the task app reads itself). The user's own, and nothing of the
 // wiki: no commit. What was read is kept for a day, for /updates/unread.
 func (sv *server) updatesReadRoute(w http.ResponseWriter, r *http.Request) {
-	rq := newReq(r)
+	rq := sv.newReq(r)
 	if !rq.hasUpdates(sv.wk) || r.ParseForm() != nil {
 		http.NotFound(w, r)
 		return
@@ -84,7 +84,7 @@ func (sv *server) updatesReadRoute(w http.ResponseWriter, r *http.Request) {
 // unread again: Mark unread on a row, and Undo after Mark all read. Only
 // what /updates/read took, within a day; anything else is left as it is.
 func (sv *server) updatesUnreadRoute(w http.ResponseWriter, r *http.Request) {
-	rq := newReq(r)
+	rq := sv.newReq(r)
 	if !rq.hasUpdates(sv.wk) || r.ParseForm() != nil {
 		http.NotFound(w, r)
 		return
@@ -100,7 +100,7 @@ func (sv *server) updatesUnreadRoute(w http.ResponseWriter, r *http.Request) {
 // pages, the template updates_rows): what an open page asks for when the
 // bell's number says they changed (js/updates.js).
 func (sv *server) updatesPage(w http.ResponseWriter, r *http.Request) {
-	rq := newReq(r)
+	rq := sv.newReq(r)
 	if !rq.hasUpdates(sv.wk) {
 		http.Redirect(w, r, "/", http.StatusFound)
 		return

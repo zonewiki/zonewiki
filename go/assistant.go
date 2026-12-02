@@ -127,7 +127,7 @@ func (sv *server) assistantData(r *http.Request) *assistantView {
 	v := &assistantView{URL: siteURL(s.BaseURL, r, "/mcp"), User: name, Has: kept != "", HasRead: keptRead != "",
 		Shared:      s.sharedAccount(name),
 		AskPassword: s.authOn(), Viewer: s.isViewer(sv.wk, name), OAuth: oauthOn(s), Connections: sv.grantsOf(name),
-		BreadcrumbHTML: sv.breadcrumb(newReq(r), sv.settingsCrumb(newReq(r), "Assistant"), "", false, "", "")}
+		BreadcrumbHTML: sv.breadcrumb(sv.newReq(r), sv.settingsCrumb(sv.newReq(r), "Assistant"), "", false, "", "")}
 	for i := range v.Connections {
 		c := &v.Connections[i]
 		c.Reach, _ = sv.chooseReach(s, userOf(r), c.had, nil)
@@ -145,7 +145,7 @@ func (sv *server) assistantData(r *http.Request) *assistantView {
 func (sv *server) showAssistant(w http.ResponseWriter, r *http.Request, status int, v *assistantView) {
 	// The page may hold a token: no cache keeps it.
 	w.Header().Set("Cache-Control", "no-store")
-	sv.page(w, newReq(r), status, "assistant.html", "Connect an assistant", shell{settings: "assistant"}, v)
+	sv.page(w, sv.newReq(r), status, "assistant.html", "Connect an assistant", shell{settings: "assistant"}, v)
 }
 
 // assistantPage: GET /assistant. ?done=revoke (revoke-read) says so, from a fixed set
