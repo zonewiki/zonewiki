@@ -99,7 +99,7 @@ Links are written for the files (`tasks.md#lists`, `../screenshots/page.png`), a
 | Fonts               | The system's sans for text; Source Serif 4 for headings, vendored in `public/vendor/source-serif/` (variable weight, Latin and Latin Extended) |
 | Styling             | Custom CSS (classless, semantic HTML); the look (warm paper and ink, a deep green accent, serif headings) is shared with zonewiki.com and Zonewiki CP's pages: its tokens are the `:root` variables at the top of `public/style.css` |
 | In-browser editor   | Plain `<textarea>` with live preview         |
-| Search              | BM25 in `go/internal/textsearch`, optionally fused with semantic search (`go/embed.go`; its model run in Go, `go/internal/encoder`); search modal (Ctrl+P) and `/search` |
+| Search              | BM25 in `go/internal/textsearch`, optionally fused with semantic search (`go/internal/semantic`; its model run in Go, `go/internal/encoder`); search modal (Ctrl+P) and `/search` |
 | Storage             | Plain `.md` files in `$ZONE_DATA` (tasks in `_tasks/*.json`) |
 | Container           | Compose with Podman or Docker (Ubuntu 26.04 LTS base image) |
 | Tests               | `go test` for the server's internals; pytest over HTTP against the server, Playwright in a browser |
@@ -331,9 +331,9 @@ Where a guard is named, it fails for a forgotten step; where none is, only the r
   The server's code has no variable that holds a wiki: `main` makes the one it serves, and a Go test holds one of its own in a local `wk`, from `testWiki`, and hands it to its helpers; no variable of the tests holds one either.
   In the browser's code HTML is not put together as text in new places (`innerHTML = …`), and the code passes ESLint.
   Guards: `TestTheProcessKeepsNoNewState`, `TestNoFunctionGetsLonger` (`go/structure_guard_test.go`), `tests/test_js_guards.py`.
-- **A file has a layer** (search, wiki, mcp, web, main, from the bottom; the table in `go/layers_guard_test.go`): a declaration names nothing a file of a layer above its own declares, and below the web layer nothing of `net/http`; a new file goes in the layer of what it holds, and a declaration in a file of its layer.
-  Under them all is the markdown renderer, a package (`go/internal/render`): it knows no wiki (what a render needs of one comes in `render.Env`, set by `server.markdown`) and imports of Zonewiki only the leaf packages its guard names.
-  Guards: `TestNoLayerNamesOneAbove`, with a count per file of what is named above today, which only gets less; `TestTheTypesAgreeWithTheLayers` (a method of `server` only in a web file, none of `Wiki` there); `TestRenderImportsOnlyLeaves`.
+- **A file has a layer** (wiki, mcp, web, main, from the bottom; the table in `go/layers_guard_test.go`): a declaration names nothing a file of a layer above its own declares, and below the web layer nothing of `net/http`; a new file goes in the layer of what it holds, and a declaration in a file of its layer.
+  Under them all are the markdown renderer and the semantic index, packages (`go/internal/render`, `go/internal/semantic`): they know no wiki (what a render needs of one comes in `render.Env`, set by `server.markdown`; what the index needs, in a `semantic.Source`, set by `Wiki.semanticSource`) and import of Zonewiki only the packages their guards name; the index names `net/http` only as the client that downloads its model.
+  Guards: `TestNoLayerNamesOneAbove`, with a count per file of what is named above today, which only gets less; `TestTheTypesAgreeWithTheLayers` (a method of `server` only in a web file, none of `Wiki` there); `TestRenderImportsOnlyLeaves`; `TestSemanticImportsOnlyLeaves`.
 - **What an operation refuses with is a catalog** (the comments of `go/messages.go` and `go/refusal.go`): a refusal is `refuse(key, values…)`, `refuseAs(kind, key, values…)` or `refuseSaid(kind, said)`, and a question asked first `&askError{key.with(…)}`.
   The text is a `message` constant in its area's `go/messages_*.go`, under the operation it belongs to; one that more than one area uses is in `go/messages.go`, named without an area's noun.
   The values are names and numbers as they are at the call, or a `said` for words; a helper that says why something can't be done (`readOnlyWhy`), or a part of a sentence (`placeWho`), returns a `said` (`msgNoPage.with(slug)`).

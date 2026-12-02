@@ -273,7 +273,7 @@ With users, a search finds what its user may see and nothing else, and what they
   A page with `[[task:…]]` has its tasks' titles in its vectors too: a visitor's Related leaves such pages out, and shows none on one (`relatedSection`).
   The semantic index follows the pages on its own, after a save, so a page's vectors can be of an earlier text than the page's now:
   each page there says whether the file its vectors were made from had a reference (`semPage.TaskRefs`, kept in the cache),
-  and vectors that say tasks' titles rank only a doc that says them too, which only who sees tasks searches (`vectorsFor`), and are compared for no visitor's Related (`relatedWhere`), whatever the page says now.
+  and vectors that say tasks' titles rank only a doc that says them too, which only who sees tasks searches (`vectorsFor`), and are compared for no visitor's Related (`semantic.Index.RelatedWhere`), whatever the page says now.
   That is asked where the vectors are scored, before the best are cut off, so what is left is what a wiki without that page gives
   (`test_vectors_made_with_a_tasks_title_tell_a_visitor_nothing` in `tests/test_public.py`).
 - **What is one user's own is in no index file** (The index on disk), and a group's is in the group's own files, which only its members' searches read:
@@ -393,9 +393,9 @@ In `go/internal/textsearch/search.go` unless said otherwise:
 - A title's words count 3 more times (`TitleWeight`), a slug's words once.
 - With semantic search:
   each ranking goes 30 deep into the fusion, or as deep as the list asked for (`fuseDepth` in `go/searchrank.go`), fused with `rrfK = 60`;
-  sections longer than 800 characters are split at paragraphs (`maxChunkChars` in `go/embed.go`);
-  the model reads at most 512 tokens and gives vectors of 768 dimensions (`maxTokens`, `embedDim` in `go/embed_model.go`);
-  its floors are 0.25 for search and Related pages and 0.3 for tasks (`thresholds` in `go/embed.go`; 0.4 each for a model without its own).
+  sections longer than 800 characters are split at paragraphs (`semantic.MaxChunkChars` in `go/internal/semantic/embed.go`);
+  the model reads at most 512 tokens and gives vectors of 768 dimensions (`maxTokens`, `embedDim` in `go/internal/semantic/embed_model.go`);
+  its floors are 0.25 for search and Related pages and 0.3 for tasks (`thresholds` in `go/internal/semantic/embed.go`; 0.4 each for a model without its own).
 
 ### Scoring fast
 
@@ -411,7 +411,7 @@ that was most of a search's time.
 
 ## Semantic search
 
-Semantic search finds what a query means as well as the words it says (`go/embed.go`).
+Semantic search finds what a query means as well as the words it says (`go/internal/semantic`).
 It is opt-in; unset, Zonewiki is keyword-only and nothing in this section runs.
 
 ### Turning it on
@@ -432,7 +432,7 @@ The model takes about 0.35 GB of memory once it is loaded (when the wiki is firs
 
 ### The model
 
-It is the only model, and Zonewiki runs it itself: `modelEmbedder` (`go/embed_model.go`) on `go/internal/encoder` (Running the model, below),
+It is the only model, and Zonewiki runs it itself: `modelEmbedder` (`go/internal/semantic/embed_model.go`) on `go/internal/encoder` (Running the model, below),
 with its tokenizer in Go (`go/internal/tokenizer`, the model's `tokenizer.json`; it encodes a text's pieces only until it has 512 tokens, merges a piece's pairs from a heap, in n log n of its length, so a long unbroken word costs little, and keeps the tokens of at most 100,000 short pieces),
 with its recipe (at most 512 tokens, the token vectors averaged, normalised, no query or passage prefixes),
 and another model may need another recipe,
@@ -487,8 +487,8 @@ Where its speed and memory were measured is the commits' messages (`git log go/i
 
 ### Chunks
 
-Each page is split at its headings, as the markdown parser finds them (`chunkSections`, `render.HeadingsIn`: setext and indented ones too, not those in code, comments, quotes or lists), long sections further at paragraphs (`maxChunkChars`).
-Each chunk is embedded as `title\nheading path\nbody`, the path being the heading after the ones it sits under (`Problems › Windows`, `chunkText`): a section headed "Windows" or "Next steps" says little on its own.
+Each page is split at its headings, as the markdown parser finds them (`semantic.ChunkSections`, `render.HeadingsIn`: setext and indented ones too, not those in code, comments, quotes or lists), long sections further at paragraphs (`maxChunkChars`).
+Each chunk is embedded as `title\nheading path\nbody`, the path being the heading after the ones it sits under (`Problems › Windows`, `semantic.ChunkText`): a section headed "Windows" or "Next steps" says little on its own.
 The BM25 section index (`pageChunks`) keeps the section's own heading
 (with the path in its tokens too, every parent word repeated across sibling sections cost keyword ranking on a test set: `./run.sh eval`),
 and `search_wiki` shows the path (`Page › Problems › Windows`);
@@ -562,7 +562,7 @@ A longer query is a question and keeps the fused order: any doc holds some of it
 
 #### The lookup floor
 
-After a lookup's word matches, a doc found by meaning alone follows only when it is at least this similar (`lookupFloors`, `lookupFloor`: 0.4 for the default model, and never under the search floor).
+After a lookup's word matches, a doc found by meaning alone follows only when it is at least this similar (`lookupFloors`, `semantic.Index.LookupFloor`: 0.4 for the default model, and never under the search floor).
 No score tells a guess from a find in general: the best guess for a nonsense word can score higher than a question's answer, in absolute terms and against the query's other scores alike (a floor of mean plus some deviations was tried).
 For one or two words it does well enough: a translation or synonym scores above the guesses ("Urlaub" finds the note saying "vacation").
 A lookup of words the wiki doesn't have keeps every meaning hit over the search floor: they are all there is.
@@ -570,13 +570,13 @@ A lookup of words the wiki doesn't have keeps every meaning hit over the search 
 ### Related pages
 
 Each page's vector is the mean of its chunks; `related` lists the nearest above the related floor.
-A page with little prose (under `relatedMinChars`, 100 letters and digits outside links: `proseChars` ignores `[[wikilinks]]`, link labels and bare URLs) neither gets a list nor appears in one.
+A page with little prose (under `semantic.RelatedMinChars`, 100 letters and digits outside links: `proseChars` ignores `[[wikilinks]]`, link labels and bare URLs) neither gets a list nor appears in one.
 That covers near-empty pages, whose vector is little more than their title, and hubs that are only lists of links (like the index), whose vector averages everything they link to; their neighbours were noise.
 Search still finds them.
 
 ### Related to a text
 
-`relatedToText` does the same for a page's text the index doesn't have yet (MCP write_page names the pages closest to a new page):
+`semantic.Index.RelatedToText` does the same for a page's text the index doesn't have yet (MCP write_page names the pages closest to a new page):
 its sections are embedded at once, the ones the cache knows reused, and their mean compared like a page's.
 Little prose or a failing model give nothing.
 

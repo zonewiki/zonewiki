@@ -26,7 +26,7 @@ def stage(name: str) -> str:
 
 
 def test_the_model_is_the_one_the_server_checks():
-    embed = (REPO / "go" / "embed.go").read_text(encoding="utf-8")
+    embed = (REPO / "go" / "internal" / "semantic" / "embed.go").read_text(encoding="utf-8")
     a = args(stage("semantic"))
     assert f'defaultModel  = "{a["MODEL"]}"' in embed
     assert f'modelRevision = "{a["MODEL_REVISION"]}"' in embed

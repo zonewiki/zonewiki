@@ -66,7 +66,7 @@ RUN go build -trimpath -ldflags="-s -w" -o /zonewiki .
 # the model is baked into the image, so the first search doesn't wait for a
 # download and Zonewiki works offline. Without it, the folder stays empty.
 # Pinned and checked against their SHA-256: the model's files at a fixed
-# revision (go/embed.go has the same names and sums; tests/test_image.py
+# revision (go/internal/semantic/embed.go has the same names and sums; tests/test_image.py
 # checks they agree). Nothing runs it but the binary: no runtime is fetched.
 FROM ${UBUNTU} AS semantic
 ARG ZONE_SEMANTIC_SEARCH=

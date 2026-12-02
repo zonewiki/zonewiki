@@ -387,7 +387,7 @@ Zonewiki's own documentation (`go/manual.go`), so the model answers how-to quest
 The docs are the manual, `docs/manual/*.md` (topic `manual` for its contents, `README.md`, and `manual/<page>` for a page, in reading order: Help in `docs/spec/routes.md`), `README.md` (topic `readme`) and `docs/spec/*.md` (topic = file name), all but `testing.md`;
 the binary carries them, and `docsRoot` takes a checkout's instead (What the binary holds in `docs/spec/deployment.md`); with `--docs` naming a folder without them, the tool errors.
 
-- With `query`, the best passages by BM25 (`manualFind`: sections split by `chunkSections` into pieces of at most `manualChunkChars`, 1500, the doc's title, topic and heading weighted like a page title; the index is rebuilt when a doc file changes), each as `Title › heading` with its `topic:` and `heading:`.
+- With `query`, the best passages by BM25 (`manualFind`: sections split by `semantic.ChunkSections` into pieces of at most `manualChunkChars`, 1500, the doc's title, topic and heading weighted like a page title; the index is rebuilt when a doc file changes), each as `Title › heading` with its `topic:` and `heading:`.
   The manual's best passages take the first half of the places (rounded up), the README's and the spec's the rest, each filling what the other leaves: the manual answers in a user's words, the spec has every rule.
   Their scores aren't compared, since a spec section that lists files scores high on any word it names.
 - With `topic`, the whole doc (`tasks.md` and the case of the name are accepted); with `heading` too, one section, as read_page's `heading` (`sectionLines`), a missing one an error naming the doc's headings.
@@ -457,7 +457,7 @@ Content gets one trailing newline.
 - Without `base_hash`, an overwrite replaces whatever the page holds (what it held uncommitted committed first: Pages open in the editor).
 
 **A new page's result** names up to five pages whose title or file name is close (`similarPages`: `difflib` ratio ≥ 0.8 on normalised titles and last slug parts), so the model notices when it should extend one instead.
-With semantic search it also names the three pages closest to it in content (`closeInContent`, `relatedToText`: the new text's sections embedded at once, since the worker indexes the page later; pages it links to and those already named for a similar name left out), which a different name doesn't hide, with the advice to merge into one that covers the topic, else link them.
+With semantic search it also names the three pages closest to it in content (`closeInContent`, `semantic.Index.RelatedToText`: the new text's sections embedded at once, since the worker indexes the page later; pages it links to and those already named for a similar name left out), which a different name doesn't hide, with the advice to merge into one that covers the topic, else link them.
 
 **`note=true`** makes a note instead (`writeQuicknote`, `quicknote.create`, as the browser's New note):
 
@@ -881,7 +881,7 @@ Tests keep the total under 32,700 characters as a client gets it (`test_they_sta
 ### Retrieval
 
 **Retrieval** (`retrieve`) works on sections, not pages: an LLM needs the passages, and the best ones may share a page.
-BM25 runs over sections (`pageChunks`, the same `chunkSections` split, cached per page by mtime; `chunkIndex`), fused with `searchChunks` when semantic search is on (sections match by `chunkKey`).
+BM25 runs over sections (`pageChunks`, the same `semantic.ChunkSections` split, cached per page by mtime; `chunkIndex`), fused with `searchChunks` when semantic search is on (sections match by `semantic.ChunkKey`).
 Without semantic search it is keyword-only and still works.
 Tasks share that BM25 index (`taskSearchDocs()`, each doc carrying its task's record; the whole task is read for an answer: Indexing in `docs/spec/search.md`), so they rank with sections, as in the browser search, and their semantic hits (`searchTasks`) join the section hits by similarity.
 `search_tasks` with a query fuses BM25 and semantic hits within its filter.

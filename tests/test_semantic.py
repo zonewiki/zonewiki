@@ -2,7 +2,7 @@
 indicator's state, and the Related section on page view. A fake embedder
 stands in for the model (tests/semantic.py). The index itself (chunking,
 the cache, floors, the worker, settings, the model's download) has Go
-tests (go/embed_test.go)."""
+tests (go/internal/semantic/embed_test.go)."""
 
 import os
 import re
