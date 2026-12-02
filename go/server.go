@@ -1,6 +1,8 @@
-// Zonewiki's web server: one process, its start, its request checks and
-// routes. Run: zonewiki [--addr :5080] [--public dir], the wiki in ZONE_DATA
-// (default ~/zonewiki); main, its flags and the commands are main.go's.
+// Zonewiki's web server: one process, where it listens, its start's
+// warnings and first lines, its idle exit, its request checks and routes
+// (the wiki's own start before it is served is startup.go's). Run:
+// zonewiki [--addr :5080] [--public dir], the wiki in ZONE_DATA (default
+// ~/zonewiki); main, its flags and the commands are main.go's.
 package main
 
 import (
@@ -15,7 +17,6 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -56,50 +57,6 @@ func isHelp(arg string) bool {
 	return arg == "-h" || arg == "-help" || arg == "--help" || arg == "help"
 }
 
-// openFolder: the settings (the environment's and the wiki's settings file),
-// then the wiki's folder checked before Zonewiki writes anything in it, and
-// the uploads' folder made; it returns the settings file.
-func (sv *server) openFolder(initWiki bool) *Settings {
-	c, s, err := sv.wk.loadConfig(environ)
-	if err != nil {
-		fatal(err)
-	}
-	sv.wk.cfg = c
-	sv.wk.cfg.Init = sv.wk.cfg.Init || initWiki
-	// Before Zonewiki writes anything in the wiki's folder (.zone/, _assets/):
-	// a folder it won't use is left as it was.
-	for _, check := range []func() error{sv.wk.wikiFolderError, sv.wk.unfinishedImport, sv.wk.newWikiError} {
-		if err := check(); err != nil {
-			fatal(err)
-		}
-	}
-	_ = os.Mkdir(sv.wk.cfg.Uploads, 0o777)
-	return s
-}
-
-// listenAddress: the address --addr names, as Zonewiki listens on it
-// (listenAddr); one beyond loopback marks the wiki published.
-func (sv *server) listenAddress(addr string) string {
-	addr = listenAddr(addr, sv.wk.cfg.AllowRemote)
-	if !sv.wk.cfg.PortMapped && beyondLoopback(addr) {
-		sv.wk.cfg.Published = true // started by hand on the network: a login first (needsSetup)
-	}
-	return addr
-}
-
-// startFromSettings: the settings file taken, the wiki's format checked
-// (a newer one stops the start) and the links of admins demoted while
-// Zonewiki was down ended; it returns the format the wiki was in.
-func (sv *server) startFromSettings(s *Settings) int {
-	sv.wk.startSettings(s)
-	format, err := sv.wk.checkWikiFormat() // a wiki a newer Zonewiki wrote isn't touched (wikiformat.go)
-	if err != nil {
-		fatal(err)
-	}
-	sv.wk.endFormerAdminsLinks(s) // demoted or removed while Zonewiki was down
-	return format
-}
-
 // logStartWarnings: what a start warns of: no login where other devices
 // reach the wiki, sign-up, a public wiki, pages in the users' and the
 // groups' folders that no one sees.
@@ -134,40 +91,6 @@ func (sv *server) logStartWarnings(s *Settings) {
 	for _, p := range sv.wk.strayPrivate() {
 		logf("%s is in %s/ but no user's folder there: no one sees it (a removed user's?). "+
 			"Move it to a user's folder (%s/<name>/) or out of %s/.", p, usersFolder(), usersFolder(), usersFolder())
-	}
-}
-
-// makeReady: the wiki made ready to serve: the session key, git, the
-// users' folders, the excludes, the home page, what an earlier run left
-// (drafts, imports), the task files, the format note and the packing.
-func (sv *server) makeReady(format int) {
-	sv.wk.sessionKey = secretKey(sv.wk.cfg.Data)
-	if err := sv.wk.gitSetup(); err != nil {
-		fatal(err)
-	}
-	if err := sv.wk.missingUsers(); err != nil {
-		fatal(err)
-	}
-	excludeState(sv.wk.cfg.Data) // .zone/: the settings file, the secret key, the caches
-	noDeltaForUploads(sv.wk.cfg.Data)
-	sv.ensureHomePage()
-	sv.wk.cleanLeftDrafts()
-	sv.wk.clearImports() // what waited when Zonewiki stopped (imports.go)
-	sv.wk.setUpTasks()   // the task files as this Zonewiki keeps them (tasksetup.go)
-	sv.wk.noteWikiFormat(format)
-	sv.wk.packAtStart() // the repository's loose objects, in the background (gitstore.go)
-}
-
-// startSemantic: the semantic index, the tests' (--semantic-test) or the
-// one ZONE_SEMANTIC_SEARCH asks for, with its worker started.
-func (sv *server) startSemantic(spec string) {
-	var err error
-	if spec != "" {
-		if sv.wk.semantic, err = sv.wk.semanticForTest(spec); err != nil {
-			fatal(fmt.Errorf("--semantic-test: %w", err))
-		}
-	} else if sv.wk.semantic = sv.wk.semanticFromEnv(environ); sv.wk.semantic != nil {
-		sv.wk.semantic.Start()
 	}
 }
 
@@ -496,23 +419,6 @@ func listenName(ln net.Listener) string {
 		return socketPrefix + ln.Addr().String()
 	}
 	return ln.Addr().String()
-}
-
-// fatal says what stops Zonewiki from starting (or serving), and exits.
-func fatal(err error) {
-	fmt.Fprintln(os.Stderr, "Zonewiki:", err)
-	os.Exit(1)
-}
-
-// ensureHomePage gives a wiki without index.md (a new one) its home page,
-// committed: "/" opens it, and it can't be renamed or deleted.
-func (sv *server) ensureHomePage() {
-	path := filepath.Join(sv.wk.cfg.Data, "index.md")
-	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
-		if os.WriteFile(path, []byte("# Home\n\n"), 0o666) == nil {
-			sv.wk.gitCommit("", "Create index", path)
-		}
-	}
 }
 
 func (sv *server) newHandler() http.Handler {

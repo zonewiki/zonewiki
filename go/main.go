@@ -106,17 +106,17 @@ func main() {
 		}
 	}
 	flag.Parse()
-	sv := newWeb(wk) // the routes it serves the wiki on
-	s := sv.openFolder(*initWiki)
-	*addr = sv.listenAddress(*addr)
-	format := sv.startFromSettings(s)
+	s := wk.openFolder(*initWiki)
+	*addr = wk.listenAddress(*addr)
+	format := wk.startFromSettings(s)
 	if publicDir = *public; publicDir == "" {
 		publicDir = findPublic()
 	}
+	sv := newWeb(wk) // the routes it serves the wiki on
 	sv.logStartWarnings(s)
-	sv.makeReady(format)
+	wk.makeReady(format)
 	// The semantic index's worker reads tasks: after the task files are set up.
-	sv.startSemantic(*semanticTest)
+	wk.startSemantic(*semanticTest)
 	ln := sv.listenOn(*addr)
 	wk.startUsage() // what the start itself committed is no one's use
 	wk.startDigests()
@@ -124,6 +124,16 @@ func main() {
 	sv.printStarted(ln, s.BaseURL)
 	sv.idleExit(srv, *addr)
 	serve(srv, ln)
+}
+
+// listenAddress: the address --addr names, as Zonewiki listens on it
+// (listenAddr); one beyond loopback marks the wiki published.
+func (wk *Wiki) listenAddress(addr string) string {
+	addr = listenAddr(addr, wk.cfg.AllowRemote)
+	if !wk.cfg.PortMapped && beyondLoopback(addr) {
+		wk.cfg.Published = true // started by hand on the network: a login first (needsSetup)
+	}
+	return addr
 }
 
 // commands: what zonewiki NAME runs (printUsage lists them), by NAME, given

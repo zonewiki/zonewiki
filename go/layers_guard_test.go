@@ -133,6 +133,7 @@ var layerFiles = []layerOfFiles{
 		"settingsedit.go",
 		"signup.go",
 		"spool.go",
+		"startup.go",
 		"storage.go",
 		"taskaddress.go",
 		"taskalias.go",

@@ -6,10 +6,8 @@ package main
 import (
 	"context"
 	"crypto/hmac"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -17,8 +15,6 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
-	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -204,29 +200,6 @@ func (sv *server) contentPolicy(h http.Header) {
 func isHTTPS(r *http.Request) bool {
 	proto, _, _ := strings.Cut(r.Header.Get("X-Forwarded-Proto"), ",")
 	return r.TLS != nil || strings.ToLower(strings.TrimSpace(proto)) == "https"
-}
-
-// secretKey signs session cookies: one Zonewiki made once and keeps in
-// .zone/secret_key in the wiki folder (owner-only, kept out of git), so a
-// restart doesn't sign everyone out. A wiki folder Zonewiki can't write to gets
-// a new key per start.
-func secretKey(dataDir string) []byte {
-	path := filepath.Join(stateDirIn(dataDir), "secret_key")
-	if b, err := os.ReadFile(path); err == nil {
-		if k := strings.TrimSpace(string(b)); len(k) >= 32 {
-			return []byte(k)
-		}
-	}
-	raw := make([]byte, 32)
-	_, _ = rand.Read(raw)
-	key := []byte(hex.EncodeToString(raw))
-	if os.Mkdir(filepath.Dir(path), 0o777) == nil || isDir(filepath.Dir(path)) {
-		if err := os.WriteFile(path, key, 0o600); err != nil {
-			logf("could not keep the session key in %s (%v): everyone signs in again after a restart", path, err)
-		}
-		_ = os.Chmod(path, 0o600) // WriteFile keeps an existing file's mode
-	}
-	return key
 }
 
 // The login session: a cookie signed with the secret key, valid for 30 days
