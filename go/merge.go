@@ -273,6 +273,16 @@ func (wk *Wiki) mergeText(base, theirs, mine, theirName string) (merged string, 
 	return r.Stdout, r.Code == 0, nil
 }
 
+// editorSave is what the editor posts: the text, the file's hash as the
+// editor loaded it, the section's range (when editing one), and the page's
+// text now (nil: no file).
+type editorSave struct {
+	slug, path, text, fileHash string
+	start, end                 int
+	section                    bool
+	current                    *string
+}
+
 // mergeOutcome: an editor's save merged with the file as it is now.
 type mergeOutcome struct {
 	content    string // the merged file; not clean: with conflict markers

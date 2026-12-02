@@ -1,6 +1,6 @@
 // Small helpers for text, which code of every kind uses: a text cut to
-// its first characters, a word for a count, a text without its trailing
-// newlines, a number as text.
+// its first characters, a word for a count, a count with its word, a text
+// without its trailing newlines, a number as text.
 package main
 
 import (
@@ -22,6 +22,13 @@ func plural(n int, word string) string {
 		return word + "s"
 	}
 	return word
+}
+
+func counted(n int, one, many string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return strconv.Itoa(n) + " " + many
 }
 
 func trimNewlines(s string) string { return strings.TrimRight(s, "\n") }

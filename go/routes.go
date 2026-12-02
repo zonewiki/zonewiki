@@ -531,29 +531,6 @@ func postedContent(r *http.Request) string {
 	return newlines(r.PostFormValue("content"))
 }
 
-// currentText is the page's text, nil when the file isn't there.
-func currentText(path string) (*string, error) {
-	b, err := os.ReadFile(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	s := newlines(string(b))
-	return &s, nil
-}
-
-// editorSave is what the editor posts: the text, the file's hash as the
-// editor loaded it, the section's range (when editing one), and the page's
-// text now (nil: no file).
-type editorSave struct {
-	slug, path, text, fileHash string
-	start, end                 int
-	section                    bool
-	current                    *string
-}
-
 // readEditorSave reads the editor's post, or answers it (bad slug, error).
 func (wk *Wiki) readEditorSave(w http.ResponseWriter, r *http.Request) (*editorSave, bool) {
 	s := &editorSave{slug: r.PathValue("slug")}

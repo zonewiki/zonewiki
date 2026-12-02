@@ -335,6 +335,19 @@ func newlines(s string) string {
 // the search, the semantic index's worker and git never read half a page.
 func writeText(p, text string) error { return atomicfile.Write(p, text) }
 
+// currentText is the page's text, nil when the file isn't there.
+func currentText(path string) (*string, error) {
+	b, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	s := newlines(string(b))
+	return &s, nil
+}
+
 // PageFile is a page's file and slug.
 type PageFile struct{ Path, Slug string }
 
@@ -1425,6 +1438,16 @@ func (wk *Wiki) pageFromInput(raw string) string {
 		}
 	}
 	return mdtext.ToSlug(raw)
+}
+
+// cleanFolder: a folder argument as a slug prefix: "/page/tickets/",
+// "tickets/" and "tickets" all become "tickets". "" means the whole wiki.
+func cleanFolder(s string) string {
+	s = strings.TrimSpace(s)
+	if _, after, found := strings.Cut(s, "/page/"); found {
+		s = after
+	}
+	return strings.Trim(s, "/")
 }
 
 func (wk *Wiki) fmtDate(t time.Time) string { return t.In(wk.zone()).Format("2006-01-02") }

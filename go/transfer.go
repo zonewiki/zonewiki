@@ -359,13 +359,6 @@ func (wk *Wiki) notInGit() []string {
 	return names
 }
 
-func counted(n int, one, many string) string {
-	if n == 1 {
-		return "1 " + one
-	}
-	return strconv.Itoa(n) + " " + many
-}
-
 // shownNames: the first three of names, and how many more there are.
 func shownNames(names []string) string {
 	shown := strings.Join(names[:min(len(names), 3)], ", ")

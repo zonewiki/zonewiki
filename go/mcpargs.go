@@ -19,16 +19,6 @@ import (
 
 // ── Arguments ───────────────────────────────────────────────────────────────
 
-// cleanFolder: a folder argument as a slug prefix: "/page/tickets/",
-// "tickets/" and "tickets" all become "tickets". "" means the whole wiki.
-func cleanFolder(s string) string {
-	s = strings.TrimSpace(s)
-	if _, after, found := strings.Cut(s, "/page/"); found {
-		s = after
-	}
-	return strings.Trim(s, "/")
-}
-
 func underArg(args jsonObj) (string, error) {
 	s, err := strArg(args, "under", false)
 	return cleanFolder(s), err
