@@ -535,7 +535,7 @@ Listed are only those that change nothing of the wiki: sign in and out, the welc
 and what is the viewer's own: their password (`/password`), their mail address (`/email`, `/email/resend`, `/email/confirm/…`) and which mail they want (`/notifications`), their MCP token (`/assistant/token`, `/assistant/revoke`) and their assistants' connections (OAuth's `/oauth/authorize`, `/oauth/token`, `/oauth/register`, `/oauth/revoke`; End and Change… on Connect an assistant), whose writing tools are refused all the same.
 A new write route is so closed to viewers until it is listed.
 
-**MCP**: a viewer's token works for reading: `tools/list` leaves out the tools that write (`writeTool`: those that write pages or tasks in `mcpToolTable`), and calling one answers with the message (`callMCPTool`).
+**MCP**: a viewer's token works for reading: `tools/list` leaves out the tools that write (`writeTool`: those that write pages or tasks in `MCPToolTable`), and calling one answers with the message (`callMCPTool`).
 
 ### Visitors
 
@@ -944,7 +944,7 @@ Neither file is in an export (`zonewiki export`), and a wiki that loses them cou
 
 The counts live in memory (`UsageStats`) and are read from the files at the first count after a start.
 Each is taken where the thing happens, once for every door:
-a signed-in request in `checks` (`UsageActive`), a session in `setSessionHash`, a commit in `GitCommit` (`usageCommit`), an assistant's call in `handleMCP`, and page views and searches by their route (`usageGate`, `usagePatterns`).
+a signed-in request in `checks` (`UsageActive`), a session in `setSessionHash`, a commit in `GitCommit` (`usageCommit`), an assistant's call in `HandleMCP`, and page views and searches by their route (`usageGate`, `usagePatterns`).
 They count only in the process that serves the wiki (`StartUsage`).
 
 They are written at the end of a request when the last write is a minute ago (`FlushUsageSoon`), and at an idle exit (`ZONE_IDLE_EXIT`), so nothing runs for them while nobody asks;
@@ -1227,7 +1227,7 @@ An assistant sees and changes what its user does in the browser, no more (`docs/
 `read_page`, `edit_page`, `append_to_page`, `rename_page`, `delete_page`, `file_note` answer "No page …" for it, as for a page that doesn't exist (`mcpPageSlug(raw, user)`, `existingPage`).
 A new slug in `private/` outside your own folder (`write_page`, a rename's or a restore's target, `history` or `read_guides` of a page there) is refused with "of private/,
 only your own folder private/<you>/ is yours to read or write",
-whether or not anything is there (`newSlug(raw, user)`, `notYours`).
+whether or not anything is there (`newSlug(raw, user)`, `NotYours`).
 `rename_page` of a folder holding pages you may not move (`private/` itself) moves nothing.
 
 ### What an assistant's lists leave out

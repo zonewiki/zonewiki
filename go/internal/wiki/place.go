@@ -385,7 +385,7 @@ func namesKeptDir(msg string) bool {
 // patterns, each beside what reads it.
 var (
 	// PrivateUploadRE: a link's target that is an upload kept in a user's or
-	// a group's folder (uploadFile): the folder of folders, the user or
+	// a group's folder (UploadFile): the folder of folders, the user or
 	// group, the file.
 	PrivateUploadRE = regexp.MustCompile(`^/(` + keptDirs + `)/([^/\\]+)/_assets/([^/\\]+)$`)
 	// OwnUploadRE: a link to an upload kept in a user's or a group's folder

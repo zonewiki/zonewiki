@@ -19,9 +19,9 @@ import (
 // tools' parts, which the API tests (tests/test_mcp.py) can't reach.
 
 // replyText: the reply to msg as JSON text ("null" for none).
-func replyText(t *testing.T, wk *wiki.Wiki, msg string, call func(string, wiki.JSONObj) ([]toolContent, error)) string {
+func replyText(t *testing.T, wk *wiki.Wiki, msg string, call func(string, wiki.JSONObj) ([]ToolContent, error)) string {
 	t.Helper()
-	reply, err := toolsFor(wk).handleMCP(json.RawMessage(msg), wiki.Asker{}, call)
+	reply, err := toolsFor(wk).HandleMCP(json.RawMessage(msg), wiki.Asker{}, call)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -29,7 +29,7 @@ func replyText(t *testing.T, wk *wiki.Wiki, msg string, call func(string, wiki.J
 }
 
 // handle: the reply to msg, as JSON reads back (nil for none).
-func handle(t *testing.T, wk *wiki.Wiki, msg string, call func(string, wiki.JSONObj) ([]toolContent, error)) map[string]any {
+func handle(t *testing.T, wk *wiki.Wiki, msg string, call func(string, wiki.JSONObj) ([]ToolContent, error)) map[string]any {
 	t.Helper()
 	var m map[string]any
 	if err := json.Unmarshal([]byte(replyText(t, wk, msg, call)), &m); err != nil {
@@ -47,7 +47,7 @@ func field(v any, path ...string) any {
 	return v
 }
 
-func noTools(string, wiki.JSONObj) ([]toolContent, error) { panic("not called") }
+func noTools(string, wiki.JSONObj) ([]ToolContent, error) { panic("not called") }
 
 func TestMCPProtocol(t *testing.T) {
 	wk := wikitest.New(t, nil)
@@ -58,7 +58,7 @@ func TestMCPProtocol(t *testing.T) {
 		t.Errorf("initialize: %s", jsonobj.Text(r))
 	}
 	r = handle(t, wk, `{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "1999-01-01"}}`, noTools)
-	if field(r, "result", "protocolVersion") != protocolVersions[0] {
+	if field(r, "result", "protocolVersion") != ProtocolVersions[0] {
 		t.Error("an unknown version doesn't get the newest")
 	}
 	for _, msg := range []string{`{"jsonrpc": "2.0", "method": "notifications/initialized"}`, `{"jsonrpc": "2.0", "id": 5, "result": {}}`} {
@@ -81,7 +81,7 @@ func TestMCPProtocol(t *testing.T) {
 			t.Errorf("%s: code %v", msg, c)
 		}
 	}
-	fail := func(string, wiki.JSONObj) ([]toolContent, error) { return nil, toolErr("No page 'x'") }
+	fail := func(string, wiki.JSONObj) ([]ToolContent, error) { return nil, ToolErr("No page 'x'") }
 	got := replyText(t, wk, `{"jsonrpc": "2.0", "id": "a", "method": "tools/call", "params": {"name": "read_page", "arguments": {"slug": "x"}}}`, fail)
 	if got != `{"jsonrpc":"2.0","id":"a","result":{"content":[{"type":"text","text":"No page 'x'"}],"isError":true}}` {
 		t.Errorf("a tool error: %s", got)
@@ -93,8 +93,8 @@ func TestMCPToolDefinitions(t *testing.T) {
 	for _, tool := range mcpTools {
 		name, _ := tool["name"].(string)
 		names = append(names, name)
-		row, ok := mcpToolTable[name]
-		if !ok || row.run == nil && row.content == nil {
+		row, ok := MCPToolTable[name]
+		if !ok || row.Run == nil && row.Content == nil {
 			t.Errorf("%s has no function", name)
 		}
 		// What the definition tells the client and what Zonewiki does with the
@@ -105,11 +105,11 @@ func TestMCPToolDefinitions(t *testing.T) {
 		if !declared {
 			t.Errorf("%s: no readOnlyHint", name)
 		}
-		if readOnly != (row.writes == toolWritesNothing) {
-			t.Errorf("%s: readOnlyHint %v, but mcpToolTable says it writes %d", name, readOnly, row.writes)
+		if readOnly != (row.Writes == ToolWritesNothing) {
+			t.Errorf("%s: readOnlyHint %v, but mcpToolTable says it writes %d", name, readOnly, row.Writes)
 		}
 	}
-	if len(names) != len(mcpToolTable) || names[0] != "search_wiki" || names[len(names)-1] != "tell" {
+	if len(names) != len(MCPToolTable) || names[0] != "search_wiki" || names[len(names)-1] != "tell" {
 		t.Errorf("tools: %q", names)
 	}
 	// Raised from 34000 for rename_page's narrow (2026-11): a move that takes
@@ -239,21 +239,21 @@ func TestReplaceLinesLeavesCodeAlone(t *testing.T) {
 	}
 }
 
-// mcpKnows names the methods handleMCP answers, no more and no fewer: a
+// MCPKnows names the methods HandleMCP answers, no more and no fewer: a
 // later version's probe of one it doesn't is refused by it (laterVersion).
 func TestMCPKnowsWhatItAnswers(t *testing.T) {
 	wk := wikitest.New(t, nil)
-	call := func(string, wiki.JSONObj) ([]toolContent, error) { return textContent("ok"), nil }
+	call := func(string, wiki.JSONObj) ([]ToolContent, error) { return TextContent("ok"), nil }
 	for _, method := range []string{"initialize", "ping", "tools/list", "tools/call", "server/discover",
 		"resources/list", "prompts/list", "subscriptions/listen", "logging/setLevel", "completion/complete"} {
 		msg := `{"jsonrpc":"2.0","id":1,"method":"` + method + `","params":{"name":"zone_help","arguments":{}}}`
-		reply, err := toolsFor(wk).handleMCP(json.RawMessage(msg), wiki.Asker{}, call)
+		reply, err := toolsFor(wk).HandleMCP(json.RawMessage(msg), wiki.Asker{}, call)
 		if err != nil {
 			t.Fatal(err)
 		}
 		notFound := reply.Error != nil && reply.Error.Code == -32601
-		if notFound == mcpKnows(method) {
-			t.Errorf("%s: method not found %v, mcpKnows %v", method, notFound, mcpKnows(method))
+		if notFound == MCPKnows(method) {
+			t.Errorf("%s: method not found %v, mcpKnows %v", method, notFound, MCPKnows(method))
 		}
 	}
 }

@@ -11,10 +11,10 @@ import (
 
 // followListTool: watch_page with '#name': the user follows the task list
 // (FollowListOp), or no longer.
-func (tl *tools) followListTool(user wiki.Asker, ref string, on bool) (string, error) {
+func (tl *Tools) followListTool(user wiki.Asker, ref string, on bool) (string, error) {
 	l, err := tl.wk.FollowListOp(user, wiki.CleanList(ref), on)
 	if err != nil {
-		return "", toolErr(err.Error() + ". search_tasks lists the lists by their names.")
+		return "", ToolErr(err.Error() + ". search_tasks lists the lists by their names.")
 	}
 	if !on {
 		return "The user no longer follows the task list #" + l.Name + ".", nil
@@ -29,9 +29,9 @@ const noWatchMsg = "This wiki has no users, so there is nobody else whose change
 // folder (with a slash after it), or with watch false no longer. A tool
 // that writes, though nothing of the wiki: a connection that only reads
 // doesn't change what its user watches either.
-func (tl *tools) watchPageTool(args wiki.JSONObj, base string, user wiki.Asker) (string, error) {
+func (tl *Tools) watchPageTool(args wiki.JSONObj, base string, user wiki.Asker) (string, error) {
 	if !tl.wk.MayWatch(user) {
-		return "", toolErr(noWatchMsg)
+		return "", ToolErr(noWatchMsg)
 	}
 	raw, err := strArg(args, "slug", true)
 	if err != nil {
@@ -54,7 +54,7 @@ func (tl *tools) watchPageTool(args wiki.JSONObj, base string, user wiki.Asker) 
 		key = tl.wk.WatchKey(user, slug, "")
 	}
 	if key == "" {
-		return "", toolErr("No page " + strconv.Quote(raw) + ". Use list_pages to find its slug; a folder takes a slash after it ('projects/').")
+		return "", ToolErr("No page " + strconv.Quote(raw) + ". Use list_pages to find its slug; a folder takes a slash after it ('projects/').")
 	}
 	tl.wk.SetWatch(user, key, on)
 	what := "the page " + key

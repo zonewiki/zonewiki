@@ -63,7 +63,7 @@ import (
 // in a declaration of a file F that denotes a function, method, type,
 // variable, constant or field declared in a file G of the package, G's
 // layer above F's, is one reference; a method or field counts in the file
-// that declares it (tools.wk in mcp.go, a field of server in server.go).
+// that declares it (Tools.wk in mcp.go, a field of server in server.go).
 // One declaration naming one thing several times is one reference. Not
 // seen: what is reached without being named (a method called through an
 // interface, a value of a type above handed through).
@@ -71,7 +71,7 @@ import (
 // TestTheTypesAgreeWithTheLayers holds the types to the table: a method is
 // declared in the layer of its type, as Go will want it in its type's
 // package; what the tools have of the wiki they have through their own
-// type, tools, and the web layer through its own, server, so Go refuses a
+// type, Tools, and the web layer through its own, server, so Go refuses a
 // tool's call to a handler before any guard runs.
 
 // layerFiles: the layers from the bottom, each with its files. Every file of
@@ -384,10 +384,10 @@ func TestEveryFileHasALayer(t *testing.T) {
 // a method in its type's package, so this is what the layers need to become
 // packages; and with each layer's functions on its own type, Go itself
 // refuses what the table forbids most often. The tools' functions that reach
-// the wiki are methods of *tools (mcp.go), the web layer's of *server
+// the wiki are methods of *Tools (mcp.go), the web layer's of *server
 // (server.go), and the main layer, the top, keeps nothing of its own and has
-// no type: its functions take wk *wiki.Wiki first. A tool has a *tools, and a
-// *tools has no server, so it can't call a handler; the wiki's own methods
+// no type: its functions take wk *wiki.Wiki first. A tool has a *Tools, and a
+// *Tools has no server, so it can't call a handler; the wiki's own methods
 // are its package's, as Go wants. No exceptions.
 func TestTheTypesAgreeWithTheLayers(t *testing.T) {
 	s, _ := readTypedSource(t)
@@ -418,23 +418,23 @@ func TestTheTypesAgreeWithTheLayers(t *testing.T) {
 			}
 			var how string
 			switch {
-			case typ == "tools":
+			case typ == "Tools":
 				how = "The tools are the mcp layer's: a function of another layer that reaches the wiki is a method of *server (web layer) " +
 					"or takes wk *wiki.Wiki first (main layer), and one that runs a tool goes in an mcp file."
 			case typ == "server":
-				how = "The server is the web layer's: a function of another layer that reaches the wiki is a method of *tools (mcp layer) " +
+				how = "The server is the web layer's: a function of another layer that reaches the wiki is a method of *Tools (mcp layer) " +
 					"or takes wk *wiki.Wiki first (main layer), and one that serves a route goes in a web file."
 			default:
 				how = fmt.Sprintf("If it names nothing of the %s layer, move it, whole, to a file of the %s layer (%s, or where it fits); "+
 					"if it does, it is the %s layer's: a function that takes the %s first, or in a layer with a type of its own "+
-					"(*tools, *server) a method of that type.", mine.name, its.name, from, mine.name, typ)
+					"(*Tools, *server) a method of that type.", mine.name, its.name, from, mine.name, typ)
 			}
 			t.Errorf("%s:%d: %s is a method of %s, which %s declares in the %s layer, in a file of the %s layer. "+
 				"A method is declared in the layer of its type, as Go wants it in its type's package. %s",
 				name, at.Line, fn.Name.Name, typ, from, its.name, mine.name, how)
 		}
 	}
-	for _, typ := range []string{"tools", "server"} {
+	for _, typ := range []string{"Tools", "server"} {
 		if count[typ] == 0 {
 			t.Fatalf("no method of %s found: the guard would pass whatever the source says", typ)
 		}

@@ -681,7 +681,7 @@ Uploads (`_assets/`, File paste and drag & drop in `docs/spec/editor.md`) are re
 
 #### `read_file`
 
-`url` is a link's target as a page or task has it (`/_assets/photo.png`, percent-encoded or not, with or without the wiki's address before it; `uploadFile`).
+`url` is a link's target as a page or task has it (`/_assets/photo.png`, percent-encoded or not, with or without the wiki's address before it; `UploadFile`).
 
 - A PNG, JPEG, GIF or WebP up to 4 MB comes as an image the model sees (a second content part, `{"type": "image", "data": <base64>, "mimeType": …}`, after a line naming the file, its type and size).
 - A text file (anything that is valid UTF-8 without NUL bytes: `.txt`, `.csv`, `.md`, `.json`, SVG …) comes as its text, cut off after 200 KB.
@@ -752,7 +752,7 @@ What tells the history the model's changes from the user's is the trailer after 
 
 **Every write an assistant makes carries a trailer** after its first line that names its connection, `Assistant: Claude` (`mcpMark`, `CommitTrailers`, `viaTrailerKey`): for a connection (OAuth, Connections above) the name its client gave when the user let it in, one line (`An MCP client` for one that gave none); for an MCP token, which names no client, `Assistant: MCP token` (`TokenVia`; a client that calls itself so is `An MCP client`: `ClientName`).
 The task tools' writes carry it as the page tools' do, and so does an upload with the token over HTTP.
-`callMCPTool` hands the connection's name to the tool with its arguments (`viaArg`, a name no client can send: what one sends there is dropped), and a summary is one line, so neither names an assistant.
+`callMCPTool` hands the connection's name to the tool with its arguments (`ViaArg`, a name no client can send: what one sends there is dropped), and a summary is one line, so neither names an assistant.
 
 **The trailer alone says that an assistant wrote a commit** (`commitMarkOf` in `go/internal/wiki/changes.go`, the one place that decides it, on every commit the history reads: `GitEntry`, `LogEntry`, `CommitOf`), for Changes and its filters, an assistant's run and Undo all, a page's History and the tool `history`.
 A line after the first is one no name in a commit message reaches (A name holds no line break in `docs/spec/security.md`), where a first line ending in `(MCP)` was one a person's page could have ("notes (MCP)"), so a person's save read as an assistant's (until 2026-11-20).
@@ -791,7 +791,7 @@ The user's conventions for the wiki, which every assistant is given: the wiki's 
 ### The wiki's guide
 
 The page `wiki-guide` (`GuideSlug`) holds the user's conventions for keeping the wiki: where things go, tags, page layouts, what stays private.
-Its text is appended to the `instructions` (`instructionsWithGuide`, which `handleMCP` asks for only on `initialize`), after a line saying it wins over the general advice and that the model should offer to add conventions the user settles.
+Its text is appended to the `instructions` (`instructionsWithGuide`, which `HandleMCP` asks for only on `initialize`), after a line saying it wins over the general advice and that the model should offer to add conventions the user settles.
 So the model knows it before its first write, in every MCP client (a client-specific skill or rules file would reach only that client), and it is versioned and editable like any page.
 Read anew at each `initialize`: an edit shows from the next session.
 Over `guideChars` (8000) it is cut, with a pointer to read_page, since the instructions stay in the model's context all session.
@@ -829,11 +829,11 @@ A refusal costs one call and sends each guide once per conversation, before the 
 ## Who sees a page
 
 With users (Group pages in `docs/spec/users.md`): for a user who is in a group the instructions say, before the guide, that where a page is kept is who sees it,
-and name their folders (`groupsNote`: "private/alice/ only this user, groups/dev/ the people in that group, anywhere else everyone who uses the wiki … a page moves to more people; back to fewer only by an admin, or by whoever shared it while nobody else has changed it").
+and name their folders (`GroupsNote`: "private/alice/ only this user, groups/dev/ the people in that group, anywhere else everyone who uses the wiki … a page moves to more people; back to fewer only by an admin, or by whoever shared it while nobody else has changed it").
 Every answer about a page that isn't everyone's says it with the page's facts
 (`pageInfo`, `PageSeenBy`: after `url:` and `file:` a line `seen by: the group @dev only (anna, bo and carol; its folder is groups/dev/). Not for a page or task outside the group`, or `seen by: only alice (a private page, in private/alice/)`),
 from `read_page` and from every write, so an assistant knows it before it quotes the page elsewhere.
-A page is made for a group by its slug (`write_page` with `groups/dev/…`), and a write into a group the user isn't in is refused with which folders are theirs (`notYours`), which says nothing of what is there.
+A page is made for a group by its slug (`write_page` with `groups/dev/…`), and a write into a group the user isn't in is refused with which folders are theirs (`NotYours`), which says nothing of what is there.
 The tools' descriptions say only that a move to fewer readers is an admin's, or that of whoever shared the page while nobody else changed it, with `narrow` (`rename_page`): they are loaded by every session and kept under the budget of Size of the tool list (below).
 
 ## Links and file paths
@@ -853,16 +853,16 @@ Tasks have none.
 Protocol in `go/mcp.go` (JSON-RPC; the tool definitions as clients see them in `go/mcp_tools.json`),
 route `mcpEndpoint` (`go/mcpweb.go`),
 tools in `go/mcp*.go` (those that read in `mcptools.go`, that write pages in `mcpwrite.go` and `mcpreplace.go`, the task tools in `mcptasks.go`, guides in `mcpguides.go`),
-each with what it writes in one table (`mcpToolTable`: nothing, tasks, or pages, which puts it under `PagesMu`; a tool that writes is refused to a viewer and to a connection that only reads; a test holds the table against each definition's `readOnlyHint`, so a new writing tool can't be left out).
+each with what it writes in one table (`MCPToolTable`: nothing, tasks, or pages, which puts it under `PagesMu`; a tool that writes is refused to a viewer and to a connection that only reads; a test holds the table against each definition's `readOnlyHint`, so a new writing tool can't be left out).
 MCP's Streamable HTTP transport, reduced to what tools need: each POST carries one message (or a batch) and is answered with plain JSON; notifications get 202; no event stream (GET → 405), no sessions.
-A request whose `MCP-Protocol-Version` header names a version Zonewiki doesn't speak (not in `protocolVersions`), for a method it doesn't answer (`mcpKnows`), is a **400** with the JSON-RPC error `-32000` "Bad Request: this server speaks MCP 2025-11-25, …, not 2026-07-28: begin with initialize" (`laterVersion`).
+A request whose `MCP-Protocol-Version` header names a version Zonewiki doesn't speak (not in `ProtocolVersions`), for a method it doesn't answer (`MCPKnows`), is a **400** with the JSON-RPC error `-32000` "Bad Request: this server speaks MCP 2025-11-25, …, not 2026-07-28: begin with initialize" (`laterVersion`).
 That is the probe of a client of MCP 2026-07-28, which has no `initialize`: it calls `server/discover` first, and a 400 whose error is none of 2026-07-28's has it fall back to `initialize` (that version's backward compatibility, which ChatGPT and Claude's connector follow: What the clients send).
 A method Zonewiki answers is answered whatever the header says, since it needs no session, and `initialize` takes its version from its body; without the header an unknown method is a `-32601` as ever.
 A batch holds at most 20 messages (`mcpBatchMost`; more is a 400, `-32600`): its calls run one after another in one request, a grep for up to its timeout and a write holding the page lock, so one POST can't queue thousands of them.
 
 ### The instructions
 
-`initialize` echoes the client's protocol version when it is in `protocolVersions`,
+`initialize` echoes the client's protocol version when it is in `ProtocolVersions`,
 else the newest,
 and sends `instructions` (`mcpInstructions`): what What the assistant is told says, and Offer to capture.
 The instructions stay short (about 1.3 KB, a test keeps them under 1.9 KB): Claude Code cuts a server's instructions at about 2 KB, so what every session needs comes first and the tools' descriptions carry the details;

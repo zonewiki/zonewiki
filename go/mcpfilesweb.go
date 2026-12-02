@@ -56,7 +56,7 @@ func tokenForFiles(r *http.Request) bool {
 	case http.MethodPost:
 		return p == "/api/upload"
 	case http.MethodGet, http.MethodHead:
-		return sharedUploadRE.MatchString(p) || wiki.PrivateUploadRE.MatchString(p) || taskUploadRE.MatchString(p)
+		return SharedUploadRE.MatchString(p) || wiki.PrivateUploadRE.MatchString(p) || TaskUploadRE.MatchString(p)
 	}
 	return false
 }

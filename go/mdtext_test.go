@@ -27,7 +27,7 @@ func web(wk *wiki.Wiki) *server { return &server{wk: wk} }
 
 // toolsFor gives the test the assistants' tools of its wiki: what answers
 // the MCP protocol for wk, whose methods are the tools (mcp.go).
-func toolsFor(wk *wiki.Wiki) *tools { return &tools{wk: wk} }
+func toolsFor(wk *wiki.Wiki) *Tools { return &Tools{wk: wk} }
 
 func TestWikilinks(t *testing.T) {
 	wk := wikitest.New(t, nil)

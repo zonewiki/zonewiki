@@ -1,6 +1,6 @@
 // The MCP (Model Context Protocol) server: lets an LLM
 // client read and write the wiki through tools. Here the protocol, one
-// JSON-RPC message answered (handleMCP); its HTTP door, POST /mcp, is in
+// JSON-RPC message answered (HandleMCP); its HTTP door, POST /mcp, is in
 // mcpweb.go. The tools are in mcptools.go; the tool definitions, as
 // clients see them, in mcp_tools.json.
 package main
@@ -16,7 +16,7 @@ import (
 
 // Versions this server speaks; it answers with the client's if listed here,
 // else with the newest. The tools-only subset used here is the same in all.
-var protocolVersions = []string{"2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"}
+var ProtocolVersions = []string{"2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"}
 
 // mcpInstructions is short: Claude Code cuts a server's instructions at
 // about 2 KB, so what every session needs comes first and the tools' own
@@ -43,7 +43,7 @@ const mcpInstructions = "Zonewiki is the user's personal wiki: their pages in ma
 
 // tools is the assistants' tools of one wiki: what answers the MCP
 // protocol and runs a tool. Every function of an mcp file (layerFiles in
-// layers_guard_test.go) that reaches the wiki is a method of *tools, its
+// layers_guard_test.go) that reaches the wiki is a method of *Tools, its
 // receiver called tl, and reaches the wiki as tl.wk: tl.wk.CanSee(…) asks
 // the wiki, tl.readPage(…) is a tool. An operation has a *Wiki and no
 // tools, so Go itself refuses a call from an operation to a tool.
@@ -53,9 +53,13 @@ const mcpInstructions = "Zonewiki is the user's personal wiki: their pages in ma
 // runs. It is cheap to make, so it is made where it is used: the web layer
 // makes one for a call through its wiki (server.tools), and a test where
 // it calls a tool (toolsFor, in the tests).
-type tools struct {
+type Tools struct {
 	wk *wiki.Wiki
 }
+
+// For: the assistants' tools of the wiki wk, where they are used: the
+// web's for a call (server.tools), a test's where it calls a tool.
+func For(wk *wiki.Wiki) *Tools { return &Tools{wk: wk} }
 
 //go:embed mcp_tools.json
 var mcpToolsJSON []byte
@@ -76,11 +80,11 @@ type toolError struct{ msg string }
 
 func (e *toolError) Error() string { return e.msg }
 
-func toolErr(msg string) error { return &toolError{msg} }
+func ToolErr(msg string) error { return &toolError{msg} }
 
-// rpcResponse: a JSON-RPC answer, its id the request's (null when it had
+// RPCResponse: a JSON-RPC answer, its id the request's (null when it had
 // none that could be read).
-type rpcResponse struct {
+type RPCResponse struct {
 	JSONRPC string          `json:"jsonrpc"`
 	ID      json.RawMessage `json:"id"`
 	Result  any             `json:"result,omitempty"`
@@ -92,12 +96,12 @@ type rpcFault struct {
 	Message string `json:"message"`
 }
 
-func rpcError(id json.RawMessage, code int, message string) *rpcResponse {
-	return &rpcResponse{JSONRPC: "2.0", ID: id, Error: &rpcFault{code, message}}
+func RPCError(id json.RawMessage, code int, message string) *RPCResponse {
+	return &RPCResponse{JSONRPC: "2.0", ID: id, Error: &rpcFault{code, message}}
 }
 
-func rpcResult(id json.RawMessage, result any) *rpcResponse {
-	return &rpcResponse{JSONRPC: "2.0", ID: id, Result: result}
+func rpcResult(id json.RawMessage, result any) *RPCResponse {
+	return &RPCResponse{JSONRPC: "2.0", ID: id, Result: result}
 }
 
 type initializeResult struct {
@@ -115,16 +119,16 @@ type initializeResult struct {
 	Instructions string `json:"instructions"`
 }
 
-// toolContent: a part of a tool's answer: text, or an image (read_file),
+// ToolContent: a part of a tool's answer: text, or an image (read_file),
 // its bytes base64 in Data.
-type toolContent struct {
+type ToolContent struct {
 	Type     string
 	Text     string
 	Data     string
 	MimeType string
 }
 
-func (c toolContent) MarshalJSON() ([]byte, error) {
+func (c ToolContent) MarshalJSON() ([]byte, error) {
 	if c.Type == "image" {
 		return json.Marshal(struct {
 			Type     string `json:"type"`
@@ -138,11 +142,11 @@ func (c toolContent) MarshalJSON() ([]byte, error) {
 	}{c.Type, c.Text})
 }
 
-// textContent: a tool's answer of text alone.
-func textContent(text string) []toolContent { return []toolContent{{Type: "text", Text: text}} }
+// TextContent: a tool's answer of text alone.
+func TextContent(text string) []ToolContent { return []ToolContent{{Type: "text", Text: text}} }
 
 type toolResult struct {
-	Content []toolContent `json:"content"`
+	Content []ToolContent `json:"content"`
 	IsError bool          `json:"isError"`
 }
 
@@ -156,9 +160,9 @@ func knownTool(name string) bool {
 	return false
 }
 
-// mcpKnows: the JSON-RPC methods handleMCP answers (a test holds the two
+// MCPKnows: the JSON-RPC methods HandleMCP answers (a test holds the two
 // together).
-func mcpKnows(method string) bool {
+func MCPKnows(method string) bool {
 	switch method {
 	case "initialize", "ping", "tools/list", "tools/call":
 		return true
@@ -166,14 +170,14 @@ func mcpKnows(method string) bool {
 	return false
 }
 
-// handleMCP answers one JSON-RPC message. Notifications and responses (no
+// HandleMCP answers one JSON-RPC message. Notifications and responses (no
 // id, or no method) get nil: the transport answers those with 202 and no
 // body. callTool runs a tool, its error a toolError for the model; any
 // other error (a failed write) is returned, for a 500.
-func (tl *tools) handleMCP(message json.RawMessage, user wiki.Asker, callTool func(name string, args wiki.JSONObj) ([]toolContent, error)) (*rpcResponse, error) {
+func (tl *Tools) HandleMCP(message json.RawMessage, user wiki.Asker, callTool func(name string, args wiki.JSONObj) ([]ToolContent, error)) (*RPCResponse, error) {
 	msg, ok := jsonobj.Parse(message)
 	if v, _ := jsonobj.As[string](msg["jsonrpc"]); !ok || v != "2.0" {
-		return rpcError(nil, -32600, "Invalid Request"), nil
+		return RPCError(nil, -32600, "Invalid Request"), nil
 	}
 	method, ok := jsonobj.As[string](msg["method"])
 	id, hasID := msg["id"]
@@ -186,14 +190,14 @@ func (tl *tools) handleMCP(message json.RawMessage, user wiki.Asker, callTool fu
 	params := wiki.JSONObj{}
 	if !msg.Null("params") {
 		if params, ok = jsonobj.Parse(msg["params"]); !ok {
-			return rpcError(id, -32602, "params must be an object"), nil
+			return RPCError(id, -32602, "params must be an object"), nil
 		}
 	}
 	switch method {
 	case "initialize":
 		var res initializeResult
-		res.ProtocolVersion = protocolVersions[0]
-		if v, _ := jsonobj.As[string](params["protocolVersion"]); slices.Contains(protocolVersions, v) {
+		res.ProtocolVersion = ProtocolVersions[0]
+		if v, _ := jsonobj.As[string](params["protocolVersion"]); slices.Contains(ProtocolVersions, v) {
 			res.ProtocolVersion = v
 		}
 		res.ServerInfo.Name, res.ServerInfo.Title, res.ServerInfo.Version = "zonewiki", "Zonewiki", wiki.Version
@@ -209,12 +213,12 @@ func (tl *tools) handleMCP(message json.RawMessage, user wiki.Asker, callTool fu
 			if !isStr {
 				name = string(params["name"])
 			}
-			return rpcError(id, -32602, "Unknown tool: "+name), nil
+			return RPCError(id, -32602, "Unknown tool: "+name), nil
 		}
 		args := wiki.JSONObj{}
 		if !params.Null("arguments") {
 			if args, ok = jsonobj.Parse(params["arguments"]); !ok {
-				return rpcError(id, -32602, "arguments must be an object"), nil
+				return RPCError(id, -32602, "arguments must be an object"), nil
 			}
 		}
 		tl.wk.CountUsage(func(d *wiki.UsageDay) { d.MCPCalls++ })
@@ -226,9 +230,9 @@ func (tl *tools) handleMCP(message json.RawMessage, user wiki.Asker, callTool fu
 			var ce *wiki.WriteError
 			switch {
 			case errors.As(err, &te):
-				content = textContent(te.msg)
+				content = TextContent(te.msg)
 			case errors.As(err, &ce):
-				content = textContent(ce.Error())
+				content = TextContent(ce.Error())
 			default:
 				return nil, err
 			}
@@ -236,5 +240,5 @@ func (tl *tools) handleMCP(message json.RawMessage, user wiki.Asker, callTool fu
 		}
 		return rpcResult(id, toolResult{content, isError}), nil
 	}
-	return rpcError(id, -32601, "Method not found: "+method), nil
+	return RPCError(id, -32601, "Method not found: "+method), nil
 }

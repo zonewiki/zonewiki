@@ -1511,7 +1511,7 @@ func (wk *Wiki) keepPending(path, slug string) (bool, error) {
 // WriteError: a write that failed part way: its own commit failed, or one
 // that had to come first (keepPending), or a rename's links couldn't all be
 // re-pointed; msg says what that left. A 500 from a route, a tool error the
-// assistant reads from an MCP tool (handleMCP). written: the change itself
+// assistant reads from an MCP tool (HandleMCP). written: the change itself
 // is made, on disk, and what failed is only its commit (NotCommitted).
 type WriteError struct {
 	msg     string

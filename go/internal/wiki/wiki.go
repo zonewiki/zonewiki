@@ -46,7 +46,7 @@ import (
 //     has no server, so it can't call a handler
 //     (TestTheTypesAgreeWithTheLayers).
 //   - In an mcp file it holds the same way for the assistants' tools: a
-//     function that reaches the wiki is a method of *tools (mcp.go), its
+//     function that reaches the wiki is a method of *Tools (mcp.go), its
 //     receiver called tl, and asks the wiki as tl.wk (tl.wk.CanSee(…)) and
 //     the tools as tl (tl.readPage(…)). An operation has no tools, so it
 //     can't call a tool; the web reaches them as sv.tools().
@@ -89,7 +89,7 @@ type Wiki struct {
 	// one of them. The doors take it, not the operations, as a route's
 	// checks before its operation count too: the routes that write pages
 	// through writesPages, the MCP tools that do in callMCPTool
-	// (toolWritesPages in mcpToolTable). Go's mutex isn't reentrant: code
+	// (ToolWritesPages in MCPToolTable). Go's mutex isn't reentrant: code
 	// under it never takes it again. Lock order: PagesMu, then TaskFiles'
 	// lock (a rename's links in tasks), then CommitMu.
 	PagesMu sync.Mutex

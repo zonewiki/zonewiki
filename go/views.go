@@ -728,7 +728,7 @@ func fileKind(name string) string {
 
 // pageFiles: a page's Files: the uploads its text links to or shows (links
 // and images, the targets its render parsed, in the page's order, each once),
-// those the reader may open (uploadFile, the door an assistant's read_file
+// those the reader may open (UploadFile, the door an assistant's read_file
 // asks too: a shared upload, their own private ones, a group's they are in,
 // a task's they see). A link to an upload that isn't there, or isn't theirs,
 // is left out alike, so the list says nothing of another's files. A link
@@ -745,7 +745,7 @@ func (sv *server) pageFiles(rq *wiki.Req, targets []string) []shownFile {
 			u.Host != "" && !strings.EqualFold(u.Host, requestHost(rq)) {
 			continue
 		}
-		path, name, ok := sv.tools().uploadFile(u.Path, rq.User)
+		path, name, ok := sv.tools().UploadFile(u.Path, rq.User)
 		if !ok || seen[path] {
 			continue
 		}

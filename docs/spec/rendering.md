@@ -493,7 +493,7 @@ The routes and MCP tools only parse their input and turn the result or the refus
 That is a convention, not a guard: nothing fails when a write has no such test.
 
 Page writes run one at a time (`PagesMu`), from the reads they decide on to their commit.
-The doors take it, not the operations: a route that writes pages is registered as `writesPages(handler)`, an MCP tool that does says `toolWritesPages` in `mcpToolTable`, and code under it never takes it again.
+The doors take it, not the operations: a route that writes pages is registered as `writesPages(handler)`, an MCP tool that does says `ToolWritesPages` in `MCPToolTable`, and code under it never takes it again.
 The lock order is `PagesMu`, then the task files' lock (`TaskFiles.Lock`), then `CommitMu`.
 Task reads don't take the task files' lock: they wait only while a write replaces its files (`TaskFiles.Hold` … `Release`, Storage in `docs/spec/tasks.md`), so code that writes a task file itself calls `TaskFiles.Hold()` first, and a section under `TaskFiles.Lock` calls only the store's `…Locked` readers.
 

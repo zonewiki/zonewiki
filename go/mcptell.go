@@ -13,9 +13,9 @@ import (
 // tellTool: the MCP tool tell: the user tells others about a page. A tool
 // that writes, though nothing of the wiki (toolWritesOwn): a connection
 // that only reads tells nobody either.
-func (tl *tools) tellTool(args wiki.JSONObj, base string, user wiki.Asker) (string, error) {
+func (tl *Tools) tellTool(args wiki.JSONObj, base string, user wiki.Asker) (string, error) {
 	if !tl.wk.MayWatch(user) {
-		return "", toolErr("This wiki has no users: there is nobody to tell.")
+		return "", ToolErr("This wiki has no users: there is nobody to tell.")
 	}
 	raw, err := strArg(args, "slug", true)
 	if err != nil {
@@ -35,11 +35,11 @@ func (tl *tools) tellTool(args wiki.JSONObj, base string, user wiki.Asker) (stri
 	}
 	slug := tl.mcpPageSlug(strings.TrimSpace(raw), user)
 	if slug == "" {
-		return "", toolErr("No page " + strconv.Quote(raw) + ". Use list_pages to find its slug.")
+		return "", ToolErr("No page " + strconv.Quote(raw) + ". Use list_pages to find its slug.")
 	}
 	told, err := tl.wk.TellPage(user, slug, names, groups, note)
 	if err != nil {
-		return "", toolErr(err.Error())
+		return "", ToolErr(err.Error())
 	}
 	return "Told " + strings.Join(told, ", ") + " that the user wants them to see " + base + mdtext.PathURL("page", slug) +
 		": on their Updates, and by mail for who turned that on. Nothing was written into the page.", nil

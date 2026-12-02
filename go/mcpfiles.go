@@ -40,13 +40,13 @@ const ticketHint = "With a shell, call upload_file with the filename (and page) 
 // uploadFileTool: a file into the uploads, from its text or its bytes as
 // base64; the answer is the markdown that links it. As the browser's upload
 // (apiUpload), but it asks nobody: a taken name gets a number.
-func (tl *tools) uploadFileTool(args wiki.JSONObj, base string, user wiki.Asker) (string, error) {
+func (tl *Tools) uploadFileTool(args wiki.JSONObj, base string, user wiki.Asker) (string, error) {
 	name, err := strArg(args, "filename", true)
 	if err != nil {
 		return "", err
 	}
 	if name = wiki.UploadName(name); name == "" {
-		return "", toolErr("filename must be a file's name, e.g. 'report.pdf'")
+		return "", ToolErr("filename must be a file's name, e.g. 'report.pdf'")
 	}
 	text, err := strArg(args, "text", false)
 	if err != nil {
@@ -57,7 +57,7 @@ func (tl *tools) uploadFileTool(args wiki.JSONObj, base string, user wiki.Asker)
 		return "", err
 	}
 	if args.Has("text") && args.Has("content_base64") {
-		return "", toolErr("Give the file as text (a text file) or as content_base64 (any file), not both")
+		return "", ToolErr("Give the file as text (a text file) or as content_base64 (any file), not both")
 	}
 	page, err := strArg(args, "page", false)
 	if err != nil {
@@ -71,15 +71,15 @@ func (tl *tools) uploadFileTool(args wiki.JSONObj, base string, user wiki.Asker)
 	} else if isTask {
 		var ok bool
 		if owner, ok = tl.wk.TaskUploadPlace(user, task); !ok {
-			return "", toolErr("No task with this id")
+			return "", ToolErr("No task with this id")
 		}
 	} else if !ours {
-		return "", toolErr("Nothing uploaded: " + tl.notYours(strings.Trim(page, "/"), user))
+		return "", ToolErr("Nothing uploaded: " + tl.NotYours(strings.Trim(page, "/"), user))
 	}
 	if !args.Has("text") && !args.Has("content_base64") {
 		// No content: the file is on the assistant's disk, which sends it
 		// itself, with a ticket for this one upload.
-		via, _ := jsonobj.As[string](args[viaArg])
+		via, _ := jsonobj.As[string](args[ViaArg])
 		ticket := tl.wk.NewUploadTicket(wiki.UploadTicket{User: user, Via: via, Name: name, Page: page, Task: task})
 		return "Nothing uploaded yet. Send the file from a shell within " + wiki.Itoa(int(wiki.TicketLifetime.Minutes())) + " minutes, PATH being where it is on disk:\n" +
 			"curl -H 'Authorization: Bearer " + ticket + "' -F file=@PATH " + base + "/api/upload\n" +
@@ -97,27 +97,27 @@ func (tl *tools) uploadFileTool(args wiki.JSONObj, base string, user wiki.Asker)
 		}, encoded)
 		if data, err = base64.StdEncoding.DecodeString(clean); err != nil {
 			if data, err = base64.RawStdEncoding.DecodeString(strings.TrimRight(clean, "=")); err != nil {
-				return "", toolErr("content_base64 isn't base64")
+				return "", ToolErr("content_base64 isn't base64")
 			}
 		}
 	}
 	if len(data) == 0 {
-		return "", toolErr("The file is empty")
+		return "", ToolErr("The file is empty")
 	}
 	if limit := min(int64(toolUploadMax), tl.wk.Settings().UploadLimit()); int64(len(data)) > limit {
-		return "", toolErr("Too large to pass in a tool call: at most " + wiki.FormatSize(limit) + ". " + ticketHint)
+		return "", ToolErr("Too large to pass in a tool call: at most " + wiki.FormatSize(limit) + ". " + ticketHint)
 	}
 	name = tl.wk.FreeUploadName(owner, name)
 	if err := tl.wk.StoreUpload(user, owner, name, bytes.NewReader(data), mcpMark(args)); err != nil {
 		return "", err
 	}
 	return "Uploaded " + name + " (" + wiki.FormatSize(int64(len(data))) + "; " + wiki.WhoOpens(owner) + "). " +
-		"It shows on a page or in a task once linked there, as markdown:\n" + uploadMarkdown(owner, name), nil
+		"It shows on a page or in a task once linked there, as markdown:\n" + UploadMarkdown(owner, name), nil
 }
 
-// uploadMarkdown: the markdown that links the upload name of owner: an
+// UploadMarkdown: the markdown that links the upload name of owner: an
 // image shown, any other file linked.
-func uploadMarkdown(owner wiki.Place, name string) string {
+func UploadMarkdown(owner wiki.Place, name string) string {
 	link := "[" + name + "](" + wiki.UploadURL(owner, name) + ")"
 	if strings.HasPrefix(wiki.MediaType(name), "image/") {
 		link = "!" + link
@@ -134,7 +134,7 @@ var shortTaskRefRE = regexp.MustCompile(`^[0-9a-f]{8}[0-9a-f-]{0,28}$`)
 // [[task:…]] reference or a /tasks?task=… link, when no page goes by the
 // name, resolved among the tasks user sees (none, or several, refused:
 // never a file for a task the assistant meant left with everyone's).
-func (tl *tools) uploadTaskRef(user wiki.Asker, page string) (id string, isTask bool, err error) {
+func (tl *Tools) uploadTaskRef(user wiki.Asker, page string) (id string, isTask bool, err error) {
 	ref := strings.ToLower(strings.TrimSpace(page))
 	if wiki.UUID4RE.MatchString(ref) {
 		return ref, true, nil
@@ -155,27 +155,27 @@ func (tl *tools) uploadTaskRef(user wiki.Asker, page string) (id string, isTask 
 // The targets of links to uploads: a shared one, a task's (and one in a
 // user's or a group's folder, PrivateUploadRE).
 var (
-	sharedUploadRE = regexp.MustCompile(`^/_assets/([^/\\]+)$`)
-	taskUploadRE   = regexp.MustCompile(`^/` + wiki.TaskFilesDir + `/([^/\\]+)/_assets/([^/\\]+)$`)
+	SharedUploadRE = regexp.MustCompile(`^/_assets/([^/\\]+)$`)
+	TaskUploadRE   = regexp.MustCompile(`^/` + wiki.TaskFilesDir + `/([^/\\]+)/_assets/([^/\\]+)$`)
 )
 
-// uploadFile: the file a link's target names (as a page has it:
+// UploadFile: the file a link's target names (as a page has it:
 // "/_assets/My%20Deck.pdf", with or without the wiki's address before it),
 // for user: a shared upload, one of their own private ones, or one of a
 // group they are in. ok false: no such file, as for one that isn't theirs.
-func (tl *tools) uploadFile(target string, user wiki.Asker) (path, name string, ok bool) {
+func (tl *Tools) UploadFile(target string, user wiki.Asker) (path, name string, ok bool) {
 	if u, err := url.Parse(strings.TrimSpace(target)); err == nil {
 		target = u.Path // unescaped, without address, query and fragment
 	}
 	var owner wiki.Place // no one's, until the target says whose
-	if m := sharedUploadRE.FindStringSubmatch(target); m != nil {
+	if m := SharedUploadRE.FindStringSubmatch(target); m != nil {
 		owner, name = wiki.Everyone(), m[1]
 	} else if m := wiki.PrivateUploadRE.FindStringSubmatch(target); m != nil {
 		// Its place as its path says it (the name as written: "Alice" is no one's folder here).
 		if p, ok := tl.wk.PlaceAt(m[1] + "/" + m[2]); ok && p.Theirs(tl.wk, user) {
 			owner, name = p, m[3]
 		}
-	} else if m := taskUploadRE.FindStringSubmatch(target); m != nil {
+	} else if m := TaskUploadRE.FindStringSubmatch(target); m != nil {
 		if p := wiki.PlaceOfTask(m[1]); p.Sees(tl.wk, user) {
 			owner, name = p, m[2]
 		}
@@ -196,15 +196,15 @@ var toolImages = map[string]bool{"image/png": true, "image/jpeg": true, "image/g
 // readFileTool: an upload for the assistant: an image as an image, a text
 // file as its text; anything else (a PDF, an archive) is only named, with
 // the way to fetch it.
-func (tl *tools) readFileTool(args wiki.JSONObj, base string, user wiki.Asker) ([]toolContent, error) {
+func (tl *Tools) readFileTool(args wiki.JSONObj, base string, user wiki.Asker) ([]ToolContent, error) {
 	target, err := strArg(args, "url", true)
 	if err != nil {
 		return nil, err
 	}
-	path, name, ok := tl.uploadFile(target, user)
+	path, name, ok := tl.UploadFile(target, user)
 	if !ok {
 		// Not naming it: one that isn't the user's is no file, like one that isn't there.
-		return nil, toolErr("No such file: give a link's target as the page or task has it, e.g. '/_assets/photo.png'")
+		return nil, ToolErr("No such file: give a link's target as the page or task has it, e.g. '/_assets/photo.png'")
 	}
 	st, err := os.Stat(path)
 	if err != nil {
@@ -214,13 +214,13 @@ func (tl *tools) readFileTool(args wiki.JSONObj, base string, user wiki.Asker) (
 	about := name + " (" + kind + ", " + wiki.FormatSize(size) + ")"
 	if toolImages[kind] {
 		if size > toolImageMax {
-			return textContent(about + ": too large to show here (at most " + wiki.FormatSize(toolImageMax) + "). " + fileRoutesHint(base)), nil
+			return TextContent(about + ": too large to show here (at most " + wiki.FormatSize(toolImageMax) + "). " + fileRoutesHint(base)), nil
 		}
 		data, err := os.ReadFile(path)
 		if err != nil {
 			return nil, err
 		}
-		return []toolContent{{Type: "text", Text: about},
+		return []ToolContent{{Type: "text", Text: about},
 			{Type: "image", Data: base64.StdEncoding.EncodeToString(data), MimeType: kind}}, nil
 	}
 	f, err := os.Open(path)
@@ -239,11 +239,11 @@ func (tl *tools) readFileTool(args wiki.JSONObj, base string, user wiki.Asker) (
 		}
 	}
 	if !utf8.Valid(head) || bytes.IndexByte(head, 0) >= 0 {
-		return textContent(about + ": not text or an image, so it can't be shown here. " + fileRoutesHint(base)), nil
+		return TextContent(about + ": not text or an image, so it can't be shown here. " + fileRoutesHint(base)), nil
 	}
 	text := about + ":\n\n" + string(head)
 	if cut {
 		text += "\n\n[cut off after " + wiki.FormatSize(toolTextMax) + ". " + fileRoutesHint(base) + "]"
 	}
-	return textContent(text), nil
+	return TextContent(text), nil
 }

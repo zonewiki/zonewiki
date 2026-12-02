@@ -21,7 +21,7 @@ import (
 
 func unixNano(n int64) time.Time { return time.Unix(0, n) }
 
-func (tl *tools) writePage(args wiki.JSONObj, base string, user wiki.Asker) (string, error) {
+func (tl *Tools) writePage(args wiki.JSONObj, base string, user wiki.Asker) (string, error) {
 	content, err := strArg(args, "content", true)
 	if err != nil {
 		return "", err
@@ -39,7 +39,7 @@ func (tl *tools) writePage(args wiki.JSONObj, base string, user wiki.Asker) (str
 	}
 	existing := tl.mcpPageSlug(raw, user)
 	if existing != "" && !overwrite {
-		return "", toolErr("Page " + strconv.Quote(existing) + " already exists. Change it with edit_page or append_to_page, " +
+		return "", ToolErr("Page " + strconv.Quote(existing) + " already exists. Change it with edit_page or append_to_page, " +
 			"or set overwrite=true to replace all of it.")
 	}
 	slug := existing
@@ -99,11 +99,11 @@ func (tl *tools) writePage(args wiki.JSONObj, base string, user wiki.Asker) (str
 // model read it (base_hash, from read_page), merged as the editor's saves
 // are; an error the model sees when the lines clash (with them) or there
 // is nothing to merge from.
-func (tl *tools) mergeWrite(slug, path, current, content, baseHash string, user wiki.Asker) (string, error) {
+func (tl *Tools) mergeWrite(slug, path, current, content, baseHash string, user wiki.Asker) (string, error) {
 	again := " Read it again with read_page and write from that, or change the lines you mean with edit_page."
 	base, kept := tl.wk.BaseText(baseHash)
 	if !kept {
-		return "", toolErr("Nothing written: " + slug + " changed since you read it (hash " + baseHash +
+		return "", ToolErr("Nothing written: " + slug + " changed since you read it (hash " + baseHash +
 			"), and Zonewiki no longer has that version to merge from." + again)
 	}
 	label := tl.wk.OtherAuthor(path, user.Name)
@@ -112,11 +112,11 @@ func (tl *tools) mergeWrite(slug, path, current, content, baseHash string, user 
 	}
 	merged, clean, err := tl.wk.MergeText(base, current, content, label)
 	if err != nil {
-		return "", toolErr("Nothing written: " + slug + " changed since you read it, and Zonewiki can't merge (" +
+		return "", ToolErr("Nothing written: " + slug + " changed since you read it, and Zonewiki can't merge (" +
 			err.Error() + ")." + again)
 	}
 	if !clean {
-		return "", toolErr("Nothing written: " + slug + " changed since you read it, in lines you changed too. " +
+		return "", ToolErr("Nothing written: " + slug + " changed since you read it, in lines you changed too. " +
 			"Where they clash (yours, then the page's now):\n\n" + wiki.ConflictBlocks(merged) + "\n" + again)
 	}
 	return merged, nil
@@ -124,9 +124,9 @@ func (tl *tools) mergeWrite(slug, path, current, content, baseHash string, user 
 
 // writeQuicknote: write_page with quicknote, a new note, named by slug
 // (any words; Zonewiki puts the time in front) or else by the content's title.
-func (tl *tools) writeQuicknote(args wiki.JSONObj, content, base string, user wiki.Asker) (string, error) {
+func (tl *Tools) writeQuicknote(args wiki.JSONObj, content, base string, user wiki.Asker) (string, error) {
 	if jsonobj.True(args["overwrite"]) {
-		return "", toolErr("A note is always a new one: overwrite doesn't apply. " +
+		return "", ToolErr("A note is always a new one: overwrite doesn't apply. " +
 			"Change an existing note with edit_page.")
 	}
 	name, err := strArg(args, "slug", false)
@@ -136,7 +136,7 @@ func (tl *tools) writeQuicknote(args wiki.JSONObj, content, base string, user wi
 	name = strings.TrimSpace(name)
 	title := mdtext.PageTitle(content, "")
 	if strings.TrimSpace(title) == "" && name == "" {
-		return "", toolErr("Give the note a title: start content with '# Title', or set slug.")
+		return "", ToolErr("Give the note a title: start content with '# Title', or set slug.")
 	}
 	if strings.TrimSpace(title) == "" { // the title goes under the frontmatter, if any
 		_, body := mdtext.ParseFrontmatter(content)
@@ -168,13 +168,13 @@ func (tl *tools) writeQuicknote(args wiki.JSONObj, content, base string, user wi
 
 // fileNote: the note's Move to wiki (name, folder,
 // keep_date) or Append to page (page, heading), as in the browser.
-func (tl *tools) fileNote(args wiki.JSONObj, base string, user wiki.Asker) (string, error) {
+func (tl *Tools) fileNote(args wiki.JSONObj, base string, user wiki.Asker) (string, error) {
 	slug, path, err := tl.existingPage(args, "slug", user)
 	if err != nil {
 		return "", err
 	}
 	if !tl.wk.IsQuicknote(slug) {
-		return "", toolErr(slug + " is not a note. rename_page moves a page, append_to_page adds text to one.")
+		return "", ToolErr(slug + " is not a note. rename_page moves a page, append_to_page adds text to one.")
 	}
 	page, err := strArg(args, "page", false)
 	if err != nil {
@@ -186,7 +186,7 @@ func (tl *tools) fileNote(args wiki.JSONObj, base string, user wiki.Asker) (stri
 	}
 	page, name = strings.TrimSpace(page), strings.TrimSpace(name)
 	if (page == "") == (name == "") {
-		return "", toolErr("Give either name (to move the note into the wiki as its own page) " +
+		return "", ToolErr("Give either name (to move the note into the wiki as its own page) " +
 			"or page (to append it to that page as a section), not both.")
 	}
 	suffix, err := msgSuffix(args)
@@ -196,7 +196,7 @@ func (tl *tools) fileNote(args wiki.JSONObj, base string, user wiki.Asker) (stri
 	if page != "" {
 		target := tl.mcpPageSlug(page, user)
 		if target == "" {
-			return "", toolErr("No page " + strconv.Quote(page) + ". Use search_wiki or list_pages to find its slug.")
+			return "", ToolErr("No page " + strconv.Quote(page) + ". Use search_wiki or list_pages to find its slug.")
 		}
 		heading, err := strArg(args, "heading", false)
 		if err != nil {
@@ -262,21 +262,21 @@ func applyEdit(content, slug string, edit wiki.JSONObj, which string) (string, i
 		return "", 0, err
 	}
 	if old == repl {
-		return "", 0, toolErr(which + "old_string and new_string are the same: nothing to change")
+		return "", 0, ToolErr(which + "old_string and new_string are the same: nothing to change")
 	}
 	count := strings.Count(content, old)
 	if count == 0 {
-		return "", 0, toolErr(which + "old_string was not found in " + slug + ". It must match the page exactly, line breaks " +
+		return "", 0, ToolErr(which + "old_string was not found in " + slug + ". It must match the page exactly, line breaks " +
 			"and whitespace included; read_page shows the current text.")
 	}
 	if count > 1 && !jsonobj.True(edit["replace_all"]) {
-		return "", 0, toolErr(fmt.Sprintf("%sold_string occurs %d times in %s. Include more of the surrounding text "+
+		return "", 0, ToolErr(fmt.Sprintf("%sold_string occurs %d times in %s. Include more of the surrounding text "+
 			"to make it unique, or set replace_all=true to change every one.", which, count, slug))
 	}
 	return strings.ReplaceAll(content, old, repl), count, nil
 }
 
-func (tl *tools) editPageTool(args wiki.JSONObj, base string, user wiki.Asker) (string, error) {
+func (tl *Tools) editPageTool(args wiki.JSONObj, base string, user wiki.Asker) (string, error) {
 	slug, _, err := tl.existingPage(args, "slug", user)
 	if err != nil {
 		return "", err
@@ -289,18 +289,18 @@ func (tl *tools) editPageTool(args wiki.JSONObj, base string, user wiki.Asker) (
 	if several {
 		l, ok := jsonobj.As[[]json.RawMessage](args["edits"])
 		if !ok || len(l) == 0 {
-			return "", toolErr("edits must be a non-empty list of {old_string, new_string, replace_all}")
+			return "", ToolErr("edits must be a non-empty list of {old_string, new_string, replace_all}")
 		}
 		edits = nil
 		for _, e := range l {
 			o, ok := jsonobj.As[wiki.JSONObj](e)
 			if !ok {
-				return "", toolErr("edits must be a non-empty list of {old_string, new_string, replace_all}")
+				return "", ToolErr("edits must be a non-empty list of {old_string, new_string, replace_all}")
 			}
 			edits = append(edits, o)
 		}
 		if args.Has("old_string") {
-			return "", toolErr("give either old_string/new_string or edits, not both")
+			return "", ToolErr("give either old_string/new_string or edits, not both")
 		}
 	}
 	suffix, err := msgSuffix(args)
@@ -343,7 +343,7 @@ func (tl *tools) editPageTool(args wiki.JSONObj, base string, user wiki.Asker) (
 
 // appendAt: content with addition at the end of the section under heading;
 // ok false when the page has no such heading.
-func (tl *tools) appendAt(content, addition, heading string) (string, bool) {
+func (tl *Tools) appendAt(content, addition, heading string) (string, bool) {
 	lines := mdtext.SplitLines(content)
 	_, end, ok := tl.sectionLines(lines, heading)
 	if !ok {
@@ -356,7 +356,7 @@ func (tl *tools) appendAt(content, addition, heading string) (string, bool) {
 	return out, true
 }
 
-func (tl *tools) appendToPage(args wiki.JSONObj, base string, user wiki.Asker) (string, error) {
+func (tl *Tools) appendToPage(args wiki.JSONObj, base string, user wiki.Asker) (string, error) {
 	slug, _, err := tl.existingPage(args, "slug", user)
 	if err != nil {
 		return "", err
@@ -385,7 +385,7 @@ func (tl *tools) appendToPage(args wiki.JSONObj, base string, user wiki.Asker) (
 		}
 		text, ok := tl.appendAt(content, addition, heading)
 		if !ok {
-			return "", toolErr(tl.noHeading(slug, content, heading) +
+			return "", ToolErr(tl.noHeading(slug, content, heading) +
 				" To start a new section, put its heading in content and leave out under_heading.")
 		}
 		where = " under " + strconv.Quote(heading)
@@ -402,7 +402,7 @@ func (tl *tools) appendToPage(args wiki.JSONObj, base string, user wiki.Asker) (
 // folderArg: the folder rename_page's slug names, if it names one: a
 // trailing "/" ("projects/"), or no page by that name but pages below it.
 // "" for a page.
-func (tl *tools) folderArg(raw string, user wiki.Asker) string {
+func (tl *Tools) folderArg(raw string, user wiki.Asker) string {
 	folder := wiki.CleanFolder(raw)
 	if folder == "" || !strings.HasSuffix(strings.TrimSpace(raw), "/") && tl.mcpPageSlug(raw, user) != "" {
 		return ""
@@ -418,7 +418,7 @@ func (tl *tools) folderArg(raw string, user wiki.Asker) string {
 // A list of moved pages in rename_page's result stops after this many.
 const movesShown = 20
 
-func (tl *tools) renameFolder(folder string, args wiki.JSONObj, base string, user wiki.Asker) (string, error) {
+func (tl *Tools) renameFolder(folder string, args wiki.JSONObj, base string, user wiki.Asker) (string, error) {
 	raw, err := strArg(args, "new_slug", true)
 	if err != nil {
 		return "", err
@@ -461,7 +461,7 @@ func (tl *tools) renameFolder(folder string, args wiki.JSONObj, base string, use
 }
 
 // renameTaskTag: the Rename… of /tasks?list=<name>, a list or a plain tag.
-func (tl *tools) renameTaskTag(args wiki.JSONObj, base string, user wiki.Asker) (string, error) {
+func (tl *Tools) renameTaskTag(args wiki.JSONObj, base string, user wiki.Asker) (string, error) {
 	tag, err := strArg(args, "tag", true)
 	if err != nil {
 		return "", err
@@ -511,12 +511,12 @@ func moveArg(args wiki.JSONObj) (wiki.MoveSure, error) {
 // narrowHint: a move that asks first (AskError), as a tool says it.
 func narrowHint(err error) error {
 	if ask := (*wiki.AskError)(nil); errors.As(err, &ask) {
-		return toolErr("Not moved: " + ask.Text() + " To move it all the same, ask the user, then call again with narrow=true.")
+		return ToolErr("Not moved: " + ask.Text() + " To move it all the same, ask the user, then call again with narrow=true.")
 	}
 	return err
 }
 
-func (tl *tools) renamePageTool(args wiki.JSONObj, base string, user wiki.Asker) (string, error) {
+func (tl *Tools) renamePageTool(args wiki.JSONObj, base string, user wiki.Asker) (string, error) {
 	raw, err := strArg(args, "slug", true)
 	if err != nil {
 		return "", err
@@ -542,7 +542,7 @@ func (tl *tools) renamePageTool(args wiki.JSONObj, base string, user wiki.Asker)
 	}
 	if _, _, err := tl.wk.CheckRename(user, slug, newS, asked); err != nil {
 		if pe, ok := wiki.RefusalOf(err); ok {
-			return "", toolErr("Not renamed: " + pe.Text())
+			return "", ToolErr("Not renamed: " + pe.Text())
 		}
 		return "", narrowHint(err)
 	}
@@ -565,13 +565,13 @@ func (tl *tools) renamePageTool(args wiki.JSONObj, base string, user wiki.Asker)
 	return "Renamed page " + slug + " to " + newS + "." + refs + "\n" + tl.pageInfo(newS, base) + wiki.PendingNote(slug, kept) + left, nil
 }
 
-func (tl *tools) deletePageTool(args wiki.JSONObj, base string, user wiki.Asker) (string, error) {
+func (tl *Tools) deletePageTool(args wiki.JSONObj, base string, user wiki.Asker) (string, error) {
 	slug, _, err := tl.existingPage(args, "slug", user)
 	if err != nil {
 		return "", err
 	}
 	if tl.wk.IsProtected(slug) { // before the guides: they'd be asked for in vain
-		return "", toolErr(slug + " is the home page; it can't be deleted")
+		return "", ToolErr(slug + " is the home page; it can't be deleted")
 	}
 	if err := tl.checkGuides(args, []string{slug}, user); err != nil {
 		return "", err
@@ -605,7 +605,7 @@ func (tl *tools) deletePageTool(args wiki.JSONObj, base string, user wiki.Asker)
 	return out + pending, nil
 }
 
-func (tl *tools) restorePage(args wiki.JSONObj, base string, user wiki.Asker) (string, error) {
+func (tl *Tools) restorePage(args wiki.JSONObj, base string, user wiki.Asker) (string, error) {
 	if !tl.wk.Cfg.GitEnabled {
 		return "", noGit()
 	}
@@ -625,7 +625,7 @@ func (tl *tools) restorePage(args wiki.JSONObj, base string, user wiki.Asker) (s
 	entries := tl.wk.PageLog(user, tl.wk.SafePath(slug))
 	i := versionOf(entries, version)
 	if i < 0 {
-		return "", toolErr(strconv.Quote(version) + " is not a version of " + slug + "; history(slug) lists them.")
+		return "", ToolErr(strconv.Quote(version) + " is not a version of " + slug + "; history(slug) lists them.")
 	}
 	if err := tl.checkGuides(args, []string{slug}, user); err != nil {
 		return "", err
@@ -654,7 +654,7 @@ const undoPageLines = 20
 
 // undoChangesTool: undo_changes, the browser's Undo on Changes
 // (UndoChangesOp): the changes named by their versions undone together.
-func (tl *tools) undoChangesTool(args wiki.JSONObj, base string, user wiki.Asker) (string, error) {
+func (tl *Tools) undoChangesTool(args wiki.JSONObj, base string, user wiki.Asker) (string, error) {
 	if !tl.wk.Cfg.GitEnabled {
 		return "", noGit()
 	}
@@ -664,7 +664,7 @@ func (tl *tools) undoChangesTool(args wiki.JSONObj, base string, user wiki.Asker
 		return "", err
 	}
 	if len(versions) == 0 {
-		return "", toolErr("versions: name the changes to undo, by their versions (history lists them)")
+		return "", ToolErr("versions: name the changes to undo, by their versions (history lists them)")
 	}
 	suffix, err := msgSuffix(args)
 	if err != nil {

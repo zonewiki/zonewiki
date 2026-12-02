@@ -508,7 +508,7 @@ At the page's end the files are a line like the other sections', a comma after e
 A page has no files of its own (File paste and drag & drop in `docs/spec/editor.md`): an upload is the page's while the page links to it, as a page that moves takes along the uploads it links (`shareUploads`).
 Its targets are the links, images and autolinks the render parses (`Env.Links`, `RenderOpts.Links`), so a link in code or in raw HTML is none;
 a target counts when it names a file straight in an `_assets/` folder, as a path or with the wiki's own address before it (`pageFiles` in `go/views.go`), not another site's.
-Only the uploads the reader may open are listed (`uploadFile`, which an assistant's `read_file` asks too: a shared one, their own private ones, a group's they are in, a task's they see),
+Only the uploads the reader may open are listed (`UploadFile`, which an assistant's `read_file` asks too: a shared one, their own private ones, a group's they are in, a task's they see),
 and a link to an upload that isn't there is left out just as one to another's, so the list says nothing of files the reader can't open.
 No files, no section.
 Sharing mode hides it with the others.

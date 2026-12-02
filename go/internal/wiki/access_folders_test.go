@@ -145,7 +145,7 @@ func TestOthersFilesInAGroupsFolderAreSavedUnderItsName(t *testing.T) {
 // Whether a path is in the users' or the groups' folder: its first name, as
 // spelled (who folds case or cleans the path does so first). Each caller
 // answers as it did when it spelled the folder itself: IsQuicknote and
-// noteTaskCommit asked for "private/" first, notYours and NotYoursFolder
+// noteTaskCommit asked for "private/" first, NotYours and NotYoursFolder
 // for the first name of the path in lower case.
 func TestAPathIsInTheUsersOrTheGroupsFolder(t *testing.T) {
 	for _, c := range []struct {

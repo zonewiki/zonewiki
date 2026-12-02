@@ -211,7 +211,7 @@ type replaceSpec struct {
 
 // replaceArgs reads replace_in_pages' arguments, or says what is wrong
 // with them.
-func (tl *tools) replaceArgs(args wiki.JSONObj, user wiki.Asker) (*replaceSpec, error) {
+func (tl *Tools) replaceArgs(args wiki.JSONObj, user wiki.Asker) (*replaceSpec, error) {
 	spec := &replaceSpec{dryRun: true}
 	var err error
 	if spec.find, err = strArg(args, "find", true); err != nil {
@@ -221,7 +221,7 @@ func (tl *tools) replaceArgs(args wiki.JSONObj, user wiki.Asker) (*replaceSpec, 
 		return nil, err
 	}
 	if strings.Contains(spec.find, "\n") {
-		return nil, toolErr("find is matched within a line, so it can't contain a line break. " +
+		return nil, ToolErr("find is matched within a line, so it can't contain a line break. " +
 			"For a passage spanning lines, use edit_page on each page.")
 	}
 	if spec.isRegex, err = boolArg(args, "regex"); err != nil {
@@ -233,7 +233,7 @@ func (tl *tools) replaceArgs(args wiki.JSONObj, user wiki.Asker) (*replaceSpec, 
 	if args.Has("dry_run") {
 		var ok bool
 		if spec.dryRun, ok = jsonobj.As[bool](args["dry_run"]); !ok {
-			return nil, toolErr("dry_run must be true or false")
+			return nil, ToolErr("dry_run must be true or false")
 		}
 	}
 	pattern := regexp.QuoteMeta(spec.find)
@@ -246,13 +246,13 @@ func (tl *tools) replaceArgs(args wiki.JSONObj, user wiki.Asker) (*replaceSpec, 
 		if errors.As(err, &perr) && (perr.Code == syntax.ErrInvalidPerlOp || perr.Code == syntax.ErrInvalidEscape) {
 			msg += " (no lookarounds or backreferences here: match more and keep it with a group, \\1)"
 		}
-		return nil, toolErr(msg)
+		return nil, ToolErr(msg)
 	}
 	if spec.under, err = underArg(args); err != nil {
 		return nil, err
 	}
 	if spec.under != "" && !tl.anyPageIn(spec.under, user) {
-		return nil, toolErr("No pages under " + strconv.Quote(spec.under) + ". list_pages shows the slugs.")
+		return nil, ToolErr("No pages under " + strconv.Quote(spec.under) + ". list_pages shows the slugs.")
 	}
 	if spec.maxPages, err = mcpInt(args, "max_pages", 50, 1000); err != nil {
 		return nil, err
@@ -283,7 +283,7 @@ func (spec *replaceSpec) hits(wk *wiki.Wiki, user wiki.Asker) ([]replaceHit, int
 		if !parsed {
 			var err error
 			if parts, err = parseTemplate(spec.replace, spec.re); err != nil {
-				return "", toolErr("replace: " + err.Error() + ` (groups are \1 or \g<name>; a literal backslash is \\)`)
+				return "", ToolErr("replace: " + err.Error() + ` (groups are \1 or \g<name>; a literal backslash is \\)`)
 			}
 			parsed = true
 		}
@@ -342,7 +342,7 @@ func (spec *replaceSpec) dryRunReport(hits []replaceHit, what string) string {
 	return head + "\n" + strings.Join(out, "\n")
 }
 
-func (tl *tools) replaceInPages(args wiki.JSONObj, base string, user wiki.Asker) (string, error) {
+func (tl *Tools) replaceInPages(args wiki.JSONObj, base string, user wiki.Asker) (string, error) {
 	spec, err := tl.replaceArgs(args, user)
 	if err != nil {
 		return "", err
@@ -363,7 +363,7 @@ func (tl *tools) replaceInPages(args wiki.JSONObj, base string, user wiki.Asker)
 		return spec.dryRunReport(hits, counted+where+code), nil
 	}
 	if len(hits) > spec.maxPages {
-		return "", toolErr(fmt.Sprintf("%s would change %d pages, more than max_pages (%d); nothing was "+
+		return "", ToolErr(fmt.Sprintf("%s would change %d pages, more than max_pages (%d); nothing was "+
 			"written. Check with dry_run, then raise max_pages, or narrow find or under.", strconv.Quote(spec.find), len(hits), spec.maxPages))
 	}
 	var slugs, paths []string
@@ -410,7 +410,7 @@ func (tl *tools) replaceInPages(args wiki.JSONObj, base string, user wiki.Asker)
 // closest to it in meaning, which a similar name doesn't catch (a crash
 // analysis written up anew when the ticket's page already covers it).
 // Pages it links to, or already named for a similar name, are left out.
-func (tl *tools) closeInContent(slug, content string, named map[string]bool, user wiki.Asker) string {
+func (tl *Tools) closeInContent(slug, content string, named map[string]bool, user wiki.Asker) string {
 	if tl.wk.Semantic == nil {
 		return ""
 	}

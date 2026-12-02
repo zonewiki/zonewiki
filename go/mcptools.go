@@ -1,6 +1,6 @@
 // The MCP tools that read (search_wiki, grep_wiki, read_page, list_pages,
 // check_links, list_tags, history, zone_help), and the table of all the
-// tools (mcpToolTable), which callMCPTool (mcpweb.go) runs them by. The
+// tools (MCPToolTable), which callMCPTool (mcpweb.go) runs them by. The
 // tools that write pages are in mcpwrite.go and mcpreplace.go, the task
 // tools in mcptasks.go, read_guides in mcpguides.go, what they share in
 // mcpargs.go; the protocol is in mcp.go.
@@ -28,7 +28,7 @@ import (
 // mcpPageLinks: for read_page, the pages that link to it and its links that
 // lead nowhere, so the model sees where a page sits without reading others.
 // Of the pages user may see; a link to one they may not isn't broken.
-func (tl *tools) mcpPageLinks(slug, content string, user wiki.Asker) string {
+func (tl *Tools) mcpPageLinks(slug, content string, user wiki.Asker) string {
 	var linking []string
 	for _, b := range tl.wk.FindBacklinks(slug) {
 		if tl.wk.CanSee(user, b.Slug) {
@@ -62,14 +62,14 @@ func (tl *tools) mcpPageLinks(slug, content string, user wiki.Asker) string {
 	return out
 }
 
-func (tl *tools) readPage(args wiki.JSONObj, base string, user wiki.Asker) (string, error) {
+func (tl *Tools) readPage(args wiki.JSONObj, base string, user wiki.Asker) (string, error) {
 	raw, ok := jsonobj.As[string](args["slug"])
 	if !ok || strings.TrimSpace(raw) == "" {
-		return "", toolErr("slug must be a non-empty string")
+		return "", ToolErr("slug must be a non-empty string")
 	}
 	slug := tl.mcpPageSlug(raw, user)
 	if slug == "" {
-		return "", toolErr("No page " + strconv.Quote(raw) + ". Use search_wiki or list_pages to find its slug.")
+		return "", ToolErr("No page " + strconv.Quote(raw) + ". Use search_wiki or list_pages to find its slug.")
 	}
 	content, err := readPageText(tl.wk.SafePath(slug))
 	if err != nil {
@@ -86,7 +86,7 @@ func (tl *tools) readPage(args wiki.JSONObj, base string, user wiki.Asker) (stri
 		lines := mdtext.SplitLines(content)
 		start, end, ok := tl.sectionLines(lines, heading)
 		if !ok {
-			return "", toolErr(tl.noHeading(slug, content, heading) + " Leave out heading for the whole page.")
+			return "", ToolErr(tl.noHeading(slug, content, heading) + " Leave out heading for the whole page.")
 		}
 		// Line numbers as grep_wiki gives them, so the two fit together.
 		head += fmt.Sprintf("section: lines %d–%d of %d\n", start+1, end, len(lines))
@@ -100,11 +100,11 @@ func (tl *tools) readPage(args wiki.JSONObj, base string, user wiki.Asker) (stri
 // isOrphan: no other page links to it. The home page and notes are reached
 // otherwise (the module switcher), and the guide is read by the assistant,
 // so they never are.
-func (tl *tools) isOrphan(slug string, counts map[string]int) bool {
+func (tl *Tools) isOrphan(slug string, counts map[string]int) bool {
 	return counts[slug] == 0 && !tl.wk.IsProtected(slug) && slug != wiki.GuideSlug && !tl.wk.IsQuicknote(slug)
 }
 
-func (tl *tools) listPages(args wiki.JSONObj, base string, user wiki.Asker) (string, error) {
+func (tl *Tools) listPages(args wiki.JSONObj, base string, user wiki.Asker) (string, error) {
 	limit, err := mcpInt(args, "limit", 100, 1000)
 	if err != nil {
 		return "", err
@@ -179,7 +179,7 @@ func (tl *tools) listPages(args wiki.JSONObj, base string, user wiki.Asker) (str
 		"slug | title | last edit | pages linking to it:\n" + strings.Join(lines, "\n"), nil
 }
 
-func (tl *tools) checkLinks(args wiki.JSONObj, base string, user wiki.Asker) (string, error) {
+func (tl *Tools) checkLinks(args wiki.JSONObj, base string, user wiki.Asker) (string, error) {
 	under, err := underArg(args)
 	if err != nil {
 		return "", err
@@ -248,10 +248,10 @@ func cutLine(line string) string {
 	return wiki.CutRunes(strings.TrimSpace(line), grepLineChars, " …")
 }
 
-func (tl *tools) grepWiki(args wiki.JSONObj, base string, user wiki.Asker) (string, error) {
+func (tl *Tools) grepWiki(args wiki.JSONObj, base string, user wiki.Asker) (string, error) {
 	pattern, ok := jsonobj.As[string](args["pattern"])
 	if !ok || strings.TrimSpace(pattern) == "" {
-		return "", toolErr("pattern must be a non-empty string")
+		return "", ToolErr("pattern must be a non-empty string")
 	}
 	under, err := underArg(args)
 	if err != nil {
@@ -267,7 +267,7 @@ func (tl *tools) grepWiki(args wiki.JSONObj, base string, user wiki.Asker) (stri
 	}
 	found, err := tl.wk.GrepPages(user, pattern, ignoreCase)
 	if rf, ok := wiki.RefusalOf(err); ok {
-		return "", toolErr("grep_wiki: " + rf.Text())
+		return "", ToolErr("grep_wiki: " + rf.Text())
 	}
 	var hits []wiki.GrepHit
 	pages := map[string]bool{}
@@ -312,9 +312,9 @@ func fileLabel(fp string) string {
 	return strings.TrimSuffix(fp, ".md")
 }
 
-func noGit() error { return toolErr("There is no history: git isn't installed where Zonewiki runs.") }
+func noGit() error { return ToolErr("There is no history: git isn't installed where Zonewiki runs.") }
 
-func (tl *tools) history(args wiki.JSONObj, base string, user wiki.Asker) (string, error) {
+func (tl *Tools) history(args wiki.JSONObj, base string, user wiki.Asker) (string, error) {
 	if !tl.wk.Cfg.GitEnabled {
 		return "", noGit()
 	}
@@ -332,7 +332,7 @@ func (tl *tools) history(args wiki.JSONObj, base string, user wiki.Asker) (strin
 	}
 	raw, version = strings.TrimSpace(raw), strings.ToLower(strings.TrimSpace(version))
 	if version != "" && raw == "" {
-		return "", toolErr("version needs the page's slug too")
+		return "", ToolErr("version needs the page's slug too")
 	}
 	if raw == "" {
 		since, err := tl.dateArg(args, "since")
@@ -356,7 +356,7 @@ func (tl *tools) history(args wiki.JSONObj, base string, user wiki.Asker) (strin
 			return "", err
 		}
 		if watched && !tl.wk.MayWatch(user) {
-			return "", toolErr(noWatchMsg)
+			return "", ToolErr(noWatchMsg)
 		}
 		of := wiki.ChangesOf{Since: since, Under: under, Outside: outside, Watched: watched}
 		if via = wiki.OnOneLine(via, wiki.ClientNameMost); strings.EqualFold(via, "any") {
@@ -373,7 +373,7 @@ func (tl *tools) history(args wiki.JSONObj, base string, user wiki.Asker) (strin
 	path := tl.wk.SafePath(slug)
 	entries := tl.wk.PageLog(user, path)
 	if len(entries) == 0 {
-		return "", toolErr("No history for " + strconv.Quote(raw) + ". Use list_pages to find its slug.")
+		return "", ToolErr("No history for " + strconv.Quote(raw) + ". Use list_pages to find its slug.")
 	}
 	if version != "" {
 		return tl.pageChange(slug, path, entries, version)
@@ -422,10 +422,10 @@ func versionOf(entries []wiki.GitEntry, version string) int {
 }
 
 // pageChange: what one version changed on the page, as a diff.
-func (tl *tools) pageChange(slug, path string, entries []wiki.GitEntry, version string) (string, error) {
+func (tl *Tools) pageChange(slug, path string, entries []wiki.GitEntry, version string) (string, error) {
 	i := versionOf(entries, version)
 	if i < 0 {
-		return "", toolErr(strconv.Quote(version) + " is not a version of " + slug + "; history lists them.")
+		return "", ToolErr(strconv.Quote(version) + " is not a version of " + slug + "; history lists them.")
 	}
 	e := entries[i]
 	diff, _ := tl.wk.VersionDiff(path, entries, e.Sha)
@@ -438,7 +438,7 @@ func (tl *tools) pageChange(slug, path string, entries []wiki.GitEntry, version 
 // recentChanges: the wiki's latest commits of, as user sees them
 // (WikiChanges, Changes' filters), after the files with changes not
 // committed yet.
-func (tl *tools) recentChanges(of wiki.ChangesOf, limit int, user wiki.Asker) string {
+func (tl *Tools) recentChanges(of wiki.ChangesOf, limit int, user wiki.Asker) string {
 	since, under := of.Since, of.Under
 	entries := tl.wk.WikiChanges(user, of, limit)
 	var out, pending []string
@@ -530,7 +530,7 @@ func (tl *tools) recentChanges(of wiki.ChangesOf, limit int, user wiki.Asker) st
 	return strings.Join(out, "\n\n")
 }
 
-func (tl *tools) listTags(args wiki.JSONObj, base string, user wiki.Asker) (string, error) {
+func (tl *Tools) listTags(args wiki.JSONObj, base string, user wiki.Asker) (string, error) {
 	counts := map[string]*[3]int{} // tag → pages, open tasks, done tasks
 	count := func(tag string, column int) {
 		if counts[tag] == nil {
@@ -577,7 +577,7 @@ func (tl *tools) listTags(args wiki.JSONObj, base string, user wiki.Asker) (stri
 
 // mcpListsText: the task lists user sees, for list_tags: a list is where a
 // task is (create_task's and update_task's list), not a tag.
-func (tl *tools) mcpListsText(user wiki.Asker) string {
+func (tl *Tools) mcpListsText(user wiki.Asker) string {
 	lists := tl.wk.TaskLists(user)
 	if len(lists) == 0 {
 		return ""
@@ -606,7 +606,7 @@ func (tl *tools) mcpListsText(user wiki.Asker) string {
 
 // zoneHelp: Zonewiki's documentation (manual.go), passages for a query, a doc
 // or one of its sections, or the list of docs with their headings.
-func (tl *tools) zoneHelp(args wiki.JSONObj, base string, user wiki.Asker) (string, error) {
+func (tl *Tools) zoneHelp(args wiki.JSONObj, base string, user wiki.Asker) (string, error) {
 	var query, topic, heading string
 	for _, a := range []struct {
 		name string
@@ -621,7 +621,7 @@ func (tl *tools) zoneHelp(args wiki.JSONObj, base string, user wiki.Asker) (stri
 	topic = strings.TrimSuffix(strings.ToLower(topic), ".md")
 	docs := wiki.ManualTopics()
 	if len(docs) == 0 {
-		return "", toolErr("Zonewiki's documentation isn't installed with this server.")
+		return "", ToolErr("Zonewiki's documentation isn't installed with this server.")
 	}
 	var names []string
 	paths := map[string]string{}
@@ -632,7 +632,7 @@ func (tl *tools) zoneHelp(args wiki.JSONObj, base string, user wiki.Asker) (stri
 	if topic != "" {
 		path, ok := paths[topic]
 		if !ok {
-			return "", toolErr("No topic " + strconv.Quote(topic) + ". Topics: " + strings.Join(names, ", ") + ".")
+			return "", ToolErr("No topic " + strconv.Quote(topic) + ". Topics: " + strings.Join(names, ", ") + ".")
 		}
 		text, err := wiki.ReadDoc(path)
 		if err != nil {
@@ -644,12 +644,12 @@ func (tl *tools) zoneHelp(args wiki.JSONObj, base string, user wiki.Asker) (stri
 		lines := mdtext.SplitLines(text)
 		start, end, ok := tl.sectionLines(lines, heading)
 		if !ok {
-			return "", toolErr(tl.noHeading(topic, text, heading) + " Leave out heading for the whole doc.")
+			return "", ToolErr(tl.noHeading(topic, text, heading) + " Leave out heading for the whole doc.")
 		}
 		return "topic: " + topic + "\n\n" + wiki.TrimNewlines(strings.Join(lines[start:end], "")) + "\n", nil
 	}
 	if heading != "" {
-		return "", toolErr("heading needs a topic.")
+		return "", ToolErr("heading needs a topic.")
 	}
 	if query != "" {
 		limit, err := mcpInt(args, "limit", 5, 20)
@@ -689,7 +689,7 @@ func (tl *tools) zoneHelp(args wiki.JSONObj, base string, user wiki.Asker) (stri
 	return strings.Join(out, "\n"), nil
 }
 
-func (tl *tools) searchWiki(args wiki.JSONObj, base string, user wiki.Asker) (string, error) {
+func (tl *Tools) searchWiki(args wiki.JSONObj, base string, user wiki.Asker) (string, error) {
 	query, err := queryArg(args, true)
 	if err != nil {
 		return "", err
@@ -699,7 +699,7 @@ func (tl *tools) searchWiki(args wiki.JSONObj, base string, user wiki.Asker) (st
 		return "", err
 	}
 	if under != "" && !tl.anyPageIn(under, user) {
-		return "", toolErr("No pages under " + strconv.Quote(under) + ". list_pages shows the slugs, " +
+		return "", ToolErr("No pages under " + strconv.Quote(under) + ". list_pages shows the slugs, " +
 			"whose folders are the part before the last '/'.")
 	}
 	limit, err := mcpInt(args, "limit", 8, 20)
@@ -741,7 +741,7 @@ func (tl *tools) searchWiki(args wiki.JSONObj, base string, user wiki.Asker) (st
 	return strings.Join(out, "\n\n---\n\n"), nil
 }
 
-func (tl *tools) anyPageIn(folder string, user wiki.Asker) bool {
+func (tl *Tools) anyPageIn(folder string, user wiki.Asker) bool {
 	for _, p := range tl.wk.VisiblePages(user) {
 		if wiki.InFolder(p.Slug, folder) {
 			return true
@@ -758,55 +758,55 @@ func (tl *tools) anyPageIn(folder string, user wiki.Asker) bool {
 type toolWrites int
 
 const (
-	toolWritesNothing toolWrites = iota
+	ToolWritesNothing toolWrites = iota
 	toolWritesTasks              // tasks only: no pages, so not under PagesMu
-	toolWritesPages              // pages (and maybe tasks): run under PagesMu, as the routes that do are (writesPages)
+	ToolWritesPages              // pages (and maybe tasks): run under PagesMu, as the routes that do are (writesPages)
 	toolWritesOwn                // what is the user's alone beside the wiki (what they watch): no page, no task, no lock
 )
 
 // mcpTool: a tool's function and what it writes. A tool that writes is none
 // for a viewer, who isn't offered it either (toolList).
 type mcpTool struct {
-	run    func(tl *tools, args wiki.JSONObj, base string, user wiki.Asker) (string, error)
-	writes toolWrites
+	Run    func(tl *Tools, args wiki.JSONObj, base string, user wiki.Asker) (string, error)
+	Writes toolWrites
 	// In place of run, for a tool whose answer isn't text alone (read_file: an image).
-	content func(tl *tools, args wiki.JSONObj, base string, user wiki.Asker) ([]toolContent, error)
+	Content func(tl *Tools, args wiki.JSONObj, base string, user wiki.Asker) ([]ToolContent, error)
 }
 
-// mcpToolTable: every tool mcp_tools.json defines, by name.
-var mcpToolTable = map[string]mcpTool{
-	"search_wiki":      {run: (*tools).searchWiki},
-	"search_tasks":     {run: (*tools).searchTasks},
-	"grep_wiki":        {run: (*tools).grepWiki},
-	"read_page":        {run: (*tools).readPage},
-	"list_pages":       {run: (*tools).listPages},
-	"check_links":      {run: (*tools).checkLinks},
-	"history":          {run: (*tools).history},
-	"list_tags":        {run: (*tools).listTags},
-	"zone_help":        {run: (*tools).zoneHelp},
-	"read_guides":      {run: (*tools).readGuides},
-	"read_file":        {content: (*tools).readFileTool},
-	"write_page":       {run: (*tools).writePage, writes: toolWritesPages},
-	"edit_page":        {run: (*tools).editPageTool, writes: toolWritesPages},
-	"replace_in_pages": {run: (*tools).replaceInPages, writes: toolWritesPages},
-	"append_to_page":   {run: (*tools).appendToPage, writes: toolWritesPages},
-	"file_note":        {run: (*tools).fileNote, writes: toolWritesPages},
-	"upload_file":      {run: (*tools).uploadFileTool, writes: toolWritesPages}, // a file and its commit, as a page's
-	"rename_page":      {run: (*tools).renamePageTool, writes: toolWritesPages},
-	"delete_page":      {run: (*tools).deletePageTool, writes: toolWritesPages},
-	"restore_page":     {run: (*tools).restorePage, writes: toolWritesPages},
-	"undo_changes":     {run: (*tools).undoChangesTool, writes: toolWritesPages},
-	"rename_task_tag":  {run: (*tools).renameTaskTag, writes: toolWritesPages}, // the tag in tasks, and in the pages' embeds
-	"create_task_list": {run: (*tools).createTaskListTool, writes: toolWritesTasks},
-	"rename_task_list": {run: (*tools).renameTaskListTool, writes: toolWritesPages}, // the list on its tasks, and in the pages' embeds
-	"create_task":      {run: (*tools).createTaskTool, writes: toolWritesTasks},
-	"update_task":      {run: (*tools).updateTaskTool, writes: toolWritesTasks},
-	"watch_page":       {run: (*tools).watchPageTool, writes: toolWritesOwn},
-	"tell":             {run: (*tools).tellTool, writes: toolWritesOwn}, // what others are told: their watch files, no page
+// MCPToolTable: every tool mcp_tools.json defines, by name.
+var MCPToolTable = map[string]mcpTool{
+	"search_wiki":      {Run: (*Tools).searchWiki},
+	"search_tasks":     {Run: (*Tools).searchTasks},
+	"grep_wiki":        {Run: (*Tools).grepWiki},
+	"read_page":        {Run: (*Tools).readPage},
+	"list_pages":       {Run: (*Tools).listPages},
+	"check_links":      {Run: (*Tools).checkLinks},
+	"history":          {Run: (*Tools).history},
+	"list_tags":        {Run: (*Tools).listTags},
+	"zone_help":        {Run: (*Tools).zoneHelp},
+	"read_guides":      {Run: (*Tools).readGuides},
+	"read_file":        {Content: (*Tools).readFileTool},
+	"write_page":       {Run: (*Tools).writePage, Writes: ToolWritesPages},
+	"edit_page":        {Run: (*Tools).editPageTool, Writes: ToolWritesPages},
+	"replace_in_pages": {Run: (*Tools).replaceInPages, Writes: ToolWritesPages},
+	"append_to_page":   {Run: (*Tools).appendToPage, Writes: ToolWritesPages},
+	"file_note":        {Run: (*Tools).fileNote, Writes: ToolWritesPages},
+	"upload_file":      {Run: (*Tools).uploadFileTool, Writes: ToolWritesPages}, // a file and its commit, as a page's
+	"rename_page":      {Run: (*Tools).renamePageTool, Writes: ToolWritesPages},
+	"delete_page":      {Run: (*Tools).deletePageTool, Writes: ToolWritesPages},
+	"restore_page":     {Run: (*Tools).restorePage, Writes: ToolWritesPages},
+	"undo_changes":     {Run: (*Tools).undoChangesTool, Writes: ToolWritesPages},
+	"rename_task_tag":  {Run: (*Tools).renameTaskTag, Writes: ToolWritesPages}, // the tag in tasks, and in the pages' embeds
+	"create_task_list": {Run: (*Tools).createTaskListTool, Writes: toolWritesTasks},
+	"rename_task_list": {Run: (*Tools).renameTaskListTool, Writes: ToolWritesPages}, // the list on its tasks, and in the pages' embeds
+	"create_task":      {Run: (*Tools).createTaskTool, Writes: toolWritesTasks},
+	"update_task":      {Run: (*Tools).updateTaskTool, Writes: toolWritesTasks},
+	"watch_page":       {Run: (*Tools).watchPageTool, Writes: toolWritesOwn},
+	"tell":             {Run: (*Tools).tellTool, Writes: toolWritesOwn}, // what others are told: their watch files, no page
 }
 
 // writeTool: the tool changes the wiki (pages, notes, tasks).
-func writeTool(name string) bool { return mcpToolTable[name].writes != toolWritesNothing }
+func writeTool(name string) bool { return MCPToolTable[name].Writes != ToolWritesNothing }
 
 func joinIDs(hits []semantic.IDScore) string {
 	ids := make([]string, len(hits))

@@ -143,7 +143,7 @@ func (sv *server) apiUpload(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	} else if !ours {
-		http.Error(w, sv.tools().notYours(strings.Trim(page, "/"), userOf(r)), http.StatusNotFound)
+		http.Error(w, sv.tools().NotYours(strings.Trim(page, "/"), userOf(r)), http.StatusNotFound)
 		return
 	}
 	if !owner.Writes(sv.wk, userOf(r)) {
@@ -194,7 +194,7 @@ func (sv *server) apiUpload(w http.ResponseWriter, r *http.Request) {
 	answer := map[string]string{"url": wiki.UploadURL(owner, filename)}
 	if ticketed {
 		// The assistant links it next: the markdown, as upload_file answers.
-		answer["markdown"] = uploadMarkdown(owner, filename)
+		answer["markdown"] = UploadMarkdown(owner, filename)
 	}
 	writeJSON(w, http.StatusOK, answer)
 }
