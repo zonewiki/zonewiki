@@ -92,6 +92,7 @@ What each file and folder of the repository is for.
 │   ├── privateweb.go       # The ways in: /private and /groups/<group> open the private home and a group's, making it on the first visit
 │   ├── routes.go           # The wiki's routes: pages, the editor, notes, search, previews
 │   ├── pageops.go          # Page writes the routes and the MCP tools share (delete, rename, restore, create, save, undo, a markdown import: importOp, importOptions): checks, text not yet in git kept
+│   ├── pageopsweb.go       # The page writes' door in the browser: a route that writes pages under pagesMu (writesPages), a refusal answered with its status (pageFailed, refusal.status)
 │   ├── imports.go          # Import pages: a zip of notes unpacked to wait in .zone/imports/<id>/ for its uploader's Import (importOp) or Cancel, converted to a plan; the waiting folders swept after an hour and cleared at a start
 │   ├── importsweb.go       # Import pages in the browser (/import): the form, the zip uploaded, its report, Import and Cancel
 │   ├── gettingstarted.go   # Getting started: Add example pages (examples/tour/ and the home page's line, one commit)

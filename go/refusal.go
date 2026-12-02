@@ -17,10 +17,7 @@
 // refuseSaid(refusedReadOnly, wk.readOnlyWhy(user, slug)).
 package main
 
-import (
-	"errors"
-	"net/http"
-)
+import "errors"
 
 // refusal: why an operation refused.
 type refusal int
@@ -36,23 +33,6 @@ const (
 	refusedConflict                 // what the change started from has changed since: 409
 	refusedTooLarge                 // a request body over its limit: 413
 )
-
-// status: the HTTP status that says a refusal of this kind.
-func (k refusal) status() int {
-	switch k {
-	case refusedNotFound:
-		return http.StatusNotFound
-	case refusedFull:
-		return http.StatusInsufficientStorage
-	case refusedReadOnly:
-		return http.StatusForbidden
-	case refusedConflict:
-		return http.StatusConflict
-	case refusedTooLarge:
-		return http.StatusRequestEntityTooLarge
-	}
-	return http.StatusBadRequest
-}
 
 // refusalError: an operation refused, with a message for the user: a key
 // of the catalog and the values its text takes.

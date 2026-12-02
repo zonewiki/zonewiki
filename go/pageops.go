@@ -13,7 +13,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -24,44 +23,6 @@ import (
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
-
-// writesPages runs a route that writes pages under pagesMu. Its body is
-// read first, so a slow client doesn't hold every other write up.
-func (wk *Wiki) writesPages(h http.HandlerFunc) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		if r.Body != nil {
-			body, err := io.ReadAll(r.Body)
-			if tooLarge(err) {
-				tooLargeError(w, bodyMax)
-				return
-			}
-			if err != nil {
-				badRequestPage(w)
-				return
-			}
-			r.Body = io.NopCloser(bytes.NewReader(body))
-		}
-		wk.pagesMu.Lock()
-		defer wk.pagesMu.Unlock()
-		h(w, r)
-	}
-}
-
-// pageFailed answers a route whose operation failed: a refusal as its
-// status, anything else as a 500.
-func pageFailed(w http.ResponseWriter, r *http.Request, err error) {
-	pe, ok := refusalOf(err)
-	switch {
-	case !ok:
-		serverError(w, r, err)
-	case pe.kind == refusedNotFound:
-		http.NotFound(w, r)
-	case pe.kind == refusedFull, pe.kind == refusedReadOnly, pe.kind == refusedConflict, pe.kind == refusedTooLarge:
-		http.Error(w, pe.text(), pe.kind.status()) // the status that says its kind (refusal.status)
-	default:
-		badRequestPage(w)
-	}
-}
 
 // writablePage: the file of an existing page user may change; refused as
 // missing otherwise, as a page user may not see is.
