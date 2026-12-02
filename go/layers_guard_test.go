@@ -1,28 +1,23 @@
 package main
 
 import (
-	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
-	"go/types"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
-	"zonewiki/internal/wiki"
 )
 
-// Package main's files are in layers, each file in one, and a declaration
-// names only what its own layer and the layers below it declare, never one
-// above: a tool doesn't build a page's view, a handler doesn't run a
-// command. So what a layer holds can be read, tested and changed without
-// the layers above it, as if each were a package that imports only those
-// below. Under them all are four layers of once, packages now, which every
-// layer may use and Go keeps from naming anything of package main (a
-// program's package can't be imported):
+// Zonewiki's Go code is packages whose imports point down only, so that
+// what each holds can be read, tested and changed without those above it.
+// From the bottom:
 //
+//   - the leaf packages (go/internal/asker, mdtext, taskmodel, taskfiles,
+//     textsearch …): one thing each, importing nothing of Zonewiki or only
+//     other leaves.
 //   - the markdown renderer (go/internal/render): markdown to HTML, math,
 //     element ids, a page's headings, sections and checkboxes as the
 //     parser finds them. TestRenderImportsOnlyLeaves keeps it from
@@ -37,57 +32,36 @@ import (
 //     notes, places and access, history, undo, refusals and their catalog,
 //     settings, users, mail, the files Zonewiki keeps beside the pages, and
 //     the wiki's own search: its indexes per place, who sees a document,
-//     the ranking. What holds it below the layers is Go itself (it can't
-//     import package main) and TestWikiImportsOnlyThoseBelow, which keeps
-//     it from importing more of Zonewiki than wikiImports names (the leaf
-//     packages, the renderer and the semantic index), and from net/http.
+//     the ranking. TestWikiImportsOnlyThoseBelow keeps it from importing
+//     more of Zonewiki than wikiImports names (the leaf packages, the
+//     renderer and the semantic index), and from net/http.
 //   - the assistants' tools (go/internal/mcp): the MCP protocol, the tools
-//     and their table. TestMCPImportsOnlyThoseBelow keeps it from importing
-//     more of Zonewiki than mcpImports names (the wiki and leaf packages),
-//     and from net/http: the tools' HTTP door, /mcp, is the web layer's.
+//     and their table. TestMCPImportsOnlyThoseBelow keeps them from
+//     importing more of Zonewiki than mcpImports names (the wiki and leaf
+//     packages), the web least of all, and from net/http: their HTTP door,
+//     /mcp, is the web's.
+//   - the web (go/internal/web): the routes and their handlers, the views
+//     and templates, login, sessions, OAuth, the browser's files, the HTTP
+//     door of the assistants (/mcp). TestWebImportsOnlyThoseBelow keeps it
+//     from importing more of Zonewiki than webImports names (the tools, the
+//     wiki and leaf packages).
+//   - package main (go/): the flags, the start-up, the command-line
+//     commands. It imports them all, and nothing can import it.
 //
-// The layers of package main, from the bottom, over the tools:
+// No package can import one above it: Go refuses a cycle, and package main
+// can't be imported at all. What the guards add is that each package
+// imports no more than its list says, each import with why, so that none
+// comes to lean on one it shouldn't (the tools on the web, the renderer on
+// the wiki).
 //
-//   - web: the routes and their handlers, the views and templates, login,
-//     sessions, OAuth, the browser's files, the HTTP door of the
-//     assistants (/mcp). It names everything but the main layer.
-//   - main: the flags, the start-up, the command-line commands. It names
-//     every layer.
-//
-// HTTP is the web layer's: below it nothing names net/http. An operation is
-// handed what it needs of a request (who asks, the form's values), and
-// says what it did or why it refused; the handler, in a web file, reads
-// the request and writes the response.
-//
-// TestEveryFileHasALayer holds the table, layerFiles, to the files there
-// are; TestNoLayerNamesOneAbove fails for any name that points up and any
-// name of net/http below the web layer, with no exceptions, and says each
-// where it is. A name is told with go/types (readTypedSource): an identifier
-// in a declaration of a file F that denotes a function, method, type,
-// variable, constant or field declared in a file G of the package, G's
-// layer above F's, is one reference; a method or field counts in the file
-// that declares it (Tools.wk in mcp.go, a field of server in server.go).
-// One declaration naming one thing several times is one reference. Not
-// seen: what is reached without being named (a method called through an
-// interface, a value of a type above handed through).
-//
-// TestTheTypesAgreeWithTheLayers holds the types to the table: a method is
-// declared in the layer of its type, as Go will want it in its type's
-// package; what the web layer has of the wiki it has through its own type,
-// Server, so Go refuses a call from a command to a handler before any guard
-// runs.
-
-// layerFiles: the layers from the bottom, each with its files. Every file of
-// the package but its tests is in one, also those of another system.
-var layerFiles = []layerOfFiles{
-	{"main", []string{
-		"commands.go",
-		"eval.go",
-		"main.go",
-		"transfer.go",
-		"transferstate.go",
-	}},
-}
+// HTTP is the web's: no package below it serves HTTP, and package main
+// neither (TestOnlyTheWebServesHTTP). An operation is handed what it needs
+// of a request (who asks, the form's values) and says what it did or why
+// it refused, a tool is handed who asks and its arguments, and the
+// handler, in the web, reads the request and writes the response. The one
+// client below the web is the semantic index's, which downloads its model;
+// package main has one too, the health command's, and names no more of
+// net/http.
 
 // renderImports: the packages of Zonewiki the renderer (go/internal/render)
 // imports, each with why: leaf packages, which import nothing of Zonewiki
@@ -273,13 +247,13 @@ func TestWikiImportsOnlyThoseBelow(t *testing.T) {
 			if (path == "zonewiki" || path == "zonefiles" || strings.HasPrefix(path, "zonewiki/")) && !allowed {
 				t.Errorf("%s imports %s: the wiki imports of Zonewiki only the packages below it that wikiImports names, "+
 					"its external tests and wikitest also the wiki and wikitest (wikiTestImports, layers_guard_test.go). "+
-					"What a tool or a handler does with an operation's answer stays in package main; "+
+					"What a tool or a handler does with an operation's answer stays in the tools or the web; "+
 					"a pure helper the wiki needs lives in it or in a leaf package.", name, path)
 			}
 			if path == "net/http" || strings.HasPrefix(path, "net/http/") {
 				t.Errorf("%s imports %s: below the web layer nothing names net/http, the wiki neither. "+
 					"An operation is handed what it needs of a request (who asks, the form's values) and says what it did or why it refused; "+
-					"the handler, in a web file of package main, reads the request and writes the answer.", name, path)
+					"the handler, in the web (go/internal/web), reads the request and writes the answer.", name, path)
 			}
 		}
 	}
@@ -294,8 +268,8 @@ func TestWikiImportsOnlyThoseBelow(t *testing.T) {
 // (go/internal/mcp) import, each with why: the wiki, whose operations the
 // tools are made of, and leaf packages, which import nothing of Zonewiki or
 // only other leaves, and the renderer and the semantic index. Not package
-// main (Go refuses that anyway), nor the web: the tools answer a JSON-RPC
-// message, and the web brings it to them over HTTP.
+// main (Go refuses that anyway), nor the web, which imports them: the
+// tools answer a JSON-RPC message, and the web brings it to them over HTTP.
 var mcpImports = map[string]string{
 	"zonewiki/internal/jsonobj":    "JSON read a member at a time: a tool's arguments, a JSON-RPC message",
 	"zonewiki/internal/mdtext":     "markdown source text: slugs, titles, headings, tags, wikilinks, code, lines",
@@ -315,7 +289,7 @@ var mcpTestImports = map[string]string{
 // TestMCPImportsOnlyThoseBelow: the tools' files, their tests too, import
 // of Zonewiki only what mcpImports names, their tests also what
 // mcpTestImports names, and nothing of net/http: the tools answer a
-// message, and the web layer reads it from a request and writes the answer.
+// message, and the web reads it from a request and writes the answer.
 func TestMCPImportsOnlyThoseBelow(t *testing.T) {
 	names, _ := filepath.Glob("internal/mcp/*.go")
 	if len(names) == 0 {
@@ -334,13 +308,13 @@ func TestMCPImportsOnlyThoseBelow(t *testing.T) {
 			if (path == "zonewiki" || path == "zonefiles" || strings.HasPrefix(path, "zonewiki/")) && !allowed {
 				t.Errorf("%s imports %s: the tools import of Zonewiki only the packages below them that mcpImports names, "+
 					"their tests also those of mcpTestImports (layers_guard_test.go). "+
-					"What the web does with a tool's answer stays in package main; a pure helper the tools need lives in them, "+
+					"What the web does with a tool's answer stays in the web; a pure helper the tools need lives in them, "+
 					"in the wiki or in a leaf package.", name, path)
 			}
 			if path == "net/http" || strings.HasPrefix(path, "net/http/") {
 				t.Errorf("%s imports %s: below the web layer nothing names net/http, the tools neither. "+
 					"A tool is handed who asks and its arguments and answers with text; "+
-					"the HTTP door, /mcp, in a web file of package main, reads the request and writes the answer.", name, path)
+					"the HTTP door, /mcp, in the web (go/internal/web/mcpweb.go), reads the request and writes the answer.", name, path)
 			}
 		}
 	}
@@ -351,303 +325,132 @@ func TestMCPImportsOnlyThoseBelow(t *testing.T) {
 	}
 }
 
-// layerOfFiles: a layer by its name, and its files.
-type layerOfFiles struct {
-	layer string
-	files []string
+// webImports: the packages of Zonewiki the web (go/internal/web) imports,
+// each with why: the tools and the wiki, whose answers it serves, leaf
+// packages, which import nothing of Zonewiki or only other leaves, and the
+// renderer. Not package main (Go refuses that anyway): main makes the web's
+// server and serves it.
+var webImports = map[string]string{
+	"zonewiki/internal/jsonobj":      "JSON read a member at a time: a request's body, the task API's requests",
+	"zonewiki/internal/mcp":          "the assistants' tools, whose HTTP door, /mcp, the web is (mcpweb.go)",
+	"zonewiki/internal/mdimport":     "a folder of markdown notes as Import pages plans it, for the form that shows the plan",
+	"zonewiki/internal/mdtext":       "markdown source text: slugs, titles, headings, wikilinks, tags, code",
+	"zonewiki/internal/render":       "a page's text as HTML (render.Env, which the server sets), its headings, sections and checkboxes",
+	"zonewiki/internal/settingsfile": "the settings file as the admin page and the setup edit it, a line at a time",
+	"zonewiki/internal/taskfiles":    "the task store's errors, which an answer tells apart (ErrCorrupt)",
+	"zonewiki/internal/taskmodel":    "a task's owner, tags and assignee as the task store keeps them",
+	"zonewiki/internal/textsearch":   "a search query's words, and a hit's excerpt with the words it matched",
+	"zonewiki/internal/wiki":         "the wiki, whose operations the handlers call",
 }
 
-// layerCount: a file's references that point up a layer, and its names of
-// net/http below the web layer.
-type layerCount struct{ up, http int }
+// webTestImports: what of Zonewiki the web's tests may import besides
+// webImports, each with why.
+var webTestImports = map[string]string{
+	"zonefiles":                       "Zonewiki's own files built into the binary, which the web serves as the browser's files and the docs",
+	"zonewiki/internal/web":           "the web itself, which the external tests (package web_test) test",
+	"zonewiki/internal/wiki/wikitest": "a test's wiki and the helpers the tests of every package share",
+}
 
-// TestEveryFileHasALayer: every file of the package but its tests is in
-// layerFiles once, and every file there is one of the package's.
-func TestEveryFileHasALayer(t *testing.T) {
-	names, _ := filepath.Glob("*.go")
-	there := map[string]bool{}
+// TestWebImportsOnlyThoseBelow: the web's files, its tests too, import of
+// Zonewiki only what webImports names, its tests also what webTestImports
+// names (the internal ones not the web itself).
+func TestWebImportsOnlyThoseBelow(t *testing.T) {
+	names, _ := filepath.Glob("internal/web/*.go")
+	if len(names) == 0 {
+		t.Fatal("no files in internal/web: the guard would pass whatever the web imports")
+	}
+	fset := token.NewFileSet()
 	for _, name := range names {
-		if !strings.HasSuffix(name, "_test.go") {
-			there[name] = true
+		f, err := parser.ParseFile(fset, name, nil, parser.ImportsOnly)
+		if err != nil {
+			t.Fatal(err)
 		}
-	}
-	seen := map[string]string{}
-	for _, l := range layerFiles {
-		for _, name := range l.files {
-			if was, twice := seen[name]; twice {
-				t.Errorf("%s is in layerFiles twice, in %s and in %s: a file is in one layer.", name, was, l.layer)
-			}
-			seen[name] = l.layer
-			if !there[name] {
-				t.Errorf("%s is in layerFiles (%s) and isn't a file of the package: take it out of the table.", name, l.layer)
-			}
-		}
-	}
-	for _, name := range wiki.SortedKeys(there) {
-		if seen[name] == "" {
-			t.Errorf("%s has no layer: put it in layerFiles (layers_guard_test.go), in the layer of what it holds. "+
-				"Its declarations name only what is declared in its layer and those below it, and below the web layer nothing of net/http; "+
-				"what holds two layers' code is two files.", name)
-		}
-	}
-}
-
-// TestTheTypesAgreeWithTheLayers: every method is declared in a file of the
-// layer of its type, the layer of the file that declares the type. Go wants
-// a method in its type's package, so this is what the layers need to become
-// packages; and with each layer's functions on its own type, Go itself
-// refuses what the table forbids most often. The web layer's functions that
-// reach the wiki are methods of *Server (server.go), and the main layer, the
-// top, keeps nothing of its own and has no type: its functions take
-// wk *wiki.Wiki first. The methods of the wiki and of the tools are their
-// packages', as Go wants. No exceptions.
-func TestTheTypesAgreeWithTheLayers(t *testing.T) {
-	s, _ := readTypedSource(t)
-	layer := fileLayers()
-	count := map[string]int{}
-	for _, name := range wiki.SortedKeys(packageFiles(s)) {
-		mine, ok := layer[name]
-		if !ok {
-			continue // a test's file, or one TestEveryFileHasALayer reports
-		}
-		for _, d := range s.files[name].Decls {
-			fn, ok := d.(*ast.FuncDecl)
-			if !ok || fn.Recv == nil || len(fn.Recv.List) != 1 {
-				continue
-			}
-			at := s.fset.Position(fn.Pos())
-			typ := receiver(fn.Recv.List[0].Type)
-			count[typ]++
-			tn, ok := s.pkg.Scope().Lookup(typ).(*types.TypeName)
-			if !ok {
-				t.Errorf("%s:%d: the receiver of %s, %s, is no type of the package that the guard can find", name, at.Line, fn.Name.Name, typ)
-				continue
-			}
-			from := s.fset.Position(tn.Pos()).Filename
-			its, ok := layer[from]
-			if !ok || its.name == mine.name {
-				continue
-			}
-			var how string
-			switch {
-			case typ == "Server":
-				how = "The server is the web layer's: a function of the main layer that reaches the wiki takes wk *wiki.Wiki first, " +
-					"and one that serves a route goes in a web file."
-			default:
-				how = fmt.Sprintf("If it names nothing of the %s layer, move it, whole, to a file of the %s layer (%s, or where it fits); "+
-					"if it does, it is the %s layer's: a function that takes the %s first, or in the web layer "+
-					"a method of *Server.", mine.name, its.name, from, mine.name, typ)
-			}
-			t.Errorf("%s:%d: %s is a method of %s, which %s declares in the %s layer, in a file of the %s layer. "+
-				"A method is declared in the layer of its type, as Go wants it in its type's package. %s",
-				name, at.Line, fn.Name.Name, typ, from, its.name, mine.name, how)
-		}
-	}
-}
-
-// TestNoLayerNamesOneAbove: no file names anything of a layer above its
-// own, nor of net/http below the web layer. Each file that does fails
-// once for each of the two, with every reference it makes.
-func TestNoLayerNamesOneAbove(t *testing.T) {
-	s, _ := readTypedSource(t)
-	refs := layerRefs(s)
-	found := map[string]layerCount{}
-	for _, r := range refs {
-		c := found[r.file]
-		if r.http {
-			c.http++
-		} else {
-			c.up++
-		}
-		found[r.file] = c
-	}
-	layer := fileLayers()
-	for _, name := range wiki.SortedKeys(found) {
-		has, at := found[name], layer[name]
-		if has.up > 0 {
-			t.Errorf("%s (%s layer): %s to a layer above:\n%s\n"+
-				"A file of the %s layer names only what is declared in %s. Put the declaration that names it in a file of a layer that may name it, "+
-				"or move what it names down to a file of the %s layer or one below.",
-				name, at.name, howMany(has.up, "reference", "references"), refLines(refs, name, false), at.name, at.may, at.name)
-		}
-		if has.http > 0 {
-			t.Errorf("%s (%s layer): %s of net/http:\n%s\n"+
-				"Below the web layer nothing names net/http: an operation is handed what it needs of a request (who asks, the form's values), "+
-				"and the handler, in a web file, reads the request and writes the response. Put the declaration that needs it in a web file.",
-				name, at.name, howMany(has.http, "name", "names"), refLines(refs, name, true))
-		}
-	}
-}
-
-// howMany: n and the word for one or for several (0 references).
-func howMany(n int, one, several string) string {
-	if n == 1 {
-		return "1 " + one
-	}
-	return fmt.Sprint(n, " ", several)
-}
-
-// layerRef: a name in a declaration of a file that points up a layer, or
-// names net/http below the web layer.
-type layerRef struct {
-	file, decl string // where it is named: the file, and the declaration as the other guards name it (declared)
-	name, from string // what is named, and the file that declares it ("" for net/http)
-	http       bool
-}
-
-func (r layerRef) String() string {
-	if r.http {
-		return fmt.Sprintf("%s %s -> %s", r.file, r.decl, r.name)
-	}
-	return fmt.Sprintf("%s %s -> %s (%s)", r.file, r.decl, r.name, r.from)
-}
-
-// fileLayer: a file's layer, its place from the bottom, and what it may
-// name, in words.
-type fileLayer struct {
-	name, may string
-	at        int
-}
-
-// refLines: what file names of a layer above (http: of net/http) among
-// refs, a line each, for a message.
-func refLines(refs []layerRef, file string, http bool) string {
-	var lines []string
-	for _, r := range refs {
-		if r.file == file && r.http == http {
-			lines = append(lines, "\t"+r.String())
-		}
-	}
-	return strings.Join(lines, "\n")
-}
-
-// fileLayers: each file of layerFiles with its layer.
-func fileLayers() map[string]fileLayer {
-	out := map[string]fileLayer{}
-	var below []string
-	for i, l := range layerFiles {
-		may := "its own layer"
-		switch len(below) {
-		case 0:
-		case 1:
-			may += " and the " + below[0] + " layer"
-		default:
-			may += " and the " + strings.Join(below[:len(below)-1], ", ") + " and " + below[len(below)-1] + " layers"
-		}
-		for _, name := range l.files {
-			out[name] = fileLayer{l.layer, may, i}
-		}
-		below = append([]string{l.layer}, below...)
-	}
-	return out
-}
-
-// layerRefs: every name in the package's files that points up a layer or
-// names net/http below the web layer, each (declaration, thing named) once,
-// sorted.
-func layerRefs(s *source) []layerRef {
-	layer := fileLayers()
-	web := slices.IndexFunc(layerFiles, func(l layerOfFiles) bool { return l.layer == "web" })
-	owners := fieldOwners(s)
-	var refs []layerRef
-	for name, f := range packageFiles(s) {
-		mine, ok := layer[name]
-		if !ok {
-			continue // TestEveryFileHasALayer says so
-		}
-		seen := map[string]bool{} // "declaration name": one reference each, also where two declarations share a name (init)
-		for _, d := range f.Decls {
-			for _, decl := range declared(d) {
-				ast.Inspect(decl.node, func(n ast.Node) bool {
-					id, ok := n.(*ast.Ident)
-					if !ok {
-						return true
-					}
-					obj := s.info.Uses[id]
-					if obj == nil || obj.Pkg() == nil {
-						return true
-					}
-					r := layerRef{file: name, decl: decl.name, name: objName(obj, owners)}
-					if obj.Pkg() != s.pkg {
-						path := obj.Pkg().Path()
-						r.http = mine.at < web && (path == "net/http" || strings.HasPrefix(path, "net/http/"))
-					} else if from := s.fset.Position(obj.Pos()).Filename; layer[from].at > mine.at {
-						r.from = from
-					}
-					if (r.http || r.from != "") && !seen[r.String()] {
-						seen[r.String()] = true
-						refs = append(refs, r)
-					}
-					return true
-				})
+		ofTests := strings.HasSuffix(name, "_test.go")
+		for _, im := range f.Imports {
+			path, _ := strconv.Unquote(im.Path.Value)
+			allowed := webImports[path] != "" || ofTests && webTestImports[path] != "" && !(f.Name.Name == "web" && path == "zonewiki/internal/web")
+			if (path == "zonewiki" || path == "zonefiles" || strings.HasPrefix(path, "zonewiki/")) && !allowed {
+				t.Errorf("%s imports %s: the web imports of Zonewiki only the packages below it that webImports names, "+
+					"its tests also those of webTestImports (layers_guard_test.go). "+
+					"What the start or a command does stays in package main; a pure helper the web needs lives in it, "+
+					"in the wiki or in a leaf package.", name, path)
 			}
 		}
 	}
-	slices.SortFunc(refs, func(a, b layerRef) int { return strings.Compare(a.String(), b.String()) })
-	return refs
+	for path := range webImports {
+		if !strings.HasPrefix(path, "zonewiki/internal/") {
+			t.Errorf("webImports names %s, which is no package of go/internal/", path)
+		}
+	}
 }
 
-// fieldOwners: the named struct types of the package and of net/http by
-// their fields, so that a field is named with its type (Server.wk,
-// http.Request.URL).
-func fieldOwners(s *source) map[*types.Var]string {
-	owners := map[*types.Var]string{}
-	scopes := []*types.Scope{s.pkg.Scope()}
-	for _, p := range s.pkg.Imports() {
-		if p.Path() == "net/http" {
-			scopes = append(scopes, p.Scope())
+// mainHTTPNames: the names of net/http package main may use: the client
+// the health command asks a running Zonewiki with (healthClient), its
+// transport, and the status of an answer. No server, handler, route,
+// request or response writer: serving is the web's, which main starts
+// (web.Server's ListenOn and HTTPServer, web.Serve).
+var mainHTTPNames = []string{"Client", "StatusOK", "Transport"}
+
+// TestOnlyTheWebServesHTTP: no package below the web imports net/http, its
+// tests neither, but for the semantic index's model download (which
+// TestSemanticImportsOnlyLeaves holds); and package main's files but its
+// tests name no more of net/http than mainHTTPNames. So a handler added to
+// package main, which takes an http.ResponseWriter, fails, and so does a
+// route or a server put together there.
+func TestOnlyTheWebServesHTTP(t *testing.T) {
+	below, _ := filepath.Glob("internal/*/*.go")
+	deeper, _ := filepath.Glob("internal/*/*/*.go")
+	mains, _ := filepath.Glob("*.go")
+	if len(below) == 0 || len(mains) == 0 {
+		t.Fatal("no files in go/ or go/internal/: the guard would pass whatever they import")
+	}
+	fset := token.NewFileSet()
+	for _, name := range slices.Concat(below, deeper) {
+		if strings.HasPrefix(name, "internal/web/") || strings.HasPrefix(name, "internal/semantic/") {
+			continue
+		}
+		f, err := parser.ParseFile(fset, name, nil, parser.ImportsOnly)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, im := range f.Imports {
+			if path, _ := strconv.Unquote(im.Path.Value); path == "net/http" || strings.HasPrefix(path, "net/http/") {
+				t.Errorf("%s imports %s: no package below the web serves HTTP or asks it. "+
+					"What it needs of a request is handed to it; the web (go/internal/web) reads the request and writes the answer.", name, path)
+			}
 		}
 	}
-	var walk func(owner string, st *types.Struct)
-	walk = func(owner string, st *types.Struct) {
-		for i := range st.NumFields() {
-			field := st.Field(i)
-			owners[field] = owner
-			t := field.Type()
-			if p, ok := t.(*types.Pointer); ok {
-				t = p.Elem()
-			}
-			if inner, ok := t.(*types.Struct); ok { // a struct written in place: initializeResult.Capabilities.Tools
-				walk(owner+"."+field.Name(), inner)
+	for _, name := range mains {
+		if strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		f, err := parser.ParseFile(fset, name, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		httpName := ""
+		for _, im := range f.Imports {
+			if path, _ := strconv.Unquote(im.Path.Value); path == "net/http" {
+				httpName = "http"
+				if im.Name != nil {
+					httpName = im.Name.Name
+				}
+			} else if strings.HasPrefix(path, "net/http/") {
+				t.Errorf("%s imports %s: package main is the flags, the start and the commands; serving HTTP is the web's (go/internal/web).", name, path)
 			}
 		}
-	}
-	for _, scope := range scopes {
-		for _, name := range scope.Names() {
-			if tn, ok := scope.Lookup(name).(*types.TypeName); ok {
-				if st, ok := tn.Type().Underlying().(*types.Struct); ok {
-					walk(name, st)
+		if httpName == "" {
+			continue
+		}
+		ast.Inspect(f, func(n ast.Node) bool {
+			if sel, ok := n.(*ast.SelectorExpr); ok {
+				if id, ok := sel.X.(*ast.Ident); ok && id.Name == httpName && !slices.Contains(mainHTTPNames, sel.Sel.Name) {
+					t.Errorf("%s names http.%s: package main asks a running Zonewiki as a client and no more "+
+						"(mainHTTPNames: %s); a handler, a route or a server is the web's (go/internal/web), which main starts.",
+						fset.Position(sel.Pos()), sel.Sel.Name, strings.Join(mainHTTPNames, ", "))
 				}
 			}
-		}
+			return true
+		})
 	}
-	return owners
-}
-
-// objName: how a reference names what it names: a function, type, variable
-// or constant by its name, a method or field with its type's (Server.page,
-// Server.wk), what is another package's with its name in front (wiki.Logf,
-// wiki.Wiki.Now), net/http's as "http.".
-func objName(obj types.Object, owners map[*types.Var]string) string {
-	name := obj.Name()
-	switch x := obj.(type) {
-	case *types.Func:
-		if recv := x.Type().(*types.Signature).Recv(); recv != nil {
-			t := recv.Type()
-			if p, ok := t.(*types.Pointer); ok {
-				t = p.Elem()
-			}
-			if named, ok := types.Unalias(t).(*types.Named); ok {
-				name = named.Obj().Name() + "." + name
-			}
-		}
-	case *types.Var:
-		if owner := owners[x.Origin()]; x.IsField() && owner != "" {
-			name = owner + "." + name
-		}
-	}
-	if obj.Pkg().Path() != "main" {
-		name = obj.Pkg().Name() + "." + name
-	}
-	return name
 }
