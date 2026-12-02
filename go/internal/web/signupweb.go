@@ -1,0 +1,66 @@
+// The sign-up page (/signup, docs/spec/users.md, Sign-up): the form that
+// takes a mail address, and what it says back, the same whatever the
+// address; the mail and the account are signup.go's.
+
+package web
+
+import (
+	"errors"
+	"net/http"
+	"strings"
+	"zonewiki/internal/wiki"
+)
+
+// signupView: the sign-up page (signup.html).
+type signupView struct {
+	view
+	Email, Error string
+	Sent         bool // the mail went out: check your inbox
+	Domains      []string
+}
+
+func (sv *Server) signupRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /signup", sv.signupRoute)
+	mux.HandleFunc("POST /signup", sv.signupRoute)
+}
+
+// signupRoute: GET /signup shows the form, POST /signup mails the link.
+func (sv *Server) signupRoute(w http.ResponseWriter, r *http.Request) {
+	s := sv.wk.Settings()
+	if !sv.wk.SignupOn(s) {
+		http.NotFound(w, r)
+		return
+	}
+	if _, ok, _ := sv.signedIn(r); ok {
+		http.Redirect(w, r, "/", http.StatusFound)
+		return
+	}
+	v := &signupView{Domains: s.SignupDomains}
+	status := http.StatusOK
+	if r.Method == http.MethodPost {
+		v.Email = strings.TrimSpace(r.PostFormValue("email"))
+		if local, domain, ok := strings.Cut(v.Email, "@"); ok {
+			v.Email = local + "@" + strings.ToLower(domain)
+		}
+		switch {
+		case !wiki.ValidEmail(v.Email):
+			v.Error, status = "That isn't a mail address. Write it as name@example.org.", http.StatusBadRequest
+		case !wiki.DomainAllowed(s, v.Email):
+			v.Error, status = "This wiki takes sign-ups only with an address at "+wiki.OrList(s.SignupDomains)+".",
+				http.StatusBadRequest
+		case !sv.wk.SignupsByClient.Take(sv.wk, sv.clientKey(r)) || !sv.wk.SignupsInAll.Take(sv.wk, ""):
+			v.Error, status = "Too many sign-ups in the last hour: try again later.", http.StatusTooManyRequests
+		default:
+			if err := sv.wk.MailSignup(s, v.Email); err != nil {
+				wiki.Logf("sign-up mail to %s: %v", v.Email, err)
+				v.Error, status = "Zonewiki couldn't send the mail: try again later.", http.StatusBadGateway
+				if errors.Is(err, wiki.ErrTooManySignups) {
+					v.Error, status = "Too many sign-ups are waiting: try again later.", http.StatusTooManyRequests
+				}
+				break
+			}
+			v.Sent = true
+		}
+	}
+	sv.page(w, sv.newReq(r), status, "signup.html", "Sign up", shell{noActions: true}, v)
+}

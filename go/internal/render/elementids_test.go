@@ -46,7 +46,7 @@ func zonewikiIDsInSource(t *testing.T) map[string]string {
 		}
 	}
 	var tmpls []string
-	_ = filepath.WalkDir("../../templates", func(path string, d os.DirEntry, err error) error {
+	_ = filepath.WalkDir("../web/templates", func(path string, d os.DirEntry, err error) error {
 		if err == nil && strings.HasSuffix(path, ".html") {
 			tmpls = append(tmpls, path)
 		}

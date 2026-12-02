@@ -80,45 +80,6 @@ import (
 // layerFiles: the layers from the bottom, each with its files. Every file of
 // the package but its tests is in one, also those of another system.
 var layerFiles = []layerOfFiles{
-	{"web", []string{
-		"admin.go",
-		"assistant.go",
-		"changesweb.go",
-		"email.go",
-		"gettingstartedweb.go",
-		"groupsweb.go",
-		"help.go",
-		"history.go",
-		"importsweb.go",
-		"linksweb.go",
-		"login.go",
-		"mcpfilesweb.go",
-		"mcpweb.go",
-		"oauth.go",
-		"oauthlog.go",
-		"pageopsweb.go",
-		"pagesweb.go",
-		"password.go",
-		"privateweb.go",
-		"render.go",
-		"retrievalweb.go",
-		"routes.go",
-		"security.go",
-		"server.go",
-		"setup.go",
-		"signout.go",
-		"signupweb.go",
-		"stalls.go",
-		"static.go",
-		"tasksapi.go",
-		"tasksembed.go",
-		"tellweb.go",
-		"updates.go",
-		"uploadsweb.go",
-		"usageweb.go",
-		"views.go",
-		"watchweb.go",
-	}},
 	{"main", []string{
 		"commands.go",
 		"eval.go",
@@ -480,11 +441,6 @@ func TestTheTypesAgreeWithTheLayers(t *testing.T) {
 			t.Errorf("%s:%d: %s is a method of %s, which %s declares in the %s layer, in a file of the %s layer. "+
 				"A method is declared in the layer of its type, as Go wants it in its type's package. %s",
 				name, at.Line, fn.Name.Name, typ, from, its.name, mine.name, how)
-		}
-	}
-	for _, typ := range []string{"Server"} {
-		if count[typ] == 0 {
-			t.Fatalf("no method of %s found: the guard would pass whatever the source says", typ)
 		}
 	}
 }

@@ -341,7 +341,7 @@ EXEMPT = {
 
 
 def test_every_route_is_covered():
-    source = "".join(p.read_text() for p in (REPO / "go").glob("*.go") if not p.name.endswith("_test.go"))
+    source = "".join(p.read_text() for p in (REPO / "go" / "internal" / "web").glob("*.go") if not p.name.endswith("_test.go"))
     routes = set(re.findall(r'HandleFunc\("([^"]+)"', source))
     covered = {r[0] for r in READS} | {w[0] for w in WRITES} | EXEMPT
     assert routes - covered == set(), "routes neither probed nor exempt"

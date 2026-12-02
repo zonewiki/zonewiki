@@ -1,0 +1,86 @@
+// The ways in to the private home and a group's (docs/spec/users.md,
+// Private pages and Groups): GET /private and GET /groups/<group> open
+// them, making them first if they are missing (private.go).
+
+package web
+
+import (
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"zonewiki/internal/mdtext"
+	"zonewiki/internal/wiki"
+)
+
+// privateRoute: GET /private opens the signed-in user's private home; 404
+// without users (there is nothing private then). Only a visit that makes
+// the home takes PagesMu, as a page write: the others don't wait for one.
+func (sv *Server) privateRoute(w http.ResponseWriter, r *http.Request) {
+	user := userOf(r)
+	home := sv.wk.PrivateHomeSlug(user)
+	if home == "" || !sv.wk.PlaceOf(home).Writes(sv.wk, user) {
+		http.NotFound(w, r) // nothing private without users; and who writes nothing there (a viewer) has no private home
+		return
+	}
+	if sv.wk.SafePath(home) != "" && wiki.Exists(sv.wk.SafePath(home)) {
+		http.Redirect(w, r, mdtext.PathURL("page", home), http.StatusFound)
+		return
+	}
+	sv.wk.PagesMu.Lock()
+	slug, err := sv.wk.EnsurePrivateHome(user)
+	sv.wk.PagesMu.Unlock()
+	if slug == "" && err == nil {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	http.Redirect(w, r, mdtext.PathURL("page", slug), http.StatusFound)
+}
+
+// groupRoute: GET /groups/<group> opens the group's home, groups/<group>/
+// index, and makes it on the first visit of someone in the group who may
+// write (committed in their name); 404 to anyone who isn't in the group,
+// as for a group that isn't, and without users. Only a visit that makes
+// the home takes PagesMu, as a page write.
+func (sv *Server) groupRoute(w http.ResponseWriter, r *http.Request) {
+	user, group := userOf(r), r.PathValue("group")
+	slug := wiki.GroupHomeSlug(group)
+	if p, ok := sv.wk.PlaceAt(wiki.GroupFolder(group)); !ok || !p.Sees(sv.wk, user) {
+		// Just made (?made, after Make the group): settings take effect
+		// between requests, so with another request still running the maker
+		// may not be in it yet. The Groups page then says it was made, of a
+		// group there is only (groupsDone), and nothing of its pages.
+		if r.URL.Query().Has("made") && wiki.GroupNameRE.MatchString(group) {
+			http.Redirect(w, r, "/groups?done=made&group="+url.QueryEscape(group), http.StatusSeeOther)
+			return
+		}
+		http.NotFound(w, r)
+		return
+	}
+	file := sv.wk.SafePath(slug)
+	if file == "" || !wiki.Exists(file) {
+		if !sv.wk.CanWrite(user, slug) {
+			http.NotFound(w, r) // a viewer makes nothing: no home until someone else made it
+			return
+		}
+		sv.wk.PagesMu.Lock()
+		var err error
+		if !wiki.Exists(file) {
+			if err = os.MkdirAll(filepath.Dir(file), 0o777); err == nil {
+				if err = wiki.WriteText(file, wiki.GroupHomeText(group)); err == nil {
+					err = wiki.NotCommitted(sv.wk.GitCommit(user.Name, "Create "+slug, file))
+				}
+			}
+		}
+		sv.wk.PagesMu.Unlock()
+		if err != nil {
+			serverError(w, r, err)
+			return
+		}
+	}
+	http.Redirect(w, r, mdtext.PathURL("page", slug), http.StatusFound)
+}

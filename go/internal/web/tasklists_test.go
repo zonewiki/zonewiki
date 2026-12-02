@@ -1,0 +1,215 @@
+package web
+
+import (
+	"net/http/httptest"
+	"os"
+	"slices"
+	"strings"
+	"testing"
+	"zonewiki/internal/wiki"
+	"zonewiki/internal/wiki/wikitest"
+)
+
+// My tasks on a wiki: what is the user's: their own tasks (the Inbox, their
+// private lists) and the shared ones assigned to them; without users every
+// task. A list left out (home=off) is out of it; pins change nothing. Its
+// counts are the Tasks links'.
+func TestMyTasks(t *testing.T) {
+	wk := wikitest.New(t, nil)
+	day := wiki.IsoDay(wk.Today())
+	// Without lists and users: every task.
+	wikitest.NewTask(t, wk, "", "Loose", false, "due_date", day)
+	all := func(u string) []string {
+		in, out := wk.MineFilter(wiki.AsUser(u), wk.TaskLists(wiki.AsUser(u))), []string{}
+		for _, task := range wk.TaskFiles.Open(wiki.AsUser(u)) {
+			if in(task) {
+				out = append(out, task.Title)
+			}
+		}
+		slices.Sort(out)
+		return out
+	}
+	off := func(u, ref, v string) {
+		t.Helper()
+		if err := wk.SetListSettingsOp(wiki.AsUser(u), ref, map[string]string{"home": v}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := all(""); !slices.Equal(got, []string{"Loose"}) {
+		t.Errorf("without lists: %v", got)
+	}
+	// Without users: every list's tasks, pinned or not.
+	wikitest.MustList(t, wk, "", "work", false)
+	wikitest.MustList(t, wk, "", "shop", false)
+	wikitest.NewTask(t, wk, "", "Report", false, "list", "work")
+	wikitest.NewTask(t, wk, "", "Milk", false, "list", "shop", "due_date", day)
+	if got := all(""); !slices.Equal(got, []string{"Loose", "Milk", "Report"}) {
+		t.Errorf("nothing pinned: %v", got)
+	}
+	if err := wk.PinListOp(wiki.Asker{}, "work", "1"); err != nil {
+		t.Fatal(err)
+	}
+	if got := all(""); !slices.Equal(got, []string{"Loose", "Milk", "Report"}) {
+		t.Errorf("work pinned: %v", got)
+	}
+	if c := web(wk).taskCounts(&wiki.Req{}); c.Count != 2 {
+		t.Errorf("the Tasks links count %+v, want the two due tasks", c)
+	}
+	// But a list that is left out.
+	off("", "shop", "off")
+	if got := all(""); !slices.Equal(got, []string{"Loose", "Report"}) {
+		t.Errorf("shop left out: %v", got)
+	}
+	if c := web(wk).taskCounts(&wiki.Req{}); c.Count != 1 {
+		t.Errorf("the Tasks links count %+v, want the one due task not left out", c)
+	}
+	if err := wk.SetListSettingsOp(wiki.Asker{}, "shop", map[string]string{"home": "maybe"}); !wikitest.RefusedWith(err, wiki.RefusedInvalid) {
+		t.Errorf("home=maybe: %v", err)
+	}
+	// With users: a shared task is in My tasks of whom it is assigned to,
+	// wherever it is (in a list left out too), and in nobody else's; one's own
+	// tasks are, but those of a list left out.
+	wikitest.WithUsers(t, wk, "alice", "bob", "vera")
+	wk.Settings().Users["vera"].Role = wiki.RoleViewer
+	wikitest.MustList(t, wk, "alice", "diary", true)
+	wikitest.MustList(t, wk, "alice", "someday", true)
+	wikitest.NewTask(t, wk, "alice", "Bob's report", false, "list", "work", "assignee", "bob")
+	wikitest.NewTask(t, wk, "alice", "Alice's milk", false, "list", "shop", "assignee", "alice")
+	capture := wikitest.NewTask(t, wk, "alice", "Capture", false, "list", "")
+	wikitest.NewTask(t, wk, "alice", "Entry", false, "list", "diary")
+	wikitest.NewTask(t, wk, "alice", "Maybe", false, "list", "someday")
+	if capture.Owner != "alice" || capture.List != "" {
+		t.Fatalf("a capture: %+v", capture)
+	}
+	if got := all("alice"); !slices.Equal(got, []string{"Alice's milk", "Capture", "Entry", "Maybe"}) {
+		t.Errorf("alice: %v", got)
+	}
+	off("alice", "someday", "off")
+	if got := all("alice"); !slices.Equal(got, []string{"Alice's milk", "Capture", "Entry"}) {
+		t.Errorf("alice, someday left out: %v", got)
+	}
+	if got := all("bob"); !slices.Equal(got, []string{"Bob's report"}) {
+		t.Errorf("bob: %v", got)
+	}
+	// Pins change nothing.
+	for _, pin := range []string{"1", "0"} {
+		for _, ref := range []string{"diary", "someday", "shop"} {
+			if err := wk.PinListOp(wiki.AsUser("alice"), ref, pin); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if got := all("alice"); !slices.Equal(got, []string{"Alice's milk", "Capture", "Entry"}) {
+			t.Errorf("alice, pin=%s: %v", pin, got)
+		}
+	}
+	// A viewer, to whom no task is assigned: every task she sees but those of
+	// a list left out.
+	if got := all("vera"); !slices.Equal(got, []string{"Bob's report", "Loose", "Report"}) {
+		t.Errorf("vera: %v", got)
+	}
+	// The scope by its name, as the routes and the counts ask for it.
+	if paramsScope(wk.MineParams(wiki.AsUser("alice"))) != wiki.MineScope || paramsScope(mineScopeParams) != wiki.MineScope {
+		t.Error("mine=1 isn't the scope of My tasks")
+	}
+	in := wk.ScopeFilter(wiki.AsUser("bob"), wiki.MineScope, wk.TaskLists(wiki.AsUser("bob")))
+	if in(&wiki.Task{List: "work"}) || !in(&wiki.Task{List: "work", Assignee: "bob"}) || in(&wiki.Task{List: "work", Assignee: "alice"}) {
+		t.Error("ScopeFilter(MineScope)")
+	}
+}
+
+// My tasks has settings of its own, the user's: not a list's, and not what
+// a new task gets.
+func TestMyTasksSettings(t *testing.T) {
+	wk := wikitest.New(t, nil)
+	wikitest.WithUsers(t, wk, "alice", "bob")
+	wikitest.MustList(t, wk, "alice", "work", false)
+	if p := wk.MineParams(wiki.AsUser("alice")); p.Src == nil || p.Src.Raw != "" || p.Get("mine") != "1" {
+		t.Fatalf("unset: %v %+v", p.M, p.Src)
+	}
+	if err := wk.SetMineParams(wiki.AsUser("alice"), "", map[string]string{"view": "open", "limit": "5"}); err != nil {
+		t.Fatal(err)
+	}
+	p := wk.MineParams(wiki.AsUser("alice"))
+	if p.Get("view") != "open" || p.Get("limit") != "5" || paramsScope(p) != wiki.MineScope {
+		t.Errorf("alice's: %v", p.M)
+	}
+	if q := wk.MineParams(wiki.AsUser("bob")); q.Has("view") || q.Has("limit") {
+		t.Errorf("bob has alice's settings: %v", q.M)
+	}
+	if !strings.Contains(wikitest.FileText(t, wk.TaskFiles.ListsPath("alice")), `"mine": {"view": "open", "limit": "5"}`) {
+		t.Errorf("her registry:\n%s", wikitest.FileText(t, wk.TaskFiles.ListsPath("alice")))
+	}
+	if err := wk.SetMineParams(wiki.AsUser("alice"), "", map[string]string{"limit": "9"}); err != wiki.ErrEmbedChanged {
+		t.Errorf("a save from an old dialog: %v", err)
+	}
+	if err := wk.SetMineParams(wiki.AsUser("alice"), p.Src.Raw, map[string]string{"limit": ""}); err != nil {
+		t.Fatal(err)
+	}
+	if p := wk.MineParams(wiki.AsUser("alice")); p.Has("limit") || p.Get("view") != "open" {
+		t.Errorf("after taking the limit out: %v", p.M)
+	}
+	for _, bad := range []map[string]string{{"new": "x"}, {"keep": "1"}, {"tag": "x"}, {"view": "week"}} {
+		if err := wk.SetMineParams(wiki.AsUser("alice"), wk.MineParams(wiki.AsUser("alice")).Src.Raw, bad); !wikitest.RefusedWith(err, wiki.RefusedInvalid) {
+			t.Errorf("%v: %v", bad, err)
+		}
+	}
+}
+
+// "inbox" names the Inbox where a list is named (a view's scope): the tasks
+// in no list; "none" named them before and still does. In a wiki that has a
+// list called so, from before the name was kept, it is that list.
+func TestInboxScope(t *testing.T) {
+	wk := wikitest.New(t, nil)
+	wikitest.MustList(t, wk, "", "shop", false)
+	lists := wk.TaskLists(wiki.Asker{})
+	filed, loose := &wiki.Task{ID: "1", Title: "Filed", List: "shop"}, &wiki.Task{ID: "2", Title: "Loose"}
+	if !wiki.IsInbox(" Inbox ", lists) || !wiki.IsInbox(" None ", lists) || wiki.IsInbox("shop", lists) || wiki.IsInbox("", lists) {
+		t.Error("IsInbox")
+	}
+	for _, ref := range []string{"inbox", "none"} {
+		if !wiki.InScope(loose, ref, lists) || wiki.InScope(filed, ref, lists) {
+			t.Errorf("InScope(%s)", ref)
+		}
+	}
+	if !wiki.InScope(filed, "shop", lists) || wiki.InScope(loose, "shop", lists) {
+		t.Error("InScope")
+	}
+	if c := web(wk).countTasks(wiki.Asker{}, []*wiki.Task{filed, loose, {ID: "3", Title: "Due", DueDate: wiki.IsoDay(wk.Today())}}, lists, web(wk).inboxParams()); c.Count != 1 || c.Focus != 1 {
+		t.Errorf("the Inbox's counts %+v", c)
+	}
+	for _, name := range []string{"none", "inbox"} {
+		if err := os.WriteFile(wk.TaskFiles.ListsPath(""), []byte(`{"version": 2, "lists": [{"name": "`+name+`"}, {"name": "shop"}]}`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		lists = wk.TaskLists(wiki.Asker{})
+		own := &wiki.Task{ID: "4", Title: "In the list", List: name}
+		if wiki.IsInbox(name, lists) || !wiki.InScope(own, name, lists) || wiki.InScope(loose, name, lists) {
+			t.Errorf("a list called %s is that list", name)
+		}
+	}
+}
+
+// What /tasks?list= shows is chosen before anything is rendered
+// (listTasksCase): a list by its ref, named as the list has it, with the
+// pages that embed it as its Backlinks; the Inbox for inbox; and a name no
+// list has is missing, current in no place of the switcher, the page
+// titled by the name it gave.
+func TestTasksPageCaseOfAList(t *testing.T) {
+	wk := wikitest.New(t, map[string]string{"plan": "# Plan\n\n[[tasks: list=team]]\n"})
+	ref := wikitest.TeamList(t, wk, "")
+	rq := web(wk).newReq(httptest.NewRequest("GET", "/tasks", nil))
+	c := web(wk).listTasksCase(rq, ref)
+	if c.list == nil || c.list.Name != "team" || c.place != "list:"+c.list.Ref || c.title != "List: team" || c.missing != "" {
+		t.Errorf("a list: list %v place %q title %q missing %q", c.list, c.place, c.title, c.missing)
+	}
+	if len(c.sections) != 1 || c.sections[0].ID != "backlinks" || c.chip == "" {
+		t.Errorf("a list's backlinks: %v", c.sections)
+	}
+	if c := web(wk).listTasksCase(rq, wiki.InboxRef); !c.inbox || c.list != nil || c.place != wiki.InboxRef || c.title != "Inbox" || c.crumbs[1].Label != "Inbox" {
+		t.Errorf("the Inbox: %+v", c)
+	}
+	c = web(wk).listTasksCase(rq, "nosuch")
+	if c.missing != "nosuch" || c.list != nil || c.inbox || c.place != "" || c.title != "List: nosuch" || c.key != "/tasks?list=nosuch" || c.crumbs[1].Label != "nosuch" {
+		t.Errorf("a list that isn't there: %+v", c)
+	}
+}

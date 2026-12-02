@@ -281,8 +281,8 @@ func (s *source) calls(call *ast.CallExpr, names ...string) bool {
 }
 
 // heldFolders: the folders of the code the guards hold, by their paths from
-// go/: package main, the wiki and the tools.
-var heldFolders = []string{".", "internal/wiki", "internal/mcp"}
+// go/: package main, the wiki, the tools and the web.
+var heldFolders = []string{".", "internal/wiki", "internal/mcp", "internal/web"}
 
 // packageFiles: the source's files of the folders held (heldFolders), the
 // code the guards hold, each by its path from go/ (main.go,

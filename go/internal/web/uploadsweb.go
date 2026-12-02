@@ -1,0 +1,223 @@
+// Uploads in the browser: the files of _assets/ (a private page's, a
+// group's, a task's) served to who sees them, inline only as passive
+// media, and saved (POST /api/upload, an assistant's with its ticket too);
+// where they are kept and how they are written is uploads.go's.
+
+package web
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"io"
+	"net/http"
+	"os"
+	"strings"
+	"zonewiki/internal/mcp"
+	"zonewiki/internal/wiki"
+)
+
+// Uploads are shown inline only when the browser treats them as passive
+// media. Anything else (HTML, JS, …) would run with Zonewiki's origin, and so
+// could read and rewrite the wiki, so it is served as a download. SVG stays
+// inline for <img> tags but gets a sandbox CSP, which disables its scripts
+// when the file is opened directly.
+const svgCSP = "sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'"
+
+// serveUpload: a shared upload, a file straight in _assets/.
+func (sv *Server) serveUpload(w http.ResponseWriter, r *http.Request) {
+	sv.serveUploadFile(w, r, wiki.Everyone(), r.PathValue("path"))
+}
+
+// servePrivateUpload: a user's private upload, to that user only (404 for
+// anyone else, as for a file that isn't there).
+func (sv *Server) servePrivateUpload(w http.ResponseWriter, r *http.Request) {
+	p, ok := sv.wk.PlaceAt(wiki.UserFolder(r.PathValue("user")))
+	if !ok || !p.Sees(sv.wk, userOf(r)) {
+		http.NotFound(w, r)
+		return
+	}
+	sv.serveUploadFile(w, r, p, r.PathValue("file"))
+}
+
+// serveGroupUpload: a group's upload, to its members only (404 for anyone
+// else, as for a file that isn't there, and for a group that isn't).
+func (sv *Server) serveGroupUpload(w http.ResponseWriter, r *http.Request) {
+	p, ok := sv.wk.PlaceAt(wiki.GroupFolder(r.PathValue("group")))
+	if !ok || !p.Sees(sv.wk, userOf(r)) {
+		http.NotFound(w, r)
+		return
+	}
+	sv.serveUploadFile(w, r, p, r.PathValue("file"))
+}
+
+// serveTaskUpload: a task's file, to who sees the task (404 for anyone
+// else, as for a file that isn't there).
+func (sv *Server) serveTaskUpload(w http.ResponseWriter, r *http.Request) {
+	p := wiki.PlaceOfTask(r.PathValue("task"))
+	if !p.Sees(sv.wk, userOf(r)) {
+		http.NotFound(w, r)
+		return
+	}
+	sv.serveUploadFile(w, r, p, r.PathValue("file"))
+}
+
+// inlineTypes: the media types an upload is shown inline as, what a page's
+// <img>, <audio>, <video> and <iframe> show (pictures, sound, film, PDF,
+// text). Any other is a download, whatever the host's mime table calls it:
+// an odd type there (image/svg+xml-compressed for .svgz, image/x-xbitmap …)
+// is no picture a browser shows, but may be a document it reads its own way.
+var inlineTypes = func() map[string]bool {
+	inlineTypes := map[string]bool{}
+	for _, t := range strings.Fields(`image/png image/jpeg image/gif image/webp image/avif image/svg+xml
+		image/bmp image/vnd.microsoft.icon image/x-icon image/tiff image/heic
+		audio/mpeg audio/mp4 audio/ogg audio/opus audio/wav audio/x-wav audio/flac audio/aac audio/webm
+		video/mp4 video/webm video/ogg video/quicktime video/x-matroska
+		application/pdf text/plain`) {
+		inlineTypes[t] = true
+	}
+	return inlineTypes
+}()
+
+// serveUploadFile: filename in the uploads of p (UploadPath: no other
+// file, 404 for a name that is none there), inline only as one of inlineTypes.
+func (sv *Server) serveUploadFile(w http.ResponseWriter, r *http.Request, p wiki.Place, filename string) {
+	path, ok := sv.wk.UploadPath(p, filename)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	mimeType := wiki.MediaType(filename)
+	inline := inlineTypes[mimeType]
+	disposition := ""
+	if inline {
+		if mimeType == "text/plain" {
+			mimeType += "; charset=utf-8"
+		}
+		w.Header().Set("Content-Type", mimeType)
+	} else {
+		// A download keeps its name but not its type: an uploaded .js served
+		// as text/javascript would run from <script src=…> (a download
+		// doesn't stop that), and script-src 'self' trusts Zonewiki's own origin.
+		w.Header().Set("Content-Type", "application/octet-stream")
+		disposition = "attachment"
+	}
+	if mimeType == "image/svg+xml" {
+		w.Header().Set("Content-Security-Policy", svgCSP)
+	}
+	frameableBySelf(w.Header()) // a page may show it in an <iframe>
+	servePath(w, r, path, filename, disposition)
+}
+
+func (sv *Server) apiUpload(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseMultipartForm(32 << 20); err != nil {
+		if tooLarge(err) {
+			tooLargeError(w, sv.wk.Settings().UploadLimit())
+			return
+		}
+		http.Error(w, "Bad Request", http.StatusBadRequest)
+		return
+	}
+	f, header, err := r.FormFile("file")
+	if err != nil {
+		http.Error(w, "Bad Request", http.StatusBadRequest)
+		return
+	}
+	defer f.Close()
+	fileType := header.Header.Get("Content-Type")
+	originalName := wiki.BaseName(header.Filename)
+	if originalName == "" {
+		originalName = "upload" + wiki.UploadExt(fileType)
+	}
+	page, task, requested, unique := r.FormValue("page"), r.FormValue("task"), strings.TrimSpace(r.FormValue("filename")), r.FormValue("unique") == "1"
+	// With an upload ticket, what is uploaded and where is the ticket's:
+	// it was given for that file alone (mcpfiles.go). The place is asked
+	// again here, for the asker as they are now.
+	ticket, ticketed := ticketOf(r)
+	if ticketed {
+		page, task, requested, unique = ticket.Page, ticket.Task, ticket.Name, false
+	}
+	owner, ours := sv.wk.UploadPlace(userOf(r), page)
+	// task: the file is for a task (its id; the dialog's, for a new one).
+	if id := task; id != "" {
+		var ok bool
+		if owner, ok = sv.wk.TaskUploadPlace(userOf(r), id); !ok {
+			http.Error(w, "No such task", http.StatusNotFound)
+			return
+		}
+	} else if !ours {
+		http.Error(w, sv.tools().NotYours(strings.Trim(page, "/"), userOf(r)), http.StatusNotFound)
+		return
+	}
+	if !owner.Writes(sv.wk, userOf(r)) {
+		http.Error(w, sv.wk.NoChangeMsg(userOf(r)).String(), http.StatusForbidden)
+		return
+	}
+	// unique=1: a random file name (clipboard screenshots).
+	if unique {
+		ext := strings.ToLower(wiki.Suffix(originalName))
+		if ext == "" {
+			ext = wiki.UploadExt(fileType)
+		}
+		raw := make([]byte, 16)
+		_, _ = rand.Read(raw)
+		filename := hex.EncodeToString(raw) + ext
+		if !sv.saveUpload(w, r, f, owner, filename) {
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]string{"url": wiki.UploadURL(owner, filename)})
+		return
+	}
+	// The client may ask for a name (after the conflict dialog).
+	filename := originalName
+	if requested != "" {
+		filename = wiki.BaseName(requested)
+	}
+	if filename = wiki.UploadName(filename); filename == "" {
+		http.Error(w, "Bad Request", http.StatusBadRequest) // "..", ".git" and friends: not an asset name
+		return
+	}
+	// An assistant with its token has no dialog to answer: its file gets a
+	// free name, and never replaces one (mcpfiles.go).
+	if byToken(r) {
+		filename = sv.wk.FreeUploadName(owner, filename)
+	}
+	dest, ok := sv.wk.UploadPath(owner, filename)
+	if !ok {
+		http.Error(w, "Bad Request", http.StatusBadRequest) // a link there, or no name an upload can have
+		return
+	}
+	if _, err := os.Stat(dest); err == nil && r.FormValue("overwrite") != "1" {
+		writeJSON(w, http.StatusConflict, map[string]any{"conflict": true, "filename": filename})
+		return
+	}
+	if !sv.saveUpload(w, r, f, owner, filename) {
+		return
+	}
+	answer := map[string]string{"url": wiki.UploadURL(owner, filename)}
+	if ticketed {
+		// The assistant links it next: the markdown, as upload_file answers.
+		answer["markdown"] = mcp.UploadMarkdown(owner, filename)
+	}
+	writeJSON(w, http.StatusOK, answer)
+}
+
+// saveUpload: StoreUpload for the route, which answers what went wrong.
+// An assistant's upload with its token is marked as an assistant's, as
+// upload_file's is (mcpMark).
+func (sv *Server) saveUpload(w http.ResponseWriter, r *http.Request, src io.ReadSeeker, owner wiki.Place, filename string) bool {
+	via := ""
+	if byToken(r) {
+		via = " " + wiki.AssistantMark + wiki.CommitTrailers(viaOf(r), "")
+	}
+	err := sv.wk.StoreUpload(userOf(r), owner, filename, src, via)
+	if pe, ok := wiki.RefusalOf(err); ok {
+		http.Error(w, pe.Text(), refusalStatus(pe.Kind))
+		return false
+	}
+	if err != nil {
+		wiki.Logf("saving upload %s: %v", filename, err)
+		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+		return false
+	}
+	return true
+}

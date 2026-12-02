@@ -124,7 +124,7 @@ def text(resp):
 # ── Every route ──────────────────────────────────────────────────────────────
 
 def routes():
-    source = "".join(p.read_text() for p in (REPO / "go").glob("*.go") if not p.name.endswith("_test.go"))
+    source = "".join(p.read_text() for p in (REPO / "go" / "internal" / "web").glob("*.go") if not p.name.endswith("_test.go"))
     return set(re.findall(r'HandleFunc\("([^"]+)"', source))
 
 
@@ -142,9 +142,9 @@ def request_for(route, wiki):
 
 
 def test_the_lists_are_the_servers():
-    """VISITOR and EDITS are go/server.go's visitorRoutes and visitorEdits,
+    """VISITOR and EDITS are go/internal/web/server.go's visitorRoutes and visitorEdits,
     and every route on a list exists."""
-    source = (REPO / "go/server.go").read_text()
+    source = (REPO / "go/internal/web/server.go").read_text()
     for name, expected in (("visitorRoutes", VISITOR), ("visitorEdits", EDITS)):
         block = re.search(r"var %s = map\[string\]bool\{(.*?)\n\}" % name, source, re.S).group(1)
         assert set(re.findall(r'"([^"]+)": true', block)) == expected, name

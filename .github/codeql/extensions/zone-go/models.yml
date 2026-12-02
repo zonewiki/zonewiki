@@ -32,10 +32,10 @@ extensions:
       # An archive's month: "YYYY-MM" (monthRE) or "".
       - ["zonewiki/internal/taskfiles", "", False, "pastMonthOf", "", "", "ReturnValue", "path-injection", "manual"]
       # Markdown rendered as a page is: raw HTML defused (Zonewiki's markdown in docs/spec/rendering.md).
-      - ["zonewiki", "server", False, "renderMd", "", "", "ReturnValue", "html-injection", "manual"]
+      - ["zonewiki/internal/web", "Server", False, "renderMd", "", "", "ReturnValue", "html-injection", "manual"]
   - addsTo:
       pack: codeql/go-all
       extensible: barrierGuardModel
     data:
       # A redirect's target is a path of this site: "/…", not "//…", no backslash, control character or space.
-      - ["zonewiki", "", False, "isLocalPath", "", "", "Argument[0]", "true", "url-redirection", "manual"]
+      - ["zonewiki/internal/web", "", False, "isLocalPath", "", "", "Argument[0]", "true", "url-redirection", "manual"]

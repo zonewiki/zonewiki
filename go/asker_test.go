@@ -112,7 +112,7 @@ func TestWhatIsTheirsIsAskedInOnePlace(t *testing.T) {
 	allowed := map[string][]string{
 		"internal/wiki/merge.go":      {`owner != "" && owner != user.Name`},                                                                                                 // whose a draft is: its author, for the commit
 		"internal/wiki/tasksyntax.go": {`t.Assignee == user.Name || t.Owner == taskmodel.UserOwner(user.Name)`},                                                              // "me" in a filter, of tasks already seen
-		"groupsweb.go":                {"LatestSettings().MemberOf(userOf(r).Name, g)", "s.GroupsOf(user.Name)", "s.MemberOf(user.Name, g)", "s.MemberOf(user.Name, group)"}, // the Groups page: who is in which, for the person in the browser
+		"internal/web/groupsweb.go":   {"LatestSettings().MemberOf(userOf(r).Name, g)", "s.GroupsOf(user.Name)", "s.MemberOf(user.Name, g)", "s.MemberOf(user.Name, group)"}, // the Groups page: who is in which, for the person in the browser
 	}
 	// An owner made of an asker's name (taskmodel.UserOwner) and compared is
 	// the same question as the name compared, and so is an owner's user
@@ -143,13 +143,14 @@ func TestWhatIsTheirsIsAskedInOnePlace(t *testing.T) {
 }
 
 // wikiName: the name e is, where it is one: Name in the files of its
-// package, wiki.Name or mcp.Name in the others' ("" for anything else).
+// package, wiki.Name, mcp.Name or web.Name in the others' ("" for anything
+// else).
 func wikiName(e ast.Expr) string {
 	switch x := e.(type) {
 	case *ast.Ident:
 		return x.Name
 	case *ast.SelectorExpr:
-		if id, ok := x.X.(*ast.Ident); ok && (id.Name == "wiki" || id.Name == "mcp") {
+		if id, ok := x.X.(*ast.Ident); ok && (id.Name == "wiki" || id.Name == "mcp" || id.Name == "web") {
 			return x.Sel.Name
 		}
 	}

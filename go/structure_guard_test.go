@@ -325,12 +325,12 @@ var processOwn = map[string]string{
 	"internal/textsearch/search.go analyzeMu":     "analyzeCache's lock",
 	"internal/wiki/manual.go manualIndex":         "the index of Zonewiki's own docs, the same for every wiki",
 	"internal/wiki/searchindex.go goneDoc":        "a marker that is compared, never changed",
-	"static.go gzipped":                           "Zonewiki's own browser files, gzipped once: the same for every wiki",
-	"tasksembed.go mineScopeParams":               "a fixed value",
-	"tasksembed.go updatesParams":                 "a fixed value",
+	"internal/web/static.go gzipped":              "Zonewiki's own browser files, gzipped once: the same for every wiki",
+	"internal/web/tasksembed.go mineScopeParams":  "a fixed value",
+	"internal/web/tasksembed.go updatesParams":    "a fixed value",
 	"internal/wiki/users.go KeySlots":             "how many password hashes the machine works out at once, whoever asks",
 	"internal/wiki/users.go KeysDerived":          "a count for the tests (a login checks one password)",
-	"views.go partials":                           "the parsed templates, fixed from the start",
+	"internal/web/views.go partials":              "the parsed templates, fixed from the start",
 }
 
 // processState: what the process still keeps that is one listener's, not
@@ -342,9 +342,9 @@ var processOwn = map[string]string{
 var processState = []string{
 	"internal/wiki/files.go PublicDir",
 	"internal/wiki/manual.go DocsDir",
-	"server.go HandedSocket",
-	"server.go idle",
-	"server.go OnSocket",
+	"internal/web/server.go HandedSocket",
+	"internal/web/server.go idle",
+	"internal/web/server.go OnSocket",
 }
 
 // longFuncs: today's functions over maxFuncLines lines, each with the

@@ -275,7 +275,7 @@ def test_a_viewers_assistant_changes_nothing_shared(client, wiki, tool, args):
 
 
 def test_every_write_route_is_probed():
-    source = "".join(p.read_text() for p in (REPO / "go").glob("*.go") if not p.name.endswith("_test.go"))
+    source = "".join(p.read_text() for p in (REPO / "go" / "internal" / "web").glob("*.go") if not p.name.endswith("_test.go"))
     routes = {r for r in re.findall(r'HandleFunc\("([^"]+)"', source)
               if not r.startswith(("GET ", "HEAD "))}
     covered = {w[0] for w in WRITES} | EXEMPT

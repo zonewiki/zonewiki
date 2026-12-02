@@ -22,6 +22,7 @@ import (
 	"strings"
 	"time"
 	"zonefiles"
+	"zonewiki/internal/web"
 	"zonewiki/internal/wiki"
 )
 
@@ -113,7 +114,7 @@ func main() {
 	if wiki.PublicDir = *public; wiki.PublicDir == "" {
 		wiki.PublicDir = wiki.FindPublic()
 	}
-	sv := New(wk) // the routes it serves the wiki on
+	sv := web.New(wk) // the routes it serves the wiki on
 	sv.LogStartWarnings(s)
 	wk.MakeReady(format)
 	// The semantic index's worker reads tasks: after the task files are set up.
@@ -124,14 +125,14 @@ func main() {
 	srv := sv.HTTPServer()
 	sv.PrintStarted(ln, s.BaseURL)
 	sv.IdleExit(srv, *addr)
-	Serve(srv, ln)
+	web.Serve(srv, ln)
 }
 
 // listenAddress: the address --addr names, as Zonewiki listens on it
 // (ListenAddr); one beyond loopback marks the wiki published.
 func listenAddress(wk *wiki.Wiki, addr string) string {
-	addr = ListenAddr(addr, wk.Cfg.AllowRemote)
-	if !wk.Cfg.PortMapped && BeyondLoopback(addr) {
+	addr = web.ListenAddr(addr, wk.Cfg.AllowRemote)
+	if !wk.Cfg.PortMapped && web.BeyondLoopback(addr) {
 		wk.Cfg.Published = true // started by hand on the network: a login first (needsSetup)
 	}
 	return addr
@@ -154,13 +155,13 @@ var commands = map[string]func(wk *wiki.Wiki, args []string) int{
 		return evalMain(wk, args, os.Stdout, os.Stderr)
 	},
 	"manual": func(wk *wiki.Wiki, args []string) int {
-		return New(wk).ManualMain(args, os.Stdout, os.Stderr)
+		return web.New(wk).ManualMain(args, os.Stdout, os.Stderr)
 	},
 	"licenses": func(wk *wiki.Wiki, args []string) int {
 		return licensesMain(args, os.Stdout, os.Stderr)
 	},
 	"health": func(wk *wiki.Wiki, args []string) int {
-		if len(args) > 0 && IsHelp(args[0]) {
+		if len(args) > 0 && web.IsHelp(args[0]) {
 			fmt.Println(healthUsage)
 			return 0
 		}
@@ -205,7 +206,7 @@ const healthUsage = `Usage: zonewiki health [ADDR]
 // socket (unix:PATH) there is no port: healthClient connects to it.
 func healthURL(args []string) string {
 	port := "5080"
-	if len(args) > 0 && strings.HasPrefix(args[0], SocketPrefix) {
+	if len(args) > 0 && strings.HasPrefix(args[0], web.SocketPrefix) {
 		return "http://localhost/api/health"
 	}
 	if len(args) > 0 {
@@ -221,7 +222,7 @@ func healthURL(args []string) string {
 func healthClient(args []string) *http.Client {
 	client := &http.Client{Timeout: 5 * time.Second}
 	if len(args) > 0 {
-		if path, ok := strings.CutPrefix(args[0], SocketPrefix); ok {
+		if path, ok := strings.CutPrefix(args[0], web.SocketPrefix); ok {
 			client.Transport = &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 				return (&net.Dialer{}).DialContext(ctx, "unix", path)
 			}}
@@ -261,7 +262,7 @@ const licensesUsage = `Usage: zonewiki licenses
 // each under its path, so a binary passed on alone still carries them.
 func licensesMain(args []string, stdout, stderr io.Writer) int {
 	if len(args) > 0 {
-		if IsHelp(args[0]) {
+		if web.IsHelp(args[0]) {
 			fmt.Fprintln(stdout, licensesUsage)
 			return 0
 		}
