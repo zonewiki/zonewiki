@@ -99,6 +99,7 @@ What each file and folder of the repository is for.
 │   ├── words.go            # Small helpers for text that every layer uses: a text cut short (cutRunes), a word for a count (plural), a count with its word (counted), trailing newlines off (trimNewlines), a number as text (itoa)
 │   ├── views.go            # The page shell, breadcrumb, modules, menus, the settings pages' tabs (settingsTabs), side columns; templates/ (embedded)
 │   ├── pages.go            # The wiki's files: slugs, listing, sharing mode, link graph, renames, the pages that embed a list
+│   ├── pagesweb.go         # A page refused in the browser: 404, 403 for a viewer's change to a shared page, sharing mode's Hidden page (refusePage, refuseWrite)
 │   ├── markdown.go         # Markdown → HTML on goldmark, with Zonewiki's rules (checkboxes, callouts, heading ids …)
 │   ├── elementids.go       # Zonewiki's own element ids, which no heading of a page takes (headingID: "user-content-" in front)
 │   ├── math.go             # $…$ and $$…$$ math kept as TeX for KaTeX (a goldmark extension)
