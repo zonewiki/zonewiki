@@ -14,13 +14,14 @@ import (
 	"zonewiki/internal/wiki"
 )
 
-// The package's files are in layers, each file in one, and a declaration
+// Package main's files are in layers, each file in one, and a declaration
 // names only what its own layer and the layers below it declare, never one
-// above: an operation doesn't call a handler, a tool doesn't build a
-// page's view. So what a layer holds can be read, tested and changed
-// without the layers above it, as if each were a package that imports only
-// those below. Under them all are two layers of once, packages now, which
-// every layer may use and Go keeps from naming anything of package main:
+// above: a tool doesn't build a page's view, a handler doesn't run a
+// command. So what a layer holds can be read, tested and changed without
+// the layers above it, as if each were a package that imports only those
+// below. Under them all are three layers of once, packages now, which every
+// layer may use and Go keeps from naming anything of package main (a
+// program's package can't be imported):
 //
 //   - the markdown renderer (go/internal/render): markdown to HTML, math,
 //     element ids, a page's headings, sections and checkboxes as the
@@ -32,14 +33,18 @@ import (
 //     meaning. TestSemanticImportsOnlyLeaves keeps it from importing more
 //     of Zonewiki than semanticImports names, and from net/http but for
 //     the client that downloads its model.
+//   - the wiki (go/internal/wiki): the operations: pages, tasks, lists,
+//     notes, places and access, history, undo, refusals and their catalog,
+//     settings, users, mail, the files Zonewiki keeps beside the pages, and
+//     the wiki's own search: its indexes per place, who sees a document,
+//     the ranking. What holds it below the layers is Go itself (it can't
+//     import package main) and TestWikiImportsOnlyThoseBelow, which keeps
+//     it from importing more of Zonewiki than wikiImports names (the leaf
+//     packages, the renderer and the semantic index), and from net/http.
 //
-// The layers of package main, from the bottom:
+// The layers of package main, from the bottom, over the wiki:
 //
-//   - wiki: the operations: pages, tasks, lists, notes, places and access,
-//     history, undo, refusals and their catalog, settings, users, mail,
-//     the files Zonewiki keeps beside the pages, and the wiki's own
-//     search: its indexes per place, who sees a document, the ranking.
-//   - mcp: the assistants' tools and their table. It names wiki.
+//   - mcp: the assistants' tools and their table. It names the wiki.
 //   - web: the routes and their handlers, the views and templates, login,
 //     sessions, OAuth, the browser's files, the HTTP door of the
 //     assistants (/mcp). It names every layer but main.
@@ -58,18 +63,16 @@ import (
 // in a declaration of a file F that denotes a function, method, type,
 // variable, constant or field declared in a file G of the package, G's
 // layer above F's, is one reference; a method or field counts in the file
-// that declares it (Wiki.Now in clock.go, a field of Wiki in wiki.go).
+// that declares it (tools.wk in mcp.go, a field of server in server.go).
 // One declaration naming one thing several times is one reference. Not
 // seen: what is reached without being named (a method called through an
-// interface, a value of a type above handed through), and a file go build
-// leaves out here (ctime_other.go): it is in the table, and read as the
-// files of its system are.
+// interface, a value of a type above handed through).
 //
 // TestTheTypesAgreeWithTheLayers holds the types to the table: a method is
 // declared in the layer of its type, as Go will want it in its type's
 // package; what the tools have of the wiki they have through their own
-// type, tools, and the web layer through its own, server, so Go refuses an
-// operation's call to a tool or a handler before any guard runs.
+// type, tools, and the web layer through its own, server, so Go refuses a
+// tool's call to a handler before any guard runs.
 
 // layerFiles: the layers from the bottom, each with its files. Every file of
 // the package but its tests is in one, also those of another system.
@@ -260,6 +263,64 @@ func TestSemanticImportsOnlyLeaves(t *testing.T) {
 	}
 }
 
+// wikiImports: the packages of Zonewiki the wiki (go/internal/wiki)
+// imports, each with why: leaf packages, which import nothing of Zonewiki
+// or only other leaves, the renderer and the semantic index, which import
+// only leaves, and Zonewiki's own files. Not package main (Go refuses that
+// anyway), nor a package of the tools or the web: the wiki is what they
+// call, and it says what it did or why it refused.
+var wikiImports = map[string]string{
+	"zonefiles":                      "Zonewiki's own files built into the binary: the browser code and the docs Help and zone_help show (files.go)",
+	"zonewiki/internal/asker":        "who asks, as every question of who may see or change something takes it",
+	"zonewiki/internal/atomicfile":   "a file written so that no reader sees half of it: the registries, the settings' companions, the caches",
+	"zonewiki/internal/gitrepo":      "git run in the wiki's repository, under a time limit (gitstore.go)",
+	"zonewiki/internal/jsonobj":      "JSON read a member at a time: task requests and task files",
+	"zonewiki/internal/mdimport":     "a folder of markdown notes turned into pages and files, for Import pages (imports.go)",
+	"zonewiki/internal/mdtext":       "markdown source text: frontmatter, code, headings and anchors, wikilinks, checkboxes, slugs",
+	"zonewiki/internal/render":       "a page's text as HTML, its headings, sections and checkboxes as the parser finds them",
+	"zonewiki/internal/semantic":     "the semantic index, which the wiki hands its pages and tasks (semantic.go) and asks by meaning",
+	"zonewiki/internal/settingsfile": "the settings file's format, read strictly and edited a line at a time",
+	"zonewiki/internal/taskfiles":    "the task store: the task files, lists.json, their locks",
+	"zonewiki/internal/taskmodel":    "a task, its owner and its series, as the store keeps them",
+	"zonewiki/internal/textsearch":   "BM25 over a place's docs, its index files, the words of a query",
+	"zonewiki/internal/wikiarchive":  "a whole wiki as one file, for export and import",
+}
+
+// TestWikiImportsOnlyThoseBelow: the wiki's files, its tests too, import of
+// Zonewiki only what wikiImports names, and nothing of net/http: it is below
+// the web layer, which reads requests and writes answers for it.
+func TestWikiImportsOnlyThoseBelow(t *testing.T) {
+	names, _ := filepath.Glob("internal/wiki/*.go")
+	if len(names) == 0 {
+		t.Fatal("no files in internal/wiki: the guard would pass whatever the wiki imports")
+	}
+	fset := token.NewFileSet()
+	for _, name := range names {
+		f, err := parser.ParseFile(fset, name, nil, parser.ImportsOnly)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, im := range f.Imports {
+			path, _ := strconv.Unquote(im.Path.Value)
+			if (path == "zonewiki" || path == "zonefiles" || strings.HasPrefix(path, "zonewiki/")) && wikiImports[path] == "" {
+				t.Errorf("%s imports %s: the wiki imports of Zonewiki only the packages below it that wikiImports names (layers_guard_test.go). "+
+					"What a tool or a handler does with an operation's answer stays in package main; "+
+					"a pure helper the wiki needs lives in it or in a leaf package.", name, path)
+			}
+			if path == "net/http" || strings.HasPrefix(path, "net/http/") {
+				t.Errorf("%s imports %s: below the web layer nothing names net/http, the wiki neither. "+
+					"An operation is handed what it needs of a request (who asks, the form's values) and says what it did or why it refused; "+
+					"the handler, in a web file of package main, reads the request and writes the answer.", name, path)
+			}
+		}
+	}
+	for path := range wikiImports {
+		if path != "zonefiles" && !strings.HasPrefix(path, "zonewiki/internal/") {
+			t.Errorf("wikiImports names %s, which is no package of go/internal/", path)
+		}
+	}
+}
+
 // layerOfFiles: a layer by its name, and its files.
 type layerOfFiles struct {
 	layer string
@@ -305,12 +366,12 @@ func TestEveryFileHasALayer(t *testing.T) {
 // layer of its type, the layer of the file that declares the type. Go wants
 // a method in its type's package, so this is what the layers need to become
 // packages; and with each layer's functions on its own type, Go itself
-// refuses what the table forbids most often. The wiki layer's functions
-// that reach the wiki are methods of *Wiki, the tools' of *tools (mcp.go),
-// the web layer's of *server (server.go), and the main layer, the top,
-// keeps nothing of its own and has no type: its functions take wk *Wiki
-// first. An operation has a *Wiki, and a *Wiki has no tools and no server,
-// so it can't call a tool or a handler. No exceptions.
+// refuses what the table forbids most often. The tools' functions that reach
+// the wiki are methods of *tools (mcp.go), the web layer's of *server
+// (server.go), and the main layer, the top, keeps nothing of its own and has
+// no type: its functions take wk *wiki.Wiki first. A tool has a *tools, and a
+// *tools has no server, so it can't call a handler; the wiki's own methods
+// are its package's, as Go wants. No exceptions.
 func TestTheTypesAgreeWithTheLayers(t *testing.T) {
 	s, _ := readTypedSource(t)
 	layer := fileLayers()
@@ -340,21 +401,12 @@ func TestTheTypesAgreeWithTheLayers(t *testing.T) {
 			}
 			var how string
 			switch {
-			case typ == "Wiki" && mine.name == "mcp":
-				how = "A tool's function that reaches the wiki is a method of *tools (mcp.go), its receiver tl, and asks the wiki as tl.wk; " +
-					"an operation the tools and the web call goes in a file of the wiki layer."
-			case typ == "Wiki" && mine.name == "web":
-				how = "A function of the web layer that reaches the wiki is a method of *server, its receiver sv, and asks the wiki as sv.wk; " +
-					"an operation the other layers call goes in a file of the wiki layer."
-			case typ == "Wiki" && mine.name == "main":
-				how = "The main layer has no type of its own: its function that reaches the wiki takes wk *Wiki first (userMain(wk, …)); " +
-					"an operation the other layers call goes in a file of the wiki layer."
 			case typ == "tools":
-				how = "The tools are the mcp layer's: a function of another layer that reaches the wiki is a method of *Wiki (wiki layer) or *server (web layer), " +
-					"or takes wk *Wiki first (main layer), and one that runs a tool goes in an mcp file."
+				how = "The tools are the mcp layer's: a function of another layer that reaches the wiki is a method of *server (web layer) " +
+					"or takes wk *wiki.Wiki first (main layer), and one that runs a tool goes in an mcp file."
 			case typ == "server":
-				how = "The server is the web layer's: a function of another layer that reaches the wiki is a method of *Wiki (wiki layer) or *tools (mcp layer), " +
-					"or takes wk *Wiki first (main layer), and one that serves a route goes in a web file."
+				how = "The server is the web layer's: a function of another layer that reaches the wiki is a method of *tools (mcp layer) " +
+					"or takes wk *wiki.Wiki first (main layer), and one that serves a route goes in a web file."
 			default:
 				how = fmt.Sprintf("If it names nothing of the %s layer, move it, whole, to a file of the %s layer (%s, or where it fits); "+
 					"if it does, it is the %s layer's: a function that takes the %s first, or in a layer with a type of its own "+
@@ -515,7 +567,7 @@ func layerRefs(s *source) []layerRef {
 }
 
 // fieldOwners: the named struct types of the package and of net/http by
-// their fields, so that a field is named with its type (Wiki.Cfg,
+// their fields, so that a field is named with its type (server.wk,
 // http.Request.URL).
 func fieldOwners(s *source) map[*types.Var]string {
 	owners := map[*types.Var]string{}
@@ -534,7 +586,7 @@ func fieldOwners(s *source) map[*types.Var]string {
 			if p, ok := t.(*types.Pointer); ok {
 				t = p.Elem()
 			}
-			if inner, ok := t.(*types.Struct); ok { // a struct written in place: Wiki.SearchDocCache.mu
+			if inner, ok := t.(*types.Struct); ok { // a struct written in place: initializeResult.Capabilities.Tools
 				walk(owner+"."+field.Name(), inner)
 			}
 		}
@@ -552,8 +604,9 @@ func fieldOwners(s *source) map[*types.Var]string {
 }
 
 // objName: how a reference names what it names: a function, type, variable
-// or constant by its name, a method or field with its type's (Wiki.Now,
-// Wiki.Cfg), and what is net/http's with "http." in front.
+// or constant by its name, a method or field with its type's (server.page,
+// server.wk), what is another package's with its name in front (wiki.Logf,
+// wiki.Wiki.Now), net/http's as "http.".
 func objName(obj types.Object, owners map[*types.Var]string) string {
 	name := obj.Name()
 	switch x := obj.(type) {
