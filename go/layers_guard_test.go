@@ -28,11 +28,12 @@ import (
 // than the leaf packages renderImports names, or net/http. From the
 // bottom:
 //
-//   - search: the index machinery, the ranking, the semantic index and
-//     its model.
+//   - search: the semantic index and its model.
 //   - wiki: the operations: pages, tasks, lists, notes, places and access,
 //     history, undo, refusals and their catalog, settings, users, mail,
-//     the files Zonewiki keeps beside the pages. It names search.
+//     the files Zonewiki keeps beside the pages, and the wiki's own
+//     search: its indexes per place, who sees a document, the ranking. It
+//     names search.
 //   - mcp: the assistants' tools and their table. It names wiki and
 //     search.
 //   - web: the routes and their handlers, the views and templates, login,
@@ -78,8 +79,6 @@ var layerFiles = []layerOfFiles{
 		"embed.go",
 		"embed_model.go",
 		"embedtest.go",
-		"searchindex.go",
-		"searchrank.go",
 	}},
 	{"wiki", []string{
 		"access.go",
@@ -128,6 +127,8 @@ var layerFiles = []layerOfFiles{
 		"refusal.go",
 		"retrieval.go",
 		"searchdocs.go",
+		"searchindex.go",
+		"searchrank.go",
 		"secret.go",
 		"settingsedit.go",
 		"signup.go",
@@ -269,13 +270,11 @@ type layerCount struct{ up, http int }
 // the web layer today, each with how many, as TestNoLayerNamesOneAbove
 // counts them. A file that names neither has no entry.
 var layerDebt = map[string]layerCount{
-	"digest.go":      {2, 0},
-	"embed.go":       {40, 11},
-	"embedtest.go":   {2, 0},
-	"pages.go":       {2, 2},
-	"searchindex.go": {92, 0},
-	"searchrank.go":  {37, 0},
-	"wiki.go":        {8, 0},
+	"digest.go":    {2, 0},
+	"embed.go":     {40, 11},
+	"embedtest.go": {2, 0},
+	"pages.go":     {2, 2},
+	"wiki.go":      {8, 0},
 }
 
 // TestEveryFileHasALayer: every file of the package but its tests is in
