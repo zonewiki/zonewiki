@@ -203,6 +203,31 @@ func TestTheQuestionSaysWhoGainsAndWhoLoses(t *testing.T) {
 	}
 }
 
+// A folder whose pages land in different spaces (a main-space folder
+// holding dev/ and ops/, moved to spaces) is asked once, naming each space
+// with its own pages and who loses them there; one yes moves them all.
+func TestAFolderMovedIntoSeveralSpacesNamesEach(t *testing.T) {
+	wk := moveWiki(t)
+	writeTestPage(t, wk, "foo/dev/a.md")
+	writeTestPage(t, wk, "foo/dev/b.md")
+	writeTestPage(t, wk, "foo/ops/c.md")
+	alice := AsUser("alice")
+	_, err := wk.CheckFolderMove(alice, "foo", "spaces", false)
+	q, ok := asked(err)
+	if !ok {
+		t.Fatalf("foo → spaces: %v, not asked", err)
+	}
+	for _, want := range []string{"bob, dana and erin will no longer see 2 pages (foo/dev/a …): in dev, @dev sees it.",
+		"carol, dana, erin and vera will no longer see “foo/ops/c”: in ops, @ops sees it."} {
+		if !strings.Contains(q, want) {
+			t.Errorf("foo → spaces: %q, not %q", q, want)
+		}
+	}
+	if _, err := wk.CheckFolderMove(alice, "foo", "spaces", true); err != nil {
+		t.Errorf("foo → spaces, asked: %v", err)
+	}
+}
+
 // A guide is written only by who may write it, so a page goes to a
 // guide's name, leaves one or makes a folder of guides move only by them:
 // an editor renames neither the wiki's guide nor a page to AGENTS.md in

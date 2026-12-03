@@ -231,6 +231,22 @@ def test_rename_page_is_told_the_question_and_confirms_the_name(client, wiki):
     assert "Renamed page" in mcp(client, "alice", "rename_page", slug="spaces/dev/roadmap", new_slug="spaces/dev/road")
 
 
+def test_a_folder_moved_into_several_spaces_is_asked_once_naming_each(client, wiki):
+    """A folder whose pages land in dev and in ops: one question, each space
+    with its own pages and who loses them; one yes moves them all."""
+    for page in ("foo/dev/a.md", "foo/ops/b.md"):
+        (wiki / page).parent.mkdir(parents=True, exist_ok=True)
+        (wiki / page).write_text("# Page\n")
+    git(wiki, "add", "-A")
+    git(wiki, "commit", "-qm", "foo")
+    out = mcp(client, "alice", "rename_page", slug="foo/", new_slug="spaces")
+    assert out.startswith("Not moved: ") and 'confirm="spaces/"' in out, out
+    assert "bob, dana and erin will no longer see “foo/dev/a”: in dev, @dev sees it." in out, out
+    assert "carol, dana, erin and vera will no longer see “foo/ops/b”: in ops, @ops sees it." in out, out
+    out = mcp(client, "alice", "rename_page", slug="foo/", new_slug="spaces", confirm="spaces/")
+    assert (wiki / "spaces/dev/a.md").exists() and (wiki / "spaces/ops/b.md").exists() and not (wiki / "foo").exists(), out
+
+
 def test_an_admins_assistant_moves_only_where_she_writes(client, wiki):
     out = mcp(client, "dana", "rename_page", slug="plans", new_slug="spaces/dev/plans", confirm="spaces/dev/plans")
     gone = mcp(client, "dana", "rename_page", slug="plans", new_slug="spaces/nothere/plans", confirm="spaces/nothere/plans")

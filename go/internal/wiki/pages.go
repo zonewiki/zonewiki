@@ -1315,40 +1315,57 @@ func (wk *Wiki) checkReaders(moves map[string]string, asked bool) error {
 // pages and who will see them for the first time, by name (losers both
 // ways), and the space they go to by its title and its member list as
 // written (spaceWords), or that the same people see it there. A folder's
-// move asks once, of all its pages: the spaces are those of its first page
-// that changes space (A–Z), the people those of them all.
+// move asks once, of all its pages: one sentence for each pair of spaces
+// its pages leave and enter (by its first page A–Z), each naming its own
+// pages and people.
 func (wk *Wiki) moveQuestion(moves map[string]string) (said, bool) {
-	var crossing, lost, gained []string
+	type crossing struct {
+		from, to Place
+		pages    []string
+	}
+	var all []*crossing
 	for _, o := range SortedKeys(moves) {
 		from, to := wk.PlaceOf(o), wk.PlaceOf(moves[o])
 		if from == to {
 			continue
 		}
-		crossing = append(crossing, o)
-		lost = append(lost, wk.losers(from, to)...)
-		gained = append(gained, wk.losers(to, from)...)
+		i := slices.IndexFunc(all, func(c *crossing) bool { return c.from == from && c.to == to })
+		if i < 0 {
+			i = len(all)
+			all = append(all, &crossing{from: from, to: to})
+		}
+		all[i].pages = append(all[i].pages, o)
 	}
-	if len(crossing) == 0 {
+	if len(all) == 0 {
 		var none said
 		return none, false
 	}
-	o := crossing[0]
-	what := msgQuoted.With(o)
-	if len(crossing) > 1 {
-		what = msgMovePages.With(len(crossing), o)
+	ask := wk.crossingQuestion(all[0].from, all[0].to, all[0].pages)
+	for _, c := range all[1:] {
+		ask = msgMoveAskThen.With(ask, wk.crossingQuestion(c.from, c.to, c.pages))
 	}
-	_, _, now := wk.spaceWords(wk.PlaceOf(o))
-	title, list, sees := wk.spaceWords(wk.PlaceOf(moves[o]))
-	losing, gaining := people(lost), people(gained)
+	return ask, true
+}
+
+// crossingQuestion: moveQuestion's sentence of the pages (A–Z) that leave
+// the space from for the space to.
+func (wk *Wiki) crossingQuestion(from, to Place, pages []string) said {
+	what := msgQuoted.With(pages[0])
+	if len(pages) > 1 {
+		what = msgMovePages.With(len(pages), pages[0])
+	}
+	_, _, now := wk.spaceWords(from)
+	title, list, sees := wk.spaceWords(to)
+	losing, gaining := people(wk.losers(from, to)), people(wk.losers(to, from))
 	switch {
 	case losing != nil && gaining != nil:
-		return msgMoveAskBoth.With(losing, what, gaining, title, sees), true
+		return msgMoveAskBoth.With(losing, what, gaining, title, sees)
 	case losing != nil:
-		return msgMoveAskLose.With(losing, what, title, sees), true
+		return msgMoveAskLose.With(losing, what, title, sees)
 	case gaining != nil:
-		return msgMoveAskGain.With(what, list, title, now, gaining), true
+		return msgMoveAskGain.With(what, list, title, now, gaining)
 	}
-	return msgMoveAskSame.With(what, title, sees, now), true
+	return msgMoveAskSame.With(what, title, sees, now)
 }
 
 // namesOr: names in a row, the first most of them and how many more
