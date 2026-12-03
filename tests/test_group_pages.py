@@ -299,8 +299,9 @@ def test_a_folder_of_no_group_is_seen_by_no_one(client, wiki):
         listed = [p["slug"] for p in client.get("/api/pages-list", headers=HOST).get_json()]
         assert not any(s.startswith(("spaces/ghosts", "spaces/loose", "spaces/Not")) for s in listed)
     log = client.live.log.read_text()
-    assert "spaces/ghosts is in spaces/ but the folder of no group anyone is in" in log and "spaces/loose.md is in spaces/" in log
-    assert "spaces/dev is in" not in log
+    named = next(line for line in log.splitlines() if "no space's file names them" in line)
+    assert "spaces/ghosts" in named and "spaces/loose.md" in named and "--existing-folder" in named
+    assert "spaces/dev" not in log
 
 
 def test_without_users_spaces_is_an_ordinary_folder(client, wiki_dir):
