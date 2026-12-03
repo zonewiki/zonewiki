@@ -55,7 +55,13 @@ func (wk *Wiki) wikiGuidePulls() map[string]bool {
 // readGuidePulls: wikiGuidePulls read now, not kept, as they would be with
 // the files of over (each by its path as SafePath gives it) holding the
 // text over gives (nil: not there): what a write would make the wiki's
-// guide pull in (guidePullsRefused).
+// guide pull in (guidePullsRefused). Read breadth first: the guides at the
+// top first, then what they pull in, and so on, each file read where it is
+// nearest to the top, ImportDepth steps at most. So a file's lines are read
+// or not by how near a guide pulls it in, never by the order the files are
+// read in, and taking a file away (a delete, a move, a line removed) can
+// only make the guide pull in less: every file is as far from the top as
+// before or farther.
 func (wk *Wiki) readGuidePulls(over map[string]*string) map[string]bool {
 	root := ResolvePath(wk.Cfg.Data)
 	textOf := func(file string) (string, bool) {
@@ -64,27 +70,6 @@ func (wk *Wiki) readGuidePulls(over map[string]*string) map[string]bool {
 		}
 		text, err := ReadText(file)
 		return text, err == nil
-	}
-	slugs := map[string]bool{}
-	var follow func(file string, depth int)
-	follow = func(file string, depth int) {
-		text, ok := textOf(file)
-		if !ok || depth >= ImportDepth {
-			return
-		}
-		for _, line := range mdtext.SplitLines(text) {
-			m := ImportRE.FindStringSubmatch(strings.TrimSpace(mdtext.LineBody(line)))
-			if m == nil {
-				continue
-			}
-			target := ResolvePath(filepath.Join(filepath.Dir(file), m[1]))
-			rel, ok := RelInside(root, target)
-			slug := strings.TrimSuffix(filepath.ToSlash(rel), ".md")
-			if ok && inMainFolder(filepath.ToSlash(rel)) && !slugs[slug] {
-				slugs[slug] = true
-				follow(target, depth+1)
-			}
-		}
 	}
 	tops := map[string]bool{}
 	top, _ := os.ReadDir(root)
@@ -98,10 +83,70 @@ func (wk *Wiki) readGuidePulls(over map[string]*string) map[string]bool {
 			tops[file] = true // one a write makes (a page renamed to wiki-guide)
 		}
 	}
-	for _, file := range slices.Sorted(maps.Keys(tops)) {
-		follow(file, 0)
+	slugs := map[string]bool{}
+	level := slices.Sorted(maps.Keys(tops))
+	queued := maps.Clone(tops)
+	for depth := 0; depth < ImportDepth && len(level) > 0; depth++ {
+		var next []string
+		for _, file := range level {
+			text, ok := textOf(file)
+			if !ok {
+				continue
+			}
+			for _, line := range mdtext.SplitLines(text) {
+				m := ImportRE.FindStringSubmatch(strings.TrimSpace(mdtext.LineBody(line)))
+				if m == nil {
+					continue
+				}
+				target, ok := PullTarget(root, file, m[1])
+				rel, inside := RelInside(root, target)
+				if !ok || !inside || !inMainFolder(filepath.ToSlash(rel)) {
+					continue
+				}
+				slugs[strings.TrimSuffix(filepath.ToSlash(rel), ".md")] = true
+				if !queued[target] {
+					queued[target] = true
+					next = append(next, target)
+				}
+			}
+		}
+		level = next
 	}
 	return slugs
+}
+
+// PullTarget: the file a line "@spec" in the guide file guide pulls in
+// (both in the wiki's folder root, resolved), and ok; not ok for a spec
+// that pulls nothing: one that holds a ?, #, [, ( or % (a link's text, an
+// address or an escape, never a file's path as the guide's writer sees
+// it), or one that leaves root at any step, even to come back
+// ("../wiki/x.md", "a/../../wiki/x.md"). A link's re-spelling (a rename,
+// a tag's) then never turns a line into a pull of another page: what
+// pulls in a page names it plainly.
+func PullTarget(root, guide, spec string) (string, bool) {
+	if strings.ContainsAny(spec, "?#[(%") {
+		return "", false
+	}
+	dir, ok := RelInside(root, filepath.Dir(guide))
+	if !ok {
+		return "", false
+	}
+	depth := 0 // how deep in root the line is at
+	if dir != "." {
+		depth = len(strings.Split(filepath.ToSlash(dir), "/"))
+	}
+	for _, part := range strings.Split(filepath.ToSlash(spec), "/") {
+		switch part {
+		case "", ".":
+		case "..":
+			if depth--; depth < 0 {
+				return "", false
+			}
+		default:
+			depth++
+		}
+	}
+	return ResolvePath(filepath.Join(filepath.Dir(guide), spec)), true
 }
 
 // guideAtTop: name is the file of one of the wiki's guide's own at the

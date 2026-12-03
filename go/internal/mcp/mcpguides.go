@@ -42,9 +42,10 @@ var (
 )
 
 // guideText: a guide file's text with its imports in place. Files in seen
-// (already part of another guide) are left out; an import that isn't a page
-// of the wiki, of another place than the guide's (a guide pulls in only
-// pages of its own place), or one user may not see, stays as written.
+// (already part of another guide) are left out; an import that pulls
+// nothing (wiki.PullTarget), isn't a page of the wiki, is of another place
+// than the guide's (a guide pulls in only pages of its own place), or one
+// user may not see, stays as written.
 func (tl *Tools) guideText(path string, user asker.Asker, seen map[string]bool, depth int) string {
 	seen[path] = true
 	text, err := readPageText(path)
@@ -58,8 +59,8 @@ func (tl *Tools) guideText(path string, user asker.Asker, seen map[string]bool, 
 	for _, line := range mdtext.SplitLines(text) {
 		line = mdtext.LineBody(line)
 		if m := wiki.ImportRE.FindStringSubmatch(strings.TrimSpace(line)); m != nil && depth < wiki.ImportDepth {
-			target := wiki.ResolvePath(filepath.Join(filepath.Dir(path), m[1]))
-			if rel, ok := wiki.RelInside(root, target); ok {
+			target, pulls := wiki.PullTarget(root, path, m[1])
+			if rel, ok := wiki.RelInside(root, target); pulls && ok {
 				if st, err := os.Stat(target); err == nil && st.Mode().IsRegular() &&
 					tl.wk.SafePath(strings.TrimSuffix(filepath.ToSlash(rel), ".md")) == target &&
 					tl.wk.PlaceOf(filepath.ToSlash(rel)) == place && tl.wk.CanSee(user, strings.TrimSuffix(filepath.ToSlash(rel), ".md")) {

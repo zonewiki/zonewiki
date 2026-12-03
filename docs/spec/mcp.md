@@ -836,7 +836,7 @@ The user's instructions for writing the pages in a folder and its subfolders liv
 `wiki-guide` and a `CLAUDE.md`/`AGENTS.md` at the root are the whole wiki's.
 The guides for a page (`folderGuides`) are the root's, then each folder's on the way down to the page's: a space's guide only for a page or folder of that space, and of those the asker reads.
 A line that is only `@other.md` is replaced by that page's text, relative to the guide's folder (`guideText`, Claude Code's import), at most 3 deep, where that page is of the guide's own place and the asker reads it; any other stays as written.
-An import that isn't a page of the wiki stays as written.
+An import that isn't a page of the wiki stays as written, and so does one that pulls in nothing (a path with `?`, `#`, `[`, `(` or `%`, or one that leaves the wiki's folder on the way: Guides in `docs/spec/users.md`).
 A file already part of another guide is left out, so a root `CLAUDE.md` holding just `@wiki-guide.md` adds nothing.
 Empty guides don't count.
 

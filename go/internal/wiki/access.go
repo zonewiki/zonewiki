@@ -196,9 +196,9 @@ func (wk *Wiki) guideImports() map[string]bool {
 			if m == nil {
 				continue
 			}
-			target := ResolvePath(filepath.Join(filepath.Dir(guide), m[1]))
+			target, ok := PullTarget(root, guide, m[1])
 			// A guide pulls in only pages of its own place.
-			if wk.samePlace(root, guide, target) && !files[target] {
+			if ok && wk.samePlace(root, guide, target) && !files[target] {
 				files[target] = true
 				follow(target, depth+1)
 			}
