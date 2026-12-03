@@ -776,17 +776,33 @@ func (wk *Wiki) SettingsError() string {
 // ReloadEvery), its settings take effect between requests (betweenRequests).
 // A file with an error, or one that is gone, keeps the settings from before,
 // and the log says why (settingsFailed).
-func (wk *Wiki) ReloadSettings() {
-	if s := wk.takeSettings(); s != nil {
-		// The first users: format 2 first, noshare in spaces/ too
-		// (spacesmove.go); what can't be keeps the settings from before.
-		s, err := wk.usersCame(wk.LatestSettings(), s)
-		if err != nil {
-			wk.settingsFailed(err)
-			return
-		}
-		wk.betweenRequests(s)
+func (wk *Wiki) ReloadSettings() { _ = wk.reloadSettings() }
+
+// reloadSettings: ReloadSettings, one look at a time from the file's read
+// to the settings put in effect (reloadMu), so two never cross; returns
+// why the file's settings were refused, nil when they were taken or
+// nothing changed. Only settings takeSettings checked are put in effect:
+// the first users (usersCame: format 2 first, noshare in spaces/ too) add
+// to the file takeSettings read, and where the file changed since, nothing
+// is taken from this look and the next takes the newest through the checks.
+func (wk *Wiki) reloadSettings() error {
+	wk.reloadMu.Lock()
+	defer wk.reloadMu.Unlock()
+	s, f, err := wk.takeSettings()
+	if s == nil {
+		return err
 	}
+	s, err = wk.usersCame(wk.LatestSettings(), s, f)
+	switch {
+	case errors.Is(err, errSettingsMoved):
+		wk.lastStat = nil // the next look takes the newest file
+		return nil
+	case err != nil:
+		wk.settingsFailed(err)
+		return err
+	}
+	wk.betweenRequests(s)
+	return nil
 }
 
 // A request sees one set of settings from its checks to its answer: else
@@ -911,13 +927,12 @@ func (wk *Wiki) LatestSettings() *Settings {
 	return wk.Current.Load()
 }
 
-// takeSettings: a changed file's settings, to put in effect; nil if the
-// file is as it was or has an error.
-func (wk *Wiki) takeSettings() (s *Settings) {
-	wk.reloadMu.Lock()
-	defer wk.reloadMu.Unlock()
+// takeSettings: a changed file's settings, to put in effect, and the file
+// they were read from; nil if the file is as it was or has an error (and
+// the error). Called with reloadMu held.
+func (wk *Wiki) takeSettings() (s *Settings, f *settingsfile.File, err error) {
 	if time.Since(wk.lastLook) < ReloadEvery {
-		return nil
+		return nil, nil, nil
 	}
 	wk.lastLook = time.Now()
 	path := wk.ConfigPath()
@@ -927,17 +942,18 @@ func (wk *Wiki) takeSettings() (s *Settings) {
 	}
 	if st == nil && wk.lastStat == nil || st != nil && wk.lastStat != nil && os.SameFile(st, wk.lastStat) &&
 		st.ModTime().Equal(wk.lastStat.ModTime()) && st.Size() == wk.lastStat.Size() {
-		return nil
+		return nil, nil, nil
 	}
 	if st == nil {
 		// Gone (or between an editor's delete and write): keep what Zonewiki
 		// has, as taking it away could open the wiki.
 		wk.lastStat = nil
-		wk.settingsFailed(fmt.Errorf("%s was removed: Zonewiki keeps the settings it had until it is back, or a restart", ConfigName()))
-		return nil
+		err := fmt.Errorf("%s was removed: Zonewiki keeps the settings it had until it is back, or a restart", ConfigName())
+		wk.settingsFailed(err)
+		return nil, nil, err
 	}
 	wk.lastStat = st
-	f, err := ReadConfigFile(path)
+	f, err = ReadConfigFile(path)
 	if err == nil {
 		s, err = LoadSettings(f)
 	}
@@ -949,11 +965,11 @@ func (wk *Wiki) takeSettings() (s *Settings) {
 	}
 	if err != nil {
 		wk.settingsFailed(err)
-		return nil
+		return nil, nil, err
 	}
 	wk.settingsErr.Store(nil)
 	warnReadable(path)
-	return s
+	return s, f, nil
 }
 
 // SettingsChange: what changed, for the log ("Change settings: add user

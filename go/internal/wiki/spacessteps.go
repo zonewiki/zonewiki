@@ -39,7 +39,7 @@ func (wk *Wiki) spacesSteps(m *spacesMove) []func() error {
 		func() error { return wk.renameFormerFolders(m) },
 		func() error { return wk.writeSpacesPages(m) },
 		func() error { wk.tasksToSpaces(m); return nil },
-		func() error { wk.stateToSpaces(m); return nil },
+		func() error { return wk.stateToSpaces(m) },
 		func() error { return wk.commitSpacesMove(m) },
 		func() error { return wk.finishSpacesMove(m) },
 	}
@@ -491,29 +491,23 @@ func (wk *Wiki) finishSpacesMove(m *spacesMove) error {
 	return nil
 }
 
-// spacesCommitted: the move's commit is in the history (with git). By its
-// hash when the journal has it (Commit: the commit made, an ancestor of
-// the last one); else by the last commit, the move's by its message, its
-// .zone-format saying 2 and nothing of the old folders in it (a start
-// killed between the commit and the journal's note of it); else by what
-// lies on disk: the last commit's .zone-format says 2, git status shows
+// spacesCommitted: the move's commit is in the history (with git), and no
+// revert took it back since: the last commit says format 2 and holds
+// nothing of the old folders (headIsMoved), and the move's commit is
+// there by its hash when the journal has it (Commit, an ancestor of the
+// last one), or is the last one by its message (a start killed between the
+// commit and the journal's note of it); else by what lies on disk: git status shows
 // nothing of what the move commits (spacesCommitPaths: the folders, the
 // pages, the task files, .zone-format; what git ignores aside), and each
 // page holds the journal's text or is kept (a move with nothing left to
 // commit). What changed after the move's commit is ordinary work, no part
 // of it.
 func (wk *Wiki) spacesCommitted(m *spacesMove) bool {
-	if m.Commit != "" && wk.RunGit("merge-base", "--is-ancestor", m.Commit, "HEAD").Code == 0 {
-		return true
-	}
-	if strings.TrimSpace(wk.RunGit("show", "HEAD:"+FormatFileName).Stdout) != strconv.Itoa(spacesFormat) {
+	if !wk.headIsMoved(m) {
 		return false
 	}
-	froms := []string{"ls-tree", "-r", "--name-only", "HEAD", "--"}
-	for _, f := range m.Folders {
-		froms = append(froms, f.From)
-	}
-	if wk.headCommit().subject == spacesMoveMessage && strings.TrimSpace(wk.RunGit(froms...).Stdout) == "" {
+	if m.Commit != "" && wk.RunGit("merge-base", "--is-ancestor", m.Commit, "HEAD").Code == 0 ||
+		wk.headCommit().subject == spacesMoveMessage {
 		return true
 	}
 	rels := []string{"--no-optional-locks", "status", "--porcelain", "-z", "--untracked-files=all", "--"}
@@ -535,6 +529,19 @@ func (wk *Wiki) spacesCommitted(m *spacesMove) bool {
 	return true
 }
 
+// headIsMoved: the last commit says format 2 and holds nothing of the
+// folders m moves: no revert took the move back.
+func (wk *Wiki) headIsMoved(m *spacesMove) bool {
+	if strings.TrimSpace(wk.RunGit("show", "HEAD:"+FormatFileName).Stdout) != strconv.Itoa(spacesFormat) {
+		return false
+	}
+	froms := []string{"ls-tree", "-r", "--name-only", "HEAD", "--"}
+	for _, f := range m.Folders {
+		froms = append(froms, f.From)
+	}
+	return strings.TrimSpace(wk.RunGit(froms...).Stdout) == ""
+}
+
 // spacesFoldersNamed: the move's folders, old and new, as a commit by hand
 // names them.
 func (wk *Wiki) spacesFoldersNamed(m *spacesMove) string {
@@ -546,12 +553,13 @@ func (wk *Wiki) spacesFoldersNamed(m *spacesMove) string {
 }
 
 // stateToSpaces: what .zone/ keeps by a page's path follows the folders
-// (watchesToSpaces, draftsToSpaces, indexesToSpaces, noshareToSpaces).
-func (wk *Wiki) stateToSpaces(m *spacesMove) {
+// (watchesToSpaces, draftsToSpaces, indexesToSpaces, noshareToSpaces);
+// noshare's folders that can't be said in spaces/ stop the start.
+func (wk *Wiki) stateToSpaces(m *spacesMove) error {
 	wk.watchesToSpaces(m)
 	wk.draftsToSpaces(m)
 	wk.indexesToSpaces(m)
-	wk.noshareToSpaces()
+	return wk.noshareToSpaces()
 }
 
 // watchesToSpaces: every user's watches of what moved, what they have seen
@@ -653,43 +661,45 @@ func noshareAdded(s *Settings) (string, bool) {
 }
 
 // noshareToSpaces: noshareAdded, at start, written into the settings file
-// and taken (ChangeSettings), when the wiki comes to format 2.
-func (wk *Wiki) noshareToSpaces() {
+// and taken (ChangeSettings), when the wiki comes to format 2; what can't
+// be written stops the start, as sharing mode would show what noshare hid.
+func (wk *Wiki) noshareToSpaces() error {
 	value, added := noshareAdded(wk.Settings())
 	if !added {
-		return
+		return nil
 	}
 	if err := wk.ChangeSettings("", func(f *settingsfile.File) error {
 		f.Set("", "noshare", value)
 		return nil
 	}); err != nil {
-		Logf("noshare in %s names folders in private/ and groups/ alone, and sharing mode shows what is in their places in spaces/: "+
-			"add them (zonewiki config set noshare …): %v", ConfigName(), err)
+		return fmt.Errorf("noshare in %s names folders in private/ and groups/, and their places in spaces/ can't be added (%v), "+
+			"so sharing mode would show what it hid: mend that, or set noshare yourself (zonewiki config set noshare %q), and start again", ConfigName(), err, value)
 	}
+	return nil
 }
 
-// noshareInFile: noshareAdded of s, the settings a reload is taking,
-// written into the settings file, and the settings to take instead of s,
-// read back from what was written; s itself when nothing is added. Called
-// by the reload itself (usersCame), so it writes the file without
-// reloading it: the reload takes what it returns.
-func (wk *Wiki) noshareInFile(s *Settings) (*Settings, error) {
+// noshareInFile: noshareAdded of s, the settings a reload is taking, added
+// to f, the file takeSettings read them from, and written, and the
+// settings to take instead of s, read back from what was written; s
+// itself when nothing is added. errSettingsMoved when the file changed
+// since it was read: nothing is written, and the next look takes the
+// newest. Called by the reload itself (usersCame, reloadMu held), so it
+// writes the file without reloading it: the reload takes what it returns.
+func (wk *Wiki) noshareInFile(s *Settings, f *settingsfile.File) (*Settings, error) {
 	value, added := noshareAdded(s)
 	if !added {
 		return s, nil
 	}
-	f, err := ReadConfigFile(wk.ConfigPath())
-	if err != nil || f == nil {
-		return nil, fmt.Errorf("%s can't be read again to add noshare's folders in spaces/ (%v)", ConfigName(), errOr(err, os.ErrNotExist))
-	}
 	f.Set("", "noshare", value)
-	if err := wk.SaveConfig(f); err != nil {
+	st, moved, err := wk.saveConfig(f)
+	if moved {
+		return nil, errSettingsMoved
+	}
+	if err != nil {
 		return nil, fmt.Errorf("noshare's folders in spaces/ can't be added to %s (%v), and without them sharing mode would show what is "+
 			"in spaces/ that noshare hid in private/ and groups/", ConfigName(), err)
 	}
-	wk.reloadMu.Lock()
-	wk.lastStat, _ = os.Stat(wk.ConfigPath()) // what is written is taken here, not by a reload of it
-	wk.reloadMu.Unlock()
+	wk.lastStat = st                     // what is written is taken here, not by a look at it
 	parsed, err := ParseConfig(f.Text()) // as written: f's own values are those it was read with
 	if err != nil {
 		return nil, err

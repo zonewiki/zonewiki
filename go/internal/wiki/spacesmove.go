@@ -36,6 +36,7 @@ import (
 	"slices"
 	"strings"
 	"zonewiki/internal/atomicfile"
+	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/taskfiles"
 )
 
@@ -130,8 +131,42 @@ func textHash(text string) string {
 // where a start stopped if one did, and the format it is in then is
 // returned. With nothing to move a wiki with users is noted as format 2.
 // An error stops the start: what to rename, or what went wrong and that
-// the next start goes on.
+// the next start goes on. With users it never returns without an error
+// while the disk says a format before 2. A journal whose move's commit was
+// taken back (a revert) is dropped first, and the wiki judged afresh.
 func (wk *Wiki) MoveToSpaces(format int) (int, error) {
+	format, err := wk.dropTakenBack(format)
+	if err != nil {
+		return format, err
+	}
+	if format, err = wk.moveToSpaces(format); err != nil || wk.Settings().Users == nil {
+		return format, err
+	}
+	if now, err := wk.readWikiFormat(); err != nil || now < spacesFormat {
+		return format, fmt.Errorf("%s says format %d on disk (%v) with users, which needs %d: mend it and start again", FormatFileName, now, err, spacesFormat)
+	}
+	return format, nil
+}
+
+// dropTakenBack: a journal whose move's commit is in the history but taken
+// back since (the last commit says an older format, or holds the old
+// folders again: a revert) is stale against the tree as it is: it goes,
+// and the format on disk is read again, by which the wiki is judged as if
+// no move had begun (as a revert without a journal is).
+func (wk *Wiki) dropTakenBack(format int) (int, error) {
+	m, err := wk.readSpacesJournal()
+	if err != nil || m == nil || !wk.Cfg.GitEnabled || m.Commit == "" ||
+		wk.RunGit("merge-base", "--is-ancestor", m.Commit, "HEAD").Code != 0 || wk.headIsMoved(m) {
+		return format, nil
+	}
+	Logf("the move into spaces/ was committed (%s) and taken back since: %s is dropped, and the wiki judged by its format again", m.Commit, wk.spacesJournal())
+	_ = os.Remove(wk.spacesJournal())
+	_ = os.Remove(wk.spacesJournal() + ".before")
+	return wk.readWikiFormat()
+}
+
+// moveToSpaces: MoveToSpaces' work.
+func (wk *Wiki) moveToSpaces(format int) (int, error) {
 	journaled := Exists(wk.spacesJournal())
 	_, due := wk.readSpacesDue()
 	switch {
@@ -155,8 +190,7 @@ func (wk *Wiki) MoveToSpaces(format int) (int, error) {
 		if err := wk.noteSpacesFormat(format); err != nil {
 			return format, err
 		}
-		wk.noshareToSpaces()
-		return spacesFormat, nil
+		return spacesFormat, wk.noshareToSpaces()
 	}
 	wk.PagesMu.Lock()
 	defer wk.PagesMu.Unlock()
@@ -261,7 +295,7 @@ func (wk *Wiki) planSpacesMove(s *Settings, format int) (*spacesMove, error) {
 	case format == 0:
 		m.stays, m.Folders, m.stops = found, nil, nil
 		for _, e := range entries {
-			m.becomes = append(m.becomes, e+" "+wk.whoseNow(e))
+			m.becomes = append(m.becomes, e+" "+whoseNow(s, e))
 		}
 		return m, nil
 	default:
@@ -305,18 +339,21 @@ func (wk *Wiki) spacesEntries() (entries []string) {
 	return entries
 }
 
-// whoseNow: whose what lies at e in spaces/ is with the users in effect,
-// in the log's words.
-func (wk *Wiki) whoseNow(e string) string {
-	p := wk.PlaceOf(e + "/x")
-	switch who := wk.PlaceSeers(p); {
-	case p.Folder() == "":
-		return "(seen by no one)"
-	case len(who) == 0:
-		return "(" + p.Folder() + "'s, seen by no one now)"
-	default:
-		return "(seen by " + strings.Join(who, ", ") + ")"
+// whoseNow: whose what lies at e in spaces/ is with the settings s (those
+// coming, at a reload), by its name as PlaceOf reads it, in the log's
+// words.
+func whoseNow(s *Settings, e string) string {
+	_, name, _ := strings.Cut(strings.ToLower(e), "/")
+	user, mine := strings.CutPrefix(name, "~")
+	switch {
+	case mine && s.Users[user] != nil:
+		return "(" + user + "'s)"
+	case !mine && GroupNameRE.MatchString(name) && slices.Contains(KnownGroups(s), name):
+		return "(the group " + name + "'s)"
+	case !mine && GroupNameRE.MatchString(name):
+		return "(no such group: seen by no one until a group named " + name + " is made)"
 	}
+	return "(seen by no one)"
 }
 
 // placeShaped: e (spaces/<name>) is a folder's path a user's or a group's
@@ -540,9 +577,9 @@ func (wk *Wiki) writeSpacesJournal(m *spacesMove) error {
 // own, and the log says that the next start moves private/ and groups/ (or
 // won't, and why); until then what is in them is no one's, as all of it is
 // with users. And noshare's folders in private/ and groups/ are said in
-// spaces/ too, in the settings file and in what is put in effect
-// (noshareInFile), from s: what this change sets.
-func (wk *Wiki) usersCame(old, s *Settings) (*Settings, error) {
+// spaces/ too, in the settings file f that s was read from and in what is
+// put in effect (noshareInFile), from s: what this change sets.
+func (wk *Wiki) usersCame(old, s *Settings, f *settingsfile.File) (*Settings, error) {
 	if old == nil || old.Users != nil || s.Users == nil {
 		return s, nil
 	}
@@ -552,12 +589,12 @@ func (wk *Wiki) usersCame(old, s *Settings) (*Settings, error) {
 			ConfigName(), FormatFileName, err, spacesFormat)
 	}
 	if format < spacesFormat {
-		wk.markIfDue(s, format)
 		if err := wk.noteSpacesFormat(format); err != nil {
 			return nil, err
 		}
+		wk.markIfDue(s, format) // once the format is on disk
 	}
-	return wk.noshareInFile(s)
+	return wk.noshareInFile(s, f)
 }
 
 // markIfDue: usersCame's look at what a start would do, in a wiki of

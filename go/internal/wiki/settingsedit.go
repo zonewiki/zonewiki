@@ -20,6 +20,21 @@ import (
 
 // SaveConfig writes f, if the settings it makes are good.
 func (wk *Wiki) SaveConfig(f *settingsfile.File) error {
+	_, moved, err := wk.saveConfig(f)
+	if moved {
+		return fmt.Errorf("not changed: %s changed while this command ran. Run it again.", ConfigName())
+	}
+	return err
+}
+
+// errSettingsMoved: the settings file changed since it was read, so a
+// write onto it is not made (saveConfig's moved).
+var errSettingsMoved = errors.New("the settings file changed since it was read")
+
+// saveConfig: SaveConfig, and the written file's stat, taken while the
+// file is still locked (what a reload has seen: lastStat); moved: the file
+// on disk isn't the one f was read from, and nothing is written.
+func (wk *Wiki) saveConfig(f *settingsfile.File) (st os.FileInfo, moved bool, err error) {
 	if len(f.Lines) == 0 || !strings.HasPrefix(strings.TrimSpace(f.Lines[0]), "#") {
 		header := []string{"# Zonewiki's settings and users (docs/spec/users.md). " +
 			"Zonewiki reloads this file when it changes."}
@@ -40,26 +55,30 @@ func (wk *Wiki) SaveConfig(f *settingsfile.File) error {
 		err = noLoginBesideLogin(f, s)
 	}
 	if err != nil {
-		return fmt.Errorf("not changed: %w", err)
+		return nil, false, fmt.Errorf("not changed: %w", err)
 	}
 	// One command at a time, and only onto the file it read: another's
 	// change in between (a command, an editor) isn't overwritten.
 	if err := os.MkdirAll(filepath.Dir(wk.ConfigPath()), 0o777); err != nil {
-		return err
+		return nil, false, err
 	}
 	unlock, err := LockFile(wk.ConfigPath() + ".lock")
 	if err != nil {
-		return err
+		return nil, false, err
 	}
 	defer unlock()
 	b, err := os.ReadFile(wk.ConfigPath())
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
+		return nil, false, err
 	}
 	if string(b) != f.Read {
-		return fmt.Errorf("not changed: %s changed while this command ran. Run it again.", ConfigName())
+		return nil, true, errSettingsMoved
 	}
-	return settingsfile.Write(wk.ConfigPath(), f.Text())
+	if err := settingsfile.Write(wk.ConfigPath(), f.Text()); err != nil {
+		return nil, false, err
+	}
+	st, err = os.Stat(wk.ConfigPath())
+	return st, false, err
 }
 
 // noLoginBesideLogin: f, whose settings are s, without no-login beside a
@@ -186,6 +205,7 @@ func (wk *Wiki) ChangeSettings(user string, edit func(f *settingsfile.File) erro
 	if err != nil {
 		return err
 	}
+	existed := f != nil
 	if f == nil {
 		f = settingsfile.Empty()
 	}
@@ -199,6 +219,24 @@ func (wk *Wiki) ChangeSettings(user string, edit func(f *settingsfile.File) erro
 	wk.reloadMu.Lock()
 	wk.lastLook = time.Time{}
 	wk.reloadMu.Unlock()
-	wk.ReloadSettings()
+	if err := wk.reloadSettings(); err != nil {
+		// Refused (the first users, where .zone-format can't be written):
+		// the change is taken back, and its form says why.
+		if now, _ := os.ReadFile(wk.ConfigPath()); string(now) == f.Text() {
+			if existed {
+				_ = settingsfile.Write(wk.ConfigPath(), f.Read)
+			} else {
+				_ = os.Remove(wk.ConfigPath())
+			}
+		}
+		return &SettingsRefused{err}
+	}
 	return nil
 }
+
+// SettingsRefused: a change of the settings file that was written and
+// then not taken (reloadSettings refused it), so it was taken back; a
+// form that made it shows Error to who made it.
+type SettingsRefused struct{ err error }
+
+func (e *SettingsRefused) Error() string { return "not changed: " + e.err.Error() }

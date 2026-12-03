@@ -130,6 +130,11 @@ func (sv *Server) setupRoute(w http.ResponseWriter, r *http.Request) {
 				http.Redirect(w, r, "/login", http.StatusSeeOther)
 				return
 			}
+			var refused *wiki.SettingsRefused
+			if errors.As(err, &refused) {
+				v.Error = refused.Error() // taken back: the form says why
+				break
+			}
 			if err != nil {
 				serverError(w, r, err)
 				return

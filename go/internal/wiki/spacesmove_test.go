@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/taskfiles"
 )
 
@@ -518,7 +519,7 @@ func TestMoveToSpacesAfterUsersCame(t *testing.T) {
 		wk := oldLayoutWiki(t)
 		users := wk.Settings().Users
 		wk.Settings().Users = nil
-		wk.usersCame(&Settings{}, &Settings{Users: users})
+		wk.usersCame(&Settings{}, &Settings{Users: users}, nil)
 		wk.Settings().Users = users
 		if !Exists(wk.spacesDue()) || fileText(t, wk.formatPath()) != "2\n" || gitOut(wk, "show", "HEAD:.zone-format") != "2" {
 			t.Fatal("the move isn't marked as due, or the format isn't 2 at once")
@@ -630,7 +631,7 @@ func TestMoveToSpacesFormats(t *testing.T) {
 		t.Errorf("without users: %d, %v", format, err)
 	}
 	sameFiles(t, before, wikiFiles(t, wk))
-	wk.usersCame(wk.Settings(), &Settings{Users: users})
+	wk.usersCame(wk.Settings(), &Settings{Users: users}, nil)
 	after := wikiFiles(t, wk)
 	if after[".zone/spaces-move-due"] == "" || fileText(t, wk.formatPath()) != "2\n" {
 		t.Error("the move isn't marked as due, or the format isn't 2")
@@ -651,7 +652,7 @@ func TestMoveToSpacesFormats(t *testing.T) {
 	if got := fileText(t, fresh.formatPath()); got != "1\n" {
 		t.Errorf("a new wiki without users: %q", got)
 	}
-	fresh.usersCame(fresh.Settings(), &Settings{Users: map[string]*User{"alice": {Name: "alice"}}})
+	fresh.usersCame(fresh.Settings(), &Settings{Users: map[string]*User{"alice": {Name: "alice"}}}, nil)
 	if got := fileText(t, fresh.formatPath()); got != "2\n" || gitOut(fresh, "status", "--porcelain") != "" {
 		t.Errorf("its first users: %q", got)
 	}
@@ -749,7 +750,7 @@ func TestMoveToSpacesLeavesTheNewLayout(t *testing.T) {
 	// and nothing to move: noted at once.
 	wk := layoutWiki(t, "1", newPages...)
 	users := wk.Settings().Users
-	wk.usersCame(&Settings{}, &Settings{Users: users})
+	wk.usersCame(&Settings{}, &Settings{Users: users}, nil)
 	if got := fileText(t, wk.formatPath()); got != "2\n" {
 		t.Errorf("by the settings: %q", got)
 	}
@@ -776,7 +777,7 @@ func usersCameWiki(t *testing.T) *Wiki {
 	wk := oldLayoutWiki(t)
 	users := wk.Settings().Users
 	wk.Settings().Users = nil
-	wk.usersCame(&Settings{}, &Settings{Users: users})
+	wk.usersCame(&Settings{}, &Settings{Users: users}, nil)
 	wk.Settings().Users = users
 	writeTestPage(t, wk, "spaces/~alice/new-here.md")
 	if err := wk.GitCommit("alice", "Create spaces/~alice/new-here", filepath.Join(wk.Cfg.Data, "spaces/~alice/new-here.md")); err != nil {
@@ -793,7 +794,7 @@ func TestMoveToSpacesUsersCameWritesTheFormat(t *testing.T) {
 		wk := layoutWiki(t, "1", append([]string{"private/alice/diary.md", "# D\n"}, files...)...)
 		users := wk.Settings().Users
 		wk.Settings().Users = nil
-		wk.usersCame(&Settings{}, &Settings{Users: users})
+		wk.usersCame(&Settings{}, &Settings{Users: users}, nil)
 		if fileText(t, wk.formatPath()) != "2\n" || gitOut(wk, "show", "HEAD:.zone-format") != "2" {
 			t.Errorf("%v: format %q", files, fileText(t, wk.formatPath()))
 		}
@@ -1133,7 +1134,7 @@ func TestMoveToSpacesNotCommittedBeforeItsCommit(t *testing.T) {
 	t.Logf("tracked dev: %q", gitOut(wk, "ls-files", "groups/dev"))
 	users := wk.Settings().Users
 	wk.Settings().Users = nil
-	wk.usersCame(&Settings{}, &Settings{Users: users})
+	wk.usersCame(&Settings{}, &Settings{Users: users}, nil)
 	wk.Settings().Users = users
 	writeTestPage(t, wk, "spaces/dev/new.md")
 	if err := wk.GitCommit("alice", "Create spaces/dev/new", filepath.Join(wk.Cfg.Data, "spaces/dev/new.md")); err != nil {
@@ -1240,5 +1241,122 @@ func TestMoveToSpacesJournalKeepsTheOneBefore(t *testing.T) {
 	}
 	if _, err := startMove(t, wk); err != nil || Exists(wk.spacesJournal()) {
 		t.Errorf("with the journal broken: %v", err)
+	}
+}
+
+// fix4Users: a wiki with a password, format 1, private/alice/diary, its
+// settings file's path; a text with alice for it to change to.
+func fix4Users(t *testing.T, noshare string) (*Wiki, string, string) {
+	t.Helper()
+	hash := HashPassword("pw")
+	wk, path := configWiki(t, "password = "+hash+"\nnoshare = "+noshare+"\n")
+	writeTestPage(t, wk, "private/alice/diary.md")
+	_ = os.WriteFile(wk.formatPath(), []byte("1\n"), 0o666)
+	return wk, path, "noshare = " + noshare + "\n[user alice]\npassword = " + hash + "\n"
+}
+
+// The settings a reload puts in effect when the first users come are
+// always ones its checks passed: a newer edit of the file, between the
+// reload's read and its write of noshare, is neither written over nor taken
+// unchecked; the next look takes it through the checks.
+func TestMoveToSpacesReloadTakesOnlyCheckedSettings(t *testing.T) {
+	wk, path, withAlice := fix4Users(t, "private/")
+	if err := os.WriteFile(path, []byte(withAlice), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s, _ := LoadSettings(mustParse(t, withAlice))
+	// The newer edit: no users, no password (only a restart takes that).
+	if err := os.WriteFile(path, []byte("noshare = private/, notes/secret/\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := wk.usersCame(wk.Settings(), s, mustParse(t, withAlice)); err == nil && got != nil && !got.AuthOn() {
+		t.Error("settings without a login, never checked, to be put in effect")
+	}
+	if b, _ := os.ReadFile(path); !strings.Contains(string(b), "notes/secret/") {
+		t.Errorf("the newer edit is written over: %q", b)
+	}
+}
+
+// formatUnwritable: the wiki's folder made read-only, so .zone-format is
+// read and can't be written (.zone/ stays writable); skipped for root, who
+// writes anyway.
+func formatUnwritable(t *testing.T, wk *Wiki) {
+	t.Helper()
+	if os.Geteuid() == 0 {
+		t.Skip("root writes into a read-only folder")
+	}
+	if err := os.Chmod(wk.Cfg.Data, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(wk.Cfg.Data, 0o755) })
+}
+
+// A reload refused because the format can't be written tells the change
+// that brought the users (the form shows it), takes the file back, and
+// writes no mark of a move due, as the mark is written only once the
+// format is on disk.
+func TestMoveToSpacesRefusedChangeIsTold(t *testing.T) {
+	wk, path := configWiki(t, "noshare = private/\n")
+	writeTestPage(t, wk, "private/alice/diary.md")
+	_ = os.WriteFile(wk.formatPath(), []byte("1\n"), 0o666)
+	before := fileText(t, path)
+	formatUnwritable(t, wk)
+	err := wk.ChangeSettings("", func(f *settingsfile.File) error {
+		f.Set("alice", "password", HashPassword("alice-pw"))
+		f.Set("alice", "role", RoleAdmin)
+		return nil
+	})
+	if err == nil || wk.Settings().Users != nil {
+		t.Errorf("the change: %v, users in effect %v", err, wk.Settings().Users != nil)
+	}
+	if fileText(t, path) != before || Exists(wk.spacesDue()) {
+		t.Errorf("the file isn't taken back (%v) or the mark is there (%v)", fileText(t, path) != before, Exists(wk.spacesDue()))
+	}
+}
+
+// The NOT MOVED line says whose what lies in spaces/ is by the settings
+// that are coming, not those still in effect.
+func TestMoveToSpacesNotMovedSaysWhoseByTheComingSettings(t *testing.T) {
+	wk := layoutWiki(t, "", "private/alice/x.md", "# X\n", "spaces/~alice/y.md", "# Y\n")
+	coming := wk.Settings()
+	wk.Current.Store(&Settings{})
+	m, err := wk.planSpacesMove(coming, 0)
+	if err != nil || len(m.becomes) == 0 || !strings.Contains(m.becomes[0], "(alice's") {
+		t.Errorf("becomes: %v %v", m.becomes, err)
+	}
+}
+
+// A start killed after the move's commit, which the host then reverted:
+// the journal is stale, and the wiki is judged afresh by its format, so it
+// is moved again; with users the start never ends with format < 2 on disk.
+func TestMoveToSpacesAfterTheCommitWasReverted(t *testing.T) {
+	wk := oldLayoutWiki(t)
+	m := beginMove(t, wk)
+	for _, step := range wk.spacesSteps(m)[:6] {
+		if err := step(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if r := wk.RunGit("revert", "--no-edit", "HEAD"); r.Code != 0 {
+		t.Fatal(r.Stderr)
+	}
+	format, err := startMove(t, wk)
+	if err != nil || format != spacesFormat || fileText(t, wk.formatPath()) != "2\n" ||
+		Exists(filepath.Join(wk.Cfg.Data, "private/alice")) || Exists(wk.spacesJournal()) {
+		t.Errorf("the start: %d %v; format on disk %q; private/alice %v", format, err, fileText(t, wk.formatPath()),
+			Exists(filepath.Join(wk.Cfg.Data, "private/alice")))
+	}
+}
+
+// noshare's folders that can't be said in spaces/ at a start stop it, as
+// at a reload.
+func TestMoveToSpacesNoshareFailsAtStart(t *testing.T) {
+	wk := layoutWiki(t, "1", "index.md", "# H\n")
+	wk.Settings().NoshareFolder = []string{"private/"}
+	if err := os.MkdirAll(wk.ConfigPath()+".lock/x", 0o777); err != nil { // the settings file can't be written
+		t.Fatal(err)
+	}
+	if _, err := startMove(t, wk); err == nil {
+		t.Error("the start went on with noshare's folders not said in spaces/")
 	}
 }
