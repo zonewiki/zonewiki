@@ -26,7 +26,8 @@ import (
 
 // spacesSteps: the move's steps after its journal, in their order, each of
 // which a start that finds the journal does again, done or not: the format
-// on disk first, then the folders, the pages, the tasks, .zone/, the
+// on disk first, then the spaces' files (writeSpaceFiles), the folders,
+// the pages, the tasks, .zone/, the
 // commit, and the journal removed once the commit is there.
 func (wk *Wiki) spacesSteps(m *spacesMove) []func() error {
 	return []func() error{
@@ -36,6 +37,7 @@ func (wk *Wiki) spacesSteps(m *spacesMove) []func() error {
 			}
 			return nil
 		},
+		func() error { return wk.writeSpaceFiles(m) },
 		func() error { return wk.renameFormerFolders(m) },
 		func() error { return wk.writeSpacesPages(m) },
 		func() error { wk.tasksToSpaces(m); return nil },

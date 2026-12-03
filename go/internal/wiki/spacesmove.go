@@ -47,25 +47,30 @@ const spacesFormat = 2
 // spacesMove: what the move into spaces/ does, as the journal keeps it: the
 // folders it moves, each page's text after the move where it changes (by
 // its path after the move) and a hash of the text it had (Before), and the
-// pages found changed since the move began, kept as they are (Kept), and
-// the move's commit once it is made (Commit). And,
+// pages found changed since the move began, kept as they are (Kept), the
+// member list each moved group's space's file gets where it has none
+// (Spaces: the space's name → its entries as written; spacesmovefiles.go),
+// and the move's commit once it is made (Commit). And,
 // worked out each time: what it leaves where it is (left: what no user's
 // or group's folder can be; stays: what a wiki taken for one in the layout
 // of spaces/ has there; becomes: whose what lies in such a wiki's spaces/
-// is from then on), why it won't move anything (stops), whether a
-// start stopped half-way left it (resumed).
+// is from then on), the spaces' files there already that it keeps
+// (filesKept), why it won't move anything (stops), whether a start
+// stopped half-way left it (resumed).
 type spacesMove struct {
-	Folders []folderMove      `json:"folders"`
-	Pages   map[string]string `json:"pages"`
-	Before  map[string]string `json:"before"`
-	Kept    []string          `json:"kept,omitempty"`
-	Commit  string            `json:"commit,omitempty"`
-	left    []string
-	stays   []string
-	becomes []string
-	stops   []string
-	resumed bool
-	byFrom  map[string]folderMove
+	Folders   []folderMove        `json:"folders"`
+	Pages     map[string]string   `json:"pages"`
+	Before    map[string]string   `json:"before"`
+	Kept      []string            `json:"kept,omitempty"`
+	Spaces    map[string][]string `json:"spaces"`
+	Commit    string              `json:"commit,omitempty"`
+	left      []string
+	filesKept []string
+	stays     []string
+	becomes   []string
+	stops     []string
+	resumed   bool
+	byFrom    map[string]folderMove
 }
 
 // folderMove: a user's or a group's folder, where it was (From,
@@ -187,6 +192,9 @@ func (wk *Wiki) moveToSpaces(format int) (int, error) {
 	if !m.resumed && len(m.Folders) == 0 {
 		m.logStays()
 		_ = os.Remove(wk.spacesDue())
+		if err := wk.mainSpaceAtUpgrade(format); err != nil {
+			return format, err
+		}
 		if err := wk.noteSpacesFormat(format); err != nil {
 			return format, err
 		}
@@ -198,8 +206,15 @@ func (wk *Wiki) moveToSpaces(format int) (int, error) {
 		return spacesFormat, wk.finishSpacesMove(m) // killed after its commit: what changed since is no part of it
 	}
 	if !m.resumed {
+		// The spaces' files first, a space's before its folder, and in
+		// effect for the pages' new texts: a wikilink to a page of the
+		// group's space keeps its words where its reader isn't in it.
+		if err := wk.writeSpaceFiles(m); err != nil {
+			return format, err
+		}
 		if err := m.newTexts(wk); err != nil {
-			return format, fmt.Errorf("the users' and groups' folders can't move from private/ and groups/ into spaces/: a page can't be read (%v); nothing is changed", err)
+			return format, fmt.Errorf("the users' and groups' folders can't move from private/ and groups/ into spaces/: a page can't be read (%v); "+
+				"nothing is moved", err)
 		}
 		if err := wk.saveFormerDrafts(m); err != nil {
 			return format, err
@@ -215,6 +230,21 @@ func (wk *Wiki) moveToSpaces(format int) (int, error) {
 		}
 	}
 	return spacesFormat, nil
+}
+
+// mainSpaceAtUpgrade: a wiki with users in a format before spacesFormat
+// with nothing to move gets the main space's first list where it has no
+// file, as the move's step writes it (writeSpaceFiles); one that can't be
+// written stops the start, which writes it next time.
+func (wk *Wiki) mainSpaceAtUpgrade(format int) error {
+	if format >= spacesFormat {
+		return nil
+	}
+	if err := wk.WriteMainSpace(""); err != nil {
+		return fmt.Errorf("%s can't be written (%v), and the wiki's upgrade to spaces writes it: mend it (the folder, its owner, the disk) "+
+			"and start again", spaceFileName(mainSpaceFile), err)
+	}
+	return nil
 }
 
 // noteSpacesFormat: a wiki with users and nothing to move into spaces/ is
@@ -295,7 +325,7 @@ func (wk *Wiki) planSpacesMove(s *Settings, format int) (*spacesMove, error) {
 	case format == 0:
 		m.stays, m.Folders, m.stops = found, nil, nil
 		for _, e := range entries {
-			m.becomes = append(m.becomes, e+" "+whoseNow(s, e))
+			m.becomes = append(m.becomes, e+" "+wk.whoseNow(s, e))
 		}
 		return m, nil
 	default:
@@ -306,6 +336,7 @@ func (wk *Wiki) planSpacesMove(s *Settings, format int) (*spacesMove, error) {
 	m.pageStops(wk)
 	m.groupStops(s)
 	m.collisionStops(wk)
+	m.planSpaceFiles(wk, s, due)
 	return m, nil
 }
 
@@ -341,17 +372,19 @@ func (wk *Wiki) spacesEntries() (entries []string) {
 
 // whoseNow: whose what lies at e in spaces/ is with the settings s (those
 // coming, at a reload), by its name as PlaceOf reads it, in the log's
-// words.
-func whoseNow(s *Settings, e string) string {
+// words: a user's folder its user's, a space's folder the space's whose
+// file is there, and nothing else anyone's: no list is guessed from a
+// group's name, as a folder in spaces/ without a file is no one's.
+func (wk *Wiki) whoseNow(s *Settings, e string) string {
 	_, name, _ := strings.Cut(strings.ToLower(e), "/")
 	user, mine := strings.CutPrefix(name, "~")
 	switch {
 	case mine && s.Users[user] != nil:
 		return "(" + user + "'s)"
-	case !mine && GroupNameRE.MatchString(name) && slices.Contains(KnownGroups(s), name):
-		return "(the group " + name + "'s)"
-	case !mine && GroupNameRE.MatchString(name):
-		return "(no such group: seen by no one until a group named " + name + " is made)"
+	case !mine && spaceName(name) && Exists(wk.StatePath(spaceFilesDir, name)):
+		return "(the space " + name + "'s, whom " + spaceFileName(name) + " takes in)"
+	case !mine && spaceName(name):
+		return "(no space's file: seen by no one until an admin says who is in it)"
 	}
 	return "(seen by no one)"
 }
@@ -592,19 +625,41 @@ func (wk *Wiki) usersCame(old, s *Settings, f *settingsfile.File) (*Settings, er
 		if err := wk.noteSpacesFormat(format); err != nil {
 			return nil, err
 		}
-		wk.markIfDue(s, format) // once the format is on disk
+		if m := wk.markIfDue(s, format); m != nil { // once the format is on disk
+			wk.groupSpacesWhenUsersCame(m)
+		}
+	}
+	if err := wk.writeMainSpace(""); err != nil {
+		Logf("%s can't be written (%v): the main space is no one's until it is", spaceFileName(mainSpaceFile), err)
 	}
 	return wk.noshareInFile(s, f)
 }
 
+// groupSpacesWhenUsersCame: the spaces' files of the groups' folders the
+// next start moves (m, planned as the users came, with nothing to stop it),
+// written now, as that start's step would write them (writeSpaceFiles):
+// so the group's people have its space from the start, as they had its
+// folder before. That start keeps them as they are by then. Not taken up:
+// the reload reads them with the settings it puts in effect. One that
+// can't be written is said in the log, and that start writes it.
+func (wk *Wiki) groupSpacesWhenUsersCame(m *spacesMove) {
+	if m.resumed || len(m.stops) > 0 {
+		return
+	}
+	if err := wk.writeGroupFirstLists(m.Spaces); err != nil {
+		Logf("the groups' spaces' files can't be written as the users come (%v): Zonewiki's next start writes them", err)
+	}
+}
+
 // markIfDue: usersCame's look at what a start would do, in a wiki of
 // format with the settings s coming: the mark of a move due, and what the
-// log says of it.
-func (wk *Wiki) markIfDue(s *Settings, format int) {
+// log says of it; the plan when the move is due, else nil.
+func (wk *Wiki) markIfDue(s *Settings, format int) *spacesMove {
 	m, err := wk.planSpacesMove(s, format)
 	switch {
 	case err != nil:
 		Logf("this wiki has users now, and a move of private/ and groups/ into spaces/ that a start began can't go on: %v", err)
+		return nil
 	case m.resumed || len(m.Folders) > 0 || len(m.stops) > 0:
 		entries := wk.spacesEntries()
 		b, _ := json.Marshal(spacesDueMark{Own: entries})
@@ -617,9 +672,10 @@ func (wk *Wiki) markIfDue(s *Settings, format int) {
 			Logf("this wiki has users now: what is in private/ and groups/ is seen by no one until Zonewiki's next start moves " +
 				"it into spaces/ (zonewiki upgrade --dry-run says what it moves)")
 		}
-	default:
-		m.logStays()
+		return m
 	}
+	m.logStays()
+	return nil
 }
 
 // halfMovedWithoutUsers: why a start with a journal and no users won't go
@@ -680,6 +736,10 @@ func (wk *Wiki) spacesMoveDryRun() (lines []string, folders []folderMove, stop e
 	}
 	if !m.resumed && len(m.Folders) == 0 && len(m.stops) == 0 {
 		lines = []string{fmt.Sprintf("Nothing to move: the start notes format %d (%s), in a commit of its own if it isn't.", spacesFormat, FormatFileName)}
+		if format < spacesFormat && !wk.mainSpaceFileThere() {
+			lines = append(lines, fmt.Sprintf("It writes the main space's member list, %s: members = %s.", spaceFileName(mainSpaceFile),
+				strings.Join(entryWords(mainFirstList), ", ")))
+		}
 		return append(lines, m.leftLines()...), nil, nil
 	}
 	if m.resumed {
@@ -687,6 +747,7 @@ func (wk *Wiki) spacesMoveDryRun() (lines []string, folders []folderMove, stop e
 	} else if err := m.newTexts(wk); err != nil {
 		return nil, nil, err
 	}
+	lines = append(lines, wk.spaceFileLines(m)...)
 	lines = append(lines, wk.folderLines(m)...)
 	lines = append(lines, wk.spacesPagesLines(m)...)
 	lines = append(lines, m.leftLines()...)
@@ -703,7 +764,7 @@ func (wk *Wiki) folderLines(m *spacesMove) []string {
 		if Exists(filepath.Join(wk.Cfg.Data, f.To)) {
 			into = "into what is there already in"
 		}
-		lines = append(lines, fmt.Sprintf("  %s/ %s %s/ (%s)", f.From, into, f.To, wk.whoseMoved(f)))
+		lines = append(lines, fmt.Sprintf("  %s/ %s %s/ (%s)", f.From, into, f.To, wk.whoseMoved(m, f)))
 		if f.User != "" && wk.Settings().Users[f.User] != nil && !m.resumed {
 			n := 0
 			for _, dir := range []string{f.From, f.To} {
@@ -720,17 +781,28 @@ func (wk *Wiki) folderLines(m *spacesMove) []string {
 
 // whoseMoved: whose f's folder is after the move, in the dry run's and the
 // log's words.
-func (wk *Wiki) whoseMoved(f folderMove) string {
+func (wk *Wiki) whoseMoved(m *spacesMove, f folderMove) string {
 	s := wk.Settings()
 	switch g := strings.TrimPrefix(f.From, FormerGroupsFolder()+"/"); {
 	case f.User != "" && s.Users[f.User] != nil:
 		return f.User + "'s"
 	case f.User != "":
 		return "no such user: seen by no one until a user named " + f.User + " is added"
+	case slices.Contains(m.filesKept, g):
+		return "the space " + g + "'s, whom " + spaceFileName(g) + " takes in, kept as it is"
 	case slices.Contains(KnownGroups(s), g):
-		return "the group " + g + "'s, whoever is in it"
+		var owners []string
+		for _, w := range m.Spaces[g] {
+			if o, ok := strings.CutSuffix(w, ":owns"); ok {
+				owners = append(owners, o)
+			}
+		}
+		if len(owners) == 0 {
+			return "the group " + g + "'s, whoever is in it; no owner: an admin's to hand on"
+		}
+		return "the group " + g + "'s, whoever is in it, and its owners " + strings.Join(owners, ", ") + ", who manage it"
 	default:
-		return "no such group: seen by no one until a group named " + g + " is made"
+		return "no such group: its space's list names @" + g + ", which takes in no one; an admin says who is in it (Spaces)"
 	}
 }
 

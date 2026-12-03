@@ -1,0 +1,269 @@
+package wiki
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+// spaceFileText: the space name's file as it is on disk, "" for none.
+func spaceFileText(wk *Wiki, name string) string {
+	b, _ := os.ReadFile(wk.StatePath(spaceFilesDir, name))
+	return string(b)
+}
+
+// The move writes, before any folder moves, a space's file for each
+// group's folder it moves: @<group>:writes and the group's owners as its
+// owners (none where it had none, and no admins), so each group's space is
+// its people's and its owners manage it; none for a group with no folder;
+// and the main space's file, everyone:writes and admins:owns. Each is a
+// line of .zone/spaces.log by Zonewiki.
+func TestMoveToSpacesWritesTheSpacesFiles(t *testing.T) {
+	wk := oldLayoutWiki(t)
+	if _, err := startMove(t, wk); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]string{"main": "everyone:writes, admins:owns", "dev": "@dev:writes", "ops": "@ops:writes, bob:owns",
+		"old": "@old:writes", "qa": ""} {
+		if want != "" {
+			want = "members = " + want + "\n"
+		}
+		if got := spaceFileText(wk, name); got != want {
+			t.Errorf("%s's file: %q, not %q", name, got, want)
+		}
+	}
+	for name, who := range map[string][]string{"dev": {"alice"}, "ops": {"bob"}, "old": nil} {
+		if got := wk.PlaceSeers(spacePlace(name)); !slices.Equal(got, who) {
+			t.Errorf("the space %s is seen by %v, not %v", name, got, who)
+		}
+	}
+	if !wk.ManagesSpace(AsUser("bob"), "ops") || wk.ManagesSpace(AsUser("alice"), "dev") || wk.ManagesSpace(AsUser("bob"), "dev") {
+		t.Error("who manages the groups' spaces isn't their owners")
+	}
+	if got := wk.PlaceSeers(Everyone()); !slices.Equal(got, []string{"alice", "bob"}) {
+		t.Errorf("the main space is seen by %v", got)
+	}
+	log := fileText(t, wk.StatePath(spacesLogName))
+	for _, want := range []string{`"space":"dev","added":["@dev:writes"]`, `"space":"ops","added":["@ops:writes","bob:owns"]`,
+		`"space":"main","added":["everyone:writes","admins:owns"]`} {
+		if !strings.Contains(log, want) {
+			t.Errorf("the log doesn't say %s:\n%s", want, log)
+		}
+	}
+	if strings.Contains(log, `"space":"qa"`) {
+		t.Error("qa, with no folder, is in the log")
+	}
+}
+
+// A space's file there already that says what the move would write (in any
+// order) is kept as it is, and the dry run says so; one that says anything
+// else stops the start before anything changes, naming the file, and the
+// dry run says the same; a start that goes on with the move and finds such
+// a file stops too.
+func TestMoveToSpacesSpaceFileThereAlready(t *testing.T) {
+	write := func(t *testing.T, wk *Wiki, name, text string) {
+		t.Helper()
+		_ = os.MkdirAll(wk.StatePath(spaceFilesDir), 0o700)
+		if err := os.WriteFile(wk.StatePath(spaceFilesDir, name), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Run("the same", func(t *testing.T) {
+		wk := oldLayoutWiki(t)
+		write(t, wk, "ops", "members = bob:owns,@ops\n")
+		lines, err := wk.SpacesMoveDryRun()
+		if err != nil || !strings.Contains(strings.Join(lines, "\n"), "It keeps .zone/spaces/ops as it is.") {
+			t.Errorf("the dry run: %v\n%s", err, strings.Join(lines, "\n"))
+		}
+		if _, err := startMove(t, wk); err != nil {
+			t.Fatal(err)
+		}
+		if got := spaceFileText(wk, "ops"); got != "members = bob:owns,@ops\n" {
+			t.Errorf("ops's file was written again: %q", got)
+		}
+	})
+	t.Run("another", func(t *testing.T) {
+		wk := oldLayoutWiki(t)
+		write(t, wk, "dev", "members = @dev:writes, bob:owns\n")
+		before := wikiFiles(t, wk)
+		want := ".zone/spaces/dev is there already and says other than the move writes for the group dev's folder (members = @dev:writes)"
+		if _, err := wk.SpacesMoveDryRun(); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("the dry run: %v", err)
+		}
+		if _, err := startMove(t, wk); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("the start: %v", err)
+		}
+		sameFiles(t, before, wikiFiles(t, wk))
+	})
+	t.Run("another when a start goes on", func(t *testing.T) {
+		wk := oldLayoutWiki(t)
+		m := beginMove(t, wk)
+		write(t, wk, "dev", "title = Dev\nmembers = @dev:writes\n")
+		if _, err := startMove(t, wk); err == nil || !strings.Contains(err.Error(), ".zone/spaces/dev is there already") {
+			t.Errorf("the start after: %v", err)
+		}
+		if !Exists(filepath.Join(wk.Cfg.Data, "groups/dev")) || !Exists(wk.spacesJournal()) || len(m.Folders) == 0 {
+			t.Error("the folders moved, or the journal went")
+		}
+	})
+}
+
+// A wiki with users in format 1 with nothing to move gets the main space's
+// file at the upgrade, unless it has one, which is left as it is; a wiki
+// in format 2 without one isn't mended: its main space stays no one's,
+// and the start says so.
+func TestMoveToSpacesMainSpaceAtTheUpgrade(t *testing.T) {
+	for _, c := range []struct{ format, there, want string }{
+		{"1", "", "members = everyone:writes, admins:owns\n"},
+		{"1", "members = @dev:owns\n", "members = @dev:owns\n"},
+		{"2", "", ""},
+	} {
+		wk := layoutWiki(t, c.format, "index.md", "# H\n")
+		_ = os.Remove(wk.StatePath(spaceFilesDir, mainSpaceFile))
+		if c.there != "" {
+			_ = os.WriteFile(wk.StatePath(spaceFilesDir, mainSpaceFile), []byte(c.there), 0o600)
+		}
+		wk.takeSpacesNow()
+		lines, _ := wk.SpacesMoveDryRun()
+		if said := strings.Contains(strings.Join(lines, "\n"), "It writes the main space's member list"); said != (c.format == "1" && c.there == "") {
+			t.Errorf("format %s, %q: the dry run says %q", c.format, c.there, lines)
+		}
+		if _, err := startMove(t, wk); err != nil {
+			t.Fatal(err)
+		}
+		if got := spaceFileText(wk, mainSpaceFile); got != c.want {
+			t.Errorf("format %s, %q: the main space's file %q", c.format, c.there, got)
+		}
+		said := strings.Join(wk.SpacesStartLines(), "\n")
+		if strings.Contains(said, ".zone/spaces/main isn't there") != (c.want == "") {
+			t.Errorf("format %s, %q: the start says %q", c.format, c.there, said)
+		}
+	}
+}
+
+// The dry run names each space's file the start writes, with what it
+// says, before the folders that move; none for a group with no folder; and
+// whose a folder of no group is: a space's list naming the group, which
+// takes in no one.
+func TestMoveToSpacesDryRunSaysTheSpacesFiles(t *testing.T) {
+	wk := oldLayoutWiki(t)
+	lines, err := wk.SpacesMoveDryRun()
+	if err != nil {
+		t.Fatal(err)
+	}
+	said := strings.Join(lines, "\n")
+	for _, want := range []string{"Before any folder moves, it writes the spaces' member lists:", "  .zone/spaces/dev: members = @dev:writes\n",
+		"  .zone/spaces/ops: members = @ops:writes, bob:owns\n", "  .zone/spaces/old: members = @old:writes\n",
+		"  .zone/spaces/main: members = everyone:writes, admins:owns", "groups/ops/ to spaces/ops/ (the group ops's, whoever is in it, and its owners bob",
+		"groups/old/ to spaces/old/ (no such group: its space's list names @old, which takes in no one"} {
+		if !strings.Contains(said, want) {
+			t.Errorf("the dry run doesn't say %q:\n%s", want, said)
+		}
+	}
+	if strings.Contains(said, "spaces/qa") || strings.Index(said, ".zone/spaces/dev") > strings.Index(said, "The start moves:") {
+		t.Errorf("a space for qa, or the files after the folders:\n%s", said)
+	}
+}
+
+// A connection limited to groups before spaces (.zone/grants' "groups")
+// reaches after the move exactly what it reached: the spaces of those
+// groups' folders and the main space, the user's private pages; one given
+// a group with no folder reaches no space of it, and no space can be made
+// under that name while the limit is there. The file isn't rewritten: the
+// old form is read as spaces (Grant.UnmarshalJSON).
+func TestMoveToSpacesConnectionsLimitedByGroup(t *testing.T) {
+	wk := oldLayoutWiki(t)
+	later := time.Now().Add(24 * time.Hour).UTC().Format(time.RFC3339)
+	grants := `[{"id": "a-dev", "user": "alice", "groups": ["dev"], "refresh_expires": "` + later + `"},` +
+		`{"id": "a-qa", "user": "alice", "groups": ["qa"], "refresh_expires": "` + later + `"},` +
+		`{"id": "b-ops", "user": "bob", "groups": ["ops"], "no_private": true, "refresh_expires": "` + later + `"}]`
+	if err := os.WriteFile(wk.grantsPath(), []byte(grants), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := startMove(t, wk); err != nil {
+		t.Fatal(err)
+	}
+	if got := fileText(t, wk.grantsPath()); got != grants {
+		t.Errorf("the grants were rewritten: %s", got)
+	}
+	read, err := wk.ReadGrants()
+	if err != nil || len(read) != 3 {
+		t.Fatalf("the grants: %v %v", read, err)
+	}
+	reach := map[string]map[string]bool{
+		"a-dev": {"spaces/dev/roadmap": true, "index": true, "spaces/~alice/plan": true, "spaces/ops/notes": false},
+		"a-qa":  {"spaces/dev/roadmap": false, "index": true, "spaces/~alice/plan": true},
+		"b-ops": {"spaces/ops/notes": true, "index": true, "spaces/~bob/diary": false, "spaces/dev/roadmap": false},
+	}
+	for _, g := range read {
+		for slug, want := range reach[g.ID] {
+			if got := wk.CanSee(g.Less.Asker(g.User), slug); got != want {
+				t.Errorf("%s reaches %s: %v", g.ID, slug, got)
+			}
+		}
+	}
+	if !wk.SpaceNameTaken("qa") {
+		t.Error("a space named qa could be made, and the connection given the group qa would reach it")
+	}
+	if _, err := wk.MakeSpaceOp(AsUser("alice"), "qa", "", nil); err == nil {
+		t.Error("alice made a space named qa")
+	}
+}
+
+// When the first users come while Zonewiki runs and the move is due, the
+// spaces' files of the groups' folders it moves and the main space's are
+// written then; the next start keeps them as they are by then, also when
+// an owner changed a list meanwhile. With what would stop the move, no
+// group's file is written, the main space's is.
+func TestMoveToSpacesUsersCameWritesTheSpacesFiles(t *testing.T) {
+	wk := oldLayoutWiki(t)
+	coming := &Settings{Users: wk.Settings().Users, Owners: wk.Settings().Owners}
+	wk.Settings().Users = nil
+	wk.usersCame(&Settings{}, coming, nil)
+	if got := spaceFileText(wk, "ops"); got != "members = @ops:writes, bob:owns\n" {
+		t.Errorf("ops's file as the users came: %q", got)
+	}
+	wk.Settings().Users = coming.Users
+	wk.takeSpacesNow()
+	if err := wk.SetSpaceMembers("bob", "ops", []SpaceEntry{{"@ops", SpaceWrites}, {"bob", SpaceOwns}, {"alice", SpaceWrites}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := startMove(t, wk); err != nil {
+		t.Fatal(err)
+	}
+	if got := spaceFileText(wk, "ops"); got != "members = @ops:writes, bob:owns, alice:writes\n" {
+		t.Errorf("ops's file after the start: %q", got)
+	}
+
+	stopped := layoutWiki(t, "1", "groups/dev/x.md", "# X\n", "spaces/vienna/office.md", "# O\n")
+	_ = os.RemoveAll(stopped.StatePath(spaceFilesDir))
+	users := stopped.Settings().Users
+	stopped.Settings().Users = nil
+	stopped.usersCame(&Settings{}, &Settings{Users: users}, nil)
+	if spaceFileText(stopped, "dev") != "" || spaceFileText(stopped, mainSpaceFile) == "" {
+		t.Errorf("with a stop: dev's file %q, the main space's %q", spaceFileText(stopped, "dev"), spaceFileText(stopped, mainSpaceFile))
+	}
+}
+
+// A wiki in format 2 whose spaces/ holds folders with no space's file (a
+// development build's, or one put together by hand) isn't mended: no list
+// is guessed from a group's name, the folder stays no one's, and the
+// start names it with what an admin does.
+func TestSpacesStartLinesNameFoldersWithNoFile(t *testing.T) {
+	wk := layoutWiki(t, "2", "spaces/dev/roadmap.md", "# R\n", "spaces/research/x.md", "# X\n", "spaces/~alice/p.md", "# P\n")
+	_ = os.Remove(wk.StatePath(spaceFilesDir, "dev")) // layoutWiki's helper wrote it for the group dev
+	wk.takeSpacesNow()
+	if _, err := startMove(t, wk); err != nil {
+		t.Fatal(err)
+	}
+	if spaceFileText(wk, "dev") != "" || wk.CanSee(AsUser("alice"), "spaces/dev/roadmap") {
+		t.Error("a list was guessed for spaces/dev from the group's name")
+	}
+	said := strings.Join(wk.SpacesStartLines(), "\n")
+	if !strings.Contains(said, "spaces/dev, spaces/research: no space's file names them") || !strings.Contains(said, "--existing-folder") {
+		t.Errorf("the start says %q", said)
+	}
+}

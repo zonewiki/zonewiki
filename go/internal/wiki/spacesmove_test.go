@@ -16,9 +16,11 @@ import (
 )
 
 // oldLayoutWiki: a wiki with git and users as an earlier Zonewiki kept it,
-// in format 1: alice (in dev) and bob, their pages in private/<user>/, the
-// group dev's in groups/dev/ and those of ops (a group nobody is in) in
-// groups/ops/, a removed user's folder private/ghost/; pages, uploads, a
+// in format 1, with no space's file (.zone/spaces/): alice (in dev) and
+// bob, their pages in private/<user>/, the group dev's in groups/dev/ and
+// those of ops (a group nobody is in, owned by bob) in groups/ops/, the
+// group qa (owned by alice) with no folder, a folder groups/old/ of no
+// group, a removed user's folder private/ghost/; pages, uploads, a
 // note, a guide, private and group tasks whose text links the old paths,
 // links from shared pages and from another user's private page, a file
 // directly in private/ and a folder no group can be named as; committed,
@@ -32,7 +34,11 @@ func oldLayoutWiki(t *testing.T) *Wiki {
 	user := func(name, more string) string {
 		return "[user " + name + "]\npassword = " + HashPassword(name+"-pw") + "\n" + more
 	}
-	wk, _ := configWiki(t, user("alice", "groups = dev\n")+user("bob", "")+"[group ops]\nowners = bob\n")
+	wk, _ := configWiki(t, user("alice", "groups = dev\n")+user("bob", "")+"[group ops]\nowners = bob\n[group qa]\nowners = alice\n")
+	if err := os.RemoveAll(wk.StatePath(spaceFilesDir)); err != nil || os.Remove(wk.StatePath(spacesLogName)) != nil {
+		t.Fatal("the spaces' files are still there")
+	}
+	wk.takeSpacesNow()
 	files := map[string]string{
 		"index.md": "# Home\n\nAlice's plan: [[private/alice/plan]]. The roadmap: [[groups/dev/roadmap]], [r](groups/dev/roadmap.md).\n\n" +
 			"![chart](/groups/dev/_assets/chart.png)\n\n```\n[[groups/dev/roadmap]] /groups/dev/_assets/chart.png\n```\n",
@@ -50,6 +56,7 @@ func oldLayoutWiki(t *testing.T) *Wiki {
 		"groups/dev/_assets/chart.png":           "PNG",
 		"groups/dev/AGENTS.md":                   "# Guide\n",
 		"groups/ops/notes.md":                    "# Ops\n",
+		"groups/old/notes.md":                    "# Old\n",
 		"groups/Bad_Name/x.md":                   "# X\n",
 		".zone-format":                           "1\n",
 	}
@@ -105,11 +112,12 @@ func oldLayoutWiki(t *testing.T) *Wiki {
 }
 
 // beginMove: what a start does before the move's steps (MoveToSpaces): the
-// plan, the pages' texts, alice's save, the journal.
+// plan, the spaces' files, the pages' texts, alice's save, the journal.
 func beginMove(t *testing.T, wk *Wiki) *spacesMove {
 	t.Helper()
 	m, err := wk.planSpacesMove(wk.Settings(), 1)
-	if err != nil || m.stopped() != nil || m.newTexts(wk) != nil || wk.saveFormerDrafts(m) != nil || wk.writeSpacesJournal(m) != nil {
+	if err != nil || m.stopped() != nil || wk.writeSpaceFiles(m) != nil || m.newTexts(wk) != nil || wk.saveFormerDrafts(m) != nil ||
+		wk.writeSpacesJournal(m) != nil {
 		t.Fatalf("the move's beginning: %v %v", err, m.stopped())
 	}
 	return m
@@ -394,7 +402,7 @@ func formatGuards(t *testing.T, wk *Wiki, when string) {
 }
 
 // A start killed at any point of the move (after its journal, after each
-// step: the format on disk, the folders, the pages, the tasks, .zone/,
+// step: the format on disk, the spaces' files, the folders, the pages, the tasks, .zone/,
 // git's add, the commit before the journal is removed; and half-way
 // through the folders) goes on at the next start to what a start that
 // wasn't killed makes, in the same one commit; .zone-format on disk says 2
@@ -407,7 +415,7 @@ func TestMoveToSpacesResumesAtEveryPoint(t *testing.T) {
 	steps := len(whole.spacesSteps(&spacesMove{}))
 	for k := 0; k <= steps; k++ {
 		for _, extra := range []string{"", "one folder", "git add"} {
-			if extra == "one folder" && k != 1 || extra == "git add" && k != 5 {
+			if extra == "one folder" && k != 2 || extra == "git add" && k != 6 {
 				continue
 			}
 			t.Run(strconv.Itoa(k)+" steps "+extra, func(t *testing.T) {
@@ -484,7 +492,7 @@ func TestMoveToSpacesResumesAFailedCommit(t *testing.T) {
 func TestMoveToSpacesKeepsAnEditBetweenStarts(t *testing.T) {
 	wk := oldLayoutWiki(t)
 	m := beginMove(t, wk)
-	for _, step := range wk.spacesSteps(m)[:2] { // the format, the folders
+	for _, step := range wk.spacesSteps(m)[:3] { // the format, the spaces' files, the folders
 		if err := step(); err != nil {
 			t.Fatal(err)
 		}
@@ -625,14 +633,14 @@ func TestMoveToSpacesRelativeUploadLinks(t *testing.T) {
 // start; a new wiki with users goes straight to spacesFormat.
 func TestMoveToSpacesFormats(t *testing.T) {
 	wk := oldLayoutWiki(t)
-	users := wk.Settings().Users
+	coming := &Settings{Users: wk.Settings().Users, Owners: wk.Settings().Owners}
 	wk.Settings().Users = nil
 	before := wikiFiles(t, wk)
 	if format, err := startMove(t, wk); format != 1 || err != nil {
 		t.Errorf("without users: %d, %v", format, err)
 	}
 	sameFiles(t, before, wikiFiles(t, wk))
-	wk.usersCame(wk.Settings(), &Settings{Users: users}, nil)
+	wk.usersCame(wk.Settings(), coming, nil)
 	after := wikiFiles(t, wk)
 	if after[".zone/spaces-move-due"] == "" || fileText(t, wk.formatPath()) != "2\n" {
 		t.Error("the move isn't marked as due, or the format isn't 2")
@@ -640,6 +648,23 @@ func TestMoveToSpacesFormats(t *testing.T) {
 	for _, k := range []string{".zone/spaces-move-due", ".zone-format", "HEAD", ".git/index", ".git/HEAD"} {
 		delete(after, k)
 		delete(before, k)
+	}
+	// The spaces' files of the groups' folders that move, and the main
+	// space's, written as the users come; none for qa, which has no folder.
+	for name, want := range map[string]string{"main": "everyone:writes, admins:owns", "dev": "@dev:writes", "ops": "@ops:writes, bob:owns",
+		"old": "@old:writes"} {
+		if got := fileText(t, wk.StatePath(spaceFilesDir, name)); got != "members = "+want+"\n" {
+			t.Errorf("%s's file as the users came: %q", name, got)
+		}
+	}
+	if Exists(wk.StatePath(spaceFilesDir, "qa")) {
+		t.Error("qa, with no folder, got a space")
+	}
+	for k := range after {
+		if strings.HasPrefix(k, ".zone/spaces/") || k == ".zone/spaces.log" {
+			delete(after, k)
+			delete(before, k)
+		}
 	}
 	sameFiles(t, before, after) // the next start moves them
 
@@ -829,7 +854,7 @@ func TestMoveToSpacesResumesInsideASteps(t *testing.T) {
 			}
 			switch at {
 			case "merge":
-				run(1)
+				run(2)
 				for _, rel := range []string{"2026-01-02_10-00-00_x.md", "_assets/photo.png", "_tasks/tasks.json"} {
 					to := filepath.Join(wk.Cfg.Data, "spaces/~alice", rel)
 					_ = os.MkdirAll(filepath.Dir(to), 0o777)
@@ -838,17 +863,17 @@ func TestMoveToSpacesResumesInsideASteps(t *testing.T) {
 					}
 				}
 			case "pages":
-				run(2)
+				run(3)
 				for i, rel := range SortedKeys(m.Pages) {
 					if i%2 == 0 {
 						_ = WriteText(filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel)), m.Pages[rel])
 					}
 				}
 			case "tasks":
-				run(4)
+				run(5)
 				wk.RunGit("checkout", "--", "_tasks/tasks.json") // that file not re-pointed yet
 			case "state":
-				run(4)
+				run(5)
 				wk.watchesToSpaces(m)
 			}
 			for i := 0; i < 2; i++ { // a second start, should the first stop
@@ -883,7 +908,7 @@ func TestMoveToSpacesMendedAndAfterTheCommit(t *testing.T) {
 
 	wk = oldLayoutWiki(t)
 	m = beginMove(t, wk)
-	for _, step := range wk.spacesSteps(m)[:6] {
+	for _, step := range wk.spacesSteps(m)[:7] {
 		if err := step(); err != nil {
 			t.Fatal(err)
 		}
@@ -1040,6 +1065,7 @@ func TestMoveToSpacesDryRunStates(t *testing.T) {
 	m := beginMove(t, wk)
 	_ = wk.spacesSteps(m)[0]()
 	_ = wk.spacesSteps(m)[1]()
+	_ = wk.spacesSteps(m)[2]()
 	before = wikiFiles(t, wk)
 	if lines, err := wk.SpacesMoveDryRun(); err != nil || !strings.Contains(strings.Join(lines, "\n"), "stopped half-way") {
 		t.Errorf("with a journal: %v %q", err, lines)
@@ -1188,7 +1214,8 @@ func TestMoveToSpacesNotCommittedBeforeItsCommit(t *testing.T) {
 		t.Fatal(err)
 	}
 	m, err := wk.planSpacesMove(wk.Settings(), 2)
-	if err != nil || m.stopped() != nil || m.newTexts(wk) != nil || wk.saveFormerDrafts(m) != nil || wk.writeSpacesJournal(m) != nil {
+	if err != nil || m.stopped() != nil || wk.writeSpaceFiles(m) != nil || m.newTexts(wk) != nil || wk.saveFormerDrafts(m) != nil ||
+		wk.writeSpacesJournal(m) != nil {
 		t.Fatalf("begin: %v %v", err, m.stopped())
 	}
 	t.Logf("folders %v pages %v", m.Folders, len(m.Pages))
@@ -1283,6 +1310,7 @@ func TestMoveToSpacesJournalKeepsTheOneBefore(t *testing.T) {
 	}
 	_ = wk.spacesSteps(m)[0]()
 	_ = wk.spacesSteps(m)[1]()
+	_ = wk.spacesSteps(m)[2]()
 	if err := os.WriteFile(wk.spacesJournal(), []byte("{broken"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -1379,7 +1407,7 @@ func TestMoveToSpacesNotMovedSaysWhoseByTheComingSettings(t *testing.T) {
 func TestMoveToSpacesAfterTheCommitWasReverted(t *testing.T) {
 	wk := oldLayoutWiki(t)
 	m := beginMove(t, wk)
-	for _, step := range wk.spacesSteps(m)[:6] {
+	for _, step := range wk.spacesSteps(m)[:7] {
 		if err := step(); err != nil {
 			t.Fatal(err)
 		}

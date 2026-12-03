@@ -1,0 +1,214 @@
+// The spaces' files the move into spaces/ writes (The upgrade to spaces in
+// docs/spec/spaces.md; spacesmove.go says which wiki is moved): before the
+// first folder moves, a space's file for each group's folder that moves,
+// .zone/spaces/<group> with @<group>:writes and the group's owners as its
+// owners (none where it had none: not the admins, who would then read it),
+// and the main space's file where there is none. A group with no folder
+// to move gets no space, and nothing is ever guessed from a group's name
+// for a folder that lies in spaces/ already: a folder there without a file
+// is no one's until an admin says who is in it.
+
+package wiki
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path"
+	"slices"
+	"strings"
+	"zonewiki/internal/atomicfile"
+	"zonewiki/internal/settingsfile"
+)
+
+// groupSpaceEntries: the member list the space of the group g's folder
+// gets at the move, with the settings s: @g:writes and g's owners as its
+// owners, in the settings' order. An owner called everyone or admins
+// (UserNameKept) is left out, said in the log: a member list reads the
+// word, never that user.
+func groupSpaceEntries(s *Settings, g string) []SpaceEntry {
+	entries := []SpaceEntry{{"@" + g, SpaceWrites}}
+	for _, o := range s.Owners[g] {
+		if UserNameKept(o) {
+			Logf("the group %s's owner %s is left out of %s: a member list reads %s as a word, not as that user", g, o, spaceFileName(g), o)
+			continue
+		}
+		if e, ok := ParseSpaceEntry(o + ":owns"); ok && !slices.Contains(entries, e) {
+			entries = append(entries, e)
+		}
+	}
+	return entries
+}
+
+// movedGroups: the groups whose folders m moves into spaces/, by the name
+// of their place there (spaces/<group>), A–Z.
+func (m *spacesMove) movedGroups() []string {
+	var out []string
+	for _, f := range m.Folders {
+		if f.User == "" {
+			out = append(out, path.Base(f.To))
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// planSpaceFiles: m.Spaces, the member list each moved group's space's
+// file gets (groupSpaceEntries, with the settings s), where it has no
+// file. A file there already that says just that is kept (filesKept); one
+// that says anything else stops the move with what to mend, unless
+// keepOther: a move marked due, whose users came while Zonewiki ran and
+// whose spaces' files were written then (usersCame), each its owners' word
+// since.
+func (m *spacesMove) planSpaceFiles(wk *Wiki, s *Settings, keepOther bool) {
+	m.Spaces = map[string][]string{}
+	for _, g := range m.movedGroups() {
+		entries := groupSpaceEntries(s, g)
+		file := wk.StatePath(spaceFilesDir, g)
+		if _, err := os.Lstat(file); errors.Is(err, os.ErrNotExist) {
+			m.Spaces[g] = entryWords(entries)
+			continue
+		}
+		switch {
+		case keepOther, sameFirstList(readSpace(file, g), entries):
+			m.filesKept = append(m.filesKept, g)
+		default:
+			m.stops = append(m.stops, spaceFileOther(g, entries))
+		}
+	}
+}
+
+// entryWords: the entries as a file writes them, each with its role.
+func entryWords(entries []SpaceEntry) []string {
+	words := make([]string, len(entries))
+	for i, e := range entries {
+		words[i] = e.String()
+	}
+	return words
+}
+
+// sameFirstList: sp, a space's file as read, says just what a first list
+// of entries writes: those entries (in any order) and nothing else, no
+// title, no entry it can't read, not archived, listed or ended.
+func sameFirstList(sp Space, entries []SpaceEntry) bool {
+	if sp.Broken != "" || len(sp.Unread) > 0 || sp.Archived || sp.Listed || sp.Ended || sp.Title != defaultTitle(sp.Name) ||
+		len(sp.Entries) != len(entries) {
+		return false
+	}
+	for _, e := range entries {
+		if !slices.Contains(sp.Entries, e) {
+			return false
+		}
+	}
+	return true
+}
+
+// spaceFileOther: what a start says of the group g's space's file, there
+// already and saying other than the move writes (entries).
+func spaceFileOther(g string, entries []SpaceEntry) string {
+	return fmt.Sprintf("%s is there already and says other than the move writes for the group %s's folder (members = %s): "+
+		"remove it, or make it say just that, and start again", spaceFileName(g), g, SpaceEntriesText(entries))
+}
+
+// writeSpaceFiles: the move's step that writes the spaces' files before
+// any folder moves: each of m.Spaces where there is no file (one there
+// that says just that is a step done before, and kept; any other stops
+// the start), then the main space's where there is none (writeMainSpace);
+// each with its line in .zone/spaces.log by Zonewiki, and taken up. A
+// journal from before the move wrote them (no Spaces) has them planned
+// now, as a move marked due would.
+func (wk *Wiki) writeSpaceFiles(m *spacesMove) error {
+	if m.Spaces == nil {
+		m.planSpaceFiles(wk, wk.Settings(), true)
+	}
+	defer wk.takeSpacesNow()
+	if err := wk.writeGroupFirstLists(m.Spaces); err != nil {
+		return err
+	}
+	if err := wk.writeMainSpace(""); err != nil {
+		return fmt.Errorf("%s can't be written (%v), so nothing is moved into spaces/; mend it (the folder, its owner, the disk) and start again",
+			spaceFileName(mainSpaceFile), err)
+	}
+	return nil
+}
+
+// writeGroupFirstLists: each space of spaces (its name → the entries as
+// written) given its first list where it has no file (writeFirstList), A–Z.
+func (wk *Wiki) writeGroupFirstLists(spaces map[string][]string) error {
+	for _, g := range SortedKeys(spaces) {
+		var entries []SpaceEntry
+		for _, w := range spaces[g] {
+			e, ok := ParseSpaceEntry(w)
+			if !ok {
+				return fmt.Errorf("%s says the space %s gets %q, which is no entry: remove the file and start again", wk.spacesJournal(), g, w)
+			}
+			entries = append(entries, e)
+		}
+		if err := wk.writeFirstList(g, entries); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// writeFirstList: the space name's first member list, entries, written
+// into its file with its line in .zone/spaces.log by Zonewiki, where it
+// has no file; one there that says just that (sameFirstList: a step done
+// before) is left as it is, and any other is an error saying what to
+// mend. Not taken up: the caller's to do.
+func (wk *Wiki) writeFirstList(name string, entries []SpaceEntry) error {
+	words, err := memberWords(entries)
+	if err != nil {
+		return err
+	}
+	file, unlock, err := wk.lockSpaceFile(name)
+	if err != nil {
+		return fmt.Errorf("%s can't be written (%v): mend it and start again", spaceFileName(name), err)
+	}
+	defer unlock()
+	if _, err := os.Lstat(file); err == nil {
+		if sameFirstList(readSpace(file, name), entries) {
+			return nil
+		}
+		return errors.New(spaceFileOther(name, entries))
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	f := settingsfile.Empty()
+	f.Set("", "members", strings.Join(words, ", "))
+	if err := atomicfile.WriteOwnerOnly(file, f.Text()); err != nil {
+		return fmt.Errorf("%s can't be written (%v): mend it and start again", spaceFileName(name), err)
+	}
+	line := spaceLogLine{At: wk.Now().UTC().Format("2006-01-02T15:04:05Z"), Space: name}
+	line.diff(Space{}, entries)
+	return wk.appendSpaceLog(line)
+}
+
+// spaceFileLines: the dry run's lines of the spaces' files the start
+// writes before any folder moves, and of those it keeps as they are.
+func (wk *Wiki) spaceFileLines(m *spacesMove) []string {
+	var lines []string
+	files := SortedKeys(m.Spaces)
+	mainMissing := !wk.mainSpaceFileThere()
+	if len(files) > 0 || mainMissing {
+		lines = append(lines, "Before any folder moves, it writes the spaces' member lists:")
+	}
+	for _, g := range files {
+		lines = append(lines, fmt.Sprintf("  %s: members = %s", spaceFileName(g), strings.Join(m.Spaces[g], ", ")))
+	}
+	if mainMissing {
+		lines = append(lines, fmt.Sprintf("  %s: members = %s (the main space: everything outside spaces/)", spaceFileName(mainSpaceFile),
+			strings.Join(entryWords(mainFirstList), ", ")))
+	}
+	for _, g := range m.filesKept {
+		lines = append(lines, fmt.Sprintf("It keeps %s as it is.", spaceFileName(g)))
+	}
+	return lines
+}
+
+// mainSpaceFileThere: the main space has a file (one that can't be read
+// too), which the upgrade leaves as it is.
+func (wk *Wiki) mainSpaceFileThere() bool {
+	_, err := os.Lstat(wk.StatePath(spaceFilesDir, mainSpaceFile))
+	return !errors.Is(err, os.ErrNotExist)
+}

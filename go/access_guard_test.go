@@ -244,7 +244,7 @@ func TestTheKeptFoldersAreBuiltInOnePlace(t *testing.T) {
 		"internal/mcp/mcpargs.go Tools.NotYours":         1, // a refusal, naming the folder
 		"internal/wiki/merge.go CommitOthersDrafts":      1, // what lies uncommitted in the folder
 		"internal/wiki/pages.go pageFolders":             1, // spaces/ itself, no folder for a page
-		"internal/web/server.go Server.LogStartWarnings": 4, // the start's warnings
+		"internal/web/server.go Server.LogStartWarnings": 2, // the start's warnings
 	}
 	found = s.outside(accessFiles, func(n ast.Node) bool { return s.named(n, "SpacesFolder") })
 	holdTo(t, accessFiles, found, today, "SpacesFolder(), the name of the folder of them all",

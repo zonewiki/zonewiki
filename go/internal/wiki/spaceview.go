@@ -14,6 +14,7 @@ import (
 	"bufio"
 	"cmp"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path"
 	"slices"
@@ -130,6 +131,39 @@ func (wk *Wiki) FoldersNoSpace() []string {
 		}
 	}
 	return out
+}
+
+// SpacesStartLines: the start's warnings of what lies in spaces/ that no
+// one sees, with users: the folders there with no space's file (no list is
+// guessed for them from a name: an admin says who is in each), what else
+// lies there that no space's list takes anyone into, and a main space with
+// no file, which leaves everything outside spaces/ no one's. A wiki that
+// came to spaces/ before the upgrade wrote the spaces' files (a
+// development build's) is not mended: these lines name what it lacks.
+func (wk *Wiki) SpacesStartLines() []string {
+	if wk.Settings().Users == nil {
+		return nil
+	}
+	var lines []string
+	if _, ok := wk.MainSpace(); !ok {
+		lines = append(lines, fmt.Sprintf("%s isn't there: the main space, everything outside the spaces' folders, is no one's, and no one "+
+			"sees it. Write it as a new wiki gets it (members = %s), or with the entries it should have", spaceFileName(mainSpaceFile),
+			strings.Join(entryWords(mainFirstList), ", ")))
+	}
+	noSpace := wk.FoldersNoSpace()
+	if len(noSpace) > 0 {
+		lines = append(lines, fmt.Sprintf("%s: no space's file names them (%s), so no one sees what lies there, and Zonewiki doesn't guess "+
+			"who should from a name. An admin says who is in each: zonewiki space add NAME --existing-folder +ENTRY:owns (where the name "+
+			"has a past of its own, such as a group's folder before the upgrade, write %s by hand)",
+			strings.Join(noSpace, ", "), spaceFileName("<name>"), spaceFileName("NAME")))
+	}
+	for _, p := range wk.StraySpaces() {
+		if !slices.Contains(noSpace, p) {
+			lines = append(lines, fmt.Sprintf("%s: its space's member list takes in no one, so no one sees it: an admin says who is in it on "+
+				"Spaces (zonewiki space members NAME +ENTRY)", p))
+		}
+	}
+	return lines
 }
 
 // SpaceChange: a change of a space's member list or title, a line of

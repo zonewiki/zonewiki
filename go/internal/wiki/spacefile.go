@@ -610,12 +610,12 @@ func (wk *Wiki) appendSpaceLog(line spaceLogLine) error {
 }
 
 // WriteGroupSpaces: a space's file for each group the settings s name
-// (KnownGroups) that has none: @<group>:writes and the group's owners as
-// its owners, so that the group's folder, spaces/<group>/, is its people's
-// as it was when a group was its folder's one member; each with its line
-// in .zone/spaces.log, by Zonewiki. A group whose name is no space's (main,
-// admins) gets none, and an owner called everyone or admins (UserNameKept)
-// is left out, said in the log.
+// (KnownGroups) that has none, as the move into spaces/ writes it for a
+// group's folder that moves (groupSpaceEntries: @<group>:writes and the
+// group's owners as its owners); each with its line in .zone/spaces.log,
+// by Zonewiki. A group whose name is no space's (main, admins) gets none.
+// For the tests' wikis, whose groups' folders are their people's as they
+// were when a group was its folder's one member.
 func (wk *Wiki) WriteGroupSpaces(s *Settings) error {
 	for _, g := range KnownGroups(s) {
 		if !spaceName(g) {
@@ -624,41 +624,45 @@ func (wk *Wiki) WriteGroupSpaces(s *Settings) error {
 		if _, err := os.Stat(wk.StatePath(spaceFilesDir, g)); !errors.Is(err, os.ErrNotExist) {
 			continue
 		}
-		entries := []SpaceEntry{{"@" + g, SpaceWrites}}
-		for _, o := range s.Owners[g] {
-			if UserNameKept(o) { // an entry of that word is every user or the admins, never them
-				Logf("the group %s's owner %s is left out of %s: a member list reads %s as a word, not as that user", g, o, spaceFileName(g), o)
-				continue
-			}
-			entries = append(entries, SpaceEntry{o, SpaceOwns})
-		}
-		if err := wk.SetSpaceMembers("", g, entries); err != nil {
+		if err := wk.SetSpaceMembers("", g, groupSpaceEntries(s, g)); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// WriteMainSpace: the main space's first list, everyone:writes and
-// admins:owns, written into its file (.zone/spaces/main) with its line in
-// .zone/spaces.log by by ("" for Zonewiki or the host), unless there is a
-// file: one there, also one that can't be read, is left as it is, as its
-// owners' word. For what makes a wiki with users: a start of a new one,
-// the first user set in the browser or by zonewiki user add, the upgrade
-// of a wiki from before the main space had a list. Without it the main
-// space of a wiki with users is no one's.
+// mainFirstList: the main space's first list: every user writes, the
+// admins own.
+var mainFirstList = []SpaceEntry{{everyoneEntry, SpaceWrites}, {adminsEntry, SpaceOwns}}
+
+// WriteMainSpace: the main space's first list (mainFirstList), written
+// into its file (.zone/spaces/main) with its line in .zone/spaces.log by
+// by ("" for Zonewiki or the host), unless there is a file: one there,
+// also one that can't be read, is left as it is, as its owners' word; and
+// taken up. For what makes a wiki with users: a start of a new one, the
+// first user set in the browser or by zonewiki user add, the upgrade of a
+// wiki from before the main space had a list. Without it the main space
+// of a wiki with users is no one's.
 func (wk *Wiki) WriteMainSpace(by string) error {
 	if _, err := os.Lstat(wk.StatePath(spaceFilesDir, mainSpaceFile)); !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	first := []SpaceEntry{{everyoneEntry, SpaceWrites}, {adminsEntry, SpaceOwns}}
-	var words []string
-	for _, e := range first {
-		words = append(words, e.String())
+	defer wk.takeSpacesNow()
+	return wk.writeMainSpace(by)
+}
+
+// writeMainSpace: WriteMainSpace, not taken up: for the reload that brings
+// the first users (usersCame, reloadMu held), which reads the spaces'
+// files with the settings it puts in effect, and the move's step, which
+// takes up its files together.
+func (wk *Wiki) writeMainSpace(by string) error {
+	if wk.mainSpaceFileThere() {
+		return nil
 	}
-	return wk.changeSpaceFile(by, mainSpaceFile, func(f *settingsfile.File, was Space, line *spaceLogLine) {
+	words := entryWords(mainFirstList)
+	return wk.editSpaceFile(by, mainSpaceFile, func(f *settingsfile.File, was Space, line *spaceLogLine) {
 		f.Set("", "members", strings.Join(words, ", "))
-		line.diff(was, first)
+		line.diff(was, mainFirstList)
 	})
 }
 
