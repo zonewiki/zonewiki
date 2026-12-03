@@ -62,8 +62,13 @@ type fileWrites struct {
 	moves [][2]string // files moved as they are (from, to), before anything is written
 	files []fileWrite // then written or taken away, in this order
 	// first: what is done once the write may be made, before anything is
-	// written: the text the files held uncommitted kept (keepPending).
+	// written: the text the files held uncommitted kept (keepPending), the
+	// other users' drafts committed (CommitOthersDrafts).
 	first func() error
+	// asked: the operation asked guidePullsRefused itself, of every state
+	// its writes leave, before its first write (SetAsideOp: two writes, two
+	// commits): not asked again here, against what a write before it left.
+	asked bool
 }
 
 // writeFiles is the one door every operation writes the wiki's pages
@@ -89,8 +94,10 @@ func (wk *Wiki) writeFiles(user Asker, w fileWrites) (written []string, failed, 
 	for _, f := range w.files {
 		over[f.path] = f.text
 	}
-	if err := wk.guidePullsRefused(user, over); err != nil {
-		return nil, nil, err
+	if !w.asked {
+		if err := wk.guidePullsRefused(user, over); err != nil {
+			return nil, nil, err
+		}
 	}
 	if w.first != nil {
 		if err := w.first(); err != nil {
@@ -313,24 +320,37 @@ func (wk *Wiki) writePagesOp(user Asker, w pagesWrite) (kept int, err error) {
 // holds: a conflict's Reload theirs), is committed as user's and the page
 // put back as it is, so what was typed is in the page's history and not
 // lost: two commits, "Set aside an edit of <slug>" and "Reload <slug>".
-// What the page held that was never in git is committed first. A commit
-// that fails stops it there: putting theirs back would lose the text.
+// What the page held that was never in git is committed first. Both
+// writes are asked as one, before the first (guidePullsRefused, of each
+// text against the page as it is now), so a refusal leaves nothing
+// committed, and putting back what the page held is never refused for the
+// text set aside before it. A commit that fails stops it there: putting
+// theirs back would lose the text.
 func (wk *Wiki) SetAsideOp(user Asker, slug, mine, theirs string) error {
 	path, err := wk.writablePage(user, slug)
 	if err != nil {
 		return err
 	}
+	for _, text := range []*string{&mine, &theirs} {
+		if err := wk.guidePullsRefused(user, map[string]*string{path: text}); err != nil {
+			return err
+		}
+	}
 	keep := func() error {
 		_, err := wk.keepPending(path, slug)
 		return err
 	}
-	if err := wk.writeFile(user, path, &mine, keep); err != nil {
+	write := func(text *string, first func() error) error {
+		_, failed, err := wk.writeFiles(user, fileWrites{files: []fileWrite{{path: path, text: text}}, first: first, asked: true})
+		return errors.Join(err, failed)
+	}
+	if err := write(&mine, keep); err != nil {
 		return err
 	}
 	if err := wk.GitCommit(user.Name, "Set aside an edit of "+slug, path); err != nil {
 		return err
 	}
-	if err := wk.writeFile(user, path, &theirs, nil); err != nil {
+	if err := write(&theirs, nil); err != nil {
 		return err
 	}
 	if err := wk.GitCommit(user.Name, "Reload "+slug, path); err != nil {

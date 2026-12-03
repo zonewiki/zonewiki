@@ -445,3 +445,24 @@ func TestTakingAFileAwayMakesASpacesGuidePullInLess(t *testing.T) {
 		}
 	}
 }
+
+// Set aside after a conflict on the wiki's guide: dana's text (mine) is
+// committed, then the guide is put back as it is (theirs). The guide pulls
+// in the diary by the owner's line, which dana's text doesn't hold.
+// Putting the guide back as it was adds nothing: both writes are asked as
+// one, against the guide as it was before, so neither is refused and the
+// guide isn't left with dana's text.
+func TestSettingAsideAnEditOfTheGuidePutsItBack(t *testing.T) {
+	theirs := "# Guide\n\n@diary.md\n\nThe owner's words.\n"
+	wk := pullsWiki(t, true, map[string]string{"wiki-guide.md": theirs})
+	dana := AsUser("dana")
+	if err := wk.SetAsideOp(dana, "wiki-guide", "# Guide\n\nDana's words.\n", theirs); err != nil {
+		t.Errorf("set aside refused: %v", err)
+	}
+	if got := wikiFile(wk, "wiki-guide.md"); got != theirs {
+		t.Errorf("the guide after Set aside: %q, want it back as it was", got)
+	}
+	if log := wk.RunGit("log", "--format=%s").Stdout; !strings.HasPrefix(log, "Reload wiki-guide\nSet aside an edit of wiki-guide\n") {
+		t.Errorf("history: %q", log)
+	}
+}
