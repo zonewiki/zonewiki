@@ -1,5 +1,5 @@
 """The settings pages in the browser (Assistant, Password, Notifications,
-Groups, Usage; docs/spec/routes.md, Settings): one look for all of them,
+Groups, Spaces, Usage; docs/spec/routes.md, Settings): one look for all of them,
 their tabs on a phone, a group's line, and the folded address form."""
 
 import pytest
@@ -8,7 +8,7 @@ from playwright.sync_api import expect
 from conftest import PHONE, TOUCH_PHONE, box_of
 from tests import settings
 
-TABS = ["/assistant", "/password", "/notifications", "/groups", "/usage"]
+TABS = ["/assistant", "/password", "/notifications", "/groups", "/spaces", "/usage"]
 
 
 @pytest.fixture()
@@ -47,7 +47,7 @@ def test_the_settings_pages_have_one_look(page, wiki, users):
 
 
 def test_the_tabs_scroll_on_a_phone(new_page, wiki, users):
-    """Five tabs are wider than a phone: the row scrolls sideways, the page
+    """Six tabs are wider than a phone: the row scrolls sideways, the page
     doesn't, and the open tab is in sight."""
     phone = sign_in(new_page(**TOUCH_PHONE))
     for tab in TABS:
