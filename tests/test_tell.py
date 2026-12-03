@@ -123,6 +123,19 @@ def test_the_menu_offers_who_reads_the_page(alice):
     assert groups == '<option value="dev">bob, dan</option>'
 
 
+def test_the_page_says_who_was_told_only_of_who_reads_it(alice, wiki_dir):
+    """Back from Tell…, the page says who was told by names the server
+    hands its script: only who can be told of the page (the names in its
+    Tell… dialog), all of them or none, so no words of a link are shown."""
+    save(alice, "roadmap", "# Roadmap\n")
+    told = lambda query: re.findall(r'data-told="([^"]*)"', alice.get(f"/page/roadmap?{query}", headers=HOST).get_data(as_text=True))
+    assert told("told=bob,carol") == ["bob, carol"]
+    for words in ("sign-in-again-at-zone-login-example", "bob,sign-in-again", "zed", "bob,alice", ""):
+        assert told(f"told={words}") == [], words
+    save(alice, "spaces/~alice/diary", "# Diary\n")                     # nobody else reads it
+    assert "data-told" not in alice.get("/page/spaces/~alice/diary?told=bob", headers=HOST).get_data(as_text=True)
+
+
 def test_an_assistant_tells_for_its_user(alice, wiki_dir):
     save(alice, "roadmap", "# Roadmap\n")
     save(alice, "spaces/~alice/diary", "# Diary\n")

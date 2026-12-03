@@ -77,9 +77,10 @@
 {{- if .TellNames}}
 {{- /* Tell…: who of those who read the page, and which of the reader's
     groups (each member who reads it), with a line to them. Posts to
-    /tell/<slug>; the page then says who was told (js/pagemenu.js). The
-    fields are pills (js/namepick.js), without JavaScript text. */}}
-<dialog id="page-tell-dialog" class="modal"><p class="modal-label">Tell someone</p>
+    /tell/<slug>; the page then says who was told (data-told: toldOf;
+    js/pagemenu.js). The fields are pills (js/namepick.js), without
+    JavaScript text. */}}
+<dialog id="page-tell-dialog" class="modal"{{with .Told}} data-told="{{.}}"{{end}}><p class="modal-label">Tell someone</p>
 <p class="modal-desc">They see on their Updates that you want them to see “{{.Title}}”, and get a mail if they asked for one. Nothing is written into the page.</p>
 <form method="post" action="{{url "tell" .Slug}}" class="tell-form">
 <datalist id="tell-people">{{range .TellNames}}<option value="{{.}}">{{end}}</datalist>

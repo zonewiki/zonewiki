@@ -18,6 +18,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -840,6 +841,7 @@ type pageMenuView struct {
 	Group                   string             // the group whose page it is, "" for everyone's: what Discuss… says of a list more people see
 	TellNames               []string           // Tell…: who else reads the page and can be told of it (tell.go)
 	TellGroups              []wiki.TellGroup   // and the reader's groups with some of them in
+	Told                    string             // back from Tell…: who was told, of TellNames alone (toldOf)
 	RenameError, RenameName string             // a refused rename: the refusal, said again from the name alone (renameAsk)
 	RenameAsk               string             // a rename to another space, asked first: what it would do, put again of RenameName (renameAsk)
 	RenameConfirm           string             // and the yes to it the form sends (wiki.AskError.Confirm)
@@ -860,6 +862,18 @@ type pageMenuView struct {
 	WikiPages               []wiki.PageRef // the pages a note can be linked from or appended to
 }
 
+// toldOf: who Tell… told, as the page says it back (js/pagemenu.js): the
+// names told= holds (tellRoute), "anna, bo", where each is one who can be
+// told of the page (tellable); else "", and nothing is said: no words of a
+// link are shown as the wiki's.
+func toldOf(told string, tellable []string) string {
+	names := strings.Split(told, ",")
+	if told == "" || slices.ContainsFunc(names, func(n string) bool { return !slices.Contains(tellable, n) }) {
+		return ""
+	}
+	return strings.Join(names, ", ")
+}
+
 func (sv *Server) pageMenu(rq *wiki.Req, slug, title string, q url.Values) *pageMenuView {
 	// A visitor moves nothing: no Rename…, Delete… or Move to wiki….
 	visits := rq.Who().Name == wiki.Visitor
@@ -878,6 +892,7 @@ func (sv *Server) pageMenu(rq *wiki.Req, slug, title string, q url.Values) *page
 	m.Discuss, m.Group = sv.mayDiscuss(rq, slug), group
 	if !rq.Sharing && !sv.wk.IsQuicknote(slug) {
 		m.TellNames, m.TellGroups = sv.wk.Tellables(rq.Who(), slug)
+		m.Told = toldOf(q.Get("told"), m.TellNames)
 	}
 	// A private page with nowhere to go but the main space keeps the plain
 	// Make shared…; with spaces to go to, or from any other space, Share….

@@ -1653,9 +1653,10 @@ def test_tell_tells_someone_of_a_page(alice, new_page):
     for query, said in ((f"tell_error={quote(words)}", "Nobody was told."), ("tell_error=none-named", "Nobody was named to tell.")):
         alice.goto(f"/page/roadmap?{query}")
         expect(alice.locator(".task-undo-toast")).to_have_text(said)
-    alice.goto(f"/page/roadmap?told={quote(words)}")
-    expect(alice).to_have_url(re.compile(r"/page/roadmap$"))
-    expect(alice.locator(".task-undo-toast")).to_have_count(0)
+    for told in (words, "sign-in-again-at-zone-login-example", "bob,zed"):
+        alice.goto(f"/page/roadmap?told={quote(told)}")
+        expect(alice).to_have_url(re.compile(r"/page/roadmap$"))
+        assert alice.locator(".task-undo-toast").count() == 0, told    # at once: a toast goes by itself
 
 
 def test_tell_takes_a_name_still_in_the_box(alice):
