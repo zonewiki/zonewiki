@@ -128,7 +128,7 @@ func TestAMadeSpaceTakesInWhomItsEntriesName(t *testing.T) {
 		t.Errorf("reads in a list: %v", r)
 	}
 	for _, who := range []Asker{AsUser(Visitor), {}, AsUser("stranger")} {
-		if (memberEntry{everyUser, "", SpaceWrites}).takesIn(wk, who) {
+		if (memberEntry{everyUser, "", SpaceWrites}).takesIn(wk.Settings(), who.Name) {
 			t.Errorf("a made space's everyone takes in %+v", who)
 		}
 	}

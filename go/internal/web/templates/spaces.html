@@ -74,7 +74,9 @@
             {{- with .Added}} added {{range $i, $e := .}}{{if $i}}, {{end}}{{$e}}{{end}}{{end}}
             {{- if and .Added .Removed}};{{end}}{{with .Removed}} took out {{range $i, $e := .}}{{if $i}}, {{end}}{{$e}}{{end}}{{end}}
             {{- if and (or .Added .Removed) .Changed}};{{end}}{{with .Changed}} changed {{range $i, $e := .}}{{if $i}}, {{end}}{{$e}}{{end}}{{end}}
-            {{- if and (or .Added .Removed .Changed) .Title}};{{end}}{{with .Title}} called it {{.}}{{end}}</li>
+            {{- if and (or .Added .Removed .Changed) .Title}};{{end}}{{with .Title}} called it {{.}}{{end}}
+            {{- if or .CameIn .Left}} changed a group it names or who is an admin:{{with .CameIn}} {{range $i, $e := .}}{{if $i}}, {{end}}{{$e}}{{end}} came in{{end}}
+            {{- if and .CameIn .Left}};{{end}}{{with .Left}} {{range $i, $e := .}}{{if $i}}, {{end}}{{$e}}{{end}} left{{end}}{{end}}</li>
           {{- end}}
         </ul>
         {{- else}}

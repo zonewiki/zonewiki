@@ -348,6 +348,49 @@ func (wk *Wiki) entriesAfter(by string, gone []string, renamed map[string]string
 	}
 }
 
+// logPeopleMoved: a line of .zone/spaces.log by by for each space whose
+// people a change of the settings from before to after changes by way of
+// a group its list names or of admins (peopleMoved): who came into it and
+// who left it. Its members see these under Manage…, as they see an admin
+// adding themselves to its list. The lists are read as they are after the
+// change, a group renamed (renamed: old → new name) by its old name before
+// it: an entry the change took out or carried is a line of its own
+// (entriesAfter). An ended space, and a file that can't be read, get none;
+// nor does any space when the settings before aren't known.
+func (wk *Wiki) logPeopleMoved(by string, before, after *Settings, renamed map[string]string) {
+	if before == nil || after == nil || before == after {
+		return
+	}
+	names, err := wk.spaceFileNames()
+	if err != nil {
+		return
+	}
+	oldName := map[string]string{}
+	for old, now := range renamed {
+		oldName[now] = old
+	}
+	for _, name := range names {
+		sp := readSpace(wk.StatePath(spaceFilesDir, name), name)
+		if sp.Broken != "" || sp.Ended {
+			continue
+		}
+		was := sp
+		was.Entries = slices.Clone(sp.Entries)
+		for i, e := range was.Entries {
+			if g, isGroup := strings.CutPrefix(e.Who, "@"); isGroup && oldName[g] != "" {
+				was.Entries[i].Who = "@" + oldName[g]
+			}
+		}
+		line := spaceLogLine{At: wk.Now().UTC().Format("2006-01-02T15:04:05Z"), By: by, Space: name}
+		if line.CameIn, line.Left = peopleMoved(before, after, was, sp); len(line.CameIn)+len(line.Left) == 0 {
+			continue
+		}
+		if err := wk.appendSpaceLog(line); err != nil {
+			Logf("%s can't be written (%v): who came into %s and left it isn't recorded", StateDirName+"/"+spacesLogName, err, spaceFileName(name))
+		}
+	}
+}
+
 // GroupSpacesSeen: the titles of the spaces whose member list names the
 // group (an entry that is read: spaceBook's), those user is in alone, A–Z
 // by name, for the Groups page: no space is named to anyone outside it.

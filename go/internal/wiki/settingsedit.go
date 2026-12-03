@@ -44,8 +44,10 @@ var errSettingsMoved = errors.New("the settings file changed since it was read")
 // done (entriesStuck), nor for a group of a name no group may have
 // (GroupNameKept); after the write a user or group it ends has its entries
 // taken out, and a group renamed (renamed: old → new name, by its
-// operation) its entries carried to the new name. by is who a line of
-// .zone/spaces.log names ("" for Zonewiki or the host).
+// operation) its entries carried to the new name; and each space whose
+// people it changes by way of a group or admins has a line of who came
+// in and left (logPeopleMoved). by is who a line of .zone/spaces.log
+// names ("" for Zonewiki or the host).
 func (wk *Wiki) saveConfig(f *settingsfile.File, by string, renamed map[string]string) (st os.FileInfo, moved bool, err error) {
 	if len(f.Lines) == 0 || !strings.HasPrefix(strings.TrimSpace(f.Lines[0]), "#") {
 		header := []string{"# Zonewiki's settings and users (docs/spec/users.md). " +
@@ -106,6 +108,9 @@ func (wk *Wiki) saveConfig(f *settingsfile.File, by string, renamed map[string]s
 	}
 	st, err = os.Stat(wk.ConfigPath())
 	wk.entriesAfter(by, gone, renamed, s)
+	if known {
+		wk.logPeopleMoved(by, before, s, renamed)
+	}
 	return st, false, err
 }
 

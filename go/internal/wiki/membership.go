@@ -250,18 +250,18 @@ func (p Place) members(wk *Wiki) (list memberList, ok bool) {
 // a group who is in it (MemberOf: named on them or by way of a group theirs
 // is part of, and not disabled); every user a user of the wiki; the admins
 // whoever is an admin (and not disabled).
-func (e memberEntry) takesIn(wk *Wiki, user Asker) bool {
+func (e memberEntry) takesIn(s *Settings, name string) bool {
 	switch e.who {
 	case anyone:
 		return true
 	case aUser:
-		return e.name == user.Name
+		return e.name == name
 	case aGroup:
-		return wk.Settings().MemberOf(user.Name, e.name)
+		return s.MemberOf(name, e.name)
 	case everyUser:
-		return wk.Settings().Users[user.Name] != nil
+		return s.Users[name] != nil
 	case theAdmins:
-		return wk.Settings().IsAdmin(user.Name)
+		return s.IsAdmin(name)
 	}
 	return false
 }
@@ -272,24 +272,70 @@ func (e memberEntry) takesIn(wk *Wiki, user Asker) bool {
 // space's none whose account is disabled or waits for approval, whatever
 // names them. A lookup each for their name and their groups, and the few
 // entries that are words.
-func (l memberList) roleOf(wk *Wiki, user Asker) SpaceRole {
-	s := wk.Settings()
-	switch u := s.Users[user.Name]; {
+func (l memberList) roleOf(wk *Wiki, user Asker) SpaceRole { return l.roleIn(wk.Settings(), user.Name) }
+
+// roleIn: roleOf under the settings s, which needn't be those in effect:
+// who a list took in before a change of the settings (logPeopleMoved).
+func (l memberList) roleIn(s *Settings, name string) SpaceRole {
+	switch u := s.Users[name]; {
 	case l.made && (u == nil || u.Disabled), l.main && u != nil && u.Disabled:
 		return 0
 	}
-	best := l.users[user.Name]
+	best := l.users[name]
 	if len(l.groups) > 0 {
-		for _, g := range s.GroupsOf(user.Name) {
+		for _, g := range s.GroupsOf(name) {
 			best = max(best, l.groups[g])
 		}
 	}
 	for _, e := range l.words {
-		if e.takesIn(wk, user) {
+		if e.takesIn(s, name) {
 			best = max(best, e.role)
 		}
 	}
 	return best
+}
+
+// peopleMoved: whom a change of the settings from before to after brings
+// into a space's list, read as was before it and as now after it
+// (cameIn), and whom it takes out of it (left), A–Z, where an entry of it
+// that names no one user is touched: a group whose people change (one
+// named, or one a group named is made of, as GroupsOf counts both), or
+// admins where who is an admin changes. Nothing for a list whose such
+// entries take in the same people, nor for one that names users alone.
+func peopleMoved(before, after *Settings, was, now Space) (cameIn, left []string) {
+	users := SortedKeys(after.Users)
+	for _, u := range SortedKeys(before.Users) {
+		if after.Users[u] == nil {
+			users = append(users, u)
+		}
+	}
+	touched := false
+	for i, e := range now.Entries {
+		g, isGroup := strings.CutPrefix(e.Who, "@")
+		old, _ := strings.CutPrefix(was.Entries[i].Who, "@")
+		touched = touched || slices.ContainsFunc(users, func(u string) bool {
+			if isGroup {
+				return before.MemberOf(u, old) != after.MemberOf(u, g)
+			}
+			return e.Who == adminsEntry && before.IsAdmin(u) != after.IsAdmin(u)
+		})
+	}
+	if !touched {
+		return nil, nil
+	}
+	then, list := listOf(was), listOf(now)
+	for _, u := range users {
+		in := before.Users[u] != nil && membershipAs(then.roleIn(before, u)).in()
+		switch is := after.Users[u] != nil && membershipAs(list.roleIn(after, u)).in(); {
+		case is && !in:
+			cameIn = append(cameIn, u)
+		case in && !is:
+			left = append(left, u)
+		}
+	}
+	slices.Sort(cameIn)
+	slices.Sort(left)
+	return cameIn, left
 }
 
 // member: how user is in the place p, the one question about who is in a

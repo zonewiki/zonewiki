@@ -135,12 +135,15 @@ func (wk *Wiki) FoldersNoSpace() []string {
 // SpaceChange: a change of a space's member list or title, a line of
 // .zone/spaces.log, as Manage… lists it: when, by whom ("" for Zonewiki
 // or the host), the entries added, taken out and changed (with the role
-// they have now), the title it was given ("" where that didn't change).
+// they have now), the title it was given ("" where that didn't change);
+// or who came into it and who left it by a change elsewhere, to a group
+// its list names or to who is an admin (CameIn, Left).
 type SpaceChange struct {
 	At                      time.Time
 	By                      string
 	Added, Removed, Changed []string
 	Title                   string
+	CameIn, Left            []string
 }
 
 // spaceChangesShown: how many of a space's changes Manage… lists, the
@@ -172,7 +175,7 @@ func (wk *Wiki) SpaceChanges(user Asker, name string) []SpaceChange {
 		if json.Unmarshal(sc.Bytes(), &l) != nil || l.Space != name || l.Ended {
 			continue
 		}
-		c := SpaceChange{By: l.By, Added: l.Added, Removed: l.Removed, Changed: l.Changed}
+		c := SpaceChange{By: l.By, Added: l.Added, Removed: l.Removed, Changed: l.Changed, CameIn: l.CameIn, Left: l.Left}
 		c.At, _ = time.Parse(time.RFC3339, l.At)
 		if l.Title != nil {
 			c.Title = cmp.Or(*l.Title, name) // none: its name

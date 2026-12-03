@@ -863,7 +863,7 @@ Zonewiki's own state, none of it in git (`.git/info/exclude` has `/.zone/*`, `Ex
 - `grants` — the assistants' OAuth connections, their tokens as hashes (`docs/spec/mcp.md`)
 - `spaces/<name>` — a made space's member list and title, one file a space, whose folder is `spaces/<name>/` in the wiki (0600; A space's member list in `docs/spec/users.md`); `spaces/.<name>.lock`, the empty file a write of it locks
 - `spaces/main` — the main space's member list and title, everything outside `spaces/` (The main space's member list in `docs/spec/users.md`): written when a wiki is made with users, by its first user's `/setup` or `zonewiki user add`; without it, with users, the main space is no one's
-- `spaces.log` — a line for each change Zonewiki makes to a space's file: when, by whom, which space, the entries added, taken out and changed, the title it was given (one JSON object a line, 0600)
+- `spaces.log` — a line for each change Zonewiki makes to a space's file: when, by whom, which space, the entries added, taken out and changed, the title it was given; and for a change of the settings, who came into a space and left it by way of a group its list names or of `admins` (one JSON object a line, 0600)
 - `config.lock`, `links.lock`, `grants.lock`, `removed-users.lock` — empty files the writers of those four lock (`LockFile`, flock), so two writers take turns
 - `usage/counts.json`, `usage/users.json` — how much the wiki is used, as counts a day for 8 weeks, and the day each user was last active (Usage in `docs/spec/users.md`); `counts.json` holds no name and is the one file here a host may read
 - `seen/<user>.json` — what each user has seen of the tasks' news (What you have seen, under News on your tasks in `docs/spec/tasks.md`)

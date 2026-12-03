@@ -93,8 +93,8 @@ func TestARenameCarriesTheGroupsEntries(t *testing.T) {
 		t.Error("the carried entry lost its role")
 	}
 	log, _ := os.ReadFile(wk.StatePath(spacesLogName))
-	if !strings.Contains(string(log), `"space":"team","added":["@new:writes"],"removed":["@old"]`) {
-		t.Errorf("the log: %s", log)
+	if !strings.Contains(string(log), `"space":"team","added":["@new:writes"],"removed":["@old"]`) || strings.Contains(string(log), `"came_in"`) {
+		t.Errorf("the log (no one came into a space by the rename): %s", log)
 	}
 	// A group made later as old has nothing of it.
 	if _, err := wk.MakeGroupOp(AsUser("other"), "old", ""); err != nil {
@@ -407,5 +407,53 @@ func TestMendingABrokenSettingsFileLeavesTheListsAsTheyAre(t *testing.T) {
 	}
 	if got := membersOf(t, wk, "s"); got != "owner:owns, bob:writes, @dev:writes" {
 		t.Errorf("with no settings in effect: %q", got)
+	}
+}
+
+// An admin outside garden, whose list names @family, puts herself into
+// family (an admin manages every group), and so into garden, then takes
+// herself out again: garden's members see both under Manage…, as they see
+// an admin adding herself to its list. So for a group of groups the list
+// names, and for who becomes an admin where it names admins; a space
+// whose people don't change gets no line.
+func TestWhoComesIntoASpaceByAGroupOrAsAnAdminIsSeenTo(t *testing.T) {
+	wk, _ := configWiki(t, "[group family]\nowners = alice\n[group clan]\nincludes = family\nowners = alice\n"+
+		entriesUser("alice", "groups = family\n")+entriesUser("bob", "")+entriesUser("dana", "role = admin\n")+entriesUser("erin", ""))
+	writeSpace(t, wk, "garden", "members = @family:writes, bob:owns\n")
+	writeSpace(t, wk, "barn", "members = @clan:writes, bob:owns\n")
+	writeSpace(t, wk, "board", "members = admins:writes, bob:owns\n")
+	writeSpace(t, wk, "shed", "members = bob:owns\n")
+	if spacePlace("garden").Sees(wk, AsUser("dana")) {
+		t.Fatal("dana is in garden")
+	}
+	if _, err := wk.GroupPeopleOp(AsUser("dana"), "family", "alice, dana", "alice"); err != nil {
+		t.Fatal(err)
+	}
+	wk.ReloadSettings()
+	if !spacePlace("garden").Sees(wk, AsUser("dana")) || !spacePlace("barn").Sees(wk, AsUser("dana")) {
+		t.Fatal("dana isn't in garden and barn through family")
+	}
+	if _, err := wk.GroupPeopleOp(AsUser("dana"), "family", "alice", "alice"); err != nil {
+		t.Fatal(err)
+	}
+	wk.ReloadSettings()
+	for _, name := range []string{"garden", "barn"} {
+		c := wk.SpaceChanges(AsUser("bob"), name)
+		if len(c) != 2 || c[0].By != "dana" || !slices.Equal(c[0].Left, []string{"dana"}) || len(c[0].CameIn) != 0 ||
+			c[1].By != "dana" || !slices.Equal(c[1].CameIn, []string{"dana"}) || len(c[1].Added)+len(c[1].Removed) != 0 {
+			t.Errorf("%s: bob, who owns it, reads of dana coming in and leaving: %+v", name, c)
+		}
+	}
+	if c := wk.SpaceChanges(AsUser("bob"), "shed"); len(c) != 0 {
+		t.Errorf("shed, which names no group: %+v", c)
+	}
+	if err := wk.ChangeSettings("dana", func(f *settingsfile.File) error { SetUserRole(f, "erin", RoleAdmin); return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if c := wk.SpaceChanges(AsUser("bob"), "board"); len(c) != 1 || c[0].By != "dana" || !slices.Equal(c[0].CameIn, []string{"erin"}) {
+		t.Errorf("board, which names admins: %+v", c)
+	}
+	if c := wk.SpaceChanges(AsUser("bob"), "garden"); len(c) != 2 {
+		t.Errorf("garden, which doesn't name admins: %+v", c)
 	}
 }

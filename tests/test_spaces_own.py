@@ -339,3 +339,22 @@ def test_an_admin_who_lets_themselves_in_is_seen_to(client, wiki):
     assert "alice</strong> added bob:writes, alice:owns" in changes                   # the space made
     sign_in(client, "carol")
     assert "garden" not in page(client).lower()
+
+
+def test_an_admin_who_comes_in_by_a_group_is_seen_to(client, wiki):
+    """garden's list names @dev: an admin outside it puts herself into dev
+    (an admin manages every group), and so into garden, and takes herself
+    out again. Under Manage… its members read who came in and who left,
+    by whom, though its list didn't change."""
+    garden(client, wiki)
+    write_space(wiki, "garden", "members = bob:writes, alice:owns, @dev:writes\n")
+    sign_in(client, "dana")
+    for people in ("carol, dana", "carol"):
+        resp = client.post("/groups/dev/people", data={"people": people, "owners": ""}, headers=HOST)
+        assert resp.status_code == 303, body(resp)[:300]
+    sign_in(client, "bob")
+    row = page(client).split('data-space="garden"', 1)[1].split("\n  </li>", 1)[0]
+    changes = row.split('class="space-changes"', 1)[1]
+    assert re.search(r"dana</strong> changed a group it names or who is an admin: dana left", changes), changes
+    assert re.search(r"dana</strong> changed a group it names or who is an admin: dana came in", changes), changes
+    assert changes.index("dana left") < changes.index("dana came in")                 # newest first
