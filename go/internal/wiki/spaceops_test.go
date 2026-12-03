@@ -399,6 +399,57 @@ func TestAnEmptySpacesEndIsAskedFirst(t *testing.T) {
 	}
 }
 
+// A connection given only garden reaches no space once garden ends (an
+// empty list, never every space), in the format written now and in the
+// one from before spaces ("groups"), which also reached the main space.
+func TestAConnectionGivenOnlyAnEndedSpaceReachesNone(t *testing.T) {
+	wk := opsWiki(t)
+	exp := wk.Now().Add(time.Hour).Format(time.RFC3339)
+	raw := `[{"id":"a","user":"alice","spaces":["garden"],"refresh_expires":"` + exp + `"},` +
+		`{"id":"b","user":"alice","groups":["garden"],"refresh_expires":"` + exp + `"}]`
+	if err := os.MkdirAll(filepath.Dir(wk.grantsPath()), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(wk.grantsPath(), []byte(raw), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := endIt(t, wk, AsUser("alice"), "garden", SpacePagesDelete, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	grants, err := wk.ReadGrants()
+	if err != nil || len(grants) != 2 {
+		t.Fatalf("%v %+v", err, grants)
+	}
+	if s := grants[0].Less.Spaces; s == nil || len(*s) != 0 {
+		t.Errorf("only garden became %v", s)
+	}
+	if s := grants[1].Less.Spaces; s == nil || strings.Join(*s, " ") != mainSpaceFile {
+		t.Errorf("the old groups limit became %v", s)
+	}
+	b, _ := os.ReadFile(wk.grantsPath())
+	if strings.Contains(string(b), `"spaces": null`) || strings.Contains(string(b), "garden") {
+		t.Errorf("written back:\n%s", b)
+	}
+}
+
+// A limit written before spaces names a group no space has: making a
+// space of that name later is refused, so the connection never reaches it.
+func TestAnOldLimitsNameIsTakenForNewSpaces(t *testing.T) {
+	wk := opsWiki(t)
+	exp := wk.Now().Add(time.Hour).Format(time.RFC3339)
+	raw := `[{"id":"b","user":"alice","groups":["attic"],"refresh_expires":"` + exp + `"}]`
+	_ = os.MkdirAll(filepath.Dir(wk.grantsPath()), 0o777)
+	if err := os.WriteFile(wk.grantsPath(), []byte(raw), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := wk.MakeSpaceOp(AsUser("alice"), "attic", "", nil); !refusedWith(err, RefusedExists) {
+		t.Errorf("made a space an old limit names: %v", err)
+	}
+	if _, err := wk.MakeSpaceOnHost("attic", entries(t, wk, "alice:owns"), false); !refusedWith(err, RefusedExists) {
+		t.Errorf("the host made a space an old limit names: %v", err)
+	}
+}
+
 func TestAnEndMovesItsPagesToASpaceTheAskerWritesIn(t *testing.T) {
 	wk := opsWiki(t)
 	writeSpace(t, wk, "shed", "members = frank:owns\n")
