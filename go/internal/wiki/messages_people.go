@@ -76,4 +76,5 @@ const (
 const (
 	msgUserNameVisitor  message = "\"%s\" can't be a user name: a public wiki's visitors change pages as \"%s\", and a user's changes would look like theirs. Choose another."
 	msgUserNameReserved message = "\"%s\" can't be a user name: for a task's assignee, \"me\" means whoever is signed in and \"none\" no one. Choose another."
+	msgUserNameKept     message = "\"%s\" can't be a user name: in a space's member list everyone means every user and admins the admins. Choose another."
 )

@@ -288,10 +288,28 @@ func (s *Settings) SharedAccount(name string) bool {
 // an invite, a sign-up, the first-run page).
 var ReservedNames = map[string]bool{"me": true, "none": true, VisitorAuthor: true}
 
+// UserNameKept: name is one no new user may have, as ReservedNames, but
+// one a user made before it was kept may still have (the settings file
+// takes it): everyone and admins, which a space's member list reads as
+// every user and the admins, so a user of such a name could never be named
+// in one, and nothing done to them may touch such an entry (entryNames).
+// private and main stay users' names: a personal space's folder starts
+// with ~, and an entry names no place. Every door that makes a user refuses
+// both (NewUserNameRefused), and so does a change of the settings file
+// that makes one (saveConfig).
+func UserNameKept(name string) bool { return name == everyoneEntry || name == adminsEntry }
+
+// NewUserNameRefused: a new user may not be called name (ReservedNames,
+// UserNameKept); ReservedNameMsg says why.
+func NewUserNameRefused(name string) bool { return ReservedNames[name] || UserNameKept(name) }
+
 // ReservedNameMsg: why name can't be a user's.
 func ReservedNameMsg(name string) said {
-	if name == VisitorAuthor {
+	switch {
+	case name == VisitorAuthor:
 		return msgUserNameVisitor.With(name, VisitorAuthor)
+	case UserNameKept(name):
+		return msgUserNameKept.With(name)
 	}
 	return msgUserNameReserved.With(name)
 }

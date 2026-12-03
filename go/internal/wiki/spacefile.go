@@ -500,7 +500,8 @@ func (wk *Wiki) appendSpaceLog(line spaceLogLine) error {
 // its owners, so that the group's folder, spaces/<group>/, is its people's
 // as it was when a group was its folder's one member; each with its line
 // in .zone/spaces.log, by Zonewiki. A group whose name is no space's (main,
-// admins) gets none.
+// admins) gets none, and an owner called everyone or admins (UserNameKept)
+// is left out, said in the log.
 func (wk *Wiki) WriteGroupSpaces(s *Settings) error {
 	for _, g := range KnownGroups(s) {
 		if !spaceName(g) {
@@ -511,6 +512,10 @@ func (wk *Wiki) WriteGroupSpaces(s *Settings) error {
 		}
 		entries := []SpaceEntry{{"@" + g, SpaceWrites}}
 		for _, o := range s.Owners[g] {
+			if UserNameKept(o) { // an entry of that word is every user or the admins, never them
+				Logf("the group %s's owner %s is left out of %s: a member list reads %s as a word, not as that user", g, o, spaceFileName(g), o)
+				continue
+			}
 			entries = append(entries, SpaceEntry{o, SpaceOwns})
 		}
 		if err := wk.SetSpaceMembers("", g, entries); err != nil {

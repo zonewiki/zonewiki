@@ -308,7 +308,7 @@ func (wk *Wiki) UseSignup(link *WelcomeLink, name, password string) (hash string
 	switch {
 	case !UserNameRE.MatchString(name):
 		return "", false, Refuse(msgSignupNameInvalid)
-	case ReservedNames[name]:
+	case NewUserNameRefused(name):
 		return "", false, RefuseSaid(RefusedInvalid, ReservedNameMsg(name))
 	case s.Users[name] != nil, LinkFor(links, name) != nil, wk.userNameHasHistory(name):
 		return "", false, Refuse(msgSignupNameTaken, name)

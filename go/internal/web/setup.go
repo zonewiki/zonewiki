@@ -104,7 +104,7 @@ func (sv *Server) setupRoute(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case name != "" && !wiki.UserNameRE.MatchString(name):
 			v.Error = "A user name has lowercase letters, digits and hyphens (alice, mary-ann)."
-		case wiki.ReservedNames[name]:
+		case wiki.NewUserNameRefused(name):
 			v.Error = wiki.ReservedNameMsg(name).String()
 		case utf8.RuneCountInString(password) < wiki.PasswordMin:
 			v.Error = "Choose a password of at least 8 characters."

@@ -107,7 +107,7 @@ func userMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdin io
 		return c.fail("%s has an open invite. Wait for it, or revoke it on the Users page.", c.name)
 	}
 	switch {
-	case c.cmd == "add" && wiki.ReservedNames[c.name]:
+	case c.cmd == "add" && wiki.NewUserNameRefused(c.name):
 		return c.fail("%s", wiki.ReservedNameMsg(c.name).String())
 	case c.cmd == "add" && exists:
 		return c.fail("%s is a user already. Change the password with: zonewiki user passwd %s", c.name, c.name)

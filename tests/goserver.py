@@ -154,7 +154,9 @@ def group_spaces(text: str) -> dict[str, str]:
         elif key == "owners" and section.startswith("group "):
             groups.setdefault(section.removeprefix("group "), []).extend(names)
     keep = ("private", "main", "everyone", "admins")
-    return {g: ", ".join([f"@{g}:writes"] + [f"{o}:owns" for o in owners])
+    # An owner called everyone or admins is left out, as WriteGroupSpaces
+    # leaves them out: a member list reads the word, never that user.
+    return {g: ", ".join([f"@{g}:writes"] + [f"{o}:owns" for o in owners if o not in ("everyone", "admins")])
             for g, owners in sorted(groups.items()) if g not in keep}
 
 

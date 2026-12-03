@@ -365,6 +365,9 @@ Lowercase letters, digits and inner hyphens (`UserNameRE`), since a name becomes
 `me`, `none` and `anonymous` are reserved (`ReservedNames`): no user is called one.
 `me` and `none` are the words for whoever is signed in and for no one (Assigning tasks, below), and `anonymous` is who a public wiki's visitors change pages as (`VisitorAuthor`; Visitors, below), so a user of that name would look like them in a page's history.
 The settings file is refused with such a section, naming its line (`fileUsers`), and `user add`, an invite, sign-up and the first-run page say so before they write (Assigning tasks, below).
+`everyone` and `admins` are no new user's name either (`UserNameKept`, `NewUserNameRefused`): a space's member list reads them as every user and the admins, so a user of such a name could never be named in one.
+The same doors refuse them, and so does any change of the settings file that adds such a user (`saveConfig`); a user made by either name before is kept, and is never written into a member list (`WriteGroupSpaces` leaves such an owner out, saying so in the log) nor touched there by what is done to them (`entryNames`).
+`private` and `main` stay users' names: a personal space's folder starts with `~`, and an entry names no place.
 A user's MCP token is optional: without one they have no MCP access.
 
 ### Reloading
