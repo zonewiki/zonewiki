@@ -25,7 +25,7 @@ from urllib.parse import unquote
 
 import pytest
 
-from tests import test_group_pages, test_privacy
+from tests import settings, test_group_pages, test_privacy
 from tests.conftest import HOST, notes_zip
 from tests.test_privacy import (COMMENT_ID, DIARY, DONE_ID, HER_TASKS, INBOX_ID, NOTE, OLD_ID, QUERY, SECRET, SNEAK,
                                 TASK_ID, git)
@@ -532,8 +532,38 @@ class GroupsPlace(Place):
         return self.folder in stat and author in self.outsiders
 
 
-USERS_PLACE, GROUPS_PLACE = UsersPlace(), GroupsPlace()
-PLACES = [USERS_PLACE, GROUPS_PLACE]
+class SpacePlace(GroupsPlace):
+    """The same folder, spaces/dev/, as a made space whose file names a
+    user and a group: alice, who owns it, and the group crew, carol's. Its
+    name is a group's too, and erin, an editor in that group, is outside
+    it with bob and dana: a space's list says who is in it, not the group
+    its name is. Its probes are the group folder's."""
+
+    name = "space"
+    users = {**G.USERS, "erin": ("erin-pw", "erin-token")}
+    outsiders = ("bob", "dana", "erin")
+
+    def wiki(self, git_wiki_dir, monkeypatch):
+        wiki = G.make_wiki(git_wiki_dir, monkeypatch)
+        monkeypatch.setattr(settings, "USERS", dict(self.users))
+        monkeypatch.setattr(settings, "USER_SETTINGS", {"carol": {"groups": "crew"}, "erin": {"groups": "dev"},
+                                                        "dana": {"role": "admin"}, "vera": {"groups": "dev", "role": "viewer"}})
+        (wiki / ".zone/spaces").mkdir(parents=True, exist_ok=True)
+        (wiki / ".zone/spaces/dev").write_text("members = alice:owns, @crew\n")
+        return wiki
+
+
+USERS_PLACE, GROUPS_PLACE, SPACE_PLACE = UsersPlace(), GroupsPlace(), SpacePlace()
+PLACES = [USERS_PLACE, GROUPS_PLACE, SPACE_PLACE]
+
+
+def test_the_space_is_its_lists_people(client, git_wiki_dir, monkeypatch):
+    """The made space's probes ask something: its list's people, a user and
+    a group's member, see its pages, the group of its name doesn't."""
+    SPACE_PLACE.wiki(git_wiki_dir, monkeypatch)
+    for who, sees in (("alice", True), ("carol", True), ("erin", False), ("bob", False), ("dana", False)):
+        sign_in(client, SPACE_PLACE, who)
+        assert (client.get(f"/page/{G.DIARY}", headers=HOST).status_code == 200) == sees, who
 
 
 def test_the_probes_are_aimed_at_the_group():
