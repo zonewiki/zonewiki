@@ -375,7 +375,7 @@ A test's wiki and the helpers the tests of every package share are in `go/intern
 | `test_fold.py` | rendering.md | Folding sections |
 | `test_import.py` | editor.md | Import pages from the search list: a zip uploaded, its report, Import, the folder's index, undone from Changes |
 | `test_format_bar.py` | editor.md | The formatting bar |
-| `test_groups.py` | users.md | Groups: Share…, the switcher, making and renaming, name pills, the narrowing question |
+| `test_groups.py` | users.md | Groups: Share…, the switcher, making, renaming and ending a group, name pills, the narrowing question |
 | `test_layout.py` | routes.md | Side columns, no horizontal scroll at phone width, copy-link icons |
 | `test_merge.py` | editor.md | Two editors on one page: merges and the conflict banner |
 | `test_mobile_nav.py` | navigation.md | Modules, the tab bar, top actions, the account menu on a phone |
@@ -388,6 +388,7 @@ A test's wiki and the helpers the tests of every package share are in `go/intern
 | `test_security.py` | security.md | What only a browser shows: CSP, `srcdoc`, `ping`, framing, ids as text |
 | `test_sharing.py` | navigation.md | Sharing mode |
 | `test_shortcuts.py` | navigation.md | The shortcuts dialog: fits a desktop screen, scrolls inside a phone's, names every key the code answers |
+| `test_spaces.py` | users.md | Settings › Spaces: making a space, its members (with the question) and title, leaving, removing it with its pages deleted or moved, an admin outside it |
 | `test_tables.py` | rendering.md | Sortable tables |
 | `test_task_assignee.py` | tasks.md | Assignees, My tasks, news and following, a group's list's dialogs |
 | `test_task_inbox.py` | tasks.md | Filing Inbox tasks, Leave out of My tasks, where Delete… sends tasks |
