@@ -151,6 +151,17 @@ func (wk *Wiki) SpaceLabel(p Place) string {
 	return title
 }
 
+// offeredTitle: what Share… calls the space p beside its question: its
+// title as the questions say it (spaceWords), a made space's with its
+// name (SpaceLabel), so two spaces of one title are told apart.
+func (wk *Wiki) offeredTitle(p Place) string {
+	if p.Kind == OfSpace {
+		return wk.SpaceLabel(p)
+	}
+	title, _, _ := wk.spaceWords(p)
+	return title.String()
+}
+
 // SpaceTitle: what the space p is called on the screen: the main space's
 // title (Wiki by default), a made space's (its name by default), a
 // personal space "Private"; "" for any other place.

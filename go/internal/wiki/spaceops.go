@@ -49,7 +49,7 @@ func peopleSaid(names []string) fmt.Stringer {
 	case len(names) == 0:
 		return msgPlaceWhoNobody.With()
 	case len(names) > spaceNamedMost:
-		return msgPeopleCounted.With(len(names))
+		return msgPeopleCount.With(len(names))
 	}
 	return nameList(strings.Join(names, ", "))
 }
@@ -385,7 +385,7 @@ func (wk *Wiki) SpaceMembersOp(user Asker, name string, entries []SpaceEntry, co
 		return Refuse(msgSpaceKeepsOwner)
 	}
 	if ask := wk.membersAsk(sp, p, entries); ask != nil && confirmed != spaceMembersChoice(sp.Entries, entries) {
-		return &AskError{*ask}
+		return &AskError{said: *ask}
 	}
 	return wk.SetSpaceMembers(user.Name, name, entries)
 }
@@ -510,7 +510,7 @@ func (wk *Wiki) EndSpaceOp(user Asker, name, pages, to, folderText, confirmed st
 		return "", err
 	}
 	if confirmed != EndSpaceChoice(end.pages, to, end.folder) {
-		return "", &AskError{wk.endAsk(end)}
+		return "", &AskError{said: wk.endAsk(end)}
 	}
 	var uncommitted error
 	switch end.pages {

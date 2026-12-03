@@ -150,13 +150,8 @@ func (wk *Wiki) ShareTargets(user Asker, slug string) []ShareTarget {
 			(t == rest) != to.Shared() {
 			continue
 		}
-		title, _, _ := wk.spaceWords(to)
-		label := title.String()
-		if to.Kind == OfSpace {
-			label = wk.SpaceLabel(to) // a made space's title with its name: two of one title told apart
-		}
 		ask := wk.moveQuestion(map[string]string{slug: t})
-		out = append(out, ShareTarget{t, label, ask.Text(), ask.Confirm(t)})
+		out = append(out, ShareTarget{t, wk.offeredTitle(to), ask.Text(), ask.Confirm(t)})
 	}
 	return out
 }
