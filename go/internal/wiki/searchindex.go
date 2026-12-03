@@ -195,7 +195,7 @@ type IndexCache struct {
 	found    map[string]*textsearch.Index // the files as a start found them, by path, for load
 	swept    bool                         // the files of places that are gone were removed (sweep)
 	arranged bool                         // the docs were split by their places once
-	users    string                       // who the docs were split for (usersKey)
+	users    string                       // what the docs were split by (placesKey)
 	all      []*SearchDoc
 
 	// The docs by their places, the shared place's among them, split when
@@ -329,15 +329,18 @@ func (p *PlaceDocs) prepare(wk *Wiki) {
 // again; more only slow every search down, fewer rebuild too often.
 func MaxChanges(n int) int { return max(32, n/50) }
 
-// usersKey: which users there are; what is private depends on it (nothing is
-// without users), so a settings reload that adds or removes one splits the
-// docs again though none changed.
-func (wk *Wiki) usersKey() string {
-	users := wk.Settings().Users
-	if users == nil {
+// placesKey: what the docs' places (PlaceOfDoc) are read from besides the
+// docs: which users there are (nothing is private without users), the
+// spaces' files as read (spaceBook.key), and the pages the wiki's guide
+// pulls in (wikiGuidePulls), so that a settings reload, a space file's
+// change or a line of the guide splits the docs again though none changed.
+func (wk *Wiki) placesKey() string {
+	s := wk.Settings()
+	if s == nil || s.Users == nil {
 		return ""
 	}
-	return "users:" + strings.Join(SortedKeys(users), ",")
+	return "users:" + strings.Join(SortedKeys(s.Users), ",") + "\x00spaces:" + s.spaces.key() +
+		"\x00guide:" + strings.Join(SortedKeys(wk.wikiGuidePulls()), ",")
 }
 
 // Get: the index rq searches (nil: Zonewiki itself, over everything): that
@@ -355,9 +358,10 @@ func (c *IndexCache) Get(wk *Wiki, rq *Req, docs []*SearchDoc) *DocIndex {
 func (c *IndexCache) View(wk *Wiki, docs []*SearchDoc, sees func(DocPlace) bool) *DocIndex {
 	c.Mu.Lock()
 	defer c.Mu.Unlock()
-	// Who the docs are split for: the users (a list moved to another place
-	// moves its tasks' files, so its docs are other ones).
-	if key := wk.usersKey(); !c.arranged || key != c.users || !slices.Equal(c.all, docs) {
+	// What the docs are split by: the users, the spaces' files, the guide's
+	// pulls (a list moved to another place moves its tasks' files, so its
+	// docs are other ones).
+	if key := wk.placesKey(); !c.arranged || key != c.users || !slices.Equal(c.all, docs) {
 		c.users, c.all, c.arranged = key, slices.Clone(docs), true
 		c.arrange(wk)
 	}

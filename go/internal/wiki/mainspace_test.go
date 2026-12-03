@@ -321,6 +321,37 @@ func TestOneReadingSaysWhatTheWikisGuidePullsIn(t *testing.T) {
 	}
 }
 
+// The search's docs are split by their places anew when what decides a
+// place changes though no doc did: the users, the spaces' files, and the
+// pages the wiki's guide pulls in. A page a line pulls in is searched as
+// the guide's then, and as the main space's once the line is gone.
+func TestTheSearchSplitsItsDocsAnewWhenThePlacesChange(t *testing.T) {
+	wk := guideWiki(t)
+	docs := wk.PageSearchDocs(nil)
+	var c IndexCache
+	placeOf := func() Place {
+		c.View(wk, docs, func(DocPlace) bool { return true })
+		for p, l := range c.Places {
+			for _, d := range l.docs {
+				if d.Slug == "notes/x" {
+					return p.Place
+				}
+			}
+		}
+		return Place{Kind: OfNoOne}
+	}
+	before := placeOf()
+	if err := os.WriteFile(wk.Cfg.Data+"/wiki-guide.md", []byte("# Guide\n\n@notes/style.md\n@notes/x.md\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	wk.guidePulls.Lock()
+	wk.guidePulls.slugs = nil
+	wk.guidePulls.Unlock()
+	if pulled := placeOf(); before != Everyone() || pulled != (Place{Kind: ofGuide}) {
+		t.Errorf("notes/x, pulled into the guide, is searched in %+v (before: %+v)", pulled, before)
+	}
+}
+
 // Whose a guide is: a guide of the main space's folder, and what it pulls
 // in, is the main space's owners' to write (dana, an admin, its owner by
 // admins:owns; not alice, who writes in it); a made space's its owners'
