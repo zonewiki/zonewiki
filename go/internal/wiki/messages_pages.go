@@ -107,7 +107,6 @@ const (
 // A change to undo (undoAsk.take).
 const (
 	msgUndoNoChange      message = "No change %q; history lists them."
-	msgUndoNoPageChanged message = "Change %s changed no page: there is nothing to undo."
 	msgUndoOtherFiles    message = "Change %s changed %s too, which Undo doesn't put back: only changes of pages, uploads and tasks are undone."
 	msgUndoWhatFiles     message = "files"
 	msgUndoWhatTaskFiles message = "a list or a task's files"

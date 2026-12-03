@@ -1240,7 +1240,8 @@ func (u *undone) pages() []string { return append(slices.Clone(u.Back), u.gone..
 //   - it changed only pages, uploads (UploadOf) and tasks' files
 //     (taskfiles.Store.FileOwner; not a list's registry, a task's files),
 //     each one user sees (a change user doesn't see all of is no change to
-//     them: refused as missing), each page one they may write, each upload
+//     them: refused as missing; so is one with no file of its own, an
+//     empty commit or a merge), each page one they may write, each upload
 //     one they may upload there (mayUndoUpload);
 //   - it moved no page (a rename is undone by renaming back, which asks
 //     who may: checkReaders);
@@ -1361,6 +1362,11 @@ func (a *undoAsk) take(wk *Wiki, user Asker, v string) error {
 		return nil
 	}
 	changes := wk.commitChanges(sha)
+	if len(changes) == 0 {
+		// No file of its own (an empty commit, a merge): no change anyone
+		// sees all of, as of a commit that isn't there.
+		return none
+	}
 	for _, c := range changes {
 		// As what lies on disk: an undo writes there (a change in private/
 		// or groups/, from before spaces/, is no one's to undo).
@@ -1369,9 +1375,6 @@ func (a *undoAsk) take(wk *Wiki, user Asker, v string) error {
 		}
 	}
 	short := mdtext.RunePrefix(sha, 7)
-	if len(changes) == 0 {
-		return Refuse(msgUndoNoPageChanged, short)
-	}
 	kinds := ""
 	for _, c := range changes {
 		if _, isTasks := wk.TaskFiles.FileOwner(c.Path); isTasks {

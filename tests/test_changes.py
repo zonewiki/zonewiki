@@ -538,6 +538,27 @@ def test_what_an_undo_did_is_said_by_the_server_not_the_link(client, wiki_dir, m
         assert "Undone" not in body and "Not undone" not in body and "diary" not in body, url
 
 
+def test_a_commit_that_changed_no_file_is_no_change(client, wiki_dir, monkeypatch):
+    """A commit with no file of its own (an empty one, a merge) is no change
+    anyone sees all of: undoing it is not found, and Changes says nothing
+    of it, as of a commit that isn't there."""
+    monkeypatch.setattr(settings, "MCP_TOKEN", "")
+    monkeypatch.setattr(settings, "USERS", {"alice": ("alice-pw", ""), "bob": ("bob-pw", "")})
+    save(client, "garden", "# Garden\n")
+    git(wiki_dir, "commit", "-q", "--allow-empty", "-m", "Nothing")
+    empty = git(wiki_dir, "rev-parse", "HEAD").strip()
+    git(wiki_dir, "checkout", "-q", "-b", "side")
+    git(wiki_dir, "commit", "-q", "--allow-empty", "-m", "Side")
+    git(wiki_dir, "checkout", "-q", "-")
+    git(wiki_dir, "merge", "-q", "--no-ff", "--no-edit", "side")
+    merge = git(wiki_dir, "rev-parse", "HEAD").strip()
+    client.post("/login", data={"username": "bob", "password": "bob-pw"}, headers=HOST)
+    for sha in (empty, merge, "abcdef1234567"):
+        assert client.post("/changes/undo", data={"sha": sha}, headers=HOST).status_code == 404, sha
+        body = html.unescape(client.get(f"/changes?undo_refused={sha[:12]}", headers=HOST).get_data(as_text=True))
+        assert "Not undone" not in body and "changed no page" not in body, sha
+
+
 def test_an_assistants_run_of_work_is_undone_together(client, wiki_dir):
     save(client, "garden", "# Garden\n\nBeds.\n")
     tool(client, "append_to_page", slug="garden", content="Paths.")
