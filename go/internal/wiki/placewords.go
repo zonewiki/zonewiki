@@ -182,6 +182,8 @@ func (wk *Wiki) mainTitle() string {
 }
 
 // PageSeenBy: a line saying who sees the page slug, when it isn't everyone
+// (a made space's by its title and its member list as written, with the
+// people it comes to)
 // ("" for a page of a main space everyone is in): what an assistant must
 // know before it quotes the page elsewhere, or links to it from a page more
 // people read.
@@ -195,10 +197,30 @@ func (wk *Wiki) PageSeenBy(slug string) string {
 	case OfUser:
 		return "\nseen by: only " + p.Name + " (a private page, in " + p.Folder() + "/)"
 	case OfSpace:
-		return "\nseen by: the group @" + p.Name + " only (" + strings.TrimSuffix(strings.TrimSuffix(wk.WhoSees(p), " sees"), " see") +
-			"; its folder is " + p.Folder() + "/). Not for a page or task outside the group"
+		return "\nseen by: the space " + wk.SpaceTitle(p) + " (" + wk.entriesSaid(p) + ": " +
+			strings.TrimSuffix(strings.TrimSuffix(wk.WhoSees(p), " sees"), " see") +
+			"; its folder is " + p.Folder() + "/). Not for a page or task outside the space"
 	}
 	return ""
+}
+
+// entriesSaid: the made space p's member list as written, its entries'
+// names without their roles ("@family, bob"), more than eight by their
+// number; "no entry" for none, an ended space's or one whose file can't
+// be read, which take in no one.
+func (wk *Wiki) entriesSaid(p Place) string {
+	sp, ok := wk.Space(p.Name)
+	if !ok || sp.Ended || sp.Broken != "" || len(sp.Entries) == 0 {
+		return "no entry"
+	}
+	if len(sp.Entries) > 8 {
+		return Itoa(len(sp.Entries)) + " entries"
+	}
+	var who []string
+	for _, e := range sp.Entries {
+		who = append(who, e.Who)
+	}
+	return strings.Join(who, ", ")
 }
 
 // WhoOpens: who can open an upload of owner, in words for a tool's answer:

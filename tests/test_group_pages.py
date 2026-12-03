@@ -715,7 +715,7 @@ def test_a_groups_home_is_made_by_a_member_and_stays(client, wiki):
     resp = client.get("/groups/dev", headers=HOST)
     assert resp.status_code == 302 and resp.headers["Location"] == "/page/spaces/dev/index"
     text = (wiki / GROUP / "index.md").read_text()
-    assert text.startswith("# dev\n") and "whoever is in the group @dev" in text and "## Links" in text
+    assert text.startswith("# dev\n") and "Pages in this space are seen by its members" in text and "## Links" in text
     assert git(wiki, "log", "-n1", "--format=%an|%s") == "carol|Create spaces/dev/index"
     assert client.get("/groups/dev", headers=HOST).headers["Location"] == "/page/spaces/dev/index"     # there: nothing made
     assert git(wiki, "log", "-n1", "--format=%s") == "Create spaces/dev/index"
@@ -762,25 +762,25 @@ def test_the_place_is_named_not_the_path(client, wiki):
     nav = lambda html: re.findall(r'data-module="(\w+)"[^>]*?(aria-current="page")?[ >]', html.split('class="breadcrumb-home', 1)[1].split("</nav>", 1)[0])  # noqa: E731
     body = client.get(f"/page/{DIARY}", headers=HOST).get_data(as_text=True)
     assert [m for m, _ in nav(body)] == ["wiki", "groups", "private", "tasks", "notes"]
-    assert 'href="/groups/dev" class="module-link" data-module="groups" title="@dev: alice, carol and vera see its pages" aria-current="page"' in body
-    assert 'data-module="groups"' in plans and 'data-module="groups" title="@dev: alice, carol and vera see its pages" aria-current' not in plans
+    assert 'href="/groups/dev" class="module-link" data-module="groups" title="dev: alice, carol and vera see its pages" aria-current="page"' in body
+    assert 'data-module="groups"' in plans and 'data-module="groups" title="dev: alice, carol and vera see its pages" aria-current' not in plans
     # One group: the pill is called by it, and there is no menu.
     switch = plans.split('class="breadcrumb-home', 1)[1].split("</nav>", 1)[0]
     assert '<span class="module-label">dev</span>' in switch and "groups-menu" not in switch
     assert '<span class="action-label">Groups</span>' in plans              # the phone's tab keeps the word
     # In several groups, Groups goes to the list of them.
     _set_config(wiki, lambda t: t.replace("groups = dev\n", "groups = dev, ops\n", 1) + "\n[group product]\nincludes = dev\n")
-    assert _until(lambda: 'href="/groups" class="module-link" data-module="groups" title="Your groups: dev, ops, product"' in client.get(
+    assert _until(lambda: 'href="/spaces" class="module-link" data-module="groups" title="Your spaces: dev, ops, product"' in client.get(
         "/page/plans", headers=HOST).get_data(as_text=True))
     body = client.get("/groups", headers=HOST).get_data(as_text=True)
     switch = body.split('class="breadcrumb-home', 1)[1].split("</nav>", 1)[0]
     assert '<span class="module-label">Groups</span>' in switch              # several: the pill says Groups, and has them as a menu
-    assert re.findall(r'<a href="(/groups[^"]*)" role="menuitem"', switch) == ["/groups/dev", "/groups/ops", "/groups/product", "/groups"]
+    assert re.findall(r'<a href="(/(?:groups|spaces)[^"]*)" role="menuitem"', switch) == ["/groups/dev", "/groups/ops", "/groups/product", "/spaces"]
     assert re.findall(r'data-group="([\w-]+)"', body) == ["dev", "ops", "product"] and '"><span class="group-name">' not in body   # no link: a group is people
     who = lambda g: " ".join(re.sub(r"<[^>]+>", "", body.split('data-group="%s"' % g, 1)[1].split('<span class="group-who">', 1)[1].split('<span class="group-pages">', 1)[0]).split())
     assert who("dev") == "alice, carol, vera" and who("product") == "everyone in dev (alice, carol, vera)"   # by which way
     assert "in dev" in body.split('data-group="dev"', 1)[1].split("</li>", 1)[0]   # the space that names it, which she is in
-    assert 'data-module="groups" title="Your groups: dev, ops, product" aria-current="page"' in body
+    assert 'data-module="groups" title="Your spaces: dev, ops, product" aria-current="page"' in body
     # Who is in no group has no Groups, and a page of a group's name tells them nothing.
     sign_in(client, "bob")
     body = client.get("/page/plans", headers=HOST).get_data(as_text=True)
@@ -833,7 +833,7 @@ def test_an_assistant_is_told_who_sees_a_page(client, wiki):
     assert ("Where a page is kept is who sees it: spaces/~alice/ only this user, spaces/dev/ the people in that space, "
             "anywhere else everyone who uses the wiki.") in said and "a page moves to another space only once the user said yes to who will see it and who no longer will." in said
     assert "spaces/" not in instructions("bob") and "spaces/" not in instructions("dana")
-    line = "seen by: the group @dev only (alice, carol and vera; its folder is spaces/dev/). Not for a page or task outside the group"
+    line = "seen by: the space dev (@dev: alice, carol and vera; its folder is spaces/dev/). Not for a page or task outside the space"
     assert line in mcp(client, "alice", "read_page", slug=DIARY)
     ids = re.findall(r"[\w/-]+:[0-9a-f]{8}", mcp(client, "alice", "read_guides", slug=f"{GROUP}/retro"))
     made = mcp(client, "alice", "write_page", slug=f"{GROUP}/retro", content="# Retro\n\nWent well.\n", guides=ids)

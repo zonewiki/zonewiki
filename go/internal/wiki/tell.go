@@ -18,26 +18,29 @@ import (
 // tellNoteMost: how long the line told with a page may be, in characters.
 const tellNoteMost = 500
 
-// TellGroup: a group a page can be told to, and who of it reads the page.
+// TellGroup: a space a page can be told to (one the teller is in, by its
+// name), and who of its people reads the page.
 type TellGroup struct {
 	Name string
 	Who  []string
 }
 
 // Tellables: who user can tell about the page slug: the users who read it
-// and can be told (MentionableOn), not user, and the groups user is in
-// with someone of those in them. Nothing for a page user doesn't see, in a
+// and can be told (MentionableOn), not user, and the spaces user is in
+// with someone of those in them, each with those of its people (by its
+// member list: PlaceSeers). Nothing for a page user doesn't see, in a
 // wiki without users, for a visitor.
 func (wk *Wiki) Tellables(user Asker, slug string) (names []string, groups []TellGroup) {
 	names = wk.MentionableOn(user, slug, false)
 	if len(names) == 0 {
 		return nil, nil
 	}
-	s := wk.Settings()
 	for _, g := range wk.SpacesFor(user) {
+		p, _ := wk.PlaceAt(SpaceFolder(g))
+		seers := wk.PlaceSeers(p)
 		var who []string
 		for _, name := range names {
-			if s.MemberOf(name, g) {
+			if slices.Contains(seers, name) {
 				who = append(who, name)
 			}
 		}

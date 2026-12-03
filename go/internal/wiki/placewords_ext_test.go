@@ -22,7 +22,7 @@ func TestWhoSeesAPageInWords(t *testing.T) {
 
 	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob:ops", "carol:dev")
 	const alices, devs = "\nseen by: only alice (a private page, in spaces/~alice/)",
-		"\nseen by: the group @dev only (alice and carol; its folder is spaces/dev/). Not for a page or task outside the group"
+		"\nseen by: the space dev (@dev: alice and carol; its folder is spaces/dev/). Not for a page or task outside the space"
 	const devTitle = "@dev: alice and carol see this page"
 	want := map[string][2]string{
 		"spaces/~alice/x": {alices, ""}, "spaces/~alice/index": {alices, ""}, "Spaces/~Alice/x": {alices, ""},
@@ -30,12 +30,12 @@ func TestWhoSeesAPageInWords(t *testing.T) {
 		"spaces/~bob/x":           {"\nseen by: only bob (a private page, in spaces/~bob/)", ""},
 		"spaces/dev/x":            {devs, devTitle}, "spaces/dev/index": {devs, devTitle}, "Spaces/Dev/x": {devs, devTitle},
 		"spaces/ops/../dev/x": {devs, devTitle},
-		"spaces/ops/x": {"\nseen by: the group @ops only (bob; its folder is spaces/ops/). Not for a page or task outside the group",
+		"spaces/ops/x": {"\nseen by: the space ops (@ops: bob; its folder is spaces/ops/). Not for a page or task outside the space",
 			"@ops: bob sees this page"},
-		"spaces/nobody/x": {"\nseen by: the group @nobody only (nobody; its folder is spaces/nobody/). Not for a page or task outside the group",
+		"spaces/nobody/x": {"\nseen by: the space nobody (no entry: nobody; its folder is spaces/nobody/). Not for a page or task outside the space",
 			"@nobody: nobody sees this page"},
 		// The group alice's folder, never the user alice's.
-		"spaces/alice/x": {"\nseen by: the group @alice only (nobody; its folder is spaces/alice/). Not for a page or task outside the group",
+		"spaces/alice/x": {"\nseen by: the space alice (no entry: nobody; its folder is spaces/alice/). Not for a page or task outside the space",
 			"@alice: nobody sees this page"},
 	}
 	for _, slug := range slugs {
