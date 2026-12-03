@@ -166,6 +166,21 @@ def test_asking_for_taken_names_is_throttled(client, wiki):
     assert resp.status_code == 429 and "attic" not in body(resp).split("<h1>Spaces</h1>", 1)[1].split("<h2", 1)[0].replace('value="attic"', "")
 
 
+def test_only_a_made_space_clears_the_count_of_taken_names(client, wiki):
+    """A refusal that isn't "taken" (a name no space can have) neither
+    counts nor clears: between taken names it doesn't buy more tries.
+    A space really made clears the count."""
+    sign_in(client, "alice")
+    for _ in range(4):
+        assert make(client, "attic").status_code == 409
+    assert make(client, "porch").status_code == 303
+    for _ in range(4):
+        assert make(client, "attic").status_code == 409
+        assert make(client, "main").status_code == 400
+    assert make(client, "attic").status_code == 409
+    assert make(client, "attic").status_code == 429
+
+
 def test_owners_and_an_admin_outside_manage_a_space(client, wiki):
     """Its owner and an admin who isn't in it change its title; a member
     who writes, an outsider and a viewer who owns don't. The admin isn't

@@ -166,7 +166,8 @@ func (sv *Server) spaceAnswer(w http.ResponseWriter, r *http.Request, err error,
 // newSpaceRoute: POST /spaces: a new space, its name, title and the other
 // entries (MakeSpaceOp), then its home, which the first visit makes. A
 // name that is taken counts as a wrong try (SpaceNameThrottle): "taken"
-// tells that a space of the name is or was.
+// tells that a space of the name is or was. Only a space made clears the
+// count; any other refusal leaves it as it was, so it buys no more tries.
 func (sv *Server) newSpaceRoute(w http.ResponseWriter, r *http.Request) {
 	if sv.noGroupsHere(w, r) {
 		return
@@ -174,13 +175,18 @@ func (sv *Server) newSpaceRoute(w http.ResponseWriter, r *http.Request) {
 	user := userOf(r)
 	var name string
 	var err error
-	_, wait := sv.wk.SpaceNameThrottle.Try(sv.wk, sv.clientKey(r), "spaces "+user.Name, func() bool {
+	_, wait := sv.wk.SpaceNameThrottle.TryTold(sv.wk, sv.clientKey(r), "spaces "+user.Name, func() wiki.TryOutcome {
 		var entries []wiki.SpaceEntry
 		if entries, err = wiki.ParseSpaceEntries(sv.wk.Settings(), r.PostFormValue("members")); err == nil {
 			name, err = sv.wk.MakeSpaceOp(user, r.PostFormValue("name"), r.PostFormValue("title"), entries)
 		}
-		ref, refused := wiki.RefusalOf(err)
-		return !refused || ref.Kind != wiki.RefusedExists
+		if err == nil {
+			return wiki.TryRight
+		}
+		if ref, refused := wiki.RefusalOf(err); refused && ref.Kind == wiki.RefusedExists {
+			return wiki.TryWrong
+		}
+		return wiki.TryNeither
 	})
 	if wait > 0 {
 		sv.showSpaces(w, r, http.StatusTooManyRequests, "", waitMessage(wait), nil)

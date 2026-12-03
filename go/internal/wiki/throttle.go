@@ -52,6 +52,27 @@ type clientLock struct {
 // long: wait), else counted as a failure or, right, clearing the
 // account's count. client's tries run one after another.
 func (t *Throttle) Try(wk *Wiki, client, account string, check func() bool) (ok bool, wait time.Duration) {
+	return t.TryTold(wk, client, account, func() TryOutcome {
+		if check() {
+			return TryRight
+		}
+		return TryWrong
+	})
+}
+
+// TryOutcome: what a try told (TryTold): a wrong guess, a right one, or
+// neither (refused for a reason that tells the guesser nothing).
+type TryOutcome int
+
+const (
+	TryWrong   TryOutcome = iota // counted as a failure
+	TryRight                     // clears the account's count
+	TryNeither                   // neither counts nor clears
+)
+
+// TryTold is Try for a check that may tell neither way (TryNeither): such
+// a try leaves the counts as they were. ok: it was right.
+func (t *Throttle) TryTold(wk *Wiki, client, account string, check func() TryOutcome) (ok bool, wait time.Duration) {
 	t.mu.Lock()
 	if t.Trying == nil {
 		t.Trying = map[string]*clientLock{}
@@ -75,11 +96,13 @@ func (t *Throttle) Try(wk *Wiki, client, account string, check func() bool) (ok 
 	if wait := t.Wait(wk, client, account); wait > 0 {
 		return false, wait
 	}
-	if check() {
+	switch check() {
+	case TryRight:
 		t.Succeeded(client, account)
 		return true, 0
+	case TryWrong:
+		t.Failed(wk, client, account)
 	}
-	t.Failed(wk, client, account)
 	return false, 0
 }
 
