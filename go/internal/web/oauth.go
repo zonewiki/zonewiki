@@ -289,16 +289,17 @@ type reachSpace struct {
 const notYourSpace = "That names a space that isn't one of yours."
 
 // reachableSpaces: the spaces a connection of user's can be given, by name
-// and title: the main space first where they are in it, then the made
-// spaces they are in, A–Z.
+// and as offered (SpaceLabel: a made space's title with its name, so two of
+// one title are told apart): the main space first where they are in it,
+// then the made spaces they are in, A–Z.
 func (sv *Server) reachableSpaces(user asker.Asker) (names, titles []string) {
 	if wiki.Everyone().Sees(sv.wk, user) {
-		names, titles = append(names, wiki.MainSpaceName), append(titles, sv.wk.SpaceTitle(wiki.Everyone()))
+		names, titles = append(names, wiki.MainSpaceName), append(titles, sv.wk.SpaceLabel(wiki.Everyone()))
 	}
 	for _, name := range sv.wk.SpacesFor(user) {
 		title := name
-		if sp, ok := sv.wk.Space(name); ok {
-			title = sp.Title
+		if p, ok := sv.wk.PlaceAt(wiki.SpaceFolder(name)); ok {
+			title = sv.wk.SpaceLabel(p)
 		}
 		names, titles = append(names, name), append(titles, title)
 	}

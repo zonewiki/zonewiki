@@ -15,11 +15,13 @@ import html
 import re
 import subprocess
 import time
+from urllib.parse import urlencode
 
 import pytest
 
 from tests import settings
 from tests.conftest import HOST
+from tests.test_oauth import asking, register
 
 USERS = {name: (f"{name}-pw", f"{name}-token") for name in ("alice", "bob", "carol", "dana", "vera")}
 
@@ -324,6 +326,9 @@ def test_a_space_offered_by_title_shows_its_name_too(client, wiki):
     assert "The garden (garden-x): its members see it" in text
     row = page(client).split('data-space="garden"', 1)[1].split("</li>", 1)[0]
     assert '<option value="garden-x">The garden (garden-x)</option>' in row                             # Remove's targets
+    text = body(client.get("/oauth/authorize?" + urlencode(asking(register(client))), headers=HOST))
+    for name in ("garden", "garden-x"):
+        assert re.search(rf'value="space:{name}"[^>]*> <span>The space <strong>The garden \({name}\)</strong>', text), name  # a connection's What may it see?
 
 
 def test_an_admin_who_lets_themselves_in_is_seen_to(client, wiki):

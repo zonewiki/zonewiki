@@ -211,14 +211,14 @@ func TestAConnectionsReach(t *testing.T) {
 		t.Errorf("offered: %q, want %q", offered, want)
 	}
 	// A user who isn't in the main space isn't offered it, and can't give
-	// it; a space is offered by its title.
+	// it; a space is offered by its title, with its name.
 	if err := os.WriteFile(filepath.Join(wk.Cfg.Data, ".zone/spaces/main"), []byte("members = carol:owns\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := wk.SetSpaceTitle("", "dev", "Developers"); err != nil { // takes the main space's file up too
 		t.Fatal(err)
 	}
-	if f, _, _ := web(wk).chooseReach(wk.Settings(), alice, everything, nil); len(f.Spaces) != 2 || f.Spaces[0].Title != "Developers" {
+	if f, _, _ := web(wk).chooseReach(wk.Settings(), alice, everything, nil); len(f.Spaces) != 2 || f.Spaces[0].Title != "Developers (dev)" {
 		t.Errorf("outside the main space, offered: %+v", f.Spaces)
 	}
 	if _, _, ok := web(wk).chooseReach(wk.Settings(), alice, everything, form("write", "space:main", "space:dev")); ok {
