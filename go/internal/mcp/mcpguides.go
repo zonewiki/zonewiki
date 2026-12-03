@@ -395,7 +395,7 @@ func (tl *Tools) GroupsNote(user asker.Asker) string {
 		where = append(where, strings.Join(folders, ", ")+" the people in that space")
 	}
 	rule := "File what is meant for a space in its folder, and don't copy from a narrower place into a wider one unless the user says so; " +
-		"a page moves to more people; back to fewer only by an admin, or by whoever shared it while nobody else has changed it."
+		"a page moves to another space only once the user said yes to who will see it and who no longer will."
 	switch {
 	case wiki.Everyone().Sees(tl.wk, user):
 		if len(in) == 0 {

@@ -225,20 +225,25 @@ const (
 	msgPlaceWhoNobody   message = "nobody"
 )
 
-// Moving pages to other readers, asked first (narrowAsk, widenAsk): what
-// moves (one page: msgQuoted; several), then the question with it.
+// Moving pages to another space, asked first (moveQuestion): what moves
+// (one page: msgQuoted; several), then the question with it: who no longer
+// sees it, who sees it for the first time, the space it goes to by its
+// title and its list (spaceWords), who sees it now.
 const (
-	msgMovePages           message = "%d pages (%s …)"
-	msgMoveNarrowAskNobody message = "%s will be for fewer people: there %s sees it, now %s does. Nobody who sees it now loses it; who joins later may not get it."
-	msgMoveNarrowAsk       message = "%s will no longer see %s: there %s sees it. They keep its versions up to now in the history, and links to it on pages they see become plain text."
-	msgMoveWidenAsk        message = "%s will be seen and changed by %s. Now %s sees it."
+	msgMovePages   message = "%d pages (%s …)"
+	msgMoveAskLose message = "%s will no longer see %s: in %s, %s it. They keep its versions up to now in the history, and links to it on pages they see become plain text."
+	msgMoveAskBoth message = "%s will no longer see %s, and %s will: in %s, %s it. Who no longer sees it keeps its versions up to now in the history."
+	msgMoveAskGain message = "%s will be seen by %s (%s). Now %s it. New to it: %s."
+	msgMoveAskSame message = "%s moves to %s, and the same people see it there: %s it, as %s it now."
 )
 
-// Moving pages to fewer people, by who may not (narrowRefused): what
-// moves (one page, several), then the sentence with it.
+// A space as a move's question names it (spaceWords): the main space, a
+// user's personal space, a list of more than eight entries, the list with
+// its verb (one entry, several).
 const (
-	msgMoveNarrowerOne         message = "“%s” is seen by fewer people than “%s” is now"
-	msgMoveNarrowerMany        message = "%d of the pages would be seen by fewer people (%s …)"
-	msgMoveNarrowRefusedLosers message = "%s (%s would no longer see it). A page goes to fewer people by an admin, or by whoever shared it while nobody else has changed it. Ask an admin."
-	msgMoveNarrowRefused       message = "%s. A page goes to fewer people by an admin, or by whoever shared it while nobody else has changed it. Ask an admin."
+	msgSpaceMain     message = "the main space"
+	msgSpacePersonal message = "the personal space of %s"
+	msgSpaceEntries  message = "%d entries"
+	msgListSees      message = "%s sees"
+	msgListSee       message = "%s see"
 )

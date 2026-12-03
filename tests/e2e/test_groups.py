@@ -31,8 +31,8 @@ def test_share_a_private_page_with_a_group(alice, wiki):
     dialog = alice.locator("#page-privacy-dialog")
     expect(dialog).to_be_visible()
     expect(dialog.locator(".share-choice")).to_have_count(2)
-    expect(dialog.locator(".share-choice").first).to_contain_text("@dev: alice, carol")
-    expect(dialog.locator(".share-choice").last).to_contain_text("Everyone who uses this wiki")
+    expect(dialog.locator(".share-choice").first).to_contain_text("will be seen by @dev (dev). Now alice sees it. New to it: carol.")
+    expect(dialog.locator(".share-choice").last).to_contain_text("will be seen by everyone (the main space)")
     expect(dialog.get_by_role("radio").first).to_be_checked()      # the smaller step first
     dialog.get_by_role("button", name="Cancel").click()
     expect(dialog).to_be_hidden()
@@ -43,18 +43,21 @@ def test_share_a_private_page_with_a_group(alice, wiki):
     alice.wait_for_url("**/page/spaces/dev/ideas")
     # plans is everyone's, the page now @dev's: the link keeps its words.
     assert "[[spaces/dev/ideas|spaces/~alice/ideas]]" in wiki.read("plans")
-    # From the group's folder it can still go on to everyone.
+    # From the group's folder it goes on to her own or to everyone, each asked in its line.
     alice.locator(".page-menu-btn").first.click()
     alice.get_by_role("menuitem", name="Share…").click()
-    expect(dialog.locator(".share-choice")).to_have_count(1)
-    expect(dialog).to_contain_text("the folder of @dev")
+    expect(dialog.locator(".share-choice")).to_have_count(2)
+    expect(dialog.locator(".share-choice").first).to_contain_text("carol will no longer see")
+    dialog.get_by_role("radio").last.check()
     dialog.get_by_role("button", name="Share").click()
     alice.wait_for_url("**/page/ideas")
+    # From the main space, back to her spaces: the same move, the other way.
     alice.locator(".page-menu-btn").first.click()
-    expect(alice.get_by_role("menuitem", name="Share…")).to_have_count(0)
+    alice.get_by_role("menuitem", name="Share…").click()
+    expect(dialog.locator(".share-choice").first).to_contain_text("bob will no longer see “ideas”: in dev, @dev sees it.")
 
 
-def test_rename_to_other_readers_asks_first(alice, wiki):
+def test_rename_to_another_space_asks_first(alice, wiki):
     """Rename… into another place changes who sees the page: the dialog comes
     back saying who will, and the second click is the yes."""
     wiki.write("spaces/dev/roadmap", "# Roadmap\n\nNext.\n")
@@ -68,21 +71,44 @@ def test_rename_to_other_readers_asks_first(alice, wiki):
     dialog.get_by_role("button", name="Rename").click()
     alice.wait_for_url("**/page/spaces/dev/roadmap?**")
     expect(dialog).to_be_visible()
-    expect(dialog.locator(".rename-ask")).to_contain_text("will be seen and changed by everyone who uses this wiki")
-    expect(dialog.locator(".rename-ask")).to_contain_text("Now @dev (alice, carol) sees it")
+    expect(dialog.locator(".rename-ask")).to_contain_text("will be seen by everyone (the main space)")
+    expect(dialog.locator(".rename-ask")).to_contain_text("Now @dev sees it. New to it: bob.")
     assert (wiki.root / "spaces/dev/roadmap.md").exists()
     dialog.get_by_role("button", name="Yes, move it").click()
     alice.wait_for_url("**/page/roadmap")
     assert (wiki.root / "roadmap.md").exists()
-    # Back is to fewer people: hers to take back, as she shared it and nobody changed it since; asked first.
+    # Back is to fewer people, asked the same.
     alice.locator(".page-menu-btn").first.click()
     alice.get_by_role("menuitem", name="Rename…").click()
     dialog.locator("#page-rename-input").fill("spaces/dev/roadmap")
     dialog.get_by_role("button", name="Rename").click()
     expect(dialog).to_be_visible()
-    expect(dialog.locator(".rename-ask")).to_contain_text("bob will no longer see “roadmap”")
+    expect(dialog.locator(".rename-ask")).to_contain_text("bob will no longer see “roadmap”: in dev, @dev sees it.")
     dialog.get_by_role("button", name="Yes, move it").click()
     alice.wait_for_url("**/page/spaces/dev/roadmap")
+
+
+def test_move_to_wiki_asks_first_out_of_her_space(alice, wiki):
+    """Move to wiki into a group's folder comes back filled in, with the
+    question, and the second click is the yes."""
+    note = "spaces/~alice/2026-10-08_14-03-11_standup"
+    wiki.write(note, "# Standup\n\nText.\n")
+    wiki.git("add", "-A")
+    wiki.git("commit", "-qm", "seed")
+    alice.goto(f"/page/{note}")
+    alice.locator(".page-menu-btn").first.click()
+    alice.get_by_role("menuitem", name="Move to wiki…").click()
+    dialog = alice.locator("#page-promote-dialog")
+    alice.locator("#promote-folder").fill("spaces/dev")
+    dialog.get_by_role("button", name="Move").click()
+    alice.wait_for_url("**/page/spaces/~alice/2026-10-08_14-03-11_standup?**")
+    expect(dialog).to_be_visible()
+    expect(dialog.locator(".rename-ask")).to_contain_text("will be seen by @dev (dev). Now alice sees it. New to it: carol.")
+    expect(alice.locator("#promote-slug")).to_have_text("spaces/dev/standup")
+    assert (wiki.root / f"{note}.md").exists()
+    dialog.get_by_role("button", name="Yes, move it").click()
+    alice.wait_for_url("**/page/spaces/dev/standup")
+    assert (wiki.root / "spaces/dev/standup.md").exists()
 
 
 # ── [[ completion ────────────────────────────────────────────────────────────

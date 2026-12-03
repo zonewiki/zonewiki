@@ -242,7 +242,7 @@ func (sv *Server) pageViewOf(rq *wiki.Req, u *url.URL, slug, path, content strin
 		// the shell count it).
 		sv.wk.LookedAt(rq, slug)
 		start = sv.gettingStarted(rq, slug, content)
-		menu = sv.pageMenu(rq, slug, title, q.Get("rename_error"), q.Get("promote_error"), q.Get("append_error"), q.Get("rename_name"), q.Get("rename_ask"))
+		menu = sv.pageMenu(rq, slug, title, q)
 		changed, commit := sv.lastChanged(slug, path, title)
 		if rq.User.Name == wiki.Visitor {
 			commit = nil // a visitor commits nothing
@@ -333,7 +333,7 @@ type editView struct {
 	CanRename, CanDelete        bool
 	Git                         bool
 	RenameError, RenameName     string
-	RenameAsk                   string   // a rename to other readers, asked first: what it would do (the form then confirms that name)
+	RenameAsk                   string   // a rename to another space, asked first: what it would do (the form then confirms that name)
 	PrivateOffer                string   // a new shared page from a private one, or a group's: the slug in that folder to link instead
 	OfferGroup                  string   // the group whose folder PrivateOffer is in ("": the user's own)
 	OfferOn                     string   // the page whose link led here, when Make it … can point that link at PrivateOffer ("": the note only says how)
@@ -856,17 +856,21 @@ func (sv *Server) renamePage(w http.ResponseWriter, r *http.Request) {
 	if r.PostFormValue("from") == "page" {
 		back = mdtext.PathURL("page", slug)
 	}
+	// share_to: a space Share… or Make shared… showed with the move's
+	// question (ShareTargets), so choosing it is the yes to that name.
+	raw, shared := r.PostFormValue("new_name"), r.PostFormValue("share_to")
+	if shared != "" {
+		raw = shared
+	}
 	// mdtext.ToSlug keeps underscores, so note timestamps survive a rename.
-	newSlug := mdtext.ToSlug(strings.TrimSpace(r.PostFormValue("new_name")))
+	newSlug := mdtext.ToSlug(strings.TrimSpace(raw))
 	if newSlug == "" {
 		newSlug = slug
 	}
-	// confirmed: a move to other readers was asked about and answered: the
-	// name the question was about (the rename dialog, asked again below), or
-	// "share" from Share… and Make shared…, which say who will see the page
-	// (to more people only).
-	confirmed := r.PostFormValue("confirmed")
-	asked := wiki.MoveSure{Wider: confirmed == newSlug || confirmed == "share", Narrower: confirmed == newSlug}
+	// confirmed: a move to another space was asked about and answered: the
+	// name the question was about (the rename dialog, asked again below). A
+	// yes to one name is none to another.
+	asked := shared != "" || r.PostFormValue("confirmed") == newSlug
 	_, _, err := sv.wk.RenamePageOp(userOf(r), slug, newSlug, "", asked)
 	if ask := (*wiki.AskError)(nil); errors.As(err, &ask) {
 		http.Redirect(w, r, back+"?rename_name="+quote(newSlug)+"&rename_ask="+url.QueryEscape(ask.Text()), http.StatusFound)
@@ -927,7 +931,20 @@ func (sv *Server) promotePage(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	newSlug, _, err := sv.wk.MoveQuicknote(userOf(r), slug, r.PostFormValue("folder"), r.PostFormValue("name"), r.PostFormValue("keep_date") != "", "")
+	folder, name, keepDate := r.PostFormValue("folder"), r.PostFormValue("name"), r.PostFormValue("keep_date") != ""
+	// confirmed: the dialog put the move's question about that name, and was
+	// told yes (asked again below, the dialog filled in with it).
+	date := ""
+	if keepDate {
+		date = wiki.NoteDate(slug)
+	}
+	to := mdtext.PromotedSlug(folder, name, date)
+	newSlug, _, err := sv.wk.MoveQuicknote(userOf(r), slug, folder, name, keepDate, "", to != "" && r.PostFormValue("confirmed") == to)
+	if ask := (*wiki.AskError)(nil); errors.As(err, &ask) {
+		http.Redirect(w, r, mdtext.PathURL("page", slug)+"?promote_to="+url.QueryEscape(to)+"&promote_link="+url.QueryEscape(rawLink)+
+			"&promote_ask="+url.QueryEscape(ask.Text()), http.StatusFound)
+		return
+	}
 	_, err = wiki.Partly(err)
 	if err != nil {
 		quicknoteFailed(w, r, back, err)

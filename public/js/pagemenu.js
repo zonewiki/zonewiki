@@ -162,7 +162,7 @@ function promotedSlug(folder, name, date) {
     });
     document.getElementById('page-promote-cancel').addEventListener('click', () => promote.close());
     closeOnBackdropClick(promote);
-    reopenWithError(promote, openPromote, 'promote_error');
+    reopenWithError(promote, openPromote, 'promote_error', 'promote_ask', 'promote_to', 'promote_link');
   }
 
   // Append to page (notes): the page, then the section's heading.
@@ -180,11 +180,11 @@ function promotedSlug(folder, name, date) {
 
   // A refused move comes back to the note with the error: show it in its
   // dialog, and drop it from the URL.
-  function reopenWithError(dialog, open, param) {
+  function reopenWithError(dialog, open, ...params) {
     if (!dialog.hasAttribute('data-open')) return;
     open();
     const url = new URL(location.href);
-    url.searchParams.delete(param);
+    for (const param of params) url.searchParams.delete(param);
     history.replaceState(null, '', url);
   }
 

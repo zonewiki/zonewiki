@@ -378,30 +378,6 @@ func TestCanSeePathOnlyOfCleanPaths(t *testing.T) {
 	}
 }
 
-// Only a shared page taken into a private folder goes to fewer people.
-func TestNarrowedBy(t *testing.T) {
-	wk := wikitest.New(t, map[string]string{})
-	wikitest.WithUsers(t, wk, "alice", "bob")
-	for _, c := range []struct {
-		from, to string
-		want     bool
-	}{
-		{"ideas", "spaces/~alice/ideas", true},
-		{"ideas", "notes/ideas", false},
-		{"spaces/~alice/x", "spaces/~alice/y", false},
-		{"spaces/~alice/x", "shared/x", false},
-		{"ideas", "spaces/~carol/ideas", true}, // no one's: hidden from everyone
-	} {
-		if got := len(wk.NarrowedBy(map[string]string{c.from: c.to})) > 0; got != c.want {
-			t.Errorf("%s → %s: %v", c.from, c.to, got)
-		}
-	}
-	wk.Settings().Users = nil
-	if len(wk.NarrowedBy(map[string]string{"ideas": "spaces/~alice/ideas"})) > 0 {
-		t.Error("without users spaces/ is an ordinary folder")
-	}
-}
-
 // A place and the places within it: who sees one sees the other.
 func TestPlaceWithin(t *testing.T) {
 	wk := wikitest.New(t, nil)

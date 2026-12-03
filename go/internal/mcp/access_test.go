@@ -103,7 +103,6 @@ func TestAnUploadIsReadByItsLinkInItsPlace(t *testing.T) {
 func TestAFolderMoveIsJudgedByWhereItsPagesGo(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithGroups(t, wk, nil, "alice:dev,ops", "bob")
-	wk.Settings().Users["alice"].Role = wiki.RoleAdmin // she moves to fewer readers
 	tl := toolsFor(wk)
 	onlyDev := asker.Asker{Name: "alice", NoPrivate: true, OnlySpaces: true, Spaces: []string{"dev", "main"}}
 	for _, slug := range []string{"x/dev/a", "y/a"} {
@@ -117,7 +116,7 @@ func TestAFolderMoveIsJudgedByWhereItsPagesGo(t *testing.T) {
 	}
 	move := func(who asker.Asker, folder, to string) (string, error) {
 		return tl.renamePageTool(jsonobj.Obj{"slug": json.RawMessage(`"` + folder + `"`),
-			"new_slug": json.RawMessage(`"` + to + `"`), "narrow": json.RawMessage(`true`)}, "", who)
+			"new_slug": json.RawMessage(`"` + to + `"`), "confirm": json.RawMessage(`"` + to + `"`)}, "", who)
 	}
 	if got, err := move(onlyDev, "x/", "spaces"); err != nil || !there("spaces/dev/a.md") {
 		t.Fatalf("x/ to spaces: %q, %v", got, err)

@@ -622,6 +622,9 @@
      "type": "string",
      "description": "Append: the section's heading; default the note's title and date, 'Alex prep (2026-10-15)'."
     },
+    "confirm": {
+     "type": "string"
+    },
     "summary": {
      "type": "string",
      "description": "The git commit message, a few words ('add findings from BUG-1234')."
@@ -683,7 +686,7 @@
  {
   "name": "rename_page",
   "title": "Rename or move a page",
-  "description": "Rename a page or move it to another folder. Every link to it, on pages and in tasks, is changed to the new name. A folder ('projects/', with the slash) moves with all its pages and subfolders, in one commit. A move to fewer readers (an admin, or its sharer while unchanged): narrow.",
+  "description": "Rename a page or move it to another folder. Links to it, on pages and in tasks, follow. A folder ('projects/', with the slash) moves with all its pages and subfolders, in one commit. To another space it asks first: confirm.",
   "inputSchema": {
    "type": "object",
    "properties": {
@@ -695,9 +698,9 @@
      "type": "string",
      "description": "The new slug, e.g. 'projects/leaf/mcp'; for a folder, the folder's new path."
     },
-    "narrow": {
-     "type": "boolean",
-     "description": "Fewer people will see it, and the user said so."
+    "confirm": {
+     "type": "string",
+     "description": "new_slug again, once the user said yes to the question."
     },
     "summary": {
      "type": "string",

@@ -126,9 +126,9 @@ class TestTextNotInGit:
         note = client.post("/api/notes", data={"title": "Idea"}, headers=HOST).get_json()["slug"]
         write_page(wiki, note, "# Idea\n\nOnly on disk.\n")
         if door == "browser":
-            client.post(f"/promote/{note}", data={"name": "idea"}, headers=HOST)
+            client.post(f"/promote/{note}", data={"name": "idea", "confirmed": "idea"}, headers=HOST)
         else:
-            mcp(client, "file_note", slug=note, name="idea")
+            mcp(client, "file_note", slug=note, name="idea", confirm="idea")
         assert (wiki / "idea.md").read_text() == "# Idea\n\nOnly on disk.\n"
         assert subjects(wiki)[1] == f"Save {note}"
 

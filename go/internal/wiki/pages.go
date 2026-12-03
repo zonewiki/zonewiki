@@ -1293,126 +1293,62 @@ func (wk *Wiki) NotYoursFolder(slug string) said {
 	return msgFolderUserNotYours.With()
 }
 
-// MoveSure: what the door has asked already, of a move that changes who
-// sees a page (docs/spec/users.md, Who may move a page to other readers):
-// wider, that more people will see it; narrower, that some no longer will.
-// A door that hasn't asked gets the question back (AskError) and asks.
-type MoveSure struct{ Wider, Narrower bool }
-
-// sure: nothing is left to ask (what Zonewiki itself moves, and an assistant's
-// move to more people, which its user asked for).
-var sure = MoveSure{Wider: true, Narrower: true}
-
-// NarrowedBy, widenedBy: of the moves (old → new slug), the old slugs of the
-// pages that would be seen by fewer people (Place.Within: someone who sees
-// the page now wouldn't: a shared page into a private or a group's folder,
-// a group's page into a private folder or another group's that doesn't
-// include its own), and of those that would be seen by more, A–Z.
-func (wk *Wiki) NarrowedBy(moves map[string]string) []string {
-	var out []string
-	for _, o := range SortedKeys(moves) {
-		if !wk.PlaceOf(o).Within(wk, wk.PlaceOf(moves[o])) {
-			out = append(out, o)
-		}
-	}
-	return out
-}
-
-func (wk *Wiki) widenedBy(moves map[string]string) []string {
-	var out []string
-	for _, o := range SortedKeys(moves) {
-		if from, to := wk.PlaceOf(o), wk.PlaceOf(moves[o]); from != to && from.Within(wk, to) {
-			out = append(out, o)
-		}
-	}
-	return out
-}
-
-// checkReaders: the moves (old → new slug) as far as they change who sees
-// the pages, for user. **To more people: whoever may write, asked first. To
-// fewer: an admin, or whoever shared the page while nobody else changed it
-// (mayNarrow), asked first; anyone else is refused.** One rule for a
-// rename, a folder's move, Share…, a note's move and an assistant's
-// rename_page; what the door asked already is in sure.
-func (wk *Wiki) checkReaders(user Asker, moves map[string]string, sure MoveSure) error {
-	if narrow := wk.NarrowedBy(moves); len(narrow) > 0 {
-		for _, o := range narrow {
-			if !wk.mayNarrow(user, o, moves[o]) {
-				return RefuseSaid(RefusedInvalid, wk.narrowRefused(narrow, moves))
-			}
-		}
-		if !sure.Narrower {
-			return &AskError{wk.narrowAsk(narrow, moves)}
-		}
-	}
-	if wide := wk.widenedBy(moves); len(wide) > 0 && !sure.Wider {
-		return &AskError{wk.widenAsk(wide, moves)}
+// checkReaders: the moves (old → new slug) as far as they take pages to
+// another space (docs/spec/users.md, Who may move a page to another space):
+// a move inside one space asks nothing; one between two is made only once
+// the door has put the question (moveQuestion) and been told yes (asked).
+// Who may make it the door's own checks ask before, of both ends: whoever
+// writes in the space the page leaves and in the one it enters (CanWrite of
+// the old slug and of the new), with no further rule for a move to fewer
+// people, an admin's too. So the question names nothing the asker doesn't
+// see. One rule for a rename, a folder's move, Share…, a note's Move to wiki
+// and an assistant's rename_page and file_note.
+func (wk *Wiki) checkReaders(moves map[string]string, asked bool) error {
+	if q, ok := wk.moveQuestion(moves); ok && !asked {
+		return &AskError{q}
 	}
 	return nil
 }
 
-// mayNarrow: user may move the page old to newSlug, where fewer people see
-// it: an admin, who moves it only where they may write themselves
-// (checkTarget: a group they are in, their own folder); or whoever put it
-// where it is, while nobody else has changed it since (tookBack). In a
-// wiki without an admin (from before roles) only the latter: nobody stood
-// for the others there before either.
-func (wk *Wiki) mayNarrow(user Asker, old, newSlug string) bool {
-	return wk.Settings().IsAdmin(user.Name) || wk.tookBack(user, old, newSlug)
-}
-
-// tookBackFirst: how many of a page's commits tookBack reads first; only
-// when those are all the user's, and none of them moved the page, does it
-// read the rest.
-const tookBackFirst = 50
-
-// tookBack: the page old is user's to take back to newSlug: every commit of
-// it since it came to where it is (the move that shared it, or its first
-// commit) is theirs, nothing of anyone else's is in it uncommitted, and
-// newSlug's place is the one it came from or wider: the mistake of a
-// minute ago is undone, and nobody's work is taken from them. The commits
-// are read back to that move or that first commit, however many there are:
-// a stretch of the user's own commits, however long, proves nothing about
-// those before it (fifty edits of their own would make anyone's page theirs).
-func (wk *Wiki) tookBack(user Asker, old, newSlug string) bool {
-	path := wk.SafePath(old)
-	if path == "" || !wk.Cfg.GitEnabled {
-		return false
-	}
-	draft := wk.DraftAuthor(path)
-	if draft != "" && draft != user.Name {
-		return false
-	}
-	entries := wk.GitLog(path, tookBackFirst)
-	if len(entries) == 0 {
-		return draft == user.Name // not in git yet: theirs if they are who wrote it
-	}
-	if len(entries) == tookBackFirst {
-		if ours, decided := wk.tookBackFrom(user, entries, newSlug); decided {
-			return ours
+// moveQuestion: what a move to another space asks before it is made (ok
+// false for moves that all stay in their space): who will no longer see the
+// pages and who will see them for the first time, by name (losers both
+// ways), and the space they go to by its title and its member list as
+// written (spaceWords), or that the same people see it there. A folder's
+// move asks once, of all its pages: the spaces are those of its first page
+// that changes space (A–Z), the people those of them all.
+func (wk *Wiki) moveQuestion(moves map[string]string) (said, bool) {
+	var crossing, lost, gained []string
+	for _, o := range SortedKeys(moves) {
+		from, to := wk.PlaceOf(o), wk.PlaceOf(moves[o])
+		if from == to {
+			continue
 		}
-		entries = wk.GitLog(path, 0) // all theirs so far: the rest decides
+		crossing = append(crossing, o)
+		lost = append(lost, wk.losers(from, to)...)
+		gained = append(gained, wk.losers(to, from)...)
 	}
-	ours, _ := wk.tookBackFrom(user, entries, newSlug)
-	return ours
-}
-
-// tookBackFrom: tookBack's answer from a page's commits, newest first, as
-// far as they go: decided false when one isn't user's or the move here
-// isn't one to take back to newSlug, true for that move; undecided when
-// every commit is user's and none moved the page, which is theirs only if
-// these are all its commits (made here by them, and theirs alone since).
-func (wk *Wiki) tookBackFrom(user Asker, entries []GitEntry, newSlug string) (ours, decided bool) {
-	for i, e := range entries {
-		if e.Author != user.Name {
-			return false, true
-		}
-		if i+1 < len(entries) && entries[i+1].Path != e.Path {
-			// This commit moved it here, from there.
-			return wk.PlaceOf(strings.TrimSuffix(entries[i+1].Path, ".md")).Within(wk, wk.PlaceOf(newSlug)), true
-		}
+	if len(crossing) == 0 {
+		var none said
+		return none, false
 	}
-	return true, false
+	o := crossing[0]
+	what := msgQuoted.With(o)
+	if len(crossing) > 1 {
+		what = msgMovePages.With(len(crossing), o)
+	}
+	_, _, now := wk.spaceWords(wk.PlaceOf(o))
+	title, list, sees := wk.spaceWords(wk.PlaceOf(moves[o]))
+	losing, gaining := people(lost), people(gained)
+	switch {
+	case losing != nil && gaining != nil:
+		return msgMoveAskBoth.With(losing, what, gaining, title, sees), true
+	case losing != nil:
+		return msgMoveAskLose.With(losing, what, title, sees), true
+	case gaining != nil:
+		return msgMoveAskGain.With(what, list, title, now, gaining), true
+	}
+	return msgMoveAskSame.With(what, title, sees, now), true
 }
 
 // namesOr: names in a row, the first most of them and how many more
@@ -1426,6 +1362,29 @@ func namesOr(names []string, most int) fmt.Stringer {
 	return nameList(strings.Join(names, ", "))
 }
 
+// people: the people named, each once, A–Z, in a row ("anna, bo and
+// carol"), more than eight by their number ("12 people"); nil for none.
+func people(names []string) fmt.Stringer {
+	slices.Sort(names)
+	names = slices.Compact(names)
+	switch {
+	case len(names) == 0:
+		return nil
+	case len(names) > 8:
+		return msgPeopleCount.With(len(names))
+	}
+	return namesAnd(names)
+}
+
+// namesAnd: names in a row, the last after "and" ("@dev and bob", "anna,
+// bo and carol"), one name as it is.
+func namesAnd(names []string) fmt.Stringer {
+	if len(names) == 1 {
+		return nameList(names[0])
+	}
+	return msgNamesAnd.With(nameList(strings.Join(names[:len(names)-1], ", ")), nameList(names[len(names)-1]))
+}
+
 // nameList: names in a row (anna, bo), or a single name, as the value of a
 // text's %s where another value of the same %s is a said: what names say
 // is themselves, in any language. String gives them as they are
@@ -1433,45 +1392,6 @@ func namesOr(names []string, most int) fmt.Stringer {
 type nameList string
 
 func (n nameList) String() string { return string(n) }
-
-// narrowAsk, widenAsk, narrowRefused: what a move to other readers says
-// before it is made, and what it says to who may not make it.
-func (wk *Wiki) narrowAsk(narrow []string, moves map[string]string) said {
-	o := narrow[0]
-	from, to := wk.PlaceOf(o), wk.PlaceOf(moves[o])
-	what := msgQuoted.With(o)
-	if len(narrow) > 1 {
-		what = msgMovePages.With(len(narrow), o)
-	}
-	lost := wk.losers(from, to)
-	if len(lost) == 0 {
-		// Nobody loses it today (the same people see both places), but who comes later will.
-		return msgMoveNarrowAskNobody.With(what, wk.PlaceWho(to), wk.PlaceWho(from))
-	}
-	return msgMoveNarrowAsk.With(namesOr(lost, 3), what, wk.PlaceWho(to))
-}
-
-func (wk *Wiki) widenAsk(wide []string, moves map[string]string) said {
-	o := wide[0]
-	what := msgQuoted.With(o)
-	if len(wide) > 1 {
-		what = msgMovePages.With(len(wide), o)
-	}
-	return msgMoveWidenAsk.With(what, wk.PlaceWho(wk.PlaceOf(moves[o])), wk.PlaceWho(wk.PlaceOf(o)))
-}
-
-func (wk *Wiki) narrowRefused(narrow []string, moves map[string]string) said {
-	o := narrow[0]
-	from, to := wk.PlaceOf(o), wk.PlaceOf(moves[o])
-	what := msgMoveNarrowerOne.With(moves[o], o)
-	if len(narrow) > 1 {
-		what = msgMoveNarrowerMany.With(len(narrow), o)
-	}
-	if lost := wk.losers(from, to); len(lost) > 0 {
-		return msgMoveNarrowRefusedLosers.With(what, namesOr(lost, 3))
-	}
-	return msgMoveNarrowRefused.With(what)
-}
 
 // RebaseLinks re-points the links in text, written by page source, for a
 // page now at newSource and for pages that moved (moves: old → new slug).

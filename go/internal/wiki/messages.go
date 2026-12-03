@@ -87,7 +87,7 @@ const (
 	MsgNoList message = "No list #%s"
 )
 
-// A name in quotes: a page that moves (narrowAsk, widenAsk), a task an
+// A name in quotes: a page that moves (moveQuestion), a task an
 // undo names (taskUndo.title).
 const (
 	msgQuoted message = "“%s”"
@@ -97,6 +97,13 @@ const (
 // many more.
 const (
 	msgNamesAndOthers message = "%s and %d others"
+)
+
+// Names in a row, the last after "and" (namesAnd), and people too many to
+// name (people): the names before the last, the last; how many.
+const (
+	msgNamesAnd    message = "%s and %s"
+	msgPeopleCount message = "%d people"
 )
 
 // Renaming what pages name, a tag (CheckTagRename) or a list (scanPages),

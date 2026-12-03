@@ -21,17 +21,21 @@
 {{- /* The "Move to wiki" dialog of a note: a folder (suggesting the
     existing ones), the name (the note's title), whether to keep the date in
     front of it, a preview of the slug, and the page to link it from
-    (js/pagemenu.js). Posts to /promote/<slug>. */}}
+    (js/pagemenu.js). Posts to /promote/<slug>. Out of the personal space it
+    is a move to another space, which asks first: the dialog comes back
+    filled in with the name asked of and the question, and the form sent
+    again with that name is the yes. */}}
 {{define "promote_dialog" -}}
-<dialog id="page-promote-dialog" class="modal promote-modal" data-title="{{.Title}}"{{if .PromoteError}} data-open{{end}}><p class="modal-label">Move to wiki</p><form method="post" action="{{url "promote" .Slug}}">
-<label class="promote-field">Folder<input type="text" name="folder" id="promote-folder" list="promote-folders" placeholder="(top level)" autocomplete="off" spellcheck="false"></label>
+<dialog id="page-promote-dialog" class="modal promote-modal" data-title="{{.Title}}"{{if or .PromoteError .PromoteAsk}} data-open{{end}}><p class="modal-label">Move to wiki</p><form method="post" action="{{url "promote" .Slug}}">
+{{- if .PromoteAsk}}<input type="hidden" name="confirmed" value="{{.PromoteTo}}">{{end}}
+<label class="promote-field">Folder<input type="text" name="folder" id="promote-folder" list="promote-folders" placeholder="(top level)" value="{{.PromoteFolder}}" autocomplete="off" spellcheck="false"></label>
 <datalist id="promote-folders">{{range .Folders}}<option value="{{.Path}}/"{{with .Label}} label="{{.}}"{{end}}>{{end}}</datalist>
-<label class="promote-field">Name<input type="text" name="name" id="promote-name" value="{{.Title}}" autocomplete="off" spellcheck="false" required></label>
+<label class="promote-field">Name<input type="text" name="name" id="promote-name" value="{{or .PromoteName .Title}}" autocomplete="off" spellcheck="false" required></label>
 <label class="promote-check"><input type="checkbox" name="keep_date" id="promote-keep-date" value="{{.Date}}"> Keep the date ({{.Date}})</label>
 <p class="promote-preview" aria-live="polite">/page/<code id="promote-slug"></code></p>
-<label class="promote-field">Link from<input type="text" name="link_from" id="promote-link-from" list="wiki-pages" placeholder="(no link)" autocomplete="off" spellcheck="false"></label>
+<label class="promote-field">Link from<input type="text" name="link_from" id="promote-link-from" list="wiki-pages" placeholder="(no link)" value="{{.PromoteLink}}"{{if .PromoteLink}} data-edited="1"{{end}} autocomplete="off" spellcheck="false"></label>
 <p class="modal-desc">Opens that page in the editor, the link in the clipboard to paste where it belongs.</p>
-<input type="hidden" name="copied" id="promote-copied" value="">{{template "error" (dict "message" .PromoteError)}}<div class="modal-actions"><button type="submit" class="btn btn-primary">Move</button><button type="button" class="btn" id="page-promote-cancel">Cancel</button></div></form></dialog>
+<input type="hidden" name="copied" id="promote-copied" value="">{{template "error" (dict "message" .PromoteError)}}{{with .PromoteAsk}}<p class="modal-desc rename-ask" role="alert">{{.}}</p>{{end}}<div class="modal-actions"><button type="submit" class="btn btn-primary">{{if .PromoteAsk}}Yes, move it{{else}}Move{{end}}</button><button type="button" class="btn" id="page-promote-cancel">Cancel</button></div></form></dialog>
 {{- end}}
 
 {{- /* The "Append to page" dialog of a note: the page and the
@@ -88,21 +92,23 @@
 <p class="rename-error tell-error" role="alert" hidden>Name someone to tell.</p>
 <div class="modal-actions"><button type="submit" class="btn btn-primary">Tell</button><button type="button" class="btn" id="page-tell-cancel">Cancel</button></div></form></dialog>
 {{- end}}
-{{- if .SharedTarget}}
+{{- with .SharedTarget}}
+{{- /* Make shared…: a private page whose one other space is the main one.
+    It shows the move's question, so the button is the yes (share_to). */}}
 <dialog id="page-privacy-dialog" class="modal"><p class="modal-label">Make shared</p>
-<p class="modal-desc">Everyone who uses this wiki will see “{{.Title}}” and be able to change it. It moves out of your private folder, to <code>{{.SharedTarget}}</code>, and links to it follow.</p>
-<form method="post" action="{{url "rename" .Slug}}"><input type="hidden" name="from" value="page"><input type="hidden" name="confirmed" value="share"><input type="hidden" name="new_name" value="{{.SharedTarget}}"><div class="modal-actions"><button type="submit" class="btn btn-primary">Make shared</button><button type="button" class="btn" id="page-privacy-cancel">Cancel</button></div></form></dialog>
+<p class="modal-desc">{{.Ask}} It moves to <code>{{.Slug}}</code>, and links to it follow.</p>
+<form method="post" action="{{url "rename" $.Slug}}"><input type="hidden" name="from" value="page"><input type="hidden" name="share_to" value="{{.Slug}}"><div class="modal-actions"><button type="submit" class="btn btn-primary">Make shared</button><button type="button" class="btn" id="page-privacy-cancel">Cancel</button></div></form></dialog>
 {{- end}}
 {{- if .ShareTargets}}
-{{- /* Share…: to more people (Who may move a page to other readers in
-    docs/spec/users.md; taking it back is mayNarrow's): a private
-    page to a group you are in or to everyone, a group's page to a group
-    that includes its own or to everyone. Each choice is the ordinary rename. */}}
+{{- /* Share…: the spaces the asker writes in but the page's own (Who may
+    move a page to another space in docs/spec/users.md), each with the
+    move's question, so choosing one is the yes to it (share_to). Each
+    choice is the ordinary rename. */}}
 <dialog id="page-privacy-dialog" class="modal"><p class="modal-label">Share</p>
-<p class="modal-desc">“{{.Title}}” moves out of {{if .ShareFrom}}the folder of @{{.ShareFrom}}{{else}}your private folder{{end}}, and whoever you share it with sees and changes it from then on. Links to it follow, and so do the files it shows. Taking it back from them is an admin's, or yours while nobody else has changed it.</p>
-<form method="post" action="{{url "rename" .Slug}}" class="share-form"><input type="hidden" name="from" value="page"><input type="hidden" name="confirmed" value="share">
+<p class="modal-desc">“{{.Title}}” moves to the space you choose, and whoever is in it sees and changes it from then on. Links to it follow, and so do the files it shows.</p>
+<form method="post" action="{{url "rename" .Slug}}" class="share-form"><input type="hidden" name="from" value="page">
 {{- range $i, $t := .ShareTargets}}
-<label class="share-choice"><input type="radio" name="new_name" value="{{$t.Slug}}"{{if eq $i 0}} checked{{end}}> <span>{{if $t.Group}}<strong>@{{$t.Group}}</strong>: {{range $j, $w := $t.Who}}{{if $j}}, {{end}}{{$w}}{{end}}{{else}}<strong>Everyone</strong> who uses this wiki{{end}} <code>{{$t.Slug}}</code></span></label>
+<label class="share-choice"><input type="radio" name="share_to" value="{{$t.Slug}}"{{if eq $i 0}} checked{{end}}> <span><strong>{{$t.Title}}</strong> <code>{{$t.Slug}}</code><br>{{$t.Ask}}</span></label>
 {{- end}}
 <div class="modal-actions"><button type="submit" class="btn btn-primary">Share</button><button type="button" class="btn" id="page-privacy-cancel">Cancel</button></div></form></dialog>
 {{- end}}

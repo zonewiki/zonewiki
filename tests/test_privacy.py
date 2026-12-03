@@ -448,21 +448,23 @@ def test_quicknotes_are_private(alice, wiki):
 
 def test_move_to_wiki_makes_a_private_note_shared(alice, wiki):
     resp = alice.post(f"/promote/{NOTE}", data={"folder": "ideas", "name": "Idea"}, headers=HOST)
+    assert "promote_ask=" in resp.headers["Location"] and (wiki / f"{NOTE}.md").exists()     # asked first
+    resp = alice.post(f"/promote/{NOTE}", data={"folder": "ideas", "name": "Idea", "confirmed": "ideas/idea"}, headers=HOST)
     assert resp.headers["Location"] == "/page/ideas/idea"
     assert (wiki / "ideas/idea.md").exists() and not (wiki / f"{NOTE}.md").exists()
 
 
-def test_an_old_shared_note_cannot_be_moved_into_private(alice, wiki):
+def test_an_old_shared_note_goes_into_private_only_once_asked(alice, wiki):
     """A note from before users is a shared page: Move to wiki into
-    spaces/~alice would take it from everyone else, which isn't an editor's
-    to do: refused, and nothing moves."""
+    spaces/~alice takes it from everyone else, so it asks first, naming
+    them, and nothing moves until the yes."""
     note = "2026-01-01_10-00-00_old"
     (wiki / f"{note}.md").write_text("# Old\n")
     (wiki / "log.md").write_text(f"# Log\n\nSee [[{note}]].\n")
     resp = alice.post(f"/promote/{note}", data={"folder": "spaces/~alice", "name": "old"}, headers=HOST)
-    assert "promote_error=" in resp.headers["Location"] and "Ask an admin" in unquote(resp.headers["Location"])
+    assert "promote_ask=" in resp.headers["Location"] and "bob will no longer see" in unquote(resp.headers["Location"]).replace("+", " ")
     assert (wiki / f"{note}.md").exists() and f"[[{note}]]" in (wiki / "log.md").read_text()
-    # Into a shared folder it goes, links following.
+    # Into a shared folder it goes unasked, links following: the same space.
     alice.post(f"/promote/{note}", data={"folder": "notes", "name": "old"}, headers=HOST)
     assert (wiki / "notes/old.md").exists() and "[[notes/old]]" in (wiki / "log.md").read_text()
 
@@ -993,7 +995,7 @@ def test_history_names_no_private_page(client, wiki):
     """A commit that moved alice's note into the wiki is in the shared
     page's history, but its message doesn't name the note for bob."""
     alice = "alice-token"
-    mcp(client, "file_note", token=alice, slug=NOTE, name="Idea")
+    mcp(client, "file_note", token=alice, slug=NOTE, name="Idea", confirm="idea")
     assert NOTE in mcp(client, "history", token=alice, slug="idea")
     for text in (mcp(client, "history", slug="idea"), mcp(client, "history")):
         assert "Promote a private page to idea" in text and "spaces/~alice" not in text
@@ -1109,20 +1111,22 @@ def test_a_path_through_his_own_folder_stays_in_it(bob, wiki):
     assert hers() == before
 
 
-def test_an_assistant_cannot_make_a_shared_page_private(alice, wiki):
-    """A shared page isn't an editor's to take from the others: renaming it,
-    or a folder of shared pages, into alice's folder is refused and nothing
-    moves, linked or not."""
+def test_an_assistant_makes_a_shared_page_private_only_once_asked(alice, wiki):
+    """Renaming a shared page, or a folder of shared pages, into alice's
+    folder takes it from the others: it is asked first, naming them, and
+    nothing moves until the user's yes comes back as confirm."""
     (wiki / "toy.md").write_text("# Toy\n")
     (wiki / "games.md").write_text("# Games\n\nSee [[toy]].\n")
     out = mcp(alice, "rename_page", token="alice-token", slug="toy", new_slug="spaces/~alice/toy")
-    assert "Not renamed" in out and "Ask an admin" in out
+    assert "Not moved" in out and "bob will no longer see “toy”" in out and 'confirm="spaces/~alice/toy"' in out, out
     assert (wiki / "toy.md").exists() and "[[toy]]" in (wiki / "games.md").read_text()
     (wiki / "stuff").mkdir()
     (wiki / "stuff/a.md").write_text("# A\n")
     out = mcp(alice, "rename_page", token="alice-token", slug="stuff/", new_slug="spaces/~alice/stuff")
-    assert "Nothing was moved" in out and "Ask an admin" in out and (wiki / "stuff/a.md").exists()
-    # Her own private page may go out, and back within her folder.
+    assert "Not moved" in out and (wiki / "stuff/a.md").exists()
+    assert "Renamed page" in mcp(alice, "rename_page", token="alice-token", slug="toy", new_slug="spaces/~alice/toy", confirm="spaces/~alice/toy")
+    assert "Moved folder" in mcp(alice, "rename_page", token="alice-token", slug="stuff/", new_slug="spaces/~alice/stuff", confirm="spaces/~alice/stuff")
+    # Inside her folder nothing is asked.
     assert "Renamed page" in mcp(alice, "rename_page", token="alice-token", slug=DIARY, new_slug="spaces/~alice/journal")
 
 

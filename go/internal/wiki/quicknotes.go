@@ -104,9 +104,10 @@ func (wk *Wiki) NotePath(user Asker, slug string) (string, error) {
 
 // MoveQuicknote moves a note into the wiki (Move to wiki): a rename
 // to folder/name, links following, with its own commit message, what the
-// note held uncommitted committed first (keepPending). Returns the new
-// slug, and whether it kept any.
-func (wk *Wiki) MoveQuicknote(user Asker, slug, folder, name string, keepDate bool, suffix string) (string, bool, error) {
+// note held uncommitted committed first (keepPending). Out of the personal
+// space it is a move to another space, asked first as any is (asked:
+// checkReaders). Returns the new slug, and whether it kept any.
+func (wk *Wiki) MoveQuicknote(user Asker, slug, folder, name string, keepDate bool, suffix string, asked bool) (string, bool, error) {
 	oldPath, err := wk.NotePath(user, slug)
 	if err != nil {
 		return "", false, err
@@ -122,10 +123,7 @@ func (wk *Wiki) MoveQuicknote(user Asker, slug, folder, name string, keepDate bo
 	if wk.IsQuicknote(newSlug) {
 		return "", false, Refuse(msgNoteNameStillNote)
 	}
-	// Move to wiki says where the note goes, and that is what was asked:
-	// nothing more to ask (a shared note, one from before users, goes into a
-	// private folder only by who may take a page from others: checkReaders).
-	if err := wk.checkTarget(user, slug, newSlug, sure); err != nil {
+	if err := wk.checkTarget(user, slug, newSlug, asked); err != nil {
 		return "", false, err
 	}
 	kept, err := wk.keepPending(oldPath, slug)

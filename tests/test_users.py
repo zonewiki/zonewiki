@@ -335,7 +335,7 @@ class TestMakeShared:
         (git_wiki_dir / "spaces/~alice/notes/deep.md").write_text("# Deep\n")
         body = self.view(alice, "spaces/~alice/notes/deep")
         assert "Make shared…" in body and "Make private" not in body
-        assert 'name="new_name" value="notes/deep"' in body
+        assert 'name="share_to" value="notes/deep"' in body
         assert '<h1>Deep <span class="lock"' in body
 
     def test_not_offered_for_homes_quicknotes_or_without_users(self, alice, client, wiki_dir, monkeypatch):
@@ -348,10 +348,9 @@ class TestMakeShared:
         monkeypatch.setattr(settings, "CONFIG_FILE", "# no login, on purpose\n")   # else: MissingUsers
         assert "Make shared" not in self.view(client, "spaces/~alice/index")
 
-    def test_a_shared_page_cannot_be_renamed_into_the_folder(self, alice, git_wiki_dir):
-        """Others have seen it, and link to it: it isn't one editor's to take
-        from them (an admin's, or whoever shared it while nobody else
-        changed it: tests/test_narrow.py). Nothing changes."""
+    def test_a_shared_page_is_renamed_into_the_folder_only_once_asked(self, alice, git_wiki_dir):
+        """Others have seen it, and link to it: the rename asks first, naming
+        them (tests/test_narrow.py), and nothing changes until the yes."""
         before = (git_wiki_dir / "plans.md").read_text()
         head = authors(git_wiki_dir)[0]
         for url, back in (("/rename/ideas", "/edit/ideas"), ("/rename/ideas", "/page/ideas")):
@@ -360,8 +359,8 @@ class TestMakeShared:
                 data["from"] = "page"
             resp = alice.post(url, data=data, headers=HOST)
             loc = resp.headers["Location"]
-            assert resp.status_code == 302 and loc.startswith(back + "?rename_name=spaces/~alice/ideas&rename_error=")
-            assert "Ask+an+admin" in loc or "Ask%20an%20admin" in loc
+            assert resp.status_code == 302 and loc.startswith(back + "?rename_name=spaces/~alice/ideas&rename_ask=")
+            assert "will+no+longer+see" in loc or "will%20no%20longer%20see" in loc
         assert (git_wiki_dir / "ideas.md").exists() and not (git_wiki_dir / "spaces/~alice/ideas.md").exists()
         assert (git_wiki_dir / "plans.md").read_text() == before and authors(git_wiki_dir)[0] == head
         body = alice.get("/page/ideas?rename_error=x&rename_name=spaces/~alice/ideas", headers=HOST).get_data(as_text=True)
@@ -383,7 +382,7 @@ class TestMakeShared:
         (git_wiki_dir / "spaces/~alice/other.md").write_text("# Other\n\n![a](/spaces/~alice/_assets/a.png)\n")
         subprocess.run(["git", "add", "-A"], cwd=git_wiki_dir, check=True, env=settings.GIT_ENV)
         subprocess.run(["git", "commit", "-qm", "Her pages"], cwd=git_wiki_dir, check=True, env=settings.GIT_ENV)
-        resp = alice.post("/rename/spaces/~alice/trip", data={"from": "page", "new_name": "trip", "confirmed": "share"}, headers=HOST)
+        resp = alice.post("/rename/spaces/~alice/trip", data={"from": "page", "share_to": "trip"}, headers=HOST)
         assert resp.headers["Location"] == "/page/trip"
         assert (git_wiki_dir / "trip.md").read_text() == (
             "# Trip\n\n![a](/_assets/a.png) ![b](/_assets/b-2.png)\n`/spaces/~alice/_assets/a.png`\n"
@@ -408,7 +407,7 @@ class TestMakeShared:
         (git_wiki_dir / "plans.md").write_text("# Plans\n\n" + links)
         alice.post("/tasks/new-list", data={"name": "own", "private": "1"}, headers=HOST)
         mine = alice.post("/api/tasks", json={"title": "Think about [[spaces/~alice/ideas]]", "list": "own"}).get_json()["id"]
-        alice.post("/rename/spaces/~alice/ideas", data={"from": "page", "new_name": "shared-ideas", "confirmed": "share"}, headers=HOST)
+        alice.post("/rename/spaces/~alice/ideas", data={"from": "page", "new_name": "shared-ideas", "confirmed": "shared-ideas"}, headers=HOST)
         want = "# {}\n\n[[shared-ideas]] [[shared-ideas|Our ideas]] [x](/page/shared-ideas) `[[spaces/~alice/ideas]]`\n"
         assert (git_wiki_dir / "spaces/~alice/diary.md").read_text() == want.format("Diary")
         assert (git_wiki_dir / "plans.md").read_text() == want.format("Plans")
@@ -649,9 +648,9 @@ class TestSharedNewPage:
     def test_the_editor_does_not_warn_without_users(self, client, wiki_dir):
         assert "shared-new-banner" not in client.get("/edit/garden?from=private", headers=HOST).data.decode()
 
-    def test_a_saved_shared_page_is_its_makers_to_take_back(self, alice, git_wiki_dir):
-        """Saved, the page is shared; who made it takes it into their folder
-        while nobody else has changed it (Rename asks first), not after."""
+    def test_a_saved_shared_page_is_taken_back_asked_first(self, alice, git_wiki_dir):
+        """Saved, the page is shared; who writes there takes it into their
+        folder, asked first, also after someone else changed it."""
         alice.post("/api/save/garden", data={"content": "# Garden\n\nbeds\n"}, headers=HOST)
         resp = alice.post("/rename/garden", data={"new_name": "spaces/~alice/garden"}, headers=HOST)
         assert "rename_ask=" in resp.headers["Location"] and "bob" in resp.headers["Location"]
@@ -660,8 +659,8 @@ class TestSharedNewPage:
         alice.post("/api/save/garden", data={"content": "# Garden\n\nbeds and bob's\n"}, headers=HOST)
         login(alice, "alice", "alice-pw")
         resp = alice.post("/rename/garden", data={"new_name": "spaces/~alice/garden", "confirmed": "spaces/~alice/garden"}, headers=HOST)
-        assert "rename_error=" in resp.headers["Location"] and "Ask" in resp.headers["Location"]
-        assert (git_wiki_dir / "garden.md").exists() and not (git_wiki_dir / "spaces/~alice/garden.md").exists()
+        assert resp.headers["Location"] == "/page/spaces/~alice/garden"
+        assert not (git_wiki_dir / "garden.md").exists() and (git_wiki_dir / "spaces/~alice/garden.md").exists()
 
 
 class TestLinkToPrivateFromShared:

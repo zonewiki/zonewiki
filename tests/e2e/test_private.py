@@ -305,6 +305,7 @@ def test_make_shared_from_the_page_menu(alice, wiki):
     dialog = alice.locator("#page-privacy-dialog")
     expect(dialog).to_be_visible()
     expect(dialog).to_contain_text("ideas")
+    expect(dialog).to_contain_text("will be seen by everyone (the main space). Now alice sees it.")
     dialog.get_by_role("button", name="Cancel").click()
     expect(dialog).to_be_hidden()
     assert (wiki.root / "spaces/~alice/ideas.md").exists()

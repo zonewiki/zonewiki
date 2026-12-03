@@ -374,8 +374,10 @@ func (wk *Wiki) ChangePageOp(user Asker, slug, action, suffix string, change fun
 }
 
 // CheckRename: why user can't rename slug to newSlug, if not; else the
-// files of both. The MCP tool asks it before it asks for the guides.
-func (wk *Wiki) CheckRename(user Asker, slug, newSlug string, sure MoveSure) (path, newPath string, err error) {
+// files of both. The MCP tool asks it before it asks for the guides. asked:
+// the door has put the question of a move to another space, and been told
+// yes (checkReaders).
+func (wk *Wiki) CheckRename(user Asker, slug, newSlug string, asked bool) (path, newPath string, err error) {
 	if path, err = wk.writablePage(user, slug); err != nil {
 		return "", "", err
 	}
@@ -385,17 +387,19 @@ func (wk *Wiki) CheckRename(user Asker, slug, newSlug string, sure MoveSure) (pa
 	case newSlug == slug:
 		err = RefuseAs(RefusedUnchanged, msgPageAlreadyCalled, slug)
 	default:
-		err = wk.checkTarget(user, slug, newSlug, sure)
+		err = wk.checkTarget(user, slug, newSlug, asked)
 	}
 	return path, newPath, err
 }
 
-// checkTarget: why the page slug can't move to newSlug, a new name for
-// it, if not: a folder Zonewiki skips, another user's folder or a group's the
-// user isn't in, a page there already, or a move to other readers that
-// isn't the user's to make, or that the door hasn't asked about yet
-// (checkReaders: an AskError then).
-func (wk *Wiki) checkTarget(user Asker, slug, newSlug string, sure MoveSure) error {
+// checkTarget: why the page slug, which user may write (the door asked),
+// can't move to newSlug, a new name for it, if not: a folder Zonewiki
+// skips, a place user doesn't write in (another user's personal space, a
+// made space they aren't in, which says nothing of whether there is such a
+// space, a guide's name not theirs to write), a page there already, or a
+// move to another space the door hasn't asked about yet (checkReaders: an
+// AskError then).
+func (wk *Wiki) checkTarget(user Asker, slug, newSlug string, asked bool) error {
 	newPath := wk.SafePath(newSlug)
 	switch {
 	case newPath == "":
@@ -407,7 +411,7 @@ func (wk *Wiki) checkTarget(user Asker, slug, newSlug string, sure MoveSure) err
 	case Exists(newPath):
 		return RefuseAs(RefusedExists, msgPageExists, newSlug)
 	}
-	return wk.checkReaders(user, map[string]string{slug: newSlug}, sure)
+	return wk.checkReaders(map[string]string{slug: newSlug}, asked)
 }
 
 // RenamePageOp renames the page, links to it following (movePage); what
@@ -415,8 +419,8 @@ func (wk *Wiki) checkTarget(user Asker, slug, newSlug string, sure MoveSure) err
 // moves it. changed: the files whose links were re-pointed, of those user
 // sees (the links on everyone's pages follow, but what user is told of
 // counts nothing they may not see).
-func (wk *Wiki) RenamePageOp(user Asker, slug, newSlug, suffix string, sure MoveSure) (changed []string, kept bool, err error) {
-	path, newPath, err := wk.CheckRename(user, slug, newSlug, sure)
+func (wk *Wiki) RenamePageOp(user Asker, slug, newSlug, suffix string, asked bool) (changed []string, kept bool, err error) {
+	path, newPath, err := wk.CheckRename(user, slug, newSlug, asked)
 	if err != nil {
 		return nil, false, err
 	}
@@ -428,8 +432,10 @@ func (wk *Wiki) RenamePageOp(user Asker, slug, newSlug, suffix string, sure Move
 }
 
 // CheckFolderMove: why user can't move folder to newFolder, if not; else
-// the files of the pages in it.
-func (wk *Wiki) CheckFolderMove(user Asker, folder, newFolder string, sure MoveSure) ([]string, error) {
+// the files of the pages in it. Each page is asked where it is and where it
+// lands (CanWrite of both); a move to another space is asked once for them
+// all (checkReaders, asked as for CheckRename).
+func (wk *Wiki) CheckFolderMove(user Asker, folder, newFolder string, asked bool) ([]string, error) {
 	switch {
 	case newFolder == folder:
 		return nil, RefuseAs(RefusedUnchanged, msgFolderAlreadyCalled, folder)
@@ -441,14 +447,19 @@ func (wk *Wiki) CheckFolderMove(user Asker, folder, newFolder string, sure MoveS
 		return nil, RefuseAs(RefusedNotFound, msgNoFolder, folder) // a name with a line break, as SafePath
 	}
 	var paths, taken []string
-	moved := map[string]string{}
+	moved, hidden := map[string]string{}, false
 	for _, p := range wk.SortedPages() {
 		if !strings.HasPrefix(p.Slug, folder+"/") {
 			continue
 		}
+		// A page user doesn't see is no page to them: a folder of a space
+		// they aren't in is refused as one that isn't there.
+		if !wk.CanSee(user, p.Slug) {
+			hidden = true
+			continue
+		}
 		n := newFolder + p.Slug[len(folder):]
 		if !wk.CanWrite(user, p.Slug) || !wk.CanWrite(user, n) {
-			// spaces/ itself, say: it holds other users' folders.
 			return nil, Refuse(msgFolderMoveNotYours, folder)
 		}
 		np := wk.SafePath(n)
@@ -461,13 +472,17 @@ func (wk *Wiki) CheckFolderMove(user Asker, folder, newFolder string, sure MoveS
 		paths = append(paths, p.Path)
 		moved[p.Slug] = n
 	}
-	if len(paths) == 0 {
+	switch {
+	case len(paths) == 0:
 		return nil, RefuseAs(RefusedNotFound, msgNoFolder, folder)
+	case hidden:
+		// spaces/ itself, say: it holds the spaces of others too.
+		return nil, Refuse(msgFolderMoveNotYours, folder)
 	}
 	if len(taken) > 0 {
 		return nil, RefuseAs(RefusedExists, msgFolderMovePagesExist, strings.Join(taken, ", "))
 	}
-	if err := wk.checkReaders(user, moved, sure); err != nil {
+	if err := wk.checkReaders(moved, asked); err != nil {
 		if pe, ok := RefusalOf(err); ok {
 			return nil, Refuse(msgFolderNothingMoved, pe)
 		}
@@ -480,8 +495,8 @@ func (wk *Wiki) CheckFolderMove(user Asker, folder, newFolder string, sure MoveS
 // commit (moveFolder); what they held uncommitted is committed first.
 // Returns the (slug, new slug) moves, the files whose links changed of
 // those user sees (as RenamePageOp), and how many pages had text kept.
-func (wk *Wiki) MoveFolderOp(user Asker, folder, newFolder, suffix string, sure MoveSure) (moves [][2]string, changed []string, kept int, err error) {
-	paths, err := wk.CheckFolderMove(user, folder, newFolder, sure)
+func (wk *Wiki) MoveFolderOp(user Asker, folder, newFolder, suffix string, asked bool) (moves [][2]string, changed []string, kept int, err error) {
+	paths, err := wk.CheckFolderMove(user, folder, newFolder, asked)
 	if err != nil {
 		return nil, nil, 0, err
 	}

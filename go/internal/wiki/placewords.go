@@ -23,6 +23,7 @@
 package wiki
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"zonewiki/internal/textsearch"
@@ -53,6 +54,57 @@ func (wk *Wiki) PlaceWho(p Place) said {
 		return msgPlaceWhoGroup.With(p.Name, msgPlaceWhoNobody.With())
 	}
 	return msgPlaceWhoNobody.With()
+}
+
+// spaceWords: a space as a move's question names it (moveQuestion) and
+// Share… offers it: its title (a made space's own, else its name; the main
+// space; someone's personal space), and its member list as written, each
+// entry once ("@family and bob", "everyone"; more than eight by their
+// number), without a verb and with one ("@dev sees", "@family and bob
+// see"). Read from the place's member list, whatever it says, so the main
+// space is said by its list too.
+func (wk *Wiki) spaceWords(p Place) (title, list, sees fmt.Stringer) {
+	switch p.Kind {
+	case OfEveryone:
+		title = msgSpaceMain.With()
+	case OfUser:
+		title = msgSpacePersonal.With(p.Name)
+	case OfSpace:
+		title = nameList(p.Name)
+		if sp, ok := wk.Space(p.Name); ok && sp.Title != "" {
+			title = nameList(sp.Title)
+		}
+	default:
+		title = msgPlaceWhoNobody.With()
+	}
+	var entries []string
+	l, _ := p.members(wk)
+	for _, e := range l.entries {
+		w := e.name
+		switch e.who {
+		case anyone, everyUser:
+			w = everyoneEntry
+		case theAdmins:
+			w = adminsEntry
+		case aGroup:
+			w = "@" + e.name
+		}
+		if w != "" && !slices.Contains(entries, w) {
+			entries = append(entries, w)
+		}
+	}
+	switch {
+	case len(entries) == 0:
+		list = msgPlaceWhoNobody.With()
+	case len(entries) > 8:
+		return title, msgSpaceEntries.With(len(entries)), msgListSee.With(msgSpaceEntries.With(len(entries)))
+	default:
+		list = namesAnd(entries)
+	}
+	if len(entries) > 1 {
+		return title, list, msgListSee.With(list)
+	}
+	return title, list, msgListSees.With(list)
 }
 
 // WhoSees: who sees what is kept at p, by its member list (PlaceSeers), as

@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -813,24 +814,28 @@ type pageMenuView struct {
 	TellNames               []string         // Tell…: who else reads the page and can be told of it (tell.go)
 	TellGroups              []wiki.TellGroup // and the reader's groups with some of them in
 	RenameError, RenameName string
-	RenameAsk               string             // a rename to other readers, asked first: what it would do (the form then confirms RenameName)
-	SharedTarget            string             // Make shared…: where the private page would go ("": not offered, or there are several places)
-	ShareTargets            []wiki.ShareTarget // Share…: the places the page can go to, more than one, or from a group's folder
-	ShareFrom               string             // the group whose page it is ("": the user's own private page)
+	RenameAsk               string             // a rename to another space, asked first: what it would do (the form then confirms RenameName)
+	SharedTarget            *wiki.ShareTarget  // Make shared…: where the private page would go, the main space alone (nil: not offered)
+	ShareTargets            []wiki.ShareTarget // Share…: the spaces the page can go to, more than one, or from any space but the personal one
 	Date                    string             // the note's date, to keep in front of its name
 	Folders                 []wiki.FolderChoice
 	PromoteError            string
+	PromoteAsk              string // Move to wiki to another space, asked first: what it would do
+	PromoteTo               string // and the name it was asked of, which the form then confirms
+	PromoteFolder           string // that name's folder and its own name, to fill the dialog in with
+	PromoteName             string
+	PromoteLink             string // the page to link from that was typed
 	AppendError             string
 	AppendHeading           string
 	WikiPages               []wiki.PageRef // the pages a note can be linked from or appended to
 }
 
-func (sv *Server) pageMenu(rq *wiki.Req, slug, title, renameError, promoteError, appendError, renameName, renameAsk string) *pageMenuView {
+func (sv *Server) pageMenu(rq *wiki.Req, slug, title string, q url.Values) *pageMenuView {
 	// A visitor moves nothing: no Rename…, Delete… or Move to wiki….
 	visits := rq.Who().Name == wiki.Visitor
 	m := &pageMenuView{Slug: slug, Title: title, Git: sv.wk.Cfg.GitEnabled, Quicknote: sv.wk.IsQuicknote(slug) && !visits,
-		Renamable: !sv.wk.IsProtected(slug) && sv.wk.CanWrite(rq.Who(), slug) && !visits, RenameError: renameError,
-		RenameName: renameName, RenameAsk: renameAsk}
+		Renamable: !sv.wk.IsProtected(slug) && sv.wk.CanWrite(rq.Who(), slug) && !visits, RenameError: q.Get("rename_error"),
+		RenameName: q.Get("rename_name"), RenameAsk: q.Get("rename_ask")}
 	if m.Watches = sv.wk.MayWatch(rq.Who()) && sv.wk.Cfg.GitEnabled && !sv.wk.IsQuicknote(slug); m.Watches {
 		w := sv.wk.WatchesOf(rq.Who().Name)
 		_, m.Watching = w.Watch[slug]
@@ -842,12 +847,12 @@ func (sv *Server) pageMenu(rq *wiki.Req, slug, title, renameError, promoteError,
 	if !rq.Sharing && !sv.wk.IsQuicknote(slug) {
 		m.TellNames, m.TellGroups = sv.wk.Tellables(rq.Who(), slug)
 	}
-	// A private page with nowhere to go but to everyone keeps the plain
-	// Make shared…; with groups to go to, or from a group's folder, Share….
-	if targets := sv.wk.ShareTargets(rq.Who(), slug); len(targets) == 1 && targets[0].Group == "" && at.Personal() {
-		m.SharedTarget = targets[0].Slug
+	// A private page with nowhere to go but the main space keeps the plain
+	// Make shared…; with spaces to go to, or from any other space, Share….
+	if targets := sv.wk.ShareTargets(rq.Who(), slug); len(targets) == 1 && at.Personal() && sv.wk.PlaceOf(targets[0].Slug).Shared() {
+		m.SharedTarget = &targets[0]
 	} else if len(targets) > 0 {
-		m.ShareTargets, m.ShareFrom = targets, group
+		m.ShareTargets = targets
 	}
 	if m.Quicknote {
 		var pages []wiki.PageRef
@@ -865,7 +870,16 @@ func (sv *Server) pageMenu(rq *wiki.Req, slug, title, renameError, promoteError,
 		})
 		m.Date = wiki.NoteDate(slug)
 		m.Folders = sv.wk.FolderChoices(rq)
-		m.PromoteError, m.AppendError = promoteError, appendError
+		m.PromoteError, m.AppendError = q.Get("promote_error"), q.Get("append_error")
+		if m.PromoteAsk, m.PromoteTo = q.Get("promote_ask"), q.Get("promote_to"); m.PromoteAsk != "" && m.PromoteTo != "" {
+			m.PromoteFolder, m.PromoteName = path.Dir(m.PromoteTo), path.Base(m.PromoteTo)
+			if m.PromoteFolder == "." {
+				m.PromoteFolder = ""
+			}
+			m.PromoteLink = q.Get("promote_link")
+		} else {
+			m.PromoteAsk, m.PromoteTo = "", ""
+		}
 		m.AppendHeading = wiki.AppendHeading(slug, title)
 		m.WikiPages = pages
 	}

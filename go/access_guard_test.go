@@ -317,7 +317,7 @@ func TestAPlacesKindIsNamedInOnePlace(t *testing.T) {
 		"internal/web/routes.go Server.newPageOfferOf":        1, // NewFrom: is the offer the one the link made
 		"internal/web/routes.go Server.pageViewOf":            1, // MarkedAs: the page view's marks
 		"internal/wiki/tasklists.go listRenamePlan.scanPages": 1, // listsOwner: whose pages a list's rename rewrites
-		"internal/web/views.go Server.pageMenu":               1, // MarkedAs: the page menu's group, its Share… from it
+		"internal/web/views.go Server.pageMenu":               1, // MarkedAs: the page menu's group, for Discuss…
 	}
 	found = s.outside(kindFiles, func(n ast.Node) bool {
 		return s.named(n, "MarkedAs", "PlaceName", "NewFrom") || s.of(n, "Place", "author", "listsOwner", "indexName")
@@ -372,7 +372,6 @@ func TestMembershipIsAskedInOnePlace(t *testing.T) {
 	names := map[string]int{
 		"internal/web/importsweb.go Server.showImport":  1, // Import pages' form: the groups it offers
 		"internal/web/oauth.go Server.reachableSpaces":  1, // the spaces a connection can be given: a grant keeps their names
-		"internal/wiki/private.go ShareTargets":         1, // Share…'s dialog names the group a page would go to
 		"internal/web/routes.go Server.pageRoutes":      1, // New page's form: the groups it offers
 		"internal/web/routes.go Server.tasksPageViewOf": 1, // New list…'s form: the groups it offers
 		"internal/wiki/tell.go Tellables":               1, // Tell…'s menu names the groups

@@ -99,49 +99,67 @@ func (wk *Wiki) PagesIn(rq *Req, folder string) []PageFile {
 	return out
 }
 
-// ShareTarget: a place a page can be shared to, as the page menu's dialog
-// offers it: the name it would have there, and who sees it then.
+// ShareTarget: a space a page can go to by Share…, as the page menu's
+// dialog offers it: the name it would have there, the space's title, and
+// the move's question (moveQuestion), which the dialog shows beside it, so
+// that choosing it is the yes.
 type ShareTarget struct {
-	Slug  string   // where the page goes ("spaces/dev/notes/x", "notes/x")
-	Group string   // the group it is then for; "": everyone
-	Who   []string // the group's members now
+	Slug  string // where the page goes ("spaces/dev/notes/x", "notes/x")
+	Title string // the space's title ("Dev", "the main space")
+	Ask   string // what the move asks: who will see it, who no longer will
 }
 
-// ShareTargets: where the page menu's Share… would move slug for user, to
-// more people (docs/spec/users.md, Who may move a page to other readers): their
-// own private page into the folder of each group they are in, a group's
-// page into that of each group that includes its own, and either out to
-// everyone, each time the same path below the folder. None: not offered (no
-// users, a shared page, someone else's, a viewer's, a guide not theirs to
-// change, a private home, or a note, which Move to wiki takes out of the
-// folder). Taking it back is a move to fewer people (mayNarrow: an admin,
-// or whoever shared it while nobody else has changed it), never offered
-// here; a new page is made where it belongs from the start
-// (SharedNewOffer).
+// ShareTargets: where the page menu's Share… would move slug for user
+// (docs/spec/users.md, Who may move a page to another space): the spaces
+// they write in but the page's own (the made spaces they are in, their
+// personal space, the main space where they write there), each time the
+// same path below the space's folder, each with its question. A move to
+// another space is one rule whichever way it goes, so the page may be
+// shared or taken back alike; none where there is no page to move: no
+// users, a page user may not write, a home, or a note, which Move to wiki
+// takes out of the folder. A new page is made where it belongs from the
+// start (SharedNewOffer).
 func (wk *Wiki) ShareTargets(user Asker, slug string) []ShareTarget {
 	s := wk.Settings()
 	from := wk.PlaceOf(slug)
-	u := s.Users[user.Name]
-	if u == nil || from.Folder() == "" || !from.Sees(wk, user) || wk.IsProtected(slug) || wk.IsQuicknote(slug) || !wk.CanWrite(user, slug) {
+	if s.Users[user.Name] == nil || wk.IsProtected(slug) || wk.IsQuicknote(slug) || !wk.CanWrite(user, slug) {
 		return nil
 	}
-	rest := strings.TrimPrefix(slug, from.Folder()+"/")
-	if rest == slug || rest == "" {
-		return nil
+	rest := slug
+	if f := from.Folder(); f != "" {
+		if rest = strings.TrimPrefix(slug, f+"/"); rest == slug || rest == "" {
+			return nil
+		}
+	}
+	var folders []string
+	for _, p := range wk.SpacePlaces(user) {
+		folders = append(folders, p.Folder())
+	}
+	if own := wk.PrivateFolder(user); own != "" {
+		folders = append(folders, own)
 	}
 	var out []ShareTarget
-	offer := func(t ShareTarget) {
-		// Not onto a page that is there, nor where they may not write (a guide's name).
-		if p := wk.SafePath(t.Slug); p != "" && !Exists(p) && wk.CanWrite(user, t.Slug) {
-			out = append(out, t)
+	for _, t := range append(prefixed(folders, rest), rest) {
+		to := wk.PlaceOf(t)
+		// Not onto a page that is there, nor where they may not write (a guide's
+		// name), nor into a space a page's path inside its folder names.
+		if p := wk.SafePath(t); to == from || p == "" || Exists(p) || !wk.CanWrite(user, t) ||
+			(t == rest) != to.Shared() {
+			continue
 		}
+		title, _, _ := wk.spaceWords(to)
+		ask, _ := wk.moveQuestion(map[string]string{slug: t})
+		out = append(out, ShareTarget{t, title.String(), ask.String()})
 	}
-	for _, g := range wk.SpacesFor(user) {
-		if to, ok := wk.GroupPlace(g); ok && to != from && from.Within(wk, to) {
-			offer(ShareTarget{to.Folder() + "/" + rest, g, wk.PlaceSeers(to)})
-		}
+	return out
+}
+
+// prefixed: rest in each of the folders.
+func prefixed(folders []string, rest string) []string {
+	out := make([]string, len(folders))
+	for i, f := range folders {
+		out[i] = f + "/" + rest
 	}
-	offer(ShareTarget{Slug: rest})
 	return out
 }
 
@@ -192,8 +210,8 @@ func (wk *Wiki) SharedNewOffer(user Asker, slug, from string) (target, group str
 // file kept where the page was is copied to where it is now (_assets/, a
 // group's or a user's; the other pages there keep theirs) and the page
 // points at the copy. A file goes only where the page goes, never to more
-// people: a page taken back into a private folder or into a group's (a move
-// to fewer, by an admin or whoever shared it) takes its files there too.
+// people: a page taken into a private folder or into a group's takes its
+// files there too.
 // A name taken by a different file there gets a number. Returns the files
 // written, for the move's commit.
 func (wk *Wiki) shareUploads(oldSlug, newSlug, newPath string) []string {

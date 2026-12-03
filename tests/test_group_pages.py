@@ -79,7 +79,9 @@ def mcp(client, who, tool, **args):
 
 
 def rename(client, who, slug, new_slug, **more):
-    """rename_page as who's assistant, the guides of both folders read."""
+    """rename_page as who's assistant, the guides of both folders read, a
+    move to another space confirmed (confirm="" to be asked)."""
+    more.setdefault("confirm", new_slug)
     ids = sorted({g for s in (slug, new_slug) for g in re.findall(r"[\w/-]+:[0-9a-f]{8}", mcp(client, who, "read_guides", slug=s))})
     return mcp(client, who, "rename_page", slug=slug, new_slug=new_slug, guides=ids, **more)
 
@@ -334,18 +336,18 @@ def test_a_groups_guide_is_its_spaces_owners(client, wiki):
     assert "Short sentences" in (wiki / GROUP / "AGENTS.md").read_text()
 
 
-# ── To more people whoever may write; to fewer an admin (tests/test_narrow.py) ─
+# ── A move to another space: whoever writes in both, asked first (tests/test_narrow.py) ─
 
 @pytest.mark.parametrize("old,new,why", [
     ("spaces/~alice/mine", "spaces/dev/mine", ""),            # hers, to a group she is in
     (DIARY, "shared-diary", ""),                               # the group's, to everyone
     (DIARY, "spaces/dev/sub/diary", ""),                       # within the group's folder
-    ("plans", "spaces/dev/plans", "Ask an admin"),             # from everyone: not an editor's to take
-    (DIARY, "spaces/~alice/diary", "Ask an admin"),            # the group's stays with the group
+    ("plans", "spaces/dev/plans", ""),                         # from everyone: she writes in both
+    (DIARY, "spaces/~alice/diary", ""),                        # the group's into her own, the same
     (DIARY, "spaces/ops/diary", "spaces you are in"),          # not hers to move into
     ("spaces/~alice/mine", "spaces/ops/mine", "spaces you are in"),
 ])
-def test_a_page_moves_to_more_people_and_not_to_fewer_by_an_editor(client, wiki, old, new, why):
+def test_a_page_moves_between_spaces_she_writes_in(client, wiki, old, new, why):
     ok = not why
     (wiki / "spaces/~alice").mkdir(parents=True)
     (wiki / "spaces/~alice/mine.md").write_text("# Mine\n")
@@ -354,7 +356,7 @@ def test_a_page_moves_to_more_people_and_not_to_fewer_by_an_editor(client, wiki,
     sign_in(client, "alice")
     resp = client.post(f"/rename/{old}", data={"new_name": new}, headers=HOST)
     if ok and placeof(old) != placeof(new):
-        # To more people: Rename says who will see it, and asks; sent again with that name it moves.
+        # Rename says who will see it and who no longer will, and asks; sent again with that name it moves.
         assert "rename_ask=" in resp.headers["Location"] and (wiki / f"{old}.md").exists(), resp.headers["Location"]
         resp = client.post(f"/rename/{old}", data={"new_name": new, "confirmed": new}, headers=HOST)
     assert (wiki / f"{new}.md").exists() == ok and (wiki / f"{old}.md").exists() != ok, resp.get_data(as_text=True)[:300]
@@ -369,14 +371,13 @@ def test_a_group_s_page_moves_to_a_group_that_includes_it(client, wiki):
     moved = wiki / "spaces/product/diary.md"
     out = []
     assert _until(lambda: moved.exists() or (out.append(rename(client, "alice", DIARY, "spaces/product/diary")), moved.exists())[1]), out[-1]
-    # A group that merely has her in it too is to other people: not an editor's move.
-    out = rename(client, "alice", "spaces/product/diary", "spaces/ops/diary")
-    assert "Ask an admin" in out and not (wiki / "spaces/ops").exists()
-    # Back is to fewer people: she put it there and nobody else changed it since, so it is hers to take
-    # back, and the tool asks first (narrow).
-    out = rename(client, "alice", "spaces/product/diary", DIARY)
-    assert "will be for fewer people" in out and "narrow=true" in out and (wiki / "spaces/product/diary.md").exists()
-    out = rename(client, "alice", "spaces/product/diary", DIARY, narrow=True)
+    # A group that merely has her in it too is to other people: asked first, as every move between spaces.
+    out = rename(client, "alice", "spaces/product/diary", "spaces/ops/diary", confirm="")
+    assert "Not moved" in out and 'confirm="spaces/ops/diary"' in out and not (wiki / "spaces/ops/diary.md").exists()
+    # Back, where the same people are today: asked all the same, and it says so.
+    out = rename(client, "alice", "spaces/product/diary", DIARY, confirm="")
+    assert "moves to dev, and the same people see it there" in out and f'confirm="{DIARY}"' in out and (wiki / "spaces/product/diary.md").exists()
+    out = rename(client, "alice", "spaces/product/diary", DIARY, confirm=DIARY)
     assert "Renamed" in out and (wiki / f"{DIARY}.md").exists() and not moved.exists(), out
 
 
@@ -530,9 +531,8 @@ def test_a_write_of_someone_else_commits_what_lay_there_as_zones(client, wiki):
 # ── Share… ───────────────────────────────────────────────────────────────────
 
 def test_share_offers_the_places_a_page_can_go_to(client, wiki):
-    """The page menu: a private page goes to a group you are in or to
-    everyone, a group's page to a group that includes its own or to everyone;
-    each choice is the ordinary rename."""
+    """The page menu: every space she writes in but the page's own, each
+    with its question; each choice is the ordinary rename, and the yes."""
     (wiki / "spaces/~alice/notes").mkdir(parents=True)
     (wiki / "spaces/~alice/notes/idea.md").write_text("# Idea\n\n![a](/spaces/~alice/_assets/a.png) and [[plans]].\n")
     (wiki / "spaces/~alice/_assets").mkdir()
@@ -541,31 +541,29 @@ def test_share_offers_the_places_a_page_can_go_to(client, wiki):
     git(wiki, "commit", "-q", "-m", "Hers")
     sign_in(client, "alice")
     _set_config(wiki, lambda t: t + "\n[group product]\nincludes = dev\n\n[group other]\nincludes = design\n")
-    choices = lambda slug: re.findall(r'name="new_name" value="([^"]+)"', client.get(f"/page/{slug}", headers=HOST).get_data(as_text=True))  # noqa: E731
+    choices = lambda slug: re.findall(r'name="share_to" value="([^"]+)"', client.get(f"/page/{slug}", headers=HOST).get_data(as_text=True))  # noqa: E731
     assert _until(lambda: "spaces/product/notes/idea" in choices("spaces/~alice/notes/idea"))
     body = client.get("/page/spaces/~alice/notes/idea", headers=HOST).get_data(as_text=True)
-    # The rename dialog's own field aside: her groups, A–Z, then everyone.
-    assert choices("spaces/~alice/notes/idea")[:3] == ["spaces/dev/notes/idea", "spaces/product/notes/idea", "notes/idea"]
+    # Her spaces, A–Z, then the main space.
+    assert choices("spaces/~alice/notes/idea") == ["spaces/dev/notes/idea", "spaces/product/notes/idea", "notes/idea"]
     assert 'data-action="privacy">Share…</button>' in body and "Make shared…" not in body
-    assert "<strong>@dev</strong>: alice, carol, vera" in body and "<strong>Everyone</strong> who uses this wiki" in body
-    assert "moves out of your private folder" in body
+    assert "<strong>dev</strong>" in body and "<strong>the main space</strong>" in body
+    assert "will be seen by @dev (dev). Now alice sees it. New to it: carol and vera." in body
     # Into the group: its members see it, with the file it shows.
-    assert 'name="confirmed" value="share"' in body                # Share… says who will see it: no second question
-    assert client.post("/rename/spaces/~alice/notes/idea", data={"from": "page", "new_name": "spaces/dev/notes/idea",
-                                                                 "confirmed": "share"}, headers=HOST).status_code == 302
+    assert client.post("/rename/spaces/~alice/notes/idea", data={"from": "page", "share_to": "spaces/dev/notes/idea"},
+                       headers=HOST).status_code == 302
     assert "/spaces/dev/_assets/a.png" in (wiki / "spaces/dev/notes/idea.md").read_text()
     assert (wiki / "spaces/dev/_assets/a.png").read_bytes() == b"hers" and (wiki / "spaces/~alice/_assets/a.png").exists()
     sign_in(client, "carol")
     assert client.get("/spaces/dev/_assets/a.png", headers=HOST).data == b"hers"
-    # From the group's folder: the groups that include it, and everyone.
+    # From the group's folder: carol's other spaces, her own, and the main space; never one she isn't in.
     body = client.get("/page/spaces/dev/notes/idea", headers=HOST).get_data(as_text=True)
-    assert choices("spaces/dev/notes/idea")[:2] == ["spaces/product/notes/idea", "notes/idea"]
-    assert "moves out of the folder of @dev" in body and "spaces/other" not in body
-    assert client.post("/rename/spaces/dev/notes/idea", data={"from": "page", "new_name": "notes/idea", "confirmed": "share"},
+    assert choices("spaces/dev/notes/idea") == ["spaces/product/notes/idea", "spaces/~carol/notes/idea", "notes/idea"]
+    assert "spaces/other" not in body
+    assert client.post("/rename/spaces/dev/notes/idea", data={"from": "page", "share_to": "notes/idea"},
                        headers=HOST).status_code == 302
     assert "(/_assets/a.png)" in (wiki / "notes/idea.md").read_text() and (wiki / "_assets/a.png").read_bytes() == b"hers"
-    # Shared, it goes nowhere else; a viewer, an outsider and a guide's reader are offered nothing.
-    assert "Share…" not in client.get("/page/notes/idea", headers=HOST).get_data(as_text=True)
+    # A guide's reader and a viewer are offered nothing.
     assert "Share…" not in client.get(f"/page/{GROUP}/AGENTS", headers=HOST).get_data(as_text=True)
     sign_in(client, "vera")
     assert "Share…" not in client.get(f"/page/{DIARY}", headers=HOST).get_data(as_text=True)
@@ -576,7 +574,7 @@ def test_a_private_page_of_someone_in_no_group_keeps_make_shared(client, wiki):
     (wiki / "spaces/~bob/x.md").write_text("# X\n")
     sign_in(client, "bob")
     body = client.get("/page/spaces/~bob/x", headers=HOST).get_data(as_text=True)
-    assert "Make shared…" in body and "Share…" not in body and 'name="new_name" value="x"' in body
+    assert "Make shared…" in body and "Share…" not in body and 'name="share_to" value="x"' in body
 
 
 def test_a_note_is_filed_into_a_groups_folder(client, wiki):
@@ -588,7 +586,7 @@ def test_a_note_is_filed_into_a_groups_folder(client, wiki):
     folders = lambda: re.findall(r'<option value="([^"]*)"', client.get(f"/page/{note}", headers=HOST).get_data(as_text=True))  # noqa: E731
     assert _until(lambda: "spaces/fresh/" in folders())
     assert "spaces/dev/" in folders() and "spaces/" not in folders() and "spaces/ops/" not in folders()
-    resp = client.post(f"/promote/{note}", data={"folder": "spaces/fresh", "name": "standup"}, headers=HOST)
+    resp = client.post(f"/promote/{note}", data={"folder": "spaces/fresh", "name": "standup", "confirmed": "spaces/fresh/standup"}, headers=HOST)
     assert resp.status_code == 302 and (wiki / "spaces/fresh/standup.md").exists()
     sign_in(client, "carol")            # in dev, not in fresh
     assert client.get("/page/spaces/fresh/standup", headers=HOST).status_code == 404
@@ -824,7 +822,7 @@ def test_an_assistant_is_told_who_sees_a_page(client, wiki):
         return resp.get_json()["result"]["instructions"]
     said = instructions("alice")
     assert ("Where a page is kept is who sees it: spaces/~alice/ only this user, spaces/dev/ the people in that space, "
-            "anywhere else everyone who uses the wiki.") in said and "back to fewer only by an admin, or by whoever shared it while nobody else has changed it." in said
+            "anywhere else everyone who uses the wiki.") in said and "a page moves to another space only once the user said yes to who will see it and who no longer will." in said
     assert "spaces/" not in instructions("bob") and "spaces/" not in instructions("dana")
     line = "seen by: the group @dev only (alice, carol and vera; its folder is spaces/dev/). Not for a page or task outside the group"
     assert line in mcp(client, "alice", "read_page", slug=DIARY)
@@ -838,14 +836,14 @@ def test_an_assistant_is_told_who_sees_a_page(client, wiki):
     # Moved out to everyone, the line goes; its refusal the other way says why.
     moved = rename(client, "alice", f"{GROUP}/retro", "retro")
     assert "Renamed page" in moved and "seen by" not in moved
-    assert "will no longer see" in rename(client, "alice", "retro", f"{GROUP}/retro")      # hers to take back: asked first
+    assert "will no longer see" in rename(client, "alice", "retro", f"{GROUP}/retro", confirm="")      # back, asked first
     # Who isn't in the group is told what is theirs, not what there is.
     refused = mcp(client, "bob", "write_page", slug=f"{GROUP}/sneak", content="# Sneak\n")
     assert "you are in no space" in refused and not (wiki / GROUP / "sneak.md").exists()
     tools = client.post("/mcp", headers={**HOST, "Authorization": "Bearer alice-token"}, json={
         "jsonrpc": "2.0", "id": 1, "method": "tools/list"}).get_json()["result"]["tools"]
     described = {t["name"]: json.dumps(t) for t in tools}
-    assert "A move to fewer readers (an admin, or its sharer while unchanged): narrow." in described["rename_page"]
+    assert "To another space it asks first: confirm." in described["rename_page"]
 
 
 def test_a_groups_space_has_no_new_page_button(client, wiki):

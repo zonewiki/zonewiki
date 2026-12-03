@@ -1,0 +1,257 @@
+package wiki
+
+// Who may move a page to another space, and what the move asks first
+// (docs/spec/users.md, Who may move a page to another space): whoever
+// writes in the space the page leaves and in the one it enters, asked
+// first whenever the two differ; no further rule for a move to fewer
+// people, an admin's too.
+
+import (
+	"errors"
+	"strings"
+	"testing"
+)
+
+// moveWiki: alice in dev and ops, carol in dev, bob in ops and far, erin
+// in none, dana an admin in none, vera a viewer in dev; the spaces dev
+// (@dev), ops (@ops: overlapping dev), far (@far: disjoint from dev),
+// owned (alice:owns, no one else), written (alice:writes, carol:owns),
+// twin (@dev again, titled "Twin team"); spaces/nobody has no file. A page
+// x in each, and one in alice's personal space and in the main space.
+func moveWiki(t *testing.T) *Wiki {
+	t.Helper()
+	wk := testWiki(t, nil)
+	withGroups(t, wk, nil, "alice:dev,ops", "carol:dev", "bob:ops,far", "erin", "dana", "vera:dev")
+	wk.Settings().Users["dana"].Role = RoleAdmin
+	wk.Settings().Users["vera"].Role = RoleViewer
+	writeSpace(t, wk, "owned", "members = alice:owns\n")
+	writeSpace(t, wk, "written", "members = alice:writes, carol:owns\n")
+	writeSpace(t, wk, "twin", "title = Twin team\nmembers = @dev:owns\n")
+	for _, f := range []string{"", "spaces/~alice/", "spaces/dev/", "spaces/ops/", "spaces/far/", "spaces/owned/",
+		"spaces/written/", "spaces/twin/", "spaces/nobody/"} {
+		writeTestPage(t, wk, f+"x.md")
+	}
+	return wk
+}
+
+// asked: the move was held for its question, which is returned.
+func asked(err error) (string, bool) {
+	var ask *AskError
+	if errors.As(err, &ask) {
+		return ask.Text(), true
+	}
+	return "", false
+}
+
+// Over the pairs of places, as alice: a move inside one asks nothing; a
+// move between two she writes in asks, whichever way it goes (to fewer
+// people too), and goes once asked; one to or from where she doesn't
+// write (another's space, no one's) is refused, asked or not, the same
+// as a move to a space that isn't there, or of a page that isn't.
+func TestAMoveBetweenSpacesIsAskedOfWhoWritesInBoth(t *testing.T) {
+	wk := moveWiki(t)
+	alice := AsUser("alice")
+	mine := []string{"", "spaces/~alice/", "spaces/dev/", "spaces/ops/", "spaces/owned/", "spaces/written/", "spaces/twin/"}
+	for _, from := range mine {
+		for _, to := range mine {
+			_, _, err := wk.CheckRename(alice, from+"x", to+"y", false)
+			q, ok := asked(err)
+			switch {
+			case from == to && err != nil:
+				t.Errorf("%sx → %sy, inside one space: %v", from, to, err)
+			case from != to && (!ok || q == ""):
+				t.Errorf("%sx → %sy, between two: %v, not asked", from, to, err)
+			}
+			if _, _, err := wk.CheckRename(alice, from+"x", to+"y", true); err != nil {
+				t.Errorf("%sx → %sy, asked: %v", from, to, err)
+			}
+		}
+	}
+	notThere := func(err error, name string) string { return strings.ReplaceAll(err.Error(), name, "NAME") }
+	for _, from := range mine {
+		_, _, gone := wk.CheckRename(alice, from+"x", "spaces/gone/y", true)
+		for _, to := range []string{"spaces/far/", "spaces/nobody/", "spaces/~bob/"} {
+			_, _, err := wk.CheckRename(alice, from+"x", to+"y", true)
+			if _, ok := asked(err); err == nil || ok {
+				t.Errorf("%sx → %sy: %v", from, to, err)
+				continue
+			}
+			if name := strings.Split(to, "/")[1]; !strings.HasPrefix(name, "~") && notThere(err, name) != notThere(gone, "gone") {
+				t.Errorf("%sx → %sy says what is there: %q, not %q", from, to, err, gone)
+			}
+		}
+	}
+	_, _, gone := wk.CheckRename(alice, "spaces/gone/x", "y", true)
+	for _, from := range []string{"spaces/far/", "spaces/nobody/", "spaces/~bob/"} {
+		_, _, err := wk.CheckRename(alice, from+"x", "y", true)
+		if err == nil || notThere(err, from) != notThere(gone, "spaces/gone/") {
+			t.Errorf("%sx → y: %v, not %v", from, err, gone)
+		}
+	}
+}
+
+// An admin moves as anyone does, where they write on both sides: no more
+// (not into a space they aren't in, refused as one that isn't there), and
+// no less (out of the main space into their own, asked as anyone is).
+// Nor does a page's sharer take it back by a rule of their own: an editor
+// moves a page out of the main space into their own as an admin does.
+func TestAnAdminHasNoSayOfTheirOwn(t *testing.T) {
+	wk := moveWiki(t)
+	dana := AsUser("dana")
+	_, _, gone := wk.CheckRename(dana, "x", "spaces/gone/x", true)
+	for _, to := range []string{"spaces/dev/", "spaces/owned/"} {
+		_, _, err := wk.CheckRename(dana, "x", to+"x", true)
+		if err == nil || strings.ReplaceAll(err.Error(), to, "spaces/gone/") != gone.Error() {
+			t.Errorf("dana: x → %sx: %v", to, err)
+		}
+	}
+	for _, who := range []string{"dana", "erin"} {
+		_, _, err := wk.CheckRename(AsUser(who), "x", "spaces/~"+who+"/x", false)
+		if q, ok := asked(err); !ok || !strings.Contains(q, "will no longer see “x”") {
+			t.Errorf("%s: x → own: %v", who, err)
+		}
+		if _, _, err := wk.CheckRename(AsUser(who), "x", "spaces/~"+who+"/x", true); err != nil {
+			t.Errorf("%s: x → own, asked: %v", who, err)
+		}
+	}
+}
+
+// A viewer and a read-only connection move nothing, asked or not, not
+// even inside a space; a connection given only some of its user's spaces
+// moves nothing between one it was given and one it wasn't, refused as a
+// space or a page that isn't there.
+func TestWhoChangesNothingMovesNothing(t *testing.T) {
+	wk := moveWiki(t)
+	readOnly := AsUser("alice")
+	readOnly.ReadOnly = true
+	for _, who := range []Asker{AsUser("vera"), readOnly} {
+		for _, m := range [][2]string{{"spaces/dev/x", "spaces/dev/y"}, {"spaces/dev/x", "y"}, {"x", "spaces/dev/y"}} {
+			if _, _, err := wk.CheckRename(who, m[0], m[1], true); err == nil {
+				t.Errorf("%s (read-only %v): %s → %s", who.Name, who.ReadOnly, m[0], m[1])
+			}
+		}
+	}
+	onlyDev := AsUser("alice")
+	onlyDev.NoPrivate, onlyDev.OnlySpaces, onlyDev.Spaces = true, true, []string{"dev", "main"}
+	_, _, err := wk.CheckRename(onlyDev, "spaces/dev/x", "spaces/ops/x", true)
+	_, _, gone := wk.CheckRename(onlyDev, "spaces/dev/x", "spaces/gone/x", true)
+	if err == nil || strings.ReplaceAll(err.Error(), "ops", "gone") != gone.Error() {
+		t.Errorf("dev → ops, given dev alone: %v, not %v", err, gone)
+	}
+	_, _, err = wk.CheckRename(onlyDev, "spaces/ops/x", "spaces/dev/y", true)
+	_, _, gone = wk.CheckRename(onlyDev, "spaces/gone/x", "spaces/dev/y", true)
+	if err == nil || strings.ReplaceAll(err.Error(), "ops", "gone") != gone.Error() {
+		t.Errorf("ops → dev, given dev alone: %v, not %v", err, gone)
+	}
+	for _, to := range []string{"spaces/~alice/x", "spaces/far/x"} { // given the main space too, which is no other space
+		if _, _, err := wk.CheckRename(onlyDev, "spaces/dev/x", to, true); err == nil {
+			t.Errorf("dev → %s, given dev alone", to)
+		}
+	}
+	if _, _, err := wk.CheckRename(onlyDev, "spaces/dev/x", "spaces/dev/y", false); err != nil {
+		t.Errorf("inside dev, given dev: %v", err)
+	}
+}
+
+// The question names the space the page goes to by its title and its
+// member list as written, and of the people who loses the page and who
+// gains it, or that the same people see it there; more than eight people
+// by their number; a folder once, for all its pages.
+func TestTheQuestionSaysWhoGainsAndWhoLoses(t *testing.T) {
+	wk := moveWiki(t)
+	alice := AsUser("alice")
+	ask := func(from, to string) string {
+		t.Helper()
+		_, _, err := wk.CheckRename(alice, from, to, false)
+		q, ok := asked(err)
+		if !ok {
+			t.Fatalf("%s → %s: %v, not asked", from, to, err)
+		}
+		return q
+	}
+	for _, c := range []struct{ from, to, want string }{
+		{"spaces/dev/x", "y", "“spaces/dev/x” will be seen by everyone (the main space). Now @dev sees it. New to it: bob, dana and erin."},
+		{"x", "spaces/dev/y", "bob, dana and erin will no longer see “x”: in dev, @dev sees it."},
+		{"spaces/dev/x", "spaces/ops/y", "carol and vera will no longer see “spaces/dev/x”, and bob will: in ops, @ops sees it."},
+		{"spaces/dev/x", "spaces/twin/y", "“spaces/dev/x” moves to Twin team, and the same people see it there: @dev sees it, as @dev sees it now."},
+		{"spaces/written/x", "spaces/~alice/y", "carol will no longer see “spaces/written/x”: in the personal space of alice, alice sees it."},
+		{"spaces/~alice/x", "spaces/written/y", "New to it: carol."},
+		{"spaces/~alice/x", "spaces/written/y", "will be seen by alice and carol (written). Now alice sees it."},
+	} {
+		if got := ask(c.from, c.to); !strings.Contains(got, c.want) {
+			t.Errorf("%s → %s: %q, not %q", c.from, c.to, got, c.want)
+		}
+	}
+	// A viewer is among the people: vera, in dev, loses it too.
+	if got := ask("spaces/dev/x", "spaces/~alice/y"); !strings.HasPrefix(got, "carol and vera will no longer see") {
+		t.Errorf("dev → alice's: %q", got)
+	}
+	writeTestPage(t, wk, "spaces/dev/f/a.md")
+	writeTestPage(t, wk, "spaces/dev/f/b.md")
+	_, err := wk.CheckFolderMove(alice, "spaces/dev/f", "f", false)
+	if q, ok := asked(err); !ok || !strings.HasPrefix(q, "“spaces/dev/f/a”") && !strings.Contains(q, "2 pages (spaces/dev/f/a …)") {
+		t.Errorf("a folder: %v", err)
+	}
+	if _, err := wk.CheckFolderMove(alice, "spaces/dev/f", "f", true); err != nil {
+		t.Errorf("a folder, asked: %v", err)
+	}
+	for i := range 9 {
+		wk.Settings().Users["user"+string(rune('a'+i))] = &User{Name: "user" + string(rune('a'+i))}
+	}
+	if got := ask("x", "spaces/~alice/y"); !strings.HasPrefix(got, "14 people will no longer see “x”") {
+		t.Errorf("many: %q", got)
+	}
+}
+
+// A guide is written only by who may write it, so a page goes to a
+// guide's name, leaves one or makes a folder of guides move only by them:
+// an editor neither renames the wiki's guide nor names a page AGENTS.md
+// in the main space or a made space, nor moves a folder that holds a
+// guide; an admin in the space does, asked first between spaces.
+func TestAMoveKeepsAGuidesRule(t *testing.T) {
+	wk := moveWiki(t)
+	writeTestPage(t, wk, GuideSlug+".md")
+	writeTestPage(t, wk, "docs/AGENTS.md")
+	writeTestPage(t, wk, "docs/a.md")
+	alice := AsUser("alice")
+	for _, m := range [][2]string{{GuideSlug, "old-guide"}, {"x", "AGENTS"}, {"x", "notes/CLAUDE"}, {"spaces/dev/x", "spaces/dev/AGENTS"},
+		{"spaces/~alice/x", "AGENTS"}, {"docs/AGENTS", "spaces/~alice/AGENTS"}} {
+		if _, _, err := wk.CheckRename(alice, m[0], m[1], true); err == nil {
+			t.Errorf("alice: %s → %s", m[0], m[1])
+		}
+	}
+	if _, err := wk.CheckFolderMove(alice, "docs", "spaces/dev/docs", true); err == nil {
+		t.Error("alice moved a folder with a guide")
+	}
+	// Her own personal space's guide is hers alone.
+	if _, _, err := wk.CheckRename(alice, "spaces/~alice/x", "spaces/~alice/AGENTS", false); err != nil {
+		t.Errorf("alice: her own guide: %v", err)
+	}
+	wk.Settings().Users["alice"].Role = RoleAdmin
+	if _, _, err := wk.CheckRename(alice, "x", "spaces/dev/AGENTS", false); err == nil {
+		t.Error("an admin made a guide in dev unasked")
+	} else if _, ok := asked(err); !ok {
+		t.Errorf("an admin: x → spaces/dev/AGENTS: %v", err)
+	}
+	if _, err := wk.CheckFolderMove(alice, "docs", "spaces/dev/docs", true); err != nil {
+		t.Errorf("an admin's folder with a guide: %v", err)
+	}
+}
+
+// A folder of spaces the mover isn't in (spaces/ itself, with pages they
+// don't see) is refused without saying what is in it; a folder of a space
+// they aren't in as one that isn't there.
+func TestAFolderMoveSaysNothingOfWhatItDoesntSee(t *testing.T) {
+	wk := moveWiki(t)
+	erin := AsUser("erin")
+	_, gone := wk.CheckFolderMove(erin, "spaces/gone", "f", true)
+	for _, f := range []string{"spaces/far", "spaces/nobody", "spaces/~alice"} {
+		_, err := wk.CheckFolderMove(erin, f, "f", true)
+		if err == nil || strings.ReplaceAll(err.Error(), f, "spaces/gone") != gone.Error() {
+			t.Errorf("erin moves %s: %v, not %v", f, err, gone)
+		}
+	}
+	if _, err := wk.CheckFolderMove(AsUser("alice"), "spaces", "f", true); err == nil {
+		t.Error("alice moved spaces/ itself, with others' pages in it")
+	}
+}
