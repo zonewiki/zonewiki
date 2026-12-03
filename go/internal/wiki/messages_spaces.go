@@ -60,5 +60,6 @@ const (
 	msgSpaceEndNoTarget  message = "You don't write in a space called %s: choose one of yours."
 	msgSpaceEndEmptyAsk  message = "Remove %s? It holds nothing. Its name stays taken."
 	msgSpaceEndDeleteAsk message = "Remove %s and delete its %d pages? Who loses them: %s. Its history is kept, closed to everyone, and its name stays taken."
-	msgSpaceEndMoveAsk   message = "Remove %s and move its %d pages to %s/ in %s, where %s them? Its name stays taken."
+	msgSpaceEndMoveAsk   message = "Remove %s and move its %d pages to %s/ in %s, where %s them and the folder's name? Its name stays taken."
+	msgSpaceEndNoFolder  message = "Say the folder its pages go into. Who is in the space they go to sees its name."
 )

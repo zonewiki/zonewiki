@@ -512,12 +512,26 @@ func TestAnEndRepointsLinksOnlyInTheSpaceThePagesEnter(t *testing.T) {
 }
 
 // The commit that brings an ended space's pages into another says nothing
-// of the space they came from: frank, in the main space but never in
-// garden, reads no "garden" in Changes.
+// of the space they came from, nor of the folder: frank, in the main space
+// but never in garden, reads no "garden" in Changes. No folder is made up
+// from the space's name: an end by move without one is refused, and the
+// question says that the people where they go see the folder's name.
 func TestAnEndsMoveNamesNoSpaceToWhoWasntInIt(t *testing.T) {
 	wk := gitOpsWiki(t)
 	if spacePlace("garden").Sees(wk, AsUser("frank")) || !Everyone().Sees(wk, AsUser("frank")) {
 		t.Fatal("frank is in garden, or not in the main space")
+	}
+	for _, folder := range []string{"", " / "} {
+		if _, err := endIt(t, wk, AsUser("alice"), "garden", SpacePagesMove, mainSpaceFile, folder); err == nil || strings.Contains(err.Error(), "garden/") {
+			t.Errorf("ended into the folder %q: %v", folder, err)
+		}
+	}
+	wk.PagesMu.Lock()
+	_, err := wk.EndSpaceOp(AsUser("alice"), "garden", SpacePagesMove, mainSpaceFile, "old-stuff", "")
+	wk.PagesMu.Unlock()
+	var ask *AskError
+	if !errors.As(err, &ask) || !strings.Contains(ask.Text(), "see them and the folder's name") {
+		t.Errorf("the question: %v", err)
 	}
 	if _, err := endIt(t, wk, AsUser("alice"), "garden", SpacePagesMove, mainSpaceFile, "old-stuff"); err != nil {
 		t.Fatal(err)
@@ -527,8 +541,8 @@ func TestAnEndsMoveNamesNoSpaceToWhoWasntInIt(t *testing.T) {
 		t.Fatal("frank sees no change: the move into the main space should show")
 	}
 	for _, e := range seen {
-		if strings.Contains(e.Msg, "garden") {
-			t.Errorf("frank, who was never in garden, reads its name: %q", e.Msg)
+		if strings.Contains(e.Msg, "garden") || strings.Contains(e.Msg, "old-stuff") {
+			t.Errorf("frank, who was never in garden, reads its name or the folder in a message: %q", e.Msg)
 		}
 	}
 }

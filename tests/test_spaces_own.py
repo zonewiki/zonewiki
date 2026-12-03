@@ -269,6 +269,11 @@ def test_a_space_removed_moves_its_pages_where_its_owner_writes(client, wiki):
     sign_in(client, "alice")
     resp = client.post("/spaces/garden/end", data={"pages": "move", "to": "dev", "folder": ""}, headers=HOST)
     assert resp.status_code == 400 and "You don't write in a space called dev" in body(resp)
+    row = page(client).split('data-space="garden"', 1)[1].split("\n  </li>", 1)[0]
+    assert 'name="folder" autocomplete' in row and 'value="garden"' not in row     # no folder made up from its name
+    assert "sees the folder's name" in row
+    resp = client.post("/spaces/garden/end", data={"pages": "move", "to": "main", "folder": ""}, headers=HOST)
+    assert resp.status_code == 400 and "Say the folder its pages go into" in body(resp)
     data = {"pages": "move", "to": "main", "folder": "beds"}
     resp = client.post("/spaces/garden/end", data=data, headers=HOST)
     assert "move its 1 pages to beds/ in Wiki" in body(resp)

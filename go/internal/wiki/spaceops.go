@@ -470,16 +470,16 @@ type spaceEnd struct {
 
 // EndSpaceOp ends the space name for user, who manages it (not the main
 // space): its pages are deleted (pages "delete": they stay in git) or moved
-// to the folder folderText (its name where empty) of the space to, one
+// to the folder folderText (which must be said) of the space to, one
 // user writes in (pages "move"; the main space is main), with the links
 // on that space's pages re-pointed and the files they show (on the pages
 // of every other space a link to them keeps the old name), in a commit
-// that says nothing of the space they came from; a space with nothing in
-// it needs neither. An admin who isn't in it ends it only by deleting its
-// pages. A space with task lists is refused until they are moved or
-// deleted (a list has its own owners), as a group's lists were. Asked first
-// (AskError) unless confirmed is what the question was about
-// (EndSpaceChoice). Then its name leaves every connection's limit, and its
+// that says nothing of the space they came from nor of the folder; a
+// space with nothing in it needs neither. An admin who isn't in it ends it
+// only by deleting its pages. A space with task lists is refused until
+// they are moved or deleted (a list has its own owners), as a group's
+// lists were. Asked first (AskError) unless confirmed is what the
+// question was about (EndSpaceChoice). Then its name leaves every connection's limit, and its
 // file is kept with ended = yes: the name stays taken, and the space is
 // no one's. Returns the folder its pages are in now ("" when none moved).
 // The caller holds PagesMu.
@@ -496,7 +496,7 @@ func (wk *Wiki) EndSpaceOp(user Asker, name, pages, to, folderText, confirmed st
 	case SpacePagesDelete:
 		uncommitted, err = wk.deletePlaceFolder(user, end.from, end.paths, "Remove the space "+name+": its pages")
 	case SpacePagesMove:
-		uncommitted, err = wk.moveFolderInto(user, end.from, end.folder, end.paths, "Move pages in from another space: "+end.folder+"/",
+		uncommitted, err = wk.moveFolderInto(user, end.from, end.folder, end.paths, "Move pages in from another space",
 			"Remove the space "+name, "removing the space "+name)
 	}
 	if err != nil {
@@ -589,10 +589,12 @@ func (wk *Wiki) spaceListsLeft(user Asker, sp Space, p Place) error {
 }
 
 // endTarget: where the pages of the ended space go, into end: the folder
-// folderText (the space's name where empty) of the space to, which user
-// sees and writes in and which is another than the one ending; refused for
-// an admin who isn't in the space ending, and for a space user doesn't
-// write in, said as for one that isn't there.
+// folderText of the space to, which user sees and writes in and which is
+// another than the one ending; refused for an admin who isn't in the space
+// ending, for a space user doesn't write in, said as for one that isn't
+// there, and without a folder: none is made up from the space's name,
+// which the people of the space they go to, who may never have been in
+// it, would read.
 func (wk *Wiki) endTarget(user Asker, end *spaceEnd, to, folderText string) error {
 	if !end.place.Sees(wk, user) {
 		return RefuseAs(RefusedReadOnly, msgSpaceEndOutside)
@@ -602,9 +604,9 @@ func (wk *Wiki) endTarget(user Asker, end *spaceEnd, to, folderText string) erro
 	if !ok || !there || tsp.Ended || to == end.name || !tp.Sees(wk, user) || !tp.Writes(wk, user) {
 		return Refuse(msgSpaceEndNoTarget, to)
 	}
-	folder := strings.Trim(strings.ToLower(strings.TrimSpace(folderText)), "/")
+	folder := strings.TrimSpace(strings.Trim(strings.ToLower(strings.TrimSpace(folderText)), "/"))
 	if folder == "" {
-		folder = end.name
+		return Refuse(msgSpaceEndNoFolder)
 	}
 	if base := tp.Folder(); base != "" {
 		folder = path.Join(base, folder)
