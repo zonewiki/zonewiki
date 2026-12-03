@@ -181,6 +181,7 @@ func (wk *Wiki) rewriteSpaceMembers(by, name string, change map[string]string) e
 	if err := atomicfile.WriteOwnerOnly(path, text); err != nil {
 		return err
 	}
+	wk.noteDueSpaceFile(name, false)
 	return wk.appendSpaceLog(line)
 }
 

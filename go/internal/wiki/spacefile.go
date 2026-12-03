@@ -537,6 +537,7 @@ func (wk *Wiki) editSpaceFile(by, name string, edit func(f *settingsfile.File, w
 	if err := atomicfile.WriteOwnerOnly(path, f.Text()); err != nil {
 		return err
 	}
+	wk.noteDueSpaceFile(name, false)
 	return wk.appendSpaceLog(line)
 }
 

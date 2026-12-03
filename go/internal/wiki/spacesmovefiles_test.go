@@ -283,28 +283,6 @@ func oldLayoutSettings(t *testing.T, wk *Wiki, groups string) {
 	wk.ReloadSettings()
 }
 
-// A group's owner who is no user (taken out since; the settings keep the
-// name) isn't written into the group's space: an entry naming no one
-// would take in a user of that name added later. The log says so.
-func TestMoveToSpacesLeavesOutOwnersWhoAreNoUsers(t *testing.T) {
-	wk := oldLayoutWiki(t)
-	oldLayoutSettings(t, wk, "[group ops]\nowners = bob, ghost\n[group qa]\nowners = alice\n")
-	if got := wk.Settings().Owners["ops"]; len(got) != 2 {
-		t.Fatalf("ops's owners as read: %v", got)
-	}
-	var err error
-	logged := stderrOf(t, func() { _, err = startMove(t, wk) })
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := spaceFileText(wk, "ops"); got != "members = @ops:writes, bob:owns\n" {
-		t.Errorf("ops's file: %q", got)
-	}
-	if !strings.Contains(logged, "the group ops's owner ghost is left out of .zone/spaces/ops: no user is called so") {
-		t.Errorf("the log: %q", logged)
-	}
-}
-
 // usersComeWhileRunning: the first users come with a change of the
 // settings while Zonewiki runs (usersCame), and are then in effect.
 func usersComeWhileRunning(wk *Wiki) {
@@ -346,5 +324,92 @@ func TestMoveToSpacesFileOfAGroupNoSettingNames(t *testing.T) {
 			t.Errorf("due %v: the start: %v", due, err)
 		}
 		sameFiles(t, before, wikiFiles(t, wk))
+	}
+}
+
+// A move marked due keeps the spaces' files the users' coming wrote
+// (usersCame), also as Zonewiki changed them since; any other that says
+// other than the move writes stops the start as in a wiki of format 1: one
+// there before the users came, and one changed by hand since they came.
+// A start that goes on with a journal from before the move wrote the
+// spaces' files judges them the same.
+func TestMoveToSpacesDueKeepsOnlyWhatTheUsersComingWrote(t *testing.T) {
+	write := func(t *testing.T, wk *Wiki, name, text string) {
+		t.Helper()
+		_ = os.MkdirAll(wk.StatePath(spaceFilesDir), 0o700)
+		if err := os.WriteFile(wk.StatePath(spaceFilesDir, name), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	wider := "members = @dev:writes, everyone:writes\n"
+	t.Run("there before the users came", func(t *testing.T) {
+		wk := oldLayoutWiki(t)
+		write(t, wk, "dev", wider)
+		usersComeWhileRunning(wk)
+		if _, err := startMove(t, wk); err == nil || !strings.Contains(err.Error(), ".zone/spaces/dev is there already and says other") {
+			t.Errorf("the start: %v", err)
+		}
+		if Exists(filepath.Join(wk.Cfg.Data, "spaces/dev/roadmap.md")) {
+			t.Error("dev's pages moved under the file")
+		}
+	})
+	t.Run("changed by hand since", func(t *testing.T) {
+		wk := oldLayoutWiki(t)
+		usersComeWhileRunning(wk)
+		if err := wk.SetSpaceMembers("bob", "ops", []SpaceEntry{{"@ops", SpaceWrites}, {"bob", SpaceOwns}, {"alice", SpaceWrites}}); err != nil {
+			t.Fatal(err)
+		}
+		write(t, wk, "dev", wider)
+		if _, err := startMove(t, wk); err == nil || !strings.Contains(err.Error(), ".zone/spaces/dev is there already and says other") ||
+			strings.Contains(err.Error(), "spaces/ops") {
+			t.Errorf("the start: %v", err)
+		}
+		write(t, wk, "dev", "members = @dev:writes\n")
+		if _, err := startMove(t, wk); err != nil {
+			t.Fatal(err)
+		}
+		if got := spaceFileText(wk, "ops"); got != "members = @ops:writes, bob:owns, alice:writes\n" {
+			t.Errorf("ops's file: %q", got)
+		}
+	})
+	t.Run("a journal from before", func(t *testing.T) {
+		wk := oldLayoutWiki(t)
+		m, err := wk.planSpacesMove(wk.Settings(), 1)
+		if err != nil || m.stopped() != nil || m.newTexts(wk) != nil || wk.saveFormerDrafts(m) != nil {
+			t.Fatalf("the move's beginning: %v %v", err, m.stopped())
+		}
+		m.Spaces = nil
+		if err := wk.writeSpacesJournal(m); err != nil {
+			t.Fatal(err)
+		}
+		write(t, wk, "dev", wider)
+		if _, err := startMove(t, wk); err == nil || !strings.Contains(err.Error(), ".zone/spaces/dev is there already and says other") {
+			t.Errorf("the start: %v", err)
+		}
+		if Exists(filepath.Join(wk.Cfg.Data, "spaces/dev/roadmap.md")) {
+			t.Error("dev's pages moved under the file")
+		}
+	})
+}
+
+// A group's owner who is no user (taken out since; the settings keep the
+// name) isn't written into the group's space: an entry naming no one
+// would take in a user of that name added later. The log says so.
+func TestMoveToSpacesLeavesOutOwnersWhoAreNoUsers(t *testing.T) {
+	wk := oldLayoutWiki(t)
+	oldLayoutSettings(t, wk, "[group ops]\nowners = bob, ghost\n[group qa]\nowners = alice\n")
+	if got := wk.Settings().Owners["ops"]; len(got) != 2 {
+		t.Fatalf("ops's owners as read: %v", got)
+	}
+	var err error
+	logged := stderrOf(t, func() { _, err = startMove(t, wk) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := spaceFileText(wk, "ops"); got != "members = @ops:writes, bob:owns\n" {
+		t.Errorf("ops's file: %q", got)
+	}
+	if !strings.Contains(logged, "the group ops's owner ghost is left out of .zone/spaces/ops: no user is called so") {
+		t.Errorf("the log: %q", logged)
 	}
 }

@@ -84,9 +84,13 @@ type folderMove struct {
 
 // spacesDueMark: what the mark of a move due says: what lay in spaces/ when
 // the first users came (Own, by path), which is the wiki's own, as in an
-// earlier Zonewiki's wiki all of spaces/ is.
+// earlier Zonewiki's wiki all of spaces/ is; and the spaces' files the
+// users' coming wrote (Written: the space's name → a hash of the file's
+// text as Zonewiki last wrote it, noteDueSpaceFile), which the move keeps
+// as they are.
 type spacesDueMark struct {
-	Own []string `json:"own,omitempty"`
+	Own     []string          `json:"own,omitempty"`
+	Written map[string]string `json:"written,omitempty"`
 }
 
 // spacesJournal: the file in .zone/ that holds what a move into spaces/
@@ -336,7 +340,7 @@ func (wk *Wiki) planSpacesMove(s *Settings, format int) (*spacesMove, error) {
 	m.pageStops(wk)
 	m.groupStops(s)
 	m.collisionStops(wk)
-	m.planSpaceFiles(wk, s, due)
+	m.planSpaceFiles(wk, s, mark.Written)
 	return m, nil
 }
 
@@ -646,8 +650,47 @@ func (wk *Wiki) groupSpacesWhenUsersCame(m *spacesMove) {
 	if m.resumed || len(m.stops) > 0 {
 		return
 	}
-	if err := wk.writeGroupFirstLists(m.Spaces); err != nil {
+	err := wk.writeGroupFirstLists(m.Spaces)
+	for _, g := range SortedKeys(m.Spaces) {
+		wk.noteDueSpaceFile(g, true)
+	}
+	if err != nil {
 		Logf("the groups' spaces' files can't be written as the users come (%v): Zonewiki's next start writes them", err)
+	}
+}
+
+// noteDueSpaceFile: the space name's file as it is now noted in the mark
+// of a move due (Written), which the move then keeps as it is: by the
+// users' coming (add), for a file it wrote; and by each write of
+// Zonewiki's since (editSpaceFile, rewriteSpaceMembers), for a file the
+// mark names already, so the owners' changes are kept too, and a change
+// by hand isn't. Nothing without a mark; one that can't be written is said
+// in the log, and the move then judges the file as one it didn't write.
+func (wk *Wiki) noteDueSpaceFile(name string, add bool) {
+	if !Exists(wk.spacesDue()) {
+		return
+	}
+	unlock, err := LockFile(wk.StatePath(spaceFilesDir, ".move-due.lock")) // beside the spaces' own locks: no space's name starts with a dot
+	if err != nil {
+		Logf("%s can't be noted in %s (%v)", spaceFileName(name), wk.spacesDue(), err)
+		return
+	}
+	defer unlock()
+	mark, due := wk.readSpacesDue()
+	if !due || !add && mark.Written[name] == "" {
+		return
+	}
+	hash := fileHash(wk.StatePath(spaceFilesDir, name))
+	if hash == "" && add {
+		return
+	}
+	if mark.Written == nil {
+		mark.Written = map[string]string{}
+	}
+	mark.Written[name] = hash
+	b, _ := json.Marshal(mark)
+	if err := atomicfile.WriteOwnerOnly(wk.spacesDue(), string(b)); err != nil {
+		Logf("%s can't be noted in %s (%v)", spaceFileName(name), wk.spacesDue(), err)
 	}
 }
 

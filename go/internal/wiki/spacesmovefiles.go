@@ -65,14 +65,13 @@ func (m *spacesMove) movedGroups(s *Settings) []string {
 
 // planSpaceFiles: m.Spaces, the member list each moved group's space's
 // file gets (groupSpaceEntries, with the settings s, which name the
-// group: movedGroups), where it has no
-// file. A file there already that says just that is kept (filesKept); one
-// that says anything else stops the move with what to mend, unless
-// keepOther: a move marked due, whose users came while Zonewiki ran and
-// whose spaces' files were written then (usersCame), each its owners' word
-// since. So does a file there for the folder of a group s doesn't name,
-// which the move would leave taking in whoever it names.
-func (m *spacesMove) planSpaceFiles(wk *Wiki, s *Settings, keepOther bool) {
+// group: movedGroups), where it has no file. A file there already that
+// says just that is kept (filesKept), and so is one the users' coming
+// wrote (written: its name → a hash of its text as Zonewiki last wrote
+// it; usersCame), each its owners' word since; any other stops the move
+// with what to mend. So does a file there for the folder of a group s
+// doesn't name, which the move would leave taking in whoever it names.
+func (m *spacesMove) planSpaceFiles(wk *Wiki, s *Settings, written map[string]string) {
 	m.Spaces = map[string][]string{}
 	moved := m.movedGroups(s)
 	for _, f := range m.Folders {
@@ -93,12 +92,21 @@ func (m *spacesMove) planSpaceFiles(wk *Wiki, s *Settings, keepOther bool) {
 			continue
 		}
 		switch {
-		case keepOther, sameFirstList(readSpace(file, g), entries):
+		case sameFirstList(readSpace(file, g), entries), written[g] != "" && written[g] == fileHash(file):
 			m.filesKept = append(m.filesKept, g)
 		default:
 			m.stops = append(m.stops, spaceFileOther(g, entries))
 		}
 	}
+}
+
+// fileHash: textHash of the file's bytes, "" for one that can't be read.
+func fileHash(file string) string {
+	b, err := os.ReadFile(file)
+	if err != nil {
+		return ""
+	}
+	return textHash(string(b))
 }
 
 // entryWords: the entries as a file writes them, each with its role.
@@ -139,10 +147,13 @@ func spaceFileOther(g string, entries []SpaceEntry) string {
 // the start), then the main space's where there is none (writeMainSpace);
 // each with its line in .zone/spaces.log by Zonewiki, and taken up. A
 // journal from before the move wrote them (no Spaces) has them planned
-// now, as a move marked due would.
+// now, and judged as a start's plan judges them (planSpaceFiles): one
+// there that says other than the move writes, and that the users' coming
+// didn't write, stops it.
 func (wk *Wiki) writeSpaceFiles(m *spacesMove) error {
 	if m.Spaces == nil {
-		m.planSpaceFiles(wk, wk.Settings(), true)
+		mark, _ := wk.readSpacesDue()
+		m.planSpaceFiles(wk, wk.Settings(), mark.Written)
 		if err := m.stopped(); err != nil {
 			return err
 		}
