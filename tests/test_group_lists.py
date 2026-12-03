@@ -292,11 +292,13 @@ def test_who_sees_it_is_its_owners_to_say(client, wiki):
     assert client.post("/tasks/list-for", data={"list": LIST, "for": ""}, headers=HOST).status_code == 403
     sign_in(client, "alice")
     assert 'id="list-for-btn"' in client.get(f"/tasks?list={LIST}", headers=HOST).get_data(as_text=True)
-    # A group she is in, and one that is there.
-    for words, why in (("group:ops", "is no group&#39;s name"), ("group:Bad_Group", "is no group&#39;s name")):
+    # A group she is in, and one that is there: of another the dialog,
+    # which doesn't offer it, says only that.
+    for words in ("group:ops", "group:Bad_Group"):
         resp = client.post("/tasks/list-for", data={"list": LIST, "for": words}, headers=HOST)
         assert resp.status_code == 302 and "for_to=" in resp.headers["Location"]
-        assert why in client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True), words
+        said = html.unescape(client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True))
+        assert "That is none of the places to choose from" in said, words
     # Everyone's: its entry in the shared registry, its files in the shared
     # folder, its tasks with it, one commit.
     assert client.post("/tasks/list-for", data={"list": LIST, "for": ""}, headers=HOST).headers["Location"] == f"/tasks?list={LIST}"
@@ -418,9 +420,10 @@ def test_a_lists_delete_question_is_the_servers_not_the_links(client, wiki):
     # Into a list as wide it asks nothing, whatever the link says.
     dialog = dialog_in(client, f"/tasks?list=solo&delete_error={quote(fake)}&delete_to=team", "list-delete-dialog")
     assert fake not in dialog and not yes_in(dialog) and " data-open" not in dialog.split(">", 1)[0]
-    # A refusal is the server's too.
+    # A refusal is the server's too: of a list the select doesn't offer
+    # (the list itself), only that.
     assert client.post("/tasks/delete-list", data={"list": "solo", "to": "solo"}, headers=HOST).headers["Location"] == "/tasks?list=solo&delete_to=solo"
-    assert "Move its tasks to another list" in dialog_in(client, "/tasks?list=solo&delete_to=solo", "list-delete-dialog")
+    assert "Its tasks can&#39;t go there" in dialog_in(client, "/tasks?list=solo&delete_to=solo", "list-delete-dialog")
 
 
 def test_a_lists_delete_yes_is_to_the_question_it_answers(client, wiki):
@@ -507,6 +510,96 @@ def test_make_shared_says_the_servers_refusal_not_the_links(client, wiki):
     assert resp.headers["Location"] == f"/tasks?list={LIST}&share_for="
     dialog = dialog_in(client, resp.headers["Location"] + f"&share_error={quote(fake)}", "list-share-dialog")
     assert fake not in dialog and f"There is a shared list #{LIST} already" in dialog
+
+
+def selected_in(dialog):
+    """The values the dialog's selects have chosen."""
+    return re.findall(r'<option value="([^"]*)" selected>', dialog)
+
+
+@pytest.fixture()
+def in_ops(wiki, monkeypatch):
+    """The wiki with alice in the groups hiring and ops, bob in ops alone."""
+    monkeypatch.setattr(settings, "USER_SETTINGS", {**settings.USER_SETTINGS, "alice": {"groups": "hiring ops"}, "bob": {"groups": "ops"}})
+    return wiki
+
+
+@pytest.mark.parametrize("to", ["group:ops", "@ops", "group:OPS", "group:ops%20"])
+def test_who_sees_asks_of_the_place_its_save_sends(client, in_ops, to):
+    """Who sees… back with a place has that place chosen beside the
+    question it asks of it, so Save sends what the question is of: a
+    link's @ops once showed ops's question with Everyone chosen, and Save
+    took the group's list to everyone, unasked."""
+    sign_in(client, "alice")
+    dialog = dialog_in(client, f"/tasks?list={LIST}&for_to={to}", "list-for-dialog")
+    assert "assigned to carol, who will no longer see the list" in html.unescape(dialog)
+    assert yes_in(dialog).startswith("group:ops#") and selected_in(dialog) == ["group:ops"]
+    form = {"list": LIST, "for": selected_in(dialog)[0], "confirm": yes_in(dialog)}
+    assert client.post("/tasks/list-for", data=form, headers=HOST).headers["Location"] == f"/tasks?list={LIST}"
+    assert LIST in (in_ops / "spaces/ops/_tasks/lists.json").read_text()
+    sign_in(client, "dana")
+    assert SECRET not in client.get("/api/tasks", headers=HOST).get_data(as_text=True)
+
+
+def test_who_sees_asks_nothing_of_a_place_it_doesnt_offer(client, in_ops):
+    """A place the select doesn't offer (a group alice isn't in, private)
+    is asked nothing of: the dialog says only that it is none to choose
+    from, beside the select as it is unasked, with no yes."""
+    sign_in(client, "alice")
+    for to in ("group:dev", "private", "group:ops,hiring"):
+        dialog = dialog_in(client, f"/tasks?list={LIST}&for_to={quote(to)}", "list-for-dialog")
+        assert not yes_in(dialog) and selected_in(dialog) == [f"group:{LIST}"], to
+        assert "That is none of the places to choose from" in html.unescape(dialog), to
+
+
+def test_who_sees_takes_a_yes_only_to_the_place_it_names(client, in_ops):
+    """A yes is to its place alone: the same question of another place
+    (dana is in neither group) asks again there."""
+    sign_in(client, "alice")
+    client.post("/api/tasks", json={"title": "Dana's job", "list": "team", "assignee": "dana"}, headers=HOST)
+    ops = yes_in(dialog_in(client, "/tasks?list=team&for_to=group:ops", "list-for-dialog"))
+    hiring = yes_in(dialog_in(client, "/tasks?list=team&for_to=group:hiring", "list-for-dialog"))
+    assert ops.split("#")[1] == hiring.split("#")[1]                     # one question of both
+    resp = client.post("/tasks/list-for", data={"list": "team", "for": "group:hiring", "confirm": ops}, headers=HOST)
+    assert unquote_plus(resp.headers["Location"]) == "/tasks?list=team&for_to=group:hiring"
+    assert "team" in (in_ops / "_tasks/lists.json").read_text()
+
+
+def test_make_shared_and_new_list_say_the_refusal_of_the_place_chosen(client, in_ops):
+    """Make shared… and New list… back with a place have it chosen beside
+    its refusal; of one they don't offer (a group bob isn't in) they say
+    only that it is none to choose from."""
+    sign_in(client, "bob")
+    assert client.post("/tasks/new-list", data={"name": LIST, "private": "1"}, headers=HOST).status_code == 302
+    dialog = dialog_in(client, f"/tasks?list={LIST}&share_for=@OPS", "list-share-dialog")
+    assert selected_in(dialog) == ["group:ops"] and f"There is a shared list #{LIST} already" in dialog
+    dialog = dialog_in(client, f"/tasks?newlist_name={LIST}&newlist_for=group:OPS", "list-new-dialog")
+    assert selected_in(dialog) == ["group:ops"] and "already" in dialog
+    for url, name in ((f"/tasks?list={LIST}&share_for=group:hiring", "list-share-dialog"),
+                      (f"/tasks?newlist_name={LIST}&newlist_for=group:hiring", "list-new-dialog")):
+        dialog = dialog_in(client, url, name)
+        assert selected_in(dialog) == [] and "already" not in dialog, url
+        assert "That is none of the places to choose from" in html.unescape(dialog), url
+
+
+def test_delete_asks_of_the_list_its_form_sends(client, wiki):
+    """Delete… back with a list has that list chosen beside the question it
+    asks of it, its yes named as the select names it; of a list it doesn't
+    offer (the list itself, one that isn't there) it says only that."""
+    sign_in(client, "carol")
+    assert client.post("/tasks/new-list", data={"name": "solo"}, headers=HOST).status_code == 302
+    client.post("/api/tasks", json={"title": "Bob's errand", "list": "solo", "assignee": "bob"}, headers=HOST)
+    for to in (LIST, f"shared/{LIST}", f"#{LIST.upper()}"):
+        dialog = dialog_in(client, f"/tasks?list=solo&delete_to={quote(to)}", "list-delete-dialog")
+        assert f"who doesn't see #{LIST}" in html.unescape(dialog), to
+        assert yes_in(dialog).startswith(f"{LIST}#") and selected_in(dialog) == [LIST], to
+    yes = yes_in(dialog)
+    resp = client.post("/tasks/delete-list", data={"list": "solo", "to": f"shared/{LIST}", "confirm": yes}, headers=HOST)
+    assert "delete_to=" in resp.headers["Location"]                      # a yes to the list as the select names it
+    for to in ("solo", "nosuchlist"):
+        dialog = dialog_in(client, f"/tasks?list=solo&delete_to={to}", "list-delete-dialog")
+        assert not yes_in(dialog) and "Its tasks can't go there" in html.unescape(dialog), to
+    assert client.post("/tasks/delete-list", data={"list": "solo", "to": LIST, "confirm": yes}, headers=HOST).headers["Location"] == f"/tasks?list={LIST}"
 
 
 def test_no_list_looks_like_another(client, wiki):
@@ -625,7 +718,7 @@ def test_a_list_is_of_groups_there_are(client, wiki):
     sign_in(client, "alice")
     resp = client.post("/tasks/new-list", data={"name": "ghosts", "for": "group:nosuch"}, headers=HOST)
     assert "newlist_name=" in resp.headers["Location"]
-    assert "is no group&#39;s name" in client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True)
+    assert "That is none of the places to choose from" in html.unescape(client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True))
     resp = client.post("/tasks/list-for", data={"list": LIST, "for": "group:nosuch"}, headers=HOST)
     assert "for_to=" in resp.headers["Location"]
     assert SECRET in (wiki / FOLDER / "tasks.json").read_text()

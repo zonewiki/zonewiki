@@ -1209,14 +1209,20 @@ func (sv *Server) tasksPageViewOf(rq *wiki.Req, q url.Values, c tasksCase) *task
 	v := &tasksPageView{Heading: c.heading, Missing: c.missing,
 		Menu: !rq.Sharing && (c.missing == "" || sv.wk.MayWriteTasks(rq.Who()) == nil), Write: sv.wk.MayWriteTasks(rq.Who()) == nil, Users: sv.wk.PrivateFolder(rq.User) != "",
 		Mine: c.mine, MineAssigns: c.mine && sv.wk.MineAssigns(rq.Who()), Inbox: c.inbox, InboxPrivate: c.inbox && !sv.wk.InboxOwner(rq.Who()).Shared(),
-		Groups: sv.wk.SpacesFor(rq.Who()), NewListName: q.Get("newlist_name"), NewListFor: forValue(q.Get("newlist_for")),
+		Groups: sv.wk.SpacesFor(rq.Who()), NewListName: q.Get("newlist_name"),
 		Places: places, More: more, TasksHTML: htmlOf(tasksHTML), LinkSections: c.sections,
 		BreadcrumbHTML: sv.breadcrumb(rq, c.crumbs, c.key, true, c.title, c.chip)}
 	// New list… back from a refusal, with the name and the place alone:
-	// what they are refused for is said again here.
-	if q.Has("newlist_name") {
-		private, group := placeField(q.Get("newlist_for"))
-		v.NewListError, _ = placeAsk(group, "", func() error { return sv.wk.CheckNewList(rq.Who(), v.NewListName, private, group) })
+	// what they are refused for is said again here, of a place its select
+	// offers (and then has chosen).
+	if place, ok := offeredFor(q.Get("newlist_for"), v.Groups, v.Users); !ok {
+		v.NewListError = msgPlaceNotOffered
+	} else {
+		v.NewListFor = place
+		if q.Has("newlist_name") {
+			private, group := placeField(place)
+			v.NewListError, _ = listAsk(sv.wk.CheckNewList(rq.Who(), v.NewListName, private, group), "")
+		}
 	}
 	if c.mine {
 		v.LeftOutLists = sv.leftOutLinks(rq)
@@ -1241,30 +1247,31 @@ func (sv *Server) tasksPageViewOf(rq *wiki.Req, q url.Values, c tasksCase) *task
 // menu offers the user and its dialogs (q: one back from a refusal or a
 // question, with the names it was of alone: what they are refused for or
 // ask is said again here, so no words of a request are shown, and a yes is
-// to the question shown, wiki.ConfirmValue).
+// to the question shown, wiki.ConfirmValue). A dialog opens on a place or
+// a list its select offers, chosen there as the yes names it, so what it
+// says is of what its button sends; on any other it says so alone.
 func (sv *Server) listMenuOf(rq *wiki.Req, q url.Values, v *tasksPageView, list *wiki.ListInfo) {
 	v.List = list
 	v.Manage = sv.wk.CanManageList(rq.Who(), *list)
 	v.Members = sv.wk.ListMembers(*list)
 	v.ForValue = "group:" + list.Group()
-	if q.Has("for_to") {
-		v.ForValue = q.Get("for_to")
-		_, group := placeField(v.ForValue)
-		v.ForError, v.ForConfirm = placeAsk(group, placeName(group), func() error { return sv.wk.CheckListPlace(rq.Who(), list.Ref, group) })
+	if place, ok := offeredFor(q.Get("for_to"), v.Groups, false); !ok {
+		v.ForError = msgPlaceNotOffered
+	} else if q.Has("for_to") {
+		v.ForValue = place
+		_, group := placeField(place)
+		v.ForError, v.ForConfirm = listAsk(sv.wk.CheckListPlace(rq.Who(), list.Ref, group), placeName(group))
 	}
 	v.ListRenameName = wiki.FirstNonEmpty(q.Get("rename_name"), list.Name)
 	if q.Has("rename_name") {
 		v.ListRenameError, _ = listAsk(sv.wk.CheckListRename(rq.Who(), list.Ref, q.Get("rename_name")), "")
 	}
-	if q.Has("delete_to") {
-		to := wiki.CleanList(q.Get("delete_to"))
-		v.DeleteTo, v.DeleteShare, v.DeleteClose = to, q.Get("delete_share") != "", q.Get("delete_close") != ""
-		v.DeleteError, v.DeleteConfirm = listAsk(sv.wk.CheckListDelete(rq.Who(), list.Ref, to, v.DeleteShare, v.DeleteClose), cmp.Or(to, wiki.GeneralListName))
-	}
-	if q.Has("share_for") {
-		v.ShareFor = q.Get("share_for")
-		_, group := placeField(v.ShareFor)
-		v.ShareError, _ = placeAsk(group, "", func() error { return sv.wk.CheckShareList(rq.Who(), list.Ref, group) })
+	if place, ok := offeredFor(q.Get("share_for"), v.Groups, false); !ok {
+		v.ShareError = msgPlaceNotOffered
+	} else if q.Has("share_for") {
+		v.ShareFor = place
+		_, group := placeField(place)
+		v.ShareError, _ = listAsk(sv.wk.CheckShareList(rq.Who(), list.Ref, group), "")
 	}
 	if sv.wk.Settings().Users != nil && !list.Private() && rq.Who().Name != "" && rq.Who().Name != wiki.Visitor {
 		v.Follow = -1
@@ -1303,6 +1310,22 @@ func (sv *Server) listMenuOf(rq *wiki.Req, q url.Values, v *tasksPageView, list 
 	slices.SortStableFunc(v.MoveTo, func(a, b wiki.ListInfo) int {
 		return cmp.Compare(btoi(a.Private() != list.Private()), btoi(b.Private() != list.Private()))
 	})
+	// Delete… back with the list its tasks were to go to, as the select
+	// names it (its ref; "": the option of no list, which the select has
+	// as the template says).
+	if q.Has("delete_to") {
+		to, ok := "", list.Private() || !v.Users || v.DeleteToGeneral || len(v.MoveTo) == 0
+		if wiki.CleanList(q.Get("delete_to")) != "" {
+			l, found := wiki.ResolveList(q.Get("delete_to"), rq.TaskLists(sv.wk))
+			to, ok = l.Ref, found && slices.ContainsFunc(v.MoveTo, func(o wiki.ListInfo) bool { return o.Ref == l.Ref })
+		}
+		if !ok {
+			v.DeleteError = msgListNotOffered
+		} else {
+			v.DeleteTo, v.DeleteShare, v.DeleteClose = to, q.Get("delete_share") != "", q.Get("delete_close") != ""
+			v.DeleteError, v.DeleteConfirm = listAsk(sv.wk.CheckListDelete(rq.Who(), list.Ref, to, v.DeleteShare, v.DeleteClose), cmp.Or(to, wiki.GeneralListName))
+		}
+	}
 }
 
 // listAsk: what a list dialog back from a refusal or a question says
@@ -1321,15 +1344,28 @@ func listAsk(err error, name string) (said, confirm string) {
 	return "", ""
 }
 
-// placeAsk: what a dialog with a For (New list…, Who sees…, Make shared…)
-// back from a refusal or a question says again: check's (listAsk, the yes
-// of name), of a group named as a group's name can be; of any other the
-// words of the request stay unsaid.
-func placeAsk(group, name string, check func() error) (said, confirm string) {
-	if g := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(group)), "@"); g != "" && !wiki.GroupNameRE.MatchString(g) {
-		return "That is no group's name", ""
+// What a dialog back with a place or a list its select doesn't offer says,
+// beside the select as it is unasked: of no place or list in particular,
+// so it says nothing of the one the select has chosen.
+const (
+	msgPlaceNotOffered = "That is none of the places to choose from: choose one of these"
+	msgListNotOffered  = "Its tasks can't go there: choose one of these"
+)
+
+// offeredFor: the For a dialog (New list…, Who sees…, Make shared…) came
+// back with, as its select names it (forValue), and whether the select
+// offers it: everyone, one of groups, "private" where private is offered.
+// The dialog says its refusal or its question of one it offers alone,
+// chosen there, so what it says is of the place its button sends.
+func offeredFor(v string, groups []string, private bool) (string, bool) {
+	switch place := forValue(v); place {
+	case "":
+		return place, true
+	case "private":
+		return place, private
+	default:
+		return place, slices.Contains(groups, strings.TrimPrefix(place, "group:"))
 	}
-	return listAsk(check(), name)
 }
 
 // placeName: what Who sees…'s yes names of the place group says: the group
@@ -1521,11 +1557,12 @@ func placeField(v string) (private bool, group string) {
 }
 
 // forValue: a For as the dialog's select names it ("group:dev"), from a
-// link's (?newlist_for=@dev: New list on a group's entry of Groups).
+// link's (?newlist_for=@dev: New list on a group's entry of Groups, or
+// group:Dev).
 func forValue(v string) string {
 	if private, g := placeField(v); private {
 		return "private"
-	} else if g != "" {
+	} else if g = strings.ToLower(strings.TrimSpace(g)); g != "" {
 		return "group:" + g
 	}
 	return ""
