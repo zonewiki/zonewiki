@@ -658,6 +658,27 @@ func (wk *Wiki) StrayPrivate() []string {
 	return stray
 }
 
+// madeSpacesOnDisk: the names of the folders in spaces/ that are made
+// spaces' (spaceName: not a user's, ~<user>), A–Z, whatever the spaces'
+// files say: a folder with no file is a space, no one's.
+func (wk *Wiki) madeSpacesOnDisk() []string {
+	entries, _ := os.ReadDir(filepath.Join(wk.Cfg.Data, SpacesDir))
+	var names []string
+	for _, e := range entries {
+		if e.IsDir() && spaceName(e.Name()) {
+			names = append(names, e.Name())
+		}
+	}
+	return names
+}
+
+// spacesFolderStat: spaces/ as it is on disk (nil when it isn't there),
+// whose time changes when a folder in it comes or goes.
+func (wk *Wiki) spacesFolderStat() os.FileInfo {
+	st, _ := os.Stat(filepath.Join(wk.Cfg.Data, SpacesDir))
+	return st
+}
+
 // ClosedFolders: the folders at the wiki's top that, with users, are no
 // one's (private/, groups/) and are there, by their names as on disk, for
 // a warning at start: what lies in them no one sees.

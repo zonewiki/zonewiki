@@ -1588,7 +1588,7 @@ A list's name (`CleanList`, `checkListName`) is one word, lowercase, spaces `-`,
 No list can be called `inbox` or `none`: they name the Inbox (below).
 A new name is kept composed (NFC: `café` typed with a combining accent is the `café` of a keyboard that has é).
 A name is unique among the shared lists and among one user's private lists, and so is its look: names that are one in their compatibility form, in lower case (NFKC, `listNameKey`: a full-width `ｔｅａｍ` is `team`, `ﬁ` is `fi`), are one name, so New list…, a rename or Make shared… refuses a name that looks like a list's there ("There is a list #team already").
-A shared list's name is no group's list's either, and no group's list's another's (`sharedNameTaken`): a name names one list to all who see it, whatever groups they are in, so it is refused to who doesn't see the list too; that a name is taken is all anyone else learns of it.
+A shared list's name is no made space's list's either, and no made space's list's another's (`sharedNameTaken`, whatever the groups are called): a name names one list to all who see it, whatever groups they are in, so it is refused to who doesn't see the list too; that a name is taken is all anyone else learns of it.
 A user can't make a list by a name of one they see ("There is a list #shop already"), private or shared; they can still end up with a private and a shared list of one name (someone making the shared one later, who doesn't see theirs).
 For them the plain name is their own list and the shared one is **`shared/<name>`**: that is a **ref**, how a list is named to one user (`ListInfo.Ref`, `TaskLists(user)`, `ResolveList`): in URLs (`/tasks?list=shared/gifts`), in pins, in the API's and the tools' `list`, in the browser.
 On a page, `[[tasks: list=gifts]]` is the shared list unless the page is in your private folder (`ListOnPage`), so a shared page shows everyone the same list.
@@ -1663,7 +1663,9 @@ Renamed with its group, the folder moves with its lists and tasks (`movePlaceFol
 
 In search its tasks have the group's own index, as its pages have (`PlaceOfDoc` in `go/internal/wiki/searchindex.go`; Who searches what in `docs/spec/search.md`): they are in no index but its members', so their words, counts and lengths take part in no one else's ranking and a typo of a word only the group has suggests nothing to anyone else.
 
-A commit about it that writes what everyone sees too (a list moved into the group writes the shared registry; a rename the pages that show it) names it to its members only (`HideNames` in `go/internal/wiki/access.go`): to anyone else it reads "A group's list changed".
+A commit about it that writes what everyone sees too (a list moved into the group writes the shared registry; a rename the pages that show it) names it to who sees the space's tasks only (`HideNames` in `go/internal/wiki/access.go`): to anyone else it reads "A group's list changed".
+The names are every made space's lists' (`spaceListNames` in `go/internal/wiki/tasklists.go`), whatever the groups are called (a list stays the space's when the group of its name is renamed or ended), a space with no file among them, whose lists' names are no one's;
+they are kept as read until `spaces/` or a space's registry changes, so a message shown costs a look at those files, not a read.
 The tasks' word leaves it out for anyone else (`Store.Word(who, …)`): a write to it doesn't make their browser load its lists again.
 
 ### Who manages a list

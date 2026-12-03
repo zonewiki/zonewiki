@@ -659,3 +659,52 @@ func TestGeneralInAWikiWithoutARegistry(t *testing.T) {
 	}
 	startAgain(t, wk)
 }
+
+// A made space's lists are named in a commit message only to who sees that
+// space's tasks, whatever the groups are called: the space dev keeps its
+// lists when the group dev is renamed. A space with no file is no one's,
+// its lists' names hidden from everyone, its owner of before too. And a
+// shared list can't take a name a made space's list has, after the rename
+// too.
+func TestAMadeSpacesListsAreNamedOnlyToWhoSeesThem(t *testing.T) {
+	wk, _ := configWiki(t, entriesUser("owner", "groups = dev\n")+entriesUser("outsider", "")+"[group dev]\nowners = owner\n")
+	writeSpace(t, wk, "dev", "members = @dev:writes, owner:owns\n")
+	writeSpace(t, wk, "lone", "members = owner:owns\n")
+	owner, outsider := AsUser("owner"), AsUser("outsider")
+	if _, err := wk.CreateListOp(owner, "secretplan", false, false, "dev", ""); err != nil {
+		t.Fatal(err)
+	}
+	lists := &taskfiles.Registry{Lists: []*taskfiles.List{{Name: "lonelist", Settings: map[string]string{}}}}
+	if _, err := wk.TaskFiles.WriteListsOf(taskmodel.GroupOwner("lone"), lists); err != nil {
+		t.Fatal(err)
+	}
+	msg := "Add a task to #secretplan"
+	if got := wk.HideNames(outsider, msg, nil); got == msg {
+		t.Fatalf("not hidden even before: %q", got)
+	}
+	if _, err := wk.RenameGroupOp(owner, "dev", "core"); err != nil {
+		t.Fatal(err)
+	}
+	wk.ReloadSettings()
+	if got := wk.HideNames(outsider, msg, nil); got == msg {
+		t.Errorf("after the rename the space dev's list name is shown to an outsider: %q", got)
+	}
+	if got := wk.HideNames(owner, msg, nil); got != msg {
+		t.Errorf("hidden from the space's owner: %q", got)
+	}
+	if _, err := wk.CreateListOp(outsider, "SecretPlan", false, false, "", ""); err == nil {
+		t.Error("a shared list took the name of the space dev's list")
+	}
+	// The space lone's file gone: no one's.
+	lone := "Rename #lonelist to x"
+	if got := wk.HideNames(owner, lone, nil); got != lone {
+		t.Fatalf("hidden from lone's owner: %q", got)
+	}
+	if err := os.Remove(wk.StatePath(spaceFilesDir, "lone")); err != nil {
+		t.Fatal(err)
+	}
+	wk.takeSpacesNow()
+	if got := wk.HideNames(owner, lone, nil); got == lone {
+		t.Errorf("a space with no file: its list's name shown: %q", got)
+	}
+}

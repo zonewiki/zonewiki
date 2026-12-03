@@ -467,6 +467,12 @@ type Wiki struct {
 		Timer        *time.Timer
 	}
 
+	// spaceLists: the made spaces' lists by name, and the look at the
+	// files they were read with (spaceListNames, tasklists.go): what a
+	// commit message names only to who sees a space's tasks (HideNames),
+	// asked for every commit shown. Replaced whole.
+	spaceLists atomic.Pointer[spaceListBook]
+
 	// The settings: those in effect, their reloading when the file
 	// changes, and the wait for the requests running before a change takes
 	// effect (configfile.go).
