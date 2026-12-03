@@ -27,8 +27,8 @@ var oldLayoutAskers = []struct {
 	{"alice", wiki.AsUser("alice")}, {"bob", wiki.AsUser("bob")}, {"carol", wiki.AsUser("carol")}, {"vera", wiki.AsUser("vera")},
 	{"visitor", wiki.AsUser(wiki.Visitor)},
 	{"alice without her private place", asker.Asker{Name: "alice", NoPrivate: true}},
-	{"alice given only artemis", asker.Asker{Name: "alice", OnlySpaces: true, Spaces: "artemis main"}},
-	{"alice given only dev", asker.Asker{Name: "alice", OnlySpaces: true, Spaces: "dev main"}},
+	{"alice given only artemis", asker.Asker{Name: "alice", OnlySpaces: true, Spaces: []string{"artemis", "main"}}},
+	{"alice given only dev", asker.Asker{Name: "alice", OnlySpaces: true, Spaces: []string{"dev", "main"}}},
 }
 
 // oldLayoutPaths: the files of wikitest.OldLayout's history, as git named

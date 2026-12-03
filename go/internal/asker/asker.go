@@ -11,7 +11,6 @@ package asker
 import (
 	"encoding/json"
 	"slices"
-	"strings"
 )
 
 // Asker is whoever asks. Name is the user ("" in a wiki without users, and
@@ -27,11 +26,11 @@ type Asker struct {
 	// pages, notes and tasks are not there for it.
 	NoPrivate bool
 	// OnlySpaces: of its user's spaces it was given only those in Spaces
-	// (space-separated names, the main space's among them as "main"; none:
-	// no space at all). False: every space its user is in, also one they
-	// join later.
+	// (their names A–Z, each whole, the main space's among them as "main";
+	// none: no space at all). False: every space its user is in, also one
+	// they join later.
 	OnlySpaces bool
-	Spaces     string
+	Spaces     []string
 }
 
 // HasPrivate: its user's private place is there for it.
@@ -41,7 +40,7 @@ func (a Asker) HasPrivate() bool { return !a.NoPrivate }
 // space (which is asked where the spaces' lists are: this only ever takes
 // away).
 func (a Asker) HasSpace(name string) bool {
-	return !a.OnlySpaces || slices.Contains(strings.Fields(a.Spaces), name)
+	return !a.OnlySpaces || slices.Contains(a.Spaces, name)
 }
 
 // Narrowed: it was given less than its user sees (not: less than they may
@@ -53,7 +52,7 @@ func (a Asker) Narrowed() bool { return a.NoPrivate || a.OnlySpaces }
 func (a Asker) WithSpaces(names []string) Asker {
 	names = slices.Clone(names)
 	slices.Sort(names)
-	a.OnlySpaces, a.Spaces = true, strings.Join(slices.Compact(names), " ")
+	a.OnlySpaces, a.Spaces = true, slices.Compact(names)
 	return a
 }
 

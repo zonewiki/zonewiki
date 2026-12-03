@@ -16,7 +16,7 @@ func groupsStore(t *testing.T) *fixture {
 	t.Helper()
 	f := newStore(t, "alice", "bob", "carol")
 	f.Groups = func(asks asker.Asker) []string {
-		if asks == Everyone || asks.Name == "alice" || asks.Name == "carol" {
+		if asks.Name == Everyone.Name || asks.Name == "alice" || asks.Name == "carol" {
 			return []string{"ops"}
 		}
 		return nil

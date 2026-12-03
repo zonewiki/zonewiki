@@ -105,7 +105,7 @@ func TestAFolderMoveIsJudgedByWhereItsPagesGo(t *testing.T) {
 	wikitest.WithGroups(t, wk, nil, "alice:dev,ops", "bob")
 	wk.Settings().Users["alice"].Role = wiki.RoleAdmin // she moves to fewer readers
 	tl := toolsFor(wk)
-	onlyDev := asker.Asker{Name: "alice", NoPrivate: true, OnlySpaces: true, Spaces: "dev main"}
+	onlyDev := asker.Asker{Name: "alice", NoPrivate: true, OnlySpaces: true, Spaces: []string{"dev", "main"}}
 	for _, slug := range []string{"x/dev/a", "y/a"} {
 		if err := wk.CreatePageOp(wiki.AsUser("alice"), slug, "# A\n", ""); err != nil {
 			t.Fatal(err)
@@ -152,7 +152,7 @@ func TestNoOnesFolderIsSaidAsNoOnes(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob")
 	tl := toolsFor(wk)
-	onlyDev := asker.Asker{Name: "alice", NoPrivate: true, OnlySpaces: true, Spaces: "dev main"}
+	onlyDev := asker.Asker{Name: "alice", NoPrivate: true, OnlySpaces: true, Spaces: []string{"dev", "main"}}
 	for _, who := range []asker.Asker{onlyDev, wiki.AsUser("alice"), wiki.AsUser("bob")} {
 		for _, slug := range []string{"spaces", "Spaces", "private", "groups", "private/x", "groups/x", "private/alice/x", "groups/dev/x"} {
 			got := tl.NotYours(slug, who)

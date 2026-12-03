@@ -113,7 +113,9 @@ func (l Less) Asker(user string) Asker {
 // loses nor gains, and written back as spaces at the next change of the
 // file. "groups" null, or neither key, is every space, as it was; no other
 // value of either is read as every space (one that can't be read fails the
-// file, and then no connection is let in: ReadGrants, GrantOf).
+// file, and then no connection is let in: ReadGrants, GrantOf), nor is a
+// name no space can have (spaceName, or main; a group's GroupNameRE in
+// "groups"), such as one holding a blank.
 func (g *Grant) UnmarshalJSON(b []byte) error {
 	type kept Grant // without this method
 	var k struct {
@@ -124,7 +126,19 @@ func (g *Grant) UnmarshalJSON(b []byte) error {
 		return err
 	}
 	*g = Grant(k.kept)
+	if g.Spaces != nil {
+		for _, name := range *g.Spaces {
+			if name != MainSpaceName && !spaceName(name) {
+				return fmt.Errorf("a connection is given %q, which is no space's name", name)
+			}
+		}
+	}
 	if g.Spaces == nil && k.Groups != nil {
+		for _, name := range *k.Groups {
+			if !GroupNameRE.MatchString(name) {
+				return fmt.Errorf("a connection is given the group %q, which is no group's name", name)
+			}
+		}
 		spaces := append([]string{MainSpaceName}, *k.Groups...)
 		slices.Sort(spaces)
 		spaces = slices.Compact(spaces)

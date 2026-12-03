@@ -1399,7 +1399,7 @@ func TestTheSharedIndexIsChosenByItsPlace(t *testing.T) {
 		"bob":                        {User: wiki.AsUser("bob")},
 		"a visitor":                  visitorRq,
 		"alice's connection, less":   {User: wiki.Asker{Name: "alice", NoPrivate: true}},
-		"alice's connection, groups": {User: wiki.Asker{Name: "alice", OnlySpaces: true, Spaces: "main"}},
+		"alice's connection, groups": {User: wiki.Asker{Name: "alice", OnlySpaces: true, Spaces: []string{"main"}}},
 	}
 	for who, rq := range askers {
 		var visible []*wiki.SearchDoc

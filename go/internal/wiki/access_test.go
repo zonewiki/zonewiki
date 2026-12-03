@@ -1158,7 +1158,7 @@ func TestWhoWritesAtAPlace(t *testing.T) {
 		{"a connection that only reads", wiki.Asker{Name: "alice", ReadOnly: true}, false, wiki.MsgReadOnlyConnection.With().String()},
 		{"a viewer's connection that only reads", wiki.Asker{Name: "vera", ReadOnly: true}, false, wiki.MsgReadOnly.With().String()},
 		{"a connection without the private place", wiki.Asker{Name: "alice", NoPrivate: true}, true, ""},
-		{"a connection without a group", wiki.Asker{Name: "alice", OnlySpaces: true, Spaces: "main"}, true, ""},
+		{"a connection without a group", wiki.Asker{Name: "alice", OnlySpaces: true, Spaces: []string{"main"}}, true, ""},
 	}
 	check("with users", users)
 	// A visitor, who is there only in a public wiki: of pages by how it is
@@ -1187,7 +1187,7 @@ func TestWhoWritesAtAPlace(t *testing.T) {
 		{wiki.Asker{Name: "alice", ReadOnly: true}, "spaces/~alice/diary", "alice", true},
 		{wiki.Asker{Name: "alice", NoPrivate: true}, "spaces/~alice/diary", "alice", false},
 		{wiki.Asker{Name: "alice", NoPrivate: true}, "plans", "", true},
-		{wiki.Asker{Name: "alice", OnlySpaces: true, Spaces: "main"}, "spaces/dev/roadmap", "@dev", false},
+		{wiki.Asker{Name: "alice", OnlySpaces: true, Spaces: []string{"main"}}, "spaces/dev/roadmap", "@dev", false},
 	} {
 		p, l := wk.PlaceOf(c.slug), wiki.ListInfo{Name: "l", Owner: c.owner}
 		if wk.CanSee(c.user, c.slug) != c.sees || wk.CanSeeList(c.user, l) != c.sees {

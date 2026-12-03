@@ -128,7 +128,10 @@ func TestALimitKeptBeforeSpacesReachesWhatItDid(t *testing.T) {
 	}
 	// What can't be read as a limit is no connection at all, never one
 	// given everything.
-	for _, bad := range []string{`"spaces": "dev"`, `"groups": "dev"`, `"spaces": [1]`, `"groups": {"dev": true}`} {
+	// A name no space can have is no limit either: "dev main", read as
+	// two names, would give the main space it never named.
+	for _, bad := range []string{`"spaces": "dev"`, `"groups": "dev"`, `"spaces": [1]`, `"groups": {"dev": true}`,
+		`"spaces": ["dev main"]`, `"groups": ["dev main"]`, `"spaces": [""]`, `"spaces": ["Dev"]`, `"spaces": ["private"]`, `"groups": ["../dev"]`} {
 		writeGrants(t, wk, map[string]string{"bad": bad})
 		if _, err := wk.ReadGrants(); err == nil {
 			t.Errorf("%s: read", bad)
