@@ -1464,7 +1464,7 @@ A team inside a larger wiki keeps there what only the team should read.
 
 ### Using a group's folder
 
-A group's people are in a space once its member list names the group (a group can be made of other groups, so a space naming `@product` is for whoever is in dev or in design: Groups, above); making a group writes no list, and no page or command writes one yet.
+A group's people are in a space once its member list names the group (a group can be made of other groups, so a space naming `@product` is for whoever is in dev or in design: Groups, above); making a group writes no list: a space's owners name the group under Manage… on Spaces (Making and managing a space, below).
 Then `spaces/dev/` is theirs: make a page there from a link on one of its pages (`[[` offers "New page for @dev"; a link to a page there isn't asks, Make it a page of @dev),
 by sharing one of your private pages with it (Share…),
 or through an assistant (`write_page` with that slug).
@@ -1473,8 +1473,8 @@ There is nothing to set up for the folder itself: it is the space's whether or n
 
 ### A group's home
 
-The way in (`go/internal/web/privateweb.go`) is a pill in the switcher, for whoever is in a group (Modules in `docs/spec/navigation.md`; **g g**): called by the group for who is in one, **Groups** with a menu of them for who is in several.
-`/groups/<group>` opens the group's home, `spaces/<group>/index` (`GroupPlace`: a group's name only, so `/groups/~alice` is a 404 and writes nothing), and makes it on the first visit of someone in the group who may write, from a small template (`# dev`, a line in italics that asks what the group is for, a team or a project, a line that the pages in this folder are seen and changed by whoever is in the group, a `## Links` heading; committed in their name, `Create spaces/dev/index`; `GroupHomeText`).
+The way in (`go/internal/web/privateweb.go`) is a pill in the switcher, for whoever is in a made space (Modules in `docs/spec/navigation.md`; **g g**): called by the space's title for who is in one, **Groups** with a menu of their titles for who is in several, and **All your spaces** leading to Spaces.
+`/groups/<name>` opens the home of the made space of that name, `spaces/<name>/index` (`GroupPlace`: a space's name only, so `/groups/~alice` is a 404 and writes nothing; a group with no space of its name gets a 404 as anything outside the asker's spaces does), and makes it on the first visit of someone in the space who may write, from a small template (`# ` and the space's title, a line in italics that asks what the space is for, a team or a project, a line that its pages are seen by its members, a `## Links` heading; committed in their name, `Create spaces/dev/index`; `SpaceHomeText`).
 The upgrade to `spaces/` rewrites a home that is still the template, as Zonewiki wrote it before it asked (`isGroupHomeText`), and leaves one its people changed.
 It is an ordinary page of the group; like the wiki's home and a private one it can't be renamed or deleted (`isGroupHome`, `IsProtected`).
 To anyone not in the group the address is a 404 that makes nothing, and so it is to a member who may not write (a viewer) while the home isn't made yet.
@@ -1515,7 +1515,8 @@ members = @family:writes, bob:writes, anna:owns
 |-----|------|--------|
 | `members` | who is in it and as what | entries, commas between them; none: no one |
 | `title` | what it is called | a line; its name when unset |
-| `archived`, `listed`, `ended` | kept, not acted on yet | `yes`/`no` |
+| `ended` | the space is ended: no one's, its name taken for good (A space ended, below) | `yes`/`no` |
+| `archived`, `listed` | kept, not acted on yet | `yes`/`no` |
 
 | Entry | Takes in |
 |-------|----------|
@@ -1525,7 +1526,7 @@ members = @family:writes, bob:writes, anna:owns
 | `admins` | whoever has the admin role |
 
 Each entry has a role, `:writes` (also when none is said) or `:owns`; who is taken in by several entries has the highest of their roles.
-Nothing asks for an owner yet, and what an owner may do is not built: an owner sees and writes what a member does.
+An owner sees and writes what a member does, and says who is in the space and what it is called, and ends it (Making and managing a space, below).
 `:reads` is read but not kept: Zonewiki doesn't limit a member's writes yet, so a list is never written with it, and an entry with it found in a file takes in no one.
 `everyone:owns` is no entry.
 A user who is disabled or waits for approval is in no made space, whatever names them; the account's role still caps what a member does (a viewer changes nothing).
@@ -1539,7 +1540,7 @@ Each is said in Zonewiki's log when the file is read, and none stops a start.
 
 **A change is taken up between requests**: Zonewiki looks at the spaces' files when it looks at the settings file (at most once a second), reads again only a file that changed, and puts the change in effect once no request runs, as a change of the settings (Reloading, above), without reading the settings file again; a settings file with an error meanwhile holds no space's change back.
 The settings in effect carry the files' lookups (each space's entries, and which spaces name a user, a group, `everyone` or `admins`), so a request reads no file and walks no space: who is in a space is a lookup by the asker's name and their groups.
-A write of a space's list or title (`SetSpaceMembers`, `SetSpaceTitle`; no page or command makes one yet) writes that file alone, under its own lock, keeping the keys it doesn't change, and adds a line to `.zone/spaces.log` (when, by whom, the space, the entries added, taken out and changed, the title); a list with `:reads`, an entry that is none or is given twice, and a file there that can't be read are refused.
+A write of a space's list or title (`SetSpaceMembers`, `SetSpaceTitle`: Spaces and `zonewiki space` make them) writes that file alone, under its own lock, keeping the keys it doesn't change, and adds a line to `.zone/spaces.log` (when, by whom, the space, the entries added, taken out and changed, the title); a list with `:reads`, an entry that is none or is given twice, and a file there that can't be read are refused.
 
 #### Entries that name no one
 
@@ -1564,10 +1565,52 @@ A change of a settings file that has an error on disk (the running Zonewiki keep
 A user called `everyone` or `admins` from before those names were kept is never touched there: the entry of that word is the word's (User names, above).
 **A settings file edited by hand and reloaded writes no list**: a name it ends leaves entries that count for no one, and a name it makes takes such an entry over, so the entry then counts for that user or group.
 
+### Making and managing a space
+
+**Spaces** (`/spaces`, a tab of Settings beside Groups; `go/internal/web/spacesweb.go`, the operations in `go/internal/wiki/spaceops.go`) lists the spaces you are in, the main one first: each by its title, with its name, its member list as written, the people it comes to (more than eight by their number) and your role.
+
+| Action | Who may | What it does |
+|--------|---------|--------------|
+| **Make the space** | whoever may write: no viewer, visitor, connection that only reads, or wiki without users | a name, a title (its name when empty) and the other entries; its maker's entry owns. Writes the file only, then goes to `/groups/<name>?made`, whose first visit makes the home |
+| **Manage…**: Members | its owners; an admin, who manages every space without being in it | the list as written; each entry a user or group there is, `everyone` or `admins`, `:writes` (the default) or `:owns`, never `:reads`; one entry always owns |
+| **Manage…**: Title | the same | what the screen calls it; the name stays |
+| **Manage…**: Remove | the same, not of the main space | asks what becomes of its pages, then ends it (A space ended, below) |
+| **Leave…** | whoever the list names by their name, but its last owning entry | takes their entry out; who is in it through a group, `everyone` or `admins` leaves that |
+
+Every one of these is a write, asked with the space's place: a viewer who owns, or a connection that only reads, changes nothing.
+**A change of the list that takes the space from anyone, or shows it to anyone new, is asked first** (`AskError`): "bob will no longer see Recipes: its pages, lists and history", or who will see it, people by name and more than eight by their number; the yes is the list asked about, so a yes to one list is none to another. A role changed between writes and owns asks nothing.
+A space keeps an owner: a list without an entry that owns is refused, and so is a leave by the last owning entry.
+To anyone who isn't in a space and isn't an admin it isn't there: every refusal about it is a 404, as for one that doesn't exist, and a message after a change names a space only to who is in it or manages it (Leave… and Remove come back to Spaces naming none).
+An admin also sees **Other spaces**: every space there is, ended ones too, with its member list, how many pages it holds, whether it is without an owner (no entry that owns takes in anyone who may change things), the entries that name no one or can't be read; and the folders in `spaces/` that are no space (`FoldersNoSpace`). No link leads them into the pages of a space they aren't in.
+
+#### A space's name
+
+A name is lowercase letters, digits and hyphens, starts with a letter or digit, at most 40, and not `private`, `main`, `everyone` or `admins`.
+**It is taken for good** (`SpaceNameTaken`) when a space has it or had it (its file, also one that can't be read or one that is ended), a folder lies under it in `spaces/` or the earlier `groups/`, in any case, git's history holds anything under either (in any ASCII case), a connection's limit or an open authorization code names it, or a user's watch file names a page in it or follows a list of it: what the history and a watch hold there is read by who is in the space of that name, so a new space on such a name would show a stranger's past.
+A user's name and a group's are free.
+"Taken" is all that is said, and the tries are throttled as a guesser's of passwords are (`SpaceNameThrottle`: five taken names free a client and user, then a minute's wait, doubling).
+
+#### A space ended
+
+**Remove** asks first and says what it does: **Delete them** deletes its pages and what else lies in its folder (they stay in git); **Move them to another space you write in** (the main space counts) moves them into a folder there (the space's name by default) with every link re-pointed and the files they show, as a folder's move is, refused where a page would become a guide or the folder is there. An admin who isn't in the space removes it only by deleting its pages. A space with nothing in it is removed after a plain question.
+A space with task lists is refused until they are moved or deleted (a list's ⋯ menu), the lists named to who is in it and counted to an admin who isn't.
+Then its name leaves every connection's limit (where "only this space" becomes "no space"), and its file is kept with `ended = yes`: **an ended space is no one's**, its history closed to everyone, it is listed only on an admin's Spaces, and its name stays taken. Bringing one back is not built.
+
+#### The commands
+
+| Command on the host | Does |
+|---------------------|------|
+| `zonewiki space list` | every space, the main one first, with its member list and its people; `--member bob`: the spaces whose list takes bob in |
+| `zonewiki space add NAME +anna:owns +@family` | makes a space with those entries, one of them owning; the name as on Spaces |
+| `zonewiki space members NAME +bob:writes -anna` | adds or changes entries, takes some out (`main`: the main space); the list keeps an owner |
+| `zonewiki space title NAME TEXT` | changes its title |
+
+They ask nothing first: the host decides. None archives a space.
+
 ### The main space's member list
 
 Who is in the main space, everything outside `spaces/`, is the file `.zone/spaces/main`, read as a made space's file is (above), with users; without users everything is everyone's and no file is asked.
-Its list is `everyone:writes, admins:owns` when the wiki is made with users, and its owners' to change from then on, in the file (no page or command changes it yet).
+Its list is `everyone:writes, admins:owns` when the wiki is made with users, and its owners' to change from then on: on Spaces, where it is listed first, by its owners and admins, and with `zonewiki space members main …`; a change that takes `everyone` out asks first, with who loses it (more than eight by their number). It can't be ended, and its last owner doesn't leave it.
 Its title is Wiki where the file sets none.
 **A main space whose file is missing or can't be read is no one's, never everyone's**: no user, admin or visitor sees or writes a page of it then, and their own and their made spaces stay theirs.
 
@@ -1627,7 +1670,7 @@ A `[[task:…]]` on a group's page counts as its title in search only for a task
 ### A group's pages and assistants
 
 A group's page is a page at a path, so there is nothing new to call (`docs/spec/mcp.md`): `write_page` with `spaces/dev/…` makes one, `rename_page` moves one (to fewer people only by an admin or by whoever shared it while nobody else changed it, with `narrow`), `upload_file` with `page` keeps a file with it.
-An assistant is told who sees a page with every answer about one that isn't everyone's ("seen by: the group @dev only …"), and the instructions name the folders of the groups its user is in.
+An assistant is told who sees a page with every answer about one that isn't everyone's ("seen by: the space Recipes (@family, bob: …)"), and the instructions name the folders of the groups its user is in.
 
 **What Zonewiki didn't see saved** in a group's folder (written on disk) has no known author: before a write by someone who isn't in the group re-points links there, it is committed as Zonewiki's ("Save 3 files in spaces/dev"), so nobody's commit carries text they don't see (`CommitOthersDrafts`).
 

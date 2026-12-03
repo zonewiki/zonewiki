@@ -109,7 +109,7 @@ Files you upload to a private page are private too.
 A folder `spaces/<name>/` is a space: only the people its member list names see and change it.
 A wiki that had groups before spaces came has a space for each group, named like it, whose list names the group: whoever is in the group sees its pages.
 A new group gets no folder: a group is only people (Groups, below).
-If you're in a group, it has a pill in the module switcher (`g g`), which opens the home page of the space of that name.
+If you're in a space, it has a pill in the module switcher (`g g`), called by its title, which opens its home page; with several, it opens a menu of them.
 
 Make a page for the group from a link on one of its pages: there `[[` offers "New page for @dev", and a red link's editor offers **Make it a page of @dev**.
 A group's pages show **👥 dev** beside their title, and files you upload to them stay with the group.
@@ -128,6 +128,39 @@ Tasks follow the same idea, by list rather than folder:
 
 [Tasks](tasks.md#lists) has the details.
 
+## Spaces
+
+A **space** is a folder `spaces/<name>/` with a member list: whoever is in it sees everything in it, its pages, files, lists and history, and no one else does.
+**Settings › Spaces** lists the spaces you are in, the main space (the rest of the wiki) first: each by its title, with its member list and the people it comes to, and your role.
+
+### Making a space
+
+Under **Make a space**, give it a name (lowercase letters, digits and hyphens), a title if it should read otherwise, and who else is in it, for example `@family, anna:owns`.
+Click **Make the space**: you own it, and Zonewiki opens its home page, which asks what the space is for.
+The name is its address for good; the title is what it is called, and can change.
+A name that a space has or ever had, or that pages were kept under, is taken.
+
+### Managing a space
+
+If you own a space, **Manage…** beside it changes its **Members** and its **Title**.
+Each entry is a user, a group (`@dev`), `everyone` or `admins`, and writes (the default) or owns (`:owns`); owners say who is in the space.
+Taking someone out, or letting someone in, asks first and names who loses or gains the space; click **Yes, do it** to make the change.
+A space always keeps an owner: name another before you take out the last one.
+Admins manage every space, also those they aren't in, without seeing their pages.
+
+### Leaving a space
+
+If the member list names you, **Leave…** takes you out, unless you are its last owner.
+If you are in a space only through a group, `everyone` or `admins`, leave that instead, or ask its owners.
+
+### Removing a space
+
+**Remove…** under **Manage…** asks what becomes of the space's pages: **Delete them**, or move them to another space you write in, into a folder there.
+Zonewiki asks once more, saying who loses them.
+A space that still has task lists can't be removed: move or delete them first.
+A removed space's name stays taken.
+[Spaces in the spec](../spec/users.md#making-and-managing-a-space) has the full rules.
+
 ## Groups
 
 A **group** is a set of users with a name, such as `dev` or `q3-plan`, and nothing else: it has no folder, pages or lists of its own.
@@ -136,7 +169,7 @@ A group can also be made of other groups.
 
 ### Seeing your groups
 
-**Settings** in the user menu, then the **Groups** tab, opens the Groups page (so does **All your groups** in the group pill's menu).
+**Settings** in the user menu, then the **Groups** tab, opens the Groups page.
 It lists the groups you are in or own: who is in each, its owners, and the spaces you are in that name it.
 
 ### Making a group
@@ -366,6 +399,9 @@ Use `./run.sh user …` in the repository, or `zonewiki user …` without the co
 | `./run.sh user email ben ben@example.org` | sets their mail address (`--remove` takes it out) |
 | `./run.sh group includes product +dev +design` | makes a group of groups |
 | `./run.sh group owners q3-plan +anna` | gives a group an owner |
+| `./run.sh space add garden +anna:owns +@family` | makes a space |
+| `./run.sh space members garden +ben -anna` | changes a space's member list (`main`: the main space) |
+| `./run.sh space list` | lists the spaces and their member lists |
 | `./run.sh user disable ben` | disables them (`user enable` undoes it) |
 | `./run.sh user shared demo` | marks an account several people sign in to (`--remove` undoes it) |
 | `./run.sh user remove ben` | removes them; their private files stay |

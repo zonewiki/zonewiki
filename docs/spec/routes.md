@@ -147,6 +147,9 @@ What a user sees, the report and the waiting folder are in Importing pages in `d
 | Method | Path                  | Description                                     |
 |--------|-----------------------|-------------------------------------------------|
 | GET    | `/private`            | With users: your private home `spaces/~<you>/index` (made on the first visit); 404 without users |
+| GET    | `/spaces`             | Your spaces, the main one first; the form that makes one, Manage… and Leave…; for an admin every space, the folders in `spaces/` that are no space (Making and managing a space in `docs/spec/users.md`); 404 without users |
+| POST   | `/spaces`             | Make a space (name, title, members); a taken name is throttled |
+| POST   | `/spaces/{space}/members`, `/title`, `/leave`, `/end` | Its member list (asked first where it takes it from or shows it to anyone), its title, leaving it, ending it (asked first) |
 | GET    | `/groups`             | Your groups: those you are in and those you own, with who is in each; the form that makes one, and Manage… for those you own; more for an admin (below); 404 without users |
 | POST   | `/groups`             | Makes a group (`name`, `people`): you are in it and own it; refused for a name that is taken, 403 for a viewer |
 | POST   | `/groups/includes`    | What a group includes (`group`, `includes`: groups there are; a new `group` makes a group of groups); admins only, 404 for anyone else |

@@ -64,7 +64,7 @@ A row under the input (`.search-filters`) narrows the results by kind and by pla
 | Control | Writes | Shown |
 |---------|--------|-------|
 | **All** · **Pages** · **Tasks** · **Notes** (chips) | `is:page`, `is:task`, `is:note`; **All** none | always; **Tasks** and **Notes** not for a public wiki's visitor |
-| **Where** menu: **Anywhere**, **Everyone's**, **🔒 Private**, **👥 *group*** for each of your groups (`pageShell.Groups`, `SpacesFor`) | `in:everyone`, `in:private`, `in:<group>`; **Anywhere** none | with users; hidden in sharing mode, which shows no group's name |
+| **Where** menu: **Anywhere**, **Everyone's**, **🔒 Private**, **👥 *title*** for each of your made spaces (`pageShell.Groups`, `SpacesFor`, shown by `pageShell.SpaceTitles`) | `in:everyone`, `in:private`, `in:<group>`; **Anywhere** none | with users; hidden in sharing mode, which shows no group's name |
 | **Unlinked only** | `&unlinked=1` (Unlinked only, above) | always |
 
 **The query is the filter** (`withFilter`, `queryWhere` in `js/mdtext.js`): a chip or a pick in the menu replaces the query's `is:` (or `in:`) with its own, at the end, and puts the cursor back in the input;
@@ -130,7 +130,7 @@ They are, in this order (`modules` in `go/internal/web/views.go`):
 | Module | Home | Who has it |
 |--------|------|------------|
 | **Wiki** | pages, home `/` | everyone |
-| **Groups** | a group's home `/groups/<group>`, or `/groups` | whoever is in a group (Group pages in `docs/spec/users.md`) |
+| **Groups** | a made space's home `/groups/<name>`, or `/spaces` | whoever is in a made space (Group pages in `docs/spec/users.md`) |
 | **Private** | your private home `/private` (`docs/spec/users.md`) | with users |
 | **Tasks** | My tasks (`/tasks?mine=1`), else `/tasks` | everyone |
 | **Notes** | quick notes, `/notes` | everyone |
@@ -151,8 +151,8 @@ Tasks is in neither a shared nor a private group: it shows the shared tasks and 
 
 ### The Groups pill
 
-**With one group the pill is called by the group** ("dev", a small people icon before it; a long name is cut with an ellipsis at 9rem) and goes to that group's home (`/groups/<group>`, tooltip "@dev: anna, bo and carol see its pages").
-**With several it says Groups and opens them as a menu** (`.groups-menu`, `popoverMenu` in `js/chrome.js`, the user menu's code: under the pill, ↑/↓ move, Esc closes and returns the focus; each group's home, then **All your groups**).
+**With one made space the pill is called by its title** ("Recipes", a small people icon before it; a long title is cut with an ellipsis at 9rem) and goes to that space's home (`/groups/<name>`, tooltip "Recipes: anna, bo and carol see its pages").
+**With several it says Groups and opens them as a menu** (`.groups-menu`, `popoverMenu` in `js/chrome.js`, the user menu's code: under the pill, ↑/↓ move, Esc closes and returns the focus; each space's home by its title, then **All your spaces**, which goes to Spaces, `/spaces`, as the pill does without JavaScript and the phone's tab does).
 The link itself goes to `/groups`, the list of your groups with who is in each and the way to its home (`groupsRoute`, `groups.html`): what Ctrl+click, **g g**, the phone's tab and a browser without JavaScript get.
 A page in a group's folder makes it the current module; the phone's tab bar has the tab too, always under the word Groups.
 
@@ -211,6 +211,7 @@ The menu is one template (`module_menu` in `templates/partials/modules.html`) an
 | **Password** | Change password (`/password`, Signing in in `docs/spec/users.md`) | whoever signed in with a password of their own: not a shared account, not a wiki without a login |
 | **Notifications** | your mail address, set and confirmed, and what Zonewiki mails you (`/notifications`, Notifications in `docs/spec/users.md`) | a user of a wiki that sends mail |
 | **Groups** | your groups, and where you make one (`/groups`, Groups in `docs/spec/users.md`) | with users |
+| **Spaces** | your spaces, and where you make and manage one (`/spaces`, Making and managing a space in `docs/spec/users.md`) | with users |
 | **Usage** | how much the wiki is used, as counts a day (`/usage`, Usage in `docs/spec/users.md`) | admins; without users, whoever is signed in |
 
 Settings opens the first, Connect an assistant: the one a new user looks for.
