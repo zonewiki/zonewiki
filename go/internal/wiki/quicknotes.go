@@ -122,11 +122,12 @@ func (wk *Wiki) MoveQuicknote(user Asker, slug, folder, name string, keepDate bo
 	if err := wk.CheckQuicknoteMove(user, slug, newSlug, yes); err != nil {
 		return "", false, err
 	}
-	kept, err := wk.keepPending(oldPath, slug)
-	if err != nil {
-		return "", false, err
+	kept := false
+	keep := func() (err error) {
+		kept, err = wk.keepPending(oldPath, slug)
+		return err
 	}
-	_, err = wk.movePage(user, oldPath, wk.SafePath(newSlug), slug, newSlug, "Promote "+slug+" to "+newSlug+suffix)
+	_, err = wk.movePage(user, oldPath, wk.SafePath(newSlug), slug, newSlug, "Promote "+slug+" to "+newSlug+suffix, keep)
 	if _, ok := err.(*linksLeft); err != nil && !ok {
 		return "", kept, err
 	}
@@ -228,19 +229,13 @@ func (wk *Wiki) CheckAppend(user Asker, slug, target, heading string) error {
 // section (its tags into the page's frontmatter) and deletes the note;
 // links to the note point at that section, all in one commit; what the
 // note and the page held uncommitted is committed first (keepPending), by
-// either door, so the commit holds only the append. Returns the section's
+// either door, so the commit holds only the append, and only once the
+// append may be made: a refused one commits nothing. Returns the section's
 // anchor, and whether it kept any of the note's (kept) and of the page's
 // (keptPage).
 func (wk *Wiki) AppendQuicknote(user Asker, slug, target, heading, suffix string) (anchor string, kept, keptPage bool, err error) {
 	oldPath, err := wk.NotePath(user, slug)
 	if err != nil {
-		return "", false, false, err
-	}
-	if err := headingRefused(heading); err != nil {
-		return "", false, false, err // before the others' drafts are committed
-	}
-	// The page's, and those whose links to the note follow.
-	if err := wk.CommitOthersDrafts(user); err != nil {
 		return "", false, false, err
 	}
 	heading, targetPath, pageText, err := wk.appendAsked(user, slug, oldPath, target, heading)
@@ -260,12 +255,15 @@ func (wk *Wiki) AppendQuicknote(user Asker, slug, target, heading, suffix string
 			files = append(files, f)
 		}
 	}
-	keep := func() (err error) {
+	// Once the append may be made: the other users' drafts (the page's,
+	// and those whose links to the note follow), then what the page and
+	// the note held uncommitted.
+	keep := wk.othersFirst(user, func() (err error) {
 		if keptPage, err = wk.keepPending(targetPath, target); err == nil {
 			kept, err = wk.keepPending(oldPath, slug)
 		}
 		return err
-	}
+	})
 	written, failed, err := wk.writeFiles(user, fileWrites{files: files, first: keep})
 	if err == nil && !slices.Contains(written, oldPath) {
 		err = failed // the page or the note, which stop the rest

@@ -294,7 +294,7 @@ func TestEveryPageWriteAsksWhatTheGuidePullsIn(t *testing.T) {
 			return err
 		},
 		"a rename, its checks skipped": func(wk *Wiki) error {
-			_, err := wk.movePage(dana, wk.SafePath("spaces/ops/p"), wk.SafePath("notes/x"), "spaces/ops/p", "notes/x", "Rename")
+			_, err := wk.movePage(dana, wk.SafePath("spaces/ops/p"), wk.SafePath("notes/x"), "spaces/ops/p", "notes/x", "Rename", nil)
 			return err
 		},
 		"a folder's move": func(wk *Wiki) error {
@@ -302,7 +302,7 @@ func TestEveryPageWriteAsksWhatTheGuidePullsIn(t *testing.T) {
 			return err
 		},
 		"a folder's move, its checks skipped": func(wk *Wiki) error {
-			_, _, err := wk.moveFolder(dana, "spaces/ops/f", "notes/f", "Move", nil)
+			_, _, err := wk.moveFolder(dana, "spaces/ops/f", "notes/f", "Move", nil, nil)
 			return err
 		},
 		"a note moved into the wiki": func(wk *Wiki) error {
@@ -464,5 +464,76 @@ func TestSettingAsideAnEditOfTheGuidePutsItBack(t *testing.T) {
 	}
 	if log := wk.RunGit("log", "--format=%s").Stdout; !strings.HasPrefix(log, "Reload wiki-guide\nSet aside an edit of wiki-guide\n") {
 		t.Errorf("history: %q", log)
+	}
+}
+
+// A refused operation commits nothing: not the text a page held
+// uncommitted (keepPending), nor another user's draft (CommitOthersDrafts),
+// which an operation commits first only once it may be made. The owner
+// keeps a draft of a page; dana's appends to a page that isn't there and
+// under a heading the page has, her Keep mine of the guide with a line
+// that pulls in the diary, and her moves the guide's check refuses
+// (tried with the moves' own checks skipped, so the write's check
+// refuses), leave the history as it was.
+func TestARefusedOperationCommitsNothing(t *testing.T) {
+	dana := AsUser("dana")
+	for name, write := range map[string]func(wk *Wiki, note string) error{
+		"an append to no page": func(wk *Wiki, note string) error {
+			_, _, _, err := wk.AppendQuicknote(dana, note, "spaces/ops/none", "Idea", "")
+			return err
+		},
+		"an append under a heading the page has": func(wk *Wiki, note string) error {
+			_, _, _, err := wk.AppendQuicknote(dana, note, "spaces/ops/p", "Idea", "")
+			return err
+		},
+		"Keep mine after a conflict": func(wk *Wiki, _ string) error {
+			cur := wikiFile(wk, "wiki-guide.md")
+			return wk.KeepMineOp(dana, "wiki-guide", wk.SafePath("wiki-guide"), &cur, cur+"@diary.md\n")
+		},
+		"a rename": func(wk *Wiki, _ string) error {
+			_, _, err := wk.RenamePageOp(dana, "spaces/ops/q", "notes/x", "", "")
+			return err
+		},
+		"a rename, its checks skipped": func(wk *Wiki, _ string) error {
+			_, err := wk.movePage(dana, wk.SafePath("spaces/ops/q"), wk.SafePath("notes/x"), "spaces/ops/q", "notes/x", "Rename", nil)
+			return err
+		},
+		"a folder's move, its checks skipped": func(wk *Wiki, _ string) error {
+			_, _, err := wk.moveFolder(dana, "spaces/ops/f", "notes/f", "Move", nil, nil)
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			wk := pullsWiki(t, true, map[string]string{
+				"wiki-guide.md": "# Guide\n\n@notes/x.md\n@notes/f/r.md\n", "notes/a.md": "# A\n",
+				"spaces/ops/p.md": "# P\n\n## Idea\n", "spaces/ops/q.md": "# Q\n\n@../diary.md\n",
+				"spaces/ops/f/r.md": "# R\n\n@../../diary.md\n",
+			})
+			text := "An idea.\n"
+			note, err := wk.CreateQuicknote(dana, "idea", &text, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			cur := "# A\n"
+			if err := wk.WriteDraft(AsUser("owner"), "notes/a", wk.SafePath("notes/a"), &cur, "# A\n\nThe owner's draft.\n", false); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(wk.SafePath("spaces/ops/q"), []byte("# Q\n\n@../diary.md\n\nNot in git yet.\n"), 0o666); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(wk.SafePath("spaces/ops/f/r"), []byte("# R\n\n@../../diary.md\n\nNot in git yet.\n"), 0o666); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(wk.SafePath("wiki-guide"), []byte("# Guide\n\n@notes/x.md\n@notes/f/r.md\n\nNot in git yet.\n"), 0o666); err != nil {
+				t.Fatal(err)
+			}
+			head := headSHA(t, wk)
+			if err := write(wk, note); err == nil {
+				t.Fatal("not refused")
+			}
+			if now := headSHA(t, wk); now != head {
+				t.Errorf("committed: %s", wk.RunGit("log", "--format=%s", head+".."+now).Stdout)
+			}
+		})
 	}
 }

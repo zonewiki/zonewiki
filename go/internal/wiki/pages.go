@@ -1561,8 +1561,9 @@ func (wk *Wiki) RebaseLinks(text, source, newSource string, moves map[string]str
 // pages are in after the move): who reads anywhere else learns nothing of
 // where they went, and nothing is written there. changed: the files whose
 // links changed; linkErr: what failed of those (linkErrors), as a file
-// that can't be read or written doesn't stop the others.
-func (wk *Wiki) moveWithLinks(user Asker, pairs [][2]string, moves, paths map[string]string, within *Place) (changed []string, linkErr, err error) {
+// that can't be read or written doesn't stop the others. first is done
+// once the write may be made, before anything moves (fileWrites.first).
+func (wk *Wiki) moveWithLinks(user Asker, pairs [][2]string, moves, paths map[string]string, within *Place, first func() error) (changed []string, linkErr, err error) {
 	// Each page's links re-based from where it moves to, read before
 	// anything moves, at the path it will be at.
 	var files []fileWrite
@@ -1584,7 +1585,7 @@ func (wk *Wiki) moveWithLinks(user Asker, pairs [][2]string, moves, paths map[st
 			files = append(files, fileWrite{path: path, text: &n, mayFail: true})
 		}
 	}
-	changed, failed, err := wk.writeFiles(user, fileWrites{moves: pairs, files: files})
+	changed, failed, err := wk.writeFiles(user, fileWrites{moves: pairs, files: files, first: first})
 	if err != nil {
 		return nil, nil, err
 	}

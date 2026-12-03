@@ -362,13 +362,14 @@ func (wk *Wiki) SetAsideOp(user Asker, slug, mine, theirs string) error {
 
 // KeepMineOp: the editor's Keep mine after a conflict: whatever the page
 // holds is replaced, but never what was never in git, which is committed
-// first (keepPending); then the text is the user's draft, as any save
-// (WriteDraft).
+// first (keepPending), once the write may be made; then the text is the
+// user's draft, as any save (WriteDraft).
 func (wk *Wiki) KeepMineOp(user Asker, slug, path string, current *string, text string) error {
-	if _, err := wk.keepPending(path, slug); err != nil {
+	keep := func() error {
+		_, err := wk.keepPending(path, slug)
 		return err
 	}
-	return wk.WriteDraft(user, slug, path, current, text, false)
+	return wk.writeDraft(user, slug, path, current, text, false, keep)
 }
 
 // LinkNewOp: the page slug, which isn't there yet and would be a shared one,
@@ -442,6 +443,12 @@ func (wk *Wiki) pointLinksOp(user Asker, on, slug, target string) error {
 // is committed first (commitOthersDraft), not the writer's own. A page's
 // first save makes it, so it needs room (CheckRoom); an edit never does.
 func (wk *Wiki) WriteDraft(user Asker, slug, path string, current *string, text string, commit bool) error {
+	return wk.writeDraft(user, slug, path, current, text, commit, nil)
+}
+
+// writeDraft: WriteDraft, first done (where not nil) once the write may be
+// made, before another user's draft is committed.
+func (wk *Wiki) writeDraft(user Asker, slug, path string, current *string, text string, commit bool, first func() error) error {
 	if !wk.CanWrite(user, slug) || wk.SafePath(slug) != path {
 		return wk.notWritable(user, slug, msgNoPage.With(slug))
 	}
@@ -450,7 +457,14 @@ func (wk *Wiki) WriteDraft(user Asker, slug, path string, current *string, text 
 			return err
 		}
 	}
-	others := func() error { return wk.commitOthersDraft(user, slug, path) }
+	others := func() error {
+		if first != nil {
+			if err := first(); err != nil {
+				return err
+			}
+		}
+		return wk.commitOthersDraft(user, slug, path)
+	}
 	if current == nil || *current != text {
 		if err := wk.writeFile(user, path, &text, others); err != nil {
 			return err
@@ -540,8 +554,8 @@ func (wk *Wiki) checkTarget(user Asker, slug, newSlug, yes string) error {
 }
 
 // RenamePageOp renames the page, links to it following (movePage); what
-// it held uncommitted is committed first, so the rename's commit only
-// moves it. changed: the files whose links were re-pointed, of those user
+// it held uncommitted is committed first, once the rename may be made, so
+// the rename's commit only moves it and a refused one commits nothing. changed: the files whose links were re-pointed, of those user
 // sees (the links on everyone's pages follow, but what user is told of
 // counts nothing they may not see).
 func (wk *Wiki) RenamePageOp(user Asker, slug, newSlug, suffix, yes string) (changed []string, kept bool, err error) {
@@ -549,10 +563,11 @@ func (wk *Wiki) RenamePageOp(user Asker, slug, newSlug, suffix, yes string) (cha
 	if err != nil {
 		return nil, false, err
 	}
-	if kept, err = wk.keepPending(path, slug); err != nil {
-		return nil, false, err
+	keep := func() (err error) {
+		kept, err = wk.keepPending(path, slug)
+		return err
 	}
-	changed, err = wk.movePage(user, path, newPath, slug, newSlug, "Rename "+slug+" to "+newSlug+suffix)
+	changed, err = wk.movePage(user, path, newPath, slug, newSlug, "Rename "+slug+" to "+newSlug+suffix, keep)
 	return wk.seenFiles(user, changed), kept, err
 }
 
@@ -620,7 +635,8 @@ func (wk *Wiki) CheckFolderMove(user Asker, folder, newFolder, yes string) ([]st
 }
 
 // MoveFolderOp moves every page in the folder, links following, in one
-// commit (moveFolder); what they held uncommitted is committed first.
+// commit (moveFolder); what they held uncommitted is committed first, once
+// the move may be made.
 // Returns the (slug, new slug) moves, the files whose links changed of
 // those user sees (as RenamePageOp), and how many pages had text kept.
 func (wk *Wiki) MoveFolderOp(user Asker, folder, newFolder, suffix, yes string) (moves [][2]string, changed []string, kept int, err error) {
@@ -628,10 +644,11 @@ func (wk *Wiki) MoveFolderOp(user Asker, folder, newFolder, suffix, yes string) 
 	if err != nil {
 		return nil, nil, 0, err
 	}
-	if kept, err = wk.keepPendingPages(paths, folder+"/"); err != nil {
-		return nil, nil, 0, err
+	keep := func() (err error) {
+		kept, err = wk.keepPendingPages(paths, folder+"/")
+		return err
 	}
-	moves, changed, err = wk.moveFolder(user, folder, newFolder, "Move "+folder+"/ to "+newFolder+"/"+suffix, nil)
+	moves, changed, err = wk.moveFolder(user, folder, newFolder, "Move "+folder+"/ to "+newFolder+"/"+suffix, nil, keep)
 	return moves, wk.seenFiles(user, changed), kept, err
 }
 
