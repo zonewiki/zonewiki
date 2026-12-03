@@ -70,3 +70,13 @@ func TestATagsNewNameWithALineBreakIsRefused(t *testing.T) {
 		}
 	}
 }
+
+// A space's title is the first line of its home page and a line of its
+// file: one with any line break is no title.
+func TestASpacesTitleWithALineBreakIsRefused(t *testing.T) {
+	for _, br := range lineBreaks {
+		if !spaceTitleBad("Team" + br + "@other.md") {
+			t.Errorf("%q: a space's title", br)
+		}
+	}
+}

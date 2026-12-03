@@ -32,6 +32,7 @@ import (
 	"strings"
 	"unicode/utf8"
 	"zonewiki/internal/atomicfile"
+	"zonewiki/internal/mdtext"
 	"zonewiki/internal/settingsfile"
 )
 
@@ -464,10 +465,12 @@ func memberWords(entries []SpaceEntry) ([]string, error) {
 	return words, nil
 }
 
-// spaceTitleBad: title (trimmed) is no space's title: more than a line, or
-// longer than NoticeMax.
+// spaceTitleBad: title (trimmed) is no space's title: more than a line
+// (a control character, or a line break of those mdtext.HasLineBreak
+// knows, NEL, U+2028 and U+2029 among them: the title is its home page's
+// first line), or longer than NoticeMax.
 func spaceTitleBad(title string) bool {
-	return strings.ContainsFunc(title, func(r rune) bool { return r < ' ' || r == 0x7f }) || utf8.RuneCountInString(title) > NoticeMax
+	return strings.ContainsFunc(title, func(r rune) bool { return r < ' ' || r == 0x7f || mdtext.LineBreak(r) }) || utf8.RuneCountInString(title) > NoticeMax
 }
 
 // SetSpaceTitle: the space name's title is title (its name, where title is
