@@ -71,7 +71,7 @@ func (sv *Server) groupRoute(w http.ResponseWriter, r *http.Request) {
 		var err error
 		if !wiki.Exists(file) {
 			if err = os.MkdirAll(filepath.Dir(file), 0o777); err == nil {
-				if err = wiki.WriteText(file, wiki.GroupHomeText(group)); err == nil {
+				if err = wiki.WriteText(file, sv.wk.SpaceHomeText(group)); err == nil {
 					err = wiki.NotCommitted(sv.wk.GitCommit(user.Name, "Create "+slug, file))
 				}
 			}

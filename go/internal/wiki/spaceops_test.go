@@ -328,18 +328,7 @@ func endIt(t *testing.T, wk *Wiki, user Asker, name, pages, to, folder string) (
 	if !errors.As(err, &ask) {
 		return "", err
 	}
-	return wk.EndSpaceOp(user, name, pages, to, folder, EndSpaceChoice(pages, to, strings.Trim(folderOr(folder, name, to), "/")))
-}
-
-// folderOr: where an end moves a space's pages, as EndSpaceOp puts it.
-func folderOr(folder, name, to string) string {
-	if folder == "" {
-		folder = name
-	}
-	if to != mainSpaceFile {
-		folder = SpaceFolder(to) + "/" + folder
-	}
-	return folder
+	return wk.EndSpaceOp(user, name, pages, to, folder, wk.EndSpaceYes(user, name, pages, to, folder))
 }
 
 func TestASpaceEndedIsNoOnesAndKeepsItsName(t *testing.T) {
@@ -412,5 +401,51 @@ func TestAnEndTakesTheNameOutOfEveryConnectionsLimit(t *testing.T) {
 	grants, _ := wk.ReadGrants()
 	if len(grants) != 1 || strings.Join(*grants[0].Less.Spaces, " ") != "dev" {
 		t.Errorf("%+v", grants)
+	}
+}
+
+func TestTheMainSpaceIsManagedButNeverEnded(t *testing.T) {
+	wk := opsWiki(t)
+	writeSpace(t, wk, mainSpaceFile, "members = everyone:writes, admins:owns, frank:owns\n")
+	for who, user := range map[string]Asker{"owner": AsUser("frank"), "admin": AsUser("dana")} {
+		if err := wk.SpaceTitleOp(user, mainSpaceFile, "Home of "+who); err != nil {
+			t.Errorf("%s: %v", who, err)
+		}
+	}
+	if err := wk.SpaceTitleOp(AsUser("bob"), mainSpaceFile, "Bob's"); !refusedWith(err, RefusedReadOnly) {
+		t.Errorf("a member who writes: %v", err)
+	}
+	if sp, _ := wk.MainSpace(); sp.Title != "Home of admin" && sp.Title != "Home of owner" {
+		t.Errorf("%+v", sp)
+	}
+	// everyone out: asked, with how many people lose it.
+	var ask *AskError
+	err := wk.SpaceMembersOp(AsUser("frank"), mainSpaceFile, entries(t, wk, "admins:owns, frank:owns"), "")
+	if !errors.As(err, &ask) || !strings.Contains(ask.Text(), "alice, bob, vera will no longer see") {
+		t.Fatalf("%v", err)
+	}
+	if err := wk.SpaceMembersOp(AsUser("frank"), mainSpaceFile, entries(t, wk, "admins:owns, frank:owns"), "admins:owns, frank:owns"); err != nil {
+		t.Fatal(err)
+	}
+	if Everyone().Sees(wk, AsUser("bob")) || !Everyone().Sees(wk, AsUser("frank")) {
+		t.Error("the main space's list isn't what was saved")
+	}
+	if _, err := endIt(t, wk, AsUser("frank"), mainSpaceFile, SpacePagesDelete, "", ""); err == nil || !strings.Contains(err.Error(), "can't be removed") {
+		t.Errorf("the main space ended: %v", err)
+	}
+	if err := wk.LeaveSpaceOp(AsUser("frank"), mainSpaceFile); err != nil {
+		t.Errorf("an owner who isn't the last leaves: %v", err)
+	}
+}
+
+func TestManyLosingTheMainSpaceAreCounted(t *testing.T) {
+	wk := opsWiki(t)
+	for i := range 9 {
+		wk.Settings().Users["u"+Itoa(i)] = &User{Name: "u" + Itoa(i)}
+	}
+	writeSpace(t, wk, mainSpaceFile, "members = everyone:writes, admins:owns\n")
+	var ask *AskError
+	if err := wk.SpaceMembersOp(AsUser("dana"), mainSpaceFile, entries(t, wk, "admins:owns"), ""); !errors.As(err, &ask) || !strings.HasPrefix(ask.Text(), "13 people will no longer see") {
+		t.Fatalf("%v", err)
 	}
 }

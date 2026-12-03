@@ -1,0 +1,270 @@
+// The Spaces page (/spaces, docs/spec/spaces.md, Using a space): a tab of
+// Settings beside Groups. A user sees the spaces they are in, each with
+// its member list as written and the people it comes to and their role,
+// makes a space, manages one they own (its list, its title, Remove) and
+// leaves one their name is in; an admin besides sees and manages every
+// space there is, and is told of those without an owner, the folders in
+// spaces/ that are no space and the entries that name no one, and is led
+// into the pages of none. Each form is a route that asks an operation of
+// spaceops.go and says what it did, why it refused, or what it asks first.
+// A space's name is shown to no one who isn't in it but an admin: not in
+// a choice, a message or a redirect.
+
+package web
+
+import (
+	"errors"
+	"html/template"
+	"net/http"
+	"net/url"
+	"slices"
+	"zonewiki/internal/wiki"
+)
+
+func (sv *Server) spacesRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /spaces", sv.spacesRoute)
+	mux.HandleFunc("POST /spaces", sv.newSpaceRoute)
+	mux.HandleFunc("POST /spaces/{space}/members", sv.spaceMembersRoute)
+	mux.HandleFunc("POST /spaces/{space}/title", sv.spaceTitleRoute)
+	mux.HandleFunc("POST /spaces/{space}/leave", sv.spaceLeaveRoute)
+	mux.HandleFunc("POST /spaces/{space}/end", sv.writesPages(sv.spaceEndRoute))
+}
+
+// spacesView: /spaces (spaces.html).
+type spacesView struct {
+	view
+	BreadcrumbHTML template.HTML
+	Spaces         []spaceRow // the spaces the user is in
+	Others         []spaceRow // an admin's: every other space there is, the ended ones too
+	Admin          bool
+	MayMake        bool     // the form that makes a space
+	Targets        []target // the spaces the user writes in, for where an ended space's pages go
+	NoSpace        []string // an admin's: folders in spaces/ that are no space
+	Done, Error    string
+	Ask            *spaceAsk // a question to answer before the change is made
+	// What the form that makes a space held when it was refused.
+	NewName, NewTitle, NewMembers string
+}
+
+// target: a space an ended space's pages can go to: its name, which the
+// form sends, and its title, which it shows.
+type target struct{ Name, Title string }
+
+// spaceRow: a space as /spaces lists it.
+type spaceRow struct {
+	wiki.SpaceShown
+	MembersText string // its list as written, for the field
+	Counted     bool   // more people than namedMost: said by their number
+}
+
+// spaceAsk: what a change asks before it is made, and the form that says
+// yes: where it goes and what it sends again.
+type spaceAsk struct {
+	Text, Action string
+	Fields       map[string]string
+}
+
+// spacesRoute: GET /spaces. 404 for who is no user that can sign in (a
+// visitor, a wiki without users).
+func (sv *Server) spacesRoute(w http.ResponseWriter, r *http.Request) {
+	if sv.noGroupsHere(w, r) {
+		return
+	}
+	sv.showSpaces(w, r, http.StatusOK, sv.spacesDone(r), "", nil)
+}
+
+// spacesDone: what the change before did, from a fixed set, and of a space
+// only to who manages it or is in it (a link can't make the page say
+// anything else, nor name a space to anyone outside it).
+func (sv *Server) spacesDone(r *http.Request) string {
+	q, user := r.URL.Query(), userOf(r)
+	switch q.Get("done") {
+	case "left":
+		return "You left the space. Its owners can put you back."
+	case "ended":
+		return "Removed the space. Its name stays taken."
+	}
+	name := q.Get("space")
+	sp, ok := sv.wk.Space(name)
+	p, in := sv.wk.PlaceAt(wiki.SpaceFolder(name))
+	if !ok || sp.Ended || !(in && p.Sees(sv.wk, user)) && !sv.wk.ManagesSpace(user, name) {
+		return ""
+	}
+	switch q.Get("done") {
+	case "made":
+		return "Made the space " + sp.Title + "."
+	case "members":
+		return "Saved who is in " + sp.Title + ". It holds at their next request."
+	case "title":
+		return "The space is called " + sp.Title + " now."
+	}
+	return ""
+}
+
+// showSpaces renders /spaces, with what was done, refused or asked.
+func (sv *Server) showSpaces(w http.ResponseWriter, r *http.Request, status int, done, refused string, ask *spaceAsk) {
+	user, rq := userOf(r), sv.newReq(r)
+	admin := sv.wk.Settings().IsAdmin(user.Name)
+	v := &spacesView{BreadcrumbHTML: sv.breadcrumb(rq, []wiki.Crumb{{Label: "Spaces", Href: ""}}, "/spaces", true, "Spaces", ""),
+		MayMake: sv.wk.MayMakeSpace(user), Admin: admin, Done: done, Error: refused, Ask: ask,
+		NewName: r.PostFormValue("name"), NewTitle: r.PostFormValue("title"), NewMembers: r.PostFormValue("members")}
+	if r.URL.Path != "/spaces" || r.Method != http.MethodPost {
+		v.NewName, v.NewTitle, v.NewMembers = "", "", ""
+	}
+	mine := sv.wk.SpacesOf(user)
+	v.Spaces = spaceRows(mine)
+	for _, sp := range mine {
+		if p, ok := sv.wk.PlaceAt(wiki.SpaceFolder(sp.Name)); ok && !sp.Main && p.Writes(sv.wk, user) {
+			v.Targets = append(v.Targets, target{sp.Name, sp.Title})
+		}
+	}
+	if admin {
+		var others []wiki.SpaceShown
+		for _, sp := range sv.wk.EverySpace(user) {
+			if !slices.ContainsFunc(mine, func(m wiki.SpaceShown) bool { return m.Name == sp.Name }) {
+				others = append(others, sp)
+			}
+		}
+		v.Others, v.NoSpace = spaceRows(others), sv.wk.FoldersNoSpace()
+	}
+	sv.page(w, rq, status, "spaces.html", "Spaces", shell{settings: "spaces"}, v)
+}
+
+// spaceRows: the spaces as /spaces lists them.
+func spaceRows(spaces []wiki.SpaceShown) []spaceRow {
+	var out []spaceRow
+	for _, sp := range spaces {
+		out = append(out, spaceRow{SpaceShown: sp, MembersText: wiki.SpaceEntriesText(sp.Entries), Counted: len(sp.People) > namedMost})
+	}
+	return out
+}
+
+// spaceAnswer: what a space's route answers for err: a question (the page
+// again, asking, with the form that says yes), a 404 for a space that
+// isn't there for the asker, or the page again saying why.
+func (sv *Server) spaceAnswer(w http.ResponseWriter, r *http.Request, err error, yes func(ask string) *spaceAsk) {
+	if ask := (*wiki.AskError)(nil); errors.As(err, &ask) {
+		sv.showSpaces(w, r, http.StatusOK, "", "", yes(ask.Text()))
+		return
+	}
+	status := http.StatusConflict
+	if ref, ok := wiki.RefusalOf(err); ok {
+		if ref.Kind == wiki.RefusedNotFound {
+			http.NotFound(w, r)
+			return
+		}
+		if status = refusalStatus(ref.Kind); ref.Kind == wiki.RefusedExists {
+			status = http.StatusConflict // a name that is taken
+		}
+	} else if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	sv.showSpaces(w, r, status, "", err.Error(), nil)
+}
+
+// newSpaceRoute: POST /spaces: a new space, its name, title and the other
+// entries (MakeSpaceOp), then its home, which the first visit makes. A
+// name that is taken counts as a wrong try (SpaceNameThrottle): "taken"
+// tells that a space of the name is or was.
+func (sv *Server) newSpaceRoute(w http.ResponseWriter, r *http.Request) {
+	if sv.noGroupsHere(w, r) {
+		return
+	}
+	user := userOf(r)
+	var name string
+	var err error
+	_, wait := sv.wk.SpaceNameThrottle.Try(sv.wk, sv.clientKey(r), "spaces "+user.Name, func() bool {
+		var entries []wiki.SpaceEntry
+		if entries, err = wiki.ParseSpaceEntries(sv.wk.Settings(), r.PostFormValue("members")); err == nil {
+			name, err = sv.wk.MakeSpaceOp(user, r.PostFormValue("name"), r.PostFormValue("title"), entries)
+		}
+		ref, refused := wiki.RefusalOf(err)
+		return !refused || ref.Kind != wiki.RefusedExists
+	})
+	if wait > 0 {
+		sv.showSpaces(w, r, http.StatusTooManyRequests, "", waitMessage(wait), nil)
+		return
+	}
+	if err != nil {
+		sv.spaceAnswer(w, r, err, nil)
+		return
+	}
+	http.Redirect(w, r, wiki.GroupHomeURL(name)+"?made", http.StatusSeeOther)
+}
+
+// spaceMembersRoute: POST /spaces/{space}/members: the space's member list
+// (SpaceMembersOp), asked first where it takes the space from anyone or
+// shows it to anyone new; confirmed is the list the question was about.
+func (sv *Server) spaceMembersRoute(w http.ResponseWriter, r *http.Request) {
+	if sv.noGroupsHere(w, r) {
+		return
+	}
+	name, text := r.PathValue("space"), r.PostFormValue("members")
+	if !sv.wk.ManagesSpace(userOf(r), name) {
+		sv.spaceAnswer(w, r, sv.wk.SpaceMembersOp(userOf(r), name, nil, ""), nil)
+		return
+	}
+	entries, err := wiki.ParseSpaceEntries(sv.wk.Settings(), text)
+	if err == nil {
+		err = sv.wk.SpaceMembersOp(userOf(r), name, entries, r.PostFormValue("confirmed"))
+	}
+	if err != nil {
+		sv.spaceAnswer(w, r, err, func(ask string) *spaceAsk {
+			return &spaceAsk{Text: ask, Action: "/spaces/" + url.PathEscape(name) + "/members",
+				Fields: map[string]string{"members": text, "confirmed": wiki.SpaceEntriesText(entries)}}
+		})
+		return
+	}
+	http.Redirect(w, r, "/spaces?done=members&space="+url.QueryEscape(name), http.StatusSeeOther)
+}
+
+// spaceTitleRoute: POST /spaces/{space}/title: the space's title
+// (SpaceTitleOp).
+func (sv *Server) spaceTitleRoute(w http.ResponseWriter, r *http.Request) {
+	if sv.noGroupsHere(w, r) {
+		return
+	}
+	name := r.PathValue("space")
+	if err := sv.wk.SpaceTitleOp(userOf(r), name, r.PostFormValue("title")); err != nil {
+		sv.spaceAnswer(w, r, err, nil)
+		return
+	}
+	http.Redirect(w, r, "/spaces?done=title&space="+url.QueryEscape(name), http.StatusSeeOther)
+}
+
+// spaceLeaveRoute: POST /spaces/{space}/leave: whoever asks takes their
+// entry out (LeaveSpaceOp). The page after names no space: they are no
+// longer in it.
+func (sv *Server) spaceLeaveRoute(w http.ResponseWriter, r *http.Request) {
+	if sv.noGroupsHere(w, r) {
+		return
+	}
+	if err := sv.wk.LeaveSpaceOp(userOf(r), r.PathValue("space")); err != nil {
+		sv.spaceAnswer(w, r, err, nil)
+		return
+	}
+	http.Redirect(w, r, "/spaces?done=left", http.StatusSeeOther)
+}
+
+// spaceEndRoute: POST /spaces/{space}/end: the space ends, its pages
+// deleted or moved as the form says (EndSpaceOp), asked first; confirmed
+// is what the question was about. Holds PagesMu (writesPages).
+func (sv *Server) spaceEndRoute(w http.ResponseWriter, r *http.Request) {
+	if sv.noGroupsHere(w, r) {
+		return
+	}
+	name, pages, to, folder := r.PathValue("space"), r.PostFormValue("pages"), r.PostFormValue("to"), r.PostFormValue("folder")
+	_, err := sv.wk.EndSpaceOp(userOf(r), name, pages, to, folder, r.PostFormValue("confirmed"))
+	if _, err = wiki.Partly(err); wiki.WrittenAnyway(err) {
+		err = nil // done, but not all of it committed: it shows in Uncommitted
+	}
+	if err != nil {
+		sv.spaceAnswer(w, r, err, func(ask string) *spaceAsk {
+			return &spaceAsk{Text: ask, Action: "/spaces/" + url.PathEscape(name) + "/end", Fields: map[string]string{"pages": pages, "to": to,
+				"folder": folder, "confirmed": sv.wk.EndSpaceYes(userOf(r), name, pages, to, folder)}}
+		})
+		return
+	}
+	http.Redirect(w, r, "/spaces?done=ended", http.StatusSeeOther)
+}

@@ -73,7 +73,7 @@ var views = func() map[string]*template.Template {
 	for _, name := range []string{"login.html", "view.html", "edit.html", "new.html", "notes.html",
 		"hidden.html", "deleted_page.html", "tasks_page.html", "updates.html", "search.html", "history/changes.html", "history/deleted.html",
 		"history/diff.html", "history/diff_uncommitted.html", "history/history.html",
-		"history/revision.html", "history/uncommitted.html", "users.html", "admin_wiki.html", "groups.html", "welcome.html", "signup.html", "assistant.html",
+		"history/revision.html", "history/uncommitted.html", "users.html", "admin_wiki.html", "groups.html", "spaces.html", "welcome.html", "signup.html", "assistant.html",
 		"password.html", "email.html", "usage.html", "oauth.html", "help.html",
 		"setup.html", "import.html"} {
 		views[name] = template.Must(template.Must(partials.Clone()).ParseFS(templateFS, "templates/"+name))
@@ -126,7 +126,7 @@ func diffLines(diff string) []diffLine {
 // With users the switcher has two groups by kind, the pages (Wiki, Private)
 // and your tools (Tasks, Notes); Private and Notes carry a lock, as only you
 // see them. Without users one group.
-var modules = [][3]string{{"wiki", "Wiki", "/"}, {"groups", "Groups", "/groups"}, {"private", "Private", "/private"}, {"tasks", "Tasks", "/tasks"}, {"notes", "Notes", "/notes"}}
+var modules = [][3]string{{"wiki", "Wiki", "/"}, {"groups", "Groups", "/spaces"}, {"private", "Private", "/private"}, {"tasks", "Tasks", "/tasks"}, {"notes", "Notes", "/notes"}}
 
 // taskCountsTitle: the Tasks links' tooltip, "Tasks: 5 for today · 1
 // overdue · 1 due today" (js/chrome.js taskCountsTitle builds the same).
@@ -212,11 +212,25 @@ type moduleLink struct {
 	Own              bool
 	Menu             bool
 	Tip              string // the Groups link's tooltip: the group, or the groups
-	// The Groups link, in the switcher: Name, the one group the user is in,
-	// which the pill is called by; Groups, the several they are in, which
-	// the pill opens as a menu (the tab bar says Groups and goes to /groups).
+	// The Groups link, in the switcher: Name, the title of the one space
+	// the user is in, which the pill is called by; Groups, the several
+	// they are in, which the pill opens as a menu, by their names, and
+	// Titles what each is called (the tab bar says Groups and goes to
+	// /spaces).
 	Name   string
 	Groups []string
+	Titles map[string]string
+}
+
+// spaceTitles: what each of the spaces named is called on the screen
+// (SpaceTitle), by its name.
+func (sv *Server) spaceTitles(names []string) map[string]string {
+	out := map[string]string{}
+	for _, name := range names {
+		p, _ := sv.wk.PlaceAt(wiki.SpaceFolder(name))
+		out[name] = sv.wk.SpaceTitle(p)
+	}
+	return out
 }
 
 func (sv *Server) moduleLinks(rq *wiki.Req) []moduleLink {
@@ -247,13 +261,19 @@ func (sv *Server) moduleLinks(rq *wiki.Req) []moduleLink {
 		link := moduleLink{Key: m[0], Label: m[1], Href: href, Current: current == m[0], Group: group, Own: own}
 		if m[0] == "groups" {
 			// One group: its home, under its name. Several: the list of them.
-			link.Tip, link.Groups = "Your groups: "+strings.Join(groups, ", "), groups
+			// One space: its home, under its title. Several: the list of them.
+			titles := sv.spaceTitles(groups)
+			var shown []string
+			for _, g := range groups {
+				shown = append(shown, titles[g])
+			}
+			link.Tip, link.Groups, link.Titles = "Your spaces: "+strings.Join(shown, ", "), groups, titles
 			if len(groups) == 1 {
 				link.Href = wiki.GroupHomeURL(groups[0])
-				if p, ok := sv.wk.GroupPlace(groups[0]); ok {
-					link.Tip = "@" + groups[0] + ": " + sv.wk.WhoSees(p) + " its pages"
+				if p, ok := sv.wk.PlaceAt(wiki.SpaceFolder(groups[0])); ok {
+					link.Tip = titles[groups[0]] + ": " + sv.wk.WhoSees(p) + " its pages"
 				}
-				link.Name, link.Groups = groups[0], nil
+				link.Name, link.Groups = titles[groups[0]], nil
 			}
 		}
 		if m[0] == "tasks" {
@@ -284,7 +304,7 @@ func (sv *Server) currentModule(rq *wiki.Req) string {
 		return "tasks"
 	case "/notes":
 		return "notes"
-	case "/groups":
+	case "/groups", "/spaces":
 		return "groups"
 	case "/search", "/login", "/assistant", "/password", "/notifications", "/oauth/authorize", "/updates":
 		return ""
@@ -402,6 +422,10 @@ type pageShell struct {
 	// Groups: the groups whose places are theirs (SpacesFor), for the
 	// search modal's Where menu; nil without users or actions.
 	Groups []string
+	// SpaceTitles: what each of Groups is called on the screen, by its
+	// name, for every menu and form that offers a space: they show the
+	// title and send the name.
+	SpaceTitles map[string]string
 }
 
 // view: what every view's data embeds, its fields the template's; page
@@ -440,6 +464,7 @@ func (sv *Server) page(w http.ResponseWriter, rq *wiki.Req, status int, name, ti
 	}
 	if sh.Users {
 		sh.Groups = sv.wk.SpacesFor(rq.User)
+		sh.SpaceTitles = sv.spaceTitles(sh.Groups)
 	}
 	sh.Settings, sh.SettingsTab = sv.settingsTabs(rq), o.settings
 	sh.Usage = sv.seesUsage(rq)
@@ -513,7 +538,7 @@ func (sv *Server) settingsTabs(rq *wiki.Req) []settingsTab {
 		tabs = append(tabs, settingsTab{"notifications", "Notifications", "/notifications"})
 	}
 	if rq.User.Name != "" {
-		tabs = append(tabs, settingsTab{"groups", "Groups", "/groups"})
+		tabs = append(tabs, settingsTab{"groups", "Groups", "/groups"}, settingsTab{"spaces", "Spaces", "/spaces"})
 	}
 	if sv.seesUsage(rq) && sv.wk.Settings().AuthOn() {
 		tabs = append(tabs, settingsTab{"usage", "Usage", "/usage"})

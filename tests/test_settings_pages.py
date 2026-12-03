@@ -53,7 +53,7 @@ def crumbs(text):
     return re.findall(r'class="breadcrumb-sep">›</span><(?:span|a [^>]*)>([^<]+)<', text)
 
 
-ALL = [("/assistant", "Assistant"), ("/password", "Password"), ("/groups", "Groups")]
+ALL = [("/assistant", "Assistant"), ("/password", "Password"), ("/groups", "Groups"), ("/spaces", "Spaces")]
 
 
 class TestWithUsers:
@@ -69,7 +69,8 @@ class TestWithUsers:
     @pytest.mark.parametrize("path, label, heading", [
         ("/assistant", "Assistant", "Connect an assistant"),
         ("/password", "Password", "Change your password"),
-        ("/groups", "Groups", "Groups")])
+        ("/groups", "Groups", "Groups"),
+        ("/spaces", "Spaces", "Spaces")])
     def test_each_page_shows_the_others_as_tabs(self, client, users, path, label, heading):
         text = body(login(client, "bob"), path)
         assert tabs(text) == (ALL, label)
@@ -105,10 +106,10 @@ class TestWithUsers:
     def test_a_shared_account_has_no_password_tab(self, client, users):
         login(client, "demo")
         text = body(client, "/assistant")
-        assert tabs(text) == ([("/assistant", "Assistant"), ("/groups", "Groups")], "Assistant")
+        assert tabs(text) == ([("/assistant", "Assistant"), ("/groups", "Groups"), ("/spaces", "Spaces")], "Assistant")
         assert menu(text)[2] == ("/assistant", "Settings")
         # Its password page, opened by its address, says why, under the tabs it has.
-        assert tabs(body(client, "/password")) == ([("/assistant", "Assistant"), ("/groups", "Groups")], None)
+        assert tabs(body(client, "/password")) == ([("/assistant", "Assistant"), ("/groups", "Groups"), ("/spaces", "Spaces")], None)
 
 
 class TestWithoutUsers:

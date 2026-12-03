@@ -216,7 +216,7 @@ def test_several_groups_are_listed(page, wiki, monkeypatch):
     pill.click()
     expect(menu).to_be_visible()
     expect(pill).to_have_attribute("aria-expanded", "true")
-    expect(menu.get_by_role("menuitem")).to_have_text(["👥 dev", "👥 ops", "👥 product", "All your groups"])
+    expect(menu.get_by_role("menuitem")).to_have_text(["👥 dev", "👥 ops", "👥 product", "All your spaces"])
     expect(menu.get_by_role("menuitem").first).to_be_focused()
     b, m = box_of(pill), box_of(menu)
     assert m["y"] >= b["y"] + b["height"] and abs(m["x"] - b["x"]) < 4      # under the pill
@@ -232,11 +232,11 @@ def test_several_groups_are_listed(page, wiki, monkeypatch):
     expect(page.locator(".module-switch .module-link[data-module='groups']")).to_have_attribute("aria-current", "page")
     # The list of them is the menu's last entry (and where g g, a phone's tab and a browser without JavaScript go).
     page.locator('.module-switch .module-link[data-module="groups"]').click()
-    menu.get_by_role("menuitem", name="All your groups").click()
-    page.wait_for_url("**/groups")
-    expect(page.locator(".groups-list .group-name")).to_have_text(["👥 dev", "👥 ops", "👥 product"])
-    expect(page.locator(".groups-list li").last).to_contain_text("everyone in design (bob) and dev (alice)")   # by which way
-    page.locator(".groups-list li").last.locator("a").first.click()
+    menu.get_by_role("menuitem", name="All your spaces").click()
+    page.wait_for_url("**/spaces")
+    expect(page.locator(".spaces-list .group-name")).to_have_text(["👥 Wiki (main)", "👥 dev", "👥 ops", "👥 product"])
+    expect(page.locator(".spaces-list li").last).to_contain_text("@product:writes")   # its member list as written
+    page.locator(".spaces-list li").last.locator("a").first.click()
     page.wait_for_url("**/page/spaces/product/index")
     expect(page.locator("h1 .group-mark")).to_have_text("👥 product")
 

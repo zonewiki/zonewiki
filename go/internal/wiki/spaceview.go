@@ -1,0 +1,127 @@
+// What the Spaces page shows of the spaces (docs/spec/spaces.md, Managing
+// a space, What an admin does): to a user the spaces they are in, each
+// with its member list as written and the people it comes to, their role
+// and what they may do with it; to an admin besides every space there is,
+// how many pages each holds, those without an owner, the folders in
+// spaces/ that are no space, and the entries that name no one or can't be
+// read. No space is shown to anyone who isn't in it but an admin, its
+// name neither.
+
+package wiki
+
+import (
+	"path"
+	"slices"
+	"strings"
+)
+
+// SpaceShown: a space as the Spaces page shows it to someone.
+type SpaceShown struct {
+	Space
+	People  []string // the users its list takes in, A–Z
+	Owns    bool     // the one it is shown to owns it
+	In      bool     // the one it is shown to is in it
+	Manages bool     // they change its list and title and end it (ManagesSpace)
+	Leaves  bool     // the list names them, and theirs isn't its last owning entry
+	Pages   int      // how many pages its folder holds
+	NoOwner bool     // no entry that owns takes in anyone who may change things
+	NoOne   []string // its entries that name no user and no group of the wiki
+	Main    bool     // the main space: never ended, its home the wiki's
+}
+
+// SpacesOf: the spaces user is in, as the Spaces page shows them: the
+// main space first, where they are in it, then the made ones
+// (SpacePlaces), A–Z by name.
+func (wk *Wiki) SpacesOf(user Asker) []SpaceShown {
+	var out []SpaceShown
+	pages := wk.spacePages()
+	if Everyone().Sees(wk, user) {
+		if sp, ok := wk.spaceShown(user, mainSpaceFile, pages); ok {
+			out = append(out, sp)
+		}
+	}
+	for _, p := range wk.SpacePlaces(user) {
+		if sp, ok := wk.spaceShown(user, path.Base(p.Folder()), pages); ok {
+			out = append(out, sp)
+		}
+	}
+	return out
+}
+
+// EverySpace: every space there is a file of, the main one first, the
+// ended ones too, as the Spaces page shows them to user, an admin; nil for
+// anyone else.
+func (wk *Wiki) EverySpace(user Asker) []SpaceShown {
+	if !wk.Settings().IsAdmin(user.Name) {
+		return nil
+	}
+	var out []SpaceShown
+	pages := wk.spacePages()
+	for _, name := range append([]string{mainSpaceFile}, wk.SpaceNames()...) {
+		if sp, ok := wk.spaceShown(user, name, pages); ok {
+			out = append(out, sp)
+		}
+	}
+	return out
+}
+
+// spaceShown: the space name (main: the main space), as shown to user,
+// with pages its count of pages (spacePages).
+func (wk *Wiki) spaceShown(user Asker, name string, pages map[string]int) (SpaceShown, bool) {
+	sp, ok := wk.spaceOf(name)
+	p, placed := managedPlace(name)
+	if !ok || !placed {
+		return SpaceShown{}, false
+	}
+	v := SpaceShown{Space: sp, People: wk.PlaceSeers(p), Owns: p.OwnedBy(wk, user), In: p.Sees(wk, user),
+		Manages: wk.ManagesSpace(user, name), Pages: pages[name]}
+	s := wk.Settings()
+	named := entryNames(s)
+	for _, e := range sp.Entries {
+		if e.Who != everyoneEntry && e.Who != adminsEntry && !named[e.Who] {
+			v.NoOne = append(v.NoOne, e.Who)
+		}
+	}
+	v.Main = name == mainSpaceFile
+	if i := slices.IndexFunc(sp.Entries, func(e SpaceEntry) bool { return e.Who == user.Name }); i >= 0 && v.In && !sp.Ended {
+		rest := slices.Delete(slices.Clone(sp.Entries), i, i+1)
+		v.Leaves = keepsOwner(rest)
+	}
+	v.NoOwner = !sp.Ended && sp.Broken == ""
+	for name, m := range wk.listPeople(sp.Name, sp.Entries) {
+		if m.owns() && !s.IsViewer(wk, name) {
+			v.NoOwner = false
+		}
+	}
+	return v, true
+}
+
+// spacePages: how many pages each space holds, by its name: a made
+// space's folder, the main space (main) the pages outside spaces/.
+func (wk *Wiki) spacePages() map[string]int {
+	out := map[string]int{}
+	for _, p := range wk.SortedPages() {
+		switch {
+		case InGroupFolder(p.Slug) && !InUserFolder(p.Slug):
+			_, rest, _ := strings.Cut(p.Slug, "/")
+			name, _, _ := strings.Cut(rest, "/")
+			out[name]++
+		case wk.PlaceOf(p.Slug).Shared():
+			out[mainSpaceFile]++
+		}
+	}
+	return out
+}
+
+// FoldersNoSpace: the folders in spaces/ that are no space, for an admin:
+// what lies there outside the users' folders that no space's file is of
+// (StraySpaces, less the folders of spaces whose list takes in no one).
+func (wk *Wiki) FoldersNoSpace() []string {
+	var out []string
+	for _, f := range wk.StraySpaces() {
+		if _, ok := wk.Space(path.Base(f)); !ok {
+			out = append(out, f)
+		}
+	}
+	return out
+}

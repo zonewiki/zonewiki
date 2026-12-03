@@ -1,0 +1,101 @@
+"""Spaces in the browser (docs/spec/users.md, Making and managing a space):
+Settings › Spaces makes a space, manages its members and title, leaves it
+and removes it."""
+
+import pytest
+from playwright.sync_api import expect
+
+from tests import settings
+
+
+@pytest.fixture()
+def bob(page, wiki, monkeypatch):
+    """The browser, signed in as bob; alice and carol are users too."""
+    monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "t1"), "bob": ("pw", "t2"), "carol": ("pw", "t3")})
+    page.request.post("/login", form={"username": "bob", "password": "pw"})
+    return page
+
+
+def row(page, name):
+    return page.locator(f'.spaces-list li[data-space="{name}"]')
+
+
+def make_garden(page):
+    page.goto("/spaces")
+    page.get_by_label("The space's name").fill("garden")
+    page.get_by_label("Its title").fill("The garden")
+    page.get_by_label("Who else is in it").fill("alice")
+    page.get_by_role("button", name="Make the space").click()
+    page.wait_for_url("**/page/spaces/garden/index")
+
+
+def test_make_a_space_from_settings(bob, wiki):
+    """Spaces is a tab of Settings beside Groups; Make the space goes to
+    its home, which asks what it is for, and the space is listed with its
+    members and the pill in the switcher by its title."""
+    bob.goto("/page/index")
+    bob.locator(".top-user").click()
+    bob.get_by_role("menuitem", name="Settings").click()
+    bob.get_by_role("navigation", name="Settings").get_by_role("link", name="Spaces").click()
+    bob.wait_for_url("**/spaces")
+    make_garden(bob)
+    expect(bob.locator("h1").first).to_contain_text("The garden")
+    expect(bob.locator(".page-content em").first).to_have_text("What is this space for? A team, a project: say it here in a line or two.")
+    expect(bob.locator('.module-switch .module-link[data-module="groups"] .module-label')).to_have_text("The garden")
+    bob.goto("/spaces")
+    expect(row(bob, "garden").locator(".group-who")).to_contain_text("alice:writes, bob:owns")
+    expect(row(bob, "garden").locator(".group-who")).to_contain_text("you own it")
+
+
+def test_manage_a_spaces_members_asks_first(bob, wiki):
+    """Taking alice out says whom it takes the space from; Yes makes the
+    change. The title changes under Manage… too."""
+    make_garden(bob)
+    bob.goto("/spaces")
+    r = row(bob, "garden")
+    r.locator(".space-manage summary").click()
+    r.get_by_label("Members").fill("bob:owns, carol")
+    r.get_by_role("button", name="Save").first.click()
+    ask = bob.locator(".space-ask")
+    expect(ask).to_contain_text("alice will no longer see The garden")
+    expect(ask).to_contain_text("carol will see it")
+    assert "alice" in (wiki.root / ".zone/spaces/garden").read_text()
+    ask.get_by_role("button", name="Yes, do it").click()
+    expect(bob.locator(".users-done")).to_contain_text("Saved who is in The garden")
+    expect(row(bob, "garden").locator(".group-who")).to_contain_text("bob:owns, carol:writes")
+    row(bob, "garden").locator(".space-manage summary").click()
+    row(bob, "garden").get_by_label("Title").fill("Beds")
+    row(bob, "garden").get_by_role("button", name="Save").nth(1).click()
+    expect(bob.locator(".users-done")).to_have_text("The space is called Beds now.")
+
+
+def test_leave_a_space(bob, wiki, page):
+    """alice, named in the list, leaves by Leave…; the page then names no
+    space."""
+    make_garden(bob)
+    bob.request.post("/logout")
+    bob.request.post("/login", form={"username": "alice", "password": "pw"})
+    bob.goto("/spaces")
+    r = row(bob, "garden")
+    r.locator(".space-leave summary").click()
+    r.get_by_role("button", name="Leave The garden").click()
+    expect(bob.locator(".users-done")).to_have_text("You left the space. Its owners can put you back.")
+    expect(row(bob, "garden")).to_have_count(0)
+
+
+def test_remove_a_space_and_its_pages(bob, wiki):
+    """Remove… asks what becomes of its pages; Delete them, then Yes: the
+    space is gone from the list and its pages from the wiki."""
+    make_garden(bob)
+    wiki.write("spaces/garden/beds", "# Beds\n")
+    bob.goto("/spaces")
+    r = row(bob, "garden")
+    r.locator(".space-manage summary").click()
+    r.get_by_label("Delete them").check()
+    r.get_by_role("button", name="Remove…").click()
+    ask = bob.locator(".space-ask")
+    expect(ask).to_contain_text("Remove The garden and delete its 2 pages?")
+    ask.get_by_role("button", name="Yes, do it").click()
+    expect(bob.locator(".users-done")).to_have_text("Removed the space. Its name stays taken.")
+    expect(row(bob, "garden")).to_have_count(0)
+    assert not (wiki.root / "spaces/garden").exists()

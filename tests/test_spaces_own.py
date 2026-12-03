@@ -1,0 +1,279 @@
+"""Spaces made and managed in the browser (docs/spec/spaces.md, Using a
+space): whoever may write makes a space on /spaces and owns it; its owners,
+and an admin who isn't in it, change its member list and title and remove
+it; whoever its list names leaves it, but its last owner. Each change is a
+write, so a viewer who owns changes nothing. A change that takes the space
+from anyone, or shows it to anyone new, is asked first, and so is an end.
+A space's name is taken for good, and shown to no one outside it but an
+admin.
+
+alice, bob and carol are editors, dana an admin, vera a viewer; carol is in
+dev (a group on the host, whose space spaces/dev/ the fixtures write as
+`@dev:writes`). alice makes the space garden with bob in it."""
+
+import html
+import re
+import subprocess
+import time
+
+import pytest
+
+from tests import settings
+from tests.conftest import HOST
+
+USERS = {name: (f"{name}-pw", f"{name}-token") for name in ("alice", "bob", "carol", "dana", "vera")}
+
+
+def git(wiki, *args):
+    return subprocess.run(["git", *args], cwd=wiki, capture_output=True, text=True, check=True,
+                          env=settings.GIT_ENV).stdout.strip()
+
+
+@pytest.fixture()
+def wiki(git_wiki_dir, monkeypatch):
+    monkeypatch.setattr(settings, "USERS", dict(USERS))
+    monkeypatch.setattr(settings, "USER_SETTINGS", {"carol": {"groups": "dev"}, "dana": {"role": "admin"}, "vera": {"role": "viewer"}})
+    w = git_wiki_dir
+    (w / "spaces/dev").mkdir(parents=True)
+    (w / "spaces/dev/notes.md").write_text("# Dev notes\n")
+    (w / "groups/attic").mkdir(parents=True)
+    (w / "groups/attic/diary.md").write_text("# Diary\n\nonlythem\n")
+    git(w, "add", "-A")
+    git(w, "commit", "-q", "-m", "The wiki")
+    git(w, "rm", "-q", "-r", "groups")
+    git(w, "commit", "-q", "-m", "Gone")
+    return w
+
+
+def sign_in(client, name):
+    client.post("/logout", headers=HOST)
+    assert client.post("/login", data={"username": name, "password": USERS[name][0]}, headers=HOST).status_code == 302
+    return client
+
+
+def until(check):
+    for _ in range(60):       # a change of a space's file waits for the requests running
+        if check():
+            return True
+        time.sleep(0.1)
+    return check()
+
+
+def body(resp):
+    return html.unescape(resp.get_data(as_text=True))
+
+
+def page(client, path="/spaces"):
+    return body(client.get(path, headers=HOST))
+
+
+def space_file(wiki, name):
+    path = wiki / ".zone/spaces" / name
+    return path.read_text() if path.exists() else ""
+
+
+def write_space(wiki, name, text):
+    path = wiki / ".zone/spaces" / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+    path.chmod(0o600)
+    time.sleep(1.1)           # a look at the spaces' files is at most once a second
+
+
+def make(client, name, members="", title=""):
+    return client.post("/spaces", data={"name": name, "title": title, "members": members}, headers=HOST)
+
+
+def garden(client, wiki):
+    """alice makes the garden with bob, and opens its home."""
+    sign_in(client, "alice")
+    resp = make(client, "garden", "bob", "The garden")
+    assert resp.status_code == 303 and resp.headers["Location"] == "/groups/garden?made", body(resp)[:500]
+    assert until(lambda: client.get("/groups/garden", headers=HOST).status_code == 302)
+    return resp
+
+
+def test_whoever_may_write_makes_a_space_and_owns_it(client, wiki):
+    """Make the space writes its file (the maker owning it) and nothing
+    else; its home is made at the first visit, committed by its maker.
+    Spaces lists it for who is in it, by its title, and for no one else."""
+    sign_in(client, "alice")
+    text = page(client)
+    assert re.findall(r'data-space="([^"]+)"', text) == ["main"] and 'action="/spaces"' in text   # the main space alone, first
+    assert '<a href="/spaces" aria-current="page">Spaces</a>' in text and '<a href="/groups">Groups</a>' in text   # beside Groups
+    head = git(wiki, "rev-parse", "HEAD")
+    resp = make(client, "Garden", "bob", "The garden")
+    assert resp.status_code == 303 and resp.headers["Location"] == "/groups/garden?made"
+    assert space_file(wiki, "garden") == "members = bob:writes, alice:owns\ntitle = The garden\n"
+    assert git(wiki, "rev-parse", "HEAD") == head and not (wiki / "spaces/garden").exists()
+    resp = client.get("/groups/garden", headers=HOST)
+    assert resp.status_code == 302 and resp.headers["Location"] == "/page/spaces/garden/index"
+    assert (wiki / "spaces/garden/index.md").read_text().startswith("# The garden\n\n_What is this space for?")
+    assert git(wiki, "log", "-1", "--format=%an") == "alice"
+    row = page(client).split('data-space="garden"', 1)[1].split("</li>", 1)[0]
+    assert "The garden" in row and "bob:writes, alice:owns" in row and "alice, bob" in row and "you own it" in row
+    assert 'action="/spaces/garden/members"' in row and "Leave…" not in row       # the last owner doesn't leave
+    sign_in(client, "bob")
+    row = page(client).split('data-space="garden"', 1)[1].split("</li>", 1)[0]
+    assert "you write in it" in row and "Leave…" in row and "Manage…" not in row
+    sign_in(client, "carol")
+    assert "garden" not in page(client).lower()
+
+
+@pytest.mark.parametrize("who", ["vera", "visitor", "token"])
+def test_who_changes_nothing_makes_no_space(client, wiki, who, monkeypatch):
+    if who == "visitor":
+        monkeypatch.setattr(settings, "ENV", {"ZONE_PUBLIC": "edit"})     # a wiki public to edit: a visitor still makes no space
+        client.post("/logout", headers=HOST)
+        headers = HOST
+    elif who == "token":
+        client.post("/logout", headers=HOST)
+        headers = {**HOST, "Authorization": f"Bearer {USERS['alice'][1]}"}
+    else:
+        sign_in(client, who)
+        headers = HOST
+    resp = client.post("/spaces", data={"name": "porch", "members": ""}, headers=headers)
+    assert resp.status_code in (302, 403, 404)          # 302: to the login page, for what has no session
+    assert not (wiki / ".zone/spaces/porch").exists()
+
+
+def test_the_names_a_space_cant_have(client, wiki):
+    """The words that stand for places and people, and what is no name;
+    a user's name and a group's are free (a group has no folder); a name
+    whose history git still holds is taken, and "taken" is all that is said."""
+    sign_in(client, "alice")
+    for name in ("main", "private", "everyone", "admins", "a_b", "x" * 41):
+        resp = make(client, name)
+        assert resp.status_code == 400 and "can't be a space's name" in body(resp), name
+    resp = make(client, "attic")
+    assert resp.status_code == 409 and "The name attic is taken" in body(resp)
+    assert "onlythem" not in body(resp) and "groups/attic" not in body(resp)
+    assert not (wiki / ".zone/spaces/attic").exists()
+    resp = make(client, "dev")                         # the fixtures' space of the group dev
+    assert resp.status_code == 409 and "is taken" in body(resp)
+    assert client.post("/groups", data={"name": "crew", "people": ""}, headers=HOST).status_code == 303
+    for name in ("bob", "crew"):
+        assert make(client, name).status_code == 303, name
+
+
+def test_asking_for_taken_names_is_throttled(client, wiki):
+    """Five taken names are free, the next waits: "taken" tells that a
+    space of the name is or was."""
+    sign_in(client, "alice")
+    for _ in range(5):
+        assert make(client, "attic").status_code == 409
+    resp = make(client, "attic")
+    assert resp.status_code == 429 and "attic" not in body(resp).split("<h1>Spaces</h1>", 1)[1].split("<h2", 1)[0].replace('value="attic"', "")
+
+
+def test_owners_and_an_admin_outside_manage_a_space(client, wiki):
+    """Its owner and an admin who isn't in it change its title; a member
+    who writes, an outsider and a viewer who owns don't. The admin isn't
+    led into its pages, and isn't let in by managing it."""
+    garden(client, wiki)
+    write_space(wiki, "porch", "members = vera:owns, alice:owns\n")
+    for who, status in (("bob", 403), ("carol", 404)):
+        sign_in(client, who)
+        resp = client.post("/spaces/garden/title", data={"title": who}, headers=HOST)
+        assert resp.status_code == status, who
+        assert "garden" not in body(resp).lower() or who == "bob"
+    sign_in(client, "vera")
+    assert client.post("/spaces/porch/title", data={"title": "Vera's"}, headers=HOST).status_code == 403
+    assert client.post("/spaces/porch/members", data={"members": "vera:owns"}, headers=HOST).status_code == 403
+    assert "title" not in space_file(wiki, "porch") and "alice" in space_file(wiki, "porch")
+    sign_in(client, "dana")
+    text = page(client)
+    row = text.split('data-space="garden"', 1)[1].split("</li>", 1)[0]
+    assert "Other spaces" in text and "bob:writes, alice:owns" in row and "1 pages" in row
+    assert 'href="/groups/garden"' not in text and 'href="/page/spaces/garden' not in text
+    resp = client.post("/spaces/garden/title", data={"title": "Beds"}, headers=HOST)
+    assert resp.status_code == 303 and "title = Beds" in space_file(wiki, "garden")
+    assert client.get("/page/spaces/garden/index", headers=HOST).status_code == 404
+    sign_in(client, "alice")
+    assert client.post("/spaces/garden/title", data={"title": "The beds"}, headers=HOST).status_code == 303
+    assert until(lambda: "The beds" in page(client))
+
+
+def test_taking_someone_out_is_asked_first(client, wiki):
+    """Taking bob out says whom it takes the space from, and the change is
+    made only with that list confirmed; letting everyone in says whom it
+    shows the space to. A list keeps an owner, and reads isn't offered."""
+    garden(client, wiki)
+    resp = client.post("/spaces/garden/members", data={"members": "alice:owns"}, headers=HOST)
+    text = body(resp)
+    assert resp.status_code == 200 and "bob will no longer see The garden" in text
+    assert 'name="confirmed" value="alice:owns"' in text and "bob:writes" in space_file(wiki, "garden")
+    resp = client.post("/spaces/garden/members", data={"members": "alice:owns, everyone"}, headers=HOST)
+    assert "carol, dana, vera will see The garden" in body(resp) and "bob will no longer" not in body(resp)   # everyone takes bob in
+    resp = client.post("/spaces/garden/members", data={"members": "alice:owns", "confirmed": "alice:owns"}, headers=HOST)
+    assert resp.status_code == 303 and "members = alice:owns\n" in space_file(wiki, "garden")
+    for members, said in (("alice", "keeps an owner"), ("alice:owns, bob:reads", "can't be given reads"),
+                          ("alice:owns, ghost", "names no user or group"), ("everyone:owns, alice:owns", "isn't an entry")):
+        resp = client.post("/spaces/garden/members", data={"members": members, "confirmed": members}, headers=HOST)
+        assert resp.status_code == 400 and said in body(resp), members
+    assert ":reads" not in page(client)
+    sign_in(client, "bob")
+    assert client.get("/page/spaces/garden/index", headers=HOST).status_code == 404
+
+
+def test_who_is_named_leaves_but_the_last_owner(client, wiki):
+    garden(client, wiki)
+    resp = client.post("/spaces/garden/leave", headers=HOST)
+    assert resp.status_code == 400 and "last owner" in body(resp)
+    sign_in(client, "carol")
+    assert client.post("/spaces/garden/leave", headers=HOST).status_code == 404
+    sign_in(client, "bob")
+    resp = client.post("/spaces/garden/leave", headers=HOST)
+    assert resp.status_code == 303 and resp.headers["Location"] == "/spaces?done=left"
+    assert "bob" not in space_file(wiki, "garden")
+    assert until(lambda: "garden" not in page(client).lower())
+
+
+def test_a_space_removed_deletes_its_pages_and_keeps_its_name(client, wiki):
+    """Remove asks first, then deletes its pages (in git still), keeps its
+    file as ended: no one is in it, its name stays taken."""
+    garden(client, wiki)
+    resp = client.post("/spaces/garden/end", data={"pages": "delete"}, headers=HOST)
+    text = body(resp)
+    assert resp.status_code == 200 and "Remove The garden and delete its 1 pages?" in text and "alice, bob" in text
+    assert (wiki / "spaces/garden/index.md").exists()
+    confirmed = re.search(r'name="confirmed" value="([^"]*)"', text).group(1)
+    resp = client.post("/spaces/garden/end", data={"pages": "delete", "confirmed": confirmed}, headers=HOST)
+    assert resp.status_code == 303 and resp.headers["Location"] == "/spaces?done=ended"
+    assert not (wiki / "spaces/garden").exists() and "ended = yes" in space_file(wiki, "garden")
+    assert until(lambda: client.get("/groups/garden", headers=HOST).status_code == 404)
+    assert "garden" not in page(client).lower()
+    assert make(client, "garden").status_code == 409
+
+
+def test_a_space_removed_moves_its_pages_where_its_owner_writes(client, wiki):
+    garden(client, wiki)
+    sign_in(client, "dana")
+    resp = client.post("/spaces/garden/end", data={"pages": "move", "to": "main", "folder": "beds"}, headers=HOST)
+    assert resp.status_code == 403 and "only by deleting" in body(resp)
+    sign_in(client, "alice")
+    resp = client.post("/spaces/garden/end", data={"pages": "move", "to": "dev", "folder": ""}, headers=HOST)
+    assert resp.status_code == 400 and "You don't write in a space called dev" in body(resp)
+    data = {"pages": "move", "to": "main", "folder": "beds"}
+    resp = client.post("/spaces/garden/end", data=data, headers=HOST)
+    assert "move its 1 pages to beds/ in Wiki" in body(resp)
+    confirmed = re.search(r'name="confirmed" value="([^"]*)"', body(resp)).group(1)
+    assert client.post("/spaces/garden/end", data={**data, "confirmed": confirmed}, headers=HOST).status_code == 303
+    assert (wiki / "beds/index.md").exists() and not (wiki / "spaces/garden").exists()
+
+
+def test_no_outsider_learns_a_spaces_name(client, wiki):
+    """Links that name a space say nothing to who isn't in it, and every
+    refusal reads as for a space that isn't there."""
+    garden(client, wiki)
+    sign_in(client, "carol")
+    for done in ("made", "members", "title"):
+        assert "garden" not in page(client, f"/spaces?done={done}&space=garden").lower()
+    for path in ("/spaces/garden/title", "/spaces/garden/members", "/spaces/garden/leave", "/spaces/garden/end",
+                 "/spaces/nothere/title", "/spaces/nothere/members"):
+        resp = client.post(path, data={"title": "x", "members": "carol:owns", "pages": "delete"}, headers=HOST)
+        assert resp.status_code == 404 and "garden" not in body(resp).lower(), path
+    assert client.get("/groups/garden", headers=HOST).status_code == 404
+    # A space carol is in, but can't move pages to, names no other.
+    resp = client.post("/spaces/dev/end", data={"pages": "move", "to": "garden"}, headers=HOST)
+    assert "garden" not in body(resp).lower().replace('value="garden"', "") or resp.status_code in (403, 404)

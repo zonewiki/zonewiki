@@ -260,7 +260,7 @@ func TestASpacesListIsRefused(t *testing.T) {
 		{"x", []SpaceEntry{{"@everyone", SpaceWrites}}, "isn't an entry"},
 		{"x", []SpaceEntry{{"bob, frank", SpaceWrites}}, "isn't an entry"},
 		{"x", []SpaceEntry{{"bob", SpaceWrites}, {"bob", SpaceOwns}}, "twice"},
-		{"main", []SpaceEntry{{"bob", SpaceWrites}}, "can't be a space's name"},
+		{"private", []SpaceEntry{{"bob", SpaceWrites}}, "can't be a space's name"},
 		{"everyone", []SpaceEntry{{"bob", SpaceWrites}}, "can't be a space's name"},
 		{"~bob", []SpaceEntry{{"bob", SpaceWrites}}, "can't be a space's name"},
 		{"broken", []SpaceEntry{{"bob", SpaceWrites}}, "can't be read"},

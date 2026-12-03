@@ -186,6 +186,12 @@ WRITES = [
     ("POST /groups/{group}/rename", "POST", "/groups/dev/rename", {"data": {"name": "carols"}}),
     ("POST /groups/{group}/leave", "POST", "/groups/dev/leave", {}),
     ("POST /groups/{group}/remove", "POST", "/groups/dev/remove", {"data": {"pages": "delete"}}),
+    # A space: a viewer makes none; one she owns is test_spaces_own.py's (a viewer who owns changes nothing).
+    ("POST /spaces", "POST", "/spaces", {"data": {"name": "carols", "members": "alice"}}),
+    ("POST /spaces/{space}/members", "POST", "/spaces/carols/members", {"data": {"members": "carol:owns"}}),
+    ("POST /spaces/{space}/title", "POST", "/spaces/carols/title", {"data": {"title": "Carol's"}}),
+    ("POST /spaces/{space}/leave", "POST", "/spaces/carols/leave", {}),
+    ("POST /spaces/{space}/end", "POST", "/spaces/carols/end", {"data": {"pages": "delete"}}),
 ]
 
 # Writes that change nothing shared, or are someone else's to check.

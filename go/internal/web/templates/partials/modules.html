@@ -31,8 +31,8 @@
 {{- if ge $open 0}}</span>{{end -}}
 {{- range .links}}{{if .Groups}}
 <div class="groups-menu-backdrop module-menu-backdrop" hidden></div><div class="groups-menu module-menu page-menu" role="menu" aria-label="Your groups" hidden>
-{{- range .Groups}}<a href="/groups/{{.}}" role="menuitem">👥 {{.}}</a>{{end -}}
-<a href="/groups" role="menuitem" class="groups-menu-all">All your groups</a>
+{{- $titles := .Titles}}{{range .Groups}}<a href="/groups/{{.}}" role="menuitem">👥 {{index $titles .}}</a>{{end -}}
+<a href="/spaces" role="menuitem" class="groups-menu-all">All your spaces</a>
 </div>
 {{- end}}{{end -}}
 </nav>

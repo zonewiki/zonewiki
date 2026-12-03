@@ -1,0 +1,111 @@
+{{- /* /spaces: the spaces the user is in, each with its member list as
+    written and the people it comes to, their role, Manage… for who
+    manages it (its list, its title, Remove) and Leave… for who its list
+    names; the form that makes a space; and for an admin every other space
+    there is, those without an owner, the folders in spaces/ that are no
+    space and the entries that name no one (spacesweb.go;
+    docs/spec/spaces.md, Using a space). A space's name links to its pages
+    only for who is in it. */ -}}
+{{define "space"}}
+  {{- $s := .S}}
+  <li data-space="{{$s.Name}}">
+    <span class="group-name">👥 {{if $s.In}}<a href="{{if $s.Main}}/{{else}}/groups/{{$s.Name}}{{end}}">{{$s.Title}}</a>{{else}}{{$s.Title}}{{end}}{{if ne $s.Title $s.Name}} <span class="user-you">({{$s.Name}})</span>{{end}}</span>
+    <span class="group-who">
+      {{- if $s.Ended}}<span class="user-you">ended</span>
+      {{- else if $s.Broken}}<span class="users-error">its file can't be read: {{$s.Broken}}</span>
+      {{- else}}
+      {{- range $i, $e := $s.Entries}}{{if $i}}, {{end}}<span class="space-entry">{{$e}}</span>{{else}}no entry{{end}}
+      <span class="user-you space-people"> · {{if $s.Counted}}{{len $s.People}} people{{else}}{{range $i, $p := $s.People}}{{if $i}}, {{end}}{{$p}}{{else}}nobody{{end}}{{end}}</span>
+      {{- end}}
+      {{- if $s.In}} <span class="user-you space-role">· you {{if $s.Owns}}own it{{else}}write in it{{end}}</span>{{end}}
+      {{- if $.Admin}} <span class="user-you space-pages">· {{$s.Pages}} pages</span>{{end}}
+      {{- if $s.NoOwner}} <span class="users-error space-no-owner">· without an owner</span>{{end}}
+      {{- with $s.NoOne}} <span class="users-error space-no-one">· naming no one: {{range $i, $w := .}}{{if $i}}, {{end}}{{$w}}{{end}}</span>{{end}}
+      {{- with $s.Unread}} <span class="users-error space-unread">· can't be read: {{range $i, $w := .}}{{if $i}}, {{end}}{{$w}}{{end}}</span>{{end}}
+    </span>
+    {{- if $s.Leaves}}
+    <details class="group-manage space-leave">
+      <summary class="btn">Leave…</summary>
+      <form method="post" action="/spaces/{{$s.Name}}/leave" class="group-form">
+        <p class="users-help">Leave {{$s.Title}}? You no longer see its pages, lists and history, at once. Its owners can put you back.</p>
+        <button type="submit" class="btn btn-danger">Leave {{$s.Title}}</button>
+      </form>
+    </details>
+    {{- end}}
+    {{- if $s.Manages}}
+    <details class="group-manage space-manage">
+      <summary class="btn">Manage…</summary>
+      <form method="post" action="/spaces/{{$s.Name}}/members" class="group-form">
+        <label>Members <input type="text" name="members" value="{{$s.MembersText}}" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="@family, anna:owns"></label>
+        <button type="submit" class="btn btn-primary">Save</button>
+        <p class="users-help">Users, @groups, everyone and admins, each writes (the default) or <code>:owns</code>; everyone never owns, and one entry always owns. Taking someone out, or letting someone in, is asked first.</p>
+      </form>
+      <form method="post" action="/spaces/{{$s.Name}}/title" class="group-form">
+        <label>Title <input type="text" name="title" value="{{$s.Title}}" maxlength="200" autocomplete="off"></label>
+        <button type="submit" class="btn">Save</button>
+        <p class="users-help">What the space is called on the screen.{{if not $s.Main}} Its name, {{$s.Name}}, is its address for good.{{end}}</p>
+      </form>
+      {{- if not $s.Main}}
+      <form method="post" action="/spaces/{{$s.Name}}/end" class="group-form space-end">
+        <p class="users-help"><strong>Remove the space.</strong> Its name stays taken. What becomes of its pages:</p>
+        <label><input type="radio" name="pages" value="delete" checked> Delete them</label>
+        {{- if and $s.In $.Targets}}
+        <label><input type="radio" name="pages" value="move"> Move them to
+          <select name="to">{{range $.Targets}}{{if ne .Name $s.Name}}<option value="{{.Name}}">{{.Title}}</option>{{end}}{{end}}<option value="main">the main space</option></select>
+          into the folder <input type="text" name="folder" value="{{$s.Name}}" autocomplete="off" autocapitalize="none" spellcheck="false" aria-label="The folder they go into"></label>
+        {{- else if $s.In}}
+        <label><input type="radio" name="pages" value="move"> Move them to the main space, into the folder <input type="hidden" name="to" value="main"><input type="text" name="folder" value="{{$s.Name}}" autocomplete="off" autocapitalize="none" spellcheck="false" aria-label="The folder they go into"></label>
+        {{- end}}
+        <button type="submit" class="btn btn-danger">Remove…</button>
+      </form>
+      {{- end}}
+    </details>
+    {{- end}}
+  </li>
+{{- end}}
+{{define "body"}}
+{{.BreadcrumbHTML}}
+<div class="sheet settings groups-page spaces-page">
+{{- template "settings_tabs" .Shell}}
+<h1>Spaces</h1>
+{{- with .Done}}<p class="users-done" role="status">{{.}}</p>{{end}}
+{{- with .Error}}<p class="users-error" role="alert">{{.}}</p>{{end}}
+{{- with .Ask}}
+<form method="post" action="{{.Action}}" class="users-error space-ask" role="alert">
+  <p>{{.Text}}</p>
+  {{- range $k, $v := .Fields}}<input type="hidden" name="{{$k}}" value="{{$v}}">{{end}}
+  <button type="submit" class="btn btn-danger">Yes, do it</button> <a href="/spaces" class="btn">Cancel</a>
+</form>
+{{- end}}
+<p>The spaces you are in. Whoever is in a space sees everything in it: its pages, uploads, lists and history.</p>
+{{- if .Spaces}}
+<ul class="groups-list spaces-list">
+  {{- range .Spaces}}{{template "space" (dict "S" . "Admin" $.Admin "Targets" $.Targets)}}{{end}}
+</ul>
+{{- else}}
+<p class="groups-none">You are in no space.</p>
+{{- end}}
+{{- if .MayMake}}
+<h2 id="new">Make a space</h2>
+<form method="post" action="/spaces" class="users-invite groups-new spaces-new">
+  <input type="text" name="name" value="{{.NewName}}" placeholder="Name" required pattern="[a-z0-9][a-z0-9-]*" maxlength="40" title="Lowercase letters, digits and hyphens" autocapitalize="none" autocorrect="off" spellcheck="false" aria-label="The space's name">
+  <input type="text" name="title" value="{{.NewTitle}}" placeholder="Title (optional)" maxlength="200" aria-label="Its title">
+  <input type="text" name="members" value="{{.NewMembers}}" placeholder="with: @family, anna:owns" autocomplete="off" autocapitalize="none" spellcheck="false" aria-label="Who else is in it">
+  <button type="submit" class="btn btn-primary">Make the space</button>
+</form>
+<p class="users-help">You own it. Its name is its address for good; its title is what it is called. Who else is in it writes, or owns with <code>:owns</code>. <a href="/help/teams">More in the manual</a>.</p>
+{{- end}}
+{{- if .Admin}}
+{{- if .Others}}
+<h2 id="others">Other spaces</h2>
+<p class="users-help">As an admin you manage these too: their member lists and titles, and removing them. You don't see their pages unless you are in them.</p>
+<ul class="groups-list spaces-list">
+  {{- range .Others}}{{template "space" (dict "S" . "Admin" $.Admin "Targets" $.Targets)}}{{end}}
+</ul>
+{{- end}}
+{{- with .NoSpace}}
+<p class="users-help groups-stray" role="note"><strong>No space:</strong> {{range $i, $p := .}}{{if $i}}, {{end}}<code>{{$p}}</code>{{end}}. No space's file in <code>.zone/spaces/</code> is of these folders, so no one sees them. Give one a file on the host (zonewiki space add), or move the folder.</p>
+{{- end}}
+{{- end}}
+</div>
+{{end}}

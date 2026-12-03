@@ -420,8 +420,8 @@ func (wk *Wiki) Space(name string) (Space, bool) {
 // in effect, A–Z; those whose file can't be read too.
 func (wk *Wiki) SpaceNames() []string { return wk.Settings().spaces.names() }
 
-// SetSpaceMembers: the space name's member list is entries, written into
-// its file (made when it isn't there: the space is made) with a line in
+// SetSpaceMembers: the space name's member list is entries (main: the
+// main space's), written into its file (made when it isn't there: the space is made) with a line in
 // .zone/spaces.log by by ("" for Zonewiki or the host), and taken up
 // between requests, the next one at the latest. Refused: a name that is no
 // space's, an entry that is none or names one twice, the role reads (not
@@ -429,7 +429,7 @@ func (wk *Wiki) SpaceNames() []string { return wk.Settings().spaces.names() }
 // read, which is left as it is. Who may change a space is the caller's to
 // ask; this writes what it is given.
 func (wk *Wiki) SetSpaceMembers(by, name string, entries []SpaceEntry) error {
-	if !spaceName(name) {
+	if !spaceName(name) && name != mainSpaceFile {
 		return Refuse(msgSpaceName, name, MsgGroupNameRule.With())
 	}
 	words, err := memberWords(entries)
@@ -477,7 +477,7 @@ func spaceTitleBad(title string) bool {
 func (wk *Wiki) SetSpaceTitle(by, name, title string) error {
 	title = strings.TrimSpace(title)
 	switch {
-	case !spaceName(name):
+	case !spaceName(name) && name != mainSpaceFile:
 		return Refuse(msgSpaceName, name, MsgGroupNameRule.With())
 	case spaceTitleBad(title):
 		return Refuse(msgSpaceTitleBad)
