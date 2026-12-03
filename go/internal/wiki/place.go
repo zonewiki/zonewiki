@@ -388,11 +388,14 @@ var privateNameRE = regexp.MustCompile(`(?i)(^|[^` + nameClass + `./-])((?:` + k
 const nameClass = `\p{L}\p{N}\p{M}_`
 
 // namesKeptDir: msg may name a path in a private or a group's folder, or a
-// task's file.
-func namesKeptDir(msg string) bool {
-	low := strings.ToLower(msg)
-	return strings.Contains(low, PrivateDir+"/") || strings.Contains(low, GroupsDir+"/") || strings.Contains(low, TaskFilesDir+"/")
-}
+// task's file, in any case as PlaceOf folds it (keptDirRE).
+func namesKeptDir(msg string) bool { return keptDirRE.MatchString(msg) }
+
+// keptDirRE: the start of a path in a private or a group's folder, or of a
+// task's file, in a text. In any case as EqualFold folds it, which a regex's
+// (?i) does too: ſ is an s and the Kelvin sign a k, where strings.ToLower
+// keeps both, so "groupſ/dev/x" is found as PlaceOf judges it.
+var keptDirRE = regexp.MustCompile(`(?i)(?:` + keptDirs + `|` + TaskFilesDir + `)/`)
 
 // The other ways a user's or a group's folder is spelled in a text, as
 // patterns, each beside what reads it.
@@ -428,12 +431,39 @@ func UploadFolderGlobs() []string {
 
 // taskFile: rel is a task's file (_tasks/files/<id>/…), whose place is the
 // task's (seesTaskFiles), not the folder's.
-func taskFile(rel string) bool { return strings.HasPrefix(strings.ToLower(rel), TaskFilesDir+"/") }
+func taskFile(rel string) bool {
+	_, ok := taskFileOf(rel)
+	return ok
+}
+
+// taskFileOf: what follows the tasks' files' folder in rel
+// ("<id>/_assets/scan.png" of "_tasks/files/<id>/_assets/scan.png"), ok
+// false for a path outside it. The folder's two names in any case, as
+// EqualFold folds them and PlaceOf reads a place's: where file names don't
+// tell case apart, _TASKS/Files/ is that folder too.
+func taskFileOf(rel string) (rest string, ok bool) {
+	dir, files, _ := strings.Cut(TaskFilesDir, "/")
+	first, after, in := strings.Cut(rel, "/")
+	second, rest, deeper := strings.Cut(after, "/")
+	if in && deeper && strings.EqualFold(first, dir) && strings.EqualFold(second, files) {
+		return rest, true
+	}
+	return "", false
+}
+
+// inTasksDir: rel is in the tasks' folder (_tasks/, the folder of the task
+// files, their lists and the tasks' own files), its name in any case as
+// taskFileOf reads it.
+func inTasksDir(rel string) bool {
+	first, _, in := strings.Cut(rel, "/")
+	return in && strings.EqualFold(first, taskfiles.DirName)
+}
 
 // hiddenAs: what a commit message says for a path user may not see.
 func hiddenAs(name string) string {
+	first, _, _ := strings.Cut(name, "/")
 	switch {
-	case strings.HasPrefix(strings.ToLower(name), GroupsDir+"/"):
+	case strings.EqualFold(first, GroupsDir):
 		return "a group's page"
 	case taskFile(name):
 		return "a task's file"

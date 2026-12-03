@@ -1011,3 +1011,45 @@ func TestWhoWritesAtAPlace(t *testing.T) {
 		t.Error("a visitor of a wiki public to read")
 	}
 }
+
+// A path's first names are read as PlaceOf reads them, in any case as
+// EqualFold folds it, where ſ is s and the Kelvin sign K is k: a commit
+// message that spells a hidden path so is hidden all the same (namesKeptDir
+// once lower-cased it with strings.ToLower, which keeps ſ, and showed such
+// a message whole), its words say which kind of place it was, and a task's
+// files spelled so are the task's, a visitor's never (CanSeePath compared
+// the folder's name as it is written, so _TASKS/ was a shared file).
+func TestAPathsFolderIsReadInAnyCaseAsPlaceOfFolds(t *testing.T) {
+	wk := wikitest.New(t, nil)
+	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob")
+	const kelvin = "K"
+	id := "0a1b2c3d-0000-4000-8000-00000000abcd"
+	for _, c := range []struct {
+		msg    string
+		hidden []string
+		want   string
+	}{
+		{"Move groupſ/dev/secret plan to notes/x", []string{"groupſ/dev/secret plan.md"}, "Move a group's page to notes/x"},
+		{"Move groupſ/dev/secret plan to notes/x", nil, "Move a group's page to notes/x"},
+		{"Rename GROUPſ/dev/plan to plan", nil, "Rename a group's page to plan"},
+		{"Rename PRIVATE/alice/plan to plan", nil, "Rename a private page to plan"},
+		{"Upload _taſks/files/" + id + "/_assets/scan.png", nil, "Upload a task's file"},
+		{"Upload _tas" + kelvin + "s/files/" + id + "/_assets/scan.png", nil, "Upload a task's file"},
+		{"Upload _tasks/fileſ/" + id + "/_assets/scan.png", nil, "Upload a task's file"},
+	} {
+		if got := wk.HideNames(wiki.AsUser("bob"), c.msg, c.hidden); got != c.want {
+			t.Errorf("%q: %q, want %q", c.msg, got, c.want)
+		}
+	}
+	for _, rel := range []string{"groupſ/dev/x.md", "_taſks/files/" + id + "/_assets/scan.png",
+		"_tas" + kelvin + "s/files/" + id + "/_assets/scan.png", "_TASKS/FILES/" + id + "/_assets/scan.png"} {
+		if wk.CanSeePath(wiki.AsUser("bob"), rel) {
+			t.Errorf("bob sees %s", rel)
+		}
+	}
+	for _, rel := range []string{"_TASKS/tasks.json", "_taſks/closed.json", "_Tasks/lists/dev/tasks.json"} {
+		if wk.CanSeePath(wiki.AsUser(wiki.Visitor), rel) {
+			t.Errorf("a visitor sees %s", rel)
+		}
+	}
+}

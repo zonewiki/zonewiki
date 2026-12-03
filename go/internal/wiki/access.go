@@ -35,7 +35,6 @@ import (
 	"unicode"
 	"unicode/utf8"
 	"zonewiki/internal/mdtext"
-	"zonewiki/internal/taskfiles"
 )
 
 // A public wiki (ZONE_PUBLIC in the deployment's settings, with users;
@@ -365,13 +364,13 @@ func (wk *Wiki) CanSeePath(user Asker, rel string) bool {
 		return p.Sees(wk, user)
 	}
 	// A task's files: who sees the task.
-	if rest, ok := strings.CutPrefix(rel, TaskFilesDir+"/"); ok {
+	if rest, ok := taskFileOf(rel); ok {
 		if id, _, inFolder := strings.Cut(rest, "/"); inFolder && !wk.seesTaskFiles(user, id) {
 			return false
 		}
 	}
 	// A visitor sees no task, so no task file's history either.
-	return user.Name != Visitor || !strings.HasPrefix(rel, taskfiles.DirName+"/")
+	return user.Name != Visitor || !inTasksDir(rel)
 }
 
 // seesFile: user may see the file at path (in the wiki, as the code holds

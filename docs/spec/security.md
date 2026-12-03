@@ -827,6 +827,9 @@ That text, read as a path, starts with no private folder, so Changes would show 
 
 - **What isn't a clean path is no one's to see** (`cleanPath` in `CanSeePath`: relative, no part empty, `.` or `..`, no control character or backslash, not starting with a double quote).
   So a slip in reading git's output hides a file rather than showing it.
+- **A path's first folders are read in any case, as `PlaceOf` reads them** (`EqualFold`, which a regex's `(?i)` shares: ſ is an s, the Kelvin sign a k):
+  a commit message's paths (`namesKeptDir`, `privateNameRE`, `hiddenAs`) and the tasks' folder (`taskFileOf`, `inTasksDir`),
+  so where file names don't tell case apart `groupſ/dev/x` is hidden as `groups/dev/x` is, `_TASKS/files/<id>/…` is that task's, and nothing in `_Tasks/` is a visitor's to see.
 - **A commit starts in that output only after a NUL**, which no message holds, so a subject can't start another commit in the list.
 - **A commit message names a file its reader may not see as "a private page" or "a group's page"**, whole (`HideNames`).
   That is the commit's own such files by their names, whatever those hold (a space, a comma, a parenthesis, a quote),
