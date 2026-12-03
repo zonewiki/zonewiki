@@ -1220,7 +1220,7 @@ const UndoMost = 50
 // (made by the changes), by slug; the uploads likewise, by their paths in
 // the wiki; and the tasks put back as they were, taken away and brought
 // back, each by its title in quotes (taskUndo.title). Sha: the undo's
-// commit, as HEAD was right after it.
+// commit (gitCommitSha), "" where none was made.
 type undone struct {
 	Sha                                 string
 	Back, gone                          []string
@@ -1640,13 +1640,17 @@ func (wk *Wiki) applyUndo(user Asker, plan *undoPlan, suffix string) (*undone, e
 	if len(plan.steps) > 0 {
 		wk.forgetUsage()
 	}
+	// The undo's commit as git named it when it made it, under CommitMu:
+	// HEAD by now may be another's commit, made right after.
+	var sha string
 	if tw != nil {
-		err = wk.TaskFiles.WriteBothLocked(user, tw.active, tw.closed, message+suffix, paths...)
+		sha, err = wk.TaskFiles.WriteBothCommitted(user, tw.active, tw.closed, message+suffix, paths...)
 	} else {
-		err = NotCommitted(wk.GitCommit(user.Name, message+suffix, paths...))
+		sha, err = wk.gitCommitSha(user.Name, message+suffix, paths...)
+		err = NotCommitted(err)
 	}
-	if err == nil {
-		done.Sha = strings.TrimSpace(wk.RunGit("rev-parse", "--verify", "-q", "HEAD").Stdout)
+	if err == nil && sha != "" {
+		done.Sha, _, _ = wk.CommitOf(sha)
 	}
 	return done, err
 }

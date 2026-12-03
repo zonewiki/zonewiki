@@ -89,8 +89,9 @@ type Store struct {
 	Groups func(user asker.Asker) []string
 	// Commit commits the files a write changed, by user ("": Zonewiki itself);
 	// tasks: the ids of the tasks the write changed (Touched), for the
-	// commit to name.
-	Commit func(user, message string, tasks []string, paths ...string) error
+	// commit to name. sha: the commit it made, as git named it then ("" for
+	// none).
+	Commit func(user, message string, tasks []string, paths ...string) (sha string, err error)
 	// Now: the clock (which year closed tasks belong to the archives).
 	Now func() time.Time
 
@@ -1440,17 +1441,18 @@ func sameTasks(raw []byte, text string) bool {
 }
 
 // CommitFiles commits the task files a write changed, by user, naming the
-// tasks it changed (Touched).
-func (s *Store) CommitFiles(user asker.Asker, message string, changed []string) {
+// tasks it changed (Touched); sha: that commit (Commit), "" for none.
+func (s *Store) CommitFiles(user asker.Asker, message string, changed []string) (sha string) {
 	s.Release()
 	if len(s.othersChanged) > 0 {
-		_ = s.Commit("", "Make room in the tasks' order", nil, s.othersChanged...)
+		_, _ = s.Commit("", "Make room in the tasks' order", nil, s.othersChanged...)
 		s.othersChanged = nil
 	}
 	touched := s.Touched()
 	if len(changed) > 0 {
-		_ = s.Commit(user.Name, message, touched, changed...)
+		sha, _ = s.Commit(user.Name, message, touched, changed...)
 	}
+	return sha
 }
 
 // WriteOpenLocked writes the open tasks (each into its owner's file),
@@ -1466,8 +1468,14 @@ func (s *Store) WriteOpenLocked(user asker.Asker, tasks []*Task, message string,
 // owner and month) in one commit, by user; also: files written with them
 // (the lists' registries) that belong in that commit.
 func (s *Store) WriteBothLocked(user asker.Asker, active, closed []*Task, message string, also ...string) error {
+	_, err := s.WriteBothCommitted(user, active, closed, message, also...)
+	return err
+}
+
+// WriteBothCommitted: WriteBothLocked, and the commit it made (CommitFiles).
+func (s *Store) WriteBothCommitted(user asker.Asker, active, closed []*Task, message string, also ...string) (sha string, err error) {
 	if err := s.MayWrite(user); err != nil {
-		return err
+		return "", err
 	}
 	changed, err := s.writeOpenLocked(user, active)
 	if err == nil {
@@ -1482,8 +1490,7 @@ func (s *Store) WriteBothLocked(user asker.Asker, active, closed []*Task, messag
 			}
 		}
 	}
-	s.CommitFiles(user, message, append(changed, also...))
-	return err
+	return s.CommitFiles(user, message, append(changed, also...)), err
 }
 
 // ArchiveOldClosed rolls earlier months' closed tasks into their
@@ -1518,7 +1525,7 @@ func (s *Store) ArchiveOldClosed() {
 	if moved {
 		msg = "Archive closed tasks"
 	}
-	_ = s.Commit("", msg, s.Touched(), changed...)
+	_, _ = s.Commit("", msg, s.Touched(), changed...)
 }
 
 // FileByListLocked files every task of owners' that is in another folder

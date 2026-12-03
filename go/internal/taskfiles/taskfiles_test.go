@@ -43,7 +43,7 @@ func newStore(t *testing.T, users ...string) *fixture {
 			}
 			return nil
 		},
-		Commit: func(user, message string, tasks []string, paths ...string) error {
+		Commit: func(user, message string, tasks []string, paths ...string) (string, error) {
 			f.touched = append(f.touched, tasks)
 			var rel []string
 			for _, p := range paths {
@@ -51,7 +51,7 @@ func newStore(t *testing.T, users ...string) *fixture {
 				rel = append(rel, filepath.ToSlash(r))
 			}
 			f.commits = append(f.commits, user+"|"+message+"|"+strings.Join(rel, " "))
-			return nil
+			return "", nil
 		},
 		Now: func() time.Time { return f.now },
 	}
@@ -1300,10 +1300,10 @@ func TestIdleArchivesAreForgotten(t *testing.T) {
 func TestAReadDoesntWaitForACommit(t *testing.T) {
 	f := newStore(t)
 	committing, done := make(chan bool), make(chan bool)
-	f.Store.Commit = func(user, message string, tasks []string, paths ...string) error {
+	f.Store.Commit = func(user, message string, tasks []string, paths ...string) (string, error) {
 		committing <- true
 		<-done
-		return nil
+		return "", nil
 	}
 	go func() {
 		f.Lock()

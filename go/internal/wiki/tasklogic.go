@@ -42,8 +42,8 @@ func (wk *Wiki) newTaskStore() *taskfiles.Store {
 
 // commitTasks: the task store's commits (GitCommit), each naming the tasks
 // it changed in its trailers (taskTrailers).
-func (wk *Wiki) commitTasks(user, message string, tasks []string, paths ...string) error {
-	return wk.GitCommit(user, withTrailers(message, taskTrailers(tasks)), paths...)
+func (wk *Wiki) commitTasks(user, message string, tasks []string, paths ...string) (string, error) {
+	return wk.gitCommitSha(user, withTrailers(message, taskTrailers(tasks)), paths...)
 }
 
 // ClosedYearsIn: the years with closed tasks in scope (a list, or ""

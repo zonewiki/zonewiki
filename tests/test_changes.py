@@ -538,6 +538,27 @@ def test_what_an_undo_did_is_said_by_the_server_not_the_link(client, wiki_dir, m
         assert "Undone" not in body and "Not undone" not in body and "diary" not in body, url
 
 
+def test_an_undo_goes_back_with_its_own_commit_though_another_follows_at_once(client, wiki_dir):
+    """The undo's commit is the one it made, not whatever is newest by the
+    time it asks: a commit right after it (here a hook's) isn't taken for it."""
+    save(client, "garden", "# Garden\n\nBeds.\n")
+    save(client, "garden", "# Garden\n\nBeds and paths.\n")
+    page = git(wiki_dir, "log", "-n1", "--format=%H").strip()
+    task = create_task(client, title="Water").get_json()
+    client.put(f"/api/tasks/{task['id']}", json={"title": "Water the beds"}, headers=HOST)
+    tasks = git(wiki_dir, "log", "-n1", "--format=%H").strip()
+    hook = wiki_dir / ".git/hooks/post-commit"
+    hook.write_text('#!/bin/sh\ncase "$(git log -1 --format=%s)" in Undo*)\n'
+                    '  git update-ref HEAD "$(git commit-tree HEAD^{tree} -p HEAD -m Later)" ;;\nesac\n')
+    hook.chmod(0o755)
+    for sha in (page, tasks):                                           # a page's commit, the task store's
+        resp = client.post("/changes/undo", data={"sha": sha}, headers=HOST)
+        assert git(wiki_dir, "log", "-n1", "--format=%s").strip() == "Later"
+        undo = git(wiki_dir, "rev-parse", "HEAD~1").strip()
+        assert resp.headers["Location"] == f"/changes?undone={undo}"
+    hook.unlink()
+
+
 def test_a_commit_that_changed_no_file_is_no_change(client, wiki_dir, monkeypatch):
     """A commit with no file of its own (an empty one, a merge) is no change
     anyone sees all of: undoing it is not found, and Changes says nothing

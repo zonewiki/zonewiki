@@ -282,18 +282,27 @@ func (wk *Wiki) CommitAuthor(name string) string {
 // as written, in the Uncommitted list, and their drafts keep their
 // authors, so a later commit still names them.
 func (wk *Wiki) GitCommit(user, message string, paths ...string) error {
+	_, err := wk.commitPaths(user, message, true, paths...)
+	return err
+}
+
+// gitCommitSha: GitCommit, and the commit it made, as git named it when it
+// made it ("" for none): not HEAD as it is by the time it is asked, which
+// another's commit may have moved on.
+func (wk *Wiki) gitCommitSha(user, message string, paths ...string) (string, error) {
 	return wk.commitPaths(user, message, true, paths...)
 }
 
 // gitCommitQuiet: GitCommit for a write that tells nobody of the names its
 // pages hold (mentions.go): an import brings text written elsewhere.
 func (wk *Wiki) gitCommitQuiet(user, message string, paths ...string) error {
-	return wk.commitPaths(user, message, false, paths...)
+	_, err := wk.commitPaths(user, message, false, paths...)
+	return err
 }
 
-// commitPaths: GitCommit; tells: who the commit's pages name anew is told
-// (tellMentions).
-func (wk *Wiki) commitPaths(user, message string, tells bool, paths ...string) error {
+// commitPaths: GitCommit, and the commit it made (gitCommitSha); tells:
+// who the commit's pages name anew is told (tellMentions).
+func (wk *Wiki) commitPaths(user, message string, tells bool, paths ...string) (string, error) {
 	if !wk.Cfg.GitEnabled {
 		// No history: a write still counts as one (usage.go), by its paths.
 		var rels []string
@@ -303,25 +312,25 @@ func (wk *Wiki) commitPaths(user, message string, tells bool, paths ...string) e
 			}
 		}
 		wk.usageCommit(message, rels)
-		return nil
+		return "", nil
 	}
 	wk.CommitMu.Lock()
 	defer wk.CommitMu.Unlock()
 	rels, candidates, err := wk.commitCandidates(message, paths)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if len(candidates) == 0 {
 		wk.ForgetDrafts(rels...)
-		return nil
+		return "", nil
 	}
 	changed, err := wk.stageCandidates(message, candidates)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if len(changed) == 0 {
 		wk.ForgetDrafts(rels...)
-		return nil
+		return "", nil
 	}
 	return wk.commitChanged(user, message, tells, rels, changed)
 }
@@ -405,9 +414,10 @@ func (wk *Wiki) stageCandidates(message string, candidates []string) ([]string, 
 // commitChanged commits the staged paths changed, by user, and after the
 // commit forgets the drafts of rels, counts the commit (usageCommit,
 // packSoon), notes it for the task files and, with tells, tells who its
-// pages name anew. An error, logged, when git commit fails: then nothing
-// after it is done. Called with CommitMu held.
-func (wk *Wiki) commitChanged(user, message string, tells bool, rels, changed []string) error {
+// pages name anew; the commit, as git commit says it made it (an
+// abbreviation of its sha). An error, logged, when git commit fails: then
+// nothing after it is done. Called with CommitMu held.
+func (wk *Wiki) commitChanged(user, message string, tells bool, rels, changed []string) (string, error) {
 	// Who the pages named before, for who is named anew (mentions.go).
 	var named map[string]string
 	var before []string
@@ -423,7 +433,7 @@ func (wk *Wiki) commitChanged(user, message string, tells bool, rels, changed []
 	}
 	r := wk.RunGit(append(append(args, "--"), changed...)...)
 	if r.Code != 0 {
-		return commitFailed(message, "commit", r)
+		return "", commitFailed(message, "commit", r)
 	}
 	wk.ForgetDrafts(rels...) // committed: no one's draft now
 	wk.usageCommit(message, changed)
@@ -438,7 +448,7 @@ func (wk *Wiki) commitChanged(user, message string, tells bool, rels, changed []
 	if tells {
 		wk.tellMentions(user, sha, named, before)
 	}
-	return nil
+	return sha, nil
 }
 
 // Packing: a commit leaves loose objects (git's own packing after a commit
