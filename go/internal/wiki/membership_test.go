@@ -69,16 +69,19 @@ func memberAskers() map[string]Asker {
 }
 
 // Who is in a place is one question, Place.member: its answer for every
-// kind of place and every kind of asker, with users and without.
+// kind of place and every kind of asker, with users and without. A user is
+// in their own place as its owner, anyone else in any place as a member
+// (a group's space's file says @<group>:writes).
 func TestWhoIsInAPlace(t *testing.T) {
 	in := func(wk *Wiki, user Asker) string {
 		var out []string
 		for _, c := range memberPlaces {
-			switch m := c.p.member(wk, user); {
-			case m == asMember && m.in():
+			m := c.p.member(wk, user)
+			switch way := map[bool]membership{true: asOwner, false: asMember}[c.p.Personal()]; {
+			case m == way && m.in() && m.owns() == c.p.Personal():
 				out = append(out, c.name)
-			case m != notIn || m.in():
-				t.Errorf("%s for %+v: %v, in %v: neither in it nor not", c.name, user, m, m.in())
+			case m != notIn || m.in() || m.owns():
+				t.Errorf("%s for %+v: %v, in %v, owns %v: not the way of being in it its list gives", c.name, user, m, m.in(), m.owns())
 			}
 		}
 		return strings.Join(out, " ")

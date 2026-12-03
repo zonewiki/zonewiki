@@ -196,6 +196,14 @@ type Settings struct {
 	SignupApproval   bool                // an account made by sign-up waits for an admin (pending)
 	NoOAuth          bool                // mcp-oauth = no: assistants connect with a static token only (oauth.go)
 	OAuthLog         bool                // oauth-log = yes: a line in the log for each request of an MCP client's connect (oauthlog.go)
+	// spaces: the spaces' files and their lookups (spacefile.go), carried
+	// with the settings so a request sees one of each from its checks to
+	// its answer; nil: none read, every made space no one's.
+	spaces *spaceBook
+	// from: the settings file these settings were read from (LoadSettings),
+	// which a change of the spaces' files alone keeps (takeSpaces), so its
+	// log line doesn't say the settings changed (tookSettings).
+	from *settingsfile.File
 }
 
 // AuthOn: the wiki has a login gate, a password or users.
@@ -214,7 +222,7 @@ func LoadSettings(f *settingsfile.File) (*Settings, error) {
 	if f == nil {
 		f = settingsfile.Empty()
 	}
-	s := &Settings{Hosts: map[string]bool{}}
+	s := &Settings{Hosts: map[string]bool{}, from: f}
 	for _, p := range SettingParsers {
 		if err := p.parse(s, fileSetting(f, p.Key)); err != nil {
 			return nil, err
@@ -750,9 +758,13 @@ func TokenMatches(given, kept string) bool {
 // never locks everyone out or opens the wiki; health() reports it.
 var ReloadEvery = time.Second
 
-// StartSettings: the settings Zonewiki starts with, and the file's state for
-// reloads.
+// StartSettings: the settings Zonewiki starts with, the spaces' files read
+// with them (those changed since s read them: loadSpaceBook), and the
+// file's state for reloads.
 func (wk *Wiki) StartSettings(s *Settings) {
+	if wk.Cfg != nil {
+		s.spaces = loadSpaceBook(wk.StatePath(spaceFilesDir), s.spaces)
+	}
 	wk.Current.Store(s)
 	wk.settingsErr.Store(nil)
 	wk.reloadMu.Lock()
@@ -779,7 +791,9 @@ func (wk *Wiki) SettingsError() string {
 func (wk *Wiki) ReloadSettings() { _ = wk.reloadSettings() }
 
 // reloadSettings: ReloadSettings, one look at a time from the file's read
-// to the settings put in effect (reloadMu), so two never cross; returns
+// to the settings put in effect (reloadMu), so two never cross; the
+// spaces' files are looked at with it, and where only they changed they
+// are taken up with the settings as they are (takeSpaces). Returns
 // why the file's settings were refused, nil when they were taken or
 // nothing changed. Only settings takeSettings checked are put in effect:
 // the first users (usersCame: format 2 first, noshare in spaces/ too) add
@@ -788,11 +802,18 @@ func (wk *Wiki) ReloadSettings() { _ = wk.reloadSettings() }
 func (wk *Wiki) reloadSettings() error {
 	wk.reloadMu.Lock()
 	defer wk.reloadMu.Unlock()
+	due := time.Since(wk.lastLook) >= ReloadEvery
 	s, f, err := wk.takeSettings()
 	if s == nil {
+		if due {
+			wk.takeSpaces() // the settings as they are, a file with an error too: the spaces' files alone
+		}
 		return err
 	}
 	s, err = wk.usersCame(wk.LatestSettings(), s, f)
+	if s != nil {
+		s.spaces = loadSpaceBook(wk.StatePath(spaceFilesDir), wk.LatestSettings().spaces)
+	}
 	switch {
 	case errors.Is(err, errSettingsMoved):
 		wk.lastStat = nil // the next look takes the newest file
@@ -900,8 +921,15 @@ func (wk *Wiki) betweenRequests(s *Settings) {
 }
 
 // tookSettings: what a change in effect does besides (the remote, the
-// noshare cache), and its line in the log.
+// noshare cache), and its line in the log; for a change of the spaces'
+// files alone (the settings file read as before) that line alone.
 func (wk *Wiki) tookSettings(old, s *Settings) {
+	if old != nil && old.spaces != s.spaces {
+		Logf("took up the spaces' files in %s/%s/: %s", StateDirName, spaceFilesDir, spacesChange(old.spaces, s.spaces))
+	}
+	if old != nil && old.from == s.from {
+		return // the spaces' files alone
+	}
 	Logf("reloaded %s", ConfigName())
 	wk.applySettings(old, s)
 	// Who has an address, and the wiki's timezone, say when the morning's

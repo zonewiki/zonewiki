@@ -371,7 +371,6 @@ func TestMembershipIsAskedInOnePlace(t *testing.T) {
 		"internal/web/groupsweb.go Server.groupsDone":  2, // the Groups page's messages: to who is in the group by the latest settings, and who of those named left it
 		"internal/web/groupsweb.go Server.groupsRoute": 1, // the same, after leaving: no longer in it by the latest settings
 		"internal/web/groupsweb.go Server.showGroups":  1, // the Groups page: the groups of the person in the browser first, by the latest settings
-		"internal/wiki/private.go GroupWho":            1, // a group's people, in words, by the group's name
 		"internal/wiki/tell.go Tellables":              1, // who of a page's readers is in a group: people known by name, not who asks
 		"internal/wiki/users.go Settings.GroupMembers": 1, // how the settings work it out
 		"internal/wiki/users.go Settings.MemberOf":     1, // the same

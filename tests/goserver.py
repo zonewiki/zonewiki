@@ -129,6 +129,54 @@ def write_config(text: str) -> None:
         del _written[path]
 
 
+def group_spaces(text: str) -> dict[str, str]:
+    """The space's file each group a settings file names would have, by the
+    group: `@<group>:writes`, and its owners (owners = … in its [group …]
+    section) as owners, as an upgraded wiki has it
+    (go/internal/wiki/spacefile.go WriteGroupSpaces), so a group's folder,
+    spaces/<group>/, is its people's as it was when a group was its
+    folder's one member. A group is named by a user's groups, a section of
+    its own, or another's includes."""
+    groups: dict[str, list[str]] = {}
+    section = ""
+    for line in text.splitlines():
+        line = line.strip()
+        if line.startswith("[") and line.endswith("]"):
+            section = " ".join(line[1:-1].split())
+            if section.startswith("group "):
+                groups.setdefault(section.removeprefix("group "), [])
+            continue
+        key, _, value = (part.strip() for part in line.partition("="))
+        names = [w.strip().removeprefix("@").lower() for w in value.replace(",", " ").split()]
+        if key in ("groups", "includes") and section:
+            for g in names:
+                groups.setdefault(g, [])
+        elif key == "owners" and section.startswith("group "):
+            groups.setdefault(section.removeprefix("group "), []).extend(names)
+    keep = ("private", "main", "everyone", "admins")
+    return {g: ", ".join([f"@{g}:writes"] + [f"{o}:owns" for o in owners])
+            for g, owners in sorted(groups.items()) if g not in keep}
+
+
+# The spaces' files each wiki got from group_spaces (path → text): one the
+# tests wrote themselves, or changed, is left as it is.
+_spaces_written: dict[Path, str] = {}
+
+
+def write_group_spaces(config: str) -> None:
+    """Gives the wiki a space's file for each group its settings file names
+    (group_spaces), where it has none or the one written here before."""
+    folder = Path(settings.ZONE_DATA) / ".zone" / "spaces"
+    for group, members in group_spaces(config).items():
+        path, text = folder / group, f"members = {members}\n"
+        if path.exists() and path.read_text(encoding="utf-8") != _spaces_written.get(path):
+            continue
+        folder.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+        path.chmod(0o600)
+        _spaces_written[path] = text
+
+
 def password_hash(password: str, iterations: int = 1000) -> str:
     """A password's hash as `zonewiki config passwd` makes it (go/internal/wiki/users.go), with a
     fixed salt so the settings, and so the server, stay the same between
@@ -157,6 +205,7 @@ class GoServer:
         self.env, self.flags = env, list(flags)
         self.config = config_text() if config is None else config
         write_config(self.config)
+        write_group_spaces(self.config)
         base = {k: v for k, v in os.environ.items() if not k.startswith("ZONE_")}
         self.binary = binary()   # built before PATH might lose go
         self.log = open(log, "ab")

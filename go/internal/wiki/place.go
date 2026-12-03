@@ -1,8 +1,9 @@
 // What a place is and where it is kept (docs/spec/users.md): with users, a
 // folder in spaces/ is one user's (spaces/~<user>/, which only that user
-// sees) or a group's (spaces/<group>/, which whoever is in the group sees),
-// and anything outside spaces/ is everyone's; what else lies under spaces/
-// (a page in spaces/ itself, a folder of no user, of no group's name) is no
+// sees) or a made space's (spaces/<name>/, which whoever its file's member
+// list takes in sees: a group's folder is the space of its name), and
+// anything outside spaces/ is everyone's; what else lies under spaces/ (a
+// page in spaces/ itself, a folder of no user, of no space's name) is no
 // one's, and so is all of private/ and groups/ at the wiki's top, where a
 // user's and a group's pages were kept before spaces/. Without users
 // everything is everyone's, and spaces/, private/ and groups/ are ordinary
@@ -175,8 +176,8 @@ func markedHidden(rel string) bool {
 }
 
 // Place: whose a page or a file is, which its path alone says (where
-// something is kept is who sees it): everyone's, one user's, a group's, or
-// no one's. Every question about who sees what is asked of a place, so the
+// something is kept is who sees it): everyone's, one user's, a made
+// space's (a group's folder among them), or no one's. Every question about who sees what is asked of a place, so the
 // answers are here and nowhere else.
 //
 // A place nobody named is no one's: place{}, a variable or a field left as
@@ -198,7 +199,7 @@ const (
 	OfNoOne    PlaceKind = iota // the first, so a place's zero value: in spaces/ but in no user's folder nor a group's ("spaces/~carol/x", "spaces/~alice" itself, "spaces/x_y/z"), or in private/ or groups/
 	OfEveryone                  // shared: outside spaces/, private/ and groups/, or a wiki without users
 	OfUser                      // in spaces/~<user>/
-	OfGroup                     // in spaces/<group>/: its members', whoever they are now (nobody, too)
+	OfGroup                     // in spaces/<name>/: a made space's, whoever its file's list takes in now (nobody, too; with no file, nobody)
 	ofTask                      // a task's files, in _tasks/files/<id>/: whoever sees the task (PlaceOfTask; no page is there, so PlaceOf never says it)
 )
 
@@ -222,14 +223,15 @@ var taskFolderRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)
 func PlaceOfTask(id string) Place { return Place{ofTask, id} }
 
 // PlaceOf: the place of the page slug, or of the file rel (slash-separated,
-// relative to the wiki): spaces/~<user>/… is that user's, spaces/<group>/…
-// that group's, anything else in spaces/ no one's, and so is spaces itself
-// and all of private/ and groups/ (the names alone too, a page "private"
-// at the top), the rest everyone's. A group's folder is its group's whether
-// or not anyone is in the group: so what is shared never depends on who is
-// in which group, and emptying a group publishes nothing. A user's folder
-// starts with "~", which no group's name does, so spaces/alice/ is the
-// group alice's, never the user's. Without users nothing is private. It
+// relative to the wiki): spaces/~<user>/… is that user's, spaces/<name>/…
+// the made space's of that name (spaceName), anything else in spaces/ no
+// one's, and so is spaces itself and all of private/ and groups/ (the
+// names alone too, a page "private" at the top), the rest everyone's. A
+// space's folder is its space's whether or not its list takes anyone in,
+// or there is a file of it: so what is shared never depends on who is in
+// which space, and emptying a list publishes nothing. A user's folder
+// starts with "~", which no space's name does, so spaces/alice/ is the
+// space alice's, never the user's. Without users nothing is private. It
 // is judged as SafePath opens it, cleaned ("spaces/~bob/../~alice/x" is
 // alice's), and in any case: where file names don't tell case apart,
 // "Spaces/~Alice" is spaces/~alice, and so is "SPACES" or "ſpaces" (ſ is
@@ -258,7 +260,30 @@ func (wk *Wiki) PlaceOf(rel string) Place {
 		return Place{Kind: OfNoOne}
 	case mine && user != "" && s.Users[user] != nil:
 		return Place{OfUser, user}
-	case !mine && GroupNameRE.MatchString(name):
+	case !mine:
+		return spacePlace(name)
+	}
+	return Place{Kind: OfNoOne}
+}
+
+// spaceName: name can be a made space's, the name of its folder in
+// spaces/ and of its file in .zone/spaces/: as a group's may be
+// (GroupNameRE), but none of the words that stand for a place or an entry
+// wherever a space is named (private, main, everyone, admins), so that no
+// folder of such a name is ever read as a made space's.
+func spaceName(name string) bool {
+	switch name {
+	case closedPrivate, "main", everyoneEntry, adminsEntry:
+		return false
+	}
+	return GroupNameRE.MatchString(name)
+}
+
+// spacePlace: the place of the made space name, whose folder is
+// spaces/<name>/: who is in it is what its file says, and with no file no
+// one; no one's for a name no space can have (spaceName).
+func spacePlace(name string) Place {
+	if spaceName(name) {
 		return Place{OfGroup, name}
 	}
 	return Place{Kind: OfNoOne}
@@ -321,7 +346,7 @@ func (wk *Wiki) HistoryPlaceOf(rel string) Place {
 		return Place{OfUser, strings.TrimPrefix(name, userMark)}
 	case asciiLower(dir) == closedGroups && inside && GroupNameRE.MatchString(name),
 		asciiLower(dir) == SpacesDir && !mine && GroupNameRE.MatchString(name):
-		return Place{OfGroup, name}
+		return spacePlace(name)
 	case asciiLower(dir) == SpacesDir, strings.EqualFold(dir, SpacesDir):
 		return Place{Kind: OfNoOne} // a spelling the name check (:(icase), A–Z alone) can't find
 	}
@@ -532,10 +557,7 @@ func (wk *Wiki) OwnerPlace(owner Owner) Place {
 		return Everyone()
 	}
 	if g, ok := owner.Group(); ok {
-		if GroupNameRE.MatchString(g) {
-			return Place{OfGroup, g}
-		}
-		return Place{Kind: OfNoOne}
+		return spacePlace(g)
 	}
 	u, _ := owner.User()
 	return Place{OfUser, u}

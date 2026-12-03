@@ -264,9 +264,10 @@ func TestMoveToSpaces(t *testing.T) {
 	if Exists(wk.StatePath("index", "groups")) || Exists(wk.spacesJournal()) {
 		t.Error("the old index or the journal is still there")
 	}
-	// Who sees what.
+	// Who sees what: ops, which nobody is in, is its owner bob's, whom its
+	// space's file names as its owner.
 	sees := map[string][]string{"spaces/~alice/plan": {"alice"}, "spaces/~bob/diary": {"bob"}, "spaces/dev/roadmap": {"alice"},
-		"spaces/~ghost/old": nil, "spaces/ops/notes": nil, "private/notes": nil, "notes/shared": {"alice", "bob"}}
+		"spaces/~ghost/old": nil, "spaces/ops/notes": {"bob"}, "private/notes": nil, "notes/shared": {"alice", "bob"}}
 	for slug, who := range sees {
 		for _, u := range []string{"alice", "bob"} {
 			if got := wk.CanSee(AsUser(u), slug); got != slices.Contains(who, u) {
@@ -358,7 +359,7 @@ func comparable(t *testing.T, wk *Wiki) map[string]string {
 	t.Helper()
 	files := wikiFiles(t, wk)
 	for k := range files {
-		if k == "HEAD" || k == ".zone/config" || strings.HasPrefix(k, ".zone/usage") || strings.HasPrefix(k, ".git/") {
+		if k == "HEAD" || k == ".zone/config" || k == ".zone/spaces.log" || strings.HasPrefix(k, ".zone/usage") || strings.HasPrefix(k, ".git/") {
 			delete(files, k)
 		}
 	}

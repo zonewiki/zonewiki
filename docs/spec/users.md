@@ -3,7 +3,7 @@
 Part of Zonewiki's spec (see `AGENTS.md` for the index).
 
 Several people on one wiki: each signs in with their own name and password, their changes are committed in their name, and an assistant connected with their MCP token acts as them.
-Everything in the wiki is shared and editable by every user, except each user's private folder, `spaces/~<name>/`, and their private tasks, which only they see, and a group's folder, `spaces/<group>/`, which only its members see.
+Everything in the wiki is shared and editable by every user, except each user's private folder, `spaces/~<name>/`, and their private tasks, which only they see, and a made space's folder, `spaces/<name>/`, which only those its member list takes in see (a group's folder is the space of its name, whose list names the group).
 
 Users are `[user NAME]` sections of the wiki's settings file, `.zone/config` (below).
 Without them none of this applies: one password (or none) and one MCP token, and Zonewiki commits as itself.
@@ -16,7 +16,7 @@ Three rules; the rest of this file is how they are kept.
 
 1. **A folder is yours, a group's, or everyone's.**
    `spaces/~<you>/` holds your private pages, your uploads (`_assets/`) and your private tasks (`_tasks/`): no one else sees it in Zonewiki, in search, in history, or through their assistant.
-   `spaces/<group>/` holds a group's pages and their uploads: its members see and change them, and to anyone else they are not there (Group pages, below).
+   `spaces/<name>/` holds a made space's pages and their uploads: whoever its member list (`.zone/spaces/<name>`) takes in sees and changes them, and to anyone else they are not there; a group's folder is the space of the group's name, whose list says `@<group>:writes` (Group pages, below).
    Everything outside `spaces/` is shared, and every user may change it, but a viewer, who changes nothing (Roles, below).
    `private/` and `groups/` at the wiki's top are no one's: what lies there no one sees (an earlier Zonewiki kept a user's and a group's pages there: the first start of this one moves them into `spaces/`, The move into spaces/ in `docs/spec/deployment.md`).
    What the history holds there, from before `spaces/`, is read by who is in the place it became (History from before spaces/, below).
@@ -646,7 +646,8 @@ A group without a section is its name on users, as above.
 
 A project is six names from three teams, and nobody should wait for an admin to have a place for it (`go/internal/wiki/groups.go`, `groups.html`).
 On **Groups** (`/groups`: a tab of the user menu's **Settings**, **All your groups** in the pill's menu, a link in the shortcuts dialog) whoever may write makes a group: a name, and who else is in it.
-They are in it and are its **owner**; from the next request `spaces/<name>/` is its people's and a task list can be for `@<name>`, as with any group.
+They are in it and are its **owner**; from the next request a task list can be for `@<name>`, as with any group.
+Its folder, `spaces/<name>/`, is its people's once a space's file of that name names the group (A space's member list, in Group pages below), which making a group doesn't write yet: until then the folder is no one's.
 **Make the group** then goes to the group's home (`/groups/<name>?made`, which makes it: A group's home in Group pages, below), where they say what the group is for and start its first page.
 Should the settings not be in effect yet (they change between requests, and another request may still run), `?made` goes to `/groups` instead, saying "Made the group …" (`groupsDone`, of a group there is only), never to a 404.
 The page says what a group is for in the words people use: a team's or a project's own place, which only its people see;
@@ -721,7 +722,7 @@ The groups' names are no secret among a wiki's users (the users' Groups field an
 | **Other groups** (`#others`) | under their own, every other group there is (`KnownGroups`: someone is in it, it has a section, or a group includes it), each with who is in it and by which way, "owned by anna" when it has owners, "has pages" when its folder is there, and **Manage…** |
 | **Everyone in** (under every group's Manage…) | beside People, Owners and Name: the groups it includes (pills of the groups there are, not itself; empty: none, and the key goes), and **Save** |
 | **A group of groups** | below: a new group's name and the groups it includes (**Make a group of groups**) |
-| **Seen by no one** | the folders in `spaces/` of a group nobody is in (`StrayGroups`) |
+| **Seen by no one** | the folders in `spaces/` whose space's member list takes in no one: no file, one that can't be read, a group nobody is in (`StrayGroups`) |
 
 The admin sees who is in the other groups, not their pages: there is no link to a group's home they aren't in.
 
@@ -1440,7 +1441,7 @@ A commit puts a page's text in the history under a name, so it is a write: a pag
 ### History from before spaces/
 
 Before `spaces/`, a user's pages were kept in `private/<user>/` and a group's in `groups/<group>/`, and a wiki moved to `spaces/` keeps their past there in its history.
-**What the history holds in `private/<user>/` is read by that user** (a user of that name now: one removed and added again reads it again, as before) **and by no one else; what it holds in `groups/<group>/` by who is in the group's place now** (its members, a connection's limits applied as for `spaces/<group>/`), and by no one else.
+**What the history holds in `private/<user>/` is read by that user** (a user of that name now: one removed and added again reads it again, as before) **and by no one else; what it holds in `groups/<group>/` by who is in the space of that name now** (whom its member list takes in, a connection's limits applied as for `spaces/<group>/`), and by no one else.
 It is judged as before, cleaned, and anything else there is no one's (`private/<name>.md`, a folder of no user, `groups/x_y/` of no group's name, a group nobody is in).
 **The spellings read** are those the name checks find (git's icase pathspec, below): the folder `private` or `groups` and the name in any ASCII case (`Private/Alice/x` is alice's, `GROUPS/Dev/x` dev's);
 a letter only Unicode folds to one of theirs (`groupſ/dev/x`, `groups/Kit/x` with the Kelvin sign) makes the path no one's in the history, so a name check never misses a folder whose past a name's people read.
@@ -1473,7 +1474,8 @@ Further tests in `tests/test_privacy.py` cover what alice does with her own (not
 
 ## Group pages
 
-Pages in `spaces/<group>/` (and its subfolders) are that group's: whoever is in the group sees and changes them, and to anyone else there is no such page, as with another user's private page.
+Pages in `spaces/<group>/` (and its subfolders) are the made space's of that name: whoever its member list takes in sees and changes them, and to anyone else there is no such page, as with another user's private page.
+A group's folder is the space whose list says `@<group>:writes` (and the group's owners as its owners), so whoever is in the group sees and changes its pages (A space's member list, below).
 A team inside a larger wiki keeps there what only the team should read.
 
 ### Using a group's folder
@@ -1500,22 +1502,61 @@ Taking the last person out of a group says that its pages stay, seen by no one.
 
 ### Who sees a group's folder
 
-The group's members now (`PlaceOf` in `go/internal/wiki/place.go`, `Place.Sees` in `go/internal/wiki/membership.go`; `MemberOf(user, group)`).
+Whom the space's member list takes in now (`PlaceOf` in `go/internal/wiki/place.go`, `Place.Sees` in `go/internal/wiki/membership.go`): for a group's folder, the group's members (`MemberOf(user, group)`) and the owners the list names.
 Put in the group, you see its folder at your next request; taken out, or disabled, you no longer do.
-**An admin is no member by being admin** and sees nothing of the folder, as an admin sees no private page; they can put themselves in the group, which the settings' log shows.
-A viewer in the group reads and changes nothing.
-A visitor of a public wiki is in no group.
+**An admin is no member by being admin** and sees nothing of the folder, as an admin sees no private page, unless the list names them or `admins`; they can put themselves in the group, which the settings' log shows.
+A viewer in it reads and changes nothing.
+A visitor of a public wiki is in no made space.
 
 **To anyone else it isn't there**: opening or changing a page of the group (view, editor, history, a version, a diff, the preview, a save, a rename into or out of it, a delete, a restore) is a 404, as for no page at all, by every route and MCP tool.
 Its pages are left out of search, the page list, Deleted Pages, the uncommitted list, Backlinks, Links to and Related, and a link to one renders as its words; a commit message that names one says "a group's page" (`HideNames`).
 What the history holds in `groups/<group>/` from before `spaces/` is its members' as the folder is, and no one else's (History from before spaces/, in Private pages above).
 A rename or a new page aimed at a group you aren't in is refused with "that folder is a group's you aren't in", which says nothing of whether there is such a group.
 
-**The folder is the group's whoever is in it**: `spaces/nobody/`, of a group nobody is in, is seen by no one, and so is anything in `spaces/` outside a group's or a user's folder (a page in `spaces/` itself, a folder no group can be named as).
+**The folder is its space's whoever is in it**: `spaces/nobody/`, whose list takes in no one (no file, a file that can't be read, a group nobody is in), is seen by no one, and so is anything in `spaces/` outside a space's or a user's folder (a page in `spaces/` itself, a folder no space can be named as, `spaces/main/`, `spaces/private/`, `spaces/everyone/`, `spaces/admins/`).
 Zonewiki logs each such entry when it starts (`StrayGroups`; a user's folder of no user is `StrayPrivate`'s).
 So emptying a group never publishes its pages, and what is shared doesn't depend on who is in which group.
-A wiki that already had a folder `spaces/` when it got users finds its pages there seen only by the users and groups of those names, or by no one: move them out on disk, or put people in a group of the folder's name.
+A wiki that already had a folder `spaces/` when it got users finds its pages there seen only by the users of those names and the spaces whose file is there, or by no one: move them out on disk, or give the folder a space's file.
 Without users `spaces/` is an ordinary folder.
+
+### A space's member list
+
+Who is in a made space, the folder `spaces/<name>/`, is the file `.zone/spaces/<name>`, out of git with the settings file (`go/internal/wiki/spacefile.go`):
+
+```ini
+title = Recipes
+members = @family:writes, bob:writes, anna:owns
+```
+
+| Key | Says | Values |
+|-----|------|--------|
+| `members` | who is in it and as what | entries, commas between them; none: no one |
+| `title` | what it is called | a line; its name when unset |
+| `archived`, `listed`, `ended` | kept, not acted on yet | `yes`/`no` |
+
+| Entry | Takes in |
+|-------|----------|
+| `anna` | that user |
+| `@family` | whoever is in the group, a group made of groups counted through (`MemberOf`) |
+| `everyone` | every user of the wiki, those who join later too; never a visitor of a public wiki |
+| `admins` | whoever has the admin role |
+
+Each entry has a role, `:writes` (also when none is said) or `:owns`; who is taken in by several entries has the highest of their roles.
+Nothing asks for an owner yet, and what an owner may do is not built: an owner sees and writes what a member does.
+`:reads` is read but not kept: Zonewiki doesn't limit a member's writes yet, so a list is never written with it, and an entry with it found in a file takes in no one.
+`everyone:owns` is no entry.
+A user who is disabled or waits for approval is in no made space, whatever names them; the account's role still caps what a member does (a viewer changes nothing).
+A space's name is lowercase letters, digits and hyphens, at most 40, and not `private`, `main`, `everyone` or `admins` (`spaceName`).
+
+**What can't be read is no one's, and opens nothing**: a folder in `spaces/` without a file is no one's;
+a file that can't be read (a key Zonewiki doesn't know, a key twice, a section, a yes or no that is neither) leaves its whole space no one's;
+an entry that can't be read (no user's or group's name, an unknown role, `everyone:owns`, `:reads`) is left out alone, and the others count;
+an entry that names no user and no group counts for no one.
+Each is said in Zonewiki's log when the file is read, and none stops a start.
+
+**A change is taken up between requests**: Zonewiki looks at the spaces' files when it looks at the settings file (at most once a second), reads again only a file that changed, and puts the change in effect once no request runs, as a change of the settings (Reloading, above), without reading the settings file again; a settings file with an error meanwhile holds no space's change back.
+The settings in effect carry the files' lookups (each space's entries, and which spaces name a user, a group, `everyone` or `admins`), so a request reads no file and walks no space: who is in a space is a lookup by the asker's name and their groups.
+A write of a space's list or title (`SetSpaceMembers`, `SetSpaceTitle`; no page or command makes one yet) writes that file alone, under its own lock, keeping the keys it doesn't change, and adds a line to `.zone/spaces.log` (when, by whom, the space, the entries added, taken out and changed, the title); a list with `:reads`, an entry that is none or is given twice, and a file there that can't be read are refused.
 
 ### The group's mark
 

@@ -99,26 +99,6 @@ func (wk *Wiki) PagesIn(rq *Req, folder string) []PageFile {
 	return out
 }
 
-// GroupWho: who is in a group, as a sentence's start: "anna, bo and carol
-// see", "anna sees", "14 people (dev, design) see", "nobody sees".
-func (wk *Wiki) GroupWho(group string) string {
-	s := wk.Settings()
-	who := s.GroupMembers(group)
-	switch {
-	case len(who) == 0:
-		return "nobody sees"
-	case len(who) == 1:
-		return who[0] + " sees"
-	case len(who) > 8:
-		made := ""
-		if in := s.Includes[group]; len(in) > 0 {
-			made = " (" + strings.Join(in, ", ") + ")"
-		}
-		return Itoa(len(who)) + " people" + made + " see"
-	}
-	return strings.Join(who[:len(who)-1], ", ") + " and " + who[len(who)-1] + " see"
-}
-
 // ShareTarget: a place a page can be shared to, as the page menu's dialog
 // offers it: the name it would have there, and who sees it then.
 type ShareTarget struct {

@@ -539,8 +539,7 @@ func TestGroupFolders(t *testing.T) {
 func TestANarrowedAskerSeesLess(t *testing.T) {
 	wk := wikitest.New(t, map[string]string{"plans": "# Plans\n", "spaces/~alice/diary": "# Diary\n",
 		"spaces/dev/roadmap": "# Roadmap\n", "spaces/ops/runbook": "# Runbook\n", "spaces/hr/files": "# Files\n"})
-	wikitest.WithUsers(t, wk, "alice", "bob")
-	wk.Settings().Users["alice"].In = []string{"dev", "ops"}
+	wikitest.WithGroups(t, wk, nil, "alice:dev,ops", "bob")
 	alice := wiki.AsUser("alice")
 	sees := func(user wiki.Asker) string {
 		var out []string

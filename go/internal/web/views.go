@@ -247,7 +247,10 @@ func (sv *Server) moduleLinks(rq *wiki.Req) []moduleLink {
 			// One group: its home, under its name. Several: the list of them.
 			link.Tip, link.Groups = "Your groups: "+strings.Join(groups, ", "), groups
 			if len(groups) == 1 {
-				link.Href, link.Tip = wiki.GroupHomeURL(groups[0]), "@"+groups[0]+": "+sv.wk.GroupWho(groups[0])+" its pages"
+				link.Href = wiki.GroupHomeURL(groups[0])
+				if p, ok := sv.wk.GroupPlace(groups[0]); ok {
+					link.Tip = "@" + groups[0] + ": " + sv.wk.WhoSees(p) + " its pages"
+				}
 				link.Name, link.Groups = groups[0], nil
 			}
 		}

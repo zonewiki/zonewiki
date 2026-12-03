@@ -155,8 +155,7 @@ func TestAuthCodes(t *testing.T) {
 // may take away without the password and give only with it.
 func TestAConnectionsReach(t *testing.T) {
 	wk := wikitest.New(t, nil)
-	wikitest.WithUsers(t, wk, "alice", "carol")
-	wk.Settings().Users["alice"].In = []string{"dev", "ops"}
+	wikitest.WithGroups(t, wk, nil, "alice:dev,ops", "carol")
 	wk.Settings().Users["carol"].Role = wiki.RoleViewer
 	alice := wiki.AsUser("alice")
 	groups := func(g ...string) *[]string {

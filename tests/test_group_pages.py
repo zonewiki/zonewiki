@@ -17,6 +17,7 @@ import pytest
 
 from tests import settings, test_privacy
 from tests.conftest import HOST
+from tests.goserver import write_group_spaces
 
 SECRET = "ocelotharp"          # in the group's pages only
 QUERY = test_privacy.QUERY     # what the probes search for, and a response may echo
@@ -187,8 +188,13 @@ def test_an_upload_for_a_groups_page_is_the_groups(client, wiki):
 
 
 def _set_config(wiki, change):
+    """The running server's settings file changed, and a space's file
+    written for each group it names now (goserver.write_group_spaces), as
+    the server's start has them written."""
     config = wiki / ".zone" / "config"
-    config.write_text(change(config.read_text()))
+    text = change(config.read_text())
+    write_group_spaces(text)
+    config.write_text(text)
 
 
 def _until(check):

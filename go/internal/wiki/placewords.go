@@ -44,6 +44,22 @@ func (wk *Wiki) PlaceWho(p Place) said {
 	return msgPlaceWhoNobody.With()
 }
 
+// WhoSees: who sees what is kept at p, by its member list (PlaceSeers), as
+// a sentence's start: "anna, bo and carol see", "anna sees", "14 people
+// see", "nobody sees".
+func (wk *Wiki) WhoSees(p Place) string {
+	who := wk.PlaceSeers(p)
+	switch {
+	case len(who) == 0:
+		return "nobody sees"
+	case len(who) == 1:
+		return who[0] + " sees"
+	case len(who) > 8:
+		return Itoa(len(who)) + " people see"
+	}
+	return strings.Join(who[:len(who)-1], ", ") + " and " + who[len(who)-1] + " see"
+}
+
 // PageSeenBy: a line saying who sees the page slug, when it isn't everyone
 // ("" for a shared page): what an assistant must know before it quotes the
 // page elsewhere, or links to it from a page more people read.
@@ -52,7 +68,7 @@ func (wk *Wiki) PageSeenBy(slug string) string {
 	case OfUser:
 		return "\nseen by: only " + p.Name + " (a private page, in " + p.Folder() + "/)"
 	case OfGroup:
-		return "\nseen by: the group @" + p.Name + " only (" + strings.TrimSuffix(strings.TrimSuffix(wk.GroupWho(p.Name), " sees"), " see") +
+		return "\nseen by: the group @" + p.Name + " only (" + strings.TrimSuffix(strings.TrimSuffix(wk.WhoSees(p), " sees"), " see") +
 			"; its folder is " + p.Folder() + "/). Not for a page or task outside the group"
 	}
 	return ""
@@ -111,7 +127,7 @@ func (wk *Wiki) placeMark(p Place) (icon, title string) {
 	case OfUser:
 		return "🔒", "Private: only you see this page"
 	case OfGroup:
-		return "👥", "@" + p.Name + ": " + wk.GroupWho(p.Name) + " this page"
+		return "👥", "@" + p.Name + ": " + wk.WhoSees(p) + " this page"
 	}
 	return "", ""
 }

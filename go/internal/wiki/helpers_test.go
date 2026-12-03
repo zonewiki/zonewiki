@@ -27,7 +27,9 @@ func withUsers(t *testing.T, wk *Wiki, names ...string) {
 }
 
 // withGroups: users as "name" or "name:group,group", and the groups made of
-// groups (group → what it includes), as a settings file would give them.
+// groups (group → what it includes), as a settings file would give them;
+// each group's folder its people's, as a space's file of @<group>:writes
+// makes it (WriteGroupSpaces).
 func withGroups(t *testing.T, wk *Wiki, includes map[string][]string, users ...string) {
 	t.Helper()
 	s := wk.Settings()
@@ -40,9 +42,13 @@ func withGroups(t *testing.T, wk *Wiki, includes map[string][]string, users ...s
 		}
 	}
 	s.JoinGroups()
+	if err := wk.WriteGroupSpaces(s); err != nil {
+		t.Fatal(err)
+	}
 }
 
-// configWiki: a test wiki with this settings file, Zonewiki started on it.
+// configWiki: a test wiki with this settings file, Zonewiki started on it,
+// and a space's file for each group it names (WriteGroupSpaces).
 func configWiki(t *testing.T, text string) (*Wiki, string) {
 	t.Helper()
 	wk := testWiki(t, nil)
@@ -58,6 +64,9 @@ func configWiki(t *testing.T, text string) (*Wiki, string) {
 	}
 	s, err := LoadSettings(f)
 	if err != nil {
+		t.Fatal(err)
+	}
+	if err := wk.WriteGroupSpaces(s); err != nil {
 		t.Fatal(err)
 	}
 	oldEvery := ReloadEvery

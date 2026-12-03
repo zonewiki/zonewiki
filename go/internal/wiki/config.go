@@ -122,8 +122,9 @@ func parseNoshare(spec string) (map[string]bool, []string) {
 var localeRE = regexp.MustCompile(`^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8})*$`)
 
 // LoadConfig reads the settings, the deployment's from the environment and
-// the wiki's from its settings file, or says what is wrong with them: a typo shouldn't leave
-// Zonewiki running on a default.
+// the wiki's from its settings file and the spaces' files, or says what is
+// wrong with them: a typo shouldn't leave Zonewiki running on a default (a
+// space's file that can't be read leaves that space no one's).
 func (wk *Wiki) LoadConfig(getenv func(string) string) (*Config, *Settings, error) {
 	c, err := wk.LoadWiki(getenv)
 	if err != nil {
@@ -137,6 +138,7 @@ func (wk *Wiki) LoadConfig(getenv func(string) string) (*Config, *Settings, erro
 	if err != nil {
 		return nil, nil, err
 	}
+	s.spaces = loadSpaceBook(filepath.Join(StateDirIn(c.Data), spaceFilesDir), nil)
 	return c, s, nil
 }
 
