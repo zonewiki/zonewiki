@@ -115,7 +115,7 @@ def test_whoever_may_write_makes_a_space_and_owns_it(client, wiki):
     assert 'action="/spaces/garden/members"' in row and "Leave…" not in row       # the last owner doesn't leave
     sign_in(client, "bob")
     row = page(client).split('data-space="garden"', 1)[1].split("</li>", 1)[0]
-    assert "you write in it" in row and "Leave…" in row and "Manage…" not in row
+    assert "you write in it" in row and "Leave…" in row and 'action="/spaces/garden/members"' not in row   # Manage… lists, changes nothing
     sign_in(client, "carol")
     assert "garden" not in page(client).lower()
 
@@ -319,3 +319,23 @@ def test_a_space_offered_by_title_shows_its_name_too(client, wiki):
     assert "The garden (garden-x): its members see it" in text
     row = page(client).split('data-space="garden"', 1)[1].split("</li>", 1)[0]
     assert '<option value="garden-x">The garden (garden-x)</option>' in row                             # Remove's targets
+
+
+def test_an_admin_who_lets_themselves_in_is_seen_to(client, wiki):
+    """An admin outside the garden adds herself and takes herself out
+    again: under Manage… its members, bob too, who doesn't own it, read
+    both changes, by whom; carol, outside it, reads nothing of it."""
+    garden(client, wiki)
+    sign_in(client, "dana")
+    for members in ("bob:writes, alice:owns, dana", "bob:writes, alice:owns"):
+        resp = client.post("/spaces/garden/members", data={"members": members, "confirmed": members.replace("dana", "dana:writes")}, headers=HOST)
+        assert resp.status_code == 303, body(resp)[:300]
+    sign_in(client, "bob")
+    row = page(client).split('data-space="garden"', 1)[1].split("\n  </li>", 1)[0]   # its changes are a list in it
+    assert "Manage…" in row and 'action="/spaces/garden/members"' not in row       # read only
+    changes = row.split('class="space-changes"', 1)[1]
+    assert re.search(r"dana</strong> took out dana\b", changes) and re.search(r"dana</strong> added dana:writes", changes)
+    assert changes.index("took out") < changes.index("added")                        # newest first
+    assert "alice</strong> added bob:writes, alice:owns" in changes                   # the space made
+    sign_in(client, "carol")
+    assert "garden" not in page(client).lower()

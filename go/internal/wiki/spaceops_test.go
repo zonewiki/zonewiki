@@ -591,3 +591,47 @@ func TestTheHostGivesALeftoverFolderAFileWhenAsked(t *testing.T) {
 		t.Errorf("the folder isn't alice's space: %v", wk.FoldersNoSpace())
 	}
 }
+
+// Manage… lists the changes to a space's member list (.zone/spaces.log)
+// to who is in it and who manages it: an admin who adds themselves and
+// takes themselves out again is seen to by its members. Only that space's
+// lines, newest first, and to no one else.
+func TestASpacesMembersSeeTheChangesToItsList(t *testing.T) {
+	wk := opsWiki(t)
+	writeSpace(t, wk, "shed", "members = frank:owns\n")
+	if err := wk.SetSpaceTitle("frank", "shed", "The shed"); err != nil {
+		t.Fatal(err)
+	}
+	set := func(text string) {
+		t.Helper()
+		e := entries(t, wk, text)
+		if err := wk.SpaceMembersOp(AsUser("dana"), "garden", e, SpaceEntriesText(e)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set("alice:owns, bob:writes, dana")
+	set("alice:owns, bob:writes")
+	set("alice:owns, bob:owns")
+	got := wk.SpaceChanges(AsUser("bob"), "garden")
+	if len(got) != 3 {
+		t.Fatalf("%+v", got)
+	}
+	if got[2].By != "dana" || !slices.Equal(got[2].Added, []string{"dana:writes"}) || got[1].By != "dana" || !slices.Equal(got[1].Removed, []string{"dana"}) ||
+		!slices.Equal(got[0].Changed, []string{"bob:owns"}) || got[0].At.IsZero() {
+		t.Errorf("%+v", got)
+	}
+	if len(wk.SpaceChanges(AsUser("dana"), "garden")) != 3 {
+		t.Error("the admin who manages it doesn't see them")
+	}
+	for _, who := range []string{"carol", "frank"} {
+		if c := wk.SpaceChanges(AsUser(who), "garden"); c != nil {
+			t.Errorf("%s, outside the garden, sees %+v", who, c)
+		}
+	}
+	if c := wk.SpaceChanges(AsUser("bob"), "shed"); c != nil {
+		t.Errorf("bob sees the shed's: %+v", c)
+	}
+	if c := wk.SpaceChanges(AsUser("frank"), "shed"); len(c) != 1 || c[0].Title != "The shed" {
+		t.Errorf("the shed's own: %+v", c)
+	}
+}

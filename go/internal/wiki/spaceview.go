@@ -4,15 +4,21 @@
 // and what they may do with it; to an admin besides every space there is,
 // how many pages each holds, those without an owner, the folders in
 // spaces/ that are no space, and the entries that name no one or can't be
-// read. No space is shown to anyone who isn't in it but an admin, its
-// name neither.
+// read; and under Manage… the changes to a space's member list, to who is
+// in it or manages it. No space is shown to anyone who isn't in it but an
+// admin, its name neither.
 
 package wiki
 
 import (
+	"bufio"
+	"cmp"
+	"encoding/json"
+	"os"
 	"path"
 	"slices"
 	"strings"
+	"time"
 )
 
 // SpaceShown: a space as the Spaces page shows it to someone.
@@ -123,5 +129,59 @@ func (wk *Wiki) FoldersNoSpace() []string {
 			out = append(out, f)
 		}
 	}
+	return out
+}
+
+// SpaceChange: a change of a space's member list or title, a line of
+// .zone/spaces.log, as Manage… lists it: when, by whom ("" for Zonewiki
+// or the host), the entries added, taken out and changed (with the role
+// they have now), the title it was given ("" where that didn't change).
+type SpaceChange struct {
+	At                      time.Time
+	By                      string
+	Added, Removed, Changed []string
+	Title                   string
+}
+
+// spaceChangesShown: how many of a space's changes Manage… lists, the
+// newest.
+const spaceChangesShown = 20
+
+// SpaceChanges: the latest changes to the space name's member list and
+// title (spaceChangesShown), newest first, for user, who is in it or
+// manages it (ManagesSpace): so an admin who lets themselves in, and out
+// again, is seen to by its members. nil for anyone else, and for an ended
+// space, which is no one's. A log that can't be read lists none: the
+// list itself is what holds.
+func (wk *Wiki) SpaceChanges(user Asker, name string) []SpaceChange {
+	p, ok := managedPlace(name)
+	sp, there := wk.spaceOf(name)
+	if !ok || !there || sp.Ended || !p.Sees(wk, user) && !wk.ManagesSpace(user, name) {
+		return nil
+	}
+	f, err := os.Open(wk.StatePath(spacesLogName))
+	if err != nil {
+		return []SpaceChange{}
+	}
+	defer f.Close()
+	out := []SpaceChange{}
+	sc := bufio.NewScanner(f)
+	sc.Buffer(nil, 1<<20)
+	for sc.Scan() {
+		var l spaceLogLine
+		if json.Unmarshal(sc.Bytes(), &l) != nil || l.Space != name || l.Ended {
+			continue
+		}
+		c := SpaceChange{By: l.By, Added: l.Added, Removed: l.Removed, Changed: l.Changed}
+		c.At, _ = time.Parse(time.RFC3339, l.At)
+		if l.Title != nil {
+			c.Title = cmp.Or(*l.Title, name) // none: its name
+		}
+		if len(out) == spaceChangesShown {
+			out = out[1:]
+		}
+		out = append(out, c)
+	}
+	slices.Reverse(out)
 	return out
 }

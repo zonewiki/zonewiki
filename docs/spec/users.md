@@ -1576,6 +1576,7 @@ A user called `everyone` or `admins` from before those names were kept is never 
 | **Manage…**: Members | its owners; an admin, who manages every space without being in it | the list as written; each entry a user or group there is, `everyone` or `admins`, `:writes` (the default) or `:owns`, never `:reads`; one entry always owns |
 | **Manage…**: Title | the same | what the screen calls it; the name stays |
 | **Manage…**: Remove | the same, not of the main space | asks what becomes of its pages, then ends it (A space ended, below) |
+| **Manage…**: Changes to its member list | whoever is in it, and who manages it (a member who doesn't own has Manage… for this alone) | the latest 20 lines of `.zone/spaces.log` of that space, newest first: when, by whom ("Zonewiki" for Zonewiki or the host), the entries added, taken out and changed, the title it was given (`SpaceChanges`); so an admin who lets themselves in, and out again, is seen to. Nobody else reads them, an ended space's nobody. Who came in or left by a change elsewhere (to a group it names, to who is an admin) isn't listed yet |
 | **Leave…** | whoever the list names by their name, but its last owning entry | takes their entry out; who is in it through a group, `everyone` or `admins` leaves that |
 
 Every one of these is a write, asked with the space's place: a viewer who owns, or a connection that only reads, changes nothing.

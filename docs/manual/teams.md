@@ -147,6 +147,7 @@ Each entry is a user, a group (`@dev`), `everyone` or `admins`, and writes (the 
 Taking someone out, or letting someone in, asks first and names who loses or gains the space; click **Yes, do it** to make the change.
 A space always keeps an owner: name another before you take out the last one.
 Admins manage every space, also those they aren't in, without seeing their pages.
+Under **Manage…** everyone in the space, owner or not, also sees the latest changes to its member list: when, who made them, and who was added, taken out or given another role, so an admin who adds themselves is seen to.
 
 ### Leaving a space
 

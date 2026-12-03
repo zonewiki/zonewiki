@@ -1,6 +1,7 @@
 {{- /* /spaces: the spaces the user is in, each with its member list as
     written and the people it comes to, their role, Manage… for who
-    manages it (its list, its title, Remove) and Leave… for who its list
+    manages it (its list, its title, Remove) and for who is in it (the
+    changes to its list, .zone/spaces.log), and Leave… for who its list
     names; the form that makes a space; and for an admin every other space
     there is, those without an owner, the folders in spaces/ that are no
     space and the entries that name no one (spacesweb.go;
@@ -32,9 +33,10 @@
       </form>
     </details>
     {{- end}}
-    {{- if $s.Manages}}
+    {{- if or $s.Manages $s.SeesChanges}}
     <details class="group-manage space-manage">
       <summary class="btn">Manage…</summary>
+      {{- if $s.Manages}}
       <form method="post" action="/spaces/{{$s.Name}}/members" class="group-form">
         <label>Members <input type="text" name="members" value="{{$s.MembersText}}" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="@family, anna:owns"></label>
         <button type="submit" class="btn btn-primary">Save</button>
@@ -58,6 +60,27 @@
         {{- end}}
         <button type="submit" class="btn btn-danger">Remove…</button>
       </form>
+      {{- end}}
+      {{- else}}
+      <p class="users-help">Its owners and an admin change who is in it and its title.</p>
+      {{- end}}
+      {{- if $s.SeesChanges}}
+      <div class="space-changes">
+        <p class="users-help"><strong>Changes to its member list</strong>{{if $s.Changes}}, the latest first:{{end}}</p>
+        {{- if $s.Changes}}
+        <ul>
+          {{- range $s.Changes}}
+          <li><time datetime="{{.At.Format "2006-01-02T15:04:05Z07:00"}}">{{.At.Format "Jan 2, 2006 15:04"}} UTC</time> · <strong>{{or .By "Zonewiki"}}</strong>
+            {{- with .Added}} added {{range $i, $e := .}}{{if $i}}, {{end}}{{$e}}{{end}}{{end}}
+            {{- if and .Added .Removed}};{{end}}{{with .Removed}} took out {{range $i, $e := .}}{{if $i}}, {{end}}{{$e}}{{end}}{{end}}
+            {{- if and (or .Added .Removed) .Changed}};{{end}}{{with .Changed}} changed {{range $i, $e := .}}{{if $i}}, {{end}}{{$e}}{{end}}{{end}}
+            {{- if and (or .Added .Removed .Changed) .Title}};{{end}}{{with .Title}} called it {{.}}{{end}}</li>
+          {{- end}}
+        </ul>
+        {{- else}}
+        <p class="users-help">None is recorded.</p>
+        {{- end}}
+      </div>
       {{- end}}
     </details>
     {{- end}}

@@ -53,8 +53,10 @@ type target struct{ Name, Label string }
 // spaceRow: a space as /spaces lists it.
 type spaceRow struct {
 	wiki.SpaceShown
-	MembersText string // its list as written, for the field
-	Counted     bool   // more people than namedMost: said by their number
+	MembersText string             // its list as written, for the field
+	Counted     bool               // more people than namedMost: said by their number
+	Changes     []wiki.SpaceChange // the changes to its list, newest first (Manage…)
+	SeesChanges bool               // who it is shown to is in it or manages it: Manage… lists Changes
 }
 
 // spaceAsk: what a change asks before it is made, and the form that says
@@ -112,7 +114,7 @@ func (sv *Server) showSpaces(w http.ResponseWriter, r *http.Request, status int,
 		v.NewName, v.NewTitle, v.NewMembers = "", "", ""
 	}
 	mine := sv.wk.SpacesOf(user)
-	v.Spaces = spaceRows(mine)
+	v.Spaces = sv.spaceRows(user, mine)
 	for _, sp := range mine {
 		if p, ok := sv.wk.PlaceAt(wiki.SpaceFolder(sp.Name)); ok && !sp.Main && p.Writes(sv.wk, user) {
 			v.Targets = append(v.Targets, target{sp.Name, sv.wk.SpaceLabel(p)})
@@ -125,16 +127,18 @@ func (sv *Server) showSpaces(w http.ResponseWriter, r *http.Request, status int,
 				others = append(others, sp)
 			}
 		}
-		v.Others, v.NoSpace = spaceRows(others), sv.wk.FoldersNoSpace()
+		v.Others, v.NoSpace = sv.spaceRows(user, others), sv.wk.FoldersNoSpace()
 	}
 	sv.page(w, rq, status, "spaces.html", "Spaces", shell{settings: "spaces"}, v)
 }
 
-// spaceRows: the spaces as /spaces lists them.
-func spaceRows(spaces []wiki.SpaceShown) []spaceRow {
+// spaceRows: the spaces as /spaces lists them to user.
+func (sv *Server) spaceRows(user wiki.Asker, spaces []wiki.SpaceShown) []spaceRow {
 	var out []spaceRow
 	for _, sp := range spaces {
-		out = append(out, spaceRow{SpaceShown: sp, MembersText: wiki.SpaceEntriesText(sp.Entries), Counted: len(sp.People) > namedMost})
+		changes := sv.wk.SpaceChanges(user, sp.Name)
+		out = append(out, spaceRow{SpaceShown: sp, MembersText: wiki.SpaceEntriesText(sp.Entries), Counted: len(sp.People) > namedMost,
+			Changes: changes, SeesChanges: changes != nil})
 	}
 	return out
 }
