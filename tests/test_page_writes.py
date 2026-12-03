@@ -165,6 +165,20 @@ class TestTextNotInGit:
         assert (wiki / "hub.md").read_text() == f"# Hub\n\n[[{note}]]\n"
         assert (wiki / f"{note}.md").exists()
 
+    @pytest.mark.parametrize("br", ["\n", "\x1c", "\u2028"])
+    def test_a_title_with_a_line_break_makes_no_page(self, client, wiki, door, br):
+        """A note's title, and a new page's name, are its first line "# …":
+        one with a line break is refused, nothing made."""
+        before = subjects(wiki)
+        if door == "browser":
+            resp = client.post("/api/notes", data={"title": "Idea" + br + "@other.md"}, headers=HOST)
+            assert resp.status_code == 400 and "title is one line" in resp.get_data(as_text=True)
+            assert client.post("/new", data={"slug": "Plan" + br + "@other.md"}, headers=HOST).status_code == 400
+        else:
+            text, err = mcp(client, "write_page", slug="Idea" + br + "@other.md", content="Body only.", note=True)
+            assert err and "title is one line" in text, text
+        assert git(wiki, "status", "--porcelain") == "" and subjects(wiki) == before, subjects(wiki)
+
     def test_append_keeps_what_the_page_held_too(self, client, wiki, door):
         """The page a note is appended to has text not in git yet: it gets
         its own commit first, through either door, so the append's commit

@@ -47,6 +47,9 @@ func (wk *Wiki) CreateQuicknote(user Asker, title string, content *string, suffi
 	if title = strings.TrimSpace(title); title == "" {
 		title = "Untitled"
 	}
+	if err := TitleRefused(title); err != nil { // the note's first line, "# title"
+		return "", err
+	}
 	name := mdtext.ToSlug(strings.ReplaceAll(title, "/", "-"))
 	if name == "" {
 		name = "untitled"

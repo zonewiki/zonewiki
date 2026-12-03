@@ -239,6 +239,16 @@ func NameRefused(slug string) (why said, ok bool) {
 	return why, false
 }
 
+// TitleRefused: why title can't be the title of a page Zonewiki makes
+// from it, its line "# title", if not: one with a line break
+// (mdtext.HasLineBreak) would be a title and lines of its own.
+func TitleRefused(title string) error {
+	if mdtext.HasLineBreak(title) {
+		return Refuse(msgPageTitleLines)
+	}
+	return nil
+}
+
 // plainPart: name is a file's or folder's own on every system: no '\\', no
 // end in '.' or ' ' (which Windows drops), and not one of Windows' devices
 // (deviceName). An upload's name is held to this (UploadNamed), a page's to

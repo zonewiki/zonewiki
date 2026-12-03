@@ -41,3 +41,15 @@ func TestANotesHeadingWithALineBreakIsRefused(t *testing.T) {
 		}
 	}
 }
+
+// A note's title is the note's first line, "# title": one with a line
+// break is refused, by either door (the form's title, the tool's name).
+func TestANotesTitleWithALineBreakIsRefused(t *testing.T) {
+	wk := pullsWiki(t, false, map[string]string{})
+	for _, br := range lineBreaks {
+		slug, err := wk.CreateQuicknote(AsUser("dana"), "Idea"+br+"@other.md", nil, "")
+		if _, ok := RefusalOf(err); !ok {
+			t.Errorf("%q: the note is made: %v %q", br, err, wikiFile(wk, slug+".md"))
+		}
+	}
+}

@@ -831,6 +831,10 @@ type newPageView struct {
 // in the folder of a group they are in.
 func (sv *Server) createPage(w http.ResponseWriter, r *http.Request) {
 	raw := r.PostFormValue("slug")
+	if err := wiki.TitleRefused(raw); err != nil { // the new page's title: one line
+		pageFailed(w, r, err)
+		return
+	}
 	slug := mdtext.ToSlug(raw)
 	who := r.PostFormValue("for")
 	if own := sv.wk.PrivateFolder(userOf(r)); own != "" && slug != "" && (r.PostFormValue("private") == "1" || who == "private") &&

@@ -206,10 +206,11 @@ const (
 		"assistant of everyone in the space follows (or a page a guide pulls in). Ask one of its owners."
 )
 
-// A page's name a person may have typed (NameRefused).
+// A page's name or title a person may have typed (NameRefused, TitleRefused).
 const (
 	msgPageNameDevice message = "A page or folder can't be named %q: Windows reads that as a device's name, so the wiki's files couldn't be copied there. Pick another name."
 	msgPageNameColon  message = "A page or folder can't have a ':' in its name (%q): Windows can't store such a file. Pick another name."
+	msgPageTitleLines message = "A page's title is one line"
 )
 
 // Who sees what is kept in a place (PlaceWho): everyone, the main space
