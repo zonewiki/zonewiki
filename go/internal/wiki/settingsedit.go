@@ -38,7 +38,8 @@ var errSettingsMoved = errors.New("the settings file changed since it was read")
 // on disk isn't the one f was read from, and nothing is written.
 //
 // Under the same lock, what the change does to the names a space's list
-// may name (spaceentries.go): a user or group it makes has every entry already
+// may name (spaceentries.go), against the settings before it
+// (settingsBefore): a user or group it makes has every entry already
 // naming it taken out first, and the file isn't written if that can't be
 // done (entriesStuck), nor for a group of a name no group may have
 // (GroupNameKept); after the write a user or group it ends has its entries
@@ -85,7 +86,10 @@ func (wk *Wiki) saveConfig(f *settingsfile.File, by string, renamed map[string]s
 	if string(b) != f.Read {
 		return nil, true, errSettingsMoved
 	}
-	before := SettingsOf(f.Read)
+	before, known := wk.settingsBefore(f.Read)
+	if !known {
+		before = s // nothing counts as made or ended, and no list is touched
+	}
 	if err := keptNameCome(before, s); err != nil {
 		return nil, false, fmt.Errorf("not changed: %w", err)
 	}
@@ -99,6 +103,29 @@ func (wk *Wiki) saveConfig(f *settingsfile.File, by string, renamed map[string]s
 	st, err = os.Stat(wk.ConfigPath())
 	wk.entriesAfter(by, gone, renamed, s)
 	return st, false, err
+}
+
+// settingsBefore: the settings a change of the file read as text starts
+// from, for the names it makes and ends (namesChange): those text makes;
+// where it has an error, those in effect, which Zonewiki took from the
+// file when it last could (a reload keeps them over a file with an error;
+// a name the change makes or ends against them has its entries taken out
+// as any other's). known false when there are none (a command run beside
+// no Zonewiki): then no name counts as made or ended by the change and no
+// list is touched, as for a settings file changed by hand. Never the empty
+// settings SettingsOf gives for a file with an error, against which every
+// user and group would count as made, and every entry naming one would be
+// taken out.
+func (wk *Wiki) settingsBefore(text string) (s *Settings, known bool) {
+	if f, err := ParseConfig(text); err == nil {
+		if s, err := LoadSettings(f); err == nil {
+			return s, true
+		}
+	}
+	if s := wk.Settings(); s != nil {
+		return s, true
+	}
+	return nil, false
 }
 
 // entriesStuck: why a change that makes the names come isn't written,

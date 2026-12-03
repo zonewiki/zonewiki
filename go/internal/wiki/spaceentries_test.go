@@ -329,3 +329,52 @@ func TestARenameCarriesOnlyWhatIsRead(t *testing.T) {
 		t.Errorf("after the rename member is in s: %q", membersOf(t, wk, "s"))
 	}
 }
+
+// A settings file with an error on disk (the running Zonewiki keeps the
+// settings from before): a change saved onto it that mends it takes the
+// settings in effect as those before, so only what it changes counts as
+// made or ended; and with no settings in effect (a command run beside no
+// Zonewiki) no name counts as made or ended, and no list is touched.
+func TestMendingABrokenSettingsFileLeavesTheListsAsTheyAre(t *testing.T) {
+	wk, path := configWiki(t, entriesUser("owner", "role = admin\n")+entriesUser("bob", "groups = dev\n"))
+	writePages(t, wk, "spaces/s/x")
+	writeSpace(t, wk, "s", "members = owner:owns, bob:writes, @dev:writes, carol:writes\n")
+	breakIt := func() {
+		b, _ := os.ReadFile(path)
+		broken := strings.Replace(string(b), "groups = dev\n", "groups = dev\nrole = superuser\n", 1)
+		if err := settingsfile.Write(path, broken); err != nil {
+			t.Fatal(err)
+		}
+	}
+	breakIt()
+	if err := saveSettings(t, wk, func(f *settingsfile.File) { f.Unset("bob", "role") }); err != nil {
+		t.Fatal(err)
+	}
+	if got := membersOf(t, wk, "s"); got != "owner:owns, bob:writes, @dev:writes, carol:writes" {
+		t.Errorf("mending one user's role changed the list: %q", got)
+	}
+	// What the mending change makes is made all the same.
+	breakIt()
+	if err := saveSettings(t, wk, func(f *settingsfile.File) { f.Unset("bob", "role"); f.Set("carol", "password", HashPassword("c")) }); err != nil {
+		t.Fatal(err)
+	}
+	if got := membersOf(t, wk, "s"); got != "owner:owns, bob:writes, @dev:writes" {
+		t.Errorf("carol, made by the mending change: %q", got)
+	}
+	// No settings in effect: bob and dev, in the file before and after,
+	// aren't made by it.
+	breakIt()
+	was := wk.Current.Swap(nil)
+	defer wk.Current.Store(was)
+	f, err := ReadConfigFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Unset("bob", "role")
+	if err := wk.SaveConfig(f); err != nil {
+		t.Fatal(err)
+	}
+	if got := membersOf(t, wk, "s"); got != "owner:owns, bob:writes, @dev:writes" {
+		t.Errorf("with no settings in effect: %q", got)
+	}
+}
