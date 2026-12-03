@@ -406,7 +406,7 @@ func TestTakingAFileAwayMakesASpacesGuidePullInLess(t *testing.T) {
 			}
 		}
 	}
-	for range 300 {
+	for range 60 { // each try writes the files on disk
 		texts := map[string][]string{}
 		for _, name := range names {
 			if rnd.IntN(5) == 0 {
@@ -420,27 +420,31 @@ func TestTakingAFileAwayMakesASpacesGuidePullInLess(t *testing.T) {
 			}
 			texts[name] = lines
 		}
-		over := func(skip string) map[string]*string {
-			o := map[string]*string{}
+		// The files on disk with skip not there and the line cut of the
+		// file of that name taken away (none for 0): what the guides pull
+		// in then.
+		pulls := func(skip, of string, cut int) map[string]bool {
 			for _, name := range names {
-				var text *string
-				if lines, ok := texts[name]; ok && name != skip {
-					s := strings.Join(lines, "\n") + "\n"
-					text = &s
+				lines, ok := texts[name]
+				if !ok || name == skip {
+					_ = os.Remove(file(name))
+					continue
 				}
-				o[file(name)] = text
+				if name == of {
+					lines = slices.Delete(slices.Clone(lines), cut, cut+1)
+				}
+				_ = os.MkdirAll(filepath.Dir(file(name)), 0o777)
+				if err := os.WriteFile(file(name), []byte(strings.Join(lines, "\n")+"\n"), 0o666); err != nil {
+					t.Fatal(err)
+				}
 			}
-			return o
+			return wk.readGuideImports()
 		}
-		all := wk.readGuideImports(over(""))
+		all := pulls("", "", 0)
 		for _, name := range names {
-			subset(name+" taken away", wk.readGuideImports(over(name)), all)
+			subset(name+" taken away", pulls(name, "", 0), all)
 			for i := 1; i < len(texts[name]); i++ {
-				o := over("")
-				kept := slices.Delete(slices.Clone(texts[name]), i, i+1)
-				s := strings.Join(kept, "\n") + "\n"
-				o[file(name)] = &s
-				subset(name+"'s line "+texts[name][i]+" taken away", wk.readGuideImports(o), all)
+				subset(name+"'s line "+texts[name][i]+" taken away", pulls("", name, i), all)
 			}
 		}
 	}

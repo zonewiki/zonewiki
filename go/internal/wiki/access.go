@@ -180,26 +180,39 @@ func othersFollow(p Place) bool { return p.WikiGuide() || p.Shared() || p.ForMem
 func (wk *Wiki) guideImports() map[string]bool {
 	wk.imports.Lock()
 	defer wk.imports.Unlock()
-	if wk.imports.files != nil && time.Since(wk.imports.at) < time.Second {
-		return wk.imports.files
-	}
-	files := wk.readGuideImports(nil)
-	wk.imports.files, wk.imports.at = files, time.Now()
-	return files
+	wk.keepImports()
+	return wk.imports.files
 }
 
-// readGuideImports: guideImports read now, not kept, as they would be
-// with the files of over (each by its path as SafePath gives it) holding
-// the text over gives (nil: not there). Read nearest first
+// SpaceGuidesReading: how the spaces' guides are read (GuideReading), as
+// guideImports was last read: what the check counts as theirs.
+func (wk *Wiki) SpaceGuidesReading() GuideReading {
+	wk.imports.Lock()
+	defer wk.imports.Unlock()
+	wk.keepImports()
+	return wk.imports.reading
+}
+
+// keepImports: imports read anew where they are older than a second;
+// under imports' lock.
+func (wk *Wiki) keepImports() {
+	if wk.imports.files != nil && time.Since(wk.imports.at) < time.Second {
+		return
+	}
+	r := wk.spaceGuidesReading()
+	wk.imports.files, wk.imports.reading, wk.imports.at = r.pulled(), r, time.Now()
+}
+
+// readGuideImports: guideImports read now, not kept.
+func (wk *Wiki) readGuideImports() map[string]bool { return wk.spaceGuidesReading().pulled() }
+
+// spaceGuidesReading: SpaceGuidesReading read now. Read nearest first
 // (PullsNearestFirst), from every space's guides at once: a guide pulls in
 // only pages of its own place, so what one space's guides pull in is
 // theirs alone.
-func (wk *Wiki) readGuideImports(over map[string]*string) map[string]bool {
+func (wk *Wiki) spaceGuidesReading() GuideReading {
 	root := ResolvePath(wk.Cfg.Data)
 	textOf := func(file string) (string, bool) {
-		if text, ok := over[file]; ok {
-			return deref(text), text != nil
-		}
 		text, err := ReadText(file)
 		return text, err == nil
 	}
@@ -234,18 +247,13 @@ func (wk *Wiki) readGuideImports(over map[string]*string) map[string]bool {
 		}
 		return nil
 	})
-	for file := range over {
-		if rel, ok := RelInside(root, file); ok && guide(file, filepath.ToSlash(rel)) && !slices.Contains(starts, file) {
-			starts = append(starts, file) // one a write makes
-		}
-	}
 	// A guide pulls in only pages of its own place.
 	pulls := func(from, target string) bool { return wk.samePlace(root, from, target) }
-	files := map[string]bool{}
-	for file := range PullsNearestFirst(root, starts, textOf, pulls) {
-		files[file] = true
+	start := map[string]bool{}
+	for _, s := range starts {
+		start[s] = true
 	}
-	return files
+	return GuideReading{start, PullsNearestFirst(root, starts, textOf, pulls), pulls}
 }
 
 // samePlace: the files a and b (absolute, resolved) are in the wiki

@@ -55,9 +55,55 @@ func (wk *Wiki) wikiGuidePulls() map[string]bool {
 // readGuidePulls: wikiGuidePulls read now, not kept, as they would be with
 // the files of over (each by its path as SafePath gives it) holding the
 // text over gives (nil: not there): what a write would make the wiki's
-// guide pull in (guidePullsRefused). Read nearest first (PullsNearestFirst),
-// from the guides at the top.
+// guide pull in (guidePullsRefused).
 func (wk *Wiki) readGuidePulls(over map[string]*string) map[string]bool {
+	root := ResolvePath(wk.Cfg.Data)
+	slugs := map[string]bool{}
+	for file := range wk.wikiGuideReading(over).pulled() {
+		rel, _ := RelInside(root, file)
+		slugs[strings.TrimSuffix(filepath.ToSlash(rel), ".md")] = true
+	}
+	return slugs
+}
+
+// GuideReading: one reading of what guides pull in (PullsNearestFirst):
+// from which files, what each pulls in, at which step. What the write
+// check counts as the guides' (readGuidePulls, readGuideImports) and what
+// an assistant is given of them (mcpguides.go's guideText), so the two
+// are the same pages.
+type GuideReading struct {
+	starts map[string]bool
+	steps  map[string]int
+	pulls  func(from, target string) bool
+}
+
+// Reads: the lines of file (absolute, resolved) are read for what they
+// pull in: a start's, and a file's pulled in before the last step.
+func (r GuideReading) Reads(file string) bool {
+	step, ok := r.steps[file]
+	return r.starts[file] || ok && step < ImportDepth
+}
+
+// pulled: the files pulled in (absolute, resolved).
+func (r GuideReading) pulled() map[string]bool {
+	files := map[string]bool{}
+	for file := range r.steps {
+		files[file] = true
+	}
+	return files
+}
+
+// Pulls: a line of from (one Reads reads) that names target
+// (PullTarget) pulls it in, as the check counts it.
+func (r GuideReading) Pulls(from, target string) bool { return r.pulls(from, target) }
+
+// WikiGuideReading: how the wiki's guide is read now: from its files at
+// the top all at once, pulling in pages of the main space's folder.
+func (wk *Wiki) WikiGuideReading() GuideReading { return wk.wikiGuideReading(nil) }
+
+// wikiGuideReading: WikiGuideReading as it would be with the files of
+// over holding the text over gives (readGuidePulls).
+func (wk *Wiki) wikiGuideReading(over map[string]*string) GuideReading {
 	root := ResolvePath(wk.Cfg.Data)
 	textOf := func(file string) (string, bool) {
 		if text, ok := over[file]; ok {
@@ -82,12 +128,8 @@ func (wk *Wiki) readGuidePulls(over map[string]*string) map[string]bool {
 		rel, inside := RelInside(root, target)
 		return inside && inMainFolder(filepath.ToSlash(rel))
 	}
-	slugs := map[string]bool{}
-	for file := range PullsNearestFirst(root, slices.Collect(maps.Keys(tops)), textOf, pulls) {
-		rel, _ := RelInside(root, file)
-		slugs[strings.TrimSuffix(filepath.ToSlash(rel), ".md")] = true
-	}
-	return slugs
+	steps := PullsNearestFirst(root, slices.Collect(maps.Keys(tops)), textOf, pulls)
+	return GuideReading{tops, steps, pulls}
 }
 
 // PullsNearestFirst: the files the guide files starts (absolute, resolved,

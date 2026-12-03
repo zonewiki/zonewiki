@@ -267,8 +267,9 @@ type Wiki struct {
 	// of a list. Its own lock.
 	imports struct {
 		sync.Mutex
-		at    time.Time
-		files map[string]bool
+		at      time.Time
+		files   map[string]bool
+		reading GuideReading
 	}
 	// guidePulls: the pages the wiki's guide pulls in (wikiGuidePulls),
 	// which are its place: looked up at most once a second (the guide's

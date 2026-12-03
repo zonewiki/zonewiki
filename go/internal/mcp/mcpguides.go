@@ -41,48 +41,44 @@ var (
 	backlinksShown   = 50 // how many linking pages read_page names
 )
 
-// guideText: a guide file's text with what it pulls in in place, each
-// file where it is nearest to the guide (wiki.PullsNearestFirst: the lines
-// read are those the write checks read). Files in seen (already part of
-// another guide) are left out; an import that pulls nothing
-// (wiki.PullTarget), isn't a page of the wiki, is of another place than
-// the guide's (a guide pulls in only pages of its own place), or one user
-// may not see, stays as written.
-func (tl *Tools) guideText(path string, user asker.Asker, seen map[string]bool) string {
+// guideText: a guide file's text with what it pulls in in place, as the
+// write check reads it (r, a wiki.GuideReading: the wiki's guide read from
+// all its files at the top at once, the spaces' from all their guides):
+// a file pulled in is put in at the first line that pulls it in where it
+// isn't given yet (given: those given already, in this guide or one
+// before), and its lines are read for what they pull in exactly where the
+// check reads them (r.Reads), so what an assistant is given of the guides
+// is what the check counts as theirs. A line that pulls in a file given
+// already is left out; one the check doesn't read, one that pulls nothing
+// (wiki.PullTarget) or nothing the check counts (a guide pulls in only
+// pages of its own place), or one whose file isn't a page of the wiki or
+// is one user may not see, stays as written.
+func (tl *Tools) guideText(r wiki.GuideReading, path string, user asker.Asker, given map[string]bool) string {
 	root := wiki.ResolvePath(tl.wk.Cfg.Data)
-	own, _ := wiki.RelInside(root, path)
-	place := tl.wk.PlaceOf(filepath.ToSlash(own))
-	pulls := func(_, target string) bool {
+	page := func(target string) bool {
 		rel, ok := wiki.RelInside(root, target)
 		if !ok {
 			return false
 		}
 		slug := strings.TrimSuffix(filepath.ToSlash(rel), ".md")
 		st, err := os.Stat(target)
-		return err == nil && st.Mode().IsRegular() && tl.wk.SafePath(slug) == target &&
-			tl.wk.PlaceOf(filepath.ToSlash(rel)) == place && tl.wk.CanSee(user, slug)
+		return err == nil && st.Mode().IsRegular() && tl.wk.SafePath(slug) == target && tl.wk.CanSee(user, slug)
 	}
-	textOf := func(file string) (string, bool) {
+	var inline func(file string) string
+	inline = func(file string) string {
+		given[file] = true
 		text, err := readPageText(file)
-		return text, err == nil
-	}
-	steps := wiki.PullsNearestFirst(root, []string{path}, textOf, pulls)
-	var inline func(file string, depth int) string
-	inline = func(file string, depth int) string {
-		seen[file] = true
-		text, ok := textOf(file)
-		if !ok {
+		if err != nil {
 			return ""
 		}
+		reads := r.Reads(file)
 		var out []string
 		for _, line := range mdtext.SplitLines(text) {
 			line = mdtext.LineBody(line)
-			if m := wiki.ImportRE.FindStringSubmatch(strings.TrimSpace(line)); m != nil && depth < wiki.ImportDepth {
-				if target, ok := wiki.PullTarget(root, file, m[1]); ok && pulls(file, target) {
-					// In place where it is nearest; a line that pulls it in
-					// farther, or again, is left out.
-					if steps[target] == depth+1 && !seen[target] {
-						out = append(out, inline(target, depth+1))
+			if m := wiki.ImportRE.FindStringSubmatch(strings.TrimSpace(line)); m != nil && reads {
+				if target, ok := wiki.PullTarget(root, file, m[1]); ok && r.Pulls(file, target) && page(target) {
+					if !given[target] {
+						out = append(out, inline(target))
 					}
 					continue
 				}
@@ -91,7 +87,7 @@ func (tl *Tools) guideText(path string, user asker.Asker, seen map[string]bool) 
 		}
 		return strings.TrimSpace(strings.Join(out, "\n"))
 	}
-	return inline(path, 0)
+	return inline(path)
 }
 
 // guide: a guide as an assistant is given it: its id, its page, its text
@@ -115,7 +111,11 @@ func (tl *Tools) folderGuides(slug string, user asker.Asker) []guide {
 	root := wiki.ResolvePath(tl.wk.Cfg.Data)
 	parts := strings.Split(slug, "/")
 	parts = parts[:len(parts)-1]
-	seen := map[string]bool{}
+	// Each guide is read as the check reads it: the wiki's from all its
+	// files at the top at once, a space's from all the spaces' guides.
+	given := map[string]bool{}
+	wikiReading := tl.wk.WikiGuideReading()
+	var spacesReading *wiki.GuideReading
 	var found []guide
 	for depth := 0; depth <= len(parts); depth++ {
 		folder := filepath.Join(append([]string{root}, parts[:depth]...)...)
@@ -143,10 +143,18 @@ func (tl *Tools) folderGuides(slug string, user asker.Asker) []guide {
 				continue // a link to a file outside the wiki
 			}
 			g := strings.TrimSuffix(filepath.ToSlash(rel), filepath.Ext(rel))
-			if seen[p] || tl.wk.SafePath(g) != p || !tl.wk.CanSee(user, g) {
+			if given[p] || tl.wk.SafePath(g) != p || !tl.wk.CanSee(user, g) {
 				continue
 			}
-			if text := tl.guideText(p, user, seen); text != "" {
+			r := wikiReading
+			if depth > 0 {
+				if spacesReading == nil {
+					sr := tl.wk.SpaceGuidesReading()
+					spacesReading = &sr
+				}
+				r = *spacesReading
+			}
+			if text := tl.guideText(r, p, user, given); text != "" {
 				sum := sha256.Sum256([]byte(text))
 				found = append(found, guide{g + ":" + hex.EncodeToString(sum[:])[:8], g, text, tl.wk.GuideWhose(g)})
 			}

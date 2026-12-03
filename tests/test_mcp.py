@@ -882,6 +882,19 @@ class TestReadGuides:
         write_page(guided, "messages/CLAUDE", "# Messages\n\n@old.md\n")
         assert "guide: yes; it imports other pages" in call(client, "read_page", slug="messages/CLAUDE")[0]
 
+    def test_a_page_another_top_guide_pulls_in_nearer_is_given_with_what_it_pulls_in(self, client, guided):
+        # p is three steps from wiki-guide and one from the root CLAUDE.md:
+        # the write checks read p's lines, so q is the guide's, and the
+        # assistant is given q's text, not a bare "@q.md".
+        write_page(guided, "wiki-guide", "# Wiki guide\n\n@a.md\n")
+        write_page(guided, "a", "# A\n\n@b.md\n")
+        write_page(guided, "b", "# B\n\n@p.md\n")
+        write_page(guided, "CLAUDE", "# Root\n\n@p.md\n")
+        write_page(guided, "p", "# P\n\n@q.md\n")
+        write_page(guided, "q", "# Q\n\nRule Q.\n")
+        text = call(client, "read_guides")[0]
+        assert "Rule Q." in text and "@q.md" not in text, text
+
 
 class TestReadSection:
     @pytest.fixture()
