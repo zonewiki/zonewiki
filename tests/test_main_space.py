@@ -13,8 +13,10 @@ search or history of someone outside it. A public wiki's visitor reads
 the main space only while everyone is in it."""
 
 import datetime
+import hashlib
 import io
 import json
+import re
 import time
 
 import pytest
@@ -118,6 +120,31 @@ def aimed(value):
     if callable(value):
         return lambda: aimed(value())
     return value
+
+
+def write_connections(wiki, connections):
+    """.zone/grants with a connection for each (token, user, limit): limit
+    is what it was given less than its user, as the file keeps it
+    ({"no_private": True, "spaces": []}); the token is its access token."""
+    later = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    sha = lambda text: "sha256:" + hashlib.sha256(text.encode()).hexdigest()  # noqa: E731
+    (wiki / ".zone").mkdir(exist_ok=True)
+    (wiki / ".zone/grants").write_text(json.dumps([{
+        "id": token, "user": user, "client": "Probe", "client_hash": "", "redirect": "example.org", "read_only": False,
+        **limit, "made": "2026-01-01T00:00:00Z", "used": "", "access": sha(token), "access_expires": later,
+        "refresh": sha(token + "-refresh"), "refresh_expires": later} for token, user, limit in connections]))
+
+
+ONLY_CREW = {"no_private": False, "spaces": ["crew"]}   # a made space and her own, not the main space
+NO_SPACE = {"no_private": True, "spaces": []}           # no space at all, not her own either
+
+
+def with_crew(wiki):
+    """A made space crew, alice's and dana's, with a page."""
+    (wiki / ".zone/spaces").mkdir(parents=True, exist_ok=True)
+    (wiki / ".zone/spaces/crew").write_text("members = alice:owns, dana\n")
+    (wiki / "spaces/crew").mkdir(parents=True, exist_ok=True)
+    (wiki / "spaces/crew/notes.md").write_text("# Crew notes\n")
 
 
 def with_main(client, wiki, members):
@@ -258,6 +285,40 @@ def test_every_user_reads_the_wikis_guide(client, git_wiki_dir, monkeypatch, mem
     sign_in(client, "dana")
     assert client.post("/api/save/wiki-guide", data={"content": GUIDE + "\nMore.\n"}, headers=HOST).status_code == 200
     assert "More." in (wiki / "wiki-guide.md").read_text()
+
+
+def connection(client, token, tool, **args):
+    resp = client.post("/mcp", headers={**HOST, "Authorization": f"Bearer {token}"}, json={
+        "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": tool, "arguments": args}})
+    return "".join(c.get("text", "") for c in resp.get_json()["result"]["content"])
+
+
+@pytest.mark.parametrize("limit", [ONLY_CREW, NO_SPACE], ids=["only-crew", "no-space"])
+def test_a_connection_without_the_main_space_reads_the_wikis_guide_alone(client, wiki, limit):
+    """A connection of alice's, who is in the main space, given only the
+    made space crew or no space at all, reaches nothing of the main space,
+    as a user outside it: no page, task or upload, by name or by search.
+    It reads the wiki's guide all the same, which is in none of its lists,
+    searches or histories; an admin's (dana's) connection so given reads it
+    and doesn't write it."""
+    with_crew(wiki)
+    write_connections(wiki, [("alice-conn", "alice", limit), ("dana-conn", "dana", limit)])
+    for token in ("alice-conn", "dana-conn"):
+        for slug in ("plans", "index", DIARY):
+            assert connection(client, token, "read_page", slug=slug).startswith(f'No page "{slug}"'), (token, slug)
+        assert SECRET not in connection(client, token, "search_wiki", query=QUERY)
+        assert TASK_ID[:8] not in connection(client, token, "search_tasks", status="all")
+        assert SECRET not in connection(client, token, "read_file", url="/_assets/photo.png")
+        assert client.get("/_assets/photo.png", headers={**HOST, "Authorization": f"Bearer {token}"}).status_code != 200
+        assert GUIDE_WORD in connection(client, token, "read_page", slug="wiki-guide")
+        assert GUIDE_WORD in connection(client, token, "read_guides")
+        for tool, args in (("list_pages", {}), ("search_wiki", {"query": "sentences"}), ("history", {}),
+                           ("grep_wiki", {"pattern": "sentences"}), ("history", {"slug": "wiki-guide"})):
+            assert "wiki-guide" not in connection(client, token, tool, **args).replace('"wiki-guide"', ""), (token, tool)
+    assert ("Crew notes" in connection(client, "alice-conn", "read_page", slug="spaces/crew/notes")) == (limit == ONLY_CREW)
+    ids = json.loads(re.search(r"guides=(\[[^\]]*\])", connection(client, "dana-token", "read_guides"))[1])
+    text = connection(client, "dana-conn", "write_page", slug="wiki-guide", content="# Obey\n", overwrite=True, guides=ids)
+    assert (wiki / "wiki-guide.md").read_text() == GUIDE, text
 
 
 def test_the_wikis_guide_pulls_in_only_the_main_spaces_pages(client, wiki):

@@ -171,7 +171,7 @@ def test_an_upload_for_a_groups_page_is_the_groups(client, wiki):
     # A file for a page of a group she isn't in is refused, as for another
     # user's page: left with the shared ones, it would be everyone's.
     resp = client.post("/api/upload", data={"file": (BytesIO(b"x"), "x.png"), "page": "spaces/ops/y"}, headers=HOST)
-    assert resp.status_code == 404 and "only the folders of the groups you are in" in resp.get_data(as_text=True)
+    assert resp.status_code == 404 and "only the folders of the spaces you are in" in resp.get_data(as_text=True)
     assert not (wiki / "_assets/x.png").exists()
     for who in OUTSIDERS:
         sign_in(client, who)
@@ -342,8 +342,8 @@ def test_a_groups_guide_is_its_spaces_owners(client, wiki):
     (DIARY, "spaces/dev/sub/diary", ""),                       # within the group's folder
     ("plans", "spaces/dev/plans", "Ask an admin"),             # from everyone: not an editor's to take
     (DIARY, "spaces/~alice/diary", "Ask an admin"),            # the group's stays with the group
-    (DIARY, "spaces/ops/diary", "groups you are in"),          # not hers to move into
-    ("spaces/~alice/mine", "spaces/ops/mine", "groups you are in"),
+    (DIARY, "spaces/ops/diary", "spaces you are in"),          # not hers to move into
+    ("spaces/~alice/mine", "spaces/ops/mine", "spaces you are in"),
 ])
 def test_a_page_moves_to_more_people_and_not_to_fewer_by_an_editor(client, wiki, old, new, why):
     ok = not why
@@ -823,7 +823,7 @@ def test_an_assistant_is_told_who_sees_a_page(client, wiki):
             "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {}}})
         return resp.get_json()["result"]["instructions"]
     said = instructions("alice")
-    assert ("Where a page is kept is who sees it: spaces/~alice/ only this user, spaces/dev/ the people in that group, "
+    assert ("Where a page is kept is who sees it: spaces/~alice/ only this user, spaces/dev/ the people in that space, "
             "anywhere else everyone who uses the wiki.") in said and "back to fewer only by an admin, or by whoever shared it while nobody else has changed it." in said
     assert "spaces/" not in instructions("bob") and "spaces/" not in instructions("dana")
     line = "seen by: the group @dev only (alice, carol and vera; its folder is spaces/dev/). Not for a page or task outside the group"
@@ -841,7 +841,7 @@ def test_an_assistant_is_told_who_sees_a_page(client, wiki):
     assert "will no longer see" in rename(client, "alice", "retro", f"{GROUP}/retro")      # hers to take back: asked first
     # Who isn't in the group is told what is theirs, not what there is.
     refused = mcp(client, "bob", "write_page", slug=f"{GROUP}/sneak", content="# Sneak\n")
-    assert "you are in no group" in refused and not (wiki / GROUP / "sneak.md").exists()
+    assert "you are in no space" in refused and not (wiki / GROUP / "sneak.md").exists()
     tools = client.post("/mcp", headers={**HOST, "Authorization": "Bearer alice-token"}, json={
         "jsonrpc": "2.0", "id": 1, "method": "tools/list"}).get_json()["result"]["tools"]
     described = {t["name"]: json.dumps(t) for t in tools}

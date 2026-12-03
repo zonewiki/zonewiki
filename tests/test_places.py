@@ -7,7 +7,8 @@ anywhere, nor change it.
 The probes are one set of tables (READS, WRITES, MCP_READS, MCP_WRITES),
 written at alice's private folder, and one set of tests, which ask them of
 every place in PLACES as each of its outsiders: alice's private place, a
-group's folder, a made space, and the main space narrowed and off. A place says where it is,
+group's folder, a made space, the main space narrowed and off, and the main
+space through a connection of its member that wasn't given it. A place says where it is,
 who is outside it, how the probes are aimed at it, and what else an answer
 must not hold there: a further kind of place is one more description, not
 one more copy of the tests.
@@ -604,9 +605,39 @@ class MainPlace(UsersPlace):
         return author in self.outsiders and any(not p.startswith("spaces/") for p in paths)
 
 
+class ConnectionPlace(MainPlace):
+    """The main space narrowed, alice in it, asked through a connection of
+    hers that wasn't given it (test_narrowed.py asks it more): one given
+    the made space crew alone, with her private place, or one given no
+    space at all, not her private place either, which reads the wiki's
+    guide alone. A connection has no session: only the tools are asked."""
+
+    reads = writes = ()
+
+    def __init__(self, name, limit, outsider):
+        self.name, self.members, self.limit = name, M.NARROWED, limit
+        self.outsiders = (outsider,)
+        self.users = {**M.USERS, outsider: (None, f"{outsider}-access")}
+        if limit["no_private"]:     # it makes no note of its own to aim from
+            self.mcp_writes = [(tool, args) for tool, args in MainPlace.mcp_writes if "{bobs}" not in args.values()]
+
+    def wiki(self, git_wiki_dir, monkeypatch):
+        wiki = super().wiki(git_wiki_dir, monkeypatch)
+        M.with_crew(wiki)
+        M.write_connections(wiki, [(self.users[self.outsiders[0]][1], "alice", self.limit)])
+        return wiki
+
+    def changed_by_them(self, stat, author):
+        # A file outside spaces/, written in alice's name, which is the connection's.
+        paths = [line.split("|")[0].strip() for line in stat.splitlines() if "|" in line]
+        return author == "alice" and any(not p.startswith("spaces/") for p in paths)
+
+
 USERS_PLACE, GROUPS_PLACE, SPACE_PLACE = UsersPlace(), GroupsPlace(), SpacePlace()
 MAIN_NARROWED, MAIN_OFF = MainPlace("main-narrowed", M.NARROWED), MainPlace("main-off", M.OFF)
-PLACES = [USERS_PLACE, GROUPS_PLACE, SPACE_PLACE, MAIN_NARROWED, MAIN_OFF]
+MAIN_ONLY_CREW = ConnectionPlace("main-conn-crew", M.ONLY_CREW, "alice-crew")
+MAIN_NO_SPACE = ConnectionPlace("main-conn-none", M.NO_SPACE, "alice-none")
+PLACES = [USERS_PLACE, GROUPS_PLACE, SPACE_PLACE, MAIN_NARROWED, MAIN_OFF, MAIN_ONLY_CREW, MAIN_NO_SPACE]
 
 
 def test_the_space_is_its_lists_people(client, git_wiki_dir, monkeypatch):
@@ -616,6 +647,17 @@ def test_the_space_is_its_lists_people(client, git_wiki_dir, monkeypatch):
     for who, sees in (("alice", True), ("carol", True), ("erin", False), ("bob", False), ("dana", False)):
         sign_in(client, SPACE_PLACE, who)
         assert (client.get(f"/page/{G.DIARY}", headers=HOST).status_code == 200) == sees, who
+
+
+def test_the_connections_are_alices_and_reach_what_they_were_given(client, git_wiki_dir, monkeypatch):
+    """The connections' probes ask something: alice reads the main space,
+    her connection given crew reads crew, and the one given no space
+    answers as hers, of a page it doesn't reach as of none."""
+    MAIN_ONLY_CREW.wiki(git_wiki_dir, monkeypatch)
+    assert SECRET in ask(client, MAIN_ONLY_CREW, "alice", "read_page", slug="plans")
+    assert "Crew notes" in ask(client, MAIN_ONLY_CREW, "alice-crew", "read_page", slug="spaces/crew/notes")
+    M.write_connections(git_wiki_dir, [(MAIN_NO_SPACE.users["alice-none"][1], "alice", MAIN_NO_SPACE.limit)])
+    assert ask(client, MAIN_NO_SPACE, "alice-none", "read_page", slug="spaces/crew/notes").startswith('No page "spaces/crew/notes"')
 
 
 def test_the_probes_are_aimed_at_the_group():

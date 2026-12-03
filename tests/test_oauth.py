@@ -748,7 +748,7 @@ class TestReadOnly:
 
 def change(client, gid, may="write", see=None, password=None):
     """Change… of the connection gid: what it may do (may) and see (see:
-    "private", "group:dev"; None sends no choice of places), and the
+    "private", "space:dev", "space:main"; None sends no choice of places), and the
     password when given."""
     form = {"may": may}
     if see is not None:
@@ -759,9 +759,9 @@ def change(client, gid, may="write", see=None, password=None):
 
 
 def reach(wiki, gid):
-    """What the connection gid has: (read_only, no_private, groups)."""
+    """What the connection gid has: (read_only, no_private, spaces)."""
     g = next(g for g in grants(wiki) if g["id"] == gid)
-    return g.get("read_only", False), g.get("no_private", False), g.get("groups")
+    return g.get("read_only", False), g.get("no_private", False), g.get("spaces")
 
 
 class TestChange:
@@ -792,7 +792,7 @@ class TestChange:
         gid = grants(wiki_dir)[0]["id"]
         access = tokens["access_token"]
         assert "quillwort" in mcp(bob, access, "read_page", slug="spaces/~bob/diary")[1]
-        resp = change(bob, gid, may="read", see=[])
+        resp = change(bob, gid, may="read", see=["space:main"])
         assert resp.status_code == 303 and resp.headers["Location"] == "/assistant?done=change"
         assert "Changed what that assistant may do and see" in bob.get(resp.headers["Location"], headers=HOST).data.decode()
         assert reach(wiki_dir, gid) == (True, True, None)
@@ -812,40 +812,40 @@ class TestChange:
         for password, says in ((None, "enter your password"), ("", "enter your password"),
                                ("wrong", "Incorrect password: nothing was changed."),
                                ("alice-pw", "Incorrect password: nothing was changed.")):
-            resp = change(bob, gid, may="write", see=["private"], password=password)
+            resp = change(bob, gid, may="write", see=["private", "space:main"], password=password)
             body = resp.data.decode()
             assert resp.status_code == 403 and says in body, (password, body[:300])
             # The form comes back open, as chosen, with why.
             assert '<details class="assistant-change" open>' in body and 'name="may" value="write" checked' in body
             assert reach(wiki_dir, gid) == (True, False, None)
         assert mcp_error(bob, tokens["access_token"], "write_page", slug="x", content="x")[1]
-        resp = change(bob, gid, may="write", see=["private"], password="bob-pw")
+        resp = change(bob, gid, may="write", see=["private", "space:main"], password="bob-pw")
         assert resp.status_code == 303 and reach(wiki_dir, gid) == (False, False, None)
         text, refused = mcp_error(bob, tokens["access_token"], "write_page", slug="x", content="# X\n")
         assert not refused and (wiki_dir / "x.md").exists(), text
 
     def test_a_mixed_change_counts_as_giving_more(self, bob, wiki_dir):
         client_id = register(bob)
-        resp, code = allow(bob, {**asking(client_id), "choose": "1", "see": []}, "bob-pw")
+        resp, code = allow(bob, {**asking(client_id), "choose": "1", "see": ["space:main"]}, "bob-pw")
         exchange(bob, client_id, code)
         gid = grants(wiki_dir)[0]["id"]
         assert reach(wiki_dir, gid) == (False, True, None)
         # Only read (less), with the private place (more): the password.
-        assert change(bob, gid, may="read", see=["private"]).status_code == 403
+        assert change(bob, gid, may="read", see=["private", "space:main"]).status_code == 403
         assert reach(wiki_dir, gid) == (False, True, None)
-        assert change(bob, gid, may="read", see=["private"], password="bob-pw").status_code == 303
+        assert change(bob, gid, may="read", see=["private", "space:main"], password="bob-pw").status_code == 303
         assert reach(wiki_dir, gid) == (True, False, None)
 
     def test_wrong_passwords_are_throttled_as_at_the_login(self, bob, wiki_dir):
         connect_to_read(bob, "bob-pw")
         gid = grants(wiki_dir)[0]["id"]
         for _ in range(5):
-            assert change(bob, gid, see=["private"], password="wrong").status_code == 403
-        resp = change(bob, gid, see=["private"], password="bob-pw")
+            assert change(bob, gid, see=["private", "space:main"], password="wrong").status_code == 403
+        resp = change(bob, gid, see=["private", "space:main"], password="bob-pw")
         assert resp.status_code == 429 and "Try again in" in resp.data.decode()
         assert reach(wiki_dir, gid)[0] is True
         # Taking away asks no password, so nothing to wait for.
-        assert change(bob, gid, may="read", see=[]).status_code == 303
+        assert change(bob, gid, may="read", see=["space:main"]).status_code == 303
 
     def test_only_ones_own(self, client, users, wiki_dir):
         _, tokens = connect(login(client, "bob"), "bob-pw")
@@ -862,21 +862,21 @@ class TestChange:
         client_id = register(client)
         body = client.get("/oauth/authorize?" + urlencode(asking(client_id)), headers=HOST).data.decode()
         assert "What may it do?" not in body and "What may it see?" in body     # what it sees is hers to choose
-        _, code = allow(client, {**asking(client_id), "choose": "1", "see": []}, "carol-pw")
+        _, code = allow(client, {**asking(client_id), "choose": "1", "see": ["space:main"]}, "carol-pw")
         tokens = exchange(client, client_id, code).get_json()
         gid = grants(wiki_dir)[0]["id"]
         assert reach(wiki_dir, gid) == (True, True, None)
         page = client.get("/assistant", headers=HOST).data.decode()
         assert "What may it see?" in page and "What may it do?" not in page
         # Read and change, with her password: still only reads; the private place she may give back.
-        assert change(client, gid, may="write", see=["private"], password="carol-pw").status_code == 303
+        assert change(client, gid, may="write", see=["private", "space:main"], password="carol-pw").status_code == 303
         assert reach(wiki_dir, gid) == (True, False, None)
         assert mcp_error(client, tokens["access_token"], "write_page", slug="carols", content="x")[1]
         # Made an editor, she may give it more, with her password.
         monkeypatch.setattr(settings, "USER_SETTINGS", {"alice": {"role": "admin"}})
         login(client, "carol")
-        assert change(client, gid, may="write", see=["private"]).status_code == 403
-        assert change(client, gid, may="write", see=["private"], password="carol-pw").status_code == 303
+        assert change(client, gid, may="write", see=["private", "space:main"]).status_code == 403
+        assert change(client, gid, may="write", see=["private", "space:main"], password="carol-pw").status_code == 303
         assert reach(wiki_dir, gid) == (False, False, None)
 
     def test_it_is_judged_by_what_it_has_when_posted(self, bob, wiki_dir):
@@ -885,8 +885,8 @@ class TestChange:
         ticked: that gives it more than it has now, so it takes the password."""
         connect(bob, "bob-pw")
         gid = grants(wiki_dir)[0]["id"]
-        assert change(bob, gid, may="read", see=["private"]).status_code == 303
-        assert change(bob, gid, may="write", see=[]).status_code == 403
+        assert change(bob, gid, may="read", see=["private", "space:main"]).status_code == 303
+        assert change(bob, gid, may="write", see=["space:main"]).status_code == 403
         assert reach(wiki_dir, gid) == (True, False, None)
 
     def test_without_users_only_what_it_does(self, client, wiki_dir, monkeypatch):

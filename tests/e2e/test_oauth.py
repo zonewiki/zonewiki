@@ -143,11 +143,10 @@ def test_what_it_sees_is_chosen_on_the_question(page, wiki, monkeypatch):
     page.get_by_placeholder("User name").fill("alice")
     page.get_by_placeholder("Password").fill("pw")
     page.get_by_role("button", name="Sign in").click()
-    expect(page.get_by_label("The shared wiki")).to_be_disabled()
-    for place in ("Your private pages, notes and tasks", "The group dev", "The group ops"):
+    for place in ("The space Wiki", "Your private pages, notes and tasks", "The space dev", "The space ops"):
         expect(page.get_by_label(place)).to_be_checked()
     page.get_by_label("Your private pages, notes and tasks").uncheck()
-    page.get_by_label("The group ops").uncheck()
+    page.get_by_label("The space ops").uncheck()
     page.screenshot(path=str(SCREENSHOT_DIR / "oauth-sees.png"), full_page=True)
     page.set_viewport_size({"width": 375, "height": 700})
     assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
@@ -165,7 +164,7 @@ def test_what_it_sees_is_chosen_on_the_question(page, wiki, monkeypatch):
     assert "spaces/dev/roadmap" in found and "diary" not in found and "runbook" not in found
     page.set_viewport_size({"width": 1280, "height": 800})
     page.goto("/assistant")
-    expect(page.locator(".assistant-sees")).to_have_text("Sees only: the shared wiki; the group dev")
+    expect(page.locator(".assistant-sees")).to_have_text("Sees only: the spaces Wiki, dev")
     page.locator(".assistant-connections").screenshot(path=str(SCREENSHOT_DIR / "assistant-sees.png"))
     page.set_viewport_size({"width": 375, "height": 700})
     assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
@@ -208,11 +207,11 @@ def test_change_opens_in_a_dialog_and_asks_the_password_only_to_give_more(page, 
     expect(dialog.locator(".modal-label")).to_have_text("Change Claude")
     # What it has now is ticked; taking away asks no password.
     expect(dialog.get_by_label("Read and change")).to_be_checked()
-    for place in ("Your private pages, notes and tasks", "The group dev"):
+    for place in ("The space Wiki", "Your private pages, notes and tasks", "The space dev"):
         expect(dialog.get_by_label(place)).to_be_checked()
     expect(password).to_be_hidden()
     dialog.get_by_label("Only read").check()
-    dialog.get_by_label("The group dev").uncheck()
+    dialog.get_by_label("The space dev").uncheck()
     expect(password).to_be_hidden()
     page.set_viewport_size({"width": 375, "height": 700})
     assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
@@ -222,17 +221,17 @@ def test_change_opens_in_a_dialog_and_asks_the_password_only_to_give_more(page, 
     page.wait_for_url(re.compile(r"/assistant\?done=change$"))
     expect(page.get_by_role("status")).to_contain_text("Changed what that assistant may do and see")
     expect(row.locator(".assistant-may")).to_contain_text("Only read")
-    expect(row.locator(".assistant-sees")).to_have_text("Sees only: the shared wiki; your private pages, notes and tasks")
+    expect(row.locator(".assistant-sees")).to_have_text("Sees only: the space Wiki; your private pages, notes and tasks")
     assert not writes()                                   # its token, from its next call
 
     # Cancel keeps nothing of what was ticked.
     row.locator(".assistant-change > summary").click()
-    dialog.get_by_label("The group dev").check()
+    dialog.get_by_label("The space dev").check()
     expect(password).to_be_visible()
     dialog.get_by_role("button", name="Cancel").click()
     expect(dialog).to_be_hidden()
     row.locator(".assistant-change > summary").click()
-    expect(dialog.get_by_label("The group dev")).not_to_be_checked()
+    expect(dialog.get_by_label("The space dev")).not_to_be_checked()
     expect(password).to_be_hidden()
 
     # Giving more shows the password field; a wrong one comes back open, as chosen.
