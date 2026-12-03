@@ -315,8 +315,8 @@ func (wk *Wiki) ManagesSpace(user Asker, name string) bool {
 func (wk *Wiki) spaceToManage(user Asker, name string) (Space, Place, error) {
 	p, _ := managedPlace(name)
 	if !wk.ManagesSpace(user, name) {
-		if wk.Settings().Users[user.Name] != nil && p.Sees(wk, user) {
-			return Space{}, Place{}, RefuseSaid(RefusedReadOnly, wk.NoChangeMsg(user))
+		if sp, there := wk.spaceOf(name); there && !sp.Ended && wk.Settings().Users[user.Name] != nil && p.Sees(wk, user) {
+			return Space{}, Place{}, RefuseAs(RefusedReadOnly, msgSpaceOwnersOnly, sp.Title)
 		}
 		return Space{}, Place{}, ErrNotFound
 	}

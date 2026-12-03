@@ -449,3 +449,10 @@ func TestManyLosingTheMainSpaceAreCounted(t *testing.T) {
 		t.Fatalf("%v", err)
 	}
 }
+
+func TestAMemberWhoDoesntOwnIsToldWhoManages(t *testing.T) {
+	wk := opsWiki(t)
+	if err := wk.SpaceTitleOp(AsUser("bob"), "garden", "Bob's"); !refusedWith(err, RefusedReadOnly) || !strings.Contains(err.Error(), "Only the owners of The garden") {
+		t.Errorf("%v", err)
+	}
+}

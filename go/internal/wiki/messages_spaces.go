@@ -29,6 +29,7 @@ const (
 	msgSpaceNameTaken  message = "The name %s is taken: a space has it or had it, or pages were kept under it. Choose another."
 	msgSpaceNoOne      message = "%s names no user or group of this wiki."
 	msgSpaceNoEntries  message = "\"%s\" isn't an entry: a user's name, @group, everyone or admins, with :writes or :owns (everyone never owns)."
+	msgSpaceOwnersOnly message = "Only the owners of %s, and an admin, change who is in it, its title, or remove it."
 	msgSpaceKeepsOwner message = "A space keeps an owner: name another entry that owns it before you take the last one out or lower it."
 	msgSpaceTakesFrom  message = "%s will no longer see %s: its pages, lists and history. Save again to take them out."
 	msgSpaceShowsTo    message = "%s will see %s, its pages, lists and history, also what was written before. Save again to let them in."
