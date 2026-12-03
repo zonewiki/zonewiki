@@ -95,6 +95,7 @@ type exportRun struct {
 }
 
 func exportMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdout, stderr io.Writer) int {
+	stderr = printableWriter{stderr}
 	r, code := exportOptions(args, stdout, stderr)
 	if r == nil {
 		return code
@@ -181,7 +182,7 @@ func (r *exportRun) destination() error {
 	if r.output == "" {
 		r.output = "zonewiki-" + time.Now().Format("2006-01-02") + ".tar.gz"
 	}
-	r.said = r.stdout
+	r.said = printableWriter{r.stdout}
 	if r.toStdout {
 		r.said = r.stderr
 		if f, ok := r.stdout.(*os.File); ok {
@@ -361,6 +362,20 @@ func notInGit(wk *wiki.Wiki) []string {
 	return names
 }
 
+// printableWriter: what the host's commands say (export, import, upgrade),
+// with names read from files in it (a folder's, an archive's entries and
+// lines), as a terminal may be shown it (wiki.Printable): such a name
+// can't clear the screen or set the window's title. Each write is a whole
+// message, as fmt writes one; never the archive itself.
+type printableWriter struct{ w io.Writer }
+
+func (p printableWriter) Write(b []byte) (int, error) {
+	if _, err := io.WriteString(p.w, wiki.Printable(string(b))); err != nil {
+		return 0, err
+	}
+	return len(b), nil
+}
+
 // shownNames: the first three of names, and how many more there are.
 func shownNames(names []string) string {
 	shown := strings.Join(names[:min(len(names), 3)], ", ")
@@ -399,6 +414,7 @@ type importRun struct {
 }
 
 func importMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdin io.Reader, stdout, stderr io.Writer) int {
+	stdout, stderr = printableWriter{stdout}, printableWriter{stderr}
 	r, code, err := importOptions(args, stdin, stdout, stderr)
 	if r == nil && err == nil {
 		return code

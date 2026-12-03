@@ -117,3 +117,24 @@ func TestAnImportedEarlierWikiMovesAtItsFirstStart(t *testing.T) {
 		t.Error("alice's plan isn't hers alone")
 	}
 }
+
+// What zonewiki upgrade --dry-run says names what lies in the wiki's
+// folders, and a name there may hold what a terminal takes as a command
+// (an escape that clears the screen or sets its title): such a character
+// is shown escaped, never as it is.
+func TestUpgradeDryRunShowsControlCharactersEscaped(t *testing.T) {
+	wk := earlierWiki(t)
+	p := filepath.Join(wk.Cfg.Data, "groups", "x\x1b[2Jy\x9b", "page.md")
+	if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte("# P\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	var out, errs bytes.Buffer
+	upgradeMain(wiki.NewWiki(), []string{"--dry-run"}, envOf(wk.Cfg.Data), &out, &errs)
+	said := out.String() + errs.String()
+	if strings.Contains(said, "\x1b") || strings.Contains(said, "\x9b") || !strings.Contains(said, `x\x1b[2Jy\x9b`) {
+		t.Errorf("the dry run says:\n%q", said)
+	}
+}

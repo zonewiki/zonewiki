@@ -274,6 +274,7 @@ const upgradeUsage = `Usage: zonewiki upgrade --dry-run
 // nothing; exit code 1 when something would. Without --dry-run it shows
 // the usage: the start makes the change, as one process on the wiki.
 func upgradeMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdout, stderr io.Writer) int {
+	stdout, stderr = printableWriter{stdout}, printableWriter{stderr}
 	switch {
 	case len(args) == 1 && wiki.IsHelp(args[0]):
 		fmt.Fprintln(stdout, upgradeUsage)

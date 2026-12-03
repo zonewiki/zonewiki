@@ -672,10 +672,12 @@ class TestSpacesMove:
 
         def change(wiki):
             spaces = wiki / ".zone" / "spaces"
-            (spaces / "dev").write_text("members = @dev:writes, carol:owns, @ops:writes, bob:reads\n")
+            (spaces / "dev").write_text("members = @dev:writes, carol:owns, @ops:writes, bob:reads, x\x1b]0;pwned\x07y\n")
             (spaces / "broken").write_text("members = everyone\nopen = yes\n")
             (spaces / ".dev.lock").write_text("")
-            (wiki / ".zone" / "spaces.log").write_text('not json\n{"at":"x","by":"","space":"../x"}\n')
+            (wiki / ".zone" / "spaces.log").write_text(
+                'not json\n{"at":"x","by":"","space":"../x"}\n'
+                '{"at":"2026-11-02T10:00:00Z","by":"Mallory <script>","space":"dev","added":["everyone:writes"]}\n')
 
         dest = out / "wiki"
         r = zonewiki("import", rebuilt(archive, change), data=dest)
@@ -683,7 +685,8 @@ class TestSpacesMove:
         said = r.stdout.decode()
         assert "Left out: of the space dev's list, carol:owns, @ops:writes, bob:reads" in said
         assert "Left out: the space broken's file, which can't be read" in said
-        assert "Left out: 2 lines of spaces.log" in said
+        assert "Left out: 3 lines of spaces.log" in said
+        assert "\x1b" not in said and "\x07" not in said and "\\x1b" in said, said  # a name from the archive can't drive the terminal
         assert (dest / ".zone" / "spaces" / "dev").read_text() == "members = @dev:writes\n"
         assert sorted(p.name for p in (dest / ".zone" / "spaces").iterdir()) == ["dev", "main"]
         assert not (dest / ".zone" / "spaces.log").exists()

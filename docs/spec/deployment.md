@@ -1169,6 +1169,7 @@ It doesn't copy such a file: it reads it as a start would and writes what it und
 | No space's file, in format 2 with users | the import says that every made space and the main space are no one's until an admin says who is in them; an archive in format 1 gets them at its first start, from the upgrade to `spaces/` |
 
 The import says "Who is in each space came along (3 spaces)."
+What `zonewiki export`, `import` and `upgrade` say on the terminal names what was read from files (an entry left out, a folder's name), so a control character in it (an escape that clears the screen or sets the window's title, a byte that is no UTF-8, a character that turns the text's direction) is shown escaped as Go writes it (`\x1b`), never as it is (`wiki.Printable`).
 
 ### What stays behind
 
