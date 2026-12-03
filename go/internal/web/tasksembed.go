@@ -215,7 +215,7 @@ func (sv *Server) embedSettingsFor(user asker.Asker, params wiki.TasksParams, pa
 	src := params.Src
 	// The settings of a view that is no page's embed: My tasks' are kept
 	// with the user's own lists (SetMineParams), All tasks' in the shared
-	// registry, which is everyone's (setAllTasksParams).
+	// registry, the main space's (setAllTasksParams, allTasksParams).
 	mine := paramsScope(params) == wiki.MineScope
 	sets := sv.writesShared(user)
 	if mine {
@@ -319,6 +319,13 @@ func (sv *Server) noListHTML(rq *wiki.Req, name string, instance int) string {
 	return b.String()
 }
 
+// seesShared: user sees the shared lists and their registry, kept in the
+// main space (OwnerPlace): they are in it, and no visitor (CanSeeTask's
+// rule).
+func (sv *Server) seesShared(user asker.Asker) bool {
+	return user.Name != wiki.Visitor && sv.wk.OwnerPlace(taskmodel.SharedOwner).Sees(sv.wk, user)
+}
+
 // writesShared: user writes the shared lists and their registry, kept in
 // the main space (OwnerPlace): they are in it (Place.Sees) and write there
 // (MayWriteTasksAt).
@@ -329,12 +336,17 @@ func (sv *Server) writesShared(user asker.Asker) bool {
 
 // ---- the settings dialog ----
 
-// allTasksParams: the params of All tasks (/tasks), which no page's
-// [[tasks: …]] holds: they are in the shared registry ("all": the params
-// an embed would have, AllSettingKeys). A value that can't be read is left
-// out, the others stay (ValidSettings).
-func (sv *Server) allTasksParams() wiki.TasksParams {
-	set := wiki.ValidSettings(sv.wk.TaskFiles.ReadLists(taskmodel.SharedOwner).All, wiki.AllSettingKeys, sv.wk.TaskFiles.ListsPath(taskmodel.SharedOwner))
+// allTasksParams: the params of All tasks (/tasks) for user, which no
+// page's [[tasks: …]] holds: they are in the shared registry ("all": the
+// params an embed would have, AllSettingKeys), the main space's, so only
+// who sees its tasks gets them; anyone else the defaults, as for a wiki
+// that set none. A value that can't be read is left out, the others stay
+// (ValidSettings).
+func (sv *Server) allTasksParams(user asker.Asker) wiki.TasksParams {
+	var set map[string]string
+	if sv.seesShared(user) {
+		set = wiki.ValidSettings(sv.wk.TaskFiles.ReadLists(taskmodel.SharedOwner).All, wiki.AllSettingKeys, sv.wk.TaskFiles.ListsPath(taskmodel.SharedOwner))
+	}
 	raw := wiki.SetEmbedArgs("", set)
 	p := wiki.ParseTasksParams(raw)
 	p.Src = &wiki.EmbedSrc{Index: -1, Raw: raw}
@@ -359,7 +371,7 @@ func (sv *Server) setAllTasksParams(user asker.Asker, was string, set map[string
 	}
 	sv.wk.TaskFiles.Lock()
 	defer sv.wk.TaskFiles.Unlock()
-	if sv.allTasksParams().Src.Raw != was {
+	if sv.allTasksParams(user).Src.Raw != was {
 		return wiki.ErrEmbedChanged
 	}
 	reg, err := sv.wk.TaskFiles.ReadListsStrict(taskmodel.SharedOwner)
@@ -474,12 +486,12 @@ func (sv *Server) processTasksEmbeds(rq *wiki.Req, text, page string, settings b
 			// No list=: All tasks, or My tasks with mine=1; list=inbox: the
 			// Inbox (the tasks in no list). Each with its own settings, as
 			// /tasks shows it.
-			shown := sv.allTasksParams()
+			shown := sv.allTasksParams(rq.Who())
 			switch {
 			case paramsScope(params) == wiki.MineScope:
 				shown = sv.wk.MineParams(rq.Who())
 			case name != "":
-				shown = sv.inboxParams()
+				shown = sv.inboxParams(rq.Who())
 			}
 			shown = onPage(shown, params)
 			found = append(found, embedded{params: shown})
@@ -723,7 +735,7 @@ func (sv *Server) taskPlaces(rq *wiki.Req) []TaskPlace {
 	if rq.HasInbox(sv.wk) {
 		p := TaskPlace{Key: wiki.InboxRef, Label: "Inbox", Title: "Inbox: new tasks land here", Href: wiki.ListHref(wiki.InboxRef),
 			Private: !sv.wk.InboxOwner(user).Shared(),
-			Counts:  rq.KeptCounts(sv.wk, wiki.InboxRef, func() wiki.TaskCounts { return sv.countTasks(user, rq.OpenTasks(sv.wk), lists, sv.inboxParams()) })}
+			Counts:  rq.KeptCounts(sv.wk, wiki.InboxRef, func() wiki.TaskCounts { return sv.countTasks(user, rq.OpenTasks(sv.wk), lists, sv.inboxParams(user)) })}
 		out = append(out, p)
 	}
 	for _, l := range pinned {
@@ -824,8 +836,8 @@ func (sv *Server) taskMore(rq *wiki.Req, place string) *TasksMore {
 // inboxParams: the params of the Inbox's view (/tasks?list=inbox): All
 // tasks' own, of the tasks in no list. It has no settings of its own, so no
 // settings dialog (no src).
-func (sv *Server) inboxParams() wiki.TasksParams {
-	p := sv.allTasksParams().With("list", wiki.InboxRef)
+func (sv *Server) inboxParams(user asker.Asker) wiki.TasksParams {
+	p := sv.allTasksParams(user).With("list", wiki.InboxRef)
 	p.Src = nil
 	return p
 }

@@ -404,6 +404,30 @@ def test_an_admin_inside_it_pulls_its_pages_into_the_guide(client, git_wiki_dir,
     sign_in(client, "bob")
     assert until(lambda: client.get("/page/plans", headers=HOST).status_code == 200)
 
+
+# ── All tasks ────────────────────────────────────────────────────────────────
+
+def test_all_tasks_settings_are_its_peoples(client, wiki):
+    """The settings of All tasks are kept in the main space's registry: bob,
+    outside it, gets none of them on /tasks, in an embed of All tasks on
+    his own page, or the Inbox (the tags new tasks get, the view), and
+    can't change them; alice, in it, gets them."""
+    (wiki / "_tasks/lists.json").write_text(
+        '{\n  "lists": [\n    {"name": "team"},\n    {"name": "secretlist"}\n  ],\n'
+        f'  "all": {{"new": "{SECRET}tag", "view": "board"}}\n}}\n')
+    git(wiki, "commit", "-q", "-am", "Settings")
+    (wiki / "spaces/~bob").mkdir(parents=True, exist_ok=True)
+    (wiki / "spaces/~bob/board.md").write_text("# Board\n\n[[tasks: view=list]]\n")
+    sign_in(client, "bob")
+    for path in ("/tasks", "/page/spaces/~bob/board", "/tasks?list=inbox"):
+        resp = client.get(path, headers=HOST)
+        assert resp.status_code == 200 and f"{SECRET}tag" not in resp.data.decode(), path
+    before = main_files(wiki)
+    resp = client.post("/api/tasks/settings", json={"all": True, "was": "", "set": {"new": "bobs"}}, headers=HOST)
+    assert resp.status_code == 404 and main_files(wiki) == before
+    sign_in(client, "alice")
+    assert f"{SECRET}tag" in client.get("/tasks", headers=HOST).data.decode()
+
 # ── A name in several places ─────────────────────────────────────────────────
 
 def changed(before, after):

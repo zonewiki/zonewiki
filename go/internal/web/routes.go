@@ -1114,7 +1114,7 @@ func (sv *Server) tasksPage(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, wiki.UpdatesHref, http.StatusFound)
 		return
 	default:
-		c = sv.allTasksCase()
+		c = sv.allTasksCase(rq.Who())
 	}
 	if c.place != "" {
 		rq.TasksPlace = c.place
@@ -1143,8 +1143,8 @@ type tasksCase struct {
 }
 
 // allTasksCase: /tasks, every task.
-func (sv *Server) allTasksCase() tasksCase {
-	return tasksCase{params: sv.allTasksParams(), title: "Tasks", heading: "All tasks",
+func (sv *Server) allTasksCase(user asker.Asker) tasksCase {
+	return tasksCase{params: sv.allTasksParams(user), title: "Tasks", heading: "All tasks",
 		crumbs: []wiki.Crumb{{Label: "Tasks", Href: ""}}, key: "/tasks", place: "all"}
 }
 
@@ -1168,7 +1168,7 @@ func (sv *Server) listTasksCase(rq *wiki.Req, ref string) tasksCase {
 		}
 		c.title, c.heading = "List: "+name, "List: "+name
 	} else if wiki.IsInbox(ref, rq.TaskLists(sv.wk)) && rq.HasInbox(sv.wk) {
-		c.params, name, c.place, c.title, c.heading = sv.inboxParams(), "Inbox", wiki.InboxRef, "Inbox", "Inbox"
+		c.params, name, c.place, c.title, c.heading = sv.inboxParams(rq.Who()), "Inbox", wiki.InboxRef, "Inbox", "Inbox"
 		c.inbox = true
 	} else {
 		c.missing, c.title, c.heading = ref, "List: "+name, "List: "+name

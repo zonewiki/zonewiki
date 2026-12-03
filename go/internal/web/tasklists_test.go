@@ -175,7 +175,7 @@ func TestInboxScope(t *testing.T) {
 	if !wiki.InScope(filed, "shop", lists) || wiki.InScope(loose, "shop", lists) {
 		t.Error("InScope")
 	}
-	if c := web(wk).countTasks(asker.Asker{}, []*wiki.Task{filed, loose, {ID: "3", Title: "Due", DueDate: wiki.IsoDay(wk.Today())}}, lists, web(wk).inboxParams()); c.Count != 1 || c.Focus != 1 {
+	if c := web(wk).countTasks(asker.Asker{}, []*wiki.Task{filed, loose, {ID: "3", Title: "Due", DueDate: wiki.IsoDay(wk.Today())}}, lists, web(wk).inboxParams(asker.Asker{})); c.Count != 1 || c.Focus != 1 {
 		t.Errorf("the Inbox's counts %+v", c)
 	}
 	for _, name := range []string{"none", "inbox"} {

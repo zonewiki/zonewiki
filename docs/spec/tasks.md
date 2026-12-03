@@ -601,7 +601,7 @@ The app says where its settings go in `data-settings-*` on `.tasks-app`, from `b
 |------|---------|---------|
 | A list's own settings | the registry (The registry), wherever the dialog was opened: on `/tasks?list=<name>` or on a page that shows the list; they hold wherever the list shows | `{"name": "shop", "limit": "8"}` |
 | An embed on a page | that `[[tasks: …]]`: the tab, the grouping and the filter, and nothing else | `[[tasks: tag=work view=open]]` |
-| All tasks (`/tasks`) | the shared registry's `all` (`allTasksParams`), for everyone; no pin and no filter (`AllSettingKeys`) | `"all": {"view": "open", "limit": "5"}` |
+| All tasks (`/tasks`) | the shared registry's `all` (`allTasksParams`), the main space's: for who is in it, anyone else gets the defaults; no pin and no filter (`AllSettingKeys`) | `"all": {"view": "open", "limit": "5"}` |
 | My tasks (`/tasks?mine=1`) | your registry's `mine` (`MineParams`, `SetMineParams`, `mineSettingKeys`; without users the shared registry's), for you alone; no pin and no filter | `"mine": {"view": "today", "limit": "5"}` |
 
 My tasks' dialog says "For My tasks: yours alone." (without users "For My tasks.")
