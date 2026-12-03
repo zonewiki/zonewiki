@@ -637,7 +637,8 @@ It is a rename underneath: links to the note follow (`updateReferences`), one co
 
 **Append to page** (the note's ⋯ menu, `#page-append-dialog`, `append_dialog` in `templates/partials/page.html`; `POST /append/<slug>`) is for a note that belongs on an existing page (meeting notes on a person's page).
 The dialog asks for the page (the shared `#wiki-pages` suggestions) and the section heading (`Title (YYYY-MM-DD)`, `AppendHeading`; `[`, `]` and `|` are dropped, they would break wikilinks to it).
-Refused (no page, the note itself, no heading, a heading the page already has) → back to the note with the page and heading typed alone (`?append_page=…&append_heading=…`), the dialog open with them in its fields; the page view says the refusal again from them (`appendAsk`), so no words of a link are shown in the dialog, and the page typed is in no sentence ("There is no page of that name").
+A heading is one line: one with a line break (`\n`, `\r`, `\v`, `\f`, U+001C–U+001E, NEL, U+2028, U+2029: `mdtext.HasLineBreak`, where `SplitLines` ends a line) is refused, by the dialog, the route and `file_note` alike (`headingRefused`, before anything is committed), as it would put lines of its own into the page and into every link re-pointed at the section, on pages whose writers never typed them.
+Refused (no page, the note itself, no heading, a heading with a line break, a heading the page already has) → back to the note with the page and heading typed alone (`?append_page=…&append_heading=…`), the dialog open with them in its fields; the page view says the refusal again from them (`appendAsk`), so no words of a link are shown in the dialog, and the page typed is in no sentence ("There is no page of that name").
 
 #### What the append does
 

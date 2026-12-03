@@ -499,7 +499,7 @@ Exactly one of `name` and `page`:
 
 - **`name`** (with `folder`, `keep_date`): Move to wiki, the new page at `promoted_slug(folder, name, date)`; the result reminds the model that nothing links to it yet (the browser's Link from, which opens an editor, has no MCP form).
   Out of the personal space it is a move to another space, asked first as `rename_page`'s is: `confirm=` with the second try, as the refusal of the first gave it.
-- **`page`** (with `heading`, default `Title (YYYY-MM-DD)`, `AppendHeading`): Append to page, the note as a `## heading` section at the page's end, its tags into the page's, the note deleted, links to it pointing at the section; the result gives the section's URL.
+- **`page`** (with `heading`, default `Title (YYYY-MM-DD)`, `AppendHeading`; one line, a heading with a line break refused): Append to page, the note as a `## heading` section at the page's end, its tags into the page's, the note deleted, links to it pointing at the section; the result gives the section's URL.
 
 Refused: a slug that is no note (pointing at rename_page/append_to_page), the browser's refusals (a taken name, one still a quicknote name, a missing page, a heading the page already has).
 Uncommitted edits of the note and the page are committed first (`keepPending`).

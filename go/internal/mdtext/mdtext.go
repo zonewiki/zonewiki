@@ -253,23 +253,35 @@ var (
 
 // ---- Lines ----
 
-// SplitLines: s's lines, each with its line end, which is any of \n, \r\n,
-// \r, \v, \f, the separators U+001C–U+001E, NEL, U+2028 and U+2029.
+// LineBreak: r ends a line (SplitLines): \n, \r, \v, \f, the separators
+// U+001C–U+001E, NEL, U+2028 or U+2029.
+func LineBreak(r rune) bool {
+	switch r {
+	case '\n', '\r', '\v', '\f', 0x1c, 0x1d, 0x1e, 0x85, 0x2028, 0x2029:
+		return true
+	}
+	return false
+}
+
+// HasLineBreak: s is more than a line (LineBreak): no heading, title or
+// name Zonewiki writes into a page's line, where the break would start a
+// line of its own.
+func HasLineBreak(s string) bool { return strings.ContainsFunc(s, LineBreak) }
+
+// SplitLines: s's lines, each with its line end, which is any LineBreak,
+// \r\n as one.
 func SplitLines(s string) []string {
 	var lines []string
 	start := 0
 	for i := 0; i < len(s); {
 		r, size := utf8.DecodeRuneInString(s[i:])
 		end := i + size
-		switch r {
-		case '\r':
-			if end < len(s) && s[end] == '\n' {
-				end++
-			}
-		case '\n', '\v', '\f', 0x1c, 0x1d, 0x1e, 0x85, 0x2028, 0x2029:
-		default:
+		if !LineBreak(r) {
 			i = end
 			continue
+		}
+		if r == '\r' && end < len(s) && s[end] == '\n' {
+			end++
 		}
 		lines = append(lines, s[start:end])
 		start, i = end, end

@@ -22,6 +22,7 @@ const (
 
 // Appending a note to a page (AppendQuicknote).
 const (
+	msgNoteHeadingLines   message = "A section's heading is one line"
 	msgNoteTargetMissing  message = "Choose a page"
 	msgNoteNoTarget       message = "There is no page “%s”"
 	msgNoteTargetIsNote   message = "Choose another page than this note"

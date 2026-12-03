@@ -154,6 +154,9 @@ var headingTextRE = regexp.MustCompile(`(?m)^#{1,6}[ \t]+(.+?)[ \t]*#*[ \t]*$`)
 // page user may change of that name, the note itself, no heading, one the
 // page has, or a text a guide's pull refuses (guidePullRefused).
 func (wk *Wiki) appendAsked(user Asker, slug, oldPath, target, heading string) (string, string, string, error) {
+	if err := headingRefused(heading); err != nil {
+		return "", "", "", err
+	}
 	// [ ] | would break the wikilinks that now point at the section.
 	heading = strings.TrimSpace(mdtext.WikilinkBreakers.ReplaceAllString(heading, ""))
 	targetPath := ""
@@ -194,6 +197,17 @@ func (wk *Wiki) appendAsked(user Asker, slug, oldPath, target, heading string) (
 	return heading, targetPath, pageText, nil
 }
 
+// headingRefused: why heading can't be a note's section's heading, if
+// not: one with a line break (mdtext.HasLineBreak) would put lines of its
+// own into the page and into every link re-pointed at the section, on
+// pages whose writer never typed them.
+func headingRefused(heading string) error {
+	if mdtext.HasLineBreak(heading) {
+		return Refuse(msgNoteHeadingLines)
+	}
+	return nil
+}
+
 // CheckAppend: why AppendQuicknote of the note slug to the page target
 // under heading would be refused, nil when it would go on; nothing is
 // written. Append to page's dialog says its refusal again from it, of the
@@ -218,6 +232,9 @@ func (wk *Wiki) AppendQuicknote(user Asker, slug, target, heading, suffix string
 	oldPath, err := wk.NotePath(user, slug)
 	if err != nil {
 		return "", false, false, err
+	}
+	if err := headingRefused(heading); err != nil {
+		return "", false, false, err // before the others' drafts are committed
 	}
 	// The page's, and those whose links to the note follow.
 	if err := wk.CommitOthersDrafts(user); err != nil {

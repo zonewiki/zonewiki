@@ -144,6 +144,27 @@ class TestTextNotInGit:
         assert "Only on disk." in (wiki / "plans.md").read_text()
         assert subjects(wiki)[1] == f"Save {note}"
 
+    @pytest.mark.parametrize("br", ["\n", "\r", "\v", "\x1c", "\u0085", "\u2028"])
+    def test_append_refuses_a_heading_with_a_line_break(self, client, wiki, door, br):
+        """A section's heading is one line: one with a line break would put
+        lines of its own into the page and into the links re-pointed at the
+        section (the hub's here). Refused at either door, nothing written."""
+        commit(wiki, "plans", "# Plans\n")
+        note = client.post("/api/notes", data={"title": "Idea"}, headers=HOST).get_json()["slug"]
+        commit(wiki, "hub", f"# Hub\n\n[[{note}]]\n")
+        heading = "Idea" + br + "@other.md"
+        if door == "browser":
+            resp = client.post(f"/append/{note}", data={"page": "plans", "heading": heading}, headers=HOST)
+            assert resp.status_code == 302 and "append_heading=" in resp.headers["Location"]
+            shown = client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True)
+            assert "heading is one line" in shown
+        else:
+            text, err = mcp(client, "file_note", slug=note, page="plans", heading=heading)
+            assert err and "heading is one line" in text, text
+        assert (wiki / "plans.md").read_text() == "# Plans\n"
+        assert (wiki / "hub.md").read_text() == f"# Hub\n\n[[{note}]]\n"
+        assert (wiki / f"{note}.md").exists()
+
     def test_append_keeps_what_the_page_held_too(self, client, wiki, door):
         """The page a note is appended to has text not in git yet: it gets
         its own commit first, through either door, so the append's commit

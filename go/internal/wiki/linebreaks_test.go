@@ -1,0 +1,43 @@
+package wiki
+
+import (
+	"strings"
+	"testing"
+)
+
+// lineBreaks: the line breaks a heading or a name may hold, each of which
+// a reader of the page's lines (mdtext.SplitLines) ends a line at.
+var lineBreaks = []string{"\n", "\r", "\r\n", "\v", "\f", "\x1c", "\x1d", "\x1e", "\u0085", " ", " "}
+
+// A note's heading is one line: one with any line break would end up in
+// the page's heading and in the links re-pointed at the section, the
+// pages' that link to the note, as lines of their own. Refused by Append
+// to page's check and by the append itself, with nothing written.
+func TestANotesHeadingWithALineBreakIsRefused(t *testing.T) {
+	wk := pullsWiki(t, true, map[string]string{"spaces/ops/t.md": "# T\n"})
+	dana := AsUser("dana")
+	for i, br := range lineBreaks {
+		note, err := wk.CreateQuicknote(dana, "idea", nil, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := wk.CreatePageOp(dana, "spaces/ops/hub", "# Hub\n\nSee [["+note+"]].\n", ""); err != nil {
+			t.Fatal(err)
+		}
+		hub, page := wikiFile(wk, "spaces/ops/hub.md"), wikiFile(wk, "spaces/ops/t.md")
+		heading := strings.Repeat("x", i+1) + br + "@other.md" // a heading the page has no section of yet
+		if _, ok := RefusalOf(wk.CheckAppend(dana, note, "spaces/ops/t", heading)); !ok {
+			t.Errorf("%q: Append to page's check doesn't refuse the heading", br)
+		}
+		_, _, _, err = wk.AppendQuicknote(dana, note, "spaces/ops/t", heading, "")
+		if _, ok := RefusalOf(err); !ok {
+			t.Errorf("%q: the append isn't refused: %v", br, err)
+		}
+		if wikiFile(wk, "spaces/ops/hub.md") != hub || wikiFile(wk, "spaces/ops/t.md") != page || !Exists(wk.SafePath(note)) {
+			t.Errorf("%q: the append wrote: %q", br, wikiFile(wk, "spaces/ops/hub.md"))
+		}
+		if _, err := wk.DeletePageOp(dana, "spaces/ops/hub", ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
