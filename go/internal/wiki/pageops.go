@@ -671,7 +671,10 @@ func (wk *Wiki) CheckTagRename(user Asker, tag, newName string, merge bool) (*ta
 	if len(names) == 0 {
 		return nil, Refuse(msgTagRenameNewEmpty)
 	}
-	if strings.ContainsAny(names[0], "[],|=") {
+	// What would end an embed's value, or a line (mdtext.HasLineBreak: the
+	// clean-up makes a hyphen of some, not of U+001C-U+001E), in every page
+	// the name is written into.
+	if strings.ContainsAny(names[0], "[],|=") || mdtext.HasLineBreak(newName) {
 		return nil, Refuse(msgTagRenameBadName, names[0])
 	}
 	old, name := strings.ToLower(olds[0]), names[0]

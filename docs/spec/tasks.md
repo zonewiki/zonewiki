@@ -2019,7 +2019,7 @@ Case doesn't matter in matching: `Shop` and `shop` are one tag, and renaming a t
 A name already in use (a task you see has that tag) merges the two, so it asks first: the dialog comes back saying so with a **Merge** button (editing the name takes that back; its yes names the name and the offer's digest, so it merges into that name alone), and the MCP tool wants `merge: true`.
 A task with both tags ends up with one.
 
-Refused, with nothing changed: a tag you don't see anywhere, an empty name, a name with `[ ] , | =` (they mean something in an embed), or a tasks file or page that can't be read.
+Refused, with nothing changed: a tag you don't see anywhere, an empty name, a name with `[ ] , | =` (they mean something in an embed) or a line break (`mdtext.HasLineBreak`: written into every page the rename writes, it would end a line there), or a tasks file or page that can't be read.
 Text not yet in git is committed first (`keepPendingPages`).
 
 With users a tag on anything shared that you see (a shared task, an embed on a shared page) is one name for everyone, so the rename reaches the tasks and pages of every space you write in; the tasks and pages of a space you aren't in, another user's personal one too, keep the old tag, as nothing is written there in your name.

@@ -53,3 +53,20 @@ func TestANotesTitleWithALineBreakIsRefused(t *testing.T) {
 		}
 	}
 }
+
+// A tag's new name is written into every page whose embeds name the tag:
+// one with a line break is refused, with nothing written (the tag's
+// clean-up makes a hyphen of most, but leaves U+001C-U+001E, which end a
+// line).
+func TestATagsNewNameWithALineBreakIsRefused(t *testing.T) {
+	wk := pullsWiki(t, false, map[string]string{"spaces/ops/p.md": "# P\n\n[[tasks: tag=old]]\n"})
+	for _, br := range lineBreaks {
+		_, err := wk.RenameTagOp(AsUser("dana"), "old", "new"+br+"@other.md", false, "")
+		if _, ok := RefusalOf(err); !ok {
+			t.Errorf("%q: the rename isn't refused: %v", br, err)
+		}
+		if got := wikiFile(wk, "spaces/ops/p.md"); got != "# P\n\n[[tasks: tag=old]]\n" {
+			t.Fatalf("%q: the rename wrote %q", br, got)
+		}
+	}
+}
