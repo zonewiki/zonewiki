@@ -382,6 +382,46 @@ def test_file_note_is_told_the_question_and_confirms_the_name(client, wiki):
     assert "Moved note" in out and (wiki / "spaces/dev/retro.md").exists()
 
 
+# ── After a move ────────────────────────────────────────────────────────────
+
+def test_what_those_left_out_keep(client, wiki):
+    """The question says they keep the page's versions up to now: they do
+    (its history is read by its path), and nothing of what comes after."""
+    assert rename(client, "plans", "spaces/dev/plans", confirmed="spaces/dev/plans").status_code == 302
+    client.post("/api/save/spaces/dev/plans", data={"content": "# Plans\n\nOnly dev reads this now.\n"}, headers=HOST)
+    sign_in(client, "bob")
+    assert client.get("/page/spaces/dev/plans", headers=HOST).status_code == 404
+    first = git(wiki, "log", "--format=%h", "--diff-filter=A", "--", "plans.md").split()[-1]
+    assert "The first version" in client.get(f"/revision/plans/{first}", headers=HOST).get_data(as_text=True)
+    for path in ("/history/plans", "/page/plans", "/page/_deleted", "/api/search?q=reads", f"/revision/spaces/dev/plans/{first}"):
+        body = client.get(path, headers=HOST, follow_redirects=True).get_data(as_text=True)
+        assert "Only dev reads this now" not in body, path
+    # The link keeps its words, which are all he reads of it: not the page's path in a folder he doesn't see.
+    assert "[[spaces/dev/plans|plans]]" in (wiki / "notes/b.md").read_text()
+    body = client.get("/page/notes/b", headers=HOST).get_data(as_text=True)
+    assert '<span class="wikilink-hidden">plans</span>' in body and "spaces/dev/plans" not in body
+
+
+def test_a_page_moved_to_fewer_people_takes_its_files_there_not_to_everyone(client, wiki):
+    """A space's page taken into a personal space (or into another space)
+    copies the files it shows to that space's _assets/, never to the main
+    space's, where every user (and a visitor) could open them."""
+    (wiki / "spaces/dev/_assets").mkdir(parents=True)
+    (wiki / "spaces/dev/_assets/photo.png").write_bytes(b"dev's photo")
+    (wiki / "spaces/dev/plans.md").write_text("# Plans\n\n![photo](/spaces/dev/_assets/photo.png)\n")
+    git(wiki, "add", "-A")
+    git(wiki, "commit", "-qm", "dev's plans")
+    assert rename(client, "spaces/dev/plans", "spaces/~alice/plans", confirmed="spaces/~alice/plans").headers["Location"] == "/page/spaces/~alice/plans"
+    assert not (wiki / "_assets/photo.png").exists()
+    assert (wiki / "spaces/~alice/_assets/photo.png").read_bytes() == b"dev's photo"
+    assert "/spaces/~alice/_assets/photo.png" in (wiki / "spaces/~alice/plans.md").read_text()
+    assert client.get("/spaces/~alice/_assets/photo.png", headers=HOST).data == b"dev's photo"
+    assert "spaces/~alice/_assets/photo.png" in git(wiki, "show", "--name-only", "--format=", "HEAD")    # in the move's commit
+    sign_in(client, "bob")
+    assert client.get("/_assets/photo.png", headers=HOST).status_code == 404
+    assert client.get("/spaces/~alice/_assets/photo.png", headers=HOST).status_code == 404
+
+
 # ── New pages ───────────────────────────────────────────────────────────────
 
 def test_a_link_to_a_page_that_isnt_there_offers_its_space_where_she_writes(client, wiki):
