@@ -241,7 +241,7 @@ The Host check is no login: a client on the LAN sends `Host: localhost`.
 On localhost alone Zonewiki needs no login: a port alone in `--addr` listens on `127.0.0.1`, and a Unix socket (`unix:PATH`, or one handed over as `fd:N`) is its owner's to open.
 
 **The form** (`GET`/`POST /setup`, `setup.html`) takes a password twice (at least 8 characters, `PasswordMin`) and, optionally, a user name.
-Without a name the wiki gets its password (as `zonewiki config passwd`); with one, its first user, an admin (as `zonewiki user add`; a wiki MCP token gives way).
+Without a name the wiki gets its password (as `zonewiki config passwd`); with one, its first user, an admin (as `zonewiki user add`; a wiki MCP token gives way), and the main space's first list, `everyone:writes, admins:owns`, written before the settings name them, so they are in it from their first page (`WriteMainSpace`; The main space's member list in `docs/spec/users.md`).
 
 - The settings file is checked again as it is written, so the form sets a login only where there is none: sent twice, or to a wiki with a login, it changes nothing (302).
 - Whoever sets the login is signed in; the log says from which address it was set.
@@ -336,10 +336,12 @@ With users, another user's private pages and tasks (`spaces/~<user>/`, tasks in 
 Opened directly they are 404, also when they don't exist (`refusePage`; an unknown task id likewise), so nothing tells what is in someone's folder.
 
 The rules are in `go/internal/wiki/access.go` alone (`CanSee`, `CanWrite`, `CanSeePath`, `CanSeeTask`; `CanSeeInHistory` for what reads the past alone).
-Each asks the place of what is asked for (`Place`: everyone's, a user's, a made space's (`spaces/<name>/`, a group's folder among them), a task's files, no one's): who sees what is kept there (`Place.Sees`), and who writes there (`Place.Writes`).
+Each asks the place of what is asked for (`Place`: the main space's (everything outside `spaces/`), the wiki's guide, a user's, a made space's (`spaces/<name>/`, a group's folder among them), a task's files, no one's): who sees what is kept there (`Place.Sees`), and who writes there (`Place.Writes`).
 Who sees a place is who is in it, and that is one question, `Place.member(asker)`, asked of the place's member list (`Place.members`).
-Everyone's list is worked out from the place, everyone; a user's that user, who owns it; a made space's is its file's, `.zone/spaces/<name>` (A space's member list in `docs/spec/users.md`), and with no file, or one that can't be read, it is empty; no one's is empty, so no one is in it.
-An entry of a list is everyone (everyone's place alone), a user, a group, every user of the wiki or the admins, each with a role, and the asker is in the place when an entry takes them in: everyone any asker (a visitor, and Zonewiki itself, which has no name), a user the asker of that name, a group who is in it (`MemberOf`, by way of the groups it is made of too, and not disabled), every user whoever has an account (never a visitor), the admins whoever has the admin role; in a made space no one whose account is disabled or waits for approval, whatever names them.
+The main space's list is its file's, `.zone/spaces/main` (The main space's member list in `docs/spec/users.md`), and with no file, or one that can't be read, it is empty, never everyone's; without users it is worked out from the place, everyone.
+The wiki's guide's is fixed: every user reads, admins write; a user's that user, who owns it; a made space's is its file's, `.zone/spaces/<name>` (A space's member list in `docs/spec/users.md`), and with no file, or one that can't be read, it is empty; no one's is empty, so no one is in it.
+An entry of a list is everyone, a user, a group or the admins, each with a role, and the asker is in the place when an entry takes them in: the main space's everyone any asker (a visitor, and Zonewiki itself, which has no name), a made space's every user who has an account (never a visitor), a user the asker of that name, a group who is in it (`MemberOf`, by way of the groups it is made of too, and not disabled), the admins whoever has the admin role; in the main space and a made space no one whose account is disabled or waits for approval, whatever names them.
+The wiki's guide takes in a visitor and Zonewiki itself where the main space does, to read alone (`asReader`).
 An entry that can't be read, or has the role reads, which isn't kept yet, takes in no one; an entry that names no user and no group counts for no one.
 
 #### Entries that name no one
@@ -350,7 +352,8 @@ After the write a step that stops leaves an entry naming no one, which counts fo
 A settings file edited by hand and reloaded writes no list, so a user or group it makes takes over an entry left naming it: what a hand edit of the file says is the host's.
 No new group may be called `private`, `main`, `everyone` or `admins`, nor a new user `everyone` or `admins`, as a list reads those as words (User names and The names no group has in `docs/spec/users.md`).
 A task's files have no list of their own: who sees the task is in the place of its files (`seesTaskFiles`).
-Its answer says as what (`membership`: `notIn`, `asMember` or `asOwner`, the highest role of the entries that take the asker in), and a door asks through `Place.Sees`, `Place.Own` or `Place.Theirs`, which ask it; what an owner may do besides is not built yet.
+Its answer says as what (`membership`: `notIn`, `asReader` (the wiki's guide), `asMember` or `asOwner`, the highest role of the entries that take the asker in), and a door asks through `Place.Sees`, `Place.Own` or `Place.Theirs`, which ask it; an owner writes the space's guides (`Place.writesGuide`), and what an owner may do besides is not built yet.
+What lists, searches or reads the history asks `Place.Finds`: who sees the place, and for the wiki's guide who is in the main space too, as the guide lies in its folder.
 A made space's list is a lookup: the settings in effect carry each space's entries by a user's name and by a group (`spaceBook`, made when a file changes), so who is in it costs a lookup for the asker's name and one for each of their groups, and the spaces an asker is in (`SpacePlaces`) are found by the lookups of which spaces name them, their groups, everyone or admins: no request walks the users, the groups or the spaces to say who sees a page.
 What a connection was given less than its user sees (Who asks is an asker, below) is applied in that function, to the place before its list is read, and decides in no other.
 On it are built the made spaces an asker is in (`SpacePlaces`; `SpacesFor` for their names, where a name is shown), whether their own private place is there for them (`hasPrivate`, `LacksPrivate`), which owners' task files the store reads for them (its hooks `hasPrivate` and `taskSpaces`), and a place's people (`PlaceSeers`: the users who can sign in and are in it, each asked as themselves; `losers`, `ListMembers`).
@@ -359,8 +362,8 @@ A user whose connection was given less is still a member of their groups, and is
 The Groups page (`go/internal/web/groupsweb.go`) shows its own parts by it (a group's people, and the spaces naming the group that the person is in, each asked of the space's list), to the person signed in by a session; no connection's token reaches it.
 Whether every reader of one place sees another (`Place.Within`) is a third: it goes by how groups are made (`groupIn`), not by who is in them now, and a user's place is within a made space while its list takes that user in by name, by a group they are in, as an admin or as a user.
 It is asked of the two member lists, whatever their roles: every entry of the one is covered by an entry of the other.
-Everyone (everyone's) covers every entry; every user (a made space's everyone) every entry but everyone's, which also takes in visitors and Zonewiki itself, so everyone's place is within no made space; the admins themselves and a user while that user is an admin; a group itself, the groups it is made of and a user while that user is in it; a user only themselves.
-Every place, no one's and a task's files too, is within everyone's; short of that, no one's and a made space whose list is empty (an empty list) and a task's files (no list) are within no place, and no place is within them, but that a made space is within itself.
+The main space's everyone covers every entry; a made space's everyone every entry but the main space's everyone, which also takes in visitors and Zonewiki itself, so a main space with everyone is within no made space; the admins themselves and a user while that user is an admin; a group itself, the groups it is made of and a user while that user is in it; a user only themselves.
+Every place, no one's and a task's files too, is within a main space whose list has everyone; short of that, no one's and a space whose list is empty (an empty list) and a task's files (no list) are within no place, and no place is within them, but that the main space and a made space are each within themselves.
 A place nobody named is no one's: `Place`'s zero value (`Place{}`, a variable or a field left unset, a key a map doesn't have) is seen by no one, is not shared and keeps no uploads, so code that forgets to say whose something is shows it to nobody.
 What is everyone's says so, with `Everyone()` (`TestAPlaceNobodyNamedIsNoOnes`).
 In the server's Go code a place's kind and its name (`Place.Kind`, `Place.Name`, `OfUser` …) are read in three files of the access code alone: `go/internal/wiki/place.go` (what a place is), `go/internal/wiki/membership.go` (who is in one) and `go/internal/wiki/placewords.go` (how a place is said and shown); `go/internal/wiki/access.go`, which decides who may see and change what, asks the place as any other code does (the templates and the browser's code draw the marks themselves).
@@ -377,7 +380,7 @@ Where a place is kept is said in `go/internal/wiki/place.go`: in the server's Go
 Code elsewhere asks for a place's folder (`Place.Folder()`, `PrivateFolder`, `UserFolder(name)`, `GroupFolder(group)`, `SpaceFolder(name)`, which are folders, not places: whose a path is stays `PlaceOf`'s), asks whether a path is in a user's or a group's folder (`InUserFolder`, `InGroupFolder`), and asks for the name of the folder of them all where it lists it whole or names it in a message (`SpacesFolder()`);
 the task store is told where an owner's files are (`OwnerFolder`, `FolderOwner`), and a pattern that spells such a path (an upload's link, a note's name, a commit message's path) is defined in `go/internal/wiki/place.go` (`TestTheKeptFoldersAreBuiltInOnePlace`); what `go/internal/wiki/place.go` says doesn't depend on who asks, so nothing in it takes an asker (`TestAPlaceIsWhatItIsWhoeverAsks`).
 The routes are spelled where they are registered (`/private`, `/groups/{group}`, `/spaces/{space}/_assets/{file}`), and so are the templates' links to them.
-`tests/test_places.py` probes every route and MCP tool for leaks, of a user's private place and (the probes that have to do with pages and files) of a group's folder, and fails for a new one that isn't probed.
+`tests/test_places.py` probes every route and MCP tool for leaks, of a user's private place, (the probes that have to do with pages and files) of a group's folder and a made space, and of the main space narrowed and off, and fails for a new one that isn't probed.
 Private is hidden inside Zonewiki, not encrypted: the files, the git history and a git remote hold everything.
 
 ### The history from before spaces/
@@ -441,10 +444,12 @@ The doors an assistant comes in by ask first, for the message (`NoChangeMsg`: `c
 **A token** becomes an asker in one place (`mcpAuthorized`); a new door for a token takes it from there with `withAsker`.
 A connection is only ever made narrower without the password.
 
-### Guides are an admin's to write
+### Guides are their owners' to write
 
-With users, only an admin writes the guides (`adminsOnly` in `go/internal/wiki/access.go`, Guides in `docs/spec/users.md`): `wiki-guide`, a folder's `AGENTS.md`/`CLAUDE.md`, and the pages they pull in.
-Every user's assistant is told to follow them, so an editor writing one, or an assistant that read a prompt injection, would steer everyone's.
+With users, only an admin writes the wiki's guide (`wiki-guide`, the `AGENTS.md`/`CLAUDE.md` at the top, and the pages they pull in), only a space's owners its guides (a folder's `AGENTS.md`/`CLAUDE.md` and what they pull in: the main space's owners in its folders, a made space's owners in its), and a user their own (`guideRefused` in `go/internal/wiki/access.go`, Guides in `docs/spec/users.md`).
+A guide pulls in only pages of its own place.
+Every assistant that reads a guide is told to follow it, so a member writing one, or an assistant that read a prompt injection, would steer the others'.
+The wiki's guide is a place of its own that every user reads, also when the main space is narrowed or off; it is in no list, search or history of who isn't in the main space.
 
 ## Public wikis
 
@@ -453,11 +458,13 @@ A wiki with users can be shown to people who haven't signed in, **visitors** (`Z
 | `ZONE_PUBLIC` | Visitors |
 |---------------|----------|
 | unset, `off` | None: everyone signs in |
-| `view` | Read the wiki's shared pages |
-| `edit` | Read, edit and make shared pages |
+| `view` | Read the main space's pages, while its list has `everyone` |
+| `edit` | Read, edit and make the main space's pages, while its list has `everyone` |
 | anything else | Zonewiki stops at start |
 
 A wiki without users has no visitors, whatever the setting.
+A main space whose list doesn't have `everyone` (narrowed, off, its file missing or unreadable) shows a visitor nothing but the sign-in page: every route sends them there (`visitorGate`), the wiki's guide too.
+A visitor never has more than `everyone`'s role there; `everyone:reads` takes in no one yet, as `:reads` isn't kept.
 Signed in, nothing changes: a user sees and does what their role allows.
 
 ### Where it is set
@@ -517,7 +524,7 @@ no private page (`CanSee`), no private folder (`PrivateFolder`),
 no task at all (`CanSeeTask`, and the task store's `NoTasks`, which every read of the task files asks: `Owners`),
 no task write (`MayWriteTasks`).
 With `view` a visitor is a viewer (`IsViewer`), so every rule that keeps a viewer from changing anything holds for them too.
-With `edit` they write the shared pages as an editor does, but never a guide (`adminsOnly`).
+With `edit` they write the main space's pages as an editor does, but never a guide (`guideRefused`).
 
 **No user's name** is shown to a visitor:
 
@@ -529,7 +536,7 @@ Names in a page's text are the page's.
 
 ### What is public
 
-Everything shared:
+The main space, while its list has `everyone`:
 every page outside `spaces/`, `private/` and `groups/` (a note from before the wiki had users, at its top level, is such a page), with its whole git history,
 and every file in `_assets/`, for whoever knows its name (a page's images, but also a file attached to a task).
 There is no public part of a wiki yet: keep what isn't for everyone in a private folder, or in another wiki.
@@ -941,7 +948,7 @@ The zip and what it holds are untrusted, so:
   A vault's `.obsidian/`, `.trash/` and `.git/` are never written out, so no git config or hook of the zip's is ever on disk.
 - **Its sizes are capped**: the zip itself by upload-max (its body by upload-max and 64 KB for the form, on `Content-Length` before it is read, and counted as it is written), what it unpacks to by four times upload-max and by the room storage-max leaves (what waits in `.zone/` isn't counted by storage-max, so it is held to it on arrival), its entries by 20,000.
 - **It waits where no route reaches**: in `.zone/imports/<random id>/`, out of git and out of an export, the zip deleted as soon as it is unpacked; only its uploader's requests find it (`uploadedBy` in `go/internal/wiki/access.go`; another's id is 404, as one that isn't there), and it is gone after an hour, at Cancel, at the uploader's next upload, and at a start (The waiting import in `docs/spec/editor.md`).
-- **What it writes goes through the wiki's rules**: the folder is checked as a page's is (`checkImportFolder`: a place the uploader may write, not there yet), every page's path by `SafePath`, every file's name as an upload's, the whole write is one operation under the page lock (`ImportOp`, `writesPages`), and a note can't become a folder's guide (Guides are an admin's to write, above).
+- **What it writes goes through the wiki's rules**: the folder is checked as a page's is (`checkImportFolder`: a place the uploader may write, not there yet), every page's path by `SafePath`, every file's name as an upload's, the whole write is one operation under the page lock (`ImportOp`, `writesPages`), and a note can't become a folder's guide (Guides are their owners' to write, above).
   The pages are markdown like any other: rendered under the page policy, their raw HTML defused.
 - **The routes are closed to viewers and visitors** (not in `viewerWrites`, `visitorRoutes`), and the Origin check holds for the upload, Import and Cancel as for every POST.
 

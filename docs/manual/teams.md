@@ -222,7 +222,7 @@ Each user has a role:
 
 | Role | Can |
 |------|-----|
-| admin | everything an editor can, plus manage users and every group, write the guides, and move pages to fewer people |
+| admin | everything an editor can, plus manage users and every group, write the wiki's guide, and move pages to fewer people |
 | editor | read and change everything shared, and have private pages, notes and tasks (the default) |
 | viewer | read everything shared, and change nothing, not even private pages or notes |
 
@@ -345,11 +345,11 @@ Users set their own the same way ([Your mail address](#your-mail-address)).
 Sign-up records an address as confirmed, and so does the command whoever runs the server uses (below).
 Without a confirmed address a user gets no mail.
 
-### Guides are admin-only
+### Who changes guides
 
-Guides are the pages every user's assistant follows: `wiki-guide`, and a folder's `AGENTS.md` or `CLAUDE.md` ([The wiki guide](wiki-guide.md)).
-With users, only an admin may change them, because whoever writes a guide steers everyone's assistant.
-A group's guide can be changed only by an admin who is in that group.
+Guides are the pages assistants follow: `wiki-guide`, and a folder's `AGENTS.md` or `CLAUDE.md` ([The wiki guide](wiki-guide.md)).
+With users, only an admin may change the wiki's guide, because whoever writes it steers everyone's assistant.
+A space's guide (a group's too) can be changed only by the space's owners.
 
 ### Commands for self-hosting admins
 

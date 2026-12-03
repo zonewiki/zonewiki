@@ -405,7 +405,8 @@ The description tells the model the manual is written for users and the spec for
 
 #### `read_guides`
 
-The guides for a page (also a new one) or a folder (`messages/`, or a folder's name without the slash), or without `slug` the whole wiki's (`readGuides`): each as `=== guide <slug> (id <id>) ===` and its text, the whole wiki's first, after a line with the ids to pass with writes.
+The guides for a page (also a new one) or a folder (`messages/`, or a folder's name without the slash), or without `slug` the whole wiki's (`readGuides`): each as `=== guide <slug> (id <id>) ===` and its text, a space's guide with whose it is after the id ("the guide of the space dev, written by its owners", `GuideWhose`), the whole wiki's first, after a line with the ids to pass with writes, which says that a space's guide never holds over the wiki's.
+Without `slug` it asks whether the asker reads the wiki's guide, which every user does, whatever spaces they are in.
 Ids in `guides` (ones the model already has) are named, not repeated.
 Reading them counts: a write with those ids goes through at once (The guide gate).
 A name without the slash is a folder when the asker sees a page in it, never by what is on disk, and what `SafePath` refuses (a folder outside the wiki, Zonewiki's own `_…` and `.…`) is refused before anything is looked at: so the answer tells nothing of another user's private folder, a group's the asker isn't in, or the server's folders.
@@ -812,8 +813,8 @@ It never counts as an orphan (list_pages).
 
 The user's instructions for writing the pages in a folder and its subfolders live in a `CLAUDE.md` or `AGENTS.md` in it (any case; `checkGuides`), the files coding assistants read, so one guide serves an assistant working on the files and one working through Zonewiki.
 `wiki-guide` and a `CLAUDE.md`/`AGENTS.md` at the root are the whole wiki's.
-The guides for a page (`folderGuides`) are the root's, then each folder's on the way down to the page's.
-A line that is only `@other.md` is replaced by that page's text, relative to the guide's folder (`guideText`, Claude Code's import), at most 3 deep.
+The guides for a page (`folderGuides`) are the root's, then each folder's on the way down to the page's: a space's guide only for a page or folder of that space, and of those the asker reads.
+A line that is only `@other.md` is replaced by that page's text, relative to the guide's folder (`guideText`, Claude Code's import), at most 3 deep, where that page is of the guide's own place and the asker reads it; any other stays as written.
 An import that isn't a page of the wiki stays as written.
 A file already part of another guide is left out, so a root `CLAUDE.md` holding just `@wiki-guide.md` adds nothing.
 Empty guides don't count.

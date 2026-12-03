@@ -46,12 +46,15 @@ Tasks aren't checked against them, but an assistant still reads in the wiki guid
 
 In a wiki without users you write your guides yourself.
 
-With users, only an admin may change the wiki's guide and a shared folder's guide, and a page a guide pulls in.
-Everyone else reads them like a viewer.
-The reason: a guide steers every user's assistant, so whoever writes one could tell all of them what to do.
+With users, only an admin may change the wiki's guide (`wiki-guide`, and an `AGENTS.md` or `CLAUDE.md` at the wiki's top), and a page it pulls in.
+Every user reads it, whichever spaces they are in.
+Everyone else reads a guide like a viewer.
+The reason: a guide steers the assistants that read it, so whoever writes one could tell all of them what to do.
 
-- A guide in a group's folder, such as `spaces/garden/AGENTS.md`, steers everyone in the group, so it is an admin's too, and only an admin who is in the group can change it.
+- A folder's guide outside `spaces/` is the main space's: its owners change it (at first the admins).
+- A guide in a space's folder, such as `spaces/garden/AGENTS.md`, steers everyone in the space, so only its owners can change it, an admin who isn't one neither; assistants are told whose it is, and the wiki's guide holds over it.
 - A guide in your own private folder, such as `spaces/~<you>/AGENTS.md`, is yours: only your own assistant reads it.
+- A guide pulls in (`@other.md`) only pages of its own space.
 
 See [Teams](teams.md) for roles.
 

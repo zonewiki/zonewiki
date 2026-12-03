@@ -3,7 +3,8 @@
 Part of Zonewiki's spec (see `AGENTS.md` for the index).
 
 Several people on one wiki: each signs in with their own name and password, their changes are committed in their name, and an assistant connected with their MCP token acts as them.
-Everything in the wiki is shared and editable by every user, except each user's private folder, `spaces/~<name>/`, and their private tasks, which only they see, and a made space's folder, `spaces/<name>/`, which only those its member list takes in see (a group's folder is the space of its name, whose list names the group).
+Everything outside `spaces/` is the main space's, seen and changed by whom its member list takes in, every user at first (The main space's member list, below); each user's private folder, `spaces/~<name>/`, and their private tasks only they see; a made space's folder, `spaces/<name>/`, only those its member list takes in see (a group's folder is the space of its name, whose list names the group).
+The wiki's guide is apart from all of them: every user reads it (Guides, below).
 
 Users are `[user NAME]` sections of the wiki's settings file, `.zone/config` (below).
 Without them none of this applies: one password (or none) and one MCP token, and Zonewiki commits as itself.
@@ -17,7 +18,7 @@ Three rules; the rest of this file is how they are kept.
 1. **A folder is yours, a group's, or everyone's.**
    `spaces/~<you>/` holds your private pages, your uploads (`_assets/`) and your private tasks (`_tasks/`): no one else sees it in Zonewiki, in search, in history, or through their assistant.
    `spaces/<name>/` holds a made space's pages and their uploads: whoever its member list (`.zone/spaces/<name>`) takes in sees and changes them, and to anyone else they are not there; a group has no folder of its own: what is called a group's folder is a space whose list names the group, as the upgrade wrote one for each group, `@<group>:writes` (Group pages, below).
-   Everything outside `spaces/` is shared, and every user may change it, but a viewer, who changes nothing (Roles, below).
+   Everything outside `spaces/` is the main space's: whoever its member list (`.zone/spaces/main`) takes in sees and changes it, every user at first but a viewer, who changes nothing (Roles, below), and to anyone else it is not there (The main space's member list, below).
    `private/` and `groups/` at the wiki's top are no one's: what lies there no one sees (an earlier Zonewiki kept a user's and a group's pages there: the first start of this one moves them into `spaces/`, The move into spaces/ in `docs/spec/deployment.md`).
    What the history holds there, from before `spaces/`, is read by who is in the place it became (History from before spaces/, below).
    (Hidden inside Zonewiki, not encrypted: whoever has the wiki's folder or git repository has it all.)
@@ -428,8 +429,8 @@ Each user has a role, `role` in their section (`Roles`, `User.Role` in `go/inter
 
 | Role | Can |
 |------|-----|
-| `admin` | everything an editor can, and manage the users and every group, write the guides, and settle what an editor leaves to others (Admins, below) |
-| `editor` | change everything shared but the guides: the default, so a section without `role` is an editor's |
+| `admin` | everything an editor can, and manage the users and every group, write the wiki's guide, and settle what an editor leaves to others (Admins, below) |
+| `editor` | change everything in the spaces they are in but the guides they don't own: the default, so a section without `role` is an editor's |
 | `viewer` | read what is shared; change nothing, not even private pages or notes of their own (Viewers, below) |
 
 Visitors of a public wiki are no role (Visitors, below).
@@ -442,7 +443,7 @@ What an admin may do beyond an editor, each where it is described (the role is a
 |------|--------------|
 | Users | change a user's role and groups, disable, enable or approve them, make invite and reset links and take them back, remove a user (`/admin`, Managing users below) |
 | Groups | manage every group, owned or not (who is in it, its owners, its name, removing it, also one that others are made of), make a group of groups and say what a group includes, see the folders of groups nobody is in (An admin on Groups, below) |
-| Guides | write `wiki-guide`, a folder's `AGENTS.md`/`CLAUDE.md` and what they pull in (`adminsOnly`); a group's guide only an admin who is in the group (Guides, below) |
+| Guides | write the wiki's guide (`wiki-guide`, the `AGENTS.md`/`CLAUDE.md` at the top and what they pull in), and the main space's folder guides as its owners (its first list says `admins:owns`); a made space's guide only who owns the space (`guideRefused`, Guides below) |
 | Moves to fewer people | move a shared page to where fewer people see it, into a group they are in or their private folder (`mayNarrow` in `go/internal/wiki/pages.go`), and a shared task into a list fewer people see (`mayNarrowTask` in `go/internal/wiki/tasks.go`); anyone else only a page they shared themselves while nobody else has changed it, or a task they made (Who may move a page to other readers, below) |
 | Task lists | rename, delete, set the settings of, and say whom it is for any shared list they see, not only one they own (`CanManageList` in `go/internal/wiki/access.go`, Who manages a list in `docs/spec/tasks.md`) |
 | Tasks | delete any task for good (`mayDeleteTask`) and anyone's comment (`MayChangeComment`), and import a file with its comments' and history's names as they are (`checkBy` is skipped: a wiki moved, a backup put back; Deleting a task for good, Who may change a comment and Names in comments and history in `docs/spec/tasks.md`) |
@@ -482,6 +483,7 @@ The Users tab says so.
 A disabled user (`disabled = yes`, `zonewiki user disable NAME`) can't sign in (with the right password the login says "Your account is disabled. Ask an admin of this wiki.", with a wrong one the usual "Incorrect user name or password.", and both count as a wrong try for the throttle),
 their sessions stop working at their next request (`signedIn`),
 and their MCP token is refused (401; `mcpAuthorized`; a disabled user's token alone doesn't turn `/mcp` on).
+They are in no space, the main space neither, whatever names them: to them its pages are not there.
 Their pages, tasks and private folder stay as they are.
 Enabled again, they sign in as before, and a session from before not yet expired works again: disabling isn't how to end a stolen session, a new password is (Sessions and passwords, below).
 A disabled admin counts as no admin.
@@ -553,47 +555,57 @@ A new write route is so closed to viewers until it is listed.
 
 ### Visitors
 
-Not a role a user has: whoever isn't signed in, where the server's `.env` says `ZONE_PUBLIC=view` (they read the shared pages) or `ZONE_PUBLIC=edit` (they edit them too, as "anonymous").
-They see no tasks, notes or private pages.
+Not a role a user has: whoever isn't signed in, where the server's `.env` says `ZONE_PUBLIC=view` (they read the main space's pages) or `ZONE_PUBLIC=edit` (they edit them too, as "anonymous"), while the main space's list has `everyone`; without it a visitor reaches only the sign-in page.
+They see no tasks, notes or private pages, and no made space, also one `everyone` is in.
 Public wikis in `docs/spec/security.md` says what they reach and why it is set in `.env`.
 
 ### Guides
 
-With users,
-only an admin changes a shared guide: the wiki's (`wiki-guide`),
-a folder's (`AGENTS.md`, `CLAUDE.md`, in any case),
-and a page one of them pulls in with a line `@other.md`,
-whether it is there yet or not (`guidePage`, `guideImports` in `go/internal/wiki/access.go`; the pulled-in pages are looked up at most once a second).
-An editor reads a guide as a viewer reads a page, and the refusal says why.
+| Guide | Written by | Read by |
+|-------|-----------|---------|
+| The wiki's (`wiki-guide`, the `AGENTS.md`/`CLAUDE.md` at the top, any case, and what they pull in) | admins | every signed-in user and their assistant |
+| A folder's in the main space (`AGENTS.md`, `CLAUDE.md`) | the main space's owners (at first the admins: `admins:owns`) | who is in the main space |
+| A made space's (`spaces/<name>/AGENTS.md`, a folder's in it) | the space's owners | its members |
+| A personal space's | its user | their assistant |
 
-#### Why guides are an admin's
+A guide, and a page it pulls in with a line `@other.md` (there yet or not), is written, renamed, moved, deleted, or made by a rename or a move, only by who writes that guide (`guideRefused`, `guidePage`, `guideImports` in `go/internal/wiki/access.go`; the pulled-in pages are looked up at most once a second).
+**A guide pulls in only pages of its own place**: a line naming a page elsewhere stays as written, and that page is written and read as any page where it is.
+Anyone else reads a guide as a viewer reads a page, and the refusal says why.
+An admin who doesn't own a made space doesn't write its guide.
 
-A guide is what every user's assistant is told to follow, the wiki's in its instructions "where it differs from the advice above, it wins", a folder's before a write there (Guides in `docs/spec/mcp.md`).
-Whoever writes one steers them all: an editor, or an editor's assistant that read a prompt injection in a mail, could have every other user's assistant copy their private pages into the open, and it would stay in every session.
-An admin already decides who is a user.
+**The wiki's guide is a place of its own, with a fixed list: every user reads it, admins write it** (`Place.WikiGuide`; `PlaceOf` gives it for `wiki-guide`, the top's `AGENTS.md` and `CLAUDE.md` and the pages of the main space's folder they pull in).
+It is read whatever the main space's list says, narrowed or off, its file missing too, and by a connection given only some spaces or none.
+It is kept at the wiki's top, and its history is the main space's: it is in no search result, list or history of someone outside the main space (`Place.Finds`, `CanFind`).
+A visitor and Zonewiki itself read it where they read the main space; a disabled user doesn't.
+
+#### Why guides are their owners'
+
+A guide is what an assistant is told to follow, the wiki's in its instructions "where it differs from the advice above, it wins", a folder's before a write there (Guides in `docs/spec/mcp.md`).
+Whoever writes one steers every assistant that reads it: a member, or a member's assistant that read a prompt injection in a mail, could have the others' assistants copy what they read into the open, and it would stay in every session.
+An admin already decides who is a user, and a space's owners who is in it.
 
 #### How guides are protected
 
-The rule is `adminsOnly(user, slug)` in `CanWrite`: an editor can't edit, create, rename (from or to a guide's name), move (a folder with one in it), delete or restore a guide, nor tick a box on it, by any route or MCP tool.
+The rule is `guideRefused(user, slug)` in `CanWrite`: who doesn't write a guide can't edit, create, rename (from or to a guide's name), move (a folder with one in it), delete or restore it, nor tick a box on it, by any route or MCP tool.
 They read it as a viewer reads a page (`readOnly`: no Edit, the editor a 403), and the refusal says why: **403** "Only an admin of this wiki can change this page: it is a guide, which every user's assistant follows (or a page a guide pulls in).
-Ask an admin of this wiki." (`msgGuide`, `ReadOnlyWhy`).
+Ask an admin of this wiki." for the wiki's guide (`msgGuide`), "Only an owner of the space dev can change this page …" for a space's, the main space's title Wiki by default (`MsgSpaceGuide`; `ReadOnlyWhy`).
 An MCP write is refused with it before the guides are asked for (`checkGuides`); `replace_in_pages` leaves the guides out.
-Tests: `TestGuidesAreAnAdmins` in `tests/test_roles.py`.
+Tests: `TestGuidesAreAnAdmins` in `tests/test_roles.py`, `go/internal/wiki/mainspace_test.go`, `tests/test_main_space.py`.
 
 #### Guides in private and group folders
 
 A guide in a user's private folder is theirs: only their own assistant reads it.
-A guide no one sees (in `private/` or `groups/` at the top, in a folder in `spaces/` of no user or no group, or straight in `spaces/`) steers no assistant, so what it pulls in stays every editor's to write: only a shared guide's and a group's guide's lines `@other.md` make a page an admin's (`guideImports`, `othersFollow`).
-A guide in a group's folder (`spaces/dev/AGENTS.md`, and what it pulls in) steers the assistant of everyone in the group, so it is an admin's too, and of the admins only one who is in the group sees it:
-the others in the group read it and are told "Only an admin of this wiki who is in the group can change this page … Ask an admin to join the group." (`groupGuideMsg`).
-A group with no admin in it has guides nobody changes until one joins.
-Without users there are no admins: the wiki's one user writes its guides.
-A wiki with users but no admin (from before roles) has no one who can, until `zonewiki user role NAME admin`.
+A guide no one sees (in `private/` or `groups/` at the top, in a folder in `spaces/` of no user or no space, or straight in `spaces/`) steers no assistant, so what it names stays every editor's to write (`othersFollow`).
+A guide in a made space's folder (`spaces/dev/AGENTS.md`, and what it pulls in there) steers the assistant of everyone in the space, so it is its owners': the others in it read it and are told "Only an owner of the space dev can change this page … Ask one of its owners."
+An assistant is given a space's guide only for a page or folder of that space, and told whose it is ("the guide of the space dev, written by its owners"); the wiki's guide holds over it.
+A space with no owner has guides nobody changes until it has one.
+Without users there are no spaces: the wiki's one user writes its guides.
+A wiki with users but no admin (from before roles) has no one who writes the wiki's guide, until `zonewiki user role NAME admin`.
 
 #### What still reaches a guide
 
 A page rename re-points the links in it, and a tag's rename the `[[tasks: …]]` on it, in the renamer's commit; neither writes words of the renamer's own choosing beyond the new name.
-An admin's assistant is an admin: if it reads a prompt injection, it can write a guide.
+An admin's assistant is an admin: if it reads a prompt injection, it can write the wiki's guide.
 
 ## Groups
 
@@ -1257,7 +1269,7 @@ A commit message naming another user's private page (`Promote spaces/~alice/…_
 ### An assistant's notes and guides
 
 Notes from `write_page` with `note` go to your folder (its guides apply: `checkGuides` with `spaces/~<you>/note`).
-A `CLAUDE.md`/`AGENTS.md` in another user's folder isn't a guide for you (`folderGuides(slug, user)`, `CanSeePath`), not listed in read_guides' description (`toolList(user)`), and a guide's `@import` of a page you can't see stays as written (`guideText`).
+A `CLAUDE.md`/`AGENTS.md` in another user's folder isn't a guide for you (`folderGuides(slug, user)`, `CanSee`), not listed in read_guides' description (`toolList(user)`), and a guide's `@import` of a page of another place, or one you can't see, stays as written (`guideText`).
 
 ### An assistant's tasks
 
@@ -1348,7 +1360,7 @@ Move to wiki and Append to page take a note out of your folder (to the folder yo
 
 Uploads for a private page are private: the editor sends the page's slug with an upload (`page`, `markdownEditor`'s `page` option), and a file for a page in your own folder is kept in `spaces/~<you>/_assets/` (`uploadDir`; URL `/spaces/~<you>/_assets/<file>`, the folder's own path);
 a shared page's uploads go to `_assets/` as before.
-A file sent for a page in a place that isn't yours (another user's private folder, a group's you aren't in, one your assistant's connection wasn't given) is refused, 404 with which folders are yours (`UploadPlace`), whether or not the page is there: kept with the shared ones it would be everyone's, which whoever sent it for that page didn't mean.
+A file sent for a page in a place that isn't yours (another user's private folder, a group's you aren't in, the main space when you aren't in it, one your assistant's connection wasn't given) is refused, 404 with which folders are yours (`UploadPlace`), whether or not the page is there: kept anywhere else it would be seen by others than whoever sent it for that page meant.
 `GET /_assets/<file>` serves `_assets/<file>` (a file straight in it, no subfolder), and `GET /spaces/~<user>/_assets/<file>` only to that user (404 for anyone else, and for any other subfolder; `serveSpaceUpload`, the one route of a user's and a group's uploads, takes the `~` as written or as `%7E`).
 
 **A page taken out of your folder takes the uploads it shows with it** (`shareUploads`, in the rename's commit): each `/spaces/~<you>/_assets/<file>` it links,
@@ -1547,6 +1559,26 @@ An entry that can't be read and names the name (`@ops:reads`) goes with it; a sp
 A user called `everyone` or `admins` from before those names were kept is never touched there: the entry of that word is the word's (User names, above).
 **A settings file edited by hand and reloaded writes no list**: a name it ends leaves entries that count for no one, and a name it makes takes such an entry over, so the entry then counts for that user or group.
 
+### The main space's member list
+
+Who is in the main space, everything outside `spaces/`, is the file `.zone/spaces/main`, read as a made space's file is (above), with users; without users everything is everyone's and no file is asked.
+Its list is `everyone:writes, admins:owns` when the wiki is made with users, and its owners' to change from then on, in the file (no page or command changes it yet).
+Its title is Wiki where the file sets none.
+**A main space whose file is missing or can't be read is no one's, never everyone's**: no user, admin or visitor sees or writes a page of it then, and their own and their made spaces stay theirs.
+
+| Entry | Takes in, in the main space |
+|-------|----------|
+| `everyone` | every user, a public wiki's visitor (never with more than `everyone`'s role), and Zonewiki itself where it asks without a name |
+| `anna`, `@family`, `admins` | as in a made space |
+
+A user who is disabled or waits for approval is in it no more than in a made space.
+Its first list is written by the start that makes a wiki new with users (no `.zone-format` yet), by the first user set in the browser (First run in `docs/spec/security.md`) and by `zonewiki user add` of a wiki's first user (`WriteMainSpace`, which leaves a file that is there as it is, one that can't be read too); a wiki that had users before the main space had a list has none until it is written.
+
+**Who isn't in it gets from every door what they get for a page that isn't there**: its pages, uploads (`/_assets/…`, `read_file`, an upload for one of its pages), shared task lists and tasks, Changes, history, Deleted Pages, backlinks, mentions and Tell…, watches, search and grep, and a commit message's paths of it.
+`/` leads them to their personal space's home (`/private`).
+Who sees what is kept there is said by the list while `everyone` isn't in it ("the space Wiki (anna, bo)", `PlaceWho`; "seen by: the space Wiki only …" to an assistant, `PageSeenBy`).
+`Within` goes by its list as by any other: with `everyone` in it every place is within it.
+
 ### The group's mark
 
 A group's page shows **👥 dev** beside its title (`.group-mark`, a link to the group's home; its tooltip says who sees the page: "@dev: anna, bo and carol see this page", a group of more than eight by its number), 👥 in the search modal's page list (`group` in `/api/pages-list`), on a search result (`ResultMeta`: "👥 dev · edited …", the group named, not its path) and before a group's page in `[[` completion.
@@ -1586,7 +1618,7 @@ A page that leaves the folder takes the uploads it shows with it (`shareUploads`
 ### A group's search, guides and tasks
 
 **Search**: a group's pages are searched by its members and nobody else, as a user's private pages are by them, and a group's words take part in no one else's ranking (Who searches what in `docs/spec/search.md`).
-**Guides**: a group's guides are an admin's who is in the group (`adminsOnly`): `spaces/dev/AGENTS.md` and what it pulls in steer the assistant of everyone in dev, so the others in the group read them and don't change them (Guides in private and group folders, above).
+**Guides**: a group's guides are its space's owners' (`guideRefused`): `spaces/dev/AGENTS.md` and what it pulls in steer the assistant of everyone in dev, so the others in the group read them and don't change them (Guides in private and group folders, above).
 **Its task lists are kept there too**: a group's lists and their tasks are in `spaces/<group>/_tasks/` (A group's lists in `docs/spec/tasks.md`), which a page anywhere can show (`[[tasks: list=dev]]`, to who sees the list).
 A `[[task:…]]` on a group's page counts as its title in search only for a task everyone sees, as on a shared page.
 
@@ -1655,7 +1687,7 @@ In the browser the rename dialog (and the editor's rename bar) comes back with t
 **Why not everyone, with a question**: a delete is seen and undone by everyone (Deleted Pages) and costs the deleter the page too; a move into one's own group is neither seen nor undone by those left out, and costs the mover nothing.
 **Why not no one**: a wiki that starts with everything shared is sorted into team folders later, and a page shared by mistake is taken back.
 **A task goes to fewer people** the same way, by who made it or an admin (`mayNarrowTask`): a move between shared lists that some would no longer see the task in is refused to anyone else ("… would no longer see the task: #… is for fewer people than it is seen by now. Only who made a task, or an admin, moves it there"; Moving tasks between lists in `docs/spec/tasks.md`).
-**Who may delete or manage is per kind, on purpose**: a page by whoever may write it; a task by who made it or an admin; a list by its owners or an admin; a comment by its author; a guide by an admin.
+**Who may delete or manage is per kind, on purpose**: a page by whoever may write it; a task by who made it or an admin; a list by its owners or an admin; a comment by its author; a guide by who writes it (an admin the wiki's, a space's owners theirs).
 
 ## Private tasks
 

@@ -862,6 +862,7 @@ Zonewiki's own state, none of it in git (`.git/info/exclude` has `/.zone/*`, `Ex
 - `removed-users` — the names of the users removed, which no one takes by signing up (Sign-up in `docs/spec/users.md`)
 - `grants` — the assistants' OAuth connections, their tokens as hashes (`docs/spec/mcp.md`)
 - `spaces/<name>` — a made space's member list and title, one file a space, whose folder is `spaces/<name>/` in the wiki (0600; A space's member list in `docs/spec/users.md`); `spaces/.<name>.lock`, the empty file a write of it locks
+- `spaces/main` — the main space's member list and title, everything outside `spaces/` (The main space's member list in `docs/spec/users.md`): written when a wiki is made with users, by its first user's `/setup` or `zonewiki user add`; without it, with users, the main space is no one's
 - `spaces.log` — a line for each change Zonewiki makes to a space's file: when, by whom, which space, the entries added, taken out and changed, the title it was given (one JSON object a line, 0600)
 - `config.lock`, `links.lock`, `grants.lock`, `removed-users.lock` — empty files the writers of those four lock (`LockFile`, flock), so two writers take turns
 - `usage/counts.json`, `usage/users.json` — how much the wiki is used, as counts a day for 8 weeks, and the day each user was last active (Usage in `docs/spec/users.md`); `counts.json` holds no name and is the one file here a host may read
@@ -1010,7 +1011,7 @@ When it gets its first user, its folders move then:
   With folders to move (or what would stop the move) it also marks the move as due, once the format is on disk (`.zone/spaces-move-due`, naming what lies in `spaces/` then as the wiki's own) and says in the log that the next start moves `private/` and `groups/` (or won't, and why); until then what is in them is seen by no one, as all of `private/` and `groups/` is with users.
   What the users put in `spaces/` meanwhile stays theirs: the next start moves the old folders in beside it.
 
-A new wiki made with users from the start is noted as format 2: there is nothing to move.
+A new wiki made with users from the start is noted as format 2: there is nothing to move; its start writes the main space's first list (`.zone/spaces/main`, `everyone:writes, admins:owns`) unless there is one.
 A wiki that was moved and then runs without users stays in format 2, and when users come again `spaces/` is theirs as it is.
 
 #### An import
@@ -1070,7 +1071,7 @@ Zonewiki writes each file whole (a reader never sees half of one), but a copy ta
   `signed-out` (without it a copy of a cookie signed out works again, until it expires)
   and `removed-users` (without it a stranger could sign up under the name of a user removed whose trace is only there).
   Back these up with the folder; where the git remote is the only copy, keep a copy of `.zone/` beside it.
-  `.zone/spaces/` is who is in each made space: without it every made space is no one's (an export doesn't hold it yet, What an export holds, below).
+  `.zone/spaces/` is who is in each made space and in the main space: without it every made space and the main space are no one's (an export doesn't hold it yet, What an export holds, below).
   They hold password and token hashes and keys: keep the backup as confidential as the wiki (Before you open it up in `docs/spec/security.md`).
 - **What can be rebuilt, and needn't be backed up**: `.zone/index/` (Zonewiki builds the search indexes again when they are first needed, which takes a while on a big wiki, and with semantic search embeds every section and task again in the background, which takes longer),
   `.zone/tmp/`, `.zone/imports/`, the lock files and the mark `tasks-checked` (a start without it looks the task files through again and changes nothing that is right).
