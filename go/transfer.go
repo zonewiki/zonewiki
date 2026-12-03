@@ -85,11 +85,13 @@ type exportRun struct {
 	stderr   io.Writer
 	said     io.Writer // what the command says: not into the archive
 
-	tmp       string // the folder the export is put together in, removed at the end
-	clone     string // the wiki's repository cloned in tmp: what the archive holds
-	hasConfig bool   // the settings file came along
-	withFiles int    // of how many users their own files came along
-	size      int64  // the size of the file written; 0 for stdout
+	tmp       string   // the folder the export is put together in, removed at the end
+	clone     string   // the wiki's repository cloned in tmp: what the archive holds
+	hasConfig bool     // the settings file came along
+	withFiles int      // of how many users their own files came along
+	spaces    int      // how many spaces' files came along
+	spacesOut []string // the spaces' files left out for their size
+	size      int64    // the size of the file written; 0 for stdout
 }
 
 func exportMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdout, stderr io.Writer) int {
@@ -263,7 +265,10 @@ func (r *exportRun) addSettings(wk *wiki.Wiki) error {
 			return err
 		}
 	}
-	return nil
+	// Who is in each space: without them every made space and the main
+	// space are no one's where the wiki moves to.
+	r.spaces, r.spacesOut, err = exportSpaceFiles(wk, r.clone)
+	return err
 }
 
 // writeArchive: the archive of the clone, to stdout or as the new file.
@@ -284,12 +289,19 @@ func (r *exportRun) report(wk *wiki.Wiki) {
 			"Zonewiki commits a page's text at Done or at its next change: open and save what should come along, then export again.\n",
 			wiki.Counted(len(pending), "file holds changes", "files hold changes"), shownNames(pending))
 	}
+	if len(r.spacesOut) > 0 {
+		fmt.Fprintf(r.stderr, "zonewiki export: %s %s too big to take along, and isn't in the export: copy it by hand.\n",
+			strings.Join(r.spacesOut, ", "), map[bool]string{true: "is", false: "are"}[len(r.spacesOut) == 1])
+	}
 	what := "its pages, uploads, tasks and history"
 	private := "every user's private pages"
 	if r.hasConfig {
 		what += ", and its settings file with the users"
 		if r.withFiles > 0 {
 			what += ", and what they watch, have read and want mailed"
+		}
+		if r.spaces > 0 {
+			what += ", and who is in each space"
 		}
 		private += " and the hashes of their passwords"
 	}
@@ -378,10 +390,11 @@ type importRun struct {
 	branch   string // the branch the archive had checked out, as a ref
 	config   string // the settings file to write, as importedSettings made it
 	users    []string
-	left     []string  // the settings left out of it
-	theirs   userFiles // what the users kept beside the wiki
-	wiki     string    // the wiki made in the stage
-	format   int       // the wiki's format, from its format file
+	left     []string   // the settings left out of it
+	theirs   userFiles  // what the users kept beside the wiki
+	spaces   spaceFiles // who is in each space, and the log of its changes
+	wiki     string     // the wiki made in the stage
+	format   int        // the wiki's format, from its format file
 	pages    int
 }
 
@@ -595,6 +608,7 @@ func (r *importRun) readSettings() error {
 	// What the users kept beside the wiki, read now (the unpacked archive
 	// goes before the wiki's files come) and written with the settings.
 	r.theirs = readUserFiles(r.src, r.users)
+	r.spaces = readSpaceFiles(r.src, r.config)
 	return nil
 }
 
@@ -664,6 +678,9 @@ func (r *importRun) writeState() error {
 	if err := r.theirs.write(r.wiki); err != nil {
 		return err
 	}
+	if err := r.spaces.write(r.wiki); err != nil {
+		return err
+	}
 	wiki.ExcludeState(r.wiki)
 	wiki.NoDeltaForUploads(r.wiki)
 	note := fmt.Sprintf("Imported by Zonewiki %s on %s.\n", wiki.Version, time.Now().UTC().Format(time.RFC3339))
@@ -729,6 +746,16 @@ func (r *importRun) report(wk *wiki.Wiki) {
 	}
 	if n := r.theirs.users(); n > 0 {
 		fmt.Fprintf(r.stdout, "What they watch, have read and want mailed came along (%s).\n", wiki.Counted(n, "user", "users"))
+	}
+	if n := len(r.spaces.files); n > 0 {
+		fmt.Fprintf(r.stdout, "Who is in each space came along (%s).\n", wiki.Counted(n, "space", "spaces"))
+	}
+	for _, l := range r.spaces.left {
+		fmt.Fprintf(r.stdout, "Left out: %s.\n", l)
+	}
+	if len(r.users) > 0 && len(r.spaces.files) == 0 && r.format >= wiki.WikiFormat {
+		fmt.Fprintln(r.stdout, "The archive holds no space's member list: every made space and the main space are no one's until an "+
+			"admin says who is in them (zonewiki space list; docs/spec/users.md).")
 	}
 	if len(r.users) > 0 {
 		fmt.Fprintln(r.stdout, "Everyone signs in again, with the password they had. An assistant that was connected by "+

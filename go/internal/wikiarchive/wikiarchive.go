@@ -1,12 +1,14 @@
 // Package wikiarchive writes and reads the file a whole wiki moves in
 // (Moving a wiki in docs/spec/deployment.md): a gzipped tar with one folder,
 // wiki/, that holds a clone of the wiki's git repository, in
-// .zone/config its settings file, and in .zone/watch/ and .zone/seen/ a
-// file a user with what is theirs alone (UserFolders).
+// .zone/config its settings file, in .zone/watch/ and .zone/seen/ a
+// file a user with what is theirs alone (UserFolders), and in
+// .zone/spaces/ a file a space with its member list, with .zone/spaces.log
+// (SpacesFolder).
 //
 // Reading takes an archive for what anyone may have made: of all it holds,
-// only the repository's history (its objects and refs), the settings file
-// and the users' files are written out, as plain files; the repository's config, its hooks
+// only the repository's history (its objects and refs), the settings file,
+// the users' files and the spaces' files are written out, as plain files; the repository's config, its hooks
 // and its work tree stay in the archive.
 //
 // What makes reading safe isn't tar's, so it is in two parts (unpack.go,
@@ -24,6 +26,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -42,6 +45,29 @@ const ConfigMax = 4 << 20
 var UserFolders = []string{"watch", "seen"}
 
 const UserFileMax = 1 << 20
+
+// SpacesFolder, SpacesLog: the folder of .zone/ that holds a file a
+// space, with its member list, and the file of their changes, which an
+// archive holds beside the history. SpaceFileMax, SpacesLogMax: the
+// biggest of each an archive may hold.
+const (
+	SpacesFolder = "spaces"
+	SpacesLog    = "spaces.log"
+	SpaceFileMax = 1 << 20
+	SpacesLogMax = 64 << 20
+)
+
+// spaceFileRE: what a space's file in SpacesFolder may be called: a
+// space's name (lowercase letters, digits and hyphens, at most 40), main
+// among them. Whether it is one a space may have is the caller's to check.
+var spaceFileRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,39}$`)
+
+// isSpacesFile: rel (under wiki/) names a space's file
+// (.zone/spaces/<name>) or the file of their changes (.zone/spaces.log).
+func isSpacesFile(rel []string) bool {
+	return len(rel) == 3 && rel[0] == ".zone" && rel[1] == SpacesFolder && spaceFileRE.MatchString(rel[2]) ||
+		len(rel) == 2 && rel[0] == ".zone" && rel[1] == SpacesLog
+}
 
 // isUserFile: rel (under wiki/) names a user's file: .zone/<one of
 // UserFolders>/<name>.json.
@@ -125,11 +151,13 @@ type Found struct {
 
 // Read unpacks the archive r into dir/wiki: the repository's history
 // (.git/HEAD, .git/packed-refs, .git/objects/, .git/refs/), the settings
-// file (.zone/config) and the users' files (UserFolders: whose they are and
-// what they may hold is the caller's to check), and nothing else of it. dir must be the caller's own
+// file (.zone/config), the users' files (UserFolders: whose they are and
+// what they may hold is the caller's to check) and the spaces' files
+// (SpacesFolder, SpacesLog: the same), and nothing else of it. dir must be the caller's own
 // and empty. max is how many bytes may be written (0: any number); past it
 // Read stops with ErrTooBig. The settings file has a limit of its own
-// (ConfigMax), and so has a user's file (UserFileMax).
+// (ConfigMax), and so have a user's file (UserFileMax), a space's
+// (SpaceFileMax) and the spaces' log (SpacesLogMax).
 //
 // An archive that isn't one of a wiki is an error: something beside wiki/,
 // a name that leads out of it, a link or a device where the history or the
@@ -154,6 +182,10 @@ func Read(r io.Reader, dir string, max int64) (Found, error) {
 				return Take{Keep: true, Max: ConfigMax, Private: true}, nil
 			case isUserFile(rel) && kind == File:
 				return Take{Keep: true, Max: UserFileMax, Private: true}, nil
+			case isSpacesFile(rel) && kind == File && len(rel) == 3:
+				return Take{Keep: true, Max: SpaceFileMax, Private: true}, nil
+			case isSpacesFile(rel) && kind == File:
+				return Take{Keep: true, Max: SpacesLogMax, Private: true}, nil
 			case !isHistory(rel):
 				return Take{}, nil // the work tree, the repository's config and hooks: not read
 			case kind == Folder:

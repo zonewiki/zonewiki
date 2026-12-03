@@ -269,3 +269,43 @@ func TestReadSaysWhatIsNoArchive(t *testing.T) {
 		t.Errorf("most of an archive: err = %v", err)
 	}
 }
+
+// The spaces' files (.zone/spaces/<name>, a space's name or main) and their
+// log (.zone/spaces.log) are read out of an archive, readable by their
+// owner alone; a lock, a name no space's file has, a folder or a link
+// where such a file would be are passed by, and a file over its limit
+// refuses the archive.
+func TestReadTakesTheSpacesFiles(t *testing.T) {
+	dir := t.TempDir()
+	entries := append(repo(),
+		entry{name: "wiki/.zone/spaces/main", body: "members = everyone:writes\n"},
+		entry{name: "wiki/.zone/spaces/dev", body: "members = @dev:writes\n"},
+		entry{name: "wiki/.zone/spaces.log", body: "{}\n"},
+		entry{name: "wiki/.zone/spaces/.dev.lock", body: ""},
+		entry{name: "wiki/.zone/spaces/Dev", body: "members = everyone:writes\n"},
+		entry{name: "wiki/.zone/spaces/ops", kind: tar.TypeSymlink, link: "/etc/passwd"},
+		entry{name: "wiki/.zone/spaces/x/y", body: "members = everyone:writes\n"},
+	)
+	if _, err := Read(bytes.NewReader(archive(t, entries...)), dir, 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(filepath.Join(dir, "wiki/.zone/spaces/ops")); err == nil {
+		t.Error("the link was written")
+	}
+	got := files(t, dir)
+	for _, name := range []string{"main", "dev"} {
+		if got["wiki/.zone/spaces/"+name] == "" {
+			t.Errorf("%s's file wasn't read: %v", name, got)
+		}
+		if st, err := os.Stat(filepath.Join(dir, "wiki/.zone/spaces", name)); err != nil || st.Mode().Perm() != 0o600 {
+			t.Errorf("%s's file: %v %v", name, st, err)
+		}
+	}
+	if got["wiki/.zone/spaces.log"] != "{}\n" || len(got) != 6 {
+		t.Errorf("read %v", got)
+	}
+	big := append(repo(), entry{name: "wiki/.zone/spaces/dev", body: strings.Repeat("x", SpaceFileMax+1)})
+	if _, err := Read(bytes.NewReader(archive(t, big...)), t.TempDir(), 0); err == nil {
+		t.Error("a space's file over its limit was taken")
+	}
+}

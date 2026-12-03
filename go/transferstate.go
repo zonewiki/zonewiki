@@ -10,6 +10,9 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -221,4 +224,110 @@ func importedSeen(raw []byte) string {
 		return ""
 	}
 	return string(text) + "\n"
+}
+
+// exportSpaceFiles copies the spaces' files (.zone/spaces/<name>: who is
+// in each made space and in the main space) and the log of their changes
+// (.zone/spaces.log) into the clone an export writes; how many spaces'
+// files came along, and what was left out for its size. A lock or a
+// temporary file of a write is no space's file. Zonewiki writes each file
+// whole, by a rename, and the log a line at a time: one read while it runs
+// is never half of a file, at most without its newest line.
+func exportSpaceFiles(wk *wiki.Wiki, clone string) (n int, left []string, err error) {
+	dir := wk.StatePath(wiki.SpaceFilesFolder)
+	entries, _ := os.ReadDir(dir)
+	to := filepath.Join(clone, wiki.StateDirName, wikiarchive.SpacesFolder)
+	for _, e := range entries {
+		if !wiki.IsSpaceFile(e.Name()) || !e.Type().IsRegular() {
+			continue
+		}
+		raw, err := os.ReadFile(filepath.Join(dir, e.Name()))
+		switch {
+		case err != nil:
+			return 0, nil, err
+		case len(raw) > wikiarchive.SpaceFileMax:
+			left = append(left, wiki.StateDirName+"/"+wiki.SpaceFilesFolder+"/"+e.Name())
+			continue
+		}
+		if err := atomicfile.WriteOwnerOnly(filepath.Join(to, e.Name()), string(raw)); err != nil {
+			return 0, nil, err
+		}
+		n++
+	}
+	raw, err := os.ReadFile(wk.StatePath(wiki.SpacesLogFile))
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return n, left, nil
+	case err != nil:
+		return 0, nil, err
+	case len(raw) > wikiarchive.SpacesLogMax:
+		return n, append(left, wiki.StateDirName+"/"+wiki.SpacesLogFile), nil
+	}
+	return n, left, atomicfile.WriteOwnerOnly(filepath.Join(clone, wiki.StateDirName, wikiarchive.SpacesLog), string(raw))
+}
+
+// spaceFiles: what an import keeps of the archive's spaces' files, each
+// as ImportedSpaceFile wrote it anew (by the space's name), and of their
+// log (ImportedSpacesLog); and what it left out, in its words.
+type spaceFiles struct {
+	files map[string]string
+	log   string
+	left  []string
+}
+
+// readSpaceFiles reads the spaces' files an archive was unpacked with
+// (src: its wiki/), with the imported settings file (config): each made
+// anew of what Zonewiki reads in it, its entries that name no user and no
+// group of those settings left out. Without users in the settings no
+// space's file is asked, and none comes. An import makes a whole wiki and
+// never adds to one, so no space it writes is there before it: a list
+// written is the archive's, never wider.
+func readSpaceFiles(src, config string) spaceFiles {
+	out := spaceFiles{files: map[string]string{}}
+	f, err := wiki.ParseConfig(config)
+	if err != nil {
+		return out
+	}
+	s, err := wiki.LoadSettings(f)
+	if err != nil || s.Users == nil {
+		return out
+	}
+	dir := filepath.Join(src, wiki.StateDirName, wikiarchive.SpacesFolder)
+	entries, _ := os.ReadDir(dir)
+	for _, e := range entries {
+		raw, err := os.ReadFile(filepath.Join(dir, e.Name()))
+		if !e.Type().IsRegular() || err != nil {
+			continue
+		}
+		text, dropped, why := wiki.ImportedSpaceFile(e.Name(), string(raw), s)
+		if why != "" {
+			out.left = append(out.left, fmt.Sprintf("the space %s's file, which can't be read (%s): the space is no one's until an admin says who is in it", e.Name(), why))
+			continue
+		}
+		if len(dropped) > 0 {
+			out.left = append(out.left, fmt.Sprintf("of the space %s's list, %s, which name no user or group here or can't be read", e.Name(), strings.Join(dropped, ", ")))
+		}
+		out.files[e.Name()] = text
+	}
+	if raw, err := os.ReadFile(filepath.Join(src, wiki.StateDirName, wikiarchive.SpacesLog)); err == nil {
+		var n int
+		if out.log, n = wiki.ImportedSpacesLog(raw); n > 0 {
+			out.left = append(out.left, fmt.Sprintf("%s of %s that Zonewiki can't read", wiki.Counted(n, "line", "lines"), wiki.SpacesLogFile))
+		}
+	}
+	return out
+}
+
+// write puts the spaces' files and their log into the wiki at dir, each
+// for its owner alone.
+func (f spaceFiles) write(dir string) error {
+	for name, text := range f.files {
+		if err := atomicfile.WriteOwnerOnly(filepath.Join(dir, wiki.StateDirName, wiki.SpaceFilesFolder, name), text); err != nil {
+			return err
+		}
+	}
+	if f.log == "" {
+		return nil
+	}
+	return atomicfile.WriteOwnerOnly(filepath.Join(dir, wiki.StateDirName, wiki.SpacesLogFile), f.log)
 }

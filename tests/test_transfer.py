@@ -123,8 +123,10 @@ class TestExport:
         for name in ("wiki/.git/HEAD", "wiki/index.md", "wiki/garden/roses.md", "wiki/spaces/~alice/secret.md",
                      "wiki/_assets/pic.bin", "wiki/.zone-format", "wiki/.zone/config"):
             assert name in held, name
-        # Of .zone/, the settings file alone: no session key, no index.
-        assert [n for n in held if n.startswith("wiki/.zone/")] == ["wiki/.zone/config"]
+        # Of .zone/, the settings file and who is in each space (the main
+        # space's file): no session key, no index.
+        assert sorted(n for n in held if n.startswith("wiki/.zone/")) == [
+            "wiki/.zone/config", "wiki/.zone/spaces", "wiki/.zone/spaces/main"]
         assert all(n == "wiki" or n.startswith("wiki/") for n in held)
         # Nothing of the export is left beside it, or in the wiki.
         assert [p.name for p in out.iterdir()] == ["wiki.tar.gz"]
@@ -213,8 +215,10 @@ class TestImport:
         assert "[user alice]" in text and "[user bob]" in text and "role = admin" in text
         assert "locale = de-AT" in text and "notice = Moving soon" in text and "query-log = yes" in text
         assert "hosts" not in text and "storage-max" not in text
-        # Of .zone/, what the import wrote: no key, no sessions of the old host.
-        assert sorted(p.name for p in (dest / ".zone").iterdir()) == ["config", "imported"]
+        # Of .zone/, what the import wrote: no key, no sessions of the old
+        # host; who is in each space.
+        assert sorted(p.name for p in (dest / ".zone").iterdir()) == ["config", "imported", "spaces"]
+        assert "Who is in each space came along (1 space)." in said
 
         with served(dest, monkeypatch, tmp_path_factory) as c:
             assert c.get("/page/garden/roses", headers=HOST).status_code == 302   # nobody is signed in
@@ -598,7 +602,7 @@ class TestWhatUsersKeep:
         assert self.kept(dest, "seen", "alice") == {"cdef0123": self.LOOK, "fedc3210": {"at": "2026-11-20T10:00"}}
         assert sorted(p.name for p in (dest / ".zone" / "watch").iterdir()) == ["alice.json"]
         assert sorted(p.name for p in (dest / ".zone" / "seen").iterdir()) == ["alice.json"]
-        assert sorted(p.name for p in (dest / ".zone").iterdir()) == ["config", "imported", "seen", "watch"]
+        assert sorted(p.name for p in (dest / ".zone").iterdir()) == ["config", "imported", "seen", "spaces", "watch"]
         assert not (dest / ".zone" / "seen" / "alice.json").is_symlink()
 
     def test_a_users_file_too_big_refuses_the_archive(self, source, out):
@@ -616,3 +620,81 @@ class TestWhatUsersKeep:
         r = zonewiki("import", rebuilt(archive, lambda wiki: (wiki / ".zone" / "config").unlink()), data=dest)
         assert r.returncode == 0, r.stderr
         assert "came along" not in r.stdout.decode() and not (dest / ".zone" / "watch").exists()
+
+
+class TestSpacesMove:
+    """Who is in each space (.zone/spaces/<name>, the main space's
+    .zone/spaces/main) and the log of their changes (.zone/spaces.log) move
+    with the wiki. An import makes a whole wiki and never adds to one, so no
+    space it writes is there before it: it writes each file anew of what
+    Zonewiki reads in it, an entry that names no user or group of the
+    imported settings left out, and never more than the archive's file
+    says."""
+
+    @pytest.fixture()
+    def spaced(self, source, monkeypatch, tmp_path_factory):
+        """The source wiki with the group dev (alice), its space dev with a
+        page, and a change of its list in the log."""
+        spaces = source / ".zone" / "spaces"
+        (spaces / "dev").write_text("title = Developers\nmembers = @dev:writes, alice:owns\n")
+        (source / ".zone" / "spaces.log").write_text(
+            '{"at":"2026-11-01T10:00:00Z","by":"alice","space":"dev","added":["@dev:writes","alice:owns"]}\n')
+        config = source / ".zone" / "config"
+        config.write_text(config.read_text().replace("[user alice]", "[user alice]\ngroups = dev", 1))
+        write_page(source, "spaces/dev/plan", "# Plan\n\nThe dev plan.\n")
+        commit(source, "Dev's plan")
+        return source
+
+    def test_who_is_in_each_space_moves(self, spaced, out, monkeypatch, tmp_path_factory):
+        archive = export(spaced, out)
+        held = names(archive)
+        assert "wiki/.zone/spaces/dev" in held and "wiki/.zone/spaces/main" in held and "wiki/.zone/spaces.log" in held
+        assert not [n for n in held if n.endswith(".lock")]
+        dest = out / "wiki"
+        r = zonewiki("import", archive, data=dest)
+        assert r.returncode == 0, r.stderr
+        assert "Who is in each space came along (2 spaces)." in r.stdout.decode()
+        assert (dest / ".zone" / "spaces" / "dev").read_text() == "title = Developers\nmembers = @dev:writes, alice:owns\n"
+        assert (dest / ".zone" / "spaces" / "main").read_text() == (spaced / ".zone" / "spaces" / "main").read_text()
+        assert '"space":"dev"' in (dest / ".zone" / "spaces.log").read_text()
+        for name in ("spaces/dev", "spaces/main", "spaces.log"):
+            assert stat.S_IMODE((dest / ".zone" / name).stat().st_mode) == 0o600, name
+        with served(dest, monkeypatch, tmp_path_factory) as c:
+            assert login(c, "alice").status_code == 302
+            assert b"The dev plan" in c.get("/page/spaces/dev/plan", headers=HOST).data
+            assert b"Prune in March" in c.get("/page/garden/roses", headers=HOST).data
+            assert login(c, "bob").status_code == 302
+            assert c.get("/page/spaces/dev/plan", headers=HOST).status_code == 404
+            assert b"Prune in March" in c.get("/page/garden/roses", headers=HOST).data
+
+    def test_an_imported_list_is_never_wider_than_its_file(self, spaced, out, monkeypatch, tmp_path_factory):
+        archive = export(spaced, out)
+
+        def change(wiki):
+            spaces = wiki / ".zone" / "spaces"
+            (spaces / "dev").write_text("members = @dev:writes, carol:owns, @ops:writes, bob:reads\n")
+            (spaces / "broken").write_text("members = everyone\nopen = yes\n")
+            (spaces / ".dev.lock").write_text("")
+            (wiki / ".zone" / "spaces.log").write_text('not json\n{"at":"x","by":"","space":"../x"}\n')
+
+        dest = out / "wiki"
+        r = zonewiki("import", rebuilt(archive, change), data=dest)
+        assert r.returncode == 0, r.stderr
+        said = r.stdout.decode()
+        assert "Left out: of the space dev's list, carol:owns, @ops:writes, bob:reads" in said
+        assert "Left out: the space broken's file, which can't be read" in said
+        assert "Left out: 2 lines of spaces.log" in said
+        assert (dest / ".zone" / "spaces" / "dev").read_text() == "members = @dev:writes\n"
+        assert sorted(p.name for p in (dest / ".zone" / "spaces").iterdir()) == ["dev", "main"]
+        assert not (dest / ".zone" / "spaces.log").exists()
+        with served(dest, monkeypatch, tmp_path_factory) as c:
+            assert login(c, "bob").status_code == 302
+            assert c.get("/page/spaces/dev/plan", headers=HOST).status_code == 404
+
+    def test_without_the_files_the_spaces_are_no_ones(self, spaced, out, monkeypatch, tmp_path_factory):
+        archive = rebuilt(export(spaced, out), lambda wiki: shutil.rmtree(wiki / ".zone" / "spaces"))
+        dest = out / "wiki"
+        r = zonewiki("import", archive, data=dest)
+        assert r.returncode == 0, r.stderr
+        assert "no space's member list: every made space and the main space are no one's" in r.stdout.decode()
+        assert not (dest / ".zone" / "spaces").exists()

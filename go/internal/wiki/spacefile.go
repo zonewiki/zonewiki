@@ -161,13 +161,18 @@ func spaceFileName(name string) string { return StateDirName + "/" + spaceFilesD
 // readSpace: the space name as the file at path says it; what can't be read
 // is said in Broken and Unread.
 func readSpace(path, name string) Space {
-	sp := Space{Name: name, Title: defaultTitle(name)}
 	b, err := os.ReadFile(path)
 	if err != nil {
-		sp.Broken = err.Error()
-		return sp
+		return Space{Name: name, Title: defaultTitle(name), Broken: err.Error()}
 	}
-	f, err := settingsfile.Parse(spaceFileName(name), string(b), spaceKeys)
+	return parseSpace(name, string(b))
+}
+
+// parseSpace: the space name as a file's text says it; what can't be read
+// is said in Broken and Unread.
+func parseSpace(name, text string) Space {
+	sp := Space{Name: name, Title: defaultTitle(name)}
+	f, err := settingsfile.Parse(spaceFileName(name), text, spaceKeys)
 	if err != nil {
 		sp.Broken = err.Error()
 		return sp
