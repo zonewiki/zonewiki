@@ -39,6 +39,7 @@
 package wiki
 
 import (
+	"fmt"
 	"os"
 	"path"
 	"path/filepath"
@@ -732,4 +733,41 @@ func hiddenAs(name string) string {
 		return "a task's file"
 	}
 	return "a private page"
+}
+
+// strayMarksShown: how many of StrayMarks a line names, the rest counted.
+const strayMarksShown = 20
+
+// StrayMarks: the pages' files, and the folders that hold pages, whose
+// name holds a "~" where no page's name may (UserMarkPlaced), by their
+// paths as on disk, sorted, a folder's with "/": with users or without,
+// what Zonewiki lists, opens, searches and re-points links on none of, for
+// a warning at start (StrayMarksLine) and the dry run. IterPages' walk,
+// what it skips handed back.
+func (wk *Wiki) StrayMarks() []string {
+	var found []string
+	wk.walkPages(func(PageFile) {}, func(rel string) { found = append(found, rel) })
+	slices.Sort(found)
+	return found
+}
+
+// StrayMarksLine: what a start and the dry run say of StrayMarks (paths,
+// each as given, the first strayMarksShown of them), and what to do; ""
+// for none. An earlier Zonewiki, whose rename re-points the links, is
+// named only while it opens the wiki: its format on disk before 2.
+func (wk *Wiki) StrayMarksLine(paths []string) string {
+	if len(paths) == 0 {
+		return ""
+	}
+	shown := paths
+	if n := len(paths); n > strayMarksShown {
+		shown = append(slices.Clone(paths[:strayMarksShown]), fmt.Sprintf("and %d more", n-strayMarksShown))
+	}
+	todo := `Rename each without the "~"; the links to it then need re-pointing by hand`
+	if format, err := wk.readWikiFormat(); err == nil && format < spacesFormat {
+		todo += ", unless it is renamed in an earlier Zonewiki first, which re-points them"
+	}
+	return fmt.Sprintf(`%s: a "~" in the name, where only a user's folder in %s/ may start with one (%s/), so Zonewiki doesn't `+
+		"list, open or search these pages, nor re-point the links on them when a page moves. %s.",
+		strings.Join(shown, ", "), SpacesDir, UserFolder("<name>"), todo)
 }

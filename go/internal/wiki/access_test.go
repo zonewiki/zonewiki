@@ -121,6 +121,58 @@ func TestStrayPrivate(t *testing.T) {
 	}
 }
 
+// A "~" where no page's name may hold one (UserMarkPlaced) is named for the
+// start's warning, by its path as on disk: a page's, a folder's that holds
+// pages (once, not what lies in it), one in a user's folder, one in
+// private/ of the earlier layout; with users or without. A user's folder
+// itself isn't, nor what lies in Zonewiki's own folders, nor a folder of
+// no page. A long list is cut; an earlier Zonewiki is named only where it
+// still opens the wiki (its format before 2).
+func TestStrayMarks(t *testing.T) {
+	wk := wikitest.New(t, map[string]string{"index": "# Home\n", "notes/a~b": "# A\n", "~drafts/x": "# X\n", "~drafts/y": "# Y\n",
+		"spaces/~alice/x": "# X\n", "spaces/~alice/~scratch": "# S\n", "private/alice/~scratch": "# S\n", "deep/~sub/more/z": "# Z\n"})
+	for _, rel := range []string{"_assets/~x.md", ".zone/~x.md", "_tasks/~y/z.md", "~empty/note.txt", "notes/~x.txt", ".~hidden/x.md"} {
+		p := filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
+		_ = os.MkdirAll(filepath.Dir(p), 0o777)
+		if err := os.WriteFile(p, []byte("# X\n"), 0o666); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := []string{"deep/~sub/", "notes/a~b.md", "private/alice/~scratch.md", "spaces/~alice/~scratch.md", "~drafts/"}
+	if got := wk.StrayMarks(); !slices.Equal(got, want) {
+		t.Errorf("without users: %v", got)
+	}
+	line := wk.StrayMarksLine(wk.StrayMarks())
+	for _, w := range append(slices.Clone(want), `without the "~"`, "by hand", "earlier Zonewiki") {
+		if !strings.Contains(line, w) {
+			t.Errorf("the line doesn't say %q: %s", w, line)
+		}
+	}
+	if strings.Contains(line, "spaces/~alice/x") || strings.Contains(line, "# ") {
+		t.Errorf("the line names more than the paths: %s", line)
+	}
+	wikitest.WithUsers(t, wk, "alice")
+	if got := wk.StrayMarks(); !slices.Equal(got, want) {
+		t.Errorf("with users: %v", got)
+	}
+	if err := os.WriteFile(filepath.Join(wk.Cfg.Data, wiki.FormatFileName), []byte("2\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if line := wk.StrayMarksLine(want); strings.Contains(line, "earlier Zonewiki") {
+		t.Errorf("in format 2 an earlier Zonewiki is named: %s", line)
+	}
+	var many []string
+	for i := range 25 {
+		many = append(many, fmt.Sprintf("n%02d~.md", i))
+	}
+	if line := wk.StrayMarksLine(many); !strings.Contains(line, "n19~.md, and 5 more") || strings.Contains(line, "n20~.md") {
+		t.Errorf("a long list: %s", line)
+	}
+	if wk.StrayMarksLine(nil) != "" {
+		t.Error("a line for none")
+	}
+}
+
 // What lies in spaces/ outside the users' folders that no one sees is
 // StrayGroups', a user's folder never among it; and private/ and groups/ at
 // the wiki's top are named for a warning with users, as they are no one's.

@@ -634,41 +634,64 @@ func (wk *Wiki) halfMovedWithoutUsers() error {
 // lines for zonewiki upgrade --dry-run, and what would stop it, in the
 // start's own words; nothing is changed (git is asked without its optional
 // locks, so not even its index is refreshed). With the settings in effect
-// (StartSettings).
+// (StartSettings). And, whatever it says, what has a "~" in its name where
+// no page's name may (StrayMarks), which the move takes along as it is:
+// where it moves, by its path after the move too.
 func (wk *Wiki) SpacesMoveDryRun() (lines []string, stop error) {
+	lines, folders, stop := wk.spacesMoveDryRun()
+	if lines == nil {
+		return nil, stop
+	}
+	marks := wk.StrayMarks()
+	for i, p := range marks {
+		for _, f := range folders {
+			if rest, ok := strings.CutPrefix(p, f.From+"/"); ok {
+				marks[i] = fmt.Sprintf("%s (%s/%s after the move)", p, f.To, rest)
+			}
+		}
+	}
+	if line := wk.StrayMarksLine(marks); line != "" {
+		lines = append(lines, line)
+	}
+	return lines, stop
+}
+
+// spacesMoveDryRun: SpacesMoveDryRun's lines of the move, and the folders
+// it moves.
+func (wk *Wiki) spacesMoveDryRun() (lines []string, folders []folderMove, stop error) {
 	format, err := wk.checkWikiFormat()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	journaled := Exists(wk.spacesJournal())
 	_, due := wk.readSpacesDue()
 	switch {
 	case journaled && wk.Settings().Users == nil:
-		return nil, wk.halfMovedWithoutUsers()
+		return nil, nil, wk.halfMovedWithoutUsers()
 	case !journaled && wk.Settings().Users == nil:
 		return []string{"The wiki has no users: nothing moves. The start after its first user is added moves private/ and groups/ " +
-			"into spaces/ (The move into spaces/ in docs/spec/deployment.md)."}, nil
+			"into spaces/ (The move into spaces/ in docs/spec/deployment.md)."}, nil, nil
 	case !journaled && !due && format >= spacesFormat:
-		return []string{fmt.Sprintf("The wiki's files are in format %d: nothing moves; what lies in private/ and groups/ is seen by no one.", format)}, nil
+		return []string{fmt.Sprintf("The wiki's files are in format %d: nothing moves; what lies in private/ and groups/ is seen by no one.", format)}, nil, nil
 	}
 	m, err := wk.planSpacesMove(wk.Settings(), format)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if !m.resumed && len(m.Folders) == 0 && len(m.stops) == 0 {
 		lines = []string{fmt.Sprintf("Nothing to move: the start notes format %d (%s), in a commit of its own if it isn't.", spacesFormat, FormatFileName)}
-		return append(lines, m.leftLines()...), nil
+		return append(lines, m.leftLines()...), nil, nil
 	}
 	if m.resumed {
 		lines = append(lines, "A start that moved them stopped half-way: the next start goes on from there, and commits it all.")
 	} else if err := m.newTexts(wk); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	lines = append(lines, wk.folderLines(m)...)
 	lines = append(lines, wk.spacesPagesLines(m)...)
 	lines = append(lines, m.leftLines()...)
 	lines = append(lines, fmt.Sprintf("All in one commit by Zonewiki, which writes format %d into %s.", spacesFormat, FormatFileName))
-	return lines, m.stopped()
+	return lines, m.Folders, m.stopped()
 }
 
 // folderLines: the dry run's lines of the folders that move, each with

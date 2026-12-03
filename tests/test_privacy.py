@@ -344,6 +344,15 @@ def test_stray_private_content_is_logged(client, wiki):
     assert "spaces/~carol is in spaces/ but no user's folder there" in client.live.log.read_text()
 
 
+def test_a_tilde_where_no_name_may_hold_one_is_logged(client, wiki):
+    (wiki / "notes").mkdir(exist_ok=True)
+    (wiki / "notes/a~b.md").write_text(f"# A {SECRET}\n")
+    client.live.stop()
+    client.get("/page/index", headers=HOST)   # starts the server again
+    log = client.live.log.read_text()
+    assert "notes/a~b.md" in log and 'Rename each without the "~"' in log and SECRET not in log
+
+
 LEFT = ("private/alice/left", "groups/dev/left", "private", "groups", "spaces")
 LEFT_WORD = "narwhalquill"   # in what is left there only
 

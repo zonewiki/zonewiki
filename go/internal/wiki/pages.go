@@ -361,25 +361,64 @@ type PageFile struct{ Path, Slug string }
 func (wk *Wiki) IterPages() []PageFile {
 	wk.PageWalks.Add(1)
 	var out []PageFile
+	wk.walkPages(func(p PageFile) { out = append(out, p) }, nil)
+	return out
+}
+
+// walkPages: IterPages' walk, each page handed to page; and, when marked
+// isn't nil, what it skips for a "~" alone (UserMarkPlaced) handed to
+// marked, by its path as on disk: a page's file, or a folder's (with "/")
+// that holds a page, nothing in it besides (StrayMarks).
+func (wk *Wiki) walkPages(page func(PageFile), marked func(rel string)) {
 	root := wk.Cfg.Data
 	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
-		if err != nil || p != root && d.Type()&fs.ModeSymlink != 0 {
+		if err != nil || p == root || d.Type()&fs.ModeSymlink != 0 {
 			return nil
 		}
 		rel, _ := filepath.Rel(root, p)
 		rel = filepath.ToSlash(rel)
 		if d.IsDir() {
-			if p != root && (strings.HasPrefix(d.Name(), "_") || strings.HasPrefix(d.Name(), ".") || !pagePart(d.Name()) || !UserMarkPlaced(rel)) {
+			switch {
+			case strings.HasPrefix(d.Name(), "_") || strings.HasPrefix(d.Name(), ".") || !pagePart(d.Name()):
+				return filepath.SkipDir
+			case !UserMarkPlaced(rel):
+				if marked != nil && holdsPage(p) {
+					marked(rel + "/")
+				}
 				return filepath.SkipDir
 			}
 			return nil
 		}
-		if slug, ok := strings.CutSuffix(rel, ".md"); ok && pagePart(strings.TrimSuffix(d.Name(), ".md")) && UserMarkPlaced(slug) {
-			out = append(out, PageFile{p, slug})
+		slug, ok := strings.CutSuffix(rel, ".md")
+		switch {
+		case !ok || !pagePart(strings.TrimSuffix(d.Name(), ".md")):
+		case UserMarkPlaced(slug):
+			page(PageFile{p, slug})
+		case marked != nil:
+			marked(rel)
 		}
 		return nil
 	})
-	return out
+}
+
+// holdsPage: the folder dir holds a page's file, in it or deeper, as
+// IterPages would walk them but for the folder's name: no symlink, nothing
+// in Zonewiki's own or hidden folders.
+func holdsPage(dir string) bool {
+	found := false
+	_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		switch {
+		case err != nil || p == dir:
+		case d.Type()&fs.ModeSymlink != 0:
+		case d.IsDir() && (strings.HasPrefix(d.Name(), "_") || strings.HasPrefix(d.Name(), ".")):
+			return filepath.SkipDir
+		case !d.IsDir() && strings.HasSuffix(d.Name(), ".md"):
+			found = true
+			return filepath.SkipAll
+		}
+		return nil
+	})
+	return found
 }
 
 // pagesToRewrite: the pages a change rewrites wherever they are, for

@@ -948,9 +948,12 @@ The format on disk decides, with what lies in `private/` and `groups/` that the 
 The start then moves them as in the row of the mark, and the dry run says beforehand what it does.
 
 In every case what lies in `spaces/` is judged as the layout says (a user's, a group's, no one's), the start's warnings naming what no one sees.
+Whatever the format, with users or without, they also name each page and folder with a `~` in its name where no page's name may hold one, which Zonewiki doesn't list, open or search (A user's folder starts with `~` in `docs/spec/users.md`; `StrayMarks`).
 
 To see beforehand what the start will do, run `zonewiki upgrade --dry-run` on the host (with the container: `docker compose run --rm --no-deps zonewiki /app/zonewiki upgrade --dry-run`).
 It names each folder that moves and whose it is then, the pages whose links change, what is committed first, what stays where it is, and what would stop the start, judged as the start judges, in its own words; it changes nothing (git is asked without its optional locks, so not even its index is refreshed), and exits with 1 when the start would stop.
+In every state it reports (something to move, nothing to move, moved already, a start stopped half-way, no users) it ends with the start's line of the pages and folders with a `~` where no page's name may hold one, and one the move takes by its path after the move as well (`private/alice/~scratch.md (spaces/~alice/~scratch.md after the move)`).
+The move takes such a page along as it is: it renames none and stops for none.
 There is no `zonewiki upgrade` without `--dry-run` (it shows the usage): the start makes the change, as the one process on the wiki.
 
 What a user has uncommitted in their folder, the old one and their place in `spaces/` that is there already (an auto-save, a file edited on disk), is committed first, in their name ("Save 2 files in private/alice"), as Zonewiki commits another's text before a write;

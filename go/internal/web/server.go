@@ -57,7 +57,8 @@ func New(wk *wiki.Wiki) *Server {
 
 // LogStartWarnings: what a start warns of: no login where other devices
 // reach the wiki, sign-up, a public wiki, pages in the users' and the
-// groups' folders that no one sees.
+// groups' folders that no one sees, pages and folders with a "~" where no
+// page's name may hold one (StrayMarks: the start's one walk of the wiki).
 func (sv *Server) LogStartWarnings(s *wiki.Settings) {
 	if sv.needsSetup() {
 		wiki.Logf("other devices can reach this wiki and it has no login: Zonewiki asks for a password in the browser " +
@@ -93,6 +94,9 @@ func (sv *Server) LogStartWarnings(s *wiki.Settings) {
 	for _, f := range sv.wk.ClosedFolders() {
 		wiki.Logf("%s/ is no one's in a wiki with users: no one sees what lies there. A user's pages are kept in %s/, "+
 			"a group's in %s/.", f, wiki.UserFolder("<name>"), wiki.GroupFolder("<group>"))
+	}
+	if line := sv.wk.StrayMarksLine(sv.wk.StrayMarks()); line != "" {
+		wiki.Logf("%s", line)
 	}
 }
 

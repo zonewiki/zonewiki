@@ -1046,6 +1046,52 @@ func TestMoveToSpacesDryRunStates(t *testing.T) {
 	sameFiles(t, before, wikiFiles(t, wk))
 }
 
+// The dry run names the pages and folders with a "~" where no page's name
+// may hold one, in every state it reports, one the move takes by its path
+// after the move too, and changes nothing.
+func TestMoveToSpacesDryRunNamesStrayMarks(t *testing.T) {
+	dryRun := func(t *testing.T, wk *Wiki, want ...string) {
+		t.Helper()
+		before := wikiFiles(t, wk)
+		lines, err := wk.SpacesMoveDryRun()
+		said := strings.Join(lines, "\n")
+		for _, w := range want {
+			if !strings.Contains(said, w) {
+				t.Errorf("the dry run doesn't say %q (%v):\n%s", w, err, said)
+			}
+		}
+		sameFiles(t, before, wikiFiles(t, wk))
+	}
+	moving := func(t *testing.T) *Wiki {
+		return layoutWiki(t, "1", "private/alice/plan.md", "# P\n", "private/alice/~scratch.md", "# S\n", "notes/a~b.md", "# A\n")
+	}
+	t.Run("something to move", func(t *testing.T) {
+		dryRun(t, moving(t), "private/alice/ to spaces/~alice/", "notes/a~b.md, private/alice/~scratch.md (spaces/~alice/~scratch.md after the move)",
+			`without the "~"`, "earlier Zonewiki")
+	})
+	t.Run("stopped half-way", func(t *testing.T) {
+		wk := moving(t)
+		m := beginMove(t, wk)
+		_ = wk.spacesSteps(m)[0]()
+		dryRun(t, wk, "stopped half-way", "notes/a~b.md", "spaces/~alice/~scratch.md")
+	})
+	t.Run("nothing to move", func(t *testing.T) {
+		dryRun(t, layoutWiki(t, "1", "notes/a~b.md", "# A\n"), "Nothing to move", "notes/a~b.md", "earlier Zonewiki")
+	})
+	t.Run("already moved", func(t *testing.T) {
+		wk := layoutWiki(t, "2", "spaces/~alice/~scratch.md", "# S\n", "~drafts/x.md", "# X\n")
+		dryRun(t, wk, "nothing moves", "spaces/~alice/~scratch.md, ~drafts/", `without the "~"`)
+		if lines, _ := wk.SpacesMoveDryRun(); strings.Contains(strings.Join(lines, "\n"), "earlier Zonewiki") {
+			t.Errorf("an earlier Zonewiki is named, which won't open format 2: %q", lines)
+		}
+	})
+	t.Run("without users", func(t *testing.T) {
+		wk, _ := configWiki(t, "")
+		writeTestPage(t, wk, "private/alice/~scratch.md")
+		dryRun(t, wk, "no users", "private/alice/~scratch.md", "earlier Zonewiki")
+	})
+}
+
 // Sharing mode judges a past in private/ or groups/ by its folders' names
 // and by the page lying now where it became, never by a file lying at the
 // old path: a tag there hides nothing, and its absence shows nothing.
