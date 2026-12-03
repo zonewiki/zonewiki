@@ -193,10 +193,11 @@ func TestTheQuestionsOfAPlaceAgreeWithMember(t *testing.T) {
 				t.Errorf("users %v, %s: hasPrivate %v, LacksPrivate %v, in their own %v", users, name, wk.hasPrivate(user), wk.LacksPrivate(user), own)
 			}
 			// The owners whose task files the store reads for them: the shared
-			// ones, their own, their groups' (Zonewiki itself, as the store's
-			// every reader, is told every group there is).
+			// ones where they are in the main space, their own, their groups'
+			// (Zonewiki itself, as the store's every reader, is told every
+			// group there is).
 			want := []Owner{""}
-			if user.Name == Visitor {
+			if user.Name == Visitor || !Everyone().member(wk, user).in() {
 				want = nil
 			}
 			if own {

@@ -1577,9 +1577,6 @@ func (wk *Wiki) SetListPlaceOp(user Asker, ref, group string, confirmed bool) er
 // counting as no one's (AssigneeGone).
 func (wk *Wiki) assignedOutside(tasks []*Task, to Owner) (n int, names []string) {
 	p := wk.OwnerPlace(to)
-	if p.Shared() {
-		return 0, nil
-	}
 	for _, t := range tasks {
 		if t.IsOpen() && !t.Owner.Personal() && t.Assignee != "" && !p.Sees(wk, AsUser(t.Assignee)) {
 			if n++; !slices.Contains(names, t.Assignee) {

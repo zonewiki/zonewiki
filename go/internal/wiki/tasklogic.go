@@ -32,6 +32,7 @@ func (wk *Wiki) newTaskStore() *taskfiles.Store {
 		Users:       func() []string { return SortedKeys(wk.Settings().Users) },
 		Private:     wk.hasPrivate,
 		NoTasks:     func(user Asker) bool { return user.Name == Visitor },
+		Shared:      func(user Asker) bool { return wk.seesTasksAt(user, wk.OwnerPlace(taskmodel.SharedOwner)) },
 		MayWrite:    wk.MayWriteTasks,
 		Groups:      wk.taskSpaces,
 		Commit:      wk.commitTasks,
@@ -949,9 +950,14 @@ func FindTaskBacklinks(open []*Task, slug string) []TaskLink {
 // own. What needs a task by its id asks here, so no closed task of the
 // wiki's years is read and copied to show a chip.
 func (wk *Wiki) taskRecords(user Asker) (open, done []*SearchDoc) {
+	return wk.taskRecordsWhere(func(t *Task) bool { return wk.CanSeeTask(user, t) })
+}
+
+// taskRecordsWhere: taskRecords of the tasks sees takes.
+func (wk *Wiki) taskRecordsWhere(sees func(*Task) bool) (open, done []*SearchDoc) {
 	for _, d := range wk.TaskSearchDocs() {
 		switch {
-		case !wk.CanSeeTask(user, d.Task):
+		case !sees(d.Task):
 		case d.Task.IsOpen():
 			open = append(open, d)
 		default:
@@ -968,11 +974,16 @@ func (wk *Wiki) taskRecords(user Asker) (open, done []*SearchDoc) {
 // spawned_from to the occurrence current now. The tasks are records
 // (taskRecords): what a chip, a link or a line of facts shows, to read only.
 func (wk *Wiki) ResolveTaskRefs(user Asker, refs []string) map[string]*Task {
+	return wk.resolveTaskRefsWhere(func(t *Task) bool { return wk.CanSeeTask(user, t) }, refs)
+}
+
+// resolveTaskRefsWhere: ResolveTaskRefs among the tasks sees takes.
+func (wk *Wiki) resolveTaskRefsWhere(sees func(*Task) bool, refs []string) map[string]*Task {
 	out := map[string]*Task{}
 	if len(refs) == 0 {
 		return out
 	}
-	active, done := wk.taskRecords(user)
+	active, done := wk.taskRecordsWhere(sees)
 	successor := map[string]*Task{}
 	for _, d := range slices.Concat(active, done) {
 		if d.Task.SpawnedFrom != "" {

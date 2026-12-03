@@ -426,13 +426,15 @@ func (c *TextCache) squashed(wk *Wiki, d *SearchDoc) string {
 
 // taskRefsAsTitles: the text of the page slug with each [[task:…]]
 // replaced by its task's title, what the reader sees there and what search
-// should match; only tasks everyone who sees the page sees (a private
-// page's owner's own, else shared ones), so the index can't carry a
-// private task's title into a shared page. Not by way of a group: a
-// connection of the owner's may see their private pages but not a group's
-// list for some (Asker.OnlyGroups), and the text is made once for all its
-// readers, and kept while the task files are the same, whoever joins or
-// leaves a group meanwhile.
+// should match; only tasks everyone who sees the page sees
+// (tasksEveryReaderSees: a private page's owner's own, else the main
+// space's while every reader is in it), so the index
+// can't carry a private task's title into a shared page. Not by way of a
+// group: a connection of the owner's may see their private pages but not
+// a group's list for some (Asker.OnlyGroups), and the text is made once
+// for all its readers, and kept while the task files and the spaces'
+// files are the same (tasksMtimes), whoever joins or leaves a group
+// meanwhile.
 func (wk *Wiki) taskRefsAsTitles(slug, content string) string {
 	ms := TaskRefRE.FindAllStringSubmatch(content, -1)
 	if ms == nil {
@@ -635,7 +637,9 @@ func (rq *Req) tasksKey(wk *Wiki) string {
 }
 
 // tasksMtimes: every owner's tasks files' paths and mtimes, archives
-// included (a cache key).
+// included, and the spaces' files as read (spaceBook.key: which tasks
+// every reader of a page sees goes by the lists, tasksEveryReaderSees): a
+// cache key.
 func (wk *Wiki) tasksMtimes() string {
 	var b strings.Builder
 	for _, f := range wk.TaskFiles.Files(wk.TaskFiles.EveryOwner()) {
@@ -652,7 +656,11 @@ func (wk *Wiki) tasksMtimes() string {
 	for _, o := range wk.TaskFiles.EveryOwner() {
 		every = append(every, taskfiles.Place{Owner: o, Every: true})
 	}
-	return b.String() + wk.TaskFiles.Word(taskfiles.Everyone, every)
+	spaces := ""
+	if s := wk.Settings(); s != nil {
+		spaces = s.spaces.key()
+	}
+	return b.String() + wk.TaskFiles.Word(taskfiles.Everyone, every) + "\x00" + spaces
 }
 
 // taskDocFile: the docs of one task file, as it was when they were made

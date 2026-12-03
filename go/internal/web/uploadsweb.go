@@ -23,9 +23,16 @@ import (
 // when the file is opened directly.
 const svgCSP = "sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'"
 
-// serveUpload: a shared upload, a file straight in _assets/.
+// serveUpload: an upload of the main space, a file straight in _assets/,
+// to who is in the main space: 404 for anyone else, as for a file that
+// isn't there.
 func (sv *Server) serveUpload(w http.ResponseWriter, r *http.Request) {
-	sv.serveUploadFile(w, r, wiki.Everyone(), r.PathValue("path"))
+	p := wiki.Everyone()
+	if !p.Sees(sv.wk, userOf(r)) {
+		http.NotFound(w, r)
+		return
+	}
+	sv.serveUploadFile(w, r, p, r.PathValue("path"))
 }
 
 // serveSpaceUpload: an upload kept in a user's folder (spaces/~<user>/),

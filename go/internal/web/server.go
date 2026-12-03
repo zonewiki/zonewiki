@@ -434,9 +434,7 @@ func ListenName(ln net.Listener) string {
 // and what a test serves as it is.
 func (sv *Server) NewHandler() http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, "/page/index", http.StatusFound)
-	})
+	mux.HandleFunc("GET /{$}", sv.home)
 	mux.HandleFunc("GET /login", sv.login)
 	mux.HandleFunc("POST /login", sv.login)
 	mux.HandleFunc("POST /logout", sv.logout)
@@ -496,14 +494,30 @@ var visitorEdits = map[string]bool{
 	"POST /api/toggle-checkbox/{slug...}": true,
 }
 
+// home: where / leads: the wiki's home page, and who isn't in the main
+// space (its list narrowed, or off for all but its owners) to their
+// personal space's home, the one space they are always in; anyone else
+// (Zonewiki without users, someone with no personal space) to the wiki's
+// home page all the same, which answers them as a page that isn't there.
+func (sv *Server) home(w http.ResponseWriter, r *http.Request) {
+	user := userOf(r)
+	if !wiki.Everyone().Sees(sv.wk, user) && sv.wk.PrivateFolder(user) != "" {
+		http.Redirect(w, r, "/private", http.StatusFound)
+		return
+	}
+	http.Redirect(w, r, "/page/index", http.StatusFound)
+}
+
 // visitorGate lets a visitor through to the routes that are a visitor's
-// (visitorRoutes, and visitorEdits where visitors edit); any other sends
-// them to sign in, before the route runs.
+// (visitorRoutes, and visitorEdits where visitors edit), while the main
+// space takes them in (its everyone); any other route, and every route
+// while it doesn't, sends them to sign in, before the route runs.
 func (sv *Server) visitorGate(mux *http.ServeMux, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if userOf(r).Name == wiki.Visitor {
+		if user := userOf(r); user.Name == wiki.Visitor {
 			_, pattern := mux.Handler(r)
-			if !visitorRoutes[pattern] && !(sv.wk.PublicMode() == wiki.PublicEdit && visitorEdits[pattern]) {
+			if !visitorRoutes[pattern] && !(sv.wk.PublicMode() == wiki.PublicEdit && visitorEdits[pattern]) ||
+				!wiki.Everyone().Sees(sv.wk, user) {
 				toLogin(w, r)
 				return
 			}

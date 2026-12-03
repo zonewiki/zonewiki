@@ -440,16 +440,14 @@ func (wk *Wiki) applyList(user Asker, t *Task, data JSONObj, fresh bool) error {
 	return nil
 }
 
-// taskLosers: who sees a shared task kept by from (an owner: everyone's or
-// a group's place) and wouldn't in to's (a group they are none of), A–Z;
-// none without users, and when to is everyone's.
+// taskLosers: who sees a shared task kept by from (an owner: the main
+// space's or a made space's place) and wouldn't in to's (a space they
+// aren't in, the main space too), A–Z; none without users.
 func (wk *Wiki) taskLosers(from, to Owner) []string {
-	s := wk.Settings()
-	fp, tp := wk.OwnerPlace(from), wk.OwnerPlace(to)
-	if s.Users == nil || tp.Shared() {
+	if wk.Settings().Users == nil {
 		return nil
 	}
-	return wk.losers(fp, tp)
+	return wk.losers(wk.OwnerPlace(from), wk.OwnerPlace(to))
 }
 
 // mayNarrowTask: user may move the shared task t to a list fewer people

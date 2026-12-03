@@ -86,7 +86,7 @@ func (tl *Tools) uploadFileTool(args jsonobj.Obj, base string, user asker.Asker)
 		return "Nothing uploaded yet. Send the file from a shell within " + wiki.Itoa(int(wiki.TicketLifetime.Minutes())) + " minutes, PATH being where it is on disk:\n" +
 			"curl -H 'Authorization: Bearer " + ticket + "' -F file=@PATH " + base + "/api/upload\n" +
 			"This works once, for this file alone (at most " + wiki.FormatSize(tl.wk.Settings().UploadLimit()) + "): it is saved as " + name +
-			" (a taken name gets a number; " + wiki.WhoOpens(owner) + "), and the answer has the markdown that links it. " +
+			" (a taken name gets a number; " + tl.wk.WhoOpens(owner) + "), and the answer has the markdown that links it. " +
 			"Without a shell, call again with the file as text or content_base64 (at most " + wiki.FormatSize(toolUploadMax) + ").", nil
 	}
 	data := []byte(text)
@@ -113,7 +113,7 @@ func (tl *Tools) uploadFileTool(args jsonobj.Obj, base string, user asker.Asker)
 	if err := tl.wk.StoreUpload(user, owner, name, bytes.NewReader(data), mcpMark(args)); err != nil {
 		return "", err
 	}
-	return "Uploaded " + name + " (" + wiki.FormatSize(int64(len(data))) + "; " + wiki.WhoOpens(owner) + "). " +
+	return "Uploaded " + name + " (" + wiki.FormatSize(int64(len(data))) + "; " + tl.wk.WhoOpens(owner) + "). " +
 		"It shows on a page or in a task once linked there, as markdown:\n" + UploadMarkdown(owner, name), nil
 }
 
@@ -163,15 +163,18 @@ var (
 
 // UploadFile: the file a link's target names (as a page has it:
 // "/_assets/My%20Deck.pdf", with or without the wiki's address before it),
-// for user: a shared upload, one of their own private ones, or one of a
-// group they are in. ok false: no such file, as for one that isn't theirs.
+// for user: an upload of the main space while they are in it, one of their
+// own private ones, or one of a made space they are in. ok false: no such
+// file, as for one that isn't theirs.
 func (tl *Tools) UploadFile(target string, user asker.Asker) (path, name string, ok bool) {
 	if u, err := url.Parse(strings.TrimSpace(target)); err == nil {
 		target = u.Path // unescaped, without address, query and fragment
 	}
 	var owner wiki.Place // no one's, until the target says whose
 	if m := SharedUploadRE.FindStringSubmatch(target); m != nil {
-		owner, name = wiki.Everyone(), m[1]
+		if p := wiki.Everyone(); p.Sees(tl.wk, user) {
+			owner, name = p, m[1]
+		}
 	} else if m := wiki.PrivateUploadRE.FindStringSubmatch(target); m != nil {
 		// Its place as its path says it (the name as written: "Alice" is no one's folder here).
 		if p, ok := tl.wk.PlaceAt(m[1] + "/" + m[2]); ok && p.Theirs(tl.wk, user) {

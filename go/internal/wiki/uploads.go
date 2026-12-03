@@ -39,19 +39,18 @@ func (wk *Wiki) uploadDir(p Place) string {
 }
 
 // UploadPlace: where a file that user uploads for page is kept: with the
-// page, when it is in their own private folder or in a group's they are in
-// (a file is seen by who sees the page it is for), with the shared ones for
-// a shared page or none. ok false: page is in a place that isn't user's
-// (another user's private folder, a group's they aren't in, one their
+// page's place, in _assets/ of the main space for a page outside spaces/
+// (or none), in the folder of a personal or a made space for one there,
+// when user is in that place (a file is seen by who sees the page it is
+// for). ok false: page is in a place that isn't user's (the main space or
+// a made space they aren't in, another user's private folder, one their
 // assistant's connection wasn't given, no one's): the file is refused, as
-// left with the shared ones it would be everyone's, which whoever sent it
-// for that page didn't mean. Judged by the place alone, so a refusal says
-// nothing of whether the page is there.
+// kept anywhere else it would be seen by others than whoever sent it for
+// that page meant. Judged by the place alone, so a refusal says nothing of
+// whether the page is there.
 func (wk *Wiki) UploadPlace(user Asker, page string) (Place, bool) {
-	switch p := wk.PlaceOf(strings.Trim(page, "/")); {
-	case p.Shared():
-		return Everyone(), true
-	case p.Theirs(wk, user):
+	p := wk.PlaceOf(strings.Trim(page, "/"))
+	if _, keeps := p.uploads(); keeps && p.Sees(wk, user) {
 		return p, true
 	}
 	return Place{}, false

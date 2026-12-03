@@ -145,11 +145,7 @@ var (
 // what is written really is everyone's. Not seen: a made-up place handed on
 // in a variable.
 func TestAWriteIsAskedWithItsOwnPlace(t *testing.T) {
-	today := map[string]int{
-		"internal/web/tasksembed.go Server.embedSettingsFor":  1, // All tasks' settings, as setAllTasksParams asks
-		"internal/web/tasksembed.go Server.noListHTML":        1, // the form makes a shared list
-		"internal/web/tasksembed.go Server.setAllTasksParams": 1, // All tasks' settings are in the shared registry
-	}
+	today := map[string]int{}
 	s := readSource(t)
 	madeUp := func(e ast.Expr) bool {
 		switch x := ast.Unparen(e).(type) {

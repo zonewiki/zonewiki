@@ -23,16 +23,25 @@
 package wiki
 
 import (
+	"slices"
 	"strings"
 	"zonewiki/internal/textsearch"
 )
 
 // PlaceWho: who sees what is kept at p, in words: "everyone who uses this
-// wiki", "@dev (anna, bo)", "only alice", "nobody".
+// wiki" (the main space while its everyone is in it), "the space Wiki
+// (anna, bo)" (the main space without), "@dev (anna, bo)", "only alice",
+// "nobody".
 func (wk *Wiki) PlaceWho(p Place) said {
 	switch p.Kind {
 	case OfEveryone:
-		return msgPlaceWhoEveryone.With()
+		if wk.everyoneIn(p) {
+			return msgPlaceWhoEveryone.With()
+		}
+		if seers := wk.PlaceSeers(p); len(seers) > 0 {
+			return msgPlaceWhoMain.With(wk.mainTitle(), namesOr(seers, 8))
+		}
+		return msgPlaceWhoMain.With(wk.mainTitle(), msgPlaceWhoNobody.With())
 	case OfUser:
 		return msgPlaceWhoUser.With(p.Name)
 	case OfSpace:
@@ -60,11 +69,32 @@ func (wk *Wiki) WhoSees(p Place) string {
 	return strings.Join(who[:len(who)-1], ", ") + " and " + who[len(who)-1] + " see"
 }
 
+// everyoneIn: the main space p takes in everyone who uses the wiki: its
+// list has everyone in it (or the wiki has no users).
+func (wk *Wiki) everyoneIn(p Place) bool {
+	list, _ := p.members(wk)
+	return slices.ContainsFunc(list.entries, func(e memberEntry) bool { return e.who == anyone })
+}
+
+// mainTitle: what the main space is called (its file's title, else Wiki).
+func (wk *Wiki) mainTitle() string {
+	if sp, ok := wk.MainSpace(); ok {
+		return sp.Title
+	}
+	return mainSpaceTitle
+}
+
 // PageSeenBy: a line saying who sees the page slug, when it isn't everyone
-// ("" for a shared page): what an assistant must know before it quotes the
-// page elsewhere, or links to it from a page more people read.
+// ("" for a page of a main space everyone is in): what an assistant must
+// know before it quotes the page elsewhere, or links to it from a page more
+// people read.
 func (wk *Wiki) PageSeenBy(slug string) string {
 	switch p := wk.PlaceOf(slug); p.Kind {
+	case OfEveryone:
+		if !wk.everyoneIn(p) {
+			return "\nseen by: the space " + wk.mainTitle() + " only, the main space (" +
+				strings.TrimSuffix(strings.TrimSuffix(wk.WhoSees(p), " sees"), " see") + "). Not for a page or task outside it"
+		}
 	case OfUser:
 		return "\nseen by: only " + p.Name + " (a private page, in " + p.Folder() + "/)"
 	case OfSpace:
@@ -75,11 +105,15 @@ func (wk *Wiki) PageSeenBy(slug string) string {
 }
 
 // WhoOpens: who can open an upload of owner, in words for a tool's answer:
-// everyone for the shared ones, no one for a place that keeps none (no
+// everyone for the main space's while its everyone is in it, else who is
+// in it, no one for a place that keeps none (no
 // one's: UploadPath refuses it before anything is said).
-func WhoOpens(owner Place) string {
+func (wk *Wiki) WhoOpens(owner Place) string {
 	switch owner.Kind {
 	case OfEveryone:
+		if !wk.everyoneIn(owner) {
+			return "the space " + wk.mainTitle() + "'s: only who is in it can open it"
+		}
 		return "everyone who uses the wiki can open it"
 	case OfUser:
 		return "private: only " + owner.Name + " can open it"

@@ -75,11 +75,19 @@ func (wk *Wiki) seesTaskFiles(user Asker, id string) bool {
 // start, a done task by the one it spawned) that every reader of what is
 // kept at p sees, for what is made once for all of them (the tasks a
 // page's text names, in the search index): asked as a personal place's
-// user without their groups (a connection of theirs may lack one), and
-// anywhere else as no one in particular, who sees what is shared alone.
-// The asker it asks with stays here.
+// user without their made spaces (a connection of theirs may lack one);
+// anywhere else the main space's, where every reader of p is in it
+// (Within: a connection is never given less of the main space, and may
+// be of a made space, so no made space's). The asker it asks with stays
+// here.
 func (p Place) tasksEveryReaderSees(wk *Wiki, refs []string) map[string]*Task {
-	return wk.ResolveTaskRefs(AsUser(p.User()).WithGroups(nil), refs)
+	if p.Kind == OfUser {
+		return wk.ResolveTaskRefs(AsUser(p.User()).WithGroups(nil), refs)
+	}
+	main := Everyone()
+	return wk.resolveTaskRefsWhere(func(t *Task) bool {
+		return wk.OwnerPlace(t.Owner) == main && p.Within(wk, main)
+	}, refs)
 }
 
 // membership: how an asker is in a place, which Place.member answers: the

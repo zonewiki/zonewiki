@@ -491,24 +491,30 @@ func (wk *Wiki) VisibleSlugs(user Asker) map[string]bool {
 
 // seenFolders: the folders whose pages user sees, for what opens the files
 // itself rather than through VisiblePages (grep_wiki's git grep, which is
-// told these and no other): "" for the wiki's top (a page there is
-// everyone's), each folder at the top that is everyone's, and in spaces/
-// the folders of the places user sees (PlaceOf, which judges in lower
-// case: a hand-made Spaces/~Alice/ is alice's, and only alice's).
+// told these and no other): "" for the wiki's top and each folder at the
+// top that is the main space's, where they are in it, and in spaces/ the
+// folders of the places user sees (PlaceOf, which judges in lower case: a
+// hand-made Spaces/~Alice/ is alice's, and only alice's).
 // Slash-separated, relative to the wiki, as they are on disk. Zonewiki's own
 // folders (_…, .…) are none of them, and the caller leaves them out below
 // these too. Listed from what is there: a folder made since isn't searched,
 // rather than searched unasked.
 func (wk *Wiki) seenFolders(user Asker) []string {
-	out := []string{""}
+	var out []string
+	main := wk.PlaceOf("page") // the main space's, whose folder is the wiki's top
+	if main.Sees(wk, user) {
+		out = append(out, "")
+	}
 	top, _ := os.ReadDir(wk.Cfg.Data)
 	for _, e := range top {
 		name := e.Name()
 		if !e.IsDir() || strings.HasPrefix(name, "_") || strings.HasPrefix(name, ".") {
 			continue
 		}
-		if wk.PlaceOf(name + "/page").Shared() {
-			out = append(out, name)
+		if p := wk.PlaceOf(name + "/page"); p.Shared() {
+			if p.Sees(wk, user) {
+				out = append(out, name)
+			}
 			continue
 		}
 		// spaces/ (or private/, groups/, whose folders are no one's): its
@@ -587,6 +593,9 @@ func pathRune(r rune) bool {
 // of a task's files (privateNameRE, its name going on past a space as
 // nameGoesOn says).
 //
+// To who isn't in the main space, the main space's paths among hidden
+// are taken out as well, with the folders they are in.
+//
 // Nor does it name a group's list to who is none of the group: a commit
 // about one that writes something everyone sees too (a list moved to the
 // group, renamed in the pages that show it) is in everyone's history; to
@@ -602,12 +611,24 @@ func (wk *Wiki) HideNames(user Asker, msg string, hidden []string) string {
 			}
 		}
 	}
-	if !namesKeptDir(msg) {
+	main := Everyone()
+	inMain := main.Sees(wk, user)
+	if !namesKeptDir(msg) && inMain {
 		return msg
 	}
 	names := map[string]string{} // a name to hide, and what stands for it
 	for _, f := range hidden {
-		if wk.HistoryPlaceOf(f).Shared() && !taskFile(f) {
+		if p := wk.HistoryPlaceOf(f); p.Shared() && !taskFile(f) {
+			if inMain {
+				continue
+			}
+			// A path of the main space to who isn't in it: whole, and
+			// every folder it is in, with its "/" as Zonewiki writes one.
+			as := hiddenAs(f)
+			names[f], names[strings.TrimSuffix(f, ".md")] = as, as
+			for i := strings.IndexByte(f, '/'); i >= 0; i = nextSlash(f, i) {
+				names[f[:i+1]] = as
+			}
 			continue
 		}
 		as := hiddenAs(f)
@@ -654,6 +675,15 @@ func (wk *Wiki) HideNames(user Asker, msg string, hidden []string) string {
 		last = end
 	}
 	return out.String() + msg[last:]
+}
+
+// nextSlash: the place of the next "/" in s after the one at i, -1 for
+// none.
+func nextSlash(s string, i int) int {
+	if j := strings.IndexByte(s[i+1:], '/'); j >= 0 {
+		return i + 1 + j
+	}
+	return -1
 }
 
 // FoldersWithin: the folders a file kept in a user's or a group's folder

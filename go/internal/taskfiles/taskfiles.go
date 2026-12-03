@@ -79,6 +79,10 @@ type Store struct {
 	// MayWrite: nil when user may write the task files, else why not (a
 	// viewer). Every write asks, so nothing above it can forget to.
 	MayWrite func(user asker.Asker) error
+	// Shared: user reads and writes the shared lists and tasks (with users,
+	// they are in the main space); nil: everyone does. Never asked for
+	// Everyone, which reads every owner's.
+	Shared func(user asker.Asker) bool
 	// Groups: the groups whose lists and tasks user reads and writes (they
 	// are in them: the group's place is theirs); for Everyone every group.
 	// nil: no groups. Every read and write of a user's asks, through Owners.
@@ -422,13 +426,17 @@ func (s *Store) readFiles(who asker.Asker, owner Owner, strict bool, files func(
 
 // ---- whose files ----
 
-// Owners: whose task files user reads and writes: the shared ones and,
-// with users, their own and those of the groups they are in.
+// Owners: whose task files user reads and writes: the shared ones where
+// they read them (Shared) and, with users, their own and those of the
+// groups they are in.
 func (s *Store) Owners(user asker.Asker) []Owner {
 	if s.NoTasks != nil && s.NoTasks(user) {
 		return nil
 	}
-	out := []Owner{taskmodel.SharedOwner}
+	var out []Owner
+	if s.Shared == nil || user.Name == Everyone.Name || s.Shared(user) {
+		out = append(out, taskmodel.SharedOwner)
+	}
 	if s.Private(user) {
 		out = append(out, taskmodel.UserOwner(user.Name))
 	}

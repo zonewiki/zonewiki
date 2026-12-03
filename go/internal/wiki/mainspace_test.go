@@ -140,3 +140,79 @@ func TestTheMainSpacesFirstListIsWrittenOnce(t *testing.T) {
 		}
 	}
 }
+
+// narrowedMain: spacesWiki with the main space narrowed to the group dev
+// (alice) and its owners the admins (dana): bob, frank and vera are
+// outside it, and every page outside spaces/ is no page to them.
+func narrowedMain(t *testing.T) *Wiki {
+	t.Helper()
+	wk := spacesWiki(t)
+	writeSpace(t, wk, mainSpaceFile, "members = @dev, admins:owns\n")
+	return wk
+}
+
+// What reads the files itself, or keeps them, asks the main space's list:
+// grep's folders (the top and its folders only to who is in it), the
+// uploads (none kept for who isn't), the task store (no shared task file
+// read for who isn't), the tasks every reader of a page sees (the shared
+// ones only where every reader is in the main space).
+func TestWhatReadsTheMainSpacesFilesAsksItsList(t *testing.T) {
+	wk := narrowedMain(t)
+	writePages(t, wk, "plans", "notes/x", "spaces/~bob/mine")
+	for who, want := range map[string]string{"alice": "|notes", "dana": "|notes", "bob": "spaces/~bob", "frank": ""} {
+		if got := strings.Join(wk.seenFolders(AsUser(who)), "|"); got != want {
+			t.Errorf("%s greps %q, want %q", who, got, want)
+		}
+	}
+	if _, ok := wk.UploadPlace(AsUser("bob"), "plans"); ok {
+		t.Error("an upload for a page of the main space kept for bob")
+	}
+	if p, ok := wk.UploadPlace(AsUser("alice"), "plans"); !ok || p != Everyone() {
+		t.Errorf("alice's upload for plans: %+v %v", p, ok)
+	}
+	if p, ok := wk.UploadPlace(AsUser("bob"), "spaces/~bob/mine"); !ok || !p.Personal() {
+		t.Errorf("bob's upload for his own page: %+v %v", p, ok)
+	}
+	for who, shared := range map[string]bool{"alice": true, "dana": true, "bob": false, "frank": false} {
+		if got := slices.Contains(wk.TaskFiles.Owners(AsUser(who)), Owner("")); got != shared {
+			t.Errorf("%s: the store reads the shared tasks %v", who, got)
+		}
+	}
+	task := newTestTask(t, wk, "alice", "Shared word", false)
+	writeSpace(t, wk, "everyone", "members = everyone\n") // no space's name: never read
+	writeSpace(t, wk, "all", "members = everyone\n")
+	writeSpace(t, wk, "devs", "members = @dev\n")
+	for slug, want := range map[string]bool{"plans": true, "spaces/devs/x": true, "spaces/all/x": false, "spaces/~bob/x": false} {
+		got := wk.PlaceOf(slug).tasksEveryReaderSees(wk, []string{task.ID})[task.ID] != nil
+		if got != want {
+			t.Errorf("%s: the shared task's title %v, want %v", slug, got, want)
+		}
+	}
+}
+
+// What tells who sees a page of the main space says its list, not
+// everyone, while everyone isn't in it; a commit message read by who isn't
+// in it names none of its paths.
+func TestTheMainSpaceIsSaidByItsList(t *testing.T) {
+	wk := narrowedMain(t)
+	if got := wk.PlaceWho(Everyone()).String(); got != "the space Wiki (alice, dana)" {
+		t.Errorf("PlaceWho: %q", got)
+	}
+	if got := wk.WhoOpens(Everyone()); !strings.Contains(got, "only who is in it") {
+		t.Errorf("WhoOpens: %q", got)
+	}
+	if got := wk.PageSeenBy("plans"); !strings.Contains(got, "seen by: the space Wiki only") || !strings.Contains(got, "alice and dana") {
+		t.Errorf("PageSeenBy: %q", got)
+	}
+	msg := "Rename notes/idea-b to notes/idea-c"
+	if got := wk.HideNames(AsUser("bob"), msg, []string{"notes/idea-b.md", "notes/idea-c.md"}); strings.Contains(got, "notes/") {
+		t.Errorf("bob reads %q", got)
+	}
+	if got := wk.HideNames(AsUser("alice"), msg, nil); got != msg {
+		t.Errorf("alice reads %q", got)
+	}
+	writeSpace(t, wk, mainSpaceFile, "members = everyone:writes, admins:owns\n")
+	if wk.PlaceWho(Everyone()).String() != "everyone who uses this wiki" || wk.PageSeenBy("plans") != "" {
+		t.Error("a main space everyone is in isn't said as everyone's")
+	}
+}

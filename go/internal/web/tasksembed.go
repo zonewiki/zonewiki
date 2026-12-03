@@ -217,7 +217,7 @@ func (sv *Server) embedSettingsFor(user asker.Asker, params wiki.TasksParams, pa
 	// with the user's own lists (SetMineParams), All tasks' in the shared
 	// registry, which is everyone's (setAllTasksParams).
 	mine := paramsScope(params) == wiki.MineScope
-	sets := sv.wk.MayWriteTasksAt(user, wiki.Everyone()) == nil
+	sets := sv.writesShared(user)
 	if mine {
 		sets = sv.wk.MayWriteTasksAt(user, sv.wk.OwnerPlace(sv.wk.MineOwner(user))) == nil
 	}
@@ -311,12 +311,20 @@ func (sv *Server) noListHTML(rq *wiki.Req, name string, instance int) string {
 	}
 	var b bytes.Buffer
 	err := partials.ExecuteTemplate(&b, "tasks_no_list", map[string]any{
-		// The form makes a shared list: everyone's.
-		"Name": name, "Sfx": sfx, "Create": rq != nil && !rq.Sharing && sv.wk.MayWriteTasksAt(rq.Who(), wiki.Everyone()) == nil})
+		// The form makes a shared list: the main space's.
+		"Name": name, "Sfx": sfx, "Create": rq != nil && !rq.Sharing && sv.writesShared(rq.Who())})
 	if err != nil {
 		wiki.Logf("task list embed: %v", err)
 	}
 	return b.String()
+}
+
+// writesShared: user writes the shared lists and their registry, kept in
+// the main space (OwnerPlace): they are in it (Place.Sees) and write there
+// (MayWriteTasksAt).
+func (sv *Server) writesShared(user asker.Asker) bool {
+	p := sv.wk.OwnerPlace(taskmodel.SharedOwner)
+	return p.Sees(sv.wk, user) && sv.wk.MayWriteTasksAt(user, p) == nil
 }
 
 // ---- the settings dialog ----
@@ -336,8 +344,13 @@ func (sv *Server) allTasksParams() wiki.TasksParams {
 // setAllTasksParams writes the settings of All tasks with those of set
 // changed, in a commit by user; was: the params as the dialog saw them.
 func (sv *Server) setAllTasksParams(user asker.Asker, was string, set map[string]string) error {
-	// They are in the shared registry: everyone's.
-	if err := sv.wk.MayWriteTasksAt(user, wiki.Everyone()); err != nil {
+	// They are in the shared registry: the main space's, which is no
+	// registry to who isn't in it.
+	p := sv.wk.OwnerPlace(taskmodel.SharedOwner)
+	if !p.Sees(sv.wk, user) {
+		return wiki.RefuseAs(wiki.RefusedNotFound, wiki.MsgNoList, "all")
+	}
+	if err := sv.wk.MayWriteTasksAt(user, p); err != nil {
 		return err
 	}
 	set, err := wiki.CheckEmbedSettings(set, wiki.AllSettingKeys)

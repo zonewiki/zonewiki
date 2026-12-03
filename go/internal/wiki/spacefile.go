@@ -24,6 +24,7 @@ package wiki
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -345,6 +346,30 @@ func (b *spaceBook) spacesNaming(name string, groups []string, user, admin bool)
 	}
 	slices.Sort(out)
 	return slices.Compact(out)
+}
+
+// key: the spaces' files as b read them (each name, time and size), to
+// tell another book from this one in a cache key; "" for none.
+func (b *spaceBook) key() string {
+	if b == nil {
+		return ""
+	}
+	var out strings.Builder
+	for _, k := range append([]*keptSpace{b.main}, b.byName()...) {
+		if k != nil && k.stat != nil {
+			fmt.Fprintf(&out, "%s %d %d,", k.Name, k.stat.ModTime().UnixNano(), k.stat.Size())
+		}
+	}
+	return out.String()
+}
+
+// byName: the made spaces' files b keeps, A–Z by the name.
+func (b *spaceBook) byName() []*keptSpace {
+	var out []*keptSpace
+	for _, n := range b.names() {
+		out = append(out, b.kept[n])
+	}
+	return out
 }
 
 // mainKept: the main space's file as b keeps it, nil when there is none

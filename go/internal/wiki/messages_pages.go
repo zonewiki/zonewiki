@@ -212,10 +212,12 @@ const (
 	msgPageNameColon  message = "A page or folder can't have a ':' in its name (%q): Windows can't store such a file. Pick another name."
 )
 
-// Who sees what is kept in a place (PlaceWho): everyone, one user, a
-// group (its name and its people, or nobody), nobody.
+// Who sees what is kept in a place (PlaceWho): everyone, the main space
+// without everyone in it (its title and its people, or nobody), one user,
+// a group (its name and its people, or nobody), nobody.
 const (
 	msgPlaceWhoEveryone message = "everyone who uses this wiki"
+	msgPlaceWhoMain     message = "the space %s (%s)"
 	msgPlaceWhoUser     message = "only %s"
 	msgPlaceWhoGroup    message = "@%s (%s)"
 	msgPlaceWhoNobody   message = "nobody"
