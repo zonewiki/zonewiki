@@ -270,6 +270,16 @@ type Wiki struct {
 		at    time.Time
 		files map[string]bool
 	}
+	// guidePulls: the pages the wiki's guide pulls in (wikiGuidePulls),
+	// which are its place: looked up at most once a second (the guide's
+	// files at the top and what they import, no walk), as PlaceOf asks for
+	// every page outside spaces/. Its own lock, apart from imports', whose
+	// walk asks PlaceOf.
+	guidePulls struct {
+		sync.Mutex
+		at    time.Time
+		slugs map[string]bool
+	}
 
 	// People: their sessions and sign-ins, what slows down or caps what
 	// they try, their connections, mails and watches, and the wiki's use.

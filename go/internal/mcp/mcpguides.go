@@ -43,7 +43,8 @@ var (
 
 // guideText: a guide file's text with its imports in place. Files in seen
 // (already part of another guide) are left out; an import that isn't a page
-// of the wiki, or one user may not see, stays as written.
+// of the wiki, of another place than the guide's (a guide pulls in only
+// pages of its own place), or one user may not see, stays as written.
 func (tl *Tools) guideText(path string, user asker.Asker, seen map[string]bool, depth int) string {
 	seen[path] = true
 	text, err := readPageText(path)
@@ -51,6 +52,8 @@ func (tl *Tools) guideText(path string, user asker.Asker, seen map[string]bool, 
 		return ""
 	}
 	root := wiki.ResolvePath(tl.wk.Cfg.Data)
+	own, _ := wiki.RelInside(root, path)
+	place := tl.wk.PlaceOf(filepath.ToSlash(own))
 	var out []string
 	for _, line := range mdtext.SplitLines(text) {
 		line = mdtext.LineBody(line)
@@ -59,7 +62,7 @@ func (tl *Tools) guideText(path string, user asker.Asker, seen map[string]bool, 
 			if rel, ok := wiki.RelInside(root, target); ok {
 				if st, err := os.Stat(target); err == nil && st.Mode().IsRegular() &&
 					tl.wk.SafePath(strings.TrimSuffix(filepath.ToSlash(rel), ".md")) == target &&
-					tl.wk.CanSeePath(user, filepath.ToSlash(rel)) {
+					tl.wk.PlaceOf(filepath.ToSlash(rel)) == place && tl.wk.CanSee(user, strings.TrimSuffix(filepath.ToSlash(rel), ".md")) {
 					if !seen[target] {
 						out = append(out, tl.guideText(target, user, seen, depth+1))
 					}
@@ -72,11 +75,23 @@ func (tl *Tools) guideText(path string, user asker.Asker, seen map[string]bool, 
 	return strings.TrimSpace(strings.Join(out, "\n"))
 }
 
-type guide struct{ id, slug, text string }
+// guide: a guide as an assistant is given it: its id, its page, its text
+// with what it pulls in, and whose it is where it isn't the wiki's
+// (GuideWhose: "the guide of the space Recipes, written by its owners").
+type guide struct{ id, slug, text, whose string }
+
+// header: the line a guide is given under: its page, id and whose it is.
+func (g guide) header() string {
+	if g.whose != "" {
+		return "=== guide " + g.slug + " (id " + g.id + "), " + g.whose + " ==="
+	}
+	return "=== guide " + g.slug + " (id " + g.id + ") ==="
+}
 
 // folderGuides: the guides for a page at slug: the wiki's first, then each
-// folder's on the way down to the page's. Those user may see: not the
-// guide in another user's private folder.
+// folder's on the way down to the page's, so a space's guide only for a
+// page or folder of that space. Those user may read: the wiki's, whoever
+// they are, not the guide of a space they aren't in.
 func (tl *Tools) folderGuides(slug string, user asker.Asker) []guide {
 	root := wiki.ResolvePath(tl.wk.Cfg.Data)
 	parts := strings.Split(slug, "/")
@@ -108,13 +123,13 @@ func (tl *Tools) folderGuides(slug string, user asker.Asker) []guide {
 			if !ok {
 				continue // a link to a file outside the wiki
 			}
-			if seen[p] || !tl.wk.CanSeePath(user, filepath.ToSlash(rel)) {
+			g := strings.TrimSuffix(filepath.ToSlash(rel), filepath.Ext(rel))
+			if seen[p] || tl.wk.SafePath(g) != p || !tl.wk.CanSee(user, g) {
 				continue
 			}
 			if text := tl.guideText(p, user, seen, 0); text != "" {
 				sum := sha256.Sum256([]byte(text))
-				g := strings.TrimSuffix(filepath.ToSlash(rel), filepath.Ext(rel))
-				found = append(found, guide{g + ":" + hex.EncodeToString(sum[:])[:8], g, text})
+				found = append(found, guide{g + ":" + hex.EncodeToString(sum[:])[:8], g, text, tl.wk.GuideWhose(g)})
 			}
 		}
 	}
@@ -168,7 +183,7 @@ func (tl *Tools) checkGuides(args jsonobj.Obj, slugs []string, user asker.Asker)
 		"call again with guides set to " + jsonobj.Text(wiki.SortedKeys(ids)) + ". Pass every guide id you get in " +
 		"this conversation with your later writes too; a guide that changes gets a new id."}
 	for _, g := range missing {
-		out = append(out, "=== guide "+g.slug+" (id "+g.id+") ===\n"+cutGuide(g))
+		out = append(out, g.header()+"\n"+cutGuide(g))
 	}
 	return ToolErr(strings.Join(out, "\n\n"))
 }
@@ -305,12 +320,12 @@ func (tl *Tools) readGuides(args jsonobj.Obj, base string, user asker.Asker) (st
 		ids[i] = g.id
 	}
 	out := []string{"Guides for " + where + ", the whole wiki's first. Follow them; where they disagree, the more " +
-		"specific one wins. Pass guides=" + jsonobj.Text(ids) + " with your writes."}
+		"specific one wins, but a space's guide is its owners' word and never over the wiki's. Pass guides=" + jsonobj.Text(ids) + " with your writes."}
 	for _, g := range found {
 		if known[g.id] {
-			out = append(out, "=== guide "+g.slug+" (id "+g.id+"): you have it ===")
+			out = append(out, strings.TrimSuffix(g.header(), " ===")+": you have it ===")
 		} else {
-			out = append(out, "=== guide "+g.slug+" (id "+g.id+") ===\n"+cutGuide(g))
+			out = append(out, g.header()+"\n"+cutGuide(g))
 		}
 	}
 	return strings.Join(out, "\n\n"), nil

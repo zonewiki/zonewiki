@@ -518,17 +518,21 @@ func TestGroupFolders(t *testing.T) {
 	if got := wk.HideNames(wiki.AsUser("alice"), msg, nil); got != msg {
 		t.Errorf("HideNames for alice: %q", got)
 	}
-	// A group's guide is an admin's who is in the group; the others in it read it.
-	wikitest.WithGroups(t, wk, nil, "alice:dev", "dana:dev", "frank")
+	// A space's guide is its owners'; the others in it read it, an admin
+	// among them, and an admin outside it doesn't see it.
+	wikitest.WithGroups(t, wk, nil, "alice:dev", "dana:dev", "erin:dev", "frank")
+	if err := wk.SetSpaceMembers("", "dev", []wiki.SpaceEntry{{Who: "@dev", Role: wiki.SpaceWrites}, {Who: "erin", Role: wiki.SpaceOwns}}); err != nil {
+		t.Fatal(err)
+	}
 	wk.Settings().Users["dana"].Role, wk.Settings().Users["frank"].Role = wiki.RoleAdmin, wiki.RoleAdmin
-	for who, want := range map[string]bool{"alice": false, "dana": true, "frank": false} {
+	for who, want := range map[string]bool{"alice": false, "dana": false, "erin": true, "frank": false} {
 		if wk.CanWrite(wiki.AsUser(who), "spaces/dev/AGENTS") != want || wk.CanWrite(wiki.AsUser(who), "spaces/dev/sub/claude") != want {
-			t.Errorf("%s writes the group's guide: %v", who, !want)
+			t.Errorf("%s writes the space's guide: %v", who, !want)
 		}
 	}
-	if !wk.CanSee(wiki.AsUser("alice"), "spaces/dev/AGENTS") || !wk.ReadOnly(wiki.AsUser("alice"), "spaces/dev/AGENTS") || wk.ReadOnly(wiki.AsUser("frank"), "spaces/dev/AGENTS") ||
-		!wk.CanWrite(wiki.AsUser("alice"), "spaces/dev/roadmap") || wk.ReadOnlyWhy(wiki.AsUser("alice"), "spaces/dev/AGENTS").String() != wiki.MsgGroupGuide.With().String() {
-		t.Error("the group's guide for an editor in it")
+	if !wk.CanSee(wiki.AsUser("alice"), "spaces/dev/AGENTS") || !wk.ReadOnly(wiki.AsUser("alice"), "spaces/dev/AGENTS") || !wk.ReadOnly(wiki.AsUser("dana"), "spaces/dev/AGENTS") ||
+		!wk.CanWrite(wiki.AsUser("alice"), "spaces/dev/roadmap") || wk.ReadOnlyWhy(wiki.AsUser("alice"), "spaces/dev/AGENTS").String() != wiki.MsgSpaceGuide.With("dev").String() {
+		t.Error("the space's guide for a member who doesn't own it")
 	}
 	// Without users spaces/ is an ordinary folder.
 	wk.Settings().Users = nil
@@ -1210,12 +1214,13 @@ func TestWhoWritesAtAPlace(t *testing.T) {
 	}
 }
 
-// A guide is followed only where its place is everyone's or a group's, as
-// adminsOnly asks of a guide's own page: one no one sees (private/<user>/,
-// groups/<group>/, a user's folder of no user, a page in spaces/ itself)
-// or one only its user sees steers no other assistant, so what it pulls in
-// stays every editor's to write. A shared guide's and a group's still
-// make what they pull in an admin's.
+// A guide pulls in only pages of its own place, and only a guide someone
+// sees does: one no one sees (private/<user>/, groups/<group>/, a user's
+// folder of no user, a page in spaces/ itself) steers no assistant, and a
+// space's guide (a made space's, a personal one's) pulls in nothing of the
+// main space, so what they name there stays every editor's to write. A
+// guide of the main space's folder makes what it pulls in there its
+// owners'.
 func TestOnlyAGuideOthersFollowMakesPagesAnAdmins(t *testing.T) {
 	const pull = "# Guide\n\n@../../notes/%s.md\n"
 	wk := wikitest.New(t, map[string]string{
@@ -1230,7 +1235,7 @@ func TestOnlyAGuideOthersFollowMakesPagesAnAdmins(t *testing.T) {
 	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob")
 	bob := wiki.AsUser("bob")
 	for slug, want := range map[string]bool{"notes/a": true, "notes/b": true, "notes/c": true, "notes/d": true, "notes/e": true,
-		"notes/h": true, "notes/f": false, "notes/g": false} {
+		"notes/h": true, "notes/f": true, "notes/g": false} {
 		if got := wk.CanWrite(bob, slug); got != want {
 			t.Errorf("bob writes %s: %v, want %v", slug, got, want)
 		}

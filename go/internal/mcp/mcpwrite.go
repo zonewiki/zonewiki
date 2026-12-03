@@ -591,7 +591,7 @@ func (tl *Tools) deletePageTool(args jsonobj.Obj, base string, user asker.Asker)
 	}
 	var linking []wiki.PageRef
 	for _, b := range tl.wk.FindBacklinks(slug) {
-		if tl.wk.CanSee(user, b.Slug) {
+		if tl.wk.CanFind(user, b.Slug) {
 			linking = append(linking, b)
 		}
 	}

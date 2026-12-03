@@ -101,6 +101,7 @@ type membership int
 
 const (
 	notIn    membership = iota // the zero value: not in the place, which is then no place of theirs
+	asReader                   // in it to read alone: the wiki's guide, which every user reads (no space's list keeps reads yet)
 	asMember                   // in it: what is kept there is theirs to see (and to write, where they write at all)
 	asOwner                    // in it as an owner: who says who is in it
 )
@@ -152,6 +153,7 @@ type memberList struct {
 	entries []memberEntry
 	made    bool                 // a made space's list: no one is in it whose account is disabled or waits for approval, nor anyone without one
 	main    bool                 // the main space's list: no one is in it whose account is disabled or waits for approval; its everyone takes in who has none too
+	reads   bool                 // its entries of the role reads take people in, to read alone (asReader): the wiki's guide's fixed list
 	users   map[string]SpaceRole // a made space's user entries, by the name; nil for any other list
 	groups  map[string]SpaceRole // a made space's group entries, by the group
 	words   []memberEntry        // the entries the lookups don't hold (everyone, admins; all of a list without them)
@@ -207,7 +209,8 @@ func listOf(sp Space) memberList {
 // members: the place's member list: the main space's what its file says
 // (none without a file, or with one that can't be read; without users
 // [everyone], every asker, worked out from the place), a user's [that
-// user, who owns], a made space's what its file says (none without a
+// user, who owns], the wiki's guide's [every user reads, admins write]
+// (fixed, as a personal space's is), a made space's what its file says (none without a
 // file, or with one that can't be read), no one's (and a place of a kind
 // it doesn't know) the empty list. ok false for a task's files, which have
 // no list of their own: who sees the task is in them (seesTaskFiles).
@@ -224,6 +227,10 @@ func (p Place) members(wk *Wiki) (list memberList, ok bool) {
 		return memberList{main: true}, true
 	case OfUser:
 		return fixedList(memberEntry{aUser, p.Name, SpaceOwns}), true
+	case ofGuide:
+		l := fixedList(memberEntry{everyUser, "", SpaceReads}, memberEntry{theAdmins, "", SpaceWrites})
+		l.made, l.reads = true, true
+		return l, true
 	case OfSpace:
 		if k := wk.Settings().spaces.space(p.Name); k != nil {
 			return k.list, true
@@ -314,8 +321,42 @@ func (p Place) member(wk *Wiki, user Asker) membership {
 		return notIn
 	case p.Kind == OfUser && !user.HasPrivate(), p.Kind == OfSpace && !user.HasGroup(p.Name):
 		return notIn
+	case p.Kind == ofGuide && wk.Settings().Users[user.Name] == nil:
+		// Who is no user (a visitor, Zonewiki itself) reads the wiki's
+		// guide where they read the main space, and no more.
+		if Everyone().member(wk, user).in() {
+			return asReader
+		}
+		return notIn
 	}
-	return membershipAs(list.roleOf(wk, user))
+	role := list.roleOf(wk, user)
+	if list.reads && role == SpaceReads {
+		return asReader
+	}
+	return membershipAs(role)
+}
+
+// Finds: user finds what is kept at p in a list, a search or the history
+// (VisiblePages, HiddenPage, CanSeePath, a search's places): who sees it
+// (Sees), and for the wiki's guide, which every user reads whatever the
+// main space's list says, who is in the main space too, as the guide is
+// kept in its folder and its history is the main space's.
+func (p Place) Finds(wk *Wiki, user Asker) bool {
+	return p.Sees(wk, user) && (p.Kind != ofGuide || Everyone().Sees(wk, user))
+}
+
+// writesGuide: user writes a guide kept at p (guideRefused): the wiki's
+// guide an admin, a space's (the main space's, a made one's) its owners,
+// a personal space's its user; no one else, and no one at a place that is
+// no one's.
+func (p Place) writesGuide(wk *Wiki, user Asker) bool {
+	switch p.Kind {
+	case ofGuide:
+		return wk.Settings().IsAdmin(user.Name)
+	case OfUser, OfEveryone, OfSpace:
+		return p.member(wk, user).owns()
+	}
+	return false
 }
 
 // Own: it is user's own, and theirs alone.

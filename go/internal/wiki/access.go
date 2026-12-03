@@ -2,7 +2,7 @@
 // or a list is seen by who is in its place (place.go: what a place is and
 // where it is kept; membership.go: who is in one), and changed by who sees
 // it and changes anything at all (ChangesNothing: not a viewer, not a
-// connection that only reads), a guide by an admin alone. Every route and
+// connection that only reads), a guide by who writes it (guideRefused). Every route and
 // tool that shows or changes a page, a task or a list asks here (CanSee,
 // CanWrite, CanSeePath, CanSeeTask, CanSeeList, CanWriteList,
 // CanManageList; CanSeeInHistory for what reads the past alone), so the
@@ -91,16 +91,22 @@ func uploadedBy(user Asker, by string) bool {
 	return user.Name != Visitor && user.Name == by
 }
 
-// CanSee: user may see the page slug: a shared page, one of their own, or
-// one of a group they are in.
+// CanSee: user may read the page slug: one of a space they are in (the
+// main space, their own, a made one), or of the wiki's guide, which every
+// user reads.
 func (wk *Wiki) CanSee(user Asker, slug string) bool { return wk.PlaceOf(slug).Sees(wk, user) }
+
+// CanFind: user finds the page slug in a list, a search or the history
+// (Place.Finds): a page they may read (CanSee), the wiki's guide only
+// where they are in the main space.
+func (wk *Wiki) CanFind(user Asker, slug string) bool { return wk.PlaceOf(slug).Finds(wk, user) }
 
 // CanWrite: user may change (create, edit, rename, delete) the page slug:
 // the pages they may see, since everything shared is editable, but for a
 // viewer (users.go: RoleViewer), who changes nothing.
 func (wk *Wiki) CanWrite(user Asker, slug string) bool {
 	p := wk.PlaceOf(slug)
-	return p.Sees(wk, user) && p.Writes(wk, user) && !wk.adminsOnly(user, slug)
+	return p.Sees(wk, user) && p.Writes(wk, user) && !wk.guideRefused(user, slug)
 }
 
 // ChangesNothing: user reads and changes nothing, whatever it is: a viewer
@@ -124,26 +130,20 @@ func (wk *Wiki) NoChangeMsg(user Asker) said {
 	return MsgReadOnlyConnection.With()
 }
 
-// adminsOnly: slug is a shared guide (guidePage), which with users only an
-// admin changes, and user isn't one. A guide is what every user's assistant
-// is told to follow (mcptools.go: the wiki's guide in its instructions, a
-// folder's before a write there), so whoever writes it steers them all: an
-// editor, or an assistant that read a prompt injection, could have every
-// assistant copy private pages into the open. A guide in a user's own
-// private folder is theirs: only their assistant reads it. Without users
-// there are no admins, and the wiki's one user writes its guides.
-func (wk *Wiki) adminsOnly(user Asker, slug string) bool {
-	s := wk.Settings()
-	if s.Users == nil || s.IsAdmin(user.Name) {
+// guideRefused: slug is a guide (guidePage) that with users user doesn't
+// write (Place.writesGuide): the wiki's guide is an admin's, a space's
+// guide its owners', a personal space's its user's. A guide is what an
+// assistant is told to follow (mcpguides.go: the wiki's guide in its
+// instructions, a folder's before a write there), so whoever writes it
+// steers every assistant that reads it: a member, or an assistant that
+// read a prompt injection, could have them copy what they read into the
+// open. Without users there are no owners, and the wiki's one user writes
+// its guides.
+func (wk *Wiki) guideRefused(user Asker, slug string) bool {
+	if wk.Settings().Users == nil || !wk.guidePage(slug) {
 		return false
 	}
-	// A group's guide steers the assistant of every member, as a shared one
-	// does everyone's: an admin's too, and of those only one who is in the
-	// group sees it at all (CanSee).
-	if !othersFollow(wk.PlaceOf(slug)) {
-		return false
-	}
-	return wk.guidePage(slug)
+	return !wk.PlaceOf(slug).writesGuide(wk, user)
 }
 
 // guidePage: slug is a guide: the wiki's (wiki-guide), a folder's
@@ -159,9 +159,11 @@ func (wk *Wiki) guidePage(slug string) bool {
 	return p != "" && wk.guideImports()[p]
 }
 
-// othersFollow: a guide kept at p steers more assistants than its own
-// writer's: everyone's or a group's (adminsOnly's question).
-func othersFollow(p Place) bool { return p.Shared() || p.ForMembers() }
+// othersFollow: a guide kept at p steers an assistant: the wiki's guide's,
+// a space's (the main one, a made one, a personal one): what it pulls in
+// is written by who writes the guide (guideRefused). One no one sees
+// steers no one.
+func othersFollow(p Place) bool { return p.WikiGuide() || p.Shared() || p.ForMembers() || p.Personal() }
 
 func (wk *Wiki) guideImports() map[string]bool {
 	wk.imports.Lock()
@@ -183,7 +185,8 @@ func (wk *Wiki) guideImports() map[string]bool {
 				continue
 			}
 			target := ResolvePath(filepath.Join(filepath.Dir(guide), m[1]))
-			if _, ok := RelInside(root, target); ok && !files[target] {
+			// A guide pulls in only pages of its own place.
+			if wk.samePlace(root, guide, target) && !files[target] {
 				files[target] = true
 				follow(target, depth+1)
 			}
@@ -200,11 +203,10 @@ func (wk *Wiki) guideImports() map[string]bool {
 			if p != root && (strings.HasPrefix(name, "_") || strings.HasPrefix(name, ".")) {
 				return filepath.SkipDir
 			}
-			// Only where other assistants follow a guide, as adminsOnly asks:
-			// everyone's folders and a group's. A user's guide is its user's,
-			// and one no one sees (private/, groups/, a folder in spaces/ of no
-			// user or group) steers no one. spaces/ itself is walked for the
-			// groups' folders in it.
+			// Only where an assistant follows a guide (othersFollow): one no
+			// one sees (private/, groups/, a folder in spaces/ of no user or
+			// space) steers no one. spaces/ itself is walked for the spaces'
+			// folders in it.
 			if p != root && !strings.EqualFold(rel, SpacesFolder()) && !othersFollow(wk.PlaceOf(rel+"/x")) {
 				return filepath.SkipDir
 			}
@@ -222,22 +224,33 @@ func (wk *Wiki) guideImports() map[string]bool {
 	return files
 }
 
+// samePlace: the files a and b (absolute, resolved) are in the wiki
+// (root, resolved) and in one place (PlaceOf of their paths from it):
+// what a guide at a may pull in from b.
+func (wk *Wiki) samePlace(root, a, b string) bool {
+	ra, okA := RelInside(root, a)
+	rb, okB := RelInside(root, b)
+	return okA && okB && wk.PlaceOf(filepath.ToSlash(ra)) == wk.PlaceOf(filepath.ToSlash(rb))
+}
+
 // ReadOnlyWhy: why user, who sees slug, may not change it (readOnly): a
 // visitor of a wiki that is public to read signs in first, a viewer changes
-// nothing, nor does a connection that only reads, anyone else no guide.
+// nothing, nor does a connection that only reads; anyone else no guide but
+// who writes it: the wiki's guide an admin, a space's its owners.
 func (wk *Wiki) ReadOnlyWhy(user Asker, slug string) said {
 	p := wk.PlaceOf(slug)
 	if !p.Writes(wk, user) {
 		return wk.NoChangeMsg(user)
 	}
-	if p.ForMembers() {
-		return MsgGroupGuide.With()
+	if p.WikiGuide() {
+		return msgGuide.With()
 	}
-	return msgGuide.With()
+	return MsgSpaceGuide.With(wk.SpaceTitle(p))
 }
 
 // ReadOnly: user sees the page slug but may not change it: a viewer, or
-// anyone but an admin on a guide (adminsOnly; ReadOnlyWhy says which).
+// anyone but who writes a guide on it (guideRefused; ReadOnlyWhy says
+// which).
 // Refusals then say so (403, MsgReadOnly), as the page is there for them;
 // one they can't see stays a 404.
 func (wk *Wiki) ReadOnly(user Asker, slug string) bool {
@@ -404,9 +417,10 @@ func (wk *Wiki) seesPathIn(user Asker, rel string, p Place) bool {
 			return wk.seesTaskFiles(user, id)
 		}
 	}
-	// Anything else, the main space's too, who is in its place; and a
-	// visitor sees no task, so no task file's history either.
-	return p.Sees(wk, user) && (user.Name != Visitor || !inTasksDir(rel))
+	// Anything else, the main space's too, who is in its place (and the
+	// wiki's guide who is in the main space as well: Finds); and a visitor
+	// sees no task, so no task file's history either.
+	return p.Finds(wk, user) && (user.Name != Visitor || !inTasksDir(rel))
 }
 
 // seesFile: user may see the file at path (in the wiki, as the code holds
@@ -469,11 +483,12 @@ func namesList(msg, name string) bool {
 	}
 }
 
-// VisiblePages: the pages user may see, as IterPages lists them.
+// VisiblePages: the pages user finds in a list (CanFind), as IterPages
+// lists them.
 func (wk *Wiki) VisiblePages(user Asker) []PageFile {
 	var out []PageFile
 	for _, p := range wk.IterPages() {
-		if wk.CanSee(user, p.Slug) {
+		if wk.CanFind(user, p.Slug) {
 			out = append(out, p)
 		}
 	}
@@ -537,7 +552,7 @@ func (wk *Wiki) unseenAtTop(user Asker) []string {
 	var out []string
 	top, _ := os.ReadDir(wk.Cfg.Data)
 	for _, e := range top {
-		if slug, ok := strings.CutSuffix(e.Name(), ".md"); ok && !e.IsDir() && !wk.CanSee(user, slug) {
+		if slug, ok := strings.CutSuffix(e.Name(), ".md"); ok && !e.IsDir() && !wk.CanFind(user, slug) {
 			out = append(out, e.Name())
 		}
 	}

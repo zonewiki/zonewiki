@@ -40,7 +40,8 @@ func (wk *Wiki) uploadDir(p Place) string {
 
 // UploadPlace: where a file that user uploads for page is kept: with the
 // page's place, in _assets/ of the main space for a page outside spaces/
-// (or none), in the folder of a personal or a made space for one there,
+// (or none, or the wiki's guide), in the folder of a personal or a made
+// space for one there,
 // when user is in that place (a file is seen by who sees the page it is
 // for). ok false: page is in a place that isn't user's (the main space or
 // a made space they aren't in, another user's private folder, one their
@@ -50,6 +51,9 @@ func (wk *Wiki) uploadDir(p Place) string {
 // whether the page is there.
 func (wk *Wiki) UploadPlace(user Asker, page string) (Place, bool) {
 	p := wk.PlaceOf(strings.Trim(page, "/"))
+	if p.WikiGuide() {
+		p = Everyone() // the wiki's guide keeps no uploads: its folder's, the main space's
+	}
 	if _, keeps := p.uploads(); keeps && p.Sees(wk, user) {
 		return p, true
 	}

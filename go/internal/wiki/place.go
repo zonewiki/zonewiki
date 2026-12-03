@@ -201,6 +201,7 @@ const (
 	OfUser                      // in spaces/~<user>/
 	OfSpace                     // in spaces/<name>/: a made space's, whoever its file's list takes in now (nobody, too; with no file, nobody)
 	ofTask                      // a task's files, in _tasks/files/<id>/: whoever sees the task (PlaceOfTask; no page is there, so PlaceOf never says it)
+	ofGuide                     // the wiki's guide (wiki-guide, the AGENTS.md and CLAUDE.md at the top, what they pull in): a place of its own, every user reads it, admins write it
 )
 
 // Everyone: the shared place, everyone's: the wiki's pages outside spaces/
@@ -248,6 +249,8 @@ func (wk *Wiki) PlaceOf(rel string) Place {
 	switch {
 	case slices.ContainsFunc(closedDirs, func(c string) bool { return strings.EqualFold(dir, c) }):
 		return Place{Kind: OfNoOne}
+	case !strings.EqualFold(dir, SpacesDir) && wk.wikiGuide(path.Clean(rel), dir, found):
+		return Place{Kind: ofGuide}
 	case !strings.EqualFold(dir, SpacesDir):
 		return Everyone()
 	case !found:
@@ -264,6 +267,36 @@ func (wk *Wiki) PlaceOf(rel string) Place {
 		return spacePlace(name)
 	}
 	return Place{Kind: OfNoOne}
+}
+
+// wikiGuide: the path clean (cleaned; dir its first name, without .md
+// where it is all of it, found: there is more) outside spaces/ is the
+// wiki's guide: the page wiki-guide or a guide's file (AGENTS.md,
+// CLAUDE.md) at the top, in any case, as guidePage takes them, or a page
+// they pull in (wikiGuidePulls) as it is spelled.
+func (wk *Wiki) wikiGuide(clean, dir string, found bool) bool {
+	if !found && (strings.EqualFold(dir, GuideSlug) || GuideFiles[strings.ToLower(dir)+".md"]) {
+		return true
+	}
+	return wk.Cfg != nil && wk.wikiGuidePulls()[strings.TrimSuffix(clean, ".md")]
+}
+
+// inMainFolder: rel (slash-separated, cleaned, relative to the wiki) lies
+// in the main space's folder, by its names alone: not in spaces/ or the
+// closed private/ and groups/ (any case, as PlaceOf reads them), not in or
+// below a folder of Zonewiki's own (_…, .…). Where the wiki's guide may
+// pull a page in from (wikiGuidePulls), which can't ask PlaceOf.
+func inMainFolder(rel string) bool {
+	parts := strings.Split(rel, "/")
+	if len(parts) > 1 && slices.ContainsFunc(TopNamesKept(), func(d string) bool { return strings.EqualFold(parts[0], d) }) {
+		return false
+	}
+	for _, part := range parts[:len(parts)-1] {
+		if strings.HasPrefix(part, "_") || strings.HasPrefix(part, ".") || part == ".." {
+			return false
+		}
+	}
+	return rel != "" && !strings.HasPrefix(rel, "/")
 }
 
 // spaceName: name can be a made space's, the name of its folder in
@@ -435,6 +468,10 @@ func (wk *Wiki) GroupPlace(group string) (Place, bool) {
 
 // Shared: everyone's.
 func (p Place) Shared() bool { return p.Kind == OfEveryone }
+
+// WikiGuide: the wiki's guide, its own place: read by every user and
+// written by admins whatever the main space's list says.
+func (p Place) WikiGuide() bool { return p.Kind == ofGuide }
 
 // Personal: one user's alone, their private place: what is kept there is
 // seen by no one else and done in their name (no Discuss… on a page there,

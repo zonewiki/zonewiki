@@ -29,11 +29,11 @@ import (
 
 // mcpPageLinks: for read_page, the pages that link to it and its links that
 // lead nowhere, so the model sees where a page sits without reading others.
-// Of the pages user may see; a link to one they may not isn't broken.
+// Of the pages user finds (CanFind); a link to one they don't isn't broken.
 func (tl *Tools) mcpPageLinks(slug, content string, user asker.Asker) string {
 	var linking []string
 	for _, b := range tl.wk.FindBacklinks(slug) {
-		if tl.wk.CanSee(user, b.Slug) {
+		if tl.wk.CanFind(user, b.Slug) {
 			linking = append(linking, b.Slug)
 		}
 	}
@@ -191,7 +191,7 @@ func (tl *Tools) checkLinks(args jsonobj.Obj, base string, user asker.Asker) (st
 	var all []string
 	byBase := map[string][]string{} // a page's last path part → the pages that have it
 	for _, s := range tl.wk.AllSlugs() {
-		if tl.wk.CanSee(user, s) {
+		if tl.wk.CanFind(user, s) {
 			all = append(all, s)
 			byBase[path.Base(s)] = append(byBase[path.Base(s)], s)
 		}
@@ -199,7 +199,7 @@ func (tl *Tools) checkLinks(args jsonobj.Obj, base string, user asker.Asker) (st
 	var out []string
 	total := 0
 	for _, p := range tl.wk.SortedPages() {
-		if !wiki.InFolder(p.Slug, under) || !tl.wk.CanSee(user, p.Slug) {
+		if !wiki.InFolder(p.Slug, under) || !tl.wk.CanFind(user, p.Slug) {
 			continue
 		}
 		content, err := readPageText(p.Path)

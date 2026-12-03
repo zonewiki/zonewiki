@@ -566,10 +566,13 @@ func (wk *Wiki) IsNoshare(slug string) bool {
 	return hidden
 }
 
-// HiddenPage: a page to leave out of this response: another user's private
-// page (CanSee), or sharing mode is on and the page is not for sharing.
+// HiddenPage: a page to leave out of this response: one the user doesn't
+// find (CanFind: a page of a space they aren't in, the wiki's guide to who
+// isn't in the main space), or sharing mode is on and the page is not for
+// sharing. A page they open by its name asks CanSee and sharing mode
+// alone (refusePage), as the wiki's guide is every user's to read.
 func (wk *Wiki) HiddenPage(rq *Req, slug string) bool {
-	return rq != nil && (!wk.CanSee(rq.User, slug) || rq.Sharing && wk.IsNoshare(slug))
+	return rq != nil && (!wk.CanFind(rq.User, slug) || rq.Sharing && wk.IsNoshare(slug))
 }
 
 // inNoshareFolder: slug is in a folder not for sharing (IsNoshare, its

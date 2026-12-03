@@ -216,3 +216,103 @@ func TestTheMainSpaceIsSaidByItsList(t *testing.T) {
 		t.Error("a main space everyone is in isn't said as everyone's")
 	}
 }
+
+// guideWiki: narrowedMain with the wiki's guide (wiki-guide pulling in
+// notes/style, and a page of the space devs, which it can't), the top's
+// AGENTS.md, a guide of the main space's folder (notes/AGENTS) and pages.
+func guideWiki(t *testing.T) *Wiki {
+	t.Helper()
+	wk := narrowedMain(t)
+	writeSpace(t, wk, "devs", "members = @dev, frank:owns\n")
+	for rel, text := range map[string]string{
+		"wiki-guide.md": "# Guide\n\n@notes/style.md\n@spaces/devs/x.md\n", "AGENTS.md": "# Top\n",
+		"notes/style.md": "# Style\n", "notes/AGENTS.md": "# Notes\n", "notes/x.md": "# X\n", "spaces/devs/x.md": "# Devs\n",
+	} {
+		p := wk.Cfg.Data + "/" + rel
+		_ = os.MkdirAll(p[:strings.LastIndex(p, "/")], 0o777)
+		if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return wk
+}
+
+// The wiki's guide is a place of its own: wiki-guide, the top's AGENTS.md
+// and CLAUDE.md, and the pages they pull in from the main space's folder
+// (only those: a guide pulls in only pages of its own place). Every user
+// reads it whatever the main space's list says, a connection given no
+// space too, and only an admin writes it; it is in no list, search or
+// history of who isn't in the main space; a visitor and Zonewiki itself
+// read it where they read the main space.
+func TestTheWikisGuideIsAPlaceOfItsOwn(t *testing.T) {
+	wk := guideWiki(t)
+	for slug, want := range map[string]bool{"wiki-guide": true, "Wiki-Guide": true, "AGENTS": true, "claude": true,
+		"notes/style": true, "notes/AGENTS": false, "notes/x": false, "spaces/devs/x": false} {
+		if got := wk.PlaceOf(slug).WikiGuide(); got != want {
+			t.Errorf("%s is the wiki's guide: %v", slug, got)
+		}
+	}
+	if !wk.PlaceOf("spaces/devs/x").ForMembers() {
+		t.Error("a page of a made space the wiki's guide names left its space")
+	}
+	bob, dana, alice := AsUser("bob"), AsUser("dana"), AsUser("alice")
+	for _, user := range []Asker{bob, alice, dana, {Name: "bob", NoPrivate: true, ReadOnly: true}, bob.WithGroups(nil)} {
+		if !wk.CanSee(user, "wiki-guide") || !wk.CanSee(user, "notes/style") || !wk.CanSee(user, "AGENTS") {
+			t.Errorf("%+v doesn't read the wiki's guide", user)
+		}
+	}
+	if wk.CanFind(bob, "wiki-guide") || wk.CanSeePath(bob, "wiki-guide.md") || wk.CanSeeInHistory(bob, "notes/style.md") ||
+		slices.ContainsFunc(wk.VisiblePages(bob), func(p PageFile) bool { return p.Slug == "wiki-guide" }) {
+		t.Error("bob, outside the main space, finds the wiki's guide in a list or the history")
+	}
+	if !wk.CanFind(alice, "wiki-guide") || !wk.CanSeePath(alice, "wiki-guide.md") {
+		t.Error("alice, in the main space, doesn't find the wiki's guide")
+	}
+	if wk.CanWrite(alice, "wiki-guide") || wk.CanWrite(alice, "notes/style") || !wk.CanWrite(dana, "wiki-guide") || !wk.CanWrite(dana, "notes/style") {
+		t.Error("the wiki's guide is written by others than the admins")
+	}
+	writeSpace(t, wk, mainSpaceFile, "members = frank:owns\n") // off: dana, an admin, is outside it now
+	if !wk.CanWrite(dana, "wiki-guide") || !wk.CanSee(bob, "wiki-guide") || wk.CanFind(dana, "wiki-guide") {
+		t.Error("the wiki's guide with the main space off")
+	}
+	disabled := AsUser("carol")
+	for _, user := range []Asker{AsUser(Visitor), {}, disabled} {
+		if wk.CanSee(user, "wiki-guide") {
+			t.Errorf("%+v reads the wiki's guide, outside the main space", user)
+		}
+	}
+	writeSpace(t, wk, mainSpaceFile, "members = everyone, admins:owns\n")
+	if !wk.CanSee(AsUser(Visitor), "wiki-guide") || wk.CanSee(disabled, "wiki-guide") {
+		t.Error("a visitor doesn't read the wiki's guide in a main space everyone is in, or a disabled user does")
+	}
+}
+
+// Whose a guide is: a guide of the main space's folder, and what it pulls
+// in, is the main space's owners' to write (dana, an admin, its owner by
+// admins:owns; not alice, who writes in it); a made space's its owners'
+// (frank, not dana, an admin who isn't one); and an assistant is told
+// whose it is.
+func TestASpacesGuideIsItsOwners(t *testing.T) {
+	wk := guideWiki(t)
+	_ = os.WriteFile(wk.Cfg.Data+"/notes/AGENTS.md", []byte("# Notes\n\n@x.md\n"), 0o666)
+	writeSpace(t, wk, "devs", "members = @dev, frank:owns, dana\n")
+	_ = os.WriteFile(wk.Cfg.Data+"/spaces/devs/AGENTS.md", []byte("# Devs\n"), 0o666)
+	for _, c := range []struct {
+		who, slug string
+		want      bool
+	}{
+		{"dana", "notes/AGENTS", true}, {"dana", "notes/x", true}, {"alice", "notes/AGENTS", false}, {"alice", "notes/x", false},
+		{"alice", "notes/other", true}, {"frank", "spaces/devs/AGENTS", true}, {"dana", "spaces/devs/AGENTS", false},
+		{"alice", "spaces/devs/AGENTS", false}, {"alice", "spaces/devs/x", true},
+	} {
+		if got := wk.CanWrite(AsUser(c.who), c.slug); got != c.want {
+			t.Errorf("%s writes %s: %v, want %v", c.who, c.slug, got, c.want)
+		}
+	}
+	if got := wk.GuideWhose("spaces/devs/AGENTS"); got != "the guide of the space devs, written by its owners" {
+		t.Errorf("whose: %q", got)
+	}
+	if wk.GuideWhose("wiki-guide") != "" || wk.ReadOnlyWhy(AsUser("alice"), "notes/AGENTS").String() != MsgSpaceGuide.With("Wiki").String() {
+		t.Error("the wiki's guide is said as a space's, or the main space's guide as the wiki's")
+	}
+}

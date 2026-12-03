@@ -18,7 +18,7 @@ func (sv *Server) refusePage(w http.ResponseWriter, r *http.Request, rq *wiki.Re
 		http.NotFound(w, r)
 		return true
 	}
-	if sv.wk.HiddenPage(rq, slug) {
+	if rq.Sharing && sv.wk.IsNoshare(slug) {
 		sv.hiddenPageView(w, rq)
 		return true
 	}

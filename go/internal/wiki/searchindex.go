@@ -257,14 +257,15 @@ func (wk *Wiki) PlaceOfDoc(d *SearchDoc) DocPlace {
 	return DocPlace{Place: wk.PlaceOf(d.Slug), Tasks: d.TaskRefs}
 }
 
-// SeenBy: user's search reads the place's docs: who sees the place, and its
+// SeenBy: user's search reads the place's docs: who finds what is there
+// (Place.Finds: the wiki's guide only who is in the main space), and its
 // tasks, with the pages that say tasks' titles, who sees tasks there
 // (seesTasksAt: no visitor).
 func (p DocPlace) SeenBy(wk *Wiki, user Asker) bool {
 	if p.Tasks {
 		return wk.seesTasksAt(user, p.Place)
 	}
-	return p.Sees(wk, user)
+	return p.Finds(wk, user)
 }
 
 // PlaceDocs: the docs of a place, in order, with their index: made when

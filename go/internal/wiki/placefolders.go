@@ -62,8 +62,8 @@ func (wk *Wiki) folderLies(folders ...string) bool {
 // (where they would be the same path below it) for user, who moves a
 // place's folder whole: one would land where SafePath opens no page (a
 // link on the way), or would become a guide there that wasn't one where it
-// was (a page a shared guide pulls in: only an admin writes those,
-// adminsOnly, as every user's assistant follows them). A place's folder
+// was (a page a guide pulls in: only who writes the guide writes those,
+// guideRefused, as the assistants that read the guide follow them). A place's folder
 // moves with its pages whoever wrote them (a group renamed or ended, by
 // who manages it), so where they come from isn't asked, but where they
 // land is, as a move asks it (checkTarget).
@@ -77,7 +77,7 @@ func (wk *Wiki) folderMoveRefused(user Asker, from, to string) error {
 		switch {
 		case wk.SafePath(n) == "":
 			return Refuse(msgPlaceFolderCantBePage, n)
-		case wk.adminsOnly(user, n) && !wk.adminsOnly(user, p.Slug):
+		case wk.guideRefused(user, n) && !wk.guideRefused(user, p.Slug):
 			return RefuseAs(RefusedReadOnly, msgPlaceFolderWouldBeGuide, n)
 		}
 	}

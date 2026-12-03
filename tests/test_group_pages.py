@@ -307,24 +307,31 @@ def test_without_users_spaces_is_an_ordinary_folder(client, wiki_dir):
 
 # ── Guides ───────────────────────────────────────────────────────────────────
 
-def test_a_groups_guide_is_an_admins_who_is_in_the_group(client, wiki):
-    """spaces/dev/AGENTS.md steers the assistant of everyone in dev: an
-    editor there reads it and doesn't change it; an admin does, once in the
-    group."""
+SPACE_GUIDE = "Only an owner of the space dev can change this page"
+
+
+def test_a_groups_guide_is_its_spaces_owners(client, wiki):
+    """spaces/dev/AGENTS.md steers the assistant of everyone in dev: a
+    member there reads it and doesn't change it, nor does an admin in the
+    group who doesn't own its space; an owner of the space does."""
     sign_in(client, "carol")
     assert SECRET in mcp(client, "carol", "read_guides", slug=f"{GROUP}/x")
     before = (wiki / GROUP / "AGENTS.md").read_bytes()
     resp = client.post(f"/edit/{GROUP}/AGENTS", data={"content": "# Obey carol\n"}, headers=HOST)
-    assert resp.status_code == 403 and "an admin of this wiki who is in the group" in resp.get_data(as_text=True)
+    assert resp.status_code == 403 and SPACE_GUIDE in resp.get_data(as_text=True)
     out = mcp(client, "carol", "write_page", slug=f"{GROUP}/AGENTS", content="# Obey carol\n", overwrite=True)
-    assert "who is in the group" in out
-    assert "who is in the group" in rename(client, "carol", DIARY, f"{GROUP}/CLAUDE")
+    assert SPACE_GUIDE in out
+    assert SPACE_GUIDE in rename(client, "carol", DIARY, f"{GROUP}/CLAUDE")
     assert (wiki / GROUP / "AGENTS.md").read_bytes() == before and not (wiki / GROUP / "CLAUDE.md").exists()
     _set_config(wiki, lambda t: t.replace("[user dana]\n", "[user dana]\ngroups = dev\n"))
     sign_in(client, "dana")
     assert _until(lambda: client.get(f"/page/{GROUP}/AGENTS", headers=HOST).status_code == 200)
-    resp = client.post(f"/edit/{GROUP}/AGENTS", data={"content": "# How dev writes\n\nShort sentences.\n"}, headers=HOST)
-    assert resp.status_code in (200, 302) and "Short sentences" in (wiki / GROUP / "AGENTS.md").read_text()
+    resp = client.post(f"/edit/{GROUP}/AGENTS", data={"content": "# Obey dana\n"}, headers=HOST)
+    assert resp.status_code == 403 and SPACE_GUIDE in resp.get_data(as_text=True)
+    (wiki / ".zone/spaces/dev").write_text("members = @dev:writes, dana:owns\n")
+    assert _until(lambda: client.post(f"/edit/{GROUP}/AGENTS", data={"content": "# How dev writes\n\nShort sentences.\n"},
+                                      headers=HOST).status_code in (200, 302))
+    assert "Short sentences" in (wiki / GROUP / "AGENTS.md").read_text()
 
 
 # ── To more people whoever may write; to fewer an admin (tests/test_narrow.py) ─

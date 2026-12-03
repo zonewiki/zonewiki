@@ -970,7 +970,9 @@ def test_his_writes_count_none_of_her_files(client, wiki):
 
 def test_guides_in_private_folders_stay_private(client, wiki):
     """A guide in alice's folder, and a shared one importing her diary:
-    bob's assistant gets neither her guide nor the diary's text."""
+    bob's assistant gets neither her guide nor the diary's text, and hers
+    not the diary's text either, as a guide pulls in only pages of its own
+    place: the line stays as written."""
     (wiki / "spaces/~alice/CLAUDE.md").write_text(f"# Alice's rules {SECRET}\n")
     (wiki / "notes").mkdir()
     (wiki / "notes/AGENTS.md").write_text(f"# Notes guide\n\n@../{DIARY}.md\n")
@@ -983,7 +985,8 @@ def test_guides_in_private_folders_stay_private(client, wiki):
     assert "Notes guide" in refusal and SECRET not in refusal
     alices = rpc(client, "tools/list", {}, token="alice-token")["tools"]
     assert "spaces/~alice/" in next(t for t in alices if t["name"] == "read_guides")["description"]
-    assert SECRET in mcp(client, "read_guides", token="alice-token", slug="notes/")
+    text = mcp(client, "read_guides", token="alice-token", slug="notes/")
+    assert SECRET not in text and f"@../{DIARY}.md" in text
 
 
 def test_history_names_no_private_page(client, wiki):

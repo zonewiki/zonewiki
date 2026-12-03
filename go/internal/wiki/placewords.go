@@ -42,6 +42,8 @@ func (wk *Wiki) PlaceWho(p Place) said {
 			return msgPlaceWhoMain.With(wk.mainTitle(), namesOr(seers, 8))
 		}
 		return msgPlaceWhoMain.With(wk.mainTitle(), msgPlaceWhoNobody.With())
+	case ofGuide:
+		return msgPlaceWhoGuide.With()
 	case OfUser:
 		return msgPlaceWhoUser.With(p.Name)
 	case OfSpace:
@@ -74,6 +76,41 @@ func (wk *Wiki) WhoSees(p Place) string {
 func (wk *Wiki) everyoneIn(p Place) bool {
 	list, _ := p.members(wk)
 	return slices.ContainsFunc(list.entries, func(e memberEntry) bool { return e.who == anyone })
+}
+
+// SpaceTitle: what the space p is called on the screen: the main space's
+// title (Wiki by default), a made space's (its name by default), a
+// personal space "Private"; "" for any other place.
+func (wk *Wiki) SpaceTitle(p Place) string {
+	switch p.Kind {
+	case OfEveryone:
+		return wk.mainTitle()
+	case OfSpace:
+		if sp, ok := wk.Space(p.Name); ok {
+			return sp.Title
+		}
+		return p.Name
+	case OfUser:
+		return "Private"
+	}
+	return ""
+}
+
+// GuideWhose: whose a guide kept at the page slug is, for an assistant
+// that is given it: "" for the wiki's guide, "the guide of the space
+// Recipes, written by its owners" for a space's, "your own guide" in a
+// personal space.
+func (wk *Wiki) GuideWhose(slug string) string {
+	if wk.Settings().Users == nil {
+		return "" // no spaces: every guide is the wiki's one user's
+	}
+	switch p := wk.PlaceOf(slug); p.Kind {
+	case OfEveryone, OfSpace:
+		return "the guide of the space " + wk.SpaceTitle(p) + ", written by its owners"
+	case OfUser:
+		return "your own guide"
+	}
+	return ""
 }
 
 // mainTitle: what the main space is called (its file's title, else Wiki).
@@ -129,7 +166,7 @@ func (wk *Wiki) WhoOpens(owner Place) string {
 // the group's name; "" for no one's.
 func PlaceName(p Place) string {
 	switch p.Kind {
-	case OfEveryone:
+	case OfEveryone, ofGuide:
 		return textsearch.PlaceEveryone
 	case OfUser:
 		return textsearch.PlacePrivate

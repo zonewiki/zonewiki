@@ -195,15 +195,16 @@ const (
 	msgPageNoHome message = "No home page"
 )
 
-// Changing a guide (ReadOnlyWhy).
+// Changing a guide (ReadOnlyWhy): the wiki's, a space's.
 const (
 	// msgGuide: what an editor is told when they try to change a guide.
 	msgGuide message = "Only an admin of this wiki can change this page: it is a guide, which every user's assistant " +
 		"follows (or a page a guide pulls in). Ask an admin of this wiki."
-	// MsgGroupGuide: the same of a group's guide, which only an admin who is in
-	// the group changes.
-	MsgGroupGuide message = "Only an admin of this wiki who is in the group can change this page: it is a guide, which the " +
-		"assistant of everyone in the group follows (or a page a guide pulls in). Ask an admin to join the group."
+	// MsgSpaceGuide: the same of a space's guide (the main space's folder
+	// guides, a made space's), which only the space's owners change; its
+	// title.
+	MsgSpaceGuide message = "Only an owner of the space %s can change this page: it is a guide, which the " +
+		"assistant of everyone in the space follows (or a page a guide pulls in). Ask one of its owners."
 )
 
 // A page's name a person may have typed (NameRefused).
@@ -218,6 +219,7 @@ const (
 const (
 	msgPlaceWhoEveryone message = "everyone who uses this wiki"
 	msgPlaceWhoMain     message = "the space %s (%s)"
+	msgPlaceWhoGuide    message = "every user of this wiki (the wiki's guide)"
 	msgPlaceWhoUser     message = "only %s"
 	msgPlaceWhoGroup    message = "@%s (%s)"
 	msgPlaceWhoNobody   message = "nobody"
