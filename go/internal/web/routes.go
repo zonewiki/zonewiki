@@ -334,7 +334,7 @@ type editView struct {
 	Git                         bool
 	RenameError, RenameName     string
 	RenameAsk                   string   // a rename to another space, asked first: what it would do, put again of RenameName (renameAsk)
-	RenameConfirm               string   // and the yes to it the form sends (wiki.ConfirmValue)
+	RenameConfirm               string   // and the yes to it the form sends (wiki.AskError.Confirm)
 	PrivateOffer                string   // a new shared page from a private one, or a group's: the slug in that folder to link instead
 	OfferGroup                  string   // the group whose folder PrivateOffer is in ("": the user's own)
 	OfferOn                     string   // the page whose link led here, when Make it … can point that link at PrivateOffer ("": the note only says how)
@@ -862,7 +862,7 @@ func (sv *Server) renamePage(w http.ResponseWriter, r *http.Request) {
 		back = mdtext.PathURL("page", slug)
 	}
 	// share_to: a space Share… or Make shared… showed with the move's
-	// question (ShareTargets), sent as the yes to it (ConfirmValue): the name
+	// question (ShareTargets), sent as the yes to it (wiki.AskError.Confirm): the name
 	// and the yes at once, while it is one of the spaces offered.
 	raw, shared := r.PostFormValue("new_name"), r.PostFormValue("share_to")
 	if shared != "" {

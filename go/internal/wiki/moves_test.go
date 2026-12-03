@@ -8,6 +8,7 @@ package wiki
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -37,7 +38,7 @@ func moveWiki(t *testing.T) *Wiki {
 }
 
 // yesTo: the door's yes to what moving the page slug to newSlug asks of
-// user now (wiki.QuestionDigest of its question; "" where it asks none).
+// user now (AskError.Digest; "" where it asks none).
 func yesTo(wk *Wiki, user Asker, slug, newSlug string) string {
 	_, _, err := wk.CheckRename(user, slug, newSlug, "")
 	return digestOf(err)
@@ -50,8 +51,9 @@ func folderYes(wk *Wiki, user Asker, folder, newFolder string) string {
 }
 
 func digestOf(err error) string {
-	if q, ok := asked(err); ok {
-		return QuestionDigest(q)
+	var ask *AskError
+	if errors.As(err, &ask) {
+		return ask.Digest()
 	}
 	return ""
 }
@@ -410,6 +412,121 @@ func TestEachSentenceNamesTheSpaceItsPagesLeave(t *testing.T) {
 		"bob, dana and erin will no longer see “docs/rules”, moved out of the wiki's guide, written by admins: in dev, @dev sees it."} {
 		if !strings.Contains(q, want) {
 			t.Errorf("docs → dev: %q, not %q", q, want)
+		}
+	}
+}
+
+// crowdWiki: alice and u01..u12, u01..u10 in the group crowd (its space
+// spaces/crowd); a space big of alice and u01..u09 by name; a page in
+// alice's personal space.
+func crowdWiki(t *testing.T) *Wiki {
+	t.Helper()
+	wk := testWiki(t, nil)
+	users := []string{"alice"}
+	for i := 1; i <= 12; i++ {
+		u := fmt.Sprintf("u%02d", i)
+		if i <= 10 {
+			u += ":crowd"
+		}
+		users = append(users, u)
+	}
+	withGroups(t, wk, nil, users...)
+	writeSpace(t, wk, "big", "members = alice:owns, u01, u02, u03, u04, u05, u06, u07, u08, u09\n")
+	writeTestPage(t, wk, "spaces/~alice/x.md")
+	return wk
+}
+
+// More than eight people who gain the page are said by their number: one
+// of them swapped for another since the question leaves its text as it
+// was, but not its yes, which names who gains the page by name: asked
+// again.
+func TestAYesGoesStaleWhenOneOfManyIsSwapped(t *testing.T) {
+	wk := crowdWiki(t)
+	alice := AsUser("alice")
+	yes := yesTo(wk, alice, "spaces/~alice/x", "spaces/big/x")
+	if yes == "" {
+		t.Fatal("~alice → big: not asked")
+	}
+	writeSpace(t, wk, "big", "members = alice:owns, u01, u02, u03, u04, u05, u06, u07, u08, u10\n")
+	if _, _, err := wk.CheckRename(alice, "spaces/~alice/x", "spaces/big/x", yes); err == nil {
+		t.Error("u09 swapped for u10 since the question: the old yes still moves the page")
+	}
+	if _, _, err := wk.CheckRename(alice, "spaces/~alice/x", "spaces/big/x", yesTo(wk, alice, "spaces/~alice/x", "spaces/big/x")); err != nil {
+		t.Errorf("the yes to the new question: %v", err)
+	}
+}
+
+// The same of one of a group's many members, the space's list unchanged.
+func TestAYesGoesStaleWhenAGroupsMemberIsSwapped(t *testing.T) {
+	wk := crowdWiki(t)
+	alice := AsUser("alice")
+	wk.Settings().Users["alice"].Groups = []string{"crowd"}
+	wk.Settings().JoinGroups()
+	yes := yesTo(wk, alice, "spaces/~alice/x", "spaces/crowd/x")
+	if yes == "" {
+		t.Fatal("~alice → crowd: not asked")
+	}
+	s := wk.Settings()
+	s.Users["u10"].Groups, s.Users["u11"].Groups = nil, []string{"crowd"}
+	s.JoinGroups()
+	if _, _, err := wk.CheckRename(alice, "spaces/~alice/x", "spaces/crowd/x", yes); err == nil {
+		t.Error("u10 swapped for u11 in crowd since the question: the old yes still moves the page")
+	}
+}
+
+// A folder's question names its first page and how many: a page taken
+// out and another put in since leaves its text as it was, but not its
+// yes, which covers every page by name: asked again.
+func TestAFolderYesGoesStaleWhenAPageIsSwapped(t *testing.T) {
+	wk := crowdWiki(t)
+	alice := AsUser("alice")
+	for _, p := range []string{"a", "b", "c"} {
+		writeTestPage(t, wk, "spaces/~alice/f/"+p+".md")
+	}
+	yes := folderYes(wk, alice, "spaces/~alice/f", "spaces/big/f")
+	if yes == "" {
+		t.Fatal("~alice/f → big: not asked")
+	}
+	if err := os.Remove(filepath.Join(wk.Cfg.Data, "spaces/~alice/f/c.md")); err != nil {
+		t.Fatal(err)
+	}
+	writeTestPage(t, wk, "spaces/~alice/f/secret.md")
+	if _, err := wk.CheckFolderMove(alice, "spaces/~alice/f", "spaces/big/f", yes); err == nil {
+		t.Error("c swapped for secret since the question: the old yes still moves secret")
+	}
+}
+
+// A role changed on the destination's list (bob writes → owns) changes
+// nobody who sees the page, and so not the question's text; its yes was
+// to the list with its roles: asked again.
+func TestAYesGoesStaleWhenARoleChanges(t *testing.T) {
+	wk := testWiki(t, nil)
+	withGroups(t, wk, nil, "alice", "bob")
+	writeSpace(t, wk, "two", "members = alice:owns, bob:writes\n")
+	writeTestPage(t, wk, "spaces/~alice/x.md")
+	alice := AsUser("alice")
+	yes := yesTo(wk, alice, "spaces/~alice/x", "spaces/two/x")
+	if yes == "" {
+		t.Fatal("~alice → two: not asked")
+	}
+	writeSpace(t, wk, "two", "members = alice:owns, bob:owns\n")
+	if _, _, err := wk.CheckRename(alice, "spaces/~alice/x", "spaces/two/x", yes); err == nil {
+		t.Error("bob writes → owns since the question: the old yes still moves the page")
+	}
+}
+
+// Share…'s yes, put with its dialog, is the one the move takes.
+func TestShareTargetsYesIsTheMovesYes(t *testing.T) {
+	wk := moveWiki(t)
+	writeTestPage(t, wk, "spaces/dev/y.md")
+	alice := AsUser("alice")
+	targets := wk.ShareTargets(alice, "spaces/dev/y")
+	if len(targets) == 0 {
+		t.Fatal("spaces/dev/y: no Share… targets")
+	}
+	for _, st := range targets {
+		if st.Confirm != st.Slug+"#"+yesTo(wk, alice, "spaces/dev/y", st.Slug) {
+			t.Errorf("%s: Share…'s yes %q, not the move's", st.Slug, st.Confirm)
 		}
 	}
 }

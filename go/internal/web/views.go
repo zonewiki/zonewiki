@@ -816,14 +816,14 @@ type pageMenuView struct {
 	TellGroups              []wiki.TellGroup   // and the reader's groups with some of them in
 	RenameError, RenameName string             // a refused rename: the refusal, said again from the name alone (renameAsk)
 	RenameAsk               string             // a rename to another space, asked first: what it would do, put again of RenameName (renameAsk)
-	RenameConfirm           string             // and the yes to it the form sends (wiki.ConfirmValue)
+	RenameConfirm           string             // and the yes to it the form sends (wiki.AskError.Confirm)
 	SharedTarget            *wiki.ShareTarget  // Make shared…: where the private page would go, the main space alone (nil: not offered)
 	ShareTargets            []wiki.ShareTarget // Share…: the spaces the page can go to, more than one, or from any space but the personal one
 	Date                    string             // the note's date, to keep in front of its name
 	Folders                 []wiki.FolderChoice
 	PromoteError            string // a refused Move to wiki, said again from PromoteTo (promoteAsk)
 	PromoteAsk              string // Move to wiki to another space, asked first: what it would do, put again of PromoteTo
-	PromoteConfirm          string // and the yes to it the form sends (wiki.ConfirmValue)
+	PromoteConfirm          string // and the yes to it the form sends (wiki.AskError.Confirm)
 	PromoteTo               string // the name the dialog came back with
 	PromoteFolder           string // that name's folder and its own name, to fill the dialog in with
 	PromoteName             string
@@ -902,7 +902,7 @@ func (sv *Server) pageMenu(rq *wiki.Req, slug, title string, q url.Values) *page
 // the name alone (name, the request's rename_name): what a rename to that
 // name asks or refuses is put again from the names, so a link can't put
 // words of its own in the dialog. Asked, the name comes back as the slug
-// the question is of, and the yes (wiki.ConfirmValue) carries the
+// the question is of, and the yes (wiki.AskError.Confirm) carries the
 // question's digest: a question changed by the time it is sent asks again.
 func (sv *Server) renameAsk(user wiki.Asker, slug, name string) (shown, ask, confirm, refused string) {
 	newSlug := mdtext.ToSlug(strings.TrimSpace(name))
@@ -911,7 +911,7 @@ func (sv *Server) renameAsk(user wiki.Asker, slug, name string) (shown, ask, con
 	}
 	_, _, err := sv.wk.CheckRename(user, slug, newSlug, "")
 	if a := (*wiki.AskError)(nil); errors.As(err, &a) {
-		return newSlug, a.Text(), wiki.ConfirmValue(newSlug, a.Text()), ""
+		return newSlug, a.Text(), a.Confirm(newSlug), ""
 	}
 	if pe, ok := wiki.RefusalOf(err); ok {
 		return name, "", "", pe.Text()
@@ -929,7 +929,7 @@ func (sv *Server) promoteAsk(user wiki.Asker, slug, to, link string) (refused, a
 	}
 	err := sv.wk.CheckQuicknoteMove(user, slug, to, "")
 	if a := (*wiki.AskError)(nil); errors.As(err, &a) {
-		return "", a.Text(), wiki.ConfirmValue(to, a.Text())
+		return "", a.Text(), a.Confirm(to)
 	}
 	if pe, ok := wiki.RefusalOf(err); ok {
 		return pe.Text(), "", ""

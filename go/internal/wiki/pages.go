@@ -1299,10 +1299,10 @@ func (wk *Wiki) NotYoursFolder(slug string) said {
 // another space (docs/spec/users.md, Who may move a page to another space):
 // a move inside one space asks nothing; one between two is made only once
 // the door has put the question (moveQuestion) and been told yes to it:
-// yes, the digest of the question it put (QuestionDigest), "" for none. A
-// question that is no longer the one asked (a member list changed, a page
-// put into the folder since) is asked again, so a yes moves nothing it
-// didn't name.
+// yes, the digest of the question it put (AskError.Digest), "" for none.
+// A question that is no longer the one asked (a member list changed, a
+// role on it, a page put into the folder since) is asked again, even
+// where its words stay the same, so a yes moves nothing it wasn't asked.
 // Who may make it the door's own checks ask before, of both ends: whoever
 // writes in the space the page leaves and in the one it enters (CanWrite of
 // the old slug and of the new), with no further rule for a move to fewer
@@ -1310,8 +1310,8 @@ func (wk *Wiki) NotYoursFolder(slug string) said {
 // see. One rule for a rename, a folder's move, Share…, a note's Move to wiki
 // and an assistant's rename_page and file_note.
 func (wk *Wiki) checkReaders(moves map[string]string, yes string) error {
-	if q, ok := wk.moveQuestion(moves); ok && yes != QuestionDigest(q.String()) {
-		return &AskError{q}
+	if ask := wk.moveQuestion(moves); ask != nil && yes != ask.Digest() {
+		return ask
 	}
 	return nil
 }
@@ -1326,6 +1326,8 @@ func QuestionDigest(question string) string {
 
 // ConfirmValue: the yes a door sends back to the question of a move to the
 // name to: the name, # and the question's digest ("spaces/dev/plans#3fa1c2d4e5f6").
+// A question with facts beyond its words is digested with them
+// (AskError.Confirm).
 func ConfirmValue(to, question string) string { return to + "#" + QuestionDigest(question) }
 
 // SplitConfirm: the name and the digest a yes (ConfirmValue) carries; the
@@ -1347,19 +1349,17 @@ func ConfirmedDigest(confirm, to string) string {
 	return ""
 }
 
-// moveQuestion: what a move to another space asks before it is made (ok
-// false for moves that all stay in their space): who will no longer see the
+// moveQuestion: what a move to another space asks before it is made (nil
+// for moves that all stay in their space): who will no longer see the
 // pages and who will see them for the first time, by name (losers both
 // ways), and the space they go to by its title and its member list as
 // written (spaceWords), or that the same people see it there. A folder's
 // move asks once, of all its pages: one sentence for each pair of spaces
 // its pages leave and enter (by its first page A–Z), each naming its own
-// pages and people.
-func (wk *Wiki) moveQuestion(moves map[string]string) (said, bool) {
-	type crossing struct {
-		from, to Place
-		pages    []string
-	}
+// pages and people. Its words name a few where there are many (the first
+// page, "12 people", "10 entries") and no roles; its facts (moveFacts)
+// name them all, so its yes is to them.
+func (wk *Wiki) moveQuestion(moves map[string]string) *AskError {
 	var all []*crossing
 	for _, o := range SortedKeys(moves) {
 		from, to := wk.PlaceOf(o), wk.PlaceOf(moves[o])
@@ -1374,14 +1374,53 @@ func (wk *Wiki) moveQuestion(moves map[string]string) (said, bool) {
 		all[i].pages = append(all[i].pages, o)
 	}
 	if len(all) == 0 {
-		var none said
-		return none, false
+		return nil
 	}
 	ask := wk.crossingQuestion(all[0].from, all[0].to, all[0].pages)
 	for _, c := range all[1:] {
 		ask = msgMoveAskThen.With(ask, wk.crossingQuestion(c.from, c.to, c.pages))
 	}
-	return ask, true
+	return &AskError{said: ask, facts: wk.moveFacts(moves, all)}
+}
+
+// crossing: the pages (A–Z) of a move that leave the place from for to.
+type crossing struct {
+	from, to Place
+	pages    []string
+}
+
+// moveFacts: what a move's question stands for, written out for its
+// digest alone: every move (old → new slug, A–Z); for each crossing, who
+// loses its pages and who gains them, every name A–Z; and the member list
+// of each place pages leave or enter, every entry with its role. The
+// question puts the same in words, short; a change to any of it changes
+// its yes.
+func (wk *Wiki) moveFacts(moves map[string]string, all []*crossing) string {
+	var b strings.Builder
+	for _, o := range SortedKeys(moves) {
+		fmt.Fprintf(&b, "move %q %q\n", o, moves[o])
+	}
+	var places []Place
+	for _, c := range all {
+		lose, gain := wk.losers(c.from, c.to), wk.losers(c.to, c.from)
+		slices.Sort(lose)
+		slices.Sort(gain)
+		fmt.Fprintf(&b, "crossing %v %v loses %q gains %q\n", c.from, c.to, lose, gain)
+		for _, p := range []Place{c.from, c.to} {
+			if !slices.Contains(places, p) {
+				places = append(places, p)
+			}
+		}
+	}
+	for _, p := range places {
+		l, ok := p.members(wk)
+		fmt.Fprintf(&b, "list %v %t", p, ok)
+		for _, e := range l.entries {
+			fmt.Fprintf(&b, " %d:%q:%d", e.who, e.name, e.role)
+		}
+		b.WriteString("\n")
+	}
+	return b.String()
 }
 
 // crossingQuestion: moveQuestion's sentence of the pages (A–Z) that leave

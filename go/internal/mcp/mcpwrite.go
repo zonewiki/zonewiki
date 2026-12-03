@@ -536,11 +536,11 @@ func (tl *Tools) confirmArg(args jsonobj.Obj, to string) (string, error) {
 
 // confirmHint: a move that asks first (AskError), as a tool says it, with
 // the exact yes to pass with the second try: the name and the question's
-// digest (wiki.ConfirmValue).
+// digest (wiki.AskError.Confirm).
 func confirmHint(err error, to string) error {
 	if ask := (*wiki.AskError)(nil); errors.As(err, &ask) {
 		return ToolErr("Not moved: " + ask.Text() + " To move it all the same, ask the user, then call again with confirm=" +
-			strconv.Quote(wiki.ConfirmValue(to, ask.Text())) + " (that exact value: it answers this question only).")
+			strconv.Quote(ask.Confirm(to)) + " (that exact value: it answers this question only).")
 	}
 	return err
 }

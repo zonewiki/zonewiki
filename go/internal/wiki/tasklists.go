@@ -1407,9 +1407,9 @@ func (wk *Wiki) deleteNarrows(user Asker, l, target ListInfo, tasks []*Task, won
 	}
 	if n, names := wk.assignedOutside(moving, target.Owner); n > 0 && !wontDo && !confirmed {
 		if len(names) == 1 {
-			return &AskError{msgListDeleteAskOne.With(outsideTasks(n, msgOutsideOfList.With(l.Name)), strings.Join(names, ", "), target.Name)}
+			return &AskError{said: msgListDeleteAskOne.With(outsideTasks(n, msgOutsideOfList.With(l.Name)), strings.Join(names, ", "), target.Name)}
 		}
-		return &AskError{msgListDeleteAsk.With(outsideTasks(n, msgOutsideOfList.With(l.Name)), strings.Join(names, ", "), target.Name)}
+		return &AskError{said: msgListDeleteAsk.With(outsideTasks(n, msgOutsideOfList.With(l.Name)), strings.Join(names, ", "), target.Name)}
 	}
 	return nil
 }
@@ -1635,7 +1635,7 @@ func (wk *Wiki) SetListPlaceOp(user Asker, ref, group string, confirmed bool) er
 	if !confirmed {
 		mine, _ := SelectTasks(active, func(t *Task) bool { return t.Owner == l.Owner && t.List == l.Name })
 		if n, names := wk.assignedOutside(mine, to); n > 0 {
-			return &AskError{msgListPlaceAsk.With(outsideTasks(n, msgOutsideHere.With()), strings.Join(names, ", "))}
+			return &AskError{said: msgListPlaceAsk.With(outsideTasks(n, msgOutsideHere.With()), strings.Join(names, ", "))}
 		}
 	}
 	from, err := wk.TaskFiles.ReadListsStrict(l.Owner)
@@ -1698,13 +1698,36 @@ func outsideTasks(n int, where said) said {
 
 // AskError: an operation that wants a yes first: what it would do, said;
 // the door asks, and calls again confirmed. As an error it says its
-// Text.
-type AskError struct{ said }
+// Text. facts: what the question stands for beyond its words, which its
+// yes is to as well ("" for none): a move's every page and everyone it
+// takes them from and to by name, and the lists it goes between with
+// their roles (moveQuestion), where its words say a few of them.
+type AskError struct {
+	said
+	facts string
+}
 
 // Text: the question for the user, the key's text with its values.
 func (e *AskError) Text() string { return e.said.String() }
 
 func (e *AskError) Error() string { return e.Text() }
+
+// Digest: what the yes to the question carries of it: the digest
+// (QuestionDigest) of its text and its facts, so a yes is to the facts
+// the question stood for, not only to its words.
+func (e *AskError) Digest() string { return QuestionDigest(e.digested()) }
+
+// Confirm: the yes a door sends back to the question, of a move to the
+// name to (ConfirmValue of its text and its facts).
+func (e *AskError) Confirm(to string) string { return ConfirmValue(to, e.digested()) }
+
+// digested: what Digest is of: the text, and its facts after it.
+func (e *AskError) digested() string {
+	if e.facts == "" {
+		return e.Text()
+	}
+	return e.Text() + "\n\n" + e.facts
+}
 
 // SetListSettingsOp changes the settings of the list user names ref: set
 // maps a setting (ListSettingKeys) to its value, "" taking it out.
