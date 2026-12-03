@@ -27,12 +27,18 @@ import (
 // gets at the move, with the settings s: @g:writes and g's owners as its
 // owners, in the settings' order. An owner called everyone or admins
 // (UserNameKept) is left out, said in the log: a member list reads the
-// word, never that user.
+// word, never that user; and so is one who is no user of s (taken out
+// since, the settings keeping the name): an entry naming no one would
+// take in a user of that name added later.
 func groupSpaceEntries(s *Settings, g string) []SpaceEntry {
 	entries := []SpaceEntry{{"@" + g, SpaceWrites}}
 	for _, o := range s.Owners[g] {
-		if UserNameKept(o) {
+		switch {
+		case UserNameKept(o):
 			Logf("the group %s's owner %s is left out of %s: a member list reads %s as a word, not as that user", g, o, spaceFileName(g), o)
+			continue
+		case s.Users[o] == nil:
+			Logf("the group %s's owner %s is left out of %s: no user is called so", g, o, spaceFileName(g))
 			continue
 		}
 		if e, ok := ParseSpaceEntry(o + ":owns"); ok && !slices.Contains(entries, e) {

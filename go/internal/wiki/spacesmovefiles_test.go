@@ -269,3 +269,38 @@ func TestSpacesStartLinesNameFoldersWithNoFile(t *testing.T) {
 		t.Errorf("the start says %q", said)
 	}
 }
+
+// oldLayoutSettings: oldLayoutWiki's settings file with more after its
+// users (groups, their owners), taken up.
+func oldLayoutSettings(t *testing.T, wk *Wiki, groups string) {
+	t.Helper()
+	user := func(name, more string) string {
+		return "[user " + name + "]\npassword = " + HashPassword(name+"-pw") + "\n" + more
+	}
+	if err := os.WriteFile(wk.ConfigPath(), []byte(user("alice", "groups = dev\n")+user("bob", "")+groups), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	wk.ReloadSettings()
+}
+
+// A group's owner who is no user (taken out since; the settings keep the
+// name) isn't written into the group's space: an entry naming no one
+// would take in a user of that name added later. The log says so.
+func TestMoveToSpacesLeavesOutOwnersWhoAreNoUsers(t *testing.T) {
+	wk := oldLayoutWiki(t)
+	oldLayoutSettings(t, wk, "[group ops]\nowners = bob, ghost\n[group qa]\nowners = alice\n")
+	if got := wk.Settings().Owners["ops"]; len(got) != 2 {
+		t.Fatalf("ops's owners as read: %v", got)
+	}
+	var err error
+	logged := stderrOf(t, func() { _, err = startMove(t, wk) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := spaceFileText(wk, "ops"); got != "members = @ops:writes, bob:owns\n" {
+		t.Errorf("ops's file: %q", got)
+	}
+	if !strings.Contains(logged, "the group ops's owner ghost is left out of .zone/spaces/ops: no user is called so") {
+		t.Errorf("the log: %q", logged)
+	}
+}
