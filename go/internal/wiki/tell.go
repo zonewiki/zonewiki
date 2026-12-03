@@ -61,6 +61,22 @@ func TellNote(note string) string {
 	return note
 }
 
+// Why TellPage told nobody: nobody else reads the page, nobody was named,
+// or a name or group named can't be told (TellRefusedError).
+var (
+	ErrTellNobodyElse = errors.New("There is nobody else who reads this page to tell.")
+	ErrTellNoneNamed  = errors.New("Nobody was named to tell.")
+)
+
+// TellRefusedError: the names and groups ("the group dev") TellPage was
+// given that can't be told about the page.
+type TellRefusedError struct{ Names []string }
+
+func (e *TellRefusedError) Error() string {
+	return "Not told: " + strings.Join(e.Names, ", ") +
+		" can't be told about this page (only who reads it can, and only a group you are in)."
+}
+
 // TellPage: by tells the users names and the members of the groups groups
 // about the page slug, with note: each who reads it (tellables) is told
 // once, on Updates and by mail for who turned that on. told: who was told,
@@ -69,7 +85,7 @@ func TellNote(note string) string {
 func (wk *Wiki) TellPage(by Asker, slug string, names, groups []string, note string) (told []string, err error) {
 	canNames, canGroups := wk.Tellables(by, slug)
 	if len(canNames) == 0 {
-		return nil, errors.New("There is nobody else who reads this page to tell.")
+		return nil, ErrTellNobodyElse
 	}
 	var unknown []string
 	add := func(name string) {
@@ -97,11 +113,10 @@ func (wk *Wiki) TellPage(by Asker, slug string, names, groups []string, note str
 		}
 	}
 	if len(unknown) > 0 {
-		return nil, errors.New("Not told: " + strings.Join(unknown, ", ") +
-			" can't be told about this page (only who reads it can, and only a group you are in).")
+		return nil, &TellRefusedError{unknown}
 	}
 	if len(told) == 0 {
-		return nil, errors.New("Nobody was named to tell.")
+		return nil, ErrTellNoneNamed
 	}
 	slices.Sort(told)
 	note = TellNote(note)

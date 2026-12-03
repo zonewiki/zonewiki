@@ -209,12 +209,20 @@ function promotedSlug(folder, name, date) {
     form.addEventListener('input', () => { error.hidden = true; });
   }
   // Back from Tell…: who was told, or why nobody was; then gone from the URL.
+  // Why is a code said in these fixed words, and who only as users' names
+  // can be: no words of a link are shown as the wiki's.
   {
     const url = new URL(location.href);
     const told = url.searchParams.get('told'), refused = url.searchParams.get('tell_error');
+    const why = {
+      'nobody-else': 'There is nobody else who reads this page to tell.',
+      'none-named': 'Nobody was named to tell.',
+      refused: "Not told: someone you named can't be told about this page (only who reads it can, and only a group you are in).",
+    };
     if (told !== null || refused !== null) {
-      if (refused) showToast(refused);
-      else if (told) showToast('Told ' + told.split(',').join(', '));
+      const names = (told || '').split(',');
+      if (refused) showToast(why[refused] || 'Nobody was told.');
+      else if (told && names.every(n => /^[a-z0-9]+(-[a-z0-9]+)*$/.test(n))) showToast('Told ' + names.join(', '));
       url.searchParams.delete('told');
       url.searchParams.delete('tell_error');
       history.replaceState(null, '', url);

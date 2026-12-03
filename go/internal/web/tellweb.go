@@ -5,6 +5,7 @@
 package web
 
 import (
+	"errors"
 	"net/http"
 	"net/url"
 	"strings"
@@ -14,7 +15,9 @@ import (
 
 // tellRoute: POST /tell/{slug...}: who asks tells the users (user) and
 // groups (group) about the page, with a line (note), and is sent back to
-// the page, which says who was told (told) or why nobody was (tell_error).
+// the page, which says who was told (told: their names) or why nobody was
+// (tell_error: tellErrorCode, which js/pagemenu.js says in its own fixed
+// words, so no words of a link are said as the server's).
 // A page they don't see, or one that isn't there, is not found; in sharing
 // mode nobody is told.
 func (sv *Server) tellRoute(w http.ResponseWriter, r *http.Request) {
@@ -27,11 +30,24 @@ func (sv *Server) tellRoute(w http.ResponseWriter, r *http.Request) {
 	q := url.Values{}
 	told, err := sv.wk.TellPage(rq.Who(), slug, formNames(r.PostForm["user"]), formNames(r.PostForm["group"]), r.PostFormValue("note"))
 	if err != nil {
-		q.Set("tell_error", err.Error())
+		q.Set("tell_error", tellErrorCode(err))
 	} else {
 		q.Set("told", strings.Join(told, ","))
 	}
 	http.Redirect(w, r, mdtext.PathURL("page", slug)+"?"+q.Encode(), http.StatusSeeOther)
+}
+
+// tellErrorCode: why TellPage told nobody, as tell_error names it.
+func tellErrorCode(err error) string {
+	switch {
+	case errors.Is(err, wiki.ErrTellNobodyElse):
+		return "nobody-else"
+	case errors.Is(err, wiki.ErrTellNoneNamed):
+		return "none-named"
+	case errors.As(err, new(*wiki.TellRefusedError)):
+		return "refused"
+	}
+	return "failed"
 }
 
 // formNames: the names a form's fields hold, each field one or several

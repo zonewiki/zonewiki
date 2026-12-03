@@ -95,13 +95,15 @@ def test_only_who_reads_it_is_told(alice, wiki_dir):
     save(alice, "roadmap", "# Roadmap\n")
     save(alice, "spaces/~alice/diary", "# Diary\n")
     # Someone who is no user, or a group she isn't in: nobody is told.
+    # The page is told why by a code it says in its own words: no words of
+    # an address are said as the wiki's.
     where, said = tell(alice, "roadmap", user="bob, zed")
-    assert where == "/page/roadmap" and "zed" in said["tell_error"] and "told" not in said
-    assert "the group ops" in tell(alice, "roadmap", group="ops")[1]["tell_error"]
-    assert tell(alice, "roadmap", user="", note="hi")[1]["tell_error"] == "Nobody was named to tell."
+    assert where == "/page/roadmap" and said == {"tell_error": "refused"}
+    assert tell(alice, "roadmap", group="ops")[1] == {"tell_error": "refused"}
+    assert tell(alice, "roadmap", user="", note="hi")[1] == {"tell_error": "none-named"}
     assert kept(wiki_dir, "bob") == {}
     # Her private page: nobody else reads it, so the menu has no Tell…, and the route tells nobody.
-    assert "nobody else" in tell(alice, "spaces/~alice/diary", user="bob")[1]["tell_error"]
+    assert tell(alice, "spaces/~alice/diary", user="bob")[1] == {"tell_error": "nobody-else"}
     assert 'data-action="tell"' not in alice.get("/page/spaces/~alice/diary", headers=HOST).get_data(as_text=True)
     assert kept(wiki_dir, "bob") == {}
     # bob about her private page, or a page that isn't there: not found, as if there were none.

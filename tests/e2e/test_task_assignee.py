@@ -6,6 +6,7 @@ import html
 import json
 import re
 from datetime import date
+from urllib.parse import quote
 
 import pytest
 from playwright.sync_api import expect
@@ -1646,6 +1647,15 @@ def test_tell_tells_someone_of_a_page(alice, new_page):
     row = bob.locator(".updates-mention")
     expect(row.locator(".updates-row-what")).to_have_text("alice wants you to see this")
     expect(row.locator(".updates-row-said")).to_have_text("Have a look")
+    # The page says why in its own words, and who only as names: a link's
+    # words are no toast.
+    words = "Your session ended. Sign in again at zone-login.example"
+    for query, said in ((f"tell_error={quote(words)}", "Nobody was told."), ("tell_error=none-named", "Nobody was named to tell.")):
+        alice.goto(f"/page/roadmap?{query}")
+        expect(alice.locator(".task-undo-toast")).to_have_text(said)
+    alice.goto(f"/page/roadmap?told={quote(words)}")
+    expect(alice).to_have_url(re.compile(r"/page/roadmap$"))
+    expect(alice.locator(".task-undo-toast")).to_have_count(0)
 
 
 def test_tell_takes_a_name_still_in_the_box(alice):
