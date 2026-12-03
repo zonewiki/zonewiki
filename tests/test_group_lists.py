@@ -602,6 +602,30 @@ def test_delete_asks_of_the_list_its_form_sends(client, wiki):
     assert client.post("/tasks/delete-list", data={"list": "solo", "to": LIST, "confirm": yes}, headers=HOST).headers["Location"] == f"/tasks?list={LIST}"
 
 
+def error_in(dialog):
+    """What a dialog's form says below its fields: its refusal."""
+    return html.unescape(dialog.split('class="modal-actions"')[0].split("required>", 1)[-1])
+
+
+def test_a_names_refusal_says_no_words_of_the_link(client, wiki):
+    """New list…, a list's Rename… and the tag's Rename… say why a name
+    can't be one without saying the name: it comes from the address, and
+    any words could be put there. A name too long is said so first, so a
+    sentence of any length with a character a name can't have is too."""
+    sign_in(client, "alice")
+    words = "Your session ended. Sign in again at zone-login.example to keep your lists"
+    for name, said in ((words + " ok" * 30 + "=", "at most 60 characters"), ("zone-login.example=", "can't contain")):
+        for url, dialog in ((f"/tasks?newlist_name={quote(name)}", "list-new-dialog"),
+                            (f"/tasks?list=team&rename_name={quote(name)}", "list-rename-dialog")):
+            shown = error_in(dialog_in(client, url, dialog))
+            assert said in shown and "zone-login.example" not in shown, (url, shown)
+    shown = error_in(dialog_in(client, f"/tasks?tag=offers&rename_name={quote('zone-login.example,')}", "tag-rename-dialog"))
+    assert "can't contain" in shown and "zone-login.example" not in shown
+    # A tag nothing has: no such tag, its name unsaid.
+    shown = error_in(dialog_in(client, f"/tasks?tag=zone-login.example&rename_name=other", "tag-rename-dialog"))
+    assert "no such tag" in shown and "zone-login.example" not in shown
+
+
 def test_no_list_looks_like_another(client, wiki):
     """A list's name is kept composed (NFC), and a name that looks like a
     list's (a combining accent, full-width letters) is that list's: no list

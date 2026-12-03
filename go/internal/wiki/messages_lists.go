@@ -22,7 +22,7 @@ const (
 // A list's name (checkListName).
 const (
 	msgListNameMissing  message = "A list needs a name"
-	msgListNameBadChars message = "%q: a list's name can't contain [ ] , | = / \" \\ or a line break"
+	msgListNameBadChars message = "A list's name can't contain [ ] , | = / \" \\ or a line break"
 	msgListNameTooLong  message = "A list's name has at most 60 characters"
 	msgListNameInbox    message = "A list can't be called %s: that names the Inbox, the tasks in no list"
 )

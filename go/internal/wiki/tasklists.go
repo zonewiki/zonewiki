@@ -620,7 +620,9 @@ var ErrSharedListed = Refuse(msgListSharedTaskListed)
 var errSharedStays = Refuse(msgListSharedTaskStays)
 
 // checkListName: a list's name as it is kept (CleanList), or why it can't
-// be one.
+// be one, without the name: a dialog says it again from the name in its
+// address, which any link can fill (a length first, so no sentence of any
+// length is said back).
 func checkListName(name string) (string, error) {
 	// In its composed form (NFC): "café" typed with a combining accent is
 	// the café of a keyboard that has é, as a file system may give either.
@@ -628,10 +630,10 @@ func checkListName(name string) (string, error) {
 	switch {
 	case list == "":
 		return "", Refuse(msgListNameMissing)
-	case strings.ContainsAny(list, "[],|=\"/`\n"), strings.ContainsFunc(list, mdtext.BadNameRune):
-		return "", Refuse(msgListNameBadChars, list)
 	case len(list) > 60:
 		return "", Refuse(msgListNameTooLong)
+	case strings.ContainsAny(list, "[],|=\"/`\n"), strings.ContainsFunc(list, mdtext.BadNameRune):
+		return "", Refuse(msgListNameBadChars)
 	case list == InboxRef || list == "none":
 		return "", Refuse(msgListNameInbox, list)
 	}

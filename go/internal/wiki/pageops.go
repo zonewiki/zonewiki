@@ -675,10 +675,10 @@ func (wk *Wiki) CheckTagRename(user Asker, tag, newName string, merge bool) (*ta
 	// clean-up makes a hyphen of some, not of U+001C-U+001E), in every page
 	// the name is written into.
 	if strings.ContainsAny(names[0], "[],|=") || mdtext.HasLineBreak(newName) {
-		return nil, Refuse(msgTagRenameBadName, names[0])
+		return nil, Refuse(msgTagRenameBadName)
 	}
 	old, name := strings.ToLower(olds[0]), names[0]
-	notFound := RefuseAs(RefusedNotFound, msgTagRenameNoTag, old)
+	notFound := RefuseAs(RefusedNotFound, msgTagRenameNoTag)
 	type fileTasks struct {
 		owner Owner
 		tasks []*Task
