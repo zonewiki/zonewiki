@@ -205,7 +205,8 @@ func (sv *Server) newSpaceRoute(w http.ResponseWriter, r *http.Request) {
 
 // spaceMembersRoute: POST /spaces/{space}/members: the space's member list
 // (SpaceMembersOp), asked first where it takes the space from anyone or
-// shows it to anyone new; confirmed is the list the question was about.
+// shows it to anyone new; confirmed is the yes to the change the question
+// was about, from the list it had then (SpaceMembersYes).
 func (sv *Server) spaceMembersRoute(w http.ResponseWriter, r *http.Request) {
 	if sv.noGroupsHere(w, r) {
 		return
@@ -222,7 +223,7 @@ func (sv *Server) spaceMembersRoute(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		sv.spaceAnswer(w, r, err, func(ask string) *spaceAsk {
 			return &spaceAsk{Text: ask, Action: "/spaces/" + url.PathEscape(name) + "/members",
-				Fields: map[string]string{"members": text, "confirmed": wiki.SpaceEntriesText(entries)}}
+				Fields: map[string]string{"members": text, "confirmed": sv.wk.SpaceMembersYes(name, entries)}}
 		})
 		return
 	}

@@ -234,7 +234,7 @@ func TestOwnersAndAdminsChangeASpacesListAndTitle(t *testing.T) {
 	if sp, _ := wk.Space("garden"); sp.Title != "Beds and paths" || spacePlace("garden").Sees(wk, AsUser("dana")) {
 		t.Errorf("%+v", sp)
 	}
-	if err := wk.SpaceMembersOp(AsUser("dana"), "garden", entries(t, wk, "alice:owns, bob, frank"), "alice:owns, bob:writes, frank:writes"); err != nil {
+	if err := wk.SpaceMembersOp(AsUser("dana"), "garden", entries(t, wk, "alice:owns, bob, frank"), wk.SpaceMembersYes("garden", entries(t, wk, "alice:owns, bob, frank"))); err != nil {
 		t.Fatal(err)
 	}
 	if !spacePlace("garden").Sees(wk, AsUser("frank")) {
@@ -265,11 +265,35 @@ func TestAChangeToWhoSeesASpaceIsAskedFirst(t *testing.T) {
 	if err := wk.SpaceMembersOp(alice, "garden", entries(t, wk, "alice:owns, bob:owns"), ""); err != nil {
 		t.Fatal(err)
 	}
-	if err := wk.SpaceMembersOp(alice, "garden", entries(t, wk, "alice:owns"), "alice:owns"); err != nil {
+	if err := wk.SpaceMembersOp(alice, "garden", entries(t, wk, "alice:owns"), wk.SpaceMembersYes("garden", entries(t, wk, "alice:owns"))); err != nil {
 		t.Fatal(err)
 	}
 	if spacePlace("garden").Sees(wk, AsUser("bob")) {
 		t.Error("bob is in it still")
+	}
+}
+
+// A yes to a member change is a yes to it from the list it was asked on:
+// a change by another owner in between asks again, and the yes the new
+// question gives holds.
+func TestAYesToAMemberChangeHoldsOnlyOnTheListItWasAskedOn(t *testing.T) {
+	wk := opsWiki(t)
+	writeSpace(t, wk, "garden", "members = alice:owns, bob:owns\n")
+	alice, want := AsUser("alice"), entries(t, wk, "alice:owns")
+	yes := wk.SpaceMembersYes("garden", want)
+	more := entries(t, wk, "alice:owns, bob:owns, frank")
+	if err := wk.SpaceMembersOp(AsUser("bob"), "garden", more, wk.SpaceMembersYes("garden", more)); err != nil {
+		t.Fatal(err)
+	}
+	var ask *AskError
+	if err := wk.SpaceMembersOp(alice, "garden", want, yes); !errors.As(err, &ask) || !strings.Contains(ask.Text(), "bob, frank will no longer see") {
+		t.Fatalf("frank taken out by a yes to taking bob out: %v (%s)", err, membersOf(t, wk, "garden"))
+	}
+	if err := wk.SpaceMembersOp(alice, "garden", want, wk.SpaceMembersYes("garden", want)); err != nil {
+		t.Fatal(err)
+	}
+	if got := membersOf(t, wk, "garden"); got != "alice:owns" {
+		t.Errorf("after the yes: %q", got)
 	}
 }
 
@@ -445,7 +469,7 @@ func TestTheMainSpaceIsManagedButNeverEnded(t *testing.T) {
 	if !errors.As(err, &ask) || !strings.Contains(ask.Text(), "alice, bob, vera will no longer see") {
 		t.Fatalf("%v", err)
 	}
-	if err := wk.SpaceMembersOp(AsUser("frank"), mainSpaceFile, entries(t, wk, "admins:owns, frank:owns"), "admins:owns, frank:owns"); err != nil {
+	if err := wk.SpaceMembersOp(AsUser("frank"), mainSpaceFile, entries(t, wk, "admins:owns, frank:owns"), wk.SpaceMembersYes(mainSpaceFile, entries(t, wk, "admins:owns, frank:owns"))); err != nil {
 		t.Fatal(err)
 	}
 	if Everyone().Sees(wk, AsUser("bob")) || !Everyone().Sees(wk, AsUser("frank")) {
@@ -639,7 +663,7 @@ func TestASpacesMembersSeeTheChangesToItsList(t *testing.T) {
 	set := func(text string) {
 		t.Helper()
 		e := entries(t, wk, text)
-		if err := wk.SpaceMembersOp(AsUser("dana"), "garden", e, SpaceEntriesText(e)); err != nil {
+		if err := wk.SpaceMembersOp(AsUser("dana"), "garden", e, wk.SpaceMembersYes("garden", e)); err != nil {
 			t.Fatal(err)
 		}
 	}

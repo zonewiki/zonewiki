@@ -24,6 +24,8 @@
 package wiki
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -368,8 +370,9 @@ func (wk *Wiki) membersAsk(sp Space, p Place, entries []SpaceEntry) *said {
 // user, who manages it. A space keeps an owner: a list without an entry
 // that owns is refused. A change that takes the space from anyone, or
 // shows it to anyone new, is asked first (AskError) unless confirmed is the
-// list asked about (SpaceEntriesText): a yes to one list is none to
-// another. It holds at the people's next request.
+// yes to this change from the list it has now (SpaceMembersYes): a yes to
+// one list is none to another, nor to the same list once another owner
+// has changed it meanwhile. It holds at the people's next request.
 func (wk *Wiki) SpaceMembersOp(user Asker, name string, entries []SpaceEntry, confirmed string) error {
 	sp, p, err := wk.spaceToManage(user, name)
 	if err != nil {
@@ -381,10 +384,27 @@ func (wk *Wiki) SpaceMembersOp(user Asker, name string, entries []SpaceEntry, co
 	if !keepsOwner(entries) {
 		return Refuse(msgSpaceKeepsOwner)
 	}
-	if ask := wk.membersAsk(sp, p, entries); ask != nil && confirmed != SpaceEntriesText(entries) {
+	if ask := wk.membersAsk(sp, p, entries); ask != nil && confirmed != spaceMembersChoice(sp.Entries, entries) {
 		return &AskError{*ask}
 	}
 	return wk.SetSpaceMembers(user.Name, name, entries)
+}
+
+// SpaceMembersYes: what a yes to setting the space name's member list to
+// entries is (SpaceMembersOp), for the form that says yes: a digest of
+// the list it has now and the new one (spaceMembersChoice).
+func (wk *Wiki) SpaceMembersYes(name string, entries []SpaceEntry) string {
+	sp, _ := wk.spaceOf(name)
+	return spaceMembersChoice(sp.Entries, entries)
+}
+
+// spaceMembersChoice: what a yes to changing the member list was to now
+// is a yes to: both lists, as a digest, so a yes to one change is none to
+// another, nor to the same list from another one (a change by another
+// owner in between, which the question didn't say).
+func spaceMembersChoice(was, now []SpaceEntry) string {
+	sum := sha256.Sum256([]byte(SpaceEntriesText(was) + "\n" + SpaceEntriesText(now)))
+	return hex.EncodeToString(sum[:16])
 }
 
 // SpaceTitleOp gives the space name the title (its name where empty), for

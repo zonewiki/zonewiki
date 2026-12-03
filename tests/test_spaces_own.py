@@ -69,6 +69,19 @@ def page(client, path="/spaces"):
     return body(client.get(path, headers=HOST))
 
 
+def confirmed_of(text):
+    """The yes a question's form sends back."""
+    return re.search(r'name="confirmed" value="([^"]*)"', text).group(1)
+
+
+def set_members(client, space, members):
+    """The space's member list set to members, saying yes to its question."""
+    resp = client.post(f"/spaces/{space}/members", data={"members": members}, headers=HOST)
+    if resp.status_code != 200:
+        return resp
+    return client.post(f"/spaces/{space}/members", data={"members": members, "confirmed": confirmed_of(body(resp))}, headers=HOST)
+
+
 def space_file(wiki, name):
     path = wiki / ".zone/spaces" / name
     return path.read_text() if path.exists() else ""
@@ -219,10 +232,14 @@ def test_taking_someone_out_is_asked_first(client, wiki):
     resp = client.post("/spaces/garden/members", data={"members": "alice:owns"}, headers=HOST)
     text = body(resp)
     assert resp.status_code == 200 and "bob will no longer see The garden" in text
-    assert 'name="confirmed" value="alice:owns"' in text and "bob:writes" in space_file(wiki, "garden")
+    assert 'name="members" value="alice:owns"' in text and "bob:writes" in space_file(wiki, "garden")
+    yes = confirmed_of(text)
     resp = client.post("/spaces/garden/members", data={"members": "alice:owns, everyone"}, headers=HOST)
     assert "carol, dana, vera will see The garden" in body(resp) and "bob will no longer" not in body(resp)   # everyone takes bob in
-    resp = client.post("/spaces/garden/members", data={"members": "alice:owns", "confirmed": "alice:owns"}, headers=HOST)
+    for wrong in ("alice:owns", confirmed_of(body(resp))):                       # the list, or the yes to another change
+        resp = client.post("/spaces/garden/members", data={"members": "alice:owns", "confirmed": wrong}, headers=HOST)
+        assert resp.status_code == 200 and "bob will no longer see The garden" in body(resp), wrong
+    resp = client.post("/spaces/garden/members", data={"members": "alice:owns", "confirmed": yes}, headers=HOST)
     assert resp.status_code == 303 and "members = alice:owns\n" in space_file(wiki, "garden")
     for members, said in (("alice", "keeps an owner"), ("alice:owns, bob:reads", "can't be given reads"),
                           ("alice:owns, ghost", "names no user or group"), ("everyone:owns, alice:owns", "isn't an entry")):
@@ -338,8 +355,7 @@ def test_an_admin_who_lets_themselves_in_is_seen_to(client, wiki):
     garden(client, wiki)
     sign_in(client, "dana")
     for members in ("bob:writes, alice:owns, dana", "bob:writes, alice:owns"):
-        resp = client.post("/spaces/garden/members", data={"members": members, "confirmed": members.replace("dana", "dana:writes")}, headers=HOST)
-        assert resp.status_code == 303, body(resp)[:300]
+        assert set_members(client, "garden", members).status_code == 303
     sign_in(client, "bob")
     row = page(client).split('data-space="garden"', 1)[1].split("\n  </li>", 1)[0]   # its changes are a list in it
     assert "Manage…" in row and 'action="/spaces/garden/members"' not in row       # read only
