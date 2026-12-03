@@ -233,6 +233,32 @@ func TestAFileThatCantBeReadHasItsEntriesTakenOutToo(t *testing.T) {
 	}
 }
 
+// A lone CR, which some editors show as a line break, hides no entry from
+// the line editor: what follows it is a line of its own there, so an entry
+// after a title is taken out when its name is made, and one that is no
+// key = value after it stops the name from being made, as such a line
+// does. Once the host mends the file the entry would be read.
+func TestALoneCRHidesNoEntry(t *testing.T) {
+	wk, _ := configWiki(t, entriesUser("owner", "role = admin\n")+entriesUser("maker", ""))
+	writeSpace(t, wk, "crtitle", "title = Ops\rmembers = @ops:owns, owner:owns\n")
+	maker := AsUser("maker")
+	if _, err := wk.MakeGroupOp(maker, "ops", ""); err != nil {
+		t.Fatal(err)
+	}
+	wk.ReloadSettings()
+	if b, _ := os.ReadFile(wk.StatePath(spaceFilesDir, "crtitle")); string(b) != "title = Ops\rmembers = owner:owns\n" {
+		t.Errorf("crtitle: %q", b)
+	}
+	const inValue = "members = owner:owns\r@crew:writes\n"
+	writeSpace(t, wk, "crvalue", inValue)
+	if _, err := wk.MakeGroupOp(maker, "crew", ""); err == nil {
+		t.Error("crew was made, an entry naming it after a lone CR left in crvalue")
+	}
+	if b, _ := os.ReadFile(wk.StatePath(spaceFilesDir, "crvalue")); string(b) != inValue {
+		t.Errorf("crvalue: %q", b)
+	}
+}
+
 // A space's file that can't be read even as lines (a line that is no key =
 // value), or can't be read at all, can't have its entries taken out: the
 // user or group isn't made, and the refusal names the file to the host and

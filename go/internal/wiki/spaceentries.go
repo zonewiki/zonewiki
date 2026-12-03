@@ -32,6 +32,7 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 	"zonewiki/internal/atomicfile"
 )
 
@@ -191,6 +192,12 @@ func (wk *Wiki) rewriteSpaceMembers(by, name string, change map[string]string) e
 // file's byte order mark too, as is the key of a line that changes. An
 // error for a line that is no key = value, comment or section: what it
 // says can't be told, so no name it may hold can be taken out of it.
+//
+// A lone \r inside a line, or another character some editor shows as a
+// line break (lineBreak), starts a line of its own here, though the file
+// is read as one line there: an entry after it ("title = x\rmembers =
+// @ops:owns") would be read once an editor mended the file, so it is
+// taken out as one on a line of its own is.
 func rewrittenLines(text string, change map[string]string, log *spaceLogLine) (string, error) {
 	lines := strings.Split(text, "\n")
 	for i, raw := range lines {
@@ -199,26 +206,55 @@ func rewrittenLines(text string, change map[string]string, log *spaceLogLine) (s
 		if i == 0 && strings.HasPrefix(l, "\ufeff") {
 			l, bom = l[len("\ufeff"):], "\ufeff"
 		}
-		t := strings.TrimSpace(l)
-		if t == "" || strings.HasPrefix(t, "#") || strings.HasPrefix(t, "[") && strings.HasSuffix(t, "]") {
-			continue
-		}
-		key, value, found := strings.Cut(l, "=")
-		if !found || strings.TrimSpace(key) == "" {
-			return "", fmt.Errorf("line %d is no key = value", i+1)
-		}
-		if slices.Contains([]string{"title", "archived", "listed", "ended"}, strings.ToLower(strings.TrimSpace(key))) {
-			continue
-		}
-		if now, ok := rewrittenMembers(value, change, log); ok {
-			l = key + "=" + now
-			if cr {
-				l += "\r"
+		var out strings.Builder
+		for {
+			at := strings.IndexFunc(l, lineBreak)
+			body, brk := l, ""
+			if at >= 0 {
+				_, size := utf8.DecodeRuneInString(l[at:])
+				body, brk, l = l[:at], l[at:at+size], l[at+size:]
 			}
-			lines[i] = bom + l
+			now, err := rewrittenLine(body, change, log)
+			if err != nil {
+				return "", fmt.Errorf("line %d is no key = value", i+1)
+			}
+			out.WriteString(now + brk)
+			if at < 0 {
+				break
+			}
 		}
+		if cr {
+			out.WriteString("\r")
+		}
+		lines[i] = bom + out.String()
 	}
 	return strings.Join(lines, "\n"), nil
+}
+
+// lineBreak: r is a character some editor shows as a line break, in a
+// line Zonewiki reads as one (it splits a file at \n alone).
+func lineBreak(r rune) bool {
+	return r == '\r' || r == '\v' || r == '\f' || r == '\u0085' || r == '\u2028' || r == '\u2029'
+}
+
+// rewrittenLine: one line l of a space's file (rewrittenLines), without
+// its line break, with change made where it may hold entries.
+func rewrittenLine(l string, change map[string]string, log *spaceLogLine) (string, error) {
+	t := strings.TrimSpace(l)
+	if t == "" || strings.HasPrefix(t, "#") || strings.HasPrefix(t, "[") && strings.HasSuffix(t, "]") {
+		return l, nil
+	}
+	key, value, found := strings.Cut(l, "=")
+	if !found || strings.TrimSpace(key) == "" {
+		return "", errors.New("no key = value")
+	}
+	if slices.Contains([]string{"title", "archived", "listed", "ended"}, strings.ToLower(strings.TrimSpace(key))) {
+		return l, nil
+	}
+	if now, ok := rewrittenMembers(value, change, log); ok {
+		return key + "=" + now, nil
+	}
+	return l, nil
 }
 
 // rewrittenMembers: a members value with change made (rewriteEntries), and
