@@ -735,7 +735,7 @@ func (wk *Wiki) WatchKey(user Asker, page, folder string) string {
 // doesn't say.
 //
 // A connection that was given less than its user sees (Narrowed: not their
-// private place, or only some groups, whichever those are) names only a
+// private place, or only some spaces, whichever those are) names only a
 // folder it reaches: what a user watches is theirs, one file for all their
 // connections and their browser, so a watch of a place it wasn't given, set
 // or taken away, would be a change to what it wasn't let into. Every folder
@@ -743,7 +743,7 @@ func (wk *Wiki) WatchKey(user Asker, page, folder string) string {
 // whether there is such a group or user: the answer tells it nothing of
 // its user's other places. That there is a limit is all that is read here;
 // which places it reaches is CanSee's (Place.member). Not compared with the
-// groups its user is in today: a connection given exactly those would be
+// spaces its user is in today: a connection given exactly those would be
 // told, by a folder taken or refused, whether they are in another.
 func (wk *Wiki) watchesFolder(user Asker, folder string) bool {
 	return folder != "" && wk.SafePath(folder+"/page") != "" && (!user.Narrowed() || wk.CanSee(user, folder+"/page"))

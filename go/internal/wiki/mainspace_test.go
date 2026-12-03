@@ -155,7 +155,8 @@ func narrowedMain(t *testing.T) *Wiki {
 // grep's folders (the top and its folders only to who is in it), the
 // uploads (none kept for who isn't), the task store (no shared task file
 // read for who isn't), the tasks every reader of a page sees (the shared
-// ones only where every reader is in the main space).
+// ones only in the main space itself, where every reader is in it: a
+// connection given a made space alone may lack the main space).
 func TestWhatReadsTheMainSpacesFilesAsksItsList(t *testing.T) {
 	wk := narrowedMain(t)
 	writePages(t, wk, "plans", "notes/x", "spaces/~bob/mine")
@@ -182,7 +183,7 @@ func TestWhatReadsTheMainSpacesFilesAsksItsList(t *testing.T) {
 	writeSpace(t, wk, "everyone", "members = everyone\n") // no space's name: never read
 	writeSpace(t, wk, "all", "members = everyone\n")
 	writeSpace(t, wk, "devs", "members = @dev\n")
-	for slug, want := range map[string]bool{"plans": true, "spaces/devs/x": true, "spaces/all/x": false, "spaces/~bob/x": false} {
+	for slug, want := range map[string]bool{"plans": true, "spaces/devs/x": false, "spaces/all/x": false, "spaces/~bob/x": false} {
 		got := wk.PlaceOf(slug).tasksEveryReaderSees(wk, []string{task.ID})[task.ID] != nil
 		if got != want {
 			t.Errorf("%s: the shared task's title %v, want %v", slug, got, want)
@@ -256,7 +257,7 @@ func TestTheWikisGuideIsAPlaceOfItsOwn(t *testing.T) {
 		t.Error("a page of a made space the wiki's guide names left its space")
 	}
 	bob, dana, alice := AsUser("bob"), AsUser("dana"), AsUser("alice")
-	for _, user := range []Asker{bob, alice, dana, {Name: "bob", NoPrivate: true, ReadOnly: true}, bob.WithGroups(nil)} {
+	for _, user := range []Asker{bob, alice, dana, {Name: "bob", NoPrivate: true, ReadOnly: true}, bob.WithSpaces([]string{"main"})} {
 		if !wk.CanSee(user, "wiki-guide") || !wk.CanSee(user, "notes/style") || !wk.CanSee(user, "AGENTS") {
 			t.Errorf("%+v doesn't read the wiki's guide", user)
 		}

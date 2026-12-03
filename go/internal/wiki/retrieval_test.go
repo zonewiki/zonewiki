@@ -1399,7 +1399,7 @@ func TestTheSharedIndexIsChosenByItsPlace(t *testing.T) {
 		"bob":                        {User: wiki.AsUser("bob")},
 		"a visitor":                  visitorRq,
 		"alice's connection, less":   {User: wiki.Asker{Name: "alice", NoPrivate: true}},
-		"alice's connection, groups": {User: wiki.Asker{Name: "alice", OnlyGroups: true}},
+		"alice's connection, groups": {User: wiki.Asker{Name: "alice", OnlySpaces: true, Spaces: "main"}},
 	}
 	for who, rq := range askers {
 		var visible []*wiki.SearchDoc
@@ -1503,12 +1503,12 @@ func TestEveryAskerReadsTheIndexesOfTheirPlaces(t *testing.T) {
 		"no one":                                {wiki.Asker{}, []string{"everyone's"}},
 		"someone who is no user":                {wiki.AsUser("mallory"), []string{"everyone's"}},
 		"a connection without the private":      {wiki.Asker{Name: "alice", NoPrivate: true}, []string{"everyone's", "dev's", "ops's", "product's"}},
-		"a connection with one group":           {wiki.AsUser("alice").WithGroups([]string{"dev"}), []string{"everyone's", "alice's", "dev's"}},
-		"a connection with one group, no more":  {wiki.Asker{Name: "alice", NoPrivate: true}.WithGroups([]string{"ops"}), []string{"everyone's", "ops's"}},
-		"a connection with a group not theirs":  {wiki.AsUser("carol").WithGroups([]string{"ops"}), []string{"everyone's"}},
-		"a connection with no group":            {wiki.AsUser("alice").WithGroups(nil), []string{"everyone's", "alice's"}},
+		"a connection with one group":           {wiki.AsUser("alice").WithSpaces([]string{"main", "dev"}), []string{"everyone's", "alice's", "dev's"}},
+		"a connection with one group, no more":  {wiki.Asker{Name: "alice", NoPrivate: true}.WithSpaces([]string{"main", "ops"}), []string{"everyone's", "ops's"}},
+		"a connection with a group not theirs":  {wiki.AsUser("carol").WithSpaces([]string{"main", "ops"}), []string{"everyone's"}},
+		"a connection with no group":            {wiki.AsUser("alice").WithSpaces([]string{"main"}), []string{"everyone's", "alice's"}},
 		"a connection that only reads":          {wiki.Asker{Name: "alice", ReadOnly: true}, []string{"everyone's", "alice's", "dev's", "ops's", "product's"}},
-		"a viewer's connection, with one group": {wiki.AsUser("vera").WithGroups([]string{"dev"}), []string{"everyone's", "dev's"}},
+		"a viewer's connection, with one group": {wiki.AsUser("vera").WithSpaces([]string{"main", "dev"}), []string{"everyone's", "dev's"}},
 	}
 	reads := func(who string, d *wiki.SearchDoc) bool {
 		k := kinds[d]

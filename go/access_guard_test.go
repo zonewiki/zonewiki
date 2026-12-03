@@ -241,7 +241,7 @@ func TestTheKeptFoldersAreBuiltInOnePlace(t *testing.T) {
 	today := map[string]int{
 		"commands.go userCommand.remove":                 3, // its messages: without users spaces/ is an ordinary folder
 		"internal/wiki/configfile.go takeSettings":       1, // the same, why a change waits for a restart
-		"internal/mcp/mcpargs.go Tools.NotYours":         5, // a refusal, naming the folder
+		"internal/mcp/mcpargs.go Tools.NotYours":         1, // a refusal, naming the folder
 		"internal/wiki/merge.go CommitOthersDrafts":      1, // what lies uncommitted in the folder
 		"internal/wiki/pages.go pageFolders":             1, // spaces/ itself, no folder for a page
 		"internal/web/server.go Server.LogStartWarnings": 4, // the start's warnings
@@ -371,7 +371,7 @@ func TestMembershipIsAskedInOnePlace(t *testing.T) {
 	}
 	names := map[string]int{
 		"internal/web/importsweb.go Server.showImport":  1, // Import pages' form: the groups it offers
-		"internal/web/oauth.go Server.chooseReach":      1, // the groups a connection can be given: a grant keeps their names
+		"internal/web/oauth.go Server.reachableSpaces":  1, // the spaces a connection can be given: a grant keeps their names
 		"internal/wiki/private.go ShareTargets":         1, // Share…'s dialog names the group a page would go to
 		"internal/web/routes.go Server.pageRoutes":      1, // New page's form: the groups it offers
 		"internal/web/routes.go Server.tasksPageViewOf": 1, // New list…'s form: the groups it offers
@@ -393,16 +393,16 @@ func TestMembershipIsAskedInOnePlace(t *testing.T) {
 }
 
 // What a connection was given less than its user sees (Asker.NoPrivate,
-// Asker.OnlyGroups: HasPrivate, HasGroup, Narrowed) decides in one function,
+// Asker.OnlySpaces: HasPrivate, HasSpace, Narrowed) decides in one function,
 // Place.member, which every question about who is in a place asks: read
 // anywhere else, a limit holds at that door and not at the next. Counted in
-// every file, membership.go too: a call of HasPrivate, HasGroup, Narrowed or
-// WithGroups and a read of NoPrivate or OnlyGroups on anything that isn't
+// every file, membership.go too: a call of HasPrivate, HasSpace, Narrowed or
+// WithSpaces and a read of NoPrivate or OnlySpaces on anything that isn't
 // one of this package's own types (a grant's less has fields of those names:
 // what a connection was given, kept as data in grants.go and shown and
 // chosen in oauth.go and on the Assistants page, none of which decides who
 // sees what), and those fields set in an asker written out. Not seen:
-// Asker.Groups, which says nothing without OnlyGroups, a limit read in
+// Asker.Spaces, which says nothing without OnlySpaces, a limit read in
 // go/internal/ (the asker's own package), and code that decides by a
 // function that asks here (LacksPrivate, hasPrivate). One read asks only
 // whether there is a limit, not what it reaches: watchesFolder, where a person
@@ -411,16 +411,16 @@ func TestMembershipIsAskedInOnePlace(t *testing.T) {
 // and for one a folder's move would carry.
 func TestAConnectionsLimitsDecideInOnePlace(t *testing.T) {
 	today := map[string]int{
-		"internal/wiki/membership.go Place.member":               2, // the one place they decide: HasPrivate for a user's place, HasGroup for a group's
-		"internal/wiki/membership.go Place.tasksEveryReaderSees": 1, // WithGroups(nil): makes an asker of no group to ask as, for what every reader sees
+		"internal/wiki/membership.go Place.member":               2, // the one place they decide: HasPrivate for a user's place, HasSpace for the main space's and a made one's
+		"internal/wiki/membership.go Place.tasksEveryReaderSees": 1, // WithSpaces(nil): makes an asker of no space but the personal one to ask as, for what every reader sees
 		"internal/wiki/watch.go watchesFolder":                   1, // Narrowed: that there is a limit at all, then CanSee for what it reaches; for a folder's watch alone
-		"internal/wiki/grants.go Less.Asker":                     2, // makes a connection's asker from its grant: NoPrivate set, WithGroups
+		"internal/wiki/grants.go Less.Asker":                     2, // makes a connection's asker from its grant: NoPrivate set, WithSpaces
 	}
 	s := readSource(t)
 	found := s.outside(nil, func(n ast.Node) bool {
 		switch x := n.(type) {
 		case *ast.SelectorExpr:
-			if !slices.Contains([]string{"HasPrivate", "HasGroup", "Narrowed", "WithGroups", "NoPrivate", "OnlyGroups"}, x.Sel.Name) {
+			if !slices.Contains([]string{"HasPrivate", "HasSpace", "Narrowed", "WithSpaces", "NoPrivate", "OnlySpaces"}, x.Sel.Name) {
 				return false
 			}
 			if sel := s.info.Selections[x]; sel != nil && s.own(sel.Obj().Pkg()) {
@@ -435,7 +435,7 @@ func TestAConnectionsLimitsDecideInOnePlace(t *testing.T) {
 			}
 			for _, e := range x.Elts {
 				if kv, ok := e.(*ast.KeyValueExpr); ok {
-					if key, ok := kv.Key.(*ast.Ident); ok && (key.Name == "NoPrivate" || key.Name == "OnlyGroups") {
+					if key, ok := kv.Key.(*ast.Ident); ok && (key.Name == "NoPrivate" || key.Name == "OnlySpaces") {
 						return true
 					}
 				}
@@ -443,9 +443,9 @@ func TestAConnectionsLimitsDecideInOnePlace(t *testing.T) {
 		}
 		return false
 	})
-	holdTo(t, []string{"Place.member (membership.go)"}, found, today, "what a connection was given less (HasPrivate, HasGroup, Narrowed, NoPrivate, OnlyGroups, WithGroups)",
+	holdTo(t, []string{"Place.member (membership.go)"}, found, today, "what a connection was given less (HasPrivate, HasSpace, Narrowed, NoPrivate, OnlySpaces, WithSpaces)",
 		"Ask the place: Place.Own or Place.Sees for one thing, hasPrivate or LacksPrivate for the asker's own private place, "+
-			"SpacePlaces or SpacesFor for their groups; a limit is applied in Place.member and nowhere else.")
+			"SpacePlaces or SpacesFor for their spaces; a limit is applied in Place.member and nowhere else.")
 }
 
 // What a place is, and where it is kept, doesn't depend on who asks: place.go

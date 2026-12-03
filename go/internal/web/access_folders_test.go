@@ -22,9 +22,9 @@ func TestTheKeptFoldersInWords(t *testing.T) {
 		"[user bob]\npassword = "+wiki.HashPassword("bob-pw")+"\n[user carol]\npassword = "+wiki.HashPassword("carol-pw")+"\ngroups = ops\n")
 	note, _, _ := strings.Cut(mcp.For(wk).GroupsNote(wiki.AsUser("alice")), " the people")
 	for _, c := range []struct{ got, want string }{
-		{mcp.For(wk).NotYours("spaces/x/y", wiki.AsUser("alice")), `"spaces/x/y": of spaces/, only the folders of the groups you are in are yours to read or write (spaces/dev/, spaces/ops/)`},
-		{mcp.For(wk).NotYours("Spaces/x", wiki.AsUser("carol")), `"Spaces/x": of spaces/, only the folders of the groups you are in are yours to read or write (spaces/ops/)`},
-		{mcp.For(wk).NotYours("spaces/x/y", wiki.AsUser("bob")), `"spaces/x/y": spaces/ holds the groups' folders, which only a group's members see, and you are in no group`},
+		{mcp.For(wk).NotYours("spaces/x/y", wiki.AsUser("alice")), `"spaces/x/y": of spaces/, only the folders of the spaces you are in are yours to read or write (spaces/dev/, spaces/ops/)`},
+		{mcp.For(wk).NotYours("Spaces/x", wiki.AsUser("carol")), `"Spaces/x": of spaces/, only the folders of the spaces you are in are yours to read or write (spaces/ops/)`},
+		{mcp.For(wk).NotYours("spaces/x/y", wiki.AsUser("bob")), `"spaces/x/y": spaces/ holds the spaces' folders, which only a space's members see, and you are in no space`},
 		{mcp.For(wk).NotYours("spaceſ/x/y", wiki.AsUser("bob")), `"spaceſ/x/y": of spaces/, only your own folder spaces/~bob/ is yours to read or write`}, // ToLower keeps ſ
 		{mcp.For(wk).NotYours("spaces/~carol/x", wiki.AsUser("bob")), `"spaces/~carol/x": of spaces/, only your own folder spaces/~bob/ is yours to read or write`},
 		{wk.NotYoursFolder("spaces/dev/x").String(), "that folder is a group's you aren't in"},

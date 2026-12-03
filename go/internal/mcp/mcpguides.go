@@ -372,22 +372,42 @@ func (tl *Tools) instructionsWithGuide(user asker.Asker) string {
 	return tl.instructionsFor(mcpInstructions + tl.GroupsNote(user))
 }
 
-// GroupsNote: for a user who is in a group, where its pages are and who
-// sees them, said with the instructions: an assistant that files a page
-// must know that the folder decides who reads it.
+// GroupsNote: with users, which spaces are reached here and who sees
+// each, said with the instructions: an assistant that files a page must
+// know that the folder decides who reads it. It names the spaces the asker
+// reaches (a connection given less, only those) and no other, and says so
+// where the main space isn't among them. Nothing for one who reaches the
+// main space and no made space.
 func (tl *Tools) GroupsNote(user asker.Asker) string {
-	in := tl.wk.SpacePlaces(user)
-	if len(in) == 0 {
+	if tl.wk.Settings().Users == nil {
 		return ""
 	}
+	in := tl.wk.SpacePlaces(user)
 	folders := make([]string, len(in))
 	for i, p := range in {
 		folders[i] = p.Folder() + "/"
 	}
-	return "\n\nWhere a page is kept is who sees it: " + wiki.UserFolder(user.Name) + "/ only this user, " +
-		strings.Join(folders, ", ") + " the people in that group, anywhere else everyone who uses the wiki. " +
-		"File what is meant for a group in its folder, and don't copy from a narrower place into a wider one unless the user says so; " +
+	var where []string
+	if own := tl.wk.PrivateFolder(user); own != "" && !tl.wk.LacksPrivate(user) {
+		where = append(where, own+"/ only this user")
+	}
+	if len(in) > 0 {
+		where = append(where, strings.Join(folders, ", ")+" the people in that space")
+	}
+	rule := "File what is meant for a space in its folder, and don't copy from a narrower place into a wider one unless the user says so; " +
 		"a page moves to more people; back to fewer only by an admin, or by whoever shared it while nobody else has changed it."
+	switch {
+	case wiki.Everyone().Sees(tl.wk, user):
+		if len(in) == 0 {
+			return ""
+		}
+		return "\n\nWhere a page is kept is who sees it: " + strings.Join(append(where, "anywhere else everyone who uses the wiki"), ", ") + ". " + rule
+	case len(where) == 0:
+		return "\n\nNo space of this wiki is reached here, the main space neither: only the wiki's guide is read, and nothing can be written."
+	}
+	return "\n\nOnly these spaces are reached here: " + strings.Join(tl.yourFolders(user), ", ") +
+		". The main space, every page outside the spaces' folders, is not: nothing there is read or written. " +
+		"Where a page is kept is who sees it: " + strings.Join(where, ", ") + ". " + rule
 }
 
 // instructionsFor: base (the server's instructions, with what holds for

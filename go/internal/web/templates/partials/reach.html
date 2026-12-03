@@ -17,11 +17,11 @@
 <fieldset class="oauth-may oauth-sees">
   <legend>What may it see?</legend>
   <input type="hidden" name="choose" value="1">
-  <label><input type="checkbox" checked disabled> <span><strong>The shared wiki</strong>: the pages and tasks everyone here sees.</span></label>
-  <label><input type="checkbox" name="see" value="private"{{if .Private}} checked{{end}}{{if and .Change .HadOwn}} data-had{{end}}> <span><strong>Your private pages, notes and tasks</strong>, your Inbox among them.</span></label>
-  {{- range .Groups}}
-  <label><input type="checkbox" name="see" value="group:{{.Name}}"{{if .Given}} checked{{end}}{{if and $.Change .Had}} data-had{{end}}> <span>The group <strong>{{.Name}}</strong>: its pages and its lists.</span></label>
+  {{- range .Spaces}}
+  <label><input type="checkbox" name="see" value="space:{{.Name}}"{{if .Given}} checked{{end}}{{if and $.Change .Had}} data-had{{end}}> <span>The space <strong>{{.Title}}</strong>{{if .Main}}, the main space{{end}}: its pages and its lists.</span></label>
   {{- end}}
+  <label><input type="checkbox" name="see" value="private"{{if .Private}} checked{{end}}{{if and .Change .HadOwn}} data-had{{end}}> <span><strong>Your private pages, notes and tasks</strong>, your Inbox among them.</span></label>
+  <p class="users-help">With nothing ticked it reads the wiki's guide alone.</p>
 </fieldset>
 {{- end}}
 {{- end}}

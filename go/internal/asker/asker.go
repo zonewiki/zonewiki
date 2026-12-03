@@ -26,31 +26,34 @@ type Asker struct {
 	// NoPrivate: it wasn't given its user's private place: their private
 	// pages, notes and tasks are not there for it.
 	NoPrivate bool
-	// OnlyGroups: of its user's groups it was given only those in Groups
-	// (space-separated; none: no group's pages and lists). False: every
-	// group its user is in, also one they join later.
-	OnlyGroups bool
-	Groups     string
+	// OnlySpaces: of its user's spaces it was given only those in Spaces
+	// (space-separated names, the main space's among them as "main"; none:
+	// no space at all). False: every space its user is in, also one they
+	// join later.
+	OnlySpaces bool
+	Spaces     string
 }
 
 // HasPrivate: its user's private place is there for it.
 func (a Asker) HasPrivate() bool { return !a.NoPrivate }
 
-// HasGroup: the group's place is there for it, if its user is in the group
-// (which is asked where the groups are: this only ever takes away).
-func (a Asker) HasGroup(group string) bool {
-	return !a.OnlyGroups || slices.Contains(strings.Fields(a.Groups), group)
+// HasSpace: the space of that name is there for it, if its user is in the
+// space (which is asked where the spaces' lists are: this only ever takes
+// away).
+func (a Asker) HasSpace(name string) bool {
+	return !a.OnlySpaces || slices.Contains(strings.Fields(a.Spaces), name)
 }
 
 // Narrowed: it was given less than its user sees (not: less than they may
 // change, ReadOnly).
-func (a Asker) Narrowed() bool { return a.NoPrivate || a.OnlyGroups }
+func (a Asker) Narrowed() bool { return a.NoPrivate || a.OnlySpaces }
 
-// WithGroups: a given only these of its user's groups.
-func (a Asker) WithGroups(groups []string) Asker {
-	groups = slices.Clone(groups)
-	slices.Sort(groups)
-	a.OnlyGroups, a.Groups = true, strings.Join(slices.Compact(groups), " ")
+// WithSpaces: a given only these of its user's spaces, by name (the main
+// space's "main"); none: no space at all.
+func (a Asker) WithSpaces(names []string) Asker {
+	names = slices.Clone(names)
+	slices.Sort(names)
+	a.OnlySpaces, a.Spaces = true, strings.Join(slices.Compact(names), " ")
 	return a
 }
 

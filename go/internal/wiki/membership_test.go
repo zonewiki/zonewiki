@@ -55,16 +55,19 @@ func memberAskers() map[string]Asker {
 		"no one":                              {},
 		"no user of the wiki":                 AsUser("stranger"),
 		"alice's, without her private place":  {Name: "alice", NoPrivate: true},
-		"alice's, with dev alone":             alice.WithGroups([]string{"dev"}),
-		"alice's, with product alone":         alice.WithGroups([]string{"product"}),
-		"alice's, with a group she isn't in":  alice.WithGroups([]string{"design", "ops"}),
-		"alice's, with no group":              alice.WithGroups(nil),
-		"alice's, with neither":               Asker{Name: "alice", NoPrivate: true}.WithGroups(nil),
+		"alice's, with dev alone":             alice.WithSpaces([]string{"main", "dev"}),
+		"alice's, with product alone":         alice.WithSpaces([]string{"main", "product"}),
+		"alice's, with a group she isn't in":  alice.WithSpaces([]string{"main", "design", "ops"}),
+		"alice's, with no group":              alice.WithSpaces([]string{"main"}),
+		"alice's, with neither":               Asker{Name: "alice", NoPrivate: true}.WithSpaces([]string{"main"}),
 		"alice's, that only reads":            {Name: "alice", ReadOnly: true},
-		"vera's, with no group":               AsUser("vera").WithGroups(nil),
+		"vera's, with no group":               AsUser("vera").WithSpaces([]string{"main"}),
 		"carol's, without her private place":  {Name: "carol", NoPrivate: true},
 		"the task store's every reader":       taskfiles.Everyone,
-		"alice's, read-only with ops, no own": Asker{Name: "alice", ReadOnly: true, NoPrivate: true}.WithGroups([]string{"ops"}),
+		"alice's, read-only with ops, no own": Asker{Name: "alice", ReadOnly: true, NoPrivate: true}.WithSpaces([]string{"main", "ops"}),
+		"alice's, with dev, not the main one": alice.WithSpaces([]string{"dev"}),
+		"alice's, with no space at all":       Asker{Name: "alice", NoPrivate: true}.WithSpaces(nil),
+		"dana's, with no space":               AsUser("dana").WithSpaces(nil),
 	}
 }
 
@@ -111,6 +114,9 @@ func TestWhoIsInAPlace(t *testing.T) {
 			"carol's, without her private place":  "",
 			"the task store's every reader":       "everyone", // a member of nothing: it reads every owner's files by taskSpaces, not by a place
 			"alice's, read-only with ops, no own": "everyone ops",
+			"alice's, with dev, not the main one": "alice dev", // the main space is a space a limit names, main
+			"alice's, with no space at all":       "",
+			"dana's, with no space":               "", // an owner of the main space, not given it
 		}
 		for name, user := range memberAskers() {
 			if got := in(wk, user); got != want[name] {
@@ -128,8 +134,11 @@ func TestWhoIsInAPlace(t *testing.T) {
 		// user's whoever bears the name.
 		for name, user := range memberAskers() {
 			want := "everyone"
+			if !user.HasSpace(MainSpaceName) {
+				want = "" // a limit holds here too, though no form sets one without users
+			}
 			if slices.Contains([]string{"alice", "bob", "carol"}, user.Name) && user.HasPrivate() {
-				want += " " + user.Name
+				want = strings.TrimSpace(want + " " + user.Name)
 			}
 			if got := in(wk, user); got != want {
 				t.Errorf("%s is in %q, want %q", name, got, want)
@@ -139,6 +148,69 @@ func TestWhoIsInAPlace(t *testing.T) {
 			t.Error("a path in spaces/ without users: everyone's, with everyone in it")
 		}
 	})
+}
+
+// A connection's limit names spaces, the main space among them as main: a
+// connection given only a made space is in it and in no other, the main
+// space neither, as a user outside the main space is; given the main space
+// alone, in it alone; given no space, in none, but it reads the wiki's
+// guide, and only reads it, an admin's too. A space it was given that its
+// user isn't in it isn't in either, and a space its user joins later is
+// its only where it was given every space.
+func TestAConnectionsLimitNamesSpacesTheMainOneAmongThem(t *testing.T) {
+	wk := membersWiki(t)
+	guide := wk.PlaceOf(GuideSlug)
+	dana := AsUser("dana")
+	for _, c := range []struct {
+		name  string
+		user  Asker
+		guide membership
+	}{
+		{"dana herself", dana, asMember},
+		{"dana's, given everything", Less{}.Asker("dana"), asMember},
+		{"dana's, given the main space", Less{Spaces: &[]string{"main"}}.Asker("dana"), asMember},
+		{"dana's, given no space", Less{Spaces: &[]string{}}.Asker("dana"), asReader},
+		{"dana's, given a made space alone", Less{Spaces: &[]string{"dev"}}.Asker("dana"), asReader},
+		{"alice's, given no space and not her own", Less{NoPrivate: true, Spaces: &[]string{}}.Asker("alice"), asReader},
+		{"alice's, given dev alone", Less{Spaces: &[]string{"dev"}}.Asker("alice"), asReader},
+		{"alice herself", AsUser("alice"), asReader},
+	} {
+		if got := guide.member(wk, c.user); got != c.guide {
+			t.Errorf("%s: the wiki's guide %v, want %v", c.name, got, c.guide)
+		}
+		if writes := guide.writesGuide(wk, c.user); writes != (c.guide == asMember) {
+			t.Errorf("%s: writes the wiki's guide %v", c.name, writes)
+		}
+	}
+	// The doors that list a place: the main space and a made one alike.
+	onlyDev := Less{Spaces: &[]string{"dev"}}.Asker("alice")
+	if Everyone().Sees(wk, onlyDev) || !spacePlace("dev").Sees(wk, onlyDev) || spacePlace("ops").Sees(wk, onlyDev) {
+		t.Error("given dev alone: not the main space, dev, not ops")
+	}
+	if got := wk.SpacesFor(onlyDev); !slices.Equal(got, []string{"dev"}) {
+		t.Errorf("given dev alone, its spaces: %v", got)
+	}
+	if guide.Finds(wk, onlyDev) || !guide.Sees(wk, onlyDev) {
+		t.Error("given dev alone: the wiki's guide read by its name, and found in no list, as by who isn't in the main space")
+	}
+	none := Less{Spaces: &[]string{}}.Asker("alice")
+	if Everyone().Sees(wk, none) || len(wk.SpacePlaces(none)) > 0 || wk.PlaceOf("spaces/~alice/x").Sees(wk, none) != true {
+		t.Error("given no space: no space of the wiki's, her own still (it is limited apart)")
+	}
+	if wk.TaskFiles.Owners(none)[0] != taskmodel.UserOwner("alice") || len(wk.TaskFiles.Owners(none)) != 1 {
+		t.Errorf("given no space, the task store reads: %v", wk.TaskFiles.Owners(none))
+	}
+	// Given the main space alone, the main space and her own; a space she
+	// joins later isn't its, while one given everything has it.
+	onlyMain := Less{NoPrivate: true, Spaces: &[]string{"main"}}.Asker("alice")
+	all := Less{}.Asker("alice")
+	writeSpace(t, wk, "garden", "members = alice:writes\n")
+	switch {
+	case !Everyone().Sees(wk, onlyMain), spacePlace("garden").Sees(wk, onlyMain), wk.PlaceOf("spaces/~alice/x").Sees(wk, onlyMain):
+		t.Error("given the main space alone: it alone")
+	case !spacePlace("garden").Sees(wk, all):
+		t.Error("given everything: a space joined later")
+	}
 }
 
 // The questions the doors ask are member's answer, each for its own kind of
@@ -327,7 +399,7 @@ func TestWhoSeesATaskIsInItsFilesPlace(t *testing.T) {
 		{"carol, disabled", AsUser("carol"), ""},
 		{"a visitor", AsUser(Visitor), ""},
 		{"alice's, without her private place", Asker{Name: "alice", NoPrivate: true}, "shared devs"},
-		{"alice's, with no group", alice.WithGroups(nil), "shared private unsaved"},
+		{"alice's, with no group", alice.WithSpaces([]string{"main"}), "shared private unsaved"},
 	} {
 		var got []string
 		for _, f := range []struct{ name, id string }{{"shared", shared.ID}, {"private", private.ID}, {"devs", devs.ID}, {"unsaved", unsaved}} {

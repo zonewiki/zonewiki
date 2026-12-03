@@ -301,31 +301,55 @@ func (tl *Tools) pageOrSeenSlug(raw string, user asker.Asker) (string, error) {
 }
 
 // NotYours: the refusal of a page in spaces/ that isn't in user's own
-// folder, or in a group's folder of a group they aren't in (which says
-// nothing of whether it exists); or of what no one may write whoever asks
-// (wiki.NoOnesFolder: the name of spaces/ itself, private/, groups/).
+// folder, or in a made space's folder of a space they aren't in, or of one
+// outside spaces/ where the main space isn't theirs (a connection not given
+// it, a user not in it): each names the spaces that are theirs, and says
+// nothing of whether the page exists; or of what no one may write whoever
+// asks (wiki.NoOnesFolder: the name of spaces/ itself, private/, groups/).
 func (tl *Tools) NotYours(slug string, user asker.Asker) string {
 	if why, ok := tl.wk.NoOnesFolder(slug); ok {
 		return strconv.Quote(slug) + ": " + why.String()
 	}
-	if wiki.InGroupFolder(strings.ToLower(path.Clean(slug))) && tl.wk.Settings().Users != nil {
+	clean, spaces := strings.ToLower(path.Clean(slug)), wiki.SpacesFolder()
+	if tl.wk.Settings().Users != nil && !wiki.InUserFolder(clean) && !wiki.InGroupFolder(clean) && !wiki.Everyone().Sees(tl.wk, user) {
+		if yours := tl.yourFolders(user); len(yours) > 0 {
+			return strconv.Quote(slug) + ": outside " + spaces + "/ is the main space, which isn't among the spaces reached here; those are " +
+				strings.Join(yours, ", ")
+		}
+		return strconv.Quote(slug) + ": outside " + spaces + "/ is the main space, which isn't reached here, nor is any other space: only the wiki's guide is read"
+	}
+	if wiki.InGroupFolder(clean) && tl.wk.Settings().Users != nil {
 		if in := tl.wk.SpacePlaces(user); len(in) > 0 {
 			folders := make([]string, len(in))
 			for i, p := range in {
 				folders[i] = p.Folder()
 			}
-			return strconv.Quote(slug) + ": of " + wiki.SpacesFolder() + "/, only the folders of the groups you are in are yours to read or write (" +
+			return strconv.Quote(slug) + ": of " + spaces + "/, only the folders of the spaces you are in are yours to read or write (" +
 				strings.Join(folders, "/, ") + "/)"
 		}
-		return strconv.Quote(slug) + ": " + wiki.SpacesFolder() + "/ holds the groups' folders, which only a group's members see, and you are in no group"
+		return strconv.Quote(slug) + ": " + spaces + "/ holds the spaces' folders, which only a space's members see, and you are in no space"
 	}
 	if tl.wk.LacksPrivate(user) {
-		return strconv.Quote(slug) + ": " + wiki.SpacesFolder() + "/ holds the users' private folders, and this connection wasn't given yours"
+		return strconv.Quote(slug) + ": " + spaces + "/ holds the users' private folders, and this connection wasn't given yours"
 	}
 	if own := tl.wk.PrivateFolder(user); own != "" {
-		return strconv.Quote(slug) + ": of " + wiki.SpacesFolder() + "/, only your own folder " + own + "/ is yours to read or write"
+		return strconv.Quote(slug) + ": of " + spaces + "/, only your own folder " + own + "/ is yours to read or write"
 	}
-	return strconv.Quote(slug) + ": " + wiki.SpacesFolder() + "/ holds the users' private folders, which only their users see"
+	return strconv.Quote(slug) + ": " + spaces + "/ holds the users' private folders, which only their users see"
+}
+
+// yourFolders: the folders of the spaces user reaches outside the main
+// space, as a refusal or the instructions name them: their own where it is
+// there for them, then the made spaces' they are in, A–Z.
+func (tl *Tools) yourFolders(user asker.Asker) []string {
+	var out []string
+	if own := tl.wk.PrivateFolder(user); own != "" && !tl.wk.LacksPrivate(user) {
+		out = append(out, own+"/")
+	}
+	for _, p := range tl.wk.SpacePlaces(user) {
+		out = append(out, p.Folder()+"/")
+	}
+	return out
 }
 
 // similarPages: existing pages whose title or file name is close to a new

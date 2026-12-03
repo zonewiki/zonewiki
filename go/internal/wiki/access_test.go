@@ -569,16 +569,16 @@ func TestANarrowedAskerSeesLess(t *testing.T) {
 	}{
 		{alice, "plans spaces/~alice/diary spaces/dev/roadmap spaces/ops/runbook"},
 		{wiki.Asker{Name: "alice", NoPrivate: true}, "plans spaces/dev/roadmap spaces/ops/runbook"},
-		{alice.WithGroups([]string{"dev"}), "plans spaces/~alice/diary spaces/dev/roadmap"},
-		{alice.WithGroups(nil), "plans spaces/~alice/diary"},
-		{alice.WithGroups([]string{"hr", "dev"}), "plans spaces/~alice/diary spaces/dev/roadmap"}, // given a group she isn't in: nothing
-		{wiki.Asker{Name: "alice", NoPrivate: true}.WithGroups(nil), "plans"},
+		{alice.WithSpaces([]string{"main", "dev"}), "plans spaces/~alice/diary spaces/dev/roadmap"},
+		{alice.WithSpaces([]string{"main"}), "plans spaces/~alice/diary"},
+		{alice.WithSpaces([]string{"main", "hr", "dev"}), "plans spaces/~alice/diary spaces/dev/roadmap"}, // given a group she isn't in: nothing
+		{wiki.Asker{Name: "alice", NoPrivate: true}.WithSpaces([]string{"main"}), "plans"},
 	} {
 		if got := sees(c.user); got != c.want {
 			t.Errorf("%+v sees %q, want %q", c.user, got, c.want)
 		}
 	}
-	narrowed := wiki.Asker{Name: "alice", NoPrivate: true}.WithGroups([]string{"dev"})
+	narrowed := wiki.Asker{Name: "alice", NoPrivate: true}.WithSpaces([]string{"main", "dev"})
 	if got := wk.SpacesFor(narrowed); !reflect.DeepEqual(got, []string{"dev"}) {
 		t.Errorf("SpacesFor: %v", got)
 	}
@@ -596,13 +596,13 @@ func TestANarrowedAskerSeesLess(t *testing.T) {
 		{wiki.AsUser("bob"), "plans spaces/~alice spaces/dev spaces/ops spaces/hr spaces/~bob"},
 		{wiki.Asker{Name: "alice", ReadOnly: true}, "plans spaces/~alice spaces/dev spaces/ops spaces/hr spaces/~bob"},
 		{wiki.Asker{Name: "alice", NoPrivate: true}, "plans spaces/dev spaces/ops"},
-		{alice.WithGroups([]string{"dev"}), "plans spaces/~alice spaces/dev"},
-		{alice.WithGroups([]string{"ops", "dev"}), "plans spaces/~alice spaces/dev spaces/ops"},
-		{alice.WithGroups([]string{"dev", "ops", "hr"}), "plans spaces/~alice spaces/dev spaces/ops"},
-		{alice.WithGroups(nil), "plans spaces/~alice"},
+		{alice.WithSpaces([]string{"main", "dev"}), "plans spaces/~alice spaces/dev"},
+		{alice.WithSpaces([]string{"main", "ops", "dev"}), "plans spaces/~alice spaces/dev spaces/ops"},
+		{alice.WithSpaces([]string{"main", "dev", "ops", "hr"}), "plans spaces/~alice spaces/dev spaces/ops"},
+		{alice.WithSpaces([]string{"main"}), "plans spaces/~alice"},
 		{narrowed, "plans spaces/dev"},
 		{wiki.Asker{Name: "bob", NoPrivate: true}, "plans"},
-		{wiki.AsUser("bob").WithGroups(nil), "plans spaces/~bob"},
+		{wiki.AsUser("bob").WithSpaces([]string{"main"}), "plans spaces/~bob"},
 	} {
 		var got []string
 		for _, folder := range []string{"plans", "spaces/~alice", "spaces/dev", "spaces/ops", "spaces/hr", "spaces/~bob"} {
@@ -627,7 +627,7 @@ func TestANarrowedAskerSeesLess(t *testing.T) {
 	for _, key := range []string{"spaces/", "spaces/dev/", "spaces/ops/"} {
 		wk.SetWatch(alice, key, true)
 	}
-	onlyDev := alice.WithGroups([]string{"dev"})
+	onlyDev := alice.WithSpaces([]string{"main", "dev"})
 	moved := map[string]string{"spaces/dev/roadmap": "z/dev/roadmap"}
 	if wk.WatchesMoved(onlyDev, moved, "spaces", "z", false); keys() != "spaces/ spaces/ops/ z/dev/" {
 		t.Errorf("after one given dev moved spaces/ to z/: %s", keys())
@@ -868,7 +868,7 @@ func TestAGroupsEndAndRenameLeaveTheConnectionsAsTheyAre(t *testing.T) {
 	wk, _ := wikitest.ConfigWiki(t, "[user alice]\npassword = "+wiki.HashPassword("p")+"\ngroups = dev, ops\nrole = admin\n")
 	wikitest.WritePage(t, wk, "spaces/dev/plan.md")
 	alice := wiki.AsUser("alice")
-	only := func(g ...string) wiki.Less { return wiki.Less{Groups: &g} }
+	only := func(g ...string) wiki.Less { return wiki.Less{Spaces: &g} }
 	for client, l := range map[string]wiki.Less{"dev": only("dev"), "both": only("dev", "ops"), "ops": only("ops"), "all": {NoPrivate: true}} {
 		if _, _, err := wk.NewGrant("alice", client, wiki.HashToken(client), "example.org", l, func(string) bool { return true }); err != nil {
 			t.Fatal(err)
@@ -884,12 +884,12 @@ func TestAGroupsEndAndRenameLeaveTheConnectionsAsTheyAre(t *testing.T) {
 		}
 		for _, g := range grants {
 			w, limited := want[g.Client]
-			if limited != (g.Groups != nil) || limited && !slices.Equal(*g.Groups, w) {
-				t.Errorf("%s: %v, want %q", g.Client, g.Groups, w)
+			if limited != (g.Spaces != nil) || limited && !slices.Equal(*g.Spaces, w) {
+				t.Errorf("%s: %v, want %q", g.Client, g.Spaces, w)
 			}
 		}
-		if c := wk.AuthCodes.ByHash["code"].Less; c.Groups == nil || !slices.Equal(*c.Groups, want["dev"]) {
-			t.Errorf("the open code: %v", c.Groups)
+		if c := wk.AuthCodes.ByHash["code"].Less; c.Spaces == nil || !slices.Equal(*c.Spaces, want["dev"]) {
+			t.Errorf("the open code: %v", c.Spaces)
 		}
 	}
 	if _, err := wk.RenameGroupOp(alice, "ops", "apollo"); err != nil {
@@ -930,7 +930,7 @@ func TestAPlaceNobodyNamedIsNoOnes(t *testing.T) {
 	askers := func() []wiki.Asker {
 		alice := wiki.AsUser("alice")
 		return []wiki.Asker{alice, wiki.AsUser("bob"), wiki.AsUser("dana"), wiki.AsUser("vera"), wiki.AsUser(wiki.Visitor), wiki.AsUser("carol"), {},
-			{Name: "alice", NoPrivate: true}, {Name: "alice", ReadOnly: true}, alice.WithGroups(nil), alice.WithGroups([]string{"dev"})}
+			{Name: "alice", NoPrivate: true}, {Name: "alice", ReadOnly: true}, alice.WithSpaces([]string{"main"}), alice.WithSpaces([]string{"main", "dev"})}
 	}
 	// Unnamed, each way there is.
 	var unset wiki.Place
@@ -1158,7 +1158,7 @@ func TestWhoWritesAtAPlace(t *testing.T) {
 		{"a connection that only reads", wiki.Asker{Name: "alice", ReadOnly: true}, false, wiki.MsgReadOnlyConnection.With().String()},
 		{"a viewer's connection that only reads", wiki.Asker{Name: "vera", ReadOnly: true}, false, wiki.MsgReadOnly.With().String()},
 		{"a connection without the private place", wiki.Asker{Name: "alice", NoPrivate: true}, true, ""},
-		{"a connection without a group", wiki.Asker{Name: "alice", OnlyGroups: true}, true, ""},
+		{"a connection without a group", wiki.Asker{Name: "alice", OnlySpaces: true, Spaces: "main"}, true, ""},
 	}
 	check("with users", users)
 	// A visitor, who is there only in a public wiki: of pages by how it is
@@ -1187,7 +1187,7 @@ func TestWhoWritesAtAPlace(t *testing.T) {
 		{wiki.Asker{Name: "alice", ReadOnly: true}, "spaces/~alice/diary", "alice", true},
 		{wiki.Asker{Name: "alice", NoPrivate: true}, "spaces/~alice/diary", "alice", false},
 		{wiki.Asker{Name: "alice", NoPrivate: true}, "plans", "", true},
-		{wiki.Asker{Name: "alice", OnlyGroups: true}, "spaces/dev/roadmap", "@dev", false},
+		{wiki.Asker{Name: "alice", OnlySpaces: true, Spaces: "main"}, "spaces/dev/roadmap", "@dev", false},
 	} {
 		p, l := wk.PlaceOf(c.slug), wiki.ListInfo{Name: "l", Owner: c.owner}
 		if wk.CanSee(c.user, c.slug) != c.sees || wk.CanSeeList(c.user, l) != c.sees {

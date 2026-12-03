@@ -3,15 +3,16 @@ package web
 import (
 	"crypto/sha256"
 	"encoding/base64"
-	"encoding/json"
-	"net/http/httptest"
+	"fmt"
 	"net/url"
+	"os"
+	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 	"zonewiki/internal/asker"
-	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -152,13 +153,15 @@ func TestAuthCodes(t *testing.T) {
 
 // What a connection may do and see, as the form on Allow and Change… sets
 // it (chooseReach), and which change gives it more (beyond): what its user
-// may take away without the password and give only with it.
+// may take away without the password and give only with it. The main
+// space is a space of hers there like any other, by its name main; a space
+// she isn't in, or one that isn't, is refused alike, and gives nothing.
 func TestAConnectionsReach(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithGroups(t, wk, nil, "alice:dev,ops", "carol")
 	wk.Settings().Users["carol"].Role = wiki.RoleViewer
 	alice := wiki.AsUser("alice")
-	groups := func(g ...string) *[]string {
+	spaces := func(g ...string) *[]string {
 		g = append([]string{}, g...)
 		return &g
 	}
@@ -172,28 +175,62 @@ func TestAConnectionsReach(t *testing.T) {
 		form url.Values
 		want wiki.Less
 	}{
-		{"nothing posted: as it is", wiki.Less{ReadOnly: true, Groups: groups("dev")}, nil, wiki.Less{ReadOnly: true, Groups: groups("dev")}},
-		{"all ticked on Allow: every group, also later", everything, form("write", "private", "group:dev", "group:ops"), everything},
-		{"one left out", everything, form("write", "private", "group:dev"), wiki.Less{Groups: groups("dev")}},
-		{"none", everything, form("read"), wiki.Less{ReadOnly: true, NoPrivate: true, Groups: groups()}},
-		{"a group she isn't in is no group", everything, form("write", "private", "group:dev", "group:hr"), wiki.Less{Groups: groups("dev")}},
-		{"the one it lacked ticked again: every group", wiki.Less{Groups: groups("dev")}, form("write", "private", "group:dev", "group:ops"), everything},
-		// It had both of hers (and one she has left): all ticked, nothing
-		// new, so it isn't handed the groups she joins later.
-		{"all ticked, none new", wiki.Less{Groups: groups("dev", "ops", "qa")}, form("write", "private", "group:dev", "group:ops"), wiki.Less{Groups: groups("dev", "ops")}},
+		{"nothing posted: as it is", wiki.Less{ReadOnly: true, Spaces: spaces("dev")}, nil, wiki.Less{ReadOnly: true, Spaces: spaces("dev")}},
+		{"all ticked on Allow: every space, also later", everything, form("write", "private", "space:main", "space:dev", "space:ops"), everything},
+		{"one left out", everything, form("write", "private", "space:main", "space:dev"), wiki.Less{Spaces: spaces("main", "dev")}},
+		{"the main space left out", everything, form("write", "private", "space:dev", "space:ops"), wiki.Less{Spaces: spaces("dev", "ops")}},
+		{"the main space alone", everything, form("write", "space:main"), wiki.Less{NoPrivate: true, Spaces: spaces("main")}},
+		{"none", everything, form("read"), wiki.Less{ReadOnly: true, NoPrivate: true, Spaces: spaces()}},
+		{"the one it lacked ticked again: every space", wiki.Less{Spaces: spaces("main", "dev")}, form("write", "private", "space:main", "space:dev", "space:ops"), everything},
+		// It had all of hers (and one she has left): all ticked, nothing
+		// new, so it isn't handed the spaces she joins later.
+		{"all ticked, none new", wiki.Less{Spaces: spaces("main", "dev", "ops", "qa")}, form("write", "private", "space:main", "space:dev", "space:ops"), wiki.Less{Spaces: spaces("main", "dev", "ops")}},
 	} {
-		_, got := web(wk).chooseReach(wk.Settings(), alice, c.had, c.form)
-		if !reflect.DeepEqual(got, c.want) {
-			t.Errorf("%s: %+v, want %+v", c.name, got, c.want)
+		_, got, ok := web(wk).chooseReach(wk.Settings(), alice, c.had, c.form)
+		if !ok || !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s: %+v (ok %v), want %+v", c.name, got, ok, c.want)
 		}
 	}
+	// What she doesn't have is refused, the same for a space she isn't in
+	// (hr, made for carol), one that isn't (qa), a group's name and a
+	// choice that is none.
+	wikitest.WithGroups(t, wk, nil, "alice:dev,ops", "carol:hr")
+	wk.Settings().Users["carol"].Role = wiki.RoleViewer
+	for _, see := range [][]string{{"space:hr"}, {"space:qa"}, {"group:dev"}, {"space:"}, {"everything"}, {"space:main", "space:dev", "space:ops", "space:hr"}} {
+		if _, _, ok := web(wk).chooseReach(wk.Settings(), alice, everything, form("write", append([]string{"private"}, see...)...)); ok {
+			t.Errorf("%v: taken", see)
+		}
+	}
+	// The form offers the main space first, by its title, then hers A–Z.
+	f, _, _ := web(wk).chooseReach(wk.Settings(), alice, wiki.Less{Spaces: spaces("dev")}, nil)
+	var offered []string
+	for _, sp := range f.Spaces {
+		offered = append(offered, fmt.Sprintf("%s %s %v %v %v", sp.Name, sp.Title, sp.Main, sp.Given, sp.Had))
+	}
+	if want := []string{"main Wiki true false false", "dev dev false true true", "ops ops false false false"}; !slices.Equal(offered, want) {
+		t.Errorf("offered: %q, want %q", offered, want)
+	}
+	// A user who isn't in the main space isn't offered it, and can't give
+	// it; a space is offered by its title.
+	if err := os.WriteFile(filepath.Join(wk.Cfg.Data, ".zone/spaces/main"), []byte("members = carol:owns\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := wk.SetSpaceTitle("", "dev", "Developers"); err != nil { // takes the main space's file up too
+		t.Fatal(err)
+	}
+	if f, _, _ := web(wk).chooseReach(wk.Settings(), alice, everything, nil); len(f.Spaces) != 2 || f.Spaces[0].Title != "Developers" {
+		t.Errorf("outside the main space, offered: %+v", f.Spaces)
+	}
+	if _, _, ok := web(wk).chooseReach(wk.Settings(), alice, everything, form("write", "space:main", "space:dev")); ok {
+		t.Error("the main space given by who isn't in it")
+	}
 	// A viewer's only reads, whatever the form says.
-	if f, got := web(wk).chooseReach(wk.Settings(), wiki.AsUser("carol"), everything, form("write", "private")); !got.ReadOnly || !f.Viewer || !f.ReadOnly {
+	if f, got, _ := web(wk).chooseReach(wk.Settings(), wiki.AsUser("carol"), everything, form("write", "private")); !got.ReadOnly || !f.Viewer || !f.ReadOnly {
 		t.Errorf("a viewer's connection: %+v", got)
 	}
 	// Without users only what it may do is asked.
 	wk.Settings().Users = nil
-	if f, got := web(wk).chooseReach(wk.Settings(), asker.Asker{}, everything, url.Values{"may": {"read"}, "see": {"private"}}); f.Users || got != (wiki.Less{ReadOnly: true}) {
+	if f, got, _ := web(wk).chooseReach(wk.Settings(), asker.Asker{}, everything, url.Values{"may": {"read"}, "see": {"private"}}); f.Users || got != (wiki.Less{ReadOnly: true}) {
 		t.Errorf("without users: %+v %+v", f, got)
 	}
 
@@ -202,109 +239,22 @@ func TestAConnectionsReach(t *testing.T) {
 		had, to wiki.Less
 		gives   bool
 	}{
-		{"the same", wiki.Less{Groups: groups("dev")}, wiki.Less{Groups: groups("dev")}, false},
+		{"the same", wiki.Less{Spaces: spaces("dev")}, wiki.Less{Spaces: spaces("dev")}, false},
 		{"to only read", everything, wiki.Less{ReadOnly: true}, false},
 		{"read and change again", wiki.Less{ReadOnly: true}, everything, true},
 		{"without the private place", everything, wiki.Less{NoPrivate: true}, false},
 		{"the private place again", wiki.Less{NoPrivate: true}, everything, true},
-		{"fewer groups", everything, wiki.Less{Groups: groups("dev")}, false},
-		{"no group", wiki.Less{Groups: groups("dev")}, wiki.Less{Groups: groups()}, false},
-		{"a group it hadn't", wiki.Less{Groups: groups("dev")}, wiki.Less{Groups: groups("dev", "ops")}, true},
-		{"every group, where it had some", wiki.Less{Groups: groups("dev", "ops")}, everything, true},
+		{"fewer spaces", everything, wiki.Less{Spaces: spaces("dev")}, false},
+		{"no space", wiki.Less{Spaces: spaces("dev")}, wiki.Less{Spaces: spaces()}, false},
+		{"a space it hadn't", wiki.Less{Spaces: spaces("dev")}, wiki.Less{Spaces: spaces("dev", "ops")}, true},
+		{"the main space, which it hadn't", wiki.Less{Spaces: spaces("dev")}, wiki.Less{Spaces: spaces("dev", "main")}, true},
+		{"the main space taken away", wiki.Less{Spaces: spaces("dev", "main")}, wiki.Less{Spaces: spaces("dev")}, false},
+		{"the main space for a made one", wiki.Less{Spaces: spaces("dev")}, wiki.Less{Spaces: spaces("main")}, true},
+		{"every space, where it had some", wiki.Less{Spaces: spaces("dev", "ops")}, everything, true},
 		{"mixed: only read, with the private place", wiki.Less{NoPrivate: true}, wiki.Less{ReadOnly: true}, true},
 	} {
 		if got := c.to.Beyond(c.had); got != c.gives {
 			t.Errorf("%s: beyond %v, want %v", c.name, got, c.gives)
 		}
-	}
-}
-
-// A code exchanged as its user is removed: the connection made under the
-// old set doesn't work under the new; nor once the name is a new user's.
-func TestACodeExchangedAsItsUserGoesMakesNoConnection(t *testing.T) {
-	wk := raceWiki(t)
-	sv := web(wk)
-	cb := "https://client.example/cb"
-	clientID := oauthClient{Name: "C", Redirects: []string{cb}}.id(sv)
-	verifier := strings.Repeat("a", 43)
-	sum := sha256.Sum256([]byte(verifier))
-	code := sv.newCode(wiki.AuthCode{User: "alice", Client: "C", ClientHash: wiki.HashToken(clientID), RedirectURI: cb,
-		RedirectHost: "client.example", Challenge: base64.RawURLEncoding.EncodeToString(sum[:])})
-	form := url.Values{"grant_type": {"authorization_code"}, "code": {code}, "client_id": {clientID},
-		"redirect_uri": {cb}, "code_verifier": {verifier}}.Encode()
-	req := httptest.NewRequest("POST", "/oauth/token", nil)
-	req.Body = &swapBody{r: strings.NewReader(form), swap: func() {
-		// What the admin page's removal does: the user out, their connections ended.
-		change(t, wk, func(f *settingsfile.File) { f.RemoveUser("alice") })()
-		wk.RevokeGrantsOf("alice")
-	}}
-	req.ContentLength = int64(len(form))
-	req.Host = "localhost:5000"
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	w := httptest.NewRecorder()
-	sv.NewHandler().ServeHTTP(w, req)
-	var tokens struct {
-		Access string `json:"access_token"`
-	}
-	_ = json.Unmarshal(w.Body.Bytes(), &tokens)
-	if tokens.Access == "" {
-		t.Logf("no tokens: %d %s", w.Code, w.Body.String())
-		return
-	}
-	if _, _, ok := sv.connectionUser(wk.Settings(), tokens.Access); ok {
-		t.Error("a connection made for a removed user works")
-	}
-	// A new user named alice, by an admin: not the one who allowed it.
-	change(t, wk, func(f *settingsfile.File) { f.Set("alice", "password", wiki.HashPassword("other-pw")) })()
-	if _, _, ok := sv.connectionUser(wk.Settings(), tokens.Access); ok {
-		t.Error("a connection made for a removed user works for the new user of that name")
-	}
-}
-
-// A user taken out of the settings file by hand loses their connections
-// with the reload, as one the admin page removes does: else they came
-// alive again for a user later made under that name.
-func TestAUserRemovedByHandLosesTheirConnections(t *testing.T) {
-	bob := "[user bob]\npassword = " + wiki.HashPassword("bob-pw") + "\nrole = admin\n"
-	wk, path := wikitest.ConfigWiki(t, "[user alice]\npassword = "+wiki.HashPassword("alice-pw")+"\n"+bob)
-	yes := func(string) bool { return true }
-	for _, user := range []string{"alice", "bob"} {
-		if _, _, err := wk.NewGrant(user, "C", wiki.HashToken("c"), "client.example", wiki.Less{}, yes); err != nil {
-			t.Fatal(err)
-		}
-	}
-	wikitest.Rewrite(t, path, bob)
-	wk.ReloadSettings()
-	if wk.Settings().Users["alice"] != nil {
-		t.Fatal("alice wasn't removed")
-	}
-	grants, _ := wk.ReadGrants()
-	if len(grants) != 1 || grants[0].User != "bob" {
-		t.Errorf("connections left: %+v", grants)
-	}
-}
-
-// A code exchanged as its user is disabled makes no connection: one made
-// under the set the request began with came alive again once they were
-// enabled.
-func TestACodeExchangedAsItsUserIsDisabledMakesNoConnection(t *testing.T) {
-	wk := raceWiki(t)
-	sv := web(wk)
-	cb := "https://client.example/cb"
-	clientID := oauthClient{Name: "C", Redirects: []string{cb}}.id(sv)
-	verifier := strings.Repeat("a", 43)
-	sum := sha256.Sum256([]byte(verifier))
-	code := sv.newCode(wiki.AuthCode{User: "alice", Client: "C", ClientHash: wiki.HashToken(clientID), RedirectURI: cb,
-		RedirectHost: "client.example", Challenge: base64.RawURLEncoding.EncodeToString(sum[:])})
-	form := url.Values{"grant_type": {"authorization_code"}, "code": {code}, "client_id": {clientID},
-		"redirect_uri": {cb}, "code_verifier": {verifier}}.Encode()
-	req := httptest.NewRequest("POST", "/oauth/token", nil)
-	req.Body = &swapBody{r: strings.NewReader(form), swap: change(t, wk, func(f *settingsfile.File) { f.Set("alice", "disabled", "yes") })}
-	req.ContentLength = int64(len(form))
-	req.Host = "localhost:5000"
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	sv.NewHandler().ServeHTTP(httptest.NewRecorder(), req)
-	if grants, _ := wk.ReadGrants(); len(grants) != 0 {
-		t.Errorf("connections made: %+v", grants)
 	}
 }

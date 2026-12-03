@@ -56,7 +56,7 @@ type assistantView struct {
 type grantRow struct {
 	ID, Client, Redirect, Made, Used string
 	ReadOnly                         bool
-	Sees                             string    // what it sees, when that is less than its user does ("": all of it; Less.Sees)
+	Sees                             string    // what it sees, when that is less than its user does ("": all of it; ReachSaid)
 	had                              wiki.Less // what it was given less than its user has
 	Reach                            reach     // Change…'s choices (assistantData)
 	Open                             bool      // Change… comes back open: a change was refused (Error)
@@ -78,7 +78,7 @@ func (sv *Server) grantsOf(user string) []grantRow {
 				used = day.Format("2 Jan 2006")
 			}
 			rows = append(rows, grantRow{ID: g.ID, Client: g.Client, Redirect: g.Redirect,
-				Made: g.Made.In(sv.wk.Zone()).Format("2 Jan 2006"), Used: used, ReadOnly: g.ReadOnly, Sees: g.Sees(), had: g.Less})
+				Made: g.Made.In(sv.wk.Zone()).Format("2 Jan 2006"), Used: used, ReadOnly: g.ReadOnly, Sees: sv.wk.ReachSaid(g.Less), had: g.Less})
 		}
 	}
 	return rows
@@ -132,7 +132,7 @@ func (sv *Server) assistantData(r *http.Request) *assistantView {
 		BreadcrumbHTML: sv.breadcrumb(sv.newReq(r), sv.settingsCrumb(sv.newReq(r), "Assistant"), "", false, "", "")}
 	for i := range v.Connections {
 		c := &v.Connections[i]
-		c.Reach, _ = sv.chooseReach(s, userOf(r), c.had, nil)
+		c.Reach, _, _ = sv.chooseReach(s, userOf(r), c.had, nil)
 		c.Reach.Change = true
 		if sv.wk.Cfg.GitEnabled {
 			c.Changes = changesURL(wiki.ChangesOf{By: name, Via: wiki.ClientName(c.Client)}, 0)
@@ -331,7 +331,7 @@ func (sv *Server) assistantChangeRoute(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "The form can't be read.", http.StatusBadRequest)
 		return
 	}
-	chosen, to := sv.chooseReach(s, userOf(r), g.Less, r.PostForm)
+	chosen, to, yours := sv.chooseReach(s, userOf(r), g.Less, r.PostForm)
 	chosen.Change = true
 	// refuse: the page, with the connection's form open and why (kept: as
 	// chosen, else as it is now).
@@ -346,6 +346,10 @@ func (sv *Server) assistantChangeRoute(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		sv.showAssistant(w, r, status, v)
+	}
+	if !yours {
+		refuse(http.StatusForbidden, notYourSpace+" Nothing was changed.", true)
+		return
 	}
 	if to.Beyond(g.Less) {
 		if r.PostFormValue("password") == "" { // no guess: not counted

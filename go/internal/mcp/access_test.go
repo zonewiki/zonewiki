@@ -105,7 +105,7 @@ func TestAFolderMoveIsJudgedByWhereItsPagesGo(t *testing.T) {
 	wikitest.WithGroups(t, wk, nil, "alice:dev,ops", "bob")
 	wk.Settings().Users["alice"].Role = wiki.RoleAdmin // she moves to fewer readers
 	tl := toolsFor(wk)
-	onlyDev := asker.Asker{Name: "alice", NoPrivate: true, OnlyGroups: true, Groups: "dev"}
+	onlyDev := asker.Asker{Name: "alice", NoPrivate: true, OnlySpaces: true, Spaces: "dev main"}
 	for _, slug := range []string{"x/dev/a", "y/a"} {
 		if err := wk.CreatePageOp(wiki.AsUser("alice"), slug, "# A\n", ""); err != nil {
 			t.Fatal(err)
@@ -152,11 +152,11 @@ func TestNoOnesFolderIsSaidAsNoOnes(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob")
 	tl := toolsFor(wk)
-	onlyDev := asker.Asker{Name: "alice", NoPrivate: true, OnlyGroups: true, Groups: "dev"}
+	onlyDev := asker.Asker{Name: "alice", NoPrivate: true, OnlySpaces: true, Spaces: "dev main"}
 	for _, who := range []asker.Asker{onlyDev, wiki.AsUser("alice"), wiki.AsUser("bob")} {
 		for _, slug := range []string{"spaces", "Spaces", "private", "groups", "private/x", "groups/x", "private/alice/x", "groups/dev/x"} {
 			got := tl.NotYours(slug, who)
-			if strings.Contains(got, "private folder") || strings.Contains(got, "another user") || strings.Contains(got, "groups you are in") || strings.Contains(got, "wasn't given") {
+			if strings.Contains(got, "private folder") || strings.Contains(got, "another user") || strings.Contains(got, "spaces you are in") || strings.Contains(got, "wasn't given") {
 				t.Errorf("%s, %s: %q", who.Name, slug, got)
 			}
 			if said := wk.NotYoursFolder(slug).String(); strings.Contains(said, "another user") || strings.Contains(said, "a group's you aren't in") {
@@ -169,5 +169,80 @@ func TestNoOnesFolderIsSaidAsNoOnes(t *testing.T) {
 	}
 	if got, err := tl.writePage(jsonobj.Obj{"slug": json.RawMessage(`"spaces"`), "content": json.RawMessage(`"# S\n"`)}, "", onlyDev); err == nil || strings.Contains(err.Error(), "wasn't given") {
 		t.Errorf("write_page spaces: %q, %v", got, err)
+	}
+}
+
+// The instructions name the spaces the asker reaches, and no other, and
+// say so where the main space isn't among them; a write aimed at a space it
+// doesn't reach is refused with the spaces that are its own, the same
+// whether or not there is such a page.
+func TestTheInstructionsNameTheSpacesReached(t *testing.T) {
+	wk := wikitest.New(t, nil)
+	wikitest.WithGroups(t, wk, nil, "alice:dev,ops", "bob")
+	tl := toolsFor(wk)
+	if err := wk.CreatePageOp(wiki.AsUser("alice"), "plans", "# Plans\n", ""); err != nil {
+		t.Fatal(err)
+	}
+	given := func(private bool, spaces ...string) asker.Asker {
+		if spaces == nil {
+			spaces = []string{}
+		}
+		return wiki.Less{NoPrivate: !private, Spaces: &spaces}.Asker("alice")
+	}
+	everything := wiki.Less{}.Asker("alice")
+	for _, c := range []struct {
+		name      string
+		who       asker.Asker
+		has, lack []string
+	}{
+		{"everything", everything,
+			[]string{"Where a page is kept is who sees it: spaces/~alice/ only this user, spaces/dev/, spaces/ops/ the people in that space, anywhere else everyone"},
+			[]string{"isn't reached", "is not:"}},
+		{"the main space and dev, not her own", given(false, "main", "dev"),
+			[]string{"Where a page is kept is who sees it: spaces/dev/ the people in that space, anywhere else everyone"},
+			[]string{"spaces/~alice", "spaces/ops", "is not:"}},
+		{"the main space alone", given(true, "main"), nil, []string{"spaces/"}},
+		{"dev alone", given(false, "dev"),
+			[]string{"Only these spaces are reached here: spaces/dev/. The main space, every page outside the spaces' folders, is not"},
+			[]string{"spaces/~alice", "spaces/ops", "everyone who uses the wiki"}},
+		{"her own and ops", given(true, "ops"),
+			[]string{"Only these spaces are reached here: spaces/~alice/, spaces/ops/.", "spaces/~alice/ only this user, spaces/ops/ the people in that space."},
+			[]string{"spaces/dev", "everyone who uses the wiki"}},
+		{"no space", given(false),
+			[]string{"No space of this wiki is reached here, the main space neither: only the wiki's guide is read"},
+			[]string{"spaces/"}},
+	} {
+		note := tl.GroupsNote(c.who)
+		for _, want := range c.has {
+			if !strings.Contains(note, want) {
+				t.Errorf("%s: %q lacks %q", c.name, note, want)
+			}
+		}
+		for _, not := range c.lack {
+			if strings.Contains(note, not) {
+				t.Errorf("%s: %q has %q", c.name, note, not)
+			}
+		}
+		if !strings.Contains(tl.instructionsWithGuide(c.who), note) {
+			t.Errorf("%s: the note isn't in the instructions", c.name)
+		}
+	}
+	// A write aimed at the main space, by one without it: refused with the
+	// spaces that are its own, for a page that is there and one that isn't.
+	onlyDev := given(false, "dev")
+	for _, slug := range []string{"plans", "nosuch", "notes/x"} {
+		got := tl.NotYours(slug, onlyDev)
+		if want := `"` + slug + `": outside spaces/ is the main space, which isn't among the spaces reached here; those are spaces/dev/`; got != want {
+			t.Errorf("%s: %q, want %q", slug, got, want)
+		}
+		if _, err := tl.writePage(jsonobj.Obj{"slug": json.RawMessage(`"` + slug + `"`), "content": json.RawMessage(`"# X\n"`), "overwrite": json.RawMessage(`true`)}, "", onlyDev); err == nil || err.Error() != got {
+			t.Errorf("write_page %s: %v, want %q", slug, err, got)
+		}
+	}
+	if got := tl.NotYours("plans", given(false)); got != `"plans": outside spaces/ is the main space, which isn't reached here, nor is any other space: only the wiki's guide is read` {
+		t.Errorf("no space: %q", got)
+	}
+	if got := tl.NotYours("spaces/ops/x", onlyDev); got != `"spaces/ops/x": of spaces/, only the folders of the spaces you are in are yours to read or write (spaces/dev/)` {
+		t.Errorf("ops, by one given dev alone: %q", got)
 	}
 }

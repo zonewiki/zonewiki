@@ -426,15 +426,15 @@ func (c *TextCache) squashed(wk *Wiki, d *SearchDoc) string {
 
 // taskRefsAsTitles: the text of the page slug with each [[task:…]]
 // replaced by its task's title, what the reader sees there and what search
-// should match; only tasks everyone who sees the page sees
-// (tasksEveryReaderSees: a private page's owner's own, else the main
-// space's while every reader is in it), so the index
-// can't carry a private task's title into a shared page. Not by way of a
-// group: a connection of the owner's may see their private pages but not
-// a group's list for some (Asker.OnlyGroups), and the text is made once
-// for all its readers, and kept while the task files and the spaces'
-// files are the same (tasksMtimes), whoever joins or leaves a group
-// meanwhile.
+// should match; only tasks everyone who finds the page sees
+// (tasksEveryReaderSees: a private page's owner's own, a page of the main
+// space or the wiki's guide the main space's while every reader is in it),
+// so the index can't carry a task's title to a reader that doesn't see it.
+// Not by way of another space: a connection of the owner's may be given
+// their private pages, or one space, and not the space of a task's list
+// (Asker.OnlySpaces), and the text is made once for all its readers, and
+// kept while the task files and the spaces' files are the same
+// (tasksMtimes), whoever joins or leaves a space meanwhile.
 func (wk *Wiki) taskRefsAsTitles(slug, content string) string {
 	ms := TaskRefRE.FindAllStringSubmatch(content, -1)
 	if ms == nil {

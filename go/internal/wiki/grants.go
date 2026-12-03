@@ -76,8 +76,12 @@ const noClientName = "An MCP client"
 type Less struct {
 	ReadOnly  bool      `json:"read_only"`  // it reads and changes nothing
 	NoPrivate bool      `json:"no_private"` // their private pages, notes and tasks aren't there for it
-	Groups    *[]string `json:"groups"`     // of their groups only these (nil: all of them, also one they join later)
+	Spaces    *[]string `json:"spaces"`     // of their spaces only these, by name, the main space's MainSpaceName (nil: all of them, also one they join later)
 }
+
+// MainSpaceName: the main space's name in a connection's limit (Less.Spaces,
+// the form's choices), as in .zone/spaces/: no made space is called so.
+const MainSpaceName = mainSpaceFile
 
 // AuthCode: an authorization code, for a minute and one use, in memory (a
 // restart drops the few that are open). Used, it is remembered a while
@@ -96,86 +100,127 @@ type AuthCode struct {
 // its token.
 func (l Less) Asker(user string) Asker {
 	a := Asker{Name: user, ReadOnly: l.ReadOnly, NoPrivate: l.NoPrivate}
-	if l.Groups != nil {
-		a = a.WithGroups(*l.Groups)
+	if l.Spaces != nil {
+		a = a.WithSpaces(*l.Spaces)
 	}
 	return a
 }
 
-// Sees: what a connection that sees less than its user does see, in words
-// for the page ("the shared wiki, the group dev"); "" when it sees all
-// they do.
-func (l Less) Sees() string {
-	if !l.NoPrivate && l.Groups == nil {
+// UnmarshalJSON: a connection as .zone/grants keeps it. One kept before
+// spaces (a key "groups" and no key "spaces") named only made spaces, by
+// the names their groups had, and reached the main space whatever it
+// named: it is read as those spaces and the main space, so it neither
+// loses nor gains, and written back as spaces at the next change of the
+// file. "groups" null, or neither key, is every space, as it was; no other
+// value of either is read as every space (one that can't be read fails the
+// file, and then no connection is let in: ReadGrants, GrantOf).
+func (g *Grant) UnmarshalJSON(b []byte) error {
+	type kept Grant // without this method
+	var k struct {
+		kept
+		Groups *[]string `json:"groups"`
+	}
+	if err := json.Unmarshal(b, &k); err != nil {
+		return err
+	}
+	*g = Grant(k.kept)
+	if g.Spaces == nil && k.Groups != nil {
+		spaces := append([]string{MainSpaceName}, *k.Groups...)
+		slices.Sort(spaces)
+		spaces = slices.Compact(spaces)
+		g.Spaces = &spaces
+	}
+	return nil
+}
+
+// ReachSaid: what a connection that sees less than its user does see, in
+// words for the page ("the spaces Wiki, Recipes; your private pages, notes
+// and tasks"), the spaces by their titles, the main space first; "" when it
+// sees all they do.
+func (wk *Wiki) ReachSaid(l Less) string {
+	if !l.NoPrivate && l.Spaces == nil {
 		return ""
 	}
-	parts := []string{"the shared wiki"}
+	var parts []string
+	switch {
+	case l.Spaces == nil:
+		parts = append(parts, "your spaces")
+	case len(*l.Spaces) > 0:
+		var titles []string
+		for _, name := range *l.Spaces {
+			if name == MainSpaceName {
+				titles = append([]string{wk.mainTitle()}, titles...)
+			} else if sp, ok := wk.Space(name); ok {
+				titles = append(titles, sp.Title)
+			} else {
+				titles = append(titles, name)
+			}
+		}
+		parts = append(parts, map[bool]string{true: "the space ", false: "the spaces "}[len(titles) == 1]+strings.Join(titles, ", "))
+	}
 	if !l.NoPrivate {
 		parts = append(parts, "your private pages, notes and tasks")
 	}
-	switch {
-	case l.Groups == nil:
-		parts = append(parts, "your groups")
-	case len(*l.Groups) == 1:
-		parts = append(parts, "the group "+(*l.Groups)[0])
-	case len(*l.Groups) > 1:
-		parts = append(parts, "the groups "+strings.Join(*l.Groups, ", "))
+	if len(parts) == 0 {
+		return "no space, only the wiki's guide"
 	}
 	return strings.Join(parts, "; ")
 }
 
 // Beyond: l gives something had doesn't: it changes where had only reads,
-// has the private place had hadn't, or a group had hadn't (every group,
-// also one joined later, where had named some). What its user may take
-// away without the password, and give only with it.
+// has the private place had hadn't, or a space had hadn't, the main space
+// as any other (every space, also one joined later, where had named some).
+// What its user may take away without the password, and give only with
+// it.
 func (l Less) Beyond(had Less) bool {
 	switch {
 	case had.ReadOnly && !l.ReadOnly, had.NoPrivate && !l.NoPrivate:
 		return true
-	case had.Groups == nil:
+	case had.Spaces == nil:
 		return false
-	case l.Groups == nil:
+	case l.Spaces == nil:
 		return true
 	}
-	for _, g := range *l.Groups {
-		if !slices.Contains(*had.Groups, g) {
+	for _, name := range *l.Spaces {
+		if !slices.Contains(*had.Spaces, name) {
 			return true
 		}
 	}
 	return false
 }
 
-// regroup: l with the groups names called to in its Groups, as a rename
-// carries a group's name; to "": they ended, and go, so "only them" is no
-// group (an empty list, never nil, which would be every group). nil, every
-// group, stays nil.
-func (l Less) regroup(names []string, to string) Less {
-	if l.Groups == nil {
+// respace: l with the spaces names called to in its Spaces; to "": they
+// ended, and go, so "only them" is no space (an empty list, never nil,
+// which would be every space). nil, every space, stays nil.
+func (l Less) respace(names []string, to string) Less {
+	if l.Spaces == nil {
 		return l
 	}
 	out := []string{}
-	for _, g := range *l.Groups {
-		if slices.Contains(names, g) {
-			if g = to; g == "" {
+	for _, name := range *l.Spaces {
+		if slices.Contains(names, name) {
+			if name = to; name == "" {
 				continue
 			}
 		}
-		if !slices.Contains(out, g) {
-			out = append(out, g)
+		if !slices.Contains(out, name) {
+			out = append(out, name)
 		}
 	}
-	l.Groups = &out
+	l.Spaces = &out
 	return l
 }
 
-// regroupGrants gives every stored limit that names one of the groups
+// regroupGrants gives every stored limit that names one of the spaces
 // names (the connections in .zone/grants, the open authorization codes)
-// the group to instead (regroup; "": none, they ended). A wiki that never
-// had a connection has no file, and gets none.
+// the space to instead (respace; "": none, they ended: a limit of only
+// those spaces becomes no space, never every one). A wiki that never had a
+// connection has no file, and gets none. A group's rename or end is no
+// space's, and touches no limit.
 func (wk *Wiki) regroupGrants(names []string, to string) error {
 	wk.AuthCodes.Lock()
 	for hash, c := range wk.AuthCodes.ByHash {
-		c.Less = c.Less.regroup(names, to)
+		c.Less = c.Less.respace(names, to)
 		wk.AuthCodes.ByHash[hash] = c
 	}
 	wk.AuthCodes.Unlock()
@@ -184,7 +229,7 @@ func (wk *Wiki) regroupGrants(names []string, to string) error {
 	}
 	return wk.changeGrants(func(grants []Grant) ([]Grant, error) {
 		for i := range grants {
-			grants[i].Less = grants[i].Less.regroup(names, to)
+			grants[i].Less = grants[i].Less.respace(names, to)
 		}
 		return grants, nil
 	})

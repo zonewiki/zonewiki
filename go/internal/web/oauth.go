@@ -268,29 +268,55 @@ type reach struct {
 	Viewer   bool // its user is a viewer: it only reads, which isn't asked
 	ReadOnly bool // chosen: it reads and changes nothing
 	Private  bool // chosen: the user's private place
-	Groups   []reachGroup
+	Spaces   []reachSpace
 	Change   bool // Change…: the Had fields say what it has now
 	HadWrite bool // it reads and changes now
 	HadOwn   bool // it has the user's private place now
 }
 
-// reachGroup: one of the user's groups on the form: whether its place is
-// chosen, and whether the connection has it now.
-type reachGroup struct {
-	Name       string
-	Given, Had bool
+// reachSpace: one of the user's spaces on the form, the main space among
+// them: its name (what is posted) and title, whether it is chosen, and
+// whether the connection has it now.
+type reachSpace struct {
+	Name, Title string
+	Main        bool // the main space
+	Given, Had  bool
+}
+
+// notYourSpace: what is said of a form's choices that name a space that
+// isn't one of the user's, or none at all: the same either way, and
+// nothing is given.
+const notYourSpace = "That names a space that isn't one of yours."
+
+// reachableSpaces: the spaces a connection of user's can be given, by name
+// and title: the main space first where they are in it, then the made
+// spaces they are in, A–Z.
+func (sv *Server) reachableSpaces(user asker.Asker) (names, titles []string) {
+	if wiki.Everyone().Sees(sv.wk, user) {
+		names, titles = append(names, wiki.MainSpaceName), append(titles, sv.wk.SpaceTitle(wiki.Everyone()))
+	}
+	for _, name := range sv.wk.SpacesFor(user) {
+		title := name
+		if sp, ok := sv.wk.Space(name); ok {
+			title = sp.Title
+		}
+		names, titles = append(names, name), append(titles, title)
+	}
+	return names, titles
 }
 
 // chooseReach: what a connection of user's may do and see. had is what it
 // has (on Allow, before it has anything: everything, less{}); form, when
-// there is one, the choices posted (may, see with choose), else had stays.
-// It never goes further than the user: a viewer's only reads, and only the
-// groups they are in now are offered, or taken from the form. Every group
-// ticked is every group of theirs, also one they join later, unless that
-// would give a connection that had some of them a group it didn't have:
-// then it keeps the ones it has.
-func (sv *Server) chooseReach(s *wiki.Settings, user asker.Asker, had wiki.Less, form url.Values) (reach, wiki.Less) {
-	f := reach{Users: s.Users != nil, Viewer: s.IsViewer(sv.wk, user.Name), ReadOnly: had.ReadOnly, Private: !had.NoPrivate,
+// there is one, the choices posted (may, see with choose: "private",
+// "space:<name>"), else had stays. It never goes further than the user: a
+// viewer's only reads, and only the spaces they are in now are offered, or
+// taken from the form; a form that names another (one they aren't in, or
+// none at all) is refused (ok false: notYourSpace). Every space ticked is every
+// space of theirs, also one they join later, unless that would give a
+// connection that had some of them a space it didn't have: then it keeps
+// the ones it has.
+func (sv *Server) chooseReach(s *wiki.Settings, user asker.Asker, had wiki.Less, form url.Values) (f reach, given wiki.Less, ok bool) {
+	f = reach{Users: s.Users != nil, Viewer: s.IsViewer(sv.wk, user.Name), ReadOnly: had.ReadOnly, Private: !had.NoPrivate,
 		HadWrite: !had.ReadOnly, HadOwn: !had.NoPrivate}
 	if form != nil {
 		f.ReadOnly = form.Get("may") == "read"
@@ -302,31 +328,40 @@ func (sv *Server) chooseReach(s *wiki.Settings, user asker.Asker, had wiki.Less,
 	if chosen {
 		f.Private = slices.Contains(form["see"], "private")
 	}
-	var groups []string
+	var spaces []string
 	gained := false
-	for _, g := range sv.wk.SpacesFor(user) {
-		has := had.Groups == nil || slices.Contains(*had.Groups, g)
+	names, titles := sv.reachableSpaces(user)
+	for i, name := range names {
+		has := had.Spaces == nil || slices.Contains(*had.Spaces, name)
 		in := has
 		if chosen {
-			in = slices.Contains(form["see"], "group:"+g)
+			in = slices.Contains(form["see"], "space:"+name)
 		}
-		f.Groups = append(f.Groups, reachGroup{Name: g, Given: in, Had: has})
+		f.Spaces = append(f.Spaces, reachSpace{Name: name, Title: titles[i], Main: name == wiki.MainSpaceName, Given: in, Had: has})
 		if in {
-			groups = append(groups, g)
+			spaces = append(spaces, name)
 			gained = gained || !has
 		}
 	}
-	given := wiki.Less{ReadOnly: f.ReadOnly}
-	if f.Users {
-		given.NoPrivate = !f.Private
-		if len(groups) < len(f.Groups) || had.Groups != nil && !gained {
-			if groups == nil {
-				groups = []string{}
+	ok = true
+	if chosen {
+		for _, v := range form["see"] {
+			if name, isSpace := strings.CutPrefix(v, "space:"); isSpace && !slices.Contains(names, name) || !isSpace && v != "private" {
+				ok = false
 			}
-			given.Groups = &groups
 		}
 	}
-	return f, given
+	given = wiki.Less{ReadOnly: f.ReadOnly}
+	if f.Users {
+		given.NoPrivate = !f.Private
+		if len(spaces) < len(f.Spaces) || had.Spaces != nil && !gained {
+			if spaces == nil {
+				spaces = []string{}
+			}
+			given.Spaces = &spaces
+		}
+	}
+	return f, given, ok
 }
 
 // oauthAuthorize: GET /oauth/authorize asks whoever is signed in (the
@@ -388,15 +423,12 @@ func (sv *Server) oauthAuthorize(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v.User = user.Name
-	// What it may do and see: everything the user may (with users: of
-	// their places, the shared wiki always), unless the form came with
-	// its choices and one is left out.
-	var form url.Values
-	if r.Method == http.MethodPost {
-		form = r.PostForm
-	}
+	// What it may do and see: everything the user may (with users: every
+	// space of theirs), unless the form came with its choices and one is
+	// left out.
 	var given wiki.Less
-	v.Reach, given = sv.chooseReach(s, user, wiki.Less{}, form)
+	var yours bool
+	v.Reach, given, yours = sv.chooseReach(s, user, wiki.Less{}, postedForm(r))
 	if r.Method != http.MethodPost {
 		show(http.StatusOK)
 		return
@@ -405,6 +437,11 @@ func (sv *Server) oauthAuthorize(w http.ResponseWriter, r *http.Request) {
 		v.Back = answer("error", "access_denied")
 		w.Header().Set("Refresh", "0; url="+v.Back)
 		show(http.StatusOK)
+		return
+	}
+	if !yours {
+		v.Error = notYourSpace + " Nothing was allowed."
+		show(http.StatusForbidden)
 		return
 	}
 	// The password again, as for a token made on Connect an assistant: a
@@ -426,9 +463,17 @@ func (sv *Server) oauthAuthorize(w http.ResponseWriter, r *http.Request) {
 	// (form-action 'self', which browsers hold a form's redirects to), so
 	// the answer is a page that sends the browser on, and shows the way as
 	// a link.
-	v.Back, v.Allowed, v.Sees = answer("code", code), true, given.Sees()
+	v.Back, v.Allowed, v.Sees = answer("code", code), true, sv.wk.ReachSaid(given)
 	w.Header().Set("Refresh", "0; url="+v.Back)
 	show(http.StatusOK)
+}
+
+// postedForm: the form a POST came with, nil for any other request.
+func postedForm(r *http.Request) url.Values {
+	if r.Method != http.MethodPost {
+		return nil
+	}
+	return r.PostForm
 }
 
 // answerAt: the address a client gets its answer at: its redirect URI to,

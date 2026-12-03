@@ -356,17 +356,17 @@ func TestAConnectionGivenLessIsInLessOfTheSpaces(t *testing.T) {
 		want string
 	}{
 		{alice, "dev handbook ops product recipes"},
-		{alice.WithGroups([]string{"recipes"}), "recipes"},
-		{alice.WithGroups([]string{"handbook", "dev"}), "dev handbook"},
-		{alice.WithGroups([]string{"design"}), ""}, // a space she isn't in: a limit only takes away
-		{alice.WithGroups(nil), ""},
+		{alice.WithSpaces([]string{"main", "recipes"}), "recipes"},
+		{alice.WithSpaces([]string{"main", "handbook", "dev"}), "dev handbook"},
+		{alice.WithSpaces([]string{"main", "design"}), ""}, // a space she isn't in: a limit only takes away
+		{alice.WithSpaces([]string{"main"}), ""},
 		{Asker{Name: "alice", NoPrivate: true, ReadOnly: true}, "dev handbook ops product recipes"},
 	} {
 		if got := strings.Join(wk.SpacesFor(c.user), " "); got != c.want {
 			t.Errorf("%+v: %q, want %q", c.user, got, c.want)
 		}
 	}
-	if m := spacePlace("recipes").member(wk, alice.WithGroups([]string{"recipes"})); !m.owns() {
+	if m := spacePlace("recipes").member(wk, alice.WithSpaces([]string{"main", "recipes"})); !m.owns() {
 		t.Error("given the space, she owns it still")
 	}
 }

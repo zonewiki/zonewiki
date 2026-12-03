@@ -116,7 +116,7 @@ func TestWhatAPlaceAnswers(t *testing.T) {
 		linkClass: "wikilink wikilink-group", linkTitle: ` title="Links to a page of @dev: others see plain text"`}
 	check("with users", "dev's, alice's group", wk.PlaceOf("spaces/dev/x"), alice, "spaces/dev/specs", dev)
 	check("with users", "dev's tasks", wk.OwnerPlace("@dev"), alice, "spaces/dev/specs", dev)
-	check("with users", "dev's, to a connection given only ops", wk.PlaceOf("spaces/dev/x"), alice.WithGroups([]string{"ops"}),
+	check("with users", "dev's, to a connection given only ops", wk.PlaceOf("spaces/dev/x"), alice.WithSpaces([]string{"main", "ops"}),
 		"spaces/dev/specs", func() placeAnswers { a := dev; a.crumb = Crumb{}; return a }())
 	ops := placeAnswers{forMembers: true, from: "group:ops", home: "spaces/ops/index", uploads: "spaces/ops/_assets", indexName: "ops",
 		who: "@ops (bob)", opens: "the group's: only who is in @ops can open it", name: "ops", icon: "👥",
@@ -158,8 +158,10 @@ func TestWhatAPlaceAnswers(t *testing.T) {
 
 // What every reader of a place sees of the tasks a page there names
 // (Place.tasksEveryReaderSees, for the search index): a private page's
-// user's own and the shared ones, never by way of a group; elsewhere the
-// shared ones alone; without users all.
+// user's own alone, never by way of a space, the main space neither (a
+// connection of theirs may be given their private place alone); a page of
+// the main space the shared ones; a made space's none (a connection given
+// it alone may lack the main space); without users all.
 func TestWhatEveryReaderOfAPlaceSees(t *testing.T) {
 	slugs := []string{"notes/x", "spaces/~alice/x", "Spaces/~Alice/x", "spaces/~bob/x", "spaces/~zed/x", "spaces/~x",
 		"spaces/dev/x", "spaces/ops/x", "spaces/nobody/x", "spaces/Not_A_Group/x"}
@@ -202,10 +204,9 @@ func TestWhatEveryReaderOfAPlaceSees(t *testing.T) {
 		tasks := []*Task{newTestTask(t, wk, "alice", "Shared", false), newTestTask(t, wk, "alice", "Alice's", true),
 			newTestTask(t, wk, "bob", "Bob's", true), newTestTask(t, wk, "alice", "Dev's", false, "list", devList),
 			newTestTask(t, wk, "bob", "Ops's", false, "list", opsList)}
-		shared := []string{"Shared by id", "Shared by start"}
-		alices := []string{"Alice's by id", "Alice's by start", "Shared by id", "Shared by start"}
-		want := map[string][]string{"spaces/~alice/x": alices, "Spaces/~Alice/x": alices,
-			"spaces/~bob/x": {"Bob's by id", "Bob's by start", "Shared by id", "Shared by start"}}
+		alices := []string{"Alice's by id", "Alice's by start"}
+		want := map[string][]string{"notes/x": {"Shared by id", "Shared by start"}, "spaces/~alice/x": alices, "Spaces/~Alice/x": alices,
+			"spaces/~bob/x": {"Bob's by id", "Bob's by start"}}
 		for _, when := range []string{"alice in dev", "alice in no group"} {
 			if when == "alice in no group" {
 				withGroups(t, wk, nil, "alice", "bob:ops", "carol:dev")
@@ -213,7 +214,7 @@ func TestWhatEveryReaderOfAPlaceSees(t *testing.T) {
 			for _, slug := range slugs {
 				w := want[slug]
 				if w == nil {
-					w = shared
+					w = []string{}
 				}
 				if got := seen(wk, slug, tasks); !slices.Equal(got, w) {
 					t.Errorf("%s, %s: %v, want %v", when, slug, got, w)

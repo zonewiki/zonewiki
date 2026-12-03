@@ -75,18 +75,19 @@ func (wk *Wiki) seesTaskFiles(user Asker, id string) bool {
 // start, a done task by the one it spawned) that every reader of what is
 // kept at p sees, for what is made once for all of them (the tasks a
 // page's text names, in the search index): asked as a personal place's
-// user without their made spaces (a connection of theirs may lack one);
-// anywhere else the main space's, where every reader of p is in it
-// (Within: a connection is never given less of the main space, and may
-// be of a made space, so no made space's). The asker it asks with stays
-// here.
+// user given no space but that one (a connection of theirs may lack every
+// other, the main space too); in the main space, and in the wiki's guide
+// (found only by who is in the main space: Finds), the main space's, where
+// every reader of p is in it (Within); anywhere else none, as a connection
+// given that space alone may lack the main space and every other. The
+// asker it asks with stays here.
 func (p Place) tasksEveryReaderSees(wk *Wiki, refs []string) map[string]*Task {
 	if p.Kind == OfUser {
-		return wk.ResolveTaskRefs(AsUser(p.User()).WithGroups(nil), refs)
+		return wk.ResolveTaskRefs(AsUser(p.User()).WithSpaces(nil), refs)
 	}
 	main := Everyone()
 	return wk.resolveTaskRefsWhere(func(t *Task) bool {
-		return wk.OwnerPlace(t.Owner) == main && p.Within(wk, main)
+		return wk.OwnerPlace(t.Owner) == main && (p == main || p.Kind == ofGuide) && p.Within(wk, main)
 	}, refs)
 }
 
@@ -304,22 +305,26 @@ func (l memberList) roleOf(wk *Wiki, user Asker) SpaceRole {
 //
 // What a connection was given less than its user sees is applied here and
 // nowhere else, to the place before its list is read: not their private
-// place (HasPrivate), only some of their made spaces, by name (HasGroup).
-// SpacePlaces asks the lists which spaces could be the user's only to know
-// which to put to this question. Elsewhere the settings are
-// asked who is in a group with the name of who asks only on the Groups page
-// (groups.go), which a session reaches and no connection's token does:
-// anywhere a connection comes, that would give a narrowed asker its user's
-// groups back.
+// place (HasPrivate), only some of their spaces, by name, the main space's
+// "main" (HasSpace, limitName). The wiki's guide, which every user reads, a
+// connection without the main space still reads, and only reads: it is
+// kept in the main space's folder. SpacePlaces asks the lists which spaces
+// could be the user's only to know which to put to this question.
+// Elsewhere the settings are asked who is in a group with the name of who
+// asks only on the Groups page (groups.go), which a session reaches and no
+// connection's token does: anywhere a connection comes, that would give a
+// narrowed asker its user's groups back.
 func (p Place) member(wk *Wiki, user Asker) membership {
 	list, ok := p.members(wk)
+	limit := p.limitName()
+	given := limit == "" || user.HasSpace(limit)
 	switch {
 	case !ok:
 		if wk.seesTaskFiles(user, p.Name) {
 			return asMember
 		}
 		return notIn
-	case p.Kind == OfUser && !user.HasPrivate(), p.Kind == OfSpace && !user.HasGroup(p.Name):
+	case p.Kind == OfUser && !user.HasPrivate(), !given && p.Kind != ofGuide:
 		return notIn
 	case p.Kind == ofGuide && wk.Settings().Users[user.Name] == nil:
 		// Who is no user (a visitor, Zonewiki itself) reads the wiki's
@@ -330,10 +335,27 @@ func (p Place) member(wk *Wiki, user Asker) membership {
 		return notIn
 	}
 	role := list.roleOf(wk, user)
+	if !given && p.Kind == ofGuide {
+		role = min(role, SpaceReads) // to a connection without the main space, the wiki's guide is to read alone
+	}
 	if list.reads && role == SpaceReads {
 		return asReader
 	}
 	return membershipAs(role)
+}
+
+// limitName: the name a connection's limit gives the place p by: a made
+// space its name, the main space "main" (MainSpaceName), and the wiki's
+// guide, kept in the main space's folder, the main space's; "" for a place
+// no limit names (a personal space, whose limit is HasPrivate; no one's).
+func (p Place) limitName() string {
+	switch p.Kind {
+	case OfSpace:
+		return p.Name
+	case OfEveryone, ofGuide:
+		return MainSpaceName
+	}
+	return ""
 }
 
 // Finds: user finds what is kept at p in a list, a search or the history
@@ -346,13 +368,14 @@ func (p Place) Finds(wk *Wiki, user Asker) bool {
 }
 
 // writesGuide: user writes a guide kept at p (guideRefused): the wiki's
-// guide an admin, a space's (the main space's, a made one's) its owners,
-// a personal space's its user; no one else, and no one at a place that is
-// no one's.
+// guide an admin (in it as a member: its list's admins:writes; not a
+// connection of theirs without the main space, which only reads it), a
+// space's (the main space's, a made one's) its owners, a personal space's
+// its user; no one else, and no one at a place that is no one's.
 func (p Place) writesGuide(wk *Wiki, user Asker) bool {
 	switch p.Kind {
 	case ofGuide:
-		return wk.Settings().IsAdmin(user.Name)
+		return p.member(wk, user) == asMember
 	case OfUser, OfEveryone, OfSpace:
 		return p.member(wk, user).owns()
 	}
