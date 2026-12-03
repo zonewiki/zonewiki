@@ -288,6 +288,39 @@ func TestTheWikisGuideIsAPlaceOfItsOwn(t *testing.T) {
 	}
 }
 
+// Which pages the wiki's guide pulls in is read once (wikiGuidePulls), by
+// its place and by who may write a guide alike, and the guide's place
+// itself is written by an admin alone: a page a line has just pulled in is
+// never everyone's to write for the moment two lookups disagree. Here the
+// guide's pulls are read anew while what the guides pull in was looked up
+// before the line was added.
+func TestOneReadingSaysWhatTheWikisGuidePullsIn(t *testing.T) {
+	wk := guideWiki(t)
+	if wk.guidePage("notes/x") || wk.PlaceOf("notes/x").WikiGuide() { // both looked up now
+		t.Fatal("notes/x is the guide's before a line pulls it in")
+	}
+	if err := os.WriteFile(wk.Cfg.Data+"/wiki-guide.md", []byte("# Guide\n\n@notes/style.md\n@notes/x.md\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	wk.guidePulls.Lock()
+	wk.guidePulls.slugs = nil // the guide's pulls read anew, what the guides pull in not yet
+	wk.guidePulls.Unlock()
+	if !wk.PlaceOf("notes/x").WikiGuide() {
+		t.Fatal("notes/x isn't the guide's once a line pulls it in")
+	}
+	for who, want := range map[string]bool{"alice": false, "bob": false, "dana": true} {
+		if got := wk.CanWrite(AsUser(who), "notes/x"); got != want {
+			t.Errorf("%s writes notes/x: %v, want %v", who, got, want)
+		}
+		if got := (Place{Kind: ofGuide}).Writes(wk, AsUser(who)); got != want {
+			t.Errorf("%s writes in the guide's place: %v, want %v", who, got, want)
+		}
+	}
+	if got := wk.ReadOnlyWhy(AsUser("alice"), "notes/x").String(); got != msgGuide.With().String() {
+		t.Errorf("why alice can't write it: %q", got)
+	}
+}
+
 // Whose a guide is: a guide of the main space's folder, and what it pulls
 // in, is the main space's owners' to write (dana, an admin, its owner by
 // admins:owns; not alice, who writes in it); a made space's its owners'

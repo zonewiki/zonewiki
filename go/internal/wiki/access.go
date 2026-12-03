@@ -81,8 +81,13 @@ func (wk *Wiki) keepsUnsaved(user Asker) bool {
 // whichever place. Asked of the place a write goes to, by every door that
 // writes there or offers to, so that who may write where is said here and
 // nowhere else. A page's or a file's write asks this; a task's or a list's
-// MayWriteTasksAt, which a visitor never passes.
-func (p Place) Writes(wk *Wiki, user Asker) bool { return !wk.ChangesNothing(user) }
+// MayWriteTasksAt, which a visitor never passes. The wiki's guide's place,
+// which every user reads, is written by who writes the guide (an admin,
+// writesGuide) and no one else, whatever a look at which pages it pulls in
+// says at the moment.
+func (p Place) Writes(wk *Wiki, user Asker) bool {
+	return !wk.ChangesNothing(user) && (!p.WikiGuide() || p.writesGuide(wk, user))
+}
 
 // uploadedBy: a waiting upload (a markdown import's, go/internal/wiki/imports.go) by the
 // user named by is user's: only its uploader sees it, applies it or
@@ -148,11 +153,13 @@ func (wk *Wiki) guideRefused(user Asker, slug string) bool {
 
 // guidePage: slug is a guide: the wiki's (wiki-guide), a folder's
 // (AGENTS.md, CLAUDE.md), or a page one of those pulls in with a line
-// "@other.md" (guideText), there or not yet.
+// "@other.md" (guideText), there or not yet: what the wiki's guide pulls
+// in by its place (PlaceOf: wikiGuidePulls, the one reading of it), what a
+// space's guide pulls in by guideImports.
 func (wk *Wiki) guidePage(slug string) bool {
 	clean := path.Clean(slug)
 	// In any case: where file names don't tell case apart, Wiki-Guide is wiki-guide.
-	if strings.EqualFold(clean, GuideSlug) || GuideFiles[strings.ToLower(path.Base(clean))+".md"] {
+	if strings.EqualFold(clean, GuideSlug) || GuideFiles[strings.ToLower(path.Base(clean))+".md"] || wk.PlaceOf(slug).WikiGuide() {
 		return true
 	}
 	p := wk.SafePath(slug)
@@ -165,6 +172,10 @@ func (wk *Wiki) guidePage(slug string) bool {
 // steers no one.
 func othersFollow(p Place) bool { return p.WikiGuide() || p.Shared() || p.ForMembers() || p.Personal() }
 
+// guideImports: the files the spaces' guides pull in (a folder's AGENTS.md
+// or CLAUDE.md but those at the top, which are the wiki's guide's:
+// wikiGuidePulls reads what that pulls in), pages of the guide's own
+// place, looked up at most once a second.
 func (wk *Wiki) guideImports() map[string]bool {
 	wk.imports.Lock()
 	defer wk.imports.Unlock()
@@ -215,7 +226,7 @@ func (wk *Wiki) guideImports() map[string]bool {
 		if !othersFollow(wk.PlaceOf(strings.TrimSuffix(rel, ".md"))) {
 			return nil // a guide straight in spaces/ itself: no one's
 		}
-		if GuideFiles[strings.ToLower(d.Name())] || filepath.Dir(p) == root && d.Name() == GuideSlug+".md" {
+		if GuideFiles[strings.ToLower(d.Name())] && filepath.Dir(p) != root {
 			follow(p, 0)
 		}
 		return nil
@@ -239,7 +250,7 @@ func (wk *Wiki) samePlace(root, a, b string) bool {
 // who writes it: the wiki's guide an admin, a space's its owners.
 func (wk *Wiki) ReadOnlyWhy(user Asker, slug string) said {
 	p := wk.PlaceOf(slug)
-	if !p.Writes(wk, user) {
+	if wk.ChangesNothing(user) {
 		return wk.NoChangeMsg(user)
 	}
 	if p.WikiGuide() {
