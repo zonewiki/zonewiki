@@ -531,3 +531,29 @@ func TestAnEndsMoveNamesNoSpaceToWhoWasntInIt(t *testing.T) {
 		}
 	}
 }
+
+// Taking everyone out of the main space says how many pages go dark for
+// who loses it (its shared pages; a made space's and a personal one's
+// aren't its), as well as who.
+func TestTakingEveryoneOutOfTheMainSpaceSaysHowManyPages(t *testing.T) {
+	wk := opsWiki(t)
+	writeSpace(t, wk, mainSpaceFile, "members = everyone:writes, admins:owns\n")
+	for _, rel := range []string{"index.md", "notes/a.md", "notes/b.md", "spaces/~bob/mine.md"} {
+		writeTestPage(t, wk, rel)
+	}
+	var ask *AskError
+	err := wk.SpaceMembersOp(AsUser("dana"), mainSpaceFile, entries(t, wk, "admins:owns"), "")
+	if !errors.As(err, &ask) || !strings.Contains(ask.Text(), "will no longer see") || !strings.Contains(ask.Text(), "its 3 pages") {
+		t.Fatalf("%v", err)
+	}
+	// Taking out one person and letting in another says it too.
+	err = wk.SpaceMembersOp(AsUser("dana"), mainSpaceFile, entries(t, wk, "admins:owns, frank, alice"), "")
+	if !errors.As(err, &ask) || !strings.Contains(ask.Text(), "its 3 pages") {
+		t.Fatalf("%v", err)
+	}
+	// A made space's question stays as it was.
+	err = wk.SpaceMembersOp(AsUser("alice"), "garden", entries(t, wk, "alice:owns"), "")
+	if !errors.As(err, &ask) || strings.ContainsAny(ask.Text(), "0123456789") {
+		t.Fatalf("%v", err)
+	}
+}

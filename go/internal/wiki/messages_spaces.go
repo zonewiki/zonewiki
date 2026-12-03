@@ -35,6 +35,10 @@ const (
 	msgSpaceShowsTo    message = "%s will see %s, its pages, lists and history, also what was written before. Save again to let them in."
 	msgSpaceTakesShows message = "%s will no longer see %s, and %s will see it, its history too. Save again to make the change."
 	msgPeopleCounted   message = "%d people"
+
+	// The main space's, which say how many pages go dark for who loses it.
+	msgMainTakesFrom  message = "%s will no longer see %s: its %d pages, lists and history. Save again to take them out."
+	msgMainTakesShows message = "%s will no longer see %s and its %d pages, and %s will see it, its history too. Save again to make the change."
 )
 
 // Leaving a space (LeaveSpaceOp).

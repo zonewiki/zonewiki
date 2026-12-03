@@ -329,8 +329,9 @@ func (wk *Wiki) spaceToManage(user Asker, name string) (Space, Place, error) {
 
 // membersAsk: what changing the space sp (at p) to the entries would do
 // to who sees it, as a question: whom it takes the space from and whom it
-// shows it to; nil when it does neither (a role changed between writes
-// and owns, an entry that takes in nobody new).
+// shows it to, and for the main space how many pages go dark for who
+// loses it; nil when it does neither (a role changed between writes and
+// owns, an entry that takes in nobody new).
 func (wk *Wiki) membersAsk(sp Space, p Place, entries []SpaceEntry) *said {
 	now, after := wk.PlaceSeers(p), wk.listPeople(sp.Name, entries)
 	var lose, gain []string
@@ -345,7 +346,12 @@ func (wk *Wiki) membersAsk(sp Space, p Place, entries []SpaceEntry) *said {
 		}
 	}
 	var ask said
+	main := sp.Name == mainSpaceFile
 	switch {
+	case len(lose) > 0 && main && len(gain) > 0:
+		ask = msgMainTakesShows.With(peopleSaid(lose), sp.Title, wk.spacePages()[mainSpaceFile], peopleSaid(gain))
+	case len(lose) > 0 && main:
+		ask = msgMainTakesFrom.With(peopleSaid(lose), sp.Title, wk.spacePages()[mainSpaceFile])
 	case len(lose) > 0 && len(gain) > 0:
 		ask = msgSpaceTakesShows.With(peopleSaid(lose), sp.Title, peopleSaid(gain))
 	case len(lose) > 0:

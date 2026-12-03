@@ -1610,7 +1610,7 @@ They ask nothing first: the host decides. None archives a space.
 ### The main space's member list
 
 Who is in the main space, everything outside `spaces/`, is the file `.zone/spaces/main`, read as a made space's file is (above), with users; without users everything is everyone's and no file is asked.
-Its list is `everyone:writes, admins:owns` when the wiki is made with users, and its owners' to change from then on: on Spaces, where it is listed first, by its owners and admins, and with `zonewiki space members main …`; a change that takes `everyone` out asks first, with who loses it (more than eight by their number). It can't be ended, and its last owner doesn't leave it.
+Its list is `everyone:writes, admins:owns` when the wiki is made with users, and its owners' to change from then on: on Spaces, where it is listed first, by its owners and admins, and with `zonewiki space members main …`; a change that takes anyone out of it, `everyone` among them, asks first, with who loses it (more than eight by their number) and how many pages go dark for them ("alice, bob will no longer see Wiki: its 40 pages, lists and history"). It can't be ended, and its last owner doesn't leave it.
 Its title is Wiki where the file sets none.
 **A main space whose file is missing or can't be read is no one's, never everyone's**: no user, admin or visitor sees or writes a page of it then, and their own and their made spaces stay theirs.
 
