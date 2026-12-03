@@ -99,3 +99,43 @@ def test_remove_a_space_and_its_pages(bob, wiki):
     expect(bob.locator(".users-done")).to_have_text("Removed the space. Its name stays taken.")
     expect(row(bob, "garden")).to_have_count(0)
     assert not (wiki.root / "spaces/garden").exists()
+
+
+def test_remove_a_space_and_move_its_pages_to_a_folder(bob, wiki):
+    """Remove… with Move them to: the main space and a folder there; the
+    question says where they go, and Yes moves them, the space gone."""
+    make_garden(bob)
+    wiki.write("spaces/garden/beds", "# Beds\n")
+    bob.goto("/spaces")
+    r = row(bob, "garden")
+    r.locator(".space-manage summary").click()
+    r.get_by_label("Move them to").check()
+    r.locator('select[name="to"]').select_option("main")
+    r.get_by_label("The folder they go into").fill("old-garden")
+    r.get_by_role("button", name="Remove…").click()
+    ask = bob.locator(".space-ask")
+    expect(ask).to_contain_text("Remove The garden and move its 2 pages to old-garden/ in")
+    assert (wiki.root / "spaces/garden/beds.md").exists()
+    ask.get_by_role("button", name="Yes, do it").click()
+    expect(bob.locator(".users-done")).to_have_text("Removed the space. Its name stays taken.")
+    expect(row(bob, "garden")).to_have_count(0)
+    assert (wiki.root / "old-garden/beds.md").exists() and (wiki.root / "old-garden/index.md").exists()
+    assert not (wiki.root / "spaces/garden").exists()
+
+
+def test_an_admin_outside_a_space_sees_its_row_but_no_way_in(page, wiki, monkeypatch):
+    """An admin not in a space sees it under Other spaces, with its members
+    and Manage…, but its title links nowhere and its pages stay closed."""
+    monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "t1"), "bob": ("pw", "t2")})
+    monkeypatch.setattr(settings, "USER_SETTINGS", {"alice": {"role": "admin"}})
+    page.request.post("/login", form={"username": "bob", "password": "pw"})
+    assert page.request.post("/spaces", form={"name": "garden", "title": "The garden"}).ok
+    page.request.post("/logout")
+    page.request.post("/login", form={"username": "alice", "password": "pw"})
+    page.goto("/spaces")
+    r = page.locator('#others ~ .spaces-list li[data-space="garden"]')
+    expect(r.locator(".group-name")).to_contain_text("The garden")
+    expect(r.locator(".group-who")).to_contain_text("bob:owns")
+    expect(r.locator(".space-manage summary")).to_be_visible()
+    expect(r.locator("a")).to_have_count(0)
+    assert page.request.get("/page/spaces/garden/index").status == 404
