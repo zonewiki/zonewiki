@@ -42,7 +42,7 @@
     heading of the section the note becomes there. Posts to /append/<slug>. */}}
 {{define "append_dialog" -}}
 <dialog id="page-append-dialog" class="modal promote-modal"{{if .AppendError}} data-open{{end}}><p class="modal-label">Append to page</p><p class="modal-desc">The note becomes a section at the end of the page and leaves Notes. Links to it follow.</p><form method="post" action="{{url "append" .Slug}}">
-<label class="promote-field">Page<input type="text" name="page" id="append-page" list="wiki-pages" autocomplete="off" spellcheck="false" required></label>
+<label class="promote-field">Page<input type="text" name="page" id="append-page" list="wiki-pages" value="{{.AppendPage}}" autocomplete="off" spellcheck="false" required></label>
 <label class="promote-field">Section heading<input type="text" name="heading" id="append-heading" value="{{.AppendHeading}}" autocomplete="off" required></label>{{template "error" (dict "message" .AppendError)}}<div class="modal-actions"><button type="submit" class="btn btn-primary">Append</button><button type="button" class="btn" id="page-append-cancel">Cancel</button></div></form></dialog>
 {{- end}}
 

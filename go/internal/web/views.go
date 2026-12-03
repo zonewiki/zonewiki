@@ -854,7 +854,8 @@ type pageMenuView struct {
 	PromoteFolder           string // that name's folder and its own name, to fill the dialog in with
 	PromoteName             string
 	PromoteLink             string // the page to link from that was typed
-	AppendError             string
+	AppendError             string // a refused Append to page, said again from AppendPage and AppendHeading (appendAsk)
+	AppendPage              string // the page typed the dialog came back with
 	AppendHeading           string
 	WikiPages               []wiki.PageRef // the pages a note can be linked from or appended to
 }
@@ -901,7 +902,11 @@ func (sv *Server) pageMenu(rq *wiki.Req, slug, title string, q url.Values) *page
 		})
 		m.Date = wiki.NoteDate(slug)
 		m.Folders = sv.wk.FolderChoices(rq)
-		m.AppendError = q.Get("append_error")
+		// Append to page back from a refusal, with the page and the heading
+		// typed alone: the refusal is said again from them.
+		if q.Has("append_page") {
+			m.AppendPage, m.AppendError = q.Get("append_page"), sv.appendAsk(rq.Who(), slug, q.Get("append_page"), q.Get("append_heading"))
+		}
 		// The refusal and the question are put again here, of the name the
 		// redirect carries (a name as promotePage sends it, else none): no
 		// words of the request are shown.
@@ -918,6 +923,9 @@ func (sv *Server) pageMenu(rq *wiki.Req, slug, title string, q url.Values) *page
 			}
 		}
 		m.AppendHeading = wiki.AppendHeading(slug, title)
+		if m.AppendError != "" {
+			m.AppendHeading = q.Get("append_heading")
+		}
 		m.WikiPages = pages
 	}
 	return m

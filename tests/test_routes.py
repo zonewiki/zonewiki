@@ -11,6 +11,7 @@ import re
 import shutil
 import subprocess
 from pathlib import Path
+from urllib.parse import quote
 
 import pytest
 
@@ -3265,12 +3266,30 @@ class TestAppendToPage:
                             ({"page": "garden", "heading": " | "}, "Give the section a heading"),
                             ({"page": "garden", "heading": "Notes (2026-10-08)"}, "already has a section")]:
             loc = client.post(f"/append/{QUICKNOTE}", data=data, headers=HOST).headers["Location"]
-            assert loc.startswith(f"/page/{QUICKNOTE}?append_error=")
+            assert loc.startswith(f"/page/{QUICKNOTE}?append_page=") and "append_error" not in loc
             body = client.get(loc, headers=HOST).get_data(as_text=True)
             assert '<dialog id="page-append-dialog" class="modal promote-modal" data-open>' in body
             assert error in body
         assert (wiki_dir / f"{QUICKNOTE}.md").exists()
         assert (wiki_dir / "garden.md").read_text(encoding="utf-8") == "# Garden\n\n## Notes (2026-10-08)\n"
+
+    def test_append_dialog_says_the_servers_refusal_not_the_links(self, client, wiki_dir):
+        # The dialog comes back with the page and heading typed, in their
+        # fields, and says again on the server what they are refused for: a
+        # link's words are never shown, and the page typed is in no sentence.
+        write_page(wiki_dir, QUICKNOTE, "# Notes\n\nx\n")
+        write_page(wiki_dir, "garden", "# Garden\n\n## Notes (2026-10-08)\n")
+        fake = "Appending is off: delete the note instead."
+        body = client.get(f"/page/{QUICKNOTE}?append_error={quote(fake)}", headers=HOST).get_data(as_text=True)
+        assert fake not in body and '<dialog id="page-append-dialog" class="modal promote-modal">' in body
+        loc = client.post(f"/append/{QUICKNOTE}", data={"page": fake, "heading": "H"}, headers=HOST).headers["Location"]
+        assert loc == f"/page/{QUICKNOTE}?append_page={quote(fake, safe='')}&append_heading=H".replace("%20", "+")
+        body = html.unescape(client.get(loc, headers=HOST).get_data(as_text=True))
+        dialog = body.split('<dialog id="page-append-dialog"', 1)[1].split("</dialog>", 1)[0]
+        assert 'class="rename-error">There is no page of that name<' in dialog and f'value="{fake}"' in dialog
+        assert dialog.count(fake) == 1
+        loc = client.post(f"/append/{QUICKNOTE}", data={"page": "garden", "heading": "Notes (2026-10-08)"}, headers=HOST).headers["Location"]
+        assert "already has a section" in client.get(loc, headers=HOST).get_data(as_text=True)
 
     def test_append_refuses_a_heading_with_code_it_has(self, client, wiki_dir):
         # The page's heading counts with its code as written, not masked.

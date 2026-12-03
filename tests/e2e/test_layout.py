@@ -947,8 +947,9 @@ def test_append_quicknote_to_page(page, wiki):
     page.locator("#append-page").fill("nowhere")
     page.keyboard.press("Enter")
     expect(dialog).to_be_visible()
-    expect(dialog).to_contain_text("There is no page “nowhere”")
-    expect(page).not_to_have_url(re.compile("append_error"))   # waits: page.url may be a moment behind the dialog
+    expect(dialog).to_contain_text("There is no page of that name")
+    expect(page.locator("#append-page")).to_have_value("nowhere")
+    expect(page).not_to_have_url(re.compile("append_page"))   # waits: page.url may be a moment behind the dialog
 
 
 @pytest.mark.parametrize("width", [390, 1100, 1600])

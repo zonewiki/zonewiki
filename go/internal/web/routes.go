@@ -918,16 +918,6 @@ func (sv *Server) quicknoteArg(w http.ResponseWriter, r *http.Request) (string, 
 	return slug, true
 }
 
-// quicknoteFailed answers a failed move or append: a refusal goes back to
-// the page's dialog (back, the message appended), anything else is a 500.
-func quicknoteFailed(w http.ResponseWriter, r *http.Request, back string, err error) {
-	if pe, ok := wiki.RefusalOf(err); ok {
-		http.Redirect(w, r, back+quote(pe.Text()), http.StatusFound)
-		return
-	}
-	serverError(w, r, err)
-}
-
 // promotePage moves a note into the wiki (the Move to wiki dialog),
 // links to it following, with its own commit message.
 func (sv *Server) promotePage(w http.ResponseWriter, r *http.Request) {
@@ -1003,28 +993,43 @@ func (sv *Server) appendPage(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	back := mdtext.PathURL("page", slug) + "?append_error="
-	raw := strings.TrimSpace(r.PostFormValue("page"))
+	raw, heading := strings.TrimSpace(r.PostFormValue("page")), r.PostFormValue("heading")
+	// A refusal goes back with the page and the heading typed alone: the
+	// page view says it again from them (appendAsk), so no words of a
+	// request are shown in the dialog.
+	back := mdtext.PathURL("page", slug) + "?append_page=" + url.QueryEscape(raw) + "&append_heading=" + url.QueryEscape(heading)
 	target := sv.wk.PageFromInput(raw)
-	// The error names the page as typed.
-	targetPath := ""
-	if target != "" && sv.wk.CanWrite(userOf(r), target) {
-		targetPath = sv.wk.SafePath(target)
-	}
-	if target != "" && sv.wk.ReadOnly(userOf(r), target) {
-		http.Redirect(w, r, back+quote(sv.wk.ReadOnlyWhy(userOf(r), target).String()), http.StatusFound)
+	if sv.appendAsk(userOf(r), slug, raw, heading) != "" {
+		http.Redirect(w, r, back, http.StatusFound)
 		return
 	}
-	if raw != "" && (targetPath == "" || !wiki.Exists(targetPath)) {
-		http.Redirect(w, r, back+quote("There is no page “"+raw+"”"), http.StatusFound)
-		return
-	}
-	anchor, _, _, err := sv.wk.AppendQuicknote(userOf(r), slug, target, r.PostFormValue("heading"), "")
+	anchor, _, _, err := sv.wk.AppendQuicknote(userOf(r), slug, target, heading, "")
 	if _, err = wiki.Partly(err); err != nil {
-		quicknoteFailed(w, r, back, err)
+		if _, refused := wiki.RefusalOf(err); refused {
+			http.Redirect(w, r, back, http.StatusFound)
+			return
+		}
+		serverError(w, r, err)
 		return
 	}
 	http.Redirect(w, r, mdtext.PathURL("page", target)+"#"+anchor, http.StatusFound)
+}
+
+// appendAsk: why Append to page's dialog can't append the note slug to the
+// page typed (raw) under heading, said; "" when it can. The page typed is
+// in no sentence: it stays in its field.
+func (sv *Server) appendAsk(user wiki.Asker, slug, raw, heading string) string {
+	target := sv.wk.PageFromInput(raw)
+	if target != "" && sv.wk.ReadOnly(user, target) {
+		return sv.wk.ReadOnlyWhy(user, target).String()
+	}
+	if raw != "" && (target == "" || !sv.wk.CanWrite(user, target) || sv.wk.SafePath(target) == "" || !wiki.Exists(sv.wk.SafePath(target))) {
+		return "There is no page of that name"
+	}
+	if pe, ok := wiki.RefusalOf(sv.wk.CheckAppend(user, slug, target, heading)); ok {
+		return pe.Text()
+	}
+	return ""
 }
 
 func (sv *Server) deletePage(w http.ResponseWriter, r *http.Request) {

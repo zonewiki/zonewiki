@@ -149,6 +149,65 @@ func (wk *Wiki) CheckQuicknoteMove(user Asker, slug, newSlug, yes string) error 
 
 var headingTextRE = regexp.MustCompile(`(?m)^#{1,6}[ \t]+(.+?)[ \t]*#*[ \t]*$`)
 
+// appendAsked: the heading (cleaned), the file of the page target the note
+// slug (its file oldPath) is to be appended to, and the page's text with the
+// note appended, as AppendQuicknote asks; refused where it can't be: no
+// page user may change of that name, the note itself, no heading, one the
+// page has, or a text a guide's pull refuses (guidePullRefused).
+func (wk *Wiki) appendAsked(user Asker, slug, oldPath, target, heading string) (string, string, string, error) {
+	// [ ] | would break the wikilinks that now point at the section.
+	heading = strings.TrimSpace(mdtext.WikilinkBreakers.ReplaceAllString(heading, ""))
+	targetPath := ""
+	if target != "" && wk.CanWrite(user, target) {
+		targetPath = wk.SafePath(target)
+	}
+	switch {
+	case targetPath == "" || !Exists(targetPath):
+		if target == "" {
+			return "", "", "", Refuse(msgNoteTargetMissing)
+		}
+		return "", "", "", Refuse(msgNoteNoTarget, target)
+	case target == slug:
+		return "", "", "", Refuse(msgNoteTargetIsNote)
+	case heading == "":
+		return "", "", "", Refuse(msgNoteHeadingMissing)
+	}
+	pageText, err := ReadText(targetPath)
+	if err != nil {
+		return "", "", "", err
+	}
+	anchor := mdtext.SectionAnchor(heading)
+	masked, stash := mdtext.MaskCode(pageText) // no headings in code; a heading's own code counts
+	for _, m := range headingTextRE.FindAllStringSubmatch(masked, -1) {
+		if mdtext.SectionAnchor(mdtext.UnmaskCode(m[1], stash)) == anchor {
+			return "", "", "", Refuse(msgNoteSectionExists, target, heading)
+		}
+	}
+	note, err := ReadText(oldPath)
+	if err != nil {
+		return "", "", "", err
+	}
+	section, tags := mdtext.NoteAsSection(note, heading)
+	pageText = TrimNewlines(mdtext.AddFrontmatterTags(pageText, tags)) + "\n\n" + section
+	if err := wk.guidePullRefused(user, targetPath, pageText); err != nil {
+		return "", "", "", err
+	}
+	return heading, targetPath, pageText, nil
+}
+
+// CheckAppend: why AppendQuicknote of the note slug to the page target
+// under heading would be refused, nil when it would go on; nothing is
+// written. Append to page's dialog says its refusal again from it, of the
+// page and heading alone.
+func (wk *Wiki) CheckAppend(user Asker, slug, target, heading string) error {
+	oldPath, err := wk.NotePath(user, slug)
+	if err != nil {
+		return err
+	}
+	_, _, _, err = wk.appendAsked(user, slug, oldPath, target, heading)
+	return err
+}
+
 // AppendQuicknote appends a note to the page target as a `## heading`
 // section (its tags into the page's frontmatter) and deletes the note;
 // links to the note point at that section, all in one commit; what the
@@ -165,44 +224,11 @@ func (wk *Wiki) AppendQuicknote(user Asker, slug, target, heading, suffix string
 	if err := wk.CommitOthersDrafts(user); err != nil {
 		return "", false, false, err
 	}
-	// [ ] | would break the wikilinks that now point at the section.
-	heading = strings.TrimSpace(mdtext.WikilinkBreakers.ReplaceAllString(heading, ""))
-	targetPath := ""
-	if target != "" && wk.CanWrite(user, target) {
-		targetPath = wk.SafePath(target)
-	}
-	if targetPath == "" || !Exists(targetPath) {
-		if target == "" {
-			return "", false, false, Refuse(msgNoteTargetMissing)
-		}
-		return "", false, false, Refuse(msgNoteNoTarget, target)
-	}
-	if target == slug {
-		return "", false, false, Refuse(msgNoteTargetIsNote)
-	}
-	if heading == "" {
-		return "", false, false, Refuse(msgNoteHeadingMissing)
-	}
-	pageText, err := ReadText(targetPath)
+	heading, targetPath, pageText, err := wk.appendAsked(user, slug, oldPath, target, heading)
 	if err != nil {
 		return "", false, false, err
 	}
 	anchor = mdtext.SectionAnchor(heading)
-	masked, stash := mdtext.MaskCode(pageText) // no headings in code; a heading's own code counts
-	for _, m := range headingTextRE.FindAllStringSubmatch(masked, -1) {
-		if mdtext.SectionAnchor(mdtext.UnmaskCode(m[1], stash)) == anchor {
-			return "", false, false, Refuse(msgNoteSectionExists, target, heading)
-		}
-	}
-	note, err := ReadText(oldPath)
-	if err != nil {
-		return "", false, false, err
-	}
-	section, tags := mdtext.NoteAsSection(note, heading)
-	pageText = TrimNewlines(mdtext.AddFrontmatterTags(pageText, tags)) + "\n\n" + section
-	if err := wk.guidePullRefused(user, targetPath, pageText); err != nil {
-		return "", false, false, err
-	}
 	if keptPage, err = wk.keepPending(targetPath, target); err != nil {
 		return "", false, false, err
 	}

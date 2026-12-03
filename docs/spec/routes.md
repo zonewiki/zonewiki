@@ -71,7 +71,7 @@ A refusal comes back with `rename_name` too, the refusal said again from the nam
 | GET    | `/notes`              | Auto-generated index of all notes, newest first, with a filter box (`?q=`) that searches notes only |
 | POST   | `/api/notes`          | Create a new note (`<timestamp>_<slug>.md`); returns `{ slug }`. |
 | POST   | `/promote/<slug>`     | Move a note to the wiki (see Notes → Move to wiki): fields `folder`, `name`, `keep_date`, `link_from`, `confirmed`; redirects to the new page, or back with `?promote_to=…&promote_link=…`, the refusal or the question said again from them |
-| POST   | `/append/<slug>`      | Append a note to a page as a section (see Notes → Append to page): fields `page`, `heading`; redirects to the section, or back with `?append_error=…` |
+| POST   | `/append/<slug>`      | Append a note to a page as a section (see Notes → Append to page): fields `page`, `heading`; redirects to the section, or back with `?append_page=…&append_heading=…` (the page view says the refusal again from them) |
 
 ### Search and the page list
 

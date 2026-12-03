@@ -175,7 +175,7 @@ function promotedSlug(folder, name, date) {
   if (append) {
     document.getElementById('page-append-cancel').addEventListener('click', () => append.close());
     closeOnBackdropClick(append);
-    reopenWithError(append, openAppend, 'append_error');
+    reopenWithError(append, openAppend, 'append_page', 'append_heading');
   }
 
   // A refused move comes back to the note with the error: show it in its
