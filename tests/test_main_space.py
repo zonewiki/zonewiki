@@ -99,9 +99,12 @@ def set_main(wiki, members):
 
 def main_files(wiki):
     """The main space's files, byte for byte: everything outside spaces/
-    and Zonewiki's own .zone/ and .git/."""
-    return {p.relative_to(wiki).as_posix(): p.read_bytes() for p in wiki.rglob("*")
-            if p.is_file() and p.relative_to(wiki).parts[0] not in ("spaces", ".zone", ".git", ".zone-format")}
+    and Zonewiki's own .zone/ and .git/, and its member list."""
+    files = {p.relative_to(wiki).as_posix(): p.read_bytes() for p in wiki.rglob("*")
+             if p.is_file() and p.relative_to(wiki).parts[0] not in ("spaces", ".zone", ".git", ".zone-format")}
+    member_list = wiki / ".zone/spaces/main"
+    files[".zone/spaces/main"] = member_list.read_bytes() if member_list.exists() else None
+    return files
 
 
 def aimed(value):
