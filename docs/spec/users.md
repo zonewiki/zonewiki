@@ -1581,7 +1581,7 @@ Every one of these is a write, asked with the space's place: a viewer who owns, 
 **A change of the list that takes the space from anyone, or shows it to anyone new, is asked first** (`AskError`): "bob will no longer see Recipes: its pages, lists and history", or who will see it, people by name and more than eight by their number; the yes is the list asked about, so a yes to one list is none to another. A role changed between writes and owns asks nothing.
 A space keeps an owner: a list without an entry that owns is refused, and so is a leave by the last owning entry.
 To anyone who isn't in a space and isn't an admin it isn't there: every refusal about it is a 404, as for one that doesn't exist, and a message after a change names a space only to who is in it or manages it (Leave… and Remove come back to Spaces naming none).
-An admin also sees **Other spaces**: every space there is, ended ones too, with its member list, how many pages it holds, whether it is without an owner (no entry that owns takes in anyone who may change things), the entries that name no one or can't be read; and the folders in `spaces/` that are no space (`FoldersNoSpace`). No link leads them into the pages of a space they aren't in.
+An admin also sees **Other spaces**: every space there is, ended ones too, with its member list, how many pages it holds, whether it is without an owner (no entry that owns takes in anyone who may change things), the entries that name no one or can't be read; and the folders in `spaces/` that are no space (`FoldersNoSpace`), with how the host gives one a file (`zonewiki space add NAME --existing-folder`, below; no route does). No link leads them into the pages of a space they aren't in.
 
 #### A space's name
 
@@ -1601,7 +1601,7 @@ Then its name leaves every connection's limit (where "only this space" becomes "
 | Command on the host | Does |
 |---------------------|------|
 | `zonewiki space list` | every space, the main one first, with its member list and its people; `--member bob`: the spaces whose list takes bob in |
-| `zonewiki space add NAME +anna:owns +@family` | makes a space with those entries, one of them owning; the name as on Spaces |
+| `zonewiki space add NAME +anna:owns +@family` | makes a space with those entries, one of them owning; the name as on Spaces. With `--existing-folder` it makes it on `spaces/NAME/`, a folder there without a space's file (listed on an admin's Spaces), whose pages and history become the members' (`FolderFreeToTake`: refused where anything else takes the name, a space's file, an ended one's too, `groups/NAME/` or its history, a connection's limit or a watch); without it such a folder takes the name, and the refusal names the flag |
 | `zonewiki space members NAME +bob:writes -anna` | adds or changes entries, takes some out (`main`: the main space); the list keeps an owner |
 | `zonewiki space title NAME TEXT` | changes its title |
 

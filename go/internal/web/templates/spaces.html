@@ -104,7 +104,7 @@
 </ul>
 {{- end}}
 {{- with .NoSpace}}
-<p class="users-help groups-stray" role="note"><strong>No space:</strong> {{range $i, $p := .}}{{if $i}}, {{end}}<code>{{$p}}</code>{{end}}. No space's file in <code>.zone/spaces/</code> is of these folders, so no one sees them. Give one a file on the host (zonewiki space add), or move the folder.</p>
+<p class="users-help groups-stray" role="note"><strong>No space:</strong> {{range $i, $p := .}}{{if $i}}, {{end}}<code>{{$p}}</code>{{end}}. No space's file in <code>.zone/spaces/</code> is of these folders, so no one sees them. Give one a file on the host (<code>zonewiki space add NAME --existing-folder +ENTRY…</code>: its pages and history become the members'), or move the folder.</p>
 {{- end}}
 {{- end}}
 </div>

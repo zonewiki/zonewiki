@@ -39,6 +39,9 @@ const (
 	// The main space's, which say how many pages go dark for who loses it.
 	msgMainTakesFrom  message = "%s will no longer see %s: its %d pages, lists and history. Save again to take them out."
 	msgMainTakesShows message = "%s will no longer see %s and its %d pages, and %s will see it, its history too. Save again to make the change."
+
+	// zonewiki space add --existing-folder (MakeSpaceOnHost).
+	msgSpaceNoFolderToTake message = "There is no folder %s to make the space on."
 )
 
 // Leaving a space (LeaveSpaceOp).

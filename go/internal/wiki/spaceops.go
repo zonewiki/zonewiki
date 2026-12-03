@@ -634,8 +634,13 @@ func (wk *Wiki) endAsk(end spaceEnd) said {
 // MakeSpaceOnHost makes the space nameText for zonewiki space add, by the
 // host: with the entries, one of which owns (a space keeps an owner), each
 // naming a user or group there is; refused for a name no space can have,
-// or one that is taken (SpaceNameTaken).
-func (wk *Wiki) MakeSpaceOnHost(nameText string, entries []SpaceEntry) (string, error) {
+// or one that is taken (SpaceNameTaken). With folderExists the space is
+// made on its folder in spaces/, which lies there without a space's file
+// (FoldersNoSpace): what is in it, and its history, become the members';
+// refused where there is no such folder or the name is taken otherwise
+// (FolderFreeToTake). Without it, such a folder takes the name as any
+// does (the command then says how to ask).
+func (wk *Wiki) MakeSpaceOnHost(nameText string, entries []SpaceEntry, folderExists bool) (string, error) {
 	name, err := SpaceNameOf(nameText)
 	if err != nil {
 		return "", err
@@ -646,10 +651,34 @@ func (wk *Wiki) MakeSpaceOnHost(nameText string, entries []SpaceEntry) (string, 
 	if !keepsOwner(entries) {
 		return "", Refuse(msgSpaceKeepsOwner)
 	}
-	if wk.SpaceNameTaken(name) {
+	switch {
+	case folderExists && !IsDir(filepath.Join(wk.Cfg.Data, filepath.FromSlash(SpaceFolder(name)))):
+		return "", Refuse(msgSpaceNoFolderToTake, SpaceFolder(name))
+	case folderExists && !wk.FolderFreeToTake(name):
+		return "", RefuseAs(RefusedExists, msgSpaceNameTaken, name)
+	case !folderExists && wk.SpaceNameTaken(name):
 		return "", RefuseAs(RefusedExists, msgSpaceNameTaken, name)
 	}
 	return name, wk.writeNewSpace("", name, "", entries)
+}
+
+// FolderFreeToTake: the folder spaces/<name> lies there, exactly so, and
+// nothing but it and its history takes the name (SpaceNameTaken): no
+// space's file (an ended one's neither), no folder of the name from before
+// spaces/ (groups/<name>, which has a past of its own), and no
+// connection's limit nor watch that names it.
+func (wk *Wiki) FolderFreeToTake(name string) bool {
+	if !IsDir(filepath.Join(wk.Cfg.Data, filepath.FromSlash(SpaceFolder(name)))) {
+		return false
+	}
+	if _, ok := wk.Space(name); ok {
+		return false
+	}
+	if _, err := os.Lstat(wk.StatePath(spaceFilesDir, name)); !errors.Is(err, os.ErrNotExist) {
+		return false
+	}
+	former := GroupFolders(name)[1] // groups/<name>
+	return !wk.folderLies(former) && !wk.folderHasHistory(former) && !wk.grantsName(name) && !wk.watchesName(name)
 }
 
 // SpaceMembersOnHost changes the member list of the space name (main: the

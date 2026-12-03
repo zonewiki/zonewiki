@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -555,5 +556,38 @@ func TestTakingEveryoneOutOfTheMainSpaceSaysHowManyPages(t *testing.T) {
 	err = wk.SpaceMembersOp(AsUser("alice"), "garden", entries(t, wk, "alice:owns"), "")
 	if !errors.As(err, &ask) || strings.ContainsAny(ask.Text(), "0123456789") {
 		t.Fatalf("%v", err)
+	}
+}
+
+// A folder in spaces/ that no space's file is of (an admin sees it on
+// Spaces) is given one by the host only when asked to take the folder:
+// then the space is made on it, its pages its members'. Never a folder
+// whose name is otherwise taken: a space's file (an ended one's too) or a
+// folder of the name from before spaces/.
+func TestTheHostGivesALeftoverFolderAFileWhenAsked(t *testing.T) {
+	wk := opsWiki(t)
+	writeTestPage(t, wk, "spaces/stray/page.md")
+	if !slices.Contains(wk.FoldersNoSpace(), "spaces/stray") {
+		t.Fatalf("not listed as no space: %v", wk.FoldersNoSpace())
+	}
+	if _, err := wk.MakeSpaceOnHost("stray", entries(t, wk, "alice:owns"), false); !refusedWith(err, RefusedExists) {
+		t.Errorf("made on the folder unasked: %v", err)
+	}
+	if _, err := wk.MakeSpaceOnHost("nofolder", entries(t, wk, "alice:owns"), true); err == nil {
+		t.Error("a folder that isn't there taken")
+	}
+	if _, err := wk.MakeSpaceOnHost("garden", entries(t, wk, "frank:owns"), true); !refusedWith(err, RefusedExists) {
+		t.Errorf("a space's folder taken: %v", err)
+	}
+	writeTestPage(t, wk, "spaces/old2/page.md")
+	writeTestPage(t, wk, "groups/old2/page.md")
+	if _, err := wk.MakeSpaceOnHost("old2", entries(t, wk, "alice:owns"), true); !refusedWith(err, RefusedExists) {
+		t.Errorf("a name with a folder from before spaces/ taken: %v", err)
+	}
+	if name, err := wk.MakeSpaceOnHost("stray", entries(t, wk, "alice:owns"), true); err != nil || name != "stray" {
+		t.Fatalf("%q: %v", name, err)
+	}
+	if slices.Contains(wk.FoldersNoSpace(), "spaces/stray") || !spacePlace("stray").Sees(wk, AsUser("alice")) || spacePlace("stray").Sees(wk, AsUser("bob")) {
+		t.Errorf("the folder isn't alice's space: %v", wk.FoldersNoSpace())
 	}
 }

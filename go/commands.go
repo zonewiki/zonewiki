@@ -812,7 +812,8 @@ func showSettings(w io.Writer, f *settingsfile.File, s *wiki.Settings) {
 
 const spaceUsage = `Usage: zonewiki space COMMAND
   list [--member USER]           every space with its member list; --member: the spaces a user is in
-  add NAME +ENTRY…               make a space with its entries (+anna:owns +@family), one of them owning
+  add NAME +ENTRY…               make a space with its entries (+anna:owns +@family), one of them owning;
+                                 --existing-folder: on its folder in spaces/, which has no space's file
   members NAME [+ENTRY] [-WHO]   change its member list: +bob:writes adds or changes an entry, -anna
                                  takes one out (main: the main space)
   title NAME TEXT                change its title (empty: its name)
@@ -853,16 +854,26 @@ func spaceMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdout,
 	name := args[1]
 	switch args[0] {
 	case "add":
-		add, remove, err := spaceChanges(args[2:])
+		rest := slices.DeleteFunc(slices.Clone(args[2:]), func(a string) bool { return a == "--existing-folder" })
+		existing := len(rest) < len(args[2:])
+		add, remove, err := spaceChanges(rest)
 		if err == nil && len(remove) > 0 {
 			err = fmt.Errorf("%q: a new space's entries are each +ENTRY", "-"+remove[0])
 		}
+		made := ""
 		if err == nil {
-			name, err = wk.MakeSpaceOnHost(name, add)
+			made, err = wk.MakeSpaceOnHost(name, add, existing)
+		}
+		if ref, ok := wiki.RefusalOf(err); ok && ref.Kind == wiki.RefusedExists && !existing {
+			if n, nerr := wiki.SpaceNameOf(name); nerr == nil && wk.FolderFreeToTake(n) {
+				return fail("%s/ has no space's file: to make the space on it, its pages and history then its members', "+
+					"give it one with zonewiki space add %s --existing-folder +ENTRY…", wiki.SpaceFolder(n), n)
+			}
 		}
 		if err != nil {
 			return fail("%v", err)
 		}
+		name = made
 	case "members":
 		add, remove, err := spaceChanges(args[2:])
 		if err == nil {

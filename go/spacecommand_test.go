@@ -68,6 +68,23 @@ func TestSpaceCommand(t *testing.T) {
 	if _, out, _ := run("list", "--member", "bob"); !strings.Contains(out, "garden") {
 		t.Errorf("bob's spaces: %q", out)
 	}
+	// A folder in spaces/ that no space's file is of: taken, and the
+	// refusal says how to give it one; --existing-folder does.
+	if err := os.MkdirAll(filepath.Join(dir, "spaces", "stray"), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "spaces", "stray", "page.md"), []byte("# P\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, errs := run("add", "stray", "+alice:owns"); code != 1 || !strings.Contains(errs, "zonewiki space add stray --existing-folder") || file("stray") != "" {
+		t.Errorf("a leftover folder, unasked: %d %q", code, errs)
+	}
+	if code, out, errs := run("add", "stray", "--existing-folder", "+alice:owns"); code != 0 || out != "stray: alice:owns (alice).\n" {
+		t.Errorf("a leftover folder taken: %d %q %q", code, out, errs)
+	}
+	if code, _, errs := run("add", "nowhere", "--existing-folder", "+alice:owns"); code != 1 || file("nowhere") != "" {
+		t.Errorf("no folder to take: %d %q", code, errs)
+	}
 	if code, _, _ := run("archive", "garden"); code != 2 {
 		t.Error("archive is no command yet")
 	}
