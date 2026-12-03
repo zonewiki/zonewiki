@@ -110,7 +110,7 @@ A refusal comes back with `rename_name` too, the refusal said again from the nam
 | POST   | `/api/commit-file`    | Commit one: body `{ filepath }`; `{ success: true }`, 400 for a file that isn't uncommitted, 403 for one the user may not write |
 
 Version history is in `docs/spec/rendering.md`.
-`POST /changes/undo` makes the pages the changes touched as they were before them, in one commit, and goes back to the list with the commits alone, the undo's (`?undone=<sha>`) or the changes not undone (`?undo_refused=<sha>`…), and the list says what was done or why not again from them (`UndoneSaid`, `CheckUndo`), of commits the reader sees all of; no words of the address are shown.
+`POST /changes/undo` makes the pages the changes touched as they were before them, in one commit, and goes back to the list with the commits alone, the undo's (`?undone=<sha>`) or the changes not undone (`?undo_refused=<sha>`…), and the list says what was done or why not again from them (`UndoneSaid`, `CheckUndo`), of commits the reader sees all of, what was done only while the undo is the newest change the list shows and the reader's own (it points to that row's Undo); no words of the address are shown.
 
 ### Uploads
 

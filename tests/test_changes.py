@@ -495,6 +495,8 @@ def test_undo_from_the_list_and_back_to_it(client, wiki_dir):
     assert resp.status_code == 303 and resp.headers["Location"].startswith("/changes?n=7&under=gar&undone=")
     assert (wiki_dir / "garden.md").read_text() == "# Garden\n\nBeds.\n"
     body = client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True)
+    assert "Undone" not in body                                         # a list of gar/ doesn't show it on top
+    body = client.get(resp.headers["Location"].replace("under=gar&", ""), headers=HOST).get_data(as_text=True)
     assert "Undone: garden as before." in body and "undo it to have them back" in body
     top = offers(client)[0]
     assert top[0] == f"Undo {sha[:7]}: Update garden" and top[1]         # the undo, which can be undone
@@ -536,6 +538,35 @@ def test_what_an_undo_did_is_said_by_the_server_not_the_link(client, wiki_dir, m
     for url in (resp.headers["Location"], again):                       # her diary's: bob sees none of it
         body = said(url)
         assert "Undone" not in body and "Not undone" not in body and "diary" not in body, url
+
+
+def test_an_undo_is_said_only_as_the_readers_own_newest_change(client, wiki_dir, monkeypatch):
+    """Changes says what an undo did, beside the top change's Undo ("undo
+    it to have them back"), only while that undo is the newest change it
+    shows and the reader's own: of an older undo, or someone else's, that
+    Undo would take back another change."""
+    monkeypatch.setattr(settings, "MCP_TOKEN", "")
+    monkeypatch.setattr(settings, "USERS", {"alice": ("alice-pw", ""), "bob": ("bob-pw", "")})
+    said = lambda url: html.unescape(client.get(url, headers=HOST).get_data(as_text=True))
+
+    def sign_in(who):
+        client.post("/logout", headers=HOST)
+        client.post("/login", data={"username": who, "password": f"{who}-pw"}, headers=HOST)
+
+    sign_in("alice")
+    save(client, "garden", "# Garden\n\nBeds.\n")
+    save(client, "garden", "# Garden\n\nBeds and paths.\n")
+    sha = git(wiki_dir, "log", "-n1", "--format=%H").strip()
+    back = client.post("/changes/undo", data={"sha": sha}, headers=HOST).headers["Location"]
+    assert "Undone: garden as before." in said(back)                   # hers, the newest
+    sign_in("bob")
+    assert "Undone" not in said(back)                                   # hers, to bob
+    save(client, "orchard", "# Orchard\n\nTrees.\n")
+    sign_in("alice")
+    body = said(back)                                                   # hers, no longer the newest
+    assert "Undone" not in body and "The undo is the change at the top" not in body
+    sign_in("bob")
+    assert "Undone" not in said(back)
 
 
 def test_an_undo_goes_back_with_its_own_commit_though_another_follows_at_once(client, wiki_dir):

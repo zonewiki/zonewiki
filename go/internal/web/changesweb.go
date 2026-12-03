@@ -81,8 +81,11 @@ func (sv *Server) changesView(w http.ResponseWriter, r *http.Request) {
 	}
 	// Back from Undo: what it did, or why not, said again from the
 	// commits the address names (undoChangesRoute), never from its words.
+	// What it did only while the undo is the reader's own and the newest
+	// change shown: the sentence sends them to the top row's Undo, which
+	// of an older undo, or someone else's, takes back another change.
 	if !rq.Sharing {
-		if sha := q.Get("undone"); sha != "" {
+		if sha := q.Get("undone"); sha != "" && len(entries) > 0 && sv.undoneOnTop(rq, entries[0], sha) {
 			v.Undone = sv.wk.UndoneSaid(rq.User, sha)
 		}
 		if shas := q["undo_refused"]; len(shas) > 0 {
@@ -95,6 +98,14 @@ func (sv *Server) changesView(w http.ResponseWriter, r *http.Request) {
 		v.More = changesURL(of, min(2*limit, changesMost))
 	}
 	sv.page(w, rq, http.StatusOK, "history/changes.html", "Changes", shell{}, v)
+}
+
+// undoneOnTop: the commit sha names is top, the newest change Changes
+// shows, and it was made by the reader (in their name: by them, or by an
+// assistant of theirs).
+func (sv *Server) undoneOnTop(rq *wiki.Req, top wiki.LogEntry, sha string) bool {
+	full, _, ok := sv.wk.CommitOf(strings.ToLower(strings.TrimSpace(sha)))
+	return ok && full == top.Sha && top.Author == sv.wk.CommitAuthor(rq.User.Name)
 }
 
 // changesVias: the connections Changes offers to filter by, A–Z: user's
