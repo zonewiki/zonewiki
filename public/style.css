@@ -1777,6 +1777,8 @@ kbd {
 /* The settings pages' tabs (partials/settings_tabs.html): the same row,
    above the page's heading. */
 .settings-tabs { margin: 0 0 1.25rem; }
+/* On a phone the four tabs a user has fit a line: less room around each. */
+@media (max-width: 640px) { .settings-tabs a { padding: .4rem .55rem; } }
 /* The settings and admin pages (.sheet.settings): one look for all of them.
    Three sizes of text: the page's (1rem), help and what stands beside
    (.85rem, .users-help), labels and table heads (.8rem). The heading, then
