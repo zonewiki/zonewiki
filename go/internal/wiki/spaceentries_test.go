@@ -333,8 +333,9 @@ func TestARenameCarriesOnlyWhatIsRead(t *testing.T) {
 // A settings file with an error on disk (the running Zonewiki keeps the
 // settings from before): a change saved onto it that mends it takes the
 // settings in effect as those before, so only what it changes counts as
-// made or ended; and with no settings in effect (a command run beside no
-// Zonewiki) no name counts as made or ended, and no list is touched.
+// made or ended; and with no settings in effect (a host command run
+// beside no Zonewiki) which names it makes isn't known, so it isn't
+// written, and no list is touched.
 func TestMendingABrokenSettingsFileLeavesTheListsAsTheyAre(t *testing.T) {
 	wk, path := configWiki(t, entriesUser("owner", "role = admin\n")+entriesUser("bob", "groups = dev\n"))
 	writePages(t, wk, "spaces/s/x")
@@ -361,9 +362,10 @@ func TestMendingABrokenSettingsFileLeavesTheListsAsTheyAre(t *testing.T) {
 	if got := membersOf(t, wk, "s"); got != "owner:owns, bob:writes, @dev:writes" {
 		t.Errorf("carol, made by the mending change: %q", got)
 	}
-	// No settings in effect: bob and dev, in the file before and after,
-	// aren't made by it.
+	// No settings in effect: refused, the file left broken, the list as
+	// it was.
 	breakIt()
+	broken, _ := os.ReadFile(path)
 	was := wk.Current.Swap(nil)
 	defer wk.Current.Store(was)
 	f, err := ReadConfigFile(path)
@@ -371,8 +373,11 @@ func TestMendingABrokenSettingsFileLeavesTheListsAsTheyAre(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.Unset("bob", "role")
-	if err := wk.SaveConfig(f); err != nil {
-		t.Fatal(err)
+	if err := wk.SaveConfig(f); err == nil {
+		t.Error("with no settings in effect, a change mending the file was written")
+	}
+	if now, _ := os.ReadFile(path); string(now) != string(broken) {
+		t.Errorf("with no settings in effect, the file was written: %q", now)
 	}
 	if got := membersOf(t, wk, "s"); got != "owner:owns, bob:writes, @dev:writes" {
 		t.Errorf("with no settings in effect: %q", got)

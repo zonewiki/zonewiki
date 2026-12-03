@@ -88,7 +88,11 @@ func (wk *Wiki) saveConfig(f *settingsfile.File, by string, renamed map[string]s
 	}
 	before, known := wk.settingsBefore(f.Read)
 	if !known {
-		before = s // nothing counts as made or ended, and no list is touched
+		// Which users and groups there were isn't known, so neither which
+		// names the change makes, whose entries would have to be taken out
+		// first: a user it makes would be in every space an entry of an
+		// earlier one of their name left. Mended first, the file says.
+		return nil, false, fmt.Errorf("not changed: %w", Refuse(msgSettingsUnknown, settingsError(f.Read)))
 	}
 	if err := keptNameCome(before, s); err != nil {
 		return nil, false, fmt.Errorf("not changed: %w", err)
@@ -105,14 +109,25 @@ func (wk *Wiki) saveConfig(f *settingsfile.File, by string, renamed map[string]s
 	return st, false, err
 }
 
+// settingsError: what is wrong with the settings text makes, nil if
+// nothing is.
+func settingsError(text string) error {
+	f, err := ParseConfig(text)
+	if err == nil {
+		_, err = LoadSettings(f)
+	}
+	return err
+}
+
 // settingsBefore: the settings a change of the file read as text starts
 // from, for the names it makes and ends (namesChange): those text makes;
 // where it has an error, those in effect, which Zonewiki took from the
 // file when it last could (a reload keeps them over a file with an error;
 // a name the change makes or ends against them has its entries taken out
-// as any other's). known false when there are none (a command run beside
-// no Zonewiki): then no name counts as made or ended by the change and no
-// list is touched, as for a settings file changed by hand. Never the empty
+// as any other's). known false when there are none (a host command run
+// beside no Zonewiki): then the change isn't written, as which names it
+// makes and ends isn't known (mended by hand, the file is read as a
+// settings file changed by hand is, and touches no list). Never the empty
 // settings SettingsOf gives for a file with an error, against which every
 // user and group would count as made, and every entry naming one would be
 // taken out.

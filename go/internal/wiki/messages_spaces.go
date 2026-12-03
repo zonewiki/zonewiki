@@ -15,8 +15,10 @@ const (
 )
 
 // Making a user or a group whose name a space's list may already hold
-// (saveConfig: entriesStuck).
+// (saveConfig: entriesStuck), or onto a settings file whose users and
+// groups aren't known.
 const (
 	msgEntriesFileStuck message = "%s may be named already in %s, which can't be changed (%s): mend that file by hand, or remove it, then try again."
 	msgEntriesNotNow    message = "This can't be done now: a space's member list has to be mended by an admin first. Try again later."
+	msgSettingsUnknown  message = "The settings file has an error (%s), so which users and groups there are isn't known, nor which entries of the spaces' member lists a change has to take out: mend it by hand first (zonewiki config check), then try again."
 )
