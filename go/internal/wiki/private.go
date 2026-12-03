@@ -136,7 +136,7 @@ func (wk *Wiki) ShareTargets(user Asker, slug string) []ShareTarget {
 			out = append(out, t)
 		}
 	}
-	for _, g := range wk.GroupsFor(user) {
+	for _, g := range wk.SpacesFor(user) {
 		if to, ok := wk.GroupPlace(g); ok && to != from && from.Within(wk, to) {
 			offer(ShareTarget{to.Folder() + "/" + rest, g, wk.PlaceSeers(to)})
 		}

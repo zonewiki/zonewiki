@@ -174,18 +174,18 @@ func TestStrayMarks(t *testing.T) {
 }
 
 // What lies in spaces/ outside the users' folders that no one sees is
-// StrayGroups', a user's folder never among it; and private/ and groups/ at
+// StraySpaces', a user's folder never among it; and private/ and groups/ at
 // the wiki's top are named for a warning with users, as they are no one's.
 func TestStrayGroupsAndClosedFolders(t *testing.T) {
 	wk := wikitest.New(t, map[string]string{"spaces/~alice/a": "# A\n", "spaces/~carol/c": "# C\n", "spaces/dev/x": "# X\n",
 		"spaces/nobody/x": "# X\n", "spaces/Not_A_Group/x": "# X\n", "spaces/loose": "# L\n", "private/alice/a": "# A\n",
 		"Groups/dev/x": "# X\n", "notes/private/x": "# X\n"})
-	if wk.StrayGroups() != nil || wk.ClosedFolders() != nil {
+	if wk.StraySpaces() != nil || wk.ClosedFolders() != nil {
 		t.Error("without users")
 	}
 	wikitest.WithGroups(t, wk, nil, "alice:dev")
-	if got := wk.StrayGroups(); !slices.Equal(got, []string{"spaces/Not_A_Group", "spaces/loose.md", "spaces/nobody"}) {
-		t.Errorf("StrayGroups: %v", got)
+	if got := wk.StraySpaces(); !slices.Equal(got, []string{"spaces/Not_A_Group", "spaces/loose.md", "spaces/nobody"}) {
+		t.Errorf("StraySpaces: %v", got)
 	}
 	if got := wk.ClosedFolders(); !slices.Equal(got, []string{"Groups", "private"}) {
 		t.Errorf("ClosedFolders: %v", got)
@@ -440,23 +440,23 @@ func TestGroupFolders(t *testing.T) {
 		group              string
 		alice, bob, others bool
 	}{
-		{"spaces/dev/roadmap", wiki.OfGroup, "dev", true, false, false},
-		{"Spaces/Dev/Roadmap", wiki.OfGroup, "dev", true, false, false},
-		{"spaces/dev/deep/down/x", wiki.OfGroup, "dev", true, false, false},
-		{"spaces/design/x", wiki.OfGroup, "design", false, true, false},
-		{"spaces/product/x", wiki.OfGroup, "product", true, true, false}, // by way of dev, of design
-		{"spaces/nobody/x", wiki.OfGroup, "nobody", false, false, false}, // a group nobody is in: its folder all the same
+		{"spaces/dev/roadmap", wiki.OfSpace, "dev", true, false, false},
+		{"Spaces/Dev/Roadmap", wiki.OfSpace, "dev", true, false, false},
+		{"spaces/dev/deep/down/x", wiki.OfSpace, "dev", true, false, false},
+		{"spaces/design/x", wiki.OfSpace, "design", false, true, false},
+		{"spaces/product/x", wiki.OfSpace, "product", true, true, false}, // by way of dev, of design
+		{"spaces/nobody/x", wiki.OfSpace, "nobody", false, false, false}, // a group nobody is in: its folder all the same
 		{"spaces/dev", wiki.OfNoOne, "", false, false, false},            // a page beside the folders
 		{"spaces/Not_A_Group/x", wiki.OfNoOne, "", false, false, false},
-		{"spaces/ops/../dev/x", wiki.OfGroup, "dev", true, false, false}, // judged as it is opened, cleaned
+		{"spaces/ops/../dev/x", wiki.OfSpace, "dev", true, false, false}, // judged as it is opened, cleaned
 		{"spaces/dev/../../index", wiki.OfEveryone, "", true, true, true},
 		{"groups", wiki.OfNoOne, "", false, false, false}, // the name of a closed folder at the top: no one's, a page too
 		{"spaces", wiki.OfNoOne, "", false, false, false},
 		{"notes/spaces/dev/x", wiki.OfEveryone, "", true, true, true},
 		{"spaces/~spaces/dev/x", wiki.OfNoOne, "", false, false, false},
 		{"spaces/~dev/x", wiki.OfNoOne, "", false, false, false}, // a user's folder, of no user: never the group's
-		{"spaces//dev/x", wiki.OfGroup, "dev", true, false, false},
-		{"spaces/dev/~x/y", wiki.OfGroup, "dev", true, false, false},
+		{"spaces//dev/x", wiki.OfSpace, "dev", true, false, false},
+		{"spaces/dev/~x/y", wiki.OfSpace, "dev", true, false, false},
 		// Where a group's pages were kept before spaces/: no one's.
 		{"groups/dev/roadmap", wiki.OfNoOne, "", false, false, false},
 		{"Groups/Dev/Roadmap", wiki.OfNoOne, "", false, false, false},
@@ -572,8 +572,8 @@ func TestANarrowedAskerSeesLess(t *testing.T) {
 		}
 	}
 	narrowed := wiki.Asker{Name: "alice", NoPrivate: true}.WithGroups([]string{"dev"})
-	if got := wk.GroupsFor(narrowed); !reflect.DeepEqual(got, []string{"dev"}) {
-		t.Errorf("GroupsFor: %v", got)
+	if got := wk.SpacesFor(narrowed); !reflect.DeepEqual(got, []string{"dev"}) {
+		t.Errorf("SpacesFor: %v", got)
 	}
 	if !wk.LacksPrivate(narrowed) || wk.LacksPrivate(alice) || wk.PlaceOf("spaces/~alice/diary").Own(wk, narrowed) {
 		t.Error("the private place of an asker that wasn't given it")
@@ -811,7 +811,7 @@ func TestSafePathOpensWhatPlaceOfJudged(t *testing.T) {
 	}
 	wk.Cfg.Data = root
 	for rel, want := range map[string]wiki.Place{"SPACES/~alice/x": {Kind: wiki.OfUser, Name: "alice"}, "Spaces/~Alice/x": {Kind: wiki.OfUser, Name: "alice"},
-		"Spaces/Dev/x": {Kind: wiki.OfGroup, Name: "dev"}, "spaceſ/dev/x": {Kind: wiki.OfGroup, Name: "dev"}, "spacesſ/~alice/x": wiki.Everyone(),
+		"Spaces/Dev/x": {Kind: wiki.OfSpace, Name: "dev"}, "spaceſ/dev/x": {Kind: wiki.OfSpace, Name: "dev"}, "spacesſ/~alice/x": wiki.Everyone(),
 		"PRIVATE/alice/x": {}, "privateſ/alice/x": wiki.Everyone(), "groupſ/dev/x": {}, "Groups/Dev/x": {}} {
 		if p := wk.PlaceOf(rel); p != want {
 			t.Errorf("PlaceOf(%q) = %+v, want %+v", rel, p, want)

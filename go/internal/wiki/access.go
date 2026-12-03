@@ -356,7 +356,7 @@ func (wk *Wiki) seesIn(user Asker, folder string) bool {
 	case wk.CanSee(user, folder+"/page"):
 		return true
 	case top == SpacesFolder():
-		return wk.hasPrivate(user) || len(wk.GroupPlaces(user)) > 0
+		return wk.hasPrivate(user) || len(wk.SpacePlaces(user)) > 0
 	}
 	return false
 }
@@ -598,7 +598,7 @@ func (wk *Wiki) HideNames(user Asker, msg string, hidden []string) string {
 	}
 	if strings.Contains(msg, "#") {
 		for name, group := range wk.groupListNames() {
-			if namesList(msg, name) && !wk.inGroup(user, group) {
+			if namesList(msg, name) && !wk.inSpace(user, group) {
 				return "A group's list changed"
 			}
 		}

@@ -355,7 +355,7 @@ func (tl *Tools) instructionsWithGuide(user asker.Asker) string {
 // sees them, said with the instructions: an assistant that files a page
 // must know that the folder decides who reads it.
 func (tl *Tools) GroupsNote(user asker.Asker) string {
-	in := tl.wk.GroupPlaces(user)
+	in := tl.wk.SpacePlaces(user)
 	if len(in) == 0 {
 		return ""
 	}

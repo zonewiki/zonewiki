@@ -691,7 +691,7 @@ func (wk *Wiki) pinOwner(user Asker) Owner {
 // cleanGroup: the group a list is to be of, as it is named ("dev" or "@dev";
 // "" or "everyone", noGroupsName: none, a shared list), or why that can't
 // be: a group's list is its members', so it is one of a group user is in
-// (GroupsFor), or a list they would no longer see.
+// (SpacesFor), or a list they would no longer see.
 func (wk *Wiki) cleanGroup(user Asker, text string) (string, error) {
 	g := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(text)), "@")
 	at, _ := wk.GroupPlace(g) // no one's for what is no group's name

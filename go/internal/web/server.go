@@ -82,7 +82,7 @@ func (sv *Server) LogStartWarnings(s *wiki.Settings) {
 	case sv.wk.Cfg.Public == wiki.PublicEdit:
 		wiki.Logf("this wiki is public: anyone reads and edits its shared pages without signing in (ZONE_PUBLIC=edit)")
 	}
-	for _, p := range sv.wk.StrayGroups() {
+	for _, p := range sv.wk.StraySpaces() {
 		wiki.Logf("%s is in %s/ but the folder of no group anyone is in: no one sees it. %s/ holds the pages of a "+
 			"group's members: put someone in the group (zonewiki user group NAME +GROUP), or move it out of %s/.",
 			p, wiki.SpacesFolder(), wiki.GroupFolder("<group>"), wiki.SpacesFolder())

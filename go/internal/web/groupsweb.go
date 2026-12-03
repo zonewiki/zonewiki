@@ -163,7 +163,7 @@ func (sv *Server) showGroups(w http.ResponseWriter, r *http.Request, status int,
 		}
 		v.Others = sv.groupLinks(rq, s, user, others)
 		v.AllGroups = wiki.KnownGroups(s)
-		v.Stray = sv.wk.StrayGroups()
+		v.Stray = sv.wk.StraySpaces()
 	}
 	if v.MayMake {
 		for _, name := range wiki.SortedKeys(s.Users) {

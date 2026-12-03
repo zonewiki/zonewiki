@@ -940,7 +940,7 @@ func TestAnEditInAGroupReadsOnlyThatPage(t *testing.T) {
 		alice := &wiki.Req{User: wiki.AsUser("alice")}
 		c := &wiki.IndexCache{File: file}
 		c.Get(wk, alice, docs)
-		dev := c.Places[wiki.DocPlace{Place: wiki.Place{Kind: wiki.OfGroup, Name: "dev"}}]
+		dev := c.Places[wiki.DocPlace{Place: wiki.Place{Kind: wiki.OfSpace, Name: "dev"}}]
 		shared, group := wikitest.SharedIn(c).Base, dev.Base
 		if asked != len(docs) || group == nil {
 			t.Fatalf("%q: the first search asked %d docs for their tokens, want each of the %d once", file, asked, len(docs))
@@ -1046,9 +1046,9 @@ func TestAGroupsIndexIsAFileOfItsOwn(t *testing.T) {
 		switch p := wk.PlaceOfDoc(d); {
 		case p.Shared():
 			in = sharedFile
-		case p.Kind == wiki.OfGroup && p.Tasks:
+		case p.Kind == wiki.OfSpace && p.Tasks:
 			in = tasksFile
-		case p.Kind == wiki.OfGroup:
+		case p.Kind == wiki.OfSpace:
 			in = pagesFile
 		}
 		for path, keys := range files {
@@ -1087,7 +1087,7 @@ func TestAGroupsIndexIsAFileOfItsOwn(t *testing.T) {
 	asked = 0
 	c = &wiki.IndexCache{File: "pages.idx"}
 	got := c.Get(wk, alice, docs).Search("plum ocelotharp", 1000)
-	if dev := c.Places[wiki.DocPlace{Place: wiki.Place{Kind: wiki.OfGroup, Name: "dev"}}]; asked != 3 || len(dev.Dead) != 1 || len(dev.Delta) != 1 || got[0] != docs[3] {
+	if dev := c.Places[wiki.DocPlace{Place: wiki.Place{Kind: wiki.OfSpace, Name: "dev"}}]; asked != 3 || len(dev.Dead) != 1 || len(dev.Delta) != 1 || got[0] != docs[3] {
 		t.Errorf("a start after an edit in the group: %d docs' tokens asked for (want alice's own 2 and the page), %d dead, %d new", asked, len(dev.Dead), len(dev.Delta))
 	}
 
@@ -1160,7 +1160,7 @@ func TestAGroupsPagesAreInItsMembersIndexAlone(t *testing.T) {
 			made++
 		}
 	}
-	if dev := c.Places[wiki.DocPlace{Place: wiki.Place{Kind: wiki.OfGroup, Name: "dev"}}]; made != 3 || len(c.Places) != 4 || dev == nil || dev.Base == nil {
+	if dev := c.Places[wiki.DocPlace{Place: wiki.Place{Kind: wiki.OfSpace, Name: "dev"}}]; made != 3 || len(c.Places) != 4 || dev == nil || dev.Base == nil {
 		t.Errorf("%d indexes made of %d places, want the shared one's, dev's and product's of four", made, len(c.Places))
 	}
 	without := wk.NewDocIndex(shared)

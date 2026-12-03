@@ -149,8 +149,8 @@ func TestWhatCantBeReadIsNoOnes(t *testing.T) {
 	if got := inSpace(t, wk, "nofile"); got != "" || wk.CanSee(AsUser("dana"), "spaces/nofile/x") {
 		t.Errorf("a folder with no file: %q", got)
 	}
-	if !slices.Contains(wk.StrayGroups(), "spaces/nofile") {
-		t.Errorf("not named at start: %v", wk.StrayGroups())
+	if !slices.Contains(wk.StraySpaces(), "spaces/nofile") {
+		t.Errorf("not named at start: %v", wk.StraySpaces())
 	}
 	for _, text := range []string{
 		"members = alice\nowner = bob\n", // a key Zonewiki doesn't know
@@ -307,7 +307,7 @@ func TestTheSpacesOfAnAskerComeFromTheLists(t *testing.T) {
 		"alice": "dev handbook ops product", "bob": "design handbook product recipes", "frank": "handbook recipes",
 		"dana": "board handbook", "carol": "", "erin": "", "vera": "handbook ops", "visitor": "", "zonewiki": "",
 	} {
-		if got := strings.Join(wk.GroupsFor(spaceAskers()[user]), " "); got != want {
+		if got := strings.Join(wk.SpacesFor(spaceAskers()[user]), " "); got != want {
 			t.Errorf("%s is in %q, want %q", user, got, want)
 		}
 	}
@@ -322,7 +322,7 @@ func TestTheSpacesOfAnAskerComeFromTheLists(t *testing.T) {
 		t.Errorf("in words: %q", got)
 	}
 	// Zonewiki itself reads the task files of every space and every group.
-	if got := wk.taskGroups(AsUser("\x00everyone")); !slices.Equal(got, []string{"board", "design", "dev", "handbook", "old", "ops", "product", "recipes"}) {
+	if got := wk.taskSpaces(AsUser("\x00everyone")); !slices.Equal(got, []string{"board", "design", "dev", "handbook", "old", "ops", "product", "recipes"}) {
 		t.Errorf("Zonewiki reads %v", got)
 	}
 }
@@ -362,7 +362,7 @@ func TestAConnectionGivenLessIsInLessOfTheSpaces(t *testing.T) {
 		{alice.WithGroups(nil), ""},
 		{Asker{Name: "alice", NoPrivate: true, ReadOnly: true}, "dev handbook ops product recipes"},
 	} {
-		if got := strings.Join(wk.GroupsFor(c.user), " "); got != c.want {
+		if got := strings.Join(wk.SpacesFor(c.user), " "); got != c.want {
 			t.Errorf("%+v: %q, want %q", c.user, got, c.want)
 		}
 	}

@@ -186,7 +186,7 @@ func markedHidden(rel string) bool {
 // (everyone).
 type Place struct {
 	Kind PlaceKind // whose it is: no one's, everyone's, a user's, a group's or a task's
-	Name string    // the user (OfUser), the group (OfGroup) or the task (ofTask, its id) whose it is, else ""
+	Name string    // the user (OfUser), the group (OfSpace) or the task (ofTask, its id) whose it is, else ""
 }
 
 // PlaceKind: whose a place is: no one's, everyone's, a user's, a group's, or
@@ -199,7 +199,7 @@ const (
 	OfNoOne    PlaceKind = iota // the first, so a place's zero value: in spaces/ but in no user's folder nor a group's ("spaces/~carol/x", "spaces/~alice" itself, "spaces/x_y/z"), or in private/ or groups/
 	OfEveryone                  // shared: outside spaces/, private/ and groups/, or a wiki without users
 	OfUser                      // in spaces/~<user>/
-	OfGroup                     // in spaces/<name>/: a made space's, whoever its file's list takes in now (nobody, too; with no file, nobody)
+	OfSpace                     // in spaces/<name>/: a made space's, whoever its file's list takes in now (nobody, too; with no file, nobody)
 	ofTask                      // a task's files, in _tasks/files/<id>/: whoever sees the task (PlaceOfTask; no page is there, so PlaceOf never says it)
 )
 
@@ -284,7 +284,7 @@ func spaceName(name string) bool {
 // one; no one's for a name no space can have (spaceName).
 func spacePlace(name string) Place {
 	if spaceName(name) {
-		return Place{OfGroup, name}
+		return Place{OfSpace, name}
 	}
 	return Place{Kind: OfNoOne}
 }
@@ -427,7 +427,7 @@ func (wk *Wiki) PlaceAt(folder string) (Place, bool) {
 // name no group can have, and above all a user's folder ("~alice", whose
 // GroupFolder is spaces/~alice, hers), which is never a group's.
 func (wk *Wiki) GroupPlace(group string) (Place, bool) {
-	if p, ok := wk.PlaceAt(GroupFolder(group)); ok && p.Kind == OfGroup {
+	if p, ok := wk.PlaceAt(GroupFolder(group)); ok && p.Kind == OfSpace {
 		return p, true
 	}
 	return Place{}, false
@@ -444,7 +444,7 @@ func (p Place) Personal() bool { return p.Kind == OfUser }
 // ForMembers: who sees it is who is in it now, whoever that is (nobody,
 // too): a group's place, which has members and a name, a home page of its
 // own, and the module Groups.
-func (p Place) ForMembers() bool { return p.Kind == OfGroup }
+func (p Place) ForMembers() bool { return p.Kind == OfSpace }
 
 // author: who made a change found at p that Zonewiki didn't see made (a
 // file written on disk, an edit from before a restart): the user of a
@@ -467,7 +467,7 @@ func (p Place) home() string {
 	switch p.Kind {
 	case OfEveryone:
 		return "index"
-	case OfUser, OfGroup:
+	case OfUser, OfSpace:
 		return p.Folder() + "/index"
 	}
 	return ""
@@ -492,7 +492,7 @@ func (p Place) uploads() (string, bool) {
 // group's, read by its members' searches alone; "" for a place whose index
 // stays in memory (a user's own) or that has none of its own.
 func (p Place) indexName() string {
-	if p.Kind == OfGroup && GroupNameRE.MatchString(p.Name) {
+	if p.Kind == OfSpace && GroupNameRE.MatchString(p.Name) {
 		return p.Name
 	}
 	return ""
@@ -508,7 +508,7 @@ func (p Place) User() string {
 
 // Group: the group whose place it is, "" for any other place.
 func (p Place) Group() string {
-	if p.Kind == OfGroup {
+	if p.Kind == OfSpace {
 		return p.Name
 	}
 	return ""
@@ -520,7 +520,7 @@ func (p Place) Folder() string {
 	switch p.Kind {
 	case OfUser:
 		return UserFolder(p.Name)
-	case OfGroup:
+	case OfSpace:
 		return GroupFolder(p.Name)
 	case ofTask:
 		return TaskFilesDir + "/" + p.Name
@@ -602,7 +602,7 @@ func FolderOwner(folder string) (Owner, bool) {
 // StrayPrivate: what lies in spaces/ as a user's folder (its name starts
 // with "~") outside every user's (seen by no one), for a warning at start:
 // the folder of a user who was removed, or a file so named. What else lies
-// in spaces/ that no one sees is StrayGroups'.
+// in spaces/ that no one sees is StraySpaces'.
 func (wk *Wiki) StrayPrivate() []string {
 	if wk.Settings().Users == nil {
 		return nil

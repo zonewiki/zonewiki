@@ -304,7 +304,7 @@ func (sv *Server) chooseReach(s *wiki.Settings, user asker.Asker, had wiki.Less,
 	}
 	var groups []string
 	gained := false
-	for _, g := range sv.wk.GroupsFor(user) {
+	for _, g := range sv.wk.SpacesFor(user) {
 		has := had.Groups == nil || slices.Contains(*had.Groups, g)
 		in := has
 		if chosen {

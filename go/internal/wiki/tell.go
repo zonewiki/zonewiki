@@ -34,7 +34,7 @@ func (wk *Wiki) Tellables(user Asker, slug string) (names []string, groups []Tel
 		return nil, nil
 	}
 	s := wk.Settings()
-	for _, g := range wk.GroupsFor(user) {
+	for _, g := range wk.SpacesFor(user) {
 		var who []string
 		for _, name := range names {
 			if s.MemberOf(name, g) {

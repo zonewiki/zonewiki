@@ -130,7 +130,7 @@ func (sv *Server) usersPage(w http.ResponseWriter, r *http.Request) {
 				done = name + " is in " + strings.Join(u.Groups, ", ") + " now."
 			}
 			// A group this left empty keeps its folder, which no one sees then.
-			for _, p := range sv.wk.StrayGroups() {
+			for _, p := range sv.wk.StraySpaces() {
 				if g := path.Base(p); wiki.GroupNameRE.MatchString(g) && wiki.IsDir(filepath.Join(sv.wk.Cfg.Data, p)) {
 					done += " Nobody is in " + g + " now: its pages stay in the wiki, in " + p + "/, seen by no one."
 				}

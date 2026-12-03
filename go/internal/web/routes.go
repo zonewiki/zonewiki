@@ -40,7 +40,7 @@ func (sv *Server) pageRoutes(mux *http.ServeMux) {
 		// The groups whose folder the page can go into: those the user
 		// writes in (a viewer makes no page).
 		user := userOf(r)
-		groups := slices.DeleteFunc(sv.wk.GroupsFor(user), func(g string) bool { return !sv.wk.PlaceOf(wiki.GroupHomeSlug(g)).Writes(sv.wk, user) })
+		groups := slices.DeleteFunc(sv.wk.SpacesFor(user), func(g string) bool { return !sv.wk.PlaceOf(wiki.GroupHomeSlug(g)).Writes(sv.wk, user) })
 		// for: where the page starts (for=private, for=group:<name>).
 		who := r.URL.Query().Get("for")
 		if g, ok := strings.CutPrefix(who, "group:"); who != "private" && !(ok && slices.Contains(groups, g)) {
@@ -1154,7 +1154,7 @@ func (sv *Server) tasksPageViewOf(rq *wiki.Req, q url.Values, c tasksCase) *task
 	v := &tasksPageView{Heading: c.heading, Missing: c.missing,
 		Menu: !rq.Sharing && (c.missing == "" || sv.wk.MayWriteTasks(rq.Who()) == nil), Write: sv.wk.MayWriteTasks(rq.Who()) == nil, Users: sv.wk.PrivateFolder(rq.User) != "",
 		Mine: c.mine, MineAssigns: c.mine && sv.wk.MineAssigns(rq.Who()), Inbox: c.inbox, InboxPrivate: c.inbox && !sv.wk.InboxOwner(rq.Who()).Shared(),
-		Groups: sv.wk.GroupsFor(rq.Who()), NewListName: q.Get("newlist_name"), NewListError: q.Get("newlist_error"), NewListFor: forValue(q.Get("newlist_for")),
+		Groups: sv.wk.SpacesFor(rq.Who()), NewListName: q.Get("newlist_name"), NewListError: q.Get("newlist_error"), NewListFor: forValue(q.Get("newlist_for")),
 		Places: places, More: more, TasksHTML: htmlOf(tasksHTML), LinkSections: c.sections,
 		BreadcrumbHTML: sv.breadcrumb(rq, c.crumbs, c.key, true, c.title, c.chip)}
 	if c.mine {

@@ -9,7 +9,7 @@
 // has), and what a connection was given less is applied in it and nowhere
 // else. Everything that asks who sees a place, whose it is, which places
 // are an asker's and who a place's people are is built on it: Sees, Own,
-// Theirs, hasPrivate, LacksPrivate, GroupPlaces, GroupsFor, taskGroups,
+// Theirs, hasPrivate, LacksPrivate, SpacePlaces, SpacesFor, taskSpaces,
 // PlaceSeers, losers, ListMembers. Within is the other question, about
 // every reader a place has or comes to have.
 //
@@ -198,7 +198,7 @@ func (p Place) members(wk *Wiki) (list memberList, ok bool) {
 		return fixedList(memberEntry{anyone, "", SpaceWrites}), true
 	case OfUser:
 		return fixedList(memberEntry{aUser, p.Name, SpaceOwns}), true
-	case OfGroup:
+	case OfSpace:
 		if k := wk.Settings().spaces.space(p.Name); k != nil {
 			return k.list, true
 		}
@@ -264,14 +264,14 @@ func (l memberList) roleOf(wk *Wiki, user Asker) SpaceRole {
 // can't be read; no one in no one's, whose list is empty. A task's files
 // have no list: who sees the task is in them (seesTaskFiles). Everything
 // that asks who sees a place, whose it is, which places are an asker's and
-// who a place's people are is built on this (sees, own, theirs, inGroup,
-// GroupPlaces, GroupsFor, hasPrivate, LacksPrivate, taskGroups; PlaceSeers,
+// who a place's people are is built on this (sees, own, theirs, inSpace,
+// SpacePlaces, SpacesFor, hasPrivate, LacksPrivate, taskSpaces; PlaceSeers,
 // losers, ListMembers), so the rule is said once.
 //
 // What a connection was given less than its user sees is applied here and
 // nowhere else, to the place before its list is read: not their private
 // place (HasPrivate), only some of their made spaces, by name (HasGroup).
-// GroupPlaces asks the lists which spaces could be the user's only to know
+// SpacePlaces asks the lists which spaces could be the user's only to know
 // which to put to this question. Elsewhere the settings are
 // asked who is in a group with the name of who asks only on the Groups page
 // (groups.go), which a session reaches and no connection's token does:
@@ -285,7 +285,7 @@ func (p Place) member(wk *Wiki, user Asker) membership {
 			return asMember
 		}
 		return notIn
-	case p.Kind == OfUser && !user.HasPrivate(), p.Kind == OfGroup && !user.HasGroup(p.Name):
+	case p.Kind == OfUser && !user.HasPrivate(), p.Kind == OfSpace && !user.HasGroup(p.Name):
 		return notIn
 	}
 	return membershipAs(list.roleOf(wk, user))
@@ -300,19 +300,19 @@ func (p Place) Own(wk *Wiki, user Asker) bool { return p.Kind == OfUser && p.mem
 // admin sees no private page; nor a visitor, who is in no made space).
 func (p Place) Sees(wk *Wiki, user Asker) bool { return p.member(wk, user).in() }
 
-// inGroup: the made space of that name is user's: its list takes them in,
+// inSpace: the made space of that name is user's: its list takes them in,
 // and an asker that was given only some of its user's spaces was given
 // this one (member).
-func (wk *Wiki) inGroup(user Asker, group string) bool {
+func (wk *Wiki) inSpace(user Asker, group string) bool {
 	return spacePlace(group).member(wk, user).in()
 }
 
-// GroupPlaces: the made spaces' places user is in (member), A–Z by the
+// SpacePlaces: the made spaces' places user is in (member), A–Z by the
 // name: for what lists them or their folders. The lists' lookups name the
 // spaces to ask about (spacesNaming: those naming the user, one of their
 // groups, everyone or admins), and member says which of them are this
 // asker's: no space is walked.
-func (wk *Wiki) GroupPlaces(user Asker) []Place {
+func (wk *Wiki) SpacePlaces(user Asker) []Place {
 	s := wk.Settings()
 	var out []Place
 	for _, name := range s.spaces.spacesNaming(user.Name, s.GroupsOf(user.Name), s.Users[user.Name] != nil, s.IsAdmin(user.Name)) {
@@ -323,25 +323,25 @@ func (wk *Wiki) GroupPlaces(user Asker) []Place {
 	return out
 }
 
-// GroupsFor: the made spaces whose places are user's (GroupPlaces), by
+// SpacesFor: the made spaces whose places are user's (SpacePlaces), by
 // their names, A–Z: for what offers or shows them by name (a form's
 // choices, a menu, a connection's spaces), as outside the access code a
 // place isn't asked whose it is.
-func (wk *Wiki) GroupsFor(user Asker) []string {
+func (wk *Wiki) SpacesFor(user Asker) []string {
 	var out []string
-	for _, p := range wk.GroupPlaces(user) {
+	for _, p := range wk.SpacePlaces(user) {
 		out = append(out, p.Name)
 	}
 	return out
 }
 
-// taskGroups: the made spaces whose lists and tasks user reads and writes
-// (the task store's Groups): those whose places are theirs (GroupsFor);
+// taskSpaces: the made spaces whose lists and tasks user reads and writes
+// (the task store's Groups): those whose places are theirs (SpacesFor);
 // for Zonewiki itself (taskfiles.Everyone) every space there is a file of
 // and every group the settings name, whose folder may hold a list that no
 // one sees (its words are still hidden from everyone: HideNames); none
 // without users.
-func (wk *Wiki) taskGroups(user Asker) []string {
+func (wk *Wiki) taskSpaces(user Asker) []string {
 	s := wk.Settings()
 	if s.Users == nil {
 		return nil
@@ -351,7 +351,7 @@ func (wk *Wiki) taskGroups(user Asker) []string {
 		slices.Sort(all)
 		return slices.Compact(all)
 	}
-	return wk.GroupsFor(user)
+	return wk.SpacesFor(user)
 }
 
 // Theirs: p is a user's or a group's place that user sees: their own
@@ -359,7 +359,7 @@ func (wk *Wiki) taskGroups(user Asker) []string {
 // everyone's, nor a place that is no one's). Where an upload of theirs is
 // kept with its page, and which uploads they are served.
 func (p Place) Theirs(wk *Wiki, user Asker) bool {
-	return (p.Kind == OfUser || p.Kind == OfGroup) && p.member(wk, user).in()
+	return (p.Kind == OfUser || p.Kind == OfSpace) && p.member(wk, user).in()
 }
 
 // PlaceSeers: the people of the place p: the users who are in it (member,
@@ -418,7 +418,7 @@ func (p Place) Within(wk *Wiki, q Place) bool {
 	if slices.ContainsFunc(outer.entries, func(o memberEntry) bool { return o.who == anyone }) {
 		return true
 	}
-	if p == q && p.Kind == OfGroup {
+	if p == q && p.Kind == OfSpace {
 		return true // a move inside a made space's folder takes the page from no one, whatever its list says
 	}
 	inner, ok := p.members(wk)
@@ -498,12 +498,12 @@ func (wk *Wiki) hasPrivate(user Asker) bool {
 	return wk.PrivateFolder(user) != "" && Place{OfUser, user.Name}.Own(wk, user)
 }
 
-// StrayGroups: what lies in spaces/ outside the users' folders that no one
+// StraySpaces: what lies in spaces/ outside the users' folders that no one
 // sees, for a warning at start: the folder of a made space whose list
 // takes in no one (no file of it, one that can't be read, a group nobody
 // is in), a folder no space can be named as, a page put in spaces/ itself
 // (a user's folder of no user is StrayPrivate's).
-func (wk *Wiki) StrayGroups() []string {
+func (wk *Wiki) StraySpaces() []string {
 	if wk.Settings().Users == nil {
 		return nil
 	}

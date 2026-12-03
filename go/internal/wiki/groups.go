@@ -52,7 +52,7 @@ func KnownGroups(s *Settings) []string {
 // that group's again.
 func (wk *Wiki) StrayGroupNames() []string {
 	var out []string
-	for _, p := range wk.StrayGroups() {
+	for _, p := range wk.StraySpaces() {
 		if g := strings.ToLower(path.Base(p)); GroupNameRE.MatchString(g) && IsDir(filepath.Join(wk.Cfg.Data, p)) {
 			out = append(out, g)
 		}

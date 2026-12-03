@@ -35,7 +35,7 @@ func (wk *Wiki) PlaceWho(p Place) said {
 		return msgPlaceWhoEveryone.With()
 	case OfUser:
 		return msgPlaceWhoUser.With(p.Name)
-	case OfGroup:
+	case OfSpace:
 		if seers := wk.PlaceSeers(p); len(seers) > 0 {
 			return msgPlaceWhoGroup.With(p.Name, namesOr(seers, 8))
 		}
@@ -67,7 +67,7 @@ func (wk *Wiki) PageSeenBy(slug string) string {
 	switch p := wk.PlaceOf(slug); p.Kind {
 	case OfUser:
 		return "\nseen by: only " + p.Name + " (a private page, in " + p.Folder() + "/)"
-	case OfGroup:
+	case OfSpace:
 		return "\nseen by: the group @" + p.Name + " only (" + strings.TrimSuffix(strings.TrimSuffix(wk.WhoSees(p), " sees"), " see") +
 			"; its folder is " + p.Folder() + "/). Not for a page or task outside the group"
 	}
@@ -83,7 +83,7 @@ func WhoOpens(owner Place) string {
 		return "everyone who uses the wiki can open it"
 	case OfUser:
 		return "private: only " + owner.Name + " can open it"
-	case OfGroup:
+	case OfSpace:
 		return "the group's: only who is in @" + owner.Name + " can open it"
 	case ofTask:
 		return "the task's: who sees the task can open it"
@@ -99,7 +99,7 @@ func PlaceName(p Place) string {
 		return textsearch.PlaceEveryone
 	case OfUser:
 		return textsearch.PlacePrivate
-	case OfGroup:
+	case OfSpace:
 		return p.Name
 	}
 	return ""
@@ -112,7 +112,7 @@ func placeIcon(p Place) string {
 	switch p.Kind {
 	case OfUser:
 		return "🔒"
-	case OfGroup:
+	case OfSpace:
 		return "👥"
 	}
 	return ""
@@ -126,7 +126,7 @@ func (wk *Wiki) placeMark(p Place) (icon, title string) {
 	switch p.Kind {
 	case OfUser:
 		return "🔒", "Private: only you see this page"
-	case OfGroup:
+	case OfSpace:
 		return "👥", "@" + p.Name + ": " + wk.WhoSees(p) + " this page"
 	}
 	return "", ""
@@ -135,7 +135,7 @@ func (wk *Wiki) placeMark(p Place) (icon, title string) {
 // GroupTitle: what the 👥 beside the title of a group's page says ("" for
 // any other page).
 func (wk *Wiki) GroupTitle(slug string) string {
-	if p := wk.PlaceOf(slug); p.Kind == OfGroup {
+	if p := wk.PlaceOf(slug); p.Kind == OfSpace {
 		_, title := wk.placeMark(p)
 		return title
 	}
@@ -151,7 +151,7 @@ func MarkedAs(p Place) (private bool, group string) {
 	switch p.Kind {
 	case OfUser:
 		return true, ""
-	case OfGroup:
+	case OfSpace:
 		return false, p.Name
 	}
 	return false, ""
@@ -171,7 +171,7 @@ func NewFrom(source Place) string {
 // every reader of the page it is on sees (render.go wikilinker): a group's
 // names the group; any other is private to whoever sees it.
 func LinkMark(p Place) (class, title string) {
-	if p.Kind == OfGroup {
+	if p.Kind == OfSpace {
 		return "wikilink wikilink-group", ` title="Links to a page of @` + p.Name + `: others see plain text"`
 	}
 	return "wikilink wikilink-private", ` title="Links to a private page: others see plain text"`
@@ -185,7 +185,7 @@ func folderLabel(p Place, dir string) string {
 	switch p.Kind {
 	case OfUser:
 		return "🔒 Private" + strings.TrimPrefix(dir, p.Folder())
-	case OfGroup:
+	case OfSpace:
 		return "👥 " + p.Name + strings.TrimPrefix(dir, p.Folder())
 	}
 	return dir
@@ -202,7 +202,7 @@ func (wk *Wiki) PlaceCrumb(p Place, user Asker) (Crumb, bool) {
 	switch {
 	case p.Own(wk, user):
 		return Crumb{"🔒 Private", "/private"}, true
-	case p.Kind == OfGroup && p.Sees(wk, user):
+	case p.Kind == OfSpace && p.Sees(wk, user):
 		return Crumb{"👥 " + p.Name, GroupHomeURL(p.Name)}, true
 	}
 	return Crumb{}, false
@@ -215,7 +215,7 @@ func homeText(p Place) string {
 	switch p.Kind {
 	case OfUser:
 		return privateHomeText
-	case OfGroup:
+	case OfSpace:
 		return GroupHomeText(p.Name)
 	}
 	return "# Home\n\n"

@@ -33,7 +33,7 @@ func (wk *Wiki) newTaskStore() *taskfiles.Store {
 		Private:     wk.hasPrivate,
 		NoTasks:     func(user Asker) bool { return user.Name == Visitor },
 		MayWrite:    wk.MayWriteTasks,
-		Groups:      wk.taskGroups,
+		Groups:      wk.taskSpaces,
 		Commit:      wk.commitTasks,
 		Now:         func() time.Time { return wk.Now() },
 	}

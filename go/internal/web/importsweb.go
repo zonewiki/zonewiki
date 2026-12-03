@@ -59,7 +59,7 @@ type importSection struct {
 // showImport renders /import: v's form or report, its error with status.
 func (sv *Server) showImport(w http.ResponseWriter, rq *wiki.Req, status int, v *importView) {
 	if v.Report == nil {
-		v.Groups = sv.wk.GroupsFor(rq.User)
+		v.Groups = sv.wk.SpacesFor(rq.User)
 	}
 	v.MaxUpload = wiki.FormatSize(sv.wk.Settings().UploadLimit())
 	v.BreadcrumbHTML = sv.breadcrumb(rq, []wiki.Crumb{{Label: "Import pages", Href: ""}}, "/import", false, "Import pages", "")

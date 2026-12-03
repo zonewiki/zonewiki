@@ -1603,7 +1603,7 @@ func (wk *Wiki) pageFolders(rq *Req) []string {
 	}
 	// The folders of the user's groups are there before a page is.
 	if rq != nil && !rq.Sharing {
-		for _, p := range wk.GroupPlaces(rq.User) {
+		for _, p := range wk.SpacePlaces(rq.User) {
 			set[p.Folder()] = true
 		}
 	}

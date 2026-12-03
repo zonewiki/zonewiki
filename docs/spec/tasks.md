@@ -1657,7 +1657,7 @@ It is pinned like any other list: for who made it, and for anyone else once they
 
 #### How a group's list is kept
 
-Who sees a task is decided by where it is kept (Storage): a group's lists and tasks are the task store's owner `@<group>` (`taskmodel.GroupOwner`, `Store.Dir`), whose files are in the group's folder, and the store reads and writes a user's groups' files with theirs (`Store.Owners`, through `Groups`: `taskGroups`, the groups the asker is in, `GroupsFor`), so a reader never sees, and a write never touches, the files of a group its user isn't in (a task of such a group in a write is refused by the store itself, `byOwner`).
+Who sees a task is decided by where it is kept (Storage): a group's lists and tasks are the task store's owner `@<group>` (`taskmodel.GroupOwner`, `Store.Dir`), whose files are in the group's folder, and the store reads and writes a user's groups' files with theirs (`Store.Owners`, through `Groups`: `taskSpaces`, the groups the asker is in, `SpacesFor`), so a reader never sees, and a write never touches, the files of a group its user isn't in (a task of such a group in a write is refused by the store itself, `byOwner`).
 What holds every user's tasks (the search index, a task found by its id) asks `CanSeeTask`, which asks the task's place (`OwnerPlace`); `CanSeePath` hides the group's folder in the history, as it hides its pages.
 Renamed with its group, the folder moves with its lists and tasks (`movePlaceFolder` in `go/internal/wiki/placefolders.go`, under the task store's lock); a group that has lists isn't removed until its owners move or delete them (`GroupKept`).
 

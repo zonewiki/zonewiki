@@ -222,7 +222,7 @@ func (sv *Server) moduleLinks(rq *wiki.Req) []moduleLink {
 	users := sv.wk.PrivateFolder(rq.Who()) != ""
 	viewer := sv.wk.Settings().IsViewer(sv.wk, rq.Who().Name)
 	var out []moduleLink
-	groups := sv.wk.GroupsFor(rq.Who()) // the groups the user is in: Groups, for who is in one
+	groups := sv.wk.SpacesFor(rq.Who()) // the groups the user is in: Groups, for who is in one
 	for _, m := range modules {
 		if m[0] == "private" && !users || viewer && (m[0] == "private" || m[0] == "notes") {
 			continue // a viewer makes nothing: no private pages, no notes
@@ -397,7 +397,7 @@ type pageShell struct {
 	// come back to this view.
 	Visitor bool
 	SignIn  string
-	// Groups: the groups whose places are theirs (GroupsFor), for the
+	// Groups: the groups whose places are theirs (SpacesFor), for the
 	// search modal's Where menu; nil without users or actions.
 	Groups []string
 }
@@ -437,7 +437,7 @@ func (sv *Server) page(w http.ResponseWriter, rq *wiki.Req, status int, name, ti
 		sh.SignIn = "/login?next=" + url.QueryEscape(rq.Asked.Path)
 	}
 	if sh.Users {
-		sh.Groups = sv.wk.GroupsFor(rq.User)
+		sh.Groups = sv.wk.SpacesFor(rq.User)
 	}
 	sh.Settings, sh.SettingsTab = sv.settingsTabs(rq), o.settings
 	sh.Usage = sv.seesUsage(rq)

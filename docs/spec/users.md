@@ -722,7 +722,7 @@ The groups' names are no secret among a wiki's users (the users' Groups field an
 | **Other groups** (`#others`) | under their own, every other group there is (`KnownGroups`: someone is in it, it has a section, or a group includes it), each with who is in it and by which way, "owned by anna" when it has owners, "has pages" when its folder is there, and **Manage…** |
 | **Everyone in** (under every group's Manage…) | beside People, Owners and Name: the groups it includes (pills of the groups there are, not itself; empty: none, and the key goes), and **Save** |
 | **A group of groups** | below: a new group's name and the groups it includes (**Make a group of groups**) |
-| **Seen by no one** | the folders in `spaces/` whose space's member list takes in no one: no file, one that can't be read, a group nobody is in (`StrayGroups`) |
+| **Seen by no one** | the folders in `spaces/` whose space's member list takes in no one: no file, one that can't be read, a group nobody is in (`StraySpaces`) |
 
 The admin sees who is in the other groups, not their pages: there is no link to a group's home they aren't in.
 
@@ -1514,7 +1514,7 @@ What the history holds in `groups/<group>/` from before `spaces/` is its members
 A rename or a new page aimed at a group you aren't in is refused with "that folder is a group's you aren't in", which says nothing of whether there is such a group.
 
 **The folder is its space's whoever is in it**: `spaces/nobody/`, whose list takes in no one (no file, a file that can't be read, a group nobody is in), is seen by no one, and so is anything in `spaces/` outside a space's or a user's folder (a page in `spaces/` itself, a folder no space can be named as, `spaces/main/`, `spaces/private/`, `spaces/everyone/`, `spaces/admins/`).
-Zonewiki logs each such entry when it starts (`StrayGroups`; a user's folder of no user is `StrayPrivate`'s).
+Zonewiki logs each such entry when it starts (`StraySpaces`; a user's folder of no user is `StrayPrivate`'s).
 So emptying a group never publishes its pages, and what is shared doesn't depend on who is in which group.
 A wiki that already had a folder `spaces/` when it got users finds its pages there seen only by the users of those names and the spaces whose file is there, or by no one: move them out on disk, or give the folder a space's file.
 Without users `spaces/` is an ordinary folder.

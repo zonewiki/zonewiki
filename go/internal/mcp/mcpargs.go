@@ -309,7 +309,7 @@ func (tl *Tools) NotYours(slug string, user asker.Asker) string {
 		return strconv.Quote(slug) + ": " + why.String()
 	}
 	if wiki.InGroupFolder(strings.ToLower(path.Clean(slug))) && tl.wk.Settings().Users != nil {
-		if in := tl.wk.GroupPlaces(user); len(in) > 0 {
+		if in := tl.wk.SpacePlaces(user); len(in) > 0 {
 			folders := make([]string, len(in))
 			for i, p := range in {
 				folders[i] = p.Folder()

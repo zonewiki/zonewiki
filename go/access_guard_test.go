@@ -270,7 +270,7 @@ func TestTheKeptFoldersAreBuiltInOnePlace(t *testing.T) {
 // elsewhere with its fields:
 // one comes from PlaceOf, PlaceAt, OwnerPlace, PlaceOfTask or Everyone(), and
 // place{} is no one's. A place made is told by its type, however that is
-// written: a literal with elements of place (place{OfGroup, g},
+// written: a literal with elements of place (place{OfSpace, g},
 // Place{Kind: 2}, &Place{…}, the {…} of a []Place, a [n]Place or a
 // map[k]place, a literal of another name of the type), or of a type made
 // of the same fields (type loc place, struct{kind PlaceKind; name string}),
@@ -306,9 +306,9 @@ func TestAPlacesKindIsNamedInOnePlace(t *testing.T) {
 			fun := s.info.Types[x.Fun]
 			return fun.IsType() && isPlace(fun.Type)
 		}
-		return s.named(n, "OfUser", "OfGroup", "OfEveryone", "OfNoOne", "ofTask") || s.of(n, "Place", "Kind", "Name", "User", "Group")
+		return s.named(n, "OfUser", "OfSpace", "OfEveryone", "OfNoOne", "ofTask") || s.of(n, "Place", "Kind", "Name", "User", "Group")
 	})
-	holdTo(t, kindFiles, found, map[string]int{}, "a place's kind (OfUser, OfGroup …, p.Kind), whose it is (p.Name, p.User(), p.Group()), or a place made with its fields (Place{…}, Place(…))",
+	holdTo(t, kindFiles, found, map[string]int{}, "a place's kind (OfUser, OfSpace …, p.Kind), whose it is (p.Name, p.User(), p.Group()), or a place made with its fields (Place{…}, Place(…))",
 		"Ask the place what the code wants to know (Shared, Personal, ForMembers, Own, Sees, Theirs, Within, Folder, home, uploads); "+
 			"what no method answers yet becomes a method of place in place.go (or, where it takes who asks, in membership.go), and what says a place in words or marks a function in placewords.go, "+
 			"never a switch on its kind elsewhere. A place comes from PlaceOf, PlaceAt, OwnerPlace, PlaceOfTask or Everyone().")
@@ -336,7 +336,7 @@ func TestAPlacesKindIsNamedInOnePlace(t *testing.T) {
 // Who is in a place is one question, Place.member in membership.go, which
 // answers for an asker and is where a connection's limits are applied;
 // sees, own, theirs, CanSee, CanSeeTask and CanSeeList ask it, and so do
-// the places an asker is in (GroupPlaces) and a place's people (PlaceSeers,
+// the places an asker is in (SpacePlaces) and a place's people (PlaceSeers,
 // losers, ListMembers). Who is in a group is another: the settings' fact
 // about people, asked by a name (MemberOf, GroupsOf, groupIn,
 // GroupMembers), which knows no connection: counted wherever it is asked
@@ -356,13 +356,13 @@ func TestAPlacesKindIsNamedInOnePlace(t *testing.T) {
 // with fewer exceptions: the settings are asked with an asker's name only
 // in the lines it lists.
 //
-// The groups of an asker by their names (GroupsFor; inGroup, which nothing
+// The groups of an asker by their names (SpacesFor; inSpace, which nothing
 // outside the access files asks any more): the access code's own answer,
 // with the connection's limits, so no way round them; listed because a name is all
 // that a form's choices, a menu or a connection's grant can show, and
 // outside the access code a place isn't asked whose it is. What turns such
 // a name back into a place (a folder, a task owner) asks for the places
-// instead (GroupPlaces, PlaceAt, Store.Owners).
+// instead (SpacePlaces, PlaceAt, Store.Owners).
 func TestMembershipIsAskedInOnePlace(t *testing.T) {
 	people := map[string]int{
 		"internal/wiki/settingsedit.go GroupLine":      1, // a group in a line, of the settings handed in: zonewiki group list, the Groups page's message after a change
@@ -392,10 +392,10 @@ func TestMembershipIsAskedInOnePlace(t *testing.T) {
 	holdTo(t, membershipFile, found, people, "who is in a group, asked of the settings (MemberOf, GroupsOf, groupIn, GroupMembers)",
 		"Ask the place: PlaceOf(slug).Sees(user), CanSee, CanSeeTask or CanSeeList for what an asker sees, PlaceSeers(place) or ListMembers "+
 			"for a place's people; what is missing is a function in membership.go, which takes the asker (never the settings with an asker's name).")
-	found = s.outside(accessFiles, func(n ast.Node) bool { return s.named(n, "inGroup", "GroupsFor") })
-	holdTo(t, accessFiles, found, names, "an asker's groups by their names (GroupsFor, inGroup)",
+	found = s.outside(accessFiles, func(n ast.Node) bool { return s.named(n, "inSpace", "SpacesFor") })
+	holdTo(t, accessFiles, found, names, "an asker's groups by their names (SpacesFor, inSpace)",
 		"Ask the place whether the asker sees it (PlaceAt(folder), OwnerPlace(owner), PlaceOf(slug), then Place.Sees), "+
-			"and GroupPlaces(user) for the places to list or whose folders are wanted; GroupsFor is for a name that is shown.")
+			"and SpacePlaces(user) for the places to list or whose folders are wanted; SpacesFor is for a name that is shown.")
 }
 
 // What a connection was given less than its user sees (Asker.NoPrivate,
@@ -451,7 +451,7 @@ func TestAConnectionsLimitsDecideInOnePlace(t *testing.T) {
 	})
 	holdTo(t, []string{"Place.member (membership.go)"}, found, today, "what a connection was given less (HasPrivate, HasGroup, Narrowed, NoPrivate, OnlyGroups, WithGroups)",
 		"Ask the place: Place.Own or Place.Sees for one thing, hasPrivate or LacksPrivate for the asker's own private place, "+
-			"GroupPlaces or GroupsFor for their groups; a limit is applied in Place.member and nowhere else.")
+			"SpacePlaces or SpacesFor for their groups; a limit is applied in Place.member and nowhere else.")
 }
 
 // What a place is, and where it is kept, doesn't depend on who asks: place.go
