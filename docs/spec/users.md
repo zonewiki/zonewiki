@@ -17,7 +17,7 @@ Three rules; the rest of this file is how they are kept.
 
 1. **A folder is yours, a group's, or everyone's.**
    `spaces/~<you>/` holds your private pages, your uploads (`_assets/`) and your private tasks (`_tasks/`): no one else sees it in Zonewiki, in search, in history, or through their assistant.
-   `spaces/<name>/` holds a made space's pages and their uploads: whoever its member list (`.zone/spaces/<name>`) takes in sees and changes them, and to anyone else they are not there; a group has no folder of its own: what is called a group's folder is a space whose list names the group, as the upgrade wrote one for each group, `@<group>:writes` (Group pages, below).
+   `spaces/<name>/` holds a made space's pages and their uploads: whoever its member list (`.zone/spaces/<name>`) takes in sees and changes them, and to anyone else they are not there; a group has no folder of its own: what is called a group's folder is a space whose list names the group, as the upgrade wrote one for each group's folder, `@<group>:writes` (Group pages, below).
    Everything outside `spaces/` is the main space's: whoever its member list (`.zone/spaces/main`) takes in sees and changes it, every user at first but a viewer, who changes nothing (Roles, below), and to anyone else it is not there (The main space's member list, below).
    `private/` and `groups/` at the wiki's top are no one's: what lies there no one sees (an earlier Zonewiki kept a user's and a group's pages there: the first start of this one moves them into `spaces/`, The move into spaces/ in `docs/spec/deployment.md`).
    What the history holds there, from before `spaces/`, is read by who is in the place it became (History from before spaces/, below).
@@ -365,7 +365,7 @@ Lowercase letters, digits and inner hyphens (`UserNameRE`), since a name becomes
 `me` and `none` are the words for whoever is signed in and for no one (Assigning tasks, below), and `anonymous` is who a public wiki's visitors change pages as (`VisitorAuthor`; Visitors, below), so a user of that name would look like them in a page's history.
 The settings file is refused with such a section, naming its line (`fileUsers`), and `user add`, an invite, sign-up and the first-run page say so before they write (Assigning tasks, below).
 `everyone` and `admins` are no new user's name either (`UserNameKept`, `NewUserNameRefused`): a space's member list reads them as every user and the admins, so a user of such a name could never be named in one.
-The same doors refuse them, and so does any change of the settings file that adds such a user (`saveConfig`); a user made by either name before is kept, and is never written into a member list (`WriteGroupSpaces` leaves such an owner out, saying so in the log) nor touched there by what is done to them (`entryNames`).
+The same doors refuse them, and so does any change of the settings file that adds such a user (`saveConfig`); a user made by either name before is kept, and is never written into a member list (the upgrade leaves such an owner out of a group's space, saying so in the log: `groupSpaceEntries`) nor touched there by what is done to them (`entryNames`).
 `private` and `main` stay users' names: a personal space's folder starts with `~`, and an entry names no place.
 A user's MCP token is optional: without one they have no MCP access.
 
@@ -1461,7 +1461,7 @@ Further tests in `tests/test_privacy.py` cover what alice does with her own (not
 ## Group pages
 
 Pages in `spaces/<name>/` (and its subfolders) are the made space's of that name: whoever its member list takes in sees and changes them, and to anyone else there is no such page, as with another user's private page.
-A group has no folder of its own: what this section calls a group's folder is a space whose list names the group, as the upgrade to `spaces/` wrote one for each group (`@<group>:writes`, and the group's owners as its owners), so whoever is in the group sees and changes its pages (A space's member list, below).
+A group has no folder of its own: what this section calls a group's folder is a space whose list names the group, as the upgrade to `spaces/` wrote one for each group's folder (`@<group>:writes`, and the group's owners as its owners), so whoever is in the group sees and changes its pages (A space's member list, below).
 A team inside a larger wiki keeps there what only the team should read.
 
 ### Using a group's folder

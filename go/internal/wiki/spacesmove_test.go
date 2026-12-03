@@ -650,15 +650,15 @@ func TestMoveToSpacesFormats(t *testing.T) {
 		delete(before, k)
 	}
 	// The spaces' files of the groups' folders that move, and the main
-	// space's, written as the users come; none for qa, which has no folder.
-	for name, want := range map[string]string{"main": "everyone:writes, admins:owns", "dev": "@dev:writes", "ops": "@ops:writes, bob:owns",
-		"old": "@old:writes"} {
+	// space's, written as the users come; none for qa, which has no folder,
+	// nor for old, of no group.
+	for name, want := range map[string]string{"main": "everyone:writes, admins:owns", "dev": "@dev:writes", "ops": "@ops:writes, bob:owns"} {
 		if got := fileText(t, wk.StatePath(spaceFilesDir, name)); got != "members = "+want+"\n" {
 			t.Errorf("%s's file as the users came: %q", name, got)
 		}
 	}
-	if Exists(wk.StatePath(spaceFilesDir, "qa")) {
-		t.Error("qa, with no folder, got a space")
+	if Exists(wk.StatePath(spaceFilesDir, "qa")) || Exists(wk.StatePath(spaceFilesDir, "old")) {
+		t.Error("qa, with no folder, or old, of no group, got a space")
 	}
 	for k := range after {
 		if strings.HasPrefix(k, ".zone/spaces/") || k == ".zone/spaces.log" {

@@ -802,7 +802,7 @@ func (wk *Wiki) whoseMoved(m *spacesMove, f folderMove) string {
 		}
 		return "the group " + g + "'s, whoever is in it, and its owners " + strings.Join(owners, ", ") + ", who manage it"
 	default:
-		return "no such group: its space's list names @" + g + ", which takes in no one; an admin says who is in it (Spaces)"
+		return "no such group: no space's file is written for it, so it is seen by no one until an admin says who is in it"
 	}
 }
 

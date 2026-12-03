@@ -18,16 +18,17 @@ func spaceFileText(wk *Wiki, name string) string {
 // The move writes, before any folder moves, a space's file for each
 // group's folder it moves: @<group>:writes and the group's owners as its
 // owners (none where it had none, and no admins), so each group's space is
-// its people's and its owners manage it; none for a group with no folder;
-// and the main space's file, everyone:writes and admins:owns. Each is a
-// line of .zone/spaces.log by Zonewiki.
+// its people's and its owners manage it; none for a group with no folder,
+// nor for a folder of a group no setting names (old), which stays no
+// one's; and the main space's file, everyone:writes and admins:owns. Each
+// is a line of .zone/spaces.log by Zonewiki.
 func TestMoveToSpacesWritesTheSpacesFiles(t *testing.T) {
 	wk := oldLayoutWiki(t)
 	if _, err := startMove(t, wk); err != nil {
 		t.Fatal(err)
 	}
 	for name, want := range map[string]string{"main": "everyone:writes, admins:owns", "dev": "@dev:writes", "ops": "@ops:writes, bob:owns",
-		"old": "@old:writes", "qa": ""} {
+		"old": "", "qa": ""} {
 		if want != "" {
 			want = "members = " + want + "\n"
 		}
@@ -53,8 +54,11 @@ func TestMoveToSpacesWritesTheSpacesFiles(t *testing.T) {
 			t.Errorf("the log doesn't say %s:\n%s", want, log)
 		}
 	}
-	if strings.Contains(log, `"space":"qa"`) {
-		t.Error("qa, with no folder, is in the log")
+	if strings.Contains(log, `"space":"qa"`) || strings.Contains(log, `"space":"old"`) {
+		t.Error("qa, with no folder, or old, of no group, is in the log")
+	}
+	if said := strings.Join(wk.SpacesStartLines(), "\n"); !strings.Contains(said, "spaces/old: no space's file names them") {
+		t.Errorf("the start doesn't name spaces/old: %q", said)
 	}
 }
 
@@ -145,9 +149,8 @@ func TestMoveToSpacesMainSpaceAtTheUpgrade(t *testing.T) {
 }
 
 // The dry run names each space's file the start writes, with what it
-// says, before the folders that move; none for a group with no folder; and
-// whose a folder of no group is: a space's list naming the group, which
-// takes in no one.
+// says, before the folders that move; none for a group with no folder, nor
+// for a folder of no group, which is said to be no one's.
 func TestMoveToSpacesDryRunSaysTheSpacesFiles(t *testing.T) {
 	wk := oldLayoutWiki(t)
 	lines, err := wk.SpacesMoveDryRun()
@@ -156,14 +159,13 @@ func TestMoveToSpacesDryRunSaysTheSpacesFiles(t *testing.T) {
 	}
 	said := strings.Join(lines, "\n")
 	for _, want := range []string{"Before any folder moves, it writes the spaces' member lists:", "  .zone/spaces/dev: members = @dev:writes\n",
-		"  .zone/spaces/ops: members = @ops:writes, bob:owns\n", "  .zone/spaces/old: members = @old:writes\n",
-		"  .zone/spaces/main: members = everyone:writes, admins:owns", "groups/ops/ to spaces/ops/ (the group ops's, whoever is in it, and its owners bob",
-		"groups/old/ to spaces/old/ (no such group: its space's list names @old, which takes in no one"} {
+		"  .zone/spaces/ops: members = @ops:writes, bob:owns\n", "  .zone/spaces/main: members = everyone:writes, admins:owns", "groups/ops/ to spaces/ops/ (the group ops's, whoever is in it, and its owners bob",
+		"groups/old/ to spaces/old/ (no such group: no space's file is written for it, so it is seen by no one"} {
 		if !strings.Contains(said, want) {
 			t.Errorf("the dry run doesn't say %q:\n%s", want, said)
 		}
 	}
-	if strings.Contains(said, "spaces/qa") || strings.Index(said, ".zone/spaces/dev") > strings.Index(said, "The start moves:") {
+	if strings.Contains(said, "spaces/qa") || strings.Contains(said, ".zone/spaces/old") || strings.Index(said, ".zone/spaces/dev") > strings.Index(said, "The start moves:") {
 		t.Errorf("a space for qa, or the files after the folders:\n%s", said)
 	}
 }

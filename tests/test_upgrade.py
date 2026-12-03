@@ -117,8 +117,8 @@ def test_each_groups_folder_is_a_space_of_its_people(wiki, client):
     spaces = wiki / ".zone" / "spaces"
     assert {p.name: p.read_text() for p in spaces.iterdir() if not p.name.startswith(".")} == {
         "main": "members = everyone:writes, admins:owns\n", "dev": "members = @dev:writes\n",
-        "ops": "members = @ops:writes, bob:owns\n", "old": "members = @old:writes\n"}
-    for name in ("main", "dev", "ops", "old"):
+        "ops": "members = @ops:writes, bob:owns\n"}   # none for qa (no folder), nor old (no group)
+    for name in ("main", "dev", "ops"):
         assert (spaces / name).stat().st_mode & 0o777 == 0o600
     sees = {"alice": {"/page/spaces/dev/roadmap": 200, "/page/spaces/ops/notes": 404, "/page/spaces/old/archive": 404},
             "bob": {"/page/spaces/dev/roadmap": 404, "/page/spaces/ops/notes": 200, "/page/spaces/old/archive": 404},
@@ -200,11 +200,11 @@ def test_the_dry_run_says_each_file_it_writes(wiki):
     code, out, err = run(wiki, "upgrade", "--dry-run")
     assert code == 0, err
     for line in ("  .zone/spaces/dev: members = @dev:writes\n", "  .zone/spaces/ops: members = @ops:writes, bob:owns\n",
-                 "  .zone/spaces/old: members = @old:writes\n", "  .zone/spaces/main: members = everyone:writes, admins:owns",
+                 "  .zone/spaces/main: members = everyone:writes, admins:owns",
                  "groups/ops/ to spaces/ops/ (the group ops's, whoever is in it, and its owners bob, who manage it)",
-                 "groups/old/ to spaces/old/ (no such group: its space's list names @old, which takes in no one"):
+                 "groups/old/ to spaces/old/ (no such group: no space's file is written for it, so it is seen by no one"):
         assert line in out, out
-    assert "spaces/qa" not in out
+    assert "spaces/qa" not in out and ".zone/spaces/old" not in out
     assert {p: p.read_bytes() for p in wiki.rglob("*") if p.is_file() and ".git" not in p.parts} == before
 
 

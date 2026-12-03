@@ -927,7 +927,7 @@ The first start of this Zonewiki on a wiki with users in that layout moves them,
 |--------|-------|
 | `private/<user>/` with all that is in it: pages, `_assets/`, `_tasks/`, notes, guides, files not committed yet | `spaces/~<user>/` |
 | `groups/<group>/` with all that is in it | `spaces/<group>/` |
-| A group's folder that moves | a space's file, `.zone/spaces/<group>`, written before any folder moves: `@<group>:writes` and the group's owners as its owners (none where it had none, not the admins, who would then read it); a group with no folder gets no space |
+| A group's folder that moves | a space's file, `.zone/spaces/<group>`, written before any folder moves: `@<group>:writes` and the group's owners as its owners (none where it had none, not the admins, who would then read it); a group with no folder gets no space, and a folder of a group no setting names gets no file: it is no one's, as an entry naming no one would let a group of that name added later by hand into its pages and history |
 | The main space | its file, `.zone/spaces/main` (`everyone:writes, admins:owns`), where there is none; one there is left as it is |
 | A link to a page there, on every page (another user's private ones too) and in the tasks' titles and notes | re-pointed, as a rename re-points it |
 | A link to an upload there, `/private/<user>/_assets/<file>`, `/groups/<group>/_assets/<file>`, on the pages and in the tasks | `/spaces/~<user>/_assets/<file>`, `/spaces/<group>/_assets/<file>` |
@@ -963,7 +963,7 @@ There is no `zonewiki upgrade` without `--dry-run` (it shows the usage): the sta
 
 What a user has uncommitted in their folder, the old one and their place in `spaces/` that is there already (an auto-save, a file edited on disk), is committed first, in their name ("Save 2 files in private/alice"), as Zonewiki commits another's text before a write;
 what is uncommitted in a group's folder or a removed user's goes into the move's commit, as Zonewiki's.
-The dry run and the log say whose a folder is after the move, and of one that will be no one's that it is ("no such group: its space's list names @2024, which takes in no one; an admin says who is in it (Spaces)", as a group made later has such an entry taken out first; for a user's: "seen by no one until a user named ghost is added").
+The dry run and the log say whose a folder is after the move, and of one that will be no one's that it is ("no such group: no space's file is written for it, so it is seen by no one until an admin says who is in it"; for a user's: "seen by no one until a user named ghost is added").
 They name each space's file the start writes, with what it says, and one there already that says just that, which it keeps; one there that says anything else stops the start, with what to mend (a start that was stopped and finds the file it wrote goes on).
 A wiki with users in format 1 with nothing to move gets the main space's file too, as it is noted as format 2.
 

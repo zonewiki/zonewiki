@@ -4,9 +4,11 @@
 // .zone/spaces/<group> with @<group>:writes and the group's owners as its
 // owners (none where it had none: not the admins, who would then read it),
 // and the main space's file where there is none. A group with no folder
-// to move gets no space, and nothing is ever guessed from a group's name
-// for a folder that lies in spaces/ already: a folder there without a file
-// is no one's until an admin says who is in it.
+// to move gets no space, and a folder of a group no setting names gets no
+// file: an entry naming no one would let a group of that name added later
+// by hand into its pages and history. Nothing is ever guessed from a
+// group's name for a folder that lies in spaces/ already: a folder there
+// without a file is no one's until an admin says who is in it.
 
 package wiki
 
@@ -40,13 +42,14 @@ func groupSpaceEntries(s *Settings, g string) []SpaceEntry {
 	return entries
 }
 
-// movedGroups: the groups whose folders m moves into spaces/, by the name
-// of their place there (spaces/<group>), A–Z.
-func (m *spacesMove) movedGroups() []string {
+// movedGroups: the groups of the settings s whose folders m moves into
+// spaces/, by the name of their place there (spaces/<group>), A–Z; a
+// folder of a group s doesn't name is none of them.
+func (m *spacesMove) movedGroups(s *Settings) []string {
 	var out []string
 	for _, f := range m.Folders {
-		if f.User == "" {
-			out = append(out, path.Base(f.To))
+		if g := path.Base(f.To); f.User == "" && slices.Contains(KnownGroups(s), g) {
+			out = append(out, g)
 		}
 	}
 	slices.Sort(out)
@@ -54,7 +57,8 @@ func (m *spacesMove) movedGroups() []string {
 }
 
 // planSpaceFiles: m.Spaces, the member list each moved group's space's
-// file gets (groupSpaceEntries, with the settings s), where it has no
+// file gets (groupSpaceEntries, with the settings s, which name the
+// group: movedGroups), where it has no
 // file. A file there already that says just that is kept (filesKept); one
 // that says anything else stops the move with what to mend, unless
 // keepOther: a move marked due, whose users came while Zonewiki ran and
@@ -62,7 +66,7 @@ func (m *spacesMove) movedGroups() []string {
 // since.
 func (m *spacesMove) planSpaceFiles(wk *Wiki, s *Settings, keepOther bool) {
 	m.Spaces = map[string][]string{}
-	for _, g := range m.movedGroups() {
+	for _, g := range m.movedGroups(s) {
 		entries := groupSpaceEntries(s, g)
 		file := wk.StatePath(spaceFilesDir, g)
 		if _, err := os.Lstat(file); errors.Is(err, os.ErrNotExist) {
