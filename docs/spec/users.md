@@ -16,7 +16,7 @@ Three rules; the rest of this file is how they are kept.
 
 1. **A folder is yours, a group's, or everyone's.**
    `spaces/~<you>/` holds your private pages, your uploads (`_assets/`) and your private tasks (`_tasks/`): no one else sees it in Zonewiki, in search, in history, or through their assistant.
-   `spaces/<name>/` holds a made space's pages and their uploads: whoever its member list (`.zone/spaces/<name>`) takes in sees and changes them, and to anyone else they are not there; a group's folder is the space of the group's name, whose list says `@<group>:writes` (Group pages, below).
+   `spaces/<name>/` holds a made space's pages and their uploads: whoever its member list (`.zone/spaces/<name>`) takes in sees and changes them, and to anyone else they are not there; a group has no folder of its own: what is called a group's folder is a space whose list names the group, as the upgrade wrote one for each group, `@<group>:writes` (Group pages, below).
    Everything outside `spaces/` is shared, and every user may change it, but a viewer, who changes nothing (Roles, below).
    `private/` and `groups/` at the wiki's top are no one's: what lies there no one sees (an earlier Zonewiki kept a user's and a group's pages there: the first start of this one moves them into `spaces/`, The move into spaces/ in `docs/spec/deployment.md`).
    What the history holds there, from before `spaces/`, is read by who is in the place it became (History from before spaces/, below).
@@ -178,7 +178,7 @@ A group's section, `[group NAME]` (the name: lowercase letters, digits and hyphe
 |-----|------|--------|---------|
 | `includes` | The groups it is made of: who is in one of them is in this one (A group made of groups, below; `zonewiki group includes`) | group names, as `groups`; not itself, by whatever way round | none |
 | `owners` | The users who say who is in it, in the browser (A group's owners, below; `zonewiki group owners`) | user names, by commas or spaces; a name that is no user's counts as none | none: an admin's alone |
-| `was` | The names it went by before a rename, which only it may take back (Zonewiki writes it; A name that is taken, below) | group names | none |
+| `was` | The names it went by before a rename, as Zonewiki wrote them while a group had a folder; read, and no longer written or asked (A name that is taken, below) | group names | none |
 
 ### Format
 
@@ -203,7 +203,7 @@ a group that includes itself,
 a key or a section given twice,
 a line that isn't `key = value`,
 `password`, `mcp-token` or `mcp-read-token` of the wiki together with users (each has their own; a shared one would make the user unknown),
-a group called `everyone` (No group is called everyone, below).
+a group called `everyone` (The names no group has, below).
 Messages never repeat a password or token.
 A running Zonewiki keeps its settings when a changed file has an error (Reloading, below).
 
@@ -597,21 +597,23 @@ An admin's assistant is an admin: if it reads a prompt injection, it can write a
 
 ## Groups
 
-**Who belongs together is said once**: on the users, or by the groups a group is made of.
+**A group is a named set of people and nothing else**: it has no folder, no pages and no task lists of its own.
+Who belongs together is said once: on the users, or by the groups a group is made of.
+A space's member list may name a group (`@dev`, A space's member list in Group pages, below), and then whoever is in the group is in that space; one group can be named in as many spaces as it should be.
 
 `groups = dev, hiring` in a user's section puts them in groups (`User.Groups`, `ParseGroups` in `go/internal/wiki/users.go`; commas or spaces between them, a leading `@` allowed, written A–Z).
-A group is its name (lowercase letters, digits and hyphens, starting with a letter or digit, at most 40; `GroupNameRE`), but never `everyone` (No group is called everyone, below): there is no list of groups to keep, a group exists while someone is in it or it has a section (`Settings.Groups`), and one nobody is in has no members, which is no error.
+A group is its name (lowercase letters, digits and hyphens, starting with a letter or digit, at most 40; `GroupNameRE`), but never `private`, `main`, `everyone` or `admins` (The names no group has, below): there is no list of groups to keep, a group exists while someone is in it, it has a section or a group includes it (`KnownGroups`), and one nobody is in has no members, which is no error.
 A name that is none is an error of the settings file, which then keeps the settings from before.
 
 ### Who is in a group
 
 Set who is in a group with `zonewiki user group NAME +dev -hiring` (alone it says which groups the user is in; `user list` names them: `bob (in dev, hiring)`), in the Users tab's **Groups** field (Managing users, below), or by hand in the file.
-The field takes only groups there are (and the name of a folder in `spaces/` no one sees, which gives it its people again); a new group is made on **Groups** (A group of your own, below).
+The field takes only groups there are; a new group is made on **Groups** (A group of your own, below).
 Who may write makes one there too; on the host anyone with access makes a group of any name.
 
-A group is for what is for some and not for all.
+A group is for naming the same people in several places at once.
 `MemberOf(user, group)` asks; a disabled user is a member of none.
-A task list can be a group's, kept in its folder (A group's lists, in `docs/spec/tasks.md`), and a user put in a group or taken out sees its lists, or no longer, at their next request; likewise the group's pages (Group pages, below).
+A user put in a group or taken out is in the spaces whose member list names it, or no longer, at their next request (Group pages, below).
 
 **A role is not a group**: an admin is in no group by being admin, and sees nothing of a group they are not in.
 They may put themselves in one, which the log of the settings shows ("alice's groups").
@@ -642,19 +644,17 @@ The command and the page say who that was (the command "No longer in product: bo
 A group that includes itself, directly or by way of others, is an error of the file naming its line ("[group a] includes itself, by way of b: a group is made of other groups."; `includesItself` in `go/internal/wiki/configfile.go`), as is a word in `includes` that isn't a group's name.
 A name nobody is in is none: a group made of empty groups has no members.
 Only the browser refuses a name that is no group there is (An admin on Groups, below); the file and `zonewiki group includes` take any group's name.
-The section has the keys `includes`, `owners` and `was` (`groupKeys`, A group's keys above), and any other is an error.
+The section has the keys `includes`, `owners` and `was` (`groupKeys`, A group's keys above; `was` is only read), and any other is an error.
 A group without a section is its name on users, as above.
 
 ### A group of your own
 
-A project is six names from three teams, and nobody should wait for an admin to have a place for it (`go/internal/wiki/groups.go`, `groups.html`).
+A project is six names from three teams, and nobody should wait for an admin to name them (`go/internal/wiki/groups.go`, `groups.html`).
 On **Groups** (`/groups`: a tab of the user menu's **Settings**, **All your groups** in the pill's menu, a link in the shortcuts dialog) whoever may write makes a group: a name, and who else is in it.
-They are in it and are its **owner**; from the next request a task list can be for `@<name>`, as with any group.
-Its folder, `spaces/<name>/`, is its people's once a space's file of that name names the group (A space's member list, in Group pages below), which making a group doesn't write yet: until then the folder is no one's.
-**Make the group** then goes to the group's home (`/groups/<name>?made`, which makes it: A group's home in Group pages, below), where they say what the group is for and start its first page.
-Should the settings not be in effect yet (they change between requests, and another request may still run), `?made` goes to `/groups` instead, saying "Made the group …" (`groupsDone`, of a group there is only), never to a 404.
-The page says what a group is for in the words people use: a team's or a project's own place, which only its people see;
-and that a project everyone may see needs no group, only a page in the wiki, since a group's pages are hidden from everyone else.
+They are in it and are its **owner**.
+**Make the group** writes their names, and nothing else: no folder, no page, no space's file and no commit; it comes back to `/groups`, saying "Made the group apollo. A space whose member list names @apollo is its people's: no list names it yet." (`groupsDone`, of a group there is only).
+A group made so is in no space: a space is its people's only once its member list names it, and an entry already naming it (left by a change by hand, or a file from a backup) is taken out first (Entries that name no one, in Group pages below).
+No page or command makes or manages a space yet: a space's member list is written by hand on the host, or was written by the upgrade to `spaces/`.
 Not for a viewer (who changes nothing: 403), a visitor, or a wiki without users (404); a disabled user gets a 404 from every `/groups` route (`noGroupsHere`).
 What it doesn't do: change what a group includes (an admin's).
 
@@ -671,28 +671,31 @@ A name still in the box when the form is sent (a phone's button takes no focus, 
 The field itself is hidden and holds the names (`anna, bo`), so the form sends what it always did;
 without JavaScript it is a text field, and the server refuses a name that is no user's or no group's either (`usersNamed`, `GroupsNamed`, against `KnownGroups`).
 
-#### No group is called everyone
+#### The names no group has
 
 `everyone` matches a group's name but is none (`noGroupsName`, `NoGroupsName` in `go/internal/wiki/users.go`):
 a task list for `@everyone` is a shared list (`cleanGroup`; New list…, Make shared…, `create_task_list`'s `group`), and `in:everyone` in search is the shared wiki, so a group of that name would be read as everyone, its list seen by every user.
 `ParseGroups` takes it as no group's name, so every door that names a group refuses it: a new group, a rename, a group of groups and what a group includes, the users' Groups field, `zonewiki user group` and `zonewiki group`.
 They say it is a name that can't be used, not that it is taken ("\"everyone\" can't be a group's name: a task list for everyone is a shared list, and in:everyone in search means the shared wiki. Choose another."; `GroupNameWhy`).
 In the settings file `groups = everyone`, `includes = everyone`, `was = everyone` and a section `[group everyone]` are errors naming their line, as a word that is no group's name is (Errors in the file, above): Zonewiki doesn't start on one, and a running Zonewiki keeps the settings it has, so a file that names such a group never locks anyone out of what they had nor opens anything.
-Only the word `everyone` is kept so; `private`, the other word of `in:`, is a group's name that `in:` can't name.
+
+`private`, `main` and `admins` are no new group's name either (`GroupNameKept`): with `everyone` they stand for places and people wherever a space or its members are named (`admins` in a member list is whoever has the admin role).
+A new group, a rename and a group of groups refuse them on Groups ("\"main\" can't be a group's name: private, main, everyone and admins stand for places and people wherever a space or its members are named. Choose another."; `OneGroupName`), and a change of the settings file that would make such a group, by `zonewiki user group`, `zonewiki group` or any other door, isn't written (`saveConfig`).
+A group of such a name already in the file (written by hand, or from before) isn't refused there: it stops the upgrade to `spaces/`, which names it, and is renamed on Groups.
 
 ### A group's owners
 
-On `/groups` a group is a line: its name, who is in it, how many pages it has, and at the line's end **New list**, **Leave…** and **Manage…** as far as they are yours;
+On `/groups` a group is a line: its name, who is in it, the spaces naming it that you are in ("in Recipes", by their titles: `GroupSpacesSeen`; a space you aren't in is never named, to an admin neither), and at the line's end **Leave…** and **Manage…** as far as they are yours;
 Manage… and Leave… unfold under the line, the buttons staying where they are.
 Its owners say who is in it (`Settings.Owners`, `OwnerOf`, `ManagesGroup`): on `/groups` a group you own has **Manage…**, with **People** (the users named on it, `DirectMembers`; who is in it by way of a group it includes isn't listed and isn't this field's), **Owners**, and **Save** (`POST /groups/<group>/people`, `GroupPeopleOp`).
 An owner's change touches that one name on the users and the group's `owners`, nothing else of the settings file.
-Taking someone out is a narrowing, as an admin's is: they no longer see the group's pages and lists at their next request, and the page says who that was.
+Taking someone out is a narrowing, as an admin's is: they are no longer in the spaces they were in only by the group at their next request, and the page says who that was.
 A group keeps an owner (the last can't take themselves out; they name who takes it over first).
-An owner needn't be in the group: they then see none of its pages.
+An owner needn't be in the group: they are then in none of the spaces it is named in by it.
 A removed user owns nothing (`DropOwner`), and a name in `owners` that is no user is none.
 Who doesn't manage a group gets a 404 from its routes, as for a group there isn't (`refuseGroups`); a refused change brings `/groups` back saying why (409, or the refusal's own status).
 
-Taking someone out says whom first (`js/admin.js`): a Save that takes names out of People (Manage…) turns into "Yes, take out bob", one that takes groups off a user (the admin page) into "Yes, take bob out of dev", and the second click saves, as Leave… asks; what is for the group is theirs no longer at once.
+Taking someone out says whom first (`js/admin.js`): a Save that takes names out of People (Manage…) turns into "Yes, take out bob", one that takes groups off a user (the admin page) into "Yes, take bob out of dev", and the second click saves, as Leave… asks; the spaces they were in by the group are theirs no longer at once.
 Without the script the line under the field says it.
 
 An admin manages every group, owned or not (An admin on Groups, below), the admin's Groups field on a user works as before, and `zonewiki group owners NAME +anna -bo` gives a group owners or takes them (none left: the group is an admin's alone again, as one made on the host).
@@ -700,20 +703,19 @@ An admin manages every group, owned or not (An admin on Groups, below), the admi
 ### Leaving a group
 
 A member leaves by themselves (`MayLeave`, `LeaveGroupOp`; `POST /groups/<group>/leave`): on `/groups` a group that is named on you and that you don't manage has **Leave…**, which asks first and then takes the group's name from your groups, yours alone.
-You no longer see its pages and lists from your next request; its owners can put you back.
+You are no longer in the spaces you were in only by it from your next request; its owners can put you back.
 Not a group without owners (it is an admin's, and who is in it is the admin's to say),
 not one you are in only by way of a group it includes (there is nothing of it on you to take off: you leave that one),
 and not for who manages it (Manage… is their way, where a group keeps an owner).
 
 ### A name that is taken
 
-A new group's name is refused when it is taken (`GroupNameTaken`): a group there is, a name a group is said to include, or a folder in `spaces/` (a group nobody is in keeps its folder, and a new group of that name would get its pages and its task lists).
-**And a name a group went by before**: the history of `spaces/<name>/` and of `groups/<name>/` from before `spaces/` (the versions and deleted pages and tasks of a group renamed or ended since, which are read under that path by who is in a group of that name) stays its former group's, so a new group of the name would be shown it: the name stays taken (in any case, as the history's paths are read).
-The group that went by it takes it back (`was = apollo` in its section, which a rename writes: the names it had), so a rename can be undone.
-**A name in a group's `was` is taken for every other group**, whether its folder has a history yet or not: a group renamed before it had a page would otherwise leave the name to the next group, and take it back, with that group's past, once that one moved on.
-Two groups that went by one name take it back neither, and nobody else gets it: the folder's history then holds both their pasts, and either would be shown the other's.
-Only the host writes two such `was` (a hand edit, or a group made there of a name another went by, then renamed), never the browser, where a name in a group's `was` is taken for every other; the host's admin settles it by taking the name out of the `was` of the group whose past may be shown to the other.
-On the host nobody is asked: `zonewiki user group` and a hand edit of the file make a group of any name but `everyone` (No group is called everyone, above).
+A new group's name, or a renamed group's, is refused when a group goes by it (`GroupNameTaken`): someone is in it, it has a section, or a group is said to include it ("There is a group called dev already. Choose another name.").
+Nothing else keeps a group's name.
+A group and a space may have the same name, and a group and a user as before: `@dev` is the people, `spaces/dev/` the place.
+A folder in `spaces/`, lying there or in the history, is a space's matter, not a group's: what git holds under `spaces/<name>/`, and under `groups/<name>/` from before `spaces/`, is read by who is in the made space of that name now (`HistoryPlaceOf`), whichever groups there are, so a new group of any name is handed no past.
+A name a group went by before is free once it has another: the rename carried its entries to the new name (A group renamed, below), and a group made later by the old name has any entry left naming it taken out first.
+A `was` in a group's section, written while a rename moved a group's folder, is still read with the settings and asked by nothing.
 The groups' names are no secret among a wiki's users (the users' Groups field and Groups list them), so "taken" tells nothing new.
 
 ### An admin on Groups
@@ -722,12 +724,12 @@ The groups' names are no secret among a wiki's users (the users' Groups field an
 
 | Part | Shows |
 |------|-------|
-| **Other groups** (`#others`) | under their own, every other group there is (`KnownGroups`: someone is in it, it has a section, or a group includes it), each with who is in it and by which way, "owned by anna" when it has owners, "has pages" when its folder is there, and **Manage…** |
+| **Other groups** (`#others`) | under their own, every other group there is (`KnownGroups`: someone is in it, it has a section, or a group includes it), each with who is in it and by which way, "owned by anna" when it has owners, and **Manage…**; of the spaces naming it only those the admin is in |
 | **Everyone in** (under every group's Manage…) | beside People, Owners and Name: the groups it includes (pills of the groups there are, not itself; empty: none, and the key goes), and **Save** |
 | **A group of groups** | below: a new group's name and the groups it includes (**Make a group of groups**) |
 | **Seen by no one** | the folders in `spaces/` whose space's member list takes in no one: no file, one that can't be read, a group nobody is in (`StraySpaces`) |
 
-The admin sees who is in the other groups, not their pages: there is no link to a group's home they aren't in.
+The admin sees who is in the other groups, and nothing of a space they aren't in.
 
 **Everyone in** saves with `POST /groups/includes` (`group`, `includes`; `groupIncludesRoute`, admins only, 404 for anyone else), **Make a group of groups** with the same route and `new=1`.
 It makes a group and changes none: a name a group has is refused ("There is a group product already. What it includes is under its Manage….").
@@ -735,68 +737,36 @@ Either form that would make a group (`new=1`, or **Everyone in** for a group tha
 A group that would include itself, or a name that is no group's, is refused and nothing changes.
 Done, the page says who is in the group now, and who no longer is (`?done=includes&group=…&left=…`, of which it says only users' names).
 
-Putting someone in a group whose folder no one sees (their Groups field on the admin page) gives the folder its people again.
-
 ### A group renamed
 
 **Rename** under Manage… on `/groups` renames a group (`RenameGroupOp`), for its owners and an admin (`POST /groups/<group>/rename`, `name`).
-The new name must be free, as a new group's, or one the group went by before (`was`, which the rename keeps: A name that is taken, above).
-There is no command for it: a rename writes pages and task files, which only the running server does (One process, in `AGENTS.md`).
+The new name must be free, as a new group's (A name that is taken, above), and no name no group has.
+There is no command for it.
 
-What is the group's by its name goes along, so nobody loses anything:
-the folder `spaces/old/` becomes `spaces/new/`, every link to its pages re-pointed on pages and in tasks, the files its pages show and those no page shows along (its task lists and their tasks among them, in `_tasks/`, moved under the task store's lock), and a home that still says what Zonewiki wrote says the new name;
-then the settings name it anew, on the users, in the groups that include it and its own section;
-then every assistant's connection given only some groups, this one among them, is given it by its new name (A group's limit follows the group, in `docs/spec/mcp.md`).
-It is up to two commits (the folder with its links, the files no page shows), by whoever renamed it; an admin who is not in the group moves its pages without seeing any.
-The folder's move is `movePlaceFolder` in `go/internal/wiki/placefolders.go`, handed the two folders and the group's words for its commits: what is done to a place's folder knows nothing of who is in the group.
-Who manages a group moves its pages whoever wrote them, so where they come from isn't asked, but where they land is, as for any move: a page that would land where a shared guide pulls a page in (Guides, above), or where `SafePath` opens no page, stops the rename before anything changes (`folderMoveRefused`).
+The settings name it anew, on the users, in the groups that include it and its own section, and every space's member list that names `@old` names `@new`, with the role the entry had, in the same operation (`saveConfig`, `go/internal/wiki/spaceentries.go`): its people are where they were.
+Each list it changes is a line of `.zone/spaces.log` by whoever renamed it.
+Nothing moves and nothing is committed: a group has no folder, so its spaces' folders, pages, uploads, lists and watches stay as they are.
+A connection's limit names spaces, not groups, so it stays as it is too (A connection's limit names spaces, in `docs/spec/mcp.md`).
 
 #### How a rename is ordered
 
-The order is that one: until the settings change nobody is in the new name's group, so what has moved is seen by no one for that moment and never by more.
-**A step that fails** puts the ones before it back and the rename stops, everything as it was (a page of the group with text not in git yet that can't be committed first: nothing has moved).
-**A step that is made but for its commit** counts as made (`WrittenAnyway`): the rename goes on to the settings, or the group's pages were in a folder no group is named as, seen by no one.
-The page then says both, that the group has its new name and that the change is written but not committed (500), and the files are in the Uncommitted list, as after any write whose commit failed.
-**The connections' limits** follow last, after the settings: until then nobody is in the new name's group and the old name stays this group's (`was`), so a connection given the group lacks it for that moment, never reaches more.
-Limits that can't be written are logged and the rename stands: those connections lack the group, as a connection given less does, until their users give it back with Change…; the old name they still name is in the group's `was`, no other group's, and leaves them when the group ends.
-**A file that can't follow the pages** (something is in its way in the new folder, or it can't be moved) stays in the old folder while the rest moves: the rename goes on likewise, and the page says that the group has its new name and that a file stayed in the old folder, naming both (500). A task list of the group's among what stayed is seen by no one until it is moved there by hand (`test_a_rename_says_that_a_file_stayed_behind` in `tests/test_groups_own.py`).
+Under the settings file's lock: first every entry already naming the new name is taken out (left there by hand: the renamed group gets what was the old name's, never that entry's), then the settings file is written, then the entries of the old name are carried.
+An entry that names no group counts for no one, so no step leaves an entry naming the wrong people:
+should the first step fail, nothing is written and the rename is refused;
+should the last one stop part way, a list still saying `@old` names no group then, which counts for no one: the group's people miss that space until someone names the group there again, Zonewiki's log says so, and a group made later by the old name has that entry taken out before it is made.
 
 ### A group ended
 
-**Remove** at the foot of Manage… on `/groups` ends a group (`RemoveGroupOp` in `go/internal/wiki/groups.go`), for its owners and an admin (`POST /groups/<group>/remove`).
-What becomes of its folder is `go/internal/wiki/placefolders.go`'s (`moveFolderToShared`, `deletePlaceFolder`).
+**Remove** at the foot of Manage… on `/groups` ends a group (`RemoveGroupOp` in `go/internal/wiki/groups.go`), for its owners and an admin (`POST /groups/<group>/remove`), after a plain question: a group has no pages, so nothing else is asked.
 A group that was made by mistake, or has done its work, goes: its name comes off its people, out of the groups made of it, and its section goes;
-and it leaves every assistant's connection given only some groups, so one given only it is given no group, never every group (A group's limit follows the group, in `docs/spec/mcp.md`).
-A group without a folder is removed without a question.
+and its entries leave every space's member list in the same operation, after the settings file is written, each change a line of `.zone/spaces.log`.
+That takes out the last entry that owns a space too, which leaves the space without an owner: it stays as it is for its other members, and no one but its owners' entries could hand it on (no page or command manages a space yet).
+The group's people who were in a space only by it are no longer in it; nobody else is let in.
+A connection's limit names spaces, so it stays as it is.
 There is no command for it, as for a rename.
 
-**Its pages can't stay where no one would see them**, so with anything in its folder Remove asks what becomes of it, and one of the two is chosen before the button does anything:
-
-| Choice | What becomes of the pages |
-|--------|---------------------------|
-| **Move the pages to the wiki** (`pages=move`, `folder`) | `spaces/dev/…` becomes `dev/…`, a folder of the shared wiki whose name can be typed (the group's by default; `spaces/dev/roadmap` → `dev/roadmap`, the home → `dev/index`), every link re-pointed and the files they show copied along (`moveFolder`, `shareUploads`) |
-| **Delete the pages** (`pages=delete`) | the pages and their files are deleted, in one commit ("Remove the group dev: its pages") |
-
-A move to the wiki is a move to more people, asked as such: the form says how many pages everyone who uses the wiki will see.
-A folder of that name in the wiki already is refused ("give the pages' folder another name"), as is one in `spaces/`, `private/` or `groups/`, or one Zonewiki skips.
-Files in the folder that no page shows go with the folder; they stay in git.
-Deleted pages can't be brought back in the browser (Deleted Pages goes by the path, and nobody is in a group of that name), and stay in git on the host.
-Links to them are links to pages there aren't.
-
-#### What stops a group's end
-
-**A task list of the group keeps it** (`GroupKept`): a list has its own owners, so the page names the lists (those you see; the others counted) and says to move them to everyone (Who sees it…), or delete them, first.
-**A group that another is made of** is an admin's to remove (what a group is made of is an admin's): an owner is told so.
-**No page becomes a guide by the move** (`folderMoveRefused`, as for a rename): a page that would land where a shared guide pulls a page in, which only an admin writes (Guides, above), stops the move with nothing moved (403), and the page asks for another folder or an admin; a guide of the group's own (its `AGENTS.md`) goes along, as it was an admin's already.
-
-#### How an end is ordered
-
-The pages go first, the settings last, so nothing is in a folder no group is named as while the group is still there.
-Between them the group's name, and the names it went by, leave the connections' limits: before the settings forget it, since once it is gone its name may be a new group's; for that moment a connection given it lacks it early, never reaches more.
-Limits that can't be written stop the end there, as settings that can't be written do (409, saying so): the group stays, with its pages where the step before put them, and Remove can be asked again.
-A group removed by a hand edit of the settings file keeps its name in the limits (A group's limit follows the group, in `docs/spec/mcp.md`).
-A step that is made but for its commit counts as made (`WrittenAnyway`): the removal goes on, and the page says both that the group is removed and that a change isn't committed.
-**Its name stays taken** while its folder has a history (A name that is taken, above): a group that never had a page frees its name.
+**A group that another is made of** is an admin's to remove (what a group is made of is an admin's): an owner is told so (`GroupKept`).
+Should the lists' change stop part way, an entry left naming the ended group counts for no one, and is taken out when a group of that name is made.
 
 ### How groups are kept
 
@@ -854,7 +824,7 @@ The address as it is changes nothing, and what is no address is refused (400).
 Without mail in the deployment the Users tab shows a confirmed address as text, and has no field.
 
 The Groups field posts to `POST /admin/users/{name}/groups` (`userGroupsRoute`), the field `groups` as the file writes them, `dev, hiring`;
-it takes the groups there are and the folders in `spaces/` no one sees, which gives such a folder its people again (`groupChoices`);
+it takes the groups there are (`groupChoices`), never the name of a folder in `spaces/`, which is a space's;
 any other name is refused and nothing changes: a new group is made on Groups.
 
 Remove…'s dialog is opened by `js/admin.js` with what the row's `<details>` holds, and without JavaScript the `<details>` unfolds instead:
@@ -1460,7 +1430,8 @@ A page whose past alone is the user's (`SeesPast`: one deleted in `private/alice
 In sharing mode such a past is left out when its folder is not for sharing by its old name or by the name it became in `spaces/` (`private/alice/x` is `spaces/~alice/x`), or when the page lying now where it became is not for sharing (its own tags), in Deleted Pages, its versions and Changes alike (`pastNoshare`); the move into `spaces/` keeps `noshare`'s old folder names and adds the new ones (Sharing mode in `docs/spec/deployment.md`).
 **Nothing is written there**: restoring such a page, or undoing a change from before the move, would make a page in a folder no one sees, so it is refused (404, as for no page; Deleted Pages and its versions offer no Restore, and `restore_page` and `undo_changes` refuse it), and a commit whose files lie there is no undo's (`undoable`, `UndoChangesOp` ask `CanSeePath`).
 A moved page is restored where it is now to a version from before the move as to any other.
-**No name inherits that past**: a new group's name is taken while the history holds its folder in `spaces/` or in `groups/` (`GroupNameTaken`, `GroupFolders`), and a sign-up's while it holds the user's in `spaces/` or in `private/`, or one lies there (`userNameHasHistory`, `UserFolders`): in the history in any ASCII case, as git's icase finds a path, and on disk in any case (`folderLies`); so does a folder lying in `groups/` for a group's name (`groupNameUsed`).
+**No name inherits that past**: a sign-up's name is taken while the history holds the user's folder in `spaces/` or in `private/`, or one lies there (`userNameHasHistory`, `UserFolders`): in the history in any ASCII case, as git's icase finds a path, and on disk in any case (`folderLies`).
+A group's name needs no such check: what the history holds in `groups/<name>/` and `spaces/<name>/` is read by who is in the made space of that name (`HistoryPlaceOf`), and a new group is in no space until a list names it (Entries that name no one, in Group pages below).
 
 ### Tests of private pages
 
@@ -1477,37 +1448,36 @@ Further tests in `tests/test_privacy.py` cover what alice does with her own (not
 
 ## Group pages
 
-Pages in `spaces/<group>/` (and its subfolders) are the made space's of that name: whoever its member list takes in sees and changes them, and to anyone else there is no such page, as with another user's private page.
-A group's folder is the space whose list says `@<group>:writes` (and the group's owners as its owners), so whoever is in the group sees and changes its pages (A space's member list, below).
+Pages in `spaces/<name>/` (and its subfolders) are the made space's of that name: whoever its member list takes in sees and changes them, and to anyone else there is no such page, as with another user's private page.
+A group has no folder of its own: what this section calls a group's folder is a space whose list names the group, as the upgrade to `spaces/` wrote one for each group (`@<group>:writes`, and the group's owners as its owners), so whoever is in the group sees and changes its pages (A space's member list, below).
 A team inside a larger wiki keeps there what only the team should read.
 
 ### Using a group's folder
 
-Make a group on **Groups** (`/groups`, a tab of the user menu's **Settings**: a name and who is in it; you own it and say who else joins), or have an admin put the people in one (`zonewiki user group anna +dev`, or the Users tab; a group can be made of other groups, so `spaces/product/` is for whoever is in dev or in design: Groups, above).
-From then on `spaces/dev/` is theirs: make a page there from a link on one of its pages (`[[` offers "New page for @dev"; a link to a page there isn't asks, Make it a page of @dev),
+A group's people are in a space once its member list names the group (a group can be made of other groups, so a space naming `@product` is for whoever is in dev or in design: Groups, above); making a group writes no list, and no page or command writes one yet.
+Then `spaces/dev/` is theirs: make a page there from a link on one of its pages (`[[` offers "New page for @dev"; a link to a page there isn't asks, Make it a page of @dev),
 by sharing one of your private pages with it (Share…),
 or through an assistant (`write_page` with that slug).
-**New list** beside the group on Groups opens New list… with For at the group (`/tasks?newlist_for=@dev`).
-There is nothing to set up for the folder itself: it is the folder of the group `dev` whether or not a page is in it yet.
+New list… with For at the space (`/tasks?newlist_for=@dev`) starts a list there.
+There is nothing to set up for the folder itself: it is the space's whether or not a page is in it yet.
 
 ### A group's home
 
 The way in (`go/internal/web/privateweb.go`) is a pill in the switcher, for whoever is in a group (Modules in `docs/spec/navigation.md`; **g g**): called by the group for who is in one, **Groups** with a menu of them for who is in several.
 `/groups/<group>` opens the group's home, `spaces/<group>/index` (`GroupPlace`: a group's name only, so `/groups/~alice` is a 404 and writes nothing), and makes it on the first visit of someone in the group who may write, from a small template (`# dev`, a line in italics that asks what the group is for, a team or a project, a line that the pages in this folder are seen and changed by whoever is in the group, a `## Links` heading; committed in their name, `Create spaces/dev/index`; `GroupHomeText`).
-A rename rewrites a home that is still the template, as Zonewiki writes it now or wrote it before it asked (`isGroupHomeText`), and leaves one its people changed.
+The upgrade to `spaces/` rewrites a home that is still the template, as Zonewiki wrote it before it asked (`isGroupHomeText`), and leaves one its people changed.
 It is an ordinary page of the group; like the wiki's home and a private one it can't be renamed or deleted (`isGroupHome`, `IsProtected`).
 To anyone not in the group the address is a 404 that makes nothing, and so it is to a member who may not write (a viewer) while the home isn't made yet.
 
-`/groups` lists your groups, those you are in and those you own: who is in each and by which way (the people it is named on, then each group it includes with that group's people: "anna, and everyone in dev (alice, carol)"; by name up to eight, a larger one by its number, "23 people (everyone in dev and design, and 2 named on it)"), its owners, how many pages its folder holds;
+`/groups` lists your groups, those you are in and those you own: who is in each and by which way (the people it is named on, then each group it includes with that group's people: "anna, and everyone in dev (alice, carol)"; by name up to eight, a larger one by its number, "23 people (everyone in dev and design, and 2 named on it)"), its owners, the spaces naming it that you are in;
 and it is where a group is made, managed and renamed (A group of your own, above).
-It says of each group whether it has pages (its folder is there), and for an admin names the folders in `spaces/` that **no one sees** (the folder of a group nobody is in).
-Taking the last person out of a group says that its pages stay, seen by no one.
+It links to no folder or page, and for an admin names the folders in `spaces/` that **no one sees** (`StraySpaces`: no file, one that can't be read, or a list that takes in no one, as a group nobody is in).
 
 ### Who sees a group's folder
 
 Whom the space's member list takes in now (`PlaceOf` in `go/internal/wiki/place.go`, `Place.Sees` in `go/internal/wiki/membership.go`): for a group's folder, the group's members (`MemberOf(user, group)`) and the owners the list names.
 Put in the group, you see its folder at your next request; taken out, or disabled, you no longer do.
-**An admin is no member by being admin** and sees nothing of the folder, as an admin sees no private page, unless the list names them or `admins`; they can put themselves in the group, which the settings' log shows.
+**An admin is no member by being admin** and sees nothing of the folder, as an admin sees no private page, unless the list names them, `admins` or a group they are in; they can put themselves in the group, which the settings' log shows.
 A viewer in it reads and changes nothing.
 A visitor of a public wiki is in no made space.
 
@@ -1560,6 +1530,22 @@ Each is said in Zonewiki's log when the file is read, and none stops a start.
 **A change is taken up between requests**: Zonewiki looks at the spaces' files when it looks at the settings file (at most once a second), reads again only a file that changed, and puts the change in effect once no request runs, as a change of the settings (Reloading, above), without reading the settings file again; a settings file with an error meanwhile holds no space's change back.
 The settings in effect carry the files' lookups (each space's entries, and which spaces name a user, a group, `everyone` or `admins`), so a request reads no file and walks no space: who is in a space is a lookup by the asker's name and their groups.
 A write of a space's list or title (`SetSpaceMembers`, `SetSpaceTitle`; no page or command makes one yet) writes that file alone, under its own lock, keeping the keys it doesn't change, and adds a line to `.zone/spaces.log` (when, by whom, the space, the entries added, taken out and changed, the title); a list with `:reads`, an entry that is none or is given twice, and a file there that can't be read are refused.
+
+#### Entries that name no one
+
+A list names users and groups by their names, so what becomes of a name is carried into every list (the main space's file `.zone/spaces/main` too) in the same change of the settings file, under its lock (`saveConfig`, `go/internal/wiki/spaceentries.go`), each list changed a line of `.zone/spaces.log`:
+
+| The settings change | Its entries in every list |
+|---------------------|---------------------------|
+| a user removed (Users, `zonewiki user remove`) | taken out, after the file is written |
+| a group ended (Remove on Groups, or its last person, section and includes gone) | taken out, after the file is written, the last entry that owns a space too, which leaves that space without an owner |
+| a group renamed | carried to the new name with its role, after the file is written (How a rename is ordered, above) |
+| a user or group made (Groups, the Users tab, an invite, sign-up, the commands), a user approved | any entry already naming it (left by a change by hand, or a file from a backup) taken out first: the file isn't written if that can't be done |
+
+So a new user or group is in no space by its name alone, and an entry left naming no one (where a step after the write stopped) counts for no one until the next user or group of that name has it taken out.
+An entry that can't be read and names the name (`@ops:reads`) goes with it; a space's file that can't be read is left as it is (it is no one's while it can't be read), and said in the log.
+A user called `everyone` or `admins` from before those names were kept is never touched there: the entry of that word is the word's (User names, above).
+**A settings file edited by hand and reloaded writes no list**: a name it ends leaves entries that count for no one, and a name it makes takes such an entry over, so the entry then counts for that user or group.
 
 ### The group's mark
 
@@ -1615,7 +1601,7 @@ An assistant is told who sees a page with every answer about one that isn't ever
 
 Encrypted, or hidden from whoever has the wiki's folder or its repository (as private pages).
 Not a folder whose readers some of its members only are: a group is who it is for.
-(A folder for named people is the folder of a group they make: A group of your own, above.)
+(A group is named people, and no folder: A group of your own, above.)
 
 ### Tests of group pages
 

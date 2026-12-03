@@ -106,8 +106,10 @@ Files you upload to a private page are private too.
 
 ### A group's pages
 
-A group has a folder, `spaces/<name>/`, that only its members see and change.
-If you're in a group, it has a pill in the module switcher (`g g`), which opens the group's home page.
+A folder `spaces/<name>/` is a space: only the people its member list names see and change it.
+A wiki that had groups before spaces came has a space for each group, named like it, whose list names the group: whoever is in the group sees its pages.
+A new group gets no folder: a group is only people (Groups, below).
+If you're in a group, it has a pill in the module switcher (`g g`), which opens the home page of the space of that name.
 
 Make a page for the group from a link on one of its pages: there `[[` offers "New page for @dev", and a red link's editor offers **Make it a page of @dev**.
 A group's pages show **👥 dev** beside their title, and files you upload to them stay with the group.
@@ -128,25 +130,23 @@ Tasks follow the same idea, by list rather than folder:
 
 ## Groups
 
-A **group** is a set of users with a name, such as `dev` or `q3-plan`: a team's or a project's own place.
-What is for a group is its folder of pages and the task lists made for it, and only its people see them.
-A project everyone may see needs no group: give it a page in the wiki, such as `projects/garden-shed`.
+A **group** is a set of users with a name, such as `dev` or `q3-plan`, and nothing else: it has no folder, pages or lists of its own.
+A space's member list can name a group (`@dev`), and then whoever is in the group is in that space, as people come and go.
 A group can also be made of other groups.
 
 ### Seeing your groups
 
 **Settings** in the user menu, then the **Groups** tab, opens the Groups page (so does **All your groups** in the group pill's menu).
-It lists the groups you are in or own: who is in each, its owners and how many pages it has.
-Beside each is **New list**, for a task list only that group sees.
+It lists the groups you are in or own: who is in each, its owners, and the spaces you are in that name it.
 
 ### Making a group
 
 Anyone who may write can make a group, without waiting for an admin.
-Under **Make a group**, type a name (lowercase letters, digits and hyphens, at most 40; not `everyone`, which means a list for everyone), pick the other people, and click **Make the group**.
+Under **Make a group**, type a name (lowercase letters, digits and hyphens, at most 40; not `private`, `main`, `everyone` or `admins`, which stand for places and people), pick the other people, and click **Make the group**.
 
 You are in the group and are its **owner**, so you say who else is in it.
-Zonewiki then opens the group's home page, which asks what the group is for: edit it to say so in a line or two, for its people and their assistants.
-A name that is taken can't be used again, including the former name of a renamed group.
+The group is in no space yet: a space is the group's people's once its member list names the group.
+A name another group has can't be used.
 
 People are picked rather than typed blind: as you type, Zonewiki offers matching users, and each pick becomes a pill with × to remove it.
 
@@ -155,36 +155,28 @@ People are picked rather than typed blind: as you type, Zonewiki offers matching
 An owner sees **Manage…** beside the group, with **People** and **Owners**.
 Change them and click **Save**.
 
-- Taking someone out asks first ("Yes, take out bob"): they stop seeing the group's pages and lists at once.
+- Taking someone out asks first ("Yes, take out bob"): they leave the spaces they were in only through the group, at once.
 - A group always keeps an owner: to step down, name another owner first.
-- An owner doesn't have to be in the group, but then sees none of its pages.
+- An owner doesn't have to be in the group.
 
 ### Leaving a group
 
 Click **Leave…** beside a group, then **Leave dev**.
-You stop seeing its pages and lists at once; its owners can put you back.
+You leave the spaces you were in only through it, at once; its owners can put you back.
 
 **Leave…** isn't there for a group you manage (take yourself out under **Manage…**), for a group without owners (an admin's), or for a group you are in only through another group.
 
 ### Renaming a group
 
 Under **Manage…**, change **Name** and click **Rename**.
-The group's pages and task lists move to the new folder, and every link to them follows.
-The old name stays reserved for this group, so a rename can be undone.
+Every space that names the group names the new name instead, so its people stay where they were. Nothing moves.
+The old name is free afterwards, and a group made with it later is in none of those spaces.
 
 ### Ending a group
 
-**Remove** at the foot of **Manage…** ends a group: its name comes off its people.
-If the group has pages, you choose what becomes of them first:
-
-- **Move the pages to the wiki**, into a folder you name (the group's name by default).
-  Everyone who uses the wiki then sees them, and links follow.
-- **Delete the pages** and their files.
-  You can't bring them back in the browser; they stay in git on the server.
-
-A task list that is for the group must be changed or deleted first, and the page says which.
-If a page would land where a wiki guide pulls a page in, nothing moves: name another folder, or ask an admin.
-The name stays taken while the group's folder has a history.
+**Remove** at the foot of **Manage…** ends a group: its name comes off its people, and every space's member list that named it no longer does.
+A space's pages stay where they are, for its other members; a space the group alone owned is left without an owner.
+A group another group is made of is an admin's to remove.
 
 ### Groups made of groups
 
@@ -193,7 +185,7 @@ Under **A group of groups** on the Groups page, type a name, the groups it inclu
 Whoever is in `dev` or `design` is then in `product` too, including anyone who joins a team later.
 
 An admin changes what a group includes with **Everyone in** under its **Manage…**.
-Taking a group out removes what is for the larger group from its people.
+Taking a group out takes its people out of the spaces they were in only through the larger group.
 
 ## Moving a page to more or fewer readers
 

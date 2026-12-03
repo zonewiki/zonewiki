@@ -54,7 +54,7 @@ Each such word is compared with every word of the index, so before these limits 
 - **Several of one are either**: `is:page is:note` keeps pages and notes, `in:dev in:private` the group's and your own.
   A `-` one leaves its kind or place out, whatever else the query says.
 - **They only narrow**: what the asker may not see is left out before (`DocHider`), so `in:dev` finds nothing for someone outside dev, as it would if there were no such group, and `in:private` is always the asker's own.
-  `everyone` and `private` are words of the syntax: no group is called `everyone` (No group is called everyone in `docs/spec/users.md`), and a group called `private` can't be named by `in:`.
+  `everyone` and `private` are words of the syntax: no group is called `everyone` (The names no group has in `docs/spec/users.md`), nor `private`, though one made by hand before is in the file still, and `in:` can't name it.
 
 They are filters like the others (What ranks and what filters): they rank nothing, an excerpt marks nothing of them, and the semantic hits obey them too.
 The search modal's chips and Where menu write them (Filters in `docs/spec/navigation.md`); `search_wiki` and `search_tasks` take them in their query, so an assistant asks for a group's pages or a user's private tasks as the browser does.

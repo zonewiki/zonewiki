@@ -227,15 +227,12 @@ Not offered: a connection without the shared wiki, or with one folder or list of
 A shared folder is no place: commit messages, links and counts name shared pages to everyone who sees any; a folder or list for an assistant alone is made a group's.
 The static tokens are two per user, one that reads and changes and one that only reads, and stay so: several assistants are several connections.
 
-#### A group's limit follows the group
+#### A connection's limit names spaces
 
-The groups a connection was given are kept by name, so they follow the group (`regroupGrants` in `go/internal/wiki/grants.go`, in every connection of `.zone/grants` and every open authorization code):
-**renamed** (`RenameGroupOp`), the group is given by its new name;
-**ended** (`RemoveGroupOp`), its name and the names it went by leave every limit, and a connection given only that group is given no group (an empty list, never `null`, which would be every group).
-So a later group of an ended one's name (one without pages frees its name: A name that is taken in `docs/spec/users.md`) is not reached by a connection that was given the old one, its user joining it or not (`test_a_group_of_an_ended_ones_name_is_not_reached_by_its_connection` in `tests/test_narrowed.py`).
-A connection given every group (`null`) stays so.
-When each happens, and what a limit that can't be written does, is said with the rename and the end (How a rename is ordered, How an end is ordered in `docs/spec/users.md`).
-A group ended by a hand edit of the settings file (its name taken off its people, its section gone), or one without a section that ends when its last member is taken out, is out of reach of this: no operation sees it end, so the limits keep its name, and a later group of that name is reached by those connections once their user is in it.
+The places a connection was given are kept by name: the made spaces' names (the field is still called `groups` in `.zone/grants`).
+A group is people, not a place, so a group's rename or end changes no limit (`RenameGroupOp`, `RemoveGroupOp` don't touch `.zone/grants`): renamed, the group stays in the spaces whose lists named it, by its new name, and the connection reaches them as before; ended, its entries leave those lists, so its people, and their connections, are out of a space they were in only by it, while the limit still names the space.
+A group made later by an ended one's name is in no space by its name (an entry left naming it is taken out first: Entries that name no one in `docs/spec/users.md`), so a connection that was given a space reaches nothing more by it (`test_a_groups_rename_and_end_leave_a_connections_spaces_as_they_are` in `tests/test_narrowed.py`).
+A connection given every space (`null`) stays so.
 
 ### Change what a connection may do and see
 

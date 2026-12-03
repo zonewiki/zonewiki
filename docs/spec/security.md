@@ -341,6 +341,14 @@ Who sees a place is who is in it, and that is one question, `Place.member(asker)
 Everyone's list is worked out from the place, everyone; a user's that user, who owns it; a made space's is its file's, `.zone/spaces/<name>` (A space's member list in `docs/spec/users.md`), and with no file, or one that can't be read, it is empty; no one's is empty, so no one is in it.
 An entry of a list is everyone (everyone's place alone), a user, a group, every user of the wiki or the admins, each with a role, and the asker is in the place when an entry takes them in: everyone any asker (a visitor, and Zonewiki itself, which has no name), a user the asker of that name, a group who is in it (`MemberOf`, by way of the groups it is made of too, and not disabled), every user whoever has an account (never a visitor), the admins whoever has the admin role; in a made space no one whose account is disabled or waits for approval, whatever names them.
 An entry that can't be read, or has the role reads, which isn't kept yet, takes in no one; an entry that names no user and no group counts for no one.
+
+#### Entries that name no one
+
+A list names users and groups by their names, and a name that comes to be must not inherit an entry left naming it.
+So every change of the settings file Zonewiki writes (`saveConfig`: the browser's doors, sign-up, an approval, the commands) carries what it does to a name into every space's list, under the settings file's lock: a user or group it makes, or a user it approves, has every entry already naming it taken out before the file is written, and the file isn't written if that can't be done; a user removed or a group ended has its entries taken out after the write, and a group renamed has them carried to its new name.
+After the write a step that stops leaves an entry naming no one, which counts for no one and is taken out before that name is made again.
+A settings file edited by hand and reloaded writes no list, so a user or group it makes takes over an entry left naming it: what a hand edit of the file says is the host's.
+No new group may be called `private`, `main`, `everyone` or `admins`, nor a new user `everyone` or `admins`, as a list reads those as words (User names and The names no group has in `docs/spec/users.md`).
 A task's files have no list of their own: who sees the task is in the place of its files (`seesTaskFiles`).
 Its answer says as what (`membership`: `notIn`, `asMember` or `asOwner`, the highest role of the entries that take the asker in), and a door asks through `Place.Sees`, `Place.Own` or `Place.Theirs`, which ask it; what an owner may do besides is not built yet.
 A made space's list is a lookup: the settings in effect carry each space's entries by a user's name and by a group (`spaceBook`, made when a file changes), so who is in it costs a lookup for the asker's name and one for each of their groups, and the spaces an asker is in (`SpacePlaces`) are found by the lookups of which spaces name them, their groups, everyone or admins: no request walks the users, the groups or the spaces to say who sees a page.
@@ -348,7 +356,7 @@ What a connection was given less than its user sees (Who asks is an asker, below
 On it are built the made spaces an asker is in (`SpacePlaces`; `SpacesFor` for their names, where a name is shown), whether their own private place is there for them (`hasPrivate`, `LacksPrivate`), which owners' task files the store reads for them (its hooks `hasPrivate` and `taskSpaces`), and a place's people (`PlaceSeers`: the users who can sign in and are in it, each asked as themselves; `losers`, `ListMembers`).
 Who is in a group is another question: the settings' fact about people, asked by a name (`MemberOf`, `GroupsOf`, `GroupMembers` in `go/internal/wiki/users.go`), which knows no connection.
 A user whose connection was given less is still a member of their groups, and is told, mailed and given tasks as one; that fact is never asked to decide which page, task or list an asker sees.
-The Groups page (`go/internal/web/groupsweb.go`) shows its own parts by it (a group's people, its link to the pages), to the person signed in by a session; no connection's token reaches it.
+The Groups page (`go/internal/web/groupsweb.go`) shows its own parts by it (a group's people, and the spaces naming the group that the person is in, each asked of the space's list), to the person signed in by a session; no connection's token reaches it.
 Whether every reader of one place sees another (`Place.Within`) is a third: it goes by how groups are made (`groupIn`), not by who is in them now, and a user's place is within a made space while its list takes that user in by name, by a group they are in, as an admin or as a user.
 It is asked of the two member lists, whatever their roles: every entry of the one is covered by an entry of the other.
 Everyone (everyone's) covers every entry; every user (a made space's everyone) every entry but everyone's, which also takes in visitors and Zonewiki itself, so everyone's place is within no made space; the admins themselves and a user while that user is an admin; a group itself, the groups it is made of and a user while that user is in it; a user only themselves.
@@ -374,13 +382,14 @@ Private is hidden inside Zonewiki, not encrypted: the files, the git history and
 
 ### The history from before spaces/
 
-What git holds in `private/<user>/` is read by that user, a user of that name now, and what it holds in `groups/<group>/` by who is in that group now (a connection's limits applied as for `spaces/<group>/`); by no one else, and anything else there by no one (`HistoryPlaceOf` in `go/internal/wiki/place.go`, cleaned as before `spaces/`, the folder and the name in any ASCII case: what the name checks find with git's icase, and no letter only Unicode folds to theirs).
-What it holds in `spaces/` is read the same way (`ſpaces/kit/` is no one's in the history), so a group's or a user's name that the checks find free has no past there for its new people to read.
+What git holds in `private/<user>/` is read by that user, a user of that name now, and what it holds in `groups/<name>/` by who is in the made space of that name now, as for `spaces/<name>/` (its member list, a connection's limits applied); by no one else, and anything else there by no one (`HistoryPlaceOf` in `go/internal/wiki/place.go`, cleaned as before `spaces/`, the folder and the name in any ASCII case: what the name checks find with git's icase, and no letter only Unicode folds to theirs).
+What it holds in `spaces/` is read the same way (`ſpaces/kit/` is no one's in the history), so a user's name that the check finds free has no past there for its new user to read.
 Only the doors that read the past ask it, through one function, `CanSeeInHistory`: a page's versions (`PageLog`), a version, a diff, Changes and the MCP tool `history` (`WikiChanges`), the names in a commit's message (`HideNames`), Deleted Pages (`SeesPast`) and a watched page's news.
 Every door to what is on disk asks `CanSeePath`, which `PlaceOf` answers: there `private/` and `groups/` are no one's, so a file lying there is seen, found and written by nobody, and a page whose past alone is the user's is read as one that isn't there.
 Restore and undo write, so they ask `CanWrite` and `CanSeePath`: nothing from the history comes back into those folders.
 Nor does another's change write there: what rewrites every page (links, tags, lists) leaves the pages in `private/` and `groups/` alone (`pagesToRewrite`), but for the move into `spaces/` itself.
-A name whose old folder the history holds is taken for a new group and a sign-up (`GroupNameTaken`, `userNameHasHistory`), so no one is handed another's past.
+A name whose old folder the history holds is taken for a sign-up (`userNameHasHistory`), so no one is handed another's past.
+A group's name is taken by no folder: a group has none, and what the history holds under a space's name is read by who is in that space now, which a new group is in only once a list names it (Entries that name no one, above).
 Tests: `go/internal/wiki/history_layout_test.go`, `go/internal/web/history_layout_test.go`, `go/internal/mcp/history_layout_test.go`.
 
 ### Who asks is an asker
