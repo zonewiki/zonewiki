@@ -5,8 +5,9 @@
 // owners (none where it had none: not the admins, who would then read it),
 // and the main space's file where there is none. A group with no folder
 // to move gets no space, and a folder of a group no setting names gets no
-// file: an entry naming no one would let a group of that name added later
-// by hand into its pages and history. Nothing is ever guessed from a
+// file (a file there already for it stops the start): an entry naming no
+// one would let a group of that name added later by hand into its pages
+// and history. Nothing is ever guessed from a
 // group's name for a folder that lies in spaces/ already: a folder there
 // without a file is no one's until an admin says who is in it.
 
@@ -69,10 +70,22 @@ func (m *spacesMove) movedGroups(s *Settings) []string {
 // that says anything else stops the move with what to mend, unless
 // keepOther: a move marked due, whose users came while Zonewiki ran and
 // whose spaces' files were written then (usersCame), each its owners' word
-// since.
+// since. So does a file there for the folder of a group s doesn't name,
+// which the move would leave taking in whoever it names.
 func (m *spacesMove) planSpaceFiles(wk *Wiki, s *Settings, keepOther bool) {
 	m.Spaces = map[string][]string{}
-	for _, g := range m.movedGroups(s) {
+	moved := m.movedGroups(s)
+	for _, f := range m.Folders {
+		g := path.Base(f.To)
+		if f.User != "" || slices.Contains(moved, g) || reservedSpaceName(g) {
+			continue
+		}
+		if _, err := os.Lstat(wk.StatePath(spaceFilesDir, g)); !errors.Is(err, os.ErrNotExist) {
+			m.stops = append(m.stops, fmt.Sprintf("%s is there already, and no setting names the group %s whose folder moves to %s: "+
+				"remove it, or add the group, and start again", spaceFileName(g), g, f.To))
+		}
+	}
+	for _, g := range moved {
 		entries := groupSpaceEntries(s, g)
 		file := wk.StatePath(spaceFilesDir, g)
 		if _, err := os.Lstat(file); errors.Is(err, os.ErrNotExist) {
@@ -130,6 +143,9 @@ func spaceFileOther(g string, entries []SpaceEntry) string {
 func (wk *Wiki) writeSpaceFiles(m *spacesMove) error {
 	if m.Spaces == nil {
 		m.planSpaceFiles(wk, wk.Settings(), true)
+		if err := m.stopped(); err != nil {
+			return err
+		}
 	}
 	defer wk.takeSpacesNow()
 	if err := wk.writeGroupFirstLists(m.Spaces); err != nil {

@@ -304,3 +304,47 @@ func TestMoveToSpacesLeavesOutOwnersWhoAreNoUsers(t *testing.T) {
 		t.Errorf("the log: %q", logged)
 	}
 }
+
+// usersComeWhileRunning: the first users come with a change of the
+// settings while Zonewiki runs (usersCame), and are then in effect.
+func usersComeWhileRunning(wk *Wiki) {
+	coming := &Settings{Users: wk.Settings().Users, Owners: wk.Settings().Owners}
+	wk.Settings().Users = nil
+	wk.usersCame(&Settings{}, coming, nil)
+	wk.Settings().Users = coming.Users
+	wk.takeSpacesNow()
+}
+
+// A space's file there already for the folder of a group no setting names
+// (one a start wrote before it stopped, the group taken out of the settings
+// since) stops the start, the move marked due too: kept, it would take in
+// the group's owners then, and whoever a group of that name added later
+// would; the dry run says the same, and nothing is changed.
+func TestMoveToSpacesFileOfAGroupNoSettingNames(t *testing.T) {
+	want := ".zone/spaces/ops is there already, and no setting names the group ops whose folder moves to spaces/ops: remove it, or add the group"
+	for _, due := range []bool{false, true} {
+		wk := oldLayoutWiki(t)
+		if due {
+			usersComeWhileRunning(wk)
+		} else if m, err := wk.planSpacesMove(wk.Settings(), 1); err != nil || m.stopped() != nil || wk.writeSpaceFiles(m) != nil {
+			t.Fatalf("a start's beginning: %v %v", err, m.stopped())
+		}
+		if spaceFileText(wk, "ops") == "" {
+			t.Fatalf("due %v: no file for ops", due)
+		}
+		oldLayoutSettings(t, wk, "[group qa]\nowners = alice\n")
+		before := wikiFiles(t, wk)
+		lines, err := wk.SpacesMoveDryRun()
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("due %v: the dry run's stop: %v", due, err)
+		}
+		if said := strings.Join(lines, "\n"); !strings.Contains(said, "groups/ops/ to spaces/ops/ (no such group, and .zone/spaces/ops is there: "+
+			"the start stops until it is removed or the group added)") {
+			t.Errorf("due %v: the dry run says:\n%s", due, said)
+		}
+		if _, err := startMove(t, wk); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("due %v: the start: %v", due, err)
+		}
+		sameFiles(t, before, wikiFiles(t, wk))
+	}
+}

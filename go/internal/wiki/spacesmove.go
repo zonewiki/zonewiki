@@ -788,6 +788,8 @@ func (wk *Wiki) whoseMoved(m *spacesMove, f folderMove) string {
 		return f.User + "'s"
 	case f.User != "":
 		return "no such user: seen by no one until a user named " + f.User + " is added"
+	case !slices.Contains(KnownGroups(s), g) && Exists(wk.StatePath(spaceFilesDir, g)):
+		return "no such group, and " + spaceFileName(g) + " is there: the start stops until it is removed or the group added"
 	case slices.Contains(m.filesKept, g):
 		return "the space " + g + "'s, whom " + spaceFileName(g) + " takes in, kept as it is"
 	case slices.Contains(KnownGroups(s), g):
