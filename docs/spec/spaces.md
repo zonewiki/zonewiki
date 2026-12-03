@@ -442,7 +442,7 @@ The first start on a wiki with users and the earlier layout moves it, in one com
 | links to either folder, on pages and in tasks | re-pointed |
 | a list for `@<group>` | a list of the space of that name |
 | a list named on a page, in a pin or a filter (`todo`, `shared/todo`) | its address, where the plain name would now mean another list |
-| the names a group went by before | no space's: their history is read with the space the group became |
+| the names a group went by before | no space's: the history under their old folders (`groups/<earlier name>/`) stays closed, read by no one, not with the space the group became |
 | a connection given only some groups | given the spaces of those names and the main space |
 | pins, followed lists, My tasks' settings | named by the lists' addresses |
 | the search index, watch files' paths | made again, re-pointed |
