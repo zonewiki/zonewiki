@@ -143,7 +143,7 @@ type uncommittedDiffView struct {
 func (sv *Server) refusePast(w http.ResponseWriter, r *http.Request, rq *wiki.Req, slug string) (past, refused bool) {
 	shown, past := sv.wk.SeesPast(rq, slug)
 	if !shown {
-		return false, sv.refusePage(w, r, rq, slug)
+		return false, sv.refuseFound(w, r, rq, slug)
 	}
 	return past, false
 }
@@ -339,7 +339,7 @@ func (sv *Server) uncommittedView(w http.ResponseWriter, r *http.Request) {
 
 func (sv *Server) diffUncommitted(w http.ResponseWriter, r *http.Request) {
 	rq, slug := sv.newReq(r), r.PathValue("slug")
-	if sv.refusePage(w, r, rq, slug) {
+	if sv.refuseFound(w, r, rq, slug) {
 		return
 	}
 	if !sv.wk.Cfg.GitEnabled {

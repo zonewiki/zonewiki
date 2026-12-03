@@ -77,12 +77,13 @@ func listInfo(l *taskfiles.List, ref string) ListInfo {
 
 // listRegistries: the registries user reads, those of the owners whose
 // task files they read (Store.Owners, which the access code tells the
-// store): the shared one, with users their own (nil without, and for a
-// connection that wasn't given it), and those of the groups they are in.
-// A visitor sees no list.
+// store): the shared one (empty for who isn't in the main space), with
+// users their own (nil without, and for a connection that wasn't given
+// it), and those of the groups they are in. A visitor sees no list.
 func (wk *Wiki) listRegistries(user Asker) (shared, own *taskfiles.Registry, groups []*taskfiles.Registry) {
+	shared = &taskfiles.Registry{}
 	if user.Name == Visitor {
-		return &taskfiles.Registry{}, nil, nil
+		return shared, nil, nil
 	}
 	for _, o := range wk.TaskFiles.Owners(user) {
 		switch {

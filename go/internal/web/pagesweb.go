@@ -9,6 +9,18 @@ import (
 	"zonewiki/internal/wiki"
 )
 
+// refuseFound: refusePage for the doors that read a page's history (its
+// versions, a version, a diff, what is uncommitted in it): also 404 for a
+// page the user reads but doesn't find there (CanFind: the wiki's guide,
+// whose history is the main space's, to who isn't in it).
+func (sv *Server) refuseFound(w http.ResponseWriter, r *http.Request, rq *wiki.Req, slug string) bool {
+	if sv.wk.CanSee(rq.User, slug) && !sv.wk.CanFind(rq.User, slug) {
+		http.NotFound(w, r)
+		return true
+	}
+	return sv.refusePage(w, r, rq, slug)
+}
+
 // refusePage answers a request to open a page it may not: 404 for one the
 // user can't see, as for no page at all (it doesn't tell that the page
 // exists; another user's private folder is 404 throughout), "Hidden page"

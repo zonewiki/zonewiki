@@ -1,0 +1,343 @@
+"""The main space answers who is in it from its list (docs/spec/users.md,
+The main space): everything outside spaces/ is its, and with users
+.zone/spaces/main says who is in it. Narrowed (everyone taken out, a user
+named) or off (its owners alone), someone who isn't in it gets from every
+door what they get for a page that isn't there: tests/test_places.py asks
+its probes of this wiki as an editor and an admin outside it. A file that
+is missing or can't be read leaves the main space no one's, never
+everyone's.
+
+The wiki's guide is a place of its own, every user's to read and the
+admins' to write, whatever the main space's list says, and in no list,
+search or history of someone outside it. A public wiki's visitor reads
+the main space only while everyone is in it."""
+
+import datetime
+import io
+import json
+import time
+
+import pytest
+
+from tests import goserver, settings
+from tests.conftest import HOST
+from tests.test_privacy import DONE_ID, INBOX_ID, OLD_ID, QUERY, SECRET, TASK_ID, git, private_task
+
+FOLDER = "handbook"
+DIARY = f"{FOLDER}/diary"
+NOTE = f"{FOLDER}/2026-10-27_09-00-00_idea"
+USERS = {"alice": ("alice-pw", "alice-token"), "bob": ("bob-pw", "bob-token"),
+         "carol": ("carol-pw", "carol-token"), "dana": ("dana-pw", "dana-token")}
+OUTSIDERS = ("bob", "dana")              # an editor and an admin, in neither list below
+NARROWED = "members = alice, carol:owns\n"   # everyone taken out, a user named
+OFF = "members = carol:owns\n"               # its owners alone
+GUIDE = "# Guide\n\nWrite plainly, in short sentences.\n"
+GUIDE_WORD = "short sentences"
+
+
+def make_wiki(git_wiki_dir, monkeypatch, members=NARROWED, guide=True):
+    """The main space holding the secret word, as test_privacy.py's wiki
+    has it in alice's private folder: a diary in handbook/ (and a note, an
+    old page deleted, a draft), the home page and plans, uploads in
+    _assets/, a folder guide, the shared list secretlist with her tasks
+    there (a task's file too), and a draft left on plans; dana an admin.
+    The wiki's guide (unless not guide) holds no secret word. The main
+    space's file says members."""
+    monkeypatch.setattr(settings, "USERS", dict(USERS))
+    monkeypatch.setattr(settings, "USER_SETTINGS", {"dana": {"role": "admin"}})
+    w = git_wiki_dir
+    (w / FOLDER).mkdir()
+    (w / "_assets").mkdir(exist_ok=True)
+    (w / f"{DIARY}.md").write_text(
+        f"---\ntags: [{QUERY}-{SECRET}]\n---\n# Diary {SECRET}\n\n{QUERY} {SECRET} with [[plans]].\n\n- [ ] Call\n")
+    (w / f"{FOLDER}/old.md").write_text(f"# Old {SECRET}\n\n{QUERY} {SECRET}\n")
+    (w / f"{NOTE}.md").write_text(f"# Idea {SECRET}\n\n{QUERY} {SECRET}\n")
+    (w / f"{FOLDER}/{SECRET}-geständnis.md").write_text(f"# Geständnis {SECRET}\n")
+    (w / f"{FOLDER}/AGENTS.md").write_text(f"# Handbook {SECRET}\n\n{QUERY} {SECRET}\n")
+    (w / f"{FOLDER}/deck.md").write_text(f"# Tasks {SECRET}\n\n[[tasks: list=secretlist]]\n\n[[tasks: tag=secretlist]]\n")
+    (w / "_assets/photo.png").write_bytes(SECRET.encode())
+    (w / f"_assets/{SECRET} März.pdf").write_bytes(b"%PDF-1.4\n")
+    (w / f"_tasks/files/{TASK_ID}/_assets").mkdir(parents=True)
+    (w / f"_tasks/files/{TASK_ID}/_assets/photo.png").write_bytes(SECRET.encode())
+    (w / "index.md").write_text(f"# Home {SECRET}\n\n[[{DIARY}]]\n")
+    (w / "plans.md").write_text(f"# Plans {SECRET}\n\nSee [[{DIARY}]] and [[{DIARY}|my diary]].\n\n- [[task:{TASK_ID[:8]}]]\n")
+    if guide:
+        (w / "wiki-guide.md").write_text(GUIDE)
+    (w / "_tasks/lists.json").write_text(
+        '{\n  "lists": [\n    {"name": "team"},\n    {"name": "secretlist"}\n  ],\n  "pinned": ["secretlist"]\n}\n')
+    this_month = datetime.date.today().strftime("%Y-%m")
+    lists = w / "_tasks/lists/secretlist"
+    lists.mkdir(parents=True)
+    (lists / "tasks.json").write_text(json.dumps([private_task(TASK_ID, "Task"), private_task(INBOX_ID, "Inbox")], indent=2) + "\n")
+    (lists / "closed.json").write_text(json.dumps([private_task(DONE_ID, "Done", f"{this_month}-01T10:00:00")], indent=2) + "\n")
+    (lists / "closed-2001-01.json").write_text(json.dumps([private_task(OLD_ID, "Old", "2001-01-05T10:00:00")], indent=2) + "\n")
+    git(w, "add", "-A")
+    git(w, "commit", "-q", "-m", "The handbook")
+    git(w, "rm", "-q", f"{FOLDER}/old.md", f"{FOLDER}/{SECRET}-geständnis.md")
+    git(w, "commit", "-q", "-m", f"Delete {FOLDER}/old")
+    (w / f"{FOLDER}/draft.md").write_text(f"# Draft {SECRET}\n\n{QUERY} {SECRET}\n")
+    (w / ".zone/drafts/alice").mkdir(parents=True)
+    (w / ".zone/drafts/alice/plans.json").write_text(json.dumps(
+        {"content": f"# Plans {SECRET}\n", "base": "# Plans\n", "at": datetime.datetime.now().isoformat() + "Z"}))
+    set_main(w, members)
+    return w
+
+
+def set_main(wiki, members):
+    """The main space's file says members ("" : there is none). Before the
+    server's start goserver.write_main_space writes the first list where
+    there is none: take it away after (with_main)."""
+    path = wiki / ".zone/spaces/main"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if members:
+        path.write_text(members)
+    elif path.exists():
+        path.unlink()
+
+
+def main_files(wiki):
+    """The main space's files, byte for byte: everything outside spaces/
+    and Zonewiki's own .zone/ and .git/."""
+    return {p.relative_to(wiki).as_posix(): p.read_bytes() for p in wiki.rglob("*")
+            if p.is_file() and p.relative_to(wiki).parts[0] not in ("spaces", ".zone", ".git", ".zone-format")}
+
+
+def aimed(value):
+    """A probe of tests/test_places.py, written at alice's private folder,
+    aimed at the main space: her folder is handbook/, her uploads the main
+    space's _assets/, her tasks the shared list secretlist's (the same
+    ids)."""
+    if isinstance(value, str):
+        return (value.replace("spaces/~bob/../~alice", f"spaces/~bob/../../{FOLDER}")
+                .replace("/spaces/~alice/_assets/", "/_assets/").replace("/spaces/%7Ealice/_assets/", "/_assets/")
+                .replace("spaces/~alice", FOLDER).replace("spaces%2F~alice", FOLDER))
+    if isinstance(value, dict):
+        return {k: aimed(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return type(value)(aimed(v) for v in value)
+    if callable(value):
+        return lambda: aimed(value())
+    return value
+
+
+def with_main(client, wiki, members):
+    """The running wiki's main space's file says members, taken up: carol,
+    who owns it in every list here, reads plans while it is there and can
+    be read."""
+    client.get("/login", headers=HOST)   # the server runs
+    set_main(wiki, members)
+    sign_in(client, "carol")
+    reads = "carol:owns" in members and "owner =" not in members
+    assert until(lambda: (client.get("/page/plans", headers=HOST).status_code == 200) == reads)
+    client.post("/logout", headers=HOST)
+
+
+@pytest.fixture()
+def wiki(git_wiki_dir, monkeypatch):
+    return make_wiki(git_wiki_dir, monkeypatch)
+
+
+def sign_in(client, who):
+    client.post("/logout", headers=HOST)
+    assert client.post("/login", data={"username": who, "password": USERS[who][0]}, headers=HOST).status_code == 302
+
+
+def mcp(client, who, tool, **args):
+    resp = client.post("/mcp", headers={**HOST, "Authorization": f"Bearer {USERS[who][1]}"}, json={
+        "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": tool, "arguments": args}})
+    return "".join(c.get("text", "") for c in resp.get_json()["result"]["content"])
+
+
+def instructions(client, who):
+    resp = client.post("/mcp", headers={**HOST, "Authorization": f"Bearer {USERS[who][1]}"}, json={
+        "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
+    return resp.get_json()["result"]["instructions"]
+
+
+def until(check):
+    """check, given up to six seconds: a change of a space's file is taken
+    up at a request's look, at most once a second."""
+    for _ in range(60):
+        if check():
+            return True
+        time.sleep(0.1)
+    return check()
+
+
+# ── Who is in it ─────────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("members,inside", [(NARROWED, ("alice", "carol")), (OFF, ("carol",))])
+def test_the_main_space_is_its_lists_people(client, git_wiki_dir, monkeypatch, members, inside):
+    """The probes ask something: who its list names reads its pages and
+    uploads, an editor and an admin it doesn't name read none."""
+    make_wiki(git_wiki_dir, monkeypatch, members)
+    for who in USERS:
+        sign_in(client, who)
+        for path in (f"/page/{DIARY}", "/page/plans", "/_assets/photo.png"):
+            assert (client.get(path, headers=HOST).status_code == 200) == (who in inside), (who, path)
+
+
+@pytest.mark.parametrize("members", ["", "members = everyone\nowner = carol\n", "members = everyone:owns\n"])
+def test_a_main_space_without_a_list_is_no_ones(client, wiki, members):
+    """Its file taken away, or one that can't be read, while Zonewiki runs:
+    the main space is no one's, its owner's and an admin's too, never
+    everyone's; their own spaces stay theirs, and the wiki's guide is read
+    still."""
+    sign_in(client, "carol")
+    assert client.get("/page/plans", headers=HOST).status_code == 200
+    set_main(wiki, members)
+    assert until(lambda: client.get("/page/plans", headers=HOST).status_code == 404)
+    for who in USERS:
+        sign_in(client, who)
+        for path in ("/page/plans", "/page/index", f"/page/{DIARY}", "/_assets/photo.png", "/history/plans"):
+            assert client.get(path, headers=HOST).status_code == 404, (who, path)
+        assert SECRET not in client.get("/api/search", query_string={"q": QUERY}, headers=HOST).data.decode()
+        assert SECRET not in mcp(client, who, "read_page", slug="plans") + mcp(client, who, "search_wiki", query=QUERY)
+        assert client.get("/page/wiki-guide", headers=HOST).status_code == 200
+        assert client.get("/", headers=HOST).headers["Location"] == "/private"
+
+
+# ── Its uploads ──────────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("who", OUTSIDERS)
+def test_its_uploads_are_its_peoples(client, wiki, who):
+    """The main space's uploads are served, read and written only to who
+    is in it: not to an editor or an admin outside it, by the route, by
+    read_file, by an upload for one of its pages."""
+    sign_in(client, who)
+    for name in ("photo.png", f"{SECRET} März.pdf"):
+        assert client.get(f"/_assets/{name}", headers=HOST).status_code == 404
+        assert SECRET not in mcp(client, who, "read_file", url=f"/_assets/{name}")
+    before = main_files(wiki)
+    resp = client.post("/api/upload", data={"file": (io.BytesIO(b"x"), "photo.png"), "page": "plans",
+                                             "overwrite": "1"}, headers=HOST)
+    assert resp.status_code == 404
+    text = mcp(client, who, "upload_file", filename="photo.png", text="x", page="plans")
+    assert "Uploaded" not in text
+    assert main_files(wiki) == before
+    sign_in(client, "alice")
+    assert client.get("/_assets/photo.png", headers=HOST).data == SECRET.encode()
+
+
+# ── Where who isn't in it lands ──────────────────────────────────────────────
+
+def test_who_isnt_in_it_lands_in_their_personal_space(client, wiki):
+    for who, where in (("alice", "/page/index"), ("carol", "/page/index"), ("bob", "/private"), ("dana", "/private")):
+        sign_in(client, who)
+        assert client.get("/", headers=HOST).headers["Location"] == where, who
+    assert client.get("/private", headers=HOST).status_code in (200, 302)
+
+
+# ── The wiki's guide ─────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("members", [NARROWED, OFF, "", "members = everyone\nowner = carol\n"])
+def test_every_user_reads_the_wikis_guide(client, git_wiki_dir, monkeypatch, members):
+    """Whatever the main space's list says (narrowed, off, its file missing
+    or unreadable), every user and their assistant reads the wiki's guide:
+    the page, read_page, read_guides, the instructions; it is in no list,
+    search or history of who isn't in the main space, and only an admin
+    writes it."""
+    wiki = make_wiki(git_wiki_dir, monkeypatch)
+    with_main(client, wiki, members)
+    for who in ("bob", "dana"):
+        sign_in(client, who)
+        assert GUIDE_WORD in client.get("/page/wiki-guide", headers=HOST).data.decode()
+        assert GUIDE_WORD in mcp(client, who, "read_page", slug="wiki-guide")
+        assert GUIDE_WORD in mcp(client, who, "read_guides")
+        assert GUIDE_WORD in mcp(client, who, "read_guides", slug=f"spaces/~{who}/")
+        assert GUIDE_WORD in instructions(client, who)
+        assert "wiki-guide" not in client.get("/api/pages", headers=HOST).data.decode()
+        assert "wiki-guide" not in client.get("/api/search", query_string={"q": "sentences"}, headers=HOST).data.decode()
+        assert client.get("/history/wiki-guide", headers=HOST).status_code == 404
+        assert "wiki-guide" not in client.get("/changes", headers=HOST).data.decode()
+        for tool, args in (("list_pages", {}), ("search_wiki", {"query": "sentences"}), ("history", {}),
+                           ("grep_wiki", {"pattern": "sentences"}), ("history", {"slug": "wiki-guide"})):
+            assert "wiki-guide" not in mcp(client, who, tool, **args).replace('"wiki-guide"', ""), tool
+    sign_in(client, "bob")
+    assert client.post("/api/save/wiki-guide", data={"content": "# Mine\n"}, headers=HOST).status_code == 403
+    sign_in(client, "dana")
+    assert client.post("/api/save/wiki-guide", data={"content": GUIDE + "\nMore.\n"}, headers=HOST).status_code == 200
+    assert "More." in (wiki / "wiki-guide.md").read_text()
+
+
+def test_the_wikis_guide_pulls_in_only_the_main_spaces_pages(client, wiki):
+    """A page the wiki's guide pulls in from the main space's folder is the
+    guide's: bob, outside the main space, reads it, and no other page of
+    the main space; one of a made space it names is not pulled in, for its
+    owner neither, and stays its space's."""
+    (wiki / "style.md").write_text("# Style\n\nOxford commas.\n")
+    (wiki / "spaces/team").mkdir(parents=True)
+    (wiki / "spaces/team/rules.md").write_text(f"# Team rules {SECRET}\n")
+    (wiki / ".zone/spaces/team").write_text("members = carol:owns\n")
+    (wiki / "wiki-guide.md").write_text(GUIDE + "\n@style.md\n@spaces/team/rules.md\n")
+    sign_in(client, "bob")
+    assert until(lambda: client.get("/page/style", headers=HOST).status_code == 200)
+    text = mcp(client, "bob", "read_guides")
+    assert "Oxford commas" in text and SECRET not in text and "@spaces/team/rules.md" in text
+    assert client.get("/page/spaces/team/rules", headers=HOST).status_code == 404
+    assert client.get("/page/plans", headers=HOST).status_code == 404
+    sign_in(client, "carol")
+    text = mcp(client, "carol", "read_guides")
+    assert "Oxford commas" in text and SECRET not in text and "@spaces/team/rules.md" in text
+    assert client.post("/api/save/style", data={"content": "# Mine\n"}, headers=HOST).status_code == 403
+
+
+# ── A public wiki's visitor ──────────────────────────────────────────────────
+
+@pytest.mark.parametrize("public", ["view", "edit"])
+@pytest.mark.parametrize("members", [NARROWED, OFF, "", "members = everyone:reads, admins:owns\n"])
+def test_a_visitor_reaches_only_the_sign_in_page(client, git_wiki_dir, monkeypatch, public, members):
+    """Without everyone in the main space a visitor reaches nothing of a
+    public wiki, to read or to edit, the wiki's guide neither: only the
+    sign-in page. everyone:reads takes in no one yet (reads isn't kept)."""
+    monkeypatch.setattr(settings, "ENV", {"ZONE_PUBLIC": public})
+    wiki = make_wiki(git_wiki_dir, monkeypatch)
+    with_main(client, wiki, members)
+    before = main_files(wiki)
+    for path in ("/page/index", "/page/plans", "/page/wiki-guide", "/pages", "/search?q=" + QUERY, "/_assets/photo.png",
+                 "/history/plans", "/edit/plans", "/help"):
+        resp = client.get(path, headers=HOST)
+        assert resp.status_code == 302 and "/login" in resp.headers["Location"], path
+    resp = client.post("/api/save/plans", data={"content": "# Visitor\n"}, headers=HOST)
+    assert resp.status_code == 302 and "/login" in resp.headers["Location"]
+    assert main_files(wiki) == before
+
+
+@pytest.mark.parametrize("public", ["view", "edit"])
+def test_a_visitor_reads_a_main_space_everyone_is_in(client, git_wiki_dir, monkeypatch, public):
+    """With everyone in it a visitor reads the main space, and the wiki's
+    guide, as before; to edit only where the wiki is public to edit."""
+    monkeypatch.setattr(settings, "ENV", {"ZONE_PUBLIC": public})
+    make_wiki(git_wiki_dir, monkeypatch, "members = everyone:writes, admins:owns\n")
+    assert SECRET in client.get("/page/plans", headers=HOST).data.decode()
+    assert GUIDE_WORD in client.get("/page/wiki-guide", headers=HOST).data.decode()
+    assert (client.post("/api/save/plans", data={"content": "# Visitor\n"}, headers=HOST).status_code == 200) == (public == "edit")
+
+
+# ── Who writes its first list ────────────────────────────────────────────────
+
+def test_a_new_wiki_with_users_gets_the_first_list(client, wiki_dir, monkeypatch):
+    """A start that makes a wiki new (no .zone-format yet) with users writes
+    the main space's file, everyone:writes and admins:owns: its users are
+    in it."""
+    monkeypatch.setattr(goserver, "write_main_space", lambda config: None)
+    monkeypatch.setattr(settings, "USERS", {"alice": USERS["alice"]})
+    (wiki_dir / "plans.md").write_text("# Plans\n")
+    (wiki_dir / ".zone-format").unlink()   # the fixture's start without users noted it: a new wiki has none
+    assert not (wiki_dir / ".zone/spaces/main").exists()
+    sign_in(client, "alice")
+    assert client.get("/page/plans", headers=HOST).status_code == 200
+    assert (wiki_dir / ".zone/spaces/main").read_text() == "members = everyone:writes, admins:owns\n"
+
+
+def test_the_first_user_set_in_the_browser_is_in_it(client, wiki_dir, monkeypatch):
+    """The first user set at /setup, in a wiki that ran without users, is in
+    the main space from the first page they open."""
+    monkeypatch.setattr(settings, "NO_LOGIN", False)
+    (wiki_dir / "plans.md").write_text("# Plans\n")
+    client.get("/page/plans", headers=HOST)   # the wiki runs, without users
+    resp = client.post("/setup", data={"username": "alice", "password": "correct horse", "again": "correct horse"},
+                       headers=HOST)
+    assert resp.status_code == 303
+    assert (wiki_dir / ".zone/spaces/main").read_text() == "members = everyone:writes, admins:owns\n"
+    assert until(lambda: client.get("/page/plans", headers=HOST).status_code == 200)

@@ -6,7 +6,8 @@ anywhere, nor change it.
 
 The probes are one set of tables (READS, WRITES, MCP_READS, MCP_WRITES),
 written at alice's private folder, and one set of tests, which ask them of
-every place in PLACES as each of its outsiders. A place says where it is,
+every place in PLACES as each of its outsiders: alice's private place, a
+group's folder, a made space, and the main space narrowed and off. A place says where it is,
 who is outside it, how the probes are aimed at it, and what else an answer
 must not hold there: a further kind of place is one more description, not
 one more copy of the tests.
@@ -25,13 +26,13 @@ from urllib.parse import unquote
 
 import pytest
 
-from tests import settings, test_group_pages, test_privacy
+from tests import settings, test_group_pages, test_main_space, test_privacy
 from tests.conftest import HOST, notes_zip
 from tests.test_privacy import (COMMENT_ID, DIARY, DONE_ID, HER_TASKS, INBOX_ID, NOTE, OLD_ID, QUERY, SECRET, SNEAK,
                                 TASK_ID, git)
 
 REPO = Path(__file__).resolve().parent.parent
-P, G = test_privacy, test_group_pages
+P, G, M = test_privacy, test_group_pages, test_main_space
 
 
 # ── The probes ───────────────────────────────────────────────────────────────
@@ -408,6 +409,13 @@ class Place:
         change of the outsider's to the place."""
         return self.folder in stat
 
+    def unechoed(self, text, args):
+        """A tool's answer without what was asked for (echoes), which it may
+        repeat."""
+        for arg in self.echoes:
+            text = text.replace(args.get(arg, "\0"), "")
+        return text
+
 
 class UsersPlace(Place):
     """alice's private place (test_privacy.py): her pages, a note, uploads,
@@ -553,8 +561,52 @@ class SpacePlace(GroupsPlace):
         return wiki
 
 
+class MainPlace(UsersPlace):
+    """The main space, narrowed (everyone taken out, alice named, carol its
+    owner) or off (carol alone), holding the secret word as alice's private
+    place does (test_main_space.py): pages in handbook/, the home page and
+    plans, uploads in _assets/, a folder guide, and her tasks in the shared
+    list secretlist, by the same ids. bob, an editor, and dana, an admin,
+    are outside it. Its probes are alice's private place's, aimed at it."""
+
+    folder, diary, secret, users, outsiders = M.FOLDER, M.DIARY, SECRET, M.USERS, M.OUTSIDERS
+    reads = [(route, method, M.aimed(path), M.aimed(kwargs)) for route, method, path, kwargs in READS]
+    writes = [(route, method, M.aimed(path), M.aimed(kwargs)) for route, method, path, kwargs in WRITES]
+    mcp_reads = [(tool, M.aimed(args)) for tool, args in MCP_READS] + [("read_file", {"url": "/_assets/photo.png"})]
+    mcp_writes = [(tool, M.aimed(args)) for tool, args in MCP_WRITES]
+
+    def __init__(self, name, members):
+        self.name, self.members = name, members
+
+    def wiki(self, git_wiki_dir, monkeypatch):
+        # Without the wiki's guide, whose id a tool's write would ask for
+        # first (test_main_space.py reads the guide through all of this).
+        return M.make_wiki(git_wiki_dir, monkeypatch, self.members, guide=False)
+
+    def unechoed(self, text, args):
+        # The diary by way of the outsider's own folder, as a tool names
+        # what it was asked for: their folder, not the main space's.
+        return super().unechoed(text, args).replace(f"spaces/~bob/{M.DIARY}", "")
+
+    def kept(self, wiki):
+        return M.main_files(wiki)
+
+    def check_read(self, resp, body, path, kwargs):
+        assert not any(id in body and id not in str(kwargs) for id in HER_TASKS), "a task of the main space"
+        assert "secretlist" not in body or "secretlist" in str(kwargs), "a list of the main space"
+        assert "2001" not in body or "2001" in str(kwargs), "the year of its archive"
+        if path.startswith(f"/page/{M.FOLDER}") or path in ("/page/plans", "/page/index", "/_assets/photo.png"):
+            assert resp.status_code == 404
+
+    def changed_by_them(self, stat, author):
+        # A file outside spaces/, written in an outsider's name.
+        paths = [line.split("|")[0].strip() for line in stat.splitlines() if "|" in line]
+        return author in self.outsiders and any(not p.startswith("spaces/") for p in paths)
+
+
 USERS_PLACE, GROUPS_PLACE, SPACE_PLACE = UsersPlace(), GroupsPlace(), SpacePlace()
-PLACES = [USERS_PLACE, GROUPS_PLACE, SPACE_PLACE]
+MAIN_NARROWED, MAIN_OFF = MainPlace("main-narrowed", M.NARROWED), MainPlace("main-off", M.OFF)
+PLACES = [USERS_PLACE, GROUPS_PLACE, SPACE_PLACE, MAIN_NARROWED, MAIN_OFF]
 
 
 def test_the_space_is_its_lists_people(client, git_wiki_dir, monkeypatch):
@@ -644,9 +696,7 @@ def test_an_outsider_changes_nothing_of_the_place(client, wiki, place, who, meth
 def test_an_outsiders_assistant_reads_nothing_of_the_place(client, wiki, place, who, tool, args):
     text = ask(client, place, who, tool, **{k: place.fill(v, wiki) if isinstance(v, str) else v for k, v in args.items()})
     # What was asked for, and the shared page's own links, may name the diary.
-    named = text
-    for arg in place.echoes:
-        named = named.replace(args.get(arg, "\0"), "")
+    named = place.unechoed(text, args)
     assert place.secret not in text and place.folder not in named.replace(f"[[{place.diary}", "")
     place.check_answer(text)
     assert place.sha(wiki)[:7] not in text or tool == "history" and not args, "the diary's versions"
