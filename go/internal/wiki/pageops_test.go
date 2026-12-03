@@ -214,3 +214,45 @@ func TestAnUndosPlanWritesNothing(t *testing.T) {
 		t.Errorf("a viewer asked: %v", err)
 	}
 }
+
+// A move of a page that holds another user's draft commits the draft
+// first, in its writer's name, and says so (kept), as for a text not in
+// git yet: a rename, a folder's move and a note appended to the page.
+func TestAMoveSaysAnotherUsersDraftWasKeptFirst(t *testing.T) {
+	for name, move := range map[string]func(wk *Wiki) (bool, error){
+		"a rename": func(wk *Wiki) (bool, error) {
+			_, kept, err := wk.RenamePageOp(AsUser("owner"), "notes/a", "notes/b", "", "")
+			return kept, err
+		},
+		"a folder's move": func(wk *Wiki) (bool, error) {
+			_, _, kept, err := wk.MoveFolderOp(AsUser("owner"), "notes", "kept", "", "")
+			return kept == 1, err
+		},
+		"a note appended": func(wk *Wiki) (bool, error) {
+			text := "An idea.\n"
+			note, err := wk.CreateQuicknote(AsUser("owner"), "idea", &text, "")
+			if err != nil {
+				return false, err
+			}
+			_, _, keptPage, err := wk.AppendQuicknote(AsUser("owner"), note, "notes/a", "Idea", "")
+			return keptPage, err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			wk := pullsWiki(t, true, map[string]string{"notes/a.md": "# A\n"})
+			writeSpace(t, wk, mainSpaceFile, "members = owner:owns, dana:writes\n")
+			cur := "# A\n"
+			if err := wk.WriteDraft(AsUser("dana"), "notes/a", wk.SafePath("notes/a"), &cur, "# A\n\nDana's draft.\n", false); err != nil {
+				t.Fatal(err)
+			}
+			kept, err := move(wk)
+			if err != nil {
+				t.Fatal(err)
+			}
+			log := wk.RunGit("log", "--format=%an %s").Stdout
+			if !kept || !strings.Contains(log, "dana Save notes/") {
+				t.Errorf("kept %v; log:\n%s", kept, log)
+			}
+		})
+	}
+}

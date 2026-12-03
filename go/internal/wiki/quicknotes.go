@@ -255,9 +255,9 @@ func (wk *Wiki) AppendQuicknote(user Asker, slug, target, heading, suffix string
 			files = append(files, f)
 		}
 	}
-	// Once the append may be made: the other users' drafts (the page's,
-	// and those whose links to the note follow), then what the page and
-	// the note held uncommitted.
+	// Once the append may be made: what the page and the note held
+	// uncommitted (another user's draft of the page too), then the other
+	// users' drafts of the pages whose links to the note follow.
 	keep := wk.othersFirst(user, func() (err error) {
 		if keptPage, err = wk.keepPending(targetPath, target); err == nil {
 			kept, err = wk.keepPending(oldPath, slug)
