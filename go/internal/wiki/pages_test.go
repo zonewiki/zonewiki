@@ -4,7 +4,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -15,26 +14,27 @@ import (
 // The wiki's pages (pages.go): listing, safe paths, link targets and
 // backlinks, renames' references; and the tasks syntax's tag rules.
 
-func TestUpdateReferences(t *testing.T) {
+func TestReferenceWrites(t *testing.T) {
 	wk := testWiki(t, map[string]string{"old-page": "# Old\n\ncontent\n", "referencer": "# Ref\n\n[[old-page]]\n", "no-link": "# No Link\n\nbody\n"})
-	got, err := wk.updateReferences("old-page", "new-page", "")
-	if err != nil {
-		t.Fatal(err)
+	got, errs := wk.referenceWrites("old-page", "new-page", "", nil)
+	if len(errs) > 0 || len(got) != 1 || got[0].path != filepath.Join(wk.Cfg.Data, "referencer.md") || *got[0].text != "# Ref\n\n[[new-page]]\n" || !got[0].mayFail {
+		t.Errorf("the pages to write: %+v, %v", got, errs)
 	}
-	if !reflect.DeepEqual(got, []string{filepath.Join(wk.Cfg.Data, "referencer.md")}) {
-		t.Errorf("modified %q", got)
+	if b, _ := os.ReadFile(filepath.Join(wk.Cfg.Data, "referencer.md")); string(b) != "# Ref\n\n[[old-page]]\n" {
+		t.Errorf("referencer written before its write: %q", b)
 	}
-	if b, _ := os.ReadFile(filepath.Join(wk.Cfg.Data, "referencer.md")); string(b) != "# Ref\n\n[[new-page]]\n" {
-		t.Errorf("referencer %q", b)
+	if got, errs := wk.referenceWrites("no-link", "elsewhere", "", nil); got != nil || errs != nil {
+		t.Errorf("nothing links to no-link: %+v, %v", got, errs)
 	}
-	if got, err := wk.updateReferences("no-link", "elsewhere", ""); got != nil || err != nil {
-		t.Errorf("nothing links to no-link: %q, %v", got, err)
+	gone := "# Ref\n"
+	if got, _ := wk.referenceWrites("old-page", "new-page", "", map[string]*string{filepath.Join(wk.Cfg.Data, "referencer.md"): &gone}); got != nil {
+		t.Errorf("the text a write gives the page isn't the one re-pointed: %+v", got)
 	}
 }
 
 // A file whose links can't be re-pointed (here an unreadable task list)
 // doesn't stop the others, and the caller hears of it.
-func TestUpdateReferencesReportsWhatFailed(t *testing.T) {
+func TestRelinkingReportsWhatFailed(t *testing.T) {
 	wk := testWiki(t, map[string]string{"old-page": "# Old\n", "referencer": "# Ref\n\n[[old-page]]\n"})
 	tasks := filepath.Join(wk.Cfg.Data, taskfiles.DirName, "tasks.json")
 	if err := os.MkdirAll(filepath.Dir(tasks), 0o777); err != nil {
@@ -43,16 +43,17 @@ func TestUpdateReferencesReportsWhatFailed(t *testing.T) {
 	if err := os.WriteFile(tasks, []byte("{not json"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	got, err := wk.updateReferences("old-page", "new-page", "")
-	if len(got) != 1 {
-		t.Errorf("the page's link: %q", got)
+	if _, err := wk.taskReferences("old-page", "new-page", ""); err == nil {
+		t.Error("taskReferences: no error")
+	}
+	from, to := filepath.Join(wk.Cfg.Data, "old-page.md"), filepath.Join(wk.Cfg.Data, "new-page.md")
+	got, linkErr, err := wk.moveWithLinks(AsUser(""), [][2]string{{from, to}}, map[string]string{"old-page": "new-page"}, map[string]string{"new-page": to}, nil)
+	if err != nil || len(got) != 1 || !Exists(to) {
+		t.Errorf("the move and the page's link: %q, %v", got, err)
 	}
 	var left *linksLeft
-	if !errors.As(err, &left) || !strings.Contains(err.Error(), "not every link") {
-		t.Errorf("error: %v", err)
-	}
-	if _, err := wk.rewriteMovedLinks(map[string]string{"old-page": "new-page"}, nil); err == nil {
-		t.Error("rewriteMovedLinks: no error")
+	if !errors.As(linkErr, &left) || !strings.Contains(linkErr.Error(), "not every link") {
+		t.Errorf("error: %v", linkErr)
 	}
 }
 

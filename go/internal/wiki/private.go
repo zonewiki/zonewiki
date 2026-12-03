@@ -46,10 +46,8 @@ func (wk *Wiki) EnsurePrivateHome(user Asker) (string, error) {
 	if p == "" || Exists(p) {
 		return slug, nil
 	}
-	if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
-		return "", err
-	}
-	if err := WriteText(p, privateHomeText); err != nil {
+	text := privateHomeText
+	if err := wk.writeFile(user, p, &text, nil); err != nil {
 		return "", err
 	}
 	return slug, NotCommitted(wk.GitCommit(user.Name, "Create "+slug, p))
@@ -216,7 +214,7 @@ func (wk *Wiki) SharedNewOffer(user Asker, slug, from string) (target, group str
 // files there too.
 // A name taken by a different file there gets a number. Returns the files
 // written, for the move's commit.
-func (wk *Wiki) shareUploads(oldSlug, newSlug, newPath string) []string {
+func (wk *Wiki) shareUploads(user Asker, oldSlug, newSlug, newPath string) []string {
 	from, to := wk.PlaceOf(oldSlug), wk.PlaceOf(newSlug)
 	if _, keeps := to.uploads(); from.Folder() == "" || to == from || !keeps {
 		return nil // a place no one sees: the files stay where they are, seen by no more people than before
@@ -267,7 +265,7 @@ func (wk *Wiki) shareUploads(oldSlug, newSlug, newPath string) []string {
 		return UploadURL(to, filepath.Base(dest))
 	})
 	if len(written) > 0 || masked != text {
-		if n := mdtext.UnmaskCode(masked, stash); n != text && WriteText(newPath, n) == nil {
+		if n := mdtext.UnmaskCode(masked, stash); n != text && wk.writeFile(user, newPath, &n, nil) == nil {
 			written = append(written, newPath)
 		}
 	}

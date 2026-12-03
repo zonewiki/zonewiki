@@ -1214,16 +1214,17 @@ func (wk *Wiki) ApplyListRename(user Asker, plan *listRenamePlan, suffix string)
 	for i, p := range plan.Pages {
 		paths[i] = p.Path
 	}
-	if _, err := wk.keepPendingPages(paths, "pages before renaming list #"+l.Name); err != nil {
-		return nil, err
+	files := make([]fileWrite, len(plan.Pages))
+	for i, p := range plan.Pages {
+		files[i] = fileWrite{path: p.Path, text: &p.Text}
 	}
-	var written []string
-	var failed error
-	for _, p := range plan.Pages {
-		if failed = WriteText(p.Path, p.Text); failed != nil {
-			break
-		}
-		written = append(written, p.Path)
+	keep := func() error {
+		_, err := wk.keepPendingPages(paths, "pages before renaming list #"+l.Name)
+		return err
+	}
+	written, failed, err := wk.writeFiles(user, fileWrites{files: files, first: keep})
+	if err != nil {
+		return nil, err
 	}
 	for _, w := range plan.Tasks {
 		if failed != nil {

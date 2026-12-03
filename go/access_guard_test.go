@@ -740,3 +740,49 @@ func receiver(t ast.Expr) string {
 		}
 	}
 }
+
+// A page is written in one place: writeFiles (go/internal/wiki/pageops.go),
+// which asks of all an operation writes at once, before anything is
+// written, what the wiki's guide would pull in after it
+// (guidePullsRefused). So a page written on the way (a link re-pointed by
+// a rename or a folder's move, an embed by a tag's or a list's rename, a
+// note's append) is asked as the page the operation is for, and a door
+// added later is asked as the others are. Counted: WriteText, which writes
+// a page, and os.Rename, which moves one's file, wherever else they are
+// called; the list says for each why it may. Not seen: a page taken away
+// (os.Remove, called on many files that are no pages: a delete can only
+// make the guide pull in less, as its pulls are read nearest first) or
+// written another way (os.WriteFile, package atomicfile).
+func TestAPageIsWrittenInOnePlace(t *testing.T) {
+	today := map[string]int{
+		"internal/wiki/pageops.go writeFiles":              3, // the door itself: a page written, a file moved and moved back
+		"internal/web/privateweb.go Server.groupRoute":     1, // a group's home made on a visit, in its space's folder, which the wiki's guide never pulls from
+		"internal/wiki/retrieval.go LogQuery":              1, // the query log, kept in Zonewiki's own folder: no page
+		"internal/wiki/spool.go SpoolMail":                 1, // a mail into the spool: no page
+		"internal/wiki/spacessteps.go draftsToSpaces":      1, // the upgrade into spaces/ (Zonewiki itself): the drafts' folder
+		"internal/wiki/spacessteps.go mergeFolder":         1, // the upgrade into spaces/: a folder's files
+		"internal/wiki/spacessteps.go renameFormerFolders": 1, // the upgrade into spaces/: the former folders
+		"internal/wiki/spacessteps.go writeSpacesPages":    1, // the upgrade into spaces/: the pages it re-points
+		"transfer.go importRun.moveIntoPlace":              1, // zonewiki import on the host: a whole wiki put in place
+		"transfer.go writeArchiveFile":                     1, // zonewiki export on the host: the archive, outside the wiki
+	}
+	s := readSource(t)
+	found := s.outside(nil, func(n ast.Node) bool {
+		call, ok := n.(*ast.CallExpr)
+		if !ok {
+			return false
+		}
+		if s.calls(call, "WriteText") {
+			return true
+		}
+		sel, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr)
+		if !ok {
+			return false
+		}
+		fn, ok := s.info.Uses[sel.Sel].(*types.Func)
+		return ok && fn.Pkg() != nil && fn.Pkg().Path() == "os" && fn.Name() == "Rename"
+	})
+	holdTo(t, nil, found, today, "a page written (WriteText) or a file moved (os.Rename)",
+		"Write a page through writeFiles, with every other file the operation writes, so that what the wiki's guide "+
+			"pulls in after it is asked of them all at once (guidePullsRefused) before anything is written.")
+}

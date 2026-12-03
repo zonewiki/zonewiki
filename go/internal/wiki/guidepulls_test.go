@@ -10,13 +10,14 @@ import (
 )
 
 // pullsWiki: a wiki whose main space is owner's alone (members =
-// owner:owns), with dana an admin outside it, who owns the made space ops,
+// owner:owns), with dana an admin outside it, who owns the space ops (her
+// group's),
 // and the files given (by their paths from the wiki); with git where git.
 // dana writes the wiki's guide, as every admin does, but must never make it
 // pull in a page of the main space, diary.md among them.
 func pullsWiki(t *testing.T, git bool, files map[string]string) *Wiki {
 	t.Helper()
-	wk, _ := configWiki(t, entriesUser("owner", "")+entriesUser("dana", "role = admin\n"))
+	wk, _ := configWiki(t, entriesUser("owner", "")+entriesUser("dana", "role = admin\ngroups = ops\n")+"[group ops]\nowners = dana\n")
 	if git {
 		wk.Cfg.GitEnabled = true
 		if err := wk.GitSetup(); err != nil {
@@ -150,6 +151,32 @@ func TestADeleteMakesTheGuidePullNothingNew(t *testing.T) {
 	}
 }
 
+// A note appended to a page gets a heading that dana chooses, and the
+// links to the note point at that section from then on, the guide's link
+// too. A heading with line breaks put a line "@diary.md" of its own into
+// the guide's re-pointed link: a write of the guide no check saw. Every
+// page an operation writes is asked together, so the append is refused
+// and nothing is written.
+func TestANotesAppendMakesTheGuidePullNothingNew(t *testing.T) {
+	wk := pullsWiki(t, true, map[string]string{"spaces/ops/t.md": "# T\n"})
+	dana := AsUser("dana")
+	note, err := wk.CreateQuicknote(dana, "idea", nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := wk.CreatePageOp(dana, "wiki-guide", "# Guide\n\nSee [["+note+"]].\n", ""); err != nil {
+		t.Fatalf("dana writes the guide's link: %v", err)
+	}
+	guide, page := wikiFile(wk, "wiki-guide.md"), wikiFile(wk, "spaces/ops/t.md")
+	_, _, _, err = wk.AppendQuicknote(dana, note, "spaces/ops/t", "x\n@diary.md\ny", "")
+	if pullsDiary(wk) {
+		t.Errorf("a note's append made the wiki's guide pull in the main space's diary: %q", wikiFile(wk, "wiki-guide.md"))
+	}
+	if err == nil || wikiFile(wk, "wiki-guide.md") != guide || wikiFile(wk, "spaces/ops/t.md") != page || !Exists(wk.SafePath(note)) {
+		t.Errorf("the append isn't refused with nothing written: %v", err)
+	}
+}
+
 // What the wiki's guide pulls in is read nearest first, so that a file
 // taken away, or a line, never makes it pull in more: tried on many
 // guides that pull in each other, every file and every line taken away in
@@ -230,5 +257,94 @@ func TestAGuidesLinePullsInWhatItNamesPlainly(t *testing.T) {
 		if want == "" && ok || want != "" && (!ok || filepath.ToSlash(rel) != want) {
 			t.Errorf("@%s pulls in %q (%v), want %q", spec, rel, ok, want)
 		}
+	}
+}
+
+// Every door that writes pages writes them through one (writeFiles), which
+// asks what the wiki's guide pulls in after all the operation writes: dana
+// (an admin outside the main space) can't make it pull in the diary by any
+// of them, and a refused write writes nothing. The moves are tried with
+// their checks skipped too (movePage, moveFolder): the write itself refuses.
+func TestEveryPageWriteAsksWhatTheGuidePullsIn(t *testing.T) {
+	dana := AsUser("dana")
+	guide := "# Guide\n\n@notes/style.md\n@notes/x.md\n@notes/f/q.md\n"
+	added := guide + "@diary.md\n"
+	for name, write := range map[string]func(wk *Wiki) error{
+		"a new guide at the top": func(wk *Wiki) error { return wk.CreatePageOp(dana, "CLAUDE", "# C\n\n@diary.md\n", "") },
+		"a new page the guide pulls in": func(wk *Wiki) error {
+			return wk.CreatePageOp(dana, "notes/x", "# X\n\n@../diary.md\n", "")
+		},
+		"a replace": func(wk *Wiki) error {
+			_, err := wk.ReplacePagesOp(dana, []PageNewText{{"wiki-guide", added}}, "Replace", "wiki-guide")
+			return err
+		},
+		"an edit": func(wk *Wiki) error {
+			_, _, _, err := wk.ChangePageOp(dana, "notes/style", "Edit", "", func(old string) (string, error) { return old + "@../diary.md\n", nil })
+			return err
+		},
+		"the editor's save": func(wk *Wiki) error {
+			return wk.WriteDraft(dana, "wiki-guide", wk.SafePath("wiki-guide"), &guide, added, true)
+		},
+		"the editor's draft": func(wk *Wiki) error {
+			return wk.WriteDraft(dana, "wiki-guide", wk.SafePath("wiki-guide"), &guide, added, false)
+		},
+		"an edit set aside": func(wk *Wiki) error { return wk.SetAsideOp(dana, "wiki-guide", added, guide) },
+		"a rename": func(wk *Wiki) error {
+			_, _, err := wk.RenamePageOp(dana, "spaces/ops/p", "notes/x", "", "")
+			return err
+		},
+		"a rename, its checks skipped": func(wk *Wiki) error {
+			_, err := wk.movePage(dana, wk.SafePath("spaces/ops/p"), wk.SafePath("notes/x"), "spaces/ops/p", "notes/x", "Rename")
+			return err
+		},
+		"a folder's move": func(wk *Wiki) error {
+			_, _, _, err := wk.MoveFolderOp(dana, "spaces/ops/f", "notes/f", "", "")
+			return err
+		},
+		"a folder's move, its checks skipped": func(wk *Wiki) error {
+			_, _, err := wk.moveFolder(dana, "spaces/ops/f", "notes/f", "Move", nil)
+			return err
+		},
+		"a note moved into the wiki": func(wk *Wiki) error {
+			text := "# Idea\n\n@../diary.md\n"
+			note, err := wk.CreateQuicknote(dana, "idea", &text, "")
+			if err != nil {
+				return nil
+			}
+			_, _, err = wk.MoveQuicknote(dana, note, "notes", "x", false, "", "")
+			return err
+		},
+		"a note appended to a page the guide pulls in": func(wk *Wiki) error {
+			text := "@../diary.md\n"
+			note, err := wk.CreateQuicknote(dana, "idea", &text, "")
+			if err != nil {
+				return nil
+			}
+			_, _, _, err = wk.AppendQuicknote(dana, note, "notes/style", "Idea", "")
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			wk := pullsWiki(t, true, map[string]string{
+				"wiki-guide.md": guide, "notes/style.md": "# Style\n",
+				"spaces/ops/p.md": "# P\n\n@../diary.md\n", "spaces/ops/f/q.md": "# Q\n\n@../../diary.md\n",
+			})
+			before := map[string]string{}
+			for _, rel := range []string{"wiki-guide.md", "notes/style.md", "notes/x.md", "notes/f/q.md", "CLAUDE.md", "spaces/ops/p.md", "spaces/ops/f/q.md"} {
+				before[rel] = wikiFile(wk, rel)
+			}
+			err := write(wk)
+			if pullsDiary(wk) {
+				t.Fatalf("the guide pulls in the diary: %v", err)
+			}
+			if err == nil {
+				t.Error("not refused")
+			}
+			for rel, text := range before {
+				if now := wikiFile(wk, rel); now != text {
+					t.Errorf("%s written: %q, was %q", rel, now, text)
+				}
+			}
+		})
 	}
 }

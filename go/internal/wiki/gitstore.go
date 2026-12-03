@@ -805,15 +805,13 @@ func (wk *Wiki) movePage(user Asker, oldPath, newPath, slug, newSlug, message st
 	if err := wk.CommitOthersDrafts(user); err != nil {
 		return nil, err
 	}
-	if err := os.MkdirAll(filepath.Dir(newPath), 0o777); err != nil {
+	moves := map[string]string{slug: newSlug}
+	changed, linkErr, err := wk.moveWithLinks(user, [][2]string{{oldPath, newPath}}, moves, map[string]string{newSlug: newPath}, nil)
+	if err != nil {
 		return nil, err
 	}
-	if err := os.Rename(oldPath, newPath); err != nil {
-		return nil, err
-	}
-	changed, linkErr := wk.rewriteMovedLinks(map[string]string{slug: newSlug}, nil)
-	wk.WatchesMoved(user, map[string]string{slug: newSlug}, "", "", false)
-	files := append([]string{oldPath, newPath}, wk.shareUploads(slug, newSlug, newPath)...)
+	wk.WatchesMoved(user, moves, "", "", false)
+	files := append([]string{oldPath, newPath}, wk.shareUploads(user, slug, newSlug, newPath)...)
 	if err := NotCommitted(wk.GitCommit(user.Name, message, append(files, changed...)...)); err != nil {
 		return changed, err
 	}
@@ -823,45 +821,35 @@ func (wk *Wiki) movePage(user Asker, oldPath, newPath, slug, newSlug, message st
 // moveFolder moves every page in a folder (and its subfolders) to
 // newFolder, as movePage does for one, all in one commit: returns the
 // (slug, new slug) moves, A–Z, and the files whose links changed. within,
-// where not nil, is the one place whose links follow (rewriteMovedLinks).
+// where not nil, is the one place whose links follow (moveWithLinks).
 // The caller checks that no target exists. Other files in the folder
 // (images…) stay; folders left empty go.
 func (wk *Wiki) moveFolder(user Asker, folder, newFolder, message string, within *Place) ([][2]string, []string, error) {
 	if err := wk.CommitOthersDrafts(user); err != nil {
 		return nil, nil, err
 	}
-	var moves [][2]string
+	var moves, pairs [][2]string
 	var touched []string
-	moved := map[string]string{}
+	moved, paths := map[string]string{}, map[string]string{}
 	for _, p := range wk.SortedPages() {
 		if !strings.HasPrefix(p.Slug, folder+"/") {
 			continue
 		}
 		newSlug := newFolder + p.Slug[len(folder):]
 		newPath := filepath.Join(wk.Cfg.Data, filepath.FromSlash(newSlug+".md"))
-		err := os.MkdirAll(filepath.Dir(newPath), 0o777)
-		if err == nil {
-			err = os.Rename(p.Path, newPath)
-		}
-		if err != nil {
-			// Nothing moved, as the refusals promise: those moved go back.
-			for i := len(touched) - 2; i >= 0; i -= 2 {
-				if back := os.Rename(touched[i+1], touched[i]); back != nil {
-					Logf("moving %s back after a failed folder move: %v", touched[i+1], back)
-				}
-			}
-			return nil, nil, err
-		}
 		moves = append(moves, [2]string{p.Slug, newSlug})
-		moved[p.Slug] = newSlug
+		pairs = append(pairs, [2]string{p.Path, newPath})
+		moved[p.Slug], paths[newSlug] = newSlug, newPath
 		touched = append(touched, p.Path, newPath)
 	}
-	// All the files are in place before any link is rewritten, so each
-	// page's links are re-based from where it moved to.
-	changed, linkErr := wk.rewriteMovedLinks(moved, within)
+	// Nothing moved when one can't be, as the refusals promise.
+	changed, linkErr, err := wk.moveWithLinks(user, pairs, moved, paths, within)
+	if err != nil {
+		return nil, nil, err
+	}
 	wk.WatchesMoved(user, moved, folder, newFolder, false)
 	for _, m := range moves {
-		touched = append(touched, wk.shareUploads(m[0], m[1], filepath.Join(wk.Cfg.Data, filepath.FromSlash(m[1]+".md")))...)
+		touched = append(touched, wk.shareUploads(user, m[0], m[1], paths[m[1]])...)
 	}
 	var dirs []string
 	_ = filepath.WalkDir(filepath.Join(wk.Cfg.Data, filepath.FromSlash(folder)), func(p string, d fs.DirEntry, err error) error {

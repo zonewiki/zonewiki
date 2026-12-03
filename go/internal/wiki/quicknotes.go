@@ -7,9 +7,8 @@
 package wiki
 
 import (
-	"errors"
-	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"zonewiki/internal/mdtext"
@@ -83,7 +82,7 @@ func (wk *Wiki) CreateQuicknote(user Asker, title string, content *string, suffi
 	if err := wk.CheckRoom(int64(len(text))); err != nil {
 		return "", err
 	}
-	if err := WriteText(path, text); err != nil {
+	if err := wk.writeFile(user, path, &text, nil); err != nil {
 		return "", err
 	}
 	wk.added(int64(len(text)))
@@ -229,20 +228,34 @@ func (wk *Wiki) AppendQuicknote(user Asker, slug, target, heading, suffix string
 		return "", false, false, err
 	}
 	anchor = mdtext.SectionAnchor(heading)
-	if keptPage, err = wk.keepPending(targetPath, target); err != nil {
-		return "", false, false, err
+	// The page, the note taken away, and the pages whose links to the note
+	// point at the section now, the page's own among them: all asked at
+	// once (writeFiles).
+	refs, errs := wk.referenceWrites(slug, target, heading, map[string]*string{targetPath: &pageText, oldPath: nil})
+	files := []fileWrite{{path: targetPath, text: &pageText}, {path: oldPath}}
+	for _, f := range refs {
+		if f.path == targetPath {
+			files[0].text = f.text
+		} else {
+			files = append(files, f)
+		}
 	}
-	if kept, err = wk.keepPending(oldPath, slug); err != nil {
-		return "", false, false, err
+	keep := func() (err error) {
+		if keptPage, err = wk.keepPending(targetPath, target); err == nil {
+			kept, err = wk.keepPending(oldPath, slug)
+		}
+		return err
 	}
-	if err := WriteText(targetPath, pageText); err != nil {
-		return "", false, false, err
+	written, failed, err := wk.writeFiles(user, fileWrites{files: files, first: keep})
+	if err == nil && !slices.Contains(written, oldPath) {
+		err = failed // the page or the note, which stop the rest
 	}
-	if err := os.Remove(oldPath); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return "", false, false, err
+	if err != nil {
+		return "", kept, keptPage, err
 	}
-	refs, linkErr := wk.updateReferences(slug, target, heading)
-	if err := NotCommitted(wk.GitCommit(user.Name, "Append "+slug+" to "+target+suffix, append([]string{oldPath, targetPath}, refs...)...)); err != nil {
+	tasks, taskErr := wk.taskReferences(slug, target, heading)
+	linkErr := linkErrors(append(errs, failed, taskErr))
+	if err := NotCommitted(wk.GitCommit(user.Name, "Append "+slug+" to "+target+suffix, append(written, tasks...)...)); err != nil {
 		return anchor, kept, keptPage, err
 	}
 	return anchor, kept, keptPage, linkErr

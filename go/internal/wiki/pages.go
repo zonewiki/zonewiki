@@ -1172,30 +1172,41 @@ func (wk *Wiki) rewriteLinksSeenBy(text, oldSlug, newSlug, source, section strin
 	return mdtext.UnmaskCode(text, stash)
 }
 
-// updateReferences rewrites links to oldSlug in every page and task
-// after a rename (to a section of newSlug: RewritePageLinks); returns the
-// files it changed, for the rename's commit, and what failed (linkErrors).
-func (wk *Wiki) updateReferences(oldSlug, newSlug, section string) ([]string, error) {
-	var modified []string
+// referenceWrites: what a note's append writes of the pages whose links to
+// oldSlug follow it (to a section of newSlug: RewritePageLinks): each such
+// page with its links re-pointed, from the text over gives it where it
+// gives one (the page appended to; nil: the note, gone), for writeFiles;
+// and the pages that couldn't be read. The tasks' links follow by
+// taskReferences.
+func (wk *Wiki) referenceWrites(oldSlug, newSlug, section string, over map[string]*string) ([]fileWrite, []error) {
+	var files []fileWrite
 	var errs []error
 	for _, p := range wk.pagesToRewrite() {
-		content, err := ReadText(p.Path)
-		if err != nil {
-			errs = append(errs, err)
+		given, ok := over[p.Path]
+		content := deref(given)
+		if ok && given == nil {
 			continue
 		}
-		if n := wk.RewritePageLinks(content, oldSlug, newSlug, p.Slug, section); n != content {
-			if err := WriteText(p.Path, n); err != nil {
+		if !ok {
+			var err error
+			if content, err = ReadText(p.Path); err != nil {
 				errs = append(errs, err)
-			} else {
-				modified = append(modified, p.Path)
+				continue
 			}
 		}
+		if n := wk.RewritePageLinks(content, oldSlug, newSlug, p.Slug, section); n != content {
+			files = append(files, fileWrite{path: p.Path, text: &n, mayFail: true})
+		}
 	}
-	changed, err := wk.RenamePageRefs(func(owner Owner, text string) string {
+	return files, errs
+}
+
+// taskReferences rewrites the links to oldSlug in every task (to a section
+// of newSlug, as referenceWrites the pages'); returns the files it changed.
+func (wk *Wiki) taskReferences(oldSlug, newSlug, section string) ([]string, error) {
+	return wk.RenamePageRefs(func(owner Owner, text string) string {
 		return wk.rewriteLinksSeenBy(text, oldSlug, newSlug, "", section, wk.TaskReaders(owner))
 	})
-	return append(modified, changed...), linkErrors(append(errs, err))
 }
 
 // keepWords: l, a wikilink m re-pointed, with the words m showed as its
@@ -1531,49 +1542,43 @@ func (wk *Wiki) RebaseLinks(text, source, newSource string, moves map[string]str
 	return mdtext.UnmaskCode(text, stash)
 }
 
-// rewriteMovedLinks: after the pages in moves are at their new paths, point
-// the links to them at the new slugs (pages and tasks) and re-base the
-// moved pages' own links. within, where not nil, is the one place whose
-// pages and tasks are rewritten (those the moved pages are in now): who
-// reads anywhere else learns nothing of where they went, and nothing is
-// written there. Returns the files that changed, and what failed
-// (linkErrors): a file that can't be written doesn't stop the others.
-func (wk *Wiki) rewriteMovedLinks(moves map[string]string, within *Place) ([]string, error) {
-	inverse := map[string]string{}
-	for o, n := range moves {
-		inverse[n] = o
-	}
-	var modified []string
+// moveWithLinks moves the files of pairs (from, to), the pages of moves
+// (old → new slug; paths: new slug → its file), points the links to them
+// at the new slugs (pages and tasks) and re-bases the moved pages' own
+// links, every page it writes asked at once (writeFiles): err, a refusal
+// or a move that failed, moves and writes nothing. within, where not nil,
+// is the one place whose pages and tasks are rewritten (those the moved
+// pages are in after the move): who reads anywhere else learns nothing of
+// where they went, and nothing is written there. changed: the files whose
+// links changed; linkErr: what failed of those (linkErrors), as a file
+// that can't be read or written doesn't stop the others.
+func (wk *Wiki) moveWithLinks(user Asker, pairs [][2]string, moves, paths map[string]string, within *Place) (changed []string, linkErr, err error) {
+	// Each page's links re-based from where it moves to, read before
+	// anything moves, at the path it will be at.
+	var files []fileWrite
 	var errs []error
-	seen := map[string]bool{}
-	add := func(p string) {
-		if !seen[p] {
-			seen[p] = true
-			modified = append(modified, p)
-		}
-	}
 	for _, p := range wk.pagesToRewrite() {
-		if within != nil && wk.PlaceOf(p.Slug) != *within {
-			continue
+		newSlug, path := p.Slug, p.Path
+		if n, ok := moves[p.Slug]; ok {
+			newSlug, path = n, paths[n]
 		}
-		source := p.Slug
-		if o, ok := inverse[p.Slug]; ok {
-			source = o
+		if within != nil && wk.PlaceOf(newSlug) != *within {
+			continue
 		}
 		content, err := ReadText(p.Path)
 		if err != nil {
 			errs = append(errs, err)
 			continue
 		}
-		if n := wk.RebaseLinks(content, source, p.Slug, moves); n != content {
-			if err := WriteText(p.Path, n); err != nil {
-				errs = append(errs, err)
-			} else {
-				add(p.Path)
-			}
+		if n := wk.RebaseLinks(content, p.Slug, newSlug, moves); n != content {
+			files = append(files, fileWrite{path: path, text: &n, mayFail: true})
 		}
 	}
-	changed, err := wk.RenamePageRefs(func(owner Owner, text string) string {
+	changed, failed, err := wk.writeFiles(user, fileWrites{moves: pairs, files: files})
+	if err != nil {
+		return nil, nil, err
+	}
+	tasks, err := wk.RenamePageRefs(func(owner Owner, text string) string {
 		readers := wk.TaskReaders(owner)
 		if within != nil && readers != *within {
 			return text
@@ -1583,10 +1588,12 @@ func (wk *Wiki) rewriteMovedLinks(moves map[string]string, within *Place) ([]str
 		}
 		return text
 	})
-	for _, c := range changed {
-		add(c)
+	for _, t := range tasks {
+		if !slices.Contains(changed, t) {
+			changed = append(changed, t)
+		}
 	}
-	return modified, linkErrors(append(errs, err))
+	return changed, linkErrors(append(errs, failed, err)), nil
 }
 
 // FolderChoice: a folder as a field suggests it: its path, and for the
