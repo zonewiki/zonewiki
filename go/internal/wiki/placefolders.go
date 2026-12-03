@@ -1,15 +1,13 @@
 // What is done to a place's folder (docs/spec/spaces.md, A space ended):
-// moved to another place's folder with all that is in it (its pages with
-// every link to them re-pointed, the files they show and those no page
-// shows, its task lists and tasks, a home Zonewiki wrote), its pages moved
-// into another place or deleted when the place ends, and whether it has a
-// history. A place's folder is one folder with a name
-// and a history, whoever is in the place: the functions here take the
-// folder as place.go gives it, and the words that say what is done from
-// the caller, which knows what the place is. Who is in a group, who owns
-// it, who may rename or end it and which names are taken are groups.go's,
-// which decides and calls here (a group renamed: its folder moved); this
-// file uses nothing groups.go declares (TestAPlacesFolderNeedsNoGroupsPage).
+// its pages moved into another place's folder (with every link to them in
+// that place re-pointed and the files they show) or deleted when the place
+// ends, what no page shows removed after them, and whether it has a
+// history. A place's folder is one folder with a name and a history,
+// whoever is in the place: the functions here take the folder as place.go
+// gives it, and the words that say what is done from the caller, which
+// knows what the place is. Who is in a group, who owns it, who may rename
+// or end it and which names are taken are groups.go's; this file uses
+// nothing groups.go declares (TestAPlacesFolderNeedsNoGroupsPage).
 
 package wiki
 
@@ -80,109 +78,6 @@ func (wk *Wiki) folderMoveRefused(user Asker, from, to string) error {
 		case wk.guideRefused(user, n) && !wk.guideRefused(user, p.Slug):
 			return RefuseAs(RefusedReadOnly, msgPlaceFolderWouldBeGuide, n)
 		}
-	}
-	return nil
-}
-
-// movePlaceFolder moves a place's folder to another place's (folder to
-// newFolder, each as place.go gives it): its pages with every link to
-// them re-pointed and the files they show (moveFolder), then what else
-// lies there (a file no page shows), and a home that still says what
-// Zonewiki wrote there says what homeAnew gives for it. Nothing to do for
-// a place without a folder. The words are the caller's, which knows what
-// the place is: what begins the commits' messages, doing a log line of a
-// move that went wrong part way, whose the pages are in the message of a
-// file that stayed behind.
-func (wk *Wiki) movePlaceFolder(user Asker, folder, newFolder, what, doing, whose string, homeAnew func(text string) (string, bool)) error {
-	dir, newDir := filepath.Join(wk.Cfg.Data, folder), filepath.Join(wk.Cfg.Data, newFolder)
-	if !IsDir(dir) {
-		return nil
-	}
-	var paths []string
-	for _, p := range wk.SortedPages() {
-		if strings.HasPrefix(p.Slug, folder+"/") {
-			paths = append(paths, p.Path)
-		}
-	}
-	var after error // the pages moved, but not all of it is committed
-	if len(paths) > 0 {
-		if _, err := wk.keepPendingPages(paths, folder+"/"); err != nil {
-			return err
-		}
-		if _, _, err := wk.moveFolder(user, folder, newFolder, what+": "+folder+"/ is "+newFolder+"/", nil); err != nil {
-			if _, linksOnly := err.(*linksLeft); !linksOnly && !WrittenAnyway(err) {
-				return err // nothing moved
-			}
-			// The pages moved: the rest of the folder follows them, and what
-			// went wrong (a link, the commit) is said after.
-			after = err
-			Logf("%s: %s", doing, errDetail(err))
-		}
-	}
-	// What no page shows stays with the place: the rest of the folder, its
-	// task lists and tasks among it (_tasks/): no task is written meanwhile,
-	// and no reader reads between the two folders.
-	var rest, dirs []string
-	var moveErr error
-	wk.TaskFiles.Lock()
-	defer wk.TaskFiles.Unlock()
-	wk.TaskFiles.Hold()
-	_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return nil
-		}
-		if d.IsDir() {
-			dirs = append(dirs, p)
-			return nil
-		}
-		rel, _ := filepath.Rel(dir, p)
-		to := filepath.Join(newDir, rel)
-		if Exists(to) {
-			// It went along with a page that shows it (a copy, where another
-			// page shows it too): the one left here goes. Another file by
-			// that name stays where it is.
-			was, err1 := os.ReadFile(p)
-			is, err2 := os.ReadFile(to)
-			if err1 == nil && err2 == nil && string(was) == string(is) && os.Remove(p) == nil {
-				rest = append(rest, p)
-			}
-			return nil
-		}
-		if err = os.MkdirAll(filepath.Dir(to), 0o777); err == nil {
-			err = os.Rename(p, to)
-		}
-		if err != nil && moveErr == nil {
-			moveErr = err
-		}
-		if err == nil {
-			rest = append(rest, p, to)
-		}
-		return nil
-	})
-	for i := len(dirs) - 1; i >= 0; i-- { // the deepest first
-		_ = os.Remove(dirs[i]) // fails when not empty
-	}
-	if home := filepath.Join(newDir, "index.md"); Exists(home) {
-		if text, err := ReadText(home); err == nil {
-			if anew, ok := homeAnew(text); ok {
-				if err := WriteText(home, anew); err == nil {
-					rest = append(rest, home)
-				}
-			}
-		}
-	}
-	wk.TaskFiles.Release()
-	if len(rest) > 0 {
-		if err := NotCommitted(wk.GitCommit(user.Name, what+": the files in "+newFolder+"/", rest...)); err != nil {
-			return err
-		}
-	}
-	if WrittenAnyway(after) {
-		return after
-	}
-	if moveErr != nil {
-		// The pages are in the new folder: the place has moved, but for a file.
-		return &WriteError{msg: whose + " pages are in " + newFolder + "/, but a file stayed in " + folder + "/", err: moveErr, written: true}
 	}
 	return nil
 }
