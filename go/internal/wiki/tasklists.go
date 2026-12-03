@@ -137,17 +137,20 @@ func (wk *Wiki) TaskLists(user Asker) map[string]ListInfo {
 // to who sees that space's tasks (HideNames). Every made space with a
 // folder (madeSpacesOnDisk), whether or not it has a file and whatever
 // the groups are called: a list is the space's, whoever its members are.
-// Kept as read (spaceLists) for as long as the look at the files it was
-// read from is the same (spaceListsLook): no folder is listed and no
-// registry read again while nothing changed.
+// Kept as read (spaceLists) for as long as the spaces' folders are the
+// same ones and the look at the files it was read from is the same
+// (spaceListsLook): spaces/ is listed, but no registry read again while
+// nothing changed. The folders are listed, not told by spaces/'s time: a
+// folder made within one tick of the file system's clock, or while the
+// names were read, would otherwise be missed for good.
 func (wk *Wiki) spaceListNames() map[string]Owner {
 	if wk.Settings().Users == nil {
 		return nil
 	}
-	if b := wk.spaceLists.Load(); b != nil && b.look == wk.spaceListsLook(b.spaces) {
+	spaces := wk.madeSpacesOnDisk()
+	if b := wk.spaceLists.Load(); b != nil && slices.Equal(b.spaces, spaces) && b.look == wk.spaceListsLook(spaces) {
 		return b.names
 	}
-	spaces := wk.madeSpacesOnDisk()
 	b := &spaceListBook{spaces: spaces, look: wk.spaceListsLook(spaces), names: map[string]Owner{}}
 	for _, name := range spaces {
 		owner := taskmodel.GroupOwner(name)
@@ -170,8 +173,7 @@ type spaceListBook struct {
 }
 
 // spaceListsLook: a word that is another one when the made spaces' lists
-// may have changed: spaces/ itself (a folder come or gone), each of
-// spaces' registries by its time and size (a change by hand too), and the
+// may have changed: spaces/ itself, each of spaces' registries by its time and size (a change by hand too), and the
 // task store's count of its own writes to them (Word: two within one tick
 // of the file system's clock). A look at each file, not a read.
 func (wk *Wiki) spaceListsLook(spaces []string) string {
