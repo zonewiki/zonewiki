@@ -568,6 +568,7 @@ Public wikis in `docs/spec/security.md` says what they reach and why it is set i
 
 A guide, and a page it pulls in with a line `@other.md` (there yet or not), is written, renamed, moved, deleted, or made by a rename or a move, only by who writes that guide (`guideRefused`, `guidePage`, `guideImports` in `go/internal/wiki/access.go`; the pulled-in pages are looked up at most once a second).
 **A guide pulls in only pages of its own place**: a line naming a page elsewhere stays as written, and that page is written and read as any page where it is.
+A line its writer adds may pull in only a page they see and write where it is: an admin outside the main space can't pull one of its pages into the wiki's guide (refused as a page that isn't there).
 Anyone else reads a guide as a viewer reads a page, and the refusal says why.
 An admin who doesn't own a made space doesn't write its guide.
 

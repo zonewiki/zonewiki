@@ -93,6 +93,9 @@ func (wk *Wiki) RestorePageOp(user Asker, slug, sha, suffix string) (old *string
 	if old != nil && *old == content {
 		return old, false, RefuseAs(RefusedUnchanged, msgPageAlreadyVersion, slug, short)
 	}
+	if err := wk.guidePullRefused(user, path, content); err != nil {
+		return old, false, err
+	}
 	if kept, err = wk.keepPending(path, slug); err != nil {
 		return old, false, err
 	}
@@ -189,6 +192,13 @@ func (wk *Wiki) writePagesOp(user Asker, w pagesWrite) (kept int, err error) {
 	if err := wk.CheckRoom(room); err != nil {
 		return 0, err
 	}
+	over := map[string]*string{}
+	for i := range w.pages {
+		over[paths[i]] = &w.pages[i].text
+	}
+	if err := wk.guidePullsRefused(user, over); err != nil {
+		return 0, err
+	}
 	if len(there) > 0 {
 		if kept, err = wk.keepPendingPages(there, w.what); err != nil {
 			return 0, err
@@ -218,6 +228,9 @@ func (wk *Wiki) writePagesOp(user Asker, w pagesWrite) (kept int, err error) {
 func (wk *Wiki) SetAsideOp(user Asker, slug, mine, theirs string) error {
 	path, err := wk.writablePage(user, slug)
 	if err != nil {
+		return err
+	}
+	if err := wk.guidePullRefused(user, path, mine); err != nil {
 		return err
 	}
 	if _, err := wk.keepPending(path, slug); err != nil {
@@ -329,6 +342,9 @@ func (wk *Wiki) WriteDraft(user Asker, slug, path string, current *string, text 
 			return err
 		}
 	}
+	if err := wk.guidePullRefused(user, path, text); err != nil {
+		return err
+	}
 	if err := wk.commitOthersDraft(user, slug, path); err != nil {
 		return err
 	}
@@ -362,6 +378,9 @@ func (wk *Wiki) ChangePageOp(user Asker, slug, action, suffix string, change fun
 		return "", "", false, err
 	}
 	if text, err = change(old); err != nil {
+		return old, "", false, err
+	}
+	if err := wk.guidePullRefused(user, path, text); err != nil {
 		return old, "", false, err
 	}
 	if kept, err = wk.keepPending(path, slug); err != nil {
@@ -410,6 +429,9 @@ func (wk *Wiki) checkTarget(user Asker, slug, newSlug, yes string) error {
 		return Refuse(msgPageFolderNotYours, newSlug, wk.NotYoursFolder(newSlug))
 	case Exists(newPath):
 		return RefuseAs(RefusedExists, msgPageExists, newSlug)
+	}
+	if err := wk.movePullsRefused(user, map[string]string{slug: newSlug}); err != nil {
+		return err
 	}
 	return wk.checkReaders(map[string]string{slug: newSlug}, yes)
 }
@@ -481,6 +503,9 @@ func (wk *Wiki) CheckFolderMove(user Asker, folder, newFolder, yes string) ([]st
 	}
 	if len(taken) > 0 {
 		return nil, RefuseAs(RefusedExists, msgFolderMovePagesExist, strings.Join(taken, ", "))
+	}
+	if err := wk.movePullsRefused(user, moved); err != nil {
+		return nil, err
 	}
 	if err := wk.checkReaders(moved, yes); err != nil {
 		if pe, ok := RefusalOf(err); ok {
@@ -1120,6 +1145,15 @@ func (wk *Wiki) UndoChangesOp(user Asker, versions []string, suffix string, chec
 		}
 	}
 	if err := wk.CheckRoom(plan.grows); err != nil {
+		return nil, err
+	}
+	over := map[string]*string{} // the pages' texts as the undo leaves them
+	for _, s := range plan.steps {
+		if s.upload == "" {
+			over[s.path] = s.text
+		}
+	}
+	if err := wk.guidePullsRefused(user, over); err != nil {
 		return nil, err
 	}
 	return wk.applyUndo(user, plan, suffix)

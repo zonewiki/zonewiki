@@ -237,7 +237,16 @@ func PlaceOfTask(id string) Place { return Place{ofTask, id} }
 // alice's), and in any case: where file names don't tell case apart,
 // "Spaces/~Alice" is spaces/~alice, and so is "SPACES" or "ſpaces" (ſ is
 // an s to a case-insensitive volume, which folds case as EqualFold does).
-func (wk *Wiki) PlaceOf(rel string) Place {
+func (wk *Wiki) PlaceOf(rel string) Place { return wk.placeOf(rel, true) }
+
+// placeApart: the place of the page slug as PlaceOf says it but for the
+// wiki's guide's pulls (wikiGuidePulls): where the page is kept by its
+// path, a page of the main space's folder the main space's whether or not
+// a line "@page.md" of the guide pulls it in (guidePullsRefused).
+func (wk *Wiki) placeApart(slug string) Place { return wk.placeOf(slug, false) }
+
+// placeOf: PlaceOf, the wiki's guide's pulls counted or not (pulls).
+func (wk *Wiki) placeOf(rel string, pulls bool) Place {
 	s := wk.Settings()
 	if s == nil || s.Users == nil { // no settings yet: a text function's test
 		return Everyone()
@@ -249,7 +258,7 @@ func (wk *Wiki) PlaceOf(rel string) Place {
 	switch {
 	case slices.ContainsFunc(closedDirs, func(c string) bool { return strings.EqualFold(dir, c) }):
 		return Place{Kind: OfNoOne}
-	case !strings.EqualFold(dir, SpacesDir) && wk.wikiGuide(path.Clean(rel), dir, found):
+	case !strings.EqualFold(dir, SpacesDir) && wk.wikiGuide(path.Clean(rel), dir, found, pulls):
 		return Place{Kind: ofGuide}
 	case !strings.EqualFold(dir, SpacesDir):
 		return Everyone()
@@ -273,12 +282,12 @@ func (wk *Wiki) PlaceOf(rel string) Place {
 // where it is all of it, found: there is more) outside spaces/ is the
 // wiki's guide: the page wiki-guide or a guide's file (AGENTS.md,
 // CLAUDE.md) at the top, in any case, as guidePage takes them, or a page
-// they pull in (wikiGuidePulls) as it is spelled.
-func (wk *Wiki) wikiGuide(clean, dir string, found bool) bool {
+// they pull in (wikiGuidePulls) as it is spelled, where pulls.
+func (wk *Wiki) wikiGuide(clean, dir string, found, pulls bool) bool {
 	if !found && (strings.EqualFold(dir, GuideSlug) || GuideFiles[strings.ToLower(dir)+".md"]) {
 		return true
 	}
-	return wk.Cfg != nil && wk.wikiGuidePulls()[strings.TrimSuffix(clean, ".md")]
+	return pulls && wk.Cfg != nil && wk.wikiGuidePulls()[strings.TrimSuffix(clean, ".md")]
 }
 
 // inMainFolder: rel (slash-separated, cleaned, relative to the wiki) lies

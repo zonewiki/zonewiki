@@ -343,6 +343,67 @@ def test_the_wikis_guide_pulls_in_only_the_main_spaces_pages(client, wiki):
     assert client.post("/api/save/style", data={"content": "# Mine\n"}, headers=HOST).status_code == 403
 
 
+
+def guide_ids(client, who):
+    return re.findall(r"[\w./-]+:[0-9a-f]{8}", mcp(client, who, "read_guides"))
+
+
+@pytest.mark.parametrize("door", ["web", "mcp", "rename", "restore"])
+def test_an_admin_outside_it_pulls_none_of_its_pages_into_the_guide(client, wiki, door):
+    """dana, an admin outside the main space, writes the wiki's guide, but
+    a line "@page.md" she adds may not pull in a page of the main space: a
+    page the guide pulls in is the guide's, which every user reads, so she
+    would read the diary by the guide. Refused as a page that isn't there,
+    for the diary and for a page no one has made alike, by every door that
+    writes the guide; the main space's files stay as they were, and the
+    diary stays unread to her and bob."""
+    git(wiki, "commit", "-q", "--allow-empty", "-m", "Before")
+    sign_in(client, "dana")
+    answers = []
+    for slug in (DIARY, f"{FOLDER}/nothing"):
+        line = f"\n@{slug}.md\n"
+        before = main_files(wiki)
+        if door == "web":
+            resp = client.post("/api/save/wiki-guide", data={"content": GUIDE + line}, headers=HOST)
+            answer = (resp.status_code, resp.data.decode())
+        elif door == "mcp":
+            answer = mcp(client, "dana", "append_to_page", slug="wiki-guide", content=line, guides=guide_ids(client, "dana"))
+        elif door == "rename":
+            assert client.post("/api/save/spaces/~dana/mine", data={"content": GUIDE + line}, headers=HOST).status_code == 200
+            resp = client.post("/rename/spaces/~dana/mine", data={"new_name": "claude", "confirmed": "claude"}, headers=HOST)
+            answer = (resp.status_code, resp.headers.get("Location"), resp.data.decode())
+        else:
+            # A version of the guide with the line, made by hand on disk: restoring it adds the line.
+            (wiki / "wiki-guide.md").write_text(GUIDE + line)
+            git(wiki, "commit", "-q", "-am", "With the line")
+            sha = git(wiki, "rev-parse", "HEAD")
+            git(wiki, "revert", "--no-edit", "HEAD")
+            before = main_files(wiki)
+            resp = client.post(f"/restore/wiki-guide/{sha}", headers=HOST)
+            answer = (resp.status_code, resp.data.decode().replace(sha[:7], "SHA").replace(sha, "SHA"))
+        assert changed(before, main_files(wiki)) == [], (slug, answer)
+        answers.append(str(answer).replace(slug, "SLUG"))
+    assert answers[0] == answers[1]
+    if door == "rename":   # without the line the rename is hers to make
+        assert client.post("/api/save/spaces/~dana/mine", data={"content": GUIDE}, headers=HOST).status_code == 200
+        client.post("/rename/spaces/~dana/mine", data={"new_name": "claude", "confirmed": "claude"}, headers=HOST)
+        assert (wiki / "claude.md").read_text() == GUIDE
+    for who in ("dana", "bob"):
+        sign_in(client, who)
+        assert client.get(f"/page/{DIARY}", headers=HOST).status_code == 404
+        assert SECRET not in mcp(client, who, "read_guides")
+    sign_in(client, "dana")
+
+
+def test_an_admin_inside_it_pulls_its_pages_into_the_guide(client, git_wiki_dir, monkeypatch):
+    """An admin who is in the main space pulls a page of it into the
+    wiki's guide: bob, outside it, reads that page then."""
+    wiki = make_wiki(git_wiki_dir, monkeypatch, "members = alice, carol:owns, dana\n")
+    sign_in(client, "dana")
+    assert client.post("/api/save/wiki-guide", data={"content": GUIDE + "\n@plans.md\n"}, headers=HOST).status_code == 200
+    sign_in(client, "bob")
+    assert until(lambda: client.get("/page/plans", headers=HOST).status_code == 200)
+
 # ── A name in several places ─────────────────────────────────────────────────
 
 def changed(before, after):

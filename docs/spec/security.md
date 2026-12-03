@@ -448,6 +448,7 @@ A connection is only ever made narrower without the password.
 
 With users, only an admin writes the wiki's guide (`wiki-guide`, the `AGENTS.md`/`CLAUDE.md` at the top, and the pages they pull in), only a space's owners its guides (a folder's `AGENTS.md`/`CLAUDE.md` and what they pull in: the main space's owners in its folders, a made space's owners in its), and a user their own (`guideRefused` in `go/internal/wiki/access.go`, Guides in `docs/spec/users.md`).
 A guide pulls in only pages of its own place.
+A page the wiki's guide pulls in becomes the guide's, which every user reads, so a write that would have it pull in a page its writer doesn't see and write where the page is (an admin outside the main space naming one of its pages) is refused as a page that isn't there, whether it is there or not, by every door that writes a page (`guidePullsRefused` in `go/internal/wiki/guides.go`); a line it holds already stays.
 Every assistant that reads a guide is told to follow it, so a member writing one, or an assistant that read a prompt injection, would steer the others'.
 The wiki's guide is a place of its own that every user reads, also when the main space is narrowed or off; it is in no list, search or history of who isn't in the main space.
 

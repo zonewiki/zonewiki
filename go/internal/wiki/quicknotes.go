@@ -194,19 +194,22 @@ func (wk *Wiki) AppendQuicknote(user Asker, slug, target, heading, suffix string
 			return "", false, false, Refuse(msgNoteSectionExists, target, heading)
 		}
 	}
+	note, err := ReadText(oldPath)
+	if err != nil {
+		return "", false, false, err
+	}
+	section, tags := mdtext.NoteAsSection(note, heading)
+	pageText = TrimNewlines(mdtext.AddFrontmatterTags(pageText, tags)) + "\n\n" + section
+	if err := wk.guidePullRefused(user, targetPath, pageText); err != nil {
+		return "", false, false, err
+	}
 	if keptPage, err = wk.keepPending(targetPath, target); err != nil {
 		return "", false, false, err
 	}
 	if kept, err = wk.keepPending(oldPath, slug); err != nil {
 		return "", false, false, err
 	}
-	note, err := ReadText(oldPath)
-	if err != nil {
-		return "", false, false, err
-	}
-	section, tags := mdtext.NoteAsSection(note, heading)
-	pageText = mdtext.AddFrontmatterTags(pageText, tags)
-	if err := WriteText(targetPath, TrimNewlines(pageText)+"\n\n"+section); err != nil {
+	if err := WriteText(targetPath, pageText); err != nil {
 		return "", false, false, err
 	}
 	if err := os.Remove(oldPath); err != nil && !errors.Is(err, os.ErrNotExist) {

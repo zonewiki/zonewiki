@@ -6,9 +6,11 @@
 package wiki
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"zonewiki/internal/mdtext"
@@ -37,19 +39,37 @@ const ImportDepth = 3
 // spelled once links are followed: those in the main space's folder alone
 // (inMainFolder), as a guide pulls in only pages of its own place, and a
 // page it pulls in is the guide's place then (PlaceOf). Looked up at most
-// once a second.
+// once a second; the one reading of them, which PlaceOf and the write check
+// (guidePage) both ask.
 func (wk *Wiki) wikiGuidePulls() map[string]bool {
 	wk.guidePulls.Lock()
 	defer wk.guidePulls.Unlock()
 	if wk.guidePulls.slugs != nil && time.Since(wk.guidePulls.at) < time.Second {
 		return wk.guidePulls.slugs
 	}
+	slugs := wk.readGuidePulls(nil)
+	wk.guidePulls.slugs, wk.guidePulls.at = slugs, time.Now()
+	return slugs
+}
+
+// readGuidePulls: wikiGuidePulls read now, not kept, as they would be with
+// the files of over (each by its path as SafePath gives it) holding the
+// text over gives (nil: not there): what a write would make the wiki's
+// guide pull in (guidePullsRefused).
+func (wk *Wiki) readGuidePulls(over map[string]*string) map[string]bool {
 	root := ResolvePath(wk.Cfg.Data)
+	textOf := func(file string) (string, bool) {
+		if text, ok := over[file]; ok {
+			return deref(text), text != nil
+		}
+		text, err := ReadText(file)
+		return text, err == nil
+	}
 	slugs := map[string]bool{}
 	var follow func(file string, depth int)
 	follow = func(file string, depth int) {
-		text, err := ReadText(file)
-		if err != nil || depth >= ImportDepth {
+		text, ok := textOf(file)
+		if !ok || depth >= ImportDepth {
 			return
 		}
 		for _, line := range mdtext.SplitLines(text) {
@@ -66,12 +86,98 @@ func (wk *Wiki) wikiGuidePulls() map[string]bool {
 			}
 		}
 	}
+	tops := map[string]bool{}
 	top, _ := os.ReadDir(root)
 	for _, e := range top {
-		if e.Type().IsRegular() && (e.Name() == GuideSlug+".md" || GuideFiles[strings.ToLower(e.Name())]) {
-			follow(filepath.Join(root, e.Name()), 0)
+		if e.Type().IsRegular() && guideAtTop(e.Name()) {
+			tops[filepath.Join(root, e.Name())] = true
 		}
 	}
-	wk.guidePulls.slugs, wk.guidePulls.at = slugs, time.Now()
+	for file := range over {
+		if filepath.Dir(file) == root && guideAtTop(filepath.Base(file)) {
+			tops[file] = true // one a write makes (a page renamed to wiki-guide)
+		}
+	}
+	for _, file := range slices.Sorted(maps.Keys(tops)) {
+		follow(file, 0)
+	}
 	return slugs
+}
+
+// guideAtTop: name is the file of one of the wiki's guide's own at the
+// wiki's top (wiki-guide, AGENTS.md, CLAUDE.md): what wikiGuidePulls
+// starts from.
+func guideAtTop(name string) bool {
+	return name == GuideSlug+".md" || GuideFiles[strings.ToLower(name)]
+}
+
+// deref: what text points at, "" for nil.
+func deref(text *string) string {
+	if text == nil {
+		return ""
+	}
+	return *text
+}
+
+// guidePullsRefused: why user may not write the files over (each by its
+// path as SafePath gives it, with the text it is to hold; nil: gone), if
+// not: the write would have the wiki's guide pull in a page it doesn't pull
+// in now (readGuidePulls) that user doesn't see and write where the page is
+// without it (placeApart: the main space's, for a page of its folder). A
+// page the guide pulls in becomes the guide's, which every user reads, so
+// an admin outside the main space would read any of its pages by a line in
+// the guide. Refused as a page that isn't there, whether it is there or
+// not. Only what this write adds is asked: a line a guide holds already,
+// one written by hand on disk too, stays. Who is in the main space and
+// writes there may pull in any page the guide may (all of the main
+// space's folder), and a write of no file the guide reads (one of its
+// own at the top, or a page it pulls in) adds nothing.
+func (wk *Wiki) guidePullsRefused(user Asker, over map[string]*string) error {
+	if wk.Settings().Users == nil || len(over) == 0 {
+		return nil
+	}
+	if main := Everyone(); main.Sees(wk, user) && main.Writes(wk, user) {
+		return nil
+	}
+	root, before := wk.wikiRoot(), wk.readGuidePulls(nil)
+	read := false
+	for file := range over {
+		rel, ok := RelInside(root, file)
+		slug := strings.TrimSuffix(filepath.ToSlash(rel), ".md")
+		read = read || ok && (filepath.Dir(file) == root && guideAtTop(filepath.Base(file)) || before[slug])
+	}
+	if !read {
+		return nil
+	}
+	after := wk.readGuidePulls(over)
+	for _, slug := range slices.Sorted(maps.Keys(after)) {
+		if p := wk.placeApart(slug); !before[slug] && !(p.Sees(wk, user) && p.Writes(wk, user)) {
+			return RefuseAs(RefusedNotFound, msgNoPage, slug)
+		}
+	}
+	return nil
+}
+
+// guidePullRefused: guidePullsRefused of one file, path, to hold text.
+func (wk *Wiki) guidePullRefused(user Asker, path, text string) error {
+	return wk.guidePullsRefused(user, map[string]*string{path: &text})
+}
+
+// movePullsRefused: guidePullsRefused of the pages moved (a slug and its
+// new one, as a rename or a folder's move takes them): each page's text at
+// its new path, none at its old.
+func (wk *Wiki) movePullsRefused(user Asker, moved map[string]string) error {
+	over := map[string]*string{}
+	for slug := range moved {
+		if from := wk.SafePath(slug); from != "" {
+			over[from] = nil
+		}
+	}
+	for slug, to := range moved {
+		from, dest := wk.SafePath(slug), wk.SafePath(to)
+		if text, err := ReadText(from); from != "" && dest != "" && err == nil {
+			over[dest] = &text
+		}
+	}
+	return wk.guidePullsRefused(user, over)
 }
