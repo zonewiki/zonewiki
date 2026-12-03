@@ -321,7 +321,6 @@ For a `:` and a device's name, which a person may type (a page called "Aux"), th
 
 `spaces/` is judged in any case, as a case-insensitive volume folds it: `SPACES/~alice/x` and `spaceſ/dev/x` are alice's and dev's.
 With users, `private/` and `groups/` at the wiki's top, in any case, are no one's, and so is a page named `spaces`, `private` or `groups` there.
-Whatever reads a path's first folders as text reads them in the same case folding (`EqualFold`, which RE2's `(?i)` shares): a commit message's paths (`namesKeptDir`, `privateNameRE`, `hiddenAs`) and a task's files (`taskFileOf`: `_TASKS/files/`, `_taſks/files/` are the task's).
 What the history holds in `private/<user>/` and `groups/<group>/`, from before `spaces/`, is read by who is in the place it became, and only by the doors that read the past (The history from before spaces/, below).
 
 **An upload likewise** (`UploadPath`, which every door to an upload asks: the routes that serve and write one, `read_file` and `upload_file`, a page's files taken along when it moves).
@@ -844,7 +843,7 @@ That text, read as a path, starts with no private folder, so Changes would show 
   So a slip in reading git's output hides a file rather than showing it.
 - **A path's first folders are read in any case, as `PlaceOf` reads them** (`EqualFold`, which a regex's `(?i)` shares: ſ is an s, the Kelvin sign a k):
   a commit message's paths (`namesKeptDir`, `privateNameRE`, `hiddenAs`) and the tasks' folder (`taskFileOf`, `inTasksDir`),
-  so where file names don't tell case apart `groupſ/dev/x` is hidden as `groups/dev/x` is, `_TASKS/files/<id>/…` is that task's, and nothing in `_Tasks/` is a visitor's to see.
+  so where file names don't tell case apart `ſpaces/dev/x` is hidden as `spaces/dev/x` is (and `groupſ/dev/x` as `groups/dev/x`, from before spaces/), `_TASKS/files/<id>/…` is that task's, and nothing in `_Tasks/` is a visitor's to see.
 - **A commit starts in that output only after a NUL**, which no message holds, so a subject can't start another commit in the list.
 - **A commit message names a file its reader may not see as "a private page" or "a group's page"**, whole (`HideNames`).
   That is the commit's own such files by their names, whatever those hold (a space, a comma, a parenthesis, a quote),
