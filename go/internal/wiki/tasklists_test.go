@@ -753,3 +753,25 @@ func TestAMadeSpacesListNamesTakeInANewSpace(t *testing.T) {
 		t.Errorf("the new space's list is named to an outsider: %q", got)
 	}
 }
+
+// The main space's lists are named in a commit message only to who sees
+// its tasks, as a made space's are: to someone outside a narrowed main
+// space a commit about one reads as Zonewiki's words, a list made after
+// the names were first read too.
+func TestTheMainSpacesListsAreNamedOnlyToWhoSeesThem(t *testing.T) {
+	wk, _ := configWiki(t, entriesUser("owner", "")+entriesUser("outsider", ""))
+	writeSpace(t, wk, mainSpaceFile, "members = owner:owns\n")
+	owner, outsider := AsUser("owner"), AsUser("outsider")
+	for i, name := range []string{"secretplan", "laterplan"} {
+		if _, err := wk.CreateListOp(owner, name, false, false, "", ""); err != nil {
+			t.Fatal(err)
+		}
+		msg := "Rename #" + name + " to x"
+		if got := wk.HideNames(outsider, msg, nil); got == msg || strings.Contains(got, name) {
+			t.Errorf("list %d: the main space's list is named to an outsider: %q", i, got)
+		}
+		if got := wk.HideNames(owner, msg, nil); got != msg {
+			t.Errorf("list %d: hidden from the main space's owner: %q", i, got)
+		}
+	}
+}

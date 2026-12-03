@@ -651,12 +651,12 @@ func pathRune(r rune) bool {
 // To who isn't in the main space, the main space's paths among hidden
 // are taken out as well, with the folders they are in.
 //
-// Nor does it name a made space's list to who doesn't see that space's
-// tasks (spaceListNames: every made space's, whatever the groups are
-// called, a space with no file no one's): a commit about one that writes
-// something everyone sees too (a list moved to the space, renamed in the
-// pages that show it) is in everyone's history; to anyone else it says
-// only that a group's list changed.
+// Nor does it name a space's list to who doesn't see that space's tasks
+// (spaceListNames: the main space's and every made space's, whatever the
+// groups are called, a space with no file no one's): a commit about one
+// that writes something others see too (a list moved to the space,
+// renamed in the pages that show it) is in their history; to anyone else
+// it says only that a list of the main space or a group's list changed.
 func (wk *Wiki) HideNames(user Asker, msg string, hidden []string) string {
 	if wk.Settings().Users == nil {
 		return msg
@@ -664,6 +664,9 @@ func (wk *Wiki) HideNames(user Asker, msg string, hidden []string) string {
 	if strings.Contains(msg, "#") {
 		for name, owner := range wk.spaceListNames() {
 			if namesList(msg, name) && !wk.seesTasksAt(user, wk.OwnerPlace(owner)) {
+				if owner.Shared() {
+					return "A list of the main space changed"
+				}
 				return "A group's list changed"
 			}
 		}

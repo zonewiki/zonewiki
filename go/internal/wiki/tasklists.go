@@ -131,12 +131,13 @@ func (wk *Wiki) TaskLists(user Asker) map[string]ListInfo {
 	return out
 }
 
-// spaceListNames: the names of every made space's lists, and whose (the
+// spaceListNames: the names of every space's lists, and whose (the
 // space's owner in the task store): what a list made, renamed or moved
 // can't be called (sharedNameTaken), and what a commit message names only
-// to who sees that space's tasks (HideNames). Every made space with a
-// folder (madeSpacesOnDisk), whether or not it has a file and whatever
-// the groups are called: a list is the space's, whoever its members are.
+// to who sees that space's tasks (HideNames). The main space's lists
+// (SharedOwner), and every made space's with a folder (madeSpacesOnDisk),
+// whether or not it has a file and whatever the groups are called: a list
+// is the space's, whoever its members are.
 // Kept as read (spaceLists) for as long as the spaces' folders are the
 // same ones and the look at the files it was read from is the same
 // (spaceListsLook): spaces/ is listed, but no registry read again while
@@ -152,8 +153,7 @@ func (wk *Wiki) spaceListNames() map[string]Owner {
 		return b.names
 	}
 	b := &spaceListBook{spaces: spaces, look: wk.spaceListsLook(spaces), names: map[string]Owner{}}
-	for _, name := range spaces {
-		owner := taskmodel.GroupOwner(name)
+	for _, owner := range spaceListOwners(spaces) {
 		for _, l := range wk.TaskFiles.ReadLists(owner).Lists {
 			b.names[l.Name] = owner
 		}
@@ -162,7 +162,17 @@ func (wk *Wiki) spaceListNames() map[string]Owner {
 	return b.names
 }
 
-// spaceListBook: the made spaces' lists by name (spaceListNames), the
+// spaceListOwners: the owners in the task store of the main space and of
+// the made spaces spaces, whose registries spaceListNames reads.
+func spaceListOwners(spaces []string) []Owner {
+	owners := []Owner{taskmodel.SharedOwner}
+	for _, name := range spaces {
+		owners = append(owners, taskmodel.GroupOwner(name))
+	}
+	return owners
+}
+
+// spaceListBook: the spaces' lists by name (spaceListNames), the
 // spaces they were read from, and the look at their files taken before
 // they were read, so that a change while they were read makes the next
 // call read them again.
@@ -172,11 +182,11 @@ type spaceListBook struct {
 	names  map[string]Owner
 }
 
-// spaceListsLook: a word that is another one when the made spaces' lists
-// may have changed: spaces/ itself, each of spaces' registries by its time
-// and size (a change by hand too), and the task store's count of its own
-// writes to them (Word: two within one tick of the file system's clock).
-// A look at each file, not a read.
+// spaceListsLook: a word that is another one when the spaces' lists may
+// have changed: spaces/ itself, the main space's registry and each of
+// spaces' by its time and size (a change by hand too), and the task
+// store's count of its own writes to them (Word: two within one tick of
+// the file system's clock). A look at each file, not a read.
 func (wk *Wiki) spaceListsLook(spaces []string) string {
 	var b strings.Builder
 	add := func(st os.FileInfo) {
@@ -187,10 +197,10 @@ func (wk *Wiki) spaceListsLook(spaces []string) string {
 	}
 	add(wk.spacesFolderStat())
 	var places []taskfiles.Place
-	for _, name := range spaces {
-		st, _ := os.Stat(wk.TaskFiles.ListsPath(taskmodel.GroupOwner(name)))
+	for _, owner := range spaceListOwners(spaces) {
+		st, _ := os.Stat(wk.TaskFiles.ListsPath(owner))
 		add(st)
-		places = append(places, taskfiles.Place{Owner: taskmodel.GroupOwner(name)})
+		places = append(places, taskfiles.Place{Owner: owner})
 	}
 	return b.String() + wk.TaskFiles.Word(taskfiles.Everyone, places)
 }
