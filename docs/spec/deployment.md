@@ -1164,7 +1164,7 @@ It doesn't copy such a file: it reads it as a start would and writes what it und
 | An entry that names no user and no group of the imported settings, or can't be read | leaves it out, and says so: a later user or group of that name is in no space by its name alone |
 | A file that can't be read, or of a name no space has | passes it over, and says so: that space is no one's until an admin says who is in it |
 | Settings without users | passes every space's file over: without users nothing is asked |
-| A line of `spaces.log` that isn't one Zonewiki writes | leaves it out, and counts it |
+| A line of `spaces.log` that isn't one Zonewiki writes (its time no RFC 3339 one, its `by` neither empty nor a user's name, an entry a member list doesn't read, a name in `came_in` or `left` no user can have, a title no space can have) | leaves it out, and counts it: no forged line says who changed what |
 | A lock, a link or a folder where a file should be | not unpacked |
 | No space's file, in format 2 with users | the import says that every made space and the main space are no one's until an admin says who is in them; an archive in format 1 gets them at its first start, from the upgrade to `spaces/` |
 

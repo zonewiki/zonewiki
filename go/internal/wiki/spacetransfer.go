@@ -14,7 +14,9 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"slices"
 	"strings"
+	"time"
 	"zonewiki/internal/settingsfile"
 )
 
@@ -74,7 +76,9 @@ func ImportedSpaceFile(name, text string, s *Settings) (out string, left []strin
 // ImportedSpacesLog: the lines of a spaces.log from an archive that
 // Zonewiki reads as its own (a JSON object of a change to a space's file,
 // of a space's name), each written anew; any other line is left out, and
-// counted.
+// counted: one that says what Zonewiki never writes too (ownLogLine), so
+// no forged line says who changed what, nor carries what a reader of the
+// log would be shown as it is.
 func ImportedSpacesLog(raw []byte) (out string, left int) {
 	var b strings.Builder
 	sc := bufio.NewScanner(bytes.NewReader(raw))
@@ -83,7 +87,7 @@ func ImportedSpacesLog(raw []byte) (out string, left int) {
 		var line spaceLogLine
 		dec := json.NewDecoder(bytes.NewReader(sc.Bytes()))
 		dec.DisallowUnknownFields()
-		if dec.Decode(&line) != nil || !IsSpaceFile(line.Space) {
+		if dec.Decode(&line) != nil || !ownLogLine(line) {
 			left++
 			continue
 		}
@@ -95,4 +99,33 @@ func ImportedSpacesLog(raw []byte) (out string, left int) {
 		left++
 	}
 	return b.String(), left
+}
+
+// ownLogLine: line says only what Zonewiki writes into spaces.log: a
+// space's file's name, a time (RFC 3339), by Zonewiki or the host ("") or
+// a user's name, entries as a member list reads them (added, changed),
+// what was taken out by the name an entry has (an entry Zonewiki couldn't
+// read, which it logs as it was, is no such name, and its line is left
+// out too), users' names who came in or left, a title a space may have.
+func ownLogLine(line spaceLogLine) bool {
+	if _, err := time.Parse(time.RFC3339, line.At); err != nil || !IsSpaceFile(line.Space) ||
+		line.By != "" && !UserNameRE.MatchString(line.By) || line.Title != nil && spaceTitleBad(*line.Title) {
+		return false
+	}
+	for _, w := range append(slices.Clone(line.Added), line.Changed...) {
+		if _, ok := ParseSpaceEntry(w); !ok {
+			return false
+		}
+	}
+	for _, w := range line.Removed {
+		if e, ok := ParseSpaceEntry(w); !ok || e.Who != w {
+			return false
+		}
+	}
+	for _, w := range append(slices.Clone(line.CameIn), line.Left...) {
+		if !UserNameRE.MatchString(w) {
+			return false
+		}
+	}
+	return true
 }

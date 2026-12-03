@@ -42,3 +42,26 @@ func TestImportedSpacesLog(t *testing.T) {
 		t.Errorf("%q, %d left", out, left)
 	}
 }
+
+// An import leaves out a log line that says what Zonewiki never writes:
+// a time that is none, someone who can be no user, an entry that is none,
+// a name that can be no user's among who came in or left, a title that is
+// none.
+func TestImportedSpacesLogLeavesOutWhatZonewikiNeverWrites(t *testing.T) {
+	good := `{"at":"2026-01-02T10:00:00Z","by":"alice","space":"dev","added":["@dev:writes","bob:owns"],"removed":["carol"],"came_in":["dana"],"left":["erin"]}`
+	for _, bad := range []string{
+		`{"at":"not a time","by":"","space":"main","added":["everyone:writes"]}`,
+		`{"at":"2026-01-02T10:00:00Z","by":"Mallory <script>","space":"main"}`,
+		`{"at":"2026-01-02T10:00:00Z","by":"","space":"main","added":["anything at all \u001b[2J"]}`,
+		`{"at":"2026-01-02T10:00:00Z","by":"","space":"main","changed":["bob:rules"]}`,
+		`{"at":"2026-01-02T10:00:00Z","by":"","space":"main","removed":["x\u001b]0;y"]}`,
+		`{"at":"2026-01-02T10:00:00Z","by":"","space":"dev","came_in":["@dev"]}`,
+		`{"at":"2026-01-02T10:00:00Z","by":"","space":"dev","left":["Bob Smith"]}`,
+		`{"at":"2026-01-02T10:00:00Z","by":"","space":"dev","title":"a\u001b[2Jb"}`,
+	} {
+		out, left := ImportedSpacesLog([]byte(good + "\n" + bad + "\n"))
+		if out != good+"\n" || left != 1 {
+			t.Errorf("%s: %q, %d left", bad, out, left)
+		}
+	}
+}
