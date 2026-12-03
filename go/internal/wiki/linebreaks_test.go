@@ -3,6 +3,7 @@ package wiki
 import (
 	"strings"
 	"testing"
+	"zonewiki/internal/mdtext"
 )
 
 // lineBreaks: the line breaks a heading or a name may hold, each of which
@@ -77,6 +78,16 @@ func TestASpacesTitleWithALineBreakIsRefused(t *testing.T) {
 	for _, br := range lineBreaks {
 		if !spaceTitleBad("Team" + br + "@other.md") {
 			t.Errorf("%q: a space's title", br)
+		}
+	}
+}
+
+// The line an import adds to its home page names what was imported (an
+// archive's or a vault's name): its words keep no line break.
+func TestAnImportsLineHoldsNoLineBreak(t *testing.T) {
+	for _, br := range lineBreaks {
+		if line := importLine("vault", "vault/index", "My"+br+"@other.md"); mdtext.HasLineBreak(line) {
+			t.Errorf("%q: the import's line %q", br, line)
 		}
 	}
 }

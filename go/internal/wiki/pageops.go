@@ -1120,7 +1120,10 @@ func (wk *Wiki) importHome(user Asker, to ImportInto) (string, error) {
 // without what would end the link, or else the folder's name.
 func importLine(folder, index, from string) string {
 	label := strings.TrimSpace(strings.Map(func(r rune) rune {
-		if strings.ContainsRune("[]|", r) || r < ' ' || r == 0x7f {
+		switch {
+		case mdtext.LineBreak(r): // NEL, U+2028 and U+2029 too: the label stays on the home page's line
+			return ' '
+		case strings.ContainsRune("[]|", r) || r < ' ' || r == 0x7f:
 			return -1
 		}
 		return r
