@@ -131,7 +131,7 @@ func TestALimitKeptBeforeSpacesReachesWhatItDid(t *testing.T) {
 	// A name no space can have is no limit either: "dev main", read as
 	// two names, would give the main space it never named.
 	for _, bad := range []string{`"spaces": "dev"`, `"groups": "dev"`, `"spaces": [1]`, `"groups": {"dev": true}`,
-		`"spaces": ["dev main"]`, `"groups": ["dev main"]`, `"spaces": [""]`, `"spaces": ["Dev"]`, `"spaces": ["private"]`, `"groups": ["../dev"]`} {
+		`"spaces": ["dev main"]`, `"groups": ["dev main"]`, `"spaces": [""]`, `"spaces": ["Dev"]`, `"spaces": ["private"]`, `"groups": ["../dev"]`, `"groups": ["Dev"]`, `"groups": [""]`} {
 		writeGrants(t, wk, map[string]string{"bad": bad})
 		if _, err := wk.ReadGrants(); err == nil {
 			t.Errorf("%s: read", bad)
@@ -139,6 +139,47 @@ func TestALimitKeptBeforeSpacesReachesWhatItDid(t *testing.T) {
 		if g := wk.GrantOf("token-bad"); g != nil {
 			t.Errorf("%s: a connection, given %+v", bad, g.Less)
 		}
+	}
+}
+
+// An old limit may name a group's name no space can have (private, admins,
+// everyone): it gave no space, so it is dropped as read, and the limit is
+// written back as one the next read takes, the same. Were it kept, the
+// file's next write (a token's first use of the day writes the day) would
+// put it under "spaces", which no read takes, and no connection of
+// anyone's would be let in.
+func TestAnOldLimitDropsAGroupNameNoSpaceHas(t *testing.T) {
+	for _, group := range []string{"private", "admins", "everyone"} {
+		t.Run(group, func(t *testing.T) {
+			wk := membersWiki(t)
+			writeGrants(t, wk, map[string]string{
+				"old":   `"groups": ["dev", "` + group + `"]`,
+				"other": `"spaces": ["dev"]`,
+			})
+			if got := limitOf(t, wk, "old"); got != "dev main" {
+				t.Errorf("as kept: %q, want %q", got, "dev main")
+			}
+			if wk.GrantOf("token-other") == nil { // writes the day
+				t.Fatal("other: not let in on its first call")
+			}
+			if _, err := wk.ReadGrants(); err != nil {
+				t.Fatalf("written back, the file no longer reads: %v", err)
+			}
+			if got := limitOf(t, wk, "old"); got != "dev main" {
+				t.Errorf("written back: %q, want %q", got, "dev main")
+			}
+			for _, client := range []string{"old", "other"} {
+				if wk.GrantOf("token-"+client) == nil {
+					t.Errorf("%s: not let in after the write", client)
+				}
+			}
+			if _, _, err := wk.NewGrant("alice", "New", HashToken("c"), "example.org", Less{}); err != nil {
+				t.Errorf("no new connection can be allowed: %v", err)
+			}
+			if _, err := wk.ReadGrants(); err != nil {
+				t.Errorf("after a new connection, the file no longer reads: %v", err)
+			}
+		})
 	}
 }
 
