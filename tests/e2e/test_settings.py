@@ -58,19 +58,18 @@ def test_the_tabs_scroll_on_a_phone(new_page, wiki, users):
 
 
 def test_a_groups_buttons_are_on_its_line(page, wiki, users):
-    """New list and Manage… stand at the end of the group's line, and stay
-    where they are when Manage… unfolds under it."""
+    """Manage… stands at the end of the group's line, and stays where it is
+    when it unfolds under it."""
     sign_in(page).goto("/groups")
     row = page.locator("li[data-group=dev]")
-    name, new, manage = (box_of(row.locator(sel)) for sel in (".group-name", ".group-new .btn", ".group-manage > summary"))
-    for button in (new, manage):
-        assert button["y"] < name["y"] + name["height"] and name["y"] < button["y"] + button["height"]
-    assert name["x"] < new["x"] < manage["x"]
+    expect(row.locator(".group-new")).to_have_count(0)        # a group has no lists of its own: no New list
+    name, manage = (box_of(row.locator(sel)) for sel in (".group-name", ".group-manage > summary"))
+    assert manage["y"] < name["y"] + name["height"] and name["y"] < manage["y"] + manage["height"]
+    assert name["x"] < manage["x"]
     row.locator(".group-manage > summary").click()
     expect(row.get_by_role("button", name="Rename")).to_be_visible()
-    for sel, before in ((".group-new .btn", new), (".group-manage > summary", manage)):
-        after = box_of(row.locator(sel))
-        assert abs(after["x"] - before["x"]) <= 2 and abs(after["y"] - before["y"]) <= 2, sel
+    after = box_of(row.locator(".group-manage > summary"))
+    assert abs(after["x"] - manage["x"]) <= 2 and abs(after["y"] - manage["y"]) <= 2
     row.locator(".group-manage > summary").click()
     expect(row.get_by_role("button", name="Rename")).to_be_hidden()
 

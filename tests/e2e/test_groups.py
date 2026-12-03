@@ -258,12 +258,12 @@ def test_the_phones_bar_has_groups(alice, wiki):
 
 def test_make_a_group_say_who_is_in_it_and_rename_it(page, wiki, monkeypatch):
     """Someone in no group makes one from the user menu's Groups, is in it
-    and owns it; under Manage… they say who else is in it and what it is
-    called, and its page goes along with a new name."""
+    and owns it, and is back on Groups: a group is people, with no folder
+    or page. Under Manage… they say who else is in it and what it is
+    called, and a space whose member list names it names the new name."""
     monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "t1"), "bob": ("pw", "t2"), "carol": ("pw", "t3")})
     page.request.post("/login", form={"username": "bob", "password": "pw"})
     page.goto("/page/index")
-    expect(page.locator('.module-switch .module-link[data-module="groups"]')).to_have_count(0)     # in no group: no pill
     page.locator(".top-user").click()
     page.get_by_role("menuitem", name="Settings").click()   # Groups is a tab of the settings pages
     page.get_by_role("navigation", name="Settings").get_by_role("link", name="Groups").click()
@@ -274,19 +274,19 @@ def test_make_a_group_say_who_is_in_it_and_rename_it(page, wiki, monkeypatch):
     page.get_by_role("combobox", name="Who else is in it").press("Enter")              # the user offered: a pill
     expect(page.locator(".groups-new .pick-pill")).to_have_attribute("data-name", "alice")
     page.get_by_role("button", name="Make the group").click()
-    page.wait_for_url("**/page/spaces/apollo/index")                                   # on to its home, which asks what it is for
-    expect(page.locator(".page-content em").first).to_have_text("What is this group for? A team, a project: say it here in a line or two.")
-    page.goto("/groups")
+    expect(page.locator(".users-done")).to_have_text("Made the group apollo. A space whose member list names @apollo is its people's: no list names it yet.")
+    assert page.url.split("?")[0].endswith("/groups")                                   # back on Groups, no home page
+    assert not (wiki.root / "spaces/apollo").exists()
     row = page.locator('.groups-list li[data-group="apollo"]')
+    expect(row.locator(".group-name")).to_have_text("👥 apollo")
+    expect(row.locator(".group-name a")).to_have_count(0)                               # it links to nothing
     expect(row.locator(".group-who")).to_contain_text("alice, bob")
     expect(row.locator(".group-who")).to_contain_text("owned by bob")
-    expect(page.locator('.module-switch .module-link[data-module="groups"] .module-label')).to_have_text("apollo")   # the pill, by its name
-    # Its home, and a page there.
-    row.get_by_role("link", name="apollo").click()
-    page.wait_for_url("**/page/spaces/apollo/index")
-    wiki.write("spaces/apollo/roadmap", "# Roadmap\n")
-    # Manage…: carol in, alice out; then another name.
+    # A space naming it: the group's line says it, by the space's title.
+    assert page.request.post("/spaces", form={"name": "moon", "title": "The moon", "members": "@apollo"}).ok
     page.goto("/groups")
+    expect(row.locator(".group-pages")).to_have_text("in The moon")
+    # Manage…: carol in, alice out; then another name.
     row.locator("summary").click()
     people = row.get_by_role("combobox", name="People")
     row.get_by_role("button", name="Take out alice").click()
@@ -294,7 +294,7 @@ def test_make_a_group_say_who_is_in_it_and_rename_it(page, wiki, monkeypatch):
     people.press("Enter")
     expect(row.locator("label", has_text="People").locator(".pick-pill")).to_have_count(2)
     row.get_by_role("button", name="Save").first.click()
-    # Taking someone out takes the group's pages and lists from them: Save says whom first, and the second click saves.
+    # Taking someone out takes from them the spaces they are in only by it: Save says whom first, and the second click saves.
     sure = row.get_by_role("button", name="Yes, take out alice")
     expect(sure).to_be_visible()
     assert "apollo" in (wiki.root / ".zone" / "config").read_text().split("[user alice]")[1].split("[")[0]
@@ -306,9 +306,9 @@ def test_make_a_group_say_who_is_in_it_and_rename_it(page, wiki, monkeypatch):
     row.get_by_role("button", name="Rename").click()
     expect(page.locator(".users-done")).to_contain_text("The group is called artemis now")
     expect(page.locator(".groups-list .group-name")).to_have_text(["👥 artemis"])
-    assert (wiki.root / "spaces/artemis/roadmap.md").exists() and not (wiki.root / "spaces/apollo").exists()
-    page.goto("/page/spaces/artemis/roadmap")
-    expect(page.locator("h1 .group-mark")).to_have_text("👥 artemis")
+    moon = (wiki.root / ".zone/spaces/moon").read_text()
+    assert "@artemis" in moon and "@apollo" not in moon                                 # its people are where they were
+    assert (wiki.root / "spaces/moon/index.md").exists()                               # nothing moved
 
 
 def test_a_name_field_takes_only_users_and_groups_there_are(page, wiki, monkeypatch):
@@ -346,8 +346,7 @@ def test_a_name_field_takes_only_users_and_groups_there_are(page, wiki, monkeypa
     expect(form.locator(".pick-pill")).to_have_count(2)
     assert form.locator('input[name="people"]').input_value() == "bob, carol"
     form.get_by_role("button", name="Make the group").click()
-    page.wait_for_url("**/page/spaces/apollo/index")
-    page.goto("/groups")
+    expect(page.locator(".users-done")).to_contain_text("Made the group apollo.")   # back on Groups
     wait_ready(page)   # a new page: its pickers take focus once its code runs
     assert "groups = apollo" in (wiki.root / ".zone/config").read_text().split("[user carol]")[1]
     # An admin's Everyone in: the groups there are, less the group itself.
@@ -364,24 +363,23 @@ def test_a_name_field_takes_only_users_and_groups_there_are(page, wiki, monkeypa
     assert "[group dev]\nincludes = design" in (wiki.root / ".zone/config").read_text()
 
 
-def test_remove_a_group_and_move_its_pages_to_the_wiki(page, wiki, monkeypatch):
-    """Remove, under Manage… of a group you own: with pages it asks what
-    becomes of them, and moved they are in a folder of the wiki for everyone."""
+def test_remove_a_group_takes_it_out_of_the_spaces_naming_it(page, wiki, monkeypatch):
+    """Remove, under Manage… of a group you own, asks nothing about pages
+    (a group has none): the group goes, and a space whose member list
+    named it no longer does, its pages where they were."""
     monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "t1"), "bob": ("pw", "t2")})
     page.request.post("/login", form={"username": "alice", "password": "pw"})
     assert page.request.post("/groups", form={"name": "apollo", "people": "bob"}).ok
-    page.goto("/groups/apollo")                               # its home, made on the first visit
-    page.wait_for_url("**/page/spaces/apollo/index")
+    assert page.request.post("/spaces", form={"name": "moon", "members": "@apollo"}).ok
     page.goto("/groups")
     row = page.locator('.groups-list li[data-group="apollo"]')
     row.locator("summary").click()                            # Manage…
     form = row.locator(".group-remove form")
-    expect(form).to_contain_text("1 page will be seen and changed by everyone who uses this wiki")
-    form.get_by_role("button", name="Remove apollo").click()   # nothing chosen: the browser keeps the form
-    assert "[group apollo]" in (wiki.root / ".zone" / "config").read_text()
-    form.get_by_role("radio").first.check()
-    form.get_by_label("The folder the pages go to").fill("space")
+    expect(form).to_contain_text("no space's member list names it any more")
+    expect(form.get_by_role("radio")).to_have_count(0)
     form.get_by_role("button", name="Remove apollo").click()
-    expect(page.locator(".users-done")).to_contain_text("Removed the group apollo: its pages are in space/ now")
+    expect(page.locator(".users-done")).to_have_text("Removed the group apollo. No space's member list names it any more.")
     expect(page.locator('.groups-list li[data-group="apollo"]')).to_have_count(0)
-    assert (wiki.root / "space/index.md").exists() and not (wiki.root / "spaces/apollo").exists()
+    assert "[group apollo]" not in (wiki.root / ".zone" / "config").read_text()
+    assert "@apollo" not in (wiki.root / ".zone/spaces/moon").read_text()
+    assert (wiki.root / "spaces/moon/index.md").exists()
