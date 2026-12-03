@@ -392,6 +392,19 @@ func (wk *Wiki) CheckRename(user Asker, slug, newSlug string, asked bool) (path,
 	return path, newPath, err
 }
 
+// MoveAsk: the question a move of the page slug to newSlug asks of user
+// before it is made ("" when it asks none: a move inside one space, or one
+// refused). A door that asked and was sent back puts it again from the
+// names alone (the page's dialog, the editor's rename bar, Move to wiki), so
+// no question shown is any request's text.
+func (wk *Wiki) MoveAsk(user Asker, slug, newSlug string) string {
+	_, _, err := wk.CheckRename(user, slug, newSlug, false)
+	if ask := (*AskError)(nil); errors.As(err, &ask) {
+		return ask.Text()
+	}
+	return ""
+}
+
 // checkTarget: why the page slug, which user may write (the door asked),
 // can't move to newSlug, a new name for it, if not: a folder Zonewiki
 // skips, a place user doesn't write in (another user's personal space, a

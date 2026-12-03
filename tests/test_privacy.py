@@ -448,7 +448,8 @@ def test_quicknotes_are_private(alice, wiki):
 
 def test_move_to_wiki_makes_a_private_note_shared(alice, wiki):
     resp = alice.post(f"/promote/{NOTE}", data={"folder": "ideas", "name": "Idea"}, headers=HOST)
-    assert "promote_ask=" in resp.headers["Location"] and (wiki / f"{NOTE}.md").exists()     # asked first
+    assert "promote_to=ideas" in resp.headers["Location"] and (wiki / f"{NOTE}.md").exists()     # asked first
+    assert "Yes, move it" in alice.get(resp.headers["Location"], headers=HOST).get_data(as_text=True)
     resp = alice.post(f"/promote/{NOTE}", data={"folder": "ideas", "name": "Idea", "confirmed": "ideas/idea"}, headers=HOST)
     assert resp.headers["Location"] == "/page/ideas/idea"
     assert (wiki / "ideas/idea.md").exists() and not (wiki / f"{NOTE}.md").exists()
@@ -462,7 +463,8 @@ def test_an_old_shared_note_goes_into_private_only_once_asked(alice, wiki):
     (wiki / f"{note}.md").write_text("# Old\n")
     (wiki / "log.md").write_text(f"# Log\n\nSee [[{note}]].\n")
     resp = alice.post(f"/promote/{note}", data={"folder": "spaces/~alice", "name": "old"}, headers=HOST)
-    assert "promote_ask=" in resp.headers["Location"] and "bob will no longer see" in unquote(resp.headers["Location"]).replace("+", " ")
+    assert "promote_to=" in resp.headers["Location"]
+    assert "bob will no longer see" in alice.get(resp.headers["Location"], headers=HOST).get_data(as_text=True)
     assert (wiki / f"{note}.md").exists() and f"[[{note}]]" in (wiki / "log.md").read_text()
     # Into a shared folder it goes unasked, links following: the same space.
     alice.post(f"/promote/{note}", data={"folder": "notes", "name": "old"}, headers=HOST)

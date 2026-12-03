@@ -162,7 +162,7 @@ function promotedSlug(folder, name, date) {
     });
     document.getElementById('page-promote-cancel').addEventListener('click', () => promote.close());
     closeOnBackdropClick(promote);
-    reopenWithError(promote, openPromote, 'promote_error', 'promote_ask', 'promote_to', 'promote_link');
+    reopenWithError(promote, openPromote, 'promote_error', 'promote_to', 'promote_link');
   }
 
   // Append to page (notes): the page, then the section's heading.
@@ -243,7 +243,7 @@ function promotedSlug(folder, name, date) {
     if (rename.hasAttribute('data-open')) {
       openRename();
       const url = new URL(location.href);
-      for (const name of ['rename_error', 'rename_name', 'rename_ask']) url.searchParams.delete(name);
+      for (const name of ['rename_error', 'rename_name']) url.searchParams.delete(name);
       history.replaceState(null, '', url);
     }
   }

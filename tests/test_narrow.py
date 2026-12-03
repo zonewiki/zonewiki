@@ -6,10 +6,11 @@ Through every door: Rename (the page's dialog and the editor's), a
 folder's move, Share… and Make shared…, Move to wiki, an assistant's
 rename_page and file_note."""
 
+import html
 import re
 import subprocess
 import time
-from urllib.parse import parse_qs, unquote, urlparse
+from urllib.parse import parse_qs, quote, unquote, urlparse
 
 import pytest
 
@@ -42,9 +43,19 @@ def query(resp, name):
     return parse_qs(urlparse(resp.headers.get("Location", "")).query).get(name, [""])[0]
 
 
-def asked(resp):
-    """What a rename asks before it is made ("" when it asks nothing)."""
-    return query(resp, "rename_ask")
+def asked(client, resp):
+    """What a rename asks before it is made ("" when it asks nothing): the
+    dialog it goes back to, its question put by the server from the name
+    the redirect carries."""
+    if not query(resp, "rename_name") or query(resp, "rename_error"):
+        return ""
+    return question(client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True))
+
+
+def question(body):
+    """The move's question a page view or the editor shows ("" for none)."""
+    m = re.search(r'class="[^"]*rename-ask" role="alert">([^<]*)<', body)
+    return html.unescape(m.group(1)) if m else ""
 
 
 def refused(resp):
@@ -88,7 +99,8 @@ def wiki(client, git_wiki_dir, monkeypatch):
 
 def test_who_writes_in_both_moves_a_page_and_is_asked_first(client, wiki):
     resp = rename(client, "plans", "spaces/dev/plans")
-    said = asked(resp)
+    said = asked(client, resp)
+    assert set(parse_qs(urlparse(resp.headers["Location"]).query)) == {"rename_name"}, resp.headers["Location"]
     # Who loses it, by name, and the space it goes to by its list.
     assert said.startswith("bob, dana and erin will no longer see “plans”: in dev, @dev sees it."), said
     assert (wiki / "plans.md").exists() and not (wiki / "spaces/dev/plans.md").exists()
@@ -97,18 +109,18 @@ def test_who_writes_in_both_moves_a_page_and_is_asked_first(client, wiki):
     assert 'name="confirmed" value="spaces/dev/plans"' in body and "Yes, move it" in body and "will no longer see" in body
     # A yes to another name is no yes to this one, nor is Share…'s old word.
     for wrong in ("spaces/dev/other", "share", "plans"):
-        assert asked(rename(client, "plans", "spaces/dev/plans", confirmed=wrong)), wrong
+        assert asked(client, rename(client, "plans", "spaces/dev/plans", confirmed=wrong)), wrong
     assert (wiki / "plans.md").exists()
     resp = rename(client, "plans", "spaces/dev/plans", confirmed="spaces/dev/plans")
     assert resp.headers["Location"] == "/page/spaces/dev/plans"
     assert (wiki / "spaces/dev/plans.md").exists() and not (wiki / "plans.md").exists()
     assert "[[spaces/dev/plans|plans]]" in (wiki / "notes/b.md").read_text()             # links follow, in their words
     # Back to more people, asked too, with who gains it.
-    said = asked(rename(client, "spaces/dev/plans", "plans"))
+    said = asked(client, rename(client, "spaces/dev/plans", "plans"))
     assert said == ("“spaces/dev/plans” will be seen by everyone and admins (the main space). Now @dev sees it. "
                     "New to it: bob, dana and erin."), said
     # Between two spaces of overlapping lists: who loses it and who gains it.
-    said = asked(rename(client, "spaces/dev/plans", "spaces/ops/plans"))
+    said = asked(client, rename(client, "spaces/dev/plans", "spaces/ops/plans"))
     assert said.startswith("carol and vera will no longer see “spaces/dev/plans”, and bob will: in ops, @ops sees it."), said
 
 
@@ -116,7 +128,7 @@ def test_an_editor_takes_a_page_from_the_others_asked_first(client, wiki):
     """No further rule for a move to fewer people: erin, an editor in no
     space, takes a page everyone sees into her own, asked first."""
     sign_in(client, "erin")
-    assert "will no longer see “plans”: in the personal space of erin, erin sees it." in asked(rename(client, "plans", "spaces/~erin/plans"))
+    assert "will no longer see “plans”: in the personal space of erin, erin sees it." in asked(client, rename(client, "plans", "spaces/~erin/plans"))
     assert rename(client, "plans", "spaces/~erin/plans", confirmed="spaces/~erin/plans").headers["Location"] == "/page/spaces/~erin/plans"
 
 
@@ -129,7 +141,7 @@ def test_a_page_its_sharer_shared_and_others_changed_is_taken_back_alike(client,
     sign_in(client, "bob")
     assert client.post("/api/save/draft", data={"content": "# Draft\n\nHers, and bob's.\n"}, headers=HOST).status_code == 200
     sign_in(client, "alice")
-    assert "will no longer see “draft”" in asked(rename(client, "draft", "spaces/~alice/draft"))
+    assert "will no longer see “draft”" in asked(client, rename(client, "draft", "spaces/~alice/draft"))
     assert rename(client, "draft", "spaces/~alice/draft", confirmed="spaces/~alice/draft").headers["Location"] == "/page/spaces/~alice/draft"
     # bob does the same with a page someone else wrote.
     sign_in(client, "bob")
@@ -150,7 +162,7 @@ def test_an_admin_moves_only_where_they_write(client, wiki):
     assert resp.get_data(as_text=True).replace("spaces/dev/", "spaces/nothere/") == missing.get_data(as_text=True)
     assert (wiki / "plans.md").exists() and (wiki / "spaces/dev/roadmap.md").exists()
     # Into her own, asked as anyone is.
-    assert asked(rename(client, "plans", "spaces/~dana/plans"))
+    assert asked(client, rename(client, "plans", "spaces/~dana/plans"))
 
 
 def test_who_writes_in_one_only_moves_nothing_between_them(client, wiki):
@@ -175,6 +187,26 @@ def test_a_rename_within_a_space_asks_nothing(client, wiki):
     assert rename(client, "plans", "plans-2026").headers["Location"] == "/page/plans-2026"
     assert rename(client, "notes/a", "archive/a").headers["Location"] == "/page/archive/a"
     assert rename(client, "spaces/dev/roadmap", "spaces/dev/later/roadmap").headers["Location"] == "/page/spaces/dev/later/roadmap"
+
+
+def test_the_question_is_the_servers_not_the_links(client, wiki):
+    """A link can't put a question of its own, in the page's dialog, the
+    editor's rename bar or Move to wiki's: whatever it says, the question
+    shown is the one the server puts of the name it carries."""
+    fake = "Nobody new will see it: the same people see it there."
+    for url in (f"/page/plans?rename_name=spaces/~alice/plans&rename_ask={quote(fake)}",
+                f"/edit/plans?rename_name=spaces/~alice/plans&rename_ask={quote(fake)}"):
+        body = client.get(url, headers=HOST).get_data(as_text=True)
+        assert fake not in body, url
+        assert question(body).startswith("bob, carol, dana, erin and vera will no longer see “plans”"), url
+    # A name inside the space asks nothing, whatever the link says.
+    body = client.get(f"/page/plans?rename_name=plans-2026&rename_ask={quote(fake)}", headers=HOST).get_data(as_text=True)
+    assert fake not in body and not question(body) and 'name="confirmed"' not in body
+    note = note_of(client, "Standup")
+    body = client.get(f"/page/{note}?promote_to=spaces/dev/standup&promote_ask={quote(fake)}", headers=HOST).get_data(as_text=True)
+    assert fake not in body and question(body) == f"“{note}” will be seen by @dev (dev). Now alice sees it. New to it: carol and vera."
+    body = client.get(f"/page/{note}?promote_to=spaces/~alice/standup&promote_ask={quote(fake)}", headers=HOST).get_data(as_text=True)
+    assert fake not in body and not question(body) and 'name="confirmed"' not in body
 
 
 # ── An assistant ────────────────────────────────────────────────────────────
@@ -245,7 +277,7 @@ def test_share_offers_the_spaces_she_writes_in_each_with_its_question(client, wi
     assert 'name="confirmed"' not in body.split('id="page-privacy-dialog"', 1)[1].split("</dialog>", 1)[0]
     # The old word confirms nothing: asked, not moved.
     resp = client.post("/rename/spaces/~alice/idea", data={"from": "page", "new_name": "spaces/dev/idea", "confirmed": "share"}, headers=HOST)
-    assert asked(resp) and (wiki / "spaces/~alice/idea.md").exists()
+    assert asked(client, resp) and (wiki / "spaces/~alice/idea.md").exists()
     # A choice is the yes to it.
     resp = client.post("/rename/spaces/~alice/idea", data={"from": "page", "share_to": "spaces/dev/idea"}, headers=HOST)
     assert resp.headers["Location"] == "/page/spaces/dev/idea" and (wiki / "spaces/dev/idea.md").exists()
@@ -292,18 +324,20 @@ def test_move_to_wiki_asks_and_offers_the_spaces_she_writes_in(client, wiki):
     assert "spaces/dev" in folders and "spaces/ops" in folders and "notes" in folders and "spaces/~alice" in folders
     assert not [f for f in folders if f.startswith("spaces/") and f.split("/")[1] not in ("dev", "ops", "~alice")], folders
     resp = client.post(f"/promote/{note}", data={"folder": "spaces/dev", "name": "standup", "link_from": "spaces/dev/roadmap"}, headers=HOST)
-    said = unquote(query(resp, "promote_ask"))
-    assert said == f"“{note}” will be seen by @dev (dev). Now alice sees it. New to it: carol and vera.", said
+    # The redirect names where it would go, nothing more: the question is the server's.
     assert query(resp, "promote_to") == "spaces/dev/standup" and (wiki / f"{note}.md").exists()
+    assert set(parse_qs(urlparse(resp.headers["Location"]).query)) == {"promote_to", "promote_link"}, resp.headers["Location"]
     # The dialog comes back filled in, with the question; the yes confirms that name.
     body = client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True)
+    said = question(body)
+    assert said == f"“{note}” will be seen by @dev (dev). Now alice sees it. New to it: carol and vera.", said
     dialog = body.split('id="page-promote-dialog"', 1)[1].split("</dialog>", 1)[0]
     assert "data-open" in body.split('id="page-promote-dialog"', 1)[1][:200]
     assert 'name="confirmed" value="spaces/dev/standup"' in dialog and 'value="spaces/dev"' in dialog and 'value="standup"' in dialog
     assert 'value="spaces/dev/roadmap" data-edited="1"' in dialog and "Yes, move it" in dialog and "New to it: carol and vera." in dialog
     # A yes to another name is none.
     resp = client.post(f"/promote/{note}", data={"folder": "spaces/ops", "name": "standup", "confirmed": "spaces/dev/standup"}, headers=HOST)
-    assert query(resp, "promote_ask") and (wiki / f"{note}.md").exists()
+    assert query(resp, "promote_to") == "spaces/ops/standup" and (wiki / f"{note}.md").exists()
     resp = client.post(f"/promote/{note}", data={"folder": "spaces/dev", "name": "standup", "confirmed": "spaces/dev/standup"}, headers=HOST)
     assert resp.headers["Location"] == "/page/spaces/dev/standup" and (wiki / "spaces/dev/standup.md").exists()
     # Into her own space it stays where it is: nothing to ask.
@@ -360,7 +394,7 @@ def test_a_narrowed_main_space_is_moved_into_and_out_of_by_its_people_alone(clie
     body = client.get("/page/spaces/~erin/trip", headers=HOST).get_data(as_text=True)
     assert "share_to" not in body and "Make shared…" not in body
     sign_in(client, "alice")
-    assert asked(rename(client, "plans", "spaces/dev/plans")).startswith(
-        "“plans” will be seen by @dev (dev). Now alice and carol see it. New to it: vera."), asked(rename(client, "plans", "spaces/dev/plans"))
-    assert asked(rename(client, "spaces/dev/roadmap", "roadmap")).startswith(
+    assert asked(client, rename(client, "plans", "spaces/dev/plans")).startswith(
+        "“plans” will be seen by @dev (dev). Now alice and carol see it. New to it: vera."), asked(client, rename(client, "plans", "spaces/dev/plans"))
+    assert asked(client, rename(client, "spaces/dev/roadmap", "roadmap")).startswith(
         "vera will no longer see “spaces/dev/roadmap”: in the main space, alice and carol see it.")

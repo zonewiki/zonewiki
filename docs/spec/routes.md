@@ -60,7 +60,7 @@ It points every link to `slug` on `on` at `target` and redirects to `target`'s p
 
 #### Renaming into another place
 
-A name in another place (who sees the page changes) comes back with `rename_ask` until `confirmed` is that name; `share_to=<name>` from Share… and Make shared…, which showed that name's question, is the name and the yes at once.
+A name in another place (who sees the page changes) comes back with `rename_name` (the name alone; the page view or editor puts its question again) until `confirmed` is that name; `share_to=<name>` from Share… and Make shared…, which showed that name's question, is the name and the yes at once.
 
 ### Note routes
 

@@ -814,13 +814,13 @@ type pageMenuView struct {
 	TellNames               []string         // Tell…: who else reads the page and can be told of it (tell.go)
 	TellGroups              []wiki.TellGroup // and the reader's groups with some of them in
 	RenameError, RenameName string
-	RenameAsk               string             // a rename to another space, asked first: what it would do (the form then confirms RenameName)
+	RenameAsk               string             // a rename to another space, asked first: what it would do, put again of RenameName (renameAsk), which the form then confirms
 	SharedTarget            *wiki.ShareTarget  // Make shared…: where the private page would go, the main space alone (nil: not offered)
 	ShareTargets            []wiki.ShareTarget // Share…: the spaces the page can go to, more than one, or from any space but the personal one
 	Date                    string             // the note's date, to keep in front of its name
 	Folders                 []wiki.FolderChoice
 	PromoteError            string
-	PromoteAsk              string // Move to wiki to another space, asked first: what it would do
+	PromoteAsk              string // Move to wiki to another space, asked first: what it would do, put again of PromoteTo
 	PromoteTo               string // and the name it was asked of, which the form then confirms
 	PromoteFolder           string // that name's folder and its own name, to fill the dialog in with
 	PromoteName             string
@@ -835,7 +835,10 @@ func (sv *Server) pageMenu(rq *wiki.Req, slug, title string, q url.Values) *page
 	visits := rq.Who().Name == wiki.Visitor
 	m := &pageMenuView{Slug: slug, Title: title, Git: sv.wk.Cfg.GitEnabled, Quicknote: sv.wk.IsQuicknote(slug) && !visits,
 		Renamable: !sv.wk.IsProtected(slug) && sv.wk.CanWrite(rq.Who(), slug) && !visits, RenameError: q.Get("rename_error"),
-		RenameName: q.Get("rename_name"), RenameAsk: q.Get("rename_ask")}
+		RenameName: q.Get("rename_name")}
+	if m.Renamable {
+		m.RenameName, m.RenameAsk = sv.renameAsk(rq.Who(), slug, m.RenameName, m.RenameError)
+	}
 	if m.Watches = sv.wk.MayWatch(rq.Who()) && sv.wk.Cfg.GitEnabled && !sv.wk.IsQuicknote(slug); m.Watches {
 		w := sv.wk.WatchesOf(rq.Who().Name)
 		_, m.Watching = w.Watch[slug]
@@ -871,7 +874,12 @@ func (sv *Server) pageMenu(rq *wiki.Req, slug, title string, q url.Values) *page
 		m.Date = wiki.NoteDate(slug)
 		m.Folders = sv.wk.FolderChoices(rq)
 		m.PromoteError, m.AppendError = q.Get("promote_error"), q.Get("append_error")
-		if m.PromoteAsk, m.PromoteTo = q.Get("promote_ask"), q.Get("promote_to"); m.PromoteAsk != "" && m.PromoteTo != "" {
+		// The question is put again here, of the name the redirect carries:
+		// none is read from the request.
+		if to := q.Get("promote_to"); to != "" && !sv.wk.IsQuicknote(to) {
+			m.PromoteTo, m.PromoteAsk = to, sv.wk.MoveAsk(rq.Who(), slug, to)
+		}
+		if m.PromoteAsk != "" {
 			m.PromoteFolder, m.PromoteName = path.Dir(m.PromoteTo), path.Base(m.PromoteTo)
 			if m.PromoteFolder == "." {
 				m.PromoteFolder = ""
@@ -884,6 +892,23 @@ func (sv *Server) pageMenu(rq *wiki.Req, slug, title string, q url.Values) *page
 		m.WikiPages = pages
 	}
 	return m
+}
+
+// renameAsk: the rename dialog's (the page view's, the editor's bar) name
+// and question, sent back to it by renamePage with the name alone (name,
+// the request's rename_name; refused, its rename_error, and no question):
+// the question of a move to another space is put again from the names, so
+// a link can't put one of its own beside the yes. The name comes back as
+// the slug the question is of, which the form then confirms.
+func (sv *Server) renameAsk(user wiki.Asker, slug, name, refused string) (string, string) {
+	if name == "" || refused != "" {
+		return name, ""
+	}
+	newSlug := mdtext.ToSlug(strings.TrimSpace(name))
+	if ask := sv.wk.MoveAsk(user, slug, newSlug); ask != "" {
+		return newSlug, ask
+	}
+	return name, ""
 }
 
 // mayDiscuss: the page's ⋯ menu has Discuss… (a task that links to the

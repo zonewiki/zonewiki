@@ -357,7 +357,8 @@ def test_a_page_moves_between_spaces_she_writes_in(client, wiki, old, new, why):
     resp = client.post(f"/rename/{old}", data={"new_name": new}, headers=HOST)
     if ok and placeof(old) != placeof(new):
         # Rename says who will see it and who no longer will, and asks; sent again with that name it moves.
-        assert "rename_ask=" in resp.headers["Location"] and (wiki / f"{old}.md").exists(), resp.headers["Location"]
+        assert "rename_name=" in resp.headers["Location"] and (wiki / f"{old}.md").exists(), resp.headers["Location"]
+        assert "Yes, move it" in client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True)
         resp = client.post(f"/rename/{old}", data={"new_name": new, "confirmed": new}, headers=HOST)
     assert (wiki / f"{new}.md").exists() == ok and (wiki / f"{old}.md").exists() != ok, resp.get_data(as_text=True)[:300]
     if not ok:

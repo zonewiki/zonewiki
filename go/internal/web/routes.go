@@ -333,7 +333,7 @@ type editView struct {
 	CanRename, CanDelete        bool
 	Git                         bool
 	RenameError, RenameName     string
-	RenameAsk                   string   // a rename to another space, asked first: what it would do (the form then confirms that name)
+	RenameAsk                   string   // a rename to another space, asked first: what it would do, put again of RenameName (renameAsk), which the form then confirms
 	PrivateOffer                string   // a new shared page from a private one, or a group's: the slug in that folder to link instead
 	OfferGroup                  string   // the group whose folder PrivateOffer is in ("": the user's own)
 	OfferOn                     string   // the page whose link led here, when Make it … can point that link at PrivateOffer ("": the note only says how)
@@ -476,16 +476,20 @@ func (sv *Server) editViewOf(rq *wiki.Req, a *editAsked, left *leftDraftView) *e
 	if hasSection {
 		extra = wiki.Crumb{Label: "§ " + strconv.Itoa(section), Href: ""}
 	}
-	return &editView{Slug: slug,
+	v := &editView{Slug: slug,
 		PageTitle: a.title, Content: content, OnlyTitle: onlyTitle,
 		HasSection: hasSection, Section: section, SectionHeading: heading, StartChar: start, EndChar: end, FileHash: fileHash,
 		// A visitor (a public wiki) edits and makes pages, and moves none.
 		CanRename: editable && !sv.wk.IsProtected(slug) && rq.User.Name != wiki.Visitor, CanDelete: editable && !sv.wk.IsProtected(slug) && rq.User.Name != wiki.Visitor,
-		Git: sv.wk.Cfg.GitEnabled, RenameError: q.Get("rename_error"), RenameName: q.Get("rename_name"), RenameAsk: q.Get("rename_ask"), LeftDraft: left,
+		Git: sv.wk.Cfg.GitEnabled, RenameError: q.Get("rename_error"), RenameName: q.Get("rename_name"), LeftDraft: left,
 		PrivateOffer: offer.private, OfferGroup: offer.group, OfferOn: offer.on, SameName: offer.sameName, LinkOn: q.Get("on"), Paste: sv.pasteHint(rq, q.Get("paste"), q.Get("copied") == "1"),
 		TaskLists:      slices.Sorted(maps.Keys(rq.TaskLists(sv.wk))),
 		BreadcrumbHTML: sv.buildBreadcrumb(rq, slug, a.title, "", "", extra),
 		TasksHTML:      sv.editorTasksHTML(rq, slug)}
+	if v.CanRename {
+		v.RenameName, v.RenameAsk = sv.renameAsk(rq.Who(), slug, v.RenameName, v.RenameError)
+	}
+	return v
 }
 
 // newPageOffer: what the editor of a new page offers besides making it
@@ -873,7 +877,8 @@ func (sv *Server) renamePage(w http.ResponseWriter, r *http.Request) {
 	asked := shared != "" || r.PostFormValue("confirmed") == newSlug
 	_, _, err := sv.wk.RenamePageOp(userOf(r), slug, newSlug, "", asked)
 	if ask := (*wiki.AskError)(nil); errors.As(err, &ask) {
-		http.Redirect(w, r, back+"?rename_name="+quote(newSlug)+"&rename_ask="+url.QueryEscape(ask.Text()), http.StatusFound)
+		// The name alone: the dialog puts the question again (renameAsk).
+		http.Redirect(w, r, back+"?rename_name="+quote(newSlug), http.StatusFound)
 		return
 	}
 	if _, err = wiki.Partly(err); err != nil {
@@ -941,8 +946,8 @@ func (sv *Server) promotePage(w http.ResponseWriter, r *http.Request) {
 	to := mdtext.PromotedSlug(folder, name, date)
 	newSlug, _, err := sv.wk.MoveQuicknote(userOf(r), slug, folder, name, keepDate, "", to != "" && r.PostFormValue("confirmed") == to)
 	if ask := (*wiki.AskError)(nil); errors.As(err, &ask) {
-		http.Redirect(w, r, mdtext.PathURL("page", slug)+"?promote_to="+url.QueryEscape(to)+"&promote_link="+url.QueryEscape(rawLink)+
-			"&promote_ask="+url.QueryEscape(ask.Text()), http.StatusFound)
+		// The name alone: the page view puts the question again (pageMenu).
+		http.Redirect(w, r, mdtext.PathURL("page", slug)+"?promote_to="+url.QueryEscape(to)+"&promote_link="+url.QueryEscape(rawLink), http.StatusFound)
 		return
 	}
 	_, err = wiki.Partly(err)

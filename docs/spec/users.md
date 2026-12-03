@@ -1675,8 +1675,8 @@ and of the people who no longer sees the page and who sees it for the first time
 A folder's move asks once for all its pages ("2 pages (notes/a …)").
 The asker writes in both spaces, so they see both lists; to anyone else the question is never put.
 
-In the browser the rename dialog (and the editor's rename bar) comes back with the question (`rename_ask`) and **Yes, move it**: the form sent again with `confirmed=<that name>` is the yes, and a yes to one name is none to another.
-Move to wiki comes back the same way (`promote_ask`, `promote_to`), filled in with that name; Share… and Make shared… show each place's question beside it, so choosing one is the yes (`share_to`).
+In the browser the rename dialog (and the editor's rename bar) comes back with the name alone (`rename_name`), the question put again by the server of that name, and **Yes, move it**: the form sent again with `confirmed=<that name>` is the yes, and a yes to one name is none to another.
+Move to wiki comes back the same way (`promote_to`), filled in with that name; no question shown is read from a request, so a link can't put one of its own beside the yes; Share… and Make shared… show each place's question beside it, so choosing one is the yes (`share_to`).
 An assistant is told the question in the refusal of its first try ("Not moved: … call again with confirm="spaces/dev/plans"."), and passes `confirm=<the new name>` with the second.
 
 **What those left out keep** is what they had: the page's history is read by its path, so its versions up to the move are theirs to read (and a link to it on a page they see is plain text from then on); nothing written after reaches them.

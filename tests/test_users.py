@@ -359,8 +359,8 @@ class TestMakeShared:
                 data["from"] = "page"
             resp = alice.post(url, data=data, headers=HOST)
             loc = resp.headers["Location"]
-            assert resp.status_code == 302 and loc.startswith(back + "?rename_name=spaces/~alice/ideas&rename_ask=")
-            assert "will+no+longer+see" in loc or "will%20no%20longer%20see" in loc
+            assert resp.status_code == 302 and loc == back + "?rename_name=spaces/~alice/ideas"
+            assert "will no longer see" in alice.get(loc, headers=HOST).get_data(as_text=True)
         assert (git_wiki_dir / "ideas.md").exists() and not (git_wiki_dir / "spaces/~alice/ideas.md").exists()
         assert (git_wiki_dir / "plans.md").read_text() == before and authors(git_wiki_dir)[0] == head
         body = alice.get("/page/ideas?rename_error=x&rename_name=spaces/~alice/ideas", headers=HOST).get_data(as_text=True)
@@ -653,7 +653,8 @@ class TestSharedNewPage:
         folder, asked first, also after someone else changed it."""
         alice.post("/api/save/garden", data={"content": "# Garden\n\nbeds\n"}, headers=HOST)
         resp = alice.post("/rename/garden", data={"new_name": "spaces/~alice/garden"}, headers=HOST)
-        assert "rename_ask=" in resp.headers["Location"] and "bob" in resp.headers["Location"]
+        assert "rename_name=" in resp.headers["Location"]
+        assert "bob" in alice.get(resp.headers["Location"], headers=HOST).get_data(as_text=True).split('rename-ask" role="alert">', 1)[1].split("<", 1)[0]
         assert (git_wiki_dir / "garden.md").exists() and not (git_wiki_dir / "spaces/~alice/garden.md").exists()
         login(alice, "bob", "bob-pw")
         alice.post("/api/save/garden", data={"content": "# Garden\n\nbeds and bob's\n"}, headers=HOST)
