@@ -329,13 +329,15 @@ func (wk *Wiki) spaceToManage(user Asker, name string) (Space, Place, error) {
 	return sp, p, nil
 }
 
-// membersAsk: what changing the space sp (at p) to the entries would do
-// to who sees it, as a question: whom it takes the space from and whom it
-// shows it to, and for the main space how many pages go dark for who
-// loses it; nil when it does neither (a role changed between writes and
-// owns, an entry that takes in nobody new).
-func (wk *Wiki) membersAsk(sp Space, p Place, entries []SpaceEntry) *said {
-	now, after := wk.PlaceSeers(p), wk.listPeople(sp.Name, entries)
+// membersAsk: what changing the space sp's list (as sp has it) to the
+// entries would do to who sees it, as a question: whom it takes the space
+// from and whom it shows it to, and for the main space how many pages go
+// dark for who loses it; nil when it does neither (a role changed between
+// writes and owns, an entry that takes in nobody new). facts: who loses
+// and who gains it, by name, which the question says by their number
+// past spaceNamedMost: what a yes to it is a yes to (spaceMembersChoice).
+func (wk *Wiki) membersAsk(sp Space, entries []SpaceEntry) (*said, string) {
+	now, after := SortedKeys(wk.listPeople(sp.Name, sp.Entries)), wk.listPeople(sp.Name, entries)
 	var lose, gain []string
 	for _, name := range now {
 		if !after[name].in() {
@@ -361,9 +363,9 @@ func (wk *Wiki) membersAsk(sp Space, p Place, entries []SpaceEntry) *said {
 	case len(gain) > 0:
 		ask = msgSpaceShowsTo.With(peopleSaid(gain), sp.Title)
 	default:
-		return nil
+		return nil, ""
 	}
-	return &ask
+	return &ask, "lose " + strings.Join(lose, ",") + "\ngain " + strings.Join(gain, ",")
 }
 
 // SpaceMembersOp sets the member list of the space name to entries, for
@@ -372,10 +374,13 @@ func (wk *Wiki) membersAsk(sp Space, p Place, entries []SpaceEntry) *said {
 // shows it to anyone new, is asked first (AskError) unless confirmed is the
 // yes to this change from the list it has now (SpaceMembersYes): a yes to
 // one list is none to another, nor to the same list once another owner
-// has changed it meanwhile. It holds at the people's next request.
+// has changed it meanwhile, nor once the people it named have changed.
+// The question is asked, and its yes checked, on the list in the space's
+// file under its lock, the lock the write is made under: another owner's
+// change written meanwhile, taken up yet or not, is never undone unasked.
+// It holds at the people's next request.
 func (wk *Wiki) SpaceMembersOp(user Asker, name string, entries []SpaceEntry, confirmed string) error {
-	sp, p, err := wk.spaceToManage(user, name)
-	if err != nil {
+	if _, _, err := wk.spaceToManage(user, name); err != nil {
 		return err
 	}
 	if err := CheckSpaceEntries(wk.Settings(), entries); err != nil {
@@ -384,26 +389,34 @@ func (wk *Wiki) SpaceMembersOp(user Asker, name string, entries []SpaceEntry, co
 	if !keepsOwner(entries) {
 		return Refuse(msgSpaceKeepsOwner)
 	}
-	if ask := wk.membersAsk(sp, p, entries); ask != nil && confirmed != spaceMembersChoice(sp.Entries, entries) {
-		return &AskError{said: *ask}
-	}
-	return wk.SetSpaceMembers(user.Name, name, entries)
+	return wk.editSpaceMembers(user.Name, name, func(was Space) ([]SpaceEntry, error) {
+		if was.Ended {
+			return nil, ErrNotFound // ended meanwhile: no one's to manage
+		}
+		if ask, facts := wk.membersAsk(was, entries); ask != nil && confirmed != spaceMembersChoice(was.Entries, entries, facts) {
+			return nil, &AskError{said: *ask, facts: facts}
+		}
+		return entries, nil
+	})
 }
 
 // SpaceMembersYes: what a yes to setting the space name's member list to
 // entries is (SpaceMembersOp), for the form that says yes: a digest of
-// the list it has now and the new one (spaceMembersChoice).
+// the list its file has now, the new one and the people the question
+// names (spaceMembersChoice).
 func (wk *Wiki) SpaceMembersYes(name string, entries []SpaceEntry) string {
-	sp, _ := wk.spaceOf(name)
-	return spaceMembersChoice(sp.Entries, entries)
+	was := readSpace(wk.StatePath(spaceFilesDir, name), name)
+	_, facts := wk.membersAsk(was, entries)
+	return spaceMembersChoice(was.Entries, entries, facts)
 }
 
 // spaceMembersChoice: what a yes to changing the member list was to now
-// is a yes to: both lists, as a digest, so a yes to one change is none to
-// another, nor to the same list from another one (a change by another
-// owner in between, which the question didn't say).
-func spaceMembersChoice(was, now []SpaceEntry) string {
-	sum := sha256.Sum256([]byte(SpaceEntriesText(was) + "\n" + SpaceEntriesText(now)))
+// is a yes to: both lists and the people the question named (facts), as a
+// digest, so a yes to one change is none to another, nor to the same list
+// from another one (a change by another owner in between, which the
+// question didn't say), nor to other people (a group it names changed).
+func spaceMembersChoice(was, now []SpaceEntry, facts string) string {
+	sum := sha256.Sum256([]byte(SpaceEntriesText(was) + "\n" + SpaceEntriesText(now) + "\n" + facts))
 	return hex.EncodeToString(sum[:16])
 }
 

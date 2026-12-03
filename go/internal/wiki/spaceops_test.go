@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
@@ -294,6 +295,50 @@ func TestAYesToAMemberChangeHoldsOnlyOnTheListItWasAskedOn(t *testing.T) {
 	}
 	if got := membersOf(t, wk, "garden"); got != "alice:owns" {
 		t.Errorf("after the yes: %q", got)
+	}
+}
+
+// Another owner's change that is in the space's file and not yet taken up
+// (a host command, a request running beside this one) is what a change of
+// the list is checked against, under the file's lock: alice's change of a
+// role, which asks nothing on the list she saw, would take frank out
+// unasked.
+func TestAMemberChangeIsCheckedOnTheListInTheFile(t *testing.T) {
+	wk := opsWiki(t)
+	if err := wk.editSpaceFile("bob", "garden", func(f *settingsfile.File, _ Space, _ *spaceLogLine) {
+		f.Set("", "members", "alice:owns, bob:writes, frank:writes")
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if sp, _ := wk.Space("garden"); SpaceEntriesText(sp.Entries) != "alice:owns, bob:writes" {
+		t.Fatalf("the change was taken up already: %s", SpaceEntriesText(sp.Entries))
+	}
+	var ask *AskError
+	err := wk.SpaceMembersOp(AsUser("alice"), "garden", entries(t, wk, "alice:owns, bob:owns"), "")
+	if !errors.As(err, &ask) || !strings.Contains(ask.Text(), "frank will no longer see") {
+		t.Fatalf("frank taken out unasked: %v (%s)", err, membersOf(t, wk, "garden"))
+	}
+	if got := membersOf(t, wk, "garden"); got != "alice:owns, bob:writes, frank:writes" {
+		t.Errorf("written before the yes: %q", got)
+	}
+}
+
+// A yes to a member change is a yes to the people its question named: had
+// a group the list names changed meanwhile, the yes holds no longer.
+func TestAYesToAMemberChangeHoldsOnlyForThePeopleItNamed(t *testing.T) {
+	wk := opsWiki(t)
+	writeSpace(t, wk, "garden", "members = alice:owns, @ops\n")
+	alice, want := AsUser("alice"), entries(t, wk, "alice:owns")
+	var ask *AskError
+	if err := wk.SpaceMembersOp(alice, "garden", want, ""); !errors.As(err, &ask) || !strings.Contains(ask.Text(), "vera will no longer see") {
+		t.Fatalf("taking out @ops: %v", err)
+	}
+	yes := wk.SpaceMembersYes("garden", want)
+	s := wk.Settings()
+	s.Users["frank"].Groups = []string{"ops"}
+	s.JoinGroups()
+	if err := wk.SpaceMembersOp(alice, "garden", want, yes); !errors.As(err, &ask) || !strings.Contains(ask.Text(), "frank, vera will no longer see") {
+		t.Fatalf("frank taken out by a yes that named vera alone: %v (%s)", err, membersOf(t, wk, "garden"))
 	}
 }
 
