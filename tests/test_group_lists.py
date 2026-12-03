@@ -432,7 +432,7 @@ def test_a_groups_list_needs_users_and_a_group_you_are_in(client, git_wiki_dir, 
         assert "newlist_error=" in resp.headers["Location"], place
     # New list… offers the groups she is in, beside everyone and herself.
     page = client.get("/tasks", headers=HOST).get_data(as_text=True)
-    assert '<option value="group:hiring">@hiring: its members see it</option>' in page and "group:ops" not in page
+    assert '<option value="group:hiring">hiring: its members see it</option>' in page and "group:ops" not in page
     # An assistant makes one with group.
     out = mcp(client, "alice", "create_task_list", name="deals", group="hiring", summary="x")
     assert "the group hiring's: only its members see it" in out
