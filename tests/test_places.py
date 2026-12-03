@@ -815,12 +815,16 @@ def twins(table, *names):
     return pytest.mark.parametrize(("place", "who") + names, cases)
 
 
-def _answer(resp):
+def _answer(client, resp):
     """A route's answer to set beside another's: its status, where it
-    sends, and its text, with the id each answer makes anew (an import's,
-    a form's) left out."""
-    body = re.sub(r"\b[0-9a-f]{32}\b", "…", resp.data.decode(errors="replace"))
-    return resp.status_code, resp.headers.get("Location", ""), body
+    sends, its text, and the text of the page it sends to (where a
+    refusal is said now, again from the names the address carries), with
+    the id each answer makes anew (an import's, a form's) left out."""
+    text = lambda r: re.sub(r"\b[0-9a-f]{32}\b", "…", r.data.decode(errors="replace"))
+    location, then = resp.headers.get("Location", ""), ""
+    if 300 <= resp.status_code < 400 and location.startswith("/"):
+        then = text(client.get(location, headers=HOST))
+    return resp.status_code, location, text(resp), then
 
 
 @twins("writes", "method", "path", "kwargs")
@@ -834,8 +838,10 @@ def test_an_outsiders_write_says_nothing_of_what_is_there(client, wiki, place, w
     resp = client.open(place.fill(path, wiki), method=method, headers=HOST,
                        **{k: v() if callable(v) else v for k, v in kwargs.items()})
     assert place.kept(wiki) == before
-    status, location, body = _answer(other)
-    assert _answer(resp) == (status, present(location), present(body))
+    status, location, body, then = _answer(client, other)
+    answer = _answer(client, resp)
+    assert place.kept(wiki) == before
+    assert answer == (status, present(location), present(body), present(then))
 
 
 @twins("mcp_writes", "tool", "args")
