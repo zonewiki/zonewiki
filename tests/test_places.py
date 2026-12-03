@@ -771,32 +771,34 @@ def test_an_outsiders_assistant_changes_nothing_of_the_place(client, wiki, place
 # The main space's names in the probes, and names nothing there has: an
 # outsider's write aimed at what is there is answered as the same write
 # aimed at what isn't, so no answer tells them which pages, lists, tags or
-# tasks the main space has.
+# tasks the main space has. Its diary's commit ({sha}) is set beside a
+# commit there is none of (NO_SHA).
+NO_SHA = "feedface" * 5
 ABSENT = [(M.FOLDER, "notebook"), ("secretlist", "otherlist"), (TASK_ID, "d00df00d-0000-4000-8000-000000000001"),
           (DONE_ID, "d00df00d-0000-4000-8000-000000000002"), (OLD_ID, "d00df00d-0000-4000-8000-000000000003"),
           (INBOX_ID, "d00df00d-0000-4000-8000-000000000004"), (TASK_ID[:8], "d00df00d")]
 
 
-def absent(value):
+def absent(value, sha="{sha}"):
     """A probe's path or argument with the main space's names swapped for
-    names nothing has."""
+    names nothing has, and its diary's commit sha for NO_SHA."""
     if isinstance(value, str):
-        for there, nothing in ABSENT:
+        for there, nothing in ABSENT + [(sha, NO_SHA)]:
             value = value.replace(there, nothing)
         return value
     if isinstance(value, dict):
-        return {absent(k): absent(v) for k, v in value.items()}
+        return {absent(k, sha): absent(v, sha) for k, v in value.items()}
     if isinstance(value, (list, tuple)):
-        return type(value)(absent(v) for v in value)
+        return type(value)(absent(v, sha) for v in value)
     if callable(value):
-        return lambda: absent(value())
+        return lambda: absent(value(), sha)
     return value
 
 
-def present(text):
+def present(text, sha):
     """An answer with the names absent swapped back, to set beside the
     answer to the probe itself."""
-    for there, nothing in ABSENT:
+    for there, nothing in [(sha, NO_SHA), (sha[:12], NO_SHA[:12])] + ABSENT:
         text = text.replace(nothing, there)
     return text
 
@@ -832,16 +834,16 @@ def test_an_outsiders_write_says_nothing_of_what_is_there(client, wiki, place, w
     sign_in(client, place, who)
     if "{bobs}" in path:
         path = path.replace("{bobs}", client.post("/api/notes", data={"title": "Mine"}, headers=HOST).get_json()["slug"])
-    before = place.kept(wiki)
-    other = client.open(absent(place.fill(path, wiki)), method=method, headers=HOST,
-                        **{k: absent(v() if callable(v) else v) for k, v in kwargs.items()})
+    before, sha = place.kept(wiki), place.sha(wiki)
+    other = client.open(absent(place.fill(path, wiki), sha), method=method, headers=HOST,
+                        **{k: absent(v() if callable(v) else v, sha) for k, v in kwargs.items()})
     resp = client.open(place.fill(path, wiki), method=method, headers=HOST,
                        **{k: v() if callable(v) else v for k, v in kwargs.items()})
     assert place.kept(wiki) == before
     status, location, body, then = _answer(client, other)
     answer = _answer(client, resp)
     assert place.kept(wiki) == before
-    assert answer == (status, present(location), present(body), present(then))
+    assert answer == (status, present(location, sha), present(body, sha), present(then, sha))
 
 
 @twins("mcp_writes", "tool", "args")
@@ -850,8 +852,8 @@ def test_an_outsiders_assistant_is_told_nothing_of_what_is_there(client, wiki, p
         mine = ask(client, place, who, "write_page", note=True, slug="Mine", content="Mine\n")
         args = {k: re.search(r"note (\S+)", mine)[1] if v == "{bobs}" else v for k, v in args.items()}
     args = {k: place.fill(v, wiki) if isinstance(v, str) else v for k, v in args.items()}
-    before = place.kept(wiki)
-    other = ask(client, place, who, tool, **absent(args))
+    before, sha = place.kept(wiki), place.sha(wiki)
+    other = ask(client, place, who, tool, **absent(args, sha))
     text = ask(client, place, who, tool, **args)
     assert place.kept(wiki) == before
-    assert text == present(other)
+    assert text == present(other, sha)
