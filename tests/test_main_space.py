@@ -22,7 +22,7 @@ import time
 import pytest
 
 from tests import goserver, settings
-from tests.conftest import HOST
+from tests.conftest import HOST, move_yes
 from tests.test_privacy import DONE_ID, INBOX_ID, OLD_ID, QUERY, SECRET, TASK_ID, git, private_task
 
 FOLDER = "handbook"
@@ -389,7 +389,9 @@ def test_an_admin_outside_it_pulls_none_of_its_pages_into_the_guide(client, wiki
     assert answers[0] == answers[1]
     if door == "rename":   # without the line the rename is hers to make
         assert client.post("/api/save/spaces/~dana/mine", data={"content": GUIDE}, headers=HOST).status_code == 200
-        client.post("/rename/spaces/~dana/mine", data={"new_name": "claude", "confirmed": "claude"}, headers=HOST)
+        yes = move_yes(client, "spaces/~dana/mine", "claude")
+        assert yes.startswith("claude#")
+        client.post("/rename/spaces/~dana/mine", data={"new_name": "claude", "confirmed": yes}, headers=HOST)
         assert (wiki / "claude.md").read_text() == GUIDE
     for who in ("dana", "bob"):
         sign_in(client, who)
