@@ -350,6 +350,14 @@ func TestTheSearchSplitsItsDocsAnewWhenThePlacesChange(t *testing.T) {
 	if pulled := placeOf(); before != Everyone() || pulled != (Place{Kind: ofGuide}) {
 		t.Errorf("notes/x, pulled into the guide, is searched in %+v (before: %+v)", pulled, before)
 	}
+	// The guide's docs, with the tasks a page of it names too, are read
+	// by the searches of who is in the main space alone.
+	for _, tasks := range []bool{false, true} {
+		at := DocPlace{Place: Place{Kind: ofGuide}, Tasks: tasks}
+		if at.SeenBy(wk, AsUser("bob")) || !at.SeenBy(wk, AsUser("alice")) {
+			t.Errorf("the guide's docs (tasks: %v) are searched by bob, outside the main space, or not by alice", tasks)
+		}
+	}
 }
 
 // Whose a guide is: a guide of the main space's folder, and what it pulls

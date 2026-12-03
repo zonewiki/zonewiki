@@ -405,6 +405,21 @@ def test_an_admin_inside_it_pulls_its_pages_into_the_guide(client, git_wiki_dir,
     assert until(lambda: client.get("/page/plans", headers=HOST).status_code == 200)
 
 
+
+def test_the_wikis_guide_naming_a_task_is_in_no_outsiders_search(client, wiki):
+    """The wiki's guide is in no search result of who isn't in the main
+    space, one that names a task neither (its doc is searched with the
+    tasks of its place): bob reads it, but neither the web's search nor
+    search_wiki finds it for him; alice's does."""
+    (wiki / "wiki-guide.md").write_text(GUIDE + f"\nZebracorn rule.\n\n- [[task:{TASK_ID[:8]}]]\n")
+    sign_in(client, "bob")
+    assert until(lambda: "Zebracorn" in client.get("/page/wiki-guide", headers=HOST).data.decode())
+    web = client.get("/api/search", query_string={"q": "zebracorn"}, headers=HOST).data.decode()
+    tool = mcp(client, "bob", "search_wiki", query="zebracorn")
+    assert "wiki-guide" not in web and "wiki-guide" not in tool, (web[:400], tool[:400])
+    sign_in(client, "alice")
+    assert until(lambda: "wiki-guide" in client.get("/api/search", query_string={"q": "zebracorn"}, headers=HOST).data.decode())
+
 # ── All tasks ────────────────────────────────────────────────────────────────
 
 def test_all_tasks_settings_are_its_peoples(client, wiki):
