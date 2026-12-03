@@ -36,6 +36,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/taskmodel"
 )
 
 // A public wiki (ZONE_PUBLIC in the deployment's settings, with users;
@@ -320,15 +321,15 @@ func (wk *Wiki) ownersWritten(user Asker) []Owner {
 	return out
 }
 
-// pinOwners: the users who see the list l (CanSeeList), as owners in the
-// task store: whose registries may pin it, and follow it when it is
-// renamed or let go of it when it is deleted, as their follows do.
+// pinOwners: the users who see the list l (PlaceSeers of its place, as
+// CanSeeList: no visitor is a user), as owners in the task store: whose
+// registries may pin it, and follow it when it is renamed or let go of it
+// when it is deleted, as their follows do. A disabled user's pins stay as
+// they are: they see nothing until they are let in again.
 func (wk *Wiki) pinOwners(l ListInfo) []Owner {
 	var out []Owner
-	for _, o := range wk.TaskFiles.EveryOwner() {
-		if u, ok := o.User(); ok && wk.CanSeeList(AsUser(u), l) {
-			out = append(out, o)
-		}
+	for _, name := range wk.PlaceSeers(wk.OwnerPlace(l.Owner)) {
+		out = append(out, taskmodel.UserOwner(name))
 	}
 	return out
 }

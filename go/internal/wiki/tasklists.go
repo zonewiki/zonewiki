@@ -173,9 +173,10 @@ type spaceListBook struct {
 }
 
 // spaceListsLook: a word that is another one when the made spaces' lists
-// may have changed: spaces/ itself, each of spaces' registries by its time and size (a change by hand too), and the
-// task store's count of its own writes to them (Word: two within one tick
-// of the file system's clock). A look at each file, not a read.
+// may have changed: spaces/ itself, each of spaces' registries by its time
+// and size (a change by hand too), and the task store's count of its own
+// writes to them (Word: two within one tick of the file system's clock).
+// A look at each file, not a read.
 func (wk *Wiki) spaceListsLook(spaces []string) string {
 	var b strings.Builder
 	add := func(st os.FileInfo) {
@@ -1042,7 +1043,7 @@ func (wk *Wiki) PlanListRename(user Asker, l ListInfo, name string) (*listRename
 	if !l.Private() {
 		owners = wk.ownersWritten(user)
 		pins = slices.Concat(owners, wk.pinOwners(l))
-		slices.SortFunc(pins, func(a, b Owner) int { return strings.Compare(a.String(), b.String()) })
+		slices.Sort(pins)
 		pins = slices.Compact(pins)
 	}
 	regs := map[Owner]*taskfiles.Registry{}
