@@ -109,10 +109,10 @@ func TestRenameList(t *testing.T) {
 
 // A list's rename is asked, planned and done in three steps, and the first
 // two write nothing: the plan says which task files it would write with
-// their tasks renamed, which pages with what text (another user's private
-// page that names the shared list too), and what the rename will say it
-// did, which counts only the pages its user sees. Only ApplyListRename
-// writes, in one commit.
+// their tasks renamed, which pages with what text (those of the places its
+// user writes in: another user's personal page that names the shared list
+// keeps the old name), and what the rename will say it did. Only
+// ApplyListRename writes, in one commit.
 func TestAListRenamesPlanWritesNothing(t *testing.T) {
 	wk := importOpWiki(t)
 	alice := AsUser("alice")
@@ -162,8 +162,7 @@ func TestAListRenamesPlanWritesNothing(t *testing.T) {
 		texts[p.Slug] = p.Text
 	}
 	if want := map[string]string{
-		"shopping":          "# Shopping\n\n[[tasks: list=market view=open]]\n",
-		"spaces/~bob/notes": "# Notes\n\nSee [the shop](/tasks?list=market&view=open).\n",
+		"shopping": "# Shopping\n\n[[tasks: list=market view=open]]\n",
 	}; !maps.Equal(texts, want) {
 		t.Errorf("the pages: %v", texts)
 	}
@@ -191,14 +190,16 @@ func TestAListRenamesPlanWritesNothing(t *testing.T) {
 			t.Errorf("%s after the rename: %q", slug, got)
 		}
 	}
-	if got, _ := dataFile(t, wk, "other.md"); got != pages["other"] {
-		t.Errorf("another list's page: %q", got)
+	for _, slug := range []string{"other", "spaces/~bob/notes"} {
+		if got, _ := dataFile(t, wk, slug+".md"); got != pages[slug] {
+			t.Errorf("%s, which the rename doesn't write: %q", slug, got)
+		}
 	}
 	if _, ok := wk.TaskLists(alice)["market"]; !ok || openByID(wk, "alice")[milk.ID].List != "market" {
 		t.Error("the list or its task wasn't renamed")
 	}
 	subject, files := headCommit(t, wk)
-	if subject != "Rename list #shop to #market (test)" || !slices.Contains(files, "shopping.md") || !slices.Contains(files, "spaces/~bob/notes.md") {
+	if subject != "Rename list #shop to #market (test)" || !slices.Contains(files, "shopping.md") || slices.Contains(files, "spaces/~bob/notes.md") {
 		t.Errorf("the rename's commit: %q %v", subject, files)
 	}
 	if wk.IsUncommitted(filepath.Join(wk.Cfg.Data, "shopping.md")) {

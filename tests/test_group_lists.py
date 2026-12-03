@@ -964,14 +964,16 @@ def test_a_batch_update_changes_fields_as_one_tasks_update_does(client, wiki):
     assert batch({"id": IDS["shared"], "title": "Order tables", "was": {"title": "Order chairs"}}).status_code == 200
 
 
-def test_a_tags_rename_counts_only_the_tasks_he_sees(client, wiki):
-    """A tag is one name for all, so bob's rename reaches the list's task
-    too, but what he is told counts only the task he sees."""
+def test_a_tags_rename_writes_only_where_he_writes(client, wiki):
+    """A tag is one name for all, but bob's rename writes only the places
+    he writes in: the group's list he isn't in keeps its task's tag, and
+    what he is told counts only the task he sees."""
     sign_in(client, "bob")
     client.post("/api/tasks", json={"title": "Buy offers", "list": "team", "tags": ["offers"]}, headers=HOST)
+    before = (wiki / FOLDER / "tasks.json").read_text()
     out = mcp(client, "bob", "rename_task_tag", tag="offers", new_tag="deals")
     assert "in one commit: 1 task." in out, out
-    assert "deals" in (wiki / FOLDER / "tasks.json").read_text()
+    assert (wiki / FOLDER / "tasks.json").read_text() == before
 
 
 @pytest.mark.parametrize("door", ["browser", "mcp"])

@@ -546,12 +546,15 @@ func tagChange(t *Task, old, name string) (changed bool) {
 }
 
 // CheckTagRename: why user can't rename the tag, if not; else what it changes.
-// A tag on anything shared (a task, an embed on a page) is one name for all,
-// so the rename reaches every user's private tasks and pages too, as a page
-// rename's links do. A tag only user sees stays theirs: another user's
-// private tag of that name is another tag. A tag user doesn't see at all is
-// refused as one that doesn't exist, and what user is told counts only what
-// they see, so it says nothing about another user's private files.
+// A tag user sees on anything shared (a task, an embed on a page) is one
+// name for all, so the rename reaches every place user writes in
+// (ownersWritten, CanWrite): their own, the main space and the made spaces
+// they are in. Nothing of a place they aren't in is written: its tasks and
+// pages keep the old tag, and whether it has the tag changes nothing of
+// what the rename does. A tag only user sees stays theirs: another user's
+// private tag of that name is another tag. A tag user doesn't see at all
+// is refused as one that doesn't exist, and what user is told counts only
+// what they see.
 func (wk *Wiki) CheckTagRename(user Asker, tag, newName string, merge bool) (*tagPlan, error) {
 	olds, names := taskmodel.CleanTags([]string{tag}), taskmodel.CleanTags([]string{newName})
 	if len(olds) == 0 {
@@ -586,7 +589,7 @@ func (wk *Wiki) CheckTagRename(user Asker, tag, newName string, merge bool) (*ta
 			// By the file's owner (a task read from its file doesn't say whose it is).
 			tags, visible := TaskTagsLower(t), wk.OwnerPlace(f.owner).Sees(wk, user)
 			seen = seen || visible && tags[old]
-			shared = shared || !f.owner.Personal() && tags[old]
+			shared = shared || visible && !f.owner.Personal() && tags[old]
 			taken = taken || visible && tags[strings.ToLower(name)]
 		}
 	}
@@ -604,9 +607,8 @@ func (wk *Wiki) CheckTagRename(user Asker, tag, newName string, merge bool) (*ta
 		at := wk.PlaceOf(p.Slug)
 		private := !at.Shared() && !at.ForMembers()
 		for _, params := range pageTasksEmbeds(text) {
-			if embedUsesTag(params, old) {
-				seen = seen || wk.CanSee(user, p.Slug)
-				shared = shared || !private
+			if embedUsesTag(params, old) && wk.CanSee(user, p.Slug) {
+				seen, shared = true, shared || !private
 			}
 		}
 	}
@@ -621,14 +623,14 @@ func (wk *Wiki) CheckTagRename(user Asker, tag, newName string, merge bool) (*ta
 		}
 	}
 	if shared {
-		plan.owners = wk.TaskFiles.EveryOwner()
+		plan.owners = wk.ownersWritten(user)
 	}
 	plan.merges = taken && strings.ToLower(name) != old
 	if plan.merges && !merge {
 		return nil, RefuseAs(RefusedExists, msgTagRenameMerges, name, old)
 	}
 	for i, p := range pages {
-		if shared || wk.OwnPrivate(user, p.Slug) {
+		if (shared || wk.OwnPrivate(user, p.Slug)) && wk.CanWrite(user, p.Slug) {
 			if n := renameTagInText(texts[i], old, name); n != texts[i] {
 				plan.pages = append(plan.pages, tagPage{p, n})
 			}

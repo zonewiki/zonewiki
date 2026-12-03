@@ -1721,7 +1721,7 @@ The Updates page has **Mark all read** beside its heading (Updates).
 Code stays as written, and so do a tag of that name, `tag=` and `#word` in prose.
 An assistant renames a list with `rename_task_list`, the same operation.
 A name of a list you see is refused: two lists become one by deleting one into the other.
-A shared list's name is everyone's, so the rename reaches every user's pins, private pages and private tasks' text too, as a page rename's links do (one who has a private list of the old name keeps their embeds of it); a private list's only its owner's.
+A shared list's name is everyone's, so the rename reaches the pins of everyone who sees the list, and the pages and tasks' text of every space the renamer writes in (one who has a private list of the old name keeps their embeds of it); a space they aren't in keeps the old name, as nothing is written there in their name. A private list's only its owner's.
 Refused with nothing changed: a tasks file, a registry or a page that can't be read.
 Text not yet in git is committed first (`keepPendingPages`).
 
@@ -2021,7 +2021,7 @@ A task with both tags ends up with one.
 Refused, with nothing changed: a tag you don't see anywhere, an empty name, a name with `[ ] , | =` (they mean something in an embed), or a tasks file or page that can't be read.
 Text not yet in git is committed first (`keepPendingPages`).
 
-With users a tag on anything shared (a shared task, an embed on a shared page) is one name for everyone, so the rename reaches every user's private tasks and pages too, as a page rename's links do.
+With users a tag on anything shared that you see (a shared task, an embed on a shared page) is one name for everyone, so the rename reaches the tasks and pages of every space you write in; the tasks and pages of a space you aren't in, another user's personal one too, keep the old tag, as nothing is written there in your name.
 A tag only you see stays yours: another user's private tag of that name is another tag and isn't touched.
 A tag only someone else has is refused as if it didn't exist, a new name only they use is no merge for you, and the answer counts only the tasks and pages you see.
 

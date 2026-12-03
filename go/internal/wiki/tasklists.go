@@ -964,7 +964,8 @@ type listRenamePage struct {
 type listRenamePlan struct {
 	l      ListInfo // the list, as it was
 	name   string   // its new name
-	owners []Owner  // whose registries name it
+	owners []Owner  // whose tasks' and pages' text it is renamed in
+	pins   []Owner  // whose registries name it: the owners', and theirs who see the list (their pins)
 	regs   map[Owner]*taskfiles.Registry
 	Tasks  []listRenameTasks
 	Pages  []listRenamePage
@@ -976,9 +977,11 @@ type listRenamePlan struct {
 // where pages and tasks' text name it ([[tasks: list=…]], /tasks?list=),
 // in one commit. The door holds PagesMu (it writes pages). A name of a list
 // user sees is refused: two lists are made one by deleting one into the
-// other. A shared list's name is everyone's, so the rename reaches every
-// user's pins, private pages and private tasks' text too, as a page
-// rename's links do; a private list's only its owner's.
+// other. A shared list's name is everyone's, so the rename reaches the
+// pages and tasks' text of every place user writes in (ownersWritten,
+// CanWrite): one they aren't in keeps the old name, as nothing of it is
+// written in their name; and, as their follows, the pins of everyone who
+// sees the list (pinOwners). A private list's only its owner's.
 //
 // check (a door's own, optional) is asked before anything is written, with
 // the pages the rename will change as far as user sees them: its refusal
@@ -1030,14 +1033,18 @@ func (wk *Wiki) ListRenameAsked(user Asker, ref, newName string) (ListInfo, stri
 // read or the name is a list's that user doesn't see; then the tasks and
 // pages whose text names it (scanTasks, scanPages). Nothing is written.
 func (wk *Wiki) PlanListRename(user Asker, l ListInfo, name string) (*listRenamePlan, error) {
-	// Whose registries name it: a private list only its owner's, a shared
-	// one everyone's.
-	owners := []Owner{l.Owner}
+	// Whose text names it: a private list only its owner's, a shared one
+	// that of the places user writes in (which hold the list's own: user
+	// manages it); and whose registries: theirs, and those of who sees it.
+	owners, pins := []Owner{l.Owner}, []Owner{l.Owner}
 	if !l.Private() {
-		owners = wk.TaskFiles.EveryOwner()
+		owners = wk.ownersWritten(user)
+		pins = slices.Concat(owners, wk.pinOwners(l))
+		slices.SortFunc(pins, func(a, b Owner) int { return strings.Compare(a.String(), b.String()) })
+		pins = slices.Compact(pins)
 	}
 	regs := map[Owner]*taskfiles.Registry{}
-	for _, o := range owners {
+	for _, o := range pins {
 		var err error
 		if regs[o], err = wk.TaskFiles.ReadListsStrict(o); err != nil {
 			return nil, err
@@ -1053,7 +1060,7 @@ func (wk *Wiki) PlanListRename(user Asker, l ListInfo, name string) (*listRename
 	// The list is renamed in its registry before any text is read:
 	// renameFor asks the registries which names their owners have.
 	entry.Name = name
-	plan := &listRenamePlan{l: l, name: name, owners: owners, regs: regs, Done: &listRename{Ref: name}}
+	plan := &listRenamePlan{l: l, name: name, owners: owners, pins: pins, regs: regs, Done: &listRename{Ref: name}}
 	if err := plan.scanTasks(wk); err != nil {
 		return nil, err
 	}
@@ -1112,13 +1119,13 @@ func (p *listRenamePlan) scanTasks(wk *Wiki) error {
 	return nil
 }
 
-// scanPages: the pages in the plan: shared ones and those of the owners
-// whose registries name the list, each with its new text; those user sees
-// are what the rename will say it changed.
+// scanPages: the pages in the plan: those user writes (CanWrite) of the
+// main space and of the owners whose text names the list, each with its
+// new text; those user sees are what the rename will say it changed.
 func (p *listRenamePlan) scanPages(wk *Wiki, user Asker) error {
 	for _, page := range wk.pagesToRewrite() {
 		o, private := wk.PlaceOf(page.Slug).listsOwner(), !wk.PlaceOf(page.Slug).Shared()
-		if private && !slices.Contains(p.owners, o) || p.l.Private() && o != p.l.Owner {
+		if private && !slices.Contains(p.owners, o) || p.l.Private() && o != p.l.Owner || !wk.CanWrite(user, page.Slug) {
 			continue
 		}
 		text, err := ReadText(page.Path)
@@ -1171,7 +1178,7 @@ func (wk *Wiki) ApplyListRename(user Asker, plan *listRenamePlan, suffix string)
 		// The list's tasks say its new name: into the folder of that name.
 		written = append(written, wk.TaskFiles.FileByListLocked([]Owner{l.Owner})...)
 	}
-	for _, o := range plan.owners {
+	for _, o := range plan.pins {
 		if failed != nil {
 			break
 		}
@@ -1326,9 +1333,11 @@ func (wk *Wiki) PlanListDelete(user Asker, l ListInfo, target *ListInfo, share, 
 			return nil, err
 		}
 	}
+	// The refs to it: in its owner's registry, and the pins of who sees it
+	// (pinOwners), as their follows go; no other place's registry.
 	owners := []Owner{l.Owner}
 	if !l.Private() {
-		owners = wk.TaskFiles.EveryOwner()
+		owners = append(owners, slices.DeleteFunc(wk.pinOwners(l), func(o Owner) bool { return o == l.Owner })...)
 	}
 	plan := &listDeletePlan{l: l, Regs: map[Owner]*taskfiles.Registry{}}
 	for _, o := range owners {

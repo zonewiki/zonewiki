@@ -368,7 +368,7 @@ With users, **Discuss…** in a page's menu makes such a task from the page, to 
 ## Renaming a tag
 
 Open the tag's view, such as `/tasks?tag=garden`, and choose **Rename tag…** in the ⋯ menu.
-Zonewiki renames it on every task and in the pages' `tag=` embeds and links, in one change you can undo.
+Zonewiki renames it on every task and in the pages' `tag=` embeds and links of the spaces you write in, in one change you can undo; a space you aren't in keeps the old tag.
 Renaming to a tag that already exists merges the two, after asking.
 
 ## Export and import

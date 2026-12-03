@@ -1068,17 +1068,17 @@ def _private_tags(wiki, owner="alice"):
     return json.loads((wiki / f"spaces/~{owner}/_tasks/tasks.json").read_text())[0]["tags"]
 
 
-def test_a_shared_tags_rename_reaches_private_files_and_tells_nothing(bob, wiki):
-    """secretlist on a shared task too is one tag for all: bob's rename goes on in
-    alice's private tasks and embeds, but he is told only of what he sees."""
+def test_a_shared_tags_rename_leaves_private_files_and_tells_nothing(bob, wiki):
+    """secretlist on a shared task too is one tag for all, but bob's rename
+    writes only where he writes: alice's private tasks and embeds keep it,
+    and he is told only of what he sees."""
     made = bob.post("/api/tasks", json={"title": "Shared", "list": "team", "tags": ["secretlist"]}, headers=HOST)
     assert made.status_code < 300 and made.get_json()["private"] is False
+    deck = (wiki / "spaces/~alice/deck.md").read_text()
     out = mcp(bob, "rename_task_tag", tag="secretlist", new_tag="renamed")
     assert out == "Renamed tag #secretlist to #renamed, in one commit: 1 task."
-    assert "renamed" in _private_tags(wiki) and "secretlist" not in _private_tags(wiki)
-    # Her embed that filters by the tag follows; her list of that name is no tag, and stays.
-    deck = (wiki / "spaces/~alice/deck.md").read_text()
-    assert "tag=renamed" in deck and "list=secretlist" in deck
+    assert "renamed" not in _private_tags(wiki) and "secretlist" in _private_tags(wiki)
+    assert (wiki / "spaces/~alice/deck.md").read_text() == deck
     assert '{"name": "secretlist"}' in (wiki / "spaces/~alice/_tasks/lists.json").read_text()
 
 

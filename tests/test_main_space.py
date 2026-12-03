@@ -343,6 +343,52 @@ def test_the_wikis_guide_pulls_in_only_the_main_spaces_pages(client, wiki):
     assert client.post("/api/save/style", data={"content": "# Mine\n"}, headers=HOST).status_code == 403
 
 
+# ── A name in several places ─────────────────────────────────────────────────
+
+def changed(before, after):
+    return sorted(k for k in after.keys() | before.keys() if before.get(k) != after.get(k))
+
+
+@pytest.mark.parametrize("door", ["web", "mcp"])
+def test_an_outsiders_tag_rename_writes_only_their_places(client, wiki, door):
+    """bob, outside the main space, renames a tag his own task has, which
+    the main space's tasks and a page there have too: his task gets the new
+    one, and the main space's files keep the old one, byte for byte."""
+    mcp(client, "bob", "create_task_list", name="mine", private=True)
+    made = mcp(client, "bob", "create_task", title="Mine", tags=["secretlist"], list="mine")
+    before = main_files(wiki)
+    if door == "web":
+        sign_in(client, "bob")
+        client.post("/tasks/rename", data={"tag": "secretlist", "new_name": "renamed"}, headers=HOST)
+    else:
+        mcp(client, "bob", "rename_task_tag", tag="secretlist", new_tag="renamed")
+    assert changed(before, main_files(wiki)) == []
+    assert "#renamed" in mcp(client, "bob", "search_tasks", tag="renamed"), made
+    assert "tag=secretlist" in (wiki / f"{FOLDER}/deck.md").read_text()
+
+
+@pytest.mark.parametrize("door", ["web", "mcp"])
+def test_an_outsiders_list_rename_writes_only_their_places(client, wiki, monkeypatch, door):
+    """bob, outside the main space, owns the made space crew (his group's)
+    and its list crewlist, which a page of the main space shows: his rename
+    renames the list, and the main space's page keeps the old name."""
+    monkeypatch.setattr(settings, "USER_SETTINGS", {"dana": {"role": "admin"}, "bob": {"groups": "crew"}})
+    (wiki / "spaces/crew").mkdir(parents=True, exist_ok=True)
+    (wiki / ".zone/spaces/crew").write_text("members = bob:owns\n")
+    (wiki / f"{FOLDER}/board.md").write_text("# Board\n\n[[tasks: list=crewlist]]\n")
+    git(wiki, "add", "-A")
+    git(wiki, "commit", "-q", "-m", "Board")
+    assert "Created" in mcp(client, "bob", "create_task_list", name="crewlist", group="crew")
+    before = main_files(wiki)
+    if door == "web":
+        sign_in(client, "bob")
+        client.post("/tasks/rename-list", data={"list": "crewlist", "new_name": "crewlist2"}, headers=HOST)
+    else:
+        mcp(client, "bob", "rename_task_list", list="crewlist", new_name="crewlist2")
+    assert changed(before, main_files(wiki)) == []
+    assert "crewlist2" in (wiki / "spaces/crew/_tasks/lists.json").read_text()
+
+
 # ── A public wiki's visitor ──────────────────────────────────────────────────
 
 @pytest.mark.parametrize("public", ["view", "edit"])

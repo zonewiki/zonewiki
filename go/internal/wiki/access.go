@@ -294,6 +294,34 @@ func (wk *Wiki) CanWriteList(user Asker, l ListInfo) bool {
 	return wk.CanSeeList(user, l) && wk.MayWriteTasksAt(user, wk.OwnerPlace(l.Owner)) == nil
 }
 
+// ownersWritten: the owners whose tasks and lists user sees and writes
+// (seesTasksAt, MayWriteTasksAt): the places a change that reaches every
+// place holding a name (a tag's rename, a shared list's rename) writes
+// text in for them. Nothing of a place they aren't in is written in their
+// name.
+func (wk *Wiki) ownersWritten(user Asker) []Owner {
+	var out []Owner
+	for _, o := range wk.TaskFiles.EveryOwner() {
+		if p := wk.OwnerPlace(o); wk.seesTasksAt(user, p) && wk.MayWriteTasksAt(user, p) == nil {
+			out = append(out, o)
+		}
+	}
+	return out
+}
+
+// pinOwners: the users who see the list l (CanSeeList), as owners in the
+// task store: whose registries may pin it, and follow it when it is
+// renamed or let go of it when it is deleted, as their follows do.
+func (wk *Wiki) pinOwners(l ListInfo) []Owner {
+	var out []Owner
+	for _, o := range wk.TaskFiles.EveryOwner() {
+		if u, ok := o.User(); ok && wk.CanSeeList(AsUser(u), l) {
+			out = append(out, o)
+		}
+	}
+	return out
+}
+
 // CanManageList: user may change the list itself: rename it, delete it,
 // set its settings. A private list is its user's; a shared one, with users,
 // its owners' (who made it: ListInfo.Owners) and every admin's. Whoever may
