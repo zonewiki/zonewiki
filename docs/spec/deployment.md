@@ -862,7 +862,7 @@ Zonewiki's own state, none of it in git (`.git/info/exclude` has `/.zone/*`, `Ex
 - `removed-users` — the names of the users removed, which no one takes by signing up (Sign-up in `docs/spec/users.md`)
 - `grants` — the assistants' OAuth connections, their tokens as hashes (`docs/spec/mcp.md`)
 - `spaces/<name>` — a made space's member list and title, one file a space, whose folder is `spaces/<name>/` in the wiki (0600; A space's member list in `docs/spec/users.md`); `spaces/.<name>.lock`, the empty file a write of it locks
-- `spaces/main` — the main space's member list and title, everything outside `spaces/` (The main space's member list in `docs/spec/users.md`): written when a wiki is made with users, by its first user's `/setup` or `zonewiki user add`; without it, with users, the main space is no one's
+- `spaces/main` — the main space's member list and title, everything outside `spaces/` (The main space's member list in `docs/spec/users.md`): written when a wiki is made with users, by its first user's `/setup` or `zonewiki user add`, when the first users come with a change of the settings, and at the upgrade to `spaces/` (The move into spaces/, below); without it, with users, the main space is no one's, and a start says so
 - `spaces.log` — a line for each change Zonewiki makes to a space's file: when, by whom, which space, the entries added, taken out and changed, the title it was given; and for a change of the settings, who came into a space and left it by way of a group its list names or of `admins` (one JSON object a line, 0600)
 - `config.lock`, `links.lock`, `grants.lock`, `removed-users.lock` — empty files the writers of those four lock (`LockFile`, flock), so two writers take turns
 - `usage/counts.json`, `usage/users.json` — how much the wiki is used, as counts a day for 8 weeks, and the day each user was last active (Usage in `docs/spec/users.md`); `counts.json` holds no name and is the one file here a host may read
@@ -927,6 +927,8 @@ The first start of this Zonewiki on a wiki with users in that layout moves them,
 |--------|-------|
 | `private/<user>/` with all that is in it: pages, `_assets/`, `_tasks/`, notes, guides, files not committed yet | `spaces/~<user>/` |
 | `groups/<group>/` with all that is in it | `spaces/<group>/` |
+| A group's folder that moves | a space's file, `.zone/spaces/<group>`, written before any folder moves: `@<group>:writes` and the group's owners as its owners (none where it had none, not the admins, who would then read it); a group with no folder gets no space |
+| The main space | its file, `.zone/spaces/main` (`everyone:writes, admins:owns`), where there is none; one there is left as it is |
 | A link to a page there, on every page (another user's private ones too) and in the tasks' titles and notes | re-pointed, as a rename re-points it |
 | A link to an upload there, `/private/<user>/_assets/<file>`, `/groups/<group>/_assets/<file>`, on the pages and in the tasks | `/spaces/~<user>/_assets/<file>`, `/spaces/<group>/_assets/<file>` |
 | What `.zone/` keeps by a page's path: each user's watches, what they saw of them and the pages that mention them (`watch/`), a text left in a conflict (`drafts/`; where a text is at the new path already, the old one stays, and the log names its path) | under the new path |
@@ -961,7 +963,9 @@ There is no `zonewiki upgrade` without `--dry-run` (it shows the usage): the sta
 
 What a user has uncommitted in their folder, the old one and their place in `spaces/` that is there already (an auto-save, a file edited on disk), is committed first, in their name ("Save 2 files in private/alice"), as Zonewiki commits another's text before a write;
 what is uncommitted in a group's folder or a removed user's goes into the move's commit, as Zonewiki's.
-The dry run and the log say whose a folder is after the move, and of one that will be no one's that it is ("no such group: seen by no one until a group named 2024 is made", the same for a user's).
+The dry run and the log say whose a folder is after the move, and of one that will be no one's that it is ("no such group: its space's list names @2024, which takes in no one; an admin says who is in it (Spaces)", as a group made later has such an entry taken out first; for a user's: "seen by no one until a user named ghost is added").
+They name each space's file the start writes, with what it says, and one there already that says just that, which it keeps; one there that says anything else stops the start, with what to mend (a start that was stopped and finds the file it wrote goes on).
+A wiki with users in format 1 with nothing to move gets the main space's file too, as it is noted as format 2.
 
 #### What moves and what stays
 
@@ -1012,6 +1016,8 @@ When it gets its first user, its folders move then:
   What the users put in `spaces/` meanwhile stays theirs: the next start moves the old folders in beside it.
 
 A new wiki made with users from the start is noted as format 2: there is nothing to move; its start writes the main space's first list (`.zone/spaces/main`, `everyone:writes, admins:owns`) unless there is one.
+First users that come while Zonewiki runs get the main space's file the same way, and, where the move is due and nothing would stop it, the spaces' files of the groups' folders it will move, as its step writes them; the start that moves the folders keeps those as they are by then, as their owners' word.
+A wiki that came to format 2 without the spaces' files (one a development build moved, or one put together by hand) is not mended: a folder in `spaces/` without a file is no one's, and nothing guesses a list from a group's name; the start's warnings name each such folder, and a missing main space's file, with what an admin does (`zonewiki space add NAME --existing-folder`, or the file written by hand where the name has a past of its own, such as a group's folder before the upgrade).
 A wiki that was moved and then runs without users stays in format 2, and when users come again `spaces/` is theirs as it is.
 
 #### An import
@@ -1039,7 +1045,7 @@ A page changed between two starts (by hand) isn't written over: that start stops
 #### How the move works
 
 `MoveToSpaces` in `go/internal/wiki/spacesmove.go` (its steps in `spacessteps.go`), called by `MakeReady` once git is set up and before anything writes in `spaces/` (the start's warnings come after it).
-It works out the folders (`planSpacesMove`, or the journal's), the pages' new texts with a rename's own function (`RebaseLinks`: a link to a page or a file that moves, and a moved page's own relative links from where it will be; a wikilink a reader of the page doesn't see the target of keeps its words, as a rename's does), an image's and a reference's relative link to what moves (`imageLinks`, which a rename leaves) and the upload links by their routes (`FormerUploadRE` in `go/internal/wiki/place.go`, the one file that spells the old folders); then, step by step (`spacesSteps`), it writes the format, moves each folder (whole, or file by file into a place's folder there), writes the pages, re-points the tasks as a rename does (`RenamePageRefs`, `rewriteLinksSeenBy`: the titles and notes of the tasks the task store reads, those of the users and groups the settings name), follows `.zone/`, and commits every folder, page and task file of the store.
+It works out the folders (`planSpacesMove`, or the journal's), the pages' new texts with a rename's own function (`RebaseLinks`: a link to a page or a file that moves, and a moved page's own relative links from where it will be; a wikilink a reader of the page doesn't see the target of keeps its words, as a rename's does), an image's and a reference's relative link to what moves (`imageLinks`, which a rename leaves) and the upload links by their routes (`FormerUploadRE` in `go/internal/wiki/place.go`, the one file that spells the old folders); then, step by step (`spacesSteps`), it writes the format, the spaces' files (`writeSpaceFiles` in `go/internal/wiki/spacesmovefiles.go`: their lists worked out with the plan and kept in the journal, and written before the pages' new texts are worked out, so a wikilink to a group's page keeps its words where its reader isn't in the group's space), moves each folder (whole, or file by file into a place's folder there), writes the pages, re-points the tasks as a rename does (`RenamePageRefs`, `rewriteLinksSeenBy`: the titles and notes of the tasks the task store reads, those of the users and groups the settings name), follows `.zone/`, and commits every folder, page and task file of the store.
 Code is left alone, as a rename leaves it; so are a task's comments, a link with a host (`https://wiki.example.org/private/…`) and a link written as raw HTML (`<img src="…">`); an image's link in angle brackets and a reference's definition (`[ref]: ../groups/dev/_assets/x.png`) are re-pointed; a footnote's (`[^1]: …`) is left alone.
 
 #### Sharing mode
@@ -1071,7 +1077,7 @@ Zonewiki writes each file whole (a reader never sees half of one), but a copy ta
   `signed-out` (without it a copy of a cookie signed out works again, until it expires)
   and `removed-users` (without it a stranger could sign up under the name of a user removed whose trace is only there).
   Back these up with the folder; where the git remote is the only copy, keep a copy of `.zone/` beside it.
-  `.zone/spaces/` is who is in each made space and in the main space: without it every made space and the main space are no one's (an export doesn't hold it yet, What an export holds, below).
+  `.zone/spaces/` is who is in each made space and in the main space: without it every made space and the main space are no one's (an export holds it, What an export holds, below).
   They hold password and token hashes and keys: keep the backup as confidential as the wiki (Before you open it up in `docs/spec/security.md`).
 - **What can be rebuilt, and needn't be backed up**: `.zone/index/` (Zonewiki builds the search indexes again when they are first needed, which takes a while on a big wiki, and with semantic search embeds every section and task again in the background, which takes longer),
   `.zone/tmp/`, `.zone/imports/`, the lock files and the mark `tasks-checked` (a start without it looks the task files through again and changes nothing that is right).
@@ -1112,7 +1118,8 @@ An import's options come before the file.
 The file is a gzipped tar with one folder, `wiki/`:
 
 - a clone of the wiki's git repository, with its files checked out: every commit, the branch that is checked out, the tags; no remote;
-- `wiki/.zone/config`, the settings file, when the wiki has one: the settings, the users, their roles and groups, and the hashes of passwords and MCP tokens.
+- `wiki/.zone/config`, the settings file, when the wiki has one: the settings, the users, their roles and groups, and the hashes of passwords and MCP tokens;
+- `wiki/.zone/spaces/`, who is in each made space and in the main space (a file a space; not the locks), and `wiki/.zone/spaces.log`, the changes to them, with the settings file (Who is in each space, below).
 
 So it holds every user's private pages and the password hashes, and is as confidential as the wiki: the command says so, and writes the file for its owner alone (0600).
 An export doesn't write over a file that is there.
@@ -1142,6 +1149,26 @@ An import doesn't copy such a file: it reads it and writes what it understood (`
 | More than 5,000 watches or looks in one file | keeps the first 5,000 |
 | A file over 1 MB | refuses the archive, as a settings file over 4 MB |
 | A link or a folder where a file should be, a file of another folder of `.zone/` | not unpacked |
+
+### Who is in each space
+
+An export takes `.zone/spaces/` along, a file a space with its member list and title (the main space's `main`), and `.zone/spaces.log`, the changes to them, with the settings file; a file over 1 MB (the log: over 64 MB) is left out, and the export says so on stderr.
+So after a move every space is its members' as before, the main space too.
+
+An import makes a whole wiki and never adds to one, so no space it writes is there before it.
+It doesn't copy such a file: it reads it as a start would and writes what it understood (`ImportedSpaceFile` in `go/internal/wiki/spacetransfer.go`), so an imported list is never wider than the archive's file says:
+
+| In an archive | The import |
+|---|---|
+| A space's file, with settings that name users | writes it anew: its title, archived, listed and ended, and its entries that name a user or a group of the imported settings, `everyone` or `admins` |
+| An entry that names no user and no group of the imported settings, or can't be read | leaves it out, and says so: a later user or group of that name is in no space by its name alone |
+| A file that can't be read, or of a name no space has | passes it over, and says so: that space is no one's until an admin says who is in it |
+| Settings without users | passes every space's file over: without users nothing is asked |
+| A line of `spaces.log` that isn't one Zonewiki writes | leaves it out, and counts it |
+| A lock, a link or a folder where a file should be | not unpacked |
+| No space's file, in format 2 with users | the import says that every made space and the main space are no one's until an admin says who is in them; an archive in format 1 gets them at its first start, from the upgrade to `spaces/` |
+
+The import says "Who is in each space came along (3 spaces)."
 
 ### What stays behind
 
@@ -1192,7 +1219,7 @@ An archive is untrusted input: the hosted Zonewiki imports what its customers up
 So nothing of it is used as it is:
 
 1. **Unpack** (`wikiarchive.Read`), into `.zone-import/` in `ZONE_DATA`:
-   only the repository's history (`.git/HEAD`, `.git/packed-refs`, `.git/objects/`, `.git/refs/`), `.zone/config` and the users' files (`.zone/watch/*.json`, `.zone/seen/*.json`: What each user keeps, above) are written out, as plain files.
+   only the repository's history (`.git/HEAD`, `.git/packed-refs`, `.git/objects/`, `.git/refs/`), `.zone/config`, the users' files (`.zone/watch/*.json`, `.zone/seen/*.json`: What each user keeps, above) and the spaces' files (`.zone/spaces/<name>`, a space's name or `main`, and `.zone/spaces.log`: Who is in each space, below) are written out, as plain files.
    The repository's `config`, its `hooks/`, its `info/`, `objects/info/alternates` and the whole work tree are passed by.
    An entry that isn't a file or a folder where one of those should be (a link, a device), a name with `..`, a leading `/`, a backslash or a control character, anything beside `wiki/`, a file twice, a name that is both a file and a folder: the archive is refused.
    These checks aren't tar's: the package reads entries from a source (a gzipped tar here, or a zip) and unpacks them in one place (`wikiarchive.Unpack`), which its caller tells what to keep, how many bytes it may write (counted as they are written, not as a header states) and how many entries the archive may hold, and in which words to refuse.
@@ -1204,7 +1231,7 @@ So nothing of it is used as it is:
 5. **Take the settings file** through the same parser and checks a start uses (`importedSettings`); one Zonewiki wouldn't start with is refused, with the line.
    The host's keys (`HostKeys` in `go/internal/wiki/configfile.go`) are taken out; with `--users-only` every key but the users, the groups and `UsersOnlyKeys`.
    It is written 0600.
-   The users' files are written beside it, each anew from what was read of it, for the users these settings have (`readUserFiles`).
+   The users' files are written beside it, each anew from what was read of it, for the users these settings have (`readUserFiles`), and so are the spaces' files (`readSpaceFiles`).
 6. **Move into place**: the wiki's entries are renamed up into `ZONE_DATA`, `.git` last, and `.zone-import/` is removed after that.
 
 A failure before step 6 leaves `ZONE_DATA` empty again.
