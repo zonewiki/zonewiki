@@ -195,6 +195,11 @@ func TestTheQuestionSaysWhoGainsAndWhoLoses(t *testing.T) {
 	if _, err := wk.CheckFolderMove(alice, "spaces/dev/f", "f", true); err != nil {
 		t.Errorf("a folder, asked: %v", err)
 	}
+	// The wiki's guide by its own words, not as nobody's.
+	_, _, err = wk.CheckRename(AsUser("dana"), "x", "AGENTS", false)
+	if q, ok := asked(err); !ok || !strings.Contains(q, "moves to the wiki's guide, written by admins, and the same people see it there: every user reads it") {
+		t.Errorf("an admin's x → AGENTS: %v", err)
+	}
 	for i := range 9 {
 		wk.Settings().Users["user"+string(rune('a'+i))] = &User{Name: "user" + string(rune('a'+i))}
 	}

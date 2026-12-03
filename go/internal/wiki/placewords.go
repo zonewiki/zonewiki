@@ -59,7 +59,8 @@ func (wk *Wiki) PlaceWho(p Place) said {
 // spaceWords: a space as a move's question names it (moveQuestion) and
 // Share… offers it: its title (a made space's own, else its name; the main
 // space's where its file sets one, else "the main space"; someone's
-// personal space), and its member list as written, each
+// personal space; the wiki's guide, whose fixed list is said as who reads
+// and who writes it), and its member list as written, each
 // entry once ("@family and bob", "everyone"; more than eight by their
 // number), without a verb and with one ("@dev sees", "@family and bob
 // see"). Read from the place's member list, whatever it says, so the main
@@ -78,6 +79,9 @@ func (wk *Wiki) spaceWords(p Place) (title, list, sees fmt.Stringer) {
 		if sp, ok := wk.Space(p.Name); ok && sp.Title != "" {
 			title = nameList(sp.Title)
 		}
+	case ofGuide:
+		// A fixed list, everyone:reads, admins:writes: said as what it is.
+		return msgSpaceGuide.With(), msgGuideList.With(), msgGuideSees.With()
 	default:
 		title = msgPlaceWhoNobody.With()
 	}

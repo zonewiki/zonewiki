@@ -239,11 +239,15 @@ const (
 	msgMoveAskSame message = "%s moves to %s, and the same people see it there: %s it, as %s it now."
 )
 
-// A space as a move's question names it (spaceWords): the main space, a
-// user's personal space, a list of more than eight entries, the list with
-// its verb (one entry, several).
+// A space as a move's question names it (spaceWords): the main space, the
+// wiki's guide (its title, its list, its list with its verb), a user's
+// personal space, a list of more than eight entries, the list with its
+// verb (one entry, several).
 const (
 	msgSpaceMain     message = "the main space"
+	msgSpaceGuide    message = "the wiki's guide, written by admins"
+	msgGuideList     message = "every user"
+	msgGuideSees     message = "every user reads"
 	msgSpacePersonal message = "the personal space of %s"
 	msgSpaceEntries  message = "%d entries"
 	msgListSees      message = "%s sees"
