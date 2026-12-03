@@ -254,10 +254,9 @@ the page view's ⋯ menu has **Rename…**, which opens a dialog (`#page-rename-
 ### A name in another place
 
 **A name in another place changes who sees the page** (with users: a private folder, a group's, the wiki), and asks first:
-the form comes back with the question in place of an error (`?rename_name=…&rename_ask=…`: who will see it, or who no longer will),
+the form comes back with the question in place of an error (`?rename_name=…&rename_ask=…`: who will see it, and who no longer will),
 and **Yes, move it** sends it again with `confirmed=<that name>`.
-To fewer people it is an admin's move, or that of whoever shared the page while nobody else changed it;
-anyone else is refused (Who may move a page to other readers in `docs/spec/users.md`).
+It is made by whoever writes in both places, whichever way it goes; anyone else is refused as for a place that isn't there (Who may move a page to another space in `docs/spec/users.md`).
 
 ### Refused renames
 

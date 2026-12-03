@@ -189,23 +189,20 @@ Taking a group out takes its people out of the spaces they were in only through 
 
 ## Moving a page to more or fewer readers
 
-Because the folder decides who sees a page, moving a page is how you share it.
+Because the folder decides who sees a page, moving a page is how you share it, or take it back.
 
-**To more people**, whoever may write the page can move it.
-On one of your private pages, **Share…** in the ⋯ menu offers each group you are in and **Everyone**, each with who will see the page.
-On a group's page it offers everyone, and any group that includes this one.
-(If you're in no group, the entry is **Make shared…**.)
+Whoever writes both where the page is and where it goes can move it, to more people or to fewer.
+**Share…** in the ⋯ menu offers the places you write in: each group you are in, your private folder and the shared wiki, each with who will see the page and who no longer will.
+Choose one and click **Share**.
+(On a private page whose only other place is the shared wiki, the entry is **Make shared…**.)
 The page moves, links to it follow, and so do the files it shows.
 
-A plain rename into a wider place works too: Zonewiki says who will see the page and asks **Yes, move it**.
+A plain rename into another place works too: Zonewiki says who will see the page and who no longer will, and asks **Yes, move it**.
+So does **Move to wiki** for a note that leaves your private folder.
 
-**To fewer people** only an admin may move a page, or whoever shared it as long as nobody else has changed it since (to undo a mistake of a minute ago).
-Anyone else is told to ask an admin.
 Links to it on pages others read keep the words they showed, which is all that those who no longer see the page read of them ([Links](../spec/editor.md#links)).
-
-Why the difference: a move to fewer people takes the page away from people who had it, and they wouldn't see it go or be able to undo it.
-Those left out keep the versions up to the move in the history, and links to it become plain text for them.
-[The full rules](../spec/users.md#who-may-move-a-page-to-other-readers) are in the spec.
+Those left out keep the versions up to the move in the history.
+[The full rules](../spec/users.md#who-may-move-a-page-to-another-space) are in the spec.
 
 ## Assigning tasks
 
@@ -222,7 +219,7 @@ Each user has a role:
 
 | Role | Can |
 |------|-----|
-| admin | everything an editor can, plus manage users and every group, write the wiki's guide, and move pages to fewer people |
+| admin | everything an editor can, plus manage users and every group, and write the wiki's guide |
 | editor | read and change everything shared, and have private pages, notes and tasks (the default) |
 | viewer | read everything shared, and change nothing, not even private pages or notes |
 

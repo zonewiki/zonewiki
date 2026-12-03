@@ -36,7 +36,7 @@ At the top of every page are its title, an **Edit** button (or press `e`) and a 
 | **Print…** | the browser's print dialog, where you can also save a PDF |
 | **Watch** | tells you when someone else changes the page (with users; see [Watching pages](history.md#watching-pages)) |
 | **Discuss…** | raises a point on the page for its other readers, without changing it (with users; see [Discussing a page](#discussing-a-page)) |
-| **Share…** or **Make shared…** | moves one of your private or group pages to more readers (below) |
+| **Share…** or **Make shared…** | moves the page to another place you write in, to more readers or fewer (below) |
 | **Rename…** | gives the page a new name or folder (below) |
 | **Delete…** | deletes the page after asking (also Ctrl+Delete) |
 
@@ -185,12 +185,11 @@ Links to it follow, and the page's own relative links are adjusted so they still
 
 Where a page is kept says who sees it.
 On one of your private pages, **Make shared…** in the ⋯ menu moves it into the shared wiki, where everyone who uses the wiki sees and changes it.
-If you're in a group, the entry is **Share…** and also offers your groups' folders, each with the people who would then see the page.
+If you're in a group, the entry is **Share…**: it offers every place you write in (your groups' folders, your private folder, the shared wiki), each with who would then see the page and who no longer would.
 Links to the page follow, and so do the files it shows.
 
-Moving a page to *fewer* people is different:
-only an admin may do it, or whoever shared the page as long as nobody else has changed it.
-A rename into another place says who will see the page before it asks **Yes, move it**.
+Moving a page to *fewer* people works the same way, and asks the same.
+A rename into another place says who will see the page and who no longer will, before it asks **Yes, move it**.
 The full rules are in [Teams](teams.md).
 
 ## Deleting a page

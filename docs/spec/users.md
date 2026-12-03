@@ -26,16 +26,14 @@ Three rules; the rest of this file is how they are kept.
    Not its tags, not its links, not its name.
    A new page starts where it is made: from a link to `spaces/~<you>/…` or `spaces/<group>/…`.
    A task is kept where its list is: one in a private list of yours in your folder, any other with the shared tasks.
-3. **To more people by whoever may write; to fewer by an admin.**
-   A private page goes to a group you are in or to everyone, a group's page to a group that includes its own or to everyone, by a rename out of the folder (Share…);
-   a private task by moving it out of its private list (or making that list shared).
-   The screen says who will see it, and asks.
-   The other way takes something from people who have it, so it is not everyone's move:
-   a page goes to fewer people by an admin, or by whoever shared it while nobody else has changed it (the mistake of a minute ago);
+3. **A page moves to another space by whoever writes in both, asked first.**
+   A page goes from one space to another (your private folder, a group's, the shared wiki) by a rename out of its folder (Share…), whichever way, more people or fewer;
+   the screen says who will see it and who no longer will, and asks (Who may move a page to another space, below).
+   A private task goes to more people by moving it out of its private list (or making that list shared);
    a task into a list fewer people see by who made it, or an admin;
    a list is narrowed by its owners, or an admin.
-   The screen names who will no longer see it, and asks (Who may move a page to other readers, below).
-   One move stays refused to everyone: a shared task never goes into a private list or an Inbox (others have seen it and have comments on it; the error says so), and a page goes to fewer people only by the move above.
+   The screen names who will no longer see it, and asks.
+   One move stays refused to everyone: a shared task never goes into a private list or an Inbox (others have seen it and have comments on it; the error says so).
    Making a page shared takes the uploads it shows with it.
    Nothing else moves anything.
 
@@ -444,7 +442,7 @@ What an admin may do beyond an editor, each where it is described (the role is a
 | Users | change a user's role and groups, disable, enable or approve them, make invite and reset links and take them back, remove a user (`/admin`, Managing users below) |
 | Groups | manage every group, owned or not (who is in it, its owners, its name, removing it, also one that others are made of), make a group of groups and say what a group includes, see the folders of groups nobody is in (An admin on Groups, below) |
 | Guides | write the wiki's guide (`wiki-guide`, the `AGENTS.md`/`CLAUDE.md` at the top and what they pull in), and the main space's folder guides as its owners (its first list says `admins:owns`); a made space's guide only who owns the space (`guideRefused`, Guides below) |
-| Moves to fewer people | move a shared page to where fewer people see it, into a group they are in or their private folder (`mayNarrow` in `go/internal/wiki/pages.go`), and a shared task into a list fewer people see (`mayNarrowTask` in `go/internal/wiki/tasks.go`); anyone else only a page they shared themselves while nobody else has changed it, or a task they made (Who may move a page to other readers, below) |
+| Moves to fewer people | move a shared task into a list fewer people see (`mayNarrowTask` in `go/internal/wiki/tasks.go`); anyone else only a task they made. A page an admin moves as anyone does, where they write on both sides (Who may move a page to another space, below) |
 | Task lists | rename, delete, set the settings of, and say whom it is for any shared list they see, not only one they own (`CanManageList` in `go/internal/wiki/access.go`, Who manages a list in `docs/spec/tasks.md`) |
 | Tasks | delete any task for good (`mayDeleteTask`) and anyone's comment (`MayChangeComment`), and import a file with its comments' and history's names as they are (`checkBy` is skipped: a wiki moved, a backup put back; Deleting a task for good, Who may change a comment and Names in comments and history in `docs/spec/tasks.md`) |
 | Undo on Changes | undo a change to a guide, which others don't |
@@ -1296,8 +1294,7 @@ on a private page `[[` completion offers a new private page (Wikilink autocomple
 `/new` (the form without JavaScript) has a **Private** box too (`private=1` puts the slug in your folder; the box shows only with users).
 Rename it out of the folder, or use **Make shared…** in its ⋯ menu, to share it.
 
-**A shared page is made private only by an admin, or by whoever shared it while nobody else has changed it** (Who may move a page to other readers, below): others have seen it, and the pages that link to it would lose their links.
-Create a new page in your folder and copy the text.
+**A shared page is made private by a move into your folder**, asked first, as any move to another space is (Who may move a page to another space, below): the question names who will no longer see it, and the links to it on their pages read as links to a page that isn't there.
 A new page is made private from the start.
 
 ### Private home
@@ -1353,7 +1350,7 @@ With users the New note dialog says "New private note" and "Only you see it, unt
 a new note goes to the top of your folder, `spaces/~<you>/<timestamp>_<name>` (`CreateQuicknote`, `PrivateFolder`);
 Notes lists only yours, under a 🔒 like a private page (an empty Notes says "Notes are private: only you see them, until you move one to the wiki"; `ListQuicknote`, `InQuicknote`; so do Notes filter and `list_pages`/`search_wiki` with `notes`).
 A top-level note from before users stays a shared page: it opens by its link and shows in search and the page list, but is not in anyone's Notes (move it into your folder, or use Move to wiki).
-Move to wiki and Append to page take a note out of your folder (to the folder you name, the top level by default; to the page); an old shared note (from before users) goes into your private folder by Move to wiki as by a rename (Who may move a page to other readers, below).
+Move to wiki and Append to page take a note out of your folder (to the folder you name, the top level by default; to the page); out of your folder it is a move to another space, asked first (Who may move a page to another space, below); an old shared note (from before users) goes into your private folder the same way.
 `IsQuicknote` takes a note at the top of a user's folder (not deeper, not in no one's folder, and without users only top-level notes).
 
 ### Private uploads
@@ -1405,7 +1402,7 @@ Sharing mode's "Hidden page" stays for pages `noshare` hides.
 
 **Changing another user's page** is refused the same way, 404 (`CanWrite`; `refuseWrite` in the routes): save and auto-save, new page, rename, delete, restore a version, toggle a checkbox; committing one of their files is a 400 "File is not uncommitted", as for a file with nothing to commit (`visibleUncommitted`).
 Renaming a page *into* another user's folder goes back to the dialog with an error ("that folder is another user's"), as does Move to wiki into one; Append to page and Move to wiki's "Link from" take only pages you may change ("There is no page …").
-Renaming a shared page to another shared place re-points links on every page, other users' private ones too, in one commit (Rename in `docs/spec/editor.md`); renaming one into your private folder is an admin's, or yours while it is yours alone (Who may move a page to other readers, below).
+Renaming a shared page to another shared place re-points links on every page, other users' private ones too, in one commit (Rename in `docs/spec/editor.md`); renaming one into your private folder is a move to another space, asked first (Who may move a page to another space, below).
 
 **Everywhere else** another user's private pages are left out as sharing mode leaves out pages not for sharing (`HiddenPage(rq, slug)`, which checks both; see Sharing mode in `docs/spec/navigation.md`): search,
 the search modal's list,
@@ -1594,15 +1591,12 @@ A group's page shows **👥 dev** beside its title (`.group-mark`, a link to the
 
 ### Share…
 
-**Share…** (the ⋯ menu, `ShareTargets` in `go/internal/wiki/private.go`, `#page-privacy-dialog`): on one of your private pages it offers each group you are in and everyone, on a group's page the groups that include its own and everyone, each with who sees the page then and where it goes (the same path below the folder: `spaces/~alice/notes/x` → `spaces/dev/notes/x` → `notes/x`).
-The choice submits the ordinary rename (with `confirmed=share`, a yes to a move to more people only): links re-point, the files it shows go with it, one commit.
-The dialog says that taking it back is an admin's, or yours while nobody else has changed it (Who may move a page to other readers, below).
-A private page of someone in no group keeps the plain **Make shared…**; a viewer, a shared page, a private home, a note and a guide that isn't yours to change are offered nothing.
-**A note** is filed into a group's folder with Move to wiki: its folder field offers the folders of your groups, also one with no page in it yet (`pageFolders`), and not `spaces/` itself.
+**Share…** (the ⋯ menu, `ShareTargets` in `go/internal/wiki/private.go`, `#page-privacy-dialog`): on any page you may change it offers the spaces you write in but the page's own (the groups' folders you are in, A–Z, your private folder, the shared wiki where you write there), each by its title with where the page goes (the same path below the folder: `spaces/~alice/notes/x` → `spaces/dev/notes/x` → `notes/x`) and the move's question (Who may move a page to another space, below).
+The choice submits the ordinary rename with `share_to=<that name>`, which is the yes to that name, since the dialog showed its question: links re-point, the files it shows go with it, one commit.
+A private page whose only other space is the shared wiki keeps the plain **Make shared…**, which shows the same question; a viewer, a private home, a note, a page whose every other name is taken and a guide that isn't yours to change are offered nothing.
+**A note** is filed into a group's folder with Move to wiki: its folder field offers the folders of your groups, also one with no page in it yet (`pageFolders`), and the shared wiki's, each where you write (`FolderChoices`), and not `spaces/` itself.
 
-A move to more people is by whoever may write, to fewer by an admin (`Place.Within`, `checkReaders` in `go/internal/wiki/pages.go`; Who may move a page to other readers, below): one of your private pages moves into a group you are in, a group's page into the folder of a group that includes its own (`spaces/dev/x` → `spaces/product/x` while product includes dev) or out to everyone.
-A shared page into a group's folder, and a group's page into a private folder or another group's, is to fewer people: an admin's move (into a group they are in), or that of whoever shared it while nobody else changed it.
-Between groups it goes by how they are made, not by who happens to be in them.
+A move between two places is by whoever writes in both, asked first (`checkReaders` in `go/internal/wiki/pages.go`; Who may move a page to another space, below), whichever way it goes.
 
 ### Links and new pages on a group's page
 
@@ -1650,49 +1644,46 @@ the probes of alice's private tasks and lists are left out, since a group's fold
 Further tests in `tests/test_group_pages.py` cover its members, a viewer among them, joining and leaving without a restart, a group made of groups, the moves, uploads, the guide, the history and a folder of no group.
 `TestGroupFolders` in `go/internal/wiki/access_test.go` has the rule's table, `TestAGroupsPagesAreInItsMembersIndexAlone` the search.
 
-## Who may move a page to other readers
+## Who may move a page to another space
 
 A page's place says who sees it (In short, above), so moving a page is how it goes to other readers, and one rule says who may: Private pages and Group pages, above, both follow it.
-It is one rule for a rename, Share…, Move to wiki, a folder move and an assistant's `rename_page` (`checkReaders`, `mayNarrow`, `tookBack` in `go/internal/wiki/pages.go`):
-a move is to more people when everyone who sees the page now still does (`Place.Within`), to fewer when someone no longer would.
+It is one rule for a rename, Share… and Make shared…, Move to wiki, a folder move, and an assistant's `rename_page` and `file_note` (`checkReaders`, `moveQuestion` in `go/internal/wiki/pages.go`).
 
-| Move | Who may |
-|------|---------|
-| To more people | whoever may write the page, asked first |
-| To fewer people | an admin, asked first, into a place they may write themselves |
-| Back to where it came from, or a place at least that wide | whoever shared it, while nobody else has changed it, asked first |
-| To fewer people, by anyone else | refused, saying whose move it is |
+| Rule | |
+|------|--|
+| Who may | whoever writes in the space the page leaves and in the one it enters (`CanWrite` of the old name and of the new) |
+| Asked first | always when the two spaces differ, with who will see the page and who no longer will |
 
-### A move to more people
+There is no further rule for a move "to fewer people", an admin's neither: an admin moves a page only where they write on both sides, like anyone.
+Whoever writes a page can delete it, and whoever reads it can copy it, so such a rule could only keep a page from going quietly, and the question keeps that.
+A viewer and a connection that only reads move nothing; a connection given only some of its user's spaces moves nothing between one it was given and one it wasn't.
+A guide keeps its rule through a move: a page goes to a guide's name, leaves one, or a folder holding one moves, only by who may write that guide (`adminsOnly` in `CanWrite`).
 
-Share… says who will see it.
-A rename that takes the page to another place comes back with the question, "“spaces/dev/roadmap” will be seen and changed by everyone who uses this wiki. Now @dev (anna, bo) sees it.", and **Yes, move it** (`rename_ask`; the form sent again with `confirmed=<that name>` is the yes, and a yes to one name is none to another).
-An assistant's move to more people isn't asked again: its user asked for it.
+To whoever doesn't write in a space the move reads as one to a space that isn't there ("“spaces/ops/plans”: that folder is a group's you aren't in", whether or not there is such a group), or of a page that isn't there: the refusal names nothing they don't see.
+A folder's move skips the pages its mover doesn't see, so a folder of a space they aren't in is no folder to them, and `spaces/` itself, which holds others' spaces too, is refused without saying what is in it.
 
-### A move to fewer people
+### What the question says
 
-An admin is asked: "bob, erin will no longer see “plans”: there @dev (alice, carol, dana) sees it. They keep its versions up to now in the history, and links to it on pages they see become plain text."
-An admin moves a page only where they may write themselves: into a group they are in, or their own folder (an admin who is no member sees nothing of a group).
-An assistant passes `narrow=true` for it, after the same question as its refusal.
-Where nobody who sees the page now would lose it (the same people see both places), the question says so: "… will be for fewer people: there … sees it, now … does. Nobody who sees it now loses it; who joins later may not get it."
+It names the space the page goes to by its title (a made space's own, else its name; the main space; someone's personal space) and its member list as written, more than eight entries by their number,
+and of the people who no longer sees the page and who sees it for the first time, by name, more than eight by their number (`spaceWords` in `go/internal/wiki/placewords.go`):
 
-**Whoever shared a page takes it back while nobody else has changed it**: every commit of the page since it came to where it is (the move that shared it, or its first save) is theirs, nothing of anyone else's is in it uncommitted, and it goes back to where it came from or to a place at least that wide.
-A page they made where it is, theirs alone since, is theirs to move anywhere, as is one not in git yet that they wrote.
-Asked first, as an admin is.
-Zonewiki reads the page's commits back to that move or its first commit, however many there are (the newest 50 first, `tookBackFirst`, and the rest only when those are all theirs):
-a long run of one's own edits says nothing of whose the page was before it, so fifty edits don't make someone else's page yours.
-Without git nobody takes a page back.
+- "bob, dana and erin will no longer see “plans”: in dev, @dev sees it. They keep its versions up to now in the history, and links to it on pages they see become plain text."
+- "“spaces/dev/plans” will be seen by everyone (the main space). Now @dev sees it. New to it: bob, dana and erin."
+- "carol will no longer see “spaces/dev/plans”, and bob will: in ops, @ops sees it. …"
+- Where the same people are in both: "“spaces/dev/x” moves to Twin team, and the same people see it there: @dev sees it, as @dev sees it now."
 
-**Anyone else is refused**, and told whose move it is: "“spaces/dev/plans” is seen by fewer people than “plans” is now (bob, erin would no longer see it). A page goes to fewer people by an admin, or by whoever shared it while nobody else has changed it. Ask an admin."
-In the browser the rename dialog (and the editor's rename bar) comes back with the name typed and that message.
+A folder's move asks once for all its pages ("2 pages (notes/a …)").
+The asker writes in both spaces, so they see both lists; to anyone else the question is never put.
+
+In the browser the rename dialog (and the editor's rename bar) comes back with the question (`rename_ask`) and **Yes, move it**: the form sent again with `confirmed=<that name>` is the yes, and a yes to one name is none to another.
+Move to wiki comes back the same way (`promote_ask`, `promote_to`), filled in with that name; Share… and Make shared… show each place's question beside it, so choosing one is the yes (`share_to`).
+An assistant is told the question in the refusal of its first try ("Not moved: … call again with confirm="spaces/dev/plans"."), and passes `confirm=<the new name>` with the second.
 
 **What those left out keep** is what they had: the page's history is read by its path, so its versions up to the move are theirs to read (and a link to it on a page they see is plain text from then on); nothing written after reaches them.
 
 ### Why moves are ruled so
 
-**Why not everyone, with a question**: a delete is seen and undone by everyone (Deleted Pages) and costs the deleter the page too; a move into one's own group is neither seen nor undone by those left out, and costs the mover nothing.
-**Why not no one**: a wiki that starts with everything shared is sorted into team folders later, and a page shared by mistake is taken back.
-**A task goes to fewer people** the same way, by who made it or an admin (`mayNarrowTask`): a move between shared lists that some would no longer see the task in is refused to anyone else ("… would no longer see the task: #… is for fewer people than it is seen by now. Only who made a task, or an admin, moves it there"; Moving tasks between lists in `docs/spec/tasks.md`).
+**A task goes to fewer people** by who made it or an admin, unlike a page (`mayNarrowTask`): a move between shared lists that some would no longer see the task in is refused to anyone else ("… would no longer see the task: #… is for fewer people than it is seen by now. Only who made a task, or an admin, moves it there"; Moving tasks between lists in `docs/spec/tasks.md`).
 **Who may delete or manage is per kind, on purpose**: a page by whoever may write it; a task by who made it or an admin; a list by its owners or an admin; a comment by its author; a guide by who writes it (an admin the wiki's, a space's owners theirs).
 
 ## Private tasks

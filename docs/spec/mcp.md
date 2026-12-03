@@ -451,12 +451,12 @@ The token `/mcp` requires (Auth) guards writes as it guards reads, and git keeps
 | Tool | Does |
 |------|------|
 | `write_page(slug, content, overwrite=false, base_hash, note, summary, source)` | Creates a page, or with `overwrite` replaces one (merged with changes since `base_hash`); `note=true` makes a note. |
-| `file_note(slug, name, folder, keep_date, page, heading, summary)` | Moves a note into the wiki (`name`) or appends it to a page (`page`), as the note's ⋯ actions do. |
+| `file_note(slug, name, folder, keep_date, page, heading, confirm, summary)` | Moves a note into the wiki (`name`) or appends it to a page (`page`), as the note's ⋯ actions do. |
 | `upload_file(filename, text, content_base64, page)` | A file into the uploads, from its text or its bytes as base64, or with neither a ticket to send it from disk (Files, below); the answer is the markdown that links it. |
 | `edit_page(slug, old_string, new_string, replace_all=false, edits, summary, source)` | Exact text replacement, one or a list (`edits`), in one commit. |
 | `replace_in_pages(find, replace, regex=false, ignore_case=false, include_code=false, under, dry_run=true, max_pages=50, limit=50, summary)` | Find and replace across pages, in one commit; a dry run by default. |
 | `append_to_page(slug, content, under_heading, summary, source)` | Adds at the end of the page, or of the section under a heading. |
-| `rename_page(slug, new_slug, narrow=false, summary)` | Renames or moves a page or a folder, links following, in one commit. |
+| `rename_page(slug, new_slug, confirm, summary)` | Renames or moves a page or a folder, links following, in one commit. |
 | `rename_task_tag(tag, new_tag, merge, summary)` | A task tag renamed on all tasks and in embeds and `/tasks` links on pages. |
 | `delete_page(slug, summary)` | Deletes and commits (restorable from Deleted Pages); names the pages that still link to it. Not the home page. |
 | `undo_changes(versions, summary)` | Takes back changes named by their versions, as Undo on Changes. |
@@ -498,6 +498,7 @@ The note's two ⋯ actions (Notes in `navigation.md`), through the same code (`q
 Exactly one of `name` and `page`:
 
 - **`name`** (with `folder`, `keep_date`): Move to wiki, the new page at `promoted_slug(folder, name, date)`; the result reminds the model that nothing links to it yet (the browser's Link from, which opens an editor, has no MCP form).
+  Out of the personal space it is a move to another space, asked first as `rename_page`'s is: `confirm=<the new page's slug>` with the second try.
 - **`page`** (with `heading`, default `Title (YYYY-MM-DD)`, `AppendHeading`): Append to page, the note as a `## heading` section at the page's end, its tags into the page's, the note deleted, links to it pointing at the section; the result gives the section's URL.
 
 Refused: a slug that is no note (pointing at rename_page/append_to_page), the browser's refusals (a taken name, one still a quicknote name, a missing page, a heading the page already has).
@@ -544,8 +545,8 @@ For logs: no read of the page first.
 `movePage`, as the editor's rename: links on pages and in tasks follow, and the page's own relative links are re-based for its new folder, all in one commit; the result says how many files changed, of those the user sees (the links on other users' private pages, a group's they aren't in or a list for some follow too, but aren't counted to them).
 The home page can't be renamed, and an existing target is an error.
 
-**To fewer readers**: with users a move that takes a page (or a folder of them) from people who see it is an admin's, or that of whoever shared it while nobody else changed it (Who may move a page to other readers in `docs/spec/users.md`): it answers "Not moved: bob, erin will no longer see … call again with narrow=true" until `narrow` is true, and "Ask an admin" to anyone else.
-A move to more people is not asked about.
+**To another space**: with users a move of a page (or a folder of them) to another space is made by whoever writes in both, and asked first, whichever way it goes (Who may move a page to another space in `docs/spec/users.md`): it answers "Not moved: bob, erin will no longer see … call again with confirm="spaces/dev/plans"." until `confirm` names the new name (a folder's with its slash or without), and a yes to one name is none to another (`confirmArg`, `confirmHint`).
+To whoever doesn't write in both it is refused as a move to a place that isn't there, or of a page that isn't.
 
 **A folder** moves too (`renameFolder`, `moveFolder`): `slug` with a trailing slash (`tickets/`), or without one when no page has that name but pages are below it (`folderArg`; a page of the folder's name wins).
 
@@ -858,7 +859,7 @@ A refusal costs one call and sends each guide once per conversation, before the 
 ## Who sees a page
 
 With users (Group pages in `docs/spec/users.md`): for a user who is in a group the instructions say, before the guide, that where a page is kept is who sees it,
-and name their folders (`GroupsNote`: "spaces/~alice/ only this user, spaces/dev/ the people in that group, anywhere else everyone who uses the wiki … a page moves to more people; back to fewer only by an admin, or by whoever shared it while nobody else has changed it").
+and name their folders (`GroupsNote`: "spaces/~alice/ only this user, spaces/dev/ the people in that group, anywhere else everyone who uses the wiki … a page moves to another space only once the user said yes to who will see it and who no longer will").
 Every answer about a page that isn't everyone's says it with the page's facts
 (`pageInfo`, `PageSeenBy`: after `url:` and `file:` a line `seen by: the group @dev only (anna, bo and carol; its folder is spaces/dev/). Not for a page or task outside the group`, or `seen by: only alice (a private page, in spaces/~alice/)`),
 from `read_page` and from every write, so an assistant knows it before it quotes the page elsewhere.
