@@ -20,5 +20,5 @@ const (
 const (
 	msgEntriesFileStuck message = "%s may be named already in %s, which can't be changed (%s): mend that file by hand, or remove it, then try again."
 	msgEntriesNotNow    message = "This can't be done now: a space's member list has to be mended by an admin first. Try again later."
-	msgSettingsUnknown  message = "The settings file has an error (%s), so which users and groups there are isn't known, nor which entries of the spaces' member lists a change has to take out: mend it by hand first (zonewiki config check), then try again."
+	msgSettingsUnknown  message = "The settings file has an error (%s): mend it by hand first, then try again. Until then which users and groups a change makes can't be told, nor which entries naming them it has to take out of the spaces' member lists."
 )
