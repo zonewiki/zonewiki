@@ -32,7 +32,7 @@ def test_share_a_private_page_with_a_group(alice, wiki):
     expect(dialog).to_be_visible()
     expect(dialog.locator(".share-choice")).to_have_count(2)
     expect(dialog.locator(".share-choice").first).to_contain_text("will be seen by @dev (dev). Now alice sees it. New to it: carol.")
-    expect(dialog.locator(".share-choice").last).to_contain_text("will be seen by everyone (the main space)")
+    expect(dialog.locator(".share-choice").last).to_contain_text("will be seen by everyone and admins (the main space)")
     expect(dialog.get_by_role("radio").first).to_be_checked()      # the smaller step first
     dialog.get_by_role("button", name="Cancel").click()
     expect(dialog).to_be_hidden()
@@ -71,7 +71,7 @@ def test_rename_to_another_space_asks_first(alice, wiki):
     dialog.get_by_role("button", name="Rename").click()
     alice.wait_for_url("**/page/spaces/dev/roadmap?**")
     expect(dialog).to_be_visible()
-    expect(dialog.locator(".rename-ask")).to_contain_text("will be seen by everyone (the main space)")
+    expect(dialog.locator(".rename-ask")).to_contain_text("will be seen by everyone and admins (the main space)")
     expect(dialog.locator(".rename-ask")).to_contain_text("Now @dev sees it. New to it: bob.")
     assert (wiki.root / "spaces/dev/roadmap.md").exists()
     dialog.get_by_role("button", name="Yes, move it").click()

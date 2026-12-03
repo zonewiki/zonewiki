@@ -105,7 +105,7 @@ def test_who_writes_in_both_moves_a_page_and_is_asked_first(client, wiki):
     assert "[[spaces/dev/plans|plans]]" in (wiki / "notes/b.md").read_text()             # links follow, in their words
     # Back to more people, asked too, with who gains it.
     said = asked(rename(client, "spaces/dev/plans", "plans"))
-    assert said == ("“spaces/dev/plans” will be seen by everyone (the main space). Now @dev sees it. "
+    assert said == ("“spaces/dev/plans” will be seen by everyone and admins (the main space). Now @dev sees it. "
                     "New to it: bob, dana and erin."), said
     # Between two spaces of overlapping lists: who loses it and who gains it.
     said = asked(rename(client, "spaces/dev/plans", "spaces/ops/plans"))
@@ -273,7 +273,7 @@ def test_make_shared_shows_the_question_and_is_the_yes(client, wiki):
     client.post("/api/save/spaces/~erin/trip", data={"content": "# Trip\n"}, headers=HOST)
     body = client.get("/page/spaces/~erin/trip", headers=HOST).get_data(as_text=True)
     dialog = body.split('id="page-privacy-dialog"', 1)[1].split("</dialog>", 1)[0]
-    assert "Make shared" in dialog and "will be seen by everyone (the main space). Now erin sees it. New to it:" in dialog
+    assert "Make shared" in dialog and "will be seen by everyone and admins (the main space). Now erin sees it. New to it:" in dialog
     assert 'name="share_to" value="trip"' in dialog and 'name="confirmed"' not in dialog
     resp = client.post("/rename/spaces/~erin/trip", data={"from": "page", "share_to": "trip"}, headers=HOST)
     assert resp.headers["Location"] == "/page/trip"
@@ -341,3 +341,26 @@ def test_a_link_to_a_page_that_isnt_there_offers_its_space_where_she_writes(clie
     sign_in(client, "erin")
     assert client.get("/page/spaces/dev/new-thing", headers=HOST).status_code == 404
     assert client.get("/edit/spaces/dev/new-thing", headers=HOST).status_code == 404
+
+
+# ── A main space everyone isn't in ─────────────────────────────────────────
+
+def test_a_narrowed_main_space_is_moved_into_and_out_of_by_its_people_alone(client, wiki):
+    """With the main space's list alice and carol, erin moves nothing into
+    it or out of it, and is offered none of it; alice is asked, the
+    question naming the main space's people."""
+    (wiki / ".zone/spaces/main").write_text("members = alice, carol:owns\n")
+    sign_in(client, "erin")
+    assert until(lambda: client.get("/page/plans", headers=HOST).status_code == 404)
+    client.post("/api/save/spaces/~erin/trip", data={"content": "# Trip\n"}, headers=HOST)
+    there = refused(rename(client, "spaces/~erin/trip", "trip", confirmed="trip"))
+    assert there and "alice" not in there and "carol" not in there and (wiki / "spaces/~erin/trip.md").exists()
+    resp = rename(client, "plans", "spaces/~erin/plans", confirmed="spaces/~erin/plans")
+    assert resp.status_code == rename(client, "nothere", "spaces/~erin/plans", confirmed="spaces/~erin/plans").status_code == 404
+    body = client.get("/page/spaces/~erin/trip", headers=HOST).get_data(as_text=True)
+    assert "share_to" not in body and "Make shared…" not in body
+    sign_in(client, "alice")
+    assert asked(rename(client, "plans", "spaces/dev/plans")).startswith(
+        "“plans” will be seen by @dev (dev). Now alice and carol see it. New to it: vera."), asked(rename(client, "plans", "spaces/dev/plans"))
+    assert asked(rename(client, "spaces/dev/roadmap", "roadmap")).startswith(
+        "vera will no longer see “spaces/dev/roadmap”: in the main space, alice and carol see it.")

@@ -170,7 +170,7 @@ func TestTheQuestionSaysWhoGainsAndWhoLoses(t *testing.T) {
 		return q
 	}
 	for _, c := range []struct{ from, to, want string }{
-		{"spaces/dev/x", "y", "“spaces/dev/x” will be seen by everyone (the main space). Now @dev sees it. New to it: bob, dana and erin."},
+		{"spaces/dev/x", "y", "“spaces/dev/x” will be seen by everyone and admins (the main space). Now @dev sees it. New to it: bob, dana and erin."},
 		{"x", "spaces/dev/y", "bob, dana and erin will no longer see “x”: in dev, @dev sees it."},
 		{"spaces/dev/x", "spaces/ops/y", "carol and vera will no longer see “spaces/dev/x”, and bob will: in ops, @ops sees it."},
 		{"spaces/dev/x", "spaces/twin/y", "“spaces/dev/x” moves to Twin team, and the same people see it there: @dev sees it, as @dev sees it now."},
@@ -205,9 +205,11 @@ func TestTheQuestionSaysWhoGainsAndWhoLoses(t *testing.T) {
 
 // A guide is written only by who may write it, so a page goes to a
 // guide's name, leaves one or makes a folder of guides move only by them:
-// an editor neither renames the wiki's guide nor names a page AGENTS.md
-// in the main space or a made space, nor moves a folder that holds a
-// guide; an admin in the space does, asked first between spaces.
+// an editor renames neither the wiki's guide nor a page to AGENTS.md in
+// the main space (its owners', the admins') or in a made space she doesn't
+// own, nor moves a folder of the main space that holds a guide; in a space
+// she owns she does, asked first between spaces, and an admin, an owner of
+// the main space, moves its folder with a guide into a space she owns.
 func TestAMoveKeepsAGuidesRule(t *testing.T) {
 	wk := moveWiki(t)
 	writeTestPage(t, wk, GuideSlug+".md")
@@ -215,26 +217,29 @@ func TestAMoveKeepsAGuidesRule(t *testing.T) {
 	writeTestPage(t, wk, "docs/a.md")
 	alice := AsUser("alice")
 	for _, m := range [][2]string{{GuideSlug, "old-guide"}, {"x", "AGENTS"}, {"x", "notes/CLAUDE"}, {"spaces/dev/x", "spaces/dev/AGENTS"},
-		{"spaces/~alice/x", "AGENTS"}, {"docs/AGENTS", "spaces/~alice/AGENTS"}} {
+		{"spaces/~alice/x", "AGENTS"}, {"docs/AGENTS", "spaces/~alice/AGENTS"}, {"x", "spaces/dev/AGENTS"}} {
 		if _, _, err := wk.CheckRename(alice, m[0], m[1], true); err == nil {
 			t.Errorf("alice: %s → %s", m[0], m[1])
 		}
 	}
-	if _, err := wk.CheckFolderMove(alice, "docs", "spaces/dev/docs", true); err == nil {
-		t.Error("alice moved a folder with a guide")
+	if _, err := wk.CheckFolderMove(alice, "docs", "spaces/owned/docs", true); err == nil {
+		t.Error("alice moved a folder with the main space's guide")
 	}
-	// Her own personal space's guide is hers alone.
+	// Her own personal space's guide is hers alone, and a space she owns hers to write.
 	if _, _, err := wk.CheckRename(alice, "spaces/~alice/x", "spaces/~alice/AGENTS", false); err != nil {
 		t.Errorf("alice: her own guide: %v", err)
 	}
-	wk.Settings().Users["alice"].Role = RoleAdmin
-	if _, _, err := wk.CheckRename(alice, "x", "spaces/dev/AGENTS", false); err == nil {
-		t.Error("an admin made a guide in dev unasked")
+	if _, _, err := wk.CheckRename(alice, "x", "spaces/owned/AGENTS", false); err == nil {
+		t.Error("a guide made in owned unasked")
 	} else if _, ok := asked(err); !ok {
-		t.Errorf("an admin: x → spaces/dev/AGENTS: %v", err)
+		t.Errorf("alice: x → spaces/owned/AGENTS: %v", err)
 	}
-	if _, err := wk.CheckFolderMove(alice, "docs", "spaces/dev/docs", true); err != nil {
-		t.Errorf("an admin's folder with a guide: %v", err)
+	wk.Settings().Users["alice"].Role = RoleAdmin
+	if _, err := wk.CheckFolderMove(alice, "docs", "spaces/owned/docs", true); err != nil {
+		t.Errorf("an admin's folder with the main space's guide, into a space she owns: %v", err)
+	}
+	if _, _, err := wk.CheckRename(alice, "x", "spaces/dev/AGENTS", true); err == nil {
+		t.Error("an admin made a guide in a space she doesn't own")
 	}
 }
 
@@ -253,5 +258,43 @@ func TestAFolderMoveSaysNothingOfWhatItDoesntSee(t *testing.T) {
 	}
 	if _, err := wk.CheckFolderMove(AsUser("alice"), "spaces", "f", true); err == nil {
 		t.Error("alice moved spaces/ itself, with others' pages in it")
+	}
+}
+
+// A main space everyone isn't in (alice and carol): who isn't in it moves
+// nothing into it or out of it, and is told nothing of who is; who is moves
+// asked first, the question naming its list as written and its people.
+func TestAMoveToAndFromANarrowedMainSpace(t *testing.T) {
+	wk := moveWiki(t)
+	writeSpace(t, wk, mainSpaceFile, "members = alice, carol:owns\n")
+	erin := AsUser("erin")
+	_, _, err := wk.CheckRename(erin, "spaces/~erin/x", "y", true)
+	if err == nil || strings.Contains(err.Error(), "alice") || strings.Contains(err.Error(), "carol") {
+		t.Errorf("erin into the main space: %v", err)
+	}
+	writeTestPage(t, wk, "spaces/~erin/x.md")
+	if _, _, err := wk.CheckRename(erin, "spaces/~erin/x", "y", true); err == nil {
+		t.Error("erin moved a page into a main space she isn't in")
+	}
+	_, _, err = wk.CheckRename(erin, "x", "spaces/~erin/y", true)
+	_, _, gone := wk.CheckRename(erin, "gone", "spaces/~erin/y", true)
+	if err == nil || strings.ReplaceAll(err.Error(), `"x"`, `"gone"`) != gone.Error() {
+		t.Errorf("erin out of the main space: %v, not %v", err, gone)
+	}
+	alice := AsUser("alice")
+	for _, c := range []struct{ from, to, want string }{
+		{"x", "spaces/dev/y", "“x” will be seen by @dev (dev). Now alice and carol see it. New to it: vera."},
+		{"spaces/dev/x", "y", "vera will no longer see “spaces/dev/x”: in the main space, alice and carol see it."},
+		{"x", "spaces/ops/y", "carol will no longer see “x”, and bob will: in ops, @ops sees it."},
+	} {
+		_, _, err := wk.CheckRename(alice, c.from, c.to, false)
+		if q, _ := asked(err); !strings.HasPrefix(q, c.want) {
+			t.Errorf("%s → %s: %v, not %q", c.from, c.to, err, c.want)
+		}
+	}
+	writeSpace(t, wk, mainSpaceFile, "title = Handbook\nmembers = alice, carol:owns\n")
+	_, _, err = wk.CheckRename(alice, "spaces/dev/x", "y", false)
+	if q, _ := asked(err); !strings.Contains(q, "in Handbook, alice and carol see it.") {
+		t.Errorf("a titled main space: %v", err)
 	}
 }

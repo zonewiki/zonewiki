@@ -1664,11 +1664,11 @@ A folder's move skips the pages its mover doesn't see, so a folder of a space th
 
 ### What the question says
 
-It names the space the page goes to by its title (a made space's own, else its name; the main space; someone's personal space) and its member list as written, more than eight entries by their number,
+It names the space the page goes to by its title (a made space's own, else its name; the main space's where its file sets one, else "the main space"; someone's personal space) and its member list as written, more than eight entries by their number,
 and of the people who no longer sees the page and who sees it for the first time, by name, more than eight by their number (`spaceWords` in `go/internal/wiki/placewords.go`):
 
 - "bob, dana and erin will no longer see “plans”: in dev, @dev sees it. They keep its versions up to now in the history, and links to it on pages they see become plain text."
-- "“spaces/dev/plans” will be seen by everyone (the main space). Now @dev sees it. New to it: bob, dana and erin."
+- "“spaces/dev/plans” will be seen by everyone and admins (the main space). Now @dev sees it. New to it: bob, dana and erin."
 - "carol will no longer see “spaces/dev/plans”, and bob will: in ops, @ops sees it. …"
 - Where the same people are in both: "“spaces/dev/x” moves to Twin team, and the same people see it there: @dev sees it, as @dev sees it now."
 

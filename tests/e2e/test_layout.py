@@ -997,8 +997,8 @@ def test_heading_links_copy_page_and_section_urls(page, wiki):
     expect(page.locator(".page-header h1")).to_have_text("Linked")
 
 
-def test_rename_into_private_is_refused(page, wiki, monkeypatch):
-    # A shared page isn't an editor's to take from the others: the dialog comes back with the reason.
+def test_rename_into_private_asks_first(page, wiki, monkeypatch):
+    # A move to another space: the dialog comes back with the question, the name kept.
     monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "token")})
     page.request.post("/login", form={"username": "alice", "password": "pw"})
     wiki.write("ideas", "# Ideas\n")
@@ -1009,7 +1009,9 @@ def test_rename_into_private_is_refused(page, wiki, monkeypatch):
     dialog.locator("#page-rename-input").fill("spaces/~alice/ideas")
     dialog.get_by_role("button", name="Rename").click()
     expect(dialog).to_be_visible()
-    expect(dialog).to_contain_text("Ask an admin")
+    expect(dialog.locator(".rename-ask")).to_contain_text("moves to the personal space of alice, and the same people see it there")
     expect(dialog.locator("#page-rename-input")).to_have_value("spaces/~alice/ideas")
     expect(page).not_to_have_url(re.compile("rename_"))
     assert (wiki.root / "ideas.md").exists()
+    dialog.get_by_role("button", name="Yes, move it").click()
+    page.wait_for_url("**/page/spaces/~alice/ideas")
