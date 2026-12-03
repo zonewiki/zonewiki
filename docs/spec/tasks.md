@@ -1628,7 +1628,7 @@ You make one with **New list…** (For: a group you are in; an assistant's `crea
 A group is offered only to who is in it (`cleanGroup`): a list they moved elsewhere they wouldn't see.
 A private list goes to a group with **Make shared…**, whose For offers your groups beside everyone (`ShareListOp`), never through everyone on the way.
 
-A move to fewer people asks when it takes tasks out of someone's sight (`AskError` from `SetListPlaceOp`): with open tasks there assigned to people not in the group, the dialog comes back saying so, "3 open tasks here are assigned to bob, dana, who will no longer see the list. The tasks keep their names and count as unassigned here, to hand on; in the group again, they are theirs as before. Save again to go on." (`for_confirm`, a hidden `confirm` in the form); Save again moves it.
+A move to fewer people asks when it takes tasks out of someone's sight (`AskError` from `SetListPlaceOp`): with open tasks there assigned to people not in the group, the dialog comes back saying so, "3 open tasks here are assigned to bob, dana, who will no longer see the list. The tasks keep their names and count as unassigned here, to hand on; in the group again, they are theirs as before. Save again to go on." (`for_to`, the place alone, from which the page puts the question again; a hidden `confirm`, the place and the question's digest, `wiki.ConfirmValue`); Save again moves it, unless the question changed since (another task given to someone outside), which asks again.
 With nobody's task at stake it asks nothing.
 
 #### Assigning in a group's list
@@ -1737,7 +1737,7 @@ The dialog offers those first: "Your Inbox", "#general", "The Inbox (no list)", 
 No task is deleted by it.
 A shared list's tasks can't go into a private one, and a private list's go to a shared list only with `share` (the dialog's box: "Share its tasks if they go to a shared list").
 Into a list fewer people see (a group's list that someone who sees them now is not in) they go as any task goes there (Moving a task to fewer or more people): only when who deletes it made each of them, or is an admin, else the dialog says so ("bob, dana would no longer see the tasks of #ops: #hiring is for fewer people. Only who made a task, or an admin, moves it there: move them to a list as wide").
-And as narrowing a list does, it asks first when open tasks there would be with someone who doesn't see that list ("1 open task of #solo is assigned to bob, who doesn't see #hiring. … Delete again to go on."; `AskError`, `assignedOutside`; `delete_to` and a hidden `confirm` naming that list, so a yes counts for it alone), unless they are closed on the way.
+And as narrowing a list does, it asks first when open tasks there would be with someone who doesn't see that list ("1 open task of #solo is assigned to bob, who doesn't see #hiring. … Delete again to go on."; `AskError`, `assignedOutside`; `delete_to`, from which the page puts the question again, and a hidden `confirm` naming that list with the question's digest, so a yes counts for it and that question alone), unless they are closed on the way.
 Pins of it go; pages keep their embeds of it, which then say that there is no such list.
 
 #### Making a list shared
@@ -2016,7 +2016,7 @@ A list is no tag: one of that name, its embeds and its links stay.
 Code stays as written, and so do a `#word` in prose and the `tags:` in pages' frontmatter, which sort pages rather than tasks.
 Case doesn't matter in matching: `Shop` and `shop` are one tag, and renaming a tag to its own name evens out how it is spelled.
 
-A name already in use (a task you see has that tag) merges the two, so it asks first: the dialog comes back saying so with a **Merge** button (editing the name takes that back), and the MCP tool wants `merge: true`.
+A name already in use (a task you see has that tag) merges the two, so it asks first: the dialog comes back saying so with a **Merge** button (editing the name takes that back; its yes names the name and the offer's digest, so it merges into that name alone), and the MCP tool wants `merge: true`.
 A task with both tags ends up with one.
 
 Refused, with nothing changed: a tag you don't see anywhere, an empty name, a name with `[ ] , | =` (they mean something in an embed), or a tasks file or page that can't be read.

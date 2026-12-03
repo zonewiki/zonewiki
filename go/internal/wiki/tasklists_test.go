@@ -253,7 +253,7 @@ func TestAListDeletesPlanWritesNothing(t *testing.T) {
 		wk.TaskFiles.Unlock()
 		t.Fatalf("asked: %+v, %+v, %v", l, target, err)
 	}
-	plan, err := wk.PlanListDelete(alice, l, target, false, false, false)
+	plan, err := wk.PlanListDelete(alice, l, target, false, false, "")
 	if err != nil {
 		wk.TaskFiles.Unlock()
 		t.Fatal(err)
@@ -305,16 +305,16 @@ func TestDeleteList(t *testing.T) {
 	if err := wk.PinListOp(AsUser("bob"), "shop", "1"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := wk.DeleteListOp(AsUser("alice"), "shop", "gifts", false, false, false, ""); err == nil {
+	if _, err := wk.DeleteListOp(AsUser("alice"), "shop", "gifts", false, false, "", ""); err == nil {
 		t.Error("shared tasks moved into a private list")
 	}
-	if _, err := wk.DeleteListOp(AsUser("alice"), "shop", "shop", false, false, false, ""); err == nil {
+	if _, err := wk.DeleteListOp(AsUser("alice"), "shop", "shop", false, false, "", ""); err == nil {
 		t.Error("moved into itself")
 	}
-	if _, err := wk.DeleteListOp(AsUser("bob"), "gifts", "", true, false, false, ""); !refusedWith(err, RefusedNotFound) {
+	if _, err := wk.DeleteListOp(AsUser("bob"), "gifts", "", true, false, "", ""); !refusedWith(err, RefusedNotFound) {
 		t.Errorf("bob deleted alice's list: %v", err)
 	}
-	if n, err := wk.DeleteListOp(AsUser("alice"), "shop", "market", false, false, false, ""); err != nil || n != 1 {
+	if n, err := wk.DeleteListOp(AsUser("alice"), "shop", "market", false, false, "", ""); err != nil || n != 1 {
 		t.Fatalf("delete: %d, %v", n, err)
 	}
 	if _, ok := wk.TaskLists(AsUser("alice"))["shop"]; ok || openByID(wk, "bob")[milk.ID].List != "market" {
@@ -324,14 +324,14 @@ func TestDeleteList(t *testing.T) {
 		t.Errorf("bob still pins it: %v", refsOf(got))
 	}
 	// Her private list: to another of hers, no question.
-	if _, err := wk.DeleteListOp(AsUser("alice"), "gifts", "wishes", false, false, false, ""); err != nil {
+	if _, err := wk.DeleteListOp(AsUser("alice"), "gifts", "wishes", false, false, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := openByID(wk, "alice")[cake.ID]; got.List != "wishes" || got.Owner != "alice" {
 		t.Errorf("cake %+v", got)
 	}
 	// To no list: her Inbox. Its tasks stay hers alone, share or not.
-	if _, err := wk.DeleteListOp(AsUser("alice"), "wishes", "", false, false, false, ""); err != nil {
+	if _, err := wk.DeleteListOp(AsUser("alice"), "wishes", "", false, false, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := openByID(wk, "alice")[cake.ID]; got == nil || got.List != "" || got.Owner != "alice" || openByID(wk, "bob")[cake.ID] != nil {
@@ -346,17 +346,17 @@ func TestDeleteList(t *testing.T) {
 	// A private list's tasks into a shared one: only when the delete says share.
 	mustList(t, wk, "alice", "plans", true)
 	plan := newTestTask(t, wk, "alice", "Plan", false, "list", "plans")
-	if _, err := wk.DeleteListOp(AsUser("alice"), "plans", "market", false, false, false, ""); err == nil {
+	if _, err := wk.DeleteListOp(AsUser("alice"), "plans", "market", false, false, "", ""); err == nil {
 		t.Fatal("private tasks shared without saying so")
 	}
-	if _, err := wk.DeleteListOp(AsUser("alice"), "plans", "market", true, false, false, ""); err != nil {
+	if _, err := wk.DeleteListOp(AsUser("alice"), "plans", "market", true, false, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := openByID(wk, "bob")[plan.ID]; got == nil || got.List != "market" || got.Owner != "" || got.History[len(got.History)-2].Event != "shared" || got.Assignee != "alice" {
 		t.Errorf("plan after the delete: %+v", got)
 	}
 	// A shared list with no list named: its tasks go to #general, made for them.
-	if n, err := wk.DeleteListOp(AsUser("bob"), "market", "", false, false, false, ""); err != nil || n != 2 {
+	if n, err := wk.DeleteListOp(AsUser("bob"), "market", "", false, false, "", ""); err != nil || n != 2 {
 		t.Fatalf("delete market: %d, %v", n, err)
 	}
 	if l, ok := wk.TaskLists(AsUser("alice"))[GeneralListName]; !ok || l.Private() {
@@ -368,11 +368,11 @@ func TestDeleteList(t *testing.T) {
 		}
 	}
 	// #general itself, while it has tasks, needs a list named; another takes them.
-	if _, err := wk.DeleteListOp(AsUser("alice"), GeneralListName, "", false, false, false, ""); !refusedWith(err, RefusedInvalid) {
+	if _, err := wk.DeleteListOp(AsUser("alice"), GeneralListName, "", false, false, "", ""); !refusedWith(err, RefusedInvalid) {
 		t.Errorf("#general deleted into itself: %v", err)
 	}
 	mustList(t, wk, "alice", "team", false)
-	if _, err := wk.DeleteListOp(AsUser("alice"), GeneralListName, "team", false, false, false, ""); err != nil {
+	if _, err := wk.DeleteListOp(AsUser("alice"), GeneralListName, "team", false, false, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := openByID(wk, "bob")[milk.ID]; got.List != "team" {
@@ -380,7 +380,7 @@ func TestDeleteList(t *testing.T) {
 	}
 	// An empty #general goes without a list named.
 	mustList(t, wk, "alice", GeneralListName, false)
-	if _, err := wk.DeleteListOp(AsUser("alice"), GeneralListName, "", false, false, false, ""); err != nil {
+	if _, err := wk.DeleteListOp(AsUser("alice"), GeneralListName, "", false, false, "", ""); err != nil {
 		t.Errorf("an empty #general: %v", err)
 	}
 }

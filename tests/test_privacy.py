@@ -688,7 +688,7 @@ def test_nothing_private_without_users(client, wiki_dir):
     resp = client.post("/api/tasks", json={"title": "y", "private": True}, headers=HOST)
     assert resp.status_code == 400 and "list" in resp.get_json()["error"]
     made = client.post("/tasks/new-list", data={"name": "mine", "private": "1"}, headers=HOST)
-    assert "newlist_error" in made.headers["Location"] and not (wiki_dir / "_tasks/lists.json").exists()
+    assert "newlist_name=" in made.headers["Location"] and not (wiki_dir / "_tasks/lists.json").exists()
 
 
 def test_a_task_moves_between_her_files_and_the_shared_ones(alice, wiki):
@@ -1394,9 +1394,9 @@ def test_deleting_a_private_list_keeps_its_tasks_private(alice, wiki):
     with share."""
     her_file = wiki / "spaces/~alice/_tasks/tasks.json"
     refused = alice.post("/tasks/delete-list", data={"list": "secretlist", "to": "team"}, headers=HOST)
-    assert "delete_error" in refused.headers["Location"] and "secretlist" in (wiki / "spaces/~alice/_tasks/lists.json").read_text()
+    assert "delete_to=team" in refused.headers["Location"] and "secretlist" in (wiki / "spaces/~alice/_tasks/lists.json").read_text()
     gone = alice.post("/tasks/delete-list", data={"list": "secretlist", "to": ""}, headers=HOST)
-    assert gone.status_code == 302 and "delete_error" not in gone.headers["Location"]
+    assert gone.status_code == 302 and "delete_to" not in gone.headers["Location"]
     assert "secretlist" not in (wiki / "spaces/~alice/_tasks/lists.json").read_text()
     tasks = {t["id"]: t for t in json.loads(her_file.read_text())}
     assert "list" not in tasks[TASK_ID] and '"id"' not in shared_tasks(wiki)

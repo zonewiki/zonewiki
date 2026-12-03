@@ -2,6 +2,7 @@
 the modal's Assignee field, @name in a new task's title, the name on the
 card, and the filter's @name, @me and @none."""
 
+import html
 import json
 import re
 from datetime import date
@@ -1327,7 +1328,9 @@ def test_who_no_longer_sees_a_list_no_longer_has_its_tasks(page, wiki, monkeypat
     make_list(page, "team")
     new(page, "Bob's", assignee="bob")
     new(page, "Carol's", assignee="carol")
-    assert page.request.post("/tasks/list-for", form={"list": "team", "for": "group:hiring", "confirm": "1"}).ok
+    asked = page.request.post("/tasks/list-for", form={"list": "team", "for": "group:hiring"}).text()   # the dialog, asking
+    yes = html.unescape(re.search(r'name="confirm" value="([^"]+)"', asked).group(1))
+    assert page.request.post("/tasks/list-for", form={"list": "team", "for": "group:hiring", "confirm": yes}).ok
     page.goto("/tasks?list=team&view=open&group=none")
     name = card(page, "Bob's").locator(".task-assignee")
     expect(name).to_have_class(re.compile(r"\btask-assignee-former\b"))

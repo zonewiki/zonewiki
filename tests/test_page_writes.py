@@ -2,13 +2,14 @@
 tool, on the same wiki: the same checks and the same care for text not
 yet in git, whichever door it came through (go/internal/wiki/pageops.go)."""
 
+import html
 import json
 import re
 import socket
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, quote, urlparse
 
 import pytest
 
@@ -498,11 +499,19 @@ def stored_task(title, tags, closed_at=None):
 def rename_tag(client, door, tag, new, merge=False):
     """True when done, False when refused; the browser's refusal is a redirect to the dialog."""
     if door == "browser":
-        data = {"tag": tag, "new_name": new, **({"merge": "1"} if merge else {})}
-        resp = client.post("/tasks/rename", data=data, headers=HOST)
+        resp = client.post("/tasks/rename", data={"tag": tag, "new_name": new}, headers=HOST)
+        if merge and "rename_name=" in resp.headers["Location"]:
+            yes = merge_in(client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True))
+            resp = client.post("/tasks/rename", data={"tag": tag, "new_name": new, "merge": yes}, headers=HOST)
         assert resp.status_code == 302
-        return "rename_error" not in resp.headers["Location"]
+        return "rename_name=" not in resp.headers["Location"]
     return not mcp(client, "rename_task_tag", tag=tag, new_tag=new, merge=merge)[1]
+
+
+def merge_in(page):
+    """The yes the tag's rename dialog sends to merge (its hidden merge), "" for none."""
+    m = re.search(r'name="merge" value="([^"]*)"', page)
+    return html.unescape(m.group(1)) if m else ""
 
 
 @pytest.fixture()
@@ -597,7 +606,7 @@ def test_rename_tag_works_on_a_plain_tag(client, shop):
 def test_rename_tag_to_its_own_name_changes_nothing(client, shop):
     head = git(shop, "rev-parse", "HEAD")
     resp = client.post("/tasks/rename", data={"tag": "weekly", "new_name": "#weekly"}, headers=HOST)
-    assert resp.status_code == 302 and "rename_error" not in resp.headers["Location"]
+    assert resp.status_code == 302 and "rename_name" not in resp.headers["Location"]
     assert git(shop, "rev-parse", "HEAD") == head
 
 
@@ -608,12 +617,33 @@ def test_rename_tag_to_its_own_name_evens_out_the_spelling(client, shop):
 
 def test_rename_tag_dialog_comes_back_offering_the_merge(client, shop):
     resp = client.post("/tasks/rename", data={"tag": "shop", "new_name": "weekly"}, headers=HOST)
-    assert "rename_merge=1" in resp.headers["Location"]
-    assert resp.headers["Location"].startswith("/tasks?tag=shop&")
+    assert resp.headers["Location"] == "/tasks?tag=shop&rename_name=weekly"
     page = client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True)
     dialog = page.split('<dialog id="tag-rename-dialog"', 1)[1].split("</dialog>", 1)[0]
     assert " data-open>" in dialog.split(">", 1)[0] + ">"
-    assert 'name="merge"' in dialog and "already in use" in dialog and 'value="weekly"' in dialog
+    assert merge_in(dialog).startswith("weekly#") and "already in use" in dialog and 'value="weekly"' in dialog
+
+
+def test_rename_tag_dialog_says_the_servers_refusal_not_the_links(client, shop):
+    """The tag's rename dialog says again on the server what the name it
+    came back with is refused for, the merge offer too: a link's words are
+    never shown, nor a merge offered that the server didn't put; and the
+    merge's yes is to the name it was offered for alone."""
+    fake = "Merge to keep your tasks: nothing is lost."
+    page = client.get(f"/tasks?tag=shop&rename_name=food&rename_error={quote(fake)}&rename_merge=1", headers=HOST).get_data(as_text=True)
+    dialog = page.split('<dialog id="tag-rename-dialog"', 1)[1].split("</dialog>", 1)[0]
+    assert fake not in page and 'name="merge"' not in dialog and " data-open" not in dialog.split(">", 1)[0]
+    page = client.get(f"/tasks?tag=shop&rename_name=a,b&rename_error={quote(fake)}", headers=HOST).get_data(as_text=True)
+    dialog = page.split('<dialog id="tag-rename-dialog"', 1)[1].split("</dialog>", 1)[0]
+    assert fake not in page and 'class="rename-error"' in dialog and " data-open" in dialog.split(">", 1)[0]
+    yes = merge_in(client.get("/tasks?tag=shop&rename_name=weekly", headers=HOST).get_data(as_text=True))
+    # The old merge=1, or a yes to another name, merges nothing.
+    for name, merge in (("weekly", "1"), ("other", yes), ("other", "other#" + yes.split("#")[1])):
+        resp = client.post("/tasks/rename", data={"tag": "shop", "new_name": name, "merge": merge}, headers=HOST)
+        assert resp.headers["Location"] == f"/tasks?tag=shop&rename_name={name}", (name, merge)
+    assert tasks_file(shop)[0]["tags"] == ["shop", "weekly"]
+    assert client.post("/tasks/rename", data={"tag": "shop", "new_name": "weekly", "merge": yes}, headers=HOST).headers["Location"] == "/tasks?tag=weekly"
+    assert tasks_file(shop)[0]["tags"] == ["weekly"]
 
 
 # ── A new list (the Tasks page's ⋯ menu) ─────────────────────────
@@ -622,7 +652,7 @@ def new_list(client, name, **more):
     """The list's URL when made, None when the dialog comes back with a refusal."""
     resp = client.post("/tasks/new-list", data={"name": name, **more}, headers=HOST)
     assert resp.status_code == 302
-    return None if "newlist_error" in resp.headers["Location"] else resp.headers["Location"]
+    return None if "newlist_name=" in resp.headers["Location"] else resp.headers["Location"]
 
 
 def test_new_list_makes_a_list_and_no_page(client, wiki):
@@ -649,9 +679,9 @@ def test_new_list_of_a_tags_name_takes_no_task(client, shop):
 def test_new_list_refuses_a_list_there_is_and_no_name(client, shop):
     head = git(shop, "rev-parse", "HEAD")
     resp = client.post("/tasks/new-list", data={"name": "Shop"}, headers=HOST)
-    assert "newlist_error" in resp.headers["Location"]
+    assert resp.headers["Location"] == "/tasks?newlist_name=Shop&newlist_for="
     page = client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True)
-    assert 'id="list-new-dialog" class="modal" data-params="newlist_error newlist_name newlist_for" data-open' in page    # the dialog again, saying why
+    assert 'id="list-new-dialog" class="modal" data-params="newlist_name newlist_for" data-open' in page    # the dialog again, saying why
     assert "There is a list #shop already" in page and 'value="Shop"' in page
     for name in ("", "  ", "#", "a,b", "x=y", "[x]", "a/b", "inbox", " #Inbox ", "none"):
         assert new_list(client, name) is None, name
@@ -660,6 +690,16 @@ def test_new_list_refuses_a_list_there_is_and_no_name(client, shop):
     page = client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True)
     assert "A list can&#39;t be called inbox: that names the Inbox, the tasks in no list" in page
     assert git(shop, "rev-parse", "HEAD") == head
+
+
+def test_new_list_dialog_says_the_servers_refusal_not_the_links(client, shop):
+    """New list… says again on the server what the name it came back with
+    is refused for: a link's words are never shown in it."""
+    fake = "Lists are full: delete #shop first."
+    page = client.get(f"/tasks?newlist_name=food&newlist_error={quote(fake)}", headers=HOST).get_data(as_text=True)
+    assert fake not in page and 'class="rename-error"' not in page.split('<dialog id="list-new-dialog"', 1)[1].split("</dialog>", 1)[0]
+    page = client.get(f"/tasks?newlist_name=shop&newlist_error={quote(fake)}", headers=HOST).get_data(as_text=True)
+    assert fake not in page and "There is a list #shop already" in page
 
 
 def test_a_list_made_where_the_page_stays_answers_its_ref(client, wiki):
@@ -757,13 +797,25 @@ def test_rename_list_refuses_and_says_why_in_its_dialog(client, shop):
     head = git(shop, "rev-parse", "HEAD")
     for name, why in (("market", "There is a list #market already"), ("a,b", "can&#39;t contain"), ("  ", "needs a name")):
         back = list_op(client, "rename", list="shop", new_name=name)
-        assert back.startswith("/tasks?list=shop&rename_error="), name
+        assert back == "/tasks?list=shop&rename_name=" + quote(name.strip(), safe=""), name
         page = client.get(back, headers=HOST).get_data(as_text=True)
         dialog = page.split('<dialog id="list-rename-dialog"', 1)[1].split("</dialog>", 1)[0]
         assert " data-open" in dialog.split(">", 1)[0] and why in dialog, name
     assert list_op(client, "rename", list="shop", new_name="Shop") == "/tasks?list=shop"     # its own name: nothing to do
     assert client.post("/tasks/rename-list", data={"list": "nosuch", "new_name": "x"}, headers=HOST).status_code == 404
     assert git(shop, "rev-parse", "HEAD") == head
+
+
+def test_rename_list_dialog_says_the_servers_refusal_not_the_links(client, shop):
+    """A list's Rename… says again on the server what the name it came back
+    with is refused for: a link's words are never shown in it."""
+    client.post("/tasks/new-list", data={"name": "market", "pin": "0"}, headers=HOST)
+    fake = "Renaming is off for now: delete the list instead."
+    for name, why in (("food", None), ("market", "There is a list #market already")):
+        page = client.get(f"/tasks?list=shop&rename_name={name}&rename_error={quote(fake)}", headers=HOST).get_data(as_text=True)
+        dialog = page.split('<dialog id="list-rename-dialog"', 1)[1].split("</dialog>", 1)[0]
+        assert fake not in page and (" data-open" in dialog.split(">", 1)[0]) == bool(why), name
+        assert why is None or why in dialog, name
 
 
 def test_an_assistant_renames_a_list_as_the_dialog_does(client, shop):
@@ -822,7 +874,7 @@ def test_delete_list_moves_its_tasks_and_keeps_the_pages(client, shop):
     client.post("/api/tasks", json={"title": "Bread", "list": "shop"}, headers=HOST)
     list_op(client, "pin", list="shop", pin="first")
     before = git(shop, "rev-parse", "HEAD").strip()
-    assert list_op(client, "delete", list="shop", to="shop").startswith("/tasks?list=shop&delete_error=")
+    assert list_op(client, "delete", list="shop", to="shop") == "/tasks?list=shop&delete_to=shop"
     assert list_op(client, "delete", list="shop", to="market") == "/tasks?list=market"
     assert tasks_file(shop, list="market")[-1]["list"] == "market" and tasks_file(shop, "closed-2001-01.json", list="market")[0]["list"] == "market"
     registry = (shop / "_tasks/lists.json").read_text()

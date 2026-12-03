@@ -245,7 +245,7 @@ A change users see updates its manual page in the same commit, as it updates the
 | POST   | `/tasks/new-list`     | Make a task list, pinned for who makes it (fields `name`, `for`: empty for everyone, `group:<g>` for a group of theirs, `private`; `pin`: `0` leaves it unpinned); see below |
 | POST   | `/tasks/rename-list`  | Rename a list (fields `list`, `new_name`; its Rename… dialog): its tasks, the pins and the pages' embeds and links follow; see below |
 | POST   | `/tasks/delete-list`  | Delete a list (fields `list`, `to`, `share`, `close`, `confirm`; its Delete… dialog); see below |
-| POST   | `/tasks/share-list`   | Make a private list shared, its tasks with it (fields `list`, `for`: empty for everyone, `group:<g>` for a group of theirs; its Make shared… dialog); a refusal back to the dialog (`&share_error=…`) |
+| POST   | `/tasks/share-list`   | Make a private list shared, its tasks with it (fields `list`, `for`: empty for everyone, `group:<g>` for a group of theirs; its Make shared… dialog); a refusal back to the dialog (`&share_for=…`) |
 | POST   | `/tasks/list-for`     | Move a shared list to everyone or to a group (fields `list`, `for`; its Who sees it… dialog, its owners'; A group's lists in `docs/spec/tasks.md`); see below |
 | POST   | `/tasks/pin-list`     | Pin a list for the user (last), put its pill first, or unpin it (fields `list`, `pin`: `1`, `first`, `0`); see below |
 | POST   | `/tasks/follow-list`  | Follow a shared or group's list, or no longer (fields `list`, `follow`: `1`, `0`; Following a list in `docs/spec/tasks.md`); redirects to the list |
@@ -270,15 +270,16 @@ The heading reads "All tasks", "My tasks" or "List: <name>".
 
 #### The list forms
 
-Each form goes back to its dialog when it refuses, with the dialog's fields and the error in the address:
+Each form goes back to its dialog when it refuses or asks, with what names its subject in the address (the name, the list, the place), never a message: the page says the refusal or the question again from those (`listMenuOf`), so no words of a link are shown beside a dialog's button.
+A question's yes is `<name>#<digest of the question's text>` (`wiki.ConfirmValue`), put again before the change: a yes to another name, or to a question changed since, asks again.
 
-- `/tasks/rename` redirects to the new tag's view; a refusal back to the dialog (`?tag=…&rename_name=…&rename_error=…`, plus `&rename_merge=1` when the name is in use).
+- `/tasks/rename` redirects to the new tag's view; a refusal back to the dialog (`?tag=…&rename_name=…`); a name in use offers the merge, `merge=<name>#<digest>` (`tagRenameAsk`).
 - `/tasks/new-list` comes from the New list… dialog of `/tasks`, and from Create under an embed of a list that isn't there (Lists in `docs/spec/tasks.md`).
-  It makes an entry in the lists' registry, then redirects to `/tasks?list=<name>`; a name that won't do goes back to the dialog (`/tasks?newlist_name=…&newlist_error=…`).
-- `/tasks/rename-list` redirects to the list by its new name, a refusal back to the dialog (`?list=…&rename_name=…&rename_error=…`).
-- `/tasks/delete-list`: the list's tasks go to the list `to` names or to none, its open ones closed as won't do with `close`; it redirects there, a refusal back to the dialog (`&delete_error=…`), a question too (`&delete_to=<list>`: open tasks there would be with someone who doesn't see it; `confirm=<list>` goes on).
+  It makes an entry in the lists' registry, then redirects to `/tasks?list=<name>`; a name that won't do goes back to the dialog (`/tasks?newlist_name=…&newlist_for=…`).
+- `/tasks/rename-list` redirects to the list by its new name, a refusal back to the dialog (`?list=…&rename_name=…`).
+- `/tasks/delete-list`: the list's tasks go to the list `to` names or to none, its open ones closed as won't do with `close`; it redirects there, a refusal back to the dialog (`&delete_to=<list>`, with `&delete_share=1`, `&delete_close=1` for the boxes), a question too (open tasks there would be with someone who doesn't see it; `confirm=<list>#<digest>` goes on).
 - `/tasks/list-for`: `for` is `group:<g>` (a group of theirs) or empty for everyone; the list's entry and its tasks' files go to that place.
-  A refusal goes back to the dialog (`&for_error=…`), and so does a move that would take open tasks out of their assignees' sight, which goes through with `confirm=1` (`&for_confirm=1`); who is no owner gets 403.
+  A refusal goes back to the dialog (`&for_to=<for>`), and so does a move that would take open tasks out of their assignees' sight, which goes through with `confirm=group:<g>#<digest>` (`everyone#<digest>` for everyone); who is no owner gets 403.
 - `/tasks/pin-list` pins or unpins a list for whoever asks (`pin`: `1`, `first`, `0`), in their own registry; it redirects to the list.
 - `/tasks/pin-order` takes every field `list` a ref, in the order wanted; the pinned ones among them come first, the rest stay as they were, nothing is pinned or unpinned.
 

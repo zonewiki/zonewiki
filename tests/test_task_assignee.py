@@ -691,7 +691,7 @@ class TestASharedTaskIsInAList:
         login(alice, "alice")
         # #general itself, while it has tasks, needs a list named: the dialog offers none without.
         assert self.targets(alice, "general") == [("team", "#team")]
-        assert "delete_error=" in self.delete(alice, "general") and "general" in (wiki_dir / "_tasks/lists.json").read_text()
+        assert "delete_to=" in self.delete(alice, "general") and "general" in (wiki_dir / "_tasks/lists.json").read_text()
         assert self.tasks(alice)["One"]["list"] == "general"
         assert self.delete(alice, "general", to="team") == "/tasks?list=team"
         assert self.tasks(alice)["One"]["list"] == "team"

@@ -103,7 +103,7 @@ func TestAWriteIsAskedWithWhatItWrites(t *testing.T) {
 		"internal/wiki/pageops.go RenameTagOp":              1, // a tag is in no one list: its rename writes every place's tasks
 		"internal/web/routes.go Server.apiPagesList":        1, // is Import pages listed: its place is chosen on the form
 		"internal/web/routes.go Server.tasksPageViewOf":     2, // the Tasks page's menu: pins, New list…, Rename tag…, of no one place
-		"internal/wiki/tasklists.go CreateListOp":           1, // before the name is checked and the list's owner chosen
+		"internal/wiki/tasklists.go newListAsked":           1, // before the name is checked and the list's owner chosen
 		"internal/wiki/tasklists.go listForWrite":           1, // its message, also for a list that isn't there
 		"internal/wiki/tasklogic.go newTaskStore":           1, // handed to the task store, which asks it at every write, of several owners' files at once
 		"internal/wiki/tasks.go ReorderTasks":               1, // before the tasks are read

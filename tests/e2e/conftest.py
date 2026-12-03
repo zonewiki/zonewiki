@@ -151,7 +151,7 @@ def make_list(page, name: str, private: bool = False, pin: bool = False):
     resp = page.request.post("/tasks/new-list", form={"name": name, "pin": "1" if pin else "0", **({"private": "1"} if private else {})},
                              max_redirects=0)
     where = resp.headers.get("location", "")
-    assert resp.status == 302 and "newlist_error" not in where, where
+    assert resp.status == 302 and "newlist_name=" not in where, where
     return resp
 
 
@@ -175,7 +175,7 @@ def list_page(page, wiki: "Wiki", slug: str, content: str) -> Path:
         made = page.request.post("/tasks/new-list", form={"name": name, "pin": "0", **({"private": "1"} if slug.startswith("spaces/~") else {})},
                                  max_redirects=0)
         own = {k: p[k] for k in ("view", "keep", "limit", "plan", "labels", "new") if k in p}
-        if own and "newlist_error" not in made.headers.get("location", ""):
+        if own and "newlist_name=" not in made.headers.get("location", ""):
             assert page.request.post("/api/tasks/settings", data={"list": name, "set": own}).ok
         if p.get("pin"):
             pin = "first" if p["pin"].lower() == "default" else "1"

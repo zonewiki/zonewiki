@@ -561,11 +561,11 @@ class TestListSwitcher:
         # No list can be called so.
         for name in ("None", "Inbox", "#inbox"):
             made = client.post("/tasks/new-list", data={"name": name}, headers=HOST)
-            assert "newlist_error" in made.headers["Location"], name
+            assert "newlist_name=" in made.headers["Location"], name
         registry = (wiki_dir / "_tasks/lists.json").read_text()
         assert '"none"' not in registry and '"inbox"' not in registry
         renamed = client.post("/tasks/rename-list", data={"list": "gifts", "new_name": "inbox"}, headers=HOST)
-        assert "rename_error" in renamed.headers["Location"] and '"gifts"' in (wiki_dir / "_tasks/lists.json").read_text()
+        assert "rename_name=" in renamed.headers["Location"] and '"gifts"' in (wiki_dir / "_tasks/lists.json").read_text()
         # A task filed into a list leaves it; one taken out of its list is back in it.
         tasks = {t["title"]: t for t in client.get("/api/tasks").get_json()}
         assert client.put(f"/api/tasks/{tasks['Loose']['id']}", json={"list": "gifts"}).status_code == 200

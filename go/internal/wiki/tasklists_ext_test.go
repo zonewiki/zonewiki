@@ -140,7 +140,7 @@ func TestDeleteListWithoutUsers(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.MustList(t, wk, "", "shop", false)
 	milk := wikitest.NewTask(t, wk, "", "Milk", false, "list", "shop")
-	if n, err := wk.DeleteListOp(wiki.Asker{}, "shop", "", false, false, false, ""); err != nil || n != 1 {
+	if n, err := wk.DeleteListOp(wiki.Asker{}, "shop", "", false, false, "", ""); err != nil || n != 1 {
 		t.Fatalf("delete: %d, %v", n, err)
 	}
 	if got := wikitest.OpenByID(wk, "")[milk.ID]; got == nil || got.List != "" || got.Owner != "" || len(wk.TaskLists(wiki.Asker{})) != 0 {

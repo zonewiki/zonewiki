@@ -789,40 +789,80 @@ func (wk *Wiki) MayPutAt(user Asker, owner Owner) error {
 	return Refuse(msgNoPrivate)
 }
 
+// newListAsked: the name and the place of the list user asks to make
+// (CreateListOp's name, private and group), refused where it won't do.
+func (wk *Wiki) newListAsked(user Asker, name string, private bool, group string) (list string, owner Owner, err error) {
+	if err := wk.MayWriteTasks(user); err != nil {
+		return "", owner, err
+	}
+	if list, err = checkListName(name); err != nil {
+		return "", owner, err
+	}
+	g, err := wk.cleanGroup(user, group)
+	if err != nil {
+		return "", owner, err
+	}
+	owner = taskmodel.SharedOwner
+	if g != "" {
+		owner = taskmodel.GroupOwner(g)
+	}
+	if private {
+		switch {
+		case wk.PrivateFolder(user) == "":
+			return "", owner, Refuse(msgListPrivateNoUsers)
+		case g != "":
+			return "", owner, Refuse(msgListPrivateGroup)
+		case wk.LacksPrivate(user):
+			return "", owner, Refuse(msgNoPrivate)
+		}
+		owner = taskmodel.UserOwner(user.Name)
+	}
+	if err := wk.MayPutAt(user, owner); err != nil {
+		return "", owner, err
+	}
+	return list, owner, nil
+}
+
+// newListRegistry: the registry of owner the new list called list goes
+// into, read under the task files' lock, which the caller holds; refused
+// where a list user sees has the name, or one the registry or the shared
+// ones have.
+func (wk *Wiki) newListRegistry(user Asker, list string, owner Owner) (*taskfiles.Registry, error) {
+	if nameTaken(list, wk.TaskLists(user)) {
+		return nil, RefuseAs(RefusedExists, msgListExists, list)
+	}
+	reg, err := wk.TaskFiles.ReadListsStrict(owner)
+	if err != nil {
+		return nil, err
+	}
+	if regTaken(reg, list) || !owner.Personal() && wk.sharedNameTaken(list) {
+		return nil, RefuseAs(RefusedExists, msgListExists, list)
+	}
+	return reg, nil
+}
+
+// CheckNewList: why CreateListOp of the same name, private and group would
+// be refused, nil when it would make the list; nothing is written. New
+// list…'s dialog says its refusal again from it, of the name alone.
+func (wk *Wiki) CheckNewList(user Asker, name string, private bool, group string) error {
+	list, owner, err := wk.newListAsked(user, name, private, group)
+	if err != nil {
+		return err
+	}
+	wk.TaskFiles.Lock()
+	defer wk.TaskFiles.Unlock()
+	_, err = wk.newListRegistry(user, list, owner)
+	return err
+}
+
 // CreateListOp makes a list called name, shared or (private) user's own;
 // returns how user names it. A name of a list they see is refused. pin:
 // the new list is pinned for user, last (it would else be out of sight
 // under More), in the same commit. group: a group user is in whose list it
 // is (cleanGroup; "": a shared list, for everyone), kept in its folder.
 func (wk *Wiki) CreateListOp(user Asker, name string, private, pin bool, group, suffix string) (string, error) {
-	if err := wk.MayWriteTasks(user); err != nil {
-		return "", err
-	}
-	list, err := checkListName(name)
+	list, owner, err := wk.newListAsked(user, name, private, group)
 	if err != nil {
-		return "", err
-	}
-	g, err := wk.cleanGroup(user, group)
-	if err != nil {
-		return "", err
-	}
-	owner := taskmodel.SharedOwner
-	if g != "" {
-		owner = taskmodel.GroupOwner(g)
-	}
-	if private {
-		if wk.PrivateFolder(user) == "" {
-			return "", Refuse(msgListPrivateNoUsers)
-		}
-		if g != "" {
-			return "", Refuse(msgListPrivateGroup)
-		}
-		if wk.LacksPrivate(user) {
-			return "", Refuse(msgNoPrivate)
-		}
-		owner = taskmodel.UserOwner(user.Name)
-	}
-	if err := wk.MayPutAt(user, owner); err != nil {
 		return "", err
 	}
 	// The pin is kept with the user's own lists: none for an asker those
@@ -830,16 +870,9 @@ func (wk *Wiki) CreateListOp(user Asker, name string, private, pin bool, group, 
 	pin = pin && !wk.LacksPrivate(user)
 	wk.TaskFiles.Lock()
 	defer wk.TaskFiles.Unlock()
-	lists := wk.TaskLists(user)
-	if nameTaken(list, lists) {
-		return "", RefuseAs(RefusedExists, msgListExists, list)
-	}
-	reg, err := wk.TaskFiles.ReadListsStrict(owner)
+	reg, err := wk.newListRegistry(user, list, owner)
 	if err != nil {
 		return "", err
-	}
-	if regTaken(reg, list) || !owner.Personal() && wk.sharedNameTaken(list) {
-		return "", RefuseAs(RefusedExists, msgListExists, list)
 	}
 	made := &taskfiles.List{Name: list, Settings: map[string]string{}, Owner: owner}
 	// A shared or group's list belongs to who made it (with users).
@@ -1016,6 +1049,20 @@ func (wk *Wiki) RenameListOp(user Asker, ref, newName, suffix string, check ...f
 		}
 	}
 	return wk.ApplyListRename(user, plan, suffix)
+}
+
+// CheckListRename: why RenameListOp of the same list to newName would be
+// refused, nil when it would go on; nothing is written. Rename…'s dialog
+// says its refusal again from it, of the name alone.
+func (wk *Wiki) CheckListRename(user Asker, ref, newName string) error {
+	l, name, err := wk.ListRenameAsked(user, ref, newName)
+	if err != nil {
+		return err
+	}
+	wk.TaskFiles.Lock()
+	defer wk.TaskFiles.Unlock()
+	_, err = wk.PlanListRename(user, l, name)
+	return err
 }
 
 // ListRenameAsked: the list user names ref, one they may manage, and
@@ -1261,20 +1308,40 @@ func (wk *Wiki) moveListTasks(user Asker, tasks []*Task, from ListInfo, to *List
 // Into a list fewer people see (a list for some that someone who sees its
 // tasks now is none of) its tasks go as any task goes there: only those
 // user made, or any by an admin (mayNarrowTask); and, as narrowing a list
-// does, it asks first (AskError; confirmed: asked and said yes) when open
-// tasks would be with someone who doesn't see that list.
-func (wk *Wiki) DeleteListOp(user Asker, ref, to string, share, wontDo, confirmed bool, suffix string) (int, error) {
+// does, it asks first (AskError) when open tasks would be with someone who
+// doesn't see that list, until yes is the digest of that question
+// (AskError.Digest): a yes to a question changed since asks again.
+func (wk *Wiki) DeleteListOp(user Asker, ref, to string, share, wontDo bool, yes, suffix string) (int, error) {
 	wk.TaskFiles.Lock()
 	defer wk.TaskFiles.Unlock()
 	l, target, err := wk.ListDeleteAsked(user, ref, to)
 	if err != nil {
 		return 0, err
 	}
-	plan, err := wk.PlanListDelete(user, l, target, share, wontDo, confirmed)
+	plan, err := wk.PlanListDelete(user, l, target, share, wontDo, yes)
 	if err != nil {
 		return 0, err
 	}
 	return wk.ApplyListDelete(user, plan, suffix)
+}
+
+// CheckListDelete: why DeleteListOp of the same list, target and choices
+// would be refused or asked first (its AskError, no yes given), nil when it
+// would go on; nothing is written. Delete…'s dialog says its refusal and its
+// question again from it, of the names alone.
+func (wk *Wiki) CheckListDelete(user Asker, ref, to string, share, wontDo bool) error {
+	wk.TaskFiles.Lock()
+	defer wk.TaskFiles.Unlock()
+	l, target, err := wk.ListDeleteAsked(user, ref, to)
+	if err != nil {
+		return err
+	}
+	active, closed, err := wk.TaskFiles.ReadForWriteLocked(user)
+	if err != nil {
+		return err
+	}
+	_, err = wk.listDeleteTarget(user, l, target, slices.Concat(active, closed), share, wontDo, "")
+	return err
 }
 
 // ListDeleteAsked: the list user names ref, one they may manage, and the
@@ -1323,28 +1390,18 @@ type listDeletePlan struct {
 // taken out of its owner's registry (with general made for its tasks when
 // they go there and there is none), its open tasks closed with wontDo, its
 // tasks moved, and the refs to it dropped. Nothing is written.
-func (wk *Wiki) PlanListDelete(user Asker, l ListInfo, target *ListInfo, share, wontDo, confirmed bool) (*listDeletePlan, error) {
+func (wk *Wiki) PlanListDelete(user Asker, l ListInfo, target *ListInfo, share, wontDo bool, yes string) (*listDeletePlan, error) {
 	active, closed, err := wk.TaskFiles.ReadForWriteLocked(user)
 	if err != nil {
 		return nil, err
 	}
-	has := slices.ContainsFunc(slices.Concat(active, closed), func(t *Task) bool { return t.List == l.Name && t.Owner == l.Owner })
-	switch {
-	case has && !l.Private() && target != nil && target.Private():
-		return nil, errSharedStays
-	case has && l.Private() && target != nil && !target.Private() && !share:
-		return nil, shareNeeded(msgShareTheTasksOf.With(l.Name))
-	case has && !l.Private() && target == nil && wk.Settings().Users != nil && l.Name == GeneralListName:
-		return nil, Refuse(msgListDeleteNeedsTarget, l.Name)
+	general, err := wk.listDeleteTarget(user, l, target, slices.Concat(active, closed), share, wontDo, yes)
+	if err != nil {
+		return nil, err
 	}
-	toGeneral := has && !l.Private() && target == nil && wk.Settings().Users != nil
+	toGeneral := general != nil
 	if toGeneral {
-		target = &ListInfo{Ref: GeneralListName, Name: GeneralListName}
-	}
-	if has && target != nil && !l.Private() && !target.Private() {
-		if err := wk.deleteNarrows(user, l, *target, slices.Concat(active, closed), wontDo, confirmed); err != nil {
-			return nil, err
-		}
+		target = general
 	}
 	// The refs to it: in its owner's registry, and the pins of who sees it
 	// (pinOwners), as their follows go; no other place's registry.
@@ -1390,13 +1447,40 @@ func (wk *Wiki) PlanListDelete(user Asker, l ListInfo, target *ListInfo, share, 
 	return plan, nil
 }
 
+// listDeleteTarget: why the list l's tasks (of those tasks holds) can't go
+// to target (nil: none named) as DeleteListOp would move them, if not:
+// refused, or asked first (deleteNarrows); and general, the shared list
+// "general" they go to when none is named and they are shared, with users
+// (nil otherwise). Nothing is changed.
+func (wk *Wiki) listDeleteTarget(user Asker, l ListInfo, target *ListInfo, tasks []*Task, share, wontDo bool, yes string) (general *ListInfo, err error) {
+	has := slices.ContainsFunc(tasks, func(t *Task) bool { return t.List == l.Name && t.Owner == l.Owner })
+	switch {
+	case has && !l.Private() && target != nil && target.Private():
+		return nil, errSharedStays
+	case has && l.Private() && target != nil && !target.Private() && !share:
+		return nil, shareNeeded(msgShareTheTasksOf.With(l.Name))
+	case has && !l.Private() && target == nil && wk.Settings().Users != nil && l.Name == GeneralListName:
+		return nil, Refuse(msgListDeleteNeedsTarget, l.Name)
+	}
+	if has && !l.Private() && target == nil && wk.Settings().Users != nil {
+		general = &ListInfo{Ref: GeneralListName, Name: GeneralListName}
+		target = general
+	}
+	if has && target != nil && !l.Private() && !target.Private() {
+		if err := wk.deleteNarrows(user, l, *target, tasks, wontDo, yes); err != nil {
+			return nil, err
+		}
+	}
+	return general, nil
+}
+
 // deleteNarrows: refused when the tasks of the shared list l (of those
 // tasks holds) going to the shared list target would leave someone who
 // sees them now without them, and user may not move one of them there
 // (mayNarrowTask); asked first (AskError) when open tasks would be with
 // someone who doesn't see target, unless wontDo closes them or user said
-// yes (confirmed).
-func (wk *Wiki) deleteNarrows(user Asker, l, target ListInfo, tasks []*Task, wontDo, confirmed bool) error {
+// yes to that question (yes, its AskError.Digest: its words and the tasks).
+func (wk *Wiki) deleteNarrows(user Asker, l, target ListInfo, tasks []*Task, wontDo bool, yes string) error {
 	lost := wk.taskLosers(l.Owner, target.Owner)
 	if len(lost) == 0 {
 		return nil
@@ -1405,11 +1489,14 @@ func (wk *Wiki) deleteNarrows(user Asker, l, target ListInfo, tasks []*Task, won
 	if slices.ContainsFunc(moving, func(t *Task) bool { return !wk.mayNarrowTask(user, t) }) {
 		return Refuse(msgListDeleteNarrows, namesOr(lost, 3), l.Name, target.Name)
 	}
-	if n, names := wk.assignedOutside(moving, target.Owner); n > 0 && !wontDo && !confirmed {
+	if n, names, facts := wk.assignedOutside(moving, target.Owner); n > 0 && !wontDo {
+		ask := &AskError{said: msgListDeleteAsk.With(outsideTasks(n, msgOutsideOfList.With(l.Name)), strings.Join(names, ", "), target.Name)}
 		if len(names) == 1 {
-			return &AskError{said: msgListDeleteAskOne.With(outsideTasks(n, msgOutsideOfList.With(l.Name)), strings.Join(names, ", "), target.Name)}
+			ask.said = msgListDeleteAskOne.With(outsideTasks(n, msgOutsideOfList.With(l.Name)), strings.Join(names, ", "), target.Name)
 		}
-		return &AskError{said: msgListDeleteAsk.With(outsideTasks(n, msgOutsideOfList.With(l.Name)), strings.Join(names, ", "), target.Name)}
+		if ask.facts = facts; yes != ask.Digest() {
+			return ask
+		}
 	}
 	return nil
 }
@@ -1435,30 +1522,52 @@ func (wk *Wiki) ApplyListDelete(user Asker, plan *listDeletePlan, suffix string)
 	return n, nil
 }
 
+// listShareAsked: the private list user names ref, the group (cleanGroup)
+// and the place it is to be shared with, as ShareListOp asks, under the
+// task files' lock, which the caller holds: refused where it is shared
+// already or a shared list has its name.
+func (wk *Wiki) listShareAsked(user Asker, ref, group string) (l ListInfo, g string, to Owner, err error) {
+	if g, err = wk.cleanGroup(user, group); err != nil {
+		return
+	}
+	to = taskmodel.SharedOwner
+	if g != "" {
+		to = taskmodel.GroupOwner(g)
+	}
+	if err = wk.MayPutAt(user, to); err != nil {
+		return
+	}
+	if l, err = wk.listForWrite(user, ref, wk.TaskLists(user)); err != nil {
+		return
+	}
+	switch {
+	case !l.Private():
+		err = RefuseAs(RefusedUnchanged, msgListSharedAlready, l.Name)
+	case wk.sharedNameTaken(l.Name):
+		err = RefuseAs(RefusedExists, msgListSharedExists, l.Name)
+	}
+	return
+}
+
+// CheckShareList: why ShareListOp of the same list and group would be
+// refused, nil when it would go on; nothing is written. Make shared…'s
+// dialog says its refusal again from it, of the names alone.
+func (wk *Wiki) CheckShareList(user Asker, ref, group string) error {
+	wk.TaskFiles.Lock()
+	defer wk.TaskFiles.Unlock()
+	_, _, _, err := wk.listShareAsked(user, ref, group)
+	return err
+}
+
 // ShareListOp makes user's private list ref a shared one, its tasks with
 // it: everyone who uses the wiki then sees them, or the members of group
 // (cleanGroup: one user is in; "": everyone). Never the other way.
 func (wk *Wiki) ShareListOp(user Asker, ref, group, suffix string) (string, error) {
-	g, err := wk.cleanGroup(user, group)
-	if err != nil {
-		return "", err
-	}
-	to := taskmodel.SharedOwner
-	if g != "" {
-		to = taskmodel.GroupOwner(g)
-	}
-	if err := wk.MayPutAt(user, to); err != nil {
-		return "", err
-	}
 	wk.TaskFiles.Lock()
 	defer wk.TaskFiles.Unlock()
-	lists := wk.TaskLists(user)
-	l, err := wk.listForWrite(user, ref, lists)
+	l, g, to, err := wk.listShareAsked(user, ref, group)
 	if err != nil {
 		return "", err
-	}
-	if !l.Private() {
-		return "", RefuseAs(RefusedUnchanged, msgListSharedAlready, l.Name)
 	}
 	own, err := wk.TaskFiles.ReadListsStrict(taskmodel.UserOwner(user.Name))
 	if err != nil {
@@ -1471,9 +1580,6 @@ func (wk *Wiki) ShareListOp(user Asker, ref, group, suffix string) (string, erro
 	entry := own.Find(l.Name)
 	if entry == nil {
 		return "", RefuseAs(RefusedConflict, msgListsChanged)
-	}
-	if wk.sharedNameTaken(l.Name) {
-		return "", RefuseAs(RefusedExists, msgListSharedExists, l.Name)
 	}
 	active, closed, err := wk.TaskFiles.ReadForWriteLocked(user)
 	if err != nil {
@@ -1602,41 +1708,15 @@ func placeWords(owner Owner) said {
 // everyone's), for who manages it (CanManageList): its entry goes to that
 // place's registry and its tasks' files to that place's folder, in one
 // commit. To fewer people it asks first when open tasks there are given to
-// someone who would no longer see them (AskError; confirmed: asked and said
-// yes): they keep their names and count as no one's (AssigneeGone).
-func (wk *Wiki) SetListPlaceOp(user Asker, ref, group string, confirmed bool) error {
+// someone who would no longer see them (AskError), until yes is the digest
+// of that question (AskError.Digest; a question changed since asks again):
+// they keep their names and count as no one's (AssigneeGone).
+func (wk *Wiki) SetListPlaceOp(user Asker, ref, group, yes string) error {
 	wk.TaskFiles.Lock()
 	defer wk.TaskFiles.Unlock()
-	l, err := wk.listForManage(user, ref, wk.TaskLists(user))
+	l, to, active, closed, err := wk.listPlaceAsked(user, ref, group, yes)
 	if err != nil {
 		return err
-	}
-	if l.Private() {
-		return Refuse(msgListPlacePrivate, l.Name)
-	}
-	g, err := wk.cleanGroup(user, group)
-	if err != nil {
-		return err
-	}
-	to := taskmodel.SharedOwner
-	if g != "" {
-		to = taskmodel.GroupOwner(g)
-	}
-	if err := wk.MayPutAt(user, to); err != nil {
-		return err
-	}
-	if to == l.Owner {
-		return RefuseAs(RefusedUnchanged, msgListPlaceUnchanged, l.Name, placeWords(to))
-	}
-	active, closed, err := wk.TaskFiles.ReadForWriteLocked(user)
-	if err != nil {
-		return err
-	}
-	if !confirmed {
-		mine, _ := SelectTasks(active, func(t *Task) bool { return t.Owner == l.Owner && t.List == l.Name })
-		if n, names := wk.assignedOutside(mine, to); n > 0 {
-			return &AskError{said: msgListPlaceAsk.With(outsideTasks(n, msgOutsideHere.With()), strings.Join(names, ", "))}
-		}
 	}
 	from, err := wk.TaskFiles.ReadListsStrict(l.Owner)
 	if err != nil {
@@ -1670,21 +1750,80 @@ func (wk *Wiki) SetListPlaceOp(user Asker, ref, group string, confirmed bool) er
 	return nil
 }
 
+// CheckListPlace: why SetListPlaceOp of the same list and group would be
+// refused or asked first (its AskError, no yes given), nil when it would go
+// on; nothing is written. Who sees…'s dialog says its refusal and its
+// question again from it, of the names alone.
+func (wk *Wiki) CheckListPlace(user Asker, ref, group string) error {
+	wk.TaskFiles.Lock()
+	defer wk.TaskFiles.Unlock()
+	_, _, _, _, err := wk.listPlaceAsked(user, ref, group, "")
+	return err
+}
+
+// listPlaceAsked: the list user names ref and the place group says, as
+// SetListPlaceOp asks to move it there, under the task files' lock, which
+// the caller holds; with the tasks read for the write. Refused where it
+// can't go there, asked first (AskError) where open tasks there would be
+// given to someone who no longer sees them and yes is not the digest of
+// that question.
+func (wk *Wiki) listPlaceAsked(user Asker, ref, group, yes string) (l ListInfo, to Owner, active, closed []*Task, err error) {
+	if l, err = wk.listForManage(user, ref, wk.TaskLists(user)); err != nil {
+		return
+	}
+	if l.Private() {
+		err = Refuse(msgListPlacePrivate, l.Name)
+		return
+	}
+	g, err := wk.cleanGroup(user, group)
+	if err != nil {
+		return
+	}
+	to = taskmodel.SharedOwner
+	if g != "" {
+		to = taskmodel.GroupOwner(g)
+	}
+	if err = wk.MayPutAt(user, to); err != nil {
+		return
+	}
+	if to == l.Owner {
+		err = RefuseAs(RefusedUnchanged, msgListPlaceUnchanged, l.Name, placeWords(to))
+		return
+	}
+	if active, closed, err = wk.TaskFiles.ReadForWriteLocked(user); err != nil {
+		return
+	}
+	mine, _ := SelectTasks(active, func(t *Task) bool { return t.Owner == l.Owner && t.List == l.Name })
+	if n, names, facts := wk.assignedOutside(mine, to); n > 0 {
+		ask := &AskError{said: msgListPlaceAsk.With(outsideTasks(n, msgOutsideHere.With()), strings.Join(names, ", ")), facts: facts}
+		if yes != ask.Digest() {
+			err = ask
+		}
+	}
+	return
+}
+
 // assignedOutside: of tasks, how many are open and given to someone who
 // doesn't see the place to (an owner, OwnerPlace), and those people, A–Z:
 // what a list moved there, or tasks moved into a list there, would leave
-// counting as no one's (AssigneeGone).
-func (wk *Wiki) assignedOutside(tasks []*Task, to Owner) (n int, names []string) {
+// counting as no one's (AssigneeGone). facts: what a question of them stands
+// for beyond its words (AskError's facts): each of those tasks by id with
+// whom it is given to, a line each, sorted; so a yes is to those tasks, not
+// to as many others given to the same people.
+func (wk *Wiki) assignedOutside(tasks []*Task, to Owner) (n int, names []string, facts string) {
 	p := wk.OwnerPlace(to)
+	var lines []string
 	for _, t := range tasks {
 		if t.IsOpen() && !t.Owner.Personal() && t.Assignee != "" && !p.Sees(wk, AsUser(t.Assignee)) {
 			if n++; !slices.Contains(names, t.Assignee) {
 				names = append(names, t.Assignee)
 			}
+			lines = append(lines, t.ID+" "+t.Assignee)
 		}
 	}
 	slices.Sort(names)
-	return n, names
+	slices.Sort(lines)
+	return n, names, strings.Join(lines, "\n")
 }
 
 // outsideTasks: "3 open tasks <where> are", for assignedOutside's question;

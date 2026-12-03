@@ -874,6 +874,6 @@ def test_a_groups_space_has_no_new_page_button(client, wiki):
     groups = client.get("/groups", headers=HOST).get_data(as_text=True)
     assert "/new?" not in groups and "newlist_for" not in groups
     tasks = client.get("/tasks?newlist_for=@dev", headers=HOST).get_data(as_text=True)
-    assert 'data-params="newlist_error newlist_name newlist_for" data-open' in tasks and '<option value="group:dev" selected>' in tasks
+    assert 'data-params="newlist_name newlist_for" data-open' in tasks and '<option value="group:dev" selected>' in tasks
     client.get("/private", headers=HOST)
     assert "/new?" not in client.get("/page/spaces/~alice/index", headers=HOST).get_data(as_text=True)

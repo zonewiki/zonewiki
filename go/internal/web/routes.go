@@ -1205,9 +1205,15 @@ func (sv *Server) tasksPageViewOf(rq *wiki.Req, q url.Values, c tasksCase) *task
 	v := &tasksPageView{Heading: c.heading, Missing: c.missing,
 		Menu: !rq.Sharing && (c.missing == "" || sv.wk.MayWriteTasks(rq.Who()) == nil), Write: sv.wk.MayWriteTasks(rq.Who()) == nil, Users: sv.wk.PrivateFolder(rq.User) != "",
 		Mine: c.mine, MineAssigns: c.mine && sv.wk.MineAssigns(rq.Who()), Inbox: c.inbox, InboxPrivate: c.inbox && !sv.wk.InboxOwner(rq.Who()).Shared(),
-		Groups: sv.wk.SpacesFor(rq.Who()), NewListName: q.Get("newlist_name"), NewListError: q.Get("newlist_error"), NewListFor: forValue(q.Get("newlist_for")),
+		Groups: sv.wk.SpacesFor(rq.Who()), NewListName: q.Get("newlist_name"), NewListFor: forValue(q.Get("newlist_for")),
 		Places: places, More: more, TasksHTML: htmlOf(tasksHTML), LinkSections: c.sections,
 		BreadcrumbHTML: sv.breadcrumb(rq, c.crumbs, c.key, true, c.title, c.chip)}
+	// New list… back from a refusal, with the name and the place alone:
+	// what they are refused for is said again here.
+	if q.Has("newlist_name") {
+		private, group := placeField(q.Get("newlist_for"))
+		v.NewListError, _ = placeAsk(group, "", func() error { return sv.wk.CheckNewList(rq.Who(), v.NewListName, private, group) })
+	}
 	if c.mine {
 		v.LeftOutLists = sv.leftOutLinks(rq)
 		if v.MineAssigns {
@@ -1219,22 +1225,42 @@ func (sv *Server) tasksPageViewOf(rq *wiki.Req, q url.Values, c tasksCase) *task
 	} else if tags := taskmodel.CleanTags([]string{q.Get("tag")}); c.place == "all" && len(tags) == 1 && !strings.ContainsAny(tags[0], ",|") {
 		// ?tag=<one tag>: its Rename… is in the menu.
 		v.Tag = tags[0]
-		v.RenameName, v.RenameError, v.RenameMerge = wiki.FirstNonEmpty(q.Get("rename_name"), v.Tag), q.Get("rename_error"), q.Get("rename_merge") != ""
+		v.RenameName = wiki.FirstNonEmpty(q.Get("rename_name"), v.Tag)
+		if q.Has("rename_name") {
+			v.RenameError, v.RenameMerge = sv.tagRenameAsk(rq.Who(), v.Tag, q.Get("rename_name"))
+		}
 	}
 	return v
 }
 
 // listMenuOf: the part of v that a list's view has: the list, what its ⋯
-// menu offers the user and its dialogs (q: one back from a refusal).
+// menu offers the user and its dialogs (q: one back from a refusal or a
+// question, with the names it was of alone: what they are refused for or
+// ask is said again here, so no words of a request are shown, and a yes is
+// to the question shown, wiki.ConfirmValue).
 func (sv *Server) listMenuOf(rq *wiki.Req, q url.Values, v *tasksPageView, list *wiki.ListInfo) {
 	v.List = list
 	v.Manage = sv.wk.CanManageList(rq.Who(), *list)
-	v.ForError, v.Members = q.Get("for_error"), sv.wk.ListMembers(*list)
-	v.ForConfirm = q.Get("for_confirm") != "" && v.ForError != ""
-	v.ListRenameName, v.ListRenameError = wiki.FirstNonEmpty(q.Get("rename_name"), list.Name), q.Get("rename_error")
-	v.DeleteError, v.ShareError = q.Get("delete_error"), q.Get("share_error")
-	if v.DeleteError != "" {
-		v.DeleteTo = q.Get("delete_to") // the list the dialog asks about: Delete again goes on
+	v.Members = sv.wk.ListMembers(*list)
+	v.ForValue = "group:" + list.Group()
+	if q.Has("for_to") {
+		v.ForValue = q.Get("for_to")
+		_, group := placeField(v.ForValue)
+		v.ForError, v.ForConfirm = placeAsk(group, placeName(group), func() error { return sv.wk.CheckListPlace(rq.Who(), list.Ref, group) })
+	}
+	v.ListRenameName = wiki.FirstNonEmpty(q.Get("rename_name"), list.Name)
+	if q.Has("rename_name") {
+		v.ListRenameError, _ = listAsk(sv.wk.CheckListRename(rq.Who(), list.Ref, q.Get("rename_name")), "")
+	}
+	if q.Has("delete_to") {
+		to := wiki.CleanList(q.Get("delete_to"))
+		v.DeleteTo, v.DeleteShare, v.DeleteClose = to, q.Get("delete_share") != "", q.Get("delete_close") != ""
+		v.DeleteError, v.DeleteConfirm = listAsk(sv.wk.CheckListDelete(rq.Who(), list.Ref, to, v.DeleteShare, v.DeleteClose), cmp.Or(to, wiki.GeneralListName))
+	}
+	if q.Has("share_for") {
+		v.ShareFor = q.Get("share_for")
+		_, group := placeField(v.ShareFor)
+		v.ShareError, _ = placeAsk(group, "", func() error { return sv.wk.CheckShareList(rq.Who(), list.Ref, group) })
 	}
 	if sv.wk.Settings().Users != nil && !list.Private() && rq.Who().Name != "" && rq.Who().Name != wiki.Visitor {
 		v.Follow = -1
@@ -1275,6 +1301,42 @@ func (sv *Server) listMenuOf(rq *wiki.Req, q url.Values, v *tasksPageView, list 
 	})
 }
 
+// listAsk: what a list dialog back from a refusal or a question says
+// again, from err, what its operation's check answers of the names the
+// redirect carried: the refusal or the question, and the yes to a question
+// the form sends (AskError.Confirm of name, what it is a yes to, and the
+// question). A change that changes nothing, a list that isn't there or
+// isn't theirs (never sent back to the dialog) say nothing.
+func listAsk(err error, name string) (said, confirm string) {
+	if a := (*wiki.AskError)(nil); errors.As(err, &a) {
+		return a.Text(), a.Confirm(name)
+	}
+	if pe, ok := wiki.RefusalOf(err); ok && pe.Kind != wiki.RefusedUnchanged && pe.Kind != wiki.RefusedNotFound && pe.Kind != wiki.RefusedReadOnly {
+		return pe.Text(), ""
+	}
+	return "", ""
+}
+
+// placeAsk: what a dialog with a For (New list…, Who sees…, Make shared…)
+// back from a refusal or a question says again: check's (listAsk, the yes
+// of name), of a group named as a group's name can be; of any other the
+// words of the request stay unsaid.
+func placeAsk(group, name string, check func() error) (said, confirm string) {
+	if g := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(group)), "@"); g != "" && !wiki.GroupNameRE.MatchString(g) {
+		return "That is no group's name", ""
+	}
+	return listAsk(check(), name)
+}
+
+// placeName: what Who sees…'s yes names of the place group says: the group
+// ("group:dev"), or everyone.
+func placeName(group string) string {
+	if g := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(group)), "@"); g != "" {
+		return "group:" + g
+	}
+	return "everyone"
+}
+
 func btoi(b bool) int {
 	if b {
 		return 1
@@ -1293,12 +1355,18 @@ func listBack(w http.ResponseWriter, r *http.Request, ref string, params ...stri
 }
 
 // renameTagRoute: the Rename tag… dialog of /tasks?tag=<tag>. A refusal
-// goes back to the dialog with the message; a new name in use, there with
-// the offer to merge.
+// goes back to the dialog with the name alone, and a new name in use there
+// with the offer to merge, both said again from it (tagRenameAsk). merge:
+// the yes to that offer, of that name (wiki.ConfirmValue).
 func (sv *Server) renameTagRoute(w http.ResponseWriter, r *http.Request) {
 	tag, name := r.PostFormValue("tag"), strings.TrimSpace(r.PostFormValue("new_name"))
 	back := "/tasks?tag=" + url.QueryEscape(strings.TrimLeft(strings.TrimSpace(tag), "#"))
-	_, err := sv.wk.RenameTagOp(userOf(r), tag, name, r.PostFormValue("merge") != "", "")
+	merge := false
+	if yes := r.PostFormValue("merge"); yes != "" {
+		_, offer := sv.tagRenameAsk(userOf(r), tag, name)
+		merge = offer != "" && yes == offer
+	}
+	_, err := sv.wk.RenameTagOp(userOf(r), tag, name, merge, "")
 	if err != nil {
 		pe, ok := wiki.RefusalOf(err)
 		switch {
@@ -1307,23 +1375,40 @@ func (sv *Server) renameTagRoute(w http.ResponseWriter, r *http.Request) {
 		case pe.Kind == wiki.RefusedUnchanged:
 			http.Redirect(w, r, back, http.StatusFound)
 		default:
-			back += "&rename_name=" + url.QueryEscape(name) + "&rename_error=" + url.QueryEscape(pe.Text())
-			if pe.Kind == wiki.RefusedExists {
-				back += "&rename_merge=1"
-			}
-			http.Redirect(w, r, back, http.StatusFound)
+			http.Redirect(w, r, back+"&rename_name="+url.QueryEscape(name), http.StatusFound)
 		}
 		return
 	}
 	http.Redirect(w, r, "/tasks?tag="+url.QueryEscape(strings.TrimLeft(name, "#")), http.StatusFound)
 }
 
-// listRefused answers a list operation's refusal: one the dialog can say
-// goes back to the list's view with it (param: the dialog's error), a list
-// that isn't there is a 404, a viewer's a 403; anything else failed.
-func listRefused(w http.ResponseWriter, r *http.Request, err error, ref, param string, more ...string) {
+// tagRenameAsk: the tag's rename dialog's refusal of the name it came back
+// with, said again (renameTagRoute sends the name alone); a name in use
+// with the offer to merge, and merge the yes to it the form sends
+// (wiki.ConfirmValue of the name and the offer), which renameTagRoute asks
+// again before it merges.
+func (sv *Server) tagRenameAsk(user wiki.Asker, tag, name string) (refused, merge string) {
+	_, err := sv.wk.CheckTagRename(user, tag, name, false)
 	pe, ok := wiki.RefusalOf(err)
 	switch {
+	case !ok || pe.Kind == wiki.RefusedUnchanged:
+		return "", ""
+	case pe.Kind == wiki.RefusedExists:
+		return pe.Text(), wiki.ConfirmValue(name, pe.Text())
+	}
+	return pe.Text(), ""
+}
+
+// listRefused answers a list operation's refusal or question: one the
+// dialog can say goes back to the list's view with what it was of (params:
+// the dialog's names and values; never the message, which the view says
+// again from them, listMenuOf), a list that isn't there is a 404, a
+// viewer's a 403; anything else failed.
+func listRefused(w http.ResponseWriter, r *http.Request, err error, ref string, params ...string) {
+	pe, ok := wiki.RefusalOf(err)
+	switch {
+	case errors.As(err, new(*wiki.AskError)):
+		listBack(w, r, ref, params...)
 	case !ok:
 		serverError(w, r, err)
 	case pe.Kind == wiki.RefusedUnchanged:
@@ -1331,22 +1416,27 @@ func listRefused(w http.ResponseWriter, r *http.Request, err error, ref, param s
 	case pe.Kind == wiki.RefusedNotFound, pe.Kind == wiki.RefusedReadOnly:
 		pageFailed(w, r, err)
 	default:
-		listBack(w, r, ref, append([]string{param, pe.Text()}, more...)...)
+		listBack(w, r, ref, params...)
 	}
 }
 
 // newListRoute: the New list… dialog of /tasks (its ⋯ menu), and Create it
 // under an embed of a list that isn't there. The new list is pinned for who
 // made it (pin=0: not; no dialog sends that) and opens; a refusal
-// that another name would mend goes back to the dialog with the message.
+// that another name would mend goes back to the dialog with the name and
+// the place alone, which the page says the refusal again from.
 func (sv *Server) newListRoute(w http.ResponseWriter, r *http.Request) {
 	name := strings.TrimSpace(r.PostFormValue("name"))
 	user := userOf(r)
-	private, group := placeField(r.PostFormValue("for"))
-	ref, err := sv.wk.CreateListOp(user, name, private || r.PostFormValue("private") != "", r.PostFormValue("pin") != "0", group, "")
+	place := r.PostFormValue("for")
+	if r.PostFormValue("private") != "" {
+		place = "private"
+	}
+	private, group := placeField(place)
+	ref, err := sv.wk.CreateListOp(user, name, private, r.PostFormValue("pin") != "0", group, "")
 	if err != nil {
 		if pe, ok := wiki.RefusalOf(err); ok && (pe.Kind == wiki.RefusedInvalid || pe.Kind == wiki.RefusedExists) {
-			http.Redirect(w, r, "/tasks?newlist_name="+url.QueryEscape(name)+"&newlist_error="+url.QueryEscape(pe.Text()), http.StatusFound)
+			http.Redirect(w, r, "/tasks?newlist_name="+url.QueryEscape(name)+"&newlist_for="+url.QueryEscape(forValue(place)), http.StatusFound)
 			return
 		}
 		pageFailed(w, r, err)
@@ -1374,7 +1464,7 @@ func (sv *Server) renameListRoute(w http.ResponseWriter, r *http.Request) {
 	ref, name := wiki.CleanList(r.PostFormValue("list")), strings.TrimSpace(r.PostFormValue("new_name"))
 	done, err := sv.wk.RenameListOp(userOf(r), ref, name, "")
 	if err != nil {
-		listRefused(w, r, err, ref, "rename_error", "rename_name", name)
+		listRefused(w, r, err, ref, "rename_name", name)
 		return
 	}
 	http.Redirect(w, r, wiki.ListHref(done.Ref), http.StatusFound)
@@ -1385,17 +1475,23 @@ func (sv *Server) renameListRoute(w http.ResponseWriter, r *http.Request) {
 // close: its open tasks are closed as won't do.
 func (sv *Server) deleteListRoute(w http.ResponseWriter, r *http.Request) {
 	ref, to := wiki.CleanList(r.PostFormValue("list")), wiki.CleanList(r.PostFormValue("to"))
-	// confirm: the list the dialog asked about (its tasks to someone who
-	// doesn't see it), said yes to; a yes for another list is none.
-	confirmed := r.PostFormValue("confirm") != "" && wiki.CleanList(r.PostFormValue("confirm")) == cmp.Or(to, wiki.GeneralListName)
-	_, err := sv.wk.DeleteListOp(userOf(r), ref, to, r.PostFormValue("share") != "", r.PostFormValue("close") != "", confirmed, "")
-	if ask := (*wiki.AskError)(nil); errors.As(err, &ask) {
-		// Who wouldn't see the tasks they have, said in the dialog: Delete again goes on.
-		listBack(w, r, ref, "delete_error", ask.Text(), "delete_to", cmp.Or(to, wiki.GeneralListName))
-		return
-	}
+	share, wontDo := r.PostFormValue("share") != "", r.PostFormValue("close") != ""
+	// confirm: the yes to the question the dialog put of that list (its
+	// tasks to someone who doesn't see it), its digest with it: a yes to
+	// another list is none, and one to a question changed since asks again.
+	yes := wiki.ConfirmedDigest(r.PostFormValue("confirm"), cmp.Or(to, wiki.GeneralListName))
+	_, err := sv.wk.DeleteListOp(userOf(r), ref, to, share, wontDo, yes, "")
 	if err != nil {
-		listRefused(w, r, err, ref, "delete_error")
+		// Back with the list chosen and the boxes alone: the dialog says the
+		// refusal or the question again from them (listMenuOf).
+		params := []string{"delete_to", to}
+		if share {
+			params = append(params, "delete_share", "1")
+		}
+		if wontDo {
+			params = append(params, "delete_close", "1")
+		}
+		listRefused(w, r, err, ref, params...)
 		return
 	}
 	if to != "" {
@@ -1436,14 +1532,13 @@ func forValue(v string) string {
 func (sv *Server) listForRoute(w http.ResponseWriter, r *http.Request) {
 	ref := wiki.CleanList(r.PostFormValue("list"))
 	_, group := placeField(r.PostFormValue("for"))
-	err := sv.wk.SetListPlaceOp(userOf(r), ref, group, r.PostFormValue("confirm") != "")
-	if ask := (*wiki.AskError)(nil); errors.As(err, &ask) {
-		// What it would take out of others' sight, said in the dialog: Save again goes on.
-		listBack(w, r, ref, "for_error", ask.Text(), "for_confirm", "1")
-		return
-	}
+	// confirm: the yes to the question the dialog put of that place (what
+	// it would take out of others' sight), its digest with it.
+	err := sv.wk.SetListPlaceOp(userOf(r), ref, group, wiki.ConfirmedDigest(r.PostFormValue("confirm"), placeName(group)))
 	if err != nil {
-		listRefused(w, r, err, ref, "for_error")
+		// Back with the place alone: the dialog says the refusal or the
+		// question again from it (listMenuOf).
+		listRefused(w, r, err, ref, "for_to", forValue(r.PostFormValue("for")))
 		return
 	}
 	http.Redirect(w, r, wiki.ListHref(ref), http.StatusFound)
@@ -1456,7 +1551,7 @@ func (sv *Server) shareListRoute(w http.ResponseWriter, r *http.Request) {
 	_, group := placeField(r.PostFormValue("for"))
 	name, err := sv.wk.ShareListOp(userOf(r), ref, group, "")
 	if err != nil {
-		listRefused(w, r, err, ref, "share_error")
+		listRefused(w, r, err, ref, "share_for", forValue(r.PostFormValue("for")))
 		return
 	}
 	http.Redirect(w, r, wiki.ListHref(name), http.StatusFound)
@@ -1510,17 +1605,21 @@ type tasksPageView struct {
 	MoveTo                          []wiki.ListInfo
 	OpenInList                      int // the list's open tasks (Delete…'s "Close its open tasks")
 	RenameName, RenameError         string
-	RenameMerge                     bool
+	RenameMerge                     string // a name in use: the yes to merging into it the form sends (tagRenameAsk)
 	ListRenameName, ListRenameError string
-	DeleteError, ShareError         string
-	DeleteTo                        string // the list a delete asks about (its tasks to someone who doesn't see it): the dialog's yes
+	DeleteError, ShareError         string // a refusal or question said again (listMenuOf)
+	DeleteTo                        string // the list Delete… came back with (its tasks to go there)
+	DeleteConfirm                   string // and the yes to its question the form sends (wiki.ConfirmValue)
+	DeleteShare, DeleteClose        bool   // the boxes it came back with
+	ShareFor                        string // the For Make shared… came back with
 	Menu, Write, Users              bool
 	Manage                          bool // the list is the user's to rename, delete and set (CanManageList)
 	// Who sees it… (a shared or group's list's, for its owners): why the
 	// dialog came back; Members: a group's list's members by name; Groups:
 	// the groups the user is in, the places a For offers besides everyone.
 	ForError                  string
-	ForConfirm                bool // the dialog is back to ask: Save again goes on (confirm)
+	ForValue                  string // what its For starts with: the list's place, or the one the dialog came back with
+	ForConfirm                string // the yes to its question the form sends (wiki.ConfirmValue): Save again goes on
 	Members, Groups           []string
 	Mine, MineAssigns         bool
 	NewListName, NewListError string

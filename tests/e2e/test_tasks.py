@@ -5605,7 +5605,7 @@ def test_new_list_from_the_tasks_pages_menu(page, wiki):
     expect(dialog).to_be_visible()
     expect(dialog.locator(".rename-error")).to_contain_text("There is a list #shop already")
     expect(name).to_have_value("shop")
-    assert "newlist_error" not in page.url                            # gone from the address
+    assert "newlist_name=" not in page.url                            # gone from the address
     page.locator("#list-new-cancel").click()
     expect(dialog).to_be_hidden()
 
@@ -5631,7 +5631,7 @@ def test_rename_and_delete_list_dialogs(page, wiki):
     expect(dialog).to_be_visible()   # back, saying why
     expect(dialog).to_contain_text("There is a list #hardware already")
     expect(page.locator("#list-rename-input")).to_have_value("hardware")
-    expect(page).not_to_have_url(re.compile("rename_error"))
+    expect(page).not_to_have_url(re.compile("rename_name"))
     page.locator("#list-rename-input").fill("food")
     page.locator("#list-rename-submit").click()
     page.wait_for_url("**/tasks?list=food")
@@ -5803,7 +5803,7 @@ def test_rename_tag_dialog(page, wiki):
     expect(dialog).to_be_visible()   # back, asking
     expect(dialog).to_contain_text("already in use")
     expect(page.locator("#tag-rename-submit")).to_have_text("Merge")
-    expect(page).not_to_have_url(re.compile("rename_error"))
+    expect(page).not_to_have_url(re.compile("rename_name"))
     page.locator("#tag-rename-input").fill("food")
     expect(page.locator("#tag-rename-submit")).to_have_text("Rename")   # another name: no merge
 
