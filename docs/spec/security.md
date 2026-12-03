@@ -405,7 +405,7 @@ A request's asker is `userOf(r)` / `rq.User`: the user, with what an assistant's
 | Narrower asker | The connection gets |
 |----------------|---------------------|
 | `Asker.NoPrivate` | Not the user's private place |
-| `Asker.OnlyGroups` | Only some of the user's groups |
+| `Asker.OnlySpaces` | Only some of the user's spaces, by name (the main space's `main`), or none |
 | `Asker.ReadOnly` | Nothing written |
 
 **Name or asker.**
@@ -417,12 +417,12 @@ It is for what Zonewiki asks about a user it knows by name (whom a task is given
 `TestAskersAreMadeInFewPlaces` lists the functions that may call it and fails for `AsUser(user.Name)`.
 
 **Whose a thing is** and who is in a place are answered in `go/internal/wiki/membership.go` alone, where one function answers (`Place.member`, The permission model above): through `Place.Own`/`sees`/`theirs`, `CanSeeTask`, `CanSeeList`, `SpacePlaces` for the groups' places an asker is in, and `hasPrivate`/`LacksPrivate` for their own private place, as where something private would be made.
-What a connection was given less than its user sees (`HasPrivate`, `HasGroup`) decides in `Place.member` and nowhere else.
+What a connection was given less than its user sees (`HasPrivate`, `HasSpace`) decides in `Place.member` and nowhere else, for the main space as for a made one.
 Where a connection is made or shown, its limits are data: `Less.Asker` in `go/internal/wiki/grants.go` makes the asker from the grant, and `go/internal/web/oauth.go` and the Assistants page read and write the grant (`Less`), not the asker.
 `TestAConnectionsLimitsDecideInOnePlace` counts every read of them, in `go/internal/wiki/membership.go` too, and lists the four functions that have one. One of them is outside the access code and asks only whether there is a limit at all, not what it reaches: `watchesFolder`, where a person names any folder to watch and a connection given less only one it sees, asked for a watch set or ended and for one a folder's move would carry (Watching pages in `docs/spec/navigation.md`).
 Code elsewhere never compares an owner with `user.Name` or asks the settings for an asker's groups (`TestWhatIsTheirsIsAskedInOnePlace`, a narrow regex: Guards in `docs/spec/testing.md`).
 Outside `go/internal/wiki/membership.go` the settings are still asked who is in a group where the question is about people, not about what an asker sees: the Groups page and the `zonewiki group` commands (which read the settings handed to them, a change that waits included), a group's people in words, and who of a page's readers is in a group.
-An asker's groups are still asked by their names (`SpacesFor`) where a name is all that is shown or kept: a form's choices, a menu, the groups a connection can be given.
+An asker's spaces are still asked by their names (`SpacesFor`) where a name is all that is shown or kept: a form's choices, a menu, the spaces a connection can be given.
 Where code outside the file that says it (the settings' group facts: `go/internal/wiki/membership.go`; a write asked of the user alone: `go/internal/wiki/access.go`; an asker's groups by name: those two and `go/internal/wiki/place.go`) asks one of these, it is on a list in `go/access_guard_test.go`, and so is a use, outside the three files that read a place's kind, of a function that says whose a place is:
 the lists are today's exceptions and only get shorter, and a new use of one of those names fails there;
 a kept folder's path built outside `go/internal/wiki/place.go`, or a place's kind named outside `go/internal/wiki/place.go`, `go/internal/wiki/membership.go` and `go/internal/wiki/placewords.go`, is on no list, and fails.
@@ -601,7 +601,7 @@ A client's server calls them, and they act on nothing a cookie gives.
 `/oauth/revoke` only ends the connection of a token it is sent, and answers the same for one that is none (A client's disconnect in `docs/spec/mcp.md`).
 Registration keeps nothing (the client id is signed), so strangers can't fill the wiki.
 
-**Least privilege for a connection**: its user can give it only some of their places (not their private pages and tasks, only some of their groups; Connections given less to see in `docs/spec/mcp.md`).
+**Least privilege for a connection**: its user can give it only some of their places (not their private pages and tasks, only some of their spaces, the main space among them; Connections given less to see in `docs/spec/mcp.md`).
 With `watch_page` such a connection watches and unwatches only a folder it reaches, so the tool doesn't change what its user watches of a place it wasn't given; nor does a folder it moves carry a watch to one or away from one (A watch follows its page in `docs/spec/navigation.md`).
 They can also let it only read, on the consent page or later with Change… on Connect an assistant.
 The permission model refuses such a connection every write (`ChangesNothing` in `go/internal/wiki/access.go`; Read-only connections in `docs/spec/mcp.md`).

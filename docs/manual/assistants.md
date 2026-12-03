@@ -137,11 +137,13 @@ The **Connect an assistant?** page asks two questions:
 | Question | Choices |
 |----------|---------|
 | **What may it do?** | **Read and change** (the default): it sees and changes what you do. **Only read**: it searches and reads, and changes nothing. |
-| **What may it see?** (with users) | **The shared wiki** is always given. Untick **Your private pages, notes and tasks** or any group to keep it out. |
+| **What may it see?** (with users) | Each space you are in, under its title (the main space too, if you are in it), and **Your private pages, notes and tasks**. Untick one to keep it out. |
 
 A connection that only reads is refused anything that would write, and tells you what it would have written.
 A connection without your private place can't see your private pages, notes, private lists or Inbox, so it doesn't make any either: a task it adds goes into a shared list.
-A group you untick is, for that assistant, like a group you aren't in.
+A space you untick is, for that assistant, like a space you aren't in: its pages, lists and files aren't there for it, and it is told which spaces it reaches.
+With every space ticked it also reaches the spaces you join later; with some unticked, only those ticked.
+With nothing ticked it reads only the wiki's guide.
 
 Use this for an assistant you try out, one that answers questions for you in another tool, or one you want to keep away from your private notes.
 Your password is asked again on **Allow**, so a browser left signed in isn't enough to connect one.
@@ -159,8 +161,8 @@ You can change your answers later, without connecting again ([See, change and en
 Disconnecting Zonewiki in the assistant ends the connection here too, if the assistant tells Zonewiki.
 Not every one does: when it is still listed, click **End**.
 
-Taking something away (**Only read**, unticking your private place or a group) needs no password.
-Giving something back or more (**Read and change**, your private place, a group) asks for your password, as **Allow** does; the field shows when you tick such a choice.
+Taking something away (**Only read**, unticking your private place or a space) needs no password.
+Giving something back or more (**Read and change**, your private place, a space) asks for your password, as **Allow** does; the field shows when you tick such a choice.
 If you are a viewer, you are asked only what it may see: it only reads ([more](../spec/mcp.md#change-what-a-connection-may-do-and-see)).
 A connection also ends when it goes unused for 90 days, or when you set a new password through a reset link.
 

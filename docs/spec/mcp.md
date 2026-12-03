@@ -105,7 +105,7 @@ One on the user's computer (Claude Code) reaches any wiki that computer does.
 The question (`GET /oauth/authorize`, signed in: anyone else goes through the login and comes back, the question kept in `next`): the page says who asks (the name the client gave: it is only a claim), where the answer goes (the redirect URI's host), as whom the assistant will act ("as you, alice"), and for an address on this computer that any program on it could ask in this name.
 **Allow** and **Deny**.
 
-- **What may it see?** (`see` in the form, with `choose`; Connections given less to see, below): the shared wiki (always), the user's private pages, notes and tasks, and each group they are in, all ticked.
+- **What may it see?** (`see` in the form, with `choose`; Connections given less to see, below): each space the user is in, by its title (the main space first, where they are in it, then the made spaces), and their private pages, notes and tasks, all ticked.
   Not asked in a wiki without users.
 - **What may it do?** (`may` in the form; Read-only connections, below): **Read and change** (the default: "it sees and changes what you do, no more") or **Only read** ("it searches and reads what you see, and changes nothing").
   A viewer isn't asked: theirs reads only, and is kept as a connection that only reads, so it stays one if they are made an editor later (then they may give it more on Connect an assistant, with their password).
@@ -204,32 +204,47 @@ A token can only read too: a second one beside the user's (A token that only rea
 
 ### Connections given less to see
 
-With users, a connection can be given only some of its user's places (`Less` on the grant: `no_private`, `groups` in `.zone/grants`; `Asker.NoPrivate`, `Asker.OnlyGroups`).
-The places are the ones the wiki has: **the shared wiki** (always: the pages and tasks everyone sees), **the user's private place** (their private pages, notes, private lists and the Inbox), and **each group** they are in (its pages, and its lists).
-The question asks **What may it see?**, a box each, all ticked; what is unticked isn't there for the assistant.
-All groups ticked means every group of the user's, also one they join later; otherwise the ticked ones, and never a group the user isn't in (or has left).
+With users, a connection can be given only some of its user's spaces (`Less` on the grant: `no_private`, `spaces` in `.zone/grants`; `Asker.NoPrivate`, `Asker.OnlySpaces`).
+The question asks **What may it see?**, a box each, all ticked: **each space the user is in**, by its title, the main space among them where they are in it (its pages, uploads and lists), and **their private pages, notes and tasks** (the personal space, the Inbox among them); what is unticked isn't there for the assistant.
 
-A place that wasn't given is, to that connection, what another user's private folder or a group they aren't in is to anyone: no page, task, list, upload, search result, count, version or commit message names it, at any tool or route its token reaches.
-It holds because the limit is in the one question everything asks (`Place.member` in `go/internal/wiki/membership.go`, which `Place.Sees`, `CanSeeTask` and `CanSeeList` ask; the task store is told by it which owners' files to read), not in the tools.
-What is made once for all of a page's readers asks for the least of them: search reads a page with its `[[task:…]]` as the tasks' titles, and names there no task of a list for a group (`taskRefsAsTitles`), else a private page that refers to one would give its title to a connection given the private place but not the group.
+| Given | Reaches |
+|-------|---------|
+| everything | every space its user is in, those joined later too |
+| only some spaces | those, while its user is in them, and no space joined later |
+| not the personal space | all but `spaces/~<user>/` |
+| only reading | what it reaches, changing nothing (Read-only connections, above) |
+
+The main space is a space here too: a connection can be given only a made space, without the main space, or the main space alone, or no space at all.
+All spaces ticked means every space of the user's, also one they join later; otherwise the ticked ones, and never a space the user isn't in (or has left).
+A connection given no space at all still reads the wiki's guide, which every user reads, and only reads it, an admin's too (Guides, below); it is found in no list or search, as for a user outside the main space.
+
+A space that wasn't given is, to that connection, what a space its user isn't in is to anyone: a page, list, task or upload of it is "No page …", as one that doesn't exist, and so is one of a space that doesn't exist; `in:` with such a space's name finds nothing either way; no search result, count, version or commit message names it, at any tool or route its token reaches.
+A write aimed at one is refused with the spaces that are its own, which says nothing of what is there (`NotYours` in `go/internal/mcp/mcpargs.go`: "\"plans\": outside spaces/ is the main space, which isn't among the spaces reached here; those are spaces/~alice/, spaces/crew/").
+The instructions name the spaces the connection reaches, and no other, and say so where the main space isn't among them ("Only these spaces are reached here: … The main space, every page outside the spaces' folders, is not"; `GroupsNote` in `go/internal/mcp/mcpguides.go`).
+It holds because the limit is in the one question everything asks (`Place.member` in `go/internal/wiki/membership.go`, which `Place.Sees`, `CanSeeTask` and `CanSeeList` ask; the task store is told by it which owners' files to read), not in the tools: a connection without the main space gets from every door what a user outside the main space gets.
+What is made once for all of a page's readers asks for the least of them: search reads a page with its `[[task:…]]` as the tasks' titles, and names there only a task every reader of the page sees (`taskRefsAsTitles`): in a page of the main space or the wiki's guide the main space's, in a private page its user's own, in a made space's page none, else a connection given that one space would find the title of a task of a space it wasn't given.
 
 **Without the private place** it makes nothing private either, since it couldn't see it again: a note, a page under `spaces/`, a private list, a task without a list (which would go to the Inbox) and a move into the Inbox are refused, saying so ("This connection wasn't given your private pages, notes and tasks …: use a shared page or a shared list").
 A list it makes isn't pinned (pins are kept with the user's own lists), and My tasks' own order and settings aren't read.
 
-**What the user watches** is one file for their browser and all their connections, so with `watch_page` (below) a connection given less sets and ends a folder's watch only where it reaches: not of the user's private folder without the private place, not of the folder of a group it wasn't given.
-Nor is it told of a watch there: `history` with `watched` answers "The user watches nothing" when nothing they watch is the asker's to see (`WatchedItems`, the list Changes shows: a page it sees, a folder it sees pages in or below, `seesIn` in `go/internal/wiki/access.go`, so `spaces/` for who is in a group or has their private place), as it does when they watch nothing at all (`test_what_she_watches_where_it_doesnt_reach_is_nothing_to_it` in `tests/test_narrowed.py`).
+**What the user watches** is one file for their browser and all their connections, so with `watch_page` (below) a connection given less sets and ends a folder's watch only where it reaches: not of the user's private folder without the private place, not of the folder of a space it wasn't given.
+Nor is it told of a watch there: `history` with `watched` answers "The user watches nothing" when nothing they watch is the asker's to see (`WatchedItems`, the list Changes shows: a page it sees, a folder it sees pages in or below, `seesIn` in `go/internal/wiki/access.go`, so `spaces/` for who is in a made space or has their private place), as it does when they watch nothing at all (`test_what_she_watches_where_it_doesnt_reach_is_nothing_to_it` in `tests/test_narrowed.py`).
 
-A list that names the user themselves (`for = alice`) is theirs whatever groups the connection has; one for `@dev` goes with the group dev.
+A list that names the user themselves (`for = alice`) is theirs whatever spaces the connection has; one of a space goes with that space.
 
-Connect an assistant says what such a connection sees ("Sees only: the shared wiki; the group dev"), and its Change… gives it less without the password and more with it (Change what a connection may do and see).
+Connect an assistant says what such a connection sees, the spaces by their titles ("Sees only: the spaces Wiki, Recipes; your private pages, notes and tasks"; `ReachSaid` in `go/internal/wiki/grants.go`), and its Change… gives it less without the password and more with it (Change what a connection may do and see).
 
-Not offered: a connection without the shared wiki, or with one folder or list of it.
-A shared folder is no place: commit messages, links and counts name shared pages to everyone who sees any; a folder or list for an assistant alone is made a group's.
+Not offered: a connection with one folder or list of a space.
+A folder is no place: commit messages, links and counts name a space's pages to everyone who sees any; a folder or list for an assistant alone is made a space's.
 The static tokens are two per user, one that reads and changes and one that only reads, and stay so: several assistants are several connections.
 
 #### A connection's limit names spaces
 
-The places a connection was given are kept by name: the made spaces' names (the field is still called `groups` in `.zone/grants`).
+The spaces a connection was given are kept by name, `main` for the main space (no made space is called so): `"spaces": ["main", "recipes"]` in `.zone/grants`; `null` is every space.
+A limit kept before spaces names `"groups"` and no `"spaces"`: the made spaces' names, by their groups' names, without the main space, which such a connection always reached.
+It is read as those spaces and the main space (`Grant.UnmarshalJSON`), so an existing connection neither loses nor gains, and written back as `spaces` at the next change of the file (a token's use writes the day, a refresh the new hashes).
+`"groups": null`, like `"spaces": null` or neither key, is every space; a value of either that can't be read fails the whole file, so no connection is let in, never one read as given everything.
+A space's end takes its name out of every limit (`regroupGrants`: the connections kept and the authorization codes open), where "only this space" becomes "no space", never "all"; a limit of more keeps the others.
 A group is people, not a place, so a group's rename or end changes no limit (`RenameGroupOp`, `RemoveGroupOp` don't touch `.zone/grants`): renamed, the group stays in the spaces whose lists named it, by its new name, and the connection reaches them as before; ended, its entries leave those lists, so its people, and their connections, are out of a space they were in only by it, while the limit still names the space.
 A group made later by an ended one's name is in no space by its name (an entry left naming it is taken out first: Entries that name no one in `docs/spec/users.md`), so a connection that was given a space reaches nothing more by it (`test_a_groups_rename_and_end_leave_a_connections_spaces_as_they_are` in `tests/test_narrowed.py`).
 A connection given every space (`null`) stays so.
@@ -240,13 +255,14 @@ A connection given every space (`null`) stays so.
 It is the same form as Allow's, from the same code: the template `partials/reach.html`, and `chooseReach` in `go/internal/web/oauth.go`, which reads the choices (`may`, `see` with `choose`) and makes what the connection is given less than its user (`Less`).
 Without JavaScript the row's `<details>` unfolds the form instead of the dialog (`js/assistant.js` moves it into the dialog).
 
-- **Taking away needs no password**: to only read, without the private place, without a group.
-- **Giving anything back or more takes the password again**, as Allow does: read and change where it only read, the private place where it had none, a group it didn't have; a change that takes one thing away and gives another counts as giving more (`Less.Beyond` in `go/internal/wiki/grants.go`).
+- **Taking away needs no password**: to only read, without the private place, without a space, the main space among them.
+- **Giving anything back or more takes the password again**, as Allow does: read and change where it only read, the private place where it had none, a space it didn't have, the main space as any other; a change that takes one thing away and gives another counts as giving more (`Less.Beyond` in `go/internal/wiki/grants.go`).
   The dialog shows the password field only while a choice gives more (a choice it has now is marked `data-had`); the server decides all the same.
   None is a 403 ("That gives it more than it has: enter your password.") and no guess; a wrong one a 403 ("Incorrect password: nothing was changed.") counted against the client as a wrong login (`LoginThrottle`: 429 with the wait).
   Refused, the page comes back with the dialog open as chosen and why.
-- **It goes no further than its user**: a viewer isn't asked what it may do (theirs only reads, whatever is posted); only the groups its user is in now are offered and taken (a group named in the form that isn't theirs is given no one).
-  Every group ticked is every group of theirs, also one they join later, as on Allow, unless the connection had only some and none is new: then it keeps those it has, so ticking nothing new never hands it the groups its user joins later.
+- **It goes no further than its user**: a viewer isn't asked what it may do (theirs only reads, whatever is posted); only the spaces its user is in now are offered and taken (`see=space:<name>`, the main space's `space:main`).
+  A form that names a space that isn't theirs, one they aren't in or one that isn't, is refused alike, here and on Allow, and nothing is changed or allowed (403, "That names a space that isn't one of yours.").
+  Every space ticked is every space of theirs, also one they join later, as on Allow, unless the connection had only some and none is new: then it keeps those it has, so ticking nothing new never hands it the spaces its user joins later.
 - **What it has is what the change is judged by**, when it is posted, not what the page showed: a second tab that still shows Read and change can't give it back to a connection the first made read-only without the password.
   A change made meanwhile between that read and the write is a 409 (`ErrGrantChanged`).
 - **It holds for the tokens it has**, from their next call: the asker of a connection's call is made from its grant at every call (`connectionUser` in `go/internal/web/mcpweb.go`), and a refresh keeps what it was given.
@@ -676,7 +692,7 @@ It writes nothing of the wiki, no page and no commit, only what the user watches
 What the assistant then writes on a watched page is news to its user, and its reading a page is no look of theirs.
 A page the user doesn't see, or one that isn't there, is refused alike ("No page …"); without users there is nothing to watch.
 A folder is watched whatever is in it, and whoever's it is: its watch tells nothing of pages the user doesn't see.
-A connection given less to see than its user (Connections given less to see, above) watches and unwatches only a folder it reaches: any other is refused as a folder that can be none ("No page …"), her group that it wasn't given as a group that isn't, so the tool neither changes the user's watch of a place it wasn't let into nor tells of one.
+A connection given less to see than its user (Connections given less to see, above) watches and unwatches only a folder it reaches: any other is refused as a folder that can be none ("No page …"), her space that it wasn't given as a space that isn't, so the tool neither changes the user's watch of a place it wasn't let into nor tells of one.
 `slug` `#team` follows the task list, as **Follow list** in its menu does (Following a list in `docs/spec/tasks.md`; `followListTool`): a shared or group's list the user sees, not a private one.
 
 #### `tell`
@@ -807,6 +823,7 @@ So the model knows it before its first write, in every MCP client (a client-spec
 Read anew at each `initialize`: an edit shows from the next session.
 Over `guideChars` (8000) it is cut, with a pointer to read_page, since the instructions stay in the model's context all session.
 Without the page, the instructions instead nudge the model to offer starting one when the user describes conventions.
+Every user's connection reads it, one given no space too; one without the main space only reads it, an admin's too (`Place.writesGuide`).
 It never counts as an orphan (list_pages).
 
 ### Folder guides
@@ -984,7 +1001,7 @@ The metadata names it (`revocation_endpoint`).
 
 #### Where connections are kept
 
-**Connections are kept** in `.zone/grants` (`grants.go`): the id, the user ("" in a wiki without users: the wiki's), the client's name, the hash of its client id, the redirect host, what it was given less than its user (whether it only reads, not their private place, only some of their groups), when it was made, the day it was last used, the token hashes and when they expire.
+**Connections are kept** in `.zone/grants` (`grants.go`): the id, the user ("" in a wiki without users: the wiki's), the client's name, the hash of its client id, the redirect host, what it was given less than its user (whether it only reads, not their private place, only some of their spaces), when it was made, the day it was last used, the token hashes and when they expire.
 Owner-only (0600), written whole, one change at a time (`changeGrants`: a lock in the process and `LockFile` on `.zone/grants.lock`, as a command writes it too), not committed (state, like `.zone/links`), read again when the file changed (`ReadGrants`).
 Not in the settings file: tokens change by the hour, and a change there is a change of the settings.
 
