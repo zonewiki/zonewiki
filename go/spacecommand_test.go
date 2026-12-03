@@ -1,0 +1,74 @@
+package main
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"zonewiki/internal/wiki"
+)
+
+// zonewiki space list, add, members and title: the page's rules, by the
+// host.
+func TestSpaceCommand(t *testing.T) {
+	wk := wiki.NewWiki()
+	dir := t.TempDir()
+	env := map[string]string{"ZONE_DATA": dir}
+	getenv := func(k string) string { return env[k] }
+	run := func(args ...string) (int, string, string) {
+		t.Helper()
+		var out, errs bytes.Buffer
+		code := spaceMain(wk, args, getenv, &out, &errs)
+		return code, out.String(), errs.String()
+	}
+	for _, name := range []string{"alice", "bob", "carol"} {
+		var out, errs bytes.Buffer
+		if code := userMain(wk, []string{"add", name}, getenv, strings.NewReader("password\npassword\n"), &out, &errs); code != 0 {
+			t.Fatalf("user add %s: %s", name, errs.String())
+		}
+	}
+	file := func(name string) string {
+		b, _ := os.ReadFile(filepath.Join(dir, ".zone", "spaces", name))
+		return string(b)
+	}
+	if code, _, errs := run("add", "garden", "+bob"); code != 1 || !strings.Contains(errs, "keeps an owner") {
+		t.Errorf("a space without an owner: %d %q", code, errs)
+	}
+	for _, bad := range [][]string{{"add", "main", "+bob:owns"}, {"add", "garden", "+bob:reads"}, {"add", "garden", "+ghost:owns"}, {"add", "garden", "+everyone:owns"}} {
+		if code, _, errs := run(bad...); code != 1 || file("garden") != "" {
+			t.Errorf("%v: %d %q", bad, code, errs)
+		}
+	}
+	if code, out, errs := run("add", "Garden", "+alice:owns", "+bob"); code != 0 || out != "garden: alice:owns, bob:writes (alice, bob).\n" {
+		t.Fatalf("add: %d %q %q", code, out, errs)
+	}
+	if code, _, errs := run("add", "garden", "+carol:owns"); code != 1 || !strings.Contains(errs, "taken") {
+		t.Errorf("a taken name: %d %q", code, errs)
+	}
+	if code, _, errs := run("members", "garden", "-alice"); code != 1 || !strings.Contains(errs, "keeps an owner") {
+		t.Errorf("the last owner taken out: %d %q", code, errs)
+	}
+	if code, out, errs := run("members", "garden", "+carol:owns", "-alice", "+bob:owns"); code != 0 || out != "garden: carol:owns, bob:owns (bob, carol).\n" {
+		t.Errorf("members: %d %q %q", code, out, errs)
+	}
+	if code, out, _ := run("title", "garden", "The", "garden"); code != 0 || !strings.HasPrefix(out, "garden (The garden): ") || !strings.Contains(file("garden"), "title = The garden\n") {
+		t.Errorf("title: %d %q", code, out)
+	}
+	if code, _, errs := run("members", "nothere", "+bob"); code != 1 || !strings.Contains(errs, "there is no space nothere") {
+		t.Errorf("no such space: %d %q", code, errs)
+	}
+	code, out, _ := run("list")
+	if code != 0 || !strings.Contains(out, "  garden (The garden): carol:owns, bob:owns (bob, carol)\n") || !strings.Contains(out, "  main") {
+		t.Errorf("list: %d %q", code, out)
+	}
+	if _, out, _ := run("list", "--member", "alice"); strings.Contains(out, "garden") || !strings.Contains(out, "main") {
+		t.Errorf("alice's spaces: %q", out)
+	}
+	if _, out, _ := run("list", "--member", "bob"); !strings.Contains(out, "garden") {
+		t.Errorf("bob's spaces: %q", out)
+	}
+	if code, _, _ := run("archive", "garden"); code != 2 {
+		t.Error("archive is no command yet")
+	}
+}

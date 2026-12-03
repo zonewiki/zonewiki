@@ -34,6 +34,7 @@ Commands:
   user COMMAND               the wiki's users (add, passwd, token, role, email, group, disable,
                              enable, invite, reset, remove, list)
   group COMMAND              the wiki's groups: what one includes, its owners (includes, owners, list)
+  space COMMAND              the wiki's spaces: their member lists and titles (list, add, members, title)
   config COMMAND             the wiki's settings file .zone/config (check, set, unset, passwd, token)
   export [--output FILE]     write the whole wiki to one file, with its history and its users, to
                              move it to another Zonewiki
@@ -177,6 +178,9 @@ var commands = map[string]func(wk *wiki.Wiki, args []string) int{
 	},
 	"group": func(wk *wiki.Wiki, args []string) int {
 		return groupMain(wk, args, wiki.Environ, os.Stdout, os.Stderr)
+	},
+	"space": func(wk *wiki.Wiki, args []string) int {
+		return spaceMain(wk, args, wiki.Environ, os.Stdout, os.Stderr)
 	},
 	"config": func(wk *wiki.Wiki, args []string) int {
 		restore := wiki.EchoOff()

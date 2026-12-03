@@ -809,3 +809,148 @@ func showSettings(w io.Writer, f *settingsfile.File, s *wiki.Settings) {
 	}
 	fmt.Fprintf(w, "  %-18s %s\n", "users", strings.Join(names, ", "))
 }
+
+const spaceUsage = `Usage: zonewiki space COMMAND
+  list [--member USER]           every space with its member list; --member: the spaces a user is in
+  add NAME +ENTRY…               make a space with its entries (+anna:owns +@family), one of them owning
+  members NAME [+ENTRY] [-WHO]   change its member list: +bob:writes adds or changes an entry, -anna
+                                 takes one out (main: the main space)
+  title NAME TEXT                change its title (empty: its name)
+An entry is a user, @group, everyone or admins, with :writes (the default) or :owns; everyone
+never owns, and a space keeps an entry that owns.`
+
+// spaceMain: zonewiki space list, add, members and title (A space's file in
+// docs/spec/spaces.md): the spaces' files, written by the host with the
+// rules of the Spaces page.
+func spaceMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdout, stderr io.Writer) int {
+	fail := func(format string, a ...any) int {
+		fmt.Fprintf(stderr, "zonewiki space: "+format+"\n", a...)
+		return 1
+	}
+	if len(args) > 0 && wiki.IsHelp(args[0]) {
+		fmt.Fprintln(stdout, spaceUsage)
+		return 0
+	}
+	ok := len(args) > 0 && (args[0] == "list" && (len(args) == 1 || len(args) == 3 && strings.TrimLeft(args[1], "-") == "member") ||
+		args[0] == "add" && len(args) >= 3 || args[0] == "members" && len(args) >= 3 || args[0] == "title" && len(args) >= 2)
+	if !ok {
+		fmt.Fprintln(stderr, spaceUsage)
+		return 2
+	}
+	c, s, err := wk.LoadConfig(getenv)
+	if err != nil {
+		return fail("%v", err)
+	}
+	wk.Cfg = c
+	wk.StartSettings(s)
+	if args[0] == "list" {
+		member := ""
+		if len(args) == 3 {
+			member = args[2]
+		}
+		return spaceList(wk, member, stdout)
+	}
+	name := args[1]
+	switch args[0] {
+	case "add":
+		add, remove, err := spaceChanges(args[2:])
+		if err == nil && len(remove) > 0 {
+			err = fmt.Errorf("%q: a new space's entries are each +ENTRY", "-"+remove[0])
+		}
+		if err == nil {
+			name, err = wk.MakeSpaceOnHost(name, add)
+		}
+		if err != nil {
+			return fail("%v", err)
+		}
+	case "members":
+		add, remove, err := spaceChanges(args[2:])
+		if err == nil {
+			err = wk.SpaceMembersOnHost(name, add, remove)
+		}
+		if err != nil {
+			return fail("%s", spaceWhy(err, name))
+		}
+	case "title":
+		if err := wk.SpaceTitleOnHost(name, strings.Join(args[2:], " ")); err != nil {
+			return fail("%s", spaceWhy(err, name))
+		}
+	}
+	sp, _ := wk.SpaceOnHost(name)
+	fmt.Fprintf(stdout, "%s.\n", spaceLine(wk, sp))
+	return 0
+}
+
+// spaceChanges: the +ENTRY and -WHO arguments of space add and members:
+// the entries to add or change, the names to take out.
+func spaceChanges(args []string) (add []wiki.SpaceEntry, remove []string, err error) {
+	for _, arg := range args {
+		switch {
+		case strings.HasPrefix(arg, "+"):
+			e, ok := wiki.ParseSpaceEntry(arg[1:])
+			if !ok {
+				return nil, nil, fmt.Errorf("%q isn't +ENTRY: a user, @group, everyone or admins, with :writes or :owns", arg)
+			}
+			add = append(add, e)
+		case strings.HasPrefix(arg, "-") && len(arg) > 1:
+			remove = append(remove, strings.ToLower(arg[1:]))
+		default:
+			return nil, nil, fmt.Errorf("%q isn't +ENTRY or -WHO", arg)
+		}
+	}
+	return add, remove, nil
+}
+
+// spaceWhy: what a refused change of the space name says: one that isn't
+// there is said so.
+func spaceWhy(err error, name string) string {
+	if ref, ok := wiki.RefusalOf(err); ok && ref.Kind == wiki.RefusedNotFound {
+		return fmt.Sprintf("there is no space %s. See them with: zonewiki space list", name)
+	}
+	return err.Error()
+}
+
+// spaceList: every space with its member list, the main one first; with
+// member, those whose list takes that user in.
+func spaceList(wk *wiki.Wiki, member string, stdout io.Writer) int {
+	names := append([]string{"main"}, wk.SpaceNames()...)
+	shown := 0
+	for _, name := range names {
+		sp, ok := wk.SpaceOnHost(name)
+		if !ok || member != "" && !slices.Contains(wk.SpacePeople(name), member) {
+			continue
+		}
+		fmt.Fprintln(stdout, "  "+spaceLine(wk, sp))
+		shown++
+	}
+	if shown == 0 {
+		fmt.Fprintln(stdout, "No space. Make one with: zonewiki space add NAME +USER:owns")
+	}
+	return 0
+}
+
+// spaceLine: a space in a line: its name and title, its member list as
+// written, and who it comes to, or why it is no one's.
+func spaceLine(wk *wiki.Wiki, sp wiki.Space) string {
+	line := sp.Name
+	if sp.Title != sp.Name {
+		line += " (" + sp.Title + ")"
+	}
+	switch {
+	case sp.Ended:
+		return line + ": ended"
+	case sp.Broken != "":
+		return line + ": its file can't be read: " + sp.Broken
+	}
+	line += ": " + wiki.SpaceEntriesText(sp.Entries)
+	if len(sp.Entries) == 0 {
+		line += "no entry"
+	}
+	if people := wk.SpacePeople(sp.Name); len(people) > 0 {
+		line += " (" + strings.Join(people, ", ") + ")"
+	}
+	if len(sp.Unread) > 0 {
+		line += "; can't be read: " + strings.Join(sp.Unread, ", ")
+	}
+	return line
+}

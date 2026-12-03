@@ -575,9 +575,9 @@ case "${1:-up}" in
       -e "ZONE_SEMANTIC_SEARCH=$semantic" -- \
       /app/zonewiki eval "/wiki-data/$file" "${@:3}"
     ;;
-  user|group|config|export|import)
+  user|group|space|config|export|import)
     # The settings file's commands (zonewiki user …, zonewiki group …, zonewiki config …; see
-    # docs/spec/users.md), in a one-off container of the app's image, with
+    # docs/spec/users.md), and the spaces' files' (zonewiki space …), in a one-off container of the app's image, with
     # .env and the wiki as up gives them, so the file is written as Zonewiki's
     # user and import sees .env. A running Zonewiki takes the change itself.
     #
@@ -621,7 +621,7 @@ case "${1:-up}" in
     compose run --rm --no-deps "${tty[@]}" zonewiki /app/zonewiki "$@"
     ;;
   *)
-    echo "Usage: $0 [up|down|logs|update|user|group|config|export|import|build|test|e2e|flaky|bench|retrieval|binaries|leaks|ask|ask-stop|screenshots|eval]"
+    echo "Usage: $0 [up|down|logs|update|user|group|space|config|export|import|build|test|e2e|flaky|bench|retrieval|binaries|leaks|ask|ask-stop|screenshots|eval]"
     echo "In a checkout, Zonewiki's image is built from it; beside compose.yaml alone, the prebuilt image runs."
     echo "  up     - start Zonewiki (default); in a checkout, build its image first"
     echo "  down   - stop Zonewiki"
@@ -629,6 +629,7 @@ case "${1:-up}" in
     echo "  update - pull the newest code (checkout) or prebuilt image, and start Zonewiki again"
     echo "  user add|passwd|token|role|email|group|disable|enable|shared|invite|reset|remove NAME, user list - the users in the wiki's settings file"
     echo "  group includes NAME [+G] [-G], group owners NAME [+U] [-U], group list - groups made of groups and a group's owners, in the wiki's settings file"
+    echo "  space list [--member U], space add NAME +E…, space members NAME [+E] [-W], space title NAME TEXT - the spaces' member lists"
     echo "  config check|set|unset|passwd|token - the wiki's settings file: check it, set a key, the password"
     echo "                and MCP token without users"
     echo "  export > FILE - write the whole wiki to one file, with its history and its users, to move it to another Zonewiki"

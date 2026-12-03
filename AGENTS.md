@@ -138,6 +138,7 @@ It lives in the host directory pointed to by `ZONE_DATA` (default: `~/zonewiki`)
 ./run.sh eval [FILE]  # measure retrieval on your wiki (questions in FILE, default _eval/retrieval.json in the wiki)
 ./run.sh user add|passwd|token|role|email|group|disable|enable|shared|invite|reset|remove NAME, user list  # the users in the wiki's settings file (.zone/config)
 ./run.sh group includes NAME [+G] [-G], group owners NAME [+U] [-U], group list  # groups made of groups and a group's owners ([group NAME] in the settings file)
+./run.sh space list [--member U], space add NAME +ENTRY…, space members NAME [+E] [-W], space title NAME TEXT  # the spaces' member lists and titles (.zone/spaces/<name>)
 ./run.sh config check|set|unset|passwd|token  # the wiki's settings file: check it, set a key, password and MCP token without users
 ./run.sh export > FILE, import < FILE  # the whole wiki in one file, with its history and users, and a wiki made from one in an empty folder (zonewiki export, zonewiki import)
 ```
