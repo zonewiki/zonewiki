@@ -541,3 +541,17 @@ func TestARefusedOperationCommitsNothing(t *testing.T) {
 		})
 	}
 }
+
+// A page named wiki-guide in another case at the top is the wiki's guide,
+// as PlaceOf takes it (where file names don't tell case apart it is the
+// one file): what it pulls in is read and asked as wiki-guide's is.
+func TestTheWikisGuideInAnotherCasePullsIn(t *testing.T) {
+	wk := pullsWiki(t, false, map[string]string{"Wiki-Guide.md": "# Guide\n\n@notes/style.md\n", "notes/style.md": "# Style\n"})
+	if !wk.PlaceOf("Wiki-Guide").WikiGuide() || !wk.readGuidePulls(nil)["notes/style"] {
+		t.Errorf("Wiki-Guide's pull isn't read: %v", wk.readGuidePulls(nil))
+	}
+	text := "# Guide\n\n@notes/style.md\n@diary.md\n"
+	if err := wk.guidePullRefused(AsUser("dana"), wk.SafePath("Wiki-Guide"), text); err == nil {
+		t.Error("dana makes Wiki-Guide pull in the diary")
+	}
+}

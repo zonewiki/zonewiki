@@ -336,7 +336,7 @@ func (wk *Wiki) spaceToManage(user Asker, name string) (Space, Place, error) {
 func (wk *Wiki) guidePulledPages() int {
 	root, n := wk.wikiRoot(), 0
 	for slug := range wk.wikiGuidePulls() {
-		if !strings.Contains(slug, "/") && guideAtTop(slug+".md") {
+		if !strings.Contains(slug, "/") && GuideAtTop(slug+".md") {
 			continue
 		}
 		if Exists(filepath.Join(root, filepath.FromSlash(slug)+".md")) {

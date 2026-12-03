@@ -123,20 +123,22 @@ func (tl *Tools) folderGuides(slug string, user asker.Asker) []guide {
 		if err != nil {
 			break // a folder the write creates: no guides below
 		}
-		var files []string
-		if depth == 0 {
-			files = append(files, filepath.Join(root, wiki.GuideSlug+".md"))
-		}
+		// A folder's guide; at the top also the page wiki-guide, first, in
+		// any case as the write check reads it (wiki.GuideAtTop).
+		var files, first []string
 		for _, e := range entries {
 			p := filepath.Join(folder, e.Name())
-			if st, err := os.Lstat(p); err == nil && st.Mode().IsRegular() && wiki.GuideFiles[strings.ToLower(e.Name())] {
+			if st, err := os.Lstat(p); err != nil || !st.Mode().IsRegular() {
+				continue // a symlink is no guide, as it is no page (SafePath)
+			}
+			switch {
+			case depth == 0 && strings.EqualFold(e.Name(), wiki.GuideSlug+".md"):
+				first = append(first, p)
+			case wiki.GuideFiles[strings.ToLower(e.Name())]:
 				files = append(files, p)
 			}
 		}
-		for _, p := range files {
-			if st, err := os.Lstat(p); err == nil && !st.Mode().IsRegular() {
-				continue // a symlink is no guide, as it is no page (SafePath)
-			}
+		for _, p := range append(first, files...) {
 			p = wiki.ResolvePath(p)
 			rel, ok := wiki.RelInside(root, p)
 			if !ok {
@@ -236,7 +238,7 @@ func (tl *Tools) guidedFolders(user asker.Asker) [][2]string {
 		}
 		entries, _ := os.ReadDir(p)
 		for _, e := range entries {
-			if !e.IsDir() && (wiki.GuideFiles[strings.ToLower(e.Name())] || p == root && e.Name() == wiki.GuideSlug+".md") {
+			if !e.IsDir() && (wiki.GuideFiles[strings.ToLower(e.Name())] || p == root && wiki.GuideAtTop(e.Name())) {
 				rel, _ := filepath.Rel(root, p)
 				folders = append(folders, strings.TrimPrefix(filepath.ToSlash(rel), "."))
 				break

@@ -84,3 +84,19 @@ func TestAPageAnotherTopGuidePullsInNearerIsGivenWhole(t *testing.T) {
 		t.Errorf("given:\n%s", text.String())
 	}
 }
+
+// A page named wiki-guide in another case at the top is given as the
+// wiki's guide, with what it pulls in, as the write check reads it.
+func TestTheWikisGuideInAnotherCaseIsGiven(t *testing.T) {
+	wk := wikitest.New(t, map[string]string{"Wiki-Guide": "# G\n\n@style.md\n", "style": "# Style\n\nRule S.\n"})
+	var text strings.Builder
+	for _, g := range toolsFor(wk).folderGuides("zz", asker.Asker{}) {
+		text.WriteString(g.slug + ": " + g.text + "\n")
+	}
+	if !strings.Contains(text.String(), "Wiki-Guide: # G\n\n# Style\n\nRule S.") {
+		t.Errorf("given:\n%s", text.String())
+	}
+	if folders := toolsFor(wk).guidedFolders(asker.Asker{}); len(folders) != 1 || folders[0][0] != "" {
+		t.Errorf("guided folders: %v", folders)
+	}
+}

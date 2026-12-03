@@ -115,12 +115,12 @@ func (wk *Wiki) wikiGuideReading(over map[string]*string) GuideReading {
 	tops := map[string]bool{}
 	top, _ := os.ReadDir(root)
 	for _, e := range top {
-		if e.Type().IsRegular() && guideAtTop(e.Name()) {
+		if e.Type().IsRegular() && GuideAtTop(e.Name()) {
 			tops[filepath.Join(root, e.Name())] = true
 		}
 	}
 	for file := range over {
-		if filepath.Dir(file) == root && guideAtTop(filepath.Base(file)) {
+		if filepath.Dir(file) == root && GuideAtTop(filepath.Base(file)) {
 			tops[file] = true // one a write makes (a page renamed to wiki-guide)
 		}
 	}
@@ -221,11 +221,14 @@ func PullTarget(root, guide, spec string) (string, bool) {
 	return ResolvePath(filepath.Join(filepath.Dir(guide), spec)), true
 }
 
-// guideAtTop: name is the file of one of the wiki's guide's own at the
-// wiki's top (wiki-guide, AGENTS.md, CLAUDE.md): what wikiGuidePulls
-// starts from.
-func guideAtTop(name string) bool {
-	return name == GuideSlug+".md" || GuideFiles[strings.ToLower(name)]
+// GuideAtTop: name is the file of one of the wiki's guide's own at the
+// wiki's top (wiki-guide, AGENTS.md, CLAUDE.md), in any case, as PlaceOf
+// takes them (where file names don't tell case apart, Wiki-Guide.md is
+// wiki-guide.md): what wikiGuidePulls starts from, and the wiki's guides
+// an assistant is given (mcpguides.go), so a page that is the guide's has
+// its pulls read, asked and given.
+func GuideAtTop(name string) bool {
+	return strings.EqualFold(name, GuideSlug+".md") || GuideFiles[strings.ToLower(name)]
 }
 
 // deref: what text points at, "" for nil.
@@ -264,7 +267,7 @@ func (wk *Wiki) guidePullsRefused(user Asker, over map[string]*string) error {
 	for file := range over {
 		rel, ok := RelInside(root, file)
 		slug := strings.TrimSuffix(filepath.ToSlash(rel), ".md")
-		read = read || ok && (filepath.Dir(file) == root && guideAtTop(filepath.Base(file)) || before[slug])
+		read = read || ok && (filepath.Dir(file) == root && GuideAtTop(filepath.Base(file)) || before[slug])
 	}
 	if !read {
 		return nil

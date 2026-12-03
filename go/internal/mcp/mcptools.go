@@ -103,7 +103,7 @@ func (tl *Tools) readPage(args jsonobj.Obj, base string, user asker.Asker) (stri
 // otherwise (the module switcher), and the guide is read by the assistant,
 // so they never are.
 func (tl *Tools) isOrphan(slug string, counts map[string]int) bool {
-	return counts[slug] == 0 && !tl.wk.IsProtected(slug) && slug != wiki.GuideSlug && !tl.wk.IsQuicknote(slug)
+	return counts[slug] == 0 && !tl.wk.IsProtected(slug) && !strings.EqualFold(slug, wiki.GuideSlug) && !tl.wk.IsQuicknote(slug)
 }
 
 func (tl *Tools) listPages(args jsonobj.Obj, base string, user asker.Asker) (string, error) {
