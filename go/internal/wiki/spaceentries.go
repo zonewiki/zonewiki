@@ -10,22 +10,29 @@
 // saveConfig asks this file with the settings before and after its write
 // (namesChange), under the settings file's lock: what makes a name has its
 // entries taken out before the file is written (takeOutEntries), what ends
-// or renames one after (entriesAfter). Neither order ever lets an entry name the wrong people: an
-// entry that names no user or group counts for no one (membership.go), so
-// a list still saying @old after the group is called new, or naming a user
-// removed, is closed, and the next user or group of that name has the
-// entry taken out before its settings are written. A reload of a settings
-// file edited by hand writes no space's file: entries naming no one then
-// count for no one, as said.
+// or renames one after (entriesAfter). Neither order ever lets an entry
+// name the wrong people: an entry that names no user or group counts for
+// no one (membership.go), so a list still saying @old after the group is
+// called new, or naming a user removed, is closed, and the next user or
+// group of that name has the entry taken out before its settings are
+// written, or isn't made. So no file is skipped: one that can't be read as
+// a space is edited as lines (rewriteSpaceMembers), and one that can't be
+// edited stops the name from being made. And an entry is carried only as
+// it is read, one that isn't but names the name taken out, so a rename
+// never makes an entry readable that wasn't (rewrittenMembers). A reload
+// of a settings file edited by hand writes no space's file: entries naming
+// no one then count for no one, as said.
 
 package wiki
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"slices"
 	"strings"
-	"zonewiki/internal/settingsfile"
+	"unicode"
+	"zonewiki/internal/atomicfile"
 )
 
 // mainSpaceFile: the main space's file in .zone/spaces/, a list like a made
@@ -113,86 +120,170 @@ func (wk *Wiki) spaceFileNames() ([]string, error) {
 	return out, nil
 }
 
-// entryWho: whom a member list's word names, as written ("@ops" of
-// "@ops:owns", "member" of " Member : reads"), in small letters: also for a
-// word that can't be read, so that one naming a name goes with it.
-func entryWho(word string) string {
-	who, _, _ := strings.Cut(word, ":")
-	return strings.ToLower(strings.TrimSpace(who))
-}
-
 // rewriteEntries: in every space's list (the main space's too), each entry
 // that names a key of change ("member", "@ops") taken out where its value is
-// "", else naming the value instead with the role it had ("@old:owns" →
-// "@new:owns"); the entries that can't be read as well, and the others
-// kept as written. Each space whose list changes is a line of
-// .zone/spaces.log by by. Not taken up: the settings' reload, or the next
-// look, takes it with the settings it goes with. A space's file that
-// can't be read is left as it is, and said (it is no one's while it
-// can't be read); stopping at the first error when stop says so, else
-// going on to the other spaces and giving the first.
-func (wk *Wiki) rewriteEntries(by string, change map[string]string, stop bool) error {
+// "", else carried to the value with the role it had ("@old:owns" →
+// "@new:owns"), as rewriteSpaceMembers does it; each space whose list
+// changes is a line of .zone/spaces.log by by. Not taken up: the settings'
+// reload, or the next look, takes it with the settings it goes with. No
+// file is skipped: one that can't be read as a space is edited as lines,
+// and where even that can't be done (or the file can't be written) the
+// error names the file (file), stopping at the first when stop says so,
+// else going on to the other spaces and giving the first.
+func (wk *Wiki) rewriteEntries(by string, change map[string]string, stop bool) (file string, err error) {
 	if len(change) == 0 {
-		return nil
+		return "", nil
 	}
 	names, err := wk.spaceFileNames()
 	if err != nil {
-		return err
+		return StateDirName + "/" + spaceFilesDir, err
 	}
 	var first error
 	for _, name := range names {
-		err := wk.editSpaceFile(by, name, func(f *settingsfile.File, _ Space, line *spaceLogLine) {
-			if words, ok := rewrittenMembers(f.Top["members"].Value, change, line); ok {
-				f.Set("", "members", strings.Join(words, ", "))
-			}
-		})
-		if _, broken := RefusalOf(err); broken {
-			Logf("%s can't be read: entries naming %s in it, if any, are left as they are, and count for no one while it can't be read", spaceFileName(name), strings.Join(SortedKeys(change), ", "))
-			continue
+		err := wk.rewriteSpaceMembers(by, name, change)
+		if err != nil && first == nil {
+			file, first = spaceFileName(name), err
 		}
 		if err != nil && stop {
-			return err
+			break
 		}
-		first = errOr(first, err)
 	}
-	return first
+	return file, first
 }
 
-// rewrittenMembers: the words of a members value with change made
-// (rewriteEntries), and what it does in line; ok false when no word names
-// a key of change.
-func rewrittenMembers(value string, change map[string]string, line *spaceLogLine) (words []string, ok bool) {
-	for _, w := range strings.Split(value, ",") {
-		if w = strings.TrimSpace(w); w == "" {
+// rewriteSpaceMembers: change made to the space name's file under its lock
+// (rewriteEntries), written whole with its line in the log if it changed.
+// The file is edited as lines, whether or not it can be read as a space (a
+// key Zonewiki doesn't know, a yes or no that is neither, a section, a key
+// set twice): what a file says is in its lines, and a line left naming a
+// name would name it again once the file is mended. An error where a line
+// is no key = value, comment or section (rewrittenLines), where the file
+// can't be read or written.
+func (wk *Wiki) rewriteSpaceMembers(by, name string, change map[string]string) error {
+	path, unlock, err := wk.lockSpaceFile(name)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	b, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	line := spaceLogLine{At: wk.Now().UTC().Format("2006-01-02T15:04:05Z"), By: by, Space: name}
+	text, err := rewrittenLines(string(b), change, &line)
+	if err != nil || text == string(b) {
+		return err
+	}
+	if err := atomicfile.WriteOwnerOnly(path, text); err != nil {
+		return err
+	}
+	return wk.appendSpaceLog(line)
+}
+
+// rewrittenLines: a space's file's text with change made to every line
+// that may hold entries (rewrittenMembers): a key = value line of any key
+// but title, archived, listed and ended, in any case and in any section
+// (members, and a key misspelt for it: once the file is mended it may be
+// members). The other lines are left byte for byte, a line's \r and the
+// file's byte order mark too, as is the key of a line that changes. An
+// error for a line that is no key = value, comment or section: what it
+// says can't be told, so no name it may hold can be taken out of it.
+func rewrittenLines(text string, change map[string]string, log *spaceLogLine) (string, error) {
+	lines := strings.Split(text, "\n")
+	for i, raw := range lines {
+		l, cr := strings.CutSuffix(raw, "\r")
+		bom := ""
+		if i == 0 && strings.HasPrefix(l, "\ufeff") {
+			l, bom = l[len("\ufeff"):], "\ufeff"
+		}
+		t := strings.TrimSpace(l)
+		if t == "" || strings.HasPrefix(t, "#") || strings.HasPrefix(t, "[") && strings.HasSuffix(t, "]") {
 			continue
 		}
-		who := entryWho(w)
+		key, value, found := strings.Cut(l, "=")
+		if !found || strings.TrimSpace(key) == "" {
+			return "", fmt.Errorf("line %d is no key = value", i+1)
+		}
+		if slices.Contains([]string{"title", "archived", "listed", "ended"}, strings.ToLower(strings.TrimSpace(key))) {
+			continue
+		}
+		if now, ok := rewrittenMembers(value, change, log); ok {
+			l = key + "=" + now
+			if cr {
+				l += "\r"
+			}
+			lines[i] = bom + l
+		}
+	}
+	return strings.Join(lines, "\n"), nil
+}
+
+// rewrittenMembers: a members value with change made (rewriteEntries), and
+// what it does in line; ok false when no entry names a key of change. An
+// entry is carried only as ParseSpaceEntry reads it, a space inside it
+// making it one that isn't read (parseMembers): @old:reads too, which takes
+// in no one today and is carried as @new:reads, the same group under its
+// new name. One that isn't read but names a key by a looser reading
+// (looseWho: "@old : owns", "@ OLD:writes", "@old:boss") is taken out,
+// never carried, since carried it could become one that is read. Every
+// other entry, and the commas and spaces between, are left as written, so
+// no entry is made more readable than it was.
+func rewrittenMembers(value string, change map[string]string, line *spaceLogLine) (string, bool) {
+	var out []string
+	ok := false
+	for _, piece := range strings.Split(value, ",") {
+		w := strings.TrimSpace(piece)
+		e, read := ParseSpaceEntry(w)
+		read = read && !strings.ContainsFunc(w, func(r rune) bool { return r <= ' ' })
+		who, as := looseWho(w), w
+		if read {
+			who, as = e.Who, e.Who
+		}
 		to, named := change[who]
-		if !named {
-			words = append(words, w)
+		if w == "" || !named {
+			out = append(out, piece)
 			continue
 		}
 		ok = true
-		line.Removed = append(line.Removed, who)
-		if to == "" {
+		line.Removed = append(line.Removed, as)
+		if to == "" || !read {
 			continue
 		}
-		carried := to
-		if _, role, hasRole := strings.Cut(w, ":"); hasRole {
-			carried += ":" + strings.TrimSpace(role)
-		}
-		if e, read := ParseSpaceEntry(carried); read {
-			carried = e.String()
-		}
-		words = append(words, carried)
+		carried := SpaceEntry{Who: to, Role: e.Role}.String()
+		out = append(out, piece[:len(piece)-len(strings.TrimLeftFunc(piece, unicode.IsSpace))]+carried)
 		line.Added = append(line.Added, carried)
 	}
-	return words, ok
+	return strings.Join(out, ","), ok
+}
+
+// looseWho: whom an entry that may not be read names by the loosest
+// reading of it, in small letters: the letters, digits, hyphens and @ it
+// starts with, once every space in it is gone ("@ops" of "@ Ops : owns",
+// of "@ops;owns" and of "@ops:boss"). An entry that is read has its own
+// name here too, so it reads at least what ParseSpaceEntry reads.
+func looseWho(word string) string {
+	word = strings.ToLower(strings.Map(func(r rune) rune {
+		if r <= ' ' || unicode.IsSpace(r) {
+			return -1
+		}
+		return r
+	}, word))
+	end := strings.IndexFunc(word, func(r rune) bool {
+		return !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-' || r == '@')
+	})
+	if end < 0 {
+		return word
+	}
+	return word[:end]
 }
 
 // takeOutEntries: every entry naming one of names ("member", "@ops") taken out
-// of every space's list (rewriteEntries), stopping at the first error.
-func (wk *Wiki) takeOutEntries(by string, names []string) error {
+// of every space's list (rewriteEntries), stopping at the first file that
+// can't be changed, which file names.
+func (wk *Wiki) takeOutEntries(by string, names []string) (file string, err error) {
 	change := map[string]string{}
 	for _, n := range names {
 		change[n] = ""
@@ -215,8 +306,9 @@ func (wk *Wiki) entriesAfter(by string, gone []string, renamed map[string]string
 			change[n] = "@" + renamed[g]
 		}
 	}
-	if err := wk.rewriteEntries(by, change, false); err != nil {
-		Logf("the spaces' member lists that name %s can't all be changed (%v): what is left names no one, and counts for no one", strings.Join(gone, ", "), err)
+	if file, err := wk.rewriteEntries(by, change, false); err != nil {
+		Logf("%s can't be changed (%v), nor perhaps others: what is left of %s in them names no one, and counts for no one; "+
+			"making that name again is refused until it can be taken out", file, err, strings.Join(gone, ", "))
 	}
 }
 

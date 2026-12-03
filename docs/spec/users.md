@@ -1555,7 +1555,12 @@ A list names users and groups by their names, so what becomes of a name is carri
 | a user or group made (Groups, the Users tab, an invite, sign-up, the commands), a user approved | any entry already naming it (left by a change by hand, or a file from a backup) taken out first: the file isn't written if that can't be done |
 
 So a new user or group is in no space by its name alone, and an entry left naming no one (where a step after the write stopped) counts for no one until the next user or group of that name has it taken out.
-An entry that can't be read and names the name (`@ops:reads`) goes with it; a space's file that can't be read is left as it is (it is no one's while it can't be read), and said in the log.
+An entry is carried only as it is read (`ParseSpaceEntry`, no space inside it): `@old:reads`, read and taking in no one, is carried as `@new:reads`;
+an entry that can't be read but names the name by a looser reading (`@old : owns`, `@ OLD:writes`, `@old:boss`) is taken out, by a rename too, never carried, so no change makes an entry readable that wasn't;
+the other entries of a list are left as written.
+No space's file is skipped: one that can't be read as a space (a key Zonewiki doesn't know, a yes or no that is neither, a section) has its lines edited all the same (every `key = value` line but `title`, `archived`, `listed` and `ended`), the rest of it byte for byte, and is no one's while it can't be read.
+One that can't be read even as lines (a line that is no `key = value`, comment or section), or can't be read or written at all, stops a user or group from being made: the refusal names the file to mend to an admin and to the host's command, and says to anyone else (someone signing up, a group's maker) only that it can't be done now, the log naming the file.
+A user removed or a group ended while such a file names it is removed or ended all the same, said in the log: making that name again is refused while the file is so, and takes the entry out once it is mended.
 A user called `everyone` or `admins` from before those names were kept is never touched there: the entry of that word is the word's (User names, above).
 **A settings file edited by hand and reloaded writes no list**: a name it ends leaves entries that count for no one, and a name it makes takes such an entry over, so the entry then counts for that user or group.
 

@@ -193,19 +193,139 @@ func TestTheKeptNamesAreNoNewGroupsOrUsers(t *testing.T) {
 	}
 }
 
-// A space's file that can't be read is left as it is by a name's change:
-// it is no one's while it can't be read.
-func TestAFileThatCantBeReadIsLeftAsItIs(t *testing.T) {
-	wk, _ := configWiki(t, entriesUser("owner", "role = admin\n"))
-	writeSpace(t, wk, "broken", "members = @ops:owns\nwhat = x\n")
-	if _, err := wk.MakeGroupOp(AsUser("owner"), "ops", ""); err != nil {
+// A space's file that can't be read as a space (an unknown key, a yes or
+// no that is neither, a section) but can as lines has its entries naming a
+// name made taken out all the same, the rest of it byte for byte: once the
+// host mends the file, the new group's maker is in no space by its name
+// alone. It is no one's meanwhile.
+func TestAFileThatCantBeReadHasItsEntriesTakenOutToo(t *testing.T) {
+	wk, _ := configWiki(t, entriesUser("owner", "role = admin\n")+entriesUser("maker", ""))
+	writePages(t, wk, "spaces/board/minutes")
+	broken := map[string]string{
+		"board":   "members = @ops:owns, owner:owns\narchived = maybe\n",
+		"unknown": "# kept\r\nmembers = owner:owns , @OPS:writes,,x : y\r\nwhat = @ops\r\n",
+		"section": "\ufefftitle = Ops, @ops\n[user x]\nMembers = @ops : owns\n",
+	}
+	for name, text := range broken {
+		writeSpace(t, wk, name, text)
+	}
+	maker := AsUser("maker")
+	if slices.Contains(wk.SpacesFor(AsUser("owner")), "board") {
+		t.Error("owner is in the space whose file can't be read")
+	}
+	if _, err := wk.MakeGroupOp(maker, "ops", ""); err != nil {
 		t.Fatal(err)
 	}
-	b, _ := os.ReadFile(wk.StatePath(spaceFilesDir, "broken"))
-	if string(b) != "members = @ops:owns\nwhat = x\n" {
-		t.Errorf("broken: %q", b)
+	wk.ReloadSettings()
+	for name, want := range map[string]string{
+		"board":   "members = owner:owns\narchived = maybe\n",
+		"unknown": "# kept\r\nmembers = owner:owns ,,x : y\r\nwhat =\r\n",
+		"section": "\ufefftitle = Ops, @ops\n[user x]\nMembers =\n",
+	} {
+		if b, _ := os.ReadFile(wk.StatePath(spaceFilesDir, name)); string(b) != want {
+			t.Errorf("%s: %q, want %q", name, b, want)
+		}
 	}
-	if slices.Contains(wk.SpacesFor(AsUser("owner")), "broken") {
-		t.Error("owner is in the space whose file can't be read")
+	// The host mends the one bad line, leaving members as they were.
+	writeSpace(t, wk, "board", "members = owner:owns\n")
+	if wk.CanSee(maker, "spaces/board/minutes") {
+		t.Errorf("maker, who made the new group ops, is in board by an entry left from before: %v", wk.SpacesFor(maker))
+	}
+}
+
+// A space's file that can't be read even as lines (a line that is no key =
+// value), or can't be read at all, can't have its entries taken out: the
+// user or group isn't made, and the refusal names the file to the host and
+// an admin, to anyone else only that it can't be done now. A user removed
+// meanwhile is removed all the same, said in the log, and the same name
+// made again is refused while the file is so, and has its entry taken out
+// once it is mended.
+func TestANameIsNotMadeWhileAFileNamingItCantBeChanged(t *testing.T) {
+	wk, _ := configWiki(t, entriesUser("owner", "role = admin\n")+entriesUser("member", "")+entriesUser("maker", ""))
+	writePages(t, wk, "spaces/s/x")
+	const stuck = "members = owner:owns, member:writes, @ops:owns\nmember writes here\n"
+	writeSpace(t, wk, "s", stuck)
+	var err error
+	log := stderrOf(t, func() {
+		err = wk.ChangeSettings("owner", func(f *settingsfile.File) error { f.RemoveUser("member"); return nil })
+	})
+	if err != nil {
+		t.Fatalf("the removal was refused: %v", err)
+	}
+	wk.ReloadSettings()
+	if wk.Settings().Users["member"] != nil || !strings.Contains(log, "member") {
+		t.Errorf("member wasn't removed, or the log doesn't say what is left: %q", log)
+	}
+	if b, _ := os.ReadFile(wk.StatePath(spaceFilesDir, "s")); string(b) != stuck {
+		t.Errorf("s: %q", b)
+	}
+	// The same name made again: by an admin, the refusal names the file.
+	err = wk.ChangeSettings("owner", func(f *settingsfile.File) error { f.Set("member", "password", HashPassword("m")); return nil })
+	if err == nil || !strings.Contains(err.Error(), spaceFileName("s")) {
+		t.Errorf("an admin's making member again: %v", err)
+	}
+	// By the host's command, the same.
+	if err := saveSettings(t, wk, func(f *settingsfile.File) { f.Set("member", "password", HashPassword("m")) }); err == nil ||
+		!strings.Contains(err.Error(), spaceFileName("s")) {
+		t.Errorf("the host's making member again: %v", err)
+	}
+	// By signing up, and a group by someone who isn't an admin: refused,
+	// no space named.
+	if _, _, err := wk.UseSignup(&WelcomeLink{Email: "m@example.org"}, "member", "member-pw"); err == nil || strings.Contains(err.Error(), spaceFileName("s")) {
+		t.Errorf("member's sign-up: %v", err)
+	}
+	if _, err := wk.MakeGroupOp(AsUser("maker"), "ops", ""); err == nil || strings.Contains(err.Error(), spaceFileName("s")) {
+		t.Errorf("maker's group ops: %v", err)
+	}
+	wk.ReloadSettings()
+	if wk.Settings().Users["member"] != nil || slices.Contains(KnownGroups(wk.Settings()), "ops") {
+		t.Fatal("member or ops was made")
+	}
+	// Mended, the sign-up goes through and the entry is taken out first.
+	writeSpace(t, wk, "s", "members = owner:owns, member:writes, @ops:owns\n")
+	if _, _, err := wk.UseSignup(&WelcomeLink{Email: "m@example.org"}, "member", "member-pw"); err != nil {
+		t.Fatal(err)
+	}
+	wk.ReloadSettings()
+	if got := membersOf(t, wk, "s"); got != "owner:owns, @ops:owns" {
+		t.Errorf("s after member signed up: %q", got)
+	}
+	if wk.CanSee(AsUser("member"), "spaces/s/x") {
+		t.Error("member, signed up again, is in s by the entry left of the name")
+	}
+}
+
+// A rename carries an entry only as it is read: one that can't be read
+// but names the group by a looser reading (a space inside it, capitals
+// and spaces, no role Zonewiki knows) is taken out, never carried into
+// one that can, and the other entries are left byte for byte. @old:reads,
+// read and taking in no one, is carried as @new:reads.
+func TestARenameCarriesOnlyWhatIsRead(t *testing.T) {
+	wk, _ := configWiki(t, entriesUser("owner", "groups = old\n")+entriesUser("member", "groups = old\n")+entriesUser("other", "")+
+		"[group old]\nowners = owner\n")
+	writePages(t, wk, "spaces/s/x")
+	writeSpace(t, wk, "s", "members = @old : owns, other:owns ,@ OLD:writes, @old:boss, @OLD:owns, other : reads,@old:reads\n")
+	member := AsUser("member")
+	if _, err := wk.RenameGroupOp(AsUser("owner"), "old", "new"); err != nil {
+		t.Fatal(err)
+	}
+	wk.ReloadSettings()
+	if got := membersOf(t, wk, "s"); got != "other:owns , @new:owns, other : reads,@new:reads" {
+		t.Errorf("s after the rename: %q", got)
+	}
+	if !wk.CanSee(member, "spaces/s/x") || !wk.PlaceOf("spaces/s/x").member(wk, member).owns() {
+		t.Errorf("member lost what @OLD:owns gave: %v", wk.SpacesFor(member))
+	}
+	// Taken out only, the same: s had member in by @OLD:owns alone.
+	writeSpace(t, wk, "s", "members = @new : owns, other:owns\n")
+	if wk.CanSee(member, "spaces/s/x") {
+		t.Fatal("member in s by an entry that can't be read")
+	}
+	if _, err := wk.RenameGroupOp(AsUser("owner"), "new", "newer"); err != nil {
+		t.Fatal(err)
+	}
+	wk.ReloadSettings()
+	if wk.CanSee(member, "spaces/s/x") {
+		t.Errorf("after the rename member is in s: %q", membersOf(t, wk, "s"))
 	}
 }

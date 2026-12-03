@@ -38,9 +38,9 @@ var errSettingsMoved = errors.New("the settings file changed since it was read")
 // on disk isn't the one f was read from, and nothing is written.
 //
 // Under the same lock, what the change does to the names a space's list
-// may name (spaceentries.go): a user or group it makes has every entry
-// already naming it taken out first, and the file isn't written if that
-// can't be done, nor for a group of a name no group may have
+// may name (spaceentries.go): a user or group it makes has every entry already
+// naming it taken out first, and the file isn't written if that can't be
+// done (entriesStuck), nor for a group of a name no group may have
 // (GroupNameKept); after the write a user or group it ends has its entries
 // taken out, and a group renamed (renamed: old → new name, by its
 // operation) its entries carried to the new name. by is who a line of
@@ -90,8 +90,8 @@ func (wk *Wiki) saveConfig(f *settingsfile.File, by string, renamed map[string]s
 		return nil, false, fmt.Errorf("not changed: %w", err)
 	}
 	come, gone := namesChange(before, s)
-	if err := wk.takeOutEntries(by, come); err != nil {
-		return nil, false, fmt.Errorf("not changed: the spaces' member lists that already name %s can't be changed: %w", strings.Join(come, ", "), err)
+	if file, err := wk.takeOutEntries(by, come); err != nil {
+		return nil, false, fmt.Errorf("not changed: %w", entriesStuck(before, by, come, file, err))
 	}
 	if err := settingsfile.Write(wk.ConfigPath(), f.Text()); err != nil {
 		return nil, false, err
@@ -101,22 +101,17 @@ func (wk *Wiki) saveConfig(f *settingsfile.File, by string, renamed map[string]s
 	return st, false, err
 }
 
-// noLoginBesideLogin: f, whose settings are s, without no-login beside a
-// login. no-login = yes is consent given while the wiki had no
-// login, which a file that later lost its users would start open on
-// (MissingUsers), so no write leaves it beside a user or a password. Set
-// now on a wiki with a login, it is refused; there already (a first user
-// or a password added, or a file from before), it goes.
-func noLoginBesideLogin(f *settingsfile.File, s *Settings) error {
-	if !s.AuthOn() || !s.NoLogin {
-		return nil
+// entriesStuck: why a change that makes the names come isn't written,
+// where the entries already naming them can't be taken out of file (err):
+// to the host (by "") and an admin the file and why, to mend it; to anyone
+// else (someone signing up, a group's maker) only that it can't be done
+// now, no space named, and the log tells the host.
+func entriesStuck(before *Settings, by string, come []string, file string, err error) error {
+	if by == "" || before.IsAdmin(by) {
+		return Refuse(msgEntriesFileStuck, strings.Join(come, ", "), file, err)
 	}
-	if was := SettingsOf(f.Read); was.AuthOn() && !was.NoLogin {
-		return errors.New("no-login = yes means no login, and the wiki has users or a password. " +
-			"Remove them first (zonewiki user remove NAME --open, or zonewiki config unset password).")
-	}
-	f.Unset("", "no-login")
-	return nil
+	Logf("%s can't be changed (%v): %s isn't made for %s until the entries naming it there can be taken out", file, err, strings.Join(come, ", "), by)
+	return RefuseAs(RefusedConflict, msgEntriesNotNow)
 }
 
 // SettingsOf: the settings text makes; empty ones if it has an error (a

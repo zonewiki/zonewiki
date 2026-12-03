@@ -1,5 +1,5 @@
-// Messages of the spaces' files (spacefile.go), in the order of their
-// calls.
+// Messages of the spaces' files (spacefile.go, spaceentries.go), in the
+// order of their calls.
 
 package wiki
 
@@ -12,4 +12,11 @@ const (
 	msgSpaceEntryTwice   message = "%s is in the list twice: give each one entry, with the role it should have."
 	msgSpaceTitleBad     message = "A space's title is one line of at most 200 characters."
 	msgSpaceFileBroken   message = "%s can't be read (%s): fix it by hand first, so that nothing it says is lost."
+)
+
+// Making a user or a group whose name a space's list may already hold
+// (saveConfig: entriesStuck).
+const (
+	msgEntriesFileStuck message = "%s may be named already in %s, which can't be changed (%s): mend that file by hand, or remove it, then try again."
+	msgEntriesNotNow    message = "This can't be done now: a space's member list has to be mended by an admin first. Try again later."
 )

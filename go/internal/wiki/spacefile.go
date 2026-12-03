@@ -486,16 +486,11 @@ func (wk *Wiki) changeSpaceFile(by, name string, edit func(f *settingsfile.File,
 // edit left its text as it was. Not taken up: the caller's to do, or the
 // next look's.
 func (wk *Wiki) editSpaceFile(by, name string, edit func(f *settingsfile.File, was Space, line *spaceLogLine)) error {
-	dir := wk.StatePath(spaceFilesDir)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
-	}
-	unlock, err := LockFile(filepath.Join(dir, "."+name+".lock"))
+	path, unlock, err := wk.lockSpaceFile(name)
 	if err != nil {
 		return err
 	}
 	defer unlock()
-	path := filepath.Join(dir, name)
 	f, was := settingsfile.Empty(), Space{Name: name, Title: defaultTitle(name)}
 	if b, err := os.ReadFile(path); err == nil {
 		if f, err = settingsfile.Parse(spaceFileName(name), string(b), spaceKeys); err != nil {
@@ -517,6 +512,19 @@ func (wk *Wiki) editSpaceFile(by, name string, edit func(f *settingsfile.File, w
 		return err
 	}
 	return wk.appendSpaceLog(line)
+}
+
+// lockSpaceFile: the space name's file's path, locked against every other
+// write of it (editSpaceFile, rewriteSpaceMembers) until unlock.
+func (wk *Wiki) lockSpaceFile(name string) (path string, unlock func(), err error) {
+	dir := wk.StatePath(spaceFilesDir)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", nil, err
+	}
+	if unlock, err = LockFile(filepath.Join(dir, "."+name+".lock")); err != nil {
+		return "", nil, err
+	}
+	return filepath.Join(dir, name), unlock, nil
 }
 
 // spaceLogLine: a line of .zone/spaces.log, one JSON object: when (UTC),
