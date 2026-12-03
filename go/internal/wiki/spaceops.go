@@ -329,10 +329,28 @@ func (wk *Wiki) spaceToManage(user Asker, name string) (Space, Place, error) {
 	return sp, p, nil
 }
 
+// guidePulledPages: how many pages of the main space's folder the wiki's
+// guide pulls in (wikiGuidePulls), its own files at the top aside: the
+// guide's, which every user reads however the main space is narrowed, as
+// a line the guide holds already stays.
+func (wk *Wiki) guidePulledPages() int {
+	root, n := wk.wikiRoot(), 0
+	for slug := range wk.wikiGuidePulls() {
+		if !strings.Contains(slug, "/") && guideAtTop(slug+".md") {
+			continue
+		}
+		if Exists(filepath.Join(root, filepath.FromSlash(slug)+".md")) {
+			n++
+		}
+	}
+	return n
+}
+
 // membersAsk: what changing the space sp's list (as sp has it) to the
 // entries would do to who sees it, as a question: whom it takes the space
 // from and whom it shows it to, and for the main space how many pages go
-// dark for who loses it; nil when it does neither (a role changed between
+// dark for who loses it and how many more the wiki's guide pulls in, which
+// stay read by every user (guidePulledPages); nil when it does neither (a role changed between
 // writes and owns, an entry that takes in nobody new). facts: who loses
 // and who gains it, by name, which the question says by their number
 // past spaceNamedMost: what a yes to it is a yes to (spaceMembersChoice).
@@ -351,9 +369,17 @@ func (wk *Wiki) membersAsk(sp Space, entries []SpaceEntry) (*said, string) {
 	}
 	var ask said
 	main := sp.Name == mainSpaceFile
+	pulled := 0 // the main space's pages the wiki's guide pulls in, which stay read
+	if main && len(lose) > 0 {
+		pulled = wk.guidePulledPages()
+	}
 	switch {
+	case len(lose) > 0 && main && len(gain) > 0 && pulled > 0:
+		ask = msgMainTakesShowsGuide.With(peopleSaid(lose), sp.Title, wk.spacePages()[mainSpaceFile], peopleSaid(gain), pulled)
 	case len(lose) > 0 && main && len(gain) > 0:
 		ask = msgMainTakesShows.With(peopleSaid(lose), sp.Title, wk.spacePages()[mainSpaceFile], peopleSaid(gain))
+	case len(lose) > 0 && main && pulled > 0:
+		ask = msgMainTakesFromGuide.With(peopleSaid(lose), sp.Title, wk.spacePages()[mainSpaceFile], pulled)
 	case len(lose) > 0 && main:
 		ask = msgMainTakesFrom.With(peopleSaid(lose), sp.Title, wk.spacePages()[mainSpaceFile])
 	case len(lose) > 0 && len(gain) > 0:

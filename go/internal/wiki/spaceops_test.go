@@ -733,6 +733,39 @@ func TestTakingEveryoneOutOfTheMainSpaceSaysHowManyPages(t *testing.T) {
 	}
 }
 
+// The wiki's guide pulls in pages of the main space, which a line it holds
+// already keeps readable by every user however the main space is narrowed:
+// narrowing it says how many of its pages that is, apart from those that
+// go dark. A question that takes no one out says nothing of it.
+func TestNarrowingTheMainSpaceSaysWhatTheGuideKeepsRead(t *testing.T) {
+	wk := opsWiki(t)
+	writeSpace(t, wk, mainSpaceFile, "members = everyone:writes, admins:owns\n")
+	for _, rel := range []string{"index.md", "notes/a.md", "notes/b.md", "notes/style.md", "notes/terms.md"} {
+		writeTestPage(t, wk, rel)
+	}
+	if err := os.WriteFile(filepath.Join(wk.Cfg.Data, "wiki-guide.md"), []byte("# Guide\n\n@notes/style.md\n@notes/terms.md\n@notes/none.md\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(wk.Cfg.Data, "AGENTS.md"), []byte("@wiki-guide.md\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	var ask *AskError
+	keeps := "The wiki's guide pulls in 2 more of its pages, which every user still reads."
+	err := wk.SpaceMembersOp(AsUser("dana"), mainSpaceFile, entries(t, wk, "admins:owns"), "")
+	if !errors.As(err, &ask) || !strings.Contains(ask.Text(), "its 3 pages") || !strings.Contains(ask.Text(), keeps) {
+		t.Fatalf("%v", err)
+	}
+	err = wk.SpaceMembersOp(AsUser("dana"), mainSpaceFile, entries(t, wk, "admins:owns, frank, alice"), "")
+	if !errors.As(err, &ask) || !strings.Contains(ask.Text(), "its 3 pages") || !strings.Contains(ask.Text(), keeps) {
+		t.Fatalf("%v", err)
+	}
+	writeSpace(t, wk, mainSpaceFile, "members = frank:owns\n")
+	err = wk.SpaceMembersOp(AsUser("frank"), mainSpaceFile, entries(t, wk, "frank:owns, alice"), "")
+	if !errors.As(err, &ask) || strings.Contains(ask.Text(), "guide") {
+		t.Fatalf("%v", err)
+	}
+}
+
 // A folder in spaces/ that no space's file is of (an admin sees it on
 // Spaces) is given one by the host only when asked to take the folder:
 // then the space is made on it, its pages its members'. Never a folder
