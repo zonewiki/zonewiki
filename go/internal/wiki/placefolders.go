@@ -1,9 +1,9 @@
-// What is done to a place's folder (docs/spec/users.md, A group renamed,
-// A group ended): moved to another place's folder with all that is in it
-// (its pages with every link to them re-pointed, the files they show and
-// those no page shows, its task lists and tasks, a home Zonewiki wrote),
-// its pages moved to the shared wiki or deleted when the place ends, and
-// whether it has a history. A place's folder is one folder with a name
+// What is done to a place's folder (docs/spec/spaces.md, A space ended):
+// moved to another place's folder with all that is in it (its pages with
+// every link to them re-pointed, the files they show and those no page
+// shows, its task lists and tasks, a home Zonewiki wrote), its pages moved
+// into another place or deleted when the place ends, and whether it has a
+// history. A place's folder is one folder with a name
 // and a history, whoever is in the place: the functions here take the
 // folder as place.go gives it, and the words that say what is done from
 // the caller, which knows what the place is. Who is in a group, who owns
@@ -205,19 +205,18 @@ func (wk *Wiki) folderHolds(from string) (paths []string, holds bool) {
 	return paths, holds
 }
 
-// moveFolderToShared moves the pages of a place's folder from (paths, their
-// files: folderHolds) to folder, a folder of the shared wiki that isn't
-// there yet, with every link re-pointed and the files they show, so
-// everyone who uses the wiki sees them; what else is left in from goes
-// with it (it stays in git). what begins the commits' messages, doing a
-// log line's. Returns why nothing moved (err), or that it moved but not
-// all of it is committed (uncommitted).
-func (wk *Wiki) moveFolderToShared(user Asker, from, folder string, paths []string, what, doing string) (uncommitted, err error) {
+// moveFolderInto moves the pages of a place's folder from (paths, their
+// files: folderHolds) to folder, a folder of another place that isn't
+// there yet, with every link re-pointed and the files they show, so who
+// sees that place sees them; what else is left in from goes with it (it
+// stays in git). Which place folder is in, and whether user may move the
+// pages there, is the caller's to have asked. what begins the commits'
+// messages, doing a log line's. Returns why nothing moved (err), or that
+// it moved but not all of it is committed (uncommitted).
+func (wk *Wiki) moveFolderInto(user Asker, from, folder string, paths []string, what, doing string) (uncommitted, err error) {
 	switch {
 	case wk.SafePath(folder+"/page") == "":
 		return nil, Refuse(msgPageHiddenFolderQuoted, folder)
-	case !wk.PlaceOf(folder + "/page").Shared():
-		return nil, Refuse(msgShareNotSharedFolder, folder)
 	case Exists(filepath.Join(wk.Cfg.Data, filepath.FromSlash(folder))):
 		return nil, RefuseAs(RefusedExists, msgShareFolderExists, folder)
 	}

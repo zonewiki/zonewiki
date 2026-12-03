@@ -1,0 +1,416 @@
+package wiki
+
+import (
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+	"zonewiki/internal/taskfiles"
+	"zonewiki/internal/taskmodel"
+)
+
+// opsWiki: membersWiki (alice in dev and ops, bob in design, carol in dev
+// and disabled, dana an admin in no group, vera a viewer in ops) with
+// frank, an editor in no group, and the space garden that alice owns and
+// bob writes in, with a page.
+func opsWiki(t *testing.T) *Wiki {
+	t.Helper()
+	wk := membersWiki(t)
+	wk.Settings().Users["frank"] = &User{Name: "frank"}
+	writeSpace(t, wk, "garden", "title = The garden\nmembers = alice:owns, bob:writes\n")
+	writeTestPage(t, wk, "spaces/garden/beds.md")
+	return wk
+}
+
+// entries: the entries text writes, for a test.
+func entries(t *testing.T, wk *Wiki, text string) []SpaceEntry {
+	t.Helper()
+	e, err := ParseSpaceEntries(wk.Settings(), text)
+	if err != nil {
+		t.Fatalf("%s: %v", text, err)
+	}
+	return e
+}
+
+// readOnly: the user name through a connection that only reads.
+func readOnly(name string) Asker {
+	a := AsUser(name)
+	a.ReadOnly = true
+	return a
+}
+
+func TestWhoeverMayWriteMakesASpaceAndOwnsIt(t *testing.T) {
+	wk := opsWiki(t)
+	name, err := wk.MakeSpaceOp(AsUser("bob"), " Kitchen ", "Our kitchen", entries(t, wk, "frank, @dev:owns"))
+	if err != nil || name != "kitchen" {
+		t.Fatalf("made %q: %v", name, err)
+	}
+	sp, ok := wk.Space("kitchen")
+	if !ok || sp.Title != "Our kitchen" || SpaceEntriesText(sp.Entries) != "frank:writes, @dev:owns, bob:owns" {
+		t.Fatalf("its file: %+v", sp)
+	}
+	if !spacePlace("kitchen").OwnedBy(wk, AsUser("bob")) || !spacePlace("kitchen").Sees(wk, AsUser("frank")) {
+		t.Error("its maker owns it, and who it names is in it")
+	}
+	if _, err := os.Stat(filepath.Join(wk.Cfg.Data, "spaces/kitchen")); err == nil {
+		t.Error("the file is all: the folder comes with the home, at a later visit")
+	}
+	for who, user := range map[string]Asker{"viewer": AsUser("vera"), "visitor": AsUser(Visitor), "read-only connection": readOnly("bob"),
+		"disabled": AsUser("carol"), "no user": AsUser("stranger")} {
+		if _, err := wk.MakeSpaceOp(user, "porch", "", nil); !refusedWith(err, RefusedReadOnly) {
+			t.Errorf("%s made a space: %v", who, err)
+		}
+	}
+	if _, ok := wk.Space("porch"); ok {
+		t.Error("a refused space has a file")
+	}
+}
+
+func TestASpaceNameIsOneASpaceCanHave(t *testing.T) {
+	wk := opsWiki(t)
+	for _, bad := range []string{"private", "main", "everyone", "admins", "Main", "a_b", "-x", strings.Repeat("a", 41), "~alice", "a/b", ""} {
+		if _, err := wk.MakeSpaceOp(AsUser("alice"), bad, "", nil); err == nil || refusedWith(err, RefusedExists) {
+			t.Errorf("%q: %v", bad, err)
+		}
+	}
+	// A user's name and a group's are free: spaces/<name>/ is neither's.
+	wk.Settings().Users["frank"].Groups = []string{"crew"}
+	wk.Settings().JoinGroups()
+	for _, free := range []string{"alice", "crew"} {
+		if _, err := wk.MakeSpaceOp(AsUser("frank"), free, "", nil); err != nil {
+			t.Errorf("%s: %v", free, err)
+		}
+	}
+}
+
+// What makes a name taken for good, each alone, and what is said: "taken",
+// the same for each.
+func TestASpacesNameIsTakenForGood(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	cases := map[string]func(t *testing.T, wk *Wiki){
+		"a space has it": func(t *testing.T, wk *Wiki) {},
+		"a file that can't be read": func(t *testing.T, wk *Wiki) {
+			writeSpace(t, wk, "garden2", "members = alice:owns\nnonsense = 1\n")
+		},
+		"an ended space": func(t *testing.T, wk *Wiki) {
+			writeSpace(t, wk, "garden2", "members = alice:owns\nended = yes\n")
+		},
+		"a folder in spaces/, in another case": func(t *testing.T, wk *Wiki) {
+			_ = os.MkdirAll(filepath.Join(wk.Cfg.Data, "Spaces", "Garden2", "_assets"), 0o777)
+		},
+		"a folder in groups/ from before spaces/": func(t *testing.T, wk *Wiki) {
+			_ = os.MkdirAll(filepath.Join(wk.Cfg.Data, "groups", "garden2", "_tasks"), 0o777)
+		},
+		"the history under spaces/, in another case": func(t *testing.T, wk *Wiki) { committedAndGone(t, wk, "SPACES/Garden2/old.md") },
+		"the history under groups/":                  func(t *testing.T, wk *Wiki) { committedAndGone(t, wk, "groups/garden2/old.md") },
+		"a connection's limit": func(t *testing.T, wk *Wiki) {
+			if err := wk.changeGrants(func(g []Grant) ([]Grant, error) {
+				return append(g, Grant{ID: "x", User: "alice", Less: Less{Spaces: &[]string{"garden2"}}, RefreshExpires: wk.Now().Add(time.Hour)}), nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"an open authorization code": func(t *testing.T, wk *Wiki) {
+			wk.AuthCodes.Lock()
+			if wk.AuthCodes.ByHash == nil {
+				wk.AuthCodes.ByHash = map[string]AuthCode{}
+			}
+			wk.AuthCodes.ByHash["h"] = AuthCode{Less: Less{Spaces: &[]string{"garden2"}}}
+			wk.AuthCodes.Unlock()
+		},
+		"a watch of a page in it": func(t *testing.T, wk *Wiki) {
+			wk.changeWatches("frank", func(w *Watched) bool { w.Watch = map[string]int64{"Spaces/garden2/old": 1}; return true })
+		},
+		"a list of it followed": func(t *testing.T, wk *Wiki) {
+			wk.changeWatches("frank", func(w *Watched) bool {
+				w.Lists = map[string]string{ListFollowKey(taskmodel.GroupOwner("garden2"), "todo"): "2026-01-01T00:00"}
+				return true
+			})
+		},
+	}
+	for what, setUp := range cases {
+		t.Run(what, func(t *testing.T) {
+			wk := opsWiki(t)
+			wk.Cfg.GitEnabled = true
+			if err := wk.GitSetup(); err != nil {
+				t.Fatal(err)
+			}
+			name := "garden2"
+			if what == "a space has it" {
+				name = "garden"
+			}
+			setUp(t, wk)
+			_, err := wk.MakeSpaceOp(AsUser("frank"), name, "", nil)
+			if !refusedWith(err, RefusedExists) || !strings.Contains(err.Error(), "is taken") {
+				t.Fatalf("made %s: %v", name, err)
+			}
+			if sp, ok := wk.Space(name); ok && strings.Contains(SpaceEntriesText(sp.Entries), "frank") {
+				t.Error("the file was written")
+			}
+		})
+	}
+}
+
+// committedAndGone: a page at rel committed, then its folder removed from
+// disk (and that committed): only the history holds it.
+func committedAndGone(t *testing.T, wk *Wiki, rel string) {
+	t.Helper()
+	p := filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
+	_ = os.MkdirAll(filepath.Dir(p), 0o777)
+	if err := os.WriteFile(p, []byte("# Old\n\nonlythem\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if err := wk.GitCommit("", "Save", p); err != nil {
+		t.Fatal(err)
+	}
+	top := filepath.Join(wk.Cfg.Data, strings.SplitN(rel, "/", 2)[0])
+	if err := os.RemoveAll(top); err != nil {
+		t.Fatal(err)
+	}
+	if err := wk.GitCommit("", "Gone", top); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The reason a name with a history is taken: what the history holds there
+// is read by who is in the space of that name. Made anyway (its file
+// written past the check), the new space's members would read a
+// stranger's past: so the check stands between them and it.
+func TestANewSpaceOnAnOldNameWouldReadAStrangersPast(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	wk := opsWiki(t)
+	wk.Cfg.GitEnabled = true
+	if err := wk.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
+	committedAndGone(t, wk, "groups/attic/diary.md")
+	if _, err := wk.MakeSpaceOp(AsUser("frank"), "attic", "", nil); !refusedWith(err, RefusedExists) {
+		t.Fatalf("frank made attic: %v", err)
+	}
+	writeSpace(t, wk, "attic", "members = frank:owns\n")
+	if !wk.HistoryPlaceOf("groups/attic/diary.md").Sees(wk, AsUser("frank")) {
+		t.Error("the history under a space's name isn't read by its members: the name check guards nothing, and the test is wrong")
+	}
+}
+
+func TestOwnersAndAdminsChangeASpacesListAndTitle(t *testing.T) {
+	wk := opsWiki(t)
+	writeSpace(t, wk, "shed", "members = alice:owns, vera:owns, @design:writes\n")
+	for who, c := range map[string]struct {
+		user Asker
+		want Refusal
+	}{
+		"member who writes":    {AsUser("bob"), RefusedReadOnly},
+		"outsider":             {AsUser("frank"), RefusedNotFound},
+		"visitor":              {AsUser(Visitor), RefusedNotFound},
+		"read-only connection": {readOnly("alice"), RefusedReadOnly},
+	} {
+		err := wk.SpaceTitleOp(c.user, "garden", "Mine")
+		if !refusedWith(err, c.want) {
+			t.Errorf("%s: %v", who, err)
+		}
+	}
+	if err := wk.SpaceTitleOp(AsUser("vera"), "shed", "Mine"); !refusedWith(err, RefusedReadOnly) {
+		t.Errorf("a viewer who owns changed the title: %v", err)
+	}
+	if err := wk.SpaceMembersOp(AsUser("vera"), "shed", entries(t, wk, "vera:owns"), "vera:owns"); !refusedWith(err, RefusedReadOnly) {
+		t.Errorf("a viewer who owns changed the list: %v", err)
+	}
+	if err := wk.SpaceTitleOp(AsUser("alice"), "garden", "Beds"); err != nil {
+		t.Fatal(err)
+	}
+	// An admin who isn't in it manages it, and isn't let in by that.
+	if err := wk.SpaceTitleOp(AsUser("dana"), "garden", "Beds and paths"); err != nil {
+		t.Fatal(err)
+	}
+	if sp, _ := wk.Space("garden"); sp.Title != "Beds and paths" || spacePlace("garden").Sees(wk, AsUser("dana")) {
+		t.Errorf("%+v", sp)
+	}
+	if err := wk.SpaceMembersOp(AsUser("dana"), "garden", entries(t, wk, "alice:owns, bob, frank"), "alice:owns, bob:writes, frank:writes"); err != nil {
+		t.Fatal(err)
+	}
+	if !spacePlace("garden").Sees(wk, AsUser("frank")) {
+		t.Error("frank is not in it")
+	}
+}
+
+func TestAChangeToWhoSeesASpaceIsAskedFirst(t *testing.T) {
+	wk := opsWiki(t)
+	alice := AsUser("alice")
+	var ask *AskError
+	err := wk.SpaceMembersOp(alice, "garden", entries(t, wk, "alice:owns"), "")
+	if !errors.As(err, &ask) || !strings.Contains(ask.Text(), "bob will no longer see The garden") {
+		t.Fatalf("taking bob out: %v", err)
+	}
+	// A yes to another list is none to this one.
+	if err := wk.SpaceMembersOp(alice, "garden", entries(t, wk, "alice:owns"), "alice:owns, frank:writes"); !errors.As(err, &ask) {
+		t.Fatalf("%v", err)
+	}
+	if sp, _ := wk.Space("garden"); SpaceEntriesText(sp.Entries) != "alice:owns, bob:writes" {
+		t.Fatal("changed before the yes")
+	}
+	err = wk.SpaceMembersOp(alice, "garden", entries(t, wk, "alice:owns, bob, everyone"), "")
+	if !errors.As(err, &ask) || !strings.Contains(ask.Text(), "dana, frank, vera will see The garden") {
+		t.Fatalf("adding everyone: %v", err)
+	}
+	// A role changed between writes and owns shows it to no one new: not asked.
+	if err := wk.SpaceMembersOp(alice, "garden", entries(t, wk, "alice:owns, bob:owns"), ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := wk.SpaceMembersOp(alice, "garden", entries(t, wk, "alice:owns"), "alice:owns"); err != nil {
+		t.Fatal(err)
+	}
+	if spacePlace("garden").Sees(wk, AsUser("bob")) {
+		t.Error("bob is in it still")
+	}
+}
+
+func TestASpaceKeepsAnOwnerAndItsEntriesNameSomeone(t *testing.T) {
+	wk := opsWiki(t)
+	alice := AsUser("alice")
+	if err := wk.SpaceMembersOp(alice, "garden", entries(t, wk, "alice, bob"), "alice:writes, bob:writes"); err == nil || !strings.Contains(err.Error(), "keeps an owner") {
+		t.Errorf("the last owner lowered: %v", err)
+	}
+	if err := wk.SpaceMembersOp(alice, "garden", entries(t, wk, "bob"), "bob:writes"); err == nil {
+		t.Error("the last owner taken out")
+	}
+	for _, bad := range []string{"ghost", "@nogroup", "everyone:owns", "bob:reads", "bob, bob:owns", "Ali ce"} {
+		if _, err := ParseSpaceEntries(wk.Settings(), bad); err == nil {
+			t.Errorf("%q is a list", bad)
+		}
+	}
+	if _, err := ParseSpaceEntries(wk.Settings(), "everyone, admins:owns, @product"); err != nil {
+		t.Errorf("everyone and admins are in a made space: %v", err)
+	}
+}
+
+func TestWhoTheListNamesLeavesButItsLastOwner(t *testing.T) {
+	wk := opsWiki(t)
+	if err := wk.LeaveSpaceOp(AsUser("alice"), "garden"); err == nil || !strings.Contains(err.Error(), "last owner") {
+		t.Errorf("the last owner left: %v", err)
+	}
+	if err := wk.LeaveSpaceOp(AsUser("frank"), "garden"); !refusedWith(err, RefusedNotFound) {
+		t.Errorf("an outsider: %v", err)
+	}
+	if err := wk.LeaveSpaceOp(readOnly("bob"), "garden"); !refusedWith(err, RefusedReadOnly) {
+		t.Errorf("a read-only connection: %v", err)
+	}
+	if err := wk.LeaveSpaceOp(AsUser("bob"), "garden"); err != nil {
+		t.Fatal(err)
+	}
+	if spacePlace("garden").Sees(wk, AsUser("bob")) {
+		t.Error("bob is in it still")
+	}
+	writeSpace(t, wk, "shed", "members = alice:owns, @dev:writes\n")
+	if err := wk.LeaveSpaceOp(AsUser("carol"), "shed"); err == nil {
+		t.Error("carol is disabled: she isn't in it")
+	}
+	writeSpace(t, wk, "shed", "members = frank:owns, @ops:writes\n")
+	if err := wk.LeaveSpaceOp(AsUser("alice"), "shed"); err == nil || !strings.Contains(err.Error(), "through a group") {
+		t.Errorf("one in it through a group: %v", err)
+	}
+}
+
+// endIt: the space name ended by user as asked, with the yes.
+func endIt(t *testing.T, wk *Wiki, user Asker, name, pages, to, folder string) (string, error) {
+	t.Helper()
+	wk.PagesMu.Lock()
+	defer wk.PagesMu.Unlock()
+	_, err := wk.EndSpaceOp(user, name, pages, to, folder, "")
+	var ask *AskError
+	if !errors.As(err, &ask) {
+		return "", err
+	}
+	return wk.EndSpaceOp(user, name, pages, to, folder, EndSpaceChoice(pages, to, strings.Trim(folderOr(folder, name, to), "/")))
+}
+
+// folderOr: where an end moves a space's pages, as EndSpaceOp puts it.
+func folderOr(folder, name, to string) string {
+	if folder == "" {
+		folder = name
+	}
+	if to != mainSpaceFile {
+		folder = SpaceFolder(to) + "/" + folder
+	}
+	return folder
+}
+
+func TestASpaceEndedIsNoOnesAndKeepsItsName(t *testing.T) {
+	wk := opsWiki(t)
+	if _, err := endIt(t, wk, AsUser("bob"), "garden", SpacePagesDelete, "", ""); !refusedWith(err, RefusedReadOnly) {
+		t.Errorf("a member who writes ended it: %v", err)
+	}
+	if _, err := endIt(t, wk, AsUser("alice"), "garden", "", "", ""); err == nil {
+		t.Error("ended with no word of its pages")
+	}
+	if _, err := endIt(t, wk, AsUser("alice"), "garden", SpacePagesDelete, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	sp, ok := wk.Space("garden")
+	if !ok || !sp.Ended || wk.ManagesSpace(AsUser("dana"), "garden") {
+		t.Fatalf("%+v", sp)
+	}
+	if Exists(filepath.Join(wk.Cfg.Data, "spaces/garden/beds.md")) || spacePlace("garden").Sees(wk, AsUser("alice")) {
+		t.Error("its pages are there, or someone is in it")
+	}
+	if _, err := wk.MakeSpaceOp(AsUser("frank"), "garden", "", nil); !refusedWith(err, RefusedExists) {
+		t.Errorf("its name: %v", err)
+	}
+}
+
+func TestAnEndMovesItsPagesToASpaceTheAskerWritesIn(t *testing.T) {
+	wk := opsWiki(t)
+	writeSpace(t, wk, "shed", "members = frank:owns\n")
+	if _, err := endIt(t, wk, AsUser("alice"), "garden", SpacePagesMove, "shed", ""); err == nil || !strings.Contains(err.Error(), "called shed") {
+		t.Errorf("into a space she isn't in: %v", err)
+	}
+	if _, err := endIt(t, wk, AsUser("dana"), "garden", SpacePagesMove, mainSpaceFile, ""); !refusedWith(err, RefusedReadOnly) {
+		t.Errorf("an admin outside moved its pages: %v", err)
+	}
+	folder, err := endIt(t, wk, AsUser("alice"), "garden", SpacePagesMove, mainSpaceFile, "old-garden")
+	if err != nil || folder != "old-garden" {
+		t.Fatalf("%q: %v", folder, err)
+	}
+	if !Exists(filepath.Join(wk.Cfg.Data, "old-garden/beds.md")) || Exists(filepath.Join(wk.Cfg.Data, "spaces/garden")) {
+		out, _ := exec.Command("find", wk.Cfg.Data, "-not", "-path", "*/.git*").Output()
+		t.Errorf("the page didn't move:\n%s", out)
+	}
+}
+
+func TestASpaceWithListsEndsOnceThereAreNone(t *testing.T) {
+	wk := opsWiki(t)
+	r := wk.TaskFiles.ReadLists(taskmodel.GroupOwner("garden"))
+	r.Lists = append(r.Lists, &taskfiles.List{Name: "chores"})
+	if _, err := wk.TaskFiles.WriteListsOf(taskmodel.GroupOwner("garden"), r); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := endIt(t, wk, AsUser("alice"), "garden", SpacePagesDelete, "", ""); err == nil || !strings.Contains(err.Error(), "#chores") {
+		t.Errorf("alice: %v", err)
+	}
+	if _, err := endIt(t, wk, AsUser("dana"), "garden", SpacePagesDelete, "", ""); err == nil || strings.Contains(err.Error(), "chores") {
+		t.Errorf("an admin outside is told the list's name: %v", err)
+	}
+}
+
+func TestAnEndTakesTheNameOutOfEveryConnectionsLimit(t *testing.T) {
+	wk := opsWiki(t)
+	if err := wk.changeGrants(func(g []Grant) ([]Grant, error) {
+		return append(g, Grant{ID: "x", User: "alice", Less: Less{Spaces: &[]string{"garden", "dev"}}, RefreshExpires: wk.Now().Add(time.Hour)}), nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := endIt(t, wk, AsUser("alice"), "garden", SpacePagesDelete, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	grants, _ := wk.ReadGrants()
+	if len(grants) != 1 || strings.Join(*grants[0].Less.Spaces, " ") != "dev" {
+		t.Errorf("%+v", grants)
+	}
+}

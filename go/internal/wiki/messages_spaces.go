@@ -22,3 +22,35 @@ const (
 	msgEntriesNotNow    message = "This can't be done now: a space's member list has to be mended by an admin first. Try again later."
 	msgSettingsUnknown  message = "The settings file has an error (%s): mend it by hand first, then try again. Until then which users and groups a change makes can't be told, nor which entries naming them it has to take out of the spaces' member lists."
 )
+
+// Making a space and its member list (spaceops.go: MakeSpaceOp,
+// CheckSpaceEntries, SpaceMembersOp).
+const (
+	msgSpaceNameTaken  message = "The name %s is taken: a space has it or had it, or pages were kept under it. Choose another."
+	msgSpaceNoOne      message = "%s names no user or group of this wiki."
+	msgSpaceNoEntries  message = "\"%s\" isn't an entry: a user's name, @group, everyone or admins, with :writes or :owns (everyone never owns)."
+	msgSpaceKeepsOwner message = "A space keeps an owner: name another entry that owns it before you take the last one out or lower it."
+	msgSpaceTakesFrom  message = "%s will no longer see %s: its pages, lists and history. Save again to take them out."
+	msgSpaceShowsTo    message = "%s will see %s, its pages, lists and history, also what was written before. Save again to let them in."
+	msgSpaceTakesShows message = "%s will no longer see %s, and %s will see it, its history too. Save again to make the change."
+	msgPeopleCounted   message = "%d people"
+)
+
+// Leaving a space (LeaveSpaceOp).
+const (
+	msgSpaceLeaveNotNamed message = "You are in %s through a group, everyone or admins, not by your name: leave that, or ask its owners."
+	msgSpaceLeaveLast     message = "You are the last owner of %s: name another owner under Manage… before you leave."
+)
+
+// Ending a space (EndSpaceOp).
+const (
+	msgSpaceMainEnds     message = "The main space can't be removed."
+	msgSpaceHasLists     message = "%s has task lists: %s. Move or delete them first (a list's ⋯ menu)."
+	msgSpaceHasListsSeen message = "%s has %d task lists. Its owners move or delete them first."
+	msgSpaceEndHow       message = "Say what becomes of its pages: move them to another space you write in, or delete them."
+	msgSpaceEndOutside   message = "An admin who isn't in a space removes it only by deleting its pages: moving them is for who writes in both spaces."
+	msgSpaceEndNoTarget  message = "You don't write in a space called %s: choose one of yours."
+	msgSpaceEndEmptyAsk  message = "Remove %s? It holds nothing. Its name stays taken."
+	msgSpaceEndDeleteAsk message = "Remove %s and delete its %d pages? Who loses them: %s. Its history is kept, closed to everyone, and its name stays taken."
+	msgSpaceEndMoveAsk   message = "Remove %s and move its %d pages to %s/ in %s, where %s them? Its name stays taken."
+)

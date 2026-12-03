@@ -164,10 +164,9 @@ const (
 	msgPlaceFolderWouldBeGuide message = "Nothing was moved: %s would be a page a guide pulls in, which every user's assistant follows, so only an admin of this wiki changes it. Choose another name, or ask an admin."
 )
 
-// Moving a folder into the shared wiki (moveFolderToShared).
+// Moving a place's folder into another place (moveFolderInto).
 const (
-	msgShareNotSharedFolder message = "%q is no folder of the shared wiki: the pages go where everyone sees them"
-	msgShareFolderExists    message = "There is a folder %q in the wiki already: give the pages' folder another name."
+	msgShareFolderExists message = "There is a folder %q in the wiki already: give the pages' folder another name."
 )
 
 // Searching the pages' text (GrepPages).

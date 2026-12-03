@@ -39,12 +39,12 @@ func TestAskersAreMadeInFewPlaces(t *testing.T) {
 		"followersSeen",        // a follower: do they see the task
 		"logMentions",          // who is mentioned: do they see the task's list
 		"losers",               // each of a place's people: are they in the other place too
-		"PlaceSeers",           // each user: are they in the place
 		"tasksEveryReaderSees", // a private place's user, without groups, or no one: the tasks a page's text names, for the search index; the asker isn't handed out
 		"TellAssigned",         // the assignee: do they see the task, before a mail
 		"tellComment",          // who has or gave the task: do they see it, before a mail
 		"TellMentioned",        // who was mentioned: do they see the task, before a mail
 		"tellMentions",         // who a page names: do they see the page, before a note and a mail
+		"usersWhere",           // each user who can sign in: are they in the place, or in a list not yet written (PlaceSeers, listPeople)
 		"withUser",             // a session's user, or a visitor
 		"mcpAuthorized",        // an MCP token's user: a token is of no connection
 	}

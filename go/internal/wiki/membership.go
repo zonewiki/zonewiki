@@ -168,7 +168,9 @@ func fixedList(entries ...memberEntry) memberList {
 
 // listOf: a space's member list, as its file says it (spacefile.go): the
 // entries that were read, each as the kind it names, with the lookups;
-// none for a file that can't be read, so the space is no one's. An entry
+// none for a file that can't be read, so the space is no one's, and none
+// for a made space that is ended, which is no one's for good (its file
+// keeps the name taken). An entry
 // of the role reads is never among them (parseMembers leaves it unread).
 // The main space's everyone takes in every asker (anyone: a public wiki's
 // visitor, Zonewiki itself) but a user whose account can't be used; a made
@@ -180,7 +182,7 @@ func listOf(sp Space) memberList {
 	if main {
 		every = anyone
 	}
-	if sp.Broken != "" {
+	if sp.Broken != "" || sp.Ended {
 		return l
 	}
 	for _, e := range sp.Entries {
@@ -382,6 +384,28 @@ func (p Place) writesGuide(wk *Wiki, user Asker) bool {
 	return false
 }
 
+// OwnedBy: user is in the place p as an owner (member), who says who is
+// in it: what managing a space asks of who isn't an admin.
+func (p Place) OwnedBy(wk *Wiki, user Asker) bool { return p.member(wk, user).owns() }
+
+// listPeople: the users the space name's list of these entries would
+// take in (the main space's everyone as the main space's), each as member would answer them asked as themselves (roleOf), and
+// as what: for what a change to a list does before it is written (whom it
+// takes the space from, whom it shows it to) and whom an owning entry
+// takes in.
+func (wk *Wiki) listPeople(name string, entries []SpaceEntry) map[string]membership {
+	l := listOf(Space{Name: name, Entries: entries})
+	out := map[string]membership{}
+	wk.usersWhere(func(user Asker) bool {
+		m := membershipAs(l.roleOf(wk, user))
+		if m.in() {
+			out[user.Name] = m
+		}
+		return m.in()
+	})
+	return out
+}
+
 // Own: it is user's own, and theirs alone.
 func (p Place) Own(wk *Wiki, user Asker) bool { return p.Kind == OfUser && p.member(wk, user).in() }
 
@@ -461,10 +485,17 @@ func (p Place) Theirs(wk *Wiki, user Asker) bool {
 // (PlaceWho), who can be told of a page (MentionableOn), who a share
 // reaches (ShareTargets).
 func (wk *Wiki) PlaceSeers(p Place) []string {
+	return wk.usersWhere(func(user Asker) bool { return p.Sees(wk, user) })
+}
+
+// usersWhere: the users who can sign in (not disabled) of whom in says
+// yes, each asked as themselves, A–Z: a place's people (PlaceSeers), and
+// the people a list would take in (listPeople).
+func (wk *Wiki) usersWhere(in func(user Asker) bool) []string {
 	var out []string
 	s := wk.Settings()
 	for _, name := range SortedKeys(s.Users) {
-		if !s.Users[name].Disabled && p.Sees(wk, AsUser(name)) {
+		if !s.Users[name].Disabled && in(AsUser(name)) {
 			out = append(out, name)
 		}
 	}

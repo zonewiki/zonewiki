@@ -1,0 +1,617 @@
+// Making, managing, leaving and ending a space (docs/spec/spaces.md, Using
+// a space): the operations the Spaces page (/spaces, spacesweb.go) and the
+// command zonewiki space ask, each with the place it changes. Whoever may
+// write makes a space and owns it; its owners, and an admin who isn't in
+// it, change its member list and title and end it; whoever its list names
+// leaves it. Every one of these is a write, so a viewer who owns, or a
+// connection that only reads, changes nothing. A space keeps an owner: no
+// change leaves its list without an entry that owns. A change that takes
+// the space from anyone, or shows it to anyone new, is asked first
+// (AskError), and so is an end.
+//
+// A space's name is its folder and the path its history is read under, so
+// it is taken for good (SpaceNameTaken): an ended space keeps its file,
+// with ended = yes, and is no one's (listOf). The file is written first and
+// the folder after, so a stop in between leaves a space without pages,
+// never pages without their space. To anyone who isn't in a space and
+// isn't an admin it is not there: every refusal about one reads as for a
+// space that isn't.
+//
+// The file itself, its lookups and the log are spacefile.go's; who an
+// entry takes in membership.go's; what is done to the folder when a space
+// ends placefolders.go's.
+
+package wiki
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path"
+	"path/filepath"
+	"slices"
+	"strings"
+	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/taskmodel"
+)
+
+// spaceNamedMost: up to how many people a question about a space names;
+// more are said by their number ("14 people").
+const spaceNamedMost = 8
+
+// peopleSaid: people by their names, more than spaceNamedMost by their
+// number, none as nobody.
+func peopleSaid(names []string) fmt.Stringer {
+	switch {
+	case len(names) == 0:
+		return msgPlaceWhoNobody.With()
+	case len(names) > spaceNamedMost:
+		return msgPeopleCounted.With(len(names))
+	}
+	return nameList(strings.Join(names, ", "))
+}
+
+// managedPlace: the place of the space name as managing it asks: the main
+// space's for main (the wiki outside spaces/), a made space's for a name
+// one can have (spaceName); ok false for any other name.
+func managedPlace(name string) (Place, bool) {
+	switch {
+	case name == mainSpaceFile:
+		return Everyone(), true
+	case spaceName(name):
+		return spacePlace(name), true
+	}
+	return Place{}, false
+}
+
+// SpaceNameOf: the space's name text names (lowercase, its spaces around
+// it trimmed), or why it can be none: not lowercase letters, digits and
+// hyphens, longer than 40, or one of private, main, everyone and admins,
+// which stand for places and people wherever a space is named.
+func SpaceNameOf(text string) (string, error) {
+	name := strings.ToLower(strings.TrimSpace(text))
+	if !spaceName(name) {
+		return "", Refuse(msgSpaceName, strings.TrimSpace(text), MsgGroupNameRule.With())
+	}
+	return name, nil
+}
+
+// SpaceNameTaken: no new space may have the name, for good: a space has it
+// or had it (its file, which an end keeps), a folder lies under it in
+// spaces/ (or, from before spaces/, in groups/), or git's history holds
+// anything under spaces/<name>/ or groups/<name>/. What the history holds
+// there is read by who is in the space of that name (HistoryPlaceOf), so a
+// new space on such a name would be shown a stranger's past. Folders are
+// judged in any case, as PlaceOf and HistoryPlaceOf read a path. A user's
+// or a group's name is no space's, so neither takes it.
+func (wk *Wiki) SpaceNameTaken(name string) bool {
+	if _, ok := wk.Space(name); ok {
+		return true
+	}
+	if _, err := os.Lstat(wk.StatePath(spaceFilesDir, name)); !errors.Is(err, os.ErrNotExist) {
+		return true // a file the settings in effect haven't taken up yet, or one that can't be looked at
+	}
+	return wk.folderLies(GroupFolders(name)...) || wk.folderHasHistory(GroupFolders(name)...) ||
+		wk.grantsName(name) || wk.watchesName(name)
+}
+
+// grantsName: a connection's limit (in .zone/grants) or an open
+// authorization code's names the space name: a connection given that name
+// before would reach a new space of it. A file that can't be read names
+// every name.
+func (wk *Wiki) grantsName(name string) bool {
+	names := func(l Less) bool { return l.Spaces != nil && slices.Contains(*l.Spaces, name) }
+	wk.AuthCodes.Lock()
+	for _, c := range wk.AuthCodes.ByHash {
+		if names(c.Less) {
+			wk.AuthCodes.Unlock()
+			return true
+		}
+	}
+	wk.AuthCodes.Unlock()
+	grants, err := wk.ReadGrants()
+	if err != nil {
+		return true
+	}
+	return slices.ContainsFunc(grants, func(g Grant) bool { return names(g.Less) })
+}
+
+// watchesName: a user's watch file names a page or folder in the space
+// name's folder (a watch, a page seen, a mention), in any case, or follows
+// a list of it: what a watch tells reads the past, so a new space of the
+// name would tell a stranger's news. Read from disk, every file; one that
+// can't be read names every name.
+func (wk *Wiki) watchesName(name string) bool {
+	folder, list := GroupFolder(name), taskmodel.GroupOwner(name).String()+"#"
+	inside := func(key string) bool {
+		key = strings.Trim(key, "/")
+		return len(key) >= len(folder) && strings.EqualFold(key[:len(folder)], folder) && (len(key) == len(folder) || key[len(folder)] == '/')
+	}
+	entries, err := os.ReadDir(wk.watchDir())
+	if err != nil {
+		return !errors.Is(err, os.ErrNotExist)
+	}
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".json") {
+			continue
+		}
+		raw, err := os.ReadFile(filepath.Join(wk.watchDir(), e.Name()))
+		var w Watched
+		if err != nil || json.Unmarshal(raw, &w) != nil {
+			return true
+		}
+		keys := append(append(SortedKeys(w.Watch), SortedKeys(w.Seen)...), SortedKeys(w.Mentions)...)
+		if slices.ContainsFunc(keys, inside) || slices.ContainsFunc(SortedKeys(w.Lists), func(k string) bool { return strings.HasPrefix(k, list) }) {
+			return true
+		}
+	}
+	return false
+}
+
+// CheckSpaceEntries: why the entries can't be a space's member list, nil
+// when they can: an entry with the role reads (which Zonewiki doesn't keep
+// yet) or none at all, one named twice, or one that names no user and no
+// group of the wiki in the settings s (everyone and admins name no one and
+// are always there). Whether it keeps an owner is keepsOwner's.
+func CheckSpaceEntries(s *Settings, entries []SpaceEntry) error {
+	if _, err := memberWords(entries); err != nil {
+		return err
+	}
+	named := entryNames(s)
+	for _, e := range entries {
+		if e.Who != everyoneEntry && e.Who != adminsEntry && !named[e.Who] {
+			return RefuseAs(RefusedInvalid, msgSpaceNoOne, e.Who)
+		}
+	}
+	return nil
+}
+
+// ParseSpaceEntries: the entries text writes, commas or spaces between
+// them ("@family, bob:owns"; writes where no role is said), checked
+// (CheckSpaceEntries) against the settings s.
+func ParseSpaceEntries(s *Settings, text string) ([]SpaceEntry, error) {
+	var entries []SpaceEntry
+	for _, w := range strings.FieldsFunc(text, func(r rune) bool { return r == ',' || r == ' ' || r == '\t' || r == '\n' || r == '\r' }) {
+		e, ok := ParseSpaceEntry(w)
+		if !ok {
+			return nil, Refuse(msgSpaceNoEntries, w)
+		}
+		entries = append(entries, e)
+	}
+	return entries, CheckSpaceEntries(s, entries)
+}
+
+// SpaceEntriesText: the entries as a form's field and a confirmation write
+// them ("@family:writes, bob:owns").
+func SpaceEntriesText(entries []SpaceEntry) string {
+	words := make([]string, len(entries))
+	for i, e := range entries {
+		words[i] = e.String()
+	}
+	return strings.Join(words, ", ")
+}
+
+// keepsOwner: one of the entries owns.
+func keepsOwner(entries []SpaceEntry) bool {
+	return slices.ContainsFunc(entries, func(e SpaceEntry) bool { return e.Role == SpaceOwns })
+}
+
+// withOwner: the entries with name's own entry owning: raised where it is
+// there, added at the end where it isn't.
+func withOwner(entries []SpaceEntry, name string) []SpaceEntry {
+	out := slices.Clone(entries)
+	for i, e := range out {
+		if e.Who == name {
+			out[i].Role = SpaceOwns
+			return out
+		}
+	}
+	return append(out, SpaceEntry{name, SpaceOwns})
+}
+
+// MayMakeSpace: user may make a space: a user of the wiki who may write
+// (not a viewer, not disabled, not a connection that only reads); never a
+// visitor, and nobody in a wiki without users. The same as for a group.
+func (wk *Wiki) MayMakeSpace(user Asker) bool { return wk.MayMakeGroup(wk.LatestSettings(), user) }
+
+// MakeSpaceOp makes the space nameText for user, who owns it: its file,
+// with the title (its name where empty) and the entries besides theirs
+// (user's own, if named, made to own). Refused for who may not write, for
+// a name no space can have (SpaceNameOf) and one taken (SpaceNameTaken:
+// "taken" is all that is said), and for entries that can't be a list.
+// The file is all: the folder and its home come after, at the first visit
+// of someone in the space who writes (SpaceHomeText), since a change of a
+// space's file is taken up between requests. Returns the name.
+func (wk *Wiki) MakeSpaceOp(user Asker, nameText, title string, entries []SpaceEntry) (string, error) {
+	if !wk.MayMakeSpace(user) {
+		return "", RefuseSaid(RefusedReadOnly, wk.NoChangeMsg(user))
+	}
+	name, err := SpaceNameOf(nameText)
+	if err != nil {
+		return "", err
+	}
+	if !spacePlace(name).Writes(wk, user) {
+		return "", RefuseSaid(RefusedReadOnly, wk.NoChangeMsg(user))
+	}
+	title = strings.TrimSpace(title)
+	if spaceTitleBad(title) {
+		return "", Refuse(msgSpaceTitleBad)
+	}
+	entries = withOwner(entries, user.Name)
+	if err := CheckSpaceEntries(wk.LatestSettings(), entries); err != nil {
+		return "", err
+	}
+	if wk.SpaceNameTaken(name) {
+		return "", RefuseAs(RefusedExists, msgSpaceNameTaken, name)
+	}
+	return name, wk.writeNewSpace(user.Name, name, title, entries)
+}
+
+// writeNewSpace writes the file of the new space name, by by: its title
+// (unless it is the name) and its entries. Refused as taken when, under
+// the file's lock, a file is found there after all (made meanwhile, or
+// one that can't be read).
+func (wk *Wiki) writeNewSpace(by, name, title string, entries []SpaceEntry) error {
+	words, err := memberWords(entries)
+	if err != nil {
+		return err
+	}
+	taken := false
+	err = wk.changeSpaceFile(by, name, func(f *settingsfile.File, was Space, line *spaceLogLine) {
+		if strings.TrimSpace(f.Text()) != "" {
+			taken = true
+			return
+		}
+		f.Set("", "members", strings.Join(words, ", "))
+		if title != "" && title != name {
+			f.Set("", "title", title)
+			line.Title = &title
+		}
+		line.diff(was, entries)
+	})
+	if _, broken := RefusalOf(err); broken || taken {
+		return RefuseAs(RefusedExists, msgSpaceNameTaken, name)
+	}
+	return err
+}
+
+// SpaceHomeText: what the home of the space name holds when Zonewiki makes
+// it: its title, a line that asks what it is for, and who sees it.
+func (wk *Wiki) SpaceHomeText(name string) string {
+	title := name
+	if sp, ok := wk.Space(name); ok {
+		title = sp.Title
+	}
+	return "# " + title + "\n\n_What is this space for? A team, a project: say it here in a line or two._\n\n" +
+		"Pages in this space are seen by its members, as its member list on Spaces says, and by no one else in this wiki.\n\n## Links\n\n"
+}
+
+// ManagesSpace: user changes the space name's member list and title and
+// ends it: one of its owners (OwnedBy), or an admin, who manages every
+// space without being in it. An ended space is no one's to manage.
+func (wk *Wiki) ManagesSpace(user Asker, name string) bool {
+	p, ok := managedPlace(name)
+	sp, there := wk.Space(name)
+	if !ok || !there || sp.Ended {
+		return false
+	}
+	return wk.Settings().IsAdmin(user.Name) || p.OwnedBy(wk, user)
+}
+
+// spaceToManage: the space name as its file says and its place, for user,
+// who manages it (ManagesSpace) and may write; to anyone else who isn't in
+// it there is no such space, and to one who is but doesn't manage it, or
+// changes nothing, the refusal says so.
+func (wk *Wiki) spaceToManage(user Asker, name string) (Space, Place, error) {
+	p, _ := managedPlace(name)
+	if !wk.ManagesSpace(user, name) {
+		if wk.Settings().Users[user.Name] != nil && p.Sees(wk, user) {
+			return Space{}, Place{}, RefuseSaid(RefusedReadOnly, wk.NoChangeMsg(user))
+		}
+		return Space{}, Place{}, ErrNotFound
+	}
+	if !p.Writes(wk, user) {
+		return Space{}, Place{}, RefuseSaid(RefusedReadOnly, wk.NoChangeMsg(user))
+	}
+	sp, _ := wk.Space(name)
+	return sp, p, nil
+}
+
+// membersAsk: what changing the space sp (at p) to the entries would do
+// to who sees it, as a question: whom it takes the space from and whom it
+// shows it to; nil when it does neither (a role changed between writes
+// and owns, an entry that takes in nobody new).
+func (wk *Wiki) membersAsk(sp Space, p Place, entries []SpaceEntry) *said {
+	now, after := wk.PlaceSeers(p), wk.listPeople(sp.Name, entries)
+	var lose, gain []string
+	for _, name := range now {
+		if !after[name].in() {
+			lose = append(lose, name)
+		}
+	}
+	for _, name := range SortedKeys(after) {
+		if !slices.Contains(now, name) {
+			gain = append(gain, name)
+		}
+	}
+	var ask said
+	switch {
+	case len(lose) > 0 && len(gain) > 0:
+		ask = msgSpaceTakesShows.With(peopleSaid(lose), sp.Title, peopleSaid(gain))
+	case len(lose) > 0:
+		ask = msgSpaceTakesFrom.With(peopleSaid(lose), sp.Title)
+	case len(gain) > 0:
+		ask = msgSpaceShowsTo.With(peopleSaid(gain), sp.Title)
+	default:
+		return nil
+	}
+	return &ask
+}
+
+// SpaceMembersOp sets the member list of the space name to entries, for
+// user, who manages it. A space keeps an owner: a list without an entry
+// that owns is refused. A change that takes the space from anyone, or
+// shows it to anyone new, is asked first (AskError) unless confirmed is the
+// list asked about (SpaceEntriesText): a yes to one list is none to
+// another. It holds at the people's next request.
+func (wk *Wiki) SpaceMembersOp(user Asker, name string, entries []SpaceEntry, confirmed string) error {
+	sp, p, err := wk.spaceToManage(user, name)
+	if err != nil {
+		return err
+	}
+	if err := CheckSpaceEntries(wk.Settings(), entries); err != nil {
+		return err
+	}
+	if !keepsOwner(entries) {
+		return Refuse(msgSpaceKeepsOwner)
+	}
+	if ask := wk.membersAsk(sp, p, entries); ask != nil && confirmed != SpaceEntriesText(entries) {
+		return &AskError{*ask}
+	}
+	return wk.SetSpaceMembers(user.Name, name, entries)
+}
+
+// SpaceTitleOp gives the space name the title (its name where empty), for
+// user, who manages it.
+func (wk *Wiki) SpaceTitleOp(user Asker, name, title string) error {
+	if _, _, err := wk.spaceToManage(user, name); err != nil {
+		return err
+	}
+	return wk.SetSpaceTitle(user.Name, name, title)
+}
+
+// editSpaceMembers changes the member list of the space name as change
+// says, onto the list its file has under the file's lock (so a change made
+// meanwhile isn't lost), by by: change returns the new list, or why not,
+// and then nothing is written.
+func (wk *Wiki) editSpaceMembers(by, name string, change func(was Space) ([]SpaceEntry, error)) error {
+	var refused error
+	err := wk.changeSpaceFile(by, name, func(f *settingsfile.File, was Space, line *spaceLogLine) {
+		entries, err := change(was)
+		if err == nil && !keepsOwner(entries) && keepsOwner(was.Entries) {
+			err = Refuse(msgSpaceKeepsOwner)
+		}
+		var words []string
+		if err == nil {
+			words, err = memberWords(entries)
+		}
+		if refused = err; err != nil {
+			return
+		}
+		f.Set("", "members", strings.Join(words, ", "))
+		line.diff(was, entries)
+	})
+	return errOr(refused, err)
+}
+
+// LeaveSpaceOp takes user's own entry out of the space name's list, for
+// themselves: whoever the list names by their name, unless theirs is the
+// last entry that owns. Who is in it only through a group, everyone or
+// admins leaves by leaving that. To anyone not in it there is no such
+// space.
+func (wk *Wiki) LeaveSpaceOp(user Asker, name string) error {
+	p, ok := managedPlace(name)
+	sp, there := wk.Space(name)
+	if !ok || !there || sp.Ended || !p.Sees(wk, user) || wk.Settings().Users[user.Name] == nil {
+		return ErrNotFound
+	}
+	if !p.Writes(wk, user) {
+		return RefuseSaid(RefusedReadOnly, wk.NoChangeMsg(user))
+	}
+	return wk.editSpaceMembers(user.Name, name, func(was Space) ([]SpaceEntry, error) {
+		i := slices.IndexFunc(was.Entries, func(e SpaceEntry) bool { return e.Who == user.Name })
+		if i < 0 {
+			return nil, Refuse(msgSpaceLeaveNotNamed, was.Title)
+		}
+		rest := slices.Delete(slices.Clone(was.Entries), i, i+1)
+		if !keepsOwner(rest) {
+			return nil, Refuse(msgSpaceLeaveLast, was.Title)
+		}
+		return rest, nil
+	})
+}
+
+// The answers to what becomes of an ended space's pages.
+const (
+	SpacePagesDelete = "delete"
+	SpacePagesMove   = "move"
+)
+
+// spaceEnd: an end of a space as it was asked for: what becomes of its
+// pages (paths, the files of its pages), and where they go when they move
+// (folder, in the place to, called toTitle).
+type spaceEnd struct {
+	name, from    string
+	paths         []string
+	holds         bool
+	pages         string
+	to            Place
+	toTitle       string
+	folder        string
+	space         Space
+	place         Place
+	listsRefusal  error
+	confirmations string
+}
+
+// EndSpaceOp ends the space name for user, who manages it (not the main
+// space): its pages are deleted (pages "delete": they stay in git) or moved
+// to the folder folderText (its name where empty) of the space to, one
+// user writes in (pages "move"; the main space is main), with every link
+// re-pointed and the files they show; a space with nothing in it needs
+// neither. An admin who isn't in it ends it only by deleting its pages. A
+// space with task lists is refused until they are moved or deleted (a
+// list has its own owners), as a group's lists were. Asked first
+// (AskError) unless confirmed is what the question was about
+// (EndSpaceChoice). Then its name leaves every connection's limit, and its
+// file is kept with ended = yes: the name stays taken, and the space is
+// no one's. Returns the folder its pages are in now ("" when none moved).
+// The caller holds PagesMu.
+func (wk *Wiki) EndSpaceOp(user Asker, name, pages, to, folderText, confirmed string) (string, error) {
+	end, err := wk.planSpaceEnd(user, name, pages, to, folderText)
+	if err != nil {
+		return "", err
+	}
+	if confirmed != EndSpaceChoice(end.pages, to, end.folder) {
+		return "", &AskError{wk.endAsk(end)}
+	}
+	var uncommitted error
+	switch end.pages {
+	case SpacePagesDelete:
+		uncommitted, err = wk.deletePlaceFolder(user, end.from, end.paths, "Remove the space "+name+": its pages")
+	case SpacePagesMove:
+		uncommitted, err = wk.moveFolderInto(user, end.from, end.folder, end.paths, "Remove the space "+name, "removing the space "+name)
+	}
+	if err != nil {
+		return "", err
+	}
+	// Its name leaves every connection's limit before the space is ended:
+	// a connection given only this space then reaches no space, never all.
+	if err := wk.regroupGrants([]string{name}, ""); err != nil {
+		return end.folder, writeFailed("The space isn't ended: the connections given only some spaces can't be changed", err)
+	}
+	if err := wk.changeSpaceFile(user.Name, name, func(f *settingsfile.File, _ Space, line *spaceLogLine) {
+		f.Set("", "ended", "yes")
+		line.Ended = true
+	}); err != nil {
+		return end.folder, err
+	}
+	if end.pages != SpacePagesMove {
+		return "", uncommitted
+	}
+	return end.folder, uncommitted
+}
+
+// EndSpaceChoice: what a yes to an end is a yes to, as its form sends it
+// back (confirmed): what becomes of the pages, where they go: a yes to one
+// is none to another.
+func EndSpaceChoice(pages, to, folder string) string {
+	if pages != SpacePagesMove {
+		return pages
+	}
+	return pages + " " + to + " " + folder
+}
+
+// planSpaceEnd: the end of the space name as user asked for it, checked:
+// they manage it, it is no main space, it has no task lists, and its pages
+// go where they may.
+func (wk *Wiki) planSpaceEnd(user Asker, name, pages, to, folderText string) (spaceEnd, error) {
+	sp, p, err := wk.spaceToManage(user, name)
+	if err != nil {
+		return spaceEnd{}, err
+	}
+	if name == mainSpaceFile {
+		return spaceEnd{}, Refuse(msgSpaceMainEnds)
+	}
+	if err := wk.spaceListsLeft(user, sp, p); err != nil {
+		return spaceEnd{}, err
+	}
+	end := spaceEnd{name: name, from: p.Folder(), space: sp, place: p}
+	end.paths, end.holds = wk.folderHolds(end.from)
+	switch {
+	case !end.holds:
+		end.pages = ""
+	case pages == SpacePagesDelete:
+		end.pages = pages
+	case pages == SpacePagesMove:
+		end.pages = pages
+		return end, wk.endTarget(user, &end, to, folderText)
+	default:
+		return spaceEnd{}, Refuse(msgSpaceEndHow)
+	}
+	return end, nil
+}
+
+// spaceListsLeft: why the space sp (at p) can't end yet, nil when it can:
+// it has task lists, named to who is in it and counted to an admin who
+// isn't.
+func (wk *Wiki) spaceListsLeft(user Asker, sp Space, p Place) error {
+	lists := wk.TaskFiles.ReadLists(taskmodel.GroupOwner(sp.Name)).Lists
+	if len(lists) == 0 {
+		return nil
+	}
+	if !p.Sees(wk, user) {
+		return RefuseAs(RefusedConflict, msgSpaceHasListsSeen, sp.Title, len(lists))
+	}
+	var names []string
+	for _, l := range lists {
+		names = append(names, "#"+l.Name)
+	}
+	return RefuseAs(RefusedConflict, msgSpaceHasLists, sp.Title, nameList(strings.Join(names, ", ")))
+}
+
+// endTarget: where the pages of the ended space go, into end: the folder
+// folderText (the space's name where empty) of the space to, which user
+// sees and writes in and which is another than the one ending; refused for
+// an admin who isn't in the space ending, and for a space user doesn't
+// write in, said as for one that isn't there.
+func (wk *Wiki) endTarget(user Asker, end *spaceEnd, to, folderText string) error {
+	if !end.place.Sees(wk, user) {
+		return RefuseAs(RefusedReadOnly, msgSpaceEndOutside)
+	}
+	tp, ok := managedPlace(to)
+	tsp, there := wk.Space(to)
+	if to == mainSpaceFile {
+		there, tsp.Title = true, mainTitle(wk)
+	}
+	if !ok || !there || tsp.Ended || to == end.name || !tp.Sees(wk, user) || !tp.Writes(wk, user) {
+		return Refuse(msgSpaceEndNoTarget, to)
+	}
+	folder := strings.Trim(strings.ToLower(strings.TrimSpace(folderText)), "/")
+	if folder == "" {
+		folder = end.name
+	}
+	if base := tp.Folder(); base != "" {
+		folder = path.Join(base, folder)
+	}
+	if wk.PlaceOf(folder+"/page") != tp {
+		return Refuse(msgSpaceEndNoTarget, to)
+	}
+	if err := wk.folderMoveRefused(user, end.from, folder); err != nil {
+		return err
+	}
+	end.to, end.toTitle, end.folder = tp, tsp.Title, folder
+	return nil
+}
+
+// mainTitle: what the main space is called: its file's title, Wiki where
+// it has none.
+func mainTitle(wk *Wiki) string {
+	if sp, ok := wk.Space(mainSpaceFile); ok && sp.Title != mainSpaceFile {
+		return sp.Title
+	}
+	return "Wiki"
+}
+
+// endAsk: what an end asks first: what becomes of the pages, and who
+// loses them.
+func (wk *Wiki) endAsk(end spaceEnd) said {
+	switch end.pages {
+	case SpacePagesDelete:
+		return msgSpaceEndDeleteAsk.With(end.space.Title, len(end.paths), peopleSaid(wk.PlaceSeers(end.place)))
+	case SpacePagesMove:
+		return msgSpaceEndMoveAsk.With(end.space.Title, len(end.paths), end.folder, end.toTitle, wk.WhoSees(end.to))
+	}
+	return msgSpaceEndEmptyAsk.With(end.space.Title)
+}

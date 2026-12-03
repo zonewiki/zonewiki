@@ -136,7 +136,8 @@ type Space struct {
 	// left out alone, and takes in no one.
 	Unread []string
 	// Archived, Listed, Ended: what the file's archived, listed and ended
-	// say. Read and kept, not yet acted on.
+	// say. Archived and Listed are read and kept, not yet acted on; an
+	// ended space is no one's (listOf), its file keeping its name taken.
 	Archived, Listed, Ended bool
 	// Broken: why the file can't be read, "" when it can: a space whose
 	// file can't be read is no one's, whatever the file says.
@@ -431,25 +432,42 @@ func (wk *Wiki) SetSpaceMembers(by, name string, entries []SpaceEntry) error {
 	if !spaceName(name) {
 		return Refuse(msgSpaceName, name, MsgGroupNameRule.With())
 	}
+	words, err := memberWords(entries)
+	if err != nil {
+		return err
+	}
+	return wk.changeSpaceFile(by, name, func(f *settingsfile.File, was Space, line *spaceLogLine) {
+		f.Set("", "members", strings.Join(words, ", "))
+		line.diff(was, entries)
+	})
+}
+
+// memberWords: the entries as a members value writes them, each with its
+// role ("@dev:writes"); refused: an entry that is none or names one twice,
+// and the role reads (not kept yet, so never promised).
+func memberWords(entries []SpaceEntry) ([]string, error) {
 	var words []string
 	seen := map[string]bool{}
 	for _, e := range entries {
 		read, ok := ParseSpaceEntry(e.String())
 		switch {
 		case !ok || read != e:
-			return Refuse(msgSpaceEntryBad, e.String())
+			return nil, Refuse(msgSpaceEntryBad, e.String())
 		case e.Role == SpaceReads:
-			return Refuse(msgSpaceReadsNotKept, e.Who)
+			return nil, Refuse(msgSpaceReadsNotKept, e.Who)
 		case seen[e.Who]:
-			return Refuse(msgSpaceEntryTwice, e.Who)
+			return nil, Refuse(msgSpaceEntryTwice, e.Who)
 		}
 		seen[e.Who] = true
 		words = append(words, e.String())
 	}
-	return wk.changeSpaceFile(by, name, func(f *settingsfile.File, was Space, line *spaceLogLine) {
-		f.Set("", "members", strings.Join(words, ", "))
-		line.diff(was, entries)
-	})
+	return words, nil
+}
+
+// spaceTitleBad: title (trimmed) is no space's title: more than a line, or
+// longer than NoticeMax.
+func spaceTitleBad(title string) bool {
+	return strings.ContainsFunc(title, func(r rune) bool { return r < ' ' || r == 0x7f }) || utf8.RuneCountInString(title) > NoticeMax
 }
 
 // SetSpaceTitle: the space name's title is title (its name, where title is
@@ -461,7 +479,7 @@ func (wk *Wiki) SetSpaceTitle(by, name, title string) error {
 	switch {
 	case !spaceName(name):
 		return Refuse(msgSpaceName, name, MsgGroupNameRule.With())
-	case strings.ContainsFunc(title, func(r rune) bool { return r < ' ' || r == 0x7f }) || utf8.RuneCountInString(title) > NoticeMax:
+	case spaceTitleBad(title):
 		return Refuse(msgSpaceTitleBad)
 	}
 	return wk.changeSpaceFile(by, name, func(f *settingsfile.File, _ Space, line *spaceLogLine) {
@@ -530,7 +548,7 @@ func (wk *Wiki) lockSpaceFile(name string) (path string, unlock func(), err erro
 // spaceLogLine: a line of .zone/spaces.log, one JSON object: when (UTC),
 // who ("" for Zonewiki or the host), which space, the entries added, taken
 // out (an entry that couldn't be read as written) and changed (with the
-// role they have now), and the title it was given.
+// role they have now), the title it was given, and that it was ended.
 type spaceLogLine struct {
 	At      string   `json:"at"`
 	By      string   `json:"by"`
@@ -539,6 +557,7 @@ type spaceLogLine struct {
 	Removed []string `json:"removed,omitempty"`
 	Changed []string `json:"changed,omitempty"`
 	Title   *string  `json:"title,omitempty"`
+	Ended   bool     `json:"ended,omitempty"`
 }
 
 // diff: what the list now, entries, changes of was's.
