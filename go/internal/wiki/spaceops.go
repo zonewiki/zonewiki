@@ -513,7 +513,7 @@ type spaceEnd struct {
 // they are moved or deleted (a list has its own owners), as a group's
 // lists were. Asked first (AskError), an end of a space with nothing in
 // it too, unless confirmed is what the question was about
-// (EndSpaceChoice). Then its name leaves every connection's limit, and
+// (endChoice: the pages and the people it named too). Then its name leaves every connection's limit, and
 // its file is kept with ended = yes: the name stays taken, and the space
 // is no one's. Returns the folder its pages are in now ("" when none moved).
 // The caller holds PagesMu.
@@ -522,7 +522,7 @@ func (wk *Wiki) EndSpaceOp(user Asker, name, pages, to, folderText, confirmed st
 	if err != nil {
 		return "", err
 	}
-	if confirmed != EndSpaceChoice(end.pages, to, end.folder) {
+	if confirmed != wk.endChoice(end, to) {
 		return "", &AskError{said: wk.endAsk(end)}
 	}
 	var uncommitted error
@@ -568,14 +568,28 @@ func EndSpaceChoice(pages, to, folder string) string {
 }
 
 // EndSpaceYes: what a yes to the end of the space name as user asked for
-// it is (EndSpaceChoice), for the form that says yes; "" where the end is
+// it is (endChoice), for the form that says yes; "" where the end is
 // refused.
 func (wk *Wiki) EndSpaceYes(user Asker, name, pages, to, folderText string) string {
 	end, err := wk.planSpaceEnd(user, name, pages, to, folderText)
 	if err != nil {
 		return ""
 	}
-	return EndSpaceChoice(end.pages, to, end.folder)
+	return wk.endChoice(end, to)
+}
+
+// endChoice: what a yes to the end is a yes to: the choice
+// (EndSpaceChoice), its question, the pages it deletes or moves and the
+// people its question is of (who loses them, or who sees them where they
+// go), as a digest: a yes to it holds no longer once another page is
+// there or another person would read them.
+func (wk *Wiki) endChoice(end spaceEnd, to string) string {
+	who := end.place
+	if end.pages == SpacePagesMove {
+		who = end.to
+	}
+	return QuestionDigest(EndSpaceChoice(end.pages, to, end.folder) + "\n" + wk.endAsk(end).String() +
+		"\n" + strings.Join(end.paths, "\n") + "\n" + strings.Join(wk.PlaceSeers(who), ","))
 }
 
 // planSpaceEnd: the end of the space name as user asked for it, checked:

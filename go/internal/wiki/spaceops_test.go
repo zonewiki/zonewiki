@@ -342,6 +342,26 @@ func TestAYesToAMemberChangeHoldsOnlyForThePeopleItNamed(t *testing.T) {
 	}
 }
 
+// A yes to an end that moves the pages is a yes to the people its question
+// said would see them: had the list of the space they go to changed
+// meanwhile, it holds no longer.
+func TestAYesToAnEndHoldsOnlyForThePeopleItNamed(t *testing.T) {
+	wk := opsWiki(t)
+	writeSpace(t, wk, "shed", "members = alice:owns\n")
+	alice := AsUser("alice")
+	wk.PagesMu.Lock()
+	defer wk.PagesMu.Unlock()
+	var ask *AskError
+	if _, err := wk.EndSpaceOp(alice, "garden", SpacePagesMove, "shed", "beds", ""); !errors.As(err, &ask) || !strings.Contains(ask.Text(), "where alice sees") {
+		t.Fatalf("the question: %v", err)
+	}
+	yes := wk.EndSpaceYes(alice, "garden", SpacePagesMove, "shed", "beds")
+	writeSpace(t, wk, "shed", "members = alice:owns, frank\n")
+	if _, err := wk.EndSpaceOp(alice, "garden", SpacePagesMove, "shed", "beds", yes); !errors.As(err, &ask) || !strings.Contains(ask.Text(), "frank") {
+		t.Fatalf("moved to frank by a yes that named alice alone: %v", err)
+	}
+}
+
 func TestASpaceKeepsAnOwnerAndItsEntriesNameSomeone(t *testing.T) {
 	wk := opsWiki(t)
 	alice := AsUser("alice")
