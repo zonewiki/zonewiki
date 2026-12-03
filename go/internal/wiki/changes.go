@@ -583,6 +583,58 @@ func UndoneSays(u *undone) string {
 	return "Undone: " + strings.Join(parts, "; ") + "."
 }
 
+// UndoneSaid: what Changes says of the undo the commit sha made (UndoneSays
+// of what it put back and took away), read again from the commit, which
+// user sees all of and may undo in turn (undoAsked); "" for a commit that
+// is no undo, or that isn't so. An undo goes back to Changes with its sha
+// alone, so no words of a link are said there.
+func (wk *Wiki) UndoneSaid(user Asker, sha string) string {
+	full, what, ok := wk.CommitOf(strings.ToLower(strings.TrimSpace(sha)))
+	if !ok || !strings.HasPrefix(what, "Undo ") {
+		return ""
+	}
+	a, err := wk.undoAsked(user, []string{full})
+	if err != nil {
+		return ""
+	}
+	u := &undone{}
+	for _, rel := range a.files {
+		took := a.how[rel][full] == 'D' // what the undo took away its changes had made
+		if _, upload := a.uploads[rel]; upload && took {
+			u.filesGone = append(u.filesGone, rel)
+		} else if upload {
+			u.filesBack = append(u.filesBack, rel)
+		} else if slug := strings.TrimSuffix(rel, ".md"); took {
+			u.gone = append(u.gone, slug)
+		} else {
+			u.Back = append(u.Back, slug)
+		}
+	}
+	if files := a.tasks[full]; files != nil {
+		changed, err := wk.tasksOfCommit(full, files)
+		if err != nil {
+			return ""
+		}
+		for _, id := range SortedKeys(changed) {
+			// As the undo's own plan had it: to what it put back, left
+			// what it found.
+			c := &taskUndo{id: id, to: changed[id].left, left: changed[id].to}
+			switch title := c.title().String(); {
+			case c.to == nil:
+				u.tasksGone = append(u.tasksGone, title)
+			case c.left == nil:
+				u.tasksReturned = append(u.tasksReturned, title)
+			default:
+				u.tasksBack = append(u.tasksBack, title)
+			}
+		}
+	}
+	if len(u.pages())+len(u.filesBack)+len(u.filesGone)+len(u.tasksBack)+len(u.tasksGone)+len(u.tasksReturned) == 0 {
+		return ""
+	}
+	return UndoneSays(u)
+}
+
 // ChangeItem: something a commit changed: a page (Href: what the commit
 // changed on it), a task (Task: its id; Href: the task in its list), the
 // tasks without a name, or another file by its path (no Href).

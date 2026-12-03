@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 	"zonewiki/internal/asker"
+	"zonewiki/internal/mdtext"
 	"zonewiki/internal/wiki"
 )
 
@@ -63,8 +64,8 @@ func (sv *Server) changesView(w http.ResponseWriter, r *http.Request) {
 		fresh = sv.wk.FreshFor(rq.User, sv.wk.WatchNews(rq))
 	}
 	v := &changesPageView{Of: of, Users: users, Vias: sv.changesVias(rq.User, of, entries),
-		Days: sv.changeDays(entries, sv.wk.Now(), sv.wk.UndoOffers(rq.User, entries, ct), ct, fresh),
-		Back: changesURL(of, shown), Undone: q.Get("undone"), UndoError: q.Get("undo_error"),
+		Days:           sv.changeDays(entries, sv.wk.Now(), sv.wk.UndoOffers(rq.User, entries, ct), ct, fresh),
+		Back:           changesURL(of, shown),
 		Filtered:       of.Since != "" || of.Under != "" || of.By != "" || of.Via != "" || of.Assistant || of.Outside || of.Watched,
 		Watches:        watches,
 		BreadcrumbHTML: sv.breadcrumb(rq, []wiki.Crumb{{Label: "Changes", Href: ""}}, "", false, "", "")}
@@ -76,6 +77,18 @@ func (sv *Server) changesView(w http.ResponseWriter, r *http.Request) {
 		if of.Under != "" && sv.wk.SafePath(of.Under+"/page") != "" {
 			_, v.FolderWatched = sv.wk.WatchesOf(rq.User.Name).Watch[wiki.FolderKey(of.Under)]
 			v.WatchFolder = of.Under
+		}
+	}
+	// Back from Undo: what it did, or why not, said again from the
+	// commits the address names (undoChangesRoute), never from its words.
+	if !rq.Sharing {
+		if sha := q.Get("undone"); sha != "" {
+			v.Undone = sv.wk.UndoneSaid(rq.User, sha)
+		}
+		if shas := q["undo_refused"]; len(shas) > 0 {
+			if rf, refused := wiki.RefusalOf(sv.wk.CheckUndo(rq.User, shas)); refused && rf.Kind != wiki.RefusedNotFound && rf.Kind != wiki.RefusedReadOnly {
+				v.UndoError = rf.Text()
+			}
 		}
 	}
 	if len(entries) == limit && limit < changesMost {
@@ -183,7 +196,8 @@ type changeRow struct {
 
 // undoChangesRoute: POST /changes/undo: the changes named by sha (one, or
 // a session's) undone (UndoChangesOp); back to the list it came from,
-// which says what was done or why not.
+// which says what was done or why not again from the commits alone: the
+// undo's (undone), or the changes not undone (undo_refused).
 func (sv *Server) undoChangesRoute(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseForm(); err != nil {
 		badRequestPage(w)
@@ -204,12 +218,16 @@ func (sv *Server) undoChangesRoute(w http.ResponseWriter, r *http.Request) {
 			pageFailed(w, r, err)
 			return
 		}
-		back.Set("undo_error", rf.Text())
+		// Each by a prefix that names it, at most one past what an undo
+		// takes (which says so): the address stays short.
+		for _, sha := range r.Form["sha"][:min(len(r.Form["sha"]), wiki.UndoMost+1)] {
+			back.Add("undo_refused", mdtext.RunePrefix(strings.TrimSpace(sha), 12))
+		}
 	} else if err != nil {
 		serverError(w, r, err)
 		return
 	} else {
-		back.Set("undone", wiki.UndoneSays(done))
+		back.Set("undone", done.Sha)
 	}
 	http.Redirect(w, r, "/changes?"+back.Encode(), http.StatusSeeOther)
 }

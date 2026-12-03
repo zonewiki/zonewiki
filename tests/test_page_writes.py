@@ -978,14 +978,21 @@ def test_rename_tag_under_a_guide_needs_its_id(client, shop):
 
 # ── Undo: changes of pages taken back whole (UndoChangesOp) ─────────────────
 
+def undo_refused(page):
+    """Why Changes says an undo wasn't done ("" for nothing said)."""
+    m = re.search(r'<p class="users-error" role="alert">Not undone\. (.*?)</p>', page, re.S)
+    return html.unescape(m.group(1)) if m else ""
+
+
 def undo(client, door, *shas, token=TOKEN):
     """Undo the changes; True when done, else what the refusal said."""
     if door == "browser":
         resp = client.post("/changes/undo", data={"sha": list(shas)}, headers=HOST)
         if resp.status_code != 303:
             return f"{resp.status_code}"
-        said = parse_qs(urlparse(resp.headers["Location"]).query)
-        return True if "undone" in said else said["undo_error"][0]
+        if "undone" in parse_qs(urlparse(resp.headers["Location"]).query):
+            return True
+        return undo_refused(client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True))
     text, refused = mcp(client, "undo_changes", token, versions=list(shas))
     return text if refused else True
 

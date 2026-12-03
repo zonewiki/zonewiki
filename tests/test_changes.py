@@ -12,6 +12,7 @@ import re
 import subprocess
 import time
 from io import BytesIO
+from urllib.parse import quote
 
 import pytest
 
@@ -481,6 +482,11 @@ def test_a_filtered_list_offers_undo_where_the_whole_list_does(client, wiki_dir,
     assert with_other and with_later
 
 
+def said_back(client, resp):
+    """The page an undo's answer sends back to, as it reads."""
+    return html.unescape(client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True))
+
+
 def test_undo_from_the_list_and_back_to_it(client, wiki_dir):
     save(client, "garden", "# Garden\n\nBeds.\n")
     save(client, "garden", "# Garden\n\nBeds and paths.\n")
@@ -495,10 +501,41 @@ def test_undo_from_the_list_and_back_to_it(client, wiki_dir):
     assert "Undid the change of" in client.get("/history/garden", headers=HOST).get_data(as_text=True)
     # A refusal comes back to the list and says why; nothing changes.
     resp = client.post("/changes/undo", data={"sha": sha}, headers=HOST)
-    assert resp.status_code == 303 and "undo_error=" in resp.headers["Location"]
+    assert resp.status_code == 303 and "undo_refused=" in resp.headers["Location"]
     body = client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True)
     assert "Not undone. garden was changed again since" in body
     assert client.post("/changes/undo", data={"sha": "abcdef1"}, headers=HOST).status_code == 404
+
+
+def test_what_an_undo_did_is_said_by_the_server_not_the_link(client, wiki_dir, monkeypatch):
+    """Back from Undo, /changes says what it did, or why not, again from
+    the commits its address names: no words of a link are said beside the
+    top change's Undo; a commit that is no undo, or one the reader doesn't
+    see all of, says nothing."""
+    monkeypatch.setattr(settings, "MCP_TOKEN", "")
+    monkeypatch.setattr(settings, "USERS", {"alice": ("alice-pw", ""), "bob": ("bob-pw", "")})
+    client.post("/login", data={"username": "alice", "password": "alice-pw"}, headers=HOST)
+    words = "Bob vandalised your pages."
+    said = lambda url: html.unescape(client.get(url, headers=HOST).get_data(as_text=True))
+    body = said(f"/changes?undone={quote(words)}&undo_error={quote(words)}&undo_refused={quote(words)}")
+    assert words not in body and "Undone" not in body and "Not undone" not in body
+    save(client, "garden", "# Garden\n\nBeds.\n")
+    save(client, "spaces/~alice/diary", "# Diary\n")
+    save(client, "spaces/~alice/diary", "# Diary\n\nDear diary.\n")
+    garden = git(wiki_dir, "log", "-n1", "--format=%H", "--", "garden.md").strip()
+    diary = git(wiki_dir, "log", "-n1", "--format=%H").strip()
+    assert "Undone" not in said(f"/changes?undone={garden}")              # no undo
+    assert "Not undone" not in said(f"/changes?undo_refused={garden}")      # one that can be undone
+    resp = client.post("/changes/undo", data={"sha": diary}, headers=HOST)
+    assert resp.headers["Location"].startswith("/changes?undone=")
+    assert "Undone: spaces/~alice/diary as before." in said(resp.headers["Location"])
+    again = client.post("/changes/undo", data={"sha": diary}, headers=HOST).headers["Location"]
+    assert "Not undone. spaces/~alice/diary was changed again since" in said(again)
+    client.post("/logout", headers=HOST)
+    client.post("/login", data={"username": "bob", "password": "bob-pw"}, headers=HOST)
+    for url in (resp.headers["Location"], again):                       # her diary's: bob sees none of it
+        body = said(url)
+        assert "Undone" not in body and "Not undone" not in body and "diary" not in body, url
 
 
 def test_an_assistants_run_of_work_is_undone_together(client, wiki_dir):
@@ -605,14 +642,14 @@ def test_an_undo_of_many_files_refuses_as_one_of_few(client, wiki_dir):
     (wiki_dir / "p07.md").write_text("# Changed\n")
     git(wiki_dir, "commit", "-qam", "Change p07")
     resp = client.post("/changes/undo", data={"sha": sha}, headers=HOST)
-    assert "undo_error=p07+was+changed+again+since" in resp.headers["Location"], resp.headers["Location"]
+    assert "Not undone. p07 was changed again since" in said_back(client, resp)
     git(wiki_dir, "revert", "--no-edit", "HEAD")                         # p07 as the change left it, by a commit
     resp = client.post("/changes/undo", data={"sha": sha}, headers=HOST)
-    assert "undo_error=p07+was+changed+again+since" in resp.headers["Location"]   # still changed since
+    assert "Not undone. p07 was changed again since" in said_back(client, resp)   # still changed since
     git(wiki_dir, "reset", "-q", "--hard", "HEAD~2")                     # the change of p07 gone from history
     (wiki_dir / "p11.md").write_text("# On disk\n")
     resp = client.post("/changes/undo", data={"sha": sha}, headers=HOST)
-    assert "undo_error=p11+has+changes+not+committed+yet" in resp.headers["Location"], resp.headers["Location"]
+    assert "Not undone. p11 has changes not committed yet" in said_back(client, resp)
     git(wiki_dir, "checkout", "--", "p11.md")
     resp = client.post("/changes/undo", data={"sha": sha}, headers=HOST)
     assert "undone=" in resp.headers["Location"], resp.headers["Location"]
@@ -637,7 +674,7 @@ def test_a_merge_makes_an_undo_of_many_files_ask_file_by_file(client, wiki_dir):
     git(wiki_dir, "commit", "-qm", "Other")
     git(wiki_dir, "merge", "-q", "--no-ff", "--no-edit", "side")
     resp = client.post("/changes/undo", data={"sha": sha}, headers=HOST)
-    assert "undo_error=p03+was+changed+again+since" in resp.headers["Location"], resp.headers["Location"]
+    assert "Not undone. p03 was changed again since" in said_back(client, resp)
     assert (wiki_dir / "p03.md").read_text() == "# Side\n"
 
 

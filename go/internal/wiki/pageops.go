@@ -1175,15 +1175,17 @@ func copyNewFile(src fs.FS, name, dest string) (int64, error) {
 	return n, nil
 }
 
-// undoMost: how many changes one undo takes.
-const undoMost = 50
+// UndoMost: how many changes one undo takes.
+const UndoMost = 50
 
 // undone: what an undo did: the pages put back as they were (their text
 // before the changes, a deleted page brought back) and those taken away
 // (made by the changes), by slug; the uploads likewise, by their paths in
 // the wiki; and the tasks put back as they were, taken away and brought
-// back, each by its title in quotes (taskUndo.title).
+// back, each by its title in quotes (taskUndo.title). Sha: the undo's
+// commit, as HEAD was right after it.
 type undone struct {
+	Sha                                 string
 	Back, gone                          []string
 	filesBack, filesGone                []string
 	tasksBack, tasksGone, tasksReturned []string
@@ -1215,17 +1217,7 @@ func (u *undone) pages() []string { return append(slices.Clone(u.Back), u.gone..
 // check, when given, is asked with the pages before anything is written
 // (the MCP tool's guides).
 func (wk *Wiki) UndoChangesOp(user Asker, versions []string, suffix string, check func(slugs []string) error) (*undone, error) {
-	if !wk.Cfg.GitEnabled {
-		return nil, RefuseAs(RefusedNotFound, msgPageNoHistory)
-	}
-	if len(versions) == 0 || len(versions) > undoMost {
-		return nil, Refuse(msgUndoHowMany, undoMost)
-	}
-	asked, err := wk.undoAsked(user, versions)
-	if err != nil {
-		return nil, err
-	}
-	plan, err := wk.planUndo(asked)
+	plan, err := wk.undoPlanOf(user, versions)
 	if err != nil {
 		return nil, err
 	}
@@ -1238,6 +1230,47 @@ func (wk *Wiki) UndoChangesOp(user Asker, versions []string, suffix string, chec
 		return nil, err
 	}
 	return wk.applyUndo(user, plan, suffix)
+}
+
+// undoPlanOf: what undoing the changes versions name takes, as user asks
+// it (undoAsked, planUndo), or why it can't be done.
+func (wk *Wiki) undoPlanOf(user Asker, versions []string) (*undoPlan, error) {
+	if !wk.Cfg.GitEnabled {
+		return nil, RefuseAs(RefusedNotFound, msgPageNoHistory)
+	}
+	if len(versions) == 0 || len(versions) > UndoMost {
+		return nil, Refuse(msgUndoHowMany, UndoMost)
+	}
+	asked, err := wk.undoAsked(user, versions)
+	if err != nil {
+		return nil, err
+	}
+	return wk.planUndo(asked)
+}
+
+// CheckUndo: why UndoChangesOp of the same changes would be refused now,
+// nil when it would go on; nothing is written. Changes says an undo's
+// refusal again from it, of the changes' versions alone.
+func (wk *Wiki) CheckUndo(user Asker, versions []string) error {
+	plan, err := wk.undoPlanOf(user, versions)
+	if err != nil {
+		return err
+	}
+	if err := wk.CheckRoom(plan.grows); err != nil {
+		return err
+	}
+	if len(plan.tasks) > 0 {
+		wk.TaskFiles.Lock()
+		defer wk.TaskFiles.Unlock()
+		tw, err := wk.taskUndoLocked(user, plan.tasks)
+		if err != nil {
+			return err
+		}
+		if len(plan.steps) == 0 && len(tw.back)+len(tw.gone)+len(tw.returned) == 0 {
+			return RefuseAs(RefusedUnchanged, msgUndoAlreadyPagesAndTasks)
+		}
+	}
+	return nil
 }
 
 // undoCommit: a change an undo was asked to undo.
@@ -1568,9 +1601,14 @@ func (wk *Wiki) applyUndo(user Asker, plan *undoPlan, suffix string) (*undone, e
 		wk.forgetUsage()
 	}
 	if tw != nil {
-		return done, wk.TaskFiles.WriteBothLocked(user, tw.active, tw.closed, message+suffix, paths...)
+		err = wk.TaskFiles.WriteBothLocked(user, tw.active, tw.closed, message+suffix, paths...)
+	} else {
+		err = NotCommitted(wk.GitCommit(user.Name, message+suffix, paths...))
 	}
-	return done, NotCommitted(wk.GitCommit(user.Name, message+suffix, paths...))
+	if err == nil {
+		done.Sha = strings.TrimSpace(wk.RunGit("rev-parse", "--verify", "-q", "HEAD").Stdout)
+	}
+	return done, err
 }
 
 // write: the plan's pages and uploads written or taken away by user

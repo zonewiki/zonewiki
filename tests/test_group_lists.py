@@ -1221,7 +1221,10 @@ def test_an_undo_takes_a_task_back_to_fewer_people_as_a_move_does(client, wiki, 
             resp = client.post("/changes/undo", data={"sha": moved}, headers=HOST)
             if resp.status_code != 303:
                 return str(resp.status_code)
-            return "done" if "undone=" in resp.headers["Location"] else unquote_plus(resp.headers["Location"])
+            if "undone=" in resp.headers["Location"]:
+                return "done"
+            said = re.search(r"Not undone\. (.*?)</p>", client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True))
+            return html.unescape(said.group(1)) if said else ""
         text = mcp(client, who, "undo_changes", versions=[moved])
         return "done" if text.startswith("Undone:") else text
     assert "would no longer see the task" in undo("carol") and "Only who made a task, or an admin" in undo("carol")
