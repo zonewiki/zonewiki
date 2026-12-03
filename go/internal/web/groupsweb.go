@@ -1,9 +1,10 @@
 // The Groups page (/groups, docs/spec/users.md, Groups): the groups a
-// user is in or owns, and an admin's every group and the folders in
-// spaces/ no one sees; the forms that make a group, set its people, its
-// owners, its name and what it includes, leave it and end it, each a
-// route that asks an operation of groups.go and says what it did or why
-// it refused.
+// user is in or owns, each with the spaces naming it that the user is in,
+// and an admin's every group and the folders in spaces/ no one sees; the
+// forms that make a group, set its people, its owners, its name and what
+// it includes, leave it and end it, each a route that asks an operation of
+// groups.go and says what it did or why it refused. A group is people: it
+// has no folder or pages to link to.
 
 package web
 
@@ -11,11 +12,9 @@ import (
 	"html/template"
 	"net/http"
 	"net/url"
-	"path/filepath"
 	"slices"
 	"strings"
 	"zonewiki/internal/asker"
-	"zonewiki/internal/mdtext"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/wiki"
 )
@@ -25,9 +24,9 @@ func (sv *Server) groupsRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /groups", sv.newGroupRoute)
 	mux.HandleFunc("POST /groups/includes", sv.adminOnly(sv.groupIncludesRoute))
 	mux.HandleFunc("POST /groups/{group}/people", sv.groupPeopleRoute)
-	mux.HandleFunc("POST /groups/{group}/rename", sv.writesPages(sv.groupRenameRoute))
+	mux.HandleFunc("POST /groups/{group}/rename", sv.groupRenameRoute)
 	mux.HandleFunc("POST /groups/{group}/leave", sv.groupLeaveRoute)
-	mux.HandleFunc("POST /groups/{group}/remove", sv.writesPages(sv.groupRemoveRoute))
+	mux.HandleFunc("POST /groups/{group}/remove", sv.groupRemoveRoute)
 }
 
 // namedMost: up to how many people a group is said by their names; a
@@ -54,8 +53,8 @@ type groupsView struct {
 // groupLink: a group as /groups lists it: who is in it and by which way (up
 // to namedMost by name: those it is named on, Direct, then each group it
 // includes with its people, Via; a larger one by Count, with how many it is
-// named on), the groups it is made of, how many pages its folder holds, its
-// owners, and for who manages it the fields' values.
+// named on), the groups it is made of, the spaces naming it that the user
+// is in, its owners, and for who manages it the fields' values.
 type groupLink struct {
 	Name     string
 	Direct   []string
@@ -64,14 +63,16 @@ type groupLink struct {
 	Named    int  // of them, those it is named on
 	Counted  bool // too many to name: Count says it
 	Includes []string
-	Pages    int
-	Folder   bool // spaces/<name>/ is there (said to an admin who isn't in it)
-	Member   bool // the user is in it (an owner may be none: no way to its pages then)
-	Owners   []string
-	Manages  bool
-	Leaves   bool // they may take themselves out (MayLeave)
+	// Spaces: the titles of the spaces whose member list names it, those
+	// the user is in alone (GroupSpacesSeen): no space is named to anyone
+	// outside it.
+	Spaces  []string
+	Member  bool // the user is in it (an owner may be none)
+	Owners  []string
+	Manages bool
+	Leaves  bool // they may take themselves out (MayLeave)
 	// Remove…, for who manages it: why it can't be removed yet ("": it can:
-	// a list is for it, or a group includes it and the user is no admin).
+	// a group includes it and the user is no admin).
 	KeptBy string
 	// The fields: who is in it by name (not by way of a group it includes),
 	// its owners, and (an admin's) the groups it includes.
@@ -96,10 +97,10 @@ func (sv *Server) groupsRoute(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	done := sv.groupsDone(userOf(r), q.Get("done"), q.Get("group"), q.Get("left"))
 	if g := q.Get("group"); q.Get("done") == "left" && wiki.GroupNameRE.MatchString(g) && !sv.wk.LatestSettings().MemberOf(userOf(r).Name, g) {
-		done = "You are no longer in " + g + ": what is for @" + g + " you no longer see. Its owners can put you back."
+		done = "You are no longer in " + g + ", nor in the spaces you were in only by it. Its owners can put you back."
 	}
 	if q.Get("done") == "removed" {
-		done = sv.groupRemoved(q.Get("group"), q.Get("folder"), q.Get("pages"))
+		done = sv.groupRemoved(q.Get("group"))
 	}
 	sv.showGroups(w, r, http.StatusOK, done, "", "", "")
 }
@@ -120,9 +121,9 @@ func (sv *Server) groupsDone(user asker.Asker, done, group, left string) string 
 	}
 	switch done {
 	case "made":
-		return "Made the group " + group + ": only its people see its pages and the task lists that are for it. New list beside it starts a list for it, and a link on its home a page."
+		return "Made the group " + group + ". A space whose member list names @" + group + " is its people's: no list names it yet."
 	case "renamed":
-		return "The group is called " + group + " now. Its people see its pages and its lists as before: what was for it is for @" + group + " (its folder is " + wiki.GroupFolder(group) + "/)."
+		return "The group is called " + group + " now. Every space's member list that named it names @" + group + ", so its people are where they were."
 	case "people", "includes":
 		out := wiki.GroupLine(s, group) + "."
 		var gone []string
@@ -153,7 +154,7 @@ func (sv *Server) showGroups(w http.ResponseWriter, r *http.Request, status int,
 		}
 	}
 	slices.Sort(mine)
-	v.Groups = sv.groupLinks(rq, s, user, mine)
+	v.Groups = sv.groupLinks(s, user, mine)
 	if admin {
 		var others []string
 		for _, g := range wiki.KnownGroups(s) {
@@ -161,7 +162,7 @@ func (sv *Server) showGroups(w http.ResponseWriter, r *http.Request, status int,
 				others = append(others, g)
 			}
 		}
-		v.Others = sv.groupLinks(rq, s, user, others)
+		v.Others = sv.groupLinks(s, user, others)
 		v.AllGroups = wiki.KnownGroups(s)
 		v.Stray = sv.wk.StraySpaces()
 	}
@@ -176,12 +177,11 @@ func (sv *Server) showGroups(w http.ResponseWriter, r *http.Request, status int,
 }
 
 // groupLinks: the groups named, as /groups lists them for user.
-func (sv *Server) groupLinks(rq *wiki.Req, s *wiki.Settings, user asker.Asker, groups []string) []groupLink {
+func (sv *Server) groupLinks(s *wiki.Settings, user asker.Asker, groups []string) []groupLink {
 	var out []groupLink
 	for _, g := range groups {
 		who := s.GroupMembers(g)
-		link := groupLink{Name: g, Count: len(who), Includes: s.Includes[g], Owners: s.Owners[g],
-			Folder: wiki.IsDir(filepath.Join(sv.wk.Cfg.Data, wiki.GroupFolder(g))),
+		link := groupLink{Name: g, Count: len(who), Includes: s.Includes[g], Owners: s.Owners[g], Spaces: sv.wk.GroupSpacesSeen(user, g),
 			Member: s.MemberOf(user.Name, g), Manages: s.ManagesGroup(sv.wk, user.Name, g), Leaves: sv.wk.MayLeave(s, user, g)}
 		for _, name := range who {
 			if slices.Contains(s.Users[name].Groups, g) {
@@ -195,9 +195,6 @@ func (sv *Server) groupLinks(rq *wiki.Req, s *wiki.Settings, user asker.Asker, g
 			}
 		} else {
 			link.Direct, link.Counted = nil, true
-		}
-		if link.Member {
-			link.Pages = len(sv.wk.PagesIn(rq, wiki.GroupFolder(g)))
 		}
 		if link.Manages {
 			if err := sv.wk.GroupKept(s, user, g); err != nil {
@@ -226,44 +223,26 @@ func (sv *Server) refuseGroups(w http.ResponseWriter, r *http.Request, err error
 }
 
 // groupRemoveRoute: POST /groups/{group}/remove: the group ends, and its
-// pages go to the wiki (pages=move, folder) or are deleted (pages=delete)
-// (RemoveGroupOp).
+// entries leave every space's member list (RemoveGroupOp).
 func (sv *Server) groupRemoveRoute(w http.ResponseWriter, r *http.Request) {
 	if sv.noGroupsHere(w, r) {
 		return
 	}
 	group := r.PathValue("group")
-	folder, err := sv.wk.RemoveGroupOp(userOf(r), group, r.PostFormValue("pages"), r.PostFormValue("folder"))
-	pages := ""
-	if folder == "" && r.PostFormValue("pages") == wiki.PagesDelete {
-		pages = wiki.PagesDelete
-	}
-	if err != nil && wiki.WrittenAnyway(err) {
-		// Removed, but not all of it is committed: the page says both.
-		sv.showGroups(w, r, http.StatusInternalServerError, sv.groupRemoved(group, folder, pages), err.Error(), "", "")
-		return
-	}
-	if err != nil {
+	if err := sv.wk.RemoveGroupOp(userOf(r), group); err != nil {
 		sv.refuseGroups(w, r, err, "", "")
 		return
 	}
-	http.Redirect(w, r, "/groups?done=removed&group="+url.QueryEscape(group)+"&folder="+url.QueryEscape(folder)+"&pages="+pages, http.StatusSeeOther)
+	http.Redirect(w, r, "/groups?done=removed&group="+url.QueryEscape(group), http.StatusSeeOther)
 }
 
-// groupRemoved: what a removal did, from names that are a group's and a
-// folder's (a link can't make the page say anything else): "" unless the
-// group is gone, and the folder named is one of the wiki's.
-func (sv *Server) groupRemoved(group, folder, pages string) string {
+// groupRemoved: what a removal did, of a name that is a group's (a link
+// can't make the page say anything else): "" unless the group is gone.
+func (sv *Server) groupRemoved(group string) string {
 	if !wiki.GroupNameRE.MatchString(group) || slices.Contains(wiki.KnownGroups(sv.wk.LatestSettings()), group) {
 		return ""
 	}
-	switch {
-	case folder != "" && folder == mdtext.ToSlug(folder) && sv.wk.PlaceOf(folder+"/page").Shared() && wiki.IsDir(filepath.Join(sv.wk.Cfg.Data, filepath.FromSlash(folder))):
-		return "Removed the group " + group + ": its pages are in " + folder + "/ now, for everyone who uses the wiki."
-	case pages == wiki.PagesDelete:
-		return "Removed the group " + group + ", and deleted its pages (they are in git still, on the host)."
-	}
-	return "Removed the group " + group + "."
+	return "Removed the group " + group + ". No space's member list names it any more."
 }
 
 // noGroupsHere: the request is by no user who can use the wiki (a wiki
@@ -277,8 +256,7 @@ func (sv *Server) noGroupsHere(w http.ResponseWriter, r *http.Request) bool {
 }
 
 // newGroupRoute: POST /groups: a new group, name and people (MakeGroupOp),
-// and then its home, where its first page and list are started (groupRoute,
-// which makes the home; ?made says the group was just made).
+// and then /groups again, saying it was made: a group has no home.
 func (sv *Server) newGroupRoute(w http.ResponseWriter, r *http.Request) {
 	if sv.noGroupsHere(w, r) {
 		return
@@ -288,7 +266,7 @@ func (sv *Server) newGroupRoute(w http.ResponseWriter, r *http.Request) {
 		sv.refuseGroups(w, r, err, r.PostFormValue("name"), r.PostFormValue("people"))
 		return
 	}
-	http.Redirect(w, r, wiki.GroupHomeURL(name)+"?made", http.StatusSeeOther)
+	http.Redirect(w, r, "/groups?done=made&group="+url.QueryEscape(name), http.StatusSeeOther)
 }
 
 // groupPeopleRoute: POST /groups/{group}/people: who is in the group by
@@ -344,7 +322,7 @@ func (sv *Server) groupIncludesRoute(w http.ResponseWriter, r *http.Request) {
 	// A group that isn't there is made, by either form (Manage… of one that
 	// went meanwhile too), and takes no name something goes by, as no new
 	// group does.
-	if !known && sv.wk.GroupNameTaken(before, group, "") {
+	if !known && wiki.GroupNameTaken(before, group) {
 		sv.refuseGroups(w, r, wiki.RefuseSaid(wiki.RefusedExists, wiki.GroupTakenMsg(group)), "", "")
 		return
 	}
@@ -372,11 +350,6 @@ func (sv *Server) groupRenameRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name, err := sv.wk.RenameGroupOp(userOf(r), r.PathValue("group"), r.PostFormValue("name"))
-	if err != nil && name != "" {
-		// Renamed, but not all of it is committed: the page says both.
-		sv.showGroups(w, r, http.StatusInternalServerError, sv.groupsDone(userOf(r), "renamed", name, ""), err.Error(), "", "")
-		return
-	}
 	if err != nil {
 		sv.refuseGroups(w, r, err, "", "")
 		return

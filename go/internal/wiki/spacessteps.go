@@ -691,7 +691,7 @@ func (wk *Wiki) noshareInFile(s *Settings, f *settingsfile.File) (*Settings, err
 		return s, nil
 	}
 	f.Set("", "noshare", value)
-	st, moved, err := wk.saveConfig(f)
+	st, moved, err := wk.saveConfig(f, "", nil)
 	if moved {
 		return nil, errSettingsMoved
 	}

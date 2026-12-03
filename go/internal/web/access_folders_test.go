@@ -22,9 +22,6 @@ func TestTheKeptFoldersInWords(t *testing.T) {
 		"[user bob]\npassword = "+wiki.HashPassword("bob-pw")+"\n[user carol]\npassword = "+wiki.HashPassword("carol-pw")+"\ngroups = ops\n")
 	note, _, _ := strings.Cut(mcp.For(wk).GroupsNote(wiki.AsUser("alice")), " the people")
 	for _, c := range []struct{ got, want string }{
-		{wiki.GroupTakenMsg("dev").String(), "The name dev is taken (by a group, a folder in spaces/ or a task list that is for it, now or before). Choose another."},
-		{web(wk).groupsDone(wiki.AsUser("alice"), "renamed", "dev", ""), "The group is called dev now. Its people see its pages and its lists as before: " +
-			"what was for it is for @dev (its folder is spaces/dev/)."},
 		{mcp.For(wk).NotYours("spaces/x/y", wiki.AsUser("alice")), `"spaces/x/y": of spaces/, only the folders of the groups you are in are yours to read or write (spaces/dev/, spaces/ops/)`},
 		{mcp.For(wk).NotYours("Spaces/x", wiki.AsUser("carol")), `"Spaces/x": of spaces/, only the folders of the groups you are in are yours to read or write (spaces/ops/)`},
 		{mcp.For(wk).NotYours("spaces/x/y", wiki.AsUser("bob")), `"spaces/x/y": spaces/ holds the groups' folders, which only a group's members see, and you are in no group`},

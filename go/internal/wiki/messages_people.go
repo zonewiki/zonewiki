@@ -12,6 +12,8 @@ const (
 	msgNoGroup       message = "There is no group called %s. A group is made on Groups first."
 	// msgGroupNameEveryone: the name no group may have (noGroupsName).
 	msgGroupNameEveryone message = "\"%s\" can't be a group's name: a task list for everyone is a shared list, and in:everyone in search means the shared wiki. Choose another."
+	// msgGroupNameKept: the other names no group may have (GroupNameKept).
+	msgGroupNameKept message = "\"%s\" can't be a group's name: private, main, everyone and admins stand for places and people wherever a space or its members are named. Choose another."
 )
 
 // The people named for a group (usersNamed, MakeGroupOp).
@@ -31,17 +33,7 @@ const (
 
 // What keeps a group from going (GroupKept).
 const (
-	msgGroupHasTaskList message = "The group has a task list (%s): its owners move it to everyone (Who sees it…), or delete it, first."
-	// The lists in msgGroupHasTaskList: those user sees and how many more,
-	// or how many alone.
-	msgGroupListsAndHidden message = "%s and %d you don't see"
-	msgGroupListsHidden    message = "%d you don't see"
-	msgGroupIncludedIn     message = "The group %s is made of %s among others: an admin takes it out of %s first, or removes it."
-)
-
-// Removing a group (RemoveGroupOp).
-const (
-	msgGroupHasPages message = "The group has pages: say what becomes of them, move them to the wiki or delete them."
+	msgGroupIncludedIn message = "The group %s is made of %s among others: an admin takes it out of %s first, or removes it."
 )
 
 // Making a group of groups (groupIncludesRoute).
@@ -68,7 +60,7 @@ const (
 
 // A group's name that is taken (GroupTakenMsg).
 const (
-	msgGroupNameTaken message = "The name %s is taken (by a group, a folder in %s/ or a task list that is for it, now or before). Choose another."
+	msgGroupNameTaken message = "There is a group called %s already. Choose another name."
 )
 
 // A name that can't be a user's (ReservedNameMsg, users.go): the visitors'

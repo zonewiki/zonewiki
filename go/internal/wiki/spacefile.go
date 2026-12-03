@@ -404,11 +404,18 @@ func (wk *Wiki) SetSpaceTitle(by, name, title string) error {
 	})
 }
 
-// changeSpaceFile: edit made to the space name's file under its lock, onto
-// the file as it is (a missing one empty), the keys edit leaves kept as
-// they were; then the file written whole, its line in the log, and the
-// change taken up (takeSpacesNow).
+// changeSpaceFile: editSpaceFile, and the change taken up (takeSpacesNow).
 func (wk *Wiki) changeSpaceFile(by, name string, edit func(f *settingsfile.File, was Space, line *spaceLogLine)) error {
+	defer wk.takeSpacesNow()
+	return wk.editSpaceFile(by, name, edit)
+}
+
+// editSpaceFile: edit made to the space name's file under its lock, onto
+// the file as it is (a missing one empty), the keys edit leaves kept as
+// they were; then the file written whole and its line in the log, unless
+// edit left its text as it was. Not taken up: the caller's to do, or the
+// next look's.
+func (wk *Wiki) editSpaceFile(by, name string, edit func(f *settingsfile.File, was Space, line *spaceLogLine)) error {
 	dir := wk.StatePath(spaceFilesDir)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
@@ -417,7 +424,6 @@ func (wk *Wiki) changeSpaceFile(by, name string, edit func(f *settingsfile.File,
 	if err != nil {
 		return err
 	}
-	defer wk.takeSpacesNow()
 	defer unlock()
 	path := filepath.Join(dir, name)
 	f, was := settingsfile.Empty(), Space{Name: name, Title: name}
@@ -432,7 +438,11 @@ func (wk *Wiki) changeSpaceFile(by, name string, edit func(f *settingsfile.File,
 		return err
 	}
 	line := spaceLogLine{At: wk.Now().UTC().Format("2006-01-02T15:04:05Z"), By: by, Space: name}
+	before := f.Text()
 	edit(f, was, &line)
+	if f.Text() == before {
+		return nil
+	}
 	if err := atomicfile.WriteOwnerOnly(path, f.Text()); err != nil {
 		return err
 	}

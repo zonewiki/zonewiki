@@ -226,32 +226,36 @@ func TestWhatLiesInTheOldFoldersStaysNoOnes(t *testing.T) {
 	}
 }
 
-// No name is handed a past it didn't make: a new group named like one
-// whose folder the history holds in groups/ (an ended group, a group
-// renamed) is refused as taken, as before; so is a new user's sign-up
-// under the name of one whose private folder the history holds in
-// private/ (internal: TestASignupNameWithAnOldFolderIsTaken). In any
-// case, as HistoryPlaceOf reads it.
-func TestANameWithAnOldFoldersHistoryIsTaken(t *testing.T) {
+// No name is handed a past it didn't make: a group has no folder, so a new
+// group named like a folder whose history the history holds in groups/ (an
+// ended group's, a group's renamed since) or in spaces/ is free, and its
+// people read none of that history: what git holds there is read by who
+// is in the made space of that name (HistoryPlaceOf), and making the group
+// gives no space's list its name. A name a group goes by now is taken.
+func TestAGroupsNameGivesItNoPast(t *testing.T) {
 	wk := wikitest.OldLayout(t)
-	s := wk.Settings()
-	for name, want := range map[string]bool{"nobody": true, "apollo": true, "dev": true, "x": false, "fresh": false, "ghost": false} {
-		if got := wk.GroupNameTaken(s, name, ""); got != want {
+	bob := wiki.AsUser("bob")
+	for name, want := range map[string]bool{"nobody": false, "apollo": false, "dev": true, "artemis": true, "fresh": false} {
+		if got := wiki.GroupNameTaken(wk.Settings(), name); got != want {
 			t.Errorf("GroupNameTaken(%s) = %v", name, got)
 		}
 	}
-	p := filepath.Join(wk.Cfg.Data, "Groups", "Later", "x.md")
-	_ = os.MkdirAll(filepath.Dir(p), 0o777)
-	_ = os.WriteFile(p, []byte("# X\n"), 0o666)
-	if err := wk.GitCommit("", "Save", p); err != nil {
-		t.Fatal(err)
+	for _, g := range []string{"nobody", "apollo"} {
+		if _, err := wk.MakeGroupOp(bob, g, ""); err != nil {
+			t.Fatalf("bob makes %s: %v", g, err)
+		}
 	}
-	_ = os.RemoveAll(filepath.Dir(filepath.Dir(p)))
-	if err := wk.GitCommit("", "Delete", p); err != nil {
-		t.Fatal(err)
+	wk.ReloadSettings()
+	if !wk.Settings().MemberOf("bob", "apollo") {
+		t.Fatal("bob isn't in the group he made")
 	}
-	if !wk.GroupNameTaken(s, "later", "") {
-		t.Error("a name whose folder the history holds in another case")
+	for _, rel := range []string{"groups/nobody/n.md", "groups/apollo/a.md", "groups/dev/plan.md", "spaces/dev/plan.md"} {
+		if wk.CanSeeInHistory(bob, rel) {
+			t.Errorf("bob reads %s's past by a group's name", rel)
+		}
+	}
+	if !wk.CanSeeInHistory(wiki.AsUser("alice"), "groups/dev/plan.md") {
+		t.Error("alice, in the space dev by its list, no longer reads its past")
 	}
 }
 
@@ -414,13 +418,13 @@ func TestOthersWritesLeaveTheOldFoldersAlone(t *testing.T) {
 	}
 }
 
-// The history's place and the name checks read a folder's spelling alike,
-// closed: the top folder and the name in any ASCII case, as git's icase
-// pathspec finds them (GroupNameTaken, userNameHasHistory); a letter that
-// only Unicode folds to one of theirs (the Kelvin sign, ſ) makes the path
-// no one's in the history, so no name check misses a folder the history
-// reads as a place's. A folder lying on disk in groups/, never committed,
-// takes its name too, in any case, as a user's in private/ does.
+// The history's place and the user's name check read a folder's spelling
+// alike, closed: the top folder and the name in any ASCII case, as git's
+// icase pathspec finds them (userNameHasHistory); a letter that only
+// Unicode folds to one of theirs (the Kelvin sign, ſ) makes the path no
+// one's in the history, so no name check misses a folder the history reads
+// as a place's. A group's name has no check: groups/<name>/ is read as the
+// made space of that name, whose list a new group of the name isn't in.
 func TestTheHistorysSpellingsAreTheNameChecks(t *testing.T) {
 	const kelvin = "K" // the Kelvin sign, which Unicode folds to k
 	wk := wikitest.OldLayout(t)
@@ -444,19 +448,10 @@ func TestTheHistorysSpellingsAreTheNameChecks(t *testing.T) {
 	if err := wk.GitCommit("", "Delete", p); err != nil {
 		t.Fatal(err)
 	}
-	taken := wk.GroupNameTaken(s, "kit", "")
-	s.Users["kate"].Groups = []string{"kit"} // the new group kit, had it been let
+	s.Users["kate"].Groups = []string{"kit"} // a new group kit: no name check keeps it
 	s.JoinGroups()
-	if !taken && wk.CanSeeInHistory(wiki.AsUser("kate"), "groups/"+kelvin+"it/x.md") {
-		t.Error("a new group kit reads a past its name check doesn't find")
-	}
-	for _, rel := range []string{"groups/foo/x.md", "Groups/Bar/x.md"} {
-		wikitest.WritePage(t, wk, rel)
-	}
-	for _, name := range []string{"foo", "bar"} {
-		if !wk.GroupNameTaken(s, name, "") {
-			t.Errorf("a folder groups/%s lying there doesn't take the name", name)
-		}
+	if wk.CanSeeInHistory(wiki.AsUser("kate"), "groups/"+kelvin+"it/x.md") || wk.CanSeeInHistory(wiki.AsUser("kate"), "Groups/KIT/x.md") {
+		t.Error("a new group kit reads a past by its name")
 	}
 }
 

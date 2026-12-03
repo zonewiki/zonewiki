@@ -15,7 +15,6 @@ import (
 	"html/template"
 	"net/http"
 	"net/url"
-	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -129,12 +128,6 @@ func (sv *Server) usersPage(w http.ResponseWriter, r *http.Request) {
 			if done = name + " is in no group now."; len(u.Groups) > 0 {
 				done = name + " is in " + strings.Join(u.Groups, ", ") + " now."
 			}
-			// A group this left empty keeps its folder, which no one sees then.
-			for _, p := range sv.wk.StraySpaces() {
-				if g := path.Base(p); wiki.GroupNameRE.MatchString(g) && wiki.IsDir(filepath.Join(sv.wk.Cfg.Data, p)) {
-					done += " Nobody is in " + g + " now: its pages stay in the wiki, in " + p + "/, seen by no one."
-				}
-			}
 		case "disable":
 			done = "Disabled " + name + ": they can't sign in, and their MCP token no longer works. Their files stay."
 		case "enable":
@@ -182,18 +175,11 @@ func (sv *Server) usersData(r *http.Request) *usersView {
 	return v
 }
 
-// groupChoices: what a user's Groups field takes: every group there is,
-// and the groups whose folder no one sees (putting someone in one gives
-// the folder its people again).
+// groupChoices: what a user's Groups field takes: every group there is. A
+// group is made on Groups; a folder in spaces/ is a space's, never a
+// group's to take by its name.
 func (sv *Server) groupChoices(s *wiki.Settings) []string {
-	out := wiki.KnownGroups(s)
-	for _, g := range sv.wk.StrayGroupNames() {
-		if !slices.Contains(out, g) {
-			out = append(out, g)
-		}
-	}
-	slices.Sort(out)
-	return out
+	return wiki.KnownGroups(s)
 }
 
 // targetUser: the user a POST /admin/users/{name}/… names, nil if there is none

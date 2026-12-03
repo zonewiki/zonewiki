@@ -705,7 +705,7 @@ def test_a_groups_home_is_made_by_a_member_and_stays(client, wiki):
     assert git(wiki, "log", "-n1", "--format=%an|%s") == "carol|Create spaces/dev/index"
     assert client.get("/groups/dev", headers=HOST).headers["Location"] == "/page/spaces/dev/index"     # there: nothing made
     assert git(wiki, "log", "-n1", "--format=%s") == "Create spaces/dev/index"
-    assert re.findall(r'<a href="/groups/([\w-]+)"><span class="group-name">', client.get("/groups", headers=HOST).get_data(as_text=True)) == ["dev"]
+    assert '"><span class="group-name">' not in client.get("/groups", headers=HOST).get_data(as_text=True)   # a group is people: Groups links to no home
     body = client.get("/page/spaces/dev/index", headers=HOST).get_data(as_text=True)
     assert "Rename…" not in body and "Share…" not in body
     assert client.post("/delete/spaces/dev/index", headers=HOST).status_code == 400
@@ -762,10 +762,10 @@ def test_the_place_is_named_not_the_path(client, wiki):
     switch = body.split('class="breadcrumb-home', 1)[1].split("</nav>", 1)[0]
     assert '<span class="module-label">Groups</span>' in switch              # several: the pill says Groups, and has them as a menu
     assert re.findall(r'<a href="(/groups[^"]*)" role="menuitem"', switch) == ["/groups/dev", "/groups/ops", "/groups/product", "/groups"]
-    assert re.findall(r'<a href="/groups/([\w-]+)"><span class="group-name">', body) == ["dev", "ops", "product"]
+    assert re.findall(r'data-group="([\w-]+)"', body) == ["dev", "ops", "product"] and '"><span class="group-name">' not in body   # no link: a group is people
     who = lambda g: " ".join(re.sub(r"<[^>]+>", "", body.split('data-group="%s"' % g, 1)[1].split('<span class="group-who">', 1)[1].split('<span class="group-pages">', 1)[0]).split())
     assert who("dev") == "alice, carol, vera" and who("product") == "everyone in dev (alice, carol, vera)"   # by which way
-    assert "5 pages" in body and "no page yet" in body
+    assert "in dev" in body.split('data-group="dev"', 1)[1].split("</li>", 1)[0]   # the space that names it, which she is in
     assert 'data-module="groups" title="Your groups: dev, ops, product" aria-current="page"' in body
     # Who is in no group has no Groups, and a page of a group's name tells them nothing.
     sign_in(client, "bob")
@@ -786,9 +786,9 @@ def test_filing_a_note_names_your_places_first(client, wiki):
 
 
 def test_an_admin_is_told_of_the_folders_no_one_sees(client, wiki):
-    """An admin sees no page of a group they aren't in, but which folders
-    there are that nobody sees (a group's on Groups, a user's on the admin
-    page), and which groups have pages."""
+    """An admin sees no page of a space they aren't in, but which folders
+    there are that nobody sees (in spaces/ on Groups, a user's on the admin
+    page); Groups says nothing of a group's pages, as a group has none."""
     (wiki / "spaces/ghosts").mkdir()
     (wiki / "spaces/ghosts/x.md").write_text("# X\n")
     (wiki / "spaces/~gone").mkdir(parents=True)
@@ -799,13 +799,10 @@ def test_an_admin_is_told_of_the_folders_no_one_sees(client, wiki):
     body = client.get("/groups", headers=HOST).get_data(as_text=True)
     assert "<strong>Seen by no one:</strong> <code>spaces/ghosts</code>." in body and "spaces/~gone" not in body
     dev = body.split('data-group="dev"', 1)[1].split("</li>", 1)[0]
-    assert re.search(r'<span class="group-pages"><span title="[^"]*">has pages</span></span>', dev) and SECRET not in body
-    # Emptying a group says what stays.
-    for who in ("alice", "carol"):
+    assert '<span class="group-pages"></span>' in dev and "pages" not in dev.replace("group-pages", "") and SECRET not in body
+    # Emptying a group leaves the space that names it to no one.
+    for who in ("alice", "carol", "vera"):
         client.post(f"/admin/users/{who}/groups", data={"groups": ""}, headers=HOST)
-    resp = client.post("/admin/users/vera/groups", data={"groups": ""}, headers=HOST)
-    body = client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True)
-    assert "Nobody is in dev now: its pages stay in the wiki, in spaces/dev/, seen by no one." in body
     assert "<code>spaces/dev</code>" in client.get("/groups", headers=HOST).get_data(as_text=True)
 
 
@@ -844,12 +841,11 @@ def test_an_assistant_is_told_who_sees_a_page(client, wiki):
     assert "A move to fewer readers (an admin, or its sharer while unchanged): narrow." in described["rename_page"]
 
 
-def test_a_group_has_a_way_to_start_a_list_and_no_new_page_button(client, wiki):
-    """A group's list is started with New list on Groups (the dialog open,
-    For at the group); a page of the group from a link on its pages (the
-    editor offers its folder), never a New page button: not on its home,
-    not on Groups, not on the private home. /new still takes For, for a
-    browser without JavaScript. Who is not in the group has no New list."""
+def test_a_groups_space_has_no_new_page_button(client, wiki):
+    """A page of the group's space from a link on its pages (the editor
+    offers its folder), never a New page button: not on its home, not on
+    Groups, not on the private home. /new still takes For, for a browser
+    without JavaScript. Groups offers no list: a group has none."""
     sign_in(client, "alice")
     home = client.get("/page/spaces/dev/index", headers=HOST)
     if home.status_code != 200:                                  # made on the first visit
@@ -862,10 +858,8 @@ def test_a_group_has_a_way_to_start_a_list_and_no_new_page_button(client, wiki):
         assert " selected>" not in client.get(f"/new?for={other}", headers=HOST).get_data(as_text=True)
     assert '<option value="private" selected>' in client.get("/new?for=private", headers=HOST).get_data(as_text=True)
     groups = client.get("/groups", headers=HOST).get_data(as_text=True)
-    assert "/new?" not in groups and 'href="/tasks?newlist_for=@dev"' in groups
+    assert "/new?" not in groups and "newlist_for" not in groups
     tasks = client.get("/tasks?newlist_for=@dev", headers=HOST).get_data(as_text=True)
     assert 'data-params="newlist_error newlist_name newlist_for" data-open' in tasks and '<option value="group:dev" selected>' in tasks
     client.get("/private", headers=HOST)
     assert "/new?" not in client.get("/page/spaces/~alice/index", headers=HOST).get_data(as_text=True)
-    sign_in(client, "bob")                                        # in no group
-    assert "newlist_for=@dev" not in client.get("/groups", headers=HOST).get_data(as_text=True)

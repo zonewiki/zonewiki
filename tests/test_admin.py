@@ -97,10 +97,9 @@ class TestChanges:
         # Who belongs together is said on the users: the Groups field sets a
         # user's groups (cleaned, A–Z), empty takes them out of every one. It
         # takes the groups there are: a new one is made on Groups.
-        (git_wiki_dir / "spaces" / "ghosts").mkdir(parents=True)       # a folder nobody sees: its group can be given
+        (git_wiki_dir / "spaces" / "ghosts").mkdir(parents=True)       # a folder nobody sees: a space's, no group's to give
         resp = post(admin, "/admin/users/carol/groups", groups="Ghosts, @ghosts")
-        assert resp.status_code == 303 and "groups = ghosts" in section(git_wiki_dir, "carol")
-        post(admin, "/admin/users/carol/groups", groups="")
+        assert resp.status_code in (400, 409) and "groups" not in section(git_wiki_dir, "carol")
         assert post(admin, "/groups", name="dev", people="").status_code == 303       # made on Groups, by alice
         assert post(admin, "/groups", name="hiring", people="").status_code == 303
         resp = post(admin, "/admin/users/bob/groups", groups="Hiring, @dev")
@@ -109,7 +108,7 @@ class TestChanges:
         page = admin.get(resp.headers["Location"], headers=HOST).data.decode()
         assert "bob is in dev, hiring now." in page
         assert 'name="groups" value="dev, hiring" aria-label="Groups of bob"' in page and 'data-pick="groups"' in page
-        assert '<datalist id="user-groups"><option value="dev"><option value="ghosts"><option value="hiring"></datalist>' in page
+        assert '<datalist id="user-groups"><option value="dev"><option value="hiring"></datalist>' in page   # a folder in spaces/ is no group's
         assert 'href="/groups"' in page and "Make a group of groups" not in page    # groups are made and changed on Groups
         before = config(git_wiki_dir)
         for groups, why in (("dev ops!", "isn&#39;t a group&#39;s name"), ("dev, ops", "There is no group called ops")):
@@ -168,13 +167,10 @@ class TestChanges:
             resp = post(admin, "/groups/includes", group=name, includes="design", new="1")
             assert resp.status_code in (400, 409) and why in resp.data.decode(), name
             assert config(git_wiki_dir) == before
-        (git_wiki_dir / "spaces/ghosts").mkdir(parents=True)
-        (git_wiki_dir / "spaces/ghosts/x.md").write_text("# X\n")
-        resp = post(admin, "/groups/includes", group="ghosts", includes="dev", new="1")
-        assert resp.status_code in (400, 409) and "is taken" in resp.data.decode() and config(git_wiki_dir) == before
-        # Nor does the form without new (Manage…'s), which would make a group that isn't there all the same.
-        resp = post(admin, "/groups/includes", group="ghosts", includes="dev")
-        assert resp.status_code in (400, 409) and "is taken" in resp.data.decode() and config(git_wiki_dir) == before
+        # Nor a name no group may have, by either form (Manage…'s would make a group that isn't there all the same).
+        for new in ("1", ""):
+            resp = post(admin, "/groups/includes", group="main", includes="dev", new=new)
+            assert resp.status_code == 400 and "can&#39;t be a group&#39;s name" in resp.data.decode() and config(git_wiki_dir) == before
         assert 'name="new" value="1"' in admin.get("/groups", headers=HOST).data.decode()
         # Taking a group out says whom that takes the larger group from; with
         # nothing left the section goes.

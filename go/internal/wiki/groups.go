@@ -1,31 +1,24 @@
-// Groups (docs/spec/users.md, Groups): whoever may write makes one, of
+// Groups (docs/spec/users.md, Groups): a group is a named set of people
+// and nothing else: it has no folder, no pages and no lists of its own. A
+// space's member list may name it (@dev), and then whoever is in it is in
+// that space (spacefile.go, membership.go). Whoever may write makes one, of
 // named people, without an admin: they are its owner (owners in its
 // [group …] section), and its owners say who is in it and what it is
 // called. An admin manages every group there, also what it includes (a
-// group made of groups), and the folders in spaces/ no one sees are found
-// for them. Who is in a group is still said in one place, on the users
-// (groups in their sections): an owner's change writes it there, for their
-// group alone, as an admin's does for any. A rename takes the group's
-// folder, the lists that are for it and the settings along
-// (RenameGroupOp). A group's name is never reused for another while a
-// folder of it is there or has a history (GroupNameTaken). What is done to
-// the group's folder (moved with all that is in it, its pages moved to the
-// wiki or deleted) is placefolders.go's, which this file calls and which
-// uses nothing of it. The Groups page (/groups), which asks these
+// group made of groups). Who is in a group is still said in one place, on
+// the users (groups in their sections): an owner's change writes it there,
+// for their group alone, as an admin's does for any. A rename carries the
+// group's name into every space's list that names it, and an end takes it
+// out of them, in the same change of the settings file (saveConfig,
+// spaceentries.go). The Groups page (/groups), which asks these
 // operations, is groupsweb.go's.
 
 package wiki
 
 import (
-	"fmt"
-	"os"
-	"path"
-	"path/filepath"
 	"slices"
 	"strings"
-	"zonewiki/internal/mdtext"
 	"zonewiki/internal/settingsfile"
-	"zonewiki/internal/taskmodel"
 )
 
 // KnownGroups: every group there is: someone is in it, it has a section
@@ -44,19 +37,6 @@ func KnownGroups(s *Settings) []string {
 		}
 	}
 	slices.Sort(out)
-	return out
-}
-
-// StrayGroupNames: the groups whose folder in spaces/ no one sees, by the
-// folder's name: an admin puts someone in one of them, and the folder is
-// that group's again.
-func (wk *Wiki) StrayGroupNames() []string {
-	var out []string
-	for _, p := range wk.StraySpaces() {
-		if g := strings.ToLower(path.Base(p)); GroupNameRE.MatchString(g) && IsDir(filepath.Join(wk.Cfg.Data, p)) {
-			out = append(out, g)
-		}
-	}
 	return out
 }
 
@@ -82,64 +62,27 @@ func (wk *Wiki) MayMakeGroup(s *Settings, user Asker) bool {
 	return u != nil && !u.Disabled && !user.ReadOnly && !s.IsViewer(wk, user.Name)
 }
 
-// GroupNameTaken: something goes by the group name already, so a new group
-// (or one renamed) can't take it: a group there is (someone is in it, or it
-// has a section), a name a group is said to include, a folder in spaces/
-// (whose pages would be the new group's: a group nobody is in keeps its
-// folder), or a task list that is for it (which would be the new group's
-// too). The names of the groups are no secret among a wiki's users (a
-// list's Who it is for… completes from them), so saying "taken" tells
-// nothing new.
-//
-// And what a group of that name left behind: its folder's history (a group
-// renamed or ended: its pages' versions are still read at spaces/<name>/…,
-// and at groups/<name>/… from before spaces/, by who is in a group of that
-// name: GroupFolders, HistoryPlaceOf). A new group of the name would be
-// shown it, so the name stays taken; but for the group that went by it
-// (as: the group being renamed, whose was names it), which takes its own
-// name back, and which alone does: a name in any group's was is taken for
-// every other.
-func (wk *Wiki) GroupNameTaken(s *Settings, name, as string) bool {
-	if wk.groupNameUsed(s, name) {
-		return true
-	}
-	// A name another group went by is that group's to take back, with its
-	// folder's history under it, whether the history holds a page yet or
-	// not: else a group renamed before it had one would leave the name to
-	// the next group, and take it back with that group's past once that one
-	// moved on. And two that went by it (written so by hand) take it back
-	// neither: its history is no one group's.
-	for g, was := range s.Was {
-		if g != as && slices.Contains(was, name) {
-			return true
-		}
-	}
-	if as != "" && slices.Contains(s.Was[as], name) {
-		return false
-	}
-	return wk.folderHasHistory(GroupFolders(name)...)
-}
-
-// groupNameUsed: something goes by the name now (GroupNameTaken).
-func (wk *Wiki) groupNameUsed(s *Settings, name string) bool {
-	if s.isGroup(name) {
-		return true
-	}
-	entries, _ := os.ReadDir(filepath.Join(wk.Cfg.Data, SpacesFolder()))
-	for _, e := range entries {
-		if strings.ToLower(e.Name()) == name {
-			return true
-		}
-	}
-	return wk.folderLies(GroupFolders(name)...)
+// GroupNameTaken: a group goes by the name already, so a new group (or one
+// renamed) can't take it: someone is in it, it has a section, or a group
+// is said to include it (KnownGroups). Nothing else keeps a group's name:
+// a group has no folder, so neither a folder in spaces/ nor its history is
+// the group's, and what the history holds there is read by who is in the
+// made space of that name (HistoryPlaceOf), whichever groups there are. An
+// entry of a space's list that already names it is taken out when the
+// group is made (saveConfig), so the new group is in no space by its name
+// alone. The names of the groups are no secret among a wiki's users (a
+// field completes from them), so saying "taken" tells nothing new.
+func GroupNameTaken(s *Settings, name string) bool {
+	return slices.Contains(KnownGroups(s), name)
 }
 
 // GroupTakenMsg: what who asks for a name that is taken is told.
 func GroupTakenMsg(name string) said {
-	return msgGroupNameTaken.With(name, SpacesFolder())
+	return msgGroupNameTaken.With(name)
 }
 
-// OneGroupName: the one group's name text names, or why it is none.
+// OneGroupName: the one group's name text names, or why it is none: also
+// a name no group may have (GroupNameKept).
 func OneGroupName(text string) (string, error) {
 	named, bad := ParseGroups(text)
 	if NoGroupsName(bad) {
@@ -147,6 +90,9 @@ func OneGroupName(text string) (string, error) {
 	}
 	if bad != "" || len(named) != 1 {
 		return "", Refuse(msgGroupNameInvalid, strings.TrimSpace(text), MsgGroupNameRule.With())
+	}
+	if GroupNameKept(named[0]) {
+		return "", RefuseAs(RefusedInvalid, msgGroupNameKept, named[0])
 	}
 	return named[0], nil
 }
@@ -188,8 +134,11 @@ func setMembers(f *settingsfile.File, s *Settings, group string, members []strin
 }
 
 // MakeGroupOp makes the group name for user, who is in it and its owner,
-// with the people named (users of the wiki). Refused for who may not write,
-// and for a name that is taken (GroupNameTaken).
+// with the people named (users of the wiki): their names, and nothing else,
+// no folder and no page. Refused for who may not write, and for a name that
+// is taken (GroupNameTaken) or no group's (OneGroupName). An entry of a
+// space's list that already names it is taken out before the settings are
+// written (saveConfig): the group is in no space until a list names it.
 func (wk *Wiki) MakeGroupOp(user Asker, nameText, people string) (string, error) {
 	s := wk.LatestSettings()
 	if !wk.MayMakeGroup(s, user) {
@@ -210,7 +159,7 @@ func (wk *Wiki) MakeGroupOp(user Asker, nameText, people string) (string, error)
 		// Judged on the file as it is read for the change, not as it was a
 		// moment ago: two who make the same group don't both get it.
 		now := SettingsOf(f.Text())
-		if wk.GroupNameTaken(now, name, "") {
+		if GroupNameTaken(now, name) {
 			return RefuseSaid(RefusedExists, GroupTakenMsg(name))
 		}
 		for _, m := range members {
@@ -290,7 +239,8 @@ func (wk *Wiki) LeaveGroupOp(user Asker, group string) error {
 
 // RenameGroupInFile gives the group old the name name wherever the settings
 // file f (whose settings are s) names it: on the users, in the groups that
-// include it, and its own section.
+// include it, and its own section (with what it says, a was written before
+// a group had no folder too).
 func RenameGroupInFile(f *settingsfile.File, s *Settings, old, name string) {
 	swap := func(groups []string) []string {
 		out := slices.Clone(groups)
@@ -313,24 +263,20 @@ func RenameGroupInFile(f *settingsfile.File, s *Settings, old, name string) {
 		}
 	}
 	f.RenameGroup(old, name)
-	// The names it went by: its folder's history under them is its own.
-	was := slices.DeleteFunc(append(slices.Clone(s.Was[old]), old), func(g string) bool { return g == name })
-	slices.Sort(was)
-	setGroupKey(f, name, "was", slices.Compact(was))
 }
 
 // RenameGroupOp gives the group old the name nameText, for one who manages
-// it: what is the group's by its name follows, so nobody loses anything.
-// The lists that are for it are for the new name (one commit), its folder
-// spaces/<old>/ moves to spaces/<name>/ with every link to its pages
-// re-pointed and its files along (moveFolder's commit, and one for the
-// files no page shows), and then the settings name it anew (the users, the
-// groups that include it, its section). Until that last step nobody is in
-// the new name's group, so what has moved is seen by no one for that
-// moment, never by more. A step that fails puts the ones before it back;
-// one that is made but for its commit counts as made, and the rename goes
-// on to the settings: it returns the new name with that error, and the
-// change is in the Uncommitted list. The caller holds PagesMu.
+// it: the settings name it anew (the users, the groups that include it, its
+// section), and every space's list that names @old names the new name, with
+// the role it had, in the same change (saveConfig): nothing moves, as a
+// group has no folder. In this order: the entries already naming the new
+// name are taken out first, then the settings are written, then the
+// entries of the old name carried. A stop between the last two leaves
+// lists naming @old, which names no group then and counts for no one: its
+// people miss those spaces until an owner names the group again, and
+// nobody else is let in, as a group made later as old has such entries
+// taken out first. A connection's limit names spaces, not groups, so it
+// stays as it is.
 func (wk *Wiki) RenameGroupOp(user Asker, old, nameText string) (string, error) {
 	s := wk.LatestSettings()
 	if !GroupNameRE.MatchString(old) || !slices.Contains(KnownGroups(s), old) || !s.ManagesGroup(wk, user.Name, old) {
@@ -343,88 +289,23 @@ func (wk *Wiki) RenameGroupOp(user Asker, old, nameText string) (string, error) 
 	if name == old {
 		return "", RefuseAs(RefusedUnchanged, msgGroupAlreadyCalled, old)
 	}
-	if wk.GroupNameTaken(s, name, old) {
-		return "", RefuseSaid(RefusedExists, GroupTakenMsg(name))
-	}
-	if err := wk.folderMoveRefused(user, GroupFolder(old), GroupFolder(name)); err != nil {
-		return "", err
-	}
-	// The settings as they will be are good, before anything moves.
-	f, err := ReadConfigFile(wk.ConfigPath())
-	if err != nil || f == nil {
-		return "", writeFailed("The settings file can't be read", errOr(err, os.ErrNotExist))
-	}
-	RenameGroupInFile(f, SettingsOf(f.Text()), old, name)
-	parsed, err := ParseConfig(f.Text())
-	if err == nil {
-		_, err = LoadSettings(parsed)
-	}
-	if err != nil {
-		return "", err
-	}
-	// A step that fails undoes the ones before it and stops. One that is
-	// made but for its commit (WrittenAnyway) is made: the rename goes on,
-	// since stopping there would leave the group's lists or pages under a
-	// name the settings don't know, seen by no one, and says so at the end.
-	// The group's lists and tasks are in its folder (spaces/<group>/_tasks/),
-	// so they go along with it.
-	var uncommitted error
-	if err := wk.moveGroupFolder(user, old, name); err != nil {
-		if !WrittenAnyway(err) {
-			return "", err
+	return name, wk.changeSettings(user.Name, map[string]string{old: name}, func(f *settingsfile.File) error {
+		now := SettingsOf(f.Text())
+		if !now.ManagesGroup(wk, user.Name, old) {
+			return ErrNotFound
 		}
-		uncommitted = err
-	}
-	err = wk.ChangeSettings(user.Name, func(f *settingsfile.File) error {
-		RenameGroupInFile(f, SettingsOf(f.Text()), old, name)
+		if GroupNameTaken(now, name) {
+			return RefuseSaid(RefusedExists, GroupTakenMsg(name))
+		}
+		RenameGroupInFile(f, now, old, name)
 		return nil
 	})
-	if err != nil {
-		if back := wk.moveGroupFolder(user, name, old); back != nil && !WrittenAnyway(back) {
-			Logf("renaming the group %s to %s failed (%v), and its pages are in %s still: %v", old, name, err, GroupFolder(name), back)
-		}
-		return "", err
-	}
-	// The connections given the group are given it by its new name, after
-	// the settings: until then nobody is in a group of the new name, and
-	// the old one stays this group's (was), so a connection lacks the group
-	// a moment, never reaches more. Limits that can't be written leave
-	// those connections without the group (their users give it back with
-	// Change…), which is logged: the rename stands, and the old name, kept
-	// in was, is no other group's.
-	if err := wk.regroupGrants([]string{old}, name); err != nil {
-		Logf("renaming the group %s to %s: the connections given only some groups still name %s, and lack the group: %v", old, name, old, err)
-	}
-	wk.WatchesMoved(user, nil, GroupFolder(old), GroupFolder(name), true) // who watches its pages watches them where they are now
-	return name, uncommitted
 }
 
-// GroupKept: why the group can't be removed by user yet (nil: it can): it
-// has task lists (a list has its own owners: theirs to move or delete
-// first), or another group includes it and user is no admin (what a group
-// is made of is an admin's). The lists user doesn't see are counted, not
-// named.
+// GroupKept: why the group can't be removed by user yet (nil: it can):
+// another group includes it and user is no admin (what a group is made of
+// is an admin's).
 func (wk *Wiki) GroupKept(s *Settings, user Asker, group string) error {
-	var named []string
-	hidden := 0
-	at, _ := wk.GroupPlace(group) // no one's for what is no group's name, and without users
-	for _, l := range wk.TaskFiles.ReadLists(taskmodel.GroupOwner(group)).Lists {
-		if at.Sees(wk, user) {
-			named = append(named, "#"+l.Name)
-		} else {
-			hidden++
-		}
-	}
-	if len(named)+hidden > 0 {
-		names := strings.Join(named, ", ")
-		var what fmt.Stringer = nameList(names)
-		if hidden > 0 && names != "" {
-			what = msgGroupListsAndHidden.With(names, hidden)
-		} else if hidden > 0 {
-			what = msgGroupListsHidden.With(hidden)
-		}
-		return RefuseAs(RefusedConflict, msgGroupHasTaskList, what)
-	}
 	if s.IsAdmin(user.Name) {
 		return nil
 	}
@@ -456,82 +337,34 @@ func removeGroupInFile(f *settingsfile.File, s *Settings, name string) {
 	f.RemoveGroup(name)
 }
 
-// The answers to what becomes of a removed group's pages.
-const (
-	pagesMove   = "move"
-	PagesDelete = "delete"
-)
-
-// RemoveGroupOp ends the group, for one who manages it. What is in its
-// folder goes first, as pages says: **move** takes the pages to the folder
-// folderText of the shared wiki (the group's name when empty: spaces/dev/x
-// is dev/x, its home dev/index), with every link re-pointed and the files
-// they show, so everyone who uses the wiki sees them; **delete** deletes
-// the pages and their files (they stay in git). A folder with anything in
-// it wants one of the two. Then the settings forget the group: off its
-// people, out of the groups made of it, its section. In that order, so
-// nothing is in a folder no group is named as while the group is still
-// there; a step that is made but for its commit counts as made
-// (WrittenAnyway), and the removal goes on and says so. A list that is for
-// the group keeps it (GroupKept). Returns the folder the pages are in now
-// ("" when none moved). The caller holds PagesMu.
-func (wk *Wiki) RemoveGroupOp(user Asker, group, pages, folderText string) (folder string, err error) {
+// RemoveGroupOp ends the group, for one who manages it: the settings
+// forget it (off its people, out of the groups made of it, its section),
+// and every space's list takes its entries out after the settings are
+// written (saveConfig), the last entry that owns a space too, which leaves
+// that space without an owner; for its other members the space stays as
+// it is. Should that last step stop, the entries left name no group, count
+// for no one, and are taken out when a group of the name is made. A group
+// has no pages, so nothing else is asked; a group another includes is an
+// admin's to end (GroupKept).
+func (wk *Wiki) RemoveGroupOp(user Asker, group string) error {
 	s := wk.LatestSettings()
 	if !GroupNameRE.MatchString(group) || !slices.Contains(KnownGroups(s), group) || !s.ManagesGroup(wk, user.Name, group) {
-		return "", ErrNotFound
+		return ErrNotFound
 	}
 	if err := wk.GroupKept(s, user, group); err != nil {
-		return "", err
+		return err
 	}
-	from := GroupFolder(group)
-	paths, holds := wk.folderHolds(from)
-	var uncommitted error
-	switch {
-	case !holds:
-	case pages == pagesMove:
-		if folder = mdtext.ToSlug(strings.Trim(strings.TrimSpace(folderText), "/")); folder == "" {
-			folder = group
-		}
-		if uncommitted, err = wk.moveFolderToShared(user, from, folder, paths, "Remove the group "+group, "removing the group "+group); err != nil {
-			return "", err
-		}
-	case pages == PagesDelete:
-		if uncommitted, err = wk.deletePlaceFolder(user, from, paths, "Remove the group "+group+": its pages"); err != nil {
-			return "", err
-		}
-	default:
-		return "", Refuse(msgGroupHasPages)
-	}
-	// Its names (and those it went by) leave every connection's limit
-	// before the settings forget it: once it is gone the name may be a new
-	// group's, which a connection given only this one must not reach. Until
-	// then such a connection lacks the group a moment early, never reaches
-	// more. Limits that can't be written stop the end there, as settings
-	// that can't be written do: the group stays, its pages where the step
-	// before put them.
-	if err := wk.regroupGrants(append([]string{group}, s.Was[group]...), ""); err != nil {
-		return folder, writeFailed("The group isn't removed: the connections given only some groups can't be changed", err)
-	}
-	if err := wk.ChangeSettings(user.Name, func(f *settingsfile.File) error {
+	return wk.ChangeSettings(user.Name, func(f *settingsfile.File) error {
 		now := SettingsOf(f.Text())
 		if !now.ManagesGroup(wk, user.Name, group) {
 			return ErrNotFound
 		}
+		if err := wk.GroupKept(now, user, group); err != nil {
+			return err
+		}
 		removeGroupInFile(f, now, group)
 		return nil
-	}); err != nil {
-		return folder, err
-	}
-	return folder, uncommitted
-}
-
-// moveGroupFolder moves the folder of the group old to that of the group
-// name (movePlaceFolder), said as the group's: its commits say "The group
-// old is called name", and a home that still says what Zonewiki wrote for
-// old says the new name. Nothing to do for a group without a folder.
-func (wk *Wiki) moveGroupFolder(user Asker, old, name string) error {
-	return wk.movePlaceFolder(user, GroupFolder(old), GroupFolder(name), "The group "+old+" is called "+name, "renaming the group "+old+" to "+name,
-		"the group's", func(text string) (string, bool) { return GroupHomeText(name), isGroupHomeText(text, old) })
+	})
 }
 
 // DropOwner takes user out of the owners of every group, in the settings

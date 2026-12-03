@@ -245,8 +245,6 @@ func TestTheKeptFoldersAreBuiltInOnePlace(t *testing.T) {
 	today := map[string]int{
 		"commands.go userCommand.remove":                 3, // its messages: without users spaces/ is an ordinary folder
 		"internal/wiki/configfile.go takeSettings":       1, // the same, why a change waits for a restart
-		"internal/wiki/groups.go groupNameUsed":          1, // the folders in spaces/, by their names
-		"internal/wiki/groups.go GroupTakenMsg":          1, // a message
 		"internal/mcp/mcpargs.go Tools.NotYours":         5, // a refusal, naming the folder
 		"internal/wiki/merge.go CommitOthersDrafts":      1, // what lies uncommitted in the folder
 		"internal/wiki/pages.go pageFolders":             1, // spaces/ itself, no folder for a page

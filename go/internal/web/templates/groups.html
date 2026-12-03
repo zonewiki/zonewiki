@@ -1,7 +1,8 @@
-{{- /* /groups: the groups the user is in or owns, each with the way to its
-    folder's home; for who manages one (its owners, an admin) the fields
-    that say who is in it, who owns it and what it is called; and for who
-    may write the form that makes a group. An admin sees every group here
+{{- /* /groups: the groups the user is in or owns, each with its people and
+    the spaces naming it that the user is in (a group is people: no folder,
+    no pages); for who manages one (its owners, an admin) the fields that
+    say who is in it, who owns it and what it is called; and for who may
+    write the form that makes a group. An admin sees every group here
     (Other groups), says what a group includes and makes a group of groups,
     and is told of folders in spaces/ no one sees (groups.go;
     docs/spec/users.md, Groups). A field that takes users or groups offers
@@ -9,7 +10,7 @@
     is text, and the server takes nothing else either. */ -}}
 {{define "group"}}
   <li data-group="{{.G.Name}}">
-    {{- if .G.Member}}<a href="/groups/{{.G.Name}}"><span class="group-name">👥 {{.G.Name}}</span></a>{{else}}<span class="group-name" title="You are not in this group: you don't see its pages">👥 {{.G.Name}}</span>{{end}}
+    <span class="group-name">👥 {{.G.Name}}</span>
     <span class="group-who">
       {{- $named := .G.Named}}{{if .G.Counted}}{{.G.Count}} people{{with .G.Includes}} <span class="user-you">(everyone in {{range $i, $g := .}}{{if $i}} and {{end}}{{$g}}{{end}}{{if $named}}, and {{$named}} named on it{{end}})</span>{{end}}
       {{- else}}
@@ -17,16 +18,12 @@
       {{- if .G.Via}}{{if .G.Direct}}, and {{end}}everyone in {{range $i, $v := .G.Via}}{{if $i}} and {{end}}<span class="group-via">{{$v.Name}}</span> <span class="user-you">({{range $k, $m := $v.Members}}{{if $k}}, {{end}}{{$m}}{{else}}nobody{{end}})</span>{{end}}
       {{- else if not .G.Direct}}nobody{{end}}
       {{- end}}{{with .G.Owners}} <span class="user-you group-owners">· owned by {{range $i, $o := .}}{{if $i}}, {{end}}{{$o}}{{end}}</span>{{end}}</span>
-    <span class="group-pages">{{if not .G.Member}}{{if .G.Folder}}<span title="Its folder spaces/{{.G.Name}}/, which only its members see">has pages</span>{{end}}{{else if .G.Pages}}{{.G.Pages}} page{{if ne .G.Pages 1}}s{{end}}{{else}}no page yet{{end}}</span>
-    {{- /* What a group is for: a page only its members see, a task list only they see. */}}
-    {{- if and .G.Member .Writes}}
-    <span class="group-new"><a class="btn" href="/tasks?newlist_for=@{{.G.Name}}" title="A task list only {{.G.Name}} sees">New list</a></span>
-    {{- end}}
+    <span class="group-pages">{{with .G.Spaces}}<span title="The spaces you are in whose member list names this group">in {{range $i, $sp := .}}{{if $i}}, {{end}}{{$sp}}{{end}}</span>{{end}}</span>
     {{- if .G.Leaves}}
     <details class="group-manage group-leave">
       <summary class="btn">Leave…</summary>
       <form method="post" action="/groups/{{.G.Name}}/leave" class="group-form">
-        <p class="users-help">Leave {{.G.Name}}? You no longer see its pages and the lists that are for it, at once. Its owners can put you back.</p>
+        <p class="users-help">Leave {{.G.Name}}? You are no longer in the spaces you are in only by it, at once. Its owners can put you back.</p>
         <button type="submit" class="btn btn-danger">Leave {{.G.Name}}</button>
       </form>
     </details>
@@ -38,7 +35,7 @@
         <label>People <input type="text" name="people" value="{{.G.PeopleText}}" list="group-people" data-pick="users" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="anna, bo"></label>
         <label>Owners <input type="text" name="owners" value="{{.G.OwnersText}}" list="group-people" data-pick="users" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="who says who is in it"></label>
         <button type="submit" class="btn btn-primary">Save</button>
-        <p class="users-help">Whoever you take out no longer sees the group's pages and lists, at once{{with .G.Includes}}; whoever is in {{range $i, $g := .}}{{if $i}} or {{end}}{{$g}}{{end}} is in it without being named here{{end}}.</p>
+        <p class="users-help">Whoever you take out is no longer in the spaces they are in only by it, at once{{with .G.Includes}}; whoever is in {{range $i, $g := .}}{{if $i}} or {{end}}{{$g}}{{end}} is in it without being named here{{end}}.</p>
       </form>
       {{- if .Admin}}
       <form method="post" action="/groups/includes" class="group-form">
@@ -51,22 +48,16 @@
       <form method="post" action="/groups/{{.G.Name}}/rename" class="group-form">
         <label>Name <input type="text" name="name" value="{{.G.Name}}" required pattern="@?[a-z0-9][a-z0-9-]*" title="Lowercase letters, digits and hyphens" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
         <button type="submit" class="btn">Rename</button>
-        <p class="users-help">Its pages move to the folder of the new name, links to them follow, and the lists that are for it are for the new name.</p>
+        <p class="users-help">Every space's member list that names @{{.G.Name}} names the new name instead. Nothing moves.</p>
       </form>
-      {{- /* Remove: the group ends. Its pages can't stay where no one would see them: they go to the wiki, or are
-          deleted, as who removes it says. A task list of its own keeps it: its owners move or delete it first. */}}
+      {{- /* Remove: the group ends, and its entries leave every space's member list. A group another is made of is an
+          admin's to remove. */}}
       <div class="group-remove">
       {{- if .G.KeptBy}}
       <p class="users-help" role="note"><strong>Remove the group:</strong> {{.G.KeptBy}}</p>
       {{- else}}
       <form method="post" action="/groups/{{.G.Name}}/remove" class="group-form">
-        {{- if .G.Folder}}
-        <p class="users-help"><strong>Remove the group.</strong> Nobody is in it then, so its pages can't stay in its folder:</p>
-        <label class="share-choice"><input type="radio" name="pages" value="move" required> <span><strong>Move the pages to the wiki</strong>, into the folder <input type="text" name="folder" value="{{.G.Name}}" size="12" aria-label="The folder the pages go to" autocomplete="off" autocapitalize="none" spellcheck="false">: {{if .G.Pages}}{{.G.Pages}} page{{if ne .G.Pages 1}}s{{end}}{{else}}its pages{{end}} will be seen and changed by everyone who uses this wiki. Links to them follow.</span></label>
-        <label class="share-choice"><input type="radio" name="pages" value="delete" required> <span><strong>Delete the pages</strong> and their files. They can't be brought back in the browser; they stay in git, on the host.</span></label>
-        {{- else}}
-        <p class="users-help"><strong>Remove the group.</strong> Its people are no longer in it. It has no pages.</p>
-        {{- end}}
+        <p class="users-help"><strong>Remove the group.</strong> Its people are no longer in it, and no space's member list names it any more: a space it alone owned is left without an owner.</p>
         <button type="submit" class="btn btn-danger">Remove {{.G.Name}}</button>
       </form>
       {{- end}}
@@ -82,7 +73,7 @@
 <h1>Groups</h1>
 {{- with .Done}}<p class="users-done" role="status">{{.}}</p>{{end}}
 {{- with .Error}}<p class="users-error" role="alert">{{.}}</p>{{end}}
-<p>The groups you are in. A group's pages and task lists are seen and changed by its people, and no one else.</p>
+<p>The groups you are in. A group is a named set of people: a space whose member list names it takes in whoever is in the group.</p>
 {{- if .Groups}}
 <ul class="groups-list">
   {{- range .Groups}}{{template "group" (dict "G" . "Admin" $.Admin "Writes" $.MayMake)}}{{end}}
@@ -97,13 +88,13 @@
   <input type="text" name="people" value="{{.NewPeople}}" placeholder="with: anna, bo" list="group-people" data-pick="users" autocomplete="off" autocapitalize="none" spellcheck="false" aria-label="Who else is in it">
   <button type="submit" class="btn btn-primary">Make the group</button>
 </form>
-<p class="users-help">For a team, or a project only some should see. You own it and say who else is in it. <a href="/help/teams#groups">More in the manual</a>.</p>
+<p class="users-help">For a team: name it once, in as many spaces as it should be. You own it and say who else is in it. <a href="/help/teams#groups">More in the manual</a>.</p>
 <datalist id="group-people">{{range .People}}<option value="{{.}}">{{end}}</datalist>
 {{- end}}
 {{- if .Admin}}
 {{- if .Others}}
 <h2 id="others">Other groups</h2>
-<p class="users-help">As an admin you manage these too: you see who is in them, not their pages.</p>
+<p class="users-help">As an admin you manage these too: you see who is in them, and of the spaces naming them only those you are in.</p>
 <ul class="groups-list">
   {{- range .Others}}{{template "group" (dict "G" . "Admin" $.Admin "Writes" $.MayMake)}}{{end}}
 </ul>
@@ -117,7 +108,7 @@
 <p class="users-help">Whoever is in one of its groups is in it, also who joins one later.</p>
 <datalist id="all-groups">{{range .AllGroups}}<option value="{{.}}">{{end}}</datalist>
 {{- with .Stray}}
-<p class="users-help groups-stray" role="note"><strong>Seen by no one:</strong> {{range $i, $p := .}}{{if $i}}, {{end}}<code>{{$p}}</code>{{end}}. A folder <code>spaces/&lt;name&gt;/</code> is for the group of that name: put someone in that group (their Groups field on the <a href="/admin/users">admin page</a>), or move the folder on the host.</p>
+<p class="users-help groups-stray" role="note"><strong>Seen by no one:</strong> {{range $i, $p := .}}{{if $i}}, {{end}}<code>{{$p}}</code>{{end}}. No space's member list takes anyone in there: the folder has no file in <code>.zone/spaces/</code>, one that can't be read, or one that names no one. Give it a file on the host, or move the folder.</p>
 {{- end}}
 {{- end}}
 </div>

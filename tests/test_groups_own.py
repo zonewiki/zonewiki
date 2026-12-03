@@ -1,14 +1,18 @@
-"""Groups made in the browser (docs/spec/users.md, Groups): whoever may
-write makes a group of named people on /groups and is its owner; its owners
-say who is in it and what it is called. Who is in a group stays said on the
-users (groups in their sections), so its folder and the lists for it work
-as for a group an admin made. A rename takes the folder, the links to its
-pages, the lists for it and the settings along.
+"""Groups made in the browser (docs/spec/users.md, Groups): a group is a
+named set of people and nothing else, with no folder of its own. Whoever
+may write makes one on /groups and is its owner; its owners say who is in
+it and what it is called. Who is in a group stays said on the users
+(groups in their sections). A space's member list (.zone/spaces/<name>)
+may name it, @group: a rename carries the name in every list, an end takes
+it out of every list, and a new group (or user) has every entry already
+naming it taken out first, so it is in no space by its name alone.
 
 alice, bob and carol are editors, dana an admin, vera a viewer; carol is in
-dev, a group dana made on the host (no owners), which has a page."""
+dev, a group dana made on the host (no owners), whose space spaces/dev/
+(`@dev:writes`, as an upgraded wiki has it) has a page."""
 
 import html
+import json
 import re
 import subprocess
 import time
@@ -74,31 +78,59 @@ def make(client, name, people=""):
     return client.post("/groups", data={"name": name, "people": people}, headers=HOST)
 
 
+def said(resp):
+    return html.unescape(resp.get_data(as_text=True))
+
+
+def space(wiki, name, members=None):
+    """The space name's members value; with members, its file is written
+    so first (by hand, as the host would)."""
+    path = wiki / ".zone/spaces" / name
+    if members is not None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(f"members = {members}\n")
+        path.chmod(0o600)
+        time.sleep(1.1)       # a look at the spaces' files is at most once a second
+    return path.read_text().split("members = ", 1)[1].split("\n", 1)[0]
+
+
+def log_lines(wiki):
+    path = wiki / ".zone/spaces.log"
+    return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+
+
+def files(wiki):
+    return {p.relative_to(wiki).as_posix(): p.read_bytes() for p in wiki.rglob("*")
+            if p.is_file() and not p.relative_to(wiki).as_posix().startswith((".git/", ".zone/"))}
+
+
 def test_whoever_may_write_makes_a_group(client, wiki):
+    """A group is its people: making one writes their names and its owner
+    into the settings, and makes no folder, no page, no space's file and no
+    commit. Its page on Groups links to nothing."""
     sign_in(client, "alice")
     body = page(client)
     assert "You are in no group." in body and 'action="/groups"' in body
     assert 'class="menu-settings">Settings</a>' in body and '<a href="/groups" aria-current="page">Groups</a>' in body   # the user menu's way here: a tab of Settings
+    before, head = files(wiki), git(wiki, "rev-parse", "HEAD")
     resp = make(client, "Apollo", "bob")
-    assert resp.status_code == 303 and resp.headers["Location"] == "/groups/apollo?made"   # on to its home
+    assert resp.status_code == 303 and resp.headers["Location"] == "/groups?done=made&group=apollo"
     assert section(wiki, "user alice") == ["groups = apollo"] and section(wiki, "user bob") == ["groups = apollo"]
     assert section(wiki, "group apollo") == ["owners = alice"]
-    home = client.get(resp.headers["Location"], headers=HOST)
-    assert home.status_code == 302 and home.headers["Location"] == "/page/spaces/apollo/index"
-    text = (wiki / "spaces/apollo/index.md").read_text()
-    assert text.startswith("# apollo\n\n_What is this group for?") and "whoever is in the group @apollo" in text
-    body = page(client, "/groups?done=made&group=apollo")
+    assert files(wiki) == before and git(wiki, "rev-parse", "HEAD") == head
+    assert not (wiki / "spaces/apollo").exists() and not (wiki / ".zone/spaces/apollo").exists()
+    body = page(client, resp.headers["Location"])
     assert "Made the group apollo" in body and "alice, bob" in body and "owned by alice" in body
     assert 'action="/groups/apollo/people"' in body and 'name="people" value="alice, bob"' in body
-    # Its folder is theirs from the next request, as any group's.
-    assert until(lambda: client.get("/groups/apollo", headers=HOST).status_code == 302)
-    assert client.post("/api/save/spaces/apollo/roadmap", data={"content": "# Roadmap\n\nonlyapollo\n"}, headers=HOST).status_code == 200
+    row = body.split('data-group="apollo"', 1)[1].split("</li>", 1)[0]
+    assert "<a " not in row and "newlist_for" not in row and "page" not in re.sub(r"<[^>]+>", "", row.split("<details", 1)[0])
+    # No space is theirs by it: spaces/apollo/ has no file, and is no one's.
+    assert client.post("/api/save/spaces/apollo/roadmap", data={"content": "# Roadmap\n"}, headers=HOST).status_code in (403, 404)
+    assert not (wiki / "spaces/apollo").exists()
     sign_in(client, "bob")
-    assert "onlyapollo" in page(client, "/page/spaces/apollo/roadmap")
     body = page(client)
     assert "👥 apollo" in body and "owned by alice" in body and 'action="/groups/apollo/people"' not in body   # in it, not its owner
     sign_in(client, "carol")
-    assert client.get("/page/spaces/apollo/roadmap", headers=HOST).status_code == 404
     assert "apollo" not in page(client) and "👥 dev" in page(client)
     assert 'action="/groups/dev/people"' not in page(client)             # dev has no owner: an admin's
 
@@ -127,7 +159,7 @@ def test_groups_is_where_an_admin_manages_every_group(client, wiki):
     assert 'name="includes" value="design, dev" list="all-groups" data-pick="groups" data-pick-not="product"' in others
     assert '<datalist id="all-groups"><option value="apollo"><option value="design"><option value="dev"><option value="product"></datalist>' in others
     assert "<strong>Seen by no one:</strong> <code>spaces/ghosts</code>." in others
-    assert '<a href="/groups/' not in others                               # not her groups: no way to their pages
+    assert '<a href="/groups/' not in others                               # a group has no folder to link to
     # A group named that there isn't is refused, by whatever door.
     before = config(wiki)
     resp = client.post("/groups/includes", data={"group": "program", "includes": "apollo, nosuch"}, headers=HOST)
@@ -136,10 +168,9 @@ def test_groups_is_where_an_admin_manages_every_group(client, wiki):
 
 
 @pytest.mark.parametrize("name,people,says", [
-    ("dev", "", "is taken"),              # a group there is
-    ("product", "", "is taken"),          # one made of groups
-    ("design", "", "is taken"),           # one a group is said to include, though nobody is in it
-    ("ghosts", "", "is taken"),           # a folder in spaces/ nobody sees: it would be the new group's
+    ("dev", "", "There is a group called dev already"),              # a group there is
+    ("product", "", "There is a group called product already"),      # one made of groups
+    ("design", "", "There is a group called design already"),        # one a group is said to include, though nobody is in it
     ("Bad Name", "", "a group's name"),
     ("_assets", "", "a group's name"),
     ("fine", "nobody-here", "not a user"),
@@ -149,8 +180,21 @@ def test_a_group_is_not_made_of_a_name_that_is_taken(client, wiki, name, people,
     sign_in(client, "alice")
     before = config(wiki)
     resp = make(client, name, people)
-    assert resp.status_code in (400, 409) and says in html.unescape(resp.get_data(as_text=True)), resp.status_code
+    assert resp.status_code in (400, 409) and says in said(resp), resp.status_code
     assert config(wiki) == before
+
+
+def test_a_folder_or_a_space_takes_no_groups_name(client, wiki):
+    """A group and a space may have the same name, and a folder in spaces/
+    is a space's matter: ghosts, a folder nobody sees, and dev's space,
+    named like a group, keep no name from a group. The group ghosts is in
+    no space by it: the folder stays no one's."""
+    sign_in(client, "alice")
+    assert make(client, "ghosts", "bob").status_code == 303
+    assert section(wiki, "group ghosts") == ["owners = alice"]
+    assert client.get("/page/spaces/ghosts/old", headers=HOST).status_code == 404
+    sign_in(client, "dana")
+    assert "<code>spaces/ghosts</code>" in page(client)
 
 
 def test_everyone_is_no_groups_name(client, wiki):
@@ -164,12 +208,12 @@ def test_everyone_is_no_groups_name(client, wiki):
     before = config(wiki)
     for resp in (make(client, "Everyone", "bob"), make(client, "@everyone"),
                  client.post("/groups/apollo/rename", data={"name": "everyone"}, headers=HOST)):
-        body = html.unescape(resp.get_data(as_text=True))
-        assert resp.status_code == 400 and "can't be a group's name: a task list for everyone is a shared list" in body and "is taken" not in body
+        body = said(resp)
+        assert resp.status_code == 400 and "can't be a group's name: a task list for everyone is a shared list" in body and "There is a group" not in body
     sign_in(client, "dana")
     for data in ({"group": "everyone", "includes": "dev", "new": "1"}, {"group": "product", "includes": "dev, everyone"}):
         resp = client.post("/groups/includes", data=data, headers=HOST)
-        assert resp.status_code == 400 and "can't be a group's name" in html.unescape(resp.get_data(as_text=True)), data
+        assert resp.status_code == 400 and "can't be a group's name" in said(resp), data
     assert config(wiki) == before
     resp = client.post("/mcp", headers={**HOST, "Authorization": f"Bearer {USERS['alice'][1]}"}, json={
         "jsonrpc": "2.0", "id": 1, "method": "tools/call",
@@ -179,46 +223,40 @@ def test_everyone_is_no_groups_name(client, wiki):
     assert not (wiki / "spaces/everyone").exists()
 
 
-def test_a_name_a_group_went_by_is_taken_for_any_other(client, wiki):
-    """bob makes finance, with no page yet, and renames it zzz: finance is
-    zzz's to take back, and nobody else's, or alice could make her own
-    finance, write in it and rename it, and bob would take finance back
-    with the history of her pages."""
+@pytest.mark.parametrize("name", ["private", "main", "admins", "Main", "@admins"])
+def test_the_names_that_stand_for_places_and_people_are_no_groups(client, wiki, name):
+    """private, main, everyone and admins stand for places and people
+    wherever a space or its members are named: no door makes a group of
+    one, or renames a group to one."""
+    sign_in(client, "alice")
+    assert make(client, "apollo").status_code == 303
+    before = config(wiki)
+    for resp in (make(client, name), client.post("/groups/apollo/rename", data={"name": name}, headers=HOST)):
+        assert resp.status_code == 400 and "can't be a group's name: private, main, everyone and admins" in said(resp)
+    sign_in(client, "dana")
+    resp = client.post("/groups/includes", data={"group": name, "includes": "dev", "new": "1"}, headers=HOST)
+    assert resp.status_code == 400 and "can't be a group's name" in said(resp)
+    assert config(wiki) == before
+
+
+def test_a_name_a_group_went_by_is_free(client, wiki, monkeypatch):
+    """A group's name keeps nothing once the group has another: bob's
+    finance, renamed zzz, leaves finance to anyone, and the new finance is
+    in none of the spaces zzz is in (the rename carried them). A was left in
+    the settings from before keeps no name either."""
+    monkeypatch.setattr(settings, "CONFIG_FILE", "\n[group artemis]\nowners = bob\nwas = apollo\n")
     sign_in(client, "bob")
     assert make(client, "finance").status_code == 303
+    (wiki / "spaces/books").mkdir()
+    (wiki / "spaces/books/q1.md").write_text("# Q1\n\nonlybooks\n")
+    space(wiki, "books", "@finance:writes, bob:owns")
+    assert until(lambda: "onlybooks" in page(client, "/page/spaces/books/q1"))
     assert client.post("/groups/finance/rename", data={"name": "zzz"}, headers=HOST).status_code == 303
-    assert section(wiki, "group zzz") == ["owners = bob", "was = finance"]
+    assert section(wiki, "group zzz") == ["owners = bob"] and space(wiki, "books") == "@zzz:writes, bob:owns"
     sign_in(client, "alice")
-    before = config(wiki)
-    resp = make(client, "finance")
-    assert resp.status_code in (400, 409) and "is taken" in html.unescape(resp.get_data(as_text=True))
-    assert config(wiki) == before
-    assert make(client, "budget").status_code == 303
-    resp = client.post("/groups/budget/rename", data={"name": "finance"}, headers=HOST)
-    assert resp.status_code in (400, 409) and "is taken" in html.unescape(resp.get_data(as_text=True))
-    sign_in(client, "bob")
-    assert until(lambda: client.post("/groups/zzz/rename", data={"name": "finance"}, headers=HOST).status_code == 303)
-    assert section(wiki, "group finance") == ["owners = bob", "was = zzz"]
-
-
-def test_a_name_two_groups_went_by_is_taken_for_both(client, wiki, monkeypatch):
-    """Two groups that went by one name take it back neither, and nobody
-    else makes it: the history of spaces/apollo/ holds both their pasts, so
-    either would be shown the other's. Only the host writes two such was
-    (a hand edit; a group made there of a name another went by, renamed
-    since): in the browser a name in a group's was is taken for any other."""
-    monkeypatch.setattr(settings, "CONFIG_FILE", "\n[group artemis]\nowners = alice\nwas = apollo\n"
-                                                 "\n[group hermes]\nowners = bob\nwas = apollo, zeus\n")
-    for who, group in (("alice", "artemis"), ("bob", "hermes")):
-        sign_in(client, who)
-        resp = client.post(f"/groups/{group}/rename", data={"name": "apollo"}, headers=HOST)
-        assert resp.status_code in (400, 409) and "is taken" in html.unescape(resp.get_data(as_text=True)), who
-        resp = make(client, "apollo")
-        assert resp.status_code in (400, 409) and "is taken" in html.unescape(resp.get_data(as_text=True)), who
-    assert section(wiki, "group artemis") == ["owners = alice", "was = apollo"]
-    # A name only one of them went by is still its own to take back.
-    assert client.post("/groups/hermes/rename", data={"name": "zeus"}, headers=HOST).status_code == 303
-    assert section(wiki, "group zeus") == ["owners = bob", "was = apollo, hermes"]
+    assert make(client, "finance").status_code == 303 and make(client, "apollo").status_code == 303
+    assert until(lambda: section(wiki, "user alice") == ["groups = apollo, finance"])
+    assert client.get("/page/spaces/books/q1", headers=HOST).status_code == 404
 
 
 def test_a_viewer_makes_no_group_and_a_wiki_without_users_has_none(client, wiki, monkeypatch):
@@ -274,114 +312,118 @@ def test_its_owners_say_who_is_in_it(client, wiki):
     assert section(wiki, "group dev") == ["owners = alice"] and section(wiki, "group product") == ["includes = dev, design"]
 
 
-def test_a_removed_user_owns_nothing(client, wiki):
+def test_a_removed_user_owns_nothing_and_leaves_every_list(client, wiki):
+    """Removing a user takes them out of every group's owners and every
+    space's list, the last entry that owns too: the space stays for its
+    other members, and a user added later by the name is in none of it."""
     sign_in(client, "alice")
     make(client, "apollo", "bob")
+    (wiki / "spaces/garden/plan.md").parent.mkdir(parents=True)
+    (wiki / "spaces/garden/plan.md").write_text("# Plan\n\nonlygarden\n")
+    space(wiki, "garden", "alice:owns, bob:writes")
     sign_in(client, "dana")
     assert until(lambda: "owned by alice" in page(client))
     assert client.post("/admin/users/alice/remove", headers=HOST).status_code == 303
     assert "[user alice]" not in config(wiki) and "[group apollo]" not in config(wiki)
     assert section(wiki, "user bob") == ["groups = apollo"]              # the group is there, an admin's now
+    assert space(wiki, "garden") == "bob:writes"
+    assert any(line["space"] == "garden" and line["removed"] == ["alice"] for line in log_lines(wiki))
+    sign_in(client, "bob")
+    assert until(lambda: "onlygarden" in page(client, "/page/spaces/garden/plan"))
+
+
+def test_making_a_group_takes_out_the_entries_naming_it(client, wiki):
+    """A list says @ops:owns and no group ops exists (a change by hand, a
+    file from a backup): the entry counts for no one, and whoever makes the
+    group ops is not in that space by it. The entry is gone, said in the
+    spaces' log."""
+    (wiki / "spaces/board").mkdir()
+    (wiki / "spaces/board/minutes.md").write_text("# Minutes\n\nonlyboard\n")
+    space(wiki, "board", "@ops:owns, carol:writes")
+    sign_in(client, "bob")
+    assert client.get("/page/spaces/board/minutes", headers=HOST).status_code == 404
+    assert make(client, "ops").status_code == 303
+    assert until(lambda: "👥 ops" in page(client))
+    assert client.get("/page/spaces/board/minutes", headers=HOST).status_code == 404
+    assert space(wiki, "board") == "carol:writes"
+    assert {"space": "board", "by": "bob", "removed": ["@ops"]}.items() <= log_lines(wiki)[-1].items()
+    sign_in(client, "carol")
+    assert "onlyboard" in page(client, "/page/spaces/board/minutes")
 
 
 @pytest.fixture()
-def apollo(client, wiki):
-    """alice's group apollo with bob in it: a roadmap that shows a file and
-    links to a page beside it, a file no page shows, a shared page and a
-    task that link to the roadmap, the group's list, and a group made of
-    it."""
+def launch(client, wiki):
+    """alice's group apollo with bob in it, and the space launch whose list
+    names @apollo (as it writes) and carol (as she owns), with a page, an
+    upload and a list; program, a group made of apollo."""
     sign_in(client, "alice")
-    make(client, "apollo", "bob")
-    assert until(lambda: client.get("/groups/apollo", headers=HOST).status_code == 302)      # its home, as Zonewiki writes it
-    save = lambda slug, text: client.post(f"/api/save/{slug}", data={"content": text}, headers=HOST)
-    assert save("spaces/apollo/notes", "# Notes\n").status_code == 200
-    assert save("spaces/apollo/roadmap", "# Roadmap\n\n![plan](/spaces/apollo/_assets/plan.png) [[spaces/apollo/notes]]\n").status_code == 200
-    (wiki / "spaces/apollo/_assets").mkdir()
-    (wiki / "spaces/apollo/_assets/plan.png").write_bytes(b"plan")
-    (wiki / "spaces/apollo/_assets/spare.png").write_bytes(b"spare")
-    assert save("plans", "# Plans\n\nSee [[spaces/apollo/roadmap]].\n").status_code == 200
-    assert client.post("/tasks/new-list", data={"name": "launch", "for": "group:apollo"}, headers=HOST).status_code == 302
-    task = client.post("/api/tasks", json={"title": "Read [[spaces/apollo/roadmap]]", "list": "launch"}, headers=HOST).get_json()
+    assert make(client, "apollo", "bob").status_code == 303
+    (wiki / "spaces/launch/_assets").mkdir(parents=True)
+    (wiki / "spaces/launch/roadmap.md").write_text("# Roadmap\n\nonlylaunch ![plan](/spaces/launch/_assets/plan.png)\n")
+    (wiki / "spaces/launch/_assets/plan.png").write_bytes(b"plan")
+    git(wiki, "add", "-A")
+    git(wiki, "commit", "-q", "-m", "The space launch")
+    space(wiki, "launch", "@apollo:writes, carol:owns")
     sign_in(client, "dana")
     assert client.post("/groups/includes", data={"group": "program", "includes": "apollo"}, headers=HOST).status_code == 303
-    git(wiki, "add", "-A")
-    git(wiki, "commit", "-q", "-m", "The group's files")
     sign_in(client, "alice")
-    return task["id"]
+    assert until(lambda: "onlylaunch" in page(client, "/page/spaces/launch/roadmap"))
 
 
-def test_a_rename_rewrites_a_home_an_older_zone_wrote(client, wiki, apollo):
-    """A home as Zonewiki wrote it before it asked what the group is for is
-    Zonewiki's still: a rename writes the new name's; one its people changed
-    stays as they wrote it."""
-    (wiki / "spaces/apollo/index.md").write_text(
-        "# apollo\n\nPages in this folder are seen and changed by whoever is in the group @apollo, and by no one else in this wiki.\n\n## Links\n\n")
-    git(wiki, "commit", "-qam", "The home as it was")
-    assert client.post("/groups/apollo/rename", data={"name": "artemis"}, headers=HOST).status_code == 303
-    text = (wiki / "spaces/artemis/index.md").read_text()            # what Zonewiki writes now, of the new name
-    assert text.startswith("# artemis\n\n_What is this group for?") and "whoever is in the group @artemis," in text
-    (wiki / "spaces/artemis/index.md").write_text("# artemis\n\nOur launch.\n")
-    git(wiki, "commit", "-qam", "Said what it is for")
-    assert client.post("/groups/artemis/rename", data={"name": "hermes"}, headers=HOST).status_code == 303
-    assert (wiki / "spaces/hermes/index.md").read_text() == "# artemis\n\nOur launch.\n"
-
-
-def test_a_rename_takes_what_is_the_groups_along(client, wiki, apollo):
+def test_a_rename_carries_the_groups_entries(client, wiki, launch):
+    """A rename names the group anew in the settings and in every space's
+    list, in one operation, with the role the entry had, said in the spaces'
+    log; nothing moves and nothing is committed. Its people see the space as
+    before, the space's own owner too; nobody else; and a group made later
+    as apollo is in none of it."""
+    assert client.post("/watch", data={"page": "spaces/launch/roadmap"}, headers=HOST).status_code == 303
+    watched = (wiki / ".zone/watch/alice.json").read_text()
+    before, head = files(wiki), git(wiki, "rev-parse", "HEAD")
     resp = client.post("/groups/apollo/rename", data={"name": "Artemis"}, headers=HOST)
     assert resp.status_code == 303 and resp.headers["Location"] == "/groups?done=renamed&group=artemis"
-    # The settings: the users, its section, the group that includes it.
     assert section(wiki, "user alice") == ["groups = artemis"] and section(wiki, "user bob") == ["groups = artemis"]
-    assert section(wiki, "group artemis") == ["owners = alice", "was = apollo"] and "[group apollo]" not in config(wiki)
+    assert section(wiki, "group artemis") == ["owners = alice"] and "[group apollo]" not in config(wiki)
     assert section(wiki, "group program") == ["includes = artemis"]
-    # The folder, with the file its page shows and the one none shows, its list
-    # and the list's tasks; the links.
-    assert not (wiki / "spaces/apollo").exists(), sorted(p.as_posix() for p in (wiki / "spaces").rglob("*"))
-    assert sorted(p.relative_to(wiki / "spaces/artemis").as_posix() for p in (wiki / "spaces/artemis").rglob("*") if p.is_file()) == [
-        "_assets/plan.png", "_assets/spare.png", "_tasks/lists.json", "_tasks/lists/launch/tasks.json", "index.md", "notes.md", "roadmap.md"]
-    assert (wiki / "spaces/artemis/roadmap.md").read_text() == "# Roadmap\n\n![plan](/spaces/artemis/_assets/plan.png) [[spaces/artemis/notes]]\n"
-    # A shared page's link keeps its words: those not in the group read them, not the new path.
-    assert (wiki / "plans.md").read_text() == "# Plans\n\nSee [[spaces/artemis/roadmap|spaces/apollo/roadmap]].\n"
-    assert (wiki / "spaces/artemis/index.md").read_text().startswith("# artemis\n") and "@artemis" in (wiki / "spaces/artemis/index.md").read_text()
-    assert git(wiki, "status", "--porcelain") == ""                      # all of it committed
-    assert {line.split("|")[0] for line in git(wiki, "log", "-n2", "--format=%an|%s").splitlines()} == {"alice"}   # the pages, the rest
-    # Its people see it as before, under the new name: the pages, the file, the list and its task.
-    for who in ("alice", "bob"):
+    assert space(wiki, "launch") == "@artemis:writes, carol:owns"
+    assert {"space": "launch", "by": "alice", "added": ["@artemis:writes"], "removed": ["@apollo"]}.items() <= log_lines(wiki)[-1].items()
+    assert files(wiki) == before and git(wiki, "rev-parse", "HEAD") == head
+    assert (wiki / ".zone/watch/alice.json").read_text() == watched
+    for who in ("alice", "bob", "carol"):
         sign_in(client, who)
-        assert until(lambda: client.get("/page/spaces/artemis/roadmap", headers=HOST).status_code == 200)
-        assert client.get("/spaces/artemis/_assets/plan.png", headers=HOST).data == b"plan"
-        assert "The group artemis's list" in page(client, "/tasks?list=launch")
-        task = next(t for t in client.get("/api/tasks?list=launch", headers=HOST).get_json() if t["id"] == apollo)
-        assert task["title"] == "Read [[spaces/artemis/roadmap|spaces/apollo/roadmap]]"
-        assert client.get("/page/spaces/apollo/roadmap", headers=HOST).status_code == 404
-        assert "The group is called artemis now" in page(client, "/groups?done=renamed&group=artemis")
-    # And nobody else, as before.
+        assert until(lambda: "onlylaunch" in page(client, "/page/spaces/launch/roadmap"))
+        assert client.get("/spaces/launch/_assets/plan.png", headers=HOST).data == b"plan"
+    assert "The group is called artemis now" in page(sign_in(client, "alice"), "/groups?done=renamed&group=artemis")
+    sign_in(client, "dana")
+    assert client.get("/page/spaces/launch/roadmap", headers=HOST).status_code == 404
+    # The old name is free, and keeps nothing.
     sign_in(client, "carol")
-    assert client.get("/page/spaces/artemis/roadmap", headers=HOST).status_code == 404
-    assert client.get("/spaces/artemis/_assets/plan.png", headers=HOST).status_code == 404
-    assert client.get("/tasks?list=launch", headers=HOST).status_code in (302, 404) or "The group artemis's list" not in page(client, "/tasks?list=launch")
-    # The old name stays the group's: its folder's history is read under it, by who is in a group of that
-    # name, so nobody else makes one (they would be shown the pages as they were) ...
-    resp = make(client, "apollo")
-    assert resp.status_code in (400, 409) and "is taken" in html.unescape(resp.get_data(as_text=True))
-    assert section(wiki, "group artemis") == ["owners = alice", "was = apollo"]
-    # ... and the group takes it back, and may go by the other again.
-    sign_in(client, "alice")
-    assert client.post("/groups/artemis/rename", data={"name": "apollo"}, headers=HOST).status_code == 303
-    assert section(wiki, "group apollo") == ["owners = alice", "was = artemis"]
-    assert until(lambda: client.get("/page/spaces/apollo/roadmap", headers=HOST).status_code == 200)
+    assert make(client, "apollo", "vera").status_code == 303
+    assert space(wiki, "launch") == "@artemis:writes, carol:owns"
+    sign_in(client, "vera")
+    assert until(lambda: "👥 apollo" in page(client))
+    assert client.get("/page/spaces/launch/roadmap", headers=HOST).status_code == 404
+
+
+def test_a_rename_onto_a_name_a_list_still_has_takes_that_entry_out(client, wiki, launch):
+    """A list that names @artemis by hand, with no such group: renaming
+    apollo to artemis gives the group what was apollo's, never that entry's."""
+    (wiki / "spaces/secret").mkdir()
+    (wiki / "spaces/secret/x.md").write_text("# X\n\nonlysecret\n")
+    space(wiki, "secret", "@artemis:owns, carol:owns")
     assert client.post("/groups/apollo/rename", data={"name": "artemis"}, headers=HOST).status_code == 303
-    assert section(wiki, "group artemis") == ["owners = alice", "was = apollo"]
+    assert space(wiki, "secret") == "carol:owns" and space(wiki, "launch") == "@artemis:writes, carol:owns"
+    sign_in(client, "bob")
+    assert until(lambda: "onlylaunch" in page(client, "/page/spaces/launch/roadmap"))
+    assert client.get("/page/spaces/secret/x", headers=HOST).status_code == 404
 
 
-def test_a_rename_is_its_owners_and_an_admins(client, wiki, apollo):
-    files = lambda: {p.relative_to(wiki).as_posix(): p.read_bytes() for p in wiki.rglob("*")
-                     if p.is_file() and not p.relative_to(wiki).as_posix().startswith((".git/", ".zone/"))}
-    before, head, settings_before = files(), git(wiki, "rev-parse", "HEAD"), config(wiki)
+def test_a_rename_is_its_owners_and_an_admins(client, wiki, launch):
+    before, head, settings_before = files(wiki), git(wiki, "rev-parse", "HEAD"), config(wiki)
     rename = lambda group, name, **more: client.post(f"/groups/{group}/rename", data={"name": name, **more}, headers=HOST)
-    # A name that is taken, or the same, or none: nothing moves.
-    for name, says in (("dev", "is taken"), ("ghosts", "is taken"), ("program", "is taken"), ("apollo", "already"), ("No Name", "a group's name")):
+    # A name that is taken, or the same, or none: nothing changes.
+    for name, says in (("dev", "already"), ("program", "already"), ("apollo", "already"), ("No Name", "a group's name")):
         resp = rename("apollo", name)
-        assert resp.status_code in (400, 409) and says in html.unescape(resp.get_data(as_text=True)), name
+        assert resp.status_code in (400, 409) and says in said(resp), name
     # Who doesn't own it: a member, someone else, a viewer; and a group without an owner.
     for who in ("bob", "carol", "vera"):
         sign_in(client, who)
@@ -389,8 +431,9 @@ def test_a_rename_is_its_owners_and_an_admins(client, wiki, apollo):
     sign_in(client, "carol")
     assert rename("dev", "theirs").status_code == 404                    # carol is in dev, which is an admin's
     assert rename("nosuch", "theirs").status_code == 404
-    assert files() == before and git(wiki, "rev-parse", "HEAD") == head and config(wiki) == settings_before
-    # An admin renames any group, on Groups, and sees nothing of its pages by it.
+    assert files(wiki) == before and git(wiki, "rev-parse", "HEAD") == head and config(wiki) == settings_before
+    assert space(wiki, "launch") == "@apollo:writes, carol:owns"
+    # An admin renames any group, on Groups, and sees nothing of the spaces it is in by it.
     sign_in(client, "dana")
     body = page(client)
     assert 'action="/groups/apollo/rename"' in body and 'action="/groups/dev/rename"' in body
@@ -399,13 +442,26 @@ def test_a_rename_is_its_owners_and_an_admins(client, wiki, apollo):
     assert resp.status_code == 303 and resp.headers["Location"] == "/groups?done=renamed&group=core"
     assert "The group is called core now" in page(client, resp.headers["Location"])
     assert section(wiki, "user carol") == ["groups = core"] and section(wiki, "group product") == ["includes = core, design"]
-    assert (wiki / "spaces/core/notes.md").read_text() == "# Dev notes\n\nonlydev\n" and not (wiki / "spaces/dev").exists()
-    assert client.get("/page/spaces/core/notes", headers=HOST).status_code == 404
+    assert space(wiki, "dev") == "@core:writes" and (wiki / "spaces/dev/notes.md").exists() and not (wiki / "spaces/core").exists()
+    assert client.get("/page/spaces/dev/notes", headers=HOST).status_code == 404
     assert "Dev notes" not in page(client, "/search?q=onlydev")
     resp = rename("core", "apollo")                                      # refused on Groups, which says why
-    assert resp.status_code in (400, 409) and "is taken" in resp.get_data(as_text=True) and "<h1>Groups</h1>" in resp.get_data(as_text=True)
+    assert resp.status_code in (400, 409) and "already" in said(resp) and "<h1>Groups</h1>" in said(resp)
     sign_in(client, "carol")
-    assert until(lambda: "onlydev" in page(client, "/page/spaces/core/notes"))
+    assert until(lambda: "onlydev" in page(client, "/page/spaces/dev/notes"))
+
+
+def test_groups_names_a_groups_spaces_only_to_who_is_in_them(client, wiki, launch):
+    """Each group on Groups says which spaces name it, of those the viewer
+    is in: no space is named to someone outside it, an admin managing the
+    group neither."""
+    row = lambda body, g: body.split(f'data-group="{g}"', 1)[1].split("</li>", 1)[0]
+    assert "in launch" in row(page(client), "apollo")
+    sign_in(client, "dana")
+    assert "launch" not in page(client)
+    sign_in(client, "carol")
+    assert "launch" not in row(page(client), "dev")
+    assert "in dev" in row(page(client), "dev")                           # dev's space, which names @dev and which she is in
 
 
 def test_who_is_in_a_group_says_by_which_way_and_a_large_one_is_counted(client, wiki, monkeypatch):
@@ -427,17 +483,17 @@ def test_who_is_in_a_group_says_by_which_way_and_a_large_one_is_counted(client, 
     assert who(body, "product") == "9 people (everyone in design and dev, and 1 named on it)"
 
 
-def test_a_member_leaves_a_group(client, wiki):
+def test_a_member_leaves_a_group(client, wiki, launch):
     """Who is in a group someone owns takes themselves out on /groups: only
-    themselves, only a group named on them, and not one an admin keeps."""
+    themselves, only a group named on them, and not one an admin keeps;
+    they are no longer in the spaces they were in by it."""
     leave = lambda group: client.post(f"/groups/{group}/leave", headers=HOST)
-    sign_in(client, "alice")
-    make(client, "apollo", "bob, carol")
     assert 'action="/groups/apollo/leave"' not in page(client)           # its owner has Manage…, where a group keeps an owner
     assert leave("apollo").status_code == 404
+    assert client.post("/groups/apollo/people", data={"people": "alice, bob, carol", "owners": "alice"}, headers=HOST).status_code == 303
     sign_in(client, "bob")
     assert until(lambda: 'action="/groups/apollo/leave"' in page(client))
-    assert client.get("/groups/apollo", headers=HOST).status_code == 302
+    assert "onlylaunch" in page(client, "/page/spaces/launch/roadmap")
     before = config(wiki)
     assert leave("nosuch").status_code == 404 and leave("dev").status_code == 404   # not his; and dev is an admin's
     assert config(wiki) == before
@@ -447,11 +503,11 @@ def test_a_member_leaves_a_group(client, wiki):
     assert section(wiki, "group apollo") == ["owners = alice"]
     body = html.unescape(page(client, resp.headers["Location"]))
     assert "You are no longer in apollo" in body and 'data-group="apollo"' not in body
-    assert until(lambda: client.get("/groups/apollo", headers=HOST).status_code == 404)
+    assert until(lambda: client.get("/page/spaces/launch/roadmap", headers=HOST).status_code == 404)
     assert leave("apollo").status_code == 404                            # not twice
     # The message is said to nobody it isn't true of.
     sign_in(client, "carol")
-    assert "You are no longer in" not in page(client, "/groups?done=left&group=apollo")
+    assert "You are no longer in apollo" not in html.unescape(page(client, "/groups?done=left&group=apollo"))
     # dev has no owner: carol is in it by an admin's word, and stays.
     assert 'action="/groups/dev/leave"' not in page(client) and leave("dev").status_code == 404
     # In a group by way of one it includes: there is nothing of it on her to take off.
@@ -468,247 +524,75 @@ def test_a_member_leaves_a_group(client, wiki):
     assert "groups = apollo" in section(wiki, "user vera")
 
 
-def no_commits_of_the_groups_pages(wiki):
-    """From now on git refuses a commit that holds a page of a group's:
-    what a full disk or a broken repository does to one step of a write."""
-    hook = wiki / ".git/hooks/pre-commit"
-    hook.parent.mkdir(exist_ok=True)
-    hook.write_text("#!/bin/sh\nif git diff --cached --name-only | grep -q '^spaces/[^~]'; then echo 'no room' >&2; exit 1; fi\n")
-    hook.chmod(0o755)
-    return hook
-
-
-def test_a_rename_says_that_a_file_stayed_behind(client, wiki, apollo):
-    """Something is in the way where the group's task lists would go (put
-    there while the pages moved): the rename goes on, as its pages are in the
-    new folder, and says that a file stayed in the old one."""
-    hook = wiki / ".git/hooks/pre-commit"
-    hook.parent.mkdir(exist_ok=True)
-    hook.write_text("#!/bin/sh\n[ -d spaces/artemis ] && [ ! -L spaces/artemis/_tasks ] && ln -s /nowhere spaces/artemis/_tasks\nexit 0\n")
-    hook.chmod(0o755)
-    resp = client.post("/groups/apollo/rename", data={"name": "artemis"}, headers=HOST)
-    body = html.unescape(resp.get_data(as_text=True))
-    assert resp.status_code == 500 and "The group is called artemis now" in body
-    assert "the group's pages are in spaces/artemis/, but a file stayed in spaces/apollo/" in body
-    assert section(wiki, "user bob") == ["groups = artemis"] and section(wiki, "group artemis") == ["owners = alice", "was = apollo"]
-    assert (wiki / "spaces/artemis/roadmap.md").exists() and (wiki / "spaces/apollo/_tasks/lists.json").exists()
-
-
-def test_a_rename_whose_commit_fails_is_made_all_the_same(client, wiki, apollo):
-    """The folder's move is made but git doesn't take it: the rename goes on
-    to the settings, or the pages were in a folder of no group, seen by no
-    one. It says that the change isn't committed."""
-    hook = no_commits_of_the_groups_pages(wiki)
-    resp = client.post("/groups/apollo/rename", data={"name": "artemis"}, headers=HOST)
-    body = html.unescape(resp.get_data(as_text=True))
-    assert resp.status_code == 500 and "The group is called artemis now" in body and "written but not committed" in body
-    assert section(wiki, "user bob") == ["groups = artemis"] and section(wiki, "group artemis") == ["owners = alice", "was = apollo"]
-    assert not (wiki / "spaces/apollo").exists() and (wiki / "spaces/artemis/roadmap.md").exists()
-    assert (wiki / "plans.md").read_text() == "# Plans\n\nSee [[spaces/artemis/roadmap|spaces/apollo/roadmap]].\n"
-    assert "spaces/artemis/roadmap.md" in git(wiki, "status", "--porcelain")     # in the Uncommitted list
-    for who in ("alice", "bob"):                                         # its people see all of it, under the new name
-        sign_in(client, who)
-        assert until(lambda: client.get("/page/spaces/artemis/roadmap", headers=HOST).status_code == 200)
-        assert client.get("/spaces/artemis/_assets/spare.png", headers=HOST).data == b"spare"
-        assert "The group artemis's list" in page(client, "/tasks?list=launch")
-    sign_in(client, "carol")
-    assert client.get("/page/spaces/artemis/roadmap", headers=HOST).status_code == 404
-    # Once git works again the next write there commits it.
-    hook.unlink()
-    sign_in(client, "alice")
-    assert client.post("/api/save/spaces/artemis/notes", data={"content": "# Notes\n\nmore\n"}, headers=HOST).status_code == 200
-    git(wiki, "add", "-A")
-    git(wiki, "commit", "-q", "-m", "What was left")
-    assert git(wiki, "status", "--porcelain") == ""
-
-
-def test_a_rename_that_cannot_move_the_folder_changes_nothing(client, wiki, apollo):
-    """A page of the group has text not in git yet, and git doesn't take it:
-    nothing may move, its lists (in its folder) neither, and everything is
-    as it was."""
-    (wiki / "spaces/apollo/notes.md").write_text("# Notes\n\nnot in git yet\n")
-    no_commits_of_the_groups_pages(wiki)
-    before = config(wiki)
-    resp = client.post("/groups/apollo/rename", data={"name": "artemis"}, headers=HOST)
-    assert resp.status_code >= 400 and "nothing was changed" in html.unescape(resp.get_data(as_text=True))
-    assert config(wiki) == before
-    assert (wiki / "spaces/apollo/roadmap.md").exists() and not (wiki / "spaces/artemis").exists()
-    assert (wiki / "spaces/apollo/notes.md").read_text() == "# Notes\n\nnot in git yet\n"
-    assert (wiki / "plans.md").read_text() == "# Plans\n\nSee [[spaces/apollo/roadmap]].\n"
-    assert git(wiki, "log", "-1", "--format=%s").strip() == "The group's files"
-    for who in ("alice", "bob"):
-        sign_in(client, who)
-        assert "The group apollo's list" in page(client, "/tasks?list=launch")
-        assert client.get("/page/spaces/apollo/roadmap", headers=HOST).status_code == 200
-
-
 # ── A group ended ────────────────────────────────────────────────────────────
 
 def remove(client, group, **data):
     return client.post(f"/groups/{group}/remove", data=data, headers=HOST)
 
 
-def said(resp):
-    return html.unescape(resp.get_data(as_text=True))
-
-
-def test_a_list_of_the_group_keeps_it(client, wiki, apollo):
-    """A list has its own owners: the group isn't removed while it has one,
-    and nothing changes."""
-    before, head = config(wiki), git(wiki, "rev-parse", "HEAD")
-    resp = remove(client, "apollo", pages="delete")
-    assert resp.status_code == 409 and "The group has a task list (#launch)" in said(resp)
-    assert "The group has a task list (#launch)" in page(client)          # said under Manage… too
-    assert config(wiki) == before and git(wiki, "rev-parse", "HEAD") == head and (wiki / "spaces/apollo/roadmap.md").exists()
-
-
-@pytest.fixture()
-def free(client, wiki, apollo):
-    """apollo with nothing left that keeps it: its list is for everyone, and program no longer includes it."""
-    assert client.post("/tasks/list-for", data={"list": "launch", "for": ""}, headers=HOST).status_code == 302
+def test_a_groups_end_takes_its_entries_out_of_every_list(client, wiki, launch):
+    """Remove asks nothing of pages (a group has none): the group goes from
+    the settings, and its entries from every space's list, in the same
+    operation. A space it alone owned is left without an owner and stays as
+    it is for its other members; nothing moves, and the group's people who
+    are in it by no other entry no longer see it."""
+    (wiki / "spaces/crew").mkdir()
+    (wiki / "spaces/crew/rota.md").write_text("# Rota\n\nonlycrew\n")
+    space(wiki, "crew", "@apollo:owns, carol:writes")
     sign_in(client, "dana")
     assert client.post("/groups/includes", data={"group": "program", "includes": ""}, headers=HOST).status_code == 303
     sign_in(client, "alice")
     assert until(lambda: 'action="/groups/apollo/remove"' in page(client))
-
-
-def test_a_group_with_pages_asks_what_becomes_of_them(client, wiki, free):
     body = page(client)
-    assert 'name="pages" value="move" required' in body and 'name="pages" value="delete" required' in body
-    assert 'name="folder" value="apollo"' in body and "3 pages will be seen and changed by everyone" in body
-    before, head = config(wiki), git(wiki, "rev-parse", "HEAD")
+    assert 'name="pages"' not in body and "a space it alone owned is left without an owner" in body
+    before, head = files(wiki), git(wiki, "rev-parse", "HEAD")
     resp = remove(client, "apollo")
-    assert resp.status_code == 400 and "say what becomes of them" in said(resp)
-    # Where they can't go: a folder there is, one that isn't the shared wiki's, one Zonewiki skips.
-    (wiki / "taken").mkdir()
-    (wiki / "taken/x.md").write_text("# X\n")
-    for folder, why in (("taken", "There is a folder"), ("spaces/~alice/apollo", "no folder of the shared wiki"),
-                        ("spaces/dev/apollo", "no folder of the shared wiki"), ("_hidden", "can't go in folders")):
-        resp = remove(client, "apollo", pages="move", folder=folder)
-        assert resp.status_code in (400, 409) and why in said(resp), folder
-    assert config(wiki) == before and git(wiki, "rev-parse", "HEAD") == head and (wiki / "spaces/apollo/roadmap.md").exists()
-
-
-def test_a_groups_rename_carries_every_watch_along(client, wiki, apollo):
-    """The place moves whole: a watch of its folder, of a page and of a
-    folder in it that holds no page are under the group's new name."""
-    import json
-    for what in ({"folder": "spaces/apollo"}, {"folder": "spaces/apollo/later"}, {"page": "spaces/apollo/roadmap"}):
-        assert client.post("/watch", data=what, headers=HOST).status_code == 303
-    assert client.post("/groups/apollo/rename", data={"name": "artemis"}, headers=HOST).status_code == 303
-    assert sorted(json.loads((wiki / ".zone/watch/alice.json").read_text())["watch"]) == [
-        "spaces/artemis/", "spaces/artemis/later/", "spaces/artemis/roadmap"]
-
-
-def test_a_groups_end_carries_every_watch_to_the_wiki(client, wiki, free):
-    """The place moves whole, as in a rename: a watch of its folder, of a
-    page and of a folder in it that holds no page are where the pages are."""
-    import json
-    for what in ({"folder": "spaces/apollo"}, {"folder": "spaces/apollo/later"}, {"page": "spaces/apollo/roadmap"}):
-        assert client.post("/watch", data=what, headers=HOST).status_code == 303
-    assert remove(client, "apollo", pages="move", folder="archive").status_code == 303
-    assert sorted(json.loads((wiki / ".zone/watch/alice.json").read_text())["watch"]) == [
-        "archive/", "archive/later/", "archive/roadmap"]
-
-
-def test_its_pages_go_to_the_wiki(client, wiki, free):
-    """Moved: the pages are in a folder of the shared wiki, the home too,
-    links to them follow, the file a page shows goes along, and everyone
-    sees them; the group is gone from the settings, and its name stays its
-    own (its folder has a history)."""
-    resp = remove(client, "apollo", pages="move", folder="")
-    assert resp.status_code == 303 and resp.headers["Location"] == "/groups?done=removed&group=apollo&folder=apollo&pages="
-    assert "Removed the group apollo: its pages are in apollo/ now, for everyone" in page(client, resp.headers["Location"])
+    assert resp.status_code == 303 and resp.headers["Location"] == "/groups?done=removed&group=apollo"
+    assert "Removed the group apollo. No space's member list names it any more." in html.unescape(page(client, resp.headers["Location"]))
     assert "[group apollo]" not in config(wiki) and section(wiki, "user alice") == [] and section(wiki, "user bob") == []
-    assert not (wiki / "spaces/apollo").exists()
-    assert (wiki / "apollo/roadmap.md").read_text() == "# Roadmap\n\n![plan](/_assets/plan.png) [[apollo/notes]]\n"
-    assert (wiki / "apollo/index.md").exists() and (wiki / "_assets/plan.png").read_bytes() == b"plan"
-    assert (wiki / "plans.md").read_text() == "# Plans\n\nSee [[apollo/roadmap]].\n"
-    assert git(wiki, "status", "--porcelain") == ""
-    sign_in(client, "carol")                                              # was no member: sees them now
-    assert until(lambda: client.get("/page/apollo/roadmap", headers=HOST).status_code == 200)
-    assert client.get("/page/spaces/apollo/roadmap", headers=HOST).status_code in (302, 404)
-    assert "apollo" not in page(client)
-    resp = make(client, "apollo")
-    assert resp.status_code in (400, 409) and "is taken" in said(resp)
+    assert space(wiki, "launch") == "carol:owns" and space(wiki, "crew") == "carol:writes"
+    assert files(wiki) == before and git(wiki, "rev-parse", "HEAD") == head
+    for who, sees in (("alice", False), ("bob", False), ("carol", True), ("dana", False)):
+        sign_in(client, who)
+        assert until(lambda: ("onlycrew" in page(client, "/page/spaces/crew/rota")) == sees), who
+        assert ("onlylaunch" in page(client, "/page/spaces/launch/roadmap")) == sees, who
+    # A group made later as apollo is in none of it.
+    sign_in(client, "bob")
+    assert make(client, "apollo").status_code == 303
+    assert until(lambda: "👥 apollo" in page(client))
+    assert client.get("/page/spaces/crew/rota", headers=HOST).status_code == 404
 
 
-def test_no_page_of_the_group_becomes_a_guide_by_its_move(client, wiki, free):
-    """Who manages a group moves its pages whoever wrote them, but none
-    lands where only an admin writes (adminsOnly): on a page a shared guide
-    pulls in, which every user's assistant would follow. Nor does a rename
-    take one there. Anywhere else they go."""
-    (wiki / "AGENTS.md").write_text("# How we write\n\n@space/roadmap.md\n@spaces/artemis/roadmap.md\n")
-    git(wiki, "add", "-A")
-    git(wiki, "commit", "-q", "-m", "The guide")
-    time.sleep(1.1)                    # what the guides pull in is looked up at most once a second
-    before, head = config(wiki), git(wiki, "rev-parse", "HEAD")
-    resp = remove(client, "apollo", pages="move", folder="space")
-    assert resp.status_code == 403 and "space/roadmap" in said(resp) and "guide" in said(resp), said(resp)
-    resp = client.post("/groups/apollo/rename", data={"name": "artemis"}, headers=HOST)
-    assert resp.status_code == 403 and "spaces/artemis/roadmap" in said(resp), said(resp)
-    assert config(wiki) == before and git(wiki, "rev-parse", "HEAD") == head
-    assert (wiki / "spaces/apollo/roadmap.md").exists() and not (wiki / "space").exists() and not (wiki / "spaces/artemis").exists()
-    assert remove(client, "apollo", pages="move", folder="elsewhere").status_code == 303
-    assert (wiki / "elsewhere/roadmap.md").exists()
-
-
-def test_its_pages_are_deleted(client, wiki, free):
-    resp = remove(client, "apollo", pages="delete")
-    assert resp.status_code == 303
-    assert "deleted its pages (they are in git still" in page(client, resp.headers["Location"])
-    assert not (wiki / "spaces/apollo").exists() and not (wiki / "apollo").exists()
-    assert "[group apollo]" not in config(wiki) and section(wiki, "user bob") == []
-    assert git(wiki, "status", "--porcelain") == ""
-    log = git(wiki, "log", "-3", "--format=%s")
-    assert "Remove the group apollo: its pages" in log
-    assert "Roadmap" in git(wiki, "log", "-p", "-3", "--", "spaces/apollo/roadmap.md")
-    # The link to it is a link to a page there isn't.
-    assert (wiki / "plans.md").read_text() == "# Plans\n\nSee [[spaces/apollo/roadmap]].\n"
-
-
-def test_a_group_without_pages_is_removed_without_a_question(client, wiki):
+def test_a_group_without_spaces_is_removed_too(client, wiki):
     sign_in(client, "alice")
     make(client, "mistake", "bob")
     assert until(lambda: 'action="/groups/mistake/remove"' in page(client))
-    assert "It has no pages." in page(client)
     assert remove(client, "mistake").status_code == 303
     assert "mistake" not in config(wiki)
-    assert make(client, "mistake").status_code == 303                     # never had a folder: free again
+    assert make(client, "mistake").status_code == 303
 
 
-def test_who_removes_a_group(client, wiki, free):
+def test_who_removes_a_group(client, wiki, launch):
+    sign_in(client, "dana")
+    assert client.post("/groups/includes", data={"group": "program", "includes": ""}, headers=HOST).status_code == 303
     before = config(wiki)
     for who in ("bob", "carol", "vera"):                                  # a member, someone else, a viewer
         sign_in(client, who)
-        assert remove(client, "apollo", pages="delete").status_code in (403, 404)
+        assert remove(client, "apollo").status_code in (403, 404)
     sign_in(client, "carol")
-    assert remove(client, "dev", pages="delete").status_code == 404      # in dev, which is an admin's
+    assert remove(client, "dev").status_code == 404                      # in dev, which is an admin's
     assert remove(client, "nosuch").status_code == 404
-    assert config(wiki) == before and (wiki / "spaces/apollo/roadmap.md").exists()
+    assert config(wiki) == before and space(wiki, "launch") == "@apollo:writes, carol:owns"
     # A group another is made of: an owner asks an admin; an admin removes it, and it is out of the larger one.
     sign_in(client, "dana")
     assert client.post("/groups/includes", data={"group": "program", "includes": "apollo, design"}, headers=HOST).status_code == 303
     sign_in(client, "alice")
     assert until(lambda: "is made of apollo" in page(client))
-    resp = remove(client, "apollo", pages="delete")
+    resp = remove(client, "apollo")
     assert resp.status_code == 409 and "The group program is made of apollo" in said(resp)
     sign_in(client, "dana")
-    assert remove(client, "apollo", pages="move", folder="space/apollo").status_code == 303
-    assert section(wiki, "group program") == ["includes = design"] and (wiki / "space/apollo/roadmap.md").exists()
-
-
-def test_a_removal_whose_commit_fails_is_made_all_the_same(client, wiki, free):
-    """The pages moved but git doesn't take the commit: the removal goes on
-    to the settings, or the pages were in the wiki while the group they came
-    from was still there, and says that the change isn't committed."""
-    hook = wiki / ".git/hooks/pre-commit"
-    hook.write_text("#!/bin/sh\nif git diff --cached --name-only | grep -q '^apollo/'; then echo 'no room' >&2; exit 1; fi\n")
-    hook.chmod(0o755)
-    resp = remove(client, "apollo", pages="move")
-    body = said(resp)
-    assert resp.status_code == 500 and "Removed the group apollo" in body and "written but not committed" in body, body[:400]
-    assert "[group apollo]" not in config(wiki) and (wiki / "apollo/roadmap.md").exists() and not (wiki / "spaces/apollo").exists()
+    assert remove(client, "apollo").status_code == 303
+    assert section(wiki, "group program") == ["includes = design"] and space(wiki, "launch") == "carol:owns"
 
 
 def test_what_was_done_is_said_only_to_who_sees_the_group(client, wiki):
@@ -726,8 +610,8 @@ def test_what_was_done_is_said_only_to_who_sees_the_group(client, wiki):
         for link in links:
             group = link.split("group=")[1].split("&")[0]
             body = html.unescape(page(client, link))
-            said = any(text in body for text in (f"Made the group {group}", f"The group is called {group} now",
-                                                 f'<p class="users-done" role="status">{group}'))
-            assert said == (group in sees), (who, link)
+            shown = any(text in body for text in (f"Made the group {group}", f"The group is called {group} now",
+                                                  f'<p class="users-done" role="status">{group}'))
+            assert shown == (group in sees), (who, link)
             if group not in sees:
                 assert "No longer in it" not in body, (who, link)

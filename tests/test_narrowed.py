@@ -463,12 +463,14 @@ def test_change_gives_a_group_only_hers_and_only_with_her_password(client, group
     assert G.SECRET in call(client, access, "read_page", slug=G.DIARY)
 
 
-def test_a_group_of_an_ended_ones_name_is_not_reached_by_its_connection(client, group_wiki):
-    """alice gives a connection only her group apollo. Renamed, the group is
-    the connection's by its new name; ended, its name leaves the connection's
-    limit (only it: no group, never every group), so when she makes a group
-    of that name again (a group without pages frees its name), the old
-    connection reaches nothing of it, though she does."""
+def test_a_groups_rename_and_end_leave_a_connections_spaces_as_they_are(client, group_wiki):
+    """alice gives a connection only the space apollo, whose list names her
+    group apollo. A limit names spaces, not groups: renamed, the group is
+    still the space's by its new name and the limit says apollo as before;
+    ended, its entry leaves the space's list, so alice and the connection
+    are out of it, the limit still apollo (never no space, never every
+    one); and a group she makes later as apollo is in no space by that,
+    so neither she nor the old connection reaches the space."""
     def signed_in():
         client.post("/logout", headers=HOST)
         client.post("/login", data={"username": "alice", "password": "alice-pw"}, headers=HOST)
@@ -482,25 +484,29 @@ def test_a_group_of_an_ended_ones_name_is_not_reached_by_its_connection(client, 
 
     signed_in()
     assert client.post("/groups", data={"name": "apollo"}, headers=HOST).status_code == 303
+    (group_wiki / "spaces/apollo").mkdir()
+    (group_wiki / "spaces/apollo/plan.md").write_text("# Plan wombatquill\n")
+    (group_wiki / ".zone/spaces/apollo").write_text("members = @apollo:writes\n")
     assert until(lambda: '<option value="group:apollo">' in client.get("/tasks", headers=HOST).get_data(as_text=True))   # in effect
     only_apollo = connect(client, "alice", "alice-pw", see=["private", "group:apollo"])
-    everything = connect(client, "alice", "alice-pw")
-    gid = test_oauth.grants(group_wiki)[-2]["id"]
+    gid = test_oauth.grants(group_wiki)[-1]["id"]
     assert test_oauth.reach(group_wiki, gid) == (False, False, ["apollo"])
+    assert "wombatquill" in call(client, only_apollo, "read_page", slug="spaces/apollo/plan")
     signed_in()
     assert until(lambda: client.post("/groups/apollo/rename", data={"name": "zeus"}, headers=HOST).status_code == 303)
-    assert test_oauth.reach(group_wiki, gid) == (False, False, ["zeus"])
-    assert test_oauth.grants(group_wiki)[-1]["groups"] is None
+    assert test_oauth.reach(group_wiki, gid) == (False, False, ["apollo"])
+    assert until(lambda: "wombatquill" in call(client, only_apollo, "read_page", slug="spaces/apollo/plan"))
+    signed_in()
     assert until(lambda: client.post("/groups/zeus/remove", headers=HOST).status_code == 303)
-    assert test_oauth.reach(group_wiki, gid) == (False, False, [])
-    assert test_oauth.grants(group_wiki)[-1]["groups"] is None
-    # zeus again: alice's, not the old connection's.
-    assert until(lambda: client.post("/groups", data={"name": "zeus"}, headers=HOST).status_code == 303)
-    assert until(lambda: client.post("/api/save/spaces/zeus/plan", data={"content": "# Plan wombatquill\n"}, headers=HOST).status_code == 200)
-    assert "wombatquill" in client.get("/page/spaces/zeus/plan", headers=HOST).get_data(as_text=True)
-    assert "wombatquill" not in call(client, only_apollo, "read_page", slug="spaces/zeus/plan")
+    assert test_oauth.reach(group_wiki, gid) == (False, False, ["apollo"])
+    assert until(lambda: "wombatquill" not in call(client, only_apollo, "read_page", slug="spaces/apollo/plan"))
+    # apollo again: a group, in no space by its name.
+    signed_in()
+    assert until(lambda: client.post("/groups", data={"name": "apollo"}, headers=HOST).status_code == 303)
+    assert until(lambda: "👥 apollo" in client.get("/groups", headers=HOST).get_data(as_text=True))
+    assert client.get("/page/spaces/apollo/plan", headers=HOST).status_code == 404
+    assert "wombatquill" not in call(client, only_apollo, "read_page", slug="spaces/apollo/plan")
     assert "wombatquill" not in call(client, only_apollo, "search_wiki", query="wombatquill")
-    assert "wombatquill" in call(client, everything, "read_page", slug="spaces/zeus/plan")
 
 
 def test_without_users_there_is_nothing_to_choose(client, git_wiki_dir, monkeypatch):

@@ -18,9 +18,11 @@ import (
 	"zonewiki/internal/settingsfile"
 )
 
-// SaveConfig writes f, if the settings it makes are good.
+// SaveConfig writes f, if the settings it makes are good, and carries what
+// it does to the users' and groups' names into the spaces' lists
+// (saveConfig).
 func (wk *Wiki) SaveConfig(f *settingsfile.File) error {
-	_, moved, err := wk.saveConfig(f)
+	_, moved, err := wk.saveConfig(f, "", nil)
 	if moved {
 		return fmt.Errorf("not changed: %s changed while this command ran. Run it again.", ConfigName())
 	}
@@ -34,7 +36,16 @@ var errSettingsMoved = errors.New("the settings file changed since it was read")
 // saveConfig: SaveConfig, and the written file's stat, taken while the
 // file is still locked (what a reload has seen: lastStat); moved: the file
 // on disk isn't the one f was read from, and nothing is written.
-func (wk *Wiki) saveConfig(f *settingsfile.File) (st os.FileInfo, moved bool, err error) {
+//
+// Under the same lock, what the change does to the names a space's list
+// may name (spaceentries.go): a user or group it makes has every entry
+// already naming it taken out first, and the file isn't written if that
+// can't be done, nor for a group of a name no group may have
+// (GroupNameKept); after the write a user or group it ends has its entries
+// taken out, and a group renamed (renamed: old → new name, by its
+// operation) its entries carried to the new name. by is who a line of
+// .zone/spaces.log names ("" for Zonewiki or the host).
+func (wk *Wiki) saveConfig(f *settingsfile.File, by string, renamed map[string]string) (st os.FileInfo, moved bool, err error) {
 	if len(f.Lines) == 0 || !strings.HasPrefix(strings.TrimSpace(f.Lines[0]), "#") {
 		header := []string{"# Zonewiki's settings and users (docs/spec/users.md). " +
 			"Zonewiki reloads this file when it changes."}
@@ -74,10 +85,19 @@ func (wk *Wiki) saveConfig(f *settingsfile.File) (st os.FileInfo, moved bool, er
 	if string(b) != f.Read {
 		return nil, true, errSettingsMoved
 	}
+	before := SettingsOf(f.Read)
+	if err := keptNameCome(before, s); err != nil {
+		return nil, false, fmt.Errorf("not changed: %w", err)
+	}
+	come, gone := namesChange(before, s)
+	if err := wk.takeOutEntries(by, come); err != nil {
+		return nil, false, fmt.Errorf("not changed: the spaces' member lists that already name %s can't be changed: %w", strings.Join(come, ", "), err)
+	}
 	if err := settingsfile.Write(wk.ConfigPath(), f.Text()); err != nil {
 		return nil, false, err
 	}
 	st, err = os.Stat(wk.ConfigPath())
+	wk.entriesAfter(by, gone, renamed, s)
 	return st, false, err
 }
 
@@ -201,6 +221,12 @@ func LeftGroup(before, now *Settings, group string) []string {
 // the second (it takes effect once the requests running end, this one
 // too). The log names user as who made it.
 func (wk *Wiki) ChangeSettings(user string, edit func(f *settingsfile.File) error) error {
+	return wk.changeSettings(user, nil, edit)
+}
+
+// changeSettings: ChangeSettings, renamed saying which groups the change
+// renames (old → new name), so the spaces' lists carry them (saveConfig).
+func (wk *Wiki) changeSettings(user string, renamed map[string]string, edit func(f *settingsfile.File) error) error {
 	f, err := ReadConfigFile(wk.ConfigPath())
 	if err != nil {
 		return err
@@ -212,7 +238,9 @@ func (wk *Wiki) ChangeSettings(user string, edit func(f *settingsfile.File) erro
 	if err := edit(f); err != nil {
 		return err
 	}
-	if err := wk.SaveConfig(f); err != nil {
+	if _, moved, err := wk.saveConfig(f, user, renamed); moved {
+		return fmt.Errorf("not changed: %s changed while this was saved. Try again.", ConfigName())
+	} else if err != nil {
 		return err
 	}
 	wk.settingsAuthor.Store(&user)

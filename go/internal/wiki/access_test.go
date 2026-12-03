@@ -852,42 +852,14 @@ func TestWindowsReadsNoNameAsAnother(t *testing.T) {
 	}
 }
 
-// A name a group went by is its own to take back, and no other group's: not
-// a new group's, nor another's renamed, though the name's folder has no
-// history yet. A group that went by a name and was renamed before it had a
-// page left the name free, and took it back with the next group's past
-// once that one had moved on. Two groups that went by one name (a wiki
-// from before) take it back neither.
-func TestANameAGroupWentByIsTakenForOthers(t *testing.T) {
-	wk := wikitest.New(t, nil)
-	s := wk.Settings()
-	s.Was = map[string][]string{"zzz": {"finance"}}
-	if !wk.GroupNameTaken(s, "finance", "") {
-		t.Error("a new group takes a name zzz went by")
-	}
-	if !wk.GroupNameTaken(s, "finance", "people") {
-		t.Error("another group's rename takes a name zzz went by")
-	}
-	if wk.GroupNameTaken(s, "finance", "zzz") {
-		t.Error("zzz can't take its own name back")
-	}
-	if wk.GroupNameTaken(s, "fresh", "") {
-		t.Error("a name nothing went by is taken")
-	}
-	s.Was["people"] = []string{"finance"}
-	if !wk.GroupNameTaken(s, "finance", "zzz") || !wk.GroupNameTaken(s, "finance", "people") {
-		t.Error("one of two groups that went by a name takes it back")
-	}
-}
-
-// A connection given only some of its user's groups keeps them by name (in
-// .zone/grants, and an open authorization code in memory): a rename
-// carries the name, and a group's end takes it out, so a later group of
-// that name isn't the old connection's. "Only it" becomes no group, an
-// empty list, never nil, which is every group; a limit of every group
-// stays nil.
-func TestAGroupsEndAndRenameReachTheConnectionsGivenIt(t *testing.T) {
+// A connection given only some spaces keeps them by name (in .zone/grants,
+// and an open authorization code in memory): a group's rename and end
+// change no limit, as a group is people and a limit names spaces. Ended,
+// the group leaves the space dev's list; made again by alice, it is in no
+// space by its name, so neither she nor a connection reaches dev by it.
+func TestAGroupsEndAndRenameLeaveTheConnectionsAsTheyAre(t *testing.T) {
 	wk, _ := wikitest.ConfigWiki(t, "[user alice]\npassword = "+wiki.HashPassword("p")+"\ngroups = dev, ops\nrole = admin\n")
+	wikitest.WritePage(t, wk, "spaces/dev/plan.md")
 	alice := wiki.AsUser("alice")
 	only := func(g ...string) wiki.Less { return wiki.Less{Groups: &g} }
 	for client, l := range map[string]wiki.Less{"dev": only("dev"), "both": only("dev", "ops"), "ops": only("ops"), "all": {NoPrivate: true}} {
@@ -896,7 +868,8 @@ func TestAGroupsEndAndRenameReachTheConnectionsGivenIt(t *testing.T) {
 		}
 	}
 	wk.AuthCodes.ByHash["code"] = wiki.AuthCode{User: "alice", Less: only("dev")}
-	limits := func(want map[string][]string) {
+	want := map[string][]string{"dev": {"dev"}, "both": {"dev", "ops"}, "ops": {"ops"}}
+	limits := func() {
 		t.Helper()
 		grants, err := wk.ReadGrants()
 		if err != nil || len(grants) != 4 {
@@ -904,42 +877,35 @@ func TestAGroupsEndAndRenameReachTheConnectionsGivenIt(t *testing.T) {
 		}
 		for _, g := range grants {
 			w, limited := want[g.Client]
-			switch {
-			case !limited && g.Groups != nil:
-				t.Errorf("%s: every group became %v", g.Client, *g.Groups)
-			case limited && (g.Groups == nil || !slices.Equal(*g.Groups, w) || *g.Groups == nil):
+			if limited != (g.Groups != nil) || limited && !slices.Equal(*g.Groups, w) {
 				t.Errorf("%s: %v, want %q", g.Client, g.Groups, w)
 			}
-			if g.Client == "all" && !g.NoPrivate {
-				t.Errorf("all: lost what else it was given less")
-			}
 		}
-		if c := wk.AuthCodes.ByHash["code"].Less; c.Groups == nil || !slices.Equal(*c.Groups, want["dev"]) || *c.Groups == nil {
-			t.Errorf("the open code: %v, want %q", c.Groups, want["dev"])
+		if c := wk.AuthCodes.ByHash["code"].Less; c.Groups == nil || !slices.Equal(*c.Groups, want["dev"]) {
+			t.Errorf("the open code: %v", c.Groups)
 		}
 	}
 	if _, err := wk.RenameGroupOp(alice, "ops", "apollo"); err != nil {
 		t.Fatal(err)
 	}
-	limits(map[string][]string{"dev": {"dev"}, "both": {"dev", "apollo"}, "ops": {"apollo"}})
-	if _, err := wk.RemoveGroupOp(alice, "dev", "", ""); err != nil {
+	limits()
+	if err := wk.RemoveGroupOp(alice, "dev"); err != nil {
 		t.Fatal(err)
 	}
-	limits(map[string][]string{"dev": {}, "both": {"apollo"}, "ops": {"apollo"}})
-	// A new group of the ended one's name: alice is in it, and the
-	// connection that was given only the old one doesn't reach it.
+	limits()
 	if _, err := wk.MakeGroupOp(alice, "dev", ""); err != nil {
 		t.Fatal(err)
 	}
+	wk.ReloadSettings()
 	dev, _ := wk.PlaceAt(wiki.GroupFolder("dev"))
+	if !wk.Settings().MemberOf("alice", "dev") || dev.Sees(wk, alice) {
+		t.Error("alice, in the new group dev, is in the space dev by its name alone")
+	}
 	grants, _ := wk.ReadGrants()
 	for _, g := range grants {
-		if reaches := dev.Sees(wk, g.Less.Asker("alice")); reaches != (g.Client == "all") {
-			t.Errorf("%s reaches the new dev: %v", g.Client, reaches)
+		if dev.Sees(wk, g.Less.Asker("alice")) {
+			t.Errorf("%s reaches the space dev", g.Client)
 		}
-	}
-	if !dev.Sees(wk, alice) {
-		t.Error("alice doesn't see her new group")
 	}
 }
 
