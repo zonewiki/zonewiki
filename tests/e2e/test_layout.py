@@ -715,7 +715,7 @@ def test_page_menu(page, wiki):
     page.keyboard.press("Enter")
     expect(page.locator("#page-rename-dialog")).to_be_visible()
     expect(page.locator("#page-rename-dialog")).to_contain_text('A page named "other" already exists')
-    expect(page).not_to_have_url(re.compile("rename_error"))   # waits: page.url may be a moment behind the dialog
+    expect(page).not_to_have_url(re.compile("rename_name"))   # waits: page.url may be a moment behind the dialog
     page.keyboard.press("Escape")
     # Delete… asks first.
     more.click()

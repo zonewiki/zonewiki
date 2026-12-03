@@ -117,13 +117,7 @@ func (wk *Wiki) MoveQuicknote(user Asker, slug, folder, name string, keepDate bo
 		date = NoteDate(slug)
 	}
 	newSlug := mdtext.PromotedSlug(folder, name, date)
-	if newSlug == "" {
-		return "", false, Refuse(msgNotePageNameMissing)
-	}
-	if wk.IsQuicknote(newSlug) {
-		return "", false, Refuse(msgNoteNameStillNote)
-	}
-	if err := wk.checkTarget(user, slug, newSlug, yes); err != nil {
+	if err := wk.CheckQuicknoteMove(user, slug, newSlug, yes); err != nil {
 		return "", false, err
 	}
 	kept, err := wk.keepPending(oldPath, slug)
@@ -135,6 +129,22 @@ func (wk *Wiki) MoveQuicknote(user Asker, slug, folder, name string, keepDate bo
 		return "", kept, err
 	}
 	return newSlug, kept, err // moved, links left or not
+}
+
+// CheckQuicknoteMove: why the note slug, which user may change (the door
+// asked: NotePath), can't move into the wiki as newSlug (mdtext.PromotedSlug
+// of the dialog's folder and name; "" for no name), if not: no name, a name
+// that is still a note's, any reason a rename gives (checkTarget, yes as
+// for CheckRename). The page view puts Move to wiki's refusal and question
+// again from it, of the name alone.
+func (wk *Wiki) CheckQuicknoteMove(user Asker, slug, newSlug, yes string) error {
+	switch {
+	case newSlug == "":
+		return Refuse(msgNotePageNameMissing)
+	case wk.IsQuicknote(newSlug):
+		return Refuse(msgNoteNameStillNote)
+	}
+	return wk.checkTarget(user, slug, newSlug, yes)
 }
 
 var headingTextRE = regexp.MustCompile(`(?m)^#{1,6}[ \t]+(.+?)[ \t]*#*[ \t]*$`)

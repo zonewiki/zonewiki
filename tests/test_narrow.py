@@ -249,6 +249,25 @@ def test_the_question_is_the_servers_not_the_links(client, wiki):
     assert fake not in body and not question(body) and 'name="confirmed"' not in body
 
 
+def test_a_refusal_is_the_servers_not_the_links(client, wiki):
+    """Nor can a link put a refusal of its own in the rename dialog, the
+    editor's rename bar or Move to wiki's: what a dialog refuses is said
+    again from the name the redirect carries, and the page to link from
+    typed is in its field alone, never in a sentence."""
+    fake = "Nobody new will see it: the same people see it there."
+    note = note_of(client, "Standup")
+    for url in (f"/page/plans?rename_name=plans-2026&rename_error={quote(fake)}", f"/edit/plans?rename_name=plans-2026&rename_error={quote(fake)}",
+                f"/page/{note}?promote_to=standup&promote_error={quote(fake)}"):
+        body = client.get(url, headers=HOST).get_data(as_text=True)
+        assert fake not in body and not error_in(body, "page-rename-dialog") and not error_in(body, "page-promote-dialog"), url
+    body = client.get("/page/plans?rename_name=spaces/dev/roadmap", headers=HOST).get_data(as_text=True)
+    assert error_in(body, "page-rename-dialog") == 'A page named "spaces/dev/roadmap" already exists', body
+    body = client.get("/edit/plans?rename_name=spaces/dev/roadmap", headers=HOST).get_data(as_text=True)
+    assert error_in(body, "rename-bar") == 'A page named "spaces/dev/roadmap" already exists', body
+    body = client.get(f"/page/{note}?promote_to=standup&promote_link={quote(fake)}", headers=HOST).get_data(as_text=True)
+    assert error_in(body, "page-promote-dialog") == "There is no page of that name to link from", body
+
+
 def test_a_yes_is_to_the_question_it_answers(client, wiki):
     """A yes carries its question's digest: a member list changed between
     the question and the yes asks again, in the rename dialog, Share… and

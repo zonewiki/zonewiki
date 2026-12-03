@@ -62,6 +62,7 @@ It points every link to `slug` on `on` at `target` and redirects to `target`'s p
 
 A name in another place (who sees the page changes) comes back with `rename_name` (the name alone; the page view or editor puts its question again) until `confirmed` is the yes to that question, `<name>#<digest of its text>`; a question changed since is asked again.
 `share_to=<name>#<digest>` from Share… and Make shared…, which showed that name's question, is the name and the yes at once, while that name is still one they offer.
+A refusal comes back with `rename_name` too, the refusal said again from the name.
 
 ### Note routes
 
@@ -69,7 +70,7 @@ A name in another place (who sees the page changes) comes back with `rename_name
 |--------|-----------------------|-------------------------------------------------|
 | GET    | `/notes`              | Auto-generated index of all notes, newest first, with a filter box (`?q=`) that searches notes only |
 | POST   | `/api/notes`          | Create a new note (`<timestamp>_<slug>.md`); returns `{ slug }`. |
-| POST   | `/promote/<slug>`     | Move a note to the wiki (see Notes → Move to wiki): fields `folder`, `name`, `keep_date`, `link_from`, `confirmed`; redirects to the new page, back with `?promote_to=…&promote_link=…` to be asked, or with `?promote_error=…` |
+| POST   | `/promote/<slug>`     | Move a note to the wiki (see Notes → Move to wiki): fields `folder`, `name`, `keep_date`, `link_from`, `confirmed`; redirects to the new page, or back with `?promote_to=…&promote_link=…`, the refusal or the question said again from them |
 | POST   | `/append/<slug>`      | Append a note to a page as a section (see Notes → Append to page): fields `page`, `heading`; redirects to the section, or back with `?append_error=…` |
 
 ### Search and the page list

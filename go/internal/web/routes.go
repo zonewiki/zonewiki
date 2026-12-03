@@ -482,13 +482,13 @@ func (sv *Server) editViewOf(rq *wiki.Req, a *editAsked, left *leftDraftView) *e
 		HasSection: hasSection, Section: section, SectionHeading: heading, StartChar: start, EndChar: end, FileHash: fileHash,
 		// A visitor (a public wiki) edits and makes pages, and moves none.
 		CanRename: editable && !sv.wk.IsProtected(slug) && rq.User.Name != wiki.Visitor, CanDelete: editable && !sv.wk.IsProtected(slug) && rq.User.Name != wiki.Visitor,
-		Git: sv.wk.Cfg.GitEnabled, RenameError: q.Get("rename_error"), RenameName: q.Get("rename_name"), LeftDraft: left,
+		Git: sv.wk.Cfg.GitEnabled, LeftDraft: left,
 		PrivateOffer: offer.private, OfferGroup: offer.group, OfferOn: offer.on, SameName: offer.sameName, LinkOn: q.Get("on"), Paste: sv.pasteHint(rq, q.Get("paste"), q.Get("copied") == "1"),
 		TaskLists:      slices.Sorted(maps.Keys(rq.TaskLists(sv.wk))),
 		BreadcrumbHTML: sv.buildBreadcrumb(rq, slug, a.title, "", "", extra),
 		TasksHTML:      sv.editorTasksHTML(rq, slug)}
 	if v.CanRename {
-		v.RenameName, v.RenameAsk, v.RenameConfirm = sv.renameAsk(rq.Who(), slug, v.RenameName, v.RenameError)
+		v.RenameName, v.RenameAsk, v.RenameConfirm, v.RenameError = sv.renameAsk(rq.Who(), slug, q.Get("rename_name"))
 	}
 	return v
 }
@@ -897,7 +897,9 @@ func (sv *Server) renamePage(w http.ResponseWriter, r *http.Request) {
 		case pe.Kind == wiki.RefusedUnchanged:
 			http.Redirect(w, r, back, http.StatusFound)
 		default:
-			http.Redirect(w, r, back+"?rename_name="+quote(newSlug)+"&rename_error="+url.QueryEscape(pe.Text()), http.StatusFound)
+			// The name alone here too: the dialog says the refusal again
+			// from it (renameAsk), so no words of a request are shown.
+			http.Redirect(w, r, back+"?rename_name="+quote(newSlug), http.StatusFound)
 		}
 		return
 	}
@@ -932,36 +934,31 @@ func (sv *Server) promotePage(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	back := mdtext.PathURL("page", slug) + "?promote_error="
 	rawLink := strings.TrimSpace(r.PostFormValue("link_from"))
-	linkSlug, linkPath := "", ""
-	if rawLink != "" {
-		linkSlug = sv.wk.PageFromInput(rawLink)
-		if linkSlug != "" && sv.wk.CanWrite(userOf(r), linkSlug) {
-			linkPath = sv.wk.SafePath(linkSlug)
-		}
-		if linkPath == "" || !wiki.Exists(linkPath) || linkSlug == slug {
-			http.Redirect(w, r, back+quote("There is no page “"+rawLink+"” to link from"), http.StatusFound)
-			return
-		}
-	}
 	folder, name, keepDate := r.PostFormValue("folder"), r.PostFormValue("name"), r.PostFormValue("keep_date") != ""
-	// confirmed: the yes to the question the dialog put of that name, its
-	// digest with it (asked again below, the dialog filled in with it).
 	date := ""
 	if keepDate {
 		date = wiki.NoteDate(slug)
 	}
 	to := mdtext.PromotedSlug(folder, name, date)
-	newSlug, _, err := sv.wk.MoveQuicknote(userOf(r), slug, folder, name, keepDate, "", wiki.ConfirmedDigest(r.PostFormValue("confirmed"), to))
-	if ask := (*wiki.AskError)(nil); errors.As(err, &ask) {
-		// The name alone: the page view puts the question again (pageMenu).
-		http.Redirect(w, r, mdtext.PathURL("page", slug)+"?promote_to="+url.QueryEscape(to)+"&promote_link="+url.QueryEscape(rawLink), http.StatusFound)
+	// A refusal and a question both go back with the name alone (and the
+	// page to link from typed): the page view says them again from it
+	// (promoteAsk), so no words of a request are shown in the dialog.
+	back := mdtext.PathURL("page", slug) + "?promote_to=" + url.QueryEscape(to) + "&promote_link=" + url.QueryEscape(rawLink)
+	linkSlug, linkPath, ok := sv.linkFrom(userOf(r), slug, rawLink)
+	if !ok {
+		http.Redirect(w, r, back, http.StatusFound)
 		return
 	}
-	_, err = wiki.Partly(err)
-	if err != nil {
-		quicknoteFailed(w, r, back, err)
+	// confirmed: the yes to the question the dialog put of that name, its
+	// digest with it (asked again below, the dialog filled in with it).
+	newSlug, _, err := sv.wk.MoveQuicknote(userOf(r), slug, folder, name, keepDate, "", wiki.ConfirmedDigest(r.PostFormValue("confirmed"), to))
+	if _, err = wiki.Partly(err); err != nil {
+		if _, refused := wiki.RefusalOf(err); refused || errors.As(err, new(*wiki.AskError)) {
+			http.Redirect(w, r, back, http.StatusFound)
+			return
+		}
+		serverError(w, r, err)
 		return
 	}
 	// The page to link it from opens in the editor, the link to paste where
@@ -979,6 +976,23 @@ func (sv *Server) promotePage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	http.Redirect(w, r, mdtext.PathURL("page", newSlug), http.StatusFound)
+}
+
+// linkFrom: the page a note's Move to wiki is to be linked from, as typed
+// in its dialog (raw; "" for none): its slug and file. ok false where there
+// is no such page user may change, or it is the note itself.
+func (sv *Server) linkFrom(user wiki.Asker, slug, raw string) (linkSlug, linkPath string, ok bool) {
+	if raw == "" {
+		return "", "", true
+	}
+	linkSlug = sv.wk.PageFromInput(raw)
+	if linkSlug != "" && sv.wk.CanWrite(user, linkSlug) {
+		linkPath = sv.wk.SafePath(linkSlug)
+	}
+	if linkPath == "" || !wiki.Exists(linkPath) || linkSlug == slug {
+		return linkSlug, "", false
+	}
+	return linkSlug, linkPath, true
 }
 
 // appendPage appends a note to a page as a section and deletes the

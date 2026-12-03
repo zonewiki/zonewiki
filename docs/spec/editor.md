@@ -260,8 +260,8 @@ It is made by whoever writes in both places, whichever way it goes; anyone else 
 
 ### Refused renames
 
-If the new slug already exists, nothing is overwritten: the server redirects back with `?rename_name=…&rename_error=…`
-(to the editor, which shows the rename bar with the error and the name typed, or with `from=page` to the page view, whose rename dialog reopens with them);
+If the new slug already exists, nothing is overwritten: the server redirects back with `?rename_name=…`, the name alone
+(to the editor, which shows the rename bar with the name and the refusal, or with `from=page` to the page view, whose rename dialog reopens with them): the server says the refusal again from that name (`renameAsk`), so no words of a request are shown;
 so does a name in a folder Zonewiki skips (`_…`, `.…`) or another user's private folder.
 The new slug is validated with `SafePath()` before renaming.
 The browser and the MCP tool `rename_page` refuse alike (`RenamePageOp` in `go/internal/wiki/pageops.go`),

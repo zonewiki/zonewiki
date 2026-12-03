@@ -2,6 +2,7 @@
 naming its user, per-user MCP tokens, and commits authored by whoever made
 the change."""
 
+import html
 import json
 import re
 import subprocess
@@ -420,7 +421,9 @@ class TestMakeShared:
         (git_wiki_dir / "spaces/~alice").mkdir(parents=True)
         (git_wiki_dir / "spaces/~alice/ideas.md").write_text("# Mine\n")
         resp = alice.post("/rename/ideas", data={"from": "page", "new_name": "spaces/~alice/ideas"}, headers=HOST)
-        assert "rename_error=A+page+named" in resp.headers["Location"] and (git_wiki_dir / "ideas.md").exists()
+        assert resp.headers["Location"] == "/page/ideas?rename_name=spaces/~alice/ideas" and (git_wiki_dir / "ideas.md").exists()
+        body = html.unescape(alice.get(resp.headers["Location"], headers=HOST).get_data(as_text=True))
+        assert 'class="rename-error">A page named "spaces/~alice/ideas" already exists' in body and "Yes, move it" not in body
 
     def test_page_lists_and_search_mark_private_pages(self, alice, git_wiki_dir):
         (git_wiki_dir / "spaces/~alice").mkdir(parents=True)

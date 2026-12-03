@@ -1061,8 +1061,8 @@ class TestRenamePage:
         write_page(wiki_dir, "page-a", "# A\n\ncontent\n")
         write_page(wiki_dir, "page-b", "# B\n\ncontent\n")
         resp = client.post("/rename/page-a", data={"new_name": "page-b"}, headers=HOST)
-        assert resp.status_code in (301, 302)
-        assert "rename_error" in resp.headers["Location"]
+        assert resp.status_code in (301, 302) and resp.headers["Location"] == "/edit/page-a?rename_name=page-b"
+        assert 'A page named "page-b" already exists' in html.unescape(client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True))
 
     def test_rename_from_page_view_returns_to_the_page(self, client, wiki_dir):
         # The page view's ⋯ menu renames through a dialog (from=page): an
@@ -1070,7 +1070,7 @@ class TestRenamePage:
         write_page(wiki_dir, "page-a", "# A\n")
         write_page(wiki_dir, "page-b", "# B\n")
         resp = client.post("/rename/page-a", data={"new_name": "page-b", "from": "page"}, headers=HOST)
-        assert resp.headers["Location"].startswith("/page/page-a?") and "rename_error=" in resp.headers["Location"]
+        assert resp.headers["Location"] == "/page/page-a?rename_name=page-b"
         body = client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True)
         assert '<dialog id="page-rename-dialog" class="modal" data-open>' in body
         assert 'A page named "page-b" already exists' in html.unescape(body)
@@ -3162,7 +3162,7 @@ class TestPromotePage:
                             ({"name": "2026-01-01_10-00-00_x"}, "still be a note")]:
             resp = client.post(f"/promote/{QUICKNOTE}", data=data, headers=HOST)
             loc = resp.headers["Location"]
-            assert loc.startswith(f"/page/{QUICKNOTE}?promote_error=")
+            assert loc.startswith(f"/page/{QUICKNOTE}?promote_to=") and "promote_error" not in loc
             body = client.get(loc, headers=HOST).get_data(as_text=True)
             assert '<dialog id="page-promote-dialog" class="modal promote-modal" data-title="Notes" data-open>' in body
             assert error in body
@@ -3207,8 +3207,8 @@ class TestPromotePage:
         write_page(wiki_dir, QUICKNOTE, "# Notes\n")
         loc = client.post(f"/promote/{QUICKNOTE}", data={"name": "Notes", "link_from": "nowhere"},
                           headers=HOST).headers["Location"]
-        assert loc.startswith(f"/page/{QUICKNOTE}?promote_error=")
-        assert "There is no page “nowhere” to link from" in client.get(loc, headers=HOST).get_data(as_text=True)
+        assert loc == f"/page/{QUICKNOTE}?promote_to=notes&promote_link=nowhere"
+        assert "There is no page of that name to link from" in client.get(loc, headers=HOST).get_data(as_text=True)
         assert (wiki_dir / f"{QUICKNOTE}.md").exists() and not (wiki_dir / "notes.md").exists()
 
     def test_promote_only_quicknotes(self, client, wiki_dir):
