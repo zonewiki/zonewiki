@@ -8,6 +8,8 @@ package wiki
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -171,10 +173,10 @@ func TestTheQuestionSaysWhoGainsAndWhoLoses(t *testing.T) {
 	}
 	for _, c := range []struct{ from, to, want string }{
 		{"spaces/dev/x", "y", "“spaces/dev/x” will be seen by everyone and admins (the main space). Now @dev sees it. New to it: bob, dana and erin."},
-		{"x", "spaces/dev/y", "bob, dana and erin will no longer see “x”: in dev, @dev sees it."},
-		{"spaces/dev/x", "spaces/ops/y", "carol and vera will no longer see “spaces/dev/x”, and bob will: in ops, @ops sees it."},
+		{"x", "spaces/dev/y", "bob, dana and erin will no longer see “x”, moved out of the main space: in dev, @dev sees it."},
+		{"spaces/dev/x", "spaces/ops/y", "carol and vera will no longer see “spaces/dev/x”, moved out of dev, and bob will: in ops, @ops sees it."},
 		{"spaces/dev/x", "spaces/twin/y", "“spaces/dev/x” moves to Twin team, and the same people see it there: @dev sees it, as @dev sees it now."},
-		{"spaces/written/x", "spaces/~alice/y", "carol will no longer see “spaces/written/x”: in the personal space of alice, alice sees it."},
+		{"spaces/written/x", "spaces/~alice/y", "carol will no longer see “spaces/written/x”, moved out of written: in the personal space of alice, alice sees it."},
 		{"spaces/~alice/x", "spaces/written/y", "New to it: carol."},
 		{"spaces/~alice/x", "spaces/written/y", "will be seen by alice and carol (written). Now alice sees it."},
 	} {
@@ -222,8 +224,8 @@ func TestAFolderMovedIntoSeveralSpacesNamesEach(t *testing.T) {
 	if !ok {
 		t.Fatalf("foo → spaces: %v, not asked", err)
 	}
-	for _, want := range []string{"bob, dana and erin will no longer see 2 pages (foo/dev/a …): in dev, @dev sees it.",
-		"carol, dana, erin and vera will no longer see “foo/ops/c”: in ops, @ops sees it."} {
+	for _, want := range []string{"bob, dana and erin will no longer see 2 pages (foo/dev/a …), moved out of the main space: in dev, @dev sees it.",
+		"carol, dana, erin and vera will no longer see “foo/ops/c”, moved out of the main space: in ops, @ops sees it."} {
 		if !strings.Contains(q, want) {
 			t.Errorf("foo → spaces: %q, not %q", q, want)
 		}
@@ -314,8 +316,8 @@ func TestAMoveToAndFromANarrowedMainSpace(t *testing.T) {
 	alice := AsUser("alice")
 	for _, c := range []struct{ from, to, want string }{
 		{"x", "spaces/dev/y", "“x” will be seen by @dev (dev). Now alice and carol see it. New to it: vera."},
-		{"spaces/dev/x", "y", "vera will no longer see “spaces/dev/x”: in the main space, alice and carol see it."},
-		{"x", "spaces/ops/y", "carol will no longer see “x”, and bob will: in ops, @ops sees it."},
+		{"spaces/dev/x", "y", "vera will no longer see “spaces/dev/x”, moved out of dev: in the main space, alice and carol see it."},
+		{"x", "spaces/ops/y", "carol will no longer see “x”, moved out of the main space, and bob will: in ops, @ops sees it."},
 	} {
 		_, _, err := wk.CheckRename(alice, c.from, c.to, false)
 		if q, _ := asked(err); !strings.HasPrefix(q, c.want) {
@@ -326,5 +328,27 @@ func TestAMoveToAndFromANarrowedMainSpace(t *testing.T) {
 	_, _, err = wk.CheckRename(alice, "spaces/dev/x", "y", false)
 	if q, _ := asked(err); !strings.Contains(q, "in Handbook, alice and carol see it.") {
 		t.Errorf("a titled main space: %v", err)
+	}
+}
+
+// Each sentence of a folder's question names the space its pages leave,
+// so pages leaving two spaces for one are told apart: a page the wiki's
+// guide pulls in leaves the guide, said as what it is.
+func TestEachSentenceNamesTheSpaceItsPagesLeave(t *testing.T) {
+	wk := moveWiki(t)
+	alice := AsUser("alice")
+	wk.Settings().Users["alice"].Role = RoleAdmin
+	if err := os.WriteFile(filepath.Join(wk.Cfg.Data, GuideSlug+".md"), []byte("# Guide\n\n@docs/rules.md\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	writeTestPage(t, wk, "docs/rules.md")
+	writeTestPage(t, wk, "docs/other.md")
+	_, err := wk.CheckFolderMove(alice, "docs", "spaces/dev/docs", false)
+	q, _ := asked(err)
+	for _, want := range []string{"bob, dana and erin will no longer see “docs/other”, moved out of the main space: in dev, @dev sees it.",
+		"bob, dana and erin will no longer see “docs/rules”, moved out of the wiki's guide, written by admins: in dev, @dev sees it."} {
+		if !strings.Contains(q, want) {
+			t.Errorf("docs → dev: %q, not %q", q, want)
+		}
 	}
 }

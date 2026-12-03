@@ -102,7 +102,7 @@ def test_who_writes_in_both_moves_a_page_and_is_asked_first(client, wiki):
     said = asked(client, resp)
     assert set(parse_qs(urlparse(resp.headers["Location"]).query)) == {"rename_name"}, resp.headers["Location"]
     # Who loses it, by name, and the space it goes to by its list.
-    assert said.startswith("bob, dana and erin will no longer see “plans”: in dev, @dev sees it."), said
+    assert said.startswith("bob, dana and erin will no longer see “plans”, moved out of the main space: in dev, @dev sees it."), said
     assert (wiki / "plans.md").exists() and not (wiki / "spaces/dev/plans.md").exists()
     # The dialog comes back open with the question, and the form confirms that name.
     body = client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True)
@@ -121,14 +121,14 @@ def test_who_writes_in_both_moves_a_page_and_is_asked_first(client, wiki):
                     "New to it: bob, dana and erin."), said
     # Between two spaces of overlapping lists: who loses it and who gains it.
     said = asked(client, rename(client, "spaces/dev/plans", "spaces/ops/plans"))
-    assert said.startswith("carol and vera will no longer see “spaces/dev/plans”, and bob will: in ops, @ops sees it."), said
+    assert said.startswith("carol and vera will no longer see “spaces/dev/plans”, moved out of dev, and bob will: in ops, @ops sees it."), said
 
 
 def test_an_editor_takes_a_page_from_the_others_asked_first(client, wiki):
     """No further rule for a move to fewer people: erin, an editor in no
     space, takes a page everyone sees into her own, asked first."""
     sign_in(client, "erin")
-    assert "will no longer see “plans”: in the personal space of erin, erin sees it." in asked(client, rename(client, "plans", "spaces/~erin/plans"))
+    assert "will no longer see “plans”, moved out of the main space: in the personal space of erin, erin sees it." in asked(client, rename(client, "plans", "spaces/~erin/plans"))
     assert rename(client, "plans", "spaces/~erin/plans", confirmed="spaces/~erin/plans").headers["Location"] == "/page/spaces/~erin/plans"
 
 
@@ -241,8 +241,8 @@ def test_a_folder_moved_into_several_spaces_is_asked_once_naming_each(client, wi
     git(wiki, "commit", "-qm", "foo")
     out = mcp(client, "alice", "rename_page", slug="foo/", new_slug="spaces")
     assert out.startswith("Not moved: ") and 'confirm="spaces/"' in out, out
-    assert "bob, dana and erin will no longer see “foo/dev/a”: in dev, @dev sees it." in out, out
-    assert "carol, dana, erin and vera will no longer see “foo/ops/b”: in ops, @ops sees it." in out, out
+    assert "bob, dana and erin will no longer see “foo/dev/a”, moved out of the main space: in dev, @dev sees it." in out, out
+    assert "carol, dana, erin and vera will no longer see “foo/ops/b”, moved out of the main space: in ops, @ops sees it." in out, out
     out = mcp(client, "alice", "rename_page", slug="foo/", new_slug="spaces", confirm="spaces/")
     assert (wiki / "spaces/dev/a.md").exists() and (wiki / "spaces/ops/b.md").exists() and not (wiki / "foo").exists(), out
 
@@ -303,7 +303,7 @@ def test_share_offers_the_spaces_she_writes_in_each_with_its_question(client, wi
     # From the main space: her spaces and her own.
     body = client.get("/page/plans", headers=HOST).get_data(as_text=True)
     assert re.findall(r'name="share_to" value="([^"]+)"', body) == ["spaces/dev/plans", "spaces/ops/plans", "spaces/~alice/plans"]
-    assert "bob, dana and erin will no longer see “plans”: in dev, @dev sees it." in body.replace("&amp;", "&")
+    assert "bob, dana and erin will no longer see “plans”, moved out of the main space: in dev, @dev sees it." in body.replace("&amp;", "&")
 
 
 def test_share_offers_nothing_where_she_doesnt_write(client, wiki):
@@ -453,4 +453,4 @@ def test_a_narrowed_main_space_is_moved_into_and_out_of_by_its_people_alone(clie
     assert asked(client, rename(client, "plans", "spaces/dev/plans")).startswith(
         "“plans” will be seen by @dev (dev). Now alice and carol see it. New to it: vera."), asked(client, rename(client, "plans", "spaces/dev/plans"))
     assert asked(client, rename(client, "spaces/dev/roadmap", "roadmap")).startswith(
-        "vera will no longer see “spaces/dev/roadmap”: in the main space, alice and carol see it.")
+        "vera will no longer see “spaces/dev/roadmap”, moved out of dev: in the main space, alice and carol see it.")

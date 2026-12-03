@@ -54,7 +54,7 @@ def test_share_a_private_page_with_a_group(alice, wiki):
     # From the main space, back to her spaces: the same move, the other way.
     alice.locator(".page-menu-btn").first.click()
     alice.get_by_role("menuitem", name="Share…").click()
-    expect(dialog.locator(".share-choice").first).to_contain_text("bob will no longer see “ideas”: in dev, @dev sees it.")
+    expect(dialog.locator(".share-choice").first).to_contain_text("bob will no longer see “ideas”, moved out of the main space: in dev, @dev sees it.")
 
 
 def test_rename_to_another_space_asks_first(alice, wiki):
@@ -83,7 +83,7 @@ def test_rename_to_another_space_asks_first(alice, wiki):
     dialog.locator("#page-rename-input").fill("spaces/dev/roadmap")
     dialog.get_by_role("button", name="Rename").click()
     expect(dialog).to_be_visible()
-    expect(dialog.locator(".rename-ask")).to_contain_text("bob will no longer see “roadmap”: in dev, @dev sees it.")
+    expect(dialog.locator(".rename-ask")).to_contain_text("bob will no longer see “roadmap”, moved out of the main space: in dev, @dev sees it.")
     dialog.get_by_role("button", name="Yes, move it").click()
     alice.wait_for_url("**/page/spaces/dev/roadmap")
 

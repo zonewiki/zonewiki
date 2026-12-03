@@ -1348,20 +1348,22 @@ func (wk *Wiki) moveQuestion(moves map[string]string) (said, bool) {
 }
 
 // crossingQuestion: moveQuestion's sentence of the pages (A–Z) that leave
-// the space from for the space to.
+// the space from for the space to. A sentence of who loses them names the
+// space they leave too, so a folder's pages that leave several spaces for
+// one are told apart.
 func (wk *Wiki) crossingQuestion(from, to Place, pages []string) said {
 	what := msgQuoted.With(pages[0])
 	if len(pages) > 1 {
 		what = msgMovePages.With(len(pages), pages[0])
 	}
-	_, _, now := wk.spaceWords(from)
+	left, _, now := wk.spaceWords(from)
 	title, list, sees := wk.spaceWords(to)
 	losing, gaining := people(wk.losers(from, to)), people(wk.losers(to, from))
 	switch {
 	case losing != nil && gaining != nil:
-		return msgMoveAskBoth.With(losing, what, gaining, title, sees)
+		return msgMoveAskBoth.With(losing, what, left, gaining, title, sees)
 	case losing != nil:
-		return msgMoveAskLose.With(losing, what, title, sees)
+		return msgMoveAskLose.With(losing, what, left, title, sees)
 	case gaining != nil:
 		return msgMoveAskGain.With(what, list, title, now, gaining)
 	}

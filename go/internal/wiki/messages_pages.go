@@ -227,14 +227,14 @@ const (
 
 // Moving pages to another space, asked first (moveQuestion): what moves
 // (one page: msgQuoted; several), then the question with it: who no longer
-// sees it, who sees it for the first time, the space it goes to by its
+// sees it and the space it leaves, who sees it for the first time, the space it goes to by its
 // title and its list (spaceWords), who sees it now; a folder's pages that
 // go between other spaces too, one such question after another.
 const (
 	msgMovePages   message = "%d pages (%s …)"
 	msgMoveAskThen message = "%s %s"
-	msgMoveAskLose message = "%s will no longer see %s: in %s, %s it. They keep its versions up to now in the history, and links to it on pages they see become plain text."
-	msgMoveAskBoth message = "%s will no longer see %s, and %s will: in %s, %s it. Who no longer sees it keeps its versions up to now in the history."
+	msgMoveAskLose message = "%s will no longer see %s, moved out of %s: in %s, %s it. They keep its versions up to now in the history, and links to it on pages they see become plain text."
+	msgMoveAskBoth message = "%s will no longer see %s, moved out of %s, and %s will: in %s, %s it. Who no longer sees it keeps its versions up to now in the history."
 	msgMoveAskGain message = "%s will be seen by %s (%s). Now %s it. New to it: %s."
 	msgMoveAskSame message = "%s moves to %s, and the same people see it there: %s it, as %s it now."
 )
