@@ -183,27 +183,32 @@ func (wk *Wiki) guideImports() map[string]bool {
 	if wk.imports.files != nil && time.Since(wk.imports.at) < time.Second {
 		return wk.imports.files
 	}
+	files := wk.readGuideImports(nil)
+	wk.imports.files, wk.imports.at = files, time.Now()
+	return files
+}
+
+// readGuideImports: guideImports read now, not kept, as they would be
+// with the files of over (each by its path as SafePath gives it) holding
+// the text over gives (nil: not there). Read nearest first
+// (PullsNearestFirst), from every space's guides at once: a guide pulls in
+// only pages of its own place, so what one space's guides pull in is
+// theirs alone.
+func (wk *Wiki) readGuideImports(over map[string]*string) map[string]bool {
 	root := ResolvePath(wk.Cfg.Data)
-	files := map[string]bool{}
-	var follow func(guide string, depth int)
-	follow = func(guide string, depth int) {
-		text, err := ReadText(guide)
-		if err != nil || depth >= ImportDepth {
-			return
+	textOf := func(file string) (string, bool) {
+		if text, ok := over[file]; ok {
+			return deref(text), text != nil
 		}
-		for _, line := range mdtext.SplitLines(text) {
-			m := ImportRE.FindStringSubmatch(strings.TrimSpace(mdtext.LineBody(line)))
-			if m == nil {
-				continue
-			}
-			target, ok := PullTarget(root, guide, m[1])
-			// A guide pulls in only pages of its own place.
-			if ok && wk.samePlace(root, guide, target) && !files[target] {
-				files[target] = true
-				follow(target, depth+1)
-			}
-		}
+		text, err := ReadText(file)
+		return text, err == nil
 	}
+	// A space's guide: a folder's AGENTS.md or CLAUDE.md but those at the
+	// top, where an assistant follows one (othersFollow).
+	guide := func(p, rel string) bool {
+		return GuideFiles[strings.ToLower(filepath.Base(p))] && filepath.Dir(p) != root && othersFollow(wk.PlaceOf(strings.TrimSuffix(rel, ".md")))
+	}
+	var starts []string
 	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return nil
@@ -224,15 +229,22 @@ func (wk *Wiki) guideImports() map[string]bool {
 			}
 			return nil
 		}
-		if !othersFollow(wk.PlaceOf(strings.TrimSuffix(rel, ".md"))) {
-			return nil // a guide straight in spaces/ itself: no one's
-		}
-		if GuideFiles[strings.ToLower(d.Name())] && filepath.Dir(p) != root {
-			follow(p, 0)
+		if guide(p, rel) { // not one straight in spaces/ itself: no one's
+			starts = append(starts, p)
 		}
 		return nil
 	})
-	wk.imports.files, wk.imports.at = files, time.Now()
+	for file := range over {
+		if rel, ok := RelInside(root, file); ok && guide(file, filepath.ToSlash(rel)) && !slices.Contains(starts, file) {
+			starts = append(starts, file) // one a write makes
+		}
+	}
+	// A guide pulls in only pages of its own place.
+	pulls := func(from, target string) bool { return wk.samePlace(root, from, target) }
+	files := map[string]bool{}
+	for file := range PullsNearestFirst(root, starts, textOf, pulls) {
+		files[file] = true
+	}
 	return files
 }
 

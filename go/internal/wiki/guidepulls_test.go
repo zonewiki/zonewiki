@@ -348,3 +348,100 @@ func TestEveryPageWriteAsksWhatTheGuidePullsIn(t *testing.T) {
 		})
 	}
 }
+
+// A space's guide pulls in p one step away (spaces/dev/AGENTS.md: @p.md)
+// and p pulls in q, two steps away: both are the guide's, written only by
+// the space's owners. Another guide of the space (spaces/dev/A/AGENTS.md)
+// reaches p three steps deep, where its lines aren't read. Read nearest
+// first, p is read where it is one step away, and q is the guide's
+// whichever guide is read first: bob, who writes in the space but doesn't
+// own it, writes neither.
+func TestASpacesGuidesPullsAreReadNearestFirst(t *testing.T) {
+	wk, _ := configWiki(t, entriesUser("alice", "")+entriesUser("bob", ""))
+	writeSpace(t, wk, mainSpaceFile, "members = everyone:writes, admins:owns\n")
+	writeSpace(t, wk, "dev", "members = alice:owns, bob:writes\n")
+	for rel, text := range map[string]string{
+		"spaces/dev/AGENTS.md":   "# Guide\n\n@p.md\n",
+		"spaces/dev/p.md":        "# P\n\n@q.md\n",
+		"spaces/dev/q.md":        "# Q\n",
+		"spaces/dev/A/AGENTS.md": "# Guide of A\n\n@x.md\n",
+		"spaces/dev/A/x.md":      "# X\n\n@y.md\n",
+		"spaces/dev/A/y.md":      "# Y\n\n@../p.md\n",
+	} {
+		p := filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
+		_ = os.MkdirAll(filepath.Dir(p), 0o777)
+		if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
+			t.Fatal(err)
+		}
+	}
+	bob := AsUser("bob")
+	for _, slug := range []string{"spaces/dev/p", "spaces/dev/q", "spaces/dev/A/x", "spaces/dev/A/y"} {
+		if !wk.guideRefused(bob, slug) {
+			t.Errorf("bob writes %s, which the space's guide pulls in", slug)
+		}
+	}
+	if wk.guideRefused(bob, "spaces/dev/z") {
+		t.Error("a page no guide pulls in is a guide's")
+	}
+}
+
+// What a space's guides pull in is read nearest first too, so that a file
+// taken away, or a line, never makes them pull in more: tried on many
+// guides of a space that pull in each other, every file and every line
+// taken away in turn.
+func TestTakingAFileAwayMakesASpacesGuidePullInLess(t *testing.T) {
+	wk, _ := configWiki(t, entriesUser("alice", ""))
+	writeSpace(t, wk, mainSpaceFile, "members = everyone:writes, admins:owns\n")
+	writeSpace(t, wk, "dev", "members = alice:owns\n")
+	root := wk.wikiRoot()
+	names := []string{"AGENTS.md", "A/AGENTS.md", "A/B/CLAUDE.md", "a.md", "b.md", "A/c.md", "A/d.md", "A/B/e.md", "f.md"}
+	rnd := rand.New(rand.NewPCG(3, 4))
+	file := func(name string) string {
+		return filepath.Join(root, "spaces", "dev", filepath.FromSlash(name))
+	}
+	subset := func(what string, got, of map[string]bool) {
+		for f := range got {
+			if !of[f] {
+				t.Fatalf("%s: the space's guides pull in %s, which they didn't before (%v, before %v)", what, f, got, of)
+			}
+		}
+	}
+	for range 300 {
+		texts := map[string][]string{}
+		for _, name := range names {
+			if rnd.IntN(5) == 0 {
+				continue // not there
+			}
+			lines := []string{"# " + name}
+			for range rnd.IntN(4) {
+				to := names[rnd.IntN(len(names))]
+				rel, _ := filepath.Rel(filepath.Dir(name), to)
+				lines = append(lines, "@"+filepath.ToSlash(rel))
+			}
+			texts[name] = lines
+		}
+		over := func(skip string) map[string]*string {
+			o := map[string]*string{}
+			for _, name := range names {
+				var text *string
+				if lines, ok := texts[name]; ok && name != skip {
+					s := strings.Join(lines, "\n") + "\n"
+					text = &s
+				}
+				o[file(name)] = text
+			}
+			return o
+		}
+		all := wk.readGuideImports(over(""))
+		for _, name := range names {
+			subset(name+" taken away", wk.readGuideImports(over(name)), all)
+			for i := 1; i < len(texts[name]); i++ {
+				o := over("")
+				kept := slices.Delete(slices.Clone(texts[name]), i, i+1)
+				s := strings.Join(kept, "\n") + "\n"
+				o[file(name)] = &s
+				subset(name+"'s line "+texts[name][i]+" taken away", wk.readGuideImports(o), all)
+			}
+		}
+	}
+}

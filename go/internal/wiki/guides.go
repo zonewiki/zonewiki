@@ -55,13 +55,8 @@ func (wk *Wiki) wikiGuidePulls() map[string]bool {
 // readGuidePulls: wikiGuidePulls read now, not kept, as they would be with
 // the files of over (each by its path as SafePath gives it) holding the
 // text over gives (nil: not there): what a write would make the wiki's
-// guide pull in (guidePullsRefused). Read breadth first: the guides at the
-// top first, then what they pull in, and so on, each file read where it is
-// nearest to the top, ImportDepth steps at most. So a file's lines are read
-// or not by how near a guide pulls it in, never by the order the files are
-// read in, and taking a file away (a delete, a move, a line removed) can
-// only make the guide pull in less: every file is as far from the top as
-// before or farther.
+// guide pull in (guidePullsRefused). Read nearest first (PullsNearestFirst),
+// from the guides at the top.
 func (wk *Wiki) readGuidePulls(over map[string]*string) map[string]bool {
 	root := ResolvePath(wk.Cfg.Data)
 	textOf := func(file string) (string, bool) {
@@ -83,27 +78,62 @@ func (wk *Wiki) readGuidePulls(over map[string]*string) map[string]bool {
 			tops[file] = true // one a write makes (a page renamed to wiki-guide)
 		}
 	}
+	pulls := func(_, target string) bool {
+		rel, inside := RelInside(root, target)
+		return inside && inMainFolder(filepath.ToSlash(rel))
+	}
 	slugs := map[string]bool{}
-	level := slices.Sorted(maps.Keys(tops))
-	queued := maps.Clone(tops)
+	for file := range PullsNearestFirst(root, slices.Collect(maps.Keys(tops)), textOf, pulls) {
+		rel, _ := RelInside(root, file)
+		slugs[strings.TrimSuffix(filepath.ToSlash(rel), ".md")] = true
+	}
+	return slugs
+}
+
+// PullsNearestFirst: the files the guide files starts (absolute, resolved,
+// in the wiki's folder root) pull in with their lines "@other.md"
+// (PullTarget), each with the step it is read at: 1 for a file a start
+// pulls in, 2 for one that one pulls in, and so on; 0 for a start another
+// pulls in. Read breadth first: the starts, then what they pull in, and so
+// on, each file read where it is nearest to a start, ImportDepth steps at
+// most (a file at the last step is pulled in, its lines aren't read). So a
+// file's lines are read or not by how near a guide pulls it in, never by
+// the order the files are read in, and taking a file away (a delete, a
+// move, a line removed) can only make the guides pull in less: every file
+// is as near as before or farther. text: a file's text, false when it
+// isn't there; pulls: whether the line of the file from may pull in target
+// (a guide pulls in only pages of its own place). The one reading of what
+// a guide pulls in: the wiki's guide's (readGuidePulls), the spaces'
+// (readGuideImports), and what an assistant is given of them.
+func PullsNearestFirst(root string, starts []string, text func(file string) (string, bool), pulls func(from, target string) bool) map[string]int {
+	steps := map[string]int{}
+	start := map[string]bool{}
+	for _, s := range starts {
+		start[s] = true
+	}
+	queued := maps.Clone(start)
+	level := slices.Sorted(maps.Keys(start))
 	for depth := 0; depth < ImportDepth && len(level) > 0; depth++ {
 		var next []string
 		for _, file := range level {
-			text, ok := textOf(file)
+			t, ok := text(file)
 			if !ok {
 				continue
 			}
-			for _, line := range mdtext.SplitLines(text) {
+			for _, line := range mdtext.SplitLines(t) {
 				m := ImportRE.FindStringSubmatch(strings.TrimSpace(mdtext.LineBody(line)))
 				if m == nil {
 					continue
 				}
 				target, ok := PullTarget(root, file, m[1])
-				rel, inside := RelInside(root, target)
-				if !ok || !inside || !inMainFolder(filepath.ToSlash(rel)) {
+				if !ok || !pulls(file, target) {
 					continue
 				}
-				slugs[strings.TrimSuffix(filepath.ToSlash(rel), ".md")] = true
+				if _, ok := steps[target]; !ok && start[target] {
+					steps[target] = 0
+				} else if !ok {
+					steps[target] = depth + 1
+				}
 				if !queued[target] {
 					queued[target] = true
 					next = append(next, target)
@@ -112,7 +142,7 @@ func (wk *Wiki) readGuidePulls(over map[string]*string) map[string]bool {
 		}
 		level = next
 	}
-	return slugs
+	return steps
 }
 
 // PullTarget: the file a line "@spec" in the guide file guide pulls in

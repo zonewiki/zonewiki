@@ -797,6 +797,17 @@ class TestFolderGuides:
         assert [i.split(":")[0] for i in guide_ids(text)] == ["wiki-guide", "messages/CLAUDE"]
         assert "# Messages\n\n# Shared\n\nSign as G.\n@../outside.md\n@missing.md" in text
 
+    def test_a_pulled_page_is_read_where_it_is_nearest(self, client, guided):
+        # p is one step from the guide, and three by x and y, which come
+        # first: its lines are read as the one step away, so q is in place.
+        write_page(guided, "messages/CLAUDE", "# Messages\n\n@x.md\n@p.md\n")
+        write_page(guided, "messages/x", "# X\n\n@y.md\n")
+        write_page(guided, "messages/y", "# Y\n\n@p.md\n")
+        write_page(guided, "messages/p", "# P\n\n@q.md\n")
+        write_page(guided, "messages/q", "# Q\n\nRule Q.\n")
+        text = call(client, "write_page", slug="messages/m1", content="# M1\n")[0]
+        assert "Rule Q." in text and "@" not in text.split("messages/CLAUDE")[-1]
+
     def test_replace_in_pages_is_gated_on_writing_only(self, client, guided):
         assert not call(client, "replace_in_pages", find="Old", replace="New")[1]     # a dry run
         text, err = call(client, "replace_in_pages", find="Old", replace="New", dry_run=False)
