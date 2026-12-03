@@ -38,6 +38,10 @@ import (
 // files, one a space, by the space's name (StatePath).
 const spaceFilesDir = "spaces"
 
+// mainSpaceTitle: what the main space is called where its file sets no
+// title.
+const mainSpaceTitle = "Wiki"
+
 // spacesLogName: the file in Zonewiki's folder that has a line for each
 // change of a space's file (spaceLogLine).
 const spacesLogName = "spaces.log"
@@ -154,7 +158,7 @@ func spaceFileName(name string) string { return StateDirName + "/" + spaceFilesD
 // readSpace: the space name as the file at path says it; what can't be read
 // is said in Broken and Unread.
 func readSpace(path, name string) Space {
-	sp := Space{Name: name, Title: name}
+	sp := Space{Name: name, Title: defaultTitle(name)}
 	b, err := os.ReadFile(path)
 	if err != nil {
 		sp.Broken = err.Error()
@@ -174,12 +178,21 @@ func readSpace(path, name string) Space {
 	}{{"archived", &sp.Archived}, {"listed", &sp.Listed}, {"ended", &sp.Ended}} {
 		v := f.Top[k.key]
 		if *k.at = Truthy(v.Value); !*k.at && !slices.Contains([]string{"", "0", "false", "no"}, strings.ToLower(v.Value)) {
-			return Space{Name: name, Title: name, Broken: settingsfile.LineError(spaceFileName(name), v.Line,
+			return Space{Name: name, Title: defaultTitle(name), Broken: settingsfile.LineError(spaceFileName(name), v.Line,
 				"%s = %s isn't yes or no.", k.key, v.Value).Error()}
 		}
 	}
 	sp.Entries, sp.Unread = parseMembers(f.Top["members"].Value)
 	return sp
+}
+
+// defaultTitle: what the space name is called where its file sets no
+// title: its name, the main space Wiki.
+func defaultTitle(name string) string {
+	if name == mainSpaceFile {
+		return mainSpaceTitle
+	}
+	return name
 }
 
 // parseMembers: the entries a members value writes, commas between them
@@ -212,6 +225,7 @@ type spaceBook struct {
 	byGroup  map[string][]string   // a group → the spaces whose list names it, A–Z
 	everyone []string              // the spaces whose list has everyone, A–Z
 	admins   []string              // the spaces whose list has admins, A–Z
+	main     *keptSpace            // the main space's file, nil when there is none: then it is no one's
 }
 
 // keptSpace: a space's file as read, the file as it was then (to see it
@@ -225,9 +239,10 @@ type keptSpace struct {
 // loadSpaceBook: the spaces' files in dir, read anew where a file is new or
 // changed since old (nil: all of them), the rest taken from old; old itself
 // when nothing changed. A file Zonewiki can't read, and an entry it can't,
-// is said in the log when it is read; a file whose name is no space's
-// (main, the main space's, which this doesn't read; a temporary file of a
-// write, a name with a capital) is no space's file.
+// is said in the log when it is read; the main space's file (main) is
+// kept apart from the made spaces' (spaceBook.main), and a file whose name
+// is no space's (a temporary file of a write, a name with a capital) is no
+// space's file.
 func loadSpaceBook(dir string, old *spaceBook) *spaceBook {
 	entries, err := os.ReadDir(dir)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -238,19 +253,27 @@ func loadSpaceBook(dir string, old *spaceBook) *spaceBook {
 	for _, e := range entries {
 		name := e.Name()
 		st, err := e.Info()
-		if !spaceName(name) || err != nil || !st.Mode().IsRegular() {
+		if !spaceName(name) && name != mainSpaceFile || err != nil || !st.Mode().IsRegular() {
 			continue
 		}
-		if was := old.space(name); was != nil && os.SameFile(was.stat, st) && was.stat.ModTime().Equal(st.ModTime()) && was.stat.Size() == st.Size() {
-			b.kept[name] = was
-			continue
+		was := old.space(name)
+		if name == mainSpaceFile && old != nil {
+			was = old.main
 		}
-		same = false
-		sp := readSpace(filepath.Join(dir, name), name)
-		logUnread(sp)
-		b.kept[name] = &keptSpace{Space: sp, stat: st, list: listOf(sp)}
+		k := was
+		if was == nil || !os.SameFile(was.stat, st) || !was.stat.ModTime().Equal(st.ModTime()) || was.stat.Size() != st.Size() {
+			same = false
+			sp := readSpace(filepath.Join(dir, name), name)
+			logUnread(sp)
+			k = &keptSpace{Space: sp, stat: st, list: listOf(sp)}
+		}
+		if name == mainSpaceFile {
+			b.main = k
+		} else {
+			b.kept[name] = k
+		}
 	}
-	if same && len(b.kept) == len(old.kept) {
+	if same && len(b.kept) == len(old.kept) && b.main == old.mainKept() {
 		return old
 	}
 	b.index()
@@ -324,12 +347,34 @@ func (b *spaceBook) spacesNaming(name string, groups []string, user, admin bool)
 	return slices.Compact(out)
 }
 
-// names: every space b has a file of, A–Z.
+// mainKept: the main space's file as b keeps it, nil when there is none
+// (or no book).
+func (b *spaceBook) mainKept() *keptSpace {
+	if b == nil {
+		return nil
+	}
+	return b.main
+}
+
+// names: every made space b has a file of, A–Z.
 func (b *spaceBook) names() []string {
 	if b == nil {
 		return nil
 	}
 	return SortedKeys(b.kept)
+}
+
+// MainSpace: the main space's file as read, in the settings in effect: ok
+// false when there is none, and then the main space is no one's (with
+// users; without users it is everyone's whatever the file says).
+func (wk *Wiki) MainSpace() (Space, bool) {
+	b := wk.Settings().spaces
+	if b == nil || b.main == nil {
+		return Space{}, false
+	}
+	sp := b.main.Space
+	sp.Entries, sp.Unread = slices.Clone(sp.Entries), slices.Clone(sp.Unread)
+	return sp, true
 }
 
 // Space: the space name as its file says, in the settings in effect: ok
@@ -426,7 +471,7 @@ func (wk *Wiki) editSpaceFile(by, name string, edit func(f *settingsfile.File, w
 	}
 	defer unlock()
 	path := filepath.Join(dir, name)
-	f, was := settingsfile.Empty(), Space{Name: name, Title: name}
+	f, was := settingsfile.Empty(), Space{Name: name, Title: defaultTitle(name)}
 	if b, err := os.ReadFile(path); err == nil {
 		if f, err = settingsfile.Parse(spaceFileName(name), string(b), spaceKeys); err != nil {
 			return Refuse(msgSpaceFileBroken, spaceFileName(name), err)
@@ -535,6 +580,29 @@ func (wk *Wiki) WriteGroupSpaces(s *Settings) error {
 	return nil
 }
 
+// WriteMainSpace: the main space's first list, everyone:writes and
+// admins:owns, written into its file (.zone/spaces/main) with its line in
+// .zone/spaces.log by by ("" for Zonewiki or the host), unless there is a
+// file: one there, also one that can't be read, is left as it is, as its
+// owners' word. For what makes a wiki with users: a start of a new one,
+// the first user set in the browser or by zonewiki user add, the upgrade
+// of a wiki from before the main space had a list. Without it the main
+// space of a wiki with users is no one's.
+func (wk *Wiki) WriteMainSpace(by string) error {
+	if _, err := os.Lstat(wk.StatePath(spaceFilesDir, mainSpaceFile)); !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	first := []SpaceEntry{{everyoneEntry, SpaceWrites}, {adminsEntry, SpaceOwns}}
+	var words []string
+	for _, e := range first {
+		words = append(words, e.String())
+	}
+	return wk.changeSpaceFile(by, mainSpaceFile, func(f *settingsfile.File, was Space, line *spaceLogLine) {
+		f.Set("", "members", strings.Join(words, ", "))
+		line.diff(was, first)
+	})
+}
+
 // takeSpacesNow: what changed in the spaces' files taken up between
 // requests now, not at the next look (takeSpaces).
 func (wk *Wiki) takeSpacesNow() {
@@ -565,6 +633,12 @@ func (wk *Wiki) takeSpaces() {
 // log ("dev, recipes"); "" for none.
 func spacesChange(old, now *spaceBook) string {
 	var names []string
+	switch {
+	case now.mainKept() != old.mainKept() && now.mainKept() == nil:
+		names = append(names, mainSpaceFile+" (gone)")
+	case now.mainKept() != old.mainKept():
+		names = append(names, mainSpaceFile)
+	}
 	for _, n := range now.names() {
 		if old.space(n) != now.space(n) {
 			names = append(names, n)

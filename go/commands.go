@@ -287,6 +287,13 @@ func (c *userCommand) setPassword(wk *wiki.Wiki) int {
 			replaced = append(replaced, key)
 		}
 	}
+	// The first user: the main space's first list, so that they are in it
+	// (without users the file is asked nothing).
+	if add && len(c.f.Users) == 0 {
+		if err := wk.WriteMainSpace(""); err != nil {
+			return c.fail("%v", err)
+		}
+	}
 	var token string
 	if c.tokenFlag {
 		token = wiki.NewToken()

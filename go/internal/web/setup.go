@@ -112,6 +112,15 @@ func (sv *Server) setupRoute(w http.ResponseWriter, r *http.Request) {
 			v.Error = "The passwords differ."
 		default:
 			hash := wiki.HashPassword(password)
+			// The first user is in the main space from the moment they are
+			// one: its first list is written before the settings name them
+			// (without users the file is asked nothing).
+			if name != "" {
+				if err := sv.wk.WriteMainSpace(""); err != nil {
+					serverError(w, r, err)
+					return
+				}
+			}
 			err := sv.wk.ChangeSettings(name, func(f *settingsfile.File) error {
 				if _, ok := f.Top["password"]; ok || len(f.Users) > 0 {
 					return errHasLogin

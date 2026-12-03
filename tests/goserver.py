@@ -14,6 +14,7 @@ import hashlib
 import http.client
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -179,6 +180,28 @@ def write_group_spaces(config: str) -> None:
         _spaces_written[path] = text
 
 
+MAIN_SPACE = "members = everyone:writes, admins:owns\n"
+"""The main space's file as a wiki made with users has it
+(go/internal/wiki/spacefile.go WriteMainSpace): everything outside
+spaces/ is every user's, as it was before the main space had a list."""
+
+
+def write_main_space(config: str) -> None:
+    """Gives a wiki whose settings file names users the main space's file
+    (MAIN_SPACE), where it has none or the one written here before: one a
+    test wrote or changed is left as it is. A test that takes it away does
+    so while Zonewiki runs, or after the server's start."""
+    if not re.search(r"^\s*\[\s*user\s", config, re.M):
+        return
+    path = Path(settings.ZONE_DATA) / ".zone" / "spaces" / "main"
+    if path.exists() and path.read_text(encoding="utf-8") != _spaces_written.get(path):
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(MAIN_SPACE, encoding="utf-8")
+    path.chmod(0o600)
+    _spaces_written[path] = MAIN_SPACE
+
+
 def password_hash(password: str, iterations: int = 1000) -> str:
     """A password's hash as `zonewiki config passwd` makes it (go/internal/wiki/users.go), with a
     fixed salt so the settings, and so the server, stay the same between
@@ -208,6 +231,7 @@ class GoServer:
         self.config = config_text() if config is None else config
         write_config(self.config)
         write_group_spaces(self.config)
+        write_main_space(self.config)
         base = {k: v for k, v in os.environ.items() if not k.startswith("ZONE_")}
         self.binary = binary()   # built before PATH might lose go
         self.log = open(log, "ab")

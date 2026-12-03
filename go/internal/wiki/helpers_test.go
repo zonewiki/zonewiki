@@ -139,6 +139,11 @@ func testWiki(t testing.TB, pages map[string]string) *Wiki {
 		t.Fatal(err)
 	}
 	t.Cleanup(wk.Settle)
+	// The main space's first list, as a wiki made with users has it: asked
+	// nothing until the test gives the wiki users.
+	if err := wk.WriteMainSpace(""); err != nil {
+		t.Fatal(err)
+	}
 	return wk
 }
 

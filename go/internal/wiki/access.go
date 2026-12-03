@@ -397,17 +397,16 @@ func (wk *Wiki) seesPathIn(user Asker, rel string, p Place) bool {
 	if !cleanPath(rel) || strings.HasPrefix(rel, ".") && strings.Contains(rel, "/") || strings.Contains(rel, "/.") || markedHidden(rel) {
 		return false
 	}
-	if !p.Shared() {
-		return p.Sees(wk, user)
-	}
-	// A task's files: who sees the task.
+	// A task's files: who sees the task, whoever is in the main space,
+	// whose folder _tasks/files/ is in by its path.
 	if rest, ok := taskFileOf(rel); ok {
-		if id, _, inFolder := strings.Cut(rest, "/"); inFolder && !wk.seesTaskFiles(user, id) {
-			return false
+		if id, _, inFolder := strings.Cut(rest, "/"); inFolder {
+			return wk.seesTaskFiles(user, id)
 		}
 	}
-	// A visitor sees no task, so no task file's history either.
-	return user.Name != Visitor || !inTasksDir(rel)
+	// Anything else, the main space's too, who is in its place; and a
+	// visitor sees no task, so no task file's history either.
+	return p.Sees(wk, user) && (user.Name != Visitor || !inTasksDir(rel))
 }
 
 // seesFile: user may see the file at path (in the wiki, as the code holds

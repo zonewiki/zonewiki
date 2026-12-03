@@ -70,15 +70,17 @@ func memberAskers() map[string]Asker {
 
 // Who is in a place is one question, Place.member: its answer for every
 // kind of place and every kind of asker, with users and without. A user is
-// in their own place as its owner, anyone else in any place as a member
-// (a group's space's file says @<group>:writes).
+// in their own place as its owner, and an admin in the main space (its
+// file says admins:owns), anyone else in any place as a member (a group's
+// space's file says @<group>:writes, the main space's everyone:writes).
 func TestWhoIsInAPlace(t *testing.T) {
 	in := func(wk *Wiki, user Asker) string {
 		var out []string
 		for _, c := range memberPlaces {
 			m := c.p.member(wk, user)
-			switch way := map[bool]membership{true: asOwner, false: asMember}[c.p.Personal()]; {
-			case m == way && m.in() && m.owns() == c.p.Personal():
+			owner := c.p.Personal() || c.p == Everyone() && wk.Settings().IsAdmin(user.Name)
+			switch way := map[bool]membership{true: asOwner, false: asMember}[owner]; {
+			case m == way && m.in() && m.owns() == owner:
 				out = append(out, c.name)
 			case m != notIn || m.in() || m.owns():
 				t.Errorf("%s for %+v: %v, in %v, owns %v: not the way of being in it its list gives", c.name, user, m, m.in(), m.owns())
@@ -91,9 +93,9 @@ func TestWhoIsInAPlace(t *testing.T) {
 		want := map[string]string{
 			"alice, an editor":    "everyone alice dev product ops",
 			"bob, an editor":      "everyone bob product design",
-			"dana, an admin":      "everyone", // an admin is in no group's place they aren't a member of, and in no one's private place
+			"dana, an admin":      "everyone", // an owner of the main space; in no group's place they aren't a member of, and in no one's private place
 			"vera, a viewer":      "everyone ops",
-			"carol, disabled":     "everyone carol", // in no group: the settings count no disabled user a member
+			"carol, disabled":     "carol", // in no space, the main one too, and in no group: the settings count no disabled user a member
 			"a visitor":           "everyone",
 			"no one":              "everyone",
 			"no user of the wiki": "everyone",
@@ -106,7 +108,7 @@ func TestWhoIsInAPlace(t *testing.T) {
 			"alice's, with neither":               "everyone",
 			"alice's, that only reads":            "everyone alice dev product ops", // reading is not narrowed by what it may write
 			"vera's, with no group":               "everyone",
-			"carol's, without her private place":  "everyone",
+			"carol's, without her private place":  "",
 			"the task store's every reader":       "everyone", // a member of nothing: it reads every owner's files by taskSpaces, not by a place
 			"alice's, read-only with ops, no own": "everyone ops",
 		}

@@ -469,9 +469,12 @@ func TestGroupFolders(t *testing.T) {
 		if wk.CanSee(wiki.AsUser("alice"), c.slug) != c.alice || wk.CanSee(wiki.AsUser("bob"), c.slug) != c.bob {
 			t.Errorf("%s: alice %v bob %v", c.slug, wk.CanSee(wiki.AsUser("alice"), c.slug), wk.CanSee(wiki.AsUser("bob"), c.slug))
 		}
-		// carol is in no group, dana an admin in another, eve disabled, a visitor and Zonewiki's own "" in none.
+		// carol is in no group, dana an admin in another, a visitor and
+		// Zonewiki's own "" in none; eve, disabled, is in no space, the
+		// main space neither.
 		for _, who := range []string{"carol", "dana", "eve", wiki.Visitor, "", "nobody"} {
-			if wk.CanSee(wiki.AsUser(who), c.slug) != c.others || wk.CanWrite(wiki.AsUser(who), c.slug) && !c.others {
+			others := c.others && who != "eve"
+			if wk.CanSee(wiki.AsUser(who), c.slug) != others || wk.CanWrite(wiki.AsUser(who), c.slug) && !others {
 				t.Errorf("%s: %q sees %v", c.slug, who, wk.CanSee(wiki.AsUser(who), c.slug))
 			}
 		}

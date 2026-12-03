@@ -1,7 +1,8 @@
 // Who is in a place (docs/spec/users.md; place.go says what a place is):
-// everyone in everyone's, a user in their own, whoever a made space's file
-// takes in (spacefile.go) in that space, who sees a task in the place of
-// its files, no one in no one's. A place answers it from its member list
+// whoever the main space's file takes in (spacefile.go) in the main space
+// (everyone without users), a user in their own, whoever a made space's
+// file takes in in that space, who sees a task in the place of its files,
+// no one in no one's. A place answers it from its member list
 // (Place.members), but a task's files, which ask the task; the answer says
 // as what (a member, an owner).
 // It is one question, Place.member, asked for an asker (who is asking: a
@@ -128,7 +129,7 @@ type entryKind int
 
 const (
 	noEntry   entryKind = iota // the zero value: no one
-	anyone                     // every asker: a user, a visitor, Zonewiki itself (everyone's place alone)
+	anyone                     // every asker: a user, a visitor, Zonewiki itself (the main space's everyone alone)
 	aUser                      // the user of that name
 	aGroup                     // who is in the group (the settings' MemberOf)
 	everyUser                  // every user of the wiki, those who join later too: a made space's everyone, never a visitor
@@ -136,12 +137,13 @@ const (
 )
 
 // memberList: a place's member list (Place.members): its entries, and for
-// a made space's, the lookups that answer who is in it at the size of a
-// company (by a user's name, by a group's) and that every entry there
-// needs an account that can be used.
+// a made space's and the main space's, the lookups that answer who is in
+// it at the size of a company (by a user's name, by a group's), and that
+// no account that can't be used is in it.
 type memberList struct {
 	entries []memberEntry
-	made    bool                 // a made space's list: no one is in it whose account is disabled or waits for approval
+	made    bool                 // a made space's list: no one is in it whose account is disabled or waits for approval, nor anyone without one
+	main    bool                 // the main space's list: no one is in it whose account is disabled or waits for approval; its everyone takes in who has none too
 	users   map[string]SpaceRole // a made space's user entries, by the name; nil for any other list
 	groups  map[string]SpaceRole // a made space's group entries, by the group
 	words   []memberEntry        // the entries the lookups don't hold (everyone, admins; all of a list without them)
@@ -153,12 +155,20 @@ func fixedList(entries ...memberEntry) memberList {
 	return memberList{entries: entries, words: entries}
 }
 
-// listOf: a made space's member list, as its file says it (spacefile.go):
-// the entries that were read, each as the kind it names, with the lookups;
+// listOf: a space's member list, as its file says it (spacefile.go): the
+// entries that were read, each as the kind it names, with the lookups;
 // none for a file that can't be read, so the space is no one's. An entry
 // of the role reads is never among them (parseMembers leaves it unread).
+// The main space's everyone takes in every asker (anyone: a public wiki's
+// visitor, Zonewiki itself) but a user whose account can't be used; a made
+// space's every user of the wiki.
 func listOf(sp Space) memberList {
-	l := memberList{made: true, users: map[string]SpaceRole{}, groups: map[string]SpaceRole{}}
+	main := sp.Name == mainSpaceFile
+	l := memberList{made: !main, main: main, users: map[string]SpaceRole{}, groups: map[string]SpaceRole{}}
+	every := everyUser
+	if main {
+		every = anyone
+	}
 	if sp.Broken != "" {
 		return l
 	}
@@ -169,7 +179,7 @@ func listOf(sp Space) memberList {
 		group, isGroup := strings.CutPrefix(e.Who, "@")
 		switch {
 		case e.Who == everyoneEntry:
-			l.words = append(l.words, memberEntry{everyUser, "", e.Role})
+			l.words = append(l.words, memberEntry{every, "", e.Role})
 		case e.Who == adminsEntry:
 			l.words = append(l.words, memberEntry{theAdmins, "", e.Role})
 		case isGroup:
@@ -186,16 +196,24 @@ func listOf(sp Space) memberList {
 	return l
 }
 
-// members: the place's member list: everyone's [everyone] (every asker,
-// worked out from the place), a user's [that user, who owns], a made
-// space's what its file says (none without a file, or with one that can't
-// be read), no one's (and a place of a kind it doesn't know) the empty
-// list. ok false for a task's files, which have no list of their own: who
-// sees the task is in them (seesTaskFiles).
+// members: the place's member list: the main space's what its file says
+// (none without a file, or with one that can't be read; without users
+// [everyone], every asker, worked out from the place), a user's [that
+// user, who owns], a made space's what its file says (none without a
+// file, or with one that can't be read), no one's (and a place of a kind
+// it doesn't know) the empty list. ok false for a task's files, which have
+// no list of their own: who sees the task is in them (seesTaskFiles).
 func (p Place) members(wk *Wiki) (list memberList, ok bool) {
 	switch p.Kind {
 	case OfEveryone:
-		return fixedList(memberEntry{anyone, "", SpaceWrites}), true
+		s := wk.Settings()
+		if s == nil || s.Users == nil { // no settings yet: a text function's test
+			return fixedList(memberEntry{anyone, "", SpaceWrites}), true
+		}
+		if k := s.spaces.mainKept(); k != nil {
+			return k.list, true
+		}
+		return memberList{main: true}, true
 	case OfUser:
 		return fixedList(memberEntry{aUser, p.Name, SpaceOwns}), true
 	case OfSpace:
@@ -232,15 +250,15 @@ func (e memberEntry) takesIn(wk *Wiki, user Asker) bool {
 
 // roleOf: the highest role of the entries of l that take user in, none
 // where none does: in a made space's list none for whom no account of the
-// wiki is, or whose account is disabled or waits for approval (a visitor,
-// Zonewiki itself), whatever names them. A lookup each for their name and
-// their groups, and the few entries that are words.
+// wiki is (a visitor, Zonewiki itself), and in a made space's and the main
+// space's none whose account is disabled or waits for approval, whatever
+// names them. A lookup each for their name and their groups, and the few
+// entries that are words.
 func (l memberList) roleOf(wk *Wiki, user Asker) SpaceRole {
 	s := wk.Settings()
-	if l.made {
-		if u := s.Users[user.Name]; u == nil || u.Disabled {
-			return 0
-		}
+	switch u := s.Users[user.Name]; {
+	case l.made && (u == nil || u.Disabled), l.main && u != nil && u.Disabled:
+		return 0
 	}
 	best := l.users[user.Name]
 	if len(l.groups) > 0 {
@@ -258,10 +276,11 @@ func (l memberList) roleOf(wk *Wiki, user Asker) SpaceRole {
 
 // member: how user is in the place p, the one question about who is in a
 // place, answered from the place's member list (members): the highest role
-// of the entries that take them in (roleOf, takesIn), so everyone is in
-// everyone's; a user in their own, as its owner; in a made space whoever
-// its file takes in, as it says, and no one where there is no file or it
-// can't be read; no one in no one's, whose list is empty. A task's files
+// of the entries that take them in (roleOf, takesIn), so in the main space
+// and in a made space whoever its file takes in, as it says, and no one
+// where there is no file or it can't be read (without users everyone is in
+// the main space); a user in their own, as its owner; no one in no one's,
+// whose list is empty. A task's files
 // have no list: who sees the task is in them (seesTaskFiles). Everything
 // that asks who sees a place, whose it is, which places are an asker's and
 // who a place's people are is built on this (sees, own, theirs, inSpace,
@@ -295,9 +314,11 @@ func (p Place) member(wk *Wiki, user Asker) membership {
 func (p Place) Own(wk *Wiki, user Asker) bool { return p.Kind == OfUser && p.member(wk, user).in() }
 
 // Sees: user sees what is kept there: who is in the place (member):
-// everyone what is shared, a user their own, whoever a made space's list
-// takes in what is the space's (an admin it doesn't take in doesn't, as an
-// admin sees no private page; nor a visitor, who is in no made space).
+// whoever the main space's list takes in what is the main space's (a
+// visitor while its everyone is in it), a user their own, whoever a made
+// space's list takes in what is the space's (an admin it doesn't take in
+// doesn't, as an admin sees no private page; nor a visitor, who is in no
+// made space).
 func (p Place) Sees(wk *Wiki, user Asker) bool { return p.member(wk, user).in() }
 
 // inSpace: the made space of that name is user's: its list takes them in,
@@ -404,22 +425,24 @@ func (wk *Wiki) losers(from, to Place) []string {
 // a connection of theirs was given).
 //
 // It is asked of the member lists (members): every entry of p's is covered
-// by an entry of q's (covers), whatever their roles. Everyone's list has
-// every asker in it, a visitor and Zonewiki itself too, so every place, no
-// one's and a task's files too, is within everyone's; a made space's
-// everyone is every user, which is less, so everyone's is within no made
-// space. Short of that, an empty list (no one's, a made space without a
+// by an entry of q's (covers), whatever their roles. The main space's
+// everyone takes in every asker, a visitor and Zonewiki itself too, so
+// every place, no one's and a task's files too, is within a main space
+// with everyone in it (and without users, everything is); a made space's
+// everyone is every user, which is less, so such a main space is within
+// no made space. Short of that, an empty list (no one's, a space without a
 // file or with one that can't be read) is within no place, as a list that
-// is no list (a task's files) is, and no place is within either: a move out
-// of no one's is to more people only when it is to everyone's. But a made
-// space is within itself, whatever its list.
+// is no list (a task's files) is, and no place is within either: a move
+// out of no one's is to more people only when it is to a list with
+// everyone. But the main space and a made space are each within
+// themselves, whatever their lists.
 func (p Place) Within(wk *Wiki, q Place) bool {
 	outer, _ := q.members(wk)
 	if slices.ContainsFunc(outer.entries, func(o memberEntry) bool { return o.who == anyone }) {
 		return true
 	}
-	if p == q && p.Kind == OfSpace {
-		return true // a move inside a made space's folder takes the page from no one, whatever its list says
+	if p == q && (p.Kind == OfSpace || p.Kind == OfEveryone) {
+		return true // a move inside a space's folder takes the page from no one, whatever its list says
 	}
 	inner, ok := p.members(wk)
 	if !ok || len(inner.entries) == 0 {
@@ -434,7 +457,7 @@ func (p Place) Within(wk *Wiki, q Place) bool {
 }
 
 // covers: whoever the entry inner takes in, now or whoever joins, e takes
-// in too: everyone (everyone's) covers every entry; every user (a made
+// in too: everyone (the main space's) covers every entry; every user (a made
 // space's everyone) every entry but everyone's, which takes in visitors
 // and Zonewiki itself; the admins themselves and a user while that user is
 // an admin (IsAdmin); a group itself, the groups it is made of (groupIn)

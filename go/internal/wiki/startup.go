@@ -59,7 +59,8 @@ func (wk *Wiki) StartFromSettings(s *Settings) int {
 }
 
 // MakeReady: the wiki made ready to serve: the session key, git, the
-// users' folders, the excludes, the users' and groups' folders moved into
+// users' folders, the excludes, a new wiki's main space's file, the users'
+// and groups' folders moved into
 // spaces/ (MoveToSpaces), the home page, what an earlier run left (drafts,
 // imports), the task files, the format note and the packing.
 func (wk *Wiki) MakeReady(format int) {
@@ -72,6 +73,7 @@ func (wk *Wiki) MakeReady(format int) {
 	}
 	ExcludeState(wk.Cfg.Data) // .zone/: the settings file, the secret key, the caches
 	NoDeltaForUploads(wk.Cfg.Data)
+	wk.mainSpaceOfNewWiki(format)
 	// private/ and groups/ into spaces/, before anything is written there
 	// (spacesmove.go); what stops it says what to rename.
 	format, err := wk.MoveToSpaces(format)
@@ -84,6 +86,21 @@ func (wk *Wiki) MakeReady(format int) {
 	wk.SetUpTasks()   // the task files as this Zonewiki keeps them (tasksetup.go)
 	wk.noteWikiFormat(format)
 	wk.PackAtStart() // the repository's loose objects, in the background (gitstore.go)
+}
+
+// mainSpaceOfNewWiki: a wiki made new with users (no .zone-format yet:
+// format 0) gets the main space's first list (WriteMainSpace), so that
+// its first users are in it; one that can't be written is said in the log
+// and leaves the main space no one's, as a missing file does. A wiki
+// without users needs none (everything is everyone's), and a wiki from
+// before the main space had a list gets it at its upgrade.
+func (wk *Wiki) mainSpaceOfNewWiki(format int) {
+	if format != 0 || wk.Settings().Users == nil {
+		return
+	}
+	if err := wk.WriteMainSpace(""); err != nil {
+		Logf("%s can't be written (%v): the main space is no one's until it is", spaceFileName(mainSpaceFile), err)
+	}
 }
 
 // StartSemantic: the semantic index, the tests' (--semantic-test) or the
