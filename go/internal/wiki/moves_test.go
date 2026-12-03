@@ -36,6 +36,26 @@ func moveWiki(t *testing.T) *Wiki {
 	return wk
 }
 
+// yesTo: the door's yes to what moving the page slug to newSlug asks of
+// user now (wiki.QuestionDigest of its question; "" where it asks none).
+func yesTo(wk *Wiki, user Asker, slug, newSlug string) string {
+	_, _, err := wk.CheckRename(user, slug, newSlug, "")
+	return digestOf(err)
+}
+
+// folderYes: the same of moving folder to newFolder.
+func folderYes(wk *Wiki, user Asker, folder, newFolder string) string {
+	_, err := wk.CheckFolderMove(user, folder, newFolder, "")
+	return digestOf(err)
+}
+
+func digestOf(err error) string {
+	if q, ok := asked(err); ok {
+		return QuestionDigest(q)
+	}
+	return ""
+}
+
 // asked: the move was held for its question, which is returned.
 func asked(err error) (string, bool) {
 	var ask *AskError
@@ -56,7 +76,7 @@ func TestAMoveBetweenSpacesIsAskedOfWhoWritesInBoth(t *testing.T) {
 	mine := []string{"", "spaces/~alice/", "spaces/dev/", "spaces/ops/", "spaces/owned/", "spaces/written/", "spaces/twin/"}
 	for _, from := range mine {
 		for _, to := range mine {
-			_, _, err := wk.CheckRename(alice, from+"x", to+"y", false)
+			_, _, err := wk.CheckRename(alice, from+"x", to+"y", "")
 			q, ok := asked(err)
 			switch {
 			case from == to && err != nil:
@@ -64,16 +84,16 @@ func TestAMoveBetweenSpacesIsAskedOfWhoWritesInBoth(t *testing.T) {
 			case from != to && (!ok || q == ""):
 				t.Errorf("%sx → %sy, between two: %v, not asked", from, to, err)
 			}
-			if _, _, err := wk.CheckRename(alice, from+"x", to+"y", true); err != nil {
+			if _, _, err := wk.CheckRename(alice, from+"x", to+"y", yesTo(wk, alice, from+"x", to+"y")); err != nil {
 				t.Errorf("%sx → %sy, asked: %v", from, to, err)
 			}
 		}
 	}
 	notThere := func(err error, name string) string { return strings.ReplaceAll(err.Error(), name, "NAME") }
 	for _, from := range mine {
-		_, _, gone := wk.CheckRename(alice, from+"x", "spaces/gone/y", true)
+		_, _, gone := wk.CheckRename(alice, from+"x", "spaces/gone/y", yesTo(wk, alice, from+"x", "spaces/gone/y"))
 		for _, to := range []string{"spaces/far/", "spaces/nobody/", "spaces/~bob/"} {
-			_, _, err := wk.CheckRename(alice, from+"x", to+"y", true)
+			_, _, err := wk.CheckRename(alice, from+"x", to+"y", yesTo(wk, alice, from+"x", to+"y"))
 			if _, ok := asked(err); err == nil || ok {
 				t.Errorf("%sx → %sy: %v", from, to, err)
 				continue
@@ -83,9 +103,9 @@ func TestAMoveBetweenSpacesIsAskedOfWhoWritesInBoth(t *testing.T) {
 			}
 		}
 	}
-	_, _, gone := wk.CheckRename(alice, "spaces/gone/x", "y", true)
+	_, _, gone := wk.CheckRename(alice, "spaces/gone/x", "y", yesTo(wk, alice, "spaces/gone/x", "y"))
 	for _, from := range []string{"spaces/far/", "spaces/nobody/", "spaces/~bob/"} {
-		_, _, err := wk.CheckRename(alice, from+"x", "y", true)
+		_, _, err := wk.CheckRename(alice, from+"x", "y", yesTo(wk, alice, from+"x", "y"))
 		if err == nil || notThere(err, from) != notThere(gone, "spaces/gone/") {
 			t.Errorf("%sx → y: %v, not %v", from, err, gone)
 		}
@@ -100,19 +120,19 @@ func TestAMoveBetweenSpacesIsAskedOfWhoWritesInBoth(t *testing.T) {
 func TestAnAdminHasNoSayOfTheirOwn(t *testing.T) {
 	wk := moveWiki(t)
 	dana := AsUser("dana")
-	_, _, gone := wk.CheckRename(dana, "x", "spaces/gone/x", true)
+	_, _, gone := wk.CheckRename(dana, "x", "spaces/gone/x", yesTo(wk, dana, "x", "spaces/gone/x"))
 	for _, to := range []string{"spaces/dev/", "spaces/owned/"} {
-		_, _, err := wk.CheckRename(dana, "x", to+"x", true)
+		_, _, err := wk.CheckRename(dana, "x", to+"x", yesTo(wk, dana, "x", to+"x"))
 		if err == nil || strings.ReplaceAll(err.Error(), to, "spaces/gone/") != gone.Error() {
 			t.Errorf("dana: x → %sx: %v", to, err)
 		}
 	}
 	for _, who := range []string{"dana", "erin"} {
-		_, _, err := wk.CheckRename(AsUser(who), "x", "spaces/~"+who+"/x", false)
+		_, _, err := wk.CheckRename(AsUser(who), "x", "spaces/~"+who+"/x", "")
 		if q, ok := asked(err); !ok || !strings.Contains(q, "will no longer see “x”") {
 			t.Errorf("%s: x → own: %v", who, err)
 		}
-		if _, _, err := wk.CheckRename(AsUser(who), "x", "spaces/~"+who+"/x", true); err != nil {
+		if _, _, err := wk.CheckRename(AsUser(who), "x", "spaces/~"+who+"/x", yesTo(wk, AsUser(who), "x", "spaces/~"+who+"/x")); err != nil {
 			t.Errorf("%s: x → own, asked: %v", who, err)
 		}
 	}
@@ -128,29 +148,29 @@ func TestWhoChangesNothingMovesNothing(t *testing.T) {
 	readOnly.ReadOnly = true
 	for _, who := range []Asker{AsUser("vera"), readOnly} {
 		for _, m := range [][2]string{{"spaces/dev/x", "spaces/dev/y"}, {"spaces/dev/x", "y"}, {"x", "spaces/dev/y"}} {
-			if _, _, err := wk.CheckRename(who, m[0], m[1], true); err == nil {
+			if _, _, err := wk.CheckRename(who, m[0], m[1], yesTo(wk, who, m[0], m[1])); err == nil {
 				t.Errorf("%s (read-only %v): %s → %s", who.Name, who.ReadOnly, m[0], m[1])
 			}
 		}
 	}
 	onlyDev := AsUser("alice")
 	onlyDev.NoPrivate, onlyDev.OnlySpaces, onlyDev.Spaces = true, true, []string{"dev", "main"}
-	_, _, err := wk.CheckRename(onlyDev, "spaces/dev/x", "spaces/ops/x", true)
-	_, _, gone := wk.CheckRename(onlyDev, "spaces/dev/x", "spaces/gone/x", true)
+	_, _, err := wk.CheckRename(onlyDev, "spaces/dev/x", "spaces/ops/x", yesTo(wk, onlyDev, "spaces/dev/x", "spaces/ops/x"))
+	_, _, gone := wk.CheckRename(onlyDev, "spaces/dev/x", "spaces/gone/x", yesTo(wk, onlyDev, "spaces/dev/x", "spaces/gone/x"))
 	if err == nil || strings.ReplaceAll(err.Error(), "ops", "gone") != gone.Error() {
 		t.Errorf("dev → ops, given dev alone: %v, not %v", err, gone)
 	}
-	_, _, err = wk.CheckRename(onlyDev, "spaces/ops/x", "spaces/dev/y", true)
-	_, _, gone = wk.CheckRename(onlyDev, "spaces/gone/x", "spaces/dev/y", true)
+	_, _, err = wk.CheckRename(onlyDev, "spaces/ops/x", "spaces/dev/y", yesTo(wk, onlyDev, "spaces/ops/x", "spaces/dev/y"))
+	_, _, gone = wk.CheckRename(onlyDev, "spaces/gone/x", "spaces/dev/y", yesTo(wk, onlyDev, "spaces/gone/x", "spaces/dev/y"))
 	if err == nil || strings.ReplaceAll(err.Error(), "ops", "gone") != gone.Error() {
 		t.Errorf("ops → dev, given dev alone: %v, not %v", err, gone)
 	}
 	for _, to := range []string{"spaces/~alice/x", "spaces/far/x"} { // given the main space too, which is no other space
-		if _, _, err := wk.CheckRename(onlyDev, "spaces/dev/x", to, true); err == nil {
+		if _, _, err := wk.CheckRename(onlyDev, "spaces/dev/x", to, yesTo(wk, onlyDev, "spaces/dev/x", to)); err == nil {
 			t.Errorf("dev → %s, given dev alone", to)
 		}
 	}
-	if _, _, err := wk.CheckRename(onlyDev, "spaces/dev/x", "spaces/dev/y", false); err != nil {
+	if _, _, err := wk.CheckRename(onlyDev, "spaces/dev/x", "spaces/dev/y", ""); err != nil {
 		t.Errorf("inside dev, given dev: %v", err)
 	}
 }
@@ -164,7 +184,7 @@ func TestTheQuestionSaysWhoGainsAndWhoLoses(t *testing.T) {
 	alice := AsUser("alice")
 	ask := func(from, to string) string {
 		t.Helper()
-		_, _, err := wk.CheckRename(alice, from, to, false)
+		_, _, err := wk.CheckRename(alice, from, to, "")
 		q, ok := asked(err)
 		if !ok {
 			t.Fatalf("%s → %s: %v, not asked", from, to, err)
@@ -190,15 +210,15 @@ func TestTheQuestionSaysWhoGainsAndWhoLoses(t *testing.T) {
 	}
 	writeTestPage(t, wk, "spaces/dev/f/a.md")
 	writeTestPage(t, wk, "spaces/dev/f/b.md")
-	_, err := wk.CheckFolderMove(alice, "spaces/dev/f", "f", false)
+	_, err := wk.CheckFolderMove(alice, "spaces/dev/f", "f", "")
 	if q, ok := asked(err); !ok || !strings.HasPrefix(q, "“spaces/dev/f/a”") && !strings.Contains(q, "2 pages (spaces/dev/f/a …)") {
 		t.Errorf("a folder: %v", err)
 	}
-	if _, err := wk.CheckFolderMove(alice, "spaces/dev/f", "f", true); err != nil {
+	if _, err := wk.CheckFolderMove(alice, "spaces/dev/f", "f", folderYes(wk, alice, "spaces/dev/f", "f")); err != nil {
 		t.Errorf("a folder, asked: %v", err)
 	}
 	// The wiki's guide by its own words, not as nobody's.
-	_, _, err = wk.CheckRename(AsUser("dana"), "x", "AGENTS", false)
+	_, _, err = wk.CheckRename(AsUser("dana"), "x", "AGENTS", "")
 	if q, ok := asked(err); !ok || !strings.Contains(q, "moves to the wiki's guide, written by admins, and the same people see it there: every user reads it") {
 		t.Errorf("an admin's x → AGENTS: %v", err)
 	}
@@ -219,7 +239,7 @@ func TestAFolderMovedIntoSeveralSpacesNamesEach(t *testing.T) {
 	writeTestPage(t, wk, "foo/dev/b.md")
 	writeTestPage(t, wk, "foo/ops/c.md")
 	alice := AsUser("alice")
-	_, err := wk.CheckFolderMove(alice, "foo", "spaces", false)
+	_, err := wk.CheckFolderMove(alice, "foo", "spaces", "")
 	q, ok := asked(err)
 	if !ok {
 		t.Fatalf("foo → spaces: %v, not asked", err)
@@ -230,7 +250,7 @@ func TestAFolderMovedIntoSeveralSpacesNamesEach(t *testing.T) {
 			t.Errorf("foo → spaces: %q, not %q", q, want)
 		}
 	}
-	if _, err := wk.CheckFolderMove(alice, "foo", "spaces", true); err != nil {
+	if _, err := wk.CheckFolderMove(alice, "foo", "spaces", folderYes(wk, alice, "foo", "spaces")); err != nil {
 		t.Errorf("foo → spaces, asked: %v", err)
 	}
 }
@@ -250,27 +270,27 @@ func TestAMoveKeepsAGuidesRule(t *testing.T) {
 	alice := AsUser("alice")
 	for _, m := range [][2]string{{GuideSlug, "old-guide"}, {"x", "AGENTS"}, {"x", "notes/CLAUDE"}, {"spaces/dev/x", "spaces/dev/AGENTS"},
 		{"spaces/~alice/x", "AGENTS"}, {"docs/AGENTS", "spaces/~alice/AGENTS"}, {"x", "spaces/dev/AGENTS"}} {
-		if _, _, err := wk.CheckRename(alice, m[0], m[1], true); err == nil {
+		if _, _, err := wk.CheckRename(alice, m[0], m[1], yesTo(wk, alice, m[0], m[1])); err == nil {
 			t.Errorf("alice: %s → %s", m[0], m[1])
 		}
 	}
-	if _, err := wk.CheckFolderMove(alice, "docs", "spaces/owned/docs", true); err == nil {
+	if _, err := wk.CheckFolderMove(alice, "docs", "spaces/owned/docs", folderYes(wk, alice, "docs", "spaces/owned/docs")); err == nil {
 		t.Error("alice moved a folder with the main space's guide")
 	}
 	// Her own personal space's guide is hers alone, and a space she owns hers to write.
-	if _, _, err := wk.CheckRename(alice, "spaces/~alice/x", "spaces/~alice/AGENTS", false); err != nil {
+	if _, _, err := wk.CheckRename(alice, "spaces/~alice/x", "spaces/~alice/AGENTS", ""); err != nil {
 		t.Errorf("alice: her own guide: %v", err)
 	}
-	if _, _, err := wk.CheckRename(alice, "x", "spaces/owned/AGENTS", false); err == nil {
+	if _, _, err := wk.CheckRename(alice, "x", "spaces/owned/AGENTS", ""); err == nil {
 		t.Error("a guide made in owned unasked")
 	} else if _, ok := asked(err); !ok {
 		t.Errorf("alice: x → spaces/owned/AGENTS: %v", err)
 	}
 	wk.Settings().Users["alice"].Role = RoleAdmin
-	if _, err := wk.CheckFolderMove(alice, "docs", "spaces/owned/docs", true); err != nil {
+	if _, err := wk.CheckFolderMove(alice, "docs", "spaces/owned/docs", folderYes(wk, alice, "docs", "spaces/owned/docs")); err != nil {
 		t.Errorf("an admin's folder with the main space's guide, into a space she owns: %v", err)
 	}
-	if _, _, err := wk.CheckRename(alice, "x", "spaces/dev/AGENTS", true); err == nil {
+	if _, _, err := wk.CheckRename(alice, "x", "spaces/dev/AGENTS", yesTo(wk, alice, "x", "spaces/dev/AGENTS")); err == nil {
 		t.Error("an admin made a guide in a space she doesn't own")
 	}
 }
@@ -281,14 +301,14 @@ func TestAMoveKeepsAGuidesRule(t *testing.T) {
 func TestAFolderMoveSaysNothingOfWhatItDoesntSee(t *testing.T) {
 	wk := moveWiki(t)
 	erin := AsUser("erin")
-	_, gone := wk.CheckFolderMove(erin, "spaces/gone", "f", true)
+	_, gone := wk.CheckFolderMove(erin, "spaces/gone", "f", folderYes(wk, erin, "spaces/gone", "f"))
 	for _, f := range []string{"spaces/far", "spaces/nobody", "spaces/~alice"} {
-		_, err := wk.CheckFolderMove(erin, f, "f", true)
+		_, err := wk.CheckFolderMove(erin, f, "f", folderYes(wk, erin, f, "f"))
 		if err == nil || strings.ReplaceAll(err.Error(), f, "spaces/gone") != gone.Error() {
 			t.Errorf("erin moves %s: %v, not %v", f, err, gone)
 		}
 	}
-	if _, err := wk.CheckFolderMove(AsUser("alice"), "spaces", "f", true); err == nil {
+	if _, err := wk.CheckFolderMove(AsUser("alice"), "spaces", "f", folderYes(wk, AsUser("alice"), "spaces", "f")); err == nil {
 		t.Error("alice moved spaces/ itself, with others' pages in it")
 	}
 }
@@ -300,16 +320,16 @@ func TestAMoveToAndFromANarrowedMainSpace(t *testing.T) {
 	wk := moveWiki(t)
 	writeSpace(t, wk, mainSpaceFile, "members = alice, carol:owns\n")
 	erin := AsUser("erin")
-	_, _, err := wk.CheckRename(erin, "spaces/~erin/x", "y", true)
+	_, _, err := wk.CheckRename(erin, "spaces/~erin/x", "y", yesTo(wk, erin, "spaces/~erin/x", "y"))
 	if err == nil || strings.Contains(err.Error(), "alice") || strings.Contains(err.Error(), "carol") {
 		t.Errorf("erin into the main space: %v", err)
 	}
 	writeTestPage(t, wk, "spaces/~erin/x.md")
-	if _, _, err := wk.CheckRename(erin, "spaces/~erin/x", "y", true); err == nil {
+	if _, _, err := wk.CheckRename(erin, "spaces/~erin/x", "y", yesTo(wk, erin, "spaces/~erin/x", "y")); err == nil {
 		t.Error("erin moved a page into a main space she isn't in")
 	}
-	_, _, err = wk.CheckRename(erin, "x", "spaces/~erin/y", true)
-	_, _, gone := wk.CheckRename(erin, "gone", "spaces/~erin/y", true)
+	_, _, err = wk.CheckRename(erin, "x", "spaces/~erin/y", yesTo(wk, erin, "x", "spaces/~erin/y"))
+	_, _, gone := wk.CheckRename(erin, "gone", "spaces/~erin/y", yesTo(wk, erin, "gone", "spaces/~erin/y"))
 	if err == nil || strings.ReplaceAll(err.Error(), `"x"`, `"gone"`) != gone.Error() {
 		t.Errorf("erin out of the main space: %v, not %v", err, gone)
 	}
@@ -319,15 +339,56 @@ func TestAMoveToAndFromANarrowedMainSpace(t *testing.T) {
 		{"spaces/dev/x", "y", "vera will no longer see “spaces/dev/x”, moved out of dev: in the main space, alice and carol see it."},
 		{"x", "spaces/ops/y", "carol will no longer see “x”, moved out of the main space, and bob will: in ops, @ops sees it."},
 	} {
-		_, _, err := wk.CheckRename(alice, c.from, c.to, false)
+		_, _, err := wk.CheckRename(alice, c.from, c.to, "")
 		if q, _ := asked(err); !strings.HasPrefix(q, c.want) {
 			t.Errorf("%s → %s: %v, not %q", c.from, c.to, err, c.want)
 		}
 	}
 	writeSpace(t, wk, mainSpaceFile, "title = Handbook\nmembers = alice, carol:owns\n")
-	_, _, err = wk.CheckRename(alice, "spaces/dev/x", "y", false)
+	_, _, err = wk.CheckRename(alice, "spaces/dev/x", "y", "")
 	if q, _ := asked(err); !strings.Contains(q, "in Handbook, alice and carol see it.") {
 		t.Errorf("a titled main space: %v", err)
+	}
+}
+
+// A yes is to the question it answers: a page put into the folder after
+// it was asked, landing in a space the question never named, makes the
+// old yes ask again, with the new question; its yes moves them all.
+func TestAYesCoversOnlyTheFolderAsked(t *testing.T) {
+	wk := moveWiki(t)
+	writeTestPage(t, wk, "foo/dev/a.md")
+	alice := AsUser("alice")
+	yes := folderYes(wk, alice, "foo", "spaces")
+	if yes == "" {
+		t.Fatal("foo → spaces: not asked")
+	}
+	writeTestPage(t, wk, "foo/ops/secret.md")
+	_, err := wk.CheckFolderMove(alice, "foo", "spaces", yes)
+	q, ok := asked(err)
+	if !ok || !strings.Contains(q, "“foo/ops/secret”") {
+		t.Fatalf("the old yes, a page added since: %v, not asked again", err)
+	}
+	if _, err := wk.CheckFolderMove(alice, "foo", "spaces", folderYes(wk, alice, "foo", "spaces")); err != nil {
+		t.Errorf("the yes to the new question: %v", err)
+	}
+}
+
+// The same of a page whose space's member list changes between the
+// question and the yes: asked again, with who loses it now.
+func TestAYesGoesStaleWithTheList(t *testing.T) {
+	wk := moveWiki(t)
+	alice := AsUser("alice")
+	yes := yesTo(wk, alice, "x", "spaces/owned/y")
+	if yes == "" {
+		t.Fatal("x → owned: not asked")
+	}
+	writeSpace(t, wk, "owned", "members = alice:owns, bob:writes\n")
+	_, _, err := wk.CheckRename(alice, "x", "spaces/owned/y", yes)
+	if q, ok := asked(err); !ok || !strings.HasPrefix(q, "carol, dana, erin and vera will no longer see") {
+		t.Fatalf("the old yes, the list changed: %v, not asked again", err)
+	}
+	if _, _, err := wk.CheckRename(alice, "x", "spaces/owned/y", yesTo(wk, alice, "x", "spaces/owned/y")); err != nil {
+		t.Errorf("the yes to the new question: %v", err)
 	}
 }
 
@@ -343,7 +404,7 @@ func TestEachSentenceNamesTheSpaceItsPagesLeave(t *testing.T) {
 	}
 	writeTestPage(t, wk, "docs/rules.md")
 	writeTestPage(t, wk, "docs/other.md")
-	_, err := wk.CheckFolderMove(alice, "docs", "spaces/dev/docs", false)
+	_, err := wk.CheckFolderMove(alice, "docs", "spaces/dev/docs", "")
 	q, _ := asked(err)
 	for _, want := range []string{"bob, dana and erin will no longer see “docs/other”, moved out of the main space: in dev, @dev sees it.",
 		"bob, dana and erin will no longer see “docs/rules”, moved out of the wiki's guide, written by admins: in dev, @dev sees it."} {

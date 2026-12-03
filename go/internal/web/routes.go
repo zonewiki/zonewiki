@@ -333,7 +333,8 @@ type editView struct {
 	CanRename, CanDelete        bool
 	Git                         bool
 	RenameError, RenameName     string
-	RenameAsk                   string   // a rename to another space, asked first: what it would do, put again of RenameName (renameAsk), which the form then confirms
+	RenameAsk                   string   // a rename to another space, asked first: what it would do, put again of RenameName (renameAsk)
+	RenameConfirm               string   // and the yes to it the form sends (wiki.ConfirmValue)
 	PrivateOffer                string   // a new shared page from a private one, or a group's: the slug in that folder to link instead
 	OfferGroup                  string   // the group whose folder PrivateOffer is in ("": the user's own)
 	OfferOn                     string   // the page whose link led here, when Make it … can point that link at PrivateOffer ("": the note only says how)
@@ -487,7 +488,7 @@ func (sv *Server) editViewOf(rq *wiki.Req, a *editAsked, left *leftDraftView) *e
 		BreadcrumbHTML: sv.buildBreadcrumb(rq, slug, a.title, "", "", extra),
 		TasksHTML:      sv.editorTasksHTML(rq, slug)}
 	if v.CanRename {
-		v.RenameName, v.RenameAsk = sv.renameAsk(rq.Who(), slug, v.RenameName, v.RenameError)
+		v.RenameName, v.RenameAsk, v.RenameConfirm = sv.renameAsk(rq.Who(), slug, v.RenameName, v.RenameError)
 	}
 	return v
 }
@@ -861,21 +862,29 @@ func (sv *Server) renamePage(w http.ResponseWriter, r *http.Request) {
 		back = mdtext.PathURL("page", slug)
 	}
 	// share_to: a space Share… or Make shared… showed with the move's
-	// question (ShareTargets), so choosing it is the yes to that name.
+	// question (ShareTargets), sent as the yes to it (ConfirmValue): the name
+	// and the yes at once, while it is one of the spaces offered.
 	raw, shared := r.PostFormValue("new_name"), r.PostFormValue("share_to")
 	if shared != "" {
-		raw = shared
+		raw, _ = wiki.SplitConfirm(shared)
 	}
 	// mdtext.ToSlug keeps underscores, so note timestamps survive a rename.
 	newSlug := mdtext.ToSlug(strings.TrimSpace(raw))
 	if newSlug == "" {
 		newSlug = slug
 	}
-	// confirmed: a move to another space was asked about and answered: the
-	// name the question was about (the rename dialog, asked again below). A
-	// yes to one name is none to another.
-	asked := shared != "" || r.PostFormValue("confirmed") == newSlug
-	_, _, err := sv.wk.RenamePageOp(userOf(r), slug, newSlug, "", asked)
+	// confirmed: the yes to the question of a move to another space the
+	// rename dialog put of that name (renameAsk), its digest with it: a yes
+	// to one name is none to another, and one to a question changed since
+	// (a member list, say) asks again.
+	confirm := r.PostFormValue("confirmed")
+	if shared != "" {
+		confirm = ""
+		if slices.ContainsFunc(sv.wk.ShareTargets(userOf(r), slug), func(t wiki.ShareTarget) bool { return t.Slug == newSlug }) {
+			confirm = shared
+		}
+	}
+	_, _, err := sv.wk.RenamePageOp(userOf(r), slug, newSlug, "", wiki.ConfirmedDigest(confirm, newSlug))
 	if ask := (*wiki.AskError)(nil); errors.As(err, &ask) {
 		// The name alone: the dialog puts the question again (renameAsk).
 		http.Redirect(w, r, back+"?rename_name="+quote(newSlug), http.StatusFound)
@@ -937,14 +946,14 @@ func (sv *Server) promotePage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	folder, name, keepDate := r.PostFormValue("folder"), r.PostFormValue("name"), r.PostFormValue("keep_date") != ""
-	// confirmed: the dialog put the move's question about that name, and was
-	// told yes (asked again below, the dialog filled in with it).
+	// confirmed: the yes to the question the dialog put of that name, its
+	// digest with it (asked again below, the dialog filled in with it).
 	date := ""
 	if keepDate {
 		date = wiki.NoteDate(slug)
 	}
 	to := mdtext.PromotedSlug(folder, name, date)
-	newSlug, _, err := sv.wk.MoveQuicknote(userOf(r), slug, folder, name, keepDate, "", to != "" && r.PostFormValue("confirmed") == to)
+	newSlug, _, err := sv.wk.MoveQuicknote(userOf(r), slug, folder, name, keepDate, "", wiki.ConfirmedDigest(r.PostFormValue("confirmed"), to))
 	if ask := (*wiki.AskError)(nil); errors.As(err, &ask) {
 		// The name alone: the page view puts the question again (pageMenu).
 		http.Redirect(w, r, mdtext.PathURL("page", slug)+"?promote_to="+url.QueryEscape(to)+"&promote_link="+url.QueryEscape(rawLink), http.StatusFound)

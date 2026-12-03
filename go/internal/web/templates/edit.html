@@ -54,8 +54,8 @@
       <form method="post" action="{{url "rename" .Slug}}" class="rename-form">
         <label>New name</label>
         <input type="text" name="new_name" id="rename-input" value="{{or .RenameName .Slug}}" autocomplete="off">
-        {{- /* A move to another space asks first: sent again with that name, it is confirmed. */}}
-        {{- if .RenameAsk}}<input type="hidden" name="confirmed" value="{{.RenameName}}">{{end}}
+        {{- /* A move to another space asks first: sent again with the yes to that question (its name and digest), it goes. */}}
+        {{- if .RenameAsk}}<input type="hidden" name="confirmed" value="{{.RenameConfirm}}">{{end}}
         <button type="submit" class="btn btn-primary">{{if .RenameAsk}}Yes, move it{{else}}Rename{{end}}</button>
         <button type="button" class="btn" id="rename-cancel">Cancel</button>
         {{template "error" (dict "message" .RenameError "tag" "span")}}

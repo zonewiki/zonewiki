@@ -311,13 +311,13 @@ func TestOthersWritesLeaveTheOldFoldersAlone(t *testing.T) {
 		do   func(t *testing.T, wk *wiki.Wiki) (sha string)
 	}{
 		{"a rename", func(t *testing.T, wk *wiki.Wiki) string {
-			if _, _, err := wk.RenamePageOp(wiki.AsUser("bob"), "notes/shared", "notes/shared2", "", true); err != nil {
+			if _, _, err := wk.RenamePageOp(wiki.AsUser("bob"), "notes/shared", "notes/shared2", "", ""); err != nil {
 				t.Fatal(err)
 			}
 			return wikitest.HeadSHA(t, wk)
 		}},
 		{"a folder's move", func(t *testing.T, wk *wiki.Wiki) string {
-			if _, _, _, err := wk.MoveFolderOp(wiki.AsUser("bob"), "notes", "notes2", "", true); err != nil {
+			if _, _, _, err := wk.MoveFolderOp(wiki.AsUser("bob"), "notes", "notes2", "", ""); err != nil {
 				t.Fatal(err)
 			}
 			return wikitest.HeadSHA(t, wk)

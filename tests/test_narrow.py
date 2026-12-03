@@ -10,12 +10,12 @@ import html
 import re
 import subprocess
 import time
-from urllib.parse import parse_qs, quote, unquote, urlparse
+from urllib.parse import parse_qs, quote, urlparse
 
 import pytest
 
 from tests import settings
-from tests.conftest import HOST
+from tests.conftest import HOST, confirm_of, move_yes
 from tests.test_narrowed import connect, errors
 
 USERS = {name: (f"{name}-pw", f"{name}-token") for name in ("alice", "bob", "carol", "dana", "erin", "vera")}
@@ -47,9 +47,41 @@ def asked(client, resp):
     """What a rename asks before it is made ("" when it asks nothing): the
     dialog it goes back to, its question put by the server from the name
     the redirect carries."""
-    if not query(resp, "rename_name") or query(resp, "rename_error"):
+    if not query(resp, "rename_name"):
         return ""
     return question(client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True))
+
+
+def yes_of(body):
+    """The yes the rename dialog (or Move to wiki's) sends to its question:
+    the name and the question's digest ("" for none)."""
+    m = re.search(r'name="confirmed" value="([^"]*)"', body)
+    return html.unescape(m.group(1)) if m else ""
+
+
+def moved(client, slug, new, **more):
+    """A rename to another space, asked and told yes."""
+    return rename(client, slug, new, confirmed=move_yes(client, slug, new), **more)
+
+
+def share_choices(body):
+    """Share…'s (or Make shared…'s) choices: each the name it goes to and the
+    yes to its question it sends (name#digest)."""
+    return [html.unescape(v) for v in re.findall(r'name="share_to" value="([^"]+)"', body)]
+
+
+def dialog_error(client, resp, dialog):
+    """The refusal the page's dialog (its id) comes back with, said again
+    by the server ("" for none)."""
+    body = client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True)
+    return error_in(body, dialog)
+
+
+def error_in(body, dialog):
+    """The refusal shown in the dialog (or the editor's rename bar) of that id."""
+    part = body.split(f'id="{dialog}"', 1)[-1].split("</form>", 1)[0] if f'id="{dialog}"' in body else ""
+    m = re.search(r'class="rename-error">([^<]*)<', part)
+    return html.unescape(m.group(1)) if m else ""
 
 
 def question(body):
@@ -58,8 +90,13 @@ def question(body):
     return html.unescape(m.group(1)) if m else ""
 
 
-def refused(resp):
-    return query(resp, "rename_error")
+def refused(client, resp):
+    """The refusal a rename goes back to its dialog with ("" for none), said
+    again by the server from the name the redirect carries."""
+    if not query(resp, "rename_name"):
+        return ""
+    body = client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True)
+    return error_in(body, "page-rename-dialog") or error_in(body, "rename-bar")
 
 
 def until(check):
@@ -104,14 +141,17 @@ def test_who_writes_in_both_moves_a_page_and_is_asked_first(client, wiki):
     # Who loses it, by name, and the space it goes to by its list.
     assert said.startswith("bob, dana and erin will no longer see “plans”, moved out of the main space: in dev, @dev sees it."), said
     assert (wiki / "plans.md").exists() and not (wiki / "spaces/dev/plans.md").exists()
-    # The dialog comes back open with the question, and the form confirms that name.
+    # The dialog comes back open with the question, and the form's yes is to
+    # that name and that question (its digest).
     body = client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True)
-    assert 'name="confirmed" value="spaces/dev/plans"' in body and "Yes, move it" in body and "will no longer see" in body
-    # A yes to another name is no yes to this one, nor is Share…'s old word.
-    for wrong in ("spaces/dev/other", "share", "plans"):
+    assert re.fullmatch(r"spaces/dev/plans#[0-9a-f]{12}", yes_of(body)) and "Yes, move it" in body and "will no longer see" in body
+    # A yes to another name is no yes to this one, nor is Share…'s old word,
+    # the name alone, or the name with another question's digest.
+    other = "spaces/dev/other#" + yes_of(body).split("#")[1]
+    for wrong in (other, "share", "plans", "spaces/dev/plans", "spaces/dev/plans#000000000000"):
         assert asked(client, rename(client, "plans", "spaces/dev/plans", confirmed=wrong)), wrong
     assert (wiki / "plans.md").exists()
-    resp = rename(client, "plans", "spaces/dev/plans", confirmed="spaces/dev/plans")
+    resp = rename(client, "plans", "spaces/dev/plans", confirmed=yes_of(body))
     assert resp.headers["Location"] == "/page/spaces/dev/plans"
     assert (wiki / "spaces/dev/plans.md").exists() and not (wiki / "plans.md").exists()
     assert "[[spaces/dev/plans|plans]]" in (wiki / "notes/b.md").read_text()             # links follow, in their words
@@ -129,7 +169,7 @@ def test_an_editor_takes_a_page_from_the_others_asked_first(client, wiki):
     space, takes a page everyone sees into her own, asked first."""
     sign_in(client, "erin")
     assert "will no longer see “plans”, moved out of the main space: in the personal space of erin, erin sees it." in asked(client, rename(client, "plans", "spaces/~erin/plans"))
-    assert rename(client, "plans", "spaces/~erin/plans", confirmed="spaces/~erin/plans").headers["Location"] == "/page/spaces/~erin/plans"
+    assert moved(client, "plans", "spaces/~erin/plans").headers["Location"] == "/page/spaces/~erin/plans"
 
 
 def test_a_page_its_sharer_shared_and_others_changed_is_taken_back_alike(client, wiki):
@@ -137,15 +177,15 @@ def test_a_page_its_sharer_shared_and_others_changed_is_taken_back_alike(client,
     changes it, and she still moves it back, asked first, as anyone who
     writes in both may."""
     client.post("/api/save/spaces/~alice/draft", data={"content": "# Draft\n\nHers.\n"}, headers=HOST)
-    assert rename(client, "spaces/~alice/draft", "draft", confirmed="draft").headers["Location"] == "/page/draft"
+    assert moved(client, "spaces/~alice/draft", "draft").headers["Location"] == "/page/draft"
     sign_in(client, "bob")
     assert client.post("/api/save/draft", data={"content": "# Draft\n\nHers, and bob's.\n"}, headers=HOST).status_code == 200
     sign_in(client, "alice")
     assert "will no longer see “draft”" in asked(client, rename(client, "draft", "spaces/~alice/draft"))
-    assert rename(client, "draft", "spaces/~alice/draft", confirmed="spaces/~alice/draft").headers["Location"] == "/page/spaces/~alice/draft"
+    assert moved(client, "draft", "spaces/~alice/draft").headers["Location"] == "/page/spaces/~alice/draft"
     # bob does the same with a page someone else wrote.
     sign_in(client, "bob")
-    assert rename(client, "plans", "spaces/~bob/plans", confirmed="spaces/~bob/plans").headers["Location"] == "/page/spaces/~bob/plans"
+    assert moved(client, "plans", "spaces/~bob/plans").headers["Location"] == "/page/spaces/~bob/plans"
 
 
 def test_an_admin_moves_only_where_they_write(client, wiki):
@@ -153,8 +193,8 @@ def test_an_admin_moves_only_where_they_write(client, wiki):
     they aren't in it reads as a space that isn't there, out of one as a
     page that isn't there, confirmed or not."""
     sign_in(client, "dana")
-    there = refused(rename(client, "plans", "spaces/dev/plans", confirmed="spaces/dev/plans"))
-    gone = refused(rename(client, "plans", "spaces/nothere/plans", confirmed="spaces/nothere/plans"))
+    there = refused(client, rename(client, "plans", "spaces/dev/plans", confirmed="spaces/dev/plans"))
+    gone = refused(client, rename(client, "plans", "spaces/nothere/plans", confirmed="spaces/nothere/plans"))
     assert there and there.replace("spaces/dev/", "spaces/nothere/") == gone, (there, gone)
     resp = rename(client, "spaces/dev/roadmap", "roadmap", confirmed="roadmap")
     missing = rename(client, "spaces/nothere/roadmap", "roadmap", confirmed="roadmap")
@@ -167,8 +207,8 @@ def test_an_admin_moves_only_where_they_write(client, wiki):
 
 def test_who_writes_in_one_only_moves_nothing_between_them(client, wiki):
     sign_in(client, "bob")
-    there = refused(rename(client, "spaces/ops/run", "spaces/dev/run", confirmed="spaces/dev/run"))
-    gone = refused(rename(client, "spaces/ops/run", "spaces/nothere/run", confirmed="spaces/nothere/run"))
+    there = refused(client, rename(client, "spaces/ops/run", "spaces/dev/run", confirmed="spaces/dev/run"))
+    gone = refused(client, rename(client, "spaces/ops/run", "spaces/nothere/run", confirmed="spaces/nothere/run"))
     assert there and there.replace("spaces/dev/", "spaces/nothere/") == gone
     sign_in(client, "carol")
     assert rename(client, "spaces/ops/run", "run", confirmed="run").status_code == 404
@@ -209,23 +249,55 @@ def test_the_question_is_the_servers_not_the_links(client, wiki):
     assert fake not in body and not question(body) and 'name="confirmed"' not in body
 
 
+def test_a_yes_is_to_the_question_it_answers(client, wiki):
+    """A yes carries its question's digest: a member list changed between
+    the question and the yes asks again, in the rename dialog, Share… and
+    an assistant's rename_page, and so does a page put into a folder
+    since; the yes to the new question moves."""
+    said = move_yes(client, "plans", "spaces/dev/plans")
+    choice = share_choices(client.get("/page/plans", headers=HOST).get_data(as_text=True))[0]
+    told = confirm_of(mcp(client, "alice", "rename_page", slug="plans", new_slug="spaces/dev/plans"))
+    assert said.startswith("spaces/dev/plans#") and choice == said == told, (said, choice, told)
+    (wiki / ".zone/spaces/main").write_text("members = alice, bob, carol:owns\n")
+    assert until(lambda: asked(client, rename(client, "plans", "spaces/dev/plans")).startswith("bob will no longer see “plans”"))
+    resp = rename(client, "plans", "spaces/dev/plans", confirmed=said)
+    assert asked(client, resp).startswith("bob will no longer see"), resp.headers["Location"]
+    resp = client.post("/rename/plans", data={"from": "page", "share_to": choice}, headers=HOST)
+    assert asked(client, resp).startswith("bob will no longer see"), resp.headers["Location"]
+    out = mcp(client, "alice", "rename_page", slug="plans", new_slug="spaces/dev/plans", confirm=told)
+    assert out.startswith("Not moved: bob will no longer see") and confirm_of(out) != told, out
+    assert (wiki / "plans.md").exists()
+    assert "Renamed page" in mcp(client, "alice", "rename_page", slug="plans", new_slug="spaces/dev/plans", confirm=confirm_of(out))
+    # A folder: a page put into it since was never asked about.
+    told = confirm_of(mcp(client, "alice", "rename_page", slug="notes/", new_slug="spaces/dev/notes"))
+    (wiki / "notes/c.md").write_text("# C\n")
+    assert until(lambda: "3 pages" in mcp(client, "alice", "rename_page", slug="notes/", new_slug="spaces/dev/notes"))
+    out = mcp(client, "alice", "rename_page", slug="notes/", new_slug="spaces/dev/notes", confirm=told)
+    assert out.startswith("Not moved: ") and "3 pages" in out and (wiki / "notes/c.md").exists(), out
+    out = mcp(client, "alice", "rename_page", slug="notes/", new_slug="spaces/dev/notes", confirm=confirm_of(out))
+    assert (wiki / "spaces/dev/notes/c.md").exists(), out
+
+
 # ── An assistant ────────────────────────────────────────────────────────────
 
 def test_rename_page_is_told_the_question_and_confirms_the_name(client, wiki):
     out = mcp(client, "alice", "rename_page", slug="plans", new_slug="spaces/dev/plans")
-    assert out.startswith("Not moved: bob, dana and erin will no longer see “plans”") and 'confirm="spaces/dev/plans"' in out, out
-    assert "Not moved" in mcp(client, "alice", "rename_page", slug="plans", new_slug="spaces/dev/plans", confirm="spaces/dev/other")
+    said = confirm_of(out)
+    assert out.startswith("Not moved: bob, dana and erin will no longer see “plans”") and re.fullmatch(r"spaces/dev/plans#[0-9a-f]{12}", said), out
+    for wrong in ("spaces/dev/other#" + said.split("#")[1], "spaces/dev/plans", "spaces/dev/plans#000000000000"):
+        assert "Not moved" in mcp(client, "alice", "rename_page", slug="plans", new_slug="spaces/dev/plans", confirm=wrong), wrong
     assert (wiki / "plans.md").exists()
-    out = mcp(client, "alice", "rename_page", slug="plans", new_slug="spaces/dev/plans", confirm="spaces/dev/plans")
+    out = mcp(client, "alice", "rename_page", slug="plans", new_slug="spaces/dev/plans", confirm=said)
     assert "Renamed page" in out and (wiki / "spaces/dev/plans.md").exists()
     # To more people it asks as well: one rule both ways.
     out = mcp(client, "alice", "rename_page", slug="spaces/dev/plans", new_slug="plans")
     assert "Not moved" in out and "New to it: bob, dana and erin" in out and (wiki / "spaces/dev/plans.md").exists()
     # A folder: every page of it, asked once.
     out = mcp(client, "alice", "rename_page", slug="notes/", new_slug="spaces/dev/notes")
-    assert "Not moved" in out and "2 pages" in out and 'confirm="spaces/dev/notes/"' in out and (wiki / "notes/a.md").exists()
-    assert "Not moved" in mcp(client, "alice", "rename_page", slug="notes/", new_slug="spaces/dev/notes", confirm="spaces/ops/notes")
-    out = mcp(client, "alice", "rename_page", slug="notes/", new_slug="spaces/dev/notes", confirm="spaces/dev/notes/")
+    said = confirm_of(out)
+    assert "Not moved" in out and "2 pages" in out and said.startswith("spaces/dev/notes#") and (wiki / "notes/a.md").exists()
+    assert "Not moved" in mcp(client, "alice", "rename_page", slug="notes/", new_slug="spaces/dev/notes", confirm="spaces/ops/notes#" + said.split("#")[1])
+    out = mcp(client, "alice", "rename_page", slug="notes/", new_slug="spaces/dev/notes", confirm=said)
     assert (wiki / "spaces/dev/notes/a.md").exists() and not (wiki / "notes").exists(), out
     # Inside one space nothing is asked.
     assert "Renamed page" in mcp(client, "alice", "rename_page", slug="spaces/dev/roadmap", new_slug="spaces/dev/road")
@@ -240,10 +312,10 @@ def test_a_folder_moved_into_several_spaces_is_asked_once_naming_each(client, wi
     git(wiki, "add", "-A")
     git(wiki, "commit", "-qm", "foo")
     out = mcp(client, "alice", "rename_page", slug="foo/", new_slug="spaces")
-    assert out.startswith("Not moved: ") and 'confirm="spaces/"' in out, out
+    assert out.startswith("Not moved: ") and confirm_of(out).startswith("spaces#"), out
     assert "bob, dana and erin will no longer see “foo/dev/a”, moved out of the main space: in dev, @dev sees it." in out, out
     assert "carol, dana, erin and vera will no longer see “foo/ops/b”, moved out of the main space: in ops, @ops sees it." in out, out
-    out = mcp(client, "alice", "rename_page", slug="foo/", new_slug="spaces", confirm="spaces/")
+    out = mcp(client, "alice", "rename_page", slug="foo/", new_slug="spaces", confirm=confirm_of(out))
     assert (wiki / "spaces/dev/a.md").exists() and (wiki / "spaces/ops/b.md").exists() and not (wiki / "foo").exists(), out
 
 
@@ -286,30 +358,35 @@ def test_a_connection_moves_only_between_spaces_it_was_given(client, wiki):
 def test_share_offers_the_spaces_she_writes_in_each_with_its_question(client, wiki):
     client.post("/api/save/spaces/~alice/idea", data={"content": "# Idea\n"}, headers=HOST)
     body = client.get("/page/spaces/~alice/idea", headers=HOST).get_data(as_text=True)
-    choices = re.findall(r'<input type="radio" name="share_to" value="([^"]+)"', body)
-    assert choices == ["spaces/dev/idea", "spaces/ops/idea", "idea"], choices
+    choices = share_choices(body)
+    assert [c.split("#")[0] for c in choices] == ["spaces/dev/idea", "spaces/ops/idea", "idea"], choices
+    assert all(re.fullmatch(r"[^#]+#[0-9a-f]{12}", c) for c in choices), choices
     assert "<strong>the main space</strong>" in body and "<strong>dev</strong>" in body
     assert "“spaces/~alice/idea” will be seen by @dev (dev). Now alice sees it. New to it: carol and vera." in body
     assert 'name="confirmed"' not in body.split('id="page-privacy-dialog"', 1)[1].split("</dialog>", 1)[0]
     # The old word confirms nothing: asked, not moved.
     resp = client.post("/rename/spaces/~alice/idea", data={"from": "page", "new_name": "spaces/dev/idea", "confirmed": "share"}, headers=HOST)
     assert asked(client, resp) and (wiki / "spaces/~alice/idea.md").exists()
+    # Nor does a choice's name alone, or a name not offered with its yes.
+    for wrong in ("spaces/dev/idea", "spaces/dev/later/idea#" + choices[0].split("#")[1]):
+        resp = client.post("/rename/spaces/~alice/idea", data={"from": "page", "share_to": wrong}, headers=HOST)
+        assert asked(client, resp) and (wiki / "spaces/~alice/idea.md").exists(), wrong
     # A choice is the yes to it.
-    resp = client.post("/rename/spaces/~alice/idea", data={"from": "page", "share_to": "spaces/dev/idea"}, headers=HOST)
+    resp = client.post("/rename/spaces/~alice/idea", data={"from": "page", "share_to": choices[0]}, headers=HOST)
     assert resp.headers["Location"] == "/page/spaces/dev/idea" and (wiki / "spaces/dev/idea.md").exists()
     # From a space, Share… offers the others she writes in and her own, the way back too.
     body = client.get("/page/spaces/dev/idea", headers=HOST).get_data(as_text=True)
-    assert re.findall(r'name="share_to" value="([^"]+)"', body) == ["spaces/ops/idea", "spaces/~alice/idea", "idea"]
+    assert [c.split("#")[0] for c in share_choices(body)] == ["spaces/ops/idea", "spaces/~alice/idea", "idea"]
     # From the main space: her spaces and her own.
     body = client.get("/page/plans", headers=HOST).get_data(as_text=True)
-    assert re.findall(r'name="share_to" value="([^"]+)"', body) == ["spaces/dev/plans", "spaces/ops/plans", "spaces/~alice/plans"]
+    assert [c.split("#")[0] for c in share_choices(body)] == ["spaces/dev/plans", "spaces/ops/plans", "spaces/~alice/plans"]
     assert "bob, dana and erin will no longer see “plans”, moved out of the main space: in dev, @dev sees it." in body.replace("&amp;", "&")
 
 
 def test_share_offers_nothing_where_she_doesnt_write(client, wiki):
     sign_in(client, "erin")
     body = client.get("/page/plans", headers=HOST).get_data(as_text=True)
-    assert re.findall(r'name="share_to" value="([^"]+)"', body) == ["spaces/~erin/plans"]
+    assert [c.split("#")[0] for c in share_choices(body)] == ["spaces/~erin/plans"]
     assert "spaces/dev" not in body and "@dev" not in body
     sign_in(client, "vera")
     body = client.get("/page/spaces/dev/roadmap", headers=HOST).get_data(as_text=True)
@@ -322,8 +399,8 @@ def test_make_shared_shows_the_question_and_is_the_yes(client, wiki):
     body = client.get("/page/spaces/~erin/trip", headers=HOST).get_data(as_text=True)
     dialog = body.split('id="page-privacy-dialog"', 1)[1].split("</dialog>", 1)[0]
     assert "Make shared" in dialog and "will be seen by everyone and admins (the main space). Now erin sees it. New to it:" in dialog
-    assert 'name="share_to" value="trip"' in dialog and 'name="confirmed"' not in dialog
-    resp = client.post("/rename/spaces/~erin/trip", data={"from": "page", "share_to": "trip"}, headers=HOST)
+    assert [c.split("#")[0] for c in share_choices(dialog)] == ["trip"] and 'name="confirmed"' not in dialog
+    resp = client.post("/rename/spaces/~erin/trip", data={"from": "page", "share_to": share_choices(dialog)[0]}, headers=HOST)
     assert resp.headers["Location"] == "/page/trip"
 
 
@@ -343,18 +420,20 @@ def test_move_to_wiki_asks_and_offers_the_spaces_she_writes_in(client, wiki):
     # The redirect names where it would go, nothing more: the question is the server's.
     assert query(resp, "promote_to") == "spaces/dev/standup" and (wiki / f"{note}.md").exists()
     assert set(parse_qs(urlparse(resp.headers["Location"]).query)) == {"promote_to", "promote_link"}, resp.headers["Location"]
-    # The dialog comes back filled in, with the question; the yes confirms that name.
+    # The dialog comes back filled in, with the question; the yes is to that name and question.
     body = client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True)
     said = question(body)
     assert said == f"“{note}” will be seen by @dev (dev). Now alice sees it. New to it: carol and vera.", said
     dialog = body.split('id="page-promote-dialog"', 1)[1].split("</dialog>", 1)[0]
     assert "data-open" in body.split('id="page-promote-dialog"', 1)[1][:200]
-    assert 'name="confirmed" value="spaces/dev/standup"' in dialog and 'value="spaces/dev"' in dialog and 'value="standup"' in dialog
+    said = yes_of(dialog)
+    assert re.fullmatch(r"spaces/dev/standup#[0-9a-f]{12}", said) and 'value="spaces/dev"' in dialog and 'value="standup"' in dialog
     assert 'value="spaces/dev/roadmap" data-edited="1"' in dialog and "Yes, move it" in dialog and "New to it: carol and vera." in dialog
     # A yes to another name is none.
-    resp = client.post(f"/promote/{note}", data={"folder": "spaces/ops", "name": "standup", "confirmed": "spaces/dev/standup"}, headers=HOST)
-    assert query(resp, "promote_to") == "spaces/ops/standup" and (wiki / f"{note}.md").exists()
-    resp = client.post(f"/promote/{note}", data={"folder": "spaces/dev", "name": "standup", "confirmed": "spaces/dev/standup"}, headers=HOST)
+    for folder, wrong in (("spaces/ops", said), ("spaces/dev", "spaces/dev/standup")):
+        resp = client.post(f"/promote/{note}", data={"folder": folder, "name": "standup", "confirmed": wrong}, headers=HOST)
+        assert query(resp, "promote_to") == f"{folder}/standup" and (wiki / f"{note}.md").exists()
+    resp = client.post(f"/promote/{note}", data={"folder": "spaces/dev", "name": "standup", "confirmed": said}, headers=HOST)
     assert resp.headers["Location"] == "/page/spaces/dev/standup" and (wiki / "spaces/dev/standup.md").exists()
     # Into her own space it stays where it is: nothing to ask.
     note = note_of(client, "Mine")
@@ -367,18 +446,20 @@ def test_move_to_wiki_moves_nothing_where_she_doesnt_write(client, wiki):
     note = note_of(client, "Spy")
     there = client.post(f"/promote/{note}", data={"folder": "spaces/dev", "name": "spy", "confirmed": "spaces/dev/spy"}, headers=HOST)
     gone = client.post(f"/promote/{note}", data={"folder": "spaces/nothere", "name": "spy", "confirmed": "spaces/nothere/spy"}, headers=HOST)
-    said = unquote(query(there, "promote_error"))
-    assert said and said.replace("spaces/dev/", "spaces/nothere/") == unquote(query(gone, "promote_error")), said
+    said = dialog_error(client, there, "page-promote-dialog")
+    assert said and said.replace("spaces/dev/", "spaces/nothere/") == dialog_error(client, gone, "page-promote-dialog"), said
     assert (wiki / f"{note}.md").exists()
 
 
 def test_file_note_is_told_the_question_and_confirms_the_name(client, wiki):
     note = note_of(client, "Retro")
     out = mcp(client, "alice", "file_note", slug=note, folder="spaces/dev", name="retro")
-    assert out.startswith(f"Not moved: “{note}” will be seen by @dev (dev).") and 'confirm="spaces/dev/retro"' in out, out
-    assert "Not moved" in mcp(client, "alice", "file_note", slug=note, folder="spaces/dev", name="retro", confirm="spaces/ops/retro")
+    said = confirm_of(out)
+    assert out.startswith(f"Not moved: “{note}” will be seen by @dev (dev).") and said.startswith("spaces/dev/retro#"), out
+    for wrong in ("spaces/ops/retro#" + said.split("#")[1], "spaces/dev/retro"):
+        assert "Not moved" in mcp(client, "alice", "file_note", slug=note, folder="spaces/dev", name="retro", confirm=wrong), wrong
     assert (wiki / f"{note}.md").exists()
-    out = mcp(client, "alice", "file_note", slug=note, folder="spaces/dev", name="retro", confirm="spaces/dev/retro")
+    out = mcp(client, "alice", "file_note", slug=note, folder="spaces/dev", name="retro", confirm=said)
     assert "Moved note" in out and (wiki / "spaces/dev/retro.md").exists()
 
 
@@ -387,7 +468,7 @@ def test_file_note_is_told_the_question_and_confirms_the_name(client, wiki):
 def test_what_those_left_out_keep(client, wiki):
     """The question says they keep the page's versions up to now: they do
     (its history is read by its path), and nothing of what comes after."""
-    assert rename(client, "plans", "spaces/dev/plans", confirmed="spaces/dev/plans").status_code == 302
+    assert moved(client, "plans", "spaces/dev/plans").status_code == 302
     client.post("/api/save/spaces/dev/plans", data={"content": "# Plans\n\nOnly dev reads this now.\n"}, headers=HOST)
     sign_in(client, "bob")
     assert client.get("/page/spaces/dev/plans", headers=HOST).status_code == 404
@@ -411,7 +492,7 @@ def test_a_page_moved_to_fewer_people_takes_its_files_there_not_to_everyone(clie
     (wiki / "spaces/dev/plans.md").write_text("# Plans\n\n![photo](/spaces/dev/_assets/photo.png)\n")
     git(wiki, "add", "-A")
     git(wiki, "commit", "-qm", "dev's plans")
-    assert rename(client, "spaces/dev/plans", "spaces/~alice/plans", confirmed="spaces/~alice/plans").headers["Location"] == "/page/spaces/~alice/plans"
+    assert moved(client, "spaces/dev/plans", "spaces/~alice/plans").headers["Location"] == "/page/spaces/~alice/plans"
     assert not (wiki / "_assets/photo.png").exists()
     assert (wiki / "spaces/~alice/_assets/photo.png").read_bytes() == b"dev's photo"
     assert "/spaces/~alice/_assets/photo.png" in (wiki / "spaces/~alice/plans.md").read_text()
@@ -443,7 +524,7 @@ def test_a_narrowed_main_space_is_moved_into_and_out_of_by_its_people_alone(clie
     sign_in(client, "erin")
     assert until(lambda: client.get("/page/plans", headers=HOST).status_code == 404)
     client.post("/api/save/spaces/~erin/trip", data={"content": "# Trip\n"}, headers=HOST)
-    there = refused(rename(client, "spaces/~erin/trip", "trip", confirmed="trip"))
+    there = refused(client, rename(client, "spaces/~erin/trip", "trip", confirmed="trip"))
     assert there and "alice" not in there and "carol" not in there and (wiki / "spaces/~erin/trip.md").exists()
     resp = rename(client, "plans", "spaces/~erin/plans", confirmed="spaces/~erin/plans")
     assert resp.status_code == rename(client, "nothere", "spaces/~erin/plans", confirmed="spaces/~erin/plans").status_code == 404

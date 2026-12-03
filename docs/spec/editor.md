@@ -255,7 +255,7 @@ the page view's ⋯ menu has **Rename…**, which opens a dialog (`#page-rename-
 
 **A name in another place changes who sees the page** (with users: a private folder, a group's, the wiki), and asks first:
 the form comes back with the question in place of an error (`?rename_name=…`, the name alone: the server puts the question again of that name, who will see it and who no longer will),
-and **Yes, move it** sends it again with `confirmed=<that name>`.
+and **Yes, move it** sends it again with `confirmed=<that name>#<digest>`, the yes to that question: a digest of its text (`wiki.ConfirmValue`), so a question that changed by then (a member list, a page put into a folder) is asked again, and a yes to one name is none to another.
 It is made by whoever writes in both places, whichever way it goes; anyone else is refused as for a place that isn't there (Who may move a page to another space in `docs/spec/users.md`).
 
 ### Refused renames

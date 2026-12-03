@@ -237,7 +237,7 @@ func (tl *Tools) fileNote(args jsonobj.Obj, base string, user asker.Asker) (stri
 		date = wiki.NoteDate(slug)
 	}
 	to := mdtext.PromotedSlug(folder, name, date)
-	asked, err := tl.confirmArg(args, to)
+	yes, err := tl.confirmArg(args, to)
 	if err != nil {
 		return "", err
 	}
@@ -246,7 +246,7 @@ func (tl *Tools) fileNote(args jsonobj.Obj, base string, user asker.Asker) (stri
 			return "", err
 		}
 	}
-	moved, kept, err := tl.wk.MoveQuicknote(user, slug, folder, name, keepDate, suffix, asked)
+	moved, kept, err := tl.wk.MoveQuicknote(user, slug, folder, name, keepDate, suffix, yes)
 	if err != nil {
 		err = confirmHint(err, to)
 	}
@@ -444,12 +444,12 @@ func (tl *Tools) renameFolder(folder string, args jsonobj.Obj, base string, user
 	if tl.wk.ReadOnly(user, newFolder) {
 		return "", ToolErr(tl.wk.ReadOnlyWhy(user, newFolder).String())
 	}
-	asked, err := tl.confirmArg(args, newFolder)
+	yes, err := tl.confirmArg(args, newFolder)
 	if err != nil {
 		return "", err
 	}
-	if _, err := tl.wk.CheckFolderMove(user, folder, newFolder, asked); err != nil {
-		return "", confirmHint(err, newFolder+"/")
+	if _, err := tl.wk.CheckFolderMove(user, folder, newFolder, yes); err != nil {
+		return "", confirmHint(err, newFolder)
 	}
 	if err := tl.checkGuides(args, []string{folder + "/page", newFolder + "/page"}, user); err != nil {
 		return "", err
@@ -458,7 +458,7 @@ func (tl *Tools) renameFolder(folder string, args jsonobj.Obj, base string, user
 	if err != nil {
 		return "", err
 	}
-	moves, changed, kept, err := tl.wk.MoveFolderOp(user, folder, newFolder, suffix, asked)
+	moves, changed, kept, err := tl.wk.MoveFolderOp(user, folder, newFolder, suffix, yes)
 	left, err := wiki.Partly(err)
 	if err != nil {
 		return "", err
@@ -517,24 +517,30 @@ func (tl *Tools) renameTaskTag(args jsonobj.Obj, base string, user asker.Asker) 
 	return out + ".", nil
 }
 
-// confirmArg: a rename_page or file_note has been told yes to the move to
-// another space that goes to the name to (a page's slug, a folder's):
-// confirm names it, after the refusal of the first try put the question
-// (confirmHint). A yes to one name is none to another.
-func (tl *Tools) confirmArg(args jsonobj.Obj, to string) (bool, error) {
+// confirmArg: the digest of the question of a move to another space, to the
+// name to (a page's slug, a folder's), a rename_page or file_note was told
+// yes to: confirm is the name and the digest, as the refusal of the first
+// try gave them (confirmHint). "" for none: a yes to another name, or to a
+// question changed since, is none, and the move asks again.
+func (tl *Tools) confirmArg(args jsonobj.Obj, to string) (string, error) {
 	confirm, err := strArg(args, "confirm", false)
 	if err != nil || confirm == "" {
-		return false, err
+		return "", err
 	}
-	named, err := tl.pageName(confirm)
-	return err == nil && named == to, nil
+	name, digest := wiki.SplitConfirm(confirm)
+	if named, err := tl.pageName(name); err != nil || named != to {
+		return "", nil
+	}
+	return digest, nil
 }
 
 // confirmHint: a move that asks first (AskError), as a tool says it, with
-// the name to confirm.
+// the exact yes to pass with the second try: the name and the question's
+// digest (wiki.ConfirmValue).
 func confirmHint(err error, to string) error {
 	if ask := (*wiki.AskError)(nil); errors.As(err, &ask) {
-		return ToolErr("Not moved: " + ask.Text() + " To move it all the same, ask the user, then call again with confirm=" + strconv.Quote(to) + ".")
+		return ToolErr("Not moved: " + ask.Text() + " To move it all the same, ask the user, then call again with confirm=" +
+			strconv.Quote(wiki.ConfirmValue(to, ask.Text())) + " (that exact value: it answers this question only).")
 	}
 	return err
 }
@@ -559,11 +565,11 @@ func (tl *Tools) renamePageTool(args jsonobj.Obj, base string, user asker.Asker)
 	if err != nil {
 		return "", err
 	}
-	asked, err := tl.confirmArg(args, newS)
+	yes, err := tl.confirmArg(args, newS)
 	if err != nil {
 		return "", err
 	}
-	if _, _, err := tl.wk.CheckRename(user, slug, newS, asked); err != nil {
+	if _, _, err := tl.wk.CheckRename(user, slug, newS, yes); err != nil {
 		if pe, ok := wiki.RefusalOf(err); ok {
 			return "", ToolErr("Not renamed: " + pe.Text())
 		}
@@ -576,7 +582,7 @@ func (tl *Tools) renamePageTool(args jsonobj.Obj, base string, user asker.Asker)
 	if err != nil {
 		return "", err
 	}
-	changed, kept, err := tl.wk.RenamePageOp(user, slug, newS, suffix, asked)
+	changed, kept, err := tl.wk.RenamePageOp(user, slug, newS, suffix, yes)
 	left, err := wiki.Partly(err)
 	if err != nil {
 		return "", err

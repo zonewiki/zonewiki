@@ -16,7 +16,7 @@ from urllib.parse import urlencode
 import pytest
 
 from tests import settings, test_group_lists, test_group_pages, test_main_space, test_oauth, test_places, test_privacy
-from tests.conftest import HOST
+from tests.conftest import HOST, confirm_of
 from tests.test_oauth import asking, allow, exchange, register
 
 pytestmark = pytest.mark.skipif(not settings.GIT_ENABLED, reason="git not installed")
@@ -301,7 +301,7 @@ def test_a_folder_it_moves_takes_no_watch_to_where_it_doesnt_reach(client, group
     assert not errors(client, only_dev, "write_page", slug="x/dev/a", content="# A\n")[1]
     for slug in ("x/", "x/dev/", "x/ops/"):
         assert not errors(client, only_dev, "watch_page", slug=slug)[1], slug
-    text, refused = errors(client, only_dev, "rename_page", slug="x/", new_slug="spaces", confirm="spaces")
+    text, refused = errors(client, only_dev, "rename_page", slug="x/", new_slug="spaces", confirm=confirm_of(errors(client, only_dev, "rename_page", slug="x/", new_slug="spaces")[0]))
     assert not refused and (group_wiki / "spaces/dev/a.md").exists(), text
     assert watches() == ["spaces/dev/", "x/", "x/ops/"]
     # A connection given everything moves as a person does: the folder's own watch goes along.
@@ -309,7 +309,7 @@ def test_a_folder_it_moves_takes_no_watch_to_where_it_doesnt_reach(client, group
     assert not errors(client, full, "write_page", slug="y/dev/b", content="# B\n")[1]
     for slug in ("y/", "y/ops/"):
         assert not errors(client, full, "watch_page", slug=slug)[1], slug
-    text, refused = errors(client, full, "rename_page", slug="y/", new_slug="spaces", confirm="spaces")
+    text, refused = errors(client, full, "rename_page", slug="y/", new_slug="spaces", confirm=confirm_of(errors(client, full, "rename_page", slug="y/", new_slug="spaces")[0]))
     assert not refused, text
     assert watches() == ["spaces/", "spaces/dev/", "x/", "x/ops/", "y/ops/"]
 

@@ -16,7 +16,7 @@ from urllib.parse import unquote
 import pytest
 
 from tests import settings
-from tests.conftest import HOST, content_hash, git_setup
+from tests.conftest import HOST, confirm_of, content_hash, git_setup, move_yes, promote_yes
 
 # In alice's private pages only: no response to bob may contain it. The
 # requests search for QUERY, which a response may echo.
@@ -450,7 +450,8 @@ def test_move_to_wiki_makes_a_private_note_shared(alice, wiki):
     resp = alice.post(f"/promote/{NOTE}", data={"folder": "ideas", "name": "Idea"}, headers=HOST)
     assert "promote_to=ideas" in resp.headers["Location"] and (wiki / f"{NOTE}.md").exists()     # asked first
     assert "Yes, move it" in alice.get(resp.headers["Location"], headers=HOST).get_data(as_text=True)
-    resp = alice.post(f"/promote/{NOTE}", data={"folder": "ideas", "name": "Idea", "confirmed": "ideas/idea"}, headers=HOST)
+    yes = promote_yes(alice, NOTE, folder="ideas", name="Idea")
+    resp = alice.post(f"/promote/{NOTE}", data={"folder": "ideas", "name": "Idea", "confirmed": yes}, headers=HOST)
     assert resp.headers["Location"] == "/page/ideas/idea"
     assert (wiki / "ideas/idea.md").exists() and not (wiki / f"{NOTE}.md").exists()
 
@@ -575,12 +576,12 @@ def test_no_private_checkbox_without_users(client, wiki_dir):
 
 def test_rename_into_another_users_folder_is_refused(bob, wiki):
     resp = bob.post("/rename/plans", data={"new_name": "spaces/~alice/plans"}, headers=HOST)
-    assert "rename_error" in resp.headers["Location"]
+    assert 'class="rename-error"' in bob.get(resp.headers["Location"], headers=HOST).get_data(as_text=True)
     assert (wiki / "plans.md").exists() and not (wiki / "spaces/~alice/plans.md").exists()
 
 
 def test_history_leaves_out_versions_from_before_a_page_was_shared(alice, wiki):
-    alice.post(f"/rename/{DIARY}", data={"new_name": "diary", "confirmed": "diary"}, headers=HOST)
+    alice.post(f"/rename/{DIARY}", data={"new_name": "diary", "confirmed": move_yes(alice, DIARY, "diary")}, headers=HOST)
     shas = git(wiki, "log", "--follow", "--format=%h", "--", "diary.md").split()
     assert len(shas) == 2   # the rename, and alice's commit before it
     sign_in(alice, "bob")
@@ -997,7 +998,7 @@ def test_history_names_no_private_page(client, wiki):
     """A commit that moved alice's note into the wiki is in the shared
     page's history, but its message doesn't name the note for bob."""
     alice = "alice-token"
-    mcp(client, "file_note", token=alice, slug=NOTE, name="Idea", confirm="idea")
+    mcp(client, "file_note", token=alice, slug=NOTE, name="Idea", confirm=confirm_of(mcp(client, "file_note", token=alice, slug=NOTE, name="Idea")))
     assert NOTE in mcp(client, "history", token=alice, slug="idea")
     for text in (mcp(client, "history", slug="idea"), mcp(client, "history")):
         assert "Promote a private page to idea" in text and "spaces/~alice" not in text
@@ -1120,14 +1121,15 @@ def test_an_assistant_makes_a_shared_page_private_only_once_asked(alice, wiki):
     (wiki / "toy.md").write_text("# Toy\n")
     (wiki / "games.md").write_text("# Games\n\nSee [[toy]].\n")
     out = mcp(alice, "rename_page", token="alice-token", slug="toy", new_slug="spaces/~alice/toy")
-    assert "Not moved" in out and "bob will no longer see “toy”" in out and 'confirm="spaces/~alice/toy"' in out, out
+    toy = confirm_of(out)
+    assert "Not moved" in out and "bob will no longer see “toy”" in out and toy.startswith("spaces/~alice/toy#"), out
     assert (wiki / "toy.md").exists() and "[[toy]]" in (wiki / "games.md").read_text()
     (wiki / "stuff").mkdir()
     (wiki / "stuff/a.md").write_text("# A\n")
     out = mcp(alice, "rename_page", token="alice-token", slug="stuff/", new_slug="spaces/~alice/stuff")
     assert "Not moved" in out and (wiki / "stuff/a.md").exists()
-    assert "Renamed page" in mcp(alice, "rename_page", token="alice-token", slug="toy", new_slug="spaces/~alice/toy", confirm="spaces/~alice/toy")
-    assert "Moved folder" in mcp(alice, "rename_page", token="alice-token", slug="stuff/", new_slug="spaces/~alice/stuff", confirm="spaces/~alice/stuff")
+    assert "Renamed page" in mcp(alice, "rename_page", token="alice-token", slug="toy", new_slug="spaces/~alice/toy", confirm=toy)
+    assert "Moved folder" in mcp(alice, "rename_page", token="alice-token", slug="stuff/", new_slug="spaces/~alice/stuff", confirm=confirm_of(out))
     # Inside her folder nothing is asked.
     assert "Renamed page" in mcp(alice, "rename_page", token="alice-token", slug=DIARY, new_slug="spaces/~alice/journal")
 

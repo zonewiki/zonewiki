@@ -700,7 +700,7 @@
     },
     "confirm": {
      "type": "string",
-     "description": "new_slug again, once the user said yes to the question."
+     "description": "The value the question gave, once the user said yes."
     },
     "summary": {
      "type": "string",

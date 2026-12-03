@@ -498,7 +498,7 @@ The note's two ⋯ actions (Notes in `navigation.md`), through the same code (`q
 Exactly one of `name` and `page`:
 
 - **`name`** (with `folder`, `keep_date`): Move to wiki, the new page at `promoted_slug(folder, name, date)`; the result reminds the model that nothing links to it yet (the browser's Link from, which opens an editor, has no MCP form).
-  Out of the personal space it is a move to another space, asked first as `rename_page`'s is: `confirm=<the new page's slug>` with the second try.
+  Out of the personal space it is a move to another space, asked first as `rename_page`'s is: `confirm=` with the second try, as the refusal of the first gave it.
 - **`page`** (with `heading`, default `Title (YYYY-MM-DD)`, `AppendHeading`): Append to page, the note as a `## heading` section at the page's end, its tags into the page's, the note deleted, links to it pointing at the section; the result gives the section's URL.
 
 Refused: a slug that is no note (pointing at rename_page/append_to_page), the browser's refusals (a taken name, one still a quicknote name, a missing page, a heading the page already has).
@@ -545,7 +545,9 @@ For logs: no read of the page first.
 `movePage`, as the editor's rename: links on pages and in tasks follow, and the page's own relative links are re-based for its new folder, all in one commit; the result says how many files changed, of those the user sees (the links on other users' private pages, a group's they aren't in or a list for some follow too, but aren't counted to them).
 The home page can't be renamed, and an existing target is an error.
 
-**To another space**: with users a move of a page (or a folder of them) to another space is made by whoever writes in both, and asked first, whichever way it goes (Who may move a page to another space in `docs/spec/users.md`): it answers "Not moved: bob, erin will no longer see … call again with confirm="spaces/dev/plans"." until `confirm` names the new name (a folder's with its slash or without), and a yes to one name is none to another (`confirmArg`, `confirmHint`).
+**To another space**: with users a move of a page (or a folder of them) to another space is made by whoever writes in both, and asked first, whichever way it goes (Who may move a page to another space in `docs/spec/users.md`): it answers "Not moved: bob, erin will no longer see … call again with confirm="spaces/dev/plans#3fa1c2d4e5f6" (that exact value: it answers this question only)." until `confirm` is that value: the new name (a folder's with its slash or without) and a digest of the question's text (`wiki.ConfirmValue`).
+A yes to one name is none to another, and one to a question that changed since (a member list, a page put into the folder) is none either: the move asks again (`confirmArg`, `confirmHint`).
+The tool's definition says only "confirm"; the format is in the refusal, which has the bytes.
 To whoever doesn't write in both it is refused as a move to a place that isn't there, or of a page that isn't.
 
 **A folder** moves too (`renameFolder`, `moveFolder`): `slug` with a trailing slash (`tickets/`), or without one when no page has that name but pages are below it (`folderArg`; a page of the folder's name wins).

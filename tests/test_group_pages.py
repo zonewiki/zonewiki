@@ -7,6 +7,7 @@ every route and tool that has to do with pages, asked by bob and dana for
 a word of the group's. This module holds what its members do there, and
 the cases a probe doesn't make."""
 
+import html
 import json
 import re
 import subprocess
@@ -16,7 +17,7 @@ from io import BytesIO
 import pytest
 
 from tests import settings, test_privacy
-from tests.conftest import HOST
+from tests.conftest import HOST, confirm_of, move_yes, promote_yes, share_choice
 from tests.goserver import write_group_spaces
 
 SECRET = "ocelotharp"          # in the group's pages only
@@ -80,10 +81,13 @@ def mcp(client, who, tool, **args):
 
 def rename(client, who, slug, new_slug, **more):
     """rename_page as who's assistant, the guides of both folders read, a
-    move to another space confirmed (confirm="" to be asked)."""
-    more.setdefault("confirm", new_slug)
+    move to another space told yes with the value its question gave
+    (confirm="" to be asked only)."""
     ids = sorted({g for s in (slug, new_slug) for g in re.findall(r"[\w/-]+:[0-9a-f]{8}", mcp(client, who, "read_guides", slug=s))})
-    return mcp(client, who, "rename_page", slug=slug, new_slug=new_slug, guides=ids, **more)
+    out = mcp(client, who, "rename_page", slug=slug, new_slug=new_slug, guides=ids, **more)
+    if "confirm" not in more and confirm_of(out):
+        out = mcp(client, who, "rename_page", slug=slug, new_slug=new_slug, guides=ids, confirm=confirm_of(out))
+    return out
 
 
 def placeof(slug):
@@ -356,10 +360,12 @@ def test_a_page_moves_between_spaces_she_writes_in(client, wiki, old, new, why):
     sign_in(client, "alice")
     resp = client.post(f"/rename/{old}", data={"new_name": new}, headers=HOST)
     if ok and placeof(old) != placeof(new):
-        # Rename says who will see it and who no longer will, and asks; sent again with that name it moves.
+        # Rename says who will see it and who no longer will, and asks; sent again with its yes it moves.
         assert "rename_name=" in resp.headers["Location"] and (wiki / f"{old}.md").exists(), resp.headers["Location"]
-        assert "Yes, move it" in client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True)
-        resp = client.post(f"/rename/{old}", data={"new_name": new, "confirmed": new}, headers=HOST)
+        body = client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True)
+        assert "Yes, move it" in body
+        yes = html.unescape(re.search(r'name="confirmed" value="([^"]*)"', body).group(1))
+        resp = client.post(f"/rename/{old}", data={"new_name": new, "confirmed": yes}, headers=HOST)
     assert (wiki / f"{new}.md").exists() == ok and (wiki / f"{old}.md").exists() != ok, resp.get_data(as_text=True)[:300]
     if not ok:
         out = rename(client, "alice", old, new)
@@ -374,11 +380,11 @@ def test_a_group_s_page_moves_to_a_group_that_includes_it(client, wiki):
     assert _until(lambda: moved.exists() or (out.append(rename(client, "alice", DIARY, "spaces/product/diary")), moved.exists())[1]), out[-1]
     # A group that merely has her in it too is to other people: asked first, as every move between spaces.
     out = rename(client, "alice", "spaces/product/diary", "spaces/ops/diary", confirm="")
-    assert "Not moved" in out and 'confirm="spaces/ops/diary"' in out and not (wiki / "spaces/ops/diary.md").exists()
+    assert "Not moved" in out and confirm_of(out).startswith("spaces/ops/diary#") and not (wiki / "spaces/ops/diary.md").exists()
     # Back, where the same people are today: asked all the same, and it says so.
     out = rename(client, "alice", "spaces/product/diary", DIARY, confirm="")
-    assert "moves to dev, and the same people see it there" in out and f'confirm="{DIARY}"' in out and (wiki / "spaces/product/diary.md").exists()
-    out = rename(client, "alice", "spaces/product/diary", DIARY, confirm=DIARY)
+    assert "moves to dev, and the same people see it there" in out and confirm_of(out).startswith(f"{DIARY}#") and (wiki / "spaces/product/diary.md").exists()
+    out = rename(client, "alice", "spaces/product/diary", DIARY, confirm=confirm_of(out))
     assert "Renamed" in out and (wiki / f"{DIARY}.md").exists() and not moved.exists(), out
 
 
@@ -387,7 +393,8 @@ def test_a_group_s_page_moves_to_a_group_that_includes_it(client, wiki):
 def test_the_history_names_no_page_of_the_group_to_anyone_else(client, wiki):
     before = sha(wiki)
     sign_in(client, "alice")
-    assert client.post(f"/rename/{DIARY}", data={"new_name": "open-diary", "confirmed": "open-diary"}, headers=HOST).status_code == 302
+    yes = move_yes(client, DIARY, "open-diary")
+    assert client.post(f"/rename/{DIARY}", data={"new_name": "open-diary", "confirmed": yes}, headers=HOST).status_code == 302
     sign_in(client, "bob")
     body = client.get("/history/open-diary", headers=HOST).get_data(as_text=True)
     assert "spaces/dev" not in body and "a group&#39;s page" in body
@@ -542,7 +549,7 @@ def test_share_offers_the_places_a_page_can_go_to(client, wiki):
     git(wiki, "commit", "-q", "-m", "Hers")
     sign_in(client, "alice")
     _set_config(wiki, lambda t: t + "\n[group product]\nincludes = dev\n\n[group other]\nincludes = design\n")
-    choices = lambda slug: re.findall(r'name="share_to" value="([^"]+)"', client.get(f"/page/{slug}", headers=HOST).get_data(as_text=True))  # noqa: E731
+    choices = lambda slug: [v.split("#")[0] for v in re.findall(r'name="share_to" value="([^"]+)"', client.get(f"/page/{slug}", headers=HOST).get_data(as_text=True))]  # noqa: E731
     assert _until(lambda: "spaces/product/notes/idea" in choices("spaces/~alice/notes/idea"))
     body = client.get("/page/spaces/~alice/notes/idea", headers=HOST).get_data(as_text=True)
     # Her spaces, A–Z, then the main space.
@@ -551,7 +558,7 @@ def test_share_offers_the_places_a_page_can_go_to(client, wiki):
     assert "<strong>dev</strong>" in body and "<strong>the main space</strong>" in body
     assert "will be seen by @dev (dev). Now alice sees it. New to it: carol and vera." in body
     # Into the group: its members see it, with the file it shows.
-    assert client.post("/rename/spaces/~alice/notes/idea", data={"from": "page", "share_to": "spaces/dev/notes/idea"},
+    assert client.post("/rename/spaces/~alice/notes/idea", data={"from": "page", "share_to": share_choice(body, "spaces/dev/notes/idea")},
                        headers=HOST).status_code == 302
     assert "/spaces/dev/_assets/a.png" in (wiki / "spaces/dev/notes/idea.md").read_text()
     assert (wiki / "spaces/dev/_assets/a.png").read_bytes() == b"hers" and (wiki / "spaces/~alice/_assets/a.png").exists()
@@ -561,7 +568,7 @@ def test_share_offers_the_places_a_page_can_go_to(client, wiki):
     body = client.get("/page/spaces/dev/notes/idea", headers=HOST).get_data(as_text=True)
     assert choices("spaces/dev/notes/idea") == ["spaces/product/notes/idea", "spaces/~carol/notes/idea", "notes/idea"]
     assert "spaces/other" not in body
-    assert client.post("/rename/spaces/dev/notes/idea", data={"from": "page", "share_to": "notes/idea"},
+    assert client.post("/rename/spaces/dev/notes/idea", data={"from": "page", "share_to": share_choice(body, "notes/idea")},
                        headers=HOST).status_code == 302
     assert "(/_assets/a.png)" in (wiki / "notes/idea.md").read_text() and (wiki / "_assets/a.png").read_bytes() == b"hers"
     # A guide's reader and a viewer are offered nothing.
@@ -575,7 +582,7 @@ def test_a_private_page_of_someone_in_no_group_keeps_make_shared(client, wiki):
     (wiki / "spaces/~bob/x.md").write_text("# X\n")
     sign_in(client, "bob")
     body = client.get("/page/spaces/~bob/x", headers=HOST).get_data(as_text=True)
-    assert "Make shared…" in body and "Share…" not in body and 'name="share_to" value="x"' in body
+    assert "Make shared…" in body and "Share…" not in body and share_choice(body, "x")
 
 
 def test_a_note_is_filed_into_a_groups_folder(client, wiki):
@@ -587,7 +594,8 @@ def test_a_note_is_filed_into_a_groups_folder(client, wiki):
     folders = lambda: re.findall(r'<option value="([^"]*)"', client.get(f"/page/{note}", headers=HOST).get_data(as_text=True))  # noqa: E731
     assert _until(lambda: "spaces/fresh/" in folders())
     assert "spaces/dev/" in folders() and "spaces/" not in folders() and "spaces/ops/" not in folders()
-    resp = client.post(f"/promote/{note}", data={"folder": "spaces/fresh", "name": "standup", "confirmed": "spaces/fresh/standup"}, headers=HOST)
+    yes = promote_yes(client, note, folder="spaces/fresh", name="standup")
+    resp = client.post(f"/promote/{note}", data={"folder": "spaces/fresh", "name": "standup", "confirmed": yes}, headers=HOST)
     assert resp.status_code == 302 and (wiki / "spaces/fresh/standup.md").exists()
     sign_in(client, "carol")            # in dev, not in fresh
     assert client.get("/page/spaces/fresh/standup", headers=HOST).status_code == 404

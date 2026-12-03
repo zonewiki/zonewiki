@@ -2,8 +2,11 @@ package mcp
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"zonewiki/internal/asker"
@@ -114,9 +117,18 @@ func TestAFolderMoveIsJudgedByWhereItsPagesGo(t *testing.T) {
 		_, err := os.Stat(filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel)))
 		return err == nil
 	}
+	// Asked first, then told yes with the value the question gave.
 	move := func(who asker.Asker, folder, to string) (string, error) {
-		return tl.renamePageTool(jsonobj.Obj{"slug": json.RawMessage(`"` + folder + `"`),
-			"new_slug": json.RawMessage(`"` + to + `"`), "confirm": json.RawMessage(`"` + to + `"`)}, "", who)
+		call := func(confirm string) (string, error) {
+			return tl.renamePageTool(jsonobj.Obj{"slug": json.RawMessage(`"` + folder + `"`),
+				"new_slug": json.RawMessage(`"` + to + `"`), "confirm": json.RawMessage(strconv.Quote(confirm))}, "", who)
+		}
+		got, err := call("")
+		if m := regexp.MustCompile(`confirm=("[^"]*")`).FindStringSubmatch(fmt.Sprint(err)); m != nil {
+			yes, _ := strconv.Unquote(m[1])
+			return call(yes)
+		}
+		return got, err
 	}
 	if got, err := move(onlyDev, "x/", "spaces"); err != nil || !there("spaces/dev/a.md") {
 		t.Fatalf("x/ to spaces: %q, %v", got, err)

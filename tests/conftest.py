@@ -78,6 +78,46 @@ def make_list(client, name: str, private: bool = False, pin: bool = False, **kwa
     return client.post("/tasks/new-list", data=data, **kwargs)
 
 
+def move_yes(client, slug: str, new: str, **form) -> str:
+    """The yes the rename dialog sends to the question of moving the page
+    slug to new, in another space: the name and the question's digest, as
+    the dialog the first try goes back to gives it ("" where it asks none,
+    or refuses). Only for a move that asks: one that doesn't is made."""
+    resp = client.post(f"/rename/{slug}", data={"new_name": new, **form}, headers=HOST)
+    loc = resp.headers.get("Location", "")
+    if "rename_name=" not in loc:
+        return ""
+    m = re.search(r'name="confirmed" value="([^"]*)"', client.get(loc, headers=HOST).get_data(as_text=True))
+    return html.unescape(m.group(1)) if m else ""
+
+
+def promote_yes(client, note: str, **form) -> str:
+    """The yes Move to wiki's dialog sends to the question of moving the note
+    into another space (form: its fields), as move_yes does a rename's."""
+    resp = client.post(f"/promote/{note}", data=form, headers=HOST)
+    loc = resp.headers.get("Location", "")
+    if "promote_to=" not in loc:
+        return ""
+    m = re.search(r'name="confirmed" value="([^"]*)"', client.get(loc, headers=HOST).get_data(as_text=True))
+    return html.unescape(m.group(1)) if m else ""
+
+
+def confirm_of(text: str) -> str:
+    """The yes an assistant's refusal tells it to pass with its second try
+    (confirm="name#digest"), "" for none."""
+    m = re.search(r'confirm="([^"]*)"', text)
+    return m.group(1) if m else ""
+
+
+def share_choice(body: str, name: str) -> str:
+    """The share_to Share… or Make shared… sends for the name it offers
+    (the name and its question's digest), "" when it isn't offered."""
+    for v in re.findall(r'name="share_to" value="([^"]+)"', body):
+        if html.unescape(v).split("#")[0] == name:
+            return html.unescape(v)
+    return ""
+
+
 _EMBED_RE = re.compile(r"\[\[tasks:\s*([^\]]*)\]\]", re.I)
 
 

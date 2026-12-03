@@ -107,6 +107,9 @@ type ShareTarget struct {
 	Slug  string // where the page goes ("spaces/dev/notes/x", "notes/x")
 	Title string // the space's title ("Dev", "the main space")
 	Ask   string // what the move asks: who will see it, who no longer will
+	// Confirm: the yes to that question (ConfirmValue), which choosing it
+	// sends: a question changed since is asked again.
+	Confirm string
 }
 
 // ShareTargets: where the page menu's Share… would move slug for user
@@ -149,7 +152,7 @@ func (wk *Wiki) ShareTargets(user Asker, slug string) []ShareTarget {
 		}
 		title, _, _ := wk.spaceWords(to)
 		ask, _ := wk.moveQuestion(map[string]string{slug: t})
-		out = append(out, ShareTarget{t, title.String(), ask.String()})
+		out = append(out, ShareTarget{t, title.String(), ask.String(), ConfirmValue(t, ask.String())})
 	}
 	return out
 }

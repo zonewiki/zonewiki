@@ -7,6 +7,8 @@
 package wiki
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -1296,18 +1298,53 @@ func (wk *Wiki) NotYoursFolder(slug string) said {
 // checkReaders: the moves (old → new slug) as far as they take pages to
 // another space (docs/spec/users.md, Who may move a page to another space):
 // a move inside one space asks nothing; one between two is made only once
-// the door has put the question (moveQuestion) and been told yes (asked).
+// the door has put the question (moveQuestion) and been told yes to it:
+// yes, the digest of the question it put (QuestionDigest), "" for none. A
+// question that is no longer the one asked (a member list changed, a page
+// put into the folder since) is asked again, so a yes moves nothing it
+// didn't name.
 // Who may make it the door's own checks ask before, of both ends: whoever
 // writes in the space the page leaves and in the one it enters (CanWrite of
 // the old slug and of the new), with no further rule for a move to fewer
 // people, an admin's too. So the question names nothing the asker doesn't
 // see. One rule for a rename, a folder's move, Share…, a note's Move to wiki
 // and an assistant's rename_page and file_note.
-func (wk *Wiki) checkReaders(moves map[string]string, asked bool) error {
-	if q, ok := wk.moveQuestion(moves); ok && !asked {
+func (wk *Wiki) checkReaders(moves map[string]string, yes string) error {
+	if q, ok := wk.moveQuestion(moves); ok && yes != QuestionDigest(q.String()) {
 		return &AskError{q}
 	}
 	return nil
+}
+
+// QuestionDigest: what a yes to a move's question carries of it: the first
+// 12 hex digits of the SHA-256 of its text, enough that a yes can't be
+// guessed, and one to another question is none (checkReaders).
+func QuestionDigest(question string) string {
+	sum := sha256.Sum256([]byte(question))
+	return hex.EncodeToString(sum[:6])
+}
+
+// ConfirmValue: the yes a door sends back to the question of a move to the
+// name to: the name, # and the question's digest ("spaces/dev/plans#3fa1c2d4e5f6").
+func ConfirmValue(to, question string) string { return to + "#" + QuestionDigest(question) }
+
+// SplitConfirm: the name and the digest a yes (ConfirmValue) carries; the
+// digest "" when it carries none.
+func SplitConfirm(confirm string) (name, digest string) {
+	i := strings.LastIndexByte(confirm, '#')
+	if i < 0 {
+		return confirm, ""
+	}
+	return confirm[:i], confirm[i+1:]
+}
+
+// ConfirmedDigest: the digest a yes carries when it is to the name to; ""
+// for none, or for a yes to another name.
+func ConfirmedDigest(confirm, to string) string {
+	if name, digest := SplitConfirm(confirm); name == to && to != "" {
+		return digest
+	}
+	return ""
 }
 
 // moveQuestion: what a move to another space asks before it is made (ok

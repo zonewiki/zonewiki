@@ -11,7 +11,7 @@ import re
 import pytest
 
 from tests import settings
-from tests.conftest import HOST
+from tests.conftest import HOST, move_yes
 from tests.test_git import commit_messages, save
 from tests.test_task_notify import alice, login, smtp  # noqa: F401  (fixtures)
 
@@ -256,8 +256,9 @@ def test_nothing_of_a_page_you_may_not_see(alice, wiki_dir):
     assert "spaces/~bob" not in listed and "diary" not in listed
     # A watched page moved to where she doesn't see it: no news of it, nor that it went.
     login(alice, "bob")
-    assert alice.post("/rename/plan", data={"new_name": "spaces/~bob/plan", "confirmed": "spaces/~bob/plan"},
-                      headers=HOST).status_code == 302
+    yes = move_yes(alice, "plan", "spaces/~bob/plan")
+    assert alice.post("/rename/plan", data={"new_name": "spaces/~bob/plan", "confirmed": yes},
+                      headers=HOST).headers["Location"] == "/page/spaces/~bob/plan"
     save(alice, "spaces/~bob/plan", "# Plan\n\nSecret now.\n")
     login(alice, "alice")
     assert count(alice) == 0

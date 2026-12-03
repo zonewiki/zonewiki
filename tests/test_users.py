@@ -10,7 +10,7 @@ from io import BytesIO
 import pytest
 
 from tests import settings
-from tests.conftest import HOST, content_hash, make_list
+from tests.conftest import HOST, content_hash, make_list, move_yes, share_choice
 
 USERS = {"alice": ("alice-pw", "alice-token"), "bob": ("bob-pw", "")}
 
@@ -335,7 +335,7 @@ class TestMakeShared:
         (git_wiki_dir / "spaces/~alice/notes/deep.md").write_text("# Deep\n")
         body = self.view(alice, "spaces/~alice/notes/deep")
         assert "Make shared…" in body and "Make private" not in body
-        assert 'name="share_to" value="notes/deep"' in body
+        assert share_choice(body, "notes/deep")
         assert '<h1>Deep <span class="lock"' in body
 
     def test_not_offered_for_homes_quicknotes_or_without_users(self, alice, client, wiki_dir, monkeypatch):
@@ -363,7 +363,7 @@ class TestMakeShared:
             assert "will no longer see" in alice.get(loc, headers=HOST).get_data(as_text=True)
         assert (git_wiki_dir / "ideas.md").exists() and not (git_wiki_dir / "spaces/~alice/ideas.md").exists()
         assert (git_wiki_dir / "plans.md").read_text() == before and authors(git_wiki_dir)[0] == head
-        body = alice.get("/page/ideas?rename_error=x&rename_name=spaces/~alice/ideas", headers=HOST).get_data(as_text=True)
+        body = alice.get("/page/ideas?rename_name=spaces/~alice/ideas", headers=HOST).get_data(as_text=True)
         assert 'name="unlink"' not in body
 
     def test_making_it_shared_takes_its_private_images_along(self, alice, git_wiki_dir):
@@ -382,7 +382,8 @@ class TestMakeShared:
         (git_wiki_dir / "spaces/~alice/other.md").write_text("# Other\n\n![a](/spaces/~alice/_assets/a.png)\n")
         subprocess.run(["git", "add", "-A"], cwd=git_wiki_dir, check=True, env=settings.GIT_ENV)
         subprocess.run(["git", "commit", "-qm", "Her pages"], cwd=git_wiki_dir, check=True, env=settings.GIT_ENV)
-        resp = alice.post("/rename/spaces/~alice/trip", data={"from": "page", "share_to": "trip"}, headers=HOST)
+        body = alice.get("/page/spaces/~alice/trip", headers=HOST).get_data(as_text=True)
+        resp = alice.post("/rename/spaces/~alice/trip", data={"from": "page", "share_to": share_choice(body, "trip")}, headers=HOST)
         assert resp.headers["Location"] == "/page/trip"
         assert (git_wiki_dir / "trip.md").read_text() == (
             "# Trip\n\n![a](/_assets/a.png) ![b](/_assets/b-2.png)\n`/spaces/~alice/_assets/a.png`\n"
@@ -407,7 +408,8 @@ class TestMakeShared:
         (git_wiki_dir / "plans.md").write_text("# Plans\n\n" + links)
         alice.post("/tasks/new-list", data={"name": "own", "private": "1"}, headers=HOST)
         mine = alice.post("/api/tasks", json={"title": "Think about [[spaces/~alice/ideas]]", "list": "own"}).get_json()["id"]
-        alice.post("/rename/spaces/~alice/ideas", data={"from": "page", "new_name": "shared-ideas", "confirmed": "shared-ideas"}, headers=HOST)
+        yes = move_yes(alice, "spaces/~alice/ideas", "shared-ideas")
+        alice.post("/rename/spaces/~alice/ideas", data={"from": "page", "new_name": "shared-ideas", "confirmed": yes}, headers=HOST)
         want = "# {}\n\n[[shared-ideas]] [[shared-ideas|Our ideas]] [x](/page/shared-ideas) `[[spaces/~alice/ideas]]`\n"
         assert (git_wiki_dir / "spaces/~alice/diary.md").read_text() == want.format("Diary")
         assert (git_wiki_dir / "plans.md").read_text() == want.format("Plans")
@@ -659,7 +661,8 @@ class TestSharedNewPage:
         login(alice, "bob", "bob-pw")
         alice.post("/api/save/garden", data={"content": "# Garden\n\nbeds and bob's\n"}, headers=HOST)
         login(alice, "alice", "alice-pw")
-        resp = alice.post("/rename/garden", data={"new_name": "spaces/~alice/garden", "confirmed": "spaces/~alice/garden"}, headers=HOST)
+        yes = move_yes(alice, "garden", "spaces/~alice/garden")
+        resp = alice.post("/rename/garden", data={"new_name": "spaces/~alice/garden", "confirmed": yes}, headers=HOST)
         assert resp.headers["Location"] == "/page/spaces/~alice/garden"
         assert not (git_wiki_dir / "garden.md").exists() and (git_wiki_dir / "spaces/~alice/garden.md").exists()
 

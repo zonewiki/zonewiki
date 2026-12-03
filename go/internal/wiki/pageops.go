@@ -374,10 +374,10 @@ func (wk *Wiki) ChangePageOp(user Asker, slug, action, suffix string, change fun
 }
 
 // CheckRename: why user can't rename slug to newSlug, if not; else the
-// files of both. The MCP tool asks it before it asks for the guides. asked:
-// the door has put the question of a move to another space, and been told
-// yes (checkReaders).
-func (wk *Wiki) CheckRename(user Asker, slug, newSlug string, asked bool) (path, newPath string, err error) {
+// files of both. The MCP tool asks it before it asks for the guides. yes:
+// the digest of the question of a move to another space the door put and
+// was told yes to, "" for none (checkReaders).
+func (wk *Wiki) CheckRename(user Asker, slug, newSlug, yes string) (path, newPath string, err error) {
 	if path, err = wk.writablePage(user, slug); err != nil {
 		return "", "", err
 	}
@@ -387,7 +387,7 @@ func (wk *Wiki) CheckRename(user Asker, slug, newSlug string, asked bool) (path,
 	case newSlug == slug:
 		err = RefuseAs(RefusedUnchanged, msgPageAlreadyCalled, slug)
 	default:
-		err = wk.checkTarget(user, slug, newSlug, asked)
+		err = wk.checkTarget(user, slug, newSlug, yes)
 	}
 	return path, newPath, err
 }
@@ -398,7 +398,7 @@ func (wk *Wiki) CheckRename(user Asker, slug, newSlug string, asked bool) (path,
 // names alone (the page's dialog, the editor's rename bar, Move to wiki), so
 // no question shown is any request's text.
 func (wk *Wiki) MoveAsk(user Asker, slug, newSlug string) string {
-	_, _, err := wk.CheckRename(user, slug, newSlug, false)
+	_, _, err := wk.CheckRename(user, slug, newSlug, "")
 	if ask := (*AskError)(nil); errors.As(err, &ask) {
 		return ask.Text()
 	}
@@ -412,7 +412,7 @@ func (wk *Wiki) MoveAsk(user Asker, slug, newSlug string) string {
 // space, a guide's name not theirs to write), a page there already, or a
 // move to another space the door hasn't asked about yet (checkReaders: an
 // AskError then).
-func (wk *Wiki) checkTarget(user Asker, slug, newSlug string, asked bool) error {
+func (wk *Wiki) checkTarget(user Asker, slug, newSlug, yes string) error {
 	newPath := wk.SafePath(newSlug)
 	switch {
 	case newPath == "":
@@ -424,7 +424,7 @@ func (wk *Wiki) checkTarget(user Asker, slug, newSlug string, asked bool) error 
 	case Exists(newPath):
 		return RefuseAs(RefusedExists, msgPageExists, newSlug)
 	}
-	return wk.checkReaders(map[string]string{slug: newSlug}, asked)
+	return wk.checkReaders(map[string]string{slug: newSlug}, yes)
 }
 
 // RenamePageOp renames the page, links to it following (movePage); what
@@ -432,8 +432,8 @@ func (wk *Wiki) checkTarget(user Asker, slug, newSlug string, asked bool) error 
 // moves it. changed: the files whose links were re-pointed, of those user
 // sees (the links on everyone's pages follow, but what user is told of
 // counts nothing they may not see).
-func (wk *Wiki) RenamePageOp(user Asker, slug, newSlug, suffix string, asked bool) (changed []string, kept bool, err error) {
-	path, newPath, err := wk.CheckRename(user, slug, newSlug, asked)
+func (wk *Wiki) RenamePageOp(user Asker, slug, newSlug, suffix, yes string) (changed []string, kept bool, err error) {
+	path, newPath, err := wk.CheckRename(user, slug, newSlug, yes)
 	if err != nil {
 		return nil, false, err
 	}
@@ -447,8 +447,8 @@ func (wk *Wiki) RenamePageOp(user Asker, slug, newSlug, suffix string, asked boo
 // CheckFolderMove: why user can't move folder to newFolder, if not; else
 // the files of the pages in it. Each page is asked where it is and where it
 // lands (CanWrite of both); a move to another space is asked once for them
-// all (checkReaders, asked as for CheckRename).
-func (wk *Wiki) CheckFolderMove(user Asker, folder, newFolder string, asked bool) ([]string, error) {
+// all (checkReaders, yes as for CheckRename).
+func (wk *Wiki) CheckFolderMove(user Asker, folder, newFolder, yes string) ([]string, error) {
 	switch {
 	case newFolder == folder:
 		return nil, RefuseAs(RefusedUnchanged, msgFolderAlreadyCalled, folder)
@@ -495,7 +495,7 @@ func (wk *Wiki) CheckFolderMove(user Asker, folder, newFolder string, asked bool
 	if len(taken) > 0 {
 		return nil, RefuseAs(RefusedExists, msgFolderMovePagesExist, strings.Join(taken, ", "))
 	}
-	if err := wk.checkReaders(moved, asked); err != nil {
+	if err := wk.checkReaders(moved, yes); err != nil {
 		if pe, ok := RefusalOf(err); ok {
 			return nil, Refuse(msgFolderNothingMoved, pe)
 		}
@@ -508,8 +508,8 @@ func (wk *Wiki) CheckFolderMove(user Asker, folder, newFolder string, asked bool
 // commit (moveFolder); what they held uncommitted is committed first.
 // Returns the (slug, new slug) moves, the files whose links changed of
 // those user sees (as RenamePageOp), and how many pages had text kept.
-func (wk *Wiki) MoveFolderOp(user Asker, folder, newFolder, suffix string, asked bool) (moves [][2]string, changed []string, kept int, err error) {
-	paths, err := wk.CheckFolderMove(user, folder, newFolder, asked)
+func (wk *Wiki) MoveFolderOp(user Asker, folder, newFolder, suffix, yes string) (moves [][2]string, changed []string, kept int, err error) {
+	paths, err := wk.CheckFolderMove(user, folder, newFolder, yes)
 	if err != nil {
 		return nil, nil, 0, err
 	}

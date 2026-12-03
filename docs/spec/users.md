@@ -1676,9 +1676,10 @@ A folder's move asks once for all its pages ("2 pages (notes/a …)"): one sente
 A sentence of who no longer sees them names the space they leave as well ("…, moved out of the main space: in dev, …"), so pages leaving two spaces for one are told apart; a page the wiki's guide pulls in leaves the guide, said as what it is ("moved out of the wiki's guide, written by admins").
 The asker writes in both spaces, so they see both lists; to anyone else the question is never put.
 
-In the browser the rename dialog (and the editor's rename bar) comes back with the name alone (`rename_name`), the question put again by the server of that name, and **Yes, move it**: the form sent again with `confirmed=<that name>` is the yes, and a yes to one name is none to another.
-Move to wiki comes back the same way (`promote_to`), filled in with that name; no question shown is read from a request, so a link can't put one of its own beside the yes; Share… and Make shared… show each place's question beside it, so choosing one is the yes (`share_to`).
-An assistant is told the question in the refusal of its first try ("Not moved: … call again with confirm="spaces/dev/plans"."), and passes `confirm=<the new name>` with the second.
+**A yes is to the question it answers**: it carries the name and a digest of the question's text (`spaces/dev/plans#3fa1c2d4e5f6`, `ConfirmValue`), and the server puts the question again before it moves: one that changed in between (a member list, a page put into the folder) moves nothing and is asked again, so a yes never moves what it wasn't asked about. A yes to one name is none to another.
+In the browser the rename dialog (and the editor's rename bar) comes back with the name alone (`rename_name`), the question put again by the server of that name, and **Yes, move it**, which sends the yes (`confirmed`).
+Move to wiki comes back the same way (`promote_to`), filled in with that name; no question shown is read from a request, so a link can't put one of its own beside the yes; Share… and Make shared… show each place's question beside it, so choosing one sends the yes to it (`share_to`), taken only for a place they still offer.
+An assistant is told the question in the refusal of its first try ("Not moved: … call again with confirm="spaces/dev/plans#3fa1c2d4e5f6" …"), and passes that exact value with the second.
 
 **What those left out keep** is what they had: the page's history is read by its path, so its versions up to the move are theirs to read (and a link to it on a page they see is plain text from then on); nothing written after reaches them.
 
