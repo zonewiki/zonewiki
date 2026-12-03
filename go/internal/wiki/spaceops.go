@@ -478,10 +478,11 @@ type spaceEnd struct {
 // space with nothing in it needs neither. An admin who isn't in it ends it
 // only by deleting its pages. A space with task lists is refused until
 // they are moved or deleted (a list has its own owners), as a group's
-// lists were. Asked first (AskError) unless confirmed is what the
-// question was about (EndSpaceChoice). Then its name leaves every connection's limit, and its
-// file is kept with ended = yes: the name stays taken, and the space is
-// no one's. Returns the folder its pages are in now ("" when none moved).
+// lists were. Asked first (AskError), an end of a space with nothing in
+// it too, unless confirmed is what the question was about
+// (EndSpaceChoice). Then its name leaves every connection's limit, and
+// its file is kept with ended = yes: the name stays taken, and the space
+// is no one's. Returns the folder its pages are in now ("" when none moved).
 // The caller holds PagesMu.
 func (wk *Wiki) EndSpaceOp(user Asker, name, pages, to, folderText, confirmed string) (string, error) {
 	end, err := wk.planSpaceEnd(user, name, pages, to, folderText)
@@ -520,13 +521,17 @@ func (wk *Wiki) EndSpaceOp(user Asker, name, pages, to, folderText, confirmed st
 }
 
 // EndSpaceChoice: what a yes to an end is a yes to, as its form sends it
-// back (confirmed): what becomes of the pages, where they go: a yes to one
-// is none to another.
+// back (confirmed): what becomes of the pages, where they go, and for a
+// space with nothing in it (pages "") that it holds nothing: a yes to one
+// is none to another, and never the empty text a form without a yes sends.
 func EndSpaceChoice(pages, to, folder string) string {
-	if pages != SpacePagesMove {
-		return pages
+	switch pages {
+	case "":
+		return "empty"
+	case SpacePagesMove:
+		return pages + " " + to + " " + folder
 	}
-	return pages + " " + to + " " + folder
+	return pages
 }
 
 // EndSpaceYes: what a yes to the end of the space name as user asked for

@@ -355,6 +355,26 @@ func TestASpaceEndedIsNoOnesAndKeepsItsName(t *testing.T) {
 	}
 }
 
+// Ending a space with nothing in it is asked first ("removed after a plain
+// question"), as any end is, and ends at the yes.
+func TestAnEmptySpacesEndIsAskedFirst(t *testing.T) {
+	wk := opsWiki(t)
+	writeSpace(t, wk, "shed", "members = alice:owns\n")
+	wk.PagesMu.Lock()
+	_, err := wk.EndSpaceOp(AsUser("alice"), "shed", SpacePagesDelete, "", "", "")
+	wk.PagesMu.Unlock()
+	var ask *AskError
+	if sp, _ := wk.Space("shed"); !errors.As(err, &ask) || !strings.Contains(ask.Text(), "It holds nothing") || sp.Ended {
+		t.Errorf("ended without a question: %v (ended: %v)", err, sp.Ended)
+	}
+	if _, err := endIt(t, wk, AsUser("alice"), "shed", SpacePagesDelete, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if sp, _ := wk.Space("shed"); !sp.Ended {
+		t.Error("not ended at the yes")
+	}
+}
+
 func TestAnEndMovesItsPagesToASpaceTheAskerWritesIn(t *testing.T) {
 	wk := opsWiki(t)
 	writeSpace(t, wk, "shed", "members = frank:owns\n")
