@@ -147,11 +147,14 @@ func (g *Grant) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// ReachSaid: what a connection that sees less than its user does see, in
-// words for the page ("the spaces Wiki, Recipes; your private pages, notes
-// and tasks"), the spaces by their titles, the main space first; "" when it
-// sees all they do.
-func (wk *Wiki) ReachSaid(l Less) string {
+// ReachSaid: what user's connection that sees less than they do does see,
+// in words for the page ("the spaces Wiki, Recipes; your private pages,
+// notes and tasks"), the spaces by their titles, the main space first; ""
+// when it sees all they do. A space named in the limit that user isn't in
+// now (one they left, one an old group's name reaches) is counted, not
+// named: its title is for its members ("the space Wiki and 1 space you're
+// not in").
+func (wk *Wiki) ReachSaid(user Asker, l Less) string {
 	if !l.NoPrivate && l.Spaces == nil {
 		return ""
 	}
@@ -161,16 +164,32 @@ func (wk *Wiki) ReachSaid(l Less) string {
 		parts = append(parts, "your spaces")
 	case len(*l.Spaces) > 0:
 		var titles []string
+		notIn := 0
 		for _, name := range *l.Spaces {
-			if name == MainSpaceName {
+			switch {
+			case name == MainSpaceName && Everyone().Sees(wk, user):
 				titles = append([]string{wk.mainTitle()}, titles...)
-			} else if sp, ok := wk.Space(name); ok {
-				titles = append(titles, sp.Title)
-			} else {
-				titles = append(titles, name)
+			case name != MainSpaceName && spacePlace(name).Sees(wk, user):
+				title := name
+				if sp, ok := wk.Space(name); ok {
+					title = sp.Title
+				}
+				titles = append(titles, title)
+			default:
+				notIn++
 			}
 		}
-		parts = append(parts, map[bool]string{true: "the space ", false: "the spaces "}[len(titles) == 1]+strings.Join(titles, ", "))
+		var said string
+		if len(titles) > 0 {
+			said = map[bool]string{true: "the space ", false: "the spaces "}[len(titles) == 1] + strings.Join(titles, ", ")
+		}
+		if notIn > 0 {
+			if said != "" {
+				said += " and "
+			}
+			said += fmt.Sprintf("%d %s you're not in", notIn, map[bool]string{true: "space", false: "spaces"}[notIn == 1])
+		}
+		parts = append(parts, said)
 	}
 	if !l.NoPrivate {
 		parts = append(parts, "your private pages, notes and tasks")

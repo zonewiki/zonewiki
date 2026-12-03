@@ -207,12 +207,40 @@ func TestWhatAConnectionReachesInWords(t *testing.T) {
 		{Less{NoPrivate: true}, "your spaces"},
 		{Less{Spaces: &[]string{"dev"}}, "the space Developers; your private pages, notes and tasks"},
 		{Less{Spaces: &[]string{"ops", "main", "dev"}}, "the spaces Wiki, ops, Developers; your private pages, notes and tasks"},
+		{Less{Spaces: &[]string{"ops", "design"}}, "the space ops and 1 space you're not in; your private pages, notes and tasks"},
+		{Less{NoPrivate: true, Spaces: &[]string{"design"}}, "1 space you're not in"},
 		{Less{NoPrivate: true, Spaces: &[]string{"main"}}, "the space Wiki"},
 		{Less{Spaces: &[]string{}}, "your private pages, notes and tasks"},
 		{Less{NoPrivate: true, Spaces: &[]string{}}, "no space, only the wiki's guide"},
 	} {
-		if got := wk.ReachSaid(c.l); got != c.want {
+		if got := wk.ReachSaid(AsUser("alice"), c.l); got != c.want {
 			t.Errorf("%+v: %q, want %q", c.l, got, c.want)
 		}
+	}
+}
+
+// The Assistants page names a connection's spaces by the titles its user
+// sees: a space named in its limit that they aren't in (one they left, or
+// one an old group's name reaches that was never theirs) is counted, not
+// named, as its title is told only to its members.
+func TestWhatAConnectionReachesNamesOnlyTheUsersSpaces(t *testing.T) {
+	wk := membersWiki(t)
+	writeSpace(t, wk, "ops", "title = Ops\nmembers = alice:owns, vera\n")
+	if err := wk.SetSpaceTitle("", "design", "Secret merger"); err != nil {
+		t.Fatal(err)
+	}
+	if spacePlace("design").Sees(wk, AsUser("alice")) {
+		t.Fatal("alice is in design")
+	}
+	l := Less{Spaces: &[]string{MainSpaceName, "ops", "design"}}
+	if got, want := wk.ReachSaid(AsUser("alice"), l), "the spaces Wiki, Ops and 1 space you're not in; your private pages, notes and tasks"; got != want {
+		t.Errorf("while in ops: %q, want %q", got, want)
+	}
+	writeSpace(t, wk, "ops", "title = Moved on\nmembers = vera:owns\n") // she is out, the title changed
+	if spacePlace("ops").Sees(wk, AsUser("alice")) {
+		t.Fatal("alice is still in ops")
+	}
+	if got, want := wk.ReachSaid(AsUser("alice"), l), "the space Wiki and 2 spaces you're not in; your private pages, notes and tasks"; got != want {
+		t.Errorf("after leaving ops: %q, want %q", got, want)
 	}
 }

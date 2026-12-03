@@ -65,20 +65,20 @@ type grantRow struct {
 }
 
 // grantsOf: user's connections, for the page, newest first.
-func (sv *Server) grantsOf(user string) []grantRow {
+func (sv *Server) grantsOf(user wiki.Asker) []grantRow {
 	grants, err := sv.wk.ReadGrants()
 	if err != nil {
 		wiki.Logf("%v", err)
 	}
 	var rows []grantRow
 	for _, g := range slices.Backward(grants) {
-		if g.User == user {
+		if g.User == user.Name {
 			used := g.Used
 			if day, err := time.Parse("2006-01-02", g.Used); err == nil {
 				used = day.Format("2 Jan 2006")
 			}
 			rows = append(rows, grantRow{ID: g.ID, Client: g.Client, Redirect: g.Redirect,
-				Made: g.Made.In(sv.wk.Zone()).Format("2 Jan 2006"), Used: used, ReadOnly: g.ReadOnly, Sees: sv.wk.ReachSaid(g.Less), had: g.Less})
+				Made: g.Made.In(sv.wk.Zone()).Format("2 Jan 2006"), Used: used, ReadOnly: g.ReadOnly, Sees: sv.wk.ReachSaid(user, g.Less), had: g.Less})
 		}
 	}
 	return rows
@@ -128,7 +128,7 @@ func (sv *Server) assistantData(r *http.Request) *assistantView {
 	s, name, kept, keptRead, _ := sv.tokensOwner(r)
 	v := &assistantView{URL: siteURL(s.BaseURL, r, "/mcp"), User: name, Has: kept != "", HasRead: keptRead != "",
 		Shared:      s.SharedAccount(name),
-		AskPassword: s.AuthOn(), Viewer: s.IsViewer(sv.wk, name), OAuth: oauthOn(s), Connections: sv.grantsOf(name),
+		AskPassword: s.AuthOn(), Viewer: s.IsViewer(sv.wk, name), OAuth: oauthOn(s), Connections: sv.grantsOf(userOf(r)),
 		BreadcrumbHTML: sv.breadcrumb(sv.newReq(r), sv.settingsCrumb(sv.newReq(r), "Assistant"), "", false, "", "")}
 	for i := range v.Connections {
 		c := &v.Connections[i]

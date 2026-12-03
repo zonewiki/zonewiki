@@ -463,7 +463,7 @@ func (sv *Server) oauthAuthorize(w http.ResponseWriter, r *http.Request) {
 	// (form-action 'self', which browsers hold a form's redirects to), so
 	// the answer is a page that sends the browser on, and shows the way as
 	// a link.
-	v.Back, v.Allowed, v.Sees = answer("code", code), true, sv.wk.ReachSaid(given)
+	v.Back, v.Allowed, v.Sees = answer("code", code), true, sv.wk.ReachSaid(user, given)
 	w.Header().Set("Refresh", "0; url="+v.Back)
 	show(http.StatusOK)
 }

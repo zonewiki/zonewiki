@@ -96,7 +96,7 @@ func (sv *Server) changesVias(user asker.Asker, of wiki.ChangesOf, entries []wik
 		}
 	}
 	if user.Name != wiki.Visitor {
-		for _, g := range sv.grantsOf(user.Name) {
+		for _, g := range sv.grantsOf(user) {
 			add(wiki.ClientName(g.Client))
 		}
 		s := sv.wk.Settings()
