@@ -109,7 +109,7 @@ func (wk *Wiki) movePlaceFolder(user Asker, folder, newFolder, what, doing, whos
 		if _, err := wk.keepPendingPages(paths, folder+"/"); err != nil {
 			return err
 		}
-		if _, _, err := wk.moveFolder(user, folder, newFolder, what+": "+folder+"/ is "+newFolder+"/"); err != nil {
+		if _, _, err := wk.moveFolder(user, folder, newFolder, what+": "+folder+"/ is "+newFolder+"/", nil); err != nil {
 			if _, linksOnly := err.(*linksLeft); !linksOnly && !WrittenAnyway(err) {
 				return err // nothing moved
 			}
@@ -207,13 +207,18 @@ func (wk *Wiki) folderHolds(from string) (paths []string, holds bool) {
 
 // moveFolderInto moves the pages of a place's folder from (paths, their
 // files: folderHolds) to folder, a folder of another place that isn't
-// there yet, with every link re-pointed and the files they show, so who
-// sees that place sees them; what else is left in from goes with it (it
-// stays in git). Which place folder is in, and whether user may move the
-// pages there, is the caller's to have asked. what begins the commits'
-// messages, doing a log line's. Returns why nothing moved (err), or that
-// it moved but not all of it is committed (uncommitted).
-func (wk *Wiki) moveFolderInto(user Asker, from, folder string, paths []string, what, doing string) (uncommitted, err error) {
+// there yet, with the links on that place's pages re-pointed and the files
+// they show, so who sees that place sees them; what else is left in from
+// goes with it (it stays in git). The links on the pages of every other
+// place stay as they were: who reads there isn't told where the pages
+// went, and nothing is written in a place the mover may not be in. Which
+// place folder is in, and whether user may move the pages there, is the
+// caller's to have asked. moved is the message of the commit that brings
+// the pages in, which who is in the other place reads: it says nothing of
+// the place they came from. what begins the message of the commit that
+// touches from alone, doing a log line's. Returns why nothing moved (err),
+// or that it moved but not all of it is committed (uncommitted).
+func (wk *Wiki) moveFolderInto(user Asker, from, folder string, paths []string, moved, what, doing string) (uncommitted, err error) {
 	switch {
 	case wk.SafePath(folder+"/page") == "":
 		return nil, Refuse(msgPageHiddenFolderQuoted, folder)
@@ -227,7 +232,8 @@ func (wk *Wiki) moveFolderInto(user Asker, from, folder string, paths []string, 
 		if _, err := wk.keepPendingPages(paths, from+"/"); err != nil {
 			return nil, err
 		}
-		if _, _, err := wk.moveFolder(user, from, folder, what+": "+from+"/ is "+folder+"/"); err != nil {
+		into := wk.PlaceOf(folder + "/page")
+		if _, _, err := wk.moveFolder(user, from, folder, moved, &into); err != nil {
 			if _, linksOnly := err.(*linksLeft); !linksOnly && !WrittenAnyway(err) {
 				return nil, err // nothing moved
 			}

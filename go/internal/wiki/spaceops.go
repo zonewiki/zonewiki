@@ -465,11 +465,13 @@ type spaceEnd struct {
 // EndSpaceOp ends the space name for user, who manages it (not the main
 // space): its pages are deleted (pages "delete": they stay in git) or moved
 // to the folder folderText (its name where empty) of the space to, one
-// user writes in (pages "move"; the main space is main), with every link
-// re-pointed and the files they show; a space with nothing in it needs
-// neither. An admin who isn't in it ends it only by deleting its pages. A
-// space with task lists is refused until they are moved or deleted (a
-// list has its own owners), as a group's lists were. Asked first
+// user writes in (pages "move"; the main space is main), with the links
+// on that space's pages re-pointed and the files they show (on the pages
+// of every other space a link to them keeps the old name), in a commit
+// that says nothing of the space they came from; a space with nothing in
+// it needs neither. An admin who isn't in it ends it only by deleting its
+// pages. A space with task lists is refused until they are moved or
+// deleted (a list has its own owners), as a group's lists were. Asked first
 // (AskError) unless confirmed is what the question was about
 // (EndSpaceChoice). Then its name leaves every connection's limit, and its
 // file is kept with ended = yes: the name stays taken, and the space is
@@ -488,7 +490,8 @@ func (wk *Wiki) EndSpaceOp(user Asker, name, pages, to, folderText, confirmed st
 	case SpacePagesDelete:
 		uncommitted, err = wk.deletePlaceFolder(user, end.from, end.paths, "Remove the space "+name+": its pages")
 	case SpacePagesMove:
-		uncommitted, err = wk.moveFolderInto(user, end.from, end.folder, end.paths, "Remove the space "+name, "removing the space "+name)
+		uncommitted, err = wk.moveFolderInto(user, end.from, end.folder, end.paths, "Move pages in from another space: "+end.folder+"/",
+			"Remove the space "+name, "removing the space "+name)
 	}
 	if err != nil {
 		return "", err

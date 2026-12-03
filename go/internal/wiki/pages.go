@@ -1533,9 +1533,12 @@ func (wk *Wiki) RebaseLinks(text, source, newSource string, moves map[string]str
 
 // rewriteMovedLinks: after the pages in moves are at their new paths, point
 // the links to them at the new slugs (pages and tasks) and re-base the
-// moved pages' own links. Returns the files that changed, and what failed
+// moved pages' own links. within, where not nil, is the one place whose
+// pages and tasks are rewritten (those the moved pages are in now): who
+// reads anywhere else learns nothing of where they went, and nothing is
+// written there. Returns the files that changed, and what failed
 // (linkErrors): a file that can't be written doesn't stop the others.
-func (wk *Wiki) rewriteMovedLinks(moves map[string]string) ([]string, error) {
+func (wk *Wiki) rewriteMovedLinks(moves map[string]string, within *Place) ([]string, error) {
 	inverse := map[string]string{}
 	for o, n := range moves {
 		inverse[n] = o
@@ -1550,6 +1553,9 @@ func (wk *Wiki) rewriteMovedLinks(moves map[string]string) ([]string, error) {
 		}
 	}
 	for _, p := range wk.pagesToRewrite() {
+		if within != nil && wk.PlaceOf(p.Slug) != *within {
+			continue
+		}
 		source := p.Slug
 		if o, ok := inverse[p.Slug]; ok {
 			source = o
@@ -1568,8 +1574,12 @@ func (wk *Wiki) rewriteMovedLinks(moves map[string]string) ([]string, error) {
 		}
 	}
 	changed, err := wk.RenamePageRefs(func(owner Owner, text string) string {
+		readers := wk.TaskReaders(owner)
+		if within != nil && readers != *within {
+			return text
+		}
 		for _, o := range SortedKeys(moves) {
-			text = wk.rewriteLinksSeenBy(text, o, moves[o], "", "", wk.TaskReaders(owner))
+			text = wk.rewriteLinksSeenBy(text, o, moves[o], "", "", readers)
 		}
 		return text
 	})

@@ -456,3 +456,78 @@ func TestAMemberWhoDoesntOwnIsToldWhoManages(t *testing.T) {
 		t.Errorf("%v", err)
 	}
 }
+
+// gitOpsWiki: opsWiki with git, garden's page committed.
+func gitOpsWiki(t *testing.T) *Wiki {
+	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	wk := opsWiki(t)
+	wk.Cfg.GitEnabled = true
+	if err := wk.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
+	if err := wk.GitCommit("alice", "Save", filepath.Join(wk.Cfg.Data, "spaces/garden/beds.md")); err != nil {
+		t.Fatal(err)
+	}
+	return wk
+}
+
+// The pages of an ended space take their links along only into the space
+// they enter: a page of another space, cellar, which alice isn't in, keeps
+// its links as they were (nobody in it learns of shed, nor is it written in
+// her name), while shed's own pages follow.
+func TestAnEndRepointsLinksOnlyInTheSpaceThePagesEnter(t *testing.T) {
+	wk := gitOpsWiki(t)
+	writeSpace(t, wk, "shed", "members = alice:owns\n")
+	writeSpace(t, wk, "cellar", "members = bob:owns\n")
+	const text = "# Notes\n\nSee [[spaces/garden/beds]] and [beds](/page/spaces/garden/beds).\n"
+	notes, tools := filepath.Join(wk.Cfg.Data, "spaces/cellar/notes.md"), filepath.Join(wk.Cfg.Data, "spaces/shed/tools.md")
+	for _, f := range []string{notes, tools} {
+		_ = os.MkdirAll(filepath.Dir(f), 0o777)
+		if err := os.WriteFile(f, []byte(text), 0o666); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := wk.GitCommit("bob", "Save", notes, tools); err != nil {
+		t.Fatal(err)
+	}
+	if spacePlace("cellar").Sees(wk, AsUser("alice")) || spacePlace("shed").Sees(wk, AsUser("bob")) {
+		t.Fatal("alice is in cellar, or bob in shed")
+	}
+	if _, err := endIt(t, wk, AsUser("alice"), "garden", SpacePagesMove, "shed", "old-garden"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(notes); string(got) != text {
+		t.Errorf("a page of cellar, which alice isn't in, was rewritten:\n%s", got)
+	}
+	if out, _ := exec.Command("git", "-C", wk.Cfg.Data, "log", "-1", "--format=%an", "--", "spaces/cellar/notes.md").Output(); strings.TrimSpace(string(out)) != "bob" {
+		t.Errorf("committed into cellar by %s", out)
+	}
+	if got, _ := os.ReadFile(tools); !strings.Contains(string(got), "[[spaces/shed/old-garden/beds]]") || !strings.Contains(string(got), "/page/spaces/shed/old-garden/beds") {
+		t.Errorf("shed's page didn't follow:\n%s", got)
+	}
+}
+
+// The commit that brings an ended space's pages into another says nothing
+// of the space they came from: frank, in the main space but never in
+// garden, reads no "garden" in Changes.
+func TestAnEndsMoveNamesNoSpaceToWhoWasntInIt(t *testing.T) {
+	wk := gitOpsWiki(t)
+	if spacePlace("garden").Sees(wk, AsUser("frank")) || !Everyone().Sees(wk, AsUser("frank")) {
+		t.Fatal("frank is in garden, or not in the main space")
+	}
+	if _, err := endIt(t, wk, AsUser("alice"), "garden", SpacePagesMove, mainSpaceFile, "old-stuff"); err != nil {
+		t.Fatal(err)
+	}
+	seen := wk.WikiChanges(AsUser("frank"), ChangesOf{}, 50)
+	if len(seen) == 0 {
+		t.Fatal("frank sees no change: the move into the main space should show")
+	}
+	for _, e := range seen {
+		if strings.Contains(e.Msg, "garden") {
+			t.Errorf("frank, who was never in garden, reads its name: %q", e.Msg)
+		}
+	}
+}

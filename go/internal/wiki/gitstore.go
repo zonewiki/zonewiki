@@ -811,7 +811,7 @@ func (wk *Wiki) movePage(user Asker, oldPath, newPath, slug, newSlug, message st
 	if err := os.Rename(oldPath, newPath); err != nil {
 		return nil, err
 	}
-	changed, linkErr := wk.rewriteMovedLinks(map[string]string{slug: newSlug})
+	changed, linkErr := wk.rewriteMovedLinks(map[string]string{slug: newSlug}, nil)
 	wk.WatchesMoved(user, map[string]string{slug: newSlug}, "", "", false)
 	files := append([]string{oldPath, newPath}, wk.shareUploads(slug, newSlug, newPath)...)
 	if err := NotCommitted(wk.GitCommit(user.Name, message, append(files, changed...)...)); err != nil {
@@ -822,10 +822,11 @@ func (wk *Wiki) movePage(user Asker, oldPath, newPath, slug, newSlug, message st
 
 // moveFolder moves every page in a folder (and its subfolders) to
 // newFolder, as movePage does for one, all in one commit: returns the
-// (slug, new slug) moves, A–Z, and the files whose links changed. The
-// caller checks that no target exists. Other files in the folder (images…)
-// stay; folders left empty go.
-func (wk *Wiki) moveFolder(user Asker, folder, newFolder, message string) ([][2]string, []string, error) {
+// (slug, new slug) moves, A–Z, and the files whose links changed. within,
+// where not nil, is the one place whose links follow (rewriteMovedLinks).
+// The caller checks that no target exists. Other files in the folder
+// (images…) stay; folders left empty go.
+func (wk *Wiki) moveFolder(user Asker, folder, newFolder, message string, within *Place) ([][2]string, []string, error) {
 	if err := wk.CommitOthersDrafts(user); err != nil {
 		return nil, nil, err
 	}
@@ -857,7 +858,7 @@ func (wk *Wiki) moveFolder(user Asker, folder, newFolder, message string) ([][2]
 	}
 	// All the files are in place before any link is rewritten, so each
 	// page's links are re-based from where it moved to.
-	changed, linkErr := wk.rewriteMovedLinks(moved)
+	changed, linkErr := wk.rewriteMovedLinks(moved, within)
 	wk.WatchesMoved(user, moved, folder, newFolder, false)
 	for _, m := range moves {
 		touched = append(touched, wk.shareUploads(m[0], m[1], filepath.Join(wk.Cfg.Data, filepath.FromSlash(m[1]+".md")))...)

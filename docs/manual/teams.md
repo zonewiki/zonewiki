@@ -156,6 +156,7 @@ If you are in a space only through a group, `everyone` or `admins`, leave that i
 ### Removing a space
 
 **Remove…** under **Manage…** asks what becomes of the space's pages: **Delete them**, or move them to another space you write in, into a folder there.
+Links to them on that space's pages follow; links on the pages of other spaces keep the old address.
 Zonewiki asks once more, saying who loses them.
 A space that still has task lists can't be removed: move or delete them first.
 A removed space's name stays taken.

@@ -528,7 +528,7 @@ func (wk *Wiki) MoveFolderOp(user Asker, folder, newFolder, suffix, yes string) 
 	if kept, err = wk.keepPendingPages(paths, folder+"/"); err != nil {
 		return nil, nil, 0, err
 	}
-	moves, changed, err = wk.moveFolder(user, folder, newFolder, "Move "+folder+"/ to "+newFolder+"/"+suffix)
+	moves, changed, err = wk.moveFolder(user, folder, newFolder, "Move "+folder+"/ to "+newFolder+"/"+suffix, nil)
 	return moves, wk.seenFiles(user, changed), kept, err
 }
 

@@ -51,7 +51,7 @@ func TestUpdateReferencesReportsWhatFailed(t *testing.T) {
 	if !errors.As(err, &left) || !strings.Contains(err.Error(), "not every link") {
 		t.Errorf("error: %v", err)
 	}
-	if _, err := wk.rewriteMovedLinks(map[string]string{"old-page": "new-page"}); err == nil {
+	if _, err := wk.rewriteMovedLinks(map[string]string{"old-page": "new-page"}, nil); err == nil {
 		t.Error("rewriteMovedLinks: no error")
 	}
 }
@@ -63,7 +63,7 @@ func TestMoveFolderFailingMovesBack(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(wk.Cfg.Data, "b", "two.md", "x"), 0o777); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := wk.moveFolder(AsUser(""), "a", "b", "Move a/ to b/"); err == nil {
+	if _, _, err := wk.moveFolder(AsUser(""), "a", "b", "Move a/ to b/", nil); err == nil {
 		t.Fatal("no error")
 	}
 	for _, slug := range []string{"a/one", "a/two"} {
