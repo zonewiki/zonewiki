@@ -74,7 +74,7 @@
         <option value="everyone">Everyone's</option>
         <option value="private">🔒 Private</option>
         {{- range .Shell.Groups}}
-        <option value="{{.}}">👥 {{index $.Shell.SpaceTitles .}}</option>
+        <option value="{{.}}">👥 {{index $.Shell.SpaceLabels .}}</option>
         {{- end}}
       </select>
       {{- end}}

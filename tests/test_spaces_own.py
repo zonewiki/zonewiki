@@ -292,3 +292,30 @@ def test_no_outsider_learns_a_spaces_name(client, wiki):
     # A space carol is in, but can't move pages to, names no other.
     resp = client.post("/spaces/dev/end", data={"pages": "move", "to": "garden"}, headers=HOST)
     assert "garden" not in body(resp).lower().replace('value="garden"', "") or resp.status_code in (403, 404)
+
+
+def test_a_space_offered_by_title_shows_its_name_too(client, wiki):
+    """Titles are no one's: carol makes a space with the garden's title and
+    puts alice in it. Wherever a space is offered by its title (the space
+    switcher, its tooltip, search's Where, a new page's and a new list's
+    For, Share…, Remove's targets), its name stands beside it, so the two
+    are told apart."""
+    garden(client, wiki)
+    sign_in(client, "carol")
+    assert make(client, "garden-x", "alice", "The garden").status_code == 303
+    sign_in(client, "alice")
+    assert until(lambda: "(garden-x)" in page(client))
+    (wiki / "spaces/~alice").mkdir(parents=True, exist_ok=True)
+    (wiki / "spaces/~alice/mine.md").write_text("# Mine\n")
+    text = page(client, "/page/spaces/~alice/mine")
+    for name in ("garden", "garden-x"):
+        assert f'<a href="/groups/{name}" role="menuitem">👥 The garden ({name})</a>' in text, name   # the switcher
+        assert f'<option value="{name}">👥 The garden ({name})</option>' in text, name                # search's Where
+        assert f'<strong>The garden ({name})</strong>' in text, name                                   # Share…
+    assert "Your spaces: The garden (garden), The garden (garden-x)" in text
+    text = page(client, "/new")
+    assert "The garden (garden): its members see it" in text and "The garden (garden-x): its members see it" in text
+    text = page(client, "/tasks")
+    assert "The garden (garden-x): its members see it" in text
+    row = page(client).split('data-space="garden"', 1)[1].split("</li>", 1)[0]
+    assert '<option value="garden-x">The garden (garden-x)</option>' in row                             # Remove's targets

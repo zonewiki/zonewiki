@@ -15,7 +15,7 @@ the pages, **Wiki · Private**, and your tools, **Tasks · Notes**.
 If you're in a group, **Groups** stands between Wiki and Private:
 
 - in one group, the pill carries the group's name and goes to its home page;
-- in several, it says **Groups** and opens a menu of your spaces' homes, by their titles, with **All your spaces** at the end.
+- in several, it says **Groups** and opens a menu of your spaces' homes, by their titles (and names, where a title differs from its space's name), with **All your spaces** at the end.
 
 [Teams](teams.md) explains private pages and groups.
 

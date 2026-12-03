@@ -51,7 +51,7 @@
         <label><input type="radio" name="pages" value="delete" checked> Delete them</label>
         {{- if and $s.In $.Targets}}
         <label><input type="radio" name="pages" value="move"> Move them to
-          <select name="to">{{range $.Targets}}{{if ne .Name $s.Name}}<option value="{{.Name}}">{{.Title}}</option>{{end}}{{end}}<option value="main">the main space</option></select>
+          <select name="to">{{range $.Targets}}{{if ne .Name $s.Name}}<option value="{{.Name}}">{{.Label}}</option>{{end}}{{end}}<option value="main">the main space</option></select>
           into the folder <input type="text" name="folder" value="{{$s.Name}}" autocomplete="off" autocapitalize="none" spellcheck="false" aria-label="The folder they go into"></label>
         {{- else if $s.In}}
         <label><input type="radio" name="pages" value="move"> Move them to the main space, into the folder <input type="hidden" name="to" value="main"><input type="text" name="folder" value="{{$s.Name}}" autocomplete="off" autocapitalize="none" spellcheck="false" aria-label="The folder they go into"></label>

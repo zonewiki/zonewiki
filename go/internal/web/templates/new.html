@@ -11,7 +11,7 @@
   <select id="page-for" name="for">
     <option value="">Everyone who uses this wiki</option>
     {{- range .Groups}}
-    <option value="group:{{.}}"{{if eq $.For (print "group:" .)}} selected{{end}}>{{index $.Shell.SpaceTitles .}}: its members see it (in spaces/{{.}}/)</option>
+    <option value="group:{{.}}"{{if eq $.For (print "group:" .)}} selected{{end}}>{{index $.Shell.SpaceLabels .}}: its members see it (in spaces/{{.}}/)</option>
     {{- end}}
     <option value="private"{{if eq .For "private"}} selected{{end}}>Only you (in spaces/~{{.Shell.User}}/)</option>
   </select>

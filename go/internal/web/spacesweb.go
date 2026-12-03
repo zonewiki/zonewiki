@@ -47,8 +47,8 @@ type spacesView struct {
 }
 
 // target: a space an ended space's pages can go to: its name, which the
-// form sends, and its title, which it shows.
-type target struct{ Name, Title string }
+// form sends, and its title and name, which it shows (SpaceLabel).
+type target struct{ Name, Label string }
 
 // spaceRow: a space as /spaces lists it.
 type spaceRow struct {
@@ -115,7 +115,7 @@ func (sv *Server) showSpaces(w http.ResponseWriter, r *http.Request, status int,
 	v.Spaces = spaceRows(mine)
 	for _, sp := range mine {
 		if p, ok := sv.wk.PlaceAt(wiki.SpaceFolder(sp.Name)); ok && !sp.Main && p.Writes(sv.wk, user) {
-			v.Targets = append(v.Targets, target{sp.Name, sp.Title})
+			v.Targets = append(v.Targets, target{sp.Name, sv.wk.SpaceLabel(p)})
 		}
 	}
 	if admin {

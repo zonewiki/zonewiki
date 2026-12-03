@@ -152,7 +152,7 @@ Tasks is in neither a shared nor a private group: it shows the shared tasks and 
 ### The Groups pill
 
 **With one made space the pill is called by its title** ("Recipes", a small people icon before it; a long title is cut with an ellipsis at 9rem) and goes to that space's home (`/groups/<name>`, tooltip "Recipes: anna, bo and carol see its pages").
-**With several it says Groups and opens them as a menu** (`.groups-menu`, `popoverMenu` in `js/chrome.js`, the user menu's code: under the pill, ↑/↓ move, Esc closes and returns the focus; each space's home by its title, then **All your spaces**, which goes to Spaces, `/spaces`, as the pill does without JavaScript and the phone's tab does).
+**With several it says Groups and opens them as a menu** (`.groups-menu`, `popoverMenu` in `js/chrome.js`, the user menu's code: under the pill, ↑/↓ move, Esc closes and returns the focus; each space's home by its title with its name where they differ ("The garden (garden)": `SpaceLabel`; a title is anyone's to give, so two of one title are told apart), then **All your spaces**, which goes to Spaces, `/spaces`, as the pill does without JavaScript and the phone's tab does).
 The link itself goes to `/groups`, the list of your groups with who is in each and the way to its home (`groupsRoute`, `groups.html`): what Ctrl+click, **g g**, the phone's tab and a browser without JavaScript get.
 A page in a group's folder makes it the current module; the phone's tab bar has the tab too, always under the word Groups.
 

@@ -1568,6 +1568,7 @@ A user called `everyone` or `admins` from before those names were kept is never 
 ### Making and managing a space
 
 **Spaces** (`/spaces`, a tab of Settings beside Groups; `go/internal/web/spacesweb.go`, the operations in `go/internal/wiki/spaceops.go`) lists the spaces you are in, the main one first: each by its title, with its name, its member list as written, the people it comes to (more than eight by their number) and your role.
+**A title is anyone's to give, the name a space's own**: wherever a space is offered among others by its title (the space switcher and its tooltip, search's Where, a new page's, an import's and a list's For, Share…, Remove's targets) its name stands beside it where the two differ, "The garden (garden)" (`SpaceLabel`), so a space made to look like another is told apart.
 
 | Action | Who may | What it does |
 |--------|---------|--------------|

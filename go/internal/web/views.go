@@ -215,20 +215,20 @@ type moduleLink struct {
 	// The Groups link, in the switcher: Name, the title of the one space
 	// the user is in, which the pill is called by; Groups, the several
 	// they are in, which the pill opens as a menu, by their names, and
-	// Titles what each is called (the tab bar says Groups and goes to
-	// /spaces).
+	// Labels what each is called there, title and name (SpaceLabel; the
+	// tab bar says Groups and goes to /spaces).
 	Name   string
 	Groups []string
-	Titles map[string]string
+	Labels map[string]string
 }
 
-// spaceTitles: what each of the spaces named is called on the screen
-// (SpaceTitle), by its name.
-func (sv *Server) spaceTitles(names []string) map[string]string {
+// spaceLabels: what each of the spaces named is called where it is
+// offered among others, its title and its name (SpaceLabel), by its name.
+func (sv *Server) spaceLabels(names []string) map[string]string {
 	out := map[string]string{}
 	for _, name := range names {
 		p, _ := sv.wk.PlaceAt(wiki.SpaceFolder(name))
-		out[name] = sv.wk.SpaceTitle(p)
+		out[name] = sv.wk.SpaceLabel(p)
 	}
 	return out
 }
@@ -262,18 +262,19 @@ func (sv *Server) moduleLinks(rq *wiki.Req) []moduleLink {
 		if m[0] == "groups" {
 			// One group: its home, under its name. Several: the list of them.
 			// One space: its home, under its title. Several: the list of them.
-			titles := sv.spaceTitles(groups)
+			labels := sv.spaceLabels(groups)
 			var shown []string
 			for _, g := range groups {
-				shown = append(shown, titles[g])
+				shown = append(shown, labels[g])
 			}
-			link.Tip, link.Groups, link.Titles = "Your spaces: "+strings.Join(shown, ", "), groups, titles
+			link.Tip, link.Groups, link.Labels = "Your spaces: "+strings.Join(shown, ", "), groups, labels
 			if len(groups) == 1 {
 				link.Href = wiki.GroupHomeURL(groups[0])
-				if p, ok := sv.wk.PlaceAt(wiki.SpaceFolder(groups[0])); ok {
-					link.Tip = titles[groups[0]] + ": " + sv.wk.WhoSees(p) + " its pages"
+				p, ok := sv.wk.PlaceAt(wiki.SpaceFolder(groups[0]))
+				if ok {
+					link.Tip = labels[groups[0]] + ": " + sv.wk.WhoSees(p) + " its pages"
 				}
-				link.Name, link.Groups = titles[groups[0]], nil
+				link.Name, link.Groups = sv.wk.SpaceTitle(p), nil
 			}
 		}
 		if m[0] == "tasks" {
@@ -422,10 +423,10 @@ type pageShell struct {
 	// Groups: the groups whose places are theirs (SpacesFor), for the
 	// search modal's Where menu; nil without users or actions.
 	Groups []string
-	// SpaceTitles: what each of Groups is called on the screen, by its
+	// SpaceLabels: what each of Groups is called on the screen, by its
 	// name, for every menu and form that offers a space: they show the
-	// title and send the name.
-	SpaceTitles map[string]string
+	// title and the name (SpaceLabel) and send the name.
+	SpaceLabels map[string]string
 }
 
 // view: what every view's data embeds, its fields the template's; page
@@ -464,7 +465,7 @@ func (sv *Server) page(w http.ResponseWriter, rq *wiki.Req, status int, name, ti
 	}
 	if sh.Users {
 		sh.Groups = sv.wk.SpacesFor(rq.User)
-		sh.SpaceTitles = sv.spaceTitles(sh.Groups)
+		sh.SpaceLabels = sv.spaceLabels(sh.Groups)
 	}
 	sh.Settings, sh.SettingsTab = sv.settingsTabs(rq), o.settings
 	sh.Usage = sv.seesUsage(rq)

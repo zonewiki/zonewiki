@@ -138,6 +138,19 @@ func (wk *Wiki) everyoneIn(p Place) bool {
 	return slices.ContainsFunc(list.entries, func(e memberEntry) bool { return e.who == anyone })
 }
 
+// SpaceLabel: what the space p is called where it is offered among others
+// (a menu, a choice): its title (SpaceTitle) and, for a made space whose
+// title isn't its name, the name too ("The garden (garden)"). A title is
+// anyone's to give, the name its own: two spaces of one title are told
+// apart, and one made to look like another is seen for what it is.
+func (wk *Wiki) SpaceLabel(p Place) string {
+	title := wk.SpaceTitle(p)
+	if p.Kind == OfSpace && title != p.Name {
+		return title + " (" + p.Name + ")"
+	}
+	return title
+}
+
 // SpaceTitle: what the space p is called on the screen: the main space's
 // title (Wiki by default), a made space's (its name by default), a
 // personal space "Private"; "" for any other place.
