@@ -574,7 +574,10 @@ class MainPlace(UsersPlace):
     reads = [(route, method, M.aimed(path), M.aimed(kwargs)) for route, method, path, kwargs in READS]
     writes = [(route, method, M.aimed(path), M.aimed(kwargs)) for route, method, path, kwargs in WRITES]
     mcp_reads = [(tool, M.aimed(args)) for tool, args in MCP_READS] + [("read_file", {"url": "/_assets/photo.png"})]
-    mcp_writes = [(tool, M.aimed(args)) for tool, args in MCP_WRITES]
+    mcp_writes = [(tool, M.aimed(args)) for tool, args in MCP_WRITES] + [
+        ("create_task_list", {"name": "secretlist"}),                # a shared list of its list's name
+        ("create_task_list", {"name": "secretlist", "group": "everyone"}),   # the same, its place named
+    ]
 
     def __init__(self, name, members):
         self.name, self.members = name, members
@@ -756,3 +759,88 @@ def test_an_outsiders_assistant_changes_nothing_of_the_place(client, wiki, place
     assert place.secret not in text
     for stat, author in commits_since(wiki, log):
         assert not place.changed_by_them(stat, author), stat
+
+
+# ── A name that is there and one that isn't ──────────────────────────────────
+
+# The main space's names in the probes, and names nothing there has: an
+# outsider's write aimed at what is there is answered as the same write
+# aimed at what isn't, so no answer tells them which pages, lists, tags or
+# tasks the main space has.
+ABSENT = [(M.FOLDER, "notebook"), ("secretlist", "otherlist"), (TASK_ID, "d00df00d-0000-4000-8000-000000000001"),
+          (DONE_ID, "d00df00d-0000-4000-8000-000000000002"), (OLD_ID, "d00df00d-0000-4000-8000-000000000003"),
+          (INBOX_ID, "d00df00d-0000-4000-8000-000000000004"), (TASK_ID[:8], "d00df00d")]
+
+
+def absent(value):
+    """A probe's path or argument with the main space's names swapped for
+    names nothing has."""
+    if isinstance(value, str):
+        for there, nothing in ABSENT:
+            value = value.replace(there, nothing)
+        return value
+    if isinstance(value, dict):
+        return {absent(k): absent(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return type(value)(absent(v) for v in value)
+    if callable(value):
+        return lambda: absent(value())
+    return value
+
+
+def present(text):
+    """An answer with the names absent swapped back, to set beside the
+    answer to the probe itself."""
+    for there, nothing in ABSENT:
+        text = text.replace(nothing, there)
+    return text
+
+
+def twins(table, *names):
+    """Every probe of a table of the main space's places that names
+    something there, as each of its outsiders."""
+    cases = []
+    for place in (MAIN_NARROWED, MAIN_OFF):
+        for i, probe in enumerate(getattr(place, table)):
+            what = probe[-len(names):]
+            if absent(what) == what:
+                continue
+            for who in place.outsiders:
+                cases.append(pytest.param(place, who, *what, id=f"{place.name}-{who}-{' '.join(map(str, what[:-1]))} {i}"))
+    return pytest.mark.parametrize(("place", "who") + names, cases)
+
+
+def _answer(resp):
+    """A route's answer to set beside another's: its status, where it
+    sends, and its text, with the id each answer makes anew (an import's,
+    a form's) left out."""
+    body = re.sub(r"\b[0-9a-f]{32}\b", "…", resp.data.decode(errors="replace"))
+    return resp.status_code, resp.headers.get("Location", ""), body
+
+
+@twins("writes", "method", "path", "kwargs")
+def test_an_outsiders_write_says_nothing_of_what_is_there(client, wiki, place, who, method, path, kwargs):
+    sign_in(client, place, who)
+    if "{bobs}" in path:
+        path = path.replace("{bobs}", client.post("/api/notes", data={"title": "Mine"}, headers=HOST).get_json()["slug"])
+    before = place.kept(wiki)
+    other = client.open(absent(place.fill(path, wiki)), method=method, headers=HOST,
+                        **{k: absent(v() if callable(v) else v) for k, v in kwargs.items()})
+    resp = client.open(place.fill(path, wiki), method=method, headers=HOST,
+                       **{k: v() if callable(v) else v for k, v in kwargs.items()})
+    assert place.kept(wiki) == before
+    status, location, body = _answer(other)
+    assert _answer(resp) == (status, present(location), present(body))
+
+
+@twins("mcp_writes", "tool", "args")
+def test_an_outsiders_assistant_is_told_nothing_of_what_is_there(client, wiki, place, who, tool, args):
+    if "{bobs}" in args.values():
+        mine = ask(client, place, who, "write_page", note=True, slug="Mine", content="Mine\n")
+        args = {k: re.search(r"note (\S+)", mine)[1] if v == "{bobs}" else v for k, v in args.items()}
+    args = {k: place.fill(v, wiki) if isinstance(v, str) else v for k, v in args.items()}
+    before = place.kept(wiki)
+    other = ask(client, place, who, tool, **absent(args))
+    text = ask(client, place, who, tool, **args)
+    assert place.kept(wiki) == before
+    assert text == present(other)

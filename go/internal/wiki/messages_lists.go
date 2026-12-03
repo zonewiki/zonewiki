@@ -34,6 +34,11 @@ const (
 	msgListGroupNotMember message = "You aren't in the group %s: a group's list is its members', and you wouldn't see it"
 )
 
+// A list or a task put into the main space by who isn't in it (MayPutAt).
+const (
+	msgNotInMain message = "You aren't in the main space: its lists and tasks are its members', and you wouldn't see them"
+)
+
 // Making a list (CreateListOp).
 const (
 	msgListPrivateNoUsers message = "A private list needs users: this wiki has none"

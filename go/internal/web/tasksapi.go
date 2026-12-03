@@ -520,11 +520,20 @@ func (sv *Server) apiRestore(w http.ResponseWriter, r *http.Request) error {
 			continue
 		}
 		t := sv.wk.SanitizeSnapshot(snap)
-		if t == nil || existing[strings.ToLower(t.ID)] {
+		if t == nil {
 			continue
 		}
 		known := sv.wk.CheckArrived(user.Name, t)
-		general = sv.wk.PlaceSnapshot(user, t, snap, lists) || general
+		toGeneral := sv.wk.PlaceSnapshot(user, t, snap, lists)
+		// Where it would go is asked before its id: who may not put a task
+		// there is told the same whether a task of that id is there or not.
+		if err := sv.wk.MayPutAt(user, t.Owner); err != nil {
+			return err
+		}
+		if existing[strings.ToLower(t.ID)] {
+			continue
+		}
+		general = toGeneral || general
 		// Its assignee as any write takes one: one of its list's members,
 		// unless it comes back as Zonewiki had it (the undo of a delete).
 		if !known && !t.Private() && sv.wk.AssigneeGone(t) {
@@ -746,19 +755,25 @@ func (sv *Server) planImport(user asker.Asker, snaps []json.RawMessage, add []st
 		if id, _ := jsonobj.As[string](snap["id"]); !importIDRE.MatchString(id) {
 			t.ID = wiki.UUID4()
 		}
-		if existing[strings.ToLower(t.ID)] {
-			plan.skipped++
-			continue
-		}
 		// An admin's import keeps the file's names and series (a wiki
 		// moved, a backup put back); anyone else's only their own.
 		known := sv.wk.KnownTask(t)
 		if !sv.wk.Settings().IsAdmin(user.Name) {
 			sv.wk.CheckArrived(user.Name, t)
 		}
+		toGeneral := sv.placeImported(user, t, snap, to)
+		// Where it would go is asked before its id: who may not put a task
+		// there is told the same whether a task of that id is there or not.
+		if err := sv.wk.MayPutAt(user, t.Owner); err != nil {
+			return nil, err
+		}
+		if existing[strings.ToLower(t.ID)] {
+			plan.skipped++
+			continue
+		}
 		existing[strings.ToLower(t.ID)] = true
 		t.Tags = wiki.Retag(t.Tags, add, nil)
-		plan.general = sv.placeImported(user, t, snap, to) || plan.general
+		plan.general = toGeneral || plan.general
 		// Its assignee as any write takes one: one of its list's members,
 		// unless it comes back as Zonewiki had it.
 		if !known && !t.Private() && sv.wk.AssigneeGone(t) {

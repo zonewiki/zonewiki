@@ -756,6 +756,26 @@ func (wk *Wiki) cleanGroup(user Asker, text string) (string, error) {
 	return g, nil
 }
 
+// MayPutAt: why user may not put a list or a task into the place of owner
+// (a new list, one shared or moved there, a task restored or imported
+// there), nil if they may: they see the tasks kept there and write there
+// (MayWriteTasksAt). Asked before any name or id is looked at, so who
+// isn't in the place is told the same whatever they name, and learns
+// nothing of the lists and tasks it has.
+func (wk *Wiki) MayPutAt(user Asker, owner Owner) error {
+	p := wk.OwnerPlace(owner)
+	if wk.seesTasksAt(user, p) {
+		return wk.MayWriteTasksAt(user, p)
+	}
+	if g, ok := owner.Group(); ok {
+		return Refuse(msgListGroupNotMember, g)
+	}
+	if owner.Shared() {
+		return Refuse(msgNotInMain)
+	}
+	return Refuse(msgNoPrivate)
+}
+
 // CreateListOp makes a list called name, shared or (private) user's own;
 // returns how user names it. A name of a list they see is refused. pin:
 // the new list is pinned for user, last (it would else be out of sight
@@ -788,6 +808,9 @@ func (wk *Wiki) CreateListOp(user Asker, name string, private, pin bool, group, 
 			return "", Refuse(msgNoPrivate)
 		}
 		owner = taskmodel.UserOwner(user.Name)
+	}
+	if err := wk.MayPutAt(user, owner); err != nil {
+		return "", err
 	}
 	// The pin is kept with the user's own lists: none for an asker those
 	// aren't there for.
@@ -1402,6 +1425,9 @@ func (wk *Wiki) ShareListOp(user Asker, ref, group, suffix string) (string, erro
 	if g != "" {
 		to = taskmodel.GroupOwner(g)
 	}
+	if err := wk.MayPutAt(user, to); err != nil {
+		return "", err
+	}
 	wk.TaskFiles.Lock()
 	defer wk.TaskFiles.Unlock()
 	lists := wk.TaskLists(user)
@@ -1573,6 +1599,9 @@ func (wk *Wiki) SetListPlaceOp(user Asker, ref, group string, confirmed bool) er
 	to := taskmodel.SharedOwner
 	if g != "" {
 		to = taskmodel.GroupOwner(g)
+	}
+	if err := wk.MayPutAt(user, to); err != nil {
+		return err
 	}
 	if to == l.Owner {
 		return RefuseAs(RefusedUnchanged, msgListPlaceUnchanged, l.Name, placeWords(to))
