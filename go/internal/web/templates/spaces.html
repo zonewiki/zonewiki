@@ -51,14 +51,10 @@
       <form method="post" action="/spaces/{{$s.Name}}/end" class="group-form space-end">
         <p class="users-help"><strong>Remove the space.</strong> Its name stays taken. What becomes of its pages:</p>
         <label><input type="radio" name="pages" value="delete" checked> Delete them</label>
-        {{- if and $s.In $.Targets}}
+        {{- if and $s.In $s.EndTargets}}
         <label><input type="radio" name="pages" value="move"> Move them to
-          <select name="to">{{range $.Targets}}{{if ne .Name $s.Name}}<option value="{{.Name}}">{{.Label}}</option>{{end}}{{end}}<option value="main">the main space</option></select>
+          <select name="to">{{range $s.EndTargets}}<option value="{{.Name}}">{{.Label}}</option>{{end}}</select>
           into the folder <input type="text" name="folder" autocomplete="off" autocapitalize="none" spellcheck="false" aria-label="The folder they go into"></label>
-        {{- else if $s.In}}
-        <label><input type="radio" name="pages" value="move"> Move them to the main space, into the folder <input type="hidden" name="to" value="main"><input type="text" name="folder" autocomplete="off" autocapitalize="none" spellcheck="false" aria-label="The folder they go into"></label>
-        {{- end}}
-        {{- if $s.In}}
         <p class="users-help">Who is in the space they go to sees the folder's name.</p>
         {{- end}}
         <button type="submit" class="btn btn-danger">Remove…</button>
@@ -108,7 +104,7 @@
 <p>The spaces you are in. Whoever is in a space sees everything in it: its pages, uploads, lists and history.</p>
 {{- if .Spaces}}
 <ul class="groups-list spaces-list">
-  {{- range .Spaces}}{{template "space" (dict "S" . "Admin" $.Admin "Targets" $.Targets)}}{{end}}
+  {{- range .Spaces}}{{template "space" (dict "S" . "Admin" $.Admin)}}{{end}}
 </ul>
 {{- else}}
 <p class="groups-none">You are in no space.</p>
@@ -128,7 +124,7 @@
 <h2 id="others">Other spaces</h2>
 <p class="users-help">As an admin you manage these too: their member lists and titles, and removing them. You don't see their pages unless you are in them.</p>
 <ul class="groups-list spaces-list">
-  {{- range .Others}}{{template "space" (dict "S" . "Admin" $.Admin "Targets" $.Targets)}}{{end}}
+  {{- range .Others}}{{template "space" (dict "S" . "Admin" $.Admin)}}{{end}}
 </ul>
 {{- end}}
 {{- with .NoSpace}}

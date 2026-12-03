@@ -50,12 +50,12 @@ func (sv *Server) groupRoute(w http.ResponseWriter, r *http.Request) {
 	user, group := userOf(r), r.PathValue("group")
 	slug := wiki.GroupHomeSlug(group)
 	if p, ok := sv.wk.GroupPlace(group); !ok || !p.Sees(sv.wk, user) {
-		// Just made (?made, after Make the group): settings take effect
-		// between requests, so with another request still running the maker
-		// may not be in it yet. The Groups page then says it was made, of a
-		// group there is only (groupsDone), and nothing of its pages.
+		// Just made (?made, after Make the space): a space's file is taken
+		// up between requests, so with another request still running the
+		// maker may not be in it yet. Spaces then says it was made, of a
+		// space they are in only (spacesDone), and nothing of its pages.
 		if r.URL.Query().Has("made") && wiki.GroupNameRE.MatchString(group) {
-			http.Redirect(w, r, "/groups?done=made&group="+url.QueryEscape(group), http.StatusSeeOther)
+			http.Redirect(w, r, "/spaces?done=made&space="+url.QueryEscape(group), http.StatusSeeOther)
 			return
 		}
 		http.NotFound(w, r)

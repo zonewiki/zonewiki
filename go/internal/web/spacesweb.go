@@ -38,7 +38,6 @@ type spacesView struct {
 	Others         []spaceRow // an admin's: every other space there is, the ended ones too
 	Admin          bool
 	MayMake        bool     // the form that makes a space
-	Targets        []target // the spaces the user writes in, for where an ended space's pages go
 	NoSpace        []string // an admin's: folders in spaces/ that are no space
 	Done, Error    string
 	Ask            *spaceAsk // a question to answer before the change is made
@@ -57,6 +56,7 @@ type spaceRow struct {
 	Counted     bool               // more people than namedMost: said by their number
 	Changes     []wiki.SpaceChange // the changes to its list, newest first (Manage…)
 	SeesChanges bool               // who it is shown to is in it or manages it: Manage… lists Changes
+	EndTargets  []target           // where its pages may go when it ends: the other spaces the user writes in
 }
 
 // spaceAsk: what a change asks before it is made, and the form that says
@@ -115,10 +115,20 @@ func (sv *Server) showSpaces(w http.ResponseWriter, r *http.Request, status int,
 	}
 	mine := sv.wk.SpacesOf(user)
 	v.Spaces = sv.spaceRows(user, mine)
+	// Where an ended space's pages may go: the made spaces the user writes
+	// in, then the main space where they write in it; never the space
+	// itself.
+	var targets []target
 	for _, sp := range mine {
 		if p, ok := sv.wk.PlaceAt(wiki.SpaceFolder(sp.Name)); ok && !sp.Main && p.Writes(sv.wk, user) {
-			v.Targets = append(v.Targets, target{sp.Name, sv.wk.SpaceLabel(p)})
+			targets = append(targets, target{sp.Name, sv.wk.SpaceLabel(p)})
 		}
+	}
+	if main := wiki.Everyone(); main.Sees(sv.wk, user) && main.Writes(sv.wk, user) {
+		targets = append(targets, target{wiki.MainSpaceName, "the main space"})
+	}
+	for i := range v.Spaces {
+		v.Spaces[i].EndTargets = slices.DeleteFunc(slices.Clone(targets), func(t target) bool { return t.Name == v.Spaces[i].Name })
 	}
 	if admin {
 		var others []wiki.SpaceShown

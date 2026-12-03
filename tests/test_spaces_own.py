@@ -301,6 +301,16 @@ def test_a_space_removed_moves_its_pages_where_its_owner_writes(client, wiki):
     assert (wiki / "beds/index.md").exists() and not (wiki / "spaces/garden").exists()
 
 
+def test_an_ended_spaces_pages_are_offered_only_where_its_owner_writes(client, wiki):
+    """alice, outside the main space, isn't offered it as where garden's
+    pages go: with no other space of hers, Remove offers only to delete."""
+    garden(client, wiki)
+    write_space(wiki, "main", "members = bob:writes, admins:owns\n")
+    row = page(client).split('data-space="garden"', 1)[1].split("\n  </li>", 1)[0]
+    assert 'action="/spaces/garden/end"' in row and 'value="delete"' in row
+    assert 'value="main"' not in row and "main space" not in row and 'value="move"' not in row, row
+
+
 def test_no_outsider_learns_a_spaces_name(client, wiki):
     """Links that name a space say nothing to who isn't in it, and every
     refusal reads as for a space that isn't there."""
@@ -313,6 +323,9 @@ def test_no_outsider_learns_a_spaces_name(client, wiki):
         resp = client.post(path, data={"title": "x", "members": "carol:owns", "pages": "delete"}, headers=HOST)
         assert resp.status_code == 404 and "garden" not in body(resp).lower(), path
     assert client.get("/groups/garden", headers=HOST).status_code == 404
+    resp = client.get("/groups/garden?made", headers=HOST)                       # what Make the space leads to
+    assert resp.status_code == 303 and resp.headers["Location"] == "/spaces?done=made&space=garden"
+    assert "garden" not in page(client, resp.headers["Location"]).lower()
     # A space carol is in, but can't move pages to, names no other.
     resp = client.post("/spaces/dev/end", data={"pages": "move", "to": "garden"}, headers=HOST)
     assert "garden" not in body(resp).lower().replace('value="garden"', "") or resp.status_code in (403, 404)
