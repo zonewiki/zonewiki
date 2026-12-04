@@ -1494,3 +1494,38 @@ func TestEmptyMainAfterTheUpgradeIsNoOnes(t *testing.T) {
 		t.Errorf("said %q", said)
 	}
 }
+
+// An empty journal (a start killed as it wrote it, before anything moved)
+// is no journal: the move starts over, and the start says so.
+func TestMoveToSpacesEmptyJournalStartsOver(t *testing.T) {
+	wk := oldLayoutWiki(t)
+	beginMove(t, wk)
+	if err := os.WriteFile(wk.spacesJournal(), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var format int
+	var err error
+	said := stderrOf(t, func() { format, err = startMove(t, wk) })
+	if err != nil || format != spacesFormat || Exists(wk.spacesJournal()) || Exists(filepath.Join(wk.Cfg.Data, "private/alice")) ||
+		!Exists(filepath.Join(wk.Cfg.Data, "spaces/~alice/plan.md")) {
+		t.Errorf("the start: %d %v", format, err)
+	}
+	if !strings.Contains(said, "is empty") {
+		t.Errorf("said %q", said)
+	}
+}
+
+// The journal's .before left by a kill after the journal went is removed
+// at the next start.
+func TestMoveToSpacesRemovesAStaleBefore(t *testing.T) {
+	wk := oldLayoutWiki(t)
+	if _, err := startMove(t, wk); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(wk.spacesJournal()+".before", []byte(`{"folders":[]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := startMove(t, wk); err != nil || Exists(wk.spacesJournal()+".before") {
+		t.Errorf("the start: %v; .before there %v", err, Exists(wk.spacesJournal()+".before"))
+	}
+}

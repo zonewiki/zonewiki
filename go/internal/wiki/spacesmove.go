@@ -144,6 +144,7 @@ func textHash(text string) string {
 // while the disk says a format before 2. A journal whose move's commit was
 // taken back (a revert) is dropped first, and the wiki judged afresh.
 func (wk *Wiki) MoveToSpaces(format int) (int, error) {
+	wk.dropCutOffJournal()
 	format, err := wk.dropTakenBack(format)
 	if err != nil {
 		return format, err
@@ -156,6 +157,33 @@ func (wk *Wiki) MoveToSpaces(format int) (int, error) {
 	}
 	return format, nil
 }
+
+// dropCutOffJournal: an empty journal with none before it is a start's
+// first write of it cut off (a kill, before writes were whole), before
+// anything moved, as nothing moves before it is written: it goes, and the
+// move starts over. A .before without its journal is one a kill left as
+// the move finished (finishSpacesMove): it goes too. Both said.
+func (wk *Wiki) dropCutOffJournal() {
+	j := wk.spacesJournal()
+	if wk.journalCutOff() {
+		Logf("%s is empty, as a write of it cut off leaves it, and nothing had moved: it is removed, and the move starts over", j)
+		_ = os.Remove(j)
+	}
+	if !Exists(j) && Exists(j+".before") {
+		Logf("%s.before is left from a move into spaces/ that is finished: it is removed", j)
+		_ = os.Remove(j + ".before")
+	}
+}
+
+// journalCutOff: the journal is there and empty, with no .before.
+func (wk *Wiki) journalCutOff() bool {
+	j := wk.spacesJournal()
+	b, err := os.ReadFile(j)
+	return err == nil && strings.TrimSpace(string(b)) == "" && !Exists(j+".before")
+}
+
+// spacesJournaled: a journal is there (one cut off is none).
+func (wk *Wiki) spacesJournaled() bool { return Exists(wk.spacesJournal()) && !wk.journalCutOff() }
 
 // dropTakenBack: a journal whose move's commit is in the history but taken
 // back since (the last commit says an older format, or holds the old
@@ -176,7 +204,7 @@ func (wk *Wiki) dropTakenBack(format int) (int, error) {
 
 // moveToSpaces: MoveToSpaces' work.
 func (wk *Wiki) moveToSpaces(format int) (int, error) {
-	journaled := Exists(wk.spacesJournal())
+	journaled := wk.spacesJournaled()
 	_, due := wk.readSpacesDue()
 	switch {
 	case journaled && wk.Settings().Users == nil:
@@ -535,7 +563,7 @@ const spacesDueName = "spaces-move-due"
 // names what no move into spaces/ does.
 func (wk *Wiki) readSpacesJournal() (*spacesMove, error) {
 	m, err := wk.readJournalFile(wk.spacesJournal())
-	if errors.Is(err, fs.ErrNotExist) {
+	if errors.Is(err, fs.ErrNotExist) || err != nil && wk.journalCutOff() {
 		return nil, nil
 	}
 	if err != nil {
@@ -764,7 +792,7 @@ func (wk *Wiki) spacesMoveDryRun() (lines []string, folders []folderMove, stop e
 	if err != nil {
 		return nil, nil, err
 	}
-	journaled := Exists(wk.spacesJournal())
+	journaled := wk.spacesJournaled()
 	_, due := wk.readSpacesDue()
 	switch {
 	case journaled && wk.Settings().Users == nil:

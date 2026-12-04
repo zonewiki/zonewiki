@@ -480,8 +480,8 @@ func (wk *Wiki) finishSpacesMove(m *spacesMove) error {
 		return fmt.Errorf("the users' and groups' folders are moved from private/ and groups/ into spaces/, but the move's commit isn't there: "+
 			"git status says what isn't committed; start Zonewiki again to commit it (%s says what it moves)", wk.spacesJournal())
 	}
+	_ = os.Remove(wk.spacesJournal() + ".before") // first: a kill between leaves the journal, which is read again, not a stray .before
 	_ = os.Remove(wk.spacesJournal())
-	_ = os.Remove(wk.spacesJournal() + ".before")
 	_ = os.Remove(wk.spacesDue())
 	for _, f := range m.Folders {
 		Logf("moved %s/ to %s/", f.From, f.To)
