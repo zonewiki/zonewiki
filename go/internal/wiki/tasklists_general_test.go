@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
@@ -237,5 +238,19 @@ func TestAPinOfASpacesGeneralFollowsItThoughTheStartMakesTheMainOne(t *testing.T
 	wk.SetUpTasks()
 	if got := wk.TaskFiles.ReadLists(own).Pinned; !slices.Equal(got, []string{"dev/general"}) {
 		t.Errorf("alice's pin of dev's general after the upgrade start: %v", got)
+	}
+}
+
+// A space's general moved to a place that has its own: the dialog's check
+// refuses it as the move does, and not as lists changed since (which a
+// reload wouldn't mend).
+func TestAGeneralMovesNowhere(t *testing.T) {
+	wk := importOpWiki(t)
+	makeGeneral(t, wk, taskmodel.GroupOwner("dev"))
+	makeGeneral(t, wk, taskmodel.SharedOwner)
+	checked := wk.CheckListPlace(AsUser("alice"), "dev/general", "")
+	err := wk.SetListPlaceOp(AsUser("alice"), "dev/general", "", "")
+	if err == nil || checked == nil || strings.Contains(err.Error(), "changed since") {
+		t.Errorf("check: %v, move: %v", checked, err)
 	}
 }

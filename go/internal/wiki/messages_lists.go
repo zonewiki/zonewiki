@@ -83,6 +83,8 @@ const (
 const (
 	msgListPlacePrivate   message = "#%s is private, yours alone: Make shared… gives it to the main space or to another space"
 	msgListPlaceUnchanged message = "#%s is %s's already"
+	msgListPlaceGeneral   message = "#general stays in its place: move its tasks to another list instead"
+	msgListPlaceTaken     message = "There is a list #%s in %s already. To make the two one, delete this one and move its tasks there."
 	msgListPlaceAsk       message = "%s assigned to %s, who will no longer see the list. The tasks keep their names and count as unassigned here, to hand on; in the space again, they are theirs as before. Save again to go on."
 	msgListPlaceGroup     message = "the space %s"
 )

@@ -1870,6 +1870,16 @@ func (wk *Wiki) listPlaceAsked(user Asker, ref, group, yes string) (l ListInfo, 
 		err = RefuseAs(RefusedUnchanged, msgListPlaceUnchanged, l.Name, placeWords(to))
 		return
 	}
+	// A place's general is the one its tasks fall back to: it stays there,
+	// even where it would go to a place that has none.
+	if l.Name == GeneralListName {
+		err = Refuse(msgListPlaceGeneral)
+		return
+	}
+	if regTaken(wk.TaskFiles.ReadLists(to), l.Name) {
+		err = Refuse(msgListPlaceTaken, l.Name, placeWords(to))
+		return
+	}
 	if active, closed, err = wk.TaskFiles.ReadForWriteLocked(user); err != nil {
 		return
 	}

@@ -1630,6 +1630,7 @@ You make one with **New list…** (For: a group you are in; an assistant's `crea
 A group is offered only to who is in it (`cleanGroup`): a list they moved elsewhere they wouldn't see.
 A private list goes to a group with **Make shared…**, whose For offers your groups beside everyone (`ShareListOp`), never through everyone on the way.
 
+A place's `general` doesn't move ("#general stays in its place: move its tasks to another list instead"), not even to a place that has none: it is where that place's tasks go when they lose their list. Nor does a list move to a place that has a list of its name ("There is a list #plans in the main space already. To make the two one, delete this one and move its tasks there."); the dialog's check refuses both as the move does.
 A move to fewer people asks when it takes tasks out of someone's sight (`AskError` from `SetListPlaceOp`): with open tasks there assigned to people not in the group, the dialog comes back saying so, "3 open tasks here are assigned to bob, dana, who will no longer see the list. The tasks keep their names and count as unassigned here, to hand on; in the space again, they are theirs as before. Save again to go on." (`for_to`, the place alone, from which the page puts the question again; a hidden `confirm`, the place and the question's digest, `wiki.ConfirmValue`); Save again moves it, unless the question changed since (another task given to someone outside), which asks again.
 With nobody's task at stake it asks nothing.
 
