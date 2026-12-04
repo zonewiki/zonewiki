@@ -232,7 +232,7 @@ const assigneeChip = assigneeInput && app.chipField(assigneeInput, {
     const list = app.listSelect?.value || '';
     if (people.users.has(n) && assignableHere().has(n)) return;
     chip.classList.add('tag-chip-former');
-    chip.title = people.users.has(n) ? `${n} isn’t in the group ${app.listGroup(list)}, whose list it is: the task counts as no one’s`
+    chip.title = people.users.has(n) ? `${n} isn’t in the space ${app.listGroup(list)}, whose list it is: the task counts as no one’s`
       : `${n} can no longer be given tasks`;
   },
 });
@@ -355,7 +355,7 @@ if (assigneeInput) {
 function refuseAssignee() {
   const typed = cleanName(assigneeInput.value), list = app.listSelect?.value || '';
   assigneeInput.setCustomValidity(people.users?.has(typed) && app.listMembers(list)
-    ? `${typed} isn’t in the group ${app.listGroup(list)}, whose list ${app.listName(list)} is`
+    ? `${typed} isn’t in the space ${app.listGroup(list)}, whose list ${app.listName(list)} is`
     : `“${assigneeInput.value.trim()}” is no user a task can be assigned to`);
   assigneeInput.reportValidity();
 }
@@ -405,7 +405,7 @@ function quickParse() {
 // without users.
 const quickPeople = () => {
   if (!titleAssigns()) return null;
-  // (In a group's list, only its members: anyone else's name is text.)
+  // (In a made space's list, only its members: anyone else's name is text.)
   const members = app.listMembers(app.listSelect?.value || '');
   return members && people.users ? { me: people.me, users: new Set([...people.users].filter(n => members.has(n))) } : people;
 };
@@ -695,10 +695,10 @@ function syncListNote() {
   }
   const group = app.listGroup(app.listSelect?.value || '');
   const text = isNew ? '' : isPrivate ? 'Private: only you see this task.'
-    : privateWas && group ? `The members of the group ${group} will see and change this task. It can’t be made private again.`
-    : privateWas ? 'Everyone who uses the wiki will see and change this task. It can’t be made private again.'
+    : privateWas && group ? `The members of the space ${group} will see and change this task. It can’t be made private again.`
+    : privateWas ? 'Who is in the main space will see and change this task. It can’t be made private again.'
     : listTask && app.widens(listTask, app.listSelect.value)
-      ? `Everyone who uses the wiki will see and change this task. Now only the members of the group ${app.listGroup(app.taskList(listTask))} do.`
+      ? `Who is in the main space will see and change this task. Now only the members of the space ${app.listGroup(app.taskList(listTask))} do.`
     : listTask && app.narrows(listTask, app.listSelect.value)
       ? lostNote(app.narrows(listTask, app.listSelect.value), app.mayNarrow(listTask)) : '';
   app.listNote.hidden = !users || !text;
@@ -723,7 +723,7 @@ function syncTarget() {
   const users = document.body.dataset.users === '1';
   const where = ref ? `Adds to the list ${app.listName(ref)}` : users ? 'Adds to your Inbox' : 'Adds to the Inbox';
   const who = !users ? '' : app.isPrivateList(ref) ? ': only you see it'
-    : app.listGroup(ref) ? `: only the group ${app.listGroup(ref)} sees it` : ': everyone sees it';
+    : app.listGroup(ref) ? `: only the space ${app.listGroup(ref)} sees it` : ': the main space sees it';
   targetEl.textContent = where + who + '.';
   // A task for someone, still in the Inbox nobody chose: it needs a shared
   // list. (In the Inbox the user chose, as in a private list, there is no
@@ -733,8 +733,8 @@ function syncTarget() {
   if (needsList) targetEl.textContent = needsListText();
   // A point on a group's page in a list others see too: the quote goes with it.
   else if (discussing() && aboutPage.group && app.listGroup(ref) !== aboutPage.group) {
-    targetEl.textContent += app.listGroup(ref) ? ` Not the same people as see the page (the group ${aboutPage.group}).`
-      : ` That is more people than see the page (the group ${aboutPage.group}).`;
+    targetEl.textContent += app.listGroup(ref) ? ` Not the same people as see the page (the space ${aboutPage.group}).`
+      : ` That is more people than see the page (the space ${aboutPage.group}).`;
   }
   askForList(needsList);
 }
@@ -760,7 +760,7 @@ function askForList(on) {
     if (o.value === NEW_LIST || o.dataset.off) continue;
     const why = !on ? '' : app.isPrivateList(o.value)
       ? (who || !discussing() ? 'Only you see it: a task for someone else needs a shared list' : 'Only you see it: a point on a page is for its readers')
-      : user && !app.assignableIn(o.value).has(who) ? `${who} isn’t in the group ${app.listGroup(o.value)}, whose list it is` : '';
+      : user && !app.assignableIn(o.value).has(who) ? `${who} isn’t in the space ${app.listGroup(o.value)}, whose list it is` : '';
     o.disabled = !!why;
     o.title = why;
   }

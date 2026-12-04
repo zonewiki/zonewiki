@@ -165,7 +165,7 @@ function openBulkListModal(ids, { giveTo = '', also = [] } = {}) {
     const all = n === count;
     const isPrivate = app.isPrivateList(ref);
     const off = isPrivate && anyShared;
-    const withWhom = app.listGroup(ref) ? `the group ${app.listGroup(ref)}` : 'everyone';
+    const withWhom = app.listGroup(ref) ? `the space ${app.listGroup(ref)}` : 'the main space';
     const note = off ? 'a shared task stays shared'
       : anyPrivate && !isPrivate && !all ? `shares it with ${withWhom}` + (giveTo ? '' : people.users?.has(people.me) ? ', assigned to you' : '')
       : chosen.some(t => app.widens(t, ref)) ? 'everyone will see it'
@@ -244,8 +244,8 @@ function openBulkListModal(ids, { giveTo = '', also = [] } = {}) {
     note.hidden = !sharing;
     const n = chosen.filter(t => t.private).length;
     note.textContent = !sharing ? '' : n === count
-      ? `Everyone who uses the wiki will see and change ${count > 1 ? 'these tasks' : 'this task'}. ${count > 1 ? 'They' : 'It'} can’t be made private again.`
-      : `Everyone who uses the wiki will see and change the ${n > 1 ? n + ' private tasks' : 'private task'} among them. ${n > 1 ? 'They' : 'It'} can’t be made private again.`;
+      ? `Who is in the space of the list will see and change ${count > 1 ? 'these tasks' : 'this task'}. ${count > 1 ? 'They' : 'It'} can’t be made private again.`
+      : `Who is in the space of the list will see and change the ${n > 1 ? n + ' private tasks' : 'private task'} among them. ${n > 1 ? 'They' : 'It'} can’t be made private again.`;
   };
   function showForm(on) {
     title.textContent = !on ? heading : giveTo ? `Give ${tasksWord} to ${giveTo}: a new shared list` : `Move ${tasksWord} to a new list`;
@@ -360,7 +360,7 @@ function openBulkAssignModal(ids) {
   if (!picked.length) return;
   const chosen = picked.filter(t => !t.private), own = picked.filter(t => t.private);
   const count = picked.length;
-  // Who every chosen task can be given to: in a group's list its members
+  // Who every chosen task can be given to: in a made space's list its members
   // (the server refuses anyone else), yourself first.
   const allowed = name => chosen.every(t => app.assignableIn(app.taskList(t) || '').has(name));
   const names = [...people.users].filter(allowed).sort((a, b) => (b === people.me) - (a === people.me) || a.localeCompare(b));

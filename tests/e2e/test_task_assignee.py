@@ -155,7 +155,7 @@ def test_a_new_task_s_title_assigns(alice):
     target, note = modal.locator("#task-edit-target"), modal.locator("#task-edit-list-note")
     expect(target).to_have_text("A task for bob needs a shared list: choose one in List.")
     lists.select_option("team")
-    expect(target).to_have_text("Adds to the list team: everyone sees it.")
+    expect(target).to_have_text("Adds to the list team: the main space sees it.")
     expect(note).to_be_hidden()                  # a new task: the line under the title says who sees it
     expect(modal.locator("#task-edit-assignee")).to_be_visible()   # in a shared list: who has it shows
     # A task in a private list she chose is hers: the field says so, and @bob is text.
@@ -173,7 +173,7 @@ def test_a_new_task_s_title_assigns(alice):
     expect(modal.locator(".task-field-assignee .tag-chip-label")).to_have_text(["@alice"])
     expect(modal.locator("#task-edit-quick")).to_be_hidden()
     lists.select_option("team")
-    expect(target).to_have_text("Adds to the list team: everyone sees it.")
+    expect(target).to_have_text("Adds to the list team: the main space sees it.")
     expect(modal.locator("#task-edit-assignee")).to_be_visible()
     expect(modal.locator("#task-edit-quick")).to_have_text("@bob")
     modal.get_by_role("button", name="Save").click()
@@ -694,7 +694,7 @@ def test_by_list_in_my_tasks_and_a_drop_moves(alice):
     expect(section(alice, "l:team").locator(".board-day-count")).to_have_text("1")   # a shared task stays shared
     card(alice, "Private").drag_to(section(alice, "l:team"))
     modal = alice.locator("#task-share-modal")
-    expect(modal).to_contain_text("everyone who uses the wiki will see and change it")
+    expect(modal).to_contain_text("who is in its space will see and change it")
     modal.locator("#task-share-cancel").click()
     assert task(alice, "Private").get("list") is None
     card(alice, "Private").drag_to(section(alice, "l:team"))
@@ -952,7 +952,7 @@ def test_a_private_task_is_yours_and_assign_gives_it_away_with_a_shared_list(ali
     expect(lists.locator(".modal-label")).to_have_text("Give 1 task to bob: choose a shared list")
     expect(lists.locator(".bulk-give-note")).to_have_text(
         "This task is private, yours alone. Whoever sees the list will see and change it, and it can’t be made private again.")
-    expect(lists.locator(".bulk-list-row")).to_have_text([re.compile(r"team\s*shares it with everyone$"), "+New list…"])
+    expect(lists.locator(".bulk-list-row")).to_have_text([re.compile(r"team\s*shares it with the main space$"), "+New list…"])
     lists.get_by_role("button", name="Cancel").click()
     assert task(alice, "My own")["private"] is True
     alice.keyboard.press("a")
@@ -1037,7 +1037,7 @@ def test_the_dialog_of_a_private_task_names_you_and_another_name_asks_for_a_shar
     expect(note.locator("button")).to_have_count(0)        # the field is where a list is chosen
     expect(box).to_have_class(marked)
     assert lists.evaluate(to_choose) == ["team", "New list…"]      # not her Inbox, not the group's he isn't in
-    assert lists.locator("option", has_text="hiring").get_attribute("title") == "bob isn’t in the group hiring, whose list it is"
+    assert lists.locator("option", has_text="hiring").get_attribute("title") == "bob isn’t in the space hiring, whose list it is"
     expect(lists).to_have_value("")                         # nothing chosen for her
     modal.get_by_role("button", name="Save").click()
     expect(modal).to_be_visible()
@@ -1061,7 +1061,7 @@ def test_the_dialog_of_a_private_task_names_you_and_another_name_asks_for_a_shar
     lists.select_option("team")
     expect(box).not_to_have_class(marked)
     expect(chips).to_have_text(["@bob"])                    # her name isn't put over his
-    expect(note).to_have_text("Everyone who uses the wiki will see and change this task. It can’t be made private again.")
+    expect(note).to_have_text("Who is in the main space will see and change this task. It can’t be made private again.")
     modal.get_by_role("button", name="Save").click()
     wait_for_assignee(page, "Ask Sam", "bob")
     given = task(page, "Ask Sam")
@@ -1071,7 +1071,7 @@ def test_the_dialog_of_a_private_task_names_you_and_another_name_asks_for_a_shar
     # Into a group's list, the note names the group, not everyone.
     modal = open_edit(page, "Ask Zed")
     lists.select_option("hiring")
-    expect(note).to_have_text("The members of the group hiring will see and change this task. It can’t be made private again.")
+    expect(note).to_have_text("The members of the space hiring will see and change this task. It can’t be made private again.")
     expect(chips).to_have_text(["@alice"])                  # shared by her: hers, a name now, to be taken off
     expect(modal.locator(".task-field-assignee .tag-chip-x")).to_have_count(1)
     page.keyboard.press("Escape")
@@ -1079,8 +1079,8 @@ def test_the_dialog_of_a_private_task_names_you_and_another_name_asks_for_a_shar
     card(page, "Ask Zed").locator(".task-title").click()
     page.keyboard.press("m")
     rows = page.locator(".bulk-list-modal .bulk-list-row")
-    expect(rows.filter(has_text="hiring")).to_have_text(re.compile(r"shares it with the group hiring, assigned to you$"))
-    expect(rows.filter(has_text="team")).to_have_text(re.compile(r"shares it with everyone, assigned to you$"))
+    expect(rows.filter(has_text="hiring")).to_have_text(re.compile(r"shares it with the space hiring, assigned to you$"))
+    expect(rows.filter(has_text="team")).to_have_text(re.compile(r"shares it with the main space, assigned to you$"))
 
 
 def test_a_private_task_dropped_on_someone_asks_for_a_shared_list(alice):
@@ -1224,7 +1224,7 @@ def test_a_groups_list_is_made_and_its_tasks_go_to_its_members(page, wiki, monke
     page.locator("#task-add-btn").click()
     modal = page.locator("#task-edit-modal")
     # The line under the title says who sees it: not everyone.
-    expect(modal.locator("#task-edit-target")).to_have_text("Adds to the list hiring: only the group hiring sees it.")
+    expect(modal.locator("#task-edit-target")).to_have_text("Adds to the list hiring: only the space hiring sees it.")
     title = modal.locator("#task-edit-title")
     title.type("Call Zed @")
     expect(modal.locator(".tag-ac-item")).to_have_text(["@alice", "@carol"])
@@ -1302,7 +1302,7 @@ def test_a_task_leaving_a_groups_list_says_who_will_see_it(page, wiki, monkeypat
     note = modal.locator("#task-edit-list-note")
     expect(note).to_be_hidden()
     modal.locator("#task-edit-list").select_option("team")
-    expect(note).to_have_text("Everyone who uses the wiki will see and change this task. Now only the members of the group hiring do.")
+    expect(note).to_have_text("Who is in the main space will see and change this task. Now only the members of the space hiring do.")
     modal.locator("#task-edit-list").select_option("hiring")
     expect(note).to_be_hidden()
     page.keyboard.press("Escape")
@@ -1311,7 +1311,7 @@ def test_a_task_leaving_a_groups_list_says_who_will_see_it(page, wiki, monkeypat
     page.goto("/tasks?view=open&group=list")
     card(page, "Other").drag_to(section(page, "l:team"))
     ask = page.locator("#task-share-modal")
-    expect(ask).to_contain_text("everyone who uses the wiki will see and change it. Now only the members of the group of the list “hiring” do.")
+    expect(ask).to_contain_text("who is in the main space will see and change it. Now only the members of the space of the list “hiring” do.")
     ask.locator("#task-share-cancel").click()
     assert task(page, "Other")["list"] == "hiring"
     card(page, "Other").drag_to(section(page, "l:team"))
@@ -1351,7 +1351,7 @@ def test_who_no_longer_sees_a_list_no_longer_has_its_tasks(page, wiki, monkeypat
     modal = open_edit(page, "Bob's")
     chip = modal.locator(".task-field-assignee .tag-chip")
     expect(chip).to_have_class(re.compile(r"\btag-chip-former\b"))
-    expect(chip).to_have_attribute("title", "bob isn’t in the group hiring, whose list it is: the task counts as no one’s")
+    expect(chip).to_have_attribute("title", "bob isn’t in the space hiring, whose list it is: the task counts as no one’s")
     page.keyboard.press("Escape")
     card(page, "Bob's").locator(".task-title").click(button="right")
     page.get_by_role("menuitem", name="Assign…").click()

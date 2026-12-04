@@ -67,7 +67,7 @@ def open_list_settings(page):
     return dialog
 
 
-SHARES = "Everyone who uses the wiki will see and change this task. It can’t be made private again."
+SHARES = "Who is in the main space will see and change this task. It can’t be made private again."
 
 
 def test_filing_an_inbox_task_through_the_dialog_shares_it_assigned_to_you(alice):
@@ -145,7 +145,7 @@ def test_the_move_dialog_files_inbox_tasks_assigned_to_you(alice):
     alice.keyboard.press("m")
     dlg = alice.locator(".bulk-list-modal")
     rows = dlg.locator(".bulk-list-row")
-    expect(rows).to_have_text(["✓🔒 Inbox", "🔒 own", re.compile(r"team\s*shares it with everyone, assigned to you"), "+New list…"])
+    expect(rows).to_have_text(["✓🔒 Inbox", "🔒 own", re.compile(r"team\s*shares it with the main space, assigned to you"), "+New list…"])
     expect(dlg.locator(".bulk-list-row[data-list='']")).to_have_attribute("aria-current", "true")
     dlg.locator(".bulk-list-row[data-list=team]").click()
     toast = alice.get_by_text("2 tasks moved to list “team”")
