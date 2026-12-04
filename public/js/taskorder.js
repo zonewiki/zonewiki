@@ -5,15 +5,15 @@
 
 import TasksCore from '../tasks-core.js';
 
-const { placeInOrder, byOpenOrder } = TasksCore;
+const { placeInOrder } = TasksCore;
 
 export function initTaskOrder(app) {
 const { st } = app;
 
 // ── Sorting ────────────────────────────────────────────────────────────────
 
-// Per-tab sort comparators. Open and Today sort with TasksCore.byOpenOrder
-// in render(), and Plan with TasksCore.boardBuckets.
+// Per-tab sort comparators. Open and Today sort with the view's manual order
+// (app.openOrder) in render(), and Plan with TasksCore.boardBuckets.
 const TAB_SORT = {
   closed: (a, b) => (b.closed_at || '').localeCompare(a.closed_at || ''),
 };
@@ -24,12 +24,12 @@ const TAB_SORT = {
 const ORDERED = { open: true, focus: true };
 
 // Every open task in the manual order, the ones the view or filter hides
-// too: byOpenOrder, a task not yet placed (no sort_order) on top, newest
-// first.
+// too: app.openOrder, space by space, a task not yet placed (no sort_order)
+// on top of its space, newest first.
 // A task ticked off that still shows (st.ticked) is in it at its place, so
 // the tasks around it keep theirs.
 function manualOrderIds() {
-  return [...app.shownTasks()].filter(t => !t.closed_at).reverse().sort(byOpenOrder).map(t => t.id);
+  return [...app.shownTasks()].filter(t => !t.closed_at).reverse().sort(app.openOrder).map(t => t.id);
 }
 // The tasks the list shows, top to bottom.
 function shownIds() {

@@ -1320,6 +1320,34 @@ func PutOnTop(active, moved []*Task) {
 	_ = moveTo(active, ids, OrderPos{At: "top"}) // each of active: nothing to refuse
 }
 
+// OpenOrder: the manual order over several spaces (All tasks, a tag's, a
+// person's, search_tasks'), as a comparison of two tasks: space by space,
+// each in its own order (byPlace): the main space first, then the asker's
+// own, then the made spaces in the order spaces names them (SpaceOrder:
+// by title), one it doesn't name after them, by name. The browser's rule
+// is TasksCore.openOrder; both run through go/testdata/order_cases.json.
+// My tasks has an order of its own (MineOrder) and uses it only where its
+// user ranked nothing.
+func OpenOrder(spaces []string) func(a, b *Task) int {
+	rank := func(t *Task) (int, string) {
+		name, made := t.Owner.Group()
+		switch i := slices.Index(spaces, name); {
+		case t.Private():
+			return 1, ""
+		case !made:
+			return 0, ""
+		case i >= 0:
+			return 2 + i, ""
+		}
+		return 2 + len(spaces), name
+	}
+	return func(a, b *Task) int {
+		ra, na := rank(a)
+		rb, nb := rank(b)
+		return cmp.Or(cmp.Compare(ra, rb), strings.Compare(na, nb), byPlace(a, b))
+	}
+}
+
 // byPlace: a before b in one space's manual order, as the views show it
 // (TasksCore.byOpenOrder): a task not yet placed (no sort_order) first,
 // newest first, then by place.

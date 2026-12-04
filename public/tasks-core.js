@@ -32,8 +32,9 @@ function isFocus(t, today) {
   return (!!t.start_date && t.start_date <= today) || (!!t.due_date && t.due_date <= today);
 }
 
-// The manual order: Open's, also Focus's (Open filtered) and the order
-// inside every Plan-board section. A task not yet placed (no sort_order: a
+// The manual order of one space: Open's, also Focus's (Open filtered) and
+// the order inside every Plan-board section (over several spaces each
+// space's, openOrder). A task not yet placed (no sort_order: a
 // file edited by hand, an import; a new task is placed on top when it is
 // made) first, newest first, as the server places it at the next move
 // (placeUnplaced in go/internal/wiki/tasks.go), then by sort_order. Every view that
@@ -43,6 +44,35 @@ function byOpenOrder(a, b) {
   if (a.sort_order == null) return -1;
   if (b.sort_order == null) return 1;
   return a.sort_order - b.sort_order;
+}
+
+// A task's space, as the manual order goes by it: '' the main space, '~' the
+// asker's own (its JSON's private), else the made space's name (its space).
+function spaceOf(t) {
+  return t.private ? '~' : t.space || '';
+}
+
+// The manual order of a view over several spaces (All tasks, a tag's, a
+// person's), as a comparator: space by space, each in its own order
+// (byOpenOrder): the main space first, then the asker's own, then the made
+// spaces in the order `spaces` names them (by title: the body's
+// data-space-order), one it doesn't name after them, by name. A space's
+// numbers say nothing of another's (each space has its own order on the
+// server: manualOrder in go/internal/wiki/tasks.go). Its Go twin is OpenOrder
+// there; both run through go/testdata/order_cases.json. My tasks has an
+// order of its own and sorts with byOpenOrder.
+function openOrder(spaces) {
+  const rank = t => {
+    const s = spaceOf(t);
+    if (s === '') return [0, ''];
+    if (s === '~') return [1, ''];
+    const i = spaces.indexOf(s);
+    return i >= 0 ? [2 + i, ''] : [2 + spaces.length, s];
+  };
+  return (a, b) => {
+    const [ra, na] = rank(a), [rb, nb] = rank(b);
+    return ra - rb || (na < nb ? -1 : na > nb ? 1 : 0) || byOpenOrder(a, b);
+  };
 }
 
 // Nearest deadline first, then Open's order; tasks without one last, in
@@ -573,8 +603,9 @@ function monthTitle(year, month, locale) {
 // headers. `sort` ('due' or
 // 'created', see SORTS) sorts every section by it instead, and then none is
 // `ordered`: the manual order is only edited where it is shown. Days past
-// tomorrow are labelled as `dates` says (dateSettings).
-function boardBuckets(list, today, sort, dates) {
+// tomorrow are labelled as `dates` says (dateSettings). `open`: the manual
+// order the view shows (openOrder over several spaces).
+function boardBuckets(list, today, sort, dates, open = byOpenOrder) {
   const by = SORTS[sort];
   const groups = {};
   // Reversed first, so tasks created in the same second (created_at has no
@@ -592,23 +623,23 @@ function boardBuckets(list, today, sort, dates) {
   for (let i = 0; i < 7; i++) {
     const d = addDays(today, i);
     const label = i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : fullDayLabel(d, dates);
-    const due = list.filter(t => t.due_date === d).sort(byOpenOrder);
-    const tasks = (groups[d] || []).sort(by || byOpenOrder);
+    const due = list.filter(t => t.due_date === d).sort(open);
+    const tasks = (groups[d] || []).sort(by || open);
     const carried = i === 0
-      ? tasks.filter(t => isCarried(t, today)).sort((a, b) => a.start_date.localeCompare(b.start_date) || byOpenOrder(a, b))
+      ? tasks.filter(t => isCarried(t, today)).sort((a, b) => a.start_date.localeCompare(b.start_date) || open(a, b))
       : undefined;
     sections.push({ key: d, label, date: d, droppable: true, ordered: !by, tasks, due, carried });
   }
   // Later and Unplanned are always present, even when empty: they are the
   // only drop targets for "start beyond this week" and "unplan", so hiding
   // them when empty would strand every task on a dated day.
-  sections.push({ key: 'later', label: 'Later', date: null, droppable: true, ordered: !by, tasks: (groups['later'] || []).sort(by || byOpenOrder) });
+  sections.push({ key: 'later', label: 'Later', date: null, droppable: true, ordered: !by, tasks: (groups['later'] || []).sort(by || open) });
   // Unplanned: in Open's order like a day, and reorderable: it is the
   // backlog, ranked while planning. Its overdue tasks are named in its
   // header (`overdue`), the most overdue first.
   // Unplanned goes first: it is where planning starts (cards are dragged
   // from it onto the days), so it sits next to them, not past Later.
-  const unplanned = (groups['unplanned'] || []).sort(by || byOpenOrder);
+  const unplanned = (groups['unplanned'] || []).sort(by || open);
   sections.unshift({ key: 'unplanned', label: 'Unplanned', date: null, droppable: true, ordered: !by, tasks: unplanned,
     overdue: unplanned.filter(t => isOverdue(t, today)).sort(byDeadline) });
   return sections;
@@ -620,9 +651,9 @@ function boardBuckets(list, today, sort, dates) {
 // (the tasks assigned to them and their private ones), then everyone else
 // who has tasks here, A–Z. Unassigned and the user's own are always there:
 // they are where a task is let go and taken. Each names its overdue tasks
-// (`overdue`), the most overdue first. `sort` as for boardBuckets.
+// (`overdue`), the most overdue first. `sort` and `open` as for boardBuckets.
 // people: { me, users (a Set of who can be assigned) }.
-function personBuckets(list, today, sort, people) {
+function personBuckets(list, today, sort, people, open = byOpenOrder) {
   const by = SORTS[sort];
   const me = people?.me || '';
   const groups = new Map([['', []], [me, []]]);
@@ -633,7 +664,7 @@ function personBuckets(list, today, sort, people) {
   });
   const names = [...groups.keys()].filter(n => n && n !== me).sort((a, b) => a.localeCompare(b));
   return ['', ...(me ? [me] : []), ...names].map(name => {
-    const tasks = groups.get(name).sort(by || byOpenOrder);
+    const tasks = groups.get(name).sort(by || open);
     return { key: 'p:' + name, person: name, label: !name ? 'Unassigned' : name === me ? 'You' : '@' + name,
       date: null, droppable: true, ordered: !by, tasks,
       overdue: tasks.filter(t => isOverdue(t, today)).sort(byDeadline) };
@@ -645,7 +676,7 @@ function personBuckets(list, today, sort, people) {
 // lists that have tasks here in the order `lists` gives them ([{ ref,
 // label }]: the user's own before the shared ones); listOf(t) is a task's
 // list as the user names it, '' for the Inbox.
-function listBuckets(list, today, sort, lists, listOf) {
+function listBuckets(list, today, sort, lists, listOf, open = byOpenOrder) {
   const by = SORTS[sort];
   const groups = new Map([['', []]]);
   [...list].reverse().forEach(t => {
@@ -655,7 +686,7 @@ function listBuckets(list, today, sort, lists, listOf) {
   });
   const known = lists.filter(l => l.ref && groups.has(l.ref));
   return [{ ref: '', label: 'Inbox' }, ...known].map(l => {
-    const tasks = groups.get(l.ref).sort(by || byOpenOrder);
+    const tasks = groups.get(l.ref).sort(by || open);
     return { key: 'l:' + l.ref, list: l.ref, label: l.label, date: null, droppable: true, ordered: !by, tasks,
       overdue: tasks.filter(t => isOverdue(t, today)).sort(byDeadline) };
   });
@@ -764,7 +795,7 @@ function dropQuickWord(input, today, people, field, value) {
 }
 
 const TasksCore = {
-  dateToStr, addDays, isOverdue, isFocus, isCarried, byOpenOrder, byDeadline, byCreated, SORTS, placeInOrder, tagMatchScore, tagCounts, selectionTags, bulkTagChange,
+  dateToStr, addDays, isOverdue, isFocus, isCarried, byOpenOrder, spaceOf, openOrder, byDeadline, byCreated, SORTS, placeInOrder, tagMatchScore, tagCounts, selectionTags, bulkTagChange,
   rankTags, sanitizeTagInput,
   parseFilter, matchesFilter, filterActive, assigneeIs, assigneeGone, inMine, newsFor, newsAll, newsText, givenToMe, orderMoves, tasksInView, tagParamToQuery, importanceWord,
   bucketKey, fullDayLabel, boardBuckets, personBuckets, listBuckets, parseQuickAdd, dropQuickWord, parseDateWord,

@@ -23,6 +23,7 @@
 package wiki
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -189,6 +190,20 @@ func (wk *Wiki) SpaceTitle(p Place) string {
 		return "Private"
 	}
 	return ""
+}
+
+// SpaceOrder: the names of the made spaces user is in (SpacePlaces), in
+// the order a view of tasks over several spaces shows them (OpenOrder): by
+// title, A–Z whatever the case, then by name.
+func (wk *Wiki) SpaceOrder(user Asker) []string {
+	places := wk.SpacePlaces(user)
+	title := make(map[string]string, len(places))
+	names := make([]string, len(places))
+	for i, p := range places {
+		names[i], title[p.Name] = p.Name, strings.ToLower(wk.SpaceTitle(p))
+	}
+	slices.SortStableFunc(names, func(a, b string) int { return cmp.Or(strings.Compare(title[a], title[b]), strings.Compare(a, b)) })
+	return names
 }
 
 // GuideWhose: whose a guide kept at the page slug is, for an assistant

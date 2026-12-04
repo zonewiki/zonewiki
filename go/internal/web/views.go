@@ -430,6 +430,9 @@ type pageShell struct {
 	SpaceLabels map[string]string
 	// MainLabel: what those menus call the main space (wiki.MainLabel).
 	MainLabel string
+	// SpaceOrder: the names of Groups in the order a view of tasks over
+	// several spaces shows them (wiki.SpaceOrder), a space between two.
+	SpaceOrder string
 }
 
 // view: what every view's data embeds, its fields the template's; page
@@ -470,6 +473,7 @@ func (sv *Server) page(w http.ResponseWriter, rq *wiki.Req, status int, name, ti
 		sh.Groups = sv.wk.SpacesFor(rq.User)
 		sh.SpaceLabels = sv.spaceLabels(sh.Groups)
 		sh.MainLabel = sv.wk.MainLabel(rq.User)
+		sh.SpaceOrder = strings.Join(sv.wk.SpaceOrder(rq.User), " ")
 	}
 	sh.Settings, sh.SettingsTab = sv.settingsTabs(rq), o.settings
 	sh.Usage = sv.seesUsage(rq)

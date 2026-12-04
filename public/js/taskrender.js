@@ -9,7 +9,7 @@ import { openDatePicker } from './datepicker.js';
 import { ago, commentCardHtml, commentStamp, importanceMark, subtaskCounts, dueDateClass, esc, formatDate, linkifyTitle, people, plainTitle, shortDate, todayStr, urgencyClass } from './taskutil.js';
 import { highlightIn, plainHtml, renderedHtml, renderTexts } from './tasktexts.js';
 
-const { byOpenOrder, SORTS } = TasksCore;
+const { SORTS } = TasksCore;
 
 export function initTaskRender(app) {
 const { st } = app;
@@ -48,10 +48,11 @@ function inViewOrder(filtered) {
   } else if (st.activeView === 'open' && app.activeSort()) {
     orderedTasks = [...filtered].reverse().sort(SORTS[app.activeSort()]);
   } else if (app.ORDERED[st.activeView]) {
-    // TasksCore.byOpenOrder, which the Plan board uses too. Reversed first,
+    // The view's manual order (app.openOrder: space by space, each in its
+    // own), which the Plan board uses too. Reversed first,
     // so tasks created in the same second (created_at has no finer
     // resolution) keep newest-first.
-    orderedTasks = [...filtered].reverse().sort(byOpenOrder);
+    orderedTasks = [...filtered].reverse().sort(app.openOrder);
   } else {
     orderedTasks = app.sortTasks(filtered);
   }

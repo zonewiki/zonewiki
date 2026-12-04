@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/taskfiles"
+	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -203,6 +204,52 @@ func TestInMineCases(t *testing.T) {
 			task.Owner = "anna"
 		}
 		if got := wiki.InMine(task, c.Out, wiki.AsUser("anna"), c.Assigns); got != c.Want {
+			t.Errorf("%s: %v, want %v", c.Name, got, c.Want)
+		}
+	}
+}
+
+// The manual order over several spaces, case by case: the cases the
+// browser's rule runs through too (TasksCore.openOrder,
+// tests/test_tasks_core.py). anna asks.
+func TestOpenOrderCases(t *testing.T) {
+	raw, err := os.ReadFile("../../testdata/order_cases.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases []struct {
+		Name   string
+		Spaces []string
+		Tasks  []struct {
+			ID        string
+			SortOrder *float64 `json:"sort_order"`
+			CreatedAt string   `json:"created_at"`
+			Private   bool
+			Space     string
+		}
+		Want []string
+	}
+	if err := json.Unmarshal(raw, &cases); err != nil || len(cases) == 0 {
+		t.Fatalf("the cases: %v", err)
+	}
+	for _, c := range cases {
+		var tasks []*wiki.Task
+		for _, x := range c.Tasks {
+			task := &wiki.Task{ID: x.ID, SortOrder: x.SortOrder, CreatedAt: x.CreatedAt, Owner: taskmodel.SharedOwner}
+			switch {
+			case x.Private:
+				task.Owner = taskmodel.UserOwner("anna")
+			case x.Space != "":
+				task.Owner = taskmodel.GroupOwner(x.Space)
+			}
+			tasks = append(tasks, task)
+		}
+		slices.SortStableFunc(tasks, wiki.OpenOrder(c.Spaces))
+		var got []string
+		for _, task := range tasks {
+			got = append(got, task.ID)
+		}
+		if !slices.Equal(got, c.Want) {
 			t.Errorf("%s: %v, want %v", c.Name, got, c.Want)
 		}
 	}

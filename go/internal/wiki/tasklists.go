@@ -10,7 +10,6 @@
 package wiki
 
 import (
-	"cmp"
 	"errors"
 	"fmt"
 	"maps"
@@ -468,18 +467,20 @@ func (wk *Wiki) SetMineParams(user Asker, was string, set map[string]string) err
 // ids first to last. It is the view's own (their registry's "order";
 // without users the wiki's): a list's order (Task.SortOrder) is the list's,
 // for everyone who looks at it, and what one ranks in My tasks, across
-// lists, moves nothing there. Until they rank something it is the lists'
-// order of their tasks.
+// lists, moves nothing there. Until they rank something it is the order
+// a view over several spaces shows their tasks in (OpenOrder).
 func (wk *Wiki) MineOrder(user Asker) []string {
-	return mineOrderOf(wk.mineRegistry(user), wk.TaskFiles.Open(user), wk.MineFilter(user, wk.TaskLists(user)))
+	return mineOrderOf(wk.mineRegistry(user), wk.TaskFiles.Open(user), wk.MineFilter(user, wk.TaskLists(user)), wk.SpaceOrder(user))
 }
 
 // mineOrderOf: My tasks' order as reg keeps it, of the open tasks open,
 // those of them in My tasks (in) that have no place in it on top, newest
 // first: a task given to the user, a capture, until they place it
 // (TasksCore.byOpenOrder shows them so, and placeUnplaced places a list's).
-// What is closed or gone is not in it.
-func mineOrderOf(reg *taskfiles.Registry, open []*Task, in func(*Task) bool) []string {
+// Before anything is ranked there it is the spaces' order (OpenOrder, the
+// made spaces in the order spaces names them), each space's tasks in its
+// own. What is closed or gone is not in it.
+func mineOrderOf(reg *taskfiles.Registry, open []*Task, in func(*Task) bool, spaces []string) []string {
 	var order []string
 	placed := map[string]bool{}
 	if reg.OrderSet {
@@ -495,11 +496,12 @@ func mineOrderOf(reg *taskfiles.Registry, open []*Task, in func(*Task) bool) []s
 	} else {
 		var ranked []*Task
 		for _, t := range open {
-			if t.SortOrder != nil && in(t) {
+			if in(t) {
 				ranked = append(ranked, t)
 			}
 		}
-		slices.SortStableFunc(ranked, func(a, b *Task) int { return cmp.Compare(*a.SortOrder, *b.SortOrder) })
+		slices.Reverse(ranked) // as the views do: of two made at one moment, the later in the file first
+		slices.SortStableFunc(ranked, OpenOrder(spaces))
 		for _, t := range ranked {
 			order, placed[t.ID] = append(order, t.ID), true
 		}
@@ -562,7 +564,7 @@ func (wk *Wiki) ReorderMine(user Asker, message string, moves func(order []strin
 	if err != nil {
 		return err
 	}
-	order := mineOrderOf(reg, open, in)
+	order := mineOrderOf(reg, open, in, wk.SpaceOrder(user))
 	made, err := moves(order)
 	if err != nil {
 		return err

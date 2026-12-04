@@ -150,7 +150,7 @@ const app = {
 
   // its functions
   boardDivider, clearBoardDropOver, dropOnBucket, dropWrite, planOnDay,
-  taskList,
+  taskList, openOrder,
   filterTasks, boardBuckets,
   refreshOtherInstances, listTooltip, listMembers, listGroup, assignableIn, widens, narrows, mayNarrow, inScope, listName, editPrivate, newTaskList,
 
@@ -453,6 +453,15 @@ function newsOf(t) {
 // rest of the app orders as it does everywhere; a move saves the order as
 // the user's (postReorder) and writes no task.
 let ownOrder = null;
+// The manual order the view shows: My tasks' own, else space by space, each in
+// its own order (TasksCore.openOrder: the made spaces in the order the body's
+// data-space-order gives).
+let spacesOrder = null;
+function openOrder(a, b) {
+  if (initMine) return TasksCore.byOpenOrder(a, b);
+  spacesOrder ??= TasksCore.openOrder((document.body.dataset.spaceOrder || '').split(' ').filter(Boolean));
+  return spacesOrder(a, b);
+}
 function setOwnOrder(ids) { ownOrder = new Map(ids.map((id, i) => [id, i])); }
 function own(t) {
   if (initMine && ownOrder && t) t.sort_order = ownOrder.has(t.id) ? ownOrder.get(t.id) : null;
@@ -639,16 +648,16 @@ function boardBuckets(list) {
   return sections.map(s => ({ ...s, due: live(s.due), carried: live(s.carried), overdue: live(s.overdue) }));
 }
 function cutBuckets(list) {
-  if (st.cut === 'person') return TasksCore.personBuckets(list, todayStr(), activeSort(), people);
+  if (st.cut === 'person') return TasksCore.personBuckets(list, todayStr(), activeSort(), people, openOrder);
   if (st.cut === 'list') {
     // The user's own lists before the shared ones, each A–Z.
     const lists = [...listChoices].sort((a, b) => b.private - a.private
       || listName(a.ref).localeCompare(listName(b.ref)) || a.ref.localeCompare(b.ref))
       .map(l => ({ ref: l.ref, label: (l.private ? '🔒 ' : '') + listName(l.ref) + (l.ref.startsWith('shared/') ? ' (shared)' : '') }));
-    return TasksCore.listBuckets(list, todayStr(), activeSort(), lists, taskList)
+    return TasksCore.listBuckets(list, todayStr(), activeSort(), lists, taskList, openOrder)
       .map(b => b.list ? b : { ...b, label: (inboxPrivate ? '🔒 ' : '') + 'Inbox' });
   }
-  return TasksCore.boardBuckets(list, todayStr(), activeSort(), DATES);
+  return TasksCore.boardBuckets(list, todayStr(), activeSort(), DATES, openOrder);
 }
 
 Object.assign(app, initTaskRender(app));

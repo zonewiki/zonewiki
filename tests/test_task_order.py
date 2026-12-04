@@ -5,6 +5,7 @@ no other task. Each space has its own order, of its tasks alone; My tasks'
 is the user's own, and is changed by moves as well."""
 
 import json
+import re
 import subprocess
 
 import pytest
@@ -221,14 +222,18 @@ def _git(wiki, *args):
 
 @pytest.fixture()
 def team(client, git_wiki_dir, monkeypatch):
-    """alice and bob, the shared list team in the main space, and the space
-    dev that is alice's alone, with its list code."""
+    """alice and bob, the shared list team in the main space, and the
+    spaces dev (titled Zebra) and ops (titled Apes) that are alice's alone,
+    with their lists code and runs. The spaces' files are there when the
+    server starts again with the users."""
     monkeypatch.setattr(settings, "USERS", dict(USERS))
     (git_wiki_dir / ".zone/spaces").mkdir(parents=True, exist_ok=True)
-    (git_wiki_dir / ".zone/spaces/dev").write_text("members = alice:owns\n")
+    (git_wiki_dir / ".zone/spaces/dev").write_text("title = Zebra\nmembers = alice:owns\n")
+    (git_wiki_dir / ".zone/spaces/ops").write_text("title = Apes\nmembers = alice:owns\n")
     _sign_in(client, "alice")
-    assert client.post("/tasks/new-list", data={"name": "team"}, headers=HOST).status_code == 302
-    assert client.post("/tasks/new-list", data={"name": "code", "for": "group:dev"}, headers=HOST).status_code == 302
+    for name, place in (("team", ""), ("code", "group:dev"), ("runs", "group:ops")):
+        resp = client.post("/tasks/new-list", data={"name": name, "for": place}, headers=HOST)
+        assert resp.status_code == 302 and "newlist" not in resp.headers["Location"]
     return git_wiki_dir
 
 
@@ -351,3 +356,25 @@ def test_a_task_moved_to_another_space_is_on_top_there(client, team):
     # A list that goes to another space takes its tasks on top there, in their order.
     assert client.post("/tasks/list-for", data={"list": "team", "for": "group:dev"}, headers=HOST).status_code == 302
     assert _ranked_in(client, "dev") == ["C3", "C4", "C5", "M1", "M2", "M3", "C1", "C2"]
+
+
+def _search_tasks(client, user, **args):
+    resp = client.post("/mcp", headers={**HOST, "Authorization": f"Bearer {USERS[user][1]}"}, json={
+        "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "search_tasks", "arguments": args}})
+    return "".join(c.get("text", "") for c in resp.get_json()["result"]["content"])
+
+
+def test_a_member_of_several_spaces_sees_them_space_by_space(client, team):
+    """alice is in the main space, her own, dev (titled Zebra) and ops
+    (titled Apes). A view over them shows them space by space, each in its
+    own order: the main space, her own, then the made spaces by title. The
+    page names them in that order for the browser's views; My tasks, until
+    she ranks something there, and search_tasks' manual order list them so."""
+    for title, fields in (("M", {"list": "team", "assignee": "alice"}), ("P", {}), ("O", {"list": "runs", "assignee": "alice"}),
+                          ("D", {"list": "code", "assignee": "alice"}), ("M0", {"list": "team", "assignee": "alice"})):
+        _new(client, title, **fields)                                   # each on top of its space
+    page = client.get("/tasks", headers=HOST).get_data(as_text=True)
+    assert 'data-space-order="ops dev"' in page
+    assert _mine(client) == ["M0", "M", "P", "O", "D"]
+    text = _search_tasks(client, "alice", order="manual")
+    assert re.findall(r"^Task: (.*)$", text, re.M) == ["M0", "M", "P", "O", "D"], text

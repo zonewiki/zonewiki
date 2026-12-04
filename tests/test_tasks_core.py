@@ -848,6 +848,34 @@ class TestOrderMoves:
         assert run_core("TasksCore.orderMoves(['a', 'b'], ['gone'])") == []
 
 
+class TestOrderCases:
+    """openOrder: the manual order over several spaces, space by space, case
+    by case; the server's rule (OpenOrder in go/internal/wiki/tasks.go) runs
+    through the same cases (go/testdata/order_cases.json)."""
+
+    CASES = json.loads((CORE.parent.parent / "go" / "testdata" / "order_cases.json").read_text(encoding="utf-8"))
+
+    def test_the_cases_the_server_has(self):
+        got = run_core(f"{json.dumps(self.CASES)}.map(c => [...c.tasks].sort(TasksCore.openOrder(c.spaces)).map(t => t.id))")
+        wrong = [(c["name"], g) for c, g in zip(self.CASES, got) if g != c["want"]]
+        assert not wrong and len(got) >= 8
+
+    def test_a_task_is_in_the_space_its_json_says(self):
+        assert run_core("[{}, {private: true}, {space: 'dev'}, {space: 'dev', private: true}].map(TasksCore.spaceOf)") == ["", "~", "dev", "~"]
+
+    def test_the_board_groups_order_by_the_views_order(self):
+        """A board's sections (days, people, lists) keep their groups, and in
+        each the tasks are in the order the view gives (openOrder)."""
+        tasks = [{"id": "dev", "sort_order": -9, "space": "dev"}, {"id": "main", "sort_order": 5}]
+        order = "TasksCore.openOrder(['dev'])"
+        unplanned = run_core(f"TasksCore.boardBuckets({json.dumps(tasks)}, '{TODAY}', '', {{}}, {order}).find(s => s.key === 'unplanned').tasks.map(t => t.id)")
+        assert unplanned == ["main", "dev"]
+        people = run_core(f"TasksCore.personBuckets({json.dumps(tasks)}, '{TODAY}', '', {{me: 'anna', users: new Set()}}, {order})[0].tasks.map(t => t.id)")
+        assert people == ["main", "dev"]
+        lists = run_core(f"TasksCore.listBuckets({json.dumps(tasks)}, '{TODAY}', '', [], () => '', {order})[0].tasks.map(t => t.id)")
+        assert lists == ["main", "dev"]
+
+
 class TestMyTasks:
     """inMine: My tasks' rule, case by case; the server's rule (inMine in
     go/internal/wiki/tasklists.go) runs through the same cases (go/testdata/mine_cases.json)."""

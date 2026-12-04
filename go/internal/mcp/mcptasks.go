@@ -366,20 +366,22 @@ func (tl *Tools) sortTasks(s *taskSearch, docs []*wiki.SearchDoc, user asker.Ask
 		// My tasks has the user's own order, across lists (MineOrder):
 		// its tasks first, as that view shows them (one not yet placed
 		// there on top; update_task's position with mine moves them);
-		// then the rest by the lists' order. One list's tasks are in its
-		// order, as its view shows them (update_task's position).
+		// then the rest space by space, each in its own order (OpenOrder),
+		// as All tasks shows them. One list's tasks are in its order, as
+		// its view shows them (update_task's position).
 		own := map[string]int{}
 		if s.scope == "" {
 			for i, id := range tl.wk.MineOrder(user) {
 				own[id] = i + 1
 			}
 		}
+		before := wiki.OpenOrder(tl.wk.SpaceOrder(user))
 		sort.SliceStable(open, func(i, j int) bool {
 			a, b := open[i].Task, open[j].Task
 			if x, y := own[a.ID], own[b.ID]; x != 0 || y != 0 {
 				return x != 0 && (y == 0 || x < y)
 			}
-			return manualBefore(a, b)
+			return before(a, b) < 0
 		})
 	} else {
 		sort.SliceStable(open, func(i, j int) bool {
@@ -415,20 +417,6 @@ func (tl *Tools) taskSearchText(docs []*wiki.SearchDoc, limit int, base string, 
 		body = append(body, tl.mcpTaskText(d.WholeTask(), base, user))
 	}
 	return "Today is " + day + ". " + count + ":\n\n" + strings.Join(body, "\n\n---\n\n")
-}
-
-// manualBefore: a comes before b in search_tasks' manual order, where the
-// user ranked neither in My tasks: as the views show it (TasksCore.
-// byOpenOrder), a task not yet placed (no sort_order: a file edited by
-// hand, an import) on top, newest first, then the others top to bottom.
-func manualBefore(a, b *wiki.Task) bool {
-	switch {
-	case a.SortOrder != nil && b.SortOrder != nil:
-		return *a.SortOrder < *b.SortOrder
-	case a.SortOrder != nil || b.SortOrder != nil:
-		return a.SortOrder == nil
-	}
-	return a.CreatedAt > b.CreatedAt
 }
 
 var (
