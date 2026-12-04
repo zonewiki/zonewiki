@@ -202,6 +202,27 @@ function listAddress(ref, home = '') {
   return r.slice(0, at) === 'main' ? r.slice(at + 1) : r;
 }
 
+// The address ref (as listAddress writes it) as a filter word read in the
+// space home writes it, so that it reads back to ref there: the main
+// space's plain name main/<name> where home is another space, any other as
+// it is (never shortened: the Closed view's server reads it where there is
+// no page).
+function listWordAt(ref, home = '') {
+  const r = String(ref || '');
+  return !home || home === 'main' || r.includes('/') ? r : `main/${r}`;
+}
+
+// The filter q with its list words (list:, -list:) read in the space home
+// and written as the server reads them where there is no page
+// (listAddress): what the Closed view sends of an embed's filter.
+function filterAddresses(q, home = '') {
+  return (q || '').trim().split(/\s+/).filter(Boolean).map(w => {
+    const m = /^(-?list:)(.+)$/i.exec(w);
+    if (!m) return w;
+    return m[1] + m[2].split('|').map(n => /^(inbox|none|)$/i.test(n) ? n : listAddress(n, home)).join('|');
+  }).join(' ');
+}
+
 // Whether a filter (parseFilter) leaves anything out.
 function filterActive(f) {
   return !!(f.text || f.tagGroups.length || f.excludeTags.length || f.importance ||
@@ -813,7 +834,7 @@ function dropQuickWord(input, today, people, field, value) {
 const TasksCore = {
   dateToStr, addDays, isOverdue, isFocus, isCarried, byOpenOrder, spaceOf, openOrder, byDeadline, byCreated, SORTS, placeInOrder, tagMatchScore, tagCounts, selectionTags, bulkTagChange,
   rankTags, sanitizeTagInput,
-  parseFilter, matchesFilter, filterActive, listAddress, assigneeIs, assigneeGone, inMine, newsFor, newsAll, newsText, givenToMe, orderMoves, tasksInView, tagParamToQuery, importanceWord,
+  parseFilter, matchesFilter, filterActive, listAddress, listWordAt, filterAddresses, assigneeIs, assigneeGone, inMine, newsFor, newsAll, newsText, givenToMe, orderMoves, tasksInView, tagParamToQuery, importanceWord,
   bucketKey, fullDayLabel, boardBuckets, personBuckets, listBuckets, parseQuickAdd, dropQuickWord, parseDateWord,
   dateSettings, localeDate, shortDate, longDayLabel, weekStart, weekdayNames, monthTitle,
 };

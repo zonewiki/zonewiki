@@ -62,6 +62,17 @@ func addressSpace(owner Owner) string {
 	return ""
 }
 
+// ListSpace: the space of a list of owner as its address names it, the
+// main space "main" (a plain name where there is no page), a user's own
+// "private", a made space by its name: what the browser groups and keys a
+// list's space by.
+func ListSpace(owner Owner) string {
+	if s := addressSpace(owner); s != "" {
+		return s
+	}
+	return addressMain
+}
+
 // ListRef: the address of the list name of owner where there is no page
 // (the Tasks page, the API, a tool, a filter, a pin): the main space's by
 // its name, a user's own private/<name> (to that user), a made space's

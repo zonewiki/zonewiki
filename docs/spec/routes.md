@@ -256,7 +256,7 @@ A change users see updates its manual page in the same commit, as it updates the
 `/tasks` shows the full main tasks (every open task, whatever list it is in), independent of the wiki's pages.
 Every link to "the tasks" goes here (the Tasks module links without a task list home, search results, Linked tasks, `g a`).
 
-- `?list=<name>` shows that list instead (a ref: its name, or `shared/<name>`), with its own settings (keep, labels, limit, …),
+- `?list=<address>` shows that list instead (its address: `todo` the main space's, `recipes/todo`, `private/todo`; A list's address in `docs/spec/tasks.md`), with its own settings (keep, labels, limit, …),
   and the pages that embed the list as its Backlinks (with a page view's side columns on big screens).
 - `?list=inbox` shows the Inbox, the tasks in no list, with users your own (Lists → The Inbox in `docs/spec/tasks.md`; `?list=none` too).
 - A name no list has shows a line that says so.

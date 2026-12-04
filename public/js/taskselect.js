@@ -177,7 +177,7 @@ function openBulkListModal(ids, { giveTo = '', also = [] } = {}) {
       `<span class="bulk-list-mark" aria-hidden="true">${all ? '✓' : ''}</span>` +
       `<span class="${ref ? 'task-tag task-tag-list' : 'bulk-list-none'}"${tip}>${label}</span>${part}</button></li>`;
   };
-  const label = ref => (app.privateLists.has(ref) ? '🔒 ' : '') + esc(app.listName(ref)) + (ref.startsWith('shared/') ? ' (shared)' : '');
+  const label = ref => (app.privateLists.has(ref) ? '🔒 ' : '') + esc(app.listName(ref));
   // Private lists are a user's (with users); a shared task stays shared,
   // and so does one given to someone.
   const canPrivate = !!app.appEl?.dataset.privateFolder && !giveTo;

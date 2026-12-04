@@ -173,6 +173,7 @@ const app = {
   get tabLabel() { return tabLabel; },
   get thisYear() { return thisYear; },
   get initList() { return initList; },
+  get listHome() { return listHome; },
   get inboxView() { return inboxView; },
   get inboxPrivate() { return inboxPrivate; },
   get initMine() { return initMine; },
@@ -416,11 +417,15 @@ const LIMIT = parseInt(appEl?.dataset.initLimit, 10) || null;
 // left out of it in data-init-out) shows what TasksCore.inMine says.
 // Elsewhere (all tasks, a tag's embed) every task shows, with its list as
 // a chip. A task in no list is in the Inbox, where a new task goes unless
-// its view has a list: with users (data-inbox-private) its maker's own. The lists come as refs: a list's
-// name, or shared/<name> for the shared one beside the user's own list of
-// that name; data-lists has those the user sees, with which are private
-// (theirs alone, and so are the tasks in them).
+// its view has a list: with users (data-inbox-private) its maker's own. The
+// lists come as refs, their addresses with their spaces (listAddress in
+// tasks-core.js: the main space's by name, private/<name> the user's own,
+// <space>/<name> a space's), as a task's `list` names its list; data-lists
+// has those the user sees, with which are private (theirs alone, and so
+// are the tasks in them). A plain name in an embed's filter is the list of
+// its page's space (data-list-home).
 const initList = cleanList(appEl?.dataset.initList);
+const listHome = appEl?.dataset.listHome || '';
 // My tasks: 'assign' where assignment counts for the user, else 'lists';
 // and the lists left out of it.
 const initMine = appEl?.dataset.initMine || '';
@@ -493,7 +498,7 @@ people.listSince = t => {
 document.addEventListener('zone:list-made', e => {
   const { ref, private: isPrivate } = e.detail || {};
   if (!ref || listSet.has(ref)) return;
-  listChoices.push({ ref, private: !!isPrivate });
+  listChoices.push({ ref, name: listName(ref), private: !!isPrivate });
   listChoices.sort((a, b) => listName(a.ref).localeCompare(listName(b.ref)) || a.ref.localeCompare(b.ref));
   listSet.add(ref);
   if (isPrivate) privateLists.add(ref);
@@ -529,8 +534,9 @@ function ownsSpaceOf(task) { return !!listChoices.find(l => l.ref === taskList(t
 function mayNarrow(task) { return document.body.dataset.admin === '1' || !task.created_by || task.created_by === people.me; }
 // Who a task in the list ref can be given to.
 function assignableIn(ref) { return listMembers(ref) || people.users || new Set(); }
-// A list's name, as its chip and the dialogs show it.
-function listName(ref) { return String(ref).replace(/^shared\//, ''); }
+// A list's name, as its chip and the dialogs show it: its address without
+// its space (a name holds no slash).
+function listName(ref) { return String(ref).replace(/^[^/]*\//, ''); }
 // The tooltip of a list's chip (cards, the filter).
 function listTooltip(ref) {
   const r = String(ref).replace(/^-?list:/, '').toLowerCase();
@@ -548,13 +554,10 @@ Object.assign(app, initTaskView(app));
 const { toggleFold, unfoldFor, activeSort, applySort, groupKey, applyGroup, expandSelected } = app;
 const { initCut } = app;
 
-// The list a task is in, as a ref (taskList in go/internal/wiki/tasklists.go): its `list`
-// names it, and `private` says which of two lists of one name; null for
-// none (and for a list this user doesn't see).
+// The list a task is in, as a ref (TaskListRef in go/internal/wiki/tasklists.go): its `list`,
+// the list's address; null for none (and for a list this user doesn't see).
 function taskList(t) {
-  if (!t.list) return null;
-  const ref = !t.private && listSet.has('shared/' + t.list) ? 'shared/' + t.list : t.list;
-  return listSet.has(ref) && privateLists.has(ref) === !!t.private ? ref : null;
+  return t.list && listSet.has(t.list) ? t.list : null;
 }
 // list=inbox (no list is called so): the Inbox, the view of the tasks in
 // no list, as the filter word list:inbox finds them (isInbox in
@@ -631,7 +634,7 @@ const { headerTasksMenu, confirmDeadlineMove } = app;
 // field minus the word being typed.
 function filterTasks(query = filterQuery()) {
   // Today is Open with a filter (tasktabs.js): 'focus' is the word for it.
-  return tasksInView(app.shownTasks(), parseFilter(query, people), app.shown(), todayStr());
+  return tasksInView(app.shownTasks(), parseFilter(query, people, listHome), app.shown(), todayStr());
 }
 
 Object.assign(app, initTaskOrder(app));
@@ -657,7 +660,7 @@ function cutBuckets(list) {
     // The user's own lists before the shared ones, each A–Z.
     const lists = [...listChoices].sort((a, b) => b.private - a.private
       || listName(a.ref).localeCompare(listName(b.ref)) || a.ref.localeCompare(b.ref))
-      .map(l => ({ ref: l.ref, label: (l.private ? '🔒 ' : '') + listName(l.ref) + (l.ref.startsWith('shared/') ? ' (shared)' : '') }));
+      .map(l => ({ ref: l.ref, label: (l.private ? '🔒 ' : '') + listName(l.ref) }));
     return TasksCore.listBuckets(list, todayStr(), activeSort(), lists, taskList, openOrder)
       .map(b => b.list ? b : { ...b, label: (inboxPrivate ? '🔒 ' : '') + 'Inbox' });
   }

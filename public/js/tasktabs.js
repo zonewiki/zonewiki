@@ -35,13 +35,13 @@ st.lastTab = 'focus';
 // carries over into Closed, which shows them.
 // The view is called Closed: it holds what is done and what was closed
 // undone (won't do). So are its param (view=closed), routes and files.
-const scopeWord = app.initList ? ('list:' + app.listName(app.initList)).toLowerCase() : '';
+const scopeWord = app.initList ? ('list:' + TasksCore.listWordAt(app.initList, app.listHome)).toLowerCase() : '';
 function syncClosedLink() {
   if (!app.closedLink) return;
   // Any word of the filter: list:, from:, ! and is:updated too; but not the
   // view's own list (a list's or the Inbox's locked list: chip): the count
   // is of that list already (scopeQuery).
-  const filtering = TasksCore.filterActive(parseFilter(filterQuery(scopeWord), people));
+  const filtering = TasksCore.filterActive(parseFilter(filterQuery(scopeWord), people, app.listHome));
   app.closedLink.textContent = st.activeView === 'closed' ? `← Back to ${app.tabLabel(st.lastTab)}`
     : filtering ? 'Closed →'
     : `Closed${st.closedCount != null ? ` (${st.closedCount})` : ''} →`;
@@ -105,7 +105,7 @@ app.closedLink?.addEventListener('click', () => {
 // The embed's own filter words (list= and tag=) are locked: the page says
 // what it shows. A URL ?tag= (e.g. g t) gives ordinary chips.
 const embedFilterWords = [
-  ...(app.initList ? ['list:' + app.listName(app.initList)] : []),
+  ...(app.initList ? ['list:' + TasksCore.listWordAt(app.initList, app.listHome)] : []),
   ...tagParamToQuery(app.appEl?.dataset.initTag || '').split(' ').filter(Boolean),
   // [[tasks: assignee=…]] (with users): whose tasks the page shows.
   ...tagParamToQuery(app.appEl?.dataset.initAssignee || '', '@').split(' ').filter(Boolean),

@@ -139,3 +139,23 @@ def test_an_admin_outside_a_space_sees_its_row_but_no_way_in(page, wiki, monkeyp
     expect(r.locator(".space-manage summary")).to_be_visible()
     expect(r.locator("a")).to_have_count(0)
     assert page.request.get("/page/spaces/garden/index").status == 404
+
+
+def test_a_spaces_lists_show_by_their_addresses(bob, wiki):
+    """A space's list is named with its space: /tasks?list=garden/beds
+    shows its tasks, and so does the space's own general, where a deleted
+    list's tasks go, at /tasks?list=garden/general; the main space's list
+    of the same name keeps its own."""
+    make_garden(bob)
+    for place in ("group:garden", ""):
+        assert bob.request.post("/tasks/new-list", form={"name": "beds", "for": place}).ok
+    for title, ref in (("Dig the bed", "garden/beds"), ("Water the lawn", "beds")):
+        assert bob.request.post("/api/tasks", data={"title": title, "list": ref}).status == 201
+    bob.goto("/tasks?list=garden/beds&view=open&group=none")
+    titles = bob.locator(".tasks-list .task-item .task-title")
+    expect(titles).to_have_text(["Dig the bed"])
+    bob.goto("/tasks?list=beds&view=open&group=none")
+    expect(titles).to_have_text(["Water the lawn"])
+    assert bob.request.post("/tasks/delete-list", form={"list": "garden/beds"}).ok
+    bob.goto("/tasks?list=garden/general&view=open&group=none")
+    expect(titles).to_have_text(["Dig the bed"])

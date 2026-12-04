@@ -174,7 +174,7 @@ Type in the filter field (**/**; on a phone, tap the funnel first) to narrow the
 |------|-----------------|
 | any text | with it in the title or description |
 | `#work`, `#a\|b`, `-#work` | with the tag, with either tag, without it |
-| `list:shop`, `-list:shop`, `list:inbox` | in that list, not in it, in your Inbox |
+| `list:shop`, `-list:shop`, `list:inbox` | in that list, not in it, in your Inbox; a list of a space is `list:recipes/todo`, one of your own `list:private/todo` |
 | `!high`, `!low` | of that importance |
 | `@anna`, `@me`, `@none` | assigned to Anna, to you, to no one (with several users) |
 | `from:me` | that you made (with several users) |
@@ -203,6 +203,7 @@ On a phone, tap the task first, then the name.
 Choose **New list…** in the ⋯ menu beside the Tasks page's heading, give it a name, and it opens, pinned as a pill.
 You can also make one from a task's **List** field or from **Move to list…**.
 A name is one lowercase word; spaces become `-`.
+It has to be new only in its space: the main space, each space and your own lists can each have a `todo`.
 
 Put a task in a list with the **List** field of its dialog, **Move to list…**, or **m** on selected tasks.
 Moving a task out of your Inbox into a list is called filing it.
@@ -223,6 +224,9 @@ A task is as private as its list: moving a private task to a shared list asks fi
 **Who sees it…** moves a shared list to everyone or to one of your spaces, its tasks with it.
 Moving a task to a list that fewer people see is only for who made it or an admin.
 The full rules are in [Private lists](../spec/tasks.md#private-lists), [A group's lists](../spec/tasks.md#a-groups-lists) and [Teams](teams.md).
+
+A list is named with its space by a slash, in a link, on a page and in the filter: `recipes/todo` is the list `todo` of the space recipes, `private/todo` your own, `main/todo` the main space's.
+A plain `todo` is the list of the space the page is in, and on the Tasks page the main space's ([A list's address](../spec/tasks.md#a-lists-address)).
 
 ### The Inbox
 
@@ -338,7 +342,7 @@ Parameters after the colon choose what it shows:
 
 | Parameter | Example | Shows |
 |-----------|---------|-------|
-| `list` | `list=shop` | That list, with its settings; new tasks go into it. `list=inbox` shows each reader their Inbox. |
+| `list` | `list=shop` | That list, with its settings; new tasks go into it. A plain name is a list of the page's space; another space's is `list=recipes/todo`, the main space's from a space's page `list=main/shop`. `list=inbox` shows each reader their Inbox. |
 | `mine` | `mine=1` | My tasks, for whoever looks |
 | `tag` | `tag=work,-urgent` | Tasks with these tags, in any list: `,` both, `\|` either, `-` without |
 | `assignee` | `assignee=me` | Tasks of that person; `me` is whoever looks, `none` no one |

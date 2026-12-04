@@ -201,7 +201,7 @@ function fetchClosed() {
 function closedQuery() {
   const q = new URLSearchParams(app.scopeQuery().slice(1));
   if (st.closedYear) q.set('year', st.closedYear);
-  if (app.filterQuery()) q.set('q', app.filterQuery());
+  if (app.filterQuery()) q.set('q', TasksCore.filterAddresses(app.filterQuery(), app.listHome));
   q.set('limit', st.closedLimit);
   const linked = new URLSearchParams(location.search).get('task');
   if (linked) q.set('task', linked);
@@ -400,7 +400,7 @@ function listMovedNotice(task) {
 // filter (e.g. #sam removed on Sam's page). `before` null: a new task.
 function leftViewMessage(before, after) {
   if (!app.inScope(after)) return listMovedNotice(after);
-  const f = parseFilter(app.filterQuery(), people);
+  const f = parseFilter(app.filterQuery(), people, app.listHome);
   if ((!before || matchesFilter(before, f)) && !matchesFilter(after, f)) {
     return 'Saved; it no longer shows here.';
   }

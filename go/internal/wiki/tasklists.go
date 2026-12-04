@@ -237,6 +237,11 @@ func (wk *Wiki) ListOnPage(ref, page string, lists map[string]ListInfo) (ListInf
 // its space's.
 func (wk *Wiki) listsHome(page string) Owner { return wk.PlaceOf(page).listsOwner() }
 
+// ListHomeOf: the space a plain list name is read in on page, as an
+// address names it (ListSpace: main, private, a space's name): what the
+// browser reads its embeds' filter words in.
+func (wk *Wiki) ListHomeOf(page string) string { return ListSpace(wk.listsHome(page)) }
+
 // TaskListRef: the address of the list a task is in (ListRef), among the
 // lists the user sees; "" for none, and for a list they don't see.
 func TaskListRef(t *Task, lists map[string]ListInfo) string {

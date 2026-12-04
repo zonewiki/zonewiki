@@ -191,7 +191,7 @@ The server writes the task chips' dates as ISO itself (`shortDate`), so `localiz
 | `title` | string | Required; links in it work on the card (Title links) |
 | `description` | string | Markdown, rendered as a page's text (Description); `- [ ] item` lines are checkboxes |
 | `tags` | string[] | One word each (Tags) |
-| `list` | string | The list the task is in, by its name; no key in the Inbox (A task's list) |
+| `list` | string | The list the task is in, by its address in the API (`shop`, `private/gifts`, `dev/plans`), by its name in its file; no key in the Inbox (A task's list) |
 | `space` | string | With users, a space's task: the space's name; no key for the main space's and your own (where a restored or imported task goes: The list general) |
 | `assignee` | string | With users: who has it; no key for no one (Assignee, maker and followers) |
 | `followers` | `["dan", "alice"]` | With users: who follows it; no key without one (Following a task) |
@@ -221,11 +221,12 @@ A tag sorts tasks; it never puts one in a list.
 
 ### A task's list
 
-`list` is the list's name, after the tags (`"list": "shop"`), and no key at all when the task is in the Inbox (see Lists).
-Which list of that name is the task's file's to say: a task in a user's files is in one of their private lists (without `list`: in their Inbox), any other in a shared one (`TaskListRef`).
+In its file `list` is the list's name, after the tags (`"list": "shop"`), and no key at all when the task is in the Inbox (see Lists).
+Which list of that name is the task's file's to say: a task in a user's files is in one of their private lists (without `list`: in their Inbox), one in a space's files in that space's (`TaskListRef`).
 So a name has to be unique only within one registry, and nobody learns another user's names from it.
+The API's task (`APITask`) says the list's address instead (A list's address: `"list": "dev/plans"`, `"private/gifts"`), which a snapshot of it carries back.
 
-A write takes a list as the user names it (its name, or `shared/<name>`: List names), `""`, `null` or `inbox` for the Inbox (with users not for a shared task, which is always in a list: 400); a name no list has is a 400.
+A write takes a list by its address (A list's address: a plain name is the main space's), `""`, `null` or `inbox` for the Inbox (with users not for a shared task, which is always in a list: 400); a name no list has is a 400.
 With users the API also answers `"private": true|false`, from where the task is kept; `private` in a write is a 400 that points to `list`.
 
 ### Assignee, maker and followers
@@ -680,7 +681,7 @@ Closed tasks arrive closed.
 #### Where imported tasks go
 
 They go into the list the menu was opened in, whatever list they were exported from, so a `shop` export imported into `groceries` shows up there, and they get the tags a new task there would (`new`, or the single tags the view shows); their own tags stay.
-On All tasks (and a tag's embed) each goes where its own list says: the list of that name here, when there is one as private as the task was (and of the space its `space` names); else a private task into your Inbox, and a shared one, with users, into the list `general` of its space (The list general; without users into the Inbox).
+On All tasks (and a tag's embed) each goes where its own list says: the list its address names here, when there is one as private as the task was (a plain name of an older export with `space` is that space's); else a private task into your Inbox, and a shared one, with users, into the list `general` of its space (The list general; without users into the Inbox).
 Where you don't write in that space, or it is none, the import is refused, as for a list you can't write.
 Imported on the Inbox's view, every task goes into the Inbox: with users yours alone, without an assignee.
 A task exported private stays private, wherever it is imported: into a shared list it goes to your Inbox instead; into a private list of yours every imported task is private, as a new one is.
@@ -723,7 +724,7 @@ The **filter field** (`#task-filter-search`, `TasksCore.parseFilter`/`matchesFil
 | `#word` | the tasks with that tag; several `#words` must all match |
 | `#a\|b` | the tasks with either tag |
 | `-#word` | the tasks without that tag (`-#a\|b`: with neither) |
-| `list:shop` | the tasks in that list (`list:a\|b` either); a list is no tag, so `#shop` doesn't find it |
+| `list:shop` | the tasks in that list, by its address (`list:recipes/todo`, `list:private/todo`, `list:main/shop`; a plain name is the main space's, in a page's embed its page's space's: `TasksCore.parseFilter`'s `home`, `data-list-home`); `list:a\|b` either; a list is no tag, so `#shop` doesn't find it |
 | `-list:shop` | the tasks not in it |
 | `list:inbox` | the tasks in no list, the Inbox, as `list:none` says too |
 | `!high` (or `!`), `!low` | the tasks of that importance |
@@ -1597,12 +1598,24 @@ Under an embed of a list that isn't there, **Create the list #<name>** does the 
 A list's name (`CleanList`, `checkListName`) is one word, lowercase, spaces `-`, a leading `#` dropped, at most 60 bytes, none of `[ ] , | = / "`, a backtick or a line break (they mean something in an embed or a ref).
 No list can be called `inbox` or `none`: they name the Inbox (below); nor `general`, by New list…, a rename or Make shared… ("A list can't be called general: each space's general is made for the tasks that lose their list"): Zonewiki makes each place's (The list general, below).
 A new name is kept composed (NFC: `café` typed with a combining accent is the `café` of a keyboard that has é).
-A name is unique among the shared lists and among one user's private lists, and so is its look: names that are one in their compatibility form, in lower case (NFKC, `listNameKey`: a full-width `ｔｅａｍ` is `team`, `ﬁ` is `fi`), are one name, so New list…, a rename or Make shared… refuses a name that looks like a list's there ("There is a list #team already").
-A shared list's name is no made space's list's either, and no made space's list's another's (`sharedNameTaken`, whatever the groups are called): a name names one list to all who see it, whatever groups they are in, so it is refused to who doesn't see the list too; that a name is taken is all anyone else learns of it.
-A user can't make a list by a name of one they see ("There is a list #shop already"), private or shared; they can still end up with a private and a shared list of one name (someone making the shared one later, who doesn't see theirs).
-For them the plain name is their own list and the shared one is **`shared/<name>`**: that is a **ref**, how a list is named to one user (`ListInfo.Ref`, `TaskLists(user)`, `ResolveList`): in URLs (`/tasks?list=shared/gifts`), in pins, in the API's and the tools' `list`, in the browser.
-On a page, `[[tasks: list=gifts]]` is the shared list unless the page is in your private folder (`ListOnPage`), so a shared page shows everyone the same list.
-A task's `list` is the list's name (A task's list).
+**A name is unique in its space, not across the wiki** (`regTaken`), and so is its look: names that are one in their compatibility form, in lower case (NFKC, `listNameKey`: a full-width `ｔｅａｍ` is `team`, `ﬁ` is `fi`), are one name, so New list…, a rename, Make shared… or Who sees… refuses a name that looks like a list's of the space it is or goes to ("There is a list #team already").
+In every other space the name is free: the main space, a made space and your personal space can each have a `todo`, and a refused name never says that a list is in a space you don't see.
+
+### A list's address
+
+A list is named with its space by a slash (`ListAddress`, `taskaddress.go`): that is its **address**, how it is named in URLs, pins, embeds, the filter, the API's and the tools' `list` and the browser.
+
+| Written | Means |
+|---------|-------|
+| `todo` | the list `todo` of the space it is read in: on a page that space's (an embed's `list=` and a `list:` in its filter, `ListOnPage`); where there is no page (the Tasks page, `/tasks?list=`, the API, a tool, a pin, the Tasks page's filter) the main space's |
+| `recipes/todo` | the list `todo` of the space `recipes` |
+| `private/todo` | the list `todo` of your personal space |
+| `main/todo` | the list `todo` of the main space |
+
+A plain name never falls back to a list of another space: what a name means doesn't depend on which other lists there are (`ResolveListIn`).
+A list of a space you aren't in is no list: its address says what a name no list has says.
+Where there is no page a list is written as `ListRef` writes it (`ListInfo.Ref`, the keys of `TaskLists(user)`): the main space's by its name, your own as `private/<name>`, a space's as `<space>/<name>`; a page writes its own space's by its name and the main space's from another space as `main/<name>` (`ListRefOn`).
+A task's `list` in its file is the list's name, its folder says the space (A task's list); the API's task says the address.
 
 ### A list that isn't there
 
@@ -1786,10 +1799,10 @@ With users there is no Inbox for a viewer (they make no task), nor in sharing mo
 
 A shared task that loses its list (with users) goes to the list **`general`** of its own space, made there for it when there is none (`GeneralListName`, `GeneralFor`, `EnsureGeneralLocked`): a list deleted without naming another (the list's space), a restored or imported task whose list is gone (the space its snapshot's `space` names, else the main space), and the tasks that were in no list before the Inbox (the main space's).
 So a space's task never lands in the main space's `general`, nor in another space's.
-**Every place has its own `general`**, whatever the others have: a list's name is otherwise one across the spaces (until a list is named with its space), but this one is reserved to each place.
-A space's is named with its space, `dev/general` (`generalRef`), on the Tasks page, in `?list=`, an embed's `list=`, the filter and an assistant's `list`; the main space's is `general`. Who isn't in the space never sees it.
+**Every place has its own `general`**, whatever the others have, as any name is one list's in its space only.
+A space's is named with its space, `dev/general` (`generalRef`, A list's address), the main space's `general`. Who isn't in the space never sees it.
 Before, a space's was named `general` by its members: a start names their pins of it with its space once (`repinSpaceGenerals`, for who was in a space that had one, a disabled user too, and had no private `general`, and only while the main space has no `general`, which a plain `general` named otherwise; the mark `.zone/space-general-pins` says it was done), but pages, embeds (`[[tasks: list=general]]`), links and an assistant's words that say `general` aren't rewritten: they name the main space's from then on.
-A space's `general` keeps its name ("A space's #general keeps its name: move its tasks to another list and delete it instead"): the rename would rewrite where pages and tasks name it into a name for another list.
+A space's `general` keeps its name ("A space's #general keeps its name: move its tasks to another list and delete it instead").
 No list is made `general` by hand, or renamed or shared into it (Lists, above): only Zonewiki makes one, so each place has one at most, and the name says which.
 A `general` has no owners of its own, however it is made (a list deleted into it, a restored or imported task, a start): it holds the tasks of whoever's list goes or comes back, so it is its space's owners' (Who manages a list), who can take its tasks elsewhere and delete it, so that the space can end (a space with lists can't). Owners an older Zonewiki wrote into a space's `general` (who deleted a list into it) are not read (`CanManageList`).
 It is a list like any other.

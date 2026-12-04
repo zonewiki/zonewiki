@@ -570,8 +570,7 @@ function fillLists(task, ref) {
   if (inbox.disabled) inbox.dataset.off = '1';
   const options = [inbox];
   for (const l of app.listChoices) {
-    const twin = l.ref.startsWith('shared/');
-    const o = new Option((l.private ? '🔒 ' : '') + app.listName(l.ref) + (twin ? ' (shared)' : ''), l.ref);
+    const o = new Option((l.private ? '🔒 ' : '') + app.listName(l.ref), l.ref);
     o.disabled = l.private && shared;
     if (o.disabled) o.title = 'A shared task stays shared';
     if (o.disabled) o.dataset.off = '1';     // whatever the assignee (askForList)

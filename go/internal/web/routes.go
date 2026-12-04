@@ -533,7 +533,7 @@ func (sv *Server) editorTasksHTML(rq *wiki.Req, slug string) template.HTML {
 	if rq.User.Name == wiki.Visitor {
 		return ""
 	}
-	return htmlOf(sv.buildTasksEmbed(rq, wiki.TasksParams{}, 0, true, "", ""))
+	return htmlOf(sv.buildTasksEmbed(rq, wiki.TasksParams{}, 0, true, "", "", ""))
 }
 
 // postedContent: the editor's text, the browser's CRLF line ends as LF.
@@ -1194,7 +1194,7 @@ func (sv *Server) tasksPageViewOf(rq *wiki.Req, q url.Values, c tasksCase) *task
 	if c.missing != "" {
 		tasksHTML = sv.noListHTML(rq, c.missing, 0)
 	} else {
-		tasksHTML = sv.buildTasksEmbed(rq, c.params, 0, false, "", sv.tasksInitial(rq, paramsScope(c.params)))
+		tasksHTML = sv.buildTasksEmbed(rq, c.params, 0, false, "", "", sv.tasksInitial(rq, paramsScope(c.params)))
 	}
 	// The list switcher: the pills, this view's the current one; a view
 	// that has no pill is under More, which then names it.

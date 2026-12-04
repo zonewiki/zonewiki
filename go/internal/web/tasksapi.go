@@ -193,7 +193,7 @@ func (sv *Server) apiListTasks(w http.ResponseWriter, r *http.Request) error {
 func (sv *Server) apiHeadless(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	rq := sv.newReq(r)
-	_, _ = io.WriteString(w, sv.buildTasksEmbed(rq, wiki.TasksParams{}, 0, true, "", ""))
+	_, _ = io.WriteString(w, sv.buildTasksEmbed(rq, wiki.TasksParams{}, 0, true, "", "", ""))
 }
 
 // apiAssignable: who a task can be assigned to, and who asks ("me"): for

@@ -27,7 +27,8 @@ const tasksPlaceholder = "ZONETASKSPLACEHOLDER"
 type tasksEmbedView struct {
 	Tag, View     string
 	DefaultView   string           // the tab the view opens on when nothing says: "open", "" Today
-	List          string           // the list it shows, as the user names it (a ref); "" none
+	List          string           // the list it shows, by its address (a ref); "" none
+	ListHome      string           // the space a plain list name is read in (ListSpace; data-list-home): an embed's page's, "" where there is no page
 	Out           string           // My tasks: the lists left out of it, their refs, "|" between
 	Mine          string           // My tasks (mine=1): "assign" where assignment counts for the user, else "lists"
 	Updates       bool             // Updates (/updates): the tasks with news for the user, in no tab and no order
@@ -43,7 +44,7 @@ type tasksEmbedView struct {
 	CanAssign     bool             // with users: the modal has the Assignee field
 	Assignee      string           // assignee=, with users: whose tasks it shows
 	PrivateFolder string           // the user's private folder: where a private task's pasted files go
-	ListsJSON     string           // the lists the user sees, [{ref, private}], as JSON: the List field's choices, and which the user follows
+	ListsJSON     string           // the lists the user sees, [{ref, name, space …}], as JSON: the List field's choices, and which the user follows
 	Unfollowed    string           // the tasks of lists the user follows that they unfollowed, ids with commas (listfollow.go)
 	InboxPrivate  bool             // with users: a task without a list is in the user's Inbox, private
 	Settings      *embedSettingsAt // where the settings dialog writes; nil: no dialog (List settings… in the ⋯ menu)
@@ -114,11 +115,12 @@ func paramsScope(p wiki.TasksParams) string {
 // Make task, c t on any page), and tasks.js skips its shortcuts. params:
 // what it shows, a list's by its ref as the user names it (listEmbedParams
 // for an embed of one). page: the page whose text holds the embed's params
-// (params.src), "" for none. It has the settings dialog (the ⋯ menu) where
+// (params.src), "" for none; home: the space a plain list name of its
+// filter is read in (ListHome), "" where there is no page. It has the settings dialog (the ⋯ menu) where
 // something can be written: the page's embed, the list it shows, the
 // settings of All tasks; not for a viewer nor in sharing mode. The ⋯ menu
 // itself is for whoever sees the tasks (Export tasks), not in sharing mode.
-func (sv *Server) buildTasksEmbed(rq *wiki.Req, params wiki.TasksParams, instance int, headless bool, page, data string) string {
+func (sv *Server) buildTasksEmbed(rq *wiki.Req, params wiki.TasksParams, instance int, headless bool, page, home, data string) string {
 	user := rq.Who()
 	lists := rq.TaskLists(sv.wk)
 	list, shown := wiki.ResolveList(params.Get("list"), lists)
@@ -139,7 +141,7 @@ func (sv *Server) buildTasksEmbed(rq *wiki.Req, params wiki.TasksParams, instanc
 		keep = "1"
 	}
 	v := tasksEmbedView{
-		Tag: params.Get("tag"), View: view, Group: group, Settings: settingsAt,
+		Tag: params.Get("tag"), View: view, Group: group, Settings: settingsAt, ListHome: home,
 		Limit: limit, Labels: labels, InstanceID: instance, Sfx: sfx, Headless: headless,
 		Keep: keep, Home: scope == wiki.MineScope || wiki.IsInbox(scope, lists),
 		NewTags:       strings.Join(wiki.NewTaskTags(params), ","),
@@ -279,8 +281,13 @@ func embedLabels(params wiki.TasksParams) []string {
 // listChoice: a list the user sees, as the task app's List field offers it
 // and as it knows whether the user follows it.
 type listChoice struct {
-	Ref     string `json:"ref"`
+	Ref     string `json:"ref"` // its address (ListRef), what a task's "list" says
+	Name    string `json:"name"`
 	Private bool   `json:"private"`
+	// Its space, as its address names it (ListSpace: main, private or a
+	// space's name), and what the screen calls that space (SpaceTitle).
+	Space      string `json:"space"`
+	SpaceTitle string `json:"space_title"`
 	// A group's list: the group, and its members, who its tasks can be
 	// given to.
 	Group   string   `json:"group,omitempty"`
@@ -303,7 +310,8 @@ func (sv *Server) listChoicesJSON(user asker.Asker, lists map[string]wiki.ListIn
 	users := sv.wk.Settings().Users != nil
 	for _, ref := range wiki.SortedKeys(lists) {
 		l := lists[ref]
-		choices = append(choices, listChoice{Ref: ref, Private: l.Private(), Group: l.Group(), Members: sv.wk.ListMembers(l), Following: follows[ref],
+		choices = append(choices, listChoice{Ref: ref, Name: l.Name, Private: l.Private(), Space: wiki.ListSpace(l.Owner),
+			SpaceTitle: sv.wk.SpaceTitle(sv.wk.OwnerPlace(l.Owner)), Group: l.Group(), Members: sv.wk.ListMembers(l), Following: follows[ref],
 			Owns: users && !l.Private() && sv.wk.OwnsTasksAt(user, sv.wk.OwnerPlace(l.Owner))})
 	}
 	return jsonobj.Text(choices)
@@ -482,7 +490,10 @@ func (sv *Server) processTasksEmbeds(rq *wiki.Req, text, page string, settings b
 	if settings {
 		at = page
 	}
-	lists := rq.TaskLists(sv.wk)
+	lists, home := rq.TaskLists(sv.wk), ""
+	if page != "" {
+		home = sv.wk.ListHomeOf(page)
+	}
 	var embeds []tasksEmbed
 	if rq.Who().Name == wiki.Visitor {
 		// A public wiki's visitor sees no task, so no task list: the page
@@ -532,7 +543,7 @@ func (sv *Server) processTasksEmbeds(rq *wiki.Req, text, page string, settings b
 	for i, e := range found {
 		html := sv.noListHTML(rq, e.missing, i)
 		if e.missing == "" {
-			html = sv.buildTasksEmbed(rq, e.params, i, false, at, data)
+			html = sv.buildTasksEmbed(rq, e.params, i, false, at, home, data)
 			data = ""
 		}
 		embeds = append(embeds, tasksEmbed{tasksPlaceholder + "_" + strconv.Itoa(i), html})

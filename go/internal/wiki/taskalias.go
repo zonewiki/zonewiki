@@ -24,11 +24,13 @@ type (
 	Owner = taskmodel.Owner
 )
 
-// APITask: a task as the API and the browser get it: as in its file and,
-// with users, "private" (whether it is its user's own) and, for a space's
-// task, "space" (the space's name; none for the main space's and a user's
-// own): what a snapshot of it carries back (PlaceSnapshot). Without users it
-// has no assignee, whatever its file says. Its JSON is MarshalJSON's
+// APITask: a task as the API and the browser get it: as in its file but
+// for "list", its list's address (ListRef: private/<name> for its user's
+// own list, <space>/<name> for a space's) and, with users, "private"
+// (whether it is its user's own) and, for a space's task, "space" (the
+// space's name; none for the main space's and a user's own): what a
+// snapshot of it carries back (PlaceSnapshot). Without users it has no
+// assignee, whatever its file says. Its JSON is MarshalJSON's
 // (json.Marshaler).
 type APITask struct {
 	*Task       // the task as its file has it
@@ -40,6 +42,9 @@ func (a APITask) MarshalJSON() ([]byte, error) {
 	if wk.Settings().Users != nil {
 		// In its history who looked at it (historyWithSeen).
 		t := *a.Task
+		if t.List != "" {
+			t.List = ListRef(t.Owner, t.List)
+		}
 		t.History = wk.historyWithSeen(a.Task)
 		if len(t.Followers) > 0 {
 			t.Followers = wk.followersSeen(a.Task) // those who see it: the others are told nothing
