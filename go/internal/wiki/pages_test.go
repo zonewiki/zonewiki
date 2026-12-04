@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/taskfiles"
+	"zonewiki/internal/taskmodel"
 )
 
 // The wiki's pages (pages.go): listing, safe paths, link targets and
@@ -114,33 +115,46 @@ func TestRenameTagInText(t *testing.T) {
 }
 
 // A list's rename in text: the embeds and /tasks links that name it, by
-// what the renamer says a name becomes; code and everything else stay.
+// what the renamer says an address becomes; code and everything else stay.
+// Here the main space's shop becomes food.
 func TestRenameListInText(t *testing.T) {
-	rename := func(ref string) string {
-		return map[string]string{"shop": "food", "shared/shop": "shared/food"}[ref]
-	}
-	keep := func(ref string) string {
-		if n := rename(ref); n != "" {
-			return n
+	keep := func(ref string, home Owner) string {
+		if ListRefIn(ref, home) != "shop" {
+			return ref
 		}
-		return ref
+		a := ParseListAddress(ref)
+		a.Name = "food"
+		return a.String()
 	}
 	for _, c := range []struct{ in, want string }{
 		{"[[tasks: list=shop keep=1]]", "[[tasks: list=food keep=1]]"},
 		{"[[tasks:  LIST=Shop   view=open]]", "[[tasks:  LIST=food   view=open]]"},
-		{"[[tasks: list=shared/shop]]", "[[tasks: list=shared/food]]"},
+		{"[[tasks: list=main/shop]]", "[[tasks: list=main/food]]"},
+		{"[[tasks: list=dev/shop]]", "[[tasks: list=dev/shop]]"},
 		{"[[tasks: tag=shop new=shop]]", "[[tasks: tag=shop new=shop]]"},
 		{"[[tasks: list=shopping labels=shop,b]]", "[[tasks: list=shopping labels=shop,b]]"},
 		{"[go](/tasks?list=shop)", "[go](/tasks?list=food)"},
 		{"http://wiki.lan/tasks?view=open&list=shop#x and /tasks?tag=shop", "http://wiki.lan/tasks?view=open&list=food#x and /tasks?tag=shop"},
-		{"[go](/tasks?list=shared%2Fshop)", "[go](/tasks?list=shared%2Ffood)"},
+		{"[go](/tasks?list=main%2Fshop)", "[go](/tasks?list=main/food)"},
+		{"[go](/tasks?list=dev/shop)", "[go](/tasks?list=dev/shop)"},
 		{"/mytasks?list=shop", "/mytasks?list=shop"},
 		{"#shop and shop stay, [[shop]] too", "#shop and shop stay, [[shop]] too"},
 		{"`[[tasks: list=shop]]` and `/tasks?list=shop`", "`[[tasks: list=shop]]` and `/tasks?list=shop`"},
 		{"```\n[[tasks: list=shop]]\n```\n", "```\n[[tasks: list=shop]]\n```\n"},
 	} {
-		if got := renameListInText(c.in, keep); got != c.want {
+		if got := renameListInText(c.in, taskmodel.SharedOwner, keep); got != c.want {
 			t.Errorf("%q: got %q, want %q", c.in, got, c.want)
+		}
+	}
+	// On a page of the space dev an embed's plain name is dev's list, a
+	// link's the main space's, as the Tasks page reads it.
+	for _, c := range []struct{ in, want string }{
+		{"[[tasks: list=shop]]", "[[tasks: list=shop]]"},
+		{"[[tasks: list=main/shop]]", "[[tasks: list=main/food]]"},
+		{"[go](/tasks?list=shop)", "[go](/tasks?list=food)"},
+	} {
+		if got := renameListInText(c.in, taskmodel.GroupOwner("dev"), keep); got != c.want {
+			t.Errorf("on dev's page %q: got %q, want %q", c.in, got, c.want)
 		}
 	}
 }

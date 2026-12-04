@@ -77,15 +77,15 @@ func TestMyTasks(t *testing.T) {
 	wikitest.NewTask(t, wk, "alice", "Bob's report", false, "list", "work", "assignee", "bob")
 	wikitest.NewTask(t, wk, "alice", "Alice's milk", false, "list", "shop", "assignee", "alice")
 	capture := wikitest.NewTask(t, wk, "alice", "Capture", false, "list", "")
-	wikitest.NewTask(t, wk, "alice", "Entry", false, "list", "diary")
-	wikitest.NewTask(t, wk, "alice", "Maybe", false, "list", "someday")
+	wikitest.NewTask(t, wk, "alice", "Entry", false, "list", "private/diary")
+	wikitest.NewTask(t, wk, "alice", "Maybe", false, "list", "private/someday")
 	if capture.Owner != "alice" || capture.List != "" {
 		t.Fatalf("a capture: %+v", capture)
 	}
 	if got := all("alice"); !slices.Equal(got, []string{"Alice's milk", "Capture", "Entry", "Maybe"}) {
 		t.Errorf("alice: %v", got)
 	}
-	off("alice", "someday", "off")
+	off("alice", "private/someday", "off")
 	if got := all("alice"); !slices.Equal(got, []string{"Alice's milk", "Capture", "Entry"}) {
 		t.Errorf("alice, someday left out: %v", got)
 	}
@@ -94,7 +94,7 @@ func TestMyTasks(t *testing.T) {
 	}
 	// Pins change nothing.
 	for _, pin := range []string{"1", "0"} {
-		for _, ref := range []string{"diary", "someday", "shop"} {
+		for _, ref := range []string{"private/diary", "private/someday", "shop"} {
 			if err := wk.PinListOp(wiki.AsUser("alice"), ref, pin); err != nil {
 				t.Fatal(err)
 			}

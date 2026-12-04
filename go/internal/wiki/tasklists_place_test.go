@@ -16,8 +16,8 @@ func TestASpacesListDeletedKeepsItsTasksInItsSpace(t *testing.T) {
 	if _, err := wk.CreateListOp(AsUser("alice"), "devplans", false, false, "dev", ""); err != nil {
 		t.Fatal(err)
 	}
-	task := newTestTask(t, wk, "alice", "Buy the quokkazeph company", false, "list", "devplans")
-	if _, err := wk.DeleteListOp(AsUser("alice"), "devplans", "", false, false, "", ""); err != nil {
+	task := newTestTask(t, wk, "alice", "Buy the quokkazeph company", false, "list", "dev/devplans")
+	if _, err := wk.DeleteListOp(AsUser("alice"), "dev/devplans", "", false, false, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	dev := taskmodel.GroupOwner("dev")
@@ -50,8 +50,8 @@ func TestASpacesListDeletedIntoTheMainSpaceKeepsItsNameInTheSpace(t *testing.T) 
 		t.Fatal(err)
 	}
 	mustList(t, wk, "alice", "board", false)
-	task := newTestTask(t, wk, "alice", "Plan the year", false, "list", "devplans")
-	if _, err := wk.DeleteListOp(AsUser("alice"), "devplans", "board", false, false, "", ""); err != nil {
+	task := newTestTask(t, wk, "alice", "Plan the year", false, "list", "dev/devplans")
+	if _, err := wk.DeleteListOp(AsUser("alice"), "dev/devplans", "board", false, false, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := openByID(wk, "bob")[task.ID]; got == nil || got.List != "board" {
@@ -85,8 +85,8 @@ func TestEndingASpaceWhoseListsWentLeavesItsTasksInIt(t *testing.T) {
 	if _, err := wk.CreateListOp(alice, "beds", false, false, "dev", ""); err != nil {
 		t.Fatal(err)
 	}
-	task := newTestTask(t, wk, "alice", "Dig the zebrawombat bed", false, "list", "beds")
-	if _, err := wk.DeleteListOp(alice, "beds", "", false, false, "", ""); err != nil {
+	task := newTestTask(t, wk, "alice", "Dig the zebrawombat bed", false, "list", "dev/beds")
+	if _, err := wk.DeleteListOp(alice, "dev/beds", "", false, false, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := wk.DeleteListOp(alice, "dev/general", "", false, false, "", ""); !refusedWith(err, RefusedInvalid) {
@@ -163,7 +163,7 @@ func TestAnAPITaskSaysItsSpace(t *testing.T) {
 	if _, err := wk.CreateListOp(AsUser("alice"), "devplans", false, false, "dev", ""); err != nil {
 		t.Fatal(err)
 	}
-	inSpace := newTestTask(t, wk, "alice", "In the space", false, "list", "devplans")
+	inSpace := newTestTask(t, wk, "alice", "In the space", false, "list", "dev/devplans")
 	inMain := newTestTask(t, wk, "alice", "In the main space", false)
 	for task, want := range map[*Task]string{inSpace: `"space":"dev"`, inMain: ""} {
 		b, err := json.Marshal(APITask{Task: task, Wk: wk})
@@ -191,8 +191,8 @@ func TestEachPlaceHasItsOwnGeneral(t *testing.T) {
 	if _, err := wk.CreateListOp(AsUser("alice"), "devplans", false, false, "dev", ""); err != nil {
 		t.Fatal(err)
 	}
-	inDev := newTestTask(t, wk, "alice", "In the space", false, "list", "devplans")
-	if _, err := wk.DeleteListOp(AsUser("alice"), "devplans", "", false, false, "", ""); err != nil {
+	inDev := newTestTask(t, wk, "alice", "In the space", false, "list", "dev/devplans")
+	if _, err := wk.DeleteListOp(AsUser("alice"), "dev/devplans", "", false, false, "", ""); err != nil {
 		t.Fatalf("dev's list, no list named, with a main space's general: %v", err)
 	}
 	dev := taskmodel.GroupOwner("dev")
@@ -250,7 +250,7 @@ func TestEachPlaceHasItsOwnGeneral(t *testing.T) {
 	if _, err := wk.CreateListOp(AsUser("alice"), "devlater", false, false, "dev", ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := wk.DeleteListOp(AsUser("alice"), "dev/general", "devlater", false, false, "", ""); err != nil {
+	if _, err := wk.DeleteListOp(AsUser("alice"), "dev/general", "dev/devlater", false, false, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := refsOf(wk.PinnedLists(AsUser("alice"), wk.TaskLists(AsUser("alice")))); len(got) != 0 {
@@ -258,5 +258,50 @@ func TestEachPlaceHasItsOwnGeneral(t *testing.T) {
 	}
 	if wk.TaskFiles.ReadLists(taskmodel.SharedOwner).Find(GeneralListName) == nil || wk.TaskFiles.ReadLists(dev).Find(GeneralListName) != nil {
 		t.Error("the wrong general went")
+	}
+}
+
+// A list is named with its space: a plain name is the list of the space it
+// is read in (the page's; the main space where there is no page) and never
+// falls back to another space's, and a space's list read by who isn't in
+// the space is no list, as a name no list has.
+func TestAPlainNameIsOneSpacesList(t *testing.T) {
+	wk := importOpWiki(t)
+	if _, err := wk.CreateListOp(AsUser("alice"), "plans", false, false, "dev", ""); err != nil {
+		t.Fatal(err)
+	}
+	dev := taskmodel.GroupOwner("dev")
+	lists := wk.TaskLists(AsUser("alice"))
+	if l, ok := ResolveList("plans", lists); ok {
+		t.Errorf("plans where there is no page is %q's", l.Owner)
+	}
+	if l, ok := ResolveList("dev/plans", lists); !ok || l.Owner != dev || l.Ref != "dev/plans" {
+		t.Errorf("dev/plans: %+v", l)
+	}
+	if l, ok := wk.ListOnPage("plans", "spaces/dev/notes", lists); !ok || l.Owner != dev {
+		t.Errorf("plans on a page of dev: %+v", l)
+	}
+	if l, ok := wk.ListOnPage("plans", "index", lists); ok {
+		t.Errorf("plans on the home page is %q's", l.Owner)
+	}
+	if l, ok := wk.ListOnPage("dev/plans", "index", lists); !ok || l.Owner != dev {
+		t.Errorf("dev/plans on the home page: %+v", l)
+	}
+	mustList(t, wk, "alice", "board", false)
+	if l, ok := wk.ListOnPage("main/board", "spaces/dev/notes", wk.TaskLists(AsUser("alice"))); !ok || !l.Owner.Shared() {
+		t.Errorf("main/board on a page of dev: %+v", l)
+	}
+	if l, ok := wk.ListOnPage("board", "spaces/dev/notes", wk.TaskLists(AsUser("alice"))); ok {
+		t.Errorf("board on a page of dev is %q's", l.Owner)
+	}
+	if _, ok := ResolveList("dev/plans", wk.TaskLists(AsUser("bob"))); ok {
+		t.Error("bob, not in dev, has dev/plans")
+	}
+	// A snapshot names its list by its address.
+	task := &Task{ID: "0123abcd-0000-0000-0000-000000000001", Title: "x"}
+	snap := JSONObj{}
+	snap.Set("list", "dev/plans")
+	if general := wk.PlaceSnapshot(AsUser("alice"), task, snap, lists); general || task.Owner != dev || task.List != "plans" {
+		t.Errorf("a snapshot of dev/plans: owner %q, list %q", task.Owner, task.List)
 	}
 }

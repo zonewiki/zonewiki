@@ -872,7 +872,7 @@ func (rq *Req) ListPages(wk *Wiki, ref string) []PageRef {
 		}
 		e := wk.pageMetaEntryOf(p.Path, p.Slug)
 		for _, l := range embedsLists(e.embeds) {
-			if shown, ok := wk.ListOnPage(l.Name, p.Slug, rq.Who(), lists); ok && shown.Ref == list.Ref {
+			if shown, ok := wk.ListOnPage(l.Name, p.Slug, lists); ok && shown.Ref == list.Ref {
 				out = append(out, PageRef{p.Slug, e.title})
 				break
 			}

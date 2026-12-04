@@ -32,33 +32,36 @@ func refsOf(lists []ListInfo) []string {
 }
 
 // A rename changes the list's name on its tasks, in the pins, and where
-// pages and tasks' text name it; nothing else of that name.
+// pages and tasks' text name it (on a personal page the main space's list
+// is main/<name>); nothing else of that name. A name is refused only for a
+// list of the same space.
 func TestRenameList(t *testing.T) {
 	wk := testWiki(t, map[string]string{
 		"shopping":            "# Shopping\n\n[[tasks: list=shop view=open]]\n\nAlso [here](/tasks?list=shop&view=open), `[[tasks: list=shop]]`.\n",
 		"other":               "# Other\n\n[[tasks: list=shopping tag=shop]]\n",
-		"spaces/~alice/gifts": "# Mine\n\n[[tasks: list=gifts]] and [[tasks: list=shop]]\n",
+		"spaces/~alice/gifts": "# Mine\n\n[[tasks: list=gifts]] and [[tasks: list=main/shop]] and [[tasks: list=shop]]\n",
 		"spaces/~bob/gifts":   "# Bob's\n\n[[tasks: list=gifts]]\n",
 	})
 	withUsers(t, wk, "alice", "bob")
 	mustList(t, wk, "alice", "shop", false)
 	mustList(t, wk, "alice", "gifts", true)
 	mustList(t, wk, "bob", "gifts", true)
+	mustList(t, wk, "alice", "fair", false)
 	milk := newTestTask(t, wk, "alice", "Milk, see /tasks?list=shop", false, "list", "shop", "tags", "shop")
-	cake := newTestTask(t, wk, "alice", "Cake", false, "list", "gifts")
-	bobs := newTestTask(t, wk, "bob", "Bob's", false, "list", "gifts")
+	cake := newTestTask(t, wk, "alice", "Cake", false, "list", "private/gifts")
+	bobs := newTestTask(t, wk, "bob", "Bob's", false, "list", "private/gifts")
 	for _, u := range []string{"alice", "bob"} {
 		if err := wk.PinListOp(AsUser(u), "shop", "first"); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := wk.PinListOp(AsUser("alice"), "gifts", "1"); err != nil {
+	if err := wk.PinListOp(AsUser("alice"), "private/gifts", "1"); err != nil {
 		t.Fatal(err)
 	}
 	wk.PagesMu.Lock()
 	defer wk.PagesMu.Unlock()
-	if _, err := wk.RenameListOp(AsUser("alice"), "shop", "gifts", ""); !refusedWith(err, RefusedExists) {
-		t.Errorf("renamed onto a list she sees: %v", err)
+	if _, err := wk.RenameListOp(AsUser("alice"), "shop", "fair", ""); !refusedWith(err, RefusedExists) {
+		t.Errorf("renamed onto a list of its space: %v", err)
 	}
 	if _, err := wk.RenameListOp(AsUser("bob"), "nope", "x", ""); !refusedWith(err, RefusedNotFound) {
 		t.Errorf("a list that isn't there: %v", err)
@@ -81,7 +84,7 @@ func TestRenameList(t *testing.T) {
 	if text, _ := ReadText(wk.SafePath("other")); !strings.Contains(text, "list=shopping tag=shop") {
 		t.Errorf("another list's page: %s", text)
 	}
-	if text, _ := ReadText(wk.SafePath("spaces/~alice/gifts")); !strings.Contains(text, "[[tasks: list=gifts]] and [[tasks: list=market]]") {
+	if text, _ := ReadText(wk.SafePath("spaces/~alice/gifts")); !strings.Contains(text, "[[tasks: list=gifts]] and [[tasks: list=main/market]] and [[tasks: list=shop]]") {
 		t.Errorf("her page: %s", text)
 	}
 	for _, u := range []string{"alice", "bob"} {
@@ -90,7 +93,7 @@ func TestRenameList(t *testing.T) {
 		}
 	}
 	// Her private list: only hers, her pages, her pin.
-	if _, err := wk.RenameListOp(AsUser("alice"), "gifts", "presents", ""); err != nil {
+	if _, err := wk.RenameListOp(AsUser("alice"), "private/gifts", "presents", ""); err != nil {
 		t.Fatal(err)
 	}
 	if openByID(wk, "alice")[cake.ID].List != "presents" || openByID(wk, "bob")[bobs.ID].List != "gifts" {
@@ -102,7 +105,7 @@ func TestRenameList(t *testing.T) {
 	if text, _ := ReadText(wk.SafePath("spaces/~bob/gifts")); !strings.Contains(text, "list=gifts") {
 		t.Errorf("bob's page: %s", text)
 	}
-	if got := refsOf(wk.PinnedLists(AsUser("alice"), wk.TaskLists(AsUser("alice")))); !slices.Equal(got, []string{"market", "presents"}) {
+	if got := refsOf(wk.PinnedLists(AsUser("alice"), wk.TaskLists(AsUser("alice")))); !slices.Equal(got, []string{"market", "private/presents"}) {
 		t.Errorf("her pins %v", got)
 	}
 }
@@ -301,17 +304,17 @@ func TestDeleteList(t *testing.T) {
 		mustList(t, wk, "alice", l.name, l.private)
 	}
 	milk := newTestTask(t, wk, "alice", "Milk", false, "list", "shop")
-	cake := newTestTask(t, wk, "alice", "Cake", false, "list", "gifts")
+	cake := newTestTask(t, wk, "alice", "Cake", false, "list", "private/gifts")
 	if err := wk.PinListOp(AsUser("bob"), "shop", "1"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := wk.DeleteListOp(AsUser("alice"), "shop", "gifts", false, false, "", ""); err == nil {
+	if _, err := wk.DeleteListOp(AsUser("alice"), "shop", "private/gifts", false, false, "", ""); err == nil {
 		t.Error("shared tasks moved into a private list")
 	}
 	if _, err := wk.DeleteListOp(AsUser("alice"), "shop", "shop", false, false, "", ""); err == nil {
 		t.Error("moved into itself")
 	}
-	if _, err := wk.DeleteListOp(AsUser("bob"), "gifts", "", true, false, "", ""); !refusedWith(err, RefusedNotFound) {
+	if _, err := wk.DeleteListOp(AsUser("bob"), "private/gifts", "", true, false, "", ""); !refusedWith(err, RefusedNotFound) {
 		t.Errorf("bob deleted alice's list: %v", err)
 	}
 	if n, err := wk.DeleteListOp(AsUser("alice"), "shop", "market", false, false, "", ""); err != nil || n != 1 {
@@ -324,14 +327,14 @@ func TestDeleteList(t *testing.T) {
 		t.Errorf("bob still pins it: %v", refsOf(got))
 	}
 	// Her private list: to another of hers, no question.
-	if _, err := wk.DeleteListOp(AsUser("alice"), "gifts", "wishes", false, false, "", ""); err != nil {
+	if _, err := wk.DeleteListOp(AsUser("alice"), "private/gifts", "private/wishes", false, false, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := openByID(wk, "alice")[cake.ID]; got.List != "wishes" || got.Owner != "alice" {
 		t.Errorf("cake %+v", got)
 	}
 	// To no list: her Inbox. Its tasks stay hers alone, share or not.
-	if _, err := wk.DeleteListOp(AsUser("alice"), "wishes", "", false, false, "", ""); err != nil {
+	if _, err := wk.DeleteListOp(AsUser("alice"), "private/wishes", "", false, false, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := openByID(wk, "alice")[cake.ID]; got == nil || got.List != "" || got.Owner != "alice" || openByID(wk, "bob")[cake.ID] != nil {
@@ -340,16 +343,16 @@ func TestDeleteList(t *testing.T) {
 	if !strings.Contains(fileText(t, wk.TaskFiles.OpenPath("alice")), "Cake") || strings.Contains(fileText(t, wk.TaskFiles.OpenPath("")), "Cake") {
 		t.Error("cake left her file")
 	}
-	if _, ok := wk.TaskLists(AsUser("alice"))["wishes"]; ok {
+	if _, ok := wk.TaskLists(AsUser("alice"))["private/wishes"]; ok {
 		t.Error("wishes is still there")
 	}
 	// A private list's tasks into a shared one: only when the delete says share.
 	mustList(t, wk, "alice", "plans", true)
-	plan := newTestTask(t, wk, "alice", "Plan", false, "list", "plans")
-	if _, err := wk.DeleteListOp(AsUser("alice"), "plans", "market", false, false, "", ""); err == nil {
+	plan := newTestTask(t, wk, "alice", "Plan", false, "list", "private/plans")
+	if _, err := wk.DeleteListOp(AsUser("alice"), "private/plans", "market", false, false, "", ""); err == nil {
 		t.Fatal("private tasks shared without saying so")
 	}
-	if _, err := wk.DeleteListOp(AsUser("alice"), "plans", "market", true, false, "", ""); err != nil {
+	if _, err := wk.DeleteListOp(AsUser("alice"), "private/plans", "market", true, false, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := openByID(wk, "bob")[plan.ID]; got == nil || got.List != "market" || got.Owner != "" || got.History[len(got.History)-2].Event != "shared" || got.Assignee != "alice" {
@@ -414,7 +417,7 @@ func TestPins(t *testing.T) {
 	if got := pins("bob"); len(got) != 0 {
 		t.Errorf("bob has pins he didn't set: %v", got)
 	}
-	if err := wk.PinListOp(AsUser("alice"), "gifts", "1"); err != nil {
+	if err := wk.PinListOp(AsUser("alice"), "private/gifts", "1"); err != nil {
 		t.Fatal(err)
 	}
 	if err := wk.PinListOp(AsUser("alice"), "shop", "1"); err != nil {
@@ -423,16 +426,16 @@ func TestPins(t *testing.T) {
 	if err := wk.PinListOp(AsUser("alice"), "work", "first"); err != nil {
 		t.Fatal(err)
 	}
-	if got := pins("alice"); !slices.Equal(got, []string{"work", "gifts", "shop"}) {
+	if got := pins("alice"); !slices.Equal(got, []string{"work", "private/gifts", "shop"}) {
 		t.Errorf("alice's pins %v", got)
 	}
 	if err := wk.PinListOp(AsUser("alice"), "shop", "0"); err != nil {
 		t.Fatal(err)
 	}
-	if got := pins("alice"); !slices.Equal(got, []string{"work", "gifts"}) || len(pins("bob")) != 0 {
+	if got := pins("alice"); !slices.Equal(got, []string{"work", "private/gifts"}) || len(pins("bob")) != 0 {
 		t.Errorf("after her unpin: alice %v, bob %v", got, pins("bob"))
 	}
-	for _, r := range []string{"gifts", "work"} {
+	for _, r := range []string{"private/gifts", "work"} {
 		if err := wk.PinListOp(AsUser("alice"), r, "0"); err != nil {
 			t.Fatal(err)
 		}
@@ -440,7 +443,7 @@ func TestPins(t *testing.T) {
 	if got := pins("alice"); len(got) != 0 {
 		t.Errorf("she unpinned everything, and has %v", got)
 	}
-	if err := wk.PinListOp(AsUser("bob"), "gifts", "1"); !refusedWith(err, RefusedNotFound) {
+	if err := wk.PinListOp(AsUser("bob"), "private/gifts", "1"); !refusedWith(err, RefusedNotFound) {
 		t.Errorf("bob pinned alice's list: %v", err)
 	}
 	if err := wk.PinListOp(AsUser("alice"), "work", "maybe"); !refusedWith(err, RefusedInvalid) {
@@ -471,7 +474,7 @@ func TestANewListIsPinnedForWhoMadeIt(t *testing.T) {
 	withUsers(t, wk, "alice", "bob")
 	make("alice", "team", false)
 	make("alice", "gifts", true)
-	if got := pins("alice"); !slices.Equal(got, []string{"team", "gifts"}) {
+	if got := pins("alice"); !slices.Equal(got, []string{"team", "private/gifts"}) {
 		t.Errorf("alice: %v", got)
 	}
 	if got := pins("bob"); len(got) != 0 {

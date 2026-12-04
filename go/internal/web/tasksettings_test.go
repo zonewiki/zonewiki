@@ -39,7 +39,7 @@ func TestWhereAnEmbedsSettingsGo(t *testing.T) {
 	if at := web(wk).embedSettingsFor(asker.Asker{Name: "bob", ReadOnly: true}, all, "", wiki.ListInfo{}, false); at != nil {
 		t.Errorf("All tasks for a connection that only reads: %+v", at)
 	}
-	gifts, ok := wiki.ResolveList("gifts", wk.TaskLists(alice))
+	gifts, ok := wiki.ResolveList("private/gifts", wk.TaskLists(alice))
 	if !ok {
 		t.Fatal("no list gifts")
 	}

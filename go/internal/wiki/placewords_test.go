@@ -108,7 +108,7 @@ func TestWhatAPlaceAnswers(t *testing.T) {
 	check("with users", "bob's, to alice", wk.PlaceOf("spaces/~bob/x"), alice, "spaces/~bob/notes", bobs)
 	check("with users", "alice's own, to a connection without it", wk.PlaceOf("spaces/~alice/x"), Asker{Name: "alice", NoPrivate: true},
 		"spaces/~alice/notes", func() placeAnswers { a := own; a.crumb = Crumb{}; return a }())
-	dev := placeAnswers{forMembers: true, from: "group:dev", home: "spaces/dev/index", uploads: "spaces/dev/_assets", indexName: "dev",
+	dev := placeAnswers{forMembers: true, listsOwner: "@dev", from: "group:dev", home: "spaces/dev/index", uploads: "spaces/dev/_assets", indexName: "dev",
 		who: "@dev (alice, dana)", opens: "the group's: only who is in @dev can open it", name: "dev", icon: "👥",
 		mark: [2]string{"👥", "@dev: alice and dana see this page"}, group: "dev", label: "👥 dev/specs",
 		crumb: Crumb{"👥 dev", "/groups/dev"}, homeText: GroupHomeText("dev"), uploadRel: "spaces/dev/_assets/a b.png",
@@ -118,7 +118,7 @@ func TestWhatAPlaceAnswers(t *testing.T) {
 	check("with users", "dev's tasks", wk.OwnerPlace("@dev"), alice, "spaces/dev/specs", dev)
 	check("with users", "dev's, to a connection given only ops", wk.PlaceOf("spaces/dev/x"), alice.WithSpaces([]string{"main", "ops"}),
 		"spaces/dev/specs", func() placeAnswers { a := dev; a.crumb = Crumb{}; return a }())
-	ops := placeAnswers{forMembers: true, from: "group:ops", home: "spaces/ops/index", uploads: "spaces/ops/_assets", indexName: "ops",
+	ops := placeAnswers{forMembers: true, listsOwner: "@ops", from: "group:ops", home: "spaces/ops/index", uploads: "spaces/ops/_assets", indexName: "ops",
 		who: "@ops (bob)", opens: "the group's: only who is in @ops can open it", name: "ops", icon: "👥",
 		mark: [2]string{"👥", "@ops: bob sees this page"}, group: "ops", label: "👥 ops", homeText: GroupHomeText("ops"),
 		uploadRel: "spaces/ops/_assets/a b.png", uploadURL: "/spaces/ops/_assets/a%20b.png", uploadDir: "spaces/ops/_assets",

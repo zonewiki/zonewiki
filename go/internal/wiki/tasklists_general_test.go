@@ -31,9 +31,8 @@ func makeGeneral(t *testing.T, wk *Wiki, owner Owner) {
 }
 
 // A group called shared from before the name was kept (no door makes one
-// now, and it stops the upgrade): no space of that name is read, so its
-// general never takes shared/general, the main space's ref for a member
-// with a private general.
+// now, and it stops the upgrade): no space of that name is read, so no
+// list has the address shared/general, and general is the main space's.
 func TestAGroupCalledSharedNeverTakesTheMainSpacesRef(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
@@ -55,10 +54,13 @@ func TestAGroupCalledSharedNeverTakesTheMainSpacesRef(t *testing.T) {
 		makeGeneral(t, wk, o)
 	}
 	lists := wk.TaskLists(AsUser("alice"))
-	if l, ok := lists["shared/general"]; !ok || !l.Owner.Shared() {
+	if l, ok := lists["general"]; !ok || !l.Owner.Shared() {
+		t.Errorf("general is %q's", l.Owner)
+	}
+	if l, ok := lists["shared/general"]; ok {
 		t.Errorf("shared/general is %q's", l.Owner)
 	}
-	if l, ok := wk.ListOnPage("general", "index", AsUser("alice"), lists); !ok || !l.Owner.Shared() {
+	if l, ok := wk.ListOnPage("general", "index", lists); !ok || !l.Owner.Shared() {
 		t.Errorf("list=general on the home page is %q's", l.Owner)
 	}
 	for ref, l := range lists {
@@ -105,19 +107,19 @@ func TestOldPinsOfASpacesGeneralFollowIt(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	pin("alice", "mine", "general")
+	pin("alice", "private/mine", "general")
 	pin("bob", "general")
 	if err := wk.repinSpaceGenerals(); err != nil {
 		t.Fatal(err)
 	}
-	if got := wk.TaskFiles.ReadLists(taskmodel.UserOwner("alice")).Pinned; !slices.Equal(got, []string{"mine", "dev/general"}) {
+	if got := wk.TaskFiles.ReadLists(taskmodel.UserOwner("alice")).Pinned; !slices.Equal(got, []string{"private/mine", "dev/general"}) {
 		t.Errorf("alice's pins: %v", got)
 	}
 	if got := wk.TaskFiles.ReadLists(taskmodel.UserOwner("bob")).Pinned; !slices.Equal(got, []string{"general"}) {
 		t.Errorf("bob's pins: %v", got)
 	}
 	makeGeneral(t, wk, taskmodel.SharedOwner)
-	if got := refsOf(wk.PinnedLists(AsUser("alice"), wk.TaskLists(AsUser("alice")))); !slices.Equal(got, []string{"mine", "dev/general"}) {
+	if got := refsOf(wk.PinnedLists(AsUser("alice"), wk.TaskLists(AsUser("alice")))); !slices.Equal(got, []string{"private/mine", "dev/general"}) {
 		t.Errorf("alice's pinned lists with the main space's general: %v", got)
 	}
 	// Once only: a pin of the main space's general made since stays.
@@ -249,7 +251,7 @@ func TestAGeneralMovesNowhere(t *testing.T) {
 	makeGeneral(t, wk, taskmodel.GroupOwner("dev"))
 	makeGeneral(t, wk, taskmodel.SharedOwner)
 	checked := wk.CheckListPlace(AsUser("alice"), "dev/general", "")
-	err := wk.SetListPlaceOp(AsUser("alice"), "dev/general", "", "")
+	_, err := wk.SetListPlaceOp(AsUser("alice"), "dev/general", "", "")
 	if err == nil || checked == nil || strings.Contains(err.Error(), "changed since") {
 		t.Errorf("check: %v, move: %v", checked, err)
 	}

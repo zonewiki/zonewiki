@@ -80,7 +80,7 @@ func TestPrivateTasksInTheirUsersFiles(t *testing.T) {
 	if got := titles(wk.TaskFiles.Open(wiki.Asker{})); !reflect.DeepEqual(got, []string{"Shared one"}) {
 		t.Errorf("Zonewiki sees %v", got)
 	}
-	shared, own := wikitest.FileText(t, wk.TaskFiles.PathIn("", wikitest.TeamList(t, wk, "alice"), "tasks.json")), wikitest.FileText(t, wk.TaskFiles.PathIn("alice", wikitest.OwnList(t, wk, "alice"), "tasks.json"))
+	shared, own := wikitest.FileText(t, wk.TaskFiles.PathIn("", wikitest.TeamList(t, wk, "alice"), "tasks.json")), wikitest.FileText(t, wk.TaskFiles.PathIn("alice", "own", "tasks.json"))
 	if strings.Contains(shared, "Alice's own") || !strings.Contains(own, "Alice's own") ||
 		strings.Contains(own, "Shared one") || strings.Contains(own+shared, `"private"`) {
 		t.Errorf("files:\n%s\n%s", shared, own)
@@ -134,7 +134,7 @@ func TestPrivateTaskMovesAndCompletes(t *testing.T) {
 	if _, err := wk.UpdateTask(wiki.AsUser("alice"), task.ID, done, ""); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(wikitest.FileText(t, wk.TaskFiles.PathIn("alice", wikitest.OwnList(t, wk, "alice"), "closed.json")), task.ID) || strings.Contains(wikitest.FileText(t, wk.TaskFiles.ClosedPath("")), "Water") {
+	if !strings.Contains(wikitest.FileText(t, wk.TaskFiles.PathIn("alice", "own", "closed.json")), task.ID) || strings.Contains(wikitest.FileText(t, wk.TaskFiles.ClosedPath("")), "Water") {
 		t.Error("completed into the wrong file")
 	}
 	open := wk.TaskFiles.Open(wiki.AsUser("alice"))
@@ -233,7 +233,7 @@ func TestEveryUsersFiles(t *testing.T) {
 	wikitest.WithUsers(t, wk, "alice", "bob")
 	mine := wikitest.NewTask(t, wk, "alice", "See [[old]]", true)
 	changed, err := wk.RenamePageRefs(func(_ wiki.Owner, s string) string { return strings.ReplaceAll(s, "[[old]]", "[[new]]") })
-	if err != nil || len(changed) != 1 || !strings.Contains(wikitest.FileText(t, wk.TaskFiles.PathIn("alice", wikitest.OwnList(t, wk, "alice"), "tasks.json")), "[[new]]") {
+	if err != nil || len(changed) != 1 || !strings.Contains(wikitest.FileText(t, wk.TaskFiles.PathIn("alice", "own", "tasks.json")), "[[new]]") {
 		t.Errorf("rename: %v %v", changed, err)
 	}
 	last := wiki.JSONObj{}
@@ -242,7 +242,7 @@ func TestEveryUsersFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Closed years ago: the start of Zonewiki files it into her archive, that month's.
-	own := func(file string) string { return wk.TaskFiles.PathIn("alice", wikitest.OwnList(t, wk, "alice"), file) }
+	own := func(file string) string { return wk.TaskFiles.PathIn("alice", "own", file) }
 	done := taskfiles.ReadLenient(own("closed.json"))
 	done[0].ClosedAt = "2001-05-01T10:00:00"
 	if err := taskfiles.Write(own("closed.json"), done); err != nil {

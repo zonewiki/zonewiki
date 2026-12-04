@@ -127,8 +127,7 @@ func (wk *Wiki) readSpacesDue() (spacesDueMark, bool) {
 // folder there: private (the route /private opens one's own place, and a
 // group's page there would read as one's own), everyone (the shared place,
 // noGroupsName), main and admins (names Zonewiki keeps for itself in
-// spaces/), shared (a space's general would be named as the main space's
-// lists are, sharedRef).
+// spaces/), shared (once the word of the main space's lists, sharedWord).
 func reservedSpaceName(name string) bool {
 	switch name {
 	case FormerUsersFolder(), noGroupsName, "main", "admins", sharedWord:

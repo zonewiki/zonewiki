@@ -182,12 +182,12 @@ func refusedWith(err error, kind Refusal) bool {
 // ownList: user's private list "own", made when it isn't there.
 func ownList(t *testing.T, wk *Wiki, user string) string {
 	t.Helper()
-	if _, ok := wk.TaskLists(AsUser(user))["own"]; !ok {
+	if _, ok := wk.TaskLists(AsUser(user))["private/own"]; !ok {
 		if _, err := wk.CreateListOp(AsUser(user), "own", true, false, "", ""); err != nil {
 			t.Fatal(err)
 		}
 	}
-	return "own"
+	return "private/own"
 }
 
 // teamList: the shared list "team", made when it isn't there.

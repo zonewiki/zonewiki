@@ -25,13 +25,9 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
-// sharedRef: how a user names a shared list when they have a private list
-// of that name (shared/gifts); their own is the bare name. Its word is no
-// space's or group's name (sharedWord), as a space's general is named with
-// its space (generalRef).
-const sharedRef = sharedWord + "/"
-
-// sharedWord: the word of sharedRef, which no space or group may be called.
+// sharedWord: a word no space or group may be called, which once named the
+// main space's lists beside a user's own of the same name: a list's address
+// that holds it is no space's.
 const sharedWord = "shared"
 
 // GeneralListName: the shared list that takes a shared task that loses its
@@ -42,7 +38,7 @@ const GeneralListName = "general"
 
 // ListInfo: a list as one user sees it.
 type ListInfo struct {
-	Ref     string      // how this user names it: its name, or shared/<name>
+	Ref     string      // its address where there is no page (ListRef): todo, private/todo, dev/todo
 	Name    string      // as its registry has it
 	Owner   Owner       // whose it is, its place (OwnerPlace): everyone's, a user's private list, a group's
 	Params  TasksParams // its settings as an embed's params, with list=<Ref>
@@ -112,36 +108,24 @@ func (wk *Wiki) listRegistries(user Asker) (shared, own *taskfiles.Registry, gro
 	return shared, own, groups
 }
 
-// TaskLists: the lists user sees, by how they name them (ListInfo.Ref):
-// their private lists by name, the shared ones and their groups' by name
-// too, but for one whose name a private list of theirs has (shared/<name>).
-// A shared list's name is no other shared or group's list's (sharedNameTaken).
+// TaskLists: the lists user sees, by their addresses where there is no
+// page (ListInfo.Ref, ListRef): the main space's by name, their own as
+// private/<name>, a space's as <space>/<name>. A name is one list's in its
+// space (regTaken), so an address is one list's.
 func (wk *Wiki) TaskLists(user Asker) map[string]ListInfo {
 	shared, own, groups := wk.listRegistries(user)
 	out := map[string]ListInfo{}
+	regs := append(groups, shared)
 	if own != nil {
-		for _, l := range own.Lists {
-			out[l.Name] = listInfo(l, l.Name)
-		}
+		regs = append(regs, own)
 	}
-	// A group's lists before the shared ones: of a name kept twice (a merge,
-	// a hand edit; no door makes one) its members see their group's.
-	for _, reg := range append(groups, shared) {
+	for _, reg := range regs {
 		for _, l := range reg.Lists {
-			ref := l.Name
-			if l.Name == GeneralListName {
-				ref = generalRef(l.Owner) // each place has its own
-			}
-			if have, twin := out[ref]; twin {
-				if !have.Private() {
-					continue // a name kept twice (a merge, a hand edit): the first counts
-				}
-				ref = sharedRef + l.Name
-			}
+			ref := ListRef(l.Owner, l.Name)
 			if _, taken := out[ref]; taken {
-				continue // a ref names one list: the first keeps it
+				continue // a name kept twice in one registry (a merge, a hand edit): the first counts
 			}
-			if info := listInfo(l, ref); wk.CanSeeList(user, info) {
+			if info := listInfo(l, ref); l.Owner.Personal() || wk.CanSeeList(user, info) {
 				out[ref] = info
 			}
 		}
@@ -224,59 +208,45 @@ func (wk *Wiki) spaceListsLook(spaces []string) string {
 	return b.String() + wk.TaskFiles.Word(taskfiles.Everyone, places)
 }
 
-// ResolveList: the list a ref names among lists; shared/<name> also when
-// the user has no private list of that name (the plain name would do).
+// ResolveList: the list the address ref names among lists where there is
+// no page (the Tasks page, the API, a tool, a pin): a plain name is the
+// main space's (ResolveListIn).
 func ResolveList(ref string, lists map[string]ListInfo) (ListInfo, bool) {
-	ref = CleanList(ref)
-	if l, ok := lists[ref]; ok {
-		return l, true
-	}
-	if name, ok := strings.CutPrefix(ref, sharedRef); ok {
-		if l, ok := lists[name]; ok && !l.Private() {
-			return l, true
-		}
-	}
-	return ListInfo{}, false
+	return ResolveListIn(ref, taskmodel.SharedOwner, lists)
 }
 
-// sharedList: the shared list named name among lists (a user's own list of
-// that name aside).
-func sharedList(name string, lists map[string]ListInfo) (ListInfo, bool) {
-	name = CleanList(name)
-	if l, ok := lists[sharedRef+name]; ok {
-		return l, true
-	}
-	if l, ok := lists[name]; ok && !l.Private() {
-		return l, true
-	}
-	return ListInfo{}, false
+// ResolveListIn: the list the address ref names among lists, read in the
+// space home: a plain name is home's list of that name and never another
+// space's, whatever other lists there are. A list of a space the user isn't
+// in is none of lists, so its address names nothing, as a name no list has.
+func ResolveListIn(ref string, home Owner, lists map[string]ListInfo) (ListInfo, bool) {
+	l, ok := lists[ListRefIn(ref, home)]
+	return l, ok
 }
 
-// ListOnPage: the list an embed's list=<name> shows on page for user: on
-// their own private page (and off any page, page "") what the name is to
-// them; on any other page the shared list, so a shared page shows everyone
-// the same one.
-func (wk *Wiki) ListOnPage(name, page string, user Asker, lists map[string]ListInfo) (ListInfo, bool) {
-	if page != "" && !wk.OwnPrivate(user, page) && !strings.HasPrefix(CleanList(name), sharedRef) {
-		return sharedList(name, lists)
+// ListOnPage: the list an embed's list=<address> shows on page: a plain
+// name is the list of the page's space (listsHome), so a page shows everyone
+// who reads it the same list; off any page (page "") the main space's.
+func (wk *Wiki) ListOnPage(ref, page string, lists map[string]ListInfo) (ListInfo, bool) {
+	if page == "" {
+		return ResolveList(ref, lists)
 	}
-	return ResolveList(name, lists)
+	return ResolveListIn(ref, wk.listsHome(page), lists)
 }
 
-// TaskListRef: the list a task is in, as the user who sees lists names it (a
-// ref); "" for none, and for a list they don't see.
+// listsHome: whose lists a plain name means on page (Place.listsOwner):
+// its space's.
+func (wk *Wiki) listsHome(page string) Owner { return wk.PlaceOf(page).listsOwner() }
+
+// TaskListRef: the address of the list a task is in (ListRef), among the
+// lists the user sees; "" for none, and for a list they don't see.
 func TaskListRef(t *Task, lists map[string]ListInfo) string {
 	if t.List == "" {
 		return ""
 	}
-	refs := []string{t.List, sharedRef + t.List}
-	if t.List == GeneralListName {
-		refs = append(refs, generalRef(t.Owner)) // a space's is named with its space
-	}
-	for _, ref := range refs {
-		if l, ok := lists[ref]; ok && l.Owner == t.Owner {
-			return ref
-		}
+	ref := ListRef(t.Owner, t.List)
+	if l, ok := lists[ref]; ok && l.Owner == t.Owner {
+		return ref
 	}
 	return ""
 }
@@ -308,9 +278,9 @@ func (wk *Wiki) InboxOwner(user Asker) Owner {
 	return taskmodel.SharedOwner
 }
 
-// InScope: a task belongs to a view: scope is a list's ref (its tasks),
-// several joined by "|" (any of theirs), "inbox" for the tasks in no list
-// (IsInbox), or "" for every task.
+// InScope: a task belongs to a view: scope is a list's address (its tasks,
+// read where there is no page), several joined by "|" (any of theirs),
+// "inbox" for the tasks in no list (IsInbox), or "" for every task.
 func InScope(t *Task, scope string, lists map[string]ListInfo) bool {
 	if scope == "" {
 		return true
@@ -319,7 +289,7 @@ func InScope(t *Task, scope string, lists map[string]ListInfo) bool {
 		return t.List == ""
 	}
 	ref := TaskListRef(t, lists)
-	return ref != "" && slices.Contains(strings.Split(scope, "|"), ref)
+	return ref != "" && slices.ContainsFunc(strings.Split(scope, "|"), func(s string) bool { return ListRefIn(s, taskmodel.SharedOwner) == ref })
 }
 
 // PinnedLists: the lists user pinned, in order: the pills of their list
@@ -890,7 +860,7 @@ func (wk *Wiki) CheckNewList(user Asker, name string, private bool, group string
 }
 
 // CreateListOp makes a list called name, shared or (private) user's own;
-// returns how user names it. A name of a list they see is refused. pin:
+// returns its address (ListRef). A name of a list they see is refused. pin:
 // the new list is pinned for user, last (it would else be out of sight
 // under More), in the same commit. group: a group user is in whose list it
 // is (cleanGroup; "": a shared list, for everyone), kept in its folder.
@@ -923,7 +893,7 @@ func (wk *Wiki) CreateListOp(user Asker, name string, private, pin bool, group, 
 		}
 	}
 	if pin {
-		pins.Pinned = append(pins.Pinned, list)
+		pins.Pinned = append(pins.Pinned, ListRef(owner, list))
 	}
 	path, err := wk.TaskFiles.WriteListsLocked(user, owner, reg)
 	if err != nil {
@@ -936,29 +906,23 @@ func (wk *Wiki) CreateListOp(user Asker, name string, private, pin bool, group, 
 		}
 		paths = append(paths, path...)
 	}
-	return list, wk.CommitLists(user, "Create list #"+list+suffix, paths)
+	return ListRef(owner, list), wk.CommitLists(user, "Create list #"+list+suffix, paths)
 }
 
 // GeneralFor: the list "general" of the place owner (the main space's, a
 // space's), where a task of that place goes that loses its list (with
 // users), and whether there is one there or can be: every place but a
-// user's own has its own, whatever other places have (a space's is named
-// with its space, generalRef), so a space's task never goes to another
-// place's general. A user's own place has none: their tasks go to their
+// user's own has its own, whatever other places have, so a space's task
+// never goes to another place's general. A user's own place has none: their tasks go to their
 // Inbox.
 func (wk *Wiki) GeneralFor(owner Owner) (ListInfo, bool) {
 	return ListInfo{Ref: generalRef(owner), Name: GeneralListName, Owner: owner}, !owner.Personal()
 }
 
-// generalRef: how the list "general" of the place owner is named: the main
-// space's "general", a space's with its space ("dev/general"), as no other
-// list's name is one more place's too.
-func generalRef(owner Owner) string {
-	if g, ok := owner.Group(); ok {
-		return g + "/" + GeneralListName
-	}
-	return GeneralListName
-}
+// generalRef: the address of the list "general" of the place owner
+// (ListRef): the main space's "general", a space's with its space
+// ("dev/general").
+func generalRef(owner Owner) string { return ListRef(owner, GeneralListName) }
 
 // EnsureGeneralLocked: the list "general" of the place owner, made when
 // there is none of that name (GeneralFor said it can be), with no owners
@@ -1004,17 +968,20 @@ func dropRefs(reg *taskfiles.Registry, drop func(ref string) bool) bool {
 	return len(reg.Pinned) != n
 }
 
-// renameListInText: page or task text with the lists its [[tasks: list=…]]
-// embeds and its links to /tasks?list= name renamed as rename says (a ref
-// to a ref; the same for one it leaves); code stays as written.
-func renameListInText(text string, rename func(ref string) string) string {
+// renameListInText: page or task text of the space home with the lists its
+// [[tasks: list=…]] embeds and its links to /tasks?list= name renamed as
+// rename says (an address, and the space it is read in, to an address; the
+// same for one it leaves): an embed's address is read in home, as the page
+// shows it (ListOnPage), a link's in the main space, as the Tasks page
+// reads it (ResolveList). Code stays as written.
+func renameListInText(text string, home Owner, rename func(ref string, home Owner) string) string {
 	masked, stash := mdtext.MaskCode(text)
 	masked = TasksRE.ReplaceAllStringFunc(masked, func(m string) string {
 		at := TasksRE.FindStringSubmatchIndex(m) // at[2:4]: the args
 		args := embedWordRE.ReplaceAllStringFunc(m[at[2]:at[3]], func(word string) string {
 			k, v, ok := strings.Cut(word, "=")
 			if ok && strings.ToLower(k) == "list" {
-				if n := rename(CleanList(v)); n != CleanList(v) {
+				if n := rename(CleanList(v), home); n != CleanList(v) {
 					return k + "=" + n
 				}
 			}
@@ -1031,8 +998,8 @@ func renameListInText(text string, rename func(ref string) string) string {
 			if err != nil || k != "list" {
 				continue
 			}
-			if n := rename(CleanList(value)); n != CleanList(value) {
-				parts[i] = k + "=" + url.QueryEscape(n)
+			if n := rename(CleanList(value), taskmodel.SharedOwner); n != CleanList(value) {
+				parts[i] = k + "=" + strings.TrimPrefix(ListHref(n), "/tasks?list=")
 			}
 		}
 		return m[:at] + strings.Join(parts, "&")
@@ -1042,7 +1009,7 @@ func renameListInText(text string, rename func(ref string) string) string {
 
 // listRename: what a rename did, as far as its user may see.
 type listRename struct {
-	Ref   string   // how user names the list now
+	Ref   string   // the list's address now (ListRef)
 	Tasks int      // the tasks in it
 	Pages []string // the pages whose embeds and links were re-pointed
 }
@@ -1187,7 +1154,7 @@ func (wk *Wiki) PlanListRename(user Asker, l ListInfo, name string) (*listRename
 	// The list is renamed in its registry before any text is read:
 	// renameFor asks the registries which names their owners have.
 	entry.Name = name
-	plan := &listRenamePlan{l: l, name: name, owners: owners, pins: pins, regs: regs, Done: &listRename{Ref: name}}
+	plan := &listRenamePlan{l: l, name: name, owners: owners, pins: pins, regs: regs, Done: &listRename{Ref: ListRef(l.Owner, name)}}
 	if err := plan.scanTasks(wk); err != nil {
 		return nil, err
 	}
@@ -1197,26 +1164,32 @@ func (wk *Wiki) PlanListRename(user Asker, l ListInfo, name string) (*listRename
 	return plan, nil
 }
 
-// renameFor: how the text of owner o (their pages, their tasks; the shared
-// ones too) names the list before and after: o's own list of a name comes
-// first for them.
-func (p *listRenamePlan) renameFor(o Owner) func(string) string {
-	l, name, regs := p.l, p.name, p.regs
-	has := func(n string) bool { return !o.Shared() && regs[o] != nil && regs[o].Find(n) != nil }
-	return func(r string) string {
-		switch {
-		case l.Private() && o == l.Owner && r == l.Name:
-			return name
-		case l.Private():
+// renameFor: how the text and the pins of owner o (the pages and tasks of
+// its space, its registry) name the list before and after: an address that
+// names it, read in the space it is read in (private/ as o's own, for a user
+// o), keeps its spelling with the new name; any other stays.
+func (p *listRenamePlan) renameFor(o Owner) func(ref string, home Owner) string {
+	return func(r string, home Owner) string {
+		if !addressNames(r, home, o, p.l) {
 			return r
-		case r == sharedRef+l.Name, r == l.Name && !has(l.Name):
-			if has(name) {
-				return sharedRef + name
-			}
-			return name
 		}
-		return r
+		a := ParseListAddress(r)
+		a.Name = p.name
+		return a.String()
 	}
+}
+
+// addressNames: the address ref, read in the space home by the owner o (whose
+// own private/ is), names the list l.
+func addressNames(ref string, home, o Owner, l ListInfo) bool {
+	owner, name, ok := addressedList(ref, home, o)
+	return ok && owner == l.Owner && name == l.Name
+}
+
+// pinsRenamed: what a registry's pins (addresses where there is no page)
+// become by rename.
+func pinsRenamed(rename func(ref string, home Owner) string) func(string) string {
+	return func(r string) string { return rename(r, taskmodel.SharedOwner) }
 }
 
 // scanTasks: the tasks in the plan: the list's own (their list), and the
@@ -1234,7 +1207,7 @@ func (p *listRenamePlan) scanTasks(wk *Wiki) error {
 				p.Done.Tasks++
 			}
 			for _, field := range []*string{&t.Title, &t.Description} {
-				if n := renameListInText(*field, rename); n != *field {
+				if n := renameListInText(*field, f.Owner, rename); n != *field {
 					*field, changed = n, true
 				}
 			}
@@ -1251,7 +1224,7 @@ func (p *listRenamePlan) scanTasks(wk *Wiki) error {
 // new text; those user sees are what the rename will say it changed.
 func (p *listRenamePlan) scanPages(wk *Wiki, user Asker) error {
 	for _, page := range wk.pagesToRewrite() {
-		o, private := wk.PlaceOf(page.Slug).listsOwner(), !wk.PlaceOf(page.Slug).Shared()
+		o, private := wk.listsHome(page.Slug), !wk.PlaceOf(page.Slug).Shared()
 		if private && !slices.Contains(p.owners, o) || p.l.Private() && o != p.l.Owner || !wk.CanWrite(user, page.Slug) {
 			continue
 		}
@@ -1260,7 +1233,7 @@ func (p *listRenamePlan) scanPages(wk *Wiki, user Asker) error {
 			Logf("rename of list #%s: %v", p.l.Name, err)
 			return Refuse(msgRenamePageUnreadable)
 		}
-		if n := renameListInText(text, p.renameFor(o)); n != text {
+		if n := renameListInText(text, o, p.renameFor(o)); n != text {
 			p.Pages = append(p.Pages, listRenamePage{page, n})
 			if wk.CanSee(user, page.Slug) {
 				p.Done.Pages = append(p.Done.Pages, page.Slug)
@@ -1310,11 +1283,11 @@ func (wk *Wiki) ApplyListRename(user Asker, plan *listRenamePlan, suffix string)
 		if failed != nil {
 			break
 		}
-		if o != l.Owner && !renameRefs(regs[o], plan.renameFor(o)) {
+		if o != l.Owner && !renameRefs(regs[o], pinsRenamed(plan.renameFor(o))) {
 			continue
 		}
 		if o == l.Owner {
-			renameRefs(regs[o], plan.renameFor(o))
+			renameRefs(regs[o], pinsRenamed(plan.renameFor(o)))
 		}
 		var path []string
 		path, failed = wk.TaskFiles.WriteListsOf(o, regs[o])
@@ -1325,13 +1298,6 @@ func (wk *Wiki) ApplyListRename(user Asker, plan *listRenamePlan, suffix string)
 	}
 	if failed == nil {
 		wk.listFollowsMoved(l.Owner, l.Name, l.Owner, name) // who followed it follows it by its new name
-	}
-	if ul := wk.TaskLists(user); failed == nil {
-		for r, x := range ul {
-			if x.Name == name && x.Owner == l.Owner {
-				done.Ref = r
-			}
-		}
 	}
 	return done, failed
 }
@@ -1518,16 +1484,7 @@ func (wk *Wiki) PlanListDelete(user Asker, l ListInfo, target *ListInfo, share, 
 	plan.Active, plan.closed = active, closed
 	plan.Moved = wk.moveListTasks(user, slices.Concat(active, closed), l, target)
 	for _, o := range owners {
-		own := !o.Shared() && plan.Regs[o].Find(l.Name) != nil // their own list of the name: the plain name is that one
-		gone := dropRefs(plan.Regs[o], func(r string) bool {
-			if l.Private() {
-				return r == l.Name
-			}
-			if _, space := l.Owner.Group(); space && l.Name == GeneralListName {
-				return r == generalRef(l.Owner)
-			}
-			return r == sharedRef+l.Name || r == l.Name && !own
-		})
+		gone := dropRefs(plan.Regs[o], func(r string) bool { return addressNames(r, taskmodel.SharedOwner, o, l) })
 		if o == l.Owner || gone {
 			plan.Writes = append(plan.Writes, o)
 		}
@@ -1698,7 +1655,7 @@ func (wk *Wiki) ShareListOp(user Asker, ref, group, suffix string) (string, erro
 	if g != "" {
 		msg += " with the group " + g
 	}
-	return l.Name, wk.TaskFiles.WriteBothLocked(user, active, closed, msg+suffix, paths...)
+	return ListRef(to, l.Name), wk.TaskFiles.WriteBothLocked(user, active, closed, msg+suffix, paths...)
 }
 
 // PinListOp pins the list user names ref ("1": last), makes it their first
@@ -1804,25 +1761,26 @@ func placeWords(owner Owner) said {
 // commit. To fewer people it asks first when open tasks there are given to
 // someone who would no longer see them (AskError), until yes is the digest
 // of that question (AskError.Digest; a question changed since asks again):
-// they keep their names and count as no one's (AssigneeGone).
-func (wk *Wiki) SetListPlaceOp(user Asker, ref, group, yes string) error {
+// they keep their names and count as no one's (AssigneeGone). Returns
+// the list's address there (ListRef).
+func (wk *Wiki) SetListPlaceOp(user Asker, ref, group, yes string) (string, error) {
 	wk.TaskFiles.Lock()
 	defer wk.TaskFiles.Unlock()
 	l, to, active, closed, err := wk.listPlaceAsked(user, ref, group, yes)
 	if err != nil {
-		return err
+		return "", err
 	}
 	from, err := wk.TaskFiles.ReadListsStrict(l.Owner)
 	if err != nil {
-		return err
+		return "", err
 	}
 	dest, err := wk.TaskFiles.ReadListsStrict(to)
 	if err != nil {
-		return err
+		return "", err
 	}
 	entry := from.Find(l.Name)
 	if entry == nil || dest.Find(l.Name) != nil {
-		return RefuseAs(RefusedConflict, msgListsChanged)
+		return "", RefuseAs(RefusedConflict, msgListsChanged)
 	}
 	from.Lists = slices.DeleteFunc(from.Lists, func(x *taskfiles.List) bool { return x.Name == l.Name })
 	entry.Owner = to
@@ -1833,15 +1791,15 @@ func (wk *Wiki) SetListPlaceOp(user Asker, ref, group, yes string) error {
 		reg := map[Owner]*taskfiles.Registry{l.Owner: from, to: dest}[o]
 		path, err := wk.TaskFiles.WriteListsLocked(user, o, reg)
 		if err != nil {
-			return err
+			return "", err
 		}
 		paths = append(paths, path...)
 	}
 	if err := wk.TaskFiles.WriteBothLocked(user, active, closed, "Move list #"+l.Name+" to "+placeWords(to).String(), paths...); err != nil {
-		return err
+		return "", err
 	}
 	wk.listFollowsMoved(l.Owner, l.Name, to, l.Name) // followed there too, by who sees it there (ListSince asks the task)
-	return nil
+	return ListRef(to, l.Name), nil
 }
 
 // CheckListPlace: why SetListPlaceOp of the same list and group would be

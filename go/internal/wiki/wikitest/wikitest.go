@@ -404,15 +404,15 @@ func RefusedWith(err error, kind wiki.Refusal) bool {
 	return ok && rf.Kind == kind
 }
 
-// OwnList: user's private list "own", made when it isn't there.
+// OwnList: the address of user's private list "own", made when it isn't there.
 func OwnList(t *testing.T, wk *wiki.Wiki, user string) string {
 	t.Helper()
-	if _, ok := wk.TaskLists(wiki.AsUser(user))["own"]; !ok {
+	if _, ok := wk.TaskLists(wiki.AsUser(user))["private/own"]; !ok {
 		if _, err := wk.CreateListOp(wiki.AsUser(user), "own", true, false, "", ""); err != nil {
 			t.Fatal(err)
 		}
 	}
-	return "own"
+	return "private/own"
 }
 
 // TeamList: the shared list "team", made when it isn't there.

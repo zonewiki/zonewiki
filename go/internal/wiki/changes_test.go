@@ -187,8 +187,8 @@ func TestChangesHideAPrivateListDeletedIntoAShared(t *testing.T) {
 	mustList(t, wk, "alice", "hideout", true)
 	mustList(t, wk, "bob", "hideout", true)
 	mustList(t, wk, "alice", "board", false)
-	newTestTask(t, wk, "alice", "Private one", false, "list", "hideout")
-	if _, err := wk.DeleteListOp(AsUser("alice"), "hideout", "board", true, false, "", ""); err != nil {
+	newTestTask(t, wk, "alice", "Private one", false, "list", "private/hideout")
+	if _, err := wk.DeleteListOp(AsUser("alice"), "private/hideout", "board", true, false, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	if said := changesSay(wk, "bob"); strings.Contains(said, "Delete") || !strings.Contains(said, "A list changed") {
@@ -206,7 +206,7 @@ func TestChangesNameAListMovedOutOfASpace(t *testing.T) {
 	if _, err := wk.CreateListOp(AsUser("alice"), "devboard", false, false, "dev", ""); err != nil {
 		t.Fatal(err)
 	}
-	if err := wk.SetListPlaceOp(AsUser("alice"), "devboard", "", ""); err != nil {
+	if _, err := wk.SetListPlaceOp(AsUser("alice"), "dev/devboard", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	said := changesSay(wk, "bob")
@@ -221,10 +221,10 @@ func TestChangesNameAListMovedOutOfASpace(t *testing.T) {
 func TestChangesHideAMoveIntoASpaceWhoseNameIsTakenAgain(t *testing.T) {
 	wk := importOpWiki(t)
 	mustList(t, wk, "alice", "beds", false)
-	if err := wk.SetListPlaceOp(AsUser("alice"), "beds", "dev", ""); err != nil {
+	if _, err := wk.SetListPlaceOp(AsUser("alice"), "beds", "dev", ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := wk.RenameListOp(AsUser("alice"), "beds", "plots", ""); err != nil {
+	if _, err := wk.RenameListOp(AsUser("alice"), "dev/beds", "plots", ""); err != nil {
 		t.Fatal(err)
 	}
 	mustList(t, wk, "bob", "beds", false)
@@ -261,7 +261,7 @@ func TestChangesNameADeletedListItsOwnersPinWentWith(t *testing.T) {
 func TestChangesHideARevertedMoveIntoASpace(t *testing.T) {
 	wk := importOpWiki(t)
 	mustList(t, wk, "alice", "beds", false)
-	if err := wk.SetListPlaceOp(AsUser("alice"), "beds", "dev", ""); err != nil {
+	if _, err := wk.SetListPlaceOp(AsUser("alice"), "beds", "dev", ""); err != nil {
 		t.Fatal(err)
 	}
 	sha := strings.TrimSpace(wk.RunGit("rev-parse", "HEAD").Stdout)
@@ -281,8 +281,8 @@ func TestHideNamesAListNameOfTwoPlaces(t *testing.T) {
 	if _, err := wk.CreateListOp(AsUser("alice"), "devboard", false, false, "dev", ""); err != nil {
 		t.Fatal(err)
 	}
-	newTestTask(t, wk, "alice", "In the space", false, "list", "devboard")
-	if _, err := wk.DeleteListOp(AsUser("alice"), "devboard", "", false, false, "", ""); err != nil {
+	newTestTask(t, wk, "alice", "In the space", false, "list", "dev/devboard")
+	if _, err := wk.DeleteListOp(AsUser("alice"), "dev/devboard", "", false, false, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	mustList(t, wk, "bob", "board", false)

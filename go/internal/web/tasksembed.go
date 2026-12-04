@@ -516,7 +516,7 @@ func (sv *Server) processTasksEmbeds(rq *wiki.Req, text, page string, settings b
 			shown = onPage(shown, params)
 			found = append(found, embedded{params: shown})
 			scopes = append(scopes, paramsScope(shown))
-		} else if l, ok := sv.wk.ListOnPage(name, page, rq.Who(), lists); ok {
+		} else if l, ok := sv.wk.ListOnPage(name, page, lists); ok {
 			shown := listEmbedParams(l, params)
 			found = append(found, embedded{params: shown})
 			scopes = append(scopes, paramsScope(shown))

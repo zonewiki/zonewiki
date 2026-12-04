@@ -378,8 +378,8 @@ func inMainFolder(rel string) bool {
 // spaces/ and of its file in .zone/spaces/: as a group's may be
 // (GroupNameRE), but none of the words that stand for a place or an entry
 // wherever a space is named (private, main, everyone, admins), nor shared,
-// which names the main space's lists (sharedRef), so that no folder of
-// such a name is ever read as a made space's.
+// which once named the main space's lists (sharedWord), so that no folder
+// of such a name is ever read as a made space's.
 func spaceName(name string) bool {
 	switch name {
 	case closedPrivate, "main", everyoneEntry, adminsEntry, sharedWord:
@@ -585,11 +585,14 @@ func (p Place) ForMembers() bool { return p.Kind == OfSpace }
 // Zonewiki's).
 func (p Place) author() string { return p.User() }
 
-// listsOwner: whose lists a list's bare name means on a page kept at p, as
-// the task store names an owner (OwnerPlace): the user's on their private
-// page, the shared ones on any other (ListOnPage). So also whose rename of
-// a list rewrites that page.
-func (p Place) listsOwner() Owner { return taskmodel.UserOwner(p.User()) }
+// listsOwner: whose lists a list's plain name means on a page kept at p, as
+// the task store names an owner (OwnerPlace): its space's, the main
+// space's for a place that keeps no tasks (ListOnPage). So also whose
+// rename of a list rewrites a plain name on that page.
+func (p Place) listsOwner() Owner {
+	o, _ := p.tasksOwner()
+	return o
+}
 
 // tasksOwner: whose tasks and lists are kept at p, as the task store names
 // an owner (OwnerPlace the other way): everyone's, the user's, the space's;
