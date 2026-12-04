@@ -1729,8 +1729,10 @@ Text not yet in git is committed first (`keepPendingPages`).
 #### Deleting a list
 
 **Delete…** (`#list-delete-dialog`; `POST /tasks/delete-list` with `list`, `to`, `share`, `close` and `confirm`; `DeleteListOp`): the list goes, in one commit (`Delete list #shop`); **its tasks stay**, open and closed ones, in the list `to` names.
-With none named, a private list's go to your Inbox (they stay private); a shared list's, with users, to the shared list `general`, made for them when there is none (a shared task is always in a list); without users to the Inbox.
-The dialog offers those first: "Your Inbox", "#general", "The Inbox (no list)", then the other lists ("#name (private)", or "(shared)" when deleting a private list).
+With none named, a private list's go to your Inbox (they stay private); a shared list's, with users, to the list `general` of the list's own space, the main space's or a space's, made there for them when there is none (a shared task is always in a list, and it never leaves its space unasked: The list general); without users to the Inbox.
+Where that `general` can't be made (a list of another space has the name), the list is deleted only with a list named for its tasks ("With users a shared task is always in a list: name the list the tasks of #plans go to").
+The dialog offers those first: "Your Inbox", "#general" (its space's), "The Inbox (no list)", then the other lists ("#name (private)", or "(shared)" when deleting a private list), those of the list's own space before the others.
+A shared list whose space can have no `general`, and whose first other list is another space's, starts at "Choose a list", which names none: nothing is sent out of the space by default.
 `general` itself with tasks in it is deleted only with another list named for them ("With users a shared task is always in a list: name the list the tasks of #general go to"); with no other shared list the dialog says "No other shared list".
 
 **Close its N open tasks as won't do** (`#list-delete-close`, `close=1`; offered while the list has open tasks, not ticked): for a list that is over, its open tasks are closed undone in the same commit, as Won't do closes one (Closed shows them with "✗ won't do", and they can be reopened from there), so they aren't left open in another list or in none.
@@ -1768,7 +1770,11 @@ With users there is no Inbox for a viewer (they make no task), nor in sharing mo
 
 #### The list general
 
-A shared task that loses its list (with users) goes to the shared list **`general`**, made for it when there is none (`GeneralListName`, `EnsureGeneralLocked`): a list deleted without naming another, a restored or imported task whose list is gone, and the tasks that were in no list before the Inbox.
+A shared task that loses its list (with users) goes to the list **`general`** of its own space, made there for it when there is none (`GeneralListName`, `GeneralFor`, `EnsureGeneralLocked`): a list deleted without naming another (the list's space), a restored or imported task whose list is gone (the space its snapshot's `space` names, else the main space), and the tasks that were in no list before the Inbox (the main space's).
+So a space's task never lands in the main space's `general`, nor in another space's.
+A list's name is one across the spaces (until a list is named with its space): a space's `general` is made only while no list of another space has that name.
+Where it can't be, a list's delete needs a list named for its tasks, and a restored or imported task goes to the restorer's Inbox instead (the import says how many).
+A space's `general` made so is managed by who deleted the list (its owners) or brought the task, so that it can go too, and the space end (a space with lists can't).
 It is a list like any other.
 
 ### My tasks

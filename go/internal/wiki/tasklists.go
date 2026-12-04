@@ -907,6 +907,24 @@ func (wk *Wiki) CreateListOp(user Asker, name string, private, pin bool, group, 
 	return list, wk.CommitLists(user, "Create list #"+list+suffix, paths)
 }
 
+// GeneralFor: the list "general" of the place owner (the main space's, a
+// space's), where a task of that place goes that loses its list (with
+// users), and whether it can take one: it is there, or it can be made
+// there, as no list of another place has that name (a list's name is one
+// across the spaces, sharedNameTaken). So a space's task never goes to
+// another place's general. A user's own place has none: their tasks go to
+// their Inbox.
+func (wk *Wiki) GeneralFor(owner Owner) (ListInfo, bool) {
+	l := ListInfo{Ref: GeneralListName, Name: GeneralListName, Owner: owner}
+	switch {
+	case owner.Personal():
+		return l, false
+	case wk.TaskFiles.ReadLists(owner).Find(GeneralListName) != nil:
+		return l, true
+	}
+	return l, !wk.sharedNameTaken(GeneralListName)
+}
+
 // EnsureGeneralLocked: the shared list "general", made when there is none
 // of that name: where a shared task goes that loses its list (with users).
 // Returns the registry's path when it was written, "" when it wasn't.
@@ -1300,8 +1318,10 @@ func (wk *Wiki) moveListTasks(user Asker, tasks []*Task, from ListInfo, to *List
 // DeleteListOp deletes the list user names ref; its tasks go to the list
 // to names, never away. With no list named (""), a private list's go to
 // their user's Inbox, and a shared list's, which with users are always in a
-// list, to the shared list "general" (made for them when there is none);
-// without users they are in no list, the wiki's Inbox. A private list's
+// list, to the list "general" of the list's own place, the main space's or
+// a space's (made for them when there is none; refused where it can't be,
+// GeneralFor), so they never leave the place; without users they are in no
+// list, the wiki's Inbox. A private list's
 // tasks that would become shared need share. wontDo: its open tasks are closed
 // undone on the way, as Won't do closes one (no next occurrence, a keep
 // task too), so a list that is over leaves no open tasks behind; they can
@@ -1421,7 +1441,14 @@ func (wk *Wiki) PlanListDelete(user Asker, l ListInfo, target *ListInfo, share, 
 	reg := plan.Regs[l.Owner]
 	reg.Lists = slices.DeleteFunc(reg.Lists, func(x *taskfiles.List) bool { return x.Name == l.Name })
 	if toGeneral && reg.Find(GeneralListName) == nil {
-		reg.Lists = append(reg.Lists, &taskfiles.List{Name: GeneralListName, Settings: map[string]string{}})
+		// A space's managed by who managed the list, so that it can go
+		// too, its tasks once taken elsewhere (a space ends only without
+		// lists, and an admin may be none of its members).
+		general := &taskfiles.List{Name: GeneralListName, Settings: map[string]string{}}
+		if _, space := l.Owner.Group(); space {
+			general.SetOwners(l.Owners)
+		}
+		reg.Lists = append(reg.Lists, general)
 	}
 	if wontDo {
 		stamp := wk.Timestamp()
@@ -1452,9 +1479,10 @@ func (wk *Wiki) PlanListDelete(user Asker, l ListInfo, target *ListInfo, share, 
 
 // listDeleteTarget: why the list l's tasks (of those tasks holds) can't go
 // to target (nil: none named) as DeleteListOp would move them, if not:
-// refused, or asked first (deleteNarrows); and general, the shared list
-// "general" they go to when none is named and they are shared, with users
-// (nil otherwise). Nothing is changed.
+// refused, or asked first (deleteNarrows); and general, the list "general"
+// of l's own place (GeneralFor) they go to when none is named and they are
+// shared, with users (nil otherwise): refused where that place's general
+// can't be made. Nothing is changed.
 func (wk *Wiki) listDeleteTarget(user Asker, l ListInfo, target *ListInfo, tasks []*Task, share, wontDo bool, yes string) (general *ListInfo, err error) {
 	has := slices.ContainsFunc(tasks, func(t *Task) bool { return t.List == l.Name && t.Owner == l.Owner })
 	switch {
@@ -1466,8 +1494,11 @@ func (wk *Wiki) listDeleteTarget(user Asker, l ListInfo, target *ListInfo, tasks
 		return nil, Refuse(msgListDeleteNeedsTarget, l.Name)
 	}
 	if has && !l.Private() && target == nil && wk.Settings().Users != nil {
-		general = &ListInfo{Ref: GeneralListName, Name: GeneralListName}
-		target = general
+		g, ok := wk.GeneralFor(l.Owner)
+		if !ok {
+			return nil, Refuse(msgListDeleteNeedsTarget, l.Name)
+		}
+		general, target = &g, &g
 	}
 	if has && target != nil && !l.Private() && !target.Private() {
 		if err := wk.deleteNarrows(user, l, *target, tasks, wontDo, yes); err != nil {

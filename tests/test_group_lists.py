@@ -1234,3 +1234,50 @@ def test_an_undo_takes_a_task_back_to_fewer_people_as_a_move_does(client, wiki, 
     assert undo("alice") == "done"
     assert IDS["open"] in (wiki / FOLDER / "tasks.json").read_text()
     assert IDS["open"] not in (wiki / "_tasks/lists/team/tasks.json").read_text()
+
+
+def delete_options(client, name):
+    """The Delete… dialog's choices for the list, as (value, text)."""
+    select = dialog_in(client, f"/tasks?list={name}", "list-delete-dialog").split('id="list-delete-to"', 1)[1].split("</select>", 1)[0]
+    return re.findall(r'<option value="([^"]*)"[^>]*>([^<]*)</option>', select)
+
+
+def test_a_deleted_lists_tasks_stay_in_its_space(client, wiki):
+    """Deleted with no list named, a group's list's tasks go to the group's
+    own list general, made there for them, as the dialog offers first:
+    never to the main space's, and no word of it reaches anyone else."""
+    sign_in(client, "alice")
+    assert delete_options(client, LIST)[0] == ("", "#general")
+    assert client.post("/tasks/delete-list", data={"list": LIST, "to": ""}, headers=HOST).headers["Location"] == "/tasks"
+    mine = {t["id"]: t for t in client.get("/api/tasks", headers=HOST).get_json()}
+    assert mine[IDS["open"]]["list"] == "general" and IDS["open"] in (wiki / "spaces/hiring/_tasks/lists/general/tasks.json").read_text()
+    assert '"general"' in (wiki / "spaces/hiring/_tasks/lists.json").read_text()
+    assert not (wiki / "_tasks/lists.json").exists() or "general" not in (wiki / "_tasks/lists.json").read_text()
+    for who in ("bob", "dana"):
+        sign_in(client, who)
+        assert SECRET not in client.get("/api/tasks", headers=HOST).get_data(as_text=True)
+        assert "Delete list" not in client.get("/changes", headers=HOST).get_data(as_text=True)
+        assert "Delete list" not in mcp(client, who, "history")
+    # The group's general goes only with a list named for its tasks: its
+    # dialog offers no general, and the space keeps them.
+    sign_in(client, "alice")
+    assert ("", "#general") not in delete_options(client, "general")
+    resp = client.post("/tasks/delete-list", data={"list": "general", "to": ""}, headers=HOST)
+    assert "delete_to=" in resp.headers["Location"]
+    assert SECRET not in sign_in(client, "bob").get("/api/tasks", headers=HOST).get_data(as_text=True)
+
+
+def test_without_a_general_of_its_own_a_lists_tasks_are_sent_nowhere_unasked(client, wiki):
+    """With general a list for everyone, the group can have none of that
+    name (a list's name is one across the spaces): its list's Delete…
+    chooses no list for its tasks, and without one they stay where they are."""
+    sign_in(client, "bob")
+    assert client.post("/tasks/new-list", data={"name": "general"}, headers=HOST).status_code == 302
+    sign_in(client, "alice")
+    options = delete_options(client, LIST)
+    assert options[0] == ("", "Choose a list") and ("general", "#general") in options
+    resp = client.post("/tasks/delete-list", data={"list": LIST, "to": ""}, headers=HOST)
+    assert resp.headers["Location"] == f"/tasks?list={LIST}&delete_to="
+    assert "name the list the tasks of #hiring go to" in html.unescape(client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True))
+    assert SECRET in (wiki / FOLDER / "tasks.json").read_text()
+    assert SECRET not in sign_in(client, "bob").get("/api/tasks", headers=HOST).get_data(as_text=True)
