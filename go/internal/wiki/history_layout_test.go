@@ -303,8 +303,9 @@ func TestTheHistorysPlaceIsTheLiveOneButInTheOldFolders(t *testing.T) {
 // a list renamed in embeds) leaves what lies in private/ or groups/ alone:
 // not written, not committed, so its former place's people don't read it
 // in the history, and the commit holds only what its writer sees (bob
-// undoes his own tag's rename). Elsewhere a no one's page is
-// rewritten as before (a link in spaces/~ghost/, of a removed user).
+// undoes his own tag's rename). Nor is a no one's page elsewhere (a link
+// in spaces/~ghost/, of a removed user) for a rename or a folder's move in
+// the main space: links follow a move in the space it enters alone.
 func TestOthersWritesLeaveTheOldFoldersAlone(t *testing.T) {
 	for _, c := range []struct {
 		name string
@@ -411,8 +412,8 @@ func TestOthersWritesLeaveTheOldFoldersAlone(t *testing.T) {
 			if out := wk.RunGit("show", "--name-only", "--format=", sha).Stdout; strings.Contains(strings.ToLower(out), "private/") || strings.Contains(out, "groups/") {
 				t.Errorf("the commit holds %q", out)
 			}
-			if (c.name == "a rename" || c.name == "a folder's move") && wikitest.FileText(t, at("spaces/~ghost/g.md")) == ghost {
-				t.Error("a no one's page elsewhere is no longer rewritten")
+			if (c.name == "a rename" || c.name == "a folder's move") && wikitest.FileText(t, at("spaces/~ghost/g.md")) != ghost {
+				t.Error("a no one's page outside the main space was rewritten")
 			}
 		})
 	}

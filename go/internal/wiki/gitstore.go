@@ -807,15 +807,15 @@ var ShaRE = regexp.MustCompile(`^[0-9a-f]{7,40}$`)
 // committedRE: the commit git commit says it made, in its first line.
 var committedRE = regexp.MustCompile(`^\[[^\]\n]* ([0-9a-f]{7,40})\]`)
 
-// movePage moves a page's file, points every link to it at the new slug,
-// and commits the move (by user) with the pages and tasks files whose links
-// changed. Once the move may be made, first is done (the text the page
+// movePage moves a page's file, points the links to it at the new slug
+// (in the place it enters: moveWithLinks), and commits the move (by user)
+// with the pages and tasks files whose links changed. Once the move may be made, first is done (the text the page
 // held uncommitted kept, another user's draft too), then the other users'
 // drafts of the pages whose links follow are committed: a refused move
 // commits nothing (othersFirst).
 func (wk *Wiki) movePage(user Asker, oldPath, newPath, slug, newSlug, message string, first func() error) ([]string, error) {
 	moves := map[string]string{slug: newSlug}
-	changed, linkErr, err := wk.moveWithLinks(user, [][2]string{{oldPath, newPath}}, moves, map[string]string{newSlug: newPath}, nil, wk.othersFirst(user, first))
+	changed, linkErr, err := wk.moveWithLinks(user, [][2]string{{oldPath, newPath}}, moves, map[string]string{newSlug: newPath}, wk.othersFirst(user, first))
 	if err != nil {
 		return nil, err
 	}
@@ -846,12 +846,12 @@ func (wk *Wiki) othersFirst(user Asker, first func() error) func() error {
 
 // moveFolder moves every page in a folder (and its subfolders) to
 // newFolder, as movePage does for one, all in one commit: returns the
-// (slug, new slug) moves, A–Z, and the files whose links changed. within,
-// where not nil, is the one place whose links follow (moveWithLinks).
+// (slug, new slug) moves, A–Z, and the files whose links changed: those
+// of the place the folder enters (moveWithLinks).
 // The caller checks that no target exists. Other files in the folder
 // (images…) stay; folders left empty go. first, then the other users'
 // drafts, as for movePage.
-func (wk *Wiki) moveFolder(user Asker, folder, newFolder, message string, within *Place, first func() error) ([][2]string, []string, error) {
+func (wk *Wiki) moveFolder(user Asker, folder, newFolder, message string, first func() error) ([][2]string, []string, error) {
 	var moves, pairs [][2]string
 	var touched []string
 	moved, paths := map[string]string{}, map[string]string{}
@@ -867,7 +867,7 @@ func (wk *Wiki) moveFolder(user Asker, folder, newFolder, message string, within
 		touched = append(touched, p.Path, newPath)
 	}
 	// Nothing moved when one can't be, as the refusals promise.
-	changed, linkErr, err := wk.moveWithLinks(user, pairs, moved, paths, within, wk.othersFirst(user, first))
+	changed, linkErr, err := wk.moveWithLinks(user, pairs, moved, paths, wk.othersFirst(user, first))
 	if err != nil {
 		return nil, nil, err
 	}

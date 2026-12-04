@@ -650,7 +650,7 @@ func (wk *Wiki) MoveFolderOp(user Asker, folder, newFolder, suffix, yes string) 
 		kept, err = wk.keepPendingPages(paths, folder+"/")
 		return err
 	}
-	moves, changed, err = wk.moveFolder(user, folder, newFolder, "Move "+folder+"/ to "+newFolder+"/"+suffix, nil, keep)
+	moves, changed, err = wk.moveFolder(user, folder, newFolder, "Move "+folder+"/ to "+newFolder+"/"+suffix, keep)
 	return moves, wk.seenFiles(user, changed), kept, err
 }
 

@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -527,6 +528,207 @@ func TestShareTargetsYesIsTheMovesYes(t *testing.T) {
 	for _, st := range targets {
 		if st.Confirm != st.Slug+"#"+yesTo(wk, alice, "spaces/dev/y", st.Slug) {
 			t.Errorf("%s: Share…'s yes %q, not the move's", st.Slug, st.Confirm)
+		}
+	}
+}
+
+// linkWiki: moveWiki with a page linking to spaces/dev/x (and to
+// spaces/dev/f/a, a page of the folder spaces/dev/f) in dev, ops, far
+// (bob's and @far's, which alice isn't in), owned (alice's alone) and
+// the main space; returns the pages' files by space.
+func linkWiki(t *testing.T) (*Wiki, map[string]string) {
+	t.Helper()
+	wk := moveWiki(t)
+	writeTestPage(t, wk, "spaces/dev/f/a.md")
+	files := map[string]string{}
+	for _, f := range []string{"dev", "ops", "far", "owned", ""} {
+		rel := "links.md"
+		if f != "" {
+			rel = "spaces/" + f + "/links.md"
+		}
+		files[f] = filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
+		if err := os.WriteFile(files[f], []byte(linkText), 0o666); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return wk, files
+}
+
+const linkText = "# Links\n\nSee [[spaces/dev/x]], [x](/page/spaces/dev/x) and [[spaces/dev/f/a]].\n"
+
+// followed: which of the pages files has links that changed, by space.
+func followed(t *testing.T, files map[string]string) map[string]bool {
+	t.Helper()
+	out := map[string]bool{}
+	for f, p := range files {
+		if fileText(t, p) != linkText {
+			out[f] = true
+		}
+	}
+	return out
+}
+
+// A page renamed out of garden into shed by alice: a page of cellar, which
+// alice isn't in, links to it. Its link isn't rewritten (a write in
+// alice's name into a space she isn't in), and frank, in cellar but in
+// neither garden nor shed, doesn't learn of shed from it; shed's own page
+// follows (Moving a page to another space, What a move does to links).
+func TestARenameRepointsLinksOnlyInTheSpaceThePageEnters(t *testing.T) {
+	wk := gitOpsWiki(t)
+	writeSpace(t, wk, "shed", "members = alice:owns, bob\n")
+	writeSpace(t, wk, "cellar", "members = bob:owns, frank\n")
+	const text = "# Notes\n\nSee [[spaces/garden/beds]].\n"
+	notes, tools := filepath.Join(wk.Cfg.Data, "spaces/cellar/notes.md"), filepath.Join(wk.Cfg.Data, "spaces/shed/tools.md")
+	for _, f := range []string{notes, tools} {
+		_ = os.MkdirAll(filepath.Dir(f), 0o777)
+		if err := os.WriteFile(f, []byte(text), 0o666); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := wk.GitCommit("bob", "Save", notes, tools); err != nil {
+		t.Fatal(err)
+	}
+	alice := AsUser("alice")
+	changed, _, err := wk.RenamePageOp(alice, "spaces/garden/beds", "spaces/shed/beds", "", yesTo(wk, alice, "spaces/garden/beds", "spaces/shed/beds"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := fileText(t, notes)
+	if got != text {
+		t.Errorf("a page of cellar, which alice isn't in, was rewritten:\n%s", got)
+	}
+	if strings.Contains(got, "shed") {
+		t.Errorf("frank, in cellar only, now reads the name of shed")
+	}
+	if out, _ := exec.Command("git", "-C", wk.Cfg.Data, "log", "-1", "--format=%an", "--", "spaces/cellar/notes.md").Output(); strings.TrimSpace(string(out)) != "bob" {
+		t.Errorf("committed into cellar by %s", out)
+	}
+	if !strings.Contains(fileText(t, tools), "[[spaces/shed/beds]]") {
+		t.Errorf("shed's page didn't follow:\n%s", fileText(t, tools))
+	}
+	if len(changed) != 1 {
+		t.Errorf("changed %v: shed's page alone", changed)
+	}
+}
+
+// The same over every place a link can be: a page moved from dev to ops
+// takes its links along on ops's pages alone; dev's (the space it left),
+// far's (which alice isn't in), owned's (alice's own) and the main
+// space's keep the old address.
+func TestAMoveRepointsLinksOnlyInTheSpaceThePageEnters(t *testing.T) {
+	wk, files := linkWiki(t)
+	alice := AsUser("alice")
+	if _, _, err := wk.RenamePageOp(alice, "spaces/dev/x", "spaces/ops/y", "", yesTo(wk, alice, "spaces/dev/x", "spaces/ops/y")); err != nil {
+		t.Fatal(err)
+	}
+	if got := followed(t, files); len(got) != 1 || !got["ops"] {
+		t.Errorf("followed in %v: ops alone", got)
+	}
+	if got := fileText(t, files["ops"]); !strings.Contains(got, "[[spaces/ops/y]]") || !strings.Contains(got, "/page/spaces/ops/y)") {
+		t.Errorf("ops's page:\n%s", got)
+	}
+}
+
+// A move inside one space re-points the links on every page of it, and
+// on no other space's.
+func TestAMoveInsideASpaceRepointsLinksAllOverIt(t *testing.T) {
+	wk, files := linkWiki(t)
+	writeTestPage(t, wk, "spaces/dev/deep/more.md")
+	more := filepath.Join(wk.Cfg.Data, "spaces/dev/deep/more.md")
+	if err := os.WriteFile(more, []byte("[[spaces/dev/x]]\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := wk.RenamePageOp(AsUser("alice"), "spaces/dev/x", "spaces/dev/z", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := followed(t, files); len(got) != 1 || !got["dev"] {
+		t.Errorf("followed in %v: dev alone", got)
+	}
+	if got := fileText(t, more); got != "[[spaces/dev/z]]\n" {
+		t.Errorf("dev's other page: %q", got)
+	}
+}
+
+// A folder's move takes the links to its pages along in the space it
+// enters alone.
+func TestAFolderMoveRepointsLinksOnlyInTheSpaceItEnters(t *testing.T) {
+	wk, files := linkWiki(t)
+	alice := AsUser("alice")
+	if _, _, _, err := wk.MoveFolderOp(alice, "spaces/dev/f", "spaces/ops/f", "", folderYes(wk, alice, "spaces/dev/f", "spaces/ops/f")); err != nil {
+		t.Fatal(err)
+	}
+	if got := followed(t, files); len(got) != 1 || !got["ops"] {
+		t.Errorf("followed in %v: ops alone", got)
+	}
+	if got := fileText(t, files["ops"]); !strings.Contains(got, "[[spaces/ops/f/a]]") {
+		t.Errorf("ops's page:\n%s", got)
+	}
+}
+
+// A note's Move to wiki and its Append to page take the links to it along
+// in the space it goes to alone.
+func TestANotesMoveRepointsLinksOnlyInTheSpaceItGoesTo(t *testing.T) {
+	for _, appendIt := range []bool{false, true} {
+		wk := moveWiki(t)
+		alice := AsUser("alice")
+		note := "spaces/~alice/2026-12-01_10-00-00_idea"
+		writeTestPage(t, wk, note+".md")
+		text := "# Links\n\nSee [[" + note + "]].\n"
+		files := map[string]string{}
+		for _, f := range []string{"ops", "far", "dev", ""} {
+			rel := "links.md"
+			if f != "" {
+				rel = "spaces/" + f + "/links.md"
+			}
+			files[f] = filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
+			if err := os.WriteFile(files[f], []byte(text), 0o666); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var err error
+		if appendIt {
+			_, _, _, err = wk.AppendQuicknote(alice, note, "spaces/ops/x", "Idea", "")
+		} else {
+			_, _, err = wk.MoveQuicknote(alice, note, "spaces/ops", "idea", false, "", digestOf(wk.CheckQuicknoteMove(alice, note, "spaces/ops/idea", "")))
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		for f, p := range files {
+			if got := fileText(t, p); (got != text) != (f == "ops") {
+				t.Errorf("append %v: the page of %q:\n%s", appendIt, f, got)
+			}
+		}
+	}
+}
+
+// A task's [[page]] follows a move in the space the page enters alone: a
+// task of far, which alice isn't in, keeps the old address.
+func TestATasksLinkFollowsAMoveOnlyInTheSpaceThePageEnters(t *testing.T) {
+	wk := moveWiki(t)
+	alice, bob := AsUser("alice"), AsUser("bob")
+	tasks := map[string]*Task{}
+	for _, c := range []struct {
+		user  Asker
+		space string
+	}{{alice, "ops"}, {bob, "far"}, {alice, "dev"}} {
+		list, err := wk.CreateListOp(c.user, c.space+"work", false, false, c.space, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		tasks[c.space] = newTestTask(t, wk, c.user.Name, "See [[spaces/dev/x]]", false, "list", list)
+	}
+	if _, _, err := wk.RenamePageOp(alice, "spaces/dev/x", "spaces/ops/y", "", yesTo(wk, alice, "spaces/dev/x", "spaces/ops/y")); err != nil {
+		t.Fatal(err)
+	}
+	for space, task := range tasks {
+		got := wk.TaskFiles.Find(task.ID)
+		title := ""
+		if got != nil {
+			title = got.Title
+		}
+		if want := map[bool]string{true: "See [[spaces/ops/y]]", false: "See [[spaces/dev/x]]"}[space == "ops"]; title != want {
+			t.Errorf("the task of %s: %q, not %q", space, title, want)
 		}
 	}
 }

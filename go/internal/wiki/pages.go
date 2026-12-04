@@ -1186,12 +1186,16 @@ func (wk *Wiki) rewriteLinksSeenBy(text, oldSlug, newSlug, source, section strin
 // oldSlug follow it (to a section of newSlug: RewritePageLinks): each such
 // page with its links re-pointed, from the text over gives it where it
 // gives one (the page appended to; nil: the note, gone), for writeFiles;
-// and the pages that couldn't be read. The tasks' links follow by
-// taskReferences.
+// and the pages that couldn't be read. Only the pages of newSlug's place
+// are rewritten (linksInto). The tasks' links follow by taskReferences.
 func (wk *Wiki) referenceWrites(oldSlug, newSlug, section string, over map[string]*string) ([]fileWrite, []error) {
 	var files []fileWrite
 	var errs []error
+	into := wk.linksInto(map[string]string{oldSlug: newSlug})
 	for _, p := range wk.pagesToRewrite() {
+		if !into[wk.PlaceOf(p.Slug)] {
+			continue
+		}
 		given, ok := over[p.Path]
 		content := deref(given)
 		if ok && given == nil {
@@ -1211,12 +1215,34 @@ func (wk *Wiki) referenceWrites(oldSlug, newSlug, section string, over map[strin
 	return files, errs
 }
 
-// taskReferences rewrites the links to oldSlug in every task (to a section
-// of newSlug, as referenceWrites the pages'); returns the files it changed.
+// taskReferences rewrites the links to oldSlug in the tasks of newSlug's
+// place (to a section of newSlug, as referenceWrites the pages'; linksInto);
+// returns the files it changed.
 func (wk *Wiki) taskReferences(oldSlug, newSlug, section string) ([]string, error) {
+	into := wk.linksInto(map[string]string{oldSlug: newSlug})
 	return wk.RenamePageRefs(func(owner Owner, text string) string {
-		return wk.rewriteLinksSeenBy(text, oldSlug, newSlug, "", section, wk.TaskReaders(owner))
+		readers := wk.TaskReaders(owner)
+		if !into[readers] {
+			return text
+		}
+		return wk.rewriteLinksSeenBy(text, oldSlug, newSlug, "", section, readers)
 	})
+}
+
+// linksInto: the places whose pages and tasks the links to moved pages
+// (old → new slug) follow into: the places the pages are in after the
+// move, the space each enters (one, for every move Zonewiki makes). The
+// links elsewhere keep the old address, a page no one there finds any
+// more: rewritten, they would tell the readers of another space where
+// the page went (a space's name they may not know), and be written in
+// the mover's name where the mover may not write (docs/spec/spaces.md,
+// What a move does to links).
+func (wk *Wiki) linksInto(moves map[string]string) map[Place]bool {
+	into := map[Place]bool{}
+	for _, n := range moves {
+		into[wk.PlaceOf(n)] = true
+	}
+	return into
 }
 
 // keepWords: l, a wikilink m re-pointed, with the words m showed as its
@@ -1556,14 +1582,16 @@ func (wk *Wiki) RebaseLinks(text, source, newSource string, moves map[string]str
 // (old → new slug; paths: new slug → its file), points the links to them
 // at the new slugs (pages and tasks) and re-bases the moved pages' own
 // links, every page it writes asked at once (writeFiles): err, a refusal
-// or a move that failed, moves and writes nothing. within, where not nil,
-// is the one place whose pages and tasks are rewritten (those the moved
-// pages are in after the move): who reads anywhere else learns nothing of
-// where they went, and nothing is written there. changed: the files whose
+// or a move that failed, moves and writes nothing. Only the pages and
+// tasks of the place the moved pages enter are rewritten (for a move
+// inside one place: that place's; linksInto): who reads anywhere else
+// learns nothing of where they went, and nothing is written in the
+// mover's name where they may not write. changed: the files whose
 // links changed; linkErr: what failed of those (linkErrors), as a file
 // that can't be read or written doesn't stop the others. first is done
 // once the write may be made, before anything moves (fileWrites.first).
-func (wk *Wiki) moveWithLinks(user Asker, pairs [][2]string, moves, paths map[string]string, within *Place, first func() error) (changed []string, linkErr, err error) {
+func (wk *Wiki) moveWithLinks(user Asker, pairs [][2]string, moves, paths map[string]string, first func() error) (changed []string, linkErr, err error) {
+	into := wk.linksInto(moves)
 	// Each page's links re-based from where it moves to, read before
 	// anything moves, at the path it will be at.
 	var files []fileWrite
@@ -1573,7 +1601,7 @@ func (wk *Wiki) moveWithLinks(user Asker, pairs [][2]string, moves, paths map[st
 		if n, ok := moves[p.Slug]; ok {
 			newSlug, path = n, paths[n]
 		}
-		if within != nil && wk.PlaceOf(newSlug) != *within {
+		if !into[wk.PlaceOf(newSlug)] {
 			continue
 		}
 		content, err := ReadText(p.Path)
@@ -1591,7 +1619,7 @@ func (wk *Wiki) moveWithLinks(user Asker, pairs [][2]string, moves, paths map[st
 	}
 	tasks, err := wk.RenamePageRefs(func(owner Owner, text string) string {
 		readers := wk.TaskReaders(owner)
-		if within != nil && readers != *within {
+		if !into[readers] {
 			return text
 		}
 		for _, o := range SortedKeys(moves) {

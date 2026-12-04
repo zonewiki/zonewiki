@@ -154,7 +154,7 @@ def test_who_writes_in_both_moves_a_page_and_is_asked_first(client, wiki):
     resp = rename(client, "plans", "spaces/dev/plans", confirmed=yes_of(body))
     assert resp.headers["Location"] == "/page/spaces/dev/plans"
     assert (wiki / "spaces/dev/plans.md").exists() and not (wiki / "plans.md").exists()
-    assert "[[spaces/dev/plans|plans]]" in (wiki / "notes/b.md").read_text()             # links follow, in their words
+    assert "See [[plans]]." in (wiki / "notes/b.md").read_text()          # the space it left keeps its links as they were
     # Back to more people, asked too, with who gains it.
     said = asked(client, rename(client, "spaces/dev/plans", "plans"))
     assert said == ("“spaces/dev/plans” will be seen by everyone and admins (the main space). Now @dev sees it. "
@@ -496,10 +496,10 @@ def test_what_those_left_out_keep(client, wiki):
     for path in ("/history/plans", "/page/plans", "/page/_deleted", "/api/search?q=reads", f"/revision/spaces/dev/plans/{first}"):
         body = client.get(path, headers=HOST, follow_redirects=True).get_data(as_text=True)
         assert "Only dev reads this now" not in body, path
-    # The link keeps its words, which are all he reads of it: not the page's path in a folder he doesn't see.
-    assert "[[spaces/dev/plans|plans]]" in (wiki / "notes/b.md").read_text()
+    # The link in the space it left keeps the old name, a page that isn't there: nothing of where it went.
+    assert "See [[plans]]." in (wiki / "notes/b.md").read_text()
     body = client.get("/page/notes/b", headers=HOST).get_data(as_text=True)
-    assert '<span class="wikilink-hidden">plans</span>' in body and "spaces/dev/plans" not in body
+    assert "spaces/dev/plans" not in body
 
 
 def test_a_page_moved_to_fewer_people_takes_its_files_there_not_to_everyone(client, wiki):

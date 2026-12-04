@@ -302,7 +302,7 @@ func TestEveryPageWriteAsksWhatTheGuidePullsIn(t *testing.T) {
 			return err
 		},
 		"a folder's move, its checks skipped": func(wk *Wiki) error {
-			_, _, err := wk.moveFolder(dana, "spaces/ops/f", "notes/f", "Move", nil, nil)
+			_, _, err := wk.moveFolder(dana, "spaces/ops/f", "notes/f", "Move", nil)
 			return err
 		},
 		"a note moved into the wiki": func(wk *Wiki) error {
@@ -503,7 +503,7 @@ func TestARefusedOperationCommitsNothing(t *testing.T) {
 			return err
 		},
 		"a folder's move, its checks skipped": func(wk *Wiki, _ string) error {
-			_, _, err := wk.moveFolder(dana, "spaces/ops/f", "notes/f", "Move", nil, nil)
+			_, _, err := wk.moveFolder(dana, "spaces/ops/f", "notes/f", "Move", nil)
 			return err
 		},
 	} {

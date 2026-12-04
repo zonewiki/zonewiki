@@ -128,8 +128,7 @@ func (wk *Wiki) moveFolderInto(user Asker, from, folder string, paths []string, 
 			_, err := wk.keepPendingPages(paths, from+"/")
 			return err
 		}
-		into := wk.PlaceOf(folder + "/page")
-		if _, _, err := wk.moveFolder(user, from, folder, moved, &into, keep); err != nil {
+		if _, _, err := wk.moveFolder(user, from, folder, moved, keep); err != nil {
 			if _, linksOnly := err.(*linksLeft); !linksOnly && !WrittenAnyway(err) {
 				return nil, err // nothing moved
 			}

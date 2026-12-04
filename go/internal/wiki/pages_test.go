@@ -47,7 +47,7 @@ func TestRelinkingReportsWhatFailed(t *testing.T) {
 		t.Error("taskReferences: no error")
 	}
 	from, to := filepath.Join(wk.Cfg.Data, "old-page.md"), filepath.Join(wk.Cfg.Data, "new-page.md")
-	got, linkErr, err := wk.moveWithLinks(AsUser(""), [][2]string{{from, to}}, map[string]string{"old-page": "new-page"}, map[string]string{"new-page": to}, nil, nil)
+	got, linkErr, err := wk.moveWithLinks(AsUser(""), [][2]string{{from, to}}, map[string]string{"old-page": "new-page"}, map[string]string{"new-page": to}, nil)
 	if err != nil || len(got) != 1 || !Exists(to) {
 		t.Errorf("the move and the page's link: %q, %v", got, err)
 	}
@@ -64,7 +64,7 @@ func TestMoveFolderFailingMovesBack(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(wk.Cfg.Data, "b", "two.md", "x"), 0o777); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := wk.moveFolder(AsUser(""), "a", "b", "Move a/ to b/", nil, nil); err == nil {
+	if _, _, err := wk.moveFolder(AsUser(""), "a", "b", "Move a/ to b/", nil); err == nil {
 		t.Fatal("no error")
 	}
 	for _, slug := range []string{"a/one", "a/two"} {

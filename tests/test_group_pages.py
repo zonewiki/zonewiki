@@ -526,12 +526,13 @@ def test_a_commit_of_ones_own_names_the_folder_as_it_likes(client, wiki, folder,
 
 def test_a_write_of_someone_else_commits_what_lay_there_as_zones(client, wiki):
     """The draft in the group's folder has no known author. bob's rename of
-    a shared page re-points the diary's link in a commit of his: what lay
-    uncommitted in the group's folder is committed first, as Zonewiki's, so his
-    commit carries nothing he doesn't see."""
+    a shared page leaves the diary's link as it is (links follow in the
+    space the page is in alone): what lay uncommitted in the group's folder
+    is committed first, as Zonewiki's, so his commit carries nothing he
+    doesn't see."""
     sign_in(client, "bob")
     assert client.post("/rename/plans", data={"new_name": "plan"}, headers=HOST).status_code == 302
-    assert "[[plan]]" in (wiki / f"{DIARY}.md").read_text()
+    assert "[[plans]]" in (wiki / f"{DIARY}.md").read_text()
     log = git(wiki, "log", "--format=%an|%s", "-n3")
     assert f"|Save {GROUP}/draft" in log and f"bob|Save {GROUP}/draft" not in log
     assert "draft.md" not in git(wiki, "show", "--stat", "--format=", "HEAD")
