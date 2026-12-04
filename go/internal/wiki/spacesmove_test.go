@@ -1585,6 +1585,52 @@ func TestMoveToSpacesDueLeavesAnEmptiedFile(t *testing.T) {
 	}
 }
 
+// A due move (format 2 noted when the users came) whose first write of the
+// journal was cut off, before anything moved: git and the disk show
+// nothing moved, so the journal is none and the move is made.
+func TestMoveToSpacesDueEmptyJournalStartsOver(t *testing.T) {
+	wk := oldLayoutWiki(t)
+	users := wk.Settings().Users
+	wk.Settings().Users = nil
+	wk.usersCame(&Settings{}, &Settings{Users: users}, nil)
+	wk.Settings().Users = users
+	if !Exists(wk.spacesDue()) || fileText(t, wk.formatPath()) != "2\n" {
+		t.Fatal("no due move at format 2")
+	}
+	if err := os.WriteFile(wk.spacesJournal(), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := startMove(t, wk); err != nil || Exists(filepath.Join(wk.Cfg.Data, "private/alice")) {
+		t.Errorf("the start: %v; private/alice/ there %v", err, Exists(filepath.Join(wk.Cfg.Data, "private/alice")))
+	}
+}
+
+// A due move whose folders moved, its journal then found empty: git shows
+// the folders gone from private/ and groups/, so the start stops with what
+// to mend, and the journal stays.
+func TestMoveToSpacesDueEmptyJournalAfterTheFoldersMoved(t *testing.T) {
+	wk := oldLayoutWiki(t)
+	users := wk.Settings().Users
+	wk.Settings().Users = nil
+	wk.usersCame(&Settings{}, &Settings{Users: users}, nil)
+	wk.Settings().Users = users
+	m := beginMove(t, wk)
+	for _, step := range wk.spacesSteps(m)[:3] { // the format, the spaces' files, the folders
+		if err := step(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !Exists(wk.spacesDue()) {
+		t.Fatal("no due move")
+	}
+	if err := os.WriteFile(wk.spacesJournal(), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := startMove(t, wk); err == nil || !strings.Contains(err.Error(), "can't be read") || !Exists(wk.spacesJournal()) {
+		t.Errorf("the start: %v; journal there %v", err, Exists(wk.spacesJournal()))
+	}
+}
+
 // A page in a user's private folder with a name git quotes (not ASCII),
 // not committed: an edit of the users', which leaves an empty journal cut
 // off, as its ASCII twin does.

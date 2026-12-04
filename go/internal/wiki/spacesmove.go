@@ -181,18 +181,20 @@ func (wk *Wiki) dropCutOffJournal() {
 // journalCutOff: the journal is there and empty, with no .before, and the
 // wiki shows that nothing moved: its format on disk is still before
 // spacesFormat (the move's first step writes it, before any folder moves),
-// and git says nothing in the kept folders is gone and nothing changed
-// but in private/ and groups/ (the users' own edits there), so nothing in
-// spaces/.
-// Without git that can't be seen, and an empty journal is never taken as
-// cut off.
+// or is spacesFormat with a move due (noted when the users came, so no
+// sign of the move's steps), and git says nothing in the kept folders is
+// gone and nothing changed but in private/ and groups/ (the users' own
+// edits there), so nothing in spaces/. Nothing moves before the journal
+// is written (moveToSpaces: before it only the spaces' files and a commit
+// of the users' drafts). Without git that can't be seen, and an empty
+// journal is never taken as cut off.
 func (wk *Wiki) journalCutOff() bool {
 	j := wk.spacesJournal()
 	b, err := os.ReadFile(j)
 	if err != nil || strings.TrimSpace(string(b)) != "" || Exists(j+".before") || !wk.Cfg.GitEnabled {
 		return false
 	}
-	if format, err := wk.readWikiFormat(); err != nil || format >= spacesFormat {
+	if format, err := wk.readWikiFormat(); err != nil || format > spacesFormat || format == spacesFormat && !Exists(wk.spacesDue()) {
 		return false
 	}
 	// -z: each path as it is, not quoted (a name not in ASCII), one entry
