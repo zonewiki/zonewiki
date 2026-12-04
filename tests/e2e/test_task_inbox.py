@@ -438,8 +438,8 @@ def test_ranking_in_my_tasks_leaves_the_lists_order_alone(alice):
 def test_a_file_attached_in_the_dialog_is_the_tasks(alice, wiki):
     """A file attached to a new task is uploaded for an id the dialog makes
     up, and the task is created with that id: its files are kept by the task
-    (_tasks/files/<id>/), so they are seen by who sees it. An existing task's
-    go by its id."""
+    in its space (here her own: a new task is in her Inbox), so they are
+    seen by who sees it. An existing task's go by its id."""
     alice.goto("/tasks?list=team")
     alice.keyboard.press("c")
     alice.keyboard.press("t")
@@ -452,7 +452,8 @@ def test_a_file_attached_in_the_dialog_is_the_tasks(alice, wiki):
     id = re.search(r"files/([0-9a-f-]{36})/", notes.input_value()).group(1)
     modal.get_by_role("button", name="Save").click()
     wait_for(alice, "With a file", id=id)
-    assert (wiki.root / "_tasks/files" / id / "_assets/notes.txt").read_bytes() == b"hello"
+    assert (wiki.root / "spaces/~alice/_tasks/files" / id / "_assets/notes.txt").read_bytes() == b"hello"
+    assert not (wiki.root / "_tasks/files" / id).exists()
     # An edited task's files go by its id.
     alice.goto("/tasks?view=open&group=none")
     modal = open_edit(alice, "With a file")
