@@ -652,7 +652,7 @@ func (wk *Wiki) groupSpacesWhenUsersCame(m *spacesMove) {
 	}
 	err := wk.writeGroupFirstLists(m.Spaces)
 	for _, g := range SortedKeys(m.Spaces) {
-		wk.noteDueSpaceFile(g, true)
+		wk.noteDueSpaceFile(g, "")
 	}
 	if err != nil {
 		Logf("the groups' spaces' files can't be written as the users come (%v): Zonewiki's next start writes them", err)
@@ -661,12 +661,14 @@ func (wk *Wiki) groupSpacesWhenUsersCame(m *spacesMove) {
 
 // noteDueSpaceFile: the space name's file as it is now noted in the mark
 // of a move due (Written), which the move then keeps as it is: by the
-// users' coming (add), for a file it wrote; and by each write of
-// Zonewiki's since (editSpaceFile, rewriteSpaceMembers), for a file the
-// mark names already, so the owners' changes are kept too, and a change
-// by hand isn't. Nothing without a mark; one that can't be written is said
-// in the log, and the move then judges the file as one it didn't write.
-func (wk *Wiki) noteDueSpaceFile(name string, add bool) {
+// users' coming (was empty), for a file it wrote; and by each write of
+// Zonewiki's since (editSpaceFile, rewriteSpaceMembers, under the space's
+// lock), for a file whose text before that write (hashed was) is the one
+// the mark notes, so the owners' changes are kept too, and a change by
+// hand isn't, nor is one Zonewiki wrote onto it later. Nothing without a
+// mark; one that can't be written is said in the log, and the move then
+// judges the file as one it didn't write.
+func (wk *Wiki) noteDueSpaceFile(name, was string) {
 	if !Exists(wk.spacesDue()) {
 		return
 	}
@@ -677,11 +679,11 @@ func (wk *Wiki) noteDueSpaceFile(name string, add bool) {
 	}
 	defer unlock()
 	mark, due := wk.readSpacesDue()
-	if !due || !add && mark.Written[name] == "" {
+	if !due || was != "" && mark.Written[name] != was {
 		return
 	}
 	hash := fileHash(wk.StatePath(spaceFilesDir, name))
-	if hash == "" && add {
+	if hash == "" && was == "" {
 		return
 	}
 	if mark.Written == nil {

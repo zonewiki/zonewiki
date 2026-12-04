@@ -517,8 +517,9 @@ func (wk *Wiki) editSpaceFile(by, name string, edit func(f *settingsfile.File, w
 		return err
 	}
 	defer unlock()
-	f, was := settingsfile.Empty(), Space{Name: name, Title: defaultTitle(name)}
+	f, was, wasHash := settingsfile.Empty(), Space{Name: name, Title: defaultTitle(name)}, ""
 	if b, err := os.ReadFile(path); err == nil {
+		wasHash = textHash(string(b))
 		if f, err = settingsfile.Parse(spaceFileName(name), string(b), spaceKeys); err != nil {
 			return Refuse(msgSpaceFileBroken, spaceFileName(name), err)
 		}
@@ -537,7 +538,9 @@ func (wk *Wiki) editSpaceFile(by, name string, edit func(f *settingsfile.File, w
 	if err := atomicfile.WriteOwnerOnly(path, f.Text()); err != nil {
 		return err
 	}
-	wk.noteDueSpaceFile(name, false)
+	if wasHash != "" {
+		wk.noteDueSpaceFile(name, wasHash)
+	}
 	return wk.appendSpaceLog(line)
 }
 

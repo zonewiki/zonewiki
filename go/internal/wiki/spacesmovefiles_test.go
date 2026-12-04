@@ -372,6 +372,18 @@ func TestMoveToSpacesDueKeepsOnlyWhatTheUsersComingWrote(t *testing.T) {
 			t.Errorf("ops's file: %q", got)
 		}
 	})
+	t.Run("changed by hand, then by Zonewiki", func(t *testing.T) {
+		wk := oldLayoutWiki(t)
+		usersComeWhileRunning(wk)
+		write(t, wk, "ops", "members = @ops:writes, bob:owns, everyone:writes\n")
+		wk.takeSpacesNow()
+		if err := wk.SetSpaceTitle("bob", "ops", "Operations"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := startMove(t, wk); err == nil || !strings.Contains(err.Error(), ".zone/spaces/ops is there already and says other") {
+			t.Errorf("the start: %v; ops's file %q", err, spaceFileText(wk, "ops"))
+		}
+	})
 	t.Run("a journal from before", func(t *testing.T) {
 		wk := oldLayoutWiki(t)
 		m, err := wk.planSpacesMove(wk.Settings(), 1)
