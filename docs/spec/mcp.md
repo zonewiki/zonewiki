@@ -603,7 +603,7 @@ A task through `CreateTask`, the same code as `POST /api/tasks`.
 | Argument | Takes |
 |----------|-------|
 | `assignee` | With users (`update_task` takes it too): who does it, a user name, `me` or `none` (Assigning tasks in `docs/spec/users.md`). |
-| `list` | The list the task goes in, by its name as `list_tags` gives it, `""` or `inbox` for the Inbox (`update_task` takes it too). |
+| `list` | The list the task goes in, by its address as `list_tags` gives it (`todo` the main space's, `recipes/todo` a space's, `private/todo` the user's own: A list's address in `docs/spec/tasks.md`), `""` or `inbox` for the Inbox (`update_task` takes it too). |
 | `due`, `start` | The deadline and the start: `YYYY-MM-DD` or a date word (Dates, below). |
 | `repeat` | daily/weekly/monthly/yearly/none; `repeat_every` 1–999. |
 | `position`, `after`, `before` | Its place in the manual order: `top` or `bottom`, or right after or before a task (its id), one of the three (A task's place in the order, below; `update_task` takes them too). |

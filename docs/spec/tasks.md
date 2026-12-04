@@ -1747,10 +1747,11 @@ The Updates page has **Mark all read** beside its heading (Updates).
 #### Renaming a list
 
 **Rename…** (`#list-rename-dialog`; `POST /tasks/rename-list` with `list` and `new_name`; `RenameListOp`) changes in one commit (`Rename list #shop to #food`) the list's name in its registry, the `list` of its tasks (open, closed, archived), the users' pins of it, and where pages and tasks' text name it: the `list=` of `[[tasks: …]]` embeds and the `?list=` of links to `/tasks`.
+Only what names that list is rewritten, by its address (A list's address): an embed is read in its page's space, a link to `/tasks?list=` (and a pin) as where there is no page, so a plain `todo` on a page of `recipes` is `recipes/todo` and is renamed with it, and the main space's `todo` or another space's stays; the new name keeps the spelling the text had (`main/todo` becomes `main/chores`, `todo` `chores`).
 Code stays as written, and so do a tag of that name, `tag=` and `#word` in prose.
 An assistant renames a list with `rename_task_list`, the same operation.
-A name of a list you see is refused: two lists become one by deleting one into the other.
-A shared list's name is everyone's, so the rename reaches the pins of everyone who sees the list, and the pages and tasks' text of every space the renamer writes in (one who has a private list of the old name keeps their embeds of it); a space they aren't in keeps the old name, as nothing is written there in their name. A private list's only its owner's.
+A name the list's space has already is refused: two lists become one by deleting one into the other.
+A shared list's name is everyone's, so the rename reaches the pins of everyone who sees the list, and the pages and tasks' text of every space the renamer writes in ; a space they aren't in keeps the old name, as nothing is written there in their name. A private list's only its owner's.
 Refused with nothing changed: a tasks file, a registry or a page that can't be read.
 Text not yet in git is committed first (`keepPendingPages`).
 
