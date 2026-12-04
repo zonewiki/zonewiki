@@ -152,3 +152,29 @@ func TestNoListIsMadeGeneralByHand(t *testing.T) {
 		}
 	}
 }
+
+// With the main space's general there, a plain general names it alone, as
+// it always did (a list's name was one across the spaces): a start without
+// the mark (lost, or a wiki that ran Zonewiki since) leaves such a pin.
+func TestAPinOfGeneralStaysWithTheMainSpacesGeneral(t *testing.T) {
+	wk := importOpWiki(t)
+	makeGeneral(t, wk, taskmodel.GroupOwner("dev"))
+	makeGeneral(t, wk, taskmodel.SharedOwner)
+	mustList(t, wk, "alice", "mine", true)
+	own := taskmodel.UserOwner("alice")
+	reg := wk.TaskFiles.ReadLists(own)
+	reg.Pinned, reg.PinsSet = []string{"general"}, true
+	if _, err := wk.TaskFiles.WriteListsOf(own, reg); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(wk.spaceGeneralPinsPath()); err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	wk.SetUpTasks()
+	if got := wk.TaskFiles.ReadLists(own).Pinned; !slices.Equal(got, []string{"general"}) {
+		t.Errorf("alice's pins: %v", got)
+	}
+	if !Exists(wk.spaceGeneralPinsPath()) {
+		t.Error("no mark")
+	}
+}

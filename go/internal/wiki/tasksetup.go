@@ -55,12 +55,20 @@ func (wk *Wiki) spaceGeneralPinsPath() string { return wk.StatePath("space-gener
 // such space, A–Z, as their lists had it then; who can sign in, as
 // PlaceSeers asks): it is renamed to the
 // space's ref (dev/general), so it keeps naming that list and not the main
-// space's. In one commit by Zonewiki; then the mark. Pages that name
+// space's; none while the main space has a general, which a pin of
+// general named then too (a list's name was one across the spaces), so a
+// start without the mark changes nothing there. In one commit by
+// Zonewiki; then the mark. Pages that name
 // general are left: they name the main space's.
 func (wk *Wiki) repinSpaceGenerals() error {
 	wk.TaskFiles.Lock()
 	defer wk.TaskFiles.Unlock()
 	spaceOf := map[string]Owner{} // a user's first space with a general
+	if wk.TaskFiles.ReadLists(taskmodel.SharedOwner).Find(GeneralListName) != nil {
+		// A list's name was one across the spaces: with the main space's
+		// general there, a pin of general names it.
+		return os.WriteFile(wk.spaceGeneralPinsPath(), nil, 0o666)
+	}
 	for _, o := range spaceListOwners(wk.madeSpacesOnDisk()) {
 		if o.Shared() || wk.TaskFiles.ReadLists(o).Find(GeneralListName) == nil {
 			continue
