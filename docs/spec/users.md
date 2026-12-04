@@ -1496,7 +1496,7 @@ A visitor of a public wiki is in no made space.
 **To anyone else it isn't there**: opening or changing a page of the group (view, editor, history, a version, a diff, the preview, a save, a rename into or out of it, a delete, a restore) is a 404, as for no page at all, by every route and MCP tool.
 Its pages are left out of search, the page list, Deleted Pages, the uncommitted list, Backlinks, Links to and Related, and a link to one renders as its words; a commit message that names one says "a group's page" (`HideNames`).
 What the history holds in `groups/<group>/` from before `spaces/` is its members' as the folder is, and no one else's (History from before spaces/, in Private pages above).
-A rename or a new page aimed at a group you aren't in is refused with "that folder is a group's you aren't in", which says nothing of whether there is such a group.
+A rename or a new page aimed at a group you aren't in is refused with "that folder is a space's you aren't in", which says nothing of whether there is such a group.
 
 **The folder is its space's whoever is in it**: `spaces/nobody/`, whose list takes in no one (no file, a file that can't be read, a group nobody is in), is seen by no one, and so is anything in `spaces/` outside a space's or a user's folder (a page in `spaces/` itself, a folder no space can be named as, `spaces/main/`, `spaces/private/`, `spaces/everyone/`, `spaces/admins/`).
 Zonewiki logs each such entry when it starts (`StraySpaces`; a user's folder of no user is `StrayPrivate`'s).
@@ -1708,7 +1708,7 @@ Whoever writes a page can delete it, and whoever reads it can copy it, so such a
 A viewer and a connection that only reads move nothing; a connection given only some of its user's spaces moves nothing between one it was given and one it wasn't.
 A guide keeps its rule through a move: a page goes to a guide's name, leaves one, or a folder holding one moves, only by who may write that guide (`adminsOnly` in `CanWrite`).
 
-To whoever doesn't write in a space the move reads as one to a space that isn't there ("“spaces/ops/plans”: that folder is a group's you aren't in", whether or not there is such a group), or of a page that isn't there: the refusal names nothing they don't see.
+To whoever doesn't write in a space the move reads as one to a space that isn't there ("“spaces/ops/plans”: that folder is a space's you aren't in", whether or not there is such a space), or of a page that isn't there: the refusal names nothing they don't see.
 A folder's move skips the pages its mover doesn't see, so a folder of a space they aren't in is no folder to them, and `spaces/` itself, which holds others' spaces too, is refused without saying what is in it.
 
 ### What the question says
@@ -1756,7 +1756,7 @@ The dialog says under its fields who sees the task ("Private: only you see this 
 Cards of private tasks show 🔒 (`.task-private`).
 
 **A new task is private until it is filed**: from New task, `c t` or an assistant's `create_task` without a list it is in its maker's Inbox (The Inbox in `docs/spec/tasks.md`).
-The dialog says so under the title: "Adds to your Inbox: only you see it.", for a shared list "Adds to the list team: everyone sees it.", and for a group's list "Adds to the list hiring: only the group hiring sees it."
+The dialog says so under the title: "Adds to your Inbox: only you see it.", for a shared list "Adds to the list team: the main space sees it.", and for a made space's list "Adds to the list hiring: only the space hiring sees it."
 
 **A shared task can't be made private**: your private lists and your Inbox are off in its List field, and the API and `update_task` answer 400, "A shared task stays shared" for a private list, "A shared task is always in a list: move it to another shared list" for the Inbox (`ErrSharedListed`).
 **A tag never moves a task**: adding a tag with a private list's name to a task, in the modal, a batch or `update_task`, leaves it where it is; such a tag on a shared task shows to everyone, as any tag.
@@ -1852,7 +1852,7 @@ Type `@` (everyone, yourself first) or the start of a name; Tab or Enter complet
 `me` is yourself.
 A name that is no user who can be assigned is not saved: the dialog stays open and the field says so.
 On a private task another name asks for a shared list (`askForList`): the List field is marked (`.task-prop-warn`) and lets only the shared lists that person sees be chosen, the line under the fields says why ("A task for bob needs a shared list: choose one in List."; `#task-edit-list-note`, `.task-edit-target-warn`; under the title of a new task, Where a new task goes in `docs/spec/tasks.md`), and Save without one says so on the List field.
-With the list chosen the line says who will see the task and that it can't be made private again ("Everyone who uses the wiki will see and change this task. …", for a group's list "The members of the group hiring will see and change this task. …"), and Save sends the list, `share` and the name together.
+With the list chosen the line says who will see the task and that it can't be made private again ("Who is in the main space will see and change this task. …", for a made space's list "The members of the space hiring will see and change this task. …"), and Save sends the list, `share` and the name together.
 The name taken off, or your own typed, the task is yours again and nothing is asked; a task taken back to a private list before Save loses your name as one it keeps.
 A new task starts with the one user the filter names (`@anna` or `@me`; `filterDefaultAssignee`), as it starts with the filter's tags.
 

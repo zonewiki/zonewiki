@@ -54,7 +54,7 @@ Under the search box:
 | Filter | Shows |
 |--------|-------|
 | **All** · **Pages** · **Tasks** · **Notes** | Everything, or only pages, tasks or notes |
-| **Where**: **Anywhere**, **Everyone's**, **🔒 Private**, **👥** a space | Only what is in the main space, only your private things, or only a space's (in a wiki with users) |
+| **Where**: **Anywhere**, **The main space** (or its title), **🔒 Private**, **👥** a space | Only what is in the main space, only your private things, or only a space's (in a wiki with users) |
 
 A filter writes itself into the search box: click **Tasks** and `is:task` is added to your words, pick **👥 dev** and `in:dev`.
 You can type these yourself too, and the filters follow what you type.

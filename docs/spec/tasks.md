@@ -112,7 +112,7 @@ The task has no start date: it is planned by whoever takes it.
 "A point on a page is for its readers: choose a list in List.", the Inbox and your private lists off ("Only you see it: a point on a page is for its readers"), and Save without one says so.
 Nothing is chosen for you.
 Who sees the point is who sees its list, not who sees the page: a point on everyone's page in your group's list is your group's.
-On a group's page, a list that others see says so under the title: "Adds to the list team: everyone sees it. That is more people than see the page (the group dev)."
+On a group's page, a list that others see says so under the title: "Adds to the list team: the main space sees it. That is more people than see the page (the space dev)."
 (another group's list: "Not the same people as see the page (the group dev).").
 Nobody is told by a point alone: name who should answer in **Assignee**, or with `@name` in the text (Mentions), or let them follow the list (Following a list).
 
@@ -442,7 +442,7 @@ A card there doesn't repeat who has it (a former assignee's name still shows, st
 
 The **Inbox** is always there, first; a list without tasks in the view has no section (**m** moves a task to any list).
 A drop moves the task (`moveTasks`, the function Move to list… uses, with its undo).
-A private task dropped on a shared list asks first ("Share this task?", `#task-share-modal`, `confirmShare`: everyone will see it, and it can't be made private again), and is then assigned to you, as the move dialog does it;
+A private task dropped on a shared list asks first ("Share this task?", `#task-share-modal`, `confirmShare`: who is in its space will see it, and it can't be made private again), and is then assigned to you, as the move dialog does it;
 a shared task is never taken by a private list or, with users, the Inbox ("A shared task stays shared": the section doesn't light up, `refusesDrop`);
 a task leaving a group's list for one more people see asks the same (Moving a task to fewer or more people).
 A card there has no list chip.
@@ -793,7 +793,7 @@ A name that won't do is said in that dialog; Cancel or Esc leaves the field as i
 A new task starts in the list of the view it was made in, else in the Inbox (Where a new task goes); choosing another moves the task.
 
 A task is as private as its list (Private lists): for a shared task your private lists are off.
-Under the fields a line says who will see the task when that changes or is private (`syncListNote`): "Private: only you see this task." for a task in a private list or your Inbox (a new task says who sees it under its title instead), "Everyone who uses the wiki will see and change this task. It can’t be made private again." for a private task about to leave for a shared list (Save then sends `share`), and the lines of a task leaving a group's list (Moving a task to fewer or more people).
+Under the fields a line says who will see the task when that changes or is private (`syncListNote`): "Private: only you see this task." for a task in a private list or your Inbox (a new task says who sees it under its title instead), "Who is in the main space will see and change this task. It can’t be made private again." for a private task about to leave for a list of the main space ("The members of the space hiring …" for a made space's) (Save then sends `share`), and the lines of a task leaving a group's list (Moving a task to fewer or more people).
 A shared list for a task of yours also puts your name in Assignee, once (`sharedByEdit`): it stays in your My tasks unless you take the name off.
 
 #### Tab order in the dialog
@@ -1570,7 +1570,7 @@ Tags go across lists: `[[tasks: tag=sam]]` on Sam's page shows every task tagged
 **New list…** (`#list-new-dialog`; `POST /tasks/new-list`, `CreateListOp` in `go/internal/wiki/tasklists.go`) asks for the list's name and makes it: an entry in the registry, in one commit (`Create list #shop`).
 A name can't hold `[ ] , | = / "`, a backslash or a control character (`checkListName`; a space or line break becomes `-`).
 No page is written.
-With users the dialog has **For**, as `/new` and Import pages have (`list_for_select`): **Everyone who uses this wiki**, each group you are in ("@dev: its members see it": A group's lists), or **Only you** (a private list).
+With users the dialog has **For**, as `/new` and Import pages have (`list_for_select`): **The main space: its members see it** (the main space's title instead where one is set and you are in it: `MainLabel`), each other space you are in ("dev: its members see it": A group's lists), or **Only you** (a private list).
 Then the list opens (`/tasks?list=<name>`).
 Nothing else changes by it: new tasks still go to the Inbox, and the tasks there stay.
 
@@ -1628,12 +1628,12 @@ You make one with **New list…** (For: a group you are in; an assistant's `crea
 A group is offered only to who is in it (`cleanGroup`): a list they moved elsewhere they wouldn't see.
 A private list goes to a group with **Make shared…**, whose For offers your groups beside everyone (`ShareListOp`), never through everyone on the way.
 
-A move to fewer people asks when it takes tasks out of someone's sight (`AskError` from `SetListPlaceOp`): with open tasks there assigned to people not in the group, the dialog comes back saying so, "3 open tasks here are assigned to bob, dana, who will no longer see the list. The tasks keep their names and count as unassigned here, to hand on; in the group again, they are theirs as before. Save again to go on." (`for_to`, the place alone, from which the page puts the question again; a hidden `confirm`, the place and the question's digest, `wiki.ConfirmValue`); Save again moves it, unless the question changed since (another task given to someone outside), which asks again.
+A move to fewer people asks when it takes tasks out of someone's sight (`AskError` from `SetListPlaceOp`): with open tasks there assigned to people not in the group, the dialog comes back saying so, "3 open tasks here are assigned to bob, dana, who will no longer see the list. The tasks keep their names and count as unassigned here, to hand on; in the space again, they are theirs as before. Save again to go on." (`for_to`, the place alone, from which the page puts the question again; a hidden `confirm`, the place and the question's digest, `wiki.ConfirmValue`); Save again moves it, unless the question changed since (another task given to someone outside), which asks again.
 With nobody's task at stake it asks nothing.
 
 #### Assigning in a group's list
 
-Its tasks are given only to the group's members (`applyAssignee`: "bob isn't in the group hiring: a task of its list #hiring is given to one of its members"): Assign…, the Assignee field and the title's `@name` offer them (`members` in the lists a page carries, `listMembers`, `assignableIn` in `tasks.js`), and a mention of anyone else is text: no news, no mail.
+Its tasks are given only to the group's members (`applyAssignee`: "bob isn't in the space hiring: a task of its list #hiring is given to one of its members"): Assign…, the Assignee field and the title's `@name` offer them (`members` in the lists a page carries, `listMembers`, `assignableIn` in `tasks.js`), and a mention of anyone else is text: no news, no mail.
 
 Who no longer sees the list no longer has its tasks (`assigneeGone` in `go/internal/wiki/tasksyntax.go`, `TasksCore.assigneeGone` with `people.members`): someone who left the group, a list moved to a group they aren't in.
 The task keeps the name and **counts as no one's**, as the task of someone who can no longer be given tasks does: the name struck through on the card ("Assigned to bob, who doesn't see this list anymore: it counts as no one's") and in the dialog, under Unassigned By person, in the list's "N unassigned", found by `@none` and still by `@bob`, said so to an assistant; so it comes up where the team looks for what nobody has, and is handed on.
@@ -1642,7 +1642,7 @@ Nobody is unassigned by it: back in the group, their tasks are theirs as before.
 
 #### Moving a task to fewer or more people
 
-A task that leaves a group's list for an everyone's one says who will see it (`widens` in `tasks.js`), as sharing a private task does: the move dialog's row reads "everyone will see it", the edit dialog's line "Everyone who uses the wiki will see and change this task. Now only the members of the group hiring do.", and a drop on the other list's section (By list) asks first (`confirmShare` with the list it leaves).
+A task that leaves a made space's list for one of the main space says who will see it (`widens` in `tasks.js`), as sharing a private task does: the move dialog's row reads "more people will see it", the edit dialog's line "Who is in the main space will see and change this task. Now only the members of the space hiring do.", and a drop on the other list's section (By list) asks first (`confirmShare` with the list it leaves).
 
 Into a list fewer people see it goes only by who made it, or an admin (`taskLosers`, `mayNarrowTask` in `go/internal/wiki/tasks.go`), as a page goes to fewer people: a group's list that someone who sees the task now is not in.
 The edit dialog's line names them ("bob, dana will no longer see this task: fewer people see that list."; for anyone else "… would no longer see this task: only who made it, or an admin, moves it to a list fewer people see."), the move dialog's row reads "fewer people will see it" (`narrows` in `tasks.js`), and the server refuses anyone else (403).
@@ -1756,7 +1756,7 @@ Without users it is the wiki's: the tasks in no list, in the shared files.
 **Filing** is moving a task to a list: the List field, **Move to list…**, `m`.
 Into a shared list that shares it (`share`), and Zonewiki then **assigns it to you** unless the write says who has it (`sharedBy`, whatever door shares it: Private tasks in `docs/spec/users.md`; the dialog shows the name, to be taken off; the move dialog sends it), so what was yours stays in your My tasks unless you say otherwise.
 
-Its view is `/tasks?list=inbox`, headed **Inbox** (with 🔒 with users), the second pill of the list switcher; a line under the heading says what it is for ("New tasks land here, and only you see them. Move one to a list to file it; in a shared list everyone sees it.", without users "New tasks land here, in no list. Move one to a list to file it.").
+Its view is `/tasks?list=inbox`, headed **Inbox** (with 🔒 with users), the second pill of the list switcher; a line under the heading says what it is for ("New tasks land here, and only you see them. Move one to a list to file it; in a shared list who is in its space sees it.", without users "New tasks land here, in no list. Move one to a list to file it.").
 It is All tasks narrowed: All tasks' settings (the tab, Plan, the limit), no settings dialog of its own, a locked chip **Inbox** in the filter field (the filter word `list:inbox`), and a new task made there is in the Inbox.
 A task filed from there leaves the view, with the notice a list's view has.
 On a page, `[[tasks: list=inbox]]` shows whoever looks their own.
@@ -1924,13 +1924,13 @@ Pins in the shared registry from before the wiki had users (or from an older Zon
 
 ### Where a new task goes
 
-The edit dialog of a new task says it under the title (`.task-edit-target`, `syncTarget` in `js/taskmodal.js`), and with users who sees it: "Adds to your Inbox: only you see it.", "Adds to the list team: everyone sees it.", "Adds to the list hiring: only the group hiring sees it." (a group's list), "Adds to the list diary: only you see it."; without users "Adds to the Inbox." or "Adds to the list shop.".
+The edit dialog of a new task says it under the title (`.task-edit-target`, `syncTarget` in `js/taskmodal.js`), and with users who sees it: "Adds to your Inbox: only you see it.", "Adds to the list team: the main space sees it.", "Adds to the list hiring: only the space hiring sees it." (a made space's list), "Adds to the list diary: only you see it."; without users "Adds to the Inbox." or "Adds to the list shop.".
 It follows the List field, and a `#word` in the title that names a list (Quick-add: `#shop` puts the task in the list shop, the first such word; the others are tags).
 Hidden when editing a task and for several titles at once.
 
 **A task for someone else needs a shared list** (with users; `askForList`): a private task is yours alone, so on a new task in the Inbox or a private list, naming someone else (the Assignee field; the title's `@name` and a view's `assignee=` while the task is in the Inbox that nobody chose a list for, `autoInbox`) makes the List field ask for one.
 The line says why, in the warning's colour: "A task for bob needs a shared list: choose one in List." ("someone else" while the name is half typed).
-**The List field is where the list is chosen**: it is marked in the same colour (`.task-prop-warn`), shown if it wasn't, and only the lists that person sees can be chosen in it: the Inbox and your private lists are off, and a group's list they are none of (its tooltip says so: "bob isn't in the group hiring, whose list it is"); **New list…** stays, and makes a shared one unless you tick Private.
+**The List field is where the list is chosen**: it is marked in the same colour (`.task-prop-warn`), shown if it wasn't, and only the lists that person sees can be chosen in it: the Inbox and your private lists are off, and a group's list they are none of (its tooltip says so: "bob isn't in the space hiring, whose list it is"); **New list…** stays, and makes a shared one unless you tick Private.
 The line has no picker of its own (it had the lists as buttons until 2026-11: a second one beside the field).
 A task being edited asks the same, the line under its fields (A private task is yours in `docs/spec/users.md`).
 **Nothing is chosen for you**: a task goes where somebody looked, and no list is remembered from the last task.
@@ -1951,7 +1951,7 @@ A click on a row moves the tasks at once (↑/↓ go through the rows, Enter pic
 The move sets each task's list in one `batch-update`; its tags stay.
 The row of the list every selected task is in is ticked and has the focus; a list only some are in says how many ("1 of 3").
 
-A task is as private as its list (Private lists): the rows of your private lists, and with users the Inbox's, are off while a shared task is selected ("a shared task stays shared"), and a row that would take a private task to a shared list says so ("shares it with everyone", for a group's list "shares it with the group hiring"; with users "…, assigned to you") and sends `share`; Zonewiki gives it to you: a task of yours that you file stays in your My tasks (assign it to no one, or someone, afterwards).
+A task is as private as its list (Private lists): the rows of your private lists, and with users the Inbox's, are off while a shared task is selected ("a shared task stays shared"), and a row that would take a private task to a shared list says so ("shares it with the main space", for a made space's list "shares it with the space hiring"; with users "…, assigned to you") and sends `share`; Zonewiki gives it to you: a task of yours that you file stays in your My tasks (assign it to no one, or someone, afterwards).
 Rows for a list more or fewer people see say so too (Moving a task to fewer or more people).
 
 One undo puts every task back in its list ("3 tasks moved to list “work”", "3 tasks moved to the Inbox"), but those that were private and are shared now: that can't be taken back, so a move of only such tasks has a notice and no undo.
@@ -1967,7 +1967,7 @@ A click shares the tasks there and makes them bob's in one write (`giveTasks`); 
 
 **New list…**, the last row, makes a list and moves the tasks into it, so the dialog is there with no list too (then Inbox, ticked, and New list…).
 The rows give way to the list's name (`.bulk-list-form`, `#bulk-list-name`), **Create and move** (or Enter) and **Back**; a name that won't do is said under it and the dialog stays ("There is a list #shop already").
-With users it asks **Private: only you see it and its tasks** (`#bulk-list-private`): off and not to be ticked while a shared task is selected, ticked when every selected task is private, so no task is shared by not looking; unticked with a private task selected, a line says that everyone will see it and that it can't be made private again.
+With users it asks **Private: only you see it and its tasks** (`#bulk-list-private`): off and not to be ticked while a shared task is selected, ticked when every selected task is private, so no task is shared by not looking; unticked with a private task selected, a line says that who is in the space of the list will see it and that it can't be made private again.
 The list is made as New list… on the Tasks page makes it (`POST /api/tasks/lists`, `apiNewList`: `CreateListOp`), pinned, last, in a commit of its own before the move's, and the page stays: every task list on it knows the new list at once (the `zone:list-made` event, `tasks.js`), and on `/tasks` the list switcher (the row and the left column) is drawn again with it (`js/listsrow.js`).
 The toast says "3 tasks moved to the new list “shop”"; its undo takes the tasks back and leaves the list, which **Delete…** removes.
 

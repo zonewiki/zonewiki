@@ -210,7 +210,7 @@ With several users, a list is in a place, as a page is, and **For** in **New lis
 
 | For | Who sees it and its tasks |
 |-----|---------------------------|
-| **Everyone who uses this wiki** | everyone |
+| **The main space: its members see it** (or its title) | the main space's members, everyone unless it was narrowed |
 | **dev: its members see it** (one of your spaces, by its title, 👥) | the space's members; the list is kept in the space's folder |
 | **Only you** (🔒) | you alone |
 
