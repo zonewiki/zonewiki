@@ -8,8 +8,8 @@ import (
 )
 
 // Where a task app's settings dialog writes is asked of what it writes:
-// the page's embed of who may write the page, All tasks' of who may write
-// the shared tasks, a list's own settings of who may manage the list; with
+// the page's embed of who may write the page, All tasks' of who owns the
+// main space (bob, an admin: admins:owns), a list's own settings of who may manage the list; with
 // none of them, there is no dialog.
 func TestWhereAnEmbedsSettingsGo(t *testing.T) {
 	wk := wikitest.New(t, nil)
@@ -29,6 +29,10 @@ func TestWhereAnEmbedsSettingsGo(t *testing.T) {
 		t.Errorf("an embed on a page she may not write: %+v", at)
 	}
 	all := embed("view=open", -1)
+	wk.Settings().Users["bob"].Role = wiki.RoleAdmin
+	if at := web(wk).embedSettingsFor(alice, all, "", wiki.ListInfo{}, false); at != nil {
+		t.Errorf("All tasks for who writes in the main space and doesn't own it: %+v", at)
+	}
 	if at := web(wk).embedSettingsFor(bob, all, "", wiki.ListInfo{}, false); at == nil || at.Embed || at.Mine || at.Raw != "view=open" || at.Index != -1 {
 		t.Errorf("All tasks: %+v", at)
 	}

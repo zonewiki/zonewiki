@@ -607,7 +607,7 @@ The app says where its settings go in `data-settings-*` on `.tasks-app`, from `b
 |------|---------|---------|
 | A list's own settings | the registry (The registry), wherever the dialog was opened: on `/tasks?list=<name>` or on a page that shows the list; they hold wherever the list shows | `{"name": "shop", "limit": "8"}` |
 | An embed on a page | that `[[tasks: …]]`: the tab, the grouping and the filter, and nothing else | `[[tasks: tag=work view=open]]` |
-| All tasks (`/tasks`) | the shared registry's `all` (`allTasksParams`), the main space's: for who is in it, anyone else gets the defaults; no pin and no filter (`AllSettingKeys`) | `"all": {"view": "open", "limit": "5"}` |
+| All tasks (`/tasks`) | the shared registry's `all` (`allTasksParams`), the main space's: for who is in it, anyone else gets the defaults; changed by the main space's owners (`setsAllTasks`), as they manage its lists; no pin and no filter (`AllSettingKeys`) | `"all": {"view": "open", "limit": "5"}` |
 | My tasks (`/tasks?mine=1`) | your registry's `mine` (`MineParams`, `SetMineParams`, `mineSettingKeys`; without users the shared registry's), for you alone; no pin and no filter | `"mine": {"view": "today", "limit": "5"}` |
 
 My tasks' dialog says "For My tasks: yours alone." (without users "For My tasks.")
@@ -638,7 +638,7 @@ Opens on is written as `view=` (`today`, `open`), and what the Open tab shows as
 A page is changed in one commit, "Change the task list's settings on <slug>" (`ChangePageOp`: what it held uncommitted is committed first), a list in "Change the settings of list #<name>", All tasks in "Change the settings of All tasks", My tasks in "Change the settings of My tasks".
 When the `[[tasks: …]]` is no longer as the dialog saw it (the page was edited meanwhile), nothing is written: 409, "The page has changed since.
 Reload it and try again."
-Other refusals: 400 with the reason, 403 for a viewer, 404 for a page or a list you can't see; the dialog shows the message.
+Other refusals: 400 with the reason, 403 for a viewer, for a list you don't manage and for All tasks by who doesn't own the main space ("The settings of All tasks are changed by the owners of the main space"; they get no settings dialog there), 404 for a page or a list you can't see; the dialog shows the message.
 After a save the page reloads, and what the browser tab remembered (the active tab, a choice of the Open tab's control) is forgotten, so the list opens as just set (`forgetSession`).
 
 ## Export and import

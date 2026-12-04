@@ -207,17 +207,19 @@ func (sv *Server) buildTasksEmbed(rq *wiki.Req, params wiki.TasksParams, instanc
 // embedSettingsFor: where the settings dialog of a task app with params
 // writes for user (buildTasksEmbed asks only where a dialog may be: not
 // headless, not in sharing mode): the page's embed when user may write the
-// page, My tasks' or All tasks' when the view is no page's embed and user
-// may write where they are kept, and the settings of the list it shows
+// page, My tasks' when the view is no page's embed and user may write where
+// they are kept, All tasks' when user owns where they are kept (the main
+// space: OwnsTasksAt), and the settings of the list it shows
 // (list, when shown) when user may manage it. nil: nowhere.
 func (sv *Server) embedSettingsFor(user asker.Asker, params wiki.TasksParams, page string, list wiki.ListInfo, shown bool) *embedSettingsAt {
 	at := &embedSettingsAt{Index: -1}
 	src := params.Src
 	// The settings of a view that is no page's embed: My tasks' are kept
 	// with the user's own lists (SetMineParams), All tasks' in the shared
-	// registry, the main space's (setAllTasksParams, allTasksParams).
+	// registry, the main space's, its owners' to set (setAllTasksParams,
+	// allTasksParams).
 	mine := paramsScope(params) == wiki.MineScope
-	sets := sv.writesShared(user)
+	sets := sv.setsAllTasks(user)
 	if mine {
 		sets = sv.wk.MayWriteTasksAt(user, sv.wk.OwnerPlace(sv.wk.MineOwner(user))) == nil
 	}
@@ -333,6 +335,14 @@ func (sv *Server) seesShared(user asker.Asker) bool {
 	return user.Name != wiki.Visitor && sv.wk.OwnerPlace(taskmodel.SharedOwner).Sees(sv.wk, user)
 }
 
+// setsAllTasks: user changes the settings of All tasks, kept in the shared
+// registry, the main space's: they see it and own it (OwnsTasksAt), as they
+// would manage one of its lists.
+func (sv *Server) setsAllTasks(user asker.Asker) bool {
+	p := sv.wk.OwnerPlace(taskmodel.SharedOwner)
+	return p.Sees(sv.wk, user) && sv.wk.OwnsTasksAt(user, p)
+}
+
 // writesShared: user writes the shared lists and their registry, kept in
 // the main space (OwnerPlace): they are in it (Place.Sees) and write there
 // (MayWriteTasksAt).
@@ -364,13 +374,16 @@ func (sv *Server) allTasksParams(user asker.Asker) wiki.TasksParams {
 // changed, in a commit by user; was: the params as the dialog saw them.
 func (sv *Server) setAllTasksParams(user asker.Asker, was string, set map[string]string) error {
 	// They are in the shared registry: the main space's, which is no
-	// registry to who isn't in it.
+	// registry to who isn't in it, and its owners' to change (setsAllTasks).
 	p := sv.wk.OwnerPlace(taskmodel.SharedOwner)
 	if !p.Sees(sv.wk, user) {
 		return wiki.RefuseAs(wiki.RefusedNotFound, wiki.MsgNoList, "all")
 	}
 	if err := sv.wk.MayWriteTasksAt(user, p); err != nil {
 		return err
+	}
+	if !sv.setsAllTasks(user) {
+		return wiki.RefuseAs(wiki.RefusedReadOnly, wiki.MsgAllTasksNotOwner)
 	}
 	set, err := wiki.CheckEmbedSettings(set, wiki.AllSettingKeys)
 	if err != nil {

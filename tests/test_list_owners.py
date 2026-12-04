@@ -283,3 +283,17 @@ def test_a_general_made_by_a_members_restore_is_not_theirs(client, garden):
     sign_in(client, "bob")
     resp = client.post("/api/tasks/settings", json={"list": "garden/general", "set": {"limit": "3"}}, headers=HOST)
     assert resp.status_code == 200, resp.get_data(as_text=True)
+
+
+def test_all_tasks_settings_are_the_main_spaces_owners(client, wiki):
+    """The settings of All tasks are kept in the main space's registry: its
+    owners change them (alice, an admin: admins:owns), whoever else writes
+    there doesn't."""
+    login(client, "dave")
+    before = (wiki / "_tasks/lists.json").read_text()
+    resp = client.post("/api/tasks/settings", json={"all": True, "was": "", "set": {"limit": "7"}}, headers=HOST)
+    assert resp.status_code == 403 and (wiki / "_tasks/lists.json").read_text() == before
+    assert "data-settings-raw" not in client.get("/tasks", headers=HOST).get_data(as_text=True)
+    login(client, "alice")
+    assert "data-settings-raw" in client.get("/tasks", headers=HOST).get_data(as_text=True)
+    assert client.post("/api/tasks/settings", json={"all": True, "was": "", "set": {"limit": "7"}}, headers=HOST).status_code == 200
