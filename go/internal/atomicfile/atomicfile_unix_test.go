@@ -111,3 +111,52 @@ func TestDanglingLinkStaysALink(t *testing.T) {
 		t.Errorf("the link is replaced by a file (err %v)", err)
 	}
 }
+
+// A folder the process may write into but not list (0333): the rename
+// takes place, so the write did, though the folder can't be opened for
+// its sync: no error.
+func TestSyncErrorAfterTheRenameIsNoFailure(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root opens any folder")
+	}
+	dir := filepath.Join(t.TempDir(), "d")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(dir, "f")
+	if err := os.WriteFile(p, []byte("old\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, 0o333); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chmod(dir, 0o755)
+	err := Write(p, "new\n")
+	if b, _ := os.ReadFile(p); err != nil || string(b) != "new\n" {
+		t.Errorf("Write: %v; the file says %q", err, b)
+	}
+}
+
+// A link to a link whose file is gone: an error, both links stay, and
+// nothing is made where the last one points.
+func TestDanglingChainStaysLinks(t *testing.T) {
+	dir := t.TempDir()
+	a, b := filepath.Join(dir, "a"), filepath.Join(dir, "b")
+	if err := os.Symlink(filepath.Join(dir, "gone"), b); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(b, a); err != nil {
+		t.Fatal(err)
+	}
+	if err := Write(a, "x"); err == nil {
+		t.Error("written through a chain of links that ends nowhere")
+	}
+	for _, l := range []string{a, b} {
+		if st, err := os.Lstat(l); err != nil || st.Mode()&os.ModeSymlink == 0 {
+			t.Errorf("%s is no longer a link", l)
+		}
+	}
+	if _, err := os.Lstat(filepath.Join(dir, "gone")); err == nil {
+		t.Error("the file at the chain's end made")
+	}
+}
