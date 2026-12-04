@@ -165,7 +165,21 @@ func readSpace(path, name string) Space {
 	if err != nil {
 		return Space{Name: name, Title: defaultTitle(name), Broken: err.Error()}
 	}
+	if strings.TrimSpace(string(b)) == "" {
+		return Space{Name: name, Title: defaultTitle(name), Broken: msgSpaceFileEmpty}
+	}
 	return parseSpace(name, string(b))
+}
+
+// msgSpaceFileEmpty: why an empty space's file can't be read: Zonewiki
+// never writes one (an emptied list says members =), so it is a write cut
+// off, or a file made by hand, whose list is no one's.
+const msgSpaceFileEmpty = "it is empty, as a write of it cut off leaves it"
+
+// spaceFileEmpty: the file at path is there and empty (spaces aside).
+func spaceFileEmpty(path string) bool {
+	b, err := os.ReadFile(path)
+	return err == nil && strings.TrimSpace(string(b)) == ""
 }
 
 // parseSpace: the space name as a file's text says it; what can't be read
@@ -518,16 +532,18 @@ func (wk *Wiki) editSpaceFile(by, name string, edit func(f *settingsfile.File, w
 	}
 	defer unlock()
 	f, was, wasHash := settingsfile.Empty(), Space{Name: name, Title: defaultTitle(name)}, ""
-	if b, err := os.ReadFile(path); err == nil {
+	if b, err := os.ReadFile(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	} else if err == nil {
 		wasHash = textHash(string(b))
+	}
+	if b, _ := os.ReadFile(path); strings.TrimSpace(string(b)) != "" { // an empty one: as a missing one, written whole
 		if f, err = settingsfile.Parse(spaceFileName(name), string(b), spaceKeys); err != nil {
 			return Refuse(msgSpaceFileBroken, spaceFileName(name), err)
 		}
 		if was = readSpace(path, name); was.Broken != "" {
 			return Refuse(msgSpaceFileBroken, spaceFileName(name), was.Broken)
 		}
-	} else if !errors.Is(err, os.ErrNotExist) {
-		return err
 	}
 	line := spaceLogLine{At: wk.Now().UTC().Format("2006-01-02T15:04:05Z"), By: by, Space: name}
 	before := f.Text()
@@ -647,13 +663,13 @@ var mainFirstList = []SpaceEntry{{everyoneEntry, SpaceWrites}, {adminsEntry, Spa
 // WriteMainSpace: the main space's first list (mainFirstList), written
 // into its file (.zone/spaces/main) with its line in .zone/spaces.log by
 // by ("" for Zonewiki or the host), unless there is a file: one there,
-// also one that can't be read, is left as it is, as its owners' word; and
-// taken up. For what makes a wiki with users: a start of a new one, the
+// also one that can't be read, is left as it is, as its owners' word (but
+// an empty one: writeMainSpace); and taken up. For what makes a wiki with users: a start of a new one, the
 // first user set in the browser or by zonewiki user add, the upgrade of a
 // wiki from before the main space had a list. Without it the main space
 // of a wiki with users is no one's.
 func (wk *Wiki) WriteMainSpace(by string) error {
-	if _, err := os.Lstat(wk.StatePath(spaceFilesDir, mainSpaceFile)); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Lstat(wk.StatePath(spaceFilesDir, mainSpaceFile)); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
 	defer wk.takeSpacesNow()
@@ -664,9 +680,18 @@ func (wk *Wiki) WriteMainSpace(by string) error {
 // the first users (usersCame, reloadMu held), which reads the spaces'
 // files with the settings it puts in effect, and the move's step, which
 // takes up its files together.
+//
+// All of them write it where the wiki is made or upgraded, so an empty file
+// there is such a write cut off (a kill, before writes were whole): it is
+// written again, and said.
 func (wk *Wiki) writeMainSpace(by string) error {
+	path := wk.StatePath(spaceFilesDir, mainSpaceFile)
 	if wk.mainSpaceFileThere() {
 		return nil
+	}
+	if spaceFileEmpty(path) {
+		Logf("%s is empty, as a write of it cut off leaves it: written again with the main space's first list, %s",
+			spaceFileName(mainSpaceFile), strings.Join(entryWords(mainFirstList), ", "))
 	}
 	words := entryWords(mainFirstList)
 	return wk.editSpaceFile(by, mainSpaceFile, func(f *settingsfile.File, was Space, line *spaceLogLine) {

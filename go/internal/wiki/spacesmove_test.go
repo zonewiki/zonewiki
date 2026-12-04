@@ -1435,3 +1435,62 @@ func TestMoveToSpacesNoshareFailsAtStart(t *testing.T) {
 		t.Error("the start went on with noshare's folders not said in spaces/")
 	}
 }
+
+// emptyMain: the main space's file there with nothing in it, as a write of
+// it cut off by a kill (before writes were whole) left it; and no line of
+// it in the log.
+func emptyMain(t *testing.T, wk *Wiki) {
+	t.Helper()
+	_ = os.MkdirAll(wk.StatePath(spaceFilesDir), 0o700)
+	_ = os.Remove(wk.StatePath(spacesLogName))
+	if err := os.WriteFile(wk.StatePath(spaceFilesDir, mainSpaceFile), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// mainLogged: the log has a line of the main space's file.
+func mainLogged(wk *Wiki) bool {
+	b, _ := os.ReadFile(wk.StatePath(spacesLogName))
+	return strings.Contains(string(b), `"space":"main"`)
+}
+
+// An empty main space's file at the upgrade (a start killed as it wrote
+// it) is the upgrade's own, cut off: it is written again with its first
+// list and its line in the log, and the start says so; with folders to
+// move and without.
+func TestMoveToSpacesWritesAnEmptyMainAgain(t *testing.T) {
+	for _, wk := range []*Wiki{oldLayoutWiki(t), layoutWiki(t, "1", "index.md", "# H\n")} {
+		emptyMain(t, wk)
+		var format int
+		var err error
+		said := stderrOf(t, func() { format, err = startMove(t, wk) })
+		if err != nil || format != spacesFormat {
+			t.Fatalf("the start: %d %v", format, err)
+		}
+		if sp := readSpace(wk.StatePath(spaceFilesDir, mainSpaceFile), mainSpaceFile); !sameFirstList(sp, mainFirstList) {
+			t.Errorf("main: %+v", sp)
+		}
+		if !mainLogged(wk) || !strings.Contains(said, "is empty") {
+			t.Errorf("logged %v; said %q", mainLogged(wk), said)
+		}
+	}
+}
+
+// After the upgrade an empty main space's file is one that can't be read:
+// the main space is no one's, and the log says so; nothing writes it.
+func TestEmptyMainAfterTheUpgradeIsNoOnes(t *testing.T) {
+	wk := layoutWiki(t, "2", "index.md", "# H\n")
+	emptyMain(t, wk)
+	said := stderrOf(t, func() {
+		if _, err := startMove(t, wk); err != nil {
+			t.Fatal(err)
+		}
+		wk.takeSpacesNow()
+	})
+	if sp := readSpace(wk.StatePath(spaceFilesDir, mainSpaceFile), mainSpaceFile); sp.Broken == "" || len(sp.Entries) > 0 {
+		t.Errorf("main: %+v", sp)
+	}
+	if !strings.Contains(said, "main can't be read") || fileText(t, wk.StatePath(spaceFilesDir, mainSpaceFile)) != "" {
+		t.Errorf("said %q", said)
+	}
+}

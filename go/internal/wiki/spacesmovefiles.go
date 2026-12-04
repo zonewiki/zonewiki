@@ -196,9 +196,10 @@ func (wk *Wiki) writeGroupFirstLists(spaces map[string][]string) ([]string, erro
 
 // writeFirstList: the space name's first member list, entries, written
 // into its file with its line in .zone/spaces.log by Zonewiki, where it
-// has no file; one there that says just that (sameFirstList: a step done
-// before) is left as it is, and any other is an error saying what to
-// mend. Whether it wrote the file. Not taken up: the caller's to do.
+// has no file or an empty one (its write cut off); one there that says
+// just that (sameFirstList: a step done before) is left as it is, and any
+// other is an error saying what to mend. Whether it wrote the file. Not
+// taken up: the caller's to do.
 func (wk *Wiki) writeFirstList(name string, entries []SpaceEntry) (bool, error) {
 	words, err := memberWords(entries)
 	if err != nil {
@@ -209,7 +210,9 @@ func (wk *Wiki) writeFirstList(name string, entries []SpaceEntry) (bool, error) 
 		return false, fmt.Errorf("%s can't be written (%v): mend it and start again", spaceFileName(name), err)
 	}
 	defer unlock()
-	if _, err := os.Lstat(file); err == nil {
+	if _, err := os.Lstat(file); err == nil && spaceFileEmpty(file) {
+		Logf("%s is empty, as a write of it cut off leaves it: written again with its first list", spaceFileName(name))
+	} else if err == nil {
 		if sameFirstList(readSpace(file, name), entries) {
 			return false, nil
 		}
@@ -250,8 +253,10 @@ func (wk *Wiki) spaceFileLines(m *spacesMove) []string {
 }
 
 // mainSpaceFileThere: the main space has a file (one that can't be read
-// too), which the upgrade leaves as it is.
+// too), which the upgrade leaves as it is; but an empty one, a write cut
+// off, which the upgrade writes again (writeMainSpace).
 func (wk *Wiki) mainSpaceFileThere() bool {
-	_, err := os.Lstat(wk.StatePath(spaceFilesDir, mainSpaceFile))
-	return !errors.Is(err, os.ErrNotExist)
+	path := wk.StatePath(spaceFilesDir, mainSpaceFile)
+	_, err := os.Lstat(path)
+	return !errors.Is(err, os.ErrNotExist) && !spaceFileEmpty(path)
 }
