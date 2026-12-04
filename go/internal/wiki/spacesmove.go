@@ -158,11 +158,13 @@ func (wk *Wiki) MoveToSpaces(format int) (int, error) {
 	return format, nil
 }
 
-// dropCutOffJournal: an empty journal with none before it is a start's
-// first write of it cut off (a kill, before writes were whole), before
-// anything moved, as nothing moves before it is written: it goes, and the
-// move starts over. A .before without its journal is one a kill left as
-// the move finished (finishSpacesMove): it goes too. Both said.
+// dropCutOffJournal: an empty journal with none before it, where nothing
+// has moved (journalCutOff), is a start's first write of it cut off (a
+// kill, before writes were whole): it goes, and the move starts over. One
+// where something may have moved stays, and reading it stops the start
+// with what to mend (readSpacesJournal). A .before without its journal is
+// one a kill left as the move finished (finishSpacesMove): it goes too.
+// Both said.
 func (wk *Wiki) dropCutOffJournal() {
 	j := wk.spacesJournal()
 	if wk.journalCutOff() {
@@ -175,11 +177,36 @@ func (wk *Wiki) dropCutOffJournal() {
 	}
 }
 
-// journalCutOff: the journal is there and empty, with no .before.
+// journalCutOff: the journal is there and empty, with no .before, and the
+// wiki shows that nothing moved: its format on disk is still before
+// spacesFormat (the move's first step writes it, before any folder moves),
+// and git says nothing in the kept folders is gone and nothing changed
+// but in private/ and groups/ (the users' own edits there), so nothing in
+// spaces/.
+// Without git that can't be seen, and an empty journal is never taken as
+// cut off.
 func (wk *Wiki) journalCutOff() bool {
 	j := wk.spacesJournal()
 	b, err := os.ReadFile(j)
-	return err == nil && strings.TrimSpace(string(b)) == "" && !Exists(j+".before")
+	if err != nil || strings.TrimSpace(string(b)) != "" || Exists(j+".before") || !wk.Cfg.GitEnabled {
+		return false
+	}
+	if format, err := wk.readWikiFormat(); err != nil || format >= spacesFormat {
+		return false
+	}
+	r := wk.RunGit(append([]string{"status", "--porcelain", "--untracked-files=all", "--"}, TopNamesKept()...)...)
+	if r.Code != 0 {
+		return false
+	}
+	for line := range strings.Lines(r.Stdout) {
+		if len(line) < 4 || strings.ContainsAny(line[:2], "DR") {
+			return false
+		}
+		if p := line[3:]; !strings.HasPrefix(p, FormerUsersFolder()+"/") && !strings.HasPrefix(p, FormerGroupsFolder()+"/") {
+			return false // in spaces/: something moved there
+		}
+	}
+	return true
 }
 
 // spacesJournaled: a journal is there (one cut off is none).

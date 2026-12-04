@@ -1529,3 +1529,31 @@ func TestMoveToSpacesRemovesAStaleBefore(t *testing.T) {
 		t.Errorf("the start: %v; .before there %v", err, Exists(wk.spacesJournal()+".before"))
 	}
 }
+
+// An empty journal once the move's steps began (format 2 written, folders
+// moved) isn't taken as cut off before anything moved: the start stops
+// with what to mend, and the journal stays. So too where the format file
+// says the old format again: git shows the folders moved.
+func TestMoveToSpacesEmptyJournalAfterTheFoldersMoved(t *testing.T) {
+	for _, oldFormat := range []bool{false, true} {
+		wk := oldLayoutWiki(t)
+		was, _ := os.ReadFile(wk.formatPath())
+		m := beginMove(t, wk)
+		for _, step := range wk.spacesSteps(m)[:3] { // the format, the spaces' files, the folders
+			if err := step(); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if oldFormat {
+			if err := os.WriteFile(wk.formatPath(), was, 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := os.WriteFile(wk.spacesJournal(), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := startMove(t, wk); err == nil || !strings.Contains(err.Error(), "can't be read") || !Exists(wk.spacesJournal()) {
+			t.Errorf("old format %v: the start: %v; journal there %v", oldFormat, err, Exists(wk.spacesJournal()))
+		}
+	}
+}
