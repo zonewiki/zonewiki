@@ -200,7 +200,7 @@ The server writes the task chips' dates as ISO itself (`shortDate`), so `localiz
 | `start_date` | `"YYYY-MM-DD"` / `null` | Start date (Dates) |
 | `created_at` | ISO datetime | |
 | `closed_at` | ISO datetime / `null` | |
-| `sort_order` | number / `null` | Place in the manual order (The manual order); a new task gets one on top |
+| `sort_order` | number / `null` | Place in its space's manual order (The manual order); a new task gets one on top |
 | `recurrence` | `{ type, interval, from, day?, lead? }` / `null` | The series (Repeating tasks) |
 | `spawned_from` | string / `null` | A series' occurrence: the id of the completed task that spawned it |
 | `wont_do` | bool | Closed undone: archived like a completed task, shown with "✗ won't do", never spawns a next occurrence |
@@ -400,7 +400,7 @@ a pick in a header's due or overdue list.
 
 #### Order on the board
 
-In Manual (see Sorting) inside every section tasks are in Open's order (`TasksCore.byOpenOrder`, shared with Open), and they can be reordered there, which edits that one order (there is no Plan order): plan tomorrow in the evening and put it in order on the spot.
+In Manual (see Sorting) inside every section tasks are in Open's order (`TasksCore.byOpenOrder`, over several spaces `openOrder`, shared with Open), and they can be reordered there, which edits that one order (there is no Plan order): plan tomorrow in the evening and put it in order on the spot.
 A card dropped on a card of a day or Later (`data-ordered` on the header) lands above or below it by the pointer, a line showing where (`dropSide`, `.task-drop-before`/`-after`, mouse and touch);
 on another day it also starts the task there (`planOnDay`, so a deadline it passes still asks), start date and place in one move.
 Dropped on a Later card from elsewhere, it asks for the date as on Later's heading and lands where Open's order puts it.
@@ -486,38 +486,41 @@ Closed's heading has a **year switcher** (`.closed-years`, years from `/api/task
 
 ### The manual order
 
-**Every open task has one place in one manual order** (`sort_order`), which Open's list, Today and every Plan section show (`ORDERED` in `js/taskorder.js`, `TasksCore.byOpenOrder`): **a new task goes on top** (`createTask` in `go/internal/wiki/tasks.go` gives it the place above every task, `position: top`), so what was just captured is where you look, and it stays where you put it.
+**Every open task has one place in its space's manual order** (`sort_order`), which Open's list, Today and every Plan section show (`ORDERED` in `js/taskorder.js`, `TasksCore.byOpenOrder`): **a new task goes on top** (`createTask` in `go/internal/wiki/tasks.go` gives it the place above every task of its space, `position: top`), so what was just captured is where you look, and it stays where you put it.
 There is no state of "not ranked yet" and no label in the list: a list reads top to bottom, and a task is moved where it belongs.
 
-**The order is one for every task of the wiki, and you see your part of it.**
-A list's view shows its tasks in it, All tasks every task you see, so two tasks stand the same way round in every view that shows both, for everyone who sees both.
-So a new task is above every task, those its maker doesn't see too (another user's private tasks, a group's they are not in), and a task dragged to the top or the bottom of what you see is first or last of all (`manualOrder.ends` in `go/internal/wiki/tasks.go`, `OthersOrderEnds` in `go/internal/taskfiles`: only the two numbers leave the files you don't read).
-My tasks is the one view with an order of its own, yours (My tasks' own order): there the Order menu says **My order**.
+**Each space has its own order, of its tasks** (the main space's, a made space's, your own; a task's owner, `manualOrder` in `go/internal/wiki/tasks.go`).
+A move places a task among its space's tasks alone, so it writes that space's files and no other's, and a space's numbers are its own: none is worked out from, or tells anything of, the tasks of a space you aren't in.
+Two tasks of one space stand the same way round in every view that shows both, for everyone who sees both.
+A view over several spaces (All tasks, a tag's view, a person's, `search_tasks` with `order="manual"`) shows them **space by space, each in its order**: the main space first, then your own, then the made spaces by title (by name between two of one title; `TasksCore.openOrder` in the browser, `OpenOrder` in the server, both run through `go/testdata/order_cases.json`; the page names your made spaces in that order, the body's `data-space-order` from `SpaceOrder`).
+Grouped (by day, person or list) each section keeps its tasks in that order.
+My tasks is the one view with an order of its own, yours, across spaces (My tasks' own order): there the Order menu says **My order**.
 
 A task dropped on a task lands where the pointer is: above it on its upper half, below it on the lower half, a line in the gap on that side, with a dot at its left end, showing it while dragging (`dropSide`, `.task-drop-before`/`-after`, mouse and touch; `orderDrop`).
 Ctrl+Shift+↑/↓ moves the selection one place (`orderKeyMove`).
+Over several spaces a task moves among its space's tasks: dropped on a task of another space, or moved by the keys past one, it stays where it is (`sameSpace` in `js/taskorder.js`; in a board's section a drop on another day's, person's or list's card still writes what it writes there); a drag never changes a task's space.
 Only the moved tasks change place in the full order: each goes right after the visible task now above it (or right before the one below, when first), and every task the view or filter hides keeps its place (`placeShown`, `TasksCore.placeInOrder`).
 So on Today, sorting in one item never shuffles the catalogue around it.
 
 A task without a place (`sort_order` null: a file edited by hand, an import, an older Zonewiki) shows on top, newest first, and the next move places it there for good (`placeUnplaced` in `go/internal/wiki/tasks.go`), before the move itself, so nothing jumps.
-`search_tasks` with `order="manual"` reads the order the same way (`manualBefore`).
+`search_tasks` with `order="manual"` reads the order the same way (`OpenOrder`).
 
 #### A move is saved as a move
 
 A list tells the server each moved task with the task now before it and the next one after it that didn't move (`TasksCore.orderMoves`, `placeShown` in `js/taskorder.js`; `POST /api/tasks/reorder` with `moves: [{id, after, before}]`), and the server gives the task a number between those two's as it has them by then (`PlaceTasks`, `placeBetween` in `go/internal/wiki/tasks.go`; `sort_order` is a number, not a count), writing no other task.
-So a list that is stale in someone's browser doesn't put its old order back over what a colleague ranked meanwhile; neighbours that are no longer in that order leave `after` to say where.
+So a list that is stale in someone's browser doesn't put its old order back over what a colleague ranked meanwhile; neighbours that are no longer in that order leave `after` to say where, and a neighbour of another space counts as none.
 My tasks' order, which is one user's own, is changed by moves too, so that a phone doesn't put its old order back over what was ranked at the desk (My tasks' own order).
 
 **A move is the only way an order changes.**
 No route takes an order whole, and none a place as a number: a `sort_order` sent with a task (one read earlier and sent back) is left aside, a new task goes on top, and a place is given as a position (A position in the order) or a move.
 (A deleted task put back keeps the place it had: `POST /api/tasks/restore`.)
+A task that goes into another space (its list moved there, the task moved to a list there, a list deleted into one there) goes on top of that space's order, as a new task there does, several in the order they had (`PutOnTop`); a write that gives the task a position puts it there instead.
 
 #### Making room
 
 A task put between two gets the number halfway between theirs, so after some twenty tasks put into one spot the numbers there are used up.
 Room is then made around that spot only (`makeRoom` in `go/internal/wiki/tasks.go`): the tasks crowded there, as few as give every two of them some distance again (twice as many at each try), get new numbers in the order they are in, and every task farther away keeps its own.
-So a team that ranks in one place writes the tasks there, not every task of the wiki.
-Tasks you don't see may stand in that spot, the order being one for all: their numbers change with their neighbours', nothing else of them is read, and their files are written in a commit of Zonewiki's own, "Make room in the tasks' order", which names no task and which your history doesn't show (`OthersOpenLocked`, `WriteOthersLocked` in `go/internal/taskfiles`).
+So a team that ranks in one place writes the tasks there, not every task of its space, and never a task of another space: room is made among the space's own tasks, in the ranker's commit.
 
 #### A position in the order
 
@@ -525,7 +528,9 @@ A task can also be given its place by naming it: `position` on `POST /api/tasks`
 `top` puts the task above the first task, `bottom` below the last, `{after: id}` and `{before: id}` right next to that task: the server finds the neighbour on the other side in the order it has, and the task gets the number between the two as a drop does (`movesTo`, then `PlaceTasks`), in the write's own commit.
 Several tasks given one position (an assistant's `update_task` with `ids`) go there one after the other, in the order given, as a drop of several selected tasks.
 The task to put it by must be open, and one the user sees: one they don't is refused in the words for a task that isn't there.
-The order is one for all tasks, so the place holds in every view that shows both tasks; My tasks' own order is left as it is, as a drop in a list's view leaves it.
+It must be in the same space as the tasks put by it (each space has its own order): one of another space is refused, with nothing written.
+`top` and `bottom` are of each task's own space.
+The place holds in every view that shows both tasks; My tasks' own order is left as it is, as a drop in a list's view leaves it.
 An assistant's `update_task` with `mine: true` puts the task at that position in My tasks' own order instead ("put this first for me"; My tasks' own order).
 
 ### Long sections
@@ -1817,7 +1822,8 @@ Not shown when there is none.
 
 #### My tasks' own order
 
-My tasks' manual order is its own, and yours: the shared order (a task's `sort_order`) is for everyone who looks at a list, a team's ranking of its backlog; what you rank in My tasks, across lists, is your sequence and moves nothing in any list.
+My tasks' manual order is its own, and yours: the shared order (a task's `sort_order`, its space's) is for everyone who looks at a list, a team's ranking of its backlog; what you rank in My tasks, across lists and spaces, is your sequence and moves nothing in any list.
+Until you rank something there it is the order a view over several spaces shows (The manual order: space by space; `mineOrderOf` in `go/internal/wiki/tasklists.go`).
 It is the same in a wiki without users, where it is the wiki's.
 The screen says which order you are in: in My tasks the Order menu's first entry is **My order** (its tooltip: "My order is yours alone: ranking here moves nothing in a list"), everywhere else **Manual**.
 

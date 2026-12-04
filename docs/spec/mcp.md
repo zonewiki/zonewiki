@@ -330,7 +330,7 @@ A task with news says in its line of facts what is new, all of it since the user
 With a query (at most 500 characters, as `search_wiki`'s), ranked by BM25 within the filter (fused with semantic hits: Retrieval).
 The query's `in:` keeps the tasks of one place (`in:private`, a space's `in:dev`, the main space's `in:main`); `is:page` or `is:note` find no task; `is:open` and `is:done` say the same as `status`.
 Without, open tasks by deadline, then start date, then title, done ones newest first.
-`order="manual"` lists the open ones in the manual order instead (`sort_order`, the Open view's list, top first: their priority; `manualBefore`), as the Open view shows it: a new task on top.
+`order="manual"` lists the open ones in the manual order instead (`sort_order`, the Open view's list, top first: their priority), as the Open view shows it: a new task on top of its space, and the spaces one after the other, the main space, the user's own, then the made spaces by title (`OpenOrder`; The manual order in `docs/spec/tasks.md`).
 Without `list`, the tasks of My tasks come first, in the user's own order as that view shows it (My tasks' own order in `docs/spec/tasks.md`; `mineOrder`): a task new to it on top, so "top first" is the same for the assistant and in the browser; then every other task in the shared order.
 With `list`, the shared order alone, as the list's view shows it, so what `update_task`'s `position` did reads back.
 The result starts with "Today is …" so the model can tell overdue from upcoming.
@@ -625,7 +625,7 @@ So tasks made one after the other came out the wrong way round there, the last o
 The place is the `position` field of the write (`positionField`, `moveTo` in `go/internal/wiki/tasks.go`), in its commit, and the same operation as a drop in a list's view (`PlaceTasks`, the moves of `POST /api/tasks/reorder`):
 
 - `top` puts the task above the first task, `bottom` below the last, `after`/`before` right next to that task, between it and its neighbour (`movesTo`): a number between theirs (`sort_order`), so no other task is written.
-- The manual order is one for all tasks, so a place between two tasks is between them in every view that shows both: their list's, All tasks, `search_tasks` with `order="manual"`.
+- Each space has its own manual order, so `top` and `bottom` are of the task's space, and `after`/`before` a task of another space is refused; a place between two tasks is between them in every view that shows both: their list's, All tasks, `search_tasks` with `order="manual"`.
   My tasks' own order, the user's alone (My tasks' own order in `docs/spec/tasks.md`), is another one: a position leaves it as it is, as a drop in a list's view does.
 - `update_task` with `mine: true` puts the task at the position in that own order instead, for "put this first for me" (`mineArg`, `PositionMine`): no task is written and no list's order moves, in a commit "Reorder My tasks".
   It goes with a position (alone it is a tool error), works with `ids` as a position does, and with fields the fields are written first, in their own commit.

@@ -411,6 +411,7 @@ A case added for one side is a case for both.
 | `go/testdata/news_cases.json` | `TestNewsCases` (`go/internal/wiki/tasklogic_test.go`) | `TestNewsCases` (`tests/test_tasks_core.py`) |
 | `go/testdata/filter_cases.json` | `TestFilterCases` (`go/internal/wiki/tasklists_ext_test.go`) | `TestFilterCases` (`tests/test_tasks_core.py`) |
 | `go/testdata/focus_cases.json` | `TestFocusCases` (`go/internal/wiki/tasklists_ext_test.go`) | `TestFocusCases` (`tests/test_tasks_core.py`) |
+| `go/testdata/order_cases.json` | `TestOpenOrderCases` (`go/internal/wiki/tasklists_ext_test.go`) | `TestOrderCases` (`tests/test_tasks_core.py`) |
 
 `golden.json.gz` holds the text functions' answers on every string in the tests from when Zonewiki was ported from Python (recorded from the Python Zonewiki) and on edge cases added since.
 After a deliberate change to one of those functions, `ZONE_GOLDEN_UPDATE=1 go test -run TestGolden` (in `go/`) logs every case that changed and writes the new answers; then make the JavaScript give them too.

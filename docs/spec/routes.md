@@ -336,9 +336,9 @@ Comments, Keep tasks and Sections, which the rows and sections here name, are in
 - `completed: true` on a keep task does not archive it (see Keep tasks).
 - `completed`, `wont_do`, `skip` and `keep` are `true` or `false`, anything else is refused (400, "completed must be true or false").
 - A date is `YYYY-MM-DD`, `null` or `""` (none); a month or a day of one digit (`2026-1-5`, and the space before a day of one that strptime's `%Y-%m-%d` takes) is read too and kept padded (`2026-01-05`; `cleanDay`), since every date is compared as text; anything that is no day is refused (400, "Invalid date format, expected YYYY-MM-DD").
-- `position` gives the task its place in the manual order in the same commit: `"top"`, `"bottom"`, `{after: id}` or `{before: id}` (A position in the order in `docs/spec/tasks.md`); `POST /api/tasks` takes it too, and without it a new task goes on top.
+- `position` gives the task its place in its space's manual order in the same commit: `"top"`, `"bottom"`, `{after: id}` or `{before: id}` (A position in the order in `docs/spec/tasks.md`); `POST /api/tasks` takes it too, and without it a new task goes on top, as does a task the write moves into another space.
   A `sort_order` sent with a task is left aside: a place is a position or a move (Reordering, below).
-  Only an open task has one, and the task named must be open and ranked; anything else is refused (400) with nothing written.
+  Only an open task has one, and the task named must be open, ranked and of the same space; anything else is refused (400) with nothing written.
 
 ### Several tasks at once
 
@@ -364,8 +364,8 @@ Snapshots keep their original id/created_at/completion state, as far as those ar
 | `{ moves: [{id, after, before}] }` | Places each task between the two named, in the order the server has (what a list sends; The manual order in `docs/spec/tasks.md`) |
 | `{ mine: true, moves: [{id, after, before}] }` | The same in the user's own order of My tasks: each task right after `after`, else right before `before`, else first; no task is written (My tasks' own order in `docs/spec/tasks.md`) |
 
-`after` is the task now before the moved one, `before` the next one after it that didn't move; either may be null.
-A task without a place is placed where it is shown, on top, before the moves are (`placeUnplaced`).
+`after` is the task now before the moved one, `before` the next one after it that didn't move; either may be null, and one of another space counts as null (each space has its own order).
+A task without a place is placed where it is shown, on top of its space, before the moves are (`placeUnplaced`).
 A body without moves is refused (400).
 Nothing else changes an order here: an order sent whole (`order`) and a place as a number (`updates`, a task's `sort_order`) are left aside, since either would put what one browser had over what was ranked meanwhile.
 

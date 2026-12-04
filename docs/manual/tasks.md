@@ -105,6 +105,9 @@ Only Manual can be reordered by dragging; the others are for reading.
 While a tab is sorted the menu is marked in green, and the **×** beside it goes back to Manual.
 A sort lasts while the browser tab is open; a new one starts in Manual again.
 The manual order is one for everyone: where you drag a task in a list, it is for all who see the list.
+Each space has its own order, of its tasks: a new task goes on top of its space, and a task moved to a list of another space goes on top there.
+**All tasks** and other views of several spaces show them space by space, each in its order: the main space first, then your own tasks, then your spaces by title.
+There you drag a task among its space's tasks; dropped on a task of another space, it stays where it was ([The manual order](../spec/tasks.md#the-manual-order)).
 In **My tasks** the menu says **My order** instead: that order is yours alone ([My tasks](#my-tasks)).
 
 ### Planning your week
