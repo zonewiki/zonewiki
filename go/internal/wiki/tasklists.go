@@ -1334,10 +1334,16 @@ func (wk *Wiki) ApplyListRename(user Asker, plan *listRenamePlan, suffix string)
 // into to (nil: no list, which for a private list's tasks is their user's
 // Inbox: they stay private); a task that leaves a private list for a shared
 // one is shared, and its history says so and gives it to user (sharedBy).
-// Returns how many moved.
+// The open ones that change their space go on top of its order there, in
+// their order (PutOnTop). Returns how many moved.
 func (wk *Wiki) moveListTasks(user Asker, tasks []*Task, from ListInfo, to *ListInfo) int {
 	n := 0
+	var open, arrived []*Task
+	defer func() { PutOnTop(open, arrived) }()
 	for _, t := range tasks {
+		if t.IsOpen() {
+			open = append(open, t)
+		}
 		if t.List != from.Name || t.Owner != from.Owner {
 			continue
 		}
@@ -1351,6 +1357,9 @@ func (wk *Wiki) moveListTasks(user Asker, tasks []*Task, from ListInfo, to *List
 				wk.sharedBy(t, user.Name, true)
 			}
 			t.Owner = owner
+			if t.IsOpen() {
+				arrived = append(arrived, t)
+			}
 		}
 	}
 	return n

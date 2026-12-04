@@ -1015,6 +1015,7 @@ func (sv *Server) apiBatchUpdate(w http.ResponseWriter, r *http.Request) error {
 	updated := []*wiki.Task{}
 	mentioned := map[*wiki.Task][]string{}
 	before := wiki.AssignedBefore{}
+	space := map[*wiki.Task]wiki.Owner{} // where each was: one that came into another goes on top there
 	for _, change := range changes {
 		id, _ := jsonobj.As[string](change["id"])
 		t := byID[id]
@@ -1022,7 +1023,7 @@ func (sv *Server) apiBatchUpdate(w http.ResponseWriter, r *http.Request) error {
 			continue
 		}
 		if _, seen := before[id]; !seen {
-			before[id] = t.Assignee
+			before[id], space[t] = t.Assignee, t.Owner
 		}
 		// As one task's update changes its fields (ChangeTaskFields): a text
 		// that changed meanwhile is a conflict, and who a description names
@@ -1037,6 +1038,13 @@ func (sv *Server) apiBatchUpdate(w http.ResponseWriter, r *http.Request) error {
 		}
 		mentioned[t] = append(mentioned[t], who...)
 	}
+	var arrived []*wiki.Task
+	for _, t := range updated {
+		if t.IsOpen() && t.Owner != space[t] {
+			arrived = append(arrived, t)
+		}
+	}
+	wiki.PutOnTop(active, arrived)
 	if len(updated) > 0 {
 		if err := sv.wk.TaskFiles.WriteBothLocked(userOf(r), active, closed, "Update tasks"); err != nil {
 			return err

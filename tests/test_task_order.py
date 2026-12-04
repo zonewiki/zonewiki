@@ -334,3 +334,20 @@ def test_room_is_made_in_the_space_alone_and_no_other_spaces_file_is_written(cli
     assert _files(team, "spaces") == theirs
     authors = _git(team, "log", "--format=%an|%s", f"{log.split()[0]}..HEAD").splitlines()
     assert authors and all(a.startswith("bob|") for a in authors), authors
+
+
+def test_a_task_moved_to_another_space_is_on_top_there(client, team):
+    """A task that changes its space goes on top of the new space's order,
+    as a new task there does: moved alone, several in one write (in the
+    order they had), and with its list."""
+    for t in ("M1", "M2", "M3"):
+        _new(client, t, list="team", position="bottom")
+    code = {t: _new(client, t, list="code", position="bottom")["id"] for t in ("C1", "C2", "C3", "C4", "C5")}
+    assert client.put(f"/api/tasks/{code['C5']}", json={"list": "team"}, headers=HOST).status_code == 200
+    assert _ranked_in(client, "") == ["C5", "M1", "M2", "M3"]
+    resp = client.post("/api/tasks/batch-update", json={"tasks": [{"id": code["C4"], "list": "team"}, {"id": code["C3"], "list": "team"}]}, headers=HOST)
+    assert resp.status_code == 200
+    assert _ranked_in(client, "") == ["C3", "C4", "C5", "M1", "M2", "M3"]
+    # A list that goes to another space takes its tasks on top there, in their order.
+    assert client.post("/tasks/list-for", data={"list": "team", "for": "group:dev"}, headers=HOST).status_code == 302
+    assert _ranked_in(client, "dev") == ["C3", "C4", "C5", "M1", "M2", "M3", "C1", "C2"]

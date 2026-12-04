@@ -776,7 +776,7 @@ func (wk *Wiki) updateTaskLocked(user Asker, id string, data JSONObj, suffix str
 	if err != nil {
 		return nil, err
 	}
-	before := AssignedBefore{t.ID: t.Assignee}
+	before, space := AssignedBefore{t.ID: t.Assignee}, t.Owner
 	if err := wk.applySeen(user, t, data); err != nil {
 		return nil, err
 	}
@@ -787,7 +787,11 @@ func (wk *Wiki) updateTaskLocked(user Asker, id string, data JSONObj, suffix str
 	didSkip := st.skip && t.IsOpen()
 	active, closed = wk.MoveStatus(user, t, data, st, active, closed)
 	// position: its place in the manual order, which only an open task has
-	// (still, or reopened by this write).
+	// (still, or reopened by this write); without one, a task that came
+	// into another space goes on top there, as a new one does (PutOnTop).
+	if !positioned && t.IsOpen() && t.Owner != space {
+		pos, positioned = OrderPos{At: "top"}, true
+	}
 	if positioned {
 		if err := moveTo(active, []string{t.ID}, pos); err != nil {
 			return nil, err
@@ -1297,6 +1301,38 @@ func (o manualOrder) makeRoom(t *Task, lo float64) float64 {
 		}
 	}
 	return from + step*float64(at-a+1)
+}
+
+// PutOnTop puts the open tasks moved, which a write took into another
+// space, on top of their new space's order, as a new task there goes, in
+// the order they had (byPlace); active: every open task the write has,
+// moved among them.
+func PutOnTop(active, moved []*Task) {
+	if len(moved) == 0 {
+		return
+	}
+	moved = slices.Clone(moved)
+	slices.SortStableFunc(moved, byPlace)
+	ids := make([]string, len(moved))
+	for i, t := range moved {
+		ids[i] = t.ID
+	}
+	_ = moveTo(active, ids, OrderPos{At: "top"}) // each of active: nothing to refuse
+}
+
+// byPlace: a before b in one space's manual order, as the views show it
+// (TasksCore.byOpenOrder): a task not yet placed (no sort_order) first,
+// newest first, then by place.
+func byPlace(a, b *Task) int {
+	switch {
+	case a.SortOrder != nil && b.SortOrder != nil:
+		return cmp.Compare(*a.SortOrder, *b.SortOrder)
+	case a.SortOrder != nil:
+		return 1
+	case b.SortOrder != nil:
+		return -1
+	}
+	return strings.Compare(b.CreatedAt, a.CreatedAt)
 }
 
 // OrderPos: a position in the manual order that a write puts tasks at: At
