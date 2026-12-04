@@ -647,8 +647,8 @@ func (wk *Wiki) UnreadWatched(rq *Req, slugs ...string) {
 }
 
 // WatchesMoved: pages moved by mover (slug → new slug), and with folder
-// their folder to newFolder: every user's watches of them follow, as the
-// links do. With a folder, what follows is what moved: the watch of each
+// their folder to newFolder: every user's watches of them, and the
+// mentions unread on them, follow, as the links do. With a folder, what follows is what moved: the watch of each
 // page, of the folder itself and of every folder inside it that held a
 // page that moved. A watch of a folder in it that held none stays where it
 // is (nothing of it moved, and under its new name it could be a watch of a
@@ -721,6 +721,7 @@ func (wk *Wiki) WatchesMoved(mover Asker, moves map[string]string, folder, newFo
 		wk.changeWatches(user, func(w *Watched) bool {
 			changed := false
 			changed = moveKeys(w.Watch, to)
+			changed = moveKeys(w.Mentions, to) || changed
 			if w.Read != nil {
 				changed = moveKeys(w.Read.Mentions, to) || changed
 				changed = moveKeys(w.Read.Seen, to) || changed

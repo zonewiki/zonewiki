@@ -856,6 +856,29 @@ func TestAWatchFollowsAMoveForWhoAwaitsApproval(t *testing.T) {
 	}
 }
 
+// An unread mention follows its page as the watch does: carol, named on x,
+// still finds it on Updates after alice moves x into dev, under the new
+// name; and a page made at x later doesn't take it up.
+func TestAMentionFollowsAMove(t *testing.T) {
+	wk := moveWiki(t)
+	alice, carol := AsUser("alice"), AsUser("carol")
+	wk.changeWatches("carol", func(w *Watched) bool {
+		w.Mentions = map[string]PageMention{"x": {At: wk.Now().Unix(), By: "alice"}}
+		return true
+	})
+	if _, _, err := wk.RenamePageOp(alice, "x", "spaces/dev/x2", "", yesTo(wk, alice, "x", "spaces/dev/x2")); err != nil {
+		t.Fatal(err)
+	}
+	writeTestPage(t, wk, "x.md")
+	var got []string
+	for _, m := range wk.MentionsFor(carol) {
+		got = append(got, m.Slug)
+	}
+	if strings.Join(got, " ") != "spaces/dev/x2" {
+		t.Errorf("carol's mentions on Updates: %v", got)
+	}
+}
+
 // A folder moved to spaces/ itself carries its watch along to spaces/,
 // which is no one's place and tells no one anything (what a watch of it
 // lists is what its user sees below it); a watch of a folder inside it
