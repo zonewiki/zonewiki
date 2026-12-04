@@ -660,8 +660,11 @@ func (wk *Wiki) UnreadWatched(rq *Req, slugs ...string) {
 // itself, moved with its one group's pages). all: the folder is a place's
 // own and moved whole (a group renamed, or ended with its pages moved to
 // the wiki): every watch in it follows. A user's key follows only where
-// they see the new name (a page moved into a space they aren't in keeps
-// their watch under its old name, which tells them nothing of the new).
+// they see the new name; where they don't, it is dropped, with what they
+// saw of the page and their unread mentions on it (a page moved into a
+// space they aren't in: under the old name it would lead nowhere, or to a
+// page made there later, and under the new it would name a space they
+// aren't in).
 func (wk *Wiki) WatchesMoved(mover Asker, moves map[string]string, folder, newFolder string, all bool) {
 	held := map[string]bool{} // the folders' keys with a page that moved in them, and the folder's own
 	if folder != "" {
@@ -688,7 +691,8 @@ func (wk *Wiki) WatchesMoved(mover Asker, moves map[string]string, folder, newFo
 		return n, true
 	}
 	// A key follows only where its user sees the new name (signed in:
-	// signedIn): else it would name a page of a space they aren't in.
+	// signedIn), else it is dropped: it would name a page of a space they
+	// aren't in.
 	// spaces/ itself is no one's place and tells no one anything (what a
 	// watch of it lists is what its user sees below it): a watch of it
 	// follows for everyone.
@@ -727,7 +731,10 @@ func (wk *Wiki) WatchesMoved(mover Asker, moves map[string]string, folder, newFo
 				seen = back != nil && l.ok && l.list.userIn(back, user)
 				sees[p] = seen
 			}
-			return n, seen
+			if !seen {
+				return "", true // dropped (moveKeys)
+			}
+			return n, true
 		}
 		wk.changeWatches(user, func(w *Watched) bool {
 			changed := false
@@ -769,19 +776,23 @@ func (wk *Wiki) signedIn(s *Settings, name string) *Settings {
 }
 
 // moveKeys: the entries of m under the keys to names, under their new
-// ones; whether there were any.
+// ones, and those it names "" for taken out; whether there were any.
 func moveKeys[V any](m map[string]V, to func(string) (string, bool)) bool {
 	moved := map[string]V{}
+	changed := false
 	for key, v := range m {
 		if n, ok := to(key); ok {
-			moved[n] = v
+			if n != "" {
+				moved[n] = v
+			}
 			delete(m, key)
+			changed = true
 		}
 	}
 	for key, v := range moved {
 		m[key] = v
 	}
-	return len(moved) > 0
+	return changed
 }
 
 // WatchKey: the watch a request names: its page (a page the user sees,

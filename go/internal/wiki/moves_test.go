@@ -785,18 +785,31 @@ func TestAMoveRepointsTheMoversOwnLinks(t *testing.T) {
 }
 
 // A watch follows a move only for who sees the page where it went: bob
-// watches x, which alice moves into dev, where bob isn't; his watch stays
-// under the old name, saying nothing of the new one. alice's follows.
+// watches x, which alice moves into dev, where bob isn't; his watch is
+// dropped, with what he saw of x and his unread mention on it, under the
+// new name and the old. alice's follows.
 func TestAWatchFollowsAMoveOnlyForWhoSeesTheNewPlace(t *testing.T) {
 	wk := moveWiki(t)
 	alice, bob := AsUser("alice"), AsUser("bob")
 	wk.SetWatch(bob, "x", true)
 	wk.SetWatch(alice, "x", true)
+	wk.changeWatches("bob", func(w *Watched) bool {
+		if w.Seen == nil {
+			w.Seen = map[string]SeenAt{}
+		}
+		w.Seen["x"] = SeenAt{At: 1}
+		if w.Mentions == nil {
+			w.Mentions = map[string]PageMention{}
+		}
+		w.Mentions["x"] = PageMention{}
+		return true
+	})
 	if _, _, err := wk.RenamePageOp(alice, "x", "spaces/dev/x2", "", yesTo(wk, alice, "x", "spaces/dev/x2")); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := wk.WatchesOf("bob").Watch["spaces/dev/x2"]; ok {
-		t.Errorf("bob's watches name spaces/dev/x2: %v", wk.WatchesOf("bob").Watch)
+	w := wk.WatchesOf("bob")
+	if len(w.Watch) != 0 || len(w.Seen) != 0 || len(w.Mentions) != 0 {
+		t.Errorf("bob keeps watches %v, seen %v, mentions %v", w.Watch, w.Seen, w.Mentions)
 	}
 	if _, ok := wk.WatchesOf("alice").Watch["spaces/dev/x2"]; !ok {
 		t.Errorf("alice's watch didn't follow: %v", wk.WatchesOf("alice").Watch)
@@ -807,8 +820,7 @@ func TestAWatchFollowsAMoveOnlyForWhoSeesTheNewPlace(t *testing.T) {
 // sign in again: carol, in dev and disabled while alice moves x into dev,
 // finds her watch under the new name when she is back (under the old one
 // it would watch a page made there later). bob, disabled too and not in
-// dev, and dana, an admin dev's list doesn't take in, keep theirs where it
-// was.
+// dev, and dana, an admin dev's list doesn't take in, lose theirs.
 func TestAWatchFollowsAMoveForWhoIsDisabledMeanwhile(t *testing.T) {
 	wk := moveWiki(t)
 	alice := AsUser("alice")
@@ -829,7 +841,7 @@ func TestAWatchFollowsAMoveForWhoIsDisabledMeanwhile(t *testing.T) {
 		t.Errorf("carol's watches: %s", got)
 	}
 	for _, name := range []string{"bob", "dana"} {
-		if got := keys(name); got != "x" {
+		if got := keys(name); got != "" {
 			t.Errorf("%s's watches: %s", name, got)
 		}
 	}
@@ -908,7 +920,7 @@ func TestAWatchMoveForADisabledWatcherCopiesTheSettingsOnce(t *testing.T) {
 // which is no one's place and tells no one anything (what a watch of it
 // lists is what its user sees below it); a watch of a folder inside it
 // follows only for who sees where it went: alice's of z/dev/ to
-// spaces/dev/, bob's (not in dev) stays.
+// spaces/dev/; bob's (not in dev) is dropped.
 func TestAFolderWatchFollowsAMoveToTheSpacesFolder(t *testing.T) {
 	wk := moveWiki(t)
 	alice, bob := AsUser("alice"), AsUser("bob")
@@ -920,7 +932,7 @@ func TestAFolderWatchFollowsAMoveToTheSpacesFolder(t *testing.T) {
 	if got := strings.Join(slices.Sorted(maps.Keys(wk.WatchesOf("alice").Watch)), " "); got != "spaces/ spaces/dev/" {
 		t.Errorf("alice's watches: %s", got)
 	}
-	if got := strings.Join(slices.Sorted(maps.Keys(wk.WatchesOf("bob").Watch)), " "); got != "spaces/ z/dev/" {
+	if got := strings.Join(slices.Sorted(maps.Keys(wk.WatchesOf("bob").Watch)), " "); got != "spaces/" {
 		t.Errorf("bob's watches: %s", got)
 	}
 }
