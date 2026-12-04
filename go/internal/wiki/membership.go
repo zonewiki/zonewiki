@@ -382,14 +382,33 @@ func (p Place) member(wk *Wiki, user Asker) membership {
 		}
 		return notIn
 	}
-	role := list.roleOf(wk, user)
-	if !given && p.Kind == ofGuide {
-		role = min(role, SpaceReads) // to a connection without the main space, the wiki's guide is to read alone
+	return list.membershipIn(wk.Settings(), user.Name, !given && p.Kind == ofGuide)
+}
+
+// membershipIn: how the list l takes in the user of that name under the
+// settings s (roleIn): what member answers once the asker's limits are
+// read, and for a user asked as themselves all it answers (userIn).
+// readsOnly: to read alone at most (a connection without the main space,
+// at the wiki's guide). A role to read is a way in only where the list
+// keeps one (reads: the wiki's guide, which every user reads).
+func (l memberList) membershipIn(s *Settings, name string, readsOnly bool) membership {
+	role := l.roleIn(s, name)
+	if readsOnly {
+		role = min(role, SpaceReads)
 	}
-	if list.reads && role == SpaceReads {
+	if l.reads && role == SpaceReads {
 		return asReader
 	}
 	return membershipAs(role)
+}
+
+// userIn: the list l, a place's (members), takes in the user of that name
+// under the settings s, asked as themselves: member's answer for
+// AsUser(name), who has every limit open, for a user the settings know.
+// What a place's people are (PlaceSeers) and whom a watch follows to it
+// (seesSignedIn), so the two can't come apart.
+func (l memberList) userIn(s *Settings, name string) bool {
+	return s.Users[name] != nil && l.membershipIn(s, name, false).in()
 }
 
 // limitName: the name a connection's limit gives the place p by: a made
@@ -531,7 +550,12 @@ func (p Place) Theirs(wk *Wiki, user Asker) bool {
 // (PlaceWho), who can be told of a page (MentionableOn), who a share
 // reaches (ShareTargets).
 func (wk *Wiki) PlaceSeers(p Place) []string {
-	return wk.usersWhere(func(user Asker) bool { return p.Sees(wk, user) })
+	list, ok := p.members(wk)
+	if !ok { // a task's files, which have no list: who sees the task
+		return wk.usersWhere(func(user Asker) bool { return p.Sees(wk, user) })
+	}
+	s := wk.Settings()
+	return wk.usersWhere(func(user Asker) bool { return list.userIn(s, user.Name) })
 }
 
 // usersWhere: the users who can sign in (not disabled) of whom in says
