@@ -1267,6 +1267,20 @@ def test_a_deleted_lists_tasks_stay_in_its_space(client, wiki):
     assert SECRET not in sign_in(client, "bob").get("/api/tasks", headers=HOST).get_data(as_text=True)
 
 
+def test_a_deleted_lists_tasks_into_the_main_space_keep_its_name_in_the_space(client, wiki):
+    """Deleted into a list for everyone, a group's list's tasks go there;
+    the commit, in everyone's history for them, names the list that is gone
+    only to the group's members."""
+    sign_in(client, "alice")
+    assert client.post("/tasks/delete-list", data={"list": LIST, "to": "team"}, headers=HOST).headers["Location"] == "/tasks?list=team"
+    assert f"Delete list #{LIST}" in mcp(client, "carol", "history")
+    for who in ("bob", "dana"):
+        sign_in(client, who)
+        for said in (client.get("/changes", headers=HOST).get_data(as_text=True), mcp(client, who, "history")):
+            assert f"#{LIST}" not in said
+        assert "A group's list changed" in mcp(client, who, "history")
+
+
 def test_without_a_general_of_its_own_a_lists_tasks_are_sent_nowhere_unasked(client, wiki):
     """With general a list for everyone, the group can have none of that
     name (a list's name is one across the spaces): its list's Delete…

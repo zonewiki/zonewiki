@@ -36,6 +36,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -528,6 +529,21 @@ func cleanPath(rel string) bool {
 	return true
 }
 
+// registryOwner: whose list registry the file rel (relative to the wiki,
+// as git gives it) is, as the task store keeps them: _tasks/lists.json the
+// main space's, spaces/<name>/_tasks/lists.json a space's or a user's
+// (FolderOwner); false for any other file.
+func registryOwner(rel string) (Owner, bool) {
+	dir, ok := strings.CutSuffix(rel, taskfiles.DirName+"/"+taskfiles.ListsName)
+	switch {
+	case !ok:
+		return taskmodel.SharedOwner, false
+	case dir == "":
+		return taskmodel.SharedOwner, true
+	}
+	return FolderOwner(strings.TrimSuffix(dir, "/"))
+}
+
 // namesList: msg names the list name as commit messages do ("#hiring"), as
 // a whole word ("#hiring-2" is another list).
 func namesList(msg, name string) bool {
@@ -677,17 +693,30 @@ func pathRune(r rune) bool {
 // that writes something others see too (a list moved to the space,
 // renamed in the pages that show it) is in their history; to anyone else
 // it says only that a list of the main space or a group's list changed.
+// So does a commit that names something with "#" and wrote the list
+// registry of such a space (a list deleted, which no registry names any
+// more).
 func (wk *Wiki) HideNames(user Asker, msg string, hidden []string) string {
 	if wk.Settings().Users == nil {
 		return msg
 	}
 	if strings.Contains(msg, "#") {
+		listOf := func(owner Owner) string {
+			if owner.Shared() {
+				return "A list of the main space changed"
+			}
+			return "A group's list changed"
+		}
 		for name, owner := range wk.spaceListNames() {
 			if namesList(msg, name) && !wk.seesTasksAt(user, wk.OwnerPlace(owner)) {
-				if owner.Shared() {
-					return "A list of the main space changed"
-				}
-				return "A group's list changed"
+				return listOf(owner)
+			}
+		}
+		// A list no registry has any more (deleted, renamed since) is named
+		// by a commit that wrote its place's registry.
+		for _, f := range hidden {
+			if owner, ok := registryOwner(f); ok && !owner.Personal() && !wk.seesTasksAt(user, wk.OwnerPlace(owner)) {
+				return listOf(owner)
 			}
 		}
 	}

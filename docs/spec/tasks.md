@@ -1734,6 +1734,7 @@ Where that `general` can't be made (a list of another space has the name), the l
 The dialog offers those first: "Your Inbox", "#general" (its space's), "The Inbox (no list)", then the other lists ("#name (private)", or "(shared)" when deleting a private list), those of the list's own space before the others.
 A shared list whose space can have no `general`, and whose first other list is another space's, starts at "Choose a list", which names none: nothing is sent out of the space by default.
 `general` itself with tasks in it is deleted only with another list named for them ("With users a shared task is always in a list: name the list the tasks of #general go to"); with no other shared list the dialog says "No other shared list".
+Into a list of another space by name they go as a move there does (asked first below where fewer people see it); the commit, in the history of who sees that list, names the list that was the space's only to who sees the space's tasks (`HideNames`: a commit that wrote a space's list registry and names a list says "A group's list changed" to anyone else, though no registry has the name any more).
 
 **Close its N open tasks as won't do** (`#list-delete-close`, `close=1`; offered while the list has open tasks, not ticked): for a list that is over, its open tasks are closed undone in the same commit, as Won't do closes one (Closed shows them with "✗ won't do", and they can be reopened from there), so they aren't left open in another list or in none.
 No task is deleted by it.

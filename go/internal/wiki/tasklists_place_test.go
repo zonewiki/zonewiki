@@ -39,6 +39,42 @@ func TestASpacesListDeletedKeepsItsTasksInItsSpace(t *testing.T) {
 	}
 }
 
+// Into a list of another space by name the tasks go as a move does; the
+// commit, which bob sees for the tasks it brings into the main space,
+// doesn't name the list that was the space's, though no list has that
+// name any more.
+func TestASpacesListDeletedIntoTheMainSpaceKeepsItsNameInTheSpace(t *testing.T) {
+	wk := importOpWiki(t)
+	if _, err := wk.CreateListOp(AsUser("alice"), "devplans", false, false, "dev", ""); err != nil {
+		t.Fatal(err)
+	}
+	mustList(t, wk, "alice", "board", false)
+	task := newTestTask(t, wk, "alice", "Plan the year", false, "list", "devplans")
+	if _, err := wk.DeleteListOp(AsUser("alice"), "devplans", "board", false, false, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := openByID(wk, "bob")[task.ID]; got == nil || got.List != "board" {
+		t.Fatalf("the task in board: %+v", got)
+	}
+	seen := false
+	for _, e := range wk.WikiChanges(AsUser("bob"), ChangesOf{}, 100) {
+		if strings.Contains(e.Msg, "devplans") {
+			t.Errorf("bob's Changes say %q", e.Msg)
+		}
+		seen = seen || strings.Contains(e.Msg, "list")
+	}
+	if !seen {
+		t.Error("bob's Changes have no word of the list")
+	}
+	found := false
+	for _, e := range wk.WikiChanges(AsUser("alice"), ChangesOf{}, 100) {
+		found = found || strings.Contains(e.Msg, "Delete list #devplans")
+	}
+	if !found {
+		t.Error("alice, in the space, isn't told the list's name")
+	}
+}
+
 // A space's list general can't be made while a list of another place has
 // that name (a list's name is one across the spaces): then a list of the
 // space is deleted only with a list named for its tasks, and nothing moves.
