@@ -537,8 +537,9 @@ func cleanPath(rel string) bool {
 // just before (a list moved there or renamed there; one deleted from
 // there). Told by the registries as the commit has them, as the names the
 // lists have today may have changed since (a list renamed, deleted, its
-// name given to another). Not when each such list was, by that commit,
-// in a registry it wrote that user sees: a list moved out of a space into
+// name given to another). Not when msg is the one Zonewiki writes for that
+// list moved or made shared into a place user sees, whose registry the
+// commit wrote with it (saysListCameTo): a list moved out of a space into
 // the main space is theirs to read about. Without a commit ("") any such
 // file hides it. A message about a list names it with "#"; one that names
 // a space without (a group renamed) has the space's paths taken out
@@ -573,21 +574,36 @@ func (wk *Wiki) listChangeHidden(user Asker, sha, msg string, hidden []string) b
 	if len(named) == 0 {
 		return false
 	}
-	var shown []string // the lists in the registries the commit wrote that user sees
+	// Shown only as Zonewiki says a list came to a place user sees, by its
+	// registry the commit wrote: any other message (a revert quoting a
+	// move into a space, an assistant's summary) may say more than the
+	// list's name.
 	for _, c := range wk.commitChanges(sha) {
 		p := wk.HistoryPlaceOf(c.Path)
 		if owner, ok := p.tasksOwner(); ok && wk.seesTasksAt(user, p) {
 			if rel, _ := wk.WikiRel(wk.TaskFiles.ListsPath(owner)); rel == c.Path {
-				shown = append(shown, wk.registryAt(sha, owner)...)
+				for _, l := range named {
+					if saysListCameTo(msg, l, owner) && slices.Contains(wk.registryAt(sha, owner), l) {
+						return false
+					}
+				}
 			}
 		}
 	}
-	for _, l := range named {
-		if !slices.Contains(shown, l) {
-			return true
-		}
+	return true
+}
+
+// saysListCameTo: msg is, whole, the message Zonewiki writes for the list
+// name moved to owner's place (SetListPlaceOp) or made shared there
+// (ShareListOp), a message that names nothing but the list and that place.
+func saysListCameTo(msg, name string, owner Owner) bool {
+	if msg == "Move list #"+name+" to "+placeWords(owner).String() {
+		return true
 	}
-	return false
+	if g, ok := owner.Group(); ok {
+		return msg == "Share list #"+name+" with the group "+g
+	}
+	return owner.Shared() && msg == "Share list #"+name
 }
 
 // registryAt: the names of the lists in owner's registry as the commit at

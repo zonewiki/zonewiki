@@ -251,3 +251,23 @@ func TestChangesNameADeletedListItsOwnersPinWentWith(t *testing.T) {
 		t.Errorf("bob's Changes:\n%s", said)
 	}
 }
+
+// A move of a list into a space reverted by hand (git revert; Undo refuses
+// list changes) brings it back to the main space: the revert wrote the
+// main registry with the list in it, but its message, quoting the move's,
+// names the space, and is none Zonewiki writes for a list moved where the
+// reader sees it.
+func TestChangesHideARevertedMoveIntoASpace(t *testing.T) {
+	wk := importOpWiki(t)
+	mustList(t, wk, "alice", "beds", false)
+	if err := wk.SetListPlaceOp(AsUser("alice"), "beds", "dev", ""); err != nil {
+		t.Fatal(err)
+	}
+	sha := strings.TrimSpace(wk.RunGit("rev-parse", "HEAD").Stdout)
+	if r := wk.RunGit("revert", "--no-edit", sha); r.Code != 0 {
+		t.Fatal(r.Stderr)
+	}
+	if said := changesSay(wk, "bob"); strings.Contains(said, "dev") || !strings.Contains(said, "A list changed") {
+		t.Errorf("bob, not in dev, reads:\n%s", said)
+	}
+}
