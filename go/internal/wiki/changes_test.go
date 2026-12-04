@@ -167,3 +167,87 @@ func TestWhatIsUndoneTogether(t *testing.T) {
 		}
 	}
 }
+
+// changesSay: the messages of user's Changes, one per line.
+func changesSay(wk *Wiki, user string) string {
+	var out []string
+	for _, e := range wk.WikiChanges(AsUser(user), ChangesOf{}, 100) {
+		out = append(out, e.Msg)
+	}
+	return strings.Join(out, "\n")
+}
+
+// A private list deleted into a shared one, its tasks shared: the commit,
+// which wrote the main space's tasks, is in everyone's Changes, and says
+// the private list's name to its owner alone, not to one who has a
+// private list of that name too.
+func TestChangesHideAPrivateListDeletedIntoAShared(t *testing.T) {
+	wk := importOpWiki(t)
+	mustList(t, wk, "alice", "hideout", true)
+	mustList(t, wk, "bob", "hideout", true)
+	mustList(t, wk, "alice", "board", false)
+	newTestTask(t, wk, "alice", "Private one", false, "list", "hideout")
+	if _, err := wk.DeleteListOp(AsUser("alice"), "hideout", "board", true, false, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if said := changesSay(wk, "bob"); strings.Contains(said, "Delete") || !strings.Contains(said, "A list changed") {
+		t.Errorf("bob's Changes:\n%s", said)
+	}
+	if said := changesSay(wk, "alice"); !strings.Contains(said, "Delete list #hideout") {
+		t.Errorf("alice's Changes:\n%s", said)
+	}
+}
+
+// A space's list moved into the main space: who reads the main space sees
+// the list now, and reads its commit whole.
+func TestChangesNameAListMovedOutOfASpace(t *testing.T) {
+	wk := importOpWiki(t)
+	if _, err := wk.CreateListOp(AsUser("alice"), "devboard", false, false, "dev", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := wk.SetListPlaceOp(AsUser("alice"), "devboard", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	said := changesSay(wk, "bob")
+	if !strings.Contains(said, "Move list #devboard to the main space") || strings.Contains(said, "Create list #devboard") {
+		t.Errorf("bob's Changes:\n%s", said)
+	}
+}
+
+// A list moved into a space, and a new list of the main space given its
+// old name: who reads the main space sees a list by that name, but not the
+// one the move was about, and reads neither its name nor the space's.
+func TestChangesHideAMoveIntoASpaceWhoseNameIsTakenAgain(t *testing.T) {
+	wk := importOpWiki(t)
+	mustList(t, wk, "alice", "beds", false)
+	if err := wk.SetListPlaceOp(AsUser("alice"), "beds", "dev", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := wk.RenameListOp(AsUser("alice"), "beds", "plots", ""); err != nil {
+		t.Fatal(err)
+	}
+	mustList(t, wk, "bob", "beds", false)
+	said := changesSay(wk, "bob")
+	if strings.Contains(said, "Move") || strings.Contains(said, "dev") || strings.Contains(said, "plots") || !strings.Contains(said, "A list changed") {
+		t.Errorf("bob's Changes:\n%s", said)
+	}
+}
+
+// A list of the main space that alice pinned, deleted: the commit writes
+// her own registry too (the pin goes), which held no list of that name, and
+// names the list to everyone who saw it.
+func TestChangesNameADeletedListItsOwnersPinWentWith(t *testing.T) {
+	wk := importOpWiki(t)
+	if _, err := wk.CreateListOp(AsUser("alice"), "board", false, true, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := wk.DeleteListOp(AsUser("alice"), "board", "", false, false, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if r := wk.RunGit("show", "--name-only", "--format=", "HEAD"); !strings.Contains(r.Stdout, "spaces/~alice/") {
+		t.Fatalf("the delete wrote no file of alice's: %s", r.Stdout)
+	}
+	if said := changesSay(wk, "bob"); !strings.Contains(said, "Delete list #board") {
+		t.Errorf("bob's Changes:\n%s", said)
+	}
+}

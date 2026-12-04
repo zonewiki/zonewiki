@@ -510,6 +510,21 @@ func (p Place) author() string { return p.User() }
 // a list rewrites that page.
 func (p Place) listsOwner() Owner { return taskmodel.UserOwner(p.User()) }
 
+// tasksOwner: whose tasks and lists are kept at p, as the task store names
+// an owner (OwnerPlace the other way): everyone's, the user's, the space's;
+// false for a place that keeps none.
+func (p Place) tasksOwner() (Owner, bool) {
+	switch p.Kind {
+	case OfEveryone:
+		return taskmodel.SharedOwner, true
+	case OfUser:
+		return taskmodel.UserOwner(p.User()), true
+	case OfSpace:
+		return taskmodel.GroupOwner(p.Group()), true
+	}
+	return taskmodel.SharedOwner, false
+}
+
 // home: the slug of the place's home page, the hub of its pages: the
 // wiki's own (index) for everyone's, the index of its folder for a user's
 // (PrivateHomeSlug) and a group's (GroupHomeSlug); "" for a task's files

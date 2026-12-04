@@ -426,3 +426,26 @@ def test_a_made_space_that_is_no_group_has_lists(client, wiki):
         refused.append(page(client, resp.headers["Location"]).split('id="list-new-dialog"', 1)[1].split("</dialog>", 1)[0].replace(space, "?"))
     assert refused[0] == refused[1]
     assert "weeds" not in (wiki / "spaces/garden/_tasks/lists.json").read_text()
+
+
+def test_a_list_moved_to_a_space_stays_unnamed_once_renamed(client, wiki):
+    """carol (in dev) makes the list beds in the main space, moves it to
+    the space dev and renames it plots there. bob, in the main space but not
+    in dev, read beds made; of the move he reads that a list changed, not
+    which nor where: not by the name it had, nor by its new one."""
+    sign_in(client, "carol")
+    assert client.post("/tasks/new-list", data={"name": "beds"}, headers=HOST).status_code == 302
+    resp = client.post("/tasks/list-for", data={"list": "beds", "for": "group:dev"}, headers=HOST)
+    assert "for_to=" not in resp.headers["Location"], resp.headers["Location"]
+    resp = client.post("/tasks/rename-list", data={"list": "beds", "new_name": "plots"}, headers=HOST)
+    assert "rename_name=" not in resp.headers["Location"], resp.headers["Location"]
+    subjects = git(wiki, "log", "-3", "--format=%s")
+    assert "#beds" in subjects and "#plots" in subjects and "dev" in subjects, subjects
+    sign_in(client, "bob")
+    changes = page(client, "/changes")
+    said = re.findall(r'class="changes-what">([^<]*)<', changes)
+    assert "Create list #beds" in said and "A list changed" in said, said
+    assert not [m for m in said if "Move" in m or "Rename" in m or "plots" in m or " dev" in m], said
+    sign_in(client, "carol")                               # in dev: she reads them whole
+    changes = page(client, "/changes")
+    assert "#beds" in changes and "#plots" in changes

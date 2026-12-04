@@ -529,19 +529,83 @@ func cleanPath(rel string) bool {
 	return true
 }
 
-// registryOwner: whose list registry the file rel (relative to the wiki,
-// as git gives it) is, as the task store keeps them: _tasks/lists.json the
-// main space's, spaces/<name>/_tasks/lists.json a space's or a user's
-// (FolderOwner); false for any other file.
-func registryOwner(rel string) (Owner, bool) {
-	dir, ok := strings.CutSuffix(rel, taskfiles.DirName+"/"+taskfiles.ListsName)
-	switch {
-	case !ok:
-		return taskmodel.SharedOwner, false
-	case dir == "":
-		return taskmodel.SharedOwner, true
+// listChangeHidden: the commit sha of msg, which wrote the files hidden
+// that user doesn't see, is about a list ("#") kept where user doesn't see
+// the tasks (HideNames): the place of one of those files, a space they
+// aren't in, someone else's private place or the main space they aren't
+// in, had a list msg names in its registry when the commit was made or
+// just before (a list moved there or renamed there; one deleted from
+// there). Told by the registries as the commit has them, as the names the
+// lists have today may have changed since (a list renamed, deleted, its
+// name given to another). Not when each such list was, by that commit,
+// in a registry it wrote that user sees: a list moved out of a space into
+// the main space is theirs to read about. Without a commit ("") any such
+// file hides it. A message about a list names it with "#"; one that names
+// a space without (a group renamed) has the space's paths taken out
+// instead (HideNames).
+func (wk *Wiki) listChangeHidden(user Asker, sha, msg string, hidden []string) bool {
+	if !strings.Contains(msg, "#") {
+		return false
 	}
-	return FolderOwner(strings.TrimSuffix(dir, "/"))
+	var unseen []Owner
+	for _, f := range hidden {
+		p := wk.HistoryPlaceOf(f)
+		if owner, ok := p.tasksOwner(); ok && !slices.Contains(unseen, owner) && !wk.seesTasksAt(user, p) {
+			unseen = append(unseen, owner)
+		}
+	}
+	if len(unseen) == 0 {
+		return false
+	}
+	if sha == "" {
+		return true
+	}
+	var named []string // the lists msg names that were kept where user doesn't see
+	for _, owner := range unseen {
+		for _, at := range []string{sha, sha + "^"} {
+			for _, l := range wk.registryAt(at, owner) {
+				if namesList(msg, l) && !slices.Contains(named, l) {
+					named = append(named, l)
+				}
+			}
+		}
+	}
+	if len(named) == 0 {
+		return false
+	}
+	var shown []string // the lists in the registries the commit wrote that user sees
+	for _, c := range wk.commitChanges(sha) {
+		p := wk.HistoryPlaceOf(c.Path)
+		if owner, ok := p.tasksOwner(); ok && wk.seesTasksAt(user, p) {
+			if rel, _ := wk.WikiRel(wk.TaskFiles.ListsPath(owner)); rel == c.Path {
+				shown = append(shown, wk.registryAt(sha, owner)...)
+			}
+		}
+	}
+	for _, l := range named {
+		if !slices.Contains(shown, l) {
+			return true
+		}
+	}
+	return false
+}
+
+// registryAt: the names of the lists in owner's registry as the commit at
+// has it (none where it has none).
+func (wk *Wiki) registryAt(at string, owner Owner) []string {
+	raw, ok := wk.GitShow(at, wk.TaskFiles.ListsPath(owner))
+	if !ok {
+		return nil
+	}
+	reg, _ := taskfiles.ParseRegistry([]byte(raw))
+	if reg == nil {
+		return nil
+	}
+	var names []string
+	for _, l := range reg.Lists {
+		names = append(names, l.Name)
+	}
+	return names
 }
 
 // namesList: msg names the list name as commit messages do ("#hiring"), as
@@ -553,10 +617,17 @@ func namesList(msg, name string) bool {
 			return false
 		}
 		rest = rest[i+1+len(name):]
-		if r, _ := utf8.DecodeRuneInString(rest); rest == "" || !(unicode.IsLetter(r) || unicode.IsDigit(r) || r == '-' || r == '_') {
+		if listNameEnds(rest) {
 			return true
 		}
 	}
+}
+
+// listNameEnds: rest, what follows a list's name in a text, goes on with
+// no letter of a longer name.
+func listNameEnds(rest string) bool {
+	r, _ := utf8.DecodeRuneInString(rest)
+	return rest == "" || !(unicode.IsLetter(r) || unicode.IsDigit(r) || r == '-' || r == '_')
 }
 
 // VisiblePages: the pages user finds in a list (CanFind), as IterPages
@@ -687,36 +758,35 @@ func pathRune(r rune) bool {
 // To who isn't in the main space, the main space's paths among hidden
 // are taken out as well, with the folders they are in.
 //
-// Nor does it name a space's list to who doesn't see that space's tasks
+// Nor does it name a list, or a space, to who doesn't see where the
+// commit wrote (listChangeHidden): a commit about a list of a space, or a
+// private one, that writes something others see too (a list moved to the
+// space, renamed in the pages that show it, deleted into a shared list)
+// is in their history; to them it says only that a list changed. That is
+// told by the commit's files and the registries as the commit has them
+// (hideCommitNames; HideNames has no commit, and any such file hides it),
+// as the names the lists have today may have changed since (a list
+// renamed, deleted, its name given to another); and by those names too
 // (spaceListNames: the main space's and every made space's, whatever the
-// groups are called, a space with no file no one's): a commit about one
-// that writes something others see too (a list moved to the space,
-// renamed in the pages that show it) is in their history; to anyone else
-// it says only that a list of the main space or a group's list changed.
-// So does a commit that names something with "#" and wrote the list
-// registry of such a space (a list deleted, which no registry names any
-// more).
+// groups are called, a space with no file no one's), for a message read
+// without the commit's files.
 func (wk *Wiki) HideNames(user Asker, msg string, hidden []string) string {
+	return wk.hideCommitNames(user, "", msg, hidden)
+}
+
+// hideCommitNames: HideNames of the commit sha's message, whose registries
+// as they were then tell which list it named (listChangeHidden).
+func (wk *Wiki) hideCommitNames(user Asker, sha, msg string, hidden []string) string {
 	if wk.Settings().Users == nil {
 		return msg
 	}
+	if wk.listChangeHidden(user, sha, msg, hidden) {
+		return msgListChangedHidden.With().String()
+	}
 	if strings.Contains(msg, "#") {
-		listOf := func(owner Owner) string {
-			if owner.Shared() {
-				return "A list of the main space changed"
-			}
-			return "A group's list changed"
-		}
 		for name, owner := range wk.spaceListNames() {
 			if namesList(msg, name) && !wk.seesTasksAt(user, wk.OwnerPlace(owner)) {
-				return listOf(owner)
-			}
-		}
-		// A list no registry has any more (deleted, renamed since) is named
-		// by a commit that wrote its place's registry.
-		for _, f := range hidden {
-			if owner, ok := registryOwner(f); ok && !owner.Personal() && !wk.seesTasksAt(user, wk.OwnerPlace(owner)) {
-				return listOf(owner)
+				return msgListChangedHidden.With().String()
 			}
 		}
 	}

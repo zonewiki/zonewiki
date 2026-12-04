@@ -295,19 +295,26 @@ func (wk *Wiki) WikiChanges(user Asker, of ChangesOf, limit int) []LogEntry {
 		for _, c := range e.hidden {
 			hidden = append(hidden, c.Path)
 		}
-		// Only in a message that names a user's or a group's folder, or a
-		// task's file, does HideNames look for a file's name: of any other
-		// the files outside aren't asked about.
-		if namesKeptDir(e.Msg) {
+		// Only in a message that names a user's or a group's folder, a
+		// task's file or a list does HideNames look at the files: of any
+		// other the files outside aren't asked about.
+		if mayNameHidden(e.Msg) {
 			for _, c := range e.Outside {
 				if !wk.CanSeeInHistory(user, c.Path) {
 					hidden = append(hidden, c.Path)
 				}
 			}
 		}
-		e.Msg = wk.HideNames(user, e.Msg, hidden)
+		e.Msg = wk.hideCommitNames(user, e.Sha, e.Msg, hidden)
 	}
 	return entries
+}
+
+// mayNameHidden: msg may name what a file user doesn't see holds, which
+// HideNames takes out: a user's or a group's folder, or a task's file
+// (namesKeptDir), or a list (listChangeHidden).
+func mayNameHidden(msg string) bool {
+	return namesKeptDir(msg) || strings.Contains(msg, "#")
 }
 
 // PageLog: a page's versions (GitLog) user may see (CanSeeInHistory):
@@ -321,14 +328,14 @@ func (wk *Wiki) PageLog(user Asker, path string) []GitEntry {
 			// The names of the commit's files user may not see, for a message that
 			// may name one: asked of git only then.
 			var hidden []string
-			if namesKeptDir(e.Msg) {
+			if mayNameHidden(e.Msg) {
 				for _, c := range wk.commitChanges(e.Sha) {
 					if !wk.CanSeeInHistory(user, c.Path) {
 						hidden = append(hidden, c.Path)
 					}
 				}
 			}
-			e.Msg = wk.HideNames(user, e.Msg, hidden)
+			e.Msg = wk.hideCommitNames(user, e.Sha, e.Msg, hidden)
 			if user.Name == Visitor && e.Author != VisitorAuthor {
 				e.Author = "" // a public wiki's visitor learns no user's name
 			}

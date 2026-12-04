@@ -1099,7 +1099,7 @@ def test_a_commit_about_it_names_it_to_its_members_only(client, wiki):
     for who in ("bob", "dana"):
         said = mcp(client, who, "history")
         assert "offers" not in said and "carol" not in said, said
-        assert "A group's list changed" in said
+        assert "A list changed" in said
     # A list for everyone is named to everyone, one whose name only starts like it too.
     assert client.post("/tasks/new-list", data={"name": LIST + "-2"}, headers=HOST).status_code == 302
     said = mcp(client, "bob", "history")
@@ -1278,7 +1278,7 @@ def test_a_deleted_lists_tasks_into_the_main_space_keep_its_name_in_the_space(cl
         sign_in(client, who)
         for said in (client.get("/changes", headers=HOST).get_data(as_text=True), mcp(client, who, "history")):
             assert f"#{LIST}" not in said
-        assert "A group's list changed" in mcp(client, who, "history")
+        assert "A list changed" in mcp(client, who, "history")
 
 
 def test_a_task_back_whose_list_is_gone_stays_in_its_space(client, wiki):
