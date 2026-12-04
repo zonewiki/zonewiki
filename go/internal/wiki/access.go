@@ -193,8 +193,8 @@ func (wk *Wiki) SpaceGuidesReading() GuideReading {
 	return wk.imports.reading
 }
 
-// keepImports: imports read anew where they are older than a second;
-// under imports' lock.
+// keepImports: imports read anew where they are older than a second or
+// forgotten (forgetGuideReadings); under imports' lock.
 func (wk *Wiki) keepImports() {
 	if wk.imports.files != nil && time.Since(wk.imports.at) < time.Second {
 		return

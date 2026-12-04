@@ -39,17 +39,58 @@ const ImportDepth = 3
 // spelled once links are followed: those in the main space's folder alone
 // (inMainFolder), as a guide pulls in only pages of its own place, and a
 // page it pulls in is the guide's place then (PlaceOf). Looked up at most
-// once a second; the one reading of them, which PlaceOf and the write check
-// (guidePage) both ask.
+// once a second, and anew after a write of a guide or of a page a guide
+// pulls in (forgetGuideReadings); the one reading of them, which PlaceOf,
+// the write check (guidePage) and what an assistant is given of the
+// wiki's guide (WikiGuideReading) all ask.
 func (wk *Wiki) wikiGuidePulls() map[string]bool {
 	wk.guidePulls.Lock()
 	defer wk.guidePulls.Unlock()
+	wk.keepGuidePulls()
+	return wk.guidePulls.slugs
+}
+
+// keepGuidePulls: guidePulls read anew where they are older than a second
+// or forgotten; under guidePulls' lock.
+func (wk *Wiki) keepGuidePulls() {
 	if wk.guidePulls.slugs != nil && time.Since(wk.guidePulls.at) < time.Second {
-		return wk.guidePulls.slugs
+		return
 	}
-	slugs := wk.readGuidePulls(nil)
-	wk.guidePulls.slugs, wk.guidePulls.at = slugs, time.Now()
-	return slugs
+	r := wk.wikiGuideReading(nil)
+	wk.guidePulls.slugs, wk.guidePulls.reading, wk.guidePulls.at = r.pulledSlugs(wk), r, time.Now()
+}
+
+// forgetGuideReadings: the readings of what the guides pull in, the
+// wiki's (guidePulls) and the spaces' (imports), read anew at their next
+// ask where one of the files written (paths, absolute, resolved) is a
+// guide's or one a guide pulls in: so the write check and what an
+// assistant is given of the guides change together, at once.
+func (wk *Wiki) forgetGuideReadings(paths []string) {
+	root := ResolvePath(wk.Cfg.Data)
+	wk.guidePulls.Lock()
+	wikiReading := wk.guidePulls.reading
+	wk.guidePulls.Unlock()
+	wk.imports.Lock()
+	spacesReading := wk.imports.reading
+	wk.imports.Unlock()
+	touched := false
+	for _, p := range paths {
+		name := filepath.Base(p)
+		if GuideFiles[strings.ToLower(name)] || filepath.Dir(p) == root && GuideAtTop(name) ||
+			wikiReading.Counts(p) || spacesReading.Counts(p) {
+			touched = true
+			break
+		}
+	}
+	if !touched {
+		return
+	}
+	wk.guidePulls.Lock()
+	wk.guidePulls.slugs = nil
+	wk.guidePulls.Unlock()
+	wk.imports.Lock()
+	wk.imports.files = nil
+	wk.imports.Unlock()
 }
 
 // readGuidePulls: wikiGuidePulls read now, not kept, as they would be with
@@ -57,9 +98,15 @@ func (wk *Wiki) wikiGuidePulls() map[string]bool {
 // text over gives (nil: not there): what a write would make the wiki's
 // guide pull in (guidePullsRefused).
 func (wk *Wiki) readGuidePulls(over map[string]*string) map[string]bool {
+	return wk.wikiGuideReading(over).pulledSlugs(wk)
+}
+
+// pulledSlugs: the pages pulled in, by their paths from the wiki without
+// .md.
+func (r GuideReading) pulledSlugs(wk *Wiki) map[string]bool {
 	root := ResolvePath(wk.Cfg.Data)
 	slugs := map[string]bool{}
-	for file := range wk.wikiGuideReading(over).pulled() {
+	for file := range r.steps {
 		rel, _ := RelInside(root, file)
 		slugs[strings.TrimSuffix(filepath.ToSlash(rel), ".md")] = true
 	}
@@ -93,13 +140,27 @@ func (r GuideReading) pulled() map[string]bool {
 	return files
 }
 
+// Counts: target (absolute, resolved) is pulled in, one of the guides'
+// pages as the check counts them: what an assistant is given in a guide's
+// place (guideText) is only that.
+func (r GuideReading) Counts(target string) bool {
+	_, ok := r.steps[target]
+	return ok
+}
+
 // Pulls: a line of from (one Reads reads) that names target
 // (PullTarget) pulls it in, as the check counts it.
 func (r GuideReading) Pulls(from, target string) bool { return r.pulls(from, target) }
 
-// WikiGuideReading: how the wiki's guide is read now: from its files at
-// the top all at once, pulling in pages of the main space's folder.
-func (wk *Wiki) WikiGuideReading() GuideReading { return wk.wikiGuideReading(nil) }
+// WikiGuideReading: how the wiki's guide is read (GuideReading): from its
+// files at the top all at once, pulling in pages of the main space's
+// folder; as wikiGuidePulls was last read, what the check counts as its.
+func (wk *Wiki) WikiGuideReading() GuideReading {
+	wk.guidePulls.Lock()
+	defer wk.guidePulls.Unlock()
+	wk.keepGuidePulls()
+	return wk.guidePulls.reading
+}
 
 // wikiGuideReading: WikiGuideReading as it would be with the files of
 // over holding the text over gives (readGuidePulls).

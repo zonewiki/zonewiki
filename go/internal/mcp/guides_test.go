@@ -2,6 +2,8 @@ package mcp
 
 import (
 	"math/rand/v2"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -99,4 +101,61 @@ func TestTheWikisGuideInAnotherCaseIsGiven(t *testing.T) {
 	if folders := toolsFor(wk).guidedFolders(asker.Asker{}); len(folders) != 1 || folders[0][0] != "" {
 		t.Errorf("guided folders: %v", folders)
 	}
+}
+
+// A guide changed on disk (a line "@y.md" added by hand) is read anew by
+// the write check within a second; until then an assistant isn't given y
+// as the guide's either: what is given is what the check counts, read
+// once.
+func TestAGuideChangedOnDiskIsGivenAsTheCheckCountsIt(t *testing.T) {
+	for _, c := range []struct{ name, guide, y, page string }{
+		{"the wiki's", "wiki-guide", "y", "zz"},
+		{"a space's", "spaces/dev/CLAUDE", "spaces/dev/y", "spaces/dev/zz"},
+	} {
+		wk := wikitest.New(t, map[string]string{
+			c.guide: "# G\n\nRule G.\n", c.y: "# Y\n\nRule-Y-end\n", c.page: "# P\n",
+		})
+		wikitest.WithGroups(t, wk, nil, "alice:dev")
+		alice := wiki.AsUser("alice")
+		if wk.ReadOnly(alice, c.y) { // reads (and keeps) what the guides pull in
+			t.Fatalf("%s: y counted before", c.name)
+		}
+		root := wiki.ResolvePath(wk.Cfg.Data)
+		if err := os.WriteFile(filepath.Join(root, c.guide+".md"), []byte("# G\n\nRule G.\n\n@y.md\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		given := strings.Contains(guidesText(wk, c.page, alice), "Rule-Y-end")
+		if counted := wk.ReadOnly(alice, c.y); given != counted {
+			t.Errorf("%s: y given %v, counted by the check %v", c.name, given, counted)
+		}
+	}
+}
+
+// A guide written through Zonewiki counts what it pulls in at once, for
+// the check and for what an assistant is given.
+func TestAGuideWrittenCountsWhatItPullsInAtOnce(t *testing.T) {
+	wk := wikitest.New(t, map[string]string{"wiki-guide": "# G\n\nRule G.\n", "y": "# Y\n\nRule-Y-end\n", "zz": "# P\n"})
+	wikitest.WithGroups(t, wk, nil, "alice", "root")
+	wk.Settings().Users["root"].Role = wiki.RoleAdmin
+	alice := wiki.AsUser("alice")
+	if wk.ReadOnly(alice, "y") {
+		t.Fatal("y counted before")
+	}
+	if _, _, _, err := wk.ChangePageOp(wiki.AsUser("root"), "wiki-guide", "edit", "", func(old string) (string, error) {
+		return old + "\n@y.md\n", nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if !wk.ReadOnly(alice, "y") || !strings.Contains(guidesText(wk, "zz", alice), "Rule-Y-end") {
+		t.Errorf("y counted %v; given:\n%s", wk.ReadOnly(alice, "y"), guidesText(wk, "zz", alice))
+	}
+}
+
+// guidesText: the guides' texts an assistant is given for a page at slug.
+func guidesText(wk *wiki.Wiki, slug string, user asker.Asker) string {
+	var text strings.Builder
+	for _, g := range toolsFor(wk).folderGuides(slug, user) {
+		text.WriteString(g.text + "\n")
+	}
+	return text.String()
 }

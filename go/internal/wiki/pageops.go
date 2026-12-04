@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -104,6 +105,7 @@ func (wk *Wiki) writeFiles(user Asker, w fileWrites) (written []string, failed, 
 			return nil, nil, err
 		}
 	}
+	defer func() { wk.forgetGuideReadings(slices.Collect(maps.Keys(over))) }() // once written, the moves' both ends too
 	for i, m := range w.moves {
 		err := os.MkdirAll(filepath.Dir(m[1]), 0o777)
 		if err == nil {

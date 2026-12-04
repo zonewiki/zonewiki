@@ -51,8 +51,9 @@ var (
 // is what the check counts as theirs. A line that pulls in a file given
 // already is left out; one the check doesn't read, one that pulls nothing
 // (wiki.PullTarget) or nothing the check counts (a guide pulls in only
-// pages of its own place), or one whose file isn't a page of the wiki or
-// is one user may not see, stays as written.
+// pages of its own place, and r.Counts: a line written since r was read
+// counts once it is read anew), or one whose file isn't a page of the
+// wiki or is one user may not see, stays as written.
 func (tl *Tools) guideText(r wiki.GuideReading, path string, user asker.Asker, given map[string]bool) string {
 	root := wiki.ResolvePath(tl.wk.Cfg.Data)
 	page := func(target string) bool {
@@ -76,7 +77,7 @@ func (tl *Tools) guideText(r wiki.GuideReading, path string, user asker.Asker, g
 		for _, line := range mdtext.SplitLines(text) {
 			line = mdtext.LineBody(line)
 			if m := wiki.ImportRE.FindStringSubmatch(strings.TrimSpace(line)); m != nil && reads {
-				if target, ok := wiki.PullTarget(root, file, m[1]); ok && r.Pulls(file, target) && page(target) {
+				if target, ok := wiki.PullTarget(root, file, m[1]); ok && r.Pulls(file, target) && r.Counts(target) && page(target) {
 					if !given[target] {
 						out = append(out, inline(target))
 					}

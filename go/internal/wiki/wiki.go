@@ -278,8 +278,9 @@ type Wiki struct {
 	// walk asks PlaceOf.
 	guidePulls struct {
 		sync.Mutex
-		at    time.Time
-		slugs map[string]bool
+		at      time.Time
+		slugs   map[string]bool
+		reading GuideReading
 	}
 
 	// People: their sessions and sign-ins, what slows down or caps what

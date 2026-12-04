@@ -879,7 +879,10 @@ class TestReadGuides:
         root = re.search(r"guide id: (\S+)", call(client, "read_page", slug="wiki-guide")[0]).group(1)
         assert not call(client, "write_page", slug="messages/x", content="# X\n", guides=[root, gid])[1]
         assert "\nguide" not in call(client, "read_page", slug="messages/old")[0].split("\n\n")[0]
-        write_page(guided, "messages/CLAUDE", "# Messages\n\n@old.md\n")
+        # Through Zonewiki, which has the guides read anew at once (by hand,
+        # what they pull in counts, and is shown, within a second).
+        assert not call(client, "edit_page", slug="messages/CLAUDE", old_string="Sign as G.", new_string="@old.md",
+                        guides=[root, gid])[1]
         assert "guide: yes; it imports other pages" in call(client, "read_page", slug="messages/CLAUDE")[0]
 
     def test_a_page_another_top_guide_pulls_in_nearer_is_given_with_what_it_pulls_in(self, client, guided):
