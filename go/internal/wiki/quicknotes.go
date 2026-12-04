@@ -281,7 +281,7 @@ func (wk *Wiki) AppendQuicknote(user Asker, slug, target, heading, suffix string
 		return "", kept, keptPage, err
 	}
 	tasks, taskErr := wk.RenamePageRefs(rewrite)
-	linkErr := linkErrors(append(errs, failed, taskErr))
+	linkErr := wk.linkErrors(user, append(errs, failed, taskErr))
 	// The links elsewhere than beside the page, or that user doesn't
 	// write, are re-pointed in Zonewiki's commits right after theirs
 	// (repointedApart, commitRepointed).

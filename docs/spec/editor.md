@@ -290,8 +290,9 @@ A folder's move, a note's Move to wiki and Append to page (links to the note, at
   Each keeps its style, `#anchor` and title; relative hrefs are recomputed from the linking page's directory.
   Images are never touched.
 - Links inside fenced code and inline code are left alone (`mdtext.MaskCode`).
-- A page that can't be read or written keeps its links: the rename is done and committed all the same
-  (`linksLeft`; the browser goes on to the new page, Zonewiki's log names the page and why, the MCP tools add a note that names neither, as the page may be one the user doesn't see; `check_links` finds what is left).
+- A page or a task file that can't be read or written keeps its links, and doesn't stop the others: the rename is done and committed all the same
+  (`linksLeft`, `linkErrors`; the browser goes on to the new page, Zonewiki's log names the file and why).
+  The mover is told only of such a file in a place they see (the MCP tools add a note that names no file; `check_links` finds what is left), never of one in a place they don't, where being told would say that a page or a task there linked.
 - **Moved pages keep their own links.** A page that moves into another folder (a rename into a folder, a folder move, a note promoted into a folder) has its relative links re-based,
   through `rewriteMovedLinks()` (`RebaseLinks()` per page): each still reaches the same page or file from where the page is now,
   including links to other pages that moved too.
@@ -308,7 +309,8 @@ what an undo of a commit, or Changes in sharing mode, tell any reader, the mover
 (a reader of the place it left or of the place it went sees half of the move's commit, whatever linked);
 Zonewiki's commit names only where the page went, a place every reader of its files sees, and shows only to them.
 What the files of Zonewiki's commits held that wasn't committed yet (text of no known author: written on disk, or before a restart) goes into Zonewiki's commit, never the mover's.
-When the move's own commit fails, Zonewiki's aren't made either, and the move says its commit failed.
+When the move's own commit fails, Zonewiki's aren't made either, and the move says its commit failed:
+the re-pointed files of every place stay on disk uncommitted, of no known author, and go into whichever commit next takes them: Zonewiki's, or a personal space's owner's, where a later write commits first what it finds (`CommitOthersDrafts`, `keepPending`), else the commit of who next saves or moves such a page.
 When one of Zonewiki's fails, its links are on disk but uncommitted (in the Uncommitted list): the mover is told so only of a space they see, never of one they don't, where being told would say that a page there linked (the reason is in Zonewiki's log).
 
 ## File paste and drag & drop

@@ -80,8 +80,8 @@ type fileWrites struct {
 // a page user doesn't see and write where it is refuses the whole of it,
 // with nothing written (err). Then first, then the moves (one that fails
 // takes those made back, and the rest isn't done: err), then the files.
-// written: the files written or taken away; failed: why one wasn't, the
-// first that isn't mayFail stopping the rest. Zonewiki's own writes (the
+// written: the files written or taken away; failed: why one wasn't (a
+// fileErr each), the first that isn't mayFail stopping the rest. Zonewiki's own writes (the
 // upgrade, a home made on a visit) don't come through here.
 func (wk *Wiki) writeFiles(user Asker, w fileWrites) (written []string, failed, err error) {
 	over := map[string]*string{}
@@ -134,7 +134,7 @@ func (wk *Wiki) writeFiles(user Asker, w fileWrites) (written []string, failed, 
 			written = append(written, f.path)
 			continue
 		}
-		errs = append(errs, err)
+		errs = append(errs, &fileErr{f.path, err})
 		if !f.mayFail {
 			break
 		}

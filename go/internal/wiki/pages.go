@@ -1205,7 +1205,7 @@ func (wk *Wiki) referenceWrites(user Asker, into func(Place) bool, oldSlug, newS
 		if !ok {
 			var err error
 			if content, err = ReadText(p.Path); err != nil {
-				errs = append(errs, err)
+				errs = append(errs, &fileErr{p.Path, err})
 				continue
 			}
 		}
@@ -1308,15 +1308,9 @@ func (wk *Wiki) repointedApart(user Asker, to []Place, own, files []string) (min
 			mine = append(mine, f)
 			continue
 		}
-		var p Place
-		writes := false
-		if owner, isTasks := wk.TaskFiles.FileOwner(rel); isTasks {
-			p = wk.OwnerPlace(owner)
-			writes = wk.CanSeePath(user, rel) && wk.MayWriteTasksAt(user, p) == nil
-		} else {
-			slug := strings.TrimSuffix(rel, ".md")
-			p, writes = wk.PlaceOf(slug), wk.CanWrite(user, slug)
-		}
+		p, isTasks := wk.placeOfFile(rel)
+		writes := isTasks && wk.CanSeePath(user, rel) && wk.MayWriteTasksAt(user, p) == nil ||
+			!isTasks && wk.CanWrite(user, strings.TrimSuffix(rel, ".md"))
 		if writes && slices.Contains(to, p) {
 			mine = append(mine, f)
 			continue
@@ -1328,6 +1322,16 @@ func (wk *Wiki) repointedApart(user Asker, to []Place, own, files []string) (min
 		theirs[i].files = append(theirs[i].files, f)
 	}
 	return mine, theirs
+}
+
+// placeOfFile: the place whose readers see the file rel (its path from
+// the wiki's folder, as git names it) that a move or an append re-points
+// links on: a task file's owner's (isTasks), a page's.
+func (wk *Wiki) placeOfFile(rel string) (p Place, isTasks bool) {
+	if owner, ok := wk.TaskFiles.FileOwner(rel); ok {
+		return wk.OwnerPlace(owner), true
+	}
+	return wk.PlaceOf(strings.TrimSuffix(rel, ".md")), false
 }
 
 // placesOf: the places of the slugs, each once (repointedApart's to).
@@ -1393,20 +1397,61 @@ func moreLinksLeft(linkErr, more error) error {
 // linkErrors: what failed while links were re-pointed (nil: nothing), as
 // linksLeft: the move itself is done and committed, the links that were
 // re-pointed with it or in Zonewiki's commits, the others still point at
-// the old name.
-func linkErrors(errs []error) error {
-	if err := errors.Join(errs...); err != nil {
-		return &linksLeft{err: err, left: true}
+// the old name. Each failure is logged; user is told only of those on a
+// file of a place they see (fileErr), as of Zonewiki's commits that
+// fail (commitRepointed): of one where they don't, their being told would
+// say that a page or a task there linked.
+func (wk *Wiki) linkErrors(user Asker, errs []error) error {
+	var told []error
+	for _, err := range leafErrors(errs) {
+		Logf("re-pointing links: %v", err)
+		var f *fileErr
+		if errors.As(err, &f) {
+			if rel, ok := wk.WikiRel(f.path); ok {
+				if p, _ := wk.placeOfFile(rel); !p.Sees(wk, user) {
+					continue
+				}
+			}
+		}
+		told = append(told, err)
 	}
-	return nil
+	if len(told) == 0 {
+		return nil
+	}
+	return &linksLeft{err: errors.Join(told...), left: true}
 }
 
+// leafErrors: errs with each errors.Join taken apart, nils left out.
+func leafErrors(errs []error) []error {
+	var out []error
+	for _, err := range errs {
+		if j, ok := err.(interface{ Unwrap() []error }); ok {
+			out = append(out, leafErrors(j.Unwrap())...)
+		} else if err != nil {
+			out = append(out, err)
+		}
+	}
+	return out
+}
+
+// fileErr: what kept the links on one file (path: absolute), a page or a
+// task file, from being re-pointed or written: its place says whom
+// linkErrors tells. As an error it says err.
+type fileErr struct {
+	path string
+	err  error
+}
+
+func (e *fileErr) Error() string { return e.err.Error() }
+
+// Unwrap: err, for errors.Is and errors.As.
+func (e *fileErr) Unwrap() error { return e.err }
+
 // linksLeft: a move is done, but not every link to it could be re-pointed
-// (a page that can't be read or written). Not a failure: the routes go on
-// as after a move (it is logged), the MCP tools say so (partly). What it
-// says names no file: the page that kept its link may be one its reader
-// doesn't see (another user's private page), so which it is, and why, is
-// for Zonewiki's log alone (errDetail). As an error it says only that
+// (a page or a task file that can't be read or written, in a place its
+// reader sees: linkErrors). Not a failure: the routes go on as after a
+// move (it is logged), the MCP tools say so (partly). What it says names
+// no file: which it is, and why, is for Zonewiki's log alone (errDetail). As an error it says only that
 // links were left (left), or that links re-pointed in a place its reader
 // sees aren't committed yet (uncommitted: commitRepointed), or both.
 type linksLeft struct {
@@ -1439,12 +1484,12 @@ func errDetail(err error) string {
 	return err.Error()
 }
 
-// Partly: err without the links a move left (logged, and said in note);
-// the error it is otherwise.
+// Partly: err without the links a move left (said in note; each failure
+// is logged where it is found: linkErrors, commitRepointed); the error it
+// is otherwise.
 func Partly(err error) (note string, _ error) {
 	var l *linksLeft
 	if errors.As(err, &l) {
-		Logf("%s", errDetail(l))
 		return "\nNote: " + l.Error() + ".", nil
 	}
 	return "", err
@@ -1754,7 +1799,7 @@ func (wk *Wiki) moveWithLinks(user Asker, pairs [][2]string, moves, paths map[st
 		}
 		content, err := ReadText(p.Path)
 		if err != nil {
-			errs = append(errs, err)
+			errs = append(errs, &fileErr{p.Path, err})
 			continue
 		}
 		if n := wk.RebaseLinks(content, p.Slug, newSlug, moves); n != content {
@@ -1786,7 +1831,7 @@ func (wk *Wiki) moveWithLinks(user Asker, pairs [][2]string, moves, paths map[st
 			changed = append(changed, t)
 		}
 	}
-	return changed, linkErrors(append(errs, failed, err)), nil
+	return changed, wk.linkErrors(user, append(errs, failed, err)), nil
 }
 
 // FolderChoice: a folder as a field suggests it: its path, and for the

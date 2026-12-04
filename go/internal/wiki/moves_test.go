@@ -9,6 +9,7 @@ package wiki
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"os/exec"
@@ -1446,6 +1447,88 @@ func TestAMoversCommitHoldsTheLinksBesideThePage(t *testing.T) {
 		}
 		if n := strings.Count(wk.RunGit("log", "-3", "--format=%an|%s").Stdout, "Zonewiki|Re-point"); n != 2 {
 			t.Errorf("after alice's %s, %d Re-point commits of Zonewiki's, not 2:\n%s", s.name, n, wk.RunGit("log", "-3", "--format=%an|%s", "--name-only").Stdout)
+		}
+	}
+}
+
+// A page or a task file whose links can't be re-pointed (a folder that
+// can't be written, a task file that can't be read) is told to bob only in
+// a place he sees, his own personal space, never in alice's, where being
+// told would say that a page or a task of hers linked: for a rename, a
+// folder move and an append alike, as for nothing failing at all.
+func TestALinkThatCantBeRepointedIsToldOnlyWhereTheMoverSees(t *testing.T) {
+	type door struct {
+		name string
+		do   func(wk *Wiki, note string) error
+	}
+	bob := AsUser("bob")
+	doors := []door{
+		{"rename", func(wk *Wiki, _ string) error { _, _, err := wk.RenamePageOp(bob, "x", "x2", "", ""); return err }},
+		{"folder move", func(wk *Wiki, _ string) error { _, _, _, err := wk.MoveFolderOp(bob, "f", "g", "", ""); return err }},
+		{"append", func(wk *Wiki, note string) error {
+			_, _, _, err := wk.AppendQuicknote(bob, note, "y", "Idea", "")
+			return err
+		}},
+	}
+	for _, kind := range []string{"page", "task"} {
+		if kind == "page" && os.Geteuid() == 0 {
+			continue // root writes into a read-only folder
+		}
+		for _, d := range doors {
+			said := map[string]string{}
+			for _, place := range []string{"", "~alice", "~bob"} {
+				wk, _ := gitMoveWiki(t)
+				note, err := wk.CreateQuicknote(bob, "idea", nil, "")
+				if err != nil {
+					t.Fatal(err)
+				}
+				writeTestPage(t, wk, "f/p.md")
+				newTestTask(t, wk, "bob", "See [[x]], [[f/p]] and [["+note+"]]", true)
+				var locked string
+				if place != "" {
+					dir := filepath.Join(wk.Cfg.Data, "spaces", place)
+					switch kind {
+					case "page":
+						locked = filepath.Join(dir, "sub")
+						_ = os.MkdirAll(locked, 0o777)
+						if err := os.WriteFile(filepath.Join(locked, "links.md"), []byte("See [[x]], [[f/p]] and [["+note+"]].\n"), 0o666); err != nil {
+							t.Fatal(err)
+						}
+					case "task":
+						_ = os.MkdirAll(filepath.Join(dir, "_tasks"), 0o777)
+						if err := os.WriteFile(filepath.Join(dir, "_tasks", "tasks.json"), []byte("{not json"), 0o666); err != nil {
+							t.Fatal(err)
+						}
+					}
+				}
+				if err := wk.GitCommit("alice", "More", wk.Cfg.Data); err != nil {
+					t.Fatal(err)
+				}
+				if locked != "" {
+					if err := os.Chmod(locked, 0o555); err != nil {
+						t.Fatal(err)
+					}
+					t.Cleanup(func() { _ = os.Chmod(locked, 0o755) })
+				}
+				said[place] = fmt.Sprint(d.do(wk, note))
+				old := map[string]string{"rename": "[[x]]", "folder move": "[[f/p]]", "append": "[[" + note + "]]"}[d.name]
+				var tasks string
+				_ = filepath.WalkDir(filepath.Join(wk.Cfg.Data, "spaces/~bob/_tasks"), func(p string, e fs.DirEntry, err error) error {
+					if err == nil && e.Name() == "tasks.json" {
+						tasks += fileText(t, p)
+					}
+					return nil
+				})
+				if place != "~bob" && (!strings.Contains(tasks, "See [[") || strings.Contains(tasks, old)) {
+					t.Errorf("%s, a %s failing in %q: bob's own task kept its link", d.name, kind, place)
+				}
+			}
+			if said[""] != "<nil>" || said["~alice"] != "<nil>" {
+				t.Errorf("%s, a %s: bob is told %q where nothing fails, %q where alice's fails", d.name, kind, said[""], said["~alice"])
+			}
+			if !strings.Contains(said["~bob"], "not every link to it could be re-pointed") {
+				t.Errorf("%s, a %s: bob is told of his own: %q", d.name, kind, said["~bob"])
+			}
 		}
 	}
 }

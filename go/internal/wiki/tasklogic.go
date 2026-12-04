@@ -10,6 +10,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"regexp"
 	"slices"
 	"strconv"
@@ -878,7 +879,8 @@ func renamedTags(tags []string, old, name string) (out []string, changed bool) {
 // RenamePageRefs follows a page rename in the tasks: links in task titles
 // and descriptions rewritten (by rewrite, given the files' owner), every
 // owner's tasks. Writes the files that changed, doesn't commit: returns
-// them for the rename's commit.
+// them for the rename's commit, and what kept any from being read or
+// written (a fileErr each), which doesn't stop the others.
 func (wk *Wiki) RenamePageRefs(rewrite func(owner Owner, text string) string) ([]string, error) {
 	return wk.pageRefs(rewrite, true)
 }
@@ -897,11 +899,13 @@ func (wk *Wiki) pageRefs(rewrite func(owner Owner, text string) string, write bo
 	wk.TaskFiles.Lock()
 	defer wk.TaskFiles.Unlock()
 	var changed []string
+	var errs []error
 	for _, f := range wk.TaskFiles.Files(wk.TaskFiles.EveryOwner()) {
 		p := f.Path
 		tasks, err := taskfiles.ReadStrict(p)
 		if err != nil {
-			return changed, err
+			errs = append(errs, &fileErr{p, err})
+			continue
 		}
 		dirty := false
 		for _, t := range tasks {
@@ -919,12 +923,13 @@ func (wk *Wiki) pageRefs(rewrite func(owner Owner, text string) string, write bo
 		} else if dirty {
 			wk.TaskFiles.Hold()
 			if err := taskfiles.Write(p, tasks); err != nil {
-				return changed, err
+				errs = append(errs, &fileErr{p, err})
+				continue
 			}
 			changed = append(changed, p)
 		}
 	}
-	return changed, nil
+	return changed, errors.Join(errs...)
 }
 
 // TaskLink is an open task that links to a page: to one of its sections,
