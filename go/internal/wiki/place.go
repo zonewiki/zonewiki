@@ -129,6 +129,10 @@ var FormerUploadRE = regexp.MustCompile(`(^|[^\p{L}\p{N}\p{M}_./~%-])/(` + strin
 // part of it.
 func SpacesFolder() string { return SpacesDir }
 
+// spacesFolderKey: the watch key is spaces/ itself, in whatever case: no
+// one's place, whose watch lists only what its user sees below it.
+func spacesFolderKey(key string) bool { return strings.EqualFold(key, SpacesDir+"/") }
+
 // InUserFolder, InGroupFolder: the path p (slash-separated, relative to the
 // wiki) is in a user's folder ("spaces/~alice/x", "spaces/~alice"), or in a
 // group's ("spaces/dev/x"): its first name is spaces, as spelled, and its

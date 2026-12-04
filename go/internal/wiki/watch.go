@@ -698,7 +698,7 @@ func (wk *Wiki) WatchesMoved(mover Asker, moves map[string]string, folder, newFo
 			if !ok {
 				return "", false
 			}
-			if strings.EqualFold(n, SpacesDir+"/") {
+			if spacesFolderKey(n) {
 				return n, true
 			}
 			probe := n
@@ -720,28 +720,30 @@ func (wk *Wiki) WatchesMoved(mover Asker, moves map[string]string, folder, newFo
 }
 
 // seesSignedIn: the user of that name sees what is kept at p, or would
-// once they can sign in again: Sees, asked of an account that is disabled
-// or waits for approval as if it weren't, the settings' other facts about
-// them as they are (their groups, their role). So it is no more than they
-// see once back, and nothing to who isn't on a space's list (an admin
-// too). What a watch of theirs follows by (WatchesMoved), so it doesn't
-// stay on a page that is gone, which a page made under that name later
-// would take up.
+// once they can sign in again: who its member list takes in (Sees, asked
+// as themselves), an account that is disabled or waits for approval read
+// as if it weren't, the settings' other facts about them as they are
+// (their groups, their role). So it is no more than they see once back,
+// and nothing to who isn't on a space's list (an admin too), nor to a name
+// that is no account. What a watch of theirs follows by (WatchesMoved), so
+// it doesn't stay on a page that is gone, which a page made under that
+// name later would take up.
 func (p Place) seesSignedIn(wk *Wiki, name string) bool {
 	s := wk.Settings()
 	u := s.Users[name]
-	if u == nil || !u.Disabled {
-		return p.Sees(wk, AsUser(name))
-	}
 	list, ok := p.members(wk)
-	if !ok {
+	if u == nil || !ok {
 		return false
 	}
-	back, them := *s, *u
-	them.Disabled, them.Pending = false, false
-	back.Users = maps.Clone(s.Users)
-	back.Users[name] = &them
-	return membershipAs(list.roleIn(&back, name)).in()
+	if u.Disabled {
+		back, them := *s, *u
+		them.Disabled, them.Pending = false, false
+		back.Users = maps.Clone(s.Users)
+		back.Users[name] = &them
+		s = &back
+	}
+	role := list.roleIn(s, name)
+	return membershipAs(role).in() || list.reads && role == SpaceReads // the wiki's guide, which every user reads (member)
 }
 
 // moveKeys: the entries of m under the keys to names, under their new
