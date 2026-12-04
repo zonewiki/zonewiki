@@ -474,6 +474,35 @@ func (wk *Wiki) listPeople(name string, entries []SpaceEntry) map[string]members
 	return out
 }
 
+// readByNoOne: no one reads what is kept at p: its list takes in no one
+// (members): no one's (spaces/~name of a removed user, a folder that is no
+// space's), a made space without a file. A move's links aren't written
+// there (linksInto), though such a place is within a main space with
+// everyone in it (Within).
+func (p Place) readByNoOne(wk *Wiki) bool {
+	list, ok := p.members(wk)
+	return ok && !list.main && len(list.entries) == 0
+}
+
+// reachesLess: mover, a connection, sees fewer places than its user does
+// (asked as themselves: userIn): it wasn't given their personal space,
+// the main space or one of their made spaces (member). A move's links
+// then follow only into the places it sees (linksInto).
+func (wk *Wiki) reachesLess(mover Asker) bool {
+	s := wk.Settings()
+	if s.Users[mover.Name] == nil {
+		return false
+	}
+	places := []Place{{Kind: OfUser, Name: mover.Name}, Everyone()}
+	for _, name := range s.spaces.spacesNaming(mover.Name, s.GroupsOf(mover.Name), true, s.IsAdmin(mover.Name)) {
+		places = append(places, spacePlace(name))
+	}
+	return slices.ContainsFunc(places, func(p Place) bool {
+		list, ok := p.members(wk)
+		return ok && list.userIn(s, mover.Name) && !p.member(wk, mover).in()
+	})
+}
+
 // Own: it is user's own, and theirs alone.
 func (p Place) Own(wk *Wiki, user Asker) bool { return p.Kind == OfUser && p.member(wk, user).in() }
 

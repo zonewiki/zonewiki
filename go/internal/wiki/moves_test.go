@@ -615,18 +615,18 @@ func TestARenameRepointsLinksOnlyInTheSpaceThePageEnters(t *testing.T) {
 }
 
 // The same over every place a link can be: a page moved from dev to ops
-// takes its links along on ops's pages and on the mover's own personal
-// space's; dev's (the space it left), far's (which alice isn't in),
-// owned's (a space of hers alone, but not her personal one) and the main
-// space's keep the old address.
+// takes its links along on ops's pages, on the mover's own personal
+// space's and on owned's (a space of hers alone, and she sees ops); dev's
+// (the space it left, whose members don't all see ops), far's (which
+// alice isn't in) and the main space's keep the old address.
 func TestAMoveRepointsLinksOnlyInTheSpaceThePageEnters(t *testing.T) {
 	wk, files := linkWiki(t)
 	alice := AsUser("alice")
 	if _, _, err := wk.RenamePageOp(alice, "spaces/dev/x", "spaces/ops/y", "", yesTo(wk, alice, "spaces/dev/x", "spaces/ops/y")); err != nil {
 		t.Fatal(err)
 	}
-	if got := followed(t, files); len(got) != 2 || !got["ops"] || !got["~alice"] {
-		t.Errorf("followed in %v: ops and ~alice alone", got)
+	if got := followed(t, files); len(got) != 3 || !got["ops"] || !got["~alice"] || !got["owned"] {
+		t.Errorf("followed in %v: ops, owned and ~alice alone", got)
 	}
 	if got := fileText(t, files["ops"]); !strings.Contains(got, "[[spaces/ops/y]]") || !strings.Contains(got, "/page/spaces/ops/y)") {
 		t.Errorf("ops's page:\n%s", got)
@@ -634,7 +634,8 @@ func TestAMoveRepointsLinksOnlyInTheSpaceThePageEnters(t *testing.T) {
 }
 
 // A move inside one space re-points the links on every page of it, and
-// on no other space's but the mover's personal one.
+// on no other space's but those whose readers all see it: the mover's
+// personal one, and owned (alice's alone, who is in dev).
 func TestAMoveInsideASpaceRepointsLinksAllOverIt(t *testing.T) {
 	wk, files := linkWiki(t)
 	writeTestPage(t, wk, "spaces/dev/deep/more.md")
@@ -645,8 +646,8 @@ func TestAMoveInsideASpaceRepointsLinksAllOverIt(t *testing.T) {
 	if _, _, err := wk.RenamePageOp(AsUser("alice"), "spaces/dev/x", "spaces/dev/z", "", ""); err != nil {
 		t.Fatal(err)
 	}
-	if got := followed(t, files); len(got) != 2 || !got["dev"] || !got["~alice"] {
-		t.Errorf("followed in %v: dev and ~alice alone", got)
+	if got := followed(t, files); len(got) != 3 || !got["dev"] || !got["~alice"] || !got["owned"] {
+		t.Errorf("followed in %v: dev, owned and ~alice alone", got)
 	}
 	if got := fileText(t, more); got != "[[spaces/dev/z]]\n" {
 		t.Errorf("dev's other page: %q", got)
@@ -654,15 +655,16 @@ func TestAMoveInsideASpaceRepointsLinksAllOverIt(t *testing.T) {
 }
 
 // A folder's move takes the links to its pages along in the space it
-// enters, and the mover's personal space, alone.
+// enters, the mover's personal space and owned (whose one member sees
+// ops), alone.
 func TestAFolderMoveRepointsLinksOnlyInTheSpaceItEnters(t *testing.T) {
 	wk, files := linkWiki(t)
 	alice := AsUser("alice")
 	if _, _, _, err := wk.MoveFolderOp(alice, "spaces/dev/f", "spaces/ops/f", "", folderYes(wk, alice, "spaces/dev/f", "spaces/ops/f")); err != nil {
 		t.Fatal(err)
 	}
-	if got := followed(t, files); len(got) != 2 || !got["ops"] || !got["~alice"] {
-		t.Errorf("followed in %v: ops and ~alice alone", got)
+	if got := followed(t, files); len(got) != 3 || !got["ops"] || !got["~alice"] || !got["owned"] {
+		t.Errorf("followed in %v: ops, owned and ~alice alone", got)
 	}
 	if got := fileText(t, files["ops"]); !strings.Contains(got, "[[spaces/ops/f/a]]") {
 		t.Errorf("ops's page:\n%s", got)
@@ -955,5 +957,88 @@ func TestAMoveCommitsOthersWorkOnlyWhereItWrites(t *testing.T) {
 	}
 	if !left["spaces/cellar/draft.md"] {
 		t.Error("cellar's uncommitted file was committed by a move that doesn't write there")
+	}
+}
+
+// placeLinks: a page linking to target in each of the places (a space's
+// name, "~user" for a personal one, "" for the main space); returns their
+// files by place.
+func placeLinks(t *testing.T, wk *Wiki, target string, places ...string) map[string]string {
+	t.Helper()
+	files := map[string]string{}
+	for _, f := range places {
+		rel := "links.md"
+		if f != "" {
+			rel = "spaces/" + f + "/links.md"
+		}
+		files[f] = filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
+		_ = os.MkdirAll(filepath.Dir(files[f]), 0o777)
+		if err := os.WriteFile(files[f], []byte("See [["+target+"]].\n"), 0o666); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return files
+}
+
+// followedTo: the places of files whose page now links to target.
+func followedTo(t *testing.T, files map[string]string, target string) []string {
+	t.Helper()
+	var out []string
+	for f, p := range files {
+		if strings.Contains(fileText(t, p), "[["+target+"]]") {
+			out = append(out, f)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// A rename inside the main space takes the links to the page along
+// wherever every reader sees the main space: on another user's personal
+// page and in her private task too, though bob renames it and doesn't
+// read there, and in a space whose members all see the main space.
+func TestAMainSpaceRenameRepointsHerPrivateLink(t *testing.T) {
+	wk := moveWiki(t)
+	files := placeLinks(t, wk, "x", "~alice", "dev", "")
+	task := newTestTask(t, wk, "alice", "See [[x]]", true)
+	if _, _, err := wk.RenamePageOp(AsUser("bob"), "x", "x2", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := followedTo(t, files, "x2"); !slices.Equal(got, []string{"", "dev", "~alice"}) {
+		t.Errorf("followed in %q: the main space, dev and ~alice", got)
+	}
+	if got := wk.TaskFiles.Find(task.ID); got == nil || got.Title != "See [[x2]]" {
+		t.Errorf("her private task: %+v", got)
+	}
+}
+
+// A move into dev takes the links along in dev and in the personal space
+// of a member of dev (carol), not in that of a user who isn't in dev
+// (bob), nor in the main space, where not everyone sees dev.
+func TestAMoveIntoASpaceRepointsLinksOfItsMembersAlone(t *testing.T) {
+	wk := moveWiki(t)
+	files := placeLinks(t, wk, "x", "~carol", "~bob", "dev", "ops", "")
+	alice := AsUser("alice")
+	if _, _, err := wk.RenamePageOp(alice, "x", "spaces/dev/x2", "", yesTo(wk, alice, "x", "spaces/dev/x2")); err != nil {
+		t.Fatal(err)
+	}
+	if got := followedTo(t, files, "spaces/dev/x2"); !slices.Equal(got, []string{"dev", "~carol"}) {
+		t.Errorf("followed in %q: dev and ~carol", got)
+	}
+}
+
+// A narrowed connection's rename writes nowhere it doesn't reach: alice's,
+// given the main space and dev but not her private place, re-points the
+// links of the main space and of dev, not of her own personal space, nor
+// of carol's, nor of ops, which alice is in but wasn't given.
+func TestANarrowedMoveWritesNowhereItDoesntReach(t *testing.T) {
+	wk := moveWiki(t)
+	files := placeLinks(t, wk, "x", "~alice", "~carol", "dev", "ops", "")
+	narrowed := Asker{Name: "alice", NoPrivate: true}.WithSpaces([]string{"main", "dev"})
+	if _, _, err := wk.RenamePageOp(narrowed, "x", "x2", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := followedTo(t, files, "x2"); !slices.Equal(got, []string{"", "dev"}) {
+		t.Errorf("followed in %q: the main space and dev", got)
 	}
 }

@@ -305,7 +305,7 @@ func TestTheHistorysPlaceIsTheLiveOneButInTheOldFolders(t *testing.T) {
 // in the history, and the commit holds only what its writer sees (bob
 // undoes his own tag's rename). Nor is a no one's page elsewhere (a link
 // in spaces/~ghost/, of a removed user) for a rename or a folder's move in
-// the main space: links follow a move in the space it enters alone.
+// the main space: links follow a move only where someone reads.
 func TestOthersWritesLeaveTheOldFoldersAlone(t *testing.T) {
 	for _, c := range []struct {
 		name string

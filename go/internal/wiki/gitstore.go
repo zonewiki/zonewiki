@@ -846,13 +846,13 @@ func (wk *Wiki) othersFirst(user Asker, first func() error, in func(rel string) 
 }
 
 // writtenBy: whether a file (its path from the wiki's folder, as git names
-// it) is one an operation may write: in one of the places (a move's
+// it) is one an operation may write: in a place of places (a move's
 // linksInto) or one of files (absolute paths: the pages it moves). What
 // others left uncommitted anywhere else isn't the operation's to commit
 // (othersFirst).
-func (wk *Wiki) writtenBy(places map[Place]bool, files []string) func(rel string) bool {
+func (wk *Wiki) writtenBy(places func(Place) bool, files []string) func(rel string) bool {
 	return func(rel string) bool {
-		if places[wk.PlaceOf(rel)] {
+		if places(wk.PlaceOf(rel)) {
 			return true
 		}
 		abs := filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
