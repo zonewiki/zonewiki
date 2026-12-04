@@ -52,8 +52,8 @@ func (wk *Wiki) spaceGeneralPinsPath() string { return wk.StatePath("space-gener
 // repinSpaceGenerals: a pin of general a user wrote while a space's general
 // was named so (before generalRef) named their space's, when they were in
 // a space that had one and had no private list of that name (the first
-// such space, A–Z, as their lists had it then; who can sign in, as
-// PlaceSeers asks): it is renamed to the
+// such space, A–Z, as their lists had it then; a disabled user's as they
+// would be signed in, signedIn): it is renamed to the
 // space's ref (dev/general), so it keeps naming that list and not the main
 // space's; none while the main space has a general, which a pin of
 // general named then too (a list's name was one across the spaces), so a
@@ -69,13 +69,19 @@ func (wk *Wiki) repinSpaceGenerals() error {
 		// general there, a pin of general names it.
 		return os.WriteFile(wk.spaceGeneralPinsPath(), nil, 0o666)
 	}
+	set := wk.Settings()
 	for _, o := range spaceListOwners(wk.madeSpacesOnDisk()) {
 		if o.Shared() || wk.TaskFiles.ReadLists(o).Find(GeneralListName) == nil {
 			continue
 		}
-		for _, name := range wk.PlaceSeers(wk.OwnerPlace(o)) {
-			if _, had := spaceOf[name]; !had {
-				spaceOf[name] = o
+		list, ok := wk.OwnerPlace(o).membersIn(set)
+		for _, name := range SortedKeys(set.Users) {
+			// Asked as if signed in (signedIn): a disabled member's pin
+			// follows too, to a list they see once back.
+			if _, had := spaceOf[name]; !had && ok {
+				if back := wk.signedIn(set, name); back != nil && list.userIn(back, name) {
+					spaceOf[name] = o
+				}
 			}
 		}
 	}

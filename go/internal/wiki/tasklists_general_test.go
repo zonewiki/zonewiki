@@ -178,3 +178,29 @@ func TestAPinOfGeneralStaysWithTheMainSpacesGeneral(t *testing.T) {
 		t.Error("no mark")
 	}
 }
+
+// A disabled member's pin of a space's general follows it too, as their
+// lists have it once they can sign in again; a disabled user outside the
+// space keeps theirs.
+func TestADisabledMembersPinOfASpacesGeneralFollowsIt(t *testing.T) {
+	wk := importOpWiki(t)
+	makeGeneral(t, wk, taskmodel.GroupOwner("dev"))
+	for _, who := range []string{"alice", "bob"} {
+		mustList(t, wk, who, "mine", true)
+		own := taskmodel.UserOwner(who)
+		reg := wk.TaskFiles.ReadLists(own)
+		reg.Pinned, reg.PinsSet = []string{"general"}, true
+		if _, err := wk.TaskFiles.WriteListsOf(own, reg); err != nil {
+			t.Fatal(err)
+		}
+		wk.Settings().Users[who].Disabled = true
+	}
+	if err := wk.repinSpaceGenerals(); err != nil {
+		t.Fatal(err)
+	}
+	for who, want := range map[string]string{"alice": "dev/general", "bob": "general"} {
+		if got := wk.TaskFiles.ReadLists(taskmodel.UserOwner(who)).Pinned; !slices.Equal(got, []string{want}) {
+			t.Errorf("%s's pins: %v", who, got)
+		}
+	}
+}
