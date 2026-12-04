@@ -407,17 +407,17 @@ def test_a_made_space_that_is_no_group_has_lists(client, wiki):
     garden(client, wiki)                                   # no group is called garden
     assert 'value="group:garden"' in page(client, "/tasks")
     resp = client.post("/tasks/new-list", data={"name": "seeds", "for": "group:garden"}, headers=HOST)
-    assert resp.headers["Location"] == "/tasks?list=seeds", resp.headers["Location"]
+    assert resp.headers["Location"] == "/tasks?list=garden/seeds", resp.headers["Location"]
     assert client.post("/tasks/new-list", data={"name": "beds"}, headers=HOST).status_code == 302
     resp = client.post("/tasks/list-for", data={"list": "beds", "for": "group:garden"}, headers=HOST)
     assert "for_to=" not in resp.headers["Location"], resp.headers["Location"]
     assert client.post("/tasks/new-list", data={"name": "pots", "private": "1"}, headers=HOST).status_code == 302
-    resp = client.post("/tasks/share-list", data={"list": "pots", "for": "group:garden"}, headers=HOST)
+    resp = client.post("/tasks/share-list", data={"list": "private/pots", "for": "group:garden"}, headers=HOST)
     assert "share_for=" not in resp.headers["Location"], resp.headers["Location"]
     lists = (wiki / "spaces/garden/_tasks/lists.json").read_text()
     assert all(f'"{name}"' in lists for name in ("seeds", "beds", "pots")), lists
     sign_in(client, "bob")
-    assert "seeds" in page(client, "/tasks?list=seeds")
+    assert "seeds" in page(client, "/tasks?list=garden/seeds")
     sign_in(client, "carol")                               # not in garden
     refused = []
     for space in ("garden", "nosuch"):
@@ -437,7 +437,7 @@ def test_a_list_moved_to_a_space_stays_unnamed_once_renamed(client, wiki):
     assert client.post("/tasks/new-list", data={"name": "beds"}, headers=HOST).status_code == 302
     resp = client.post("/tasks/list-for", data={"list": "beds", "for": "group:dev"}, headers=HOST)
     assert "for_to=" not in resp.headers["Location"], resp.headers["Location"]
-    resp = client.post("/tasks/rename-list", data={"list": "beds", "new_name": "plots"}, headers=HOST)
+    resp = client.post("/tasks/rename-list", data={"list": "dev/beds", "new_name": "plots"}, headers=HOST)
     assert "rename_name=" not in resp.headers["Location"], resp.headers["Location"]
     subjects = git(wiki, "log", "-3", "--format=%s")
     assert "#beds" in subjects and "#plots" in subjects and "dev" in subjects, subjects

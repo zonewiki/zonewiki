@@ -484,7 +484,7 @@ def test_an_outsiders_tag_rename_writes_only_their_places(client, wiki, door):
     the main space's tasks and a page there have too: his task gets the new
     one, and the main space's files keep the old one, byte for byte."""
     mcp(client, "bob", "create_task_list", name="mine", private=True)
-    made = mcp(client, "bob", "create_task", title="Mine", tags=["secretlist"], list="mine")
+    made = mcp(client, "bob", "create_task", title="Mine", tags=["secretlist"], list="private/mine")
     before = main_files(wiki)
     if door == "web":
         sign_in(client, "bob")
@@ -504,16 +504,16 @@ def test_an_outsiders_list_rename_writes_only_their_places(client, wiki, monkeyp
     monkeypatch.setattr(settings, "USER_SETTINGS", {"dana": {"role": "admin"}, "bob": {"groups": "crew"}})
     (wiki / "spaces/crew").mkdir(parents=True, exist_ok=True)
     (wiki / ".zone/spaces/crew").write_text("members = bob:owns\n")
-    (wiki / f"{FOLDER}/board.md").write_text("# Board\n\n[[tasks: list=crewlist]]\n")
+    (wiki / f"{FOLDER}/board.md").write_text("# Board\n\n[[tasks: list=crew/crewlist]]\n")
     git(wiki, "add", "-A")
     git(wiki, "commit", "-q", "-m", "Board")
     assert "Created" in mcp(client, "bob", "create_task_list", name="crewlist", group="crew")
     before = main_files(wiki)
     if door == "web":
         sign_in(client, "bob")
-        client.post("/tasks/rename-list", data={"list": "crewlist", "new_name": "crewlist2"}, headers=HOST)
+        client.post("/tasks/rename-list", data={"list": "crew/crewlist", "new_name": "crewlist2"}, headers=HOST)
     else:
-        mcp(client, "bob", "rename_task_list", list="crewlist", new_name="crewlist2")
+        mcp(client, "bob", "rename_task_list", list="crew/crewlist", new_name="crewlist2")
     assert changed(before, main_files(wiki)) == []
     assert "crewlist2" in (wiki / "spaces/crew/_tasks/lists.json").read_text()
 

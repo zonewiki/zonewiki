@@ -65,7 +65,7 @@ def wiki(client, git_wiki_dir, monkeypatch):
     login(client, "carol")
     note = client.post("/api/notes", data={"title": "Carols"}, headers=HOST).get_json()["slug"]
     client.post("/tasks/new-list", data={"name": "carols-own", "private": "1"}, headers=HOST)
-    mine = client.post("/api/tasks", json={"title": "Mine", "list": "carols-own"}, headers=HOST).get_json()
+    mine = client.post("/api/tasks", json={"title": "Mine", "list": "private/carols-own"}, headers=HOST).get_json()
     inbox = client.post("/api/tasks", json={"title": "Captured"}, headers=HOST).get_json()
     assert inbox["private"] is True and "list" not in inbox
     monkeypatch.setattr(settings, "USER_SETTINGS", {"alice": {"role": "admin"}, "carol": {"role": "viewer"}})
@@ -119,10 +119,10 @@ WRITES = [
     ("POST /api/tasks/lists", "POST", "/api/tasks/lists", {"json": {"name": "carols"}}),
     ("POST /api/tasks/lists", "POST", "/api/tasks/lists", {"json": {"name": "carols", "private": True}}),
     ("POST /tasks/rename-list", "POST", "/tasks/rename-list", {"data": {"list": "team", "new_name": "carols-team"}}),
-    ("POST /tasks/rename-list", "POST", "/tasks/rename-list", {"data": {"list": "carols-own", "new_name": "hers"}}),
+    ("POST /tasks/rename-list", "POST", "/tasks/rename-list", {"data": {"list": "private/carols-own", "new_name": "hers"}}),
     ("POST /tasks/delete-list", "POST", "/tasks/delete-list", {"data": {"list": "team", "to": ""}}),
-    ("POST /tasks/delete-list", "POST", "/tasks/delete-list", {"data": {"list": "carols-own", "to": "", "share": "1"}}),
-    ("POST /tasks/share-list", "POST", "/tasks/share-list", {"data": {"list": "carols-own"}}),
+    ("POST /tasks/delete-list", "POST", "/tasks/delete-list", {"data": {"list": "private/carols-own", "to": "", "share": "1"}}),
+    ("POST /tasks/share-list", "POST", "/tasks/share-list", {"data": {"list": "private/carols-own"}}),
     ("POST /tasks/list-for", "POST", "/tasks/list-for", {"data": {"list": "team", "for": "carol"}}),
     ("POST /tasks/pin-list", "POST", "/tasks/pin-list", {"data": {"list": "team", "pin": "1"}}),
     ("POST /tasks/pin-list", "POST", "/tasks/pin-list", {"data": {"mine": "1"}}),
@@ -160,7 +160,7 @@ WRITES = [
     ("POST /new", "POST", "/new", {"data": {"slug": "diary", "private": "1"}}),
     ("POST /api/save/{slug...}", "POST", "/api/save/{note}", {"data": {"content": "# Mine\n"}}),
     ("POST /delete/{slug...}", "POST", "/delete/{note}", {}),
-    ("POST /api/tasks", "POST", "/api/tasks", {"json": {"title": "Mine too", "list": "carols-own"}}),
+    ("POST /api/tasks", "POST", "/api/tasks", {"json": {"title": "Mine too", "list": "private/carols-own"}}),
     ("PUT /api/tasks/{id}", "PUT", "/api/tasks/{mine}", {"json": {"list": "team", "share": True}}),
     ("PUT /api/tasks/{id}", "PUT", "/api/tasks/{mine}", {"json": {"completed": True}}),
     ("PUT /api/tasks/{id}", "PUT", "/api/tasks/{mine}", {"json": {"list": ""}}),
@@ -169,10 +169,10 @@ WRITES = [
     ("POST /api/tasks", "POST", "/api/tasks", {"json": {"title": "A capture", "list": "inbox"}}),
     ("PUT /api/tasks/{id}", "PUT", "/api/tasks/{inbox}", {"json": {"title": "Carol was here"}}),
     ("PUT /api/tasks/{id}", "PUT", "/api/tasks/{inbox}", {"json": {"list": "team", "share": True}}),
-    ("PUT /api/tasks/{id}", "PUT", "/api/tasks/{inbox}", {"json": {"list": "carols-own"}}),
+    ("PUT /api/tasks/{id}", "PUT", "/api/tasks/{inbox}", {"json": {"list": "private/carols-own"}}),
     ("DELETE /api/tasks/{id}", "DELETE", "/api/tasks/{inbox}", {}),
-    ("POST /tasks/delete-list", "POST", "/tasks/delete-list", {"data": {"list": "carols-own", "to": ""}}),
-    ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": {"list": "carols-own", "set": {"home": "off"}}}),
+    ("POST /tasks/delete-list", "POST", "/tasks/delete-list", {"data": {"list": "private/carols-own", "to": ""}}),
+    ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": {"list": "private/carols-own", "set": {"home": "off"}}}),
     ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": {"list": "team", "set": {"home": "off"}}}),
     ("POST /api/tasks/import", "POST", "/api/tasks/import", {"json": {"file": {"tasks": [{"title": "Imported"}]}, "list": "inbox"}}),
     ("POST /api/upload", "POST", "/api/upload", {"data": lambda: {"file": (BytesIO(b"c"), "c.png"), "page": "{note}"}}),
@@ -258,7 +258,7 @@ MCP_WRITES = [
     ("create_task", {"title": "Carol's", "list": "team", "position": "top"}),
     ("write_page", {"slug": "spaces/~carol/x", "content": "# X\n"}),
     ("write_page", {"note": True, "slug": "Mine", "content": "Mine\n"}),
-    ("create_task", {"title": "Mine", "list": "carols-own"}),
+    ("create_task", {"title": "Mine", "list": "private/carols-own"}),
     ("update_task", {"id": "{mine}", "list": "team", "share": True}),
     ("update_task", {"id": "{mine}", "status": "done"}),
     ("update_task", {"id": "{mine}", "list": ""}),

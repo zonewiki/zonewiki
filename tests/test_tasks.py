@@ -2310,7 +2310,7 @@ class TestLists:
         body = client.get("/page/shop").get_data(as_text=True)
         assert 'data-init-list="groceries"' in body
         # The lists there are, for the dialog's List field and the cards' chips.
-        assert 'data-lists="[{&#34;ref&#34;:&#34;groceries&#34;,&#34;private&#34;:false}]"' in body
+        assert 'data-lists="[{&#34;ref&#34;:&#34;groceries&#34;,&#34;name&#34;:&#34;groceries&#34;,&#34;private&#34;:false,&#34;space&#34;:&#34;main&#34;,' in body
         assert 'id="task-edit-list"' in body and "data-list-homes" not in body
         assert "task-show-lists" not in body       # the main task list hides nothing
 

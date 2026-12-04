@@ -89,7 +89,7 @@ def make_wiki(git_wiki_dir, monkeypatch):
     tasks.mkdir(parents=True)
     (tasks / "lists.json").write_text(
         '{\n  "lists": [\n    {"name": "secretlist"}\n  ],\n'
-        '  "pinned": ["secretlist"]\n}\n')
+        '  "pinned": ["private/secretlist"]\n}\n')
     (w / "_tasks").mkdir(exist_ok=True)
     (w / "_tasks/lists.json").write_text('{\n  "lists": [\n    {"name": "team"}\n  ]\n}\n')
     # Her closed tasks as Zonewiki files them: this month's, and an earlier month's.
@@ -659,13 +659,13 @@ def test_a_new_task_goes_to_her_inbox(alice, wiki):
     private, whatever she pinned; the List field names her lists, hers
     marked. Bob has no such list."""
     html = __import__("html")
-    assert 'data-init-list="secretlist"' in alice.get("/page/spaces/~alice/deck", headers=HOST).data.decode()
+    assert 'data-init-list="private/secretlist"' in alice.get("/page/spaces/~alice/deck", headers=HOST).data.decode()
     index = alice.get("/page/index", headers=HOST).data.decode()
     assert "data-tasks-list" not in index           # nothing on the page says where a new task goes
     tasks = html.unescape(alice.get("/tasks", headers=HOST).data.decode())
     assert 'id="task-edit-list"' in tasks and "task-edit-private" not in tasks
     assert 'data-inbox-private="1"' in tasks and "data-default-list" not in tasks
-    assert '{"ref":"secretlist","private":true}' in tasks and '{"ref":"team","private":false}' in tasks
+    assert '{"ref":"private/secretlist","name":"secretlist","private":true,' in tasks and '{"ref":"team","name":"team","private":false,' in tasks
     assert 'data-private-folder="spaces/~alice"' in tasks
     headless = alice.get("/api/tasks/headless", headers=HOST).data.decode()
     assert 'data-inbox-private="1"' in headless and "data-default-list" not in headless
@@ -693,16 +693,16 @@ def test_nothing_private_without_users(client, wiki_dir):
 
 
 def test_a_task_moves_between_her_files_and_the_shared_ones(alice, wiki):
-    task = alice.post("/api/tasks", json={"title": "Gift", "list": "secretlist"}, headers=HOST).get_json()
-    assert task["private"] is True and task["list"] == "secretlist"
+    task = alice.post("/api/tasks", json={"title": "Gift", "list": "private/secretlist"}, headers=HOST).get_json()
+    assert task["private"] is True and task["list"] == "private/secretlist"
     class mine:            # her open tasks, whichever of her folders holds them
         read_text = staticmethod(lambda: her_tasks(wiki))
     assert task["id"] in mine.read_text() and task["id"] not in shared_tasks(wiki)
     # Out of her private list it is in her Inbox: still hers alone, share or not.
-    for body in ({"list": ""}, {"list": "secretlist"}, {"list": "inbox", "share": True}, {"list": "secretlist"}, {"list": None}):
+    for body in ({"list": ""}, {"list": "private/secretlist"}, {"list": "inbox", "share": True}, {"list": "private/secretlist"}, {"list": None}):
         moved = alice.put(f"/api/tasks/{task['id']}", json=body, headers=HOST)
         assert moved.status_code == 200 and moved.get_json()["private"] is True, body
-        assert moved.get_json().get("list") == (body["list"] if body["list"] == "secretlist" else None)
+        assert moved.get_json().get("list") == (body["list"] if body["list"] == "private/secretlist" else None)
         assert task["id"] in mine.read_text() and task["id"] not in shared_tasks(wiki)
         assert "shared" not in [e["event"] for e in moved.get_json()["history"]]
     # Into a shared list it is shared: only when the write says so.
@@ -724,8 +724,8 @@ def test_a_tag_does_not_make_a_task_private(alice, wiki):
     a task is in a list, and so private, only by its list."""
     a = alice.post("/api/tasks", json={"title": "A", "list": "team", "tags": ["SecretList"]}, headers=HOST).get_json()
     assert a["private"] is False and a["list"] == "team"
-    own = alice.post("/api/tasks", json={"title": "B", "list": "SecretList"}, headers=HOST).get_json()
-    assert own["private"] is True and own["list"] == "secretlist" and own["tags"] == []
+    own = alice.post("/api/tasks", json={"title": "B", "list": "private/SecretList"}, headers=HOST).get_json()
+    assert own["private"] is True and own["list"] == "private/secretlist" and own["tags"] == []
     c = alice.post("/api/tasks", json={"title": "C", "list": "team"}, headers=HOST).get_json()
     tagged = alice.post("/api/tasks/batch-tag", json={"ids": [c["id"]], "add": ["secretlist"]}, headers=HOST)
     assert tagged.get_json()[0]["private"] is False and tagged.get_json()[0]["list"] == "team"
@@ -748,7 +748,7 @@ def test_a_shared_task_cannot_be_made_private(alice, wiki):
 
     class her_file:
         read_text = staticmethod(lambda: her_tasks(wiki))
-    for where, why in (("secretlist", "stays shared"), ("", "always in a list"), ("inbox", "always in a list"),
+    for where, why in (("private/secretlist", "stays shared"), ("", "always in a list"), ("inbox", "always in a list"),
                        ("none", "always in a list"), (None, "always in a list")):
         for resp in (alice.put(f"/api/tasks/{bobs['id']}", json={"list": where}, headers=HOST),
                      alice.put(f"/api/tasks/{bobs['id']}", json={"list": where, "share": True}, headers=HOST),
@@ -763,10 +763,10 @@ def test_a_shared_task_cannot_be_made_private(alice, wiki):
     assert not (wiki / "spaces/~bob/_tasks/tasks.json").exists() or bobs["id"] not in (wiki / "spaces/~bob/_tasks/tasks.json").read_text()
     sign_in(alice, "alice")
     # Her own private task goes the other way; unchanged (the list it is in) is no error.
-    mine = alice.post("/api/tasks", json={"title": "Mine", "list": "secretlist"}, headers=HOST).get_json()
+    mine = alice.post("/api/tasks", json={"title": "Mine", "list": "private/secretlist"}, headers=HOST).get_json()
     assert alice.put(f"/api/tasks/{bobs['id']}", json={"list": "team"}, headers=HOST).status_code == 200
     assert alice.put(f"/api/tasks/{mine['id']}", json={"list": "team", "share": True}, headers=HOST).get_json()["private"] is False
-    assert alice.put(f"/api/tasks/{mine['id']}", json={"list": "secretlist"}, headers=HOST).status_code == 400
+    assert alice.put(f"/api/tasks/{mine['id']}", json={"list": "private/secretlist"}, headers=HOST).status_code == 400
     assert alice.put(f"/api/tasks/{mine['id']}", json={"list": ""}, headers=HOST).status_code == 400
     assert mine["id"] in shared_file.read_text() and mine["id"] not in her_file.read_text()
     # private is no field of a write: a task is private by its list.
@@ -792,7 +792,7 @@ def test_a_comment_is_its_authors_to_change(alice, wiki):
 
 def test_sharing_a_task_is_in_its_history(alice, wiki):
     """Making a private task shared is an event in its History, by who did it."""
-    task = alice.post("/api/tasks", json={"title": "Own", "list": "secretlist"}, headers=HOST).get_json()
+    task = alice.post("/api/tasks", json={"title": "Own", "list": "private/secretlist"}, headers=HOST).get_json()
     url = f"/api/tasks/{task['id']}"
     # Into her Inbox nothing is shared: no event.
     inbox = alice.put(url, json={"list": "", "share": True}, headers=HOST).get_json()
@@ -803,7 +803,7 @@ def test_sharing_a_task_is_in_its_history(alice, wiki):
     # Unchanged is no event, and a new private task has none to start with.
     again = alice.put(url, json={"list": "team"}, headers=HOST).get_json()["history"]
     assert [e["event"] for e in again].count("shared") == 1
-    for fields in ({"list": "secretlist"}, {}):
+    for fields in ({"list": "private/secretlist"}, {}):
         new = alice.post("/api/tasks", json={"title": "New", **fields}, headers=HOST).get_json()
         assert [e["event"] for e in new["history"]] == ["created"]
 
@@ -824,8 +824,8 @@ def test_alices_assistant_makes_private_tasks(client, wiki):
     for none in ("", "inbox", "none"):
         text = mcp(client, "create_task", token="alice-token", title="Loose lunch", list=none)
         assert "· private" in text and "list:" not in text, none
-    text = mcp(client, "create_task", token="alice-token", title="Wrap the gift", list="secretlist")
-    assert "· private ·" in text and "list: secretlist" in text
+    text = mcp(client, "create_task", token="alice-token", title="Wrap the gift", list="private/secretlist")
+    assert "· private ·" in text and "list: private/secretlist" in text
     text = mcp(client, "create_task", token="alice-token", title="Team lunch", list="team")
     assert "private" not in text.split("\n")[3] and "list: team" in text
     assert "stays" not in mcp(client, "create_task", token="alice-token", title="x", private=True)   # told to give list
@@ -1027,34 +1027,35 @@ def test_bobs_assistant_writes_quicknotes_in_his_folder(client, wiki):
 
 
 def test_a_private_new_list_is_its_makers_alone(alice, client, wiki):
-    """New list… with Private: the list is in alice's registry, so bob has
-    no such list; a shared one by that name is his to make, and she then
-    has both, her own by the plain name."""
+    """New list… with Private: the list is in alice's registry, named
+    private/gifts, so bob has no such list; the main space's gifts is his
+    to make, and she then has both."""
     resp = alice.post("/tasks/new-list", data={"name": "Gifts", "private": "1"}, headers=HOST)
-    assert resp.headers["Location"] == "/tasks?list=gifts"
+    assert resp.headers["Location"] == "/tasks?list=private/gifts"
     assert '{"name": "gifts"}' in (wiki / "spaces/~alice/_tasks/lists.json").read_text()
     assert not (wiki / "spaces/~alice/lists").exists() and "gifts" not in (wiki / "_tasks/lists.json").read_text()
     page = alice.get("/tasks", headers=HOST).get_data(as_text=True)
-    assert 'data-place="list:gifts"' in page and '<option value="private">Only you</option>' in page
-    assert alice.post("/tasks/new-list", data={"name": "gifts"}, headers=HOST).headers["Location"].startswith("/tasks?newlist_name=")
+    assert 'data-place="list:private/gifts"' in page and '<option value="private">Only you</option>' in page
+    assert alice.post("/tasks/new-list", data={"name": "gifts", "private": "1"}, headers=HOST).headers["Location"].startswith("/tasks?newlist_name=")
     sign_in(client, "bob")
-    assert 'data-place="list:gifts"' not in client.get("/tasks", headers=HOST).get_data(as_text=True)
+    assert 'data-place="list:private/gifts"' not in client.get("/tasks", headers=HOST).get_data(as_text=True)
     assert client.post("/tasks/new-list", data={"name": "gifts"}, headers=HOST).headers["Location"] == "/tasks?list=gifts"
     assert '{"name": "gifts", "owners": ["bob"]}' in (wiki / "_tasks/lists.json").read_text()
     sign_in(client, "alice")
     page = client.get("/tasks", headers=HOST).get_data(as_text=True)
-    assert 'data-place="list:gifts"' in page and 'data-place="list:shared/gifts"' in page
+    assert 'data-place="list:private/gifts"' in page and 'data-place="list:gifts"' in page
 
 
 def test_a_private_list_made_where_the_page_stays_is_its_makers_alone(alice, client, wiki):
-    """New list… in the dialog that moves tasks, with Private."""
+    """New list… in the dialog that moves tasks, with Private; the main
+    space's gifts is another list."""
     resp = alice.post("/api/tasks/lists", json={"name": "Gifts", "private": True}, headers=HOST)
-    assert resp.status_code == 201 and resp.get_json()["ref"] == "gifts" and resp.get_json()["private"] is True
+    assert resp.status_code == 201 and resp.get_json()["ref"] == "private/gifts" and resp.get_json()["private"] is True
     assert '{"name": "gifts"}' in (wiki / "spaces/~alice/_tasks/lists.json").read_text()
     assert "gifts" not in (wiki / "_tasks/lists.json").read_text()
-    assert alice.post("/api/tasks/lists", json={"name": "gifts"}, headers=HOST).status_code == 400
+    assert alice.post("/api/tasks/lists", json={"name": "gifts", "private": True}, headers=HOST).status_code == 400
     sign_in(client, "bob")
-    assert 'data-place="list:gifts"' not in client.get("/tasks", headers=HOST).get_data(as_text=True)
+    assert 'data-place="list:private/gifts"' not in client.get("/tasks", headers=HOST).get_data(as_text=True)
     assert client.post("/api/tasks/lists", json={"name": "gifts"}, headers=HOST).get_json()["ref"] == "gifts"
 
 
@@ -1293,7 +1294,7 @@ def test_a_new_task_that_names_no_list_goes_to_its_makers_inbox(bob, wiki, named
     app = bob.get("/tasks", headers=HOST).get_data(as_text=True)
     assert 'data-inbox-private="1"' in app and "data-default-list" not in app
     choices = json.loads(re.search(r'data-lists="([^"]*)"', app).group(1).replace("&#34;", '"'))
-    assert choices == [{"ref": "team", "private": False}]
+    assert choices == [{"ref": "team", "name": "team", "private": False, "space": "main", "space_title": "Wiki"}]
     assert not (wiki / "spaces/~bob/_tasks").exists()      # looking makes nothing
     made = bob.post("/api/tasks", json={"title": "Call the bank", **named}, headers=HOST)
     assert made.status_code == 201 and made.get_json()["private"] is True and "list" not in made.get_json()
@@ -1363,15 +1364,15 @@ def test_a_list_called_private_is_an_ordinary_list(bob, wiki):
     stayed pinned while nothing else was. It is a list like any other now:
     it pins and unpins, and a new task doesn't go into it."""
     assert bob.post("/tasks/new-list", data={"name": "private", "private": "1"}, headers=HOST).status_code == 302
-    assert "list-unpin-btn" in bob.get("/tasks?list=private", headers=HOST).get_data(as_text=True)
-    assert bob.post("/tasks/pin-list", data={"list": "private", "pin": "0"}, headers=HOST).status_code == 302
-    page = bob.get("/tasks?list=private", headers=HOST).get_data(as_text=True)
+    assert "list-unpin-btn" in bob.get("/tasks?list=private/private", headers=HOST).get_data(as_text=True)
+    assert bob.post("/tasks/pin-list", data={"list": "private/private", "pin": "0"}, headers=HOST).status_code == 302
+    page = bob.get("/tasks?list=private/private", headers=HOST).get_data(as_text=True)
     assert "list-unpin-btn" not in page and "list-pin-btn" in page
-    assert 'data-place="list:private"' not in page.split('<nav class="tasks-places"', 1)[1].split('class="lists-more"', 1)[0]
+    assert 'data-place="list:private/private"' not in page.split('<nav class="tasks-places"', 1)[1].split('class="lists-more"', 1)[0]
     made = bob.post("/api/tasks", json={"title": "Call the bank"}, headers=HOST).get_json()
     assert made["private"] is True and "list" not in made
     # Unpinned, its tasks are in his My tasks all the same: a pin is a pill.
-    listed = bob.post("/api/tasks", json={"title": "Listed", "list": "private"}, headers=HOST).get_json()
+    listed = bob.post("/api/tasks", json={"title": "Listed", "list": "private/private"}, headers=HOST).get_json()
     mine = [t["id"] for t in bob.get("/api/tasks/export?mine=1", headers=HOST).get_json()["tasks"]]
     assert sorted(mine) == sorted([made["id"], listed["id"]])
 
@@ -1402,9 +1403,9 @@ def test_deleting_a_private_list_keeps_its_tasks_private(alice, wiki):
     is named: private still, with or without share; into a shared list only
     with share."""
     her_file = wiki / "spaces/~alice/_tasks/tasks.json"
-    refused = alice.post("/tasks/delete-list", data={"list": "secretlist", "to": "team"}, headers=HOST)
+    refused = alice.post("/tasks/delete-list", data={"list": "private/secretlist", "to": "team"}, headers=HOST)
     assert "delete_to=team" in refused.headers["Location"] and "secretlist" in (wiki / "spaces/~alice/_tasks/lists.json").read_text()
-    gone = alice.post("/tasks/delete-list", data={"list": "secretlist", "to": ""}, headers=HOST)
+    gone = alice.post("/tasks/delete-list", data={"list": "private/secretlist", "to": ""}, headers=HOST)
     assert gone.status_code == 302 and "delete_to" not in gone.headers["Location"]
     assert "secretlist" not in (wiki / "spaces/~alice/_tasks/lists.json").read_text()
     tasks = {t["id"]: t for t in json.loads(her_file.read_text())}

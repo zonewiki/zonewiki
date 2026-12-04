@@ -155,9 +155,9 @@ class TestWhoCanBeAssigned:
 
     def test_a_private_task_has_none(self, alice, wiki_dir):
         make_list(alice, "own", private=True, headers=HOST)
-        resp = alice.post("/api/tasks", json={"title": "Mine", "list": "own", "assignee": "bob"}, headers=HOST)
+        resp = alice.post("/api/tasks", json={"title": "Mine", "list": "private/own", "assignee": "bob"}, headers=HOST)
         assert resp.status_code == 400 and "private task" in resp.get_json()["error"]
-        mine = new(alice, list="own")
+        mine = new(alice, list="private/own")
         # It is hers: her own name is what it is, and nothing is written.
         for who in ("alice", "me", ""):
             same = put(alice, mine, assignee=who)
@@ -423,10 +423,10 @@ class TestMyTasks:
         for name, private in (("side", False), ("own", True), ("someday", True)):
             make_list(alice, name, private=private, headers=HOST)
         self.pin(alice, "team")
-        assert self.home(alice, "someday", "off").status_code == 200
+        assert self.home(alice, "private/someday", "off").status_code == 200
         for title, fields in (("A1", {"list": "team", "assignee": "alice"}), ("B1", {"list": "team", "assignee": "bob"}),
                               ("N1", {"list": "team"}), ("A2", {"list": "side", "assignee": "alice"}),
-                              ("N2", {"list": "side"}), ("P1", {"list": "own"}), ("S1", {"list": "someday"}),
+                              ("N2", {"list": "side"}), ("P1", {"list": "private/own"}), ("S1", {"list": "private/someday"}),
                               ("I1", {"list": ""})):
             new(alice, title=title, due_date=today, **fields)
         login(alice, "bob")
@@ -459,10 +459,10 @@ class TestMyTasks:
         index = self.page(team, "/page/index")
         assert 'href="/tasks?mine=1"' in index and "data-tasks-assignee" not in index
         html = self.page(team, "/tasks?mine=1")
-        assert "<h1>My tasks</h1>" in html and 'data-init-mine="assign" data-init-out="someday"' in html
+        assert "<h1>My tasks</h1>" in html and 'data-init-mine="assign" data-init-out="private/someday"' in html
         assert "data-init-assignee" not in html and "mine-on-btn" not in html and "data-init-lists" not in html
         assert self.line(html) == "Your own tasks and what is assigned to you, but the lists left out of it (#someday). Given to others: 1"
-        assert '<a href="/tasks?list=someday">#someday</a>' in html
+        assert '<a href="/tasks?list=private/someday">#someday</a>' in html
         # The list itself shows everyone's.
         assert self.titles(team, "list=team") == ["A1", "B1", "N1"]
         assert "data-init-mine" not in self.page(team, "/tasks?list=team")
@@ -487,8 +487,8 @@ class TestMyTasks:
         """A pin is a pill of the switcher: pinning, unpinning and the
         pins' order take no task into My tasks and none out of it."""
         base = ["A1", "A2", "I1", "P1"]
-        for name, how in (("own", "1"), ("side", "1"), ("someday", "first"), ("team", "0"), ("own", "0"),
-                          ("side", "0"), ("someday", "0")):
+        for name, how in (("private/own", "1"), ("side", "1"), ("private/someday", "first"), ("team", "0"), ("private/own", "0"),
+                          ("side", "0"), ("private/someday", "0")):
             assert self.pin(team, name, how).status_code == 302
             assert self.titles(team) == base and self.count(team) == 4, (name, how)
 
@@ -497,20 +497,20 @@ class TestMyTasks:
         My tasks and of the number on the Tasks links; taken back, they are
         in it again. On a shared list it changes nothing for who can be
         given tasks: a shared task is in My tasks by its assignee."""
-        assert self.home(team, "own", "off").status_code == 200
+        assert self.home(team, "private/own", "off").status_code == 200
         assert '{"name": "own", "home": "off"}' in (wiki_dir / "spaces/~alice/_tasks/lists.json").read_text()
         assert self.titles(team) == ["A1", "A2", "I1"] and self.count(team) == 3
         html = self.page(team, "/tasks?mine=1")
-        assert 'data-init-out="own|someday"' in html
+        assert 'data-init-out="private/own|private/someday"' in html
         assert self.line(html) == "Your own tasks and what is assigned to you, but the lists left out of it (#own, #someday). Given to others: 1"
         # The list says so, and still shows its tasks.
-        own = self.page(team, "/tasks?list=own")
-        assert 'Left out of <a href="/tasks?mine=1">My tasks</a>' in own and self.titles(team, "list=own") == ["P1"]
+        own = self.page(team, "/tasks?list=private/own")
+        assert 'Left out of <a href="/tasks?mine=1">My tasks</a>' in own and self.titles(team, "list=private/own") == ["P1"]
         assert "Left out of" not in self.page(team, "/tasks?list=team")
         for bad in ("on", "yes", "1"):
-            assert self.home(team, "own", bad).status_code == 400, bad
-        assert self.home(team, "own", "").status_code == 200
-        assert self.home(team, "someday", "").status_code == 200
+            assert self.home(team, "private/own", bad).status_code == 400, bad
+        assert self.home(team, "private/own", "").status_code == 200
+        assert self.home(team, "private/someday", "").status_code == 200
         assert self.titles(team) == ["A1", "A2", "I1", "P1", "S1"] and self.count(team) == 5
         assert self.line(self.page(team, "/tasks?mine=1")) == "Your own tasks and what is assigned to you. Given to others: 1"
         # A shared list left out: hers in it stays hers.
@@ -671,13 +671,13 @@ class TestASharedTaskIsInAList:
     def test_a_deleted_shared_lists_tasks_go_to_general(self, alice, wiki_dir):
         make_list(alice, "side", headers=HOST)
         make_list(alice, "own", private=True, headers=HOST)
-        for title, fields in (("One", {"list": "side", "assignee": "bob"}), ("Two", {"list": "side"}), ("Mine", {"list": "own"})):
+        for title, fields in (("One", {"list": "side", "assignee": "bob"}), ("Two", {"list": "side"}), ("Mine", {"list": "private/own"})):
             new(alice, title=title, **fields)
         done = new(alice, title="Done", list="side")
         put(alice, done, completed=True)
         # The dialog: no list named is #general for a shared list, the Inbox for a private one.
         assert self.targets(alice, "side") == [("", "#general"), ("team", "#team")]
-        assert self.targets(alice, "own") == [("", "Your Inbox"), ("side", "#side (shared)"), ("team", "#team (shared)")]
+        assert self.targets(alice, "private/own") == [("", "Your Inbox"), ("side", "#side (shared)"), ("team", "#team (shared)")]
         assert self.delete(alice, "side") == "/tasks"
         registry = json.loads((wiki_dir / "_tasks/lists.json").read_text())
         assert [l["name"] for l in registry["lists"]] == ["team", "general"]
@@ -699,7 +699,7 @@ class TestASharedTaskIsInAList:
         assert self.delete(alice, "team", close="1") == "/tasks"
         assert "One" not in self.tasks(alice)
         # A private list's go to her Inbox: private still, no share asked.
-        assert self.delete(alice, "own") == "/tasks"
+        assert self.delete(alice, "private/own") == "/tasks"
         mine = self.tasks(alice)["Mine"]
         assert mine["private"] is True and "list" not in mine
         assert "Mine" not in (wiki_dir / "_tasks/tasks.json").read_text()
@@ -717,7 +717,7 @@ class TestASharedTaskIsInAList:
         assert alice.post("/api/tasks/restore", json={"tasks": snaps}, headers=HOST).status_code == 201
         got = {t["title"]: (t.get("list"), t["private"], t.get("assignee")) for t in self.tasks(alice).values()}
         assert got == {"In team": ("team", False, "bob"), "Gone": ("general", False, "bob"), "Stray": ("general", False, None),
-                       "Own": ("own", True, None), "Own gone": (None, True, None), "Inbox": (None, True, None),
+                       "Own": ("private/own", True, None), "Own gone": (None, True, None), "Inbox": (None, True, None),
                        "Private, a shared list's name": (None, True, None), "Shared, her list's name": ("general", False, None)}
         # #general is made, shared; no list "private" is made for her any more.
         assert '{"name": "general"}' in (wiki_dir / "_tasks/lists.json").read_text()
@@ -782,8 +782,8 @@ class TestASharedTaskIsInAList:
         assert sorted(t["title"] for t in alice.get("/api/tasks/export?list=team&assignee=none", headers=HOST).get_json()["tasks"]) == ["N1", "N2"]
         # A private list has no backlog: its tasks are its user's.
         make_list(alice, "own", private=True, headers=HOST)
-        new(alice, title="Mine", list="own")
-        assert "tasks-unassigned" not in alice.get("/tasks?list=own", headers=HOST).get_data(as_text=True)
+        new(alice, title="Mine", list="private/own")
+        assert "tasks-unassigned" not in alice.get("/tasks?list=private/own", headers=HOST).get_data(as_text=True)
 
 
 class TestAssistant:
@@ -825,8 +825,8 @@ class TestAssistant:
         assert "Task: No" not in mcp("search_tasks")
 
     def test_a_private_task_has_none(self, mcp):
-        assert "Created the list #own" in mcp("create_task_list", name="own", private=True)
-        assert "private task" in mcp("create_task", title="Mine", list="own", assignee="bob")
+        assert "Created the list #private/own" in mcp("create_task_list", name="own", private=True)
+        assert "private task" in mcp("create_task", title="Mine", list="private/own", assignee="bob")
         assert "Task: Mine" not in mcp("search_tasks")
 
     @pytest.mark.parametrize("named", [{}, {"list": ""}, {"list": "inbox"}, {"list": "none"}])
@@ -1015,11 +1015,11 @@ def test_a_task_shared_is_given_to_who_shares_it_whatever_the_door(alice, wiki_d
     # A private list made shared, and one deleted into a shared list.
     assert make_list(alice, "gifts", private=True, headers=HOST).status_code == 302
     assert make_list(alice, "someday", private=True, headers=HOST).status_code == 302
-    own("A gift", list="gifts")
-    own("Some day", list="someday")
-    assert alice.post("/tasks/share-list", data={"list": "gifts"}, headers=HOST).status_code == 302
+    own("A gift", list="private/gifts")
+    own("Some day", list="private/someday")
+    assert alice.post("/tasks/share-list", data={"list": "private/gifts"}, headers=HOST).status_code == 302
     assert get("A gift")["assignee"] == "alice" and not get("A gift")["private"]
-    assert alice.post("/tasks/delete-list", data={"list": "someday", "to": "team", "share": "1"}, headers=HOST).status_code == 302
+    assert alice.post("/tasks/delete-list", data={"list": "private/someday", "to": "team", "share": "1"}, headers=HOST).status_code == 302
     assert get("Some day")["assignee"] == "alice" and get("Some day")["list"] == "team"
     # A viewer can't be given tasks, so nothing of theirs is shared by them; a
     # task that stays private has no one.

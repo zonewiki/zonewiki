@@ -64,7 +64,7 @@ def wiki(client, wiki_dir, monkeypatch):
     assert client.post("/tasks/new-list", data={"name": "team"}, headers=HOST).status_code == 302
     assert client.post("/tasks/new-list", data={"name": "devlist", "for": "group:dev"}, headers=HOST).status_code == 302
     # In no list a task is in alice's Inbox, hers alone.
-    for what, extra in (("shared", {"list": "team"}), ("private", {}), ("group", {"list": "devlist"})):
+    for what, extra in (("shared", {"list": "team"}), ("private", {}), ("group", {"list": "dev/devlist"})):
         assert client.post("/api/tasks", json={"title": TASKS[what], **extra}, headers=HOST).status_code in (200, 201)
     return wiki_dir
 

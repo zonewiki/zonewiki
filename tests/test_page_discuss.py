@@ -134,7 +134,7 @@ def test_a_point_is_seen_by_who_sees_its_list_not_the_page(alice):
     # A point on the shared page, raised in the group's list: bob reads the page, not the point.
     resp = alice.post("/tasks/new-list", data={"name": "devs", "pin": "0", "for": "group:dev"}, headers=HOST)
     assert resp.status_code in (302, 303), resp.get_data(as_text=True)
-    new(alice, list="devs", title="Our take on the beds [[garden#Beds]]")
+    new(alice, list="dev/devs", title="Our take on the beds [[garden#Beds]]")
     assert len(linked(view(alice, "garden"))) == 1
     login(alice, "bob")
     html = view(alice, "garden")

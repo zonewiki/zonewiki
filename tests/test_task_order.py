@@ -265,7 +265,7 @@ def test_a_new_task_is_on_top_of_its_own_spaces_order(client, team):
     goes on top of the main space's order and one he puts last at its
     bottom, whatever her spaces hold: each space has its own order."""
     _new(client, "Alice's own")                                         # in her Inbox
-    _new(client, "Alice's code", list="code")
+    _new(client, "Alice's code", list="dev/code")
     _sign_in(client, "bob")
     assert "Alice's own" not in _tasks(client)
     first = _new(client, "Bob's first", list="team")
@@ -282,7 +282,7 @@ def test_a_new_task_is_on_top_of_its_own_spaces_order(client, team):
     assert _ranked_in(client, "~") == ["Alice's own"] and _ranked_in(client, "dev") == ["Alice's code"]
     # A position by a task of another space is refused, with nothing written.
     before = {t: v["sort_order"] for t, v in _tasks(client).items()}
-    resp = create_task(client, title="Elsewhere", list="code", position={"after": first["id"]})
+    resp = create_task(client, title="Elsewhere", list="dev/code", position={"after": first["id"]})
     assert resp.status_code == 400 and "another space" in resp.get_json()["error"]
     code = _tasks(client)["Alice's code"]["id"]
     assert client.put(f"/api/tasks/{code}", json={"position": {"before": last["id"]}}, headers=HOST).status_code == 400
@@ -294,7 +294,7 @@ def test_a_new_tasks_number_tells_nothing_of_a_space_its_maker_isnt_in(client, t
     alice's spaces, which he isn't in, have tasks, and wherever they stand:
     no answer of his tells him that they are there."""
     _new(client, "Team task", list="team")
-    hidden = [_new(client, "Alice's own")["id"], _new(client, "Alice's code", list="code")["id"]]
+    hidden = [_new(client, "Alice's own")["id"], _new(client, "Alice's code", list="dev/code")["id"]]
     for path, number in ((team / "spaces/~alice/_tasks/tasks.json", -1000.0), (team / "spaces/dev/_tasks/lists/code/tasks.json", 1000.0)):
         tasks = json.loads(path.read_text())
         for t in tasks:
@@ -323,7 +323,7 @@ def test_room_is_made_in_the_space_alone_and_no_other_spaces_file_is_written(cli
     which he isn't in, are left byte for byte, and every commit is his."""
     made = {t: _new(client, t, list="team", position="bottom")["id"] for t in ("Z", "A", "S", "B")}
     _new(client, "Alice's own")
-    _new(client, "Alice's code", list="code")
+    _new(client, "Alice's code", list="dev/code")
     theirs = _files(team, "spaces")
     _sign_in(client, "bob")
     log = _git(team, "log", "--format=%H")
@@ -347,7 +347,7 @@ def test_a_task_moved_to_another_space_is_on_top_there(client, team):
     order they had), and with its list."""
     for t in ("M1", "M2", "M3"):
         _new(client, t, list="team", position="bottom")
-    code = {t: _new(client, t, list="code", position="bottom")["id"] for t in ("C1", "C2", "C3", "C4", "C5")}
+    code = {t: _new(client, t, list="dev/code", position="bottom")["id"] for t in ("C1", "C2", "C3", "C4", "C5")}
     assert client.put(f"/api/tasks/{code['C5']}", json={"list": "team"}, headers=HOST).status_code == 200
     assert _ranked_in(client, "") == ["C5", "M1", "M2", "M3"]
     resp = client.post("/api/tasks/batch-update", json={"tasks": [{"id": code["C4"], "list": "team"}, {"id": code["C3"], "list": "team"}]}, headers=HOST)
@@ -370,8 +370,8 @@ def test_a_member_of_several_spaces_sees_them_space_by_space(client, team):
     own order: the main space, her own, then the made spaces by title. The
     page names them in that order for the browser's views; My tasks, until
     she ranks something there, and search_tasks' manual order list them so."""
-    for title, fields in (("M", {"list": "team", "assignee": "alice"}), ("P", {}), ("O", {"list": "runs", "assignee": "alice"}),
-                          ("D", {"list": "code", "assignee": "alice"}), ("M0", {"list": "team", "assignee": "alice"})):
+    for title, fields in (("M", {"list": "team", "assignee": "alice"}), ("P", {}), ("O", {"list": "ops/runs", "assignee": "alice"}),
+                          ("D", {"list": "dev/code", "assignee": "alice"}), ("M0", {"list": "team", "assignee": "alice"})):
         _new(client, title, **fields)                                   # each on top of its space
     page = client.get("/tasks", headers=HOST).get_data(as_text=True)
     assert 'data-space-order="ops dev"' in page

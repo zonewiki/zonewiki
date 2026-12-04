@@ -408,7 +408,7 @@ class TestMakeShared:
         (git_wiki_dir / "spaces/~alice/diary.md").write_text("# Diary\n\n" + links)
         (git_wiki_dir / "plans.md").write_text("# Plans\n\n" + links)
         alice.post("/tasks/new-list", data={"name": "own", "private": "1"}, headers=HOST)
-        mine = alice.post("/api/tasks", json={"title": "Think about [[spaces/~alice/ideas]]", "list": "own"}).get_json()["id"]
+        mine = alice.post("/api/tasks", json={"title": "Think about [[spaces/~alice/ideas]]", "list": "private/own"}).get_json()["id"]
         yes = move_yes(alice, "spaces/~alice/ideas", "shared-ideas")
         alice.post("/rename/spaces/~alice/ideas", data={"from": "page", "new_name": "shared-ideas", "confirmed": yes}, headers=HOST)
         want = "# {}\n\n[[shared-ideas]] [[shared-ideas|Our ideas]] [x](/page/shared-ideas) `[[spaces/~alice/ideas]]`\n"
@@ -486,16 +486,16 @@ class TestModuleMenu:
         make_list(client, "gifts", private=True, headers=HOST)
         nav = client.get("/tasks", headers=HOST).data.decode().split('<nav class="tasks-places"', 1)[1].split("</nav>", 1)[0]
         entries = dict(re.findall(r'data-place="([^"]+)"(.*?)</a>', nav, re.S))
-        assert list(entries) == ["mine", "updates", "inbox", "list:gifts", "list:shop"]   # My tasks, Updates, her Inbox; neither list pinned: under More
+        assert list(entries) == ["mine", "updates", "inbox", "list:private/gifts", "list:shop"]   # My tasks, Updates, her Inbox; neither list pinned: under More
         assert "tasks-place-lock" not in entries["inbox"] and "only you see it" in entries["inbox"]   # her Inbox is hers alone: its tooltip says so, its icon is the tray
-        assert "tasks-place-lock" in entries["list:gifts"] and "only you see it" in entries["list:gifts"]
+        assert "tasks-place-lock" in entries["list:private/gifts"] and "only you see it" in entries["list:private/gifts"]
         assert "tasks-place-lock" not in entries["list:shop"]
         client.post("/logout", headers=HOST)
         login(client, "bob", "bob-pw")
         body = client.get("/tasks", headers=HOST).data.decode()
         assert 'data-place="list:shop"' in body and "gifts" not in body
         # alice's page embedding a shared list is no Backlink of it for bob.
-        (wiki_dir / "spaces/~alice/errands.md").write_text("# Errands\n\n[[tasks: list=shop]]\n", encoding="utf-8")
+        (wiki_dir / "spaces/~alice/errands.md").write_text("# Errands\n\n[[tasks: list=main/shop]]\n", encoding="utf-8")
         body = client.get("/tasks?list=shop", headers=HOST).data.decode()
         assert 'href="/page/shop"' in body and "errands" not in body
         assert "gifts" not in str(client.get("/api/tasks/due-count?places=1").get_json())
