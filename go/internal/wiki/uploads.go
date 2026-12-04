@@ -1,6 +1,6 @@
 // Uploads: _assets/ (a private page's in spaces/~<user>/_assets/, a
-// group's in spaces/<group>/_assets/, a task's in
-// _tasks/files/<id>/_assets/): where a file is kept and under what name,
+// group's in spaces/<group>/_assets/, a task's in _tasks/files/<id>/_assets/
+// of its space's folder): where a file is kept and under what name,
 // and how it is written; served and saved in the browser by uploadsweb.go.
 
 package wiki
@@ -8,6 +8,7 @@ package wiki
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"mime"
@@ -19,6 +20,8 @@ import (
 	"time"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/taskfiles"
+	"zonewiki/internal/taskmodel"
 )
 
 // uploadDir: where the uploads of a place are kept: _assets/ for the shared
@@ -31,7 +34,7 @@ func (wk *Wiki) uploadDir(p Place) string {
 	if p.Shared() {
 		return wk.Cfg.Uploads
 	}
-	folder, ok := p.uploads()
+	folder, ok := wk.keptFolder(p)
 	if !ok {
 		return "" // no one's: it keeps no uploads
 	}
@@ -144,7 +147,8 @@ func (wk *Wiki) writeUnsaved() error {
 // (also as the file system spells it), and which nobody claimed: it is
 // theirs from now on, until a task has the id. False for anything else: a
 // task's folder (seesTaskFiles answers for it), another's, or one with
-// files and no record (a task deleted for good, a record forgotten), and
+// files and no record in any space's folder (a task deleted for good, a
+// record forgotten), and
 // for an asker that may keep no such folder (keepsUnsaved).
 func (wk *Wiki) ClaimUnsaved(user Asker, id string) bool {
 	if !wk.keepsUnsaved(user) || wk.TaskFiles.Find(id) != nil {
@@ -156,7 +160,7 @@ func (wk *Wiki) ClaimUnsaved(user Asker, id string) bool {
 	if _, ok := wk.unsavedRecord(id); ok {
 		return false
 	}
-	if _, err := os.Stat(filepath.Join(wk.Cfg.Data, filepath.FromSlash(TaskFilesDir), id)); !errors.Is(err, os.ErrNotExist) {
+	if wk.taskFolderAnywhere(id) {
 		return false
 	}
 	wk.unsavedFiles.by[id] = unsavedFile{By: user.Name, At: wk.Now().Format("2006-01-02T15:04")}
@@ -166,6 +170,97 @@ func (wk *Wiki) ClaimUnsaved(user Asker, id string) bool {
 		return false
 	}
 	return true
+}
+
+// carryTaskFiles: the files of each task a write filed under another
+// owner go with it, from the folder of the space it left into its new
+// space's (TaskFilesFolder; for a task first filed, from the main space's,
+// where its dialog's files waited: ClaimUnsaved), in the write's commit
+// (taskfiles.Store.Carry): copied, and taken away from where they were
+// (moveInto), as the paths it changed, both folders. One that can't be
+// moved is said in the log and stays where it was, seen by no one until
+// it is moved by hand.
+func (wk *Wiki) carryTaskFiles(moved []taskfiles.Moved) []string {
+	var paths []string
+	for _, m := range moved {
+		from := m.From
+		if m.New {
+			from = taskmodel.SharedOwner
+		}
+		if from == m.To {
+			continue
+		}
+		src := filepath.Join(wk.Cfg.Data, filepath.FromSlash(TaskFilesFolder(from, m.ID)))
+		dest := filepath.Join(wk.Cfg.Data, filepath.FromSlash(TaskFilesFolder(m.To, m.ID)))
+		if st, err := os.Lstat(src); err != nil || !st.IsDir() {
+			continue
+		}
+		if err := moveInto(src, dest); err != nil {
+			Logf("the files of the task %s can't go with it to %s: %v", m.ID, dest, err)
+		}
+		paths = append(paths, src, dest)
+	}
+	return paths
+}
+
+// moveInto moves the files of the folder src into dest, each copied
+// there (over one of that name: while a file is in src, src's is the one
+// that counts) and then taken away from src, so a kill on the way leaves
+// every file whole in one of the two and the next move ends it; src's
+// emptied folders are removed. Not a link (a symlink made on the host,
+// which could lead to another's file): it stays, and is said in the error.
+func moveInto(src, dest string) error {
+	var dirs, left []string
+	err := filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			dirs = append(dirs, p)
+			return nil
+		}
+		rel, _ := filepath.Rel(src, p)
+		if !d.Type().IsRegular() {
+			left = append(left, filepath.ToSlash(rel))
+			return nil
+		}
+		if err := copyFile(p, filepath.Join(dest, rel)); err != nil {
+			return err
+		}
+		return os.Remove(p)
+	})
+	for i := len(dirs) - 1; i >= 0; i-- {
+		_ = os.Remove(dirs[i]) // fails where something is left
+	}
+	if err == nil && len(left) > 0 {
+		err = fmt.Errorf("%s holds what is no file: %s", src, strings.Join(left, ", "))
+	}
+	return err
+}
+
+// copyFile copies the file src to dest (its folders made), over a file
+// there.
+func copyFile(src, dest string) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = in.Close() }()
+	if err := os.MkdirAll(filepath.Dir(dest), 0o777); err != nil {
+		return err
+	}
+	if st, err := os.Lstat(dest); err == nil && !st.Mode().IsRegular() {
+		return fmt.Errorf("%s is there and no file", dest)
+	}
+	out, err := os.Create(dest)
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(out, in)
+	if err == nil {
+		err = out.Sync()
+	}
+	return errors.Join(err, out.Close())
 }
 
 // dropUnsaved: a task has the id now: its files are its readers'.
@@ -183,11 +278,23 @@ func (wk *Wiki) dropUnsaved(id string) {
 }
 
 // uploadRel: file in a place's uploads, as its path in the wiki
-// ("spaces/dev/_assets/a.png"); "" for no one's, which keeps none.
+// ("spaces/dev/_assets/a.png"), and as its address: a task's files' at the
+// wiki's top whichever space keeps them (keptRel says where); "" for no
+// one's, which keeps none.
 func uploadRel(p Place, file string) string {
 	folder, ok := p.uploads()
 	if !ok {
 		return "" // no one's: it keeps no uploads
+	}
+	return folder + "/" + file
+}
+
+// keptRel: file in a place's uploads, as its path in the wiki where it is
+// kept (keptFolder: a task's in its space's folder); "" for no one's.
+func (wk *Wiki) keptRel(p Place, file string) string {
+	folder, ok := wk.keptFolder(p)
+	if !ok {
+		return ""
 	}
 	return folder + "/" + file
 }
@@ -270,7 +377,7 @@ func (wk *Wiki) UploadPath(p Place, name string) (string, bool) {
 	if _, keeps := p.uploads(); !keeps || !UploadNamed(name) {
 		return "", false
 	}
-	path := filepath.Join(wk.wikiRoot(), filepath.FromSlash(uploadRel(p, name)))
+	path := filepath.Join(wk.wikiRoot(), filepath.FromSlash(wk.keptRel(p, name)))
 	if ResolvePath(path) != path {
 		return "", false
 	}
@@ -360,7 +467,7 @@ func (wk *Wiki) StoreUpload(user Asker, owner Place, filename string, src io.Rea
 	}
 	name := filename
 	if !owner.Shared() {
-		name = uploadRel(owner, filename)
+		name = wk.keptRel(owner, filename)
 	}
 	wk.added(size)
 	// Written; a commit that fails is said, as for any write (NotCommitted).

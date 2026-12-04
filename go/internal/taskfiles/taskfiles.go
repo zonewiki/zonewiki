@@ -92,6 +92,11 @@ type Store struct {
 	// commit to name. sha: the commit it made, as git named it then ("" for
 	// none).
 	Commit func(user, message string, tasks []string, paths ...string) (sha string, err error)
+	// Carry: what goes along with the tasks the write in progress filed
+	// under another owner, or first filed at all (Moved), before its commit:
+	// a task's files, kept in its owner's folder too. The paths it changed,
+	// for the write's commit; nil: nothing goes along.
+	Carry func(moved []Moved) []string
 	// Now: the clock (which year closed tasks belong to the archives).
 	Now func() time.Time
 
@@ -117,10 +122,21 @@ type Store struct {
 
 // touchedTasks: of each task a write's files held or hold, by id, what the
 // first file that held it had (was) and what the file that holds it has now
-// (now), and the ids in the order they came.
+// (now), whose those files are (wasOf, nowOf: FileOwner), and the ids in the
+// order they came.
 type touchedTasks struct {
-	was, now map[string]*Task
-	order    []string
+	was, now     map[string]*Task
+	wasOf, nowOf map[string]Owner
+	order        []string
+}
+
+// Moved: a task the write in progress filed under another owner than the
+// file that held it before (From, To), or filed where no file held it
+// before (New: a task made, restored or imported; From is then nobody's).
+type Moved struct {
+	ID       string
+	From, To Owner
+	New      bool
 }
 
 // Lock serializes every read-modify-write of the task files: two concurrent
@@ -145,7 +161,9 @@ func (s *Store) note(path string, tasks []*Task) {
 	t := &s.touched
 	if t.was == nil {
 		t.was, t.now = map[string]*Task{}, map[string]*Task{}
+		t.wasOf, t.nowOf = map[string]Owner{}, map[string]Owner{}
 	}
+	owner, _ := s.FileOwner(s.relOf(path))
 	add := func(id string) {
 		if _, ok := t.was[id]; !ok {
 			if _, ok := t.now[id]; !ok {
@@ -157,14 +175,44 @@ func (s *Store) note(path string, tasks []*Task) {
 		for _, x := range old {
 			add(x.ID)
 			if _, ok := t.was[x.ID]; !ok {
-				t.was[x.ID] = x
+				t.was[x.ID], t.wasOf[x.ID] = x, owner
 			}
 		}
 	}
 	for _, x := range tasks {
 		add(x.ID)
-		t.now[x.ID] = x
+		t.now[x.ID], t.nowOf[x.ID] = x, owner
 	}
+}
+
+// relOf: path (in Root) as FileOwner takes it, slash-separated and
+// relative to Root.
+func (s *Store) relOf(path string) string {
+	rel, err := filepath.Rel(s.Root(), path)
+	if err != nil {
+		return ""
+	}
+	return filepath.ToSlash(rel)
+}
+
+// moved: the tasks the write in progress filed under another owner, or
+// first filed at all, in the order it came to them (Moved); it forgets
+// nothing (Touched does).
+func (s *Store) moved() []Moved {
+	t := s.touched
+	var out []Moved
+	for _, id := range t.order {
+		to, nok := t.nowOf[id]
+		from, wok := t.wasOf[id]
+		switch {
+		case !nok:
+		case !wok:
+			out = append(out, Moved{ID: id, To: to, New: true})
+		case from != to:
+			out = append(out, Moved{ID: id, From: from, To: to})
+		}
+	}
+	return out
 }
 
 // Touched: the ids of the tasks the write in progress changed so far, in
@@ -1342,10 +1390,14 @@ func sameTasks(raw []byte, text string) bool {
 }
 
 // CommitFiles commits the task files a write changed, by user, naming the
-// tasks it changed (Touched); sha: that commit (Commit), "" for none. err:
+// tasks it changed (Touched), with what went along with the tasks it filed
+// under another owner (Carry); sha: that commit (Commit), "" for none. err:
 // a commit git refused (a hook, a stale lock), Commit's error: the files
 // stay as written, as a page's do when its commit fails.
 func (s *Store) CommitFiles(user asker.Asker, message string, changed []string) (sha string, err error) {
+	if moved := s.moved(); len(moved) > 0 && s.Carry != nil && len(changed) > 0 {
+		changed = append(changed, s.Carry(moved)...) // before readers see the tasks where they went
+	}
 	s.Release()
 	touched := s.Touched()
 	if len(changed) > 0 {

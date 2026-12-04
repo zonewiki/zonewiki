@@ -450,7 +450,7 @@ func (wk *Wiki) seesIn(user Asker, folder string) bool {
 // Deleted Pages, a commit's message) everywhere but in private/ and groups/
 // at the wiki's top: those ask CanSeeInHistory.
 func (wk *Wiki) CanSeePath(user Asker, rel string) bool {
-	return wk.seesPathIn(user, rel, wk.PlaceOf(rel))
+	return wk.seesPathIn(user, rel, wk.PlaceOf(rel), false)
 }
 
 // CanSeeInHistory: user may see the file rel as the history names it, for
@@ -463,25 +463,51 @@ func (wk *Wiki) CanSeePath(user Asker, rel string) bool {
 // one else. Never asked by a door that shows or writes what lies on disk,
 // where private/ and groups/ are no one's (CanSeePath).
 func (wk *Wiki) CanSeeInHistory(user Asker, rel string) bool {
-	return wk.seesPathIn(user, rel, wk.HistoryPlaceOf(rel))
+	return wk.seesPathIn(user, rel, wk.HistoryPlaceOf(rel), true)
 }
 
-// seesPathIn: CanSeePath's rule, of the place p the path rel is in.
-func (wk *Wiki) seesPathIn(user Asker, rel string, p Place) bool {
+// seesPathIn: CanSeePath's rule, of the place p the path rel is in (as
+// the history holds it: past).
+func (wk *Wiki) seesPathIn(user Asker, rel string, p Place, past bool) bool {
 	if !cleanPath(rel) || strings.HasPrefix(rel, ".") && strings.Contains(rel, "/") || strings.Contains(rel, "/.") || markedHidden(rel) {
 		return false
 	}
-	// A task's files: who sees the task, whoever is in the main space,
-	// whose folder _tasks/files/ is in by its path.
-	if rest, ok := taskFileOf(rel); ok {
-		if id, _, inFolder := strings.Cut(rest, "/"); inFolder {
-			return wk.seesTaskFiles(user, id)
-		}
+	// A task's files: who sees the task, in the space they are kept in
+	// (seesTaskFilesAt), whoever is in the space of the folder by its path.
+	if id, ok := taskFileAt(rel); ok {
+		return wk.seesTaskFilesAt(user, id, p, past)
 	}
 	// Anything else, the main space's too, who is in its place (and the
 	// wiki's guide who is in the main space as well: Finds); and a visitor
 	// sees no task, so no task file's history either.
 	return p.Finds(wk, user) && (user.Name != Visitor || !inTasksDir(rel))
+}
+
+// seesTaskFilesAt: user may see the files of the task id kept in the
+// folder of the place p (_tasks/files/<id>/ there): who sees the task
+// (seesTaskFiles), where its files are kept now (taskFilesOwner), and no
+// one in any other folder (one it left, a copy made by hand). What the
+// history holds there (past) is that space's past besides: who sees the
+// task and is in that space reads it, so a task's files that went to
+// another space take no reader there to what they were before, and the
+// space they left keeps it for its people who see the task still.
+func (wk *Wiki) seesTaskFilesAt(user Asker, id string, p Place, past bool) bool {
+	if !wk.seesTaskFiles(user, id) {
+		return false
+	}
+	return p == wk.OwnerPlace(wk.taskFilesOwner(id)) || past && p.Sees(wk, user)
+}
+
+// carriedWith: rel, a change of the commit whose changes are changes, is
+// a task's file that went along with its task (Wiki.carryTaskFiles): the
+// commit changed task files too, and user sees the task. An undo takes such
+// a file along with the task, whose files go where it goes back to.
+func (wk *Wiki) carriedWith(user Asker, rel string, changes []FileChange) bool {
+	id, ok := taskFileAt(rel)
+	return ok && wk.seesTaskFiles(user, id) && slices.ContainsFunc(changes, func(c FileChange) bool {
+		_, isTasks := wk.TaskFiles.FileOwner(c.Path)
+		return isTasks
+	})
 }
 
 // seesFile: user may see the file at path (in the wiki, as the code holds
@@ -835,7 +861,7 @@ func (wk *Wiki) hideCommitNames(user Asker, sha, msg string, hidden []string) st
 		// user doesn't see that place (hidden may hold more than that: what
 		// a list of the watched pages doesn't list, and a file no one is
 		// shown, a dot file, in a place of the reader's own).
-		if !taskFile(f) && !wk.HistoryPlaceOf(f).Sees(wk, user) {
+		if !mainTaskFile(f) && !wk.HistoryPlaceOf(f).Sees(wk, user) {
 			for _, folder := range FoldersWithin(f) {
 				// With its "/", as Zonewiki writes a folder, and without,
 				// as someone's own commit may ("moved spaces/~alice/a b

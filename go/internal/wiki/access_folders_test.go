@@ -29,7 +29,7 @@ func TestTheKeptFoldersPatterns(t *testing.T) {
 			t.Errorf("%s: %s, want %s", c.name, got, c.want)
 		}
 	}
-	if got := wiki.UploadFolderGlobs(); !slices.Equal(got, []string{"_assets", "spaces/*/_assets", "_tasks/files/*/_assets"}) {
+	if got := wiki.UploadFolderGlobs(); !slices.Equal(got, []string{"_assets", "spaces/*/_assets", "_tasks/files/*/_assets", "spaces/*/_tasks/files/*/_assets"}) {
 		t.Errorf("the uploads' folders: %q", got)
 	}
 }

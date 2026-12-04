@@ -730,7 +730,7 @@ Where it goes, by `page`:
 
 - with users, a file for a page in the user's private folder goes to `spaces/~<user>/_assets/` and only they can open it;
 - one for a page of a group they are in to `spaces/<group>/_assets/`, for the group;
-- a task's id as `page` makes it the task's file, in `_tasks/files/<id>/_assets/`, seen by who sees the task (A task's files in `docs/spec/tasks.md`; "No task with this id" for one the user doesn't see);
+- a task's id as `page` makes it the task's file, in `_tasks/files/<id>/_assets/` of the task's space's folder (its link `/_tasks/files/<id>/_assets/<file>` whatever the space), seen by who sees the task (A task's files in `docs/spec/tasks.md`; "No task with this id" for one the user doesn't see);
 - one for a shared page, or for none, is shared;
 - one for a page in a place that isn't the user's (another user's private folder, a group's they aren't in, one the connection wasn't given) is refused with which folders are theirs (`UploadPlace`), rather than left with everyone's: judged by the place alone, so it says nothing of whether the page is there.
 

@@ -1371,8 +1371,9 @@ func (a *undoAsk) take(wk *Wiki, user Asker, v string) error {
 	}
 	for _, c := range changes {
 		// As what lies on disk: an undo writes there (a change in private/
-		// or groups/, from before spaces/, is no one's to undo).
-		if !wk.CanSeePath(user, c.Path) {
+		// or groups/, from before spaces/, is no one's to undo). A task's
+		// file that went with its task goes back with it (carriedWith).
+		if !wk.CanSeePath(user, c.Path) && !wk.carriedWith(user, c.Path, changes) {
 			return none
 		}
 	}
@@ -1382,6 +1383,9 @@ func (a *undoAsk) take(wk *Wiki, user Asker, v string) error {
 		if _, isTasks := wk.TaskFiles.FileOwner(c.Path); isTasks {
 			a.tasks[sha] = append(a.tasks[sha], c)
 			continue
+		}
+		if wk.carriedWith(user, c.Path, changes) {
+			continue // the task's undo takes it back where the task goes
 		}
 		slug, isPage := strings.CutSuffix(c.Path, ".md")
 		if p, _, isUpload := wk.UploadOf(c.Path); isUpload {

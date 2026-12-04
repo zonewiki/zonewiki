@@ -119,11 +119,11 @@ Version history is in `docs/spec/rendering.md`.
 | POST   | `/api/upload`         | Upload a file (multipart, `file`); returns `{ url }` for insertion into markdown (the file's name percent-encoded); its fields below |
 | GET    | `/_assets/<file>`     | A shared upload |
 | GET    | `/spaces/<space>/_assets/<file>` | An upload kept in a user's folder (`<space>` is `~<user>`, the `~` as written or `%7E`), for that user only, or in a group's (`<space>` is the group's name), for its members only (404 for anyone else, and for a folder that is no one's; Group pages in `docs/spec/users.md`) |
-| GET    | `/_tasks/files/<id>/_assets/<file>` | A task's file, for who sees the task only (404 for anyone else; A task's files in `docs/spec/tasks.md`) |
+| GET    | `/_tasks/files/<id>/_assets/<file>` | A task's file, for who sees the task only, from the folder of the task's space (404 for anyone else; A task's files in `docs/spec/tasks.md`) |
 
 `POST /api/upload` takes:
 - `page`: the page it is for (a private page's are kept in `spaces/~<user>/_assets/`, a group's in its folder's);
-- `task`: the task it is for, by its id (kept in `_tasks/files/<id>/_assets/`; 404 for a task the user doesn't see);
+- `task`: the task it is for, by its id (kept in `_tasks/files/<id>/_assets/` of the task's space's folder; 404 for a task the user doesn't see);
 - `unique=1`: a random name (a pasted screenshot);
 - `filename`: the name to keep it under; a name already taken answers 409 `{ conflict: true, filename }` unless `overwrite=1` (an MCP token's upload gets a free name instead); a name starting with `.` or holding a control character or a backslash is refused (400).
 

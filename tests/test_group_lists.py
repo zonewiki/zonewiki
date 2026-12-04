@@ -882,7 +882,8 @@ def test_a_tasks_files_are_seen_by_who_sees_the_task(client, wiki):
     sign_in(client, "alice")
     url = upload(client, task=IDS["open"]).get_json()["url"]
     assert url == f"/_tasks/files/{IDS['open']}/_assets/offer.png"
-    assert (wiki / url[1:]).read_bytes() == PNG and not (wiki / "_assets/offer.png").exists()
+    assert (wiki / f"spaces/hiring/_tasks/files/{IDS['open']}/_assets/offer.png").read_bytes() == PNG
+    assert not (wiki / url[1:]).exists() and not (wiki / "_assets/offer.png").exists()
     assert client.get(url, headers=HOST).data == PNG
     assert sign_in(client, "carol").get(url, headers=HOST).status_code == 200      # in @hiring
     assert "image" in str(client.post("/mcp", headers={**HOST, "Authorization": f"Bearer {USERS['carol'][1]}"}, json={
@@ -925,24 +926,96 @@ def test_an_assistants_file_for_a_task_by_its_short_id_is_the_tasks(client, wiki
     assert "[d.txt](/_assets/d.txt)" in mcp(client, "alice", "upload_file", filename="d.txt", text="d", page="deadbeef")
 
 
-def test_a_tasks_files_go_where_the_task_goes(client, wiki):
-    """Nothing moves with a task: its files are seen by who sees it now."""
+PNG2 = b"\x89PNG\r\n\x1a\n" + b"1" * 16
+
+
+def test_a_tasks_files_go_with_the_task(client, wiki):
+    """A task's files are kept in its space and go with it to another one,
+    in the move's one commit: under the same address, seen by who sees
+    the task now, and no longer in the space it left."""
     sign_in(client, "alice")
     url = upload(client, task=IDS["open"]).get_json()["url"]
+    hiring, main = f"spaces/hiring/_tasks/files/{IDS['open']}", f"_tasks/files/{IDS['open']}"
+    assert (wiki / hiring / "_assets/offer.png").read_bytes() == PNG and not (wiki / main).exists()
     assert sign_in(client, "bob").get(url, headers=HOST).status_code == 404
     sign_in(client, "alice")
     assert client.put(f"/api/tasks/{IDS['open']}", json={"list": "team"}, headers=HOST).status_code == 200
-    assert sign_in(client, "bob").get(url, headers=HOST).status_code == 200        # everyone's now
-    # And a private task shared: the file was its owner's alone.
+    assert (wiki / main / "_assets/offer.png").read_bytes() == PNG and not (wiki / hiring).exists()
+    moved = git(wiki, "show", "--no-renames", "--name-status", "--format=", "HEAD")
+    assert f"D\t{hiring}/_assets/offer.png" in moved and f"A\t{main}/_assets/offer.png" in moved
+    assert "_tasks/lists/team/tasks.json" in moved and not git(wiki, "status", "--porcelain")
+    assert sign_in(client, "bob").get(url, headers=HOST).data == PNG              # everyone's now
+    # And a private task shared: the file was its owner's alone, and goes
+    # from her space into the group's.
     sign_in(client, "alice")
     own = client.post("/api/tasks", json={"title": "Mine"}, headers=HOST).get_json()
     assert own["private"] is True
     url = upload(client, task=own["id"]).get_json()["url"]
+    assert (wiki / f"spaces/~alice/_tasks/files/{own['id']}/_assets/offer.png").exists()
     assert sign_in(client, "carol").get(url, headers=HOST).status_code == 404
     sign_in(client, "alice")
     assert client.put(f"/api/tasks/{own['id']}", json={"list": LIST, "share": True}, headers=HOST).status_code == 200
+    assert (wiki / f"spaces/hiring/_tasks/files/{own['id']}/_assets/offer.png").exists()
+    assert not (wiki / f"spaces/~alice/_tasks/files/{own['id']}").exists()
     assert sign_in(client, "carol").get(url, headers=HOST).status_code == 200
     assert sign_in(client, "bob").get(url, headers=HOST).status_code == 404
+
+
+def test_a_moved_tasks_files_keep_their_past_in_the_space_they_left(client, wiki):
+    """What a task's files were before it moved stays the past of the space
+    it left: who is in the space it went to and not in that one reads none
+    of it, in Changes, the history or an undo; who is in both reads it."""
+    sign_in(client, "alice")
+    url = upload(client, task=IDS["open"]).get_json()["url"]
+    client.post("/api/upload", data={"file": (io.BytesIO(PNG2), "offer.png"), "task": IDS["open"], "overwrite": "1"},
+                content_type="multipart/form-data", headers=HOST)
+    uploads = git(wiki, "log", "--format=%H", "-2").split()
+    assert client.put(f"/api/tasks/{IDS['open']}", json={"list": "team"}, headers=HOST).status_code == 200
+    assert sign_in(client, "bob").get(url, headers=HOST).data == PNG2
+    hiring = f"spaces/hiring/_tasks/files/{IDS['open']}"
+    changes = client.get("/changes", headers=HOST).get_data(as_text=True)
+    for text in (changes, mcp(client, "bob", "history")):
+        assert "hiring/_tasks/files" not in text and "Upload " not in text
+    for sha in uploads:
+        assert client.post("/changes/undo", data={"sha": sha}, headers=HOST).status_code == 404
+        assert "No change" in mcp(client, "bob", "undo_changes", versions=[sha])
+    assert (wiki / f"_tasks/files/{IDS['open']}/_assets/offer.png").read_bytes() == PNG2
+    # carol, in both spaces, reads the group's past of it.
+    sign_in(client, "carol")
+    assert f"{hiring}/_assets/offer.png" in client.get("/changes", headers=HOST).get_data(as_text=True)
+    assert f"{hiring}/_assets/offer.png" in mcp(client, "carol", "history")
+
+
+def test_an_undone_move_takes_a_tasks_files_back(client, wiki):
+    """Undoing a task's move to another space takes its files back with it,
+    in the undo's one commit."""
+    sign_in(client, "alice")
+    url = upload(client, task=IDS["open"]).get_json()["url"]
+    assert client.put(f"/api/tasks/{IDS['open']}", json={"list": "team"}, headers=HOST).status_code == 200
+    moved = git(wiki, "rev-parse", "HEAD").strip()
+    assert "undone=" in client.post("/changes/undo", data={"sha": moved}, headers=HOST).headers["Location"]
+    assert IDS["open"] in (wiki / FOLDER / "tasks.json").read_text()
+    assert (wiki / f"spaces/hiring/_tasks/files/{IDS['open']}/_assets/offer.png").read_bytes() == PNG
+    assert not (wiki / f"_tasks/files/{IDS['open']}").exists() and not git(wiki, "status", "--porcelain")
+    assert sign_in(client, "carol").get(url, headers=HOST).data == PNG
+    assert sign_in(client, "bob").get(url, headers=HOST).status_code == 404
+
+
+def test_a_list_moved_to_another_space_takes_its_tasks_files(client, wiki):
+    """A list that goes to another space takes its tasks there, and their
+    files with them, in the move's commit; and back again."""
+    sign_in(client, "alice")
+    url = upload(client, task=IDS["done"]).get_json()["url"]      # a closed task's too
+    hiring, main = f"spaces/hiring/_tasks/files/{IDS['done']}", f"_tasks/files/{IDS['done']}"
+    assert client.post("/tasks/list-for", data={"list": LIST, "for": ""}, headers=HOST).status_code == 302
+    assert (wiki / main / "_assets/offer.png").read_bytes() == PNG and not (wiki / hiring).exists()
+    assert f"{main}/_assets/offer.png" in git(wiki, "show", "--no-renames", "--name-only", "--format=", "HEAD")
+    assert sign_in(client, "bob").get(url, headers=HOST).data == PNG
+    sign_in(client, "alice")
+    assert client.post("/tasks/list-for", data={"list": LIST, "for": "group:hiring"}, headers=HOST).status_code == 302
+    assert (wiki / hiring / "_assets/offer.png").read_bytes() == PNG and not (wiki / main).exists()
+    assert sign_in(client, "bob").get(url, headers=HOST).status_code == 404
+    assert not git(wiki, "status", "--porcelain")
 
 
 def test_a_new_tasks_files_are_its_own_from_the_first(client, wiki):
@@ -1010,7 +1083,7 @@ def test_a_deleted_tasks_files_are_no_ones(client, wiki):
         assert who == "alice" or (own["id"] not in changes and "passport.png" not in changes)
         assert who == "alice" or own["id"] not in mcp(client, who, "history")
         assert client.post("/api/tasks", json={"title": "Taken", "id": own["id"]}, headers=HOST).status_code in (400, 409)
-    assert (wiki / url[1:]).read_bytes() == PNG
+    assert (wiki / f"spaces/~alice/_tasks/files/{own['id']}/_assets/passport.png").read_bytes() == PNG
     # The undo brings the task back, and its files with it.
     sign_in(client, "alice")
     assert client.post("/api/tasks/restore", json={"tasks": [own]}, headers=HOST).status_code == 201

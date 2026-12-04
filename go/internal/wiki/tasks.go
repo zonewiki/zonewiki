@@ -9,7 +9,6 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
-	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -182,8 +181,7 @@ func (wk *Wiki) CreateTask(user Asker, data JSONObj, message string) (*Task, err
 		if !UUID4RE.MatchString(id) {
 			return nil, Refuse(msgTaskIdNotNew)
 		}
-		_, err = os.Stat(filepath.Join(wk.Cfg.Data, filepath.FromSlash(TaskFilesDir), id))
-		if wk.TaskFiles.IDsLocked()[id] || err == nil && !wk.seesTaskFiles(user, id) {
+		if wk.TaskFiles.IDsLocked()[id] || wk.taskFolderAnywhere(id) && !wk.seesTaskFiles(user, id) {
 			return nil, RefuseAs(RefusedExists, msgTaskIdExists)
 		}
 		t.ID = id

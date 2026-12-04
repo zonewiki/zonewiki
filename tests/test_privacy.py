@@ -78,9 +78,6 @@ def make_wiki(git_wiki_dir, monkeypatch):
     # folder, and Changes showed it to everyone.
     (w / f"spaces/~alice/_assets/{SECRET} März.pdf").write_bytes(b"%PDF-1.4\n")
     (w / f"spaces/~alice/{SECRET}-geständnis.md").write_text(f"# Geständnis {SECRET}\n")
-    # A file of one of her tasks: kept by the task, seen by who sees it.
-    (w / f"_tasks/files/{TASK_ID}/_assets").mkdir(parents=True)
-    (w / f"_tasks/files/{TASK_ID}/_assets/photo.png").write_bytes(SECRET.encode())
     (w / "plans.md").write_text(f"# Plans\n\nSee [[{DIARY}]] and [[{DIARY}|my diary]].\n\n- [[task:{TASK_ID[:8]}]]\n")
     # Her tasks: a private list of hers, pinned, a page that shows it and
     # one of her tags, her tasks in that list, and one in her Inbox (in no
@@ -108,6 +105,10 @@ def make_wiki(git_wiki_dir, monkeypatch):
         json.dumps([private_task(DONE_ID, "Done", f"{this_month}-01T10:00:00")], indent=2) + "\n")
     (hers / "closed-2001-01.json").write_text(
         json.dumps([private_task(OLD_ID, "Old", "2001-01-05T10:00:00")], indent=2) + "\n")
+    # A file of one of her tasks: kept in the task's space, her own, seen by
+    # who sees the task.
+    (tasks / f"files/{TASK_ID}/_assets").mkdir(parents=True)
+    (tasks / f"files/{TASK_ID}/_assets/photo.png").write_bytes(SECRET.encode())
     git(w, "add", "-A")
     git(w, "commit", "-q", "-m", "Alice's pages")
     git(w, "rm", "-q", "spaces/~alice/old.md", f"spaces/~alice/{SECRET}-geständnis.md")
@@ -909,7 +910,7 @@ def test_grep_wiki_reads_no_file_he_may_not_see(client, wiki):
     capitals and Zonewiki's own folders stay unread, so no error tells a word
     of them."""
     (wiki / "spaces/~alice/_assets/keys.md").write_text(f"{SECRET}upload{LONG}")
-    (wiki / f"_tasks/files/{TASK_ID}/_assets/keys.md").write_text(f"{SECRET}taskfile{LONG}")
+    (wiki / f"spaces/~alice/_tasks/files/{TASK_ID}/_assets/keys.md").write_text(f"{SECRET}taskfile{LONG}")
     (wiki / "Spaces/~Alice").mkdir(parents=True)
     (wiki / "Spaces/~Alice/by-hand.md").write_text(f"{SECRET}byhand{LONG}")
     (wiki / ".zone/drafts/alice/left.md").write_text(f"{SECRET}draft{LONG}")

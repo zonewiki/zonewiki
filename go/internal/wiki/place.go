@@ -213,12 +213,58 @@ const (
 // there is in a wiki without users.
 func Everyone() Place { return Place{Kind: OfEveryone} }
 
-// TaskFilesDir: the folder of the tasks' files, a folder a task
-// (_tasks/files/<id>/_assets/<file>): a file attached to a task is kept by
-// the task, not by its list or its owner, so it is seen by who sees the
-// task wherever the task goes (another list, a list narrowed or renamed, a
-// private task shared) and nothing has to move with it.
+// TaskFilesDir: the folder of the tasks' files in a space's folder, a
+// folder a task (_tasks/files/<id>/_assets/<file>; spaces/dev/_tasks/files/…
+// for a task of dev): a file attached to a task is kept in the task's
+// space (TaskFilesFolder), seen by who sees the task, and goes with it to
+// another space (Wiki.carryTaskFiles). Its address stays this one,
+// /_tasks/files/<id>/_assets/<file>, wherever the task is: the route finds
+// the file by the task (Wiki.keptFolder), so no task's text names a space.
 const TaskFilesDir = taskfiles.DirName + "/files"
+
+// TaskFilesFolder: the folder the files of the task id of owner are kept
+// in, relative to the wiki: _tasks/files/<id> in owner's folder
+// (OwnerFolder: the main space's at the wiki's top).
+func TaskFilesFolder(owner Owner, id string) string {
+	return path.Join(OwnerFolder(owner), TaskFilesDir, id)
+}
+
+// taskFilesOwner: whose folder the files of the task id are kept in: the
+// task's owner; for an id no task has, the main space's, where the files
+// a new task's dialog sends wait for the task (ClaimUnsaved).
+func (wk *Wiki) taskFilesOwner(id string) Owner {
+	if t := wk.TaskFiles.Find(id); t != nil && t.ID == id {
+		return t.Owner
+	}
+	return taskmodel.SharedOwner
+}
+
+// keptFolder: where the uploads of p are on disk, relative to the wiki:
+// a page's place's as uploads says; a task's (PlaceOfTask) in the
+// folder of the task's space (taskFilesOwner), whose address uploads
+// keeps. ok false for no one's, which keeps none.
+func (wk *Wiki) keptFolder(p Place) (string, bool) {
+	if p.Kind == ofTask {
+		return TaskFilesFolder(wk.taskFilesOwner(p.Name), p.Name) + "/_assets", true
+	}
+	return p.uploads()
+}
+
+// taskFolderAnywhere: some space's folder holds a folder of the task id's
+// files (_tasks/files/<id> at the top or in spaces/*/), as the file system
+// spells it: an id whose files are there, a deleted task's among them.
+func (wk *Wiki) taskFolderAnywhere(id string) bool {
+	if Exists(filepath.Join(wk.Cfg.Data, filepath.FromSlash(TaskFilesFolder(taskmodel.SharedOwner, id)))) {
+		return true
+	}
+	entries, _ := os.ReadDir(filepath.Join(wk.Cfg.Data, SpacesDir))
+	for _, e := range entries {
+		if e.IsDir() && Exists(filepath.Join(wk.Cfg.Data, SpacesDir, e.Name(), filepath.FromSlash(TaskFilesDir), id)) {
+			return true
+		}
+	}
+	return false
+}
 
 // taskFolderRE: a task's id as a folder's name: a uuid as Zonewiki makes them, or
 // what an import brought, as long as it is one plain word.
@@ -780,17 +826,41 @@ var (
 
 // UploadFolderGlobs: where the uploads are kept, as globs of folders in the
 // wiki (what git is told to store whole, NoDeltaForUploads): the shared
-// ones, every user's and every group's in their folders, every task's.
+// ones, every user's and every group's in their folders, every task's in
+// its space's folder.
 func UploadFolderGlobs() []string {
-	return []string{"_assets", SpacesDir + "/*/_assets", TaskFilesDir + "/*/_assets"}
+	return []string{"_assets", SpacesDir + "/*/_assets", TaskFilesDir + "/*/_assets", SpacesDir + "/*/" + TaskFilesDir + "/*/_assets"}
 }
 
-// taskFile: rel is a task's file (_tasks/files/<id>/…), whose place is the
-// task's (seesTaskFiles), not the folder's: in any case, as EqualFold
-// folds it (taskFileOf).
+// taskFile: rel is a task's file (_tasks/files/<id>/… of any space's
+// folder), whose place is the task's and its space's (seesTaskFilesAt),
+// not the folder's alone: in any case, as EqualFold folds it (taskFileAt).
 func taskFile(rel string) bool {
+	_, ok := taskFileAt(rel)
+	return ok
+}
+
+// mainTaskFile: rel is a task's file in the main space's folder
+// (_tasks/files/<id>/… at the wiki's top), in any case (taskFileOf).
+func mainTaskFile(rel string) bool {
 	_, ok := taskFileOf(rel)
 	return ok
+}
+
+// taskFileAt: the id of the task whose file rel is: in _tasks/files/<id>/
+// at the wiki's top (taskFileOf) or in a space's folder
+// (spaces/<name>/_tasks/files/<id>/…, spaces/ in any case as PlaceOf reads
+// it); ok false for any other path, and for a task's folder itself.
+func taskFileAt(rel string) (id string, ok bool) {
+	rest, ok := taskFileOf(rel)
+	if !ok {
+		top, after, found := strings.Cut(rel, "/")
+		if _, inner, inside := strings.Cut(after, "/"); found && inside && strings.EqualFold(top, SpacesDir) {
+			rest, ok = taskFileOf(inner)
+		}
+	}
+	id, _, inFolder := strings.Cut(rest, "/")
+	return id, ok && inFolder
 }
 
 // taskFileOf: what follows _tasks/files/ in rel ("<id>/_assets/scan.png"),
@@ -836,10 +906,10 @@ func foldTop(p string) string {
 // hiddenAs: what a commit message says for a path user may not see.
 func hiddenAs(name string) string {
 	switch low := strings.ToLower(foldTop(name)); {
-	case InGroupFolder(low), strings.HasPrefix(low, closedGroups+"/"):
-		return "a group's page"
 	case taskFile(name):
 		return "a task's file"
+	case InGroupFolder(low), strings.HasPrefix(low, closedGroups+"/"):
+		return "a group's page"
 	}
 	return "a private page"
 }

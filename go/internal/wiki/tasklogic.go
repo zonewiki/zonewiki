@@ -37,6 +37,7 @@ func (wk *Wiki) newTaskStore() *taskfiles.Store {
 		MayWrite:    wk.MayWriteTasks,
 		Groups:      wk.taskSpaces,
 		Commit:      wk.commitTasks,
+		Carry:       wk.carryTaskFiles,
 		Now:         func() time.Time { return wk.Now() },
 	}
 }

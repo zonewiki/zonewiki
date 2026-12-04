@@ -2014,15 +2014,21 @@ A list left out of My tasks says so there too ("Left out of My tasks", a link).
 
 ## A task's files
 
-With users, a file pasted, dropped or attached in a task's dialog (its description, a comment) is the task's: kept in `_tasks/files/<task id>/_assets/`, at `/_tasks/files/<id>/_assets/<file>`, and **seen by who sees the task** (`PlaceOfTask` in `go/internal/wiki/place.go`, `seesTaskFiles` in `go/internal/wiki/membership.go`; `serveTaskUpload`), 404 for anyone else as for a file that isn't there.
-Nothing moves with a task: a private task's file is its owner's alone, shared with the task it is everyone's or its list's members', and a task that goes to another list, or whose list is narrowed, widened or renamed, takes its files along by being the same task.
+With users, a file pasted, dropped or attached in a task's dialog (its description, a comment) is the task's: **kept in its space**, in `_tasks/files/<task id>/_assets/` of the space's folder (`spaces/<name>/_tasks/files/…` for a made space's task, `spaces/~<user>/_tasks/files/…` for a private one, `_tasks/files/…` at the top for the main space's: `TaskFilesFolder` in `go/internal/wiki/place.go`), and **seen by who sees the task** (`PlaceOfTask`, `seesTaskFiles` in `go/internal/wiki/membership.go`; `serveTaskUpload`), 404 for anyone else as for a file that isn't there.
+Its address is `/_tasks/files/<id>/_assets/<file>` whatever space keeps it: the route finds the file by its task (`keptFolder`), so a task's text links its files without naming a space, and the link stays good when the task moves.
+
+**A task that moves to another space takes its files along** (a list of another space, a private task shared, a list moved, shared or deleted into another space's `general`, an undo of such a move): in the move's one commit they are copied into the new space's folder and taken away from the folder of the space it left (`carryTaskFiles`, the task store's `Carry`, which every write of the store calls for the tasks it filed under another owner).
+A move within a space (another list, a list renamed) moves nothing.
+**The files' history doesn't cross spaces**, as a page's doesn't (What a move does in `docs/spec/users.md`): what they were before the move stays in the history of the space the task left, under its folder there, read by who is in that space and sees the task (`seesTaskFilesAt`, `CanSeeInHistory`), and nobody who is only in the space the task went to reads it, by any door to the past (Changes, the history, an undo).
+On disk a task's files count only in the folder of the space the task is in: a copy anywhere else (one made by hand, one left where a move couldn't take it) is no one's.
+An undo of the move takes the files back with the task: the task's undo files it in its old space again, and the files go along (Undo, in What can be undone in `docs/spec/rendering.md`).
 Without users a task's file goes to `_assets/` like any other.
 A file attached before task files were kept apart (in `_assets/`, or in `spaces/~<you>/_assets/` for a private task) stays where it is.
 
 The dialog sends the task's id with an upload (`task`, `markdownEditor`'s `task` option); for a new task it makes one up (a version 4 UUID) and creates the task with it (`id` in `POST /api/tasks`: only an id of that form that no task has), so the files pasted before the first Save are the task's from the start.
-Until there is a task of that id (the dialog is open), its files are who put the first one there's alone, as their private place is (`ClaimUnsaved`, `unsavedBy`: a record in `.zone/unsaved-files.json`, out of git, forgotten after 30 days, as of a dialog closed without a Save): nobody else opens them, adds a file or replaces one, and the history names them to nobody else.
-Made, the task's readers see them; created with an id whose folder is another's, or a deleted task's, the task is refused ("There is a task with this id already").
-Once there is no task of that id any more (deleted for good; the files stay, for the undo), they are no one's, its maker's neither, until the undo brings the task back.
+Until there is a task of that id (the dialog is open), its files wait in the main space's folder (`_tasks/files/<id>/`) and go to the task's space with the commit that makes it; until then they are who put the first one there's alone, as their private place is (`ClaimUnsaved`, `unsavedBy`: a record in `.zone/unsaved-files.json`, out of git, forgotten after 30 days, as of a dialog closed without a Save): nobody else opens them, adds a file or replaces one, and the history names them to nobody else.
+Made, the task's readers see them; created with an id whose folder is another's, or a deleted task's in any space's folder, the task is refused ("There is a task with this id already").
+Once there is no task of that id any more (deleted for good; the files stay in its space's folder, for the undo), they are no one's, its maker's neither, until the undo brings the task back.
 Never a visitor's.
 A task's id in another case is no task's (`Find` matches it, `seesTaskFiles` refuses it): on a file system that ignores case (macOS, Windows) it would name the task's folder, so nobody reads or puts a file by it, and no task restored or imported takes an id another task has in any case (`IDsLocked`).
 An assistant's `upload_file` takes a task's id as `page`.

@@ -295,7 +295,7 @@ Uploads are served only from an `_assets/` folder, by name, and the client code 
 | `/_assets/<filename>` | Everyone who may read the wiki |
 | `/spaces/~<user>/_assets/<filename>` (`~` as written or `%7E`) | That user |
 | `/spaces/<group>/_assets/<filename>` | The group's members |
-| `/_tasks/files/<task id>/_assets/<filename>` | Whoever sees the task |
+| `/_tasks/files/<task id>/_assets/<filename>` | Whoever sees the task (the file kept in its space's folder) |
 
 ### A page is the file its name says
 
@@ -351,7 +351,7 @@ So every change of the settings file Zonewiki writes (`saveConfig`: the browser'
 After the write a step that stops leaves an entry naming no one, which counts for no one and is taken out before that name is made again.
 A settings file edited by hand and reloaded writes no list, so a user or group it makes takes over an entry left naming it: what a hand edit of the file says is the host's.
 No new group may be called `private`, `main`, `everyone` or `admins`, nor a new user `everyone` or `admins`, as a list reads those as words (User names and The names no group has in `docs/spec/users.md`).
-A task's files have no list of their own: who sees the task is in the place of its files (`seesTaskFiles`).
+A task's files have no list of their own: who sees the task is in the place of its files (`seesTaskFiles`); by a path, a task's file in a space's folder is seen by who sees the task where the task is kept now, no one's in any other folder, and in the history by who sees the task and is in the space of that folder (`seesTaskFilesAt`).
 Its answer says as what (`membership`: `notIn`, `asReader` (the wiki's guide), `asMember` or `asOwner`, the highest role of the entries that take the asker in), and a door asks through `Place.Sees`, `Place.Own` or `Place.Theirs`, which ask it; an owner writes the space's guides (`Place.writesGuide`), and what an owner may do besides is not built yet.
 What lists, searches or reads the history asks `Place.Finds`: who sees the place, and for the wiki's guide who is in the main space too, as the guide lies in its folder.
 A made space's list is a lookup: the settings in effect carry each space's entries by a user's name and by a group (`spaceBook`, made when a file changes), so who is in it costs a lookup for the asker's name and one for each of their groups, and the spaces an asker is in (`SpacePlaces`) are found by the lookups of which spaces name them, their groups, everyone or admins: no request walks the users, the groups or the spaces to say who sees a page.
