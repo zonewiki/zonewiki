@@ -66,17 +66,23 @@ func (wk *Wiki) commitOthersDraft(user Asker, slug, path string) error {
 	return nil
 }
 
-// CommitOthersDrafts: commitOthersDraft for every page, before a write
-// that may change many (a rename re-pointing links, a folder move, an
-// append): each other user's draft committed in their name first.
-func (wk *Wiki) CommitOthersDrafts(user Asker) error {
+// CommitOthersDrafts: commitOthersDraft for every page in (a file's path
+// from the wiki's folder; nil: every page), before a write that may change
+// many (a rename re-pointing links, a folder move, an append): each other
+// user's draft committed in their name first. A file the write doesn't
+// reach is left as it is: committing it would be a write where its writer
+// may not write.
+func (wk *Wiki) CommitOthersDrafts(user Asker, in func(rel string) bool) error {
 	if wk.Settings().Users == nil {
 		return nil
+	}
+	if in == nil {
+		in = func(string) bool { return true }
 	}
 	wk.draftsMu.Lock()
 	var rels []string
 	for rel, author := range wk.drafts {
-		if author != user.Name {
+		if author != user.Name && in(rel) {
 			rels = append(rels, rel)
 		}
 	}
@@ -95,6 +101,9 @@ func (wk *Wiki) CommitOthersDrafts(user Asker) error {
 	// per group), so no one's commit carries text they don't see.
 	byOwner, byGroup := map[string][]string{}, map[string][]string{}
 	for _, f := range wk.GitUncommittedFiles(SpacesFolder()) {
+		if !in(f.Filepath) {
+			continue
+		}
 		p := wk.PlaceOf(f.Filepath)
 		if owner := p.author(); owner != "" && owner != user.Name {
 			byOwner[owner] = append(byOwner[owner], f.Filepath)

@@ -524,19 +524,25 @@ def test_a_commit_of_ones_own_names_the_folder_as_it_likes(client, wiki, folder,
     assert folder.upper() not in mcp(client, "bob", "history", limit=50)
 
 
-def test_a_write_of_someone_else_commits_what_lay_there_as_zones(client, wiki):
+def test_a_move_commits_only_what_lay_where_it_writes(client, wiki):
     """The draft in the group's folder has no known author. bob's rename of
-    a shared page leaves the diary's link as it is (links follow in the
-    space the page is in alone): what lay uncommitted in the group's folder
-    is committed first, as Zonewiki's, so his commit carries nothing he
-    doesn't see."""
+    a shared page writes nothing in the group's space (links follow in the
+    space the page is in, and his own): the draft stays as it lay, in no
+    commit, nor Zonewiki's in his stead. alice's move into the group's
+    space writes there: she is in the group and sees the draft, so nothing
+    is committed for her first, and her commit carries only the move."""
     sign_in(client, "bob")
     assert client.post("/rename/plans", data={"new_name": "plan"}, headers=HOST).status_code == 302
     assert "[[plans]]" in (wiki / f"{DIARY}.md").read_text()
-    log = git(wiki, "log", "--format=%an|%s", "-n3")
-    assert f"|Save {GROUP}/draft" in log and f"bob|Save {GROUP}/draft" not in log
+    assert f"Save {GROUP}/draft" not in git(wiki, "log", "--format=%an|%s", "-n5")
+    assert f"{GROUP}/draft.md" in git(wiki, "status", "--porcelain")
+    sign_in(client, "alice")
+    yes = move_yes(client, "plan", f"{GROUP}/plan")
+    assert yes
+    assert client.post("/rename/plan", data={"new_name": f"{GROUP}/plan", "confirmed": yes}, headers=HOST).status_code == 302
+    assert (wiki / f"{GROUP}/plan.md").exists()
     assert "draft.md" not in git(wiki, "show", "--stat", "--format=", "HEAD")
-
+    assert f"{GROUP}/draft.md" in git(wiki, "status", "--porcelain")
 
 # ── Share… ───────────────────────────────────────────────────────────────────
 

@@ -815,7 +815,7 @@ var committedRE = regexp.MustCompile(`^\[[^\]\n]* ([0-9a-f]{7,40})\]`)
 // commits nothing (othersFirst).
 func (wk *Wiki) movePage(user Asker, oldPath, newPath, slug, newSlug, message string, first func() error) ([]string, error) {
 	moves := map[string]string{slug: newSlug}
-	changed, linkErr, err := wk.moveWithLinks(user, [][2]string{{oldPath, newPath}}, moves, map[string]string{newSlug: newPath}, wk.othersFirst(user, first))
+	changed, linkErr, err := wk.moveWithLinks(user, [][2]string{{oldPath, newPath}}, moves, map[string]string{newSlug: newPath}, first)
 	if err != nil {
 		return nil, err
 	}
@@ -830,17 +830,33 @@ func (wk *Wiki) movePage(user Asker, oldPath, newPath, slug, newSlug, message st
 // othersFirst: what an operation that writes many pages does once it may
 // be made (fileWrites.first): first (nil: nothing), what the pages it
 // replaces held uncommitted kept (keepPending), then the other users'
-// drafts of the rest committed (CommitOthersDrafts). first comes first so
+// drafts of the rest committed (CommitOthersDrafts), those in what it
+// writes alone (in: writtenBy). first comes first so
 // that it commits another user's draft of such a page too and says so
 // (kept): committed by CommitOthersDrafts, it would find nothing left.
-func (wk *Wiki) othersFirst(user Asker, first func() error) func() error {
+func (wk *Wiki) othersFirst(user Asker, first func() error, in func(rel string) bool) func() error {
 	return func() error {
 		if first != nil {
 			if err := first(); err != nil {
 				return err
 			}
 		}
-		return wk.CommitOthersDrafts(user)
+		return wk.CommitOthersDrafts(user, in)
+	}
+}
+
+// writtenBy: whether a file (its path from the wiki's folder, as git names
+// it) is one an operation may write: in one of the places (a move's
+// linksInto) or one of files (absolute paths: the pages it moves). What
+// others left uncommitted anywhere else isn't the operation's to commit
+// (othersFirst).
+func (wk *Wiki) writtenBy(places map[Place]bool, files []string) func(rel string) bool {
+	return func(rel string) bool {
+		if places[wk.PlaceOf(rel)] {
+			return true
+		}
+		abs := filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
+		return slices.Contains(files, abs)
 	}
 }
 
@@ -867,7 +883,7 @@ func (wk *Wiki) moveFolder(user Asker, folder, newFolder, message string, first 
 		touched = append(touched, p.Path, newPath)
 	}
 	// Nothing moved when one can't be, as the refusals promise.
-	changed, linkErr, err := wk.moveWithLinks(user, pairs, moved, paths, wk.othersFirst(user, first))
+	changed, linkErr, err := wk.moveWithLinks(user, pairs, moved, paths, first)
 	if err != nil {
 		return nil, nil, err
 	}
