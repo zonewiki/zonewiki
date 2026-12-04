@@ -207,9 +207,18 @@ The question says so ("its earlier versions stay with Dev").
 
 ### What a move does to links
 
-A move to another space re-points the links to the page on pages of the space it enters, and no others.
-On pages of the space it left, and of any other space, a link to it keeps the old name and reads as a link to a page that isn't there, for everyone alike; restored, the page answers them again.
-So no page's text names a space its readers may not see, and nothing is written into a space the mover isn't in.
+A move or rename re-points the links to the page on every page and in every task whose readers all see where the page is now, and on no others.
+A rename inside the main space is followed in every personal space and in each space whose members all see the main space; a move into a space, in that space and in its members' personal spaces.
+On pages of the space it left, and wherever a reader doesn't see its new place, a link to it keeps the old name and reads as a link to a page that isn't there, for everyone alike; restored, the page answers them again.
+So no page's text names a space its readers may not see.
+An assistant's connection given less to see re-points only where it sees, a guide's links only for who may write the guide, and nothing is written where no one reads.
+
+**The mover's commit holds only the move and the links beside the page**: the page where it was and where it went, and the re-pointed links in the place it is in now that the mover writes.
+The links anywhere else, the mover's own personal space included, are committed right after as Zonewiki's (`Re-point links to <new>`), one commit per space, shown only to who sees that space.
+So no commit holds files of a space only some of its readers see because of a link: what an undo or Changes tells anyone never depends on whether a page they don't see linked to the page (Who commits the links in `editor.md`).
+What others left unsaved on a page whose links follow is committed first, in their own names; an unsaved text the move doesn't write stays as it lay.
+
+**A watch follows the page only for who sees where it went**: a watcher who doesn't see its new place loses the watch, what they had seen of the page and their unread mentions on it, as under the old name it would lead nowhere and under the new it would name a space they aren't in (A watch follows its page in `navigation.md`).
 
 ### What a move takes along
 
