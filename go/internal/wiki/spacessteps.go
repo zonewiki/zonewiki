@@ -3,8 +3,8 @@
 // then, each done again by a start that finds the journal, the format on
 // disk, the folders moved (whole, or file by file into a place's folder
 // there), the pages written, the tasks re-pointed, what .zone/ keeps by a
-// page's path followed, the commit, and the journal removed once the
-// commit is there.
+// page's path followed, the tasks' files moved to their tasks' spaces, the
+// commit, and the journal removed once the commit is there.
 
 package wiki
 
@@ -14,6 +14,7 @@ import (
 	"io/fs"
 	"maps"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -22,12 +23,13 @@ import (
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/taskfiles"
+	"zonewiki/internal/taskmodel"
 )
 
 // spacesSteps: the move's steps after its journal, in their order, each of
 // which a start that finds the journal does again, done or not: the format
 // on disk first, then the spaces' files (writeSpaceFiles), the folders,
-// the pages, the tasks, .zone/, the
+// the pages, the tasks, .zone/, the tasks' files, the
 // commit, and the journal removed once the commit is there.
 func (wk *Wiki) spacesSteps(m *spacesMove) []func() error {
 	return []func() error{
@@ -42,6 +44,7 @@ func (wk *Wiki) spacesSteps(m *spacesMove) []func() error {
 		func() error { return wk.writeSpacesPages(m) },
 		func() error { wk.tasksToSpaces(m); return nil },
 		func() error { return wk.stateToSpaces(m) },
+		func() error { return wk.taskFilesToSpaces(m) },
 		func() error { return wk.commitSpacesMove(m) },
 		func() error { return wk.finishSpacesMove(m) },
 	}
@@ -306,6 +309,39 @@ func (wk *Wiki) renameFormerFolders(m *spacesMove) error {
 	return nil
 }
 
+// taskFilesToSpaces moves the files of each task of a folder that moved
+// from the main space's _tasks/files/<id>/ to the same place in the
+// folder its task went to (TaskFiles), held as a task write is: file by
+// file, each copied and then taken away (moveInto), so a start killed on
+// the way finds each whole in one of the two and goes on; one moved by the
+// start that stopped is there already.
+func (wk *Wiki) taskFilesToSpaces(m *spacesMove) error {
+	wk.TaskFiles.Lock()
+	defer wk.TaskFiles.Unlock()
+	wk.TaskFiles.Hold()
+	defer wk.TaskFiles.Release()
+	for _, id := range SortedKeys(m.TaskFiles) {
+		from, to := wk.taskFilesMove(id, m.TaskFiles[id])
+		if _, err := os.Lstat(from); errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err := moveInto(from, to); err != nil {
+			return fmt.Errorf("the files of the task %s can't be moved from %s/ to %s/ (%v). The folders are moved; mend what stops it and start "+
+				"Zonewiki again, and it goes on from there (%s says what it moves)", id, TaskFilesFolder(taskmodel.SharedOwner, id),
+				path.Join(m.TaskFiles[id], TaskFilesDir, id), err, wk.spacesJournal())
+		}
+	}
+	return nil
+}
+
+// taskFilesMove: where the files of the task id are before the move into
+// spaces/ (the main space's folder) and where they go, in the folder
+// folder of spaces/, as paths on disk.
+func (wk *Wiki) taskFilesMove(id, folder string) (from, to string) {
+	return filepath.Join(wk.Cfg.Data, filepath.FromSlash(TaskFilesFolder(taskmodel.SharedOwner, id))),
+		filepath.Join(wk.Cfg.Data, filepath.FromSlash(path.Join(folder, TaskFilesDir, id)))
+}
+
 // mergeFolder moves the files of f's old folder into its place in spaces/,
 // which is there, each where no file is (else an error naming it; a home
 // as Zonewiki made it gives way to the old one, homeAsMade), and removes
@@ -410,7 +446,8 @@ func (wk *Wiki) tasksToSpaces(m *spacesMove) {
 
 // spacesCommitPaths: what the move's commit takes: both places of every folder,
 // every page with a new text, every task file of the store (one not
-// changed adds nothing), and .zone-format.
+// changed adds nothing), both places of the tasks' files that moved, and
+// .zone-format.
 func (wk *Wiki) spacesCommitPaths(m *spacesMove) []string {
 	var paths []string
 	for _, f := range m.Folders {
@@ -426,6 +463,10 @@ func (wk *Wiki) spacesCommitPaths(m *spacesMove) []string {
 			paths = append(paths, f.Path)
 		}
 	}
+	for _, id := range SortedKeys(m.TaskFiles) {
+		from, to := wk.taskFilesMove(id, m.TaskFiles[id])
+		paths = append(paths, from, to)
+	}
 	return append(paths, wk.formatPath())
 }
 
@@ -436,13 +477,16 @@ func (wk *Wiki) commitSpacesMove(m *spacesMove) error {
 	if !wk.Cfg.GitEnabled || wk.spacesCommitted(m) {
 		return nil // no history, or made by the start that stopped
 	}
-	// An old folder's files staged as gone (a git add killed before its
+	// An old folder's files staged as gone, a task's files' too (a git add killed before its
 	// commit) are no longer in git's index, where GitCommit looks for a
 	// deletion to commit: back in the index as the last commit has them.
 	if wk.Cfg.GitEnabled {
 		args := []string{"reset", "-q", "--"}
 		for _, f := range m.Folders {
 			args = append(args, f.From)
+		}
+		for _, id := range SortedKeys(m.TaskFiles) {
+			args = append(args, TaskFilesFolder(taskmodel.SharedOwner, id))
 		}
 		wk.RunGit(args...)
 	}
@@ -488,6 +532,9 @@ func (wk *Wiki) finishSpacesMove(m *spacesMove) error {
 	}
 	for _, l := range m.left {
 		Logf("left %s where it is, seen by no one: no user's or group's folder can be named so", l)
+	}
+	if len(m.TaskFiles) > 0 {
+		Logf("moved the files of %d tasks from %s/ to their tasks' spaces", len(m.TaskFiles), TaskFilesDir)
 	}
 	wk.forgetUsage()
 	return nil

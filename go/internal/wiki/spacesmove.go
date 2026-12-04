@@ -50,12 +50,16 @@ const spacesFormat = 2
 // pages found changed since the move began, kept as they are (Kept), the
 // member list each moved group's space's file gets where it has none
 // (Spaces: the space's name → its entries as written; spacesmovefiles.go),
-// and the move's commit once it is made (Commit). And,
+// the tasks of the folders that move whose files lie in the main space's
+// _tasks/files/ (TaskFiles: the task's id → the folder in spaces/ its
+// files go to, with its task: taskFilesToSpaces), and the move's commit
+// once it is made (Commit). And,
 // worked out each time: what it leaves where it is (left: what no user's
 // or group's folder can be; stays: what a wiki taken for one in the layout
 // of spaces/ has there; becomes: whose what lies in such a wiki's spaces/
-// is from then on), the spaces' files there already that it keeps
-// (filesKept), why it won't move anything (stops), whether a start
+// is from then on), how many folders of _tasks/files/ are no task's
+// (filesLeft: they stay, no one's), the spaces' files there already that
+// it keeps (filesKept), why it won't move anything (stops), whether a start
 // stopped half-way left it (resumed).
 type spacesMove struct {
 	Folders   []folderMove        `json:"folders"`
@@ -65,6 +69,8 @@ type spacesMove struct {
 	Spaces    map[string][]string `json:"spaces"`
 	Commit    string              `json:"commit,omitempty"`
 	Upgrade   bool                `json:"upgrade,omitempty"` // begun by a start that read a format before spacesFormat
+	TaskFiles map[string]string   `json:"task_files,omitempty"`
+	filesLeft int
 	left      []string
 	filesKept []string
 	stays     []string
@@ -405,7 +411,64 @@ func (wk *Wiki) planSpacesMove(s *Settings, format int) (*spacesMove, error) {
 	m.groupStops(s)
 	m.collisionStops(wk)
 	m.planSpaceFiles(wk, s, mark.Written)
+	m.planTaskFiles(wk)
 	return m, nil
+}
+
+// planTaskFiles: the tasks of the folders that move whose files lie in
+// the main space's _tasks/files/ (where every task's were kept before
+// spaces/), each with the folder in spaces/ its task goes to (TaskFiles),
+// and how many folders there are no task's at all, neither one of those
+// nor one of the main space's (filesLeft: a task deleted for good, a new
+// task's that was never saved), which stay where they are, no one's.
+func (m *spacesMove) planTaskFiles(wk *Wiki) {
+	dir := filepath.Join(wk.Cfg.Data, filepath.FromSlash(TaskFilesDir))
+	entries, _ := os.ReadDir(dir)
+	if len(entries) == 0 {
+		return
+	}
+	goes := map[string]string{}
+	for _, f := range m.Folders {
+		for id := range taskIDsIn(filepath.Join(wk.Cfg.Data, f.From, taskfiles.DirName)) {
+			goes[id] = f.To
+		}
+	}
+	main := taskIDsIn(filepath.Join(wk.Cfg.Data, taskfiles.DirName))
+	m.TaskFiles = map[string]string{}
+	for _, e := range entries {
+		switch to, ok := goes[e.Name()]; {
+		case !e.IsDir() || !taskFolderRE.MatchString(e.Name()):
+		case ok:
+			m.TaskFiles[e.Name()] = to
+		case !main[e.Name()]:
+			m.filesLeft++
+		}
+	}
+}
+
+// taskIDsIn: the ids of the tasks in the task files of the folder dir (an
+// owner's _tasks/: its open and closed tasks, its lists' folders'), not
+// those of its tasks' files (files/), which hold any file at all. A file
+// that can't be read holds none.
+func taskIDsIn(dir string) map[string]bool {
+	ids := map[string]bool{}
+	_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		switch {
+		case err != nil:
+			return nil
+		case d.IsDir() && p == filepath.Join(dir, "files"):
+			return filepath.SkipDir
+		case d.IsDir():
+			return nil
+		}
+		if name := d.Name(); name == "tasks.json" || name == "closed.json" || taskfiles.IsArchive(name) {
+			for _, t := range taskfiles.ReadLenient(p) {
+				ids[t.ID] = true
+			}
+		}
+		return nil
+	})
+	return ids
 }
 
 // ownStop: what a start says of e, something of the wiki's own in spaces/.
@@ -632,6 +695,12 @@ func (wk *Wiki) readJournalFile(path string) (*spacesMove, error) {
 		named := (InUserFolder(f.To) || InGroupFolder(f.To)) && strings.Count(f.To, "/") == 1 && filepath.IsLocal(f.From)
 		if err == nil && !named {
 			err = fmt.Errorf("it moves %q to %q", f.From, f.To)
+		}
+	}
+	for id, to := range m.TaskFiles {
+		folder := slices.ContainsFunc(m.Folders, func(f folderMove) bool { return f.To == to })
+		if err == nil && (!taskFolderRE.MatchString(id) || !folder) {
+			err = fmt.Errorf("it moves the files of the task %q to %q", id, to)
 		}
 	}
 	if err != nil {
@@ -861,6 +930,7 @@ func (wk *Wiki) spacesMoveDryRun() (lines []string, folders []folderMove, stop e
 	lines = append(lines, wk.spaceFileLines(m)...)
 	lines = append(lines, wk.folderLines(m)...)
 	lines = append(lines, wk.spacesPagesLines(m)...)
+	lines = append(lines, m.taskFilesLines()...)
 	lines = append(lines, m.leftLines()...)
 	lines = append(lines, fmt.Sprintf("All in one commit by Zonewiki, which writes format %d into %s.", spacesFormat, FormatFileName))
 	return lines, m.Folders, m.stopped()
@@ -933,6 +1003,30 @@ func (wk *Wiki) spacesPagesLines(m *spacesMove) []string {
 	return append(lines, "It re-points them in the tasks that link there, and moves along what .zone/ keeps by a page's path "+
 		"(what each user watches and was told of, a text left in a conflict; noshare's folders are said in spaces/ too); "+
 		"the groups' old search index files are removed.")
+}
+
+// taskFilesLines: the dry run's lines of the tasks' files that go to
+// their tasks' spaces, counted by the space, and of those that stay
+// (filesLeft).
+func (m *spacesMove) taskFilesLines() []string {
+	var lines []string
+	if len(m.TaskFiles) > 0 {
+		by := map[string]int{}
+		for _, to := range m.TaskFiles {
+			by[to]++
+		}
+		var each []string
+		for _, to := range SortedKeys(by) {
+			each = append(each, fmt.Sprintf("%s/%s/ (%d)", to, TaskFilesDir, by[to]))
+		}
+		lines = append(lines, fmt.Sprintf("It moves the files of %d tasks from %s/ to their tasks' spaces: %s.", len(m.TaskFiles), TaskFilesDir,
+			strings.Join(each, ", ")))
+	}
+	if m.filesLeft > 0 {
+		lines = append(lines, fmt.Sprintf("It leaves where they are, seen by no one, %d folders in %s/ that are no task's (a task deleted for good, "+
+			"or a new one never saved).", m.filesLeft, TaskFilesDir))
+	}
+	return lines
 }
 
 // leftLines: the dry run's lines of what the start leaves where it is.

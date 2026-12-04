@@ -837,7 +837,7 @@ The check runs at start before Zonewiki writes anything in the folder, after the
 - `$ZONE_DATA/*.md` — markdown files live directly in the data directory (edit on the host; changes are live immediately)
 - `$ZONE_DATA/spaces/~<user>/` — with users, each user's private pages, and `spaces/<group>/` each group's (`docs/spec/users.md`); without users an ordinary folder
 - `$ZONE_DATA/_assets/` — uploaded images, served at `/_assets/<filename>` (created automatically);
-  a group's page's in `spaces/<group>/_assets/`, a private page's in `spaces/~<user>/_assets/`, a task's (with users) in `_tasks/files/<task id>/_assets/`
+  a group's page's in `spaces/<group>/_assets/`, a private page's in `spaces/~<user>/_assets/`, a task's (with users) in `_tasks/files/<task id>/_assets/` of its space's folder (`spaces/<name>/_tasks/files/…`, the main space's at the top)
 - `$ZONE_DATA/_tasks/` — the tasks (`tasks.json`, `closed.json`, `closed-YYYY-MM.json`, each list's in `lists/<name>/`, and `lists.json`, the lists' registry, with the settings of All tasks; see Storage in `docs/spec/tasks.md`);
   each user's private tasks in `spaces/~<user>/_tasks/`
 - `$ZONE_DATA/.git/` — the wiki's history: Zonewiki makes the folder a git repository at its first start (`GitSetup`) and commits every change made through it (Packing the repository, below).
@@ -879,7 +879,7 @@ Zonewiki's own state, none of it in git (`.git/info/exclude` has `/.zone/*`, `Ex
 - `tasks-checked` — the mark that a start has checked the task files, so later starts skip it while git says they haven't changed (Storage in `docs/spec/tasks.md`)
 - `space-general-pins` — the mark that a start named the users' pins of a space's `general` with its space, once (The list general in `docs/spec/tasks.md`); without it a start does it again, which changes nothing once the main space has its `general`
 - `imported` — a line `zonewiki import` leaves, with its date and version: the folder is a wiki that was moved here (Moving a wiki, below)
-- `spaces-move.json` — what a start that moves `private/` and `groups/` into `spaces/` does (the folders, the pages' texts before and after, the pages kept as they were changed, the move's commit once made), from before the first folder moves until its commit is there, so a start stopped anywhere goes on from there; `spaces-move.json.before`, the one before it, which a start takes when the journal can't be read (The move into spaces/, below)
+- `spaces-move.json` — what a start that moves `private/` and `groups/` into `spaces/` does (the folders, the pages' texts before and after, the pages kept as they were changed, the tasks whose files go to their spaces, the move's commit once made), from before the first folder moves until its commit is there, so a start stopped anywhere goes on from there; `spaces-move.json.before`, the one before it, which a start takes when the journal can't be read (The move into spaces/, below)
 - `spaces-move-due` — the mark that the move into `spaces/` is due in a wiki in format 2: its first users came with a change of the settings while `private/` or `groups/` held folders to move (it names what lay in `spaces/` then), or the host made it (an empty file) to have such folders moved; the next start moves them (Which wiki is moved, below)
 
 ### The data format
@@ -935,6 +935,7 @@ The first start of this Zonewiki on a wiki with users in that layout moves them,
 | What `.zone/` keeps by a page's path: each user's watches, what they saw of them and the pages that mention them (`watch/`), a text left in a conflict (`drafts/`; where a text is at the new path already, the old one stays, and the log names its path) | under the new path |
 | A folder `noshare` names in `private/` or `groups/` | named in `spaces/` too, the old name kept (Sharing mode, below) |
 | The groups' search index files in `.zone/index/groups/`, the saved docs of a closed tasks' archive that moved | removed: they are made again under the new paths |
+| The files of a task of a folder that moves, in the main space's `_tasks/files/<id>/` where an earlier Zonewiki kept every task's | in its space's folder, `spaces/~<user>/_tasks/files/<id>/` or `spaces/<group>/_tasks/files/<id>/` (A task's files in `docs/spec/tasks.md`), each file copied and then taken away, after `.zone/`'s step; their address, and so the links in the tasks, stay the same; what the history holds of them under `_tasks/files/` is read by who sees the task and is in the main space |
 
 #### Which wiki is moved
 
@@ -957,7 +958,7 @@ In every case what lies in `spaces/` is judged as the layout says (a user's, a g
 Whatever the format, with users or without, they also name each page and folder with a `~` in its name where no page's name may hold one, which Zonewiki doesn't list, open or search (A user's folder starts with `~` in `docs/spec/users.md`; `StrayMarks`).
 
 To see beforehand what the start will do, run `zonewiki upgrade --dry-run` on the host (with the container: `docker compose run --rm --no-deps zonewiki /app/zonewiki upgrade --dry-run`).
-It names each folder that moves and whose it is then, the pages whose links change, what is committed first, what stays where it is, and what would stop the start, judged as the start judges, in its own words; it changes nothing (git is asked without its optional locks, so not even its index is refreshed), and exits with 1 when the start would stop.
+It names each folder that moves and whose it is then, the pages whose links change, how many tasks' files go to each space (`It moves the files of 3 tasks from _tasks/files/ to their tasks' spaces: spaces/~alice/_tasks/files/ (1), spaces/dev/_tasks/files/ (2).`), what is committed first, what stays where it is, and what would stop the start, judged as the start judges, in its own words; it changes nothing (git is asked without its optional locks, so not even its index is refreshed), and exits with 1 when the start would stop.
 In every state it reports (something to move, nothing to move, moved already, a start stopped half-way, no users) it ends with the start's line of the pages and folders with a `~` where no page's name may hold one, and one the move takes by its path after the move as well (`private/alice/~scratch.md (spaces/~alice/~scratch.md after the move)`).
 The move takes such a page along as it is: it renames none and stops for none.
 There is no `zonewiki upgrade` without `--dry-run` (it shows the usage): the start makes the change, as the one process on the wiki.
@@ -975,6 +976,7 @@ A wiki with users in format 1 with nothing to move gets the main space's file to
 - What can be no place stays where it is, seen by no one, and the dry run and the log name it: a file directly in `private/` or `groups/`, a folder no user or group can be named as (`groups/Bad_Name/`).
   So does what lies there afterwards, which the start's warnings name (`ClosedFolders`).
 - The old addresses lead nowhere: no route redirects `/private/<user>/_assets/…` or `/page/private/…`.
+- A folder in `_tasks/files/` whose task is no task of a folder that moves stays where it is: a main space's task's (its space's folder is the top), and one that is no task's at all (a task deleted for good, a new one never saved), which is no one's; the dry run counts those ("It leaves where they are, seen by no one, 2 folders in `_tasks/files/` that are no task's").
 
 #### What stops the start
 
@@ -1027,9 +1029,9 @@ A wiki that was moved and then runs without users stays in format 2, and when us
 
 #### A stopped start
 
-The start reads every page first (a page that can't be read stops it before anything is changed), commits what users have uncommitted in their folders, then writes what it does into `.zone/spaces-move.json` (the folders, each page's text before and after) and `2` into `.zone-format` on disk, before the first folder moves:
+The start reads every page first (a page that can't be read stops it before anything is changed), commits what users have uncommitted in their folders, then writes what it does into `.zone/spaces-move.json` (the folders, each page's text before and after, the tasks whose files go to their spaces) and `2` into `.zone-format` on disk, before the first folder moves:
 so no Zonewiki that knows only format 1 serves what lies in `spaces/` while the move isn't committed (an image rolled back after a start that stopped refuses the wiki).
-A start that finds the journal goes on with its move, whatever `.zone-format` says, from wherever the last one stopped (after the journal, between two folders or inside one's file-by-file move, half-way through the pages, the tasks or `.zone/`, after git's add, or after the commit), to the same one commit.
+A start that finds the journal goes on with its move, whatever `.zone-format` says, from wherever the last one stopped (after the journal, between two folders or inside one's file-by-file move, half-way through the pages, the tasks, `.zone/` or the tasks' files (each file is copied and then taken away, so it is whole in one place or the other), after git's add, or after the commit), to the same one commit.
 The plan's check for task files on both sides is made before anything moves; a start that goes on asks each file alone, so a folder half moved stops nothing.
 The journal goes once the move's commit is in the history, and a start that finds it there only removes the journal: what changed after it (a page edited by hand) is ordinary uncommitted work.
 The commit counts as made only while the last commit says format 2 and holds nothing of the old folders (no revert took it back); then by its hash, which the journal notes right after it; or, for a start killed between the commit and that note, when the last commit is the move's by its message, says format 2 and holds nothing of the old folders; or, where there was nothing left to commit, when the last commit says format 2, `git status` shows nothing of what the move commits (the folders, the pages, the task files, `.zone-format`; what git ignores aside, so a folder of ignored files alone stops nothing) and each page holds the journal's text.
@@ -1331,7 +1333,7 @@ The task files' format makes no difference worth having (indented or a task a li
 ### Uploads
 
 **Uploads are left out of the comparing** (`NoDeltaForUploads`):
-`_assets/** -delta`, `spaces/*/_assets/** -delta` and `_tasks/files/*/_assets/** -delta` in the repository's own `.git/info/attributes`, which is in no commit, written at start beside what is there.
+`_assets/** -delta`, `spaces/*/_assets/** -delta`, `_tasks/files/*/_assets/** -delta` and `spaces/*/_tasks/files/*/_assets/** -delta` in the repository's own `.git/info/attributes`, which is in no commit, written at start beside what is there.
 Images and PDFs have no differences worth finding, and comparing them makes a join many times slower.
 
 ## How big a wiki can be

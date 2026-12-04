@@ -21,7 +21,8 @@ import (
 // those of ops (a group nobody is in, owned by bob) in groups/ops/, the
 // group qa (owned by alice) with no folder, a folder groups/old/ of no
 // group, a removed user's folder private/ghost/; pages, uploads, a
-// note, a guide, private and group tasks whose text links the old paths,
+// note, a guide, private and group tasks whose text links the old paths
+// and their files (in the main space's _tasks/files/, a deleted task's too),
 // links from shared pages and from another user's private page, a file
 // directly in private/ and a folder no group can be named as; committed,
 // and then uncommitted changes in alice's folder and dev's, a watch file,
@@ -59,6 +60,14 @@ func oldLayoutWiki(t *testing.T) *Wiki {
 		"groups/old/notes.md":                    "# Old\n",
 		"groups/Bad_Name/x.md":                   "# X\n",
 		".zone-format":                           "1\n",
+		// The tasks' files, all in the main space's folder as an earlier
+		// Zonewiki kept them: alice's task's, dev's, the shared one's, and
+		// those of a task deleted for good.
+		"_tasks/files/t-alice/_assets/scan.png": "PNG",
+		"_tasks/files/t-dev/_assets/spec.txt":   "spec",
+		"_tasks/files/t-dev/_assets/old.txt":    "old",
+		"_tasks/files/t-shared/_assets/s.txt":   "s",
+		"_tasks/files/t-gone/_assets/g.txt":     "g",
 	}
 	for rel, text := range files {
 		p := filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
@@ -236,13 +245,33 @@ func TestMoveToSpaces(t *testing.T) {
 	if d := tasks["t-dev"]; d == nil || d.Title != "Review [[spaces/dev/roadmap]]" {
 		t.Errorf("dev's task: %+v", d)
 	}
+	// Each task's files went to its space; the shared task's stay, and so
+	// do those of no task, seen by no one.
+	for rel, there := range map[string]bool{"spaces/~alice/_tasks/files/t-alice/_assets/scan.png": true,
+		"spaces/dev/_tasks/files/t-dev/_assets/spec.txt": true, "spaces/dev/_tasks/files/t-dev/_assets/old.txt": true,
+		"_tasks/files/t-shared/_assets/s.txt": true, "_tasks/files/t-gone/_assets/g.txt": true,
+		"_tasks/files/t-alice": false, "_tasks/files/t-dev": false} {
+		if Exists(filepath.Join(data, filepath.FromSlash(rel))) != there {
+			t.Errorf("%s there: %v", rel, !there)
+		}
+	}
+	for rel, who := range map[string][]string{"spaces/~alice/_tasks/files/t-alice/_assets/scan.png": {"alice"},
+		"spaces/dev/_tasks/files/t-dev/_assets/spec.txt": {"alice"}, "_tasks/files/t-shared/_assets/s.txt": {"alice", "bob"},
+		"_tasks/files/t-gone/_assets/g.txt": nil} {
+		for _, u := range []string{"alice", "bob"} {
+			if got := wk.CanSeePath(AsUser(u), rel); got != slices.Contains(who, u) {
+				t.Errorf("%s sees %s: %v", u, rel, got)
+			}
+		}
+	}
 	// One commit by Zonewiki, after alice's own, with the format in it.
 	log := strings.Split(gitOut(wk, "log", "--format=%an|%s", before+"..HEAD"), "\n")
 	if !slices.Equal(log, []string{"Zonewiki|Move the users' and the groups' folders into spaces/", "alice|Save 2 files in private/alice"}) {
 		t.Errorf("the commits: %q", log)
 	}
 	changed := gitOut(wk, "show", "--name-only", "--format=", "HEAD")
-	for _, want := range []string{".zone-format", "spaces/~alice/plan.md", "private/alice/plan.md", "spaces/dev/draft.md", "index.md", "_tasks/tasks.json"} {
+	for _, want := range []string{".zone-format", "spaces/~alice/plan.md", "private/alice/plan.md", "spaces/dev/draft.md", "index.md", "_tasks/tasks.json",
+		"_tasks/files/t-dev/_assets/spec.txt", "spaces/dev/_tasks/files/t-dev/_assets/spec.txt", "spaces/~alice/_tasks/files/t-alice/_assets/scan.png"} {
 		if !strings.Contains(changed, want) {
 			t.Errorf("the commit doesn't hold %s: %s", want, changed)
 		}
@@ -408,8 +437,8 @@ func formatGuards(t *testing.T, wk *Wiki, when string) {
 
 // A start killed at any point of the move (after its journal, after each
 // step: the format on disk, the spaces' files, the folders, the pages, the tasks, .zone/,
-// git's add, the commit before the journal is removed; and half-way
-// through the folders) goes on at the next start to what a start that
+// the tasks' files, git's add, the commit before the journal is removed;
+// and half-way through the folders, and through a task's files) goes on at the next start to what a start that
 // wasn't killed makes, in the same one commit; .zone-format on disk says 2
 // all along once anything lies in spaces/.
 func TestMoveToSpacesResumesAtEveryPoint(t *testing.T) {
@@ -419,8 +448,8 @@ func TestMoveToSpacesResumesAtEveryPoint(t *testing.T) {
 	}
 	steps := len(whole.spacesSteps(&spacesMove{}))
 	for k := 0; k <= steps; k++ {
-		for _, extra := range []string{"", "one folder", "git add"} {
-			if extra == "one folder" && k != 2 || extra == "git add" && k != 6 {
+		for _, extra := range []string{"", "one folder", "one task's files", "git add"} {
+			if extra == "one folder" && k != 2 || extra == "one task's files" && k != 6 || extra == "git add" && k != 7 {
 				continue
 			}
 			t.Run(strconv.Itoa(k)+" steps "+extra, func(t *testing.T) {
@@ -437,6 +466,12 @@ func TestMoveToSpacesResumesAtEveryPoint(t *testing.T) {
 					first := m.Folders[0]
 					_ = os.MkdirAll(filepath.Join(wk.Cfg.Data, "spaces"), 0o777)
 					if err := os.Rename(filepath.Join(wk.Cfg.Data, first.From), filepath.Join(wk.Cfg.Data, first.To)); err != nil {
+						t.Fatal(err)
+					}
+				case "one task's files":
+					from, to := wk.taskFilesMove("t-dev", m.TaskFiles["t-dev"])
+					_ = os.MkdirAll(filepath.Join(to, "_assets"), 0o777)
+					if err := os.Rename(filepath.Join(from, "_assets", "spec.txt"), filepath.Join(to, "_assets", "spec.txt")); err != nil {
 						t.Fatal(err)
 					}
 				case "git add":
@@ -913,7 +948,7 @@ func TestMoveToSpacesMendedAndAfterTheCommit(t *testing.T) {
 
 	wk = oldLayoutWiki(t)
 	m = beginMove(t, wk)
-	for _, step := range wk.spacesSteps(m)[:7] {
+	for _, step := range wk.spacesSteps(m)[:8] {
 		if err := step(); err != nil {
 			t.Fatal(err)
 		}
@@ -1412,7 +1447,7 @@ func TestMoveToSpacesNotMovedSaysWhoseByTheComingSettings(t *testing.T) {
 func TestMoveToSpacesAfterTheCommitWasReverted(t *testing.T) {
 	wk := oldLayoutWiki(t)
 	m := beginMove(t, wk)
-	for _, step := range wk.spacesSteps(m)[:7] {
+	for _, step := range wk.spacesSteps(m)[:8] {
 		if err := step(); err != nil {
 			t.Fatal(err)
 		}
