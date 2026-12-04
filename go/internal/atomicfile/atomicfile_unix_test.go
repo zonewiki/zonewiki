@@ -97,3 +97,17 @@ func TestFailureLeavesNoEmptyTarget(t *testing.T) {
 		t.Errorf("left over: %v", entries)
 	}
 }
+
+// A link whose file isn't there is an error, and stays a link: a file in
+// its place would end it.
+func TestDanglingLinkStaysALink(t *testing.T) {
+	dir := t.TempDir()
+	link := filepath.Join(dir, "page.md")
+	if err := os.Symlink(filepath.Join(dir, "gone", "x.md"), link); err != nil {
+		t.Fatal(err)
+	}
+	err := Write(link, "# Text\n")
+	if st, _ := os.Lstat(link); err == nil || st.Mode()&os.ModeSymlink == 0 {
+		t.Errorf("the link is replaced by a file (err %v)", err)
+	}
+}

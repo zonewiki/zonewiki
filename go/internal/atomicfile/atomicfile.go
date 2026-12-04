@@ -28,8 +28,12 @@ func write(path, text string, mode os.FileMode) error {
 	}
 	// A link (a page linked into the wiki) is written through, as
 	// os.WriteFile would: the file it points at changes, the link stays.
+	// A link whose file isn't there (or can't be reached) is an error: a
+	// file written in its place would end the link.
 	if real, err := filepath.EvalSymlinks(path); err == nil {
 		path = real
+	} else if st, lerr := os.Lstat(path); lerr == nil && st.Mode()&os.ModeSymlink != 0 {
+		return err
 	}
 	if mode == 0 {
 		// An old file keeps its mode; a new one gets the temp file's,
