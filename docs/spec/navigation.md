@@ -520,11 +520,11 @@ An assistant's connection that was given less than its user sees (not their priv
 Every other folder is none to it (the tool's "No page …"; the route is a session's, which is never such a connection), whether it is its user's own, a group's they are in, or of no group or user at all, so the answer says nothing of their other places (`test_it_watches_and_unwatches_only_a_folder_it_reaches` in `tests/test_narrowed.py`).
 A viewer watches as anyone (both are in `viewerWrites`): it changes nothing of the wiki.
 
-**A watch follows its page**: a rename, a folder's move and a group's rename carry every user's watches along (`WatchesMoved`, from `movePage`, `moveFolder`, `RenameGroupOp` and `moveFolderToShared`), as the links follow.
+**A watch follows its page**: a rename, a folder's move and a space ended with its pages moved carry every user's watches along (`WatchesMoved`, from `movePage`, `moveFolder` and `moveFolderInto`), as the links follow; a group's rename moves nothing, so no watch.
 With a folder's move, what follows is what moved: the watch of each page, of the folder itself, and of a folder in it that held a page that moved. A watch of a folder in it that held no page stays under its old name (`test_a_folders_move_carries_the_watches_of_what_moved` in `tests/test_watch.py`): nothing of it moved, and under the new name it could be a watch of a place the mover has nothing in (`x/ops/`, when `x/` moves to `groups`).
 The watch of a page there that was deleted before the move stays too, with what was seen of it: it is restored where it was.
 Nor does a folder's watch follow from or to a name its mover couldn't have named to watch (`watchesFolder`): an assistant's connection given less to see carries none to a folder it doesn't reach, nor away from one, `spaces/` itself among them (`test_a_folder_it_moves_takes_no_watch_to_where_it_doesnt_reach` in `tests/test_narrowed.py`).
-A group's rename, and a group ended with its pages moved to the wiki, move the whole place, so every watch in its folder follows (`test_a_groups_rename_carries_every_watch_along` and `test_a_groups_end_carries_every_watch_to_the_wiki` in `tests/test_groups_own.py`).
+A space ended with its pages moved to another space moves the whole place, so every watch in its folder follows; a group's rename leaves every watch as it is (`test_a_rename_carries_the_groups_entries` in `tests/test_groups_own.py`).
 A page deleted keeps its watch, for when it is restored.
 
 ## Sharing mode
