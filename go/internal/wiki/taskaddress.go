@@ -1,15 +1,120 @@
-// The addresses of tasks and lists on the Tasks page: a task's
-// (TaskHref; TaskLink for a task as it is now) and a list's (ListHref),
-// which a page's render, the views, the changes and the MCP tools' answers
-// all give. A TaskLink is turned into a task (TaskLinkObj) for the list its
-// address names.
+// The addresses of tasks and lists: a list's address, its name with its
+// space (ListAddress: todo, recipes/todo, private/todo, main/todo), and
+// the links of the Tasks page: a task's (TaskHref; TaskLink for a task as
+// it is now) and a list's (ListHref), which a page's render, the views, the
+// changes and the MCP tools' answers all give. A TaskLink is turned into a
+// task (TaskLinkObj) for the list its address names.
 
 package wiki
 
 import (
 	"net/url"
 	"strings"
+	"zonewiki/internal/taskmodel"
 )
+
+// The words of a list's address that stand for a space but are no space's
+// name (spaceName refuses them): the asker's personal space and the main
+// space.
+const (
+	addressPrivate = "private"
+	addressMain    = "main"
+)
+
+// ListAddress: a list's address taken apart: Space, the word before the
+// slash ("" for a plain name, which means the list of the space it is read
+// in: the page's, the main space where there is no page; "private" the
+// asker's personal space, "main" the main space, else a made space's
+// name), and the list's Name. A list's name holds no slash
+// (checkListName), so the first one parts them.
+type ListAddress struct{ Space, Name string }
+
+// ParseListAddress: the address s writes, as a list's name is matched
+// (CleanList, so "#Recipes/Todo" is recipes/todo).
+func ParseListAddress(s string) ListAddress {
+	s = CleanList(s)
+	if space, name, ok := strings.Cut(s, "/"); ok {
+		return ListAddress{Space: space, Name: name}
+	}
+	return ListAddress{Name: s}
+}
+
+// String: the address as it is written: the name, after its space and a
+// slash where it names one.
+func (a ListAddress) String() string {
+	if a.Space == "" {
+		return a.Name
+	}
+	return a.Space + "/" + a.Name
+}
+
+// addressSpace: the word of an address that names the space of owner, as
+// an asker who reads it names it: "" for the main space (a plain name
+// where there is no page), "private" for a user's own (only its user sees
+// it), a made space's name.
+func addressSpace(owner Owner) string {
+	if g, ok := owner.Group(); ok {
+		return g
+	}
+	if owner.Personal() {
+		return addressPrivate
+	}
+	return ""
+}
+
+// ListRef: the address of the list name of owner where there is no page
+// (the Tasks page, the API, a tool, a filter, a pin): the main space's by
+// its name, a user's own private/<name> (to that user), a made space's
+// <space>/<name>. It is how TaskLists keys a list (ListInfo.Ref).
+func ListRef(owner Owner, name string) string {
+	return ListAddress{Space: addressSpace(owner), Name: name}.String()
+}
+
+// ListRefOn: the address of the list name of owner as a page of the space
+// home writes it: by its name alone for a list of that space, the main
+// space's from another space's page main/<name>, any other as ListRef.
+func ListRefOn(owner Owner, name string, home Owner) string {
+	switch {
+	case owner == home:
+		return name
+	case owner.Shared():
+		return ListAddress{Space: addressMain, Name: name}.String()
+	}
+	return ListRef(owner, name)
+}
+
+// ListRefIn: the address ref, read in the space home (whose list a plain
+// name is), as ListRef writes it where there is no page: a plain name
+// becomes home's, main/<name> the plain name. So it is a key of TaskLists.
+func ListRefIn(ref string, home Owner) string {
+	a := ParseListAddress(ref)
+	switch a.Space {
+	case "":
+		return ListRef(home, a.Name)
+	case addressMain:
+		return a.Name
+	}
+	return a.String()
+}
+
+// addressedList: the owner and name of the list ref names, read in the
+// space home (a plain name's) by one whose personal space is own (private's;
+// an owner that is no user's: none, and false for private); false for no
+// name.
+func addressedList(ref string, home, own Owner) (Owner, string, bool) {
+	a := ParseListAddress(ref)
+	switch {
+	case a.Name == "":
+		return home, "", false
+	case a.Space == "":
+		return home, a.Name, true
+	case a.Space == addressMain:
+		return taskmodel.SharedOwner, a.Name, true
+	case a.Space == addressPrivate:
+		return own, a.Name, own.Personal()
+	}
+	return taskmodel.GroupOwner(a.Space), a.Name, true
+}
 
 // TaskLinkObj is a TaskLink as a task, for TaskListRef.
 func TaskLinkObj(t TaskLink) *Task {
@@ -38,5 +143,8 @@ func (wk *Wiki) TaskLink(t *Task, list string) string {
 	return TaskHref(t.ID, "closed", list, wk.TaskFiles.PastYear(t))
 }
 
-// ListHref: the Tasks page of the list the user names ref.
-func ListHref(ref string) string { return "/tasks?list=" + url.QueryEscape(ref) }
+// ListHref: the Tasks page of the list at the address ref (ListRef), its
+// slash kept as it is, which a query may hold: /tasks?list=recipes/todo.
+func ListHref(ref string) string {
+	return "/tasks?list=" + strings.ReplaceAll(url.QueryEscape(ref), "%2F", "/")
+}
