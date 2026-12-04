@@ -259,6 +259,8 @@ def test_nothing_of_a_page_you_may_not_see(alice, wiki_dir):
     yes = move_yes(alice, "plan", "spaces/~bob/plan")
     assert alice.post("/rename/plan", data={"new_name": "spaces/~bob/plan", "confirmed": yes},
                       headers=HOST).headers["Location"] == "/page/spaces/~bob/plan"
+    # Her watch of it is dropped: under its old name it would lead nowhere, under the new name a place not hers.
+    assert sorted(watching(wiki_dir, "alice")) == ["spaces/~bob/"]
     save(alice, "spaces/~bob/plan", "# Plan\n\nSecret now.\n")
     login(alice, "alice")
     assert count(alice) == 0

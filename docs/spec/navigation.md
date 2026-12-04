@@ -524,7 +524,7 @@ A viewer watches as anyone (both are in `viewerWrites`): it changes nothing of t
 With a folder's move, what follows is what moved: the watch of each page, of the folder itself, and of a folder in it that held a page that moved. A watch of a folder in it that held no page stays under its old name (`test_a_folders_move_carries_the_watches_of_what_moved` in `tests/test_watch.py`): nothing of it moved, and under the new name it could be a watch of a place the mover has nothing in (`x/ops/`, when `x/` moves to `groups`).
 The watch of a page there that was deleted before the move stays too, with what was seen of it: it is restored where it was.
 Nor does a folder's watch follow from or to a name its mover couldn't have named to watch (`watchesFolder`): an assistant's connection given less to see carries none to a folder it doesn't reach, nor away from one, `spaces/` itself among them (`test_a_folder_it_moves_takes_no_watch_to_where_it_doesnt_reach` in `tests/test_narrowed.py`).
-A space ended with its pages moved to another space moves the whole place, so every watch in its folder follows; a group's rename leaves every watch as it is (`test_a_rename_carries_the_groups_entries` in `tests/test_groups_own.py`).
+A space ended with its pages moved to another space moves the whole place, so every watch in its folder follows, a deleted page's too, for who is in that space, and is dropped for the rest, as above; a group's rename leaves every watch as it is (`test_a_rename_carries_the_groups_entries` in `tests/test_groups_own.py`).
 A page deleted keeps its watch, for when it is restored.
 
 ## Sharing mode
