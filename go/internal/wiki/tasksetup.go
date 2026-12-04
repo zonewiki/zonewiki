@@ -5,6 +5,7 @@ package wiki
 
 import (
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -35,6 +36,66 @@ func (wk *Wiki) SetUpTasks() {
 		}
 	}
 	wk.markTasksChecked(ok)
+	if wk.Settings().Users != nil && !Exists(wk.spaceGeneralPinsPath()) {
+		if err := wk.repinSpaceGenerals(); err != nil {
+			Logf("The pins of a space's #%s couldn't be named with its space (the next start tries again): %v", GeneralListName, err)
+		}
+	}
+}
+
+// spaceGeneralPinsPath: the mark that a start named the pins of a space's
+// general with its space (repinSpaceGenerals), in Zonewiki's folder of the
+// wiki (out of git): done once, as a pin of general written since is the
+// main space's.
+func (wk *Wiki) spaceGeneralPinsPath() string { return wk.StatePath("space-general-pins") }
+
+// repinSpaceGenerals: a pin of general a user wrote while a space's general
+// was named so (before generalRef) named their space's, when they were in
+// a space that had one and had no private list of that name (the first
+// such space, A–Z, as their lists had it then; who can sign in, as
+// PlaceSeers asks): it is renamed to the
+// space's ref (dev/general), so it keeps naming that list and not the main
+// space's. In one commit by Zonewiki; then the mark. Pages that name
+// general are left: they name the main space's.
+func (wk *Wiki) repinSpaceGenerals() error {
+	wk.TaskFiles.Lock()
+	defer wk.TaskFiles.Unlock()
+	spaceOf := map[string]Owner{} // a user's first space with a general
+	for _, o := range spaceListOwners(wk.madeSpacesOnDisk()) {
+		if o.Shared() || wk.TaskFiles.ReadLists(o).Find(GeneralListName) == nil {
+			continue
+		}
+		for _, name := range wk.PlaceSeers(wk.OwnerPlace(o)) {
+			if _, had := spaceOf[name]; !had {
+				spaceOf[name] = o
+			}
+		}
+	}
+	var written []string
+	for _, name := range slices.Sorted(maps.Keys(spaceOf)) {
+		own := taskmodel.UserOwner(name)
+		reg, err := wk.TaskFiles.ReadListsStrict(own)
+		if err != nil {
+			return err
+		}
+		if !slices.Contains(reg.Pinned, GeneralListName) || reg.Find(GeneralListName) != nil {
+			continue
+		}
+		for i, ref := range reg.Pinned {
+			if ref == GeneralListName {
+				reg.Pinned[i] = generalRef(spaceOf[name])
+			}
+		}
+		paths, err := wk.TaskFiles.WriteListsOf(own, reg)
+		if err != nil {
+			return err
+		}
+		written = append(written, paths...)
+	}
+	if err := wk.CommitLists(Asker{}, "Name the pins of a space's #"+GeneralListName+" with its space", written); err != nil {
+		return err
+	}
+	return os.WriteFile(wk.spaceGeneralPinsPath(), nil, 0o666)
 }
 
 // FileInGeneral: with users a shared task is always in a list. One in none

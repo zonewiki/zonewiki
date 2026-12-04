@@ -1775,6 +1775,7 @@ A shared task that loses its list (with users) goes to the list **`general`** of
 So a space's task never lands in the main space's `general`, nor in another space's.
 **Every place has its own `general`**, whatever the others have: a list's name is otherwise one across the spaces (until a list is named with its space), but this one is reserved to each place.
 A space's is named with its space, `dev/general` (`generalRef`), on the Tasks page, in `?list=`, an embed's `list=`, the filter and an assistant's `list`; the main space's is `general`. Who isn't in the space never sees it.
+Before, a space's was named `general` by its members: a start names their pins of it with its space once (`repinSpaceGenerals`, for who was in a space that had one and had no private `general`; the mark `.zone/space-general-pins` says it was done), but pages, embeds (`[[tasks: list=general]]`), links and an assistant's words that say `general` aren't rewritten: they name the main space's from then on.
 A space's `general` keeps its name ("A space's #general keeps its name: move its tasks to another list and delete it instead"): the rename would rewrite where pages and tasks name it into a name for another list.
 No list is made `general` by hand, or renamed or shared into it (Lists, above): only Zonewiki makes one, so each place has one at most, and the name says which.
 A space's `general` made so is managed by who deleted the list (its owners) or brought the task, so that it can go too, and the space end (a space with lists can't).

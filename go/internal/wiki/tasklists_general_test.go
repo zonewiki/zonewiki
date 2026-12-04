@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"testing"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
@@ -80,6 +81,49 @@ func TestATaskOfAListGoneIsInNoList(t *testing.T) {
 		if InScope(task, "general", lists) || InScope(task, "dev/general", lists) {
 			t.Errorf("a task of the list ghost of %q is in a general's view", task.Owner)
 		}
+	}
+}
+
+// A pin written before a space's general was named with its space: general
+// for a member of a space with one (their group's then, before the main
+// space's) is that space's from the next start on; the main space's
+// general, made later, takes none of it. A pin of the main space's, and of
+// one's own general, stays.
+func TestOldPinsOfASpacesGeneralFollowIt(t *testing.T) {
+	wk := importOpWiki(t)
+	dev := taskmodel.GroupOwner("dev")
+	makeGeneral(t, wk, dev)
+	for _, who := range []string{"alice", "bob"} {
+		mustList(t, wk, who, "mine", true)
+	}
+	pin := func(who string, refs ...string) {
+		own := taskmodel.UserOwner(who)
+		reg := wk.TaskFiles.ReadLists(own)
+		reg.Pinned, reg.PinsSet = refs, true
+		if _, err := wk.TaskFiles.WriteListsOf(own, reg); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pin("alice", "mine", "general")
+	pin("bob", "general")
+	if err := wk.repinSpaceGenerals(); err != nil {
+		t.Fatal(err)
+	}
+	if got := wk.TaskFiles.ReadLists(taskmodel.UserOwner("alice")).Pinned; !slices.Equal(got, []string{"mine", "dev/general"}) {
+		t.Errorf("alice's pins: %v", got)
+	}
+	if got := wk.TaskFiles.ReadLists(taskmodel.UserOwner("bob")).Pinned; !slices.Equal(got, []string{"general"}) {
+		t.Errorf("bob's pins: %v", got)
+	}
+	makeGeneral(t, wk, taskmodel.SharedOwner)
+	if got := refsOf(wk.PinnedLists(AsUser("alice"), wk.TaskLists(AsUser("alice")))); !slices.Equal(got, []string{"mine", "dev/general"}) {
+		t.Errorf("alice's pinned lists with the main space's general: %v", got)
+	}
+	// Once only: a pin of the main space's general made since stays.
+	pin("alice", "general")
+	wk.SetUpTasks()
+	if got := wk.TaskFiles.ReadLists(taskmodel.UserOwner("alice")).Pinned; !slices.Equal(got, []string{"general"}) {
+		t.Errorf("alice's pin of the main space's general: %v", got)
 	}
 }
 
