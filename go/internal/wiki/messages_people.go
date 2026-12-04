@@ -11,7 +11,7 @@ const (
 	MsgGroupNameRule message = "lowercase letters, digits and hyphens, at most 40"
 	msgNoGroup       message = "There is no group called %s. A group is made on Groups first."
 	// msgGroupNameEveryone: the name no group may have (noGroupsName).
-	msgGroupNameEveryone message = "\"%s\" can't be a group's name: a task list for everyone is a shared list, and in:everyone in search means the shared wiki. Choose another."
+	msgGroupNameEveryone message = "\"%s\" can't be a group's name: a task list for everyone is a shared list, and everyone on a member list means every user. Choose another."
 	// msgGroupNameKept: the other names no group may have (GroupNameKept).
 	msgGroupNameKept message = "\"%s\" can't be a group's name: private, main, everyone, admins and shared stand for places and people wherever a space, its lists or its members are named. Choose another."
 )

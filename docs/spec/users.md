@@ -687,9 +687,9 @@ without JavaScript it is a text field, and the server refuses a name that is no 
 #### The names no group has
 
 `everyone` matches a group's name but is none (`noGroupsName`, `NoGroupsName` in `go/internal/wiki/users.go`):
-a task list for `@everyone` is a shared list (`cleanGroup`; New list…, Make shared…, `create_task_list`'s `group`), and `in:everyone` in search is the shared wiki, so a group of that name would be read as everyone, its list seen by every user.
+a task list for `@everyone` is a shared list (`cleanGroup`; New list…, Make shared…, `create_task_list`'s `group`), and `everyone` on a member list is every user, so a group of that name would be read as everyone, its list seen by every user.
 `ParseGroups` takes it as no group's name, so every door that names a group refuses it: a new group, a rename, a group of groups and what a group includes, the users' Groups field, `zonewiki user group` and `zonewiki group`.
-They say it is a name that can't be used, not that it is taken ("\"everyone\" can't be a group's name: a task list for everyone is a shared list, and in:everyone in search means the shared wiki. Choose another."; `GroupNameWhy`).
+They say it is a name that can't be used, not that it is taken ("\"everyone\" can't be a group's name: a task list for everyone is a shared list, and everyone on a member list means every user. Choose another."; `GroupNameWhy`).
 In the settings file `groups = everyone`, `includes = everyone`, `was = everyone` and a section `[group everyone]` are errors naming their line, as a word that is no group's name is (Errors in the file, above): Zonewiki doesn't start on one, and a running Zonewiki keeps the settings it has, so a file that names such a group never locks anyone out of what they had nor opens anything.
 
 `private`, `main`, `admins` and `shared` are no new group's name either (`GroupNameKept`): with `everyone` they stand for places and people wherever a space or its members are named (`admins` in a member list is whoever has the admin role), and `shared` names the main space's lists where a private list has the name (`shared/gifts`), so a space of that name would name its own `general` as the main space's (`shared/general`; The list general in `docs/spec/tasks.md`). No space is called any of them either.

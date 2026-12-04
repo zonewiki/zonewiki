@@ -54,8 +54,8 @@ type User struct {
 var GroupNameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,39}$`)
 
 // noGroupsName: what no group is called, though it matches GroupNameRE: a
-// task list "for everyone" is a shared list (cleanGroup), and search's
-// in:everyone the shared place, so a group of the name would be read as
+// task list "for everyone" is a shared list (cleanGroup), and everyone
+// on a member list every user, so a group of the name would be read as
 // everyone. ParseGroups takes it as no group's name, so every door that
 // makes, renames or names a group refuses it, and so does the settings
 // file.
@@ -78,7 +78,7 @@ func NoGroupsName(word string) bool {
 // already in the file stops the upgrade instead (groupStops).
 func GroupNameKept(name string) bool {
 	switch name {
-	case "private", mainSpaceFile, noGroupsName, adminsEntry, sharedWord: // "private": in:private, the asker's own place
+	case "private", mainSpaceFile, noGroupsName, adminsEntry, sharedWord: // "private", "main": in:private, in:main, the asker's own place and the main space
 		return true
 	}
 	return false

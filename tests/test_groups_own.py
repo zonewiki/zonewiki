@@ -198,8 +198,8 @@ def test_a_folder_or_a_space_takes_no_groups_name(client, wiki):
 
 
 def test_everyone_is_no_groups_name(client, wiki):
-    """A list for everyone is a shared list, and in:everyone the shared
-    wiki, so a group called everyone would be read as everyone: no door
+    """A list for everyone is a shared list, and everyone on a member
+    list every user, so a group called everyone would be read as everyone: no door
     makes one or renames a group to it, and the name is said to be one that
     can't be used, not taken. An assistant's list for @everyone is the
     shared list it always meant."""
@@ -209,7 +209,7 @@ def test_everyone_is_no_groups_name(client, wiki):
     for resp in (make(client, "Everyone", "bob"), make(client, "@everyone"),
                  client.post("/groups/apollo/rename", data={"name": "everyone"}, headers=HOST)):
         body = said(resp)
-        assert resp.status_code == 400 and "can't be a group's name: a task list for everyone is a shared list" in body and "There is a group" not in body
+        assert resp.status_code == 400 and "can't be a group's name: a task list for everyone is a shared list, and everyone on a member list means every user" in body and "There is a group" not in body
     sign_in(client, "dana")
     for data in ({"group": "everyone", "includes": "dev", "new": "1"}, {"group": "product", "includes": "dev, everyone"}):
         resp = client.post("/groups/includes", data=data, headers=HOST)

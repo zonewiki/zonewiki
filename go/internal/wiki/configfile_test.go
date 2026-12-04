@@ -298,7 +298,7 @@ func TestGroupsOfGroups(t *testing.T) {
 }
 
 // everyone is no group's name (docs/spec/users.md, A name that is taken): a
-// task list for everyone is a shared list, and in:everyone the shared wiki,
+// task list for everyone is a shared list, and everyone on a member list every user,
 // so a group of the name would be read as everyone. Refused as a name that
 // can't be used, never as taken: by the field that names groups, a new
 // group, a rename, and the settings file, which then keeps the settings
