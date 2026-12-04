@@ -1,0 +1,139 @@
+"""A list's address (docs/spec/tasks.md, A list's address): a list's name
+is unique in its space only, and a list is named with its space by a slash.
+The main space, the spaces recipes and dev and alice's own space each have
+a list todo: todo is the main space's where there is no page and the page's
+space's on a page, recipes/todo the space's, private/todo hers, main/todo
+the main space's from anywhere. A plain name never falls back to another
+space's list."""
+
+import html
+import json
+import re
+
+import pytest
+
+from tests import settings
+from tests.conftest import HOST
+from tests.test_privacy import git
+
+USERS = {"alice": ("alice-pw", "alice-token"), "bob": ("bob-pw", "bob-token")}
+LISTS = {"todo": "Main todo", "recipes/todo": "Recipes todo", "dev/todo": "Dev todo", "private/todo": "Own todo"}
+
+
+def mcp(client, tool, **args):
+    resp = client.post("/mcp", headers={**HOST, "Authorization": "Bearer alice-token"}, json={
+        "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": tool, "arguments": args}})
+    return "".join(c["text"] for c in resp.get_json()["result"]["content"])
+
+
+def titles(client, **query):
+    return sorted(t["title"] for t in client.get("/api/tasks", query_string=query, headers=HOST).get_json())
+
+
+def init_list(body):
+    """The embed's list and the space it reads a plain name in."""
+    m = re.search(r'data-init-list="([^"]*)"(?: data-list-home="([^"]*)")?', body)
+    return m and (m.group(1), m.group(2))
+
+
+@pytest.fixture()
+def wiki(client, git_wiki_dir, monkeypatch):
+    """alice in the spaces recipes and dev; a list todo in each of the four
+    spaces, with a task; pages in the main space and in recipes that show
+    todo."""
+    monkeypatch.setattr(settings, "USERS", dict(USERS))
+    (git_wiki_dir / ".zone/spaces").mkdir(parents=True, exist_ok=True)
+    for space in ("recipes", "dev"):
+        (git_wiki_dir / f".zone/spaces/{space}").write_text("members = alice:owns\n")
+        (git_wiki_dir / f"spaces/{space}").mkdir(parents=True, exist_ok=True)
+    (git_wiki_dir / "board.md").write_text("# Board\n\n[[tasks: list=todo]]\n\n[[tasks: list=recipes/todo]]\n\n[go](/tasks?list=todo)\n")
+    (git_wiki_dir / "spaces/recipes/menu.md").write_text(
+        "# Menu\n\n[[tasks: list=todo]]\n\n[[tasks: list=main/todo]]\n\n[go](/tasks?list=recipes/todo)\n")
+    (git_wiki_dir / "spaces/dev/plan.md").write_text("# Plan\n\n[[tasks: list=todo]]\n")
+    git(git_wiki_dir, "add", "-A")
+    git(git_wiki_dir, "commit", "-qm", "Pages")
+    client.post("/login", data={"username": "alice", "password": "alice-pw"}, headers=HOST)
+    for ref, form in (("todo", {}), ("recipes/todo", {"for": "group:recipes"}), ("dev/todo", {"for": "group:dev"}),
+                      ("private/todo", {"private": "1"})):
+        resp = client.post("/tasks/new-list", data={"name": "todo", **form}, headers=HOST)
+        assert resp.headers["Location"] == f"/tasks?list={ref}", ref
+        made = client.post("/api/tasks", json={"title": LISTS[ref], "list": ref}, headers=HOST)
+        assert made.status_code == 201 and made.get_json()["list"] == ref, made.get_json()
+    return git_wiki_dir
+
+
+def test_each_space_has_its_own_list_of_one_name(client, wiki):
+    """Made in each space, the four are four lists; a second one in a space
+    is refused there alone."""
+    for form in ({}, {"for": "group:recipes"}, {"private": "1"}):
+        resp = client.post("/tasks/new-list", data={"name": "Todo", **form}, headers=HOST)
+        assert "newlist_name=" in resp.headers["Location"], form
+    choices = json.loads(html.unescape(re.search(r'data-lists="([^"]*)"', client.get("/tasks", headers=HOST)
+                                                 .get_data(as_text=True)).group(1)))
+    todos = {c["ref"]: (c["name"], c["space"], c["private"]) for c in choices if c["name"] == "todo"}
+    assert todos == {"todo": ("todo", "main", False), "recipes/todo": ("todo", "recipes", False),
+                     "dev/todo": ("todo", "dev", False), "private/todo": ("todo", "private", True)}
+
+
+def test_the_api_and_its_filter_take_the_address(client, wiki):
+    """?list= and a list: filter word name one list each; a plain name is
+    the main space's, never another space's."""
+    for ref, title in LISTS.items():
+        assert titles(client, list=ref) == [title], ref
+    assert titles(client, list="main/todo") == ["Main todo"]
+    assert {t["title"]: t["list"] for t in client.get("/api/tasks", headers=HOST).get_json()} == {v: k for k, v in LISTS.items()}
+    for t in client.get("/api/tasks", headers=HOST).get_json():
+        assert client.put(f"/api/tasks/{t['id']}", json={"completed": True}, headers=HOST).status_code == 200
+    closed = lambda q: sorted(t["title"] for t in client.get("/api/tasks/closed", query_string={"q": q, "limit": "50"}, headers=HOST).get_json()["tasks"])
+    assert closed("list:recipes/todo") == ["Recipes todo"]
+    assert closed("list:todo") == ["Main todo"]
+    assert closed("list:dev/todo|private/todo") == ["Dev todo", "Own todo"]
+    assert closed("-list:todo") == ["Dev todo", "Own todo", "Recipes todo"]
+
+
+def test_an_embed_reads_a_plain_name_in_its_pages_space(client, wiki):
+    board = client.get("/page/board", headers=HOST).get_data(as_text=True)
+    menu = client.get("/page/spaces/recipes/menu", headers=HOST).get_data(as_text=True)
+    assert init_list(board) == ("todo", "main")
+    assert init_list(menu) == ("recipes/todo", "recipes")
+    assert 'data-init-list="todo"' in menu.split('data-init-list="recipes/todo"', 1)[1]     # main/todo: the main space's
+
+
+def test_a_rename_re_points_only_what_names_that_list(client, wiki):
+    """Renaming recipes/todo rewrites the recipes page's plain todo and the
+    main page's recipes/todo and link; the main space's todo and dev's,
+    and the pages that name them, stay."""
+    assert client.post("/tasks/rename-list", data={"list": "recipes/todo", "new_name": "dishes"},
+                       headers=HOST).headers["Location"] == "/tasks?list=recipes/dishes"
+    assert (wiki / "board.md").read_text() == "# Board\n\n[[tasks: list=todo]]\n\n[[tasks: list=recipes/dishes]]\n\n[go](/tasks?list=todo)\n"
+    assert (wiki / "spaces/recipes/menu.md").read_text() == \
+        "# Menu\n\n[[tasks: list=dishes]]\n\n[[tasks: list=main/todo]]\n\n[go](/tasks?list=recipes/dishes)\n"
+    assert (wiki / "spaces/dev/plan.md").read_text() == "# Plan\n\n[[tasks: list=todo]]\n"
+    assert titles(client, list="recipes/dishes") == ["Recipes todo"] and titles(client, list="todo") == ["Main todo"]
+    # The main space's renamed: its own page and the recipes page's main/todo.
+    assert client.post("/tasks/rename-list", data={"list": "todo", "new_name": "chores"}, headers=HOST).status_code == 302
+    assert "[[tasks: list=chores]]" in (wiki / "board.md").read_text() and "(/tasks?list=chores)" in (wiki / "board.md").read_text()
+    assert "[[tasks: list=main/chores]]" in (wiki / "spaces/recipes/menu.md").read_text()
+    assert (wiki / "spaces/dev/plan.md").read_text() == "# Plan\n\n[[tasks: list=todo]]\n"
+
+
+def test_a_delete_takes_only_that_list(client, wiki):
+    """Deleting dev/todo sends its tasks to dev's general; the other todos
+    and what names them stay."""
+    assert client.post("/tasks/delete-list", data={"list": "dev/todo", "to": ""}, headers=HOST).status_code == 302
+    assert titles(client, list="dev/general") == ["Dev todo"]
+    for ref in ("todo", "recipes/todo", "private/todo"):
+        assert titles(client, list=ref) == [LISTS[ref]], ref
+    assert "[[tasks: list=todo]]" in (wiki / "board.md").read_text()
+    assert "[[tasks: list=todo]]" in (wiki / "spaces/recipes/menu.md").read_text()
+
+
+def test_an_assistant_names_a_list_by_its_address(client, wiki):
+    found = mcp(client, "search_tasks", list="recipes/todo")
+    assert "Recipes todo" in found and "Main todo" not in found and "Dev todo" not in found
+    found = mcp(client, "search_tasks", list="todo")
+    assert "Main todo" in found and "Recipes todo" not in found
+    assert "Created" in mcp(client, "create_task", title="Fix the oven", list="recipes/todo")
+    assert titles(client, list="recipes/todo") == ["Fix the oven", "Recipes todo"]
+    assert "renamed" in mcp(client, "rename_task_list", list="dev/todo", new_name="backlog", summary="x").lower()
+    assert titles(client, list="dev/backlog") == ["Dev todo"] and titles(client, list="todo") == ["Main todo"]

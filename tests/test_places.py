@@ -862,3 +862,78 @@ def test_an_outsiders_assistant_is_told_nothing_of_what_is_there(client, wiki, p
     text = ask(client, place, who, tool, **args)
     assert place.kept(wiki) == before
     assert text == present(other, sha)
+
+
+# ── A list's address in a space one isn't in ─────────────────────────────────
+
+# Every door that takes a list, aimed at the made space's list dev/sprint
+# ("{ref}"): to who isn't in the space it answers as for a list dev hasn't
+# (dev/nolist) and as for a space there is none of (nospace/sprint).
+ADDRESSED = [
+    ("GET", "/tasks", {"query_string": {"list": "{ref}"}}),
+    ("GET", "/api/tasks", {"query_string": {"list": "{ref}"}}),
+    ("GET", "/api/tasks/export", {"query_string": {"list": "{ref}"}}),
+    ("GET", "/api/tasks/closed", {"query_string": {"list": "{ref}"}}),
+    ("GET", "/api/tasks/closed-count", {"query_string": {"list": "{ref}"}}),
+    ("GET", "/api/tasks/closed", {"query_string": {"q": "list:{ref}", "limit": "50"}}),
+    ("POST", "/api/render-notes", {"json": {"notes": ["[[tasks: list={ref}]]"]}}),
+    ("POST", "/api/preview", {"data": "[[tasks: list={ref}]]"}),
+    ("POST", "/api/tasks", {"json": {"title": "Bob's", "list": "{ref}"}}),
+    ("POST", "/api/tasks/import", {"json": {"zone_tasks": 1, "list": "{ref}", "tasks": [{"title": "Imported"}]}}),
+    ("POST", "/api/tasks/settings", {"json": {"list": "{ref}", "set": {"limit": "3"}}}),
+    ("POST", "/tasks/rename-list", {"data": {"list": "{ref}", "new_name": "stolen"}}),
+    ("POST", "/tasks/delete-list", {"data": {"list": "{ref}", "to": ""}}),
+    ("POST", "/tasks/list-for", {"data": {"list": "{ref}", "for": ""}}),
+    ("POST", "/tasks/pin-list", {"data": {"list": "{ref}", "pin": "1"}}),
+    ("POST", "/tasks/follow-list", {"data": {"list": "{ref}", "follow": "1"}}),
+]
+ADDRESSED_TOOLS = [
+    ("search_tasks", {"list": "{ref}", "status": "all"}),
+    ("create_task", {"title": "Bob's", "list": "{ref}"}),
+    ("rename_task_list", {"list": "{ref}", "new_name": "stolen", "summary": "x"}),
+]
+NOT_THERE = [("dev/nolist", ("nolist", "sprint")), ("nospace/sprint", ("nospace", "dev"))]
+
+
+def addressed(value, ref):
+    if isinstance(value, str):
+        return value.replace("{ref}", ref)
+    if isinstance(value, dict):
+        return {k: addressed(v, ref) for k, v in value.items()}
+    if isinstance(value, list):
+        return [addressed(v, ref) for v in value]
+    return value
+
+
+@pytest.fixture()
+def space_list(client, git_wiki_dir, monkeypatch):
+    """The made space dev (SpacePlace) with alice's list sprint, a task in it."""
+    wiki = SPACE_PLACE.wiki(git_wiki_dir, monkeypatch)
+    sign_in(client, SPACE_PLACE, "alice")
+    assert client.post("/tasks/new-list", data={"name": "sprint", "for": "group:dev"}, headers=HOST).headers["Location"] == "/tasks?list=dev/sprint"
+    assert client.post("/api/tasks", json={"title": "Ship the sprint", "list": "dev/sprint"}, headers=HOST).status_code == 201
+    return wiki
+
+
+@pytest.mark.parametrize("who", SPACE_PLACE.outsiders)
+@pytest.mark.parametrize("method,path,kwargs", [pytest.param(*p, id=f"{p[0]} {p[1]} {i}") for i, p in enumerate(ADDRESSED)])
+def test_an_address_in_a_space_one_isnt_in_is_no_list(client, space_list, who, method, path, kwargs):
+    sign_in(client, SPACE_PLACE, who)
+    before = SPACE_PLACE.kept(space_list)
+    answer = _answer(client, client.open(path, method=method, headers=HOST, **addressed(kwargs, "dev/sprint")))
+    for ref, (said, means) in NOT_THERE:
+        other = _answer(client, client.open(path, method=method, headers=HOST, **addressed(kwargs, ref)))
+        assert answer == tuple(x.replace(said, means) if isinstance(x, str) else x for x in other), ref
+    assert "Ship the sprint" not in str(answer)
+    assert SPACE_PLACE.kept(space_list) == before
+
+
+@pytest.mark.parametrize("who", SPACE_PLACE.outsiders)
+@pytest.mark.parametrize("tool,args", ADDRESSED_TOOLS, ids=[t for t, _ in ADDRESSED_TOOLS])
+def test_an_address_in_a_space_one_isnt_in_is_no_list_to_an_assistant(client, space_list, who, tool, args):
+    before = SPACE_PLACE.kept(space_list)
+    text = ask(client, SPACE_PLACE, who, tool, **addressed(args, "dev/sprint"))
+    for ref, (said, means) in NOT_THERE:
+        assert text == ask(client, SPACE_PLACE, who, tool, **addressed(args, ref)).replace(said, means), ref
+    assert "Ship the sprint" not in text
+    assert SPACE_PLACE.kept(space_list) == before
