@@ -195,15 +195,20 @@ func (wk *Wiki) journalCutOff() bool {
 	if format, err := wk.readWikiFormat(); err != nil || format >= spacesFormat {
 		return false
 	}
-	r := wk.RunGit(append([]string{"status", "--porcelain", "--untracked-files=all", "--"}, TopNamesKept()...)...)
+	// -z: each path as it is, not quoted (a name not in ASCII), one entry
+	// to a NUL; a rename's second entry is never read, as a rename stops it.
+	r := wk.RunGit(append([]string{"status", "--porcelain", "-z", "--untracked-files=all", "--"}, TopNamesKept()...)...)
 	if r.Code != 0 {
 		return false
 	}
-	for line := range strings.Lines(r.Stdout) {
-		if len(line) < 4 || strings.ContainsAny(line[:2], "DR") {
+	for entry := range strings.SplitSeq(r.Stdout, "\x00") {
+		if entry == "" {
+			continue
+		}
+		if len(entry) < 4 || strings.ContainsAny(entry[:2], "DRC") {
 			return false
 		}
-		if p := line[3:]; !strings.HasPrefix(p, FormerUsersFolder()+"/") && !strings.HasPrefix(p, FormerGroupsFolder()+"/") {
+		if p := entry[3:]; !strings.HasPrefix(p, FormerUsersFolder()+"/") && !strings.HasPrefix(p, FormerGroupsFolder()+"/") {
 			return false // in spaces/: something moved there
 		}
 	}

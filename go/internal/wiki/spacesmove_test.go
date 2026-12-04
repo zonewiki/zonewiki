@@ -1584,3 +1584,22 @@ func TestMoveToSpacesDueLeavesAnEmptiedFile(t *testing.T) {
 		}
 	}
 }
+
+// A page in a user's private folder with a name git quotes (not ASCII),
+// not committed: an edit of the users', which leaves an empty journal cut
+// off, as its ASCII twin does.
+func TestJournalCutOffWithANameGitQuotes(t *testing.T) {
+	for _, name := range []string{"gruesse.md", "grüße.md"} {
+		wk := oldLayoutWiki(t)
+		if err := os.WriteFile(filepath.Join(wk.Cfg.Data, "private/alice", name), []byte("# Hi\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(wk.spacesJournal(), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if !wk.journalCutOff() {
+			t.Errorf("%s: not taken as cut off; git status %q", name,
+				gitOut(wk, "status", "--porcelain", "--untracked-files=all", "--", "private"))
+		}
+	}
+}
