@@ -22,6 +22,7 @@
 package wiki
 
 import (
+	"bufio"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -634,6 +635,33 @@ func (wk *Wiki) appendSpaceLog(line spaceLogLine) error {
 	return err
 }
 
+// spaceFileCutOff: the space name's file is empty, and .zone/spaces.log
+// has no line of it: a write of it cut off by a kill (before writes were
+// whole), as its line follows a whole write (editSpaceFile). One the log
+// has was written whole once, so emptied since by someone, whose word it
+// is; as is one where the log can't be read.
+func (wk *Wiki) spaceFileCutOff(name string) bool {
+	if !spaceFileEmpty(wk.StatePath(spaceFilesDir, name)) {
+		return false
+	}
+	f, err := os.Open(wk.StatePath(spacesLogName))
+	if errors.Is(err, os.ErrNotExist) {
+		return true
+	} else if err != nil {
+		return false
+	}
+	defer f.Close()
+	sc := bufio.NewScanner(f)
+	sc.Buffer(nil, 1<<20)
+	for sc.Scan() {
+		var l spaceLogLine
+		if json.Unmarshal(sc.Bytes(), &l) == nil && l.Space == name {
+			return false
+		}
+	}
+	return sc.Err() == nil
+}
+
 // WriteGroupSpaces: a space's file for each group the settings s name
 // (KnownGroups) that has none, as the move into spaces/ writes it for a
 // group's folder that moves (groupSpaceEntries: @<group>:writes and the
@@ -673,8 +701,8 @@ func (wk *Wiki) WriteMainSpace(by string) error { return wk.writeMainSpaceAtStar
 // writeMainSpaceAtStart: WriteMainSpace, an empty file written over where
 // mendEmpty, for a start that is the upgrade (writeMainSpace).
 func (wk *Wiki) writeMainSpaceAtStart(by string, mendEmpty bool) error {
-	path := wk.StatePath(spaceFilesDir, mainSpaceFile)
-	if _, err := os.Lstat(path); err == nil && !(mendEmpty && spaceFileEmpty(path)) || err != nil && !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Lstat(wk.StatePath(spaceFilesDir, mainSpaceFile)); err == nil && !(mendEmpty && wk.spaceFileCutOff(mainSpaceFile)) ||
+		err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
 	defer wk.takeSpacesNow()
@@ -688,16 +716,16 @@ func (wk *Wiki) writeMainSpaceAtStart(by string, mendEmpty bool) error {
 //
 // mendEmpty: this start is the upgrade (it read a format before
 // spacesFormat, or goes on with a move that one began), whose own write of
-// the file an empty one is, cut off (a kill, before writes were whole): it
-// is written again, and said. Anywhere else an empty file is someone's
-// doing, left as it is, no one's, which the log says (logUnread).
+// the file an empty one without a line in the log is, cut off
+// (spaceFileCutOff): it is written again, and said. Anywhere else, and
+// where the log has the file, an empty file is someone's doing, left as it
+// is, no one's, which the log says (logUnread).
 func (wk *Wiki) writeMainSpace(by string, mendEmpty bool) error {
-	path := wk.StatePath(spaceFilesDir, mainSpaceFile)
-	empty := spaceFileEmpty(path)
-	if wk.mainSpaceFileThere() && !(mendEmpty && empty) {
+	cutOff := mendEmpty && wk.spaceFileCutOff(mainSpaceFile)
+	if wk.mainSpaceFileThere() && !cutOff {
 		return nil
 	}
-	if empty {
+	if cutOff {
 		Logf("%s is empty, as a write of it cut off leaves it: written again with the main space's first list, %s",
 			spaceFileName(mainSpaceFile), strings.Join(entryWords(mainFirstList), ", "))
 	}

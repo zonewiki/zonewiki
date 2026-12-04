@@ -197,10 +197,10 @@ func (wk *Wiki) writeGroupFirstLists(spaces map[string][]string, mendEmpty bool)
 // writeFirstList: the space name's first member list, entries, written
 // into its file with its line in .zone/spaces.log by Zonewiki, where it
 // has no file, or an empty one where mendEmpty (the upgrade's own write
-// cut off, writeMainSpace); one there that says just that (sameFirstList:
-// a step done before) is left as it is, and any other is an error saying
-// what to mend. Whether it wrote the file. Not taken up: the caller's to
-// do.
+// cut off: spaceFileCutOff, writeMainSpace); one there that says just
+// that (sameFirstList: a step done before) is left as it is, and any other
+// is an error saying what to mend. Whether it wrote the file. Not taken
+// up: the caller's to do.
 func (wk *Wiki) writeFirstList(name string, entries []SpaceEntry, mendEmpty bool) (bool, error) {
 	words, err := memberWords(entries)
 	if err != nil {
@@ -211,7 +211,7 @@ func (wk *Wiki) writeFirstList(name string, entries []SpaceEntry, mendEmpty bool
 		return false, fmt.Errorf("%s can't be written (%v): mend it and start again", spaceFileName(name), err)
 	}
 	defer unlock()
-	if _, err := os.Lstat(file); err == nil && mendEmpty && spaceFileEmpty(file) {
+	if _, err := os.Lstat(file); err == nil && mendEmpty && wk.spaceFileCutOff(name) {
 		Logf("%s is empty, as a write of it cut off leaves it: written again with its first list", spaceFileName(name))
 	} else if err == nil {
 		if sameFirstList(readSpace(file, name), entries) {

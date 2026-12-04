@@ -1649,3 +1649,26 @@ func TestJournalCutOffWithANameGitQuotes(t *testing.T) {
 		}
 	}
 }
+
+// A wiki at format 2 whose main space's file was emptied to close it, and
+// whose format file then went (by hand, a restore without it): the start
+// takes it for a new wiki or the upgrade, but the log has the file's
+// first write, so the empty file is no write cut off and stays.
+func TestFormatGoneLeavesAnEmptiedMain(t *testing.T) {
+	wk := oldLayoutWiki(t)
+	if _, err := startMove(t, wk); err != nil {
+		t.Fatal(err)
+	}
+	main := wk.StatePath(spaceFilesDir, mainSpaceFile)
+	if err := os.WriteFile(main, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(wk.formatPath()); err != nil {
+		t.Fatal(err)
+	}
+	wk.mainSpaceOfNewWiki(0)
+	_, err := startMove(t, wk)
+	if text := fileText(t, main); text != "" {
+		t.Errorf("an emptied main written (the start: %v): %q", err, text)
+	}
+}
