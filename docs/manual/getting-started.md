@@ -21,7 +21,7 @@ In a wiki with several users there are two more:
 | Module | What it is |
 |--------|------------|
 | **Private** | Your own pages, which only you see. |
-| **Groups** | The pages of a group you're in, which only its members see. You see it only when you're in a group. |
+| **Groups** | The pages of a space you're in, which only its members see. You see it only when you're in a space. |
 
 With users, your notes are private too: only you see them until you move one into the wiki.
 [Teams](teams.md) explains who sees what.
@@ -137,5 +137,5 @@ The most useful ones to start with:
 - [Search](search.md): finding pages and tasks
 - [Getting around](navigation.md): the modules, shortcuts, phones, sharing and presenting
 - [History and undo](history.md): every version, and getting old ones back
-- [Teams](teams.md): users, private pages and groups
+- [Teams](teams.md): users, private pages, spaces and groups
 - [AI assistants](assistants.md): connecting Claude, ChatGPT and others

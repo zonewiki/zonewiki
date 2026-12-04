@@ -161,7 +161,7 @@ The full rules: [Missing pages](../spec/rendering.md#missing-pages).
 With several users, a link only works for people who can see its target.
 A link from a shared page to your private page is marked 🔒 for you; everyone else sees plain text.
 On a private page, a red link that would make a shared page is marked 🌐, and the editor offers to make the new page private instead.
-[Teams](teams.md) explains private and group pages in full.
+[Teams](teams.md) explains private pages and spaces in full.
 
 ## Renaming a page
 
@@ -185,7 +185,7 @@ Links to it follow, and the page's own relative links are adjusted so they still
 
 Where a page is kept says who sees it.
 On one of your private pages, **Make shared…** in the ⋯ menu moves it into the shared wiki, where everyone who uses the wiki sees and changes it.
-If you're in a group, the entry is **Share…**: it offers every place you write in (your groups' folders, your private folder, the shared wiki), each with who would then see the page and who no longer would.
+If you're in a space, the entry is **Share…**: it offers every place you write in (your spaces, your private folder, the main space), each with who would then see the page and who no longer would.
 Links to the page follow, and so do the files it shows.
 
 Moving a page to *fewer* people works the same way, and asks the same.
@@ -241,7 +241,7 @@ To add a file or image to a page, paste it or drag it into the editor, or click 
 Zonewiki uploads it and writes the link for you:
 an image as `![name](url)`, which shows the image, any other file as `[name](url)`, a link to download it.
 
-- Files are kept in an `_assets/` folder next to the pages: the wiki's own, or your private folder's or a group's for a page there, so they're seen by the same people as the page.
+- Files are kept in an `_assets/` folder next to the pages: the wiki's own, or your private folder's or a space's for a page there, so they're seen by the same people as the page.
 - A pasted screenshot gets a unique name. A file whose name is taken asks whether to replace it, use another name, or cancel.
 - Your admin may set a size limit for uploads.
 

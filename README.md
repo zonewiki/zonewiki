@@ -37,7 +37,7 @@ You can connect your own AI assistant to it too: its home page says how.
 - **Your files stay yours.** Pages are Markdown, tasks are JSON beside them, history is git. Any tool can read them: grep them, back them up with `git push`. If you ever stop using Zonewiki, you lose nothing.
 - **A real task manager, not just checkboxes in a page.** Plan your days on a board, keep the day you'll work on a task apart from its deadline, and give tasks lists, repeats, assignees and comments. It can replace the separate task app you run beside your notes, and tasks and pages link to each other.
 - **Assistants on your terms.** What you do in the browser, an assistant does over MCP: what you can, never more. Connect one that only reads, or keep it out of your private pages. Its edits are marked, and you undo them one at a time or all at once. Zonewiki brings no model of its own: use the assistant you already have, or none.
-- **For one person or a team.** Each user has private pages and tasks, groups get their own folders, and one permission model decides who sees what: in the browser, in search and for assistants alike.
+- **For one person or a team.** Each user has private pages and tasks, teams get spaces with member lists of their own, and one permission model decides who sees what: in the browser, in search and for assistants alike.
 - **Simple to run.** One binary on a laptop, a NAS or a server; no database, no plugins, no npm.
 
 ![Changes: three edits an assistant made, each marked "through Claude", with Undo beside each and Undo all 3 on the latest](docs/screenshots/changes.png)
@@ -64,7 +64,7 @@ Turn lines of a page into tasks, and embed a task list or a single task in any p
 History shows which changes it made ("Anna through Claude"), and you undo them one at a time or all at once.
 A `wiki-guide` page tells every assistant your conventions, and you can limit what it reaches.
 
-**Teams.** Several users can have their own logins, private pages and tasks, group folders and roles (admin, editor, viewer); invite people with a link, or let them sign up.
+**Teams.** Several users can have their own logins, private pages and tasks, spaces with their own members, groups and roles (admin, editor, viewer); invite people with a link, or let them sign up.
 Changes are committed in each user's name.
 A wiki can also be public, to read or to edit.
 

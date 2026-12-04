@@ -57,7 +57,7 @@ The dialog asks:
 
 | Field | What to put |
 |-------|-------------|
-| **Folder** | Where the page goes. It suggests the folders there are; empty means the top level. With users, your private folder and your groups' folders are offered first. |
+| **Folder** | Where the page goes. It suggests the folders there are; empty means the top level. With users, your private folder and your spaces' folders are offered first. |
 | **Name** | The page's name, filled in with the note's title. |
 | **Keep the date** | Tick it to keep the note's date in front of the name, such as `2026-11-03_kickoff`. Handy for meeting notes. |
 | **Link from** | The page that should link to the new one. Zonewiki fills in the folder's index page, or the home page; empty means no link. |

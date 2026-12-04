@@ -220,7 +220,7 @@ Ask it how Zonewiki works, in your own words:
 
 ```text
 How do I make a task repeat every two weeks?
-How do I share a page with only my group?
+How do I share a page with only my team's space?
 Where do I make a token for a script?
 ```
 

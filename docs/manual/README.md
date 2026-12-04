@@ -19,7 +19,7 @@ New to Zonewiki? Start with [Getting started](getting-started.md).
 
 ## Working with others
 
-- [Teams](teams.md): users, private pages, groups, roles and invites
+- [Teams](teams.md): users, private pages, spaces, groups, roles and invites
 - [AI assistants](assistants.md): connecting Claude, ChatGPT and others, and what they may do
 - [The wiki guide](wiki-guide.md): telling every assistant how your wiki is kept
 

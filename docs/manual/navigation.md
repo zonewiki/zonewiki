@@ -12,12 +12,12 @@ The green Z in front of **Wiki** takes you to the home page.
 In a wiki with users, the switcher has two pills:
 the pages, **Wiki · Private**, and your tools, **Tasks · Notes**.
 **Private** and **Notes** carry a small lock: only you see what's in them.
-If you're in a group, **Groups** stands between Wiki and Private:
+If you're in a space, its pill stands between Wiki and Private:
 
-- in one group, the pill carries the group's name and goes to its home page;
+- in one space, the pill carries the space's title and goes to its home page;
 - in several, it says **Groups** and opens a menu of your spaces' homes, by their titles (and names, where a title differs from its space's name), with **All your spaces** at the end.
 
-[Teams](teams.md) explains private pages and groups.
+[Teams](teams.md) explains private pages and spaces.
 
 ### The trail of recent pages
 
@@ -54,7 +54,7 @@ On a phone, the modules and actions are in a tab bar at the bottom of the screen
 
 | Tabs | Do |
 |------|----|
-| **Wiki**, **Tasks**, **Notes** (with users also **Private**, and **Groups** if you're in one) | Go to that module |
+| **Wiki**, **Tasks**, **Notes** (with users also **Private**, and a space's pill if you're in one) | Go to that module |
 | **Note** | Write a new note |
 | **Task** | Add a new task; in Tasks, a new task in the list you're looking at |
 | **Search** | Open the search |
@@ -111,7 +111,7 @@ Where it says `g` then `h`, press the two keys one after the other.
 | `g` then `a` | Go to All tasks |
 | `g` then `u` | Go to Updates (with users) |
 | `g` then `p` | Go to your private home (with users) |
-| `g` then `g` | Go to your group's home (with users, in a group) |
+| `g` then `g` | Go to your space's home (with users, in a space) |
 | `c` then `n` | New note |
 | `c` then `t` | New task in your Inbox |
 

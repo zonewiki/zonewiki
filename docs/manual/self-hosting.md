@@ -169,7 +169,7 @@ ZONE_DATA=/path/to/wiki go/zonewiki                        # another wiki folder
 ZONE_DATA=/path/to/wiki ZONE_ALLOW_REMOTE=1 go/zonewiki    # and open to the network
 ```
 
-The commands are `zonewiki user …`, `zonewiki group …` and `zonewiki config …`, on the same wiki (with the same `ZONE_DATA`).
+The commands are `zonewiki user …`, `zonewiki group …`, `zonewiki space …` and `zonewiki config …`, on the same wiki (with the same `ZONE_DATA`).
 `zonewiki --help` lists them all.
 Run by hand, Zonewiki listens only on the machine it runs on; `ZONE_ALLOW_REMOTE=1` opens it to the network, and it then asks for a login first.
 See [From source](../spec/deployment.md#from-source), and for a Unix socket or systemd, [A Unix socket](../spec/deployment.md#a-unix-socket).
@@ -268,7 +268,7 @@ From the terminal it's the same:
 ./run.sh user add anna          # or: a first user, who is an admin
 ```
 
-Adding users, roles, groups and invites is in [Teams](teams.md).
+Adding users, roles, groups, spaces and invites is in [Teams](teams.md).
 To keep a wiki on the network open on purpose, without a login: `./run.sh config set no-login yes`.
 Such a wiki gets a login only from the terminal: in the browser, anyone on the network could set one and lock the others out.
 Adding a user or a password there takes `no-login` out again.
@@ -313,7 +313,7 @@ Anywhere else, read this first.
 - **Use HTTPS.** Over plain `http://` your password, your login and your pages travel unencrypted: anyone on the same Wi-Fi can read them and sign in as you.
 - **Set a login**, with a long, unique password. There is no second factor.
 - **For just yourself, prefer a VPN** (WireGuard, Tailscale) to a public address.
-- **Know who can read what.** Every user reads everything except other users' private pages and the pages of groups they aren't in. Private pages are hidden inside Zonewiki, not encrypted: whoever has the folder or its git history reads them all.
+- **Know who can read what.** Every user reads the main space (unless its owners narrowed it) and the spaces they are in, never other users' private pages. Private pages are hidden inside Zonewiki, not encrypted: whoever has the folder or its git history reads them all.
 - **Make admin only people you trust with everyone's pages.**
 - **Keep tokens secret.** An assistant's token can change and delete pages as its user can. You can connect an assistant that only reads ([AI assistants](assistants.md)).
 - **Treat the wiki folder, its git remote and every backup as confidential.**
