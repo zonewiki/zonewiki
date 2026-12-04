@@ -1,5 +1,5 @@
-// Making, managing, leaving and ending a space (docs/spec/spaces.md, Using
-// a space): the operations the Spaces page (/spaces, spacesweb.go) and the
+// Making, managing, leaving and ending a space (docs/spec/users.md, Making
+// and managing a space): the operations the Spaces page (/spaces, spacesweb.go) and the
 // command zonewiki space ask, each with the place it changes. Whoever may
 // write makes a space and owns it; its owners, and an admin who isn't in
 // it, change its member list and title and end it; whoever its list names

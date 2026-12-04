@@ -1,4 +1,4 @@
-// What is done to a place's folder (docs/spec/spaces.md, A space ended):
+// What is done to a place's folder (docs/spec/users.md, A space ended):
 // its pages moved into another place's folder (with every link to them in
 // that place re-pointed and the files they show) or deleted when the place
 // ends, what no page shows removed after them, and whether it has a

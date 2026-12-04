@@ -1,4 +1,5 @@
-// The Spaces page (/spaces, docs/spec/spaces.md, Using a space): a tab of
+// The Spaces page (/spaces, docs/spec/users.md, Making and
+// managing a space): a tab of
 // Settings beside Groups. A user sees the spaces they are in, each with
 // its member list as written and the people it comes to and their role,
 // makes a space, manages one they own (its list, its title, Remove) and

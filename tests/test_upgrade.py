@@ -1,5 +1,4 @@
-"""The move into spaces/ (The move into spaces/ in docs/spec/deployment.md,
-The upgrade to spaces in docs/spec/spaces.md): a wiki with users that an
+"""The move into spaces/ (The move into spaces/ in docs/spec/deployment.md): a wiki with users that an
 earlier Zonewiki kept, alice's pages in private/alice/ and the groups'
 in groups/<group>/, with no space's file, is moved at the first start into
 spaces/~alice/ and spaces/<group>/, each group's folder a space whose

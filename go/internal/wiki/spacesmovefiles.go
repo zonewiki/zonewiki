@@ -1,5 +1,5 @@
-// The spaces' files the move into spaces/ writes (The upgrade to spaces in
-// docs/spec/spaces.md; spacesmove.go says which wiki is moved): before the
+// The spaces' files the move into spaces/ writes (The move into spaces/ in
+// docs/spec/deployment.md; spacesmove.go says which wiki is moved): before the
 // first folder moves, a space's file for each group's folder that moves,
 // .zone/spaces/<group> with @<group>:writes and the group's owners as its
 // owners (none where it had none: not the admins, who would then read it),

@@ -820,8 +820,8 @@ const spaceUsage = `Usage: zonewiki space COMMAND
 An entry is a user, @group, everyone or admins, with :writes (the default) or :owns; everyone
 never owns, and a space keeps an entry that owns.`
 
-// spaceMain: zonewiki space list, add, members and title (A space's file in
-// docs/spec/spaces.md): the spaces' files, written by the host with the
+// spaceMain: zonewiki space list, add, members and title (A space's member
+// list in docs/spec/users.md): the spaces' files, written by the host with the
 // rules of the Spaces page.
 func spaceMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdout, stderr io.Writer) int {
 	fail := func(format string, a ...any) int {

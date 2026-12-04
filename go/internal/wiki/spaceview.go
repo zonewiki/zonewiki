@@ -1,5 +1,5 @@
-// What the Spaces page shows of the spaces (docs/spec/spaces.md, Managing
-// a space, What an admin does): to a user the spaces they are in, each
+// What the Spaces page shows of the spaces (docs/spec/users.md, Making
+// and managing a space): to a user the spaces they are in, each
 // with its member list as written and the people it comes to, their role
 // and what they may do with it; to an admin besides every space there is,
 // how many pages each holds, those without an owner, the folders in
