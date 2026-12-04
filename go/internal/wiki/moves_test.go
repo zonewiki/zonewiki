@@ -835,6 +835,27 @@ func TestAWatchFollowsAMoveForWhoIsDisabledMeanwhile(t *testing.T) {
 	}
 }
 
+// A watcher whose account waits for approval is asked as one approved:
+// carol, pending (as the settings file has it, disabled too) while alice
+// moves x into dev, finds her watch under the new name once approved; and
+// so does she where a test sets pending alone.
+func TestAWatchFollowsAMoveForWhoAwaitsApproval(t *testing.T) {
+	for _, disabled := range []bool{true, false} {
+		wk := moveWiki(t)
+		alice := AsUser("alice")
+		wk.SetWatch(AsUser("carol"), "x", true)
+		u := wk.Settings().Users["carol"]
+		u.Pending, u.Disabled = true, disabled
+		if _, _, err := wk.RenamePageOp(alice, "x", "spaces/dev/x2", "", yesTo(wk, alice, "x", "spaces/dev/x2")); err != nil {
+			t.Fatal(err)
+		}
+		u.Pending, u.Disabled = false, false
+		if got := strings.Join(slices.Sorted(maps.Keys(wk.WatchesOf("carol").Watch)), " "); got != "spaces/dev/x2" {
+			t.Errorf("disabled too %v: carol's watches: %s", disabled, got)
+		}
+	}
+}
+
 // A folder moved to spaces/ itself carries its watch along to spaces/,
 // which is no one's place and tells no one anything (what a watch of it
 // lists is what its user sees below it); a watch of a folder inside it

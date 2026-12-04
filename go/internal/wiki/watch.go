@@ -735,7 +735,7 @@ func (p Place) seesSignedIn(wk *Wiki, name string) bool {
 	if u == nil || !ok {
 		return false
 	}
-	if u.Disabled {
+	if u.Disabled || u.Pending { // as the settings file has it, pending is disabled too
 		back, them := *s, *u
 		them.Disabled, them.Pending = false, false
 		back.Users = maps.Clone(s.Users)
