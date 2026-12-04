@@ -800,8 +800,11 @@ func (wk *Wiki) hideCommitNames(user Asker, sha, msg string, hidden []string) st
 		return msgListChangedHidden.With().String()
 	}
 	if strings.Contains(msg, "#") {
-		for name, owner := range wk.spaceListNames() {
-			if namesList(msg, name) && !wk.seesTasksAt(user, wk.OwnerPlace(owner)) {
+		// A name of lists in several places (each place's general) is
+		// hidden only from who sees none of them: the commit may be about
+		// the reader's.
+		for name, owners := range wk.spaceListNames() {
+			if namesList(msg, name) && !slices.ContainsFunc(owners, func(o Owner) bool { return wk.seesTasksAt(user, wk.OwnerPlace(o)) }) {
 				return msgListChangedHidden.With().String()
 			}
 		}

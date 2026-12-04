@@ -142,8 +142,9 @@ func (wk *Wiki) TaskLists(user Asker) map[string]ListInfo {
 	return out
 }
 
-// spaceListNames: the names of every space's lists, and whose (the
-// space's owner in the task store): what a list made, renamed or moved
+// spaceListNames: the names of every space's lists, and whose (each
+// space's owner in the task store that has a list of that name, as every
+// place has its own general): what a list made, renamed or moved
 // can't be called (sharedNameTaken), and what a commit message names only
 // to who sees that space's tasks (HideNames). The main space's lists
 // (SharedOwner), and every made space's with a folder (madeSpacesOnDisk),
@@ -155,7 +156,7 @@ func (wk *Wiki) TaskLists(user Asker) map[string]ListInfo {
 // nothing changed. The folders are listed, not told by spaces/'s time: a
 // folder made within one tick of the file system's clock, or while the
 // names were read, would otherwise be missed for good.
-func (wk *Wiki) spaceListNames() map[string]Owner {
+func (wk *Wiki) spaceListNames() map[string][]Owner {
 	if wk.Settings().Users == nil {
 		return nil
 	}
@@ -163,10 +164,10 @@ func (wk *Wiki) spaceListNames() map[string]Owner {
 	if b := wk.spaceLists.Load(); b != nil && slices.Equal(b.spaces, spaces) && b.look == wk.spaceListsLook(spaces) {
 		return b.names
 	}
-	b := &spaceListBook{spaces: spaces, look: wk.spaceListsLook(spaces), names: map[string]Owner{}}
+	b := &spaceListBook{spaces: spaces, look: wk.spaceListsLook(spaces), names: map[string][]Owner{}}
 	for _, owner := range spaceListOwners(spaces) {
 		for _, l := range wk.TaskFiles.ReadLists(owner).Lists {
-			b.names[l.Name] = owner
+			b.names[l.Name] = append(b.names[l.Name], owner)
 		}
 	}
 	wk.spaceLists.Store(b)
@@ -190,7 +191,7 @@ func spaceListOwners(spaces []string) []Owner {
 type spaceListBook struct {
 	spaces []string
 	look   string
-	names  map[string]Owner
+	names  map[string][]Owner
 }
 
 // spaceListsLook: a word that is another one when the spaces' lists may

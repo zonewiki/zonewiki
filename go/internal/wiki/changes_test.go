@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"zonewiki/internal/taskmodel"
 )
 
 // Every commit an assistant writes carries the Assistant trailer, a token's
@@ -269,5 +270,35 @@ func TestChangesHideARevertedMoveIntoASpace(t *testing.T) {
 	}
 	if said := changesSay(wk, "bob"); strings.Contains(said, "dev") || !strings.Contains(said, "A list changed") {
 		t.Errorf("bob, not in dev, reads:\n%s", said)
+	}
+}
+
+// A name two places' lists have, each place's own general: a commit that
+// names it is read whole by who sees either of them, as it may be about
+// theirs.
+func TestHideNamesAListNameOfTwoPlaces(t *testing.T) {
+	wk := importOpWiki(t)
+	if _, err := wk.CreateListOp(AsUser("alice"), "devboard", false, false, "dev", ""); err != nil {
+		t.Fatal(err)
+	}
+	newTestTask(t, wk, "alice", "In the space", false, "list", "devboard")
+	if _, err := wk.DeleteListOp(AsUser("alice"), "devboard", "", false, false, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	mustList(t, wk, "bob", "board", false)
+	newTestTask(t, wk, "bob", "In the main space", false, "list", "board")
+	if _, err := wk.DeleteListOp(AsUser("bob"), "board", "", false, false, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	for _, owner := range []Owner{taskmodel.SharedOwner, taskmodel.GroupOwner("dev")} {
+		if wk.TaskFiles.ReadLists(owner).Find(GeneralListName) == nil {
+			t.Fatalf("no general of %q", owner)
+		}
+	}
+	msg := "Create task in #general"
+	for _, who := range []string{"alice", "bob"} {
+		if got := wk.HideNames(AsUser(who), msg, nil); got != msg {
+			t.Errorf("%s reads %q", who, got)
+		}
 	}
 }
