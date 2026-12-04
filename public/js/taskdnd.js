@@ -74,7 +74,7 @@ function setupBoardDragAndDrop() {
     const list = app.planSectionIds(targetDiv).filter(x => x !== id);
     list.splice(list.indexOf(targetId) + (side === 'after' ? 1 : 0), 0, id);
     if (!same && !await app.dropWrite(id, targetDiv)) return;
-    app.placeShown(list, [id]);
+    if (app.sameSpace(id, targetId)) app.placeShown(list, [id]);   // by another space's task: no move in the order
   }
 
   st.touchDrop = {

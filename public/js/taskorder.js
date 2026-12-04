@@ -65,11 +65,24 @@ function planSectionIds(div) {
   }
   return ids;
 }
+// Each space has its own manual order (TasksCore.openOrder shows a view over
+// several space by space), and a move places a task among its space's tasks
+// alone: so a drop by a task of another space, or a key move past one, changes
+// nothing (a drag never changes a task's list or space here). My tasks' order
+// is the user's own, across spaces (app.ownsOrder).
+function sameSpace(a, b) {
+  if (app.ownsOrder) return true;
+  const spaceOf = id => {
+    const t = st.tasks.find(x => x.id === id) || st.ticked.get(id);
+    return t ? TasksCore.spaceOf(t) : null;
+  };
+  return spaceOf(a) === spaceOf(b);
+}
 // Drop `draggedId` on the task `key`, before or after it (`side`, by the
 // pointer: dropSide).
 function orderDrop(key, side) {
   const list = shownIds();
-  if (!list.includes(st.draggedId) || !list.includes(key) || key === st.draggedId) return;
+  if (!list.includes(st.draggedId) || !list.includes(key) || key === st.draggedId || !sameSpace(key, st.draggedId)) return;
   list.splice(list.indexOf(st.draggedId), 1);
   list.splice(list.indexOf(key) + (side === 'after' ? 1 : 0), 0, st.draggedId);
   placeShown(list, [st.draggedId]);
@@ -83,11 +96,11 @@ function orderKeyMove(direction, list = shownIds()) {
   const rest = list.filter(id => !st.selectedIds.has(id));
   if (direction === 'up') {
     const above = list[idxs[0] - 1];
-    if (above === undefined) return;
+    if (above === undefined || group.some(id => !sameSpace(id, above))) return;
     rest.splice(rest.indexOf(above), 0, ...group);
   } else {
     const below = list[idxs[idxs.length - 1] + 1];
-    if (below === undefined) return;
+    if (below === undefined || group.some(id => !sameSpace(id, below))) return;
     rest.splice(rest.indexOf(below) + 1, 0, ...group);
   }
   placeShown(rest, group);
@@ -98,5 +111,5 @@ function sortTasks(tasksArr) {
   return fixed ? [...tasksArr].sort(fixed) : [...tasksArr];
 }
 
-return { ORDERED, placeShown, planSectionIds, orderDrop, orderKeyMove, sortTasks };
+return { ORDERED, placeShown, planSectionIds, orderDrop, orderKeyMove, sortTasks, sameSpace };
 }

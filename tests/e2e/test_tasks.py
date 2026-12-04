@@ -2497,6 +2497,45 @@ def test_open_drag_places_a_task_and_writes_no_other(page, wiki):
     assert _open_titles(page) == ["Bravo", "Two", "Alpha", "One"]
 
 
+def test_all_tasks_are_space_by_space_and_a_drag_stays_in_its_space(page, wiki, monkeypatch):
+    """alice is in the main space, her own and the space dev. All tasks
+    shows the main space's tasks, then hers, then dev's, each in its own
+    order. A task dragged among its space's tasks moves there; one dropped
+    on a task of another space, or moved past one by the keys, stays where
+    it was, and nothing is written."""
+    page.set_viewport_size({"width": 1000, "height": 1200})
+    (wiki.root / ".zone/spaces").mkdir(parents=True, exist_ok=True)
+    (wiki.root / ".zone/spaces/dev").write_text("members = alice:owns\n")
+    monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "")})
+    page.request.post("/login", form={"username": "alice", "password": "pw"})
+    for name, place in (("team", ""), ("code", "group:dev")):
+        assert page.request.post("/tasks/new-list", form={"name": name, "for": place}, max_redirects=0).status == 302
+    for title, fields in (("M2", {"list": "team"}), ("D2", {"list": "code"}), ("P", {}), ("M1", {"list": "team"}), ("D1", {"list": "code"})):
+        assert page.request.post("/api/tasks", data={"title": title, **fields}).ok      # each on top of its space
+    page.goto("/tasks?view=open&group=none")
+    assert _open_titles(page) == ["M1", "M2", "P", "D1", "D2"]
+    numbers = lambda: {t["title"]: t["sort_order"] for t in page.request.get("/api/tasks").json()}
+    before = numbers()
+    # Onto a task of another space: nothing moves, nothing is written.
+    _drop(card(page, "D2"), card(page, "M1"), "after")
+    _drop(card(page, "P"), card(page, "D1"), "after")
+    settle(page)
+    assert _open_titles(page) == ["M1", "M2", "P", "D1", "D2"] and numbers() == before
+    # Past the last task of its space by the keys: nothing either.
+    card(page, "M2").click()
+    page.keyboard.press("Control+Shift+ArrowDown")
+    settle(page)
+    assert _open_titles(page) == ["M1", "M2", "P", "D1", "D2"] and numbers() == before
+    # Among its space's tasks it moves.
+    _drop(card(page, "D2"), card(page, "D1"), "before")
+    wait_until(page, lambda: _open_titles(page) == ["M1", "M2", "P", "D2", "D1"])
+    wait_until(page, lambda: numbers()["D2"] < numbers()["D1"])
+    assert {t for t, n in numbers().items() if n != before[t]} == {"D2"}
+    card(page, "M2").click()
+    page.keyboard.press("Control+Shift+ArrowUp")
+    wait_until(page, lambda: _open_titles(page) == ["M2", "M1", "P", "D2", "D1"])
+
+
 def test_a_mouse_drag_carries_a_chip_beside_the_pointer(page, wiki):
     # The browser's drag image was the whole card, over the place it would
     # land, which hid the line that marks it. Now it is a chip with the
