@@ -150,7 +150,7 @@ func TestASnapshotWhoseListIsGoneGoesToItsSpace(t *testing.T) {
 		t.Errorf("a main space's task: owner %q, list %q", task.Owner, task.List)
 	}
 	// With general a list of the main space, the space's is its own all the same.
-	mustList(t, wk, "bob", GeneralListName, false)
+	makeGeneral(t, wk, taskmodel.SharedOwner)
 	if task, general, _ := place("alice", `{"list":"gone","space":"dev"}`); !general || task.Owner != dev {
 		t.Errorf("with the main space's general there: owner %q, list %q", task.Owner, task.List)
 	}
@@ -187,7 +187,7 @@ func TestAnAPITaskSaysItsSpace(t *testing.T) {
 // space's as dev/general, and who isn't in it never sees it.
 func TestEachPlaceHasItsOwnGeneral(t *testing.T) {
 	wk := importOpWiki(t)
-	mustList(t, wk, "bob", GeneralListName, false) // the main space's, as most wikis have it
+	makeGeneral(t, wk, taskmodel.SharedOwner) // the main space's, as most wikis have it
 	if _, err := wk.CreateListOp(AsUser("alice"), "devplans", false, false, "dev", ""); err != nil {
 		t.Fatal(err)
 	}
@@ -252,25 +252,5 @@ func TestEachPlaceHasItsOwnGeneral(t *testing.T) {
 	}
 	if wk.TaskFiles.ReadLists(taskmodel.SharedOwner).Find(GeneralListName) == nil || wk.TaskFiles.ReadLists(dev).Find(GeneralListName) != nil {
 		t.Error("the wrong general went")
-	}
-}
-
-// A space's list isn't renamed general, nor its general to another name:
-// the pages and tasks a rename rewrites would then name the main space's.
-func TestASpacesListIsNotRenamedGeneral(t *testing.T) {
-	wk := importOpWiki(t)
-	if _, err := wk.CreateListOp(AsUser("alice"), "devplans", false, false, "dev", ""); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := wk.RenameListOp(AsUser("alice"), "devplans", GeneralListName, ""); err == nil {
-		t.Error("a space's list renamed general")
-	}
-	if wk.TaskFiles.ReadLists(taskmodel.GroupOwner("dev")).Find("devplans") == nil {
-		t.Error("devplans is gone")
-	}
-	// The main space's is renamed into general as before.
-	mustList(t, wk, "bob", "board", false)
-	if _, err := wk.RenameListOp(AsUser("bob"), "board", GeneralListName, ""); err != nil {
-		t.Errorf("a main space's list renamed general: %v", err)
 	}
 }

@@ -651,6 +651,9 @@ func checkListName(name string) (string, error) {
 		return "", Refuse(msgListNameBadChars)
 	case list == InboxRef || list == "none":
 		return "", Refuse(msgListNameInbox, list)
+	case list == GeneralListName:
+		// Each place's is made by Zonewiki alone (EnsureGeneralLocked).
+		return "", Refuse(msgListNameGeneral)
 	}
 	return list, nil
 }
@@ -727,17 +730,15 @@ func regTaken(reg *taskfiles.Registry, name string, except ...string) bool {
 // of the shared registry or of any group's has it, or a name that looks the
 // same (listNameKey), but except. So a list's name names one list to all who
 // see it, whichever groups they are in: that a name is taken is all anyone
-// else learns of a group's list. But "general": every place has its own,
-// and a space's takes the name from no other.
+// else learns of a group's list. "general", which every place has its
+// own of, is no name a list is given (checkListName).
 func (wk *Wiki) sharedNameTaken(name string, except ...string) bool {
 	if regTaken(wk.TaskFiles.ReadLists(taskmodel.SharedOwner), name, except...) {
 		return true
 	}
 	key := listNameKey(name)
 	for other := range wk.spaceListNames() {
-		// A space's general is its own, named with its space (generalRef):
-		// it takes the name from no other place.
-		if listNameKey(other) == key && !slices.Contains(except, other) && listNameKey(other) != listNameKey(GeneralListName) {
+		if listNameKey(other) == key && !slices.Contains(except, other) {
 			return true
 		}
 	}
@@ -1132,10 +1133,10 @@ func (wk *Wiki) ListRenameAsked(user Asker, ref, newName string) (ListInfo, stri
 	if name == l.Name {
 		return ListInfo{}, "", RefuseAs(RefusedUnchanged, msgListRenameUnchanged, name)
 	}
-	if _, space := l.Owner.Group(); space && (l.Name == GeneralListName || name == GeneralListName) {
+	if _, space := l.Owner.Group(); space && l.Name == GeneralListName {
 		// A space's general is named with its space (generalRef), every other
-		// list by its name: a rename to or from general would rewrite where
-		// pages and tasks name it into a name for another list.
+		// list by its name: a rename would rewrite where pages and tasks name
+		// it into a name for another list.
 		return ListInfo{}, "", Refuse(msgListSpaceGeneralKept)
 	}
 	if nameTaken(name, lists, l.Ref) {
@@ -1617,6 +1618,8 @@ func (wk *Wiki) listShareAsked(user Asker, ref, group string) (l ListInfo, g str
 	switch {
 	case !l.Private():
 		err = RefuseAs(RefusedUnchanged, msgListSharedAlready, l.Name)
+	case l.Name == GeneralListName: // one made before the name was kept
+		err = Refuse(msgListNameGeneral)
 	case wk.sharedNameTaken(l.Name):
 		err = RefuseAs(RefusedExists, msgListSharedExists, l.Name)
 	}

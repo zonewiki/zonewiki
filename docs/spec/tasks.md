@@ -1587,7 +1587,7 @@ Under an embed of a list that isn't there, **Create the list #<name>** does the 
 ### List names
 
 A list's name (`CleanList`, `checkListName`) is one word, lowercase, spaces `-`, a leading `#` dropped, at most 60 bytes, none of `[ ] , | = / "`, a backtick or a line break (they mean something in an embed or a ref).
-No list can be called `inbox` or `none`: they name the Inbox (below).
+No list can be called `inbox` or `none`: they name the Inbox (below); nor `general`, by New list…, a rename or Make shared… ("A list can't be called general: each space's general is made for the tasks that lose their list"): Zonewiki makes each place's (The list general, below).
 A new name is kept composed (NFC: `café` typed with a combining accent is the `café` of a keyboard that has é).
 A name is unique among the shared lists and among one user's private lists, and so is its look: names that are one in their compatibility form, in lower case (NFKC, `listNameKey`: a full-width `ｔｅａｍ` is `team`, `ﬁ` is `fi`), are one name, so New list…, a rename or Make shared… refuses a name that looks like a list's there ("There is a list #team already").
 A shared list's name is no made space's list's either, and no made space's list's another's (`sharedNameTaken`, whatever the groups are called): a name names one list to all who see it, whatever groups they are in, so it is refused to who doesn't see the list too; that a name is taken is all anyone else learns of it.
@@ -1775,7 +1775,8 @@ A shared task that loses its list (with users) goes to the list **`general`** of
 So a space's task never lands in the main space's `general`, nor in another space's.
 **Every place has its own `general`**, whatever the others have: a list's name is otherwise one across the spaces (until a list is named with its space), but this one is reserved to each place.
 A space's is named with its space, `dev/general` (`generalRef`), on the Tasks page, in `?list=`, an embed's `list=`, the filter and an assistant's `list`; the main space's is `general`. Who isn't in the space never sees it.
-A space's `general` keeps its name, and no other list of a space is renamed `general` ("A space's #general keeps its name, and no other list of a space takes it: move the tasks to another list instead"): the rename would rewrite where pages and tasks name the list into a name for another one.
+A space's `general` keeps its name ("A space's #general keeps its name: move its tasks to another list and delete it instead"): the rename would rewrite where pages and tasks name it into a name for another list.
+No list is made `general` by hand, or renamed or shared into it (Lists, above): only Zonewiki makes one, so each place has one at most, and the name says which.
 A space's `general` made so is managed by who deleted the list (its owners) or brought the task, so that it can go too, and the space end (a space with lists can't).
 It is a list like any other.
 

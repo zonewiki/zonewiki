@@ -1307,7 +1307,7 @@ def test_a_task_back_whose_list_is_gone_stays_in_its_space(client, wiki):
     assert "general" not in client.get("/api/tasks", headers=HOST).get_data(as_text=True)
     # With general a list for everyone too, the group's is its own.
     sign_in(client, "bob")
-    assert client.post("/tasks/new-list", data={"name": "general"}, headers=HOST).headers["Location"] == "/tasks?list=general"
+    assert client.post("/api/tasks/restore", json={"tasks": [{"title": "Main one", "list": "gone"}]}, headers=HOST).status_code == 201
     sign_in(client, "alice")
     out = client.post("/api/tasks/import", json={"file": [{**copy, "title": "Another offer"}]}, headers=HOST).get_json()
     [t] = [t for t in client.get("/api/tasks", headers=HOST).get_json() if t["id"] in out["ids"]]

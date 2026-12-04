@@ -25,6 +25,7 @@ const (
 	msgListNameBadChars message = "A list's name can't contain [ ] , | = / \" \\ or a line break"
 	msgListNameTooLong  message = "A list's name has at most 60 characters"
 	msgListNameInbox    message = "A list can't be called %s: that names the Inbox, the tasks in no list"
+	msgListNameGeneral  message = "A list can't be called general: each space's general is made for the tasks that lose their list"
 )
 
 // A space's list (cleanGroup).
@@ -49,7 +50,7 @@ const (
 // Renaming a list (ListRenameAsked, PlanListRename, scanPages).
 const (
 	msgListRenameUnchanged  message = "The list is already called #%s"
-	msgListSpaceGeneralKept message = "A space's #general keeps its name, and no other list of a space takes it: move the tasks to another list instead"
+	msgListSpaceGeneralKept message = "A space's #general keeps its name: move its tasks to another list and delete it instead"
 	msgListRenameExists     message = "There is a list #%s already. To make the two one, delete #%s and move its tasks there."
 	msgListsChanged         message = "The lists have changed since. Reload and try again."
 )

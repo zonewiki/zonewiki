@@ -82,3 +82,29 @@ func TestATaskOfAListGoneIsInNoList(t *testing.T) {
 		}
 	}
 }
+
+// No one makes a list general, nor renames or shares one to it: each
+// place's is made by Zonewiki, for the tasks that lose their list.
+func TestNoListIsMadeGeneralByHand(t *testing.T) {
+	wk := importOpWiki(t)
+	mustList(t, wk, "alice", "board", false)
+	mustList(t, wk, "alice", "mine", true)
+	for _, c := range []struct {
+		private bool
+		group   string
+	}{{false, ""}, {true, ""}, {false, "dev"}} {
+		if _, err := wk.CreateListOp(AsUser("alice"), "General", c.private, false, c.group, ""); err == nil {
+			t.Errorf("made general, private %v, in %q", c.private, c.group)
+		}
+	}
+	for _, ref := range []string{"board", "mine"} {
+		if _, err := wk.RenameListOp(AsUser("alice"), ref, GeneralListName, ""); err == nil {
+			t.Errorf("%s renamed general", ref)
+		}
+	}
+	for _, o := range []Owner{taskmodel.SharedOwner, taskmodel.UserOwner("alice"), taskmodel.GroupOwner("dev")} {
+		if wk.TaskFiles.ReadLists(o).Find(GeneralListName) != nil {
+			t.Errorf("%q has a general", o)
+		}
+	}
+}

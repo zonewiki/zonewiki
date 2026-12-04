@@ -379,7 +379,7 @@ func TestDeleteList(t *testing.T) {
 		t.Errorf("milk %+v", got)
 	}
 	// An empty #general goes without a list named.
-	mustList(t, wk, "alice", GeneralListName, false)
+	makeGeneral(t, wk, taskmodel.SharedOwner)
 	if _, err := wk.DeleteListOp(AsUser("alice"), GeneralListName, "", false, false, "", ""); err != nil {
 		t.Errorf("an empty #general: %v", err)
 	}
