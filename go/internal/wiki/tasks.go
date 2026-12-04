@@ -208,7 +208,7 @@ func (wk *Wiki) CreateTask(user Asker, data JSONObj, message string) (*Task, err
 		pos, positioned = OrderPos{At: "top"}, true
 	}
 	if positioned {
-		if err := wk.moveTo(user, active, []string{t.ID}, pos); err != nil {
+		if err := moveTo(active, []string{t.ID}, pos); err != nil {
 			return nil, err
 		}
 	}
@@ -789,7 +789,7 @@ func (wk *Wiki) updateTaskLocked(user Asker, id string, data JSONObj, suffix str
 	// position: its place in the manual order, which only an open task has
 	// (still, or reopened by this write).
 	if positioned {
-		if err := wk.moveTo(user, active, []string{t.ID}, pos); err != nil {
+		if err := moveTo(active, []string{t.ID}, pos); err != nil {
 			return nil, err
 		}
 	}
@@ -1120,38 +1120,19 @@ func (wk *Wiki) TagTasks(user Asker, ids, add, remove []string, message string) 
 // (movesTo).
 type TaskMove struct{ ID, After, Before string }
 
-// manualOrder: the manual order as a write places tasks in it. The order is
-// one for every open task of the wiki, and a user sees their part of it:
-// active is that part (the open tasks the write has, and writes), and of
-// every other owner's tasks it knows what the order needs, never more: the
-// two ends (a task put on top is above every task), and, where room has to
-// be made, their places (others, read then).
-type manualOrder struct {
-	user   Asker
-	active []*Task
-	// The ends of the others' part of the order (any: they have one).
-	lo, hi float64
-	any    bool
-	// others: every other owner's open tasks, once room had to be made
-	// (loaded); they are written when a place of theirs changed.
-	others []*Task
-	loaded bool
-}
+// manualOrder: the manual order as a write places tasks in it. Each space
+// has its own, of its open tasks (those of one owner, Task.Owner): active
+// is every open task the write has, and a task is placed among the tasks
+// of its own space alone. So a write writes the files of the spaces it
+// moves tasks in and no other's, and no number of one space is worked out
+// from, or tells anything of, the tasks of another.
+type manualOrder struct{ active []*Task }
 
-// orderFor: the manual order for a write by user that has the open tasks
-// active (under the task lock).
-func (wk *Wiki) orderFor(user Asker, active []*Task) *manualOrder {
-	o := &manualOrder{user: user, active: active}
-	o.lo, o.hi, o.any = wk.TaskFiles.OthersOrderEnds(user)
-	return o
-}
-
-// ends: the lowest and highest place in the whole order, t's own aside;
+// ends: the lowest and highest place in owner's order, t's own aside;
 // any: a task has one.
-func (o *manualOrder) ends(t *Task) (lo, hi float64, any bool) {
-	lo, hi, any = o.lo, o.hi, o.any
+func (o manualOrder) ends(owner Owner, t *Task) (lo, hi float64, any bool) {
 	for _, x := range o.active {
-		if x == t || x.SortOrder == nil {
+		if x == t || x.SortOrder == nil || x.Owner != owner {
 			continue
 		}
 		if !any || *x.SortOrder < lo {
@@ -1165,17 +1146,18 @@ func (o *manualOrder) ends(t *Task) (lo, hi float64, any bool) {
 	return lo, hi, any
 }
 
-// PlaceTasks gives each moved task of active (the open tasks a write by
-// user has) its place between its two (placeBetween), one after the other,
-// in the order the server has by then: so a list that is stale in a browser
+// PlaceTasks gives each moved task of active (the open tasks a write has)
+// its place between its two (placeBetween), one after the other, in the
+// order the server has by then: so a list that is stale in a browser
 // doesn't put its old order back over what someone ranked meanwhile. A
-// task or neighbour that isn't among active counts as none. A task not yet
-// placed is placed first where it is shown (placeUnplaced).
-func (wk *Wiki) PlaceTasks(user Asker, active []*Task, moves []TaskMove) {
+// task or neighbour that isn't among active counts as none, and so does a
+// neighbour of another space. A task not yet placed is placed first where
+// it is shown (placeUnplaced).
+func PlaceTasks(active []*Task, moves []TaskMove) {
 	if len(moves) == 0 {
 		return
 	}
-	o := wk.orderFor(user, active)
+	o := manualOrder{active}
 	o.placeUnplaced()
 	byID := make(map[string]*Task, len(active))
 	for _, t := range active {
@@ -1183,7 +1165,7 @@ func (wk *Wiki) PlaceTasks(user Asker, active []*Task, moves []TaskMove) {
 	}
 	for _, m := range moves {
 		if t := byID[m.ID]; t != nil {
-			o.placeBetween(wk, t, byID[m.After], byID[m.Before])
+			o.placeBetween(t, byID[m.After], byID[m.Before])
 		}
 	}
 }
@@ -1191,38 +1173,45 @@ func (wk *Wiki) PlaceTasks(user Asker, active []*Task, moves []TaskMove) {
 // placeUnplaced gives each task of active that has no place in the manual
 // order (no sort_order: a task from a file edited by hand, an import, an
 // older Zonewiki; a new one is placed when it is made) the place it is shown
-// at: above every placed task, newest first, as the views list them
-// (TasksCore.byOpenOrder, which reverses the list first, so of two made at
-// the same moment the later in the file comes first). So a move, or a
-// position, lands where it was asked for, and nothing jumps.
-func (o *manualOrder) placeUnplaced() {
-	var unplaced []*Task
+// at: above every placed task of its space, newest first, as the views
+// list them (TasksCore.byOpenOrder, which reverses the list first, so of
+// two made at the same moment the later in the file comes first). So a
+// move, or a position, lands where it was asked for, and nothing jumps.
+func (o manualOrder) placeUnplaced() {
+	unplaced := map[Owner][]*Task{}
+	var owners []Owner
 	for _, t := range o.active {
 		if t.SortOrder == nil {
-			unplaced = append(unplaced, t)
+			if _, ok := unplaced[t.Owner]; !ok {
+				owners = append(owners, t.Owner)
+			}
+			unplaced[t.Owner] = append(unplaced[t.Owner], t)
 		}
 	}
-	top, _, _ := o.ends(nil)
-	slices.Reverse(unplaced)
-	slices.SortStableFunc(unplaced, func(a, b *Task) int { return strings.Compare(b.CreatedAt, a.CreatedAt) })
-	for i, t := range unplaced {
-		f := top - float64(len(unplaced)-i)
-		t.SortOrder = &f
+	for _, owner := range owners {
+		tasks := unplaced[owner]
+		top, _, _ := o.ends(owner, nil)
+		slices.Reverse(tasks)
+		slices.SortStableFunc(tasks, func(a, b *Task) int { return strings.Compare(b.CreatedAt, a.CreatedAt) })
+		for i, t := range tasks {
+			f := top - float64(len(tasks)-i)
+			t.SortOrder = &f
+		}
 	}
 }
 
-// placeBetween gives t the place in the manual order between the tasks
+// placeBetween gives t the place in its space's order between the tasks
 // after (the one before it; nil: none) and before (the one that follows;
 // nil: none): a number between theirs (Task.SortOrder), so no other task
-// is written. With none before it, it is the first of what its user sees,
-// and goes above every task; with none after it, below every task. A
-// neighbour that is in no order (anymore) counts as none, and two that are
-// not in that order (the other way round, or one number: a list in a
-// browser that was stale) leave after to say where. When the numbers
-// between two are used up, room is made there (makeRoom).
-func (o *manualOrder) placeBetween(wk *Wiki, t, after, before *Task) {
+// is written. With none before it, it is the first of its space, and goes
+// above every task there; with none after it, below every task there. A
+// neighbour that is in no order (anymore) or in another space's counts as
+// none, and two that are not in that order (the other way round, or one
+// number: a list in a browser that was stale) leave after to say where.
+// When the numbers between two are used up, room is made there (makeRoom).
+func (o manualOrder) placeBetween(t, after, before *Task) {
 	val := func(n *Task) (float64, bool) {
-		if n == nil || n == t || n.SortOrder == nil {
+		if n == nil || n == t || n.SortOrder == nil || n.Owner != t.Owner {
 			return 0, false
 		}
 		return *n.SortOrder, true
@@ -1230,12 +1219,12 @@ func (o *manualOrder) placeBetween(wk *Wiki, t, after, before *Task) {
 	lo, hasLo := val(after)
 	hi, hasHi := val(before)
 	crossed := hasLo && hasHi && hi <= lo
-	top, bottom, any := o.ends(t)
+	top, bottom, any := o.ends(t.Owner, t)
 	var f float64
 	switch {
 	case hasLo && hasHi && !crossed:
 		if f = lo + (hi-lo)/2; !(f > lo && f < hi && hi-lo > orderRoom) {
-			f = o.makeRoom(wk, t, lo)
+			f = o.makeRoom(t, lo)
 		}
 	case crossed:
 		f = lo + 1
@@ -1258,23 +1247,17 @@ const (
 	orderStep = 1.0 / 64
 )
 
-// makeRoom makes room for t right after the place lo, where the numbers
-// are used up, and returns its place there. It numbers anew only the tasks
-// around that place, as few as give every two of them orderStep between
-// them (twice as many at each try, the ends of the order moving out
-// freely), each in the order it is in: so a team's ranking in one spot
-// writes the tasks crowded there, not every task of the wiki. The order is
-// one for all tasks, so tasks of owners the user doesn't read may stand
-// there: their places change with the others (the store writes them in a
-// commit of Zonewiki's own, taskfiles.Store.WriteOthersLocked), and nothing
-// else of them is read here.
-func (o *manualOrder) makeRoom(wk *Wiki, t *Task, lo float64) float64 {
-	if !o.loaded {
-		o.others, o.loaded = wk.TaskFiles.OthersOpenLocked(o.user), true
-	}
+// makeRoom makes room for t right after the place lo in its space's order,
+// where the numbers are used up, and returns its place there. It numbers
+// anew only the tasks of the space around that place, as few as give
+// every two of them orderStep between them (twice as many at each try, the
+// ends of the order moving out freely), each in the order it is in: so a
+// team's ranking in one spot writes the tasks crowded there, not every
+// task of the space, and no task of another.
+func (o manualOrder) makeRoom(t *Task, lo float64) float64 {
 	var ranked []*Task
-	for _, x := range slices.Concat(o.active, o.others) {
-		if x.SortOrder != nil && x != t {
+	for _, x := range o.active {
+		if x.SortOrder != nil && x != t && x.Owner == t.Owner {
 			ranked = append(ranked, x)
 		}
 	}
@@ -1304,7 +1287,6 @@ func (o *manualOrder) makeRoom(wk *Wiki, t *Task, lo float64) float64 {
 		}
 		a, b = max(a-width, 0), min(b+width, len(ranked)-1)
 	}
-	changed := false
 	for i, x := range ranked[a : b+1] {
 		slot := i
 		if a+i > at {
@@ -1312,23 +1294,6 @@ func (o *manualOrder) makeRoom(wk *Wiki, t *Task, lo float64) float64 {
 		}
 		if f := from + step*float64(slot); f != *x.SortOrder {
 			x.SortOrder = &f
-			changed = changed || slices.Contains(o.others, x)
-		}
-	}
-	if changed {
-		wk.TaskFiles.WriteOthersLocked(o.others)
-	}
-	// The others' ends are their places now.
-	o.lo, o.hi, o.any = 0, 0, false
-	for _, x := range o.others {
-		if x.SortOrder != nil {
-			if !o.any || *x.SortOrder < o.lo {
-				o.lo = *x.SortOrder
-			}
-			if !o.any || *x.SortOrder > o.hi {
-				o.hi = *x.SortOrder
-			}
-			o.any = true
 		}
 	}
 	return from + step*float64(at-a+1)
@@ -1373,14 +1338,15 @@ func positionField(data JSONObj) (pos OrderPos, has bool, err error) {
 }
 
 // movesTo: the moves (PlaceTasks) that put the tasks ids, in that order, at
-// pos in the manual order of active, the open tasks the user sees: the
-// first right after pos's task, right before it, above the first task or
-// below the last; each next one right after the one before it. Every task
-// of active has its place (moveTo places the unplaced first).
-// The manual order is one for all tasks (sort_order), so a position
-// between two tasks there is between them in every view that shows both:
-// their list's, All tasks, search_tasks'. My tasks' own order, the user's
-// alone once they rank there (MineOrder), is another: as a move in a
+// pos in the manual order of active, the open tasks the user sees, each in
+// its own space's order (manualOrder): the first of a space right after
+// pos's task, right before it, above the first task of the space or below
+// its last; each next one right after the one before it. A task to put
+// them by is in one space, so all of them must be there. Every task of
+// active has its place (moveTo places the unplaced first).
+// A position between two tasks is between them in every view that shows
+// both: their list's, All tasks, search_tasks'. My tasks' own order, the
+// user's alone once they rank there (MineOrder), is another: as a move in a
 // list's view does, this leaves it as it is. A task that is closed, or
 // that the user doesn't see, is none of active: refused in the same words
 // either way.
@@ -1389,12 +1355,58 @@ func movesTo(active []*Task, ids []string, pos OrderPos) ([]TaskMove, error) {
 	for _, t := range active {
 		byID[t.ID] = t
 	}
-	moving := IDSet(ids)
 	for _, id := range ids {
 		if byID[id] == nil {
 			return nil, Refuse(msgTaskPositionNotOpen)
 		}
 	}
+	var spaces []Owner
+	for _, id := range ids {
+		if o := byID[id].Owner; !slices.Contains(spaces, o) {
+			spaces = append(spaces, o)
+		}
+	}
+	if pos.Task != "" {
+		switch by := byID[pos.Task]; {
+		case by == nil:
+			return nil, Refuse(msgTaskPositionTargetGone)
+		case slices.Contains(ids, by.ID):
+			return nil, Refuse(msgPositionItself)
+		case len(spaces) > 1 || len(spaces) == 1 && spaces[0] != by.Owner:
+			return nil, Refuse(msgTaskPositionOtherSpace)
+		}
+	}
+	var moves []TaskMove
+	for _, space := range spaces {
+		var in []*Task
+		for _, t := range active {
+			if t.Owner == space {
+				in = append(in, t)
+			}
+		}
+		var these []string
+		for _, id := range ids {
+			if byID[id].Owner == space {
+				these = append(these, id)
+			}
+		}
+		more, err := movesIn(in, these, pos)
+		if err != nil {
+			return nil, err
+		}
+		moves = append(moves, more...)
+	}
+	return moves, nil
+}
+
+// movesIn: movesTo's moves in one space, whose open tasks active are, ids
+// and pos's task among them.
+func movesIn(active []*Task, ids []string, pos OrderPos) ([]TaskMove, error) {
+	byID := make(map[string]*Task, len(active))
+	for _, t := range active {
+		byID[t.ID] = t
+	}
+	moving := IDSet(ids)
 	// The ranked tasks that stay where they are, top first.
 	var ranked []*Task
 	for _, t := range active {
@@ -1415,12 +1427,6 @@ func movesTo(active []*Task, ids []string, pos OrderPos) ([]TaskMove, error) {
 		}
 	case "after", "before":
 		by := byID[pos.Task]
-		switch {
-		case by == nil:
-			return nil, Refuse(msgTaskPositionTargetGone)
-		case moving[by.ID]:
-			return nil, Refuse(msgPositionItself)
-		}
 		// Its neighbour on that side: the nearest task with another number
 		// (there is no number between two of the same).
 		i := slices.Index(ranked, by)
@@ -1456,11 +1462,11 @@ func movesTo(active []*Task, ids []string, pos OrderPos) ([]TaskMove, error) {
 
 // moveTo puts the tasks ids, in that order, at pos in the manual order of
 // active (movesTo, PlaceTasks), or refuses with nothing changed.
-func (wk *Wiki) moveTo(user Asker, active []*Task, ids []string, pos OrderPos) error {
-	wk.orderFor(user, active).placeUnplaced()
+func moveTo(active []*Task, ids []string, pos OrderPos) error {
+	manualOrder{active}.placeUnplaced()
 	moves, err := movesTo(active, ids, pos)
 	if err == nil {
-		wk.PlaceTasks(user, active, moves)
+		PlaceTasks(active, moves)
 	}
 	return err
 }
@@ -1479,7 +1485,7 @@ func (wk *Wiki) ReorderTasks(user Asker, ids []string, pos OrderPos, message str
 	if err != nil {
 		return nil, err
 	}
-	if err := wk.moveTo(user, active, ids, pos); err != nil {
+	if err := moveTo(active, ids, pos); err != nil {
 		return nil, err
 	}
 	byID := make(map[string]*Task, len(active))

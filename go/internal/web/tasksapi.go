@@ -959,7 +959,7 @@ func (sv *Server) apiReorder(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	sv.wk.PlaceTasks(userOf(r), active, placed)
+	wiki.PlaceTasks(active, placed)
 	if err := sv.wk.TaskFiles.WriteOpenLocked(userOf(r), active, "Reorder tasks"); err != nil {
 		return err
 	}

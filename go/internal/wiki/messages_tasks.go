@@ -83,6 +83,7 @@ const (
 	msgTaskPositionInvalid    message = `position must be "top", "bottom", {"after": id} or {"before": id}`
 	msgTaskPositionNotOpen    message = "Only an open task has a position in the manual order"
 	msgTaskPositionTargetGone message = "The task to put it after or before is closed or not there: only open tasks have a position in the manual order"
+	msgTaskPositionOtherSpace message = "The task to put it after or before is in another space: each space has its own manual order"
 )
 
 // Undoing changes of tasks (tasksOfCommit, taskUndoPlan, taskUndoLocked,

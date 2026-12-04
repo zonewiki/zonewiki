@@ -1,9 +1,8 @@
 """The manual order, changed by moves (docs/spec/tasks.md, The manual order):
 POST /api/tasks/reorder with `moves` places each moved task between the
 tasks that are before and after it, in the order the server has, and writes
-no other task. The order is one for every task of the wiki, those a user
-doesn't see too; My tasks' is the user's own, and is changed by moves as
-well."""
+no other task. Each space has its own order, of its tasks alone; My tasks'
+is the user's own, and is changed by moves as well."""
 
 import json
 import subprocess
@@ -205,7 +204,7 @@ def test_a_task_new_to_my_tasks_is_on_top_until_it_is_placed(client):
     assert _mine(client) == ["Newer", "One", "Two"]
 
 
-# ── One order for every task of the wiki ─────────────────────────────────────
+# ── Each space's own order ───────────────────────────────────────────────────
 
 USERS = {name: (f"{name}-pw", f"{name}-token") for name in ("alice", "bob")}
 
@@ -222,10 +221,14 @@ def _git(wiki, *args):
 
 @pytest.fixture()
 def team(client, git_wiki_dir, monkeypatch):
-    """alice and bob, and the shared list team."""
+    """alice and bob, the shared list team in the main space, and the space
+    dev that is alice's alone, with its list code."""
     monkeypatch.setattr(settings, "USERS", dict(USERS))
+    (git_wiki_dir / ".zone/spaces").mkdir(parents=True, exist_ok=True)
+    (git_wiki_dir / ".zone/spaces/dev").write_text("members = alice:owns\n")
     _sign_in(client, "alice")
     assert client.post("/tasks/new-list", data={"name": "team"}, headers=HOST).status_code == 302
+    assert client.post("/tasks/new-list", data={"name": "code", "for": "group:dev"}, headers=HOST).status_code == 302
     return git_wiki_dir
 
 
@@ -235,50 +238,99 @@ def _new(client, title, **fields):
     return resp.get_json()
 
 
-def test_the_top_is_above_every_task_also_those_its_maker_doesnt_see(client, team):
-    """bob doesn't see alice's private task. His new task still goes above
-    it, and one he puts last below it: alice, who sees both, has one order."""
-    private = _new(client, "Alice's own")                               # in her Inbox
+def _space(t):
+    """A task's space as its JSON says it: "" the main space, "~" its
+    asker's own, else the made space's name."""
+    return "~" if t.get("private") else t.get("space") or ""
+
+
+def _ranked_in(client, space):
+    """The manual order of one space's tasks, by title."""
+    ranked = [t for t in client.get("/api/tasks", headers=HOST).get_json() if t["sort_order"] is not None and _space(t) == space]
+    return [t["title"] for t in sorted(ranked, key=lambda t: t["sort_order"])]
+
+
+def _files(wiki, folder):
+    """Every file under folder, by its path, with what it holds."""
+    return {str(p.relative_to(wiki)): p.read_bytes() for p in sorted((wiki / folder).rglob("*")) if p.is_file()}
+
+
+def test_a_new_task_is_on_top_of_its_own_spaces_order(client, team):
+    """bob doesn't see alice's private task nor her space dev. His new task
+    goes on top of the main space's order and one he puts last at its
+    bottom, whatever her spaces hold: each space has its own order."""
+    _new(client, "Alice's own")                                         # in her Inbox
+    _new(client, "Alice's code", list="code")
     _sign_in(client, "bob")
     assert "Alice's own" not in _tasks(client)
-    top = _new(client, "Bob's first", list="team")
-    last = _new(client, "Bob's last", list="team", position="bottom")
-    assert top["sort_order"] < private["sort_order"] < last["sort_order"]
+    first = _new(client, "Bob's first", list="team")
+    _new(client, "Bob's last", list="team", position="bottom")
     _sign_in(client, "alice")
-    assert _ranked(client) == ["Bob's first", "Alice's own", "Bob's last"]
-    # Dragged to the top of what he sees, a task is above every task too.
+    assert _ranked_in(client, "") == ["Bob's first", "Bob's last"]
+    assert _ranked_in(client, "~") == ["Alice's own"] and _ranked_in(client, "dev") == ["Alice's code"]
+    # Dragged to the top of what he sees, a task is on top of its space.
     _sign_in(client, "bob")
-    assert _move(client, [{"id": last["id"], "after": None, "before": top["id"]}]).status_code == 204
+    last = _tasks(client)["Bob's last"]
+    assert _move(client, [{"id": last["id"], "after": None, "before": first["id"]}]).status_code == 204
     _sign_in(client, "alice")
-    assert _ranked(client) == ["Bob's last", "Bob's first", "Alice's own"]
+    assert _ranked_in(client, "") == ["Bob's last", "Bob's first"]
+    assert _ranked_in(client, "~") == ["Alice's own"] and _ranked_in(client, "dev") == ["Alice's code"]
+    # A position by a task of another space is refused, with nothing written.
+    before = {t: v["sort_order"] for t, v in _tasks(client).items()}
+    resp = create_task(client, title="Elsewhere", list="code", position={"after": first["id"]})
+    assert resp.status_code == 400 and "another space" in resp.get_json()["error"]
+    code = _tasks(client)["Alice's code"]["id"]
+    assert client.put(f"/api/tasks/{code}", json={"position": {"before": last["id"]}}, headers=HOST).status_code == 400
+    assert {t: v["sort_order"] for t, v in _tasks(client).items()} == before
 
 
-def test_room_is_made_among_tasks_of_others_and_all_keep_their_order(client, team):
-    """bob ranks in one spot until the numbers there are used up. alice's
-    private task stands near it: it gets a new number with its neighbours,
-    in a commit of Zonewiki's own that bob's history doesn't show, and she
-    still sees every task in the order it was in."""
+def test_a_new_tasks_number_tells_nothing_of_a_space_its_maker_isnt_in(client, team):
+    """The number a new task gets in bob's space is the same whether or not
+    alice's spaces, which he isn't in, have tasks, and wherever they stand:
+    no answer of his tells him that they are there."""
+    _new(client, "Team task", list="team")
+    hidden = [_new(client, "Alice's own")["id"], _new(client, "Alice's code", list="code")["id"]]
+    for path, number in ((team / "spaces/~alice/_tasks/tasks.json", -1000.0), (team / "spaces/dev/_tasks/lists/code/tasks.json", 1000.0)):
+        tasks = json.loads(path.read_text())
+        for t in tasks:
+            t["sort_order"] = number                                    # far above and below every task of his
+        path.write_text(json.dumps(tasks, indent=1) + "\n")
+
+    def answers():
+        _sign_in(client, "bob")
+        out = []
+        for position in ("top", "bottom"):
+            made = client.post("/api/tasks", json={"title": "Bob's", "list": "team", "position": position}, headers=HOST)
+            out.append((made.status_code, made.get_json()["sort_order"]))
+            assert client.delete(f"/api/tasks/{made.get_json()['id']}", headers=HOST).status_code in (200, 204)
+        return out
+
+    with_hidden = answers()
+    _sign_in(client, "alice")
+    for id in hidden:
+        assert client.delete(f"/api/tasks/{id}", headers=HOST).status_code in (200, 204)
+    assert answers() == with_hidden
+
+
+def test_room_is_made_in_the_space_alone_and_no_other_spaces_file_is_written(client, team):
+    """bob ranks in one spot until the numbers there are used up. Room is
+    made among the main space's tasks there; alice's own space and dev,
+    which he isn't in, are left byte for byte, and every commit is his."""
     made = {t: _new(client, t, list="team", position="bottom")["id"] for t in ("Z", "A", "S", "B")}
-    own = _new(client, "Alice's own", position={"after": made["S"]})
-    assert _ranked(client) == ["Z", "A", "S", "Alice's own", "B"]
+    _new(client, "Alice's own")
+    _new(client, "Alice's code", list="code")
+    theirs = _files(team, "spaces")
     _sign_in(client, "bob")
+    log = _git(team, "log", "--format=%H")
     x, y = _new(client, "X", list="team")["id"], _new(client, "Y", list="team")["id"]
     assert _move(client, [{"id": x, "after": made["A"], "before": made["S"]}]).status_code == 204
     moved, below = y, x
     for _ in range(40):                                                # each right after A, before the other
         assert _move(client, [{"id": moved, "after": made["A"], "before": below}]).status_code == 204
         moved, below = below, moved
-    assert _ranked(client) == ["Z", "A", "X", "Y", "S", "B"]
-    _sign_in(client, "alice")
-    assert _ranked(client) == ["Z", "A", "X", "Y", "S", "Alice's own", "B"]
-    assert _tasks(client)["Alice's own"]["sort_order"] != own["sort_order"]
+    assert _ranked_in(client, "") == ["Z", "A", "X", "Y", "S", "B"]
     numbers = [t["sort_order"] for t in _tasks(client).values()]
     assert len(set(numbers)) == len(numbers)
-    # Her file was written in a commit that is not bob's, and names no task.
-    log = _git(team, "log", "--format=%an|%s", "--", "spaces/~alice/_tasks/tasks.json").splitlines()
-    assert log[0].endswith("|Make room in the tasks' order") and not log[0].startswith("bob|")
-    commit = _git(team, "log", "-1", "--format=%H", "--", "spaces/~alice/_tasks/tasks.json").strip()
-    assert _git(team, "show", "--format=", "--name-only", commit).split() == ["spaces/~alice/_tasks/tasks.json"]
-    assert "Task:" not in _git(team, "show", "-s", "--format=%B", commit)
-    _sign_in(client, "bob")
-    assert "Make room" not in client.get("/changes", headers=HOST).get_data(as_text=True)
+    assert _files(team, "spaces") == theirs
+    authors = _git(team, "log", "--format=%an|%s", f"{log.split()[0]}..HEAD").splitlines()
+    assert authors and all(a.startswith("bob|") for a in authors), authors
