@@ -41,8 +41,10 @@ def test_share_a_private_page_with_a_group(alice, wiki):
     alice.get_by_role("menuitem", name="Share…").click()
     dialog.get_by_role("button", name="Share").click()
     alice.wait_for_url("**/page/spaces/dev/ideas")
-    # plans is everyone's, the page now @dev's: the link keeps its words.
-    assert "[[spaces/dev/ideas|spaces/~alice/ideas]]" in wiki.read("plans")
+    # plans is everyone's, the page now @dev's: not every reader of plans
+    # sees dev, so its link keeps the old name and says nothing of where
+    # the page went.
+    assert "[[spaces/~alice/ideas]]" in wiki.read("plans")
     # From the group's folder it goes on to her own or to everyone, each asked in its line.
     alice.locator(".page-menu-btn").first.click()
     alice.get_by_role("menuitem", name="Share…").click()
