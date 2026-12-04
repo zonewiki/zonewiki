@@ -2,6 +2,9 @@
 package atomicfile
 
 import (
+	"errors"
+	"fmt"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 )
@@ -28,29 +31,38 @@ func write(path, text string, mode os.FileMode) error {
 	if real, err := filepath.EvalSymlinks(path); err == nil {
 		path = real
 	}
-	// A new file gets the mode os.WriteFile would give it (0666 less the
-	// umask, so a group-shared wiki stays group-writable): it is made
-	// empty first, then replaced like an old one, keeping its mode.
-	if f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666); err == nil {
-		f.Close()
-	}
-	st, err := os.Stat(path)
-	if err != nil {
-		return err
-	}
 	if mode == 0 {
-		mode = st.Mode().Perm()
+		// An old file keeps its mode; a new one gets the temp file's,
+		// made as os.WriteFile makes a file (0666 less the umask, so a
+		// group-shared wiki stays group-writable). The target itself is
+		// never made before its text is whole: a crash before the rename
+		// leaves no file, not an empty one.
+		if st, err := os.Stat(path); err == nil {
+			mode = st.Mode().Perm()
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".tmp-*")
+	perm := os.FileMode(0o666)
+	if mode != 0 {
+		perm = 0o600 // others never read it, before its chmod either
+	}
+	tmp, err := createTemp(path, perm)
 	if err != nil {
 		return err
 	}
 	_, err = tmp.WriteString(text)
+	if err == nil {
+		err = tmp.Sync()
+	}
 	if cerr := tmp.Close(); err == nil {
 		err = cerr
 	}
-	if err == nil {
+	if err == nil && mode != 0 {
 		err = os.Chmod(tmp.Name(), mode)
+	}
+	if err == nil {
+		err = beforeRename(tmp.Name())
 	}
 	if err == nil {
 		err = os.Rename(tmp.Name(), path)
@@ -59,4 +71,21 @@ func write(path, text string, mode os.FileMode) error {
 		os.Remove(tmp.Name())
 	}
 	return err
+}
+
+// beforeRename: a test's failure between the temp file written and its
+// rename onto the target.
+var beforeRename = func(string) error { return nil }
+
+// createTemp: a new file beside path, named after it, made with perm less
+// the umask.
+func createTemp(path string, perm os.FileMode) (*os.File, error) {
+	for range 100 {
+		name := fmt.Sprintf("%s.tmp-%d", path, rand.Uint32())
+		f, err := os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, perm)
+		if !errors.Is(err, os.ErrExist) {
+			return f, err
+		}
+	}
+	return nil, fmt.Errorf("atomicfile: no free temp name beside %s", path)
 }

@@ -3,6 +3,7 @@
 package atomicfile
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -60,5 +61,39 @@ func TestWriteOwnerOnly(t *testing.T) {
 		if st, _ := os.Stat(p); st.Mode().Perm() != 0o600 {
 			t.Errorf("%s: %o", p, st.Mode().Perm())
 		}
+	}
+}
+
+// A failure after the temp file is made leaves no target, not an empty
+// one (a kill there left an empty file that read as a list of no one),
+// and an old target as it was; no temp file stays.
+func TestFailureLeavesNoEmptyTarget(t *testing.T) {
+	dir := t.TempDir()
+	fail := errors.New("killed")
+	beforeRename = func(tmp string) error {
+		if _, err := os.Stat(tmp); err != nil {
+			t.Errorf("no temp file: %v", err)
+		}
+		return fail
+	}
+	defer func() { beforeRename = func(string) error { return nil } }()
+	fresh, old := filepath.Join(dir, "main"), filepath.Join(dir, "old")
+	_ = os.WriteFile(old, []byte("was\n"), 0o600)
+	for _, write := range []func(string, string) error{Write, WriteOwnerOnly} {
+		if err := write(fresh, "members = everyone\n"); !errors.Is(err, fail) {
+			t.Errorf("error: %v", err)
+		}
+		if _, err := os.Lstat(fresh); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("target left: %v", err)
+		}
+		if err := write(old, "new\n"); !errors.Is(err, fail) {
+			t.Errorf("error: %v", err)
+		}
+		if b, _ := os.ReadFile(old); string(b) != "was\n" {
+			t.Errorf("old target: %q", b)
+		}
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 1 {
+		t.Errorf("left over: %v", entries)
 	}
 }
