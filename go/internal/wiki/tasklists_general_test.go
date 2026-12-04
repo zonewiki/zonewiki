@@ -204,3 +204,38 @@ func TestADisabledMembersPinOfASpacesGeneralFollowsIt(t *testing.T) {
 		}
 	}
 }
+
+// The upgrade start of a wiki whose group had a list general and whose
+// main space had none, with a shared task in no list (edited by hand):
+// FileInGeneral makes the main space's general for that task, and
+// alice's pin of her space's general still names hers, not the new one.
+func TestAPinOfASpacesGeneralFollowsItThoughTheStartMakesTheMainOne(t *testing.T) {
+	wk := importOpWiki(t)
+	makeGeneral(t, wk, taskmodel.GroupOwner("dev"))
+	mustList(t, wk, "alice", "board", false)
+	newTestTask(t, wk, "alice", "Loose", false, "list", "board")
+	for _, f := range wk.TaskFiles.Files([]Owner{taskmodel.SharedOwner}) {
+		tasks, err := taskfiles.ReadStrict(f.Path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, x := range tasks {
+			x.List = ""
+		}
+		if err := taskfiles.Write(f.Path, tasks); err != nil {
+			t.Fatal(err)
+		}
+	}
+	own := taskmodel.UserOwner("alice")
+	reg := wk.TaskFiles.ReadLists(own)
+	reg.Pinned, reg.PinsSet = []string{"general"}, true
+	if _, err := wk.TaskFiles.WriteListsOf(own, reg); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.Remove(wk.TasksCheckedPath())
+	_ = os.Remove(wk.spaceGeneralPinsPath())
+	wk.SetUpTasks()
+	if got := wk.TaskFiles.ReadLists(own).Pinned; !slices.Equal(got, []string{"dev/general"}) {
+		t.Errorf("alice's pin of dev's general after the upgrade start: %v", got)
+	}
+}

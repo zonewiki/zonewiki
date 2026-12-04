@@ -28,6 +28,14 @@ func (wk *Wiki) SetUpTasks() {
 	if !checked || wk.TaskFiles.Unfiled() {
 		wk.TaskFiles.ArchiveOldClosed()
 	}
+	// The pins first: whether the main space has a general is asked of the
+	// lists as they were, before FileInGeneral may make one, which an old
+	// pin of general never named.
+	if wk.Settings().Users != nil && !Exists(wk.spaceGeneralPinsPath()) {
+		if err := wk.repinSpaceGenerals(); err != nil {
+			Logf("The pins of a space's #%s couldn't be named with its space (the next start tries again): %v", GeneralListName, err)
+		}
+	}
 	ok := true
 	if !checked {
 		if err := wk.FileInGeneral(); err != nil {
@@ -36,11 +44,6 @@ func (wk *Wiki) SetUpTasks() {
 		}
 	}
 	wk.markTasksChecked(ok)
-	if wk.Settings().Users != nil && !Exists(wk.spaceGeneralPinsPath()) {
-		if err := wk.repinSpaceGenerals(); err != nil {
-			Logf("The pins of a space's #%s couldn't be named with its space (the next start tries again): %v", GeneralListName, err)
-		}
-	}
 }
 
 // spaceGeneralPinsPath: the mark that a start named the pins of a space's
