@@ -192,6 +192,7 @@ The server writes the task chips' dates as ISO itself (`shortDate`), so `localiz
 | `description` | string | Markdown, rendered as a page's text (Description); `- [ ] item` lines are checkboxes |
 | `tags` | string[] | One word each (Tags) |
 | `list` | string | The list the task is in, by its name; no key in the Inbox (A task's list) |
+| `space` | string | With users, a space's task: the space's name; no key for the main space's and your own (where a restored or imported task goes: The list general) |
 | `assignee` | string | With users: who has it; no key for no one (Assignee, maker and followers) |
 | `followers` | `["dan", "alice"]` | With users: who follows it; no key without one (Following a task) |
 | `created_by` | string | With users: who made it; not taken from a write (Assignee, maker and followers) |
@@ -671,7 +672,8 @@ Closed tasks arrive closed.
 #### Where imported tasks go
 
 They go into the list the menu was opened in, whatever list they were exported from, so a `shop` export imported into `groceries` shows up there, and they get the tags a new task there would (`new`, or the single tags the view shows); their own tags stay.
-On All tasks (and a tag's embed) each goes where its own list says: the list of that name here, when there is one as private as the task was; else a private task into your Inbox, and a shared one, with users, into the shared list `general` (made for it; without users into the Inbox).
+On All tasks (and a tag's embed) each goes where its own list says: the list of that name here, when there is one as private as the task was (and of the space its `space` names); else a private task into your Inbox, and a shared one, with users, into the list `general` of its space (The list general; without users into the Inbox).
+Where you don't write in that space, or it is none, the import is refused, as for a list you can't write; where its `general` can't be made, the task goes to your Inbox, and the toast says how many did ("…; 2 went to your Inbox, as no list of their space here takes them").
 Imported on the Inbox's view, every task goes into the Inbox: with users yours alone, without an assignee.
 A task exported private stays private, wherever it is imported: into a shared list it goes to your Inbox instead; into a private list of yours every imported task is private, as a new one is.
 With users, a task assigned to someone who can't be given tasks here comes in as no one's, and the toast says how many ("…; 2 were assigned to people who can't be given tasks here": not users of this wiki, or disabled or viewers, or none of those a list for some it goes into is for).

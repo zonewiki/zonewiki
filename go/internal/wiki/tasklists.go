@@ -925,23 +925,33 @@ func (wk *Wiki) GeneralFor(owner Owner) (ListInfo, bool) {
 	return l, !wk.sharedNameTaken(GeneralListName)
 }
 
-// EnsureGeneralLocked: the shared list "general", made when there is none
-// of that name: where a shared task goes that loses its list (with users).
-// Returns the registry's path when it was written, "" when it wasn't.
-func (wk *Wiki) EnsureGeneralLocked() (string, error) {
-	reg, err := wk.TaskFiles.ReadListsStrict(taskmodel.SharedOwner)
+// EnsureGeneralLocked: the list "general" of the place owner, made when
+// there is none of that name (GeneralFor said it can be), a space's
+// managed by the user named by (as one who makes a list is), the main
+// space's by its admins: where a task of that place goes that loses its
+// list (with users). Returns the registry's path when it was written, ""
+// when it wasn't.
+func (wk *Wiki) EnsureGeneralLocked(owner Owner, by string) (string, error) {
+	reg, err := wk.TaskFiles.ReadListsStrict(owner)
 	if err != nil {
 		return "", err
 	}
 	if reg.Find(GeneralListName) != nil {
 		return "", nil
 	}
-	reg.Lists = append(reg.Lists, &taskfiles.List{Name: GeneralListName, Settings: map[string]string{}})
-	paths, err := wk.TaskFiles.WriteListsOf(taskmodel.SharedOwner, reg)
+	if _, ok := wk.GeneralFor(owner); !ok {
+		return "", RefuseAs(RefusedConflict, msgListsChanged)
+	}
+	general := &taskfiles.List{Name: GeneralListName, Settings: map[string]string{}}
+	if _, space := owner.Group(); space && by != "" {
+		general.SetOwners([]string{by})
+	}
+	reg.Lists = append(reg.Lists, general)
+	paths, err := wk.TaskFiles.WriteListsOf(owner, reg)
 	if err != nil || len(paths) == 0 {
 		return "", err
 	}
-	return wk.TaskFiles.ListsPath(taskmodel.SharedOwner), nil
+	return wk.TaskFiles.ListsPath(owner), nil
 }
 
 // renameRefs: a registry's pins with the refs rename changes renamed;

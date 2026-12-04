@@ -1,6 +1,7 @@
 package wiki
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 	"zonewiki/internal/taskmodel"
@@ -127,5 +128,84 @@ func TestEndingASpaceWhoseListsWentLeavesItsTasksInIt(t *testing.T) {
 	got := openByID(wk, "alice")[task.ID]
 	if got == nil || got.Owner != taskmodel.GroupOwner("dev") {
 		t.Errorf("the task left the space: %+v", got)
+	}
+}
+
+// A task's snapshot (an undo after a delete, an import) whose list is gone
+// goes to its own space's general, as the snapshot names the space, or
+// nowhere, where the restorer doesn't write there; to the restorer's Inbox
+// where its general can't be made; never to the main space's.
+func TestASnapshotWhoseListIsGoneGoesToItsSpace(t *testing.T) {
+	wk := importOpWiki(t)
+	if _, err := wk.CreateListOp(AsUser("alice"), "devplans", false, false, "dev", ""); err != nil {
+		t.Fatal(err)
+	}
+	place := func(user, snapshot string) (*Task, bool, bool) {
+		task := &Task{ID: "0123abcd-0000-0000-0000-000000000000", Title: "x", Assignee: "alice"}
+		snap := JSONObj{}
+		if err := json.Unmarshal([]byte(snapshot), &snap); err != nil {
+			t.Fatal(err)
+		}
+		general, inbox := wk.PlaceSnapshot(AsUser(user), task, snap, wk.TaskLists(AsUser(user)))
+		return task, general, inbox
+	}
+	dev := taskmodel.GroupOwner("dev")
+	if task, general, inbox := place("alice", `{"list":"devplans-renamed","space":"dev"}`); !general || inbox || task.Owner != dev || task.List != GeneralListName {
+		t.Errorf("alice's: owner %q, list %q (general %v, inbox %v)", task.Owner, task.List, general, inbox)
+	}
+	// Its own list, when it is there.
+	if task, general, _ := place("alice", `{"list":"devplans","space":"dev"}`); general || task.Owner != dev || task.List != "devplans" {
+		t.Errorf("into its list: owner %q, list %q", task.Owner, task.List)
+	}
+	// Where the restorer may not put it, it is put there all the same, for
+	// the caller to refuse (MayPutAt), as for a list it names: a write
+	// outside says nothing of what is there.
+	for _, c := range []struct{ user, snap string }{
+		{"bob", `{"list":"devplans-renamed","space":"dev"}`}, // not in it
+		{"alice", `{"list":"x","space":"nosuch"}`},           // no such space
+		{"alice", `{"list":"x","space":"../dev"}`},           // no space's name
+		{"bob", `{"list":"devplans","space":"dev"}`},         // a list he doesn't see
+	} {
+		task, general, inbox := place(c.user, c.snap)
+		if inbox || task.Owner.Shared() || task.Owner.Personal() || wk.MayPutAt(AsUser(c.user), task.Owner) == nil {
+			t.Errorf("%s, %s: owner %q, list %q (general %v, inbox %v)", c.user, c.snap, task.Owner, task.List, general, inbox)
+		}
+	}
+	// A main space's task: the main space's general, as before.
+	if task, general, inbox := place("bob", `{"list":"gone"}`); !general || inbox || task.Owner != taskmodel.SharedOwner || task.List != GeneralListName {
+		t.Errorf("a main space's task: owner %q, list %q", task.Owner, task.List)
+	}
+	// With general a list of another place, the space's can't be made.
+	mustList(t, wk, "bob", GeneralListName, false)
+	if task, general, inbox := place("alice", `{"list":"gone","space":"dev"}`); general || !inbox || task.Owner != taskmodel.UserOwner("alice") {
+		t.Errorf("with general the main space's: owner %q, list %q", task.Owner, task.List)
+	}
+	if task, general, _ := place("alice", `{"list":"gone"}`); !general || task.Owner != taskmodel.SharedOwner {
+		t.Errorf("a main space's task with its general there: owner %q, list %q", task.Owner, task.List)
+	}
+}
+
+// The API's task says its space, for a space's task: what a snapshot of it
+// carries back.
+func TestAnAPITaskSaysItsSpace(t *testing.T) {
+	wk := importOpWiki(t)
+	if _, err := wk.CreateListOp(AsUser("alice"), "devplans", false, false, "dev", ""); err != nil {
+		t.Fatal(err)
+	}
+	inSpace := newTestTask(t, wk, "alice", "In the space", false, "list", "devplans")
+	inMain := newTestTask(t, wk, "alice", "In the main space", false)
+	for task, want := range map[*Task]string{inSpace: `"space":"dev"`, inMain: ""} {
+		b, err := json.Marshal(APITask{Task: task, Wk: wk})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Count(string(b), `"space"`); want == "" && got != 0 || want != "" && (got != 1 || !strings.Contains(string(b), want)) {
+			t.Errorf("%s: %s", task.Title, b)
+		}
+	}
+	// A key of that name kept from a file is no second one.
+	inSpace.Extra = map[string]json.RawMessage{"space": json.RawMessage(`"main"`)}
+	if b, _ := json.Marshal(APITask{Task: inSpace, Wk: wk}); strings.Count(string(b), `"space"`) != 1 || !strings.Contains(string(b), `"space":"dev"`) {
+		t.Errorf("with a space in the file: %s", b)
 	}
 }

@@ -1,6 +1,10 @@
 package wiki
 
-import "zonewiki/internal/taskmodel"
+import (
+	"maps"
+	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/taskmodel"
+)
 
 // A task and its parts are package taskmodel's: its fields, its file's
 // format, a series' dates. What the server adds is here and in
@@ -21,7 +25,9 @@ type (
 )
 
 // APITask: a task as the API and the browser get it: as in its file and,
-// with users, "private" (whether it is its user's own). Without users it
+// with users, "private" (whether it is its user's own) and, for a space's
+// task, "space" (the space's name; none for the main space's and a user's
+// own): what a snapshot of it carries back (PlaceSnapshot). Without users it
 // has no assignee, whatever its file says. Its JSON is MarshalJSON's
 // (json.Marshaler).
 type APITask struct {
@@ -38,7 +44,20 @@ func (a APITask) MarshalJSON() ([]byte, error) {
 		if len(t.Followers) > 0 {
 			t.Followers = wk.followersSeen(a.Task) // those who see it: the others are told nothing
 		}
-		return t.JSON(true)
+		space, ok := t.Owner.Group()
+		if _, kept := t.Extra["space"]; kept {
+			t.Extra = maps.Clone(t.Extra)
+			delete(t.Extra, "space") // a key of that name kept from a file says no space
+		}
+		b, err := t.JSON(true)
+		if err != nil || !ok {
+			return b, err
+		}
+		name, err := jsonobj.MarshalText(space)
+		if err != nil {
+			return nil, err
+		}
+		return append(append(b[:len(b)-1], `,"space":`...), append(name, '}')...), nil
 	}
 	if a.Assignee == "" && len(a.Followers) == 0 {
 		return a.JSON(false)

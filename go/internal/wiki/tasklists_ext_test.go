@@ -324,7 +324,7 @@ func TestPlaceSnapshot(t *testing.T) {
 		lists := wk.TaskLists(wiki.AsUser(user))
 		for _, c := range cases {
 			task := &wiki.Task{Assignee: "bob"}
-			general := wk.PlaceSnapshot(wiki.AsUser(user), task, snap(c.list, c.private), lists)
+			general, _ := wk.PlaceSnapshot(wiki.AsUser(user), task, snap(c.list, c.private), lists)
 			if task.List != c.wantList || task.Owner != c.wantBy || general != c.general || (task.Owner != "") != (task.Assignee == "") {
 				t.Errorf("%q %+v: list %q owner %q general %v assignee %q", user, c, task.List, task.Owner, general, task.Assignee)
 			}

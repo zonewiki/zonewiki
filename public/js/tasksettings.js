@@ -385,7 +385,10 @@ export function initTaskSettings(app) {
         // Undo (the toast's button, Ctrl+Z): the imported tasks go again.
         const lost = out.unassigned
           ? `; ${out.unassigned === 1 ? '1 was' : `${out.unassigned} were`} assigned to people who can't be given tasks here` : '';
-        app.showUndo(`Imported ${n(out.added)}${out.skipped ? `; ${out.skipped} already here` : ''}${lost}.`, async () => {
+        // Their list gone, and no list of their space here to take them.
+        const inbox = out.inbox ? (out.inbox === 1 ? '; 1 went to your Inbox, as no list of its space here takes it'
+          : `; ${out.inbox} went to your Inbox, as no list of their space here takes them`) : '';
+        app.showUndo(`Imported ${n(out.added)}${out.skipped ? `; ${out.skipped} already here` : ''}${lost}${inbox}.`, async () => {
           const gone = await fetch('/api/tasks/batch-delete', {
             method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: out.ids }),
           });

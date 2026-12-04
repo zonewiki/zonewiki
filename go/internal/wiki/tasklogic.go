@@ -90,21 +90,31 @@ func (wk *Wiki) TasksWord(user Asker, scopes ...string) string {
 
 // PlaceSnapshot: where a task from a snapshot (an undo's, an export's)
 // goes for user: the list it names, when user sees a list of that name
-// that is as private as the snapshot says it was. A private task whose
-// list is gone (or that was in none) goes to user's Inbox. A shared one
-// whose list is gone goes, with users, to the shared list "general"
-// (general: it has to be there, EnsureGeneralLocked), since a shared task
-// is always in a list; without users to no list, the wiki's Inbox. So a
-// snapshot never makes a shared task private nor a private one shared. A
+// that is as private as the snapshot says it was (and of the space it
+// names, "space", when it names one). A private task whose list is gone
+// (or that was in none) goes to user's Inbox. A shared one whose list is
+// gone goes, with users, to the list "general" of its place (general: it
+// has to be there, EnsureGeneralLocked), since a shared task is always in a
+// list: the space the snapshot names, else the main space; there the
+// caller asks whether user may put it (MayPutAt), and refuses it where
+// not, as for a list it names. Where that place's general can't be made
+// (GeneralFor) it goes to user's Inbox instead (inbox), never to another
+// place. Without users to no list, the wiki's Inbox. So a snapshot
+// never makes a shared task private but there, nor a private one shared. A
 // private task has no assignee.
-func (wk *Wiki) PlaceSnapshot(user Asker, t *Task, snap JSONObj, lists map[string]ListInfo) (general bool) {
+func (wk *Wiki) PlaceSnapshot(user Asker, t *Task, snap JSONObj, lists map[string]ListInfo) (general, inbox bool) {
 	private := jsonobj.True(snap["private"]) && wk.PrivateFolder(user) != ""
 	name, _ := jsonobj.As[string](snap["list"])
 	name = CleanList(name)
+	space, _ := jsonobj.As[string](snap["space"])
+	place, known := taskmodel.SharedOwner, true
+	if space != "" && space != mainSpaceFile {
+		place, known = taskmodel.GroupOwner(space), spaceName(space)
+	}
 	t.List, t.Owner = "", taskmodel.SharedOwner
 	found := false
 	for _, l := range lists {
-		if name != "" && l.Name == name && l.Private() == private {
+		if name != "" && l.Name == name && l.Private() == private && (private || space == "" || l.Owner == place) {
 			t.List, t.Owner, found = l.Name, l.Owner, true
 		}
 	}
@@ -113,12 +123,19 @@ func (wk *Wiki) PlaceSnapshot(user Asker, t *Task, snap JSONObj, lists map[strin
 	case private:
 		t.Owner = taskmodel.UserOwner(user.Name)
 	case wk.Settings().Users != nil:
-		t.List, general = GeneralListName, true
+		// Where user may not put it, the caller's MayPutAt refuses it, as
+		// for a list: a write outside says nothing of what is there.
+		t.List, t.Owner, general = GeneralListName, place, true
+		if known && wk.MayPutAt(user, place) == nil {
+			if _, ok := wk.GeneralFor(place); !ok {
+				t.List, t.Owner, general, inbox = "", taskmodel.UserOwner(user.Name), false, true
+			}
+		}
 	}
 	if t.Private() {
 		t.Assignee = ""
 	}
-	return general
+	return general, inbox
 }
 
 // GivenToOthers: how many of the open shared tasks user made someone else

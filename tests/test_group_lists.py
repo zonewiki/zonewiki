@@ -1295,3 +1295,42 @@ def test_without_a_general_of_its_own_a_lists_tasks_are_sent_nowhere_unasked(cli
     assert "name the list the tasks of #hiring go to" in html.unescape(client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True))
     assert SECRET in (wiki / FOLDER / "tasks.json").read_text()
     assert SECRET not in sign_in(client, "bob").get("/api/tasks", headers=HOST).get_data(as_text=True)
+
+
+def test_a_task_back_whose_list_is_gone_stays_in_its_space(client, wiki):
+    """A restored or imported task of the group's whose list is gone goes
+    to the group's general, as its snapshot says the space; for someone who
+    isn't in the group, or with a space that is none, nowhere; where the
+    group can have no general, to the restorer's own Inbox, which the
+    import says."""
+    sign_in(client, "alice")
+    assert client.post("/tasks/new-list", data={"name": "offers", "for": "group:hiring"}, headers=HOST).status_code == 302
+    task = client.post("/api/tasks", json={"title": f"Offer the {SECRET}", "list": "offers"}, headers=HOST).get_json()
+    assert task["space"] == "hiring"
+    assert client.delete(f"/api/tasks/{task['id']}", headers=HOST).status_code == 204
+    assert client.post("/tasks/delete-list", data={"list": "offers", "to": ""}, headers=HOST).status_code == 302
+    [back] = client.post("/api/tasks/restore", json={"tasks": [task]}, headers=HOST).get_json()
+    assert back["list"] == "general" and back["space"] == "hiring" and back["private"] is False
+    copy = {**task, "id": None, "title": "Imported offer"}
+    out = client.post("/api/tasks/import", json={"file": [copy]}, headers=HOST).get_json()
+    assert out["added"] == 1 and "inbox" not in out
+    # bob isn't in the group: refused, as for a space that is none.
+    sign_in(client, "bob")
+    assert SECRET not in client.get("/api/tasks", headers=HOST).get_data(as_text=True)
+    for snap in (copy, {"title": "Nowhere", "list": "gone", "space": "nosuch"}):
+        assert client.post("/api/tasks/import", json={"file": [snap]}, headers=HOST).status_code == 400
+        assert client.post("/api/tasks/restore", json={"tasks": [snap]}, headers=HOST).status_code == 400
+    assert "general" not in client.get("/api/tasks", headers=HOST).get_data(as_text=True)
+    # With general a list for everyone the group can have none: her Inbox, said so.
+    sign_in(client, "alice")
+    assert client.post("/tasks/delete-list", data={"list": "general", "to": LIST}, headers=HOST).headers["Location"] == f"/tasks?list={LIST}"
+    sign_in(client, "bob")
+    assert client.post("/tasks/new-list", data={"name": "general"}, headers=HOST).headers["Location"] == "/tasks?list=general"
+    sign_in(client, "alice")
+    out = client.post("/api/tasks/import", json={"file": [{**copy, "title": "Another offer"}]}, headers=HOST).get_json()
+    assert out["added"] == 1 and out["inbox"] == 1, out
+    [t] = [t for t in client.get("/api/tasks", headers=HOST).get_json() if t["id"] in out["ids"]]
+    assert t["private"] is True and "list" not in t and "space" not in t
+    [mine] = client.post("/api/tasks/restore", json={"tasks": [{**task, "id": "0123abcd-0000-4000-8000-000000000000"}]}, headers=HOST).get_json()
+    assert mine["private"] is True and "list" not in mine
+    assert SECRET not in sign_in(client, "bob").get("/api/tasks", headers=HOST).get_data(as_text=True)
