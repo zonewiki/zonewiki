@@ -60,10 +60,23 @@ func (wk *Wiki) commitOthersDraft(user Asker, slug, path string) error {
 	}
 	if author := wk.DraftAuthor(path); author != "" && author != user.Name && wk.IsUncommitted(path) {
 		if err := wk.GitCommit(author, "Save "+slug, path); err != nil {
+			if rel, _ := wk.WikiRel(path); !wk.CanSeePath(user, rel) {
+				return wk.unseenNotCommitted(err)
+			}
 			return writeFailed(fmt.Sprintf("nothing was changed: %s's draft of %s couldn't be committed first", author, slug), err)
 		}
 	}
 	return nil
+}
+
+// unseenNotCommitted: what the writer is told when what another left
+// uncommitted in a place the writer doesn't see couldn't be committed
+// first (commitOthersDraft, CommitOthersDrafts): that nothing was
+// changed, not whose it is nor where (git's error, which names the file,
+// is for the log alone).
+func (wk *Wiki) unseenNotCommitted(err error) error {
+	Logf("committing another's uncommitted text first: %v", err)
+	return writeFailed("nothing was changed: what another user left uncommitted on a page whose links it would re-point couldn't be committed first", errors.New("see Zonewiki's log"))
 }
 
 // CommitOthersDrafts: commitOthersDraft for every page in (a file's path
@@ -124,7 +137,7 @@ func (wk *Wiki) CommitOthersDrafts(user Asker, in func(rel string) bool) error {
 			paths[i] = filepath.Join(wk.Cfg.Data, filepath.FromSlash(fp))
 		}
 		if err := wk.GitCommit("", msg, paths...); err != nil {
-			return writeFailed(fmt.Sprintf("nothing was changed: the changes in a group's folder couldn't be committed first"), err)
+			return wk.unseenNotCommitted(err)
 		}
 	}
 	for _, owner := range SortedKeys(byOwner) {
@@ -138,6 +151,9 @@ func (wk *Wiki) CommitOthersDrafts(user Asker, in func(rel string) bool) error {
 			paths[i] = filepath.Join(wk.Cfg.Data, filepath.FromSlash(fp))
 		}
 		if err := wk.GitCommit(owner, msg, paths...); err != nil {
+			if !wk.CanSeePath(user, files[0]) {
+				return wk.unseenNotCommitted(err)
+			}
 			return writeFailed(fmt.Sprintf("nothing was changed: %s's changes in their private folder couldn't be committed first", owner), err)
 		}
 	}

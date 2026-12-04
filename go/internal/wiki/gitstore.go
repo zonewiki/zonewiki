@@ -809,11 +809,13 @@ var committedRE = regexp.MustCompile(`^\[[^\]\n]* ([0-9a-f]{7,40})\]`)
 
 // movePage moves a page's file, points the links to it at the new slug
 // (wherever every reader sees where it went: moveWithLinks), and commits
-// the move (by user) with the pages and tasks files whose links changed.
-// Once the move may be made, first is done (the text the page held
-// uncommitted kept, another user's draft too), then the other users'
-// drafts of the pages and task files whose links it re-points are
-// committed, and of no other: a refused move commits nothing (othersFirst).
+// the move (by user) with the pages and tasks files whose links changed
+// that user writes; the others are committed right after, as Zonewiki's
+// (commitRepointed). Once the move may be made, first is done (the text
+// the page held uncommitted kept, another user's draft too), then the
+// other users' drafts of the pages and task files whose links it
+// re-points are committed, and of no other: a refused move commits
+// nothing (othersFirst).
 func (wk *Wiki) movePage(user Asker, oldPath, newPath, slug, newSlug, message string, first func() error) ([]string, error) {
 	moves := map[string]string{slug: newSlug}
 	changed, linkErr, err := wk.moveWithLinks(user, [][2]string{{oldPath, newPath}}, moves, map[string]string{newSlug: newPath}, first)
@@ -822,10 +824,10 @@ func (wk *Wiki) movePage(user Asker, oldPath, newPath, slug, newSlug, message st
 	}
 	wk.WatchesMoved(user, moves, "", "", false)
 	files := append([]string{oldPath, newPath}, wk.shareUploads(user, slug, newSlug, newPath)...)
-	if err := NotCommitted(wk.GitCommit(user.Name, message, append(files, changed...)...)); err != nil {
-		return changed, err
-	}
-	return changed, linkErr
+	mine, theirs := wk.repointedApart(user, changed)
+	err = NotCommitted(wk.GitCommit(user.Name, message, append(files, mine...)...))
+	linkErr = moreLinksLeft(linkErr, wk.commitRepointed(newSlug, theirs))
+	return changed, errOr(err, linkErr)
 }
 
 // othersFirst: what an operation that writes many pages does once it may
@@ -859,9 +861,10 @@ func (wk *Wiki) writtenBy(files []string) func(rel string) bool {
 }
 
 // moveFolder moves every page in a folder (and its subfolders) to
-// newFolder, as movePage does for one, all in one commit: returns the
-// (slug, new slug) moves, A–Z, and the files whose links changed: those
-// of the place the folder enters (moveWithLinks).
+// newFolder, as movePage does for one, all in one commit of user's (the
+// links user doesn't write re-pointed in Zonewiki's right after:
+// commitRepointed): returns the (slug, new slug) moves, A–Z, and the
+// files whose links changed (moveWithLinks).
 // The caller checks that no target exists. Other files in the folder
 // (images…) stay; folders left empty go. first, then the other users'
 // drafts, as for movePage.
@@ -902,17 +905,19 @@ func (wk *Wiki) moveFolder(user Asker, folder, newFolder, message string, first 
 	commit := append([]string{}, touched...)
 	var still []string
 	for _, p := range changed {
-		if !slices.Contains(touched, p) {
-			commit = append(commit, p)
-		}
 		if Exists(p) {
 			still = append(still, p)
 		}
 	}
-	if err := NotCommitted(wk.GitCommit(user.Name, message, commit...)); err != nil {
-		return moves, still, err
+	mine, theirs := wk.repointedApart(user, changed)
+	for _, p := range mine {
+		if !slices.Contains(touched, p) {
+			commit = append(commit, p)
+		}
 	}
-	return moves, still, linkErr
+	err = NotCommitted(wk.GitCommit(user.Name, message, commit...))
+	linkErr = moreLinksLeft(linkErr, wk.commitRepointed(newFolder+"/", theirs))
+	return moves, still, errOr(err, linkErr)
 }
 
 // LogRecord: a commit in git log's output with -z and a format that starts

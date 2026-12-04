@@ -1048,7 +1048,8 @@ func TestANarrowedMoveWritesNowhereItDoesntReach(t *testing.T) {
 // A rename commits others' drafts first only in the files it writes: bob's
 // main-space rename re-points the link on alice's page and in her task, so
 // her draft of the page (an auto-save) and her task file's uncommitted
-// change are committed first, in her name; her other draft, and a file of
+// change are committed first, in her name, then the links re-pointed in
+// Zonewiki's commit (bob writes neither); her other draft, and a file of
 // no known author in dev, whose links the rename doesn't change, stay as
 // they lay, in no commit, though links follow in both places.
 func TestARenameCommitsOthersDraftsOnlyOfWhatItWrites(t *testing.T) {
@@ -1091,8 +1092,8 @@ func TestARenameCommitsOthersDraftsOnlyOfWhatItWrites(t *testing.T) {
 	if !strings.Contains(log, "alice: Save spaces/~alice/links\n\nspaces/~alice/links.md") {
 		t.Errorf("her draft of the page whose link follows isn't committed first, as hers:\n%s", log)
 	}
-	if got := strings.TrimSpace(wk.RunGit("log", "--format=%an", "--", taskFile).Stdout); got != "bob\nalice\nalice" {
-		t.Errorf("her task file: by %q, not bob's rename after her change, committed first, after her task's creation", got)
+	if got := strings.TrimSpace(wk.RunGit("log", "--format=%an", "--", taskFile).Stdout); got != "Zonewiki\nalice\nalice" {
+		t.Errorf("her task file: by %q, not Zonewiki's re-pointing after her change, committed first, after her task's creation", got)
 	}
 	left := map[string]bool{}
 	for _, f := range wk.GitUncommittedFiles() {
@@ -1100,5 +1101,198 @@ func TestARenameCommitsOthersDraftsOnlyOfWhatItWrites(t *testing.T) {
 	}
 	if !left["spaces/~alice/other.md"] || !left["spaces/dev/loose.md"] || len(left) != 2 {
 		t.Errorf("left uncommitted: %v; want her other draft and dev's loose file alone", left)
+	}
+}
+
+// gitMoveWiki: moveWiki with git, a page y beside x, and a link to x on a
+// page of each of places (placeLinks), all committed; returns the pages'
+// files by place.
+func gitMoveWiki(t *testing.T, places ...string) (*Wiki, map[string]string) {
+	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	wk := moveWiki(t)
+	wk.Cfg.GitEnabled = true
+	if err := wk.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
+	writeTestPage(t, wk, "y.md")
+	files := placeLinks(t, wk, "x", places...)
+	if err := wk.GitCommit("alice", "The links", wk.Cfg.Data); err != nil {
+		t.Fatal(err)
+	}
+	return wk, files
+}
+
+// Bob's undo of his own rename answers alike whether a page he doesn't see
+// (alice's personal one) linked to the renamed page or not: her link is
+// re-pointed in Zonewiki's commit, not his, which holds nothing hidden
+// from him; Zonewiki's he can't undo, as a commit that isn't there.
+func TestUndoOfARenameTellsNothingOfHiddenLinks(t *testing.T) {
+	wk, _ := gitMoveWiki(t, "~alice")
+	bob := AsUser("bob")
+	undo := func(sha string) string {
+		_, err := wk.UndoChangesOp(bob, []string{sha[:7]}, "", nil)
+		if err == nil {
+			t.Fatalf("the undo of %s went through", sha)
+		}
+		return strings.ReplaceAll(err.Error(), sha[:7], "SHA")
+	}
+	var said []string
+	for _, slug := range []string{"y", "x"} {
+		if _, _, err := wk.RenamePageOp(bob, slug, slug+"2", "", ""); err != nil {
+			t.Fatal(err)
+		}
+		said = append(said, undo(strings.TrimSpace(wk.RunGit("log", "-1", "--author=bob", "--format=%H").Stdout)))
+	}
+	if said[0] != said[1] {
+		t.Errorf("undo says %q where nothing hidden links, %q where alice's private page does", said[0], said[1])
+	}
+	if got := wk.RunGit("log", "-2", "--format=%an|%s", "--name-only").Stdout; !strings.Contains(got, "Zonewiki|Re-point links to x2\n\nspaces/~alice/links.md\n") || !strings.Contains(got, "bob|Rename x to x2") {
+		t.Fatalf("the two commits:\n%s", got)
+	}
+	theirs := strings.TrimSpace(wk.RunGit("rev-parse", "HEAD").Stdout)
+	if got, none := undo(theirs), undo("0123456789abcdef"); !strings.HasPrefix(got, "No change") || !strings.HasPrefix(none, "No change") {
+		t.Errorf("an undo of Zonewiki's commit says %q, of one that isn't there %q", got, none)
+	}
+}
+
+// In bob's Changes his rename is listed, in sharing mode too, whether or
+// not a page he doesn't see linked to it, and Zonewiki's commit that
+// re-points alice's link isn't (he sees none of its files); alice sees it,
+// with her page alone.
+func TestChangesTellNothingOfHiddenLinks(t *testing.T) {
+	wk, _ := gitMoveWiki(t, "~alice")
+	for _, s := range []string{"y", "x"} {
+		if _, _, err := wk.RenamePageOp(AsUser("bob"), s, s+"2", "", ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	msgs := func(user string, sharing bool) string {
+		var out []string
+		for _, e := range wk.WikiChanges(AsUser(user), ChangesOf{Sharing: sharing}, 10) {
+			out = append(out, e.Msg+" "+strings.Join(e.Files, ","))
+		}
+		return strings.Join(out, " | ")
+	}
+	for _, sharing := range []bool{false, true} {
+		got := msgs("bob", sharing)
+		if !strings.Contains(got, "Rename y to y2") || !strings.Contains(got, "Rename x to x2") || strings.Contains(got, "Re-point") {
+			t.Errorf("bob's Changes (sharing %v): %q", sharing, got)
+		}
+	}
+	if got := msgs("alice", false); !strings.Contains(got, "Re-point links to x2 spaces/~alice/links.md |") {
+		t.Errorf("alice's Changes: %q", got)
+	}
+}
+
+// A draft in a space bob isn't in that can't be committed first stops his
+// rename with a sentence that names neither the draft's author nor its
+// page.
+func TestADraftNotCommittedFirstIsNotNamedToWhoDoesntSeeIt(t *testing.T) {
+	wk, files := gitMoveWiki(t, "dev")
+	if err := os.WriteFile(files["dev"], []byte("Secret plan, see [[x]].\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	wk.NoteDraft(files["dev"], "carol")
+	t.Cleanup(func() { wk.ForgetDrafts("spaces/dev/links.md") })
+	hook := filepath.Join(wk.Cfg.Data, ".git", "hooks", "pre-commit")
+	_ = os.MkdirAll(filepath.Dir(hook), 0o777)
+	if err := os.WriteFile(hook, []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err := wk.RenamePageOp(AsUser("bob"), "x", "x2", "", "")
+	if err == nil || strings.Contains(err.Error(), "dev") || strings.Contains(err.Error(), "carol") || !strings.Contains(err.Error(), "nothing was changed") {
+		t.Errorf("bob, not in dev, is told: %v", err)
+	}
+	if !Exists(filepath.Join(wk.Cfg.Data, "x.md")) {
+		t.Error("the rename was made")
+	}
+}
+
+// A main space narrowed to @dev: alice's rename re-points no link in the
+// personal space of erin (outside the main space), nor in a removed
+// user's leftover folder, nor in a task of erin's; it does in carol's.
+func TestANarrowedMainSpaceKeepsOutsidersLinks(t *testing.T) {
+	wk := moveWiki(t)
+	writeSpace(t, wk, "main", "members = @dev:writes\n")
+	files := placeLinks(t, wk, "x", "~erin", "~carol", "~ghost", "far")
+	newTestTask(t, wk, "erin", "See [[x]]", true)
+	if _, _, err := wk.RenamePageOp(AsUser("alice"), "x", "x2", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := followedTo(t, files, "x2"); !slices.Equal(got, []string{"~carol"}) {
+		t.Errorf("followed in %q: ~carol alone", got)
+	}
+	for _, f := range wk.TaskFiles.Files(wk.TaskFiles.EveryOwner()) {
+		if strings.Contains(fileText(t, f.Path), "[[x2]]") {
+			t.Errorf("task file %s re-pointed", f.Path)
+		}
+	}
+}
+
+// carol, not in the main space (narrowed to alice), moves her page into
+// dev: a main-space page's link follows, and its uncommitted text of no
+// known author goes into Zonewiki's commit with it, not into hers.
+func TestAMoverOutsideTheMainSpaceCommitsNoneOfItsText(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	wk := moveWiki(t)
+	writeSpace(t, wk, "main", "members = alice:writes\n")
+	wk.Cfg.GitEnabled = true
+	if err := wk.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
+	writeTestPage(t, wk, "spaces/~carol/p.md")
+	files := placeLinks(t, wk, "spaces/~carol/p", "")
+	if err := wk.GitCommit("alice", "The links", wk.Cfg.Data); err != nil {
+		t.Fatal(err)
+	}
+	carol := AsUser("carol")
+	if Everyone().Sees(wk, carol) {
+		t.Fatal("carol sees the main space")
+	}
+	if err := os.WriteFile(files[""], []byte("Alice's secret, see [[spaces/~carol/p]].\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := wk.RenamePageOp(carol, "spaces/~carol/p", "spaces/dev/p", "", yesTo(wk, carol, "spaces/~carol/p", "spaces/dev/p")); err != nil {
+		t.Fatal(err)
+	}
+	if got := fileText(t, files[""]); got != "Alice's secret, see [[spaces/dev/p]].\n" {
+		t.Fatalf("the main space's page: %q", got)
+	}
+	if got := wk.RunGit("log", "--format=%an|%s", "--", "links.md").Stdout; !strings.HasPrefix(got, "Zonewiki|Re-point links to spaces/dev/p\n") || strings.Contains(got, "carol") {
+		t.Errorf("the main space's page's commits:\n%s", got)
+	}
+}
+
+// bob, no admin, renames a main-space page: the wiki's guide's link to it
+// stays as it was (the guide is an admin's to write), and no commit, his
+// or Zonewiki's, writes the guide; an admin's rename re-points it.
+func TestARenameRepointsAGuideOnlyForWhoWritesIt(t *testing.T) {
+	wk := moveWiki(t)
+	guide := filepath.Join(wk.Cfg.Data, "wiki-guide.md")
+	if err := os.WriteFile(guide, []byte("See [[x]].\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if !wk.guidePage("wiki-guide") {
+		t.Fatal("not the guide")
+	}
+	if _, _, err := wk.RenamePageOp(AsUser("bob"), "x", "x2", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := fileText(t, guide); got != "See [[x]].\n" {
+		t.Errorf("bob's rename wrote the wiki's guide: %q", got)
+	}
+	if err := os.WriteFile(guide, []byte("See [[x2]].\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := wk.RenamePageOp(AsUser("dana"), "x2", "x3", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := fileText(t, guide); got != "See [[x3]].\n" {
+		t.Errorf("dana's rename, an admin's, left the guide: %q", got)
 	}
 }

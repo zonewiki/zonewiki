@@ -1215,7 +1215,8 @@ DRAFT = f"# Diary {SECRET}\n\n{QUERY} {SECRET} with [[plans]].\n\nA line alice w
 
 def test_a_rename_leaves_her_saved_draft_to_her(client, wiki):
     """Alice auto-saved her private page, which links to plans; bob renames plans.
-    Her text goes into git as hers, not into bob's rename."""
+    Her text goes into git as hers, not into bob's rename, and the link
+    re-pointed on her page in Zonewiki's commit after his, not in his."""
     client.post("/login", data={"username": "alice", "password": "alice-pw"}, headers=HOST)
     base = (wiki / f"{DIARY}.md").read_text()
     assert client.post(f"/api/save/{DIARY}", data={"content": DRAFT, "file_hash": content_hash(base)},
@@ -1223,7 +1224,9 @@ def test_a_rename_leaves_her_saved_draft_to_her(client, wiki):
     client.post("/logout", headers=HOST)
     client.post("/login", data={"username": "bob", "password": "bob-pw"}, headers=HOST)
     log, stat = _rename_as_bob(client, wiki)
-    assert log[0][0] == "bob" and "Rename" in log[0][1]
+    assert log[0] == ("Zonewiki", "Re-point links to plans-2") and DIARY in stat
+    assert log[1][0] == "bob" and "Rename" in log[1][1]
+    assert DIARY not in git(wiki, "show", "HEAD~1", "--format=", "--stat")
     assert not any("has not committed" in l for l in _added(wiki))
     assert any(a == "alice" and s.startswith("Save ") for a, s in log)   # her files, in her name
     assert "has not committed" in git(wiki, "show", f"HEAD~1:{DIARY}.md")
@@ -1235,7 +1238,7 @@ def test_a_rename_leaves_a_draft_leaf_doesnt_know_to_its_owner(bob, wiki):
     restart): in a private folder the owner is known from the path."""
     (wiki / f"{DIARY}.md").write_text(DRAFT)
     log, stat = _rename_as_bob(bob, wiki)
-    assert log[0][0] == "bob"
+    assert [a for a, s in log[:2]] == ["Zonewiki", "bob"]
     assert not any("has not committed" in l for l in _added(wiki))
     assert any(a == "alice" and s.startswith("Save ") for a, s in log)   # her files, in her name
     assert "has not committed" in git(wiki, "show", f"HEAD~1:{DIARY}.md")
@@ -1246,8 +1249,8 @@ def test_many_unsaved_private_files_are_one_commit_of_theirs(bob, wiki):
         (wiki / f"spaces/~alice/wip-{i}.md").write_text(f"# Wip {i}\n\n[[plans]]\n")
     before = len(_authors(wiki))
     log, stat = _rename_as_bob(bob, wiki)
-    assert [a for a, s in log[:2]] == ["bob", "alice"] and len(log) == before + 2
-    assert log[1][1].startswith("Save ") and "files in spaces/~alice" in log[1][1]
+    assert [a for a, s in log[:3]] == ["Zonewiki", "bob", "alice"] and len(log) == before + 3
+    assert log[2][1].startswith("Save ") and "files in spaces/~alice" in log[2][1]
     assert git(wiki, "status", "--porcelain", "--", "spaces/~alice/wip-0.md") == ""
 
 

@@ -542,7 +542,7 @@ For logs: no read of the page first.
 
 #### `rename_page`
 
-`movePage`, as the editor's rename: links on the pages and in the tasks of the space the page is in afterwards and of the user's personal space follow (no other space's: Links in `docs/spec/editor.md`), and the page's own relative links are re-based for its new folder, all in one commit; the result says how many files changed, of those the user sees, and nothing of the links it left, which are in spaces the page didn't enter.
+`movePage`, as the editor's rename: links on the pages and in the tasks whose readers all see where the page went follow (Links in `docs/spec/editor.md`), and the page's own relative links are re-based for its new folder, in one commit (those on pages and in tasks the user doesn't write in Zonewiki's right after: Who commits the links in `docs/spec/editor.md`); the result says how many files changed, of those the user sees, and nothing of the links it left, which are in spaces whose readers don't all see where it went.
 The home page can't be renamed, and an existing target is an error.
 
 **To another space**: with users a move of a page (or a folder of them) to another space is made by whoever writes in both, and asked first, whichever way it goes (Who may move a page to another space in `docs/spec/users.md`): it answers "Not moved: bob, erin will no longer see … call again with confirm="spaces/dev/plans#3fa1c2d4e5f6" (that exact value: it answers this question only)." until `confirm` is that value: the new name (a folder's with its slash or without) and a digest of the question's text (`wiki.ConfirmValue`).
@@ -552,7 +552,7 @@ To whoever doesn't write in both it is refused as a move to a place that isn't t
 
 **A folder** moves too (`renameFolder`, `moveFolder`): `slug` with a trailing slash (`tickets/`), or without one when no page has that name but pages are below it (`folderArg`; a page of the folder's name wins).
 
-- Every page in it and its subfolders moves to `new_slug` + the rest of its slug, links to each following as for one page (in the space the folder enters), all in one commit `Move <folder>/ to <new>/`, after the pages' uncommitted changes are committed as `Save <folder>/`.
+- Every page in it and its subfolders moves to `new_slug` + the rest of its slug, links to each following as for one page, all in one commit `Move <folder>/ to <new>/` (and Zonewiki's `Re-point links to <new>/` for those the user doesn't write), after the pages' uncommitted changes are committed as `Save <folder>/`.
 - Refused, before anything moves: a target page that exists (all named), a folder into itself (`tickets` → `tickets/old`), a target in a `_`/`.` folder.
 - Each page is judged by where it lands, as one page's move is (who sees and writes there, a move to fewer readers, a connection's limits), never the target folder's own name as a page's: `spaces` takes `x/dev/a` to `spaces/dev/a`, the group dev's, for its members.
 - A page that would land where the asker may not write refuses the whole move: in `spaces/` itself, in a folder there that is no one's or not theirs, or with users in `private/` or `groups/` at the top (so `private` and `groups` as targets too).

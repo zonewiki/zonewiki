@@ -227,7 +227,8 @@ func (wk *Wiki) CheckAppend(user Asker, slug, target, heading string) error {
 
 // AppendQuicknote appends a note to the page target as a `## heading`
 // section (its tags into the page's frontmatter) and deletes the note;
-// links to the note point at that section, all in one commit; what the
+// links to the note point at that section, all in one commit (those on
+// pages and in tasks user doesn't write in Zonewiki's: commitRepointed); what the
 // note and the page held uncommitted is committed first (keepPending), by
 // either door, so the commit holds only the append, and only once the
 // append may be made: a refused one commits nothing. Returns the section's
@@ -247,7 +248,7 @@ func (wk *Wiki) AppendQuicknote(user Asker, slug, target, heading, suffix string
 	// point at the section now, the page's own among them: all asked at
 	// once (writeFiles).
 	into := wk.linksInto(user, map[string]string{slug: target})
-	refs, errs := wk.referenceWrites(into, slug, target, heading, map[string]*string{targetPath: &pageText, oldPath: nil})
+	refs, errs := wk.referenceWrites(user, into, slug, target, heading, map[string]*string{targetPath: &pageText, oldPath: nil})
 	files := []fileWrite{{path: targetPath, text: &pageText}, {path: oldPath}}
 	for _, f := range refs {
 		if f.path == targetPath {
@@ -280,7 +281,12 @@ func (wk *Wiki) AppendQuicknote(user Asker, slug, target, heading, suffix string
 	}
 	tasks, taskErr := wk.RenamePageRefs(rewrite)
 	linkErr := linkErrors(append(errs, failed, taskErr))
-	if err := NotCommitted(wk.GitCommit(user.Name, "Append "+slug+" to "+target+suffix, append(written, tasks...)...)); err != nil {
+	// The pages and task files user doesn't write are re-pointed in
+	// Zonewiki's commits right after theirs (commitRepointed).
+	mine, theirs := wk.repointedApart(user, append(written, tasks...))
+	err = NotCommitted(wk.GitCommit(user.Name, "Append "+slug+" to "+target+suffix, mine...))
+	linkErr = moreLinksLeft(linkErr, wk.commitRepointed(target, theirs))
+	if err != nil {
 		return anchor, kept, keptPage, err
 	}
 	return anchor, kept, keptPage, linkErr

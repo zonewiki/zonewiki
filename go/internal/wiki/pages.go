@@ -1187,16 +1187,17 @@ func (wk *Wiki) rewriteLinksSeenBy(text, oldSlug, newSlug, source, section strin
 // page with its links re-pointed, from the text over gives it where it
 // gives one (the page appended to; nil: the note, gone), for writeFiles;
 // and the pages that couldn't be read. Only the pages of the places into
-// says yes to are rewritten (linksInto). The tasks' links follow by
-// taskReferences.
-func (wk *Wiki) referenceWrites(into func(Place) bool, oldSlug, newSlug, section string, over map[string]*string) ([]fileWrite, []error) {
+// says yes to are rewritten (linksInto), and of those no guide user
+// doesn't write (guideRefused): its link stays. The tasks' links follow
+// by taskReferences.
+func (wk *Wiki) referenceWrites(user Asker, into func(Place) bool, oldSlug, newSlug, section string, over map[string]*string) ([]fileWrite, []error) {
 	var files []fileWrite
 	var errs []error
 	for _, p := range wk.pagesToRewrite() {
-		if !into(wk.PlaceOf(p.Slug)) {
+		given, ok := over[p.Path]
+		if !into(wk.PlaceOf(p.Slug)) || !ok && wk.guideRefused(user, p.Slug) {
 			continue
 		}
-		given, ok := over[p.Path]
 		content := deref(given)
 		if ok && given == nil {
 			continue
@@ -1237,8 +1238,11 @@ func (wk *Wiki) taskReferences(into func(Place) bool, oldSlug, newSlug, section 
 // space; a move into a space in it and in the personal spaces of who is
 // in it, not in the space the page left. The mover's own personal space,
 // which only they read, follows too. The rewrite is Zonewiki's, wherever
-// a link follows, but a narrowed connection's (reachesLess) goes only
-// into the places it sees: it writes nowhere its user didn't give it.
+// a link follows: what the mover doesn't write is committed in
+// Zonewiki's name, not theirs (commitRepointed); but a narrowed
+// connection's (reachesLess) goes only into the places it sees: it
+// writes nowhere its user didn't give it. A guide the mover doesn't
+// write keeps its link (guideRefused, asked by the callers).
 // Nothing is written where no one reads (readByNoOne). Elsewhere the links keep the old address
 // (docs/spec/spaces.md, What a move does to links). Each place is asked
 // once per move.
@@ -1282,6 +1286,82 @@ func (wk *Wiki) keepWords(l wikilink, m string, readers Place) wikilink {
 // user's private ones, a group's, or the shared ones (everyone's)
 // (OwnerPlace).
 func (wk *Wiki) TaskReaders(owner Owner) Place { return wk.OwnerPlace(owner) }
+
+// repointedApart: of the files a move or an append wrote (absolute
+// paths), those user writes (mine: a page CanWrite, a task file
+// MayWriteTasksAt of its owner's place, which they see), for user's own
+// commit; and the others, by the place whose readers see them (a page's,
+// a task file's owner's), in the order written: re-pointed for readers
+// who all see where the page went, they are no write of user's, who may
+// not see them (commitRepointed).
+func (wk *Wiki) repointedApart(user Asker, files []string) (mine []string, theirs []placeFiles) {
+	for _, f := range files {
+		rel, ok := wk.WikiRel(f)
+		if !ok {
+			mine = append(mine, f)
+			continue
+		}
+		var p Place
+		if owner, isTasks := wk.TaskFiles.FileOwner(rel); isTasks {
+			p = wk.OwnerPlace(owner)
+			if wk.CanSeePath(user, rel) && wk.MayWriteTasksAt(user, p) == nil {
+				mine = append(mine, f)
+				continue
+			}
+		} else {
+			slug := strings.TrimSuffix(rel, ".md")
+			if wk.CanWrite(user, slug) {
+				mine = append(mine, f)
+				continue
+			}
+			p = wk.PlaceOf(slug)
+		}
+		i := slices.IndexFunc(theirs, func(t placeFiles) bool { return t.place == p })
+		if i < 0 {
+			theirs, i = append(theirs, placeFiles{place: p}), len(theirs)
+		}
+		theirs[i].files = append(theirs[i].files, f)
+	}
+	return mine, theirs
+}
+
+// placeFiles: files of one place (repointedApart).
+type placeFiles struct {
+	place Place
+	files []string
+}
+
+// commitRepointed commits the files of theirs (repointedApart) as
+// Zonewiki's, right after the mover's own commit, one commit per place
+// ("Re-point links to <to>", which names only where the pages went, a
+// place every reader of those files sees: linksInto), so that every
+// commit's files are seen alike by each reader: the mover's commit holds
+// nothing they don't see (an undo of it, Changes in sharing mode, answer
+// alike whether a page hidden from them linked or not), and no reader
+// learns from one of Zonewiki's that another place's pages linked too.
+// What fails is said only in the log: the links are on disk, uncommitted,
+// and the caller says links were left (linkErrors).
+func (wk *Wiki) commitRepointed(to string, theirs []placeFiles) error {
+	var errs []error
+	for _, t := range theirs {
+		if err := wk.gitCommitQuiet("", "Re-point links to "+to, t.files...); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// moreLinksLeft: linkErr (linkErrors, or nil) with err too, as links left.
+func moreLinksLeft(linkErr, err error) error {
+	if err == nil {
+		return linkErr
+	}
+	var errs []error
+	if l := (*linksLeft)(nil); errors.As(linkErr, &l) {
+		errs = append(errs, l.err)
+	}
+	return linkErrors(append(errs, err))
+}
 
 // linkErrors: what failed while links were re-pointed (nil: nothing), as
 // linksLeft: the move itself is done and committed with the links that
@@ -1606,8 +1686,11 @@ func (wk *Wiki) RebaseLinks(text, source, newSource string, moves map[string]str
 // reads anywhere else learns nothing of where they went. Others' drafts
 // are committed first only in the files it writes, the moved pages and
 // those whose links it re-points (othersFirst, writtenBy): a draft
-// elsewhere in such a place isn't the move's to commit. changed: the files whose
-// links changed; linkErr: what failed of those (linkErrors), as a file
+// elsewhere in such a place isn't the move's to commit. A guide the mover
+// doesn't write keeps its links (guideRefused). changed: the files whose
+// links changed, which the caller commits apart, those the mover writes
+// in their commit and the rest in Zonewiki's (repointedApart,
+// commitRepointed); linkErr: what failed of those (linkErrors), as a file
 // that can't be read or written doesn't stop the others. first is done
 // once the write may be made, before anything moves (fileWrites.first).
 func (wk *Wiki) moveWithLinks(user Asker, pairs [][2]string, moves, paths map[string]string, first func() error) (changed []string, linkErr, err error) {
@@ -1622,10 +1705,11 @@ func (wk *Wiki) moveWithLinks(user Asker, pairs [][2]string, moves, paths map[st
 	var errs []error
 	for _, p := range wk.pagesToRewrite() {
 		newSlug, path := p.Slug, p.Path
-		if n, ok := moves[p.Slug]; ok {
+		n, moving := moves[p.Slug]
+		if moving {
 			newSlug, path = n, paths[n]
 		}
-		if !into(wk.PlaceOf(newSlug)) {
+		if !into(wk.PlaceOf(newSlug)) || !moving && wk.guideRefused(user, p.Slug) {
 			continue
 		}
 		content, err := ReadText(p.Path)

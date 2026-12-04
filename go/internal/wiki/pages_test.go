@@ -16,18 +16,18 @@ import (
 
 func TestReferenceWrites(t *testing.T) {
 	wk := testWiki(t, map[string]string{"old-page": "# Old\n\ncontent\n", "referencer": "# Ref\n\n[[old-page]]\n", "no-link": "# No Link\n\nbody\n"})
-	got, errs := wk.referenceWrites(wk.linksInto(Asker{}, map[string]string{"old-page": "new-page"}), "old-page", "new-page", "", nil)
+	got, errs := wk.referenceWrites(Asker{}, wk.linksInto(Asker{}, map[string]string{"old-page": "new-page"}), "old-page", "new-page", "", nil)
 	if len(errs) > 0 || len(got) != 1 || got[0].path != filepath.Join(wk.Cfg.Data, "referencer.md") || *got[0].text != "# Ref\n\n[[new-page]]\n" || !got[0].mayFail {
 		t.Errorf("the pages to write: %+v, %v", got, errs)
 	}
 	if b, _ := os.ReadFile(filepath.Join(wk.Cfg.Data, "referencer.md")); string(b) != "# Ref\n\n[[old-page]]\n" {
 		t.Errorf("referencer written before its write: %q", b)
 	}
-	if got, errs := wk.referenceWrites(wk.linksInto(Asker{}, map[string]string{"no-link": "elsewhere"}), "no-link", "elsewhere", "", nil); got != nil || errs != nil {
+	if got, errs := wk.referenceWrites(Asker{}, wk.linksInto(Asker{}, map[string]string{"no-link": "elsewhere"}), "no-link", "elsewhere", "", nil); got != nil || errs != nil {
 		t.Errorf("nothing links to no-link: %+v, %v", got, errs)
 	}
 	gone := "# Ref\n"
-	if got, _ := wk.referenceWrites(wk.linksInto(Asker{}, map[string]string{"old-page": "new-page"}), "old-page", "new-page", "", map[string]*string{filepath.Join(wk.Cfg.Data, "referencer.md"): &gone}); got != nil {
+	if got, _ := wk.referenceWrites(Asker{}, wk.linksInto(Asker{}, map[string]string{"old-page": "new-page"}), "old-page", "new-page", "", map[string]*string{filepath.Join(wk.Cfg.Data, "referencer.md"): &gone}); got != nil {
 		t.Errorf("the text a write gives the page isn't the one re-pointed: %+v", got)
 	}
 }

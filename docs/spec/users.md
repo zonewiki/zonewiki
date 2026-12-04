@@ -1405,7 +1405,7 @@ Sharing mode's "Hidden page" stays for pages `noshare` hides.
 
 **Changing another user's page** is refused the same way, 404 (`CanWrite`; `refuseWrite` in the routes): save and auto-save, new page, rename, delete, restore a version, toggle a checkbox; committing one of their files is a 400 "File is not uncommitted", as for a file with nothing to commit (`visibleUncommitted`).
 Renaming a page *into* another user's folder goes back to the dialog with an error ("that folder is another user's"), as does Move to wiki into one; Append to page and Move to wiki's "Link from" take only pages you may change ("There is no page …").
-Renaming a shared page to another shared place re-points the links on the main space's pages and in its tasks, in one commit, and on no other space's (Rename in `docs/spec/editor.md`); renaming one into your private folder is a move to another space, asked first (Who may move a page to another space, below).
+Renaming a shared page to another shared place re-points the links on the pages and in the tasks of the main space, of every personal space and of each space whose members all see the main space, those you write in the rename's commit and the others in Zonewiki's right after it (Links in `docs/spec/editor.md`); renaming one into your private folder is a move to another space, asked first (Who may move a page to another space, below).
 
 **Everywhere else** another user's private pages are left out as sharing mode leaves out pages not for sharing (`HiddenPage(rq, slug)`, which checks both; see Sharing mode in `docs/spec/navigation.md`): search,
 the search modal's list,
@@ -1680,6 +1680,7 @@ An assistant is told who sees a page with every answer about one that isn't ever
 **What Zonewiki didn't see saved** in a group's folder (written on disk) has no known author: before a write that may change many pages by someone who isn't in the group, where that write writes such a file, it is committed as Zonewiki's ("Save 3 files in spaces/dev"), so nobody's commit carries text they don't see (`CommitOthersDrafts`).
 A move commits first only what lay uncommitted in the files it writes: the pages it moves and the pages and task files whose links it re-points (`writtenBy` in `go/internal/wiki/gitstore.go`);
 what lies uncommitted anywhere else, in a space where its links follow too, stays as it lay, committed by nobody.
+The files a mover doesn't see are committed with their re-pointed links as Zonewiki's, not in the mover's commit (Who commits the links in `docs/spec/editor.md`), in the main space as in a made space.
 
 ### What a group's folder is not
 
@@ -1705,7 +1706,7 @@ It is one rule for a rename, Share… and Make shared…, Move to wiki, a folder
 |------|--|
 | Who may | whoever writes in the space the page leaves and in the one it enters (`CanWrite` of the old name and of the new) |
 | Asked first | always when the two spaces differ, with who will see the page and who no longer will |
-| Links to it | re-pointed on the pages and in the tasks whose readers all see the space it enters: that space's, its members' personal spaces' and the mover's own; elsewhere, the space it left too, they keep the old name and lead to no page (Links in `docs/spec/editor.md`) |
+| Links to it | re-pointed on the pages and in the tasks whose readers all see the space it enters: that space's, its members' personal spaces' and the mover's own (those the mover doesn't write in Zonewiki's commit right after the move's); elsewhere, the space it left too, they keep the old name and lead to no page (Links in `docs/spec/editor.md`) |
 
 There is no further rule for a move "to fewer people", an admin's neither: an admin moves a page only where they write on both sides, like anyone.
 Whoever writes a page can delete it, and whoever reads it can copy it, so such a rule could only keep a page from going quietly, and the question keeps that.
@@ -1969,7 +1970,7 @@ A file that has one (a wiki that had users) keeps it through reads and writes.
 
 Every commit Zonewiki makes for a user's action names them as its author, `alice <alice@zone>` (`GitCommit(user, …)`); the committer stays Zonewiki.
 Commits run one at a time (`CommitMu` around `git add` and `git commit`), and each commits only its own paths, so one user's files never go into another's commit.
-Commits Zonewiki makes on its own (start-up, archiving the tasks) are Zonewiki's: the wiki's git committer is `Zonewiki <zonewiki@localhost>` (`SetCommitter`), and the history shows no name for its commits (`CommitAuthor`), nor for those of `Zone`, its name in an older wiki's history.
+Commits Zonewiki makes on its own (start-up, archiving the tasks, the links a move re-points where the mover doesn't write: Who commits the links in `docs/spec/editor.md`) are Zonewiki's: the wiki's git committer is `Zonewiki <zonewiki@localhost>` (`SetCommitter`), and the history shows no name for its commits (`CommitAuthor`), nor for those of `Zone`, its name in an older wiki's history.
 Without users all commits are Zonewiki's.
 
 #### A draft is committed in its author's name
