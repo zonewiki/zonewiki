@@ -7,6 +7,7 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"syscall"
 )
 
 // Write writes a temp file and renames it into place: a reader sees
@@ -73,6 +74,24 @@ func write(path, text string, mode os.FileMode) error {
 	}
 	if err != nil {
 		os.Remove(tmp.Name())
+		return err
+	}
+	return syncDir(filepath.Dir(path))
+}
+
+// syncDir: the folder's entries on disk, so the rename outlives a crash of
+// the host; a filesystem that can't sync a folder (EINVAL) is left as is.
+func syncDir(dir string) error {
+	d, err := os.Open(dir)
+	if err != nil {
+		return err
+	}
+	err = d.Sync()
+	if cerr := d.Close(); err == nil {
+		err = cerr
+	}
+	if errors.Is(err, syscall.EINVAL) || errors.Is(err, errors.ErrUnsupported) {
+		return nil
 	}
 	return err
 }
