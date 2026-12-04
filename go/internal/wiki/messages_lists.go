@@ -108,7 +108,7 @@ const (
 // Changing a list itself, as a member who is no owner (notOwnerMsg): of
 // a list no one owns, of one with owners.
 const (
-	msgListNotOwnerAdmins message = "#%s is changed by an admin of this wiki: its tasks are yours to change, the list itself (its name, its settings, deleting it) is not."
-	msgListNotOwner       message = "#%s is %s's list: its tasks are yours to change, the list itself (its name, its settings, deleting it) is theirs and an admin's."
-	msgListOwnersAnd      message = "%s's and %s"
+	msgListNotOwnerSpace message = "#%s is changed by the owners of its space: its tasks are yours to change, the list itself (its name, its settings, deleting it) is not."
+	msgListNotOwner      message = "#%s is %s's list: its tasks are yours to change, the list itself (its name, its settings, deleting it) is theirs and its space's owners'."
+	msgListOwnersAnd     message = "%s's and %s"
 )

@@ -355,8 +355,10 @@ func TestDeleteList(t *testing.T) {
 	if got := openByID(wk, "bob")[plan.ID]; got == nil || got.List != "market" || got.Owner != "" || got.History[len(got.History)-2].Event != "shared" || got.Assignee != "alice" {
 		t.Errorf("plan after the delete: %+v", got)
 	}
-	// A shared list with no list named: its tasks go to #general, made for them.
-	if n, err := wk.DeleteListOp(AsUser("bob"), "market", "", false, false, "", ""); err != nil || n != 2 {
+	// A shared list with no list named, by who made it (bob, who didn't,
+	// manages none of the main space's lists in a wiki without an admin):
+	// its tasks go to #general, made for them.
+	if n, err := wk.DeleteListOp(AsUser("alice"), "market", "", false, false, "", ""); err != nil || n != 2 {
 		t.Fatalf("delete market: %d, %v", n, err)
 	}
 	if l, ok := wk.TaskLists(AsUser("alice"))[GeneralListName]; !ok || l.Private() {
@@ -367,7 +369,13 @@ func TestDeleteList(t *testing.T) {
 			t.Errorf("after market went: %+v", got)
 		}
 	}
-	// #general itself, while it has tasks, needs a list named; another takes them.
+	// #general itself, while it has tasks, needs a list named; another takes
+	// them. It has no owners of its own: it is the main space's owners',
+	// whose first list makes the admins so (admins:owns).
+	if _, err := wk.DeleteListOp(AsUser("alice"), GeneralListName, "team", false, false, "", ""); !refusedWith(err, RefusedReadOnly) {
+		t.Errorf("#general deleted by who owns no space: %v", err)
+	}
+	wk.Settings().Users["alice"].Role = RoleAdmin
 	if _, err := wk.DeleteListOp(AsUser("alice"), GeneralListName, "", false, false, "", ""); !refusedWith(err, RefusedInvalid) {
 		t.Errorf("#general deleted into itself: %v", err)
 	}

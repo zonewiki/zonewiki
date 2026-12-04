@@ -309,7 +309,7 @@ func (wk *Wiki) applyText(user Asker, t *Task, data JSONObj) error {
 		t.Comments = cleanComments(data["comments"])
 		wk.checkBy(user.Name, t)
 		wk.ownNewComments(user.Name, old, t)
-		if err := wk.othersCommentsKept(user, t.ID, old, t.Comments); err != nil {
+		if err := wk.othersCommentsKept(user, t, old, t.Comments); err != nil {
 			t.Comments = old
 			return err
 		}
@@ -998,7 +998,7 @@ func TaskComment(t *Task, cid string) (int, error) {
 	return 0, ErrNotFound
 }
 
-// errNotYours: a task only its maker or an admin deletes.
+// errNotYours: a task only its maker or its space's owners delete.
 var errNotYours = RefuseAs(RefusedReadOnly, msgTaskDeleteNotYours)
 
 const broughtMax = 20000
@@ -1023,12 +1023,14 @@ func (wk *Wiki) NoteBrought(user string, ids []string) {
 
 // mayDeleteTask: user may delete the task t for good: without users
 // anyone; a task of their own (a private one, or one they made, which is
-// also what takes back a task just made: the editor's Make task); an admin
-// any; and what they imported, while Zonewiki runs (the import's undo). A task
-// someone else made is closed (Won't do), not deleted: others have seen it.
+// also what takes back a task just made: the editor's Make task); its
+// space's owners any of its tasks (OwnsTasksAt; an admin only as one of
+// them); and what they imported, while Zonewiki runs (the import's undo). A
+// task someone else made is closed (Won't do), not deleted: others have
+// seen it.
 func (wk *Wiki) mayDeleteTask(user Asker, t *Task) bool {
 	s := wk.Settings()
-	if s.Users == nil || t.Owner.Personal() || t.CreatedBy == user.Name || t.CreatedBy == "" || s.IsAdmin(user.Name) {
+	if s.Users == nil || t.Owner.Personal() || t.CreatedBy == user.Name || t.CreatedBy == "" || wk.OwnsTasksAt(user, wk.OwnerPlace(t.Owner)) {
 		return true
 	}
 	wk.brought.Lock()

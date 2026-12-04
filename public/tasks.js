@@ -152,7 +152,7 @@ const app = {
   boardDivider, clearBoardDropOver, dropOnBucket, dropWrite, planOnDay,
   taskList, openOrder,
   filterTasks, boardBuckets,
-  refreshOtherInstances, listTooltip, listMembers, listGroup, assignableIn, widens, narrows, mayNarrow, inScope, listName, editPrivate, newTaskList,
+  refreshOtherInstances, listTooltip, listMembers, listGroup, assignableIn, widens, narrows, mayNarrow, ownsSpaceOf, inScope, listName, editPrivate, newTaskList,
 
   flashTask,
 
@@ -522,6 +522,10 @@ function narrows(task, ref) {
   const lost = [...now].filter(name => !to.has(name));
   return lost.length ? lost : null;
 }
+// The user owns the space of the task's list (listChoices' owns: OwnsTasksAt
+// in go/internal/wiki/access.go): its tasks are theirs to delete for good and
+// its comments to remove, whoever made them.
+function ownsSpaceOf(task) { return !!listChoices.find(l => l.ref === taskList(task))?.owns; }
 function mayNarrow(task) { return document.body.dataset.admin === '1' || !task.created_by || task.created_by === people.me; }
 // Who a task in the list ref can be given to.
 function assignableIn(ref) { return listMembers(ref) || people.users || new Set(); }

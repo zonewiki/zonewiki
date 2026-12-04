@@ -438,7 +438,7 @@ func (sv *Server) apiEditComment(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if !sv.wk.MayChangeComment(userOf(r), t.Comments[i], false) {
+	if !sv.wk.MayChangeComment(userOf(r), t, t.Comments[i], false) {
 		return wiki.ErrNotYourComment
 	}
 	sv.wk.RememberBy(t) // the undo sends the old text back
@@ -461,7 +461,7 @@ func (sv *Server) apiDeleteComment(w http.ResponseWriter, r *http.Request) error
 	if err != nil {
 		return err
 	}
-	if !sv.wk.MayChangeComment(userOf(r), t.Comments[i], true) {
+	if !sv.wk.MayChangeComment(userOf(r), t, t.Comments[i], true) {
 		return wiki.ErrNotYourComment
 	}
 	sv.wk.RememberBy(t) // the undo sends it back

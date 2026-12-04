@@ -674,8 +674,8 @@ func (wk *Wiki) listForWrite(user Asker, ref string, lists map[string]ListInfo) 
 }
 
 // listForManage: the list ref names for user, which they may rename,
-// delete and set (CanManageList): its owners and the admins, for a shared
-// list with users.
+// delete and set (CanManageList): its owners and its space's owners, for a
+// shared list with users.
 func (wk *Wiki) listForManage(user Asker, ref string, lists map[string]ListInfo) (ListInfo, error) {
 	l, err := wk.listForWrite(user, ref, lists)
 	if err != nil {
@@ -690,7 +690,7 @@ func (wk *Wiki) listForManage(user Asker, ref string, lists map[string]ListInfo)
 // notOwnerMsg: why a member who is no owner can't change the list itself.
 func notOwnerMsg(l ListInfo) said {
 	if len(l.Owners) == 0 {
-		return msgListNotOwnerAdmins.With(l.Name)
+		return msgListNotOwnerSpace.With(l.Name)
 	}
 	// "anna's and bo's and cy": each owner but the last with the words after it.
 	var owners fmt.Stringer = nameList(l.Owners[len(l.Owners)-1])

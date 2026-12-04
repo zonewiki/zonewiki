@@ -443,8 +443,8 @@ What an admin may do beyond an editor, each where it is described (the role is a
 | Groups | manage every group, owned or not (who is in it, its owners, its name, removing it, also one that others are made of), make a group of groups and say what a group includes, see the folders of groups nobody is in (An admin on Groups, below) |
 | Guides | write the wiki's guide (`wiki-guide`, the `AGENTS.md`/`CLAUDE.md` at the top and what they pull in), and the main space's folder guides as its owners (its first list says `admins:owns`); a made space's guide only who owns the space (`guideRefused`, Guides below) |
 | Moves to fewer people | move a shared task into a list fewer people see (`mayNarrowTask` in `go/internal/wiki/tasks.go`); anyone else only a task they made. A page an admin moves as anyone does, where they write on both sides (Who may move a page to another space, below) |
-| Task lists | rename, delete, set the settings of, and say whom it is for any shared list they see, not only one they own (`CanManageList` in `go/internal/wiki/access.go`, Who manages a list in `docs/spec/tasks.md`) |
-| Tasks | delete any task for good (`mayDeleteTask`) and anyone's comment (`MayChangeComment`), and import a file with its comments' and history's names as they are (`checkBy` is skipped: a wiki moved, a backup put back; Deleting a task for good, Who may change a comment and Names in comments and history in `docs/spec/tasks.md`) |
+| Task lists | nothing by the role: the lists of a space are managed by its owners (`CanManageList`, `OwnsTasksAt` in `go/internal/wiki/access.go`, Who manages a list in `docs/spec/tasks.md`), an admin among them where its list names them or `admins` (the main space's first list says `admins:owns`) |
+| Tasks | import a file with its comments' and history's names as they are (`checkBy` is skipped: a wiki moved, a backup put back; Names in comments and history in `docs/spec/tasks.md`); deleting any task of a space for good and anyone's comment there is its owners' (`mayDeleteTask`, `MayChangeComment`), an admin's only as one of them |
 | Undo on Changes | undo a change to a guide, which others don't |
 
 No more than that: an admin sees no other user's private pages, tasks or notes, and nothing of a group they are not in (below).
@@ -1740,7 +1740,7 @@ An assistant is told the question in the refusal of its first try ("Not moved: �
 ### Why moves are ruled so
 
 **A task goes to fewer people** by who made it or an admin, unlike a page (`mayNarrowTask`): a move between shared lists that some would no longer see the task in is refused to anyone else ("… would no longer see the task: #… is for fewer people than it is seen by now. Only who made a task, or an admin, moves it there"; Moving tasks between lists in `docs/spec/tasks.md`).
-**Who may delete or manage is per kind, on purpose**: a page by whoever may write it; a task by who made it or an admin; a list by its owners or an admin; a comment by its author; a guide by who writes it (an admin the wiki's, a space's owners theirs).
+**Who may delete or manage is per kind, on purpose**: a page by whoever may write it; a task by who made it or its space's owners; a list by its owners or its space's owners; a comment by its author or its space's owners; a guide by who writes it (an admin the wiki's, a space's owners theirs).
 
 ## Private tasks
 
@@ -2008,7 +2008,7 @@ An assistant's commit also says through which assistant (" · alice through …"
 
 Comments and History events record who wrote or did them (`by`, see Comments and History in `docs/spec/tasks.md`): the cards and the edit modal show "12 Mar 09:30 · alice" (`commentStamp` in `js/taskutil.js`), MCP's task text names a comment's author "(alice)".
 Editing a comment keeps its author.
-A comment is its author's: only they edit or delete it, and an admin may delete any (Comments in `docs/spec/tasks.md`); the task itself anyone who sees it may change.
+A comment is its author's: only they edit or delete it, and its space's owners may delete any (Comments in `docs/spec/tasks.md`); the task itself anyone who sees it may change.
 
 #### Nobody writes under another's name
 
@@ -2020,7 +2020,7 @@ so the undo that sends them back is believed, and nothing else: a comment of ali
 a task deleted for good lends its id to no other task that would carry its people's names, and a history entry Zonewiki hasn't had names no one but the sender, also not whom it was given to (`assigned`, `mentioned`: who had a task may be given it again, `hadAssignee`).
 Its assignee is one of its list's members, as for any write (else no one: the import says how many), and its `spawned_from` stays only when it comes back as Zonewiki had it.
 Any other name is dropped (`checkBy`: by no one), also an undo after a restart.
-A write that sends a task's comments whole changes only the sender's own: another user's comment must come back as Zonewiki has seen it, and only an admin drops one (`othersCommentsKept`; else 403 "Only its author changes a comment").
+A write that sends a task's comments whole changes only the sender's own: another user's comment must come back as Zonewiki has seen it, and only its space's owners drop one (`othersCommentsKept`; else 403 "Only its author changes a comment, and only they or its space's owners remove it").
 **A history sent for a task that is there** (an undo's) keeps only the entries Zonewiki has had for that task (in its file, or noted before it was replaced; `knownHistory`), and always its `created` entry:
 so nobody writes an event that wasn't, such as a `created` in their own name (who made a task may delete it and move it to fewer people) or an `assigned` (a task goes back to whom its history says had it), and nobody makes a task no one's by dropping who made it.
 Who made it is the task's `created_by`, which no history sent changes.

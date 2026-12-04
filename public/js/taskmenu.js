@@ -41,8 +41,9 @@ function openTaskMenu(id, anchor, at) {
   }
   const task = st.tasks.find(t => t.id === id);
   if (!task) return;
-  // A closed task can be deleted for good by who made it, or an admin (a
-  // task of one's own, and without users any: mayDeleteTask in go/internal/wiki/tasks.go).
+  // A closed task can be deleted for good by who made it, or its space's
+  // owners (a task of one's own, and without users any: mayDeleteTask in
+  // go/internal/wiki/tasks.go).
   // With users, a shared task: follow it, to be told of its news without it
   // being yours (applyFollow in go/internal/wiki/tasks.go); in a list they follow, it is
   // followed with it.
@@ -53,7 +54,7 @@ function openTaskMenu(id, anchor, at) {
   // a viewer writes no comment.
   const tell = document.body.dataset.users === '1' && !task.private && !!people.me && !document.body.dataset.viewer &&
     ['tell', 'Tell…'];
-  const mayDelete = document.body.dataset.users !== '1' || document.body.dataset.admin === '1' ||
+  const mayDelete = document.body.dataset.users !== '1' || app.ownsSpaceOf(task) ||
     task.private || !task.created_by || task.created_by === people.me;
   // Groups, the same ones in the same order on every task, so a row is
   // found by its place: Edit… first, then its time (when it starts, one

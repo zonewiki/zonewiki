@@ -5,6 +5,7 @@ card, and the filter's @name, @me and @none."""
 import html
 import json
 import re
+import time
 from datetime import date
 from urllib.parse import quote
 
@@ -794,14 +795,15 @@ def test_what_you_gave_to_others_is_one_click_from_my_tasks(alice):
 
 
 def test_a_comment_is_its_authors(alice, new_page):
-    """Only its author edits or deletes a comment; an admin deletes any."""
+    """Only its author edits or deletes a comment; its space's owners delete
+    any (alice, an admin, owns the main space: admins:owns)."""
     t = new(alice, "Talk", assignee="bob")
     bob = new_page()
     bob.request.post("/login", form={"username": "bob", "password": "pw"})
     url = f"/api/tasks/{t['id']}/comments"
     cid = bob.request.post(url, data={"text": "bob's word"}).json()["comments"][0]["id"]
     mine = alice.request.post(url, data={"text": "alice's word"}).json()["comments"][1]["id"]
-    # bob can't touch alice's; alice (an admin) may delete bob's, not edit it.
+    # bob can't touch alice's; alice (an owner of the main space) may delete bob's, not edit it.
     assert bob.request.put(f"{url}/{mine}", data={"text": "changed"}).status == 403
     assert bob.request.delete(f"{url}/{mine}").status == 403
     assert alice.request.put(f"{url}/{cid}", data={"text": "changed"}).status == 403
@@ -810,7 +812,7 @@ def test_a_comment_is_its_authors(alice, new_page):
     assert bob.request.put(f"/api/tasks/{t['id']}", data={"comments": whole}).status == 403
     assert bob.request.put(f"/api/tasks/{t['id']}", data={"comments": [c for c in whole if c["id"] != mine]}).status == 403
     assert [c["text"] for c in task(alice, "Talk")["comments"]] == ["bob's word", "alice's word"]
-    # In the dialog: bob's comment has no ✎ for alice, but × (she is an admin); her own has both.
+    # In the dialog: bob's comment has no ✎ for alice, but × (she owns the main space); her own has both.
     alice.goto("/tasks?list=team")
     modal = open_edit(alice, "Talk")
     theirs = modal.locator(f"[data-comment='{cid}']")
@@ -823,6 +825,35 @@ def test_a_comment_is_its_authors(alice, new_page):
     assert bob.request.delete(f"{url}/{cid}").ok
     assert bob.request.put(f"/api/tasks/{t['id']}", data={"comments": kept}).ok
     assert [c["text"] for c in task(alice, "Talk")["comments"]] == ["bob's second word", "alice's word"]
+
+
+def test_a_spaces_owners_delete_its_tasks_and_comments(alice, wiki, new_page):
+    """In the space garden bob owns and alice, the admin, only writes: bob
+    has Delete for good… on a closed task alice made and × on her comment;
+    alice has neither on his."""
+    path = wiki.root / ".zone/spaces/garden"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("members = bob:owns, alice:writes\n")
+    path.chmod(0o600)
+    time.sleep(1.1)           # a look at the spaces' files is at most once a second
+    assert alice.request.post("/tasks/new-list", form={"name": "seeds", "for": "group:garden"}).ok
+    bob = new_page()
+    bob.request.post("/login", form={"username": "bob", "password": "pw"})
+    for who, title in ((alice, "Hers"), (bob, "His")):
+        t = new(who, title, list="seeds")
+        who.request.post(f"/api/tasks/{t['id']}/comments", data={"text": f"{title} word"})
+        who.request.put(f"/api/tasks/{t['id']}", data={"wont_do": True})
+    for who, theirs in ((bob, "Hers"), (alice, "His")):
+        who.goto("/tasks?view=closed")
+        card(who, theirs).locator(".task-title").click(button="right")
+        expect(who.get_by_role("menuitem", name="Reopen")).to_be_visible()
+        expect(who.get_by_role("menuitem", name="Delete for good…")).to_have_count(1 if who is bob else 0)
+        who.keyboard.press("Escape")
+        modal = open_edit(who, theirs)
+        comment = modal.locator(".task-comments [data-comment]").filter(has_text=f"{theirs} word")
+        expect(comment).to_have_count(1)
+        expect(comment.locator("[data-comment-action=delete]")).to_have_count(1 if who is bob else 0)
+        expect(comment.locator("[data-comment-action=edit]")).to_have_count(0)
 
 
 def test_updates_show_what_happened_on_your_tasks(alice, new_page):

@@ -963,10 +963,10 @@ Both show an undo toast; reopening a skipped entry removes its spawn (while unto
 
 ### Deleting a task for good
 
-Who made a task can delete it for good: **Delete for good…** is in a closed task's ⋯ menu (`mayDelete` in `js/taskmenu.js`), for a task made by mistake, or shared by mistake.
+Who made a task, and its space's owners, can delete it for good: **Delete for good…** is in a closed task's ⋯ menu (`mayDelete` in `js/taskmenu.js`, its space's owners told by the list's `owns` in the page's lists, `listChoice`), for a task made by mistake, or shared by mistake.
 It asks first, has no undo, and takes the task out of its file in a commit ("Delete task"); the wiki's git history keeps what it was, as it keeps a deleted page.
 
-Who may (`mayDeleteTask` in `go/internal/wiki/tasks.go`; `DELETE /api/tasks/<id>` and `batch-delete` answer 403 "Only who made a task, or an admin, deletes it" otherwise): without users anyone; with users who made the task (`created_by`), an admin, its user for a private one, and anyone for a task nobody is known to have made (no `created_by`: one made without users, or written by hand).
+Who may (`mayDeleteTask` in `go/internal/wiki/tasks.go`; `DELETE /api/tasks/<id>` and `batch-delete` answer 403 "Only who made a task, or its space's owners, delete it" otherwise): without users anyone; with users who made the task (`created_by`), its space's owners (`OwnsTasksAt`: the main space's at first the admins, `admins:owns`; an admin not among a space's owners deletes none of its tasks, and one not in it sees none), its user for a private one, and anyone for a task nobody is known to have made (no `created_by`: one made without users, or written by hand).
 Others have seen a shared task, so anyone else closes it.
 The same routes take back what was just made: the tasks the page editor created (their maker's), and an import's (what a user imported is theirs to delete while Zonewiki runs: `NoteBrought`).
 An assistant (MCP) deletes no task, but for one a change of its user's made, by undoing that change (`undo_changes`), which is itself undone as easily.
@@ -1277,8 +1277,8 @@ The text comes back with a file's line ends (`CommentText`: `\r\n` becomes `\n`)
 
 ### Who may change a comment
 
-A comment is its author's (with users; `MayChangeComment` in `go/internal/wiki/taskby.go`): ✎ and × show on your own comments, × also to an admin, who may delete any; a comment by no one (from before users) is anyone's.
-The routes answer 403 "Only its author changes a comment" otherwise, and a write that sends a task's comments whole (the undo of a delete or an edit) changes only the sender's own (`othersCommentsKept`: every other comment was there with that text, and none of them is dropped but by an admin).
+A comment is its author's (with users; `MayChangeComment` in `go/internal/wiki/taskby.go`): ✎ and × show on your own comments, × also to the task's space's owners (`OwnsTasksAt`; the list's `owns` in the page's lists), who may delete any; a comment by no one (from before users) is anyone's.
+The routes answer 403 "Only its author changes a comment, and only they or its space's owners remove it" otherwise, and a write that sends a task's comments whole (the undo of a delete or an edit) changes only the sender's own (`othersCommentsKept`: every other comment was there with that text, and none of them is dropped but by its space's owners).
 
 ### Comments on a card
 
@@ -1618,7 +1618,7 @@ A new task may start in any list.
 Out of a private list into your Inbox, or the other way, it stays private, and nothing is asked.
 A private list can be made shared with **Make shared…** (Making a list shared), its tasks with it; a shared one never private.
 
-Every reader asks `CanSeeList` (through `TaskLists(user)`, which gives only the lists a user sees), every write to a list or to a task in it `CanWriteList` (`go/internal/wiki/access.go`): whoever sees a list and may write tasks changes its tasks, and the list itself (its name, its settings, deleting it) is its owners' and the admins' (`CanManageList`; Who manages a list).
+Every reader asks `CanSeeList` (through `TaskLists(user)`, which gives only the lists a user sees), every write to a list or to a task in it `CanWriteList` (`go/internal/wiki/access.go`): whoever sees a list and may write tasks changes its tasks, and the list itself (its name, its settings, deleting it) is its owners' and its space's owners' (`CanManageList`; Who manages a list).
 
 ### A group's lists
 
@@ -1682,26 +1682,28 @@ The tasks' word leaves it out for anyone else (`Store.Word(who, …)`): a write 
 ### Who manages a list
 
 **A shared list has owners** (with users, everyone's or a group's; `"owners": ["anna"]` in its entry, `List.Owners` in package `taskfiles`, `ListInfo.Owners`): who made it, with **New list…** or by making a private list shared.
-**Owners and admins manage the list**: rename it, delete it, set its settings (`CanManageList` in `go/internal/wiki/access.go`; `listForManage` in the operations).
-**Everyone else who may write tasks changes its tasks and leaves the list as it is** (`CanWriteList`): its ⋯ menu has no Rename…, Delete… or List settings… for them, and the routes and tools answer 403, "#ops is bob's list: its tasks are yours to change, the list itself (its name, its settings, deleting it) is theirs and an admin's."
+**Its owners and its space's owners manage the list**: rename it, delete it, set its settings (`CanManageList` in `go/internal/wiki/access.go`, its space's owners `OwnsTasksAt`; `listForManage` in the operations).
+A space's owners are those its member list makes owners (`Place.OwnedBy`: a user named, through a group, or `admins`), as a connection's limits let them; the main space's first list says `everyone:writes, admins:owns`, so there the admins own it.
+An admin is no owner of a space by being an admin: a list of a space an admin isn't in is no list to them, and a space whose owning entries take in no one is an admin's to hand on (Making and managing a space in `docs/spec/users.md`), not everyone's to manage.
+**Everyone else who may write tasks changes its tasks and leaves the list as it is** (`CanWriteList`): its ⋯ menu has no Rename…, Delete… or List settings… for them, and the routes and tools answer 403, "#ops is bob's list: its tasks are yours to change, the list itself (its name, its settings, deleting it) is theirs and its space's owners'."
 Among a hundred people a list isn't everyone's to rename or delete.
-A list from before owners has none: it is the admins' ("#old is changed by an admin of this wiki …").
+A list from before owners has none: it is its space's owners' ("#old is changed by the owners of its space …").
 A private list is its user's.
 
 | Action | Who may | In the browser | Route | MCP tool |
 |--------|---------|----------------|-------|----------|
 | Make a list | whoever may write tasks | New list… (the Tasks page's ⋯ menu, the List field, the move dialog), Create the list #<name> | `POST /tasks/new-list`; `POST /api/tasks/lists` (the List field and the move dialog) | `create_task_list` (with `private`, `group`) |
-| Rename it | its owners and admins (a private list: its user) | Rename… | `POST /tasks/rename-list` | `rename_task_list` |
-| Delete it | its owners and admins (a private list: its user) | Delete… | `POST /tasks/delete-list` | — |
-| Change its settings | its owners and admins (a private list: its user) | List settings… | `POST /api/tasks/settings` (`{list, set}`) | — |
-| Move it to everyone or a group | a shared list's owners and admins in that group | Who sees it… | `POST /tasks/list-for` | `create_task_list` with `group`, as it is made |
+| Rename it | its owners and its space's owners (a private list: its user) | Rename… | `POST /tasks/rename-list` | `rename_task_list` |
+| Delete it | its owners and its space's owners (a private list: its user) | Delete… | `POST /tasks/delete-list` | — |
+| Change its settings | its owners and its space's owners (a private list: its user) | List settings… | `POST /api/tasks/settings` (`{list, set}`) | — |
+| Move it to everyone or a group | who manages a shared list and writes in that group's space | Who sees it… | `POST /tasks/list-for` | `create_task_list` with `group`, as it is made |
 | Make it shared | a private list's user | Make shared… (everyone, or a group of theirs) | `POST /tasks/share-list` | — |
 | Pin or unpin it, for yourself | whoever sees it and may write tasks | Pin, Unpin | `POST /tasks/pin-list` (`pin`: `1`, `first`, `0`) | — (`create_task_list` pins the list it makes) |
 | Follow it, for yourself (a shared or group's list) | whoever sees it and may write tasks | Follow list, Unfollow list | `POST /tasks/follow-list` (`follow`: `1`, `0`) | `watch_page` with `#name` |
 | Reorder the pins | whoever may write tasks | dragging the pills | `POST /tasks/pin-order` | — |
 | Change its tasks | whoever sees it and may write tasks (`CanWriteList`) | the task app | `/api/tasks…` | `create_task`, `update_task` |
 
-Without users, and in a wiki that has no admin (from before roles), "its owners and admins" is whoever may write.
+Without users "its owners and its space's owners" is whoever may write.
 A viewer does none of these.
 
 #### The Tasks page's ⋯ menu

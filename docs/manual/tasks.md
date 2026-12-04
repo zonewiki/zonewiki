@@ -148,7 +148,7 @@ If its description still has open checkboxes, Zonewiki asks first (**Complete an
 
 A task you won't do is closed with **Won't do** (⋯ menu, the dialog, or the **Delete** key): it goes to Closed marked "✗ won't do" and can be reopened from there.
 Tasks are closed, not deleted.
-Who made a task (or an admin) can remove a closed one with **Delete for good…** in its ⋯ menu, for a task made by mistake.
+Who made a task (or an owner of its space) can remove a closed one with **Delete for good…** in its ⋯ menu, for a task made by mistake.
 
 Most actions show a notice with **Undo**; **Ctrl+Z** does the same while it shows.
 
@@ -260,7 +260,7 @@ Pins are your own: a list you make is pinned for you, and a list someone else ma
 
 Only the first two show at first; the others are offered as "+ WIP limit" and so on.
 On a wiki page that shows the list, **Opens on**, **The Open tab shows** and the filters are that page's own, written into its `[[tasks: …]]`; the rest is the list's wherever it shows.
-The same menu has **Rename…**, **Who sees it…** and **Delete…**, for the list's owners (who made it) and admins.
+The same menu has **Rename…**, **Who sees it…** and **Delete…**, for the list's owners (who made it) and the owners of its space (in the main space at first the admins).
 Deleting a list keeps its tasks: the dialog asks which list they go to, or offers to close the open ones as won't do.
 
 ## Assigning tasks
@@ -314,7 +314,7 @@ Tags, the title or the order changed are not news.
 A task's dialog ends with **Comments**: click **Write a comment…** (or **Alt+C**), write, and press **Ctrl+Enter** or **Add**.
 A comment is saved at once, not with the task, and keeps its line breaks.
 It can use Markdown, links and files.
-You can edit (✎) or delete (×) your own comments.
+You can edit (✎) or delete (×) your own comments; the owners of a space can delete anyone's there.
 A card shows 💬 with the number of comments; its details show the latest three.
 
 **History**, a folded section in the dialog, lists what happened to the task and, with several users, who did it: created, start and due dates changed, done, reopened, won't do, skipped, assigned, mentioned, shared.

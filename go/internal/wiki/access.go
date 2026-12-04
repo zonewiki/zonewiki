@@ -357,20 +357,32 @@ func (wk *Wiki) pinOwners(l ListInfo) []Owner {
 
 // CanManageList: user may change the list itself: rename it, delete it,
 // set its settings. A private list is its user's; a shared one, with users,
-// its owners' (who made it: ListInfo.Owners) and every admin's. Whoever may
-// write its tasks (CanWriteList) and is neither leaves the list as it is:
-// among a hundred people a list isn't everyone's to rename or delete.
-// Without users, and in a wiki that has no admin (from before roles),
-// whoever may write may manage, as before.
+// its owners' (who made it: ListInfo.Owners) and its space's owners'
+// (OwnsTasksAt). Whoever may write its tasks (CanWriteList) and is neither
+// leaves the list as it is: among a hundred people a list isn't everyone's
+// to rename or delete. An admin is no owner by being an admin: the main
+// space's first list makes them its owners (admins:owns), and a space whose
+// owning entries take in no one is an admin's to hand on, not everyone's to
+// manage. Without users whoever may write may manage, as before.
 func (wk *Wiki) CanManageList(user Asker, l ListInfo) bool {
 	if !wk.CanWriteList(user, l) {
 		return false
 	}
-	s := wk.Settings()
-	if l.Private() || s.Users == nil || !s.HasAdmin() {
-		return true
+	return l.Private() || slices.Contains(l.Owners, user.Name) || wk.OwnsTasksAt(user, wk.OwnerPlace(l.Owner))
+}
+
+// OwnsTasksAt: user owns the place p where its tasks and lists are kept,
+// and writes there: one of its owners (Place.OwnedBy, through a group or
+// admins too, as a connection's limits let them), who manages every list
+// kept there (CanManageList), deletes any of its tasks for good
+// (mayDeleteTask) and removes anyone's comment on them (MayChangeComment);
+// a user in their own place. Without users whoever writes there. Asked
+// beside who sees the place, as Place.Writes is.
+func (wk *Wiki) OwnsTasksAt(user Asker, p Place) bool {
+	if wk.MayWriteTasksAt(user, p) != nil {
+		return false
 	}
-	return slices.Contains(l.Owners, user.Name) || s.IsAdmin(user.Name)
+	return wk.Settings().Users == nil || p.OwnedBy(wk, user)
 }
 
 // MayWriteTasksAt: user may write the tasks and lists kept at p (OwnerPlace:

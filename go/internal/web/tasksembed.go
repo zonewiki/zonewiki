@@ -286,6 +286,11 @@ type listChoice struct {
 	// Following: the minute the user began to follow the list
 	// (listfollow.go), what the browser's news rule reads; none: not.
 	Following string `json:"following,omitempty"`
+	// Owns: with users, a shared list whose space the user owns
+	// (OwnsTasksAt): its tasks are theirs to delete for good, and its
+	// comments to remove, whoever made them (the task menu's Delete for
+	// good…, a comment's ×). A private list's are its user's anyway.
+	Owns bool `json:"owns,omitempty"`
 }
 
 // listChoicesJSON: the lists user sees, by their refs in order, as JSON
@@ -293,9 +298,11 @@ type listChoice struct {
 func (sv *Server) listChoicesJSON(user asker.Asker, lists map[string]wiki.ListInfo) string {
 	choices := []listChoice{}
 	follows := sv.wk.FollowsList(user, lists)
+	users := sv.wk.Settings().Users != nil
 	for _, ref := range wiki.SortedKeys(lists) {
 		l := lists[ref]
-		choices = append(choices, listChoice{Ref: ref, Private: l.Private(), Group: l.Group(), Members: sv.wk.ListMembers(l), Following: follows[ref]})
+		choices = append(choices, listChoice{Ref: ref, Private: l.Private(), Group: l.Group(), Members: sv.wk.ListMembers(l), Following: follows[ref],
+			Owns: users && !l.Private() && sv.wk.OwnsTasksAt(user, sv.wk.OwnerPlace(l.Owner))})
 	}
 	return jsonobj.Text(choices)
 }

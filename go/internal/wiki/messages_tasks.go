@@ -70,7 +70,7 @@ const (
 
 // Deleting a task someone else made (errNotYours).
 const (
-	msgTaskDeleteNotYours message = "Only who made a task, or an admin, deletes it"
+	msgTaskDeleteNotYours message = "Only who made a task, or its space's owners, delete it"
 )
 
 // Tagging tasks (TagTasks).
@@ -135,7 +135,7 @@ const (
 
 // Changing someone else's comment (ErrNotYourComment).
 const (
-	msgTaskCommentNotYours message = "Only its author changes a comment"
+	msgTaskCommentNotYours message = "Only its author changes a comment, and only they or its space's owners remove it"
 )
 
 // A task embed's settings (CheckEmbedSettings, ErrEmbedChanged,

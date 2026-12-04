@@ -1027,7 +1027,8 @@ def test_a_task_shared_is_given_to_who_shares_it_whatever_the_door(alice, wiki_d
 
 
 def test_a_task_is_deleted_by_who_made_it_or_an_admin(alice, wiki_dir):
-    """Delete for good: a task's maker and an admin delete it; anyone else
+    """Delete for good: a task's maker and its space's owners (alice, an
+    admin, owns the main space: admins:owns) delete it; anyone else
     closes it (Won't do), since others have seen it. One's own private task,
     and what one just imported (the import's undo), go too."""
     made = new(alice, title="Alice made it")
@@ -1044,7 +1045,7 @@ def test_a_task_is_deleted_by_who_made_it_or_an_admin(alice, wiki_dir):
     resp = alice.post("/api/tasks/import", json={"file": file, "list": "team"}, headers=HOST)
     assert resp.status_code == 200, resp.get_data(as_text=True)
     assert alice.post("/api/tasks/batch-delete", json={"ids": resp.get_json()["ids"]}, headers=HOST).status_code == 204
-    # An admin deletes any.
+    # An owner of the main space deletes any: alice, an admin (admins:owns).
     theirs = new(alice, title="Bob's, for the admin")
     login(alice, "alice")
     assert alice.delete(f"/api/tasks/{theirs['id']}", headers=HOST).status_code == 204

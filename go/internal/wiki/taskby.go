@@ -43,23 +43,25 @@ func (wk *Wiki) KnownTask(t *Task) bool {
 	return wk.seenBy.set[taskKey(t)]
 }
 
-// MayChangeComment: with users a comment is its author's: only they edit or
-// delete it (an admin may delete any). One by no one (from before users)
-// is anyone's.
-func (wk *Wiki) MayChangeComment(user Asker, c Comment, deleting bool) bool {
+// MayChangeComment: with users a comment on the task t is its author's:
+// only they edit or delete it, and its space's owners delete any
+// (OwnsTasksAt; an admin only as one of them). One by no one (from before
+// users) is anyone's.
+func (wk *Wiki) MayChangeComment(user Asker, t *Task, c Comment, deleting bool) bool {
 	s := wk.Settings()
-	return s.Users == nil || c.By == "" || c.By == user.Name || deleting && s.IsAdmin(user.Name)
+	return s.Users == nil || c.By == "" || c.By == user.Name || deleting && wk.OwnsTasksAt(user, wk.OwnerPlace(t.Owner))
 }
 
 // ErrNotYourComment: what a change to someone else's comment answers (403).
 var ErrNotYourComment = RefuseAs(RefusedReadOnly, msgTaskCommentNotYours)
 
-// othersCommentsKept: a write that sends the comments of the task id
+// othersCommentsKept: a write that sends the comments of the task t
 // whole (the undo of a comment's delete or edit) changes only the sender's
 // own: every comment of someone else's was there with that text (in old, or
 // taken out of that task before: RememberBy), and none of theirs is
-// dropped, but by an admin.
-func (wk *Wiki) othersCommentsKept(user Asker, id string, old, now []Comment) error {
+// dropped, but by its space's owners (MayChangeComment).
+func (wk *Wiki) othersCommentsKept(user Asker, t *Task, old, now []Comment) error {
+	id := t.ID
 	if wk.Settings().Users == nil {
 		return nil
 	}
@@ -84,7 +86,7 @@ func (wk *Wiki) othersCommentsKept(user Asker, id string, old, now []Comment) er
 		if c.By == "" || c.By == user.Name {
 			continue
 		}
-		if n, there := sent[c.ID]; !there && !wk.MayChangeComment(user, c, true) || there && (n.By != c.By || n.Text != c.Text) {
+		if n, there := sent[c.ID]; !there && !wk.MayChangeComment(user, t, c, true) || there && (n.By != c.By || n.Text != c.Text) {
 			return ErrNotYourComment
 		}
 	}

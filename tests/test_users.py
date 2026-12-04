@@ -901,7 +901,7 @@ class TestAuthors:
                           headers=HOST).status_code == 403
 
     def test_an_undo_keeps_the_names_zone_has_seen(self, client, users, monkeypatch):
-        monkeypatch.setattr(settings, "USER_SETTINGS", {"bob": {"role": "admin"}})   # an admin deletes anyone's comment
+        monkeypatch.setattr(settings, "USER_SETTINGS", {"bob": {"role": "admin"}})   # an owner of the main space (admins:owns) deletes anyone's comment
         login(client, "alice", "alice-pw")
         task = self.shared_task(client, title="Call Sam")
         task = client.post(f"/api/tasks/{task['id']}/comments", json={"text": "Left a message"}, headers=HOST).get_json()
