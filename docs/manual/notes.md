@@ -74,7 +74,7 @@ Links that pointed to the note now point to the new page.
 The page's history shows the move as "Moved from Notes".
 
 With users, a note moved to a folder outside your private folder can be seen by more people:
-everyone for a shared folder, the members for a group's folder.
+everyone in the main space for a shared folder, the space's members for a space's folder.
 
 ### Append to page
 

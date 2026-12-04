@@ -15,9 +15,9 @@ In it:
 | Folders | Ordinary folders: a page's folder is the part of its name before the last `/` | Folders |
 | Notes | `2026-03-24_18-50-08_call-anna.md` at the top, or in your private folder with users | Markdown |
 | Private pages | `spaces/~<you>/`, with users | Markdown |
-| A group's pages | `spaces/<name>/` | Markdown |
-| Uploads | `_assets/` at the top (a private page's in `spaces/~<you>/_assets/`, a group's in `spaces/<name>/_assets/`) | The files as uploaded |
-| Tasks | `_tasks/` (your private ones in `spaces/~<you>/_tasks/`, a group's lists in `spaces/<name>/_tasks/`) | JSON |
+| A space's pages | `spaces/<name>/` | Markdown |
+| Uploads | `_assets/` at the top (a private page's in `spaces/~<you>/_assets/`, a space's in `spaces/<name>/_assets/`) | The files as uploaded |
+| Tasks | `_tasks/` (your private ones in `spaces/~<you>/_tasks/`, a space's lists in `spaces/<name>/_tasks/`) | JSON |
 | History | `.git/` | A git repository |
 | The data format | `.zone-format` | A number, in git |
 | Zonewiki's own state | `.zone/` | Settings and indexes, kept out of git |
@@ -28,7 +28,8 @@ A page is a `.md` file and nothing more.
 Its first `# Heading` is its title, and links between pages are `[[wikilinks]]` in the text.
 An image or file you upload goes into an `_assets/` folder and the page links to it by name.
 
-Who sees a page is decided by where it is kept: `spaces/~<you>/` is yours, `spaces/<name>/` is that group's, and everything else is shared (see [Teams](teams.md)).
+Who sees a page is decided by where it is kept: `spaces/~<you>/` is yours, `spaces/<name>/` is that space's, and everything else is the main space's (see [Teams](teams.md)).
+Who is in each space is kept in `.zone/spaces/`, a file for each (`main` for the main space), outside the history.
 With users, anything else in `spaces/`, anything in a folder `private/` or `groups/` at the top, and a page named `spaces`, `private` or `groups` there, is seen by no one.
 
 ### Tasks
@@ -120,8 +121,7 @@ Changes not committed yet aren't in it.
 
 > [!WARNING]
 > A git remote has no `.zone/`: no users, no passwords, no settings.
-> A clone of a wiki with users won't start without its `config` (nor with an empty one), so keep a copy of `.zone/` beside the remote.
-> To run it without a login on purpose instead: `zonewiki config set no-login yes`.
+> A clone of a wiki with users won't start without its `config`, and without `.zone/spaces/` no one sees the main space or any space, so keep a copy of `.zone/` beside the remote.
 > Without `secret_key` everyone signs in again, and without `grants` every assistant connects again.
 
 ### What a backup needn't hold

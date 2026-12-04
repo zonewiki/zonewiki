@@ -211,13 +211,13 @@ With several users, a list is in a place, as a page is, and **For** in **New lis
 | For | Who sees it and its tasks |
 |-----|---------------------------|
 | **Everyone who uses this wiki** | everyone |
-| **@dev: its members see it** (one of your groups, 👥) | the group's members; the list is kept in the group's folder |
+| **dev: its members see it** (one of your spaces, by its title, 👥) | the space's members; the list is kept in the space's folder |
 | **Only you** (🔒) | you alone |
 
 Whoever sees a list sees and changes its tasks.
 A task is as private as its list: moving a private task to a shared list asks first, because it can't be made private again.
-**Make shared…** in a private list's ⋯ menu shares the list with its tasks, with everyone or one of your groups; there is no way back.
-**Who sees it…** moves a shared list to everyone or to one of your groups, its tasks with it.
+**Make shared…** in a private list's ⋯ menu shares the list with its tasks, with everyone or one of your spaces; there is no way back.
+**Who sees it…** moves a shared list to everyone or to one of your spaces, its tasks with it.
 Moving a task to a list that fewer people see is only for who made it or an admin.
 The full rules are in [Private lists](../spec/tasks.md#private-lists), [A group's lists](../spec/tasks.md#a-groups-lists) and [Teams](teams.md).
 

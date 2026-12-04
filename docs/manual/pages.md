@@ -15,7 +15,7 @@ Pages can live in **folders**.
 `projects/garden-shed.md` is the page `projects/garden-shed`, and you link to it by that name.
 A folder needs no setting up: it exists as soon as a page is in it.
 Some folders are special when your wiki has several users:
-`spaces/~<you>/` holds pages only you see, and `spaces/<name>/` holds a group's pages (see [Teams](teams.md)).
+`spaces/~<you>/` holds pages only you see, and `spaces/<name>/` holds a space's pages, seen by its members (see [Teams](teams.md)); everything else is the main space's, at first everyone's.
 Anything else in `spaces/`, anything in a folder `private/` or `groups/` at the top, and a page named `spaces`, `private` or `groups` there, is seen by no one.
 
 Because pages are plain files, you can also edit them in any text editor on disk.
@@ -41,7 +41,7 @@ At the top of every page are its title, an **Edit** button (or press `e`) and a 
 | **Delete…** | deletes the page after asking (also Ctrl+Delete) |
 
 Under the title, a row shows the page's tags, a **tldr** switch for its summary, and when it last changed (**Changed 3 days ago**; point at it for the day and time).
-A private page shows 🔒 beside its title, a group's page 👥 and the group's name.
+A private page shows 🔒 beside its title, a space's page 👥 and the space's name.
 
 ### Copying a link
 
@@ -209,7 +209,7 @@ It's an ordinary page: put on it whatever helps you find your way, such as links
 While it has nothing on it but its title, it shows a **Getting started** box ([A new wiki](getting-started.md#a-new-wiki)).
 It can't be renamed or deleted.
 
-With several users, your private home (`spaces/~<you>/index`) and each group's home (`spaces/<name>/index`) work the same way.
+With several users, your private home (`spaces/~<you>/index`) and each space's home (`spaces/<name>/index`) work the same way.
 Zonewiki makes each the first time you open it.
 
 ## Frontmatter

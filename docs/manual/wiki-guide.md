@@ -80,7 +80,7 @@ How this wiki is kept. Follow it when you write here, and ask me when it doesn't
 ## What stays private
 
 - Anything about health, money, family or a person's private life goes under my private folder.
-- Never copy text from a private page or a group's page into a shared one without asking.
+- Never copy text from a private page or a space's page into a shared one without asking.
 
 ## Tags
 

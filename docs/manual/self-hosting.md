@@ -406,6 +406,17 @@ Your wiki is never touched by an update: it lives in its own folder.
 
 The version is shown in the shortcuts list (press `?`).
 
+### A wiki from before spaces
+
+A wiki with users that kept private pages in `private/<user>/` and groups' pages in `groups/<group>/` is moved at the first start of a Zonewiki with spaces, in one commit:
+`private/<user>/` becomes `spaces/~<user>/`, and `groups/<group>/` becomes `spaces/<group>/`, a space whose member list names the group, with the group's owners as its owners.
+The main space gets its member list, everyone in it and the admins its owners.
+Links to the moved pages and files follow; the old addresses lead nowhere.
+
+To see beforehand what the start will do, run `zonewiki upgrade --dry-run` on the server (with the container: `docker compose run --rm --no-deps zonewiki /app/zonewiki upgrade --dry-run`); it changes nothing.
+Where something is in the way (a folder in `spaces/` already, a name in capitals), Zonewiki doesn't start, and says what to rename.
+[The move into spaces/](../spec/deployment.md#the-move-into-spaces) has the full rules.
+
 ## The commands an admin uses
 
 | Command | What it does |
@@ -429,6 +440,9 @@ The version is shown in the shortcuts list (press `?`).
 | `./run.sh user remove NAME` | Remove a user; their private pages stay on disk |
 | `./run.sh user list` | The users, their roles and who has a token |
 | `./run.sh group list` | The groups and who is in each |
+| `./run.sh space list` | The spaces, the main one first, and their member lists |
+| `./run.sh space add NAME +anna:owns +@dev` | Make a space |
+| `./run.sh space members NAME +bob -anna` | Change a space's member list (`main`: the main space) |
 | `./run.sh export > FILE` | The whole wiki in one file, to move it ([Moving to another Zonewiki](your-data.md#moving-to-another-zonewiki)) |
 | `./run.sh import < FILE` | The wiki from such a file, into an empty wiki folder |
 

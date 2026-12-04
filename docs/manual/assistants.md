@@ -120,7 +120,7 @@ What each line holds: The OAuth log, under [Connecting with OAuth](../spec/mcp.m
 
 An assistant acts on behalf of the user who connected it.
 It sees the pages and tasks you see and changes what you may change: no more.
-With users, another user's private pages don't exist for it, and a group's pages only if you are in the group (see [Teams](teams.md)).
+With users, another user's private pages don't exist for it, and a space's pages only if you are in the space (see [Teams](teams.md)).
 If you are a viewer, your assistant only reads.
 
 Every change it makes is a commit in your name, marked as an assistant's, and you can undo it ([An assistant's changes](#an-assistants-changes)).

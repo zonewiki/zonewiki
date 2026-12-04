@@ -70,7 +70,7 @@ On a narrow window the bar scrolls sideways.
 Use the arrow keys and Enter or Tab to pick one, Esc to close the list.
 
 With several users the list adapts to where you are writing.
-On a private page it ends with **New private page: …**, and on a group's page it starts with **New page for @group: …**.
+On a private page it ends with **New private page: …**, and on a space's page it starts with **New page for @name: …**.
 On a shared page your private pages aren't offered, since others couldn't follow the link.
 
 ### Emoji

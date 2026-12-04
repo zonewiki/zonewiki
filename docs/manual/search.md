@@ -153,8 +153,8 @@ On a public wiki, visitors see whether an assistant or a visitor made the change
 
 In a wiki with users, the line also says whose a result is:
 a 🔒 for your private pages and tasks (`🔒 Private/ideas · …`, `🔒 Tasks › …`),
-a 👥 and the group's name for a group's pages (`👥 dev · …`) and for the tasks of a group's list.
-What everyone sees has no sign.
+a 👥 and the space's name for a space's pages (`👥 dev · …`) and for the tasks of a space's list.
+What the main space holds has no sign.
 
 ### Open a page result
 
@@ -179,11 +179,11 @@ Search only ever shows you what you may see.
 In a wiki with users:
 
 - your private pages, notes and tasks are found by you, and by nobody else;
-- a group's pages are found by its members, and by nobody else;
+- a space's pages are found by its members, and by nobody else;
 - what you can't see doesn't affect your results in any way, not even their order.
 
-An admin finds no more than anyone else: not other users' private pages, and not the pages of groups they're not in.
-[Teams](teams.md) explains private pages and groups.
+An admin finds no more than anyone else: not other users' private pages, and not the pages of spaces they're not in.
+[Teams](teams.md) explains private pages and spaces.
 
 ### Search while sharing your screen
 
