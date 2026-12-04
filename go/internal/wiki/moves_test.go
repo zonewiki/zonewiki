@@ -672,7 +672,8 @@ func TestAFolderMoveRepointsLinksOnlyInTheSpaceItEnters(t *testing.T) {
 }
 
 // A note's Move to wiki and its Append to page take the links to it along
-// in the space it goes to alone.
+// in the space it goes to, ops, and not in dev, far or the main space,
+// whose readers don't all see ops.
 func TestANotesMoveRepointsLinksOnlyInTheSpaceItGoesTo(t *testing.T) {
 	for _, appendIt := range []bool{false, true} {
 		wk := moveWiki(t)
@@ -708,8 +709,9 @@ func TestANotesMoveRepointsLinksOnlyInTheSpaceItGoesTo(t *testing.T) {
 	}
 }
 
-// A task's [[page]] follows a move in the space the page enters alone: a
-// task of far, which alice isn't in, keeps the old address.
+// A task's [[page]] follows a move into ops in ops: a task of far, which
+// alice isn't in, and one of dev, whose members don't all see ops, keep
+// the old address.
 func TestATasksLinkFollowsAMoveOnlyInTheSpaceThePageEnters(t *testing.T) {
 	wk := moveWiki(t)
 	alice, bob := AsUser("alice"), AsUser("bob")

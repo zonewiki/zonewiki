@@ -247,7 +247,7 @@ the page view's ⋯ menu has **Rename…**, which opens a dialog (`#page-rename-
 
 - The form has a single text input pre-filled with the current slug, and a "Rename" submit button.
 - On submit, it POSTs to `POST /rename/<slug>` with field `new_name` (human-readable name accepted, converted to slug server-side).
-- The server renames the file (`<old>.md` → `<new>.md`), re-points the links to it in the space it is in afterwards and in the renamer's personal space (see Links, below), then redirects to `/page/<new-slug>`.
+- The server renames the file (`<old>.md` → `<new>.md`), re-points the links to it wherever every reader sees where it is now (see Links, below), then redirects to `/page/<new-slug>`.
 - Renaming `index` is forbidden: the server returns 400 if the old slug is `index`.
 - An unchanged or empty name goes back without an error.
 
@@ -269,15 +269,19 @@ and text the page held that wasn't committed yet is committed first (`Save <slug
 
 ### Links
 
-When a page is renamed, the links to it are re-pointed on the pages and in the tasks of the space it is in afterwards and of the mover's personal space, and nowhere else (`moveWithLinks`, `linksInto` in `go/internal/wiki/pages.go`; Who may move a page to another space in `docs/spec/users.md`): for a rename inside one space, every link of that space;
-for a move to another space, those of the space it enters;
-and either way those of the mover's own personal space, which only they read and write, so that their own notes, pages and tasks keep working links.
-A link on a page or in a task of any other space, the space it left among them, keeps the old name and leads to no page, for everyone alike:
-rewritten, it would tell that space's readers where the page went (the name of a space they may not know), and be written in the mover's name where the mover may not write.
+When a page is renamed, the links to it are re-pointed on every page and in every task whose readers all see where the page is now, and nowhere else (`moveWithLinks`, `linksInto` in `go/internal/wiki/pages.go`, which asks `Place.Within`; Who may move a page to another space in `docs/spec/users.md`):
+for a rename inside the main space, those of the main space, of every user's personal space and of each space whose members all see the main space;
+for a rename inside another space, or a move into one, those of that space, of its members' personal spaces and of each other space whose members all see it;
+and always those of the mover's own personal space, which only they read, so that their own notes, pages and tasks keep working links.
+A link on a page or in a task of any other space keeps the old name and leads to no page, for everyone alike:
+the space the page left, for a move to fewer people, and any space one of whose readers doesn't see where it went;
+rewritten, it would tell that space's readers where the page went (the name of a space they may not know).
+A space no one reads (a removed user's personal space) is written by no move.
+A narrowed connection (one given less than its user: Connections given less to see in `docs/spec/mcp.md`) re-points links only in the places it sees, so it writes nowhere its user didn't give it.
 A folder's move, a note's Move to wiki and Append to page (links to the note, at the section) follow the same rule. Of the links re-pointed:
 
 - `[[Old Name]]` / `[[Old Name|Label]]` — matched by comparing the raw or slugified page name to the old slug; only the page-name part is replaced, the `|Label` is kept.
-- **A link keeps its words where not all its readers see the page** (`keepWords`): its readers are those of the space the page entered, who all see it, so a move never needs it;
+- **A link keeps its words where not all its readers see the page** (`keepWords`): its readers, wherever a link follows, all see where the page went, so a move never needs it;
   the move into `spaces/` does (The move into spaces/ in `docs/spec/deployment.md`), where `[[Old Name]]` on a page whose readers don't all see where the page is now becomes `[[spaces/dev/new-name|Old Name]]`,
   since those who don't see the target read the link as plain text (Wikilinks in `docs/spec/rendering.md`), which would otherwise be the new path of a page in a place they don't see.
   A task's links count as its list's space's.

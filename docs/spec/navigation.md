@@ -631,7 +631,7 @@ A page that already linked to the note (its link now following) opens the moved 
 
 #### What the move does
 
-It is a rename underneath: links to the note follow in the space it goes to and in the mover's personal space, as a rename's (Links in `docs/spec/editor.md`), one commit `Promote <old> to <new>` (text the note held that wasn't committed yet is committed first, `Save <note>`, as before a rename), which the history calls "Moved from Notes".
+It is a rename underneath: links to the note follow on every page and in every task whose readers all see where it went, as a rename's (Links in `docs/spec/editor.md`), one commit `Promote <old> to <new>` (text the note held that wasn't committed yet is committed first, `Save <note>`, as before a rename), which the history calls "Moved from Notes".
 
 ### Append to page
 
@@ -647,7 +647,7 @@ its frontmatter tags join the page's (`mdtext.AddFrontmatterTags`, adding the li
 The section goes at the end of the page,
 the note is deleted (so Deleted Pages can restore it),
 and links to it point at the section (`referenceWrites`, `taskReferences` → `RewritePageLinks(…, section)`: a link with its own `#anchor` keeps it, since the note's headings keep their text),
-pages and tasks alike, those of the page's space and the mover's personal space (elsewhere they keep the note's name, as a move's do: Links in `docs/spec/editor.md`),
+pages and tasks alike, wherever every reader sees the page appended to (elsewhere they keep the note's name, as a move's do: Links in `docs/spec/editor.md`),
 in one commit `Append <note> to <page>` (the note's text not committed yet first, `Save <note>`);
 the page's history calls it "Note appended".
 What the page held that wasn't in git yet gets its own commit first ("Save <page>"), as the note's does, by the dialog as by an assistant's `file_note` (`AppendQuicknote` keeps both: `keepPending`), so the append's commit holds the append alone.
