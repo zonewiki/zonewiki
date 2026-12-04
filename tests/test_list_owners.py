@@ -268,3 +268,18 @@ def test_an_admin_who_only_writes_in_the_space_manages_none_of_it(client, garden
     assert client.delete(f"/api/tasks/{t}/comments/{c}", headers=HOST).status_code == 403
     assert client.delete(f"/api/tasks/{t}", headers=HOST).status_code == 403
     assert "Soak them first" in space_tasks(garden["wiki"])
+
+
+def test_a_general_made_by_a_members_restore_is_not_theirs(client, garden):
+    """dave restores a task of garden whose list is gone: garden's general
+    is made for it, and it is its space's owners', not his."""
+    sign_in(client, "dave")
+    snap = {"id": "r-1", "title": "Mulch", "list": "long-gone", "space": "garden"}
+    assert client.post("/api/tasks/restore", json={"tasks": [snap]}, headers=HOST).status_code == 201
+    general = next(l for l in space_registry(garden["wiki"])["lists"] if l["name"] == "general")
+    assert "owners" not in general, general
+    resp = client.post("/tasks/rename-list", data={"list": "garden/general", "new_name": "daves"}, headers=HOST)
+    assert resp.status_code == 403, resp.headers.get("Location")
+    sign_in(client, "bob")
+    resp = client.post("/api/tasks/settings", json={"list": "garden/general", "set": {"limit": "3"}}, headers=HOST)
+    assert resp.status_code == 200, resp.get_data(as_text=True)

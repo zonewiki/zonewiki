@@ -552,7 +552,7 @@ func (sv *Server) apiRestore(w http.ResponseWriter, r *http.Request) error {
 		restored = append(restored, t)
 	}
 	if len(restored) > 0 {
-		also, err := sv.ensureGenerals(user, generals)
+		also, err := sv.ensureGenerals(generals)
 		if err != nil {
 			return err
 		}
@@ -643,7 +643,7 @@ func (sv *Server) apiImport(w http.ResponseWriter, r *http.Request) error {
 	ids := plan.ids
 	sv.wk.NoteBrought(user.Name, ids) // the undo deletes them again (mayDeleteTask)
 	if len(ids) > 0 {
-		also, err := sv.ensureGenerals(user, plan.generals)
+		also, err := sv.ensureGenerals(plan.generals)
 		if err != nil {
 			return err
 		}
@@ -662,12 +662,12 @@ func (sv *Server) apiImport(w http.ResponseWriter, r *http.Request) error {
 // ensureGenerals: the lists "general" of the places owners (the main
 // space's, a space's) made where there is none, under the task files' lock,
 // which the caller holds: where a restore's or an import's tasks whose list
-// is gone go (PlaceSnapshot), each managed by user, who brings them. The
-// registries written.
-func (sv *Server) ensureGenerals(user asker.Asker, owners map[wiki.Owner]bool) ([]string, error) {
+// is gone go (PlaceSnapshot), each its space's owners' (EnsureGeneralLocked),
+// not the one who brings them. The registries written.
+func (sv *Server) ensureGenerals(owners map[wiki.Owner]bool) ([]string, error) {
 	var paths []string
 	for _, o := range slices.Sorted(maps.Keys(owners)) {
-		path, err := sv.wk.EnsureGeneralLocked(o, user.Name)
+		path, err := sv.wk.EnsureGeneralLocked(o)
 		if err != nil {
 			return nil, err
 		}

@@ -25,7 +25,7 @@ func makeGeneral(t *testing.T, wk *Wiki, owner Owner) {
 		}
 		return
 	}
-	if _, err := wk.EnsureGeneralLocked(owner, ""); err != nil {
+	if _, err := wk.EnsureGeneralLocked(owner); err != nil {
 		t.Fatal(err)
 	}
 }

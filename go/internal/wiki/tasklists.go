@@ -953,12 +953,12 @@ func generalRef(owner Owner) string {
 }
 
 // EnsureGeneralLocked: the list "general" of the place owner, made when
-// there is none of that name (GeneralFor said it can be), a space's
-// managed by the user named by (as one who makes a list is), the main
-// space's by its admins: where a task of that place goes that loses its
-// list (with users). Returns the registry's path when it was written, ""
-// when it wasn't.
-func (wk *Wiki) EnsureGeneralLocked(owner Owner, by string) (string, error) {
+// there is none of that name (GeneralFor said it can be), with no owners
+// of its own: its space's owners manage it (CanManageList), not the member
+// whose restore or import made it. Where a task of that place goes that
+// loses its list (with users). Returns the registry's path when it was
+// written, "" when it wasn't.
+func (wk *Wiki) EnsureGeneralLocked(owner Owner) (string, error) {
 	reg, err := wk.TaskFiles.ReadListsStrict(owner)
 	if err != nil {
 		return "", err
@@ -969,11 +969,7 @@ func (wk *Wiki) EnsureGeneralLocked(owner Owner, by string) (string, error) {
 	if _, ok := wk.GeneralFor(owner); !ok {
 		return "", RefuseAs(RefusedConflict, msgListsChanged)
 	}
-	general := &taskfiles.List{Name: GeneralListName, Settings: map[string]string{}}
-	if _, space := owner.Group(); space && by != "" {
-		general.SetOwners([]string{by})
-	}
-	reg.Lists = append(reg.Lists, general)
+	reg.Lists = append(reg.Lists, &taskfiles.List{Name: GeneralListName, Settings: map[string]string{}})
 	paths, err := wk.TaskFiles.WriteListsOf(owner, reg)
 	if err != nil || len(paths) == 0 {
 		return "", err
