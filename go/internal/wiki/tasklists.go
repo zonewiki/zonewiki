@@ -237,6 +237,20 @@ func (wk *Wiki) ListOnPage(ref, page string, lists map[string]ListInfo) (ListInf
 // its space's.
 func (wk *Wiki) listsHome(page string) Owner { return wk.PlaceOf(page).listsOwner() }
 
+// ListRefsOn: the addresses of lists as page writes them (ListRefOn): a
+// list of the page's space by its name alone, the main space's from another
+// space's page main/<name>; sorted. What the editor offers for an embed's
+// list= on that page, so that what it writes shows the list picked.
+func (wk *Wiki) ListRefsOn(page string, lists map[string]ListInfo) []string {
+	home := wk.listsHome(page)
+	refs := make([]string, 0, len(lists))
+	for _, l := range lists {
+		refs = append(refs, ListRefOn(l.Owner, l.Name, home))
+	}
+	slices.Sort(refs)
+	return refs
+}
+
 // ListHomeOf: the space a plain list name is read in on page, as an
 // address names it (ListSpace: main, private, a space's name): what the
 // browser reads its embeds' filter words in.

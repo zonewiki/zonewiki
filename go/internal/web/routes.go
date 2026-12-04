@@ -8,7 +8,6 @@ import (
 	"errors"
 	"html/template"
 	"io"
-	"maps"
 	"net/http"
 	"net/url"
 	"os"
@@ -343,7 +342,7 @@ type editView struct {
 	LinkOn                      string   // the page whose link to this missing one SameName's buttons re-point
 	LeftDraft                   *leftDraftView
 	Paste                       *pasteHintView // after Move to wiki (pasteHint)
-	TaskLists                   []string       // the lists there are, for the Task list dialog
+	TaskLists                   []string       // the lists there are as this page names them, for the Task list dialog
 	BreadcrumbHTML, TasksHTML   template.HTML
 }
 
@@ -485,7 +484,7 @@ func (sv *Server) editViewOf(rq *wiki.Req, a *editAsked, left *leftDraftView) *e
 		CanRename: editable && !sv.wk.IsProtected(slug) && rq.User.Name != wiki.Visitor, CanDelete: editable && !sv.wk.IsProtected(slug) && rq.User.Name != wiki.Visitor,
 		Git: sv.wk.Cfg.GitEnabled, LeftDraft: left,
 		PrivateOffer: offer.private, OfferGroup: offer.group, OfferOn: offer.on, SameName: offer.sameName, LinkOn: q.Get("on"), Paste: sv.pasteHint(rq, q.Get("paste"), q.Get("copied") == "1"),
-		TaskLists:      slices.Sorted(maps.Keys(rq.TaskLists(sv.wk))),
+		TaskLists:      sv.wk.ListRefsOn(slug, rq.TaskLists(sv.wk)),
 		BreadcrumbHTML: sv.buildBreadcrumb(rq, slug, a.title, "", "", extra),
 		TasksHTML:      sv.editorTasksHTML(rq, slug)}
 	if v.CanRename {

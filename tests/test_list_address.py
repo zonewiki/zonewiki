@@ -137,3 +137,19 @@ def test_an_assistant_names_a_list_by_its_address(client, wiki):
     assert titles(client, list="recipes/todo") == ["Fix the oven", "Recipes todo"]
     assert "renamed" in mcp(client, "rename_task_list", list="dev/todo", new_name="backlog", summary="x").lower()
     assert titles(client, list="dev/backlog") == ["Dev todo"] and titles(client, list="todo") == ["Main todo"]
+
+
+def editor_lists(client, slug):
+    """The lists the editor's Task list dialog offers for list= on slug."""
+    body = client.get(f"/edit/{slug}", headers=HOST).get_data(as_text=True)
+    m = re.search(r'<datalist id="task-settings-lists-editor">(.*?)</datalist>', body, re.S)
+    return sorted(html.unescape(v) for v in re.findall(r'<option value="([^"]*)">', m.group(1)))
+
+
+def test_the_editor_offers_lists_as_the_page_names_them(client, wiki):
+    """The Task list dialog offers each list by the address its page reads
+    it by: on a page of dev, todo is dev's and the main space's is
+    main/todo, so what it writes into [[tasks: list=…]] shows the list
+    picked."""
+    assert editor_lists(client, "spaces/dev/plan") == ["main/todo", "private/todo", "recipes/todo", "todo"]
+    assert editor_lists(client, "board") == ["dev/todo", "private/todo", "recipes/todo", "todo"]
