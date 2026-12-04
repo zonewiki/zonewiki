@@ -159,10 +159,10 @@ func (wk *Wiki) writeSpaceFiles(m *spacesMove) error {
 		}
 	}
 	defer wk.takeSpacesNow()
-	if _, err := wk.writeGroupFirstLists(m.Spaces); err != nil {
+	if _, err := wk.writeGroupFirstLists(m.Spaces, m.Upgrade); err != nil {
 		return err
 	}
-	if err := wk.writeMainSpace(""); err != nil {
+	if err := wk.writeMainSpace("", m.Upgrade); err != nil {
 		return fmt.Errorf("%s can't be written (%v), so nothing is moved into spaces/; mend it (the folder, its owner, the disk) and start again",
 			spaceFileName(mainSpaceFile), err)
 	}
@@ -172,7 +172,7 @@ func (wk *Wiki) writeSpaceFiles(m *spacesMove) error {
 // writeGroupFirstLists: each space of spaces (its name → the entries as
 // written) given its first list where it has no file (writeFirstList), A–Z,
 // up to the first that can't be: the names of the files it wrote.
-func (wk *Wiki) writeGroupFirstLists(spaces map[string][]string) ([]string, error) {
+func (wk *Wiki) writeGroupFirstLists(spaces map[string][]string, mendEmpty bool) ([]string, error) {
 	var wrote []string
 	for _, g := range SortedKeys(spaces) {
 		var entries []SpaceEntry
@@ -183,7 +183,7 @@ func (wk *Wiki) writeGroupFirstLists(spaces map[string][]string) ([]string, erro
 			}
 			entries = append(entries, e)
 		}
-		written, err := wk.writeFirstList(g, entries)
+		written, err := wk.writeFirstList(g, entries, mendEmpty)
 		if written {
 			wrote = append(wrote, g)
 		}
@@ -196,11 +196,12 @@ func (wk *Wiki) writeGroupFirstLists(spaces map[string][]string) ([]string, erro
 
 // writeFirstList: the space name's first member list, entries, written
 // into its file with its line in .zone/spaces.log by Zonewiki, where it
-// has no file or an empty one (its write cut off); one there that says
-// just that (sameFirstList: a step done before) is left as it is, and any
-// other is an error saying what to mend. Whether it wrote the file. Not
-// taken up: the caller's to do.
-func (wk *Wiki) writeFirstList(name string, entries []SpaceEntry) (bool, error) {
+// has no file, or an empty one where mendEmpty (the upgrade's own write
+// cut off, writeMainSpace); one there that says just that (sameFirstList:
+// a step done before) is left as it is, and any other is an error saying
+// what to mend. Whether it wrote the file. Not taken up: the caller's to
+// do.
+func (wk *Wiki) writeFirstList(name string, entries []SpaceEntry, mendEmpty bool) (bool, error) {
 	words, err := memberWords(entries)
 	if err != nil {
 		return false, err
@@ -210,7 +211,7 @@ func (wk *Wiki) writeFirstList(name string, entries []SpaceEntry) (bool, error) 
 		return false, fmt.Errorf("%s can't be written (%v): mend it and start again", spaceFileName(name), err)
 	}
 	defer unlock()
-	if _, err := os.Lstat(file); err == nil && spaceFileEmpty(file) {
+	if _, err := os.Lstat(file); err == nil && mendEmpty && spaceFileEmpty(file) {
 		Logf("%s is empty, as a write of it cut off leaves it: written again with its first list", spaceFileName(name))
 	} else if err == nil {
 		if sameFirstList(readSpace(file, name), entries) {
@@ -253,10 +254,9 @@ func (wk *Wiki) spaceFileLines(m *spacesMove) []string {
 }
 
 // mainSpaceFileThere: the main space has a file (one that can't be read
-// too), which the upgrade leaves as it is; but an empty one, a write cut
-// off, which the upgrade writes again (writeMainSpace).
+// too, and an empty one), which the upgrade leaves as it is but an empty
+// one of its own (writeMainSpace).
 func (wk *Wiki) mainSpaceFileThere() bool {
-	path := wk.StatePath(spaceFilesDir, mainSpaceFile)
-	_, err := os.Lstat(path)
-	return !errors.Is(err, os.ErrNotExist) && !spaceFileEmpty(path)
+	_, err := os.Lstat(wk.StatePath(spaceFilesDir, mainSpaceFile))
+	return !errors.Is(err, os.ErrNotExist)
 }

@@ -64,6 +64,7 @@ type spacesMove struct {
 	Kept      []string            `json:"kept,omitempty"`
 	Spaces    map[string][]string `json:"spaces"`
 	Commit    string              `json:"commit,omitempty"`
+	Upgrade   bool                `json:"upgrade,omitempty"` // begun by a start that read a format before spacesFormat
 	left      []string
 	filesKept []string
 	stays     []string
@@ -299,7 +300,7 @@ func (wk *Wiki) mainSpaceAtUpgrade(format int) error {
 	if format >= spacesFormat {
 		return nil
 	}
-	if err := wk.WriteMainSpace(""); err != nil {
+	if err := wk.writeMainSpaceAtStart("", true); err != nil {
 		return fmt.Errorf("%s can't be written (%v), and the wiki's upgrade to spaces writes it: mend it (the folder, its owner, the disk) "+
 			"and start again", spaceFileName(mainSpaceFile), err)
 	}
@@ -364,7 +365,7 @@ func (wk *Wiki) planSpacesMove(s *Settings, format int) (*spacesMove, error) {
 	if err != nil || m != nil {
 		return m, err
 	}
-	m = &spacesMove{Pages: map[string]string{}, Before: map[string]string{}}
+	m = &spacesMove{Pages: map[string]string{}, Before: map[string]string{}, Upgrade: format < spacesFormat}
 	found := m.topVariants(wk)
 	found = append(found, m.scanFormer(wk, FormerUsersFolder(), true)...)
 	found = append(found, m.scanFormer(wk, FormerGroupsFolder(), false)...)
@@ -688,7 +689,7 @@ func (wk *Wiki) usersCame(old, s *Settings, f *settingsfile.File) (*Settings, er
 			wk.groupSpacesWhenUsersCame(m)
 		}
 	}
-	if err := wk.writeMainSpace(""); err != nil {
+	if err := wk.writeMainSpace("", false); err != nil {
 		Logf("%s can't be written (%v): the main space is no one's until it is", spaceFileName(mainSpaceFile), err)
 	}
 	return wk.noshareInFile(s, f)
@@ -705,7 +706,9 @@ func (wk *Wiki) groupSpacesWhenUsersCame(m *spacesMove) {
 	if m.resumed || len(m.stops) > 0 {
 		return
 	}
-	wrote, err := wk.writeGroupFirstLists(m.Spaces)
+	// The users came: no start of the upgrade, so an empty file is
+	// someone's, and stops it.
+	wrote, err := wk.writeGroupFirstLists(m.Spaces, false)
 	for _, g := range wrote { // not one put there since the plan, nor one after the first that can't be written
 		wk.noteDueSpaceFile(g, "")
 	}

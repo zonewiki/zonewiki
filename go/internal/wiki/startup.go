@@ -98,7 +98,7 @@ func (wk *Wiki) mainSpaceOfNewWiki(format int) {
 	if format != 0 || wk.Settings().Users == nil {
 		return
 	}
-	if err := wk.WriteMainSpace(""); err != nil {
+	if err := wk.writeMainSpaceAtStart("", true); err != nil { // format 0: this start makes the wiki
 		Logf("%s can't be written (%v): the main space is no one's until it is", spaceFileName(mainSpaceFile), err)
 	}
 }

@@ -1557,3 +1557,30 @@ func TestMoveToSpacesEmptyJournalAfterTheFoldersMoved(t *testing.T) {
 		}
 	}
 }
+
+// At a due move (the users came, format 2 noted then) no start is the
+// upgrade: a main space's file emptied by hand stays empty, no one's, and
+// an emptied group's first list stops the move with what to do.
+func TestMoveToSpacesDueLeavesAnEmptiedFile(t *testing.T) {
+	for _, file := range []string{mainSpaceFile, "dev"} {
+		wk := oldLayoutWiki(t)
+		users := wk.Settings().Users
+		wk.Settings().Users = nil
+		wk.usersCame(&Settings{}, &Settings{Users: users}, nil)
+		wk.Settings().Users = users
+		if !Exists(wk.spacesDue()) || fileText(t, wk.formatPath()) != "2\n" {
+			t.Fatal("no due move at format 2")
+		}
+		path := wk.StatePath(spaceFilesDir, file)
+		if err := os.WriteFile(path, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		_, err := startMove(t, wk)
+		if text := fileText(t, path); text != "" {
+			t.Errorf("%s written: %q", file, text)
+		}
+		if stops := file != mainSpaceFile; (err != nil) != stops || stops && !strings.Contains(err.Error(), spaceFileName(file)) {
+			t.Errorf("%s: the start: %v", file, err)
+		}
+	}
+}

@@ -663,17 +663,22 @@ var mainFirstList = []SpaceEntry{{everyoneEntry, SpaceWrites}, {adminsEntry, Spa
 // WriteMainSpace: the main space's first list (mainFirstList), written
 // into its file (.zone/spaces/main) with its line in .zone/spaces.log by
 // by ("" for Zonewiki or the host), unless there is a file: one there,
-// also one that can't be read, is left as it is, as its owners' word (but
-// an empty one: writeMainSpace); and taken up. For what makes a wiki with users: a start of a new one, the
-// first user set in the browser or by zonewiki user add, the upgrade of a
-// wiki from before the main space had a list. Without it the main space
-// of a wiki with users is no one's.
-func (wk *Wiki) WriteMainSpace(by string) error {
-	if _, err := os.Lstat(wk.StatePath(spaceFilesDir, mainSpaceFile)); err != nil && !errors.Is(err, os.ErrNotExist) {
+// also one that can't be read or is empty, is left as it is, as its
+// owners' word; and taken up. For what makes a wiki with users: a start
+// of a new one, the first user set in the browser or by zonewiki user
+// add, the upgrade of a wiki from before the main space had a list.
+// Without it the main space of a wiki with users is no one's.
+func (wk *Wiki) WriteMainSpace(by string) error { return wk.writeMainSpaceAtStart(by, false) }
+
+// writeMainSpaceAtStart: WriteMainSpace, an empty file written over where
+// mendEmpty, for a start that is the upgrade (writeMainSpace).
+func (wk *Wiki) writeMainSpaceAtStart(by string, mendEmpty bool) error {
+	path := wk.StatePath(spaceFilesDir, mainSpaceFile)
+	if _, err := os.Lstat(path); err == nil && !(mendEmpty && spaceFileEmpty(path)) || err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
 	defer wk.takeSpacesNow()
-	return wk.writeMainSpace(by)
+	return wk.writeMainSpace(by, mendEmpty)
 }
 
 // writeMainSpace: WriteMainSpace, not taken up: for the reload that brings
@@ -681,15 +686,18 @@ func (wk *Wiki) WriteMainSpace(by string) error {
 // files with the settings it puts in effect, and the move's step, which
 // takes up its files together.
 //
-// All of them write it where the wiki is made or upgraded, so an empty file
-// there is such a write cut off (a kill, before writes were whole): it is
-// written again, and said.
-func (wk *Wiki) writeMainSpace(by string) error {
+// mendEmpty: this start is the upgrade (it read a format before
+// spacesFormat, or goes on with a move that one began), whose own write of
+// the file an empty one is, cut off (a kill, before writes were whole): it
+// is written again, and said. Anywhere else an empty file is someone's
+// doing, left as it is, no one's, which the log says (logUnread).
+func (wk *Wiki) writeMainSpace(by string, mendEmpty bool) error {
 	path := wk.StatePath(spaceFilesDir, mainSpaceFile)
-	if wk.mainSpaceFileThere() {
+	empty := spaceFileEmpty(path)
+	if wk.mainSpaceFileThere() && !(mendEmpty && empty) {
 		return nil
 	}
-	if spaceFileEmpty(path) {
+	if empty {
 		Logf("%s is empty, as a write of it cut off leaves it: written again with the main space's first list, %s",
 			spaceFileName(mainSpaceFile), strings.Join(entryWords(mainFirstList), ", "))
 	}
