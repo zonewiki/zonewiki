@@ -174,20 +174,24 @@ func (wk *Wiki) ClaimUnsaved(user Asker, id string) bool {
 
 // carryTaskFiles: the files of each task a write filed under another
 // owner go with it, from the folder of the space it left into its new
-// space's (TaskFilesFolder; for a task first filed, from the main space's,
-// where its dialog's files waited: ClaimUnsaved), in the write's commit
-// (taskfiles.Store.Carry): copied, and taken away from where they were
-// (moveInto), as the paths it changed, both folders. One that can't be
-// moved is said in the log and stays where it was, seen by no one until
-// it is moved by hand.
+// space's (TaskFilesFolder; for a task first filed, from its dialog's
+// uploader's own space, where its files waited: ClaimUnsaved), in the
+// write's commit (taskfiles.Store.Carry): copied, and taken away from where
+// they were (moveInto), as the paths it changed, both folders. What the
+// folder it goes to has in the way refuses the move before it is written
+// (mayCarryTaskFiles); one that fails all the same (a full disk) stays
+// whole where it was, is said in the log, and goes at the next start
+// (MendTaskFiles).
 func (wk *Wiki) carryTaskFiles(moved []taskfiles.Moved) []string {
 	var paths []string
 	for _, m := range moved {
 		from := m.From
-		if m.New {
-			from = taskmodel.SharedOwner
+		if by := wk.unsavedBy(m.ID); m.New && by != "" {
+			from = taskmodel.UserOwner(by) // its dialog's files, in their uploader's own space
+		} else if m.New {
+			continue
 		}
-		if from == m.To {
+		if TaskFilesFolder(from, m.ID) == TaskFilesFolder(m.To, m.ID) {
 			continue
 		}
 		src := filepath.Join(wk.Cfg.Data, filepath.FromSlash(TaskFilesFolder(from, m.ID)))
@@ -203,39 +207,62 @@ func (wk *Wiki) carryTaskFiles(moved []taskfiles.Moved) []string {
 	return paths
 }
 
-// moveInto moves the files of the folder src into dest, each copied
-// there (over one of that name: while a file is in src, src's is the one
-// that counts) and then taken away from src, so a kill on the way leaves
-// every file whole in one of the two and the next move ends it; src's
-// emptied folders are removed. Not a link (a symlink made on the host,
-// which could lead to another's file): it stays, and is said in the error.
+// moveInto moves the files of the folder src into dest: each copied there
+// first (over one of that name: while a file is in src, src's is the one
+// that counts), and only once all are, taken away from src, its emptied
+// folders with them; a copy that fails takes back the copies made, so the
+// files stay whole where they were. A kill on the way leaves every file
+// whole in src, and the next move ends it. Not a link (a symlink made on
+// the host, which could lead to another's file): it stays, and is said in
+// the error.
 func moveInto(src, dest string) error {
-	var dirs, left []string
+	if filepath.Clean(src) == filepath.Clean(dest) {
+		return nil
+	}
+	var dirs, files, left, made []string
 	err := filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
+		switch {
+		case err != nil:
 			return err
-		}
-		if d.IsDir() {
+		case d.IsDir():
 			dirs = append(dirs, p)
-			return nil
+		case d.Type().IsRegular():
+			files = append(files, p)
+		default:
+			rel, _ := filepath.Rel(src, p)
+			left = append(left, filepath.ToSlash(rel))
+		}
+		return nil
+	})
+	for _, p := range files {
+		if err != nil {
+			break
 		}
 		rel, _ := filepath.Rel(src, p)
-		if !d.Type().IsRegular() {
-			left = append(left, filepath.ToSlash(rel))
-			return nil
+		to := filepath.Join(dest, rel)
+		_, there := os.Lstat(to)
+		if err = copyFile(p, to); err == nil && there != nil {
+			made = append(made, to)
 		}
-		if err := copyFile(p, filepath.Join(dest, rel)); err != nil {
+	}
+	if err != nil {
+		for _, p := range made {
+			_ = os.Remove(p)
+		}
+		return err
+	}
+	for _, p := range files {
+		if err := os.Remove(p); err != nil {
 			return err
 		}
-		return os.Remove(p)
-	})
+	}
 	for i := len(dirs) - 1; i >= 0; i-- {
 		_ = os.Remove(dirs[i]) // fails where something is left
 	}
-	if err == nil && len(left) > 0 {
-		err = fmt.Errorf("%s holds what is no file: %s", src, strings.Join(left, ", "))
+	if len(left) > 0 {
+		return fmt.Errorf("%s holds what is no file: %s", src, strings.Join(left, ", "))
 	}
-	return err
+	return nil
 }
 
 // copyFile copies the file src to dest (its folders made), over a file

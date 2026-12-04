@@ -1059,11 +1059,13 @@ def test_a_new_tasks_files_are_its_uploaders_until_it_is_made(client, wiki):
         out = mcp(client, who, "history")
         assert id not in out and "contract.png" not in out
         assert client.post("/api/tasks", json={"title": "Taken", "id": id}, headers=HOST).status_code in (400, 409)
-    assert (wiki / url[1:]).read_bytes() == PNG and not (wiki / f"_tasks/files/{id}/_assets/mine.png").exists()
+    dialog = wiki / f"spaces/~alice/_tasks/files/{id}/_assets"      # in her own space until the task is made
+    assert (dialog / "contract.png").read_bytes() == PNG and not (dialog / "mine.png").exists() and not (wiki / url[1:]).exists()
     sign_in(client, "alice")
     assert client.post("/api/tasks", json={"title": "Lease", "list": LIST, "id": id}, headers=HOST).status_code == 201
     assert sign_in(client, "carol").get(url, headers=HOST).data == PNG
-    assert f"_tasks/files/{id}/_assets/contract.png" in client.get("/changes", headers=HOST).get_data(as_text=True)
+    # What the dialog uploaded stays her own space's past.
+    assert f"~alice/_tasks/files/{id}" not in client.get("/changes", headers=HOST).get_data(as_text=True)
     assert sign_in(client, "bob").get(url, headers=HOST).status_code == 404
 
 
@@ -1400,3 +1402,103 @@ def test_a_task_back_whose_list_is_gone_stays_in_its_space(client, wiki):
     assert "hiring/general" not in mcp(client, "bob", "list_tags")
     page = client.post("/api/render-notes", json={"notes": ["[[tasks: list=hiring/general]]"]}, headers=HOST).get_data(as_text=True)
     assert SECRET not in page and "offer" not in page.lower()
+
+
+def up(client, data, name, **form):
+    return client.post("/api/upload", data={"file": (io.BytesIO(data), name), **form},
+                       content_type="multipart/form-data", headers=HOST)
+
+
+def test_a_new_tasks_dialog_files_wait_in_its_uploaders_space(client, wiki):
+    """A file attached in a new task's dialog waits in its uploader's own
+    space (never the main space's folder, whose past others read), goes to
+    the task's space when it is made, and what it was in her space before
+    the task was shared is read by nobody in the space it went to."""
+    sign_in(client, "alice")
+    tid = "0a1b2c3d-0000-4000-8000-00000000c0de"
+    assert up(client, b"FIRST", "draft.txt", task=tid).status_code == 200
+    assert (wiki / f"spaces/~alice/_tasks/files/{tid}/_assets/draft.txt").exists() and not (wiki / f"_tasks/files/{tid}").exists()
+    own = client.post("/api/tasks", json={"title": "Mine", "id": tid}, headers=HOST)
+    assert own.status_code == 201 and own.get_json()["private"] is True
+    assert (wiki / f"spaces/~alice/_tasks/files/{tid}/_assets/draft.txt").exists()
+    assert client.put(f"/api/tasks/{tid}", json={"list": LIST, "share": True}, headers=HOST).status_code == 200
+    assert (wiki / f"spaces/hiring/_tasks/files/{tid}/_assets/draft.txt").read_bytes() == b"FIRST"
+    sign_in(client, "carol")
+    assert client.get(f"/_tasks/files/{tid}/_assets/draft.txt", headers=HOST).data == b"FIRST"
+    for text in (client.get("/changes", headers=HOST).get_data(as_text=True), mcp(client, "carol", "history")):
+        assert f"Upload spaces/~alice/_tasks/files/{tid}" not in text and f"Upload _tasks/files/{tid}" not in text
+        assert f"~alice/_tasks/files/{tid}" not in text
+
+
+def test_the_space_a_task_left_keeps_reading_its_files_past(client, wiki):
+    """A main-space task with a file moves into hiring: bob, in the main
+    space only, keeps the main space's past of the file, as he keeps a
+    page's that moved."""
+    sign_in(client, "alice")
+    upload(client, task=IDS["shared"])
+    main = f"_tasks/files/{IDS['shared']}/_assets/offer.png"
+    assert main in mcp(client, "bob", "history")
+    assert client.put(f"/api/tasks/{IDS['shared']}", json={"list": LIST}, headers=HOST).status_code == 200
+    assert (wiki / f"spaces/hiring/{main}").exists() and not (wiki / main).exists()
+    sign_in(client, "bob")
+    assert client.get(f"/{main}", headers=HOST).status_code == 404
+    assert main in client.get("/changes", headers=HOST).get_data(as_text=True)
+    assert main in mcp(client, "bob", "history")
+
+
+def test_a_move_whose_files_cant_go_along_is_refused(client, wiki):
+    """Where a task's files can't be copied into the space it goes to
+    (something there that is no file where a file goes), the move is refused
+    before anything is written: the task and all its files stay."""
+    sign_in(client, "alice")
+    assert up(client, PNG, "a.png", task=IDS["open"]).status_code == 200
+    url = up(client, PNG, "b.png", task=IDS["open"]).get_json()["url"]
+    (wiki / f"_tasks/files/{IDS['open']}/_assets/b.png").mkdir(parents=True)
+    head = git(wiki, "rev-parse", "HEAD")
+    r = client.put(f"/api/tasks/{IDS['open']}", json={"list": "team"}, headers=HOST)
+    assert r.status_code == 409 and "can't go with it" in r.get_data(as_text=True)
+    assert git(wiki, "rev-parse", "HEAD") == head and IDS["open"] in (wiki / FOLDER / "tasks.json").read_text()
+    for name in ("a.png", "b.png"):
+        assert (wiki / f"spaces/hiring/_tasks/files/{IDS['open']}/_assets/{name}").read_bytes() == PNG
+    for who in ("alice", "carol"):
+        assert sign_in(client, who).get(url, headers=HOST).data == PNG
+
+
+def test_a_start_takes_a_tasks_files_to_its_space(client, wiki):
+    """A task's files a start finds outside its space's folder (a carry cut
+    off, or a wiki moved into spaces/ before the files went along, where
+    they lie in the main space's folder and answer no one) go to its space,
+    said in the log and committed; a folder of no task stays."""
+    tid, gone = IDS["open"], "0a1b2c3d-0000-4000-8000-0000000000aa"
+    for rel in (f"_tasks/files/{tid}/_assets/old.png", f"_tasks/files/{gone}/_assets/g.png"):
+        (wiki / rel).parent.mkdir(parents=True)
+        (wiki / rel).write_bytes(PNG)
+    git(wiki, "add", "-A")
+    git(wiki, "commit", "-qm", "Files as an earlier start left them")
+    url = f"/_tasks/files/{tid}/_assets/old.png"
+    assert sign_in(client, "carol").get(url, headers=HOST).status_code == 404
+    client.live.stop()      # the next request starts it again
+    assert sign_in(client, "carol").get(url, headers=HOST).data == PNG
+    assert (wiki / f"spaces/hiring/_tasks/files/{tid}/_assets/old.png").exists() and not (wiki / f"_tasks/files/{tid}").exists()
+    assert (wiki / f"_tasks/files/{gone}/_assets/g.png").exists()
+    assert sign_in(client, "bob").get(url, headers=HOST).status_code == 404
+    assert f"the files of the task {tid} lay in _tasks/files/{tid}/" in client.live.log.read_text()
+    assert not git(wiki, "status", "--porcelain")
+
+
+def test_a_restored_or_imported_task_takes_up_no_other_spaces_files(client, wiki):
+    """A task restored or imported under the id of another space's files
+    (a task deleted for good, a dialog never saved) is skipped, as one whose
+    id is there: it would take those files up."""
+    sign_in(client, "alice")
+    own = client.post("/api/tasks", json={"title": "Renew passport"}, headers=HOST).get_json()
+    up(client, PNG, "passport.png", task=own["id"])
+    assert client.delete(f"/api/tasks/{own['id']}", headers=HOST).status_code == 204
+    sign_in(client, "bob")
+    out = client.post("/api/tasks/import", json={"file": [{"title": "Mine now", "id": own["id"]}], "list": "team"}, headers=HOST).get_json()
+    assert out["added"] == 0 and out["skipped"] == 1
+    restored = client.post("/api/tasks/restore", json={"tasks": [{"title": "Mine now", "id": own["id"], "list": "team"}]}, headers=HOST)
+    assert not (restored.get_json() or [])
+    client.live.stop()
+    assert sign_in(client, "bob").get(f"/_tasks/files/{own['id']}/_assets/passport.png", headers=HOST).status_code == 404
+    assert (wiki / f"spaces/~alice/_tasks/files/{own['id']}/_assets/passport.png").exists()

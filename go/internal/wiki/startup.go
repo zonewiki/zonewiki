@@ -80,6 +80,10 @@ func (wk *Wiki) MakeReady(format int) {
 	if err != nil {
 		Fatal(err)
 	}
+	if wk.Settings().Users != nil {
+		_ = wk.mixedPast() // the past of the tasks' files kept apart, before anything is committed there
+	}
+	wk.MendTaskFiles() // a task's files outside its space's folder go there (taskfilespast.go)
 	wk.ensureHomePage()
 	wk.cleanLeftDrafts()
 	wk.clearImports() // what waited when Zonewiki stopped (imports.go)

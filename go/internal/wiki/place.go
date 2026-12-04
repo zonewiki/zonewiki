@@ -216,7 +216,8 @@ func Everyone() Place { return Place{Kind: OfEveryone} }
 // TaskFilesDir: the folder of the tasks' files in a space's folder, a
 // folder a task (_tasks/files/<id>/_assets/<file>; spaces/dev/_tasks/files/…
 // for a task of dev): a file attached to a task is kept in the task's
-// space (TaskFilesFolder), seen by who sees the task, and goes with it to
+// space (TaskFilesFolder; a new task's dialog's in its uploader's own until
+// the task is made), seen by who sees the task, and goes with it to
 // another space (Wiki.carryTaskFiles). Its address stays this one,
 // /_tasks/files/<id>/_assets/<file>, wherever the task is: the route finds
 // the file by the task (Wiki.keptFolder), so no task's text names a space.
@@ -230,11 +231,16 @@ func TaskFilesFolder(owner Owner, id string) string {
 }
 
 // taskFilesOwner: whose folder the files of the task id are kept in: the
-// task's owner; for an id no task has, the main space's, where the files
-// a new task's dialog sends wait for the task (ClaimUnsaved).
+// task's owner; for an id no task has, its dialog's uploader's own space
+// (ClaimUnsaved), where the files a new task's dialog sends wait for the
+// task and are committed as theirs alone; else the main space's (a task
+// deleted for good there).
 func (wk *Wiki) taskFilesOwner(id string) Owner {
 	if t := wk.TaskFiles.Find(id); t != nil && t.ID == id {
 		return t.Owner
+	}
+	if by := wk.unsavedBy(id); by != "" {
+		return taskmodel.UserOwner(by)
 	}
 	return taskmodel.SharedOwner
 }
@@ -254,16 +260,26 @@ func (wk *Wiki) keptFolder(p Place) (string, bool) {
 // files (_tasks/files/<id> at the top or in spaces/*/), as the file system
 // spells it: an id whose files are there, a deleted task's among them.
 func (wk *Wiki) taskFolderAnywhere(id string) bool {
-	if Exists(filepath.Join(wk.Cfg.Data, filepath.FromSlash(TaskFilesFolder(taskmodel.SharedOwner, id)))) {
-		return true
-	}
-	entries, _ := os.ReadDir(filepath.Join(wk.Cfg.Data, SpacesDir))
-	for _, e := range entries {
-		if e.IsDir() && Exists(filepath.Join(wk.Cfg.Data, SpacesDir, e.Name(), filepath.FromSlash(TaskFilesDir), id)) {
+	for _, folder := range wk.taskFilesFolders() {
+		if _, err := os.Lstat(filepath.Join(wk.Cfg.Data, filepath.FromSlash(folder), id)); err == nil {
 			return true
 		}
 	}
 	return false
+}
+
+// taskFilesFolders: every space's folder of tasks' files that is there
+// (_tasks/files at the top, spaces/<name>/_tasks/files), relative to the
+// wiki, as the file system spells them.
+func (wk *Wiki) taskFilesFolders() []string {
+	out := []string{TaskFilesDir}
+	entries, _ := os.ReadDir(filepath.Join(wk.Cfg.Data, SpacesDir))
+	for _, e := range entries {
+		if e.IsDir() && Exists(filepath.Join(wk.Cfg.Data, SpacesDir, e.Name(), filepath.FromSlash(TaskFilesDir))) {
+			out = append(out, SpacesDir+"/"+e.Name()+"/"+TaskFilesDir)
+		}
+	}
+	return out
 }
 
 // taskFolderRE: a task's id as a folder's name: a uuid as Zonewiki makes them, or

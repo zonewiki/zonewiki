@@ -264,6 +264,18 @@ func TestMoveToSpaces(t *testing.T) {
 			}
 		}
 	}
+	// What the history holds of them in the main space's folder from before
+	// is no one's: every task's files lay there, whatever its space. In a
+	// space's folder it is that space's.
+	for rel, who := range map[string][]string{"_tasks/files/t-alice/_assets/scan.png": nil, "_tasks/files/t-dev/_assets/spec.txt": nil,
+		"_tasks/files/t-shared/_assets/s.txt": nil, "_tasks/files/t-gone/_assets/g.txt": nil,
+		"spaces/dev/_tasks/files/t-dev/_assets/spec.txt": {"alice"}, "spaces/~alice/_tasks/files/t-alice/_assets/scan.png": {"alice"}} {
+		for _, u := range []string{"alice", "bob"} {
+			if got := wk.CanSeeInHistory(AsUser(u), rel); got != slices.Contains(who, u) {
+				t.Errorf("%s reads the past of %s: %v", u, rel, got)
+			}
+		}
+	}
 	// One commit by Zonewiki, after alice's own, with the format in it.
 	log := strings.Split(gitOut(wk, "log", "--format=%an|%s", before+"..HEAD"), "\n")
 	if !slices.Equal(log, []string{"Zonewiki|Move the users' and the groups' folders into spaces/", "alice|Save 2 files in private/alice"}) {

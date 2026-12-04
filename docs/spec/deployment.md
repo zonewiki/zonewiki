@@ -870,6 +870,7 @@ Zonewiki's own state, none of it in git (`.git/info/exclude` has `/.zone/*`, `Ex
 - `watch/<user>.json` — the pages and folders each user watches, what they have seen of them (Watching pages in `docs/spec/navigation.md`), the kinds of mail they turned on (Notifications in `docs/spec/users.md`), the pages that mention them or they were told of (Mentions on pages and Telling someone about a page in `docs/spec/navigation.md`), the task lists they follow and the tasks of them they unfollowed (Following a list in `docs/spec/tasks.md`) and, for a day, what they marked read on Updates (so that it can be unread again)
 - `digest.json` — the last morning each user's mail was looked into, and up to when they were told what is new (The morning's mail in `docs/spec/tasks.md`)
 - `wake` — the next moment Zonewiki wants to be started for the morning's mail, one line in UTC; no file when nobody wants it (When to be started, above)
+- `task-files-mixed.json` — the ids of the tasks whose files the history holds in the main space's `_tasks/files/` from when every task's files were kept there, whose past is closed to everyone; made from the history once, at the first start that needs it (A task's files in `docs/spec/tasks.md`)
 - `unsaved-files.json` — who pasted the first file for a task not made yet (a new task's dialog before its first Save), whose those files are until then (A task's files in `docs/spec/tasks.md`)
 - `drafts/<user>/` — an editor's text left in a conflict when its tab closed, for its user's next edit, 30 days at most (`docs/spec/editor.md`)
 - `tmp/` — a three-way merge's scratch files, removed after each merge
@@ -977,6 +978,8 @@ A wiki with users in format 1 with nothing to move gets the main space's file to
   So does what lies there afterwards, which the start's warnings name (`ClosedFolders`).
 - The old addresses lead nowhere: no route redirects `/private/<user>/_assets/…` or `/page/private/…`.
 - A folder in `_tasks/files/` whose task is no task of a folder that moves stays where it is: a main space's task's (its space's folder is the top), and one that is no task's at all (a task deleted for good, a new one never saved), which is no one's; the dry run counts those ("It leaves where they are, seen by no one, 2 folders in `_tasks/files/` that are no task's").
+- What the history holds in `_tasks/files/` from before the move (where every task's files lay, whatever its space) stays there, closed to everyone, the main space's own tasks' files' too: no door to the past names those files (`mixedPast`, A task's files in `docs/spec/tasks.md`); what is committed there after is the main space's.
+- A wiki an earlier start moved into `spaces/` without its tasks' files (they lay in `_tasks/files/` and answered no one) has them taken to their tasks' spaces at its next start, each named in the log (`MendTaskFiles`).
 
 #### What stops the start
 

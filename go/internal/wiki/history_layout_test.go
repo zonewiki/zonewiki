@@ -285,8 +285,13 @@ func TestTheHistorysPlaceIsTheLiveOneButInTheOldFolders(t *testing.T) {
 			t.Errorf("HistoryPlaceOf(%q) = %+v, want %+v", rel, got, want)
 		}
 	}
+	// A task's files are read by place alike, but their past by who is in
+	// the folder's space, whether they see the task or not (seesTaskFilesPast).
+	if rel := "_tasks/files/abc/_assets/a.png"; wk.HistoryPlaceOf(rel) != wk.PlaceOf(rel) {
+		t.Errorf("%s: the history's place isn't PlaceOf's", rel)
+	}
 	for _, rel := range []string{"index", "notes/x.md", "spaces/~alice/x", "spaces/~bob/x", "spaces/dev/x", "spaces/x_y/z", "spaces/~ghost/x",
-		"spaces", "Spaces/~Alice/x", "_tasks/tasks.json", "_tasks/files/abc/_assets/a.png", ".zone/config", "privately/alice/x", "groupsx/dev/x"} {
+		"spaces", "Spaces/~Alice/x", "_tasks/tasks.json", ".zone/config", "privately/alice/x", "groupsx/dev/x"} {
 		if wk.HistoryPlaceOf(rel) != wk.PlaceOf(rel) {
 			t.Errorf("%s: the history's place isn't PlaceOf's", rel)
 		}

@@ -32,6 +32,7 @@ const (
 const (
 	msgTaskPrivateNotSet message = "private is not set on a task: a task is private when its list is. Give list"
 	msgTaskListNarrows   message = "%s would no longer see the task: #%s is for fewer people than it is seen by now. Only who made a task, or an admin, moves it there"
+	msgTaskFilesStay     message = "The task's files can't go with it to #%s: %s is in the way there. Nothing is moved"
 )
 
 // Giving a task to someone (applyAssignee).

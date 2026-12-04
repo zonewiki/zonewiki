@@ -532,7 +532,9 @@ func (sv *Server) apiRestore(w http.ResponseWriter, r *http.Request) error {
 		if err := sv.wk.MayPutAt(user, t.Owner); err != nil {
 			return err
 		}
-		if existing[strings.ToLower(t.ID)] {
+		// Nor one whose id has files in another space's folder: a stranger's
+		// leftover, a dialog's not saved, which it would take up.
+		if existing[strings.ToLower(t.ID)] || sv.wk.TaskFolderElsewhere(t.ID, t.Owner) {
 			continue
 		}
 		if toGeneral {
@@ -780,8 +782,8 @@ func (sv *Server) planImport(user asker.Asker, snaps []json.RawMessage, add []st
 		if err := sv.wk.MayPutAt(user, t.Owner); err != nil {
 			return nil, err
 		}
-		if existing[strings.ToLower(t.ID)] {
-			plan.skipped++
+		if existing[strings.ToLower(t.ID)] || sv.wk.TaskFolderElsewhere(t.ID, t.Owner) {
+			plan.skipped++ // here already, or its id's files are another space's (TaskFolderElsewhere)
 			continue
 		}
 		existing[strings.ToLower(t.ID)] = true

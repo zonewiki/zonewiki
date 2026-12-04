@@ -434,6 +434,9 @@ func (wk *Wiki) applyList(user Asker, t *Task, data JSONObj, fresh bool) error {
 			return RefuseAs(RefusedReadOnly, msgTaskListNarrows, namesOr(lost, 3), name)
 		}
 	}
+	if err := wk.mayCarryTaskFiles(t, owner, name); err != nil {
+		return err
+	}
 	t.List, t.Owner = name, owner
 	return nil
 }

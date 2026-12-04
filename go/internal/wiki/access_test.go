@@ -278,10 +278,11 @@ func TestHideNames(t *testing.T) {
 		"Upload spaces/~alice/_assets/Arztbrief März.pdf (MCP)": "Upload a private page (MCP)",
 		"Move spaces/~alice/a b/ to spaces/~alice/c d/":         "Move a private page to a private page",
 		"Rename spaces/~alice/a to notes, then spaces/~bob/b":   "Rename a private page to notes, then spaces/~bob/b",
-		// A task's file, of a task no one has (made yet, or any more): its
-		// id and its name are no one's to read.
-		"Upload _tasks/files/0a1b2c3d-0000-4000-8000-00000000abcd/_assets/scan.png": "Upload a task's file",
-		"Upload x_tasks/files/0a1b/_assets/scan.png":                                "Upload x_tasks/files/0a1b/_assets/scan.png",
+		// A task's file in a space bob isn't in (a task no one has, made
+		// yet or any more, among them): its id and its name are that
+		// space's past.
+		"Upload spaces/~alice/_tasks/files/0a1b2c3d-0000-4000-8000-00000000abcd/_assets/scan.png": "Upload a task's file",
+		"Upload x_tasks/files/0a1b/_assets/scan.png":                                              "Upload x_tasks/files/0a1b/_assets/scan.png",
 	} {
 		if got := wk.HideNames(wiki.AsUser("bob"), msg, nil); got != want {
 			t.Errorf("%q: %q", msg, got)
@@ -1241,9 +1242,9 @@ func TestAPathsFolderIsReadInAnyCaseAsPlaceOfFolds(t *testing.T) {
 		{"Rename groupſ/dev/plan to plan", nil, "Rename a group's page to plan"},
 		{"Rename GROUPſ/dev/plan to plan", []string{"GROUPſ/dev/plan.md"}, "Rename a group's page to plan"},
 		{"Rename PRIVATE/alice/plan to plan", nil, "Rename a private page to plan"},
-		{"Upload _taſks/files/" + id + "/_assets/scan.png", nil, "Upload a task's file"},
-		{"Upload _tas" + kelvin + "s/files/" + id + "/_assets/scan.png", nil, "Upload a task's file"},
-		{"Upload _tasks/fileſ/" + id + "/_assets/scan.png", nil, "Upload a task's file"},
+		{"Upload spaces/~alice/_taſks/files/" + id + "/_assets/scan.png", nil, "Upload a task's file"},
+		{"Upload spaces/~alice/_tas" + kelvin + "s/files/" + id + "/_assets/scan.png", nil, "Upload a task's file"},
+		{"Upload spaces/~alice/_tasks/fileſ/" + id + "/_assets/scan.png", nil, "Upload a task's file"},
 	} {
 		if got := wk.HideNames(wiki.AsUser("bob"), c.msg, c.hidden); got != c.want {
 			t.Errorf("%q: %q, want %q", c.msg, got, c.want)

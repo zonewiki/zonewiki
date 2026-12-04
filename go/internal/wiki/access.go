@@ -486,10 +486,13 @@ func (wk *Wiki) seesPathIn(user Asker, rel string, p Place, past bool) bool {
 	if !cleanPath(rel) || strings.HasPrefix(rel, ".") && strings.Contains(rel, "/") || strings.Contains(rel, "/.") || markedHidden(rel) {
 		return false
 	}
-	// A task's files: who sees the task, in the space they are kept in
-	// (seesTaskFilesAt), whoever is in the space of the folder by its path.
-	if id, ok := taskFileAt(rel); ok {
-		return wk.seesTaskFilesAt(user, id, p, past)
+	// A task's files: on disk who sees the task, in the space they are kept
+	// in (seesTaskFilesAt); in the history who is in the space of the
+	// folder by its path (seesTaskFilesPast).
+	if id, ok := taskFileAt(rel); ok && past {
+		return wk.seesTaskFilesPast(user, rel, id, p)
+	} else if ok {
+		return wk.seesTaskFilesAt(user, id, p)
 	}
 	// Anything else, the main space's too, who is in its place (and the
 	// wiki's guide who is in the main space as well: Finds); and a visitor
@@ -498,18 +501,12 @@ func (wk *Wiki) seesPathIn(user Asker, rel string, p Place, past bool) bool {
 }
 
 // seesTaskFilesAt: user may see the files of the task id kept in the
-// folder of the place p (_tasks/files/<id>/ there): who sees the task
-// (seesTaskFiles), where its files are kept now (taskFilesOwner), and no
-// one in any other folder (one it left, a copy made by hand). What the
-// history holds there (past) is that space's past besides: who sees the
-// task and is in that space reads it, so a task's files that went to
-// another space take no reader there to what they were before, and the
-// space they left keeps it for its people who see the task still.
-func (wk *Wiki) seesTaskFilesAt(user Asker, id string, p Place, past bool) bool {
-	if !wk.seesTaskFiles(user, id) {
-		return false
-	}
-	return p == wk.OwnerPlace(wk.taskFilesOwner(id)) || past && p.Sees(wk, user)
+// folder of the place p (_tasks/files/<id>/ there), as they lie on disk:
+// who sees the task (seesTaskFiles), where its files are kept now
+// (taskFilesOwner), and no one in any other folder (one it left, a copy
+// made by hand, a carry cut off). The history is seesTaskFilesPast's.
+func (wk *Wiki) seesTaskFilesAt(user Asker, id string, p Place) bool {
+	return wk.seesTaskFiles(user, id) && p == wk.OwnerPlace(wk.taskFilesOwner(id))
 }
 
 // carriedWith: rel, a change of the commit whose changes are changes, is
