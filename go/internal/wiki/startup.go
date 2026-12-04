@@ -81,7 +81,7 @@ func (wk *Wiki) MakeReady(format int) {
 		Fatal(err)
 	}
 	if wk.Settings().Users != nil {
-		_ = wk.mixedPast() // the past of the tasks' files kept apart, before anything is committed there
+		_, _ = wk.mixedPast() // the past of the tasks' files kept apart, before anything is committed there
 	}
 	wk.MendTaskFiles() // a task's files outside its space's folder go there (taskfilespast.go)
 	wk.ensureHomePage()

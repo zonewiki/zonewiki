@@ -12,6 +12,7 @@ package wiki
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -24,6 +25,11 @@ import (
 // mixedPastFile: the file in .zone/ that keeps mixedPast's ids.
 const mixedPastFile = "task-files-mixed.json"
 
+// mixedPastRetry: how long after git failed to answer mixedPast asks it
+// again (a time limit reached, git not there): until it answers whole,
+// the main space's folder's past stays closed to everyone.
+const mixedPastRetry = time.Minute
+
 // seesTaskFilesPast: user may read what the history holds of the task
 // id's files at rel, in the folder of the place p (HistoryPlaceOf): who is
 // in that space, whether or not they see the task now (one that moved
@@ -32,13 +38,15 @@ const mixedPastFile = "task-files-mixed.json"
 // there (a new task's dialog's wait in its uploader's own space,
 // taskFilesOwner). Never a visitor, who sees no task. In the main space's
 // folder no one reads the past of a task in mixedPast, which may have been
-// any space's.
+// any space's, nor any task's while mixedPast isn't known.
 func (wk *Wiki) seesTaskFilesPast(user Asker, rel, id string, p Place) bool {
 	if user.Name == Visitor || !taskFolderRE.MatchString(id) {
 		return false
 	}
-	if wk.Settings().Users != nil && mainTaskFile(rel) && wk.mixedPast()[strings.ToLower(id)] {
-		return false
+	if wk.Settings().Users != nil && mainTaskFile(rel) {
+		if ids, known := wk.mixedPast(); !known || ids[strings.ToLower(id)] {
+			return false
+		}
 	}
 	return p.Sees(wk, user)
 }
@@ -48,46 +56,80 @@ func (wk *Wiki) seesTaskFilesPast(user Asker, rel, id string, p Place) bool {
 // first asked: before then a task's files lay there whatever its task's
 // space (a private task's, a group's), so that past is no space's; after,
 // only the main space's tasks' files are committed there. Read from
-// .zone/ (mixedPastFile), or made from the history (every path of git's
-// log that taskFileAt reads in the main space's folder, in any case) and
+// .zone/ (mixedPastFile), or made from the history (mixedPastOfGit) and
 // kept there, once: what is made later, from a longer history, would close
 // the main space's own past too. A file that can't be read is made again
 // (it closes more, never less); one that can't be written is said, and
-// the ids are kept for as long as Zonewiki runs.
-func (wk *Wiki) mixedPast() map[string]bool {
+// the ids are kept for as long as Zonewiki runs. known false while git
+// hasn't answered whole (it failed, ran out of time, isn't there): nothing
+// is kept then, and git is asked again after mixedPastRetry.
+func (wk *Wiki) mixedPast() (ids map[string]bool, known bool) {
 	m := &wk.mixedTaskPast
 	m.Lock()
 	defer m.Unlock()
 	path := wk.StatePath(mixedPastFile)
-	if m.ids != nil && m.path == path {
-		return m.ids
+	if m.path != path {
+		m.path, m.ids, m.triedAt = path, nil, time.Time{}
 	}
-	m.path, m.ids = path, map[string]bool{}
+	if m.ids != nil {
+		return m.ids, true
+	}
 	var kept struct {
 		IDs []string `json:"ids"`
 	}
 	if raw, err := os.ReadFile(path); err == nil && json.Unmarshal(raw, &kept) == nil && kept.IDs != nil {
+		m.ids = map[string]bool{}
 		for _, id := range kept.IDs {
 			m.ids[id] = true
 		}
-		return m.ids
+		return m.ids, true
 	}
-	if wk.Cfg.GitEnabled && Exists(filepath.Join(wk.Cfg.Data, ".git")) {
-		out := wk.RunGitFor(10*time.Minute, "log", "--format=", "--name-only", "--no-renames", "-z", "HEAD").Stdout
-		for name := range strings.SplitSeq(out, "\x00") {
-			name = strings.TrimSpace(name)
-			if id, ok := taskFileAt(name); ok && mainTaskFile(name) {
-				m.ids[strings.ToLower(id)] = true
-			}
-		}
+	if !m.triedAt.IsZero() && time.Since(m.triedAt) < mixedPastRetry {
+		return nil, false
 	}
+	found, err := wk.mixedPastOfGit()
+	if err != nil {
+		m.triedAt = time.Now()
+		Logf("the history of %s/ can't be read (%v): its past stays closed to everyone, and is read again in a minute", TaskFilesDir, err)
+		return nil, false
+	}
+	m.ids = found
 	kept.IDs = SortedKeys(m.ids)
 	b, _ := json.Marshal(kept)
 	if err := atomicfile.WriteOwnerOnly(path, string(b)+"\n"); err != nil {
 		Logf("%s can't be written (%v): the past of %d tasks' files in %s/ stays closed while Zonewiki runs, and is read again next time",
 			path, err, len(m.ids), TaskFilesDir)
 	}
-	return m.ids
+	return m.ids, true
+}
+
+// mixedPastOfGit: mixedPast's ids, from every path of git's log of HEAD
+// that taskFileAt reads in the main space's folder, in any case; none for
+// a wiki without a history, or one whose history has no commit yet (no
+// branch at all). An error where git didn't answer whole: it failed, ran
+// out of time, or HEAD names no commit while branches are there.
+func (wk *Wiki) mixedPastOfGit() (map[string]bool, error) {
+	ids := map[string]bool{}
+	if !wk.Cfg.GitEnabled || !Exists(filepath.Join(wk.Cfg.Data, ".git")) {
+		return ids, nil
+	}
+	if head := wk.RunGit("rev-parse", "--verify", "-q", "HEAD^{commit}"); head.Code != 0 {
+		if refs := wk.RunGit("for-each-ref", "--count=1"); refs.Code == 0 && strings.TrimSpace(refs.Stdout) == "" {
+			return ids, nil
+		}
+		return nil, errors.New("HEAD names no commit")
+	}
+	log := wk.RunGitFor(10*time.Minute, "log", "--format=", "--name-only", "--no-renames", "-z", "HEAD")
+	if log.Code != 0 {
+		return nil, fmt.Errorf("git log: %s", strings.TrimSpace(log.Stderr))
+	}
+	for name := range strings.SplitSeq(log.Stdout, "\x00") {
+		name = strings.TrimSpace(name)
+		if id, ok := taskFileAt(name); ok && mainTaskFile(name) {
+			ids[strings.ToLower(id)] = true
+		}
+	}
+	return ids, nil
 }
 
 // mayCarryTaskFiles: why the files of the task t can't go with it to the
