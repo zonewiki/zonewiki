@@ -1441,18 +1441,22 @@ func sameTasks(raw []byte, text string) bool {
 }
 
 // CommitFiles commits the task files a write changed, by user, naming the
-// tasks it changed (Touched); sha: that commit (Commit), "" for none.
-func (s *Store) CommitFiles(user asker.Asker, message string, changed []string) (sha string) {
+// tasks it changed (Touched); sha: that commit (Commit), "" for none. err:
+// a commit git refused (a hook, a stale lock), Commit's error: the files
+// stay as written, as a page's do when its commit fails.
+func (s *Store) CommitFiles(user asker.Asker, message string, changed []string) (sha string, err error) {
 	s.Release()
 	if len(s.othersChanged) > 0 {
-		_, _ = s.Commit("", "Make room in the tasks' order", nil, s.othersChanged...)
+		_, err = s.Commit("", "Make room in the tasks' order", nil, s.othersChanged...)
 		s.othersChanged = nil
 	}
 	touched := s.Touched()
 	if len(changed) > 0 {
-		sha, _ = s.Commit(user.Name, message, touched, changed...)
+		var cerr error
+		sha, cerr = s.Commit(user.Name, message, touched, changed...)
+		err = errors.Join(err, cerr)
 	}
-	return sha
+	return sha, err
 }
 
 // WriteOpenLocked writes the open tasks (each into its owner's file),
@@ -1460,8 +1464,18 @@ func (s *Store) CommitFiles(user asker.Asker, message string, changed []string) 
 // that belong in that commit.
 func (s *Store) WriteOpenLocked(user asker.Asker, tasks []*Task, message string, also ...string) error {
 	changed, err := s.writeOpenLocked(user, tasks)
-	s.CommitFiles(user, message, append(changed, also...))
-	return err
+	_, cerr := s.CommitFiles(user, message, append(changed, also...))
+	return writeOrCommitErr(err, cerr)
+}
+
+// writeOrCommitErr: a write's error, else its commit's: a write that failed
+// part way says that, not only that its commit failed too (which the log
+// says).
+func writeOrCommitErr(write, commit error) error {
+	if write != nil {
+		return write
+	}
+	return commit
 }
 
 // WriteBothLocked writes the open tasks and every closed task (filed by
@@ -1490,7 +1504,8 @@ func (s *Store) WriteBothCommitted(user asker.Asker, active, closed []*Task, mes
 			}
 		}
 	}
-	return s.CommitFiles(user, message, append(changed, also...)), err
+	sha, cerr := s.CommitFiles(user, message, append(changed, also...))
+	return sha, writeOrCommitErr(err, cerr)
 }
 
 // ArchiveOldClosed rolls earlier months' closed tasks into their

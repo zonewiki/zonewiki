@@ -933,3 +933,33 @@ def test_sharing_mode_says_who_as_changes_does(client, wiki_dir, monkeypatch):
     client.set_cookie("zone-sharing", "1")
     meta = metas(client, "wombat")
     assert "pay" not in meta and meta["garden"].endswith(" by alice")
+
+
+def test_a_task_write_git_refuses_to_commit_says_so_as_a_page_save_does(client, wiki_dir):
+    """A pre-commit hook that fails: a task write, and an undo of one, answer
+    as a page save does (the browser a 500, an assistant an error), the
+    change written but not committed, in the Uncommitted list."""
+    task = create_task(client, title="Water the beds").get_json()
+    create_task(client, title="Rake the leaves")
+    created = git(wiki_dir, "rev-parse", "HEAD").strip()
+    hook = wiki_dir / ".git" / "hooks" / "pre-commit"
+    hook.parent.mkdir(exist_ok=True)
+    hook.write_text("#!/bin/sh\necho refused by the hook >&2\nexit 1\n")
+    hook.chmod(0o755)
+
+    def mcp(name, **args):
+        return client.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                                         "params": {"name": name, "arguments": args}},
+                           headers={**HOST, "Authorization": f"Bearer {TOKEN}"}).get_json()["result"]
+
+    for r in (mcp("undo_changes", versions=created), mcp("create_task", title="Mow")):
+        assert r["isError"] and "not committed" in r["content"][0]["text"], r
+    page = save(client, "garden", "# Garden\n\nBeds.\n")
+    assert page.status_code == 500
+    assert create_task(client, title="Weed the path").status_code == page.status_code
+    resp = client.put(f"/api/tasks/{task['id']}", json={"title": "Water the roses"})
+    assert resp.status_code == page.status_code
+    assert git(wiki_dir, "rev-parse", "HEAD").strip() == created
+    tasks = (wiki_dir / "_tasks" / "tasks.json").read_text()
+    assert "Rake the leaves" not in tasks and all(t in tasks for t in ("Mow", "Weed the path", "Water the roses"))
+    assert git(wiki_dir, "status", "--porcelain", "--", "_tasks")
