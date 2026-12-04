@@ -47,7 +47,7 @@ type ListInfo struct {
 	Owner   Owner       // whose it is, its place (OwnerPlace): everyone's, a user's private list, a group's
 	Params  TasksParams // its settings as an embed's params, with list=<Ref>
 	NoShare bool        // left out in sharing mode
-	Owners  []string    // a shared or group's list's owners (CanManageList); none: a list from before owners
+	Owners  []string    // a shared or group's list's owners (CanManageList); none: a list from before owners, and a general (listInfo)
 }
 
 // Private: only its owner sees the list and the tasks in it.
@@ -69,8 +69,16 @@ func (l ListInfo) LeftOut() bool { return strings.EqualFold(l.Params.Get("home")
 // keys), in the order they are kept.
 var ListSettingKeys = []string{"view", "group", "limit", "labels", "new", "keep", "noshare", "home"}
 
-// listInfo: a registry's list as the user who names it ref sees it.
+// listInfo: a registry's list as the user who names it ref sees it. A
+// general's owners are none, whatever its entry says (an older Zonewiki
+// gave one the owners of a list deleted into it): it holds the tasks of
+// whoever's list goes or comes back, so it is its space's owners' alone,
+// to manage (CanManageList) and in what a refusal names (notOwnerMsg).
 func listInfo(l *taskfiles.List, ref string) ListInfo {
+	owners := l.Owners()
+	if l.Name == GeneralListName {
+		owners = nil
+	}
 	args := []string{"list=" + ref}
 	for _, k := range taskfiles.ListSettings {
 		if v := l.Settings[k]; v != "" && k != "noshare" && len(strings.Fields(v)) == 1 {
@@ -78,7 +86,7 @@ func listInfo(l *taskfiles.List, ref string) ListInfo {
 		}
 	}
 	return ListInfo{Ref: ref, Name: l.Name, Owner: l.Owner, Params: ParseTasksParams(strings.Join(args, " ")),
-		NoShare: IsTrue(l.Settings["noshare"]), Owners: l.Owners()}
+		NoShare: IsTrue(l.Settings["noshare"]), Owners: owners}
 }
 
 // listRegistries: the registries user reads, those of the owners whose

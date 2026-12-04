@@ -317,6 +317,20 @@ def test_a_generals_own_owners_from_before_manage_nothing(client, garden):
     assert client.post("/api/tasks/settings", json={"list": "garden/general", "set": {"limit": "3"}}, headers=HOST).status_code == 200
 
 
+def test_a_generals_owners_from_before_are_not_named_in_its_refusal(client, garden):
+    """Refused, dave and carol read that general is its space's owners',
+    not that it is dave's: the owners an older Zonewiki wrote are no one's."""
+    reg = space_registry(garden["wiki"])
+    reg["lists"].append({"name": "general", "owners": ["dave"]})
+    (garden["wiki"] / "spaces/garden/_tasks/lists.json").write_text(json.dumps(reg))
+    for who in ("dave", "carol"):
+        sign_in(client, who)
+        resp = client.post("/api/tasks/settings", json={"list": "garden/general", "set": {"limit": "3"}}, headers=HOST)
+        assert resp.status_code == 403
+        said = resp.get_json()["error"]
+        assert "dave" not in said and "changed by the owners of its space" in said, f"{who}: {said}"
+
+
 def test_all_tasks_settings_are_the_main_spaces_owners(client, wiki):
     """The settings of All tasks are kept in the main space's registry: its
     owners change them (alice, an admin: admins:owns), whoever else writes
