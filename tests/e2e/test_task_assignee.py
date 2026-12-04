@@ -1295,7 +1295,7 @@ def test_a_task_leaving_a_groups_list_says_who_will_see_it(page, wiki, monkeypat
     card(page, "Offer").locator(".task-title").click()
     page.keyboard.press("m")
     row = page.locator(".bulk-list-modal .bulk-list-row[data-list=team]")
-    expect(row.locator(".bulk-tag-count")).to_have_text("everyone will see it")
+    expect(row.locator(".bulk-tag-count")).to_have_text("more people will see it")
     page.keyboard.press("Escape")
     # The edit dialog's line too.
     modal = open_edit(page, "Offer")
