@@ -261,7 +261,11 @@ func TaskListRef(t *Task, lists map[string]ListInfo) string {
 	if t.List == "" {
 		return ""
 	}
-	for _, ref := range []string{t.List, sharedRef + t.List, generalRef(t.Owner)} {
+	refs := []string{t.List, sharedRef + t.List}
+	if t.List == GeneralListName {
+		refs = append(refs, generalRef(t.Owner)) // a space's is named with its space
+	}
+	for _, ref := range refs {
 		if l, ok := lists[ref]; ok && l.Owner == t.Owner {
 			return ref
 		}

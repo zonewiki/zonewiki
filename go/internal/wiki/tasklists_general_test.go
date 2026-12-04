@@ -65,3 +65,20 @@ func TestAGroupCalledSharedNeverTakesTheMainSpacesRef(t *testing.T) {
 		}
 	}
 }
+
+// A task's list is the one of its name and place: one whose list is gone
+// is in none, not in its place's general.
+func TestATaskOfAListGoneIsInNoList(t *testing.T) {
+	wk := importOpWiki(t)
+	makeGeneral(t, wk, taskmodel.SharedOwner)
+	makeGeneral(t, wk, taskmodel.GroupOwner("dev"))
+	for _, task := range []*Task{{ID: "x", List: "ghost", Owner: taskmodel.SharedOwner}, {ID: "y", List: "ghost", Owner: taskmodel.GroupOwner("dev")}} {
+		lists := wk.TaskLists(AsUser("alice"))
+		if ref := TaskListRef(task, lists); ref != "" {
+			t.Errorf("a task of the list ghost of %q is in %q", task.Owner, ref)
+		}
+		if InScope(task, "general", lists) || InScope(task, "dev/general", lists) {
+			t.Errorf("a task of the list ghost of %q is in a general's view", task.Owner)
+		}
+	}
+}
