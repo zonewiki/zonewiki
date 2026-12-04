@@ -2,6 +2,9 @@ package wiki
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"zonewiki/internal/taskmodel"
@@ -303,5 +306,113 @@ func TestAPlainNameIsOneSpacesList(t *testing.T) {
 	snap.Set("list", "dev/plans")
 	if general := wk.PlaceSnapshot(AsUser("alice"), task, snap, lists); general || task.Owner != dev || task.List != "plans" {
 		t.Errorf("a snapshot of dev/plans: owner %q, list %q", task.Owner, task.List)
+	}
+}
+
+// Two spaces with a list of one name each: a name is one list's in its
+// space only. Each is made, renamed and deleted by its own address, and a
+// rename or a delete re-points only what names that list: an embed by its
+// page's space, a link and a pin as the Tasks page reads them.
+func TestTwoSpacesHaveAListOfOneName(t *testing.T) {
+	wk := importOpWiki(t)
+	alice, dev := AsUser("alice"), taskmodel.GroupOwner("dev")
+	mustList(t, wk, "alice", "todo", false)
+	if ref, err := wk.CreateListOp(alice, "todo", false, false, "dev", ""); err != nil || ref != "dev/todo" {
+		t.Fatalf("dev's todo beside the main space's: %q, %v", ref, err)
+	}
+	if _, err := wk.CreateListOp(alice, "Todo", false, false, "dev", ""); !refusedWith(err, RefusedExists) {
+		t.Errorf("a second todo in dev: %v", err)
+	}
+	if err := wk.CheckNewList(alice, "todo", false, ""); !refusedWith(err, RefusedExists) {
+		t.Errorf("a second todo in the main space: %v", err)
+	}
+	inMain := newTestTask(t, wk, "alice", "In the main space", false, "list", "todo")
+	inDev := newTestTask(t, wk, "alice", "In dev", false, "list", "dev/todo")
+	if inMain.Owner != "" || inDev.Owner != dev || inDev.List != "todo" {
+		t.Fatalf("the tasks: %+v, %+v", inMain, inDev)
+	}
+	for _, ref := range []string{"todo", "dev/todo"} {
+		if err := wk.PinListOp(alice, ref, "1"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pages := map[string]string{
+		"notes":            "# Notes\n\n[[tasks: list=todo]] [[tasks: list=dev/todo]] [go](/tasks?list=todo)\n",
+		"spaces/dev/notes": "# Dev\n\n[[tasks: list=todo]] [[tasks: list=main/todo]] [go](/tasks?list=todo) [dev](/tasks?list=dev/todo)\n",
+	}
+	var paths []string
+	for slug, text := range pages {
+		path := filepath.Join(wk.Cfg.Data, filepath.FromSlash(slug)+".md")
+		if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(text), 0o666); err != nil {
+			t.Fatal(err)
+		}
+		paths = append(paths, path)
+	}
+	if err := wk.GitCommit("alice", "Pages that name the lists", paths...); err != nil {
+		t.Fatal(err)
+	}
+	wk.PagesMu.Lock()
+	done, err := wk.RenameListOp(alice, "dev/todo", "doing", "")
+	wk.PagesMu.Unlock()
+	if err != nil || done.Ref != "dev/doing" || done.Tasks != 1 {
+		t.Fatalf("dev's rename: %+v, %v", done, err)
+	}
+	for slug, want := range map[string]string{
+		"notes":            "# Notes\n\n[[tasks: list=todo]] [[tasks: list=dev/doing]] [go](/tasks?list=todo)\n",
+		"spaces/dev/notes": "# Dev\n\n[[tasks: list=doing]] [[tasks: list=main/todo]] [go](/tasks?list=todo) [dev](/tasks?list=dev/doing)\n",
+	} {
+		if text, _ := ReadText(wk.SafePath(slug)); text != want {
+			t.Errorf("%s after dev's rename:\n%s", slug, text)
+		}
+	}
+	if got := openByID(wk, "alice"); got[inMain.ID].List != "todo" || got[inDev.ID].List != "doing" {
+		t.Errorf("the tasks after dev's rename: %q, %q", got[inMain.ID].List, got[inDev.ID].List)
+	}
+	if got := refsOf(wk.PinnedLists(alice, wk.TaskLists(alice))); !slices.Equal(got, []string{"todo", "dev/doing"}) {
+		t.Errorf("her pins after dev's rename: %v", got)
+	}
+	// The main space's takes the name dev's has now.
+	wk.PagesMu.Lock()
+	done, err = wk.RenameListOp(alice, "todo", "doing", "")
+	wk.PagesMu.Unlock()
+	if err != nil || done.Ref != "doing" {
+		t.Fatalf("the main space's rename: %+v, %v", done, err)
+	}
+	for slug, want := range map[string]string{
+		"notes":            "# Notes\n\n[[tasks: list=doing]] [[tasks: list=dev/doing]] [go](/tasks?list=doing)\n",
+		"spaces/dev/notes": "# Dev\n\n[[tasks: list=doing]] [[tasks: list=main/doing]] [go](/tasks?list=doing) [dev](/tasks?list=dev/doing)\n",
+	} {
+		if text, _ := ReadText(wk.SafePath(slug)); text != want {
+			t.Errorf("%s after the main space's rename:\n%s", slug, text)
+		}
+	}
+	// dev's goes, its task to dev's general; the main space's stays, and
+	// so does its pin.
+	if _, err := wk.DeleteListOp(alice, "dev/doing", "", false, false, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	lists := wk.TaskLists(alice)
+	if _, ok := lists["doing"]; !ok {
+		t.Error("the main space's doing went with dev's")
+	}
+	if got := openByID(wk, "alice"); got[inMain.ID].List != "doing" || got[inDev.ID].List != GeneralListName || got[inDev.ID].Owner != dev {
+		t.Errorf("the tasks after dev's delete: %+v, %+v", got[inMain.ID], got[inDev.ID])
+	}
+	if got := refsOf(wk.PinnedLists(alice, lists)); !slices.Equal(got, []string{"doing"}) {
+		t.Errorf("her pins after dev's delete: %v", got)
+	}
+	// Shared into a space, a private list's name is refused only there.
+	mustList(t, wk, "alice", "plans", true)
+	if _, err := wk.CreateListOp(alice, "plans", false, false, "dev", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := wk.ShareListOp(alice, "private/plans", "dev", ""); !refusedWith(err, RefusedExists) {
+		t.Errorf("shared into dev beside its plans: %v", err)
+	}
+	if ref, err := wk.ShareListOp(alice, "private/plans", "", ""); err != nil || ref != "plans" {
+		t.Errorf("shared into the main space: %q, %v", ref, err)
 	}
 }

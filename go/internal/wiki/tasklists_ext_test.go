@@ -16,7 +16,8 @@ import (
 	"zonewiki/internal/wiki/wikitest"
 )
 
-// A list's name: one word, as an embed can write it; one a user sees is taken.
+// A list's name: one word, as an embed can write it; one a list of its
+// space has is taken, and free in every other space.
 func TestCreateList(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice", "bob", "vera")
@@ -35,18 +36,22 @@ func TestCreateList(t *testing.T) {
 			t.Errorf("%q: %v", bad, err)
 		}
 	}
-	// A name of a list she sees, shared or her own, either way.
+	// A name of a list of the same space, the main one or her own.
 	for _, c := range []struct {
 		name    string
 		private bool
-	}{{"Shop-List", false}, {"shop-list", true}, {"gifts", true}} {
+	}{{"Shop-List", false}, {"gifts", true}} {
 		if _, err := wk.CreateListOp(wiki.AsUser("alice"), c.name, c.private, false, "", ""); !wikitest.RefusedWith(err, wiki.RefusedExists) {
 			t.Errorf("%+v: %v", c, err)
 		}
 	}
-	// Bob doesn't see her gifts: his shared one is made, and she has two.
+	// In another space the name is free: her own shop-list, bob's gifts of
+	// the main space beside her own.
+	if ref := wikitest.MustList(t, wk, "alice", "shop-list", true); ref != "private/shop-list" {
+		t.Errorf("made %q", ref)
+	}
 	wikitest.MustList(t, wk, "bob", "gifts", false)
-	if got := wiki.SortedKeys(wk.TaskLists(wiki.AsUser("alice"))); !slices.Equal(got, []string{"gifts", "private/gifts", "shop-list"}) {
+	if got := wiki.SortedKeys(wk.TaskLists(wiki.AsUser("alice"))); !slices.Equal(got, []string{"gifts", "private/gifts", "private/shop-list", "shop-list"}) {
 		t.Errorf("alice's lists %v", got)
 	}
 	if _, err := wk.CreateListOp(wiki.AsUser("vera"), "x", false, false, "", ""); !wikitest.RefusedWith(err, wiki.RefusedReadOnly) {

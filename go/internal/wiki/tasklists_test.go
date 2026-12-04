@@ -704,8 +704,10 @@ func TestAMadeSpacesListsAreNamedOnlyToWhoSeesThem(t *testing.T) {
 	if got := wk.HideNames(owner, msg, nil); got != msg {
 		t.Errorf("hidden from the space's owner: %q", got)
 	}
-	if _, err := wk.CreateListOp(outsider, "SecretPlan", false, false, "", ""); err == nil {
-		t.Error("a shared list took the name of the space dev's list")
+	// A name is one list's in its space only: the main space's may have it
+	// too, and its refusal would tell the outsider of dev's.
+	if _, err := wk.CreateListOp(outsider, "SecretPlan", false, false, "", ""); err != nil {
+		t.Errorf("the name of the space dev's list refused in the main space: %v", err)
 	}
 	// The space lone's file gone: no one's.
 	lone := "Rename #lonelist to x"

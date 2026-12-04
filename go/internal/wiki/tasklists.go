@@ -134,10 +134,9 @@ func (wk *Wiki) TaskLists(user Asker) map[string]ListInfo {
 }
 
 // spaceListNames: the names of every space's lists, and whose (each
-// space's owner in the task store that has a list of that name, as every
-// place has its own general): what a list made, renamed or moved
-// can't be called (sharedNameTaken), and what a commit message names only
-// to who sees that space's tasks (HideNames). The main space's lists
+// space's owner in the task store that has a list of that name, as a name
+// is one list's in its space only): what a commit message names only to
+// who sees that space's tasks (HideNames). The main space's lists
 // (SharedOwner), and every made space's with a folder (madeSpacesOnDisk),
 // whether or not it has a file and whatever the groups are called: a list
 // is the space's, whoever its members are.
@@ -681,17 +680,19 @@ func notOwnerMsg(l ListInfo) said {
 // listNameKey: what tells list names apart to who reads them: their
 // compatibility form (NFKC: "ﬁ" is "fi", a full-width "ｔｅａｍ" is "team",
 // a combining accent its letter's) in lower case. Two names with one key
-// look alike, so one list's name is taken for the other (nameTaken,
-// regTaken, sharedNameTaken): no list sits beside another of the same
-// look to take its tasks.
+// look alike, so in one space one list's name is taken for the other
+// (nameTaken, regTaken): no list sits beside another of the same look to
+// take its tasks. In another space a name is free: a list is named with
+// its space (ListRef).
 func listNameKey(name string) string { return strings.ToLower(norm.NFKC.String(name)) }
 
-// nameTaken: user sees a list called name, or by a name that looks the same
-// (listNameKey), but for the list except names (its own name, for a rename).
-func nameTaken(name string, lists map[string]ListInfo, except ...string) bool {
+// nameTaken: user sees a list of the space owner called name, or by a name
+// that looks the same (listNameKey), but for the list except names (its own
+// address, for a rename).
+func nameTaken(name string, owner Owner, lists map[string]ListInfo, except ...string) bool {
 	key := listNameKey(name)
 	for ref, l := range lists {
-		if listNameKey(l.Name) == key && !slices.Contains(except, ref) {
+		if l.Owner == owner && listNameKey(l.Name) == key && !slices.Contains(except, ref) {
 			return true
 		}
 	}
@@ -705,25 +706,6 @@ func regTaken(reg *taskfiles.Registry, name string, except ...string) bool {
 	return slices.ContainsFunc(reg.Lists, func(l *taskfiles.List) bool {
 		return listNameKey(l.Name) == key && !slices.Contains(except, l.Name)
 	})
-}
-
-// sharedNameTaken: a shared or a group's list can't be called name: a list
-// of the shared registry or of any group's has it, or a name that looks the
-// same (listNameKey), but except. So a list's name names one list to all who
-// see it, whichever groups they are in: that a name is taken is all anyone
-// else learns of a group's list. "general", which every place has its
-// own of, is no name a list is given (checkListName).
-func (wk *Wiki) sharedNameTaken(name string, except ...string) bool {
-	if regTaken(wk.TaskFiles.ReadLists(taskmodel.SharedOwner), name, except...) {
-		return true
-	}
-	key := listNameKey(name)
-	for other := range wk.spaceListNames() {
-		if listNameKey(other) == key && !slices.Contains(except, other) {
-			return true
-		}
-	}
-	return false
 }
 
 // NonEmpty: paths without the empty ones (a file that didn't change).
@@ -829,17 +811,15 @@ func (wk *Wiki) newListAsked(user Asker, name string, private bool, group string
 
 // newListRegistry: the registry of owner the new list called list goes
 // into, read under the task files' lock, which the caller holds; refused
-// where a list user sees has the name, or one the registry or the shared
-// ones have.
+// where a list of that space has the name (regTaken), which user sees, as
+// they may put a list there (MayPutAt): a list of a space they aren't in
+// leaves every name free.
 func (wk *Wiki) newListRegistry(user Asker, list string, owner Owner) (*taskfiles.Registry, error) {
-	if nameTaken(list, wk.TaskLists(user)) {
-		return nil, RefuseAs(RefusedExists, msgListExists, list)
-	}
 	reg, err := wk.TaskFiles.ReadListsStrict(owner)
 	if err != nil {
 		return nil, err
 	}
-	if regTaken(reg, list) || !owner.Personal() && wk.sharedNameTaken(list) {
+	if regTaken(reg, list) {
 		return nil, RefuseAs(RefusedExists, msgListExists, list)
 	}
 	return reg, nil
@@ -1049,9 +1029,9 @@ type listRenamePlan struct {
 // RenameListOp renames the list user names ref to newName: in its
 // registry, on its tasks (open, closed, archived), in the users' pins, and
 // where pages and tasks' text name it ([[tasks: list=…]], /tasks?list=),
-// in one commit. The door holds PagesMu (it writes pages). A name of a list
-// user sees is refused: two lists are made one by deleting one into the
-// other. A shared list's name is everyone's, so the rename reaches the
+// in one commit. The door holds PagesMu (it writes pages). A name of
+// another list of its space is refused: two lists are made one by deleting
+// one into the other. A shared list's address is everyone's, so the rename reaches the
 // pages and tasks' text of every place user writes in (ownersWritten,
 // CanWrite): one they aren't in keeps the old name, as nothing of it is
 // written in their name; and, as their follows, the pins of everyone who
@@ -1095,7 +1075,7 @@ func (wk *Wiki) CheckListRename(user Asker, ref, newName string) error {
 
 // ListRenameAsked: the list user names ref, one they may manage, and
 // newName made a list's name, as what user asks to rename: refused when
-// it is the list's name already, or one of a list user sees.
+// it is the list's name already, or one of another list of its space.
 func (wk *Wiki) ListRenameAsked(user Asker, ref, newName string) (ListInfo, string, error) {
 	lists := wk.TaskLists(user)
 	l, err := wk.listForManage(user, ref, lists)
@@ -1115,7 +1095,7 @@ func (wk *Wiki) ListRenameAsked(user Asker, ref, newName string) (ListInfo, stri
 		// it into a name for another list.
 		return ListInfo{}, "", Refuse(msgListSpaceGeneralKept)
 	}
-	if nameTaken(name, lists, l.Ref) {
+	if nameTaken(name, l.Owner, lists, l.Ref) {
 		return ListInfo{}, "", RefuseAs(RefusedExists, msgListRenameExists, name, l.Name)
 	}
 	return l, name, nil
@@ -1124,7 +1104,7 @@ func (wk *Wiki) ListRenameAsked(user Asker, ref, newName string) (ListInfo, stri
 // PlanListRename: what renaming the list l to name takes, read under the
 // task files' lock, which the caller holds until the plan is done: the
 // registries that name it, refused where the lists changed since they were
-// read or the name is a list's that user doesn't see; then the tasks and
+// read or another list of its space has the name; then the tasks and
 // pages whose text names it (scanTasks, scanPages). Nothing is written.
 func (wk *Wiki) PlanListRename(user Asker, l ListInfo, name string) (*listRenamePlan, error) {
 	// Whose text names it: a private list only its owner's, a shared one
@@ -1148,7 +1128,7 @@ func (wk *Wiki) PlanListRename(user Asker, l ListInfo, name string) (*listRename
 	if entry == nil || regs[l.Owner].Find(name) != nil {
 		return nil, RefuseAs(RefusedConflict, msgListsChanged)
 	}
-	if !l.Private() && wk.sharedNameTaken(name, l.Name) || l.Private() && regTaken(regs[l.Owner], name, l.Name) {
+	if regTaken(regs[l.Owner], name, l.Name) {
 		return nil, RefuseAs(RefusedExists, msgListExists, name)
 	}
 	// The list is renamed in its registry before any text is read:
@@ -1574,7 +1554,7 @@ func (wk *Wiki) ApplyListDelete(user Asker, plan *listDeletePlan, suffix string)
 // listShareAsked: the private list user names ref, the group (cleanGroup)
 // and the place it is to be shared with, as ShareListOp asks, under the
 // task files' lock, which the caller holds: refused where it is shared
-// already or a shared list has its name.
+// already or a list of the place it goes to has its name.
 func (wk *Wiki) listShareAsked(user Asker, ref, group string) (l ListInfo, g string, to Owner, err error) {
 	if g, err = wk.cleanGroup(user, group); err != nil {
 		return
@@ -1594,7 +1574,7 @@ func (wk *Wiki) listShareAsked(user Asker, ref, group string) (l ListInfo, g str
 		err = RefuseAs(RefusedUnchanged, msgListSharedAlready, l.Name)
 	case l.Name == GeneralListName: // one made before the name was kept
 		err = Refuse(msgListNameGeneral)
-	case wk.sharedNameTaken(l.Name):
+	case regTaken(wk.TaskFiles.ReadLists(to), l.Name):
 		err = RefuseAs(RefusedExists, msgListSharedExists, l.Name)
 	}
 	return
