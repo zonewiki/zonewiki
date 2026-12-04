@@ -787,8 +787,11 @@ func (wk *Wiki) updateTaskLocked(user Asker, id string, data JSONObj, suffix str
 	// position: its place in the manual order, which only an open task has
 	// (still, or reopened by this write); without one, a task that came
 	// into another space goes on top there, as a new one does (PutOnTop).
-	if !positioned && t.IsOpen() && t.Owner != space {
+	switch {
+	case !positioned && t.IsOpen() && t.Owner != space:
 		pos, positioned = OrderPos{At: "top"}, true
+	case !t.IsOpen() && t.Owner != space:
+		LeftItsSpace(t)
 	}
 	if positioned {
 		if err := moveTo(active, []string{t.ID}, pos); err != nil {
@@ -877,6 +880,7 @@ func (wk *Wiki) MoveStatus(user Asker, t *Task, data JSONObj, st statusChange, a
 			active = wk.UncompleteTask(user, t, active, nil)
 			closed = without(closed, id)
 			active = append(active, t)
+			PlaceReopened(active, []*Task{t})
 		}
 	case data.Has("completed"):
 		switch {
@@ -893,6 +897,7 @@ func (wk *Wiki) MoveStatus(user Asker, t *Task, data JSONObj, st statusChange, a
 			active = wk.UncompleteTask(user, t, active, nil)
 			closed = without(closed, id)
 			active = append(active, t)
+			PlaceReopened(active, []*Task{t})
 		}
 	}
 	return active, closed
@@ -1155,18 +1160,24 @@ func (o manualOrder) ends(owner Owner, t *Task) (lo, hi float64, any bool) {
 // order the server has by then: so a list that is stale in a browser
 // doesn't put its old order back over what someone ranked meanwhile. A
 // task or neighbour that isn't among active counts as none, and so does a
-// neighbour of another space. A task not yet placed is placed first where
-// it is shown (placeUnplaced).
+// neighbour of another space. A task not yet placed in a moved task's
+// space is placed first where it is shown (placeUnplaced).
 func PlaceTasks(active []*Task, moves []TaskMove) {
 	if len(moves) == 0 {
 		return
 	}
 	o := manualOrder{active}
-	o.placeUnplaced()
 	byID := make(map[string]*Task, len(active))
 	for _, t := range active {
 		byID[t.ID] = t
 	}
+	var spaces []Owner
+	for _, m := range moves {
+		if t := byID[m.ID]; t != nil {
+			spaces = append(spaces, t.Owner)
+		}
+	}
+	o.placeUnplaced(spaces)
 	for _, m := range moves {
 		if t := byID[m.ID]; t != nil {
 			o.placeBetween(t, byID[m.After], byID[m.Before])
@@ -1181,11 +1192,13 @@ func PlaceTasks(active []*Task, moves []TaskMove) {
 // list them (TasksCore.byOpenOrder, which reverses the list first, so of
 // two made at the same moment the later in the file comes first). So a
 // move, or a position, lands where it was asked for, and nothing jumps.
-func (o manualOrder) placeUnplaced() {
+// Only the tasks of spaces (those of the tasks a write moves): a write
+// writes the files of the spaces it moves tasks in and no other's.
+func (o manualOrder) placeUnplaced(spaces []Owner) {
 	unplaced := map[Owner][]*Task{}
 	var owners []Owner
 	for _, t := range o.active {
-		if t.SortOrder == nil {
+		if t.SortOrder == nil && slices.Contains(spaces, t.Owner) {
 			if _, ok := unplaced[t.Owner]; !ok {
 				owners = append(owners, t.Owner)
 			}
@@ -1346,6 +1359,26 @@ func OpenOrder(spaces []string) func(a, b *Task) int {
 		rb, nb := rank(b)
 		return cmp.Or(cmp.Compare(ra, rb), strings.Compare(na, nb), byPlace(a, b))
 	}
+}
+
+// LeftItsSpace: the closed task t, which a write took into another space,
+// has no place in that space's order (the number it had was its old
+// space's, which says nothing there): reopened, it goes on top there
+// (PlaceReopened).
+func LeftItsSpace(t *Task) { t.SortOrder = nil }
+
+// PlaceReopened puts those of the tasks reopened (now among active) that
+// have no place in the manual order on top of their space's (PutOnTop): a
+// task closed when it went into another space (LeftItsSpace), or one of a
+// file edited by hand.
+func PlaceReopened(active, reopened []*Task) {
+	var unplaced []*Task
+	for _, t := range reopened {
+		if t.SortOrder == nil {
+			unplaced = append(unplaced, t)
+		}
+	}
+	PutOnTop(active, unplaced)
 }
 
 // byPlace: a before b in one space's manual order, as the views show it
@@ -1527,7 +1560,13 @@ func movesIn(active []*Task, ids []string, pos OrderPos) ([]TaskMove, error) {
 // moveTo puts the tasks ids, in that order, at pos in the manual order of
 // active (movesTo, PlaceTasks), or refuses with nothing changed.
 func moveTo(active []*Task, ids []string, pos OrderPos) error {
-	manualOrder{active}.placeUnplaced()
+	var spaces []Owner
+	for _, t := range active {
+		if slices.Contains(ids, t.ID) {
+			spaces = append(spaces, t.Owner)
+		}
+	}
+	manualOrder{active}.placeUnplaced(spaces)
 	moves, err := movesTo(active, ids, pos)
 	if err == nil {
 		PlaceTasks(active, moves)

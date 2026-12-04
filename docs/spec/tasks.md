@@ -515,6 +515,8 @@ My tasks' order, which is one user's own, is changed by moves too, so that a pho
 No route takes an order whole, and none a place as a number: a `sort_order` sent with a task (one read earlier and sent back) is left aside, a new task goes on top, and a place is given as a position (A position in the order) or a move.
 (A deleted task put back keeps the place it had: `POST /api/tasks/restore`.)
 A task that goes into another space (its list moved there, the task moved to a list there, a list deleted into one there) goes on top of that space's order, as a new task there does, several in the order they had (`PutOnTop`); a write that gives the task a position puts it there instead.
+A closed task that goes into another space leaves its old space's order (`sort_order` null, `LeftItsSpace`), and reopened it goes on top of the new one's (`PlaceReopened`).
+A move places the tasks without a place of its own task's space only, so it writes no other space's files.
 
 #### Making room
 

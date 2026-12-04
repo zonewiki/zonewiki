@@ -378,3 +378,64 @@ def test_a_member_of_several_spaces_sees_them_space_by_space(client, team):
     assert _mine(client) == ["M0", "M", "P", "O", "D"]
     text = _search_tasks(client, "alice", order="manual")
     assert re.findall(r"^Task: (.*)$", text, re.M) == ["M0", "M", "P", "O", "D"], text
+
+
+def test_a_drag_in_one_space_writes_no_other_spaces_file(client, team):
+    """alice has a task without a place in dev (a file edited by hand). A
+    drag in the main space and a task made there leave dev's files as they
+    are: the unplaced are placed in the space of the tasks moved alone."""
+    a = _new(client, "A", list="team", position="bottom")["id"]
+    b = _new(client, "B", list="team", position="bottom")["id"]
+    _new(client, "Code", list="code")
+    path = team / "spaces/dev/_tasks/lists/code/tasks.json"
+    path.write_text(re.sub(r'"sort_order": [-0-9.e]+', '"sort_order": null', path.read_text()))
+    _git(team, "add", "-A")
+    _git(team, "commit", "-qm", "Edit by hand")
+    theirs = _files(team, "spaces/dev")
+    assert _move(client, [{"id": b, "after": None, "before": a}]).status_code == 204
+    assert _ranked_in(client, "") == ["B", "A"]
+    assert _files(team, "spaces/dev") == theirs
+    _new(client, "New in main", list="team")
+    assert _files(team, "spaces/dev") == theirs
+
+
+def test_a_closed_task_that_changes_its_space_goes_on_top_when_reopened(client, team):
+    """A task closed in dev, alice's alone, is moved into the main space and
+    reopened there by bob, who isn't in dev: it is on top of the main
+    space's order, as a task that changes its space goes, and the number it
+    has is none of dev's. So is one closed in a list that goes to another
+    space, reopened with the others."""
+    for t in ("M1", "M2"):
+        _new(client, t, list="team", position="bottom")
+    for t in ("C1", "C2", "C3", "C4", "C5", "C6"):
+        _new(client, t, list="code", position="bottom")
+    c5, c6 = _tasks(client)["C5"], _tasks(client)["C6"]
+    for t in (c5, c6):
+        assert client.put(f"/api/tasks/{t['id']}", json={"completed": True}, headers=HOST).status_code == 200
+    assert client.put(f"/api/tasks/{c6['id']}", json={"list": "team"}, headers=HOST).status_code == 200
+    _sign_in(client, "bob")
+    reopened = client.put(f"/api/tasks/{c6['id']}", json={"completed": False}, headers=HOST).get_json()
+    assert reopened["sort_order"] != c6["sort_order"]
+    assert _ranked_in(client, "") == ["C6", "M1", "M2"]
+    # A list moved to another space takes its closed tasks along, out of its old order.
+    _sign_in(client, "alice")
+    assert client.post("/tasks/list-for", data={"list": "code", "for": ""}, headers=HOST).status_code == 302
+    resp = client.post("/api/tasks/batch-complete", json={"ids": [c5["id"]], "completed": False}, headers=HOST)
+    assert resp.status_code == 200, resp.get_json()
+    assert _ranked_in(client, "")[0] == "C5"
+
+
+def test_a_hidden_neighbour_answers_as_no_task(client, team):
+    """A task bob doesn't see, named as a neighbour or a position, answers
+    as an id no task has, by every door that places a task."""
+    hidden = _new(client, "Alice's code", list="code")["id"]
+    _sign_in(client, "bob")
+    mine = _new(client, "Bob's", list="team")["id"]
+    answers = []
+    for by in (hidden, "00000000-0000-4000-8000-000000000000"):
+        made = client.post("/api/tasks", json={"title": "X", "list": "team", "position": {"after": by}}, headers=HOST)
+        put = client.put(f"/api/tasks/{mine}", json={"position": {"before": by}}, headers=HOST)
+        moved = _move(client, [{"id": mine, "after": by, "before": None}])
+        answers.append((made.status_code, made.get_json(), put.status_code, put.get_json(), moved.status_code,
+                        _tasks(client)["Bob's"]["sort_order"]))
+    assert answers[0] == answers[1], answers

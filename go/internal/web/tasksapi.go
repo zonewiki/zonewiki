@@ -907,6 +907,7 @@ func (sv *Server) apiBatchComplete(w http.ResponseWriter, r *http.Request) error
 		}
 		closed = wiki.WithoutIDs(closed, movingIDs)
 		active = append(active, moving...)
+		wiki.PlaceReopened(active, moving)
 	}
 	msg := "Reopen tasks"
 	if wontDo {
@@ -1040,8 +1041,11 @@ func (sv *Server) apiBatchUpdate(w http.ResponseWriter, r *http.Request) error {
 	}
 	var arrived []*wiki.Task
 	for _, t := range updated {
-		if t.IsOpen() && t.Owner != space[t] {
+		switch {
+		case t.IsOpen() && t.Owner != space[t]:
 			arrived = append(arrived, t)
+		case t.Owner != space[t]:
+			wiki.LeftItsSpace(t)
 		}
 	}
 	wiki.PutOnTop(active, arrived)
