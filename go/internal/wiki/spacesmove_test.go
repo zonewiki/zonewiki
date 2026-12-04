@@ -313,6 +313,7 @@ func TestMoveToSpacesStops(t *testing.T) {
 		{"a user's folder in another case", "private/Carol/x.md", "private/Carol/ is spelled in another case than Zonewiki spells a folder's name: rename it to private/carol/"},
 		{"a folder of a name spaces keeps", "groups/admins/x.md", "groups/admins/ would be the folder of a group named admins"},
 		{"a group of a name spaces keeps", "", "the group main has a name spaces/ keeps for itself"},
+		{"a group called shared", "", "the group shared has a name spaces/ keeps for itself"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			wk := oldLayoutWiki(t)
@@ -324,7 +325,11 @@ func TestMoveToSpacesStops(t *testing.T) {
 			if c.make != "" {
 				writeTestPage(t, wk, c.make)
 			} else {
-				wk.Settings().Users["bob"].Groups = []string{"main"}
+				group := "main"
+				if g, ok := strings.CutPrefix(c.name, "a group called "); ok {
+					group = g
+				}
+				wk.Settings().Users["bob"].Groups = []string{group}
 				wk.Settings().JoinGroups()
 			}
 			before := wikiFiles(t, wk)

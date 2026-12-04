@@ -157,7 +157,7 @@ def test_the_names_a_space_cant_have(client, wiki):
     a user's name and a group's are free (a group has no folder); a name
     whose history git still holds is taken, and "taken" is all that is said."""
     sign_in(client, "alice")
-    for name in ("main", "private", "everyone", "admins", "a_b", "x" * 41):
+    for name in ("main", "private", "everyone", "admins", "shared", "a_b", "x" * 41):
         resp = make(client, name)
         assert resp.status_code == 400 and "can't be a space's name" in body(resp), name
     resp = make(client, "attic")

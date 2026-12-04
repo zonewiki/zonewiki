@@ -1,0 +1,67 @@
+package wiki
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"testing"
+	"zonewiki/internal/taskfiles"
+	"zonewiki/internal/taskmodel"
+)
+
+// makeGeneral: the list general of the place owner, as Zonewiki makes it
+// for a task that loses its list (no one makes one by hand).
+func makeGeneral(t *testing.T, wk *Wiki, owner Owner) {
+	t.Helper()
+	wk.TaskFiles.Lock()
+	defer wk.TaskFiles.Unlock()
+	if owner.Personal() { // one made before the name was kept
+		reg := wk.TaskFiles.ReadLists(owner)
+		reg.Lists = append(reg.Lists, &taskfiles.List{Name: GeneralListName, Settings: map[string]string{}})
+		if _, err := wk.TaskFiles.WriteListsOf(owner, reg); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	if _, err := wk.EnsureGeneralLocked(owner, ""); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A group called shared from before the name was kept (no door makes one
+// now, and it stops the upgrade): no space of that name is read, so its
+// general never takes shared/general, the main space's ref for a member
+// with a private general.
+func TestAGroupCalledSharedNeverTakesTheMainSpacesRef(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	user := func(name, more string) string {
+		return "[user " + name + "]\npassword = " + HashPassword(name+"-pw") + "\n" + more
+	}
+	wk, _ := configWiki(t, user("alice", "groups = shared\n")+user("bob", ""))
+	if err := os.WriteFile(filepath.Join(wk.Cfg.Data, "index.md"), []byte("# Home\n\nWelcome.\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	wk.Cfg.GitEnabled = true
+	wk.GitSetup()
+	space := taskmodel.GroupOwner("shared")
+	if _, err := wk.CreateListOp(AsUser("alice"), "plans", false, false, "shared", ""); err == nil {
+		t.Error("a list made in the space shared")
+	}
+	for _, o := range []Owner{taskmodel.UserOwner("alice"), taskmodel.SharedOwner, space} {
+		makeGeneral(t, wk, o)
+	}
+	lists := wk.TaskLists(AsUser("alice"))
+	if l, ok := lists["shared/general"]; !ok || !l.Owner.Shared() {
+		t.Errorf("shared/general is %q's", l.Owner)
+	}
+	if l, ok := wk.ListOnPage("general", "index", AsUser("alice"), lists); !ok || !l.Owner.Shared() {
+		t.Errorf("list=general on the home page is %q's", l.Owner)
+	}
+	for ref, l := range lists {
+		if l.Owner == space {
+			t.Errorf("alice sees %q of the group shared", ref)
+		}
+	}
+}

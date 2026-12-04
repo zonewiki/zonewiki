@@ -121,10 +121,11 @@ func (wk *Wiki) readSpacesDue() (spacesDueMark, bool) {
 // folder there: private (the route /private opens one's own place, and a
 // group's page there would read as one's own), everyone (the shared place,
 // noGroupsName), main and admins (names Zonewiki keeps for itself in
-// spaces/).
+// spaces/), shared (a space's general would be named as the main space's
+// lists are, sharedRef).
 func reservedSpaceName(name string) bool {
 	switch name {
-	case FormerUsersFolder(), noGroupsName, "main", "admins":
+	case FormerUsersFolder(), noGroupsName, "main", "admins", sharedWord:
 		return true
 	}
 	return false
@@ -504,7 +505,7 @@ func (m *spacesMove) pageStops(wk *Wiki) {
 func (m *spacesMove) groupStops(s *Settings) {
 	for _, g := range KnownGroups(s) {
 		if reservedSpaceName(g) {
-			m.stops = append(m.stops, fmt.Sprintf("the group %s has a name spaces/ keeps for itself (%s, %s, main, admins): "+
+			m.stops = append(m.stops, fmt.Sprintf("the group %s has a name spaces/ keeps for itself (%s, %s, main, admins, shared): "+
 				"rename the group (Groups) or take it out of %s", g, FormerUsersFolder(), noGroupsName, ConfigName()))
 		}
 	}

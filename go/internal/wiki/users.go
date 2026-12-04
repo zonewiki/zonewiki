@@ -71,13 +71,14 @@ func NoGroupsName(word string) bool {
 // GroupNameRE: private, main, everyone and admins stand for the personal
 // place, the main space, every user and the admins wherever a space or a
 // member list is named, so a group of such a name would be read as one of
-// them. Every door that makes a group or renames one refuses them (for
+// them; shared names the main space's lists (sharedRef), so a space's
+// general (shared/general) would be one with them. Every door that makes a group or renames one refuses them (for
 // everyone ParseGroups already does), and a change of the settings file
 // that makes one is not written (saveConfig); a group of such a name
 // already in the file stops the upgrade instead (groupStops).
 func GroupNameKept(name string) bool {
 	switch name {
-	case "private", mainSpaceFile, noGroupsName, adminsEntry: // "private": in:private, the asker's own place
+	case "private", mainSpaceFile, noGroupsName, adminsEntry, sharedWord: // "private": in:private, the asker's own place
 		return true
 	}
 	return false

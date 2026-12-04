@@ -164,13 +164,13 @@ func TestAUsersEntriesComeAndGoWithThem(t *testing.T) {
 	}
 }
 
-// private, main, everyone and admins are no group's name, by any door that
+// private, main, everyone, admins and shared are no group's name, by any door that
 // makes one; everyone and admins no new user's. One made before stays.
 func TestTheKeptNamesAreNoNewGroupsOrUsers(t *testing.T) {
 	wk, path := configWiki(t, entriesUser("owner", "role = admin\ngroups = dev\n")+"[group dev]\nowners = owner\n")
 	owner := AsUser("owner")
 	before, _ := os.ReadFile(path)
-	for _, name := range []string{"private", "main", "everyone", "admins", "Main", "@admins"} {
+	for _, name := range []string{"private", "main", "everyone", "admins", "shared", "Main", "@admins"} {
 		if _, err := wk.MakeGroupOp(owner, name, ""); err == nil || !strings.Contains(err.Error(), "can't be a group's name") {
 			t.Errorf("MakeGroupOp(%s): %v", name, err)
 		}
@@ -178,7 +178,7 @@ func TestTheKeptNamesAreNoNewGroupsOrUsers(t *testing.T) {
 			t.Errorf("RenameGroupOp(dev, %s): %v", name, err)
 		}
 	}
-	for _, g := range []string{"private", "main", "admins"} {
+	for _, g := range []string{"private", "main", "admins", "shared"} {
 		if err := saveSettings(t, wk, func(f *settingsfile.File) { SetGroups(f, "owner", []string{"dev", g}) }); err == nil {
 			t.Errorf("a command put owner in a new group %s", g)
 		}

@@ -315,11 +315,12 @@ func inMainFolder(rel string) bool {
 // spaceName: name can be a made space's, the name of its folder in
 // spaces/ and of its file in .zone/spaces/: as a group's may be
 // (GroupNameRE), but none of the words that stand for a place or an entry
-// wherever a space is named (private, main, everyone, admins), so that no
-// folder of such a name is ever read as a made space's.
+// wherever a space is named (private, main, everyone, admins), nor shared,
+// which names the main space's lists (sharedRef), so that no folder of
+// such a name is ever read as a made space's.
 func spaceName(name string) bool {
 	switch name {
-	case closedPrivate, "main", everyoneEntry, adminsEntry:
+	case closedPrivate, "main", everyoneEntry, adminsEntry, sharedWord:
 		return false
 	}
 	return GroupNameRE.MatchString(name)

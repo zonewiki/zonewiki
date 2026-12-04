@@ -27,8 +27,13 @@ import (
 )
 
 // sharedRef: how a user names a shared list when they have a private list
-// of that name (shared/gifts); their own is the bare name.
-const sharedRef = "shared/"
+// of that name (shared/gifts); their own is the bare name. Its word is no
+// space's or group's name (sharedWord), as a space's general is named with
+// its space (generalRef).
+const sharedRef = sharedWord + "/"
+
+// sharedWord: the word of sharedRef, which no space or group may be called.
+const sharedWord = "shared"
 
 // GeneralListName: the shared list that takes a shared task that loses its
 // list (with users a shared task is always in one): one in no list at start
@@ -125,6 +130,9 @@ func (wk *Wiki) TaskLists(user Asker) map[string]ListInfo {
 					continue // a name kept twice (a merge, a hand edit): the first counts
 				}
 				ref = sharedRef + l.Name
+			}
+			if _, taken := out[ref]; taken {
+				continue // a ref names one list: the first keeps it
 			}
 			if info := listInfo(l, ref); wk.CanSeeList(user, info) {
 				out[ref] = info

@@ -223,16 +223,16 @@ def test_everyone_is_no_groups_name(client, wiki):
     assert not (wiki / "spaces/everyone").exists()
 
 
-@pytest.mark.parametrize("name", ["private", "main", "admins", "Main", "@admins"])
+@pytest.mark.parametrize("name", ["private", "main", "admins", "shared", "Main", "@admins"])
 def test_the_names_that_stand_for_places_and_people_are_no_groups(client, wiki, name):
-    """private, main, everyone and admins stand for places and people
+    """private, main, everyone, admins and shared stand for places and people
     wherever a space or its members are named: no door makes a group of
     one, or renames a group to one."""
     sign_in(client, "alice")
     assert make(client, "apollo").status_code == 303
     before = config(wiki)
     for resp in (make(client, name), client.post("/groups/apollo/rename", data={"name": name}, headers=HOST)):
-        assert resp.status_code == 400 and "can't be a group's name: private, main, everyone and admins" in said(resp)
+        assert resp.status_code == 400 and "can't be a group's name: private, main, everyone, admins and shared" in said(resp)
     sign_in(client, "dana")
     resp = client.post("/groups/includes", data={"group": name, "includes": "dev", "new": "1"}, headers=HOST)
     assert resp.status_code == 400 and "can't be a group's name" in said(resp)

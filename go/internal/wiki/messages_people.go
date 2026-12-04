@@ -13,7 +13,7 @@ const (
 	// msgGroupNameEveryone: the name no group may have (noGroupsName).
 	msgGroupNameEveryone message = "\"%s\" can't be a group's name: a task list for everyone is a shared list, and in:everyone in search means the shared wiki. Choose another."
 	// msgGroupNameKept: the other names no group may have (GroupNameKept).
-	msgGroupNameKept message = "\"%s\" can't be a group's name: private, main, everyone and admins stand for places and people wherever a space or its members are named. Choose another."
+	msgGroupNameKept message = "\"%s\" can't be a group's name: private, main, everyone, admins and shared stand for places and people wherever a space, its lists or its members are named. Choose another."
 )
 
 // The people named for a group (usersNamed, MakeGroupOp).
