@@ -217,10 +217,13 @@ func listOf(sp Space) memberList {
 // file, or with one that can't be read), no one's (and a place of a kind
 // it doesn't know) the empty list. ok false for a task's files, which have
 // no list of their own: who sees the task is in them (seesTaskFiles).
-func (p Place) members(wk *Wiki) (list memberList, ok bool) {
+func (p Place) members(wk *Wiki) (list memberList, ok bool) { return p.membersIn(wk.Settings()) }
+
+// membersIn: members under the settings s, which a whole move reads once
+// (WatchesMoved).
+func (p Place) membersIn(s *Settings) (list memberList, ok bool) {
 	switch p.Kind {
 	case OfEveryone:
-		s := wk.Settings()
 		if s == nil || s.Users == nil { // no settings yet: a text function's test
 			return fixedList(memberEntry{anyone, "", SpaceWrites}), true
 		}
@@ -235,7 +238,7 @@ func (p Place) members(wk *Wiki) (list memberList, ok bool) {
 		l.made, l.reads = true, true
 		return l, true
 	case OfSpace:
-		if k := wk.Settings().spaces.space(p.Name); k != nil {
+		if k := s.spaces.space(p.Name); k != nil {
 			return k.list, true
 		}
 		return memberList{made: true}, true
@@ -406,7 +409,7 @@ func (l memberList) membershipIn(s *Settings, name string, readsOnly bool) membe
 // under the settings s, asked as themselves: member's answer for
 // AsUser(name), who has every limit open, for a user the settings know.
 // What a place's people are (PlaceSeers) and whom a watch follows to it
-// (seesSignedIn), so the two can't come apart.
+// (signedIn, WatchesMoved), so the two can't come apart.
 func (l memberList) userIn(s *Settings, name string) bool {
 	return s.Users[name] != nil && l.membershipIn(s, name, false).in()
 }

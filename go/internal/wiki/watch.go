@@ -688,16 +688,22 @@ func (wk *Wiki) WatchesMoved(mover Asker, moves map[string]string, folder, newFo
 		return n, true
 	}
 	// A key follows only where its user sees the new name (signed in:
-	// seesSignedIn): else it would name a page of a space they aren't in.
+	// signedIn): else it would name a page of a space they aren't in.
 	// spaces/ itself is no one's place and tells no one anything (what a
 	// watch of it lists is what its user sees below it): a watch of it
 	// follows for everyone.
+	// One snapshot of the settings for the whole move, with the member
+	// lists read under it, so a reload meanwhile can't mix old lists with
+	// new facts about the users.
+	s := wk.Settings()
 	type placeList struct {
 		list memberList
 		ok   bool
 	}
 	lists := map[Place]placeList{} // each place's member list, read once a move
 	for _, user := range wk.watchers() {
+		back := wk.signedIn(s, user) // asked as if signed in: once a watcher
+		sees := map[Place]bool{}     // and once a place
 		to := func(key string) (string, bool) {
 			n, ok := to(key)
 			if !ok {
@@ -711,12 +717,17 @@ func (wk *Wiki) WatchesMoved(mover Asker, moves map[string]string, folder, newFo
 				probe = n + "page"
 			}
 			p := wk.PlaceOf(probe)
-			l, done := lists[p]
+			seen, done := sees[p]
 			if !done {
-				l.list, l.ok = p.members(wk)
-				lists[p] = l
+				l, read := lists[p]
+				if !read {
+					l.list, l.ok = p.membersIn(s)
+					lists[p] = l
+				}
+				seen = back != nil && l.ok && l.list.userIn(back, user)
+				sees[p] = seen
 			}
-			return n, l.ok && seesSignedIn(wk.Settings(), l.list, user)
+			return n, seen
 		}
 		wk.changeWatches(user, func(w *Watched) bool {
 			changed := false
@@ -731,28 +742,30 @@ func (wk *Wiki) WatchesMoved(mover Asker, moves map[string]string, folder, newFo
 	}
 }
 
-// seesSignedIn: the user of that name is in the place whose member list
-// is list (userIn, as its people are: PlaceSeers), or would be once they
-// can sign in again: an account that is disabled or waits for approval is
-// read as if it weren't, the settings' other facts about them as they are
-// (their groups, their role). So it is no more than they see once back,
-// and nothing to who isn't on a space's list (an admin too), nor to a name
-// that is no account. What a watch of theirs follows by (WatchesMoved), so
-// it doesn't stay on a page that is gone, which a page made under that
-// name later would take up.
-func seesSignedIn(s *Settings, list memberList, name string) bool {
+// signedIn: the settings s as they would be once the user of that name
+// can sign in again: s itself for an account that can, else a copy in
+// which theirs is disabled or waits for approval no more, their other
+// facts (their groups, their role) as they are; nil for a name that is no
+// account. Who a member list takes in under them (userIn, as a place's
+// people are: PlaceSeers) is whom a watch follows to the place
+// (WatchesMoved): so no more than they see once back, and nothing to who
+// isn't on a space's list (an admin too), and a watch doesn't stay on a
+// page that is gone, which a page made under that name later would take
+// up.
+func (wk *Wiki) signedIn(s *Settings, name string) *Settings {
 	u := s.Users[name]
-	if u == nil {
-		return false
+	switch {
+	case u == nil:
+		return nil
+	case !u.Disabled && !u.Pending: // as the settings file has it, pending is disabled too
+		return s
 	}
-	if u.Disabled || u.Pending { // as the settings file has it, pending is disabled too
-		back, them := *s, *u
-		them.Disabled, them.Pending = false, false
-		back.Users = maps.Clone(s.Users)
-		back.Users[name] = &them
-		s = &back
-	}
-	return list.userIn(s, name)
+	wk.signedInCopies.Add(1)
+	back, them := *s, *u
+	them.Disabled, them.Pending = false, false
+	back.Users = maps.Clone(s.Users)
+	back.Users[name] = &them
+	return &back
 }
 
 // moveKeys: the entries of m under the keys to names, under their new

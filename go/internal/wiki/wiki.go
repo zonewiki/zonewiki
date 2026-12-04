@@ -250,6 +250,10 @@ type Wiki struct {
 	}
 	// ChangeLookups counts the times git was asked (the tests').
 	ChangeLookups atomic.Int64
+	// signedInCopies: how many times a move copied the settings to ask a
+	// disabled or pending watcher as if signed in (signedIn: once a
+	// watcher a move, not once a key).
+	signedInCopies atomic.Int64
 	// used: what the wiki holds, in bytes, as storage-max counts it: every
 	// file in the data directory but .git/ and Zonewiki's own folder
 	// (.zone/: the settings, the session key, the search's cache), which
