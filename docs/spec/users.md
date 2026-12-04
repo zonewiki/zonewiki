@@ -773,7 +773,7 @@ should the last one stop part way, a list still saying `@old` names no group the
 **Remove** at the foot of Manage… on `/groups` ends a group (`RemoveGroupOp` in `go/internal/wiki/groups.go`), for its owners and an admin (`POST /groups/<group>/remove`), after a plain question: a group has no pages, so nothing else is asked.
 A group that was made by mistake, or has done its work, goes: its name comes off its people, out of the groups made of it, and its section goes;
 and its entries leave every space's member list in the same operation, after the settings file is written, each change a line of `.zone/spaces.log`.
-That takes out the last entry that owns a space too, which leaves the space without an owner: it stays as it is for its other members, and no one but its owners' entries could hand it on (no page or command manages a space yet).
+That takes out the last entry that owns a space too, which leaves the space without an owner: it stays as it is for its other members, and an admin (Manage… on Spaces) or the host (`zonewiki space members`) names a new one (Making and managing a space, below).
 The group's people who were in a space only by it are no longer in it; nobody else is let in.
 A connection's limit names spaces, so it stays as it is.
 There is no command for it, as for a rename.
@@ -1489,7 +1489,7 @@ It links to no folder or page, and for an admin names the folders in `spaces/` t
 
 Whom the space's member list takes in now (`PlaceOf` in `go/internal/wiki/place.go`, `Place.Sees` in `go/internal/wiki/membership.go`): for a group's folder, the group's members (`MemberOf(user, group)`) and the owners the list names.
 Put in the group, you see its folder at your next request; taken out, or disabled, you no longer do.
-**An admin is no member by being admin** and sees nothing of the folder, as an admin sees no private page, unless the list names them, `admins` or a group they are in; they can put themselves in the group, which the settings' log shows.
+**An admin is no member by being admin** and sees nothing of the folder, as an admin sees no private page, unless the list names them, `admins` or a group they are in; they can put themselves on the list or in a group it names, which its members see under Manage… (Making and managing a space, below).
 A viewer in it reads and changes nothing.
 A visitor of a public wiki is in no made space.
 

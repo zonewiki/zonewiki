@@ -154,16 +154,16 @@ What a user sees, the report and the waiting folder are in Importing pages in `d
 | POST   | `/groups`             | Makes a group (`name`, `people`): you are in it and own it; refused for a name that is taken, 403 for a viewer |
 | POST   | `/groups/includes`    | What a group includes (`group`, `includes`: groups there are; a new `group` makes a group of groups); admins only, 404 for anyone else |
 | POST   | `/groups/<group>/people` | Who is in the group by name, and its owners (`people`, `owners`), for its owners and admins; 404 for anyone else |
-| POST   | `/groups/<group>/rename` | The group's new name (`name`): its folder (its pages and task lists), the links to its pages and the settings follow; for its owners and admins, 404 for anyone else |
-| POST   | `/groups/<group>/remove` | Ends the group, for its owners and an admin, its pages moved or deleted (below); refused while a task list is for it (A group ended in `docs/spec/users.md`) |
+| POST   | `/groups/<group>/rename` | The group's new name (`name`): the settings and every space's member list that names it follow; nothing moves (A group renamed in `docs/spec/users.md`); for its owners and admins, 404 for anyone else |
+| POST   | `/groups/<group>/remove` | Ends the group, for its owners and an admin: its name leaves its people and every space's member list; a group has no pages, so nothing else is asked (A group ended in `docs/spec/users.md`) |
 | POST   | `/groups/<group>/leave` | Whoever asks is no longer in the group: its name goes from their groups (a group named on them that has owners and that they don't manage; 404 otherwise) |
-| GET    | `/groups/<group>`     | A group's home `spaces/<group>/index` (made on the first visit of someone in the group who may write); 404 for anyone not in it |
+| GET    | `/groups/<group>`     | A made space's home `spaces/<name>/index` (made on the first visit of someone in the space who may write); 404 for anyone not in it (A group's home in `docs/spec/users.md`) |
 
 For an admin `/groups` also lists every other group, what each includes, the form for a group of groups and the folders no one sees (Groups in `docs/spec/users.md`).
 After a change the page says what was done (`?done=…&group=…`: the group's people, who is no longer in it), to who sees that group's people on the page anyway: who is in it, its owners and an admin.
 To anyone else such a link says nothing, not even that there is such a group (`groupsDone`).
 
-`POST /groups/<group>/remove` takes `pages=move` with `folder`, which takes its pages to a folder of the shared wiki, or `pages=delete`, which deletes them (one of the two when its folder holds anything).
+`POST /spaces/<space>/end` takes `pages=delete`, or `pages=move` with `to`, the space to move them to, and `folder` there (one of the two when its folder holds anything; A space ended in `docs/spec/users.md`).
 
 ### Signing in and accounts
 

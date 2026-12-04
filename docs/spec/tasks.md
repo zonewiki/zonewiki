@@ -1615,11 +1615,11 @@ Every reader asks `CanSeeList` (through `TaskLists(user)`, which gives only the 
 
 ### A group's lists
 
-With users a shared list is everyone's or a group's, as a page is (Group pages in `docs/spec/users.md`): **a group's list is kept in the group's folder** (`spaces/<group>/_tasks/`: its registry `lists.json` and a folder per list, as `_tasks/` holds the shared ones), so who sees it and its tasks is who is in the group, by the one rule for places (`OwnerPlace`, `Place.Sees` in `go/internal/wiki/access.go`): a group made of groups (`@product` for who is in dev or in design: Groups in `docs/spec/users.md`) counts as it does for pages.
+With users a shared list is everyone's or a group's, as a page is (Group pages in `docs/spec/users.md`): **a group's list is kept in the group's folder** (`spaces/<group>/_tasks/`: its registry `lists.json` and a folder per list, as `_tasks/` holds the shared ones; a group's folder being a space whose member list names the group), so who sees it and its tasks is whom that list takes in, by the one rule for places (`OwnerPlace`, `Place.Sees` in `go/internal/wiki/access.go`): a group made of groups (`@product` for who is in dev or in design: Groups in `docs/spec/users.md`) counts as it does for pages.
 
 Its members see the list and its tasks, and change them.
 To anyone else it is no list, as another user's private list is: no pill, no entry under More, no task of it in All tasks, My tasks, a tag's view, the counts, search, Linked tasks, a `[[task:…]]` chip, an export, the history, or an assistant's answers; its address (`/tasks?list=<name>`) and an embed of it say what they say of a name no list has, and a write that names it or one of its tasks finds nothing.
-An admin is no member by being admin, as an admin sees no private page; they can put themselves in a group, which the settings' log shows.
+An admin is no member by being admin, as an admin sees no private page; they can put themselves on the space's member list or in a group it names, which its members see under Manage… (Making and managing a space in `docs/spec/users.md`).
 Without users nothing is anyone's: a group's folder is an ordinary folder then, and its lists are read by no one but who has users again.
 
 #### Making a group's list
