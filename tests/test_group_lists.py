@@ -1332,8 +1332,15 @@ def test_a_deleted_lists_tasks_stay_in_its_space(client, wiki):
         assert "Delete list" not in client.get("/changes", headers=HOST).get_data(as_text=True)
         assert "Delete list" not in mcp(client, who, "history")
     # The group's general goes only with a list named for its tasks: its
-    # dialog offers no general, and the space keeps them.
+    # dialog offers no general, and the space keeps them. It has no owners
+    # of its own: alice, who deleted a list into it, manages it once she
+    # owns the space.
     sign_in(client, "alice")
+    assert client.post("/tasks/delete-list", data={"list": "hiring/general", "to": ""}, headers=HOST).status_code == 403
+    space = wiki / ".zone/spaces/hiring"
+    space.write_text(space.read_text().replace("members = @hiring:writes", "members = @hiring:writes, alice:owns"))
+    assert "alice:owns" in space.read_text(), space.read_text()
+    time.sleep(1.1)           # a look at the spaces' files is at most once a second
     assert ("", "#hiring/general") not in delete_options(client, "hiring/general")
     resp = client.post("/tasks/delete-list", data={"list": "hiring/general", "to": ""}, headers=HOST)
     assert "delete_to=" in resp.headers["Location"]

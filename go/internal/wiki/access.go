@@ -363,12 +363,17 @@ func (wk *Wiki) pinOwners(l ListInfo) []Owner {
 // to rename or delete. An admin is no owner by being an admin: the main
 // space's first list makes them its owners (admins:owns), and a space whose
 // owning entries take in no one is an admin's to hand on, not everyone's to
-// manage. Without users whoever may write may manage, as before.
+// manage. A shared general has no owners of its own: it holds the tasks
+// of whoever's list is deleted, restored or imported there, so it is its
+// space's owners' alone, and owners an older Zonewiki gave it (who deleted
+// a list into it) are not read. Without users whoever may write may
+// manage, as before.
 func (wk *Wiki) CanManageList(user Asker, l ListInfo) bool {
 	if !wk.CanWriteList(user, l) {
 		return false
 	}
-	return l.Private() || slices.Contains(l.Owners, user.Name) || wk.OwnsTasksAt(user, wk.OwnerPlace(l.Owner))
+	made := l.Name != GeneralListName && slices.Contains(l.Owners, user.Name)
+	return l.Private() || made || wk.OwnsTasksAt(user, wk.OwnerPlace(l.Owner))
 }
 
 // OwnsTasksAt: user owns the place p where its tasks and lists are kept,

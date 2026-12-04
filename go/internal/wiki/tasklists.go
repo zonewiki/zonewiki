@@ -1489,14 +1489,10 @@ func (wk *Wiki) PlanListDelete(user Asker, l ListInfo, target *ListInfo, share, 
 	reg := plan.Regs[l.Owner]
 	reg.Lists = slices.DeleteFunc(reg.Lists, func(x *taskfiles.List) bool { return x.Name == l.Name })
 	if toGeneral && reg.Find(GeneralListName) == nil {
-		// A space's managed by who managed the list, so that it can go
-		// too, its tasks once taken elsewhere (a space ends only without
-		// lists, and an admin may be none of its members).
-		general := &taskfiles.List{Name: GeneralListName, Settings: map[string]string{}}
-		if _, space := l.Owner.Group(); space {
-			general.SetOwners(l.Owners)
-		}
-		reg.Lists = append(reg.Lists, general)
+		// With no owners of its own, as every general: its space's owners'
+		// (CanManageList), not who managed the list, since later deletes,
+		// restores and imports put others' tasks there.
+		reg.Lists = append(reg.Lists, &taskfiles.List{Name: GeneralListName, Settings: map[string]string{}})
 	}
 	if wontDo {
 		stamp := wk.Timestamp()

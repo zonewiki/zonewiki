@@ -237,7 +237,13 @@ func TestEachPlaceHasItsOwnGeneral(t *testing.T) {
 			t.Errorf("bob sees %q", ref)
 		}
 	}
-	// The space's general goes, and its pins; the main space's stays.
+	// The space's general goes, and its pins; the main space's stays. A
+	// general has no owners of its own: it is its space's owners' (alice,
+	// made one here), not who deleted a list into it.
+	if _, err := wk.DeleteListOp(AsUser("alice"), "dev/general", "devplans", false, false, "", ""); !refusedWith(err, RefusedReadOnly) {
+		t.Errorf("dev/general deleted by who owns no space: %v", err)
+	}
+	writeSpace(t, wk, "dev", "members = @dev:writes, alice:owns\n")
 	if err := wk.PinListOp(AsUser("alice"), "dev/general", "1"); err != nil {
 		t.Fatal(err)
 	}

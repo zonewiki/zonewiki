@@ -285,6 +285,38 @@ def test_a_general_made_by_a_members_restore_is_not_theirs(client, garden):
     assert resp.status_code == 200, resp.get_data(as_text=True)
 
 
+def test_a_general_made_by_a_members_list_delete_is_not_theirs(client, garden):
+    """dave only writes in garden. He makes a list, puts a task in it and
+    deletes it with no list named: garden's general is made for the task,
+    and it is its space's owners', not his, though he managed the list it
+    came from: later deletes, restores and imports put others' tasks there."""
+    sign_in(client, "dave")
+    assert client.post("/tasks/new-list", data={"name": "mine", "for": "group:garden"}, headers=HOST).status_code == 302
+    assert client.post("/api/tasks", json={"title": "Water", "list": "mine"}, headers=HOST).status_code == 201
+    assert client.post("/tasks/delete-list", data={"list": "mine", "to": ""}, headers=HOST).status_code == 302
+    general = next(l for l in space_registry(garden["wiki"])["lists"] if l["name"] == "general")
+    assert "owners" not in general, general
+    resp = client.post("/api/tasks/settings", json={"list": "garden/general", "set": {"limit": "3"}}, headers=HOST)
+    assert resp.status_code == 403, resp.get_data(as_text=True)
+    sign_in(client, "bob")
+    assert client.post("/api/tasks/settings", json={"list": "garden/general", "set": {"limit": "3"}}, headers=HOST).status_code == 200
+
+
+def test_a_generals_own_owners_from_before_manage_nothing(client, garden):
+    """A general an older Zonewiki gave owners (who deleted a list into it)
+    is its space's owners' all the same: its own owners are not read."""
+    reg = space_registry(garden["wiki"])
+    reg["lists"].append({"name": "general", "owners": ["dave"]})
+    (garden["wiki"] / "spaces/garden/_tasks/lists.json").write_text(json.dumps(reg))
+    sign_in(client, "dave")
+    assert 'id="list-rename-btn"' not in page(client, "garden/general")
+    resp = client.post("/api/tasks/settings", json={"list": "garden/general", "set": {"limit": "3"}}, headers=HOST)
+    assert resp.status_code == 403, resp.get_data(as_text=True)
+    assert client.post("/tasks/delete-list", data={"list": "garden/general", "to": ""}, headers=HOST).status_code == 403
+    sign_in(client, "bob")
+    assert client.post("/api/tasks/settings", json={"list": "garden/general", "set": {"limit": "3"}}, headers=HOST).status_code == 200
+
+
 def test_all_tasks_settings_are_the_main_spaces_owners(client, wiki):
     """The settings of All tasks are kept in the main space's registry: its
     owners change them (alice, an admin: admins:owns), whoever else writes

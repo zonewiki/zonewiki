@@ -1687,7 +1687,7 @@ A space's owners are those its member list makes owners (`Place.OwnedBy`: a user
 An admin is no owner of a space by being an admin: a list of a space an admin isn't in is no list to them, and a space whose owning entries take in no one is an admin's to hand on (Making and managing a space in `docs/spec/users.md`), not everyone's to manage.
 **Everyone else who may write tasks changes its tasks and leaves the list as it is** (`CanWriteList`): its ⋯ menu has no Rename…, Delete… or List settings… for them, and the routes and tools answer 403, "#ops is bob's list: its tasks are yours to change, the list itself (its name, its settings, deleting it) is theirs and its space's owners'."
 Among a hundred people a list isn't everyone's to rename or delete.
-A list from before owners has none: it is its space's owners' ("#old is changed by the owners of its space …"), and so is a `general` made for a restore or an import (The list general, above).
+A list from before owners has none: it is its space's owners' ("#old is changed by the owners of its space …"), and so is every `general`, however it was made (The list general, below).
 A private list is its user's.
 
 | Action | Who may | In the browser | Route | MCP tool |
@@ -1788,7 +1788,7 @@ A space's is named with its space, `dev/general` (`generalRef`), on the Tasks pa
 Before, a space's was named `general` by its members: a start names their pins of it with its space once (`repinSpaceGenerals`, for who was in a space that had one, a disabled user too, and had no private `general`, and only while the main space has no `general`, which a plain `general` named otherwise; the mark `.zone/space-general-pins` says it was done), but pages, embeds (`[[tasks: list=general]]`), links and an assistant's words that say `general` aren't rewritten: they name the main space's from then on.
 A space's `general` keeps its name ("A space's #general keeps its name: move its tasks to another list and delete it instead"): the rename would rewrite where pages and tasks name it into a name for another list.
 No list is made `general` by hand, or renamed or shared into it (Lists, above): only Zonewiki makes one, so each place has one at most, and the name says which.
-A space's `general` made for a deleted list is managed by who managed that list (its owners), so that it can go too, and the space end (a space with lists can't); one made for a restored or imported task has no owners of its own: it is its space's owners' (Who manages a list), not the member's who brought the task.
+A `general` has no owners of its own, however it is made (a list deleted into it, a restored or imported task, a start): it holds the tasks of whoever's list goes or comes back, so it is its space's owners' (Who manages a list), who can take its tasks elsewhere and delete it, so that the space can end (a space with lists can't). Owners an older Zonewiki wrote into a space's `general` (who deleted a list into it) are not read (`CanManageList`).
 It is a list like any other.
 
 ### My tasks
