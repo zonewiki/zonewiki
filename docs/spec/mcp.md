@@ -861,12 +861,12 @@ A refusal costs one call and sends each guide once per conversation, before the 
 ## Who sees a page
 
 With users (Group pages in `docs/spec/users.md`): for a user who is in a group the instructions say, before the guide, that where a page is kept is who sees it,
-and name their folders (`GroupsNote`: "spaces/~alice/ only this user, spaces/dev/ the people in that group, anywhere else everyone who uses the wiki … a page moves to another space only once the user said yes to who will see it and who no longer will").
+and name their folders (`GroupsNote`: "spaces/~alice/ only this user, spaces/dev/ the people in that space, anywhere else everyone who uses the wiki … a page moves to another space only once the user said yes to who will see it and who no longer will").
 Every answer about a page that isn't everyone's says it with the page's facts
 (`pageInfo`, `PageSeenBy`: after `url:` and `file:` a line `seen by: the space Recipes (@family, bob: anna, bob and carol; its folder is spaces/recipes/). Not for a page or task outside the space`, or `seen by: only alice (a private page, in spaces/~alice/)`),
 from `read_page` and from every write, so an assistant knows it before it quotes the page elsewhere.
 A page is made for a group by its slug (`write_page` with `spaces/dev/…`), and a write into a group the user isn't in is refused with which folders are theirs (`NotYours`), which says nothing of what is there.
-The tools' descriptions say only that a move to fewer readers is an admin's, or that of whoever shared the page while nobody else changed it, with `narrow` (`rename_page`): they are loaded by every session and kept under the budget of Size of the tool list (below).
+The tools' descriptions say only that a move to another space asks first, with `confirm` (`rename_page`; Who may move a page to another space in `docs/spec/users.md`): they are loaded by every session and kept under the budget of Size of the tool list (below).
 
 ## Links and file paths
 

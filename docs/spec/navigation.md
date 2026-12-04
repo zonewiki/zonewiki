@@ -153,7 +153,7 @@ Tasks is in neither a shared nor a private group: it shows the shared tasks and 
 
 **With one made space the pill is called by its title** ("Recipes", a small people icon before it; a long title is cut with an ellipsis at 9rem) and goes to that space's home (`/groups/<name>`, tooltip "Recipes: anna, bo and carol see its pages").
 **With several it says Groups and opens them as a menu** (`.groups-menu`, `popoverMenu` in `js/chrome.js`, the user menu's code: under the pill, ↑/↓ move, Esc closes and returns the focus; each space's home by its title with its name where they differ ("The garden (garden)": `SpaceLabel`; a title is anyone's to give, so two of one title are told apart), then **All your spaces**, which goes to Spaces, `/spaces`, as the pill does without JavaScript and the phone's tab does).
-The link itself goes to `/groups`, the list of your groups with who is in each and the way to its home (`groupsRoute`, `groups.html`): what Ctrl+click, **g g**, the phone's tab and a browser without JavaScript get.
+The link itself goes to `/spaces`, the list of your spaces with their member lists (`spacesRoute`, `spaces.html`): what Ctrl+click, **g g**, the phone's tab and a browser without JavaScript get.
 A page in a group's folder makes it the current module; the phone's tab bar has the tab too, always under the word Groups.
 
 ### The Tasks link
@@ -215,7 +215,7 @@ The menu is one template (`module_menu` in `templates/partials/modules.html`) an
 | **Usage** | how much the wiki is used, as counts a day (`/usage`, Usage in `docs/spec/users.md`) | admins; without users, whoever is signed in |
 
 Settings opens the first, Connect an assistant: the one a new user looks for.
-The breadcrumb of Connect an assistant, Change password and Usage says Settings; Groups is also the Groups module's page (The Groups pill), and keeps its own.
+The breadcrumb of Connect an assistant, Change password and Usage says Settings; Groups and Spaces keep their own (Spaces is also the Groups pill's page: The Groups pill).
 Help and Sign out are not settings and stay in the menu, as Admin does: it is about the wiki's people, not about you.
 
 How it works: each tab is a page of its own at the address it always had, so a link to one, the back button and a browser without JavaScript need nothing new, and there is no `/settings` route.

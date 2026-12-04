@@ -663,7 +663,7 @@ A group without a section is its name on users, as above.
 ### A group of your own
 
 A project is six names from three teams, and nobody should wait for an admin to name them (`go/internal/wiki/groups.go`, `groups.html`).
-On **Groups** (`/groups`: a tab of the user menu's **Settings**, **All your groups** in the pill's menu, a link in the shortcuts dialog) whoever may write makes a group: a name, and who else is in it.
+On **Groups** (`/groups`: a tab of the user menu's **Settings**, a link in the shortcuts dialog) whoever may write makes a group: a name, and who else is in it.
 They are in it and are its **owner**.
 **Make the group** writes their names, and nothing else: no folder, no page, no space's file and no commit; it comes back to `/groups`, saying "Made the group apollo. A space whose member list names @apollo is its people's: no list names it yet." (`groupsDone`, of a group there is only).
 A group made so is in no space: a space is its people's only once its member list names it, and an entry already naming it (left by a change by hand, or a file from a backup) is taken out first (Entries that name no one, in Group pages below).
