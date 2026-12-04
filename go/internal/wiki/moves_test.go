@@ -1042,3 +1042,61 @@ func TestANarrowedMoveWritesNowhereItDoesntReach(t *testing.T) {
 		t.Errorf("followed in %q: the main space and dev", got)
 	}
 }
+
+// A rename commits others' drafts first only in the files it writes: bob's
+// main-space rename re-points the link on alice's page and in her task, so
+// her draft of the page (an auto-save) and her task file's uncommitted
+// change are committed first, in her name; her other draft, and a file of
+// no known author in dev, whose links the rename doesn't change, stay as
+// they lay, in no commit, though links follow in both places.
+func TestARenameCommitsOthersDraftsOnlyOfWhatItWrites(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	wk := moveWiki(t)
+	wk.Cfg.GitEnabled = true
+	if err := wk.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
+	newTestTask(t, wk, "alice", "See [[x]]", true)
+	if r := wk.RunGit("status", "--porcelain"); r.Stdout != "" {
+		t.Fatalf("not all committed: %s", r.Stdout)
+	}
+	files := placeLinks(t, wk, "x", "~alice")
+	other := filepath.Join(wk.Cfg.Data, "spaces/~alice/other.md")
+	writeTestPage(t, wk, "spaces/~alice/other.md")
+	writeTestPage(t, wk, "spaces/dev/loose.md")
+	for _, p := range []string{files["~alice"], other} {
+		wk.NoteDraft(p, "alice")
+	}
+	t.Cleanup(func() { wk.ForgetDrafts("spaces/~alice/links.md", "spaces/~alice/other.md") })
+	var taskFile string
+	for _, f := range wk.TaskFiles.Files(wk.TaskFiles.EveryOwner()) {
+		if strings.Contains(fileText(t, f.Path), "See [[x]]") {
+			taskFile = f.Path
+		}
+	}
+	if err := os.WriteFile(taskFile, []byte(strings.Replace(fileText(t, taskFile), "See [[x]]", "See [[x]] soon", 1)), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := wk.RenamePageOp(AsUser("bob"), "x", "x2", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := fileText(t, files["~alice"]); !strings.Contains(got, "[[x2]]") {
+		t.Fatalf("her page's link didn't follow: %q", got)
+	}
+	log := wk.RunGit("log", "--format=%an: %s", "--name-only").Stdout
+	if !strings.Contains(log, "alice: Save spaces/~alice/links\n\nspaces/~alice/links.md") {
+		t.Errorf("her draft of the page whose link follows isn't committed first, as hers:\n%s", log)
+	}
+	if got := strings.TrimSpace(wk.RunGit("log", "--format=%an", "--", taskFile).Stdout); got != "bob\nalice\nalice" {
+		t.Errorf("her task file: by %q, not bob's rename after her change, committed first, after her task's creation", got)
+	}
+	left := map[string]bool{}
+	for _, f := range wk.GitUncommittedFiles() {
+		left[f.Filepath] = true
+	}
+	if !left["spaces/~alice/other.md"] || !left["spaces/dev/loose.md"] || len(left) != 2 {
+		t.Errorf("left uncommitted: %v; want her other draft and dev's loose file alone", left)
+	}
+}

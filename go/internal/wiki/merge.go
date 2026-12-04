@@ -70,8 +70,9 @@ func (wk *Wiki) commitOthersDraft(user Asker, slug, path string) error {
 // from the wiki's folder; nil: every page), before a write that may change
 // many (a rename re-pointing links, a folder move, an append): each other
 // user's draft committed in their name first. A file the write doesn't
-// reach is left as it is: committing it would be a write where its writer
-// may not write.
+// write is left as it is (writtenBy), in a place it writes in too:
+// committing it would be a write where its writer may not write, or of
+// what isn't the write's.
 func (wk *Wiki) CommitOthersDrafts(user Asker, in func(rel string) bool) error {
 	if wk.Settings().Users == nil {
 		return nil

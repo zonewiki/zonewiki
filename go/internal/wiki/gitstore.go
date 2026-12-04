@@ -808,11 +808,12 @@ var ShaRE = regexp.MustCompile(`^[0-9a-f]{7,40}$`)
 var committedRE = regexp.MustCompile(`^\[[^\]\n]* ([0-9a-f]{7,40})\]`)
 
 // movePage moves a page's file, points the links to it at the new slug
-// (in the place it enters: moveWithLinks), and commits the move (by user)
-// with the pages and tasks files whose links changed. Once the move may be made, first is done (the text the page
-// held uncommitted kept, another user's draft too), then the other users'
-// drafts of the pages whose links follow are committed: a refused move
-// commits nothing (othersFirst).
+// (wherever every reader sees where it went: moveWithLinks), and commits
+// the move (by user) with the pages and tasks files whose links changed.
+// Once the move may be made, first is done (the text the page held
+// uncommitted kept, another user's draft too), then the other users'
+// drafts of the pages and task files whose links it re-points are
+// committed, and of no other: a refused move commits nothing (othersFirst).
 func (wk *Wiki) movePage(user Asker, oldPath, newPath, slug, newSlug, message string, first func() error) ([]string, error) {
 	moves := map[string]string{slug: newSlug}
 	changed, linkErr, err := wk.moveWithLinks(user, [][2]string{{oldPath, newPath}}, moves, map[string]string{newSlug: newPath}, first)
@@ -846,17 +847,14 @@ func (wk *Wiki) othersFirst(user Asker, first func() error, in func(rel string) 
 }
 
 // writtenBy: whether a file (its path from the wiki's folder, as git names
-// it) is one an operation may write: in a place of places (a move's
-// linksInto) or one of files (absolute paths: the pages it moves). What
-// others left uncommitted anywhere else isn't the operation's to commit
+// it) is one of files (absolute paths), those an operation writes: the
+// pages it moves or appends to, and the pages and task files whose links
+// it re-points (linksInto). What others left uncommitted anywhere else,
+// in a place it writes in too, isn't the operation's to commit
 // (othersFirst).
-func (wk *Wiki) writtenBy(places func(Place) bool, files []string) func(rel string) bool {
+func (wk *Wiki) writtenBy(files []string) func(rel string) bool {
 	return func(rel string) bool {
-		if places(wk.PlaceOf(rel)) {
-			return true
-		}
-		abs := filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
-		return slices.Contains(files, abs)
+		return slices.Contains(files, filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel)))
 	}
 }
 

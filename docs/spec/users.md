@@ -1677,8 +1677,9 @@ A `[[task:…]]` on a group's page counts as its title in search only for a task
 A group's page is a page at a path, so there is nothing new to call (`docs/spec/mcp.md`): `write_page` with `spaces/dev/…` makes one, `rename_page` moves one (to fewer people only by an admin or by whoever shared it while nobody else changed it, with `narrow`), `upload_file` with `page` keeps a file with it.
 An assistant is told who sees a page with every answer about one that isn't everyone's ("seen by: the space Recipes (@family, bob: …)"), and the instructions name the folders of the groups its user is in.
 
-**What Zonewiki didn't see saved** in a group's folder (written on disk) has no known author: before a write that may change many pages by someone who isn't in the group, where that write reaches the folder, it is committed as Zonewiki's ("Save 3 files in spaces/dev"), so nobody's commit carries text they don't see (`CommitOthersDrafts`).
-A move reaches only the space the page enters, the mover's personal space and the pages it moves (`writtenBy` in `go/internal/wiki/gitstore.go`): what lies uncommitted anywhere else stays as it lay, committed by nobody.
+**What Zonewiki didn't see saved** in a group's folder (written on disk) has no known author: before a write that may change many pages by someone who isn't in the group, where that write writes such a file, it is committed as Zonewiki's ("Save 3 files in spaces/dev"), so nobody's commit carries text they don't see (`CommitOthersDrafts`).
+A move commits first only what lay uncommitted in the files it writes: the pages it moves and the pages and task files whose links it re-points (`writtenBy` in `go/internal/wiki/gitstore.go`);
+what lies uncommitted anywhere else, in a space where its links follow too, stays as it lay, committed by nobody.
 
 ### What a group's folder is not
 
@@ -1975,7 +1976,7 @@ Without users all commits are Zonewiki's.
 
 Zonewiki remembers who auto-saved a page's uncommitted text (`drafts`, a field of `Wiki` in `go/internal/wiki/wiki.go`, in memory: the editor's auto-save and a ticked checkbox note it, a commit of the file forgets it).
 Before another user's save,
-Done or checkbox tick on that page (and before a write that changes other pages on the way: a rename re-pointing links, a folder move, Append to page, `CommitOthersDrafts`, of the places that write reaches alone),
+Done or checkbox tick on that page (and before a write that changes other pages on the way: a rename re-pointing links, a folder move, Append to page, `CommitOthersDrafts`, of the files that write writes alone: the pages and task files whose links it re-points, and those it moves or appends to),
 the draft is committed first as its author's `Save <slug>` (`commitOthersDraft`),
 so it is in git under their name,
 not in the other's commit;
@@ -1989,10 +1990,12 @@ Text whose author Zonewiki doesn't know (edited on disk, or auto-saved before a 
 
 #### In another user's private folder
 
-The folder says whose it is: a write that reaches it and changes many pages
-first commits every uncommitted file there in its owner's name (a rename, folder move or Append reaches only the mover's own personal space, so never another's),
+The folder says whose it is: a write that changes many pages and writes files there
+(a rename, folder move or Append re-pointing the links on their pages and in their tasks)
+first commits what those files held uncommitted in its owner's name,
 one commit per owner (`Save spaces/~alice/diary`, or `Save 5 files in spaces/~alice`; `CommitOthersDrafts`),
-so a rename of a shared page never carries their unfinished text in its commit.
+so a rename of a shared page never carries their unfinished text in its commit;
+their other uncommitted files there it leaves as they are.
 
 ### In the history
 

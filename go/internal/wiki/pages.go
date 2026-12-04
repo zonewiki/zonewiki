@@ -1215,17 +1215,17 @@ func (wk *Wiki) referenceWrites(into func(Place) bool, oldSlug, newSlug, section
 	return files, errs
 }
 
-// taskReferences rewrites the links to oldSlug in the tasks of the places
-// into says yes to (to a section of newSlug, as referenceWrites the
-// pages'; linksInto); returns the files it changed.
-func (wk *Wiki) taskReferences(into func(Place) bool, oldSlug, newSlug, section string) ([]string, error) {
-	return wk.RenamePageRefs(func(owner Owner, text string) string {
+// taskReferences: how the links to oldSlug are rewritten in the tasks of
+// the places into says yes to (to a section of newSlug, as
+// referenceWrites the pages'; linksInto), for RenamePageRefs.
+func (wk *Wiki) taskReferences(into func(Place) bool, oldSlug, newSlug, section string) func(owner Owner, text string) string {
+	return func(owner Owner, text string) string {
 		readers := wk.TaskReaders(owner)
 		if !into(readers) {
 			return text
 		}
 		return wk.rewriteLinksSeenBy(text, oldSlug, newSlug, "", section, readers)
-	})
+	}
 }
 
 // linksInto: whether the links to moved pages (old → new slug) follow
@@ -1603,18 +1603,19 @@ func (wk *Wiki) RebaseLinks(text, source, newSource string, moves map[string]str
 // or a move that failed, moves and writes nothing. Only the pages and
 // tasks of the places whose readers all see where the moved pages are now
 // are rewritten, and the mover's own personal space (linksInto): who
-// reads anywhere else learns nothing of where they went. Only there, and
-// in the moved pages, are others' drafts committed first (othersFirst). changed: the files whose
+// reads anywhere else learns nothing of where they went. Others' drafts
+// are committed first only in the files it writes, the moved pages and
+// those whose links it re-points (othersFirst, writtenBy): a draft
+// elsewhere in such a place isn't the move's to commit. changed: the files whose
 // links changed; linkErr: what failed of those (linkErrors), as a file
 // that can't be read or written doesn't stop the others. first is done
 // once the write may be made, before anything moves (fileWrites.first).
 func (wk *Wiki) moveWithLinks(user Asker, pairs [][2]string, moves, paths map[string]string, first func() error) (changed []string, linkErr, err error) {
 	into := wk.linksInto(user, moves)
-	var moved []string
+	var written []string
 	for _, pr := range pairs {
-		moved = append(moved, pr[0])
+		written = append(written, pr[0])
 	}
-	first = wk.othersFirst(user, first, wk.writtenBy(into, moved))
 	// Each page's links re-based from where it moves to, read before
 	// anything moves, at the path it will be at.
 	var files []fileWrite
@@ -1634,13 +1635,12 @@ func (wk *Wiki) moveWithLinks(user Asker, pairs [][2]string, moves, paths map[st
 		}
 		if n := wk.RebaseLinks(content, p.Slug, newSlug, moves); n != content {
 			files = append(files, fileWrite{path: path, text: &n, mayFail: true})
+			if path == p.Path {
+				written = append(written, path)
+			}
 		}
 	}
-	changed, failed, err := wk.writeFiles(user, fileWrites{moves: pairs, files: files, first: first})
-	if err != nil {
-		return nil, nil, err
-	}
-	tasks, err := wk.RenamePageRefs(func(owner Owner, text string) string {
+	rewrite := func(owner Owner, text string) string {
 		readers := wk.TaskReaders(owner)
 		if !into(readers) {
 			return text
@@ -1649,7 +1649,14 @@ func (wk *Wiki) moveWithLinks(user Asker, pairs [][2]string, moves, paths map[st
 			text = wk.rewriteLinksSeenBy(text, o, moves[o], "", "", readers)
 		}
 		return text
-	})
+	}
+	written = append(written, wk.taskFilesRewritten(rewrite)...)
+	first = wk.othersFirst(user, first, wk.writtenBy(written))
+	changed, failed, err := wk.writeFiles(user, fileWrites{moves: pairs, files: files, first: first})
+	if err != nil {
+		return nil, nil, err
+	}
+	tasks, err := wk.RenamePageRefs(rewrite)
 	for _, t := range tasks {
 		if !slices.Contains(changed, t) {
 			changed = append(changed, t)

@@ -258,13 +258,19 @@ func (wk *Wiki) AppendQuicknote(user Asker, slug, target, heading, suffix string
 	}
 	// Once the append may be made: what the page and the note held
 	// uncommitted (another user's draft of the page too), then the other
-	// users' drafts of the pages whose links to the note follow.
+	// users' drafts of the pages and task files whose links to the note it
+	// re-points, and of nothing else.
+	rewrite := wk.taskReferences(into, slug, target, heading)
+	var written []string
+	for _, f := range files {
+		written = append(written, f.path)
+	}
 	keep := wk.othersFirst(user, func() (err error) {
 		if keptPage, err = wk.keepPending(targetPath, target); err == nil {
 			kept, err = wk.keepPending(oldPath, slug)
 		}
 		return err
-	}, wk.writtenBy(into, []string{targetPath, oldPath}))
+	}, wk.writtenBy(append(written, wk.taskFilesRewritten(rewrite)...)))
 	written, failed, err := wk.writeFiles(user, fileWrites{files: files, first: keep})
 	if err == nil && !slices.Contains(written, oldPath) {
 		err = failed // the page or the note, which stop the rest
@@ -272,7 +278,7 @@ func (wk *Wiki) AppendQuicknote(user Asker, slug, target, heading, suffix string
 	if err != nil {
 		return "", kept, keptPage, err
 	}
-	tasks, taskErr := wk.taskReferences(into, slug, target, heading)
+	tasks, taskErr := wk.RenamePageRefs(rewrite)
 	linkErr := linkErrors(append(errs, failed, taskErr))
 	if err := NotCommitted(wk.GitCommit(user.Name, "Append "+slug+" to "+target+suffix, append(written, tasks...)...)); err != nil {
 		return anchor, kept, keptPage, err

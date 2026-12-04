@@ -526,14 +526,15 @@ def test_a_commit_of_ones_own_names_the_folder_as_it_likes(client, wiki, folder,
 
 def test_a_move_commits_only_what_lay_where_it_writes(client, wiki):
     """The draft in the group's folder has no known author. bob's rename of
-    a shared page writes nothing in the group's space (links follow in the
-    space the page is in, and his own): the draft stays as it lay, in no
-    commit, nor Zonewiki's in his stead. alice's move into the group's
-    space writes there: she is in the group and sees the draft, so nothing
-    is committed for her first, and her commit carries only the move."""
+    a shared page re-points the diary's link (its readers all see the main
+    space), but writes no other file there: the draft, whose links it
+    doesn't change, stays as it lay, in no commit, nor Zonewiki's in his
+    stead. alice's move into the group's space writes there: she is in the
+    group and sees the draft, so nothing is committed for her first, and
+    her commit carries only the move."""
     sign_in(client, "bob")
     assert client.post("/rename/plans", data={"new_name": "plan"}, headers=HOST).status_code == 302
-    assert "[[plans]]" in (wiki / f"{DIARY}.md").read_text()
+    assert "[[plan]]" in (wiki / f"{DIARY}.md").read_text()
     assert f"Save {GROUP}/draft" not in git(wiki, "log", "--format=%an|%s", "-n5")
     assert f"{GROUP}/draft.md" in git(wiki, "status", "--porcelain")
     sign_in(client, "alice")

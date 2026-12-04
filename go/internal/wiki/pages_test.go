@@ -43,8 +43,8 @@ func TestRelinkingReportsWhatFailed(t *testing.T) {
 	if err := os.WriteFile(tasks, []byte("{not json"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := wk.taskReferences(wk.linksInto(Asker{}, map[string]string{"old-page": "new-page"}), "old-page", "new-page", ""); err == nil {
-		t.Error("taskReferences: no error")
+	if _, err := wk.RenamePageRefs(wk.taskReferences(wk.linksInto(Asker{}, map[string]string{"old-page": "new-page"}), "old-page", "new-page", "")); err == nil {
+		t.Error("RenamePageRefs: no error")
 	}
 	from, to := filepath.Join(wk.Cfg.Data, "old-page.md"), filepath.Join(wk.Cfg.Data, "new-page.md")
 	got, linkErr, err := wk.moveWithLinks(AsUser(""), [][2]string{{from, to}}, map[string]string{"old-page": "new-page"}, map[string]string{"new-page": to}, nil)

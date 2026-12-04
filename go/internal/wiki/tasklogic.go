@@ -880,6 +880,20 @@ func renamedTags(tags []string, old, name string) (out []string, changed bool) {
 // owner's tasks. Writes the files that changed, doesn't commit: returns
 // them for the rename's commit.
 func (wk *Wiki) RenamePageRefs(rewrite func(owner Owner, text string) string) ([]string, error) {
+	return wk.pageRefs(rewrite, true)
+}
+
+// taskFilesRewritten: the task files RenamePageRefs would change with
+// rewrite, none written: what a move or an append writes of the tasks,
+// known before it writes (writtenBy). One that can't be read is left to
+// RenamePageRefs to report.
+func (wk *Wiki) taskFilesRewritten(rewrite func(owner Owner, text string) string) []string {
+	files, _ := wk.pageRefs(rewrite, false)
+	return files
+}
+
+// pageRefs: RenamePageRefs, the files written only when write is set.
+func (wk *Wiki) pageRefs(rewrite func(owner Owner, text string) string, write bool) ([]string, error) {
 	wk.TaskFiles.Lock()
 	defer wk.TaskFiles.Unlock()
 	var changed []string
@@ -900,7 +914,9 @@ func (wk *Wiki) RenamePageRefs(rewrite func(owner Owner, text string) string) ([
 				}
 			}
 		}
-		if dirty {
+		if dirty && !write {
+			changed = append(changed, p)
+		} else if dirty {
 			wk.TaskFiles.Hold()
 			if err := taskfiles.Write(p, tasks); err != nil {
 				return changed, err
