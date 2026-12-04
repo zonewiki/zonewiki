@@ -824,7 +824,7 @@ A new task's title takes trailing shorthand (`TasksCore.parseQuickAdd`), like `C
 |------|------|
 | `today`, `tomorrow`/`tmrw`, a weekday (the next one, never today), `+3`/`+3d`/`+2w`, `YYYY-MM-DD` | Start |
 | `due:` + the same | Due |
-| `#tag` starting with a letter | A tag; the first that names a list you see puts the task in that list instead (`#shop`: `quickList` in `js/taskmodal.js`; the completion offers the lists with the tags) |
+| `#tag` starting with a letter | A tag; the first that names a list of the view's space by its name (a plain name read there: A list's address) puts the task in that list instead (`#shop`: `quickList` in `js/taskmodal.js`; the completion offers those lists with the tags) |
 | `@name` of a user who can be assigned, or `@me` | With users, the assignee (anything else stays in the title) |
 | `!` (or `!high`), `!low`, as words of their own ("Call Bob !", not "Call Bob!") | Importance |
 

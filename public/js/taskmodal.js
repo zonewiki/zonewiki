@@ -365,7 +365,7 @@ function refuseAssignee() {
 // task in the list shop: quickList).
 if (app.titleInput) attachTagAc(app.titleInput, {
   word: () => document.getElementById('task-edit-id' + app.sfx).value ? null : hashWordAtCaret(app.titleInput),
-  suggest: w => rankTags(w.partial, { ...Object.fromEntries([...app.listSet].filter(r => !r.includes('/')).map(r => [r, 1])), ...tagCounts(st.tasks) }, w.partial ? 8 : 12),
+  suggest: w => rankTags(w.partial, { ...Object.fromEntries([...quickNames().keys()].map(n => [n, 1])), ...tagCounts(st.tasks) }, w.partial ? 8 : 12),
   accept: (tag, w) => { insertHashTag(app.titleInput, tag, w); titleChanged(); },
 });
 // And the @name shorthand, from the users who can be assigned.
@@ -409,11 +409,17 @@ const quickPeople = () => {
   const members = app.listMembers(app.listSelect?.value || '');
   return members && people.users ? { me: people.me, users: new Set([...people.users].filter(n => members.has(n))) } : people;
 };
+// The lists a #word names: those of the view's space, by their names (a
+// plain name read there: TasksCore.listAddress), each to its ref.
+function quickNames() {
+  return new Map([...app.listSet].map(r => [app.listName(r), r])
+    .filter(([name, ref]) => TasksCore.listAddress(name, app.listHome) === ref));
+}
 // The shorthand's #words: one that names a list (the first) is the task's
-// list, the others its tags.
+// list, as a ref, the others its tags.
 function quickList(q) {
-  const list = q.tags.find(t => app.listSet.has(t)) || '';
-  return { list, tags: q.tags.filter(t => t !== list) };
+  const names = quickNames(), word = q.tags.find(t => names.has(t));
+  return { list: word ? names.get(word) : '', tags: q.tags.filter(t => t !== word) };
 }
 function quickText(q) {
   const { list, tags } = quickList(q);
@@ -421,7 +427,7 @@ function quickText(q) {
     q.start_date && `📅 start ${formatDate(q.start_date)}`,
     q.due_date && `⏰ due ${formatDate(q.due_date)}`,
     q.importance && IMPORTANCE[q.importance][1].toLowerCase(),
-    list && `list ${list}`,
+    list && `list ${app.listName(list)}`,
     ...tags.map(t => '#' + t),
     q.assignee && '@' + q.assignee,
   ].filter(Boolean).join(' · ');
@@ -536,7 +542,7 @@ function byHand(field) {
   // (Read with every user a name could be: the list just chosen may take
   // none, and the words before an @name are still the title's shorthand.)
   app.titleInput.value = field === 'list'
-    ? TasksCore.dropQuickWord(app.titleInput.value, todayStr(), people, 'tag', saidList)
+    ? TasksCore.dropQuickWord(app.titleInput.value, todayStr(), people, 'tag', app.listName(saidList))
     : TasksCore.dropQuickWord(app.titleInput.value, todayStr(), quickPeople(), field);
   titleChanged();
 }

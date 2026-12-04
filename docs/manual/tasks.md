@@ -67,7 +67,7 @@ At the end of a new task's title you can type shorthand, and the fields below fo
 | `+3`, `+3d`, `+2w` | the start date, counted from today | `Renew passport +2w` |
 | `2026-12-01` | the start date | |
 | `due:` and any of the above | the due date | `Q3 plan due:fri` |
-| `#word` | a tag; a word that names one of your lists puts the task in that list instead | `Milk #shop` |
+| `#word` | a tag; a word that names a list of the space you are in (on the Tasks page the main space's) puts the task in that list instead | `Milk #shop` |
 | `@name` or `@me` | the assignee (with several users) | `Review draft @anna` |
 | `!` or `!high`, `!low` | the importance, as a word of its own | `Pay rent !` |
 
