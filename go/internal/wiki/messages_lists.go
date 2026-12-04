@@ -48,9 +48,10 @@ const (
 
 // Renaming a list (ListRenameAsked, PlanListRename, scanPages).
 const (
-	msgListRenameUnchanged message = "The list is already called #%s"
-	msgListRenameExists    message = "There is a list #%s already. To make the two one, delete #%s and move its tasks there."
-	msgListsChanged        message = "The lists have changed since. Reload and try again."
+	msgListRenameUnchanged  message = "The list is already called #%s"
+	msgListSpaceGeneralKept message = "A space's #general keeps its name, and no other list of a space takes it: move the tasks to another list instead"
+	msgListRenameExists     message = "There is a list #%s already. To make the two one, delete #%s and move its tasks there."
+	msgListsChanged         message = "The lists have changed since. Reload and try again."
 )
 
 // Deleting a list (ListDeleteAsked, PlanListDelete, deleteNarrows).

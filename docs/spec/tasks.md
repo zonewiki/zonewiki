@@ -673,7 +673,7 @@ Closed tasks arrive closed.
 
 They go into the list the menu was opened in, whatever list they were exported from, so a `shop` export imported into `groceries` shows up there, and they get the tags a new task there would (`new`, or the single tags the view shows); their own tags stay.
 On All tasks (and a tag's embed) each goes where its own list says: the list of that name here, when there is one as private as the task was (and of the space its `space` names); else a private task into your Inbox, and a shared one, with users, into the list `general` of its space (The list general; without users into the Inbox).
-Where you don't write in that space, or it is none, the import is refused, as for a list you can't write; where its `general` can't be made, the task goes to your Inbox, and the toast says how many did ("…; 2 went to your Inbox, as no list of their space here takes them").
+Where you don't write in that space, or it is none, the import is refused, as for a list you can't write.
 Imported on the Inbox's view, every task goes into the Inbox: with users yours alone, without an assignee.
 A task exported private stays private, wherever it is imported: into a shared list it goes to your Inbox instead; into a private list of yours every imported task is private, as a new one is.
 With users, a task assigned to someone who can't be given tasks here comes in as no one's, and the toast says how many ("…; 2 were assigned to people who can't be given tasks here": not users of this wiki, or disabled or viewers, or none of those a list for some it goes into is for).
@@ -1732,9 +1732,7 @@ Text not yet in git is committed first (`keepPendingPages`).
 
 **Delete…** (`#list-delete-dialog`; `POST /tasks/delete-list` with `list`, `to`, `share`, `close` and `confirm`; `DeleteListOp`): the list goes, in one commit (`Delete list #shop`); **its tasks stay**, open and closed ones, in the list `to` names.
 With none named, a private list's go to your Inbox (they stay private); a shared list's, with users, to the list `general` of the list's own space, the main space's or a space's, made there for them when there is none (a shared task is always in a list, and it never leaves its space unasked: The list general); without users to the Inbox.
-Where that `general` can't be made (a list of another space has the name), the list is deleted only with a list named for its tasks ("With users a shared task is always in a list: name the list the tasks of #plans go to").
-The dialog offers those first: "Your Inbox", "#general" (its space's), "The Inbox (no list)", then the other lists ("#name (private)", or "(shared)" when deleting a private list), those of the list's own space before the others.
-A shared list whose space can have no `general`, and whose first other list is another space's, starts at "Choose a list", which names none: nothing is sent out of the space by default.
+The dialog offers those first: "Your Inbox", "#general" (a space's "#dev/general"), "The Inbox (no list)", then the other lists ("#name (private)", or "(shared)" when deleting a private list), those of the list's own space before the others.
 `general` itself with tasks in it is deleted only with another list named for them ("With users a shared task is always in a list: name the list the tasks of #general go to"); with no other shared list the dialog says "No other shared list".
 Into a list of another space by name they go as a move there does (asked first below where fewer people see it); the commit, in the history of who sees that list, names the list that was the space's only to who sees the space's tasks (`HideNames`: a commit that wrote a space's list registry and names a list says "A group's list changed" to anyone else, though no registry has the name any more).
 
@@ -1775,8 +1773,9 @@ With users there is no Inbox for a viewer (they make no task), nor in sharing mo
 
 A shared task that loses its list (with users) goes to the list **`general`** of its own space, made there for it when there is none (`GeneralListName`, `GeneralFor`, `EnsureGeneralLocked`): a list deleted without naming another (the list's space), a restored or imported task whose list is gone (the space its snapshot's `space` names, else the main space), and the tasks that were in no list before the Inbox (the main space's).
 So a space's task never lands in the main space's `general`, nor in another space's.
-A list's name is one across the spaces (until a list is named with its space): a space's `general` is made only while no list of another space has that name.
-Where it can't be, a list's delete needs a list named for its tasks, and a restored or imported task goes to the restorer's Inbox instead (the import says how many).
+**Every place has its own `general`**, whatever the others have: a list's name is otherwise one across the spaces (until a list is named with its space), but this one is reserved to each place.
+A space's is named with its space, `dev/general` (`generalRef`), on the Tasks page, in `?list=`, an embed's `list=`, the filter and an assistant's `list`; the main space's is `general`. Who isn't in the space never sees it.
+A space's `general` keeps its name, and no other list of a space is renamed `general` ("A space's #general keeps its name, and no other list of a space takes it: move the tasks to another list instead"): the rename would rewrite where pages and tasks name the list into a name for another one.
 A space's `general` made so is managed by who deleted the list (its owners) or brought the task, so that it can go too, and the space end (a space with lists can't).
 It is a list like any other.
 

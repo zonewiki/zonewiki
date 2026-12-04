@@ -1300,7 +1300,9 @@ func (sv *Server) listMenuOf(rq *wiki.Req, q url.Values, v *tasksPageView, list 
 	// list's to the Inbox, a shared one's with users to the #general of its
 	// own place, where that can be (GeneralFor).
 	if sv.wk.Settings().Users != nil && !list.Private() && list.Name != wiki.GeneralListName {
-		_, v.DeleteToGeneral = sv.wk.GeneralFor(list.Owner)
+		var general wiki.ListInfo
+		general, v.DeleteToGeneral = sv.wk.GeneralFor(list.Owner)
+		v.DeleteGeneral = general.Ref
 	}
 	// Where its tasks can go when it is deleted: the other lists, a
 	// private list's own kind first, then those of its own place.
@@ -1314,15 +1316,11 @@ func (sv *Server) listMenuOf(rq *wiki.Req, q url.Values, v *tasksPageView, list 
 		return cmp.Or(cmp.Compare(btoi(a.Private() != list.Private()), btoi(b.Private() != list.Private())),
 			cmp.Compare(btoi(a.Owner != list.Owner), btoi(b.Owner != list.Owner)))
 	})
-	// A shared list with no general of its place to take its tasks, and
-	// another place's list first: none is chosen for them, so the dialog
-	// never sends them out of their place unasked.
-	v.DeleteChoose = v.Users && !list.Private() && !v.DeleteToGeneral && len(v.MoveTo) > 0 && v.MoveTo[0].Owner != list.Owner
 	// Delete… back with the list its tasks were to go to, as the select
 	// names it (its ref; "": the option of no list, which the select has
 	// as the template says).
 	if q.Has("delete_to") {
-		to, ok := "", list.Private() || !v.Users || v.DeleteToGeneral || v.DeleteChoose || len(v.MoveTo) == 0
+		to, ok := "", list.Private() || !v.Users || v.DeleteToGeneral || len(v.MoveTo) == 0
 		if wiki.CleanList(q.Get("delete_to")) != "" {
 			l, found := wiki.ResolveList(q.Get("delete_to"), rq.TaskLists(sv.wk))
 			to, ok = l.Ref, found && slices.ContainsFunc(v.MoveTo, func(o wiki.ListInfo) bool { return o.Ref == l.Ref })
@@ -1638,8 +1636,7 @@ func (sv *Server) pinListRoute(w http.ResponseWriter, r *http.Request) {
 // Unassigned: a shared list's open tasks that no one has (with users);
 // LeftOut: the list is left out of the user's My tasks; DeleteToGeneral: a
 // deleted shared list's tasks go to the #general of its place when no list
-// is named; DeleteChoose: they can't, and the first other list is another
-// place's, so the select starts at "Choose a list" (no list, refused);
+// is named, DeleteGeneral (its ref: a space's is named with its space);
 // LinkSections: a list's Backlinks (with them the page has a page view's
 // columns). Menu: the ⋯ menu (Export tasks; with Write, for who may change
 // tasks, New list…, a list's pin, Make shared…, a tag's Rename tag…, the
@@ -1683,7 +1680,7 @@ type tasksPageView struct {
 	GivenHref                 string
 	Given                     int // My tasks: the open tasks the user made that someone else has (GivenToOthers)
 	LeftOut, DeleteToGeneral  bool
-	DeleteChoose              bool
+	DeleteGeneral             string
 	LinkSections              []linkSection
 	TasksHTML, BreadcrumbHTML template.HTML
 }

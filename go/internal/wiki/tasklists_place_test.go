@@ -30,7 +30,7 @@ func TestASpacesListDeletedKeepsItsTasksInItsSpace(t *testing.T) {
 	if wk.TaskFiles.ReadLists(dev).Find(GeneralListName) == nil || wk.TaskFiles.ReadLists(taskmodel.SharedOwner).Find(GeneralListName) != nil {
 		t.Error("general is made in the main space, or not in the space")
 	}
-	if l, ok := wk.TaskLists(AsUser("alice"))[GeneralListName]; !ok || l.Owner != dev {
+	if l, ok := wk.TaskLists(AsUser("alice"))["dev/general"]; !ok || l.Owner != dev {
 		t.Errorf("alice's general: %+v", l)
 	}
 	for _, e := range wk.WikiChanges(AsUser("bob"), ChangesOf{}, 100) {
@@ -76,31 +76,6 @@ func TestASpacesListDeletedIntoTheMainSpaceKeepsItsNameInTheSpace(t *testing.T) 
 	}
 }
 
-// A space's list general can't be made while a list of another place has
-// that name (a list's name is one across the spaces): then a list of the
-// space is deleted only with a list named for its tasks, and nothing moves.
-func TestASpacesListDeleteWithGeneralTakenNamesTheList(t *testing.T) {
-	wk := importOpWiki(t)
-	mustList(t, wk, "alice", GeneralListName, false)
-	if _, err := wk.CreateListOp(AsUser("alice"), "devplans", false, false, "dev", ""); err != nil {
-		t.Fatal(err)
-	}
-	task := newTestTask(t, wk, "alice", "Plan the year", false, "list", "devplans")
-	if _, err := wk.DeleteListOp(AsUser("alice"), "devplans", "", false, false, "", ""); !refusedWith(err, RefusedInvalid) {
-		t.Errorf("deleted with general taken: %v", err)
-	}
-	if got := openByID(wk, "alice")[task.ID]; got == nil || got.List != "devplans" || got.Owner != taskmodel.GroupOwner("dev") {
-		t.Errorf("the task moved: %+v", got)
-	}
-	// An empty list goes all the same.
-	if _, err := wk.CreateListOp(AsUser("alice"), "empty", false, false, "dev", ""); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := wk.DeleteListOp(AsUser("alice"), "empty", "", false, false, "", ""); err != nil {
-		t.Errorf("an empty list: %v", err)
-	}
-}
-
 // Ending a space whose lists were deleted leaves none of its tasks outside
 // it: they are in its general, which goes only with a list named for them.
 func TestEndingASpaceWhoseListsWentLeavesItsTasksInIt(t *testing.T) {
@@ -114,7 +89,7 @@ func TestEndingASpaceWhoseListsWentLeavesItsTasksInIt(t *testing.T) {
 	if _, err := wk.DeleteListOp(alice, "beds", "", false, false, "", ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := wk.DeleteListOp(alice, GeneralListName, "", false, false, "", ""); !refusedWith(err, RefusedInvalid) {
+	if _, err := wk.DeleteListOp(alice, "dev/general", "", false, false, "", ""); !refusedWith(err, RefusedInvalid) {
 		t.Errorf("the space's general, which alice manages as she did beds, went with its tasks and no list named: %v", err)
 	}
 	if _, err := endIt(t, wk, alice, "dev", SpacePagesDelete, "", ""); err == nil || !strings.Contains(err.Error(), "#"+GeneralListName) {
@@ -133,8 +108,8 @@ func TestEndingASpaceWhoseListsWentLeavesItsTasksInIt(t *testing.T) {
 
 // A task's snapshot (an undo after a delete, an import) whose list is gone
 // goes to its own space's general, as the snapshot names the space, or
-// nowhere, where the restorer doesn't write there; to the restorer's Inbox
-// where its general can't be made; never to the main space's.
+// nowhere, where the restorer doesn't write there; never to the main
+// space's.
 func TestASnapshotWhoseListIsGoneGoesToItsSpace(t *testing.T) {
 	wk := importOpWiki(t)
 	if _, err := wk.CreateListOp(AsUser("alice"), "devplans", false, false, "dev", ""); err != nil {
@@ -146,8 +121,7 @@ func TestASnapshotWhoseListIsGoneGoesToItsSpace(t *testing.T) {
 		if err := json.Unmarshal([]byte(snapshot), &snap); err != nil {
 			t.Fatal(err)
 		}
-		general, inbox := wk.PlaceSnapshot(AsUser(user), task, snap, wk.TaskLists(AsUser(user)))
-		return task, general, inbox
+		return task, wk.PlaceSnapshot(AsUser(user), task, snap, wk.TaskLists(AsUser(user))), false
 	}
 	dev := taskmodel.GroupOwner("dev")
 	if task, general, inbox := place("alice", `{"list":"devplans-renamed","space":"dev"}`); !general || inbox || task.Owner != dev || task.List != GeneralListName {
@@ -175,13 +149,10 @@ func TestASnapshotWhoseListIsGoneGoesToItsSpace(t *testing.T) {
 	if task, general, inbox := place("bob", `{"list":"gone"}`); !general || inbox || task.Owner != taskmodel.SharedOwner || task.List != GeneralListName {
 		t.Errorf("a main space's task: owner %q, list %q", task.Owner, task.List)
 	}
-	// With general a list of another place, the space's can't be made.
+	// With general a list of the main space, the space's is its own all the same.
 	mustList(t, wk, "bob", GeneralListName, false)
-	if task, general, inbox := place("alice", `{"list":"gone","space":"dev"}`); general || !inbox || task.Owner != taskmodel.UserOwner("alice") {
-		t.Errorf("with general the main space's: owner %q, list %q", task.Owner, task.List)
-	}
-	if task, general, _ := place("alice", `{"list":"gone"}`); !general || task.Owner != taskmodel.SharedOwner {
-		t.Errorf("a main space's task with its general there: owner %q, list %q", task.Owner, task.List)
+	if task, general, _ := place("alice", `{"list":"gone","space":"dev"}`); !general || task.Owner != dev {
+		t.Errorf("with the main space's general there: owner %q, list %q", task.Owner, task.List)
 	}
 }
 
@@ -207,5 +178,99 @@ func TestAnAPITaskSaysItsSpace(t *testing.T) {
 	inSpace.Extra = map[string]json.RawMessage{"space": json.RawMessage(`"main"`)}
 	if b, _ := json.Marshal(APITask{Task: inSpace, Wk: wk}); strings.Count(string(b), `"space"`) != 1 || !strings.Contains(string(b), `"space":"dev"`) {
 		t.Errorf("with a space in the file: %s", b)
+	}
+}
+
+// general is one per place: a space's made for its tasks leaves the main
+// space its own, and the other way round. Each takes its own place's
+// tasks, from a delete or a restore; a member of the space names the
+// space's as dev/general, and who isn't in it never sees it.
+func TestEachPlaceHasItsOwnGeneral(t *testing.T) {
+	wk := importOpWiki(t)
+	mustList(t, wk, "bob", GeneralListName, false) // the main space's, as most wikis have it
+	if _, err := wk.CreateListOp(AsUser("alice"), "devplans", false, false, "dev", ""); err != nil {
+		t.Fatal(err)
+	}
+	inDev := newTestTask(t, wk, "alice", "In the space", false, "list", "devplans")
+	if _, err := wk.DeleteListOp(AsUser("alice"), "devplans", "", false, false, "", ""); err != nil {
+		t.Fatalf("dev's list, no list named, with a main space's general: %v", err)
+	}
+	dev := taskmodel.GroupOwner("dev")
+	if got := openByID(wk, "alice")[inDev.ID]; got == nil || got.List != GeneralListName || got.Owner != dev {
+		t.Errorf("dev's task: %+v", got)
+	}
+	mustList(t, wk, "bob", "board", false)
+	inMain := newTestTask(t, wk, "bob", "In the main space", false, "list", "board")
+	if _, err := wk.DeleteListOp(AsUser("bob"), "board", "", false, false, "", ""); err != nil {
+		t.Errorf("bob's main-space list, no list named: %v", err)
+	}
+	if got := openByID(wk, "bob")[inMain.ID]; got == nil || got.List != GeneralListName || !got.Owner.Shared() {
+		t.Errorf("bob's task: %+v", got)
+	}
+	// Restores: each to its own place's.
+	for _, c := range []struct {
+		user, snap string
+		owner      Owner
+	}{{"bob", `{"list":"gone"}`, taskmodel.SharedOwner}, {"alice", `{"list":"gone"}`, taskmodel.SharedOwner},
+		{"alice", `{"list":"general"}`, taskmodel.SharedOwner}, {"alice", `{"list":"gone","space":"dev"}`, dev},
+		{"alice", `{"list":"general","space":"dev"}`, dev}} {
+		task := &Task{ID: "0123abcd-0000-0000-0000-000000000001", Title: "x"}
+		snap := JSONObj{}
+		if err := json.Unmarshal([]byte(c.snap), &snap); err != nil {
+			t.Fatal(err)
+		}
+		general := wk.PlaceSnapshot(AsUser(c.user), task, snap, wk.TaskLists(AsUser(c.user)))
+		if task.Owner != c.owner || task.List != GeneralListName || general == strings.Contains(c.snap, `"general"`) {
+			t.Errorf("%s %s: owner %q list %q general %v", c.user, c.snap, task.Owner, task.List, general)
+		}
+	}
+	// alice sees both, by their refs; bob the main space's alone.
+	lists := wk.TaskLists(AsUser("alice"))
+	if l, ok := ResolveList("general", lists); !ok || !l.Owner.Shared() {
+		t.Errorf("alice's general: %+v", l)
+	}
+	if l, ok := ResolveList("dev/general", lists); !ok || l.Owner != dev || TaskListRef(openByID(wk, "alice")[inDev.ID], lists) != "dev/general" {
+		t.Errorf("alice's dev/general: %+v", l)
+	}
+	for ref, l := range wk.TaskLists(AsUser("bob")) {
+		if l.Owner == dev || strings.Contains(ref, "dev") {
+			t.Errorf("bob sees %q", ref)
+		}
+	}
+	// The space's general goes, and its pins; the main space's stays.
+	if err := wk.PinListOp(AsUser("alice"), "dev/general", "1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := wk.CreateListOp(AsUser("alice"), "devlater", false, false, "dev", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := wk.DeleteListOp(AsUser("alice"), "dev/general", "devlater", false, false, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := refsOf(wk.PinnedLists(AsUser("alice"), wk.TaskLists(AsUser("alice")))); len(got) != 0 {
+		t.Errorf("alice's pins: %v", got)
+	}
+	if wk.TaskFiles.ReadLists(taskmodel.SharedOwner).Find(GeneralListName) == nil || wk.TaskFiles.ReadLists(dev).Find(GeneralListName) != nil {
+		t.Error("the wrong general went")
+	}
+}
+
+// A space's list isn't renamed general, nor its general to another name:
+// the pages and tasks a rename rewrites would then name the main space's.
+func TestASpacesListIsNotRenamedGeneral(t *testing.T) {
+	wk := importOpWiki(t)
+	if _, err := wk.CreateListOp(AsUser("alice"), "devplans", false, false, "dev", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := wk.RenameListOp(AsUser("alice"), "devplans", GeneralListName, ""); err == nil {
+		t.Error("a space's list renamed general")
+	}
+	if wk.TaskFiles.ReadLists(taskmodel.GroupOwner("dev")).Find("devplans") == nil {
+		t.Error("devplans is gone")
+	}
+	// The main space's is renamed into general as before.
+	mustList(t, wk, "bob", "board", false)
+	if _, err := wk.RenameListOp(AsUser("bob"), "board", GeneralListName, ""); err != nil {
+		t.Errorf("a main space's list renamed general: %v", err)
 	}
 }

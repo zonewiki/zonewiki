@@ -495,9 +495,8 @@ func (sv *Server) apiBatchDelete(w http.ResponseWriter, r *http.Request) error {
 }
 
 // apiRestore re-inserts task snapshots (undo after delete), their ids and
-// dates kept, each where PlaceSnapshot puts it (its list, its place's
-// general, else the restorer's Inbox: the answer's tasks say where); ids
-// that exist already are skipped.
+// dates kept, each where PlaceSnapshot puts it (its list, else its
+// place's general); ids that exist already are skipped.
 func (sv *Server) apiRestore(w http.ResponseWriter, r *http.Request) error {
 	data, err := jsonObject(r)
 	if err != nil {
@@ -527,7 +526,7 @@ func (sv *Server) apiRestore(w http.ResponseWriter, r *http.Request) error {
 			continue
 		}
 		known := sv.wk.CheckArrived(user.Name, t)
-		toGeneral, _ := sv.wk.PlaceSnapshot(user, t, snap, lists)
+		toGeneral := sv.wk.PlaceSnapshot(user, t, snap, lists)
 		// Where it would go is asked before its id: who may not put a task
 		// there is told the same whether a task of that id is there or not.
 		if err := sv.wk.MayPutAt(user, t.Owner); err != nil {
@@ -656,9 +655,6 @@ func (sv *Server) apiImport(w http.ResponseWriter, r *http.Request) error {
 	if plan.unassigned > 0 {
 		out["unassigned"] = plan.unassigned
 	}
-	if plan.inbox > 0 {
-		out["inbox"] = plan.inbox
-	}
 	writeJSON(w, http.StatusOK, out)
 	return nil
 }
@@ -737,16 +733,14 @@ func (sv *Server) importTargetOf(user asker.Asker, ref string) (importTarget, er
 // taskImport: what an import will add, worked out under the task files'
 // lock and not yet written (planImport): the open and closed tasks user
 // writes, the imported ones among them; the added tasks' ids, in the
-// file's order; how many were skipped (their id is here already), how
-// many lost their assignee, and how many went to the importer's Inbox, as
-// their place's list is gone and none of it could take them
-// (PlaceSnapshot); and the places whose list general takes some, which the
-// write makes where there is none.
+// file's order; how many were skipped (their id is here already) and how
+// many lost their assignee; and the places whose list general takes some
+// (PlaceSnapshot), which the write makes where there is none.
 type taskImport struct {
-	active, closed             []*wiki.Task
-	ids                        []string
-	skipped, unassigned, inbox int
-	generals                   map[wiki.Owner]bool
+	active, closed      []*wiki.Task
+	ids                 []string
+	skipped, unassigned int
+	generals            map[wiki.Owner]bool
 }
 
 // planImport: the tasks of snaps as user's import adds them to, with the
@@ -780,7 +774,7 @@ func (sv *Server) planImport(user asker.Asker, snaps []json.RawMessage, add []st
 		if !sv.wk.Settings().IsAdmin(user.Name) {
 			sv.wk.CheckArrived(user.Name, t)
 		}
-		toGeneral, inbox := sv.placeImported(user, t, snap, to)
+		toGeneral := sv.placeImported(user, t, snap, to)
 		// Where it would go is asked before its id: who may not put a task
 		// there is told the same whether a task of that id is there or not.
 		if err := sv.wk.MayPutAt(user, t.Owner); err != nil {
@@ -794,9 +788,6 @@ func (sv *Server) planImport(user asker.Asker, snaps []json.RawMessage, add []st
 		t.Tags = wiki.Retag(t.Tags, add, nil)
 		if toGeneral {
 			plan.generals[t.Owner] = true
-		}
-		if inbox {
-			plan.inbox++
 		}
 		// Its assignee as any write takes one: one of its list's members,
 		// unless it comes back as Zonewiki had it.
@@ -820,11 +811,10 @@ func (sv *Server) planImport(user asker.Asker, snaps []json.RawMessage, add []st
 // placeImported: the list and owner of the imported task t (snap, as the
 // file has it) as to says. Into the Inbox: the importer's own, or with no
 // private folder the shared Inbox's. Into no list: where its own list
-// says (PlaceSnapshot); general when that is its place's general, inbox
-// when it went to the importer's Inbox instead. A task exported private
+// says (PlaceSnapshot); true when that is its place's general. A task exported private
 // stays private, wherever it is imported: into a shared list it goes to the
 // importer's Inbox instead.
-func (sv *Server) placeImported(user asker.Asker, t *wiki.Task, snap jsonobj.Obj, to importTarget) (general, inbox bool) {
+func (sv *Server) placeImported(user asker.Asker, t *wiki.Task, snap jsonobj.Obj, to importTarget) (general bool) {
 	into := to.list
 	switch private := jsonobj.True(snap["private"]) && sv.wk.PrivateFolder(user) != ""; {
 	case to.inbox && sv.wk.PrivateFolder(user) != "":
@@ -844,7 +834,7 @@ func (sv *Server) placeImported(user asker.Asker, t *wiki.Task, snap jsonobj.Obj
 			t.Assignee = "" // a private task has no assignee
 		}
 	}
-	return false, false
+	return false
 }
 
 func (sv *Server) apiBatchComplete(w http.ResponseWriter, r *http.Request) error {

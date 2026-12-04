@@ -97,7 +97,7 @@ func TestAnImportsPlanWritesNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if plan.skipped != 1 || len(plan.ids) != 2 || len(plan.generals) != 0 || plan.inbox != 0 || plan.unassigned != 0 {
+	if plan.skipped != 1 || len(plan.ids) != 2 || len(plan.generals) != 0 || plan.unassigned != 0 {
 		t.Fatalf("plan: %+v", plan)
 	}
 	byTitle := map[string]*wiki.Task{}

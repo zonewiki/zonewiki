@@ -117,6 +117,9 @@ func (wk *Wiki) TaskLists(user Asker) map[string]ListInfo {
 	for _, reg := range append(groups, shared) {
 		for _, l := range reg.Lists {
 			ref := l.Name
+			if l.Name == GeneralListName {
+				ref = generalRef(l.Owner) // each place has its own
+			}
 			if have, twin := out[ref]; twin {
 				if !have.Private() {
 					continue // a name kept twice (a merge, a hand edit): the first counts
@@ -250,7 +253,7 @@ func TaskListRef(t *Task, lists map[string]ListInfo) string {
 	if t.List == "" {
 		return ""
 	}
-	for _, ref := range []string{t.List, sharedRef + t.List} {
+	for _, ref := range []string{t.List, sharedRef + t.List, generalRef(t.Owner)} {
 		if l, ok := lists[ref]; ok && l.Owner == t.Owner {
 			return ref
 		}
@@ -712,14 +715,17 @@ func regTaken(reg *taskfiles.Registry, name string, except ...string) bool {
 // of the shared registry or of any group's has it, or a name that looks the
 // same (listNameKey), but except. So a list's name names one list to all who
 // see it, whichever groups they are in: that a name is taken is all anyone
-// else learns of a group's list.
+// else learns of a group's list. But "general": every place has its own,
+// and a space's takes the name from no other.
 func (wk *Wiki) sharedNameTaken(name string, except ...string) bool {
 	if regTaken(wk.TaskFiles.ReadLists(taskmodel.SharedOwner), name, except...) {
 		return true
 	}
 	key := listNameKey(name)
 	for other := range wk.spaceListNames() {
-		if listNameKey(other) == key && !slices.Contains(except, other) {
+		// A space's general is its own, named with its space (generalRef):
+		// it takes the name from no other place.
+		if listNameKey(other) == key && !slices.Contains(except, other) && listNameKey(other) != listNameKey(GeneralListName) {
 			return true
 		}
 	}
@@ -909,20 +915,23 @@ func (wk *Wiki) CreateListOp(user Asker, name string, private, pin bool, group, 
 
 // GeneralFor: the list "general" of the place owner (the main space's, a
 // space's), where a task of that place goes that loses its list (with
-// users), and whether it can take one: it is there, or it can be made
-// there, as no list of another place has that name (a list's name is one
-// across the spaces, sharedNameTaken). So a space's task never goes to
-// another place's general. A user's own place has none: their tasks go to
-// their Inbox.
+// users), and whether there is one there or can be: every place but a
+// user's own has its own, whatever other places have (a space's is named
+// with its space, generalRef), so a space's task never goes to another
+// place's general. A user's own place has none: their tasks go to their
+// Inbox.
 func (wk *Wiki) GeneralFor(owner Owner) (ListInfo, bool) {
-	l := ListInfo{Ref: GeneralListName, Name: GeneralListName, Owner: owner}
-	switch {
-	case owner.Personal():
-		return l, false
-	case wk.TaskFiles.ReadLists(owner).Find(GeneralListName) != nil:
-		return l, true
+	return ListInfo{Ref: generalRef(owner), Name: GeneralListName, Owner: owner}, !owner.Personal()
+}
+
+// generalRef: how the list "general" of the place owner is named: the main
+// space's "general", a space's with its space ("dev/general"), as no other
+// list's name is one more place's too.
+func generalRef(owner Owner) string {
+	if g, ok := owner.Group(); ok {
+		return g + "/" + GeneralListName
 	}
-	return l, !wk.sharedNameTaken(GeneralListName)
+	return GeneralListName
 }
 
 // EnsureGeneralLocked: the list "general" of the place owner, made when
@@ -1110,6 +1119,12 @@ func (wk *Wiki) ListRenameAsked(user Asker, ref, newName string) (ListInfo, stri
 	}
 	if name == l.Name {
 		return ListInfo{}, "", RefuseAs(RefusedUnchanged, msgListRenameUnchanged, name)
+	}
+	if _, space := l.Owner.Group(); space && (l.Name == GeneralListName || name == GeneralListName) {
+		// A space's general is named with its space (generalRef), every other
+		// list by its name: a rename to or from general would rewrite where
+		// pages and tasks name it into a name for another list.
+		return ListInfo{}, "", Refuse(msgListSpaceGeneralKept)
 	}
 	if nameTaken(name, lists, l.Ref) {
 		return ListInfo{}, "", RefuseAs(RefusedExists, msgListRenameExists, name, l.Name)
@@ -1477,6 +1492,9 @@ func (wk *Wiki) PlanListDelete(user Asker, l ListInfo, target *ListInfo, share, 
 		gone := dropRefs(plan.Regs[o], func(r string) bool {
 			if l.Private() {
 				return r == l.Name
+			}
+			if _, space := l.Owner.Group(); space && l.Name == GeneralListName {
+				return r == generalRef(l.Owner)
 			}
 			return r == sharedRef+l.Name || r == l.Name && !own
 		})

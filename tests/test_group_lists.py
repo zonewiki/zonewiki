@@ -1247,7 +1247,7 @@ def test_a_deleted_lists_tasks_stay_in_its_space(client, wiki):
     own list general, made there for them, as the dialog offers first:
     never to the main space's, and no word of it reaches anyone else."""
     sign_in(client, "alice")
-    assert delete_options(client, LIST)[0] == ("", "#general")
+    assert delete_options(client, LIST)[0] == ("", "#hiring/general")
     assert client.post("/tasks/delete-list", data={"list": LIST, "to": ""}, headers=HOST).headers["Location"] == "/tasks"
     mine = {t["id"]: t for t in client.get("/api/tasks", headers=HOST).get_json()}
     assert mine[IDS["open"]]["list"] == "general" and IDS["open"] in (wiki / "spaces/hiring/_tasks/lists/general/tasks.json").read_text()
@@ -1261,8 +1261,8 @@ def test_a_deleted_lists_tasks_stay_in_its_space(client, wiki):
     # The group's general goes only with a list named for its tasks: its
     # dialog offers no general, and the space keeps them.
     sign_in(client, "alice")
-    assert ("", "#general") not in delete_options(client, "general")
-    resp = client.post("/tasks/delete-list", data={"list": "general", "to": ""}, headers=HOST)
+    assert ("", "#hiring/general") not in delete_options(client, "hiring/general")
+    resp = client.post("/tasks/delete-list", data={"list": "hiring/general", "to": ""}, headers=HOST)
     assert "delete_to=" in resp.headers["Location"]
     assert SECRET not in sign_in(client, "bob").get("/api/tasks", headers=HOST).get_data(as_text=True)
 
@@ -1279,22 +1279,6 @@ def test_a_deleted_lists_tasks_into_the_main_space_keep_its_name_in_the_space(cl
         for said in (client.get("/changes", headers=HOST).get_data(as_text=True), mcp(client, who, "history")):
             assert f"#{LIST}" not in said
         assert "A group's list changed" in mcp(client, who, "history")
-
-
-def test_without_a_general_of_its_own_a_lists_tasks_are_sent_nowhere_unasked(client, wiki):
-    """With general a list for everyone, the group can have none of that
-    name (a list's name is one across the spaces): its list's Delete…
-    chooses no list for its tasks, and without one they stay where they are."""
-    sign_in(client, "bob")
-    assert client.post("/tasks/new-list", data={"name": "general"}, headers=HOST).status_code == 302
-    sign_in(client, "alice")
-    options = delete_options(client, LIST)
-    assert options[0] == ("", "Choose a list") and ("general", "#general") in options
-    resp = client.post("/tasks/delete-list", data={"list": LIST, "to": ""}, headers=HOST)
-    assert resp.headers["Location"] == f"/tasks?list={LIST}&delete_to="
-    assert "name the list the tasks of #hiring go to" in html.unescape(client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True))
-    assert SECRET in (wiki / FOLDER / "tasks.json").read_text()
-    assert SECRET not in sign_in(client, "bob").get("/api/tasks", headers=HOST).get_data(as_text=True)
 
 
 def test_a_task_back_whose_list_is_gone_stays_in_its_space(client, wiki):
@@ -1321,16 +1305,18 @@ def test_a_task_back_whose_list_is_gone_stays_in_its_space(client, wiki):
         assert client.post("/api/tasks/import", json={"file": [snap]}, headers=HOST).status_code == 400
         assert client.post("/api/tasks/restore", json={"tasks": [snap]}, headers=HOST).status_code == 400
     assert "general" not in client.get("/api/tasks", headers=HOST).get_data(as_text=True)
-    # With general a list for everyone the group can have none: her Inbox, said so.
-    sign_in(client, "alice")
-    assert client.post("/tasks/delete-list", data={"list": "general", "to": LIST}, headers=HOST).headers["Location"] == f"/tasks?list={LIST}"
+    # With general a list for everyone too, the group's is its own.
     sign_in(client, "bob")
     assert client.post("/tasks/new-list", data={"name": "general"}, headers=HOST).headers["Location"] == "/tasks?list=general"
     sign_in(client, "alice")
     out = client.post("/api/tasks/import", json={"file": [{**copy, "title": "Another offer"}]}, headers=HOST).get_json()
-    assert out["added"] == 1 and out["inbox"] == 1, out
     [t] = [t for t in client.get("/api/tasks", headers=HOST).get_json() if t["id"] in out["ids"]]
-    assert t["private"] is True and "list" not in t and "space" not in t
-    [mine] = client.post("/api/tasks/restore", json={"tasks": [{**task, "id": "0123abcd-0000-4000-8000-000000000000"}]}, headers=HOST).get_json()
-    assert mine["private"] is True and "list" not in mine
-    assert SECRET not in sign_in(client, "bob").get("/api/tasks", headers=HOST).get_data(as_text=True)
+    assert t["list"] == "general" and t["space"] == "hiring"
+    lists = client.get("/tasks", headers=HOST).get_data(as_text=True)
+    assert "hiring/general" in lists
+    sign_in(client, "bob")
+    assert SECRET not in client.get("/api/tasks", headers=HOST).get_data(as_text=True)
+    assert "hiring/general" not in client.get("/tasks", headers=HOST).get_data(as_text=True)
+    assert "hiring/general" not in mcp(client, "bob", "list_tags")
+    page = client.post("/api/render-notes", json={"notes": ["[[tasks: list=hiring/general]]"]}, headers=HOST).get_data(as_text=True)
+    assert SECRET not in page and "offer" not in page.lower()
