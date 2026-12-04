@@ -1,7 +1,7 @@
 # Teams
 
 Zonewiki works for one person, and just as well for a team sharing one wiki.
-This page explains how several people use one wiki: signing in, private pages, groups and roles.
+This page explains how several people use one wiki: signing in, private pages, spaces, groups and roles.
 The second half is for admins: adding people, invite links, sign-up and a public wiki.
 
 ## One wiki, with or without users
@@ -24,7 +24,7 @@ A wrong name or password says "Incorrect user name or password.", without saying
 
 Once signed in, the round button with your initial at the top right opens your **user menu**:
 **Settings**, **Admin** (for admins only), **Help** and **Sign out**.
-**Settings** opens three pages that are tabs of each other: **Assistant** ([connect an assistant](assistants.md)), **Password** and **Groups**.
+**Settings** opens pages that are tabs of each other: **Assistant** ([connect an assistant](assistants.md)), **Password**, **Notifications** (where your wiki sends mail), **Groups**, **Spaces**, and **Usage** for admins.
 On a phone the same round button is at the top right, beside the page's breadcrumb, and opens the same menu.
 
 ### Notifications
@@ -73,8 +73,8 @@ Not its tags, not its links, not its name.
 | Where | Who sees and changes it | Mark |
 |-------|-------------------------|------|
 | `spaces/~<you>/` | only you | 🔒 |
-| `spaces/<name>/` | whoever is in the group | 👥 name |
-| anywhere else | everyone who uses the wiki | none |
+| `spaces/<name>/` | whoever the space's member list takes in | 👥 name |
+| anywhere else | whoever is in the main space: at first everyone ([The main space](#the-main-space)) | none |
 
 To anyone who may not see a page, it isn't there: it's left out of search, lists, backlinks and history, and opening its address says there is no such page.
 A link to it shows as plain words.
@@ -104,23 +104,23 @@ You see a 🔒 after the link; everyone else sees plain text.
 **Notes are always private**: a new note is yours alone until you move it to the wiki.
 Files you upload to a private page are private too.
 
-### A group's pages
+### A space's pages
 
-A folder `spaces/<name>/` is a space: only the people its member list names see and change it.
-A wiki that had groups before spaces came has a space for each group, named like it, whose list names the group: whoever is in the group sees its pages.
-A new group gets no folder: a group is only people (Groups, below).
-If you're in a space, it has a pill in the module switcher (`g g`), called by its title, which opens its home page; with several, it opens a menu of them.
+A folder `spaces/<name>/` is a space: only the people its member list takes in see and change it ([Spaces](#spaces), below).
+A wiki that had groups before spaces came has a space for each group's folder, named like it, whose list names the group: whoever is in the group sees its pages.
+A new group gets no folder: a group is only people ([Groups](#groups), below).
+If you're in a space, it has a pill in the module switcher (`g g`), called by its title, which opens its home page; with several, it says **Groups** and opens a menu of them.
 
-Make a page for the group from a link on one of its pages: there `[[` offers "New page for @dev", and a red link's editor offers **Make it a page of @dev**.
-A group's pages show **👥 dev** beside their title, and files you upload to them stay with the group.
+Make a page for the space from a link on one of its pages: there `[[` offers "New page for @dev", and a red link's editor offers **Make it a page of @dev**.
+A space's pages show **👥 dev** beside their title, and files you upload to them stay with the space.
 
 ### Private tasks and lists
 
 Tasks follow the same idea, by list rather than folder:
 
 - A new task starts in your **Inbox**, where only you see it.
-- A list is private, a group's, or shared with everyone, as a page is: a group's list is kept in the group's folder.
-  You choose when you make it with **New list…**'s **For**: everyone, one of your groups, or only you.
+- A list is private, a space's, or shared in the main space, as a page is: a space's list is kept in the space's folder.
+  You choose when you make it with **New list…**'s **For**: everyone, one of your spaces, or only you.
   Its owners move it later with **Who sees it…** in the list's ⋯ menu.
 - Moving a task into a shared list shares it, and Zonewiki asks first.
   A task you share is assigned to you, unless you say who has it.
@@ -162,6 +162,15 @@ Zonewiki asks once more, saying who loses them.
 A space that still has task lists can't be removed: move or delete them first.
 A removed space's name stays taken.
 [Spaces in the spec](../spec/users.md#making-and-managing-a-space) has the full rules.
+
+### The main space
+
+Everything outside `spaces/` is the **main space**, called Wiki unless its owners give it another title.
+At first everyone is in it (`everyone`) and the admins own it (`admins:owns`), so every user reads the shared pages, as before spaces.
+It is listed first on **Settings › Spaces**, and its owners change its member list with **Manage…** like any space's.
+Taking `everyone` out narrows it: Zonewiki asks first, naming who loses it and how many pages they no longer see.
+Who isn't in the main space doesn't see its pages, lists, history or uploads; the wiki's guide they still read, and the wiki opens on their private home.
+The main space can't be removed, and its last owner can't leave it.
 
 ## Groups
 
@@ -227,9 +236,9 @@ Taking a group out takes its people out of the spaces they were in only through 
 Because the folder decides who sees a page, moving a page is how you share it, or take it back.
 
 Whoever writes both where the page is and where it goes can move it, to more people or to fewer.
-**Share…** in the ⋯ menu offers the places you write in: each group you are in, your private folder and the shared wiki, each with who will see the page and who no longer will.
+**Share…** in the ⋯ menu offers the spaces you write in: each space you are in, your private folder and the main space, each with who will see the page and who no longer will.
 Choose one and click **Share**.
-(On a private page whose only other place is the shared wiki, the entry is **Make shared…**.)
+(On a private page whose only other place is the main space, the entry is **Make shared…**.)
 The page moves, links to it follow, and so do the files it shows.
 
 A plain rename into another place works too: Zonewiki says who will see the page and who no longer will, and asks **Yes, move it**.
@@ -254,16 +263,18 @@ Each user has a role:
 
 | Role | Can |
 |------|-----|
-| admin | everything an editor can, plus manage users and every group, and write the wiki's guide |
-| editor | read and change everything shared, and have private pages, notes and tasks (the default) |
-| viewer | read everything shared, and change nothing, not even private pages or notes |
+| admin | everything an editor can, plus manage users, every group and every space, and write the wiki's guide |
+| editor | read and change everything in the spaces they are in, and have private pages, notes and tasks (the default) |
+| viewer | read everything in the spaces they are in, and change nothing, not even private pages or notes |
 
 A viewer sees no Edit button, no Private or Notes, and no New task.
 A viewer can still watch pages, and have a mail each morning of those that changed, and be told when a page mentions them: **Settings**, **Notifications**.
 Someone who needs notes or tasks of their own should be an editor.
 
 An admin is not a superuser.
-No one, an admin neither, sees another user's private pages, notes or tasks, or the pages of a group they aren't in.
+No one, an admin neither, sees another user's private pages, notes or tasks, or the pages of a space they aren't in.
+An admin manages every space without being in it; to read one, they have to put themselves on its list, which its members see.
+The role is the account's; who owns a space is said by the space's member list, and an admin owns a space only where it names them or `admins`.
 
 ## For admins
 
@@ -381,7 +392,7 @@ Without a confirmed address a user gets no mail.
 
 Guides are the pages assistants follow: `wiki-guide`, and a folder's `AGENTS.md` or `CLAUDE.md` ([The wiki guide](wiki-guide.md)).
 With users, only an admin may change the wiki's guide, because whoever writes it steers everyone's assistant.
-A space's guide (a group's too) can be changed only by the space's owners.
+A space's guide can be changed only by the space's owners, an admin who isn't one neither; a folder's guide outside `spaces/` is the main space's owners'.
 
 ### Commands for self-hosting admins
 
@@ -422,11 +433,11 @@ Whoever runs the server sets this where Zonewiki is started (in `.env`, or as an
 | `view` | read the shared pages, search them and see their history |
 | `edit` | also edit pages, make new ones and tick checkboxes |
 
-Visitors never see tasks, notes, private pages or groups' pages, and can't upload, rename, delete or change a guide.
+Visitors see only the main space, and only while `everyone` is in it: never tasks, notes, private pages or the pages of other spaces. They can't upload, rename, delete or change a guide.
 Their edits are saved as "anonymous".
 A **Sign in** button at the top right lets users sign in as usual.
 
 > [!WARNING]
 > Everything shared is public then, with its whole history, and so is every uploaded file in the shared `_assets/` folder for whoever knows its name.
-> Keep what isn't for everyone in private folders or group folders.
+> Keep what isn't for everyone in private folders or spaces.
 > A wiki strangers can edit should have a rate limit in the reverse proxy in front of it.
