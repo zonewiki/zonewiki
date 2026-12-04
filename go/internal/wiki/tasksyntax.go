@@ -566,9 +566,12 @@ type taskFilter struct {
 }
 
 // ParseTaskFilter: the filter the words of q make: #tag (#a|b either),
-// -#tag, list:name, -list:name, !high and !low, is:updated, is:following, with users
-// @name and from:name (and their -), the rest text.
-func (wk *Wiki) ParseTaskFilter(q string) taskFilter {
+// -#tag, list:address, -list:address (a list's address read in the space
+// home, ListRefIn: the main space where there is no page, a page's space
+// in its embed; list:inbox the tasks in no list), !high and !low,
+// is:updated, is:following, with users @name and from:name (and their -),
+// the rest text.
+func (wk *Wiki) ParseTaskFilter(q string, home Owner) taskFilter {
 	users := wk.Settings().Users != nil
 	var f taskFilter
 	var text []string
@@ -584,8 +587,12 @@ func (wk *Wiki) ParseTaskFilter(q string) taskFilter {
 	lists := func(w string) []string {
 		var out []string
 		for _, p := range strings.Split(w[len("list:"):], "|") {
-			if p = strings.ToLower(strings.TrimPrefix(strings.ToLower(p), "shared/")); p != "" {
+			switch p = strings.ToLower(p); {
+			case p == "":
+			case p == InboxRef || p == "none":
 				out = append(out, p)
+			default:
+				out = append(out, ListRefIn(p, home))
 			}
 		}
 		return out
@@ -695,7 +702,7 @@ func (f taskFilter) Matches(wk *Wiki, t *Task, user Asker) bool {
 		if n == "inbox" || n == "none" {
 			return t.List == ""
 		}
-		return strings.ToLower(t.List) == n
+		return t.List != "" && strings.ToLower(ListRef(t.Owner, t.List)) == n
 	}
 	if any(f.excludeLists, inList) {
 		return false

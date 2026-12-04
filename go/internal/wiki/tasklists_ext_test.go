@@ -288,7 +288,9 @@ func TestFocusCases(t *testing.T) {
 
 // The filter, case by case: the cases the browser's filter runs through too
 // (TasksCore.parseFilter and matchesFilter, tests/test_tasks_core.py). anna
-// asks, in a wiki with anna and bob.
+// asks, in a wiki with anna and bob; a task's list is its address, as the
+// API gives it, and home the space a plain name is read in (none: the main
+// space).
 func TestFilterCases(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "anna", "bob")
@@ -297,8 +299,8 @@ func TestFilterCases(t *testing.T) {
 		t.Fatal(err)
 	}
 	var cases []struct {
-		Name, Q string
-		Task    struct {
+		Name, Q, Home string
+		Task          struct {
 			Title, Description, List, Assignee, Importance string
 			CreatedBy                                      string `json:"created_by"`
 			Tags, Followers                                []string
@@ -310,12 +312,22 @@ func TestFilterCases(t *testing.T) {
 		t.Fatalf("the cases: %v (%d)", err, len(cases))
 	}
 	for _, c := range cases {
-		task := &wiki.Task{Title: c.Task.Title, Description: c.Task.Description, List: c.Task.List, Assignee: c.Task.Assignee,
+		owner := func(space string) wiki.Owner {
+			switch space {
+			case "", "main":
+				return taskmodel.SharedOwner
+			case "private":
+				return taskmodel.UserOwner("anna")
+			}
+			return taskmodel.GroupOwner(space)
+		}
+		list := wiki.ParseListAddress(c.Task.List)
+		task := &wiki.Task{Title: c.Task.Title, Description: c.Task.Description, List: list.Name, Owner: owner(list.Space), Assignee: c.Task.Assignee,
 			Importance: c.Task.Importance, CreatedBy: c.Task.CreatedBy, Tags: c.Task.Tags, Followers: c.Task.Followers}
 		if c.Task.Private {
 			task.Owner = "anna"
 		}
-		if got := wk.ParseTaskFilter(c.Q).Matches(wk, task, wiki.AsUser("anna")); got != c.Want {
+		if got := wk.ParseTaskFilter(c.Q, owner(c.Home)).Matches(wk, task, wiki.AsUser("anna")); got != c.Want {
 			t.Errorf("%s (%q): %v, want %v", c.Name, c.Q, got, c.Want)
 		}
 	}

@@ -325,13 +325,21 @@ class TestFilterField:
     @pytest.mark.parametrize("q,groups,excluded,text", [
         ("list:Shop", [["shop"]], [], ""),
         ("list:shop|work -list:old fix", [["shop", "work"]], ["old"], "fix"),
-        ("list:shared/gifts", [["gifts"]], [], ""),      # a list by its name, whichever of two it is
+        ("list:shared/gifts", [["shared/gifts"]], [], ""),  # shared/ is no space: an address no list has
+        ("list:Dev/Todo", [["dev/todo"]], [], ""),       # a space's list by its address
+        ("list:main/shop", [["shop"]], [], ""),          # the main space's, as a plain name where there is no page
         ("list: -list:", [], [], "list: -list:"),        # a bare word while typing is text
         ("#list:x", [], [], ""),                         # a tag, whatever it is called
     ])
     def test_parse_list_words(self, q, groups, excluded, text):
         f = run_core(f"TasksCore.parseFilter({json.dumps(q)})")
         assert (f["listGroups"], f["excludeLists"], f["text"]) == (groups, excluded, text)
+
+    def test_a_plain_name_is_the_list_of_the_embeds_space(self):
+        """In an embed a plain name is the list of its page's space, main/
+        the main space's; the Inbox is in no list wherever it is read."""
+        f = run_core("TasksCore.parseFilter('list:todo|main/shop|ops/x -list:inbox', undefined, 'dev')")
+        assert (f["listGroups"], f["excludeLists"]) == ([["dev/todo", "shop", "ops/x"]], ["inbox"])
 
     LISTED = [
         {"id": "1", "title": "Milk", "list": "shop", "tags": ["work"]},
@@ -937,13 +945,14 @@ class TestGroups:
 class TestFilterCases:
     """The filter, case by case: the cases the server's filter runs through
     too (parseTaskFilter and matches in go/internal/wiki/tasksyntax.go, TestFilterCases;
-    go/testdata/filter_cases.json). anna asks, in a wiki with anna and bob."""
+    go/testdata/filter_cases.json). anna asks, in a wiki with anna and bob;
+    a task's list is its address, and home the space a plain name is read in."""
 
     CASES = json.loads((CORE.parent.parent / "go" / "testdata" / "filter_cases.json").read_text(encoding="utf-8"))
     PEOPLE = "{me: 'anna', users: new Set(['anna', 'bob'])}"
 
     def test_the_cases_the_server_has(self):
-        got = run_core(f"{json.dumps(self.CASES)}.map(c => TasksCore.matchesFilter(c.task, TasksCore.parseFilter(c.q, {self.PEOPLE})))")
+        got = run_core(f"{json.dumps(self.CASES)}.map(c => TasksCore.matchesFilter(c.task, TasksCore.parseFilter(c.q, {self.PEOPLE}, c.home || '')))")
         wrong = [(c["name"], c["q"], g) for c, g in zip(self.CASES, got) if g != c["want"]]
         assert not wrong and len(got) > 40
 

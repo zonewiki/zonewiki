@@ -137,13 +137,16 @@ function orderMoves(order, moved) {
 // users a task can be assigned to; without it '@' is text), words starting
 // with '@' filter by assignee the same way: `@anna`, `@anna|bob`, `-@anna`,
 // `@me` (whoever is signed in) and `@none` (assigned to no one).
-// `list:shop` filters by the list a task is in (by its name; `list:a|b`
-// either, `-list:shop` not in it, `list:inbox` in no list: the Inbox;
-// `list:none` says the same).
+// `list:shop` filters by the list a task is in, by its address
+// (listAddress: `list:recipes/todo`, `list:private/todo`, `list:main/todo`;
+// a plain name is the list of the space `home`, the main space unless
+// given: the space of the page an embed is on; `list:a|b` either,
+// `-list:shop` not in it, `list:inbox` in no list: the Inbox; `list:none`
+// says the same).
 // Returns { text, tagGroups, excludeTags, importance, assigneeGroups,
 // excludeAssignees, listGroups, excludeLists, people } — every group must
 // have at least one match, and nothing excluded may be present.
-function parseFilter(q, people) {
+function parseFilter(q, people, home = '') {
   const words = (q || '').trim().split(/\s+/).filter(Boolean);
   const tagGroups = [];
   const excludeTags = [];
@@ -156,7 +159,8 @@ function parseFilter(q, people) {
   const text = [];
   // from:anna (with users): the tasks anna made; from:me the user's own.
   const fromOf = w => w.replace(/^from:/i, '').split('|').map(n => n.replace(/^@/, '').toLowerCase()).filter(Boolean);
-  const listsOf = w => w.replace(/^list:/i, '').split('|').map(n => n.replace(/^shared\//i, '').toLowerCase()).filter(Boolean);
+  const listsOf = w => w.replace(/^list:/i, '').split('|').map(n => n.toLowerCase()).filter(Boolean)
+    .map(n => n === 'inbox' || n === 'none' ? n : listAddress(n, home));
   const partsOf = (w, sigil) => w.split('|').map(t => (t.startsWith(sigil) ? t.slice(1) : t).toLowerCase()).filter(Boolean);
   const tagsOf = w => partsOf(w, '#');
   const users = !!people?.users;
@@ -184,6 +188,18 @@ function parseFilter(q, people) {
     }
   }
   return { text: text.join(' ').toLowerCase(), tagGroups, excludeTags, importance, assigneeGroups, excludeAssignees, listGroups, excludeLists, fromGroups, excludeFrom, updated, following, people };
+}
+
+// A list's address (ref) read in the space home ('' or 'main' the main
+// space, 'private' one's own, else a space's name), as a task's `list` and
+// a list choice's `ref` write it where there is no page (ListRefIn in
+// go/internal/wiki/taskaddress.go): a plain name is home's list,
+// main/<name> the main space's plain name, any other as written.
+function listAddress(ref, home = '') {
+  const r = String(ref || '').toLowerCase();
+  const at = r.indexOf('/');
+  if (at < 0) return home && home !== 'main' ? `${home}/${r}` : r;
+  return r.slice(0, at) === 'main' ? r.slice(at + 1) : r;
 }
 
 // Whether a filter (parseFilter) leaves anything out.
@@ -797,7 +813,7 @@ function dropQuickWord(input, today, people, field, value) {
 const TasksCore = {
   dateToStr, addDays, isOverdue, isFocus, isCarried, byOpenOrder, spaceOf, openOrder, byDeadline, byCreated, SORTS, placeInOrder, tagMatchScore, tagCounts, selectionTags, bulkTagChange,
   rankTags, sanitizeTagInput,
-  parseFilter, matchesFilter, filterActive, assigneeIs, assigneeGone, inMine, newsFor, newsAll, newsText, givenToMe, orderMoves, tasksInView, tagParamToQuery, importanceWord,
+  parseFilter, matchesFilter, filterActive, listAddress, assigneeIs, assigneeGone, inMine, newsFor, newsAll, newsText, givenToMe, orderMoves, tasksInView, tagParamToQuery, importanceWord,
   bucketKey, fullDayLabel, boardBuckets, personBuckets, listBuckets, parseQuickAdd, dropQuickWord, parseDateWord,
   dateSettings, localeDate, shortDate, longDayLabel, weekStart, weekdayNames, monthTitle,
 };
