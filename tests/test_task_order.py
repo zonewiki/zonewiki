@@ -439,3 +439,56 @@ def test_a_hidden_neighbour_answers_as_no_task(client, team):
         answers.append((made.status_code, made.get_json(), put.status_code, put.get_json(), moved.status_code,
                         _tasks(client)["Bob's"]["sort_order"]))
     assert answers[0] == answers[1], answers
+
+
+@pytest.mark.parametrize("close", [{"completed": True}, {"skip": True}], ids=["completed", "skipped"])
+def test_the_next_copy_of_a_task_moved_and_closed_is_on_top_of_its_new_space(client, team, close):
+    """A repeating task moved into another space and closed in one write
+    makes its next copy there: open in the new space, on top of its order,
+    with no number of the old space's."""
+    for t in ("M1", "M2"):
+        _new(client, t, list="team", position="bottom")
+    for i in range(8):
+        _new(client, f"C{i}", list="code", position="bottom")
+    weekly = _new(client, "Weekly", list="code", position="bottom", due_date="2099-01-05", rec_type="weekly", rec_interval=1)
+    resp = client.put(f"/api/tasks/{weekly['id']}", json={"list": "team", **close}, headers=HOST)
+    assert resp.status_code == 200, resp.get_json()
+    copies = [t for t in client.get("/api/tasks", headers=HOST).get_json() if t.get("spawned_from") == weekly["id"]]
+    assert len(copies) == 1 and _space(copies[0]) == ""
+    assert copies[0]["sort_order"] != weekly["sort_order"]
+    assert _ranked_in(client, "") == ["Weekly", "M1", "M2"]
+
+
+def _kept(wiki, id):
+    """The task id as its files keep it, closed or open."""
+    for path in wiki.rglob("*.json"):
+        try:
+            tasks = json.loads(path.read_text())
+        except ValueError:
+            continue
+        for t in tasks if isinstance(tasks, list) else []:
+            if isinstance(t, dict) and t.get("id") == id:
+                return t
+    raise AssertionError(id)
+
+
+def test_a_closed_task_keeps_its_number_in_its_space_and_loses_it_leaving(client, team):
+    """A closed task that changes its list inside its space keeps its
+    number, by a single and a batch update; one that leaves the space loses
+    it, and reopened (won't do taken back) goes on top of the new space."""
+    assert client.post("/tasks/new-list", data={"name": "code2", "for": "group:dev"}, headers=HOST).status_code == 302
+    for t in ("M1", "M2"):
+        _new(client, t, list="team", position="bottom")
+    ids = {t: _new(client, t, list="code", position="bottom")["id"] for t in ("C1", "C2", "C3", "C4")}
+    for t in ("C3", "C4"):
+        assert client.put(f"/api/tasks/{ids[t]}", json={"wont_do": True}, headers=HOST).status_code == 200
+    kept = _kept(team, ids["C3"])["sort_order"]
+    assert kept is not None
+    assert client.put(f"/api/tasks/{ids['C3']}", json={"list": "code2"}, headers=HOST).status_code == 200
+    assert _kept(team, ids["C3"])["sort_order"] == kept
+    resp = client.post("/api/tasks/batch-update", json={"tasks": [{"id": ids["C3"], "list": "code"}, {"id": ids["C4"], "list": "team"}]}, headers=HOST)
+    assert resp.status_code == 200, resp.get_json()
+    assert _kept(team, ids["C3"])["sort_order"] == kept and _kept(team, ids["C4"])["sort_order"] is None
+    _sign_in(client, "bob")
+    assert client.put(f"/api/tasks/{ids['C4']}", json={"wont_do": False}, headers=HOST).status_code == 200
+    assert _ranked_in(client, "") == ["C4", "M1", "M2"]

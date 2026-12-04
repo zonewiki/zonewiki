@@ -783,15 +783,28 @@ func (wk *Wiki) updateTaskLocked(user Asker, id string, data JSONObj, suffix str
 		return nil, err
 	}
 	didSkip := st.skip && t.IsOpen()
+	was := map[string]bool{} // the open tasks before: a copy the write makes is none of them
+	for _, x := range active {
+		was[x.ID] = true
+	}
 	active, closed = wk.MoveStatus(user, t, data, st, active, closed)
 	// position: its place in the manual order, which only an open task has
 	// (still, or reopened by this write); without one, a task that came
 	// into another space goes on top there, as a new one does (PutOnTop).
+	// So does the next copy of a repeating task the write closed there: it
+	// took its number from the task, which was its old space's.
 	switch {
 	case !positioned && t.IsOpen() && t.Owner != space:
 		pos, positioned = OrderPos{At: "top"}, true
 	case !t.IsOpen() && t.Owner != space:
 		LeftItsSpace(t)
+		var copies []*Task
+		for _, x := range active {
+			if !was[x.ID] {
+				copies = append(copies, x)
+			}
+		}
+		PutOnTop(active, copies)
 	}
 	if positioned {
 		if err := moveTo(active, []string{t.ID}, pos); err != nil {
