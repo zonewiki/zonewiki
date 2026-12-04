@@ -659,7 +659,9 @@ func (wk *Wiki) UnreadWatched(rq *Req, slugs ...string) {
 // carries none to a folder it doesn't reach, nor away from one (spaces/
 // itself, moved with its one group's pages). all: the folder is a place's
 // own and moved whole (a group renamed, or ended with its pages moved to
-// the wiki): every watch in it follows.
+// the wiki): every watch in it follows. A user's key follows only where
+// they see the new name (a page moved into a space they aren't in keeps
+// their watch under its old name, which tells them nothing of the new).
 func (wk *Wiki) WatchesMoved(mover Asker, moves map[string]string, folder, newFolder string, all bool) {
 	held := map[string]bool{} // the folders' keys with a page that moved in them, and the folder's own
 	if folder != "" {
@@ -685,7 +687,25 @@ func (wk *Wiki) WatchesMoved(mover Asker, moves map[string]string, folder, newFo
 		}
 		return n, true
 	}
+	// A key follows only where its user sees the new name: else it would
+	// name a page of a space they aren't in.
+	seers := map[Place][]string{}
 	for _, user := range wk.watchers() {
+		to := func(key string) (string, bool) {
+			n, ok := to(key)
+			if !ok {
+				return "", false
+			}
+			probe := n
+			if strings.HasSuffix(n, "/") {
+				probe = n + "page"
+			}
+			p := wk.PlaceOf(probe)
+			if _, done := seers[p]; !done {
+				seers[p] = wk.PlaceSeers(p)
+			}
+			return n, slices.Contains(seers[p], user)
+		}
 		wk.changeWatches(user, func(w *Watched) bool {
 			changed := false
 			changed = moveKeys(w.Watch, to)

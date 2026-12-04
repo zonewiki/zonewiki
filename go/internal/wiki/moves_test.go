@@ -782,6 +782,25 @@ func TestAMoveRepointsTheMoversOwnLinks(t *testing.T) {
 	}
 }
 
+// A watch follows a move only for who sees the page where it went: bob
+// watches x, which alice moves into dev, where bob isn't; his watch stays
+// under the old name, saying nothing of the new one. alice's follows.
+func TestAWatchFollowsAMoveOnlyForWhoSeesTheNewPlace(t *testing.T) {
+	wk := moveWiki(t)
+	alice, bob := AsUser("alice"), AsUser("bob")
+	wk.SetWatch(bob, "x", true)
+	wk.SetWatch(alice, "x", true)
+	if _, _, err := wk.RenamePageOp(alice, "x", "spaces/dev/x2", "", yesTo(wk, alice, "x", "spaces/dev/x2")); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := wk.WatchesOf("bob").Watch["spaces/dev/x2"]; ok {
+		t.Errorf("bob's watches name spaces/dev/x2: %v", wk.WatchesOf("bob").Watch)
+	}
+	if _, ok := wk.WatchesOf("alice").Watch["spaces/dev/x2"]; !ok {
+		t.Errorf("alice's watch didn't follow: %v", wk.WatchesOf("alice").Watch)
+	}
+}
+
 // What a move commits first of others' work lies only where it writes:
 // a file left uncommitted in cellar, which the rename doesn't touch, stays
 // uncommitted (not committed as Zonewiki's in a space alice isn't in).
