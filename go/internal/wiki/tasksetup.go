@@ -88,26 +88,33 @@ func (wk *Wiki) repinSpaceGenerals() error {
 			}
 		}
 	}
-	var written []string
+	// Every registry read before one is written: one that can't be read
+	// leaves all as they were, for the next start.
+	regs := map[string]*taskfiles.Registry{}
 	for _, name := range slices.Sorted(maps.Keys(spaceOf)) {
-		own := taskmodel.UserOwner(name)
-		reg, err := wk.TaskFiles.ReadListsStrict(own)
+		reg, err := wk.TaskFiles.ReadListsStrict(taskmodel.UserOwner(name))
 		if err != nil {
 			return err
 		}
-		if !slices.Contains(reg.Pinned, GeneralListName) || reg.Find(GeneralListName) != nil {
-			continue
+		if slices.Contains(reg.Pinned, GeneralListName) && reg.Find(GeneralListName) == nil {
+			regs[name] = reg
 		}
+	}
+	var written []string
+	for _, name := range slices.Sorted(maps.Keys(regs)) {
+		reg := regs[name]
 		for i, ref := range reg.Pinned {
 			if ref == GeneralListName {
 				reg.Pinned[i] = generalRef(spaceOf[name])
 			}
 		}
-		paths, err := wk.TaskFiles.WriteListsOf(own, reg)
-		if err != nil {
-			return err
-		}
+		paths, err := wk.TaskFiles.WriteListsOf(taskmodel.UserOwner(name), reg)
 		written = append(written, paths...)
+		if err != nil {
+			// What was written is committed, the mark not: the next start
+			// renames the rest (a pin renamed is no pin of general).
+			return errors.Join(err, wk.CommitLists(Asker{}, "Name the pins of a space's #"+GeneralListName+" with its space", written))
+		}
 	}
 	if err := wk.CommitLists(Asker{}, "Name the pins of a space's #"+GeneralListName+" with its space", written); err != nil {
 		return err

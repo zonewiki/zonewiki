@@ -254,3 +254,34 @@ func TestAGeneralMovesNowhere(t *testing.T) {
 		t.Errorf("check: %v, move: %v", checked, err)
 	}
 }
+
+// A pin of a space's general to rename in a registry that can't be read:
+// no one's pins are renamed, nor is the mark written, and the next start
+// tries them all again.
+func TestPinsOfASpacesGeneralAreRenamedAllOrNone(t *testing.T) {
+	wk := importOpWiki(t)
+	makeGeneral(t, wk, taskmodel.GroupOwner("dev"))
+	bob := wk.Settings().Users["bob"]
+	bob.Groups, bob.In = []string{"dev"}, []string{"dev"}
+	for _, who := range []string{"alice", "bob"} {
+		mustList(t, wk, who, "mine", true)
+		own := taskmodel.UserOwner(who)
+		reg := wk.TaskFiles.ReadLists(own)
+		reg.Pinned, reg.PinsSet = []string{"general"}, true
+		if _, err := wk.TaskFiles.WriteListsOf(own, reg); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(wk.TaskFiles.ListsPath(taskmodel.UserOwner("bob")), []byte("{not json"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if err := wk.repinSpaceGenerals(); err == nil {
+		t.Fatal("no error for bob's registry")
+	}
+	if got := wk.TaskFiles.ReadLists(taskmodel.UserOwner("alice")).Pinned; !slices.Equal(got, []string{"general"}) {
+		t.Errorf("alice's pins: %v", got)
+	}
+	if Exists(wk.spaceGeneralPinsPath()) {
+		t.Error("the mark is written")
+	}
+}
