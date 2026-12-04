@@ -1213,7 +1213,7 @@ def test_a_groups_list_is_made_and_its_tasks_go_to_its_members(page, wiki, monke
     dialog = page.locator("#list-new-dialog")
     dialog.locator("input[name=name]").fill("hiring")
     field = dialog.locator("#list-new-for")
-    expect(field.locator("option")).to_have_text(["Everyone who uses this wiki", "hiring: its members see it", "Only you"])
+    expect(field.locator("option")).to_have_text(["The main space: its members see it", "hiring: its members see it", "Only you"])
     field.select_option("group:hiring")
     dialog.locator("#list-new-submit").click()
     page.wait_for_url(re.compile(r"/tasks\?list=hiring$"))

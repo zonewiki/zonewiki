@@ -3069,7 +3069,7 @@ def test_c_t_makes_a_private_task_in_the_users_inbox(page, wiki, monkeypatch):
     page.wait_for_url(re.compile(r"/tasks\?list=inbox$"))
     expect(page.locator("h1")).to_have_text("Inbox 🔒")
     expect(page.locator(".tasks-inbox-line")).to_have_text(
-        "New tasks land here, and only you see them. Move one to a list to file it; in a shared list everyone sees it.")
+        "New tasks land here, and only you see them. Move one to a list to file it; in a shared list who is in its space sees it.")
     expect(card(page, "Call the bank")).to_be_visible()
     # bob doesn't see it: not in the API, not in his Inbox, not on his Tasks link.
     page.request.post("/login", form={"username": "bob", "password": "pw"})

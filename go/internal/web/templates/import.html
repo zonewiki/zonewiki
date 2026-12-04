@@ -41,7 +41,7 @@
   {{- if and .Shell.User .Groups}}
   <label for="import-for">For</label>
   <select id="import-for" name="for">
-    <option value="">Everyone who uses this wiki</option>
+    <option value="">{{.Shell.MainLabel}}: its members see them</option>
     {{- range .Groups}}
     <option value="group:{{.}}"{{if eq $.For (print "group:" .)}} selected{{end}}>{{index $.Shell.SpaceLabels .}}: its members see them (in spaces/{{.}}/)</option>
     {{- end}}

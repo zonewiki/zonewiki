@@ -9,7 +9,7 @@
   {{- /* In a group: who the page is for is where it is kept. */}}
   <label for="page-for">For</label>
   <select id="page-for" name="for">
-    <option value="">Everyone who uses this wiki</option>
+    <option value="">{{.Shell.MainLabel}}: its members see it</option>
     {{- range .Groups}}
     <option value="group:{{.}}"{{if eq $.For (print "group:" .)}} selected{{end}}>{{index $.Shell.SpaceLabels .}}: its members see it (in spaces/{{.}}/)</option>
     {{- end}}

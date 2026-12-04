@@ -578,7 +578,7 @@ def test_the_where_menu_writes_the_place(page, wiki, monkeypatch):
     titles = page.locator("#modal-page-list .page-list-item")
     expect(titles).to_have_count(3)
     where = page.locator("#modal-where")
-    expect(where.locator("option")).to_have_text(["Anywhere", "Everyone's", "🔒 Private", "👥 dev"])
+    expect(where.locator("option")).to_have_text(["Anywhere", "The main space", "🔒 Private", "👥 dev"])
     where.select_option("dev")
     expect(query).to_have_value("egret in:dev")
     expect(titles).to_have_count(1)

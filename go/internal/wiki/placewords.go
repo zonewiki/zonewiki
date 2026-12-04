@@ -162,6 +162,17 @@ func (wk *Wiki) offeredTitle(p Place) string {
 	return title.String()
 }
 
+// MainLabel: what a menu that offers the main space beside others (a
+// list's or a page's For, search's Where) calls it, for user: its title
+// where one is set and user is in it, as Share… says it (offeredTitle),
+// else "The main space".
+func (wk *Wiki) MainLabel(user Asker) string {
+	if t := wk.mainTitle(); t != mainSpaceTitle && Everyone().Sees(wk, user) {
+		return t
+	}
+	return "The main space"
+}
+
 // SpaceTitle: what the space p is called on the screen: the main space's
 // title (Wiki by default), a made space's (its name by default), a
 // personal space "Private"; "" for any other place.

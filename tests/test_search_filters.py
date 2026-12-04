@@ -188,11 +188,12 @@ def test_the_page_list_says_which_pages_are_notes(client, wiki):
 
 
 def test_the_where_menu_lists_ones_own_groups(client, wiki):
-    """The search modal's Where menu: Anywhere, Everyone's, Private and the
-    groups that are alice's; none of them for bob, who is in no group."""
+    """The search modal's Where menu: Anywhere, the main space, Private and
+    the spaces that are alice's; none of them for bob, who is in no group."""
     html = client.get("/page/index", headers=HOST).get_data(as_text=True)
     menu = re.search(r'<select id="modal-where".*?</select>', html, re.S).group(0)
     assert re.findall(r'<option value="([^"]*)"', menu) == ["", "everyone", "private", "dev"]
+    assert '<option value="everyone">The main space</option>' in menu
     assert 'data-kind="task"' in html and 'data-kind="note"' in html
     sign_in(client, "bob")
     html = client.get("/page/index", headers=HOST).get_data(as_text=True)

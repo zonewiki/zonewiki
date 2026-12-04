@@ -428,6 +428,8 @@ type pageShell struct {
 	// name, for every menu and form that offers a space: they show the
 	// title and the name (SpaceLabel) and send the name.
 	SpaceLabels map[string]string
+	// MainLabel: what those menus call the main space (wiki.MainLabel).
+	MainLabel string
 }
 
 // view: what every view's data embeds, its fields the template's; page
@@ -467,6 +469,7 @@ func (sv *Server) page(w http.ResponseWriter, rq *wiki.Req, status int, name, ti
 	if sh.Users {
 		sh.Groups = sv.wk.SpacesFor(rq.User)
 		sh.SpaceLabels = sv.spaceLabels(sh.Groups)
+		sh.MainLabel = sv.wk.MainLabel(rq.User)
 	}
 	sh.Settings, sh.SettingsTab = sv.settingsTabs(rq), o.settings
 	sh.Usage = sv.seesUsage(rq)
