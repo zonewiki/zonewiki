@@ -168,7 +168,7 @@ On a private page, a red link that would make a shared page is marked 🌐, and 
 Choose **Rename…** in the page's ⋯ menu (or **Rename…** in the editor's toolbar), type the new name and click **Rename**.
 You can type a title like "Garden Shed 2027"; Zonewiki turns it into a name.
 
-Every link to the page follows: wikilinks keep their label, Markdown links keep their style and anchor.
+Every link to the page in its space follows: wikilinks keep their label, Markdown links keep their style and anchor.
 Links in code are left as written.
 The page's history follows it to its new name.
 
@@ -186,7 +186,7 @@ Links to it follow, and the page's own relative links are adjusted so they still
 Where a page is kept says who sees it.
 On one of your private pages, **Make shared…** in the ⋯ menu moves it into the shared wiki, where everyone who uses the wiki sees and changes it.
 If you're in a space, the entry is **Share…**: it offers every place you write in (your spaces, your private folder, the main space), each with who would then see the page and who no longer would.
-Links to the page follow, and so do the files it shows.
+Links to the page on the pages of the place it goes to follow, and so do the files it shows; links elsewhere keep the old name and lead nowhere, so nobody learns where it went.
 
 Moving a page to *fewer* people works the same way, and asks the same.
 A rename into another place says who will see the page and who no longer will, before it asks **Yes, move it**.

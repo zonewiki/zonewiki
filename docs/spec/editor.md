@@ -247,7 +247,7 @@ the page view's ⋯ menu has **Rename…**, which opens a dialog (`#page-rename-
 
 - The form has a single text input pre-filled with the current slug, and a "Rename" submit button.
 - On submit, it POSTs to `POST /rename/<slug>` with field `new_name` (human-readable name accepted, converted to slug server-side).
-- The server renames the file (`<old>.md` → `<new>.md`), re-points every link to it (see Links, below), then redirects to `/page/<new-slug>`.
+- The server renames the file (`<old>.md` → `<new>.md`), re-points the links to it in the space it is in afterwards (see Links, below), then redirects to `/page/<new-slug>`.
 - Renaming `index` is forbidden: the server returns 400 if the old slug is `index`.
 - An unchanged or empty name goes back without an error.
 
@@ -269,12 +269,17 @@ and text the page held that wasn't committed yet is committed first (`Save <slug
 
 ### Links
 
-When a page is renamed, every link to it is re-pointed (`RewritePageLinks()` via `updateReferences()`), so nothing that backlinks count is left broken:
+When a page is renamed, the links to it are re-pointed on the pages and in the tasks of the space it is in afterwards, and nowhere else (`moveWithLinks`, `linksInto` in `go/internal/wiki/pages.go`; Who may move a page to another space in `docs/spec/users.md`): for a rename inside one space, every link of that space;
+for a move to another space, those of the space it enters.
+A link on a page or in a task of any other space, the space it left among them, keeps the old name and leads to no page, for everyone alike:
+rewritten, it would tell that space's readers where the page went (the name of a space they may not know), and be written in the mover's name where the mover may not write.
+A folder's move, a note's Move to wiki and Append to page (links to the note, at the section) follow the same rule. Of the links re-pointed:
 
 - `[[Old Name]]` / `[[Old Name|Label]]` — matched by comparing the raw or slugified page name to the old slug; only the page-name part is replaced, the `|Label` is kept.
-- **A link keeps its words where not all its readers see the page** (`keepWords`): `[[Old Name]]` on a page whose readers don't all see where the page is now (a shared page linking to one moved into a group's folder or renamed there, or to someone's private page) becomes `[[spaces/dev/new-name|Old Name]]`,
+- **A link keeps its words where not all its readers see the page** (`keepWords`): its readers are those of the space the page entered, who all see it, so a move never needs it;
+  the move into `spaces/` does (The move into spaces/ in `docs/spec/deployment.md`), where `[[Old Name]]` on a page whose readers don't all see where the page is now becomes `[[spaces/dev/new-name|Old Name]]`,
   since those who don't see the target read the link as plain text (Wikilinks in `docs/spec/rendering.md`), which would otherwise be the new path of a page in a place they don't see.
-  A task's links count as a shared page's, a private task's as its user's.
+  A task's links count as its list's space's.
 - Markdown links in the forms backlinks recognise: relative (`old`, `../dir/old`, `old.md`) and absolute (`/page/old`).
   Each keeps its style, `#anchor` and title; relative hrefs are recomputed from the linking page's directory.
   Images are never touched.

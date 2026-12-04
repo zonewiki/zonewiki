@@ -94,7 +94,7 @@ The note becomes a new section at the end of that page:
 - its own headings move one level down, so they sit under the new section;
 - its tags are added to the page's tags.
 
-The note itself is deleted, and links to it now point to the new section.
+The note itself is deleted, and links to it on the pages and tasks of the page's space now point to the new section.
 The page's history shows the change as "Note appended".
 If you change your mind, the note can be restored from [deleted pages](history.md), like any deleted page.
 

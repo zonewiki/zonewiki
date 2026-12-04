@@ -232,7 +232,7 @@ const (
 const (
 	msgMovePages   message = "%d pages (%s …)"
 	msgMoveAskThen message = "%s %s"
-	msgMoveAskLose message = "%s will no longer see %s, moved out of %s: in %s, %s it. They keep its versions up to now in the history, and links to it on pages they see become plain text."
+	msgMoveAskLose message = "%s will no longer see %s, moved out of %s: in %s, %s it. They keep its versions up to now in the history, and links to it on pages they see lead to no page."
 	msgMoveAskBoth message = "%s will no longer see %s, moved out of %s, and %s will: in %s, %s it. Who no longer sees it keeps its versions up to now in the history."
 	msgMoveAskGain message = "%s will be seen by %s (%s). Now %s it. New to it: %s."
 	msgMoveAskSame message = "%s moves to %s, and the same people see it there: %s it, as %s it now."

@@ -239,12 +239,12 @@ Whoever writes both where the page is and where it goes can move it, to more peo
 **Share…** in the ⋯ menu offers the spaces you write in: each space you are in, your private folder and the main space, each with who will see the page and who no longer will.
 Choose one and click **Share**.
 (On a private page whose only other place is the main space, the entry is **Make shared…**.)
-The page moves, links to it follow, and so do the files it shows.
+The page moves, links to it on the pages and tasks of the space it goes to follow, and so do the files it shows.
 
 A plain rename into another place works too: Zonewiki says who will see the page and who no longer will, and asks **Yes, move it**.
 So does **Move to wiki** for a note that leaves your private folder.
 
-Links to it on pages others read keep the words they showed, which is all that those who no longer see the page read of them ([Links](../spec/editor.md#links)).
+Links to it anywhere else, also in the space it left, keep the old name and lead nowhere: nobody there learns where it went, and nothing is written in a space you may not be in ([Links](../spec/editor.md#links)).
 Those left out keep the versions up to the move in the history.
 [The full rules](../spec/users.md#who-may-move-a-page-to-another-space) are in the spec.
 

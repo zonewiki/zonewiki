@@ -1328,9 +1328,9 @@ A private page shows 🔒 (`.lock`) beside its title, in the search modal's page
 **Make shared…** (the ⋯ menu of your own private page, `ShareTargets` in `go/internal/wiki/private.go`, `#page-privacy-dialog`) moves it out of your folder (`spaces/~alice/notes/x` → `notes/x`).
 In a group, the entry is **Share…** and offers your groups' folders too (Share… under Group pages, below).
 The dialog says where it goes and that everyone who uses the wiki then sees and changes it,
-and submits the ordinary rename (`POST /rename/<slug>` with `from=page`: links re-point on pages and in tasks, the uploads it shows are copied to `_assets/` (Private uploads, below), one commit `Rename <old> to <new>`; a refusal comes back in the Rename dialog; a place whose name is taken isn't offered).
+and submits the ordinary rename (`POST /rename/<slug>` with `from=page`: links re-point on the pages and in the tasks of the space it enters, the uploads it shows are copied to `_assets/` (Private uploads, below), one commit `Rename <old> to <new>`; a refusal comes back in the Rename dialog; a place whose name is taken isn't offered).
 Not offered without users, for a shared page, another user's page, the wiki's home or a private home, or a note (Move to wiki takes those out of the folder).
-Links never have to be unlinked: a move *out* of a private folder re-points the links of your own pages and tasks, and of the shared pages that linked to it (marked 🔒 for you, below), in the rename's one commit.
+Links never have to be unlinked, but they follow only in the space the page enters: a move *out* of a private folder re-points the links of the shared pages that linked to it (marked 🔒 for you, below), in the rename's one commit; those on your own pages and in your tasks keep the old name and lead to no page (Who may move a page to another space, below).
 
 ### Links to and from private pages
 
@@ -1405,7 +1405,7 @@ Sharing mode's "Hidden page" stays for pages `noshare` hides.
 
 **Changing another user's page** is refused the same way, 404 (`CanWrite`; `refuseWrite` in the routes): save and auto-save, new page, rename, delete, restore a version, toggle a checkbox; committing one of their files is a 400 "File is not uncommitted", as for a file with nothing to commit (`visibleUncommitted`).
 Renaming a page *into* another user's folder goes back to the dialog with an error ("that folder is another user's"), as does Move to wiki into one; Append to page and Move to wiki's "Link from" take only pages you may change ("There is no page …").
-Renaming a shared page to another shared place re-points links on every page, other users' private ones too, in one commit (Rename in `docs/spec/editor.md`); renaming one into your private folder is a move to another space, asked first (Who may move a page to another space, below).
+Renaming a shared page to another shared place re-points the links on the main space's pages and in its tasks, in one commit, and on no other space's (Rename in `docs/spec/editor.md`); renaming one into your private folder is a move to another space, asked first (Who may move a page to another space, below).
 
 **Everywhere else** another user's private pages are left out as sharing mode leaves out pages not for sharing (`HiddenPage(rq, slug)`, which checks both; see Sharing mode in `docs/spec/navigation.md`): search,
 the search modal's list,
@@ -1436,7 +1436,7 @@ A name a group went by before (`was`) is no group's there, as it was before: the
 
 **Only the doors that read the past ask it**: a page's history (`PageLog`: a moved page's versions from before the move read on), a version, a diff, Changes and the MCP tool `history` (a commit's files, `WikiChanges`), the names in a commit's message (`HideNames`: an old path is named to who reads it, "a private page" or "a group's page" to everyone else), Deleted Pages and the news of a watched page (`changesSince`).
 **What lies in `private/` or `groups/` now stays no one's**: every door to what is on disk asks `CanSeePath` (a page's view and editor, search, grep, the uncommitted list and Commit all, uploads, guides, watching), so a file left there, or put there by hand, is seen and written by nobody.
-Nor does someone else's change write it: what rewrites pages wherever they are (links re-pointed for a rename, a folder's move, a note appended, a group renamed or ended; a tag or a list renamed in embeds) leaves the pages in `private/` and `groups/` alone, neither written nor committed (`pagesToRewrite`, `inFormerFolders`), so their former place's people never read another's write there; a no one's page elsewhere (`spaces/~<removed user>/`) is rewritten as before.
+Nor does someone else's change write it: what rewrites pages wherever they are (links re-pointed for a rename, a folder's move, a note appended, a group renamed or ended; a tag or a list renamed in embeds) leaves the pages in `private/` and `groups/` alone, neither written nor committed (`pagesToRewrite`, `inFormerFolders`), so their former place's people never read another's write there; a no one's page elsewhere (`spaces/~<removed user>/`) is rewritten only by what rewrites every space (a tag's rename), never by a move, whose links follow in the space it enters alone.
 The move into `spaces/` itself (`go/internal/wiki/spacesmove.go`) moves those pages and re-points their links: it reads every page itself.
 A page whose past alone is the user's (`SeesPast`: one deleted in `private/alice/` before the move, `/history/private/alice/old`) is read as a page that isn't there: its history, versions and diffs open, and nothing of a file at its path is read (its title, its text, whether it is current, its tags).
 In sharing mode such a past is left out when its folder is not for sharing by its old name or by the name it became in `spaces/` (`private/alice/x` is `spaces/~alice/x`), or when the page lying now where it became is not for sharing (its own tags), in Deleted Pages, its versions and Changes alike (`pastNoshare`); the move into `spaces/` keeps `noshare`'s old folder names and adds the new ones (Sharing mode in `docs/spec/deployment.md`).
@@ -1676,7 +1676,7 @@ A `[[task:…]]` on a group's page counts as its title in search only for a task
 A group's page is a page at a path, so there is nothing new to call (`docs/spec/mcp.md`): `write_page` with `spaces/dev/…` makes one, `rename_page` moves one (to fewer people only by an admin or by whoever shared it while nobody else changed it, with `narrow`), `upload_file` with `page` keeps a file with it.
 An assistant is told who sees a page with every answer about one that isn't everyone's ("seen by: the space Recipes (@family, bob: …)"), and the instructions name the folders of the groups its user is in.
 
-**What Zonewiki didn't see saved** in a group's folder (written on disk) has no known author: before a write by someone who isn't in the group re-points links there, it is committed as Zonewiki's ("Save 3 files in spaces/dev"), so nobody's commit carries text they don't see (`CommitOthersDrafts`).
+**What Zonewiki didn't see saved** in a group's folder (written on disk) has no known author: before a write that may change many pages (a rename, a folder's move, an append, a tag's rename) by someone who isn't in the group, it is committed as Zonewiki's ("Save 3 files in spaces/dev"), so nobody's commit carries text they don't see (`CommitOthersDrafts`).
 
 ### What a group's folder is not
 
@@ -1702,6 +1702,7 @@ It is one rule for a rename, Share… and Make shared…, Move to wiki, a folder
 |------|--|
 | Who may | whoever writes in the space the page leaves and in the one it enters (`CanWrite` of the old name and of the new) |
 | Asked first | always when the two spaces differ, with who will see the page and who no longer will |
+| Links to it | re-pointed on the pages and in the tasks of the space it enters alone; elsewhere, the space it left too, they keep the old name and lead to no page (Links in `docs/spec/editor.md`) |
 
 There is no further rule for a move "to fewer people", an admin's neither: an admin moves a page only where they write on both sides, like anyone.
 Whoever writes a page can delete it, and whoever reads it can copy it, so such a rule could only keep a page from going quietly, and the question keeps that.
@@ -1716,7 +1717,7 @@ A folder's move skips the pages its mover doesn't see, so a folder of a space th
 It names the space the page goes to by its title (a made space's own, else its name; the main space's where its file sets one, else "the main space"; someone's personal space) and its member list as written, more than eight entries by their number,
 and of the people who no longer sees the page and who sees it for the first time, by name, more than eight by their number (`spaceWords` in `go/internal/wiki/placewords.go`):
 
-- "bob, dana and erin will no longer see “plans”, moved out of the main space: in dev, @dev sees it. They keep its versions up to now in the history, and links to it on pages they see become plain text."
+- "bob, dana and erin will no longer see “plans”, moved out of the main space: in dev, @dev sees it. They keep its versions up to now in the history, and links to it on pages they see lead to no page."
 - "“spaces/dev/plans” will be seen by everyone and admins (the main space). Now @dev sees it. New to it: bob, dana and erin."
 - "carol will no longer see “spaces/dev/plans”, moved out of dev, and bob will: in ops, @ops sees it. …"
 - Where the same people are in both: "“spaces/dev/x” moves to Twin team, and the same people see it there: @dev sees it, as @dev sees it now."
