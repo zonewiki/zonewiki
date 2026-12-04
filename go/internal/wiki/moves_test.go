@@ -1396,3 +1396,56 @@ func TestAFailedRepointCommitIsToldOnlyWhereTheMoverSees(t *testing.T) {
 		t.Errorf("bob is told of his own page: %q", got)
 	}
 }
+
+// What does go into the mover's commit: the links beside the page where
+// it went that they write, for a rename, a folder move and an append
+// alike (the note taken away too, though it lies in alice's personal
+// space); the links in her personal space and in dev are Zonewiki's.
+func TestAMoversCommitHoldsTheLinksBesideThePage(t *testing.T) {
+	wk, _ := gitMoveWiki(t)
+	alice := AsUser("alice")
+	note, err := wk.CreateQuicknote(alice, "idea", nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeTestPage(t, wk, "f/p.md")
+	links := "See [[x]], [[f/p]] and [[" + note + "]].\n"
+	for _, rel := range []string{"links.md", "spaces/~alice/links.md", "spaces/dev/links.md"} {
+		path := filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
+		_ = os.MkdirAll(filepath.Dir(path), 0o777)
+		if err := os.WriteFile(path, []byte(links), 0o666); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := wk.GitCommit("alice", "More links", wk.Cfg.Data); err != nil {
+		t.Fatal(err)
+	}
+	notePath, _ := wk.WikiRel(wk.SafePath(note))
+	steps := []struct {
+		name string
+		do   func() error
+		want []string
+	}{
+		{"rename", func() error { _, _, err := wk.RenamePageOp(alice, "x", "x2", "", ""); return err },
+			[]string{"links.md", "x.md", "x2.md"}},
+		{"folder move", func() error { _, _, _, err := wk.MoveFolderOp(alice, "f", "g", "", ""); return err },
+			[]string{"f/p.md", "g/p.md", "links.md"}},
+		{"append", func() error { _, _, _, err := wk.AppendQuicknote(alice, note, "y", "Idea", ""); return err },
+			[]string{"links.md", notePath, "y.md"}},
+	}
+	for _, s := range steps {
+		if err := s.do(); err != nil {
+			t.Fatalf("%s: %v", s.name, err)
+		}
+		sha := strings.TrimSpace(wk.RunGit("log", "-1", "--author=alice", "--format=%H").Stdout)
+		got := strings.Fields(wk.RunGit("show", "--no-renames", "--name-only", "--format=", sha).Stdout)
+		slices.Sort(got)
+		want := slices.Sorted(slices.Values(s.want))
+		if !slices.Equal(got, want) {
+			t.Errorf("alice's %s holds %q, not %q", s.name, got, want)
+		}
+		if n := strings.Count(wk.RunGit("log", "-3", "--format=%an|%s").Stdout, "Zonewiki|Re-point"); n != 2 {
+			t.Errorf("after alice's %s, %d Re-point commits of Zonewiki's, not 2:\n%s", s.name, n, wk.RunGit("log", "-3", "--format=%an|%s", "--name-only").Stdout)
+		}
+	}
+}

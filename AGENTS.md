@@ -347,6 +347,6 @@ Where a guard is named, it fails for a forgotten step; where none is, only the r
   No sentence is put together in an operation, and one text is one key.
   Not in the catalog: a tool's own errors (`ToolErr`), the commands' output, commit messages, the templates.
   Guard: `TestMessagesAreTheCatalogs` (`go/messages_guard_test.go`).
-- `index.md` always exists and can't be deleted or renamed; a rename re-points every link to the page, on pages and in tasks, in one commit.
+- `index.md` always exists and can't be deleted or renamed; a rename re-points the links to the page, on pages and in tasks, wherever every reader sees where it went: in the rename's commit those beside the page that the mover writes, the others in Zonewiki's right after, one per place (Who commits the links in `docs/spec/editor.md`).
 - `ZONE_ALLOW_REMOTE` is the one knob for network access, with `run.sh` and for the binary; unset, the port is bound to loopback (compose's mapping; the binary's `--addr :PORT` on `127.0.0.1`, `ListenAddr`).
   The container itself listens on every interface (the `Containerfile`'s `--addr 0.0.0.0:5080`); don't make the binary's default do so.

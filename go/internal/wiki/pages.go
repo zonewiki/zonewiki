@@ -1391,8 +1391,9 @@ func moreLinksLeft(linkErr, more error) error {
 }
 
 // linkErrors: what failed while links were re-pointed (nil: nothing), as
-// linksLeft: the move itself is done and committed with the links that
-// were, the others still point at the old name.
+// linksLeft: the move itself is done and committed, the links that were
+// re-pointed with it or in Zonewiki's commits, the others still point at
+// the old name.
 func linkErrors(errs []error) error {
 	if err := errors.Join(errs...); err != nil {
 		return &linksLeft{err: err, left: true}
