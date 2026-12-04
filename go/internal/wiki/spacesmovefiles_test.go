@@ -384,6 +384,29 @@ func TestMoveToSpacesDueKeepsOnlyWhatTheUsersComingWrote(t *testing.T) {
 			t.Errorf("the start: %v; ops's file %q", err, spaceFileText(wk, "ops"))
 		}
 	})
+	t.Run("put there as the users came", func(t *testing.T) {
+		wk := oldLayoutWiki(t)
+		coming := &Settings{Users: wk.Settings().Users, Owners: wk.Settings().Owners}
+		wk.Settings().Users = nil
+		if err := wk.noteSpacesFormat(1); err != nil {
+			t.Fatal(err)
+		}
+		m := wk.markIfDue(coming, 1)
+		if m == nil {
+			t.Fatal("no move marked due")
+		}
+		write(t, wk, "ops", "members = @ops:writes, bob:owns, everyone:writes\n") // between the plan and its writes
+		wk.groupSpacesWhenUsersCame(m)
+		wk.Settings().Users = coming.Users
+		wk.takeSpacesNow()
+		mark, _ := wk.readSpacesDue()
+		if mark.Written["dev"] == "" || mark.Written["ops"] != "" || mark.Written["qa"] != "" {
+			t.Errorf("noted as the users' coming wrote them: %v", mark.Written)
+		}
+		if _, err := startMove(t, wk); err == nil || !strings.Contains(err.Error(), ".zone/spaces/ops is there already and says other") {
+			t.Errorf("the start: %v; ops's file %q", err, spaceFileText(wk, "ops"))
+		}
+	})
 	t.Run("a journal from before", func(t *testing.T) {
 		wk := oldLayoutWiki(t)
 		m, err := wk.planSpacesMove(wk.Settings(), 1)

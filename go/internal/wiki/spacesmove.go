@@ -650,8 +650,8 @@ func (wk *Wiki) groupSpacesWhenUsersCame(m *spacesMove) {
 	if m.resumed || len(m.stops) > 0 {
 		return
 	}
-	err := wk.writeGroupFirstLists(m.Spaces)
-	for _, g := range SortedKeys(m.Spaces) {
+	wrote, err := wk.writeGroupFirstLists(m.Spaces)
+	for _, g := range wrote { // not one put there since the plan, nor one after the first that can't be written
 		wk.noteDueSpaceFile(g, "")
 	}
 	if err != nil {

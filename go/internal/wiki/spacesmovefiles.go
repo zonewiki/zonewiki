@@ -159,7 +159,7 @@ func (wk *Wiki) writeSpaceFiles(m *spacesMove) error {
 		}
 	}
 	defer wk.takeSpacesNow()
-	if err := wk.writeGroupFirstLists(m.Spaces); err != nil {
+	if _, err := wk.writeGroupFirstLists(m.Spaces); err != nil {
 		return err
 	}
 	if err := wk.writeMainSpace(""); err != nil {
@@ -170,55 +170,61 @@ func (wk *Wiki) writeSpaceFiles(m *spacesMove) error {
 }
 
 // writeGroupFirstLists: each space of spaces (its name → the entries as
-// written) given its first list where it has no file (writeFirstList), A–Z.
-func (wk *Wiki) writeGroupFirstLists(spaces map[string][]string) error {
+// written) given its first list where it has no file (writeFirstList), A–Z,
+// up to the first that can't be: the names of the files it wrote.
+func (wk *Wiki) writeGroupFirstLists(spaces map[string][]string) ([]string, error) {
+	var wrote []string
 	for _, g := range SortedKeys(spaces) {
 		var entries []SpaceEntry
 		for _, w := range spaces[g] {
 			e, ok := ParseSpaceEntry(w)
 			if !ok {
-				return fmt.Errorf("%s says the space %s gets %q, which is no entry: remove the file and start again", wk.spacesJournal(), g, w)
+				return wrote, fmt.Errorf("%s says the space %s gets %q, which is no entry: remove the file and start again", wk.spacesJournal(), g, w)
 			}
 			entries = append(entries, e)
 		}
-		if err := wk.writeFirstList(g, entries); err != nil {
-			return err
+		written, err := wk.writeFirstList(g, entries)
+		if written {
+			wrote = append(wrote, g)
+		}
+		if err != nil {
+			return wrote, err
 		}
 	}
-	return nil
+	return wrote, nil
 }
 
 // writeFirstList: the space name's first member list, entries, written
 // into its file with its line in .zone/spaces.log by Zonewiki, where it
 // has no file; one there that says just that (sameFirstList: a step done
 // before) is left as it is, and any other is an error saying what to
-// mend. Not taken up: the caller's to do.
-func (wk *Wiki) writeFirstList(name string, entries []SpaceEntry) error {
+// mend. Whether it wrote the file. Not taken up: the caller's to do.
+func (wk *Wiki) writeFirstList(name string, entries []SpaceEntry) (bool, error) {
 	words, err := memberWords(entries)
 	if err != nil {
-		return err
+		return false, err
 	}
 	file, unlock, err := wk.lockSpaceFile(name)
 	if err != nil {
-		return fmt.Errorf("%s can't be written (%v): mend it and start again", spaceFileName(name), err)
+		return false, fmt.Errorf("%s can't be written (%v): mend it and start again", spaceFileName(name), err)
 	}
 	defer unlock()
 	if _, err := os.Lstat(file); err == nil {
 		if sameFirstList(readSpace(file, name), entries) {
-			return nil
+			return false, nil
 		}
-		return errors.New(spaceFileOther(name, entries))
+		return false, errors.New(spaceFileOther(name, entries))
 	} else if !errors.Is(err, os.ErrNotExist) {
-		return err
+		return false, err
 	}
 	f := settingsfile.Empty()
 	f.Set("", "members", strings.Join(words, ", "))
 	if err := atomicfile.WriteOwnerOnly(file, f.Text()); err != nil {
-		return fmt.Errorf("%s can't be written (%v): mend it and start again", spaceFileName(name), err)
+		return false, fmt.Errorf("%s can't be written (%v): mend it and start again", spaceFileName(name), err)
 	}
 	line := spaceLogLine{At: wk.Now().UTC().Format("2006-01-02T15:04:05Z"), Space: name}
 	line.diff(Space{}, entries)
-	return wk.appendSpaceLog(line)
+	return true, wk.appendSpaceLog(line)
 }
 
 // spaceFileLines: the dry run's lines of the spaces' files the start
