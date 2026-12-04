@@ -138,12 +138,13 @@ def list_page(client, wiki_dir: Path, slug: str, content: str, **kwargs) -> Path
         if not name:
             continue
         made = client.post("/tasks/new-list", data={"name": name, "pin": "0", **({"private": "1"} if slug.startswith("spaces/~") else {})}, **kwargs)
+        ref = f"private/{name}" if slug.startswith("spaces/~") and "/" not in name else name   # its address
         own = {k: p[k] for k in ("view", "keep", "limit", "plan", "labels", "new") if k in p}
         if own and "newlist_name=" not in made.headers.get("Location", ""):
-            assert client.post("/api/tasks/settings", json={"list": name, "set": own}, **kwargs).status_code == 200
+            assert client.post("/api/tasks/settings", json={"list": ref, "set": own}, **kwargs).status_code == 200
         if p.get("pin"):
             pin = "first" if p["pin"].lower() == "default" else "1"
-            assert client.post("/tasks/pin-list", data={"list": name, "pin": pin}, **kwargs).status_code == 302
+            assert client.post("/tasks/pin-list", data={"list": ref, "pin": pin}, **kwargs).status_code == 302
     return path
 
 

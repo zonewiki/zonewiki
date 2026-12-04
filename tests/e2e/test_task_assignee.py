@@ -160,7 +160,7 @@ def test_a_new_task_s_title_assigns(alice):
     expect(note).to_be_hidden()                  # a new task: the line under the title says who sees it
     expect(modal.locator("#task-edit-assignee")).to_be_visible()   # in a shared list: who has it shows
     # A task in a private list she chose is hers: the field says so, and @bob is text.
-    lists.select_option("own")
+    lists.select_option("private/own")
     expect(target).to_have_text("Adds to the list own: only you see it.")
     expect(note).to_be_hidden()
     expect(modal.locator(".task-field-assignee .tag-chip-label")).to_have_text(["@alice"])
@@ -428,7 +428,7 @@ def test_my_tasks_holds_what_is_mine(alice, wiki):
     make_list(alice, "own", private=True)
     make_list(alice, "someday", private=True)
     alice.request.post("/tasks/pin-list", form={"list": "team", "pin": "1"}, max_redirects=0)   # no visit to the list
-    assert alice.request.post("/api/tasks/settings", data={"list": "someday", "set": {"home": "off"}}).ok
+    assert alice.request.post("/api/tasks/settings", data={"list": "private/someday", "set": {"home": "off"}}).ok
     today = date.today().isoformat()
     new(alice, "Alice's", assignee="alice", due_date=today)
     new(alice, "Bob's", assignee="bob", due_date=today)
@@ -436,8 +436,8 @@ def test_my_tasks_holds_what_is_mine(alice, wiki):
     new(alice, "Hers elsewhere", assignee="alice", list="side", due_date=today)
     new(alice, "Nobody's elsewhere", list="side")
     new(alice, "Loose", list=None, due_date=today)           # her Inbox
-    new(alice, "Own one", list="own", due_date=today)
-    new(alice, "Some day", list="someday", due_date=today)   # left out
+    new(alice, "Own one", list="private/own", due_date=today)
+    new(alice, "Some day", list="private/someday", due_date=today)   # left out
     alice.goto("/page/index")
     link = alice.locator(".breadcrumb .module-link[data-module=tasks]")
     expect(link.locator(".module-due")).to_have_text("4")    # what My tasks shows
@@ -446,7 +446,7 @@ def test_my_tasks_holds_what_is_mine(alice, wiki):
     expect(alice.locator("h1")).to_have_text("My tasks")
     line = alice.locator(".tasks-mine-line")
     expect(line).to_have_text("Your own tasks and what is assigned to you, but the lists left out of it (#someday). Given to others: 1")
-    expect(line.locator("a").first).to_have_attribute("href", "/tasks?list=someday")
+    expect(line.locator("a").first).to_have_attribute("href", "/tasks?list=private/someday")
     alice.goto("/tasks?mine=1&view=open&group=none")
     titles = alice.locator(".task-item .task-title")
     expect(titles).to_have_count(4)
@@ -766,7 +766,7 @@ def test_a_shared_list_opens_on_open_and_your_own_on_focus(alice):
     make_list(alice, "diary", private=True)
     alice.goto("/tasks?list=team")
     expect(alice.locator("#tasks-tabs [aria-selected='true']")).to_have_text(["Open"])
-    for url in ("/tasks?list=diary", "/tasks?mine=1"):         # what is yours to do
+    for url in ("/tasks?list=private/diary", "/tasks?mine=1"):         # what is yours to do
         alice.goto(url)
         expect(alice.locator("#tasks-tabs [aria-selected='true']")).to_have_text(["Today"])
     for url in ("/tasks?list=inbox", "/tasks"):                # a place you look into
@@ -840,7 +840,7 @@ def test_a_spaces_owners_delete_its_tasks_and_comments(alice, wiki, new_page):
     bob = new_page()
     bob.request.post("/login", form={"username": "bob", "password": "pw"})
     for who, title in ((alice, "Hers"), (bob, "His")):
-        t = new(who, title, list="seeds")
+        t = new(who, title, list="garden/seeds")
         who.request.post(f"/api/tasks/{t['id']}/comments", data={"text": f"{title} word"})
         who.request.put(f"/api/tasks/{t['id']}", data={"wont_do": True})
     for who, theirs in ((bob, "Hers"), (alice, "His")):
@@ -962,7 +962,7 @@ def test_a_private_task_is_yours_and_assign_gives_it_away_with_a_shared_list(ali
     them in one write."""
     make_list(alice, "own", private=True)
     new(alice, "My own", list=None)
-    new(alice, "Kept", list="own")
+    new(alice, "Kept", list="private/own")
     alice.goto("/tasks?mine=1&view=open&group=none")
     card(alice, "My own").locator(".task-title").click(button="right")
     alice.get_by_role("menuitem", name="Assign…").click()
@@ -1101,7 +1101,7 @@ def test_the_dialog_of_a_private_task_names_you_and_another_name_asks_for_a_shar
 
     # Into a group's list, the note names the group, not everyone.
     modal = open_edit(page, "Ask Zed")
-    lists.select_option("hiring")
+    lists.select_option("hiring/hiring")
     expect(note).to_have_text("The members of the space hiring will see and change this task. It can’t be made private again.")
     expect(chips).to_have_text(["@alice"])                  # shared by her: hers, a name now, to be taken off
     expect(modal.locator(".task-field-assignee .tag-chip-x")).to_have_count(1)
@@ -1247,7 +1247,7 @@ def test_a_groups_list_is_made_and_its_tasks_go_to_its_members(page, wiki, monke
     expect(field.locator("option")).to_have_text(["The main space: its members see it", "hiring: its members see it", "Only you"])
     field.select_option("group:hiring")
     dialog.locator("#list-new-submit").click()
-    page.wait_for_url(re.compile(r"/tasks\?list=hiring$"))
+    page.wait_for_url(re.compile(r"/tasks\?list=hiring/hiring$"))
     lock = page.locator("h1 .list-for")
     expect(lock).to_have_attribute("title", "The group hiring's list: only its members see it and its tasks (alice, carol)")
 
@@ -1317,12 +1317,12 @@ def test_a_task_leaving_a_groups_list_says_who_will_see_it(page, wiki, monkeypat
     page.request.post("/login", form={"username": "alice", "password": "pw"})
     make_list(page, "team")
     assert page.request.post("/tasks/new-list", form={"name": "hiring", "for": "group:hiring"}).ok
-    new(page, "Offer", list="hiring")
-    new(page, "Other", list="hiring")
+    new(page, "Offer", list="hiring/hiring")
+    new(page, "Other", list="hiring/hiring")
     new(page, "Chairs")                                       # in team: By list has its section
 
     # The move dialog's row says what the move does.
-    page.goto("/tasks?list=hiring&view=open")
+    page.goto("/tasks?list=hiring/hiring&view=open")
     card(page, "Offer").locator(".task-title").click()
     page.keyboard.press("m")
     row = page.locator(".bulk-list-modal .bulk-list-row[data-list=team]")
@@ -1334,7 +1334,7 @@ def test_a_task_leaving_a_groups_list_says_who_will_see_it(page, wiki, monkeypat
     expect(note).to_be_hidden()
     modal.locator("#task-edit-list").select_option("team")
     expect(note).to_have_text("Who is in the main space will see and change this task. Now only the members of the space hiring do.")
-    modal.locator("#task-edit-list").select_option("hiring")
+    modal.locator("#task-edit-list").select_option("hiring/hiring")
     expect(note).to_be_hidden()
     page.keyboard.press("Escape")
 
@@ -1344,7 +1344,7 @@ def test_a_task_leaving_a_groups_list_says_who_will_see_it(page, wiki, monkeypat
     ask = page.locator("#task-share-modal")
     expect(ask).to_contain_text("who is in the main space will see and change it. Now only the members of the space of the list “hiring” do.")
     ask.locator("#task-share-cancel").click()
-    assert task(page, "Other")["list"] == "hiring"
+    assert task(page, "Other")["list"] == "hiring/hiring"
     card(page, "Other").drag_to(section(page, "l:team"))
     ask.locator("#task-share-confirm").click()
     wait_until(page, lambda: task(page, "Other")["list"] == "team")
@@ -1363,7 +1363,7 @@ def test_who_no_longer_sees_a_list_no_longer_has_its_tasks(page, wiki, monkeypat
     asked = page.request.post("/tasks/list-for", form={"list": "team", "for": "group:hiring"}).text()   # the dialog, asking
     yes = html.unescape(re.search(r'name="confirm" value="([^"]+)"', asked).group(1))
     assert page.request.post("/tasks/list-for", form={"list": "team", "for": "group:hiring", "confirm": yes}).ok
-    page.goto("/tasks?list=team&view=open&group=none")
+    page.goto("/tasks?list=hiring/team&view=open&group=none")
     name = card(page, "Bob's").locator(".task-assignee")
     expect(name).to_have_class(re.compile(r"\btask-assignee-former\b"))
     expect(name).to_have_attribute("title", "Assigned to bob, who doesn’t see this list anymore: it counts as no one’s")

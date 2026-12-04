@@ -1128,7 +1128,7 @@ def test_a_new_list_from_the_list_field_is_as_private_as_the_task(page, wiki, mo
     page.request.post("/api/tasks", data={"title": "Bob's errand", "list": "team"})
     page.request.post("/login", form={"username": "alice", "password": "pw"})
     make_list(page, "own", private=True)
-    page.request.post("/api/tasks", data={"title": "Alice's errand", "list": "own"})
+    page.request.post("/api/tasks", data={"title": "Alice's errand", "list": "private/own"})
     page.goto("/tasks?view=open&group=none")
     lists, note = page.locator("#task-edit-list"), page.locator("#task-edit-list-note")
     box = page.locator("#task-new-list-private")
@@ -1145,11 +1145,11 @@ def test_a_new_list_from_the_list_field_is_as_private_as_the_task(page, wiki, mo
     expect(box).to_be_checked()
     page.locator("#task-new-list-name").fill("secret")
     page.locator("#task-new-list-create").click()
-    expect(lists).to_have_value("secret")
+    expect(lists).to_have_value("private/secret")
     expect(lists.locator("option")).to_have_text(["🔒 Inbox", "🔒 own", "🔒 secret", "team", "New list…"])
     expect(note).to_have_text("Private: only you see this task.")
     modal.get_by_role("button", name="Save").click()
-    wait_for_field(page, "Alice's errand", "list", "secret")
+    wait_for_field(page, "Alice's errand", "list", "private/secret")
     assert task_by_title(page, "Alice's errand")["private"] is True
 
 
@@ -2510,7 +2510,7 @@ def test_all_tasks_are_space_by_space_and_a_drag_stays_in_its_space(page, wiki, 
     page.request.post("/login", form={"username": "alice", "password": "pw"})
     for name, place in (("team", ""), ("code", "group:dev")):
         assert page.request.post("/tasks/new-list", form={"name": name, "for": place}, max_redirects=0).status == 302
-    for title, fields in (("M2", {"list": "team"}), ("D2", {"list": "code"}), ("P", {}), ("M1", {"list": "team"}), ("D1", {"list": "code"})):
+    for title, fields in (("M2", {"list": "team"}), ("D2", {"list": "dev/code"}), ("P", {}), ("M1", {"list": "team"}), ("D1", {"list": "dev/code"})):
         assert page.request.post("/api/tasks", data={"title": title, **fields}).ok      # each on top of its space
     page.goto("/tasks?view=open&group=none")
     assert _open_titles(page) == ["M1", "M2", "P", "D1", "D2"]
@@ -2998,7 +2998,7 @@ def test_a_task_in_a_private_list_is_private(page, wiki, monkeypatch):
     page.goto("/page/spaces/~alice/todo")
     page.locator("#task-add-btn").click()
     lists, note = page.locator("#task-edit-list"), page.locator("#task-edit-list-note")
-    expect(lists).to_have_value("mine")
+    expect(lists).to_have_value("private/mine")
     expect(lists.locator("option")).to_have_text(["🔒 Inbox", "🔒 mine", "team", "New list…"])
     expect(page.locator(".task-edit-target")).to_have_text("Adds to the list mine: only you see it.")
     expect(note).to_be_hidden()                                      # a new task: the line under the title says it
@@ -3010,12 +3010,12 @@ def test_a_task_in_a_private_list_is_private(page, wiki, monkeypatch):
     assert "Gift for Bob" in (wiki.root / "spaces/~alice/_tasks/lists/mine/tasks.json").read_text()
 
     page.keyboard.press("Enter")   # the new task is selected: edit it
-    expect(lists).to_have_value("mine")
+    expect(lists).to_have_value("private/mine")
     lists.select_option("")        # her Inbox: as private as her list
     expect(note).to_have_text("Private: only you see this task.")
     lists.select_option("team")
     expect(note).to_have_text("Who is in the main space will see and change this task. It can’t be made private again.")
-    lists.select_option("mine")
+    lists.select_option("private/mine")
     expect(note).to_have_text("Private: only you see this task.")
     lists.select_option("team")
     page.locator("#task-edit-form button[type=submit]").click()
@@ -3031,7 +3031,7 @@ def test_a_task_in_a_private_list_is_private(page, wiki, monkeypatch):
     assert not (wiki.root / "spaces/~alice/_tasks/lists/mine/tasks.json").exists()
     # A shared task doesn't go back: neither her list nor her Inbox is offered.
     open_edit(page, "Gift for Bob")
-    expect(lists.locator("option[value=mine]")).to_have_attribute("disabled", "")
+    expect(lists.locator("option[value='private/mine']")).to_have_attribute("disabled", "")
     expect(lists.locator("option").first).to_have_attribute("disabled", "")
 
 
@@ -3054,13 +3054,16 @@ def test_a_tag_named_as_a_private_list_keeps_a_task_shared(page, wiki, monkeypat
     page.locator("#task-edit-form button[type=submit]").click()
     wait_for_field(page, "Book", "private", False)
     assert task_by_title(page, "Book")["tags"] == ["gifts"] and task_by_title(page, "Book")["list"] == "team"
-    # The title's shorthand names the list: the new task goes into it, private.
+    # The title's shorthand names a list of the view's space: on a page of
+    # her own space #gifts is her list, and the new task goes into it, private.
+    wiki.write("spaces/~alice/wishes", "# Wishes\n\n[[tasks: tag=wish view=open group=none]]\n")
+    page.goto("/page/spaces/~alice/wishes")
     page.locator("#task-add-btn").click()
     page.locator("#task-edit-title").fill("Ring #gifts")
     expect(page.locator(".task-edit-target")).to_have_text("Adds to the list gifts: only you see it.")
     page.locator("#task-edit-form button[type=submit]").click()
     wait_for_field(page, "Ring", "private", True)
-    assert task_by_title(page, "Ring")["list"] == "gifts" and task_by_title(page, "Ring")["tags"] == []
+    assert task_by_title(page, "Ring")["list"] == "private/gifts" and task_by_title(page, "Ring")["tags"] == ["wish"]
 
 
 def test_c_t_makes_a_private_task_in_the_users_inbox(page, wiki, monkeypatch):
@@ -3312,23 +3315,23 @@ def test_a_name_typed_before_the_users_are_known_still_counts(page, wiki, monkey
 
 
 def test_a_private_and_a_shared_list_of_one_name(page, wiki, monkeypatch):
-    # alice has a private list task, and bob made a shared one of that name
-    # (he doesn't see hers): her own is "task" to her, the shared one
-    # "shared/task". A task made in each is as private as its list.
+    # alice has a private list task, and bob made the main space's of that
+    # name (he doesn't see hers): her own is "private/task", the main
+    # space's "task". A task made in each is as private as its list.
     monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "token"), "bob": ("pw", "t2")})
     page.request.post("/login", form={"username": "alice", "password": "pw"})
     make_list(page, "task", private=True, pin=True)
     page.request.post("/login", form={"username": "bob", "password": "pw"})
     make_list(page, "task")
     page.request.post("/login", form={"username": "alice", "password": "pw"})
-    assert page.request.post("/tasks/pin-list", form={"list": "shared/task", "pin": "first"}).ok
-    page.goto("/tasks?list=shared/task&view=open&group=none")
+    assert page.request.post("/tasks/pin-list", form={"list": "task", "pin": "first"}).ok
+    page.goto("/tasks?list=task&view=open&group=none")
     expect(page.locator("h1")).to_have_text("List: task")
     page.locator("#task-add-btn").click()
     modal = page.locator(".task-edit-modal[open]")
     lists = modal.locator("select[id^=task-edit-list]")
-    expect(lists).to_have_value("shared/task")
-    expect(lists.locator("option")).to_have_text(["🔒 Inbox", "task (shared)", "🔒 task", "New list…"])
+    expect(lists).to_have_value("task")
+    expect(lists.locator("option")).to_have_text(["🔒 Inbox", "🔒 task", "task", "New list…"])
     expect(modal.locator("[id^=task-edit-list-note]")).to_be_hidden()
     expect(modal.locator(".task-edit-target")).to_have_text("Adds to the list task: the main space sees it.")
     modal.locator("[id^=task-edit-title]").fill("Call the bank")
@@ -3337,21 +3340,21 @@ def test_a_private_and_a_shared_list_of_one_name(page, wiki, monkeypatch):
     wait_for_field(page, "Call the bank", "private", False)   # the dialog closes before its request is through
     assert task_by_title(page, "Call the bank")["list"] == "task"
     # Her own list of that name: private.
-    page.goto("/tasks?list=task&view=open&group=none")
+    page.goto("/tasks?list=private/task&view=open&group=none")
     page.locator("#task-add-btn").click()
-    expect(lists).to_have_value("task")
+    expect(lists).to_have_value("private/task")
     expect(modal.locator("[id^=task-edit-list-note]")).to_be_hidden()
     expect(modal.locator(".task-edit-target")).to_have_text("Adds to the list task: only you see it.")
     modal.locator("[id^=task-edit-title]").fill("Buy a ring")
     modal.locator("button[type=submit]").click()
     wait_for_field(page, "Buy a ring", "private", True)
     # The switcher has both, hers with a lock, each with its own tasks.
-    page.goto("/tasks?list=shared/task&view=open&group=none")
+    page.goto("/tasks?list=task&view=open&group=none")
     expect(card(page, "Call the bank")).to_be_visible()
     expect(card(page, "Buy a ring")).to_have_count(0)
-    expect(page.locator(".tasks-place[data-place='list:task'] .tasks-place-lock")).to_have_count(1)
-    expect(page.locator(".tasks-place[data-place='list:shared/task'] .tasks-place-lock")).to_have_count(0)
-    page.goto("/tasks?list=task&view=open&group=none")
+    expect(page.locator(".tasks-place[data-place='list:private/task'] .tasks-place-lock")).to_have_count(1)
+    expect(page.locator(".tasks-place[data-place='list:task'] .tasks-place-lock")).to_have_count(0)
+    page.goto("/tasks?list=private/task&view=open&group=none")
     expect(card(page, "Buy a ring")).to_be_visible()
     expect(card(page, "Call the bank")).to_have_count(0)
 
@@ -3367,13 +3370,13 @@ def test_a_shared_task_cant_go_into_a_private_list(page, wiki, monkeypatch):
     page.request.post("/api/tasks", data={"title": "Bob's errand", "list": "board"})
     page.request.post("/login", form={"username": "alice", "password": "pw"})
     make_list(page, "own", private=True)
-    page.request.post("/api/tasks", data={"title": "Alice's errand", "list": "own"})
+    page.request.post("/api/tasks", data={"title": "Alice's errand", "list": "private/own"})
     page.request.post("/api/tasks", data={"title": "Alice's note"})        # her Inbox
     page.goto("/tasks?view=open&group=none")
     open_edit(page, "Bob's errand")
     lists, note = page.locator("#task-edit-list"), page.locator("#task-edit-list-note")
     expect(lists.locator("option")).to_have_text(["🔒 Inbox", "board", "🔒 own", "team", "New list…"])
-    expect(lists.locator("option[value=own]")).to_have_attribute("disabled", "")
+    expect(lists.locator("option[value='private/own']")).to_have_attribute("disabled", "")
     inbox = lists.locator("option").first
     expect(inbox).to_have_attribute("disabled", "")
     expect(inbox).to_have_attribute("title", "A shared task stays shared")
@@ -3384,12 +3387,12 @@ def test_a_shared_task_cant_go_into_a_private_list(page, wiki, monkeypatch):
     assert page.request.put(f"/api/tasks/{bobs['id']}", data={"list": ""}).status == 400
     for title in ("Alice's errand", "Alice's note"):
         open_edit(page, title)
-        expect(lists.locator("option[value=own]")).not_to_have_attribute("disabled", "")
+        expect(lists.locator("option[value='private/own']")).not_to_have_attribute("disabled", "")
         expect(lists.locator("option").first).not_to_have_attribute("disabled", "")
         expect(note).to_have_text("Private: only you see this task.")
         lists.select_option("team")
         expect(note).to_have_text("Who is in the main space will see and change this task. It can’t be made private again.")
-        lists.select_option("own")
+        lists.select_option("private/own")
         expect(note).to_have_text("Private: only you see this task.")
         page.keyboard.press("Escape")
     # Moving several: the private list and the Inbox are off while a shared task is among them.
@@ -3397,8 +3400,8 @@ def test_a_shared_task_cant_go_into_a_private_list(page, wiki, monkeypatch):
     card(page, "Bob's errand").locator(".task-title").click(modifiers=["Control"])
     page.locator("#task-selbar [data-sel='list']").click()
     dlg = page.locator(".bulk-list-modal")
-    expect(dlg.locator(".bulk-list-row[data-list=own]")).to_be_disabled()
-    expect(dlg.locator(".bulk-list-row[data-list=own]")).to_contain_text("a shared task stays shared")
+    expect(dlg.locator(".bulk-list-row[data-list='private/own']")).to_be_disabled()
+    expect(dlg.locator(".bulk-list-row[data-list='private/own']")).to_contain_text("a shared task stays shared")
     inbox_row = dlg.locator(".bulk-list-row[data-list='']")
     expect(inbox_row).to_be_disabled()
     expect(inbox_row).to_have_text(re.compile(r"🔒 Inbox\s*a shared task stays shared"))
@@ -3419,7 +3422,7 @@ def test_a_new_list_from_the_move_dialog_is_as_private_as_its_tasks(page, wiki, 
     page.request.post("/api/tasks", data={"title": "Bob's errand", "list": "team"})
     page.request.post("/login", form={"username": "alice", "password": "pw"})
     make_list(page, "own", private=True)
-    page.request.post("/api/tasks", data={"title": "Alice's errand", "list": "own"})
+    page.request.post("/api/tasks", data={"title": "Alice's errand", "list": "private/own"})
     page.goto("/tasks?view=open&group=none")
     dlg = page.locator(".bulk-list-modal")
     box, note = dlg.locator("#bulk-list-private"), dlg.locator(".bulk-list-note")
@@ -3444,7 +3447,7 @@ def test_a_new_list_from_the_move_dialog_is_as_private_as_its_tasks(page, wiki, 
     box.check()
     dlg.locator("#bulk-list-name").fill("secret")
     dlg.get_by_role("button", name="Create and move").click()
-    wait_for_field(page, "Alice's errand", "list", "secret")
+    wait_for_field(page, "Alice's errand", "list", "private/secret")
     assert task_by_title(page, "Alice's errand")["private"] is True
     expect(card(page, "Alice's errand").locator(".task-tag-list")).to_have_text("secret")
 

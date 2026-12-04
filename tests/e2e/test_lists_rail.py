@@ -220,7 +220,7 @@ def test_your_lists_and_other_lists(new_page, wiki, monkeypatch):
     rest = rail.locator(".lists-rail-rest .lists-rail-item, .lists-rail-rest .lists-rail-head").all_text_contents()
     assert rest.index("mine") < rest.index("Other lists") < rest.index("team"), rest
     # Its lock after the name, which starts where the others' do.
-    mine = rail.locator('[data-place="list:mine"]')
+    mine = rail.locator('[data-place="list:private/mine"]')
     expect(mine.locator(".lists-rail-mark")).to_have_count(1)
     assert box_of(mine.locator(".lists-rail-mark"))["x"] > box_of(mine.locator(".lists-rail-name"))["x"]
     assert round(box_of(mine.locator(".lists-rail-name"))["x"]) == round(box_of(rail.locator('[data-place="list:team"] .lists-rail-name'))["x"])

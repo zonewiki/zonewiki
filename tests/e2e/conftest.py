@@ -174,12 +174,13 @@ def list_page(page, wiki: "Wiki", slug: str, content: str) -> Path:
         # Redirects not followed, as in make_list: the browser hasn't been on the list.
         made = page.request.post("/tasks/new-list", form={"name": name, "pin": "0", **({"private": "1"} if slug.startswith("spaces/~") else {})},
                                  max_redirects=0)
+        ref = f"private/{name}" if slug.startswith("spaces/~") and "/" not in name else name   # its address
         own = {k: p[k] for k in ("view", "keep", "limit", "plan", "labels", "new") if k in p}
         if own and "newlist_name=" not in made.headers.get("location", ""):
-            assert page.request.post("/api/tasks/settings", data={"list": name, "set": own}).ok
+            assert page.request.post("/api/tasks/settings", data={"list": ref, "set": own}).ok
         if p.get("pin"):
             pin = "first" if p["pin"].lower() == "default" else "1"
-            assert page.request.post("/tasks/pin-list", form={"list": name, "pin": pin}, max_redirects=0).status == 302
+            assert page.request.post("/tasks/pin-list", form={"list": ref, "pin": pin}, max_redirects=0).status == 302
     return path
 
 

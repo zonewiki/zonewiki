@@ -165,8 +165,8 @@ def test_the_move_dialog_files_inbox_tasks_assigned_to_you(alice):
     alice.goto("/tasks?list=inbox&view=open&group=none")
     card(alice, "Three").locator(".task-title").click(button="right")
     alice.locator(".task-menu").get_by_role("menuitem", name="Move to list…").click()
-    dlg.locator(".bulk-list-row[data-list=own]").click()
-    wait_for(alice, "Three", private=True, list="own", assignee=None)
+    dlg.locator(".bulk-list-row[data-list='private/own']").click()
+    wait_for(alice, "Three", private=True, list="private/own", assignee=None)
     alice.get_by_role("button", name="Undo").click()
     wait_for(alice, "Three", private=True, list=None)
     expect(card(alice, "Three")).to_be_visible()
@@ -181,7 +181,7 @@ def test_a_shared_list_says_how_many_of_its_tasks_no_one_has(alice):
     new(alice, "Free two", list="team")
     new(alice, "Bob's", list="team", assignee="bob")
     new(alice, "Hers", list="team", assignee="alice")
-    new(alice, "Own one", list="own")
+    new(alice, "Own one", list="private/own")
     alice.goto("/tasks?list=team&view=open&group=none")
     facts = alice.locator(".tasks-list-facts")
     expect(facts).to_have_text("2 unassigned.")
@@ -209,7 +209,7 @@ def test_a_shared_list_says_how_many_of_its_tasks_no_one_has(alice):
     alice.request.put(f"/api/tasks/{task(alice, 'Free two')['id']}", data={"assignee": "bob"})
     alice.reload()
     expect(facts).to_have_count(0)
-    alice.goto("/tasks?list=own")
+    alice.goto("/tasks?list=private/own")
     expect(alice.locator(".task-item, .tasks-empty").first).to_be_attached()
     expect(facts).to_have_count(0)
 
@@ -221,10 +221,10 @@ def test_leave_out_of_my_tasks_is_a_setting_of_your_own_lists(alice, wiki):
     tasks of it is what is hers."""
     make_list(alice, "someday", private=True, pin=True)
     today = date.today().isoformat()
-    new(alice, "Learn the oboe", list="someday", due_date=today)
+    new(alice, "Learn the oboe", list="private/someday", due_date=today)
     new(alice, "Call Sam", due_date=today)
     link = alice.locator(".breadcrumb .module-link[data-module=tasks]")
-    alice.goto("/tasks?list=someday&view=open&group=none")
+    alice.goto("/tasks?list=private/someday&view=open&group=none")
     expect(link.locator(".module-due")).to_have_text("2")
     expect(alice.locator(".tasks-list-facts")).to_have_count(0)
     dialog = open_list_settings(alice)
@@ -245,7 +245,7 @@ def test_leave_out_of_my_tasks_is_a_setting_of_your_own_lists(alice, wiki):
     facts = alice.locator(".tasks-list-facts")
     expect(facts).to_have_text("Left out of My tasks.")
     expect(facts.locator("a")).to_have_attribute("href", "/tasks?mine=1")
-    expect(alice.locator('.tasks-place-pinned[data-place="list:someday"]')).to_have_count(1)
+    expect(alice.locator('.tasks-place-pinned[data-place="list:private/someday"]')).to_have_count(1)
     expect(card(alice, "Learn the oboe")).to_be_visible()
     expect(link.locator(".module-due")).to_have_text("1")
     expect(alice.locator('.tasks-place[data-place="mine"] .module-due')).to_have_text("1")
@@ -257,9 +257,9 @@ def test_leave_out_of_my_tasks_is_a_setting_of_your_own_lists(alice, wiki):
     expect(alice.locator(".task-item .task-title")).to_have_text(["Call Sam"])
     # A task made in the list while My tasks is open elsewhere doesn't show there either:
     # the page knows the lists left out.
-    assert alice.locator(".tasks-app").get_attribute("data-init-out") == "someday"
+    assert alice.locator(".tasks-app").get_attribute("data-init-out") == "private/someday"
     # Unticked, they are back.
-    alice.goto("/tasks?list=someday")
+    alice.goto("/tasks?list=private/someday")
     dialog = open_list_settings(alice)
     expect(box).to_be_visible()                     # set: shown
     expect(box).to_be_checked()
@@ -319,8 +319,8 @@ def test_delete_sends_a_private_lists_tasks_to_your_inbox(alice):
     names a list; her own lists come before the shared ones."""
     make_list(alice, "own", private=True)
     make_list(alice, "notes", private=True)
-    new(alice, "Own one", list="own")
-    alice.goto("/tasks?list=own")
+    new(alice, "Own one", list="private/own")
+    alice.goto("/tasks?list=private/own")
     dialog = delete_dialog(alice)
     expect(dialog.locator("#list-delete-to option")).to_have_text(["Your Inbox", "#notes (private)", "#team (shared)"])
     expect(dialog.locator("#list-delete-to")).to_have_value("")
