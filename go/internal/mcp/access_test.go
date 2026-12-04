@@ -170,7 +170,7 @@ func TestNoOnesFolderIsSaidAsNoOnes(t *testing.T) {
 			if strings.Contains(got, "private folder") || strings.Contains(got, "another user") || strings.Contains(got, "spaces you are in") || strings.Contains(got, "wasn't given") {
 				t.Errorf("%s, %s: %q", who.Name, slug, got)
 			}
-			if said := wk.NotYoursFolder(slug).String(); strings.Contains(said, "another user") || strings.Contains(said, "a group's you aren't in") {
+			if said := wk.NotYoursFolder(slug).String(); strings.Contains(said, "another user") || strings.Contains(said, "a space's you aren't in") {
 				t.Errorf("%s: %q", slug, said)
 			}
 		}

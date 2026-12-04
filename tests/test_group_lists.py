@@ -274,7 +274,7 @@ def test_its_history_is_its_members(client, wiki):
 def test_a_task_there_is_given_only_to_a_member(client, wiki):
     sign_in(client, "alice")
     resp = client.put(f"/api/tasks/{IDS['open']}", json={"assignee": "bob"}, headers=HOST)
-    assert resp.status_code == 400 and "bob isn't in the group hiring" in resp.get_json()["error"]
+    assert resp.status_code == 400 and "bob isn't in the space hiring" in resp.get_json()["error"]
     assert client.put(f"/api/tasks/{IDS['open']}", json={"assignee": "carol"}, headers=HOST).status_code == 200
     # A mention of someone who is none of them is text: no news for them.
     client.post(f"/api/tasks/{IDS['open']}/comments", json={"text": "@bob and @carol should know"}, headers=HOST)
@@ -305,7 +305,7 @@ def test_who_sees_it_is_its_owners_to_say(client, wiki):
     assert {"name": LIST, "owners": ["alice"]} in json.loads((wiki / "_tasks/lists.json").read_text())["lists"]
     assert LIST not in (wiki / "spaces/hiring/_tasks/lists.json").read_text()
     assert SECRET in (wiki / f"_tasks/lists/{LIST}/tasks.json").read_text() and not (wiki / FOLDER / "tasks.json").exists()
-    assert git(wiki, "log", "-1", "--format=%s").strip() == f"Move list #{LIST} to everyone"
+    assert git(wiki, "log", "-1", "--format=%s").strip() == f"Move list #{LIST} to the main space"
     sign_in(client, "bob")
     assert SECRET in client.get("/api/tasks", headers=HOST).get_data(as_text=True)
     # The group's again: gone for bob at once, its tasks as they were.
@@ -1074,7 +1074,7 @@ def test_a_task_that_comes_back_brings_no_one_in(client, wiki):
         assert [(e.get("from"), e.get("to")) for e in t["history"] if e["event"] == "assigned"] == [(None, None), (None, None)], t["history"]
         # bob had it, the history said: no longer a way to give it to him.
         resp = client.put(f"/api/tasks/{t['id']}", json={"assignee": "bob"}, headers=HOST)
-        assert resp.status_code == 400 and "bob isn't in the group hiring" in resp.get_json()["error"]
+        assert resp.status_code == 400 and "bob isn't in the space hiring" in resp.get_json()["error"]
     # A [[task:…]] of the closed task stands for itself, not for the smuggled one.
     chips = client.post("/api/render-notes", json={"notes": [f"[[task:{closed_one[:8]}]]"]}, headers=HOST).get_data(as_text=True)
     assert "Smuggled" not in chips
@@ -1094,7 +1094,7 @@ def test_a_commit_about_it_names_it_to_its_members_only(client, wiki):
     sign_in(client, "alice")
     assert client.post("/tasks/new-list", data={"name": "offers"}, headers=HOST).status_code == 302
     assert client.post("/tasks/list-for", data={"list": "offers", "for": "group:hiring"}, headers=HOST).status_code == 302
-    assert git(wiki, "log", "-1", "--format=%s").strip() == "Move list #offers to the group hiring"
+    assert git(wiki, "log", "-1", "--format=%s").strip() == "Move list #offers to the space hiring"
     assert "Move list #offers" in mcp(client, "carol", "history")
     for who in ("bob", "dana"):
         said = mcp(client, who, "history")

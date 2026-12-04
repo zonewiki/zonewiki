@@ -1703,7 +1703,7 @@ func placeWords(owner Owner) said {
 	if g, ok := owner.Group(); ok {
 		return msgListPlaceGroup.With(g)
 	}
-	return msgListPlaceEveryone.With()
+	return msgSpaceMain.With()
 }
 
 // SetListPlaceOp moves the shared or group's list user names ref, with its

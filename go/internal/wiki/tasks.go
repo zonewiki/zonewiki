@@ -512,10 +512,10 @@ func (wk *Wiki) applyAssignee(user Asker, t *Task, data JSONObj) error {
 	case !s.Assignable(name) && !hadAssignee(t, name):
 		return RefuseSaid(RefusedInvalid, s.NotAssignable(name))
 	case !wk.OwnerPlace(t.Owner).Sees(wk, AsUser(name)) && !hadAssignee(t, name):
-		// A group's list: a task there is given only to one of its members
-		// (anyone else wouldn't see it).
-		g, _ := t.Owner.Group()
-		return Refuse(msgTaskAssigneeNotInGroup, name, g, t.List)
+		// A space's list: a task there is given only to one of its members
+		// (anyone else wouldn't see it); the space by its label, as the
+		// user, who sees the list, knows it.
+		return Refuse(msgTaskAssigneeNotInGroup, name, wk.SpaceLabel(wk.OwnerPlace(t.Owner)), t.List)
 	}
 	wk.LogEvent(t, user.Name, "assigned", t.Assignee, name)
 	t.Assignee = name

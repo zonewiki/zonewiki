@@ -12,7 +12,7 @@ const (
 // A write that would make private tasks shared, or move a shared task out
 // of the shared lists (shareNeeded, ErrSharedListed, errSharedStays).
 const (
-	msgListShareNeeded      message = "%s would be shared: everyone who uses the wiki will see it. Say so to go on (share)"
+	msgListShareNeeded      message = "%s would be shared: who is in the space of its list will see it. Say so to go on (share)"
 	msgShareTheTask         message = "The task"
 	msgShareTheTasksOf      message = "The tasks of #%s"
 	msgListSharedTaskListed message = "A shared task is always in a list: move it to another shared list"
@@ -27,11 +27,11 @@ const (
 	msgListNameInbox    message = "A list can't be called %s: that names the Inbox, the tasks in no list"
 )
 
-// A group's list (cleanGroup).
+// A space's list (cleanGroup).
 const (
-	msgListGroupNoUsers   message = "A group's list needs users: this wiki has none"
+	msgListGroupNoUsers   message = "A space's list needs users: this wiki has none"
 	msgListGroupUnknown   message = "%q is no group's name"
-	msgListGroupNotMember message = "You aren't in the group %s: a group's list is its members', and you wouldn't see it"
+	msgListGroupNotMember message = "You aren't in the space %s: a space's list is its members', and you wouldn't see it"
 )
 
 // A list or a task put into the main space by who isn't in it (MayPutAt).
@@ -42,7 +42,7 @@ const (
 // Making a list (CreateListOp).
 const (
 	msgListPrivateNoUsers message = "A private list needs users: this wiki has none"
-	msgListPrivateGroup   message = "A private list is yours alone: a group's list is its members'"
+	msgListPrivateGroup   message = "A private list is yours alone: a space's list is its members'"
 	msgListExists         message = "There is a list #%s already"
 )
 
@@ -74,13 +74,12 @@ const (
 )
 
 // Giving a shared list to another place (SetListPlaceOp); the place in
-// words (placeWords): a group's, everyone's.
+// words (placeWords): a made space's, the main space's (msgSpaceMain).
 const (
-	msgListPlacePrivate   message = "#%s is private, yours alone: Make shared… gives it to everyone or to a group"
+	msgListPlacePrivate   message = "#%s is private, yours alone: Make shared… gives it to the main space or to another space"
 	msgListPlaceUnchanged message = "#%s is %s's already"
-	msgListPlaceAsk       message = "%s assigned to %s, who will no longer see the list. The tasks keep their names and count as unassigned here, to hand on; in the group again, they are theirs as before. Save again to go on."
-	msgListPlaceGroup     message = "the group %s"
-	msgListPlaceEveryone  message = "everyone"
+	msgListPlaceAsk       message = "%s assigned to %s, who will no longer see the list. The tasks keep their names and count as unassigned here, to hand on; in the space again, they are theirs as before. Save again to go on."
+	msgListPlaceGroup     message = "the space %s"
 )
 
 // The open tasks that would be given to someone who doesn't see where

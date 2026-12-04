@@ -55,7 +55,7 @@ const (
 // one's by its name alone (keptNowhere): the name of spaces/ itself,
 // private/ or groups/ at the wiki's top.
 const (
-	msgFolderGroupNotYours message = "that folder is a group's you aren't in"
+	msgFolderGroupNotYours message = "that folder is a space's you aren't in"
 	msgFolderUserNotYours  message = "that folder is another user's"
 	msgFolderSpacesItself  message = "%s/ holds only the users' and the groups' folders: nothing is kept in it itself, nor under its name"
 	msgFolderClosed        message = "%s/ at the wiki's top is no one's: no one sees what lies there or under its name, and nothing can be kept there"

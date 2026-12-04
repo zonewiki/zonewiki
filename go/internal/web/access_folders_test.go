@@ -27,8 +27,8 @@ func TestTheKeptFoldersInWords(t *testing.T) {
 		{mcp.For(wk).NotYours("spaces/x/y", wiki.AsUser("bob")), `"spaces/x/y": spaces/ holds the spaces' folders, which only a space's members see, and you are in no space`},
 		{mcp.For(wk).NotYours("spaceſ/x/y", wiki.AsUser("bob")), `"spaceſ/x/y": of spaces/, only your own folder spaces/~bob/ is yours to read or write`}, // ToLower keeps ſ
 		{mcp.For(wk).NotYours("spaces/~carol/x", wiki.AsUser("bob")), `"spaces/~carol/x": of spaces/, only your own folder spaces/~bob/ is yours to read or write`},
-		{wk.NotYoursFolder("spaces/dev/x").String(), "that folder is a group's you aren't in"},
-		{wk.NotYoursFolder("SPACES/dev").String(), "that folder is a group's you aren't in"},
+		{wk.NotYoursFolder("spaces/dev/x").String(), "that folder is a space's you aren't in"},
+		{wk.NotYoursFolder("SPACES/dev").String(), "that folder is a space's you aren't in"},
 		{wk.NotYoursFolder("spaces/~carol/x").String(), "that folder is another user's"},
 		{wiki.GroupHomeSlug("dev"), "spaces/dev/index"},
 		{note, "\n\nWhere a page is kept is who sees it: spaces/~alice/ only this user, spaces/dev/, spaces/ops/"},
