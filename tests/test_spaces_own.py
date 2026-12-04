@@ -397,3 +397,32 @@ def test_an_admin_who_comes_in_by_a_group_is_seen_to(client, wiki):
     assert re.search(r"dana</strong> changed a group it names or who is an admin: dana left", changes), changes
     assert re.search(r"dana</strong> changed a group it names or who is an admin: dana came in", changes), changes
     assert changes.index("dana left") < changes.index("dana came in")                 # newest first
+
+
+def test_a_made_space_that_is_no_group_has_lists(client, wiki):
+    """The For menu offers a made space by its name, a group's or not: a
+    list is made there, moved there and shared there, and its members see
+    it. Who isn't in it is refused in the same words whether it is there
+    or not."""
+    garden(client, wiki)                                   # no group is called garden
+    assert 'value="group:garden"' in page(client, "/tasks")
+    resp = client.post("/tasks/new-list", data={"name": "seeds", "for": "group:garden"}, headers=HOST)
+    assert resp.headers["Location"] == "/tasks?list=seeds", resp.headers["Location"]
+    assert client.post("/tasks/new-list", data={"name": "beds"}, headers=HOST).status_code == 302
+    resp = client.post("/tasks/list-for", data={"list": "beds", "for": "group:garden"}, headers=HOST)
+    assert "for_to=" not in resp.headers["Location"], resp.headers["Location"]
+    assert client.post("/tasks/new-list", data={"name": "pots", "private": "1"}, headers=HOST).status_code == 302
+    resp = client.post("/tasks/share-list", data={"list": "pots", "for": "group:garden"}, headers=HOST)
+    assert "share_for=" not in resp.headers["Location"], resp.headers["Location"]
+    lists = (wiki / "spaces/garden/_tasks/lists.json").read_text()
+    assert all(f'"{name}"' in lists for name in ("seeds", "beds", "pots")), lists
+    sign_in(client, "bob")
+    assert "seeds" in page(client, "/tasks?list=seeds")
+    sign_in(client, "carol")                               # not in garden
+    refused = []
+    for space in ("garden", "nosuch"):
+        resp = client.post("/tasks/new-list", data={"name": "weeds", "for": f"group:{space}"}, headers=HOST)
+        assert "newlist_name=" in resp.headers["Location"]
+        refused.append(page(client, resp.headers["Location"]).split('id="list-new-dialog"', 1)[1].split("</dialog>", 1)[0].replace(space, "?"))
+    assert refused[0] == refused[1]
+    assert "weeds" not in (wiki / "spaces/garden/_tasks/lists.json").read_text()

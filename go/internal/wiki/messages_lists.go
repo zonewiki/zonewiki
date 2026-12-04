@@ -32,7 +32,7 @@ const (
 const (
 	msgListGroupNoUsers   message = "A space's list needs users: this wiki has none"
 	msgListGroupUnknown   message = "%q is no group's name"
-	msgListGroupNotMember message = "You aren't in the space %s: a space's list is its members', and you wouldn't see it"
+	msgListGroupNotMember message = "You aren't in a space called %s: a space's list is its members', and you wouldn't see it"
 )
 
 // A list or a task put into the main space by who isn't in it (MayPutAt).

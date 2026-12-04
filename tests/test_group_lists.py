@@ -747,7 +747,7 @@ def test_a_list_is_of_groups_there_are(client, wiki):
     assert "for_to=" in resp.headers["Location"]
     assert SECRET in (wiki / FOLDER / "tasks.json").read_text()
     out = mcp(client, "alice", "create_task_list", name="ghosts", group="nosuch", summary="x")
-    assert "is no group's name" in out.replace("&#39;", "'")
+    assert "You aren't in a space called nosuch" in out.replace("&#39;", "'")
     assert not (wiki / "spaces/nosuch").exists()
     # So the name is free for a group.
     assert client.post("/groups", data={"name": "nosuch", "people": ""}, headers=HOST).status_code == 303

@@ -770,21 +770,23 @@ func (wk *Wiki) pinOwner(user Asker) Owner {
 	return taskmodel.SharedOwner
 }
 
-// cleanGroup: the group a list is to be of, as it is named ("dev" or "@dev";
+// cleanGroup: the space a list is to be of, as it is named ("dev" or "@dev";
 // "" or "everyone", noGroupsName: none, a shared list), or why that can't
-// be: a group's list is its members', so it is one of a group user is in
-// (SpacesFor), or a list they would no longer see.
+// be: a space's list is its members', so it is one of a space user is in
+// (SpacesFor, a group's or a made one), or a list they would no longer
+// see. A space user isn't in and one there is not are refused in the same
+// words: the refusal tells no one which spaces there are.
 func (wk *Wiki) cleanGroup(user Asker, text string) (string, error) {
 	g := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(text)), "@")
-	at, _ := wk.GroupPlace(g) // no one's for what is no group's name
+	at, ok := wk.GroupPlace(g)
 	switch {
 	case g == "" || g == noGroupsName:
 		return "", nil
 	case wk.Settings().Users == nil:
 		return "", Refuse(msgListGroupNoUsers)
-	case !GroupNameRE.MatchString(g) || !slices.Contains(KnownGroups(wk.Settings()), g):
+	case !GroupNameRE.MatchString(g):
 		return "", Refuse(msgListGroupUnknown, g)
-	case !at.Sees(wk, user):
+	case !ok || !at.Sees(wk, user):
 		return "", Refuse(msgListGroupNotMember, g)
 	}
 	return g, nil
