@@ -71,7 +71,7 @@
       {{- if .Shell.Users}}
       <select id="modal-where" class="search-where" aria-label="Where" title="Where: the main space, your private ones, another space of yours">
         <option value="">Anywhere</option>
-        <option value="everyone">{{.Shell.MainLabel}}</option>
+        <option value="main">{{.Shell.MainLabel}}</option>
         <option value="private">🔒 Private</option>
         {{- range .Shell.Groups}}
         <option value="{{.}}">👥 {{index $.Shell.SpaceLabels .}}</option>

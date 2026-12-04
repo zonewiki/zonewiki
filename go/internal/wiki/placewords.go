@@ -279,12 +279,12 @@ func (wk *Wiki) WhoOpens(owner Place) string {
 	return "no one can open it"
 }
 
-// PlaceName: a place as in: names it: everyone, private (a user's own) or
-// the group's name; "" for no one's.
+// PlaceName: a place as in: names it: main (the main space and the wiki's
+// guide), private (a user's own) or the space's name; "" for no one's.
 func PlaceName(p Place) string {
 	switch p.Kind {
 	case OfEveryone, ofGuide:
-		return textsearch.PlaceEveryone
+		return textsearch.PlaceMain
 	case OfUser:
 		return textsearch.PlacePrivate
 	case OfSpace:

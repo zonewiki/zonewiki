@@ -111,11 +111,12 @@ def aimed(value):
     """A probe of tests/test_places.py, written at alice's private folder,
     aimed at the main space: her folder is handbook/, her uploads the main
     space's _assets/, her tasks the shared list secretlist's (the same
-    ids)."""
+    ids), search's word for it, in:private, in:main."""
     if isinstance(value, str):
         return (value.replace("spaces/~bob/../~alice", f"spaces/~bob/../../{FOLDER}")
                 .replace("/spaces/~alice/_assets/", "/_assets/").replace("/spaces/%7Ealice/_assets/", "/_assets/")
-                .replace("spaces/~alice", FOLDER).replace("spaces%2F~alice", FOLDER))
+                .replace("spaces/~alice", FOLDER).replace("spaces%2F~alice", FOLDER)
+                .replace("in:private", "in:main"))
     if isinstance(value, dict):
         return {k: aimed(v) for k, v in value.items()}
     if isinstance(value, (list, tuple)):
@@ -424,6 +425,29 @@ def test_the_wikis_guide_naming_a_task_is_in_no_outsiders_search(client, wiki):
     assert "wiki-guide" not in web and "wiki-guide" not in tool, (web[:400], tool[:400])
     sign_in(client, "alice")
     assert until(lambda: "wiki-guide" in client.get("/api/search", query_string={"q": "zebracorn"}, headers=HOST).data.decode())
+
+
+def test_in_main_answers_an_outsider_as_a_name_no_space_has(client, wiki):
+    """in:main keeps the main space's pages, tasks and the wiki's guide
+    for alice, who is in it; bob and dana, outside it, get for in:main
+    what in:nosuch (no space's name) gets them, in the web's search and
+    in search_wiki and search_tasks, the guide's words included."""
+    def web(q):
+        return client.get("/api/search", query_string={"q": q}, headers=HOST).get_json()
+
+    sign_in(client, "alice")
+    assert until(lambda: any(r["slug"] == "plans" for r in web(f"in:main {QUERY}")))
+    assert until(lambda: any(r["slug"] == "wiki-guide" for r in web(f"in:main {GUIDE_WORD}")))
+    assert TASK_ID[:8] in mcp(client, "alice", "search_tasks", query="in:main", status="all")
+    assert SECRET in mcp(client, "alice", "search_wiki", query=f"in:main {QUERY}")
+    for who in OUTSIDERS:
+        sign_in(client, who)
+        for q in (f"in:main {QUERY}", f"in:main {GUIDE_WORD}", "in:main"):
+            nosuch = q.replace("in:main", "in:nosuch")
+            assert web(q) == web(nosuch) == [], (who, q)
+            for tool, args in (("search_wiki", {}), ("search_tasks", {"status": "all"})):
+                said = mcp(client, who, tool, query=q, **args)
+                assert said.replace("in:main", "in:nosuch") == mcp(client, who, tool, query=nosuch, **args), (who, tool, q)
 
 # ── All tasks ────────────────────────────────────────────────────────────────
 

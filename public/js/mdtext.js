@@ -78,7 +78,7 @@ export function queryWords(raw) {
 
 // The is: and in: filters (kindFilterRE, placeFilterRE in
 // go/internal/textsearch): is:page, is:task, is:note, and a task's
-// is:open, is:done; in:everyone, in:private or a group's name.
+// is:open, is:done; in:main, in:private or a space's name.
 const KIND_FILTER_RE = /^is:(page|task|note|open|done)$/i;
 const STATUSES = ['open', 'done'];
 const PLACE_FILTER_RE = /^in:([a-z0-9][a-z0-9-]{0,39})$/i;
@@ -107,7 +107,7 @@ export function queryWhere(raw) {
 }
 
 // acceptsWhere: a thing of the kind ('page', 'task', 'note') kept in the
-// place ('everyone', 'private', a group's name), a task of the status
+// place ('main', 'private', a space's name), a task of the status
 // ('open', 'done'; '' for a page), passes w (queryWhere), as
 // Query.AcceptsWhere says.
 export function acceptsWhere(w, kind, place, status = '') {

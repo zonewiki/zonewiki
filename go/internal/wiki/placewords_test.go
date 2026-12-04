@@ -60,7 +60,7 @@ func TestWhatAPlaceAnswers(t *testing.T) {
 	wk := testWiki(t, nil)
 	privateLink := [2]string{"wikilink wikilink-private", ` title="Links to a private page: others see plain text"`}
 	shared := placeAnswers{from: "private", home: "index", uploads: "_assets", who: "everyone who uses this wiki",
-		opens: "everyone who uses the wiki can open it", name: textsearch.PlaceEveryone, homeText: "# Home\n\n",
+		opens: "everyone who uses the wiki can open it", name: textsearch.PlaceMain, homeText: "# Home\n\n",
 		uploadRel: "_assets/a b.png", uploadURL: "/_assets/a%20b.png", uploadDir: "_assets",
 		linkClass: privateLink[0], linkTitle: privateLink[1]}
 	task := placeAnswers{from: "private", uploads: "_tasks/files/t1/_assets", who: "nobody", opens: "the task's: who sees the task can open it",

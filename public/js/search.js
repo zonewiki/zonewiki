@@ -196,7 +196,7 @@ function showModalFilters(w) {
 // acceptsWhere has a doc's; a built-in page has neither and is left out by
 // any filter.
 function whereOf(p) {
-  return { kind: p.note ? 'note' : 'page', place: p.private ? 'private' : p.group || 'everyone' };
+  return { kind: p.note ? 'note' : 'page', place: p.private ? 'private' : p.group || 'main' };
 }
 
 modalFilter?.addEventListener('keydown', e => {

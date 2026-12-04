@@ -431,7 +431,8 @@ def test_without_the_main_space_it_reaches_what_it_was_given(client, main_wiki):
     """alice's connection given only the made space crew (and her own)
     reads crew and nothing of the main space: a page, a list's task, an
     upload are "No page" as one that isn't; in: with the main space's
-    word (in:everyone), or a space that isn't, finds nothing; a write is refused with the
+    word (in:main) answers what a space that isn't answers, and in:everyone,
+    no space's word, finds nothing; a write is refused with the
     spaces that are its own; its instructions name those and say the main
     space isn't reached. One given everything reads it all."""
     crew = connect(client, "alice", "alice-pw", see=["private", "space:crew"])
@@ -441,7 +442,13 @@ def test_without_the_main_space_it_reaches_what_it_was_given(client, main_wiki):
     for access, sees in ((crew, False), (full, True)):
         assert (M.SECRET in call(client, access, "read_page", slug="plans")) == sees
         assert (M.SECRET in call(client, access, "search_wiki", query=M.QUERY)) == sees
-        assert (M.SECRET in call(client, access, "search_wiki", query=f"in:everyone {M.QUERY}")) == sees   # search's word for the main space
+        assert (M.SECRET in call(client, access, "search_wiki", query=f"in:main {M.QUERY}")) == sees   # search's word for the main space
+        assert (P.TASK_ID[:8] in call(client, access, "search_tasks", query="in:main", status="all")) == sees
+        assert M.SECRET not in call(client, access, "search_wiki", query=f"in:everyone {M.QUERY}")
+    for q in (f"in:main {M.QUERY}", "in:main"):
+        for tool, args in (("search_wiki", {}), ("search_tasks", {"status": "all"})):
+            said = call(client, crew, tool, query=q, **args).replace("in:main", "in:nosuch")
+            assert said == call(client, crew, tool, query=q.replace("in:main", "in:nosuch"), **args), (tool, q)
         assert (P.TASK_ID[:8] in call(client, access, "search_tasks", list="secretlist", status="all")) == sees
         auth = {**HOST, "Authorization": f"Bearer {access}"}
         assert (client.get("/_assets/photo.png", headers=auth).status_code == 200) == sees

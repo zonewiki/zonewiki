@@ -954,7 +954,7 @@ func TestAPlaceNobodyNamedIsNoOnes(t *testing.T) {
 				t.Errorf("%s: not seen by %+v", how, user)
 			}
 		}
-		if !p.Shared() || p != wiki.Everyone() || p == (wiki.Place{}) || p.Folder() != "" || wiki.PlaceName(p) != textsearch.PlaceEveryone ||
+		if !p.Shared() || p != wiki.Everyone() || p == (wiki.Place{}) || p.Folder() != "" || wiki.PlaceName(p) != textsearch.PlaceMain ||
 			!p.Within(wk, wiki.Everyone()) || !wk.PlaceOf("spaces/~alice/x").Within(wk, p) {
 			t.Errorf("%s: %+v isn't everyone's", how, p)
 		}

@@ -64,7 +64,7 @@ A row under the input (`.search-filters`) narrows the results by kind and by pla
 | Control | Writes | Shown |
 |---------|--------|-------|
 | **All** · **Pages** · **Tasks** · **Notes** (chips) | `is:page`, `is:task`, `is:note`; **All** none | always; **Tasks** and **Notes** not for a public wiki's visitor |
-| **Where** menu: **Anywhere**, **The main space** (its title where one is set and you are in it, `pageShell.MainLabel`), **🔒 Private**, **👥 *title*** for each of your made spaces (`pageShell.Groups`, `SpacesFor`, shown by `pageShell.SpaceTitles`) | `in:everyone`, `in:private`, `in:<group>`; **Anywhere** none | with users; hidden in sharing mode, which shows no group's name |
+| **Where** menu: **Anywhere**, **The main space** (its title where one is set and you are in it, `pageShell.MainLabel`), **🔒 Private**, **👥 *title*** for each of your made spaces (`pageShell.Groups`, `SpacesFor`, shown by `pageShell.SpaceTitles`) | `in:main`, `in:private`, `in:<space>`; **Anywhere** none | with users; hidden in sharing mode, which shows no group's name |
 | **Unlinked only** | `&unlinked=1` (Unlinked only, above) | always |
 
 **The query is the filter** (`withFilter`, `queryWhere` in `js/mdtext.js`): a chip or a pick in the menu replaces the query's `is:` (or `in:`) with its own, at the end, and puts the cursor back in the input;

@@ -72,9 +72,9 @@ func TestParseQuery(t *testing.T) {
 }
 
 func TestKindsAndPlaces(t *testing.T) {
-	q := ParseQuery(`roof is:Task is:note -is:page in:dev IN:private -in:everyone is:tasks in:a_b`)
+	q := ParseQuery(`roof is:Task is:note -is:page in:dev IN:private -in:main is:tasks in:a_b`)
 	if q.Text != "roof is:tasks in:a_b" || !slices.Equal(q.Kinds, []string{"note", "task"}) || !slices.Equal(q.ExcludeKinds, []string{"page"}) ||
-		!slices.Equal(q.Places, []string{"dev", "private"}) || !slices.Equal(q.ExcludePlaces, []string{"everyone"}) {
+		!slices.Equal(q.Places, []string{"dev", "private"}) || !slices.Equal(q.ExcludePlaces, []string{"main"}) {
 		t.Fatalf("got %+v", q)
 	}
 	if !q.HasFilters() || !q.HasWhere() || !q.Lists() {
@@ -85,10 +85,10 @@ func TestKindsAndPlaces(t *testing.T) {
 		want           bool
 	}{
 		{"is:task", KindTask, "", true},
-		{"is:task", KindNote, PlaceEveryone, false},
-		{"is:page is:note", KindNote, PlaceEveryone, true}, // several: either
-		{"-is:note", KindNote, PlaceEveryone, false},
-		{"-is:note", KindPage, PlaceEveryone, true},
+		{"is:task", KindNote, PlaceMain, false},
+		{"is:page is:note", KindNote, PlaceMain, true}, // several: either
+		{"-is:note", KindNote, PlaceMain, false},
+		{"-is:note", KindPage, PlaceMain, true},
 		{"in:dev", KindPage, "dev", true},
 		{"in:dev", KindPage, PlacePrivate, false},
 		{"in:dev in:private", KindTask, PlacePrivate, true},
@@ -130,7 +130,7 @@ func TestATasksStatus(t *testing.T) {
 		{"-is:done", KindNote, "", true}, // pages stay
 		{"is:done is:page", KindPage, "", false},
 	} {
-		if got := ParseQuery(c.q).AcceptsWhere(c.kind, PlaceEveryone, c.status); got != c.want {
+		if got := ParseQuery(c.q).AcceptsWhere(c.kind, PlaceMain, c.status); got != c.want {
 			t.Errorf("%q accepts a %s %q: %v, want %v", c.q, c.kind, c.status, got, c.want)
 		}
 	}

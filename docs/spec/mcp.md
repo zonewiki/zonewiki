@@ -328,7 +328,7 @@ Tasks filtered by these, separate lists included:
 A task with news says in its line of facts what is new, all of it since the user last looked, the oldest first, with the time of the latest, as its card in Updates does: "update: bob commented twice, anna closed it (2026-03-12 09:30)" (`NewsAll`, `NewsText`; Updates in `docs/spec/tasks.md`); an assistant reading a task doesn't see it for the user: no tool logs `seen`.
 
 With a query (at most 500 characters, as `search_wiki`'s), ranked by BM25 within the filter (fused with semantic hits: Retrieval).
-The query's `in:` keeps the tasks of one place (`in:private`, a group's `in:dev`, `in:everyone`); `is:page` or `is:note` find no task; `is:open` and `is:done` say the same as `status`.
+The query's `in:` keeps the tasks of one place (`in:private`, a space's `in:dev`, the main space's `in:main`); `is:page` or `is:note` find no task; `is:open` and `is:done` say the same as `status`.
 Without, open tasks by deadline, then start date, then title, done ones newest first.
 `order="manual"` lists the open ones in the manual order instead (`sort_order`, the Open view's list, top first: their priority; `manualBefore`), as the Open view shows it: a new task on top.
 Without `list`, the tasks of My tasks come first, in the user's own order as that view shows it (My tasks' own order in `docs/spec/tasks.md`; `mineOrder`): a task new to it on top, so "top first" is the same for the assistant and in the browser; then every other task in the shared order.

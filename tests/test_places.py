@@ -58,6 +58,8 @@ READS = [
     ("GET /api/page-preview/{slug...}", "GET", f"/api/page-preview/{DIARY}", {}),
     ("GET /api/search", "GET", "/api/search", {"query_string": {"q": QUERY}}),
     ("GET /search", "GET", "/search", {"query_string": {"q": QUERY}}),
+    ("GET /api/search", "GET", "/api/search", {"query_string": {"q": f"in:private {QUERY}"}}),   # the place's word in search
+    ("GET /search", "GET", "/search", {"query_string": {"q": f"in:private {QUERY}"}}),
     ("GET /api/pages", "GET", "/api/pages", {}),
     ("GET /api/pages-list", "GET", "/api/pages-list", {}),
     ("GET /pages", "GET", "/pages", {}),
@@ -223,6 +225,7 @@ MCP_READS = [
     ("search_wiki", {"query": QUERY, "under": "spaces"}),
     ("search_wiki", {"query": QUERY, "under": "private"}),           # the folder before spaces/: no one's
     ("search_wiki", {"query": QUERY, "notes": True}),
+    ("search_wiki", {"query": f"in:private {QUERY}"}),            # the place's word in search
     ("grep_wiki", {"pattern": QUERY}),
     ("list_pages", {}),
     ("list_pages", {"under": "spaces"}),
@@ -240,6 +243,7 @@ MCP_READS = [
     ("read_guides", {"slug": DIARY}),
     ("read_guides", {"slug": "spaces/~alice/"}),
     ("search_tasks", {"query": QUERY, "status": "all"}),
+    ("search_tasks", {"query": "in:private", "status": "all"}),
     ("search_tasks", {"tag": "secretlist", "status": "all"}),
     ("search_tasks", {"list": "inbox", "status": "all"}),        # his Inbox, not hers
     ("search_tasks", {"list": "none"}),
@@ -455,10 +459,11 @@ class UsersPlace(Place):
 def aimed(value):
     """A probe's path or argument, with alice's private folder replaced by
     the group's (also where it is reached through another folder, or
-    percent-encoded)."""
+    percent-encoded), and search's word for it, in:private, by in:dev."""
     if isinstance(value, str):
         return (value.replace("spaces/~bob/../~alice", "spaces/ops/../dev").replace("spaces/~alice", G.GROUP)
-                .replace("spaces%2F~alice", "spaces%2Fdev").replace('"under": "private"', '"under": "groups"'))
+                .replace("spaces%2F~alice", "spaces%2Fdev").replace('"under": "private"', '"under": "groups"')
+                .replace("in:private", "in:dev"))
     if isinstance(value, dict):
         return {k: aimed(v) for k, v in value.items()}
     if isinstance(value, (list, tuple)):

@@ -1,6 +1,6 @@
 """The search's kind and place filters (Kinds and places in
-docs/spec/search.md): is:page, is:task, is:note and in:everyone,
-in:private, in:<group>, with their - forms, the same in /api/search,
+docs/spec/search.md): is:page, is:task, is:note and in:main,
+in:private, in:<space>, with their - forms, the same in /api/search,
 /search, search_wiki and search_tasks, and the search modal's chips and
 Where menu that write them.
 
@@ -89,7 +89,9 @@ def test_is_keeps_a_kind(client, wiki, q, want):
 
 
 @pytest.mark.parametrize("q, want", [
-    (f"{WORD} in:everyone", {PAGES["shared"], PAGES["note"], TASKS["shared"]}),
+    (f"{WORD} in:main", {PAGES["shared"], PAGES["note"], TASKS["shared"]}),
+    (f"{WORD} IN:Main", {PAGES["shared"], PAGES["note"], TASKS["shared"]}),
+    (f"{WORD} in:everyone", set()),                       # no space's word: as a name no space has
     (f"{WORD} in:private", {PAGES["private"], PAGES["private-note"], TASKS["private"]}),
     (f"{WORD} in:dev", {PAGES["group"], TASKS["group"]}),
     (f"{WORD} in:dev in:private", {PAGES["group"], TASKS["group"], PAGES["private"], PAGES["private-note"], TASKS["private"]}),
@@ -109,7 +111,7 @@ def test_a_filter_only_narrows_what_one_sees(client, wiki):
     assert found(search(client, "in:dev")) == set()
     assert found(search(client, f"{WORD} in:private")) == set()
     assert found(search(client, f"{WORD} is:note")) == {PAGES["note"]}
-    assert found(search(client, f"{WORD} -in:everyone")) == set()
+    assert found(search(client, f"{WORD} -in:main")) == set()
     for q in (f"{WORD} in:dev", f"{WORD} in:private"):
         assert "spaces/dev" not in mcp(client, "bob", "search_wiki", query=q)
         text = mcp(client, "bob", "search_tasks", query=q, status="all")
@@ -149,6 +151,13 @@ def test_the_assistants_tools_take_them(client, wiki):
     text = mcp(client, "alice", "search_tasks", query="in:private", status="all")
     assert TASKS["private"] in text and TASKS["shared"] not in text and TASKS["group"] not in text
     assert WORD not in mcp(client, "alice", "search_tasks", query=f"{WORD} is:page", status="all")
+    text = mcp(client, "alice", "search_wiki", query=f"{WORD} in:main")
+    assert "birds" in text and "spaces/" not in text and TASKS["shared"] in text
+    text = mcp(client, "alice", "search_tasks", query="in:main", status="all")
+    assert TASKS["shared"] in text and TASKS["private"] not in text and TASKS["group"] not in text
+    for tool, args in (("search_wiki", {}), ("search_tasks", {"status": "all"})):
+        text = mcp(client, "alice", tool, query=f"{WORD} in:everyone", **args)
+        assert not any(what in text for what in [*PAGES.values(), *TASKS.values()]), (tool, text)
 
 
 def close(client, title, **how):
@@ -176,7 +185,8 @@ def test_is_open_and_is_done_go_by_a_tasks_status(client, wiki):
 def test_without_users_everything_is_everyones(client, wiki_dir):
     write_page(wiki_dir, "birds", f"# Birds\n\nA {WORD}.\n")
     write_page(wiki_dir, f"2026-10-27_09-00-00_{WORD}", f"# Note\n\nA {WORD}.\n")
-    assert found(search(client, f"{WORD} in:everyone")) == {"birds", f"2026-10-27_09-00-00_{WORD}"}
+    assert found(search(client, f"{WORD} in:main")) == {"birds", f"2026-10-27_09-00-00_{WORD}"}
+    assert found(search(client, f"{WORD} in:everyone")) == set()
     assert found(search(client, f"{WORD} in:private")) == set()
     assert found(search(client, f"{WORD} is:note")) == {f"2026-10-27_09-00-00_{WORD}"}
 
@@ -192,13 +202,13 @@ def test_the_where_menu_lists_ones_own_groups(client, wiki):
     the spaces that are alice's; none of them for bob, who is in no group."""
     html = client.get("/page/index", headers=HOST).get_data(as_text=True)
     menu = re.search(r'<select id="modal-where".*?</select>', html, re.S).group(0)
-    assert re.findall(r'<option value="([^"]*)"', menu) == ["", "everyone", "private", "dev"]
-    assert '<option value="everyone">The main space</option>' in menu
+    assert re.findall(r'<option value="([^"]*)"', menu) == ["", "main", "private", "dev"]
+    assert '<option value="main">The main space</option>' in menu
     assert 'data-kind="task"' in html and 'data-kind="note"' in html
     sign_in(client, "bob")
     html = client.get("/page/index", headers=HOST).get_data(as_text=True)
     menu = re.search(r'<select id="modal-where".*?</select>', html, re.S).group(0)
-    assert re.findall(r'<option value="([^"]*)"', menu) == ["", "everyone", "private"]
+    assert re.findall(r'<option value="([^"]*)"', menu) == ["", "main", "private"]
 
 
 def test_no_where_menu_without_users(client, wiki_dir):

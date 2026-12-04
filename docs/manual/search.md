@@ -84,7 +84,7 @@ Add these to narrow a search down:
 | `-edited:` | Not edited then | `-edited:2026` |
 | `is:` | Only pages, tasks or notes: `is:page`, `is:task`, `is:note` | `roof is:task` |
 | `is:open` `is:done` | Only open tasks, or done ones (won't do counts as done) | `invoice is:open` |
-| `in:` | Only what is the main space's, private or a space's: `in:everyone`, `in:private`, `in:dev` | `budget in:dev` |
+| `in:` | Only what is the main space's, private or a space's: `in:main`, `in:private`, `in:dev` | `budget in:dev` |
 | `-is:` `-in:` | Leave out that kind, status or place | `garden -is:done` |
 
 You can combine them: `budget #work after:2026-09 -draft in:dev`.

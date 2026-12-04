@@ -229,21 +229,21 @@ var (
 	queryPartRE  = regexp.MustCompile(`(-?)(?:"([^"]+)"|(` + nonSpaceClass + `+))`)
 	dateFilterRE = regexp.MustCompile(`^(?i)(edited|after|before):(\p{Nd}{4}(?:-\p{Nd}{2}(?:-\p{Nd}{2})?)?)$`)
 	kindFilterRE = regexp.MustCompile(`^(?i)is:(page|task|note|open|done)$`)
-	// placeFilterRE: in:everyone, in:private or a group's name (as a group
+	// placeFilterRE: in:main, in:private or a space's name (as a group
 	// is named: users.go's GroupNameRE, in any case).
 	placeFilterRE = regexp.MustCompile(`^(?i)in:([a-z0-9][a-z0-9-]{0,39})$`)
 )
 
 // The kinds of docs and the statuses of tasks is: names, and the places
-// in: names besides a group.
+// in: names besides a space.
 const (
-	KindPage      = "page" // a wiki page that is no note
-	KindTask      = "task"
-	KindNote      = "note"
-	StatusOpen    = "open"     // a task not done
-	StatusDone    = "done"     // a task done, or closed as won't do
-	PlaceEveryone = "everyone" // what everyone who uses the wiki sees
-	PlacePrivate  = "private"  // one user's own
+	KindPage     = "page" // a wiki page that is no note
+	KindTask     = "task"
+	KindNote     = "note"
+	StatusOpen   = "open"    // a task not done
+	StatusDone   = "done"    // a task done, or closed as won't do
+	PlaceMain    = "main"    // the main space's (and the wiki's guide's)
+	PlacePrivate = "private" // one user's own
 )
 
 type dateFilter struct{ Kind, Value string }
@@ -354,7 +354,7 @@ func (q *Query) Lists() bool {
 }
 
 // AcceptsWhere: a doc of the kind (KindPage, KindTask, KindNote) kept in
-// the place (PlaceEveryone, PlacePrivate, a group's name; "" for no one's),
+// the place (PlaceMain, PlacePrivate, a space's name; "" for no one's),
 // with the status (StatusOpen, StatusDone; "" for a page), passes the
 // query's is: and in: filters. Several of one are either (is:page is:note:
 // pages and notes); a - one is never. A status is a task's: is:open keeps

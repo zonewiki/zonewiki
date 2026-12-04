@@ -32,7 +32,7 @@ A query is words, and what filters them (`Query`, the same in `/api/search`, `/s
 | `-is:` | Not this kind | `-is:note` |
 | `is:open`, `is:done` | Only tasks of this status: open, or done (done or won't do) | `is:open` |
 | `-is:open`, `-is:done` | Not tasks of this status; pages stay | `-is:done` |
-| `in:` | Only what is kept there: `everyone`, `private` (your own), a group's name | `in:dev` |
+| `in:` | Only what is kept there: `main` (the main space), `private` (your own), a space's name | `in:dev` |
 | `-in:` | Not what is kept there | `-in:private` |
 
 An unclosed quote, a lone `-` or `#`, an invalid date (`edited:soon`), another kind (`is:tasks`) or a name no group could have (`in:a_b`) stay text.
@@ -50,11 +50,13 @@ Each such word is compared with every word of the index, so before these limits 
 - **The kind** is a task's for a task, a note's for a page whose slug is a note's (`IsQuicknote`: at the top level or at the top of a user's private folder, as the Notes page lists them), a page's for any other page or section.
 - **The status** is a task's alone: `open` while it isn't done (`Task.IsOpen`), `done` once it is done or closed as won't do, as the search's results say it (`TaskStatus`).
   So `is:open` and `is:done` keep tasks only, and `-is:done` leaves the done tasks out and every page in.
-- **The place** is a page's (`PlaceOf`) or a task's (`OwnerPlace`, its list's): `everyone` for what everyone sees (and everything in a wiki without users), `private` for a user's own, the group's name for a group's, nothing for no one's, which no `in:` names.
+- **The place** is a page's (`PlaceOf`) or a task's (`OwnerPlace`, its list's): `main` for the main space's and the wiki's guide (and everything in a wiki without users), `private` for a user's own, the space's name for a made space's, nothing for no one's, which no `in:` names (`PlaceName`).
 - **Several of one are either**: `is:page is:note` keeps pages and notes, `in:dev in:private` the group's and your own.
   A `-` one leaves its kind or place out, whatever else the query says.
-- **They only narrow**: what the asker may not see is left out before (`DocHider`), so `in:dev` finds nothing for someone outside dev, as it would if there were no such group, and `in:private` is always the asker's own.
-  `everyone` and `private` are words of the syntax: no group is called `everyone` (The names no group has in `docs/spec/users.md`), nor `private`, though one made by hand before is in the file still, and `in:` can't name it.
+- **They only narrow**: what the asker may not see is left out before (`DocHider`), so `in:dev` finds nothing for someone outside dev, as it would if there were no such space, and `in:private` is always the asker's own.
+  So `in:main` finds nothing for someone outside a main space that leaves them out, nor for a connection that doesn't reach it, the wiki's guide included (which only who is in the main space finds: `Place.Finds`): the same as a name no space has.
+  `main` and `private` are words of the syntax, no space's or group's name (The names no group has in `docs/spec/users.md`), though a group made by hand before may be in the file still, and `in:` can't name it.
+  `everyone` is no place's word: `in:everyone` finds nothing, like any name no space has.
 
 They are filters like the others (What ranks and what filters): they rank nothing, an excerpt marks nothing of them, and the semantic hits obey them too.
 The search modal's chips and Where menu write them (Filters in `docs/spec/navigation.md`); `search_wiki` and `search_tasks` take them in their query, so an assistant asks for a group's pages or a user's private tasks as the browser does.
