@@ -858,6 +858,27 @@ func (wk *Wiki) CheckNewList(user Asker, name string, private bool, group string
 	return err
 }
 
+// NewListAt: the list the address ref names where no list has it, read on
+// page ("": where there is no page, the main space's for a plain name), as
+// CreateListOp takes it: its name, and private or the group whose it is;
+// false where user may not make it (CheckNewList: they aren't in that
+// space, don't write there, the name is refused or taken), which answers a
+// space they aren't in as one there isn't.
+func (wk *Wiki) NewListAt(user Asker, ref, page string) (name string, private bool, group string, ok bool) {
+	home := taskmodel.SharedOwner
+	if page != "" {
+		home = wk.listsHome(page)
+	}
+	own := wk.InboxOwner(user)
+	owner, name, named := addressedList(ref, home, own)
+	if !named || owner.Personal() && owner != own {
+		return "", false, "", false
+	}
+	private = owner.Personal()
+	group, _ = owner.Group()
+	return name, private, group, wk.CheckNewList(user, name, private, group) == nil
+}
+
 // CreateListOp makes a list called name, shared or (private) user's own;
 // returns its address (ListRef). A name of a list they see is refused. pin:
 // the new list is pinned for user, last (it would else be out of sight

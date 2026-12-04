@@ -317,20 +317,24 @@ func (sv *Server) listChoicesJSON(user asker.Asker, lists map[string]wiki.ListIn
 	return jsonobj.Text(choices)
 }
 
-// noListHTML: what stands in the place of an embed whose list=<name> no
-// list has (for whoever looks): a line that says so, and for who may make
-// lists a button that makes it; instance: which embed of the page (its
+// noListHTML: what stands in the place of an embed whose list=<ref> no
+// list has, on page ("": the Tasks page), for whoever looks: a line that
+// says so, and a button that makes the list the address names there
+// (NewListAt) for who may make it; instance: which embed of the page (its
 // id, by which js/forms.js knows its form is Zonewiki's).
-func (sv *Server) noListHTML(rq *wiki.Req, name string, instance int) string {
+func (sv *Server) noListHTML(rq *wiki.Req, ref, page string, instance int) string {
 	sfx := ""
 	if instance > 0 {
 		sfx = "-" + strconv.Itoa(instance)
 	}
+	data := map[string]any{"Ref": ref, "Name": wiki.ParseListAddress(ref).Name, "Sfx": sfx}
+	if rq != nil && !rq.Sharing {
+		if name, private, group, ok := sv.wk.NewListAt(rq.Who(), ref, page); ok {
+			data["Create"], data["Name"], data["Private"], data["Group"] = true, name, private, group
+		}
+	}
 	var b bytes.Buffer
-	err := partials.ExecuteTemplate(&b, "tasks_no_list", map[string]any{
-		// The form makes a shared list: the main space's.
-		"Name": name, "Sfx": sfx, "Create": rq != nil && !rq.Sharing && sv.writesShared(rq.Who())})
-	if err != nil {
+	if err := partials.ExecuteTemplate(&b, "tasks_no_list", data); err != nil {
 		wiki.Logf("task list embed: %v", err)
 	}
 	return b.String()
@@ -349,14 +353,6 @@ func (sv *Server) seesShared(user asker.Asker) bool {
 func (sv *Server) setsAllTasks(user asker.Asker) bool {
 	p := sv.wk.OwnerPlace(taskmodel.SharedOwner)
 	return p.Sees(sv.wk, user) && sv.wk.OwnsTasksAt(user, p)
-}
-
-// writesShared: user writes the shared lists and their registry, kept in
-// the main space (OwnerPlace): they are in it (Place.Sees) and write there
-// (MayWriteTasksAt).
-func (sv *Server) writesShared(user asker.Asker) bool {
-	p := sv.wk.OwnerPlace(taskmodel.SharedOwner)
-	return p.Sees(sv.wk, user) && sv.wk.MayWriteTasksAt(user, p) == nil
 }
 
 // ---- the settings dialog ----
@@ -541,7 +537,7 @@ func (sv *Server) processTasksEmbeds(rq *wiki.Req, text, page string, settings b
 		data = sv.tasksInitial(rq, scopes...)
 	}
 	for i, e := range found {
-		html := sv.noListHTML(rq, e.missing, i)
+		html := sv.noListHTML(rq, e.missing, page, i)
 		if e.missing == "" {
 			html = sv.buildTasksEmbed(rq, e.params, i, false, at, home, data)
 			data = ""

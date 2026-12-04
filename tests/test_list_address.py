@@ -153,3 +153,54 @@ def test_the_editor_offers_lists_as_the_page_names_them(client, wiki):
     picked."""
     assert editor_lists(client, "spaces/dev/plan") == ["main/todo", "private/todo", "recipes/todo", "todo"]
     assert editor_lists(client, "board") == ["dev/todo", "private/todo", "recipes/todo", "todo"]
+
+
+def create_form(body):
+    """The fields of the button that makes the list an embed names, None
+    where there is none."""
+    form = re.search(r'<div class="tasks-no-list".*?<form method="post" action="/tasks/new-list">(.*?)</form>', body, re.S)
+    return form and dict(re.findall(r'<input type="hidden" name="([^"]+)" value="([^"]*)">', form.group(1)))
+
+
+@pytest.mark.parametrize("page,written,made", [
+    ("spaces/recipes/shop", "shopping", "recipes/shopping"),
+    ("spaces/recipes/shop", "dev/shopping", "dev/shopping"),
+    ("spaces/recipes/shop", "main/shopping", "shopping"),
+    ("board", "shopping", "shopping"),
+    ("board", "private/shopping", "private/shopping"),
+])
+def test_the_button_of_a_missing_list_makes_the_list_the_embed_names(client, wiki, page, written, made):
+    """[[tasks: list=…]] that no list has offers to make it: the list its
+    address names on that page (a plain name in the page's space), so the
+    embed then shows it."""
+    (wiki / f"{page}.md").write_text(f"# Shop\n\n[[tasks: list={written}]]\n")
+    git(wiki, "add", "-A")
+    git(wiki, "commit", "-qm", "Shop page")
+    fields = create_form(client.get(f"/page/{page}", headers=HOST).get_data(as_text=True))
+    assert fields, "the embed offers to make the list"
+    resp = client.post("/tasks/new-list", data=fields, headers=HOST)
+    assert resp.headers["Location"] == f"/tasks?list={made}"
+    body = client.get(f"/page/{page}", headers=HOST).get_data(as_text=True)
+    assert "There is no list" not in body and init_list(body)[0] == made
+
+
+def test_the_tasks_page_of_a_missing_address_makes_that_list(client, wiki):
+    """/tasks?list=recipes/shopping, no such list: its button makes
+    recipes' shopping, not the main space's."""
+    fields = create_form(client.get("/tasks", query_string={"list": "recipes/shopping"}, headers=HOST).get_data(as_text=True))
+    assert client.post("/tasks/new-list", data=fields, headers=HOST).headers["Location"] == "/tasks?list=recipes/shopping"
+
+
+def test_no_button_makes_a_list_in_a_space_one_isnt_in(client, wiki):
+    """bob, in no made space, reads an embed of recipes/shopping on a main
+    page as one of a space there is none of: no button, the same words."""
+    (wiki / "shop.md").write_text("# Shop\n\n[[tasks: list=recipes/shopping]]\n\n[[tasks: list=nospace/shopping]]\n\n[[tasks: list=shopping]]\n")
+    git(wiki, "add", "-A")
+    git(wiki, "commit", "-qm", "Shop page")
+    client.post("/logout", headers=HOST)
+    client.post("/login", data={"username": "bob", "password": "bob-pw"}, headers=HOST)
+    body = client.get("/page/shop", headers=HOST).get_data(as_text=True)
+    missing = re.findall(r'<div class="tasks-no-list"[^>]*>(.*?)</div>', body, re.S)
+    assert len(missing) == 3
+    assert missing[0] == missing[1].replace("nospace", "recipes") and "<form" not in missing[0]
+    assert "<form" in missing[2], "a list bob may make in the main space is offered"

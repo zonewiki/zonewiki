@@ -1619,7 +1619,9 @@ A task's `list` in its file is the list's name, its folder says the space (A tas
 
 ### A list that isn't there
 
-An embed of a list that isn't there (`noListHTML`, `tasks_no_list`; also `/tasks?list=<name>`) shows in the app's place a line, "There is no list #<name>.", and for who may make lists **Create the list #<name>** and a link to the tasks tagged so (`/tasks?tag=<name>`).
+An embed of a list that isn't there (`noListHTML`, `tasks_no_list`; also `/tasks?list=<address>`) shows in the app's place a line, "There is no list #<address>.", and **Create the list #<address>** with a link to the tasks tagged with its name (`/tasks?tag=<name>`).
+The button makes the list the address names there (`NewListAt`): a plain name in the page's space (on the Tasks page the main space's), `recipes/<name>` in recipes, `private/<name>` in your personal space, `main/<name>` in the main space, so the embed then shows it.
+It is there only for who may make that list (asked of the place: `CheckNewList`); to who may not, or whose address names a space they aren't in, the line is the one a space there is none of gets, with no button.
 Nothing else on the page changes.
 
 ### Private lists

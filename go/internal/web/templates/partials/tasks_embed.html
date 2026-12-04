@@ -346,10 +346,11 @@
 </dialog>
 {{- end}}
 
-{{- /* In the place of an embed whose list=<name> no list has (tasksembed.go
-    noListHTML): what is missing, and for who may make lists a button that
-    makes it (POST /tasks/new-list). */}}
+{{- /* In the place of an embed whose list=<ref> no list has (tasksembed.go
+    noListHTML): what is missing, and for who may make it a button that
+    makes the list the address names there (POST /tasks/new-list: its name,
+    and its space as New list…'s For or private). */}}
 {{define "tasks_no_list" -}}
-<div class="tasks-no-list" id="tasks-no-list{{.Sfx}}"><p>There is no list <code>#{{.Name}}</code>.{{if not .Create}} A task list is made on the Tasks page (New list…).{{end}}</p>
-{{- if .Create}}<form method="post" action="/tasks/new-list"><input type="hidden" name="name" value="{{.Name}}"><button type="submit" class="btn">Create the list #{{.Name}}</button> <a href="/tasks?tag={{.Name}}">Tasks tagged #{{.Name}}</a></form>{{end}}</div>
+<div class="tasks-no-list" id="tasks-no-list{{.Sfx}}"><p>There is no list <code>#{{.Ref}}</code>.{{if not .Create}} A task list is made on the Tasks page (New list…).{{end}}</p>
+{{- if .Create}}<form method="post" action="/tasks/new-list"><input type="hidden" name="name" value="{{.Name}}">{{if .Private}}<input type="hidden" name="private" value="1">{{else if .Group}}<input type="hidden" name="for" value="group:{{.Group}}">{{end}}<button type="submit" class="btn">Create the list #{{.Ref}}</button> <a href="/tasks?tag={{.Name}}">Tasks tagged #{{.Name}}</a></form>{{end}}</div>
 {{- end}}

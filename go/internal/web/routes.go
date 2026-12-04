@@ -1191,7 +1191,7 @@ func (sv *Server) listTasksCase(rq *wiki.Req, ref string) tasksCase {
 func (sv *Server) tasksPageViewOf(rq *wiki.Req, q url.Values, c tasksCase) *tasksPageView {
 	var tasksHTML string
 	if c.missing != "" {
-		tasksHTML = sv.noListHTML(rq, c.missing, 0)
+		tasksHTML = sv.noListHTML(rq, c.missing, "", 0)
 	} else {
 		tasksHTML = sv.buildTasksEmbed(rq, c.params, 0, false, "", "", sv.tasksInitial(rq, paramsScope(c.params)))
 	}
