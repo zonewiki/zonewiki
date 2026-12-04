@@ -15,9 +15,10 @@ import (
 
 // Logf: a line of Zonewiki's log, on standard error, "Zonewiki: " in front.
 // The log is the operator's: it may name what a person in the browser isn't
-// shown (another user's page, the error behind a refusal).
+// shown (another user's page, the error behind a refusal). The line is
+// Printable: a name it quotes from a file can't act on the terminal.
 func Logf(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "Zonewiki: "+format+"\n", args...)
+	fmt.Fprint(os.Stderr, "Zonewiki: "+Printable(fmt.Sprintf(format, args...))+"\n")
 }
 
 // Printable: s as a terminal may be shown it: each control character but
@@ -25,7 +26,8 @@ func Logf(format string, args ...any) {
 // window's title, C1's single-byte CSI), each character that turns the
 // direction of text, and each byte that is no UTF-8 written as Go escapes
 // it (\x1b, \u202e), the rest as it is. For what the host's commands say
-// of names read from files (a folder's, an archive's entries).
+// of names read from files (a folder's, an archive's entries) and for
+// Zonewiki's log (Logf).
 func Printable(s string) string {
 	shown := func(r rune) bool {
 		return r == '\n' || r == '\t' || !unicode.IsControl(r) && !unicode.Is(unicode.Bidi_Control, r)
