@@ -499,7 +499,7 @@ Exactly one of `name` and `page`:
 
 - **`name`** (with `folder`, `keep_date`): Move to wiki, the new page at `promoted_slug(folder, name, date)`; the result reminds the model that nothing links to it yet (the browser's Link from, which opens an editor, has no MCP form).
   Out of the personal space it is a move to another space, asked first as `rename_page`'s is: `confirm=` with the second try, as the refusal of the first gave it.
-- **`page`** (with `heading`, default `Title (YYYY-MM-DD)`, `AppendHeading`; one line, a heading with a line break refused): Append to page, the note as a `## heading` section at the page's end, its tags into the page's, the note deleted, links to it pointing at the section (those in the page's space); the result gives the section's URL.
+- **`page`** (with `heading`, default `Title (YYYY-MM-DD)`, `AppendHeading`; one line, a heading with a line break refused): Append to page, the note as a `## heading` section at the page's end, its tags into the page's, the note deleted, links to it pointing at the section (those in the page's space and the user's personal space); the result gives the section's URL.
 
 Refused: a slug that is no note (pointing at rename_page/append_to_page), the browser's refusals (a taken name, one still a quicknote name, a missing page, a heading the page already has).
 Uncommitted edits of the note and the page are committed first (`keepPending`).
@@ -542,7 +542,7 @@ For logs: no read of the page first.
 
 #### `rename_page`
 
-`movePage`, as the editor's rename: links on the pages and in the tasks of the space the page is in afterwards follow (no other space's: Links in `docs/spec/editor.md`), and the page's own relative links are re-based for its new folder, all in one commit; the result says how many files changed, of those the user sees, and nothing of the links it left, which are in spaces the page didn't enter.
+`movePage`, as the editor's rename: links on the pages and in the tasks of the space the page is in afterwards and of the user's personal space follow (no other space's: Links in `docs/spec/editor.md`), and the page's own relative links are re-based for its new folder, all in one commit; the result says how many files changed, of those the user sees, and nothing of the links it left, which are in spaces the page didn't enter.
 The home page can't be renamed, and an existing target is an error.
 
 **To another space**: with users a move of a page (or a folder of them) to another space is made by whoever writes in both, and asked first, whichever way it goes (Who may move a page to another space in `docs/spec/users.md`): it answers "Not moved: bob, erin will no longer see … call again with confirm="spaces/dev/plans#3fa1c2d4e5f6" (that exact value: it answers this question only)." until `confirm` is that value: the new name (a folder's with its slash or without) and a digest of the question's text (`wiki.ConfirmValue`).

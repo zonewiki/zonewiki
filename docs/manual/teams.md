@@ -239,7 +239,7 @@ Whoever writes both where the page is and where it goes can move it, to more peo
 **Share…** in the ⋯ menu offers the spaces you write in: each space you are in, your private folder and the main space, each with who will see the page and who no longer will.
 Choose one and click **Share**.
 (On a private page whose only other place is the main space, the entry is **Make shared…**.)
-The page moves, links to it on the pages and tasks of the space it goes to follow, and so do the files it shows.
+The page moves, links to it on the pages and tasks of the space it goes to, and on your own private pages and tasks, follow, and so do the files it shows.
 
 A plain rename into another place works too: Zonewiki says who will see the page and who no longer will, and asks **Yes, move it**.
 So does **Move to wiki** for a note that leaves your private folder.

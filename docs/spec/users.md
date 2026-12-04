@@ -1330,7 +1330,7 @@ In a group, the entry is **Share…** and offers your groups' folders too (Share
 The dialog says where it goes and that everyone who uses the wiki then sees and changes it,
 and submits the ordinary rename (`POST /rename/<slug>` with `from=page`: links re-point on the pages and in the tasks of the space it enters, the uploads it shows are copied to `_assets/` (Private uploads, below), one commit `Rename <old> to <new>`; a refusal comes back in the Rename dialog; a place whose name is taken isn't offered).
 Not offered without users, for a shared page, another user's page, the wiki's home or a private home, or a note (Move to wiki takes those out of the folder).
-Links never have to be unlinked, but they follow only in the space the page enters: a move *out* of a private folder re-points the links of the shared pages that linked to it (marked 🔒 for you, below), in the rename's one commit; those on your own pages and in your tasks keep the old name and lead to no page (Who may move a page to another space, below).
+Links never have to be unlinked: they follow in the space the page enters and in the mover's own personal space, so a move *out* of a private folder re-points the links of the shared pages that linked to it (marked 🔒 for you, below) and those on your own pages and in your tasks, in the rename's one commit (Who may move a page to another space, below).
 
 ### Links to and from private pages
 
@@ -1436,7 +1436,7 @@ A name a group went by before (`was`) is no group's there, as it was before: the
 
 **Only the doors that read the past ask it**: a page's history (`PageLog`: a moved page's versions from before the move read on), a version, a diff, Changes and the MCP tool `history` (a commit's files, `WikiChanges`), the names in a commit's message (`HideNames`: an old path is named to who reads it, "a private page" or "a group's page" to everyone else), Deleted Pages and the news of a watched page (`changesSince`).
 **What lies in `private/` or `groups/` now stays no one's**: every door to what is on disk asks `CanSeePath` (a page's view and editor, search, grep, the uncommitted list and Commit all, uploads, guides, watching), so a file left there, or put there by hand, is seen and written by nobody.
-Nor does someone else's change write it: what rewrites pages wherever they are (links re-pointed for a rename, a folder's move, a note appended, a group renamed or ended; a tag or a list renamed in embeds) leaves the pages in `private/` and `groups/` alone, neither written nor committed (`pagesToRewrite`, `inFormerFolders`), so their former place's people never read another's write there; a no one's page elsewhere (`spaces/~<removed user>/`) is rewritten only by what rewrites every space (a tag's rename), never by a move, whose links follow in the space it enters alone.
+Nor does someone else's change write it: what rewrites pages wherever they are (links re-pointed for a rename, a folder's move, a note appended, a group renamed or ended; a tag or a list renamed in embeds) leaves the pages in `private/` and `groups/` alone, neither written nor committed (`pagesToRewrite`, `inFormerFolders`), so their former place's people never read another's write there; a no one's page elsewhere (`spaces/~<removed user>/`) is rewritten only by what rewrites every space (a tag's rename), never by a move, whose links follow in the space it enters and the mover's personal space alone.
 The move into `spaces/` itself (`go/internal/wiki/spacesmove.go`) moves those pages and re-points their links: it reads every page itself.
 A page whose past alone is the user's (`SeesPast`: one deleted in `private/alice/` before the move, `/history/private/alice/old`) is read as a page that isn't there: its history, versions and diffs open, and nothing of a file at its path is read (its title, its text, whether it is current, its tags).
 In sharing mode such a past is left out when its folder is not for sharing by its old name or by the name it became in `spaces/` (`private/alice/x` is `spaces/~alice/x`), or when the page lying now where it became is not for sharing (its own tags), in Deleted Pages, its versions and Changes alike (`pastNoshare`); the move into `spaces/` keeps `noshare`'s old folder names and adds the new ones (Sharing mode in `docs/spec/deployment.md`).
@@ -1676,7 +1676,8 @@ A `[[task:…]]` on a group's page counts as its title in search only for a task
 A group's page is a page at a path, so there is nothing new to call (`docs/spec/mcp.md`): `write_page` with `spaces/dev/…` makes one, `rename_page` moves one (to fewer people only by an admin or by whoever shared it while nobody else changed it, with `narrow`), `upload_file` with `page` keeps a file with it.
 An assistant is told who sees a page with every answer about one that isn't everyone's ("seen by: the space Recipes (@family, bob: …)"), and the instructions name the folders of the groups its user is in.
 
-**What Zonewiki didn't see saved** in a group's folder (written on disk) has no known author: before a write that may change many pages (a rename, a folder's move, an append, a tag's rename) by someone who isn't in the group, it is committed as Zonewiki's ("Save 3 files in spaces/dev"), so nobody's commit carries text they don't see (`CommitOthersDrafts`).
+**What Zonewiki didn't see saved** in a group's folder (written on disk) has no known author: before a write that may change many pages by someone who isn't in the group, where that write reaches the folder, it is committed as Zonewiki's ("Save 3 files in spaces/dev"), so nobody's commit carries text they don't see (`CommitOthersDrafts`).
+A move reaches only the space the page enters, the mover's personal space and the pages it moves (`writtenBy` in `go/internal/wiki/gitstore.go`): what lies uncommitted anywhere else stays as it lay, committed by nobody.
 
 ### What a group's folder is not
 
@@ -1702,7 +1703,7 @@ It is one rule for a rename, Share… and Make shared…, Move to wiki, a folder
 |------|--|
 | Who may | whoever writes in the space the page leaves and in the one it enters (`CanWrite` of the old name and of the new) |
 | Asked first | always when the two spaces differ, with who will see the page and who no longer will |
-| Links to it | re-pointed on the pages and in the tasks of the space it enters alone; elsewhere, the space it left too, they keep the old name and lead to no page (Links in `docs/spec/editor.md`) |
+| Links to it | re-pointed on the pages and in the tasks of the space it enters, and of the mover's own personal space; elsewhere, the space it left too, they keep the old name and lead to no page (Links in `docs/spec/editor.md`) |
 
 There is no further rule for a move "to fewer people", an admin's neither: an admin moves a page only where they write on both sides, like anyone.
 Whoever writes a page can delete it, and whoever reads it can copy it, so such a rule could only keep a page from going quietly, and the question keeps that.
@@ -1973,7 +1974,7 @@ Without users all commits are Zonewiki's.
 
 Zonewiki remembers who auto-saved a page's uncommitted text (`drafts`, a field of `Wiki` in `go/internal/wiki/wiki.go`, in memory: the editor's auto-save and a ticked checkbox note it, a commit of the file forgets it).
 Before another user's save,
-Done or checkbox tick on that page (and before a write that changes other pages on the way: a rename re-pointing links, a folder move, Append to page, `CommitOthersDrafts`),
+Done or checkbox tick on that page (and before a write that changes other pages on the way: a rename re-pointing links, a folder move, Append to page, `CommitOthersDrafts`, of the places that write reaches alone),
 the draft is committed first as its author's `Save <slug>` (`commitOthersDraft`),
 so it is in git under their name,
 not in the other's commit;
@@ -1987,8 +1988,8 @@ Text whose author Zonewiki doesn't know (edited on disk, or auto-saved before a 
 
 #### In another user's private folder
 
-The folder says whose it is: a rename,
-folder move or Append that rewrites links first commits every uncommitted file there in its owner's name,
+The folder says whose it is: a write that reaches it and changes many pages
+first commits every uncommitted file there in its owner's name (a rename, folder move or Append reaches only the mover's own personal space, so never another's),
 one commit per owner (`Save spaces/~alice/diary`, or `Save 5 files in spaces/~alice`; `CommitOthersDrafts`),
 so a rename of a shared page never carries their unfinished text in its commit.
 

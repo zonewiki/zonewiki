@@ -520,7 +520,7 @@ An assistant's connection that was given less than its user sees (not their priv
 Every other folder is none to it (the tool's "No page …"; the route is a session's, which is never such a connection), whether it is its user's own, a group's they are in, or of no group or user at all, so the answer says nothing of their other places (`test_it_watches_and_unwatches_only_a_folder_it_reaches` in `tests/test_narrowed.py`).
 A viewer watches as anyone (both are in `viewerWrites`): it changes nothing of the wiki.
 
-**A watch follows its page**: a rename, a folder's move and a space ended with its pages moved carry every user's watches along (`WatchesMoved`, from `movePage`, `moveFolder` and `moveFolderInto`), as the links follow; a group's rename moves nothing, so no watch.
+**A watch follows its page**: a rename, a folder's move and a space ended with its pages moved carry every user's watches along (`WatchesMoved`, from `movePage`, `moveFolder` and `moveFolderInto`), as the links follow, each user's only to a name they see (a page moved into a space they aren't in keeps their watch under its old name, which tells them nothing of the new); a group's rename moves nothing, so no watch.
 With a folder's move, what follows is what moved: the watch of each page, of the folder itself, and of a folder in it that held a page that moved. A watch of a folder in it that held no page stays under its old name (`test_a_folders_move_carries_the_watches_of_what_moved` in `tests/test_watch.py`): nothing of it moved, and under the new name it could be a watch of a place the mover has nothing in (`x/ops/`, when `x/` moves to `groups`).
 The watch of a page there that was deleted before the move stays too, with what was seen of it: it is restored where it was.
 Nor does a folder's watch follow from or to a name its mover couldn't have named to watch (`watchesFolder`): an assistant's connection given less to see carries none to a folder it doesn't reach, nor away from one, `spaces/` itself among them (`test_a_folder_it_moves_takes_no_watch_to_where_it_doesnt_reach` in `tests/test_narrowed.py`).
@@ -631,7 +631,7 @@ A page that already linked to the note (its link now following) opens the moved 
 
 #### What the move does
 
-It is a rename underneath: links to the note follow in the space it goes to, as a rename's (Links in `docs/spec/editor.md`), one commit `Promote <old> to <new>` (text the note held that wasn't committed yet is committed first, `Save <note>`, as before a rename), which the history calls "Moved from Notes".
+It is a rename underneath: links to the note follow in the space it goes to and in the mover's personal space, as a rename's (Links in `docs/spec/editor.md`), one commit `Promote <old> to <new>` (text the note held that wasn't committed yet is committed first, `Save <note>`, as before a rename), which the history calls "Moved from Notes".
 
 ### Append to page
 
@@ -647,7 +647,7 @@ its frontmatter tags join the page's (`mdtext.AddFrontmatterTags`, adding the li
 The section goes at the end of the page,
 the note is deleted (so Deleted Pages can restore it),
 and links to it point at the section (`referenceWrites`, `taskReferences` → `RewritePageLinks(…, section)`: a link with its own `#anchor` keeps it, since the note's headings keep their text),
-pages and tasks alike, those of the page's space (elsewhere they keep the note's name, as a move's do: Links in `docs/spec/editor.md`),
+pages and tasks alike, those of the page's space and the mover's personal space (elsewhere they keep the note's name, as a move's do: Links in `docs/spec/editor.md`),
 in one commit `Append <note> to <page>` (the note's text not committed yet first, `Save <note>`);
 the page's history calls it "Note appended".
 What the page held that wasn't in git yet gets its own commit first ("Save <page>"), as the note's does, by the dialog as by an assistant's `file_note` (`AppendQuicknote` keeps both: `keepPending`), so the append's commit holds the append alone.

@@ -247,7 +247,7 @@ the page view's ⋯ menu has **Rename…**, which opens a dialog (`#page-rename-
 
 - The form has a single text input pre-filled with the current slug, and a "Rename" submit button.
 - On submit, it POSTs to `POST /rename/<slug>` with field `new_name` (human-readable name accepted, converted to slug server-side).
-- The server renames the file (`<old>.md` → `<new>.md`), re-points the links to it in the space it is in afterwards (see Links, below), then redirects to `/page/<new-slug>`.
+- The server renames the file (`<old>.md` → `<new>.md`), re-points the links to it in the space it is in afterwards and in the renamer's personal space (see Links, below), then redirects to `/page/<new-slug>`.
 - Renaming `index` is forbidden: the server returns 400 if the old slug is `index`.
 - An unchanged or empty name goes back without an error.
 
@@ -269,8 +269,9 @@ and text the page held that wasn't committed yet is committed first (`Save <slug
 
 ### Links
 
-When a page is renamed, the links to it are re-pointed on the pages and in the tasks of the space it is in afterwards, and nowhere else (`moveWithLinks`, `linksInto` in `go/internal/wiki/pages.go`; Who may move a page to another space in `docs/spec/users.md`): for a rename inside one space, every link of that space;
-for a move to another space, those of the space it enters.
+When a page is renamed, the links to it are re-pointed on the pages and in the tasks of the space it is in afterwards and of the mover's personal space, and nowhere else (`moveWithLinks`, `linksInto` in `go/internal/wiki/pages.go`; Who may move a page to another space in `docs/spec/users.md`): for a rename inside one space, every link of that space;
+for a move to another space, those of the space it enters;
+and either way those of the mover's own personal space, which only they read and write, so that their own notes, pages and tasks keep working links.
 A link on a page or in a task of any other space, the space it left among them, keeps the old name and leads to no page, for everyone alike:
 rewritten, it would tell that space's readers where the page went (the name of a space they may not know), and be written in the mover's name where the mover may not write.
 A folder's move, a note's Move to wiki and Append to page (links to the note, at the section) follow the same rule. Of the links re-pointed:
