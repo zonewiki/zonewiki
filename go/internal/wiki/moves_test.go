@@ -1296,3 +1296,103 @@ func TestARenameRepointsAGuideOnlyForWhoWritesIt(t *testing.T) {
 		t.Errorf("dana's rename, an admin's, left the guide: %q", got)
 	}
 }
+
+// alice (in dev and ops) renames two main-space pages: y is linked from a
+// dev page and her own, x from those and an ops page too. Her commit
+// holds the move alone, and every link is re-pointed in Zonewiki's
+// commits, one per place, though she writes them all: so carol (dev, not
+// ops) is told the same of both renames, by undo and by Changes in
+// sharing mode, and nothing of the ops page.
+func TestAMoversCommitHoldsOnlyTheLinksWhereThePageWent(t *testing.T) {
+	wk, files := gitMoveWiki(t, "~alice")
+	dev := filepath.Join(wk.Cfg.Data, "spaces/dev/links.md")
+	ops := filepath.Join(wk.Cfg.Data, "spaces/ops/links.md")
+	if err := os.WriteFile(dev, []byte("See [[y]] and [[x]].\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(ops, []byte("See [[x]].\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(files["~alice"], []byte("See [[y]] and [[x]].\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if err := wk.GitCommit("alice", "More links", dev, ops, files["~alice"]); err != nil {
+		t.Fatal(err)
+	}
+	alice, carol := AsUser("alice"), AsUser("carol")
+	var said []string
+	for _, s := range []string{"y", "x"} {
+		if _, _, err := wk.RenamePageOp(alice, s, s+"2", "", ""); err != nil {
+			t.Fatal(err)
+		}
+		sha := strings.TrimSpace(wk.RunGit("log", "-1", "--author=alice", "--format=%H").Stdout)
+		if got := strings.Fields(wk.RunGit("show", "--no-renames", "--name-only", "--format=", sha).Stdout); !slices.Equal(got, []string{s + ".md", s + "2.md"}) {
+			t.Errorf("alice's rename of %s holds %q", s, got)
+		}
+		said = append(said, strings.ReplaceAll(wk.CheckUndo(carol, []string{sha[:7]}).Error(), sha[:7], "SHA"))
+	}
+	if said[0] != said[1] {
+		t.Errorf("carol's undo of alice's rename says %q (dev's link) and %q (ops's too)", said[0], said[1])
+	}
+	if got := wk.RunGit("log", "-3", "--format=%an|%s", "--name-only").Stdout; strings.Count(got, "Zonewiki|Re-point links to x2") != 3 {
+		t.Errorf("x's links, a commit per place:\n%s", got)
+	}
+	var got []string
+	for _, e := range wk.WikiChanges(carol, ChangesOf{Sharing: true}, 20) {
+		got = append(got, e.Msg)
+	}
+	if j := strings.Join(got, " | "); !strings.Contains(j, "Rename y to y2") || !strings.Contains(j, "Rename x to x2") || strings.Count(j, "Re-point") != 2 {
+		t.Errorf("carol's sharing-mode Changes: %q", j)
+	}
+}
+
+// gitHook: the wiki's git hook name refuses a commit when script says so.
+func gitHook(t *testing.T, wk *Wiki, name, script string) {
+	t.Helper()
+	hook := filepath.Join(wk.Cfg.Data, ".git", "hooks", name)
+	_ = os.MkdirAll(filepath.Dir(hook), 0o777)
+	if err := os.WriteFile(hook, []byte("#!/bin/sh\n"+script+"\nexit 0\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// bob's own commit of his rename fails: Zonewiki's commits of the links
+// aren't made either, and he is told of his commit.
+func TestAFailedMoveCommitMakesNoneOfZonewikis(t *testing.T) {
+	wk, _ := gitMoveWiki(t, "~alice")
+	gitHook(t, wk, "pre-commit", `[ "$GIT_AUTHOR_NAME" = bob ] && exit 1`)
+	_, _, err := wk.RenamePageOp(AsUser("bob"), "x", "x2", "", "")
+	if err == nil || !strings.Contains(err.Error(), "not committed") {
+		t.Errorf("bob is told: %v", err)
+	}
+	if got := wk.RunGit("log", "-1", "--format=%an|%s").Stdout; !strings.HasPrefix(got, "alice|The links") {
+		t.Errorf("committed after bob's failed commit: %s", got)
+	}
+}
+
+// Zonewiki's commit of the links fails: bob is told nothing of a place he
+// doesn't see (alice's), as where no hidden page linked, and of his own
+// personal space that the links there are re-pointed but not committed;
+// the links are on disk either way.
+func TestAFailedRepointCommitIsToldOnlyWhereTheMoverSees(t *testing.T) {
+	said := map[string]string{}
+	for _, place := range []string{"", "~alice", "~bob"} {
+		var places []string
+		if place != "" {
+			places = []string{place}
+		}
+		wk, files := gitMoveWiki(t, places...)
+		gitHook(t, wk, "commit-msg", `grep -q "^Re-point" "$1" && exit 1`)
+		_, _, err := wk.RenamePageOp(AsUser("bob"), "x", "x2", "", "")
+		said[place] = fmt.Sprint(err)
+		if place != "" && !strings.Contains(fileText(t, files[place]), "[[x2]]") {
+			t.Errorf("the link on %s's page wasn't re-pointed", place)
+		}
+	}
+	if said[""] != "<nil>" || said["~alice"] != "<nil>" {
+		t.Errorf("bob is told %q where nothing else links, %q where alice's page does", said[""], said["~alice"])
+	}
+	if got := said["~bob"]; !strings.Contains(got, "re-pointed on pages you see but not committed yet") || strings.Contains(got, "check_links") {
+		t.Errorf("bob is told of his own page: %q", got)
+	}
+}

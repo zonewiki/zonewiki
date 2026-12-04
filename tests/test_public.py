@@ -394,7 +394,7 @@ def test_signed_in_nothing_changes(client, wiki, mode):
     assert {t["id"] for t in tasks} == {TASK_ID, MINE_ID}
     assert client.post("/rename/garden", data={"new_name": "yard"}, headers=HOST).status_code == 302
     assert (wiki / "yard.md").exists()
-    assert git(wiki, "log", "-1", "--format=%an") == "alice"
+    assert git(wiki, "log", "-1", "--format=%an", "--", "yard.md") == "alice"   # her diary's link: Zonewiki's, after
     # Signed out again: a visitor.
     client.post("/logout", headers=HOST)
     assert 'data-visitor="1"' in text(client.get("/page/yard", headers=HOST))

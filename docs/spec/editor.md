@@ -299,13 +299,17 @@ A folder's move, a note's Move to wiki and Append to page (links to the note, at
 
 #### Who commits the links
 
-The move's own commit (`Rename <old> to <new>`) holds the page and the pages and tasks files whose links it re-points that the mover writes (`CanWrite`, `MayWriteTasksAt`: so sees);
-the others, on pages and in tasks the mover doesn't see or may not write, are committed right after it as Zonewiki's, `Re-point links to <new>`, one commit per space (`repointedApart`, `commitRepointed` in `go/internal/wiki/pages.go`).
+The move's own commit (`Rename <old> to <new>`, `Move <folder>/ to <new>/`, `Append <note> to <page>`) holds what the move itself is:
+the page taken away where it was and put where it goes (with the files it shows: `shareUploads`; for an append, the page appended to and the note taken away),
+and of the pages and tasks files whose links it re-points only those in the place the page is in now that the mover writes (`CanWrite`, `MayWriteTasksAt`).
+Every other file whose links it re-points, in another space the mover writes as in one they don't see, their own personal space too, is committed right after it as Zonewiki's, `Re-point links to <new>`, one commit per space (`repointedApart`, `commitRepointed` in `go/internal/wiki/pages.go`).
 So no one's commit holds a file they don't see, and every commit's files are seen alike by each reader:
-the mover's undo of their move and their Changes, in sharing mode too, answer alike whether a page hidden from them linked or not,
-Zonewiki's commit names only where the page went, a place every reader of its files sees, and shows only to them (to the mover not at all, when they see none of its files).
-What the second commit holds that wasn't committed yet (text of no known author: written on disk, or before a restart) goes into Zonewiki's commit, never the mover's.
-When it fails, the links are on disk but uncommitted, and the move says that not every link could be re-pointed, as when a page couldn't be written (the reason in Zonewiki's log alone).
+what an undo of a commit, or Changes in sharing mode, tell any reader, the mover or another, never depends on which pages of another place linked to the page
+(a reader of the place it left or of the place it went sees half of the move's commit, whatever linked);
+Zonewiki's commit names only where the page went, a place every reader of its files sees, and shows only to them.
+What the files of Zonewiki's commits held that wasn't committed yet (text of no known author: written on disk, or before a restart) goes into Zonewiki's commit, never the mover's.
+When the move's own commit fails, Zonewiki's aren't made either, and the move says its commit failed.
+When one of Zonewiki's fails, its links are on disk but uncommitted (in the Uncommitted list): the mover is told so only of a space they see, never of one they don't, where being told would say that a page there linked (the reason is in Zonewiki's log).
 
 ## File paste and drag & drop
 

@@ -648,7 +648,7 @@ The section goes at the end of the page,
 the note is deleted (so Deleted Pages can restore it),
 and links to it point at the section (`referenceWrites`, `taskReferences` → `RewritePageLinks(…, section)`: a link with its own `#anchor` keeps it, since the note's headings keep their text),
 pages and tasks alike, wherever every reader sees the page appended to (elsewhere they keep the note's name, as a move's do: Links in `docs/spec/editor.md`),
-in one commit `Append <note> to <page>` (the note's text not committed yet first, `Save <note>`; the links on pages and in tasks the user doesn't write in Zonewiki's `Re-point links to <page>` right after);
+in one commit `Append <note> to <page>` (the note's text not committed yet first, `Save <note>`; the links elsewhere than beside the page, or that the user doesn't write, in Zonewiki's `Re-point links to <page>` right after);
 the page's history calls it "Note appended".
 What the page held that wasn't in git yet gets its own commit first ("Save <page>"), as the note's does, by the dialog as by an assistant's `file_note` (`AppendQuicknote` keeps both: `keepPending`), so the append's commit holds the append alone.
 

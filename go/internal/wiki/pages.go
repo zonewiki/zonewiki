@@ -1288,33 +1288,38 @@ func (wk *Wiki) keepWords(l wikilink, m string, readers Place) wikilink {
 func (wk *Wiki) TaskReaders(owner Owner) Place { return wk.OwnerPlace(owner) }
 
 // repointedApart: of the files a move or an append wrote (absolute
-// paths), those user writes (mine: a page CanWrite, a task file
-// MayWriteTasksAt of its owner's place, which they see), for user's own
-// commit; and the others, by the place whose readers see them (a page's,
-// a task file's owner's), in the order written: re-pointed for readers
-// who all see where the page went, they are no write of user's, who may
-// not see them (commitRepointed).
-func (wk *Wiki) repointedApart(user Asker, files []string) (mine []string, theirs []placeFiles) {
+// paths), those of user's own commit (mine): the files of own (the
+// pages it moves or appends to, the note it takes away), and the
+// re-pointed pages and task files that lie where the pages are now (a
+// place of to) and that user writes (a page CanWrite, a task file
+// MayWriteTasksAt of its owner's place, which they see); and the others,
+// by the place whose readers see them (a page's, a task file's owner's),
+// in the order written, for Zonewiki's commits (commitRepointed): the
+// mover's own personal space and the other spaces they write too. So the
+// mover's commit holds what the move itself is (what it takes away where
+// the pages were, what it puts where they are) and of the links only
+// those beside the pages, which every reader of the new place sees:
+// what one reader of a commit is told never hangs on which pages of
+// another place linked.
+func (wk *Wiki) repointedApart(user Asker, to []Place, own, files []string) (mine []string, theirs []placeFiles) {
 	for _, f := range files {
 		rel, ok := wk.WikiRel(f)
-		if !ok {
+		if !ok || slices.Contains(own, f) {
 			mine = append(mine, f)
 			continue
 		}
 		var p Place
+		writes := false
 		if owner, isTasks := wk.TaskFiles.FileOwner(rel); isTasks {
 			p = wk.OwnerPlace(owner)
-			if wk.CanSeePath(user, rel) && wk.MayWriteTasksAt(user, p) == nil {
-				mine = append(mine, f)
-				continue
-			}
+			writes = wk.CanSeePath(user, rel) && wk.MayWriteTasksAt(user, p) == nil
 		} else {
 			slug := strings.TrimSuffix(rel, ".md")
-			if wk.CanWrite(user, slug) {
-				mine = append(mine, f)
-				continue
-			}
-			p = wk.PlaceOf(slug)
+			p, writes = wk.PlaceOf(slug), wk.CanWrite(user, slug)
+		}
+		if writes && slices.Contains(to, p) {
+			mine = append(mine, f)
+			continue
 		}
 		i := slices.IndexFunc(theirs, func(t placeFiles) bool { return t.place == p })
 		if i < 0 {
@@ -1325,6 +1330,17 @@ func (wk *Wiki) repointedApart(user Asker, files []string) (mine []string, their
 	return mine, theirs
 }
 
+// placesOf: the places of the slugs, each once (repointedApart's to).
+func (wk *Wiki) placesOf(slugs ...string) []Place {
+	var out []Place
+	for _, s := range slugs {
+		if p := wk.PlaceOf(s); !slices.Contains(out, p) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
 // placeFiles: files of one place (repointedApart).
 type placeFiles struct {
 	place Place
@@ -1332,35 +1348,46 @@ type placeFiles struct {
 }
 
 // commitRepointed commits the files of theirs (repointedApart) as
-// Zonewiki's, right after the mover's own commit, one commit per place
-// ("Re-point links to <to>", which names only where the pages went, a
-// place every reader of those files sees: linksInto), so that every
-// commit's files are seen alike by each reader: the mover's commit holds
-// nothing they don't see (an undo of it, Changes in sharing mode, answer
-// alike whether a page hidden from them linked or not), and no reader
-// learns from one of Zonewiki's that another place's pages linked too.
-// What fails is said only in the log: the links are on disk, uncommitted,
-// and the caller says links were left (linkErrors).
-func (wk *Wiki) commitRepointed(to string, theirs []placeFiles) error {
-	var errs []error
+// Zonewiki's, once the mover's own commit is made (never when it
+// failed), one commit per place ("Re-point links to <to>", which names
+// only where the pages went, a place every reader of those files sees:
+// linksInto), so that every commit's files are seen alike by each
+// reader: an undo of a commit, Changes in sharing mode, answer alike
+// whether a page of another place linked or not, and no reader learns
+// from one of Zonewiki's that another place's pages linked too. One that
+// fails leaves its links on disk, uncommitted: said in the log, and to
+// user only where they see the place (linksUncommitted); where they
+// don't, their being told would be the bit the commits are apart for.
+func (wk *Wiki) commitRepointed(user Asker, to string, theirs []placeFiles) error {
+	var told []error
 	for _, t := range theirs {
-		if err := wk.gitCommitQuiet("", "Re-point links to "+to, t.files...); err != nil {
-			errs = append(errs, err)
+		err := wk.gitCommitQuiet("", "Re-point links to "+to, t.files...)
+		if err == nil {
+			continue
+		}
+		Logf("re-pointing the links to %s: %v", to, err)
+		if t.place.Sees(wk, user) {
+			told = append(told, err)
 		}
 	}
-	return errors.Join(errs...)
+	if len(told) == 0 {
+		return nil
+	}
+	return &linksLeft{err: errors.Join(told...), uncommitted: true}
 }
 
-// moreLinksLeft: linkErr (linkErrors, or nil) with err too, as links left.
-func moreLinksLeft(linkErr, err error) error {
-	if err == nil {
+// moreLinksLeft: linkErr (linkErrors, or nil) with more too (the links
+// commitRepointed couldn't commit), as one linksLeft.
+func moreLinksLeft(linkErr, more error) error {
+	m := (*linksLeft)(nil)
+	if !errors.As(more, &m) {
 		return linkErr
 	}
-	var errs []error
-	if l := (*linksLeft)(nil); errors.As(linkErr, &l) {
-		errs = append(errs, l.err)
+	l := (*linksLeft)(nil)
+	if !errors.As(linkErr, &l) {
+		return m
 	}
-	return linkErrors(append(errs, err))
+	return &linksLeft{err: errors.Join(l.err, m.err), left: l.left, uncommitted: true}
 }
 
 // linkErrors: what failed while links were re-pointed (nil: nothing), as
@@ -1368,7 +1395,7 @@ func moreLinksLeft(linkErr, err error) error {
 // were, the others still point at the old name.
 func linkErrors(errs []error) error {
 	if err := errors.Join(errs...); err != nil {
-		return &linksLeft{err}
+		return &linksLeft{err: err, left: true}
 	}
 	return nil
 }
@@ -1379,11 +1406,23 @@ func linkErrors(errs []error) error {
 // says names no file: the page that kept its link may be one its reader
 // doesn't see (another user's private page), so which it is, and why, is
 // for Zonewiki's log alone (errDetail). As an error it says only that
-// links were left.
-type linksLeft struct{ err error }
+// links were left (left), or that links re-pointed in a place its reader
+// sees aren't committed yet (uncommitted: commitRepointed), or both.
+type linksLeft struct {
+	err               error
+	left, uncommitted bool
+}
 
 func (e *linksLeft) Error() string {
-	return "not every link to it could be re-pointed (check_links finds them)"
+	const left, uncommitted = "not every link to it could be re-pointed (check_links finds them)",
+		"links to it are re-pointed on pages you see but not committed yet (Uncommitted lists them)"
+	switch {
+	case e.left && e.uncommitted:
+		return left + "; " + uncommitted
+	case e.uncommitted:
+		return uncommitted
+	}
+	return left
 }
 
 // Unwrap: what kept a link from being re-pointed, for errors.As and the log
