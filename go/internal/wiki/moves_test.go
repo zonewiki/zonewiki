@@ -9,9 +9,11 @@ package wiki
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -798,6 +800,59 @@ func TestAWatchFollowsAMoveOnlyForWhoSeesTheNewPlace(t *testing.T) {
 	}
 	if _, ok := wk.WatchesOf("alice").Watch["spaces/dev/x2"]; !ok {
 		t.Errorf("alice's watch didn't follow: %v", wk.WatchesOf("alice").Watch)
+	}
+}
+
+// A watch follows a move for who would see the new place once they can
+// sign in again: carol, in dev and disabled while alice moves x into dev,
+// finds her watch under the new name when she is back (under the old one
+// it would watch a page made there later). bob, disabled too and not in
+// dev, and dana, an admin dev's list doesn't take in, keep theirs where it
+// was.
+func TestAWatchFollowsAMoveForWhoIsDisabledMeanwhile(t *testing.T) {
+	wk := moveWiki(t)
+	alice := AsUser("alice")
+	for _, name := range []string{"carol", "bob", "dana"} {
+		wk.SetWatch(AsUser(name), "x", true)
+		wk.Settings().Users[name].Disabled = true
+	}
+	if _, _, err := wk.RenamePageOp(alice, "x", "spaces/dev/x2", "", yesTo(wk, alice, "x", "spaces/dev/x2")); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"carol", "bob", "dana"} {
+		wk.Settings().Users[name].Disabled = false
+	}
+	keys := func(name string) string {
+		return strings.Join(slices.Sorted(maps.Keys(wk.WatchesOf(name).Watch)), " ")
+	}
+	if got := keys("carol"); got != "spaces/dev/x2" {
+		t.Errorf("carol's watches: %s", got)
+	}
+	for _, name := range []string{"bob", "dana"} {
+		if got := keys(name); got != "x" {
+			t.Errorf("%s's watches: %s", name, got)
+		}
+	}
+}
+
+// A folder moved to spaces/ itself carries its watch along to spaces/,
+// which is no one's place and tells no one anything (what a watch of it
+// lists is what its user sees below it); a watch of a folder inside it
+// follows only for who sees where it went: alice's of z/dev/ to
+// spaces/dev/, bob's (not in dev) stays.
+func TestAFolderWatchFollowsAMoveToTheSpacesFolder(t *testing.T) {
+	wk := moveWiki(t)
+	alice, bob := AsUser("alice"), AsUser("bob")
+	for _, u := range []Asker{alice, bob} {
+		wk.SetWatch(u, "z/", true)
+		wk.SetWatch(u, "z/dev/", true)
+	}
+	wk.WatchesMoved(alice, map[string]string{"z/dev/roadmap": "spaces/dev/roadmap"}, "z", "spaces", false)
+	if got := strings.Join(slices.Sorted(maps.Keys(wk.WatchesOf("alice").Watch)), " "); got != "spaces/ spaces/dev/" {
+		t.Errorf("alice's watches: %s", got)
+	}
+	if got := strings.Join(slices.Sorted(maps.Keys(wk.WatchesOf("bob").Watch)), " "); got != "spaces/ z/dev/" {
+		t.Errorf("bob's watches: %s", got)
 	}
 }
 

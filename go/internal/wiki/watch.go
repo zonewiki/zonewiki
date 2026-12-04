@@ -687,24 +687,25 @@ func (wk *Wiki) WatchesMoved(mover Asker, moves map[string]string, folder, newFo
 		}
 		return n, true
 	}
-	// A key follows only where its user sees the new name: else it would
-	// name a page of a space they aren't in.
-	seers := map[Place][]string{}
+	// A key follows only where its user sees the new name (signed in:
+	// seesSignedIn): else it would name a page of a space they aren't in.
+	// spaces/ itself is no one's place and tells no one anything (what a
+	// watch of it lists is what its user sees below it): a watch of it
+	// follows for everyone.
 	for _, user := range wk.watchers() {
 		to := func(key string) (string, bool) {
 			n, ok := to(key)
 			if !ok {
 				return "", false
 			}
+			if strings.EqualFold(n, SpacesDir+"/") {
+				return n, true
+			}
 			probe := n
 			if strings.HasSuffix(n, "/") {
 				probe = n + "page"
 			}
-			p := wk.PlaceOf(probe)
-			if _, done := seers[p]; !done {
-				seers[p] = wk.PlaceSeers(p)
-			}
-			return n, slices.Contains(seers[p], user)
+			return n, wk.PlaceOf(probe).seesSignedIn(wk, user)
 		}
 		wk.changeWatches(user, func(w *Watched) bool {
 			changed := false
@@ -716,6 +717,31 @@ func (wk *Wiki) WatchesMoved(mover Asker, moves map[string]string, folder, newFo
 			return moveKeys(w.Seen, to) || changed
 		})
 	}
+}
+
+// seesSignedIn: the user of that name sees what is kept at p, or would
+// once they can sign in again: Sees, asked of an account that is disabled
+// or waits for approval as if it weren't, the settings' other facts about
+// them as they are (their groups, their role). So it is no more than they
+// see once back, and nothing to who isn't on a space's list (an admin
+// too). What a watch of theirs follows by (WatchesMoved), so it doesn't
+// stay on a page that is gone, which a page made under that name later
+// would take up.
+func (p Place) seesSignedIn(wk *Wiki, name string) bool {
+	s := wk.Settings()
+	u := s.Users[name]
+	if u == nil || !u.Disabled {
+		return p.Sees(wk, AsUser(name))
+	}
+	list, ok := p.members(wk)
+	if !ok {
+		return false
+	}
+	back, them := *s, *u
+	them.Disabled, them.Pending = false, false
+	back.Users = maps.Clone(s.Users)
+	back.Users[name] = &them
+	return membershipAs(list.roleIn(&back, name)).in()
 }
 
 // moveKeys: the entries of m under the keys to names, under their new
