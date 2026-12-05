@@ -1390,6 +1390,49 @@ func TestDeletedPagesReadWhatIsNew(t *testing.T) {
 	}
 }
 
+// A page renamed into another place is deleted in the one it left, a
+// rename inside one place is none, and hides an older deletion of the
+// name: read with the rest from what is new, judged by who the users are
+// as the list is asked (without users every page is in one place).
+func TestAPageMovedToAnotherPlaceIsDeletedThere(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	wk := wikitest.New(t, nil)
+	wk.Cfg.GitEnabled = true
+	wk.GitSetup()
+	g := gitWrites{t}
+	list := func() []string {
+		var out []string
+		for _, p := range wk.ListDeletedPages() {
+			out = append(out, p.Slug+": "+p.Title)
+		}
+		return out
+	}
+	for _, slug := range []string{"plans", "notes/a", "gone"} {
+		g.write(wk, slug+".md", "# "+slug+"\n")
+	}
+	g.remove(wk, "gone.md")
+	if got := list(); !reflect.DeepEqual(got, []string{"gone: gone"}) {
+		t.Fatalf("first: %q", got)
+	}
+	g.move(wk, "plans.md", "spaces/~alice/plans.md")
+	g.move(wk, "notes/a.md", "papers/a.md")
+	g.write(wk, "gone.md", "# gone again\n")
+	g.move(wk, "gone.md", "kept.md")
+	if got := list(); got != nil {
+		t.Errorf("without users, nothing left its place: %q", got)
+	}
+	wikitest.WithUsers(t, wk, "alice")
+	if got := list(); !reflect.DeepEqual(got, []string{"plans: plans"}) {
+		t.Errorf("with users: %q", got)
+	}
+	g.move(wk, "spaces/~alice/plans.md", "plans.md")
+	if got := list(); !reflect.DeepEqual(got, []string{"spaces/~alice/plans: plans"}) {
+		t.Errorf("moved back: %q", got)
+	}
+}
+
 // Zonewiki writes the commit-graph, with the paths each commit changed, when it
 // packs, and at the start for a wiki that has none (git's own maintenance,
 // which would write it, is off): a log of one path asks its filters.

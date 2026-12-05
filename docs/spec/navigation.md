@@ -113,12 +113,14 @@ It updates 80ms after the highlight settles.
 
 **`/page/_deleted`** — special auto-generated page listing all pages that exist in git history but not on disk (deleted pages), newest deletion first.
 Each entry shows title, slug, deletion date, and a one-click Restore button that calls `POST /restore/<slug>/<sha>` with the commit before the deletion, whose version it brings back (the deleting commit has no text of the page).
+A page moved to another space is listed in the space it left, as a deleted page there (What those left out keep in `docs/spec/users.md`); a rename inside one space is not.
 A page deleted in `private/<user>/` or `groups/<group>/` before `spaces/` is listed to who is in the place it became, without Restore (`SeesPast`; History from before spaces/ in `docs/spec/users.md`).
 Only available when `cfg.GitEnabled`.
 Navigating to a deleted page's URL directly also shows a restore prompt instead of redirecting to the editor.
 It is in the search modal as "Deleted Pages" (Built-in pages, above).
 
 The list is read from the whole history once after Zonewiki starts (every commit, which takes seconds in a long one), and after that only from what was committed since (`ListDeletedPages`; a history rewritten is read anew); the titles, from each page's last version, are asked of git in one call and kept.
+It keeps each name's latest delete or rename (git finds the renames either way, to tell them from deletes), and whether a rename left its place is asked as the list is shown, so a change of the users counts at once; a name's later rename inside its place hides an older delete of it.
 
 ---
 

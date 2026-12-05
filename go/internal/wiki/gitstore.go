@@ -1721,10 +1721,23 @@ func (wk *Wiki) UncommittedEntries() []UncommittedFile {
 type DeletedPage struct {
 	Slug, Title, Sha, Date string
 	Parent                 string // the commit before the deletion, which has the page's last text: what Restore brings back
+	// to: the page the commit Sha renamed it to ("" for a delete): a move
+	// to another place is a delete in the place it left, a rename inside
+	// one place none (movedOut).
+	to string
+}
+
+// movedOut: the page p went away from its place: deleted, or renamed into
+// another place, as the history reads the two names (HistoryPlaceOf: a
+// page of private/<user>/ that became spaces/~<user>/ stayed with its
+// user); judged as it is asked, so a change of the users counts at once.
+func (wk *Wiki) movedOut(p DeletedPage) bool {
+	return p.to == "" || wk.HistoryPlaceOf(p.Slug) != wk.HistoryPlaceOf(p.to)
 }
 
 // ListDeletedPages: the deleted pages (not on disk now), newest deletion
-// first.
+// first; a page moved to another place is deleted in the one it left
+// (movedOut).
 func (wk *Wiki) ListDeletedPages() []DeletedPage {
 	if !wk.Cfg.GitEnabled {
 		return nil
@@ -1760,7 +1773,7 @@ func (wk *Wiki) ListDeletedPages() []DeletedPage {
 	existing := wk.SlugSet()
 	var out []DeletedPage
 	for _, p := range wk.deletions.pages {
-		if !existing[p.Slug] {
+		if !existing[p.Slug] && wk.movedOut(p) {
 			out = append(out, p)
 		}
 	}
@@ -1768,11 +1781,17 @@ func (wk *Wiki) ListDeletedPages() []DeletedPage {
 	return out
 }
 
-// readDeletions: the pages deleted in the commits of revs (git log's
-// range), each slug's latest deletion only, newest first, with the commit
-// before it (DeletedPage.Parent: its tree has the last text).
+// readDeletions: the pages deleted or renamed in the commits of revs
+// (git log's range, renames found as git finds them), each slug's latest
+// such commit only, newest first, with the commit before it
+// (DeletedPage.Parent: its tree has the last text) and, for a rename, the
+// name it went to (DeletedPage.to): whether that left the page's place is
+// asked as the list is (movedOut). A slug's latest rename inside its
+// place hides an older deletion of it: the page went on under the new
+// name. The same walk of the history as deletions alone took: git finds
+// the renames to tell them from deletions either way.
 func (wk *Wiki) readDeletions(revs string) ([]DeletedPage, bool) {
-	r := wk.RunGit("log", "--diff-filter=D", "--format=%x1e%H\t%P\t%as", "--name-only", "-z", revs)
+	r := wk.RunGit("log", "-M", "--diff-filter=DR", "--format=%x1e%H\t%P\t%as", "--name-status", "-z", revs)
 	if r.Code != 0 {
 		return nil, false
 	}
@@ -1783,7 +1802,14 @@ func (wk *Wiki) readDeletions(revs string) ([]DeletedPage, bool) {
 		if parent == "" {
 			continue
 		}
-		for _, name := range record.Fields {
+		// -z --name-status: a status, then its path, or a rename's two.
+		for f := record.Fields; len(f) >= 2; {
+			name, to := f[1], ""
+			if strings.HasPrefix(f[0], "R") && len(f) >= 3 {
+				to, f = f[2], f[3:]
+			} else {
+				f = f[2:]
+			}
 			if !strings.HasSuffix(name, ".md") || strings.HasPrefix(name, ".") {
 				continue
 			}
@@ -1792,7 +1818,7 @@ func (wk *Wiki) readDeletions(revs string) ([]DeletedPage, bool) {
 				continue
 			}
 			seen[slug] = true
-			out = append(out, DeletedPage{Slug: slug, Sha: sha, Date: date, Parent: parent})
+			out = append(out, DeletedPage{Slug: slug, Sha: sha, Date: date, Parent: parent, to: strings.TrimSuffix(to, ".md")})
 		}
 	}
 	return out, true

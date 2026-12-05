@@ -522,6 +522,110 @@ def test_a_page_moved_to_fewer_people_takes_its_files_there_not_to_everyone(clie
     assert client.get("/spaces/~alice/_assets/photo.png", headers=HOST).status_code == 404
 
 
+# ── What the space it left keeps ────────────────────────────────────────────
+
+def deleted_pages(client):
+    """The slugs Deleted Pages lists to the signed-in user, each with its
+    Restore form's address ("" for none)."""
+    body = client.get("/page/_deleted", headers=HOST).get_data(as_text=True)
+    rows = re.findall(r'<span class="note-date">([^<]*) &middot; [^<]*</span></span>(?:<form method="post" action="([^"]*)")?', body)
+    return {html.unescape(slug): html.unescape(action) for slug, action in rows}
+
+
+def deleted_body(client):
+    """Deleted Pages as the signed-in user reads it, the ids each answer
+    makes anew left out."""
+    return re.sub(r"\b[0-9a-f]{32}\b", "…", client.get("/page/_deleted", headers=HOST).get_data(as_text=True))
+
+
+def test_a_page_moved_out_is_in_the_deleted_pages_of_the_space_it_left(client, wiki):
+    """The main space's people who aren't in dev find plans in Deleted
+    Pages, and bring its last version back at the old name as a page of its
+    own, while the moved page stays where it went; nothing there names
+    where it went."""
+    assert moved(client, "plans", "spaces/dev/plans").status_code == 302
+    client.post("/api/save/spaces/dev/plans", data={"content": "# Plans\n\nOnly dev reads this now.\n"}, headers=HOST)
+    sign_in(client, "bob")
+    pages = deleted_pages(client)
+    assert pages.get("plans", "").startswith("/restore/plans/"), pages
+    body = client.get("/page/_deleted", headers=HOST).get_data(as_text=True)
+    assert "spaces/dev" not in body and "Only dev" not in body
+    last = client.get(pages["plans"].replace("/restore/", "/revision/"), headers=HOST).get_data(as_text=True)
+    assert "The first version" in last and "spaces/dev" not in last and "Only dev" not in last
+    assert client.post(pages["plans"], headers=HOST).headers["Location"] == "/page/plans"
+    assert (wiki / "plans.md").read_text() == "# Plans\n\nThe first version.\n"
+    assert "Only dev reads this now" in (wiki / "spaces/dev/plans.md").read_text()
+    assert "plans" not in deleted_pages(client)
+
+
+def test_a_page_moved_between_spaces_is_deleted_only_in_the_one_it_left(client, wiki):
+    """run moved from ops to dev: bob, in ops alone, finds it in Deleted
+    Pages and restores it, not told where it went; carol, in dev alone,
+    reads Deleted Pages as if nothing had moved."""
+    sign_in(client, "carol")
+    before = deleted_body(client)
+    sign_in(client, "alice")
+    assert moved(client, "spaces/ops/run", "spaces/dev/run").status_code == 302
+    assert "spaces/ops/run" in deleted_pages(client)    # alice is in both: ops lost it
+    sign_in(client, "carol")
+    assert deleted_body(client) == before
+    sign_in(client, "bob")
+    pages = deleted_pages(client)
+    assert pages.get("spaces/ops/run", "").startswith("/restore/spaces/ops/run/"), pages
+    assert "spaces/dev" not in client.get("/page/_deleted", headers=HOST).get_data(as_text=True)
+    assert client.post(pages["spaces/ops/run"], headers=HOST).headers["Location"] == "/page/spaces/ops/run"
+    assert (wiki / "spaces/ops/run.md").read_text() == "# Run\n" and (wiki / "spaces/dev/run.md").exists()
+
+
+def test_a_folder_moved_out_lists_each_page(client, wiki):
+    """A folder's move lists every page it took, and so does a folder made
+    the top of a space (Make this a space…: notes/ becomes spaces/dev/)."""
+    out = mcp(client, "alice", "rename_page", slug="notes/", new_slug="spaces/dev/notes")
+    mcp(client, "alice", "rename_page", slug="notes/", new_slug="spaces/dev/notes", confirm=confirm_of(out))
+    assert (wiki / "spaces/dev/notes/a.md").exists()
+    sign_in(client, "bob")
+    assert {"notes/a", "notes/b"} <= set(deleted_pages(client))
+    for page in ("foo/a.md", "foo/b.md"):
+        (wiki / page).parent.mkdir(parents=True, exist_ok=True)
+        (wiki / page).write_text("# Page\n")
+    git(wiki, "add", "-A")
+    git(wiki, "commit", "-qm", "foo")
+    out = mcp(client, "alice", "rename_page", slug="foo/", new_slug="spaces/dev")
+    out = mcp(client, "alice", "rename_page", slug="foo/", new_slug="spaces/dev", confirm=confirm_of(out))
+    assert (wiki / "spaces/dev/a.md").exists() and (wiki / "spaces/dev/b.md").exists(), out
+    assert {"foo/a", "foo/b"} <= set(deleted_pages(client))
+
+
+def test_a_page_moved_out_of_a_personal_space_is_deleted_for_its_user_alone(client, wiki):
+    client.post("/api/save/spaces/~alice/draft", data={"content": "# Draft\n\nHers.\n"}, headers=HOST)
+    assert moved(client, "spaces/~alice/draft", "spaces/dev/draft").status_code == 302
+    assert "spaces/~alice/draft" in deleted_pages(client)
+    for who in ("carol", "bob"):
+        sign_in(client, who)
+        assert "~alice" not in client.get("/page/_deleted", headers=HOST).get_data(as_text=True), who
+
+
+def test_a_rename_inside_one_space_is_no_delete(client, wiki):
+    assert rename(client, "plans", "plans-old").status_code == 302
+    assert "Renamed page" in mcp(client, "alice", "rename_page", slug="spaces/dev/roadmap", new_slug="spaces/dev/road")
+    out = mcp(client, "alice", "rename_page", slug="notes/", new_slug="papers")
+    assert (wiki / "papers/a.md").exists(), out
+    pages = deleted_pages(client)
+    assert not {"plans", "spaces/dev/roadmap", "notes/a", "notes/b"} & set(pages), pages
+
+
+def test_a_page_back_or_made_again_at_its_old_name_is_not_deleted(client, wiki):
+    """A page moved away and back is where it was; one moved away and made
+    anew at the old name is there too: neither is listed."""
+    assert moved(client, "plans", "spaces/dev/plans").status_code == 302
+    assert "plans" in deleted_pages(client)
+    assert moved(client, "spaces/dev/plans", "plans").status_code == 302
+    assert "plans" not in deleted_pages(client) and "spaces/dev/plans" in deleted_pages(client)
+    assert moved(client, "spaces/ops/run", "spaces/dev/run").status_code == 302
+    assert client.post("/api/save/spaces/ops/run", data={"content": "# Run\n\nA new one.\n"}, headers=HOST).status_code == 200
+    assert "spaces/ops/run" not in deleted_pages(client)
+
+
 # ── New pages ───────────────────────────────────────────────────────────────
 
 def test_a_link_to_a_page_that_isnt_there_offers_its_space_where_she_writes(client, wiki):

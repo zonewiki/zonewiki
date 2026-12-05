@@ -1736,6 +1736,9 @@ Move to wiki comes back the same way (`promote_to`), filled in with that name; n
 An assistant is told the question in the refusal of its first try ("Not moved: … call again with confirm="spaces/dev/plans#3fa1c2d4e5f6" …"), and passes that exact value with the second.
 
 **What those left out keep** is what they had: the page's history is read by its path, so its versions up to the move are theirs to read (and a link to it on a page they see is plain text from then on); nothing written after reaches them.
+**The space it left lists it in Deleted Pages**, as a deleted page (`ListDeletedPages`: a rename into another place, as the history reads the two names, `HistoryPlaceOf`; a folder's move lists each page): whoever writes there restores the version that space last had, at the old name, as a page of its own, while the moved page stays where it went.
+The line names the old name alone, and is shown to who sees the old name's past (`SeesPast`), so a member of only the space it entered finds nothing of it there.
+A rename inside one place is no delete, nor was the move into `spaces/` (`private/alice/x` became `spaces/~alice/x`, still hers), and a page moved back, or made anew at the old name, is there again and not listed.
 
 ### Why moves are ruled so
 

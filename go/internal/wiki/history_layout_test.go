@@ -77,10 +77,22 @@ var oldLayoutBefore = map[string]struct {
 		"Rename groups/dev/out to notes/out | Create groups/dev/out | Rename private/alice/moved to notes/moved | Create private/alice/moved | Create notes/shared | Create Private/Alice/caps | Delete groups/dev/gone | Create groups/dev/gone | Update groups/dev/plan | Create groups/dev/plan | Delete private/alice/old | Create private/alice/old | Update private/alice/diary | Create private/alice/diary"},
 }
 
+// oldLayoutMovedOut: the pages each asker finds in Deleted Pages beside
+// the old rule's (oldLayoutBefore), as a page that left its place is
+// deleted there (docs/spec/spaces.md, What the space it left keeps): the
+// renames of groups/dev/out and private/alice/moved to the main space
+// left dev and alice's own place, the places those folders became.
+var oldLayoutMovedOut = map[string]string{
+	"alice": "groups/dev/out private/alice/moved", "vera": "groups/dev/out",
+	"alice without her private place": "groups/dev/out", "alice given only artemis": "private/alice/moved",
+	"alice given only dev": "groups/dev/out private/alice/moved",
+}
+
 // Every asker reads of the history from before spaces/ what they read
 // before the folders moved: the files, a page's versions (the moved page's
 // from before the move too, and one deleted before it under its old
-// name), the deleted pages and Changes with each commit's message, the
+// name), the deleted pages (and those that left their place since:
+// oldLayoutMovedOut) and Changes with each commit's message, the
 // old paths named to who reads them and hidden from everyone else.
 func TestTheHistoryBeforeSpacesIsReadAsBefore(t *testing.T) {
 	wk := wikitest.OldLayout(t)
@@ -124,8 +136,10 @@ func TestTheHistoryBeforeSpacesIsReadAsBefore(t *testing.T) {
 			}
 		}
 		slices.Sort(deleted)
-		if got := strings.Join(deleted, " "); got != before.deleted {
-			t.Errorf("%s: deleted pages %q, want %q", a.name, got, before.deleted)
+		wantDeleted := strings.Fields(before.deleted + " " + oldLayoutMovedOut[a.name])
+		slices.Sort(wantDeleted)
+		if got, want := strings.Join(deleted, " "), strings.Join(wantDeleted, " "); got != want {
+			t.Errorf("%s: deleted pages %q, want %q", a.name, got, want)
 		}
 		var msgs []string
 		for _, e := range wk.WikiChanges(a.a, wiki.ChangesOf{}, 100) {

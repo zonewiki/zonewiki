@@ -152,6 +152,7 @@ More about assistants and what they may do is in [AI assistants](assistants.md).
 A deleted page stays in the history.
 To bring one back, open **Deleted Pages** from the search dialog (Ctrl+P).
 It lists every deleted page, most recently deleted first, with its name and the day it was deleted.
+A page moved to another space is listed too, in the space it left: those who write there can bring back the version they last had, as a page of its own.
 
 - Click a page's title to read its last version.
 - Click **Restore** to bring it back as it was.

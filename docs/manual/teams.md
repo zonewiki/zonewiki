@@ -245,7 +245,7 @@ A plain rename into another place works too: Zonewiki says who will see the page
 So does **Move to wiki** for a note that leaves your private folder.
 
 Links to it anywhere else, also in the space it left, keep the old name and lead nowhere: nobody there learns where it went, and nothing is written in a space you may not be in ([Links](../spec/editor.md#links)).
-Those left out keep the versions up to the move in the history.
+Those left out keep the versions up to the move in the history, and find the page in **Deleted Pages**, from where whoever writes in the space it left can bring back its last version there as a separate page ([Deleted pages](history.md#deleted-pages)).
 [The full rules](../spec/users.md#who-may-move-a-page-to-another-space) are in the spec.
 
 ## Assigning tasks
