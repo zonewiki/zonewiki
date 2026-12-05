@@ -83,7 +83,8 @@ func (wk *Wiki) MakeReady(format int) {
 	if wk.Settings().Users != nil {
 		_, _ = wk.mixedPast() // the past of the tasks' files kept apart, before anything is committed there
 	}
-	wk.MendTaskFiles() // a task's files outside its space's folder go there (taskfilespast.go)
+	wk.MendTaskFiles()    // a task's files outside its space's folder go there (taskfilespast.go)
+	wk.DropStagedCopies() // a moved page's copies its move left unplaced (moveuploads.go)
 	wk.ensureHomePage()
 	wk.cleanLeftDrafts()
 	wk.clearImports() // what waited when Zonewiki stopped (imports.go)

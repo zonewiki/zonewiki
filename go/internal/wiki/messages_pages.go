@@ -78,6 +78,7 @@ const (
 	msgMoveUploadInTheWay   message = "“%s” can't take the files it shows along: %s is in the way there. Nothing was moved"
 	msgMoveUploadUnreadable message = "“%s” can't take the files it shows along: %s can't be read. Nothing was moved"
 	msgMoveUploadNotWritten message = "nothing was moved: “%s” can't take the files it shows along, %s can't be written there"
+	msgMovedPageNotWritten  message = "nothing was moved: “%s” can't be written where it goes, with its links to the files it takes along"
 )
 
 // Renaming a tag (CheckTagRename).

@@ -112,7 +112,10 @@ func TestAMovesCopiesAreStreamedNotHeld(t *testing.T) {
 		putFile(t, wk, "_assets/"+name, append([]byte(name), big...))
 		text.WriteString("[f](/_assets/" + name + ")\n")
 	}
-	putFile(t, wk, "spaces/dev/_assets/f00.bin", append([]byte("f00.bin"), big...)) // the same bytes, there already
+	// A file of 16 MiB there already with the same bytes: compared, not read whole.
+	huge := append([]byte("f00.bin"), bytes.Repeat(big, 16)...)
+	putFile(t, wk, "_assets/f00.bin", huge)
+	putFile(t, wk, "spaces/dev/_assets/f00.bin", huge)
 	putFile(t, wk, "x.md", []byte(text.String()))
 	var before, after runtime.MemStats
 	runtime.GC()
@@ -121,10 +124,11 @@ func TestAMovesCopiesAreStreamedNotHeld(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	written, err := shareUploads(plan)
+	staged, err := shareUploads(plan)
 	if err != nil {
 		t.Fatal(err)
 	}
+	written := staged.place()
 	runtime.ReadMemStats(&after)
 	if got := after.TotalAlloc - before.TotalAlloc; got > 8<<20 {
 		t.Errorf("%d MiB taken for %d files", got>>20, len(written))
@@ -154,5 +158,100 @@ func TestAnEndWhoseFilesCantGoIsRefusedBeforeItsQuestion(t *testing.T) {
 	}
 	if pe, ok := RefusalOf(err); !ok || !strings.Contains(pe.Error(), "spaces/shed/_assets is in the way") {
 		t.Errorf("refused with %v", err)
+	}
+}
+
+// Every form the wiki serves as a link to an upload of the space a page
+// leaves is pointed at its copy, what follows the name kept: markdown's
+// links and images (with a title, in angle brackets, with spaces in the
+// name), a reference, HTML attributes quoted or not and each address of a
+// srcset, a ?query or a #fragment after the name, and the wiki's own
+// address before it (base-url); another site's stays as written.
+func TestEveryFormOfAnUploadsLinkIsPointedAtItsCopy(t *testing.T) {
+	wk := moveWiki(t)
+	wk.Settings().BaseURL = "https://wiki.example.org"
+	for _, f := range []string{"a.png", "b.png", "doc.pdf", "My Deck.pdf"} {
+		putFile(t, wk, "_assets/"+f, []byte(f))
+	}
+	for text, want := range map[string]string{
+		"![a](/_assets/a.png)\n":                                 "![a](/spaces/dev/_assets/a.png)\n",
+		"![a](/_assets/a.png \"t\")\n":                           "![a](/spaces/dev/_assets/a.png \"t\")\n",
+		"[a](</_assets/a.png>)\n":                                "[a](</spaces/dev/_assets/a.png>)\n",
+		"<img src=\"/_assets/a.png\">\n":                         "<img src=\"/spaces/dev/_assets/a.png\">\n",
+		"<a href='/_assets/a.png'>a</a>\n":                       "<a href='/spaces/dev/_assets/a.png'>a</a>\n",
+		"[x]: /_assets/a.png\n\n[x]\n":                           "[x]: /spaces/dev/_assets/a.png\n\n[x]\n",
+		"| h |\n|---|\n| ![a](/_assets/a.png) |\n":               "| h |\n|---|\n| ![a](/spaces/dev/_assets/a.png) |\n",
+		"<img src=/_assets/a.png>\n":                             "<img src=/spaces/dev/_assets/a.png>\n",
+		"[p](/_assets/doc.pdf#page=2)\n":                         "[p](/spaces/dev/_assets/doc.pdf#page=2)\n",
+		"[v](/_assets/a.png?v=2)\n":                              "[v](/spaces/dev/_assets/a.png?v=2)\n",
+		"[Deck](</_assets/My Deck.pdf>)\n":                       "[Deck](</spaces/dev/_assets/My%20Deck.pdf>)\n",
+		"[Deck](/_assets/My Deck.pdf)\n":                         "[Deck](/spaces/dev/_assets/My%20Deck.pdf)\n",
+		"[Deck](/_assets/My%20Deck.pdf)\n":                       "[Deck](/spaces/dev/_assets/My%20Deck.pdf)\n",
+		"<img srcset=\"/_assets/a.png 1x,/_assets/b.png 2x\">\n": "<img srcset=\"/spaces/dev/_assets/a.png 1x,/spaces/dev/_assets/b.png 2x\">\n",
+		"[w](https://wiki.example.org/_assets/a.png)\n":          "[w](https://wiki.example.org/spaces/dev/_assets/a.png)\n",
+		"[r](https://example.com/go?to=/_assets/a.png)\n":        "[r](https://example.com/go?to=/_assets/a.png)\n",
+		"[o](https://example.com/_assets/a.png)\n":               "[o](https://example.com/_assets/a.png)\n",
+		"`/_assets/a.png`\n":                                     "`/_assets/a.png`\n",
+	} {
+		putFile(t, wk, "x.md", []byte(text))
+		plan, err := wk.planUploads(map[string]string{"x": "spaces/dev/x"})
+		if out := takenText(plan, "x", wk.PlaceOf("x"), wk.PlaceOf("spaces/dev/x"), text); err != nil || out != want {
+			t.Errorf("%q became %q, want %q (copies %q, %v)", text, out, want, copiesSaid(plan), err)
+		}
+	}
+}
+
+// A move stopped after its copies were written (its write refused, or
+// what is done first failing) takes away what it made for them, the
+// folder too.
+func TestAMoveStoppedAfterItsCopiesLeavesNoFolder(t *testing.T) {
+	wk := moveWiki(t)
+	putFile(t, wk, "_assets/a.png", []byte("a"))
+	putFile(t, wk, "x.md", []byte("# X\n\n![a](/_assets/a.png)\n"))
+	from := filepath.Join(wk.Cfg.Data, "x.md")
+	to := filepath.Join(wk.Cfg.Data, "spaces/dev/x2.md")
+	_, _, _, err := wk.moveWithLinks(AsUser("alice"), [][2]string{{from, to}}, map[string]string{"x": "spaces/dev/x2"},
+		map[string]string{"spaces/dev/x2": to}, func() error { return errors.New("stop") })
+	if err == nil {
+		t.Fatal("not stopped")
+	}
+	if Exists(filepath.Join(wk.Cfg.Data, "spaces/dev/_assets")) {
+		t.Error("the folder made for the copies is left")
+	}
+}
+
+// A copy is served only once its move is made: written under a name no
+// upload has (a dot file), put in place after; and what a move cut off
+// left so is taken away at a start, nothing else.
+func TestACopyIsServedOnlyOnceItsMoveIsMade(t *testing.T) {
+	wk := moveWiki(t)
+	putFile(t, wk, "_assets/a.png", []byte("a"))
+	putFile(t, wk, "x.md", []byte("![a](/_assets/a.png)\n"))
+	plan, err := wk.planUploads(map[string]string{"x": "spaces/dev/x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	staged, err := shareUploads(plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dev := wk.PlaceOf("spaces/dev/x")
+	if p, _ := wk.UploadPath(dev, "a.png"); Exists(p) {
+		t.Error("the copy is there before the move is made")
+	}
+	if _, ok := wk.UploadPath(dev, stagingPrefix+"a.png"); ok {
+		t.Error("the staged copy is an upload's name")
+	}
+	if placed := staged.place(); len(placed) != 1 || Exists(filepath.Join(filepath.Dir(placed[0]), stagingPrefix+"a.png")) {
+		t.Errorf("placed %q", placed)
+	}
+	putFile(t, wk, "spaces/dev/_assets/"+stagingPrefix+"b.png", []byte("b"))
+	putFile(t, wk, "_assets/"+stagingPrefix+"c.png", []byte("c"))
+	wk.DropStagedCopies()
+	for rel, want := range map[string]bool{"spaces/dev/_assets/" + stagingPrefix + "b.png": false,
+		"_assets/" + stagingPrefix + "c.png": false, "spaces/dev/_assets/a.png": true, "_assets/a.png": true} {
+		if Exists(filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))) != want {
+			t.Errorf("%s there: %v", rel, !want)
+		}
 	}
 }

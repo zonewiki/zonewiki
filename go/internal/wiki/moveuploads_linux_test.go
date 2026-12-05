@@ -1,5 +1,8 @@
 package wiki
 
+// Moves whose writes fail part way: a file size limit makes a write fail
+// as a full disk would, for root too (who writes into a read-only folder).
+
 import (
 	"errors"
 	"flag"
@@ -12,55 +15,73 @@ import (
 	"testing"
 )
 
-// A copy that fails as it is written (a file larger than the process may
-// write, as a full disk would refuse it, for root too) stops the move:
-// the page stays where it was, no copy and no folder is left in the space
-// it would enter, nothing is committed, and the mover is told which copy
-// failed, as that space names it.
-func TestACopyThatFailsStopsTheMoveWithNothingWritten(t *testing.T) {
-	wk, _ := gitMoveWiki(t)
-	putFile(t, wk, "_assets/a.png", []byte("a"))
-	// The limit is above what the test binary's own log holds (go test
-	// writes it while the test runs), the file above the limit, sparse.
+// writeLimit: a size no file may grow past while limitWrites holds,
+// above what the test binary's own log holds (go test writes it while the
+// test runs).
+func writeLimit() int64 {
 	limit := int64(1 << 20)
 	if f := flag.Lookup("test.testlogfile"); f != nil && f.Value.String() != "" {
 		if st, err := os.Stat(f.Value.String()); err == nil {
 			limit += st.Size()
 		}
 	}
-	putFile(t, wk, "_assets/b.bin", nil)
-	if err := os.Truncate(filepath.Join(wk.Cfg.Data, "_assets/b.bin"), limit+1<<20); err != nil {
-		t.Fatal(err)
-	}
-	putFile(t, wk, "x.md", []byte("# X\n\n![a](/_assets/a.png) [b](/_assets/b.bin)\n"))
-	if err := wk.GitCommit("alice", "Files", wk.Cfg.Data); err != nil {
-		t.Fatal(err)
-	}
-	head := func() string {
-		out, err := exec.Command("git", "-C", wk.Cfg.Data, "rev-parse", "HEAD").Output()
-		if err != nil {
-			t.Fatal(err)
-		}
-		return string(out)
-	}
-	before := head()
-	alice := AsUser("alice")
-	yes := yesTo(wk, alice, "x", "spaces/dev/moved")
+	return limit
+}
 
+// limitWrites runs f with no file of the process growing past limit: a
+// write past it fails (EFBIG) instead of ending the process.
+func limitWrites(t *testing.T, limit int64, f func()) {
+	t.Helper()
 	var was syscall.Rlimit
 	if err := syscall.Getrlimit(syscall.RLIMIT_FSIZE, &was); err != nil {
 		t.Fatal(err)
 	}
-	signal.Ignore(syscall.SIGXFSZ) // a write past the limit fails (EFBIG) instead of ending the process
+	signal.Ignore(syscall.SIGXFSZ)
+	defer signal.Reset(syscall.SIGXFSZ)
 	if err := syscall.Setrlimit(syscall.RLIMIT_FSIZE, &syscall.Rlimit{Cur: uint64(limit), Max: was.Max}); err != nil {
 		t.Skip("the size of a file can't be limited here:", err)
 	}
-	_, _, err := wk.RenamePageOp(alice, "x", "spaces/dev/moved", "", yes)
-	if err := syscall.Setrlimit(syscall.RLIMIT_FSIZE, &was); err != nil {
+	defer func() { _ = syscall.Setrlimit(syscall.RLIMIT_FSIZE, &was) }()
+	f()
+}
+
+// gitOf: what git says in the wiki, asked args.
+func gitOf(t *testing.T, wk *Wiki, args ...string) string {
+	t.Helper()
+	out, err := exec.Command("git", append([]string{"-C", wk.Cfg.Data}, args...)...).CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %v: %v %s", args, err, out)
+	}
+	return string(out)
+}
+
+// sparseFile: a file at rel in the wiki of size bytes that takes no room.
+func sparseFile(t *testing.T, wk *Wiki, rel string, size int64) {
+	t.Helper()
+	putFile(t, wk, rel, nil)
+	if err := os.Truncate(filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel)), size); err != nil {
 		t.Fatal(err)
 	}
-	signal.Reset(syscall.SIGXFSZ)
+}
 
+// A copy that fails as it is written stops the move: the page stays where
+// it was, no copy and no folder is left in the space it would enter,
+// nothing is committed, and the mover is told which copy failed, as that
+// space names it.
+func TestACopyThatFailsStopsTheMoveWithNothingWritten(t *testing.T) {
+	wk, _ := gitMoveWiki(t)
+	limit := writeLimit()
+	putFile(t, wk, "_assets/a.png", []byte("a"))
+	sparseFile(t, wk, "_assets/b.bin", limit+1<<20)
+	putFile(t, wk, "x.md", []byte("# X\n\n![a](/_assets/a.png) [b](/_assets/b.bin)\n"))
+	if err := wk.GitCommit("alice", "Files", wk.Cfg.Data); err != nil {
+		t.Fatal(err)
+	}
+	before := gitOf(t, wk, "rev-parse", "HEAD")
+	alice := AsUser("alice")
+	yes := yesTo(wk, alice, "x", "spaces/dev/moved")
+	var err error
+	limitWrites(t, limit, func() { _, _, err = wk.RenamePageOp(alice, "x", "spaces/dev/moved", "", yes) })
 	var we *WriteError
 	if !errors.As(err, &we) || !strings.Contains(err.Error(), "spaces/dev/_assets/b.bin can't be written there") ||
 		strings.Contains(err.Error(), wk.Cfg.Data) {
@@ -72,7 +93,82 @@ func TestACopyThatFailsStopsTheMoveWithNothingWritten(t *testing.T) {
 	if Exists(filepath.Join(wk.Cfg.Data, "spaces/dev/_assets")) {
 		t.Error("copies, or their folder, left in dev")
 	}
-	if head() != before {
+	if gitOf(t, wk, "rev-parse", "HEAD") != before {
 		t.Error("something was committed")
+	}
+}
+
+// A folder's move whose third page's copy fails: the copies of the first
+// two go again, a file of the same bytes that was there and its folder
+// stay, the pages' texts are as they were, and nothing is committed or
+// left outside git.
+func TestAFolderMoveWhoseLastCopyFailsLeavesAllAsItWas(t *testing.T) {
+	wk, _ := gitMoveWiki(t)
+	limit := writeLimit()
+	putFile(t, wk, "_assets/a.png", []byte("a"))
+	putFile(t, wk, "spaces/dev/_assets/a.png", []byte("a")) // there already, the same bytes
+	putFile(t, wk, "_assets/b.png", []byte("b"))
+	sparseFile(t, wk, "_assets/c.bin", limit+1<<20)
+	texts := map[string]string{"proj/a.md": "# A\n\n![a](/_assets/a.png)\n", "proj/b.md": "# B\n\n![b](/_assets/b.png)\n",
+		"proj/c.md": "# C\n\n[c](/_assets/c.bin)\n"}
+	for rel, s := range texts {
+		putFile(t, wk, rel, []byte(s))
+	}
+	if err := wk.GitCommit("alice", "Files", wk.Cfg.Data); err != nil {
+		t.Fatal(err)
+	}
+	head := gitOf(t, wk, "rev-parse", "HEAD")
+	alice := AsUser("alice")
+	yes := folderYes(wk, alice, "proj", "spaces/dev/proj")
+	var err error
+	limitWrites(t, limit, func() { _, _, _, err = wk.MoveFolderOp(alice, "proj", "spaces/dev/proj", "", yes) })
+	if err == nil {
+		t.Fatal("moved")
+	}
+	if st := gitOf(t, wk, "status", "--porcelain", "--untracked-files=all"); strings.TrimSpace(st) != "" {
+		t.Errorf("left outside git: %s", st)
+	}
+	if gitOf(t, wk, "rev-parse", "HEAD") != head {
+		t.Error("committed")
+	}
+	if !Exists(filepath.Join(wk.Cfg.Data, "spaces/dev/_assets/a.png")) {
+		t.Error("a file that was there is gone")
+	}
+	for rel, s := range texts {
+		if got, _ := os.ReadFile(filepath.Join(wk.Cfg.Data, rel)); string(got) != s {
+			t.Errorf("%s now %q", rel, got)
+		}
+	}
+}
+
+// A moved page that can't be written where it goes, with its links at its
+// copies, takes the move back: the page where it was, as it was, no copy
+// committed or left, and the mover told which page.
+func TestAMovedPageThatCantBeWrittenTakesTheMoveBack(t *testing.T) {
+	wk, _ := gitMoveWiki(t)
+	limit := writeLimit()
+	putFile(t, wk, "_assets/a.png", []byte("a"))
+	text := "# X\n\n![a](/_assets/a.png)\n\n" + strings.Repeat("x", int(limit+1<<20)) + "\n"
+	putFile(t, wk, "x.md", []byte(text))
+	if err := wk.GitCommit("alice", "Files", wk.Cfg.Data); err != nil {
+		t.Fatal(err)
+	}
+	head := gitOf(t, wk, "rev-parse", "HEAD")
+	alice := AsUser("alice")
+	yes := yesTo(wk, alice, "x", "spaces/dev/moved")
+	var err error
+	limitWrites(t, limit, func() { _, _, err = wk.RenamePageOp(alice, "x", "spaces/dev/moved", "", yes) })
+	var we *WriteError
+	if !errors.As(err, &we) || !strings.Contains(err.Error(), "“spaces/dev/moved” can't be written where it goes") {
+		t.Errorf("the mover is told %v", err)
+	}
+	if got, _ := os.ReadFile(filepath.Join(wk.Cfg.Data, "x.md")); string(got) != text {
+		t.Error("the page isn't where it was, as it was")
+	}
+	if Exists(filepath.Join(wk.Cfg.Data, "spaces/dev/moved.md")) || Exists(filepath.Join(wk.Cfg.Data, "spaces/dev/_assets")) {
+		t.Error("the page, a copy or its folder left in dev")
+	}
+	if gitOf(t, wk, "rev-parse", "HEAD") != head || strings.TrimSpace(gitOf(t, wk, "status", "--porcelain", "--untracked-files=all")) != "" {
+		t.Error("committed, or left outside git")
 	}
 }

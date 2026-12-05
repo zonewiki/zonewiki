@@ -70,6 +70,11 @@ type fileWrites struct {
 	// its writes leave, before its first write (SetAsideOp: two writes, two
 	// commits): not asked again here, against what a write before it left.
 	asked bool
+	// whole: a file that isn't mayFail failing takes the operation back as
+	// if it had been refused (err): the files written before it get their
+	// texts back, and the moves are taken back (a move's moved pages that
+	// must show their copies, moveWithLinks).
+	whole bool
 }
 
 // writeFiles is the one door every operation writes the wiki's pages
@@ -81,7 +86,8 @@ type fileWrites struct {
 // with nothing written (err). Then first, then the moves (one that fails
 // takes those made back, and the rest isn't done: err), then the files.
 // written: the files written or taken away; failed: why one wasn't (a
-// fileErr each), the first that isn't mayFail stopping the rest. Zonewiki's own writes (the
+// fileErr each), the first that isn't mayFail stopping the rest, or, for
+// a write that is whole, taking back all it did (err). Zonewiki's own writes (the
 // upgrade, a home made on a visit) don't come through here.
 func (wk *Wiki) writeFiles(user Asker, w fileWrites) (written []string, failed, err error) {
 	over := map[string]*string{}
@@ -106,21 +112,33 @@ func (wk *Wiki) writeFiles(user Asker, w fileWrites) (written []string, failed, 
 		}
 	}
 	defer func() { wk.forgetGuideReadings(slices.Collect(maps.Keys(over))) }() // once written, the moves' both ends too
+	var made []string                                                          // the folders the moves made, to go again when they are taken back
+	moveBack := func(upto int) {
+		for j := upto - 1; j >= 0; j-- { // nothing moved, as the refusals promise
+			if back := os.Rename(w.moves[j][1], w.moves[j][0]); back != nil {
+				Logf("moving %s back after a failed move: %v", w.moves[j][1], back)
+			}
+		}
+		for _, d := range made {
+			_ = os.Remove(d) // only when nothing else is in it
+		}
+	}
 	for i, m := range w.moves {
-		err := os.MkdirAll(filepath.Dir(m[1]), 0o777)
+		dir := filepath.Dir(m[1])
+		if !IsDir(dir) {
+			made = append([]string{dir}, made...)
+		}
+		err := os.MkdirAll(dir, 0o777)
 		if err == nil {
 			err = os.Rename(m[0], m[1])
 		}
 		if err != nil {
-			for j := i - 1; j >= 0; j-- { // nothing moved, as the refusals promise
-				if back := os.Rename(w.moves[j][1], w.moves[j][0]); back != nil {
-					Logf("moving %s back after a failed move: %v", w.moves[j][1], back)
-				}
-			}
+			moveBack(i)
 			return nil, nil, err
 		}
 	}
 	var errs []error
+	var before []fileWrite // for a whole write: what the files it wrote held
 	for _, f := range w.files {
 		var err error
 		if f.text == nil {
@@ -128,6 +146,9 @@ func (wk *Wiki) writeFiles(user Asker, w fileWrites) (written []string, failed, 
 				err = nil
 			}
 		} else {
+			if was, rerr := ReadText(f.path); w.whole && rerr == nil {
+				before = append(before, fileWrite{path: f.path, text: &was})
+			}
 			err = WriteText(f.path, *f.text)
 		}
 		if err == nil {
@@ -135,6 +156,12 @@ func (wk *Wiki) writeFiles(user Asker, w fileWrites) (written []string, failed, 
 			continue
 		}
 		errs = append(errs, &fileErr{f.path, err})
+		if !f.mayFail && w.whole {
+			back := slices.DeleteFunc(before, func(b fileWrite) bool { return !slices.Contains(written, b.path) })
+			_, _, _ = wk.writeFiles(user, fileWrites{files: back, asked: true})
+			moveBack(len(w.moves))
+			return nil, nil, &fileErr{f.path, err}
+		}
 		if !f.mayFail {
 			break
 		}

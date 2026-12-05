@@ -21,7 +21,7 @@ func TestTheKeptFoldersPatterns(t *testing.T) {
 		want string
 	}{
 		{"PrivateUploadRE", wiki.PrivateUploadRE, `^/(spaces)/([^/\\]+)/_assets/([^/\\]+)$`},
-		{"OwnUploadRE", wiki.OwnUploadRE, `(^|[\s("'<])/(?:(spaces/~?[a-z0-9-]+)/)?_assets/([^\s)"'<>/]+)`},
+		{"OwnUploadRE", wiki.OwnUploadRE, `(?:https?://[^\s()<>"'/]+)?/(?:(spaces/~?[a-z0-9-]+)/)?_assets/([^\s()"'<>/]+)`},
 		{"SpacedUploadRE", wiki.SpacedUploadRE, `(\]\()(/(?:spaces/~?[a-z0-9-]+/)?_assets/[^\n<>"]*?\.[A-Za-z0-9]{1,8})(\))`},
 		{"QuicknoteRE", wiki.QuicknoteRE, `^(?:spaces/~[a-z0-9-]+/)?(\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2})_(.+)$`},
 	} {

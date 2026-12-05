@@ -1820,16 +1820,19 @@ func (wk *Wiki) moveWithLinks(user Asker, pairs [][2]string, moves, paths map[st
 	}
 	written = append(written, wk.taskFilesRewritten(rewrite)...)
 	first = wk.othersFirst(user, first, wk.writtenBy(written))
-	if taken, err = shareUploads(plan); err != nil {
-		return nil, nil, nil, err
-	}
-	changed, failed, err := wk.writeFiles(user, fileWrites{moves: pairs, files: files, first: first})
+	// The moved pages that must be written come first: one that fails then
+	// stops the rest before any other page is written (writeFiles).
+	slices.SortStableFunc(files, func(a, b fileWrite) int { return cmpBool(!a.mayFail, !b.mayFail) })
+	staged, err := shareUploads(plan)
 	if err != nil {
-		for _, c := range taken {
-			_ = os.Remove(c) // nothing moved: the copies go too
-		}
 		return nil, nil, nil, err
 	}
+	changed, failed, err := wk.writeFiles(user, fileWrites{moves: pairs, files: files, first: first, whole: true})
+	if err != nil {
+		staged.drop() // nothing moved: what was made for the copies goes too
+		return nil, nil, nil, movedPageFailed(err, files, paths)
+	}
+	taken = staged.place()
 	tasks, err := wk.RenamePageRefs(rewrite)
 	for _, t := range tasks {
 		if !slices.Contains(changed, t) {
@@ -1837,6 +1840,36 @@ func (wk *Wiki) moveWithLinks(user Asker, pairs [][2]string, moves, paths map[st
 		}
 	}
 	return changed, taken, wk.linkErrors(user, append(errs, failed, err)), nil
+}
+
+// cmpBool: a before b where a is true and b isn't, for a sort.
+func cmpBool(a, b bool) int {
+	switch {
+	case a == b:
+		return 0
+	case a:
+		return -1
+	}
+	return 1
+}
+
+// movedPageFailed: err, a move's write's, as the mover is told it where
+// a moved page that must show its copies couldn't be written (a fileErr of
+// a file that isn't mayFail: writeFiles took the move back): which page,
+// by its new slug (paths), the cause in the log. Any other err as it is.
+func movedPageFailed(err error, files []fileWrite, paths map[string]string) error {
+	var fe *fileErr
+	if !errors.As(err, &fe) || !slices.ContainsFunc(files, func(f fileWrite) bool { return f.path == fe.path && !f.mayFail }) {
+		return err
+	}
+	slug := fe.path
+	for s, p := range paths {
+		if p == fe.path {
+			slug = s
+		}
+	}
+	Logf("a moved page can't be written where it goes, the move is taken back: %v", err)
+	return writeFailed(msgMovedPageNotWritten.With(slug).String(), errors.New("see Zonewiki's log"))
 }
 
 // movedText: what a move (moveWithLinks) writes of the page p: its links

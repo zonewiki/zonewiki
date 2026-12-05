@@ -1,0 +1,475 @@
+// What a page that moves to another space takes along of the uploads it
+// shows (docs/spec/users.md, Private uploads): copies of the files of the
+// space it leaves, worked out first without holding any file's bytes
+// (planUploads), written where nothing serves them while the move may
+// still stop (shareUploads), and put in place once it is made
+// (stagedCopies.place); the moved page's links at the copies (takenText).
+// Every form of link the wiki serves as an upload is found (uploadRefs).
+
+package wiki
+
+import (
+	"errors"
+	"io"
+	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"zonewiki/internal/mdtext"
+)
+
+// uploadPlan: what the pages of a move take along of the uploads they show
+// (planUploads): the copies to make, each once, for each page moved (its
+// old slug) the name in its new space's uploads of each file it takes
+// (takenText), and the host of the wiki's own address (base-url; "" for
+// none), with which a link is the wiki's own too.
+type uploadPlan struct {
+	copies []uploadCopy
+	names  map[string]map[string]string
+	host   string
+}
+
+// uploadCopy: one upload a move takes along: the page that takes it first
+// (for what a failure says), the file it is copied from, the file the copy
+// goes to and that file in the wiki as the space it goes to names it, and
+// whether that file holds the same bytes already (it was there).
+type uploadCopy struct {
+	page, src, dest, rel string
+	there                bool
+}
+
+// copyKey: a file taken along into one space, which a move copies once
+// however many of its pages, and links, show it.
+type copyKey struct {
+	src string
+	to  Place
+}
+
+// takesUploads: a page moving from one place to another takes the uploads
+// it shows along: two different places, both keeping uploads (no one's
+// keeps none: its files stay, seen by no more people than before).
+func takesUploads(from, to Place) bool {
+	_, fromKeeps := from.uploads()
+	_, toKeeps := to.uploads()
+	return from != to && fromKeeps && toKeeps
+}
+
+// uploadsRefused: why the pages moved (a slug and its new one) can't take
+// the uploads they show along (planUploads), nil when they can. Asked by
+// the moves' checks beside movePullsRefused and by a space's end, so that
+// such a move is refused before its question is asked, and again by the
+// move's write (moveWithLinks) before anything is written, for every door.
+func (wk *Wiki) uploadsRefused(moved map[string]string) error {
+	_, err := wk.planUploads(moved)
+	return err
+}
+
+// ownHost: the host of the wiki's address as its users' browsers know it
+// (base-url), lower case; "" when it isn't set.
+func (wk *Wiki) ownHost() string {
+	u, err := url.Parse(wk.Settings().BaseURL)
+	if err != nil {
+		return ""
+	}
+	return strings.ToLower(u.Host)
+}
+
+// planUploads: what the pages moved (a slug and its new one) take along of
+// the uploads they show, outside code (uploadRefs): each file kept in the
+// space a page leaves (a user's, a made space's, the main space's _assets/)
+// is copied into the uploads of the space it enters, once for the whole
+// move, a name taken there by a different file getting a number (-2, -3
+// …). Nothing for a move within one space or from or into no one's
+// (takesUploads); a link to a file of any other space, or to a name no
+// file of the space has, stays as it is. No file's bytes are held: a file
+// there under the same name and size is compared a piece at a time. err
+// refuses the move: what is in the way where a copy goes, or a file of the
+// space it leaves that can't be opened (uploadCopyOf), named in a space
+// whoever moves the page writes in.
+func (wk *Wiki) planUploads(moved map[string]string) (uploadPlan, error) {
+	plan := uploadPlan{names: map[string]map[string]string{}, host: wk.ownHost()}
+	chosen, claimed := map[copyKey]string{}, map[string]bool{}
+	for _, slug := range SortedKeys(moved) {
+		from, to := wk.PlaceOf(slug), wk.PlaceOf(moved[slug])
+		if !takesUploads(from, to) {
+			continue
+		}
+		text, err := ReadText(wk.SafePath(slug))
+		if err != nil {
+			continue
+		}
+		for _, file := range uploadLinks(text, from, plan.host) {
+			src, ok := wk.UploadPath(from, file)
+			if st, e := os.Lstat(src); !ok || e != nil || !st.Mode().IsRegular() {
+				continue // no upload of the space's: a name no file has
+			}
+			key := copyKey{src, to}
+			name, done := chosen[key]
+			if !done {
+				c, err := wk.uploadCopyOf(slug, from, to, file, src, claimed)
+				if err != nil {
+					return uploadPlan{}, err
+				}
+				name, chosen[key], claimed[c.dest] = filepath.Base(c.dest), filepath.Base(c.dest), true
+				plan.copies = append(plan.copies, c)
+			}
+			if plan.names[slug] == nil {
+				plan.names[slug] = map[string]string{}
+			}
+			plan.names[slug][file] = name
+		}
+	}
+	return plan, nil
+}
+
+// uploadLinks: the files of the place from's uploads that text links to
+// (uploadRefs; host: the wiki's own), outside code, each once, in the
+// order they come.
+func uploadLinks(text string, from Place, host string) []string {
+	masked, _ := mdtext.MaskCode(text)
+	var files []string
+	for _, r := range uploadRefs(masked, host) {
+		if r.folder == from.Folder() && !slices.Contains(files, r.file) {
+			files = append(files, r.file)
+		}
+	}
+	return files
+}
+
+// uploadRef: a link to an upload in a page's text (uploadRefs): where its
+// address is (start, end: the bytes it spans), the wiki's own address
+// before it as written ("" for a path alone), the space's folder
+// ("spaces/dev"; "" for the main space's), the file's name, and what
+// follows the name (a ?query, a #fragment), kept as it is.
+type uploadRef struct {
+	start, end         int
+	site, folder, file string
+	keep               string
+}
+
+// The forms of a link to an upload, beside OwnUploadRE and uploadPathRE
+// (place.go): one in
+// angle brackets, its name with spaces ("[Deck](</_assets/My Deck.pdf>)"),
+// and the value of an HTML srcset, a list of addresses.
+var (
+	angleUploadRE = regexp.MustCompile(`<((?:https?://[^\s<>/]+)?/[^<>\n]*_assets/[^<>\n]*)>`)
+	srcsetRE      = regexp.MustCompile(`(?i)\ssrcset\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>"']+))`)
+	linkAttrRE    = regexp.MustCompile(`(?i)\s(?:src|href|poster)=$`)
+)
+
+// uploadRefs: the links to uploads in masked (a page's text, code masked),
+// in the order they come: every form the wiki serves as a link to an
+// upload, a path from the wiki's top or the wiki's own address before it
+// (host): a markdown link's or image's target, bare or in angle brackets,
+// with spaces in the name or percent-encoded (EncodeUploadLinks), with a
+// title, a ?query or a #fragment after it; a reference's definition; an
+// HTML attribute's value, quoted or not, each address of a srcset; an
+// autolink and an address written out. Another site's address is none,
+// nor a path that only ends in one ("?to=/_assets/a.png").
+func uploadRefs(masked, host string) []uploadRef {
+	var refs []uploadRef
+	taken := func(start, end int) bool {
+		return slices.ContainsFunc(refs, func(r uploadRef) bool { return start < r.end && r.start < end })
+	}
+	add := func(start, end int, target string) {
+		if r, ok := parseUploadRef(target, host); ok && !taken(start, end) {
+			r.start, r.end = start, end
+			refs = append(refs, r)
+		}
+	}
+	for _, m := range angleUploadRE.FindAllStringSubmatchIndex(masked, -1) {
+		add(m[2], m[3], masked[m[2]:m[3]])
+	}
+	for _, m := range SpacedUploadRE.FindAllStringSubmatchIndex(masked, -1) {
+		if t := masked[m[4]:m[5]]; strings.Contains(t, " ") {
+			add(m[4], m[5], t)
+		}
+	}
+	for _, m := range srcsetRE.FindAllStringSubmatchIndex(masked, -1) {
+		for g := 2; g < 8; g += 2 {
+			if m[g] >= 0 {
+				srcsetRefs(masked, m[g], m[g+1], add)
+			}
+		}
+	}
+	for _, m := range OwnUploadRE.FindAllStringIndex(masked, -1) {
+		if opensLink(masked, m[0]) && (m[1] == len(masked) || masked[m[1]] != '/') {
+			add(m[0], m[1], masked[m[0]:m[1]])
+		}
+	}
+	slices.SortFunc(refs, func(a, b uploadRef) int { return a.start - b.start })
+	return refs
+}
+
+// srcsetRefs: each address in a srcset's value (masked[start:end]),
+// addresses and their sizes split by commas, given to add.
+func srcsetRefs(masked string, start, end int, add func(start, end int, target string)) {
+	for i := start; i < end; {
+		j := strings.IndexByte(masked[i:end], ',')
+		if j < 0 {
+			j = end - i
+		}
+		part := masked[i : i+j]
+		lead := len(part) - len(strings.TrimLeft(part, " \t\n"))
+		addr := strings.Fields(part[lead:])
+		if len(addr) > 0 {
+			add(i+lead, i+lead+len(addr[0]), addr[0])
+		}
+		i += j + 1
+	}
+}
+
+// opensLink: what comes before masked[i] starts a link's target of the
+// wiki's own: a line's start, a space, '(', a quote, '<', or an HTML
+// attribute that is a link's, unquoted (src=, href=, poster=); never part
+// of another address ("?to=", "[::1]", "#").
+func opensLink(masked string, i int) bool {
+	if i == 0 {
+		return true
+	}
+	switch masked[i-1] {
+	case ' ', '\t', '\n', '\r', '(', '"', '\'', '<':
+		return true
+	case '=':
+		return linkAttrRE.MatchString(masked[max(0, i-8):i])
+	}
+	return false
+}
+
+// parseUploadRef: target, an address as a page writes it, as a link to an
+// upload: the wiki's own address before it kept (host; another site's is
+// none), the space's folder, the file (percent-encoding read) and what
+// follows its name. ok false for anything else.
+func parseUploadRef(target, host string) (uploadRef, bool) {
+	var r uploadRef
+	if i := strings.Index(target, "://"); i >= 0 {
+		scheme, rest := strings.ToLower(target[:i]), target[i+3:]
+		j := strings.IndexByte(rest, '/')
+		if host == "" || scheme != "http" && scheme != "https" || j < 0 || !strings.EqualFold(rest[:j], host) {
+			return uploadRef{}, false
+		}
+		r.site, target = target[:i+3+j], rest[j:]
+	}
+	m := uploadPathRE.FindStringSubmatch(target)
+	if m == nil {
+		return uploadRef{}, false
+	}
+	r.folder = m[1]
+	name := target[len(m[0]):]
+	if k := strings.IndexAny(name, "?#"); k >= 0 {
+		name, r.keep = name[:k], name[k:]
+	}
+	if strings.ContainsRune(name, '/') {
+		return uploadRef{}, false
+	}
+	if plain, err := url.PathUnescape(name); err == nil {
+		name = plain // the name percent-encoded (UploadURL)
+	}
+	r.file = name
+	return r, name != ""
+}
+
+// uploadCopyOf: where the copy of file (at src) of from's uploads goes when
+// the page slug takes it into to's: file's own name in to's uploads, or
+// with a number where a different file has it or another copy of the move
+// goes (claimed). err names what stops it: src can't be opened, or there
+// is something in the way (no folder where the uploads' folder is, no file
+// under a file's name, a link on the way).
+func (wk *Wiki) uploadCopyOf(slug string, from, to Place, file, src string, claimed map[string]bool) (uploadCopy, error) {
+	f, err := os.Open(src)
+	if err != nil {
+		return uploadCopy{}, RefuseAs(RefusedConflict, msgMoveUploadUnreadable, slug, uploadRel(from, file))
+	}
+	st, err := f.Stat()
+	_ = f.Close()
+	if err != nil {
+		return uploadCopy{}, RefuseAs(RefusedConflict, msgMoveUploadUnreadable, slug, uploadRel(from, file))
+	}
+	folder, _ := to.uploads()
+	if fst, e := os.Lstat(filepath.Join(wk.wikiRoot(), filepath.FromSlash(folder))); e == nil && !fst.IsDir() {
+		return uploadCopy{}, RefuseAs(RefusedConflict, msgMoveUploadInTheWay, slug, folder)
+	}
+	base, ext := file, ""
+	if i := strings.LastIndex(base, "."); i > 0 {
+		base, ext = base[:i], base[i:]
+	}
+	for n := 1; ; n++ {
+		name := file
+		if n > 1 {
+			name = base + "-" + strconv.Itoa(n) + ext
+		}
+		dest, ok := wk.UploadPath(to, name)
+		c := uploadCopy{page: slug, src: src, dest: dest, rel: uploadRel(to, name)}
+		if !ok {
+			return uploadCopy{}, RefuseAs(RefusedConflict, msgMoveUploadInTheWay, slug, c.rel)
+		}
+		if claimed[dest] {
+			continue
+		}
+		have, err := os.Lstat(dest)
+		switch {
+		case os.IsNotExist(err):
+			return c, nil
+		case err != nil || !have.Mode().IsRegular():
+			return uploadCopy{}, RefuseAs(RefusedConflict, msgMoveUploadInTheWay, slug, c.rel)
+		case have.Size() == st.Size() && sameBytes(src, dest):
+			c.there = true
+			return c, nil
+		}
+	}
+}
+
+// takenText: text, the page oldSlug's as it moves from the place from to
+// to, with its links to the files it takes along (plan) pointing at their
+// copies, the wiki's address before one and what follows its name kept;
+// the rest as it was, code too.
+func takenText(plan uploadPlan, oldSlug string, from, to Place, text string) string {
+	names := plan.names[oldSlug]
+	if len(names) == 0 {
+		return text
+	}
+	masked, stash := mdtext.MaskCode(text)
+	var b strings.Builder
+	at := 0
+	for _, r := range uploadRefs(masked, plan.host) {
+		name, ok := names[r.file]
+		if r.folder != from.Folder() || !ok {
+			continue
+		}
+		b.WriteString(masked[at:r.start])
+		b.WriteString(r.site + UploadURL(to, name) + r.keep)
+		at = r.end
+	}
+	b.WriteString(masked[at:])
+	return mdtext.UnmaskCode(b.String(), stash)
+}
+
+// stagingPrefix: what begins the name of a copy a move has written and not
+// yet put in place (stagedCopies): a dot file, which is no upload's name
+// (UploadNamed), so nothing serves it while the move may still stop, and
+// a start takes away what a move cut off left (DropStagedCopies).
+const stagingPrefix = ".moving-"
+
+// stagedCopies: the copies a move wrote (shareUploads), each under a name
+// nothing serves (stagingPrefix) and where it goes, and the folders made
+// for them, the deepest first.
+type stagedCopies struct {
+	files [][2]string
+	made  []string
+}
+
+// drop takes away what the move made for its copies: the staged files,
+// then the folders it made (each only when nothing else is in it), never
+// what was there.
+func (s stagedCopies) drop() {
+	for _, f := range s.files {
+		_ = os.Remove(f[0])
+	}
+	for _, d := range s.made {
+		_ = os.Remove(d)
+	}
+}
+
+// place puts each staged copy where it goes, once the move is made: a
+// link to it under its name, then the staged name taken away, so a file
+// that came there meanwhile is never written over (said in the log, and
+// that copy missing). Returns the copies in place, for the move's commit.
+func (s stagedCopies) place() []string {
+	var placed []string
+	for _, f := range s.files {
+		if err := os.Link(f[0], f[1]); err != nil {
+			Logf("a moved page's copy %s can't be put in place: %v", f[1], err)
+		} else {
+			placed = append(placed, f[1])
+		}
+		_ = os.Remove(f[0])
+	}
+	return placed
+}
+
+// shareUploads writes the copies a move takes along (planUploads), before
+// the move writes anything else (moveWithLinks), each streamed from its
+// file, none held whole, under a name nothing serves until the move is
+// made (stagedCopies). One that fails (a full disk) stops the move: what
+// it wrote is taken away again (drop), and the mover is told which copy
+// failed, as the space it goes to names it; the cause goes to the log.
+func shareUploads(plan uploadPlan) (stagedCopies, error) {
+	var s stagedCopies
+	for _, c := range plan.copies {
+		if c.there {
+			continue
+		}
+		dir := filepath.Dir(c.dest)
+		staged := filepath.Join(dir, stagingPrefix+filepath.Base(c.dest))
+		made, err := makeFolders(dir)
+		s.made = append(made, s.made...)
+		if err == nil {
+			_ = os.Remove(staged) // one a move cut off left
+			err = copyUpload(c.src, staged)
+		}
+		if err != nil {
+			s.drop()
+			Logf("a move of %s takes %s along: %v", c.page, c.rel, err)
+			return stagedCopies{}, writeFailed(msgMoveUploadNotWritten.With(c.page, c.rel).String(), errors.New("see Zonewiki's log"))
+		}
+		s.files = append(s.files, [2]string{staged, c.dest})
+	}
+	return s, nil
+}
+
+// makeFolders makes the folder dir and those on the way to it that
+// aren't there: returns those it made, the deepest first.
+func makeFolders(dir string) ([]string, error) {
+	var missing []string
+	for d := dir; !IsDir(d); d = filepath.Dir(d) {
+		if _, err := os.Lstat(d); err == nil || filepath.Dir(d) == d {
+			break // something that is no folder: MkdirAll says so
+		}
+		missing = append(missing, d)
+	}
+	return missing, os.MkdirAll(dir, 0o777)
+}
+
+// copyUpload copies the file src to dest, a file that isn't there yet,
+// streamed; one that fails is taken away again.
+func copyUpload(src, dest string) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = in.Close() }()
+	out, err := os.OpenFile(dest, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666)
+	if err != nil {
+		return err
+	}
+	if _, err = io.Copy(out, in); err == nil {
+		err = out.Close()
+	} else {
+		_ = out.Close()
+	}
+	if err != nil {
+		_ = os.Remove(dest) // what was written of it
+	}
+	return err
+}
+
+// DropStagedCopies: at start, the copies a move wrote and didn't put in
+// place (stagingPrefix: cut off by a kill or a crash, a move that never
+// was made) are taken away from every uploads' folder, each said in the
+// log. They were never served nor committed.
+func (wk *Wiki) DropStagedCopies() {
+	for _, glob := range UploadFolderGlobs() {
+		dirs, _ := filepath.Glob(filepath.Join(wk.Cfg.Data, filepath.FromSlash(glob)))
+		for _, dir := range dirs {
+			staged, _ := filepath.Glob(filepath.Join(dir, stagingPrefix+"*"))
+			for _, f := range staged {
+				if err := os.Remove(f); err == nil {
+					Logf("took away %s, a moved page's copy its move left unplaced", f)
+				}
+			}
+		}
+	}
+}

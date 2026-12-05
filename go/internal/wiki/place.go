@@ -843,13 +843,17 @@ var (
 	// /spaces/{space}/_assets/{file} serves it: the folder of folders
 	// (spaces), the folder's name in it ("~alice", "dev"), the file.
 	PrivateUploadRE = regexp.MustCompile(`^/(` + SpacesDir + `)/([^/\\]+)/_assets/([^/\\]+)$`)
-	// OwnUploadRE: a link to an upload kept in a space (UploadURL), in a
-	// page's text: group 1 what comes before it, which starts a link's
-	// target of the wiki's own (a line's start, a space, '(', '"', '\'',
-	// '<'; never part of another site's address: "?to=", "[::1]", "#"),
-	// group 2 the space's folder ("spaces/~alice", "spaces/dev"; "" for the
-	// main space's _assets/), group 3 the file (planUploads, takenText).
-	OwnUploadRE = regexp.MustCompile(`(^|[\s("'<])/(?:(` + SpacesDir + `/~?[a-z0-9-]+)/)?_assets/([^\s)"'<>/]+)`)
+	// OwnUploadRE: an address of an upload kept in a space (UploadURL), in
+	// a page's text, with a site's address before it or not: group 1 the
+	// space's folder ("spaces/~alice", "spaces/dev"; "" for the main
+	// space's _assets/), group 2 the file and what follows it. Whether it is
+	// a link of the wiki's own is asked of what comes before it and of the
+	// site (uploadRefs, which finds the other forms too).
+	// uploadPathRE: the start of an upload's path in a space, from the
+	// wiki's top: group 1 the space's folder, "" for the main space's
+	// (parseUploadRef).
+	uploadPathRE = regexp.MustCompile(`^/(?:(` + SpacesDir + `/~?[a-z0-9-]+)/)?_assets/`)
+	OwnUploadRE  = regexp.MustCompile(`(?:https?://[^\s()<>"'/]+)?/(?:(` + SpacesDir + `/~?[a-z0-9-]+)/)?_assets/([^\s()"'<>/]+)`)
 	// SpacedUploadRE: a link to an upload written with the file's name as it
 	// is, spaces and all: `[Deck](/_assets/My Deck.pdf)`, which markdown
 	// reads as text, not a link (EncodeUploadLinks). The editor wrote such
