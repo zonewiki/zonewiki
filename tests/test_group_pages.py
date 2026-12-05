@@ -398,12 +398,50 @@ def test_the_history_names_no_page_of_the_group_to_anyone_else(client, wiki):
     assert client.post(f"/rename/{DIARY}", data={"new_name": "open-diary", "confirmed": yes}, headers=HOST).status_code == 302
     sign_in(client, "bob")
     body = client.get("/history/open-diary", headers=HOST).get_data(as_text=True)
-    assert "spaces/dev" not in body and "a group&#39;s page" in body
+    # Not even the kind of place it came from: Zonewiki's own words.
+    assert "spaces/dev" not in body and "a group&#39;s page" not in body and "Moved in from another space" in body
     assert "spaces/dev" not in mcp(client, "bob", "history", slug="open-diary")
     # The versions from when it was the group's are the group's.
     assert before[:7] not in body
     sign_in(client, "carol")
-    assert "spaces/dev/diary" in client.get("/history/open-diary", headers=HOST).get_data(as_text=True)
+    body = client.get("/history/open-diary", headers=HOST).get_data(as_text=True)
+    # She was in the group: told where it came from, but its history starts
+    # with the move for her too; the old name keeps its versions in dev.
+    assert "spaces/dev/diary" in body and before[:7] not in body
+    assert before[:7] in client.get(f"/history/{DIARY}", headers=HOST).get_data(as_text=True)
+
+
+def test_a_version_from_before_a_move_is_one_the_page_never_had(client, wiki):
+    """alice moves the group's diary into her own space: she is in both, and
+    its version from the group answers there, at every door, exactly as a
+    version the diary never had (a commit of another page)."""
+    before = sha(wiki)
+    never = git(wiki, "log", "-n1", "--format=%H", "--", f"{GROUP}/old.md")
+    new = "spaces/~alice/diary"
+    sign_in(client, "alice")
+    yes = move_yes(client, DIARY, new)
+    assert client.post(f"/rename/{DIARY}", data={"new_name": new, "confirmed": yes}, headers=HOST).status_code == 302
+    text = (wiki / f"{new}.md").read_text()
+    assert before[:7] not in client.get(f"/history/{new}", headers=HOST).get_data(as_text=True)
+
+    def answer(version):
+        out = []
+        for url in (f"/revision/{new}/{version}", f"/diff/{new}/{version}"):
+            resp = client.get(url, headers=HOST)
+            out.append((resp.status_code, resp.get_data(as_text=True).replace(version, "?")))
+        resp = client.post(f"/restore/{new}/{version}", headers=HOST)
+        out.append((resp.status_code, resp.get_data(as_text=True).replace(version[:7], "?")))
+        for tool, args in (("history", {"slug": new, "version": version}), ("restore_page", {"slug": new, "version": version})):
+            out.append(mcp(client, "alice", tool, **args).replace(version, "?"))
+        return out
+
+    got = answer(before)
+    assert got == answer(never), got
+    assert got[0][0] == 404 and (wiki / f"{new}.md").read_text() == text
+    assert SECRET not in json.dumps(got)
+    # In the group the old name keeps it: carol reads it there.
+    sign_in(client, "carol")
+    assert SECRET in client.get(f"/revision/{DIARY}/{before}", headers=HOST).get_data(as_text=True)
 
 
 @pytest.mark.parametrize("folder, said", [("spaces/~alice", "a private page"), (GROUP, "a group's page")])
@@ -483,8 +521,8 @@ def test_a_folders_move_names_no_folder_its_reader_doesnt_see(client, wiki, fold
     """A folder of alice's, or of the group's, moves out to notes/ with the
     pages in it and in a folder below. Its name is no file's of the commit:
     it is hidden as the folder of files bob doesn't see, whole, and reads as
-    a page does, in every list of the changes and in a moved page's own
-    history."""
+    a page does, in every list of the changes; a moved page's own history
+    names no folder."""
     for name in ODD_NAMES:
         (wiki / folder / name / "below, here").mkdir(parents=True)
         (wiki / folder / name / "a.md").write_text("# A\n")
@@ -498,8 +536,9 @@ def test_a_folders_move_names_no_folder_its_reader_doesnt_see(client, wiki, fold
         assert git(wiki, "log", "-1", "--format=%s") == f"Move {folder}/{name}/ to notes/moved-{i}/ (MCP)"
         assert len(git(wiki, "log", "-1", "--format=", "--name-only", "--no-renames").splitlines()) == 4
     reads_to_bob(client, [f"Move {said} to notes/moved-{i}/" for i in range(len(ODD_NAMES))], folder)
+    # The moved page's own history starts with the move, in Zonewiki's words.
     page = client.get("/history/notes/moved-0/a", headers=HOST).get_data(as_text=True)
-    assert f"Move {said} to notes/moved-0/".replace("'", "&#39;") in page and SECRET not in page and folder not in page
+    assert "Moved in from another space" in page and SECRET not in page and folder not in page
     assert SECRET not in mcp(client, "bob", "history", slug="notes/moved-0/a")
     # Who sees the folder reads its name, filtered or not.
     assert f"Move {folder}/{ODD_NAMES[0]}/ to notes/moved-0/" in mcp(client, "alice", "history", under="notes")

@@ -446,6 +446,25 @@ func (wk *Wiki) HistoryPlaceOf(rel string) Place {
 	return wk.PlaceOf(rel)
 }
 
+// OnePast: files at a and at b (as git names them) are in one place as
+// the history reads it (HistoryPlaceOf), the wiki's guide counted as the
+// main space's (whose people find it, and each version is still asked of
+// its own path): a rename between them is one a page's history follows,
+// one between two places a move to another space, where its history
+// starts (GitLog).
+func (wk *Wiki) OnePast(a, b string) bool {
+	return wk.HistoryPlaceOf(a).spaceOfPast() == wk.HistoryPlaceOf(b).spaceOfPast()
+}
+
+// spaceOfPast: the space p's history belongs to (OnePast): the main
+// space's for the wiki's guide, p's own for any other.
+func (p Place) spaceOfPast() Place {
+	if p.Kind == ofGuide {
+		return Everyone()
+	}
+	return p
+}
+
 // FormerPathNow: the path rel (slash-separated) had in private/<user>/ or
 // groups/<group>/ before spaces/ became in spaces/: spaces/~<user>/… or
 // spaces/<group>/…, its folders' names read as the history reads them

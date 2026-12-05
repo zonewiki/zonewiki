@@ -98,6 +98,12 @@ func TestTheHistoryBeforeSpacesIsReadAsBefore(t *testing.T) {
 				t.Errorf("%s sees %s as it lies there now", a.name, p.was)
 			}
 			want, now := before.versions[i], p.was
+			if strings.HasPrefix(p.was, "notes/") && want > 1 {
+				// notes/moved and notes/out came from a private and a
+				// group's folder: a page's history doesn't cross spaces
+				// since, so it starts with that move, for everyone.
+				want = 1
+			}
 			if p.now != "" {
 				now = p.now
 				if want > 0 {

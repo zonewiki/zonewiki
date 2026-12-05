@@ -396,7 +396,7 @@ Git history, three ways:
 | Called with | Gives |
 |-------------|-------|
 | no `slug` | Recent commits across the wiki (`WikiChanges`, the list the browser's Changes shows: `when \| version \| message \| pages and tasks`, a page by its slug, a task it changed by its title and short id, `"Water the beds" (task 1a2b3c4d)`, as Changes names it, else "tasks": The tasks a commit changed in `docs/spec/rendering.md`), from the day `since` (YYYY-MM-DD) or in a folder (`under`), after a line naming the files with uncommitted changes (`GitUncommittedFiles`); `assistant` and `outside` filter as Changes' **Through** and **Only text from outside** do (`changesOf`, one function for both doors: Filtering Changes in `docs/spec/rendering.md`), `assistant: "any"` as **Only by an assistant**; `watched` as **Only what I watch**, and in any list a change that is news to the user ends in `| new` (Watching pages in `docs/spec/navigation.md`). |
-| `slug` | That page's versions (`GitLog`, across renames: `version \| when \| +added -removed \| message`), a deleted page's too, saying so, and saying when the page has uncommitted changes newer than the first one. |
+| `slug` | That page's versions (`GitLog`, across renames within its space, starting with a move from another: `version \| when \| +added -removed \| message`), a deleted page's too, saying so, and saying when the page has uncommitted changes newer than the first one. |
 | `slug` and `version` | What that version changed, as `gitDiff` with the rename handling of the browser's Changes view. |
 
 An assistant's change is marked after its message, `(by alice through Claude)`, `(through an assistant)` without users or a name (Which assistant); its message is shown without the `(MCP)` its first line ends in.
@@ -575,7 +575,7 @@ The answer says which pages and files are as before and which are deleted again,
 
 #### `restore_page`
 
-Writes a version's text back (`GitShow` at the page's path then, across renames) and commits `Restore <slug> to <sha>`, as the browser's Restore; a deleted page comes back the same way.
+Writes a version's text back (`GitShow` at the page's path then, across renames; only a version `history` lists, none from before the page came into its space) and commits `Restore <slug> to <sha>`, as the browser's Restore; a deleted page comes back the same way.
 The delete commit itself has no text (an error pointing at the version before it), and a version the page already reads as is an error.
 
 #### `create_task_list`

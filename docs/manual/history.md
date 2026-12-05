@@ -36,6 +36,8 @@ It lists every saved version of the page, newest first, one row each:
 The page as it is now is marked **Current**.
 If it has changes not committed yet, a **Now · Not committed yet** row is the current one.
 The history follows a page across renames, so versions from before its old name are there too.
+It doesn't follow a page into another space: there its history starts with the move, for everyone, and the versions before stay in the space it left, under its old name, for that space's people.
+Who doesn't see the space it came from reads that first row as "Moved in from another space".
 
 ### Reading an old version
 

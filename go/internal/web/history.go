@@ -223,20 +223,19 @@ func (sv *Server) revisionView(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	// Only a version of the page's log is read (VersionText): one from
+	// before it came into its space answers as one it never had.
 	entries := sv.wk.PageLog(rq.User, path)
 	i := wiki.VersionIndex(entries, sha)
-	content, found := sv.wk.GitShow(sha, sv.wk.VersionPath(path, entries, sha))
-	restoreSha := sha
+	content, deleted, found := sv.wk.VersionText(path, entries, sha)
 	if !found {
-		// A deletion commit: the file isn't at this sha; its parent has it.
-		if par := sv.wk.RunGit("rev-parse", "--verify", sha+"^"); par.Code == 0 {
-			restoreSha = strings.TrimSpace(par.Stdout)
-			content, found = sv.wk.GitShow(restoreSha, sv.wk.VersionPath(path, entries, sha))
-		}
-		if !found {
-			http.NotFound(w, r)
-			return
-		}
+		http.NotFound(w, r)
+		return
+	}
+	restoreSha := sha
+	if deleted && i+1 < len(entries) {
+		// A deletion commit: what it deleted is the version before it.
+		restoreSha = entries[i+1].Sha
 	}
 	title := mdtext.PageTitle(content, slug)
 	pageExists := !past && wiki.Exists(path)
@@ -271,6 +270,10 @@ func (sv *Server) diffView(w http.ResponseWriter, r *http.Request) {
 	}
 	entries := sv.wk.PageLog(rq.User, path)
 	i := wiki.VersionIndex(entries, sha)
+	if i < 0 { // no version of the page's log (as revisionView)
+		http.NotFound(w, r)
+		return
+	}
 	diff, found := sv.wk.VersionDiff(path, entries, sha)
 	// ?since=<sha>: everything from that version of the page to this one
 	// (Updates: what changed on a watched page since the user looked). A

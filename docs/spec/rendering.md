@@ -551,9 +551,15 @@ it reads the log of the page's own path, which the commit-graph's filters answer
 and where a commit made the file (`--raw`'s `A`) asks git whether that commit renamed another to it (`renamedTo`: `git diff-tree -M` on that one commit).
 The newest such commit ends what is the page's under this name, and its history goes on under the old name from the commit before;
 a commit that made the file anew (a page deleted and made again) is no end, as for `--follow`.
+
+**A page's history doesn't cross spaces**, for anyone, also for who is in both: a rename from another place (`OnePast`: the places the two paths' history belongs to, `HistoryPlaceOf`, the wiki's guide counted as the main space's) is not followed but read as a page made anew, so in the space the page entered its history starts with the move (a rename, Share…, a folder's move, a note moved to the wiki, an ended space's pages moved whole).
+The versions before it are the old space's, read at the old name there (`/history/<old name>`, up to the move, also after a new page is made at that name), by that space's people; a page moved away and back reads its own space's stretches under its one name, never the other space's.
+The move's entry is marked (`movedFrom`); to who doesn't see where the page came from it says "Moved in from another space" (`movedInMessage`), Zonewiki's words that name no place, not even its kind, where the mover's message would read "Rename a group's page to …"; who sees both reads the move as committed (Renamed from “…”).
+**Every door that takes a version takes only one of the page's log**: the revision, the diff (with `?since=` too), Restore (`RestorePageOp`, `VersionText`), the tools `history` and `restore_page`, and a watched page's news (`changesSince`, reading `GitLog`); a version from before the move, or any commit not in the log, answers exactly as a version the page never had (404; the same refusal).
+A deletion's revision shows the text it deleted, and its Restore takes the version before it.
 The diff of a rename passes both names (`gitDiff(sha, paths…)`, `-M`), so a pure rename shows no change instead of the whole page as new.
 
-Which versions a reader sees is asked of each version's path (`PageLog`, `CanSeeInHistory`): one from when the page was another user's private page is left out, and one from before `spaces/`, in `private/<user>/` or `groups/<group>/`, is read by who is in the place it became, so a private or group page moved to `spaces/` keeps its versions from before the move (History from before spaces/ in `docs/spec/users.md`).
+Which versions a reader sees is asked of each version's path (`PageLog`, `CanSeeInHistory`): one from when the page was another user's private page is left out, and one from before `spaces/`, in `private/<user>/` or `groups/<group>/`, is read by who is in the place it became, so a private or group page moved to `spaces/` at the upgrade, which stays in its place, keeps its versions from before the move (History from before spaces/ in `docs/spec/users.md`).
 A page deleted there before the move is read under its old name (`/history/private/alice/old`, its versions and diffs) by its place's people as a page that isn't there, and offers no Restore: it would come back in a folder no one sees (`SeesPast`).
 
 ### Changes (`/changes`)

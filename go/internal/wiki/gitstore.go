@@ -1010,7 +1010,8 @@ type GitEntry struct {
 	CommitMark                        // whether an assistant wrote it, which, and where its text is from
 	Added, Deleted                    int
 	Path                              string
-	created                           bool // the commit made the file (GitLog asks whether by a rename)
+	created                           bool   // the commit made the file (GitLog asks whether by a rename)
+	movedFrom                         string // the file's path in another place, which the commit moved it from (GitLog): where its history starts
 }
 
 // followMost: how many renames a file's history (GitLog) follows back.
@@ -1025,7 +1026,11 @@ const followMost = 100
 // asked whether that commit renamed another to it (renamedTo); the newest
 // such commit ends what is the file's, and its history goes on under the
 // old name from the commit before. A creation that is no rename (a page
-// deleted and made again) goes on under the same name, as --follow does.
+// deleted and made again) goes on under the same name, as --follow does,
+// and so does a rename from another place (OnePast): a page's history
+// doesn't cross spaces, so in the one it entered it starts with the move
+// (marked movedFrom), and what it was before is the old name's, read
+// there. A page moved away and back reads its stretches in this place.
 func (wk *Wiki) GitLog(path string, max int) []GitEntry {
 	if !wk.Cfg.GitEnabled {
 		return nil
@@ -1050,6 +1055,10 @@ func (wk *Wiki) GitLog(path string, max int) []GitEntry {
 				continue
 			}
 			if added, deleted, src, ok := wk.renamedTo(got[i].Sha, name); ok {
+				if !wk.OnePast(src, name) {
+					got[i].movedFrom = src
+					continue
+				}
 				got[i].Added, got[i].Deleted = added, deleted
 				cut, old = i, src
 				break
@@ -1947,6 +1956,24 @@ func VersionIndex(entries []GitEntry, sha string) int {
 		}
 	}
 	return -1
+}
+
+// VersionText: the text of the version sha (a prefix) of a page (path,
+// its entries: PageLog): its file as that commit has it, or, for the
+// commit that deleted it, the text it deleted (deleted true). ok false for
+// a sha none of entries is: a version from before the page came into its
+// space answers as one it never had.
+func (wk *Wiki) VersionText(path string, entries []GitEntry, sha string) (text string, deleted, ok bool) {
+	i := VersionIndex(entries, sha)
+	if i < 0 {
+		return "", false, false
+	}
+	at := wk.VersionPath(path, entries, sha)
+	if text, ok = wk.GitShow(entries[i].Sha, at); ok {
+		return text, false, true
+	}
+	text, ok = wk.GitShow(entries[i].Sha+"^", at)
+	return text, true, ok
 }
 
 // VersionPath: the file's path at a commit: before a rename it had another name.

@@ -171,7 +171,9 @@ func (wk *Wiki) DeletePageOp(user Asker, slug, suffix string) (kept bool, err er
 }
 
 // RestorePageOp writes the page's text as of version sha (a commit in its
-// log; a deleted page comes back), what it held uncommitted committed
+// log, PageLog, and no other: one from before the page came into its
+// space answers as one it never had; a deleted page comes back from the
+// version before its deletion), what it held uncommitted committed
 // first. old: its text before, nil when it was deleted.
 func (wk *Wiki) RestorePageOp(user Asker, slug, sha, suffix string) (old *string, kept bool, err error) {
 	if !wk.Cfg.GitEnabled {
@@ -185,8 +187,8 @@ func (wk *Wiki) RestorePageOp(user Asker, slug, sha, suffix string) (old *string
 		return nil, false, wk.notWritable(user, slug, msgNoPage.With(slug))
 	}
 	short := mdtext.RunePrefix(sha, 7)
-	content, ok := wk.GitShow(sha, wk.VersionPath(path, wk.PageLog(user, path), sha))
-	if !ok {
+	content, deleted, ok := wk.VersionText(path, wk.PageLog(user, path), sha)
+	if !ok || deleted {
 		return nil, false, RefuseAs(RefusedNotFound, msgPageVersionHasNoText, short, slug)
 	}
 	if old, err = CurrentText(path); err != nil {

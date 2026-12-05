@@ -317,10 +317,16 @@ func mayNameHidden(msg string) bool {
 	return namesKeptDir(msg) || strings.Contains(msg, "#")
 }
 
+// movedInMessage: what the commit that moved a page in from another
+// space says, as the first entry of its history there, to who doesn't
+// see the place it came from: Zonewiki's words, not the mover's.
+const movedInMessage = "Moved in from another space"
+
 // PageLog: a page's versions (GitLog) user may see (CanSeeInHistory):
-// not those from when it was another user's private page, before a
-// rename; those from when it was in private/ or groups/, before spaces/,
-// to who is in the place it became.
+// those since it came into its space (a page's history doesn't cross
+// spaces), the move's entry in Zonewiki's words (movedInMessage) to who
+// doesn't see where it came from; those from when it was in private/ or
+// groups/, before spaces/, to who is in the place it became.
 func (wk *Wiki) PageLog(user Asker, path string) []GitEntry {
 	var out []GitEntry
 	for _, e := range wk.GitLog(path, 0) {
@@ -336,6 +342,9 @@ func (wk *Wiki) PageLog(user Asker, path string) []GitEntry {
 				}
 			}
 			e.Msg = wk.hideCommitNames(user, e.Sha, e.Msg, hidden)
+			if e.movedFrom != "" && !wk.CanSeeInHistory(user, e.movedFrom) {
+				e.Msg = movedInMessage // names no place user doesn't see, not even by its kind
+			}
 			if user.Name == Visitor && e.Author != VisitorAuthor {
 				e.Author = "" // a public wiki's visitor learns no user's name
 			}

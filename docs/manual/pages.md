@@ -170,7 +170,7 @@ You can type a title like "Garden Shed 2027"; Zonewiki turns it into a name.
 
 Every link to the page in its space follows: wikilinks keep their label, Markdown links keep their style and anchor.
 Links in code are left as written.
-The page's history follows it to its new name.
+The page's history follows it to its new name; moved to another space, its history there starts with the move, and its earlier versions stay in the space it left, under the old name.
 
 Zonewiki refuses a name another page already has; nothing is overwritten.
 The home page can't be renamed.
