@@ -289,3 +289,20 @@ def test_to_who_wasnt_in_it_it_is_no_space(client, wiki):
         assert ask(client, who, "restore_page", slug=BEDS, version=sha[:7]).replace("garden", "nothere") == \
             ask(client, who, "restore_page", slug=layout.space("nothere", "beds"), version=sha[:7]), who
         assert client.post("/spaces", data={"name": "garden"}, headers=HOST).status_code == 409
+
+
+def test_no_list_or_task_goes_into_it(client, wiki):
+    """alice, its owner, makes no list there, moves or shares none there,
+    and puts no task there, in the browser or through her assistant."""
+    ended(client, wiki)
+    lists = wiki / layout.lists_file(layout.space("garden"))
+    resp = client.post("/tasks/new-list", data={"name": "seeds", "for": "group:garden"}, headers=HOST)
+    assert resp.status_code == 403 and say.space_ended("The garden") in body(resp)
+    assert client.post("/tasks/new-list", data={"name": "beds"}, headers=HOST).status_code == 302
+    client.post("/tasks/list-for", data={"list": "beds", "for": "group:garden"}, headers=HOST)
+    assert client.post("/tasks/new-list", data={"name": "pots", "private": "1"}, headers=HOST).status_code == 302
+    client.post("/tasks/share-list", data={"list": "private/pots", "for": "group:garden"}, headers=HOST)
+    resp = client.post("/api/tasks", json={"title": "Weed", "list": "garden/general"}, headers=HOST)
+    assert resp.status_code >= 400
+    assert say.space_ended("The garden") in ask(client, "alice", "create_task_list", name="weeds", space="garden")
+    assert not lists.exists() and not (wiki / layout.tasks(layout.space("garden"))).exists()
