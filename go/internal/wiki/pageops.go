@@ -1446,6 +1446,9 @@ func (a *undoAsk) take(wk *Wiki, user Asker, v string) error {
 		}
 	}
 	short := mdtext.RunePrefix(sha, 7)
+	if slices.ContainsFunc(changes, func(c FileChange) bool { return isMovedOutFile(c.Path) }) {
+		return Refuse(msgUndoMovedOut, short) // what a space keeps of what left it is put back by a move or a restore
+	}
 	kinds := ""
 	for _, c := range changes {
 		if _, isTasks := wk.TaskFiles.FileOwner(c.Path); isTasks {

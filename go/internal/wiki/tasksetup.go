@@ -28,6 +28,9 @@ func (wk *Wiki) SetUpTasks() {
 	if !checked || wk.TaskFiles.Unfiled() {
 		wk.TaskFiles.ArchiveOldClosed()
 	}
+	if !checked {
+		wk.MendMovedOut() // a move or a restore cut off
+	}
 	// The pins first: whether the main space has a general is asked of the
 	// lists as they were, before FileInGeneral may make one, which an old
 	// pin of general never named.

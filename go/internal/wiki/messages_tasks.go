@@ -47,6 +47,17 @@ const (
 	msgListTasksQuoted message = "every task of “%s”"
 )
 
+// What the space a task or a list left keeps of it (movedout.go): the
+// line of an entry of Moved out, who moved what, where to only for who
+// sees that space; an entry restored or taken out since; taking one out
+// for good.
+const (
+	msgMovedTo          message = "%s moved %s to #%s"
+	msgMovedOutOf       message = "%s moved %s out of this space"
+	msgMovedOutNone     message = "Moved out of #%s has no such entry: it was restored or taken out since"
+	msgMovedOutNotYours message = "Only the space's owners, and who made the task, take it out of Moved out for good"
+)
+
 // Giving a task to someone (applyAssignee).
 const (
 	msgTaskNoUsersToAssign    message = "This wiki has no users to assign a task to"

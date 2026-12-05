@@ -1,0 +1,367 @@
+package wiki
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"zonewiki/internal/taskmodel"
+)
+
+// moveWithYes: the task id moved to the list to by user, asked and said
+// yes to; fails where it isn't moved.
+func moveWithYes(t *testing.T, wk *Wiki, user, id, to string) {
+	t.Helper()
+	if err := moveTask(wk, user, id, to, confirmOf(t, moveTask(wk, user, id, to, ""), to)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// movedOutOf: the Moved out of the list ref as user reads it; fails on a
+// refusal.
+func movedOutOf(t *testing.T, wk *Wiki, user, ref string) []MovedOutEntry {
+	t.Helper()
+	got, err := wk.MovedOut(AsUser(user), ref)
+	if err != nil {
+		t.Fatalf("%s reads the Moved out of %s: %v", user, ref, err)
+	}
+	return got
+}
+
+// onlyEntry: the one entry of the Moved out of ref, as user reads it.
+func onlyEntry(t *testing.T, wk *Wiki, user, ref string) MovedOutEntry {
+	t.Helper()
+	got := movedOutOf(t, wk, user, ref)
+	if len(got) != 1 {
+		t.Fatalf("the Moved out of %s has %d entries for %s, want 1: %+v", ref, len(got), user, got)
+	}
+	return got[0]
+}
+
+// A task moved to a list of another space stays with the list it left,
+// as it was at the move, its comment too: under Moved out, where the line
+// says who moved it, and where to only to who sees that space. bob, who
+// writes in garden and sees the main space, reads where it went; carol,
+// in the main space only, reads that it moved out.
+func TestATaskMovedOutStaysWithTheListItLeft(t *testing.T) {
+	wk := taskMoveWiki(t)
+	task := newTestTask(t, wk, "carol", "Sow", false, "list", "board")
+	if _, err := wk.AddComment(AsUser("carol"), task.ID, "Soak them first", "Comment"); err != nil {
+		t.Fatal(err)
+	}
+	if got := movedOutOf(t, wk, "carol", "board"); len(got) != 0 {
+		t.Fatalf("Moved out before any move: %+v", got)
+	}
+	moveWithYes(t, wk, "alice", task.ID, "garden/beds")
+	carol := onlyEntry(t, wk, "carol", "board")
+	if carol.Line != "alice moved “Sow” out of this space" || carol.To != "" || strings.Contains(carol.Line, "garden") {
+		t.Errorf("carol, outside garden, reads %q (to %q)", carol.Line, carol.To)
+	}
+	if bob := onlyEntry(t, wk, "bob", "board"); bob.Line != "alice moved “Sow” to #garden/beds" || bob.To != "garden/beds" {
+		t.Errorf("bob, in garden, reads %q (to %q)", bob.Line, bob.To)
+	}
+	if len(carol.Tasks) != 1 || carol.Tasks[0].Title != "Sow" || len(carol.Tasks[0].Comments) != 1 || carol.Tasks[0].Comments[0].Text != "Soak them first" {
+		t.Errorf("what is kept: %+v", carol.Tasks)
+	}
+	if !carol.CanRestore || carol.Kind != movedTask || carol.Title != "Sow" {
+		t.Errorf("carol's entry: %+v", carol)
+	}
+	if got := movedOutOf(t, wk, "alice", "garden/beds"); len(got) != 0 {
+		t.Errorf("the list it went to keeps it as moved out: %+v", got)
+	}
+}
+
+// Whatever the task becomes where it went (changed, commented, deleted for
+// good there by an owner of that space), a restore brings back what the
+// space it left had, comments included, as a task of its own under the id
+// the entry chose, while the one that moved goes on apart; the entry then
+// leaves Moved out.
+func TestARestoreBringsBackTheTaskAsItWasThere(t *testing.T) {
+	wk := taskMoveWiki(t)
+	task := newTestTask(t, wk, "carol", "Sow", false, "list", "board")
+	if _, err := wk.AddComment(AsUser("carol"), task.ID, "Soak them first", "Comment"); err != nil {
+		t.Fatal(err)
+	}
+	moveWithYes(t, wk, "bob", task.ID, "garden/beds")
+	data := JSONObj{}
+	data.Set("title", "Sow nothing")
+	if _, err := wk.UpdateTask(AsUser("bob"), task.ID, data, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := wk.AddComment(AsUser("bob"), task.ID, "Written in garden", "Comment"); err != nil {
+		t.Fatal(err)
+	}
+	if got := onlyEntry(t, wk, "carol", "board"); got.Tasks[0].Title != "Sow" || len(got.Tasks[0].Comments) != 1 {
+		t.Errorf("Moved out shows what was written after the move: %+v", got.Tasks[0])
+	}
+	if err := wk.DeleteTask(AsUser("alice"), task.ID, "Delete task"); err != nil { // alice owns garden
+		t.Fatal(err)
+	}
+	e := onlyEntry(t, wk, "carol", "board")
+	restored, err := wk.RestoreMovedOut(AsUser("carol"), "board", e.ID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(restored) != 1 {
+		t.Fatalf("restored %d tasks", len(restored))
+	}
+	back := openByID(wk, "carol")[restored[0].ID]
+	switch {
+	case back == nil:
+		t.Fatal("the restored task isn't in board")
+	case back.ID == task.ID:
+		t.Errorf("the restored task took the id of the one that moved")
+	case back.Title != "Sow" || back.List != "board" || len(back.Comments) != 1 || back.Comments[0].Text != "Soak them first":
+		t.Errorf("restored: %+v", back)
+	}
+	if got := movedOutOf(t, wk, "carol", "board"); len(got) != 0 {
+		t.Errorf("Moved out after the restore: %+v", got)
+	}
+	if _, err := wk.RestoreMovedOut(AsUser("carol"), "board", e.ID, ""); err == nil {
+		t.Errorf("a second restore of the same entry went through")
+	}
+}
+
+// A member who only reads (a viewer) sees Moved out and restores nothing,
+// takes nothing out; who isn't in the space, and an address of a space
+// there isn't, is answered alike, as a list there is none of.
+func TestMovedOutAsAReaderAndAsSomeoneOutside(t *testing.T) {
+	wk := taskMoveWiki(t)
+	task := newTestTask(t, wk, "alice", "Sow", false, "list", "board")
+	moveWithYes(t, wk, "alice", task.ID, "garden/beds")
+	e := onlyEntry(t, wk, "vera", "board")
+	if e.CanRestore || e.CanRemove {
+		t.Errorf("vera, a viewer, may restore %v, remove %v", e.CanRestore, e.CanRemove)
+	}
+	if _, err := wk.RestoreMovedOut(AsUser("vera"), "board", e.ID, ""); err == nil {
+		t.Errorf("vera restored it")
+	}
+	if err := wk.RemoveMovedOut(AsUser("vera"), "board", e.ID, ""); err == nil {
+		t.Errorf("vera took it out")
+	}
+	back := newTestTask(t, wk, "alice", "Reap", false, "list", "garden/beds")
+	moveWithYes(t, wk, "alice", back.ID, "board")
+	g := onlyEntry(t, wk, "alice", "garden/beds")
+	errText := func(err error) string {
+		if err == nil {
+			return "<nil>"
+		}
+		return err.Error()
+	}
+	_, inGarden := wk.MovedOut(AsUser("carol"), "garden/beds")
+	_, nowhere := wk.MovedOut(AsUser("carol"), "nospace/beds")
+	_, restoreGarden := wk.RestoreMovedOut(AsUser("carol"), "garden/beds", g.ID, "")
+	_, restoreNowhere := wk.RestoreMovedOut(AsUser("carol"), "nospace/beds", g.ID, "")
+	removeGarden := wk.RemoveMovedOut(AsUser("carol"), "garden/beds", g.ID, "")
+	removeNowhere := wk.RemoveMovedOut(AsUser("carol"), "nospace/beds", g.ID, "")
+	for _, c := range []struct{ door, inside, none string }{
+		{"read", errText(inGarden), errText(nowhere)},
+		{"restore", errText(restoreGarden), errText(restoreNowhere)},
+		{"remove", errText(removeGarden), errText(removeNowhere)},
+	} {
+		if c.inside == "<nil>" || strings.ReplaceAll(c.inside, "garden", "nospace") != c.none {
+			t.Errorf("%s: a space carol isn't in answers %q, one there isn't %q", c.door, c.inside, c.none)
+		}
+	}
+	if len(movedOutOf(t, wk, "alice", "garden/beds")) != 1 {
+		t.Errorf("carol's tries changed garden's Moved out")
+	}
+}
+
+// A task moved back to the space it left by a move takes its entry away:
+// the space has the task again. A rename of the list takes its Moved out
+// along.
+func TestATaskMovedBackLeavesMovedOut(t *testing.T) {
+	wk := taskMoveWiki(t)
+	task := newTestTask(t, wk, "alice", "Sow", false, "list", "board")
+	moveWithYes(t, wk, "alice", task.ID, "garden/beds")
+	moveWithYes(t, wk, "alice", task.ID, "later")
+	if got := movedOutOf(t, wk, "alice", "board"); len(got) != 0 {
+		t.Errorf("Moved out keeps a task that is back in its space: %+v", got)
+	}
+	if got := onlyEntry(t, wk, "alice", "garden/beds"); got.Title != "Sow" {
+		t.Errorf("garden keeps %+v", got)
+	}
+	if _, err := wk.RenameListOp(AsUser("alice"), "garden/beds", "rows", ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := onlyEntry(t, wk, "alice", "garden/rows"); got.List != "garden/rows" {
+		t.Errorf("after the rename: %+v", got)
+	}
+	if got := movedOutOf(t, wk, "alice", "garden/beds"); len(got) != 0 {
+		t.Errorf("the old name keeps it: %+v", got)
+	}
+}
+
+// A list moved to another space whole is one entry of the list, restored
+// whole: the list made again with its settings, its tasks back as their
+// own. Where the space it went to ended since, the line no longer names
+// it.
+func TestAListMovedWholeIsOneEntry(t *testing.T) {
+	wk := taskMoveWiki(t)
+	if err := wk.SetListSettingsOp(AsUser("alice"), "garden/beds", map[string]string{"limit": "3"}); err != nil {
+		t.Fatal(err)
+	}
+	one := newTestTask(t, wk, "bob", "Sow", false, "list", "garden/beds")
+	two := newTestTask(t, wk, "bob", "Reap", false, "list", "garden/beds")
+	_, err := wk.SetListPlaceOp(AsUser("alice"), "garden/beds", "yard", "", "")
+	if _, err = wk.SetListPlaceOp(AsUser("alice"), "garden/beds", "yard", askDigest(t, err), ""); err != nil {
+		t.Fatal(err)
+	}
+	e := onlyEntry(t, wk, "bob", "garden/beds")
+	if e.Kind != movedList || len(e.Tasks) != 2 || e.Line != "alice moved the list “beds” out of this space" {
+		t.Errorf("bob, outside yard, reads %+v", e)
+	}
+	if a := onlyEntry(t, wk, "alice", "garden/beds"); a.Line != "alice moved the list “beds” to #yard/beds" {
+		t.Errorf("alice reads %q", a.Line)
+	}
+	if err := os.Remove(wk.StatePath(spaceFilesDir, "yard")); err != nil {
+		t.Fatal(err)
+	}
+	wk.takeSpacesNow()
+	if a := onlyEntry(t, wk, "alice", "garden/beds"); a.To != "" || strings.Contains(a.Line, "yard") {
+		t.Errorf("with yard ended alice reads %q", a.Line)
+	}
+	restored, err := wk.RestoreMovedOut(AsUser("bob"), "garden/beds", e.ID, "")
+	if err != nil || len(restored) != 2 {
+		t.Fatalf("restored %d: %v", len(restored), err)
+	}
+	l, ok := wk.TaskLists(AsUser("bob"))["garden/beds"]
+	if !ok || l.Params.Get("limit") != "3" {
+		t.Errorf("the list made again: %+v (there: %v)", l, ok)
+	}
+	for _, r := range restored {
+		if r.ID == one.ID || r.ID == two.ID || r.List != "beds" {
+			t.Errorf("restored %+v", r)
+		}
+	}
+}
+
+// A restore copies the task's files back from the space's history, by the
+// id it is restored under, and its text links them by that id; the task
+// that moved keeps its own.
+func TestARestoreCopiesTheFilesBackFromTheHistory(t *testing.T) {
+	wk := taskMoveWiki(t)
+	wk.Cfg.GitEnabled = true
+	wk.GitSetup()
+	task := newTestTask(t, wk, "bob", "Sow", false, "list", "garden/beds")
+	rel := TaskFilesFolder(taskmodel.GroupOwner("garden"), task.ID) + "/_assets/plan.txt"
+	commitFiles(t, wk, "Upload", map[string]string{rel: "rows of three"})
+	data := JSONObj{}
+	data.Set("description", "See /_tasks/files/"+task.ID+"/_assets/plan.txt")
+	if _, err := wk.UpdateTask(AsUser("bob"), task.ID, data, ""); err != nil {
+		t.Fatal(err)
+	}
+	moveWithYes(t, wk, "alice", task.ID, "yard/plots")
+	if _, err := os.Stat(filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))); err == nil {
+		t.Fatal("the file stayed in garden's folder after the move")
+	}
+	e := onlyEntry(t, wk, "bob", "garden/beds")
+	restored, err := wk.RestoreMovedOut(AsUser("bob"), "garden/beds", e.ID, "")
+	if err != nil || len(restored) != 1 {
+		t.Fatalf("restored %d: %v", len(restored), err)
+	}
+	r := restored[0]
+	got, err := os.ReadFile(filepath.Join(wk.Cfg.Data, filepath.FromSlash(TaskFilesFolder(taskmodel.GroupOwner("garden"), r.ID)), "_assets", "plan.txt"))
+	if err != nil || string(got) != "rows of three" {
+		t.Errorf("the restored task's file: %q %v", got, err)
+	}
+	if r.Description != "See /_tasks/files/"+r.ID+"/_assets/plan.txt" {
+		t.Errorf("its description: %q", r.Description)
+	}
+	if moved := openByID(wk, "alice")[task.ID]; moved == nil || !strings.Contains(moved.Description, task.ID) {
+		t.Errorf("the task that moved: %+v", moved)
+	}
+}
+
+// Killed mid-move, after Moved out was written and before the task left,
+// a start takes the entry of the task that is still there away; killed
+// mid-restore, after the task was written and before its entry went, the
+// start takes the entry away, and a restore of it again makes no second
+// copy.
+func TestAKillMidMoveOrMidRestoreLeavesOneTask(t *testing.T) {
+	wk := taskMoveWiki(t)
+	task := newTestTask(t, wk, "alice", "Sow", false, "list", "board")
+	board := wk.TaskFiles.PathIn(taskmodel.SharedOwner, "board", "tasks.json")
+	before, err := os.ReadFile(board)
+	if err != nil {
+		t.Fatal(err)
+	}
+	moveWithYes(t, wk, "alice", task.ID, "garden/beds")
+	// The kill: what the move kept is written, the task files as before.
+	if err := os.MkdirAll(filepath.Dir(board), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(board, before, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if len(movedOutOf(t, wk, "alice", "board")) != 1 {
+		t.Fatal("nothing kept to mend")
+	}
+	wk.MendMovedOut()
+	if got := movedOutOf(t, wk, "alice", "board"); len(got) != 0 {
+		t.Errorf("after a move cut off, Moved out keeps the task that is there: %+v", got)
+	}
+
+	other := newTestTask(t, wk, "alice", "Reap", false, "list", "later")
+	moveWithYes(t, wk, "alice", other.ID, "garden/beds")
+	kept := wk.movedOutPath(taskmodel.SharedOwner)
+	entry, err := os.ReadFile(kept)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := onlyEntry(t, wk, "alice", "later")
+	if _, err := wk.RestoreMovedOut(AsUser("alice"), "later", e.ID, ""); err != nil {
+		t.Fatal(err)
+	}
+	// The kill: the task written, the entry still there.
+	if err := os.WriteFile(kept, entry, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := wk.RestoreMovedOut(AsUser("alice"), "later", e.ID, ""); err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for _, x := range openByID(wk, "alice") {
+		if x.Title == "Reap" && x.List == "later" {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Errorf("after a restore done twice, later has %d copies of the task", n)
+	}
+	if err := os.WriteFile(kept, entry, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	wk.MendMovedOut()
+	if got := movedOutOf(t, wk, "alice", "later"); len(got) != 0 {
+		t.Errorf("after a restore cut off, Moved out keeps it: %+v", got)
+	}
+}
+
+// Out of a personal space too: what moves out of a private list is kept
+// for its user. Its space's owners (and who made a task that moved alone)
+// take an entry out for good; a member who writes, no.
+func TestMovedOutOfAPersonalSpaceAndTakenOut(t *testing.T) {
+	wk := taskMoveWiki(t)
+	task := newTestTask(t, wk, "alice", "Sow", true)
+	moveWithYes(t, wk, "alice", task.ID, "garden/beds")
+	if e := onlyEntry(t, wk, "alice", "private/own"); e.Title != "Sow" || !e.CanRemove {
+		t.Errorf("alice's own: %+v", e)
+	}
+	made := newTestTask(t, wk, "alice", "Reap", false, "list", "garden/beds")
+	moveWithYes(t, wk, "alice", made.ID, "yard/plots")
+	e := onlyEntry(t, wk, "bob", "garden/beds")
+	if e.CanRemove {
+		t.Errorf("bob, who writes in garden and made nothing, may take it out")
+	}
+	if err := wk.RemoveMovedOut(AsUser("bob"), "garden/beds", e.ID, ""); err == nil {
+		t.Errorf("bob took it out")
+	}
+	if err := wk.RemoveMovedOut(AsUser("alice"), "garden/beds", e.ID, ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := movedOutOf(t, wk, "bob", "garden/beds"); len(got) != 0 {
+		t.Errorf("after alice took it out: %+v", got)
+	}
+}

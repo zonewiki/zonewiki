@@ -1356,6 +1356,9 @@ func (wk *Wiki) ApplyListRename(user Asker, plan *listRenamePlan, suffix string)
 	if failed == nil {
 		// The list's tasks say its new name: into the folder of that name.
 		written = append(written, wk.TaskFiles.FileByListLocked([]Owner{l.Owner})...)
+		var path string
+		path, failed = wk.movedOutRenamed(l.Owner, l.Name, name) // its Moved out follows it
+		written = append(written, NonEmpty([]string{path})...)
 	}
 	for _, o := range plan.pins {
 		if failed != nil {
@@ -1390,8 +1393,11 @@ func (wk *Wiki) ApplyListRename(user Asker, plan *listRenamePlan, suffix string)
 // one is shared, and its history says so and gives it to user (sharedBy).
 // The open ones that change their space go on top of its order there, in
 // their order (PutOnTop), the closed ones leave their old space's order
-// (LeftItsSpace). Returns how many moved.
-func (wk *Wiki) moveListTasks(user Asker, tasks []*Task, from ListInfo, to *ListInfo) int {
+// (LeftItsSpace). Returns how many moved. whole: the list's entry, as its
+// registry had it, where its tasks leave its space with it (moved, or
+// deleted into a list of another space): its space's Moved out keeps them
+// as one entry of the list.
+func (wk *Wiki) moveListTasks(user Asker, tasks []*Task, from ListInfo, to *ListInfo, whole *taskfiles.List) int {
 	n := 0
 	var open, arrived []*Task
 	defer func() { PutOnTop(open, arrived) }()
@@ -1408,6 +1414,9 @@ func (wk *Wiki) moveListTasks(user Asker, tasks []*Task, from ListInfo, to *List
 			t.List, owner = to.Name, to.Owner
 		}
 		if t.Owner != owner {
+			if wk.Settings().Users != nil {
+				wk.TaskFiles.Leaves(t.ID, t.Owner, from.Name, whole) // the list's Moved out keeps it (movedout.go)
+			}
 			if t.Owner.Personal() && !owner.Personal() {
 				wk.sharedBy(t, user.Name, true)
 			}
@@ -1544,6 +1553,7 @@ func (wk *Wiki) PlanListDelete(user Asker, l ListInfo, target *ListInfo, wontDo 
 		}
 	}
 	reg := plan.Regs[l.Owner]
+	whole := reg.Find(l.Name)
 	reg.Lists = slices.DeleteFunc(reg.Lists, func(x *taskfiles.List) bool { return x.Name == l.Name })
 	if toGeneral && reg.Find(GeneralListName) == nil {
 		// With no owners of its own, as every general: its space's owners'
@@ -1562,7 +1572,7 @@ func (wk *Wiki) PlanListDelete(user Asker, l ListInfo, target *ListInfo, wontDo 
 		closed = append(closed, closing...)
 	}
 	plan.Active, plan.closed = active, closed
-	plan.Moved = wk.moveListTasks(user, slices.Concat(active, closed), l, target)
+	plan.Moved = wk.moveListTasks(user, slices.Concat(active, closed), l, target, whole)
 	for _, o := range owners {
 		gone := dropRefs(plan.Regs[o], func(r string) bool { return addressNames(r, taskmodel.SharedOwner, o, l) })
 		if o == l.Owner || gone {
@@ -1709,7 +1719,7 @@ func (wk *Wiki) ShareListOp(user Asker, ref, group, yes, suffix string) (string,
 	entry.SetOwners([]string{user.Name}) // shared now, and theirs to manage
 	shared.Lists = append(shared.Lists, entry)
 	dest := ListInfo{Name: l.Name, Owner: to}
-	wk.moveListTasks(user, slices.Concat(active, closed), l, &dest)
+	wk.moveListTasks(user, slices.Concat(active, closed), l, &dest, entry)
 	var paths []string
 	for o, reg := range map[Owner]*taskfiles.Registry{to: shared, taskmodel.UserOwner(user.Name): own} {
 		path, err := wk.TaskFiles.WriteListsLocked(user, o, reg)
@@ -1853,7 +1863,7 @@ func (wk *Wiki) SetListPlaceOp(user Asker, ref, group, yes, suffix string) (stri
 	from.Lists = slices.DeleteFunc(from.Lists, func(x *taskfiles.List) bool { return x.Name == l.Name })
 	entry.Owner = to
 	dest.Lists = append(dest.Lists, entry)
-	wk.moveListTasks(user, slices.Concat(active, closed), l, &ListInfo{Name: l.Name, Owner: to})
+	wk.moveListTasks(user, slices.Concat(active, closed), l, &ListInfo{Name: l.Name, Owner: to}, entry)
 	var paths []string
 	for _, o := range []Owner{l.Owner, to} {
 		reg := map[Owner]*taskfiles.Registry{l.Owner: from, to: dest}[o]
