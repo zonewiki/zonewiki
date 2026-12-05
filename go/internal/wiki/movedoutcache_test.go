@@ -11,7 +11,7 @@ import (
 func fillMovedOut(t *testing.T, wk *Wiki, owner Owner, list string, n int) {
 	t.Helper()
 	path := wk.movedOutPath(owner)
-	m, err := readMovedOut(path, owner)
+	m, err := wk.readMovedOut(path, owner)
 	if err != nil || len(m.Entries) == 0 {
 		t.Fatalf("Moved out: %v %v", m, err)
 	}
@@ -20,7 +20,7 @@ func fillMovedOut(t *testing.T, wk *Wiki, owner Owner, list string, n int) {
 		e.ID, e.List = UUID4(), list
 		m.Entries = append(m.Entries, &e)
 	}
-	if err := m.write(path); err != nil {
+	if err := m.write(wk, path); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -41,23 +41,23 @@ func TestAViewOfAListParsesMovedOutOnce(t *testing.T) {
 	if wk.MovedOutShown(alice, "board", "") != "board" || wk.MovedOutShown(alice, "later", "") != "later" {
 		t.Fatal("not shown")
 	}
-	before := movedOutParses.Load()
+	before := wk.movedOutParses.Load()
 	for range 3 {
 		if wk.MovedOutShown(alice, "board", "") != "board" || wk.MovedOutShown(alice, "later", "") != "later" || wk.MovedOutShown(alice, "devboard", "") != "" {
 			t.Fatal("shown otherwise the second time")
 		}
 	}
-	if n := movedOutParses.Load() - before; n != 0 {
+	if n := wk.movedOutParses.Load() - before; n != 0 {
 		t.Errorf("a view parsed Moved out %d times again", n)
 	}
 	if err := wk.RemoveMovedOut(alice, "later", onlyEntry(t, wk, "alice", "later").ID, ""); err != nil {
 		t.Fatal(err)
 	}
-	before = movedOutParses.Load()
+	before = wk.movedOutParses.Load()
 	if wk.MovedOutShown(alice, "later", "") != "" || wk.MovedOutShown(alice, "board", "") != "board" {
 		t.Error("after the remove")
 	}
-	if n := movedOutParses.Load() - before; n != 0 {
+	if n := wk.movedOutParses.Load() - before; n != 0 {
 		t.Errorf("a view after the remove parsed Moved out %d times", n)
 	}
 	// By hand: the file emptied of its entries.

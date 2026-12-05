@@ -1397,7 +1397,7 @@ func (wk *Wiki) ApplyListRename(user Asker, plan *listRenamePlan, suffix string)
 	}
 	if failed == nil && plan.moved != nil {
 		path := wk.movedOutPath(l.Owner)
-		if failed = plan.moved.write(path); failed == nil {
+		if failed = plan.moved.write(wk, path); failed == nil {
 			written = append(written, path)
 		}
 	}

@@ -575,7 +575,7 @@ func TestAFullMovedOutRefusesAMoveOut(t *testing.T) {
 	first := newTestTask(t, wk, "alice", "Sow", false, "list", "board")
 	moveWithYes(t, wk, "alice", first.ID, "garden/beds")
 	path := wk.movedOutPath(taskmodel.SharedOwner)
-	m, err := readMovedOut(path, taskmodel.SharedOwner)
+	m, err := wk.readMovedOut(path, taskmodel.SharedOwner)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -584,7 +584,7 @@ func TestAFullMovedOutRefusesAMoveOut(t *testing.T) {
 		e.ID = UUID4()
 		m.Entries = append(m.Entries, &e)
 	}
-	if err := m.write(path); err != nil {
+	if err := m.write(wk, path); err != nil {
 		t.Fatal(err)
 	}
 	full, _ := os.ReadFile(path)

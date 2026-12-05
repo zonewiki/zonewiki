@@ -470,6 +470,15 @@ type Wiki struct {
 		by    map[string]string // task id → who imported it
 		order []string
 	}
+	// movedOutCounts: of each space's Moved out file, by its path, how many
+	// entries it lists under each list (movedOutLists, movedout.go); its
+	// own lock. movedOutParses: the Moved out files read (readMovedOut),
+	// for a test to see that a view read none.
+	movedOutCounts struct {
+		sync.Mutex
+		files map[string]movedOutCount
+	}
+	movedOutParses atomic.Int64
 	// countsKept: the counts each user was last shown (the Tasks links' and
 	// the list switcher's, by a place's key), for as long as what they are
 	// counted from is what it was: the task files and registries the user
@@ -569,6 +578,7 @@ func NewWiki() *Wiki {
 
 	wk.TaskFiles = wk.newTaskStore()
 	wk.brought.by = map[string]string{}
+	wk.movedOutCounts.files = map[string]movedOutCount{}
 	wk.countsKept.of = map[string]*userCounts{}
 
 	wk.flightDone = sync.NewCond(&wk.FlightMu)

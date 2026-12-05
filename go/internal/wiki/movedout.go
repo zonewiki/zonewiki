@@ -27,8 +27,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
-	"sync/atomic"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
@@ -96,8 +94,8 @@ func (wk *Wiki) movedOutPath(owner Owner) string {
 // tasks, or with an item that is no task, too), so a write refuses rather
 // than writing over what it keeps. Keys Zonewiki doesn't know are not
 // kept: a write leaves them out.
-func readMovedOut(path string, owner Owner) (*movedOut, error) {
-	movedOutParses.Add(1)
+func (wk *Wiki) readMovedOut(path string, owner Owner) (*movedOut, error) {
+	wk.movedOutParses.Add(1)
 	raw, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return &movedOut{}, nil
@@ -122,23 +120,14 @@ func readMovedOut(path string, owner Owner) (*movedOut, error) {
 	return &m, nil
 }
 
-// movedOutParses counts the Moved out files read (readMovedOut), for a
-// test to see that a view read none.
-var movedOutParses atomic.Int64
-
-// movedOutCounts: of each space's Moved out file, by its path, how many
-// entries it lists under each list (or why it can't be read), as the file
+// movedOutCount: what a space's Moved out file lists (Wiki.movedOutCounts):
+// how many entries under each list (or why it can't be read), as the file
 // was when it was read (its stat: inode, size, time): what a view of a
 // list asks (MovedOutShown) and a move's check (mayKeepMovedOut), every
 // time, of a file that may be megabytes. Filled on first need, set by
 // every write of Zonewiki's (movedOut.write, under the task files' lock),
 // and read again when the file isn't the one it was read from (a hand
 // edit); in memory only.
-var movedOutCounts = struct {
-	sync.Mutex
-	files map[string]movedOutCount
-}{files: map[string]movedOutCount{}}
-
 type movedOutCount struct {
 	info  os.FileInfo
 	lists map[string]int
@@ -158,18 +147,18 @@ func countsOf(m *movedOut) map[string]int {
 
 // keepCounts: what the file at path, as info has it, lists (m), or why it
 // can't be read (err); none kept where info is nil (no file).
-func keepCounts(path string, info os.FileInfo, m *movedOut, err error) {
-	movedOutCounts.Lock()
-	defer movedOutCounts.Unlock()
+func (wk *Wiki) keepCounts(path string, info os.FileInfo, m *movedOut, err error) {
+	wk.movedOutCounts.Lock()
+	defer wk.movedOutCounts.Unlock()
 	if info == nil {
-		delete(movedOutCounts.files, path)
+		delete(wk.movedOutCounts.files, path)
 		return
 	}
 	k := movedOutCount{info: info, err: err}
 	if err == nil {
 		k.lists = countsOf(m)
 	}
-	movedOutCounts.files[path] = k
+	wk.movedOutCounts.files[path] = k
 }
 
 // movedOutLists: how many entries the Moved out of owner's space lists
@@ -180,34 +169,34 @@ func (wk *Wiki) movedOutLists(owner Owner) (map[string]int, error) {
 	path := wk.movedOutPath(owner)
 	info, err := os.Stat(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		keepCounts(path, nil, nil, nil)
+		wk.keepCounts(path, nil, nil, nil)
 		return nil, nil
 	}
 	if err != nil {
 		return nil, taskfiles.ErrCorrupt
 	}
-	movedOutCounts.Lock()
-	k, ok := movedOutCounts.files[path]
-	movedOutCounts.Unlock()
+	wk.movedOutCounts.Lock()
+	k, ok := wk.movedOutCounts.files[path]
+	wk.movedOutCounts.Unlock()
 	if ok && os.SameFile(k.info, info) && k.info.ModTime().Equal(info.ModTime()) && k.info.Size() == info.Size() {
 		return k.lists, k.err
 	}
 	// The stat before the read: a write between them shows as another
 	// file at the next look.
-	m, err := readMovedOut(path, owner)
-	keepCounts(path, info, m, err)
+	m, err := wk.readMovedOut(path, owner)
+	wk.keepCounts(path, info, m, err)
 	if err != nil {
 		return nil, err
 	}
 	return countsOf(m), nil
 }
 
-// write: m at path, atomically; the file goes where nothing is kept. What
-// it lists is kept for the views (movedOutCounts).
-func (m *movedOut) write(path string) error {
+// write: m at path, atomically, in wk; the file goes where nothing is
+// kept. What it lists is kept for the views (Wiki.movedOutCounts).
+func (m *movedOut) write(wk *Wiki, path string) error {
 	m.Entries = slices.DeleteFunc(m.Entries, func(e *movedEntry) bool { return len(e.tasks) == 0 })
 	if len(m.Entries) == 0 {
-		keepCounts(path, nil, nil, nil)
+		wk.keepCounts(path, nil, nil, nil)
 		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
@@ -227,12 +216,12 @@ func (m *movedOut) write(path string) error {
 	if err := enc.Encode(m); err != nil {
 		return err
 	}
-	keepCounts(path, nil, nil, nil)
+	wk.keepCounts(path, nil, nil, nil)
 	if err := atomicfile.Write(path, b.String()); err != nil {
 		return err
 	}
 	if info, err := os.Stat(path); err == nil {
-		keepCounts(path, info, m, nil)
+		wk.keepCounts(path, info, m, nil)
 	}
 	return nil
 }
@@ -279,7 +268,7 @@ func (wk *Wiki) keepLeft(user Asker, left []taskfiles.Left) ([]string, func(), e
 		if m, ok := kept[o]; ok {
 			return m, nil
 		}
-		m, err := readMovedOut(wk.movedOutPath(o), o)
+		m, err := wk.readMovedOut(wk.movedOutPath(o), o)
 		if err != nil {
 			return nil, err
 		}
@@ -339,7 +328,7 @@ func (wk *Wiki) writeMovedOut(order []Owner, kept map[Owner]*movedOut) ([]string
 		if raw, err := os.ReadFile(path); err == nil {
 			was[path] = raw
 		}
-		if err := kept[o].write(path); err != nil {
+		if err := kept[o].write(wk, path); err != nil {
 			back()
 			return nil, nil, err
 		}
@@ -411,7 +400,7 @@ func (wk *Wiki) MovedOut(user Asker, ref string) ([]MovedOutEntry, error) {
 	if err != nil {
 		return nil, err
 	}
-	m, err := readMovedOut(wk.movedOutPath(owner), owner)
+	m, err := wk.readMovedOut(wk.movedOutPath(owner), owner)
 	if err != nil {
 		return nil, err
 	}
@@ -465,7 +454,7 @@ func (wk *Wiki) movedOutFor(user Asker, ref, id string) (Owner, *movedOut, *move
 	if err := wk.MayWriteTasksAt(user, wk.OwnerPlace(owner)); err != nil {
 		return owner, nil, nil, err
 	}
-	m, err := readMovedOut(wk.movedOutPath(owner), owner)
+	m, err := wk.readMovedOut(wk.movedOutPath(owner), owner)
 	if err != nil {
 		return owner, nil, nil, err
 	}
@@ -525,7 +514,7 @@ func (wk *Wiki) RestoreMovedOut(user Asker, ref, id, suffix string) (restored []
 	path := wk.movedOutPath(owner)
 	then := func() ([]string, error) {
 		m.Entries = slices.DeleteFunc(m.Entries, func(x *movedEntry) bool { return x == e })
-		return []string{path}, m.write(path)
+		return []string{path}, m.write(wk, path)
 	}
 	msg := "Restore a task moved out of #" + e.List
 	if e.Kind == movedList {
@@ -642,7 +631,7 @@ func (wk *Wiki) RemoveMovedOut(user Asker, ref, id, suffix string) error {
 	m.Entries = slices.DeleteFunc(m.Entries, func(x *movedEntry) bool { return x == e })
 	path := wk.movedOutPath(owner)
 	wk.TaskFiles.Hold()
-	if err := m.write(path); err != nil {
+	if err := m.write(wk, path); err != nil {
 		return err
 	}
 	_, err = wk.TaskFiles.CommitFiles(user, "Remove from Moved out of #"+e.List+suffix, []string{path})
@@ -674,7 +663,7 @@ func (wk *Wiki) mayKeepMovedOut(owner Owner) error {
 // rename to write (read while it plans, before anything is written: one
 // that can't be read refuses it); nil when nothing was kept of the list.
 func (wk *Wiki) movedOutRenamed(owner Owner, old, name string) (*movedOut, error) {
-	m, err := readMovedOut(wk.movedOutPath(owner), owner)
+	m, err := wk.readMovedOut(wk.movedOutPath(owner), owner)
 	if err != nil {
 		return nil, err
 	}
