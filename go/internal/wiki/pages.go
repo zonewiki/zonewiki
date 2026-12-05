@@ -1979,8 +1979,8 @@ func (wk *Wiki) movedText(user Asker, p PageFile, moves, paths map[string]string
 	return f, text != content, nil
 }
 
-// listsKept: the text of a page that moves from slug to newSlug, so that
-// it shows the lists it showed: where the space whose lists a plain name
+// listsKept: the text of a page that moves from slug to newSlug (or of a
+// note appended to the page newSlug), so that it shows the lists it showed: where the space whose lists a plain name
 // means changes (listsHome), an embed's plain name ([[tasks: list=todo]])
 // that named a list of the space it leaves becomes that list's address as
 // the space it enters writes it (ListRefOn: main/todo, dev/todo; a

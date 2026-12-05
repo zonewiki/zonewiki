@@ -1753,3 +1753,24 @@ func TestAMovedPageKeepsItsLists(t *testing.T) {
 		}
 	}
 }
+
+// A note's text appended to a page of another space shows the lists it
+// showed, as a moved page does: its plain jam, alice's own list, reads
+// private/jam in the main space's page.
+func TestAnAppendedNoteKeepsItsLists(t *testing.T) {
+	wk := importOpWiki(t)
+	alice := AsUser("alice")
+	mustList(t, wk, "alice", "jam", true)
+	content := "[[tasks: list=jam]] [[tasks: list=gone]]\n"
+	note, err := wk.CreateQuicknote(alice, "Idea", &content, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeWikiFiles(t, wk, "Page", "pantry.md", "# Pantry\n")
+	if _, _, _, err := wk.AppendQuicknote(alice, note, "pantry", "Jam", ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := fileText(t, filepath.Join(wk.Cfg.Data, "pantry.md")); !strings.Contains(got, "[[tasks: list=private/jam]] [[tasks: list=gone]]") {
+		t.Errorf("the page reads:\n%s", got)
+	}
+}

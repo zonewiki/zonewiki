@@ -194,6 +194,7 @@ func (wk *Wiki) appendAsked(user Asker, slug, oldPath, target, heading string) (
 		return "", "", "", err
 	}
 	section, tags := mdtext.NoteAsSection(note, heading)
+	section = wk.listsKept(section, slug, target) // read where the page is, it shows the note's lists
 	pageText = TrimNewlines(mdtext.AddFrontmatterTags(pageText, tags)) + "\n\n" + section
 	if err := wk.guidePullRefused(user, targetPath, pageText); err != nil {
 		return "", "", "", err
