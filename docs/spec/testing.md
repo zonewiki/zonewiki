@@ -423,7 +423,7 @@ The `*_cases.json` files are edited by hand: add the case, then change both side
 
 | Command | Runs |
 |---------|------|
-| `./run.sh test` | gofmt, go vet, `go test -race ./...`, then the API tests (pytest), in the tools image with the repo mounted; extra args go to pytest |
+| `./run.sh test` | gofmt, go vet, `go test -race -timeout 20m ./...`, then the API tests (pytest), in the tools image with the repo mounted; extra args go to pytest |
 | `./run.sh e2e` | The browser tests and the Node tests (`tests/test_tasks_core.py`) in the tools image |
 | `./run.sh flaky [N] [pytest args]` | The chosen browser tests N times each (20) on a machine made busy |
 | `./run.sh bench` | `tests/bench_tasks.py` with its budgets, then against a race-built server; then `tests/bench_import.py` with its budgets |
@@ -450,7 +450,7 @@ A test that fails there waits for the wrong thing (Browser tests, above): fix wh
 
 ### The race detector
 
-**The Go tests run under the race detector** (`CGO_ENABLED=1 go test -race ./...` in `run.sh`): two requests that read and write the same memory without a lock fail the run, where they would otherwise be a wrong answer once in a while.
+**The Go tests run under the race detector** (`CGO_ENABLED=1 go test -race -timeout 20m ./...` in `run.sh`): two requests that read and write the same memory without a lock fail the run, where they would otherwise be a wrong answer once in a while.
 The detector needs cgo, so the tools image has `gcc` and `libc6-dev`; it sets `CGO_ENABLED=0` for everything else, as the image and the release binaries are built.
 The image also sets `GOEXPERIMENT=simd` (Go's vector arithmetic, which runs semantic search's model), and `run.sh test` runs `go/internal/encoder`'s tests once more without it, as a plain `go build` has them.
 What it can see is what the tests run at once: `TestReadersBesideWriters` in `go/internal/taskfiles/concurrent_test.go` is the task store's test for it (writers that change, close, reopen and move tasks between lists, and one that changes five at once as a batch does, beside readers of every kind: each reader sees every task once, and a reader's change of what it was handed is nobody else's).
