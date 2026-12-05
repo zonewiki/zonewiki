@@ -136,10 +136,11 @@ func (n *listNamer) sawList(user string, owner Owner) bool {
 }
 
 // oldView: the lists user saw before addresses (sawList), by how they
-// named them (TaskLists then): their private lists by name; a group's and
-// the shared ones by name too, a group's first, but shared/<name> for one
-// whose name a private list of theirs has; a group's general as
-// <group>/general.
+// named them (TaskLists then, in the release before spaces): their private
+// lists by name; a group's and the shared ones by name too, a group's
+// first, but shared/<name> for one whose name a private list of theirs
+// has; a group's general as general too, which so named it, not the shared
+// one, to its members.
 func (n *listNamer) oldView(user string) map[string]formerList {
 	if v, ok := n.views[user]; ok {
 		return v
@@ -155,9 +156,6 @@ func (n *listNamer) oldView(user string) map[string]formerList {
 		}
 		for _, l := range n.reg(o).Lists {
 			ref := l.Name
-			if g, ok := o.Group(); ok && l.Name == GeneralListName {
-				ref = g + "/" + GeneralListName
-			}
 			if have, twin := out[ref]; twin {
 				if !have.private {
 					continue // a name kept twice: the first counted

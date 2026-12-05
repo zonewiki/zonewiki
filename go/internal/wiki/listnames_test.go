@@ -70,7 +70,7 @@ func listsLayoutWiki(t *testing.T) *Wiki {
 var namedTexts = map[string]string{
 	"lists.md": "# Lists\n\n[[tasks: list=shop]]\n\n[[tasks: list=devlist]]\n\n[[tasks: list=gifts]]\n\n[[tasks: list=gifts]]\n\n" +
 		"[Gifts](/tasks?list=gifts), [Books](/tasks?list=private/books), [Dev](/tasks?list=devlist)\n\n```\n[[tasks: list=devlist]]\n```\n",
-	"spaces/dev/lists.md":    "# Dev's\n\n[[tasks: list=devlist]]\n\n[[tasks: list=main/shop]]\n\n[[tasks: list=main/general]]\n\n[Dev](/tasks?list=dev/devlist)\n",
+	"spaces/dev/lists.md":    "# Dev's\n\n[[tasks: list=devlist]]\n\n[[tasks: list=main/shop]]\n\n[[tasks: list=general]]\n\n[Dev](/tasks?list=dev/devlist)\n",
 	"spaces/~alice/lists.md": "# Mine\n\n[[tasks: list=gifts]]\n\n[[tasks: list=main/gifts]]\n\n[[tasks: list=main/shop]]\n\n[[tasks: list=devlist]]\n",
 }
 
@@ -89,7 +89,7 @@ var shown = []struct {
 	{"lists", true, "private/books", "", "private/books"},
 	{"spaces/dev/lists", false, "devlist", "dev/devlist", ""},
 	{"spaces/dev/lists", false, "main/shop", "shop", ""},
-	{"spaces/dev/lists", false, "main/general", "general", ""},
+	{"spaces/dev/lists", false, "general", "dev/general", ""},
 	{"spaces/dev/lists", true, "dev/devlist", "dev/devlist", ""},
 	{"spaces/~alice/lists", false, "gifts", "private/gifts", ""},
 	{"spaces/~alice/lists", false, "main/gifts", "gifts", ""},
@@ -600,5 +600,29 @@ func TestMoveToSpacesNamesATaskInTwoSpacesEachByItsOwn(t *testing.T) {
 		if err != nil || len(got) != 1 || got[0].Description != want {
 			t.Errorf("%s: %v %+v, not %q", rel, err, got, want)
 		}
+	}
+}
+
+// Before spaces a group's general was named general, as every list was by
+// its name alone, and a member's general was their group's (a group's
+// lists before the shared ones; the release before spaces, TaskLists): the
+// shared page that embeds general showed alice, in dev, dev's general and
+// bob the main space's, so it is left for a look, and alice's pin of
+// general names dev's general after the upgrade, as it did before.
+func TestMoveToSpacesNamesAGroupsGeneralAsBeforeSpaces(t *testing.T) {
+	wk := formerWiki(t, "[user alice]\npassword = x\ngroups = dev\n[user bob]\npassword = x\n",
+		"_tasks/lists.json", `{"lists": [{"name": "shop"}, {"name": "general"}]}`,
+		"groups/dev/_tasks/lists.json", `{"lists": [{"name": "devlist"}, {"name": "general"}]}`,
+		"private/alice/_tasks/lists.json", `{"lists": [], "pinned": ["general"]}`, "private/alice/index.md", "# Mine\n",
+		"general.md", "# General\n\n[[tasks: list=general]]\n")
+	m := beginMove(t, wk)
+	if !slices.Contains(m.Look, "general.md") {
+		t.Errorf("general.md, which showed alice dev's general and bob the main space's, isn't named for a look: %q", m.Look)
+	}
+	if _, err := startMove(t, wk); err != nil {
+		t.Fatal(err)
+	}
+	if got := wk.TaskFiles.ReadLists(taskmodel.UserOwner("alice")).Pinned; !slices.Equal(got, []string{"dev/general"}) {
+		t.Errorf("alice's pin of dev's general says %q", got)
 	}
 }
