@@ -433,9 +433,10 @@ func listNameLines(named []string, pins map[string][]string, pinsN int, tasks ma
 }
 
 // listNamerForMove: the namer of the move m plans, before it moves
-// anything: the registry of an owner whose folder moves read in its old
-// folder where it is there (private/alice/_tasks/), else where the task
-// store keeps it.
+// anything: the registry and the task files of an owner whose folder
+// moves read in its old folder (private/alice/_tasks/; none there is an
+// empty registry, a user's whose tasks are all in their Inbox), any other
+// owner's where the task store keeps them.
 func (wk *Wiki) listNamerForMove(m *spacesMove) (*listNamer, error) {
 	at := map[Owner]string{}
 	var more []Owner
@@ -445,9 +446,7 @@ func (wk *Wiki) listNamerForMove(m *spacesMove) (*listNamer, error) {
 			owner = taskmodel.GroupOwner(strings.TrimPrefix(f.From, FormerGroupsFolder()+"/"))
 		}
 		more = append(more, owner)
-		if p := filepath.Join(wk.Cfg.Data, filepath.FromSlash(f.From), taskfiles.DirName, taskfiles.ListsName); Exists(p) {
-			at[owner] = p
-		}
+		at[owner] = filepath.Join(wk.Cfg.Data, filepath.FromSlash(f.From), taskfiles.DirName, taskfiles.ListsName)
 	}
 	return wk.newListNamer(more, func(o Owner) string {
 		if p, ok := at[o]; ok {

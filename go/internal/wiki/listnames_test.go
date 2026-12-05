@@ -626,3 +626,22 @@ func TestMoveToSpacesNamesAGroupsGeneralAsBeforeSpaces(t *testing.T) {
 		t.Errorf("alice's pin of dev's general says %q", got)
 	}
 }
+
+// A user whose tasks are all in their Inbox has no lists' file: their
+// tasks' links are named as anyone's, alice's shared/gifts (the shared
+// gifts, no address now) as gifts.
+func TestMoveToSpacesNamesTasksOfAUserWithoutLists(t *testing.T) {
+	wk := formerWiki(t, "[user alice]\npassword = x\n[user bob]\npassword = x\n", "private/alice/index.md", "# Mine\n")
+	p := filepath.Join(wk.Cfg.Data, "private", "alice", "_tasks", "tasks.json")
+	tasks := []*Task{{ID: "t-inbox", Title: "Buy", Description: "From [the gifts](/tasks?list=shared/gifts)", CreatedAt: "2026-01-02T10:00:00"}}
+	if taskfiles.Write(p, tasks) != nil || wk.GitCommit("", "Task", p) != nil {
+		t.Fatal("task")
+	}
+	if _, err := startMove(t, wk); err != nil {
+		t.Fatal(err)
+	}
+	got, err := taskfiles.ReadStrict(filepath.Join(wk.Cfg.Data, "spaces", "~alice", "_tasks", "tasks.json"))
+	if err != nil || len(got) != 1 || !strings.Contains(got[0].Description, "(/tasks?list=gifts)") {
+		t.Errorf("alice's task: %v %+v: its link names no list now", err, got)
+	}
+}
