@@ -307,16 +307,37 @@ func mendTarget(p, to string) (string, bool) {
 }
 
 // sameBytes: the files a and b hold the same bytes (false where either
-// can't be read).
+// can't be read), read side by side a piece at a time, neither held whole:
+// a task's files taken along, a page's uploads (uploadCopyOf).
 func sameBytes(a, b string) bool {
 	sa, errA := os.Stat(a)
 	sb, errB := os.Stat(b)
 	if errA != nil || errB != nil || sa.Size() != sb.Size() {
 		return false
 	}
-	ba, errA := os.ReadFile(a)
-	bb, errB := os.ReadFile(b)
-	return errA == nil && errB == nil && bytes.Equal(ba, bb)
+	fa, err := os.Open(a)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = fa.Close() }()
+	fb, err := os.Open(b)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = fb.Close() }()
+	ba, bb := make([]byte, 64<<10), make([]byte, 64<<10)
+	for {
+		na, errA := io.ReadFull(fa, ba)
+		nb, errB := io.ReadFull(fb, bb)
+		if na != nb || !bytes.Equal(ba[:na], bb[:nb]) {
+			return false
+		}
+		endA := errA == io.EOF || errA == io.ErrUnexpectedEOF
+		endB := errB == io.EOF || errB == io.ErrUnexpectedEOF
+		if errA != nil || errB != nil {
+			return endA && endB
+		}
+	}
 }
 
 // copyFile copies the file src to dest (its folders made), over a file

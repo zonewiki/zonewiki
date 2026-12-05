@@ -6,7 +6,6 @@
 package wiki
 
 import (
-	"bytes"
 	"errors"
 	"io"
 	"net/url"
@@ -357,48 +356,9 @@ func (wk *Wiki) uploadCopyOf(slug string, from, to Place, file, src string, clai
 			return c, nil
 		case err != nil || !have.Mode().IsRegular():
 			return uploadCopy{}, RefuseAs(RefusedConflict, msgMoveUploadInTheWay, slug, c.rel)
-		case have.Size() == st.Size():
-			same, err := sameBytes(src, dest)
-			if err != nil {
-				return uploadCopy{}, RefuseAs(RefusedConflict, msgMoveUploadInTheWay, slug, c.rel)
-			}
-			if same {
-				c.there = true
-				return c, nil
-			}
-		}
-	}
-}
-
-// sameBytes: the files a and b hold the same bytes, read side by side a
-// piece at a time.
-func sameBytes(a, b string) (bool, error) {
-	fa, err := os.Open(a)
-	if err != nil {
-		return false, err
-	}
-	defer fa.Close()
-	fb, err := os.Open(b)
-	if err != nil {
-		return false, err
-	}
-	defer fb.Close()
-	ba, bb := make([]byte, 64<<10), make([]byte, 64<<10)
-	for {
-		na, ea := io.ReadFull(fa, ba)
-		nb, eb := io.ReadFull(fb, bb)
-		if na != nb || !bytes.Equal(ba[:na], bb[:nb]) {
-			return false, nil
-		}
-		endA := ea == io.EOF || ea == io.ErrUnexpectedEOF
-		endB := eb == io.EOF || eb == io.ErrUnexpectedEOF
-		switch {
-		case ea != nil && !endA:
-			return false, ea
-		case eb != nil && !endB:
-			return false, eb
-		case endA || endB:
-			return endA && endB, nil
+		case have.Size() == st.Size() && sameBytes(src, dest):
+			c.there = true
+			return c, nil
 		}
 	}
 }
