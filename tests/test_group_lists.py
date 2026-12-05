@@ -307,7 +307,7 @@ def test_who_sees_it_is_its_owners_to_say(client, wiki):
     assert {"name": LIST, "owners": ["alice"]} in json.loads((wiki / "_tasks/lists.json").read_text())["lists"]
     assert LIST not in (wiki / "spaces/hiring/_tasks/lists.json").read_text()
     assert SECRET in (wiki / f"_tasks/lists/{LIST}/tasks.json").read_text() and not (wiki / FOLDER / "tasks.json").exists()
-    assert git(wiki, "log", "-1", "--format=%s").strip() == f"Move list #{LIST} to the main space"
+    assert git(wiki, "log", "-2", "--format=%s").strip() == f"Re-point links and pins to a moved list\nMove list #{LIST} to the main space"
     sign_in(client, "bob")
     assert SECRET in client.get("/api/tasks", headers=HOST).get_data(as_text=True)
     # The group's again: gone for bob at once, its tasks as they were.
@@ -997,7 +997,8 @@ def test_a_list_moved_to_another_space_takes_its_tasks_files(client, wiki):
     hiring, main = f"spaces/hiring/_tasks/files/{IDS['done']}", f"_tasks/files/{IDS['done']}"
     assert place_list(client, REF, "").status_code == 302
     assert (wiki / main / "_assets/offer.png").read_bytes() == PNG and not (wiki / hiring).exists()
-    assert f"{main}/_assets/offer.png" in git(wiki, "show", "--no-renames", "--name-only", "--format=", "HEAD")
+    # The move's commit, before Zonewiki's that re-points her pin of it.
+    assert f"{main}/_assets/offer.png" in git(wiki, "show", "--no-renames", "--name-only", "--format=", "HEAD~1")
     assert sign_in(client, "bob").get(url, headers=HOST).data == PNG
     sign_in(client, "alice")
     assert place_list(client, LIST, "group:hiring").status_code == 302
@@ -1157,7 +1158,8 @@ def test_a_commit_about_it_names_it_to_its_members_only(client, wiki):
     sign_in(client, "alice")
     assert client.post("/tasks/new-list", data={"name": "offers"}, headers=HOST).status_code == 302
     assert place_list(client, "offers", "group:hiring").status_code == 302
-    assert git(wiki, "log", "-1", "--format=%s").strip() == "Move list #offers to the space hiring"
+    # Her pin of it follows in Zonewiki's commit right after.
+    assert git(wiki, "log", "-2", "--format=%s").strip() == "Re-point links and pins to a moved list\nMove list #offers to the space hiring"
     assert "Move list #offers" in mcp(client, "carol", "history")
     for who in ("bob", "dana"):
         said = mcp(client, who, "history")

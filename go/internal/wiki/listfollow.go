@@ -184,9 +184,13 @@ func (wk *Wiki) setTaskUnfollowed(user string, t *Task, unfollow bool) {
 
 // listFollowsMoved: the list owner's name is now newOwner's newName (a
 // rename, moved to another group or everyone), or with newName "" gone (deleted):
-// who followed it follows it there, or nothing.
+// who followed it follows it there, or nothing. Moved to another place, it
+// is followed there only by who sees it there; anyone else lets go of it,
+// as of a page moved where they don't see it: under the old key it would
+// be a list made there later, under the new one of a place they aren't in.
 func (wk *Wiki) listFollowsMoved(owner Owner, name string, newOwner Owner, newName string) {
 	from, to := ListFollowKey(owner, name), ListFollowKey(newOwner, newName)
+	seers := wk.PlaceSeers(wk.OwnerPlace(newOwner))
 	for _, user := range wk.watchers() {
 		wk.changeWatches(user, func(w *Watched) bool {
 			since, ok := w.Lists[from]
@@ -194,7 +198,7 @@ func (wk *Wiki) listFollowsMoved(owner Owner, name string, newOwner Owner, newNa
 				return false
 			}
 			delete(w.Lists, from)
-			if newName != "" {
+			if newName != "" && (newOwner == owner || slices.Contains(seers, user)) {
 				w.Lists[to] = since
 			}
 			return true

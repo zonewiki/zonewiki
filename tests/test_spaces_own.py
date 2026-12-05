@@ -440,7 +440,7 @@ def test_a_list_moved_to_a_space_stays_unnamed_once_renamed(client, wiki):
     assert "for_to=" not in resp.headers["Location"], resp.headers["Location"]
     resp = client.post("/tasks/rename-list", data={"list": "dev/beds", "new_name": "plots"}, headers=HOST)
     assert "rename_name=" not in resp.headers["Location"], resp.headers["Location"]
-    subjects = git(wiki, "log", "-3", "--format=%s")
+    subjects = git(wiki, "log", "-5", "--format=%s")      # and Zonewiki's re-pointing her pin
     assert "#beds" in subjects and "#plots" in subjects and "dev" in subjects, subjects
     sign_in(client, "bob")
     changes = page(client, "/changes")

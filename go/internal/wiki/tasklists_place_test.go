@@ -420,3 +420,64 @@ func TestTwoSpacesHaveAListOfOneName(t *testing.T) {
 		t.Errorf("shared into the main space: %q, %v", ref, err)
 	}
 }
+
+// The main space's board moved into dev: what names it follows only where
+// every reader sees it in dev, a page of dev and alice's own page (in her
+// commit the page of dev, in Zonewiki's her own); the main space's page,
+// which bob reads, and bob's own page and pin keep the old address, which
+// names no list now; bob lets go of following it, alice follows it there.
+// bob's Changes say nothing of the re-pointing.
+func TestAMovedListIsFollowedOnlyWhereAllReadersSeeIt(t *testing.T) {
+	wk := importOpWiki(t)
+	alice, bob := AsUser("alice"), AsUser("bob")
+	mustList(t, wk, "alice", "board", false)
+	for _, who := range []Asker{alice, bob} {
+		if err := wk.PinListOp(who, "board", "1"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := wk.FollowListOp(who, "board", true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	embed, link := "# P\n\n[[tasks: list=board]]\n", "# P\n\n[go](/tasks?list=board)\n"
+	writeWikiFiles(t, wk, "Pages", "plans.md", embed, "spaces/dev/plans.md", "# P\n\n[[tasks: list=main/board]]\n",
+		"spaces/~alice/mine.md", link, "spaces/~bob/mine.md", link)
+	before := changesSay(wk, "bob")
+	_, asked := wk.SetListPlaceOp(alice, "board", "dev", "", "")
+	wk.PagesMu.Lock()
+	ref, err := wk.SetListPlaceOp(alice, "board", "dev", askDigest(t, asked), "")
+	wk.PagesMu.Unlock()
+	if err != nil || ref != "dev/board" {
+		t.Fatalf("the move: %q, %v", ref, err)
+	}
+	for slug, want := range map[string]string{
+		"plans.md":              embed,
+		"spaces/dev/plans.md":   "# P\n\n[[tasks: list=board]]\n",
+		"spaces/~alice/mine.md": "# P\n\n[go](/tasks?list=dev/board)\n",
+		"spaces/~bob/mine.md":   link,
+	} {
+		if got := fileText(t, filepath.Join(wk.Cfg.Data, slug)); got != want {
+			t.Errorf("%s reads:\n%s", slug, got)
+		}
+	}
+	want := "Re-point links and pins to a moved list\n\nspaces/~alice/_tasks/lists.json\nspaces/~alice/mine.md\n" +
+		"Move list #board to the space dev\n\n_tasks/lists.json\nspaces/dev/_tasks/lists.json\nspaces/dev/plans.md\n"
+	if r := wk.RunGit("log", "-2", "--name-only", "--format=%s"); r.Stdout != want {
+		t.Errorf("the commits:\n%s", r.Stdout)
+	}
+	if got := refsOf(wk.PinnedLists(alice, wk.TaskLists(alice))); !slices.Contains(got, "dev/board") {
+		t.Errorf("alice's pins: %v", got)
+	}
+	if reg := wk.TaskFiles.ReadLists(taskmodel.UserOwner("bob")); !slices.Contains(reg.Pinned, "board") {
+		t.Errorf("bob's pins: %v", reg.Pinned)
+	}
+	if w := wk.WatchesOf("alice"); w.Lists[ListFollowKey(taskmodel.GroupOwner("dev"), "board")] == "" {
+		t.Errorf("alice follows %v", w.Lists)
+	}
+	if w := wk.WatchesOf("bob"); len(w.Lists) != 0 {
+		t.Errorf("bob follows %v", w.Lists)
+	}
+	if said := changesSay(wk, "bob"); strings.Contains(said, "Re-point") || strings.Contains(said, "dev") {
+		t.Errorf("bob's Changes, before:\n%s\nnow:\n%s", before, said)
+	}
+}

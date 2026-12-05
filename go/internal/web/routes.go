@@ -65,7 +65,7 @@ func (sv *Server) pageRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /tasks/rename-list", sv.writesPages(sv.renameListRoute))
 	mux.HandleFunc("POST /tasks/delete-list", sv.writesPages(sv.deleteListRoute))
 	mux.HandleFunc("POST /tasks/share-list", sv.writesPages(sv.shareListRoute))
-	mux.HandleFunc("POST /tasks/list-for", sv.listForRoute)
+	mux.HandleFunc("POST /tasks/list-for", sv.writesPages(sv.listForRoute))
 	mux.HandleFunc("POST /tasks/pin-list", sv.writesPages(sv.pinListRoute))
 	mux.HandleFunc("POST /tasks/follow-list", sv.followListRoute)
 	mux.HandleFunc("POST /tasks/pin-order", sv.writesPages(sv.pinOrderRoute))

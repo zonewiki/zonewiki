@@ -13,7 +13,7 @@ import re
 import pytest
 
 from tests import settings
-from tests.conftest import HOST
+from tests.conftest import HOST, form_yes
 from tests.test_list_owners import write_space
 from tests.test_privacy import git
 from tests.test_tasks_core import run_core
@@ -157,6 +157,23 @@ def test_a_rename_follows_in_a_space_the_renamer_isnt_in(client, wiki):
     assert "Renamed" in said and "shelf" not in said
     assert (wiki / "spaces/ops/shelf.md").read_text() == shelf.replace("todo", "dishes")
     assert git(wiki, "log", "-1", "--format=%an %s", "--", "spaces/ops/shelf.md").endswith("Re-point links and pins to a renamed list")
+
+
+def test_a_list_shared_into_a_space_is_followed_where_its_readers_see_it(client, wiki):
+    """alice's own jam made recipes': her own page's plain jam names
+    recipes/jam, in Zonewiki's commit apart from the move's; the main
+    space's page, which bob reads, keeps private/jam. Her pin follows in
+    her registry, which the move writes."""
+    assert client.post("/tasks/new-list", data={"name": "jam", "private": "1", "pin": "1"}, headers=HOST).status_code == 302
+    for slug, text in (("spaces/~alice/pantry", "# Pantry\n\n[[tasks: list=jam]]\n"),
+                       ("shelf", "# Shelf\n\n[[tasks: list=private/jam]]\n")):
+        assert client.post(f"/api/save/{slug}", data={"content": text}, headers=HOST).status_code == 200
+    assert form_yes(client, "/tasks/share-list", {"list": "private/jam", "for": "group:recipes"}).status_code == 302
+    assert titles(client, list="recipes/jam") == []
+    assert (wiki / "spaces/~alice/pantry.md").read_text() == "# Pantry\n\n[[tasks: list=recipes/jam]]\n"
+    assert (wiki / "shelf.md").read_text() == "# Shelf\n\n[[tasks: list=private/jam]]\n"
+    assert git(wiki, "log", "-2", "--format=%s", "--name-only").startswith(
+        "Re-point links and pins to a moved list\n\nspaces/~alice/pantry.md\nShare list #jam")
 
 
 def editor_lists(client, slug):
